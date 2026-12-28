@@ -2,10 +2,11 @@
 // (`BudgetLimits`), token đã dùng theo loại (`TokenUsage`). Số lượt đang chạy / đang chờ theo topic `slots`, không poll.
 import { SCHEDULER_LIMITS, type ProviderStatus, type SettingsView, type SlotsTopicEvent } from '@aidev/contracts';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { useEffect, useId, useState, type FormEvent } from 'react';
+import { useEffect, useId, type FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useEngine } from '../../engine/EngineProvider.tsx';
 import { toApiError } from '../../engine/transport.ts';
+import { editField, useDraft } from '../../shell/drafts.ts';
 import { useCoalescedTopic } from '../../shell/status/useCoalescedTopic.ts';
 import { BudgetLimits } from './BudgetLimits.tsx';
 import { useUpdateSettings } from './hooks.ts';
@@ -14,6 +15,7 @@ import { NumberField } from './NumberField.tsx';
 import { useProviderText } from './ProviderList.tsx';
 import { TokenUsage } from './TokenUsage.tsx';
 
+const NO_EDITS: SlotDraft = {};
 const keepLatest = (_s: SlotsTopicEvent | null, e: SlotsTopicEvent): SlotsTopicEvent => e;
 
 /** `providers.status` + số lượt mới nhất từ topic `slots`. Provider vừa bị 429 → đọc lại để có số lần trong 24 giờ. */
@@ -37,7 +39,8 @@ function ParallelLimits({ limits }: { limits: SettingsView['limits'] }) {
   const qc = useQueryClient();
   const update = useUpdateSettings();
   const { status, turns } = useProviderLoad();
-  const [draft, setDraft] = useState<SlotDraft>({});
+  const edits = useDraft<SlotDraft>('settings/limits/parallel', NO_EDITS);
+  const draft = edits.value;
   const { invalid, patch } = checkSlots(draft, limits);
   const { min, max } = SCHEDULER_LIMITS;
   const blocked = invalid.size > 0 || !patch || update.isPending;
@@ -45,11 +48,12 @@ function ParallelLimits({ limits }: { limits: SettingsView['limits'] }) {
   function submit(e: FormEvent) {
     e.preventDefault();
     if (blocked) return;
-    const onSuccess = () => {
-      setDraft({});
+    const done = () => {
+      edits.saved(draft);
       void qc.invalidateQueries({ queryKey: ['providers.status'] });
     };
-    update.mutate({ limits: patch }, { onSuccess });
+    // Lỗi hiện qua `update.isError`; bản nháp giữ nguyên.
+    update.mutateAsync({ limits: patch }).then(done, () => undefined);
   }
   const field = (key: SlotKey, label: string) => (
     <NumberField
@@ -60,7 +64,7 @@ function ParallelLimits({ limits }: { limits: SettingsView['limits'] }) {
       error={invalid.has(key) ? t('limits.parallel.rangeError', { min, max }) : undefined}
       onChange={(v) => {
         update.reset();
-        setDraft((d) => ({ ...d, [key]: v }));
+        edits.set((d) => editField(d, key, v, String(slotValue(limits, key))));
       }}
     />
   );

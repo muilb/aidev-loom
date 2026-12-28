@@ -1,6 +1,6 @@
-// Logic thuần của thẻ duyệt (F09 §5): dòng Jev (R10), dòng base (R13), tóm tắt diff / checks, kiểm nhận xét trước khi
+// Logic thuần của thẻ duyệt (F09 §5): dòng Jev (R10), dòng base (R13), tóm tắt diff / checks (R16), kiểm nhận xét trước khi
 // gửi `approval.decide` (cùng luật với contracts: comment bắt buộc với request_changes / reject, override ≥ 10 ký tự).
-import { MIN_REASON_CHARS, type ApprovalDecision, type ApprovalPayload, type BaseStatus, type CheckRunView, type DiffFileView } from '@aidev/contracts';
+import { MIN_REASON_CHARS, type ApprovalDecision, type ApprovalPayload, type BaseStatus, type CheckRunView, type DiffFileView, type StepView } from '@aidev/contracts';
 
 export type ReviewPayload = Extract<ApprovalPayload, { kind: 'plan' | 'changes' }>;
 export type PolicyPayload = Extract<ApprovalPayload, { kind: 'policy_override' }>;
@@ -43,11 +43,39 @@ export function diffTotals(files: readonly DiffFileView[], moreFiles: number): {
   return { files: files.length + moreFiles, added, deleted };
 }
 
-/** Kết quả check của lần chạy `check` mới nhất (tab Kiểm tra có đủ lịch sử). */
-export function latestCheckResults(runs: readonly CheckRunView[]): { name: string; passed: boolean }[] {
-  const run = runs.find((r) => r.uses === 'check' && r.output !== null);
-  if (!run || run.uses !== 'check' || !run.output) return [];
-  return run.output.results.map((r) => ({ name: r.name, passed: r.status === 'passed' }));
+/** Lần chạy mới nhất của một bước `check` / `policy` đã chạy (R16); `run` null = engine không còn kết quả. */
+export interface StepResult {
+  step: StepView;
+  run: CheckRunView | null;
+}
+
+/** Bước `check` / `policy` đã chạy xong, kèm id lần chạy mới nhất (`session.steps`). */
+export function finishedCheckSteps(steps: readonly StepView[]): { step: StepView; stepRunId: string }[] {
+  return steps.flatMap((step) => {
+    if (step.uses !== 'check' && step.uses !== 'policy') return [];
+    if (step.lastStepRunId === null || !['passed', 'failed', 'cancelled'].includes(step.state)) return [];
+    return [{ step, stepRunId: step.lastStepRunId }];
+  });
+}
+
+/** Một check trên thẻ; `staleSha` = commit đã kiểm khi khác commit đang duyệt (R16). */
+export interface CheckLine {
+  stepId: string;
+  name: string;
+  passed: boolean;
+  staleSha: string | null;
+}
+
+/** R16: check của **từng bước**. Bước không đạt mà không có check nào trượt (lỗi trước khi có kết quả) → một dòng mang tên bước. */
+export function checkLines(results: readonly StepResult[], headSha: string | null): CheckLine[] {
+  return results.flatMap(({ step, run }) => {
+    if (step.uses !== 'check') return [];
+    const output = run?.uses === 'check' ? run.output : null;
+    const staleSha = output !== null && headSha !== null && output.checkedSha !== headSha ? output.checkedSha : null;
+    const checks = (output?.results ?? []).map((r) => ({ name: r.name, passed: r.status === 'passed' }));
+    if (step.state !== 'passed' && checks.every((c) => c.passed)) checks.push({ name: step.stepId, passed: false });
+    return checks.map((c) => ({ stepId: step.stepId, ...c, staleSha }));
+  });
 }
 
 /** Nút của thẻ theo loại: thẻ plan / changes có Duyệt / Yêu cầu sửa / Từ chối; thẻ policy có Override / Từ chối. */

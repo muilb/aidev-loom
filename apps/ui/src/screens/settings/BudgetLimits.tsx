@@ -2,13 +2,16 @@
 // theo mục (`fieldErrors['budget.<mục>']` = `budget_over_cap` / `tree_below_session`, T-12-25) hiện cạnh nút Lưu.
 import type { BudgetSettings } from '@aidev/contracts';
 import { useQueryClient } from '@tanstack/react-query';
-import { useId, useState, type FormEvent } from 'react';
+import { useId, type FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { toApiError } from '../../engine/transport.ts';
 import { intlLocale, isLanguage } from '../../i18n/i18n.ts';
+import { editField, useDraft } from '../../shell/drafts.ts';
 import { useUpdateSettings } from './hooks.ts';
 import { BUDGET_SECTIONS, budgetFields, budgetText, checkBudgetSettings, type BudgetDraft } from './limits-model.ts';
 import { NumberField } from './NumberField.tsx';
+
+const NO_EDITS: BudgetDraft = {};
 
 /** Câu lỗi khi lưu: từng mục engine báo, không có thì mã lỗi chung. */
 function useSaveError() {
@@ -29,7 +32,8 @@ export function BudgetLimits({ budget }: { budget: BudgetSettings }) {
   const qc = useQueryClient();
   const update = useUpdateSettings();
   const saveError = useSaveError();
-  const [draft, setDraft] = useState<BudgetDraft>({});
+  const edits = useDraft<BudgetDraft>('settings/limits/budget', NO_EDITS);
+  const draft = edits.value;
   const { errors, caps, patch } = checkBudgetSettings(draft, budget);
   const nf = new Intl.NumberFormat(intlLocale(isLanguage(i18n.language) ? i18n.language : 'vi'));
   const blocked = !patch || update.isPending;
@@ -37,12 +41,13 @@ export function BudgetLimits({ budget }: { budget: BudgetSettings }) {
   function submit(e: FormEvent) {
     e.preventDefault();
     if (blocked) return;
-    const onSuccess = () => {
-      setDraft({});
+    const done = () => {
+      edits.saved(draft);
       // Xem trước của hộp thoại Session mới trả trần budget (F02 R6b) → đọc lại.
       void qc.invalidateQueries({ queryKey: ['workflow.preview'] });
     };
-    update.mutate({ budget: patch }, { onSuccess });
+    // Lỗi hiện qua `update.isError`; bản nháp giữ nguyên.
+    update.mutateAsync({ budget: patch }).then(done, () => undefined);
   }
   return (
     <form className="st-group" noValidate aria-labelledby={`${ids}-title`} onSubmit={submit}>
@@ -66,7 +71,7 @@ export function BudgetLimits({ budget }: { budget: BudgetSettings }) {
                   error={err && t(`limits.budget.error.${err.code}`, { cap: nf.format(err.cap) })}
                   onChange={(v) => {
                     update.reset();
-                    setDraft((d) => ({ ...d, [`${s}.${f}`]: v }));
+                    edits.set((d) => editField(d, `${s}.${f}`, v, budgetText(NO_EDITS, budget, s, f)));
                   }}
                 />
               );
