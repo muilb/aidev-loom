@@ -17,10 +17,11 @@
     "test:coverage": "vitest run --coverage",
     "i18n": "node scripts/i18n-check.ts",
     "trace": "node scripts/trace-check.ts --phase 2",
+    "stray": "node scripts/stray-dirs.ts",
     "secrets": "node scripts/secret-scan.ts",
     "audit:prod": "pnpm audit --prod --audit-level high",
     "risk-level": "node scripts/risk-level/index.ts",
-    "gates": "pnpm typecheck && pnpm lint && pnpm deps && pnpm size && pnpm test:coverage && pnpm i18n && pnpm trace && pnpm secrets"
+    "gates": "pnpm typecheck && pnpm lint && pnpm deps && pnpm size && pnpm test:coverage && pnpm stray && pnpm i18n && pnpm trace && pnpm secrets"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

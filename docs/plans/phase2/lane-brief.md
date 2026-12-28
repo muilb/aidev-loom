@@ -32,7 +32,7 @@ riêng; chỉ sửa trong đó.
    người giỏi tiếng Nhật đọc trước khi sóng vào `main`).
 8. Chạy trước khi chuyển Ready: typecheck package bị đụng, `pnpm lint`, vitest **chỉ các file liên quan**
    (`--pool=threads --maxWorkers=1` hoặc `2` trên máy Owner, vì máy đang quá tải), `node scripts/size-check.ts`,
-   `pnpm trace`, depcruise. Test git / UI / đo thời gian có thể chập chờn khi máy tải nặng: chạy
+   `pnpm trace`, `pnpm stray` (sau khi chạy test), depcruise. Test git / UI / đo thời gian có thể chập chờn khi máy tải nặng: chạy
    riêng file đó lại trước khi kết luận (danh sách ở mục "Test chập chờn đã biết"). Ghi lệnh và kết quả vào mô tả PR.
 9. PR đổi màn có ảnh chuẩn E2E (AC-16-10, `apps/desktop/e2e/__screenshots__/`) hoặc thanh trạng thái: chạy `e2e.yml` bằng
    `workflow_dispatch` với `update_screenshots`, xem ảnh, chỉ commit ảnh của màn mình đổi; ảnh khác lệch thì ghi vào PR.

@@ -18,6 +18,7 @@ import type { AgentEvent, AgentProvider, AgentRunInput } from '@aidev/contracts'
 import { createProviderRegistry, type ProviderRegistry } from '@aidev/kernel';
 import { type ClaudeProviderOptions, createClaudeProvider } from '@aidev/provider-claude';
 import { type CodexProviderOptions, codexBinary, createCodexProvider } from '@aidev/provider-codex';
+import type { FakeStep } from '@aidev/provider-fake';
 
 /** Hằng số build (desktop `build/bundle.ts`); không bundle thì không tồn tại. */
 declare const __AIDEV_E2E__: boolean;
@@ -40,7 +41,7 @@ export interface CreateProvidersOptions {
    */
   aidevHome?: string;
   /** Kịch bản của provider giả; mặc định trả lời lặp lại tin nhắn (`fake: <prompt>`). */
-  fakeScript?: (input: AgentRunInput) => readonly { kind: 'event'; event: AgentEvent }[];
+  fakeScript?: (input: AgentRunInput) => readonly FakeStep[];
   /**
    * Tuỳ chọn thêm cho provider-claude (test tiêm `query` / `env`; project settings sau này: `envAllow`). Env của
    * process agent luôn qua allowlist 02 §5 (`pickAgentEnv`): `GH_TOKEN`, khoá decision… không bao giờ lọt (AC-06-06).

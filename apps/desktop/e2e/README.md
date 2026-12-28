@@ -33,12 +33,22 @@ Máy chủ Jev giả ở `fake-jev.ts` (dùng chung với T-03-24): test truyề
 Phần dùng chung (khởi động exe, gọi API, repo có remote bare) ở `packaged.ts`. App mở cửa sổ phóng to (F16 R30): cần cỡ cố định
 thì dùng `setWindowSize` / `useWideLayout`, đừng gọi thẳng `setContentSize`.
 
+## Nhật ký khi Override policy — AC-13-04 (`audit-policy-override.e2e.ts`)
+
+Agent giả thêm `npm.cmd` nên bước `policy` luôn dừng chờ người. Test Override một session, Từ chối session kia trên thẻ, rồi
+kiểm màn Audit chỉ có đúng lần Override kèm lý do.
+
 ## Thẻ quyết định và dòng Memory — T-03-24 (`session-decision-memory.e2e.ts`)
 
 - Thẻ quyết định (AC-03-09): workflow của project có hai bước `decide`, Jev giả trả số cố định; giao diện phải hiện đúng số
   đó, cùng ngưỡng và nguồn của `decisions.list`.
 - Dòng Memory (AC-03-13, phần Phase 2): kho memory trong repo thử, engine chọn 2 mục; agent giả tự mở đọc 1 mục nhờ khoá
   `reads` của kịch bản `aidev/fake-script@1` (danh sách đường dẫn, mỗi file thành một lần gọi tool `Read`).
+
+## Câu trả lời hiện dần — T-04-34 (`partial-text.e2e.ts`)
+
+Khoá `partial` của kịch bản `aidev/fake-script@1` là danh sách mẩu chữ dở; phần tử `{wait: <đường dẫn tuyệt đối>}` dừng lượt
+ở đó tới khi test tạo file ấy ("cổng"). Nhờ vậy test giữ được trạng thái "đang viết dở" bao lâu cũng được, không chờ theo giờ.
 
 ## Ảnh chụp 6 màn VI/JA — AC-16-10 (`phase1-exit.e2e.ts`, T-16-14)
 

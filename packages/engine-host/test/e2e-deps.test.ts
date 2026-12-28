@@ -52,7 +52,7 @@ describe('e2eDeps — nối kịch bản vào DB của engine (T-06-41)', () => 
     const deps = e2eDeps({ [E2E_FAKE_SCRIPT_ENV]: file('k.yaml', SCRIPT) }, () => null);
     const events = deps.fakeScript?.(input(os.tmpdir())) ?? [];
     expect(events).toHaveLength(1);
-    expect(events[0]?.event).toMatchObject({ type: 'error', code: 'internal' });
+    expect(events[0]).toMatchObject({ kind: 'event', event: { type: 'error', code: 'internal' } });
   });
 
   it('T-06-41: có DB → bước đang chạy của session theo cwd chọn lượt của kịch bản', () => {
@@ -61,7 +61,7 @@ describe('e2eDeps — nối kịch bản vào DB của engine (T-06-41)', () => 
     const row = { stepId: 'plan', attempt: 1, ws: JSON.stringify({ path: cwd }), projectPath: null };
     const db = { prepare: () => ({ all: () => [row] }) } as unknown as Db;
     const deps = e2eDeps({ [E2E_FAKE_SCRIPT_ENV]: file('k.yaml', SCRIPT) }, () => db);
-    expect((deps.fakeScript?.(input(cwd)) ?? []).map((e) => e.event.type)).toEqual(['text', 'usage', 'usage', 'done']);
-    expect(deps.fakeScript?.(input(cwd))[0]?.event).toEqual({ type: 'text', text: 'Plan E2E' });
+    expect((deps.fakeScript?.(input(cwd)) ?? []).map((s) => (s.kind === 'event' ? s.event.type : s.kind))).toEqual(['text', 'usage', 'usage', 'done']);
+    expect(deps.fakeScript?.(input(cwd))[0]).toEqual({ kind: 'event', event: { type: 'text', text: 'Plan E2E' } });
   });
 });

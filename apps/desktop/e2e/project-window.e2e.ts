@@ -1,6 +1,6 @@
 /// <reference lib="dom" />
 // T-16-40 trên bản đóng gói E2E: cửa sổ theo project (F16 §4.9), phần của main — mở, đóng, khay, mở lại, gỡ project, báo
-// thay đổi. Nội dung trong cửa sổ project (cây chỉ có project đó, vị trí riêng) là T-16-41, kiểm ở T-16-42.
+// thay đổi, số "Cần bạn" trên taskbar. Nội dung trong cửa sổ project (cây chỉ có project đó, vị trí riêng) là T-16-41, kiểm ở T-16-42.
 import path from 'node:path';
 import { type ElectronApplication, type Page, expect, test } from '@playwright/test';
 import { call, cleanupTmp, launch, repoWithRemote, tmp } from './packaged.ts';
@@ -11,8 +11,9 @@ type Hooks = {
   trayVisible(): boolean;
   trayClick(): void;
   hubStats(): { engineTopics: number };
+  simulateApprovals(pending: number): number;
 };
-type G = { __aidevE2E: Hooks };
+type G = { __aidevE2E: Hooks; __overlays?: Record<string, string | null> };
 type W = { aidev: { window: { openProject(id: string): void; focusMain(t?: unknown): void; onChanged(cb: (k: string) => void): () => void } }; __changed?: string[] };
 
 test.describe.configure({ timeout: 180_000 });
@@ -31,13 +32,60 @@ const slots = async (app: ElectronApplication, running: number) => {
 
 async function register(win: Page, name: string): Promise<{ id: string; title: string }> {
   const { repo } = repoWithRemote(`aidev e2e cua so ${name} `, { 'README.md': `# ${name}\n` });
-  await call(win, 'project.register', { path: repo });
+  await call(win, 'project.register', { path: repo, name });
   const { items } = await call<{ items: { project: { id: string; name: string; path: string } }[] }>(win, 'projects.list', {});
   const project = items.map((i) => i.project).find((p) => path.resolve(p.path).toLowerCase() === path.resolve(repo).toLowerCase());
   if (!project) throw new Error('không thấy project vừa thêm');
   return { id: project.id, title: `${project.name} — aidev` };
 }
 const openProject = (win: Page, id: string) => win.evaluate((p) => (window as unknown as W).aidev.window.openProject(p), id);
+
+/**
+ * Ghi lại số "Cần bạn" mà main đặt lên nút taskbar của từng cửa sổ: Electron không có hàm đọc overlay, nên bọc
+ * `setOverlayIcon`. Trả hàm đọc: tiêu đề cửa sổ → mô tả overlay đang có, `null` = đã bỏ, vắng = chưa đặt lần nào.
+ */
+async function watchOverlays(app: ElectronApplication) {
+  await app.evaluate(({ BrowserWindow }) => {
+    const real = BrowserWindow.prototype.setOverlayIcon;
+    const seen: Record<string, string | null> = {};
+    (globalThis as unknown as G).__overlays = seen;
+    BrowserWindow.prototype.setOverlayIcon = function (icon, description) {
+      seen[this.getTitle()] = icon === null || icon.isEmpty() ? null : description;
+      real.call(this, icon, description);
+    };
+  });
+  return () => app.evaluate(() => (globalThis as unknown as G).__overlays);
+}
+
+test('AC-16-04 (nhiều cửa sổ, T-16-40): số "Cần bạn" trên taskbar có ở cửa sổ chính và mọi cửa sổ project, cả cửa sổ mở sau; hết việc thì bỏ ở mọi cửa sổ', async () => {
+  const { app, win } = await launch({ AIDEV_HOME: tmp('aidev e2e overlay ') });
+  const pending = (n: number) => app.evaluate((_e, v) => (globalThis as unknown as G).__aidevE2E.simulateApprovals(v), n);
+  const text = (n: number): string => `Cần bạn, ${n} việc đang chờ`;
+  try {
+    await call(win, 'settings.update', { general: { language: 'vi' } });
+    const a = await register(win, 'mot');
+    const b = await register(win, 'hai');
+    await openProject(win, a.id);
+    await expect.poll(() => shown(app)).toEqual(['aidev', a.title].sort());
+    const overlays = await watchOverlays(app);
+
+    await pending(2);
+    await expect.poll(overlays).toEqual({ aidev: text(2), [a.title]: text(2) });
+    // Cửa sổ mở khi đã có việc chờ: nhận số ngay lúc hiện, không đợi số đổi.
+    await openProject(win, b.id);
+    await expect.poll(overlays).toEqual({ aidev: text(2), [a.title]: text(2), [b.title]: text(2) });
+
+    // Cửa sổ chính đã đóng (ẩn): số vẫn cập nhật ở các cửa sổ project.
+    await close(app, 'aidev');
+    await expect.poll(() => shown(app)).toEqual([a.title, b.title].sort());
+    await pending(3);
+    await expect.poll(overlays).toMatchObject({ [a.title]: text(3), [b.title]: text(3) });
+    await pending(0);
+    await expect.poll(overlays).toEqual({ aidev: null, [a.title]: null, [b.title]: null });
+  } finally {
+    await app.close();
+  }
+});
 
 test('AC-16-19, AC-16-22, AC-16-23: mở một lần mỗi project; báo cửa sổ khác; đóng từng cửa sổ, cửa sổ cuối mới xuống khay', async () => {
   const { app, win } = await launch({ AIDEV_HOME: tmp('aidev e2e cua so ') });
