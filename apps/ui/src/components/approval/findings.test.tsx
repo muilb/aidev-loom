@@ -20,7 +20,9 @@ function setup(findings = [fakeFinding(1), fakeFinding(2, { state: 'dismissed', 
   const store = registerFakeFindings(engine, findings);
   renderWithEngine(<ApprovalCard approval={FAKE_APPROVAL} payload={fakeReviewPayload()} now={NOW} {...props} />, { engine, ...(lng ? { lng } : {}) });
   const calls = (name: string) => engine.calls.filter((c) => c.name === name).map((c) => c.input);
-  return { engine, store, calls };
+  // Hộp finding hỏi trang 50; dòng lý do (R15) hỏi riêng chỉ finding còn mở.
+  const boxCalls = () => calls('session.findings').filter((c) => (c as { limit: number }).limit === 50);
+  return { engine, store, calls, boxCalls };
 }
 
 const table = () => screen.findByRole('table', { name: /Findings/ });
@@ -28,9 +30,9 @@ const row = async (text: string) => (await screen.findByText(text)).closest('tr'
 
 describe('Hộp finding trên thẻ duyệt: danh sách (F09 R12, F03 R13)', () => {
   it('lấy từ session.findings của session, chỉ trạng thái còn mở + dismissed; dismissed gạch, có lý do và nút Mở lại', async () => {
-    const { calls } = setup([fakeFinding(1), fakeFinding(2, { state: 'dismissed', note: 'trùng với finding khác' }), fakeFinding(3, { state: 'resolved' })]);
+    const { boxCalls } = setup([fakeFinding(1), fakeFinding(2, { state: 'dismissed', note: 'trùng với finding khác' }), fakeFinding(3, { state: 'resolved' })]);
     await table();
-    expect(calls('session.findings')).toEqual([{ sessionId: FAKE_APPROVAL.sessionId, states: ['open', 'reopened', 'marked_resolved', 'dismissed'], limit: 50 }]);
+    expect(boxCalls()).toEqual([{ sessionId: FAKE_APPROVAL.sessionId, states: ['open', 'reopened', 'marked_resolved', 'dismissed'], limit: 50 }]);
     const open = await row('Thiếu kiểm tra null 1');
     expect(within(open).getByText('src/auth/login.ts:11')).toBeTruthy();
     expect(within(open).getByText('lớn')).toBeTruthy();
@@ -60,7 +62,7 @@ describe('Hộp finding trên thẻ duyệt: danh sách (F09 R12, F03 R13)', () 
 
   it('không có finding → không có bảng; thẻ đã quyết định (R8) không có hộp và không gọi session.findings', async () => {
     const empty = setup([]);
-    await waitFor(() => expect(empty.calls('session.findings')).toHaveLength(1));
+    await waitFor(() => expect(empty.boxCalls()).toHaveLength(1));
     expect(screen.queryByRole('table')).toBeNull();
     cleanup();
     const decided = setup(undefined, { decided: { decision: 'approve', comment: null } });
@@ -69,9 +71,9 @@ describe('Hộp finding trên thẻ duyệt: danh sách (F09 R12, F03 R13)', () 
   });
 
   it('thẻ không có `checks` trong `show` → không có hộp finding', async () => {
-    const { calls } = setup(undefined, { payload: fakeReviewPayload({ show: ['diff'] }) });
+    const { boxCalls } = setup(undefined, { payload: fakeReviewPayload({ show: ['diff'] }) });
     await screen.findByText(/Thay đổi:/);
-    expect(calls('session.findings')).toEqual([]);
+    expect(boxCalls()).toEqual([]);
   });
 });
 
@@ -120,12 +122,12 @@ describe('Hộp finding: Bỏ qua / Mở lại (AC-09-10 UI, AC-03-12)', () => {
 
   it('conflict (finding đã bị mở lại ở nơi khác) → thông báo rõ và tải lại danh sách', async () => {
     const user = userEvent.setup();
-    const { calls, store } = setup();
+    const { boxCalls, store } = setup();
     const reopen = await screen.findByRole('button', { name: 'Mở lại: Thiếu kiểm tra null 2' });
     store.set(fakeFinding(2).id, fakeFinding(2, { state: 'reopened' }));
     await user.click(reopen);
     expect((await screen.findByRole('status')).textContent).toBe('Finding đã đổi trạng thái ở nơi khác; danh sách đã được tải lại.');
-    await waitFor(() => expect(calls('session.findings')).toHaveLength(2));
+    await waitFor(() => expect(boxCalls()).toHaveLength(2));
     await screen.findByRole('button', { name: 'Bỏ qua: Thiếu kiểm tra null 2' });
   });
 
