@@ -8,7 +8,7 @@
 | Mục | Kết quả |
 |---|---|
 | 1. Chữ hiện dần (#650, #651, #656, #665) | **đạt** |
-| 2. Engine bị giết giữa lượt (T-04-35, AC-16-26) | **đạt**; chưa kiểm `agent_turns` (chờ #673) |
+| 2. Engine bị giết giữa lượt (T-04-35, AC-16-26) | **đạt về hành vi, chưa đạt thời gian ở lần này**; đo lại khi chỉ mở một app: báo sau 24 đến 48 ms (yêu cầu ≤ 2 giây). Chưa kiểm `agent_turns` (chờ #673) |
 | 3. Chat đổi Codex → Claude (T-04-32) | **chưa kiểm được**: tài khoản Codex hết hạn mức |
 | 4. Lệnh shell của agent (T-06-52, T-06-54) | **đạt** |
 | 5. Memory (T-15-12) | **đạt** |
@@ -35,12 +35,25 @@
 
 ### 2. Engine bị giết giữa lượt
 
-Giết đúng tiến trình engine của app thử lúc Claude đang viết, hai lần chạy.
+Giết đúng tiến trình engine của app thử lúc Claude đang viết. Hai lần đầu chạy cùng lúc với ba app thử khác, thời gian vượt mức
+≤ 2 giây của AC-16-26:
 
 | | Lần 1 | Lần 2 |
 |---|---|---|
 | App báo "Engine đã dừng — đang chạy lại…" sau | 7,6 giây | 2,6 giây |
 | Hết dòng báo sau | 10,6 giây | 4,0 giây |
+
+Đo lại cùng ngày, mỗi lần chỉ mở một app, năm lần nối tiếp (ms tính từ lúc giết):
+
+| | Lần 1 | Lần 2 | Lần 3 | Lần 4 | Lần 5 |
+|---|---|---|---|---|---|
+| Hiện dòng báo | 24 | 48 | 33 | 35 | 28 |
+| Khối đang viết thành "Bị ngắt" | 30 | 55 | 40 | 43 | 35 |
+| Hết dòng báo | 1 450 | 1 441 | 1 499 | 1 459 | 1 450 |
+
+- Cả năm lần trong mức ≤ 2 giây. CPU ngay trước khi đo khoảng 35 đến 50 % (trình duyệt của Owner đang mở), không có app thử nào khác.
+- Lần đo lại lấy giờ ngay trong trang lúc dòng báo xuất hiện; hai lần đầu script hỏi từ ngoài vào. Cách đo và số app cùng đổi, nên
+  chưa tách được độ trễ hai lần đầu là do máy bận hay do cách đo.
 
 - Chữ đang viết chuyển thành "Bị ngắt". Trước khi giết và sau khi chạy lại đều chỉ có một engine; engine mới là tiến trình khác.
 - Chat thành `failed` / `interrupted`, chạy tiếp được. "Tiếp tục chat" chạy lại tin dở; sau đó gửi tin mới và nhận được câu trả lời.
@@ -103,5 +116,7 @@ Kho thử có ba mục. Agent mở hai mục bằng `Read` và tìm mục thứ 
 ## Chưa kiểm
 
 - Mục 3 với câu trả lời thật của Codex.
+- AC-16-26: lời gọi đang chờ nhận lỗi `engine_unavailable`; dòng báo ở nhiều cửa sổ; engine chết 4 lần liên tiếp; engine cũ không dừng
+  được; thoát app lúc engine không chạy.
 - "Xem state đã gửi" và phần che khoá trong state (cần bật Jev).
 - Cùng một chat mở ở hai cửa sổ.
