@@ -4,8 +4,8 @@
 import { PROJECT_TABS, type Project } from '@aidev/contracts';
 import { Tabs } from 'radix-ui';
 import { useTranslation } from 'react-i18next';
+import { UnsavedMark } from '../../components/UnsavedMark.tsx';
 import { useShell } from '../../shell/context.tsx';
-import { useDraftsIn } from '../../shell/drafts.ts';
 import { openProjectWindowFn } from '../../shell/window-bridge.ts';
 import { AgentTab } from './AgentTab.tsx';
 import { ChecksTab } from './ChecksTab.tsx';
@@ -34,20 +34,6 @@ function HealthNotes({ project: { health } }: { project: Project }) {
           <span aria-hidden="true">{t('projects.infoIcon')}</span> {t(`projects.note.${i.key}`)}
         </p>
       ))}
-    </>
-  );
-}
-
-/** Dấu "chưa lưu" cạnh tên tab còn bản nháp (R25). */
-function UnsavedMark({ projectId, tab }: { projectId: string; tab: ProjectTab }) {
-  const { t } = useTranslation('f12');
-  if (useDraftsIn(`projects/${projectId}/${tab}`) === 0) return null;
-  return (
-    <>
-      {' '}
-      <span className="sh-badge" data-tone="warn">
-        {t('settings.unsaved')}
-      </span>
     </>
   );
 }
@@ -81,7 +67,7 @@ export function ProjectDetail({ project: listed, tab, pickFolder, onTabChange, o
           {PROJECT_TABS.map((id) => (
             <Tabs.Trigger key={id} value={id} className="pj-tab">
               {t(`projects.tab.${id}`)}
-              <UnsavedMark projectId={project.id} tab={id} />
+              <UnsavedMark prefix={`projects/${project.id}/${id}`} />
             </Tabs.Trigger>
           ))}
         </Tabs.List>
