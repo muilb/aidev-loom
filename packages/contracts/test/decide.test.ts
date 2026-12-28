@@ -5,7 +5,9 @@ import {
   AppSettingsSchema,
   BudgetSchema,
   DecideOutputSchema,
+  DECIDE_LIMITS,
   DecideWithSchema,
+  RenderedDecideWithSchema,
   decideLabels,
   decideLabelWarnings,
   decideRule,
@@ -39,6 +41,15 @@ const choiceWith = (extra: Record<string, unknown> = {}) => ({
 const ok = (v: unknown) => DecideWithSchema.safeParse(v).success;
 
 describe('step decide — with (F14 R16, R17)', () => {
+  it('R10, T-14-18: giới hạn độ dài state chỉ áp cho template trong file, không áp cho bản đã điền nội dung', () => {
+    const w = (n: number) => choiceWith({ state: 'x'.repeat(n) });
+    expect(ok(w(DECIDE_LIMITS.maxStateTemplate))).toBe(true);
+    expect(ok(w(DECIDE_LIMITS.maxStateTemplate + 1))).toBe(false);
+    expect(RenderedDecideWithSchema.safeParse(w(DECIDE_LIMITS.maxStateTemplate + 1)).success).toBe(true);
+    expect(RenderedDecideWithSchema.safeParse(w(0)).success).toBe(false);
+    expect(RenderedDecideWithSchema.safeParse(choiceWith({ threshold: 0.5 })).success).toBe(false);
+  });
+
   it('AC-14-09: threshold 0.5 → lỗi validate; biên [0.6, 0.99] hợp lệ', () => {
     expect(ok(choiceWith({ threshold: 0.5 }))).toBe(false);
     expect(ok(choiceWith({ threshold: 0.599 }))).toBe(false);

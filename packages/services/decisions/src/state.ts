@@ -5,23 +5,20 @@ import { DECISION_STATE_CHARS, redactSecrets, type DecisionStatePart } from '@ai
 
 /** Trần token ước tính của state: context Jev ≈ 32 768, chừa chỗ cho câu hỏi (spike S10, E3). */
 export const STATE_TOKEN_LIMIT = 28_000;
-/** Số ký tự / token theo chữ viết (spike S10, E3). */
-export const CHARS_PER_TOKEN = { en: 3.68, vi: 3.24, ja: 2.14 } as const;
+/** Số ký tự / token theo chữ viết (spike S10, E3). `ja` = phần không phải chữ Nhật trong văn bản có chữ Nhật; `jaChar` = riêng
+ * chữ Nhật, khoảng một token mỗi chữ (đo với Jev thật 2026-12-28, T-14-18). */
+export const CHARS_PER_TOKEN = { en: 3.68, vi: 3.24, ja: 2.14, jaChar: 0.98 } as const;
 export const TRUNCATED_MARK = '[đã cắt]';
 
-const JA_RE = /[\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff\uff66-\uff9f]/;
+// Kana, kanji, dấu câu Nhật và ký tự toàn khổ / nửa khổ.
+const JA_RE = /[\u3000-\u30ff\u3400-\u4dbf\u4e00-\u9fff\uff00-\uffef]/g;
 const VI_RE = /[ăâđêôơưĂÂĐÊÔƠƯ\u1ea0-\u1ef9]/;
 
-/** Hệ số ký tự / token nhỏ nhất của các chữ viết có mặt (mặc định EN). */
-export function charsPerToken(text: string): number {
-  let r: number = CHARS_PER_TOKEN.en;
-  if (VI_RE.test(text)) r = Math.min(r, CHARS_PER_TOKEN.vi);
-  if (JA_RE.test(text)) r = Math.min(r, CHARS_PER_TOKEN.ja);
-  return r;
-}
-
+/** Chữ Nhật tính riêng; phần còn lại theo hệ số nhỏ nhất của các chữ viết có mặt (mặc định EN). */
 export function estimateTokens(text: string): number {
-  return Math.ceil(text.length / charsPerToken(text));
+  const ja = text.match(JA_RE)?.length ?? 0;
+  const rest = ja > 0 ? CHARS_PER_TOKEN.ja : VI_RE.test(text) ? CHARS_PER_TOKEN.vi : CHARS_PER_TOKEN.en;
+  return Math.ceil(ja / CHARS_PER_TOKEN.jaChar + (text.length - ja) / rest);
 }
 
 export interface BuiltState {
@@ -55,29 +52,26 @@ function cut(s: string, n: number): string {
 /**
  * Dựng state: che secret từng phần (trước khi cắt, để không cắt đôi một khoá), phần không tin cậy đặt trong khung
  * `<data>` (E9), rồi nếu vượt giới hạn thì cắt phần dài nhất trước (giữ trọn phần ngắn như mô tả task), mỗi phần bị cắt
- * kết thúc bằng `[đã cắt]`. Giới hạn = min(`maxStateChars`, 28 000 token × hệ số chữ viết).
+ * kết thúc bằng `[đã cắt]`. Giới hạn: ≤ `maxStateChars` ký tự và ≤ 28 000 token ước tính.
  */
 export function buildState(parts: readonly DecisionStatePart[], maxStateChars: number = DECISION_STATE_CHARS.default): BuiltState {
   const safe = parts.map((p) => ({ ...p, title: redactSecrets(p.title).replace(/\s+/g, ' '), text: redactSecrets(p.text) }));
   // Khung không tin cậy: không để dữ liệu tự đóng khung.
   const bodies = safe.map((p) => (p.untrusted ? p.text.replace(/<\/?data>/gi, (m) => m.replace('<', '&lt;')) : p.text));
   const full = assemble(safe, bodies);
-  const limitOf = (s: string): number => Math.min(maxStateChars, Math.floor(STATE_TOKEN_LIMIT * charsPerToken(s)));
-  if (full.length <= limitOf(full)) return { text: full, hash: sha256Hex(full), truncated: false, estimatedTokens: estimateTokens(full) };
+  const within = (s: string): boolean => s.length <= maxStateChars && estimateTokens(s) <= STATE_TOKEN_LIMIT;
+  if (within(full)) return { text: full, hash: sha256Hex(full), truncated: false, estimatedTokens: estimateTokens(full) };
 
-  // Dấu cắt có chữ tiếng Việt → hệ số của bản cắt tính cả dấu. Chia đều (water-filling): tìm trần `cap` cho mỗi thân.
+  // Chia đều (water-filling): tìm trần `cap` lớn nhất cho mỗi thân, đo trên chính bản đã cắt (kể cả dấu cắt có chữ Việt).
   const mark = `\n${TRUNCATED_MARK}`;
-  const limit = limitOf(full + mark);
-  const overhead = full.length - bodies.reduce((n, b) => n + b.length, 0);
-  const fits = (cap: number): boolean =>
-    overhead + bodies.reduce((n, b) => n + (b.length > cap ? cap + mark.length : b.length), 0) <= limit;
+  const cutAt = (cap: number): string => assemble(safe, bodies.map((b) => (b.length > cap ? cut(b, cap) + mark : b)));
   let lo = 0;
-  let hi = Math.max(...bodies.map((b) => b.length));
+  let hi = Math.min(maxStateChars, Math.max(...bodies.map((b) => b.length)));
   while (lo < hi) {
     const mid = Math.ceil((lo + hi) / 2);
-    if (fits(mid)) lo = mid;
+    if (within(cutAt(mid))) lo = mid;
     else hi = mid - 1;
   }
-  const text = assemble(safe, bodies.map((b) => (b.length > lo ? cut(b, lo) + mark : b)));
+  const text = cutAt(lo);
   return { text, hash: sha256Hex(text), truncated: true, estimatedTokens: estimateTokens(text) };
 }

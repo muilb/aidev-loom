@@ -3,8 +3,8 @@
 // là gợi ý, không chọn sẵn. Người trả lời thì lõi đặt output, bước không chạy lại; dòng `decisions` của người do `service-review`
 // ghi (INV-16), bước không ghi.
 import {
-  type Answer, decideLabels, type DecideOutput, type DecideQuestion, decideRule, type DecideWith, DecideWithSchema, decisionInputSpec,
-  type DecisionOutcome, type Question,
+  type Answer, decideLabels, type DecideOutput, type DecideQuestion, decideRule, type DecideWith, decisionInputSpec,
+  type DecisionOutcome, type Question, RenderedDecideWithSchema,
 } from '@aidev/contracts';
 import type { StepContext, StepResult, StepType } from '@aidev/kernel';
 
@@ -56,7 +56,8 @@ export async function runDecideStep(ctx: StepContext<DecideWith>): Promise<StepR
 
 export const decideStep: StepType<DecideWith, DecideOutput> = {
   id: 'decide',
-  parseConfig: (raw) => DecideWithSchema.parse(raw),
+  // Lõi gọi sau khi render; giới hạn độ dài template đã kiểm lúc nạp workflow (T-14-17).
+  parseConfig: (raw) => RenderedDecideWithSchema.parse(raw),
   // Resume chạy lại bước: memo trả đúng quyết định cũ, không hỏi lại Jev (R18). Không ghi workspace.
   defaults: { timeoutMin: 5, resumable: true, writes: false },
   run: runDecideStep,
