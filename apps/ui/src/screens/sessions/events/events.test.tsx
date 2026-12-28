@@ -1,15 +1,15 @@
 // @vitest-environment jsdom
-// T-03-20: tab Sự kiện của màn session (F03 R7) trên engine giả.
+// T-03-20, T-03-31: tab Sự kiện của màn session (F03 R7, mới nhất trên cùng) trên engine giả.
 import { ApiFailure, apiError, type DomainEventView, type Id } from '@aidev/contracts';
 import { act, cleanup, screen, waitFor, within } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { createFakeEngine } from '../../../dev/fake-engine.ts';
 import { fakeEvent, fakeImplementEvents, registerFakeEvents } from '../fake/events.ts';
-import { appendLive } from './useSessionEvents.ts';
+import { prependLive } from './useSessionEvents.ts';
 import { fakeSession } from '../fake/sessions.ts';
 import { registerFakeTranscript } from '../fake/transcript.ts';
-import { installFakeLayout, renderWithEngine } from '../test-utils.tsx';
+import { eventRow, installFakeLayout, renderWithEngine } from '../test-utils.tsx';
 import { SessionView } from '../view/SessionView.tsx';
 
 beforeAll(() => installFakeLayout());
@@ -29,6 +29,10 @@ function setup(opts: { events?: DomainEventView[]; lng?: 'vi' | 'ja' } = {}) {
 
 const eventCalls = (engine: ReturnType<typeof createFakeEngine>) => engine.calls.filter((c) => c.name === 'session.events');
 const bodyRows = () => within(screen.getByRole('table')).getAllByRole('row').slice(1);
+const rowIds = () => bodyRows().map((r) => Number(r.dataset['event']));
+/** Id từ `from` lùi về `to`. */
+const down = (from: number, to: number) => Array.from({ length: from - to + 1 }, (_, i) => from - i);
+const turns = (n: number) => Array.from({ length: n }, (_, i) => fakeEvent(S.id, i + 1, 'agent_turn', 'agent:coder', { turn: i + 1 }));
 const cells = (row: HTMLElement | undefined) => [...(row?.querySelectorAll('td') ?? [])].map((c) => c.querySelector('summary')?.textContent ?? c.textContent);
 /** Phát event qua topic của session và chờ engine giả giao xong (giao trong `queueMicrotask`). */
 const live = (engine: ReturnType<typeof createFakeEngine>, events: DomainEventView[]) =>
@@ -38,26 +42,26 @@ const live = (engine: ReturnType<typeof createFakeEngine>, events: DomainEventVi
   });
 
 describe('Tab Sự kiện (F03 R7, T-03-20)', () => {
-  it('chỉ tải khi mở tab; bảng: thời điểm, loại, actor, tóm tắt payload (bung ra JSON)', async () => {
+  it('chỉ tải khi mở tab; bảng mới nhất trên cùng: thời điểm, loại, actor, tóm tắt payload (bung ra JSON)', async () => {
     const { engine, user } = setup();
     const tab = await screen.findByRole('tab', { name: 'Sự kiện' });
     expect(eventCalls(engine)).toHaveLength(0);
     await user.click(tab);
     const table = await screen.findByRole('table', { name: 'Sự kiện của session' });
     expect(within(table).getAllByRole('columnheader').map((h) => h.textContent)).toEqual(['Thời điểm', 'Loại', 'Actor', 'Tóm tắt']);
-    const rows = bodyRows();
-    expect(rows.map((r) => cells(r).slice(1))).toEqual([
-      ['session_created', 'người dùng', 'workflowId=implement · title=Thêm validate email'],
-      ['workspace_created', 'hệ thống', 'branch=aidev/s-1-validate-email · baseSha=c0ffee1'],
-      ['step_started', 'hệ thống', 'stepId=code · attempt=1'],
-      ['agent_turn', 'agent:coder', 'turn=1 · tokens=12400 · tools=[2]'],
-      ['check_result', 'check', 'stepId=test · status=failed · failed=[1]'],
+    expect(bodyRows().map((r) => cells(r).slice(1))).toEqual([
       ['approval_decided', 'người dùng', 'kind=pr · decision=approve · comment=Ổn, gộp được'],
+      ['check_result', 'check', 'stepId=test · status=failed · failed=[1]'],
+      ['agent_turn', 'agent:coder', 'turn=1 · tokens=12400 · tools=[2]'],
+      ['step_started', 'hệ thống', 'stepId=code · attempt=1'],
+      ['workspace_created', 'hệ thống', 'branch=aidev/s-1-validate-email · baseSha=c0ffee1'],
+      ['session_created', 'người dùng', 'workflowId=implement · title=Thêm validate email'],
     ]);
-    expect(rows[0]?.querySelector('time')?.getAttribute('dateTime')).toBe('2026-12-01T09:00:01.000Z');
-    const details = rows[3]?.querySelector('details');
+    expect(eventRow(1).querySelector('time')?.getAttribute('dateTime')).toBe('2026-12-01T09:00:01.000Z');
+    const turn = eventRow(4);
+    const details = turn.querySelector('details');
     expect(details?.open).toBe(false);
-    await user.click(within(rows[3] as HTMLElement).getByText('turn=1 · tokens=12400 · tools=[2]'));
+    await user.click(within(turn).getByText('turn=1 · tokens=12400 · tools=[2]'));
     expect(details?.open).toBe(true);
     expect(JSON.parse(details?.querySelector('pre')?.textContent ?? '')).toEqual({ turn: 1, tokens: 12_400, tools: ['edit', 'bash'] });
   });
@@ -72,60 +76,98 @@ describe('Tab Sự kiện (F03 R7, T-03-20)', () => {
     });
     await user.click(await screen.findByRole('tab', { name: 'Sự kiện' }));
     await screen.findByRole('table');
-    const [empty, long, evil] = bodyRows();
+    const [empty, long, evil] = [eventRow(1), eventRow(2), eventRow(3)];
     expect(cells(empty)[3]).toBe('—');
     expect(cells(long)[3]).toBe(`reason=${'x'.repeat(47)}…`);
     expect(evil?.querySelector('summary')?.textContent).toBe('file=a⟨U+202E⟩b⟨U+200B⟩⟨U+E0041⟩');
     expect(evil?.querySelector('pre')?.textContent).toContain('"a⟨U+202E⟩b⟨U+200B⟩⟨U+E0041⟩"');
   });
 
-  it('phân trang 200 event mỗi trang, cũ trước; "Tải thêm" lấy trang sau theo cursor', async () => {
-    const events = Array.from({ length: 250 }, (_, i) => fakeEvent(S.id, i + 1, 'agent_turn', 'agent:coder', { turn: i + 1 }));
-    const { engine, user } = setup({ events });
+  it('phân trang 200 event mỗi trang: trang đầu là các event mới nhất, "Tải thêm" lấy event cũ hơn theo cursor', async () => {
+    const { engine, user } = setup({ events: turns(250) });
     await user.click(await screen.findByRole('tab', { name: 'Sự kiện' }));
     await screen.findByRole('table');
-    expect(bodyRows()).toHaveLength(200);
-    expect(cells(bodyRows()[0])[3]).toBe('turn=1');
+    expect(rowIds()).toEqual(down(250, 51));
     await user.click(screen.getByRole('button', { name: 'Tải thêm' }));
-    await waitFor(() => expect(bodyRows()).toHaveLength(250));
-    expect(cells(bodyRows()[249])[3]).toBe('turn=250');
-    expect(eventCalls(engine).map((c) => (c.input as { cursor?: string }).cursor)).toEqual([undefined, '200']);
+    await waitFor(() => expect(rowIds()).toEqual(down(250, 1)));
+    expect(eventCalls(engine).map((c) => c.input)).toEqual([
+      { sessionId: S.id, order: 'desc', limit: 200 },
+      { sessionId: S.id, order: 'desc', limit: 200, cursor: '51' },
+    ]);
     expect(screen.queryByRole('button', { name: 'Tải thêm' })).toBeNull();
   });
 
-  it('event mới của session nối vào cuối ngay (không gọi lại engine), bỏ trùng; chưa tới trang cuối thì không nối', async () => {
+  it('event mới của session chèn lên đầu ngay (không gọi lại engine), bỏ trùng', async () => {
     const { engine, user } = setup();
     await user.click(await screen.findByRole('tab', { name: 'Sự kiện' }));
     await screen.findByRole('table');
     const n = eventCalls(engine).length;
     const e7 = fakeEvent(S.id, 7, 'pushed', 'system', { branch: 'aidev/s-1' });
     await live(engine, [e7, fakeEvent(S.id, 6, 'approval_decided', 'user', {})]);
-    await waitFor(() => expect(bodyRows()).toHaveLength(7));
-    expect(cells(bodyRows()[6]).slice(1)).toEqual(['pushed', 'hệ thống', 'branch=aidev/s-1']);
+    await waitFor(() => expect(rowIds()).toEqual(down(7, 1)));
+    expect(cells(bodyRows()[0]).slice(1)).toEqual(['pushed', 'hệ thống', 'branch=aidev/s-1']);
     await live(engine, [e7]);
-    expect(bodyRows()).toHaveLength(7);
+    expect(rowIds()).toEqual(down(7, 1));
     expect(eventCalls(engine)).toHaveLength(n);
-    cleanup();
-    const many = Array.from({ length: 201 }, (_, i) => fakeEvent(S.id, i + 1, 'agent_turn', 'agent:coder', { turn: i + 1 }));
-    const r = setup({ events: many });
-    await r.user.click(await screen.findByRole('tab', { name: 'Sự kiện' }));
-    await screen.findByRole('table');
-    await live(r.engine, [fakeEvent(S.id, 500, 'pushed', 'system', {})]);
-    // Tín hiệu dương: "Tải thêm" lấy hết trang sau, rồi event live mới nối vào → event 500 đã bị bỏ, không nằm chờ.
-    await r.user.click(screen.getByRole('button', { name: 'Tải thêm' }));
-    await waitFor(() => expect(bodyRows()).toHaveLength(201));
-    await live(r.engine, [fakeEvent(S.id, 501, 'pushed', 'system', {})]);
-    await waitFor(() => expect(bodyRows()).toHaveLength(202));
   });
 
-  it('appendLive: chỉ nối khi trang cuối là cuối danh sách; bỏ trùng; giữ thứ tự id; bỏ event thuộc trang trước', () => {
+  it('event mới tới trước và trong lúc "Tải thêm" → lên đầu ngay, ranh giới trang không trùng, không sót', async () => {
+    const { engine, store, user } = setup({ events: turns(250) });
+    const add = async (id: number) => {
+      const e = fakeEvent(S.id, id, 'pushed', 'system', { n: id });
+      store.get(S.id)?.push(e);
+      await live(engine, [e]);
+    };
+    await user.click(await screen.findByRole('tab', { name: 'Sự kiện' }));
+    await screen.findByRole('table');
+    await add(251);
+    await waitFor(() => expect(rowIds()).toEqual(down(251, 51)));
+
+    let open: () => void = () => undefined;
+    const gate = new Promise<void>((r) => {
+      open = r;
+    });
+    engine.handle('session.events', async ({ cursor }) => {
+      const items = turns(250).filter((e) => e.id < Number(cursor)).reverse();
+      await gate;
+      return { items, nextCursor: null };
+    });
+    await user.click(screen.getByRole('button', { name: 'Tải thêm' }));
+    await add(252);
+    await waitFor(() => expect(rowIds()).toEqual(down(252, 51)));
+    await act(async () => {
+      open();
+      await gate;
+    });
+    await waitFor(() => expect(rowIds()).toEqual(down(252, 1)));
+    expect(eventCalls(engine).map((c) => (c.input as { cursor?: string }).cursor)).toEqual([undefined, '51']);
+  });
+
+  it('đổi tab rồi quay lại sau khi đã "Tải thêm" → tải lại các trang, có event mới, không trùng, không sót', async () => {
+    const { store, user } = setup({ events: turns(250) });
+    await user.click(await screen.findByRole('tab', { name: 'Sự kiện' }));
+    await screen.findByRole('table');
+    await user.click(screen.getByRole('button', { name: 'Tải thêm' }));
+    await waitFor(() => expect(bodyRows()).toHaveLength(250));
+    await user.click(screen.getByRole('tab', { name: 'Hội thoại' }));
+    store.set(S.id, turns(450));
+    await user.click(screen.getByRole('tab', { name: 'Sự kiện' }));
+    await waitFor(() => expect(rowIds()).toEqual(down(450, 51)));
+    await user.click(screen.getByRole('button', { name: 'Tải thêm' }));
+    await waitFor(() => expect(rowIds()).toEqual(down(450, 1)));
+  });
+
+  it('prependLive: gộp vào trang đầu; bỏ trùng; giữ thứ tự id giảm dần; bỏ event thuộc các trang sau', () => {
     const ev = (id: number) => fakeEvent(S.id, id, 'agent_turn', 'agent:coder', {});
-    const data = (nextCursor: string | null) => ({ pages: [{ items: [ev(1), ev(2)], nextCursor: '2' }, { items: [ev(3), ev(5)], nextCursor }], pageParams: [null, '2'] });
-    const notAtEnd = data('5');
-    expect(appendLive(notAtEnd, [ev(6)])).toBe(notAtEnd);
-    const ids = (d: ReturnType<typeof appendLive>) => d?.pages.flatMap((p) => p.items.map((e) => e.id));
-    expect(ids(appendLive(data(null), [ev(7), ev(5), ev(4), ev(2), ev(6), ev(7)]))).toEqual([1, 2, 3, 4, 5, 6, 7]);
-    expect(appendLive(undefined, [ev(1)])).toBeUndefined();
+    const page = (ids: number[], nextCursor: string | null) => ({ items: ids.map(ev), nextCursor });
+    const ids = (d: ReturnType<typeof prependLive>) => d?.pages.map((p) => p.items.map((e) => e.id));
+    const two = { pages: [page([9, 7], '7'), page([5, 3], '3')], pageParams: [null, '7'] };
+    // 8 đến muộn thuộc trang đầu; 6 thuộc khoảng của trang sau; 9 và 5 đã có.
+    expect(ids(prependLive(two, [ev(11), ev(9), ev(8), ev(6), ev(5), ev(10), ev(11)]))).toEqual([[11, 10, 9, 8, 7], [5, 3]]);
+    expect(prependLive(two, [ev(9), ev(6)])).toBe(two);
+    const all = { pages: [page([], null)], pageParams: [null] };
+    expect(ids(prependLive(all, [ev(1), ev(2)]))).toEqual([[2, 1]]);
+    expect(prependLive(undefined, [ev(1)])).toBeUndefined();
   });
 
   it('event đến lúc bảng đang tải không bị kết quả tải đè mất (gộp sau khi tải xong, bỏ trùng)', async () => {
@@ -135,7 +177,7 @@ describe('Tab Sự kiện (F03 R7, T-03-20)', () => {
       open = r;
     });
     engine.handle('session.events', async () => {
-      const snapshot = { items: [...(store.get(S.id) ?? [])], nextCursor: null };
+      const snapshot = { items: (store.get(S.id) ?? []).toReversed(), nextCursor: null };
       await gate;
       return snapshot;
     });
@@ -148,8 +190,8 @@ describe('Tab Sự kiện (F03 R7, T-03-20)', () => {
       open();
       await gate;
     });
-    await waitFor(() => expect(bodyRows()).toHaveLength(7));
-    expect(cells(bodyRows()[6]).slice(1)).toEqual(['pushed', 'hệ thống', 'branch=aidev/s-1']);
+    await waitFor(() => expect(rowIds()).toEqual(down(7, 1)));
+    expect(cells(bodyRows()[0]).slice(1)).toEqual(['pushed', 'hệ thống', 'branch=aidev/s-1']);
   });
 
   it('event đến ngược thứ tự (9 rồi 8) → cả hai vào bảng, xếp theo id', async () => {
@@ -158,7 +200,7 @@ describe('Tab Sự kiện (F03 R7, T-03-20)', () => {
     await screen.findByRole('table');
     await live(engine, [fakeEvent(S.id, 9, 'pushed', 'system', { n: 9 })]);
     await live(engine, [fakeEvent(S.id, 8, 'pushed', 'system', { n: 8 })]);
-    await waitFor(() => expect(bodyRows().slice(6).map((r) => cells(r)[3])).toEqual(['n=8', 'n=9']));
+    await waitFor(() => expect(rowIds()).toEqual([9, 8, ...down(6, 1)]));
   });
 
   it('quay lại session đã xem → mở tab tải lại, không hiện cache cũ thiếu event', async () => {
@@ -186,14 +228,11 @@ describe('Tab Sự kiện (F03 R7, T-03-20)', () => {
     await user.click(await screen.findByRole('tab', { name: 'Sự kiện' }));
     await waitFor(() => expect(bodyRows()).toHaveLength(9));
     await live(engine, [fakeEvent(S.id, 10, 'pushed', 'system', {})]);
-    await waitFor(() =>
-      expect(bodyRows().map((row) => cells(row)[1])).toEqual([...fakeImplementEvents(S.id).map((e) => e.type), 'agent_turn', 'agent_turn', 'agent_turn', 'pushed']),
-    );
+    await waitFor(() => expect(rowIds()).toEqual(down(10, 1)));
   });
 
   it('"Tải thêm" lỗi → dòng lỗi cạnh nút, bảng giữ nguyên', async () => {
-    const many = Array.from({ length: 250 }, (_, i) => fakeEvent(S.id, i + 1, 'agent_turn', 'agent:coder', { turn: i + 1 }));
-    const { engine, user } = setup({ events: many });
+    const { engine, user } = setup({ events: turns(250) });
     await user.click(await screen.findByRole('tab', { name: 'Sự kiện' }));
     await screen.findByRole('table');
     engine.handle('session.events', () => {
@@ -228,7 +267,7 @@ describe('Tab Sự kiện (F03 R7, T-03-20)', () => {
     await user.click(await screen.findByRole('tab', { name: 'イベント' }));
     const table = await screen.findByRole('table', { name: 'セッションのイベント' });
     expect(within(table).getAllByRole('columnheader').map((h) => h.textContent)).toEqual(['日時', '種類', '実行者', '概要']);
-    expect(cells(bodyRows()[0])[2]).toBe('ユーザー');
-    expect(cells(bodyRows()[1])[2]).toBe('システム');
+    expect(cells(eventRow(1))[2]).toBe('ユーザー');
+    expect(cells(eventRow(2))[2]).toBe('システム');
   });
 });

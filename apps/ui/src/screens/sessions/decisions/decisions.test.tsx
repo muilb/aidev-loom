@@ -10,7 +10,7 @@ import { fakeDecision, fakeDecisionEvent } from '../fake/dev-session.ts';
 import { fakeSession } from '../fake/sessions.ts';
 import { fakeStep, registerFakeSteps } from '../fake/steps.ts';
 import { fakeId, registerFakeTranscript } from '../fake/transcript.ts';
-import { installFakeLayout, renderWithEngine } from '../test-utils.tsx';
+import { eventRow, installFakeLayout, renderWithEngine } from '../test-utils.tsx';
 import { SessionView } from '../view/SessionView.tsx';
 import { decisionRef, fullProbability, optionRows, shortProbability } from './model.ts';
 
@@ -67,10 +67,10 @@ const fields = (card: HTMLElement) => Object.fromEntries([...card.querySelectorA
 const cards = () => [...document.querySelectorAll<HTMLElement>('.dc-card')];
 const panel = (name = 'Quyết định của bước triage') => screen.findByRole('region', { name });
 
-async function openRow(user: ReturnType<typeof userEvent.setup>, i: number, tab = 'Sự kiện') {
+/** Bung hàng của event `id` trong tab Sự kiện (`setup`: bản ghi thứ n là event n). */
+async function openRow(user: ReturnType<typeof userEvent.setup>, id: number, tab = 'Sự kiện') {
   if (!screen.queryByRole('tab', { name: tab, selected: true })) await user.click(await screen.findByRole('tab', { name: tab }));
-  await waitFor(() => expect(document.querySelectorAll('table.ev-table > tbody > tr').length).toBeGreaterThan(i));
-  const row = document.querySelectorAll<HTMLElement>('table.ev-table > tbody > tr')[i] as HTMLElement;
+  const row = await waitFor(() => eventRow(id));
   await user.click(row.querySelector('summary') as HTMLElement);
   return row;
 }
@@ -351,7 +351,7 @@ describe('Quyết định trong tab Sự kiện (F03 R11, T-03-17)', () => {
     await user.click(await screen.findByRole('tab', { name: 'Sự kiện' }));
     await waitFor(() => expect(document.querySelectorAll('.ev-row')).toHaveLength(1));
     expect(lists()).toEqual([]);
-    const row = await openRow(user, 0);
+    const row = await openRow(user, 1);
     const card = await within(row).findByRole('region', { name: `Thay đổi vượt phạm vi task ${SCOPE}` });
     expect(card.dataset['decision']).toBe(d.id);
     expect(fields(card)).toMatchObject({ 'Kết quả': 'yes', 'Xác suất': '0.78', 'Ngưỡng': '0.7', 'Nguồn': 'Jev' });
@@ -359,7 +359,7 @@ describe('Quyết định trong tab Sự kiện (F03 R11, T-03-17)', () => {
     expect(lists()).toEqual([{ sessionId: S.id, point: SCOPE, limit: 500 }]);
     await user.click(row.querySelector('summary') as HTMLElement);
     await waitFor(() => expect(cards()).toHaveLength(0));
-    await openRow(user, 0);
+    await openRow(user, 1);
     await waitFor(() => expect(cards()).toHaveLength(1));
     expect(lists()).toHaveLength(1);
   });
@@ -367,7 +367,7 @@ describe('Quyết định trong tab Sự kiện (F03 R11, T-03-17)', () => {
   it('INV-11: bản ghi nằm ở trang sau → lật bằng nextCursor tới khi gặp rồi dừng; bản ghi khác cùng điểm không bị lấy nhầm', async () => {
     const records = [1, 2, 3, 4, 5].map((n) => rec(n, { probability: n / 10, label: `l${n}` }));
     const { user, lists } = setup({ records, page: 2 });
-    const row = await openRow(user, 1);
+    const row = await openRow(user, 2);
     await waitFor(() => expect(cards()).toHaveLength(1));
     expect(fields(row)).toMatchObject({ 'Kết quả': 'l2', 'Xác suất': '0.2' });
     expect(lists().map((x) => (x as { cursor?: string }).cursor)).toEqual([undefined, records[3]?.id]);
@@ -376,9 +376,9 @@ describe('Quyết định trong tab Sự kiện (F03 R11, T-03-17)', () => {
   it('decision_escalated cũng có thẻ; bản ghi không còn → câu báo (đã đọc hết trang)', async () => {
     const up = rec(1, { label: null, probability: null, cause: 'budget' });
     const { user } = setup({ records: [up], events: [fakeDecisionEvent(1, up), fakeDecisionEvent(2, rec(7))] });
-    const row = await openRow(user, 0);
+    const row = await openRow(user, 1);
     await waitFor(() => expect(fields(row)['Lý do']).toBe('hết lượt'));
-    expect(await within(await openRow(user, 1)).findByText('Không còn bản ghi quyết định này.')).toBeTruthy();
+    expect(await within(await openRow(user, 2)).findByText('Không còn bản ghi quyết định này.')).toBeTruthy();
   });
 
   it('decisionRef: chỉ event quyết định có session, id và điểm hợp lệ', () => {
@@ -420,7 +420,8 @@ it('bản dev: session mẫu có bước decide và mở được mọi quyết 
   await user.click(await step('risk'));
   await waitFor(() => expect(cards()).toHaveLength(2));
   await user.click(await step('risk'));
-  const total = (await engine.call('session.events', { sessionId: id })).items.length;
-  for (let i = 1; i < total; i++) await openRow(user, i);
-  await waitFor(() => expect(cards()).toHaveLength(total - 1));
+  const decided = (await engine.call('session.events', { sessionId: id })).items.filter((e) => decisionRef(e) !== null);
+  expect(decided.length).toBeGreaterThan(0);
+  for (const e of decided) await openRow(user, e.id);
+  await waitFor(() => expect(cards()).toHaveLength(decided.length));
 });

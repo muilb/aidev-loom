@@ -9,7 +9,7 @@ import { createFakeEngine } from '../../../dev/fake-engine.ts';
 import { fakeEvent, registerFakeEvents } from '../fake/events.ts';
 import { fakeSession } from '../fake/sessions.ts';
 import { fakeId, registerFakeTranscript } from '../fake/transcript.ts';
-import { installFakeLayout, renderWithEngine } from '../test-utils.tsx';
+import { eventRow, installFakeLayout, renderWithEngine } from '../test-utils.tsx';
 import { SessionView } from '../view/SessionView.tsx';
 import { decidedApprovalId, submittedValues } from './model.ts';
 
@@ -51,11 +51,9 @@ function setup(opts: { views?: ApprovalView[]; events?: DomainEventView[]; lng?:
 }
 
 const getCalls = (engine: ReturnType<typeof createFakeEngine>) => engine.calls.filter((c) => c.name === 'approval.get').map((c) => (c.input as { approvalId: string }).approvalId);
-/** Hàng của bảng sự kiện (không lấy hàng của bảng vi phạm policy trong thẻ). */
-const rows = () => [...document.querySelectorAll<HTMLElement>('table.ev-table > tbody > tr')];
-
-async function openRow(user: ReturnType<typeof userEvent.setup>, i: number) {
-  const row = rows()[i] as HTMLElement;
+/** Bung hàng của event `id` (`setup`: event 1 là `step_started`, thẻ thứ n là event n + 1). */
+async function openRow(user: ReturnType<typeof userEvent.setup>, id: number) {
+  const row = eventRow(id);
   await user.click(row.querySelector('summary') as HTMLElement);
   return row;
 }
@@ -70,7 +68,7 @@ describe('Thẻ approval đã quyết định trong tab Sự kiện (F09 R8, F03
     const { engine, user } = setup();
     await openTab(user);
     expect(getCalls(engine)).toEqual([]);
-    const row = await openRow(user, 1);
+    const row = await openRow(user, 2);
     const card = await within(row).findByRole('region', { name: 'Cần bạn · Duyệt thay đổi' });
     expect(getCalls(engine)).toEqual([CHANGES.approval.id]);
     expect(card.querySelector('.ap-decided')?.textContent).toBe('Đã yêu cầu sửa · Nhận xét: Thiếu test cho email rỗng');
@@ -86,11 +84,11 @@ describe('Thẻ approval đã quyết định trong tab Sự kiện (F09 R8, F03
   it('F09 R8: thẻ override policy, thẻ input (liệt kê câu trả lời) và thẻ quyết định lên người (lựa chọn) đều hiện lại', async () => {
     const { user } = setup();
     await openTab(user);
-    const policy = await within(await openRow(user, 2)).findByRole('region', { name: 'Cần bạn · Vi phạm policy' });
+    const policy = await within(await openRow(user, 3)).findByRole('region', { name: 'Cần bạn · Vi phạm policy' });
     expect(policy.querySelector('.ap-decided')?.textContent).toBe('Đã override · Nhận xét: Đã hỏi team bảo mật, được phép');
     expect(within(policy).getByText('src/auth/login.ts')).toBeTruthy();
 
-    const input = await within(await openRow(user, 3)).findByRole('region', { name: 'Cần bạn · Chọn phạm vi test' });
+    const input = await within(await openRow(user, 4)).findByRole('region', { name: 'Cần bạn · Chọn phạm vi test' });
     const answers = [...input.querySelectorAll('.ap-answers > div')].map((d) => [d.querySelector('dt')?.textContent, d.querySelector('dd')?.textContent]);
     expect(answers).toEqual([
       ['Phạm vi', 'full'],
@@ -101,7 +99,7 @@ describe('Thẻ approval đã quyết định trong tab Sự kiện (F09 R8, F03
     expect(within(input).queryByRole('button')).toBeNull();
     expect(input.querySelector('form')).toBeNull();
 
-    const decision = await within(await openRow(user, 4)).findByRole('region', { name: 'Cần bạn · Phân loại yêu cầu' });
+    const decision = await within(await openRow(user, 5)).findByRole('region', { name: 'Cần bạn · Phân loại yêu cầu' });
     expect(decision.querySelector('.ap-decided')?.textContent).toBe('Đã chọn: feature');
     expect(within(decision).queryByRole('button')).toBeNull();
   });
@@ -109,7 +107,7 @@ describe('Thẻ approval đã quyết định trong tab Sự kiện (F09 R8, F03
   it('F09 R8: "Xem kiểm tra" trên thẻ đã quyết định chuyển sang tab Kiểm tra', async () => {
     const { user } = setup({ views: [CHANGES] });
     await openTab(user);
-    const card = await within(await openRow(user, 1)).findByRole('region', { name: 'Cần bạn · Duyệt thay đổi' });
+    const card = await within(await openRow(user, 2)).findByRole('region', { name: 'Cần bạn · Duyệt thay đổi' });
     await user.click(within(card).getByRole('button', { name: 'Xem kiểm tra' }));
     await waitFor(() => expect(screen.getByRole('tab', { name: /Kiểm tra/, selected: true })).toBeTruthy());
   });
@@ -121,9 +119,9 @@ describe('Thẻ approval đã quyết định trong tab Sự kiện (F09 R8, F03
     const { engine, store, user } = setup({ views: [GONE, EXPIRED, BROKEN, CHANGES] });
     store.delete(GONE.approval.id);
     await openTab(user);
-    expect(await within(await openRow(user, 1)).findByText('Không còn thẻ duyệt này.')).toBeTruthy();
-    expect(await within(await openRow(user, 2)).findByText('"Hết hạn" đã hết hạn.')).toBeTruthy();
-    expect(await within(await openRow(user, 3)).findByText('"Form hỏng" đã được trả lời.')).toBeTruthy();
+    expect(await within(await openRow(user, 2)).findByText('Không còn thẻ duyệt này.')).toBeTruthy();
+    expect(await within(await openRow(user, 3)).findByText('"Hết hạn" đã hết hạn.')).toBeTruthy();
+    expect(await within(await openRow(user, 4)).findByText('"Form hỏng" đã được trả lời.')).toBeTruthy();
 
     let fail = true;
     engine.handle('approval.get', ({ approvalId }) => {
@@ -132,7 +130,7 @@ describe('Thẻ approval đã quyết định trong tab Sự kiện (F09 R8, F03
       if (!v) throw new ApiFailure(apiError('not_found', 'x'));
       return v;
     });
-    const row = await openRow(user, 4);
+    const row = await openRow(user, 5);
     const alert = await within(row).findByRole('alert');
     expect(alert.textContent).toContain('Không đọc được thẻ duyệt (internal).');
     fail = false;
@@ -143,7 +141,7 @@ describe('Thẻ approval đã quyết định trong tab Sự kiện (F09 R8, F03
   it('F09 R8: payload thiếu approvalId (bản ghi cũ) → hàng chỉ có tóm tắt + JSON, không gọi approval.get', async () => {
     const { engine, user } = setup({ events: [fakeEvent(S.id, 1, 'approval_decided', 'user', { kind: 'changes', decision: 'approve', comment: null })] });
     await openTab(user);
-    const row = await openRow(user, 0);
+    const row = await openRow(user, 1);
     expect(row.querySelector('pre')).toBeTruthy();
     expect(within(row).queryByRole('region')).toBeNull();
     expect(getCalls(engine)).toEqual([]);
@@ -152,7 +150,7 @@ describe('Thẻ approval đã quyết định trong tab Sự kiện (F09 R8, F03
   it('F09 R8: đóng rồi bung lại không đọc lại engine (approval đã quyết không đổi)', async () => {
     const { engine, user } = setup({ views: [CHANGES] });
     await openTab(user);
-    const row = await openRow(user, 1);
+    const row = await openRow(user, 2);
     await within(row).findByRole('region', { name: 'Cần bạn · Duyệt thay đổi' });
     await user.click(row.querySelector('summary') as HTMLElement);
     await waitFor(() => expect(within(row).queryByRole('region')).toBeNull());
@@ -166,11 +164,11 @@ describe('Thẻ approval đã quyết định trong tab Sự kiện (F09 R8, F03
     const { engine, store, user } = setup({ views: [GONE, CHANGES], lng: 'ja' });
     store.delete(GONE.approval.id);
     await openTab(user, 'イベント');
-    expect(await within(await openRow(user, 1)).findByText('この承認カードはもうありません。')).toBeTruthy();
+    expect(await within(await openRow(user, 2)).findByText('この承認カードはもうありません。')).toBeTruthy();
     engine.handle('approval.get', () => {
       throw new ApiFailure(apiError('internal', 'x'));
     });
-    expect((await within(await openRow(user, 2)).findByRole('alert')).textContent).toContain('承認カードを読み込めませんでした（internal）。');
+    expect((await within(await openRow(user, 3)).findByRole('alert')).textContent).toContain('承認カードを読み込めませんでした（internal）。');
   });
 
   it('decidedApprovalId / submittedValues', () => {

@@ -1,5 +1,5 @@
 // Tab Sự kiện của màn session (F03 R7, T-03-20): bảng event miền (`session.events`) — thời điểm, loại, actor, tóm tắt
-// payload (bung ra JSON đầy đủ); cũ trước, "Tải thêm" lấy trang sau, event mới nối vào cuối theo thời gian thực.
+// payload (bung ra JSON đầy đủ); mới nhất trên cùng, "Tải thêm" lấy event cũ hơn, event mới chèn lên đầu theo thời gian thực.
 // Hàng `approval_decided` bung ra thì hiện lại thẻ duyệt đã quyết định (F09 R8) phía trên JSON; thẻ chỉ đọc khi bung,
 // để trang 200 event không kéo theo một loạt `approval.get` / `session.diff`. Hàng `decision_made` / `decision_escalated`
 // cũng vậy: bung ra thì hiện thẻ quyết định đọc từ bản ghi (F03 R11). Mở từ màn Audit (F13 R5): tải tới event đó, bung hàng ra.
@@ -40,7 +40,7 @@ function EventRow({ e, fmt, onOpen, reveal }: EventRowProps) {
   const [open, setOpen] = useState(false);
   const row = useRevealRow(reveal, () => setOpen(true));
   return (
-    <tr ref={row} className={`ev-row ev-${e.type}`} {...(reveal !== null && { tabIndex: -1, 'aria-current': true })}>
+    <tr ref={row} className={`ev-row ev-${e.type}`} data-event={e.id} {...(reveal !== null && { tabIndex: -1, 'aria-current': true })}>
       <td className="ev-time">
         <time dateTime={new Date(e.ts).toISOString()}>{fmt.format(e.ts)}</time>
       </td>
