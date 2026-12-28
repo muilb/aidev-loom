@@ -7,7 +7,8 @@ import { useTranslation } from 'react-i18next';
 import { useEngine } from '../../engine/EngineProvider.tsx';
 import { toApiError } from '../../engine/transport.ts';
 import { FindingsBox } from './FindingsBox.tsx';
-import { baseConflicts, diffTotals, latestCheckResults, scopeVerdict, type ReviewPayload } from './model.ts';
+import { baseConflicts, checkLines, diffTotals, scopeVerdict, type ReviewPayload } from './model.ts';
+import { useStepResults } from './useStepResults.ts';
 
 /** Mở phần chi tiết ở nơi nhúng thẻ (F03: tab Thay đổi / Kiểm tra; màn Cần bạn: mở session). */
 export type CardTarget = { kind: 'plan' } | { kind: 'checks' } | { kind: 'diff'; file?: string };
@@ -29,24 +30,35 @@ function DiffSummary({ sessionId, approvalId }: { sessionId: string; approvalId:
   return <span>{t('card.diff', { files: s.files, added: s.added, deleted: s.deleted })}</span>;
 }
 
-function ChecksSummary({ sessionId, approvalId }: { sessionId: string; approvalId: string }) {
+const shortSha = (sha: string) => sha.slice(0, 7);
+
+/** R16: check của từng bước; kết quả ở commit khác `headSha` không có ✓ và ghi rõ hai commit. */
+function ChecksSummary({ sessionId, approvalId, headSha }: { sessionId: string; approvalId: string; headSha: string | null }) {
   const { t } = useTranslation('f09');
-  const engine = useEngine();
-  const input = { sessionId, limit: 5 };
-  const q = useQuery({ queryKey: ['session.checks', input, approvalId], queryFn: () => engine.call('session.checks', input) });
-  if (q.isError) return <LoadError error={q.error} />;
-  if (!q.data) return null;
-  const results = latestCheckResults(q.data.items);
-  if (results.length === 0) return <span>{t('card.checksNone')}</span>;
+  const { results, error } = useStepResults(sessionId, approvalId);
+  if (error !== null) return <LoadError error={error} />;
+  if (!results) return null;
+  const lines = checkLines(results, headSha);
+  if (lines.length === 0) return <span>{t('card.checksNone')}</span>;
+  const stale = new Map(lines.flatMap((l) => (l.staleSha === null ? [] : [[l.stepId, l.staleSha] as const])));
   return (
     <span>
       {t('card.checks')}{' '}
-      {results.map((r) => (
-        <span key={r.name} className={`ap-check ${r.passed ? 'ap-pass' : 'ap-fail'}`}>
-          {r.name} <span aria-hidden="true">{r.passed ? '✓' : '✕'}</span>
-          <span className="visually-hidden">{t(r.passed ? 'card.checkPassed' : 'card.checkFailed')}</span>
-        </span>
-      ))}
+      {lines.map((l) => {
+        const state = !l.passed ? 'checkFailed' : l.staleSha !== null ? 'checkStale' : 'checkPassed';
+        return (
+          <span key={`${l.stepId}:${l.name}`} className={`ap-check ${state === 'checkPassed' ? 'ap-pass' : 'ap-fail'}`}>
+            {l.name} <span aria-hidden="true">{{ checkPassed: '✓', checkFailed: '✕', checkStale: '⚠' }[state]}</span>
+            <span className="visually-hidden">{t(`card.${state}`)}</span>
+          </span>
+        );
+      })}
+      {headSha !== null &&
+        [...stale].map(([stepId, sha]) => (
+          <span key={stepId} className="ap-stale">
+            {t('card.staleCommit', { step: stepId, checked: shortSha(sha), head: shortSha(headSha) })}
+          </span>
+        ))}
     </span>
   );
 }
@@ -76,7 +88,7 @@ export function ReviewBlocks({ sessionId, approvalId, payload, onOpen, findings 
         <p className="ap-line">
           {has('diff') && <DiffSummary sessionId={sessionId} approvalId={approvalId} />}
           {has('diff') && has('checks') && <span aria-hidden="true"> · </span>}
-          {has('checks') && <ChecksSummary sessionId={sessionId} approvalId={approvalId} />}
+          {has('checks') && <ChecksSummary sessionId={sessionId} approvalId={approvalId} headSha={payload.headSha} />}
         </p>
       )}
       {findings === true && has('checks') && <FindingsBox sessionId={sessionId} approvalId={approvalId} />}
