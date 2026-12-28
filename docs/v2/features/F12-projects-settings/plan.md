@@ -247,3 +247,21 @@ Phase 2 §10; file chung (`index.ts`, `register*.ts`) chỉ thêm dòng export /
   "có ở Phase 3".
 - **Q9 (R3, biến env cho phép):** R3 thuộc Phase 1 nhưng `project.update` trong contracts chưa có trường biến env cho
   phép. Đề xuất: thêm vào `ProjectSettingsV2` và T-12-14, hiện ở tab Tổng quan (T-12-27).
+
+## Phase 3 — giao diện theo issue #447 (draft, chờ Owner duyệt)
+
+Thứ tự, component dùng chung, test và rủi ro: [plan F16, phần Phase 3](../F16-app-shell/plan.md#phase-3--giao-diện-theo-issue-447-draft-chờ-owner-duyệt). Phần riêng của F12:
+
+- **E1 (T-12-52), AC-12-43 phần đổi tab / đổi màn — giữ bản nháp (R25).** Hiện mỗi nhóm "Lưu" giữ bản nháp trong `useState`, mà tab
+  của Projects (Radix `Tabs`, không `forceMount`) và nhóm của Settings (render có điều kiện) bị unmount khi đổi, nên bản nháp mất.
+  E1 thêm `draftStore` / `useDraft` (`apps/ui/src/shell/drafts.ts`) và chuyển các nhóm sang dùng nó; tab có bản nháp mang dấu
+  "chưa lưu" qua `useDraftsIn`. Bản nháp chỉ ở bộ nhớ cửa sổ. Nếu vượt 400 dòng: E1a (store + Settings), E1b (Projects).
+- **F (T-12-53), AC-12-44, 45; AC-12-40 — Settings › Agent.**
+  - `RoleChainEditor`: "Về mặc định" (`onSave(null)`) đổi thành "Điền lại mặc định": điền `agentDefaults` vào bản nháp, chưa gửi
+    command. Lưu khi chuỗi trùng mặc định → `save(role, null)` như cũ; đã sửa tiếp → lưu như lần sửa thường. Hoàn tác → về chuỗi
+    đã lưu. Dùng `useDraft` của E1 nếu E1 đã vào; chưa thì giữ `useState` hiện có.
+  - Bảng vai trò hiện trạng thái mọi dòng bằng `rowStatus`; `read_scope` dùng màu cảnh báo, trạng thái không dùng được khác dùng
+    màu lỗi. `ProviderList`: provider đã đăng nhập mà `rowStatus` ra `read_scope` → thêm dòng lý do và chỗ bật theo project.
+  - Sửa test AC-12-40 ở `apps/ui/test/f12-settings-agent.test.tsx` theo hành vi mới. Test của contracts và `service-settings`
+    cho AC-12-40 (patch `null`) không đổi.
+- Không đổi contracts hay `service-settings`.
