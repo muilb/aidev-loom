@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { createFakeProjects } from '../src/screens/projects/fake.ts';
 import { assignmentToSave, eligibleModels, eligibleProviders, move, rowStatus } from '../src/screens/settings/agent-model.ts';
 import { createFakeAgents, fakeProvider, fakeResolution } from '../src/screens/settings/fake-agents.ts';
-import { renderInShell, seededSettings } from './f12-shell-harness.tsx';
+import { openRole, renderInShell, seededSettings } from './f12-shell-harness.tsx';
 
 afterEach(cleanup);
 
@@ -24,7 +24,7 @@ async function setup() {
 /** Các dòng đang sửa: `provider / model`. */
 const chainOf = (box: HTMLElement) =>
   within(within(box).getByRole('list', { name: /^Chuỗi agent/ })).queryAllByRole('listitem').map((li) => [within(li).getByRole('combobox', { name: /^Provider/ }), within(li).getByRole('combobox', { name: /^Model/ })].map((e) => (e as HTMLInputElement).value).join(' / '));
-const group = (name: string) => screen.findByRole('group', { name });
+const group = openRole;
 
 describe('agent-model (T-12-08)', () => {
   it('AC-12-10: implementer không liệt kê provider `write: false`; reviewer chỉ model có structuredOutput', () => {
@@ -134,7 +134,7 @@ describe('Settings › Agent (T-12-08)', () => {
     expect(within(await group('Implementer (viết code)')).getByText('Đã sửa')).toBeTruthy();
     await press('Hoàn tác');
     expect(chainOf(await group('Implementer (viết code)'))).toEqual(edited);
-    expect(within(await group('Implementer (viết code)')).queryByRole('button', { name: 'Hoàn tác' })).toBeNull();
+    expect(within(await group('Implementer (viết code)')).getByRole<HTMLButtonElement>('button', { name: 'Hoàn tác' }).disabled).toBe(true);
     expect(sent()).toBe(before);
     await press('Điền lại mặc định');
     await press('Lưu');
