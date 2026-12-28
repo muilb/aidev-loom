@@ -13,6 +13,7 @@ import { AuditKeySection } from './AuditKeySection.tsx';
 import { Columns } from './Columns.tsx';
 import { DiagnosticsSection } from './DiagnosticsSection.tsx';
 import { GuardSection } from './GuardSection.tsx';
+import { MoreCard } from './MoreCard.tsx';
 import { ReadScopeSection } from './ReadScopeSection.tsx';
 
 /** Số mục của từng danh sách giải thích (khoá `security.isolation.<danh sách>.<i>`). */
@@ -37,21 +38,16 @@ function PatternList({ kind, items }: { kind: 'sensitive' | 'protectedPaths'; it
   const { t } = useTranslation('f12');
   const id = `st-${kind}-title`;
   return (
-    <section className="st-group" aria-labelledby={id}>
-      <h3 id={id}>{t(`security.${kind}.title`)}</h3>
+    <MoreCard id={id} title={t(`security.${kind}.title`)} summary={t(`security.${kind}.summary`)} always={items.length === 0 && <p className="st-warn">{t('security.listMissing')}</p>}>
       <p className="st-hint">{t(`security.${kind}.hint`)}</p>
-      {items.length === 0 ? (
-        <p className="st-warn">{t('security.listMissing')}</p>
-      ) : (
-        <ul className="st-patterns" aria-labelledby={id}>
-          {items.map((p) => (
-            <li key={p}>
-              <code>{p}</code>
-            </li>
-          ))}
-        </ul>
-      )}
-    </section>
+      <ul className="st-patterns" aria-labelledby={id}>
+        {items.map((p) => (
+          <li key={p}>
+            <code>{p}</code>
+          </li>
+        ))}
+      </ul>
+    </MoreCard>
   );
 }
 
@@ -70,12 +66,7 @@ function TreeKillWarning() {
 function IsolationSection({ level, fallbackKill }: { level: 'A' | 'B' | 'C'; fallbackKill: boolean }) {
   const { t } = useTranslation('f12');
   return (
-    <section className="st-group" aria-labelledby="st-iso-title">
-      <h3 id="st-iso-title">{t('security.isolation.title')}</h3>
-      <p>
-        <strong>{t(`security.isolation.level.${level}`)}</strong>
-      </p>
-      {fallbackKill && <TreeKillWarning />}
+    <MoreCard id="st-iso-title" title={t('security.isolation.title')} summary={t(`security.isolation.level.${level}`)} always={fallbackKill && <TreeKillWarning />}>
       <p className="st-hint">{t('security.isolation.onlyA')}</p>
       {level === 'A' && (
         <>
@@ -84,7 +75,7 @@ function IsolationSection({ level, fallbackKill }: { level: 'A' | 'B' | 'C'; fal
           <ExplainList list="rules" />
         </>
       )}
-    </section>
+    </MoreCard>
   );
 }
 
