@@ -52,6 +52,8 @@ function setup(opts: { saved?: Record<string, { open: boolean }>; projects?: Rec
   const projects = new Map(Object.entries(opts.projects ?? { [A]: 'web-shop', [B]: 'api-server' }));
   const patches: unknown[] = [];
   const made: FakeWin[] = [];
+  const drafts = new Map<FakeWin, number>();
+  const ask = vi.fn((_w: FakeWin): Promise<boolean> => Promise.resolve(false));
   const state = { quitting: false, lastClose: 0, raised: 0, errors: [] as unknown[] };
   const call = async (name: string, input: unknown): Promise<unknown> => {
     if (name === 'projects.list') return { items: [...projects].map(([id, n]) => ({ project: { id, name: n } })) };
@@ -69,6 +71,8 @@ function setup(opts: { saved?: Record<string, { open: boolean }>; projects?: Rec
     quitting: () => state.quitting,
     onLastClose: () => (state.lastClose++, state.quitting),
     onRaised: () => void state.raised++,
+    drafts: (w) => drafts.get(w) ?? 0,
+    confirmDiscard: ask,
     navigateChannel: IPC.navigate,
     onError: (e) => void state.errors.push(e),
   });
@@ -79,7 +83,7 @@ function setup(opts: { saved?: Record<string, { open: boolean }>; projects?: Rec
     await vi.waitFor(() => expect(made.some((w) => w.url.includes(A) && !w.dead)).toBe(true));
     return made.findLast((w) => w.url.includes(A)) as FakeWin;
   };
-  return { ww, main, made, patches, projects, state, openA };
+  return { ww, main, made, patches, projects, state, openA, drafts, ask };
 }
 
 afterEach(() => vi.restoreAllMocks());
@@ -203,6 +207,61 @@ describe('T-16-40 — đóng (F16 R27, R28)', () => {
     expect([t.main.shown, win.dead, t.state.lastClose]).toEqual([true, true, 0]);
     expect(t.patches.at(-1)).toEqual({ [A]: null });
     expect(t.ww.current()).toBe(t.main);
+  });
+});
+
+describe('T-16-48 — đóng cửa sổ project còn bản nháp (F12 R25)', () => {
+  const flush = () => new Promise((r) => setTimeout(r, 0));
+
+  it('cửa sổ khác còn hiện → hỏi một lần; Ở lại → còn nguyên; Bỏ thay đổi → đóng hẳn, ghi đã đóng', async () => {
+    const t = setup();
+    const win = await t.openA();
+    t.drafts.set(win, 1);
+    win.close();
+    win.close();
+    await flush();
+    expect([t.ask.mock.calls.length, win.dead, win.shown, t.patches.length]).toEqual([1, false, true, 1]);
+    t.ask.mockResolvedValueOnce(true);
+    win.close();
+    await flush();
+    expect([win.dead, t.patches.at(-1), t.state.lastClose]).toEqual([true, { [A]: { open: false } }, 0]);
+  });
+
+  it('cửa sổ chính chỉ ẩn, cửa sổ cuối cùng do lifecycle quyết → không hỏi ở đây', async () => {
+    const t = setup();
+    const win = await t.openA();
+    t.drafts.set(t.main, 1).set(win, 1);
+    t.main.close();
+    win.close();
+    await flush();
+    expect([t.ask.mock.calls.length, t.main.dead, win.dead, t.state.lastClose]).toEqual([0, false, false, 1]);
+  });
+
+  it('cửa sổ khác đóng trong lúc hỏi → thành cửa sổ cuối cùng: lifecycle quyết, không tự đóng', async () => {
+    const t = setup();
+    const win = await t.openA();
+    t.drafts.set(win, 1);
+    let answer: (v: boolean) => void = () => undefined;
+    t.ask.mockImplementationOnce(() => new Promise((r) => (answer = r)));
+    win.close();
+    t.main.close();
+    answer(true);
+    await flush();
+    expect([win.dead, t.state.lastClose]).toEqual([false, 1]);
+    expect([t.ww.hideLast(), win.shown]).toEqual([true, false]);
+  });
+
+  it('đang ẩn ở khay mà cửa sổ khác lên trước → còn bản nháp thì vẫn ẩn, không bị huỷ; mở lại project thì hiện lại', async () => {
+    const t = setup();
+    const win = await t.openA();
+    t.drafts.set(win, 1);
+    t.main.close();
+    win.close();
+    t.ww.hideLast();
+    t.ww.navigate({ screen: 'settings' });
+    expect([win.dead, win.shown]).toEqual([false, false]);
+    t.ww.openProject(A);
+    expect([win.shown, t.ww.current(), t.made.length]).toEqual([true, win, 1]);
   });
 });
 

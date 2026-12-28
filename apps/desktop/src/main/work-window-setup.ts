@@ -1,7 +1,8 @@
 // Nối cửa sổ làm việc (work-windows.ts) với Electron, khay và lifecycle (F16 §4.9, T-16-40).
 import { type EngineApi, redactSecrets } from '@aidev/contracts';
-import { BrowserWindow } from 'electron';
+import { BrowserWindow, ipcMain } from 'electron';
 import { IPC } from '../shared/ipc.ts';
+import { type DraftCounts, installDraftCounts } from './draft-counts.ts';
 import type { Log } from './log.ts';
 import type { ShellControls } from './shell-controls.ts';
 import { createMainWindow, createProjectWindow } from './window.ts';
@@ -18,6 +19,8 @@ export interface WorkWindowSetupOptions {
 
 export interface WorkWindowSetup {
   windows: WorkWindows<BrowserWindow>;
+  /** Bản nháp chưa lưu của từng cửa sổ (F12 R25, T-16-48). */
+  drafts: DraftCounts;
   /** Tạo cửa sổ chính rồi mở lại các cửa sổ project đang mở lúc thoát (R25). */
   start(): void;
   /** Command qua bridge đã thành công: cập nhật cửa sổ project, báo cho các cửa sổ khác (R25). */
@@ -28,6 +31,7 @@ export function setupWorkWindows(opts: WorkWindowSetupOptions): WorkWindowSetup 
   const { preload, isPackaged, log } = opts;
   const onError = (err: unknown): void =>
     log('windows:error', { message: redactSecrets(err instanceof Error ? err.message : String(err)) });
+  const drafts = installDraftCounts(ipcMain, log);
   const windows = createWorkWindows<BrowserWindow>({
     engine: opts.engine,
     create(url, title) {
@@ -38,11 +42,14 @@ export function setupWorkWindows(opts: WorkWindowSetupOptions): WorkWindowSetup 
     quitting: () => opts.controls().lifecycle.quitting(),
     onLastClose: () => opts.controls().lifecycle.onMainWindowClose(),
     onRaised: () => opts.controls().dropTray(),
+    drafts: (win) => drafts.of(win.webContents.id),
+    confirmDiscard: (win) => opts.controls().confirmDiscard(win, drafts.of(win.webContents.id), 'close'),
     navigateChannel: IPC.navigate,
     onError,
   });
   return {
     windows,
+    drafts,
     start() {
       const win = createMainWindow(preload, isPackaged, log);
       opts.controls().attachWindow(win);

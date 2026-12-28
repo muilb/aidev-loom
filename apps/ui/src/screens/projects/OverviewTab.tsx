@@ -2,32 +2,41 @@
 // trạng thái tin cậy (R2, R2b: `untrusted` / `trusted` / `needs_retrust`; chưa tin cậy → "Xem và tin cậy" mở màn tin cậy,
 // AC-12-37; `needs_retrust` → mở sẵn màn tin cậy, R2b); namespace (R3c); gỡ project khỏi app (không xoá repo / worktree).
 import type { Project, TrustState } from '@aidev/contracts';
-import { useId, useState } from 'react';
+import { useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { toApiError } from '../../engine/transport.ts';
 import { intlLocale, isLanguage } from '../../i18n/i18n.ts';
+import { editField, useDraft, useDraftsIn, useDraftStore } from '../../shell/drafts.ts';
 import { useProjectCommand, useRefreshBadges } from './hooks.ts';
 import { NamespaceForm } from './NamespaceForm.tsx';
 import { TrustPanel } from './TrustPanel.tsx';
+
+/** Chỉ các ô đã sửa: ô kia đổi ở cửa sổ khác thì Lưu không ghi đè bằng giá trị cũ. */
+type OverviewDraft = { name?: string; base?: string };
+const NO_EDITS: OverviewDraft = {};
 
 function EditForm({ project }: { project: Project }) {
   const { t } = useTranslation('f12');
   const id = useId();
   const update = useProjectCommand('project.update');
-  const [name, setName] = useState(project.name);
-  const [base, setBase] = useState(project.baseBranch ?? '');
+  const edits = useDraft(`projects/${project.id}/overview/main`, NO_EDITS);
+  const saved = { name: project.name, base: project.baseBranch ?? '' };
+  const { name, base } = { ...saved, ...edits.value };
+  const edit = (key: keyof OverviewDraft, value: string) => edits.set((d) => editField(d, key, value, saved[key]));
   return (
     <form
       className="pj-edit"
       onSubmit={(e) => {
         e.preventDefault();
-        update.mutate({ projectId: project.id, ...(name.trim() ? { name: name.trim() } : {}), ...(base.trim() ? { baseBranch: base.trim() } : {}) });
+        const input = { projectId: project.id, ...(name.trim() ? { name: name.trim() } : {}), ...(base.trim() ? { baseBranch: base.trim() } : {}) };
+        // Lỗi hiện qua `update.isError`; bản nháp giữ nguyên.
+        update.mutateAsync(input).then(() => edits.saved(edits.value), () => undefined);
       }}
     >
       <label htmlFor={`${id}-name`}>{t('projects.overview.name')}</label>
-      <input id={`${id}-name`} type="text" value={name} maxLength={200} onChange={(e) => setName(e.target.value)} />
+      <input id={`${id}-name`} type="text" value={name} maxLength={200} onChange={(e) => edit('name', e.target.value)} />
       <label htmlFor={`${id}-base`}>{t('projects.overview.baseBranch')}</label>
-      <input id={`${id}-base`} type="text" value={base} maxLength={255} onChange={(e) => setBase(e.target.value)} />
+      <input id={`${id}-base`} type="text" value={base} maxLength={255} onChange={(e) => edit('base', e.target.value)} />
       <button type="submit" disabled={update.isPending}>
         {t('projects.save')}
       </button>
@@ -72,6 +81,19 @@ function RemoveProject({ project, onRemoved }: { project: Project; onRemoved(): 
   const { t } = useTranslation('f12');
   const remove = useProjectCommand('project.remove');
   const [confirming, setConfirming] = useState(false);
+  const box = useRef<HTMLDivElement>(null);
+  const drafts = useDraftStore();
+  const prefix = `projects/${project.id}`;
+  const unsaved = useDraftsIn(prefix) > 0;
+  const confirm = () =>
+    remove.mutateAsync({ projectId: project.id }).then(
+      () => {
+        drafts.clear(prefix);
+        // Đã qua chỗ khác lúc đang gỡ → không kéo người dùng về.
+        if (box.current) onRemoved();
+      },
+      () => undefined,
+    );
   if (!confirming)
     return (
       <button type="button" onClick={() => setConfirming(true)}>
@@ -79,9 +101,10 @@ function RemoveProject({ project, onRemoved }: { project: Project; onRemoved(): 
       </button>
     );
   return (
-    <div className="pj-confirm" role="group" aria-label={t('projects.remove.action')}>
+    <div ref={box} className="pj-confirm" role="group" aria-label={t('projects.remove.action')}>
       <p>{t('projects.remove.confirm', { name: project.name })}</p>
-      <button type="button" className="pj-danger" disabled={remove.isPending} onClick={() => remove.mutate({ projectId: project.id }, { onSuccess: onRemoved })}>
+      {unsaved && <p className="pj-warn">{t('projects.remove.unsaved')}</p>}
+      <button type="button" className="pj-danger" disabled={remove.isPending} onClick={() => void confirm()}>
         {t('projects.remove.yes')}
       </button>
       <button type="button" autoFocus onClick={() => setConfirming(false)}>

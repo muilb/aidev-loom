@@ -7,7 +7,7 @@ const el = vi.hoisted(() => ({
   on: new Map<string, (...args: unknown[]) => void>(),
   api: null as {
     subscribe(topic: string, cb: (events: unknown[]) => void): () => void;
-    window: { openProject(id: unknown): void; onNavigate(cb: (t: unknown) => void): () => void; onChanged(cb: (k: unknown) => void): () => void };
+    window: { openProject(id: unknown): void; reportDrafts(n: unknown): void; onNavigate(cb: (t: unknown) => void): () => void; onChanged(cb: (k: unknown) => void): () => void };
     engine: { state(): Promise<unknown>; onState(cb: (c: unknown) => void): () => void; restart(): Promise<unknown> };
   } | null,
 }));
@@ -45,7 +45,9 @@ describe('T-16-40 — cửa sổ project qua preload (F16 R23, R25)', () => {
     const w = el.api?.window;
     w?.openProject('p1');
     w?.openProject(42);
-    expect(el.sent).toEqual([[IPC.openProject, 'p1']]);
+    w?.reportDrafts(2);
+    w?.reportDrafts('2');
+    expect(el.sent).toEqual([[IPC.openProject, 'p1'], [IPC.drafts, 2]]);
     const got: unknown[] = [];
     w?.onChanged(() => {
       throw new Error('hỏng');

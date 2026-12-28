@@ -1,6 +1,8 @@
 {
   "filter": {
     "label": "Lọc mục memory",
+    "open": "Lọc",
+    "openCount": "Lọc ({{n}})",
     "type": "Loại",
     "status": "Trạng thái",
     "needsVerify": "Cần xác minh",
@@ -55,6 +57,7 @@
   },
   "lint": {
     "title": "{{count}} lỗi trong kho memory",
+    "details": "Xem chi tiết",
     "none": "Kho memory không có lỗi ({{units}} mục).",
     "explain": "Mục sai định dạng không được đưa vào agent; session vẫn chạy. Sửa file rồi commit để mục được dùng lại.",
     "warnings": "{{count}} cảnh báo khác (xem bằng aidev-cli memory lint).",

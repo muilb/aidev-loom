@@ -66,6 +66,11 @@ function focusMain(target?: unknown): void {
   ipcRenderer.send(IPC.focusMain, target);
 }
 
+/** Số bản nháp chưa lưu của cửa sổ này (F12 R25): main hỏi trước khi đóng cửa sổ hay thoát app. */
+function reportDrafts(count: number): void {
+  if (typeof count === 'number') ipcRenderer.send(IPC.drafts, count);
+}
+
 /** Nghe một kênh một giá trị main → renderer; trả hàm đăng ký, mỗi lượt đăng ký trả hàm huỷ. */
 function channelListener(channel: string, name: string): (cb: (value: unknown) => void) => () => void {
   const entries = new Set<{ cb: (value: unknown) => void }>();
@@ -125,7 +130,7 @@ contextBridge.exposeInMainWorld(
     subscribe,
     dialog: Object.freeze({ pickFolder }),
     audit,
-    window: Object.freeze({ openSession, openProject, focusMain, onNavigate, onChanged }),
+    window: Object.freeze({ openSession, openProject, focusMain, onNavigate, onChanged, reportDrafts }),
     shell,
     engine,
   }),

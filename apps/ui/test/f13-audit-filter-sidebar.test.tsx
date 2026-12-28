@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-// T-13-25: bộ lọc màn Audit ở sidebar (F13 R5); sidebar ẩn hoặc là lớp phủ (F16 R15) → nút "Bộ lọc (N)" ở đầu màn.
+// T-13-25, T-13-26: hai mục và bộ lọc màn Audit ở sidebar (F13 R5); sidebar ẩn hoặc là lớp phủ (F16 R15) → nút "Bộ lọc (N)" ở đầu màn.
 import { cleanup, screen, waitFor, within } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
@@ -27,6 +27,7 @@ async function open(width: number, lng: 'vi' | 'ja' = 'vi') {
 const main = () => within(screen.getByRole('main'));
 const sidebar = () => screen.queryByRole('complementary');
 const group = () => within(sidebar() as HTMLElement).getByRole('group', { name: 'Bộ lọc' });
+const item = (name: string) => within(within(sidebar() as HTMLElement).getByRole('region', { name: 'Nội dung màn Audit' })).getByRole('button', { name });
 const button = (name: string) => main().getByRole('button', { name });
 
 describe('F13 R5: bộ lọc Audit ở sidebar (T-13-25)', () => {
@@ -36,10 +37,36 @@ describe('F13 R5: bộ lọc Audit ở sidebar (T-13-25)', () => {
     expect(main().queryByRole('group', { name: 'Bộ lọc' })).toBeNull();
     expect(main().queryByRole('button', { name: /^Bộ lọc/ })).toBeNull();
     await user.selectOptions(within(group()).getByRole('combobox', { name: 'Actor' }), 'agent');
-    await user.click(button('Báo cáo usage'));
+    await user.click(item('Báo cáo usage'));
     expect(screen.queryByRole('group', { name: 'Bộ lọc' })).toBeNull();
-    await user.click(await main().findByRole('button', { name: 'Quay lại danh sách event' }));
+    await user.click(item('Danh sách event'));
     expect((within(group()).getByRole('combobox', { name: 'Actor' }) as HTMLSelectElement).value).toBe('agent');
+  });
+
+  it('F13 §5: hai mục ở sidebar, mục đang mở có dấu; cửa sổ rộng thì khung chính không lặp lại nút đổi', async () => {
+    const user = await open(1280);
+    const current = () => [item('Danh sách event'), item('Báo cáo usage')].map((b) => b.getAttribute('aria-current'));
+    expect(current()).toEqual(['page', null]);
+    expect(main().queryByRole('button', { name: 'Báo cáo usage' })).toBeNull();
+    await user.click(item('Báo cáo usage'));
+    expect(current()).toEqual([null, 'page']);
+    expect(document.activeElement).toBe(item('Báo cáo usage'));
+    expect(await main().findByRole('heading', { name: 'Báo cáo usage' })).toBeTruthy();
+    expect(main().queryByRole('button', { name: 'Quay lại danh sách event' })).toBeNull();
+    // Ẩn sidebar khi đang xem báo cáo: vẫn có đường về danh sách.
+    await user.keyboard('{Control>}b{/Control}');
+    await user.click(button('Quay lại danh sách event'));
+    expect(await main().findByRole('table')).toBeTruthy();
+  });
+
+  it('cửa sổ hẹp: chọn mục trong lớp phủ → lớp phủ đóng, focus về nút đổi ở đầu màn', async () => {
+    const user = await open(1000);
+    await user.click(button('Bộ lọc'));
+    await user.click(item('Báo cáo usage'));
+    expect(sidebar()).toBeNull();
+    expect(document.activeElement).toBe(button('Quay lại danh sách event'));
+    await user.click(button('Quay lại danh sách event'));
+    expect(document.activeElement).toBe(button('Báo cáo usage'));
   });
 
   it('cửa sổ rộng, sidebar ẩn bằng Ctrl+B: có nút "Bộ lọc", bấm thì sidebar hiện lại và focus vào ô đầu', async () => {

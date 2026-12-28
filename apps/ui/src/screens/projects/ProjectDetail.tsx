@@ -4,6 +4,7 @@
 import { PROJECT_TABS, type Project } from '@aidev/contracts';
 import { Tabs } from 'radix-ui';
 import { useTranslation } from 'react-i18next';
+import { UnsavedMark } from '../../components/UnsavedMark.tsx';
 import { useShell } from '../../shell/context.tsx';
 import { openProjectWindowFn } from '../../shell/window-bridge.ts';
 import { AgentTab } from './AgentTab.tsx';
@@ -66,6 +67,7 @@ export function ProjectDetail({ project: listed, tab, pickFolder, onTabChange, o
           {PROJECT_TABS.map((id) => (
             <Tabs.Trigger key={id} value={id} className="pj-tab">
               {t(`projects.tab.${id}`)}
+              <UnsavedMark prefix={`projects/${project.id}/${id}`} />
             </Tabs.Trigger>
           ))}
         </Tabs.List>

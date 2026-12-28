@@ -20,6 +20,15 @@
     "conflicts": "xung đột: {{files}}",
     "moreFiles": "và {{count}} file khác"
   },
+  "concern": {
+    "label": "Vấn đề cần xem:",
+    "checkFailed": "{{name}} trượt",
+    "checkStale": "{{name}} ở commit cũ",
+    "policy": "{{count}} vi phạm policy",
+    "critical": "{{count}} finding nghiêm trọng mở",
+    "major": "{{count}} finding lớn mở",
+    "unknown": "Chưa rõ có vấn đề hay không: không tải được kết quả kiểm tra hoặc finding ({{code}})."
+  },
   "policy": {
     "caption": "Vi phạm policy",
     "rule": "Quy tắc",
