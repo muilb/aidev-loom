@@ -233,6 +233,12 @@ describe('Tab Thay đổi (F03 R5, T-03-18)', () => {
     await act(async () => waiting[2]?.finish(true));
     expect(files.map((f) => row(f).getAttribute('aria-expanded'))).toEqual(['false', 'false', 'false', 'false']);
     expect(asked()).toEqual(['a.ts', 'b.ts', 'c.ts']);
+    // Hàng chờ đã bỏ: mở tay lại đúng file đang dở không kéo theo file sau.
+    await user.click(row('c.ts'));
+    await waitFor(() => expect(asked()).toHaveLength(4));
+    await act(async () => waiting[3]?.finish(true));
+    await screen.findByText('+c.ts');
+    expect(row('d.ts').getAttribute('aria-expanded')).toBe('false');
   });
 
   it('F03 R5: file đang chờ tải biến mất khi danh sách làm mới → "Mở tất cả" vẫn mở tiếp file còn lại', async () => {
