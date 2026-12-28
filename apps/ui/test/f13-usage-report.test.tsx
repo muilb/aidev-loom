@@ -204,16 +204,16 @@ describe('Báo cáo usage (T-13-17)', () => {
     expect(screen.queryByRole('alert')).toBeNull();
   });
 
-  it('F13 R5, R7: mở báo cáo rồi quay lại → bộ lọc event còn nguyên, focus vẫn ở nút; mở lại báo cáo giữ cách nhóm đã chọn', async () => {
+  it('F13 R5, R7: mở báo cáo rồi quay lại → bộ lọc event còn nguyên, focus vẫn ở mục vừa bấm; mở lại báo cáo giữ cách nhóm đã chọn', async () => {
     const t = await setup();
-    const back = screen.getByRole('button', { name: 'Quay lại danh sách event' });
-    expect(document.activeElement).toBe(back);
+    const back = screen.getByRole('button', { name: 'Danh sách event' });
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Báo cáo usage' }));
     expect(screen.queryByRole('group', { name: 'Bộ lọc' })).toBeNull();
     await t.user.click(back);
     await t.user.selectOptions(await screen.findByRole('combobox', { name: 'Loại' }), 'policy_override');
     await t.user.click(screen.getByRole('button', { name: 'Báo cáo usage' }));
     await t.groupBy('provider');
-    await t.user.click(screen.getByRole('button', { name: 'Quay lại danh sách event' }));
+    await t.user.click(screen.getByRole('button', { name: 'Danh sách event' }));
     expect(((await screen.findByRole('combobox', { name: 'Loại' })) as HTMLSelectElement).value).toBe('policy_override');
     expect(within(await screen.findByRole('table')).getAllByRole('row')).toHaveLength(3);
     await t.user.click(screen.getByRole('button', { name: 'Báo cáo usage' }));
@@ -225,7 +225,7 @@ describe('Báo cáo usage (T-13-17)', () => {
     const t = await setup({ over: { 'usage.report': (input) => createFakeUsageReport({ turns })['usage.report'](input) } });
     expect(cells(await table())[0]?.[1]).toBe('1');
     turns = [turn(), turn(), turn()];
-    await t.user.click(screen.getByRole('button', { name: 'Quay lại danh sách event' }));
+    await t.user.click(screen.getByRole('button', { name: 'Danh sách event' }));
     await t.user.click(screen.getByRole('button', { name: 'Báo cáo usage' }));
     await waitFor(async () => expect(cells(await table())[0]?.[1]).toBe('3'));
     expect(t.calls()).toHaveLength(2);
