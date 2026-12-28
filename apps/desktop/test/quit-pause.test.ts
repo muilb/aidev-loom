@@ -3,7 +3,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { type ActiveSession, listActiveSessions } from '../src/main/active-sessions.ts';
 import { type LifecycleDeps, type QuitChoice, createLifecycle } from '../src/main/lifecycle.ts';
-import { askQuit, showWaiting } from '../src/main/quit-dialog.ts';
+import { askDiscard, askQuit, showWaiting } from '../src/main/quit-dialog.ts';
 import { mainStrings } from '../src/main/strings.ts';
 
 const showMessageBox = vi.hoisted(() => vi.fn());
@@ -280,6 +280,15 @@ describe('T-16-25 — hộp thoại gốc', () => {
     expect(showMessageBox.mock.calls[0]?.[0]).toMatchObject({
       buttons: ['Dừng ở ranh giới bước rồi thoát', 'Thoát ngay', 'Huỷ'], defaultId: 2, cancelId: 2, detail: '• A',
     });
+  });
+
+  it('T-16-48, hộp bản nháp: Enter và Esc đều là "Ở lại"; chữ theo ngôn ngữ, tiêu đề theo lý do', async () => {
+    showMessageBox.mockResolvedValueOnce({ response: 0 }).mockResolvedValueOnce({ response: 1 });
+    expect(await askDiscard(null, mainStrings('vi'), 2, 'quit')).toBe(true);
+    expect(await askDiscard(null, mainStrings('ja'), 1, 'close')).toBe(false);
+    const [vi_, ja] = showMessageBox.mock.calls.map((c) => c[0] as Electron.MessageBoxOptions);
+    expect(vi_).toMatchObject({ title: 'Thoát aidev', message: 'Có 2 nhóm cài đặt đang sửa mà chưa lưu.', buttons: ['Bỏ thay đổi', 'Ở lại'], defaultId: 1, cancelId: 1 });
+    expect(ja).toMatchObject({ title: 'ウィンドウを閉じる', buttons: ['変更を破棄', '編集に戻る'] });
   });
 
   it('T-16-25: hộp chờ hiện số bước, Thoát ngay không phải nút mặc định; đóng bằng signal không bị hiểu là Thoát ngay', async () => {
