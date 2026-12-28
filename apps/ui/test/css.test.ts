@@ -63,6 +63,23 @@ describe('T-16-50: nền chung cho mọi màn', () => {
   });
 });
 
+describe('T-16-52: thẻ, danh mục dọc, hàng lựa chọn', () => {
+  const css = read('theme/controls.css');
+
+  it('NFR-09: mục đang chọn có thêm vạch bên cạnh, không chỉ đổi màu nền; `aria-current="false"` không tính là đang chọn', () => {
+    const selected = ".sh-nav-item:is([aria-current]:not([aria-current='false']), [aria-selected='true'])";
+    expect(rule(css, selected).join()).toMatch(/box-shadow:\s*inset 3px 0 0 var\(--accent\);/);
+  });
+
+  it('NFR-09: hàng lựa chọn giấu radio bằng `opacity`, vẫn nhận phím; focus vẽ trên nhãn, đổi màu khi mục có nền nhấn', () => {
+    const input = rule(css, '.sh-seg input').join();
+    expect(input).toMatch(/opacity:\s*0;/);
+    expect(input).not.toMatch(/display:|visibility:|pointer-events:/);
+    expect(rule(css, '.sh-seg > label:has(:focus-visible)').join()).toMatch(/outline:\s*2px solid var\(--focus\);/);
+    expect(rule(css, '.sh-seg > label:has(:checked:focus-visible)').join()).toMatch(/outline-color:\s*var\(--accent-fg\);/);
+  });
+});
+
 describe('T-16-49: bề rộng Cần bạn, Workflows, Memory', () => {
   const has = (file: string, selector: string, ...props: string[]) => {
     const body = rule(read(file), selector).join().replace(/\s+/g, ' ');
