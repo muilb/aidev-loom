@@ -4,6 +4,7 @@ import { SCHEDULER_LIMITS, type ProviderStatus, type SettingsView, type SlotsTop
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useId, type FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
+import { SaveBar } from '../../components/SaveBar.tsx';
 import { useEngine } from '../../engine/EngineProvider.tsx';
 import { toApiError } from '../../engine/transport.ts';
 import { editField, useDraft } from '../../shell/drafts.ts';
@@ -82,14 +83,17 @@ function ParallelLimits({ limits }: { limits: SettingsView['limits'] }) {
           <p className="st-hint">{t('limits.parallel.stats', { running: turns(p).running, waiting: turns(p).waiting, limited: p.rateLimited24h })}</p>
         </div>
       ))}
-      <div className="st-actions">
-        <p className={update.isError ? 'st-error' : 'st-status'} role="status" aria-live="polite">
-          {update.isError ? t('settings.saveError', { code: toApiError(update.error).code }) : update.isSuccess ? t('settings.saved') : ''}
-        </p>
-        <button type="submit" className="st-primary" disabled={blocked}>
-          {t('limits.save')}
-        </button>
-      </div>
+      <SaveBar
+        changes={Object.keys(draft).length}
+        saving={update.isPending}
+        valid={!blocked}
+        onUndo={() => {
+          update.reset();
+          edits.reset();
+        }}
+      >
+        {update.isError ? <span className="st-error">{t('settings.saveError', { code: toApiError(update.error).code })}</span> : update.isSuccess && <span className="st-hint">{t('settings.saved')}</span>}
+      </SaveBar>
     </form>
   );
 }

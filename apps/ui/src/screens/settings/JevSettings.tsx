@@ -5,6 +5,7 @@ import { DECISION_CALLS_PER_SESSION, DECISION_PROFILES, DEFAULT_DECISIONS_APP_SE
 import { useQueryClient } from '@tanstack/react-query';
 import { useId, useRef, useState, type ClipboardEvent, type FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
+import { SaveBar } from '../../components/SaveBar.tsx';
 import { toApiError } from '../../engine/transport.ts';
 import { editField, useDraft } from '../../shell/drafts.ts';
 import { SecurityConfirm } from '../projects/SecurityConfirm.tsx';
@@ -66,6 +67,10 @@ function useJevForm(saved: DecisionsAppSettings) {
     update.reset();
     edits.set(next);
   };
+  const undo = () => {
+    setKeyError(null);
+    edit(NO_EDITS);
+  };
   const dropKeyEnv = () => edits.set(({ keyEnv: _dropped, ...rest }) => rest);
   function send() {
     if (blocked) return;
@@ -109,7 +114,7 @@ function useJevForm(saved: DecisionsAppSettings) {
     // Đang đổi profile thì giữ cả model trùng bản đã lưu: model phải kiểm theo profile mới.
     edit(key === 'model' && draft.profile !== undefined ? { ...draft, model: v } : editField(draft, key, v, savedText(saved, key)));
   };
-  return { draft, invalid, patch, blocked, update, keyError, asking, onAskingChange, confirm, submit, pasteKeyEnv, setField, edit };
+  return { draft, invalid, patch, blocked, update, keyError, asking, onAskingChange, confirm, submit, pasteKeyEnv, setField, edit, undo };
 }
 type JevFormState = ReturnType<typeof useJevForm>;
 
@@ -196,14 +201,9 @@ function JevForm({ saved, form }: { saved: DecisionsAppSettings; form: JevFormSt
           onChange={(v) => form.setField('calls', v)}
         />
       </More>
-      <div className="st-actions">
-        <p className={update.isError ? 'st-error' : 'st-status'} role="status" aria-live="polite">
-          {update.isError ? t('settings.saveError', { code: toApiError(update.error).code }) : update.isSuccess ? t('settings.saved') : ''}
-        </p>
-        <button type="submit" className="st-primary" disabled={form.blocked}>
-          {t('limits.save')}
-        </button>
-      </div>
+      <SaveBar changes={Object.keys(draft).length} saving={update.isPending} valid={!form.blocked} onUndo={form.undo}>
+        {update.isError ? <span className="st-error">{t('settings.saveError', { code: toApiError(update.error).code })}</span> : update.isSuccess && <span className="st-hint">{t('settings.saved')}</span>}
+      </SaveBar>
       <SecurityConfirm
         open={form.asking}
         onOpenChange={form.onAskingChange}

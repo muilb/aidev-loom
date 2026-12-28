@@ -6,8 +6,12 @@
   margin-inline: auto;
 }
 
-.st-title {
-  margin: 0 0 var(--space-3);
+.st-screen > .sh-screen-head {
+  margin-bottom: var(--space-3);
+}
+
+.st-form > .st-group > legend {
+  font-size: 1.17em;
 }
 
 .st-layout {
@@ -20,49 +24,9 @@
   padding: var(--space-2);
 }
 
-.st-nav ul {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-1);
-  min-width: 160px;
-}
-
-.st-nav button {
-  width: 100%;
-  text-align: start;
-  padding: var(--space-1) var(--space-2);
-  border: 0;
-  border-radius: var(--radius);
-  background: transparent;
-  color: var(--fg);
-  cursor: pointer;
-}
-
-.st-nav button:hover {
-  background: var(--surface);
-}
-
-.st-nav button[aria-current='page'] {
-  background: var(--accent);
-  color: var(--accent-fg);
-}
-
-/* Danh mục đang mở có nền nhấn: dấu "chưa lưu" lấy màu chữ của nút để vẫn đủ tương phản (NFR-09). */
-.st-nav button[aria-current='page'] .sh-badge {
-  border-color: currentcolor;
-  color: inherit;
-}
-
 .st-content {
   flex: 1;
   min-width: 0;
-}
-
-.st-content h2 {
-  margin-top: 0;
 }
 
 .st-form {
@@ -131,6 +95,57 @@
   gap: var(--space-1);
   min-width: 0;
   margin-top: var(--space-2);
+}
+
+/* Một dòng cài đặt: tên bên trái, điều khiển bên phải. */
+.st-choice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-1) var(--space-3);
+  padding-block: var(--space-2);
+}
+
+.st-choice + .st-choice,
+.st-budget + .st-budget {
+  border-top: 1px solid var(--border);
+}
+
+.st-choice > :first-child:not(input) {
+  flex: 1 1 10em;
+  min-width: 0;
+}
+
+.st-option.st-choice {
+  max-width: none;
+  justify-content: flex-start;
+}
+
+/* Một trần budget (T-12-55): tên, giải thích, các ô trên một hàng. */
+.st-budget {
+  min-width: 0;
+  margin: 0;
+  padding: var(--space-2) 0;
+  border: 0;
+}
+
+.st-content :is(h3, h4) {
+  margin-block: 0;
+}
+
+/* Tên của `fieldset` nằm trong khung như tiêu đề các thẻ khác, không đè lên viền. */
+.st-group > legend,
+.st-budget > legend {
+  float: inline-start;
+  width: 100%;
+  padding: 0;
+  font-weight: 600;
+}
+
+.st-group > legend + *,
+.st-budget > legend + * {
+  clear: both;
 }
 
 .st-option {

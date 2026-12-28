@@ -8,9 +8,7 @@ export function UnsavedMark({ prefix }: { prefix: string }) {
   return (
     <>
       {' '}
-      <span className="sh-badge" data-tone="warn">
-        {t('settings.unsaved')}
-      </span>
+      <span className="sh-nav-note">{t('settings.unsaved')}</span>
     </>
   );
 }
