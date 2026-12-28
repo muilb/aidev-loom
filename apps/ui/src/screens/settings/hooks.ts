@@ -36,8 +36,10 @@ export function useUpdateSettings() {
 export function useRoleMutations() {
   const engine = useEngine();
   const qc = useQueryClient();
+  // Chờ `roles.list` đọc lại rồi mới coi là lưu xong: bản nháp của chuỗi bỏ lúc đó, không nháy về chuỗi cũ.
   const refresh = () => {
-    for (const key of ['roles.list', 'settings.get', 'agents.resolve']) void qc.invalidateQueries({ queryKey: [key] });
+    for (const key of ['settings.get', 'agents.resolve']) void qc.invalidateQueries({ queryKey: [key] });
+    return qc.invalidateQueries({ queryKey: ['roles.list'] });
   };
   const save = useMutation({ mutationFn: (def: RoleDefinition) => engine.call('role.save', def), onSuccess: refresh });
   const remove = useMutation({ mutationFn: (id: string) => engine.call('role.remove', { id }), onSuccess: refresh });

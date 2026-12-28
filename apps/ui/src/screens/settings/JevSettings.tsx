@@ -6,6 +6,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useId, useRef, useState, type ClipboardEvent, type FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { toApiError } from '../../engine/transport.ts';
+import { editField, useDraft } from '../../shell/drafts.ts';
 import { SecurityConfirm } from '../projects/SecurityConfirm.tsx';
 import { JevStatus } from './JevStatus.tsx';
 import { NumberField } from './NumberField.tsx';
@@ -45,11 +46,15 @@ function TextField({ id, label, value, hint, error, onChange, onPaste }: TextFie
   );
 }
 
-/** Nháp của form + lưu: chỉ gửi khoá đã đổi; engine từ chối tên biến → bỏ nội dung đã gõ, giữ lỗi. */
+const savedText = (s: DecisionsAppSettings, key: JevField): string => (key === 'timeout' ? String(s.timeoutMs / 1000) : key === 'calls' ? String(s.callsPerSession) : s[key]);
+const NO_EDITS: JevDraft = {};
+
+/** Nháp của form (giữ khi đổi danh mục, R25) + lưu: chỉ gửi khoá đã đổi; engine từ chối tên biến → bỏ nội dung đã gõ, giữ lỗi. */
 function useJevForm(saved: DecisionsAppSettings) {
   const qc = useQueryClient();
   const update = useUpdateSettings();
-  const [draft, setDraft] = useState<JevDraft>({});
+  const edits = useDraft<JevDraft>('settings/jev/config', NO_EDITS);
+  const draft = edits.value;
   const [keyError, setKeyError] = useState<KeyEnvReason | 'pasted' | null>(null);
   const [asking, setAsking] = useState(false);
   const confirmed = useRef(false);
@@ -58,24 +63,24 @@ function useJevForm(saved: DecisionsAppSettings) {
 
   const edit = (next: JevDraft) => {
     update.reset();
-    setDraft(next);
+    edits.set(next);
   };
-  const dropKeyEnv = () => setDraft(({ keyEnv: _dropped, ...rest }) => rest);
+  const dropKeyEnv = () => edits.set(({ keyEnv: _dropped, ...rest }) => rest);
   function send() {
     if (blocked) return;
     setKeyError(null);
-    const onSuccess = () => {
-      setDraft({});
+    const done = () => {
+      edits.saved(draft);
       void qc.invalidateQueries({ queryKey: ['decisions.status'] });
     };
-    const onError = (err: unknown) => {
+    const failed = (err: unknown) => {
       const reason = keyEnvReason(toApiError(err).reason);
       if (reason === null) return;
       dropKeyEnv();
       setKeyError(reason);
       update.reset(); // bỏ cả nội dung vừa gửi khỏi trạng thái của form
     };
-    update.mutate({ decisions: patch }, { onSuccess, onError });
+    update.mutateAsync({ decisions: patch }).then(done, failed);
   }
   function submit(e: FormEvent) {
     e.preventDefault();
@@ -100,7 +105,8 @@ function useJevForm(saved: DecisionsAppSettings) {
   }
   const setField = (key: JevField, v: string) => {
     if (key === 'keyEnv') setKeyError(null);
-    edit({ ...draft, [key]: v });
+    // Đang đổi profile thì giữ cả model trùng bản đã lưu: model phải kiểm theo profile mới.
+    edit(key === 'model' && draft.profile !== undefined ? { ...draft, model: v } : editField(draft, key, v, savedText(saved, key)));
   };
   return { draft, invalid, patch, blocked, update, keyError, asking, onAskingChange, confirm, submit, pasteKeyEnv, setField, edit };
 }
@@ -161,7 +167,7 @@ function JevForm({ saved, form }: { saved: DecisionsAppSettings; form: JevFormSt
       <NumberField
         id={`${id}-timeout`}
         label={t('jev.timeout.label')}
-        value={draft.timeout ?? String(saved.timeoutMs / 1000)}
+        value={draft.timeout ?? savedText(saved, 'timeout')}
         hint={t('jev.timeout.hint', TIMEOUT_SECONDS)}
         error={invalid.has('timeout') ? t('limits.parallel.rangeError', TIMEOUT_SECONDS) : undefined}
         onChange={(v) => form.setField('timeout', v)}
@@ -169,7 +175,7 @@ function JevForm({ saved, form }: { saved: DecisionsAppSettings; form: JevFormSt
       <NumberField
         id={`${id}-calls`}
         label={t('jev.calls.label')}
-        value={draft.calls ?? String(saved.callsPerSession)}
+        value={draft.calls ?? savedText(saved, 'calls')}
         hint={t('jev.calls.hint', calls)}
         error={invalid.has('calls') ? t('limits.parallel.rangeError', calls) : undefined}
         onChange={(v) => form.setField('calls', v)}

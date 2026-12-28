@@ -1,4 +1,4 @@
-// Thanh lọc màn Audit (F13 R5, §5): project (ô đổi project của màn, T-16-19, hoặc mọi project), session (chọn từ một dòng),
+// Bộ lọc màn Audit (F13 R5, §5; nằm ở sidebar, `FilterSidebar.tsx`): project (ô đổi project của màn, T-16-19, hoặc mọi project), session (chọn từ một dòng),
 // loại event, actor, khoảng ngày. Đổi ô nào là lọc lại ngay, không có nút "Áp dụng".
 import { DOMAIN_EVENT_TYPES } from '@aidev/contracts';
 import { useId } from 'react';

@@ -4,8 +4,9 @@
 // Dùng chung với Projects › tab Agent (ghi đè theo project, R6b; T-12-29): nơi đó truyền `title`, `text` và `allowed`.
 // Cảnh báo ngay khi chuỗi đang thấy rỗng hoặc không mục nào dùng được (AC-12-19, phía Settings; T-12-34).
 import type { AgentRef, AgentRole, ProviderStatus } from '@aidev/contracts';
-import { useRef, useState, type ReactNode } from 'react';
+import { useRef, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
+import { useDraft } from '../../shell/drafts.ts';
 import { rowStatus, type ReadScope } from './agent-model.ts';
 import { ChainRows, ChainWarning, firstRow, StatusBadge, type StatusSource } from './ChainRows.tsx';
 
@@ -40,7 +41,10 @@ export interface RoleChainEditorProps {
   defaultChain: readonly AgentRef[];
   providers: readonly ProviderStatus[];
   saving: boolean;
-  onSave(chain: AgentRef[] | null): void;
+  /** Khoá của các dòng đang sửa trong kho bản nháp (`drafts.ts`, R25). */
+  draftKey: string;
+  /** Lưu xong thì promise xong và bản nháp được bỏ; lỗi thì từ chối (nơi dùng tự hiện lỗi), các dòng đang sửa còn nguyên. */
+  onSave(chain: AgentRef[] | null): Promise<unknown>;
   /** Người dùng vừa sửa nháp (để bỏ thông báo lưu cũ). */
   onEdit?(): void;
 }
@@ -75,27 +79,24 @@ function useSettingsText(): ChainText {
   };
 }
 
-/** Các dòng đang sửa. Phần đã sửa bị bỏ (lưu `null` xong) → bỏ nháp; lưu lỗi → giữ nguyên các dòng. */
-function useRows(chain: readonly AgentRef[] | null, onEdit: (() => void) | undefined) {
-  const [rows, setRows] = useState<AgentRef[]>(() => [...(chain ?? [])]);
-  const [hadChain, setHadChain] = useState(chain !== null);
-  if (hadChain !== (chain !== null)) {
-    setHadChain(chain !== null);
-    if (chain === null) setRows([]);
-  }
+/** Các dòng đang sửa. Lưu xong (kể cả lưu `null`) → bỏ nháp; lưu lỗi → giữ nguyên các dòng. */
+function useRows({ draftKey, chain, onEdit, onSave }: Pick<RoleChainEditorProps, 'draftKey' | 'chain' | 'onEdit' | 'onSave'>) {
+  const draft = useDraft<readonly AgentRef[]>(draftKey, chain ?? []);
+  const rows = draft.value;
   const edit = (next: readonly AgentRef[]) => {
     onEdit?.();
-    setRows([...next]);
+    draft.set(next);
   };
-  return [rows, edit] as const;
+  const save = (next: AgentRef[] | null) => void onSave(next).then(() => draft.saved(rows), () => undefined);
+  return { rows, edit, save };
 }
 
-export function RoleChainEditor({ role, title, text: given, chain, defaultChain, providers, allowed, readScope, children, saving, onSave, onEdit }: RoleChainEditorProps) {
+export function RoleChainEditor({ role, title, text: given, chain, defaultChain, providers, allowed, readScope, children, saving, draftKey, onSave, onEdit }: RoleChainEditorProps) {
   const { t } = useTranslation('f12');
   const settingsText = useSettingsText();
   const text = given ?? settingsText;
   const name = title ?? t(`agentSettings.role.${role}`);
-  const [rows, edit] = useRows(chain, onEdit);
+  const { rows, edit, save } = useRows({ draftKey, chain, onEdit, onSave });
   const list = useRef<HTMLOListElement>(null);
   const first = firstRow(role, providers, allowed);
   const add = () => first && edit([...rows, first]);
@@ -131,13 +132,13 @@ export function RoleChainEditor({ role, title, text: given, chain, defaultChain,
                 {t('agentSettings.cancel')}
               </button>
             )}
-            <button type="button" className="st-primary" disabled={saving || !valid} onClick={() => onSave(rows.map((r) => ({ ...r, model: r.model.trim() })))}>
+            <button type="button" className="st-primary" disabled={saving || !valid} onClick={() => save(rows.map((r) => ({ ...r, model: r.model.trim() })))}>
               {t('agentSettings.save')}
             </button>
           </>
         )}
         {chain !== null && (
-          <button type="button" disabled={saving} onClick={fromButton(() => onSave(null))}>
+          <button type="button" disabled={saving} onClick={fromButton(() => save(null))}>
             {text.reset}
           </button>
         )}
