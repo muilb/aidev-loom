@@ -720,7 +720,7 @@
     },
     "sensitive": {
       "title": "Danh sách nhạy cảm (luôn chặn)",
-      "summary": "Chỉ xem. Agent không đọc, không sửa được các đường dẫn này bằng tool file.",
+      "summary": "Chỉ xem. Tool file của agent không đọc, không sửa được các đường dẫn này; có ngoại lệ, mở để xem.",
       "hint": "Agent không đọc, không sửa được các đường dẫn này bằng tool file, ở mọi phạm vi đọc (trừ provider không chặn được từng lần đọc như Codex). Ngoại lệ: .env.example, .env.sample, .env.template và worktree của chính session. Danh sách có sẵn trong app, chỉ xem, không tắt được."
     },
     "protectedPaths": {

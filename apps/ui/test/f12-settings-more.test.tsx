@@ -35,7 +35,7 @@ const summary = (d: HTMLElement) => d.querySelector(':scope > summary > :last-ch
 describe('Settings: phần dài mặc định thu gọn (T-12-55)', () => {
   it.each([
     ['security', 'Mức cô lập agent', /^Mức A/],
-    ['security', 'Danh sách nhạy cảm (luôn chặn)', /^Chỉ xem\. Agent không đọc/],
+    ['security', 'Danh sách nhạy cảm (luôn chặn)', /^Chỉ xem\. .*có ngoại lệ, mở để xem\.$/],
     ['security', 'Đường dẫn bảo vệ mặc định', /^Chỉ xem\. Project thêm được/],
     ['security', 'Thử guard', /^Thử một lần gọi tool/],
     ['jev', 'Thử câu hỏi', /Tốn lượt gọi và token/],
@@ -62,6 +62,7 @@ describe('Settings: phần dài mặc định thu gọn (T-12-55)', () => {
     const warning = (await card('Danh sách nhạy cảm (luôn chặn)')).querySelector('.st-warn');
     expect(warning).toBeTruthy();
     expect(warning?.closest('details')).toBeNull();
+    expect((await card('Danh sách nhạy cảm (luôn chặn)')).querySelector('ul')).toBeNull();
     expect((await card('Đường dẫn bảo vệ mặc định')).querySelector('.st-warn')).toBeNull();
   });
 
