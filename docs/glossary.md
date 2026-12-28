@@ -51,6 +51,7 @@ bảng trước; thuật ngữ chưa có thì thêm vào đây trong cùng PR.
 | transcript | hội thoại | 会話 | Tab "Hội thoại" (F03) |
 | approval | duyệt | 承認 | F09 (Phase 2) |
 | policy violation | vi phạm policy | ポリシー違反 | Bảng trên thẻ duyệt (F08 R10); quy tắc heuristic ghi "có thể sai" / 誤検知の可能性 |
+| concern (approval card) | vấn đề | 問題 | dòng lý do cạnh nút Duyệt (F09 R15): check trượt 失敗, kết quả ở commit cũ 古いコミットの結果, finding mở 未解決の指摘; T-09-18, **JA: Cần Owner duyệt** |
 | input (chờ nhập) | nhập liệu | 入力 | F09 (Phase 2) |
 | memory | Memory | メモリ | F15 (phase sau) |
 | audit | Audit | 監査 | F13 (phase sau) |

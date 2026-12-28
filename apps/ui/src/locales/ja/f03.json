@@ -66,7 +66,7 @@
     "starting": "作業フォルダーと最初のステップを準備しています",
     "between": "次のステップに移っています",
     "queued": "実行の順番を待っています",
-    "human": "上のカードであなたの回答を待っています",
+    "human": "「要対応」カードであなたの回答を待っています",
     "children": "子セッションを待っています",
     "engine_down": "エンジンが停止しました",
     "uses": {
@@ -78,6 +78,8 @@
     }
   },
   "header": {
+    "details": "詳細",
+    "more": "その他の操作",
     "label": "セッション情報",
     "rename": "名前を変更",
     "titleInput": "セッションのタイトル",
@@ -94,7 +96,6 @@
     "resumeBusy": "再開中…",
     "resumeFrom": "続きから実行…",
     "rerun": "再実行",
-    "openWindow": "新しいウィンドウで開く",
     "workflowSource": "{{title}}（{{source}}）",
     "request": "依頼内容",
     "tokens": "トークン",
@@ -111,6 +112,7 @@
       "confirm": "セッションをキャンセル"
     },
     "git": {
+      "branch": "ブランチ",
       "copyBranch": "クリックしてブランチ名をコピー",
       "copyBranchLabel": "ブランチ {{branch}} をコピー",
       "copied": "ブランチ名をコピーしました。",
@@ -140,6 +142,7 @@
     }
   },
   "steps": {
+    "skippedGroup": "スキップ:",
     "label": "ステップバー",
     "loadFailed": "ステップを読み込めませんでした（{{code}}）。",
     "auto": "自動",
@@ -317,6 +320,9 @@
     }
   },
   "needYou": {
+    "expand": "展開",
+    "collapse": "折りたたむ",
+    "answer": "回答…",
     "loadFailed": "対応待ちの項目を読み込めませんでした（{{code}}）。",
     "retry": "再試行",
     "none": "このセッションの対応待ちの項目が見つかりません。",

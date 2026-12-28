@@ -1,5 +1,5 @@
 // Phần chỉ hiển thị của thẻ duyệt (F09 §5): tóm tắt plan / diff / checks theo `show`, dòng Jev (R10), dòng base (R13),
-// bảng vi phạm policy (F08 R10). Không phần nào ở đây đổi được quyết định (INV-15).
+// bảng vi phạm policy (F08 R10), dòng lý do (R15). Không phần nào ở đây đổi được quyết định (INV-15).
 import type { BaseStatus, PolicyViolation } from '@aidev/contracts';
 import { HEURISTIC_POLICY_RULES } from '@aidev/contracts';
 import { useQuery } from '@tanstack/react-query';
@@ -7,11 +7,11 @@ import { useTranslation } from 'react-i18next';
 import { useEngine } from '../../engine/EngineProvider.tsx';
 import { toApiError } from '../../engine/transport.ts';
 import { FindingsBox } from './FindingsBox.tsx';
-import { baseConflicts, checkLines, diffTotals, scopeVerdict, type ReviewPayload } from './model.ts';
+import { baseConflicts, checkLines, diffTotals, scopeVerdict, type ApprovalConcern, type CardTarget, type ReviewPayload } from './model.ts';
+import type { ConcernsState } from './useConcerns.ts';
 import { useStepResults } from './useStepResults.ts';
 
-/** Mở phần chi tiết ở nơi nhúng thẻ (F03: tab Thay đổi / Kiểm tra; màn Cần bạn: mở session). */
-export type CardTarget = { kind: 'plan' } | { kind: 'checks' } | { kind: 'diff'; file?: string };
+export type { CardTarget } from './model.ts';
 export type OpenTarget = (target: CardTarget) => void;
 
 function LoadError({ error }: { error: unknown }) {
@@ -63,6 +63,37 @@ function ChecksSummary({ sessionId, approvalId, headSha }: { sessionId: string; 
   );
 }
 
+function useConcernText(): (c: ApprovalConcern) => string {
+  const { t } = useTranslation('f09');
+  return (c) => ('count' in c ? t(`concern.${c.kind}`, { count: c.count }) : t(`concern.${c.kind}`, { name: c.name }));
+}
+
+/** R15: dòng lý do cạnh các nút; bấm một lý do → mở chỗ xem nó. Không có vấn đề hoặc đang tải → không vẽ. */
+export function ConcernLine({ state, onOpen, id }: { state: ConcernsState; onOpen?: OpenTarget | undefined; id?: string | undefined }) {
+  const { t } = useTranslation('f09');
+  const text = useConcernText();
+  if (state.error !== null) return <p id={id} className="ap-line ap-concerns">{t('concern.unknown', { code: toApiError(state.error).code })}</p>;
+  if (state.concerns === undefined || state.concerns.length === 0) return null;
+  return (
+    <p id={id} className="ap-line ap-concerns">
+      <span aria-hidden="true">⚠ </span>
+      <span className="visually-hidden">{t('concern.label')} </span>
+      {state.concerns.map((c, i) => (
+        <span key={'count' in c ? c.kind : `${c.kind}:${c.stepId}:${c.name}`}>
+          {i > 0 && ' · '}
+          {onOpen ? (
+            <button type="button" className="ap-link" onClick={() => onOpen(c.target)}>
+              {text(c)}
+            </button>
+          ) : (
+            text(c)
+          )}
+        </span>
+      ))}
+    </p>
+  );
+}
+
 export interface ReviewBlocksProps {
   sessionId: string;
   approvalId: string;
@@ -85,7 +116,7 @@ export function ReviewBlocks({ sessionId, approvalId, payload, onOpen, findings 
   return (
     <>
       {(has('diff') || has('checks')) && (
-        <p className="ap-line">
+        <p className="ap-line ap-summary">
           {has('diff') && <DiffSummary sessionId={sessionId} approvalId={approvalId} />}
           {has('diff') && has('checks') && <span aria-hidden="true"> · </span>}
           {has('checks') && <ChecksSummary sessionId={sessionId} approvalId={approvalId} headSha={payload.headSha} />}

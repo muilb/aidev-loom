@@ -1,6 +1,9 @@
 /* Màn Memory (F15 R55 phần Phase 2; T-15-17). Màu chỉ từ CSS variables; nhãn "cần xác minh", trạng thái có chữ, không chỉ
    dựa vào màu (NFR-09). Chữ dài (đường dẫn, id, glob) xuống dòng, không cắt (AC-16-10). */
+/* F16 R31: hết khung chính, tối đa 1 600 px rồi căn giữa. */
 .mm {
+  max-width: var(--w-two-col);
+  margin-inline: auto;
   display: flex;
   flex-direction: column;
   gap: var(--space-3);
@@ -120,7 +123,6 @@
 
 .mm-main {
   min-width: 0;
-  max-width: 56rem;
   display: flex;
   flex-direction: column;
   gap: var(--space-3);
@@ -128,6 +130,7 @@
 
 .mm-main p {
   margin: 0;
+  max-width: var(--w-prose);
 }
 
 /* Lỗi kho (R18): khung riêng trên chi tiết mục. */
@@ -156,6 +159,21 @@
   display: flex;
   flex-direction: column;
   gap: var(--space-2);
+}
+
+/* Nội dung mục và thông tin mục: hai cột khi khung chính đủ chỗ, mục không có nội dung thì một cột. */
+.mm-cols {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
+  gap: var(--space-2) var(--space-4);
+}
+
+.mm-content {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
 }
 
 .mm-summary {
@@ -201,4 +219,20 @@
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-1);
+}
+
+/* Từ 900 px: cột thông tin 28 %, không hẹp hơn 300 px; nhãn đứng trên giá trị. */
+@container main (min-width: 900px) {
+  .mm-content + .mm-facts {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+  }
+
+  .mm-content + .mm-facts dd:not(:last-child) {
+    margin-bottom: var(--space-2);
+  }
+
+  .mm-cols:has(> .mm-content) {
+    grid-template-columns: minmax(0, 1fr) max(300px, 28%);
+  }
 }
