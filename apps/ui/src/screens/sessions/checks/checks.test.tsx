@@ -50,15 +50,36 @@ describe('Tab Kiểm tra (F03 R6, T-03-19)', () => {
     expect(lint?.querySelector('.ck-line')?.textContent).toBe('⟳đạt (dùng lại kết quả cache): lint0:00⟳ cache');
     expect(unit?.querySelector('.ck-line')?.textContent).toBe('✕không đạt: unit0:31exit 1');
     expect(within(t2).getByText('410 passed, 2 failed')).toBeTruthy();
-    const findings = within(t2).getByRole('list', { name: '2 finding' });
-    expect(findings.textContent).toContain('lớn src/validate/email.test.ts:12 expected true, got false');
-    expect(findings.textContent).toContain('thông tin Chạy 412 test');
+    const rows = within(within(t2).getByRole('table', { name: '2 finding' })).getAllByRole('row');
+    expect(rows.map((tr) => [...tr.children].map((c) => c.textContent))).toEqual([
+      ['Mức độ', 'Vị trí', 'Nội dung'],
+      ['lớn', 'src/validate/email.test.ts:12', 'expected true, got false'],
+      ['thông tin', '—', 'Chạy 412 test'],
+    ]);
     const output = t2.querySelector('details');
     expect(output?.open).toBe(false);
     await user.click(within(t2).getByText('Output (chỉ phần cuối)'));
     expect(output?.open).toBe(true);
     expect(output?.querySelector('pre')?.textContent).toContain('✕ rejects "a@"');
-    expect(within(block('test · lần thử 1')).getByText('flaky')).toBeTruthy();
+  });
+
+  it('F03 R6: lần chạy cũ của một bước thu thành một dòng, bấm để mở; có lần mới hơn thì lần trước đó cũng thu lại', async () => {
+    const { engine, store, user } = setup();
+    await user.click(await screen.findByRole('tab', { name: 'Kiểm tra' }));
+    const old = block('test · lần thử 1');
+    const toggle = within(old).getByRole('button', { name: /test · lần thử 1: / });
+    expect([toggle.getAttribute('aria-expanded'), old.querySelector('.ck-check')]).toEqual(['false', null]);
+    expect(within(block('test · lần thử 2')).queryByRole('button')).toBeNull();
+    expect(within(block('policy · lần thử 1')).queryByRole('button')).toBeNull();
+    await user.click(toggle);
+    expect(toggle.getAttribute('aria-expanded')).toBe('true');
+    expect(within(old).getByText('flaky')).toBeTruthy();
+    await user.click(toggle);
+    expect(old.querySelector('.ck-check')).toBeNull();
+    store.set(S.id, [fakeCheckRun('test', 9, [fakeCheckResult('unit')], { attempt: 3 }), ...fakeImplementChecks()]);
+    act(() => engine.emit(`session:${S.id}`, [{ type: 'event', event: { id: 2, ts: 2_001, sessionId: S.id, type: 'check_result', actor: 'check', payload: {} } }]));
+    expect((await screen.findByRole('region', { name: 'test · lần thử 3' })).querySelector('.ck-check')).toBeTruthy();
+    expect(block('test · lần thử 2').querySelector('.ck-check')).toBeNull();
   });
 
   it('khối policy: bảng vi phạm (quy tắc, file, chi tiết), "có thể sai" cho quy tắc heuristic, nhãn "tự động"', async () => {
@@ -190,7 +211,7 @@ describe('Tab Kiểm tra (F03 R6, T-03-19)', () => {
     expect(loc?.textContent).toBe('src/ok⟨U+202E⟩txt.exe:3');
     expect(document.querySelector('.ck-msg')?.textContent).toBe('sai⟨U+2066⟩ ở đây');
     expect(document.querySelector('.ck-output pre')?.textContent).toBe('FAIL⟨U+202E⟩ x⟨U+200B⟩⟨U+E0041⟩\tend');
-    const row = within(screen.getByRole('table')).getAllByRole('row')[1];
+    const row = within(screen.getByRole('table', { name: '1 vi phạm policy' })).getAllByRole('row')[1];
     expect(row?.querySelector('bdi')?.textContent).toBe('a⟨U+200B⟩b');
     expect(row?.textContent).toContain('x⟨U+202E⟩y');
   });
