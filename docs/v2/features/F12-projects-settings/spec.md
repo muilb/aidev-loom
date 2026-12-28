@@ -1,5 +1,5 @@
 # F12 — Màn Projects và màn Settings
-Trạng thái: approved (Owner duyệt 2026-12-09; §7 chia AC theo phase, §6 thêm `settings.get`, `agent.testModel` theo kế hoạch Phase 1, Owner duyệt cùng ngày; R9 thêm trần cây khi duyệt F11, Owner duyệt cùng ngày; R3b sửa theo F15 mới (ADR-011) khi duyệt F15, Owner duyệt cùng ngày; thêm R12b, AC-12-35, AC-12-36 (khoá audit), Owner duyệt 2026-12-10; R2, R2b, R22, §6 trạng thái tin cậy và `project.trustInfo`, R5 `loginHintKey`, R6 mặc định theo vai trò, R12 `diagnostics.export`, §5 cách lưu, AC-12-37…41, Owner duyệt cùng ngày; R12b lý do bắt buộc khi tạo khoá mới, AC-12-42, Owner duyệt cùng ngày; R2, R6, §6 đặt tên trường theo contracts, Owner duyệt cùng ngày; §7 chia lại AC Phase 2–3 thành Phase 2 / Phase 3 theo kế hoạch Phase 2 Q5, chờ Owner duyệt trong PR #147; R9 ghi quy tắc khi sửa budget (trần token nâng được tới trần cứng 10 000 000, trần phút cứng 240, trần lượt chưa quyết, trần cây ≥ trần session; Owner chốt 2026-12-16), R18 khoảng 1–1000 của trần lần gọi Jev, theo T-12-46, Owner duyệt khi merge PR; §6 `project.remoteBranches` / `project.deleteRemoteBranches` thêm `olderThanDays?`, `expectedShas?` (F10 R9, T-10-13), chờ Owner duyệt khi merge PR; R18 bỏ danh sách model từ `GET /v1/models`, nhập tay bản ghim theo F14 R3, Owner chốt 2026-12-21; R2, R2b, §6 thêm R2d tin cậy workflow theo nội dung (F05 plan §11), Owner chốt hướng 2026-12-22, duyệt khi merge PR của T-05-09; R2d thêm file lệnh của repo mà prompt gọi (F05 plan §11.9), Owner chốt 2026-12-23; R7 thêm nhãn cảnh báo provider không bị giới hạn đọc (AC-06-18, T-06-50), Owner chốt 2026-12-23, duyệt khi merge PR; R5, R6, AC-12-40 trạng thái Codex bị chặn và "Điền lại mặc định", thêm R25, AC-12-43–45, Owner chốt 2026-12-28 (issue #447), chờ Owner duyệt câu chữ khi merge PR; R3b, §6 ghi đè memory lưu ở `settings.memory` của project và query `memory.config` (T-12-33), Owner đồng ý mở PR contracts 2026-12-24, duyệt khi merge PR; R3d dung lượng worktree và cache qua query `project.diskUsage` (T-12-32), duyệt khi merge PR #639)   Phase: 1, 2, 3 (xem đầu §4)   Liên quan: 02 §3.9, §7.2, §12, §14, F06, F13, F16
+Trạng thái: approved (Owner duyệt 2026-12-09; §7 chia AC theo phase, §6 thêm `settings.get`, `agent.testModel` theo kế hoạch Phase 1, Owner duyệt cùng ngày; R9 thêm trần cây khi duyệt F11, Owner duyệt cùng ngày; R3b sửa theo F15 mới (ADR-011) khi duyệt F15, Owner duyệt cùng ngày; thêm R12b, AC-12-35, AC-12-36 (khoá audit), Owner duyệt 2026-12-10; R2, R2b, R22, §6 trạng thái tin cậy và `project.trustInfo`, R5 `loginHintKey`, R6 mặc định theo vai trò, R12 `diagnostics.export`, §5 cách lưu, AC-12-37…41, Owner duyệt cùng ngày; R12b lý do bắt buộc khi tạo khoá mới, AC-12-42, Owner duyệt cùng ngày; R2, R6, §6 đặt tên trường theo contracts, Owner duyệt cùng ngày; §7 chia lại AC Phase 2–3 thành Phase 2 / Phase 3 theo kế hoạch Phase 2 Q5, chờ Owner duyệt trong PR #147; R9 ghi quy tắc khi sửa budget (trần token nâng được tới trần cứng 10 000 000, trần phút cứng 240, trần lượt chưa quyết, trần cây ≥ trần session; Owner chốt 2026-12-16), R18 khoảng 1–1000 của trần lần gọi Jev, theo T-12-46, Owner duyệt khi merge PR; §6 `project.remoteBranches` / `project.deleteRemoteBranches` thêm `olderThanDays?`, `expectedShas?` (F10 R9, T-10-13), chờ Owner duyệt khi merge PR; R18 bỏ danh sách model từ `GET /v1/models`, nhập tay bản ghim theo F14 R3, Owner chốt 2026-12-21; R2, R2b, §6 thêm R2d tin cậy workflow theo nội dung (F05 plan §11), Owner chốt hướng 2026-12-22, duyệt khi merge PR của T-05-09; R2d thêm file lệnh của repo mà prompt gọi (F05 plan §11.9), Owner chốt 2026-12-23; R7 thêm nhãn cảnh báo provider không bị giới hạn đọc (AC-06-18, T-06-50), Owner chốt 2026-12-23, duyệt khi merge PR; R5, R6, AC-12-40 trạng thái Codex bị chặn và "Điền lại mặc định", thêm R25, AC-12-43–45, Owner chốt 2026-12-28 (issue #447), chờ Owner duyệt câu chữ khi merge PR; R3b, §6 ghi đè memory lưu ở `settings.memory` của project và query `memory.config` (T-12-33), Owner đồng ý mở PR contracts 2026-12-24, duyệt khi merge PR; R3d dung lượng worktree và cache qua query `project.diskUsage` (T-12-32), duyệt khi merge PR #639; R23, §5 danh mục tab dọc, §5 phần thu gọn của Settings, Owner chốt 2026-12-28 (issue #447, #690), chờ Owner duyệt câu chữ khi merge PR)   Phase: 1, 2, 3 (xem đầu §4)   Liên quan: 02 §3.9, §7.2, §12, §14, F06, F13, F16
 
 ## 1. Mục tiêu
 Hai màn tách bạch (F16):
@@ -53,7 +53,7 @@ Số rule giữ nguyên (không đánh lại) vì F01, F10, F16 tham chiếu t�
   - ⚠ chưa tin cậy (`untrusted`, R2; bấm mở tab Tổng quan) · ⚠ cần tin cậy lại (R2b) · ⚠ cần cập nhật aidev (`requires`, R2c) · ⚠ base có thể cũ (fetch lỗi, F10 R1c) · ⚠ thiếu danh tính git (R3c) · ⓘ cấu hình local khác bản nhóm.
   - Cùng dữ liệu badge dùng cho thư mục project trong cây session (F01 R3b).
   - Nút "+ Thêm project" (R1).
-- R23. **Chi tiết project theo tab**:
+- R23. **Chi tiết project theo tab**. Các tab xếp thành danh mục dọc sát trái, cạnh nội dung. Khi sidebar là lớp phủ (F16 R15, cửa sổ dưới 1 100 px), danh mục thành ô chọn "Mục"; tab có bản nháp hiện "chưa lưu" cạnh ô chọn.
 
   | Tab | Nội dung |
   |---|---|
@@ -136,19 +136,20 @@ Số rule giữ nguyên (không đánh lại) vì F01, F10, F16 tham chiếu t�
 ## 5. Giao diện
 Màn **Projects**:
 ```
-┌ Projects        [+] ┬─ web-shop ────────────────────────────────────────────┐
-│ ▸ web-shop       ⚠  │ Tổng quan · Checks · Workflows · Memory · Agent ·      │
-│   2 chạy · 1 chờ    │ Bảo mật · Ràng buộc nhóm · Repo lớn                    │
-│ ▸ api-server        │───────────────────────────────────────────────────────│
-│                     │ ⚠ Cần tin cậy lại: lệnh check `unit` đã đổi            │
-│                     │   (commit 3f2a1c9 của an.nguyen)      [Xem và tin cậy] │
-│                     │ Remote   origin · base mặc định main                   │
-│                     │ Base     origin/main @ 9c1e2d4 · fetch 2 phút trước    │
-│                     │ Danh tính  Lê Bá Mùi <…> · namespace aidev/mui/        │
-│                     │ Ràng buộc nhóm  Jev: cấm · provider: claude            │
-└─────────────────────┴───────────────────────────────────────────────────────┘
+┌ Projects        [+]┬─ web-shop ──────────────────────────────────────────────────────────────┐
+│ ▸ web-shop       ⚠ │ Tổng quan      │ ⚠ Cần tin cậy lại: lệnh check `unit` đã đổi            │
+│   2 chạy · 1 chờ   │ Checks         │   (commit 3f2a1c9 của an.nguyen)      [Xem và tin cậy] │
+│ ▸ api-server       │ Workflows      │ Remote   origin · base mặc định main                   │
+│                    │ Memory         │ Base     origin/main @ 9c1e2d4 · fetch 2 phút trước    │
+│                    │ Agent          │ Danh tính  Lê Bá Mùi <…> · namespace aidev/mui/        │
+│                    │ Bảo mật        │ Ràng buộc nhóm  Jev: cấm · provider: claude            │
+│                    │ Ràng buộc nhóm │                                                        │
+│                    │ Repo lớn       │                                                        │
+└────────────────────┴────────────────┴────────────────────────────────────────────────────────┘
 ```
 Màn **Settings**: danh mục trái (Chung · Agent · Jev · Giới hạn · Bảo mật), nội dung phải.
+
+Settings: phần giải thích dài và danh sách chỉ xem mặc định thu gọn, luôn hiện tiêu đề và một dòng tóm tắt: Bảo mật (mức cô lập, danh sách nhạy cảm, đường dẫn bảo vệ, Thử guard), Jev (Thử câu hỏi, Điểm built-in, các ô ít dùng) (R10, R11, R15, R17, R18). Cảnh báo dừng tiến trình bằng cách dự phòng (R10) luôn hiện, không thu gọn.
 
 Nhóm **Chung** của Settings (ngôn ngữ, theme, nhãn icon, hành vi đóng cửa sổ, thông báo — R13) lưu ngay khi đổi: chỉ là tuỳ chọn giao diện, không ảnh hưởng session. Các nhóm còn lại (cả hai màn): lưu khi bấm "Lưu" của từng nhóm; hiện "áp dụng cho session mới".
 
