@@ -4,6 +4,7 @@ import { act, cleanup, fireEvent, screen, within } from '@testing-library/react'
 import { userEvent } from '@testing-library/user-event';
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { createFakeEngine } from '../../src/dev/fake-engine.ts';
+import { createFakeProjects } from '../../src/screens/projects/fake.ts';
 import { COMPACT_BELOW_PX, MIN_WINDOW, OVERLAY_BELOW_PX, layoutFor } from '../../src/shell/layout-mode.ts';
 import { installDomStubs, renderShellApp, setWindowWidth } from './helpers.tsx';
 
@@ -53,6 +54,27 @@ describe('AC-16-09: cửa sổ hẹp', () => {
     await user.click(screen.getByRole('button', { name: 'Projects' }));
     expect(screen.getByRole('complementary')).toBeTruthy();
     fireEvent.pointerDown(screen.getByRole('main'));
+    expect(screen.queryByRole('complementary')).toBeNull();
+  });
+
+  it('T-16-51: bấm trong nội dung sidebar (portal) không đóng lớp phủ; Esc ở đó đóng, focus về icon; bấm khung chính vẫn đóng', async () => {
+    setWindowWidth(1000, false);
+    await renderShellApp('vi', { engine: createFakeEngine({ handlers: createFakeProjects().handlers }) });
+    const user = userEvent.setup();
+    await user.click(screen.getByRole('button', { name: 'Memory' }));
+    const aside = () => screen.getByRole('complementary', { name: 'Memory' });
+    const project = await within(aside()).findByRole('combobox', { name: 'Project của màn này' });
+    await user.click(project);
+    expect(document.activeElement).toBe(project);
+    expect(aside().contains(project)).toBe(true);
+    await user.keyboard('{Escape}');
+    expect(screen.queryByRole('complementary')).toBeNull();
+    expect(document.activeElement?.getAttribute('aria-label')).toBe('Memory');
+    // Esc khi focus ở khung chính không đụng tới sidebar; bấm một phần tử bên trong khung chính thì đóng.
+    await user.click(screen.getByRole('button', { name: 'Memory' }));
+    fireEvent.keyDown(screen.getByRole('main'), { key: 'Escape' });
+    expect(aside()).toBeTruthy();
+    fireEvent.pointerDown(within(screen.getByRole('main')).getByRole('heading', { name: 'Memory' }));
     expect(screen.queryByRole('complementary')).toBeNull();
   });
 

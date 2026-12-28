@@ -10,9 +10,11 @@ import {
   type DiffFileView,
   type FindingView,
   type InputValues,
+  type StepView,
 } from '@aidev/contracts';
 import type { FakeEngine } from '../../dev/fake-engine.ts';
 import { fakeSession } from '../../screens/sessions/fake/sessions.ts';
+import { fakeStep } from '../../screens/sessions/fake/steps.ts';
 import { fakeId } from '../../screens/sessions/fake/transcript.ts';
 import type { ApprovalCardInfo } from './ApprovalCard.tsx';
 import type { DecisionPayload, InputPayload, PolicyPayload, ReviewPayload } from './model.ts';
@@ -88,12 +90,31 @@ export const FAKE_CHECK_RUN: CheckRunView = {
   },
 };
 
-/** `session.diff`, `session.checks` tóm tắt và `approval.decide` cho engine giả; trả tập approval đã quyết. */
-export function registerFakeApproval(engine: FakeEngine, opts: { moreFiles?: number; findings?: FindingView[] } = {}): Set<string> {
+/** Một bước `check` đã chạy và kết quả của nó, cho `registerFakeApproval({ checks })`. */
+export function fakeCheckStep(stepId: string, n: number, results: Record<string, 'passed' | 'failed'>, opts: { sha?: string; state?: StepView['state'] } = {}): FakeStepRun {
+  const base = FAKE_CHECK_RUN.uses === 'check' ? FAKE_CHECK_RUN.output?.results[0] : undefined;
+  if (!base) throw new Error('FAKE_CHECK_RUN');
+  const state = opts.state ?? (Object.values(results).includes('failed') ? 'failed' : 'passed');
+  const step = { ...fakeStep(stepId, { uses: 'check', state, attempts: 1 }), lastStepRunId: fakeId(9200 + n) };
+  const output = { checkedSha: opts.sha ?? SHA, results: Object.entries(results).map(([name, status]) => ({ ...base, name, status })) };
+  return { step, run: { ...FAKE_CHECK_RUN, stepRunId: fakeId(9200 + n), stepId, state: state === 'failed' ? 'failed' : 'passed', uses: 'check', output } };
+}
+
+export interface FakeStepRun {
+  step: StepView;
+  run: CheckRunView;
+}
+
+const DEFAULT_CHECKS: FakeStepRun[] = [{ step: { ...fakeStep('check', { uses: 'check', state: 'passed', attempts: 1 }), lastStepRunId: FAKE_CHECK_RUN.stepRunId }, run: FAKE_CHECK_RUN }];
+
+/** `session.diff`, `session.steps`, `session.checks` tóm tắt và `approval.decide` cho engine giả; trả tập approval đã quyết. */
+export function registerFakeApproval(engine: FakeEngine, opts: { moreFiles?: number; findings?: FindingView[]; checks?: FakeStepRun[] } = {}): Set<string> {
   const decided = new Set<string>();
   registerFakeFindings(engine, opts.findings ?? []);
   engine.handle('session.diff', () => ({ files: FAKE_DIFF_FILES, moreFiles: opts.moreFiles ?? 0 }));
-  engine.handle('session.checks', () => ({ items: [FAKE_CHECK_RUN], nextCursor: null }));
+  const checks = opts.checks ?? DEFAULT_CHECKS;
+  engine.handle('session.steps', () => ({ items: checks.map((c) => c.step) }));
+  engine.handle('session.checks', ({ stepRunId }) => ({ items: checks.map((c) => c.run).filter((r) => stepRunId === undefined || r.stepRunId === stepRunId), nextCursor: null }));
   engine.handle('approval.decide', (input) => {
     const len = input.comment?.trim().length ?? 0;
     if ((input.decision === 'request_changes' || input.decision === 'reject') && len === 0) {

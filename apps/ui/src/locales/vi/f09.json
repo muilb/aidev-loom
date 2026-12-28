@@ -7,6 +7,8 @@
     "checksNone": "Kiểm tra: chưa có kết quả",
     "checkPassed": "đạt",
     "checkFailed": "không đạt",
+    "checkStale": "kết quả ở commit cũ",
+    "staleCommit": "Kết quả của bước {{step}} ở commit {{checked}}, thay đổi đang duyệt ở commit {{head}}.",
     "loadFailed": "Không tải được dữ liệu ({{code}}).",
     "viewPlan": "Xem plan",
     "viewDiff": "Xem diff",
