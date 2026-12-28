@@ -7,6 +7,8 @@
     "checksNone": "チェック: 結果はまだありません",
     "checkPassed": "成功",
     "checkFailed": "失敗",
+    "checkStale": "古いコミットの結果",
+    "staleCommit": "ステップ {{step}} の結果はコミット {{checked}}、承認対象の変更はコミット {{head}} です。",
     "loadFailed": "データを読み込めませんでした（{{code}}）。",
     "viewPlan": "プランを表示",
     "viewDiff": "差分を表示",
