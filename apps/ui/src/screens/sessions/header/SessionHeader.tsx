@@ -15,7 +15,6 @@ import { BudgetMeters, IsolationLabel, ProjectName, RequestLine } from './Sessio
 import { StopButton } from './StopButton.tsx';
 import { TitleEditor } from './TitleEditor.tsx';
 import { sessionKey } from './useSessionDetail.ts';
-import '../common/controls.css';
 import './header.css';
 
 /** Nút điều khiển (F03 R1). `resumeFrom` = "Chạy tiếp…" của `failed` resumable (T-03-15). Chưa có: Fork (chờ chốt Q2-F03-1). */
