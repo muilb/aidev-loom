@@ -49,13 +49,16 @@ test('AC-16-19, AC-16-20, AC-16-23, AC-16-25: mở từ menu cây, làm việc h
     await resize(app, second, 1280, 800);
     await expect(shell).toHaveAttribute('data-layout', 'wide');
 
-    // Chỉ project của cửa sổ, không có dòng thêm project; màn Memory không có ô đổi project.
+    // Chỉ project của cửa sổ, không có dòng thêm project; màn Workflows và Memory không có ô đổi project.
     await expect(tree).toBeVisible();
     await expect(second.getByRole('treeitem', { name: /api-server|Thêm project/ })).toHaveCount(0);
     await expect(win.getByRole('treeitem', { name: /api-server/ })).toBeVisible();
     await second.screenshot({ path: info.outputPath('project.png') });
-    await icon(second, 'memory').click();
-    await expect(second.locator('.screen-project')).toHaveCount(0);
+    for (const screen of ['workflows', 'memory']) {
+      await icon(second, screen).click();
+      await expect(icon(second, screen)).toHaveAttribute('aria-current', 'page');
+      await expect(second.locator('.screen-project')).toHaveCount(0);
+    }
 
     // Session mới: đúng project, không đổi được.
     await second.keyboard.press('Control+n');
