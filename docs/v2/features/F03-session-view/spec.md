@@ -25,16 +25,16 @@ Nhìn một session là biết: đang ở bước nào, agent đang làm gì, c�
   - `failed` + resumable: Chạy tiếp… (chọn bước theo 02 §2.5, ghi chú, budget).
   - mọi trạng thái cuối: Chạy lại (mở hộp thoại Session mới điền sẵn cùng workflow + yêu cầu + tham số), Fork (session mới từ commit cuối, F10).
 - R1a. **Bố cục header**: hai dòng.
-  - Dòng 1: tiêu đề, chip trạng thái, thời gian chạy, nút điều khiển (R1d nằm trong menu "⋯"). Dòng 2: workflow + nguồn, project, mức cô lập, branch, budget, "Chi tiết". Phần còn lại của R1, R1c (yêu cầu đầy đủ, base, link PR) và R11 (số lần gọi Jev) nằm trong "Chi tiết".
+  - Dòng 1: tiêu đề, chip trạng thái, thời gian chạy, nút điều khiển (R1d nằm trong menu "⋯"). Dòng 2: workflow + nguồn, project, mức cô lập, branch, budget, "Chi tiết". Phần còn lại của R1, R1c (yêu cầu đầy đủ, base, link PR) và R11 (số lần gọi Jev) nằm trong "Chi tiết", cùng tiêu đề và branch đầy đủ, step type và nhãn "tự động" của từng bước (R2).
   - Có cảnh báo git theo R1c (base đã tiến, xung đột; chỉ sau bước `git.pr`, trước đó xem ở thẻ duyệt, F09 R13) → thêm dòng thứ ba. Không có → không chiếm chỗ.
-  - Chữ bị cắt vì thiếu chỗ (tiêu đề, branch) xem được đầy đủ bằng `title`.
+  - Chữ bị cắt vì thiếu chỗ (tiêu đề, branch) xem được đầy đủ bằng `title` và trong "Chi tiết" (dùng được bằng bàn phím, F16 R16).
 - R1b. **Chip trạng thái** dùng cùng ký hiệu và màu với cây session (F01 R6): `◌ queued`, `▶ running`, `● waiting`, `⏸ paused`, `✓ succeeded`, `✕ failed`, `⊘ cancelled`. Khi `queued`, cạnh chip hiện **lý do chờ** (cùng nội dung tooltip F01 R6, ví dụ "Chờ slot (2/2 đang chạy)").
 - R1c. **Dòng git** (session có workspace):
   - branch `aidev/<user>/<seq>-<slug>` (F10 R1), bấm để sao chép;
   - base `origin/<base> @ <sha>`; base đã tiến → "Base đã tiến N commit" và file xung đột nếu có (F10 R5b, cùng dữ liệu F09 R13); chỉ có sau bước `git.pr`, trước đó xem ở thẻ duyệt (T-03-08, Owner chốt 2026-12-21);
   - link PR khi đã có (mở trình duyệt mặc định, chỉ URL `https://`).
 - R1d. Nút **Mở trong cửa sổ mới** (F16 R12) ở góc header.
-- R2. **Dải bước**: danh sách bước của snapshot theo thứ tự; mỗi bước: tên, step type, trạng thái, số lần thử, thời lượng. Trạng thái bước dùng ký hiệu: `✓` qua, `✕` trượt, `▶` đang chạy, `·` chưa chạy, gạch ngang = bỏ qua (`when` sai). Bước đích của vòng lặp hiện `↺ n/max` (R12). Bấm bước → lọc tab Hội thoại/Kiểm tra theo bước đó. Bước `policy` do kernel chèn có nhãn "tự động". Dải bước gọn trên một dòng, không đủ chỗ thì xuống dòng; step type và nhãn "tự động" không chiếm chỗ mà nằm trong `title` và `aria-label`. Bước bị bỏ qua vẫn hiện tên.
+- R2. **Dải bước**: danh sách bước của snapshot theo thứ tự; mỗi bước: tên, step type, trạng thái, số lần thử, thời lượng. Trạng thái bước dùng ký hiệu: `✓` qua, `✕` trượt, `▶` đang chạy, `·` chưa chạy, gạch ngang = bỏ qua (`when` sai). Bước đích của vòng lặp hiện `↺ n/max` (R12). Bấm bước → lọc tab Hội thoại/Kiểm tra theo bước đó. Bước `policy` do kernel chèn có nhãn "tự động". Dải bước gọn trên một dòng, không đủ chỗ thì xuống dòng; step type và nhãn "tự động" không chiếm chỗ mà nằm trong `title`, `aria-label` và "Chi tiết" (R1a). Bước bị bỏ qua vẫn hiện tên, gom ở cuối dải sau nhãn "bỏ qua:"; các bước còn lại giữ thứ tự của snapshot.
 - R3. **Thẻ "Cần bạn"** (khi `waiting`): vị trí theo R3b; nội dung theo loại approval (F09), approval lấy theo `SessionDetail.pendingApprovalId`. Header có nút "Mở thẻ duyệt" khi có id: cuộn tới thẻ và focus như Ctrl+Shift+N (F16 R13). Session cha `waiting(children)` hiện danh sách con và trạng thái, bấm để mở con.
 - R3b. **Vị trí thẻ "Cần bạn"** theo bề rộng khung chính (không tính thanh icon và sidebar), áp cho mọi loại thẻ:
   - **Từ 1 100 px: cột duyệt** rộng 380 px ở bên phải, cạnh các tab. Nội dung thẻ cuộn riêng; dòng lý do (F09 R15), ô nhận xét và các nút luôn thấy ở đáy cột. Đổi tab không làm mất cột.
@@ -87,7 +87,7 @@ Nhìn một session là biết: đang ở bước nào, agent đang làm gì, c�
   - Nút "Bỏ qua" (bắt buộc lý do, F09 R12). Finding đã bỏ qua hiện gạch, kèm nút "Mở lại" (F09 R12, 02 §10.3) đưa về `reopened`.
 
 - R14. Tab Hội thoại: mỗi lượt agent có dòng "Memory: N mục · ≈ T token (mức, chiến lược)", mở ra danh sách mục theo cấp kèm điểm và lý do (engine / Jev / mặc định / cắt vì trần); chiến lược shadow chọn khác thì thêm "<chiến lược>: +a / −b mục"; mục agent tự mở đọc có dấu riêng (F15 R31, §5).
-- R15. **Bề rộng hội thoại** (session và chat): khung hội thoại rộng tối đa 1 000 px, căn giữa khung chính; khung chính hẹp hơn thì co theo. Khối lệnh, code, bảng, hộp hỏi và ô nhắn tin dùng hết khung. Đoạn văn của agent rộng tối đa 760 px, thẳng mép trái khung; mép phải tin của người dùng trùng mép phải của đoạn văn. Khối code dài hơn khung thì cuộn ngang được, kể cả bằng bàn phím.
+- R15. **Bề rộng hội thoại** (session và chat): khung hội thoại rộng tối đa 1 000 px, căn giữa khung chính; có cột duyệt (R3b) thì căn giữa phần còn lại bên trái cột. Chỗ hẹp hơn 1 000 px thì co theo. Khối lệnh, code, bảng, hộp hỏi và ô nhắn tin dùng hết khung. Đoạn văn của agent rộng tối đa 760 px, thẳng mép trái khung; mép phải tin của người dùng trùng mép phải của đoạn văn. Khối code dài hơn khung thì cuộn ngang được, kể cả bằng bàn phím.
 
 ## 5. Giao diện
 Hình minh hoạ các cỡ cửa sổ: issue #447. Sơ đồ dưới là khung chính từ 1 100 px, đang chờ duyệt.
@@ -152,8 +152,8 @@ Khi `queued`, dòng trạng thái là: `◌ queued · Chờ slot (2/2 đang ch�
 - AC-03-24: Engine thoát giữa lượt khi khối đang viết → khối giữ phần đã hiện, mờ, nhãn "Bị ngắt — phần này không được lưu", không còn `aria-busy`, không con trỏ; dòng "đang làm gì" báo engine đã dừng, không đồng hồ. Engine chạy lại → hội thoại tự đọc lại, session hiện `interrupted`, không mục nào lặp, khối bị ngắt còn tới khi rời màn, không có khối đang viết mới. Hai cửa sổ cùng session → cả hai như vậy. Tải lại màn → không còn khối đó.
 - AC-03-25: Session chờ duyệt, khung chính 1 100 px → cột duyệt 380 px bên phải, các nút thấy được mà không phải cuộn trang, kể cả thẻ có nhiều finding; khung chính 1 099 px → thanh nằm trên các tab. Đang viết nhận xét, kéo cửa sổ qua mốc này → chữ còn nguyên.
 - AC-03-26: Ở dạng thanh, bấm "Yêu cầu sửa" → thanh bung ra, focus ở ô nhận xét, chưa có quyết định nào được gửi. Thẻ quyết định ở dạng thanh → không có nút phương án cho tới khi mở.
-- AC-03-27: Khung chính 1 592 px → khung hội thoại 1 000 px ở giữa, đoạn văn ≤ 760 px, mép phải tin người dùng trùng mép phải đoạn văn; khung chính 800 px → khung hội thoại co theo, trang không cuộn ngang.
-- AC-03-28: Header không có cảnh báo git → đúng hai dòng; sau bước `git.pr` mà base đã tiến → có dòng thứ ba. Bước bị bỏ qua vẫn có tên trên dải bước; step type đọc được bằng trình đọc màn hình.
+- AC-03-27: Khung chính 1 592 px → khung hội thoại 1 000 px ở giữa, đoạn văn ≤ 760 px, mép phải tin người dùng trùng mép phải đoạn văn; cùng bề rộng đó khi có cột duyệt → khung hội thoại vẫn 1 000 px, ở giữa phần bên trái cột, không bị cột che; khung chính 800 px → khung hội thoại co theo, trang không cuộn ngang.
+- AC-03-28: Header không có cảnh báo git → đúng hai dòng; sau bước `git.pr` mà base đã tiến → có dòng thứ ba. Bước bị bỏ qua vẫn có tên, ở cuối dải bước sau nhãn "bỏ qua:"; step type đọc được bằng trình đọc màn hình. Chỉ dùng bàn phím mở "Chi tiết" → thấy branch đầy đủ và step type của từng bước.
 - AC-03-15: Chế độ thang xám → chip trạng thái và dải bước vẫn phân biệt được mọi trạng thái bằng ký hiệu (NFR-09).
 
 ## 8. Câu hỏi mở

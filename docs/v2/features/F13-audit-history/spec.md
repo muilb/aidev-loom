@@ -30,7 +30,7 @@ Biết ai (người / agent / hệ thống) đã làm gì, khi nào, trong sessi
   - `safeStorage` không khả dụng → không bao giờ lưu khoá rõ; engine không ghi event nên không chạy session; UI báo lỗi.
   - Trong trường hợp trên và trường hợp `active_key_lost` dưới đây, mọi command cần ghi event (tạo / tiếp tục session, quyết định duyệt…) trả lỗi API `audit_unavailable` với `reason: 'no_safe_storage'` hoặc `'active_key_lost'` (02 §13); UI dẫn tới Settings › Bảo mật (F12 R12b; với `active_key_lost`: nút "Tạo khoá mới"). Query (xem Audit, verify, xuất) vẫn chạy.
   - Khoá đang dùng không giải mã được (`active_key_lost`: blob hỏng, mất `Local State`, đổi user/máy) → không ghi đè tệp khoá; engine ngừng ghi event tới khi người dùng xác nhận "Tạo khoá mới"; sau đó ghi `key_reset` ký bằng khoá mới, đoạn cũ chỉ còn kiểm được hash.
-  - Xoay khoá chỉ khi người dùng bấm "Xoay khoá audit" (Settings › Bảo mật); không xoay định kỳ ở v1.
+  - Xoay khoá chỉ khi người dùng bấm "Xoay khoá audit…" (Settings › Bảo mật); không xoay định kỳ ở v1.
   - File neo `logs/audit-anchors.log` chưa ký ở v1 (mức A: process cùng user lấy được khoá).
 - R5. Màn Audit: bộ lọc ở sidebar (F16 R2); cửa sổ hẹp làm sidebar ẩn (F16 R15) thì đầu màn có nút "Bộ lọc" kèm số bộ lọc đang đặt. Lọc theo project, session, loại event, actor, khoảng thời gian; phân trang cursor (INV-11); bấm event mở session tại vị trí tương ứng.
 - R6. Xuất JSONL theo bộ lọc, **ghi luồng** ra file người dùng chọn (không dựng cả chuỗi trong bộ nhớ — lỗi PoC); có tuỳ chọn kèm transcript (đã che secret).

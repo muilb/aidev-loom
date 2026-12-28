@@ -94,7 +94,7 @@ Một khung cố định cho mọi màn của app: biết mình đang ở đâu,
   | Một cột, căn giữa | Tối đa 1 000 px | Chưa chọn session, Cần bạn; hội thoại theo F03 R15 |
   | Một cột, sát danh mục | Tối đa 1 000 px, đặt ngay cạnh danh mục tab | Projects |
 
-  - Chỉ chia hai cột khi cả hai cột có nội dung đáng kể. Settings chia hai cột khi khung chính từ 1 100 px (cùng mốc và cách đo với F03 R3b), hẹp hơn thì một cột. Mọi nhóm của Settings cùng một mép trái.
+  - Chỉ chia hai cột khi cả hai cột có nội dung đáng kể. Settings chia hai cột khi khung chính từ 1 200 px (đo như F03 R3b; ở 1 100 px bảng vai trò của nhóm Agent không đủ chỗ), hẹp hơn thì một cột. Mọi nhóm của Settings cùng một mép trái.
   - Trong cột rộng vẫn giới hạn theo loại: đoạn văn ≤ 760 px; hàng nhãn và điều khiển ≤ 640 px; bảng bước của Workflows ≤ 720 px, phần còn lại cho khung chi tiết; ô nhập số rộng cố định, không giãn theo cột.
   - Không áp cho tab Thay đổi (diff dùng hết phần còn lại cạnh cột duyệt) và hộp Session mới.
 - R16. Điều khiển hoàn toàn bằng bàn phím, có vòng focus thấy rõ; icon có nhãn cho trình đọc màn hình; mọi trạng thái có hình dạng hoặc chữ đi kèm màu (NFR-09). Mọi nhãn qua i18n (NFR-10); nhãn tiếng Nhật dài hơn không làm vỡ bố cục (kiểm bằng ảnh chụp ở cả hai ngôn ngữ).
@@ -183,7 +183,7 @@ Engine là process con của app (01 §2): app thoát thì engine dừng theo. C
 - AC-16-15: Chỉ có session `waiting` → đóng cửa sổ chính thoát app không hỏi (theo R17); mở lại → session vẫn `waiting`, approval còn nguyên.
 - AC-16-16: Giả lập tắt máy (`session-end` của Electron) khi có session `running` → không hiện hộp xác nhận; lần mở sau session là `interrupted`.
 - AC-16-26: Giết tiến trình engine khi có chat đang viết → trong ≤ 2 s mọi cửa sổ có dòng báo, khối đang viết thành bị ngắt, lời gọi đang chờ nhận lỗi `engine_unavailable`. Engine chạy lại → dòng báo mất, session `interrupted`, gửi tin chat tiếp được, push `slots` / `session:<id>` tới lại mà không mở lại cửa sổ. Engine chết 4 lần liên tiếp → không mở lại nữa, dòng báo có "Thử lại"; bấm → engine chạy lại. Thoát app lúc engine không chạy → app thoát, không hỏi thêm.
-- AC-16-28: Cửa sổ 1 920 × 1 080, mở lần lượt từng màn ở bảng R31 → bề rộng nội dung đúng bảng, không trang nào cuộn ngang; đổi giữa các nhóm của Settings → mép trái nội dung không nhảy. Khung chính 1 099 px → Settings một cột, thẻ rộng hết khung.
+- AC-16-28: Cửa sổ 1 920 × 1 080, mở lần lượt từng màn ở bảng R31 → bề rộng nội dung đúng bảng, không trang nào cuộn ngang; đổi giữa các nhóm của Settings → mép trái nội dung không nhảy. Khung chính 1 200 px → mọi nhóm của Settings hai cột, không nội dung nào tràn khỏi thẻ hay bị che, ở cả hai ngôn ngữ; 1 199 px → một cột, thẻ rộng hết khung. Cửa sổ rộng 2 560 px → màn hai cột rộng 1 600 px, ở giữa khung chính.
 
 ## 8. Câu hỏi mở
 - (Đã chốt khi duyệt) Nhãn dưới icon: mặc định chỉ icon + tooltip; Settings › Chung có tuỳ chọn "Hiện nhãn dưới icon" (R2).
