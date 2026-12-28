@@ -2,6 +2,9 @@
 .ev { overflow: auto; min-height: 0; flex: 1; padding: var(--space-2); display: flex; flex-direction: column; gap: var(--space-2); }
 .ev-table { width: 100%; border-collapse: collapse; font-size: 0.9em; }
 .ev-table th { text-align: start; font-weight: 600; color: var(--fg-muted); padding: var(--space-1) var(--space-2); border-bottom: 1px solid var(--border); }
+/* F16 R31: cột cuối (tóm tắt) nhận phần rộng thêm. */
+.ev-table th:last-child { width: 100%; }
+.ev-table td:not(:last-child) { white-space: nowrap; }
 .ev-table td { padding: var(--space-1) var(--space-2); border-bottom: 1px solid var(--border); vertical-align: top; }
 /* Hàng mở từ màn Audit: đánh dấu, và khi cuộn tới còn thấy hàng ngay trước nó. */
 .ev-row { scroll-margin-block: 3em; }

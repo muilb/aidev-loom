@@ -100,6 +100,13 @@ export function fakeCheckStep(stepId: string, n: number, results: Record<string,
   return { step, run: { ...FAKE_CHECK_RUN, stepRunId: fakeId(9200 + n), stepId, state: state === 'failed' ? 'failed' : 'passed', uses: 'check', output } };
 }
 
+/** Bước `policy` đã chạy, có các vi phạm của `fakePolicyPayload`. */
+export function fakePolicyStep(n: number): FakeStepRun {
+  const step = { ...fakeStep('policy', { uses: 'policy', auto: true, state: 'passed', attempts: 1 }), lastStepRunId: fakeId(9200 + n) };
+  const output = { checkedSha: SHA, violations: fakePolicyPayload().violations, overridden: true };
+  return { step, run: { ...FAKE_CHECK_RUN, stepRunId: fakeId(9200 + n), stepId: 'policy', auto: true, uses: 'policy', output } };
+}
+
 export interface FakeStepRun {
   step: StepView;
   run: CheckRunView;

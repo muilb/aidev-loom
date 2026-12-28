@@ -333,7 +333,7 @@ describe('Điều hướng tới và từ thẻ', () => {
     const s = { ...A, git: GIT };
     const { user } = await setup({ sessions: [s], views: [REVIEW_A], steps: true });
     // Đang lọc theo bước `plan`: xem từ thẻ thì bỏ lọc, vì phần thẻ nhắc tới thuộc bước khác.
-    await user.click(await screen.findByTitle('Lọc theo bước plan'));
+    await user.click(await screen.findByTitle(/Lọc theo bước plan/));
     expect(screen.getByText(/Đang lọc theo bước plan/)).toBeTruthy();
     await user.click(within(await card('Duyệt A')).getByRole('button', { name: /Xem kiểm tra/ }));
     expect(screen.getByRole('tab', { name: 'Kiểm tra' }).getAttribute('aria-selected')).toBe('true');

@@ -78,9 +78,9 @@ async function openRow(user: ReturnType<typeof userEvent.setup>, id: number, tab
 describe('Bước decide trên dải bước (F03 R11, T-03-17)', () => {
   it('AC-03-09: nhãn + xác suất đã ghi hiện trên bước decide; không có xác suất → chỉ nhãn; chưa có quyết định → không có gì', async () => {
     setup({ steps: [triage(), triage({ stepId: 'risk', decision: { label: 'needs-review', probability: null } }), triage({ stepId: 'wait', state: 'running', decision: null })] });
-    expect((await step('triage')).textContent).toBe('✓qua: triagedecide→ Kết quả: feature 0.86');
-    expect((await step('risk')).textContent).toBe('✓qua: riskdecide→ Kết quả: needs-review');
-    expect((await step('wait')).textContent).toBe('▶đang chạy: waitdecide');
+    expect((await step('triage')).textContent).toBe('✓qua: triage decide→ Kết quả: feature 0.86');
+    expect((await step('risk')).textContent).toBe('✓qua: risk decide→ Kết quả: needs-review');
+    expect((await step('wait')).textContent).toBe('▶đang chạy: wait decide');
   });
 
   it('AC-03-09: bấm bước → thẻ có kết quả, xác suất, ngưỡng, nguồn, model, độ trễ đúng như bản ghi; bấm lại → đóng', async () => {
@@ -89,7 +89,7 @@ describe('Bước decide trên dải bước (F03 R11, T-03-17)', () => {
     expect(lists()).toEqual([]);
     expect(b.getAttribute('aria-expanded')).toBe('false');
     expect(b.getAttribute('aria-controls')).toBeNull();
-    expect(b.title).toBe('Xem quyết định và lọc theo bước triage');
+    expect(b.title).toBe('decide\nXem quyết định và lọc theo bước triage');
     await user.click(b);
     const region = await panel();
     const card = await within(region).findByRole('region', { name: 'triage decide' });
@@ -100,7 +100,7 @@ describe('Bước decide trên dải bước (F03 R11, T-03-17)', () => {
     expect(lists()).toEqual([{ sessionId: S.id, point: 'step:triage', limit: 50 }]);
     expect(b.getAttribute('aria-expanded')).toBe('true');
     expect(b.getAttribute('aria-controls')).toBe(region.id);
-    expect(b.title).toBe('Đóng quyết định và bỏ lọc bước triage');
+    expect(b.title).toBe('decide\nĐóng quyết định và bỏ lọc bước triage');
     await user.click(b);
     expect(cards()).toHaveLength(0);
   });
@@ -120,7 +120,7 @@ describe('Bước decide trên dải bước (F03 R11, T-03-17)', () => {
     const b = await step('code');
     await user.click(b);
     await screen.findByText('Đang lọc theo bước code.');
-    expect(b.title).toBe('Bỏ lọc bước code');
+    expect(b.title).toBe('agent\nBỏ lọc bước code');
     expect(b.getAttribute('aria-expanded')).toBeNull();
     expect(document.querySelector('.dc-step')).toBeNull();
     expect(lists()).toEqual([]);
@@ -400,7 +400,7 @@ describe('Quyết định trong tab Sự kiện (F03 R11, T-03-17)', () => {
 it('JA: nhãn và câu báo', async () => {
   const { user } = setup({ lng: 'ja', records: [rec(1, { label: null, probability: null, cause: 'uncertain' })] });
   const b = await step('triage');
-  expect(b.title).toBe('ステップ triage の判断を表示して絞り込む');
+  expect(b.title).toBe('decide\nステップ triage の判断を表示して絞り込む');
   await user.click(b);
   const card = await within(await panel('ステップ triage の判断')).findByRole('region', { name: 'triage decide' });
   expect(fields(card)).toEqual({ 結果: '結果なし', 確率: '—', しきい値: '0.85', 判断元: 'Jev', 理由: '判断できない', モデル: 'jev-1.14.0', 応答時間: '412 ms' });

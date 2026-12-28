@@ -1,17 +1,19 @@
-// Header màn session (F03 R1, R1b, R1d, R8, R11): tiêu đề sửa được, workflow + nguồn, project, mức cô lập, yêu cầu, chip
-// trạng thái (+ lý do chờ khi `queued`), đồng hồ, budget đã dùng, nút điều khiển hợp lệ theo trạng thái (AC-03-06), mở
-// trong cửa sổ mới. Chat (F04 §5) dùng chung khung này nhưng chỉ có tiêu đề, workflow, project, chip và đồng hồ.
-import { CHAT_WORKFLOW_ID, TERMINAL_STATES, type SessionDetail } from '@aidev/contracts';
+// Header màn session (F03 R1, R1a, R1b, R1d, R8, R11): dòng 1 tiêu đề, chip trạng thái (+ lý do chờ khi `queued`), đồng hồ,
+// nút hợp lệ theo trạng thái (AC-03-06), menu "⋯"; dòng 2 workflow, project, mức cô lập, branch, budget, "Chi tiết"; dòng 3
+// chỉ khi base đã tiến (AC-03-28). Chat (F04 §5) dùng chung khung này nhưng chỉ có tiêu đề, workflow, project, chip và đồng hồ.
+import { CHAT_WORKFLOW_ID, TERMINAL_STATES, type SessionDetail, type StepView } from '@aidev/contracts';
 import { useQueryClient } from '@tanstack/react-query';
-import { useCallback, type ReactNode } from 'react';
+import { useCallback, useId, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { UnscopedBadge } from '../../../components/UnscopedBadge.tsx';
 import { STATE_LABEL, STATE_SYMBOL, displayState, queueReasonText, useClockText } from '../common/status.ts';
 import { formatElapsed, useNow } from '../common/useNow.ts';
 import { ResumeFromButton } from './ResumeDialog.tsx';
-import { GitLine } from './GitLine.tsx';
+import { BaseAhead, GitBranch } from './GitLine.tsx';
+import { HeaderMenu } from './HeaderMenu.tsx';
 import { PauseButton, RerunButton, ResumeButton } from './RunButtons.tsx';
-import { BudgetMeters, IsolationLabel, ProjectName, RequestLine } from './SessionFacts.tsx';
+import { SessionDetails } from './SessionDetails.tsx';
+import { BudgetMeters, IsolationLabel, ProjectName, WorkflowName } from './SessionFacts.tsx';
 import { StopButton } from './StopButton.tsx';
 import { TitleEditor } from './TitleEditor.tsx';
 import { sessionKey } from './useSessionDetail.ts';
@@ -45,7 +47,7 @@ export function StateChip({ session }: { session: SessionDetail }) {
         {STATE_SYMBOL[ds]}
       </span>{' '}
       {t(STATE_LABEL[ds])}
-      {reason !== null && <span className="sh-chip-reason"> · {reason}</span>}
+      {reason !== null && <span className="sh-chip-reason" title={reason}> · {reason}</span>}
       {session.state === 'running' && session.pausePending === true && <span className="sh-chip-reason"> · {t('header.pausePending')}</span>}
       {session.state === 'failed' && session.stateReason && (
         <span className="sh-chip-reason"> · {t(`f03:failReason.${session.stateReason}`)}</span>
@@ -66,17 +68,32 @@ function Elapsed({ session }: { session: SessionDetail }) {
   );
 }
 
+function ControlButtons({ session, onChanged }: { session: SessionDetail; onChanged(s: SessionDetail): void }) {
+  const actions = headerActions(session);
+  return (
+    <>
+      {actions.includes('pause') && <PauseButton session={session} onChanged={onChanged} />}
+      {actions.includes('resume') && <ResumeButton session={session} onChanged={onChanged} />}
+      {actions.includes('resumeFrom') && <ResumeFromButton session={session} onChanged={onChanged} />}
+      {actions.includes('rerun') && <RerunButton session={session} />}
+      {actions.includes('stop') && <StopButton session={session} onChanged={onChanged} />}
+    </>
+  );
+}
+
 export interface SessionHeaderProps {
   session: SessionDetail;
-  /** Phần thêm bên phải dòng tiêu đề (chọn provider/model, "Chạy workflow…" của chat — F04). */
+  /** Bước của session cho "Chi tiết"; `null` = chưa biết. */
+  steps?: readonly StepView[] | null;
+  /** Phần thêm ở dòng hai (chọn provider/model, "Chạy workflow…" của chat — F04). */
   extra?: ReactNode;
-  /** Mở session này trong cửa sổ mới (R1d). Vắng = không mở được (cửa sổ phụ, không có bridge) → không có nút. */
+  /** Mở session này trong cửa sổ mới (R1d). Vắng = không mở được (cửa sổ phụ, không có bridge) → menu không có mục này. */
   onOpenInNewWindow?: ((sessionId: string) => void) | undefined;
   /** Đưa tới thẻ duyệt của `pendingApprovalId` (F03 R3). Vắng, hoặc engine không điền id → không có nút. */
   onOpenApproval?: (() => void) | undefined;
 }
 
-export function SessionHeader({ session, extra, onOpenInNewWindow, onOpenApproval }: SessionHeaderProps) {
+export function SessionHeader({ session, steps = null, extra, onOpenInNewWindow, onOpenApproval }: SessionHeaderProps) {
   const { t } = useTranslation('f03');
   const qc = useQueryClient();
   // Command trả lời sau event mới hơn (vd. đã `paused` trước khi `session.pause` trả về) → giữ bản mới, không lùi lại.
@@ -85,48 +102,45 @@ export function SessionHeader({ session, extra, onOpenInNewWindow, onOpenApprova
     [qc],
   );
   const chat = session.workflow.id === CHAT_WORKFLOW_ID;
-  const actions = headerActions(session);
+  const [open, setOpen] = useState(false);
+  const detailsId = useId();
+  const git = chat ? null : session.git;
   return (
     <header className="sh" aria-label={t('header.label')}>
-      <div className="sh-line">
+      <div className="sh-line sh-row">
         <TitleEditor session={session} onSaved={onChanged} />
-        <span className="sh-meta">
-          {chat ? session.workflow.title : t('header.workflowSource', { title: session.workflow.title, source: t(`f02:source.${session.workflow.source}`) })}
-        </span>
+        <StateChip session={session} />
+        <Elapsed session={session} />
+        {!chat && (
+          <div className="sh-actions">
+            {onOpenApproval && session.state === 'waiting' && typeof session.pendingApprovalId === 'string' && (
+              <button type="button" className="sh-btn" onClick={onOpenApproval}>
+                {t('header.openApproval')}
+              </button>
+            )}
+            <ControlButtons session={session} onChanged={onChanged} />
+            <HeaderMenu session={session} onOpenInNewWindow={onOpenInNewWindow} />
+          </div>
+        )}
+      </div>
+      <div className={chat ? 'sh-line' : 'sh-line sh-row'}>
+        <WorkflowName session={session} />
         {session.projectId !== null && <ProjectName projectId={session.projectId} />}
         {!chat && <IsolationLabel level={session.isolationLevel} />}
         {session.agent && session.agentUnscoped && <UnscopedBadge />}
+        {git && <GitBranch branch={git.branch} />}
         {extra}
-        {!chat && onOpenInNewWindow && (
+        {!chat && (
           <>
-            <span className="sh-spacer" />
-            <button type="button" className="sh-icon-btn" aria-label={t('header.openWindow')} title={t('header.openWindow')} onClick={() => onOpenInNewWindow(session.id)}>
-              <span aria-hidden="true">⧉</span>
+            <BudgetMeters session={session} />
+            <button type="button" className="sh-btn sh-details-toggle" aria-expanded={open} aria-controls={open ? detailsId : undefined} onClick={() => setOpen((o) => !o)}>
+              {t('header.details')}
             </button>
           </>
         )}
       </div>
-      {!chat && session.request !== null && session.request.trim() !== '' && <RequestLine request={session.request} />}
-      {!chat && session.git && <GitLine session={session} git={session.git} />}
-      <div className="sh-line">
-        <StateChip session={session} />
-        <Elapsed session={session} />
-        {!chat && <BudgetMeters session={session} />}
-        {onOpenApproval && session.state === 'waiting' && typeof session.pendingApprovalId === 'string' && (
-          <button type="button" className="sh-btn" onClick={onOpenApproval}>
-            {t('header.openApproval')}
-          </button>
-        )}
-        {actions.length > 0 && (
-          <div className="sh-actions">
-            {actions.includes('pause') && <PauseButton session={session} onChanged={onChanged} />}
-            {actions.includes('resume') && <ResumeButton session={session} onChanged={onChanged} />}
-            {actions.includes('resumeFrom') && <ResumeFromButton session={session} onChanged={onChanged} />}
-            {actions.includes('rerun') && <RerunButton session={session} />}
-            {actions.includes('stop') && <StopButton session={session} onChanged={onChanged} />}
-          </div>
-        )}
-      </div>
+      {git?.baseStatus && <BaseAhead status={git.baseStatus} />}
+      {open && !chat && <SessionDetails id={detailsId} session={session} steps={steps} />}
     </header>
   );
 }
