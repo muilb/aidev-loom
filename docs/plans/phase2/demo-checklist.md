@@ -5,6 +5,8 @@
 
 ## Kết quả demo (Owner, 2026-12-28)
 
+**Owner chốt M3 đạt ngày 2026-12-28** (trong chat với Ra Soat): Phase 2 đạt tiêu chí thoát, phần Codex thử lại sau.
+
 Owner tự chạy từ 16:11 đến 16:22 trên máy Windows, bản đóng gói từ `int/p2-2a` @ `25a759b0`, model mặc định của app, Jev thật
 (`jev-1.14.0`), repo GitHub private dùng riêng cho demo. Ra Soat đối chiếu bằng cách đọc DB và log của app demo, không sửa gì.
 
