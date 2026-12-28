@@ -188,6 +188,19 @@ describe('màn Memory (T-15-17)', () => {
     expect(within(await t.list()).getByRole('button', { name: /Xác thực/ }).getAttribute('aria-current')).toBe('true');
   });
 
+  it('F16 R31: nội dung mục và thông tin mục là hai khối cạnh nhau; mục không có nội dung → chỉ khối thông tin', async () => {
+    const units = [fakeMemoryUnit('day-du', { title: 'Đầy đủ', summary: 'Tóm tắt', body: 'Thân' }), fakeMemoryUnit('trong', { title: 'Trống' })];
+    const t = await open({ memory: { stores: { [WEB]: { ...defaultFakeMemoryStores()[WEB], units } as never } } });
+    const blocks = () => [...(document.querySelector('.mm-cols')?.children ?? [])].map((e) => e.className);
+    await t.user.click(within(await t.list()).getByRole('button', { name: /Đầy đủ/ }));
+    await screen.findByRole('article', { name: 'Đầy đủ' });
+    expect(blocks()).toEqual(['mm-content', 'mm-facts']);
+    expect(document.querySelector('.mm-content')?.textContent).toBe('Tóm tắtThân');
+    await t.user.click(within(await t.list()).getByRole('button', { name: /Trống/ }));
+    await screen.findByRole('article', { name: 'Trống' });
+    expect(blocks()).toEqual(['mm-facts']);
+  });
+
   it('F15 R42: mục cần xác minh → chi tiết có nhãn kèm lý do; mục đã thay thế có nhãn trạng thái ở danh sách', async () => {
     const t = await open();
     const list = await t.list();

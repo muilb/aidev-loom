@@ -1,6 +1,8 @@
 /* Màn Cần bạn (F16 R6). Màu chỉ từ CSS variables; dòng tự xuống hàng theo độ rộng màn, không cuộn ngang. */
 .nq {
-  max-width: 1100px;
+  /* Một cột, căn giữa (F16 R31). */
+  max-width: var(--w-content);
+  margin-inline: auto;
   container-type: inline-size;
 }
 
