@@ -180,3 +180,114 @@ thuộc plan F03 / luồng A, F08 / luồng C, F09 / luồng D.
    glossary vẫn mở). Đề xuất sửa theo glossary trong T-16-21 khi chạm `strings.ts`.
 8. **Màn theo project khi chưa có project** (R5 "trang trống có nút Thêm project") áp cho Workflows thì mất danh sách
    built-in của F05 (AC-05-15). Đề xuất ngoại lệ cho Workflows; xem câu hỏi mở 2 của plan F05.
+
+## Phase 3 — giao diện theo issue #447 (draft, chờ Owner duyệt)
+
+Phần chung cho 12 AC mới của spec PR #680 và các chỗ sửa ở PR #687: thứ tự task, component dùng chung, module, test, rủi ro.
+Các plan F03, F09, F12, F13 chỉ ghi phần riêng và trỏ về đây. Hình tham khảo: bản 7, bản 8 trên issue #447.
+**Chưa làm code:** chỉ bắt đầu khi demo Phase 2 đạt, `int/p2-2a` đã vào `main` và Owner giao.
+Mã task đặt trên mã lớn nhất ở cả `main` và `int/p2-2a` lúc viết; nếu trùng khi đồng bộ thì đánh lại.
+
+### 1. AC → task
+
+| AC / rule | Task | Feature |
+|---|---|---|
+| F13 R5 (vị trí bộ lọc, không có AC riêng) | A — T-13-25 | F13 |
+| AC-09-14, 15, 16, 17 | B — T-09-18 | F09 |
+| AC-03-25, 26 | C1 — T-03-32 | F03 |
+| AC-03-27 | C2 — T-03-33 | F03 |
+| AC-03-28; F03 R1d (vị trí nút) | D — T-03-34 | F03 |
+| AC-12-43 (đổi tab, đổi màn) | E1 — T-12-52 | F12 |
+| AC-12-43 (thoát app); F12 R25 (đóng cửa sổ, gỡ project); F16 R18 | E2 — T-16-48 | F16 |
+| AC-12-44, 45; sửa test AC-12-40 | F — T-12-53 | F12 |
+| AC-16-28 | G — T-16-49 | F16 |
+
+### 2. Thứ tự
+
+```
+B ──► C1 ──► D ──┐
+      C2 ────────┤
+A ───────────────┤
+E1 ──► E2 ───────┼──► G (cuối)
+F ───────────────┘
+```
+
+- **B trước C1:** C1 đặt dòng lý do của B lên thanh; làm ngược thì phải viết dòng lý do hai lần.
+- **D sau C1, C2:** cùng sửa `SessionView.tsx` và CSS của màn session; header hai dòng đo theo bố cục đã có cột duyệt.
+- **E2 sau E1:** E2 hỏi theo số bản nháp do store của E1 báo.
+- **G cuối:** G đổi bề rộng mọi màn nên đổi ảnh chuẩn (AC-16-10); làm cuối để chụp lại ảnh chuẩn một lần.
+- **A, F, E1** không chung file với B–D, nên làm song song được.
+- Mỗi task một PR vào nhánh int của Phase 3, dưới 400 dòng, theo quy tắc ở 03 §3.
+
+### 3. Component dùng chung
+
+**Dùng lại cái đã có, không viết lại:**
+
+| Đã có | Ở đâu | Task dùng |
+|---|---|---|
+| `ScreenSidebar` (portal vào sidebar của màn) | `apps/ui/src/shell/context.tsx` | A |
+| `useLayoutMode`, `OVERLAY_BELOW_PX` (sidebar thành lớp phủ dưới 1 100 px) | `apps/ui/src/shell/layout-mode.ts` | A (nút "Bộ lọc") |
+| `focusApprovalCard`, `openFromCard` + `CardTarget` (mở đúng tab từ thẻ) | `screens/sessions/need-you/NeedYou.tsx`, `view/SessionView.tsx`, `components/approval/blocks.tsx` | B, C1 |
+| `session.steps` (step run mới nhất của từng bước, T-03-09) | query đã có, `StepStrip` đang dùng | B |
+| `.sh-btn`, `.sh-btn-danger` (lớp nút chung, 27 file đang dùng) | `screens/sessions/common/controls.css` | B (thêm biến thể chính) |
+| `container-type: inline-size` + `@container` | đã dùng ở `screens/needs-you/needs-you.css` | C1, G |
+| `ConversationTab` (chat dùng lại) | `screens/sessions/transcript/` | C2: sửa một chỗ, áp cho cả session và chat |
+| `SessionMenu`, `sessionMenuActions` (menu của cây, đã có mục mở cửa sổ mới) | `screens/sessions/tree/SessionMenu.tsx` | D (menu "⋯" của header) |
+| `rowStatus`, `USABLE_STATUSES` | `screens/settings/agent-model.ts` | F (bảng vai trò, thẻ Codex) |
+| `createLifecycle`, `askQuit` (hộp thoát gốc), `track` (đóng cửa sổ) | `apps/desktop/src/main/lifecycle.ts`, `quit-dialog.ts`, `work-windows.ts` | E2 |
+
+**Thêm mới, mỗi thứ ở một chỗ:**
+
+| Mới | Ở đâu | Task tạo | Task dùng |
+|---|---|---|---|
+| `approvalConcerns()`: hàm thuần, trả danh sách vấn đề (check trượt, check ở commit cũ, vi phạm policy, finding `critical` / `major` mở) và đích mở của từng vấn đề | `components/approval/model.ts`, thay `latestCheckResults` | B | B, C1 |
+| `ConcernLine`: dòng lý do, bấm một lý do → `openFromCard` | `components/approval/blocks.tsx` | B | B (thẻ), C1 (cột, thanh) |
+| `.sh-btn-primary`: biến thể nút chính | `controls.css`, cạnh `.sh-btn-danger` | B | B, sau này các nút chính khác |
+| Bố cục cột / thanh bằng `@container` trên khung chính của session, **một cây DOM** (đổi mốc không dựng lại thẻ, chữ đang viết còn nguyên) | `screens/sessions/view/` | C1 | C1, D |
+| Biến bề rộng: `--w-content` 1 000 px, `--w-prose` 760 px (C2); `--w-two-col` 1 600 px, `--w-row` 640 px, `--w-steps` 720 px, `--w-number` 150 px (G) | `apps/ui/src/theme/base.css` | C2, G | C2, G; bỏ các `max-width` đang viết cứng ở từng màn |
+| `draftStore` + `useDraft(key, saved)`: bản nháp theo cửa sổ, nằm ngoài component nên đổi tab hay đổi màn không mất; `useDraftsIn(prefix)` cho dấu "chưa lưu" | `apps/ui/src/shell/drafts.ts` | E1 | E1, E2, F |
+| Báo số bản nháp lên main: renderer đẩy số khi đổi, main giữ theo từng cửa sổ, nên lúc đóng hay thoát main hỏi ngay, không phải chờ renderer trả lời | preload `window.aidev`, `apps/desktop/src/shared/ipc.ts`, `AidevBridge` ở `apps/ui/src/engine/transport.ts` | E2 | E2 |
+
+Không thêm hook đo bề rộng bằng JS: `@container` đủ cho C1 và G. Nếu PR cần đổi hành vi theo bề rộng mà CSS không làm được, thêm một
+hook chung ở `apps/ui/src/shell/` rồi dùng cho cả hai, không viết riêng từng màn.
+
+### 4. Ranh giới package
+
+- Không đổi `packages/contracts`, engine hay package dịch vụ: dữ liệu cho B (`headSha` trên payload, `checkedSha` theo step run,
+  `on_fail: continue`), F (`capabilities.readScope`, `readScope` của app) và A đều đã có.
+- A, B, C1, C2, D, E1, F, G chỉ sửa `apps/ui` (mức 1). Riêng G đổi ảnh chuẩn trong `apps/desktop/e2e/__screenshots__` (sửa test, mức 1).
+- E2 sửa `apps/desktop/src/main`, `preload`, `shared/ipc.ts`: **mức 2**, Owner duyệt. Kiểu bridge nằm ở `apps/ui`, không ở contracts.
+- Logic tách khỏi phần hiển thị: `approvalConcerns`, `draftStore`, logic hỏi khi thoát (thêm vào `lifecycle.ts`, đã không import
+  electron) đều là code thuần, test riêng không cần DOM.
+
+### 5. Chiến lược test
+
+- **Unit:** `approvalConcerns` (đủ các trường hợp của AC-09-14 … 17, kể cả check ở commit cũ và bước `on_fail: continue`);
+  `draftStore` (giữ qua unmount, xoá khi Lưu / Hoàn tác, đếm theo tiền tố); `lifecycle` hỏi bản nháp trước hộp session (E2).
+- **Component** (Vitest + Testing Library, engine giả): cột / thanh theo bề rộng khung (giả lập kích thước container), chữ
+  nhận xét còn khi qua mốc (AC-03-25); thanh bung và focus (AC-03-26); header hai dòng, dải bước, menu "⋯" (AC-03-28);
+  bản nháp qua đổi tab, đổi màn (AC-12-43); bảng vai trò và thẻ Codex theo `readScope` (AC-12-44); "Điền lại mặc định" chưa
+  gửi command, Lưu mới gửi (AC-12-40, 45).
+- **E2E bản đóng gói** (`windows-latest`): thoát app khi còn bản nháp (AC-12-43, E2); bề rộng các màn ở 1 920, 1 280, 2 560 px
+  và Settings quanh mốc 1 200 px (AC-16-28, G).
+- **Ảnh chuẩn:** chỉ chụp lại ở G. Các task trước nếu làm đổi ảnh của `phase1-exit` thì cập nhật ảnh trong cùng PR.
+- **Thử trên Windows thật** (ghi vào mô tả PR để Owner làm sau): hộp hỏi khi thoát và khi đóng cửa sổ project (E2); bố cục ở
+  1366 và 1920, tiếng Nhật (C1, G).
+
+### 6. Rủi ro
+
+| Rủi ro | Giảm thiểu |
+|---|---|
+| E1 vượt 400 dòng vì nhiều nhóm "Lưu" ở Projects và Settings | Tách E1a (store + Settings), E1b (các tab của Projects); ghi khi nhận task |
+| `session.checks` phân trang (mặc định 20 lần chạy); vòng lặp dài đẩy lần chạy mới nhất của một bước ra khỏi trang đầu | B lấy step run mới nhất của từng bước `check` từ `session.steps` rồi lọc theo `stepRunId`, không đọc trang đầu |
+| Đổi DOM header và vị trí thẻ làm vỡ test hiện có | Danh sách test phải sửa ghi trong từng task (D: `header-full.test.tsx`, `screens/sessions/screen.test.tsx`, `test/shell/session-window.test.tsx`; A: `test/f13-audit-screen.test.tsx`, `e2e/audit-policy-override.e2e.ts`) |
+| Ảnh chuẩn đổi nhiều lần | Chỉ G chụp lại toàn bộ; G làm cuối |
+| Nhãn tiếng Nhật dài hơn làm tràn ở mốc 1 200 px của Settings | AC-16-28 kiểm cả hai ngôn ngữ; G chụp ảnh cả `vi` và `ja` |
+| E2 là mức 2, sửa luồng thoát app đang chạy tốt | Logic trong `lifecycle.ts` (thuần, đã có test); thêm một bước hỏi trước, không đổi các nhánh cũ |
+
+### 7. Câu hỏi mở cho Owner
+
+1. **Luồng và môi trường** của từng task: chưa xếp. Đề xuất A, F, E1 cho một luồng; B → C1 → D và C2 cho một luồng; E2 cho
+   luồng có quyền sửa desktop; G cuối, sau khi các task khác đã vào.
+2. **Gỡ project khi còn bản nháp** (E2): nút "Gỡ khỏi app…" ở tab Tổng quan (`screens/projects/OverviewTab.tsx`) đã mở hộp xác nhận. Đề xuất thêm một dòng "Có thay đổi chưa lưu sẽ mất" vào
+   hộp đó, không thêm hộp thứ hai.

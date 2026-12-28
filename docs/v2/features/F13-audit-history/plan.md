@@ -269,3 +269,15 @@ Mục 1, 2, 4 cần sửa 02 §11, §12 (câu hỏi Q2, Q3); phiên spec sửa 0
 10. **Thân transcript đã xoá theo tuỳ chọn R9.** F03 cần biết để hiện "đã xoá theo chính sách giữ dữ liệu" thay vì
     transcript trống. Đề xuất `session.transcript` trả thêm cờ `purged` khi `agent_turns` có lượt mà tệp không còn
     (contract của F03, đưa vào M0 nếu Owner đồng ý).
+
+## Phase 3 — giao diện theo issue #447 (draft, chờ Owner duyệt)
+
+Thứ tự, component dùng chung, test và rủi ro: [plan F16, phần Phase 3](../F16-app-shell/plan.md#phase-3--giao-diện-theo-issue-447-draft-chờ-owner-duyệt). Phần riêng của F13:
+
+- **A (T-13-25), R5 — bộ lọc Audit ở sidebar.** `AuditFilters` chuyển vào `ScreenSidebar` của màn Audit (màn này chưa có nội dung
+  sidebar), khung chính chỉ còn danh sách event, "Xác minh chuỗi", "Xuất JSONL", "Báo cáo usage". State bộ lọc
+  (`AuditDraft`, `filter.ts`) giữ nguyên. Sidebar thành lớp phủ (`useLayoutMode`, dưới 1 100 px) → đầu màn có nút "Bộ lọc (N)"
+  mở sidebar; N đếm từ `AuditDraft`. Test phải sửa: `test/f13-audit-screen.test.tsx` (tìm nhóm "Bộ lọc" theo role, vị trí đổi
+  không làm vỡ), `e2e/audit-policy-override.e2e.ts`; ảnh `vi/ja-audit.png` đổi ở G.
+- `MemoryFilters` đang có bản sao cùng kiểu `.au-field`. A không gộp hai bản để giữ PR nhỏ; ghi lại để làm khi chạm Memory.
+- Không đổi contracts, engine hay `service-audit`.

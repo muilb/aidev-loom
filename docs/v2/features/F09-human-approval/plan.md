@@ -129,3 +129,18 @@ Quyết định đồng thời: `service-review` dựng `UPDATE approvals … WH
 - **Q-F09-3** *(Owner chốt 2026-12-23: AC-09-13 sang Phase 3, đã thêm dòng "Theo phase" ở spec §7)* — AC-09-13 (và R14) cần đề xuất + commit memory (F15 R37–R39, AC-15-17) mà F15 xếp ở Phase 3. Đề xuất thêm
   dòng "Theo phase" cho F09: AC-09-13 → Phase 3 (change request, Owner duyệt). Trước khi có quyết định, T-09-11 giữ ở bảng
   nhưng bị chặn bởi phụ thuộc F15.
+
+## Phase 3 — giao diện theo issue #447 (draft, chờ Owner duyệt)
+
+Thứ tự, component dùng chung, test và rủi ro: [plan F16, phần Phase 3](../F16-app-shell/plan.md#phase-3--giao-diện-theo-issue-447-draft-chờ-owner-duyệt). Phần riêng của F09:
+
+- **B (T-09-18), AC-09-14 … 17 — kiểu nút Duyệt, dòng lý do (R15), kết quả check trên thẻ (R16).**
+  - `approvalConcerns()` (hàm thuần, `components/approval/model.ts`) thay `latestCheckResults`. Kết quả check lấy theo **từng
+    bước** `check`: step run mới nhất của mỗi bước từ `session.steps`, rồi kết quả của step run đó từ `session.checks` lọc theo
+    `stepRunId`. `checkedSha` khác `headSha` của payload → tính là trượt, không hiện ✓, ghi cả hai commit.
+  - Vấn đề gồm: check trượt (kể cả bước `on_fail: continue`), check ở commit cũ, vi phạm policy, finding `critical` / `major`
+    ở trạng thái `open` / `reopened`. Jev (R10) và base (R13) không tính (INV-15).
+  - `DecideForm` (`ApprovalCard.tsx`): không có vấn đề → Duyệt mang `.sh-btn-primary`; có → nút thường, cạnh các nút là
+    `ConcernLine`; mỗi lý do bấm được, mở đúng chỗ bằng `openFromCard` / `CardTarget` đã có. Không thêm hộp xác nhận; phím
+    `A` qua `DECISION_KEYS` như cũ.
+- Không đổi contracts, engine hay `service-review`: `headSha`, `checkedSha`, trạng thái finding đều đã có.
