@@ -22,9 +22,9 @@
 .ck-output summary { cursor: pointer; color: var(--fg-muted); }
 .ck-output pre { margin: var(--space-1) 0 0; max-height: 24em; overflow: auto; font-size: 0.85em; white-space: pre-wrap; }
 .ck-table { border-collapse: collapse; width: 100%; margin-top: var(--space-1); }
-.ck-table th:last-child { width: 100%; }
-.ck-table td { overflow-wrap: anywhere; }
-.ck-loc { min-width: 16ch; }
+/* Bề rộng cột theo nội dung; đường dẫn dài mới xuống dòng, không bóp cột còn vài ký tự. */
+.ck-table td { overflow-wrap: anywhere; min-width: 8ch; }
+.ck-table td:nth-child(2) { min-width: 20ch; }
 .ck-table th,
 .ck-table td { text-align: start; padding: 2px var(--space-2); border-bottom: 1px solid var(--border); vertical-align: top; }
 .ck-note { margin: 0; color: var(--fg-muted); }
