@@ -94,7 +94,8 @@ Một khung cố định cho mọi màn của app: biết mình đang ở đâu,
 
   | Loại nội dung | Bề rộng | Màn |
   |---|---|---|
-  | Bảng dữ liệu | Hết khung chính, cột cuối nhận phần rộng thêm | Tab Kiểm tra và Sự kiện (F03), Audit, Báo cáo usage |
+  | Bảng dữ liệu | Hết khung chính, cột cuối nhận phần rộng thêm | Tab Kiểm tra và Sự kiện (F03), Audit |
+  | Bảng số liệu | Hết khung chính, phần rộng thêm chia cho mọi cột theo nội dung; bảng chỉ có ba cột ngắn thì tối đa 700 px | Báo cáo usage |
   | Hai cột | Hết khung chính, tối đa 1 600 px rồi căn giữa | Workflows xem trước (bảng bước, chi tiết bước), Memory (nội dung mục, thông tin mục), các nhóm của Settings |
   | Một cột, căn giữa | Tối đa 1 000 px | Chưa chọn session, Cần bạn; hội thoại theo F03 R15 |
   | Một cột, sát danh mục | Tối đa 1 000 px, đặt ngay cạnh danh mục tab | Projects |
