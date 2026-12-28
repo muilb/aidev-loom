@@ -20,6 +20,8 @@ export interface FileChange {
 export interface RiskInput {
   files: FileChange[];
   title?: string;
+  /** Nhánh đích của PR (`main`, `int/p2-2a`…), không có tiền tố `origin/`. */
+  target?: string;
   coverageDropped?: boolean;
   majorFinding?: boolean;
 }
@@ -106,10 +108,21 @@ export function escalations(input: RiskInput): Reason[] {
   }
   if (input.coverageDropped) out.push({ level: 2, rule: 'coverage kernel giảm' });
   if (input.majorFinding) out.push({ level: 2, rule: 'Approver/reviewer báo finding mức major' });
-  if (input.title !== undefined && !/\bT-\d{2}-\d{2}\b/.test(input.title)) {
+  if (input.title !== undefined && !/\bT-\d{2}-\d{2}\b/.test(input.title) && !plansOnlyOffMain(input)) {
     out.push({ level: 2, rule: 'PR không gắn được với task T-xx-yy' });
   }
   return out;
+}
+
+const PLANS = /^docs\/plans\//;
+
+/**
+ * PR chỉ đổi file kế hoạch hoặc biên bản dưới `docs/plans/` và không nhắm `main` thì không cần mã task
+ * (Owner 2026-12-28, biên bản Phase 2 §6 mục 7). Đặc tả (`docs/v2/`) và PR vào `main` giữ quy tắc cũ.
+ */
+function plansOnlyOffMain(input: RiskInput): boolean {
+  if (input.target === undefined || input.target === 'main' || input.files.length === 0) return false;
+  return input.files.every((f) => PLANS.test(f.path) && (f.oldPath === undefined || PLANS.test(f.oldPath)));
 }
 
 export function riskLevel(input: RiskInput): RiskResult {
