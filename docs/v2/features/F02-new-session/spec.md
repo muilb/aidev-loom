@@ -108,7 +108,7 @@ Sau đó workflow **chạy tự động**, chỉ dừng ở các điểm cần n
 - AC-02-11: Toàn bộ hộp thoại thao tác được chỉ bằng bàn phím (NFR-09).
 - AC-02-12: `main` local cũ hơn `origin/main` → Xem trước hiện base `origin/main @ <sha mới>`; chọn "base local" → hiện `main @ <sha cũ>` và nhãn "cấu hình khác bản nhóm" nếu `.aidev/` khác.
 - AC-02-13: Project "cần tin cậy lại" → nút Bắt đầu vô hiệu, lý do có link mở màn tin cậy lại.
-- AC-02-14: Trần token 2M, đặt budget 1M trong Xem trước → snapshot session có budget 1M; đặt 3M → lỗi tại trường budget, nút Bắt đầu vô hiệu, không tạo session.
+- AC-02-14: Trần token 2M, đặt budget 1M trong hộp Session mới → snapshot session có budget 1M; đặt 3M → lỗi tại trường budget, nút Bắt đầu vô hiệu, không tạo session.
 
 ## 8. Câu hỏi mở
 - (Đã chốt khi duyệt) Đặt budget trong hộp thoại: có, ở cột phải (R6), chỉ được thấp hơn hoặc bằng trần (R6b).
