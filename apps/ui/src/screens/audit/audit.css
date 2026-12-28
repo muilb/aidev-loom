@@ -37,6 +37,11 @@
   align-items: stretch;
 }
 
+/* Nhãn đứng riêng một dòng: "đến ngày" viết hoa chữ đầu. */
+.au-side .au-field > label::first-letter {
+  text-transform: uppercase;
+}
+
 .au-side .au-field > :is(select, input) {
   min-width: 0;
 }

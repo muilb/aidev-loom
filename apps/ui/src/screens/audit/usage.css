@@ -75,7 +75,7 @@
 
 /* Khung rộng: thanh đứng sau số, tiêu đề cột vẫn thẳng với số. */
 @container main (min-width: 1200px) {
-  .au-usage .au-usage-tokens :is(th, td):nth-child(3) {
+  .au-usage .au-usage-tokens .au-usage-table :is(th, td):nth-child(3) {
     position: relative;
     padding-inline-end: calc(200px + var(--space-3));
   }
