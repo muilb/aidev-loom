@@ -1,5 +1,5 @@
 // Màn một session (F03 Phase 1: R1 header, R4 tab Hội thoại, R9 đổi session, R10 chat dùng chung khung;
-// Phase 2: R3 thẻ "Cần bạn" ghim trên tab; R2 dải bước — bấm bước lọc tab theo step run của bước đó; R5 tab Thay đổi kèm số file; R6 tab Kiểm tra lọc theo bước;
+// Phase 2: R3 thẻ "Cần bạn", là cột cạnh tab hoặc thanh trên tab theo bề rộng (R3b); R2 dải bước — bấm bước lọc tab theo step run của bước đó; R5 tab Thay đổi kèm số file; R6 tab Kiểm tra lọc theo bước;
 // R7 tab Sự kiện).
 // R9 / AC-03-04 — đổi qua session khác chỉ đổi thứ đang xem:
 // - `key={sessionId}` dựng lại toàn bộ cây con → state cục bộ của A (ô sửa tiêu đề, hộp thoại Huỷ, ô nhập chat) bị bỏ ngay;
@@ -104,29 +104,33 @@ function WorkflowSessionView({ session, onOpenInNewWindow, onOpenSession, eventT
       <SessionHeader session={session} onOpenInNewWindow={onOpenInNewWindow} onOpenApproval={() => focusApprovalCard(needYou.current)} />
       <StepStrip sessionId={session.id} q={stepsQuery} waiting={session} selected={filter} onSelect={setFilter} />
       <GitConfigFailure session={session} />
-      <NeedYou session={session} onOpen={openFromCard} onOpenSession={onOpenSession} rootRef={needYou} />
-      {filter !== null && FILTERED_TABS.has(active) && (
-        <p className="sv-filter" role="status">
-          {t('steps.filtered', { step: filter.stepId })}
-          <button type="button" onClick={() => setFilter(null)}>
-            {t('steps.clearFilter')}
-          </button>
-        </p>
-      )}
-      <div className="sv-body">
-        <SessionTabs<TabKey> label={t('tabs.label')} tabs={tabs} active={active} onChange={openTab}>
-          {active === 'changes' ? (
-            <ChangesTab sessionId={session.id} diff={diff} openFile={openFile} />
-          ) : active === 'checks' ? (
-            <ChecksTab q={checks} filtered={filter !== null} />
-          ) : active === 'events' ? (
-            <EventsTab q={events} onOpen={openFromCard} reveal={reveal} />
-          ) : (
-            <ConversationTab key={filter?.stepRunId ?? 'all'} sessionId={session.id} session={session} steps={steps} {...(filter === null ? {} : { stepRunId: filter.stepRunId })} />
+      <div className="sv-main">
+        <NeedYou session={session} onOpen={openFromCard} onOpenSession={onOpenSession} rootRef={needYou} />
+        <div className="sv-content">
+          {filter !== null && FILTERED_TABS.has(active) && (
+            <p className="sv-filter" role="status">
+              {t('steps.filtered', { step: filter.stepId })}
+              <button type="button" onClick={() => setFilter(null)}>
+                {t('steps.clearFilter')}
+              </button>
+            </p>
           )}
-        </SessionTabs>
-        {/* Tab Hội thoại tự vẽ dòng này ngay dưới dòng cuối; tab khác chỉ biết tới mức bước. */}
-        {active !== 'conversation' && <LiveStatus live={liveOf({ session, steps, entries: null, engineDown: !up })} />}
+          <div className="sv-body">
+            <SessionTabs<TabKey> label={t('tabs.label')} tabs={tabs} active={active} onChange={openTab}>
+              {active === 'changes' ? (
+                <ChangesTab sessionId={session.id} diff={diff} openFile={openFile} />
+              ) : active === 'checks' ? (
+                <ChecksTab q={checks} filtered={filter !== null} />
+              ) : active === 'events' ? (
+                <EventsTab q={events} onOpen={openFromCard} reveal={reveal} />
+              ) : (
+                <ConversationTab key={filter?.stepRunId ?? 'all'} sessionId={session.id} session={session} steps={steps} {...(filter === null ? {} : { stepRunId: filter.stepRunId })} />
+              )}
+            </SessionTabs>
+            {/* Tab Hội thoại tự vẽ dòng này ngay dưới dòng cuối; tab khác chỉ biết tới mức bước. */}
+            {active !== 'conversation' && <LiveStatus live={liveOf({ session, steps, entries: null, engineDown: !up })} />}
+          </div>
+        </div>
       </div>
     </div>
   );

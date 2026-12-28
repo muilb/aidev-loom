@@ -3,9 +3,10 @@
 // (không tính lúc đang gõ trong ô nhận xét, AC-09-07). Jev và base chỉ hiển thị, không đổi trạng thái (INV-15).
 // `decided` → hiện lại read-only ở tab Sự kiện (R8).
 import { COMMENT_MAX_CHARS, MIN_REASON_CHARS, type ApprovalDecision } from '@aidev/contracts';
-import { useId, useState, type KeyboardEvent } from 'react';
+import { useId, useRef, useState, type KeyboardEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ConcernLine, PolicyTable, ReviewBlocks, type OpenTarget } from './blocks.tsx';
+import { isHidden } from './visible.ts';
 import { cardDecisions, commentError, decisionForKey, DECISION_KEYS, waitingMinutes, type CardPayload, type CommentError } from './model.ts';
 import { useConcerns, type ConcernsState } from './useConcerns.ts';
 import { useDecide } from './useDecide.ts';
@@ -26,6 +27,8 @@ export interface ApprovalCardProps {
   decided?: { decision: ApprovalDecision; comment: string | null } | undefined;
   onOpen?: OpenTarget | undefined;
   onDecided?: ((decision: ApprovalDecision) => void) | undefined;
+  /** Ô nhận xét đang ẩn (thẻ dạng thanh, F03 R3b) mà người dùng chọn nút cần nhận xét → mở thẻ thay vì gửi. */
+  onExpand?: (() => void) | undefined;
   /** Mốc "bây giờ" (ms) để tính số phút chờ; mặc định `Date.now()`. */
   now?: number | undefined;
 }
@@ -41,7 +44,8 @@ function DecidedFooter({ decided }: { decided: NonNullable<ApprovalCardProps['de
 }
 
 /** Trạng thái form quyết định; giữ ở thẻ để phím A / C / R chạy cả khi focus ở chính thẻ (không chỉ trong form). */
-function useDecideForm(approvalId: string, payload: CardPayload, onDecided: ApprovalCardProps['onDecided']) {
+function useDecideForm(approvalId: string, payload: CardPayload, onDecided: ApprovalCardProps['onDecided'], onExpand: ApprovalCardProps['onExpand']) {
+  const commentRef = useRef<HTMLTextAreaElement>(null);
   const [comment, setComment] = useState('');
   const [error, setError] = useState<CommentError | null>(null);
   const { state, decide } = useDecide(approvalId, onDecided);
@@ -49,6 +53,10 @@ function useDecideForm(approvalId: string, payload: CardPayload, onDecided: Appr
   const locked = state.status === 'sending' || state.status === 'done' || state.status === 'conflict';
   const submit = (decision: ApprovalDecision) => {
     if (locked) return;
+    if (decision !== 'approve' && onExpand && isHidden(commentRef.current)) {
+      onExpand();
+      return;
+    }
     const e = commentError(decision, comment);
     setError(e);
     if (e === null) decide(decision, comment);
@@ -60,7 +68,7 @@ function useDecideForm(approvalId: string, payload: CardPayload, onDecided: Appr
     e.preventDefault();
     submit(d);
   };
-  return { comment, setComment, error, state, allowed, locked, submit, onKeyDown };
+  return { commentRef, comment, setComment, error, state, allowed, locked, submit, onKeyDown };
 }
 
 type DecideFormState = ReturnType<typeof useDecideForm>;
@@ -92,6 +100,7 @@ function DecideForm({ form, policy, concerns, onOpen }: DecideFormProps) {
       <label htmlFor={commentId}>{policy ? t('decide.reason', { min: MIN_REASON_CHARS }) : t('decide.comment')}</label>
       <textarea
         id={commentId}
+        ref={form.commentRef}
         value={form.comment}
         rows={2}
         maxLength={COMMENT_MAX_CHARS}
@@ -142,10 +151,10 @@ export function ApprovalCard(props: ApprovalCardProps) {
   return <ApprovalCardBody key={props.approval.id} {...props} />;
 }
 
-function ApprovalCardBody({ approval, payload, decided, onOpen, onDecided, now }: ApprovalCardProps) {
+function ApprovalCardBody({ approval, payload, decided, onOpen, onDecided, onExpand, now }: ApprovalCardProps) {
   const { t } = useTranslation('f09');
   const hintId = useId();
-  const form = useDecideForm(approval.id, payload, onDecided);
+  const form = useDecideForm(approval.id, payload, onDecided, onExpand);
   const minutes = waitingMinutes(approval.createdAt, now ?? Date.now());
   return (
     <section className="ap-card" tabIndex={decided ? undefined : 0} aria-label={t('card.label', { title: approval.title })} aria-describedby={decided ? undefined : hintId} onKeyDown={decided ? undefined : form.onKeyDown}>
@@ -153,11 +162,16 @@ function ApprovalCardBody({ approval, payload, decided, onOpen, onDecided, now }
         <h3>{t('card.label', { title: approval.title })}</h3>
         {!decided && <span className="ap-wait">{t('card.waiting', { count: minutes })}</span>}
       </header>
-      {payload.kind === 'policy_override' ? (
-        <PolicyTable violations={payload.violations} onOpen={onOpen} />
-      ) : (
-        <ReviewBlocks sessionId={approval.sessionId} approvalId={approval.id} payload={payload} onOpen={onOpen} findings={!decided} />
-      )}
+      <div className="ap-body">
+        {payload.kind === 'policy_override' ? (
+          <>
+            <p className="ap-line ap-summary ap-bar-only">{t('concern.policy', { count: payload.violations.length })}</p>
+            <PolicyTable violations={payload.violations} onOpen={onOpen} />
+          </>
+        ) : (
+          <ReviewBlocks sessionId={approval.sessionId} approvalId={approval.id} payload={payload} onOpen={onOpen} findings={!decided} />
+        )}
+      </div>
       {decided ? (
         <DecidedFooter decided={decided} />
       ) : (

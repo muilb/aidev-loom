@@ -1,13 +1,15 @@
 // Khung thẻ "Cần bạn" của màn session (F03 R3): ghim trên các tab khi session `waiting`. Chỉ chọn thẻ theo loại approval
 // và nối nút xem chi tiết với tab; duyệt, gửi form, phím A / C / R, `conflict` là việc của thẻ (components/approval).
+// Cột hay thanh (R3b) do CSS chọn theo bề rộng khung chính, một cây DOM: đổi mốc không dựng lại thẻ.
 // Đích `approval` của lần điều hướng (Ctrl+Shift+N, F16 R13) → focus vào thẻ.
 import type { ApprovalView, Id, SessionDetail } from '@aidev/contracts';
-import { useRef, type RefObject } from 'react';
+import { useEffect, useRef, useState, type FocusEvent, type RefObject } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ApprovalCard } from '../../../components/approval/ApprovalCard.tsx';
 import type { OpenTarget } from '../../../components/approval/blocks.tsx';
 import { DecisionCard } from '../../../components/approval/DecisionCard.tsx';
 import { InputCard } from '../../../components/approval/InputCard.tsx';
+import { isHidden } from '../../../components/approval/visible.ts';
 import { toApiError } from '../../../engine/transport.ts';
 import { useScreenTarget } from '../../../shell/context.tsx';
 import { STATE_LABEL, STATE_SYMBOL, displayState } from '../common/status.ts';
@@ -29,7 +31,7 @@ function LoadFailed({ error, onRetry }: { error: unknown; onRetry(): void }) {
   );
 }
 
-function Card({ view, onOpen }: { view: ApprovalView; onOpen: OpenTarget }) {
+function Card({ view, onOpen, onExpand }: { view: ApprovalView; onOpen: OpenTarget; onExpand: () => void }) {
   const { t } = useTranslation('f03');
   // Số phút chờ trên thẻ.
   const now = useNow(view.state === 'pending', 30_000);
@@ -39,7 +41,7 @@ function Card({ view, onOpen }: { view: ApprovalView; onOpen: OpenTarget }) {
     if (payload.kind === 'decision') return <DecisionCard approval={approval} payload={payload} now={now} />;
     // Đề xuất memory có thẻ ở Phase 3 (T-09-11).
     if (payload.kind === 'memory_proposal') return <p>{t('needYou.unsupported', { title: visibleName(approval.title) })}</p>;
-    return <ApprovalCard approval={approval} payload={payload} onOpen={onOpen} now={now} />;
+    return <ApprovalCard approval={approval} payload={payload} onOpen={onOpen} onExpand={onExpand} now={now} />;
   }
   if (decision !== null && decision.decision !== 'submit' && (payload.kind === 'plan' || payload.kind === 'changes' || payload.kind === 'policy_override')) {
     return <ApprovalCard approval={approval} payload={payload} onOpen={onOpen} decided={{ decision: decision.decision, comment: decision.comment }} />;
@@ -47,20 +49,51 @@ function Card({ view, onOpen }: { view: ApprovalView; onOpen: OpenTarget }) {
   return <p role="status">{t(`needYou.closed.${view.state}`, { title: visibleName(approval.title) })}</p>;
 }
 
-/** Focus vào thẻ trong `root`: thẻ có nút thì vào thẻ (để dùng phím A / C / R), form thì vào ô đầu tiên. */
+/** Focus vào thẻ trong `root`: thẻ có nút thì vào thẻ (để dùng phím A / C / R), form thì vào ô đầu tiên (đang thu gọn thì mở ra). */
 export function focusApprovalCard(root: HTMLElement | null): void {
   const el = root?.querySelector<HTMLElement>('.ap-card[tabindex="0"], .ap-card :is(input, textarea, select)');
+  if (el && isHidden(el)) {
+    root?.querySelector<HTMLElement>('.ny-toggle')?.click();
+    return;
+  }
   el?.scrollIntoView?.({ block: 'nearest' });
   el?.focus();
 }
 
-/** Thẻ + focus khi là đích điều hướng. */
+/**
+ * Thẻ + focus khi là đích điều hướng. `open` chỉ có tác dụng ở dạng thanh (R3b). Đang viết ở ô nào của thẻ thì coi như đã mở,
+ * để kéo cửa sổ hẹp lại không ẩn mất ô đó.
+ */
 function TargetCard({ view, onOpen }: { view: ApprovalView; onOpen: OpenTarget }) {
+  const { t } = useTranslation('f03');
   const ref = useRef<HTMLDivElement>(null);
+  const [open, setOpen] = useState(false);
+  const focusField = useRef(false);
+  const pending = view.state === 'pending';
+  const answer = view.payload.kind === 'input' || view.payload.kind === 'decision';
+  const expand = () => {
+    focusField.current = true;
+    setOpen(true);
+  };
+  useEffect(() => {
+    if (!open || !focusField.current) return;
+    focusField.current = false;
+    // Thẻ quyết định không có ô nhập: vào thẻ, không đặt sẵn focus ở phương án nào (F09 R11).
+    const root = ref.current;
+    (root?.querySelector<HTMLElement>('.ap-form :is(input, textarea, select)') ?? root?.querySelector<HTMLElement>('.ap-card'))?.focus();
+  }, [open]);
+  const onFocus = (e: FocusEvent) => {
+    if (e.target.matches('input, textarea, select')) setOpen(true);
+  };
   useScreenTarget('approval', view.approval.id, () => focusApprovalCard(ref.current));
   return (
-    <div ref={ref}>
-      <Card view={view} onOpen={onOpen} />
+    <div ref={ref} className="ny-card" data-open={!pending || open} onFocus={onFocus}>
+      <Card view={view} onOpen={onOpen} onExpand={expand} />
+      {pending && (
+        <button type="button" className="sh-btn ny-toggle" aria-expanded={open} onClick={open ? () => setOpen(false) : answer ? expand : () => setOpen(true)}>
+          {t(open ? 'needYou.collapse' : answer ? 'needYou.answer' : 'needYou.expand')}
+        </button>
+      )}
     </div>
   );
 }
@@ -73,7 +106,7 @@ function PendingApproval({ session, onOpen }: { session: SessionDetail; onOpen: 
     <>
       {/* Làm mới lỗi khi đã có thẻ: giữ thẻ (và nhận xét đang gõ), báo lỗi phía trên. */}
       {q.error && <LoadFailed error={q.error} onRetry={retry} />}
-      {q.data && <TargetCard view={q.data} onOpen={onOpen} />}
+      {q.data && <TargetCard key={q.data.approval.id} view={q.data} onOpen={onOpen} />}
       {q.data === null && !q.error && (
         <p role="status">
           {t('needYou.none')}{' '}

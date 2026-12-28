@@ -151,7 +151,7 @@ test('T-03-23, AC-03-14, AC-03-15: hết slot → chip ◌ "Chờ slot (2/2 đan
     // B rồi C (C chỉ chạy khi có slot) cũng dừng ở thẻ duyệt trước khi duyệt A: thứ tự trong cây cố định cho ảnh chuẩn.
     for (const id of [b, c]) await expect.poll(async () => (await detail(win, id)).waitingFor, { timeout: 120_000 }).toBe('approval');
     await expect(chip(win)).toHaveText(/^●\s*Đang chờ/);
-    await expect(live(win)).toHaveText(/^●Bước approveĐang chờ bạn trả lời ở thẻ phía trên/);
+    await expect(live(win)).toHaveText(/^●Bước approveĐang chờ bạn trả lời ở thẻ Cần bạn/);
     await card.getByRole('button', { name: /^Duyệt/ }).click();
     await expect.poll(async () => (await detail(win, a)).state, { timeout: 120_000 }).toBe('succeeded');
     await expect(chip(win)).toHaveText(/^✓\s*Hoàn thành$/);
