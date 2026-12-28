@@ -149,7 +149,7 @@ Màn **Projects**:
 ```
 Màn **Settings**: danh mục trái (Chung · Agent · Jev · Giới hạn · Bảo mật), nội dung phải.
 
-Settings: phần giải thích dài và danh sách chỉ xem mặc định thu gọn, luôn hiện tiêu đề và một dòng tóm tắt: Bảo mật (mức cô lập, danh sách nhạy cảm, đường dẫn bảo vệ, Thử guard), Jev (Thử câu hỏi, Điểm built-in, các ô ít dùng) (R10, R11, R15, R17, R18).
+Settings: phần giải thích dài và danh sách chỉ xem mặc định thu gọn, luôn hiện tiêu đề và một dòng tóm tắt: Bảo mật (mức cô lập, danh sách nhạy cảm, đường dẫn bảo vệ, Thử guard), Jev (Thử câu hỏi, Điểm built-in, các ô ít dùng) (R10, R11, R15, R17, R18). Cảnh báo dừng tiến trình bằng cách dự phòng (R10) luôn hiện, không thu gọn.
 
 Nhóm **Chung** của Settings (ngôn ngữ, theme, nhãn icon, hành vi đóng cửa sổ, thông báo — R13) lưu ngay khi đổi: chỉ là tuỳ chọn giao diện, không ảnh hưởng session. Các nhóm còn lại (cả hai màn): lưu khi bấm "Lưu" của từng nhóm; hiện "áp dụng cho session mới".
 
