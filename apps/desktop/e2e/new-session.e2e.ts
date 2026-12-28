@@ -170,7 +170,7 @@ test('T-02-12, AC-02-12, AC-02-13: origin/main mới hơn main local → base re
     await openTrust.click();
     await expect(dlg).toBeHidden();
     await expect(win.locator('.shell-iconbar-button[data-screen="projects"]')).toHaveAttribute('aria-current', 'page');
-    await expect(win.getByRole('tab', { name: 'Tổng quan', selected: true })).toBeVisible();
+    await expect(win.locator('.pj-tab-content:visible')).toHaveAccessibleName('Tổng quan');
     await expect(win.getByRole('region', { name: 'Tin cậy' })).toBeVisible({ timeout: 30_000 });
     expect(await sessionIds(win, projectId)).toEqual([]);
   } finally {

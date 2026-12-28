@@ -11,6 +11,7 @@ import { createFakeMemoryConfig } from '../src/screens/projects/fake-memory-conf
 import { FAKE_PROJECT_IDS, createFakeProjects, defaultFakeProjects } from '../src/screens/projects/fake.ts';
 import type { ProjectTab } from '../src/screens/projects/model.ts';
 import { renderInShell, seededSettings } from './f12-shell-harness.tsx';
+import { setWindowWidth } from './shell/helpers.tsx';
 
 afterEach(cleanup);
 
@@ -209,6 +210,25 @@ describe('Projects: giữ bản nháp (T-12-52, F12 R25)', () => {
     await waitFor(() => expect(saveIn(screen.getByRole('textbox', { name: 'Tên hiển thị' }))).toHaveProperty('disabled', false));
     expect(screen.getByText('1 thay đổi chưa lưu')).toBeTruthy();
     expect(await box('Tên hiển thị')).toHaveProperty('value', 'shop moi2');
+  });
+
+  it('F12 R23, F16 R15: cửa sổ dưới 1 100 px → danh mục thành ô chọn "Mục", tab có bản nháp hiện "chưa lưu" cạnh ô chọn; nội dung đang sửa còn nguyên', async () => {
+    const env = await setup('overview');
+    await env.replace(await box('Tên hiển thị'), 'shop moi');
+    const list = screen.getByRole('tablist', { name: 'Chi tiết project' });
+    expect(list.getAttribute('aria-orientation')).toBe('vertical');
+    expect(within(list).getAllByRole('tab').map((x) => x.textContent)).toEqual(['Tổng quan chưa lưu', 'Checks', 'Workflows', 'Memory', 'Agent', 'Bảo mật', 'Ràng buộc nhóm', 'Repo lớn']);
+    const input = await box('Tên hiển thị');
+    act(() => setWindowWidth(1099));
+    const select = await screen.findByRole<HTMLSelectElement>('combobox', { name: 'Mục' });
+    expect(screen.queryByRole('tablist')).toBeNull();
+    expect(await box('Tên hiển thị')).toBe(input);
+    expect([select.value, [...select.options].map((o) => o.textContent)]).toEqual(['overview', ['Tổng quan', 'Checks', 'Workflows', 'Memory', 'Agent', 'Bảo mật', 'Ràng buộc nhóm', 'Repo lớn']]);
+    await env.user.selectOptions(select, 'Repo lớn');
+    expect(await screen.findByRole('region', { name: 'Repo lớn' })).toBeTruthy();
+    expect([...(select.parentElement?.querySelectorAll(':scope > span') ?? [])].map((x) => x.textContent)).toEqual(['Tổng quan chưa lưu']);
+    act(() => setWindowWidth(1100));
+    expect((await screen.findByRole('tab', { name: 'Repo lớn' })).getAttribute('aria-selected')).toBe('true');
   });
 
   it('F12 R25: qua project khác lúc đang gỡ → gỡ xong bản nháp mất, không bị kéo khỏi chỗ đang xem', async () => {
