@@ -23,6 +23,7 @@
       "teamConfigDiffers": "Cấu hình .aidev/ trên máy khác bản nhóm trên origin."
     },
     "tabsLabel": "Chi tiết project",
+    "tabSelect": "Mục",
     "tab": {
       "overview": "Tổng quan",
       "checks": "Checks",

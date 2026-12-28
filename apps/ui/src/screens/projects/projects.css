@@ -64,11 +64,30 @@
   text-align: start;
 }
 
-/* Một cột sát trái, dưới hàng tab (F16 R31). */
 .pj-main {
   flex: 1;
   min-width: 0;
+}
+
+.pj-add-panel {
   max-width: var(--w-content);
+}
+
+/* Danh mục tab, rồi một cột nội dung sát cạnh (F12 R23, F16 R31). */
+.pj-body {
+  display: grid;
+  grid-template-columns: 180px minmax(0, var(--w-content));
+  align-items: start;
+  gap: var(--space-4);
+  margin-top: var(--space-3);
+}
+
+.pj-body[data-nav='select'] {
+  grid-template-columns: minmax(0, var(--w-content));
+}
+
+.pj-tab-content {
+  min-width: 0;
 }
 
 /* Trong cột vẫn giới hạn theo loại: đoạn văn, hàng nhãn và điều khiển. */
@@ -80,27 +99,6 @@
 .pj-main .pj-row,
 .pj-main .pj-mem-field {
   max-width: var(--w-row);
-}
-
-.pj-tabs {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-1);
-  border-bottom: 1px solid var(--border);
-  margin-bottom: var(--space-3);
-}
-
-.pj-tab {
-  border: 0;
-  background: transparent;
-  color: var(--fg);
-  padding: var(--space-1) var(--space-2);
-  cursor: pointer;
-}
-
-.pj-tab[data-state='active'] {
-  border-bottom: 2px solid var(--accent);
-  color: var(--accent);
 }
 
 .pj-dl {
@@ -143,6 +141,11 @@
   gap: var(--space-1) var(--space-4);
   max-width: var(--w-row);
   padding-block: var(--space-2);
+}
+
+/* Ô nhiều dòng: nhãn ngang dòng đầu, không theo đáy ô. */
+.pj-field:has(textarea) {
+  align-items: start;
 }
 
 .pj-field > dd {

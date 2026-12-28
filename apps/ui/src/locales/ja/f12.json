@@ -23,6 +23,7 @@
       "teamConfigDiffers": "このマシンの .aidev/ の設定が、origin のチーム版と異なります。"
     },
     "tabsLabel": "プロジェクトの詳細",
+    "tabSelect": "項目",
     "tab": {
       "overview": "概要",
       "checks": "チェック",

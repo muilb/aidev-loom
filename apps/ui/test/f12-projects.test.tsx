@@ -172,10 +172,10 @@ describe('Projects (T-12-06)', () => {
     const env = await setup();
     await screen.findByRole('heading', { name: 'web-shop' });
     screen.getByRole('tab', { name: 'Tổng quan' }).focus();
-    await env.user.keyboard('{ArrowRight}');
+    await env.user.keyboard('{ArrowDown}');
     expect(screen.getByRole('tab', { name: 'Checks' }).getAttribute('aria-selected')).toBe('true');
     // Checks (T-12-31), Workflows (T-12-48), Memory (T-12-33) đều là tab thật: không còn chuỗi giữ chỗ.
-    await env.user.keyboard('{ArrowRight}{ArrowRight}');
+    await env.user.keyboard('{ArrowDown}{ArrowDown}');
     expect(screen.getByRole('tab', { name: 'Memory' }).getAttribute('aria-selected')).toBe('true');
     expect(screen.getByRole('button', { name: 'Mở màn Memory' })).toBeTruthy();
     expect(screen.queryByText('Tính năng này có ở phase sau.')).toBeNull();

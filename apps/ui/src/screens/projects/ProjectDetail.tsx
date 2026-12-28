@@ -1,12 +1,15 @@
 // Chi tiết project theo tab (F12 R23). Phase 1: Tổng quan; Agent (T-12-29); Repo lớn (T-12-32); Bảo mật (T-12-30); Ràng buộc nhóm (T-12-28);
 // Workflows (T-12-48); Checks (T-12-31); Memory (T-12-33).
-// Radix Tabs: mũi tên trái / phải đổi tab, Tab vào nội dung (NFR-09).
+// Danh mục tab dọc cạnh nội dung (Radix Tabs: mũi tên lên / xuống đổi tab, Tab vào nội dung, NFR-09). Sidebar là lớp phủ
+// (F16 R15) thì danh mục thành ô chọn "Mục"; nội dung tab vẫn là cùng một cây nên đổi cỡ cửa sổ không mất gì đang xem.
 import { PROJECT_TABS, type Project } from '@aidev/contracts';
 import { Tabs } from 'radix-ui';
+import { useId } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ScreenHead } from '../../components/ScreenHead.tsx';
 import { UnsavedMark } from '../../components/UnsavedMark.tsx';
 import { useShell } from '../../shell/context.tsx';
+import { useDraftsIn } from '../../shell/drafts.ts';
 import { openProjectWindowFn } from '../../shell/window-bridge.ts';
 import { AgentTab } from './AgentTab.tsx';
 import { ChecksTab } from './ChecksTab.tsx';
@@ -39,6 +42,39 @@ function HealthNotes({ project: { health } }: { project: Project }) {
   );
 }
 
+/** Tab còn bản nháp, cạnh ô chọn: ô chọn chỉ hiện tab đang mở nên phải ghi rõ tên tab nào chưa lưu. */
+function UnsavedTab({ projectId, id }: { projectId: string; id: ProjectTab }) {
+  const { t } = useTranslation('f12');
+  const prefix = `projects/${projectId}/${id}`;
+  if (useDraftsIn(prefix) === 0) return null;
+  return (
+    <span>
+      {t(`projects.tab.${id}`)}
+      <UnsavedMark prefix={prefix} />
+    </span>
+  );
+}
+
+function TabSelect({ project, tab, onTabChange }: Pick<ProjectDetailProps, 'project' | 'tab' | 'onTabChange'>) {
+  const { t } = useTranslation('f12');
+  const id = useId();
+  return (
+    <div className="sh-field pj-tab-select">
+      <label htmlFor={id}>{t('projects.tabSelect')}</label>
+      <select id={id} className="sh-input" value={tab} onChange={(e) => onTabChange(e.target.value as ProjectTab)}>
+        {PROJECT_TABS.map((x) => (
+          <option key={x} value={x}>
+            {t(`projects.tab.${x}`)}
+          </option>
+        ))}
+      </select>
+      {PROJECT_TABS.map((x) => (
+        <UnsavedTab key={x} projectId={project.id} id={x} />
+      ))}
+    </div>
+  );
+}
+
 export interface ProjectDetailProps {
   project: Project;
   tab: ProjectTab;
@@ -52,7 +88,9 @@ export function ProjectDetail({ project: listed, tab, pickFolder, onTabChange, o
   const { t } = useTranslation('f12');
   const project = useFreshProject(listed);
   const trust = project.trust.state;
-  const openWindow = openProjectWindowFn(useShell());
+  const shell = useShell();
+  const openWindow = openProjectWindowFn(shell);
+  const wide = shell.layout === 'wide';
   return (
     <section className="pj-detail" aria-labelledby="pj-detail-title">
       <ScreenHead
@@ -74,17 +112,21 @@ export function ProjectDetail({ project: listed, tab, pickFolder, onTabChange, o
         }
       />
       <HealthNotes project={project} />
-      <Tabs.Root value={tab} onValueChange={(v) => onTabChange(v as ProjectTab)}>
-        <Tabs.List className="pj-tabs" aria-label={t('projects.tabsLabel')}>
-          {PROJECT_TABS.map((id) => (
-            <Tabs.Trigger key={id} value={id} className="pj-tab">
-              {t(`projects.tab.${id}`)}
-              <UnsavedMark prefix={`projects/${project.id}/${id}`} />
-            </Tabs.Trigger>
-          ))}
-        </Tabs.List>
+      <Tabs.Root className="pj-body" data-nav={wide ? 'list' : 'select'} orientation="vertical" value={tab} onValueChange={(v) => onTabChange(v as ProjectTab)}>
+        {wide ? (
+          <Tabs.List className="sh-nav" aria-label={t('projects.tabsLabel')}>
+            {PROJECT_TABS.map((id) => (
+              <Tabs.Trigger key={id} value={id} className="sh-nav-item">
+                {t(`projects.tab.${id}`)}
+                <UnsavedMark prefix={`projects/${project.id}/${id}`} />
+              </Tabs.Trigger>
+            ))}
+          </Tabs.List>
+        ) : (
+          <TabSelect project={project} tab={tab} onTabChange={onTabChange} />
+        )}
         {PROJECT_TABS.map((id) => (
-          <Tabs.Content key={id} value={id} className="pj-tab-content">
+          <Tabs.Content key={id} value={id} className="pj-tab-content" {...(wide ? {} : { role: 'region', 'aria-labelledby': undefined, 'aria-label': t(`projects.tab.${id}`) })}>
             {!PHASE1_TABS.has(id) ? (
               <p className="pj-hint">{t('common:placeholder.laterPhase')}</p>
             ) : id === 'overview' ? (
