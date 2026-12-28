@@ -30,7 +30,8 @@ Giá trị sai (tương đối, thiếu file, YAML lỗi) → engine báo `fatal
 
 Máy chủ Jev giả ở `fake-jev.ts` (dùng chung với T-03-24): test truyền khoá đúng và hàm trả lời theo câu hỏi.
 
-Phần dùng chung (khởi động exe, gọi API, repo có remote bare) ở `packaged.ts`.
+Phần dùng chung (khởi động exe, gọi API, repo có remote bare) ở `packaged.ts`. App mở cửa sổ phóng to (F16 R30): cần cỡ cố định
+thì dùng `setWindowSize` / `useWideLayout`, đừng gọi thẳng `setContentSize`.
 
 ## Thẻ quyết định và dòng Memory — T-03-24 (`session-decision-memory.e2e.ts`)
 

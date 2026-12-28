@@ -3,7 +3,7 @@
 // project, Settings ở cửa sổ chính, đổi ngôn ngữ ở mọi cửa sổ, nhớ vị trí riêng. Phần của main ở project-window.e2e.ts.
 import path from 'node:path';
 import { type ElectronApplication, type Page, expect, test } from '@playwright/test';
-import { call, cleanupTmp, launch, repoWithRemote, tmp } from './packaged.ts';
+import { call, cleanupTmp, launch, repoWithRemote, setWindowSize, tmp } from './packaged.ts';
 
 test.describe.configure({ timeout: 180_000 });
 test.afterAll(cleanupTmp);
@@ -19,8 +19,6 @@ async function register(win: Page, name: string): Promise<{ id: string; name: st
 const icon = (p: Page, screen: string) => p.locator(`.shell-iconbar button[data-screen="${screen}"]`);
 const visible = (app: ElectronApplication) =>
   app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().filter((w) => w.isVisible()).map((w) => w.getTitle()).sort());
-const resize = async (app: ElectronApplication, page: Page, width: number, height: number): Promise<void> =>
-  (await app.browserWindow(page)).evaluate((w, size) => w.setContentSize(size.width, size.height), { width, height });
 const own = (app: ElectronApplication, id: string) => app.windows().find((p) => p.url().includes(`projectId=${id}`));
 
 test('AC-16-19, AC-16-20, AC-16-23, AC-16-25: mở từ menu cây, làm việc hai cửa sổ, mở lại đúng chỗ', async () => {
@@ -41,12 +39,12 @@ test('AC-16-19, AC-16-20, AC-16-23, AC-16-25: mở từ menu cây, làm việc h
     // Cỡ lúc mở theo màn hình của máy (runner CI ~1 008 px) nên đặt cỡ rõ ràng. Hẹp (R15): cây ẩn, bấm icon màn là hiện.
     const shell = second.locator('.shell');
     const tree = second.getByRole('treeitem', { name: /web-shop/ });
-    await resize(app, second, 1000, 700);
+    await setWindowSize(app, second, 1000, 700);
     await expect(shell).toHaveAttribute('data-layout', 'overlay');
     await expect(tree).toHaveCount(0);
     await icon(second, 'sessions').click();
     await expect(tree).toBeVisible();
-    await resize(app, second, 1280, 800);
+    await setWindowSize(app, second, 1280, 800);
     await expect(shell).toHaveAttribute('data-layout', 'wide');
 
     // Chỉ project của cửa sổ, không có dòng thêm project; màn Workflows và Memory không có ô đổi project.

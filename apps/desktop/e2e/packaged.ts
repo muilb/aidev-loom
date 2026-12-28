@@ -110,8 +110,27 @@ export function fakeGh(url: string): { ghPath: string; calls: () => { args: stri
   return { ghPath, calls };
 }
 
-/** Khởi động bản E2E với `env` thêm vào env của test (bỏ token `gh` của máy) và đối số dòng lệnh `args`, cửa sổ 1280×800. */
-export async function launch(env: Record<string, string>, args: string[] = []): Promise<{ app: ElectronApplication; win: Page }> {
+/**
+ * Đặt cỡ nội dung của cửa sổ chứa `page`. Cửa sổ làm việc mở phóng to lúc vẽ xong (F16 R30), nên chờ nó hiện rồi bỏ phóng to;
+ * đặt cỡ lúc đang phóng to thì Windows bỏ qua.
+ */
+export async function setWindowSize(app: ElectronApplication, page: Page, width: number, height: number): Promise<void> {
+  const win = await app.browserWindow(page);
+  await expect.poll(() => win.evaluate((w) => w.isVisible()), { timeout: 60_000 }).toBe(true);
+  await win.evaluate((w, size) => {
+    if (w.isMaximized()) w.unmaximize();
+    w.setContentSize(size.width, size.height);
+  }, { width, height });
+}
+
+/** Bố cục `wide` (≥ 1 100 px, F16 R15), cỡ 1280×800 như ảnh chuẩn: màn hình của runner CI hẹp hơn (1 024 px). */
+export async function useWideLayout(app: ElectronApplication, page: Page): Promise<void> {
+  await setWindowSize(app, page, 1280, 800);
+  await expect(page.locator('.shell')).toHaveAttribute('data-layout', 'wide');
+}
+
+/** Khởi động bản E2E với `env` thêm vào env của test (bỏ token `gh` của máy) và đối số `args`; cửa sổ như lúc app tự mở. */
+export async function open(env: Record<string, string>, args: string[] = []): Promise<{ app: ElectronApplication; win: Page }> {
   expect(fs.existsSync(EXE), `thiếu ${EXE} — chạy pack:dir:e2e trước`).toBe(true);
   // Không để `gh` thật của máy (nếu có) thấy token.
   const drop = new Set(['GH_TOKEN', 'GITHUB_TOKEN', 'GH_ENTERPRISE_TOKEN', 'GH_HOST']);
@@ -123,8 +142,13 @@ export async function launch(env: Record<string, string>, args: string[] = []): 
   });
   const win = await app.firstWindow();
   await app.evaluate(() => (globalThis as unknown as { __aidevE2E: Hooks }).__aidevE2E.engineReady());
-  await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]?.setContentSize(1280, 800));
-  await expect(win.locator('.shell')).toHaveAttribute('data-layout', 'wide');
+  return { app, win };
+}
+
+/** Như `open`, rồi đặt cửa sổ chính về 1280×800. */
+export async function launch(env: Record<string, string>, args: string[] = []): Promise<{ app: ElectronApplication; win: Page }> {
+  const { app, win } = await open(env, args);
+  await useWideLayout(app, win);
   return { app, win };
 }
 
