@@ -10,6 +10,7 @@ import { useTranslation } from 'react-i18next';
 import { useEngine } from '../../engine/EngineProvider.tsx';
 import { toApiError } from '../../engine/transport.ts';
 import { AuditKeySection } from './AuditKeySection.tsx';
+import { Columns } from './Columns.tsx';
 import { DiagnosticsSection } from './DiagnosticsSection.tsx';
 import { GuardSection } from './GuardSection.tsx';
 import { ReadScopeSection } from './ReadScopeSection.tsx';
@@ -93,24 +94,32 @@ export function SecuritySettings({ security }: { security: AppSettings['security
   const iso = useQuery({ queryKey: ['isolation.status', {}], queryFn: () => engine.call('isolation.status', {}) });
   if (iso.isPending) return <p role="status">{t('common:status.loading')}</p>;
   return (
-    <div className="st-form">
-      {iso.isError ? (
-        <p className="st-error" role="alert">
-          {t('settings.loadError', { code: toApiError(iso.error).code })}
-        </p>
-      ) : (
-        <IsolationSection level={iso.data.level} fallbackKill={iso.data.treeKill === 'taskkill'} />
-      )}
-      <ReadScopeSection value={security.readScope} />
-      {iso.isSuccess && (
+    <Columns
+      left={
         <>
-          <PatternList kind="sensitive" items={iso.data.sensitive} />
-          <PatternList kind="protectedPaths" items={iso.data.protectedPaths} />
+          {iso.isError ? (
+            <p className="st-error" role="alert">
+              {t('settings.loadError', { code: toApiError(iso.error).code })}
+            </p>
+          ) : (
+            <IsolationSection level={iso.data.level} fallbackKill={iso.data.treeKill === 'taskkill'} />
+          )}
+          <ReadScopeSection value={security.readScope} />
+          {iso.isSuccess && (
+            <>
+              <PatternList kind="sensitive" items={iso.data.sensitive} />
+              <PatternList kind="protectedPaths" items={iso.data.protectedPaths} />
+            </>
+          )}
         </>
-      )}
-      <GuardSection guards={security.guards} />
-      <AuditKeySection />
-      <DiagnosticsSection />
-    </div>
+      }
+      right={
+        <>
+          <GuardSection guards={security.guards} />
+          <AuditKeySection />
+          <DiagnosticsSection />
+        </>
+      }
+    />
   );
 }

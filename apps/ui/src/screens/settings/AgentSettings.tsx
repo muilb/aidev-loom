@@ -14,6 +14,7 @@ import { toApiError } from '../../engine/transport.ts';
 import { useProjects, useResolve } from '../projects/hooks.ts';
 import { ResolveList } from '../projects/ResolveList.tsx';
 import { AddRoleDialog } from './AddRoleDialog.tsx';
+import { Columns } from './Columns.tsx';
 import { customRolesOf } from './custom-role-model.ts';
 import { useDraftStore } from '../../shell/drafts.ts';
 import { assignmentToSave } from './agent-model.ts';
@@ -48,17 +49,13 @@ function ResolveSection() {
   );
 }
 
-export function AgentSettings({ view }: { view: Pick<SettingsView, 'agents' | 'agentDefaults' | 'agentRoleSources' | 'security'> }) {
+type AgentView = Pick<SettingsView, 'agents' | 'agentDefaults' | 'agentRoleSources' | 'security'>;
+
+/** Lưu vai trò gốc. */
+function useBaseRoles(view: AgentView) {
   const { agents } = view;
-  const { t } = useTranslation('f12');
-  const engine = useEngine();
-  const providers = useQuery({ queryKey: ['providers.status', {}], queryFn: () => engine.call('providers.status', {}) });
-  // `overriddenBy` xét mọi project; project đổi ghi đè → `project.update` làm mới khoá `roles.list` (projects/hooks.ts).
-  const roles = useQuery({ queryKey: ['roles.list', {}], queryFn: () => engine.call('roles.list', {}) });
   const update = useUpdateSettings();
-  const custom = useRoleMutations();
   const qc = useQueryClient();
-  const drafts = useDraftStore();
 
   /** Merge-patch theo vai trò: chỉ gửi vai trò vừa đổi; `null` = về mặc định. Chuỗi đổi → kết quả resolve đổi (R7). */
   function send(role: AgentRole, assignment: RoleAssignment | null) {
@@ -68,6 +65,23 @@ export function AgentSettings({ view }: { view: Pick<SettingsView, 'agents' | 'a
   /** Cách gán vai trò đang dùng (đã sửa, hoặc mặc định built-in). Đổi tuỳ chọn khi đang mặc định → lưu kèm chuỗi mặc định. */
   const assignmentOf = (role: AgentRole) => agents.roles[role] ?? view.agentDefaults.roles[role];
   const saveOptions = (role: AgentRole, patch: ReviewerPatch) => void send(role, { ...assignmentOf(role), ...patch }).catch(() => undefined);
+  return { update, save, assignmentOf, saveOptions };
+}
+
+/** Số vai trò gốc ở cột trái, dưới danh sách provider; phần còn lại ở cột phải. */
+const LEFT_ROLES = 2;
+
+export function AgentSettings({ view }: { view: AgentView }) {
+  const { agents } = view;
+  const { t } = useTranslation('f12');
+  const engine = useEngine();
+  const providers = useQuery({ queryKey: ['providers.status', {}], queryFn: () => engine.call('providers.status', {}) });
+  // `overriddenBy` xét mọi project; project đổi ghi đè → `project.update` làm mới khoá `roles.list` (projects/hooks.ts).
+  const roles = useQuery({ queryKey: ['roles.list', {}], queryFn: () => engine.call('roles.list', {}) });
+  const { update, save, assignmentOf, saveOptions } = useBaseRoles(view);
+  const custom = useRoleMutations();
+  const drafts = useDraftStore();
+
   const items = roles.data?.items ?? [];
   const overriddenBy = (role: AgentRole) => items.find((r) => r.id === role && r.source === 'builtin')?.overriddenBy ?? [];
   /** Chuỗi đang dùng của vai trò gốc: vai trò tuỳ chỉnh không có chuỗi riêng thì dùng chuỗi này (01 §3.3). */
@@ -76,52 +90,62 @@ export function AgentSettings({ view }: { view: Pick<SettingsView, 'agents' | 'a
 
   if (providers.isPending) return <p role="status">{t('common:status.loading')}</p>;
   if (providers.isError) return <p className="st-error">{t('settings.loadError', { code: toApiError(providers.error).code })}</p>;
+  const roleGroup = (role: AgentRole) => (
+    <Fragment key={role}>
+      <RoleChainEditor
+        key={`${role}:${view.agentRoleSources[role]}`}
+        role={role}
+        chain={view.agentRoleSources[role] === 'custom' ? (agents.roles[role]?.chain ?? null) : null}
+        defaultChain={view.agentDefaults.roles[role].chain}
+        providers={providers.data.items}
+        readScope={view.security.readScope}
+        saving={update.isPending}
+        draftKey={`settings/agent/${role}`}
+        onSave={(c) => save(role, c)}
+      >
+        <OverriddenBy projects={overriddenBy(role)} />
+        {/* `assistant` không có: chat không tự chuyển agent (F06 R5b), người dùng đổi rồi bấm Tiếp tục chat. */}
+        {role !== 'assistant' && <ReviewerOptions assignment={assignmentOf(role)} showDiversity={role === 'reviewer'} saving={update.isPending} onSave={(patch) => saveOptions(role, patch)} />}
+      </RoleChainEditor>
+      <CustomRoleList
+        base={role}
+        items={customRolesOf(role, items)}
+        baseChain={baseChain(role)}
+        providers={providers.data.items}
+        readScope={view.security.readScope}
+        saving={custom.save.isPending || custom.remove.isPending}
+        onSave={(def) => custom.save.mutateAsync(def)}
+        onRemove={(id) => void custom.remove.mutateAsync(id).then(() => drafts.clear(customRoleDraftKey(id)), () => undefined)}
+      />
+    </Fragment>
+  );
   return (
-    <div className="st-form st-wide">
-      <h3>{t('agentSettings.providersTitle')}</h3>
-      <ProviderList items={providers.data.items} readScope={view.security.readScope} />
-      <h3>{t('agentSettings.rolesTitle')}</h3>
-      {roles.isError && <p className="st-hint">{t('agentSettings.overriddenByError', { code: toApiError(roles.error).code })}</p>}
-      {AGENT_ROLES.map((role) => (
-        <Fragment key={role}>
-          <RoleChainEditor
-            key={`${role}:${view.agentRoleSources[role]}`}
-            role={role}
-            chain={view.agentRoleSources[role] === 'custom' ? (agents.roles[role]?.chain ?? null) : null}
-            defaultChain={view.agentDefaults.roles[role].chain}
-            providers={providers.data.items}
-            readScope={view.security.readScope}
-            saving={update.isPending}
-            draftKey={`settings/agent/${role}`}
-            onSave={(c) => save(role, c)}
-          >
-            <OverriddenBy projects={overriddenBy(role)} />
-            {/* `assistant` không có: chat không tự chuyển agent (F06 R5b), người dùng đổi rồi bấm Tiếp tục chat. */}
-            {role !== 'assistant' && <ReviewerOptions assignment={assignmentOf(role)} showDiversity={role === 'reviewer'} saving={update.isPending} onSave={(patch) => saveOptions(role, patch)} />}
-          </RoleChainEditor>
-          <CustomRoleList
-            base={role}
-            items={customRolesOf(role, items)}
-            baseChain={baseChain(role)}
-            providers={providers.data.items}
-            readScope={view.security.readScope}
-            saving={custom.save.isPending || custom.remove.isPending}
-            onSave={(def) => custom.save.mutateAsync(def)}
-            onRemove={(id) => void custom.remove.mutateAsync(id).then(() => drafts.clear(customRoleDraftKey(id)), () => undefined)}
-          />
-        </Fragment>
-      ))}
-      {customError && (
-        <p className="st-error" role="alert">
-          {t('agentSettings.custom.saveError', { code: toApiError(customError).code })}
-        </p>
-      )}
-      {roles.isSuccess && <AddRoleDialog items={items} providers={providers.data.items} readScope={view.security.readScope} />}
-      <p className="st-status" role="status" aria-live="polite">
-        {update.isError ? t('settings.saveError', { code: toApiError(update.error).code }) : update.isSuccess ? t('agentSettings.savedForNew') : ''}
-      </p>
-      <ProjectRolesView errors={roles.data?.errors ?? []} />
-      <ResolveSection />
-    </div>
+    <Columns
+      left={
+        <>
+          <h3>{t('agentSettings.providersTitle')}</h3>
+          <ProviderList items={providers.data.items} readScope={view.security.readScope} />
+          <h3>{t('agentSettings.rolesTitle')}</h3>
+          {roles.isError && <p className="st-hint">{t('agentSettings.overriddenByError', { code: toApiError(roles.error).code })}</p>}
+          {AGENT_ROLES.slice(0, LEFT_ROLES).map(roleGroup)}
+        </>
+      }
+      right={
+        <>
+          {AGENT_ROLES.slice(LEFT_ROLES).map(roleGroup)}
+          {customError && (
+            <p className="st-error" role="alert">
+              {t('agentSettings.custom.saveError', { code: toApiError(customError).code })}
+            </p>
+          )}
+          {roles.isSuccess && <AddRoleDialog items={items} providers={providers.data.items} readScope={view.security.readScope} />}
+          <p className="st-status" role="status" aria-live="polite">
+            {update.isError ? t('settings.saveError', { code: toApiError(update.error).code }) : update.isSuccess ? t('agentSettings.savedForNew') : ''}
+          </p>
+          <ProjectRolesView errors={roles.data?.errors ?? []} />
+          <ResolveSection />
+        </>
+      }
+    />
   );
 }

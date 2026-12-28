@@ -209,8 +209,9 @@ export function JevSettings({ view }: { view: Pick<SettingsView, 'decisions'> })
   return (
     <div className="st-form">
       <p className="st-hint">{t('jev.intro')}</p>
-      <JevStatus settings={saved} unsaved={form.patch !== null || form.invalid.size > 0} />
-      <JevForm saved={saved} form={form} />
+      <JevStatus settings={saved} unsaved={form.patch !== null || form.invalid.size > 0}>
+        <JevForm saved={saved} form={form} />
+      </JevStatus>
     </div>
   );
 }

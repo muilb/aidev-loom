@@ -8,6 +8,7 @@ import { useEngine } from '../../engine/EngineProvider.tsx';
 import { toApiError } from '../../engine/transport.ts';
 import { editField, useDraft } from '../../shell/drafts.ts';
 import { useCoalescedTopic } from '../../shell/status/useCoalescedTopic.ts';
+import { Columns } from './Columns.tsx';
 import { BudgetLimits } from './BudgetLimits.tsx';
 import { useUpdateSettings } from './hooks.ts';
 import { checkSlots, slotValue, type SlotDraft, type SlotKey } from './limits-model.ts';
@@ -95,10 +96,14 @@ function ParallelLimits({ limits }: { limits: SettingsView['limits'] }) {
 
 export function LimitsSettings({ view }: { view: Pick<SettingsView, 'limits' | 'budget'> }) {
   return (
-    <div className="st-form">
-      <ParallelLimits limits={view.limits} />
-      <BudgetLimits budget={view.budget} />
-      <TokenUsage />
-    </div>
+    <Columns
+      left={<ParallelLimits limits={view.limits} />}
+      right={
+        <>
+          <BudgetLimits budget={view.budget} />
+          <TokenUsage />
+        </>
+      }
+    />
   );
 }
