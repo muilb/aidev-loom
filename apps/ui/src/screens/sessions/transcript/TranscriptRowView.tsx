@@ -1,5 +1,5 @@
 // Một dòng transcript (F03 R4): tin nhắn người dùng, mở lượt agent, text markdown, tool call thu gọn / bung,
-// tool bị chặn (màu cảnh báo + quy tắc, AC-03-07), lỗi agent, chữ dở bị ngắt (R4c). Trạng thái tool có chữ cho trình đọc màn hình (NFR-09).
+// tool bị chặn (màu cảnh báo + quy tắc, AC-03-07), lượt đã dừng, lỗi agent, chữ dở bị ngắt (R4c). Trạng thái tool có chữ cho trình đọc màn hình (NFR-09).
 import { memo, useId, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { UnscopedBadge } from '../../../components/UnscopedBadge.tsx';
@@ -75,6 +75,8 @@ export const TranscriptRowView = memo(function TranscriptRowView({ row, extra }:
       return <ToolCall row={row} />;
     case 'compacted':
       return <p className="tr-note">{t('transcript.compacted')}</p>;
+    case 'stopped':
+      return <p className="tr-note">{t('transcript.stopped')}</p>;
     case 'error':
       return (
         <p className="tr-error">

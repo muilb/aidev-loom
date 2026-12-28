@@ -14,7 +14,8 @@ export function needsResume(s: Pick<SessionDetail, 'state' | 'stateReason' | 're
   return s.state === 'failed' && s.stateReason !== 'budget_exceeded' && s.resumable;
 }
 
-export function ResumePrompt({ session }: { session: SessionDetail }) {
+/** `ready`: việc phải xong trước khi chat chạy tiếp (đổi agent, R6), vì lượt chạy lại dùng agent đã lưu. */
+export function ResumePrompt({ session, ready }: { session: SessionDetail; ready(): Promise<void> }) {
   const { t } = useTranslation('f04');
   const engine = useEngine();
   const qc = useQueryClient();
@@ -29,6 +30,7 @@ export function ResumePrompt({ session }: { session: SessionDetail }) {
     // Hộp biến mất khi chat chạy tiếp: đưa focus sang ô nhập để bàn phím không bị rơi ra ngoài (NFR-09).
     const input = box.current?.closest('.ch')?.querySelector('textarea');
     try {
+      await ready();
       const res = await engine.call('session.resume', { sessionId: session.id });
       qc.setQueryData(sessionKey(session.id), res.session);
       input?.focus();

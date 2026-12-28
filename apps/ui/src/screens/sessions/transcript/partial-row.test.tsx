@@ -101,6 +101,7 @@ describe('chữ dở (F03 R4c)', () => {
   });
 
   it.each(['stopped', 'failed'] as const)('AC-03-19: lượt `%s` giữa chừng → giữ phần đã hiện, mờ, có nhãn, trước dòng dừng / lỗi; mở lại thì mất', async (reason) => {
+    const line = reason === 'stopped' ? 'Đã dừng lượt.' : 'Lượt agent gặp lỗi (internal).';
     const s = setup();
     await screen.findByText('Xong lượt 1.');
     s.push(partial(0, 'Phần đã viết '));
@@ -110,13 +111,12 @@ describe('chữ dở (F03 R4c)', () => {
     await waitFor(() => expect(cut()).not.toBeNull());
     expect(open()).toBeNull();
     expect(cut()?.textContent).toBe('Phần đã viếtBị ngắt — phần này không được lưu');
-    const error = screen.getByText(/Lượt agent gặp lỗi/);
-    expect(cut()?.compareDocumentPosition(error)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    expect(cut()?.compareDocumentPosition(screen.getByText(line))).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
 
     cleanup();
     s.store.set(CHAT.id, [...HISTORY, stop]);
     setup(CHAT, s.store);
-    expect(await screen.findByText(/Lượt agent gặp lỗi/)).toBeTruthy();
+    expect(await screen.findByText(line)).toBeTruthy();
     expect(document.querySelector('.tr-partial')).toBeNull();
   });
 

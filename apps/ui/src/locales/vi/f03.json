@@ -7,6 +7,7 @@
     "loadOlder": "Tải tin cũ hơn",
     "loadFailed": "Không tải được hội thoại ({{code}}).",
     "compacted": "Ngữ cảnh của agent đã được nén.",
+    "stopped": "Đã dừng lượt.",
     "error": "Lượt agent gặp lỗi ({{code}}).",
     "partial": {
       "interrupted": "Bị ngắt — phần này không được lưu"
