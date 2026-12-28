@@ -1,6 +1,7 @@
 {
   "filter": {
     "label": "フィルター",
+    "openCount": "フィルター（{{n}}）",
     "allProjects": "すべてのプロジェクト",
     "type": "種類",
     "actor": "実行者",

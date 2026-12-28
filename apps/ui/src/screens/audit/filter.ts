@@ -22,6 +22,10 @@ export interface AuditDraft {
 
 export const EMPTY_DRAFT: AuditDraft = { allProjects: false, session: null, type: '', actor: '', from: '', to: '' };
 
+/** Số bộ lọc đang đặt, cho nút "Bộ lọc (N)" (R5); khoảng ngày tính là một. */
+export const countFilters = (d: AuditDraft): number =>
+  [d.allProjects, d.session !== null, d.type !== '', d.actor !== '', d.from !== '' || d.to !== ''].filter(Boolean).length;
+
 export const isTypeChoice = (v: string): v is TypeChoice => v === '' || v === 'decision' || (DOMAIN_EVENT_TYPES as readonly string[]).includes(v);
 export const isActorChoice = (v: string): v is ActorChoice => v === '' || (ACTOR_CHOICES as readonly string[]).includes(v);
 
