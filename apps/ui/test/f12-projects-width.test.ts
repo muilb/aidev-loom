@@ -15,6 +15,6 @@ describe('bề rộng màn Projects', () => {
 
   it('F16 R31: đoạn văn và hàng nhãn, điều khiển hẹp hơn cột', () => {
     expect(rule('.pj-main p')).toContain('max-width: var(--w-prose);');
-    expect(rule('.pj-main .pj-edit, .pj-main .pj-row, .pj-main .pj-mem-field')).toContain('max-width: var(--w-row);');
+    expect(rule('.pj-main .pj-edit, .pj-main .pj-row')).toContain('max-width: var(--w-row);');
   });
 });
