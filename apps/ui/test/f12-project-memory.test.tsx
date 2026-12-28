@@ -87,7 +87,7 @@ describe('Tab Memory của project (T-12-33)', () => {
     expect(shown(level)).toEqual(['deep', 'theo .aidev/memory.yaml']);
     await env.user.click(save(env.panel));
     await waitFor(() => expect(shown(group(env.panel, 'Mức'))).toEqual(['deep', 'ghi đè trên máy']));
-    expect(within(env.panel).getByRole('status').textContent).toBe('Đã lưu — áp dụng cho session mới.');
+    expect((await within(card(env.panel, 'Cấu hình memory')).findByRole('status')).textContent).toBe('Đã lưu — áp dụng cho session mới.');
     expect(env.inputs('memory.config').length).toBeGreaterThan(reads);
     await env.user.click(within(group(env.panel, 'Mức')).getByRole('button', { name: 'Bỏ ghi đè (theo .aidev/memory.yaml)' }));
     await waitFor(() => expect(shown(group(env.panel, 'Mức'))).toEqual(['lean', 'theo .aidev/memory.yaml']));
