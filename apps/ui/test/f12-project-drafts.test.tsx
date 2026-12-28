@@ -67,7 +67,7 @@ describe('Projects: giữ bản nháp (T-12-52, F12 R25)', () => {
     const env = await setup('memory', undefined, 'vi', { retrieval: { active: 'policy@1', shadow: ['navigate@1', 'thu@1'] } });
     const level = async () => (await memory('Mức')).getByRole('combobox');
     await env.user.selectOptions(await level(), 'lean');
-    await env.user.click((await memory('Mức')).getByRole('button', { name: 'Lưu' }));
+    await env.user.click(saveIn(await level()));
     expect(await screen.findByRole('tab', { name: 'Memory' })).toBeTruthy();
     expect(env.store.list().find((p) => p.id === WEB)?.settings.memory.level).toBe('lean');
 
@@ -143,7 +143,7 @@ describe('Projects: giữ bản nháp (T-12-52, F12 R25)', () => {
       const group = await memory(name);
       if (name === 'Holdout') await env.replace(group.getByRole('textbox'), '7');
       else await env.user.selectOptions(group.getByRole('combobox'), name === 'Mức' ? 'lean' : 'navigate@1');
-      await env.user.click(group.getByRole('button', { name: 'Lưu' }));
+      await env.user.click(saveIn(screen.getByRole('group', { name })));
       await env.openTab('Repo lớn');
       await act(async () => answer(true));
       await env.openTab('Memory');
