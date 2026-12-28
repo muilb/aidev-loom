@@ -160,7 +160,7 @@ describe('Thẻ approval đã quyết định trong tab Sự kiện (F09 R8, F03
   it('F03 R7: "Xem thẻ" ở hàng event mở thẻ ở cuối tab và đưa focus tới; đóng thẻ rồi bấm lại thì mở lại', async () => {
     const { user } = setup();
     await openTab(user);
-    const show = within(await openRow(user, 3)).getByRole('button', { name: 'Xem thẻ' });
+    const show = await within(await openRow(user, 3)).findByRole('button', { name: 'Xem thẻ' });
     for (let i = 0; i < 2; i++) {
       await user.click(show);
       expect(await within(cardRow(POLICY)).findByRole('region', { name: 'Cần bạn · Vi phạm policy' })).toBeTruthy();

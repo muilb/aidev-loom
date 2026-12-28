@@ -16,11 +16,11 @@ export function CopyJson({ text }: { text: string }) {
     }
   };
   return (
-    <p className="ev-copy">
+    <>
       <button type="button" className="sh-btn" onClick={() => void copy()}>
         {t('events.copy')}
       </button>
       <span role="status">{result !== null && t(`events.${result}`)}</span>
-    </p>
+    </>
   );
 }

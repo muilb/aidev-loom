@@ -58,13 +58,17 @@ function EventRow({ e, fmt, onShowCard, reveal }: EventRowProps) {
         ) : (
           <details open={open} onToggle={(ev) => setOpen(ev.currentTarget.open)}>
             <summary>{summary}</summary>
-            {approvalId !== null && (
-              <button type="button" className="sh-btn" onClick={() => onShowCard({ approvalId })}>
-                {t('events.showCard')}
-              </button>
-            )}
             {decision !== null && open && <EventDecision decision={decision} />}
-            {open && <CopyJson text={payloadJson(e.payload)} />}
+            {open && (
+              <div className="ev-actions">
+                {approvalId !== null && (
+                  <button type="button" className="sh-btn" onClick={() => onShowCard({ approvalId })}>
+                    {t('events.showCard')}
+                  </button>
+                )}
+                <CopyJson text={payloadJson(e.payload)} />
+              </div>
+            )}
             <pre>{payloadJson(e.payload)}</pre>
           </details>
         )}
