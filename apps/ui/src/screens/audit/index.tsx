@@ -1,13 +1,15 @@
-// Màn Audit (F13 R5, §5; T-13-15): bộ lọc ở sidebar (T-13-25) + danh sách event theo trang. Project của màn qua `useScreenProject`
+// Màn Audit (F13 R5, §5; T-13-15): hai mục (T-13-26) và bộ lọc (T-13-25) ở sidebar + danh sách event theo trang. Project của màn qua `useScreenProject`
 // (F16 AC-16-03, T-16-19): đổi ở đây không đổi project đang chọn. Hàng nút `au-actions` (§5): xác minh chuỗi, xuất JSONL
 // (T-13-16), báo cáo usage thay cho danh sách (T-13-17). Bấm event → mở session tại event đó (`useOpenEvent`, T-13-18).
 import { useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useEngine } from '../../engine/EngineProvider.tsx';
 import { NoProjectGate } from '../../shell/screen-project/NoProjectGate.tsx';
+import { useShell } from '../../shell/context.tsx';
 import { useScreenProject } from '../../shell/screen-project/useScreenProject.ts';
 import { AuditFilters } from './AuditFilters.tsx';
 import { AuditList } from './AuditList.tsx';
+import { AuditNav, type AuditView } from './AuditNav.tsx';
 import { ExportPanel } from './ExportPanel.tsx';
 import { FilterButton, FilterSidebar, useFilterSidebar } from './FilterSidebar.tsx';
 import { UsageReport } from './UsageReport.tsx';
@@ -24,26 +26,34 @@ function AuditBody() {
   const engine = useEngine();
   const { projectId } = useScreenProject();
   const [draft, setDraft] = useState<AuditDraft>(EMPTY_DRAFT);
-  const [showUsage, setShowUsage] = useState(false);
+  const [view, setView] = useState<AuditView>('events');
+  const showUsage = view === 'usage';
   const [usageDraft, setUsageDraft] = useState<UsageDraft | null>(null);
   const verify = useAuditJob('verify');
   const exporting = useAuditJob('export');
   // Màn dựng lại khi đang xuất hoặc đã xuất xong → mở sẵn khung để thấy tiến độ, đường dẫn file.
   const [showExport, setShowExport] = useState(exporting.view.phase !== 'idle');
   const verifyButton = useRef<HTMLButtonElement>(null);
+  const viewButton = useRef<HTMLButtonElement>(null);
   const exportId = useId();
   const res = toAuditFilter(draft, projectId);
   const q = useAuditList(res.ok ? res.filter : null);
   const openEvent = useOpenEvent();
   const side = useFilterSidebar();
+  const { layout, toggleSidebar } = useShell();
+  const select = (next: AuditView) => {
+    setView(next);
+    if (layout === 'wide') return;
+    // Lớp phủ che nội dung vừa chọn: đóng nó, focus về nút cùng việc ở đầu màn (NFR-09).
+    viewButton.current?.focus();
+    toggleSidebar(true);
+  };
   return (
     <>
-      {!showUsage && (
-        <FilterSidebar api={side}>
-          <AuditFilters draft={draft} onChange={setDraft} rangeInvalid={!res.ok} />
-        </FilterSidebar>
-      )}
-      {/* Cùng một nút ở hai chế độ: bấm xong focus không mất (NFR-09). */}
+      <FilterSidebar api={side}>
+        <AuditNav view={view} onSelect={select} />
+        {!showUsage && <AuditFilters draft={draft} onChange={setDraft} rangeInvalid={!res.ok} />}
+      </FilterSidebar>
       <div className="au-actions">
         {!showUsage && (
           <>
@@ -62,9 +72,12 @@ function AuditBody() {
             </button>
           </>
         )}
-        <button type="button" className="sh-btn" onClick={() => setShowUsage(!showUsage)}>
-          {t(showUsage ? 'usage.back' : 'usage.open')}
-        </button>
+        {/* Hai mục ở sidebar đang khuất thì đổi bằng nút này. Một nút ở hai chế độ: bấm xong focus không mất (NFR-09). */}
+        {side.needsButton && (
+          <button ref={viewButton} type="button" className="sh-btn" onClick={() => setView(showUsage ? 'events' : 'usage')}>
+            {t(showUsage ? 'usage.back' : 'usage.open')}
+          </button>
+        )}
       </div>
       {/* Lỗi khoảng ngày nằm cạnh ô nhập; sidebar ẩn thì báo ở đây, nếu không màn trống mà không rõ lý do. */}
       {!showUsage && !res.ok && !side.shown && (
