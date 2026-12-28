@@ -13,13 +13,13 @@
 | 4. Lệnh shell của agent (T-06-52, T-06-54) | **đạt** |
 | 5. Memory (T-15-12) | **đạt** |
 | 6. Session mới (#663) | **đạt** |
-| 7. Nhật ký (#654) | **đạt**, trừ "Xem state đã gửi": **chưa kiểm được** vì Jev tắt |
+| 7. Nhật ký (#654) | **đạt**; "Xem state đã gửi" thử riêng sau, với Jev thật: **đạt** |
 
 ## Cách chạy
 
 - Bản phát hành (`pack:dir`, không có móc test), điều khiển qua cổng gỡ lỗi của Chromium bằng script tạm (không commit).
 - Mỗi nhóm một `AIDEV_HOME` tạm, repo thử và remote bare cục bộ riêng. Không mở dữ liệu thật của Owner.
-- Claude thật, `haiku` cho mọi vai trò. Codex dùng đăng nhập sẵn của máy. Không dùng khoá Jev.
+- Claude thật, `haiku` cho mọi vai trò. Codex dùng đăng nhập sẵn của máy. Khoá Jev chỉ dùng cho phần "Xem state đã gửi" ở mục 7, khi Owner đã đồng ý.
 - Có lúc bốn app chạy cùng lúc, nên các con số thời gian chỉ để tham khảo.
 
 ## Chi tiết
@@ -120,8 +120,26 @@ Kho thử có ba mục. Agent mở hai mục bằng `Read` và tìm mục thứ 
 |---|---|
 | 1, 2. Bấm loại event | đạt: đúng session, tab Sự kiện, hàng bung ra, có vạch màu bên trái, được focus |
 | 3. Session dài hơn 200 event | đạt: event thứ 325 hiện ra, không phải bấm "Tải thêm" |
-| 4. Lọc Quyết định, bung một dòng | thẻ quyết định đạt; "Xem state đã gửi" chưa kiểm được: Jev tắt nên không gửi gì, không có nút |
+| 4. Lọc Quyết định, bung một dòng | thẻ quyết định đạt; lần đầu Jev tắt nên không có nút "Xem state đã gửi"; kết quả với Jev bật ở dưới |
 | 5. `Alt+←` về Audit | đạt: bộ lọc còn nguyên |
+
+#### "Xem state đã gửi" với Jev thật
+
+Bản đóng gói từ `int/p2-2a` @ `f1a03518`, cùng ngày; Jev `jev-1.14.0`, repo thử tạm. Yêu cầu của session có một token giả dạng
+`ghp_…`, một thẻ HTML và một ký tự vô hình.
+
+| Việc thử | Kết quả |
+|---|---|
+| Bước `decide` của workflow trong repo | Jev trả lời `docs`, xác suất 1, ngưỡng 0,85 |
+| Bấm "Xem state đã gửi" ở thẻ quyết định trong session | đạt: khớp nguyên văn `decisions.get`; bấm lại thì ẩn |
+| Token giả trong yêu cầu | đạt: state là `[REDACTED]`, trong file state trên đĩa cũng không có token |
+| Thẻ HTML, ký tự vô hình | đạt: chữ thuần, không thành thẻ; ký tự vô hình hiện `⟨U+200B⟩` |
+| Audit, lọc Quyết định, bung dòng | đạt: cùng nội dung |
+| Điểm có sẵn `approval.scope_drift` của `implement` | đạt: state có yêu cầu và diff thật |
+| File state bị mất | đạt: "File state đã gửi không còn trên máy." |
+| Khoá Jev trong dữ liệu app | không có trong 110 file đã quét |
+
+"Đã gửi" ở đây là file state app lưu lại; không bắt gói tin mạng để so.
 
 ## Cần xem
 
@@ -135,5 +153,5 @@ Kho thử có ba mục. Agent mở hai mục bằng `Read` và tìm mục thứ 
 - Mục 3 với câu trả lời thật của Codex.
 - AC-16-26: lời gọi đang chờ nhận lỗi `engine_unavailable`; dòng báo ở nhiều cửa sổ; engine chết 4 lần liên tiếp; engine cũ không dừng
   được; thoát app lúc engine không chạy.
-- "Xem state đã gửi" và phần che khoá trong state (cần bật Jev).
+- "Xem state đã gửi" khi state bị cắt vì quá dài; token nằm trong diff (mới thử token trong yêu cầu).
 - Cùng một chat mở ở hai cửa sổ.
