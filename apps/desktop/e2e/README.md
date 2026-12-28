@@ -39,6 +39,11 @@ Phần dùng chung (khởi động exe, gọi API, repo có remote bare) ở `pa
 - Dòng Memory (AC-03-13, phần Phase 2): kho memory trong repo thử, engine chọn 2 mục; agent giả tự mở đọc 1 mục nhờ khoá
   `reads` của kịch bản `aidev/fake-script@1` (danh sách đường dẫn, mỗi file thành một lần gọi tool `Read`).
 
+## Nhật ký khi Override policy — AC-13-04 (`audit-policy-override.e2e.ts`)
+
+Agent giả thêm `npm.cmd` nên bước `policy` luôn dừng chờ người. Test Override một session, Từ chối session kia trên thẻ, rồi
+kiểm màn Audit chỉ có đúng lần Override kèm lý do.
+
 ## Ảnh chụp 6 màn VI/JA — AC-16-10 (`phase1-exit.e2e.ts`, T-16-14)
 
 6 màn Phase 1 (F16 §3, R2): Sessions · Workflows · Projects · Memory · Audit · Settings, mỗi màn ở VI và JA,
