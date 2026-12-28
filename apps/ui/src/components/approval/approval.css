@@ -55,7 +55,9 @@
   color: var(--danger);
 }
 
-.ap-jev-drift {
+.ap-jev-drift,
+.ap-concerns,
+.ap-concerns .ap-link {
   color: var(--warning);
 }
 
