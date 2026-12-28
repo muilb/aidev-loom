@@ -1,5 +1,5 @@
 # F03 — Màn hình session
-Trạng thái: approved (Owner duyệt 2026-12-09; §7 chia AC theo phase theo kế hoạch Phase 1, Owner duyệt cùng ngày; R14 sửa theo F15 mới (ADR-011) khi duyệt F15, Owner duyệt cùng ngày; R1, R8, hình minh hoạ, AC-03-02 đổi nhãn Dừng → Huỷ, Owner duyệt 2026-12-10; §7 AC-03-13 chia Phase 2 / Phase 3 theo Q4-F03-4, Owner duyệt 2026-12-15; §6 thêm query `session.memoryUsage` cho R14, Owner chốt 2026-12-17; R13, AC-03-12 thêm nút "Mở lại" finding `dismissed` theo F09 R12 / 02 §10.3, Owner chốt 2026-12-18, duyệt khi merge PR #269; R4c, AC-03-17–21 câu trả lời hiện dần (T-04-34, B5 của chạy thử Phase 1), chờ Owner duyệt khi merge PR; R4d, AC-03-22–23 quay lại session đang chạy vẫn thấy chữ đang viết và tin đang xếp hàng, R4c và AC-03-18 sửa cho khớp (T-04-36), chờ Owner duyệt khi merge PR; R4c, R4d, AC-03-24 engine thoát giữa chừng rồi chạy lại (T-04-35, F16 R29), chờ Owner duyệt khi merge PR)   Phase: 1 (tối thiểu cho chat), 2, 3 (xem đầu §4)   Liên quan: INV-01, NFR-01, NFR-05, F01, F06–F11, F15, F16
+Trạng thái: approved (Owner duyệt 2026-12-09; §7 chia AC theo phase theo kế hoạch Phase 1, Owner duyệt cùng ngày; R14 sửa theo F15 mới (ADR-011) khi duyệt F15, Owner duyệt cùng ngày; R1, R8, hình minh hoạ, AC-03-02 đổi nhãn Dừng → Huỷ, Owner duyệt 2026-12-10; §7 AC-03-13 chia Phase 2 / Phase 3 theo Q4-F03-4, Owner duyệt 2026-12-15; §6 thêm query `session.memoryUsage` cho R14, Owner chốt 2026-12-17; R13, AC-03-12 thêm nút "Mở lại" finding `dismissed` theo F09 R12 / 02 §10.3, Owner chốt 2026-12-18, duyệt khi merge PR #269; R4c, AC-03-17–21 câu trả lời hiện dần (T-04-34, B5 của chạy thử Phase 1), chờ Owner duyệt khi merge PR; R4d, AC-03-22–23 quay lại session đang chạy vẫn thấy chữ đang viết và tin đang xếp hàng, R4c và AC-03-18 sửa cho khớp (T-04-36), chờ Owner duyệt khi merge PR; R4c, R4d, AC-03-24 engine thoát giữa chừng rồi chạy lại (T-04-35, F16 R29), chờ Owner duyệt khi merge PR; R1, R2 header và dải bước gọn, R3, R3b, R15, AC-03-25–28 cột duyệt và bề rộng hội thoại, Owner chốt 2026-12-28 (issue #447), chờ Owner duyệt câu chữ khi merge PR)   Phase: 1 (tối thiểu cho chat), 2, 3 (xem đầu §4)   Liên quan: INV-01, NFR-01, NFR-05, F01, F06–F11, F15, F16
 
 ## 1. Mục tiêu
 Nhìn một session là biết: đang ở bước nào, agent đang làm gì, có cần mình không, đã tốn bao nhiêu, và điều khiển được (dừng / tạm dừng / chạy tiếp / fork).
@@ -15,7 +15,7 @@ Nhìn một session là biết: đang ở bước nào, agent đang làm gì, c�
 ## 4. Hành vi
 **Theo phase:**
 - Phase 1 (đủ cho chat F04): R1 (tiêu đề, chip trạng thái, thời gian chạy, Huỷ), R4, R8, R9, R10.
-- Phase 2: R1 đầy đủ, R2, R3, R4c, R4d, R5, R6, R7, R11, R14.
+- Phase 2: R1 đầy đủ, R2, R3, R3b, R4c, R4d, R5, R6, R7, R11, R14, R15.
 - Phase 3 (đi cùng F07): R12, R13.
 
 - R1. **Header**: tiêu đề (sửa được), yêu cầu (một dòng, bấm để bung đầy đủ), workflow + nguồn, project, nhãn mức cô lập, chip trạng thái (+ lý do khi failed), đồng hồ thời gian chạy, thanh budget (token / phút đã dùng so với trần), nút điều khiển theo trạng thái:
@@ -24,14 +24,23 @@ Nhìn một session là biết: đang ở bước nào, agent đang làm gì, c�
   - `paused`: Tiếp tục, Huỷ.
   - `failed` + resumable: Chạy tiếp… (chọn bước theo 02 §2.5, ghi chú, budget).
   - mọi trạng thái cuối: Chạy lại (mở hộp thoại Session mới điền sẵn cùng workflow + yêu cầu + tham số), Fork (session mới từ commit cuối, F10).
+- R1a. **Bố cục header**: hai dòng.
+  - Dòng 1: tiêu đề, chip trạng thái, thời gian chạy, nút điều khiển (R1d nằm trong menu "⋯"). Dòng 2: workflow + nguồn, project, mức cô lập, branch, budget, "Chi tiết". Phần còn lại của R1, R1c (yêu cầu đầy đủ, base, link PR) và R11 (số lần gọi Jev) nằm trong "Chi tiết".
+  - Có cảnh báo git theo R1c (base đã tiến, xung đột; chỉ sau bước `git.pr`, trước đó xem ở thẻ duyệt, F09 R13) → thêm dòng thứ ba. Không có → không chiếm chỗ.
+  - Chữ bị cắt vì thiếu chỗ (tiêu đề, branch) xem được đầy đủ bằng `title`.
 - R1b. **Chip trạng thái** dùng cùng ký hiệu và màu với cây session (F01 R6): `◌ queued`, `▶ running`, `● waiting`, `⏸ paused`, `✓ succeeded`, `✕ failed`, `⊘ cancelled`. Khi `queued`, cạnh chip hiện **lý do chờ** (cùng nội dung tooltip F01 R6, ví dụ "Chờ slot (2/2 đang chạy)").
 - R1c. **Dòng git** (session có workspace):
   - branch `aidev/<user>/<seq>-<slug>` (F10 R1), bấm để sao chép;
   - base `origin/<base> @ <sha>`; base đã tiến → "Base đã tiến N commit" và file xung đột nếu có (F10 R5b, cùng dữ liệu F09 R13); chỉ có sau bước `git.pr`, trước đó xem ở thẻ duyệt (T-03-08, Owner chốt 2026-12-21);
   - link PR khi đã có (mở trình duyệt mặc định, chỉ URL `https://`).
 - R1d. Nút **Mở trong cửa sổ mới** (F16 R12) ở góc header.
-- R2. **Dải bước**: danh sách bước của snapshot theo thứ tự; mỗi bước: tên, step type, trạng thái, số lần thử, thời lượng. Trạng thái bước dùng ký hiệu: `✓` qua, `✕` trượt, `▶` đang chạy, `·` chưa chạy, gạch ngang = bỏ qua (`when` sai). Bước đích của vòng lặp hiện `↺ n/max` (R12). Bấm bước → lọc tab Hội thoại/Kiểm tra theo bước đó. Bước `policy` do kernel chèn có nhãn "tự động".
-- R3. **Thẻ "Cần bạn"** (khi `waiting`): ghim trên cùng; nội dung theo loại approval (F09), approval lấy theo `SessionDetail.pendingApprovalId`. Header có nút "Mở thẻ duyệt" khi có id: cuộn tới thẻ và focus như Ctrl+Shift+N (F16 R13). Session cha `waiting(children)` hiện danh sách con và trạng thái, bấm để mở con.
+- R2. **Dải bước**: danh sách bước của snapshot theo thứ tự; mỗi bước: tên, step type, trạng thái, số lần thử, thời lượng. Trạng thái bước dùng ký hiệu: `✓` qua, `✕` trượt, `▶` đang chạy, `·` chưa chạy, gạch ngang = bỏ qua (`when` sai). Bước đích của vòng lặp hiện `↺ n/max` (R12). Bấm bước → lọc tab Hội thoại/Kiểm tra theo bước đó. Bước `policy` do kernel chèn có nhãn "tự động". Dải bước gọn trên một dòng, không đủ chỗ thì xuống dòng; step type và nhãn "tự động" không chiếm chỗ mà nằm trong `title` và `aria-label`. Bước bị bỏ qua vẫn hiện tên.
+- R3. **Thẻ "Cần bạn"** (khi `waiting`): vị trí theo R3b; nội dung theo loại approval (F09), approval lấy theo `SessionDetail.pendingApprovalId`. Header có nút "Mở thẻ duyệt" khi có id: cuộn tới thẻ và focus như Ctrl+Shift+N (F16 R13). Session cha `waiting(children)` hiện danh sách con và trạng thái, bấm để mở con.
+- R3b. **Vị trí thẻ "Cần bạn"** theo bề rộng khung chính (không tính thanh icon và sidebar), áp cho mọi loại thẻ:
+  - **Từ 1 100 px: cột duyệt** rộng 380 px ở bên phải, cạnh các tab. Nội dung thẻ cuộn riêng; dòng lý do (F09 R15), ô nhận xét và các nút luôn thấy ở đáy cột. Đổi tab không làm mất cột.
+  - **Hẹp hơn 1 100 px: thanh** nằm giữa dải bước và các tab, gồm tên thẻ, tóm tắt hoặc dòng lý do, các nút và "Mở rộng". Bấm "Mở rộng", "Yêu cầu sửa" hoặc "Từ chối" → thanh bung ra tại chỗ, có đủ nội dung thẻ và ô nhận xét; hai nút sau đưa focus vào ô nhận xét. Thẻ `input` và thẻ quyết định (F09 R3, R11) chỉ có nút "Trả lời…" để mở, không chọn được phương án ngay trên thanh.
+  - Dòng lý do không bị cắt: thiếu chỗ thì xuống dòng.
+  - Kéo cửa sổ qua mốc 1 100 px khi đang viết nhận xét → chữ đã viết còn nguyên.
 - R4. **Tab Hội thoại**: transcript theo lượt agent. Text hiển thị markdown (an toàn, không HTML thô). Tool call thu gọn một dòng (`Edit src/a.ts ✓`, `Bash npm test ✗`), bấm để bung input/kết quả. Tool bị chặn hiện màu cảnh báo + quy tắc. Tải theo trang (cuộn lên tải thêm), tự cuộn khi đang ở cuối.
 - R4c. **Câu trả lời hiện dần** (02 §5 "Chữ dở", §11): trong lúc agent viết, khối chữ đang viết hiện ở cuối lượt, cập nhật tối đa 10 lần/giây; áp dụng cho chat (F04) và mọi bước agent của workflow.
   - Chỉ hiện phần engine đã che secret và đã ổn định; phần đuôi chưa ổn định (có thể là đầu một khoá) chưa hiện. Phần model suy nghĩ không hiện, như trước.
@@ -78,26 +87,33 @@ Nhìn một session là biết: đang ở bước nào, agent đang làm gì, c�
   - Nút "Bỏ qua" (bắt buộc lý do, F09 R12). Finding đã bỏ qua hiện gạch, kèm nút "Mở lại" (F09 R12, 02 §10.3) đưa về `reopened`.
 
 - R14. Tab Hội thoại: mỗi lượt agent có dòng "Memory: N mục · ≈ T token (mức, chiến lược)", mở ra danh sách mục theo cấp kèm điểm và lý do (engine / Jev / mặc định / cắt vì trần); chiến lược shadow chọn khác thì thêm "<chiến lược>: +a / −b mục"; mục agent tự mở đọc có dấu riêng (F15 R31, §5).
+- R15. **Bề rộng hội thoại** (session và chat): khung hội thoại rộng tối đa 1 000 px, căn giữa khung chính; khung chính hẹp hơn thì co theo. Khối lệnh, code, bảng, hộp hỏi và ô nhắn tin dùng hết khung. Đoạn văn của agent rộng tối đa 760 px, thẳng mép trái khung; mép phải tin của người dùng trùng mép phải của đoạn văn. Khối code dài hơn khung thì cuộn ngang được, kể cả bằng bàn phím.
 
 ## 5. Giao diện
+Hình minh hoạ các cỡ cửa sổ: issue #447. Sơ đồ dưới là khung chính từ 1 100 px, đang chờ duyệt.
 ```
-┌──────────────────────────────────────────────────────────────────────────┐
-│ Sửa lỗi ABC-123 · Sửa lỗi theo ticket (project) · web-shop · Mức A    [⧉] │
-│ ▶ running  12:04   token ████░░ 820k/2M   Jev 3/50   [Tạm dừng] [Huỷ]    │
-│ ⎇ aidev/mui/42-sua-loi-abc-123 (chép) · base origin/main @ 3f2a1c9 · PR — │
-├──────────────────────────────────────────────────────────────────────────┤
-│ code ✓ → commit ✓ → test ✕ → code ▶ ↺ 2/3 → commit · → test ·            │
-│   → approve · → policy · (tự động) → pr ·             [ ] Theo vòng      │
-├──────────────────────────────────────────────────────────────────────────┤
-│ ┌ Cần bạn (khi waiting) ───────────────────────────────────────────────┐ │
-│ │ Duyệt thay đổi ABC-123          [Duyệt] [Yêu cầu sửa] [Từ chối]      │ │
-│ └──────────────────────────────────────────────────────────────────────┘ │
-│ [Hội thoại] [Thay đổi 12] [Kiểm tra 2] [Sự kiện]                         │
-│  claude · opus · lượt 2      ▸ Memory: 3 mục (2 engine, 1 Jev)           │
-│  Đã sửa 2 test fail theo findings…                                       │
-│  ▸ Edit tests/login.spec.ts ✓                                            │
-│  ▸ Bash npm test ✓                                                       │
-└──────────────────────────────────────────────────────────────────────────┘
+┌───────────────────────────────────────────────────────────────────────────────────────────────┐
+│ Sửa lỗi ABC-123  ● waiting  12:04                          [Mở thẻ duyệt] [Huỷ] [⋯]           │
+│ Sửa lỗi theo ticket (project) · web-shop · Mức A · aidev/mui/42-… · ████░░ 820k/2M · Chi tiết │
+├───────────────────────────────────────────────────────────────────────────────────────────────┤
+│ ✓ code  ✓ commit  ✓ test ×2  [● approve]  · policy  · pr                  [ ] Theo vòng       │
+├──────────────────────────────────────────────────────────┬────────────────────────────────────┤
+│ [Hội thoại] [Thay đổi 12] [Kiểm tra 2] [Sự kiện]         │ Duyệt thay đổi        chờ 12 phút  │
+│ 12 file  +210 −12                                        │ Yêu cầu: …                         │
+│ ▾ M src/auth/login.ts                                    │ Kiểm tra: lint ✓ unit ✕            │
+│   - return null;                                         │ 2 finding đang mở                  │
+│   + return session ?? null;                              │ Base đã tiến 2 commit              │
+│ ▸ A tests/login.spec.ts                                  │ …                                  │
+│                                                          ├────────────────────────────────────┤
+│                                                          │ ⚠ unit trượt · 2 finding lớn mở    │
+│                                                          │ Nhận xét [......................]  │
+│                                                          │ [Duyệt] [Yêu cầu sửa] [Từ chối]    │
+└──────────────────────────────────────────────────────────┴────────────────────────────────────┘
+```
+Khung chính hẹp hơn 1 100 px, thẻ thành thanh:
+```
+│ Duyệt thay đổi  ⚠ unit trượt · 2 finding lớn mở  Mở rộng ▾   [Duyệt] [Yêu cầu sửa] [Từ chối] │
+│ [Hội thoại] [Thay đổi 12] [Kiểm tra 2] [Sự kiện]                                             │
 ```
 Khi `queued`, dòng trạng thái là: `◌ queued · Chờ slot (2/2 đang chạy)   [Huỷ]`.
 
@@ -110,7 +126,7 @@ Khi `queued`, dòng trạng thái là: `◌ queued · Chờ slot (2/2 đang ch�
 - Subscribe `session:<id>` (tiến độ, transcript mới đã gộp ≤ 10 lần/s).
 
 ## 7. Tiêu chí chấp nhận
-**Theo phase** (trace-check strict theo phase, 03 §2): Phase 1: AC 01, 03, 04, 06, 07, 08; một phần AC 15 (chip trạng thái — dải bước Phase 2). Phase 2: AC 02, 05, 09, 14, 15 (đủ), 17–24; một phần AC 13 (mục engine và mục agent tự đọc, khớp `memory_usage`; mục do Jev chọn ở Phase 3). Phase 3: AC 10, 11, 12, 13 (đủ).
+**Theo phase** (trace-check strict theo phase, 03 §2): Phase 1: AC 01, 03, 04, 06, 07, 08; một phần AC 15 (chip trạng thái — dải bước Phase 2). Phase 2: AC 02, 05, 09, 14, 15 (đủ), 17–28; một phần AC 13 (mục engine và mục agent tự đọc, khớp `memory_usage`; mục do Jev chọn ở Phase 3). Phase 3: AC 10, 11, 12, 13 (đủ).
 
 - AC-03-01: Session đang chạy agent → text và tool call mới hiện trong ≤ 1 s, không reload toàn bộ dữ liệu session.
 - AC-03-02: Bấm Huỷ (và xác nhận) khi check đang chạy → session `cancelled` trong ≤ 10 s và không còn tiến trình con (kiểm bằng danh sách process).
@@ -134,6 +150,10 @@ Khi `queued`, dòng trạng thái là: `◌ queued · Chờ slot (2/2 đang ch�
 - AC-03-22: Rời session, tải lại màn hay mở thêm cửa sổ thứ hai khi khối đang viết rồi quay lại → thấy ngay phần đã hiện, chữ mới nối tiếp; chữ cuối cùng giống hệt chữ của màn không rời đi, không đoạn nào lặp hay thiếu. Quay lại đúng lúc khối vừa xong → chỉ có bản đầy đủ. Khoá bị cắt giữa hai mẩu ngay lúc quay lại → không thấy phần nào của khoá. Hai session cùng viết → mỗi session chỉ thấy chữ của mình. Phần engine trả lại không có trong transcript, `events`, DB hay log.
 - AC-03-23: Gửi tin chat khi session phải xếp hàng (hết slot hoặc chờ lượt provider), rời màn hay tải lại rồi quay lại → tin hiện đúng một lần ở cuối hội thoại; lượt của tin bắt đầu → mục tin nhắn của transcript thay chỗ, vẫn một dòng. Mở cùng session ở hai cửa sổ → mỗi cửa sổ một dòng.
 - AC-03-24: Engine thoát giữa lượt khi khối đang viết → khối giữ phần đã hiện, mờ, nhãn "Bị ngắt — phần này không được lưu", không còn `aria-busy`, không con trỏ; dòng "đang làm gì" báo engine đã dừng, không đồng hồ. Engine chạy lại → hội thoại tự đọc lại, session hiện `interrupted`, không mục nào lặp, khối bị ngắt còn tới khi rời màn, không có khối đang viết mới. Hai cửa sổ cùng session → cả hai như vậy. Tải lại màn → không còn khối đó.
+- AC-03-25: Session chờ duyệt, khung chính 1 100 px → cột duyệt 380 px bên phải, các nút thấy được mà không phải cuộn trang, kể cả thẻ có nhiều finding; khung chính 1 099 px → thanh nằm trên các tab. Đang viết nhận xét, kéo cửa sổ qua mốc này → chữ còn nguyên.
+- AC-03-26: Ở dạng thanh, bấm "Yêu cầu sửa" → thanh bung ra, focus ở ô nhận xét, chưa có quyết định nào được gửi. Thẻ quyết định ở dạng thanh → không có nút phương án cho tới khi mở.
+- AC-03-27: Khung chính 1 592 px → khung hội thoại 1 000 px ở giữa, đoạn văn ≤ 760 px, mép phải tin người dùng trùng mép phải đoạn văn; khung chính 800 px → khung hội thoại co theo, trang không cuộn ngang.
+- AC-03-28: Header không có cảnh báo git → đúng hai dòng; sau bước `git.pr` mà base đã tiến → có dòng thứ ba. Bước bị bỏ qua vẫn có tên trên dải bước; step type đọc được bằng trình đọc màn hình.
 - AC-03-15: Chế độ thang xám → chip trạng thái và dải bước vẫn phân biệt được mọi trạng thái bằng ký hiệu (NFR-09).
 
 ## 8. Câu hỏi mở

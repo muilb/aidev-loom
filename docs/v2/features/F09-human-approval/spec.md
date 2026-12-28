@@ -1,5 +1,5 @@
 # F09 — Người tham gia: `approval` và `input`
-Trạng thái: approved (Owner duyệt 2026-12-09; §6 thêm query `approval.get`, Owner chốt 2026-12-17; §7 "Theo phase": AC-09-13 sang Phase 3, Owner chốt 2026-12-23 (Q-F09-3))   Phase: 2   Liên quan: 02 §9, INV-05, INV-10, INV-15, F03, F08, F14
+Trạng thái: approved (Owner duyệt 2026-12-09; §6 thêm query `approval.get`, Owner chốt 2026-12-17; §7 "Theo phase": AC-09-13 sang Phase 3, Owner chốt 2026-12-23 (Q-F09-3); thêm R15, R16, AC-09-14–17 kiểu nút Duyệt và kết quả check cũ, Owner chốt 2026-12-28 (issue #447), chờ Owner duyệt câu chữ khi merge PR)   Phase: 2   Liên quan: 02 §9, INV-05, INV-10, INV-15, F03, F08, F14
 
 ## 1. Mục tiêu
 Người dùng quyết định ở những điểm workflow khai báo; quyết định chỉ có thể đến từ người, qua UI.
@@ -54,14 +54,23 @@ Người dùng quyết định ở những điểm workflow khai báo; quyết �
   - Đề xuất bị `memory.worth_keeping` ẩn nằm trong dòng "N đề xuất đã ẩn", mở ra được.
   - Quyết định memory độc lập với quyết định Duyệt / Từ chối thay đổi code; chỉ qua command UI (INV-10, INV-20).
   - Session không có đề xuất nào → khối memory không hiện.
+- R15. **Kiểu nút Duyệt**: Duyệt là nút chính khi không có vấn đề nào dưới đây. Có ít nhất một → Duyệt thành nút thường và thẻ có dòng lý do ngay cạnh các nút (ví dụ "unit trượt · 2 finding lớn mở"); bấm một lý do → mở đúng chỗ xem nó.
+  - Vấn đề: check trượt, gồm cả kết quả ở commit cũ (R16); vi phạm policy; finding `critical` / `major` ở trạng thái `open` hoặc `reopened`.
+  - Chỉ đổi cách hiện: không chặn, không thêm hộp xác nhận, phím `A` vẫn dùng được.
+  - Gợi ý của Jev (R10) và trạng thái base (R13) không phải vấn đề theo quy tắc này: nút không đổi (INV-15).
+- R16. **Kết quả check trên thẻ**: thẻ xét lần chạy mới nhất của **từng bước** `check` đã chạy trong session, không chỉ bước chạy sau cùng. Bước trượt mà workflow vẫn chạy tiếp cũng tính là trượt.
+  - Kết quả có `checkedSha` khác `headSha` của thẻ → tính là trượt cho R15, không hiện dấu ✓, và thẻ ghi rõ kết quả ở commit nào, thay đổi đang duyệt ở commit nào.
+  - Chỉ là cách thẻ hiện và R15: trạng thái bước check, `on_fail` và điều kiện push (INV-06) không đổi.
 
 ## 5. Giao diện
+Vị trí thẻ (cột hoặc thanh) theo F03 R3b.
 ```
 ┌ Cần bạn · Duyệt thay đổi ABC-123 ────────────────── chờ 12 phút ┐
-│ Thay đổi: 4 file (+210 −12)  ·  Kiểm tra: unit ✓ lint ✓          │
+│ Thay đổi: 4 file (+210 −12)  ·  Kiểm tra: lint ✓ unit ✕          │
 │ Jev: ⚠ Có thể vượt phạm vi task (0.78)                            │
 │ Base đã tiến 2 commit · xung đột: src/auth/login.ts               │
 │ [Xem diff] [Xem kiểm tra]                                         │
+│ ⚠ unit trượt                        (Duyệt là nút thường, R15)    │
 │ Nhận xét: [............................................]          │
 │ [Duyệt (A)]  [Yêu cầu sửa (C)]  [Từ chối (R)]                     │
 └───────────────────────────────────────────────────────────────────┘
@@ -86,8 +95,12 @@ Phím `A`/`C`/`R` chỉ hoạt động khi thẻ đang được focus (tránh du
 - AC-09-11: Không có đường nào từ process agent gọi `finding.dismiss` (cùng test với AC-09-04).
 - AC-09-12: Base tiến 2 commit có xung đột ở `a.ts` → thẻ hiện dòng base kèm `a.ts`; approval vẫn `pending`, các nút không đổi.
 - AC-09-13: Thẻ `show: [diff, memory]` có 2 đề xuất; Chấp nhận 1, Bỏ 1, rồi Duyệt → có đúng một commit memory chứa đề xuất được chấp nhận, trước bước `policy`.
+- AC-09-14: Thẻ có check đạt ở đúng `headSha`, không còn finding `critical` / `major` mở → Duyệt là nút chính. Lần lượt có một check trượt, một vi phạm policy, một finding `major` mở → Duyệt là nút thường, có dòng lý do; bấm Duyệt hoặc phím `A` khi focus ở thẻ → duyệt được ngay, không có hộp xác nhận.
+- AC-09-15: Workflow có bước `lint` trượt vẫn chạy tiếp rồi bước `test` đạt → thẻ hiện cả hai, lý do nêu `lint` trượt.
+- AC-09-16: Check đạt ở commit cũ hơn `headSha` → thẻ không hiện ✓ cho check đó, ghi cả hai commit, Duyệt là nút thường.
+- AC-09-17: Chỉ có cảnh báo của Jev hoặc base đã tiến → Duyệt vẫn là nút chính. Finding `major` bị bỏ qua (R12) → không còn trong lý do; mở lại → có lại.
 
-**Theo phase** (trace-check strict theo phase, 03 §2): Phase 2: AC 01–12. Phase 3: AC 13 (cần đề xuất và commit memory của F15, Phase 3; Q-F09-3).
+**Theo phase** (trace-check strict theo phase, 03 §2): Phase 2: AC 01–12, 14–17. Phase 3: AC 13 (cần đề xuất và commit memory của F15, Phase 3; Q-F09-3).
 
 ## 8. Câu hỏi mở
 - (Đã chốt khi duyệt) Thông báo OS: mặc định bật cho approval (và input của workflow), tắt cho chat (R1).

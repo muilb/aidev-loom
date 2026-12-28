@@ -1,5 +1,5 @@
 # F13 — Audit và lịch sử
-Trạng thái: approved (Owner duyệt 2026-12-09; R1 event memory, R7 cột Memory sửa theo F15 mới (ADR-011) khi duyệt F15, Owner duyệt cùng ngày; R4b, AC-13-09, AC-13-11 thêm mã lỗi `audit_unavailable`, Owner duyệt 2026-12-10; R3 xoay khoá khi chuỗi rỗng, thêm AC-13-15, Owner duyệt cùng ngày; R1 `trust_granted` cho workflow (F12 R2d), Owner chốt hướng 2026-12-22, duyệt khi merge PR của T-05-09; thêm `commands?` (T-05-14), Owner chốt 2026-12-23; R9 giữ session `failed` còn chạy tiếp được, Owner chốt 2026-12-24)   Phase: 1 (ghi event + khoá), 2 (xem đầu §4)   Liên quan: 02 §10, §11, §14.2, INV-03, INV-11, INV-12, ADR-007, spike S7
+Trạng thái: approved (Owner duyệt 2026-12-09; R1 event memory, R7 cột Memory sửa theo F15 mới (ADR-011) khi duyệt F15, Owner duyệt cùng ngày; R4b, AC-13-09, AC-13-11 thêm mã lỗi `audit_unavailable`, Owner duyệt 2026-12-10; R3 xoay khoá khi chuỗi rỗng, thêm AC-13-15, Owner duyệt cùng ngày; R1 `trust_granted` cho workflow (F12 R2d), Owner chốt hướng 2026-12-22, duyệt khi merge PR của T-05-09; thêm `commands?` (T-05-14), Owner chốt 2026-12-23; R9 giữ session `failed` còn chạy tiếp được, Owner chốt 2026-12-24; R5, §5 bộ lọc ở sidebar, Owner chốt 2026-12-28 (issue #447), chờ Owner duyệt câu chữ khi merge PR)   Phase: 1 (ghi event + khoá), 2 (xem đầu §4)   Liên quan: 02 §10, §11, §14.2, INV-03, INV-11, INV-12, ADR-007, spike S7
 
 ## 1. Mục tiêu
 Biết ai (người / agent / hệ thống) đã làm gì, khi nào, trong session nào; phát hiện được log bị sửa; xuất được để báo cáo.
@@ -32,7 +32,7 @@ Biết ai (người / agent / hệ thống) đã làm gì, khi nào, trong sessi
   - Khoá đang dùng không giải mã được (`active_key_lost`: blob hỏng, mất `Local State`, đổi user/máy) → không ghi đè tệp khoá; engine ngừng ghi event tới khi người dùng xác nhận "Tạo khoá mới"; sau đó ghi `key_reset` ký bằng khoá mới, đoạn cũ chỉ còn kiểm được hash.
   - Xoay khoá chỉ khi người dùng bấm "Xoay khoá audit" (Settings › Bảo mật); không xoay định kỳ ở v1.
   - File neo `logs/audit-anchors.log` chưa ký ở v1 (mức A: process cùng user lấy được khoá).
-- R5. Màn Audit: lọc theo project, session, loại event, actor, khoảng thời gian; phân trang cursor (INV-11); bấm event mở session tại vị trí tương ứng.
+- R5. Màn Audit: bộ lọc ở sidebar (F16 R2); cửa sổ hẹp làm sidebar ẩn (F16 R15) thì đầu màn có nút "Bộ lọc" kèm số bộ lọc đang đặt. Lọc theo project, session, loại event, actor, khoảng thời gian; phân trang cursor (INV-11); bấm event mở session tại vị trí tương ứng.
 - R6. Xuất JSONL theo bộ lọc, **ghi luồng** ra file người dùng chọn (không dựng cả chuỗi trong bộ nhớ — lỗi PoC); có tuỳ chọn kèm transcript (đã che secret).
 - R7. Báo cáo usage: tổng theo project / workflow / provider / ngày, từ `agent_turns` (truy vấn tổng hợp SQL, không quét event). Cột: token tính budget (02 §14.2), token thô từng loại (input, output, cache đọc, cache ghi), chi phí `costUsdEstimate` (F06 R4; provider không báo → "—", tổng chỉ cộng phần có số và ghi rõ "chưa gồm N lượt không có chi phí"). Thêm phần **Jev** từ bảng `decisions`: số lần gọi, token vào, tỉ lệ `jev` / `human` / `default` / `memo` theo điểm quyết định, độ trễ p50/p95. Thêm cột **Memory** (`usage.memory`, F15 R47–R48): token chèn và token agent đọc (ước lượng, có nhãn "ước lượng"), token consolidator và Jev `memory.*` (chính xác), % trên tổng token tính budget.
 - R8. Lọc Audit theo `decision_*` → mở được thẻ quyết định (F03 R11) kèm state đã gửi (đã che secret).
@@ -46,15 +46,16 @@ Biết ai (người / agent / hệ thống) đã làm gì, khi nào, trong sessi
 
 ## 5. Giao diện
 ```
-┌ Audit ─────────────────────────────────────────────────────────────┐
-│ Project [tất cả▾] Loại [policy_override▾] Actor [▾] 01/12–08/12    │
-│ [Xác minh chuỗi ✓ ok]  [Xuất JSONL]  [Báo cáo usage]               │
-├────────────────────────────────────────────────────────────────────┤
-│ 08/12 10:21  user  policy_override  #42 Sửa lỗi ABC-123            │
-│              lý do: "cần sửa workflow CI theo ticket 123"          │
-│ 07/12 16:02  user  policy_override  #37 …                          │
-│                                         [Tải thêm]                 │
-└────────────────────────────────────────────────────────────────────┘
+┌ Audit ───────────────┬─────────────────────────────────────────────────────────────┐
+│ Danh sách event      │ Audit                    [Xác minh chuỗi ✓ ok] [Xuất JSONL] │
+│ Báo cáo usage        ├─────────────────────────────────────────────────────────────┤
+│                      │ 08/12 10:21  user  policy_override  #42 Sửa lỗi ABC-123     │
+│ Project  [tất cả▾]   │              lý do: "cần sửa workflow CI theo ticket 123"   │
+│ Session  [▾]         │ 07/12 16:02  user  policy_override  #37 …                   │
+│ Loại [policy_overr▾] │                                         [Tải thêm]          │
+│ Actor    [▾]         │                                                             │
+│ Từ 01/12  Đến 08/12  │                                                             │
+└──────────────────────┴─────────────────────────────────────────────────────────────┘
 ```
 
 ## 6. Dữ liệu và API
