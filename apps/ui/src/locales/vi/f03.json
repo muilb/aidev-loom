@@ -78,6 +78,7 @@
     }
   },
   "header": {
+    "details": "Chi tiết",
     "more": "Thao tác khác",
     "label": "Thông tin session",
     "rename": "Đổi tên",
@@ -111,6 +112,7 @@
       "confirm": "Huỷ session"
     },
     "git": {
+      "branch": "Branch",
       "copyBranch": "Bấm để chép tên branch",
       "copyBranchLabel": "Chép branch {{branch}}",
       "copied": "Đã chép tên branch.",

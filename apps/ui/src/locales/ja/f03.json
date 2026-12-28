@@ -78,6 +78,7 @@
     }
   },
   "header": {
+    "details": "詳細",
     "more": "その他の操作",
     "label": "セッション情報",
     "rename": "名前を変更",
@@ -111,6 +112,7 @@
       "confirm": "セッションをキャンセル"
     },
     "git": {
+      "branch": "ブランチ",
       "copyBranch": "クリックしてブランチ名をコピー",
       "copyBranchLabel": "ブランチ {{branch}} をコピー",
       "copied": "ブランチ名をコピーしました。",
