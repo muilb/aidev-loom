@@ -1,5 +1,8 @@
 // @vitest-environment jsdom
 import { TRANSCRIPT_PAGE_MAX, type AgentErrorCode, type Id, type TranscriptEntry } from '@aidev/contracts';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { act, cleanup, screen, waitFor, within } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
@@ -160,6 +163,42 @@ describe('tab Hội thoại (T-03-02)', () => {
     act(() => engine.emit(`session:${S1}`, [{ type: 'transcript', entries: fakeTurn(S1, 2) }]));
     await Promise.resolve();
     expect(screen.queryByText('Xong lượt 2.')).toBeNull();
+  });
+
+  // jsdom không có layout: kiểm các quy tắc quyết định bề rộng; số đo trên trình duyệt thật ghi ở PR T-03-33.
+  it('AC-03-27: khung ≤ --w-content ở giữa, đoạn văn và tin người dùng cùng mép phải, code và bảng dùng hết khung', () => {
+    const css = readFileSync(resolve(fileURLToPath(import.meta.url), '../transcript.css'), 'utf8').replace(/\/\*[^]*?\*\//g, '');
+    /** Khai báo của mọi quy tắc có đúng danh sách selector này, bỏ khoảng trắng thừa. */
+    const rule = (selector: string) =>
+      [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)]
+        .filter((m) => m[1]?.replace(/\s+/g, ' ').trim() === selector)
+        .map((m) => m[2]?.replace(/\s+/g, ' ').trim())
+        .join(' ');
+    expect(rule('.tr-scroll > *')).toBe('max-width: var(--w-content); margin-inline: auto; container-type: inline-size;');
+    expect(rule('.tr-tab > :not(.tr-scroll)')).toContain('max-width: calc(var(--w-content) + 2 * var(--space-3)); margin-inline: auto;');
+    expect(rule('.tr-user, .md')).toBe('--tr-spare: max(0px, 100cqi - var(--w-prose)); margin-inline-end: var(--tr-spare);');
+    expect(rule('.tr-user')).toContain('width: fit-content; margin-inline-start: auto;');
+    expect(rule('.md pre, .md table')).toBe('margin-inline-end: calc(-1 * var(--tr-spare));');
+    expect(rule('.tr-tool-detail pre, .md pre')).toMatch(/overflow: auto;.*white-space: pre;/);
+  });
+
+  it.each([
+    ['vi', 'Khối code', 'Đầu vào', 'Kết quả'],
+    ['ja', 'コードブロック', null, null],
+  ] as const)('AC-03-27: khối code trong tin và trong tool focus được bằng bàn phím, có nhãn (%s)', async (lng, code, input, result) => {
+    const engine = createFakeEngine();
+    const items: TranscriptEntry['item'][] = [
+      { type: 'text', text: '```ts\nconst dai = 1;\n```' },
+      { type: 'tool_call', id: 'a', name: 'Bash', input: { command: 'npm test' } },
+      { type: 'tool_result', id: 'a', ok: true, summary: 'xong' },
+    ];
+    registerFakeTranscript(engine, new Map([[S1, items.map((x, i) => entry(S1, i + 1, x))]]));
+    renderWithEngine(<ConversationTab sessionId={S1} />, { engine, lng });
+    const block = await screen.findByRole('group', { name: code });
+    expect([block.tagName, block.tabIndex, block.textContent]).toEqual(['PRE', 0, 'const dai = 1;\n']);
+    if (input === null) return;
+    await userEvent.click(screen.getByRole('button', { name: /Bash/ }));
+    for (const name of [input, result]) expect(screen.getByRole('group', { name })).toHaveProperty('tabIndex', 0);
   });
 
   it('NFR-10: tiếng Nhật, không còn chuỗi tiếng Việt của khung', async () => {
