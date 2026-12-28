@@ -87,7 +87,7 @@ describe('Tab Memory của project (T-12-33)', () => {
     expect(shown(level)).toEqual(['deep', 'theo .aidev/memory.yaml']);
     await env.user.click(save(env.panel));
     await waitFor(() => expect(shown(group(env.panel, 'Mức'))).toEqual(['deep', 'ghi đè trên máy']));
-    expect((await within(card(env.panel, 'Cấu hình memory')).findByRole('status')).textContent).toBe('Đã lưu — áp dụng cho session mới.');
+    expect(within(card(env.panel, 'Cấu hình memory')).getByRole('status').textContent).toBe('Đã lưu — áp dụng cho session mới.');
     expect(env.inputs('memory.config').length).toBeGreaterThan(reads);
     await env.user.click(within(group(env.panel, 'Mức')).getByRole('button', { name: 'Bỏ ghi đè (theo .aidev/memory.yaml)' }));
     await waitFor(() => expect(shown(group(env.panel, 'Mức'))).toEqual(['lean', 'theo .aidev/memory.yaml']));
@@ -170,7 +170,8 @@ describe('Tab Memory của project (T-12-33)', () => {
     const level = await findGroup(broken.panel, 'Mức');
     await broken.user.selectOptions(within(level).getByRole('combobox'), 'deep');
     await broken.user.click(save(broken.panel));
-    expect((await within(broken.panel).findByRole('alert')).textContent).toBe('Không thực hiện được (mã internal).');
+    await waitFor(() => expect(within(card(broken.panel, 'Cấu hình memory')).getByRole('status').textContent).toBe('Không thực hiện được (mã internal).'));
+    expect(within(broken.panel).queryByRole('alert')).toBeNull();
   });
 
   it('F15 R1: file lõi > 8 KB (MEMORY_CORE_WARN_BYTES) → cảnh báo; đúng 8 KB không cảnh báo; bytes null = không phải file thường; không có file', async () => {

@@ -157,11 +157,11 @@ function ConfigForm({ projectId, cfg, team, teamError }: LoadedProps) {
         )}
         <SaveBar changes={form.changes} saving={form.pending} onUndo={form.undo}>
           {form.error && !atField ? (
-            <span className="pj-error" role="alert">
+            <span className="pj-error">
               {t('projects.saveError', { code: form.error.code })}
             </span>
           ) : form.saved ? (
-            <span className="sh-hint" role="status">
+            <span className="sh-hint">
               {t('projects.savedForNew')}
             </span>
           ) : null}
