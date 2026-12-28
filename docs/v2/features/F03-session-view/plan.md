@@ -146,3 +146,21 @@ Trần lõi 6 000 dòng cố định (ADR-014 §1); 110 dòng lõi của F03 đ�
   memory (T-15-06; T-15-18 kiểm 0 request từ memory). **Owner chốt 2026-12-15:** Phase 2 kiểm phần không cần Jev (mục
   engine + mục tự đọc, khớp `memory_usage`, T-03-24); phần "1 Jev" dời sang Phase 3 cùng các điểm `memory.*` của F14. Dòng
   "Theo phase" ở §7 của spec F03 đã sửa theo (AC-03-13 một phần ở Phase 2, đủ ở Phase 3).
+
+## Phase 3 — giao diện theo issue #447 (draft, chờ Owner duyệt)
+
+Thứ tự, component dùng chung, test và rủi ro: [plan F16, phần Phase 3](../F16-app-shell/plan.md#phase-3--giao-diện-theo-issue-447-draft-chờ-owner-duyệt). Phần riêng của F03:
+
+- **C1 (T-03-32), AC-03-25, 26 — cột duyệt và thanh.** `SessionView.tsx` đặt `NeedYou` cạnh `.sv-body` thay vì giữa `StepStrip` và
+  các tab. Khung chính của session có `container-type: inline-size`; từ 1 100 px là cột 380 px, hẹp hơn là thanh. Một cây DOM cho
+  cả hai dạng, nên chữ nhận xét còn khi đổi mốc. Thanh dùng `ConcernLine` của B và dòng base (`BaseLine` đã có). Bung thanh là
+  state của `NeedYou`, không phụ thuộc bề rộng. Thẻ `input` và thẻ quyết định trên thanh chỉ có nút "Trả lời…".
+- **C2 (T-03-33), AC-03-27 — bề rộng hội thoại.** Chỉ sửa `transcript.css` và `ConversationTab`: khung `--w-content`, căn giữa
+  phần còn lại bên trái cột duyệt; đoạn văn `--w-prose`; tin người dùng căn theo mép phải đoạn văn; khối code cuộn ngang, có
+  `tabIndex=0` và nhãn để cuộn bằng bàn phím. Chat dùng lại `ConversationTab` nên không sửa riêng `ChatView`.
+- **D (T-03-34), AC-03-28; R1d — header, menu "⋯", dải bước.** `SessionHeader` thành hai dòng, dòng thứ ba chỉ khi `GitLine`
+  có cảnh báo (sau bước `git.pr`). Menu "⋯" dùng lại `SessionMenu` / `sessionMenuActions` của cây (đã có mục mở cửa sổ mới),
+  thêm mục riêng của header nếu thiếu. "Chi tiết" chứa phần còn lại của R1, R1c, R11, tiêu đề và branch đầy đủ, step type của
+  từng bước. `StepStrip` gọn một dòng, bước bỏ qua gom cuối sau nhãn "bỏ qua:". Test phải sửa: `header/header-full.test.tsx`,
+  `screens/sessions/screen.test.tsx`, `test/shell/session-window.test.tsx`; mask của ảnh `e2e/session-view.e2e.ts`.
+- Không đổi contracts hay engine.

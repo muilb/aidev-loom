@@ -24,3 +24,11 @@
 
 Mọi AC Phase 2 của F09 (AC-09-01 … AC-09-13, toàn bộ §7) có ít nhất một task ở bảng trên; INV-10 có task với test tên
 chứa ID (T-09-03, T-09-05, T-09-10). Task lõi: T-09-02 (≈ 180 dòng); `service-review`: T-09-03, T-09-04, T-09-05 (ADR-014).
+
+## Phase 3 — giao diện theo issue #447 (draft, chờ Owner duyệt)
+
+Plan: [plan F16, phần Phase 3](../F16-app-shell/plan.md#phase-3--giao-diện-theo-issue-447-draft-chờ-owner-duyệt) (thứ tự, component dùng chung) và phần Phase 3 của [plan.md](plan.md). Mỗi task một PR dưới 400 dòng. Luồng và môi trường chưa xếp; chưa làm code cho tới khi demo Phase 2 đạt, `int/p2-2a` đã vào `main` và Owner giao.
+
+| Task | Mô tả | AC / INV | Phụ thuộc | Luồng | Môi trường | Mức | Trạng thái |
+|---|---|---|---|---|---|---|---|
+| T-09-18 | **B.** Kiểu nút Duyệt và dòng lý do (R15), kết quả check trên thẻ (R16): hàm thuần `approvalConcerns()` thay `latestCheckResults` (`components/approval/model.ts`): lấy step run mới nhất của từng bước `check` từ `session.steps`, kết quả theo `stepRunId`; `checkedSha` ≠ `headSha` → trượt, không ✓, ghi hai commit; vấn đề = check trượt (kể cả `on_fail: continue`), vi phạm policy, finding `critical` / `major` `open` / `reopened`; Jev, base không tính (INV-15). `ConcernLine` (`blocks.tsx`) bấm lý do → `openFromCard`. Duyệt dùng `.sh-btn-primary` (thêm vào `controls.css`) khi không có vấn đề; không hộp xác nhận, phím `A` như cũ | AC-09-14, AC-09-15, AC-09-16, AC-09-17, INV-15 | — | — | — | 1 | todo |
