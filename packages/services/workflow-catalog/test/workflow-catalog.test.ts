@@ -6,7 +6,7 @@ import {
   canonicalJson, loadCatalog, registerWorkflowCatalogHandlers, resolveWorkflowAgents, stepChain, workflowBudget, workflowHash, workflowRoleIssues,
   type WorkflowFile,
 } from '../src/index.ts';
-import type { Workflow } from '@aidev/contracts';
+import { DECIDE_LIMITS, type Workflow } from '@aidev/contracts';
 import { registerRolesHandlers } from '@aidev/service-agents';
 
 // Dữ liệu giả (workflows/chat.yaml là của luồng A, T-04-10).
@@ -108,6 +108,7 @@ describe('bước decide lúc nạp (F14 R17, AC-14-09)', () => {
     ['on_uncertain lạ', { on_uncertain: 'skip' }, ['on_uncertain']],
     ['nhãn sai dạng', { question: { ...question, options: { Bug: null, docs: null } } }, ['question.options.Bug']],
     ['nhiều lỗi', { threshold: 0.5, question: { ...question, instructions: '' } }, ['question.instructions', 'threshold']],
+    ['state có biến nhưng template dài hơn 64 KiB (F14 R10, T-14-18)', { state: `{{session.request}}${'x'.repeat(DECIDE_LIMITS.maxStateTemplate)}` }, ['state']],
     // Render luôn ra chuỗi nên trường số / object viết bằng template không bao giờ chạy được.
     ['threshold là template', { threshold: '{{params.d}}' }, ['threshold']],
     ['question là template', { question: '{{params.d}}' }, ['question']],
