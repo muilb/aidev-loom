@@ -80,7 +80,7 @@ describe('Bước decide trên dải bước (F03 R11, T-03-17)', () => {
     setup({ steps: [triage(), triage({ stepId: 'risk', decision: { label: 'needs-review', probability: null } }), triage({ stepId: 'wait', state: 'running', decision: null })] });
     expect((await step('triage')).textContent).toBe('✓qua: triage decide→ Kết quả: feature 0.86');
     expect((await step('risk')).textContent).toBe('✓qua: risk decide→ Kết quả: needs-review');
-    expect((await step('wait')).textContent).toBe('▶đang chạy: waitdecide');
+    expect((await step('wait')).textContent).toBe('▶đang chạy: wait decide');
   });
 
   it('AC-03-09: bấm bước → thẻ có kết quả, xác suất, ngưỡng, nguồn, model, độ trễ đúng như bản ghi; bấm lại → đóng', async () => {
