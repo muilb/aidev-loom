@@ -67,7 +67,7 @@ Số rule giữ nguyên (không đánh lại) vì F01, F10, F16 tham chiếu t�
 
 - R24. Mở màn Projects từ thanh icon, từ `⚙` / ⚠ trên thư mục project trong cây (F01 R3b) hoặc từ thanh trạng thái (F16 R7) → mở đúng project và đúng tab liên quan.
 - R25. **Bản nháp khi đổi chỗ xem** (màn Projects và Settings, các nhóm lưu bằng nút "Lưu", §5): đổi tab, đổi project hoặc qua màn khác khi còn thay đổi chưa lưu → giữ bản nháp, không hỏi; tab có thay đổi mang dấu "chưa lưu". Quay lại → đúng nội dung đang sửa.
-  - Chỉ hỏi khi bản nháp sắp mất thật: đóng hẳn cửa sổ đang giữ bản nháp, thoát app, hoặc gỡ project đó. Cửa sổ chỉ ẩn đi hay app thu xuống khay (F16 R17) → bản nháp còn, không hỏi. Tắt máy (F16 R19) → không hỏi, bản nháp mất. Hộp hỏi có "Bỏ thay đổi" và "Ở lại".
+  - Chỉ hỏi khi bản nháp sắp mất thật: đóng hẳn cửa sổ đang giữ bản nháp, thoát app, hoặc gỡ project đó. Cửa sổ chỉ ẩn đi hay app thu xuống khay (F16 R17) → bản nháp còn, không hỏi. Tắt máy (F16 R19) → không hỏi, bản nháp mất. Hộp hỏi có "Bỏ thay đổi" và "Ở lại". Thoát app khi còn cả session đang chạy → hỏi về bản nháp trước, rồi tới hộp của F16 R18.
   - Bản nháp chỉ nằm trong bộ nhớ của cửa sổ, không ghi ra đĩa.
 
 ### 4.2 Settings › Agent và provider
