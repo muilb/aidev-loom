@@ -132,12 +132,12 @@ test('F12 R25 (T-16-48): đóng cửa sổ project còn bản nháp → hỏi; �
 
     // Hộp gỡ ở cửa sổ chính biết bản nháp của cửa sổ kia.
     await icon(win, 'projects').click();
-    await win.getByRole('button', { name: /^web-shop/ }).click();
+    await win.locator('.pj-item-main', { hasText: 'web-shop' }).click();
     const warning = win.getByText('Cửa sổ riêng của project này còn thay đổi chưa lưu.');
     await win.getByRole('button', { name: 'Gỡ khỏi app' }).click();
     await expect(warning).toBeVisible();
     await win.screenshot({ path: test.info().outputPath('go-project.png') });
-    await win.getByRole('button', { name: 'Huỷ', exact: true }).click();
+    await win.getByRole('group', { name: 'Gỡ khỏi app' }).getByRole('button', { name: 'Huỷ' }).click();
 
     // Còn session chạy nên cả hai cửa sổ xuống khay; cửa sổ chính lên lại thì cửa sổ project vẫn ẩn, không bị đóng, không hỏi.
     await expect.poll(() => app.evaluate(() => (globalThis as unknown as G).__aidevE2E.slotsPushes())).toBeGreaterThan(0);
