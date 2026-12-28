@@ -56,6 +56,14 @@ describe('T-16-50: nền chung cho mọi màn', () => {
     expect(css).toMatch(/@container main \(min-width: 1200px\) \{\s*\.sh-two-col \{/);
   });
 
+  it('AC-16-28 (một phần): Settings căn giữa cả màn theo khung hai cột; không còn bề rộng viết cứng ở cột', () => {
+    const css = read('screens/settings/settings.css');
+    expect(rule(css, '.st-screen').join()).toMatch(/max-width:\s*var\(--w-two-col\);\s*margin-inline:\s*auto;/);
+    expect(rule(css, '.st-form').join()).toMatch(/min-width:\s*0;/);
+    expect(rule(css, '.st-form > .sh-two-col').join()).toMatch(/width:\s*100%;/);
+    expect(css.match(/max-width:\s*\d+px/g)).toBeNull();
+  });
+
   it('nút chính khi tắt giữ màu chữ trên nền nhấn (không bị `.sh-btn:disabled` đổi sang chữ mờ)', () => {
     const css = read('theme/controls.css');
     expect(rule(css, '.sh-btn-primary:disabled').join()).toMatch(/color:\s*var\(--accent-fg\);/);

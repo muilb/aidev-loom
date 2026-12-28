@@ -6,6 +6,7 @@ import { useId, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { toApiError } from '../../engine/transport.ts';
 import { THEME_MODES } from '../../theme/tokens.ts';
+import { Columns } from './Columns.tsx';
 import { DataCleanupSection } from './DataCleanupSection.tsx';
 import { applyGeneralSettings, applyThemeMode } from './apply.ts';
 import { useUpdateSettings } from './hooks.ts';
@@ -57,55 +58,59 @@ export function GeneralSettings({ general, retention }: Pick<AppSettings, 'gener
   }
 
   return (
-    <div className="st-form">
-      <RadioGroup
-        legend={t('settings.general.language')}
-        name={`${ids}-language`}
-        value={general.language}
-        // Tên ngôn ngữ luôn viết bằng chính ngôn ngữ đó (người không đọc được ngôn ngữ hiện tại vẫn tìm ra).
-        options={LOCALES.map((l) => ({ value: l, label: t(`settings.general.languageName.${l}`), lang: l }))}
-        onChange={(language) => {
-          void applyGeneralSettings(i18n, { language, theme: general.theme });
-          save({ language });
-        }}
-        hint={t('settings.general.languageHint')}
-      />
-      <RadioGroup
-        legend={t('settings.general.theme')}
-        name={`${ids}-theme`}
-        value={general.theme}
-        options={THEME_MODES.map((m) => ({ value: m, label: t(`settings.general.themeMode.${m}`) }))}
-        onChange={(theme) => {
-          applyThemeMode(theme);
-          save({ theme });
-        }}
-      />
-      <fieldset className="st-group">
-        <legend>{t('settings.general.window')}</legend>
-        <label className="st-option">
-          <input type="checkbox" checked={general.notifications} onChange={(e) => save({ notifications: e.target.checked })} />
-          {t('settings.general.notifications')}
-        </label>
-        <label className="st-option">
-          <input type="checkbox" checked={general.iconLabels} onChange={(e) => save({ iconLabels: e.target.checked })} />
-          {t('settings.general.iconLabels')}
-        </label>
-      </fieldset>
-      <RadioGroup
-        legend={t('settings.general.closeAction')}
-        name={`${ids}-close`}
-        value={general.closeAction}
-        options={(['tray', 'quit'] as const).map((v) => ({ value: v, label: t(`settings.general.closeActionValue.${v}`) }))}
-        onChange={(closeAction) => save({ closeAction })}
-      />
-      <p className="st-status" role="status" aria-live="polite">
-        {update.isError
-          ? t('settings.saveError', { code: toApiError(update.error).code })
-          : update.isSuccess
-            ? t('settings.saved')
-            : ''}
-      </p>
-      <DataCleanupSection retention={retention ?? DEFAULT_RETENTION_SETTINGS} />
-    </div>
+    <Columns
+      left={
+        <>
+          <RadioGroup
+            legend={t('settings.general.language')}
+            name={`${ids}-language`}
+            value={general.language}
+            // Tên ngôn ngữ luôn viết bằng chính ngôn ngữ đó (người không đọc được ngôn ngữ hiện tại vẫn tìm ra).
+            options={LOCALES.map((l) => ({ value: l, label: t(`settings.general.languageName.${l}`), lang: l }))}
+            onChange={(language) => {
+              void applyGeneralSettings(i18n, { language, theme: general.theme });
+              save({ language });
+            }}
+            hint={t('settings.general.languageHint')}
+          />
+          <RadioGroup
+            legend={t('settings.general.theme')}
+            name={`${ids}-theme`}
+            value={general.theme}
+            options={THEME_MODES.map((m) => ({ value: m, label: t(`settings.general.themeMode.${m}`) }))}
+            onChange={(theme) => {
+              applyThemeMode(theme);
+              save({ theme });
+            }}
+          />
+          <fieldset className="st-group">
+            <legend>{t('settings.general.window')}</legend>
+            <label className="st-option">
+              <input type="checkbox" checked={general.notifications} onChange={(e) => save({ notifications: e.target.checked })} />
+              {t('settings.general.notifications')}
+            </label>
+            <label className="st-option">
+              <input type="checkbox" checked={general.iconLabels} onChange={(e) => save({ iconLabels: e.target.checked })} />
+              {t('settings.general.iconLabels')}
+            </label>
+          </fieldset>
+          <RadioGroup
+            legend={t('settings.general.closeAction')}
+            name={`${ids}-close`}
+            value={general.closeAction}
+            options={(['tray', 'quit'] as const).map((v) => ({ value: v, label: t(`settings.general.closeActionValue.${v}`) }))}
+            onChange={(closeAction) => save({ closeAction })}
+          />
+          <p className="st-status" role="status" aria-live="polite">
+            {update.isError
+              ? t('settings.saveError', { code: toApiError(update.error).code })
+              : update.isSuccess
+                ? t('settings.saved')
+                : ''}
+          </p>
+        </>
+      }
+      right={<DataCleanupSection retention={retention ?? DEFAULT_RETENTION_SETTINGS} />}
+    />
   );
 }

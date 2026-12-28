@@ -1,4 +1,11 @@
 /* Màn Settings (F12 §5). Màu chỉ từ CSS variables. */
+
+/* Cả màn căn giữa theo bề rộng tối đa của khung hai cột (R31), nên tiêu đề và mọi nhóm cùng một mép trái. */
+.st-screen {
+  max-width: var(--w-two-col);
+  margin-inline: auto;
+}
+
 .st-title {
   margin: 0 0 var(--space-3);
 }
@@ -62,7 +69,29 @@
   display: flex;
   flex-direction: column;
   gap: var(--space-3);
-  max-width: 640px;
+  /* Ô lưới không giãn theo nội dung dài, để thẻ không tràn khỏi cột. */
+  min-width: 0;
+}
+
+/* Nút đứng riêng ("Thêm vai trò") rộng theo chữ, không giãn hết cột. */
+.st-form > button {
+  align-self: flex-start;
+}
+
+/* Nhóm Jev có dòng giới thiệu ở trên nên khung hai cột nằm trong flex: không cho lề `auto` co khung lại. */
+.st-form > .sh-two-col {
+  width: 100%;
+}
+
+/* Trong cột rộng vẫn giới hạn theo loại nội dung (R31). */
+.st-form p {
+  max-width: var(--w-prose);
+}
+
+.st-form .st-option,
+.st-form .st-number,
+.st-form .st-numbers {
+  max-width: var(--w-row);
 }
 
 .st-group {
@@ -73,6 +102,8 @@
   display: flex;
   flex-direction: column;
   gap: var(--space-1);
+  /* fieldset mặc định không hẹp hơn nội dung. */
+  min-width: 0;
 }
 
 .st-option {
@@ -96,10 +127,6 @@
 .st-screen :focus-visible {
   outline: 2px solid var(--focus);
   outline-offset: 2px;
-}
-
-.st-wide {
-  max-width: 960px;
 }
 
 .st-providers {
@@ -202,7 +229,7 @@
 }
 
 .st-number input {
-  inline-size: 14ch;
+  inline-size: var(--w-number);
 }
 
 .st-numbers {
