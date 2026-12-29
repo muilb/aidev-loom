@@ -32,13 +32,14 @@ export function toColumns(cards: readonly BoardCard[]): Columns {
   return out;
 }
 
-/** Hai đích không cần nhập gì thêm. Bắt đầu, trả lại, review có nút riêng trên thẻ (T-17-23). */
-export type MoveTarget = 'ready' | 'cancelled';
+/** Các đích không cần nhập gì thêm. Bắt đầu, trả lại, cần sửa có nút riêng trên thẻ (T-17-23). */
+export type MoveTarget = 'ready' | 'done' | 'cancelled';
 
-export function moveTargets(card: Card, hasOpenSprint: boolean): { to: MoveTarget; result: MoveResult }[] {
-  // Hai đích này thành viên nào cũng làm được, nên không cần biết mình là ai. Hỏi xác nhận huỷ là việc của hộp thoại.
-  const check = (to: MoveTarget) => ({ to, result: checkMove(card, to, '', { hasOpenSprint, confirmed: true }) });
-  const direct = card.state === 'backlog' ? [check('ready')] : [];
+/** `me`: mình trên trạm; chưa biết thì không có đích "Xong", vì người phụ trách không tự xác nhận được (R21). */
+export function moveTargets(card: Card, hasOpenSprint: boolean, me: string | null = null): { to: MoveTarget; result: MoveResult }[] {
+  // Hỏi xác nhận là việc của hộp thoại.
+  const check = (to: MoveTarget) => ({ to, result: checkMove(card, to, me ?? '', { hasOpenSprint, confirmed: true }) });
+  const direct = card.state === 'backlog' ? [check('ready')] : me !== null ? [check('done')] : [];
   return [...direct, check('cancelled')].filter(({ result }) => result.ok || result.refusal === 'not_ready');
 }
 
@@ -51,12 +52,23 @@ export function afterIdBefore(column: readonly BoardCard[], cardId: string, targ
   return at < 0 ? undefined : (ids[at - 1] ?? null);
 }
 
-/** Chuyển lên / xuống một chỗ trong phần đang thấy; `undefined` = đã ở đầu hoặc cuối. */
-export function stepAfterId(column: readonly BoardCard[], shown: readonly BoardCard[], cardId: string, step: 'up' | 'down'): string | null | undefined {
-  const at = shown.findIndex((c) => c.card.id === cardId);
-  const next = shown[step === 'up' ? at - 1 : at + 1];
-  if (at < 0 || !next) return undefined;
-  return step === 'up' ? afterIdBefore(column, cardId, next.card.id) : next.card.id;
+/** Chỗ mới (`afterId`) khi chuyển lên / xuống một chỗ; `undefined` = đã ở đầu hoặc cuối phần đang thấy. */
+export interface Steps {
+  up: string | null | undefined;
+  down: string | null | undefined;
+}
+
+/** `Steps` của mọi thẻ đang thấy trong một cột. Tính một lượt cho cả cột: dò riêng từng thẻ thì cột 5 000 thẻ mất hơn nửa giây. */
+export function columnSteps(column: readonly BoardCard[], shown: readonly BoardCard[]): Map<string, Steps> {
+  const ids = column.map((c) => c.card.id);
+  const at = new Map(ids.map((id, i) => [id, i]));
+  const seen = shown.map((c) => c.card.id);
+  return new Map(
+    seen.map((id, i) => {
+      const above = seen[i - 1];
+      return [id, { up: above === undefined ? undefined : (ids[(at.get(above) ?? 0) - 1] ?? null), down: seen[i + 1] }];
+    }),
+  );
 }
 
 /** Người sẽ review thẻ (R21: ai cũng được, trừ người phụ trách). Còn đúng một người thì nêu tên, nhiều người thì chưa biết là ai. */

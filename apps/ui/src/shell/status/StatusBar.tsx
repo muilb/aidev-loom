@@ -47,7 +47,7 @@ function ProjectLabel({ project, warn, now }: { project: Project; warn: boolean;
     <>
       {project.name}
       {project.baseBranch ? ` · ${project.baseBranch} ` : ' · '}
-      {project.lastFetchAt ? relativeAgo(project.lastFetchAt, now, i18n.language) : t('statusBar.neverFetched')}
+      {project.lastFetchAt ? <span data-volatile>{relativeAgo(project.lastFetchAt, now, i18n.language)}</span> : t('statusBar.neverFetched')}
       {warn ? <WarnMark label={t('statusBar.projectWarning')} /> : null}
     </>
   );

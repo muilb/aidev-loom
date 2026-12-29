@@ -90,6 +90,8 @@ export function cardHandlers(s: Store, { move, write }: Writer) {
     'board.card.release': (i) => {
       const row = move(i, 'ready', { reason: i.reason, lostContact: cardOf(i.projectId, i.cardId).claim?.lost === true });
       row.claim = null;
+      // Thẻ bị trả lại phải nhận lại (R11).
+      accepted.delete(i.cardId);
       return ok;
     },
     'board.card.setPrLink': ({ projectId, cardId, prUrl }) => {

@@ -8,6 +8,6 @@ export function useBlockedText(): (reason: string) => string {
   return (reason) => {
     const known = SESSION_FAIL_REASONS.find((r) => r === reason);
     if (known) return t(`f03:failReason.${known}`);
-    return reason === 'cancelled' ? t('card.sessionCancelled') : visibleCode(reason);
+    return reason === 'cancelled' || reason === 'report_invalid' ? t(`card.blockedBy.${reason}`) : visibleCode(reason);
   };
 }

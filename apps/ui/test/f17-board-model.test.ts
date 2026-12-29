@@ -1,7 +1,7 @@
 // Hàm thuần của màn Bảng việc (T-17-19): chia cột, đích chuyển, chỗ đứng mới trong cột.
 import { describe, expect, it } from 'vitest';
 import { fakeCard, fakeId } from '../src/screens/board/fake-data.ts';
-import { afterIdBefore, moveTargets, soleReviewer, stepAfterId, toColumns } from '../src/screens/board/model.ts';
+import { afterIdBefore, columnSteps, moveTargets, soleReviewer, toColumns } from '../src/screens/board/model.ts';
 
 const id = (n: number) => fakeId('C', n);
 const column = [1, 2, 3, 4].map((n) => fakeCard(n));
@@ -42,9 +42,23 @@ describe('model của bảng việc', () => {
 
   it('lên / xuống tính theo thẻ đang thấy, thẻ bị lọc ẩn giữ chỗ', () => {
     const shown = column.filter((c) => c.card.number !== 2);
-    expect(stepAfterId(column, shown, id(3), 'up')).toBeNull();
-    expect(stepAfterId(column, shown, id(1), 'down')).toBe(id(3));
-    expect(stepAfterId(column, shown, id(1), 'up')).toBeUndefined();
-    expect(stepAfterId(column, shown, id(4), 'down')).toBeUndefined();
+    expect([...columnSteps(column, shown)]).toEqual([
+      [id(1), { up: undefined, down: id(3) }],
+      [id(3), { up: null, down: id(4) }],
+      [id(4), { up: id(2), down: undefined }],
+    ]);
+  });
+
+  it('5 000 thẻ: mỗi thẻ chỉ được đọc vài lần, không dò lại cả cột cho từng thẻ', () => {
+    let reads = 0;
+    const big = Array.from({ length: 5000 }, (_, i) => {
+      const row = fakeCard(i + 1);
+      return { claim: null, get card() {
+        reads++;
+        return row.card;
+      } };
+    });
+    expect(columnSteps(big, big).get(id(3000))).toEqual({ up: id(2998), down: id(3001) });
+    expect(reads).toBeLessThanOrEqual(3 * big.length);
   });
 });

@@ -24,13 +24,15 @@ export interface BoardCardItemProps {
   local: CardLocal | undefined;
   opened: boolean;
   hasOpenSprint: boolean;
+  /** Mình trên trạm. */
+  me: string | null;
   up: string | null | undefined;
   down: string | null | undefined;
   readOnly: boolean;
   actions: CardActions;
 }
 
-export const BoardCardItem = memo(function BoardCardItem({ row, code, hasOpenSprint, up, down, readOnly, actions, ...shown }: BoardCardItemProps) {
+export const BoardCardItem = memo(function BoardCardItem({ row, code, hasOpenSprint, me, up, down, readOnly, actions, ...shown }: BoardCardItemProps) {
   const drag = {
     onDragStart: (e: DragEvent) => {
       e.dataTransfer.effectAllowed = 'move';
@@ -50,6 +52,7 @@ export const BoardCardItem = memo(function BoardCardItem({ row, code, hasOpenSpr
           card={row.card}
           code={code}
           hasOpenSprint={hasOpenSprint}
+          me={me}
           steps={{ up, down }}
           disabled={readOnly}
           onMove={(to) => actions.moveTo(row, to)}

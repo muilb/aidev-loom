@@ -10,6 +10,7 @@ export interface MoveMenuProps {
   /** Số việc, ví dụ `WS-12`. */
   code: string;
   hasOpenSprint: boolean;
+  me: string | null;
   /** `undefined` = đã ở đầu hoặc cuối cột. */
   steps: { up: string | null | undefined; down: string | null | undefined };
   disabled: boolean;
@@ -17,7 +18,7 @@ export interface MoveMenuProps {
   onReorder(afterId: string | null): void;
 }
 
-export function MoveMenu({ card, code, hasOpenSprint, steps, disabled, onMove, onReorder }: MoveMenuProps) {
+export function MoveMenu({ card, code, hasOpenSprint, me, steps, disabled, onMove, onReorder }: MoveMenuProps) {
   const { t } = useTranslation('f17');
   const gapsText = useGapsText();
   return (
@@ -30,7 +31,7 @@ export function MoveMenu({ card, code, hasOpenSprint, steps, disabled, onMove, o
       <DropdownMenu.Portal>
         <DropdownMenu.Content className="bd-menu" align="end">
           <DropdownMenu.Label className="sh-hint">{t('move.title')}</DropdownMenu.Label>
-          {moveTargets(card, hasOpenSprint).map(({ to, result }) => (
+          {moveTargets(card, hasOpenSprint, me).map(({ to, result }) => (
             <DropdownMenu.Item key={to} disabled={!result.ok} onSelect={() => onMove(to)}>
               {t(`move.${to}`)}
               {!result.ok && <div className="sh-hint">{gapsText(code, result.gaps)}</div>}

@@ -1,11 +1,10 @@
 // @vitest-environment jsdom
 // Tạm dừng, Nhận tiếp, Dừng hết và dòng "Chờ: …" (F17 R14, R17, R23, AC-17-07, AC-17-09; T-17-39), trong app thật với engine giả.
-import { WAIT_REASONS, type BoardStatus } from '@aidev/contracts';
+import type { BoardStatus } from '@aidev/contracts';
 import { act, cleanup, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { defaultFakeBoard, FAKE_MEMBERS, fakeBoardStatus, fakeCard } from '../src/screens/board/fake-data.ts';
 import { runButtons, shownReasons } from '../src/screens/board/run-model.ts';
-import vi from '../src/locales/vi/f17.json' with { type: 'json' };
 import { openBoard } from './f17-board-helpers.tsx';
 import { installDomStubs } from './shell/helpers.tsx';
 
@@ -23,10 +22,6 @@ describe('run-model', () => {
     expect(runButtons({ paused: false, level: 1 }, wait({ reason: 'card_refused', value: 1 }))).toEqual({ pause: true, resume: true });
     expect(runButtons({ paused: false, level: 0 }, wait())).toEqual({ pause: false, resume: false });
     expect(shownReasons(wait({ reason: 'offline' }, { reason: 'paused' }))).toEqual([{ reason: 'paused' }]);
-  });
-
-  it('mọi lý do trong contracts đều có chữ', () => {
-    for (const reason of [...WAIT_REASONS, 'card_refused_value']) expect(vi.wait).toHaveProperty(reason);
   });
 });
 

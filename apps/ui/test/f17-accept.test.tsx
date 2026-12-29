@@ -71,10 +71,10 @@ describe('màn nhận việc', () => {
   });
 
   it('thẻ bị chặn thì không chọn được và nói vì sao; làm lại từ base thì ghi rõ', async () => {
-    await openAccept([{}], { blocked: 'workflow_untrusted', fromBase: true });
+    await openAccept([{}], { blocked: 'workflow_untrusted', fromBase: true, fromBaseReason: 'commit_lost' });
     expect(pick(/WS-30/)).toMatchObject({ checked: false, disabled: true });
     expect(rowOf(/WS-30/).getByText(/workflow này chưa được tin cậy/)).toBeTruthy();
-    expect(rowOf(/WS-30/).getByText(/sẽ làm lại từ branch base/)).toBeTruthy();
+    expect(rowOf(/WS-30/).getByText(/không còn commit trong repo.*sẽ làm lại từ branch base/)).toBeTruthy();
   });
 
   it('AC-17-03: nhận xong chưa chạy gì; mở thẻ thấy nút Bắt đầu', async () => {
@@ -84,4 +84,17 @@ describe('màn nhận việc', () => {
     expect(await screen.findByRole('button', { name: 'Bắt đầu' })).toBeTruthy();
     expect(sent('board.card.start')).toEqual([]);
   });
+});
+
+it('AC-17-40: thẻ vừa bị trả lại → nút nhận đếm lại thẻ đó, và màn nhận có thẻ để nhận lần nữa', async () => {
+  const board = defaultFakeBoard();
+  const { fake, user, engine } = await openBoard({ board });
+  await user.click(button('Nhận các việc của tôi (1)'));
+  await user.click(await screen.findByRole('button', { name: 'Nhận 1 việc' }));
+  await waitFor(() => expect(button('Nhận các việc của tôi (0)')).toBeTruthy());
+  const at = () => ({ projectId: WEB, cardId: fakeId('C', 12), expectedRev: fake.handlers['board.get']({ projectId: WEB }).board?.cards.find((c) => c.card.id === fakeId('C', 12))?.card.rev ?? 0 });
+  await act(() => engine.call('board.card.start', at()));
+  await act(() => engine.call('board.card.release', { ...at(), reason: 'Chưa làm được' }));
+  await user.click(await screen.findByRole('button', { name: 'Nhận các việc của tôi (1)' }));
+  expect(await screen.findByRole('checkbox', { name: /WS-12/ })).toBeTruthy();
 });

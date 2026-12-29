@@ -1,5 +1,5 @@
 // Mở màn Bảng việc trong app thật với engine giả, dùng chung cho các test F17.
-import { DEFAULT_BOARD_SETTINGS, type ApiName, type BoardSnapshot } from '@aidev/contracts';
+import { DEFAULT_BOARD_SETTINGS, type ApiName, type BoardSnapshot, type UiSettingsPatch } from '@aidev/contracts';
 import { screen } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
 import { createDevEngine } from '../src/dev/fake-engine.ts';
@@ -12,12 +12,12 @@ import { renderShellApp } from './shell/helpers.tsx';
 
 export const WEB = FAKE_PROJECT_IDS.webShop;
 
-export async function openBoard({ board = defaultFakeBoard(), lng = 'vi' }: { board?: BoardSnapshot; lng?: 'vi' | 'ja' } = {}) {
+export async function openBoard({ board = defaultFakeBoard(), lng = 'vi', ui = {} }: { board?: BoardSnapshot; lng?: 'vi' | 'ja'; ui?: UiSettingsPatch } = {}) {
   const engine = createDevEngine();
   let paused = false;
   const fake = createFakeBoard({ boards: { [WEB]: board }, emit: (e) => engine.emit('board', e), onPaused: (on) => (paused = on) });
   for (const [name, handler] of Object.entries(fake.handlers)) engine.handle(name as 'board.get', handler as never);
-  await engine.call('settings.update', { ui: { selectedProjectId: WEB } });
+  await engine.call('settings.update', { ui: { selectedProjectId: WEB, ...ui } });
   const settings = await engine.call('settings.get', {});
   engine.handle('settings.get', () => ({ ...settings, board: { ...DEFAULT_BOARD_SETTINGS, ...settings.board, paused } }));
   await renderShellApp(lng, { engine });

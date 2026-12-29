@@ -95,9 +95,15 @@ describe('project riêng của màn (T-16-19)', () => {
     expect(t.bar()).toContain('api · ');
     expect(t.bar()).not.toContain('Chưa chọn project');
     await waitSave();
-    expect(t.ui()).toMatchObject({ selectedProjectId: null, lastScreen: 'board' });
+    expect(t.ui()).toMatchObject({ selectedProjectId: null, lastScreen: 'board', board: { projectId: API } });
     await t.user.click(screen.getByRole('button', { name: 'Memory' }));
     expect(t.bar()).toContain('Chưa chọn project');
+  });
+
+  it('AC-17-35: mở lại app thì màn Bảng việc giữ project đã chọn riêng', async () => {
+    const t = await open({ lastScreen: 'board', board: { projectId: API } });
+    expect(t.shown()).toBe(`${API}|own`);
+    await waitFor(() => expect(t.bar()).toContain('api · '));
   });
 
   it('F16 R5: đổi project đang chọn → màn đang theo thì đổi theo, màn đã chọn riêng thì giữ; mỗi màn một lựa chọn', async () => {

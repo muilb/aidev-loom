@@ -13,6 +13,10 @@
     "done": "完了",
     "cancelled": "取り消し済み"
   },
+  "fold": {
+    "hide": "「{{name}}」列を隠す（{{count}} 件）",
+    "show": "「{{name}}」列を表示（{{count}} 件）"
+  },
   "main": {
     "noProject": "タスクボードを表示するプロジェクトを選択してください。",
     "loadError": "タスクボードを読み込めませんでした（{{code}}）。",
@@ -43,7 +47,10 @@
     "size": "サイズ {{size}}",
     "assignee": "担当：{{name}}",
     "step": "「{{step}}」ステップを実行中",
-    "sessionCancelled": "セッションがキャンセルされました"
+    "blockedBy": {
+      "cancelled": "セッションがキャンセルされました",
+      "report_invalid": "セッションの進捗または結果が、ステーションの受け付ける形式ではないため送信できませんでした"
+    }
   },
   "move": {
     "menu": "{{card}} を移動",
@@ -52,7 +59,8 @@
     "cancelled": "タスクを取り消す…",
     "up": "1 つ上へ",
     "down": "1 つ下へ",
-    "done": "{{card}} を「{{column}}」に移動しました。",
+    "done": "完了を確認…",
+    "moved": "{{card}} を「{{column}}」に移動しました。",
     "cancelledDone": "{{card}} を取り消しました。",
     "reordered": "{{card}} の順序を変更しました。",
     "missing": "{{card}} はまだ「準備完了」にできません。不足：{{gaps}}。",
@@ -230,7 +238,10 @@
     "submit": "{{count}} 件を引き受ける",
     "back": "ボードに戻る",
     "changed": "この画面を開いた後に変更または追加されたタスクです。読み直してから選んでください。",
-    "fromBase": "この PC には前回の作業がないため、base ブランチからやり直します。",
+    "fromBase": {
+      "no_session": "この PC には前回の作業がないため、base ブランチからやり直します。",
+      "commit_lost": "前回の作業のコミットがリポジトリに残っていないか、worktree で実行されていないため、base ブランチからやり直します。"
+    },
     "refused": "{{count}} 件は変更されたため、引き受けていません。最新版を読んでから選び直してください。",
     "loadError": "引き受け待ちのタスクを読み込めませんでした（{{code}}）。",
     "source": {
@@ -281,6 +292,7 @@
   "wait": {
     "line": "待機中：{{reasons}}。",
     "offline": "接続が切れています",
+    "board_unavailable": "ステーションからタスクボードを読み込めていません",
     "paused": "引き受けを一時停止しています",
     "outside_hours": "実行時間外です",
     "needs_accept": "再承諾が必要なタスクがあります",

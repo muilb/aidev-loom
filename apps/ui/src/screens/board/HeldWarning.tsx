@@ -22,7 +22,7 @@ export function HeldWarning({ projectIds, action, className }: HeldWarningProps)
   const engine = useEngine();
   const deviceId = useSettings().data?.board?.joined?.deviceId;
   const boards = useQueries({
-    queries: projectIds.map((projectId) => ({ queryKey: ['board.get', { projectId }], queryFn: () => engine.call('board.get', { projectId }) })),
+    queries: projectIds.map((projectId) => ({ queryKey: ['board.get', { projectId }], queryFn: () => engine.call('board.get', { projectId, opened: false }) })),
   });
   if (deviceId === undefined) return null;
   if (boards.some((b) => b.isPending)) return <p role="status">{t('held.counting')}</p>;

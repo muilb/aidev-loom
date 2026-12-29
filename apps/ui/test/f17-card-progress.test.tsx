@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-// Tiến độ trên thẻ và nút "Mở session" (F17 R11, R18, R20, AC-17-05, AC-17-27; T-17-31), trong app thật với engine giả.
+// Tiến độ trên thẻ và nút "Mở session" (F17 R11, R18, R20, AC-17-05, AC-17-27, AC-17-28; T-17-31), trong app thật với engine giả.
 import type { ApiOutput, Card, ClaimView } from '@aidev/contracts';
 import { act, cleanup, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
@@ -37,6 +37,16 @@ describe('tiến độ trên thẻ', () => {
     expect(panel().getByText('Check trượt')).toBeTruthy();
     await user.click(await panel().findByRole('button', { name: 'Mở session' }));
     await waitFor(() => expect(screen.queryByRole('heading', { name: 'Bảng việc' })).toBeNull());
+  });
+
+  it('AC-17-28: máy giữ thẻ mất liên lạc → thẻ có nhãn, vẫn ghi máy đó và ở nguyên cột; chưa mất thì không có nhãn', async () => {
+    await openCard({}, fakeClaim({ lost: true }));
+    const tile = (await screen.findByText('Mất liên lạc')).closest<HTMLElement>(`[data-card="${ID}"]`) as HTMLElement;
+    expect(panel().getByText(/PC-AN/)).toBeTruthy();
+    expect(tile.closest('section')?.textContent).toContain('Đang làm');
+    cleanup();
+    await openCard({}, fakeClaim());
+    expect(screen.queryByText('Mất liên lạc')).toBeNull();
   });
 
   it('session ở máy khác → không có nút "Mở session"', async () => {

@@ -13,6 +13,10 @@
     "done": "Xong",
     "cancelled": "Đã huỷ"
   },
+  "fold": {
+    "hide": "Ẩn cột {{name}}, {{count}} thẻ",
+    "show": "Hiện cột {{name}}, {{count}} thẻ"
+  },
   "main": {
     "noProject": "Chọn một project để xem bảng việc.",
     "loadError": "Không tải được bảng việc ({{code}}).",
@@ -43,7 +47,10 @@
     "size": "Cỡ {{size}}",
     "assignee": "phụ trách: {{name}}",
     "step": "đang ở bước {{step}}",
-    "sessionCancelled": "session đã bị huỷ"
+    "blockedBy": {
+      "cancelled": "session đã bị huỷ",
+      "report_invalid": "tiến độ hoặc kết quả của session không đúng dạng trạm nhận nên không gửi được"
+    }
   },
   "move": {
     "menu": "Chuyển {{card}}",
@@ -52,7 +59,8 @@
     "cancelled": "Huỷ việc…",
     "up": "Lên một chỗ",
     "down": "Xuống một chỗ",
-    "done": "{{card}} đã sang {{column}}.",
+    "done": "Xác nhận xong…",
+    "moved": "{{card}} đã sang {{column}}.",
     "cancelledDone": "Đã huỷ {{card}}.",
     "reordered": "Đã đổi thứ tự {{card}}.",
     "missing": "{{card}} chưa sang \"Sẵn sàng\" được. Còn thiếu: {{gaps}}.",
@@ -230,7 +238,10 @@
     "submit": "Nhận {{count}} việc",
     "back": "Quay lại bảng",
     "changed": "Thẻ này vừa đổi hoặc vừa thêm sau khi bạn mở màn. Đọc lại rồi chọn nếu muốn nhận.",
-    "fromBase": "Máy này không có lần làm trước: sẽ làm lại từ branch base.",
+    "fromBase": {
+      "no_session": "Máy này không có lần làm trước: sẽ làm lại từ branch base.",
+      "commit_lost": "Lần làm trước không còn commit trong repo, hoặc không chạy trong worktree: sẽ làm lại từ branch base."
+    },
     "refused": "{{count}} việc vừa đổi nên chưa nhận. Đọc lại bản mới rồi chọn.",
     "loadError": "Không tải được các việc chờ nhận ({{code}}).",
     "source": {
@@ -281,6 +292,7 @@
   "wait": {
     "line": "Chờ: {{reasons}}.",
     "offline": "đang mất kết nối",
+    "board_unavailable": "chưa tải được bảng từ trạm",
     "paused": "đang tạm dừng nhận việc",
     "outside_hours": "ngoài giờ chạy",
     "needs_accept": "có thẻ cần nhận lại",

@@ -2,12 +2,22 @@
 import { CARD_COLUMNS, type BoardCard, type BoardSnapshot } from '@aidev/contracts';
 import { useLayoutEffect, useRef, useState, type DragEvent } from 'react';
 import { useTranslation } from 'react-i18next';
-import { visibleName } from '../sessions/common/visibleText.ts';
 import { BoardCardItem, type CardActions } from './BoardCardItem.tsx';
-import { CancelCardDialog } from './CancelCardDialog.tsx';
+import { BoardColumn } from './BoardColumn.tsx';
 import type { CardLocal } from './card-model.ts';
-import { afterIdBefore, moveTargets, soleReviewer, stepAfterId, toColumns, type Column } from './model.ts';
+import { afterIdBefore, columnSteps, soleReviewer, toColumns, type Column, type Steps } from './model.ts';
+import { MoveDialogs } from './MoveDialogs.tsx';
+import { useHiddenColumns } from './useHiddenColumns.ts';
 import { useMoves } from './useMoves.ts';
+
+/** Cột ẩn thu thành dải hẹp, các cột mở chia đều phần còn lại. */
+function gridWidths(hidden: ReadonlySet<Column>) {
+  const open = CARD_COLUMNS.length - hidden.size;
+  return {
+    gridTemplateColumns: CARD_COLUMNS.map((c) => (hidden.has(c) ? 'var(--bd-strip)' : 'minmax(var(--bd-col-min), 1fr)')).join(' '),
+    minWidth: `calc(${open} * var(--bd-col-min) + ${hidden.size} * var(--bd-strip) + ${CARD_COLUMNS.length - 1} * var(--space-3))`,
+  };
+}
 
 export interface BoardColumnsProps {
   projectId: string;
@@ -15,6 +25,8 @@ export interface BoardColumnsProps {
   local: readonly CardLocal[];
   /** Thẻ còn lại sau bộ lọc ở sidebar. */
   shown: readonly BoardCard[];
+  /** Mình trên trạm. */
+  me: string | null;
   /** Mất kết nối: chỉ xem (R24). */
   readOnly: boolean;
   /** Id thẻ đang mở ở khung bên phải. */
@@ -22,9 +34,10 @@ export interface BoardColumnsProps {
   onOpen(cardId: string): void;
 }
 
-export function BoardColumns({ projectId, board, local, shown, readOnly, openId, onOpen }: BoardColumnsProps) {
+export function BoardColumns({ projectId, board, local, shown, me, readOnly, openId, onOpen }: BoardColumnsProps) {
   const { t } = useTranslation('f17');
-  const moves = useMoves(projectId, board);
+  const moves = useMoves(projectId, board, me);
+  const { hidden, toggle } = useHiddenColumns(projectId);
   const [dragged, setDragged] = useState<BoardCard | null>(null);
   const all = toColumns(board.cards);
   const visible = toColumns(shown);
@@ -36,10 +49,11 @@ export function BoardColumns({ projectId, board, local, shown, readOnly, openId,
     e.stopPropagation();
     setDragged(null);
     if (!dragged || dragged.card.id === targetId) return;
+    const to = moves.canMove(dragged, column);
     if (dragged.card.state === column) {
       const afterId = afterIdBefore(all[column], dragged.card.id, targetId);
       if (afterId !== undefined) moves.reorder(dragged, afterId);
-    } else if (moveTargets(dragged.card, moves.hasOpenSprint).some((m) => m.to === column && m.result.ok)) moves.moveTo(dragged, 'ready');
+    } else if (to !== undefined) moves.moveTo(dragged, to);
     else moves.refuse(dragged, column);
   };
   const latest = useRef<CardActions>(null);
@@ -53,9 +67,8 @@ export function BoardColumns({ projectId, board, local, shown, readOnly, openId,
     drag: (row) => latest.current?.drag(row),
     drop: (e, row) => latest.current?.drop(e, row),
   }));
-  const tile = (row: BoardCard, column: Column) => {
+  const tile = (row: BoardCard, steps: Steps | undefined) => {
     const { id, assigneeId } = row.card;
-    const step = (dir: 'up' | 'down') => stepAfterId(all[column], visible[column], id, dir);
     return (
       <BoardCardItem
         key={id}
@@ -66,8 +79,9 @@ export function BoardColumns({ projectId, board, local, shown, readOnly, openId,
         local={locals.get(id)}
         opened={openId === id}
         hasOpenSprint={moves.hasOpenSprint}
-        up={step('up')}
-        down={step('down')}
+        me={me}
+        up={steps?.up}
+        down={steps?.down}
         readOnly={readOnly}
         actions={actions}
       />
@@ -78,25 +92,18 @@ export function BoardColumns({ projectId, board, local, shown, readOnly, openId,
       <p role="status" className="sh-hint bd-notice">{moves.notice?.error === false && moves.notice.text}</p>
       {moves.notice?.error && <p role="alert" className="sh-error-line">{moves.notice.text}</p>}
       <div ref={moves.root} className="bd-columns" tabIndex={-1}>
-        <div className="bd-grid">
-          {CARD_COLUMNS.map((c) => (
-            <section key={c} className="bd-column" aria-labelledby={`bd-col-${c}`} onDragOver={(e) => dragged && e.preventDefault()} onDrop={(e) => drop(e, c, null)}>
-              <h2 id={`bd-col-${c}`}>
-                {t(`column.${c}`)} <span className="sh-hint">{visible[c].length}</span>
-              </h2>
-              {visible[c].length === 0 ? <p className="sh-hint">{t('card.empty')}</p> : <ul>{visible[c].map((row) => tile(row, c))}</ul>}
-            </section>
-          ))}
+        <div className="bd-grid" style={gridWidths(hidden)}>
+          {CARD_COLUMNS.map((c) => {
+            const steps = hidden.has(c) ? null : columnSteps(all[c], visible[c]);
+            return (
+              <BoardColumn key={c} column={c} count={visible[c].length} hidden={steps === null} canHide={hidden.size < CARD_COLUMNS.length - 1} onToggle={() => toggle(c)} dragging={dragged !== null} onDrop={(e) => drop(e, c, null)}>
+                {steps === null ? null : visible[c].length === 0 ? <p className="sh-hint">{t('card.empty')}</p> : <ul>{visible[c].map((row) => tile(row, steps.get(row.card.id)))}</ul>}
+              </BoardColumn>
+            );
+          })}
         </div>
       </div>
-      {moves.cancelling && (
-        <CancelCardDialog
-          code={moves.code(moves.cancelling)}
-          title={visibleName(moves.cancelling.card.title)}
-          onClose={moves.closeCancel}
-          onConfirm={() => moves.cancelling && moves.confirmCancel(moves.cancelling)}
-        />
-      )}
+      <MoveDialogs projectId={projectId} moves={moves} />
     </>
   );
 }

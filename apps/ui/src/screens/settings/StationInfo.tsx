@@ -108,11 +108,12 @@ function LeaveButton({ station, unsent }: { station: string; unsent: number }) {
   );
 }
 
-function Fact({ label, children }: { label: string; children: ReactNode }) {
+/** `volatile`: đổi theo lần chạy, E2E che khi so ảnh. */
+function Fact({ label, volatile, children }: { label: string; volatile?: boolean; children: ReactNode }) {
   return (
     <>
       <dt>{label}</dt>
-      <dd>{children}</dd>
+      <dd data-volatile={volatile}>{children}</dd>
     </>
   );
 }
@@ -132,10 +133,10 @@ export function StationInfo({ board, joined, status }: { board: BoardSettings; j
         <Fact label={t('station.state')}>
           <span role="status">{status ? t(`station.connection.${status.connection}`) : t('common:status.loading')}</span>
         </Fact>
-        <Fact label={t('station.fingerprint')}>{board.cert ? <Fingerprint value={board.cert.fingerprint} /> : none}</Fact>
-        <Fact label={t('station.version')}>{status?.stationVersion ?? none}</Fact>
+        <Fact label={t('station.fingerprint')} volatile>{board.cert ? <Fingerprint value={board.cert.fingerprint} /> : none}</Fact>
+        <Fact label={t('station.version')} volatile>{status?.stationVersion ?? none}</Fact>
         <Fact label={t('station.member')}><bdi>{visibleName(joined.memberName)}</bdi></Fact>
-        <Fact label={t('station.synced')}>{status?.syncedAt ? time.format(status.syncedAt) : none}</Fact>
+        <Fact label={t('station.synced')} volatile>{status?.syncedAt ? time.format(status.syncedAt) : none}</Fact>
       </dl>
       {status?.connection === 'version_mismatch' && <p className="st-warn">{t(status.outdated === 'station' ? 'station.outdated.station' : 'station.outdated.app')}</p>}
       {status?.connection === 'revoked' && <p className="st-warn">{t('station.revoked')}</p>}
