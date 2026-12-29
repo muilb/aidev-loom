@@ -18,11 +18,14 @@ const confirmed = { confirmed: z.literal(true) };
 const card = { projectId: IdSchema, cardId: IdSchema };
 const rev = { expectedRev: z.number().int().positive() };
 
-/** `reason` của lỗi lệnh `board.*` (02 §13): bốn mã đầu đi với `conflict`, `station_version` với `unsupported`. */
+/**
+ * `reason` của lỗi lệnh `board.*` (02 §13): bốn mã đầu đi với `conflict`, `station_version` với `unsupported`.
+ * `board_too_large`: bảng trạm gửi dài hơn mức app đọc.
+ */
 export const BOARD_ERROR_REASONS = [
   'card_claimed', 'card_changed', 'claim_expired', 'transition_not_allowed', 'station_version', 'station_offline',
   'not_joined', 'project_not_linked', 'cert_not_confirmed', 'cert_changed', 'invite_invalid', 'too_many_attempts', 'key_storage_unavailable',
-  'not_accepted', 'sprint_already_open', 'sprint_cards', 'project_exists', 'limit_reached',
+  'not_accepted', 'sprint_already_open', 'sprint_cards', 'project_exists', 'limit_reached', 'board_too_large',
 ] as const;
 
 export const STATION_CONNECTIONS = ['not_joined', 'connecting', 'online', 'offline', 'version_mismatch', 'cert_changed', 'revoked'] as const;
