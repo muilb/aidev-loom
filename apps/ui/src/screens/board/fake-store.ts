@@ -52,7 +52,7 @@ export function createStore(opts: FakeBoardOptions) {
     status = { ...status, ...over };
     opts.emit?.([{ type: 'status', status }]);
   };
-  const changed = (projectId: string) => opts.emit?.([{ type: 'changed', projectId }]);
+  const changed = (projectId: string) => opts.emit?.([{ type: 'changed', projectId, cardId: null }]);
   const boardOf = (projectId: string) => boards.get(projectId) ?? fail('project_not_linked');
   const cardOf = (projectId: string, cardId: string) => boardOf(projectId).cards.find((c) => c.card.id === cardId) ?? notFound();
   const contentHash = (c: Card) => fakeHash(cardHashInput(c));
@@ -94,7 +94,7 @@ export function queryHandlers(s: Store) {
       const used = [...boards.values()].map((b) => b.project);
       return { items: [...used, ...others.filter((o) => !used.some((p) => p.id === o.id))], linkedId: linked?.id ?? null, suggestedId: linked ? null : (others[0]?.id ?? null) };
     },
-    'board.get': ({ projectId }) => ({ board: boards.get(projectId) ?? null, local: boards.get(projectId)?.cards.map(local) ?? [] }),
+    'board.get': ({ projectId }) => ({ board: boards.get(projectId) ?? null, local: boards.get(projectId)?.cards.map(local) ?? [], syncedAt: boards.has(projectId) ? s.status().syncedAt : null }),
     'board.card': ({ projectId, cardId }) => {
       const row = cardOf(projectId, cardId);
       return { ...row, local: local(row), log: s.status().connection === 'online' ? logOf(cardId) : null };
@@ -102,6 +102,7 @@ export function queryHandlers(s: Store) {
     'board.acceptPreview': ({ projectId }) => ({
       items: boardOf(projectId).cards.map((c) => c.card).filter((c) => c.state === 'ready' && c.mode === 'agent' && c.assigneeId === ME && acceptOf(c) !== 'accepted').map((c) => ({
         cardId: c.id, contentHash: contentHash(c), agentRequest: cardAgentRequest(c), workflow: { source: 'built-in' as const, hash: fakeHash(c.workflow) }, fromBase: false, blocked: null,
+        size: c.size, workflowId: c.workflow,
       })),
     }),
   } satisfies Partial<Handlers>;

@@ -88,6 +88,6 @@ describe('dữ liệu', () => {
     expect(StationReplySchema.safeParse({ ok: true, seq: 5, card: card(), claimToken: id(5) }).success).toBe(true);
     expect(StationReplySchema.safeParse({ ok: false, error: { code: 'card_changed', card: card({ rev: 3 }) } }).success).toBe(true);
     expect(StationReplySchema.safeParse({ ok: false, error: { code: 'limit_reached' } }).success).toBe(true);
-    expect(BOARD_ERROR_REASONS).toContain('limit_reached');
+    expect(BOARD_ERROR_REASONS).toEqual(expect.arrayContaining(['limit_reached', 'board_too_large']));
   });
 });
