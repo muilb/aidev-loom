@@ -3,6 +3,7 @@ import { request } from 'node:https';
 import { STATION_PATHS, StationChangeSchema, type StationChange } from '@aidev/contracts';
 import { expect, it } from 'vitest';
 import { createInvite, joinStation, revokeDevice } from '../../src/access/members.ts';
+import { appendChange } from '../../src/store/changes.ts';
 import { readEpoch } from '../../src/store/index.ts';
 import { draft, sprint } from '../board/station.ts';
 import { errorCode } from './client.ts';
@@ -34,7 +35,7 @@ async function board() {
       }).on('error', reject);
       r.end();
     });
-    return { heard, stop: () => req.destroy(), types: () => heard.changes.map((c) => c.change.type) };
+    return { heard, req, stop: () => req.destroy(), types: () => heard.changes.map((c) => c.change.type) };
   };
   const newCard = () => create(an, 'card.create', { projectId, draft: draft({ assigneeId: an.member.id }) });
   /** Thẻ An đang giữ. */
@@ -136,6 +137,50 @@ it('AC-17-17: máy bị thu hồi khi đang nghe → bị ngắt, không nhận 
   expect(gone.heard.changes).toEqual([]);
   await expect.poll(stays.types).toEqual(['members', 'card']);
 });
+
+/** Nhiều thẻ nặng, tổng hơn 16 MB: bộ đệm mạng không chứa hết một lần. */
+async function heavy(count = 500) {
+  const s = await board();
+  const cardId = await s.newCard();
+  const last = s.seq();
+  const criteria = JSON.stringify(Array.from({ length: 20 }, () => 'x'.repeat(990)));
+  s.db.tx(() => {
+    for (let n = 1; n <= count; n++) {
+      const id = String(n).padStart(26, '0');
+      s.db.prepare(`INSERT INTO cards SELECT ?, project_id, 10 + ?, title, ?, ?, workflow, size, mode, assignee_id, state, sprint_id, position,
+        blocked_reason, pr_url, rework_json, rev, created_at, updated_at FROM cards WHERE id = ?`).run(id, n, 'y'.repeat(19_000), criteria, cardId);
+      appendChange(s.db, { memberId: s.an.member.id, deviceId: s.an.deviceId }, 1, { kind: 'card', projectId: s.projectId, cardId: id, action: 'card.create' });
+    }
+  });
+  return { ...s, last };
+}
+
+it('phần đã lỡ lớn hơn 16 MB → vẫn tới đủ trong một lần nối, đúng thứ tự; thay đổi xảy ra giữa chừng cũng tới', async () => {
+  const s = await heavy();
+  const app = await s.listen(s.binh, s.last);
+  await s.newCard();
+  await expect.poll(() => app.heard.changes.length, { timeout: 20_000 }).toBe(501);
+  const seqs = app.heard.changes.map((c) => c.seq);
+  expect(seqs).toEqual([...new Set(seqs)].sort((a, b) => a - b));
+  expect(seqs.at(-1)).toBe(s.seq());
+  expect(app.heard.closed).toBe(false);
+}, 30_000);
+
+it('app ngừng đọc → trạm chờ, quá 60 giây thì cắt', async () => {
+  const s = await heavy();
+  const app = await s.listen(s.binh, s.last);
+  app.req.socket?.pause();
+  const open = () => new Promise<number>((resolve, reject) => s.server.getConnections((e, n) => (e ? reject(e) : resolve(n))));
+  // Chờ trạm gửi tới mức không gửi thêm được.
+  await new Promise((r) => setTimeout(r, 500));
+  s.clock.now += 60_000;
+  s.streams.beat();
+  expect(await open()).toBeGreaterThan(0);
+  s.clock.now += 1;
+  s.streams.beat();
+  await expect.poll(open).toBe(0);
+  expect(s.errors).toEqual([]);
+}, 30_000);
 
 it('thay đổi do dòng lệnh ghi → tới app ở nhịp kế tiếp', async () => {
   const s = await board();
