@@ -75,7 +75,7 @@ export function stateFromSettings(ui: UiSettings): ShellState {
   if (ui.sessions.openSessionId) locations.sessions = ui.sessions.openSessionId;
   if (ui.projects.projectId) locations.projects = ui.projects.projectId;
   locations.settings = ui.settings.category;
-  const extras = { sessions: { view: ui.sessions.view }, projects: { tab: ui.projects.tab }, workflows: ui.workflows, memory: ui.memory, audit: ui.audit };
+  const extras = { sessions: { view: ui.sessions.view }, projects: { tab: ui.projects.tab }, workflows: ui.workflows, memory: ui.memory, audit: ui.audit, board: ui.board };
   return initialShellState(fromSettingsScreen(ui.lastScreen), { sidebar: sidebarFrom(ui.sidebar), locations, selectedProjectId: ui.selectedProjectId, extras });
 }
 
@@ -98,6 +98,8 @@ export function uiPatchFromState(state: ShellState): UiPatch {
     workflows: { projectId: state.extras.workflows?.projectId ?? null, workflow: state.extras.workflows?.workflow ?? null },
     memory: { projectId: state.extras.memory?.projectId ?? null },
     audit: { projectId: state.extras.audit?.projectId ?? null },
+    // Vắng = chưa chọn riêng lần nào (F17 §5).
+    ...(state.extras.board && { board: { projectId: state.extras.board.projectId ?? null } }),
   };
 }
 

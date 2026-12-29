@@ -40,8 +40,7 @@ export interface ScreenExtraMap {
   workflows: UiSettings['workflows'];
   memory: UiSettings['memory'];
   audit: UiSettings['audit'];
-  /** Bảng việc (F17): chưa lưu, mở lại app thì theo project đang chọn (AC-17-35). */
-  board: { projectId: string | null };
+  board: NonNullable<UiSettings['board']>;
 }
 /** Màn có project riêng (R5, T-16-19). */
 export const PROJECT_SCREENS = ['workflows', 'memory', 'audit', 'board'] as const;
