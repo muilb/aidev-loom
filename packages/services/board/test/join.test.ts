@@ -2,6 +2,7 @@
 import { DEFAULT_BOARD_SETTINGS } from '@aidev/contracts';
 import { kernelEnv } from '@aidev/kernel/testing';
 import { expect, it, vi } from 'vitest';
+import { RETRY_MS } from '../src/index.ts';
 import { CODE, ID, JOINED, KEY, engine, reason, station } from './setup.ts';
 import { HELLO, testCert } from './station.ts';
 
@@ -21,7 +22,7 @@ it('nối: xác nhận chứng chỉ rồi mới gửi mã mời; xong thì cấ
   expect(JSON.stringify([e.env.events, e.env.published])).not.toMatch(new RegExp(`${KEY}|${CODE}`));
 });
 
-it('dấu khác lúc người dùng xem → không lưu; máy không cất được khoá hoặc không ghi được audit → chưa nối', async () => {
+it('dấu khác lúc người dùng xem → không lưu; máy không cất được khoá hoặc không ghi được audit → chưa nối; biết trước thì không gửi mã mời', async () => {
   const s = await station();
   const e = engine();
   expect(await reason(e, 'board.confirmCert', { address: s.address, fingerprint: 'a'.repeat(64) })).toBe('cert_changed');
@@ -32,6 +33,8 @@ it('dấu khác lúc người dùng xem → không lưu; máy không cất đư�
   expect(await reason(noKey, 'board.join', { code: CODE, deviceName: 'Máy A' })).toBe('key_storage_unavailable');
   expect(noKey.settings().joined).toBeNull();
   const asked = s.seen.length;
+  noKey.keys.check = () => Promise.resolve({ ok: false, reason: 'no_safe_storage' });
+  expect(await reason(noKey, 'board.join', { code: CODE, deviceName: 'Máy A' })).toBe('key_storage_unavailable');
   await expect(engine(saved, null, kernelEnv({ keyring: null })).env.call('board.join', { code: CODE, deviceName: 'Máy A' })).rejects.toThrow();
   expect(s.seen).toHaveLength(asked);
 });
@@ -76,6 +79,29 @@ it('ngắt → xoá khoá và danh tính, giữ chứng chỉ, không gọi tr�
   expect([e.keys.current(), e.settings().joined, e.settings().cert, e.changes()]).toEqual([null, null, s.cert, [['left', 'user']]]);
   expect(s.seen).toHaveLength(asked);
   await vi.waitFor(async () => expect(await s.sockets()).toBe(0));
+});
+
+it('trạm không nhận khoá này → thôi hỏi, giữ khoá, chờ người dùng nối lại', async () => {
+  const s = await station();
+  s.refuse = 'unauthorized';
+  const timers = vi.spyOn(globalThis, 'setTimeout');
+  const e = engine({ address: s.address, cert: s.cert, joined: JOINED }, KEY);
+  await e.until('revoked');
+  await new Promise((ok) => setTimeout(ok, 20));
+  expect([e.keys.current(), timers.mock.calls.filter(([, ms]) => ms === RETRY_MS[0])]).toEqual([KEY, []]);
+  timers.mockRestore();
+});
+
+it('đổi địa chỉ trạm trong cài đặt → hỏi trạm mới ngay; đổi mục khác thì giữ kết nối', async () => {
+  const s = await station();
+  const e = engine({ address: 'https://127.0.0.1:1', cert: s.cert, joined: JOINED }, KEY);
+  await e.until('offline');
+  e.edit({ address: s.address });
+  await e.until('online');
+  const asked = s.seen.length;
+  e.edit({ maxSessions: 2 });
+  await new Promise((ok) => setTimeout(ok, 30));
+  expect(s.seen).toHaveLength(asked);
 });
 
 it('mất nối → offline, trạm chạy lại thì tự nối', async () => {
