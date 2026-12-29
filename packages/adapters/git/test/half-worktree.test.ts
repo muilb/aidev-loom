@@ -89,6 +89,22 @@ describe('worktree tạo dở lúc engine dừng (T-10-21)', { timeout: 120_000 
     expect(await branches()).toBe(BRANCH);
   });
 
+  it.each<[string, (s: Awaited<ReturnType<typeof setup>>) => Promise<unknown>]>([
+    ['đã có commit mới', async ({ git, repo, startSha }) => {
+      const sha = await git.out(repo, ['commit-tree', '-p', startSha, '-m', 'mới', `${startSha}^{tree}`]);
+      await git.run(repo, ['branch', BRANCH, sha]);
+    }],
+    ['đang được worktree khác dùng', ({ git, repo, startSha }) => git.run(repo, ['worktree', 'add', '-b', BRANCH, path.join(tmp(), 'khác'), startSha])],
+  ])('chưa có thư mục mà branch %s → từ chối, không xoá hay dời branch', async (_name, taken) => {
+    const s = await setup();
+    const w = s.make('ses_nhanh');
+    await w.crash(() => taken(s));
+    const sha = () => s.git.out(s.repo, ['rev-parse', `refs/heads/${BRANCH}`]);
+    const before = await sha();
+    await expect(w.resume()).rejects.toThrow(/không nhận lại được/);
+    expect(await sha()).toBe(before);
+  });
+
   it('git tạo xong, engine dừng trước khi xoá dấu → nhận lại worktree và xoá dấu', async () => {
     const w = await halfMade(() => undefined);
     expect(await w.resume()).toMatchObject({ branch: BRANCH, headSha: w.startSha });

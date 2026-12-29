@@ -46,20 +46,26 @@ export interface WorktreeEntry {
   branch?: string;
 }
 
-/** Bản ghi của `worktree` trong repo chính. */
-export async function worktreeEntry(git: GitClient, repo: string, worktree: string, signal?: AbortSignalLike): Promise<WorktreeEntry | undefined> {
-  const keys = new Set([pathKey(worktree), pathKey(canonicalPath(worktree))]);
+async function worktreeEntries(git: GitClient, repo: string, signal?: AbortSignalLike): Promise<WorktreeEntry[]> {
   const { stdout } = await git.run(repo, ['worktree', 'list', '--porcelain', '-z'], { signal });
-  let entry: WorktreeEntry | undefined;
-  let cur: WorktreeEntry | undefined;
+  const all: WorktreeEntry[] = [];
   for (const f of stdout.split('\0')) {
-    if (f.startsWith('worktree ')) cur = { path: f.slice('worktree '.length) };
+    const cur = all.at(-1);
+    if (f.startsWith('worktree ')) all.push({ path: f.slice('worktree '.length) });
     else if (cur && f.startsWith('HEAD ')) cur.head = f.slice('HEAD '.length);
     else if (cur && f.startsWith('branch ')) cur.branch = f.slice('branch '.length);
-    if (cur && keys.has(pathKey(cur.path))) entry = cur;
   }
-  return entry;
+  return all;
 }
+
+const isAt = (worktree: string): ((e: WorktreeEntry) => boolean) => {
+  const keys = new Set([pathKey(worktree), pathKey(canonicalPath(worktree))]);
+  return (e) => keys.has(pathKey(e.path));
+};
+
+/** Bản ghi của `worktree` trong repo chính. */
+export const worktreeEntry = async (git: GitClient, repo: string, worktree: string, signal?: AbortSignalLike): Promise<WorktreeEntry | undefined> =>
+  (await worktreeEntries(git, repo, signal)).find(isAt(worktree));
 
 /** Bị dừng giữa chừng thì mỗi luồng ghi của git để lại nhiều nhất một file cụt. */
 const MAX_CUT_FILES = 64;
@@ -84,7 +90,11 @@ export async function foreignIn(git: GitClient, h: HalfWorktree, signal?: AbortS
   const moved = async (): Promise<string | null> => {
     const ref = await git.run(h.repo, ['rev-parse', '--verify', '-q', `refs/heads/${h.branch}`], { signal, okCodes: [0, 1] });
     if (ref.exitCode === 0 && ref.stdout.trim() !== h.startSha) return `branch ${h.branch} đã có commit khác`;
-    const head = (await worktreeEntry(git, h.repo, h.path, signal))?.head;
+    const entries = await worktreeEntries(git, h.repo, signal);
+    const here = isAt(h.path);
+    const user = entries.find((e) => e.branch === `refs/heads/${h.branch}` && !here(e));
+    if (user) return `branch ${h.branch} đang được dùng ở ${user.path}`;
+    const head = entries.find(here)?.head;
     // Chưa ghi xong HEAD thì git báo toàn số 0.
     return head === undefined || /^0+$/.test(head) || head === h.startSha ? null : `HEAD ở commit khác (${head})`;
   };
