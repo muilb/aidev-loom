@@ -1,11 +1,8 @@
 // Nối và ngắt trạm (F17 R1, R2, R2b, R4). Thứ tự khi nối: đọc dấu chứng chỉ, người dùng xác nhận, rồi mới gửi mã mời.
 import type { ApiInput, ApiOutput } from '@aidev/contracts';
+import { boardFail, type Connection, outgoingJoin, readStationCert, toApiFailure } from '@aidev/service-station-link';
 import type { BoardCache } from './cache.ts';
-import type { Connection } from './connection.ts';
-import { outgoingJoin } from './outgoing.ts';
-import { readStationCert } from './pin.ts';
 import type { BoardDeps, BoardServices } from './ports.ts';
-import { boardFail, toApiFailure } from './problems.ts';
 import { stationRecorder } from './record.ts';
 
 /**

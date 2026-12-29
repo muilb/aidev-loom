@@ -81,6 +81,7 @@ Chưa làm code cho tới khi Owner duyệt plan và giao từng làn.
 | T-17-52 | **Cửa gửi duy nhất và lệnh sửa bảng** (tách từ T-17-17): `outgoing.ts` che secret rồi kiểm schema kín; `board.card.save`, `move`, `comment`, `review`, `board.sprint.open`, `close` | R5, R8, R9, R21, R22, R28, R30; AC-17-14, AC-17-15, AC-17-30 (phần engine); INV-23 | T-17-17 | B | cloud | int | 2 | doing |
 | T-17-53 | **Việc tự làm** (tách từ T-17-17): `board.card.start`, `release`, `setPrLink` cho thẻ không dùng agent, nhắc dán link | R9, R19, R26, R27; AC-17-26 (phần engine) | T-17-52 | B | cloud | int | 2 | doing |
 | T-17-54 | **Nối phần ghi ghép project vào engine thật** (tách từ T-17-16): hàm ghi `settings_json.board` trong `service-project`, `engine-host` nối vào cổng `projects.link` | R3; AC-17-24 (phần engine) | T-17-16, T-17-47 | B | cloud | int | 2 | todo |
+| T-17-55 | **Tách phần gọi trạm khỏi `service-board`** thành `service-station-link`, chỉ chuyển file (ADR-023) | ADR-023; không đổi hành vi | T-17-29 | B | cloud | int | 2 | todo |
 
 ## 2. Ghi chú
 

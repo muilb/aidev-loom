@@ -1,7 +1,7 @@
 // `board.get` và `board.card`: bản sao bảng kèm phần chỉ máy này biết (F17 R19, R24).
 import { ApiFailure, type ApiOutput, apiError, type BoardCard } from '@aidev/contracts';
+import type { Connection } from '@aidev/service-station-link';
 import type { Accept } from './accept.ts';
-import type { Connection } from './connection.ts';
 import { IS_CLAIM } from './links.ts';
 import type { Mirror } from './mirror.ts';
 import type { BoardDeps, BoardServices } from './ports.ts';

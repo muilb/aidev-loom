@@ -1,12 +1,12 @@
 // "Bắt đầu" thẻ dùng agent (F17 R6, R7, R15, R16; INV-21, INV-22, INV-24): so đúng bản đã nhận, xin trạm giữ thẻ, rồi mới tạo
 // session. Tạo session lỗi thì trả thẻ lại kèm lý do.
 import { ApiFailure, type ApiInput, apiError, type BoardCard, type BoardSnapshot, type Card, cardAgentRequest, cardTokens, checkMove } from '@aidev/contracts';
+import { boardFail, refusedMove } from '@aidev/service-station-link';
 import type { Accept, AcceptedWork } from './accept.ts';
 import type { Claim, Claims } from './claim.ts';
 import type { Links } from './links.ts';
 import type { Outbox } from './outbox.ts';
 import type { BoardDeps, BoardServices, NewSession } from './ports.ts';
-import { boardFail, refusedMove } from './problems.ts';
 
 interface Parts {
   links: Links;
@@ -56,11 +56,11 @@ export function createStart({ events }: BoardServices, deps: BoardDeps, { links,
   }
 
   /** `found`: bản thẻ mà bên gọi đã so số bản. */
-  return async function start(at: ApiInput<'board.card.start'>, found: BoardCard, b: BoardSnapshot): Promise<{ sessionId: string }> {
+  return async function start(at: ApiInput<'board.card.start'>, found: BoardCard, b: BoardSnapshot, by: Starter): Promise<{ sessionId: string }> {
     const { projectId, cardId } = at;
     const input = await sessionInput(projectId, found.card, await acceptedWork(projectId, b, found));
     // Số bản này là bản đã so ở trên: thẻ vừa bị sửa thì trạm từ chối, nên agent không bao giờ nhận chữ chưa được nhận.
-    const claim = await claims.take(at);
+    const claim = await claims.take(at, input.request ?? '');
     const { token } = claim;
     links.open({ token, projectId, cardId });
     let sessionId: string;
@@ -73,9 +73,10 @@ export function createStart({ events }: BoardServices, deps: BoardDeps, { links,
     events.transact((emit) => {
       links.started(token, sessionId);
       claim.settle();
-      emit({ type: 'board_card_claimed', actor: 'user', payload: { projectId, cardId, sessionId } });
+      emit({ type: 'board_card_claimed', actor: by, payload: { projectId, cardId, sessionId } });
     });
     return { sessionId };
   };
 }
+export type Starter = 'user' | 'system';
 export type StartAgent = ReturnType<typeof createStart>;
