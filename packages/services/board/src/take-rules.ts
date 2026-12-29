@@ -25,12 +25,14 @@ export interface TakeSnapshot {
   tokensToday: number;
 }
 
-/** Thẻ đã nhận, còn đúng nội dung và bản workflow đã nhận, chưa máy nào giữ. */
+/** Thẻ của người này đang "Sẵn sàng", chưa máy nào giữ. */
 export interface TakeCard {
   cardId: string;
   projectId: string;
   /** Thứ tự trong cột "Sẵn sàng" của project. */
   position: number;
+  /** Lần nhận còn hiệu lực (R11). `false` = chưa nhận hoặc "Cần nhận lại": không tính là thẻ đã nhận, nên xét thẻ dưới. */
+  accepted: boolean;
   projectTrusted: boolean;
   workflowTrusted: boolean;
   /** Agent mà workflow dùng đã đăng nhập. */
@@ -81,12 +83,13 @@ function topCards(cards: readonly TakeCard[]): TakeCard[] {
 }
 
 /**
- * Lấy thẻ trên cùng của project đầu tiên lấy được (R12). Thẻ trên cùng bị chặn thì không nhảy qua nó trong cùng project, vì thứ tự là
+ * Lấy thẻ đã nhận trên cùng của project đầu tiên lấy được (R12). Thẻ trên cùng bị chặn thì không nhảy qua nó trong cùng project, vì thứ tự là
  * do nhóm xếp; project khác vẫn chạy.
  */
 export function decideTake(now: TakeSnapshot, cards: readonly TakeCard[]): TakeDecision {
-  if (now.settings.level === 0 || cards.length === 0) return { cardId: null, waiting: [] };
-  const checked = topCards(cards).map((card) => ({ card, reasons: cardReasons(card) }));
+  const accepted = cards.filter((c) => c.accepted);
+  if (now.settings.level === 0 || accepted.length === 0) return { cardId: null, waiting: [] };
+  const checked = topCards(accepted).map((card) => ({ card, reasons: cardReasons(card) }));
   const next = checked.find((c) => c.reasons.length === 0);
   const machine = machineReasons(now);
   if (next && machine.length === 0) return { cardId: next.card.cardId, waiting: [] };
