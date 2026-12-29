@@ -38,7 +38,7 @@ export function AcceptCard({ row: { item, sent, changed, checked }, card, code, 
       </div>
       {changed && <p id={`${id}-changed`} className="sh-warn-line" role="note">{t('accept.changed')}</p>}
       {blocked !== null && <p id={`${id}-blocked`} className="sh-warn-line" role="note">{blocked === 'not_ready' ? gapsText(code, readyGaps(card, hasOpenSprint)) : t(`accept.blocked.${blocked}`)}</p>}
-      {item.fromBase && <p id={`${id}-base`} className="sh-warn-line" role="note">{t('accept.fromBase')}</p>}
+      {item.fromBase && <p id={`${id}-base`} className="sh-warn-line" role="note">{t(`accept.fromBase.${item.fromBaseReason ?? 'no_session'}`)}</p>}
       <Body text={item.agentRequest} noteId={`${id}-hidden`} />
     </li>
   );

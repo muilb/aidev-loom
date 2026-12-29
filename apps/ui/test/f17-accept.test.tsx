@@ -71,10 +71,10 @@ describe('màn nhận việc', () => {
   });
 
   it('thẻ bị chặn thì không chọn được và nói vì sao; làm lại từ base thì ghi rõ', async () => {
-    await openAccept([{}], { blocked: 'workflow_untrusted', fromBase: true });
+    await openAccept([{}], { blocked: 'workflow_untrusted', fromBase: true, fromBaseReason: 'commit_lost' });
     expect(pick(/WS-30/)).toMatchObject({ checked: false, disabled: true });
     expect(rowOf(/WS-30/).getByText(/workflow này chưa được tin cậy/)).toBeTruthy();
-    expect(rowOf(/WS-30/).getByText(/sẽ làm lại từ branch base/)).toBeTruthy();
+    expect(rowOf(/WS-30/).getByText(/không còn commit trong repo.*sẽ làm lại từ branch base/)).toBeTruthy();
   });
 
   it('AC-17-03: nhận xong chưa chạy gì; mở thẻ thấy nút Bắt đầu', async () => {
