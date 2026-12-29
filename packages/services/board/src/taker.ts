@@ -5,8 +5,9 @@ import type { Accept } from './accept.ts';
 import type { Connection } from '@aidev/service-station-link';
 import type { Mirror } from './mirror.ts';
 import type { BoardDeps, BoardServices } from './ports.ts';
+import { createRefusals, type StartRefused } from './refusals.ts';
 import { createTakeList } from './take-list.ts';
-import { decideTake } from './take-rules.ts';
+import { decideTake, type TakeCard } from './take-rules.ts';
 import { createWorkState } from './work-state.ts';
 
 /** Gộp nhiều thay đổi liền nhau thành một lượt. */
@@ -25,17 +26,24 @@ export interface TakerDeps {
   start(input: ApiInput<'board.card.start'>): Promise<unknown>;
   /** Lý do chờ vừa đổi. */
   onChange(): void;
+  /** Máy vừa bỏ qua thẻ này, hoặc vừa xét lại nó. */
+  onCard(projectId: string, cardId: string): void;
 }
 export interface Taker {
   waiting(): BoardStatus['waiting'];
+  /** Vì sao máy đang bỏ qua bản này của thẻ (R14). */
+  skipped(card: Pick<TakeCard, 'cardId' | 'rev'>): StartRefused | undefined;
+  /** Người dùng bấm "Nhận tiếp": xét lại mọi thẻ đã bỏ qua. */
+  reconsider(): void;
   /** Có gì đó vừa đổi: xét lại. */
   kick(): void;
   close(): void;
 }
 
-export function createTaker({ services, deps, connection, mirror, accept, start, onChange }: TakerDeps): Taker {
+export function createTaker({ services, deps, connection, mirror, accept, start, onChange, onCard }: TakerDeps): Taker {
   const work = createWorkState(services);
   const cards = createTakeList(services, deps, mirror, accept);
+  const refusals = createRefusals(() => kick());
   let waiting: BoardStatus['waiting'] = [];
   let timer: ReturnType<typeof setTimeout> | undefined;
   let busy = false;
@@ -56,7 +64,7 @@ export function createTaker({ services, deps, connection, mirror, accept, start,
   /** Lấy tới khi không lấy thêm được. */
   async function turn(): Promise<void> {
     while (!closed) {
-      const found = wanted() ? await cards() : [];
+      const found = (wanted() ? await cards() : []).map((c): TakeCard => (refusals.skipped(c) ? { ...c, accept: 'refused' } : c));
       // Đọc cài đặt và số đếm sau khi đã tra xong bảng: người dùng có thể vừa bấm "Tạm dừng".
       const settings = deps.settings.get();
       const now = services.now();
@@ -64,8 +72,10 @@ export function createTaker({ services, deps, connection, mirror, accept, start,
       if (closed) return;
       show(decision.waiting);
       const card = found.find((c) => c.cardId === decision.cardId);
-      if (!card) return;
-      await start({ projectId: card.projectId, cardId: card.cardId, expectedRev: card.rev });
+      if (!card || refusals.resting(card)) return;
+      const done = await refusals.attempt(card, () => start({ projectId: card.projectId, cardId: card.cardId, expectedRev: card.rev }));
+      if (done === 'retry') return;
+      if (done === 'skipped') onCard(card.projectId, card.cardId);
     }
   }
 
@@ -95,8 +105,11 @@ export function createTaker({ services, deps, connection, mirror, accept, start,
   return {
     kick,
     waiting: () => waiting,
+    skipped: refusals.skipped,
+    reconsider: () => refusals.clear().forEach((c) => onCard(c.projectId, c.cardId)),
     close() {
       closed = true;
+      refusals.clear();
       clearTimeout(timer);
       clearInterval(every);
       unsubscribe();

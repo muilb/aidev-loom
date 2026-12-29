@@ -67,7 +67,8 @@ it('AC-17-02: máy tự lấy thẻ đã nhận → cùng đường với nút "
   env.db.exec('CREATE TABLE approvals (id TEXT PRIMARY KEY, session_id TEXT, step_run_id TEXT, kind TEXT, state TEXT, payload_json TEXT)');
   const t = await setup({}, { auto: true, env });
   await vi.waitFor(() => expect(t.audit()).toEqual([['board_card_claimed', 'system', { ...C, sessionId: SESSION }]]));
-  expect([t.sent(), t.links()]).toEqual([[['card.claim', { cardId: C.cardId, expectedRev: 3 }]], [{ token: T0, session: SESSION, open: 1 }]]);
+  // Có session rồi thì máy còn báo tiến độ (T-17-30), tới lúc nào cũng được.
+  expect([t.sent().filter(([name]) => name !== 'card.progress'), t.links()]).toEqual([[['card.claim', { cardId: C.cardId, expectedRev: 3 }]], [{ token: T0, session: SESSION, open: 1 }]]);
 });
 
 it('AC-17-04: máy khác đang giữ thẻ → báo đã có người giữ, không tạo session', async () => {

@@ -32,8 +32,8 @@ export interface TakeCard {
   position: number;
   /** Số bản của thẻ lúc chụp. */
   rev: number;
-  /** `stale` = "Cần nhận lại" (R11): không còn là thẻ đã nhận, nên xét thẻ dưới. */
-  accept: 'accepted' | 'stale';
+  /** `stale` = "Cần nhận lại" (R11), `refused` = bị từ chối đủ số lần (R14): cả hai bị bỏ qua, xét thẻ dưới. */
+  accept: 'accepted' | 'stale' | 'refused';
   projectTrusted: boolean;
   workflowTrusted: boolean;
   /** Agent mà workflow dùng đã đăng nhập. */
@@ -95,6 +95,9 @@ export function decideTake(now: TakeSnapshot, cards: readonly TakeCard[]): TakeD
   const machine = machineReasons(now);
   if (next && machine.length === 0) return { cardId: next.card.cardId, waiting: [] };
   // Đã có thẻ lấy được thì lý do riêng của thẻ khác không phải điều đang chặn máy.
-  const blocked: Waiting[] = next ? [] : accepted.length === 0 ? [{ reason: 'needs_accept', value: cards.length }] : [...new Set(checked.flatMap((c) => c.reasons))].map((reason): Waiting => ({ reason }));
+  const blocked: Waiting[] = next ? [] : [...new Set(checked.flatMap((c) => c.reasons))].map((reason) => ({ reason }));
+  const count = (accept: TakeCard['accept']): number => cards.filter((c) => c.accept === accept).length;
+  if (accepted.length === 0 && count('stale') > 0) blocked.push({ reason: 'needs_accept', value: count('stale') });
+  if (!next && count('refused') > 0) blocked.push({ reason: 'card_refused', value: count('refused') });
   return { cardId: null, waiting: [...machine, ...blocked].sort((a, b) => WAIT_REASONS.indexOf(a.reason) - WAIT_REASONS.indexOf(b.reason)) };
 }

@@ -1,7 +1,7 @@
 // T-17-37 phần 2: máy tự lấy thẻ đã nhận (F17 R12, R13, R14; AC-17-02, AC-17-05, AC-17-07). Luật từng điều kiện: `take-rules.test.ts`.
 import { ApiFailure, apiError, type BoardCard, type BoardSettings, DEFAULT_BOARD_SETTINGS, type Card } from '@aidev/contracts';
 import { kernelEnv } from '@aidev/kernel/testing';
-import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createAccept } from '../src/accept.ts';
 import type { Connection } from '@aidev/service-station-link';
 import type { Mirror } from '../src/mirror.ts';
@@ -58,12 +58,13 @@ async function setup(boards: Record<string, BoardCard[]>, saved: Partial<BoardSe
   const emit = (type: string, sessionId: string | null, payload: object) => env.services.events.transact((e) => e({ type, actor: 'system', ...(sessionId && { sessionId }), payload } as never));
   const start = vi.fn((input: { projectId: string; cardId: string; expectedRev: number }): Promise<unknown> => Promise.resolve(session('running', input.cardId, input.projectId)));
   const onChange = vi.fn();
-  const taker = createTaker({ services: env.services, deps, connection: { view: () => view } as Connection, mirror, accept, start, onChange });
+  const onCard = vi.fn();
+  const taker = createTaker({ services: env.services, deps, connection: { view: () => view } as Connection, mirror, accept, start, onChange, onCard });
   cleanups.push(taker.close);
   const settle = async (ms = 250): Promise<void> => void (await vi.advanceTimersByTimeAsync(ms));
   await settle();
   const again = async () => (taker.kick(), await settle(), taker.waiting());
-  return { env, taker, start, read, onChange, view, flow, errors, boards, sprints, session, emit, settle, again, set: (p: Partial<BoardSettings>) => void (settings = { ...settings, ...p }), started: () => start.mock.calls.map(([c]) => c.cardId) };
+  return { env, taker, start, read, onChange, onCard, view, flow, errors, boards, sprints, session, emit, settle, again, set: (p: Partial<BoardSettings>) => void (settings = { ...settings, ...p }), started: () => start.mock.calls.map(([c]) => c.cardId) };
 }
 const id = (n: number): string => card(n).card.id;
 const finish = (t: Awaited<ReturnType<typeof setup>>, session: string, to: string, reason?: string) => {
@@ -227,6 +228,62 @@ it('trạm đã cho giữ nhưng chưa báo xuống → không xin lại thẻ �
   t.start.mockRejectedValue(new Error('hỏng'));
   await t.again();
   expect(t.errors).toMatchObject([{ message: 'hỏng' }]);
+});
+
+describe('AC-17-37: trạm từ chối thẻ trên cùng', () => {
+  const refuse = (reason: string) => new ApiFailure(apiError('conflict', 'x', { reason }));
+  async function refusing(times: number, reason = 'transition_not_allowed') {
+    const t = await setup({ [LOCAL]: [card(1, READY), card(2, READY)] }, { level: 0 });
+    for (let i = 0; i < times; i++) t.start.mockRejectedValueOnce(refuse(reason));
+    t.set({ level: 1 });
+    await t.again();
+    return t;
+  }
+
+  it('một, hai lần rồi được → thẻ đó vẫn chạy trước; mỗi lần cách 30 giây, có thay đổi khác cũng không thử sớm hơn', async () => {
+    const t = await refusing(2);
+    expect(await t.again()).toEqual([]);
+    await t.settle(28_000);
+    expect(t.started()).toEqual([id(1)]);
+    await t.settle(2_000);
+    expect(t.started()).toEqual([id(1), id(1)]);
+    await t.settle(30_500);
+    expect(t.started()).toEqual([id(1), id(1), id(1)]);
+    expect([t.taker.skipped({ cardId: id(1), rev: 1 }), t.onCard.mock.calls]).toEqual([undefined, []]);
+  });
+
+  it('ba lần liên tiếp → bỏ qua kèm lý do, chạy thẻ kế tiếp ngay', async () => {
+    const t = await refusing(3);
+    await t.settle(61_000);
+    expect(t.started()).toEqual([id(1), id(1), id(1), id(2)]);
+    expect(t.taker.skipped({ cardId: id(1), rev: 1 })).toBe('transition_not_allowed');
+    expect(t.onCard.mock.calls).toEqual([[LOCAL, id(1)]]);
+    finish(t, 's1', 'succeeded');
+    expect(await t.again()).toEqual([{ reason: 'card_refused', value: 1 }]);
+    await t.settle(120_000);
+    expect(t.started()).toHaveLength(4);
+  });
+
+  it('đổi thẻ hoặc bấm "Nhận tiếp" → xét lại, đếm lại từ đầu', async () => {
+    const t = await refusing(3, 'ma-la');
+    await t.settle(61_000);
+    finish(t, 's1', 'succeeded');
+    expect([t.taker.skipped({ cardId: id(1), rev: 1 }), t.taker.skipped({ cardId: id(1), rev: 2 })]).toEqual(['other', undefined]);
+    t.start.mockRejectedValueOnce(refuse('card_claimed'));
+    t.taker.reconsider();
+    expect([t.taker.skipped({ cardId: id(1), rev: 1 }), t.onCard.mock.calls.length]).toEqual([undefined, 2]);
+    await t.again();
+    expect(t.started().slice(4)).toEqual([id(1)]);
+    await t.settle(31_000);
+    expect(t.started().slice(4)).toEqual([id(1), id(1)]);
+  });
+
+  it.each([['station_offline'], ['station_version'], ['too_many_attempts']])('%s là lỗi tạm thời → không tính là từ chối, thử lại như cũ', async (reason) => {
+    const t = await refusing(5, reason);
+    await t.settle(200_000);
+    expect(t.started()).toEqual([1, 1, 1, 1, 1, 1].map(id));
+    expect(t.onCard).not.toHaveBeenCalled();
+  });
 });
 
 it('không có sprint đang mở → không xin trạm thẻ nào', async () => {

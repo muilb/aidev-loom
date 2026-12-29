@@ -92,3 +92,32 @@ it('một session không huỷ được → vẫn huỷ các session khác, rồ
   await expect(t.stopAll()).resolves.toEqual({ cancelled: 0 });
   expect(t.cancelled().at(-1)).toBe(last);
 });
+
+it('AC-17-37: trạm từ chối thẻ ba lần → thẻ trên bảng hiện lý do; "Nhận tiếp" → lý do hết và máy xin lại', async () => {
+  const t = await setup();
+  const local = async () => (await t.env.call('board.get', { projectId: LOCAL })).local[0]?.startRefused;
+  const asked = () => t.s.seen.filter((r) => (r.body as { name?: string } | null)?.name === 'card.claim').length;
+  t.s.refuseCommand = 'card_changed';
+  // Giờ của app chạy nhanh, còn trạm vẫn trả lời qua mạng thật.
+  const rest = setTimeout;
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+  try {
+    t.e.edit({ level: 1 });
+    for (let i = 0; i < 300 && (await local()) === undefined; i++) {
+      vi.advanceTimersByTime(1_000);
+      await new Promise((done) => rest(done, 10));
+    }
+    // Nhịp đang hẹn theo giờ giả phải chạy xong trước khi trả lại giờ thật.
+    vi.advanceTimersByTime(1_000);
+    await new Promise((done) => rest(done, 50));
+  } finally {
+    vi.useRealTimers();
+  }
+  expect(await local()).toBe('card_changed');
+  expect(asked()).toBe(3);
+  expect((await t.status()).waiting).toEqual([{ reason: 'card_refused', value: 1 }]);
+  t.s.refuseCommand = null;
+  await t.env.call('board.resume', {});
+  expect(await local()).toBeUndefined();
+  await vi.waitFor(() => expect(t.sessions.create).toHaveBeenCalledOnce());
+});

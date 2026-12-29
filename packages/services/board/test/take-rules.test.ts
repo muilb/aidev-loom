@@ -58,6 +58,14 @@ it('R11: thẻ "Cần nhận lại" ở trên cùng → bỏ qua, xét thẻ dư
   expect(decideTake(now({ settings: { level: 0 } }), [stale]).waiting).toEqual([]);
 });
 
+it('AC-17-37: thẻ bị bỏ qua ở trên cùng → xét thẻ dưới; không còn thẻ nào lấy được thì nói có mấy thẻ bị từ chối', () => {
+  const refused = card('x', { accept: 'refused' });
+  expect(decideTake(now(), [refused, card('a', { position: 2 })])).toEqual(TAKEN);
+  expect(decideTake(now(), [refused]).waiting).toEqual([{ reason: 'card_refused', value: 1 }]);
+  expect(decideTake(now(), [refused, card('y', { accept: 'stale' }), card('z', { projectId: 'p2', accept: 'refused' })]).waiting).toEqual([{ reason: 'needs_accept', value: 1 }, { reason: 'card_refused', value: 2 }]);
+  expect(decideTake(now(), [refused, card('b', { position: 2, agentReady: false })]).waiting).toEqual([{ reason: 'card_refused', value: 1 }, { reason: 'agent_not_ready' }]);
+});
+
 it('R14: nhiều điều kiện cùng sai → nêu đủ, mỗi lý do một lần, đúng thứ tự hiện và đúng dạng của `board.status`', () => {
   const off = { projectTrusted: false, workflowTrusted: false, agentReady: false };
   const all = now({

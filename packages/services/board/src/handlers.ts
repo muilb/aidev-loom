@@ -16,7 +16,7 @@ import { createProjectLinks } from './projects.ts';
 import { createRunControl, type RunControl } from './run-control.ts';
 import { createSelfWork } from './self-work.ts';
 import { createStart } from './start.ts';
-import { createTaker } from './taker.ts';
+import { createTaker, type Taker } from './taker.ts';
 import { createTrack } from './track.ts';
 import { createBoardView } from './view.ts';
 
@@ -36,9 +36,9 @@ function registerCardHandlers(router: KernelRouter, edits: ReturnType<typeof cre
 }
 
 /** `changed`: trạng thái tạm dừng vừa đổi. */
-function registerRunHandlers(router: KernelRouter, control: RunControl, changed: () => void): void {
+function registerRunHandlers(router: KernelRouter, control: RunControl, taker: Taker, changed: () => void): void {
   router.handle('board.pause', () => (control.pause(), changed(), OK));
-  router.handle('board.resume', () => (control.resume(), changed(), OK));
+  router.handle('board.resume', () => (control.resume(), taker.reconsider(), changed(), OK));
   router.handle('board.stopAll', () => control.stopAll().finally(changed));
 }
 
@@ -82,10 +82,10 @@ export function registerBoardHandlers(router: KernelRouter, deps: BoardDeps): ()
   const projects = createProjectLinks(services, deps, connection, send, cache);
   const mirror = createMirror(cache, deps, connection, { now: () => services.now(), changed: (id, cardId) => (publishChanged(id, cardId), held.doubtful(id).forEach(track.recheck)) });
   const accept = createAccept(services, deps, mirror);
-  const view = createBoardView(services, deps, mirror, connection, accept, track);
+  const view = createBoardView(services, deps, mirror, connection, accept, track, (card) => taker.skipped(card));
   const self = createSelfWork(services, deps, links, mirror, send, claims, createStart(services, deps, { links, accept, outbox, claims, track }), track);
   const control = createRunControl(services, deps);
-  const taker = createTaker({ services, deps, connection, mirror, accept, start: control.tracked((input) => self.start(input, 'system')), onChange: publishStatus });
+  const taker = createTaker({ services, deps, connection, mirror, accept, start: control.tracked((input) => self.start(input, 'system')), onChange: publishStatus, onCard: publishChanged });
 
   router.handle('board.status', status);
   router.handle('board.probe', (input) => membership.probe(input));
@@ -108,7 +108,7 @@ export function registerBoardHandlers(router: KernelRouter, deps: BoardDeps): ()
     return out;
   });
   registerCardHandlers(router, createEdits(deps, send), self, control);
-  registerRunHandlers(router, control, () => (publishStatus(), taker.kick()));
+  registerRunHandlers(router, control, taker, () => (publishStatus(), taker.kick()));
 
   // Lần ngắt trước chưa xoá được tệp khoá ở main thì xoá nốt.
   if (deps.settings.get().joined === null && deps.key.current() !== null) void deps.key.clear();

@@ -5,11 +5,12 @@ import type { Accept } from './accept.ts';
 import { IS_CLAIM } from './links.ts';
 import type { Mirror } from './mirror.ts';
 import type { BoardDeps, BoardServices } from './ports.ts';
+import type { Taker } from './taker.ts';
 import type { Track } from './track.ts';
 
 type CardLocal = ApiOutput<'board.get'>['local'][number];
 
-export function createBoardView({ db }: Pick<BoardServices, 'db'>, deps: BoardDeps, mirror: Mirror, connection: Connection, accept: Accept, track: Track) {
+export function createBoardView({ db }: Pick<BoardServices, 'db'>, deps: BoardDeps, mirror: Mirror, connection: Connection, accept: Accept, track: Track, skipped: Taker['skipped']) {
   /** Phần của mỗi thẻ chỉ máy này biết. */
   async function locals(projectId: string, cards: readonly BoardCard[]): Promise<CardLocal[]> {
     const accepted = await accept.states(projectId, cards);
@@ -21,7 +22,8 @@ export function createBoardView({ db }: Pick<BoardServices, 'db'>, deps: BoardDe
       const link = last.get(card.id);
       const held = link !== undefined && link.closedAt === null && card.state === 'doing' && claim?.deviceId === deviceId;
       const needsPrLink = held && (link.sessionId === null ? card.mode === 'self' : track.needsPrLink(link.sessionId));
-      return { cardId: card.id, accept: accepted.get(card.id) ?? 'none', sessionId: link?.sessionId ?? null, needsPrLink };
+      const startRefused = link === undefined || link.closedAt !== null ? skipped({ cardId: card.id, rev: card.rev }) : undefined;
+      return { ...(startRefused && { startRefused }), cardId: card.id, accept: accepted.get(card.id) ?? 'none', sessionId: link?.sessionId ?? null, needsPrLink };
     });
   }
 
