@@ -4,7 +4,7 @@ import type { StationKeyRequest } from '@aidev/contracts';
 import { createServer } from 'node:net';
 import { afterEach, expect, it, vi } from 'vitest';
 import { type Engine, startEngine, stationKeyChannel } from '../src/index.ts';
-import { workflowPort } from '../src/board.ts';
+import { sessionPort, workflowPort } from '../src/board.ts';
 import { joinedHome } from './helpers.ts';
 
 const KEY = `aidst_${'ab'.repeat(32)}`;
@@ -27,6 +27,18 @@ it('ngắt trạm trên DB thật: xoá khoá ở main và danh tính, giữ ch�
   expect(sent.map((m) => m.key)).toEqual([null]);
   expect(await call('query', 'settings.get')).toMatchObject({ output: { board: { joined: null, cert, level: 0, maxSessions: 2 } } });
   expect(await call('query', 'board.status')).toMatchObject({ output: { connection: 'not_joined' } });
+});
+
+it('đổi địa chỉ trạm ở settings.update → engine nối tới địa chỉ mới ngay', async () => {
+  let calls = 0;
+  const server = createServer((socket) => (calls++, socket.destroy()));
+  await new Promise<void>((ok) => server.listen(0, '127.0.0.1', ok));
+  const home = joinedHome({ address: 'https://127.0.0.1:1', cert: { pem: 'x', fingerprint: 'a'.repeat(64) } });
+  engine = startEngine({ aidevHome: home, keyring: TEST_KEYRING, stationKey: stationKeyChannel(KEY, () => undefined), workflowsDir: null });
+  const address = `https://127.0.0.1:${(server.address() as { port: number }).port}`;
+  await engine.dispatch({ apiVersion: 1, id: 'x', kind: 'command', name: 'settings.update', input: { board: { address } } } as never);
+  await vi.waitFor(() => expect(calls).toBe(1));
+  server.close();
 });
 
 it.each([
@@ -53,14 +65,13 @@ it('bản workflow lấy từ engine thật giống bản `workflow.preview` tr�
   expect(await port(P, 'khong-co')).toEqual({ version: null, blocked: 'workflow_missing' });
 });
 
-it('đổi địa chỉ trạm ở settings.update → engine nối tới địa chỉ mới ngay', async () => {
-  let calls = 0;
-  const server = createServer((socket) => (calls++, socket.destroy()));
-  await new Promise<void>((ok) => server.listen(0, '127.0.0.1', ok));
-  const home = joinedHome({ address: 'https://127.0.0.1:1', cert: { pem: 'x', fingerprint: 'a'.repeat(64) } });
-  engine = startEngine({ aidevHome: home, keyring: TEST_KEYRING, stationKey: stationKeyChannel(KEY, () => undefined), workflowsDir: null });
-  const address = `https://127.0.0.1:${(server.address() as { port: number }).port}`;
-  await engine.dispatch({ apiVersion: 1, id: 'x', kind: 'command', name: 'settings.update', input: { board: { address } } } as never);
-  await vi.waitFor(() => expect(calls).toBe(1));
-  server.close();
+it('AC-17-22: cổng tạo session đọc tham số duyệt plan từ `implement` thật; lỗi của `session.create` giữ nguyên mã', async () => {
+  const P = '01J0000000000000000000000P';
+  engine = startEngine({ aidevHome: joinedHome(), keyring: TEST_KEYRING });
+  engine.services.db.prepare('INSERT INTO projects (id, name, path, created_at) VALUES (?, ?, ?, 0)').run(P, 'p', '/p');
+  const port = sessionPort(engine.dispatch, () => 1);
+  expect([await port.hasPlanApproval(P, 'implement'), await port.hasPlanApproval(P, 'chat')]).toEqual([true, false]);
+  await expect(port.hasPlanApproval(P, 'khong-co')).rejects.toMatchObject({ error: { reason: 'workflow_not_found' } });
+  const expectedWorkflow = { source: 'built-in' as const, hash: '0'.repeat(64) };
+  await expect(port.create({ workflowId: 'chat', projectId: P, title: 'Việc', request: 'x', expectedWorkflow })).rejects.toMatchObject({ error: { code: 'conflict', reason: 'workflow_changed' } });
 });

@@ -9,16 +9,34 @@ import type { Mirror } from './mirror.ts';
 import type { BoardDeps, BoardServices, WorkflowVersion } from './ports.ts';
 
 type PreviewItem = ApiOutput<'board.acceptPreview'>['items'][number];
+/** Lần nhận còn đúng của một thẻ; `blocked`: vì sao workflow chưa chạy được trên máy này. */
+export interface AcceptedWork {
+  workflow: ExpectedWorkflow;
+  fromBase: boolean;
+  blocked: WorkflowVersion['blocked'];
+}
 export type AcceptState = ApiOutput<'board.get'>['local'][number]['accept'];
 interface AcceptRow {
   contentHash: string;
-  source: string;
+  source: ExpectedWorkflow['source'];
   hash: string;
   mode: 'normal' | 'from_base';
 }
 
 const contentHash = (card: Card): string => createHash('sha256').update(cardHashInput(card), 'utf8').digest('hex');
 const sameWorkflow = (a: ExpectedWorkflow | null, b: { source: string; hash: string }): boolean => a !== null && a.source === b.source && a.hash === b.hash;
+
+type States = (projectId: string, cards: readonly BoardCard[]) => Promise<Map<string, AcceptState>>;
+
+/** `null` = chưa nhận, hoặc nội dung hay bản workflow đã đổi từ lúc nhận. */
+const currentWork = (deps: BoardDeps, read: (cardId: string) => AcceptRow | undefined, states: States) =>
+  async (projectId: string, found: BoardCard): Promise<AcceptedWork | null> => {
+    const { id, workflow } = found.card;
+    const { blocked } = await deps.workflow(projectId, workflow);
+    const valid = (await states(projectId, [found])).get(id) === 'accepted';
+    const row = valid ? read(id) : undefined;
+    return row ? { workflow: { source: row.source, hash: row.hash }, fromBase: row.mode === 'from_base', blocked } : null;
+  };
 
 export function createAccept({ db, events, now }: BoardServices, deps: BoardDeps, mirror: Mirror) {
   const read = (cardId: string): AcceptRow | undefined =>
@@ -70,6 +88,7 @@ export function createAccept({ db, events, now }: BoardServices, deps: BoardDeps
 
   return {
     states,
+    current: currentWork(deps, read, states),
 
     async preview(projectId: string): Promise<ApiOutput<'board.acceptPreview'>> {
       linkedStation(deps, projectId);

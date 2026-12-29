@@ -8,9 +8,11 @@ import { createEdits, createSend } from './edits.ts';
 import { createMembership } from './join.ts';
 import { createLinks } from './links.ts';
 import { createMirror } from './mirror.ts';
+import { createOutbox } from './outbox.ts';
 import type { BoardDeps } from './ports.ts';
 import { createProjectLinks } from './projects.ts';
 import { createSelfWork } from './self-work.ts';
+import { createStart } from './start.ts';
 import { createBoardView } from './view.ts';
 
 const OK = { ok: true } as const;
@@ -19,30 +21,36 @@ const OK = { ok: true } as const;
 export function registerBoardHandlers(router: KernelRouter, deps: BoardDeps): () => void {
   const { services } = router;
   const cache = createCache(services);
+  const links = createLinks(services);
   const status = (): BoardStatus => ({
     ...connection.view(),
     syncedAt: Math.max(connection.view().syncedAt ?? 0, cache.syncedAt() ?? 0) || null,
-    unsent: services.db.prepare('SELECT count(*) AS n FROM board_outbox').get<{ n: number }>()?.n ?? 0,
+    unsent: outbox.count(),
     waiting: [],
   });
   const publishStatus = (): void => router.publish('board', [{ type: 'status', status: status() }]);
   const publishChanged = (projectId: string): void => router.publish('board', [{ type: 'changed', projectId }]);
   const connection: Connection = createConnection({
-    ...deps, now: () => services.now(), onChange: publishStatus, onDrop: () => mirror.pause(), onPolled: () => mirror.resume(),
+    ...deps, now: () => services.now(), onChange: publishStatus, onDrop: () => mirror.pause(), onPolled: () => (mirror.resume(), outbox.wake()),
     async onRevoked() {
       await membership.revoked();
       publishStatus();
       router.publish('board', [{ type: 'notice', notice: 'key_revoked', projectId: null, cardId: null }]);
     },
   });
-  const membership = createMembership(services, deps, connection);
-  const send = createSend(connection);
+  const membership = createMembership(services, deps, connection, cache);
+  const send = createSend(connection, () => services.now());
+  const outbox = createOutbox(services, links, {
+    send: (id, command) => connection.use((c) => c.command(id, command)),
+    onChange: publishStatus,
+    onExpired: (projectId, cardId) => router.publish('board', [{ type: 'notice', notice: 'claim_expired', projectId, cardId }]),
+  });
   const edits = createEdits(deps, send);
-  const links = createProjectLinks(services, deps, connection, send);
-  const mirror = createMirror(cache, deps, connection, publishChanged);
+  const projects = createProjectLinks(services, deps, connection, send, cache);
+  const mirror = createMirror(cache, deps, connection, { now: () => services.now(), changed: publishChanged });
   const accept = createAccept(services, deps, mirror);
   const view = createBoardView(services, deps, mirror, connection, accept);
-  const self = createSelfWork(services, deps, createLinks(services), mirror, send);
+  const self = createSelfWork(services, deps, links, mirror, send, createStart(services, deps, { links, accept, outbox, send }));
 
   router.handle('board.status', status);
   router.handle('board.probe', (input) => membership.probe(input));
@@ -53,9 +61,9 @@ export function registerBoardHandlers(router: KernelRouter, deps: BoardDeps): ()
     publishStatus();
     return OK;
   });
-  router.handle('board.projects', ({ projectId }) => links.list(projectId));
+  router.handle('board.projects', ({ projectId }) => projects.list(projectId));
   router.handle('board.linkProject', async (input) => {
-    await links.link(input);
+    await projects.link(input);
     mirror.close(input.projectId);
     publishChanged(input.projectId);
     return OK;
@@ -82,5 +90,9 @@ export function registerBoardHandlers(router: KernelRouter, deps: BoardDeps): ()
   if (deps.settings.get().joined === null && deps.key.current() !== null) void deps.key.clear();
   deps.settings.onEdited(() => connection.refresh());
   connection.restart();
-  return () => connection.close();
+  return () => {
+    outbox.close();
+    connection.close();
+    cache.flush();
+  };
 }

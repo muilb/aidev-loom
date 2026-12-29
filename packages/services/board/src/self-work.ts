@@ -1,13 +1,14 @@
 // Việc tự làm (F17 R19): máy giữ thẻ mà không tạo session, người phụ trách tự dán link PR. Lần giữ ghi ở `board_link`, khoá theo mã
-// giữ trạm cấp (INV-24). Thẻ dùng agent bắt đầu ở T-17-29.
+// giữ trạm cấp (INV-24). Thẻ dùng agent đi tiếp ở `start.ts`.
 import { ApiFailure, type ApiInput, apiError } from '@aidev/contracts';
-import { linkedStation, type Send } from './edits.ts';
+import { claimed, linkedStation, type Send } from './edits.ts';
 import type { ClaimLink, Links } from './links.ts';
 import type { Mirror } from './mirror.ts';
 import type { BoardDeps, BoardServices } from './ports.ts';
 import { boardFail } from './problems.ts';
+import type { StartAgent } from './start.ts';
 
-export function createSelfWork({ events }: BoardServices, deps: BoardDeps, links: Links, mirror: Mirror, send: Send) {
+export function createSelfWork({ events }: BoardServices, deps: BoardDeps, links: Links, mirror: Mirror, send: Send, startAgent: StartAgent) {
   /** Gửi bằng mã giữ. Mã hết hiệu lực (người khác đã trả lại thẻ, R26) → máy này thôi giữ, rồi báo lỗi như thường. */
   async function withClaim(link: ClaimLink, call: () => Promise<unknown>): Promise<void> {
     events.assertWritable();
@@ -18,18 +19,19 @@ export function createSelfWork({ events }: BoardServices, deps: BoardDeps, links
   }
 
   return {
-    async start({ projectId, cardId, expectedRev }: ApiInput<'board.card.start'>): Promise<{ sessionId: null }> {
+    async start(input: ApiInput<'board.card.start'>): Promise<{ sessionId: string | null }> {
+      const { projectId, cardId, expectedRev } = input;
       linkedStation(deps, projectId);
-      const card = (await mirror.board(projectId))?.cards.find((c) => c.card.id === cardId)?.card;
-      if (!card) throw new ApiFailure(apiError('not_found', 'Không có thẻ', { reason: 'card_not_found' }));
+      const b = await mirror.board(projectId);
+      const found = b?.cards.find((c) => c.card.id === cardId);
+      if (!b || !found) throw new ApiFailure(apiError('not_found', 'Không có thẻ', { reason: 'card_not_found' }));
       // Cách làm có thể vừa đổi: chỉ giữ thẻ khi đang thấy đúng bản người dùng bấm.
-      if (card.rev !== expectedRev) throw boardFail('conflict', 'card_changed');
-      if (card.mode !== 'self') throw new ApiFailure(apiError('unsupported', 'Chưa chạy được thẻ dùng agent', { reason: 'not_configured' }));
+      if (found.card.rev !== expectedRev) throw boardFail('conflict', 'card_changed');
+      if (found.card.mode === 'agent') return startAgent(input, found, b);
       events.assertWritable();
-      const { claimToken } = await send('card.claim', { cardId, expectedRev });
-      if (claimToken === undefined) throw new ApiFailure(apiError('internal', 'Trạm trả lời không đúng', { reason: 'station_reply' }));
+      const token = claimed(await send('card.claim', { cardId, expectedRev }));
       events.transact((emit) => {
-        links.open({ token: claimToken, projectId, cardId });
+        links.open({ token, projectId, cardId });
         emit({ type: 'board_card_claimed', actor: 'user', payload: { projectId, cardId, sessionId: null } });
       });
       return { sessionId: null };

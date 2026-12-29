@@ -1,17 +1,24 @@
 // Lỗi khi gọi trạm → lỗi của Engine API kèm `reason` (02 §13).
-import { ApiFailure, apiError, type ApiErrorCode, type BOARD_ERROR_REASONS, type StationError } from '@aidev/contracts';
+import { ApiFailure, apiError, type ApiErrorCode, type BOARD_ERROR_REASONS, type MoveRefusal, type StationError } from '@aidev/contracts';
 import { StationFailure } from './client.ts';
 
 type Reason = (typeof BOARD_ERROR_REASONS)[number];
 
 const MESSAGES: Partial<Record<Reason, string>> = {
   station_offline: 'Không nối được với trạm', cert_changed: 'Trạm có chứng chỉ khác bản đã xác nhận', station_version: 'App và trạm khác phiên bản kết nối',
+  card_claimed: 'Đã có máy giữ thẻ này', not_accepted: 'Cần nhận lại việc trước khi chạy',
   not_joined: 'Máy này chưa nối trạm, hoặc khoá không còn dùng được', cert_not_confirmed: 'Chưa xác nhận chứng chỉ của trạm',
   invite_invalid: 'Mã mời sai, đã dùng hoặc hết hạn', key_storage_unavailable: 'Máy không cất được khoá an toàn',
 };
 
 export function boardFail(code: ApiErrorCode, reason: Reason, details?: Record<string, string>): ApiFailure {
   return new ApiFailure(apiError(code, MESSAGES[reason] ?? 'Trạm từ chối', { reason, ...(details && { details }) }));
+}
+
+/** Luật R9 không cho chuyển: màn hình nói đúng điều còn thiếu. */
+export function refusedMove(refusal: MoveRefusal): ApiFailure {
+  if (refusal === 'claimed') return boardFail('conflict', 'card_claimed');
+  return refusal === 'not_accepted' ? boardFail('conflict', 'not_accepted') : boardFail('conflict', 'transition_not_allowed', { refusal });
 }
 
 /** Mã của trạm → mã của app. Mã vắng ở đây là lỗi lập trình hoặc lỗi trong trạm → `internal`. */
@@ -30,7 +37,6 @@ export function toApiFailure(err: unknown): unknown {
   if (p.kind === 'version') return boardFail('unsupported', 'station_version');
   if (p.kind === 'refused' && p.error.code === 'not_found') return new ApiFailure(apiError('not_found', 'Trạm không có mục này', { reason: 'station_not_found' }));
   const known = p.kind === 'refused' ? REFUSALS[p.error.code] : undefined;
-  // Luật R9 trạm đã kiểm: màn hình nói đúng điều còn thiếu.
-  const refusal = p.kind === 'refused' ? p.error.refusal : undefined;
-  return known ? boardFail(...known, refusal && { refusal }) : new ApiFailure(apiError('internal', 'Trạm trả lời sai dạng hoặc quá lớn', { reason: 'station_reply' }));
+  if (p.kind === 'refused' && p.error.refusal) return refusedMove(p.error.refusal);
+  return known ? boardFail(...known) : new ApiFailure(apiError('internal', 'Trạm trả lời sai dạng hoặc quá lớn', { reason: 'station_reply' }));
 }

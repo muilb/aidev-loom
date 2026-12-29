@@ -28,6 +28,7 @@ export function createLinks({ db, events, now }: BoardServices) {
       db.prepare(`INSERT INTO board_link (claim_token, session_id, project_id, card_id, attempt, created_at)
         SELECT ?, NULL, ?, ?, coalesce(max(attempt), 0) + 1, ? FROM board_link WHERE card_id = ?`).run(token, projectId, cardId, now(), cardId);
     },
+    started: (token: string, sessionId: string): void => void db.prepare('UPDATE board_link SET session_id = ? WHERE claim_token = ?').run(sessionId, token),
     released({ token, projectId, cardId, sessionId }: ClaimLink, cause: ReleaseCause): void {
       events.transact((emit) => {
         close(token);
