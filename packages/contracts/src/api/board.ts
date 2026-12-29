@@ -87,14 +87,18 @@ export const BoardProjectsOutputSchema = z.strictObject({
 export const ACCEPT_MAX = 100;
 /** Vì sao chưa nhận được thẻ này. `not_ready`: vừa bị sửa nên thiếu mục (`readyGaps`); `workflow_missing`: commit base không có. */
 export const ACCEPT_BLOCKS = ['not_ready', 'workflow_missing', 'workflow_invalid', 'workflow_untrusted', 'project_untrusted'] as const;
+/** Vì sao phải làm lại từ branch base (R23b). `no_session`: máy này không có session của PR vừa bị yêu cầu sửa; `commit_lost`: có, nhưng không còn commit hay worktree để tách ra. */
+export const FROM_BASE_REASONS = ['no_session', 'commit_lost'] as const;
 export const AcceptPreviewItemSchema = z.strictObject({
   cardId: IdSchema,
   contentHash: Sha256Schema,
   /** Đúng chữ sẽ đưa cho agent, không cắt bớt (R10b); dài hơn trần của session thì `blocked: 'not_ready'`. */
   agentRequest: z.string().max(10 * MAX_REQUEST_CHARS),
   workflow: ExpectedWorkflowSchema.nullable(),
-  /** Lần sửa mà máy này không có session trước: sẽ làm lại từ branch base (R23b). */
+  /** Lần sửa mà không tách được từ session trước: sẽ làm lại từ branch base (R23b). */
   fromBase: z.boolean(),
+  /** Chỉ có khi `fromBase`; vắng = engine chưa nói lý do. Không phải phần người dùng gửi lại lúc nhận. */
+  fromBaseReason: z.enum(FROM_BASE_REASONS).optional(),
   blocked: z.enum(ACCEPT_BLOCKS).nullable(),
   /** Cỡ và workflow của đúng bản thẻ đang hiện; `null` = engine chưa trả. */
   size: CardSizeSchema.nullable().default(null),
