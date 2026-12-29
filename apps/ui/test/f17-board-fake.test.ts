@@ -4,7 +4,8 @@ import type { BoardTopicEvent } from '@aidev/contracts';
 import { describe, expect, it } from 'vitest';
 import { createFakeEngine } from '../src/dev/fake-engine.ts';
 import { defaultFakeBoard, FAKE_JOINED, FAKE_MEMBERS, fakeId } from '../src/screens/board/fake-data.ts';
-import { createFakeBoard, FAKE_FINGERPRINT, type FakeBoardOptions } from '../src/screens/board/fake.ts';
+import { FAKE_FINGERPRINT, type FakeBoardOptions } from '../src/screens/board/fake-store.ts';
+import { createFakeBoard } from '../src/screens/board/fake.ts';
 import { sortSprints, visibleCards } from '../src/screens/board/filter.ts';
 import { FAKE_PROJECT_IDS } from '../src/screens/projects/fake.ts';
 
