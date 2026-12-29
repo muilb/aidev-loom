@@ -1,4 +1,5 @@
 // Mọi chữ của dòng lệnh, gom một chỗ để sau này thêm tiếng Nhật.
+import { groupFingerprint } from '@aidev/contracts';
 import type { InviteRefusal } from '../access/members.ts';
 import type { SetupProblem } from '../setup/home.ts';
 
@@ -17,9 +18,6 @@ const USAGE = `Cách dùng: station <lệnh> [--data <thư mục>]
 
 Không có --data thì dùng biến AIDEV_STATION_DIR, rồi tới thư mục .aidev-station trong thư mục người dùng.
 Chạy từ repo thì thay "station" bằng: pnpm --filter @aidev/station station`;
-
-/** Chia nhóm bốn ký tự như app hiện ở Settings › Trạm, để so từng nhóm bằng mắt. */
-const grouped = (fingerprint: string): string => fingerprint.replace(/.{4}(?=.)/g, '$& ');
 
 export const TEXT = {
   usage: USAGE,
@@ -45,8 +43,8 @@ export const TEXT = {
   started: (name: string) => `Trạm "${name}" đang chạy.`,
   running: (name: string, yes: boolean) => `Trạm "${name}": ${yes ? 'đang chạy' : 'không chạy, hoặc đang chạy với chứng chỉ cũ'}.`,
   address: (url: string) => `Địa chỉ: ${url}`,
-  fingerprint: (value: string) => `Dấu nhận dạng: ${grouped(value)}`,
-  newFingerprint: (value: string) => `Dấu nhận dạng mới: ${grouped(value)}`,
+  fingerprint: (value: string) => `Dấu nhận dạng: ${groupFingerprint(value)}`,
+  newFingerprint: (value: string) => `Dấu nhận dạng mới: ${groupFingerprint(value)}`,
   renewNote: 'Khởi động lại trạm để dùng. Từng người phải xác nhận dấu mới ở Settings › Trạm; khoá của máy giữ nguyên.',
   invite: (name: string, code: string) => `Mã mời cho ${name}: ${code}`,
   inviteNote: (until: string) => `Dùng một lần, tới ${until}. Gửi kèm hai dòng dưới để người đó so dấu:`,
