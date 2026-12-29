@@ -160,16 +160,20 @@ export function StationLink({ project }: { project: Project }) {
   const errorText = useStationError();
   const connection = status.data?.connection;
   return (
-    <Card title={t('link.title')}>
-      {connection === undefined ? (
-        <p role="status">{status.isError ? errorText(status.error) : t('common:status.loading')}</p>
-      ) : connection === 'not_joined' ? (
-        <>
-          <p className="sh-hint">{t('link.notJoined')}</p>
+    <Card
+      title={t('link.title')}
+      actions={
+        connection === 'not_joined' && (
           <button type="button" className="sh-btn" onClick={() => navigate('settings', 'station')}>
             {t('guide.openSettings')}
           </button>
-        </>
+        )
+      }
+    >
+      {connection === undefined ? (
+        <p role="status">{status.isError ? errorText(status.error) : t('common:status.loading')}</p>
+      ) : connection === 'not_joined' ? (
+        <p className="sh-hint">{t('link.notJoined')}</p>
       ) : (
         <LinkBody project={project} online={connection === 'online'} />
       )}
