@@ -1,11 +1,10 @@
-// Nối trạm (F17 R1, R2, R2b, R4). Thứ tự khi nối: đọc dấu chứng chỉ, người dùng xác nhận, rồi mới gửi mã mời.
-import type { ApiInput, ApiOutput, EventActor } from '@aidev/contracts';
+// Nối và ngắt trạm (F17 R1, R2, R2b, R4). Thứ tự khi nối: đọc dấu chứng chỉ, người dùng xác nhận, rồi mới gửi mã mời.
+import type { ApiInput, ApiOutput } from '@aidev/contracts';
 import type { Connection } from './connection.ts';
 import { readStationCert } from './pin.ts';
 import type { BoardDeps, BoardServices } from './ports.ts';
 import { boardFail, toApiFailure } from './problems.ts';
-
-type Change = { change: 'cert_confirmed' | 'joined' | 'revoked'; fingerprint?: string };
+import { stationRecorder } from './record.ts';
 
 /** Bản sao bảng và hàng chờ thuộc về lần tham gia cũ: khoá đó không gửi hay đọc được nữa. */
 function forgetBoard(db: BoardServices['db']): void {
@@ -14,12 +13,7 @@ function forgetBoard(db: BoardServices['db']): void {
 
 export function createMembership(services: BoardServices, deps: BoardDeps, connection: Connection) {
   const { db, events } = services;
-  /** Thay đổi và event audit cùng một transaction (INV-03). */
-  const record = (payload: Change, write: () => void, actor: EventActor = 'user'): void =>
-    events.transact((emit) => {
-      write();
-      emit({ type: 'board_station_changed', actor, payload });
-    });
+  const record = stationRecorder(events);
   const readCert = (address: string) => readStationCert(address).catch(() => Promise.reject(boardFail('conflict', 'station_offline')));
 
   return {
@@ -51,6 +45,17 @@ export function createMembership(services: BoardServices, deps: BoardDeps, conne
       });
       connection.restart();
       return { member };
+    },
+
+    /** Chứng chỉ đã xác nhận vẫn giữ: nối lại cùng trạm chỉ cần mã mời mới. */
+    async leave(): Promise<void> {
+      events.assertWritable();
+      await deps.key.clear();
+      record({ change: 'left' }, () => {
+        forgetBoard(db);
+        deps.settings.write({ joined: null });
+      });
+      connection.restart();
     },
 
     /** Trạm đã thu hồi khoá (R4). `joined` giữ lại để màn hình còn nói được là trạm nào. */

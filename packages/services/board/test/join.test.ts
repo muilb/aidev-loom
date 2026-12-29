@@ -1,4 +1,4 @@
-// T-17-16: nối trạm và trạng thái nối (F17 R1, R2, R2b, R4, R33, R35).
+// T-17-16: nối, ngắt trạm và trạng thái nối (F17 R1, R2, R2b, R4, R33, R35).
 import { DEFAULT_BOARD_SETTINGS } from '@aidev/contracts';
 import { kernelEnv } from '@aidev/kernel/testing';
 import { expect, it, vi } from 'vitest';
@@ -38,9 +38,9 @@ it('dấu khác lúc người dùng xem → không lưu; máy không cất đư�
 
 it('AC-17-19: chưa tham gia → không có kết nối nào tới trạm', async () => {
   const s = await station();
-  const e = engine({ address: s.address, cert: s.cert });
+  const e = engine({ address: s.address, cert: s.cert }, KEY); // lần ngắt trước chưa xoá được tệp khoá ở main
   await new Promise((ok) => setTimeout(ok, 50));
-  expect([(await e.env.call('board.status', {})).connection, s.seen]).toEqual(['not_joined', []]);
+  expect([(await e.env.call('board.status', {})).connection, s.seen, e.keys.current()]).toEqual(['not_joined', [], null]);
 });
 
 it('AC-17-21: chứng chỉ khác → không gửi gì; xác nhận dấu mới → nối lại, khoá giữ nguyên', async () => {
@@ -64,6 +64,18 @@ it('AC-17-17: khoá bị thu hồi → xoá khoá, bỏ hàng chờ, báo ngư�
   s.refuse = null;
   await e.env.call('board.join', { code: CODE, deviceName: 'Máy A' });
   await e.until('online');
+});
+
+it('ngắt → xoá khoá và danh tính, giữ chứng chỉ, không gọi trạm nữa', async () => {
+  const s = await station();
+  const e = engine({ address: s.address, cert: s.cert, joined: JOINED }, KEY);
+  await e.until('online');
+  const asked = s.seen.length;
+  await e.env.call('board.leave', { confirmed: true });
+  await e.until('not_joined');
+  expect([e.keys.current(), e.settings().joined, e.settings().cert, e.changes()]).toEqual([null, null, s.cert, [['left', 'user']]]);
+  expect(s.seen).toHaveLength(asked);
+  await vi.waitFor(async () => expect(await s.sockets()).toBe(0));
 });
 
 it('mất nối → offline, trạm chạy lại thì tự nối', async () => {

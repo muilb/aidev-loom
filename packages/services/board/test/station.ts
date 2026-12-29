@@ -52,5 +52,5 @@ export async function fakeStation(handle: Handler, cert = testCert(), host = '12
   await new Promise<void>((ok) => server.listen(port, host, ok));
   const close = (): Promise<void> => new Promise((ok) => (server.close(() => ok()), server.closeAllConnections()));
   const at = (server.address() as { port: number }).port;
-  return { address: `https://${host}:${at}`, port: at, cert, seen, paths: () => seen.map((s) => s.path), close };
+  return { address: `https://${host}:${at}`, port: at, cert, seen, paths: () => seen.map((s) => s.path), close, sockets: () => new Promise<number>((ok) => server.getConnections((_e, n) => ok(n))) };
 }

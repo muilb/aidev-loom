@@ -4,6 +4,7 @@ import type { KernelRouter } from '@aidev/kernel';
 import { createConnection } from './connection.ts';
 import { createMembership } from './join.ts';
 import type { BoardDeps } from './ports.ts';
+import { createProjectLinks } from './projects.ts';
 
 const OK = { ok: true } as const;
 
@@ -25,12 +26,26 @@ export function registerBoardHandlers(router: KernelRouter, deps: BoardDeps): ()
     },
   });
   const membership = createMembership(services, deps, connection);
+  const links = createProjectLinks(services, deps, connection);
 
   router.handle('board.status', status);
   router.handle('board.probe', (input) => membership.probe(input));
   router.handle('board.confirmCert', async (input) => (await membership.confirmCert(input), OK));
   router.handle('board.join', (input) => membership.join(input));
+  router.handle('board.leave', async () => {
+    await membership.leave();
+    publishStatus();
+    return OK;
+  });
+  router.handle('board.projects', ({ projectId }) => links.list(projectId));
+  router.handle('board.linkProject', async (input) => {
+    await links.link(input);
+    router.publish('board', [{ type: 'changed', projectId: input.projectId }]);
+    return OK;
+  });
 
+  // Lần ngắt trước chưa xoá được tệp khoá ở main thì xoá nốt.
+  if (deps.settings.get().joined === null && deps.key.current() !== null) void deps.key.clear();
   connection.restart();
   return () => connection.close();
 }

@@ -36,6 +36,7 @@ import { checkedWorkflowFiles } from './workflow-trust.ts';
 import { pendingConfigStore } from './pending-config.ts';
 import { sessionWorktreePort } from './worktrees.ts';
 import { selfTestPort } from './self-test.ts';
+import type { StationKeyPort } from './station-key.ts';
 import { ANCHORS_FILE, handlerRegistrars } from './registrars.ts';
 
 export { ANCHORS_FILE, HANDLER_REGISTRARS, handlerRegistrars, registerAppHandlers, type RegistrarDeps } from './registrars.ts';
@@ -89,6 +90,8 @@ export interface EngineOptions {
   review?: ReviewPort;
   /** Decision provider (F14); vắng = Jev theo cài đặt. Test / headless truyền `fakeDecisionProvider()`. */
   decisionProvider?: DecisionProvider;
+  /** Khoá máy để nối trạm, do main cất (F17 R31); vắng = không có bảng việc. */
+  stationKey?: StationKeyPort;
   /** `fetch` của Jev theo cài đặt (bản đóng gói E2E: `AIDEV_E2E_JEV_URL`, `e2e-deps.ts`); vắng = `fetch` toàn cục. */
   jevFetch?: JevOptions['fetch'];
   /** Chờ engine trước trên cùng thư mục tắt hẳn (T-16-38); vắng = 5 s. */
@@ -207,7 +210,7 @@ export function startEngine(opts: EngineOptions): Engine {
     attachRuntime(services, runtime);
     // Việc cần dừng khi tắt engine (job nền của service-audit, F13 R4: job dở bị bỏ).
     const closers: (() => void)[] = [];
-    for (const register of opts.registrars ?? handlerRegistrars({ ...ports, beforeGit: worktrees?.beforeGit, diagnostics, decisions: decisions.register, selfTest: checks && git?.workspace ? selfTestPort({ git: git.git, mutex: git.mutex, workspace: git.workspace, aidevHome: opts.aidevHome, checks }) : undefined, guardTest: (r) => registerGuardTestHandler(r, runtime, wired?.guardTest), onError, dispatch: host.dispatch, onClose: (stop) => closers.push(stop) })) register(host.router);
+    for (const register of opts.registrars ?? handlerRegistrars({ ...ports, beforeGit: worktrees?.beforeGit, diagnostics, decisions: decisions.register, selfTest: checks && git?.workspace ? selfTestPort({ git: git.git, mutex: git.mutex, workspace: git.workspace, aidevHome: opts.aidevHome, checks }) : undefined, guardTest: (r) => registerGuardTestHandler(r, runtime, wired?.guardTest), stationKey: opts.stationKey, onError, dispatch: host.dispatch, onClose: (stop) => closers.push(stop) })) register(host.router);
     closers.push(decisions.start());
     // Push ban đầu `slots` lấy số liệu thật của scheduler (A) khi bộ máy session đã bật (02 §11).
     const sessions = sessionEngine(host.router);
