@@ -1,4 +1,5 @@
 // T-17-14 phần 2: nghe thay đổi trạm đẩy xuống, tự nối lại (F17 R24, R32; plan F17 §5.1).
+import https from 'node:https';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { listenChanges, readStationCert, RETRY_MS, SILENCE_MS, StationClient } from '../src/index.ts';
 import { HELLO, fakeStation, json } from './station.ts';
@@ -104,8 +105,9 @@ describe('T-17-14 — nghe thay đổi của trạm', () => {
       if (r.path === '/v1/projects') return json(res, []);
       res.writeHead(200).write(line(5));
     });
-    const listening = () => process.getActiveResourcesInfo().filter((r) => r === 'TCPServerWrap').length;
-    await vi.waitFor(() => expect(listening()).toBe(1)); // chỉ còn trạm giả của test này
+    // `listen` nằm ở lớp gốc `net.Server`: https → tls → net, nên bắt được mọi loại máy chủ mạng.
+    const netServer = Object.getPrototypeOf(Object.getPrototypeOf(https.Server.prototype)) as https.Server;
+    const listen = vi.spyOn(netServer, 'listen');
     await readStationCert(s.address);
     const client = new StationClient({ address: s.address, cert: s.cert, deviceKey: () => KEY });
     await client.projects();
@@ -114,7 +116,7 @@ describe('T-17-14 — nghe thay đổi của trạm', () => {
     const stop = listenChanges(client, { projectId: ID, epoch: ID, after: 4 }, { onOnline: nothing, onChange: (c) => got.push(c.seq), onOffline: nothing, onEnd: nothing });
     cleanups.push(stop, () => client.close(), s.close);
     await vi.waitFor(() => expect(got).toEqual([5]));
-    expect(listening()).toBe(1);
+    expect(listen).not.toHaveBeenCalled();
   });
 
   it('dừng → không báo gì thêm và không nối lại', async () => {
