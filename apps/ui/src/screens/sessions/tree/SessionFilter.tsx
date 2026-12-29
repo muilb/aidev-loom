@@ -36,7 +36,7 @@ export function SessionFilter({ value, onChange }: { value: TreeFilter; onChange
       </ToggleGroup.Root>
       <DropdownMenu.Root>
         <DropdownMenu.Trigger
-          className="ss-filter ss-filter-more"
+          className="ss-filter"
           data-active={current !== null || undefined}
           aria-label={current === null ? t('filter.more') : t('filter.moreActive', { filter: current })}
           title={t('filter.more')}
