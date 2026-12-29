@@ -21,6 +21,20 @@ afterEach(async () => {
   for (const close of closing.splice(0).reverse()) await close();
 });
 
+export async function twoApps(): Promise<{ station: Station; an: App; binh: App }> {
+  const station = await openStation();
+  const [an, binh] = [openApp('An'), openApp('Bình')];
+  await an.join(station);
+  await binh.join(station);
+  return { station, an, binh };
+}
+/** Project có sẵn trên trạm, như do một thành viên khác tạo. */
+export function stationProject(station: Station, key: string, repoUrl: string | null): string {
+  const id = newId(station.now());
+  station.db().prepare('INSERT INTO projects VALUES (?, ?, ?, ?, ?)').run(id, key, key, repoUrl, station.now());
+  return id;
+}
+
 export async function openStation() {
   const dir = tempPath();
   createHome(dir, { name: 'Trạm thử', host: '127.0.0.1', port: 0, allowPublicAddress: false }, Date.now());
@@ -94,6 +108,7 @@ export function openApp(name: string, options: AppOptions = {}) {
   /** Như main: khoá còn nguyên khi engine khởi động lại. */
   const stationKey: StationKeyPort = {
     current: () => stored,
+    check: () => Promise.resolve({ ok: true }),
     save: (key) => ((stored = key), Promise.resolve({ ok: true })),
     clear: () => ((stored = null), Promise.resolve({ ok: true })),
   };
@@ -131,9 +146,9 @@ export function openApp(name: string, options: AppOptions = {}) {
       await app.untilConnection('online');
     },
     /** Ghi thẳng một project vào DB của app: `project.register` cần git thật, mà lõi chỉ tìm git theo kiểu Windows. */
-    addProject(projectName: string, remote: string | null): string {
+    addProject(projectName: string, remote: string | null, stationProjectId?: string): string {
       const id = newId(Date.now());
-      const row = [id, projectName, path.join(aidevHome, projectName), Date.now(), JSON.stringify({ remote, baseBranch: 'main' })];
+      const row = [id, projectName, path.join(aidevHome, projectName), Date.now(), JSON.stringify({ remote, baseBranch: 'main', ...(stationProjectId && { settings: { board: { stationProjectId } } }) })];
       engine.services.db.prepare('INSERT INTO projects (id, name, path, created_at, settings_json) VALUES (?, ?, ?, ?, ?)').run(...row);
       return id;
     },

@@ -1,27 +1,12 @@
 // T-17-24, phần nối trạm: hai app thật và một trạm thật (F17 R1 – R4; AC-17-17, AC-17-21, AC-17-24).
 import { expect, it } from 'vitest';
 import { listDevices, revokeDevice } from '../../src/access/members.ts';
-import { newId } from '../../src/store/ids.ts';
-import { type App, type Station, openApp, openStation } from './office.ts';
+import { openApp, openStation, stationProject, twoApps } from './office.ts';
 
 interface Projects {
   items: { id: string }[];
   linkedId: string | null;
   suggestedId: string | null;
-}
-
-async function twoApps(): Promise<{ station: Station; an: App; binh: App }> {
-  const station = await openStation();
-  const [an, binh] = [openApp('An'), openApp('Bình')];
-  await an.join(station);
-  await binh.join(station);
-  return { station, an, binh };
-}
-/** Project có sẵn trên trạm, như do một thành viên khác tạo. */
-function stationProject(station: Station, key: string, repoUrl: string | null): string {
-  const id = newId(station.now());
-  station.db().prepare('INSERT INTO projects VALUES (?, ?, ?, ?, ?)').run(id, key, key, repoUrl, station.now());
-  return id;
 }
 
 it('mời hai người: xem dấu rồi xác nhận, chưa gửi gì trước đó; mã mời dùng một lần; mở lại app vẫn nối', async () => {
