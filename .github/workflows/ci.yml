@@ -1,6 +1,7 @@
 # CI — cổng cứng 03 §5. Bộ chạy theo nhánh đích (03 §5.1):
 # - Mọi PR / push: `gates-light` trên ubuntu, cổng tĩnh (typecheck, lint, kiến trúc, kích thước, i18n, truy vết, secret),
-#   báo lỗi sớm. Unit không chạy trên ubuntu: app chỉ cho Windows, nhiều test gọi git / đường dẫn kiểu Windows.
+#   báo lỗi sớm. Unit không chạy trên ubuntu: app chỉ cho Windows, nhiều test gọi git / đường dẫn kiểu Windows. Riêng test
+#   của trạm tin (`apps/station`) chạy ở cả hai vì trạm chạy cả trên Linux.
 # - `gates` trên windows-latest (Q0, NFR-07) cho mọi đích (main và nhánh sóng `int/**`); PR / push chỉ sửa tài liệu
 #   (docs/**, *.md) bỏ job này. E2E đóng gói: xem e2e.yml. Test nặng ở mức AC: xem nightly.yml.
 # Job bị bỏ qua bằng `if` được GitHub tính là đạt cho required check. Thay đổi file này là PR mức 2 (03 §11.2).
@@ -54,6 +55,8 @@ jobs:
         run: pnpm deps
       - name: Kích thước + chỉ số sức khỏe
         run: pnpm size
+      - name: Test của trạm tin trên Linux (F17, 03 §5.1)
+        run: pnpm exec vitest run apps/station
       - name: Thư mục rác tên ổ đĩa trong repo (#656, T-16-45)
         run: pnpm stray
       - name: i18n (vi.json / ja.json)

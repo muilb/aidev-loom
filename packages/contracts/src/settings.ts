@@ -3,6 +3,7 @@
 import { z } from 'zod';
 import { AGENT_ROLES, type AgentRole, type RoleAssignment, RoleAssignmentSchema } from './agent.ts';
 import { DecisionsAppSettingsPatchSchema, DecisionsAppSettingsSchema, ProjectDecisionsSettingsSchema } from './api/decisions.ts';
+import { BoardSettingsPatchSchema, BoardSettingsSchema } from './board/settings.ts';
 import { IdSchema } from './common.ts';
 import { AppGuardSchema, uniqueGuardNames } from './guard.ts';
 import { RoleDefinitionSchema } from './roles.ts';
@@ -219,6 +220,8 @@ export const AppSettingsSchema = z.strictObject({
   decisions: DecisionsAppSettingsSchema.optional(),
   /** Giữ và dọn dữ liệu (F13 R9); vắng = `DEFAULT_RETENTION_SETTINGS`. */
   retention: RetentionSettingsSchema.optional(),
+  /** Trạm và giới hạn nhận việc (F12 R26); vắng = `DEFAULT_BOARD_SETTINGS`. */
+  board: BoardSettingsSchema.optional(),
 });
 export type AppSettings = z.infer<typeof AppSettingsSchema>;
 
@@ -237,6 +240,7 @@ export const SettingsPatchSchema = z
     decisions: DecisionsAppSettingsPatchSchema.optional(),
     /** Gửi cả `purgeTranscripts` (hai khoá) khi đổi. */
     retention: RetentionSettingsSchema.partial().optional(),
+    board: BoardSettingsPatchSchema.optional(),
   })
   .refine((p) => Object.values(p).some((g) => g !== undefined && Object.keys(g).length > 0), { message: 'empty_patch' });
 export type SettingsPatch = z.infer<typeof SettingsPatchSchema>;

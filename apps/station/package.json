@@ -1,0 +1,23 @@
+{
+  "name": "@aidev/station",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Trạm tin nhóm tự chạy, giữ bảng việc (F17, ADR-019). engine-host và provider-fake chỉ dùng cho test tích hợp.",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "start": "node src/cli/main.ts start",
+    "station": "node src/cli/main.ts",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "dependencies": {
+    "@aidev/adapter-store": "workspace:*",
+    "@aidev/contracts": "workspace:*"
+  },
+  "devDependencies": {
+    "@aidev/engine-host": "workspace:*",
+    "@aidev/provider-fake": "workspace:*"
+  }
+}

@@ -5,6 +5,8 @@
 import { z } from 'zod';
 import { API_VERSION } from './api/envelope.ts';
 import { AUDIT_KEY_STATUSES, AuditKeyringSchema } from './audit.ts';
+import { DeviceKeySchema } from './board/station-api.ts';
+import { IdSchema } from './common.ts';
 
 export const EngineInitSchema = z.strictObject({
   type: z.literal('init'),
@@ -24,10 +26,29 @@ export const EngineInitSchema = z.strictObject({
   systemLanguages: z.array(z.string()).max(32).default([]),
   /** `app.getVersion()` của main, ghi vào gói chẩn đoán (01 §11). Thiếu → `unknown` (main cũ, headless). */
   appVersion: z.string().min(1).max(64).optional(),
+  /** Khoá máy để nối trạm tin (F17 R31), gửi lại mỗi lần engine khởi động như keyring. Thiếu → `null` = chưa nối trạm. */
+  stationKey: DeviceKeySchema.nullable().default(null),
 });
 /** Thông điệp main gửi (`systemLanguages` có thể bỏ). Engine parse ra `EngineInitParsed`, luôn có mảng. */
 export type EngineInit = z.input<typeof EngineInitSchema>;
 export type EngineInitParsed = z.output<typeof EngineInitSchema>;
+
+// ─── Khoá máy để nối trạm tin (F17 R4, R31; plan F17 §5.2) ───
+// Trạm cấp khoá cho engine, main mới cất được (`safeStorage`). Engine chỉ báo "Đã nối" sau khi main trả `ok: true`. Ngắt trạm
+// hoặc bị thu hồi thì engine xin xoá.
+
+/** engine → main: cất khoá, hoặc xoá khi `key` là `null`. */
+export const StationKeyRequestSchema = z.strictObject({ type: z.literal('station_key'), requestId: IdSchema, key: DeviceKeySchema.nullable() });
+export type StationKeyRequest = z.infer<typeof StationKeyRequestSchema>;
+
+/** main → engine: kết quả của đúng `requestId`. Không gửi lại khoá và không kèm chi tiết lỗi. */
+export const StationKeyResultSchema = z.discriminatedUnion('ok', [
+  z.strictObject({ type: z.literal('station_key'), requestId: IdSchema, ok: z.literal(true) }),
+  z.strictObject({ type: z.literal('station_key'), requestId: IdSchema, ok: z.literal(false), reason: z.enum(['no_safe_storage', 'write_failed']) }),
+]);
+export type StationKeyResult = z.infer<typeof StationKeyResultSchema>;
+/** Kết quả cất hoặc xoá, không kèm phần của kênh. */
+export type StationKeyOutcome = { ok: true } | { ok: false; reason: Extract<StationKeyResult, { ok: false }>['reason'] };
 
 /** Lý do người dùng gõ khi "Tạo khoá mới" (F12 R12b, AC-12-42): văn bản tự do, ≤ 500 ký tự, không rỗng sau khi bỏ khoảng trắng. */
 export const KEY_RESET_REASON_MAX = 500;
@@ -47,6 +68,7 @@ export const MainControlSchema = z.discriminatedUnion('type', [
     confirmReset: KeyResetReasonSchema.optional(),
   }),
   z.strictObject({ type: z.literal('shutdown') }),
+  StationKeyResultSchema,
 ]);
 export type MainControl = z.infer<typeof MainControlSchema>;
 
@@ -66,5 +88,6 @@ export const EngineStatusSchema = z.discriminatedUnion('type', [
   /** Engine không khởi động được (DB hỏng, schema mới hơn app…); `message` đã che secret. */
   z.strictObject({ type: z.literal('fatal'), code: z.string().regex(/^[a-z][a-z0-9_]{0,63}$/), message: z.string().max(4000) }),
   z.strictObject({ type: z.literal('stopped') }),
+  StationKeyRequestSchema,
 ]);
 export type EngineStatus = z.infer<typeof EngineStatusSchema>;

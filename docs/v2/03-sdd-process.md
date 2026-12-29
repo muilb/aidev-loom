@@ -8,6 +8,7 @@
 > **Sửa đổi 2026-12-23:** §2 (INV áp dụng cho Phase 2; feature thuộc trọn một phase) theo Q9-F06-9, Owner duyệt 2026-12-23 trong chat Claude Code. Sửa đổi có hiệu lực khi Owner merge PR này.
 > **Sửa đổi 2026-12-28:** §11.2 thêm ngoại lệ: PR chỉ đổi file `.md` kế hoạch hoặc biên bản dưới `docs/plans/` và không vào `main` thì không cần mã task (Owner chốt ở buổi đóng Phase 2, [biên bản](../plans/phase2/phase-review.md) §6 mục 7). Sửa đổi có hiệu lực khi Owner merge PR này.
 > **Sửa đổi 2026-12-29:** §5.1 (test của trạm tin chạy thêm trên ubuntu), §11.2 (`apps/station` mức 2) theo ADR-019 và F17. Sửa đổi có hiệu lực khi Owner merge PR này.
+> **Sửa đổi 2026-12-29 (2):** §5 (trần bundle renderer 1,75 MiB theo ADR-021), Owner chọn 2026-12-29 (báo qua #748). Sửa đổi có hiệu lực khi Owner merge PR này.
 > Mục tiêu: mọi dòng code truy được về một tiêu chí chấp nhận (AC) đã được duyệt; kiến trúc không mục nát dần như PoC.
 > Phạm vi: quy trình **xây dựng chính aidev v2** (repo aidev). Không phải hành vi của sản phẩm: bước `approval` trong workflow của aidev vẫn chỉ do người quyết (02 INV-10, INV-15).
 
@@ -105,7 +106,7 @@ Quy tắc ADR (bài học 188 quyết định cộng dồn của PoC):
 | Unit + contract + kịch bản | Vitest | 100 % pass, coverage `kernel` ≥ 85 % dòng và các package `packages/services/*` (tính gộp) ≥ 85 % dòng |
 | E2E | Playwright `_electron` trên bản đóng gói `--dir` (fuse inspect bật) + smoke test bản phát hành (ADR-008) | Pass trên Windows (runner `windows-latest`) |
 | Truy vết | `trace-check` | AC `approved` đều có test |
-| Kích thước | script | LOC từng package ≤ ngân sách (01 §3.2, ADR-013); bundle renderer ≤ 1,5 MiB (ADR-015) |
+| Kích thước | script | LOC từng package ≤ ngân sách (01 §3.2, ADR-013); bundle renderer ≤ 1,75 MiB (ADR-021) |
 | Bảo mật | `pnpm audit --prod` (mức high), quét secret | 0 |
 | Mức rủi ro | `scripts/risk-level` (§11.2) | Gắn nhãn `risk:0/1/2` cho PR; PR mức 2 không merge được khi thiếu duyệt của Owner (branch protection + CODEOWNERS) |
 

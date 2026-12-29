@@ -24,14 +24,14 @@ Từ dùng trong spec này:
 - R1. Người giữ trạm tạo mã mời dùng một lần, hết hạn sau 24 giờ, và gửi kèm **dấu nhận dạng** (SHA-256) của chứng chỉ trạm. App nhập địa chỉ trạm và mã, rồi nhận khoá riêng cho máy đó.
 - R2. App chỉ nối qua HTTPS. Trạm **tự tạo chứng chỉ** lúc cài. Lần đầu nối, app hiện dấu nhận dạng của chứng chỉ trạm; người dùng so với dấu người giữ trạm đã gửi rồi xác nhận **một lần** trên máy đó. App chỉ gửi mã mời sau khi đã xác nhận, và từ đó chỉ nối với đúng chứng chỉ này.
 - R2b. Chứng chỉ khác với bản đã xác nhận → không nối, không gửi gì, không có nút bỏ qua; app nói rõ trạm có chứng chỉ khác. Người giữ trạm chủ động tạo lại chứng chỉ thì từng người xác nhận dấu mới ở Settings › Trạm như lần đầu; khoá của máy giữ nguyên.
-- R3. Mỗi máy ghép project của mình với project trên trạm một lần, ở màn Projects › Tổng quan (F12 R23). App gợi ý theo địa chỉ repo, người dùng xác nhận.
+- R3. Mỗi máy ghép project của mình với project trên trạm một lần, ở màn Projects › Tổng quan (F12 R23). App gợi ý theo địa chỉ repo, người dùng xác nhận. Trạm chưa có project đó thì tạo mới ngay lúc ghép: thành viên nào cũng tạo được, bản đầu chưa chia quyền theo vai trò.
 - R4. Khoá bị thu hồi → app ngừng lấy việc, xoá khoá và báo cho người dùng. Session đang chạy vẫn chạy tiếp.
 
 ### 4.2 Thẻ và sprint
-- R5. Thẻ được sang "Sẵn sàng" khi có đủ: yêu cầu, ít nhất một điều kiện xong, người phụ trách, cỡ S hoặc M, và một sprint đang mở.
+- R5. Thẻ được sang "Sẵn sàng" khi có đủ: yêu cầu, ít nhất một điều kiện xong, người phụ trách, cỡ S hoặc M, và một sprint đang mở. Việc giao cho agent còn có trần 20 000 ký tự, tính chung yêu cầu, điều kiện xong và lý do cần sửa (R22). Mỗi project có tối đa 5 000 thẻ, tính cả thẻ đã xong và đã huỷ; đủ thì trạm không tạo thêm và báo rõ.
 - R6. Cỡ quyết định giới hạn token của session: **S** tối đa 500 000, **M** tối đa 2 000 000. Trần session trong cài đặt của app (F12 R9) thấp hơn thì lấy trần của app. Cỡ **L** không chạy được, phải tách nhỏ.
 - R7. Cỡ M mà workflow có tham số duyệt plan (`approvePlan` kiểu boolean, như built-in `implement`) → tham số đó luôn bật.
-- R8. Mỗi project có tối đa một sprint đang mở. Đóng sprint thì chọn cho từng thẻ chưa xong: về backlog hay sang sprint sau. Thẻ đang làm giữ nguyên máy đang chạy.
+- R8. Mỗi project có tối đa một sprint đang mở. Đóng sprint thì chọn cho từng thẻ chưa xong: thẻ "Sẵn sàng" về backlog hoặc sang sprint sau; thẻ "Đang làm" hoặc "Chờ review" chỉ sang sprint sau, không về backlog, và vẫn giữ máy đang chạy. Có thẻ sang sprint sau thì mở luôn sprint sau lúc đóng. Thẻ về backlog đổi thẳng trạng thái theo mục này, không theo bảng ở R9; lịch sử ghi là do đóng sprint.
 - R9. Chuyển trạng thái chỉ theo bảng dưới. Trạm và app dùng chung một hàm kiểm trong `contracts`; trạm là bên quyết cuối.
 
   | Từ | Sang | Ai làm | Điều kiện |
@@ -93,9 +93,9 @@ Từ dùng trong spec này:
 - R32b. **Ai đọc được dữ liệu trạm:** thư mục dữ liệu, khoá riêng của chứng chỉ và thư mục sao lưu chỉ cho tài khoản chạy trạm và quản trị viên của máy đó đọc. Trạm đặt quyền này khi tạo thư mục và kiểm lại lúc khởi động, trước mỗi lần sao lưu. Thư mục dữ liệu rộng quyền hơn → trạm không khởi động và nói cách sửa. Thư mục sao lưu rộng quyền hơn, hoặc không kiểm được quyền (ví dụ ổ mạng) → trạm không ghi bản mới vào đó và báo lỗi. Bản sao lưu không chứa khoá riêng của chứng chỉ: khôi phục sang máy khác thì tạo chứng chỉ mới và từng người xác nhận lại (R2b).
 - R33. App và trạm lệch phiên bản kết nối → chỉ cho xem, và nói rõ bên nào cần cập nhật.
 - R34. Mọi thay đổi trên trạm có lịch sử: ai, máy nào, lúc nào, đổi gì. Lịch sử không sửa được.
-- R35. Trạm chạy trong mạng nội bộ hoặc mạng riêng ảo của nhóm, không mở ra internet. Không nối trạm thì app không tạo kết nối nào tới trạm và mọi tính năng khác như cũ.
+- R35. Trạm chạy trong mạng nội bộ hoặc mạng riêng ảo của nhóm, không mở ra internet. Cổng mặc định là 7443, người giữ trạm đổi được. Không nối trạm thì app không tạo kết nối nào tới trạm và mọi tính năng khác như cũ.
 
-**Về các con số** (R1, R6, R13, R18, R26, R32): là giá trị bắt đầu, chỉnh lại sau sprint thử đầu tiên bằng PR sửa spec này. Số việc cùng lúc, giờ chạy và trần token trong ngày đổi được ở Settings › Trạm.
+**Về các con số** (R1, R5, R6, R13, R18, R26, R32): là giá trị bắt đầu, chỉnh lại sau sprint thử đầu tiên bằng PR sửa spec này. Số việc cùng lúc, giờ chạy và trần token trong ngày đổi được ở Settings › Trạm.
 
 ## 5. Giao diện
 ```
@@ -162,14 +162,14 @@ AC-17-01 thử trên hai máy thật. Các tiêu chí còn lại chạy tự đ�
 - AC-17-22: Thẻ dùng `implement`: cỡ S → budget session 500 000 token; cỡ M → 2 000 000 token (hoặc trần app nếu thấp hơn) và bước duyệt plan có chạy; cỡ L → không sang được "Sẵn sàng".
 - AC-17-23: "Cần sửa", đổi người phụ trách sang máy không có session trước → màn nhận ghi rõ sẽ làm lại từ base; chưa đồng ý thì không có session nào được tạo.
 - AC-17-24 (R3): Trạm có project cùng địa chỉ repo → màn Projects › Tổng quan gợi ý đúng project đó và chưa ghép khi chưa xác nhận. Xác nhận xong, mở lại app → vẫn ghép, không hỏi lại. Chưa ghép → không gửi gì về project đó.
-- AC-17-25 (R8): Đang có sprint mở → mở sprint thứ hai bị từ chối. Đóng sprint còn 3 thẻ chưa xong, chọn 1 thẻ về backlog và 2 thẻ sang sprint sau → từng thẻ ở đúng chỗ; thẻ đang làm giữ nguyên máy và mã giữ.
+- AC-17-25 (R8): Đang có sprint mở → mở sprint thứ hai bị từ chối. Đóng sprint còn 3 thẻ chưa xong, chọn 1 thẻ về backlog và 2 thẻ sang sprint sau → từng thẻ ở đúng chỗ; thẻ đang làm giữ nguyên máy và mã giữ. Chọn đưa thẻ "Đang làm" hoặc "Chờ review" về backlog → bị từ chối, không đổi gì.
 - AC-17-26 (R19): Máy không tự tạo được PR (không có `gh`, hoặc không có remote) → thẻ ở lại "Đang làm" và nhắc dán link; dán link → "Chờ review". Thẻ "tự làm": bấm "Bắt đầu" không tạo session, dán link → "Chờ review".
 - AC-17-27 (R20): Session của thẻ lỗi, hoặc người phụ trách từ chối ở bước duyệt → thẻ ở lại "Đang làm" với cờ "bị chặn" kèm lý do, và không có session mới nào tự được tạo.
 - AC-17-28 (R26): Máy giữ thẻ im lặng 29 phút → thẻ hiện bình thường; quá 30 phút → hiện "mất liên lạc", thẻ vẫn thuộc máy đó. Thành viên khác bấm "Trả lại" → thẻ về "Sẵn sàng" và mã giữ cũ hết hiệu lực.
 - AC-17-29 (R28): Hai người cùng sửa một thẻ từ cùng một bản → người lưu sau bị từ chối, thấy bản mới cạnh chữ mình vừa viết, chữ đó không mất.
 - AC-17-30 (R33): App và trạm lệch phiên bản kết nối → bảng chỉ xem, ghi rõ bên cần cập nhật; app không gửi lệnh nào và không lấy việc.
 - AC-17-31 (R34): Mỗi thay đổi trên trạm có một dòng lịch sử gồm người, máy, lúc và nội dung đổi; lệnh `UPDATE` hay `DELETE` trên bảng lịch sử bị từ chối.
-- AC-17-32 (R10b): Thẻ có yêu cầu dài 20 000 ký tự, trong đó có một ký tự đổi hướng chữ → màn nhận hiện đủ yêu cầu, ký tự đó hiện thành dấu có mã kèm dòng cảnh báo, thẻ mặc định không được chọn; chuỗi đưa cho agent giống hệt chuỗi đã hiện.
+- AC-17-32 (R10b): Thẻ có yêu cầu gần chạm trần ở R5 (19 900 ký tự và một điều kiện xong ngắn), trong đó có một ký tự đổi hướng chữ → màn nhận hiện đủ yêu cầu, ký tự đó hiện thành dấu có mã kèm dòng cảnh báo, thẻ mặc định không được chọn; chuỗi đưa cho agent giống hệt chuỗi đã hiện.
 - AC-17-33 (R32b): Trên Windows và Linux: thư mục trạm tạo ra chỉ tài khoản chạy trạm và quản trị viên đọc được. Mở quyền cho người khác → trạm không khởi động (thư mục dữ liệu) hoặc không ghi bản sao lưu mới (thư mục sao lưu), kèm thông báo. Bản sao lưu không có khoá riêng của chứng chỉ.
 - AC-17-34 (F12 R26): Settings › Trạm: chưa nối → chỉ hiện phần nối; đã nối → hiện địa chỉ, dấu nhận dạng, phiên bản và năm giá trị của máy này; lưu xong mở lại app vẫn còn; khoá của máy không hiện ở đâu.
 - AC-17-35 (F16 R2, R13): `Ctrl+6` hoặc bấm icon → mở màn Bảng việc theo project đang chọn; chưa nối trạm → màn hiện hướng dẫn nối, có nút mở Settings › Trạm.
