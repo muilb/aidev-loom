@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 // Ô ghép project với trạm ở Projects › Tổng quan (F17 R3, F12 R23; T-17-22).
-import type { BoardStatus } from '@aidev/contracts';
+import type { BoardStatus, StationProject } from '@aidev/contracts';
 import { cleanup, screen, waitFor, within } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
@@ -17,13 +17,14 @@ const SLOW = { timeout: 5000 };
 beforeAll(installDomStubs);
 afterEach(cleanup);
 
-async function open({ projectId = API, status = {}, lng = 'vi', items }: { projectId?: string; status?: Partial<BoardStatus>; lng?: 'vi' | 'ja'; items?: [] } = {}) {
+async function open({ projectId = API, status = {}, lng = 'vi', items, listed }: { projectId?: string; status?: Partial<BoardStatus>; lng?: 'vi' | 'ja'; items?: []; listed?: StationProject[] } = {}) {
   const engine = createDevEngine();
   const base = defaultFakeSettings(lng);
   const settings = createFakeSettings({ ...base, ui: { ...base.ui, lastScreen: 'projects', selectedProjectId: projectId, projects: { projectId, tab: 'overview' } } });
   settings.setJoined(FAKE_JOINED);
   const station = createFakeBoard({ status, emit: (e) => engine.emit('board', e), ...(items ? { stationProjects: items } : {}) });
   for (const [name, handler] of Object.entries({ ...settings.handlers, ...station.handlers })) engine.handle(name as never, handler as never);
+  if (listed) engine.handle('board.projects', () => ({ items: listed, linkedId: null, suggestedId: null }));
   await renderShellApp(lng, { engine });
   const card = within(await screen.findByRole('region', { name: lng === 'vi' ? 'Bảng việc của nhóm' : 'チームのタスクボード' }, SLOW));
   return { engine, station, card, user: userEvent.setup(), sent: () => engine.calls.filter((c) => c.name === 'board.linkProject').map((c) => c.input) };
@@ -33,7 +34,7 @@ describe('Tổng quan: ghép project với trạm', () => {
   it('AC-17-24: gợi ý project cùng repo, chưa ghép khi chưa bấm; ghép bằng bàn phím; bỏ ghép qua hộp hỏi', async () => {
     const { card, user, sent } = await open();
     const select = await card.findByLabelText<HTMLSelectElement>('Project trên trạm', undefined, SLOW);
-    expect(select.selectedOptions[0]?.textContent).toBe('api (API)');
+    expect(select.selectedOptions[0]?.textContent).toBe('api (API) · chưa có địa chỉ repo');
     expect(card.getByText(/Gợi ý vì cùng địa chỉ repo/)).toBeTruthy();
     expect(sent()).toEqual([]);
     select.focus();
@@ -75,13 +76,30 @@ describe('Tổng quan: ghép project với trạm', () => {
     expect(card.getByRole<HTMLButtonElement>('button', { name: 'Ghép' }).disabled).toBe(true);
   });
 
+  it('chọn project khác repo → hiện địa chỉ từng lựa chọn và cảnh báo trước khi ghép', async () => {
+    const listed = [['web', 'https://example.test/web-shop.git'], ['Khác', 'git@example.test:other.git'], ['Trống', null]] as const;
+    const { card, user } = await open({ projectId: WEB, listed: listed.map(([name, repoUrl], i) => ({ id: fakeId('P', 5 + i), key: `K${i}`, name, repoUrl })) });
+    const select = await card.findByLabelText<HTMLSelectElement>('Project trên trạm', undefined, SLOW);
+    const link = () => card.getByRole('button', { name: 'Ghép' });
+    const warning = () => document.getElementById(link().getAttribute('aria-describedby') ?? '')?.textContent;
+    expect([...select.options].map((o) => o.textContent)).toContain('Khác (K1) · git@example.test:other.git');
+    await user.selectOptions(select, fakeId('P', 6));
+    expect(warning()).toMatch(/Khác repo: trên trạm là git@example\.test:other\.git, project này là https:/);
+    await user.selectOptions(select, fakeId('P', 7));
+    expect(warning()).toMatch(/Không so được/);
+    await user.selectOptions(select, fakeId('P', 5));
+    expect(warning()).toBeUndefined();
+  });
+
   it('mất nối → vẫn thấy đã ghép với gì nhưng không đổi được; nối lại thì đổi được', async () => {
-    const { card, station } = await open({ projectId: WEB, status: { connection: 'offline' } });
+    const { card, station, user } = await open({ projectId: WEB, status: { connection: 'offline' } });
     const unlink = await card.findByRole<HTMLButtonElement>('button', { name: 'Bỏ ghép' }, SLOW);
     expect(unlink.disabled).toBe(true);
     expect(card.getByText(/Đang không nối được với trạm/)).toBeTruthy();
     station.setStatus({ connection: 'online' });
     await waitFor(() => expect(unlink.disabled).toBe(false));
+    await user.click(unlink);
+    expect(await within(await screen.findByRole('dialog')).findByText(/đang giữ 1 thẻ "Đang làm" của project này/)).toBeTruthy();
   });
 
   it('chưa nối trạm → chỉ dẫn sang Settings › Trạm', async () => {

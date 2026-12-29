@@ -83,6 +83,8 @@
       "action": "Ngắt trạm",
       "title": "Ngắt khỏi {{station}}?",
       "text": "Máy này bỏ khoá của trạm và không nhận việc từ bảng nữa. Muốn nối lại thì cần mã mời mới.",
+      "removes": "Ở máy này sẽ xoá: bản sao bảng việc, việc đã nhận, phần ghép thẻ với session và thay đổi chưa gửi.",
+      "unsent": "Còn {{count}} thay đổi chưa gửi, sẽ mất nếu ngắt.",
       "keep": "Project và session trên máy này không bị xoá.",
       "cancel": "Để nguyên"
     }
@@ -126,7 +128,7 @@
     "linked": "Đã ghép với {{name}} ({{key}}) trên trạm.",
     "target": "Project trên trạm",
     "choose": "Chọn project",
-    "option": "{{name}} ({{key}})",
+    "option": "{{name}} ({{key}}) · {{repo}}",
     "create": "Tạo project mới trên trạm",
     "suggested": "Gợi ý vì cùng địa chỉ repo. Chưa ghép cho tới khi bạn bấm \"Ghép\".",
     "notYet": "Chưa ghép thì app không gửi gì về project này lên trạm.",
@@ -139,6 +141,17 @@
     "unlink": "Bỏ ghép",
     "unlinkTitle": "Bỏ ghép với {{name}}?",
     "unlinkText": "Máy này không còn thấy bảng việc của project này và không nhận việc từ đó nữa.",
-    "unlinkKeep": "Bảng việc trên trạm và project trên máy này không bị xoá. Bạn ghép lại được bất cứ lúc nào."
+    "unlinkKeep": "Bảng việc trên trạm và project trên máy này không bị xoá. Bạn ghép lại được bất cứ lúc nào.",
+    "noRepo": "chưa có địa chỉ repo",
+    "repo": {
+      "different": "Khác repo: trên trạm là {{station}}, project này là {{local}}. Việc của repo kia sẽ chạy trong project này.",
+      "unknown": "Không so được địa chỉ repo. Kiểm tra đúng project rồi hãy ghép."
+    }
+  },
+  "held": {
+    "counting": "Đang đếm thẻ máy này giữ…",
+    "leave": "Máy này đang giữ {{count}} thẻ \"Đang làm\". Ngắt rồi thì session vẫn chạy nhưng kết quả không lên thẻ, và thẻ vẫn ghi máy này giữ cho tới khi có người trả lại.",
+    "unlink": "Máy này đang giữ {{count}} thẻ \"Đang làm\" của project này. Bỏ ghép rồi thì session vẫn chạy nhưng máy này không xem và không trả lại thẻ được nữa.",
+    "unknown": "Chưa đếm được hết thẻ máy này giữ."
   }
 }

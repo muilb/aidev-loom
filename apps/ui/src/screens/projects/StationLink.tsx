@@ -8,10 +8,12 @@ import { useTranslation } from 'react-i18next';
 import { DialogFrame } from '../../components/DialogFrame.tsx';
 import { useEngine } from '../../engine/EngineProvider.tsx';
 import { useShell } from '../../shell/context.tsx';
+import { HeldWarning } from '../board/HeldWarning.tsx';
 import { useBoardEvents, useBoardStatus } from '../board/useBoard.ts';
 import { visibleName } from '../sessions/common/visibleText.ts';
 import { useStationCommand, useStationError } from '../settings/useStation.ts';
 import { Card, Field } from './Card.tsx';
+import { compareRepo } from './repo-key.ts';
 
 type StationProjects = ApiOutput<'board.projects'>;
 type StationProject = StationProjects['items'][number];
@@ -47,6 +49,7 @@ function Linked({ projectId, target, online }: { projectId: string; target: Stat
         error={link.isError ? errorText(link.error) : undefined}
         onSubmit={() => void link.mutateAsync({ projectId, target: null }).then(() => setOpen(false), () => undefined)}
       >
+        <HeldWarning projectIds={[projectId]} action="unlink" className="pj-warn" />
         <p>{t('link.unlinkKeep')}</p>
       </DialogFrame>
     </Dialog.Root>
@@ -64,6 +67,9 @@ function LinkForm({ project, data, online }: { project: Project; data: StationPr
   const errorText = useStationError();
   // Chưa chọn thì theo gợi ý; không có gợi ý thì người dùng tự chọn, không điền thay.
   const choice = picked ?? data.suggestedId ?? (data.items.length === 0 ? NEW : '');
+  const chosen = data.items.find((p) => p.id === choice);
+  // Gợi ý của engine đã so địa chỉ rồi.
+  const repo = chosen && choice !== data.suggestedId ? compareRepo(project.remote, chosen.repoUrl) : 'same';
   const newKey = ProjectKeySchema.safeParse(key.trim().toUpperCase());
   const newName = StationNameSchema.safeParse(name.trim());
   const target = choice === NEW ? (newKey.success && newName.success ? { newKey: newKey.data, name: newName.data } : null) : choice === '' ? null : { stationProjectId: choice };
@@ -87,7 +93,7 @@ function LinkForm({ project, data, online }: { project: Project; data: StationPr
           {choice === '' && <option value="">{t('link.choose')}</option>}
           {data.items.map((p) => (
             <option key={p.id} value={p.id}>
-              {t('link.option', { name: visibleName(p.name), key: p.key })}
+              {t('link.option', { name: visibleName(p.name), key: p.key, repo: p.repoUrl === null ? t('link.noRepo') : visibleName(p.repoUrl) })}
             </option>
           ))}
           <option value={NEW}>{t('link.create')}</option>
@@ -103,7 +109,12 @@ function LinkForm({ project, data, online }: { project: Project; data: StationPr
           {errorText(link.error)}
         </p>
       )}
-      <button type="submit" className="sh-btn" disabled={!online || choice === '' || link.isPending}>
+      {repo !== 'same' && (
+        <p id={`${id}-repo`} className="pj-warn" role="status">
+          {t(`link.repo.${repo}`, { station: visibleName(chosen?.repoUrl ?? ''), local: visibleName(project.remote ?? '') })}
+        </p>
+      )}
+      <button type="submit" className="sh-btn" aria-describedby={repo === 'same' ? undefined : `${id}-repo`} disabled={!online || choice === '' || link.isPending}>
         {t(choice === NEW ? 'link.createAndLink' : 'link.link')}
       </button>
     </form>

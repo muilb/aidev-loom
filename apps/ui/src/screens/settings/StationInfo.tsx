@@ -9,6 +9,8 @@ import { useEngine } from '../../engine/EngineProvider.tsx';
 import { intlLocale, isLanguage } from '../../i18n/i18n.ts';
 import { useDraftStore } from '../../shell/drafts.ts';
 import { Fingerprint, StationCert } from './StationCert.tsx';
+import { HeldWarning } from '../board/HeldWarning.tsx';
+import { useProjects } from '../projects/hooks.ts';
 import { visibleName } from '../sessions/common/visibleText.ts';
 import { useStationCommand, useStationError } from './useStation.ts';
 
@@ -54,11 +56,12 @@ function CertChanged({ address, previous }: { address: string; previous: string 
   );
 }
 
-function LeaveButton({ station }: { station: string }) {
+function LeaveButton({ station, unsent }: { station: string; unsent: number }) {
   const { t } = useTranslation('f17');
   const [open, setOpen] = useState(false);
   const leave = useStationCommand('board.leave');
   const drafts = useDraftStore();
+  const projects = useProjects();
   const errorText = useStationError();
   return (
     <Dialog.Root
@@ -91,6 +94,13 @@ function LeaveButton({ station }: { station: string }) {
           )
         }
       >
+        <p>{t('station.leave.removes')}</p>
+        {unsent > 0 && <p className="st-warn">{t('station.leave.unsent', { count: unsent })}</p>}
+        {projects.data ? (
+          <HeldWarning projectIds={projects.data.items.map((p) => p.project.id)} action="leave" className="st-warn" />
+        ) : (
+          <p role="status">{t(projects.isError ? 'held.unknown' : 'held.counting')}</p>
+        )}
         <p>{t('station.leave.keep')}</p>
       </DialogFrame>
     </Dialog.Root>
@@ -130,7 +140,7 @@ export function StationInfo({ board, joined, status }: { board: BoardSettings; j
       {status?.connection === 'revoked' && <p className="st-warn">{t('station.revoked')}</p>}
       {status?.connection === 'cert_changed' && board.address !== null && <CertChanged key={board.address} address={board.address} previous={board.cert?.fingerprint ?? null} />}
       <div className="st-buttons">
-        <LeaveButton station={visibleName(joined.stationName)} />
+        <LeaveButton station={visibleName(joined.stationName)} unsent={status?.unsent ?? 0} />
       </div>
     </section>
   );

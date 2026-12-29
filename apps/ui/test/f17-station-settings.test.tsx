@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 // Settings › Trạm: trạng thái nối, xác nhận dấu mới, ngắt (F12 R26, F17 R2b, R33; T-17-22) trong app thật với engine giả.
 import { DEFAULT_BOARD_SETTINGS, type BoardSettings, type BoardStatus } from '@aidev/contracts';
-import { cleanup, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, screen, waitFor, within } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { createDevEngine } from '../src/dev/fake-engine.ts';
@@ -66,6 +66,21 @@ describe('Settings › Trạm: đã nối', () => {
   ] as const)('R33: lệch phiên bản, bên cũ là %s → nói rõ bên cần cập nhật', async (outdated, text) => {
     await open({ board: joinedBoard, status: { connection: 'version_mismatch', outdated } });
     expect(await screen.findByText(text, undefined, SLOW)).toBeTruthy();
+  });
+
+  it('hộp ngắt nói rõ phần bị xoá, số thay đổi chưa gửi và số thẻ đang giữ; không có gì thì không cảnh báo', async () => {
+    const { user, engine, station } = await open({ board: joinedBoard, status: { unsent: 3 } });
+    await user.click(await screen.findByRole('button', { name: 'Ngắt trạm' }, SLOW));
+    const dialog = within(await screen.findByRole('dialog'));
+    expect(await dialog.findByText(/đang giữ 1 thẻ "Đang làm"/)).toBeTruthy();
+    expect(dialog.getByText(/bản sao bảng việc, việc đã nhận/)).toBeTruthy();
+    expect(dialog.getByText(/Còn 3 thay đổi chưa gửi/)).toBeTruthy();
+    await user.keyboard('{Escape}');
+    engine.handle('board.get', () => ({ board: null, local: [] }));
+    act(() => station.setStatus({ unsent: 0 }));
+    await user.click(screen.getByRole('button', { name: 'Ngắt trạm' }));
+    await waitFor(() => expect(screen.queryByText(/đang giữ/)).toBeNull());
+    expect(screen.queryByText(/chưa gửi, sẽ mất/)).toBeNull();
   });
 
   it('ngắt qua hộp hỏi: Esc thì giữ nguyên; đồng ý thì về phần nối', async () => {
