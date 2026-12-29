@@ -42,9 +42,10 @@ export async function station(cert?: TestCert, port?: number) {
       res.writeHead(200).write(': nối\n\n');
       return void s.streams.push(res);
     }
+    if (r.path === '/v1/commands' && s.dropReplies > 0) return void (s.dropReplies--, res.destroy());
     json(res, r.path === '/v1/commands' ? { ok: true, seq: 1, createdId: ID } : s.projects);
   }, cert, '127.0.0.1', port), {
-    hello: HELLO, refuse: null as string | null, projects: [] as StationProject[], board: null as BoardSnapshot | null, streams: [] as { write(s: string): unknown; end(): unknown; destroyed: boolean }[],
+    hello: HELLO, refuse: null as string | null, dropReplies: 0, projects: [] as StationProject[], board: null as BoardSnapshot | null, streams: [] as { write(s: string): unknown; end(): unknown; destroyed: boolean }[],
     push: (c: StationChange) => s.streams.forEach((r) => r.write(`data: ${JSON.stringify(c)}\n\n`)),
   });
   cleanups.push(s.close);

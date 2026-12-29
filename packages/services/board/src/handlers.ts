@@ -33,7 +33,7 @@ export function registerBoardHandlers(router: KernelRouter, deps: BoardDeps): ()
     },
   });
   const membership = createMembership(services, deps, connection);
-  const send = createSend(connection);
+  const send = createSend(connection, () => services.now());
   const edits = createEdits(deps, send);
   const links = createProjectLinks(services, deps, connection, send);
   const mirror = createMirror(cache, deps, connection, publishChanged);
