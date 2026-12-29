@@ -5,6 +5,7 @@ import { createCache } from './cache.ts';
 import { type Connection, createConnection } from './connection.ts';
 import { createEdits, createSend } from './edits.ts';
 import { createMembership } from './join.ts';
+import { createLinks } from './links.ts';
 import { createMirror } from './mirror.ts';
 import type { BoardDeps } from './ports.ts';
 import { createProjectLinks } from './projects.ts';
@@ -39,7 +40,7 @@ export function registerBoardHandlers(router: KernelRouter, deps: BoardDeps): ()
   const links = createProjectLinks(services, deps, connection, send);
   const mirror = createMirror(cache, deps, connection, publishChanged);
   const view = createBoardView(services, deps, mirror, connection);
-  const self = createSelfWork(services, deps, mirror, send);
+  const self = createSelfWork(services, deps, createLinks(services), mirror, send);
 
   router.handle('board.status', status);
   router.handle('board.probe', (input) => membership.probe(input));
