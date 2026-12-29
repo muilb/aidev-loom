@@ -3,11 +3,12 @@
 import https from 'node:https';
 import type { TLSSocket } from 'node:tls';
 import {
-  BoardSnapshotSchema, CardLogSchema, JoinInputSchema, JoinOutputSchema, STATION_COMMANDS, STATION_LIMITS, STATION_PATHS, STATION_PROTOCOL,
+  BoardSnapshotSchema, CardLogSchema, JoinOutputSchema, STATION_LIMITS, STATION_PATHS, STATION_PROTOCOL,
   STATION_PROTOCOL_HEADER, StationHelloSchema, StationProjectSchema, StationReplySchema, outdatedSide,
-  type BoardSnapshot, type CardLog, type StationCommandInput, type StationCommandName, type StationError, type StationHello,
+  type BoardSnapshot, type CardLog, type StationError, type StationHello,
   type StationProject, type StationReply,
 } from '@aidev/contracts';
+import type { OutgoingCommand, OutgoingJoin } from './outgoing.ts';
 import { IDLE_MS, pinnedAgent, type PinnedCert, stationHost } from './pin.ts';
 
 export type StationProblem =
@@ -18,6 +19,8 @@ export type StationProblem =
   /** Lệch phiên bản kết nối; `outdated` là bên cần cập nhật (R33). */
   | { kind: 'version'; outdated: 'app' | 'station'; stationVersion: string }
   | { kind: 'refused'; error: StationError }
+  /** Trả lời dài hơn `MAX_REPLY`; chỉ bảng đầy thẻ mới dài tới mức đó. */
+  | { kind: 'too_large' }
   /** Trả lời sai dạng đã khai báo. */
   | { kind: 'bad_reply' };
 
@@ -26,6 +29,13 @@ export class StationFailure extends Error {
   constructor(problem: StationProblem) {
     super(`station: ${problem.kind === 'refused' ? problem.error.code : problem.kind}`);
     this.problem = problem;
+  }
+}
+
+/** Kết nối giữ sẵn đã đứt từ trước, thường vì trạm vừa khởi động lại. */
+class StaleConnection extends StationFailure {
+  constructor() {
+    super({ kind: 'unreachable' });
   }
 }
 
@@ -42,6 +52,8 @@ interface Send {
   body?: unknown;
   /** `false` = không gửi kèm khoá máy (`hello`, `join`). */
   auth?: boolean;
+  /** `false` = gửi hai lần thì sai, nên không tự gửi lại: mã mời chỉ dùng được một lần. */
+  resend?: boolean;
   signal?: AbortSignal | undefined;
 }
 
@@ -79,8 +91,8 @@ export class StationClient {
     }));
   }
 
-  join(code: string, deviceName: string): Promise<JoinOutput> {
-    return this.checkedJson({ path: STATION_PATHS.join, body: JoinInputSchema.parse({ code, deviceName }), auth: false }, JoinOutputSchema);
+  join(input: OutgoingJoin): Promise<JoinOutput> {
+    return this.checkedJson({ path: STATION_PATHS.join, body: input, auth: false, resend: false }, JoinOutputSchema);
   }
 
   projects(): Promise<StationProject[]> {
@@ -96,9 +108,8 @@ export class StationClient {
   }
 
   /** Gửi lại cùng `commandId` thì trạm trả kết quả cũ (R25). Trạm từ chối → ném `refused`. */
-  command<N extends StationCommandName>(commandId: string, name: N, input: StationCommandInput<N>): Promise<Accepted> {
-    const body = { commandId, name, input: STATION_COMMANDS[name].parse(input) };
-    return this.checkedJson({ path: STATION_PATHS.commands, body }, AcceptedSchema);
+  command(commandId: string, { name, input }: OutgoingCommand): Promise<Accepted> {
+    return this.checkedJson({ path: STATION_PATHS.commands, body: { commandId, name, input } }, AcceptedSchema);
   }
 
   /** Mở luồng thay đổi; người gọi đọc từng đoạn chữ. Im lặng quá `idleMs` thì luồng lỗi. */
@@ -107,6 +118,8 @@ export class StationClient {
     const res = await this.open({ path, signal });
     if (res.statusCode !== 200) return this.refuse(await readAll(res));
     res.socket.setTimeout(idleMs);
+    // Luồng đứt có thể vì trạm vừa được cập nhật: so lại phiên bản trước yêu cầu kế tiếp (R33).
+    res.once('close', () => (this.checked = null));
     return res.setEncoding('utf8') as AsyncIterable<string>;
   }
 
@@ -133,7 +146,20 @@ export class StationClient {
     throw new StationFailure({ kind: 'refused', error: refusal.error });
   }
 
-  private open({ path, body, auth = true, signal }: Send): Promise<Reply> {
+  /** Gửi lại một lần, trên kết nối mới, khi kết nối giữ sẵn đã đứt. Trạm có thể vừa được cập nhật nên so lại phiên bản trước (R33). */
+  private async open(send: Send): Promise<Reply> {
+    try {
+      return await this.attempt(send);
+    } catch (err) {
+      if (!(err instanceof StaleConnection) || send.resend === false) throw err;
+      // Các kết nối rảnh khác mở cùng thời nên cũng không còn tin được.
+      for (const socket of Object.values(this.agent.freeSockets).flat()) socket?.destroy();
+      if (send.path !== STATION_PATHS.hello) await this.hello();
+      return this.attempt(send);
+    }
+  }
+
+  private attempt({ path, body, auth = true, signal }: Send): Promise<Reply> {
     const key = auth ? this.opts.deviceKey() : null;
     if (auth && key === null) return Promise.reject(new StationFailure({ kind: 'refused', error: { code: 'unauthorized' } }));
     const headers = {
@@ -146,10 +172,11 @@ export class StationClient {
         ...stationHost(this.opts.address), path, headers, agent: this.agent, timeout: IDLE_MS, method: body === undefined ? 'GET' : 'POST', signal,
       }, resolve);
       req.on('timeout', () => req.destroy(new Error('timeout')));
-      req.on('error', () => {
+      req.on('error', (err: { code?: string }) => {
         this.checked = null;
         // Node ghi lý do ở đây khi bước kiểm chứng chỉ không đạt.
         const badCert = Boolean((req.socket as TLSSocket | null)?.authorizationError);
+        if (req.reusedSocket && err.code === 'ECONNRESET') return reject(new StaleConnection());
         reject(new StationFailure({ kind: badCert ? 'cert_changed' : 'unreachable' }));
       });
       req.end(body === undefined ? undefined : JSON.stringify(body));
@@ -169,7 +196,7 @@ async function readAll(res: Reply): Promise<string> {
   } catch {
     throw new StationFailure({ kind: 'unreachable' });
   }
-  if (size > MAX_REPLY) throw new StationFailure({ kind: 'bad_reply' });
+  if (size > MAX_REPLY) throw new StationFailure({ kind: 'too_large' });
   return Buffer.concat(parts).toString('utf8');
 }
 

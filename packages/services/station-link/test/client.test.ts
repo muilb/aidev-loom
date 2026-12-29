@@ -1,8 +1,10 @@
 // T-17-14: gọi trạm qua HTTPS đã ghim chứng chỉ (F17 R2, R2b, R33; plan F17 §4).
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { readStationCert, StationClient } from '../src/index.ts';
+import { outgoing, outgoingJoin } from '../src/outgoing.ts';
 import { HELLO, fakeStation, json, testCert } from './station.ts';
 
+const COMMENT = outgoing('card.comment', { cardId: '01J0000000000000000000000A', text: 'x' });
 const ID = '01J0000000000000000000000A';
 const KEY = `aidst_${'ab'.repeat(32)}`;
 const cleanups: (() => unknown)[] = [];
@@ -70,7 +72,7 @@ describe('T-17-14 — yêu cầu và phiên bản', () => {
     const s = await station(answering([], 200, { ...HELLO, protocol: HELLO.protocol + 1, version: '9.0.0', truongMoi: true }));
     const c = client(s.address, s.cert);
     const failure = { kind: 'version', outdated: 'app', stationVersion: '9.0.0' };
-    expect(await problem(c.command(ID, 'card.comment', { cardId: ID, text: 'x' }))).toEqual(failure);
+    expect(await problem(c.command(ID, COMMENT))).toEqual(failure);
     expect(await problem(c.projects())).toEqual(failure);
     expect(s.seen.map((r) => [r.path, r.key])).toEqual([['/v1/hello', undefined], ['/v1/hello', undefined]]);
   });
@@ -79,15 +81,15 @@ describe('T-17-14 — yêu cầu và phiên bản', () => {
     const s = await station((r, res) => answering(r.path === '/v1/join'
       ? { member: { id: ID, name: 'An' }, deviceId: ID, deviceKey: KEY } : { ok: true, seq: 7 })(r, res));
     const c = client(s.address, s.cert);
-    await expect(c.command(ID, 'card.comment', { cardId: ID, text: 'x' })).resolves.toEqual({ ok: true, seq: 7 });
-    await expect(c.join('0'.repeat(26), 'Máy A')).resolves.toMatchObject({ deviceKey: KEY });
+    await expect(c.command(ID, COMMENT)).resolves.toEqual({ ok: true, seq: 7 });
+    await expect(c.join(outgoingJoin('0'.repeat(26), 'Máy A'))).resolves.toMatchObject({ deviceKey: KEY });
     expect(s.seen.map((r) => [r.path, r.key])).toEqual([['/v1/hello', undefined], ['/v1/commands', `Bearer ${KEY}`], ['/v1/join', undefined]]);
     expect(s.seen[1]).toMatchObject({ protocol: String(HELLO.protocol), body: { commandId: ID, name: 'card.comment', input: { cardId: ID, text: 'x' } } });
   });
 
   it('INV-23: lệnh có trường ngoài khai báo → không gửi; chưa có khoá → không gửi', async () => {
     const s = await station(answering({ ok: true, seq: 1 }));
-    expect(() => client(s.address, s.cert).command(ID, 'card.comment', { cardId: ID, text: 'x', path: 'C:/x' } as never)).toThrow();
+    expect(() => outgoing('card.comment', { cardId: ID, text: 'x', path: 'C:/x' } as never)).toThrow();
     expect(await problem(client(s.address, s.cert, null).projects())).toEqual({ kind: 'refused', error: { code: 'unauthorized' } });
     expect(s.paths().filter((p) => p !== '/v1/hello')).toEqual([]);
   });
@@ -101,7 +103,7 @@ describe('T-17-14 — yêu cầu và phiên bản', () => {
     ];
     for (const [answer, status, expected] of cases) {
       const s = await station(answering(answer, status));
-      expect(await problem(client(s.address, s.cert).command(ID, 'card.comment', { cardId: ID, text: 'x' }))).toEqual(expected);
+      expect(await problem(client(s.address, s.cert).command(ID, COMMENT))).toEqual(expected);
     }
   });
 });
