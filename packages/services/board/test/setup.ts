@@ -36,10 +36,13 @@ export function engine(saved: Partial<BoardSettings> = {}, key: string | null = 
   // Như migration 008; package dịch vụ không import adapters/store. `engine-host` test với DB thật.
   env.db.exec(`CREATE TABLE board_cache (project_id TEXT PRIMARY KEY);
     CREATE TABLE board_outbox (seq INTEGER PRIMARY KEY, command_id TEXT, card_id TEXT, body_json TEXT, created_at INTEGER);
+    CREATE TABLE board_accept (card_id TEXT PRIMARY KEY);
+    INSERT INTO board_accept VALUES ('${ID}');
     INSERT INTO board_outbox (command_id, card_id, body_json, created_at) VALUES ('c', '${ID}', '{}', 1)`);
   cleanups.push(() => env.close(), registerBoardHandlers(env.router, { key: keys, settings: { get: () => settings, write: (p) => void (settings = { ...settings, ...p }) } }));
   const until = (connection: string) => vi.waitFor(async () => expect((await env.call('board.status', {})).connection).toBe(connection));
   const changes = () => env.events.map((e) => [(e.payload as { change: string }).change, e.actor]);
-  return { env, keys, until, changes, settings: () => settings };
+  const accepted = () => env.db.prepare('SELECT card_id FROM board_accept').all().length;
+  return { env, accepted, keys, until, changes, settings: () => settings };
 }
 export const reason = async (e: ReturnType<typeof engine>, ...call: Parameters<KernelEnv['callError']>) => (await e.env.callError(...call)).reason;
