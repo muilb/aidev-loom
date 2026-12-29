@@ -1,5 +1,5 @@
 // Chạy thử bản cài trạm như người giữ trạm: giải nén ra chỗ khác có khoảng trắng và chữ có dấu trong đường dẫn, không dùng `node` hay gì của repo, đi từ `init` tới `restore`.
-// Windows có quyền quản trị (runner CI) thì chạy cả lượt đăng ký Task Scheduler rồi gỡ.
+// Windows có quyền quản trị (runner CI) thì cài thêm vào Program Files, đăng ký Task Scheduler rồi gỡ.
 import { type SpawnSyncReturns, execFileSync, spawn, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import net from 'node:net';
@@ -11,7 +11,7 @@ import { ARCHIVE, PACKAGE_NAME, TAR } from './package.ts';
 const WINDOWS = process.platform === 'win32';
 const SYSTEM_ROOT = process.env['SystemRoot'] ?? 'C:\\Windows';
 const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'aidev trạm '));
-const home = path.join(temp, PACKAGE_NAME);
+let home = path.join(temp, PACKAGE_NAME);
 const data = path.join(temp, 'dữ liệu');
 // Không để lọt `node` của máy build.
 const env = { ...process.env, PATH: WINDOWS ? path.join(SYSTEM_ROOT, 'System32') : '/usr/bin:/bin', Path: undefined, NODE_OPTIONS: undefined };
@@ -71,14 +71,29 @@ async function runByHand(): Promise<void> {
 
 async function runByTaskScheduler(): Promise<void> {
   const shell = path.join(SYSTEM_ROOT, 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
-  const task = (...args: string[]) => execFileSync(shell, ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', path.join(home, 'install-task.ps1'), '-TaskName', `aidev-station-smoke-${process.pid}`, ...args], { stdio: 'inherit' });
+  const icacls = (...args: string[]) => execFileSync(path.join(SYSTEM_ROOT, 'System32', 'icacls.exe'), args, { stdio: 'ignore' });
+  const programs = fs.mkdtempSync(path.join(process.env['ProgramFiles'] ?? 'C:\\Program Files', 'aidev trạm '));
+  home = path.join(programs, PACKAGE_NAME);
+  const name = `aidev-station-smoke-${process.pid}`;
+  const task = (...args: string[]) => execFileSync(shell, ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', path.join(home, 'install-task.ps1'), '-TaskName', name, ...args], { stdio: 'inherit' });
+  let registered = false;
   try {
+    execFileSync(TAR, ['-xf', ARCHIVE, '-C', programs]);
+    const program = path.join(home, 'node.exe');
+    icacls(program, '/grant', '*S-1-5-32-545:M');
+    const refused = spawnSync(shell, ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', path.join(home, 'install-task.ps1'), '-TaskName', name, '-Data', data], { encoding: 'utf8' });
+    check(refused.status !== 0 && refused.stderr.replace(/\s+/g, '').includes('Taikhoankhac'), 'quyền thư mục chương trình không đúng thì không đăng ký', `${refused.stdout}${refused.stderr}`);
+    icacls(program, '/reset');
+    registered = true;
     task('-Data', data);
     await untilRunning(true, 'Task Scheduler chạy trạm');
-  } finally {
     task('-Remove');
+    registered = false;
+    await untilRunning(false, 'gỡ khỏi Task Scheduler');
+  } finally {
+    if (registered) spawnSync(shell, ['-NoProfile', '-Command', `Stop-ScheduledTask '${name}'; Unregister-ScheduledTask '${name}' -Confirm:$false`]);
+    fs.rmSync(programs, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
   }
-  await untilRunning(false, 'gỡ khỏi Task Scheduler');
 }
 
 try {

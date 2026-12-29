@@ -8,6 +8,40 @@ if ($Remove) {
   Unregister-ScheduledTask -TaskName $TaskName -Confirm:$false
   return
 }
+# Chuong trinh chi duoc de tai khoan nay va quan tri vien sua. Tra ve muc dau tien khong dat, hoac $null.
+function Find-Unsafe([string]$Root) {
+  $trusted = @(
+    [Security.Principal.WindowsIdentity]::GetCurrent().User.Value
+    'S-1-5-18', 'S-1-5-32-544' # SYSTEM, Administrators
+    'S-1-5-80-956008885-3418522649-1831038044-1853292631-2271478464' # TrustedInstaller
+  )
+  $replace = [int][Security.AccessControl.FileSystemRights]'Delete, DeleteSubdirectoriesAndFiles, ChangePermissions, TakeOwnership' -bor 0x10000000
+  $write = $replace -bor [int][Security.AccessControl.FileSystemRights]'WriteData, AppendData, WriteExtendedAttributes, WriteAttributes' -bor 0x40000000
+  $sid = [Security.Principal.SecurityIdentifier]
+
+  $top = Get-Item -LiteralPath $Root -Force
+  $checks = @(@{ Item = $top; Rights = $write })
+  Get-ChildItem -LiteralPath $Root -Recurse -Force | ForEach-Object { $checks += @{ Item = $_; Rights = $write } }
+  # Thu muc cha chi can khong doi ten hay xoa duoc.
+  for ($up = $top.Parent; $up; $up = $up.Parent) { $checks += @{ Item = Get-Item -LiteralPath $up.FullName -Force; Rights = $replace } }
+
+  foreach ($check in $checks) {
+    $path = $check.Item.FullName
+    if ($check.Item.Attributes -band [IO.FileAttributes]::ReparsePoint) { return $path }
+    $acl = Get-Acl -LiteralPath $path
+    if ($trusted -notcontains $acl.GetOwner($sid).Value) { return $path }
+    foreach ($rule in $acl.GetAccessRules($true, $true, $sid)) {
+      if ($rule.AccessControlType -ne 'Allow' -or $trusted -contains $rule.IdentityReference.Value) { continue }
+      # Dong chi de thua ke khong ap cho chinh muc nay; cac muc con da duoc kiem rieng.
+      if ($rule.PropagationFlags -band [Security.AccessControl.PropagationFlags]::InheritOnly) { continue }
+      if ([int]$rule.FileSystemRights -band $check.Rights) { return $path }
+    }
+  }
+  return $null
+}
+$unsafe = Find-Unsafe $PSScriptRoot
+if ($unsafe) { throw "Tai khoan khac sua duoc `"$unsafe`". Hay giai nen vao Program Files roi chay lai." }
+
 if (-not $Data) { throw 'Thieu -Data <thu muc du lieu cua tram>' }
 
 $dir = (Resolve-Path -LiteralPath $Data).ProviderPath.TrimEnd('\')

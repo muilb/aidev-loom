@@ -10,11 +10,16 @@ Bản cài có sẵn mọi thứ cần để chạy, máy không phải cài Nod
 
 ## Windows
 
-1. Giải nén vào `C:\aidev-station`.
-2. Mở PowerShell bằng **Run as administrator**, vẫn là tài khoản bạn dùng hằng ngày, rồi tạo trạm:
+1. Mở PowerShell bằng **Run as administrator**, vẫn là tài khoản bạn dùng hằng ngày, rồi giải nén vào `C:\Program Files`:
 
    ```powershell
-   cd C:\aidev-station
+   tar -xf "$HOME\Downloads\aidev-station-win32-x64.zip" -C $env:ProgramFiles
+   cd "$env:ProgramFiles\aidev-station-win32-x64"
+   ```
+
+2. Tạo trạm:
+
+   ```powershell
    .\station init --name "Trạm của nhóm" --data C:\aidev-station-data --backup-dir D:\aidev-station-backup
    ```
 
@@ -24,10 +29,12 @@ Bản cài có sẵn mọi thứ cần để chạy, máy không phải cài Nod
    powershell -ExecutionPolicy Bypass -File .\install-task.ps1 -Data C:\aidev-station-data
    ```
 
+   Lệnh báo thư mục chương trình không dùng được thì giải nén lại đúng như bước 1.
+
 4. Cho máy khác trong mạng nội bộ nối vào:
 
    ```powershell
-   New-NetFirewallRule -DisplayName "AIDev Station" -Direction Inbound -Program C:\aidev-station\node.exe -Protocol TCP -LocalPort 7443 -Profile Private,Domain -Action Allow
+   New-NetFirewallRule -DisplayName "AIDev Station" -Direction Inbound -Program "$env:ProgramFiles\aidev-station-win32-x64\node.exe" -Protocol TCP -LocalPort 7443 -Profile Private,Domain -Action Allow
    ```
 
 Trạm không lên thì xem `C:\aidev-station-data\station.log`. Dừng, chạy lại: `Stop-ScheduledTask "AIDev Station"`, `Start-ScheduledTask "AIDev Station"`. Gỡ: chạy `install-task.ps1 -Remove`; dữ liệu còn nguyên.
@@ -78,4 +85,4 @@ Lệnh nào cũng thêm `--data <thư mục dữ liệu>`. Gõ `station` để x
 
 ## Lên bản mới
 
-Chạy `station backup now`, dừng trạm, xoá thư mục chương trình cũ rồi giải nén bản mới vào đúng chỗ đó, chạy lại trạm. Không đụng tới thư mục dữ liệu.
+Chạy `station backup now`, dừng trạm, xoá thư mục chương trình cũ rồi giải nén bản mới vào đúng chỗ đó như lúc cài, chạy lại trạm. Không đụng tới thư mục dữ liệu.
