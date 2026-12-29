@@ -2,7 +2,7 @@
 // trả lại mã giữ cũ. Session đã kịp tạo thì nối lại với thẻ, chưa thì trả thẻ về "Sẵn sàng".
 import { createHash } from 'node:crypto';
 import type { ApiInput } from '@aidev/contracts';
-import { newId } from '@aidev/kernel';
+import { newId, sessionsSince } from '@aidev/kernel';
 import { undelivered } from '@aidev/service-station-link';
 import { claimed, type Send } from './edits.ts';
 import { IS_CLAIM, type Links, PENDING } from './links.ts';
@@ -44,9 +44,7 @@ export function createClaims({ db, events, now }: BoardServices, links: Links, o
 
   /** Session đã tạo cho lần xin này mà chưa kịp ghi vào lần giữ. */
   const madeSession = ({ projectId, at, mark }: Asked): string | undefined =>
-    db.prepare(`SELECT id, request FROM sessions WHERE project_id = ? AND created_at >= ? AND request IS NOT NULL
-      AND id NOT IN (SELECT session_id FROM board_link WHERE session_id IS NOT NULL) ORDER BY seq`)
-      .all<{ id: string; request: string }>(projectId, at).find((s) => markOf(s.request) === mark)?.id;
+    sessionsSince(db, projectId, at).find((s) => markOf(s.request) === mark && !links.hasSession(s.id))?.id;
 
   /** Trạm từ chối thì xong; chưa rõ kết quả thì để lại cho lần nối sau. */
   async function ask(asked: Asked, expectedRev: number): Promise<string> {

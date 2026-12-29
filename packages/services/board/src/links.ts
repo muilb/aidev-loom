@@ -27,6 +27,8 @@ export function createLinks({ db, events, now }: BoardServices) {
       db.prepare(`SELECT ${FIELDS} FROM board_link WHERE claim_token = ? AND closed_at IS NULL`).get<ClaimLink>(token),
     ofSession: (sessionId: string): ClaimLink | undefined =>
       db.prepare(`SELECT ${FIELDS} FROM board_link WHERE session_id = ? AND closed_at IS NULL`).get<ClaimLink>(sessionId),
+    /** Session đã thuộc một lần giữ, kể cả lần đã đóng. */
+    hasSession: (sessionId: string): boolean => db.prepare('SELECT 1 FROM board_link WHERE session_id = ?').get(sessionId) !== undefined,
     /** Mọi lần giữ còn mở. */
     opened: (): ClaimLink[] => db.prepare(`SELECT ${FIELDS} FROM board_link WHERE closed_at IS NULL`).all<ClaimLink>(),
     /** Gọi trong transaction của bên gọi. */
