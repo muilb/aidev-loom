@@ -101,6 +101,21 @@ it('R10, R24: engine chưa trả giờ cập nhật, cỡ hay workflow thì vẫ
   expect(preview({ size: 'S', workflowId: 'implement' })).toMatchObject({ size: 'S', workflowId: 'implement' });
 });
 
+it('R23b: màn nhận nói được vì sao làm lại từ base; vắng thì để vắng, giá trị lạ thì cả danh sách bị từ chối, và lúc nhận không gửi lại', () => {
+  const item = { cardId: id(10), contentHash: HASH, agentRequest: 'x', workflow: { source: 'project', hash: HASH }, fromBase: true, blocked: null };
+  const preview = (o: object) => ENGINE_QUERIES['board.acceptPreview'].output.safeParse({ items: [{ ...item, ...o }] }).data?.items[0]?.fromBaseReason;
+  expect([preview({}), preview({ fromBaseReason: 'no_session' }), preview({ fromBaseReason: 'commit_lost' }), preview({ fromBaseReason: 'khac' })]).toEqual([undefined, 'no_session', 'commit_lost', undefined]);
+  const { cardId, contentHash, workflow, fromBase } = item;
+  const accept = (o: object) => ok('board.card.accept', { projectId: id(11), items: [{ cardId, contentHash, workflow, fromBase, ...o }] });
+  expect([accept({}), accept({ fromBaseReason: 'commit_lost' })]).toEqual([true, false]);
+});
+
+it('R24: board.get phân biệt vừa mở bảng với hỏi lại; vắng thì để vắng, không thành một trong hai', () => {
+  const get = (o: object) => ENGINE_QUERIES['board.get'].input.safeParse({ projectId: id(11), ...o });
+  expect([get({}), get({ opened: true }), get({ opened: false })].map((r) => r.data)).toEqual([{ projectId: id(11) }, { projectId: id(11), opened: true }, { projectId: id(11), opened: false }]);
+  expect([get({ opened: 'có' }).success, get({ khac: true }).success]).toEqual([false, false]);
+});
+
 it('topic board dùng schema riêng', () => {
   expect(TopicSchema.safeParse('board').success).toBe(true);
   const changed = (o: object) => topicEventSchema('board').parse({ type: 'changed', projectId: id(11), ...o });

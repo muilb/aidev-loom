@@ -174,6 +174,8 @@ export const UiSettingsSchema = z.strictObject({
   }),
   memory: z.strictObject({ projectId: IdSchema.nullable() }),
   audit: z.strictObject({ projectId: IdSchema.nullable() }),
+  /** Màn Bảng việc (F17 §5), cùng khuôn `projectId`; vắng = chưa mở màn này lần nào, coi như `null`. */
+  board: z.strictObject({ projectId: IdSchema.nullable() }).optional(),
   /** Cửa sổ theo project, khoá = `projectId` (F16 R25); vắng = chưa mở cửa sổ project nào. */
   projectWindows: z
     .partialRecord(IdSchema, ProjectWindowSchema)

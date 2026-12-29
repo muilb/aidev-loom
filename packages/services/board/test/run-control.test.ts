@@ -102,6 +102,20 @@ it('thẻ đang bắt đầu dở lúc bấm "Dừng hết" → việc đang ch�
   expect(t.cancelled()).toEqual([running, late]);
 });
 
+it('AC-17-09: máy đang tự bắt đầu dở một thẻ lúc bấm "Dừng hết" → session sinh ra ngay sau đó cũng bị huỷ', async () => {
+  const t = await setup();
+  let made = (_: string): void => undefined;
+  t.sessions.create.mockImplementation(() => new Promise((resolve) => (made = resolve)));
+  t.e.edit({ level: 1 });
+  await vi.waitFor(() => expect(t.sessions.create).toHaveBeenCalled());
+  const stop = t.stopAll();
+  await new Promise((r) => setTimeout(r, 20));
+  const late = t.session('queued', false);
+  made(late);
+  await expect(stop).resolves.toEqual({ cancelled: 1 });
+  expect(t.cancelled()).toEqual([late]);
+});
+
 it('một session không huỷ được → vẫn huỷ các session khác, rồi báo lỗi; session tự xong đúng lúc đó thì không phải lỗi', async () => {
   const t = await setup();
   const [gone, stuck, ok] = [t.session('running'), t.session('running'), t.session('running')];
