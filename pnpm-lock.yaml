@@ -258,6 +258,9 @@ importers:
       '@aidev/provider-fake':
         specifier: workspace:*
         version: link:../../packages/providers/provider-fake
+      esbuild:
+        specifier: 0.28.2
+        version: 0.28.2
 
   apps/ui:
     dependencies:
