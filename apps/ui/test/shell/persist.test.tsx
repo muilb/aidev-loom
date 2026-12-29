@@ -144,6 +144,12 @@ describe('persist: ánh xạ khung ↔ ui.*', () => {
     expect(toSettingsScreen('audit')).toBe('audit');
   });
 
+  it('F17: đã lưu màn Bảng việc mà bản này chưa có → về màn mặc định, bỏ sidebar của màn đó', () => {
+    const back = stateFromSettings({ ...DEFAULTS.ui, lastScreen: 'board', sidebar: { board: { width: 300, hidden: true }, audit: { width: 320, hidden: false } } });
+    expect(back.active).toBe('sessions');
+    expect(back.sidebar).toEqual({ audit: { width: 320, hidden: false } });
+  });
+
   it('khứ hồi: màn cuối, project đang chọn, sidebar theo màn, vị trí từng màn; giữ phần của màn khác', () => {
     let s = initialShellState();
     s = shellReducer(s, { type: 'navigate', screen: 'sessions', objectId: S1 });

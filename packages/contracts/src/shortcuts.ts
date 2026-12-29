@@ -27,6 +27,7 @@ export const GLOBAL_SHORTCUTS: readonly ShortcutDef[] = [
   g('screen.projects', 'Ctrl+3'),
   g('screen.memory', 'Ctrl+4'),
   g('screen.audit', 'Ctrl+5'),
+  g('screen.board', 'Ctrl+6'),
   g('screen.settings', 'Ctrl+,'),
   g('screen.needsYou', 'Ctrl+Shift+U'),
   g('sidebar.toggle', 'Ctrl+B'),
