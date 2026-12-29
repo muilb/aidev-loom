@@ -1,7 +1,6 @@
 // Dòng lệnh của người giữ trạm (plan F17 §7): đi trọn một lượt từ tạo trạm tới thu hồi khoá, trên đĩa và cổng thật.
 import { JoinOutputSchema, STATION_PATHS } from '@aidev/contracts';
 import { expect, it } from 'vitest';
-import { listBackups } from '../../src/backup/snapshot.ts';
 import { runCli } from '../../src/cli/run.ts';
 import { openHome } from '../../src/setup/home.ts';
 import { callStation } from '../http/client.ts';
@@ -79,16 +78,21 @@ it('gõ sai lệnh → hướng dẫn, mã 2; làm không được → nói lý 
   expect(await run('start')).toEqual({ code: 1, text: expect.stringContaining('Tài khoản khác đọc được') });
 });
 
-it('trạm đang chạy: tự chụp bản của hôm nay, chụp tay được', async () => {
+it('chụp khi trạm đang chạy, khôi phục khi trạm đã dừng; trạm đang chạy thì từ chối khôi phục', async () => {
   const dir = tempPath();
   const { run } = cli(dir);
   await run('init', '--host', '127.0.0.1', '--port', '0');
+  expect((await run('restore')).text).toContain('Chưa có bản sao lưu nào');
   const server = cli(dir);
   const running = server.run('start');
   await expect.poll(() => server.lines.length).toBe(3);
-  await expect.poll(() => listBackups(`${dir}-backup`)).toEqual([expect.stringMatching(/^station-daily-/)]);
-  expect(await run('backup', 'now')).toEqual({ code: 0, text: expect.stringContaining('station-manual-') });
+  expect((await run('backup', 'now')).text).toContain('Đã sao lưu vào');
+  const names = (await run('restore')).text.split('\n').slice(1);
+  expect(names).toEqual([expect.stringMatching(/^station-manual-/), expect.stringMatching(/^station-daily-/)]);
+  expect(await run('restore', names[0] ?? '')).toEqual({ code: 1, text: 'Trạm này đang chạy. Hãy dừng nó trước.' });
   server.stop.abort();
   await running;
+  expect(await run('restore', names[0] ?? '')).toEqual({ code: 0, text: expect.stringContaining('Đã khôi phục') });
+  expect(await run('restore', 'la.db')).toEqual({ code: 1, text: expect.stringContaining('không phải bản sao lưu') });
   expect((await run('backup')).code).toBe(2);
 });

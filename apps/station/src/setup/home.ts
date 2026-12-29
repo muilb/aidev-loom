@@ -90,7 +90,9 @@ export interface StationHome {
   db: Db;
 }
 
-function requireHome(dir: string): void {
+export const stationDbFile = (dir: string): string => files(dir).db;
+
+export function requireHome(dir: string): void {
   if (!fs.existsSync(files(dir).config)) throw new SetupError('missing');
   assertPrivate(dir);
 }
@@ -105,6 +107,9 @@ function readConfig(dir: string): StationConfig {
   }
   return checkConfig(raw);
 }
+
+/** Không mở DB, vì cần nhất khi DB đã hỏng hoặc mất. */
+export const readBackupDir = (dir: string): string => backupDirOf(dir, readConfig(dir));
 
 export function openHome(dir: string, now: number): StationHome {
   const config = readConfig(dir);

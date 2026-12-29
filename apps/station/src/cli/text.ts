@@ -13,6 +13,7 @@ const USAGE = `Cách dùng: pnpm --filter @aidev/station station <lệnh> [--dat
   revoke <mã máy>           thu hồi khoá của một máy
   cert show | cert renew    xem dấu nhận dạng, hoặc tạo lại chứng chỉ
   backup now                chụp một bản sao lưu ngay; trạm đang chạy thì mỗi ngày tự chụp một bản
+  restore [<bản>]           khôi phục một bản sao lưu; không ghi tên bản thì in danh sách
 
 Không có --data thì dùng biến AIDEV_STATION_DIR, rồi tới thư mục .aidev-station trong thư mục người dùng.`;
 
@@ -25,7 +26,7 @@ export const TEXT = {
     config_invalid: 'Cấu hình không hợp lệ: cần tên trạm một dòng, địa chỉ IP (không phải tên máy) và cổng.',
     cert_invalid: 'Không đọc được chứng chỉ của trạm. Chạy "cert renew" để tạo lại, rồi từng người xác nhận dấu mới.',
     backup_dir_invalid: 'Thư mục sao lưu phải là đường dẫn đầy đủ và nằm ngoài thư mục dữ liệu.',
-    db_missing: 'Thư mục này mất file dữ liệu station.db.',
+    db_missing: 'Thư mục này mất file dữ liệu station.db. Khôi phục từ bản sao lưu bằng "restore".',
     public_address: 'Địa chỉ này nằm ngoài mạng nội bộ nên trạm không chạy. Nếu chủ ý, chạy "init" với --allow-public-address.',
   } satisfies Record<SetupProblem, string>,
   inviteRefused: {
@@ -53,6 +54,13 @@ export const TEXT = {
   alreadyRunning: 'Trạm này đang chạy. Hãy dừng nó trước.',
   backupSaved: (file: string) => `Đã sao lưu vào ${file}`,
   backupFailed: (detail: string) => `Chưa sao lưu được, sẽ thử lại sau một giờ: ${detail}`,
+  noBackups: (dir: string) => `Chưa có bản sao lưu nào ở ${dir}.`,
+  backups: (dir: string) => `Các bản sao lưu ở ${dir}, mới nhất trước:`,
+  notABackup: (file: string) => `${file} không phải bản sao lưu của trạm, hoặc đã hỏng. Dữ liệu đang có không đổi.`,
+  restored: 'Đã khôi phục. Chạy "start"; các app sẽ tự tải lại cả bảng.',
+  previousKept: (file: string) => `Dữ liệu trước khi khôi phục nằm ở ${file}. Xoá khi không cần nữa.`,
+  inviteAgain: (device: string) => `Phải mời lại: ${device}`,
+  accessUnknown: 'Không có dữ liệu cũ để so, nên khoá đã thu hồi sau lúc chụp có thể dùng lại được. Hãy xem "devices" và thu hồi lại.',
   portInUse: 'Cổng này đang có chương trình khác dùng. Có thể trạm đã chạy rồi.',
   requestFailed: (detail: string) => `Lỗi khi trả lời một yêu cầu: ${detail}`,
   failed: (detail: string) => `Không làm được: ${detail}`,

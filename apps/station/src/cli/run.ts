@@ -7,12 +7,13 @@ import { parseArgs } from 'node:util';
 import { EngineLockedError, acquireEngineLock } from '@aidev/adapter-store';
 import { STATION_PATHS } from '@aidev/contracts';
 import { createInvite, listDevices, revokeDevice } from '../access/members.ts';
-import { startDailyBackup, writeBackup } from '../backup/snapshot.ts';
+import { NotABackupError, restoreBackup } from '../backup/restore.ts';
+import { listBackups, startDailyBackup, writeBackup } from '../backup/snapshot.ts';
 import { ChangeStreams } from '../http/change-streams.ts';
 import { stationRoutes } from '../http/routes.ts';
 import { createStationServer } from '../http/server.ts';
 import { localAddresses, stationUrl } from '../setup/address.ts';
-import { SetupError, type StationConfig, type StationHome, createHome, openHome, renewCert } from '../setup/home.ts';
+import { SetupError, type StationConfig, type StationHome, createHome, openHome, readBackupDir, renewCert } from '../setup/home.ts';
 import { NotPrivateError } from '../setup/private-path.ts';
 import { TEXT } from './text.ts';
 
@@ -35,6 +36,7 @@ class UsageError extends Error {}
 function explain(e: unknown): string {
   if (e instanceof SetupError) return TEXT.problems[e.problem];
   if (e instanceof NotPrivateError) return TEXT.notPrivate(e.target, process.platform === 'win32');
+  if (e instanceof NotABackupError) return TEXT.notABackup(e.message);
   if (e instanceof EngineLockedError) return TEXT.alreadyRunning;
   return (e as NodeJS.ErrnoException).code === 'EADDRINUSE' ? TEXT.portInUse : TEXT.failed(messageOf(e));
 }
@@ -97,7 +99,7 @@ async function status(home: StationHome, io: CliIo): Promise<number> {
   return 0;
 }
 
-/** Hai trạm trên cùng dữ liệu sẽ làm hỏng dữ liệu. Hệ điều hành tự nhả khoá khi tiến trình dừng. */
+/** Hai trạm trên cùng dữ liệu, hoặc khôi phục khi trạm đang chạy, đều làm hỏng dữ liệu. Hệ điều hành tự nhả khoá khi tiến trình dừng. */
 async function whileLocked<T>(dir: string, run: () => T | Promise<T>): Promise<T> {
   const lock = acquireEngineLock(path.join(dir, 'station.lock'), 0);
   try {
@@ -110,6 +112,25 @@ async function whileLocked<T>(dir: string, run: () => T | Promise<T>): Promise<T
 function backupNow({ db, backupDir }: StationHome, io: CliIo): number {
   io.print(TEXT.backupSaved(writeBackup(db, backupDir, 'manual', Date.now())));
   return 0;
+}
+
+function restore(dir: string, target: string | undefined, io: CliIo): Promise<number> | number {
+  const backupDir = readBackupDir(dir);
+  if (target === undefined) {
+    const backups = listBackups(backupDir);
+    [backups.length === 0 ? TEXT.noBackups(backupDir) : TEXT.backups(backupDir), ...backups].forEach((line) => io.print(line));
+    return 0;
+  }
+  // Tên trong danh sách, hoặc đường dẫn tới một file ở chỗ khác.
+  const source = listBackups(backupDir).includes(target) ? path.join(backupDir, target) : path.resolve(target);
+  return whileLocked(dir, () => {
+    const { previous, toInviteAgain } = restoreBackup(dir, source, Date.now());
+    io.print(TEXT.restored);
+    if (previous !== null) io.print(TEXT.previousKept(previous));
+    if (toInviteAgain === null) io.print(TEXT.accessUnknown);
+    else toInviteAgain.forEach((device) => io.print(TEXT.inviteAgain(device)));
+    return 0;
+  });
 }
 
 function init(dir: string, values: { name?: string; host?: string; port?: string; 'backup-dir'?: string; 'allow-public-address'?: boolean }, io: CliIo): number {
@@ -133,6 +154,7 @@ async function dispatch(args: readonly string[], io: CliIo): Promise<number> {
   const dir = path.resolve(values.data ?? io.env['AIDEV_STATION_DIR'] ?? path.join(os.homedir(), '.aidev-station'));
   const [command, target] = positionals;
   if (command === 'init') return init(dir, values, io);
+  if (command === 'restore') return restore(dir, target, io);
   if (command === 'cert' && target === 'renew') {
     io.print(TEXT.newFingerprint(renewCert(dir, Date.now()).fingerprint));
     io.print(TEXT.renewNote);
