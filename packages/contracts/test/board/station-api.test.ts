@@ -1,7 +1,7 @@
 // T-17-02: giao thức app ⇄ trạm (F17 R25, R27, R28, R33).
 import { describe, expect, it } from 'vitest';
 import {
-  BOARD_ERROR_REASONS, BoardSnapshotSchema, DeviceKeySchema, InviteCodeSchema, RepoUrlSchema, STATION_COMMANDS, STATION_PATHS, STATION_PROTOCOL, StationHelloSchema,
+  BOARD_ERROR_REASONS, BoardSnapshotSchema, CardLogQuerySchema, DeviceKeySchema, InviteCodeSchema, RepoUrlSchema, STATION_COMMANDS, STATION_PATHS, STATION_PROTOCOL, StationHelloSchema,
   StationReplySchema, StationRequestSchema, outdatedSide, type StationCommandName,
 } from '../../src/index.ts';
 import { AN, PR, card, id } from './fixtures.ts';
@@ -23,6 +23,19 @@ describe('STATION_PATHS.cardLog (T-17-68)', () => {
   it('không truyền số thì đường dẫn như cũ; truyền thì kèm tham số, kể cả 0', () => {
     expect([STATION_PATHS.cardLog('c1'), STATION_PATHS.cardLog('c1', 0), STATION_PATHS.cardLog('c1', 42)])
       .toEqual(['/v1/cards/c1/log', '/v1/cards/c1/log?historyAfter=0', '/v1/cards/c1/log?historyAfter=42']);
+  });
+
+  it('số sai thì app không dựng được đường dẫn', () => {
+    for (const bad of [-1, 1.5, Number.NaN, Infinity, 2 ** 53]) expect(() => STATION_PATHS.cardLog('c1', bad), String(bad)).toThrow();
+  });
+
+  it('trạm đọc lại đúng số app gửi; chữ sai dạng thì từ chối', () => {
+    const read = (path: string) => {
+      const [, value] = path.split('?historyAfter=');
+      return CardLogQuerySchema.safeParse(value === undefined ? {} : { historyAfter: value });
+    };
+    expect([undefined, 0, 42].map((n) => read(STATION_PATHS.cardLog('c1', n)).data)).toEqual([{}, { historyAfter: 0 }, { historyAfter: 42 }]);
+    for (const bad of ['', '-1', '1.5', '1e3', '0x10', 'NaN', ' 1', '9007199254740992']) expect(read(`/log?historyAfter=${bad}`).success, bad).toBe(false);
   });
 });
 

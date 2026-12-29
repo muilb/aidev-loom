@@ -21,11 +21,13 @@ export const STATION_PATHS = {
   /** Giữ mở (Server-Sent Events); `epoch` khác đợt hiện tại → lỗi `epoch_changed`. */
   changes: (projectId: string, epoch: string, after: number) => `/v1/projects/${projectId}/changes?epoch=${epoch}&after=${after}`,
   /**
-   * Có `historyAfter`: bình luận rỗng, lịch sử chỉ gồm dòng có `seq` lớn hơn số đó. Trạm cũ bỏ qua tham số và trả đủ, nên app
-   * vẫn phải tự lọc theo `seq`.
+   * Không có `historyAfter`: bình luận và 500 dòng lịch sử mới nhất. Có thì bình luận rỗng, lịch sử là tối đa 500 dòng **ngay sau**
+   * `seq` đó, cũ trước mới sau; app hỏi tiếp từ `seq` cuối cùng nhận được tới khi trạm trả ít hơn 500 dòng.
+   * Trạm cũ bỏ qua tham số, trả bình luận và 500 dòng mới nhất: nhận ra khi có dòng `seq` không lớn hơn số đã hỏi. Khi đó app dừng, và
+   * chỉ biết được 500 dòng mới nhất. Số không phải `SeqSchema` thì ném lỗi ngay ở app.
    */
   cardLog: (cardId: string, historyAfter?: number) =>
-    `/v1/cards/${cardId}/log${historyAfter === undefined ? '' : `?historyAfter=${historyAfter}`}`,
+    `/v1/cards/${cardId}/log${historyAfter === undefined ? '' : `?historyAfter=${SeqSchema.parse(historyAfter)}`}`,
 } as const;
 
 /** `hello` không kín: trạm bản mới có thêm trường thì app cũ vẫn đọc được phiên bản để nói rõ bên nào cần cập nhật (R33). */

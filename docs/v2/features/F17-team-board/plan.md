@@ -147,7 +147,7 @@ Chi tiết:
 | `POST /v1/join` | Đổi mã mời lấy khoá máy |
 | `GET /v1/projects`, `GET /v1/projects/:id/board` | Danh sách project; ảnh chụp cả bảng kèm số thứ tự cuối |
 | `GET /v1/projects/:id/changes?after=<số>` | App giữ kết nối này mở, trạm đẩy từng thay đổi (Server-Sent Events). 20 giây một nhịp để biết còn nối |
-| `GET /v1/cards/:id/log?historyAfter=<số>` | Bình luận và lịch sử của một thẻ, tối đa 500 dòng mỗi loại. Có `historyAfter` thì chỉ trả lịch sử sau số đó, không kèm bình luận |
+| `GET /v1/cards/:id/log?historyAfter=<số>` | Bình luận và lịch sử của một thẻ, tối đa 500 dòng mỗi loại. Không có `historyAfter`: các dòng mới nhất. Có thì không kèm bình luận, lịch sử là 500 dòng ngay sau số đó, cũ trước mới sau; app đọc tiếp tới khi nhận ít hơn 500 dòng. Số sai → `invalid_input` |
 | `POST /v1/commands` | Mọi lệnh ghi: `{commandId, name, input, expectedRev?, claimToken?}` |
 
 - **Gửi lại không làm hai lần:** trạm nhớ kết quả theo cặp máy + `commandId`; cùng máy gửi lại cùng mã thì nhận đúng kết quả cũ (R25). Kết quả chỉ trả cho máy đã gửi lệnh.
