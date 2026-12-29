@@ -1,10 +1,9 @@
 // Cổng HTTPS của trạm (F17 R2, R33): chỉ TLS 1.3, trả lời `hello`, từ chối app khác phiên bản kết nối trước mọi việc khác.
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { createServer, type Server } from 'node:https';
-import { finished } from 'node:stream/promises';
 import { STATION_PATHS, STATION_PROTOCOL, STATION_PROTOCOL_HEADER, type StationHello } from '@aidev/contracts';
 import type { StationCert } from '../cert/index.ts';
-import { HttpRefusal, sendError, sendJson } from './replies.ts';
+import { HttpRefusal, refuseUnread, sendError, sendJson } from './replies.ts';
 
 export interface StationRequest {
   req: IncomingMessage;
@@ -17,6 +16,17 @@ export interface Route {
   path: string | RegExp;
   handle(request: StationRequest): void | Promise<void>;
 }
+/** Thời gian chờ tính bằng mili giây. Luồng nghe thay đổi không bị tính: phần yêu cầu của nó đã nhận xong. */
+export interface ServerLimits {
+  /** Bắt tay TLS, và nhận phần đầu của yêu cầu. */
+  headersMs: number;
+  /** Nhận trọn yêu cầu. */
+  requestMs: number;
+  /** Số kết nối cùng lúc. */
+  connections: number;
+}
+const LIMITS: ServerLimits = { headersMs: 10_000, requestMs: 30_000, connections: 256 };
+
 export interface StationServerOptions {
   cert: Pick<StationCert, 'certPem' | 'keyPem'>;
   name: string;
@@ -25,6 +35,7 @@ export interface StationServerOptions {
   routes: readonly Route[];
   /** Lỗi không lường trước: người gửi chỉ thấy `internal`, chi tiết ở đây. */
   onError(error: unknown): void;
+  limits?: Partial<ServerLimits>;
 }
 
 const matches = (route: Route, method: string | undefined, path: string): boolean =>
@@ -43,19 +54,28 @@ async function answer(options: StationServerOptions, req: IncomingMessage, res: 
   await route.handle({ req, res, url });
 }
 
-async function fail(options: StationServerOptions, req: IncomingMessage, res: ServerResponse, error: unknown): Promise<void> {
+function fail(options: StationServerOptions, req: IncomingMessage, res: ServerResponse, error: unknown): void {
   const refused = error instanceof HttpRefusal;
-  if (!refused && !req.destroyed) options.onError(error);
+  // Xét kết nối, không xét `req`: Node huỷ `req` ngay khi đã đọc hết thân.
+  if (req.socket.destroyed) return;
+  if (!refused) options.onError(error);
   if (res.headersSent) return void res.destroy();
-  // Đọc bỏ phần thân còn lại rồi mới trả lời: đóng kết nối khi app còn đang gửi thì app mất luôn câu trả lời.
-  if (!req.readableEnded) await finished(req.resume(), { writable: false }).catch(() => undefined);
-  sendError(res, { code: refused ? error.code : 'internal' });
+  const answered = { code: refused ? error.code : 'internal' } as const;
+  if (req.complete) sendError(res, answered);
+  else refuseUnread(req, res, answered);
 }
 
 /** Tạo server, chưa nghe: địa chỉ và cổng do `start` chọn (R35). */
 export function createStationServer(options: StationServerOptions): Server {
-  return createServer(
-    { cert: options.cert.certPem, key: options.cert.keyPem, minVersion: 'TLSv1.3' },
+  const { headersMs, requestMs, connections } = { ...LIMITS, ...options.limits };
+  const server = createServer(
+    {
+      cert: options.cert.certPem, key: options.cert.keyPem, minVersion: 'TLSv1.3', handshakeTimeout: headersMs, headersTimeout: headersMs, requestTimeout: requestMs,
+      // Node chỉ dò kết nối quá hạn theo nhịp này, mặc định tới 30 giây.
+      connectionsCheckingInterval: Math.ceil(headersMs / 10),
+    },
     (req, res) => void answer(options, req, res).catch((error: unknown) => fail(options, req, res, error)),
   );
+  server.maxConnections = connections;
+  return server;
 }
