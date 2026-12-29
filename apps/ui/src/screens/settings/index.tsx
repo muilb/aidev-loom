@@ -18,15 +18,18 @@ import './settings.css';
 
 export type SettingsCategory = AppSettings['ui']['settings']['category'];
 
-function isCategory(x: string | null): x is SettingsCategory {
-  return x !== null && (SETTINGS_CATEGORIES as readonly string[]).includes(x);
+/** Danh mục đã có giao diện. Trạm (F17) hiện ra ở T-17-22. */
+const SHOWN = SETTINGS_CATEGORIES.filter((c) => c !== 'station');
+
+function isCategory(x: string | null): x is (typeof SHOWN)[number] {
+  return x !== null && (SHOWN as readonly string[]).includes(x);
 }
 
 export default function SettingsScreen() {
   const { t } = useTranslation('f12');
   const settings = useSettings();
   const [location, select] = useScreenLocation();
-  const category: SettingsCategory = isCategory(location) ? location : 'general';
+  const category = isCategory(location) ? location : 'general';
 
   return (
     <section className="st-screen" aria-labelledby="settings-title">
@@ -36,7 +39,7 @@ export default function SettingsScreen() {
         <ScreenSidebar>
           <section className="st-nav" aria-label={t('settings.categories')}>
             <ul className="sh-nav">
-              {SETTINGS_CATEGORIES.map((c) => (
+              {SHOWN.map((c) => (
                 <li key={c}>
                   <button type="button" className="sh-nav-item" aria-current={c === category ? 'page' : undefined} onClick={() => select(c)}>
                     {t(`settings.category.${c}`)}
