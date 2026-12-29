@@ -75,6 +75,15 @@ export function createCache({ db, now }: Pick<BoardServices, 'db' | 'now'>) {
       held.clear();
       db.exec('DELETE FROM board_cache');
     },
+    /** Đang nghe mà vừa hỏi trạm được: bảng vẫn khớp, dù không có thay đổi nào. */
+    touch(projectId: string): void {
+      const h = held.get(projectId);
+      if (!h) return;
+      h.at = now();
+      if (h.saved) db.prepare('UPDATE board_cache SET fetched_at = ? WHERE project_id = ?').run(h.at, projectId);
+    },
+    /** Giờ khớp của bảng đang mở. */
+    fetchedAt: (projectId: string): number | undefined => held.get(projectId)?.at,
     /** Lần cuối bản sao được cập nhật, còn sau khi mở lại app (R24). */
     syncedAt: (): number | null =>
       Math.max(...[...held.values()].map((h) => h.at), db.prepare('SELECT max(fetched_at) AS at FROM board_cache').get<{ at: number | null }>()?.at ?? 0) || null,
