@@ -3,12 +3,10 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import { request } from 'node:https';
 import { PassThrough } from 'node:stream';
 import { STATION_PATHS, StationChangeSchema, type StationChange } from '@aidev/contracts';
+import { createInvite, joinStation, readEpoch, revokeDevice } from '@aidev/station-board';
+import { appendChange, draft, sprint } from '@aidev/station-board/testing';
 import { expect, it } from 'vitest';
-import { createInvite, joinStation, revokeDevice } from '../../src/access/members.ts';
 import { STREAM_LIMITS } from '../../src/http/change-streams.ts';
-import { appendChange } from '../../src/store/changes.ts';
-import { readEpoch } from '../../src/store/index.ts';
-import { draft, sprint } from '../board/station.ts';
 import { errorCode } from './client.ts';
 import { type Device, cert, create, live } from './live.ts';
 

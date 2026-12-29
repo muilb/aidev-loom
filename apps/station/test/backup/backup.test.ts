@@ -2,16 +2,13 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import type { Db } from '@aidev/adapter-store';
+import { applyCommand, createInvite, joinStation, listDevices, readEpoch, readProjects, revokeDevice } from '@aidev/station-board';
+import { newId } from '@aidev/station-board/testing';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { createInvite, joinStation, listDevices, revokeDevice } from '../../src/access/members.ts';
 import { NotABackupError, restoreBackup } from '../../src/backup/restore.ts';
 import { listBackups, startDailyBackup, writeBackup } from '../../src/backup/snapshot.ts';
-import { applyCommand } from '../../src/board/apply.ts';
-import { readProjects } from '../../src/board/view.ts';
 import { createHome, openHome } from '../../src/setup/home.ts';
 import { NotPrivateError, assertPrivate } from '../../src/setup/private-path.ts';
-import { newId } from '../../src/store/ids.ts';
-import { readEpoch } from '../../src/store/index.ts';
 import { openToEveryone, tempPath } from '../setup/temp.ts';
 
 const DAY = 24 * 60 * 60 * 1000;

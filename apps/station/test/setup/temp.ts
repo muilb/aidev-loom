@@ -18,6 +18,12 @@ export function tempPath(name = 'tram'): string {
   return path.join(root, name);
 }
 
+/** Tên ngắn 8.3 của Windows, dạng `C:\PROGRA~1`. Ổ đĩa tắt tên ngắn thì trả đúng đường dẫn cũ. */
+export function shortName(target: string): string {
+  const script = '(New-Object -ComObject Scripting.FileSystemObject).GetFolder($env:TARGET).ShortPath';
+  return execFileSync('powershell.exe', ['-NoProfile', '-Command', script], { encoding: 'utf8', env: { ...process.env, TARGET: target } }).trim();
+}
+
 /** Cho mọi tài khoản trên máy đọc, bằng công cụ thật của hệ điều hành. `S-1-1-0` là nhóm Everyone. */
 export function openToEveryone(target: string): void {
   if (process.platform === 'win32') execFileSync('icacls.exe', [target, '/grant', '*S-1-1-0:R'], { stdio: 'ignore' });

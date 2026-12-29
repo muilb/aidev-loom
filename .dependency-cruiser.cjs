@@ -191,17 +191,17 @@ module.exports = {
     },
     {
       name: 'station-only-contracts-and-store',
-      comment: 'ADR-019 §2, 01 §3.1: trạm tin chỉ dùng contracts + adapters/store; không lõi, package dịch vụ, provider.',
+      comment: 'ADR-019 §2, ADR-025, 01 §3.1: trạm tin chỉ dùng contracts + adapters/store + station-board; không lõi, package dịch vụ, provider.',
       severity: 'error',
       from: { path: '^apps/station/', pathNot: TEST },
-      to: { path: '^(packages|apps)/', pathNot: ['^apps/station/', '^packages/(contracts|adapters/store)/'] },
+      to: { path: '^(packages|apps)/', pathNot: ['^apps/station/', '^packages/(contracts|adapters/store|station-board)/'] },
     },
     {
       name: 'station-tests-only-engine-host',
       comment: 'Plan F17 §3: test tích hợp của trạm được dùng thêm engine-host và provider giả.',
       severity: 'error',
       from: { path: '^apps/station/' },
-      to: { path: '^(packages|apps)/', pathNot: ['^apps/station/', '^packages/(contracts|adapters/store|engine-host)/', TESTKITS] },
+      to: { path: '^(packages|apps)/', pathNot: ['^apps/station/', '^packages/(contracts|adapters/store|station-board|engine-host)/', TESTKITS] },
     },
     {
       name: 'nobody-imports-station',
@@ -209,6 +209,27 @@ module.exports = {
       severity: 'error',
       from: { pathNot: '^apps/station/' },
       to: { path: '^apps/station/' },
+    },
+    {
+      name: 'station-board-only-contracts-and-store',
+      comment: 'ADR-025: bảng việc của trạm chỉ dùng contracts + adapters/store, kể cả test; không import ngược apps/station.',
+      severity: 'error',
+      from: { path: '^packages/station-board/' },
+      to: { path: '^(packages|apps)/', pathNot: '^packages/(station-board|contracts|adapters/store)/' },
+    },
+    {
+      name: 'only-station-imports-station-board',
+      comment: 'ADR-019 §2, ADR-025: chỉ trạm tin dùng bảng việc của trạm; app gọi trạm qua mạng.',
+      severity: 'error',
+      from: { pathNot: '^(apps/station|packages/station-board)/' },
+      to: { path: '^packages/station-board/' },
+    },
+    {
+      name: 'station-board-testing-only-in-tests',
+      comment: 'ADR-025: chỉ file test được import @aidev/station-board/testing, vì nó mở cả hàm ghi thẳng.',
+      severity: 'error',
+      from: { pathNot: TEST },
+      to: { path: '^packages/station-board/test/' },
     },
     {
       name: 'only-provider-claude-imports-claude-sdk',
@@ -233,9 +254,9 @@ module.exports = {
     },
     {
       name: 'no-http-outside-decision-jev',
-      comment: '01 §3.1, ADR-013 §3: không ai ngoài decision-jev gọi HTTP tới Jev; kernel/services/steps/contracts không dùng http(s).',
+      comment: '01 §3.1, ADR-013 §3: không ai ngoài decision-jev gọi HTTP tới Jev; kernel/services/steps/contracts/station-board không dùng http(s).',
       severity: 'error',
-      from: { path: '^packages/(contracts|kernel|services|steps)/', pathNot: '^packages/services/station-link/' },
+      from: { path: '^packages/(contracts|kernel|services|station-board|steps)/', pathNot: '^packages/services/station-link/' },
       to: { dependencyTypes: ['core'], path: '^(node:)?(http|https|http2|net|tls)$' },
     },
     {
