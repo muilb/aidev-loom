@@ -88,7 +88,7 @@ export const BoardProjectsOutputSchema = z.strictObject({
 export const ACCEPT_MAX = 100;
 /** Vì sao chưa nhận được thẻ này. `not_ready`: vừa bị sửa nên thiếu mục (`readyGaps`); `workflow_missing`: commit base không có. */
 export const ACCEPT_BLOCKS = ['not_ready', 'workflow_missing', 'workflow_invalid', 'workflow_untrusted', 'project_untrusted'] as const;
-/** Vì sao phải làm lại từ branch base (R23b). `no_session`: máy này không có session của PR vừa bị yêu cầu sửa; `commit_lost`: có, nhưng không còn commit hay worktree để tách ra. */
+/** Vì sao phải làm lại từ branch base (R23b). `no_session`: máy này không có session của PR vừa bị yêu cầu sửa; `commit_lost`: có, nhưng commit cuối của nó không còn trong repo, hoặc nó không chạy trong worktree. Worktree bị xoá mà commit còn thì vẫn tách như thường. */
 export const FROM_BASE_REASONS = ['no_session', 'commit_lost'] as const;
 export const AcceptPreviewItemSchema = z.strictObject({
   cardId: IdSchema,

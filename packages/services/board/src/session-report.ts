@@ -1,6 +1,6 @@
 // Đổi trạng thái session thành tin báo lên thẻ (F17 R18, R19, R20; T-17-30). Hàm thuần: `track.ts` (phần 2) đọc session rồi đưa vào.
 // Tính lại từ đầu mỗi lần, không cộng dồn, nên gọi lại sau khi mở app vẫn ra đúng tin đó.
-import { PrUrlSchema, type StationCommandInput } from '@aidev/contracts';
+import { type CardBlockCode, PrUrlSchema, type StationCommandInput } from '@aidev/contracts';
 import type { CheckRunView, SessionProgressView } from '@aidev/kernel';
 
 type OwnedByClaim = 'cardId' | 'claimToken';
@@ -25,7 +25,7 @@ function checksOf(runs: readonly CheckRunView[], commit: string | null): Progres
  * Lý do bị chặn là mã, không phải câu chữ: mỗi máy trong nhóm hiện theo ngôn ngữ của mình, và chi tiết lỗi hay ghi chú lúc duyệt
  * không rời máy này (R30). Người dùng tự huỷ session cũng là bị chặn, vì thẻ "Đang làm" mà không còn gì chạy.
  */
-function blockedBy({ state, stateReason }: SessionProgressView): string | null {
+function blockedBy({ state, stateReason }: SessionProgressView): CardBlockCode | null {
   if (state === 'cancelled') return 'cancelled';
   return state === 'failed' ? (stateReason ?? 'internal_error') : null;
 }

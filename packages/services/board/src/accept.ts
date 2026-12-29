@@ -35,15 +35,26 @@ interface Plan extends WorkflowVersion {
   forkFrom: string | null;
   /** Lần sửa không tách được trên máy này: chỉ làm lại từ branch base, sau khi người dùng đồng ý (R23b). */
   fromBase: boolean;
+  /** Chỉ có khi `fromBase`. */
+  fromBaseReason?: NonNullable<PreviewItem['fromBaseReason']>;
 }
 
 /** Thẻ không có trong lần tra thì `undefined`. */
 type Plans = (card: Card) => Plan | undefined;
 
-async function planOf(deps: BoardDeps, projectId: string, card: Card, previous: string | null): Promise<Plan> {
+async function planOf(deps: BoardDeps, projectId: string, card: Card, previous: string | null, why: Plan['fromBaseReason'] = 'no_session'): Promise<Plan> {
   const flow = await deps.workflow(projectId, card.workflow, previous);
-  if (flow === 'fork_lost') return planOf(deps, projectId, card, null);
-  return { ...flow, forkFrom: previous, fromBase: card.rework.length > 0 && previous === null };
+  if (flow === 'fork_lost') return planOf(deps, projectId, card, null, 'commit_lost');
+  const fromBase = card.rework.length > 0 && previous === null;
+  return { ...flow, forkFrom: previous, fromBase, ...(fromBase && { fromBaseReason: why }) };
+}
+
+/** Một dòng ở màn nhận việc. */
+function offerOf(card: Card, { fromBase, fromBaseReason, version, blocked }: Plan, hasOpenSprint: boolean): PreviewItem {
+  return {
+    cardId: card.id, contentHash: contentHash(card), agentRequest: cardAgentRequest(card, { fromBase }), workflow: version, fromBase, ...(fromBaseReason && { fromBaseReason }),
+    blocked: readyGaps(card, hasOpenSprint).length > 0 ? 'not_ready' : blocked, size: card.size, workflowId: card.workflow,
+  };
 }
 
 type States = (projectId: string, cards: readonly BoardCard[]) => Promise<Map<string, AcceptState>>;
@@ -104,8 +115,7 @@ export function createAccept({ db, events, now }: BoardServices, deps: BoardDeps
       const plan = planFor(card);
       // Workflow của thẻ vừa đổi trong lúc tra: bỏ qua, màn hình sẽ hỏi lại khi bảng báo đổi.
       if (!plan) return [];
-      const blocked = readyGaps(card, hasOpenSprint).length > 0 ? 'not_ready' : plan.blocked;
-      return [{ cardId: card.id, contentHash: contentHash(card), agentRequest: cardAgentRequest(card, { fromBase: plan.fromBase }), workflow: plan.version, fromBase: plan.fromBase, blocked, size: card.size, workflowId: card.workflow }];
+      return [offerOf(card, plan, hasOpenSprint)];
     });
     return { cards: b?.cards ?? [], items };
   }
