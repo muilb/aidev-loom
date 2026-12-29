@@ -11,13 +11,14 @@ type CommandName =
 
 const KNOWN = ['card_changed', 'card_claimed', 'claim_expired', 'transition_not_allowed', 'station_offline', 'sprint_already_open', 'sprint_cards'] as const;
 
-export function useBoardCommand<K extends CommandName>(name: K, projectId: string, onDone?: () => void) {
+export function useBoardCommand<K extends CommandName>(name: K, projectId: string, onDone?: (sent: ApiInput<K>) => void) {
   const { t } = useTranslation('f17');
   const engine = useEngine();
   const qc = useQueryClient();
   const command = useMutation<ApiOutput<K>, unknown, ApiInput<K>>({
     mutationFn: (input) => engine.call(name, input),
-    onSuccess: () => onDone?.(),
+    // Ở đây chứ không ở `run`: vẫn chạy khi khung thẻ đã đóng giữa chừng.
+    onSuccess: (_, sent) => onDone?.(sent),
     onSettled: () => Promise.all([qc.invalidateQueries({ queryKey: ['board.get', { projectId }] }), qc.invalidateQueries({ queryKey: ['board.card', { projectId }] })]),
   });
   const refused = command.isError ? toApiError(command.error) : null;

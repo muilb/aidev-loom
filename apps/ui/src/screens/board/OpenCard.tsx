@@ -8,6 +8,7 @@ import { visibleName } from '../sessions/common/visibleText.ts';
 import { CardActions } from './CardActions.tsx';
 import { CardDetail } from './CardDetail.tsx';
 import { CardFormView } from './CardFormView.tsx';
+import { CardLog } from './CardLog.tsx';
 import { CardPanel } from './CardPanel.tsx';
 import { cardDraftKey } from './useCardForm.ts';
 
@@ -43,6 +44,7 @@ export function OpenCard({ projectId, row, local, board, readOnly, onClose }: Op
         <>
           <CardActions projectId={projectId} row={row} code={code} local={local} hasOpenSprint={board.sprints.some((s) => s.state === 'open')} readOnly={readOnly} />
           <CardDetail row={row} code={code} board={board} />
+          <CardLog projectId={projectId} cardId={card.id} board={board} readOnly={readOnly} />
         </>
       )}
     </CardPanel>

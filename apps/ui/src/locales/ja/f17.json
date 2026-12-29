@@ -181,5 +181,32 @@
     "reworkReason": "修正が必要な点",
     "doneTitle": "{{card}} の完了を確認しますか？",
     "doneHint": "PR とすべての完了条件を確認してから押してください。完了したタスクは元に戻せません。"
+  },
+  "log": {
+    "comments": "コメント",
+    "noComments": "コメントはまだありません。",
+    "write": "コメントを書く",
+    "send": "送信",
+    "formerMember": "以前のメンバー",
+    "fromStaleClaim": "以前の作業から送信",
+    "offline": "接続が切れているため、コメントと履歴を読み込めません。",
+    "loadError": "コメントと履歴を読み込めませんでした（{{code}}）。",
+    "history": "履歴（{{count}}）"
+  },
+  "history": {
+    "create": "タスクを作成",
+    "update": "タスクを編集",
+    "move": "タスクを移動",
+    "order": "順序を変更",
+    "comment": "コメント",
+    "claim": "作業を開始",
+    "progress": "進捗を報告",
+    "submit": "PR のリンクを送信",
+    "release": "タスクを返却",
+    "review": "レビュー",
+    "lost": "作業中の PC と連絡が取れなくなりました",
+    "found": "作業中の PC と再び連絡が取れました",
+    "sprintClose": "スプリントを終了",
+    "moved": "{{from}} → {{to}}"
   }
 }

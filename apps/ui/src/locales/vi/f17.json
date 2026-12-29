@@ -181,5 +181,32 @@
     "reworkReason": "Phần cần sửa",
     "doneTitle": "Xác nhận {{card}} đã xong?",
     "doneHint": "Bấm khi bạn đã xem PR và từng điều kiện xong. Thẻ đã xong thì không mở lại được."
+  },
+  "log": {
+    "comments": "Bình luận",
+    "noComments": "Chưa có bình luận.",
+    "write": "Viết bình luận",
+    "send": "Gửi",
+    "formerMember": "Thành viên cũ",
+    "fromStaleClaim": "gửi từ lần làm cũ",
+    "offline": "Đang mất kết nối nên chưa tải được bình luận và lịch sử.",
+    "loadError": "Không tải được bình luận và lịch sử ({{code}}).",
+    "history": "Lịch sử ({{count}})"
+  },
+  "history": {
+    "create": "Tạo thẻ",
+    "update": "Sửa thẻ",
+    "move": "Chuyển thẻ",
+    "order": "Đổi thứ tự",
+    "comment": "Bình luận",
+    "claim": "Bắt đầu làm",
+    "progress": "Báo tiến độ",
+    "submit": "Gửi link PR",
+    "release": "Trả lại thẻ",
+    "review": "Review",
+    "lost": "Mất liên lạc với máy đang làm",
+    "found": "Máy đang làm đã liên lạc lại",
+    "sprintClose": "Đóng sprint",
+    "moved": "{{from}} → {{to}}"
   }
 }

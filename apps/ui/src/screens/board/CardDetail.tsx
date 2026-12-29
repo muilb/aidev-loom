@@ -1,5 +1,5 @@
 // Nội dung một thẻ, chỉ đọc (F17 §5; T-17-20). Chữ do thành viên khác viết: hiện như văn bản, ký tự vô hình hiện ra, vì đây là
-// phần sẽ đưa cho agent. Bình luận, lịch sử và nút theo trạng thái ở T-17-23.
+// phần sẽ đưa cho agent. Nút theo trạng thái ở `CardActions`, bình luận và lịch sử ở `CardLog`.
 import { readyGaps, type BoardCard, type BoardSnapshot } from '@aidev/contracts';
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';

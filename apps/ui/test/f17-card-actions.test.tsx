@@ -71,7 +71,8 @@ describe('nút trên thẻ', () => {
     await user.type(screen.getByLabelText('Phần cần sửa'), 'Thiếu test');
     await user.click(click('Cần sửa', screen.getByRole('dialog')));
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
-    expect(await within(panel()).findByText('Thiếu test')).toBeTruthy();
+    // Một ở phần cần sửa, một ở lịch sử.
+    await waitFor(() => expect(within(panel()).getAllByText('Thiếu test')).toHaveLength(2));
     expect(sent('board.card.review')).toEqual([{ ...at(), verdict: 'rework', reason: 'Thiếu test' }]);
   });
 
@@ -79,7 +80,7 @@ describe('nút trên thẻ', () => {
     const { user, sent } = await openCard({ state: 'review', assigneeId: binh, prUrl: PR });
     await user.click(click('Xác nhận xong'));
     await user.click(click('Xác nhận xong', screen.getByRole('dialog')));
-    await waitFor(() => expect(names()).toEqual(['×']));
+    await waitFor(() => expect(names()).toEqual(['×', 'Gửi']));
     expect(sent('board.card.review')).toEqual([{ ...at(), verdict: 'done', confirmed: true }]);
   });
 });
