@@ -9,6 +9,8 @@ import type { StationKeyPort } from './station-key.ts';
 
 type Preview = ApiOutput<'workflow.preview'>;
 
+const UNREADABLE = { version: null, blocked: 'workflow_invalid', agentReady: false } as const;
+
 /** Hỏi qua router như màn hình, nên bản người dùng nhận là bản hộp Session mới cũng hiện. */
 export function workflowPort(dispatch: RouterHost['dispatch'] | undefined): BoardDeps['workflow'] {
   let seq = 0;
@@ -22,11 +24,11 @@ export function workflowPort(dispatch: RouterHost['dispatch'] | undefined): Boar
   }
   return async (projectId, workflowId) => {
     const res = await ask('workflow.preview', { id: workflowId, projectId });
-    if (!res?.ok) return { version: null, blocked: res?.error.reason === 'workflow_not_found' ? 'workflow_missing' : 'workflow_invalid' };
-    const { workflow, trust, steps } = res.output as Preview;
-    if (!workflow) return { version: null, blocked: 'workflow_invalid' };
+    if (!res?.ok) return { ...UNREADABLE, blocked: res?.error.reason === 'workflow_not_found' ? 'workflow_missing' : 'workflow_invalid' };
+    const { workflow, trust, steps, agents } = res.output as Preview;
+    if (!workflow) return UNREADABLE;
     const blocked = trust === 'untrusted' ? 'workflow_untrusted' : (await projectBlocked(projectId, steps)) ? 'project_untrusted' : null;
-    return { version: { source: workflow.source, hash: workflow.hash }, blocked };
+    return { version: { source: workflow.source, hash: workflow.hash }, blocked, agentReady: agents.every((a) => a.selected !== null) };
   };
 }
 
@@ -43,6 +45,7 @@ export function sessionPort(dispatch: RouterHost['dispatch'] | undefined, tokenC
     tokenCap,
     hasPlanApproval: async (projectId, id) => (await call<ApiOutput<'workflow.get'>>('query', 'workflow.get', { id, projectId })).workflow.params?.['approvePlan']?.type === 'boolean',
     create: async (input) => (await call<ApiOutput<'session.create'>>('command', 'session.create', input)).session.id,
+    cancel: async (sessionId) => void (await call('command', 'session.cancel', { sessionId })),
   };
 }
 
@@ -51,7 +54,7 @@ export interface BoardWiring {
   dispatch: RouterHost['dispatch'] | undefined;
   onEdited(listener: () => void): void;
   onClose: ((stop: () => void) => void) | undefined;
-  onError?: ((err: unknown) => void) | undefined;
+  onError: ((err: unknown) => void) | undefined;
 }
 
 export function boardRegistrar({ key, dispatch, onEdited, onClose, onError }: BoardWiring): HandlerRegistrar {
@@ -60,9 +63,9 @@ export function boardRegistrar({ key, dispatch, onEdited, onClose, onError }: Bo
     const projects = createProjectStore(r.services.db);
     const stop = registerBoardHandlers(r, {
       key, settings: { get: () => settings.get().board ?? DEFAULT_BOARD_SETTINGS, write: (patch) => settings.writeBoard(patch), onEdited },
-      workflow: workflowPort(dispatch), sessions: sessionPort(dispatch, () => settings.get().budget.session.tokens),
-      onError,
+      workflow: workflowPort(dispatch), sessions: sessionPort(dispatch, () => settings.get().budget.session.tokens), onError,
       projects: {
+        linked: () => projects.active().filter((p) => p.meta.settings.board).map((p) => p.id),
         link: (id, stationProjectId) => projects.linkStation(id, stationProjectId),
         get(id) {
           const p = projects.getActive(id);

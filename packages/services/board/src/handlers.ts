@@ -13,20 +13,33 @@ import { createMirror } from './mirror.ts';
 import { createOutbox } from './outbox.ts';
 import type { BoardDeps } from './ports.ts';
 import { createProjectLinks } from './projects.ts';
+import { createRunControl, type RunControl } from './run-control.ts';
 import { createSelfWork } from './self-work.ts';
 import { createStart } from './start.ts';
+import { createTaker, type Taker } from './taker.ts';
 import { createTrack } from './track.ts';
 import { createBoardView } from './view.ts';
 
 const OK = { ok: true } as const;
 
-function handleEdits(router: KernelRouter, edits: ReturnType<typeof createEdits>): void {
+/** Lệnh trên thẻ và sprint: gửi trạm rồi chờ trả lời, bảng tự đổi theo tin trạm đẩy xuống. */
+function registerCardHandlers(router: KernelRouter, edits: ReturnType<typeof createEdits>, self: ReturnType<typeof createSelfWork>, control: RunControl): void {
   router.handle('board.card.save', (input) => edits.saveCard(input));
   router.handle('board.card.move', async (input) => (await edits.moveCard(input), OK));
   router.handle('board.card.comment', async (input) => (await edits.comment(input), OK));
   router.handle('board.card.review', async (input) => (await edits.review(input), OK));
+  router.handle('board.card.start', control.tracked((input) => self.start(input)));
+  router.handle('board.card.release', async (input) => (await self.release(input), OK));
+  router.handle('board.card.setPrLink', async (input) => (await self.setPrLink(input), OK));
   router.handle('board.sprint.open', (input) => edits.openSprint(input));
   router.handle('board.sprint.close', async (input) => (await edits.closeSprint(input), OK));
+}
+
+/** `changed`: trạng thái tạm dừng vừa đổi. */
+function registerRunHandlers(router: KernelRouter, control: RunControl, taker: Taker, changed: () => void): void {
+  router.handle('board.pause', () => (control.pause(), changed(), OK));
+  router.handle('board.resume', () => (control.resume(), taker.reconsider(), changed(), OK));
+  router.handle('board.stopAll', () => control.stopAll().finally(changed));
 }
 
 /** Trả hàm dừng; gọi khi tắt engine. */
@@ -39,12 +52,17 @@ export function registerBoardHandlers(router: KernelRouter, deps: BoardDeps): ()
     ...connection.view(),
     syncedAt: Math.max(connection.view().syncedAt ?? 0, cache.syncedAt() ?? 0) || null,
     unsent: outbox.count(),
-    waiting: [],
+    waiting: taker.waiting(),
+    waitingSessions: control.waiting(),
   });
   const publishStatus = (): void => router.publish('board', [{ type: 'status', status: status() }]);
-  const publishChanged = (projectId: string, cardId: string | null): void => router.publish('board', [{ type: 'changed', projectId, cardId }]);
+  const publishChanged = (projectId: string, cardId: string | null): void => {
+    router.publish('board', [{ type: 'changed', projectId, cardId }]);
+    taker.kick();
+  };
   const connection: Connection = createConnection({
-    ...deps, now: () => services.now(), onChange: publishStatus, onDrop: () => mirror.pause(), onPolled: () => (mirror.resume(), outbox.wake(), void claims.recover()),
+    ...deps, now: () => services.now(), onChange: () => (publishStatus(), taker.kick()), onDrop: () => mirror.pause(),
+    onPolled: () => (mirror.resume(), outbox.wake(), void claims.recover()),
     async onRevoked() {
       await membership.revoked();
       publishStatus();
@@ -65,8 +83,10 @@ export function registerBoardHandlers(router: KernelRouter, deps: BoardDeps): ()
   const projects = createProjectLinks(services, deps, connection, send, cache);
   const mirror = createMirror(cache, deps, connection, { now: () => services.now(), changed: (id, cardId) => (publishChanged(id, cardId), held.doubtful(id).forEach(track.recheck)) });
   const accept = createAccept(services, deps, mirror);
-  const view = createBoardView(services, deps, mirror, connection, accept, track);
+  const view = createBoardView(services, deps, mirror, connection, accept, track, (card) => taker.skipped(card));
   const self = createSelfWork(services, deps, links, mirror, send, claims, createStart(services, deps, { links, accept, outbox, claims, track }), track);
+  const control = createRunControl(services, deps);
+  const taker = createTaker({ services, deps, connection, mirror, accept, start: control.tracked((input) => self.start(input, 'system')), onChange: publishStatus, onCard: publishChanged });
 
   router.handle('board.status', status);
   router.handle('board.probe', (input) => membership.probe(input));
@@ -83,22 +103,19 @@ export function registerBoardHandlers(router: KernelRouter, deps: BoardDeps): ()
   router.handle('board.get', ({ projectId }) => view.get(projectId));
   router.handle('board.card', ({ projectId, cardId }) => view.card(projectId, cardId));
   router.handle('board.acceptPreview', ({ projectId }) => accept.preview(projectId));
-  router.handle('board.card.accept', async (input) => {
-    const out = await accept.accept(input);
-    publishChanged(input.projectId, null);
-    return out;
-  });
-  handleEdits(router, createEdits(deps, send));
-  router.handle('board.card.start', (input) => self.start(input));
-  router.handle('board.card.release', async (input) => (await self.release(input), OK));
-  router.handle('board.card.setPrLink', async (input) => (await self.setPrLink(input), OK));
+  router.handle('board.card.accept', (input) => accept.accept(input).then((out) => (publishChanged(input.projectId, null), out)));
+  registerCardHandlers(router, createEdits(deps, send), self, control);
+  registerRunHandlers(router, control, taker, () => (publishStatus(), taker.kick()));
 
   // Lần ngắt trước chưa xoá được tệp khoá ở main thì xoá nốt.
   if (deps.settings.get().joined === null && deps.key.current() !== null) void deps.key.clear();
-  deps.settings.onEdited(() => connection.refresh());
+  deps.settings.onEdited(() => (connection.refresh(), taker.kick()));
+  const unwatch = control.watch(publishStatus);
   track.resume();
   connection.restart();
   return () => {
+    unwatch();
+    taker.close();
     track.stop();
     outbox.close();
     connection.close();

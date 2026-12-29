@@ -6,6 +6,8 @@ import type { KernelRouter } from '@aidev/kernel';
 export interface WorkflowVersion {
   version: ExpectedWorkflow | null;
   blocked: ApiOutput<'board.acceptPreview'>['items'][number]['blocked'];
+  /** Mọi vai trò workflow dùng đều có agent chạy được: đã cài, đã đăng nhập. */
+  agentReady: boolean;
 }
 
 export type NewSession = ApiInput<'session.create'>;
@@ -17,6 +19,7 @@ export interface SessionPort {
   hasPlanApproval(projectId: string, workflowId: string): Promise<boolean>;
   /** Trả mã session; lỗi giữ nguyên mã của `session.create`. */
   create(input: NewSession): Promise<string>;
+  cancel(sessionId: string): Promise<void>;
 }
 
 export interface BoardDeps {
@@ -30,6 +33,8 @@ export interface BoardDeps {
   /** Lỗi không của lệnh nào đang chờ trả lời. */
   onError?: ((err: unknown) => void) | undefined;
   projects: {
+    /** Mọi project còn trong app đã ghép với trạm. */
+    linked(): string[];
     /** Project còn trong app; `remote` đã bỏ thông tin đăng nhập. */
     get(projectId: string): LocalProject | undefined;
     /** Ghi project đã ghép (R3), gọi trong transaction của bên gọi. `false` = project vừa bị gỡ khỏi app, chưa ghi gì. */
@@ -41,4 +46,4 @@ export interface LocalProject {
   /** Project trên trạm đã ghép. */
   linkedId: string | null;
 }
-export type BoardServices = Pick<KernelRouter['services'], 'db' | 'events' | 'now'>;
+export type BoardServices = Pick<KernelRouter['services'], 'db' | 'events' | 'now' | 'bus'>;

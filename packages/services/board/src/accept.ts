@@ -52,7 +52,7 @@ export function createAccept({ db, events, now }: BoardServices, deps: BoardDeps
     return new Map(await Promise.all(ids.map(async (id) => [id, await deps.workflow(projectId, id)] as const)));
   }
 
-  async function states(projectId: string, cards: readonly BoardCard[]): Promise<Map<string, AcceptState>> {
+  async function states(projectId: string, cards: readonly BoardCard[], known?: Map<string, WorkflowVersion>): Promise<Map<string, AcceptState>> {
     const accepted = cards.flatMap(({ card }) => {
       const row = mine(card) ? read(card.id) : undefined;
       return row ? [{ card, row }] : [];
@@ -60,7 +60,7 @@ export function createAccept({ db, events, now }: BoardServices, deps: BoardDeps
     const same = accepted.filter(({ card, row }) => row.contentHash === contentHash(card));
     // Thẻ đã bắt đầu thì session giữ cách làm và bản workflow của nó; file đổi sau đó không còn liên quan.
     const waiting = same.filter(({ card }) => card.state === 'ready');
-    const found = await versions(projectId, waiting.map(({ card }) => card));
+    const found = known ?? await versions(projectId, waiting.map(({ card }) => card));
     const valid = ({ card, row }: (typeof accepted)[number]): boolean =>
       card.state !== 'ready' || (row.mode === (fromBase(card) ? 'from_base' : 'normal') && sameWorkflow(found.get(card.workflow)?.version ?? null, row));
     const current = new Set(same.filter(valid).map(({ card }) => card.id));
@@ -87,7 +87,7 @@ export function createAccept({ db, events, now }: BoardServices, deps: BoardDeps
   }
 
   return {
-    states,
+    states, versions, candidates,
     current: currentWork(deps, read, states),
 
     async preview(projectId: string): Promise<ApiOutput<'board.acceptPreview'>> {

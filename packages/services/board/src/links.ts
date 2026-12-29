@@ -16,7 +16,7 @@ export interface ClaimLink {
 type ReleaseCause = DomainEventPayloads['board_card_released']['cause'];
 const FIELDS = 'claim_token AS token, project_id AS projectId, card_id AS cardId, session_id AS sessionId';
 
-export function createLinks({ db, events, now }: BoardServices) {
+export function createLinks({ db, events, now }: Omit<BoardServices, 'bus'>) {
   const close = (token: string): void => void db.prepare('UPDATE board_link SET closed_at = ? WHERE claim_token = ? AND closed_at IS NULL').run(now(), token);
   return {
     close,

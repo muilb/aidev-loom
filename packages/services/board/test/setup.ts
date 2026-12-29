@@ -56,7 +56,7 @@ export async function station(cert?: TestCert, port?: number) {
   return s;
 }
 
-export function engine(saved: Partial<BoardSettings> = {}, key: string | null = null, env: KernelEnv = kernelEnv(), projects: BoardDeps['projects'] = { get: () => undefined, link: () => false }, workflow: BoardDeps['workflow'] = () => Promise.resolve({ version: null, blocked: 'workflow_missing' }), queued: string[] = [], sessions: BoardDeps['sessions'] = { tokenCap: () => 2_000_000, hasPlanApproval: () => Promise.resolve(true), create: () => Promise.reject(new Error('chưa đặt')) }) {
+export function engine(saved: Partial<BoardSettings> = {}, key: string | null = null, env: KernelEnv = kernelEnv(), projects: Pick<BoardDeps['projects'], 'get'> & Partial<BoardDeps['projects']> = { get: () => undefined }, workflow: BoardDeps['workflow'] = () => Promise.resolve({ version: null, blocked: 'workflow_missing', agentReady: false }), queued: string[] = [], sessions: BoardDeps['sessions'] = { tokenCap: () => 2_000_000, hasPlanApproval: () => Promise.resolve(true), create: () => Promise.reject(new Error('chưa đặt')), cancel: () => Promise.reject(new Error('chưa đặt')) }) {
   let settings = { ...DEFAULT_BOARD_SETTINGS, ...saved };
   let edited = (): void => undefined;
   const write = (p: Partial<BoardSettings>): void => void (settings = { ...settings, ...p });
@@ -74,7 +74,7 @@ export function engine(saved: Partial<BoardSettings> = {}, key: string | null = 
     CREATE TABLE board_accept (card_id TEXT PRIMARY KEY, project_id TEXT, content_hash TEXT, workflow_source TEXT, workflow_hash TEXT, mode TEXT, accepted_at INTEGER);`);
   for (const body of queued) env.db.prepare('INSERT INTO board_outbox (command_id, card_id, body_json, created_at) VALUES (?, ?, ?, 1)').run(newId(), ID, body);
   const stop = registerBoardHandlers(env.router, {
-    key: keys, projects, workflow, sessions, settings: { get: () => settings, write, onEdited: (f) => void (edited = f) },
+    key: keys, projects: { linked: () => [], link: () => false, ...projects }, workflow, sessions, settings: { get: () => settings, write, onEdited: (f) => void (edited = f) },
   });
   cleanups.push(() => env.close(), stop);
   const edit = (p: Partial<BoardSettings>): void => (write(p), edited());
