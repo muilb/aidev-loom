@@ -86,6 +86,18 @@ describe('project riêng của màn (T-16-19)', () => {
     expect(t.ui().memory).toEqual({ projectId: null });
   });
 
+  it('T-17-18: ở màn Bảng việc thanh trạng thái hiện project của bảng, cả khi chưa chọn project; sang màn khác thì về project đang chọn', async () => {
+    const t = await open({ lastScreen: 'board', selectedProjectId: null });
+    await waitFor(() => expect(t.bar()).toContain('Chưa chọn project'));
+    await t.pick('api');
+    expect(t.bar()).toContain('api · ');
+    expect(t.bar()).not.toContain('Chưa chọn project');
+    await waitSave();
+    expect(t.ui()).toMatchObject({ selectedProjectId: null, lastScreen: 'board' });
+    await t.user.click(screen.getByRole('button', { name: 'Memory' }));
+    expect(t.bar()).toContain('Chưa chọn project');
+  });
+
   it('F16 R5: đổi project đang chọn → màn đang theo thì đổi theo, màn đã chọn riêng thì giữ; mỗi màn một lựa chọn', async () => {
     const t = await open({ audit: { projectId: WEB } });
     await t.user.click(screen.getByRole('button', { name: 'select-api' }));

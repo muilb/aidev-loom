@@ -17,7 +17,7 @@ export function ScreenProjectSwitcher() {
   return (
     <div className="screen-project">
       <label htmlFor={id}>{t('screenProject.label')}</label>
-      <select id={id} value={followsSelected ? '' : (projectId ?? '')} onChange={(e) => setProjectId(e.target.value || null)}>
+      <select id={id} className="sh-input" value={followsSelected ? '' : (projectId ?? '')} onChange={(e) => setProjectId(e.target.value || null)}>
         <option value="">{selected ? t('screenProject.follow', { name: selected.name }) : t('screenProject.followNone')}</option>
         {projects.map((p) => (
           <option key={p.id} value={p.id}>
