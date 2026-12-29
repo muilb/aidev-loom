@@ -39,6 +39,11 @@ export function insertComment(db: Db, c: Omit<CardLog['comments'][number], 'from
     .run(c.id, c.cardId, c.memberId, c.at, c.text, fromStaleClaim ? 1 : 0);
 }
 
+/** Người này đã có bình luận y hệt, ghi từ một mã giữ cũ, trên thẻ. */
+export function staleCommentExists(db: Db, c: Pick<CardLog['comments'][number], 'cardId' | 'memberId' | 'text'>): boolean {
+  return db.prepare('SELECT 1 FROM comments WHERE card_id = ? AND member_id = ? AND text = ? AND from_stale_claim = 1').get(c.cardId, c.memberId, c.text) !== undefined;
+}
+
 type CommentRow = Omit<CardLog['comments'][number], 'fromStaleClaim'> & { stale: number };
 type HistoryRow = Omit<CardLog['history'][number], 'fields' | 'moved'> & { fieldsJson: string; movedFrom: CardState | null; movedTo: CardState | null };
 
