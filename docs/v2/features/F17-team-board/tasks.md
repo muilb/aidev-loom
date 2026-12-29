@@ -18,7 +18,7 @@ Chưa làm code cho tới khi Owner duyệt plan và giao từng làn.
 | T-17-03 | **Khai báo lệnh `board.*` của app**: query, command, topic `board` (plan §5.3); khoá `settings.board` và `projects.settings_json.board`; bốn event audit `board_*` kèm payload (F13 R1). Chỉ `board.confirmCert` ghi được chứng chỉ đã xác nhận trong `settings.board`; `settings.update` từ chối trường này | F12 R26, F13 R1, INV-10 | T-17-02 | N | cloud | main | 2 | todo |
 | T-17-04 | **Thêm bảng của app và kênh chuyển khoá trạm**: migration 008 (bốn bảng ở plan §5.2); thông điệp `station_key` hai chiều giữa main và engine trong `engine-wire.ts` | F17 §6, R31 | T-17-03 | N | cloud | main | 2 | todo |
 | T-17-05 | **Dựng khung `apps/station` và `service-board`**: `package.json`, trần dòng 2 200 và 1 800 trong `size-check`, luật phụ thuộc, CODEOWNERS, luật mức rủi ro cho `apps/station`; CI chạy test trạm thêm trên ubuntu, có một test mở `better-sqlite3` trên Linux; khai sẵn phụ thuộc chỉ dùng cho test tích hợp | R29, ADR-019 §2, NFR-07 | — | N | cloud | main | 2 | todo |
-| T-17-06 | **Tách danh sách đăng ký handler khỏi `engine.ts`** sang `registrars.ts`: file đang đúng 400 / 400 dòng nên chưa nối thêm được gì. Không đổi hành vi, không sửa test | — | — | N | cloud | int | 2 | todo |
+| T-17-06 | **Tách danh sách đăng ký handler khỏi `engine.ts`** sang `registrars.ts`: file đang đúng 400 / 400 dòng nên chưa nối thêm được gì. Không đổi hành vi, không sửa test | — | — | N | cloud | int | 2 | done |
 | T-17-07 | **Có chỗ cho màn mới trong gói giao diện** theo lựa chọn của Owner (plan §10 câu 1): ADR nâng trần 1,75 MiB kèm sửa `size-check`; hoặc cắt gói hiện tại | ADR-015 | Owner chọn | N | cloud | main | 2 | todo |
 
 ### Đợt 1 — bảng dùng chung cho việc tự làm (M1)
