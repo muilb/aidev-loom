@@ -4,11 +4,19 @@ Ba lần thử, làm theo thứ tự A → B → C. Người thử không cần 
 
 | Phần | Task | Thử gì | Cần có | Trạng thái |
 |---|---|---|---|---|
-| [A](#phần-a) | T-17-25 | Một máy, hai người, việc **tự làm**, không dùng agent | Một máy Windows có repo này | chưa chạy |
+| [A](#phần-a) | T-17-25 | Một máy, hai người, việc **tự làm**, không dùng agent | Một máy Windows có repo này | **đã chạy 29/12, đạt M1**, có ba lỗi nhỏ (A.9) |
 | [B](#phần-b) | T-17-34 | Claude thật làm một thẻ cỡ S và một thẻ cỡ M, tới PR thật | Tài khoản Claude, tài khoản GitHub, một repo thử | chưa chạy, chờ Owner chọn lúc |
 | [C](#phần-c) | T-17-44 | Hai người, hai máy Windows, trạm từ bản cài | Hai máy cùng mạng, một tài khoản GitHub, một tài khoản Claude | chưa chạy, chờ Owner chọn lúc |
 
 **Cách đọc:** mỗi bước ghi việc phải làm, sau dấu → là điều phải thấy. Chữ **đậm** là chữ trên nút hoặc trên màn hình, theo bản tiếng Việt.
+
+## Máy nào làm vai nào
+
+| Lần | Máy | Vai |
+|---|---|---|
+| Phần A và B | Máy thứ nhất | An và Bình trên cùng một máy; phần B dùng tài khoản của Owner |
+| Phần C | Máy thứ hai | **An**: giữ trạm, viết thẻ, xác nhận xong |
+| Phần C | Máy thứ nhất | **Bình**: phụ trách thẻ, cho Claude làm. Đã có sẵn repo thử từ phần B |
 
 ## Khi một bước không đúng
 
@@ -139,7 +147,7 @@ Không dùng tên thật, địa chỉ thật hay repo thật. Không commit ả
 ## A.4. Ghép project (AC-17-24)
 
 18. App An, Projects › Tổng quan của `web-shop`, ô "Bảng việc của nhóm": chọn **Tạo project mới trên trạm**, mã `WS`, tên `web-shop`, bấm **Tạo và ghép** → "Đã ghép với web-shop (WS) trên trạm."
-19. App Bình, cùng chỗ đó → app **gợi ý** `web-shop (WS)` vì cùng địa chỉ repo, dù một bên là https và một bên là ssh, nhưng chưa ghép. Mở màn Bảng việc: vẫn báo project chưa ghép.
+19. App Bình, cùng chỗ đó → app **gợi ý** `web-shop (WS)` vì cùng địa chỉ repo, dù một bên là https và một bên là ssh, nhưng chưa ghép. Chỉ thấy "Tạo project mới trên trạm" thì **đừng bấm Tạo**: mở tab **Checks** rồi quay lại **Tổng quan** (lỗi đã biết, mục A.9). Mở màn Bảng việc: vẫn báo project chưa ghép.
 20. Bình bấm **Ghép** → mở được bảng. Thoát hẳn rồi mở lại app Bình → vẫn ghép, không hỏi lại.
 
 **Sai thì ghi thêm:** câu app hiện ở ô "Bảng việc của nhóm"; app nào đang ghép, app nào chưa.
@@ -148,7 +156,7 @@ Không dùng tên thật, địa chỉ thật hay repo thật. Không commit ả
 
 21. An bấm **Mở sprint…**, tên `Sprint 1`, chọn ngày, bấm **Mở sprint** → bên Bình thấy sprint này, không phải tải lại.
 22. An bấm **+ Thêm việc**, tạo thẻ chỉ có tiêu đề "Thêm nút xuất CSV" → thẻ `WS-1` ở Backlog, bên Bình cũng thấy.
-23. An chọn **Chuyển sang › Sẵn sàng** → bị từ chối, app liệt kê đúng các mục còn thiếu.
+23. An chọn **Chuyển sang › Sẵn sàng** → mục này mờ, không bấm được, và app liệt kê đúng các mục còn thiếu.
 24. An sửa thẻ: thêm yêu cầu, hai điều kiện xong, cỡ S, cách làm **Tự làm**, người phụ trách **Bình**. Chuyển sang "Sẵn sàng" → được.
 25. Ở app An, mở `WS-1` → không có nút **Bắt đầu**, vì An không phụ trách.
 26. Bình mở `WS-1`, bấm **Bắt đầu** → thẻ sang "Đang làm", ghi Bình và "Máy Bình". Màn Sessions của Bình **không** có session mới.
@@ -164,8 +172,8 @@ Tạo thêm ba thẻ đủ mục, cỡ S, **Tự làm**, đưa sang "Sẵn sàng
 
 30. Bình bắt đầu `WS-2`, rồi bấm **Trả lại** và ghi lý do → thẻ về "Sẵn sàng", lý do có trong lịch sử.
 31. Bình bắt đầu `WS-3`, dán link PR. An bấm **Cần sửa**, để trống lý do → không gửi được. Ghi lý do rồi gửi → thẻ về "Sẵn sàng", có mục "Phần cần sửa".
-32. Hai người cùng mở form sửa `WS-4` và cùng sửa **Yêu cầu**. An lưu trước, Bình lưu sau → Bình bị từ chối, thấy bản mới cạnh chữ mình vừa viết; chữ của Bình không mất. Chọn một bản rồi lưu được.
-33. Đổi thứ tự hai thẻ trong một cột: một lần bằng chuột, một lần chỉ bằng bàn phím qua menu **Chuyển sang** → bên kia thấy đúng thứ tự mới.
+32. Hai người cùng mở form sửa `WS-4` và cùng sửa **Yêu cầu**. An lưu trước → form của Bình hiện ngay bản mới cạnh chữ Bình vừa viết, và chưa cho lưu; chữ của Bình không mất. Bình chọn một bản rồi lưu được.
+33. Đổi thứ tự hai thẻ trong một cột: một lần bằng chuột, một lần chỉ bằng bàn phím, qua menu `⋯` của thẻ, mục **Lên một chỗ** hoặc **Xuống một chỗ** → bên kia thấy đúng thứ tự mới.
 34. Bình viết một bình luận ở `WS-4` → An thấy, có tên Bình.
 
 **Sai thì ghi thêm:** hai app hiện giống hay khác nhau, và chữ của ai bị mất nếu có.
@@ -211,19 +219,27 @@ Tạo thêm ba thẻ đủ mục, cỡ S, **Tự làm**, đưa sang "Sẵn sàng
 
 | Mục | Ghi |
 |---|---|
-| Ngày, người thử | |
-| Commit `int/p3-board` | |
-| Windows | |
+| Ngày, người thử | 29/12/2026, Máy yếu (agent) |
+| Commit | `17876b31`, cây của PR #830 |
+| Windows | Windows 10 Pro, 64-bit |
+| Cách chạy | Bấm qua giao diện của bản đóng gói E2E, cùng mã nguồn; bản thường khoá điều khiển từ ngoài nên chỉ kiểm mở hai app song song. Hộp chọn thư mục của Windows được thay bằng đường dẫn có sẵn. Trạm được dừng bằng cách tắt tiến trình, không bấm `Ctrl+C`. Chat ở bước 36 dùng agent giả |
 
 | Bước | Tiêu chí | Kết quả |
 |---|---|---|
-| 5 – 11 | Trạm chạy, hai app song song | chưa thử |
-| 12 – 17 | AC-17-20, AC-17-35 | chưa thử |
-| 18 – 20 | AC-17-24 | chưa thử |
-| 21 – 29 | M1: thẻ tự làm tới "Xong" | chưa thử |
-| 30 – 34 | AC-17-29; R9, R22 | chưa thử |
-| 35 – 39 | AC-17-21; R24 | chưa thử |
-| 40 – 42 | AC-17-17, AC-17-25; NFR-10 | chưa thử |
+| 5 – 11 | Trạm chạy, hai app song song | đạt |
+| 12 – 17 | AC-17-20, AC-17-35 | đạt |
+| 18 – 20 | AC-17-24 | **đạt một phần**, lỗi 1 |
+| 21 – 29 | M1: thẻ tự làm tới "Xong" | đạt; bên kia thấy thay đổi sau dưới 0,3 giây |
+| 30 – 34 | AC-17-29; R9, R22 | đạt |
+| 35 – 39 | AC-17-21; R24 | đạt; bật lại trạm thì khoảng 6 giây sau hai app tự nối |
+| 40 – 42 | AC-17-17, AC-17-25; NFR-10 | đạt, trừ lỗi 2; thu hồi máy thì khoảng 12 giây sau app báo |
+
+**Lỗi và góp ý**
+
+1. **Ô ghép project không tự cập nhật.** Bình mở Projects trước khi An tạo project trên trạm thì không thấy gợi ý, kể cả khi chuyển màn rồi quay lại. Dễ tạo nhầm project thứ hai.
+2. **Dòng "Đã đổi thứ tự WS-4." nằm mãi trên bảng,** qua cả lúc mất kết nối và đóng sprint. Đổi sang tiếng Nhật thì dòng này vẫn là tiếng Việt.
+3. **Máy bị thu hồi thì bảng ghi "Chưa tải được bảng lần nào."** dù trước đó đã xem bảng. App xoá bản sao là đúng ý, câu chữ thì sai.
+4. Góp ý: thả thẻ lên nửa dưới của một thẻ khác vẫn chèn vào trước thẻ đó, và không có vạch chỉ chỗ sẽ chèn.
 
 **Đạt M1** khi bước 21 – 29 đạt trọn, không phải sửa dữ liệu bằng tay hay khởi động lại.
 
@@ -506,13 +522,22 @@ Get-NetConnectionProfile | Format-List Name, NetworkCategory
 
 → Máy An hiện `Private` hoặc `DomainAuthenticated` ở mạng dùng chung với máy Bình. Không cần đổi gì ở máy Bình.
 
-C2. Hai file cài được chuẩn bị sẵn, làm từ cùng một commit của `int/p3-board`, kèm mã SHA-256 của từng file: bản cài app và bản cài trạm `aidev-station-win32-x64.zip`. An chép cả hai vào thư mục Downloads; Bình chỉ cần bản cài app. Trước khi mở, mỗi người so mã của file mình có:
+C2. Các file cài đã để sẵn trong thư mục `aidev-thu-tay` ở Downloads của mỗi máy, làm từ cùng một commit; tên file có mã commit ngắn.
+
+| Máy | Có |
+|---|---|
+| Máy của An | Bản cài app, bản cài trạm, `SHA256.txt` |
+| Máy của Bình | Bản cài app, `SHA256.txt` giống hệt máy của An |
+
+Trước khi mở, mỗi người so mã:
 
 ```powershell
-Get-ChildItem "$HOME\Downloads\*" -Include *aidev*.exe, *aidev*.zip | Get-FileHash | Format-List
+Set-Location "$HOME\Downloads\aidev-thu-tay"
+Get-Content .\SHA256.txt
+Get-ChildItem *.exe, *.zip | Get-FileHash | Format-List
 ```
 
-→ Mã của từng file giống hệt mã được giao. Khác một ký tự thì dừng, không cài, và báo lại.
+→ Mã của từng file giống hệt dòng của nó trong `SHA256.txt`; mã commit ở hai máy giống nhau. Khác một ký tự thì dừng, không cài, và báo lại.
 
 C3. Cả hai cài app rồi mở lên. Windows có thể hỏi vì app chưa ký tên; chỉ đồng ý khi mã ở C2 đã khớp.
 
@@ -526,7 +551,7 @@ C4. Cả hai chép về cùng repo thử của phần B. Bình đăng nhập Cla
 
 ## C.1. Cài trạm trên máy của An
 
-C5. An làm mục **Windows** trong `HUONG-DAN.md`, nằm trong bản cài trạm, đủ bốn bước. Chọn thư mục dữ liệu và thư mục sao lưu mới.
+C5. An làm mục **Windows** trong `HUONG-DAN.md`, nằm trong bản cài trạm, đủ bốn bước. Ở bước 1, sửa đường dẫn trong lệnh `Expand-Archive` thành file `.zip` trong `aidev-thu-tay`. Chọn thư mục dữ liệu và thư mục sao lưu mới.
 
 → Từng lệnh chạy xong không báo lỗi.
 
@@ -562,7 +587,7 @@ Rồi cả hai: bấm `Ctrl+6`, **Mở Settings › Trạm**, nhập địa ch�
 
 → Cả hai hiện **Đã nối**.
 
-C10. Cả hai thêm repo thử làm project và tin cậy project. An chọn **Tạo project mới trên trạm**, mã `THU`, rồi bấm **Tạo và ghép**. Bình bấm **Ghép** ở project được gợi ý.
+C10. Cả hai thêm repo thử làm project và tin cậy project. An chọn **Tạo project mới trên trạm**, mã `THU`, rồi bấm **Tạo và ghép**. Bình bấm **Ghép** ở project được gợi ý; không thấy gợi ý thì làm như bước 19 của phần A, đừng tạo project thứ hai.
 
 → Hai người thấy cùng một bảng.
 

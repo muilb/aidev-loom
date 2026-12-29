@@ -38,6 +38,8 @@ Bản cài có sẵn mọi thứ cần để chạy, máy không phải cài Nod
    New-NetFirewallRule -DisplayName "AIDev Station" -Direction Inbound -Program "$env:ProgramFiles\aidev-station-win32-x64\node.exe" -Protocol TCP -LocalPort 7443 -Profile Private,Domain -Action Allow
    ```
 
+   Mạng của máy này đang để kiểu **Công cộng** thì máy khác không nối được. Mạng tin được thì chuyển sang **Riêng tư** trong Cài đặt của Windows; không tắt tường lửa.
+
 Trạm không lên thì xem `C:\aidev-station-data\station.log`. Dừng, chạy lại: `Stop-ScheduledTask "AIDev Station"`, `Start-ScheduledTask "AIDev Station"`. Gỡ: chạy `install-task.ps1 -Remove`; dữ liệu còn nguyên.
 
 ## Linux
