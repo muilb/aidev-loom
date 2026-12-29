@@ -5,8 +5,9 @@ import type { AddressInfo } from 'node:net';
 import { request } from 'node:https';
 import { parseArgs } from 'node:util';
 import { STATION_PATHS } from '@aidev/contracts';
-import { joinRoute } from '../access/join-route.ts';
 import { createInvite, listDevices, revokeDevice } from '../access/members.ts';
+import { ChangeStreams } from '../http/change-streams.ts';
+import { stationRoutes } from '../http/routes.ts';
 import { createStationServer } from '../http/server.ts';
 import { localAddresses, stationUrl } from '../setup/address.ts';
 import { SetupError, type StationHome, createHome, openHome, renewCert } from '../setup/home.ts';
@@ -31,14 +32,17 @@ class UsageError extends Error {}
 
 async function start(home: StationHome, io: CliIo): Promise<number> {
   const { config, cert, db } = home;
+  const onError = (e: unknown) => io.printError(TEXT.requestFailed(messageOf(e)));
+  const streams = new ChangeStreams(db, onError);
   const server = createStationServer({
-    cert, name: config.name, version: VERSION, routes: [joinRoute(db)],
-    onError: (e) => io.printError(TEXT.requestFailed(messageOf(e))),
+    cert, name: config.name, version: VERSION, routes: stationRoutes(db, streams),
+    onError,
   });
   await new Promise<void>((ready, failed) => server.once('error', failed).listen(config.port, config.host, ready));
   io.print(TEXT.started(config.name));
   identity({ ...home, config: { ...config, port: (server.address() as AddressInfo).port } }).forEach((line) => io.print(line));
   if (!io.stop.aborted) await new Promise((stopped) => io.stop.addEventListener('abort', stopped, { once: true }));
+  streams.close();
   const closed = new Promise((done) => server.close(done));
   server.closeAllConnections();
   await closed;

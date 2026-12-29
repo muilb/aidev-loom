@@ -1,0 +1,105 @@
+// Đẩy thay đổi cho app đang nghe (plan F17 §5.1): Server-Sent Events, mỗi thay đổi một dòng `data:`, 20 giây một nhịp để biết còn nối.
+import type { IncomingMessage, ServerResponse } from 'node:http';
+import type { Db } from '@aidev/adapter-store';
+import { authenticate } from '../access/auth.ts';
+import { toStationChange } from '../board/view.ts';
+import { appendChange, readChangedSince } from '../store/changes.ts';
+import { readCard } from '../store/cards.ts';
+import { takeContactChanges } from '../store/claims.ts';
+import { HttpRefusal } from './replies.ts';
+
+const BEAT_MS = 20_000;
+/** App đọc chậm hơn chừng này thì cắt; nó tự nối lại và nhận tiếp từ số cuối đã đọc. */
+const MAX_PENDING_BYTES = 16 * 1024 * 1024;
+
+interface Stream {
+  req: IncomingMessage;
+  res: ServerResponse;
+  projectId: string;
+  /** Số thay đổi cuối đã gửi. */
+  after: number;
+}
+
+/** "Mất liên lạc" xảy ra khi không có lệnh nào, nên trạm tự ghi một dòng để app khác nhận được (R26). Người và máy là của bên giữ thẻ. */
+export function recordContactChanges(db: Db, now: number): void {
+  db.tx(() => {
+    for (const { cardId, memberId, deviceId, lost } of takeContactChanges(db, now)) {
+      const projectId = readCard(db, cardId)?.projectId;
+      if (projectId) appendChange(db, { memberId, deviceId }, now, { kind: 'card', projectId, cardId, action: lost ? 'card.lost' : 'card.found' });
+    }
+  });
+}
+
+export class ChangeStreams {
+  readonly #streams = new Set<Stream>();
+  readonly #db: Db;
+  readonly #onError: (error: unknown) => void;
+  readonly #clock: () => number;
+  readonly #timer: NodeJS.Timeout;
+
+  constructor(db: Db, onError: (error: unknown) => void, clock: () => number = Date.now) {
+    this.#db = db;
+    this.#onError = onError;
+    this.#clock = clock;
+    this.#timer = setInterval(() => this.beat(), BEAT_MS);
+    this.#timer.unref();
+  }
+
+  /** Bắt đầu gửi từ sau `after`. Khoá máy đã được kiểm. */
+  open(stream: Stream): void {
+    stream.res.writeHead(200, { 'content-type': 'text/event-stream; charset=utf-8', 'cache-control': 'no-store' });
+    stream.res.write(':\n\n');
+    stream.res.on('close', () => this.#streams.delete(stream));
+    this.#streams.add(stream);
+    this.#guard(() => this.#send(stream));
+  }
+
+  /** Gửi mọi thay đổi mới cho các app đang nghe. */
+  push(): void {
+    for (const stream of this.#streams) this.#guard(() => this.#send(stream));
+  }
+
+  /** Một nhịp: ghi nhận các máy còn nối, rồi báo máy nào vừa mất liên lạc. Cũng là lúc nhận ra thay đổi do dòng lệnh ghi. */
+  beat(): void {
+    for (const stream of this.#streams) if (this.#allowed(stream)) stream.res.write(':\n\n');
+    this.#guard(() => recordContactChanges(this.#db, this.#clock()));
+    this.push();
+  }
+
+  close(): void {
+    clearInterval(this.#timer);
+    for (const { res } of this.#streams) res.destroy();
+  }
+
+  /** Kiểm lại khoá trước mỗi lần gửi: máy vừa bị thu hồi không nhận thêm gì (AC-17-17). App nối lại thì nhận lỗi `revoked`. */
+  #allowed({ req, res }: Stream): boolean {
+    try {
+      authenticate(this.#db, req, this.#clock());
+      return !res.destroyed;
+    } catch (e) {
+      if (!(e instanceof HttpRefusal)) this.#onError(e);
+      res.destroy();
+      return false;
+    }
+  }
+
+  #send(stream: Stream): void {
+    const changed = readChangedSince(this.#db, stream.projectId, stream.after);
+    if (changed.length === 0 || !this.#allowed(stream)) return;
+    for (const item of changed) {
+      const change = toStationChange(this.#db, item, this.#clock());
+      if (change) stream.res.write(`data: ${JSON.stringify(change)}\n\n`);
+      stream.after = item.seq;
+      if (stream.res.writableLength > MAX_PENDING_BYTES) return void stream.res.destroy();
+    }
+  }
+
+  /** Lỗi khi đẩy cho một app không được làm hỏng câu trả lời của lệnh, hay luồng của app khác. */
+  #guard(run: () => void): void {
+    try {
+      run();
+    } catch (e) {
+      this.#onError(e);
+    }
+  }
+}

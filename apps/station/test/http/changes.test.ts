@@ -1,0 +1,148 @@
+// AC-17-10, AC-17-17, AC-17-28 (phần trạm), F17 R24, R26, R32: đẩy thay đổi cho app đang nghe, qua HTTPS thật.
+import { request } from 'node:https';
+import { STATION_PATHS, StationChangeSchema, type StationChange } from '@aidev/contracts';
+import { expect, it } from 'vitest';
+import { createInvite, joinStation, revokeDevice } from '../../src/access/members.ts';
+import { readEpoch } from '../../src/store/index.ts';
+import { draft, sprint } from '../board/station.ts';
+import { errorCode } from './client.ts';
+import { type Device, cert, create, live } from './live.ts';
+
+const MINUTE = 60_000;
+
+async function board() {
+  const s = await live();
+  const [an, binh] = [s.device('An'), s.device('Bình')];
+  const projectId = await create(an, 'project.create', { key: 'WS', name: 'web-shop', repoUrl: null });
+  const epoch = readEpoch(s.db);
+  /** Nghe như app: gom thay đổi, đếm nhịp, biết lúc bị đóng. */
+  const listen = async (device: Device, after: number) => {
+    const heard = { changes: [] as StationChange[], beats: 0, closed: false };
+    const options = { host: '127.0.0.1', port: s.port, path: STATION_PATHS.changes(projectId, epoch, after), headers: device.headers, ca: cert.certPem, agent: false, checkServerIdentity: () => undefined };
+    let rest = '';
+    const req = await new Promise<ReturnType<typeof request>>((resolve, reject) => {
+      const r = request(options, (res) => {
+        res.setEncoding('utf8').on('data', (chunk: string) => {
+          const lines = (rest + chunk).split('\n');
+          rest = lines.pop() ?? '';
+          for (const line of lines) {
+            if (line.startsWith(':')) heard.beats += 1;
+            if (line.startsWith('data:')) heard.changes.push(StationChangeSchema.parse(JSON.parse(line.slice(5))));
+          }
+        }).on('close', () => (heard.closed = true)).on('error', () => undefined);
+        resolve(r);
+      }).on('error', reject);
+      r.end();
+    });
+    return { heard, stop: () => req.destroy(), types: () => heard.changes.map((c) => c.change.type) };
+  };
+  const newCard = () => create(an, 'card.create', { projectId, draft: draft({ assigneeId: an.member.id }) });
+  /** Thẻ An đang giữ. */
+  const doing = async () => {
+    await create(an, 'sprint.open', { projectId, sprint: sprint() });
+    const cardId = await newCard();
+    await an.send('card.move', { cardId, expectedRev: 1, to: 'ready' });
+    await an.send('card.claim', { cardId, expectedRev: 2 });
+    return cardId;
+  };
+  const seq = () => s.db.prepare('SELECT MAX(seq) AS n FROM changes WHERE project_id = ?').get<{ n: number }>(projectId)?.n ?? 0;
+  return { ...s, an, binh, projectId, epoch, listen, newCard, doing, seq };
+}
+
+it('lệnh của một máy → máy khác nhận ngay bản mới của thẻ, sprint, bình luận và thành viên', async () => {
+  const s = await board();
+  const app = await s.listen(s.binh, s.seq());
+  await create(s.an, 'sprint.open', { projectId: s.projectId, sprint: sprint() });
+  const cardId = await s.newCard();
+  const comment = await s.an.send('card.comment', { cardId, text: 'Xem giúp' });
+  const invite = createInvite(s.db, 'Chi', s.clock.now);
+  await s.binh.post(STATION_PATHS.join, { code: 'code' in invite ? invite.code : '', deviceName: 'Máy Chi' });
+  await expect.poll(app.types).toEqual(['sprint', 'card', 'comment', 'members']);
+  expect(app.heard.changes[1]?.change).toMatchObject({ type: 'card', card: { id: cardId, rev: 1 }, claim: null });
+  expect(app.heard.changes[2]).toEqual({ seq: comment.ok ? comment.seq : -1, change: { type: 'comment', cardId } });
+  expect(app.heard.changes[3]?.change).toMatchObject({ members: [{ name: 'An' }, { name: 'Bình' }, { name: 'Chi', devices: [{ name: 'Máy Chi' }] }] });
+});
+
+it('AC-17-10: mất nối rồi nối lại từ số cuối → nhận đủ phần đã lỡ, mỗi thẻ một lần với bản mới nhất, không lặp phần đã nhận', async () => {
+  const s = await board();
+  const first = await s.listen(s.binh, s.seq());
+  const [a, b] = [await s.newCard(), await s.newCard()];
+  await expect.poll(() => first.heard.changes.length).toBe(2);
+  first.stop();
+  for (const [expectedRev, title] of [[1, 'Bản 2'], [2, 'Bản 3']]) {
+    await s.an.send('card.update', { cardId: a, expectedRev, draft: draft({ title: title as string, assigneeId: s.an.member.id }) });
+  }
+  const again = await s.listen(s.binh, first.heard.changes[1]?.seq ?? 0);
+  await expect.poll(() => again.heard.changes.length).toBe(1);
+  expect(again.heard.changes[0]).toMatchObject({ seq: s.seq(), change: { card: { id: a, title: 'Bản 3', rev: 3 } } });
+  expect(first.heard.changes.map((c) => c.change.type === 'card' && c.change.card.id)).toEqual([a, b]);
+});
+
+it('AC-17-28: máy giữ thẻ mất liên lạc hay nối lại → app khác nhận được dù không có lệnh nào; mỗi lần chỉ báo một lần', async () => {
+  const s = await board();
+  const cardId = await s.doing();
+  const app = await s.listen(s.binh, s.seq());
+  const lost = () => app.heard.changes.map((c) => c.change.type === 'card' && c.change.claim?.lost);
+  s.clock.now += 30 * MINUTE;
+  s.streams.beat();
+  s.clock.now += 1;
+  s.streams.beat();
+  s.streams.beat();
+  await expect.poll(lost).toEqual([true]);
+  await s.an.get(STATION_PATHS.projects);
+  s.streams.beat();
+  s.streams.beat();
+  await expect.poll(lost).toEqual([true, false]);
+  const rows = s.db.prepare("SELECT action, device_id AS device FROM changes WHERE card_id = ? AND action IN ('card.lost', 'card.found')").all(cardId);
+  expect(rows).toEqual([{ action: 'card.lost', device: s.an.deviceId }, { action: 'card.found', device: s.an.deviceId }]);
+});
+
+it('R26: máy giữ thẻ chỉ cần còn nghe là chưa mất liên lạc; đóng app thì tính từ nhịp cuối', async () => {
+  const s = await board();
+  await s.doing();
+  const app = await s.listen(s.an, s.seq());
+  const lostRows = () => s.db.prepare("SELECT COUNT(*) AS n FROM changes WHERE action = 'card.lost'").get<{ n: number }>()?.n;
+  for (let i = 0; i < 3; i++) {
+    s.clock.now += 20 * MINUTE;
+    s.streams.beat();
+  }
+  await expect.poll(() => app.heard.beats).toBe(4);
+  expect(lostRows()).toBe(0);
+  app.stop();
+  await expect.poll(() => app.heard.closed).toBe(true);
+  await expect.poll(() => {
+    s.clock.now += 31 * MINUTE;
+    s.streams.beat();
+    return lostRows();
+  }).toBe(1);
+});
+
+it('AC-17-17: máy bị thu hồi khi đang nghe → bị ngắt, không nhận thay đổi nào sau đó; máy khác vẫn nghe tiếp', async () => {
+  const s = await board();
+  const [gone, stays] = [await s.listen(s.binh, s.seq()), await s.listen(s.an, s.seq())];
+  revokeDevice(s.db, s.binh.deviceId, s.clock.now);
+  await s.newCard();
+  await expect.poll(() => gone.heard.closed).toBe(true);
+  expect(gone.heard.changes).toEqual([]);
+  await expect.poll(stays.types).toEqual(['members', 'card']);
+});
+
+it('thay đổi do dòng lệnh ghi → tới app ở nhịp kế tiếp', async () => {
+  const s = await board();
+  const app = await s.listen(s.binh, s.seq());
+  const invite = createInvite(s.db, 'Chi', s.clock.now);
+  joinStation(s.db, { code: 'code' in invite ? invite.code : '', deviceName: 'x' }, s.clock.now);
+  s.streams.beat();
+  await expect.poll(app.types).toEqual(['members']);
+});
+
+it('R32: đợt dữ liệu khác, hoặc số lớn hơn số cuối của trạm → `epoch_changed`; project lạ, số sai dạng → từ chối', async () => {
+  const s = await board();
+  const none = 'Z'.repeat(26);
+  const code = async (path: string) => errorCode((await s.an.get(path)).json);
+  expect(await code(STATION_PATHS.changes(s.projectId, none, 0))).toBe('epoch_changed');
+  expect(await code(STATION_PATHS.changes(s.projectId, s.epoch, s.seq() + 1))).toBe('epoch_changed');
+  expect(await code(STATION_PATHS.changes(none, s.epoch, 0))).toBe('not_found');
+  for (const after of [-1, 0.5, Number.NaN]) expect(await code(STATION_PATHS.changes(s.projectId, s.epoch, after)), String(after)).toBe('invalid_input');
+  expect(s.errors).toEqual([]);
+});

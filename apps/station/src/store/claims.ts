@@ -12,8 +12,9 @@ export type Claim = Omit<ClaimView, 'lost'> & { cardId: string; token: string };
 type ClaimRow = Omit<Claim, 'waitingApproval'> & { waiting: number };
 
 /** Máy giữ thẻ còn liên lạc nếu nó báo tiến độ, hoặc chỉ cần có nối tới trạm (`devices.last_seen_at`). */
+const LAST_SEEN = 'MAX(c.last_seen_at, COALESCE(d.last_seen_at, 0))';
 const SELECT_ACTIVE = `SELECT c.card_id AS cardId, c.token, c.member_id AS memberId, c.device_id AS deviceId, c.claimed_at AS claimedAt,
-    MAX(c.last_seen_at, COALESCE(d.last_seen_at, 0)) AS lastSeenAt, c.step, c.waiting_approval AS waiting, c.branch, c.commit_sha AS "commit", c.checks
+    ${LAST_SEEN} AS lastSeenAt, c.step, c.waiting_approval AS waiting, c.branch, c.commit_sha AS "commit", c.checks
   FROM claims c JOIN devices d ON d.id = c.device_id WHERE c.ended_at IS NULL`;
 
 const toClaim = ({ waiting, ...claim }: ClaimRow): Claim => ({ ...claim, waitingApproval: waiting === 1 });
@@ -24,6 +25,18 @@ export function readActiveClaim(db: Db, cardId: string): Claim | undefined {
 }
 
 export const isLost = (claim: Claim, now: number): boolean => now - claim.lastSeenAt > LOST_AFTER_MS;
+
+/** Mã giữ của thẻ đang làm vừa chuyển sang "mất liên lạc" hoặc vừa nối lại, kể từ lần gọi trước; mỗi lần chuyển chỉ trả một lần. */
+export function takeContactChanges(db: Db, now: number): (Claim & { lost: boolean })[] {
+  const rows = db.prepare(`${SELECT_ACTIVE} AND c.card_id IN (SELECT id FROM cards WHERE state = 'doing') AND c.lost_told <> (? - ${LAST_SEEN} > ?)`)
+    .all<ClaimRow>(now, LOST_AFTER_MS);
+  return rows.map((row) => {
+    const claim = toClaim(row);
+    const lost = isLost(claim, now);
+    db.prepare('UPDATE claims SET lost_told = ? WHERE token = ?').run(lost ? 1 : 0, claim.token);
+    return { ...claim, lost };
+  });
+}
 
 export function insertClaim(db: Db, c: { token: string; cardId: string; memberId: string; deviceId: string }, at: number): void {
   db.prepare('INSERT INTO claims (token, card_id, member_id, device_id, claimed_at, last_seen_at) VALUES (?, ?, ?, ?, ?, ?)')

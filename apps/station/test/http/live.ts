@@ -5,6 +5,7 @@ import { StationReplySchema } from '@aidev/contracts';
 import { afterEach } from 'vitest';
 import { createInvite, joinStation } from '../../src/access/members.ts';
 import { createStationCert } from '../../src/cert/index.ts';
+import { ChangeStreams } from '../../src/http/change-streams.ts';
 import { stationRoutes } from '../../src/http/routes.ts';
 import { createStationServer } from '../../src/http/server.ts';
 import { newId } from '../../src/store/ids.ts';
@@ -21,10 +22,12 @@ export async function live() {
   const clock = { now: 1_000 };
   const errors: unknown[] = [];
   const db = openStationStore(':memory:', 1);
-  const server = createStationServer({ cert, name: 'Trạm thử', version: '1', routes: stationRoutes(db, () => clock.now), onError: (e) => errors.push(e) });
+  const streams = new ChangeStreams(db, (e) => errors.push(e), () => clock.now);
+  const server = createStationServer({ cert, name: 'Trạm thử', version: '1', routes: stationRoutes(db, streams, () => clock.now), onError: (e) => errors.push(e) });
   await new Promise<void>((ready) => server.listen(0, '127.0.0.1', ready));
   const { port } = server.address() as AddressInfo;
   closing.push(async () => {
+    streams.close();
     server.closeAllConnections();
     await new Promise((done) => server.close(done));
     db.close();
@@ -44,7 +47,7 @@ export async function live() {
         StationReplySchema.parse((await post('/v1/commands', { commandId, name, input })).json),
     };
   };
-  return { db, clock, errors, port, device };
+  return { db, clock, errors, port, streams, device };
 }
 export type Device = ReturnType<Awaited<ReturnType<typeof live>>['device']>;
 

@@ -32,7 +32,9 @@ CREATE INDEX cards_column ON cards (project_id, state, position);
 CREATE TABLE claims (
   token TEXT PRIMARY KEY, card_id TEXT NOT NULL REFERENCES cards (id), member_id TEXT NOT NULL REFERENCES members (id),
   device_id TEXT NOT NULL REFERENCES devices (id), claimed_at INTEGER NOT NULL, last_seen_at INTEGER NOT NULL, step TEXT,
-  waiting_approval INTEGER NOT NULL DEFAULT 0, branch TEXT, commit_sha TEXT, checks TEXT, ended_at INTEGER
+  waiting_approval INTEGER NOT NULL DEFAULT 0, branch TEXT, commit_sha TEXT, checks TEXT, ended_at INTEGER,
+  -- "Mất liên lạc" đã báo cho các app hay chưa (R26); trạng thái thật luôn tính từ lần nối cuối.
+  lost_told INTEGER NOT NULL DEFAULT 0
 ) STRICT;
 -- INV-24: mỗi thẻ tối đa một mã giữ còn hiệu lực.
 CREATE UNIQUE INDEX claims_one_active ON claims (card_id) WHERE ended_at IS NULL;
