@@ -3,12 +3,10 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import { request } from 'node:https';
 import { PassThrough } from 'node:stream';
 import { STATION_PATHS, StationChangeSchema, type StationChange } from '@aidev/contracts';
+import { createInvite, joinStation, readEpoch, revokeDevice } from '@aidev/station-board';
+import { appendChange, draft, sprint } from '@aidev/station-board/testing';
 import { expect, it } from 'vitest';
-import { createInvite, joinStation, revokeDevice } from '../../src/access/members.ts';
 import { STREAM_LIMITS } from '../../src/http/change-streams.ts';
-import { appendChange } from '../../src/store/changes.ts';
-import { readEpoch } from '../../src/store/index.ts';
-import { draft, sprint } from '../board/station.ts';
 import { errorCode } from './client.ts';
 import { type Device, cert, create, live } from './live.ts';
 
@@ -197,7 +195,7 @@ it('một máy nghe được nhiều project tới giới hạn, quá thì bị 
   apps[0]?.stop();
   await expect.poll(async () => {
     const app = await s.listen(s.binh, 0, extra);
-    await expect.poll(() => app.heard.beats + Number(app.heard.closed)).toBeGreaterThan(0);
+    await expect.poll(() => app.heard.beats + Number(app.heard.closed), { timeout: 1000 }).toBeGreaterThan(0);
     return app.heard.beats;
   }).toBe(1);
   expect([other, ...apps.slice(1)].map((a) => a.heard.closed)).toEqual(Array.from({ length: STREAM_LIMITS.device }, () => false));

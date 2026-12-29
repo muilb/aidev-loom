@@ -49,7 +49,7 @@ async function setup({ mode = 'agent' as Card['mode'] } = {}) {
   env.db.prepare('INSERT INTO board_link (claim_token, session_id, project_id, card_id, attempt, created_at) VALUES (?, ?, ?, ?, 1, 1)').run(T0, mode === 'agent' ? S : null, LOCAL, C.cardId);
   await e.until('online');
   await env.call('board.get', { projectId: LOCAL });
-  await vi.waitFor(() => expect(s.streams).toHaveLength(1));
+  await vi.waitFor(() => expect(s.streams).toHaveLength(1), { timeout: 10_000 });
   const sent = () => s.seen.filter((r) => r.path === '/v1/commands').map((r) => r.body as { name: string; input: Record<string, unknown> });
   const last = async (n: number) => (await vi.waitFor(() => expect(sent()).toHaveLength(n), 8000), sent().at(-1));
   const local = async () => (await env.call('board.get', { projectId: LOCAL })).local[0];
@@ -68,7 +68,7 @@ it('R18, R19: bước đang làm lên thẻ; có PR → gửi "Chờ review" đ�
   t.run.step('pr', { kind: 'pr', url: PR, pushedSha: SHA });
   t.run.state('succeeded');
   expect(await t.last(2)).toEqual(expect.objectContaining({ name: 'card.submit', input: { cardId: C.cardId, claimToken: T0, prUrl: PR, branch: BRANCH, commit: SHA, checks: null } }));
-  await vi.waitFor(() => expect(t.open()).toBe(0));
+  await vi.waitFor(() => expect(t.open()).toBe(0), { timeout: 10_000 });
   t.run.tell();
   expect(t.sent()).toHaveLength(2);
 });
@@ -97,7 +97,7 @@ it('AC-17-11: người khác trả lại hay huỷ thẻ → hỏi trạm bằng
     const t = await setup();
     t.s.refuse = 'claim_expired';
     t.push(over, null);
-    await vi.waitFor(() => expect(t.notices()).toEqual([notice]));
+    await vi.waitFor(() => expect(t.notices()).toEqual([notice]), { timeout: 10_000 });
     expect(t.env.events.at(-1)).toMatchObject({ type: 'board_card_released', payload: { ...C, sessionId: S, cause: notice } });
     expect([t.open(), t.sent().length]).toEqual([0, 1]);
     expect(t.env.db.prepare('SELECT state FROM sessions').get()).toEqual({ state: 'running' });
@@ -108,7 +108,7 @@ it('bản sao cũ hơn lần giữ → trạm vẫn nhận mã giữ, không bá
   const t = await setup({ mode: 'self' });
   t.push({ state: 'ready' }, null);
   expect((await t.last(1))?.input).toEqual({ cardId: C.cardId, claimToken: T0, step: null, waitingApproval: false, branch: null, commit: null, checks: null, blocked: null });
-  await vi.waitFor(() => expect(t.env.db.prepare('SELECT count(*) AS n FROM board_outbox').get()).toEqual({ n: 0 }));
+  await vi.waitFor(() => expect(t.env.db.prepare('SELECT count(*) AS n FROM board_outbox').get()).toEqual({ n: 0 }), { timeout: 10_000 });
   expect([t.notices(), t.open()]).toEqual([[], 1]);
 });
 

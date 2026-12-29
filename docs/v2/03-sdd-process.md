@@ -9,6 +9,7 @@
 > **Sửa đổi 2026-12-28:** §11.2 thêm ngoại lệ: PR chỉ đổi file `.md` kế hoạch hoặc biên bản dưới `docs/plans/` và không vào `main` thì không cần mã task (Owner chốt ở buổi đóng Phase 2, [biên bản](../plans/phase2/phase-review.md) §6 mục 7). Sửa đổi có hiệu lực khi Owner merge PR này.
 > **Sửa đổi 2026-12-29:** §5.1 (test của trạm tin chạy thêm trên ubuntu), §11.2 (`apps/station` mức 2) theo ADR-019 và F17. Sửa đổi có hiệu lực khi Owner merge PR này.
 > **Sửa đổi 2026-12-29 (2):** §5 (trần bundle renderer 1,75 MiB theo ADR-021), Owner chọn 2026-12-29 (báo qua #748). Sửa đổi có hiệu lực khi Owner merge PR này.
+> **Sửa đổi 2026-12-29 (3):** §5.1, §11.2 thêm `station-board` cạnh `apps/station` theo ADR-025. Sửa đổi có hiệu lực khi Owner merge PR này.
 > Mục tiêu: mọi dòng code truy được về một tiêu chí chấp nhận (AC) đã được duyệt; kiến trúc không mục nát dần như PoC.
 > Phạm vi: quy trình **xây dựng chính aidev v2** (repo aidev). Không phải hành vi của sản phẩm: bước `approval` trong workflow của aidev vẫn chỉ do người quyết (02 INV-10, INV-15).
 
@@ -128,7 +129,7 @@ Phạm vi do `.github/actions/ci-scope` tính từ nhánh đích và diff; khôn
 `gates-light` là cổng tĩnh chạy nhanh trên ubuntu: typecheck, lint, kiến trúc, kích thước, i18n, truy vết, quét secret.
 Unit + coverage chỉ chạy trong `gates` Windows, vì app chỉ cho Windows và nhiều test gọi `git`, đường dẫn kiểu Windows
 hay binary Windows (thử trên ubuntu ở PR #157: 20 test đỏ). Ngoại lệ từ khi có `apps/station` (F17): test của trạm
-chạy thêm trong `gates-light` ubuntu, vì trạm chạy cả trên Linux. Job bỏ qua bằng điều kiện được GitHub tính là đạt cho
+(`apps/station`, `packages/station-board`) chạy thêm trong `gates-light` ubuntu, vì trạm chạy cả trên Linux. Job bỏ qua bằng điều kiện được GitHub tính là đạt cho
 required check, nên PR chỉ sửa tài liệu không bị kẹt. Lỗi E2E của PR vào nhánh sóng lộ ra ở PR gom (§11.7).
 
 Test nặng vẫn chạy trong `gates` ở mức nhỏ hơn (T-10-14: 3 vòng; T-13-04: 200 000 event). Mức đủ theo AC và ngưỡng đo thời gian
@@ -190,7 +191,7 @@ Do `scripts/risk-level` tính **từ diff** (đường dẫn + chỉ số), khô
 |---|---|---|
 | 0 | `docs/` (trừ README, 01, 02, 03 và ADR), chuỗi i18n, chỉ thêm test, component UI không có logic | Task review (§11.4) → merge khi CI xanh |
 | 1 | Code feature ở `steps/`, `ui/`, `adapters/` không thuộc danh sách mức 2, `workflows/` built-in, `packages/services/views/` (read model, ADR-013) | Task review (§11.4) → merge khi CI xanh; Owner xem lại sau ≤ 48 giờ, revert được |
-| 2 | `contracts/`, `kernel/`, `packages/services/*` (trừ `views/`), `apps/station` (F17), `adapters/isolation`, `adapters/process`, guard, policy, `providers/*`, migration DB, INV / NFR, README, 01, 02, 03, ADR, cấu hình CI, `scripts/risk-level`, CODEOWNERS, branch protection, cấu hình Approver | **Chỉ Owner** |
+| 2 | `contracts/`, `kernel/`, `packages/services/*` (trừ `views/`), `apps/station`, `station-board` (F17), `adapters/isolation`, `adapters/process`, guard, policy, `providers/*`, migration DB, INV / NFR, README, 01, 02, 03, ADR, cấu hình CI, `scripts/risk-level`, CODEOWNERS, branch protection, cấu hình Approver | **Chỉ Owner** |
 
 Tự nâng lên mức 2 khi: diff > 400 dòng; xoá test hoặc thêm skip; coverage `kernel` hoặc một package dịch vụ giảm; thêm file thực thi; Approver hoặc reviewer báo finding mức major; PR không gắn được với một task `T-xx-yy`. Ngoại lệ của điều cuối: PR chỉ đổi file kế hoạch hoặc biên bản (file `.md`, kể cả đường dẫn cũ khi đổi tên) dưới `docs/plans/` và không nhắm `main` thì không cần mã task (Owner 2026-12-28). Script hay file khác dưới `docs/plans/` vẫn cần mã task. Đặc tả, `tasks.md` dưới `docs/v2/` và mọi PR vào `main` vẫn theo luật cũ.
 

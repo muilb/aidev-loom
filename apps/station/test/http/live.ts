@@ -2,14 +2,13 @@
 import type { AddressInfo } from 'node:net';
 import type { StationCommandName, StationReply } from '@aidev/contracts';
 import { StationReplySchema } from '@aidev/contracts';
+import { createInvite, joinStation, openStationStore } from '@aidev/station-board';
+import { newId } from '@aidev/station-board/testing';
 import { afterEach } from 'vitest';
-import { createInvite, joinStation } from '../../src/access/members.ts';
 import { createStationCert } from '../../src/cert/index.ts';
 import { ChangeStreams } from '../../src/http/change-streams.ts';
 import { stationRoutes } from '../../src/http/routes.ts';
 import { createStationServer } from '../../src/http/server.ts';
-import { newId } from '../../src/store/ids.ts';
-import { openStationStore } from '../../src/store/index.ts';
 import { VERSION, callStation } from './client.ts';
 
 export const cert = createStationCert(Date.now());

@@ -5,8 +5,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import type { ApiOutput, CardDraft } from '@aidev/contracts';
 import { builtInWorkflowsDir, createProviders, defaultEngineGit, type EngineGit, runningAgentStep } from '@aidev/engine-host';
+import { listDevices } from '@aidev/station-board';
 import { expect, it } from 'vitest';
-import { listDevices } from '../../src/access/members.ts';
 import { tempPath } from '../setup/temp.ts';
 import { type App, openApp, openStation, type Station, stationProject } from './office.ts';
 
@@ -24,11 +24,11 @@ export const SLOW = 120_000;
 /** Mỗi thẻ chỉ báo tiến độ 5 giây một lần (R18), nên tin có thể tới trễ chừng đó. */
 export const NEWS = { timeout: 20_000 };
 
-const git = (cwd: string, ...args: string[]): string =>
+export const git = (cwd: string, ...args: string[]): string =>
   execFileSync('git', ['-c', 'user.name=T', '-c', 'user.email=t@example.invalid', '-c', 'commit.gpgsign=false', '-c', 'core.autocrlf=false', ...args], { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
 
-/** Repo có remote cục bộ và check `unit` luôn đạt; `files` ghi thêm vào commit đầu. */
-function makeRepo(files: Record<string, string>): string {
+/** Repo có remote cục bộ (trừ khi `remote` là false) và check `unit` luôn đạt; `files` ghi thêm vào commit đầu. */
+function makeRepo(files: Record<string, string>, remote: boolean): string {
   const root = tempPath('kho');
   const repo = path.join(root, 'web');
   fs.mkdirSync(path.join(repo, '.aidev'), { recursive: true });
@@ -39,6 +39,7 @@ function makeRepo(files: Record<string, string>): string {
   for (const [name, text] of Object.entries(files)) fs.writeFileSync(path.join(repo, name), text);
   git(repo, 'add', '-A');
   git(repo, 'commit', '-q', '-m', 'một');
+  if (!remote) return repo;
   git(repo, 'remote', 'add', 'origin', path.join(root, 'remote.git'));
   git(repo, 'push', '-q', '-u', 'origin', 'main');
   return repo;
@@ -53,23 +54,29 @@ function fakeLogin(): { homeDir: string; env: NodeJS.ProcessEnv } {
 }
 
 export const PR_URL = 'https://git.example.test/nhom/web/pull/1';
-/** `gh` giả: đã đăng nhập, tạo PR thì trả một địa chỉ. */
-const gh: NonNullable<EngineGit['gh']> = {
-  run: (_cwd, args) => Promise.resolve({
-    outcome: 'exited', exitCode: 0, stderr: '', truncated: false, durationMs: 1, treeKill: 'job-object',
-    stdout: args[0] === 'api' ? 'dev-a\n' : args[0] === 'pr' && args[1] === 'create' ? `${PR_URL}\n` : '',
-  }),
-};
+/** `gh` giả của một máy: đã đăng nhập; mỗi lần tạo PR trả địa chỉ kế tiếp, lần đầu là `PR_URL`. */
+function fakeGh(): NonNullable<EngineGit['gh']> {
+  let made = 0;
+  const answer = ([area, verb]: readonly string[]): string => {
+    if (area === 'api') return 'dev-a\n';
+    return area === 'pr' && verb === 'create' ? `${PR_URL.replace(/1$/, String(++made))}\n` : '';
+  };
+  return { run: (_cwd, args) => Promise.resolve({ outcome: 'exited', exitCode: 0, stderr: '', truncated: false, durationMs: 1, treeKill: 'job-object', stdout: answer(args) }) };
+}
 
 /** Một lượt của agent: bước đang chạy, và đúng những gì engine đưa cho agent. */
 export interface Turn { step: string; prompt: string; cwd: string }
-/** `tools` phát trước `text`; `fail`: lượt hỏng với thông báo này. */
-export interface Answer { text?: string; tools?: AgentEvent[]; files?: Record<string, string>; fail?: string }
+/** `until`: lượt đứng chờ tới khi đúng; `tools` phát trước `text`; `tokens`: số token vào của lượt; `fail`: lượt hỏng với thông báo này. */
+export interface Answer { until?: () => boolean; text?: string; tools?: AgentEvent[]; files?: Record<string, string>; tokens?: number; fail?: string }
 
 export interface DeskOptions {
   /** Vắng: mọi lượt trả lời `xong`, và bước `code` sửa một file. */
   agent?: (turn: Turn) => Answer;
   files?: Record<string, string>;
+  /** `false`: repo không có remote, nên engine không tạo được PR. */
+  remote?: boolean;
+  /** Người dùng máy này. */
+  name?: string;
   /** Phần sửa thêm ở Settings › Trạm. Mặc định mức 0: máy không tự lấy thẻ (cài đặt gốc của app là mức 1). */
   board?: { level?: 0 | 1; maxSessions?: number; dailyTokens?: number };
   /** Dùng `provider-claude` thật với SDK giả này, thay cho agent giả. */
@@ -85,8 +92,8 @@ export async function team() {
   const a = seat(an, an.addProject('web', null, shared));
   await a.run('sprint.open', { sprint: { name: 'Sprint 1', goal: '', startsOn: '2026-01-05', endsOn: '2026-01-16' } });
 
-  /** Một máy của Bình: agent chạy được, project đã tin cậy và ghép với trạm. Gọi hai lần là hai máy của cùng một người. */
-  async function desk({ agent = () => ({}), files = {}, board = {}, claude }: DeskOptions = {}): Promise<Seat> {
+  /** Một máy của Bình (hoặc `name`): agent chạy được, project đã tin cậy và ghép với trạm. Gọi hai lần cùng tên là hai máy của cùng một người. */
+  async function desk({ agent = () => ({}), files = {}, remote = true, name = 'Bình', board = {}, claude }: DeskOptions = {}): Promise<Seat> {
     const turns: Turn[] = [];
     const fakeScript: Script = (input) => {
       const turn = { step: runningAgentStep(app.engine().services.db, input.cwd)?.stepId ?? '?', prompt: input.prompt, cwd: input.cwd };
@@ -101,11 +108,11 @@ export async function team() {
     const errors: unknown[] = [];
     const real = defaultEngineGit(tempPath('git'), (e) => errors.push(e));
     if (!real) throw new Error(`không có git: ${errors.map(String).join('; ')}`);
-    const app: App = openApp('Bình', { engine: { providers, git: { ...real, gh }, workflowsDir: builtInWorkflowsDir(common) } });
+    const app: App = openApp(name, { engine: { providers, git: { ...real, gh: fakeGh() }, workflowsDir: builtInWorkflowsDir(common) } });
     const chain = [claude ? { provider: 'claude', model: 'haiku' } : { provider: 'fake', model: 'fake-large' }];
     await app.command('settings.update', { board: { level: 0, ...board }, agents: { roles: { planner: { chain }, implementer: { chain } } } });
     await app.join(station);
-    const { project, trust } = await app.command<{ project: { id: string }; trust: { configSha: string; commandsHash: string } }>('project.register', { path: makeRepo(files) });
+    const { project, trust } = await app.command<{ project: { id: string }; trust: { configSha: string; commandsHash: string } }>('project.register', { path: makeRepo(files, remote) });
     await app.command('project.trust', { projectId: project.id, configSha: trust.configSha, commandsHash: trust.commandsHash });
     app.engine().services.db.prepare("UPDATE projects SET settings_json = json_set(settings_json, '$.settings', json_object('board', json_object('stationProjectId', ?))) WHERE id = ?").run(shared, project.id);
     return { ...seat(app, project.id), turns };
@@ -124,13 +131,13 @@ export async function team() {
   return { station, a, desk, ready };
 }
 
-function events(input: AgentInput, { text = 'xong', tools = [], fail }: Answer): ReturnType<Script> {
+function events(input: AgentInput, { until, text = 'xong', tools = [], tokens = 10, fail }: Answer): ReturnType<Script> {
   if (fail !== undefined) return [{ kind: 'fail', message: fail }];
   const said: AgentEvent[] = [
-    ...tools, { type: 'text', text }, { type: 'usage', scope: 'call', input: 10, output: 5, cacheRead: 0, cacheWrite: 0 },
+    ...tools, { type: 'text', text }, { type: 'usage', scope: 'call', input: tokens, output: 5, cacheRead: 0, cacheWrite: 0 },
     { type: 'done', sdkSessionId: input.resumeSessionId ?? 'fake-session', finalText: text },
   ];
-  return said.map((event) => ({ kind: 'event', event }));
+  return [...(until ? [{ kind: 'until' as const, ready: until }] : []), ...said.map((event) => ({ kind: 'event' as const, event }))];
 }
 
 /** Việc một người làm trên bảng, ở máy của họ. */
@@ -152,11 +159,13 @@ function seat(app: App, projectId: string) {
     app, projectId, card, rev, run, stopsAt, turns: [] as Turn[],
     refused: (name: string, input: object) => app.refused('command', `board.${name}`, { projectId, ...input }),
     sees: (cardId: string, expected: object) => expect.poll(async () => (await card(cardId))?.card, NEWS).toMatchObject(expected),
+    needsPrLink: async (cardId: string) => (await board()).local.find((l) => l.cardId === cardId)?.needsPrLink,
     accepted: async (cardId: string) => (await board()).local.find((l) => l.cardId === cardId)?.accept,
     sessions: () => app.engine().services.db.prepare('SELECT count(*) AS n FROM sessions').get<{ n: number }>()?.n,
-    /** Mở màn nhận rồi nhận đúng những gì đã hiện; trả các mục đã hiện. */
-    async accept() {
-      const { items } = await app.query<ApiOutput<'board.acceptPreview'>>('board.acceptPreview', { projectId });
+    /** Mở màn nhận rồi nhận đúng những gì đã hiện, hoặc chỉ các thẻ `only`; trả các mục đã nhận. */
+    async accept(only?: readonly string[]) {
+      const shown = (await app.query<ApiOutput<'board.acceptPreview'>>('board.acceptPreview', { projectId })).items;
+      const items = shown.filter((i) => only?.includes(i.cardId) ?? true);
       expect(items.map((i) => i.blocked)).toEqual(items.map(() => null));
       const sent = items.map(({ cardId, contentHash, fromBase, workflow }) => ({ cardId, contentHash, fromBase, workflow }));
       expect(await run('card.accept', { items: sent })).toEqual({ accepted: items.map((i) => i.cardId), changed: [] });

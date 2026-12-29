@@ -73,7 +73,8 @@ Nền          01 ─► 02 ─► 03 ─► 04        05        06        07 (c
 |---|---|---|
 | Thẻ, trạng thái, luật chuyển | `packages/contracts/src/board/` | `card.ts` schema · `moves.ts` hàm `checkMove` (bảng R9) · `content.ts` chuỗi chuẩn để băm và yêu cầu đưa cho agent · `station-api.ts` giao thức app–trạm |
 | Lệnh của app | `packages/contracts/src/api/board.ts` | schema `board.*`, topic `board` |
-| Trạm | `apps/station/src/` | `store/` bảng và truy vấn · `board/` luật ghi thẻ, sprint, giữ thẻ · `access/` mã mời, khoá máy, quyền thư mục · `cert/` tạo chứng chỉ · `http/` nhận lệnh, đẩy thay đổi · `backup/` · `cli.ts` |
+| Bảng việc của trạm | `packages/station-board/src/` (ADR-025) | `store/` bảng và truy vấn · `board/` luật ghi thẻ, sprint, giữ thẻ · `access/` thành viên, mã mời, khoá máy, che khoá |
+| Trạm | `apps/station/src/` | `access/` xác thực, vào trạm · `setup/` thư mục dữ liệu và quyền · `cert/` tạo chứng chỉ · `http/` nhận lệnh, đẩy thay đổi · `backup/` · `cli.ts` |
 | Phần nối trong engine | `packages/services/board/src/` | `join.ts` · `mirror.ts` bản sao để xem · `outbox.ts` hàng chờ · `accept.ts` · `start.ts` · `track.ts` theo dõi session · `rework.ts` · `take-ports.ts` nối hai cổng cho phần tự lấy · `handlers.ts` |
 | Máy tự lấy thẻ | `packages/services/board-take/src/` (ADR-024) | `take-rules.ts` điều kiện R13 (hàm thuần) · `take-list.ts` gom thẻ · `taker.ts` vòng lấy · `refusals.ts` thử lại, bỏ qua (R14) · `work-state.ts` đếm việc đang chạy · `run-control.ts` tạm dừng, dừng hết |
 | Gọi trạm từ engine | `packages/services/station-link/src/` (ADR-023) | `client.ts` gọi trạm · `pin.ts` ghim chứng chỉ · `changes.ts` nghe thay đổi · `connection.ts` trạng thái nối · `outgoing.ts` cửa gửi duy nhất · `problems.ts` đổi lỗi |
@@ -107,14 +108,14 @@ ADR-019 ước 1 500 và 1 200 dòng, chốt ở plan. Cộng theo từng phần
 
 | | Ước theo phần | Trần đề xuất |
 |---|---|---|
-| `apps/station` | kho và migration 220 · thẻ, sprint, giữ thẻ, review 540 · HTTP, ảnh chụp, đẩy thay đổi 380 · mã mời, khoá, quyền thư mục 250 · chứng chỉ 130 · sao lưu, khôi phục 160 · dòng lệnh 130 = **~1 810** | **2 200** |
+| `apps/station` | kho và migration 220 · thẻ, sprint, giữ thẻ, review 540 · HTTP, ảnh chụp, đẩy thay đổi 380 · mã mời, khoá, quyền thư mục 250 · chứng chỉ 130 · sao lưu, khôi phục 160 · dòng lệnh 130 = **~1 810** | **1 600** |
 | `service-board` | gọi trạm 200 · nối, ngắt, ghép 120 · bản sao 130 · gửi và hàng chờ 180 · nhận 110 · bắt đầu và theo dõi 270 · sửa sau review 90 · tự lấy việc, tạm dừng 230 · handler 150 = **~1 480** | **1 800** |
 
-`size-check` có hai trần này ngay ở PR tạo khung (T-17-05).
+`size-check` có hai trần này ngay ở PR tạo khung (T-17-05). ADR-025 thay trần 2 200 bằng `station-board` 1 200 và `apps/station` 1 600.
 
 ### Luật phụ thuộc thêm vào `.dependency-cruiser.cjs` (T-17-05)
 
-- `apps/station` chỉ import `contracts`, `adapters/store`; không ai import `apps/station`. Test tích hợp nằm ở `apps/station/test`, được dùng thêm `engine-host` và provider giả.
+- `apps/station` chỉ import `contracts`, `adapters/store`, `station-board`; `station-board` chỉ import `contracts`, `adapters/store` (ADR-025); không ai import `apps/station`. Test tích hợp nằm ở `apps/station/test`, được dùng thêm `engine-host` và provider giả.
 - `service-board` chỉ import `service-station-link`, `service-board-take`; `service-board-take` chỉ import `service-station-link`; `service-station-link` không import package dịch vụ nào. Chỉ `service-station-link` được gọi mạng, và không import `node:http` để mở cổng (test kiểm engine không có cổng nào đang nghe).
 
 ## 4. Chứng chỉ của trạm
@@ -230,7 +231,7 @@ Phải quyết trước T-17-19: xem câu hỏi 1 ở §10. T-17-18 nhỏ, vẫn
 - **Dòng lệnh của người giữ trạm:** `init`, `start`, `invite`, `devices`, `revoke`, `cert show`, `cert renew`, `backup now`, `restore`, `status`.
 - **Mã mời:** 26 ký tự ngẫu nhiên (128 bit), dùng một lần, hết hạn 24 giờ (R1). Nhập sai 10 lần trong 15 phút từ một địa chỉ → trạm từ chối địa chỉ đó tới hết 15 phút.
 - **Địa chỉ nghe** (R35): `init` chọn địa chỉ mạng nội bộ của máy (dải riêng, gồm dải của mạng riêng ảo). Địa chỉ khác, hoặc nghe ở mọi địa chỉ, thì người giữ trạm phải khai báo rõ bằng một tuỳ chọn riêng; không có tuỳ chọn đó, trạm không khởi động và nói lý do.
-- **CI:** test của `apps/station` chạy trong `gates` Windows như mọi test và thêm trong `gates-light` ubuntu (03 §5.1).
+- **CI:** test của `apps/station`, `station-board` chạy trong `gates` Windows như mọi test và thêm trong `gates-light` ubuntu (03 §5.1).
 
 ## 8. Chiến lược test
 

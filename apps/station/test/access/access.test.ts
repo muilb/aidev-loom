@@ -2,14 +2,13 @@
 import type { AddressInfo } from 'node:net';
 import type { Db } from '@aidev/adapter-store';
 import { JoinOutputSchema, STATION_LIMITS, STATION_PATHS, redactSecrets } from '@aidev/contracts';
+import { createInvite, joinStation, listDevices, openStationStore, revokeDevice } from '@aidev/station-board';
+import { runCommand } from '@aidev/station-board/testing';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { authenticate } from '../../src/access/auth.ts';
 import { joinRoute } from '../../src/access/join-route.ts';
-import { createInvite, joinStation, listDevices, revokeDevice } from '../../src/access/members.ts';
-import { runCommand } from '../../src/board/index.ts';
 import { createStationCert } from '../../src/cert/index.ts';
 import { createStationServer } from '../../src/http/server.ts';
-import { openStationStore } from '../../src/store/index.ts';
 import { callStation, errorCode } from '../http/client.ts';
 
 const [MINUTE, DAY] = [60_000, 24 * 60 * 60_000];

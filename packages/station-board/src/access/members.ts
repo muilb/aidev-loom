@@ -72,6 +72,16 @@ export function joinStation(db: Db, { code, deviceName }: { code: string; device
   });
 }
 
+/** Người và máy của một khoá, đồng thời ghi lần nối cuối của máy (R26). `undefined` = khoá lạ. */
+export function recognizeDevice(db: Db, key: string, now: number): { memberId: string; deviceId: string } | 'revoked' | undefined {
+  const device = db.prepare('SELECT id AS deviceId, member_id AS memberId, revoked_at AS revokedAt FROM devices WHERE key_hash = ?')
+    .get<{ deviceId: string; memberId: string; revokedAt: number | null }>(hashSecret(key));
+  if (!device) return undefined;
+  if (device.revokedAt !== null) return 'revoked';
+  db.prepare('UPDATE devices SET last_seen_at = ? WHERE id = ?').run(now, device.deviceId);
+  return { memberId: device.memberId, deviceId: device.deviceId };
+}
+
 /** Khoá hết hiệu lực ngay (R4). `false` = không có máy này, hoặc đã thu hồi rồi. Thẻ máy đó đang giữ chờ thành viên khác trả lại (R26). */
 export function revokeDevice(db: Db, deviceId: string, now: number): boolean {
   return db.tx(() => {

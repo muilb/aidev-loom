@@ -1,7 +1,7 @@
 // Cổng kích thước (03 §5) + chỉ số sức khỏe (03 §6).
 // - LOC từng package (không tính test) ≤ trần trong `PACKAGE_LOC_BUDGETS` (quy tắc ADR-013 §4, bảng trần ADR-014 §4:
 //   lõi `kernel` 9 000 theo ADR-017, `service-memory` 3 000 theo ADR-016, `service-memory-retrieval` 2 400 theo ADR-018,
-//   `service-board` 1 800 và `apps/station` 2 200 theo plan F17 §3, `service-station-link` 1 000 theo ADR-023, `service-board-take` 500 theo ADR-024). Thư mục dưới `packages/services/` chưa có trần → fail; đạt 90 % trần → cảnh báo (không fail).
+//   `service-board` 1 800 theo plan F17 §3, `service-station-link` 1 000 theo ADR-023, `service-board-take` 500 theo ADR-024, `station-board` 1 200 và `apps/station` 1 600 theo ADR-025). Thư mục dưới `packages/services/` chưa có trần → fail; đạt 90 % trần → cảnh báo (không fail).
 // - Bundle renderer (JS + CSS trong `apps/ui/dist`) ≤ 1,75 MiB (01 §3.2, ADR-021). Khi `apps/ui` có `vite.config.ts`,
 //   cổng tự chạy `vite build` trước khi đo (T-16-03) để CI luôn đo bản mới; `--no-build` đo bản đã có.
 // Giới hạn từng file / hàm / step / component do ESLint `max-lines` ép.
@@ -15,7 +15,7 @@ import { IGNORED_DIRS, countLines, isTestFile, walk } from './lib/files.ts';
 export const UI_DIR = 'apps/ui';
 
 /**
- * Trần LOC (`.ts/.tsx` dưới `<package>/src`, không tính test) theo bảng ADR-014 §4; lõi theo ADR-017, `memory` theo ADR-016, `memory-retrieval` theo ADR-018, `board` và `apps/station` theo plan F17 §3. Không nâng trần nào khi chưa có ADR.
+ * Trần LOC (`.ts/.tsx` dưới `<package>/src`, không tính test) theo bảng ADR-014 §4; lõi theo ADR-017, `memory` theo ADR-016, `memory-retrieval` theo ADR-018, `board` theo plan F17 §3, `station-board` và `apps/station` theo ADR-025. Không nâng trần nào khi chưa có ADR.
  * Package dịch vụ mới phải thêm trần ở đây trong cùng PR tạo nó (bốn package của ADR-014 §2: T-06-44).
  */
 export const PACKAGE_LOC_BUDGETS: Readonly<Record<string, number>> = {
@@ -42,7 +42,9 @@ export const PACKAGE_LOC_BUDGETS: Readonly<Record<string, number>> = {
   'packages/services/station-link': 1000,
   // ADR-024: phần máy tự lấy thẻ tách từ `board`.
   'packages/services/board-take': 500,
-  'apps/station': 2200,
+  // ADR-025: phần bảng việc tách từ `apps/station`; trần của trạm hạ từ 2 200.
+  'packages/station-board': 1200,
+  'apps/station': 1600,
 };
 export const SERVICES_DIR = 'packages/services';
 /** Đạt tỉ lệ này của trần → cảnh báo để phiên điều phối đưa vào plan kế tiếp (ADR-013 §4; lõi: 8 100, ADR-017). */

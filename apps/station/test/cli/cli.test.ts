@@ -2,7 +2,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { JoinOutputSchema, STATION_PATHS } from '@aidev/contracts';
-import { expect, it } from 'vitest';
+import { afterEach, expect, it } from 'vitest';
 import { runCli } from '../../src/cli/run.ts';
 import { openHome } from '../../src/setup/home.ts';
 import { callStation } from '../http/client.ts';
@@ -10,6 +10,9 @@ import { openToEveryone, tempPath } from '../setup/temp.ts';
 
 /** Đúng như app hiện: 16 nhóm bốn ký tự, cách nhau một dấu cách. */
 const shown = (fingerprint: string): string => (fingerprint.match(/.{4}/g) ?? []).join(' ');
+
+const { execPath } = process;
+afterEach(() => void (process.execPath = execPath));
 
 function cli(dir: string) {
   const stop = new AbortController();
@@ -124,4 +127,16 @@ it('`start --log` ghi mọi dòng vào file; `status` nói bản sao lưu mới 
   const log = fs.readFileSync(path.join(dir, 'station.log'), 'utf8');
   for (const line of server.lines) expect(log).toContain(line);
   expect(log).toContain('Chưa sao lưu được');
+});
+
+it('dữ liệu nằm trong thư mục chương trình lúc `start` → không chạy, lý do có trong file log; vẫn chụp được bản sao lưu', async () => {
+  const dir = tempPath();
+  const log = path.join(tempPath(), '..', 'station.log');
+  const { run } = cli(dir);
+  await run('init', '--host', '127.0.0.1', '--port', '0');
+  process.execPath = path.join(path.dirname(dir), 'node.exe');
+  const started = await run('start', '--log', log);
+  expect(started).toEqual({ code: 1, text: expect.stringContaining('phải nằm ngoài thư mục chương trình') });
+  expect(fs.readFileSync(log, 'utf8')).toContain('phải nằm ngoài thư mục chương trình');
+  expect((await run('backup', 'now')).code).toBe(0);
 });
