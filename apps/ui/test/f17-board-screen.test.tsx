@@ -76,6 +76,6 @@ describe('màn Bảng việc', () => {
 
   it('mất kết nối và chưa có bản sao nào → nói rõ, không bảo là chưa ghép', async () => {
     await open({ status: { connection: 'offline' }, projectId: API });
-    expect(await screen.findByText(/chưa tải được bảng lần nào/, undefined, SLOW)).toBeTruthy();
+    expect(await screen.findByText(/Chưa tải được bảng lần nào/, undefined, SLOW)).toBeTruthy();
   });
 });

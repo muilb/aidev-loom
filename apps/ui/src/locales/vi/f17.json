@@ -16,7 +16,7 @@
   "main": {
     "noProject": "Chọn một project để xem bảng việc.",
     "loadError": "Không tải được bảng việc ({{code}}).",
-    "offline": "Đang mất kết nối tới trạm và chưa tải được bảng lần nào."
+    "offline": "Chưa tải được bảng lần nào."
   },
   "guide": {
     "title": "Nối app với trạm của nhóm",
@@ -140,5 +140,16 @@
     "alreadyOpen": "Project này vừa có sprint khác được mở. Đóng sprint đó trước.",
     "cardsChanged": "Thẻ của sprint vừa đổi ở nơi khác. Xem lại danh sách rồi đóng.",
     "failed": "Không thực hiện được ({{code}})."
+  },
+  "band": {
+    "offline": "Đang mất kết nối tới trạm.",
+    "connecting": "Đang nối tới trạm…",
+    "version": "App và trạm lệch phiên bản.",
+    "app": "App trên máy này và trạm lệch phiên bản: cần cập nhật app trên máy này.",
+    "station": "App và trạm lệch phiên bản: người giữ trạm cần cập nhật trạm.",
+    "cert": "Trạm đang dùng chứng chỉ khác với chứng chỉ bạn đã xác nhận. Hỏi người giữ trạm trước khi nối lại.",
+    "revoked": "Máy này đã bị thu hồi quyền vào trạm. Xin mã mời mới để nối lại.",
+    "readOnly": "Bảng chỉ xem.",
+    "synced": "Bảng chỉ xem, cập nhật lúc {{time}}."
   }
 }

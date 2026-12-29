@@ -1,26 +1,23 @@
 // Màn Bảng việc (F17 §5, F16 R2; T-17-18): khung màn, sidebar, trang hướng dẫn nối trạm.
-import type { ApiOutput, BoardCard, BoardSnapshot } from '@aidev/contracts';
+import type { ApiOutput, BoardSnapshot } from '@aidev/contracts';
 import { createContext, useContext, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 import { ScreenHead } from '../../components/ScreenHead.tsx';
 import { toApiError } from '../../engine/transport.ts';
-import { UnsavedMark } from '../../components/UnsavedMark.tsx';
 import { useShell } from '../../shell/context.tsx';
-import { useDraftStore } from '../../shell/drafts.ts';
 import { NoProjectGate } from '../../shell/screen-project/NoProjectGate.tsx';
 import { useScreenProject } from '../../shell/screen-project/useScreenProject.ts';
-import { visibleName } from '../sessions/common/visibleText.ts';
 import { useSettings } from '../settings/hooks.ts';
 import { BoardColumns } from './BoardColumns.tsx';
 import { BoardSidebar } from './BoardSidebar.tsx';
-import { CardDetail } from './CardDetail.tsx';
 import { CardFormView } from './CardFormView.tsx';
 import { CardPanel } from './CardPanel.tsx';
 import { ConnectGuide } from './ConnectGuide.tsx';
+import { ConnectionBand } from './ConnectionBand.tsx';
 import { SprintButton } from './SprintButton.tsx';
+import { OpenCard } from './OpenCard.tsx';
 import { visibleCards, type BoardFilter } from './model.ts';
-import { cardDraftKey } from './useCardForm.ts';
 import { useBoard, useBoardEvents, useBoardStatus } from './useBoard.ts';
 import './board.css';
 
@@ -49,33 +46,6 @@ function useOpenCard() {
     last.current = openId;
   }, [openId]);
   return { openId, open: setOpenId, close: () => setOpenId(null) };
-}
-
-/** Khung bên phải của một thẻ: xem, hoặc sửa. Còn chữ chưa lưu thì mở lại ở form. */
-function OpenCard({ projectId, row, board, readOnly, onClose }: { projectId: string; row: BoardCard; board: BoardSnapshot; readOnly: boolean; onClose(): void }) {
-  const { t } = useTranslation('f17');
-  const draftKey = cardDraftKey(projectId, row.card.id);
-  const drafts = useDraftStore();
-  const [editing, setEditing] = useState(() => drafts.count(draftKey) > 0);
-  const { card } = row;
-  const code = `${board.project.key}-${card.number}`;
-  return (
-    <CardPanel key={String(editing)} title={`${code} ${visibleName(card.title)}`} badge={t(`column.${card.state}`)} onClose={onClose}>
-      {card.state !== 'done' && card.state !== 'cancelled' && (
-        <div>
-          <button type="button" className="sh-btn" disabled={readOnly && !editing} onClick={() => setEditing(!editing)}>
-            {t(editing ? 'form.view' : 'form.edit')}
-          </button>
-          <UnsavedMark prefix={draftKey} />
-        </div>
-      )}
-      {editing ? (
-        <CardFormView projectId={projectId} card={card} code={code} board={board} readOnly={readOnly} onSaved={() => setEditing(false)} />
-      ) : (
-        <CardDetail row={row} code={code} board={board} />
-      )}
-    </CardPanel>
-  );
 }
 
 /** Bộ lọc của bảng. Sprint mở hay đóng, ở máy này hay nơi khác, thì bảng theo sprint đang mở. */
@@ -154,6 +124,7 @@ function BoardBody() {
   if (status.data && status.data.connection !== 'not_joined') {
     return (
       <NoProjectGate>
+        <ConnectionBand status={status.data} />
         {projectId === null ? (
           <>
             <BoardSidebar />
