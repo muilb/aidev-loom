@@ -22,7 +22,10 @@ export function readCard(db: Db, id: string): Card | undefined {
   return row && toCard(row);
 }
 
-/** Mọi thẻ của project. Quá trần thì bỏ thẻ đã xong hoặc huỷ từ lâu nhất trước. */
+export const countCards = (db: Db, projectId: string): number =>
+  db.prepare('SELECT COUNT(*) AS n FROM cards WHERE project_id = ?').get<{ n: number }>(projectId)?.n ?? 0;
+
+/** Mọi thẻ của project. Quá trần (chỉ khi trần bị hạ sau này) thì bỏ thẻ đã xong hoặc huỷ từ lâu nhất trước. */
 export function readProjectCards(db: Db, projectId: string): Card[] {
   return db.prepare(`${SELECT} WHERE project_id = ? ORDER BY state IN ('done', 'cancelled'), updated_at DESC LIMIT ?`)
     .all<CardRow>(projectId, STATION_LIMITS.cards).map(toCard);
