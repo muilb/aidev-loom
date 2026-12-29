@@ -73,15 +73,13 @@ export const SprintDraftSchema = z.strictObject({
   name: z.string().trim().min(1).max(CARD_LIMITS.sprintName),
   goal: z.string().max(CARD_LIMITS.sprintGoal),
   startsOn: z.iso.date(), endsOn: z.iso.date(),
-});
-/** So chuỗi được vì cả hai ngày cùng dạng `YYYY-MM-DD`. */
-export const sprintDatesInOrder = (s: { startsOn: string; endsOn: string }): boolean => s.startsOn <= s.endsOn;
-
-export const SprintSchema = SprintDraftSchema.extend({
+}).refine((s) => s.startsOn <= s.endsOn, { message: 'ends_before_start', path: ['endsOn'] });
+/** `safeExtend` giữ luôn bước kiểm ngày của `SprintDraftSchema`. */
+export const SprintSchema = SprintDraftSchema.safeExtend({
   id: IdSchema, projectId: IdSchema,
   /** Mỗi project tối đa một sprint `open` (R8); trạm giữ luật này. */
   state: z.enum(['open', 'closed']),
-}).refine(sprintDatesInOrder, { message: 'ends_before_start', path: ['endsOn'] });
+});
 export type Sprint = z.infer<typeof SprintSchema>;
 
 export const CARD_TOKENS = { S: 500_000, M: 2_000_000 } as const;
