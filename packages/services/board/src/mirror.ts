@@ -74,7 +74,7 @@ export function createMirror(cache: BoardCache, deps: BoardDeps, connection: Con
     return w;
   }
 
-  /** Bản sao hiện có; chưa có thì tải. `null` = chưa ghép, hoặc chưa tải được lần nào. */
+  /** Bản sao hiện có; chưa có thì tải. `null` = chưa ghép, hoặc chưa nối được lần nào. Trạm trả bảng sai dạng hay quá lớn → ném lỗi. */
   async function board(projectId: string): Promise<BoardSnapshot | null> {
     const linkedId = deps.projects.get(projectId)?.linkedId ?? null;
     if (linkedId === null || deps.settings.get().joined === null) return null;
@@ -82,7 +82,7 @@ export function createMirror(cache: BoardCache, deps: BoardDeps, connection: Con
     const cached = cache.read(projectId, linkedId);
     if (cached && !w.stop) openQuietly(projectId, w);
     if (cached || w.stop) return cached;
-    await open(projectId, w).catch((err: unknown) => (err instanceof ApiFailure ? undefined : Promise.reject(err as Error)));
+    await open(projectId, w).catch((err: unknown) => (err instanceof ApiFailure && err.error.code !== 'internal' ? undefined : Promise.reject(err as Error)));
     return cache.read(projectId, linkedId);
   }
 

@@ -132,3 +132,12 @@ it('thẻ có session trên máy này → lấy session của lần làm mới n
   expect((await t.get()).local.map((l) => l.sessionId)).toEqual([EPOCH, null]);
   expect(await t.env.callError('board.card', { projectId: LOCAL, cardId: ID })).toMatchObject({ code: 'not_found', reason: 'card_not_found' });
 });
+
+it('bảng trạm trả quá lớn hoặc sai dạng → báo lỗi, không hiện bảng trống; vẫn coi là đang nối, không tải lại liên tục', async () => {
+  const t = await setup({ ...board([]), epoch: 'hỏng' });
+  await expect(t.get()).rejects.toMatchObject({ error: { reason: 'station_reply' } });
+  await new Promise((ok) => setTimeout(ok, 100));
+  expect([(await t.env.call('board.status', {})).connection, t.loads()]).toEqual(['online', 1]);
+  t.s.board = board([card(1)]);
+  expect(await t.titles()).toEqual(['Việc 1']);
+});
