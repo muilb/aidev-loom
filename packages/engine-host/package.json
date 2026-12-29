@@ -41,6 +41,7 @@
     "yaml": "2.8.1"
   },
   "devDependencies": {
+    "@aidev/service-station-link": "workspace:*",
     "esbuild": "0.28.2"
   }
 }

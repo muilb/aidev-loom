@@ -22,7 +22,9 @@ const SERVICE_DEPS = {
   memory: ['memory-retrieval'],
   'memory-retrieval': [],
   // ADR-019 §2: cổng tạo session, tin cậy, provider đi qua port do engine-host nối.
-  board: ['station-link'],
+  board: ['station-link', 'board-take'],
+  // ADR-024: phần máy tự lấy thẻ tách từ `board`; chỉ đọc trạng thái nối và cách phân loại lỗi.
+  'board-take': ['station-link'],
   // ADR-023: phần gọi trạm tách từ `board`.
   'station-link': [],
 };

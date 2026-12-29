@@ -1,6 +1,6 @@
 // "Bắt đầu" thẻ dùng agent (F17 R6, R7, R15, R16; INV-21, INV-22, INV-24): so đúng bản đã nhận, xin trạm giữ thẻ, rồi mới tạo
 // session. Tạo session lỗi thì trả thẻ lại kèm lý do.
-import { ApiFailure, type ApiInput, apiError, type BoardCard, type BoardSnapshot, type Card, cardAgentRequest, cardTokens, checkMove } from '@aidev/contracts';
+import { ApiFailure, type ApiInput, type BoardCard, type BoardSnapshot, type Card, cardAgentRequest, cardTokens, checkMove } from '@aidev/contracts';
 import { boardFail, refusedMove } from '@aidev/service-station-link';
 import type { Accept, AcceptedWork } from './accept.ts';
 import type { Claim, Claims } from './claim.ts';
@@ -31,15 +31,13 @@ export function createStart({ events }: BoardServices, deps: BoardDeps, { links,
     if (!move.ok) throw refusedMove(move.refusal);
     if (work === null) throw refusedMove('not_accepted');
     if (work.blocked !== null) throw boardFail('conflict', 'not_accepted', { blocked: work.blocked });
-    // Lần sửa có session trước thì phải tách từ commit cuối của nó (R23).
-    if (card.rework.length > 0 && !work.fromBase) throw new ApiFailure(apiError('unsupported', 'Chưa chạy được lần sửa', { reason: 'not_configured' }));
     return work;
   }
 
   async function sessionInput(projectId: string, card: Card, work: AcceptedWork): Promise<NewSession> {
     const tokens = card.size && cardTokens(card.size, deps.sessions.tokenCap());
     if (tokens === null) throw refusedMove('not_ready');
-    const approvePlan = card.size === 'M' && (await deps.sessions.hasPlanApproval(projectId, card.workflow));
+    const approvePlan = card.size === 'M' && (await deps.sessions.hasPlanApproval(projectId, card.workflow, work.forkFrom));
     return {
       projectId, workflowId: card.workflow, title: card.title, request: cardAgentRequest(card, { fromBase: work.fromBase }),
       params: approvePlan ? { approvePlan: true } : {}, budget: { tokens }, expectedWorkflow: work.workflow,
@@ -60,14 +58,15 @@ export function createStart({ events }: BoardServices, deps: BoardDeps, { links,
   /** `found`: bản thẻ mà bên gọi đã so số bản. */
   return async function start(at: ApiInput<'board.card.start'>, found: BoardCard, b: BoardSnapshot, by: Starter): Promise<{ sessionId: string }> {
     const { projectId, cardId } = at;
-    const input = await sessionInput(projectId, found.card, await acceptedWork(projectId, b, found));
+    const work = await acceptedWork(projectId, b, found);
+    const input = await sessionInput(projectId, found.card, work);
     // Số bản này là bản đã so ở trên: thẻ vừa bị sửa thì trạm từ chối, nên agent không bao giờ nhận chữ chưa được nhận.
     const claim = await claims.take(at, input.request ?? '');
     const { token } = claim;
     links.open({ token, projectId, cardId });
     let sessionId: string;
     try {
-      sessionId = await deps.sessions.create(input);
+      sessionId = await deps.sessions.create(input, work.forkFrom);
     } catch (err) {
       giveBack(claim, projectId, cardId, err);
       throw err;

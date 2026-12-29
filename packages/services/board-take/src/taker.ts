@@ -1,0 +1,120 @@
+// Máy tự lấy thẻ đã nhận (F17 R12, R13, R14): mỗi lần có gì đổi thì chụp trạng thái, hỏi `take-rules.ts`, rồi bắt đầu thẻ như người
+// dùng bấm "Bắt đầu". Bắt đầu hỏng thì dừng lượt, chờ lần đổi sau.
+import { ApiFailure, type ApiInput, type BoardStatus } from '@aidev/contracts';
+import type { Connection } from '@aidev/service-station-link';
+import type { AcceptedCards, ReadBoard, TakeDeps, TakeServices } from './ports.ts';
+import { createRefusals, type StartRefused } from './refusals.ts';
+import { createTakeList } from './take-list.ts';
+import { decideTake, type TakeCard } from './take-rules.ts';
+import { createWorkState } from './work-state.ts';
+
+/** Gộp nhiều thay đổi liền nhau thành một lượt. */
+const SETTLE_MS = 200;
+/** Giờ chạy, ngày mới, tin cậy workflow và đăng nhập agent đổi mà không có event nào ở đây. */
+const EVERY_MS = 30_000;
+/** Event có thể đổi số session từ thẻ đang chạy, đang chờ duyệt hay đã lỗi. */
+const EVENTS = new Set(['session_state', 'approval_requested', 'approval_decided', 'board_card_released']);
+
+export interface TakerDeps {
+  services: TakeServices;
+  deps: Omit<TakeDeps, 'sessions'>;
+  connection: Pick<Connection, 'view'>;
+  read: ReadBoard;
+  accepted: AcceptedCards;
+  start(input: ApiInput<'board.card.start'>): Promise<unknown>;
+  /** Lý do chờ vừa đổi. */
+  onChange(): void;
+  /** Máy vừa bỏ qua thẻ này, hoặc vừa xét lại nó. */
+  onCard(projectId: string, cardId: string): void;
+}
+export interface Taker {
+  waiting(): BoardStatus['waiting'];
+  /** Vì sao máy đang bỏ qua bản này của thẻ (R14). */
+  skipped(card: Pick<TakeCard, 'cardId' | 'rev'>): StartRefused | undefined;
+  /** Người dùng bấm "Nhận tiếp": xét lại mọi thẻ đã bỏ qua. */
+  reconsider(): void;
+  /** Có gì đó vừa đổi: xét lại. */
+  kick(): void;
+  close(): void;
+}
+
+export function createTaker({ services, deps, connection, read, accepted, start, onChange, onCard }: TakerDeps): Taker {
+  const work = createWorkState(services);
+  const cards = createTakeList(services, deps, read, accepted);
+  const refusals = createRefusals(() => kick());
+  let waiting: BoardStatus['waiting'] = [];
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let busy = false;
+  let again = false;
+  let known: TakeCard[] = [];
+  let closed = false;
+
+  const wanted = (): boolean => {
+    const { level, joined } = deps.settings.get();
+    return level > 0 && joined !== null;
+  };
+
+  function show(next: BoardStatus['waiting']): void {
+    if (JSON.stringify(next) === JSON.stringify(waiting)) return;
+    waiting = next;
+    onChange();
+  }
+
+  /** Lấy tới khi không lấy thêm được. */
+  async function turn(): Promise<void> {
+    while (!closed) {
+      const before = connection.view().connection;
+      // Không nối thì không lấy gì, và bảng cũ quá thì không đọc được: dùng danh sách lần trước để vẫn nói được vì sao chờ.
+      if (before === 'online' || known.length === 0) known = wanted() ? await cards() : [];
+      const found = known.map((c): TakeCard => (refusals.skipped(c) ? { ...c, accept: 'refused' } : c));
+      // Đọc cài đặt và số đếm sau khi đã tra xong bảng: người dùng có thể vừa bấm "Tạm dừng".
+      const settings = deps.settings.get();
+      const now = services.now();
+      const decision = decideTake({ settings, connection: before === 'online' ? connection.view().connection : before, ...work(now, settings.resumedAt) }, wanted() ? found : []);
+      if (closed) return;
+      show(decision.waiting);
+      const card = found.find((c) => c.cardId === decision.cardId);
+      if (!card || refusals.resting(card)) return;
+      const done = await refusals.attempt(card, () => start({ projectId: card.projectId, cardId: card.cardId, expectedRev: card.rev }));
+      if (done === 'retry') return;
+      if (done === 'skipped') onCard(card.projectId, card.cardId);
+    }
+  }
+
+  function kick(): void {
+    if (closed) return;
+    if (busy) return void (again = true);
+    timer ??= setTimeout(() => {
+      timer = undefined;
+      busy = true;
+      // Trạm hay lõi từ chối thì chỉ dừng lượt: lý do đã nằm ở lịch sử thẻ hoặc ở trạng thái nối.
+      void turn().catch((err: unknown) => (err instanceof ApiFailure ? undefined : deps.onError?.(err))).finally(() => {
+        busy = false;
+        if (again) kick();
+        again = false;
+      });
+    }, SETTLE_MS);
+    timer.unref();
+  }
+
+  const every = setInterval(kick, EVERY_MS);
+  every.unref();
+  const unsubscribe = services.bus.subscribe((events) => {
+    if (events.some((e) => EVENTS.has(e.type))) kick();
+  });
+  kick();
+
+  return {
+    kick,
+    waiting: () => waiting,
+    skipped: refusals.skipped,
+    reconsider: () => refusals.clear().forEach((c) => onCard(c.projectId, c.cardId)),
+    close() {
+      closed = true;
+      refusals.clear();
+      clearTimeout(timer);
+      clearInterval(every);
+      unsubscribe();
+    },
+  };
+}
