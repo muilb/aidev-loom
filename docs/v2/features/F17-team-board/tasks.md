@@ -43,7 +43,7 @@ Chưa làm code cho tới khi Owner duyệt plan và giao từng làn.
 | T-17-23 | **Nút trên thẻ cho việc tự làm và review**: Bắt đầu, dán link PR, Trả lại, Xác nhận xong, Cần sửa kèm lý do, bình luận, lịch sử; dải "đang mất kết nối" và "lệch phiên bản" | R19, R21, R22, R24, R33; AC-17-12, AC-17-26, AC-17-28, AC-17-30 (phần màn hình) | T-17-21 | C | cloud | int | 1 | todo |
 | T-17-24 | **Test hai app với một trạm thật, việc tự làm**: hai engine và một trạm trong một test, đi từ mời máy tới "Xong"; sai chứng chỉ, thu hồi máy, hai người cùng sửa | AC-17-12, AC-17-17, AC-17-21, AC-17-24, AC-17-26, AC-17-29 | T-17-13, T-17-17 | D | cloud | int | 2 | todo |
 | T-17-25 | **M1: thử tay trên một máy, hai người**: bản đóng gói mở hai lần với hai `AIDEV_HOME`, trạm chạy từ repo; viết các bước thử và ghi kết quả vào `docs/plans/phase3/` | M1 | T-17-22, T-17-23, T-17-24 | D | local | int | 0 | todo |
-| T-17-46 | **Lệnh trên thẻ ở trạm** (`apps/station/src/board/`, tách từ T-17-08): tạo project, tạo / sửa / sắp thứ tự / chuyển / huỷ thẻ, bình luận; số bản; mỗi thay đổi một dòng lịch sử; mọi lần chuyển qua `checkMove` | R5, R9, R28, R34; AC-17-22, AC-17-29 (phần trạm), AC-17-31 | T-17-08 | A | cloud | int | 2 | todo |
+| T-17-46 | **Lệnh trên thẻ ở trạm** (`apps/station/src/board/`, tách từ T-17-08): tạo project, tạo / sửa / sắp thứ tự / chuyển / huỷ thẻ, bình luận; số bản; mỗi thay đổi một dòng lịch sử; mọi lần chuyển qua `checkMove`. Đã xong (#772) | R5, R9, R28, R34; AC-17-22, AC-17-29 (phần trạm), AC-17-31 | T-17-08 | A | cloud | int | 2 | done |
 
 ### Đợt 2 — máy chạy việc khi bấm "Bắt đầu" (M2)
 
