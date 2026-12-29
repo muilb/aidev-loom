@@ -1,9 +1,10 @@
 // T-17-14 phần 2: nghe thay đổi trạm đẩy xuống, tự nối lại (F17 R24, R32; plan F17 §5.1).
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { listenChanges, RETRY_MS, SILENCE_MS, StationClient } from '../src/index.ts';
+import { listenChanges, readStationCert, RETRY_MS, SILENCE_MS, StationClient } from '../src/index.ts';
 import { HELLO, fakeStation, json } from './station.ts';
 
 const ID = '01J0000000000000000000000A';
+const KEY = `aidst_${'ab'.repeat(32)}`;
 const change = (seq: number) => ({ seq, change: { type: 'comment', cardId: ID } });
 const line = (seq: number): string => `data: ${JSON.stringify(change(seq))}\n\n`;
 type Res = Parameters<typeof json>[0];
@@ -33,7 +34,7 @@ async function setup(streams: ((res: Res) => void)[], hello: () => unknown = () 
     if (answer) return answer(res);
     res.writeHead(200).flushHeaders();
   });
-  const client = new StationClient({ address: s.address, cert: s.cert, deviceKey: () => 'ab'.repeat(32) });
+  const client = new StationClient({ address: s.address, cert: s.cert, deviceKey: () => KEY });
   const got: unknown[] = [];
   const stop = listenChanges(client, { projectId: ID, epoch: ID, after: 4 }, {
     onOnline: () => got.push('nối'), onChange: (c) => got.push(c.seq), onOffline: (p) => got.push(p), onEnd: (p) => got.push({ dừng: p }),
@@ -72,7 +73,7 @@ describe('T-17-14 — nghe thay đổi của trạm', () => {
   it('trạm im lặng quá hạn → coi như mất nối', async () => {
     expect(SILENCE_MS).toBeGreaterThan(2 * 20_000);
     const s = await fakeStation((r, res) => (r.path === '/v1/hello' ? json(res, HELLO) : res.writeHead(200).flushHeaders()));
-    const client = new StationClient({ address: s.address, cert: s.cert, deviceKey: () => 'ab'.repeat(32) });
+    const client = new StationClient({ address: s.address, cert: s.cert, deviceKey: () => KEY });
     cleanups.push(() => client.close(), s.close);
     const chunks = await client.stream('/v1/x', 50, new AbortController().signal);
     await expect((async () => { for await (const _ of chunks); })()).rejects.toThrow();
@@ -95,6 +96,25 @@ describe('T-17-14 — nghe thay đổi của trạm', () => {
     const t = await setup([], () => ({ ...HELLO, protocol: versions.shift() ?? HELLO.protocol }));
     await vi.waitFor(() => expect(t.got).toEqual([{ kind: 'version', outdated: 'app', stationVersion: HELLO.version }, 'nối']));
     expect(t.asked()).toEqual(['4']);
+  });
+
+  it('plan F17 §4: đọc chứng chỉ, gọi và nghe trạm đều không mở cổng nào ở phía engine', async () => {
+    const s = await fakeStation((r, res) => {
+      if (r.path === '/v1/hello') return json(res, HELLO);
+      if (r.path === '/v1/projects') return json(res, []);
+      res.writeHead(200).write(line(5));
+    });
+    const listening = () => process.getActiveResourcesInfo().filter((r) => r === 'TCPServerWrap').length;
+    await vi.waitFor(() => expect(listening()).toBe(1)); // chỉ còn trạm giả của test này
+    await readStationCert(s.address);
+    const client = new StationClient({ address: s.address, cert: s.cert, deviceKey: () => KEY });
+    await client.projects();
+    const got: number[] = [];
+    const nothing = (): void => undefined;
+    const stop = listenChanges(client, { projectId: ID, epoch: ID, after: 4 }, { onOnline: nothing, onChange: (c) => got.push(c.seq), onOffline: nothing, onEnd: nothing });
+    cleanups.push(stop, () => client.close(), s.close);
+    await vi.waitFor(() => expect(got).toEqual([5]));
+    expect(listening()).toBe(1);
   });
 
   it('dừng → không báo gì thêm và không nối lại', async () => {
