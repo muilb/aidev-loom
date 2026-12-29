@@ -1,4 +1,4 @@
-// T-17-56: máy ghép nhiều project hơn số luồng trạm cho một máy (F17 R24; tiêu chí 39 của F17, đang chờ vào `int`): trạm giả từ chối luồng thứ 9 như trạm thật.
+// T-17-56: máy ghép nhiều project hơn số luồng trạm cho một máy (F17 R24; AC-17-39): trạm giả từ chối luồng thứ 9 như trạm thật.
 import { kernelEnv } from '@aidev/kernel/testing';
 import { HELLO, fakeStation, json } from '@aidev/service-station-link/testing';
 import { createConnection } from '@aidev/service-station-link';
@@ -81,7 +81,7 @@ async function setup(count: number, max = LISTEN_MAX) {
   return { s, e, env, broken, mirror, asked, changes, titles, open, refused, get, title, loads, openAll, tick, listening: () => [...open.keys()].sort((a, b) => a - b) };
 }
 
-it('project thứ 9: vẫn chỉ 8 luồng, bảng lâu nhất chưa mở lại nhường chỗ; mở lại nó thì thấy bản mới', async () => {
+it('AC-17-39: project thứ 9: vẫn chỉ 8 luồng, bảng lâu nhất chưa mở lại nhường chỗ; mở lại nó thì thấy bản mới', async () => {
   const t = await setup(9);
   await t.openAll();
   expect([t.listening(), t.refused]).toEqual([[2, 3, 4, 5, 6, 7, 8, 9], []]);
@@ -92,7 +92,7 @@ it('project thứ 9: vẫn chỉ 8 luồng, bảng lâu nhất chưa mở lại 
   expect(t.refused).toEqual([]);
 });
 
-it('bảng đang xem mà không nghe được: tải lại trước khi cũ quá 60 giây, giờ cập nhật là lúc tải cuối; không giành lại chỗ nghe, thôi xem thì thôi tải', async () => {
+it('AC-17-39: bảng đang xem mà không nghe được: tải lại trước khi cũ quá 60 giây, giờ cập nhật là lúc tải cuối; không giành lại chỗ nghe, thôi xem thì thôi tải', async () => {
   vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
   const t = await setup(9);
   await t.openAll();
@@ -136,7 +136,7 @@ it('engine khởi động lại lúc màn hình đang mở bảng: lần hỏi l
   await vi.waitFor(() => expect(t.listening()).toEqual([2, 3, 4, 5, 6, 7, 8, 9]));
 });
 
-it('máy tự đọc bảng: không giành chỗ nghe của bảng người dùng mở, bản cũ hơn 60 giây thì tải lại', async () => {
+it('AC-17-39: máy tự đọc bảng: không giành chỗ nghe của bảng người dùng mở, bản cũ hơn 60 giây thì tải lại', async () => {
   const t = await setup(9);
   const mirror = t.mirror();
   const read = async (n: number) => (await mirror.board(id('L', n), 'app'))?.cards[0]?.card.title;

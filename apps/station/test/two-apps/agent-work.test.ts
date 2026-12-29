@@ -1,7 +1,7 @@
 // T-17-32: mức 0 với trạm thật và agent giả (F17 R7, R10, R11, R15, R16; INV-22, INV-24): nhận, bấm "Bắt đầu", duyệt; nội dung đổi sau khi
 // nhận; hai máy cùng xin một thẻ; việc lỗi hoặc bị từ chối (R20).
 import { expect } from 'vitest';
-import { PR_URL, SLOW, stationBytes, team, withAgent } from './agents.ts';
+import { NEWS, PR_URL, SLOW, stationBytes, team, withAgent } from './agents.ts';
 
 withAgent('AC-17-03, AC-17-22: đã nhận thì chưa chạy, kể cả mở lại app; bấm "Bắt đầu" → agent nhận đúng chữ đã hiện, qua hai lần duyệt thì có PR và thẻ sang "Chờ review"', async () => {
   const { station, a, desk, ready } = await team();
@@ -103,4 +103,29 @@ withAgent('R15: giữ được thẻ nhưng không tạo được session → th
   await expect.poll(reason).toContain('App không tạo được session (agent_unavailable)');
   await a.sees(id, { state: 'ready' });
   expect([(await a.card(id))?.claim, b.sessions()]).toEqual([null, 0]);
+}, SLOW);
+
+withAgent('AC-17-32: yêu cầu gần chạm trần, có ký tự đổi hướng chữ → agent nhận đúng từng ký tự như màn nhận đã hiện', async () => {
+  const { desk, ready } = await team();
+  const b = await desk();
+  const request = `${'a'.repeat(19_000)}\u202E${'b'.repeat(899)}`;
+  const id = await ready([b], { request, criteria: ['Test đạt'] });
+  const [shown] = await b.accept();
+  expect(shown?.agentRequest).toBe(`${request}\n\nDone when:\n- Test đạt`);
+  await b.stopsAt(await b.start(id));
+  expect(b.turns.map((t) => [t.step, t.prompt.includes(shown?.agentRequest ?? '?')])).toEqual([['plan', true], ['code', true]]);
+}, SLOW);
+
+withAgent('AC-17-26: repo không có remote nên máy không tự tạo được PR → thẻ ở lại "Đang làm" và nhắc dán link; dán link → "Chờ review"', async () => {
+  const { a, desk, ready } = await team();
+  const b = await desk({ remote: false });
+  const id = await ready([b]);
+  await b.accept();
+  const sessionId = await b.start(id);
+  expect(await b.approve(sessionId, 'approve')).toBe('succeeded');
+  await expect.poll(() => b.needsPrLink(id), NEWS).toBe(true);
+  await a.sees(id, { state: 'doing', prUrl: null, blocked: null });
+  await b.run('card.setPrLink', { cardId: id, prUrl: PR_URL });
+  await a.sees(id, { state: 'review', prUrl: PR_URL });
+  expect([await b.needsPrLink(id), b.sessions()]).toEqual([false, 1]);
 }, SLOW);
