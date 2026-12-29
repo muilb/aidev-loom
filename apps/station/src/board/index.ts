@@ -3,12 +3,13 @@ import { STATION_COMMANDS, type StationCommandInput, type StationCommandName, ty
 import { commentCard, createCard, moveCardTo, orderCard, updateCard } from './cards.ts';
 import { type CommandContext, type CommandResult, StationRefusal } from './context.ts';
 import { createProject } from './projects.ts';
+import { closeSprint, openSprint } from './sprints.ts';
 
 export type { CommandContext } from './context.ts';
 
 type Handlers = { [N in StationCommandName]?: (ctx: CommandContext, input: StationCommandInput<N>) => CommandResult };
 
-/** Lệnh sprint, giữ thẻ, review được thêm ở T-17-09, T-17-10. */
+/** Lệnh giữ thẻ và review được thêm ở T-17-10. */
 const HANDLERS: Handlers = {
   'project.create': createProject,
   'card.create': createCard,
@@ -16,6 +17,8 @@ const HANDLERS: Handlers = {
   'card.order': orderCard,
   'card.move': moveCardTo,
   'card.comment': commentCard,
+  'sprint.open': openSprint,
+  'sprint.close': closeSprint,
 };
 
 export function runCommand(ctx: CommandContext, name: StationCommandName, input: unknown): StationReply {
