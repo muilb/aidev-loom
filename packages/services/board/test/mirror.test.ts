@@ -125,10 +125,10 @@ it('gỡ project khỏi app → ngừng nghe, xoá bản sao của riêng nó, k
   expect([rows(), t.s.paths().filter((p) => p === '/v1/commands')]).toEqual([[ID], []]);
 });
 
-it('có bản sao thì hiện ngay rồi tải bản mới; trạm không còn project đó → bỏ bản sao', async () => {
+it.each([['mới lưu → hiện ngay rồi tải bản mới', 1_699_999_990_000, 'Việc 1'], ['đã cũ → tải xong mới hiện', 1, 'Việc 2']])('có bản sao %s; trạm không còn project đó → bỏ bản sao', async (_, savedAt, seen) => {
   const t = await setup(board([card(2)]));
-  t.env.db.prepare('INSERT INTO board_cache VALUES (?, ?, 5, ?, 1)').run(LOCAL, EPOCH, JSON.stringify(board([card(1)])));
-  expect(await t.titles()).toEqual(['Việc 1']);
+  t.env.db.prepare('INSERT INTO board_cache VALUES (?, ?, 5, ?, ?)').run(LOCAL, EPOCH, JSON.stringify(board([card(1)])), savedAt);
+  expect(await t.titles()).toEqual([seen]);
   await t.listening();
   expect(await t.titles()).toEqual(['Việc 2']);
   t.s.board = null;

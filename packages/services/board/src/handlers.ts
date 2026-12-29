@@ -100,5 +100,5 @@ export function registerBoardHandlers(router: KernelRouter, deps: BoardDeps): ()
   deps.settings.onEdited(() => connection.refresh());
   track.resume();
   connection.restart();
-  return () => [offRemoved, track.stop, outbox.close, connection.close, cache.flush].forEach((stop) => stop());
+  return () => [offRemoved, mirror.stop, track.stop, outbox.close, connection.close, cache.flush].forEach((stop) => stop());
 }
