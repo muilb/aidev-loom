@@ -60,8 +60,8 @@ export const CardLocalSchema = z.strictObject({
 export const BoardGetOutputSchema = z.strictObject({
   board: BoardSnapshotSchema.nullable(),
   local: z.array(CardLocalSchema).max(STATION_LIMITS.cards),
-  /** Lần cuối biết chắc bảng này khớp với trạm (R24), riêng cho project này; vắng = chưa có bảng. */
-  syncedAt: TimestampSchema.optional(),
+  /** Lần cuối bản sao bảng của project này được cập nhật (R24); `null` = chưa tải lần nào. */
+  syncedAt: TimestampSchema.nullable(),
 });
 /** `log: null` = đang mất kết nối nên chưa tải được bình luận và lịch sử. */
 export const BoardCardOutputSchema = BoardCardSchema.extend({ local: CardLocalSchema, log: CardLogSchema.nullable() });
