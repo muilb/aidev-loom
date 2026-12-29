@@ -17,9 +17,11 @@ interface Parts {
   claims: Claims;
   startAgent: StartAgent;
   track: Track;
+  /** Trạng thái của thẻ trên máy này vừa đổi mà không có event. */
+  changed(projectId: string, cardId: string): void;
 }
 
-export function createSelfWork({ events }: BoardServices, deps: BoardDeps, { links, mirror, send, claims, startAgent, track }: Parts) {
+export function createSelfWork({ events }: BoardServices, deps: BoardDeps, { links, mirror, send, claims, startAgent, track, changed }: Parts) {
   /** Gửi bằng mã giữ. Mã hết hiệu lực (người khác đã trả lại thẻ, R26) → máy này thôi giữ, rồi báo lỗi như thường. */
   async function withClaim(link: ClaimLink, call: () => Promise<unknown>): Promise<void> {
     events.assertWritable();
@@ -53,7 +55,11 @@ export function createSelfWork({ events }: BoardServices, deps: BoardDeps, { lin
     async release({ projectId, cardId, expectedRev, reason }: ApiInput<'board.card.release'>): Promise<void> {
       linkedStation(deps, projectId);
       const link = links.ofCard(cardId);
-      if (!link) return void (await send('card.release', { cardId, expectedRev, reason }));
+      if (!link) {
+        await send('card.release', { cardId, expectedRev, reason });
+        if (links.forget(cardId)) changed(projectId, cardId);
+        return;
+      }
       await withClaim(link, () => send('card.release', { cardId, claimToken: link.token, reason }));
       links.released(link, 'user');
     },

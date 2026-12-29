@@ -16,9 +16,11 @@ type ReleaseCause = DomainEventPayloads['board_card_released']['cause'];
 const FIELDS = 'claim_token AS token, project_id AS projectId, card_id AS cardId, session_id AS sessionId';
 
 export function createLinks({ db, events, now }: Omit<BoardServices, 'bus'>) {
+  /** Có người trả lại thẻ thì lần nhận hết hiệu lực (R11): máy chỉ chạy tiếp khi người phụ trách nhận lại. */
+  const forget = (cardId: string): boolean => db.prepare('DELETE FROM board_accept WHERE card_id = ?').run(cardId).changes > 0;
   const close = (token: string): void => void db.prepare('UPDATE board_link SET closed_at = ? WHERE claim_token = ? AND closed_at IS NULL').run(now(), token);
   return {
-    close,
+    close, forget,
     /** Lần giữ còn mở của một thẻ. */
     ofCard: (cardId: string): ClaimLink | undefined =>
       db.prepare(`SELECT ${FIELDS} FROM board_link WHERE card_id = ? AND closed_at IS NULL`).get<ClaimLink>(cardId),
@@ -41,6 +43,8 @@ export function createLinks({ db, events, now }: Omit<BoardServices, 'bus'>) {
     released({ token, projectId, cardId, sessionId }: ClaimLink, cause: ReleaseCause): void {
       events.transact((emit) => {
         close(token);
+        // App tự trả vì không tạo được session thì lần nhận vẫn còn (R15).
+        if (cause !== 'session_not_created') forget(cardId);
         emit({ type: 'board_card_released', actor: cause === 'user' ? 'user' : 'system', payload: { projectId, cardId, sessionId, cause } });
       });
     },
