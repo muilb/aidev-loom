@@ -124,12 +124,16 @@ it('trạm đã làm nhưng mất câu trả lời → gửi lại bằng cùng 
   s.dropReplies = 6;
   for (const text of ['b', 'c', 'd']) await expect(say(text)).rejects.toMatchObject({ error: { reason: 'station_offline' } });
   const [b, , c, , d] = ids().slice(3);
+  await say('d sửa');
   await say('b');
-  await say('c sửa');
+  await say('b');
   env.setNow(1_700_000_000_000 + 600_000);
   await say('d');
-  const [again, edited, late] = ids().slice(9);
+  const [edited, again, next, late] = ids().slice(9);
   expect(again).toBe(b);
-  expect([b, c, d]).not.toContain(edited);
-  expect([b, c, d]).not.toContain(late);
+  for (const id of [edited, next, late]) expect([b, c, d]).not.toContain(id);
+
+  s.refuse = 'card_changed';
+  await expect(say('e')).rejects.toMatchObject({ error: { reason: 'card_changed' } });
+  expect(ids()).toHaveLength(14);
 });
