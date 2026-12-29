@@ -58,6 +58,69 @@ it('trạng thái đổi trong lúc đang đọc → giữ bản mới, và đ�
   expect(result.current.status.data?.connection).toBe('offline');
 });
 
+/** `board.get` chỉ trả khi test cho phép; `syncedAt` là số thứ tự của lần đọc. `screens`: số màn cùng nghe topic. */
+function slow(screens = 1) {
+  const engine = createFakeEngine({});
+  const finish: (() => void)[] = [];
+  engine.handle('board.get', () => {
+    const at = finish.length + 1;
+    return new Promise((resolve) => finish.push(() => resolve({ board: null, local: [], syncedAt: at })));
+  });
+  const qc = createQueryClient();
+  const wrapper = ({ children }: { children: ReactNode }) => (
+    <QueryClientProvider client={qc}>
+      <EngineProvider transport={engine}>{children}</EngineProvider>
+    </QueryClientProvider>
+  );
+  const useScreens = () => {
+    for (let i = 0; i < screens; i++) useBoardEvents();
+  };
+  const { result } = renderHook(() => (useScreens(), useBoard(WEB, true).data), { wrapper });
+  const status = () => act(() => engine.emit('board', [{ type: 'changed', projectId: WEB, cardId: null }, { type: 'status', status: fakeBoardStatus({}) }]));
+  return { finish, shown: () => result.current?.syncedAt, status };
+}
+
+it('R24: tin tới dày hơn thời gian đọc bảng → lần đọc đang chạy vẫn hiện ra, rồi đọc thêm đúng một lần', async () => {
+  const { finish, shown, status } = slow();
+  await waitFor(() => expect(finish).toHaveLength(1));
+  await act(async () => finish[0]?.());
+  await waitFor(() => expect(shown()).toBe(1));
+
+  status();
+  await waitFor(() => expect(finish).toHaveLength(2));
+  for (let i = 0; i < 5; i++) status();
+  expect(finish).toHaveLength(2);
+  await act(async () => finish[1]?.());
+  await waitFor(() => expect(shown()).toBe(2));
+
+  await waitFor(() => expect(finish).toHaveLength(3));
+  await act(async () => finish[2]?.());
+  await waitFor(() => expect(shown()).toBe(3));
+  expect(finish).toHaveLength(3);
+});
+
+it('tin tới trong lần đọc đầu tiên → đọc lại, không bỏ sót', async () => {
+  const { finish, shown, status } = slow();
+  await waitFor(() => expect(finish).toHaveLength(1));
+  status();
+  await act(async () => finish[0]?.());
+  await waitFor(() => expect(finish).toHaveLength(2));
+  await act(async () => finish[1]?.());
+  await waitFor(() => expect(shown()).toBe(2));
+});
+
+it('nhiều màn cùng nghe, một đợt có nhiều tin → chỉ đọc lại một lần', async () => {
+  const { finish, shown, status } = slow(3);
+  await waitFor(() => expect(finish).toHaveLength(1));
+  await act(async () => finish[0]?.());
+  await waitFor(() => expect(shown()).toBe(1));
+  status();
+  await waitFor(() => expect(finish).toHaveLength(2));
+  await act(async () => finish[1]?.());
+  await waitFor(() => expect(shown()).toBe(2));
+  expect(finish).toHaveLength(2);
+});
+
 it('rời màn → thôi nghe', async () => {
   const { engine, reads, unmount } = setup();
   await waitFor(() => expect(reads(WEB)).toBe(1));

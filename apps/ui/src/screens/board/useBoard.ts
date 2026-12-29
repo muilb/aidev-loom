@@ -2,6 +2,8 @@
 import { useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { useEffect, useRef } from 'react';
 import { useEngine } from '../../engine/EngineProvider.tsx';
+import type { EngineTransport } from '../../engine/transport.ts';
+import { reread } from './reread.ts';
 
 const STATUS_KEY = ['board.status', {}] as const;
 
@@ -10,7 +12,7 @@ export const refreshBoard = (qc: QueryClient, projectId?: string, cardId: string
   Promise.all(
     ['board.get', 'board.card', 'board.acceptPreview'].map((name) => {
       const input = name === 'board.card' && cardId !== null ? { projectId, cardId } : { projectId };
-      return qc.invalidateQueries({ queryKey: projectId === undefined ? [name] : [name, input] });
+      return reread(qc, projectId === undefined ? [name] : [name, input]);
     }),
   );
 
@@ -47,23 +49,36 @@ export function useBoard(projectId: string, active: boolean) {
   return q;
 }
 
+/** Một đợt tin: có trạng thái mới thì đọc lại mọi bảng một lần, không thì chỉ các bảng vừa đổi. */
+function listen(engine: EngineTransport, qc: QueryClient): () => void {
+  return engine.subscribe('board', (events) => {
+    const status = events.findLast((e) => e.type === 'status');
+    if (status) {
+      // Bỏ lần đọc đang chạy, để kết quả cũ không ghi đè trạng thái vừa nhận.
+      void qc.cancelQueries({ queryKey: STATUS_KEY });
+      qc.setQueryData(STATUS_KEY, status.status);
+      void refreshBoard(qc);
+      return;
+    }
+    for (const e of events) if (e.type === 'changed') void refreshBoard(qc, e.projectId, e.cardId);
+  });
+}
+
+/** Các màn đang nghe, theo bộ nhớ đọc của cửa sổ: nhiều màn cùng mở thì vẫn chỉ nghe một lần. */
+const listening = new WeakMap<QueryClient, { screens: number; stop: () => void }>();
+
 /** Gọi một lần ở gốc màn. Nối, mất nối hay ghép project đều có thể đổi bảng nên đọc lại cả `board.get`. */
 export function useBoardEvents(): void {
   const engine = useEngine();
   const qc = useQueryClient();
-  useEffect(
-    () =>
-      engine.subscribe('board', (events) => {
-        for (const e of events) {
-          if (e.type === 'changed') void refreshBoard(qc, e.projectId, e.cardId);
-          if (e.type === 'status') {
-            // Bỏ lần đọc đang chạy, để kết quả cũ không ghi đè trạng thái vừa nhận.
-            void qc.cancelQueries({ queryKey: STATUS_KEY });
-            qc.setQueryData(STATUS_KEY, e.status);
-            void refreshBoard(qc);
-          }
-        }
-      }),
-    [engine, qc],
-  );
+  useEffect(() => {
+    const shared = listening.get(qc) ?? { screens: 0, stop: listen(engine, qc) };
+    shared.screens++;
+    listening.set(qc, shared);
+    return () => {
+      if (--shared.screens > 0) return;
+      shared.stop();
+      listening.delete(qc);
+    };
+  }, [engine, qc]);
 }
