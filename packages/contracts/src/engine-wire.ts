@@ -5,6 +5,8 @@
 import { z } from 'zod';
 import { API_VERSION } from './api/envelope.ts';
 import { AUDIT_KEY_STATUSES, AuditKeyringSchema } from './audit.ts';
+import { DeviceKeySchema } from './board/station-api.ts';
+import { IdSchema } from './common.ts';
 
 export const EngineInitSchema = z.strictObject({
   type: z.literal('init'),
@@ -24,6 +26,8 @@ export const EngineInitSchema = z.strictObject({
   systemLanguages: z.array(z.string()).max(32).default([]),
   /** `app.getVersion()` của main, ghi vào gói chẩn đoán (01 §11). Thiếu → `unknown` (main cũ, headless). */
   appVersion: z.string().min(1).max(64).optional(),
+  /** Khoá máy để nối trạm tin (F17 R31), gửi lại mỗi lần engine khởi động như keyring. Thiếu → `null` = chưa nối trạm. */
+  stationKey: DeviceKeySchema.nullable().default(null),
 });
 /** Thông điệp main gửi (`systemLanguages` có thể bỏ). Engine parse ra `EngineInitParsed`, luôn có mảng. */
 export type EngineInit = z.input<typeof EngineInitSchema>;
@@ -68,3 +72,19 @@ export const EngineStatusSchema = z.discriminatedUnion('type', [
   z.strictObject({ type: z.literal('stopped') }),
 ]);
 export type EngineStatus = z.infer<typeof EngineStatusSchema>;
+
+// ─── Khoá máy để nối trạm tin (F17 R4, R31; plan F17 §5.2) ───
+// Trạm cấp khoá cho engine, main mới cất được (`safeStorage`). Engine chỉ báo "Đã nối" sau khi main trả `ok: true`. Ngắt trạm
+// hoặc bị thu hồi thì engine xin xoá. Hai thông điệp nằm riêng, chưa vào `EngineStatusSchema` / `MainControlSchema`: T-17-15 thêm
+// vào cùng lúc với phần xử lý ở hai đầu.
+
+/** engine → main: cất khoá, hoặc xoá khi `key` là `null`. */
+export const StationKeyRequestSchema = z.strictObject({ type: z.literal('station_key'), requestId: IdSchema, key: DeviceKeySchema.nullable() });
+export type StationKeyRequest = z.infer<typeof StationKeyRequestSchema>;
+
+/** main → engine: kết quả của đúng `requestId`. Không gửi lại khoá và không kèm chi tiết lỗi. */
+export const StationKeyResultSchema = z.discriminatedUnion('ok', [
+  z.strictObject({ type: z.literal('station_key'), requestId: IdSchema, ok: z.literal(true) }),
+  z.strictObject({ type: z.literal('station_key'), requestId: IdSchema, ok: z.literal(false), reason: z.enum(['no_safe_storage', 'write_failed']) }),
+]);
+export type StationKeyResult = z.infer<typeof StationKeyResultSchema>;

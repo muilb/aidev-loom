@@ -75,8 +75,8 @@ export const ApiRequestSchema = z.strictObject({
 export type ApiRequest = z.infer<typeof ApiRequestSchema>;
 
 /**
- * Topic push (02 §11): `sessions`, `session:<id>`, `slots`, `approvals`, `audit`. Một kết nối cho cả app (NFR-03);
- * `sessions`, `slots`, `approvals` luôn được đẩy; `session:<id>` và `audit` (job nền của F13) chỉ khi client đã đăng
+ * Topic push (02 §11): `sessions`, `session:<id>`, `slots`, `approvals`, `audit`, `board`. Một kết nối cho cả app (NFR-03);
+ * `sessions`, `slots`, `approvals` luôn được đẩy; `session:<id>`, `audit` (job nền của F13) và `board` (F17) chỉ khi client đã đăng
  * ký topic đó.
  *
  * Trạng thái ban đầu: ngay khi một client kết nối (sau `ready`), engine đẩy một event `slots` và một event
@@ -85,7 +85,7 @@ export type ApiRequest = z.infer<typeof ApiRequestSchema>;
  * vẽ thanh trạng thái lần đầu. `sessions` và `session:<id>` không có push ban đầu: client gọi query rồi nghe thay đổi.
  */
 export const TopicSchema = z.union([
-  z.enum(['sessions', 'slots', 'approvals', 'audit']),
+  z.enum(['sessions', 'slots', 'approvals', 'audit', 'board']),
   z.templateLiteral(['session:', IdSchema]),
 ]);
 export type Topic = z.infer<typeof TopicSchema>;
