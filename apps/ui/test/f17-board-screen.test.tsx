@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 // Khung màn Bảng việc (F17 §5; T-17-18) trong app thật với engine giả.
 import { ApiFailure, apiError, type BoardStatus } from '@aidev/contracts';
-import { act, cleanup, screen, within } from '@testing-library/react';
+import { act, cleanup, screen, waitFor, within } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { createDevEngine } from '../src/dev/fake-engine.ts';
@@ -49,6 +49,26 @@ describe('màn Bảng việc', () => {
     expect(bar.getByRole('button', { name: /^api · / })).toBeTruthy();
     await user.click(screen.getByRole('button', { name: 'Memory' }));
     expect(bar.getByRole('button', { name: /^web-shop · / })).toBeTruthy();
+  });
+
+  it('R24: đổi project trong màn, hoặc từ màn khác quay lại, thì báo engine vừa mở bảng đúng một lần; đọc lại thì không', async () => {
+    const { engine, user } = await open();
+    await counts();
+    const reads = () => engine.calls.filter((c) => c.name === 'board.get').map((c) => c.input);
+    const all: { projectId: string; opened: boolean }[] = [{ projectId: WEB, opened: true }];
+    expect(reads()).toEqual(all);
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Project của màn này' }), API);
+    await screen.findByText('Project này chưa ghép với project nào trên trạm.');
+    all.push({ projectId: API, opened: true });
+    expect(reads()).toEqual(all);
+    act(() => engine.emit('board', [{ type: 'changed', projectId: API, cardId: null }]));
+    all.push({ projectId: API, opened: false });
+    await waitFor(() => expect(reads()).toEqual(all));
+    await user.click(screen.getByRole('button', { name: 'Memory' }));
+    expect(reads()).toEqual(all);
+    await user.keyboard('{Control>}6{/Control}');
+    all.push({ projectId: API, opened: true });
+    await waitFor(() => expect(reads()).toEqual(all));
   });
 
   it.each([

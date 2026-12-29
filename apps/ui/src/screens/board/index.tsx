@@ -1,5 +1,5 @@
 // Màn Bảng việc (F17 §5, F16 R2; T-17-18): khung màn, sidebar, trang hướng dẫn nối trạm.
-import type { ApiOutput, BoardSnapshot } from '@aidev/contracts';
+import type { ApiOutput, BoardSnapshot, BoardStatus } from '@aidev/contracts';
 import { createContext, useContext, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
@@ -14,7 +14,7 @@ import { AcceptView } from './AcceptView.tsx';
 import { BoardColumns } from './BoardColumns.tsx';
 import { BoardSidebar } from './BoardSidebar.tsx';
 import { ConnectGuide } from './ConnectGuide.tsx';
-import { ConnectionBand, ProjectBand } from './ConnectionBand.tsx';
+import { ConnectionBand } from './ConnectionBand.tsx';
 import { RunButtons, WaitLine } from './RunBar.tsx';
 import { SprintButton } from './SprintButton.tsx';
 import { SprintLine } from './SprintLine.tsx';
@@ -106,10 +106,9 @@ function BoardView({ projectId, data: { board, local }, connected }: { projectId
   );
 }
 
-function ProjectBoard({ projectId, connected }: { projectId: string; connected: boolean }) {
+function ProjectBoard({ projectId, q, connected }: { projectId: string; q: ReturnType<typeof useBoard>; connected: boolean }) {
   const { t } = useTranslation('f17');
   const { navigate } = useShell();
-  const q = useBoard(projectId);
   if (q.data?.board) return <BoardView projectId={projectId} data={{ ...q.data, board: q.data.board }} connected={connected} />;
   return (
     <>
@@ -132,6 +131,18 @@ function ProjectBoard({ projectId, connected }: { projectId: string; connected: 
   );
 }
 
+function ProjectBody({ projectId, status }: { projectId: string; status: BoardStatus }) {
+  const q = useBoard(projectId, useShell().activeScreen === 'board');
+  return (
+    <>
+      {/* Mỗi project có giờ cập nhật riêng (R24). */}
+      <ConnectionBand status={status} syncedAt={q.data?.syncedAt ?? null} />
+      <WaitLine status={status} />
+      <ProjectBoard projectId={projectId} q={q} connected={status.connection === 'online'} />
+    </>
+  );
+}
+
 function BoardBody() {
   const { t } = useTranslation('f17');
   const status = useBoardStatus();
@@ -141,15 +152,15 @@ function BoardBody() {
     return (
       <NoProjectGate>
         {head && createPortal(<RunButtons status={status.data} />, head)}
-        {projectId === null ? <ConnectionBand status={status.data} syncedAt={status.data.syncedAt} /> : <ProjectBand status={status.data} projectId={projectId} />}
-        <WaitLine status={status.data} />
         {projectId === null ? (
           <>
+            <ConnectionBand status={status.data} syncedAt={status.data.syncedAt} />
+            <WaitLine status={status.data} />
             <BoardSidebar />
             <p>{t('main.noProject')}</p>
           </>
         ) : (
-          <ProjectBoard key={projectId} projectId={projectId} connected={status.data.connection === 'online'} />
+          <ProjectBody key={projectId} projectId={projectId} status={status.data} />
         )}
       </NoProjectGate>
     );

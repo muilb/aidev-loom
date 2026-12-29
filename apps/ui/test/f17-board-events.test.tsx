@@ -26,7 +26,7 @@ function setup() {
       <EngineProvider transport={engine}>{children}</EngineProvider>
     </QueryClientProvider>
   );
-  const { result, unmount } = renderHook(() => (useBoardEvents(), { status: useBoardStatus(), boards: [useBoard(WEB), useBoard(API)] }), { wrapper });
+  const { result, unmount } = renderHook(() => (useBoardEvents(), { status: useBoardStatus(), boards: [useBoard(WEB, true), useBoard(API, true)] }), { wrapper });
   const reads = (id: string) => engine.calls.filter((c) => c.name === 'board.get' && (c.input as ApiInput<'board.get'>).projectId === id).length;
   const opened = (id: string) => engine.calls.filter((c) => c.name === 'board.get' && (c.input as ApiInput<'board.get'>).projectId === id).map((c) => (c.input as ApiInput<'board.get'>).opened);
   return { engine, answers, result, unmount, reads, opened, wrapper };
@@ -45,7 +45,7 @@ it('R24: mở lại bảng còn bản cũ → vẫn đọc lại và báo là v�
   const { unmount, opened, wrapper } = setup();
   await waitFor(() => expect(opened(WEB)).toEqual([true]));
   unmount();
-  renderHook(() => useBoard(WEB), { wrapper });
+  renderHook(() => useBoard(WEB, true), { wrapper });
   await waitFor(() => expect(opened(WEB)).toEqual([true, true]));
 });
 

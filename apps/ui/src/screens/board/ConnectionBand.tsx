@@ -3,7 +3,6 @@ import type { BoardStatus } from '@aidev/contracts';
 import { useTranslation } from 'react-i18next';
 import { dateTimeFormat } from '../../i18n/day.ts';
 import { useShell } from '../../shell/context.tsx';
-import { useBoard } from './useBoard.ts';
 
 export interface ConnectionBandProps {
   status: BoardStatus;
@@ -36,9 +35,4 @@ export function ConnectionBand({ status, syncedAt }: ConnectionBandProps) {
       )}
     </div>
   );
-}
-
-/** Mỗi project có giờ cập nhật riêng (R24). */
-export function ProjectBand({ status, projectId }: { status: BoardStatus; projectId: string }) {
-  return <ConnectionBand status={status} syncedAt={useBoard(projectId).data?.syncedAt ?? null} />;
 }

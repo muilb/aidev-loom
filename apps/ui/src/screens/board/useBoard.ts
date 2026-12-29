@@ -19,11 +19,15 @@ export function useBoardStatus() {
   return useQuery({ queryKey: STATUS_KEY, queryFn: () => engine.call('board.status', {}) });
 }
 
-/** Mở bảng thì luôn đọc lại và báo `opened`, kể cả khi còn bản cũ: engine ưu tiên nghe trực tiếp bảng vừa mở (R24). */
-export function useBoard(projectId: string) {
+/**
+ * Mở bảng, hay từ màn khác quay lại (`active`), thì đọc lại và báo `opened`, kể cả khi còn bản cũ: engine ưu tiên nghe trực tiếp bảng
+ * vừa mở (R24). Chỉ gọi ở một chỗ trong màn, vì mỗi lần gọi có cờ `opened` riêng.
+ */
+export function useBoard(projectId: string, active: boolean) {
   const engine = useEngine();
   const opened = useRef(true);
-  return useQuery({
+  const wasActive = useRef(active);
+  const q = useQuery({
     queryKey: ['board.get', { projectId }],
     queryFn: async () => {
       const board = await engine.call('board.get', { projectId, opened: opened.current });
@@ -32,6 +36,15 @@ export function useBoard(projectId: string) {
     },
     refetchOnMount: 'always',
   });
+  const { refetch } = q;
+  useEffect(() => {
+    if (active && !wasActive.current) {
+      opened.current = true;
+      void refetch();
+    }
+    wasActive.current = active;
+  }, [active, refetch]);
+  return q;
 }
 
 /** Gọi một lần ở gốc màn. Nối, mất nối hay ghép project đều có thể đổi bảng nên đọc lại cả `board.get`. */
