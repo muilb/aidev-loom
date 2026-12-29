@@ -379,10 +379,20 @@
   margin: 0;
 }
 
-/* Khung sửa hẹp: ô chọn rộng hết; mỗi mục của chuỗi hai hàng, hàng dưới là trạng thái và nút. */
-.st-panel .st-reviewer :is(label, select) {
+/* Khung sửa hẹp (ô chọn trong hộp thoại cũng vậy): ô chọn rộng hết; mỗi mục của chuỗi hai hàng, hàng dưới là trạng thái và nút. */
+.st-panel .st-reviewer :is(label, select),
+.sh-dialog .st-reviewer :is(label, select) {
   display: block;
   width: 100%;
+}
+
+.sh-dialog .st-reviewer {
+  display: grid;
+  gap: var(--space-3);
+}
+
+.sh-dialog .st-reviewer label {
+  margin-bottom: var(--space-1);
 }
 
 .st-panel .st-chain {
