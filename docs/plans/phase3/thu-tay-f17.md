@@ -249,64 +249,81 @@ Tạo thêm ba thẻ đủ mục, cỡ S, **Tự làm**, đưa sang "Sẵn sàng
 | Tài khoản | Claude và GitHub của người thử |
 | Số bước | 17 |
 
+**Ai làm bước nào**
+
+| Ai | Bước | Vì sao |
+|---|---|---|
+| **Owner, trước khi thử** | B1 – B3 | Đăng nhập và tạo repo bằng tài khoản của mình. Khoảng 5 phút |
+| Máy chuẩn bị trước | B4, và mở app ở B5 | Đóng gói app, tạo trạm, lấy mã mời |
+| **Owner, trong lúc thử** | B5 – B16 | Đăng nhập Claude nếu app hỏi, tin cậy project, nhận việc, bấm duyệt |
+| Máy làm sau | B17, điền bảng kết quả | Tìm chữ trong dữ liệu trạm |
+
+Agent không tự tạo repo, không đăng nhập tài khoản nào và không bấm duyệt thay Owner.
+
 ## B.0. Chuẩn bị
 
-B1. Trên GitHub, tạo một repo **riêng tư, chỉ để thử**, có nhánh `main`. Không dùng repo của công việc.
-
-→ Repo mở được trên trình duyệt.
-
-B2. Chép repo thử về máy, đặt trong một thư mục mới. Tạo ba file dưới đây, rồi commit và push lên `main`:
-
-`gia.js`
-
-```js
-// MOC-THU-KHONG-DUOC-GUI-LEN-TRAM
-function tong(a, b) {
-  return a + b;
-}
-module.exports = { tong };
-```
-
-`test.js`
-
-```js
-const assert = require('node:assert');
-const { tong } = require('./gia.js');
-assert.strictEqual(tong(2, 3), 5);
-console.log('đạt');
-```
-
-`.aidev/checks.yaml`
-
-```yaml
-schema: aidev/checks@1
-checks:
-  unit: { run: "node test.js", timeout: 60 }
-```
-
-→ Chạy `node test.js` trong thư mục đó thì in ra `đạt`.
-
-B3. Mở PowerShell, xem máy đã đăng nhập GitHub chưa:
+B1. Mở PowerShell, xem máy đã đăng nhập GitHub chưa:
 
 ```powershell
 gh auth status
 ```
 
-→ Báo đã đăng nhập. Chưa thì chủ tài khoản tự chạy `gh auth login`; không đưa mật khẩu hay mã cho người khác hoặc cho agent.
+→ Báo đã đăng nhập. Chưa thì tự chạy `gh auth login`; không đưa mật khẩu hay mã cho người khác hoặc cho agent.
 
-B4. Đóng gói app và mở trạm như bước 1, 5 và 6 của phần A, đổi thư mục thử thành:
+B2. Tạo repo thử **riêng tư** và chép về máy. Đừng dùng repo của công việc. Chạy từng dòng, trong cùng một cửa sổ:
 
 ```powershell
 $m1 = "$env:TEMP\aidev-m2"
+New-Item -ItemType Directory -Force $m1 | Out-Null; Set-Location $m1
+gh repo create aidev-thu --private --clone
+Set-Location "$m1\aidev-thu"
 ```
 
-→ Trạm đang chạy. Tạo mã mời cho An như bước 7.
+→ Có thư mục `aidev-thu` trống. Mở được repo này trên trình duyệt và thấy chữ **Private**.
+
+B3. Vẫn ở cửa sổ đó, dán cả khối này. Nó tạo ba file, chạy thử, rồi đẩy lên nhánh `main`:
+
+```powershell
+$files = @{
+  'gia.js' = @'
+// MOC-THU-KHONG-DUOC-GUI-LEN-TRAM
+function tong(a, b) {
+  return a + b;
+}
+module.exports = { tong };
+'@
+  'test.js' = @'
+const assert = require('node:assert');
+const { tong } = require('./gia.js');
+assert.strictEqual(tong(2, 3), 5);
+console.log('OK');
+'@
+  '.aidev\checks.yaml' = @'
+schema: aidev/checks@1
+checks:
+  unit: { run: "node test.js", timeout: 60 }
+'@
+}
+New-Item -ItemType Directory -Force .aidev | Out-Null
+foreach ($name in $files.Keys) { [IO.File]::WriteAllText("$PWD\$name", $files[$name] + "`n") }
+node test.js
+git symbolic-ref HEAD refs/heads/main
+git add -A
+git commit -m "Repo thu"
+git push -u origin main
+```
+
+→ In ra `OK`, rồi đẩy lên được. Trên GitHub có ba file ở nhánh `main`.
+
+B4. Đóng gói app và mở trạm như bước 1, 5 và 6 của phần A, dùng `$m1` ở B2. Tạo mã mời cho An như bước 7.
+
+→ Trạm đang chạy, có mã mời.
 
 B5. Mở app của An như bước 8 của phần A. Vào Settings › Agent.
 
 → Claude hiện là đã đăng nhập. Hiện **Chưa đăng nhập** thì chủ tài khoản tự đăng nhập theo câu hướng dẫn trên màn hình, rồi mở lại app.
 
-B6. Thêm project là bản chép của repo thử, xem rồi tin cậy project. Nối trạm (bước 12 tới 15 của phần A) và ghép project (bước 18).
+B6. Thêm project là thư mục `aidev-thu`, xem rồi tin cậy project. Nối trạm (bước 12 tới 15 của phần A) và ghép project (bước 18).
 
 → Mở được bảng, năm cột đều trống.
 
@@ -318,11 +335,56 @@ B7. Settings › Trạm, phần **Máy này nhận việc**: chọn **Tự chạ
 
 ## B.1. Hai thẻ và lần nhận
 
-B8. Mở `Sprint 1`. Tạo thẻ thứ nhất: tiêu đề "Thêm hàm nhân", yêu cầu "Thêm hàm `nhan(a, b)` vào `gia.js`, trả về tích của hai số.", điều kiện xong "`test.js` kiểm `nhan(2, 3)` bằng 6", cỡ **S**, cách làm **Agent làm**, người phụ trách An. Chuyển sang **Sẵn sàng**.
+B8. Mở `Sprint 1`. Bấm **+ Thêm việc**, dán thẻ thứ nhất, rồi chuyển sang **Sẵn sàng**.
+
+| Mục | Điền |
+|---|---|
+| Cỡ, cách làm, người phụ trách | **S**, **Agent làm**, An |
+
+Tiêu đề:
+
+```text
+Thêm hàm nhân
+```
+
+Yêu cầu:
+
+```text
+Thêm hàm nhan(a, b) vào gia.js, trả về tích của hai số. Xuất hàm này cùng chỗ với hàm tong.
+```
+
+Điều kiện xong:
+
+```text
+test.js kiểm nhan(2, 3) bằng 6
+```
 
 → Thẻ ở cột "Sẵn sàng".
 
-B9. Tạo thẻ thứ hai: tiêu đề "Thêm giảm giá", yêu cầu "Thêm hàm `giamGia(gia, phanTram)` vào `gia.js`. Phần trăm ngoài khoảng 0 tới 100 thì báo lỗi. Tạo `README.md` ghi cách dùng ba hàm.", hai điều kiện xong "`test.js` kiểm một giá trị đúng và hai giá trị ngoài khoảng" và "`README.md` có ví dụ cho từng hàm", cỡ **M**, còn lại như thẻ thứ nhất. Chuyển sang **Sẵn sàng**.
+B9. Làm như trên với thẻ thứ hai.
+
+| Mục | Điền |
+|---|---|
+| Cỡ, cách làm, người phụ trách | **M**, **Agent làm**, An |
+
+Tiêu đề:
+
+```text
+Thêm giảm giá
+```
+
+Yêu cầu:
+
+```text
+Thêm hàm giamGia(gia, phanTram) vào gia.js, trả về giá sau khi giảm. Phần trăm ngoài khoảng 0 tới 100 thì báo lỗi. Tạo README.md ghi cách dùng từng hàm có trong gia.js.
+```
+
+Điều kiện xong:
+
+```text
+test.js kiểm một giá trị đúng và hai giá trị ngoài khoảng
+README.md có ví dụ cho từng hàm
+```
 
 → Hai thẻ ở cột "Sẵn sàng", thẻ S ở trên. **Chưa có gì chạy**, vì chưa ai nhận.
 
@@ -434,15 +496,19 @@ C1. Cả hai: máy Windows 10 trở lên, cùng một mạng nội bộ. Mạng 
 
 → Hai máy cùng mạng.
 
-C2. An lấy hai file cài ở trang Actions của repo này, **cùng một commit** của `int/p3-board`: `nsis-installer` (app; người có quyền chạy workflow `e2e` bằng tay, bật ô `nsis`) và `aidev-station-win32-x64` (trạm; có sẵn ở lượt `ci`). Gửi file cài app cho Bình.
+C2. Hai file cài được chuẩn bị sẵn, làm từ cùng một commit của `int/p3-board`, kèm mã SHA-256 của từng file: bản cài app và bản cài trạm `aidev-station-win32-x64.zip`. An chép cả hai vào thư mục Downloads; Bình chỉ cần bản cài app. Trước khi mở, mỗi người so mã của file mình có:
 
-→ File tải về là file nén; giải nén một lần thì ra file cài. Với trạm, file bên trong cũng tên `aidev-station-win32-x64.zip`: dùng file bên trong cho C5.
+```powershell
+Get-FileHash "$HOME\Downloads\*" -Include *.exe, *.zip | Format-List
+```
 
-C3. Cả hai cài app rồi mở lên. Windows có thể hỏi vì app chưa ký tên; chỉ đồng ý khi đúng là file An vừa gửi.
+→ Mã của từng file giống hệt mã được giao. Khác một ký tự thì dừng, không cài, và báo lại.
+
+C3. Cả hai cài app rồi mở lên. Windows có thể hỏi vì app chưa ký tên; chỉ đồng ý khi mã ở C2 đã khớp.
 
 → App mở được trên cả hai máy.
 
-C4. Cả hai chép về cùng repo thử của phần B. Bình đăng nhập Claude và GitHub trên máy mình như B3 và B5. Hai người dùng hai tài khoản GitHub thì An mời Bình vào repo đó trước.
+C4. Cả hai chép về cùng repo thử của phần B. Bình đăng nhập Claude và GitHub trên máy mình như B1 và B5. Hai người dùng hai tài khoản GitHub thì An mời Bình vào repo đó trước.
 
 → Bình `git push` được vào repo thử; Settings › Agent ở máy Bình hiện Claude đã đăng nhập.
 
