@@ -13,7 +13,7 @@ Bản cài có sẵn mọi thứ cần để chạy, máy không phải cài Nod
 1. Mở PowerShell bằng **Run as administrator**, vẫn là tài khoản bạn dùng hằng ngày, rồi giải nén vào `C:\Program Files`:
 
    ```powershell
-   Expand-Archive "$HOME\Downloads\aidev-station-win32-x64.zip" -DestinationPath $env:ProgramFiles
+   Expand-Archive "$HOME\Downloads\aidev-station-win32-x64.zip" -DestinationPath $env:ProgramFiles -Force
    cd "$env:ProgramFiles\aidev-station-win32-x64"
    ```
 

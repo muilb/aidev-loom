@@ -77,6 +77,17 @@ async function runByHand(): Promise<void> {
   run('restore', 'Đã khôi phục', 'restore', newest);
 }
 
+/** Chạy đúng dòng lệnh giải nén mà hướng dẫn bảo chép, với `Program Files` là `programs`. */
+function unpackByGuide(shell: string, programs: string): void {
+  const command = /^ *(Expand-Archive .+)$/m.exec(fs.readFileSync(path.join(import.meta.dirname, '../install/HUONG-DAN.md'), 'utf8'))?.[1];
+  if (command === undefined) throw new Error('bản cài trạm: hướng dẫn không còn lệnh Expand-Archive');
+  const downloads = path.join(os.homedir(), 'Downloads');
+  fs.mkdirSync(downloads, { recursive: true });
+  fs.copyFileSync(ARCHIVE, path.join(downloads, path.basename(ARCHIVE)));
+  // PowerShell 7 của máy build để lại `PSModulePath` mà bản 5.1 không dùng được; cửa sổ người dùng tự mở thì không có.
+  execFileSync(shell, ['-NoProfile', '-Command', `$ErrorActionPreference = 'Stop'; ${command}`], { stdio: 'inherit', env: { ...process.env, ProgramFiles: programs, PSModulePath: undefined } });
+}
+
 async function runByTaskScheduler(): Promise<void> {
   const shell = path.join(SYSTEM_ROOT, 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
   const icacls = (...args: string[]) => execFileSync(path.join(SYSTEM_ROOT, 'System32', 'icacls.exe'), args, { stdio: 'ignore' });
@@ -86,8 +97,12 @@ async function runByTaskScheduler(): Promise<void> {
   const task = (...args: string[]) => execFileSync(shell, ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', path.join(home, 'install-task.ps1'), '-TaskName', name, ...args], { stdio: 'inherit' });
   let registered = false;
   try {
-    unpack(programs);
     const program = path.join(home, 'node.exe');
+    const app = path.join(home, 'app', 'station.mjs');
+    unpackByGuide(shell, programs);
+    fs.writeFileSync(app, 'bản cũ');
+    unpackByGuide(shell, programs);
+    check(fs.existsSync(program) && fs.statSync(app).size > 1000, 'lệnh giải nén trong hướng dẫn, cài đè bản cũ');
     icacls(program, '/grant', '*S-1-5-32-545:M');
     const refused = spawnSync(shell, ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', path.join(home, 'install-task.ps1'), '-TaskName', name, '-Data', data], { encoding: 'utf8' });
     check(refused.status !== 0 && refused.stderr.replace(/\s+/g, '').includes('Taikhoankhac'), 'quyền thư mục chương trình không đúng thì không đăng ký', `${refused.stdout}${refused.stderr}`);
