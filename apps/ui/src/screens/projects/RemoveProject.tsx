@@ -1,8 +1,10 @@
 // Gỡ project khỏi app (F12 R3): không xoá repo / worktree; hỏi lại trước khi gỡ, báo khi còn thay đổi chưa lưu ở cửa sổ này
-// hoặc ở cửa sổ riêng của project (R25).
+// hoặc ở cửa sổ riêng của project (R25). Engine từ chối gỡ → lý do hiện ngay trong hộp, hộp vẫn mở (T-12-58);
+// riêng `audit_unavailable` thì khung app tự mở Settings › Bảo mật (`useAuditKey`).
 import type { Project } from '@aidev/contracts';
 import { useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { toApiError } from '../../engine/transport.ts';
 import { useShell } from '../../shell/context.tsx';
 import { useDraftsIn, useDraftStore } from '../../shell/drafts.ts';
 import { useOwnWindowDrafts } from '../../shell/window-bridge.ts';
@@ -26,8 +28,13 @@ export function RemoveProject({ project, onRemoved }: { project: Project; onRemo
         // Đã qua chỗ khác lúc đang gỡ → không kéo người dùng về.
         if (box.current) onRemoved();
       },
-      () => undefined,
+      () => undefined, // lý do hiện trong hộp qua `remove.error`
     );
+  const cancel = () => {
+    remove.reset();
+    setConfirming(false);
+  };
+  const code = remove.isError ? toApiError(remove.error).code : null;
   if (!confirming)
     return (
       <Card
@@ -50,10 +57,15 @@ export function RemoveProject({ project, onRemoved }: { project: Project; onRemo
           {t('projects.remove.unsavedInWindow')}
         </p>
       )}
+      {code && (
+        <p className="pj-error" role="alert">
+          {code === 'not_found' ? t('projects.remove.gone') : t('projects.remove.failed', { code })}
+        </p>
+      )}
       <button type="button" className="sh-btn pj-danger" disabled={remove.isPending} onClick={() => void confirm()}>
         {t('projects.remove.yes')}
       </button>
-      <button type="button" className="sh-btn" autoFocus onClick={() => setConfirming(false)}>
+      <button type="button" className="sh-btn" autoFocus onClick={cancel}>
         {t('projects.cancel')}
       </button>
     </div>

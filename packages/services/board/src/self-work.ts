@@ -1,15 +1,16 @@
 // Việc tự làm (F17 R19): máy giữ thẻ mà không tạo session, người phụ trách tự dán link PR. Lần giữ ghi ở `board_link`, khoá theo mã
 // giữ trạm cấp (INV-24). Thẻ dùng agent đi tiếp ở `start.ts`.
 import { ApiFailure, type ApiInput, apiError } from '@aidev/contracts';
-import { claimed, linkedStation, type Send } from './edits.ts';
+import { boardFail } from '@aidev/service-station-link';
+import type { Claims } from './claim.ts';
+import { linkedStation, type Send } from './edits.ts';
 import type { ClaimLink, Links } from './links.ts';
 import type { Mirror } from './mirror.ts';
 import type { BoardDeps, BoardServices } from './ports.ts';
-import { boardFail } from './problems.ts';
-import type { StartAgent } from './start.ts';
+import type { StartAgent, Starter } from './start.ts';
 import type { Track } from './track.ts';
 
-export function createSelfWork({ events }: BoardServices, deps: BoardDeps, links: Links, mirror: Mirror, send: Send, startAgent: StartAgent, track: Track) {
+export function createSelfWork({ events }: BoardServices, deps: BoardDeps, links: Links, mirror: Mirror, send: Send, claims: Claims, startAgent: StartAgent, track: Track) {
   /** Gửi bằng mã giữ. Mã hết hiệu lực (người khác đã trả lại thẻ, R26) → máy này thôi giữ, rồi báo lỗi như thường. */
   async function withClaim(link: ClaimLink, call: () => Promise<unknown>): Promise<void> {
     events.assertWritable();
@@ -20,7 +21,8 @@ export function createSelfWork({ events }: BoardServices, deps: BoardDeps, links
   }
 
   return {
-    async start(input: ApiInput<'board.card.start'>): Promise<{ sessionId: string | null }> {
+    /** `by`: người dùng bấm, hay máy tự lấy thẻ (F13 R2). */
+    async start(input: ApiInput<'board.card.start'>, by: Starter = 'user'): Promise<{ sessionId: string | null }> {
       const { projectId, cardId, expectedRev } = input;
       linkedStation(deps, projectId);
       const b = await mirror.board(projectId);
@@ -28,12 +30,12 @@ export function createSelfWork({ events }: BoardServices, deps: BoardDeps, links
       if (!b || !found) throw new ApiFailure(apiError('not_found', 'Không có thẻ', { reason: 'card_not_found' }));
       // Cách làm có thể vừa đổi: chỉ giữ thẻ khi đang thấy đúng bản người dùng bấm.
       if (found.card.rev !== expectedRev) throw boardFail('conflict', 'card_changed');
-      if (found.card.mode === 'agent') return startAgent(input, found, b);
-      events.assertWritable();
-      const token = claimed(await send('card.claim', { cardId, expectedRev }));
+      if (found.card.mode === 'agent') return startAgent(input, found, b, by);
+      const { token, settle } = await claims.take(input, null);
       events.transact((emit) => {
         links.open({ token, projectId, cardId });
-        emit({ type: 'board_card_claimed', actor: 'user', payload: { projectId, cardId, sessionId: null } });
+        settle();
+        emit({ type: 'board_card_claimed', actor: by, payload: { projectId, cardId, sessionId: null } });
       });
       return { sessionId: null };
     },

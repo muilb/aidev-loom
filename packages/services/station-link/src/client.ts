@@ -30,6 +30,13 @@ export class StationFailure extends Error {
   }
 }
 
+/** Kết nối giữ sẵn đã đứt từ trước, thường vì trạm vừa khởi động lại. */
+class StaleConnection extends StationFailure {
+  constructor() {
+    super({ kind: 'unreachable' });
+  }
+}
+
 export interface StationClientOptions {
   address: string;
   cert: PinnedCert;
@@ -43,6 +50,8 @@ interface Send {
   body?: unknown;
   /** `false` = không gửi kèm khoá máy (`hello`, `join`). */
   auth?: boolean;
+  /** `false` = gửi hai lần thì sai, nên không tự gửi lại: mã mời chỉ dùng được một lần. */
+  resend?: boolean;
   signal?: AbortSignal | undefined;
 }
 
@@ -81,7 +90,7 @@ export class StationClient {
   }
 
   join(input: OutgoingJoin): Promise<JoinOutput> {
-    return this.checkedJson({ path: STATION_PATHS.join, body: input, auth: false }, JoinOutputSchema);
+    return this.checkedJson({ path: STATION_PATHS.join, body: input, auth: false, resend: false }, JoinOutputSchema);
   }
 
   projects(): Promise<StationProject[]> {
@@ -135,7 +144,20 @@ export class StationClient {
     throw new StationFailure({ kind: 'refused', error: refusal.error });
   }
 
-  private open({ path, body, auth = true, signal }: Send): Promise<Reply> {
+  /** Gửi lại một lần, trên kết nối mới, khi kết nối giữ sẵn đã đứt. Trạm có thể vừa được cập nhật nên so lại phiên bản trước (R33). */
+  private async open(send: Send): Promise<Reply> {
+    try {
+      return await this.attempt(send);
+    } catch (err) {
+      if (!(err instanceof StaleConnection) || send.resend === false) throw err;
+      // Các kết nối rảnh khác mở cùng thời nên cũng không còn tin được.
+      for (const socket of Object.values(this.agent.freeSockets).flat()) socket?.destroy();
+      if (send.path !== STATION_PATHS.hello) await this.hello();
+      return this.attempt(send);
+    }
+  }
+
+  private attempt({ path, body, auth = true, signal }: Send): Promise<Reply> {
     const key = auth ? this.opts.deviceKey() : null;
     if (auth && key === null) return Promise.reject(new StationFailure({ kind: 'refused', error: { code: 'unauthorized' } }));
     const headers = {
@@ -148,10 +170,11 @@ export class StationClient {
         ...stationHost(this.opts.address), path, headers, agent: this.agent, timeout: IDLE_MS, method: body === undefined ? 'GET' : 'POST', signal,
       }, resolve);
       req.on('timeout', () => req.destroy(new Error('timeout')));
-      req.on('error', () => {
+      req.on('error', (err: { code?: string }) => {
         this.checked = null;
         // Node ghi lý do ở đây khi bước kiểm chứng chỉ không đạt.
         const badCert = Boolean((req.socket as TLSSocket | null)?.authorizationError);
+        if (req.reusedSocket && err.code === 'ECONNRESET') return reject(new StaleConnection());
         reject(new StationFailure({ kind: badCert ? 'cert_changed' : 'unreachable' }));
       });
       req.end(body === undefined ? undefined : JSON.stringify(body));
