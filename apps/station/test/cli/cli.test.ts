@@ -1,11 +1,15 @@
 // Dòng lệnh của người giữ trạm (plan F17 §7): đi trọn một lượt từ tạo trạm tới thu hồi khoá, trên đĩa và cổng thật.
 import fs from 'node:fs';
+import net from 'node:net';
 import path from 'node:path';
-import { JoinOutputSchema, STATION_PATHS } from '@aidev/contracts';
+import tls from 'node:tls';
+import { JoinOutputSchema, STATION_PATHS, STATION_PROTOCOL_HEADER } from '@aidev/contracts';
+import { newId } from '@aidev/station-board/testing';
+import { readEpoch } from '@aidev/station-board';
 import { afterEach, expect, it } from 'vitest';
 import { runCli } from '../../src/cli/run.ts';
 import { openHome } from '../../src/setup/home.ts';
-import { callStation } from '../http/client.ts';
+import { VERSION, callStation } from '../http/client.ts';
 import { openToEveryone, tempPath } from '../setup/temp.ts';
 
 /** Đúng như app hiện: 16 nhóm bốn ký tự, cách nhau một dấu cách. */
@@ -59,6 +63,36 @@ it('tạo trạm, mời, chạy, vào trạm, xem máy, thu hồi, tạo lại c
   expect([renewed.code, now === shown(cert.fingerprint)]).toEqual([0, false]);
   expect((await run('cert', 'show')).text).toContain(`Dấu nhận dạng: ${now}`);
 });
+
+it('dừng trạm đúng lúc một app đang nối lại để nghe → trạm vẫn tắt ngay', async () => {
+  const dir = tempPath();
+  const { run } = cli(dir);
+  await run('init', '--host', '127.0.0.1', '--port', '0');
+  const code = /: ([0-9A-Z]{26})$/m.exec((await run('invite', 'An')).text)?.[1];
+  const home = openHome(dir, Date.now());
+  const epoch = readEpoch(home.db);
+  home.db.close();
+  const server = cli(dir);
+  const running = server.run('start');
+  await expect.poll(() => server.lines.length).toBe(3);
+  const port = Number(/:(\d+)$/.exec(server.lines[1] ?? '')?.[1]);
+  const call = (path: string, body: unknown, key?: string) =>
+    callStation(port, { pinned: home.cert, path, method: 'POST', body: JSON.stringify(body), headers: { ...VERSION, ...(key && { authorization: `Bearer ${key}` }) } });
+  const { deviceKey } = JoinOutputSchema.parse((await call(STATION_PATHS.join, { code, deviceName: 'Máy bàn' })).json);
+  const wire = net.connect(port, '127.0.0.1').on('error', () => undefined);
+  await new Promise((ready) => wire.once('connect', ready));
+  // Trạm trả lời kết nối này thì đã nhận `wire`, vì `wire` tới trước.
+  const made = await call(STATION_PATHS.commands, { commandId: newId(Date.now()), name: 'project.create', input: { key: 'WS', name: 'web-shop', repoUrl: null } }, deviceKey);
+  const { createdId } = made.json as { createdId: string };
+  server.stop.abort();
+  const app = tls.connect({ socket: wire, ca: home.cert.certPem, checkServerIdentity: () => undefined }).on('error', () => undefined);
+  app.write(`GET ${STATION_PATHS.changes(createdId, epoch, 0)} HTTP/1.1\r\nhost: tram\r\nauthorization: Bearer ${deviceKey}\r\n${STATION_PROTOCOL_HEADER}: ${VERSION[STATION_PROTOCOL_HEADER]}\r\n\r\n`);
+  try {
+    expect((await running).code).toBe(0);
+  } finally {
+    app.destroy();
+  }
+}, 5000);
 
 it('`status` biết trạm đang chạy hay không', async () => {
   const dir = tempPath();
