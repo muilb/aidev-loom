@@ -8,7 +8,7 @@ import { visibleName } from '../sessions/common/visibleText.ts';
 import { dayKey } from '../audit/usage-model.ts';
 import { SprintFields } from './SprintFields.tsx';
 import { canGoBack, invalidSprint, placeCards, suggestSprint, unfinishedCards } from './sprint-model.ts';
-import { useSprintCommand } from './useSprintCommand.ts';
+import { useBoardCommand } from './useBoardCommand.ts';
 
 function CardPlace({ card, code, back, onChange }: { card: Card; code: string; back: boolean; onChange(back: boolean): void }) {
   const { t } = useTranslation('f17');
@@ -34,7 +34,7 @@ export function CloseSprintDialog({ projectId, board, sprint, onClose }: { proje
   const [back, setBack] = useState<ReadonlySet<string>>(new Set());
   const [wantNext, setWantNext] = useState(false);
   const [draft, setDraft] = useState(() => suggestSprint(sprint, dayKey(new Date())));
-  const { run, pending, error } = useSprintCommand('board.sprint.close', projectId, onClose);
+  const { run, pending, error } = useBoardCommand('board.sprint.close', projectId, onClose);
   const cards = unfinishedCards(board.cards, sprint.id);
   const places = placeCards(cards, back);
   const mustOpen = places.toNext.length > 0;

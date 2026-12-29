@@ -8,12 +8,12 @@ import { dayKey } from '../audit/usage-model.ts';
 import { sortSprints } from './model.ts';
 import { SprintFields } from './SprintFields.tsx';
 import { invalidSprint, suggestSprint } from './sprint-model.ts';
-import { useSprintCommand } from './useSprintCommand.ts';
+import { useBoardCommand } from './useBoardCommand.ts';
 
 export function OpenSprintDialog({ projectId, board, onClose }: { projectId: string; board: BoardSnapshot; onClose(): void }) {
   const { t } = useTranslation('f17');
   const [draft, setDraft] = useState(() => suggestSprint(sortSprints(board.sprints)[0], dayKey(new Date())));
-  const { run, pending, error } = useSprintCommand('board.sprint.open', projectId, onClose);
+  const { run, pending, error } = useBoardCommand('board.sprint.open', projectId, onClose);
   return (
     <Dialog.Root open onOpenChange={(open) => !open && onClose()}>
       <DialogFrame

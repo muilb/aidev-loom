@@ -1,0 +1,27 @@
+// Lệnh ghi của bảng (F17 §6; T-17-21, T-17-23): xong hay bị từ chối đều đọc lại bảng và thẻ, vì chúng có thể vừa đổi ở nơi khác (R28).
+import type { ApiInput, ApiOutput } from '@aidev/contracts';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useTranslation } from 'react-i18next';
+import { useEngine } from '../../engine/EngineProvider.tsx';
+import { toApiError } from '../../engine/transport.ts';
+
+type CommandName =
+  | 'board.sprint.open' | 'board.sprint.close'
+  | 'board.card.start' | 'board.card.release' | 'board.card.setPrLink' | 'board.card.review' | 'board.card.comment';
+
+const KNOWN = ['card_changed', 'card_claimed', 'claim_expired', 'transition_not_allowed', 'station_offline', 'sprint_already_open', 'sprint_cards'] as const;
+
+export function useBoardCommand<K extends CommandName>(name: K, projectId: string, onDone?: () => void) {
+  const { t } = useTranslation('f17');
+  const engine = useEngine();
+  const qc = useQueryClient();
+  const command = useMutation<ApiOutput<K>, unknown, ApiInput<K>>({
+    mutationFn: (input) => engine.call(name, input),
+    onSuccess: () => onDone?.(),
+    onSettled: () => Promise.all([qc.invalidateQueries({ queryKey: ['board.get', { projectId }] }), qc.invalidateQueries({ queryKey: ['board.card', { projectId }] })]),
+  });
+  const refused = command.isError ? toApiError(command.error) : null;
+  const known = KNOWN.find((r) => r === refused?.reason);
+  const error = known ? t(`refused.${known}`) : t('refused.other', { code: refused?.reason ?? refused?.code });
+  return { run: command.mutate, pending: command.isPending, error: refused ? error : undefined };
+}

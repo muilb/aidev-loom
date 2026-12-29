@@ -136,10 +136,7 @@
     "nameError": "Nhập tên, tối đa {{max}} ký tự.",
     "goalError": "Tối đa {{max}} ký tự.",
     "dateError": "Chọn ngày.",
-    "orderError": "Ngày kết thúc phải từ ngày bắt đầu trở đi.",
-    "alreadyOpen": "Project này vừa có sprint khác được mở. Đóng sprint đó trước.",
-    "cardsChanged": "Thẻ của sprint vừa đổi ở nơi khác. Xem lại danh sách rồi đóng.",
-    "failed": "Không thực hiện được ({{code}})."
+    "orderError": "Ngày kết thúc phải từ ngày bắt đầu trở đi."
   },
   "band": {
     "offline": "Đang mất kết nối tới trạm.",
@@ -151,5 +148,38 @@
     "revoked": "Máy này đã bị thu hồi quyền vào trạm. Xin mã mời mới để nối lại.",
     "readOnly": "Bảng chỉ xem.",
     "synced": "Bảng chỉ xem, cập nhật lúc {{time}}."
+  },
+  "refused": {
+    "sprint_already_open": "Project này vừa có sprint khác được mở. Đóng sprint đó trước.",
+    "sprint_cards": "Thẻ của sprint vừa đổi ở nơi khác. Xem lại danh sách rồi đóng.",
+    "card_changed": "Thẻ vừa được sửa ở nơi khác. Xem lại bản mới rồi làm lại.",
+    "card_claimed": "Một máy khác đang giữ thẻ này.",
+    "claim_expired": "Máy này không còn giữ thẻ. Xem lại thẻ rồi bắt đầu lại nếu cần.",
+    "transition_not_allowed": "Trạm không cho chuyển thẻ này. Thẻ có thể vừa đổi ở nơi khác.",
+    "station_offline": "Đang mất kết nối tới trạm, chưa gửi được.",
+    "other": "Không thực hiện được ({{code}})."
+  },
+  "action": {
+    "start": "Bắt đầu",
+    "release": "Trả lại",
+    "done": "Xác nhận xong",
+    "rework": "Cần sửa",
+    "cancel": "Để sau",
+    "reasonError": "Tối đa {{max}} ký tự.",
+    "prLink": "Link PR",
+    "prHintSelf": "Tạo PR xong thì dán link vào đây để thẻ sang \"Chờ review\".",
+    "prHintAgent": "Máy này chưa tự tạo được PR. Tạo PR bằng tay rồi dán link vào đây.",
+    "prError": "Nhập link http hoặc https, không kèm tên hay mật khẩu.",
+    "toReview": "Chuyển sang \"Chờ review\"",
+    "waitsForOther": "Bạn phụ trách thẻ này nên cần thành viên khác xác nhận xong.",
+    "releaseTitle": "Trả lại {{card}}?",
+    "releaseHint": "Thẻ về \"Sẵn sàng\".",
+    "releaseHintClaimed": "Thẻ về \"Sẵn sàng\" và máy đang làm mất quyền giữ thẻ. Session đang chạy trên máy đó không tự dừng.",
+    "releaseReason": "Lý do trả lại",
+    "reworkTitle": "{{card}} cần sửa",
+    "reworkHint": "Phần cần sửa được thêm vào yêu cầu. Thẻ về \"Sẵn sàng\", lần làm sau dùng PR mới.",
+    "reworkReason": "Phần cần sửa",
+    "doneTitle": "Xác nhận {{card}} đã xong?",
+    "doneHint": "Bấm khi bạn đã xem PR và từng điều kiện xong. Thẻ đã xong thì không mở lại được."
   }
 }
