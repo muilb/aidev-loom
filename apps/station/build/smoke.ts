@@ -16,6 +16,9 @@ const data = path.join(temp, 'dữ liệu');
 // Không để lọt `node` của máy build.
 const env = { ...process.env, PATH: WINDOWS ? path.join(SYSTEM_ROOT, 'System32') : '/usr/bin:/bin', Path: undefined, NODE_OPTIONS: undefined };
 
+/** Đặt thư mục làm việc thay cho `-C`: `tar.exe` của Windows không đọc được đường dẫn có dấu ở tham số. */
+const unpack = (dir: string): void => void execFileSync(TAR, ['-xf', ARCHIVE], { cwd: dir });
+
 function check(ok: boolean, what: string, detail = ''): void {
   if (!ok) throw new Error(`bản cài trạm: ${what}\n${detail}`);
   console.log(`đạt: ${what}`);
@@ -78,7 +81,7 @@ async function runByTaskScheduler(): Promise<void> {
   const task = (...args: string[]) => execFileSync(shell, ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', path.join(home, 'install-task.ps1'), '-TaskName', name, ...args], { stdio: 'inherit' });
   let registered = false;
   try {
-    execFileSync(TAR, ['-xf', ARCHIVE, '-C', programs]);
+    unpack(programs);
     const program = path.join(home, 'node.exe');
     icacls(program, '/grant', '*S-1-5-32-545:M');
     const refused = spawnSync(shell, ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', path.join(home, 'install-task.ps1'), '-TaskName', name, '-Data', data], { encoding: 'utf8' });
@@ -97,7 +100,7 @@ async function runByTaskScheduler(): Promise<void> {
 }
 
 try {
-  execFileSync(TAR, ['-xf', ARCHIVE, '-C', temp]);
+  unpack(temp);
   run('init', 'Đã tạo trạm', 'init', '--host', '127.0.0.1', '--port', String(await freePort()));
   await runByHand();
   if (WINDOWS && process.env['CI'] !== undefined) await runByTaskScheduler();
