@@ -113,7 +113,11 @@ const IdOutputSchema = z.strictObject({ id: IdSchema });
 export const boardQueries = {
   'board.status': endpoint(EmptyInputSchema, BoardStatusSchema),
   'board.projects': endpoint(ProjectRefSchema, BoardProjectsOutputSchema),
-  'board.get': endpoint(ProjectRefSchema, BoardGetOutputSchema),
+  /**
+   * `opened`: `true` = người dùng vừa mở bảng này, nên nó được ưu tiên nghe trực tiếp; `false` = màn hình đang mở hỏi lại, ví dụ sau tin
+   * `changed` (R24). Vắng = màn hình chưa nói, engine tự đoán.
+   */
+  'board.get': endpoint(ProjectRefSchema.extend({ opened: z.boolean().optional() }), BoardGetOutputSchema),
   'board.card': endpoint(z.strictObject(card), BoardCardOutputSchema),
   /** Các thẻ của tôi đang chờ nhận hoặc cần nhận lại (R10). */
   'board.acceptPreview': endpoint(ProjectRefSchema, z.strictObject({ items: z.array(AcceptPreviewItemSchema).max(ACCEPT_MAX) })),

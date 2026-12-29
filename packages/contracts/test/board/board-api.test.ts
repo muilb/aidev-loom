@@ -110,6 +110,12 @@ it('R23b: màn nhận nói được vì sao làm lại từ base; vắng thì đ
   expect([accept({}), accept({ fromBaseReason: 'commit_lost' })]).toEqual([true, false]);
 });
 
+it('R24: board.get phân biệt vừa mở bảng với hỏi lại; vắng thì để vắng, không thành một trong hai', () => {
+  const get = (o: object) => ENGINE_QUERIES['board.get'].input.safeParse({ projectId: id(11), ...o });
+  expect([get({}), get({ opened: true }), get({ opened: false })].map((r) => r.data)).toEqual([{ projectId: id(11) }, { projectId: id(11), opened: true }, { projectId: id(11), opened: false }]);
+  expect([get({ opened: 'có' }).success, get({ khac: true }).success]).toEqual([false, false]);
+});
+
 it('topic board dùng schema riêng', () => {
   expect(TopicSchema.safeParse('board').success).toBe(true);
   const changed = (o: object) => topicEventSchema('board').parse({ type: 'changed', projectId: id(11), ...o });
