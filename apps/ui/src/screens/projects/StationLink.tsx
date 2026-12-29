@@ -9,6 +9,7 @@ import { DialogFrame } from '../../components/DialogFrame.tsx';
 import { useEngine } from '../../engine/EngineProvider.tsx';
 import { useShell } from '../../shell/context.tsx';
 import { useBoardEvents, useBoardStatus } from '../board/useBoard.ts';
+import { visibleName } from '../sessions/common/visibleText.ts';
 import { useStationCommand, useStationError } from '../settings/useStation.ts';
 import { Card, Field } from './Card.tsx';
 
@@ -31,14 +32,14 @@ function Linked({ projectId, target, online }: { projectId: string; target: Stat
         setOpen(next);
       }}
     >
-      <p>{t('link.linked', { name: target.name, key: target.key })}</p>
+      <p>{t('link.linked', { name: visibleName(target.name), key: target.key })}</p>
       <Dialog.Trigger asChild>
         <button type="button" className="sh-btn" disabled={!online}>
           {t('link.unlink')}
         </button>
       </Dialog.Trigger>
       <DialogFrame
-        title={t('link.unlinkTitle', { name: target.name })}
+        title={t('link.unlinkTitle', { name: visibleName(target.name) })}
         description={t('link.unlinkText')}
         cancel={t('station.leave.cancel')}
         submit={t('link.unlink')}
@@ -86,7 +87,7 @@ function LinkForm({ project, data, online }: { project: Project; data: StationPr
           {choice === '' && <option value="">{t('link.choose')}</option>}
           {data.items.map((p) => (
             <option key={p.id} value={p.id}>
-              {t('link.option', { name: p.name, key: p.key })}
+              {t('link.option', { name: visibleName(p.name), key: p.key })}
             </option>
           ))}
           <option value={NEW}>{t('link.create')}</option>
