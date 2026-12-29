@@ -401,6 +401,9 @@ importers:
       '@aidev/service-audit':
         specifier: workspace:*
         version: link:../services/audit
+      '@aidev/service-board':
+        specifier: workspace:*
+        version: link:../services/board
       '@aidev/service-config':
         specifier: workspace:*
         version: link:../services/config
