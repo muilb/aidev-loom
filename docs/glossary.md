@@ -350,6 +350,14 @@ Tab Checks của màn Projects (F12 R23, F08 R1b, R7; T-12-31). Chuỗi JA theo 
 | setup (command) / run | Chuẩn bị / Chạy | 準備 / 実行 | `setup`, `run` của một check |
 | retry if flaky | chạy lại nếu chập chờn | 不安定な場合は再実行 | `retry_on_flaky` |
 | not run together (exclusive group) | không chạy cùng lúc với check khác trong nhóm | グループの他のチェックと同時に実行しない | `exclusive` |
+| repo has no checks.yaml | Repo chưa có checks.yaml | リポジトリに checks.yaml がありません | F08 R12, Phase 3 |
+| propose from repo | Đề xuất từ repo | リポジトリから提案 | F08 R12 |
+| commands to run / source | Lệnh sẽ chạy / Nguồn | 実行するコマンド / 検出元 | bảng cạnh YAML (F08 R14); nguồn của lệnh tự sửa: "bạn sửa" / 手動編集 |
+| trial run | Chạy thử | 試し実行 | chạy bản nháp sau khi xác nhận (F08 R15); khác Self-test |
+| these commands will run on your machine | Các lệnh này sẽ chạy trên máy bạn | これらのコマンドはこのマシンで実行されます | hộp xác nhận của Chạy thử |
+| save to repo folder / copy | Lưu vào thư mục repo / Sao chép | リポジトリのフォルダーに保存 / コピー | F08 R16 |
+| file already exists | Đã có file này, app không ghi đè | このファイルは既に存在するため、上書きしません | `conflict` của `project.writeChecksDraft` |
+| open Checks tab | Mở tab Checks | 「チェック」タブを開く | liên kết ở hộp thoại Session mới (F02 R7) |
 
 Tab Agent của màn Projects (F12 R6b, R6c, R19; T-12-29). **JA: Cần Owner duyệt.**
 

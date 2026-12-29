@@ -1,5 +1,5 @@
 # F08 — Step `check` và `policy`
-Trạng thái: approved (Owner duyệt 2026-12-09; AC-08-07 đổi nhãn Dừng → Huỷ, Owner duyệt 2026-12-10; R1c, §6 thêm lỗi `untrusted_command` → `failed: config_error` kèm diff, Owner chốt 2026-12-18, duyệt khi merge PR #282; §6 thêm `ctx.checks.prepare` (định nghĩa check đọc ở commit cấu hình qua engine), Owner chốt 2026-12-18, duyệt khi merge PR #287; §6 thêm `ctx.checks.policy` (`PolicyPort` của contracts, không đổi hành vi; T-08-18), duyệt khi merge PR #611; §4.3 (R12–R16), AC-08-12 đến AC-08-18 và dòng Theo phase (đề xuất `checks.yaml` từ repo): **bản nháp, chờ Owner duyệt**)   Phase: 2   Liên quan: 02 §6, §8, INV-06, INV-07, INV-08, spike S6
+Trạng thái: approved (Owner duyệt 2026-12-09; AC-08-07 đổi nhãn Dừng → Huỷ, Owner duyệt 2026-12-10; R1c, §6 thêm lỗi `untrusted_command` → `failed: config_error` kèm diff, Owner chốt 2026-12-18, duyệt khi merge PR #282; §6 thêm `ctx.checks.prepare` (định nghĩa check đọc ở commit cấu hình qua engine), Owner chốt 2026-12-18, duyệt khi merge PR #287; §6 thêm `ctx.checks.policy` (`PolicyPort` của contracts, không đổi hành vi; T-08-18), duyệt khi merge PR #611; §4.3 (R12–R16), §5, §6, AC-08-12 đến AC-08-18 và dòng Theo phase (đề xuất `checks.yaml` từ repo, Phase 3), Owner chốt phase 2026-12-25, chốt việc ghi file và chạy thử 2026-12-29 (chat Claude Duet), chờ Owner duyệt câu chữ khi merge PR)   Phase: 2, 3 (xem dòng Theo phase ở §7)   Liên quan: 02 §6, §8, INV-06, INV-07, INV-08, INV-10, INV-21, spike S6
 
 ## 1. Mục tiêu
 Kiểm tra tự động **không thể bị agent làm giả**: check chạy trên cây sạch của commit; policy hậu kiểm diff quyết định có được tạo PR hay không.
@@ -45,35 +45,40 @@ on_fail: { goto: gen, max_attempts: 3, feedback: findings }
 ### 4.3 Đề xuất `checks.yaml` từ repo
 Repo chưa có `.aidev/checks.yaml` thì workflow có bước `check` không tạo được session (R6). Phần này giúp người dùng có file đầu tiên; sau đó file vẫn là file của repo, sửa và duyệt như mọi file khác.
 
-- R12. **Lối vào**: commit cấu hình của project không có `.aidev/checks.yaml` → tab Checks (F12 R23) ghi "Repo chưa có checks.yaml" và nút "Đề xuất từ repo"; lỗi `config_error` của R6 ở hộp thoại Session mới có liên kết mở đúng tab này. Đã có file → không có nút (app không đề xuất ghi đè).
-- R13. **Dò tất định**: chỉ đọc file ở **commit cấu hình** qua git (không đọc cây làm việc), không chạy lệnh nào của repo, không gọi agent, không mạng. Chỉ xét file ở gốc repo. Mỗi dòng đề xuất ghi **nguồn** (file và khoá đã đọc).
+- R12. **Lối vào**: commit cấu hình của project không có `.aidev/checks.yaml` → tab Checks (F12 R23) ghi "Repo chưa có checks.yaml" và có nút "Đề xuất từ repo". Lỗi của R6 ở hộp thoại Session mới có liên kết mở đúng tab này (F02 R7).
+  - Commit cấu hình đã có file → không có nút, kể cả khi file sai schema (app không đề xuất ghi đè).
+  - File đã nằm trong thư mục repo mà chưa có ở commit cấu hình → thay nút bằng các việc còn lại ở R16.
+- R13. **Dò tất định**: chỉ đọc file ở **commit cấu hình** qua git (không đọc cây làm việc), không chạy lệnh nào của repo, không gọi agent, không mạng. Chỉ xét file ở gốc repo. Mỗi lệnh đề xuất là một trong các lệnh viết sẵn dưới đây, không ghép chữ của repo vào lệnh, và ghi **nguồn** (file và khoá đã đọc).
 
   | Thấy ở gốc repo | Đề xuất |
   |---|---|
-  | `package.json` | Trình quản lý gói theo lockfile: `pnpm-lock.yaml` → pnpm, `yarn.lock` → yarn, `package-lock.json` / `npm-shrinkwrap.json` → npm. `setup`: `pnpm install --frozen-lockfile` / `yarn install --frozen-lockfile` (có `.yarnrc.yml` → `--immutable`) / `npm ci`. Script `test` → check `unit`, `lint` → `lint`, `typecheck` → `typecheck`, `build` → `build`. `cache_dirs: [node_modules]`; npm thêm `shared_cache: {npm_config_cache: npm}` |
-  | `composer.json` | `setup`: `composer install --no-interaction`; script `test` → `unit`, `lint` → `lint`; `cache_dirs: [vendor]` |
-  | `pom.xml` | `unit`: `mvn -B test` |
-  | `gradlew.bat` | `unit`: `gradlew.bat test` |
-  | `*.sln` (đúng một file) | `build`: `dotnet build`, `unit`: `dotnet test` |
-  | `pyproject.toml` có bảng `[tool.pytest.ini_options]` | `unit`: `pytest`; có `[tool.ruff]` → `lint`: `ruff check .`; có `poetry.lock` → `setup`: `poetry install`, lệnh chạy qua `poetry run` |
+  | `package.json` | Trình quản lý gói theo lockfile: `pnpm-lock.yaml` → pnpm, `yarn.lock` → yarn, `package-lock.json` / `npm-shrinkwrap.json` → npm. `setup`: `pnpm install --frozen-lockfile` / `yarn install --frozen-lockfile` (có `.yarnrc.yml` → `yarn install --immutable`) / `npm ci`. Script `test` → check `unit` (`pnpm test`), script `lint`, `typecheck`, `build` → check cùng tên (`pnpm run lint`…); yarn và npm tương tự. `cache_dirs: [node_modules]`; npm thêm `shared_cache: {npm_config_cache: npm}` |
+  | `composer.json` | `setup`: `composer install --no-interaction`; script `test` → `unit` (`composer run-script test`), `lint` → `lint` (`composer run-script lint`); `cache_dirs: [vendor]` |
+  | `pom.xml` | `unit`: `mvn -B test`; có `mvnw.cmd` → `.\mvnw.cmd -B test` |
+  | `gradlew.bat` | `unit`: `.\gradlew.bat test` |
+  | `*.sln` hoặc `*.slnx` (đúng một file) | `build`: `dotnet build`, `unit`: `dotnet test` |
+  | `pyproject.toml` | Có bảng `[tool.pytest.ini_options]` → `unit`: `pytest`; có `[tool.ruff]` → `lint`: `ruff check .`. Có `poetry.lock` → `setup`: `poetry install`, lệnh chạy qua `poetry run` |
   | `go.mod` | `unit`: `go test ./...`, `lint`: `go vet ./...` |
   | `Cargo.toml` | `unit`: `cargo test` |
 
-  - `timeout` khởi đầu: `unit` 900, `lint` và `typecheck` 120, `build` 900 (giây).
+  - Script nằm ở gốc repo phải ghi kèm `.\`, vì lệnh check không tìm chương trình trong thư mục hiện tại (02 §6.3).
+  - Mọi check của một hệ có `setup` đều ghi cùng `setup` đó, để chạy riêng một check vẫn đủ gói; `setup` không chạy lại khi lockfile không đổi và `cache_dirs` còn đủ (02 §6.1).
+  - `timeout` khởi đầu: 900 giây cho mọi check, vì giới hạn này tính cho cả `setup`. Người dùng hạ xuống sau khi thấy thời lượng thật ở Chạy thử.
   - Script `test` của `package.json` là câu mặc định của `npm init` (`echo "Error: no test specified" && exit 1`) → không đề xuất `unit`, ghi chú "repo chưa có lệnh test".
-  - `package.json` không có lockfile → `setup: npm install` kèm ghi chú "chưa có lockfile, kết quả cài có thể khác giữa các lần".
-  - Thấy nhiều hệ (ví dụ `pom.xml` và `package.json`) → đề xuất cả hai, tên check thêm tiền tố (`java-unit`, `node-unit`).
+  - `package.json` không có lockfile → `setup: npm install` kèm ghi chú "chưa có lockfile, kết quả cài có thể khác giữa các lần". Có lockfile của nhiều trình quản lý → lấy theo thứ tự pnpm, yarn, npm, kèm ghi chú.
+  - Thấy nhiều hệ (ví dụ `pom.xml` và `package.json`) → đề xuất cả hai, tên check thêm tiền tố của hệ: `node-`, `php-`, `java-`, `dotnet-`, `python-`, `go-`, `rust-` (`java-unit`, `node-unit`). Có cả `pom.xml` và `gradlew.bat` → chỉ lấy `pom.xml`, kèm ghi chú. Nhiều file `.sln` / `.slnx` → không đề xuất cho .NET, ghi chú để người dùng tự chọn.
   - Không nhận ra gì → bản mẫu chỉ có `schema: aidev/checks@1` và một check ví dụ đã chú thích, kèm ghi chú "app chưa nhận ra loại repo này".
   - `cache_dirs` ở đây là nội dung của **file đề xuất**, người dùng thấy và sửa được. App vẫn không có danh sách mặc định ngầm (§8): file không khai báo thì không thư mục nào được giữ lại.
-- R14. **Xem và sửa**: bản đề xuất hiện ở dạng YAML sửa được, cạnh đó là bảng các lệnh sẽ chạy và nguồn của từng lệnh. Mỗi lần sửa, app kiểm theo schema `aidev/checks@1` (02 §6.1); sai → báo đúng dòng, các nút Chạy thử và Lưu tắt.
-- R15. **Chạy thử bản nháp**: nút "Chạy thử" chạy các check của bản nháp theo cách của Self-test (R7: worktree tạm ở commit cấu hình, cây sạch, khoá `exclusive`).
-  - Các lệnh này chưa nằm trong tập đã tin cậy (INV-21), nên trước mỗi lần chạy có hộp xác nhận liệt kê **đủ từng lệnh** `setup` / `run` và câu "các lệnh này sẽ chạy trên máy bạn"; bản nháp đổi sau khi xác nhận → hỏi lại.
-  - Xác nhận này chỉ có hiệu lực cho lần chạy đó: không ghi vào `commandsHash`, không làm project thành "đã tin cậy" cho session.
+- R14. **Xem và sửa**: bản đề xuất hiện ở dạng YAML sửa được, cạnh đó là bảng các lệnh sẽ chạy và nguồn của từng lệnh. Mỗi lần sửa, engine kiểm theo schema `aidev/checks@1` (02 §6.1) và trả lại bảng lệnh; lệnh người dùng tự viết ghi nguồn "bạn sửa". Sai → báo đúng dòng, các nút Chạy thử và Lưu tắt; "Sao chép" vẫn dùng được.
+- R15. **Chạy thử bản nháp** (Owner chốt 2026-12-29): nút "Chạy thử" chạy các check của bản nháp bằng đúng bộ chạy của Self-test (R7): worktree tạm, cây sạch, khoá `exclusive`. Khác Self-test ở hai điểm: worktree ở commit cấu hình (nơi đã dò), và định nghĩa check lấy từ bản nháp.
+  - Các lệnh này chưa nằm trong tập đã tin cậy, nên **mỗi lần** chạy có hộp xác nhận liệt kê **đủ từng lệnh** `setup` / `run` của bản nháp (không rút gọn, ký tự ẩn hiện thành dạng thấy được như F12 R2d) và câu "các lệnh này sẽ chạy trên máy bạn". Đây là ngoại lệ duy nhất của INV-21 (02 §6.3).
+  - Xác nhận chỉ có hiệu lực cho đúng nội dung bản nháp và đúng lần chạy đó: không ghi vào `commandsHash`, không làm project thành "đã tin cậy". Bản nháp đổi sau khi xác nhận → không chạy, hỏi lại.
+  - Chỉ gọi được từ command của UI (INV-10); agent và CLI không có đường này.
   - Kết quả hiện như Self-test: từng check ✓ / ✗, thời lượng, phần cuối output. Lỗi môi trường (exit 2, không tìm thấy executable) ghi rõ là lỗi máy, không phải lỗi của bản nháp.
-- R16. **Đưa vào repo**: app không commit, không stage, không push.
-  - "Lưu vào thư mục repo": ghi `<thư mục project>/.aidev/checks.yaml` (UTF-8, xuống dòng LF). Đã có file ở đó, kể cả file chưa commit → từ chối, không ghi đè.
+- R16. **Đưa vào repo** (Owner chốt 2026-12-29): app chỉ ghi file khi người dùng bấm lưu; không ghi đè, không commit, không stage, không push.
+  - "Lưu vào thư mục repo": ghi `<thư mục project>/.aidev/checks.yaml` (UTF-8, xuống dòng LF), tạo thư mục `.aidev/` nếu chưa có. Đã có file ở đó, kể cả file chưa commit → từ chối, file cũ giữ nguyên. `.aidev` là symlink hoặc junction → từ chối, để không ghi ra ngoài thư mục repo.
   - "Sao chép": đưa nội dung YAML vào clipboard.
-  - Sau khi lưu, màn hình ghi ba việc còn lại của người dùng: commit file, đưa vào branch base của nhóm (PR), rồi bấm "Fetch lại" ở tab Tổng quan. Khi commit cấu hình đã có file, project chuyển "cần tin cậy lại" (F12 R2b) và người dùng tin cậy như thường.
+  - Sau khi lưu, tab Checks ghi ba việc còn lại của người dùng: commit file, đưa vào branch base của nhóm (PR), rồi bấm "Fetch lại" ở tab Tổng quan. Khi commit cấu hình đã có file, project chuyển "cần tin cậy lại" (F12 R2b) và người dùng tin cậy như thường.
   - Muốn thử ngay trước khi file vào base của nhóm: commit vào một branch local rồi tạo session với "base local" (F02 R7).
 
 ## 5. Giao diện
@@ -101,10 +106,14 @@ Repo chưa có `.aidev/checks.yaml` thì workflow có bước `check` không t�
 - `ctx.checks` của bước `check` = `CheckGateway` (`contracts/checks.ts`): `run(req, signal)` (`ChecksRunner`, đã bọc kiểm tin cậy R1c và cache R5) và `prepare(names)` → `{ok: true, defs, cacheDirs, sharedCache}` đọc `checks.yaml` ở commit cấu hình của session (02 §3.9, §6.1; không đọc cây làm việc), `defs` theo đúng thứ tự `with.checks`; file thiếu / sai schema, tên lạ (`check_unknown: <tên>`) → `{ok: false, message}` → bước `failed: config_error`.
 - `ctx.checks` của bước `policy` = `CheckGateway` có `policy` (`PolicyPort`, `contracts/checks.ts`; R8, R11): `snapshotPolicy()` (khe `policy` của snapshot), `lastCheckedSha()` (`checkedSha` của `check` passed cuối, `null` = chưa có), `approvedMemory()` (`memory_commits`: sha → `contentHash`), `diff(from, to)` (`PolicyDiffEntry[]`), `show(sha, path)`, `isAncestor(a, sha)`, `commits(from, to)`; đọc git qua worktree đã ghim của session. Thiếu `policy` → bước `failed: internal_error`.
 - Query `project.checks({projectId})`; command `project.selfTestChecks`.
-- Query `project.proposeChecks({projectId})` → `{yaml, items: [{check, setup?, run, source}], notes: [mã], recognized: [hệ]}` (R13); đã có `checks.yaml` ở commit cấu hình → `conflict`.
-- Command `project.selfTestChecks` thêm `draft?: {yaml, confirmedCommandsHash}` (R15): engine tự tính hash tập lệnh của `yaml`, khác `confirmedCommandsHash` → `conflict` (bản nháp đã đổi sau khi xác nhận), không chạy gì.
-- Command `project.writeChecksDraft({projectId, yaml})` (R16) → `{path}`; `yaml` sai schema → `invalid_input`; file đã có → `conflict`. Chỉ ghi đúng một đường dẫn `.aidev/checks.yaml` dưới gốc repo của project (không nhận đường dẫn từ UI).
-- Event `checks_draft_tested {projectId, commandsHash, results: [{name, status}]}` và `checks_draft_written {projectId, path}`, `actor=user` (F13 R1), để nhật ký có dấu vết lệnh đã chạy ngoài tập tin cậy.
+- Phần đề xuất (§4.3, Phase 3):
+  - `project.checks` trả thêm `inWorkdir: boolean`: thư mục repo đã có `.aidev/checks.yaml` (R12).
+  - Query `project.proposeChecks({projectId})` → `{configSha, yaml, sources: [{check, field: setup | run, file, key?}], notes: [mã], recognized: [hệ]}` (R13). Đã có `checks.yaml` ở commit cấu hình → `conflict`.
+  - Query `project.checkDraft({projectId, yaml})` → `{commands: [{check, field, command}], draftHash, errors: [{line, message}]}` (R14). `draftHash` = SHA-256 của `yaml`; có `errors` thì `commands` rỗng. Không chạy gì.
+  - Command `project.selfTestChecks` thêm `draft?: {yaml, confirmedHash}` (R15). `confirmedHash` là `draftHash` của bản mà hộp xác nhận đã hiện; engine tính lại từ `yaml`, khác → `conflict`, không chạy gì. Không có `draft` → như hiện nay.
+  - Command `project.writeChecksDraft({projectId, yaml})` (R16) → `{path}`. Sai schema → `invalid_input`; file đã có, hoặc `.aidev` là symlink / junction → `conflict`. Chỉ ghi đúng một đường dẫn, không nhận đường dẫn từ UI, và tạo file theo kiểu "chỉ khi chưa có" để không đè file vừa xuất hiện.
+  - Event `checks_draft_tested` `{projectId, configSha, draftHash, results: [{name, status}]}`, `actor=user` (F13 R1): dấu vết của lần chạy ngoài tập đã tin cậy. Không ghi nội dung lệnh hay output.
+- Chia phần khi làm: dò và dựng YAML là hàm thuần, nhận danh sách file và nội dung đọc sẵn, mỗi hệ một bộ dò riêng; đọc git, chạy check và ghi file dùng lại cổng đã có của Self-test và `service-config`. Package cụ thể chốt ở plan.
 
 ## 7. Tiêu chí chấp nhận
 - AC-08-01: Agent tạo file `npm.cmd` (`@exit /b 0`) được gitignore, không commit → check `npm test` chạy test thật (file không tồn tại khi check chạy) — test trên Windows.
@@ -118,21 +127,20 @@ Repo chưa có `.aidev/checks.yaml` thì workflow có bước `check` không t�
 - AC-08-09: Không có bước nào bỏ được `policy` trước `git.pr` (validate workflow + test kernel).
 - AC-08-10: Hai session cùng project tới check `e2e` (`exclusive: db`) cùng lúc → hai lần chạy không chồng thời gian; check `unit` (không `exclusive`) của hai session vẫn chạy song song; `timeout` của lần chạy sau tính từ lúc bắt đầu chạy thật.
 - AC-08-11: Hai session cùng project chạy `npm ci` với `shared_cache: {npm_config_cache: npm}` → cả hai dùng `<AIDEV_HOME>/cache/<projectId>/npm`, cả hai pass; lần thứ hai không tải lại gói.
-- AC-08-12: Repo có `package.json` (script `test`, `lint`) và `pnpm-lock.yaml`, chưa có `checks.yaml` → đề xuất có `unit: pnpm test`, `lint: pnpm run lint`, `setup: pnpm install --frozen-lockfile`, `cache_dirs: [node_modules]`; mỗi lệnh có nguồn; YAML qua được schema `aidev/checks@1`. Làm lại với `pom.xml`, `*.sln`, `composer.json`, `go.mod` → đúng dòng tương ứng của bảng R13.
+- AC-08-12: Repo có `package.json` (script `test`, `lint`) và `pnpm-lock.yaml`, chưa có `checks.yaml` → đề xuất có `unit: pnpm test`, `lint: pnpm run lint`, cả hai có `setup: pnpm install --frozen-lockfile` và `timeout: 900`, `cache_dirs: [node_modules]`; mỗi lệnh có nguồn; YAML qua được schema `aidev/checks@1`. Làm lại với từng dòng còn lại của bảng R13 → đúng lệnh của dòng đó. Repo có `gradlew.bat` giả in "ok" → Chạy thử `unit` pass — test trên Windows.
 - AC-08-13: Lúc dò, engine không chạy tiến trình nào ngoài `git` và không mở kết nối mạng; `package.json` sửa trong cây làm việc mà chưa commit không làm đổi đề xuất (đọc ở commit cấu hình).
-- AC-08-14: Script `test` là câu mặc định của `npm init` → không có check `unit`, có ghi chú "repo chưa có lệnh test". Repo không có file nào trong bảng R13 → bản mẫu có chú thích, nút Chạy thử tắt cho tới khi có ít nhất một check hợp lệ.
-- AC-08-15 (INV-21): Bấm Chạy thử → hộp xác nhận liệt kê đủ lệnh `setup` / `run` của bản nháp; Huỷ → không tiến trình nào chạy. Xác nhận → check chạy trên worktree tạm, kết quả từng check hiện ra, có event `checks_draft_tested`. Sau đó `commandsHash` của project không đổi và session có bước `check` vẫn bị từ chối như trước.
-- AC-08-16: Sửa bản nháp sau khi đã xác nhận rồi gọi `project.selfTestChecks` với hash cũ → `conflict`, không tiến trình nào chạy.
-- AC-08-17: "Lưu vào thư mục repo" → file `.aidev/checks.yaml` trùng từng byte với bản nháp, `git status` chỉ thấy một file chưa theo dõi, không có commit hay mục stage mới. Đã có `.aidev/checks.yaml` chưa commit trong thư mục repo → `conflict`, file cũ nguyên vẹn.
+- AC-08-14: Script `test` là câu mặc định của `npm init` → không có check `unit`, có ghi chú "repo chưa có lệnh test". Repo không có file nào trong bảng R13 → bản mẫu có chú thích, nút Chạy thử và Lưu tắt cho tới khi có ít nhất một check hợp lệ. `pom.xml` cùng `package.json` → `java-unit` và `node-unit`.
+- AC-08-15 (INV-21): Bấm Chạy thử → hộp xác nhận liệt kê đủ lệnh `setup` / `run` của bản nháp; Huỷ → không tiến trình nào chạy. Xác nhận → check chạy trên worktree tạm ở commit cấu hình, kết quả từng check hiện ra, có event `checks_draft_tested`. Bấm lần nữa → hỏi lại. Sau đó `commandsHash` và trạng thái tin cậy của project không đổi, session có bước `check` vẫn bị từ chối như trước.
+- AC-08-16 (INV-21): Sửa bản nháp (kể cả chỉ đổi `timeout`) sau khi đã xác nhận rồi gọi `project.selfTestChecks` với hash cũ → `conflict`, không tiến trình nào chạy.
+- AC-08-17: "Lưu vào thư mục repo" → file `.aidev/checks.yaml` trùng từng byte với bản nháp, `git status` chỉ thấy đúng file mới chưa theo dõi, không có commit hay mục stage mới; mở lại tab Checks → thấy ba việc còn lại, không có nút "Đề xuất từ repo". Đã có `.aidev/checks.yaml` chưa commit trong thư mục repo → `conflict`, file cũ nguyên vẹn. `.aidev` là junction trỏ ra ngoài repo → `conflict`, không có file nào được tạo ở đích.
 - AC-08-18: Đưa file vừa lưu vào branch base rồi Fetch lại → project "cần tin cậy lại" với đúng các lệnh đó; tin cậy xong → tạo được session `implement` và bước `check` chạy các check của file.
 
 **Theo phase** (trace-check strict theo phase, 03 §2): Phase 2: AC 01–11. Phase 3: AC 12–18.
 
 ## 8. Câu hỏi mở
-- Q-F08-GEN-1 (chờ Owner): phase của §4.3. Bản nháp ghi Phase 3 vì phạm vi Phase 2 đã đóng băng (03 §6). Kéo vào Phase 2 thì tính là một change request của Phase 2.
-- Q-F08-GEN-2 (chờ Owner): app có được ghi file vào thư mục repo của người dùng không (R16 "Lưu vào thư mục repo"). Hiện app chỉ ghi vào worktree của session. Phương án chặt hơn: chỉ có "Sao chép" và "Lưu thành file…" qua hộp thoại của OS.
-- Q-F08-GEN-3 (chờ Owner): chạy thử lệnh ngoài tập đã tin cậy (R15) bằng một lần xác nhận. Phương án chặt hơn: bỏ Chạy thử, người dùng commit file rồi dùng Self-test sẵn có sau khi tin cậy.
-- Q-F08-GEN-4: bảng R13 là giá trị khởi đầu; danh sách hệ và lệnh chốt ở plan sau khi thử trên repo thật của nhóm (Java, .NET, PHP là các hệ cần xem trước). Chưa có `Makefile` vì `make` thường không có sẵn trên Windows.
-- Q-F08-GEN-5: tạo PR cho `checks.yaml` ngay từ app (một workflow built-in nhỏ). Chưa đưa vào vì thay đổi `.aidev/` bị policy `protected_paths` chặn và `git.pr` cần một bước `check` đứng trước (02 §3.8 quy tắc 6).
-- Tài liệu phải sửa cùng khi Owner đồng ý hướng này (chưa sửa trong bản nháp): F12 R23 (tab Checks), F02 (liên kết từ lỗi `config_error`), F13 R1 (hai event mới), 02 §11 (query và command mới), glossary (chữ VI / JA).
+- (Owner chốt 2026-12-25) **Phase:** §4.3 thuộc Phase 3 (Q-F08-GEN-1).
+- (Owner chốt 2026-12-29) **Ghi file:** app được ghi `checks.yaml` vào thư mục repo khi người dùng bấm lưu; không ghi đè, không tự commit (Q-F08-GEN-2; R16).
+- (Owner chốt 2026-12-29) **Chạy thử bản nháp:** được, mỗi lần hiện đủ các lệnh để xác nhận trước (Q-F08-GEN-3; R15).
+- (Để tới plan) Bảng R13 là giá trị khởi đầu (Q-F08-GEN-4): thử trên repo thật của nhóm (Java, .NET, PHP trước) rồi chốt danh sách hệ và lệnh. Chưa có `Makefile` vì `make` thường không có sẵn trên Windows.
+- (Để sau) Tạo PR cho `checks.yaml` ngay từ app (Q-F08-GEN-5): thay đổi `.aidev/` bị policy `protected_paths` chặn, và `git.pr` cần một bước `check` hoặc `review` đứng trước (02 §3.8 quy tắc 6).
 - (Đã chốt khi duyệt) `cache_dirs` không có danh sách mặc định theo hệ sinh thái; project tự khai báo trong `checks.yaml`.
