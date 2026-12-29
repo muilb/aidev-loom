@@ -18,6 +18,10 @@ export interface Connection {
   use<T>(call: (c: StationClient) => Promise<T>): Promise<T>;
   /** Cài đặt hoặc khoá vừa đổi: đóng kết nối cũ, hỏi lại trạm ngay nếu còn tham gia. */
   restart(): void;
+  /** Hỏi lại trạm ngay, giữ kết nối đang có. */
+  check(): void;
+  /** Client này còn là kết nối hiện tại. */
+  isOpen(client: StationClient): boolean;
   close(): void;
 }
 
@@ -41,11 +45,15 @@ function polling(check: () => Promise<boolean | null>): { now(): void; stop(): v
 
 const CONNECTING: ConnectionView = { connection: 'connecting', outdated: null, stationVersion: null, syncedAt: null };
 
-export function createConnection(deps: BoardDeps & { now(): number; onChange(): void; onRevoked(): Promise<void> }): Connection {
+/** `onDrop`: client cũ vừa đóng, đừng dùng nữa. `onPolled`: vừa hỏi thăm trạm được. */
+type Hooks = { now(): number; onChange(): void; onRevoked(): Promise<void>; onDrop(): void; onPolled(): void };
+
+export function createConnection(deps: Omit<BoardDeps, 'projects'> & Hooks): Connection {
   let open: { id: string; client: StationClient } | null = null;
   let state = CONNECTING;
 
   const joined = (): boolean => deps.settings.get().joined !== null;
+  const isOpen = (c: StationClient): boolean => open?.client === c;
   const usable = (): boolean => joined() && deps.key.current() !== null;
   /** Địa chỉ và chứng chỉ đang lưu; đổi một trong hai thì phải mở client khác. */
   const target = () => {
@@ -56,6 +64,7 @@ export function createConnection(deps: BoardDeps & { now(): number; onChange(): 
   function drop(): void {
     open?.client.close();
     open = null;
+    deps.onDrop();
     state = CONNECTING;
   }
 
@@ -87,37 +96,30 @@ export function createConnection(deps: BoardDeps & { now(): number; onChange(): 
   async function use<T>(call: (c: StationClient) => Promise<T>): Promise<T> {
     if (!usable()) throw boardFail('conflict', 'not_joined');
     const c = client();
-    const current = (): boolean => open?.client === c;
     try {
       const { version } = await c.hello();
       const out = await call(c);
-      if (current()) note({ connection: 'online', stationVersion: version, syncedAt: deps.now() });
+      if (isOpen(c)) note({ connection: 'online', stationVersion: version, syncedAt: deps.now() });
       return out;
     } catch (err) {
-      if (current() && err instanceof StationFailure) await failed(err.problem);
+      if (isOpen(c) && err instanceof StationFailure) await failed(err.problem);
       throw toApiFailure(err);
     }
   }
 
   const poll = polling(async () => {
     if (!usable() || !target()) return null;
-    return use((c) => c.projects()).then(() => true, () => false);
+    return use((c) => c.projects()).then(() => (deps.onPolled(), true), () => false);
   });
 
   return {
-    client, use,
+    client, use, check: poll.now, isOpen,
     view() {
       if (!joined()) return { ...CONNECTING, connection: 'not_joined' };
       if (deps.key.current() === null) return { ...state, connection: 'revoked' };
       return open?.id === target()?.id ? state : CONNECTING;
     },
-    restart() {
-      drop();
-      poll.now();
-    },
-    close() {
-      drop();
-      poll.stop();
-    },
+    restart: () => (drop(), poll.now()),
+    close: () => (drop(), poll.stop()),
   };
 }

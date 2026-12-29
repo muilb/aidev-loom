@@ -1,6 +1,8 @@
 // Dựng phần bảng việc với lõi thật và trạm giả (T-17-16).
 import { kernelEnv, type KernelEnv } from '@aidev/kernel/testing';
-import { type BoardSettings, DEFAULT_BOARD_SETTINGS, type StationKeyOutcome, type StationProject } from '@aidev/contracts';
+import {
+  type BoardCard, type BoardSettings, type BoardSnapshot, type Card, DEFAULT_BOARD_SETTINGS, type StationChange, type StationKeyOutcome, type StationProject,
+} from '@aidev/contracts';
 import { afterEach, expect, vi } from 'vitest';
 import { type BoardDeps, registerBoardHandlers } from '../src/index.ts';
 import { HELLO, fakeStation, json, type TestCert } from './station.ts';
@@ -9,19 +11,42 @@ export const ID = '01J0000000000000000000000A';
 export const KEY = `aidst_${'ab'.repeat(32)}`;
 export const CODE = 'A1'.repeat(13);
 export const JOINED = { stationName: HELLO.name, memberId: ID, memberName: 'An', deviceId: ID };
+/** Project trên máy này; `ID` là project đã ghép trên trạm. */
+export const LOCAL = '01J0000000000000000000000B';
+export const EPOCH = '01J0000000000000000000000E';
+export const card = (n: number, over: Partial<Card> = {}): BoardCard => ({
+  claim: null,
+  card: {
+    id: `01J000000000000000000001${String(n).padStart(2, '0')}`, projectId: ID, number: n, title: `Việc ${n}`, request: '', criteria: [], workflow: 'implement', size: null,
+    mode: 'self', assigneeId: null, state: 'backlog', sprintId: null, position: n, blocked: null, prUrl: null, rework: [], rev: 1, createdAt: 1, updatedAt: 1, ...over,
+  },
+});
+export const board = (cards: BoardCard[], over: Partial<BoardSnapshot> = {}): BoardSnapshot => ({
+  epoch: EPOCH, seq: 5, project: { id: ID, key: 'WS', name: 'web-shop', repoUrl: null }, members: [], sprints: [], cards, ...over,
+});
 const cleanups: (() => unknown)[] = [];
 afterEach(async () => {
   for (const c of cleanups.splice(0).reverse()) await c();
 });
 
-/** Trạm nhận mọi mã mời; `refuse` đổi được giữa chừng để giả khoá bị thu hồi. */
+/** Trạm nhận mọi mã mời; `refuse` giả khoá bị thu hồi; `push` đẩy một thay đổi tới app đang nghe. */
 export async function station(cert?: TestCert, port?: number) {
   const s = Object.assign(await fakeStation((r, res) => {
-    if (r.path === '/v1/hello') return json(res, HELLO);
+    if (r.path === '/v1/hello') return json(res, s.hello);
     if (r.path === '/v1/join') return json(res, { member: { id: ID, name: 'An' }, deviceId: ID, deviceKey: KEY });
     if (s.refuse) return json(res, { ok: false, error: { code: s.refuse } }, 401);
+    if (r.path.endsWith('/board')) return s.board ? json(res, s.board) : json(res, { ok: false, error: { code: 'not_found' } }, 404);
+    if (r.path.endsWith('/log')) return json(res, { comments: [], history: [] });
+    if (r.path.includes('/changes')) {
+      if (!r.path.includes(`epoch=${s.board?.epoch}&`)) return json(res, { ok: false, error: { code: 'epoch_changed' } }, 409);
+      res.writeHead(200).write(': nối\n\n');
+      return void s.streams.push(res);
+    }
     json(res, r.path === '/v1/commands' ? { ok: true, seq: 1, createdId: ID } : s.projects);
-  }, cert, '127.0.0.1', port), { refuse: null as string | null, projects: [] as StationProject[] });
+  }, cert, '127.0.0.1', port), {
+    hello: HELLO, refuse: null as string | null, projects: [] as StationProject[], board: null as BoardSnapshot | null, streams: [] as { write(s: string): unknown; end(): unknown; destroyed: boolean }[],
+    push: (c: StationChange) => s.streams.forEach((r) => r.write(`data: ${JSON.stringify(c)}\n\n`)),
+  });
   cleanups.push(s.close);
   return s;
 }
@@ -34,7 +59,8 @@ export function engine(saved: Partial<BoardSettings> = {}, key: string | null = 
     clear: (): Promise<StationKeyOutcome> => Promise.resolve(((key = null), { ok: true })),
   };
   // Như migration 008; package dịch vụ không import adapters/store. `engine-host` test với DB thật.
-  env.db.exec(`CREATE TABLE board_cache (project_id TEXT PRIMARY KEY);
+  env.db.exec(`CREATE TABLE board_cache (project_id TEXT PRIMARY KEY, epoch TEXT, last_seq INTEGER, board_json TEXT, fetched_at INTEGER);
+    CREATE TABLE board_link (claim_token TEXT PRIMARY KEY, session_id TEXT, project_id TEXT, card_id TEXT, attempt INTEGER, created_at INTEGER, closed_at INTEGER);
     CREATE TABLE board_outbox (seq INTEGER PRIMARY KEY, command_id TEXT, card_id TEXT, body_json TEXT, created_at INTEGER);
     INSERT INTO board_outbox (command_id, card_id, body_json, created_at) VALUES ('c', '${ID}', '{}', 1)`);
   cleanups.push(() => env.close(), registerBoardHandlers(env.router, {

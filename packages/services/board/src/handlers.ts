@@ -1,24 +1,30 @@
 // Đăng ký lệnh `board.*` của phần nối trạm (plan F17 §5.3).
 import type { BoardStatus } from '@aidev/contracts';
 import type { KernelRouter } from '@aidev/kernel';
-import { createConnection } from './connection.ts';
+import { createCache } from './cache.ts';
+import { type Connection, createConnection } from './connection.ts';
 import { createMembership } from './join.ts';
+import { createMirror } from './mirror.ts';
 import type { BoardDeps } from './ports.ts';
 import { createProjectLinks } from './projects.ts';
+import { createBoardView } from './view.ts';
 
 const OK = { ok: true } as const;
 
 /** Trả hàm dừng; gọi khi tắt engine. */
 export function registerBoardHandlers(router: KernelRouter, deps: BoardDeps): () => void {
   const { services } = router;
+  const cache = createCache(services);
   const status = (): BoardStatus => ({
     ...connection.view(),
+    syncedAt: Math.max(connection.view().syncedAt ?? 0, cache.syncedAt() ?? 0) || null,
     unsent: services.db.prepare('SELECT count(*) AS n FROM board_outbox').get<{ n: number }>()?.n ?? 0,
     waiting: [],
   });
   const publishStatus = (): void => router.publish('board', [{ type: 'status', status: status() }]);
-  const connection = createConnection({
-    ...deps, now: () => services.now(), onChange: publishStatus,
+  const publishChanged = (projectId: string): void => router.publish('board', [{ type: 'changed', projectId }]);
+  const connection: Connection = createConnection({
+    ...deps, now: () => services.now(), onChange: publishStatus, onDrop: () => mirror.pause(), onPolled: () => mirror.resume(),
     async onRevoked() {
       await membership.revoked();
       publishStatus();
@@ -27,6 +33,8 @@ export function registerBoardHandlers(router: KernelRouter, deps: BoardDeps): ()
   });
   const membership = createMembership(services, deps, connection);
   const links = createProjectLinks(services, deps, connection);
+  const mirror = createMirror(cache, deps, connection, publishChanged);
+  const view = createBoardView(services, mirror, connection);
 
   router.handle('board.status', status);
   router.handle('board.probe', (input) => membership.probe(input));
@@ -40,9 +48,12 @@ export function registerBoardHandlers(router: KernelRouter, deps: BoardDeps): ()
   router.handle('board.projects', ({ projectId }) => links.list(projectId));
   router.handle('board.linkProject', async (input) => {
     await links.link(input);
-    router.publish('board', [{ type: 'changed', projectId: input.projectId }]);
+    mirror.close(input.projectId);
+    publishChanged(input.projectId);
     return OK;
   });
+  router.handle('board.get', ({ projectId }) => view.get(projectId));
+  router.handle('board.card', ({ projectId, cardId }) => view.card(projectId, cardId));
 
   // Lần ngắt trước chưa xoá được tệp khoá ở main thì xoá nốt.
   if (deps.settings.get().joined === null && deps.key.current() !== null) void deps.key.clear();
