@@ -1,7 +1,7 @@
 // T-17-03: lệnh `board.*`, cài đặt trạm và event audit của bảng việc (F12 R26, F13 R1, F17 R2b, R10, R17, R21).
 import { describe, expect, it } from 'vitest';
 import {
-  AppSettingsSchema, BOARD_EVENT_PAYLOAD_SCHEMAS, BoardGetOutputSchema, BoardSettingsSchema, DEFAULT_BOARD_SETTINGS, DEFAULT_PROJECT_SETTINGS, DOMAIN_EVENT_TYPES,
+  AppSettingsSchema, BOARD_EVENT_PAYLOAD_SCHEMAS, BoardGetOutputSchema, BoardSettingsSchema, CardLocalSchema, DEFAULT_BOARD_SETTINGS, DEFAULT_PROJECT_SETTINGS, DOMAIN_EVENT_TYPES,
   ENGINE_COMMANDS, ENGINE_QUERIES, ProjectUpdateInputSchema, SettingsPatchSchema, StationAddressSchema, TopicSchema, applyProjectSettingsPatch,
   domainEventPayloadSchema, topicEventSchema, type CommandName,
 } from '../../src/index.ts';
@@ -129,4 +129,14 @@ it('R4: board.status có số thẻ máy này đang giữ; engine chưa đếm t
   const status = { connection: 'online', outdated: null, stationVersion: '1.0.0', syncedAt: 1, unsent: 0, waiting: [] };
   const parse = (more: object) => ENGINE_QUERIES['board.status'].output.safeParse({ ...status, ...more });
   expect([parse({}).data?.held, parse({ held: 2 }).data?.held, parse({ held: -1 }).success]).toEqual([undefined, 2, false]);
+});
+
+it('R14, R17: lệch phiên bản và thẻ bị từ chối là lý do chờ riêng; session "Dừng hết" giữ lại và lý do bỏ qua thẻ có thể vắng', () => {
+  const status = { connection: 'version_mismatch', outdated: 'app', stationVersion: '2.0.0', syncedAt: 1, unsent: 0 };
+  const waiting = [{ reason: 'version_mismatch' }, { reason: 'card_refused', value: 2 }];
+  const { output } = ENGINE_QUERIES['board.status'];
+  expect([output.parse({ ...status, waiting }).waitingSessions, output.parse({ ...status, waiting, waitingSessions: 3 }).waitingSessions]).toEqual([undefined, 3]);
+  const local = { cardId: id(10), accept: 'accepted', sessionId: null, needsPrLink: false };
+  const refused = (startRefused?: string) => CardLocalSchema.safeParse({ ...local, ...(startRefused && { startRefused }) }).success;
+  expect([refused(), refused('card_claimed'), refused('other'), refused('chu-la')]).toEqual([true, true, true, false]);
 });

@@ -29,10 +29,13 @@ export const BOARD_ERROR_REASONS = [
 ] as const;
 
 export const STATION_CONNECTIONS = ['not_joined', 'connecting', 'online', 'offline', 'version_mismatch', 'cert_changed', 'revoked'] as const;
-/** Lý do máy chưa tự lấy thẻ (R13, R14), theo thứ tự hiện. `needs_accept`: các thẻ đã nhận đều "Cần nhận lại" (R11), `value` là số thẻ. */
+/**
+ * Lý do máy chưa tự lấy thẻ (R13, R14), theo thứ tự hiện. `needs_accept`: các thẻ đã nhận đều "Cần nhận lại" (R11), `value` là số thẻ.
+ * `card_refused`: thẻ máy không bắt đầu được và đã bỏ qua, `value` là số thẻ; lý do của từng thẻ ở `CardLocal.startRefused`.
+ */
 export const WAIT_REASONS = [
-  'offline', 'paused', 'outside_hours', 'needs_accept', 'project_untrusted', 'workflow_untrusted', 'agent_not_ready', 'sessions_full', 'approvals_full',
-  'failed_streak', 'daily_tokens',
+  'offline', 'version_mismatch', 'paused', 'outside_hours', 'needs_accept', 'card_refused', 'project_untrusted', 'workflow_untrusted',
+  'agent_not_ready', 'sessions_full', 'approvals_full', 'failed_streak', 'daily_tokens',
 ] as const;
 export const BoardStatusSchema = z.strictObject({
   connection: z.enum(STATION_CONNECTIONS),
@@ -45,6 +48,8 @@ export const BoardStatusSchema = z.strictObject({
   unsent: count,
   /** Số thẻ máy này đang giữ ở mọi project đã ghép, để hộp ngắt trạm cảnh báo (R4); vắng = engine chưa đếm được. */
   held: count.optional(),
+  /** Số session từ thẻ đang chờ người dùng hoặc chờ session con: "Dừng hết" giữ lại, không huỷ (R17); vắng = engine chưa đếm được. */
+  waitingSessions: count.optional(),
   /** Vì sao chưa lấy việc; `value` là con số đi kèm, ví dụ 3 việc đang đợi duyệt. */
   waiting: z.array(z.strictObject({ reason: z.enum(WAIT_REASONS), value: count.optional() })).max(WAIT_REASONS.length),
 });
@@ -59,6 +64,8 @@ export const CardLocalSchema = z.strictObject({
   sessionId: IdSchema.nullable(),
   /** Máy không tự tạo được PR: nhắc dán link (R19). */
   needsPrLink: z.boolean(),
+  /** Vì sao máy bỏ qua thẻ này khi tự lấy việc (R14); `other` = lý do không có trong danh sách. Vắng = không bị bỏ qua. */
+  startRefused: z.enum([...BOARD_ERROR_REASONS, 'other']).optional(),
 });
 
 /** `board: null` = chưa ghép, hoặc chưa tải được lần nào. */
@@ -166,7 +173,7 @@ export const boardCommands = {
   'board.pause': endpoint(EmptyInputSchema, OkOutputSchema),
   /** Cũng đưa số việc lỗi liên tiếp về 0 (R13). */
   'board.resume': endpoint(EmptyInputSchema, OkOutputSchema),
-  /** Tạm dừng và huỷ các session từ thẻ đang chạy hoặc xếp hàng; session chờ duyệt giữ nguyên (R17). */
+  /** Tạm dừng và huỷ các session từ thẻ đang chạy hoặc xếp hàng; session đang chờ giữ nguyên, số này ở `board.status.waitingSessions` (R17). */
   'board.stopAll': endpoint(z.strictObject(confirmed), z.strictObject({ cancelled: count })),
 } as const;
 
