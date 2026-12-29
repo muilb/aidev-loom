@@ -36,16 +36,16 @@ export function registerBoardHandlers(router: KernelRouter, deps: BoardDeps): ()
       router.publish('board', [{ type: 'notice', notice: 'key_revoked', projectId: null, cardId: null }]);
     },
   });
-  const membership = createMembership(services, deps, connection);
-  const send = createSend(connection);
+  const membership = createMembership(services, deps, connection, cache);
+  const send = createSend(connection, () => services.now());
   const outbox = createOutbox(services, links, {
     send: (id, command) => connection.use((c) => c.command(id, command)),
     onChange: publishStatus,
     onExpired: (projectId, cardId) => router.publish('board', [{ type: 'notice', notice: 'claim_expired', projectId, cardId }]),
   });
   const edits = createEdits(deps, send);
-  const projects = createProjectLinks(services, deps, connection, send);
-  const mirror = createMirror(cache, deps, connection, publishChanged);
+  const projects = createProjectLinks(services, deps, connection, send, cache);
+  const mirror = createMirror(cache, deps, connection, { now: () => services.now(), changed: publishChanged });
   const view = createBoardView(services, deps, mirror, connection);
   const self = createSelfWork(services, deps, links, mirror, send);
 
@@ -84,5 +84,6 @@ export function registerBoardHandlers(router: KernelRouter, deps: BoardDeps): ()
   return () => {
     outbox.close();
     connection.close();
+    cache.flush();
   };
 }

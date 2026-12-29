@@ -1,7 +1,7 @@
 // Giữ bản sao bảng khớp với trạm (F17 R24, R32): tải trọn bảng rồi áp từng thay đổi trạm đẩy xuống. Mất mạng thì vẫn xem được
 // bản cuối. Chỉ theo dõi project mà màn hình đã mở.
 import { ApiFailure, type BoardSnapshot } from '@aidev/contracts';
-import { applyChange, type BoardCache } from './cache.ts';
+import type { BoardCache } from './cache.ts';
 import { listenChanges } from './changes.ts';
 import { type StationClient, StationFailure } from './client.ts';
 import type { Connection } from './connection.ts';
@@ -12,7 +12,13 @@ interface Watch {
   loading: Promise<void> | null;
   /** Đang nghe thay đổi; `null` = phải tải lại cả bảng. */
   stop: (() => void) | null;
+  /** Số lần liền trạm trả bảng sai dạng hoặc quá lớn, và lúc sớm nhất tự tải lại. */
+  failures: number;
+  retryAt: number;
 }
+/** Tải hỏng vì chính bảng đó thì tải ngay lại cũng vậy, mà mỗi lần là cả bảng: chờ gấp đôi sau mỗi lần. */
+export const RELOAD_MS = { first: 60_000, max: 1_800_000 } as const;
+const badBoard = (err: unknown): boolean => !(err instanceof ApiFailure) || err.error.code === 'internal';
 
 /** `board: null` = trạm không còn project này. */
 async function fetchBoard(client: StationClient, stationId: string): Promise<{ client: StationClient; board: BoardSnapshot | null }> {
@@ -24,7 +30,28 @@ async function fetchBoard(client: StationClient, stationId: string): Promise<{ c
   }
 }
 
-export function createMirror(cache: BoardCache, deps: BoardDeps, connection: Connection, changed: (projectId: string) => void) {
+/** Mỗi bảng chỉ một lần tải cùng lúc. */
+function opener(load: (projectId: string, w: Watch) => Promise<void>, now: () => number) {
+  async function attempt(projectId: string, w: Watch): Promise<void> {
+    try {
+      await load(projectId, w);
+      w.failures = 0;
+    } catch (err) {
+      if (badBoard(err)) w.retryAt = now() + Math.min(RELOAD_MS.first * 2 ** w.failures++, RELOAD_MS.max);
+      throw err;
+    }
+  }
+  const open = (projectId: string, w: Watch): Promise<void> => (w.loading ??= attempt(projectId, w).finally(() => (w.loading = null)));
+  return {
+    open,
+    /** Không tải được thì `resume` thử lại ở lượt hỏi trạm sau; trạng thái nối đã nói lý do. */
+    openQuietly(projectId: string, w: Watch): void {
+      if (w.failures === 0 || now() >= w.retryAt) void open(projectId, w).catch(() => undefined);
+    },
+  };
+}
+
+export function createMirror(cache: BoardCache, deps: BoardDeps, connection: Connection, { now, changed }: { now(): number; changed(projectId: string): void }) {
   const watches = new Map<string, Watch>();
 
   async function load(projectId: string, w: Watch): Promise<void> {
@@ -42,9 +69,7 @@ export function createMirror(cache: BoardCache, deps: BoardDeps, connection: Con
     return listenChanges(client, { projectId: w.stationId, epoch: from.epoch, after: from.seq }, {
       onOnline: () => (connection.view().connection === 'online' ? undefined : connection.check()),
       onChange(change) {
-        const board = cache.read(projectId, w.stationId);
-        if (!board) return;
-        cache.save(projectId, applyChange(board, change));
+        cache.apply(projectId, w.stationId, change);
         changed(projectId);
       },
       onOffline: () => connection.check(),
@@ -56,9 +81,7 @@ export function createMirror(cache: BoardCache, deps: BoardDeps, connection: Con
     });
   }
 
-  const open = (projectId: string, w: Watch): Promise<void> => (w.loading ??= load(projectId, w).finally(() => (w.loading = null)));
-  /** Không tải được thì `resume` thử lại ở lượt hỏi trạm sau; trạng thái nối đã nói lý do. */
-  const openQuietly = (projectId: string, w: Watch): void => void open(projectId, w).catch(() => undefined);
+  const { open, openQuietly } = opener(load, now);
 
   function close(projectId: string): void {
     watches.get(projectId)?.stop?.();
@@ -69,7 +92,7 @@ export function createMirror(cache: BoardCache, deps: BoardDeps, connection: Con
     const old = watches.get(projectId);
     if (old?.stationId === stationId) return old;
     close(projectId);
-    const w: Watch = { stationId, loading: null, stop: null };
+    const w: Watch = { stationId, loading: null, stop: null, failures: 0, retryAt: 0 };
     watches.set(projectId, w);
     return w;
   }
@@ -82,7 +105,7 @@ export function createMirror(cache: BoardCache, deps: BoardDeps, connection: Con
     const cached = cache.read(projectId, linkedId);
     if (cached && !w.stop) openQuietly(projectId, w);
     if (cached || w.stop) return cached;
-    await open(projectId, w).catch((err: unknown) => (err instanceof ApiFailure && err.error.code !== 'internal' ? undefined : Promise.reject(err as Error)));
+    await open(projectId, w).catch((err: unknown) => (badBoard(err) ? Promise.reject(err as Error) : undefined));
     return cache.read(projectId, linkedId);
   }
 
@@ -97,6 +120,7 @@ export function createMirror(cache: BoardCache, deps: BoardDeps, connection: Con
       for (const w of watches.values()) {
         w.stop?.();
         w.stop = null;
+        w.failures = 0;
       }
     },
   };
