@@ -224,13 +224,14 @@ describe('trace-phase: INV theo phase và tập bắt buộc', () => {
   });
 
   it('phase chưa khai báo INV → lỗi, không lặng lẽ dùng INV của phase trước', () => {
-    expect(phaseRequiredIds(spec({}, [], allInvs), 3).errors).toEqual([expect.stringMatching(/^Phase 3: chưa khai báo INV/)]);
+    expect(phaseRequiredIds(spec({}, [], allInvs), 4).errors).toEqual([expect.stringMatching(/^Phase 4: chưa khai báo INV/)]);
   });
 
-  it('spec thật trong docs/v2: đọc được cho Phase 1 và Phase 2', () => {
+  it('spec thật trong docs/v2: đọc được cho Phase 1, 2 và 3', () => {
     const real = loadSpec(path.join(repo, 'docs/v2'));
     expect(phaseRequiredIds(real, 1).errors).toEqual([]);
     expect(phaseRequiredIds(real, 2).errors).toEqual([]);
+    expect(phaseRequiredIds(real, 3).errors).toEqual([]);
   });
 });
 
