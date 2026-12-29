@@ -99,7 +99,7 @@ it('R23: lần sửa → xem bản workflow ở commit của session trước v�
   ]);
 });
 
-it.each([['workflow_not_found', null], ['state', 'not_ready'], ['fork_needs_worktree', 'workflow_invalid']])(
+it.each([['workflow_not_found', null], ['state', 'not_ready'], ['workflow_invalid', 'workflow_invalid'], ['fork_needs_worktree', 'fork_lost'], ['base_unavailable', 'fork_lost']])(
   'R23: đọc workflow ở commit của session trước báo %s → %s', async (reason, blocked) => {
     const port = workflowPort((raw) => {
       const { id, name } = raw as { id: string; name: string };
@@ -107,5 +107,5 @@ it.each([['workflow_not_found', null], ['state', 'not_ready'], ['fork_needs_work
       const output = name === 'workflow.get' ? { workflow: { steps: [{ uses: 'agent' }] }, source: 'built-in', hash: 'b'.repeat(64) } : { items: [{ project: { id: 'p', trust: { state: 'trusted' } } }] };
       return Promise.resolve({ apiVersion: 1, id, ok: true, output } as never);
     });
-    expect(await port('p', 'implement', 'S1')).toEqual({ version: blocked === null ? { source: 'built-in', hash: 'b'.repeat(64) } : null, blocked });
+    expect(await port('p', 'implement', 'S1')).toEqual(blocked === 'fork_lost' ? blocked : { version: blocked === null ? { source: 'built-in', hash: 'b'.repeat(64) } : null, blocked });
   });

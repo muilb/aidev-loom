@@ -18,10 +18,12 @@ async function setup(cards = [card(1, READY)], sprints = [OPEN]) {
   const flows: Record<string, WorkflowVersion> = { implement: V1 };
   const lookups: string[] = [];
   const sources: (string | null)[] = [];
+  const lost = new Set<string>();
   const env = kernelEnv();
   const e = engine({ address: s.address, cert: s.cert, joined: JOINED }, KEY, env, { get: () => ({ remote: null, linkedId: ID }) }, (_, id, forkFrom) => {
     lookups.push(id);
     sources.push(forkFrom);
+    if (forkFrom !== null && lost.has(forkFrom)) return Promise.resolve('fork_lost');
     return Promise.resolve(flows[id] ?? { version: null, blocked: 'workflow_missing' });
   });
   env.db.exec('DELETE FROM board_accept');
@@ -38,7 +40,7 @@ async function setup(cards = [card(1, READY)], sprints = [OPEN]) {
   const states = async () => (await env.call('board.get', { projectId: LOCAL })).local.map((l) => l.accept);
   const rows = () => env.db.prepare('SELECT count(*) AS n FROM board_accept').get<{ n: number }>()?.n;
   const only = async (): Promise<Item> => (await items())[0] as Item;
-  return { s, e, env, flows, lookups, sources, push, items, only, accept, states, rows };
+  return { s, e, env, flows, lookups, sources, lost, push, items, only, accept, states, rows };
 }
 
 it('R10: hiện đúng chữ agent sẽ nhận; nhận xong thì ghi mã băm, bản workflow, audit và không hỏi lại; trạm không biết', async () => {
@@ -131,9 +133,27 @@ it('R23b: lần sửa mà máy này không có session trước → báo làm l�
   expect(new Set(t.sources)).toEqual(new Set([EPOCH]));
 });
 
+it('R23b: đã nhận rồi mà session trước không tách được nữa → phải nhận lại, lần này là làm lại từ base', async () => {
+  const PR = 'https://github.com/a/b/pull/1';
+  const t = await setup([card(1, { ...READY, rework: [{ reason: 'Thiếu test', prUrl: PR }] })]);
+  madeSession(t.env.db, { id: EPOCH, projectId: LOCAL, cardId: card(1).card.id, pr: PR });
+  const first = await t.only();
+  await t.accept([first]);
+  expect(await t.states()).toEqual(['accepted']);
+  t.lost.add(EPOCH);
+  expect(await t.states()).toEqual(['stale']);
+  expect(await t.accept([first])).toEqual({ accepted: [], changed: [first.cardId] });
+  const again = await t.only();
+  expect(again).toMatchObject({ fromBase: true, blocked: null, workflow: V1.version });
+  expect(again.agentRequest).toContain(PR);
+  await t.accept([again]);
+  expect(await t.states()).toEqual(['accepted']);
+});
+
 it('thẻ mới và lần sửa dùng cùng workflow → mỗi thẻ tra bản workflow ở đúng commit của nó', async () => {
   const PR = 'https://github.com/a/b/pull/1';
   const t = await setup([card(1, READY), card(2, { ...READY, rework: [{ reason: 'Thiếu test', prUrl: PR }] })]);
+  expect((await t.items()).map((i) => i.fromBase)).toEqual([false, true]);
   madeSession(t.env.db, { id: EPOCH, projectId: LOCAL, cardId: card(2).card.id, pr: PR });
   t.sources.length = 0;
   await t.items();

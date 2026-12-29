@@ -18,7 +18,7 @@ const held = (deviceId: string): ClaimView => ({ memberId: ID, deviceId, claimed
 async function setup(over: Partial<Card> = {}, { accept = true, cap = 2_000_000, plan = true, env = kernelEnv(), before = (): void => undefined } = {}) {
   const s = await station();
   s.board = board([card(1, { ...READY, ...over })], { sprints: [{ id: ID, projectId: ID, name: 'S1', goal: '', startsOn: '2026-01-01', endsOn: '2026-01-14', state: 'open' }] });
-  const flow: { now: WorkflowVersion } = { now: { version: V1, blocked: null } };
+  const flow: { now: WorkflowVersion; lost: number } = { now: { version: V1, blocked: null }, lost: 0 };
   const made: NewSession[] = [];
   /** Các session nguồn mà bản workflow được tra theo. */
   const sources = new Set<string | null>();
@@ -27,7 +27,7 @@ async function setup(over: Partial<Card> = {}, { accept = true, cap = 2_000_000,
     hasPlanApproval: vi.fn((_project: string, _workflow: string, _forkFrom: string | null) => Promise.resolve(plan)),
     create: vi.fn((input: NewSession, _forkFrom: string | null) => (made.push(input), Promise.resolve(SESSION))),
   };
-  const e = engine({ address: s.address, cert: s.cert, joined: JOINED }, KEY, env, { get: () => ({ remote: null, linkedId: ID }) }, (_, _id, forkFrom) => (sources.add(forkFrom), Promise.resolve(flow.now)), [], sessions);
+  const e = engine({ address: s.address, cert: s.cert, joined: JOINED }, KEY, env, { get: () => ({ remote: null, linkedId: ID }) }, (_, _id, forkFrom) => (sources.add(forkFrom), Promise.resolve(forkFrom !== null && flow.lost-- > 0 ? 'fork_lost' : flow.now)), [], sessions);
   before();
   await e.until('online');
   const { items } = await env.call('board.acceptPreview', { projectId: LOCAL });
@@ -134,6 +134,14 @@ it('AC-17-12, R23: máy này có session trước → session mới tách từ s
   expect(t.sessions.create).toHaveBeenCalledWith(expect.objectContaining({ budget: { tokens: 2_000_000 }, params: { approvePlan: true }, expectedWorkflow: V1 }), EPOCH);
   expect(t.made[0]?.request).not.toContain('not included in this branch');
   expect(t.links()).toContainEqual({ token: T0, session: SESSION, open: 1 });
+});
+
+it.each([1, 9])('R23b: đã nhận để tách từ session trước mà nay không tách được (%i lần tra) → không tự chạy từ base, không xin giữ thẻ', async (times) => {
+  const env = kernelEnv();
+  const t = await setup({ rework: REWORK }, { env, before: () => madeSession(env.db, { id: EPOCH, projectId: LOCAL, cardId: C.cardId, pr: REWORK[0]?.prUrl ?? '' }) });
+  t.flow.lost = times;
+  expect(await t.refused()).toMatchObject({ code: 'conflict', reason: 'not_accepted' });
+  expect([t.sent(), t.made]).toEqual([[], []]);
 });
 
 it('không ghi được audit → không xin giữ thẻ', async () => {

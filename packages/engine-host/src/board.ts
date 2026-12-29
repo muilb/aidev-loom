@@ -40,6 +40,9 @@ async function forkedWorkflow(call: Call, projectId: string, id: string, forkFro
   }
 }
 
+/** Session trước không còn gì để tách ra: commit cuối không có trong repo, hoặc nó không có worktree. */
+const FORK_LOST = new Set<string | undefined>(['base_unavailable', 'fork_needs_worktree']);
+
 export function workflowPort(dispatch: RouterHost['dispatch'] | undefined): BoardDeps['workflow'] {
   const call = caller(dispatch);
   /** Cùng điều kiện `session.create` sẽ kiểm (F12 R2b): tập lệnh đã đổi thì chặn hẳn, chưa tin cậy thì chỉ chặn workflow có bước `check`. */
@@ -60,6 +63,7 @@ export function workflowPort(dispatch: RouterHost['dispatch'] | undefined): Boar
       return { version: { source: flow.source, hash: flow.hash }, blocked };
     } catch (err) {
       const reason = reasonOf(err);
+      if (forkFrom !== null && FORK_LOST.has(reason)) return 'fork_lost';
       // `state`: session trước chưa kết thúc nên chưa tách ra được, đợi nó xong.
       return { version: null, blocked: reason === 'workflow_not_found' ? 'workflow_missing' : reason === 'state' ? 'not_ready' : 'workflow_invalid' };
     }
