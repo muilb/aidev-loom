@@ -115,7 +115,8 @@ export function handlerRegistrars(deps: RegistrarDeps): readonly HandlerRegistra
   const tree = treeRegistrar(git, dispatch, homeRoot);
   // `project.diskUsage` (F12 R3d, T-12-32): đo nền dưới `<AIDEV_HOME>`; vắng → không đăng ký (`unsupported`).
   const diskUsage: HandlerRegistrar[] = homeRoot ? [(r) => registerDiskUsageHandler(r, { home: homeRoot, onError, onClose: deps.onClose })] : [];
-  const settings: HandlerRegistrar = (r) => registerSettingsHandlers(r, { checkRoles: implementerChainCheck(r.services), ...(systemLocales ? { systemLocales } : {}) });
+  let boardEdited = (): void => undefined;
+  const settings: HandlerRegistrar = (r) => registerSettingsHandlers(r, { onBoardEdited: () => boardEdited(), checkRoles: implementerChainCheck(r.services), ...(systemLocales ? { systemLocales } : {}) });
   const diag: HandlerRegistrar = (r) => registerDiagnosticsHandlers(r, diagnostics ?? {});
   // Job nền F13 (T-13-01): topic `audit`, `audit.cancel`; tắt engine → job dở bị bỏ.
   const audit: HandlerRegistrar = (r) => {
@@ -167,7 +168,7 @@ export function handlerRegistrars(deps: RegistrarDeps): readonly HandlerRegistra
     roles,
     ...(deps.decisions ? [deps.decisions] : []),
     ...(deps.guardTest ? [deps.guardTest] : []),
-    ...(deps.stationKey ? [boardRegistrar(deps.stationKey, dispatch, deps.onClose)] : []),
+    ...(deps.stationKey ? [boardRegistrar(deps.stationKey, (f) => (boardEdited = f), dispatch, deps.onClose)] : []),
     // audit đứng cuối (test audit-wiring lấy registrar cuối).
     audit,
   ];

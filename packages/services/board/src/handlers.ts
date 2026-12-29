@@ -6,6 +6,7 @@ import { createCache } from './cache.ts';
 import { type Connection, createConnection } from './connection.ts';
 import { createEdits, createSend } from './edits.ts';
 import { createMembership } from './join.ts';
+import { createLinks } from './links.ts';
 import { createMirror } from './mirror.ts';
 import type { BoardDeps } from './ports.ts';
 import { createProjectLinks } from './projects.ts';
@@ -41,7 +42,7 @@ export function registerBoardHandlers(router: KernelRouter, deps: BoardDeps): ()
   const mirror = createMirror(cache, deps, connection, publishChanged);
   const accept = createAccept(services, deps, mirror);
   const view = createBoardView(services, deps, mirror, connection, accept);
-  const self = createSelfWork(services, deps, mirror, send);
+  const self = createSelfWork(services, deps, createLinks(services), mirror, send);
 
   router.handle('board.status', status);
   router.handle('board.probe', (input) => membership.probe(input));
@@ -79,6 +80,7 @@ export function registerBoardHandlers(router: KernelRouter, deps: BoardDeps): ()
 
   // Lần ngắt trước chưa xoá được tệp khoá ở main thì xoá nốt.
   if (deps.settings.get().joined === null && deps.key.current() !== null) void deps.key.clear();
+  deps.settings.onEdited(() => connection.refresh());
   connection.restart();
   return () => connection.close();
 }

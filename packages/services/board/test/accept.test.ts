@@ -22,6 +22,7 @@ async function setup(cards = [card(1, READY)], sprints = [OPEN]) {
     lookups.push(id);
     return Promise.resolve(flows[id] ?? { version: null, blocked: 'workflow_missing' });
   });
+  env.db.exec('DELETE FROM board_accept');
   await e.until('online');
   await env.call('board.get', { projectId: LOCAL });
   await vi.waitFor(() => expect(s.streams).toHaveLength(1));

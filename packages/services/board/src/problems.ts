@@ -32,5 +32,5 @@ export function toApiFailure(err: unknown): unknown {
   const known = p.kind === 'refused' ? REFUSALS[p.error.code] : undefined;
   // Luật R9 trạm đã kiểm: màn hình nói đúng điều còn thiếu.
   const refusal = p.kind === 'refused' ? p.error.refusal : undefined;
-  return known ? boardFail(...known, refusal && { refusal }) : new ApiFailure(apiError('internal', 'Trạm trả lời không đúng', { reason: 'station_reply' }));
+  return known ? boardFail(...known, refusal && { refusal }) : new ApiFailure(apiError('internal', 'Trạm trả lời sai dạng hoặc quá lớn', { reason: 'station_reply' }));
 }
