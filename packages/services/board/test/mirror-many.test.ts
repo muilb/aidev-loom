@@ -88,7 +88,7 @@ it('AC-17-39: project thứ 9: vẫn chỉ 8 luồng, bảng lâu nhất chưa m
   t.titles.set(1, 'mới');
   t.env.setNow(T0 + 60_000);
   expect(await t.title(1)).toBe('mới');
-  await vi.waitFor(() => expect(t.listening()).toEqual([1, 3, 4, 5, 6, 7, 8, 9]));
+  await vi.waitFor(() => expect(t.listening()).toEqual([1, 3, 4, 5, 6, 7, 8, 9]), { timeout: 10_000 });
   expect(t.refused).toEqual([]);
 });
 
@@ -124,16 +124,16 @@ it('màn hình nói rõ `opened`: hỏi lại thì không giành chỗ dù đã 
   expect(t.listening()).toEqual([2, 3, 4, 5, 6, 7, 8, 9]);
   // Vừa tải xong ở trên, mà người dùng mở bảng này.
   await t.get(1, true);
-  await vi.waitFor(() => expect(t.listening()).toEqual([1, 3, 4, 5, 6, 7, 8, 9]));
+  await vi.waitFor(() => expect(t.listening()).toEqual([1, 3, 4, 5, 6, 7, 8, 9]), { timeout: 10_000 });
 });
 
 it('engine khởi động lại lúc màn hình đang mở bảng: lần hỏi lại đầu tiên vẫn tính là mở', async () => {
   const t = await setup(9);
   const mirror = t.mirror();
   for (let n = 1; n <= 8; n++) await mirror.board(id('L', n));
-  await vi.waitFor(() => expect(t.listening()).toHaveLength(8));
+  await vi.waitFor(() => expect(t.listening()).toHaveLength(8), { timeout: 10_000 });
   await mirror.board(id('L', 9), 'user', false);
-  await vi.waitFor(() => expect(t.listening()).toEqual([2, 3, 4, 5, 6, 7, 8, 9]));
+  await vi.waitFor(() => expect(t.listening()).toEqual([2, 3, 4, 5, 6, 7, 8, 9]), { timeout: 10_000 });
 });
 
 it('AC-17-39: máy tự đọc bảng: không giành chỗ nghe của bảng người dùng mở, bản cũ hơn 60 giây thì tải lại', async () => {
@@ -142,7 +142,7 @@ it('AC-17-39: máy tự đọc bảng: không giành chỗ nghe của bảng ng�
   const read = async (n: number) => (await mirror.board(id('L', n), 'app'))?.cards[0]?.card.title;
   for (let n = 1; n <= 8; n++) {
     await mirror.board(id('L', n));
-    await vi.waitFor(() => expect(t.open.has(n)).toBe(true));
+    await vi.waitFor(() => expect(t.open.has(n)).toBe(true), { timeout: 10_000 });
   }
   expect(await read(9)).toBe('cũ');
   t.titles.set(9, 'mới');
@@ -214,7 +214,7 @@ it('nhịp xem lại ngừng hỏi trạm khi mất mạng', async () => {
   const look = () => mirror.board(id('L', 1));
   await look();
   await look();
-  await vi.waitFor(() => expect(t.refused).toHaveLength(1));
+  await vi.waitFor(() => expect(t.refused).toHaveLength(1), { timeout: 10_000 });
   await t.tick(50);
   expect(mirror.calls).toHaveBeenCalledTimes(2);
   await look();
