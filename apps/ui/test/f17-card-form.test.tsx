@@ -1,8 +1,9 @@
 // @vitest-environment jsdom
 // Form tạo và sửa thẻ (F17 R5, R28; T-17-20), trong app thật với engine giả.
-import { cleanup, screen, waitFor, within } from '@testing-library/react';
+import { cardAgentRequest } from '@aidev/contracts';
+import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
-import { FAKE_MEMBERS, fakeId } from '../src/screens/board/fake-data.ts';
+import { defaultFakeBoard, FAKE_MEMBERS, fakeCard, fakeId } from '../src/screens/board/fake-data.ts';
 import { openBoard, WEB } from './f17-board-helpers.tsx';
 import { installDomStubs } from './shell/helpers.tsx';
 
@@ -25,6 +26,25 @@ describe('form thẻ', () => {
     expect(sent('board.card.save')).toEqual([
       { projectId: WEB, draft: { title: 'Thẻ mới', request: '', criteria: ['một', 'hai'], assigneeId: null, size: 'L', mode: 'agent', workflow: 'implement' } },
     ]);
+  });
+
+  it('đếm ký tự theo lúc gõ, gồm cả lý do cần sửa, ở mọi trạng thái của thẻ; quá trần thì tô lỗi; việc tự làm không có trần này', async () => {
+    const board = defaultFakeBoard();
+    const rework = [{ reason: 'Thiếu test', prUrl: 'https://example.test/pull/1' }];
+    const card = fakeCard(30, { title: 'Thẻ sửa', request: 'Làm A', criteria: ['Đạt'], state: 'doing', mode: 'agent', assigneeId: FAKE_MEMBERS.an, sprintId: board.sprints[1]?.id ?? null, rework });
+    board.cards.push(card);
+    const { user } = await openBoard({ board });
+    await user.click(button('Thẻ sửa'));
+    await user.click(button('Sửa'));
+    const used = cardAgentRequest(card.card, { fromBase: true }).length;
+    const count = (n: number) => screen.getByText(`${n.toLocaleString('vi-VN')} / 20.000 ký tự, tính chung yêu cầu, điều kiện xong và lý do cần sửa`);
+    expect(count(used).className).toBe('sh-hint');
+    await user.type(field('Yêu cầu'), ' và B');
+    expect(count(used + 5)).toBeTruthy();
+    fireEvent.change(field('Yêu cầu'), { target: { value: 'x'.repeat(20_000) } });
+    expect(count(used - 5 + 20_000).className).toBe('sh-error-line');
+    await user.selectOptions(field('Cách làm'), 'self');
+    expect(screen.queryByText(/ 20.000 ký tự/)).toBeNull();
   });
 
   it('đóng khung giữa chừng → chữ còn nguyên khi mở lại; hoàn tác thì về bản đang lưu', async () => {

@@ -1,13 +1,17 @@
 // @vitest-environment jsdom
 // Chi tiết thẻ ở khung bên phải (F17 §5, R5; T-17-20), trong app thật với engine giả.
+import { apiError } from '@aidev/contracts';
 import { cleanup, screen, within } from '@testing-library/react';
-import { afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { defaultFakeBoard, FAKE_MEMBERS, fakeCard, fakeClaim } from '../src/screens/board/fake-data.ts';
 import { openBoard } from './f17-board-helpers.tsx';
 import { installDomStubs } from './shell/helpers.tsx';
 
 beforeAll(installDomStubs);
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
 
 const panel = () => screen.getByRole('complementary', { name: /^WS-\d+/ });
 
@@ -44,6 +48,12 @@ describe('chi tiết thẻ', () => {
     const { user } = await openBoard({ board });
     await user.click(screen.getByRole('button', { name: 'Thẻ sửa' }));
     for (const text of ['Test trượt', 'Thiếu test', 'Sprint 3', 'PC-AN · implement · đang chờ duyệt']) expect(within(panel()).getByText(text)).toBeTruthy();
-    expect(within(panel()).getByRole('link', { name: prUrl }).getAttribute('rel')).toContain('noopener');
+    const opened: string[] = [];
+    vi.stubGlobal('aidev', { shell: { openExternal: async (url: string) => (opened.push(url), { ok: true }) } });
+    await user.click(within(panel()).getByRole('link', { name: prUrl }));
+    expect(opened).toEqual([prUrl]);
+    vi.stubGlobal('aidev', { shell: { openExternal: async () => ({ ok: false, error: apiError('invalid_input', 'x', { reason: 'url_not_allowed' }) }) } });
+    await user.click(within(panel()).getByRole('link', { name: prUrl }));
+    expect((await within(panel()).findByRole('alert')).textContent).toBe('Chỉ mở được link https://.');
   });
 });

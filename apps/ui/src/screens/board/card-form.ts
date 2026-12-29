@@ -1,6 +1,6 @@
 // Form tạo, sửa thẻ (F17 R5, R28; T-17-20), hàm thuần. Mỗi ô đã sửa nhớ bản nó bắt đầu từ đó, nên khi thẻ đổi ở nơi khác thì
 // ô chưa sửa tự lấy bản mới, còn ô cả hai cùng sửa phải để người dùng chọn.
-import { CardDraftSchema, DEFAULT_CARD_WORKFLOW, readyGaps, type Card, type CardDraft, type ReadyGap } from '@aidev/contracts';
+import { cardAgentRequest, CardDraftSchema, DEFAULT_CARD_WORKFLOW, readyGaps, type Card, type CardDraft, type ReadyGap } from '@aidev/contracts';
 
 /** Giá trị các ô dạng chữ; `''` = chưa chọn. `criteria`: mỗi dòng một điều kiện. */
 export interface CardForm {
@@ -52,6 +52,11 @@ export function checkCard(form: CardForm): { draft: CardDraft; invalid: Readonly
 }
 
 const NEW_CARD = { id: '', projectId: '', number: 1, state: 'backlog', sprintId: null, position: 0, blocked: null, prUrl: null, rework: [], rev: 1, createdAt: 0, updatedAt: 0 } as const;
+/** Số ký tự sẽ đưa cho agent, đúng cách `readyGaps` so với trần: cả lý do cần sửa và link PR của lần trước. */
+export function requestLength(card: Card | null, draft: CardDraft): number {
+  const rework = card?.rework ?? [];
+  return draft.request === '' && draft.criteria.length === 0 && rework.length === 0 ? 0 : cardAgentRequest({ ...draft, rework }, { fromBase: true }).length;
+}
 /** Mục còn thiếu nếu lưu đúng form này (R5). */
 export function formGaps(card: Card | null, draft: CardDraft, hasOpenSprint: boolean): ReadyGap[] {
   return readyGaps({ ...NEW_CARD, rework: [], ...card, ...draft }, hasOpenSprint);

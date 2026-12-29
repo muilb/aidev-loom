@@ -110,7 +110,8 @@
     "pick": "Người khác vừa sửa cùng mục. Chọn một bản cho từng mục rồi lưu.",
     "changed": "Thẻ vừa được sửa ở nơi khác. Mục bạn chưa sửa đã lấy bản mới; xem lại rồi lưu.",
     "failed": "Không lưu được ({{code}}). Chữ đã nhập vẫn còn.",
-    "offline": "Đang mất kết nối, chưa lưu được."
+    "offline": "Đang mất kết nối, chưa lưu được.",
+    "length": "{{used}} / {{max}} ký tự, tính chung yêu cầu, điều kiện xong và lý do cần sửa"
   },
   "sprint": {
     "open": "Mở sprint…",

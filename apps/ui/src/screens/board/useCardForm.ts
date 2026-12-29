@@ -3,7 +3,7 @@ import type { ApiInput, BoardSnapshot, Card } from '@aidev/contracts';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useEngine } from '../../engine/EngineProvider.tsx';
 import { useDraft } from '../../shell/drafts.ts';
-import { changedFields, checkCard, clashes, editCard, formGaps, formOf, keepMine, mergeForm, type CardEdits, type CardField, type CardForm } from './card-form.ts';
+import { changedFields, checkCard, clashes, editCard, formGaps, formOf, keepMine, mergeForm, requestLength, type CardEdits, type CardField, type CardForm } from './card-form.ts';
 
 const NO_EDITS: CardEdits = {};
 export const cardDraftKey = (projectId: string, cardId: string | null) => `board/${projectId}/${cardId ?? 'new'}`;
@@ -29,6 +29,8 @@ export function useCardForm(projectId: string, card: Card | null, board: BoardSn
   return {
     form, now, invalid, clash, save,
     changes: changedFields(edits, now).length,
+    /** Trần chung chỉ có với thẻ dùng agent. */
+    length: form.mode === 'agent' ? requestLength(card, draft) : null,
     gaps: card === null || card.state === 'backlog' ? formGaps(card, draft, board.sprints.some((s) => s.state === 'open')) : [],
     edit: <K extends CardField>(key: K, value: CardForm[K]) => change((e) => editCard(e, key, value, now)),
     keepMine: (key: CardField) => change((e) => keepMine(e, key, now)),

@@ -1,4 +1,4 @@
-// Thẻ đang mở ở khung bên phải (F17 §5; T-17-20): xem, hoặc sửa. Còn chữ chưa lưu thì mở lại ở form.
+// Khung bên phải của bảng (F17 §5; T-17-20): form thẻ mới, hoặc thẻ đang mở để xem hay sửa. Còn chữ chưa lưu thì mở lại ở form.
 import type { ApiOutput, BoardCard, BoardSnapshot } from '@aidev/contracts';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -12,17 +12,17 @@ import { CardLog } from './CardLog.tsx';
 import { CardPanel } from './CardPanel.tsx';
 import { CardProgress } from './CardProgress.tsx';
 import { cardDraftKey } from './useCardForm.ts';
+import { NEW_CARD } from './useOpenCard.ts';
 
-export interface OpenCardProps {
+type Locals = ApiOutput<'board.get'>['local'];
+interface PaneProps {
   projectId: string;
-  row: BoardCard;
-  local: ApiOutput<'board.get'>['local'][number] | undefined;
   board: BoardSnapshot;
   readOnly: boolean;
   onClose(): void;
 }
 
-export function OpenCard({ projectId, row, local, board, readOnly, onClose }: OpenCardProps) {
+function ExistingCard({ projectId, row, local, board, readOnly, onClose }: PaneProps & { row: BoardCard; local: Locals[number] | undefined }) {
   const { t } = useTranslation('f17');
   const draftKey = cardDraftKey(projectId, row.card.id);
   const drafts = useDraftStore();
@@ -51,4 +51,19 @@ export function OpenCard({ projectId, row, local, board, readOnly, onClose }: Op
       )}
     </CardPanel>
   );
+}
+
+/** `openId` là id thẻ hoặc `NEW_CARD`; thẻ không còn trên bảng thì không hiện gì. */
+export function OpenCard({ openId, local, onOpen, ...pane }: PaneProps & { openId: string; local: Locals; onOpen(cardId: string): void }) {
+  const { t } = useTranslation('f17');
+  const { projectId, board, readOnly, onClose } = pane;
+  if (openId === NEW_CARD) {
+    return (
+      <CardPanel title={t('form.newTitle')} onClose={onClose}>
+        <CardFormView projectId={projectId} card={null} code={t('form.newCode')} board={board} readOnly={readOnly} onSaved={onOpen} />
+      </CardPanel>
+    );
+  }
+  const row = board.cards.find((c) => c.card.id === openId);
+  return row ? <ExistingCard {...pane} row={row} local={local.find((l) => l.cardId === openId)} /> : null;
 }

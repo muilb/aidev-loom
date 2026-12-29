@@ -4,6 +4,7 @@ import { Dialog } from 'radix-ui';
 import { useTranslation } from 'react-i18next';
 import { DialogFrame } from '../../components/DialogFrame.tsx';
 import { visibleName } from '../sessions/common/visibleText.ts';
+import { PrLink } from './PrLink.tsx';
 
 export interface DoneDialogProps {
   card: Card;
@@ -22,9 +23,7 @@ export function DoneDialog({ card, code, pending, error, onSubmit, onClose }: Do
         <ul className="bd-criteria">
           {card.criteria.map((c, i) => <li key={i}>{visibleName(c)}</li>)}
         </ul>
-        {card.prUrl !== null && (
-          <a href={card.prUrl} target="_blank" rel="noopener noreferrer">{visibleName(card.prUrl)}</a>
-        )}
+        {card.prUrl !== null && <PrLink url={card.prUrl} />}
       </DialogFrame>
     </Dialog.Root>
   );

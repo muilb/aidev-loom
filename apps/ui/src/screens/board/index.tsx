@@ -13,13 +13,12 @@ import { waitingForMe } from './accept-model.ts';
 import { AcceptView } from './AcceptView.tsx';
 import { BoardColumns } from './BoardColumns.tsx';
 import { BoardSidebar } from './BoardSidebar.tsx';
-import { CardFormView } from './CardFormView.tsx';
-import { CardPanel } from './CardPanel.tsx';
 import { ConnectGuide } from './ConnectGuide.tsx';
 import { ConnectionBand } from './ConnectionBand.tsx';
 import { RunButtons, WaitLine } from './RunBar.tsx';
 import { SprintButton } from './SprintButton.tsx';
 import { OpenCard } from './OpenCard.tsx';
+import { NEW_CARD, useOpenCard } from './useOpenCard.ts';
 import { visibleCards, type BoardFilter } from './model.ts';
 import { useBoard, useBoardEvents, useBoardStatus } from './useBoard.ts';
 import './board.css';
@@ -37,20 +36,6 @@ type Loaded = ApiOutput<'board.get'> & { board: object };
 
 /** Chỗ đặt nút ở đầu trang; bảng nằm sâu hơn đầu trang nhiều tầng. */
 const HeadSlot = createContext<HTMLElement | null>(null);
-/** Khung đang mở form thẻ mới; id thẻ là ULID nên không trùng. */
-const NEW = 'new';
-
-/** Thẻ đang mở; đóng thì focus về đúng thẻ đó trên bảng (NFR-09). */
-function useOpenCard() {
-  const [openId, setOpenId] = useState<string | null>(null);
-  const last = useRef<string | null>(null);
-  useEffect(() => {
-    if (openId === null && last.current !== null) document.querySelector<HTMLElement>(last.current === NEW ? '.bd-add' : `[data-card="${last.current}"] .bd-card-title`)?.focus();
-    last.current = openId;
-  }, [openId]);
-  return { openId, open: setOpenId, close: () => setOpenId(null) };
-}
-
 /** Bộ lọc của bảng. Sprint mở hay đóng, ở máy này hay nơi khác, thì bảng theo sprint đang mở. */
 function useBoardFilter(board: BoardSnapshot) {
   const current = board.sprints.find((s) => s.state === 'open')?.id ?? null;
@@ -79,7 +64,7 @@ function BoardView({ projectId, data: { board, local }, connected }: { projectId
   const { t } = useTranslation('f17');
   const head = useContext(HeadSlot);
   const { openId, open, close } = useOpenCard();
-  const row = board.cards.find((c) => c.card.id === openId);
+  const isOpen = openId === NEW_CARD || board.cards.some((c) => c.card.id === openId);
   const me = useSettings().data?.board?.joined?.memberId ?? null;
   const [filter, setFilter] = useBoardFilter(board);
   const { accepting, setAccepting, acceptButton } = useAcceptView();
@@ -91,23 +76,18 @@ function BoardView({ projectId, data: { board, local }, connected }: { projectId
           <button ref={acceptButton} type="button" className="sh-btn" disabled={!connected} onClick={() => setAccepting(true)}>
             {t('accept.open', { count: waitingForMe(board.cards, local, me) })}
           </button>
-          <button type="button" className="sh-btn sh-btn-primary bd-add" disabled={!connected} onClick={() => open(NEW)}>
+          <button type="button" className="sh-btn sh-btn-primary bd-add" disabled={!connected} onClick={() => open(NEW_CARD)}>
             {t('form.add')}
           </button>
         </div>,
         head,
       )}
       {accepting ? <AcceptView projectId={projectId} board={board} readOnly={!connected} onClose={() => setAccepting(false)} /> : (
-      <div className={row || openId === NEW ? 'bd-body bd-body-open' : 'bd-body'}>
+      <div className={isOpen ? 'bd-body bd-body-open' : 'bd-body'}>
         <div className="bd-main">
           <BoardColumns projectId={projectId} board={board} local={local} shown={visibleCards(board.cards, filter, me)} readOnly={!connected} openId={openId} onOpen={open} />
         </div>
-        {row && <OpenCard key={row.card.id} projectId={projectId} row={row} local={local.find((l) => l.cardId === row.card.id)} board={board} readOnly={!connected} onClose={close} />}
-        {openId === NEW && (
-          <CardPanel title={t('form.newTitle')} onClose={close}>
-            <CardFormView projectId={projectId} card={null} code={t('form.newCode')} board={board} readOnly={!connected} onSaved={open} />
-          </CardPanel>
-        )}
+        {openId !== null && <OpenCard key={openId} projectId={projectId} openId={openId} local={local} board={board} readOnly={!connected} onOpen={open} onClose={close} />}
       </div>
       )}
     </>

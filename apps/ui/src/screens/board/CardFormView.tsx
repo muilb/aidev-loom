@@ -1,7 +1,7 @@
 // Form tạo và sửa thẻ (F17 R5, R28; T-17-20). Ô mà nơi khác vừa đổi cùng lúc thì hiện bản mới cạnh chữ đang viết; chọn xong mới lưu.
-import { CARD_LIMITS, CARD_TOKENS, type BoardSnapshot, type Card } from '@aidev/contracts';
+import { CARD_LIMITS, CARD_TOKENS, MAX_REQUEST_CHARS, type BoardSnapshot, type Card } from '@aidev/contracts';
 import { useQuery } from '@tanstack/react-query';
-import type { ReactNode } from 'react';
+import { useId, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { DialogField, type FieldControl } from '../../components/DialogField.tsx';
 import { SaveBar } from '../../components/SaveBar.tsx';
@@ -20,15 +20,16 @@ interface FieldProps {
   name: CardField;
   hint?: string | undefined;
   error?: string | undefined;
+  describedBy?: readonly string[];
   /** Chữ hiện cho một giá trị, khi ô là danh sách chọn. */
   shown?: (value: string) => string;
   children(control: FieldControl): ReactNode;
 }
 
-function Field({ f, name, hint, error, shown = visibleCode, children }: FieldProps) {
+function Field({ f, name, hint, error, describedBy, shown = visibleCode, children }: FieldProps) {
   const { t } = useTranslation('f17');
   const field = (
-    <DialogField label={t(`field.${name}`)} hint={hint} error={f.changes > 0 && f.invalid.has(name) ? error : undefined}>
+    <DialogField label={t(`field.${name}`)} hint={hint} describedBy={describedBy} error={f.changes > 0 && f.invalid.has(name) ? error : undefined}>
       {children}
     </DialogField>
   );
@@ -90,6 +91,7 @@ export function CardFormView({ projectId, card, code, board, readOnly, onSaved }
   const f = useCardForm(projectId, card, board, onSaved);
   const workflows = useWorkflowOptions(projectId, f.form.workflow);
   const number = new Intl.NumberFormat(intlLocale(isLanguage(i18n.language) ? i18n.language : 'vi'));
+  const lengthId = useId();
   const none = ['', t('form.choose')] as const;
   const reason = f.save.isError ? toApiError(f.save.error) : null;
   const state = f.clash.length > 0
@@ -109,12 +111,17 @@ export function CardFormView({ projectId, card, code, board, readOnly, onSaved }
       <Field f={f} name="title" error={t('form.titleError', { max: CARD_LIMITS.title })}>
         {(control) => <input {...control} type="text" value={f.form.title} onChange={(e) => f.edit('title', e.target.value)} />}
       </Field>
-      <Field f={f} name="request" error={t('form.requestError', { max: number.format(CARD_LIMITS.request) })}>
+      <Field f={f} name="request" describedBy={f.length === null ? [] : [lengthId]} error={t('form.requestError', { max: number.format(CARD_LIMITS.request) })}>
         {(control) => <textarea {...control} rows={8} value={f.form.request} onChange={(e) => f.edit('request', e.target.value)} />}
       </Field>
-      <Field f={f} name="criteria" hint={t('form.criteriaHint')} error={t('form.criteriaError', { lines: CARD_LIMITS.criteria, max: number.format(CARD_LIMITS.criterion) })}>
+      <Field f={f} name="criteria" describedBy={f.length === null ? [] : [lengthId]} hint={t('form.criteriaHint')} error={t('form.criteriaError', { lines: CARD_LIMITS.criteria, max: number.format(CARD_LIMITS.criterion) })}>
         {(control) => <textarea {...control} rows={4} value={f.form.criteria} onChange={(e) => f.edit('criteria', e.target.value)} />}
       </Field>
+      {f.length !== null && (
+        <p id={lengthId} className={f.length > MAX_REQUEST_CHARS ? 'sh-error-line' : 'sh-hint'}>
+          {t('form.length', { used: number.format(f.length), max: number.format(MAX_REQUEST_CHARS) })}
+        </p>
+      )}
       <Choice
         f={f}
         name="assigneeId"

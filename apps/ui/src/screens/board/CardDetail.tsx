@@ -4,6 +4,7 @@ import { readyGaps, type BoardSnapshot, type Card } from '@aidev/contracts';
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { visibleCode, visibleName } from '../sessions/common/visibleText.ts';
+import { PrLink } from './PrLink.tsx';
 import { useGapsText } from './useGapsText.ts';
 
 function Part({ title, children }: { title: string; children: ReactNode }) {
@@ -54,7 +55,7 @@ export function CardDetail({ card, code, board }: { card: Card; code: string; bo
           <div>
             <dt>{t('field.replacedPr')}</dt>
             <dd>
-              <a href={replaced} target="_blank" rel="noopener noreferrer">{visibleName(replaced)}</a>
+              <PrLink url={replaced} />
             </dd>
           </div>
         )}
@@ -62,7 +63,7 @@ export function CardDetail({ card, code, board }: { card: Card; code: string; bo
           <div>
             <dt>{t('field.pr')}</dt>
             <dd>
-              <a href={card.prUrl} target="_blank" rel="noopener noreferrer">{visibleName(card.prUrl)}</a>
+              <PrLink url={card.prUrl} />
             </dd>
           </div>
         )}
