@@ -2,8 +2,8 @@
 # File nay khong dau vi Windows PowerShell 5.1 doc sai chu co dau khi thieu BOM.
 param([string]$Data, [string]$TaskName = 'AIDev Station', [switch]$Remove)
 $ErrorActionPreference = 'Stop'
-# Goi tu PowerShell 7 (truc tiep hay qua chuong trinh khac) thi duong dan module cua ban 7 con lai, va Windows PowerShell nap nham.
-$env:PSModulePath = "$PSHOME\Modules;$env:PSModulePath"
+# Chi dung module cua chinh Windows PowerShell. Goi tu PowerShell 7 thi duong dan module cua ban 7 con lai va bi nap nham.
+$env:PSModulePath = "$PSHOME\Modules"
 
 if ($Remove) {
   Stop-ScheduledTask -TaskName $TaskName
@@ -47,6 +47,18 @@ if ($unsafe) { throw "Tai khoan khac sua duoc `"$unsafe`". Hay giai nen vao Prog
 if (-not $Data) { throw 'Thieu -Data <thu muc du lieu cua tram>' }
 
 $dir = (Resolve-Path -LiteralPath $Data).ProviderPath.TrimEnd('\')
+# Len ban moi la xoa ca thu muc chuong trinh.
+$inside = [IO.Path]::GetFullPath($PSScriptRoot).TrimEnd('\') + '\'
+function Assert-Outside([string]$What, [string]$Path) {
+  if (([IO.Path]::GetFullPath($Path).TrimEnd('\') + '\').StartsWith($inside, [StringComparison]::OrdinalIgnoreCase)) {
+    throw "$What `"$Path`" nam trong thu muc chuong trinh. Hay dat o ngoai, vi du C:\aidev-station-data va D:\aidev-station-backup."
+  }
+}
+Assert-Outside 'Thu muc du lieu' $dir
+$config = Join-Path $dir 'station.json'
+$backup = $null
+if (Test-Path -LiteralPath $config) { $backup = (Get-Content -LiteralPath $config -Raw -Encoding UTF8 | ConvertFrom-Json).backupDir }
+if ($backup) { Assert-Outside 'Thu muc sao luu' $backup }
 $app = Join-Path $PSScriptRoot 'app\station.mjs'
 $log = Join-Path $dir 'station.log'
 $action = New-ScheduledTaskAction -Execute (Join-Path $PSScriptRoot 'node.exe') -Argument "`"$app`" start --data `"$dir`" --log `"$log`""

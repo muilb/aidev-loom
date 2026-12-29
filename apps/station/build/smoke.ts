@@ -81,15 +81,21 @@ async function runByHand(): Promise<void> {
 function runGuide(shell: string, programs: string, ...verbs: string[]): void {
   const guide = fs.readFileSync(path.join(import.meta.dirname, '../install/HUONG-DAN.md'), 'utf8');
   const command = verbs.map((verb) => {
-    const line = new RegExp(`^ *(${verb} .+)$`, 'm').exec(guide)?.[1];
-    if (line === undefined) throw new Error(`bản cài trạm: hướng dẫn không còn lệnh ${verb}`);
+    const [line, ...others] = new Set([...guide.matchAll(new RegExp(`^ *(${verb} .+)$`, 'gm'))].map((m) => m[1]));
+    if (line === undefined || others.length > 0) throw new Error(`bản cài trạm: hướng dẫn phải có lệnh ${verb}, chỗ nào cũng viết giống nhau`);
     return line;
   }).join('; ');
   const downloads = path.join(os.homedir(), 'Downloads');
   fs.mkdirSync(downloads, { recursive: true });
-  fs.copyFileSync(ARCHIVE, path.join(downloads, path.basename(ARCHIVE)));
-  // PowerShell 7 của máy build để lại `PSModulePath` mà bản 5.1 không dùng được; cửa sổ người dùng tự mở thì không có.
-  execFileSync(shell, ['-NoProfile', '-Command', `$ErrorActionPreference = 'Stop'; $env:ProgramFiles = '${programs}'; if ($env:ProgramFiles -ne '${programs}') { throw 'ProgramFiles' }; ${command}`], { stdio: 'inherit', env: { ...process.env, PSModulePath: undefined } });
+  const archive = path.join(downloads, path.basename(ARCHIVE));
+  // `COPYFILE_EXCL`: không đè lên bản người dùng tự tải.
+  fs.copyFileSync(ARCHIVE, archive, fs.constants.COPYFILE_EXCL);
+  try {
+    // PowerShell 7 của máy build để lại `PSModulePath` mà bản 5.1 không dùng được; cửa sổ người dùng tự mở thì không có.
+    execFileSync(shell, ['-NoProfile', '-Command', `$ErrorActionPreference = 'Stop'; $env:ProgramFiles = '${programs}'; if ($env:ProgramFiles -ne '${programs}') { throw 'ProgramFiles' }; ${command}`], { stdio: 'inherit', env: { ...process.env, PSModulePath: undefined } });
+  } finally {
+    fs.rmSync(archive);
+  }
 }
 
 async function runByTaskScheduler(): Promise<void> {
@@ -109,7 +115,7 @@ async function runByTaskScheduler(): Promise<void> {
     const leftover = path.join(home, 'app', 'file của bản cũ.mjs');
     fs.writeFileSync(leftover, '');
     fs.writeFileSync(app, 'bản cũ');
-    runGuide(shell, programs, 'Remove-Item', 'Expand-Archive');
+    runGuide(shell, programs, 'cmd /c rmdir', 'Expand-Archive');
     check(fs.statSync(app).size > 1000 && !fs.existsSync(leftover) && fs.existsSync(path.join(data, 'station.log')), 'lên bản mới không để lại file cũ, dữ liệu còn nguyên');
     check(!fs.existsSync(path.join(real, PACKAGE_NAME)), 'không ghi vào Program Files thật của máy');
     icacls(program, '/grant', '*S-1-5-32-545:M');

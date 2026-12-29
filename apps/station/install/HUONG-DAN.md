@@ -7,6 +7,7 @@ Bản cài có sẵn mọi thứ cần để chạy, máy không phải cài Nod
 
 - **Dữ liệu** đặt trên ổ của chính máy đó, không đặt trên ổ mạng hay thư mục đồng bộ. Trên Windows, chọn một thư mục chưa có để trạm tự tạo.
 - **Bản sao lưu nên ở ổ đĩa khác.** Không chọn thì trạm đặt cạnh thư mục dữ liệu, và hỏng ổ sẽ mất cả hai. Chọn một thư mục chưa có, trạm tự tạo và chỉ cho tài khoản của bạn đọc.
+- **Không đặt hai thư mục này bên trong thư mục chương trình:** lên bản mới là xoá cả thư mục chương trình. Trạm từ chối nếu thấy đặt như vậy.
 
 ## Windows
 
@@ -26,10 +27,10 @@ Bản cài có sẵn mọi thứ cần để chạy, máy không phải cài Nod
 3. Cho trạm tự chạy khi máy bật, kể cả khi chưa ai đăng nhập:
 
    ```powershell
-   powershell -ExecutionPolicy Bypass -File .\install-task.ps1 -Data C:\aidev-station-data
+   powershell -NoProfile -ExecutionPolicy Bypass -File .\install-task.ps1 -Data C:\aidev-station-data
    ```
 
-   Lệnh báo thư mục chương trình không dùng được thì xoá thư mục đó rồi giải nén lại đúng như bước 1.
+   Lệnh báo thư mục chương trình không dùng được thì chạy lần lượt ba lệnh `cd $HOME`, `cmd /c rmdir …`, `Expand-Archive …` ở mục [Lên bản mới](#lên-bản-mới), rồi `cd` vào lại như bước 1 và chạy lại lệnh này.
 
 4. Cho máy khác trong mạng nội bộ nối vào:
 
@@ -87,13 +88,13 @@ Lệnh nào cũng thêm `--data <thư mục dữ liệu>`. Gõ `station` để x
 
 Sao lưu, dừng trạm, **xoá thư mục chương trình cũ** rồi mới giải nén bản mới, để không còn file của bản cũ lẫn vào. **Không xoá thư mục dữ liệu và thư mục sao lưu:** bản mới dùng tiếp dữ liệu đó, không chạy lại `init`.
 
-Windows, trong PowerShell mở bằng **Run as administrator**, sau khi tải file nén mới về:
+Windows, trong PowerShell mở bằng **Run as administrator**, sau khi tải file nén mới về, chạy từng dòng một:
 
 ```powershell
 cd $HOME
 & "$env:ProgramFiles\aidev-station-win32-x64\station" backup now --data C:\aidev-station-data
 Stop-ScheduledTask "AIDev Station"
-Remove-Item "$env:ProgramFiles\aidev-station-win32-x64" -Recurse -Force
+cmd /c rmdir /s /q "$env:ProgramFiles\aidev-station-win32-x64"
 Expand-Archive "$HOME\Downloads\aidev-station-win32-x64.zip" -DestinationPath $env:ProgramFiles -Force
 Start-ScheduledTask "AIDev Station"
 ```
