@@ -71,6 +71,17 @@ describe('T-16-50: nền chung cho mọi màn', () => {
   });
 });
 
+describe('T-16-54: font giao diện', () => {
+  it('Segoe UI đứng trước font Nhật và không kiểu nào đổi thứ tự theo ngôn ngữ: chữ Việt không bị tách dấu ở giao diện JA', () => {
+    const stack = /--font-ui:\s*([^;]+);/.exec(read('theme/base.css'))?.[1] ?? '';
+    expect(stack.split(',').map((x) => x.trim()).slice(0, 3)).toEqual(["'Segoe UI'", "'Yu Gothic UI'", 'Meiryo']);
+    // Font Nhật chỉ được khai ở hai biến font chung (`--font-ui`, `--font-mono`).
+    const elsewhere = files.flatMap((f) => [...read(f).matchAll(/[^;{}]*(?:Yu Gothic|Meiryo)[^;{}]*/g)].map((m) => m[0].trim())).filter((d) => !d.startsWith('--font-ui:'));
+    expect(elsewhere).toEqual([]);
+    expect(files.filter((f) => /:lang\(|\[lang/.test(read(f)))).toEqual([]);
+  });
+});
+
 describe('T-16-52: thẻ, danh mục dọc, hàng lựa chọn', () => {
   const css = read('theme/controls.css');
 
