@@ -143,8 +143,7 @@ describe('T-16-49: bề rộng Cần bạn, Workflows, Memory', () => {
   });
 });
 
-// F01 R7, AC-01-15: đưa mã vào tên test khi câu đặc tả mới đã xuống nhánh này.
-it('T-03-36: nút lọc ở sidebar Sessions không cắt chữ, thiếu chỗ thì xuống dòng cùng nút "⋯"', () => {
+it('AC-01-15 (T-03-36): nút lọc ở sidebar Sessions không cắt chữ, thiếu chỗ thì xuống dòng cùng nút "⋯"', () => {
   const css = read('screens/sessions/tree/tree.css');
   expect(rule(css, '.ss-filters').join()).toMatch(/flex-wrap:\s*wrap/);
   expect(rule(css, '.ss-filter-row').join()).toMatch(/display:\s*contents/);
