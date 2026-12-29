@@ -11,8 +11,8 @@ const DIRS = '{components/approval,screens/projects,screens/settings}';
 /** Lớp hợp lệ: kiểu chung, hoặc nút cố ý trông như liên kết / mục danh sách / nhãn. */
 const STYLED = /\b(sh-btn|sh-input|sh-nav-item|ap-link|pj-item-main|pj-badge)\b/;
 const NATIVE = new Set(['checkbox', 'radio', 'hidden']);
-/** Hộp thoại đổi ở T-12-59, ô số ở T-12-60, guard ở T-16-56 phần 2: xong phần nào thì bỏ tên đó. */
-const LATER = /(AddRoleDialog|EditRoleLabelDialog|RemoveRoleDialog|DataCleanupDialog|SecurityConfirm|NumberField|GuardForm|GuardSection|GuardTester)\.tsx$/;
+/** Hộp thoại đổi ở T-12-59, ô số ở T-12-60: xong task nào thì bỏ tên đó. */
+const LATER = /(AddRoleDialog|EditRoleLabelDialog|RemoveRoleDialog|DataCleanupDialog|SecurityConfirm|NumberField)\.tsx$/;
 
 function unstyled(file: string): string[] {
   const source = ts.createSourceFile(file, readFileSync(resolve(SRC, file), 'utf8'), ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
