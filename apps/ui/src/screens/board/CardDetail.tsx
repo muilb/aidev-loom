@@ -1,0 +1,71 @@
+// Nội dung một thẻ, chỉ đọc (F17 §5; T-17-20). Chữ do thành viên khác viết: hiện như văn bản, ký tự vô hình hiện ra, vì đây là
+// phần sẽ đưa cho agent. Bình luận, lịch sử và nút theo trạng thái ở T-17-23.
+import { readyGaps, type BoardCard, type BoardSnapshot } from '@aidev/contracts';
+import type { ReactNode } from 'react';
+import { useTranslation } from 'react-i18next';
+import { visibleCode, visibleName } from '../sessions/common/visibleText.ts';
+import { useGapsText } from './useGapsText.ts';
+
+function Part({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <section>
+      <h3>{title}</h3>
+      {children}
+    </section>
+  );
+}
+
+export function CardDetail({ row: { card, claim }, code, board }: { row: BoardCard; code: string; board: BoardSnapshot }) {
+  const { t } = useTranslation('f17');
+  const gapsText = useGapsText();
+  const none = <p className="sh-hint">{t('detail.none')}</p>;
+  const name = (list: readonly { id: string; name: string }[], id: string | null) => visibleName(list.find((x) => x.id === id)?.name ?? t('detail.none'));
+  const gaps = card.state === 'backlog' ? readyGaps(card, board.sprints.some((s) => s.state === 'open')) : [];
+  const facts: [string, ReactNode][] = [
+    [t('field.assignee'), name(board.members, card.assigneeId)],
+    [t('field.size'), card.size ?? t('detail.none')],
+    [t('field.mode'), t(`mode.${card.mode}`)],
+    ...(card.mode === 'agent' ? [[t('field.workflow'), <code key="w">{card.workflow}</code>] as [string, ReactNode]] : []),
+    [t('sidebar.sprints'), name(board.sprints, card.sprintId)],
+  ];
+  if (claim) {
+    const device = board.members.find((m) => m.id === claim.memberId)?.devices.find((d) => d.id === claim.deviceId);
+    const progress = [device && visibleName(device.name), claim.step && visibleName(claim.step), claim.waitingApproval && t('card.waitingApproval'), claim.lost && t('card.lost')];
+    facts.push([t('detail.progress'), progress.filter(Boolean).join(' · ')]);
+  }
+  return (
+    <>
+      {gaps.length > 0 && <p className="sh-hint">{gapsText(code, gaps)}</p>}
+      {card.blocked && (
+        <Part title={t('card.blocked')}>
+          <p className="bd-text">{visibleCode(card.blocked.reason)}</p>
+        </Part>
+      )}
+      <Part title={t('field.request')}>{card.request.trim() === '' ? none : <p className="bd-text">{visibleCode(card.request)}</p>}</Part>
+      <Part title={t('field.criteria')}>
+        {card.criteria.length === 0 ? none : <ul>{card.criteria.map((c, i) => <li key={i}>{visibleName(c)}</li>)}</ul>}
+      </Part>
+      {card.rework.length > 0 && (
+        <Part title={t('detail.rework')}>
+          <ol>{card.rework.map((r, i) => <li key={i} className="bd-text">{visibleCode(r.reason)}</li>)}</ol>
+        </Part>
+      )}
+      <dl className="bd-facts">
+        {facts.map(([label, value]) => (
+          <div key={label}>
+            <dt>{label}</dt>
+            <dd>{value}</dd>
+          </div>
+        ))}
+        {card.prUrl !== null && (
+          <div>
+            <dt>{t('field.pr')}</dt>
+            <dd>
+              <a href={card.prUrl} target="_blank" rel="noopener noreferrer">{visibleName(card.prUrl)}</a>
+            </dd>
+          </div>
+        )}
+      </dl>
+    </>
+  );
+}

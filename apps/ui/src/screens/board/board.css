@@ -81,3 +81,73 @@
 .bd-notice {
   margin: 0;
 }
+
+.bd-card-title {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+.bd-body-open {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(300px, 380px);
+  align-items: start;
+  gap: var(--space-3);
+}
+
+.bd-main {
+  min-width: 0;
+}
+
+.bd-panel {
+  display: flex;
+  flex-direction: column;
+  align-items: start;
+  gap: var(--space-3);
+  overflow-wrap: anywhere;
+}
+
+.bd-panel > * {
+  width: 100%;
+}
+
+.bd-panel > .sh-badge {
+  width: auto;
+}
+
+.bd-panel :is(h2, h3, p, ul, ol, dl, dd) {
+  margin: 0;
+}
+
+.bd-panel :is(h2, h3) {
+  font-size: inherit;
+}
+
+.bd-panel :is(ul, ol) {
+  padding-inline-start: var(--space-4);
+}
+
+.bd-text {
+  white-space: pre-wrap;
+}
+
+.bd-facts > div {
+  display: grid;
+  grid-template-columns: 110px minmax(0, 1fr);
+  gap: var(--space-2);
+}
+
+.bd-facts dt {
+  color: var(--fg-muted);
+}
+
+/* Khung hẹp: khung thẻ xuống dưới bảng, không ép cột nhỏ hơn. */
+@media (width < 1100px) {
+  .bd-body-open {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

@@ -17,9 +17,12 @@ export interface BoardColumnsProps {
   shown: readonly BoardCard[];
   /** Mất kết nối: chỉ xem (R24). */
   readOnly: boolean;
+  /** Id thẻ đang mở ở khung bên phải. */
+  openId: string | null;
+  onOpen(cardId: string): void;
 }
 
-export function BoardColumns({ projectId, board, local, shown, readOnly }: BoardColumnsProps) {
+export function BoardColumns({ projectId, board, local, shown, readOnly, openId, onOpen }: BoardColumnsProps) {
   const { t } = useTranslation('f17');
   const moves = useMoves(projectId, board);
   const [dragged, setDragged] = useState<BoardCard | null>(null);
@@ -47,6 +50,8 @@ export function BoardColumns({ projectId, board, local, shown, readOnly }: Board
         code={moves.code(row)}
         assignee={assigneeId === null ? null : (names.get(assigneeId) ?? null)}
         local={locals.get(id)}
+        opened={openId === id}
+        onOpen={() => onOpen(id)}
         menu={
           <MoveMenu
             card={row.card}

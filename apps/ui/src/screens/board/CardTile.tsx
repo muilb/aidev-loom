@@ -13,11 +13,14 @@ export interface CardTileProps {
   assignee: string | null;
   local: CardLocal | undefined;
   menu: ReactNode;
+  /** Đang mở ở khung bên phải. */
+  opened: boolean;
+  onOpen(): void;
   /** Vắng = không kéo được (đang mất kết nối). */
   drag?: { onDragStart(e: DragEvent): void; onDragEnd(): void; onDrop(e: DragEvent): void };
 }
 
-export function CardTile({ row: { card, claim }, code, assignee, local, menu, drag }: CardTileProps) {
+export function CardTile({ row: { card, claim }, code, assignee, local, menu, opened, onOpen, drag }: CardTileProps) {
   const { t } = useTranslation('f17');
   const accept = card.state === 'ready' && card.mode === 'agent' ? local?.accept : undefined;
   const facts = [
@@ -33,7 +36,9 @@ export function CardTile({ row: { card, claim }, code, assignee, local, menu, dr
         <span className="sh-hint">{code}</span>
         {menu}
       </div>
-      <bdi>{visibleName(card.title)}</bdi>
+      <button type="button" className="bd-card-title" aria-expanded={opened} onClick={onOpen}>
+        <bdi>{visibleName(card.title)}</bdi>
+      </button>
       <div className="sh-hint">{facts.join(' · ')}</div>
       {accept === 'stale' && <span className="sh-badge" data-tone="warn">{t('card.stale')}</span>}
       {card.blocked && <span className="sh-badge" data-tone="danger">{t('card.blocked')}</span>}

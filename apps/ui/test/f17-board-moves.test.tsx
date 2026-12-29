@@ -1,31 +1,22 @@
 // @vitest-environment jsdom
 // Chuyển thẻ trên bảng (F17 §5, R9, R24, NFR-09; T-17-19) bằng menu và kéo thả, trong app thật với engine giả.
 import { act, cleanup, createEvent, fireEvent, screen, waitFor, within } from '@testing-library/react';
-import { userEvent } from '@testing-library/user-event';
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
-import { createDevEngine } from '../src/dev/fake-engine.ts';
 import { defaultFakeBoard, FAKE_MEMBERS, fakeBoardStatus, fakeCard, fakeId } from '../src/screens/board/fake-data.ts';
-import { createFakeBoard } from '../src/screens/board/fake.ts';
 import { FAKE_PROJECT_IDS } from '../src/screens/projects/fake.ts';
-import { installDomStubs, renderShellApp } from './shell/helpers.tsx';
+import { openBoard } from './f17-board-helpers.tsx';
+import { installDomStubs } from './shell/helpers.tsx';
 
 beforeAll(installDomStubs);
 afterEach(cleanup);
 
 async function open() {
-  const engine = createDevEngine();
   const board = defaultFakeBoard();
   board.cards.push(fakeCard(15, { title: 'Sửa\u202Echân trang', assigneeId: FAKE_MEMBERS.an, position: 15 }));
-  const fake = createFakeBoard({ boards: { [FAKE_PROJECT_IDS.webShop]: board }, emit: (e) => engine.emit('board', e) });
-  for (const [name, handler] of Object.entries(fake.handlers)) engine.handle(name as 'board.get', handler as never);
-  await engine.call('settings.update', { ui: { selectedProjectId: FAKE_PROJECT_IDS.webShop } });
-  await renderShellApp('vi', { engine });
-  const user = userEvent.setup();
-  await user.keyboard('{Control>}6{/Control}');
-  await screen.findByText('Xuất CSV', undefined, { timeout: 5000 });
+  const { engine, fake, user, sent } = await openBoard({ board });
   const column = (name: string) => screen.getByRole('region', { name: new RegExp(`^${name}`) });
   const codes = (name: string) => within(column(name)).queryAllByRole('listitem').map((li) => /WS-\d+/.exec(li.textContent)?.[0]);
-  const moves = () => engine.calls.filter((c) => c.name === 'board.card.move').map((c) => c.input);
+  const moves = () => sent('board.card.move');
   return { engine, fake, user, column, codes, moves };
 }
 type Env = Awaited<ReturnType<typeof open>>;

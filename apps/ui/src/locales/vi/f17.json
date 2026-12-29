@@ -10,7 +10,8 @@
     "ready": "Sẵn sàng",
     "doing": "Đang làm",
     "review": "Chờ review",
-    "done": "Xong"
+    "done": "Xong",
+    "cancelled": "Đã huỷ"
   },
   "main": {
     "noProject": "Chọn một project để xem bảng việc.",
@@ -68,5 +69,24 @@
     "description": "Thẻ rời khỏi bảng và không khôi phục được. Nếu một máy đang làm thẻ này, máy đó mất quyền giữ thẻ; session đang chạy không tự dừng.",
     "submit": "Huỷ việc",
     "keep": "Giữ lại"
+  },
+  "field": {
+    "pr": "PR",
+    "request": "Yêu cầu",
+    "criteria": "Điều kiện xong",
+    "assignee": "Người phụ trách",
+    "size": "Cỡ",
+    "mode": "Cách làm",
+    "workflow": "Workflow"
+  },
+  "mode": {
+    "agent": "Agent làm",
+    "self": "Tự làm"
+  },
+  "detail": {
+    "close": "Đóng",
+    "none": "Chưa có",
+    "progress": "Tiến độ",
+    "rework": "Phần cần sửa"
   }
 }
