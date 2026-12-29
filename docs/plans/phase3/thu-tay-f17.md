@@ -492,9 +492,19 @@ Hai người ngồi cạnh nhau hoặc gọi điện được cho nhau. Bước 
 
 ## C.0. Chuẩn bị
 
-C1. Cả hai: máy Windows 10 trở lên, cùng một mạng nội bộ. Mạng đặt là **Riêng tư** trong Cài đặt của Windows.
+C1. Cả hai: máy Windows 10 trở lên, cùng một mạng nội bộ. An xem kiểu mạng của máy mình:
 
-→ Hai máy cùng mạng.
+```powershell
+Get-NetConnectionProfile | Format-List Name, NetworkCategory
+```
+
+| Hiện | Kiểu mạng | Làm gì |
+|---|---|---|
+| `Private` | Riêng tư | Dùng được |
+| `DomainAuthenticated` | Miền công ty | Dùng được, Windows không cho đổi kiểu này |
+| `Public` | Công cộng | **Máy Bình sẽ không nối được.** Mạng tin được thì đổi sang Riêng tư: Cài đặt › Mạng và Internet › thuộc tính của mạng đang nối. Mạng quán, khách sạn thì đừng đổi; dùng mạng khác |
+
+→ Máy An hiện `Private` hoặc `DomainAuthenticated` ở mạng dùng chung với máy Bình. Không cần đổi gì ở máy Bình.
 
 C2. Hai file cài được chuẩn bị sẵn, làm từ cùng một commit của `int/p3-board`, kèm mã SHA-256 của từng file: bản cài app và bản cài trạm `aidev-station-win32-x64.zip`. An chép cả hai vào thư mục Downloads; Bình chỉ cần bản cài app. Trước khi mở, mỗi người so mã của file mình có:
 
@@ -540,7 +550,15 @@ C8. An tạo mã mời cho mình và cho Bình bằng `.\station invite`, gửi 
 
 ## C.2. Nối hai máy
 
-C9. Cả hai: bấm `Ctrl+6`, **Mở Settings › Trạm**, nhập địa chỉ trạm, bấm **Đọc dấu nhận dạng**, so với dấu An đọc, rồi bấm **Khớp, xác nhận dấu này**. Nhập mã mời của mình và tên máy "Máy An" hoặc "Máy Bình".
+C9. Trước hết, Bình thử cổng của trạm. Thay `<địa chỉ>` bằng tên hoặc số trong địa chỉ An gửi, bỏ `https://` và `:7443`:
+
+```powershell
+Test-NetConnection <địa chỉ> -Port 7443 | Format-List TcpTestSucceeded
+```
+
+→ Hiện `True`. Hiện `False` thì xem bảng ở cuối mục này trước khi làm tiếp.
+
+Rồi cả hai: bấm `Ctrl+6`, **Mở Settings › Trạm**, nhập địa chỉ trạm, bấm **Đọc dấu nhận dạng**, so với dấu An đọc, rồi bấm **Khớp, xác nhận dấu này**. Nhập mã mời của mình và tên máy "Máy An" hoặc "Máy Bình".
 
 → Cả hai hiện **Đã nối**.
 
@@ -548,7 +566,16 @@ C10. Cả hai thêm repo thử làm project và tin cậy project. An chọn **T
 
 → Hai người thấy cùng một bảng.
 
-**Sai thì ghi thêm:** máy nào không nối được; máy của An có tự nối được với trạm không. Máy An được mà máy Bình không thì xem lại bước tường lửa ở C5.
+**Sai thì ghi thêm:** máy nào không nối được; máy của An có tự nối được với trạm không. Không ghi địa chỉ hay tên máy thật.
+
+Máy An nối được mà C9 ở máy Bình hiện `False`, xem lần lượt:
+
+| Xem gì, ở máy An | Nếu đúng vậy |
+|---|---|
+| Kiểu mạng là `Public` (C1) | Đổi như C1. Đừng mở luật tường lửa cho mạng Công cộng |
+| Chưa chạy bước 4 của mục Windows trong `HUONG-DAN.md`, hoặc chạy ở PowerShell không phải **Run as administrator** | Chạy lại bước đó |
+| Trạm giải nén ở chỗ khác `C:\Program Files` | Sửa đường dẫn `node.exe` trong lệnh ở bước 4 cho đúng chỗ |
+| Đủ cả ba mà vẫn `False` | Công ty có thể đang chặn: luật tường lửa của máy bị bỏ qua, phần mềm bảo mật khác, hoặc Wi-Fi không cho các máy thấy nhau. Hỏi người quản trị mạng; **không tắt tường lửa** để thử |
 
 ## C.3. Một thẻ từ Backlog tới Xong (AC-17-01)
 
