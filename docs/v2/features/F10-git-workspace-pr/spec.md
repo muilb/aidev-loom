@@ -107,6 +107,7 @@ Mỗi session làm việc trong worktree riêng; commit có kiểm soát; push �
 - `.aidev/project.yaml` thêm khối `pr` (02 §12.1). Khoá này không phải ràng buộc: lấy nguyên khối ở commit cấu hình của session, không hợp với bản nhóm, và nằm trong snapshot (02 §3.10). `project.config` trả thêm `pr: {host, resolvedHost, method: command | gh | link, create?}` cho tab Tổng quan (F12 R23).
 - `TrustCommand.kind` thêm `pr.create` (F12 R2): vào `commandsHash` và tập đã tin cậy trong snapshot. Project không có `pr.create` thì `commandsHash` không đổi.
 - Event `pr_created` thêm `via?`, `fallbackReason?` (F13 R1); không mang tiêu đề hay nội dung PR.
+- Chia phần khi làm: đoán loại host và dựng link là hàm thuần (tách từ `compareUrl` hiện có); mỗi cách tạo PR (lệnh của project, `gh`, link) là một phần riêng cùng một kiểu kết quả, một chỗ chọn thứ tự theo R6. Chạy tiến trình, làm sạch cây và so tin cậy dùng lại cái đã có của check và guard. Package cụ thể chốt ở plan.
 - Interface `Workspace` trong `kernel`; cài đặt ở `adapters/git`.
 
 ## 7. Tiêu chí chấp nhận
