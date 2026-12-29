@@ -11,8 +11,11 @@ import { StationCert } from './StationCert.tsx';
 import { parseAddress } from './station-model.ts';
 import { useStationCommand, useStationError } from './useStation.ts';
 
-/** Địa chỉ được lưu ngay trước khi gửi mã, vì `board.join` nối tới địa chỉ trong cài đặt. */
-function JoinForm({ address }: { address: string }) {
+/**
+ * `board.join` nối tới địa chỉ trong cài đặt. `board.confirmCert` đã lưu địa chỉ cùng chứng chỉ; chỉ khi trạm đổi địa chỉ mà chứng
+ * chỉ như cũ (không phải xác nhận lại) thì mới lưu địa chỉ mới ở đây.
+ */
+function JoinForm({ address, moved }: { address: string; moved: boolean }) {
   const { t } = useTranslation('f17');
   const [code, setCode] = useState('');
   const [device, setDevice] = useState('');
@@ -29,7 +32,7 @@ function JoinForm({ address }: { address: string }) {
     setTried(true);
     if (busy || !invite.success || !name.success) return;
     try {
-      await update.mutateAsync({ board: { address } });
+      if (moved) await update.mutateAsync({ board: { address } });
       await join.mutateAsync({ code: invite.data, deviceName: name.data });
     } catch {
       // Lỗi hiện qua `error`; chữ đã nhập giữ nguyên.
@@ -129,7 +132,7 @@ export function StationConnect({ board }: { board: BoardSettings }) {
           }}
         />
       )}
-      {trusted && <JoinForm address={address} />}
+      {trusted && <JoinForm address={address} moved={step !== 'trusted' && address !== board.address} />}
     </section>
   );
 }
