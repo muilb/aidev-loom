@@ -224,7 +224,7 @@ describe('trace-phase: INV theo phase và tập bắt buộc', () => {
   });
 
   it('phase chưa khai báo INV → lỗi, không lặng lẽ dùng INV của phase trước', () => {
-    expect(phaseRequiredIds(spec({}, [], allInvs), 4).errors).toEqual([expect.stringMatching(/^Phase 4: chưa khai báo INV/)]);
+    expect(phaseRequiredIds(spec({}, [], invsForPhase(4)), 4).errors).toEqual([expect.stringMatching(/^Phase 4: chưa khai báo INV/)]);
   });
 
   it('spec thật trong docs/v2: đọc được cho Phase 1, 2 và 3', () => {
