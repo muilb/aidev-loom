@@ -89,7 +89,7 @@ function runGuide(shell: string, programs: string, ...verbs: string[]): void {
   fs.mkdirSync(downloads, { recursive: true });
   fs.copyFileSync(ARCHIVE, path.join(downloads, path.basename(ARCHIVE)));
   // PowerShell 7 của máy build để lại `PSModulePath` mà bản 5.1 không dùng được; cửa sổ người dùng tự mở thì không có.
-  execFileSync(shell, ['-NoProfile', '-Command', `$ErrorActionPreference = 'Stop'; $env:ProgramFiles = '${programs}'; ${command}`], { stdio: 'inherit', env: { ...process.env, PSModulePath: undefined } });
+  execFileSync(shell, ['-NoProfile', '-Command', `$ErrorActionPreference = 'Stop'; $env:ProgramFiles = '${programs}'; if ($env:ProgramFiles -ne '${programs}') { throw 'ProgramFiles' }; ${command}`], { stdio: 'inherit', env: { ...process.env, PSModulePath: undefined } });
 }
 
 async function runByTaskScheduler(): Promise<void> {
