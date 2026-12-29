@@ -16,8 +16,13 @@ const data = path.join(temp, 'dữ liệu');
 // Không để lọt `node` của máy build.
 const env = { ...process.env, PATH: WINDOWS ? path.join(SYSTEM_ROOT, 'System32') : '/usr/bin:/bin', Path: undefined, NODE_OPTIONS: undefined };
 
-/** Đặt thư mục làm việc thay cho `-C`: `tar.exe` của Windows không đọc được đường dẫn có dấu ở tham số. */
-const unpack = (dir: string): void => void execFileSync(TAR, ['-xf', ARCHIVE], { cwd: dir });
+/** `tar.exe` của Windows không đọc được đường dẫn có dấu ở tham số: chép file nén vào thư mục đích rồi gọi bằng tên trần. */
+function unpack(dir: string): void {
+  const archive = path.join(dir, path.basename(ARCHIVE));
+  fs.copyFileSync(ARCHIVE, archive);
+  execFileSync(TAR, ['-xf', path.basename(ARCHIVE)], { cwd: dir });
+  fs.rmSync(archive);
+}
 
 function check(ok: boolean, what: string, detail = ''): void {
   if (!ok) throw new Error(`bản cài trạm: ${what}\n${detail}`);
