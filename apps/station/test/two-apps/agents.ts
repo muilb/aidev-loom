@@ -5,8 +5,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import type { ApiOutput, CardDraft } from '@aidev/contracts';
 import { builtInWorkflowsDir, createProviders, defaultEngineGit, type EngineGit, runningAgentStep } from '@aidev/engine-host';
+import { listDevices } from '@aidev/station-board';
 import { expect, it } from 'vitest';
-import { listDevices } from '../../src/access/members.ts';
 import { tempPath } from '../setup/temp.ts';
 import { type App, openApp, openStation, type Station, stationProject } from './office.ts';
 

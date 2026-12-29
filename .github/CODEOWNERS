@@ -28,6 +28,8 @@
 # ADR-024: phần máy tự lấy thẻ tách từ `board`.
 /packages/services/board-take/        @muilb
 /apps/station/                        @muilb
+# ADR-025: phần bảng việc tách từ `apps/station`.
+/packages/station-board/              @muilb
 /packages/adapters/isolation/         @muilb
 /packages/adapters/process/           @muilb
 /packages/adapters/store/             @muilb
