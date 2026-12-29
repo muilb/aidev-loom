@@ -49,16 +49,22 @@ export function useBoard(projectId: string, active: boolean) {
   return q;
 }
 
-/** Một đợt tin: có trạng thái mới thì đọc lại mọi bảng một lần, không thì chỉ các bảng vừa đổi. */
+/**
+ * Bảng chỉ dựng từ trạng thái nối và các thẻ máy này giữ: lý do chờ hay số tin chưa gửi đổi thì không đọc lại bảng. Một đợt tin có cả hai
+ * loại thì đọc lại mọi bảng một lần.
+ */
 function listen(engine: EngineTransport, qc: QueryClient): () => void {
+  let seen = '';
   return engine.subscribe('board', (events) => {
-    const status = events.findLast((e) => e.type === 'status');
-    if (status) {
+    const last = events.findLast((e) => e.type === 'status');
+    if (last) {
       // Bỏ lần đọc đang chạy, để kết quả cũ không ghi đè trạng thái vừa nhận.
       void qc.cancelQueries({ queryKey: STATUS_KEY });
-      qc.setQueryData(STATUS_KEY, status.status);
-      void refreshBoard(qc);
-      return;
+      qc.setQueryData(STATUS_KEY, last.status);
+      const now = `${last.status.connection} ${last.status.held}`;
+      const same = now === seen;
+      seen = now;
+      if (!same) return void refreshBoard(qc);
     }
     for (const e of events) if (e.type === 'changed') void refreshBoard(qc, e.projectId, e.cardId);
   });

@@ -121,6 +121,20 @@ it('nhiều màn cùng nghe, một đợt có nhiều tin → chỉ đọc lại
   expect(finish).toHaveLength(2);
 });
 
+it('chỉ lý do chờ đổi → không đọc lại bảng; trạng thái nối hoặc số thẻ đang giữ đổi thì đọc lại', async () => {
+  const { engine, reads } = setup();
+  await waitFor(() => expect(reads(WEB)).toBe(1));
+  const status = (patch: Partial<BoardStatus>) => act(async () => engine.emit('board', [{ type: 'status', status: fakeBoardStatus(patch) }]));
+  await status({ connection: 'online', held: 0 });
+  await waitFor(() => expect(reads(WEB)).toBe(2));
+  await status({ connection: 'online', held: 0, waiting: [{ reason: 'paused' }], unsent: 2 });
+  expect(reads(WEB)).toBe(2);
+  await status({ connection: 'online', held: 1 });
+  await waitFor(() => expect(reads(WEB)).toBe(3));
+  await status({ connection: 'offline', held: 1 });
+  await waitFor(() => expect(reads(WEB)).toBe(4));
+});
+
 it('rời màn → thôi nghe', async () => {
   const { engine, reads, unmount } = setup();
   await waitFor(() => expect(reads(WEB)).toBe(1));
