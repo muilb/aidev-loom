@@ -1,18 +1,18 @@
 // "Tạm dừng nhận việc", "Nhận tiếp", "Dừng hết" (F17 R13, R17). Trạng thái tạm dừng nằm ở `settings.board` nên còn sau khi mở lại app.
 import type { ApiInput } from '@aidev/contracts';
+import { sessionsInState } from '@aidev/kernel';
 import type { TakeDeps, TakeServices } from './ports.ts';
+import { linkedSessions } from './work-state.ts';
 
 type Start<T> = (input: ApiInput<'board.card.start'>) => Promise<T>;
 
 export function createRunControl({ db, now, bus }: TakeServices, deps: Pick<TakeDeps, 'settings' | 'sessions'>) {
   /** Thẻ đang bắt đầu dở: trạm đã cho giữ hoặc sắp cho, session chưa có. */
   const starting = new Set<Promise<unknown>>();
-  const running = (): string[] => db.prepare(`SELECT id FROM sessions WHERE state IN ('queued', 'running')
-    AND id IN (SELECT session_id FROM board_link WHERE session_id IS NOT NULL)`).all<{ id: string }>().map((r) => r.id);
+  const running = (): string[] => sessionsInState(db, linkedSessions({ db }), ['queued', 'running']);
 
   /** Session chờ duyệt, chờ người dùng nhập, hoặc chờ session con: "Dừng hết" giữ lại. */
-  const waiting = (): number => db.prepare(`SELECT count(*) AS n FROM sessions WHERE state = 'waiting'
-    AND id IN (SELECT session_id FROM board_link WHERE session_id IS NOT NULL)`).get<{ n: number }>()?.n ?? 0;
+  const waiting = (): number => sessionsInState(db, linkedSessions({ db }), ['waiting']).length;
 
   /** Trả số session đã huỷ. Một session không huỷ được thì vẫn huỷ hết các session khác rồi mới báo lỗi. */
   async function cancelRunning(): Promise<number> {
