@@ -47,6 +47,17 @@ describe('T-16-32 contracts UI Phase 2 (F16 §6)', () => {
     expect(UiSettingsSchema.parse(applyUiPatch(saved, { memory: { projectId: null } })).board).toEqual({ projectId: PID });
   });
 
+  it('AC-17-41: cột ẩn nhớ theo project và theo cửa sổ; không nhận đủ năm cột, cột trùng, cột lạ', () => {
+    const { board, projectWindows } = UiSettingsSchema.shape;
+    const saved = { projectId: PID, hiddenColumns: { [PID]: ['backlog', 'done'], [SID]: [] } };
+    expect(board.parse(saved)).toEqual(saved);
+    const bad = [['backlog', 'ready', 'doing', 'review', 'done'], ['done', 'done'], ['cancelled']];
+    expect(bad.some((columns) => board.safeParse({ projectId: PID, hiddenColumns: { [PID]: columns } }).success)).toBe(false);
+    expect(bad.some((columns) => projectWindows.safeParse({ [PID]: { open: true, board: { hiddenColumns: columns } } }).success)).toBe(false);
+    const patch = UiSettingsPatchSchema.parse({ projectWindows: { [PID]: { board: { hiddenColumns: ['done'] } } } });
+    expect(patch.projectWindows).toEqual({ [PID]: { board: { hiddenColumns: ['done'] } } });
+  });
+
   it('AC-16-13: SessionNode.pauseReason cùng giá trị SessionDetail (user | app_quit); vắng = engine chưa điền', () => {
     expect(SessionNodeSchema.safeParse(node).success).toBe(true);
     expect(SessionNodeSchema.safeParse({ ...node, pauseReason: 'app_quit' }).success).toBe(true);
