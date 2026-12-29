@@ -95,6 +95,7 @@
     "station_offline": "Không liên lạc được với trạm. Kiểm tra địa chỉ và mạng rồi thử lại.",
     "station_version": "App và trạm lệch phiên bản nên chưa nối được.",
     "not_joined": "Máy này chưa nối trạm.",
+    "project_exists": "Trạm đã có project dùng mã này. Hãy chọn mã khác.",
     "key_storage_unavailable": "Máy này không cất được khoá một cách an toàn nên không nối trạm được.",
     "other": "Không thực hiện được (mã {{code}})."
   },
@@ -117,5 +118,27 @@
     "dailyTokens": "Trần token mỗi ngày",
     "range": "Từ {{min}} đến {{max}}.",
     "rangeInvalid": "Nhập số nguyên từ {{min}} đến {{max}}."
+  },
+  "link": {
+    "title": "Bảng việc của nhóm",
+    "notJoined": "Máy này chưa nối trạm nên chưa ghép được project.",
+    "offline": "Đang không nối được với trạm. Khi nối lại mới ghép hoặc bỏ ghép được.",
+    "linked": "Đã ghép với {{name}} ({{key}}) trên trạm.",
+    "target": "Project trên trạm",
+    "choose": "Chọn project",
+    "option": "{{name}} ({{key}})",
+    "create": "Tạo project mới trên trạm",
+    "suggested": "Gợi ý vì cùng địa chỉ repo. Chưa ghép cho tới khi bạn bấm \"Ghép\".",
+    "notYet": "Chưa ghép thì app không gửi gì về project này lên trạm.",
+    "key": "Mã project",
+    "keyHint": "2–10 chữ cái không dấu hoặc số, bắt đầu bằng chữ cái. Mã đứng trước số của mỗi việc.",
+    "name": "Tên project trên trạm",
+    "nameHint": "Từ 1 đến 100 ký tự. Cả nhóm thấy tên này.",
+    "link": "Ghép",
+    "createAndLink": "Tạo và ghép",
+    "unlink": "Bỏ ghép",
+    "unlinkTitle": "Bỏ ghép với {{name}}?",
+    "unlinkText": "Máy này không còn thấy bảng việc của project này và không nhận việc từ đó nữa.",
+    "unlinkKeep": "Bảng việc trên trạm và project trên máy này không bị xoá. Bạn ghép lại được bất cứ lúc nào."
   }
 }

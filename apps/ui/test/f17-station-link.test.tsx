@@ -1,0 +1,93 @@
+// @vitest-environment jsdom
+// Ô ghép project với trạm ở Projects › Tổng quan (F17 R3, F12 R23; T-17-22).
+import type { BoardStatus } from '@aidev/contracts';
+import { cleanup, screen, waitFor, within } from '@testing-library/react';
+import { userEvent } from '@testing-library/user-event';
+import { afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { createDevEngine } from '../src/dev/fake-engine.ts';
+import { FAKE_JOINED, fakeId } from '../src/screens/board/fake-data.ts';
+import { createFakeBoard } from '../src/screens/board/fake.ts';
+import { FAKE_PROJECT_IDS } from '../src/screens/projects/fake.ts';
+import { createFakeSettings, defaultFakeSettings } from '../src/screens/settings/fake.ts';
+import { installDomStubs, renderShellApp } from './shell/helpers.tsx';
+
+const { webShop: WEB, api: API } = FAKE_PROJECT_IDS;
+const SLOW = { timeout: 5000 };
+
+beforeAll(installDomStubs);
+afterEach(cleanup);
+
+async function open({ projectId = API, status = {}, lng = 'vi', items }: { projectId?: string; status?: Partial<BoardStatus>; lng?: 'vi' | 'ja'; items?: [] } = {}) {
+  const engine = createDevEngine();
+  const base = defaultFakeSettings(lng);
+  const settings = createFakeSettings({ ...base, ui: { ...base.ui, lastScreen: 'projects', selectedProjectId: projectId, projects: { projectId, tab: 'overview' } } });
+  settings.setJoined(FAKE_JOINED);
+  const station = createFakeBoard({ status, emit: (e) => engine.emit('board', e), ...(items ? { stationProjects: items } : {}) });
+  for (const [name, handler] of Object.entries({ ...settings.handlers, ...station.handlers })) engine.handle(name as never, handler as never);
+  await renderShellApp(lng, { engine });
+  const card = within(await screen.findByRole('region', { name: lng === 'vi' ? 'Bảng việc của nhóm' : 'チームのタスクボード' }, SLOW));
+  return { engine, station, card, user: userEvent.setup(), sent: () => engine.calls.filter((c) => c.name === 'board.linkProject').map((c) => c.input) };
+}
+
+describe('Tổng quan: ghép project với trạm', () => {
+  it('AC-17-24: gợi ý project cùng repo, chưa ghép khi chưa bấm; ghép bằng bàn phím; bỏ ghép qua hộp hỏi', async () => {
+    const { card, user, sent } = await open();
+    const select = await card.findByLabelText<HTMLSelectElement>('Project trên trạm', undefined, SLOW);
+    expect(select.selectedOptions[0]?.textContent).toBe('api (API)');
+    expect(card.getByText(/Gợi ý vì cùng địa chỉ repo/)).toBeTruthy();
+    expect(sent()).toEqual([]);
+    select.focus();
+    await user.tab();
+    await user.keyboard('{Enter}');
+    expect(await card.findByText('Đã ghép với api (API) trên trạm.')).toBeTruthy();
+    expect(sent()).toEqual([{ projectId: API, target: { stationProjectId: fakeId('P', 2) } }]);
+
+    await user.click(card.getByRole('button', { name: 'Bỏ ghép' }));
+    const dialog = within(await screen.findByRole('dialog', { name: 'Bỏ ghép với api?' }));
+    expect(sent()).toHaveLength(1);
+    await user.click(dialog.getByRole('button', { name: 'Bỏ ghép' }));
+    expect(await card.findByLabelText('Project trên trạm')).toBeTruthy();
+    expect(sent()[1]).toEqual({ projectId: API, target: null });
+  });
+
+  it('AC-17-24 (ja): tạo project mới; mã sai thì báo ở ô, mã trùng thì trạm từ chối và nói rõ', async () => {
+    const { card, user, sent } = await open({ lng: 'ja' });
+    await user.selectOptions(await card.findByLabelText('ステーションのプロジェクト', undefined, SLOW), 'new');
+    const key = card.getByLabelText<HTMLInputElement>('プロジェクトキー');
+    expect(key.value).toBe('API');
+    await user.clear(key);
+    await user.type(key, '1{Enter}');
+    expect(key.getAttribute('aria-invalid')).toBe('true');
+    expect(sent()).toEqual([]);
+    await user.clear(key);
+    await user.type(key, 'api{Enter}');
+    expect((await card.findByRole('alert')).textContent).toMatch(/既にあります/);
+    await user.clear(key);
+    await user.type(key, 'API2{Enter}');
+    expect(await card.findByText('ステーションの api（API2）に紐付け済みです。')).toBeTruthy();
+    expect(sent().at(-1)).toEqual({ projectId: API, target: { newKey: 'API2', name: 'api' } });
+  });
+
+  it('không có gợi ý → không chọn thay, nút Ghép tắt', async () => {
+    const { card } = await open({ items: [] });
+    const select = await card.findByLabelText<HTMLSelectElement>('Project trên trạm', undefined, SLOW);
+    expect(select.selectedOptions[0]?.textContent).toBe('Chọn project');
+    expect(card.getByRole<HTMLButtonElement>('button', { name: 'Ghép' }).disabled).toBe(true);
+  });
+
+  it('mất nối → vẫn thấy đã ghép với gì nhưng không đổi được; nối lại thì đổi được', async () => {
+    const { card, station } = await open({ projectId: WEB, status: { connection: 'offline' } });
+    const unlink = await card.findByRole<HTMLButtonElement>('button', { name: 'Bỏ ghép' }, SLOW);
+    expect(unlink.disabled).toBe(true);
+    expect(card.getByText(/Đang không nối được với trạm/)).toBeTruthy();
+    station.setStatus({ connection: 'online' });
+    await waitFor(() => expect(unlink.disabled).toBe(false));
+  });
+
+  it('chưa nối trạm → chỉ dẫn sang Settings › Trạm', async () => {
+    const { card, user, engine } = await open({ status: { connection: 'not_joined' } });
+    await user.click(await card.findByRole('button', { name: 'Mở Settings › Trạm' }, SLOW));
+    expect(await screen.findByRole('heading', { level: 1, name: 'Trạm' }, SLOW)).toBeTruthy();
+    expect(engine.calls.some((c) => c.name === 'board.projects')).toBe(false);
+  });
+});
