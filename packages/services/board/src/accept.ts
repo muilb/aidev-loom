@@ -7,12 +7,15 @@ import {
 import { linkedStation } from './edits.ts';
 import type { Mirror } from './mirror.ts';
 import type { BoardDeps, BoardServices, WorkflowVersion } from './ports.ts';
+import { previousSession } from './rework.ts';
 
 type PreviewItem = ApiOutput<'board.acceptPreview'>['items'][number];
 /** Lần nhận còn đúng của một thẻ; `blocked`: vì sao workflow chưa chạy được trên máy này. */
 export interface AcceptedWork {
   workflow: ExpectedWorkflow;
   fromBase: boolean;
+  /** Lần sửa: session mà session mới tách ra (R23). */
+  forkFrom: string | null;
   blocked: WorkflowVersion['blocked'];
 }
 export type AcceptState = ApiOutput<'board.get'>['local'][number]['accept'];
@@ -26,33 +29,75 @@ interface AcceptRow {
 const contentHash = (card: Card): string => createHash('sha256').update(cardHashInput(card), 'utf8').digest('hex');
 const sameWorkflow = (a: ExpectedWorkflow | null, b: { source: string; hash: string }): boolean => a !== null && a.source === b.source && a.hash === b.hash;
 
+/** Lần chạy tới của một thẻ sẽ bắt đầu từ đâu và chạy bản workflow nào. */
+interface Plan extends WorkflowVersion {
+  /** Session trước mà lần sửa tách ra (R23). */
+  forkFrom: string | null;
+  /** Lần sửa không tách được trên máy này: chỉ làm lại từ branch base, sau khi người dùng đồng ý (R23b). */
+  fromBase: boolean;
+  /** Chỉ có khi `fromBase`. */
+  fromBaseReason?: NonNullable<PreviewItem['fromBaseReason']>;
+}
+
+/** Thẻ không có trong lần tra thì `undefined`. */
+type Plans = (card: Card) => Plan | undefined;
+
+async function planOf(deps: BoardDeps, projectId: string, card: Card, previous: string | null, why: Plan['fromBaseReason'] = 'no_session'): Promise<Plan> {
+  const flow = await deps.workflow(projectId, card.workflow, previous);
+  if (flow === 'fork_lost') return planOf(deps, projectId, card, null, 'commit_lost');
+  const fromBase = card.rework.length > 0 && previous === null;
+  return { ...flow, forkFrom: previous, fromBase, ...(fromBase && { fromBaseReason: why }) };
+}
+
+/** Một dòng ở màn nhận việc. */
+function offerOf(card: Card, { fromBase, fromBaseReason, version, blocked }: Plan, hasOpenSprint: boolean): PreviewItem {
+  return {
+    cardId: card.id, contentHash: contentHash(card), agentRequest: cardAgentRequest(card, { fromBase }), workflow: version, fromBase, ...(fromBaseReason && { fromBaseReason }),
+    blocked: readyGaps(card, hasOpenSprint).length > 0 ? 'not_ready' : blocked, size: card.size, workflowId: card.workflow,
+  };
+}
+
 type States = (projectId: string, cards: readonly BoardCard[]) => Promise<Map<string, AcceptState>>;
 
 /** `null` = chưa nhận, hoặc nội dung hay bản workflow đã đổi từ lúc nhận. */
-const currentWork = (deps: BoardDeps, read: (cardId: string) => AcceptRow | undefined, states: States) =>
+const currentWork = (deps: BoardDeps, previous: (card: Card) => string | null, read: (cardId: string) => AcceptRow | undefined, states: States) =>
   async (projectId: string, found: BoardCard): Promise<AcceptedWork | null> => {
-    const { id, workflow } = found.card;
-    const { blocked } = await deps.workflow(projectId, workflow);
+    const { id } = found.card;
+    const plan = await planOf(deps, projectId, found.card, previous(found.card));
     const valid = (await states(projectId, [found])).get(id) === 'accepted';
     const row = valid ? read(id) : undefined;
-    return row ? { workflow: { source: row.source, hash: row.hash }, fromBase: row.mode === 'from_base', blocked } : null;
+    // Hai lần tra cho kết quả khác nhau thì không chạy theo cách người dùng chưa đồng ý.
+    if (!row || (row.mode === 'from_base') !== plan.fromBase) return null;
+    return { workflow: { source: row.source, hash: row.hash }, fromBase: plan.fromBase, forkFrom: plan.forkFrom, blocked: plan.blocked };
   };
 
-export function createAccept({ db, events, now }: BoardServices, deps: BoardDeps, mirror: Mirror) {
-  const read = (cardId: string): AcceptRow | undefined =>
-    db.prepare('SELECT content_hash AS contentHash, workflow_source AS source, workflow_hash AS hash, mode FROM board_accept WHERE card_id = ?').get<AcceptRow>(cardId);
-  const mine = (card: Card): boolean => card.mode === 'agent' && card.assigneeId !== null && card.assigneeId === deps.settings.get().joined?.memberId;
-  /** Lần sửa mà máy này không có session trước: không tách ra được, phải làm lại từ branch base (R23b). */
-  const fromBase = (card: Card): boolean =>
-    card.rework.length > 0 && !db.prepare('SELECT 1 FROM board_link WHERE card_id = ? AND session_id IS NOT NULL LIMIT 1').get(card.id);
+const ACCEPTED_SQL = 'SELECT content_hash AS contentHash, workflow_source AS source, workflow_hash AS hash, mode FROM board_accept WHERE card_id = ?';
 
-  /** Mỗi workflow chỉ tra một lần, dù nhiều thẻ cùng dùng. */
-  async function versions(projectId: string, cards: readonly Card[]): Promise<Map<string, WorkflowVersion>> {
-    const ids = [...new Set(cards.map((c) => c.workflow))];
-    return new Map(await Promise.all(ids.map(async (id) => [id, await deps.workflow(projectId, id)] as const)));
+/** Thẻ agent của người này. Gọi một lần cho cả lượt: đọc cài đặt là đọc DB, mà bảng có tới 5 000 thẻ (T-17-61). */
+function mineNow(deps: BoardDeps): (card: Card) => boolean {
+  const me = deps.settings.get().joined?.memberId;
+  return (card) => card.mode === 'agent' && card.assigneeId !== null && card.assigneeId === me;
+}
+
+function candidatesOf(deps: BoardDeps, b: BoardSnapshot | null): Card[] {
+  const mine = mineNow(deps);
+  return (b?.cards ?? []).filter(({ card, claim }) => card.state === 'ready' && claim === null && mine(card)).map(({ card }) => card).sort((x, y) => x.position - y.position);
+}
+
+export function createAccept({ db, events, now }: BoardServices, deps: BoardDeps, mirror: Mirror) {
+  const read = (cardId: string): AcceptRow | undefined => db.prepare(ACCEPTED_SQL).get<AcceptRow>(cardId);
+  const previous = (card: Card): string | null => previousSession(db, card);
+  const flowKey = (card: Card): string => `${card.workflow} ${card.rework.length > 0} ${previous(card) ?? ''}`;
+
+  /** Mỗi workflow chỉ tra một lần, dù nhiều thẻ cùng dùng; lần sửa thì tra ở commit của session trước. */
+  async function plans(projectId: string, cards: readonly Card[]): Promise<Plans> {
+    const asked = [...new Map(cards.map((c) => [flowKey(c), c]))];
+    const found = new Map(await Promise.all(asked.map(async ([key, c]) => [key, await planOf(deps, projectId, c, previous(c))] as const)));
+    return (card) => found.get(flowKey(card));
   }
 
-  async function states(projectId: string, cards: readonly BoardCard[]): Promise<Map<string, AcceptState>> {
+  async function states(projectId: string, cards: readonly BoardCard[], known?: Plans): Promise<Map<string, AcceptState>> {
+    const mine = mineNow(deps);
     const accepted = cards.flatMap(({ card }) => {
       const row = mine(card) ? read(card.id) : undefined;
       return row ? [{ card, row }] : [];
@@ -60,35 +105,34 @@ export function createAccept({ db, events, now }: BoardServices, deps: BoardDeps
     const same = accepted.filter(({ card, row }) => row.contentHash === contentHash(card));
     // Thẻ đã bắt đầu thì session giữ cách làm và bản workflow của nó; file đổi sau đó không còn liên quan.
     const waiting = same.filter(({ card }) => card.state === 'ready');
-    const found = await versions(projectId, waiting.map(({ card }) => card));
-    const valid = ({ card, row }: (typeof accepted)[number]): boolean =>
-      card.state !== 'ready' || (row.mode === (fromBase(card) ? 'from_base' : 'normal') && sameWorkflow(found.get(card.workflow)?.version ?? null, row));
+    const planFor = known ?? await plans(projectId, waiting.map(({ card }) => card));
+    const valid = ({ card, row }: (typeof accepted)[number]): boolean => {
+      const plan = planFor(card);
+      return card.state !== 'ready' || (plan !== undefined && (row.mode === 'from_base') === plan.fromBase && sameWorkflow(plan.version, row));
+    };
     const current = new Set(same.filter(valid).map(({ card }) => card.id));
     return new Map(accepted.map(({ card }) => [card.id, current.has(card.id) ? 'accepted' : 'stale']));
   }
 
-  const candidates = (b: BoardSnapshot | null): Card[] =>
-    (b?.cards ?? []).filter(({ card, claim }) => card.state === 'ready' && claim === null && mine(card)).map(({ card }) => card).sort((x, y) => x.position - y.position);
+  const candidates = (b: BoardSnapshot | null): Card[] => candidatesOf(deps, b);
 
   /** Mọi thẻ nhận được, theo bản hiện tại. Tra workflow xong mới đọc bảng, để không nhận theo bảng đã cũ. */
   async function offers(projectId: string): Promise<{ cards: BoardCard[]; items: PreviewItem[] }> {
-    const found = await versions(projectId, candidates(await mirror.board(projectId)));
+    const planFor = await plans(projectId, candidates(await mirror.board(projectId)));
     const b = await mirror.board(projectId);
     const hasOpenSprint = b?.sprints.some((s) => s.state === 'open') ?? false;
     const items = candidates(b).flatMap((card): PreviewItem[] => {
-      const flow = found.get(card.workflow);
+      const plan = planFor(card);
       // Workflow của thẻ vừa đổi trong lúc tra: bỏ qua, màn hình sẽ hỏi lại khi bảng báo đổi.
-      if (!flow) return [];
-      const base = fromBase(card);
-      const blocked = readyGaps(card, hasOpenSprint).length > 0 ? 'not_ready' : flow.blocked;
-      return [{ cardId: card.id, contentHash: contentHash(card), agentRequest: cardAgentRequest(card, { fromBase: base }), workflow: flow.version, fromBase: base, blocked, size: card.size, workflowId: card.workflow }];
+      if (!plan) return [];
+      return [offerOf(card, plan, hasOpenSprint)];
     });
     return { cards: b?.cards ?? [], items };
   }
 
   return {
-    states,
-    current: currentWork(deps, read, states),
+    states, plans, candidates,
+    current: currentWork(deps, previous, read, states),
 
     async preview(projectId: string): Promise<ApiOutput<'board.acceptPreview'>> {
       linkedStation(deps, projectId);

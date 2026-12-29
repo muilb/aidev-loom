@@ -10,7 +10,18 @@ import type { BoardDeps, BoardServices } from './ports.ts';
 import type { StartAgent, Starter } from './start.ts';
 import type { Track } from './track.ts';
 
-export function createSelfWork({ events }: BoardServices, deps: BoardDeps, links: Links, mirror: Mirror, send: Send, claims: Claims, startAgent: StartAgent, track: Track) {
+interface Parts {
+  links: Links;
+  mirror: Mirror;
+  send: Send;
+  claims: Claims;
+  startAgent: StartAgent;
+  track: Track;
+  /** Trạng thái của thẻ trên máy này vừa đổi mà không có event. */
+  changed(projectId: string, cardId: string): void;
+}
+
+export function createSelfWork({ events }: BoardServices, deps: BoardDeps, { links, mirror, send, claims, startAgent, track, changed }: Parts) {
   /** Gửi bằng mã giữ. Mã hết hiệu lực (người khác đã trả lại thẻ, R26) → máy này thôi giữ, rồi báo lỗi như thường. */
   async function withClaim(link: ClaimLink, call: () => Promise<unknown>): Promise<void> {
     events.assertWritable();
@@ -25,7 +36,7 @@ export function createSelfWork({ events }: BoardServices, deps: BoardDeps, links
     async start(input: ApiInput<'board.card.start'>, by: Starter = 'user'): Promise<{ sessionId: string | null }> {
       const { projectId, cardId, expectedRev } = input;
       linkedStation(deps, projectId);
-      const b = await mirror.board(projectId);
+      const b = await mirror.board(projectId, by === 'system' ? 'app' : 'user');
       const found = b?.cards.find((c) => c.card.id === cardId);
       if (!b || !found) throw new ApiFailure(apiError('not_found', 'Không có thẻ', { reason: 'card_not_found' }));
       // Cách làm có thể vừa đổi: chỉ giữ thẻ khi đang thấy đúng bản người dùng bấm.
@@ -44,7 +55,11 @@ export function createSelfWork({ events }: BoardServices, deps: BoardDeps, links
     async release({ projectId, cardId, expectedRev, reason }: ApiInput<'board.card.release'>): Promise<void> {
       linkedStation(deps, projectId);
       const link = links.ofCard(cardId);
-      if (!link) return void (await send('card.release', { cardId, expectedRev, reason }));
+      if (!link) {
+        await send('card.release', { cardId, expectedRev, reason });
+        if (links.forget(cardId)) changed(projectId, cardId);
+        return;
+      }
       await withClaim(link, () => send('card.release', { cardId, claimToken: link.token, reason }));
       links.released(link, 'user');
     },

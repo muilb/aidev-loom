@@ -87,11 +87,11 @@ describe('layout-state (F16 R3, R4, R5)', () => {
 });
 
 describe('AC-16-01: mở app lần đầu', () => {
-  it('màn Sessions, thanh icon đủ 5 màn trên + Cần bạn + Settings, 4 vùng', { timeout: 20_000 }, async () => {
+  it('màn Sessions, thanh icon đủ 6 màn trên + Cần bạn + Settings, 4 vùng', { timeout: 20_000 }, async () => {
     await renderShellApp('vi');
     const nav = screen.getByRole('navigation', { name: 'Điều hướng chính' });
     const buttons = within(nav).getAllByRole('button');
-    expect(buttons.map((b) => b.getAttribute('aria-label'))).toEqual(['Sessions', 'Workflows', 'Projects', 'Memory', 'Audit', 'Cần bạn', 'Settings']);
+    expect(buttons.map((b) => b.getAttribute('aria-label'))).toEqual(['Sessions', 'Workflows', 'Projects', 'Memory', 'Audit', 'Bảng việc', 'Cần bạn', 'Settings']);
     expect(within(nav).getByRole('button', { name: 'Sessions' }).getAttribute('aria-current')).toBe('page');
     // Màn nạp lười: máy quá tải có thể mất > 1 s (mặc định của findBy*).
     expect(await screen.findByRole('heading', { name: 'Sessions' }, { timeout: 5000 })).toBeTruthy();

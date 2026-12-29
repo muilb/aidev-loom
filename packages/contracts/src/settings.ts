@@ -3,6 +3,7 @@
 import { z } from 'zod';
 import { AGENT_ROLES, type AgentRole, type RoleAssignment, RoleAssignmentSchema } from './agent.ts';
 import { DecisionsAppSettingsPatchSchema, DecisionsAppSettingsSchema, ProjectDecisionsSettingsSchema } from './api/decisions.ts';
+import { CARD_COLUMNS } from './board/card.ts';
 import { BoardSettingsPatchSchema, BoardSettingsSchema } from './board/settings.ts';
 import { IdSchema } from './common.ts';
 import { AppGuardSchema, uniqueGuardNames } from './guard.ts';
@@ -132,6 +133,17 @@ const sidebar = z.strictObject({ width: z.number().int().min(200).max(480), hidd
 
 /** Tối đa mục `ui.projectWindows` (bằng trần `collapsedProjects`). */
 export const PROJECT_WINDOWS_MAX = 500;
+/** Trần số project nhớ cột ẩn ở `ui.board` (F17 §5); màn bỏ project đã gỡ khi lưu. */
+export const HIDDEN_COLUMNS_PROJECTS_MAX = 500;
+
+/**
+ * Các cột đang ẩn của Bảng việc (F17 §5); mảng rỗng = mở cả năm cột. Luôn còn ít nhất một cột mở nên không nhận đủ năm.
+ */
+export const HiddenBoardColumnsSchema = z
+  .array(z.enum(CARD_COLUMNS))
+  .max(CARD_COLUMNS.length - 1)
+  .refine((v) => new Set(v).size === v.length, { message: 'duplicate_column' });
+export type HiddenBoardColumns = z.infer<typeof HiddenBoardColumnsSchema>;
 
 /**
  * Cửa sổ riêng của một project (F16 §4.9, R25). Vị trí cùng dạng với `ui.*` của cửa sổ chính, bỏ `projectId` vì cửa sổ
@@ -146,6 +158,8 @@ export const ProjectWindowSchema = z.strictObject({
   sessions: z.strictObject({ view: z.enum(['empty', 'session', 'chats']), openSessionId: IdSchema.nullable() }).optional(),
   projects: z.strictObject({ tab: ProjectTabSchema }).optional(),
   workflows: z.strictObject({ workflow: z.strictObject({ source: WorkflowSourceSchema, id: WorkflowIdSchema }).nullable() }).optional(),
+  /** Bảng việc của cửa sổ này (F17 §5); vắng = mở cả năm cột. */
+  board: z.strictObject({ hiddenColumns: HiddenBoardColumnsSchema }).optional(),
 });
 export type ProjectWindow = z.infer<typeof ProjectWindowSchema>;
 
@@ -174,6 +188,19 @@ export const UiSettingsSchema = z.strictObject({
   }),
   memory: z.strictObject({ projectId: IdSchema.nullable() }),
   audit: z.strictObject({ projectId: IdSchema.nullable() }),
+  /**
+   * Màn Bảng việc (F17 §5), cùng khuôn `projectId`; vắng = chưa mở màn này lần nào, coi như `null`.
+   * `hiddenColumns`: cột đang ẩn theo từng project; project vắng = mở cả năm cột.
+   */
+  board: z
+    .strictObject({
+      projectId: IdSchema.nullable(),
+      hiddenColumns: z
+        .partialRecord(IdSchema, HiddenBoardColumnsSchema)
+        .refine((v) => Object.keys(v).length <= HIDDEN_COLUMNS_PROJECTS_MAX, { message: 'too_many_projects' })
+        .optional(),
+    })
+    .optional(),
   /** Cửa sổ theo project, khoá = `projectId` (F16 R25); vắng = chưa mở cửa sổ project nào. */
   projectWindows: z
     .partialRecord(IdSchema, ProjectWindowSchema)

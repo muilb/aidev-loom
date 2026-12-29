@@ -1,0 +1,4 @@
+#!/bin/sh
+# Theo liên kết tới chỗ thật, để đặt được một liên kết trong PATH.
+here=$(dirname "$(readlink -f "$0")")
+exec "$here/node" "$here/app/station.mjs" "$@"

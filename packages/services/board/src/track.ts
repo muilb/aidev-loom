@@ -1,5 +1,5 @@
 // Theo dõi session của thẻ máy này đang giữ (F17 R18, R19, R20, R27; T-17-30): sau mỗi lần session đổi, đọc lại từ DB rồi báo lên thẻ.
-import { ApiFailure } from '@aidev/contracts';
+import { ApiFailure, type CardBlockCode } from '@aidev/contracts';
 import { type KernelServices, readSessionProgress } from '@aidev/kernel';
 import type { ClaimLink, Links } from './links.ts';
 import type { Outbox } from './outbox.ts';
@@ -24,7 +24,7 @@ export function createTrack({ db, bus }: Pick<KernelServices, 'db' | 'bus'>, lin
       outbox.enqueue<typeof r.name>(r.name, { ...claim, ...r.input });
     } catch (err) {
       if (!(err instanceof ApiFailure)) throw err;
-      outbox.enqueue('card.progress', { ...claim, ...NO_PROGRESS, blocked: 'internal_error' });
+      outbox.enqueue('card.progress', { ...claim, ...NO_PROGRESS, blocked: 'report_invalid' satisfies CardBlockCode });
     }
   }
 

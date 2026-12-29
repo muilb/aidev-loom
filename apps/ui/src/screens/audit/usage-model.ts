@@ -1,6 +1,7 @@
 // Báo cáo usage (F13 R7, T-13-17): ô nhập → `range` của `usage.report`, đọc khoá nhóm của engine (T-13-08), nhận ra danh sách
 // nhóm bị cắt. Hàm thuần, không phụ thuộc React.
 import { USAGE_DAY_RANGE_MAX_MS, type UsageGroupBy, type UsageReport } from '@aidev/contracts';
+import { dayKey } from '../../i18n/day.ts';
 import { localDay } from './filter.ts';
 
 /** Trần số nhóm mỗi lần đọc (INV-11, `UsageReportSchema.rows`). */
@@ -14,11 +15,6 @@ export interface UsageDraft {
   from: string;
   /** `''` = tới hết hôm nay. */
   to: string;
-}
-
-/** Ngày địa phương `YYYY-MM-DD`, cùng dạng `<input type="date">` và khoá nhóm `day` của engine. */
-export function dayKey(d: Date): string {
-  return `${String(d.getFullYear()).padStart(4, '0')}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 }
 
 export function defaultUsageDraft(now: Date): UsageDraft {

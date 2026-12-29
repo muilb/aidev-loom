@@ -8,6 +8,8 @@ export { newId } from './ids.ts';
 export { createSession, sessionBudget } from './create.ts';
 export type { SessionFork } from './create.ts';
 export { forkBase, forkSession } from './fork.ts';
+export { sessionsSince, sessionsWithPr } from './find.ts';
+export { countAwaitingApproval, failedStreak, sessionsInState, tokensUsedSince } from './work.ts';
 export { branchOf, nodeLinks, PR_OUTPUT_SQL } from './git-view.ts';
 export { type CheckRunView, readSessionProgress, type SessionProgressView } from './progress-view.ts';
 export { snapshotHash } from '../runner/snapshot.ts';

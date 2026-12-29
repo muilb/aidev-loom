@@ -1,7 +1,6 @@
 // T-17-16: ghép project trên máy với project trên trạm (F17 R3, R30; AC-17-24 phần engine).
 import { kernelEnv } from '@aidev/kernel/testing';
 import { expect, it } from 'vitest';
-import { repoKey, stationRepoUrl } from '../src/repo-url.ts';
 import { ID, JOINED, KEY, LOCAL, engine, reason, station } from './setup.ts';
 
 const OTHER = '01J0000000000000000000000C';
@@ -71,11 +70,4 @@ it('chưa tham gia trạm, hoặc trạm từ chối tạo → báo đúng lý d
   t.s.refuse = 'limit_reached';
   expect(await reason(t.e, 'board.linkProject', { projectId: LOCAL, target: { newKey: 'WS', name: 'web' } })).toBe('limit_reached');
   expect(t.linked()).toBeNull();
-});
-
-it('địa chỉ repo: cùng repo viết khác cách → cùng khoá; đường dẫn trên máy không so và không gửi', () => {
-  const same = ['https://github.com/A/web.git', 'https://github.com/a/web/', 'git@github.com:a/web.git', 'ssh://git@github.com:22/a/web', 'https://an:pw@github.com/a/web'];
-  expect(new Set(same.map(repoKey))).toEqual(new Set(['github.com/a/web']));
-  for (const local of ['C:\\Users\\an\\web', 'C:/Users/an/web', '/home/an/web', 'file:///home/an/web', '\\\\may\\web', '../web']) expect([repoKey(local), stationRepoUrl(local)], local).toEqual([null, null]);
-  expect(['an@host:a/b', 'https://token@github.com/a/b?x=y'].map(stationRepoUrl)).toEqual(['git@host:a/b', 'https://github.com/a/b']);
 });

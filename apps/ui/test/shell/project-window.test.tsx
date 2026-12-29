@@ -10,6 +10,7 @@ import { createFakeEngine, type FakeEngine } from '../../src/dev/fake-engine.ts'
 import { createFakeNewSession } from '../../src/dialogs/new-session/fake.ts';
 import { createQueryClient } from '../../src/engine/query-client.ts';
 import { createI18n } from '../../src/i18n/i18n.ts';
+import { createFakeBoard } from '../../src/screens/board/fake.ts';
 import { FAKE_PROJECT_IDS, createFakeProjects } from '../../src/screens/projects/fake.ts';
 import { fakeChat, registerFakeChatList } from '../../src/screens/sessions/fake/chats.ts';
 import { fakeNode, fakeTree } from '../../src/screens/sessions/fake/tree.ts';
@@ -144,6 +145,17 @@ describe('AC-16-19: cửa sổ project chỉ có project của nó', () => {
     expect(screen.queryByText('web-shop')).toBeNull();
     expect(screen.queryByRole('button', { name: /Thêm project/ })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Mở project trong cửa sổ mới' })).toBeNull();
+  });
+
+  it('F17 T-17-39: Bảng việc chỉ đọc bảng của project này, không có ô đổi project', async () => {
+    const env = makeEngine();
+    for (const [name, handler] of Object.entries(createFakeBoard().handlers)) env.engine.handle(name as 'board.get', handler as never);
+    const { user } = await open(env, project(WEB));
+    await user.click(icon('Bảng việc'));
+    expect(await screen.findByText('Xuất CSV')).toBeTruthy();
+    expect(screen.queryByRole('combobox', { name: 'Project' })).toBeNull();
+    const read = env.engine.calls.filter((c) => c.name === 'board.get').map((c) => (c.input as { projectId: string }).projectId);
+    expect([...new Set(read)]).toEqual([WEB]);
   });
 
   it('Session mới: chọn sẵn project của cửa sổ, không đổi được', async () => {

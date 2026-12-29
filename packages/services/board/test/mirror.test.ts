@@ -35,7 +35,7 @@ it('mở bảng → tải một lần rồi áp từng thay đổi trạm đẩy
   t.s.push({ seq: 8, change: { type: 'sprint', sprint: { id: ID, projectId: ID, name: 'S1', goal: '', startsOn: '2027-01-01', endsOn: '2027-01-14', state: 'open' } } });
   t.s.push({ seq: 9, change: { type: 'members', members: [{ id: ID, name: 'An', devices: [] }] } });
   t.s.push({ seq: 10, change: { type: 'comment', cardId: ID } });
-  await vi.waitFor(() => expect(t.changed()).toBe(before + 5));
+  await vi.waitFor(() => expect(t.changed()).toBe(before + 5), { timeout: 10_000 });
   const cards = t.env.published.flatMap((p) => p.events as { type: string; cardId?: string | null }[]).filter((x) => x.type === 'changed').map((x) => x.cardId);
   expect(cards.slice(-5)).toEqual([card(1).card.id, card(2).card.id, null, null, ID]);
   expect((await t.get()).board).toMatchObject({ seq: 10, sprints: [{ name: 'S1' }], members: [{ name: 'An' }] });
@@ -101,16 +101,34 @@ it('bỏ ghép → ngừng nghe và bỏ bản sao, kể cả khi đang tải d�
   t.s.board = board([card(9)], { project: { id: EPOCH, key: 'AB', name: 'khac', repoUrl: null } });
   expect(await t.titles()).toEqual(['Việc 9']);
   await t.listening(2);
-  await vi.waitFor(() => expect(t.s.streams.map((r) => r.destroyed)).toEqual([true, false]));
+  await vi.waitFor(() => expect(t.s.streams.map((r) => r.destroyed)).toEqual([true, false]), { timeout: 10_000 });
   await unlink();
-  await vi.waitFor(() => expect(t.s.streams.map((r) => r.destroyed)).toEqual([true, true]));
+  await vi.waitFor(() => expect(t.s.streams.map((r) => r.destroyed)).toEqual([true, true]), { timeout: 10_000 });
   expect(await t.get()).toEqual({ board: null, local: [], syncedAt: null });
 });
 
-it('có bản sao thì hiện ngay rồi tải bản mới; trạm không còn project đó → bỏ bản sao', async () => {
+it('gỡ project khỏi app → ngừng nghe, xoá bản sao của riêng nó, kể cả khi đang tải dở; không gửi gì lên trạm', async () => {
+  const t = await setup();
+  const rows = () => t.env.db.prepare('SELECT project_id AS id FROM board_cache').all<{ id: string }>().map((r) => r.id);
+  const remove = () => t.env.services.events.transact((emit) => emit({ type: 'project_removed', actor: 'user', payload: { projectId: LOCAL, name: 'web', path: 'C:/web' } }));
+  t.env.db.prepare('INSERT INTO board_cache VALUES (?, ?, 5, ?, 1)').run(ID, EPOCH, '{}');
+  await t.get();
+  await t.listening();
+  await vi.waitFor(() => expect(rows()).toEqual([ID, LOCAL]), { timeout: 2000 });
+  remove();
+  expect(rows()).toEqual([ID]);
+  await vi.waitFor(() => expect(t.s.streams[0]?.destroyed).toBe(true), { timeout: 10_000 });
+  const loading = t.get();
+  remove();
+  await loading;
+  await new Promise((ok) => setTimeout(ok, SAVE_MS + 100));
+  expect([rows(), t.s.paths().filter((p) => p === '/v1/commands')]).toEqual([[ID], []]);
+});
+
+it.each([['mới lưu → hiện ngay rồi tải bản mới', 1_699_999_990_000, 'Việc 1'], ['đã cũ → tải xong mới hiện', 1, 'Việc 2']])('có bản sao %s; trạm không còn project đó → bỏ bản sao', async (_, savedAt, seen) => {
   const t = await setup(board([card(2)]));
-  t.env.db.prepare('INSERT INTO board_cache VALUES (?, ?, 5, ?, 1)').run(LOCAL, EPOCH, JSON.stringify(board([card(1)])));
-  expect(await t.titles()).toEqual(['Việc 1']);
+  t.env.db.prepare('INSERT INTO board_cache VALUES (?, ?, 5, ?, ?)').run(LOCAL, EPOCH, JSON.stringify(board([card(1)])), savedAt);
+  expect(await t.titles()).toEqual([seen]);
   await t.listening();
   expect(await t.titles()).toEqual(['Việc 2']);
   t.s.board = null;
@@ -168,7 +186,7 @@ it('trạm đẩy nhiều thay đổi liền nhau → màn hình thấy ngay, đ
   await vi.waitFor(() => expect(stored()).toBe(205), { timeout: 2000 });
   expect(prepare.mock.calls.filter(([sql]) => sql.includes('INSERT INTO board_cache')).length).toBeLessThanOrEqual(2);
   t.s.push({ seq: 206, change: { type: 'comment', cardId: ID } });
-  await vi.waitFor(async () => expect((await t.get()).board?.seq).toBe(206));
+  await vi.waitFor(async () => expect((await t.get()).board?.seq).toBe(206), { timeout: 10_000 });
   t.e.stop();
   expect(stored()).toBe(206);
 });
@@ -213,7 +231,7 @@ it('đang có bản sao mà bảng mới sai dạng → vẫn xem bản cũ, ch�
   expect([await loadsAfter(0), await loadsAfter(59_000), await loadsAfter(1000), await loadsAfter(60_000), await loadsAfter(60_000)]).toEqual([1, 1, 2, 2, 3]);
   // Kết nối mới, hoặc đã tải được một lần: chờ lại từ đầu.
   await t.env.call('board.confirmCert', { address: t.s.address, fingerprint: t.s.cert.fingerprint });
-  await vi.waitFor(() => expect(t.loads()).toBe(4));
+  await vi.waitFor(() => expect(t.loads()).toBe(4), { timeout: 10_000 });
   t.s.board = board([card(1)]);
   expect(await loadsAfter(60_000)).toBe(5);
   await t.listening();

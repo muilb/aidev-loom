@@ -13,6 +13,8 @@ const PATHS: Record<ScreenId, string> = {
   memory: 'M7 3h12v14H7zM4 7v14h12',
   // danh sách có dấu
   audit: 'M9 6h11M9 12h11M9 18h11M4 6h1M4 12h1M4 18h1',
+  // ba cột thẻ
+  board: 'M4 5h4v14H4zM10 5h4v9h-4zM16 5h4v11h-4z',
   // chuông
   needsYou: 'M6 17V11a6 6 0 0 1 12 0v6l2 2H4zM10 21h4',
   // bánh răng (giản lược)

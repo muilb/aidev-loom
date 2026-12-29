@@ -42,7 +42,7 @@ describe('T-16-50: nền chung cho mọi màn', () => {
   it('F16 R31: biến bề rộng đúng số trong spec', () => {
     const base = read('theme/base.css');
     const widths = Object.fromEntries([...base.matchAll(/--(w-[a-z-]+):\s*([^;]+);/g)].map((m) => [m[1], m[2]]));
-    expect(widths).toEqual({ 'w-content': '1000px', 'w-prose': '760px', 'w-two-col': '1600px', 'w-row': '640px', 'w-steps': '720px', 'w-number': '150px' });
+    expect(widths).toEqual({ 'w-content': '1000px', 'w-prose': '760px', 'w-review': '1100px', 'w-two-col': '1600px', 'w-row': '640px', 'w-steps': '720px', 'w-number': '150px', 'w-panel': '380px', 'w-panel-wide': '480px', 'w-panel-compare': '640px' });
   });
 
   it('F16 R31: khung chính là vùng đo tên `main`; khung hai cột chỉ chia cột từ 1 200 px', () => {
