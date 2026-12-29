@@ -54,6 +54,8 @@ it('AC-17-12: PR bị yêu cầu sửa → session mới tách từ commit cuố
   const t = await station();
   await s.call('command', 'board.confirmCert', { address: t.address, fingerprint: t.cert.fingerprint });
   await s.call('command', 'board.join', { code: 'A1'.repeat(13), deviceName: 'Máy A' });
+  // Người dùng bấm "Bắt đầu". Trạm giả không chuyển thẻ sang "Đang làm", nên để máy tự lấy thì nó lấy lại chính thẻ vừa xong.
+  await s.call('command', 'settings.update', { board: { level: 0 } });
   // Ghi thẳng: `board.linkProject` chưa nối vào engine thật (T-17-54).
   s.db.prepare("UPDATE projects SET settings_json = json_set(settings_json, '$.settings.board', json(?)) WHERE id = ?").run(JSON.stringify({ stationProjectId: ID }), projectId);
 
