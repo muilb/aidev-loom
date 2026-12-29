@@ -29,6 +29,14 @@ describe('AC-17-33: quyền thư mục dữ liệu', () => {
     expect(opened(dir).cert).toEqual(opened(dir).cert);
   });
 
+  it('thư mục trống có sẵn mà ai cũng đọc được → tạo trạm thì siết lại', () => {
+    const dir = tempPath();
+    fs.mkdirSync(dir);
+    fs.chmodSync(dir, 0o755);
+    createHome(dir, CONFIG, Date.now());
+    expect(() => opened(dir)).not.toThrow();
+  });
+
   it('mở quyền thư mục, hoặc riêng file khoá, cho người khác → không mở trạm, nói đúng chỗ nào', () => {
     const [byDir, byKey] = [created(), created()];
     openToEveryone(byDir);

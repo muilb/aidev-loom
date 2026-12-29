@@ -32,12 +32,12 @@ const ALIASES: Readonly<Record<string, string>> = { SY: SYSTEM, BA: ADMINISTRATO
 
 /** Danh sách quyền (SDDL) chỉ cho `user`, SYSTEM và quản trị viên. Không có danh sách, hoặc có dòng không hiểu, thì coi là không. */
 export function isPrivateSddl(sddl: string, user: string): boolean {
-  const dacl = /^D:([A-Z]*)((?:\([^()]*\))+)$/.exec(sddl.trim());
-  if (!dacl || dacl[1]?.includes('NO_ACCESS')) return false;
+  const entries = /^D:[A-Z]*((?:\([^()]*\))+)$/.exec(sddl.trim())?.[1];
+  if (entries === undefined) return false;
   const allowed = new Set([user, SYSTEM, ADMINISTRATORS]);
-  return [...(dacl[2] ?? '').matchAll(/\(([^()]*)\)/g)].every((entry) => {
+  return [...entries.matchAll(/\(([^()]*)\)/g)].every((entry) => {
     const [type, , , , , who = ''] = (entry[1] ?? '').split(';');
-    return type === 'D' || (type === 'A' && allowed.has(ALIASES[who] ?? who));
+    return type === 'D' || allowed.has(ALIASES[who] ?? who);
   });
 }
 
