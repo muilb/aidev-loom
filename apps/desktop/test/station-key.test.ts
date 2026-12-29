@@ -16,7 +16,7 @@ function setup() {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'aidev trạm '));
   homes.push(dir);
   const logs: unknown[] = [];
-  const state = { available: true, broken: false, reEncrypt: false, encrypted: 0 };
+  const state = { available: true, broken: false, reEncrypt: false, encrypted: 0, logBroken: false };
   const cipher: Cipher = {
     isAsyncEncryptionAvailable: async () => state.available,
     encryptStringAsync: async (s) => (state.encrypted++, Buffer.from(flip(s))),
@@ -25,7 +25,11 @@ function setup() {
       return { result: flip(b.toString()), shouldReEncrypt: state.reEncrypt };
     },
   };
-  return { file: path.join(dir, STATION_KEY_FILE), state, logs, open: () => openStationKey({ home: dir, cipher, log: (e, d) => logs.push([e, d]) }) };
+  const log = (e: string, d?: unknown): void => {
+    if (state.logBroken) throw new Error('đầy đĩa');
+    logs.push([e, d]);
+  };
+  return { file: path.join(dir, STATION_KEY_FILE), state, logs, open: () => openStationKey({ home: dir, cipher, log }) };
 }
 
 describe('T-17-15 — cất khoá trạm (F17 R31, AC-17-16)', () => {
@@ -61,6 +65,15 @@ describe('T-17-15 — cất khoá trạm (F17 R31, AC-17-16)', () => {
     const store = await s.open();
     await expect(store.save(KEY)).resolves.toEqual({ ok: false, reason: 'no_safe_storage' });
     expect([store.current(), fs.existsSync(s.file)]).toEqual([null, false]);
+  });
+
+  it('ghi log hỏng → vẫn cất và xoá được', async () => {
+    const s = setup();
+    const store = await s.open();
+    s.state.logBroken = true;
+    await expect(store.save(KEY)).resolves.toEqual({ ok: true });
+    await expect(store.save(null)).resolves.toEqual({ ok: true });
+    expect((s.state.logBroken = false, await s.open()).current()).toBeNull();
   });
 
   it('không ghi được tệp → write_failed, giữ nguyên khoá cũ', async () => {

@@ -23,14 +23,13 @@ export function stationKeyChannel(initial: string | null, send: (msg: StationKey
   let turn = 0;
   const waiting = new Map<string, (r: StationKeyOutcome) => void>();
 
-  function ask(key: string | null): Promise<StationKeyOutcome> {
+  function ask(key: string | null, onTimeout?: () => void): Promise<StationKeyOutcome> {
     const requestId = newId();
     return new Promise((resolve) => {
       const done = (r: StationKeyOutcome): void => (clearTimeout(timer), waiting.delete(requestId), resolve(r));
       const timer = setTimeout(() => {
         done({ ok: false, reason: 'write_failed' });
-        // Main có thể cất xong muộn: xin xoá để không còn khoá mà engine đã báo là không nối được.
-        if (key !== null) send({ type: 'station_key', requestId: newId(), key: null });
+        onTimeout?.();
       }, STATION_KEY_TIMEOUT_MS);
       timer.unref();
       waiting.set(requestId, done);
@@ -42,7 +41,9 @@ export function stationKeyChannel(initial: string | null, send: (msg: StationKey
     current: () => current,
     async save(key) {
       const mine = ++turn;
-      const r = await ask(key);
+      // Main có thể cất xong muộn: xin cất lại khoá đang dùng (chưa có thì xoá) để đĩa khớp với khoá engine đang giữ.
+      // Đã có lần đổi sau thì thôi, lần đó quyết định khoá trên đĩa.
+      const r = await ask(key, () => mine === turn && send({ type: 'station_key', requestId: newId(), key: current }));
       if (r.ok && mine === turn) current = key;
       return r;
     },

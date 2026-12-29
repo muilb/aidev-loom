@@ -8,12 +8,13 @@ import { type ParentPortLike, runUtilityProcess, STATION_KEY_TIMEOUT_MS, type St
 import { tempHome } from './helpers.ts';
 
 const KEY = `aidst_${'ab'.repeat(32)}`;
+const OLD = `aidst_${'cd'.repeat(32)}`;
 beforeEach(() => void vi.useFakeTimers());
 afterEach(() => void vi.useRealTimers());
 
-function setup() {
+function setup(initial: string | null = null) {
   const sent: StationKeyRequest[] = [];
-  const port = stationKeyChannel(null, (m) => sent.push(m));
+  const port = stationKeyChannel(initial, (m) => sent.push(m));
   const ok = (i: number): void => port.onResult({ type: 'station_key', requestId: sent[i]?.requestId ?? '', ok: true });
   return { port, sent, ok };
 }
@@ -27,6 +28,16 @@ describe('T-17-15 — cổng khoá trạm của engine', () => {
     expect(sent.map((m) => m.key)).toEqual([KEY, null]);
     ok(0);
     expect(port.current()).toBeNull();
+  });
+
+  it('main không trả lời khi đang có khoá cũ → giữ khoá cũ, cả trên đĩa; đã xoá sau đó thì không đưa khoá nào trở lại', async () => {
+    const [kept, left] = [setup(OLD), setup(OLD)];
+    const saving = [kept.port.save(KEY), left.port.save(KEY)];
+    void left.port.clear();
+    await vi.advanceTimersByTimeAsync(STATION_KEY_TIMEOUT_MS);
+    await Promise.all(saving);
+    expect([kept.sent.map((m) => m.key), kept.port.current()]).toEqual([[KEY, OLD], OLD]);
+    expect([left.sent.map((m) => m.key), left.port.current()]).toEqual([[KEY, null], null]);
   });
 
   it('xoá trong lúc đang cất → kết quả cất tới sau không đưa khoá trở lại', async () => {
