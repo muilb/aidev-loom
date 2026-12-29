@@ -1,12 +1,13 @@
 // Dấu nhận dạng của chứng chỉ trạm (F17 R2, R2b; T-17-22): hiện dấu đọc được để người dùng so rồi xác nhận. Dấu khác bản đã
 // xác nhận thì hiện cả hai; không có đường nào nối mà bỏ qua bước này.
+import { groupFingerprint } from '@aidev/contracts';
 import { useEffect, useId, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useStationCommand, useStationError } from './useStation.ts';
 
-/** Chia nhóm bốn ký tự cho dễ so bằng mắt. */
+/** Chia nhóm giống lệnh của trạm, để so bằng mắt. */
 export function Fingerprint({ value }: { value: string }) {
-  return <code className="st-cert">{value.replace(/.{4}(?=.)/g, '$& ')}</code>;
+  return <code className="st-cert">{groupFingerprint(value)}</code>;
 }
 
 export interface StationCertProps {
