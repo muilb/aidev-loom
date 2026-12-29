@@ -42,7 +42,7 @@ describe('T-16-50: nền chung cho mọi màn', () => {
   it('F16 R31: biến bề rộng đúng số trong spec', () => {
     const base = read('theme/base.css');
     const widths = Object.fromEntries([...base.matchAll(/--(w-[a-z-]+):\s*([^;]+);/g)].map((m) => [m[1], m[2]]));
-    expect(widths).toEqual({ 'w-content': '1000px', 'w-prose': '760px', 'w-two-col': '1600px', 'w-row': '640px', 'w-steps': '720px', 'w-number': '150px' });
+    expect(widths).toEqual({ 'w-content': '1000px', 'w-prose': '760px', 'w-review': '1100px', 'w-two-col': '1600px', 'w-row': '640px', 'w-steps': '720px', 'w-number': '150px', 'w-panel': '380px', 'w-panel-wide': '480px', 'w-panel-compare': '640px' });
   });
 
   it('F16 R31: khung chính là vùng đo tên `main`; khung hai cột chỉ chia cột từ 1 200 px', () => {
@@ -68,6 +68,17 @@ describe('T-16-50: nền chung cho mọi màn', () => {
     const css = read('theme/controls.css');
     expect(rule(css, '.sh-btn-primary:disabled').join()).toMatch(/color:\s*var\(--accent-fg\);/);
     expect(css.indexOf('.sh-btn-primary:disabled')).toBeGreaterThan(css.indexOf('.sh-btn:disabled'));
+  });
+});
+
+describe('T-16-54: font giao diện', () => {
+  it('Segoe UI đứng trước font Nhật và không kiểu nào đổi thứ tự theo ngôn ngữ: chữ Việt không bị tách dấu ở giao diện JA', () => {
+    const stack = /--font-ui:\s*([^;]+);/.exec(read('theme/base.css'))?.[1] ?? '';
+    expect(stack.split(',').map((x) => x.trim()).slice(0, 3)).toEqual(["'Segoe UI'", "'Yu Gothic UI'", 'Meiryo']);
+    // Font Nhật chỉ được khai ở hai biến font chung (`--font-ui`, `--font-mono`).
+    const elsewhere = files.flatMap((f) => [...read(f).matchAll(/[^;{}]*(?:Yu Gothic|Meiryo)[^;{}]*/g)].map((m) => m[0].trim())).filter((d) => !d.startsWith('--font-ui:'));
+    expect(elsewhere).toEqual([]);
+    expect(files.filter((f) => /:lang\(|\[lang/.test(read(f)))).toEqual([]);
   });
 });
 
