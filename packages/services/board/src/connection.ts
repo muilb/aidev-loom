@@ -1,6 +1,6 @@
 // Kết nối tới trạm của máy này (F17 R4, R33, R35): một client theo cài đặt hiện tại, trạng thái nối, và nhịp hỏi thăm để biết mất
 // nối hay khoá bị thu hồi. Chưa tham gia trạm thì không mở kết nối nào (AC-17-19).
-import type { BoardStatus } from '@aidev/contracts';
+import type { BoardSettings, BoardStatus } from '@aidev/contracts';
 import { RETRY_MS } from './changes.ts';
 import { StationClient, StationFailure, type StationProblem } from './client.ts';
 import type { BoardDeps } from './ports.ts';
@@ -47,6 +47,9 @@ function polling(check: () => Promise<boolean | null>): { now(): void; stop(): v
 
 const CONNECTING: ConnectionView = { connection: 'connecting', outdated: null, stationVersion: null, syncedAt: null };
 
+/** Địa chỉ và chứng chỉ đang lưu; đổi một trong hai thì phải mở client khác. */
+const targetOf = ({ address, cert }: BoardSettings) => (address && cert ? { id: `${address} ${cert.fingerprint}`, address, cert } : null);
+
 /** `onDrop`: client cũ vừa đóng, đừng dùng nữa. `onPolled`: vừa hỏi thăm trạm được. */
 type Hooks = { now(): number; onChange(): void; onRevoked(): Promise<void>; onDrop(): void; onPolled(): void };
 
@@ -57,11 +60,7 @@ export function createConnection(deps: Omit<BoardDeps, 'projects'> & Hooks): Con
   const joined = (): boolean => deps.settings.get().joined !== null;
   const isOpen = (c: StationClient): boolean => open?.client === c;
   const usable = (): boolean => joined() && deps.key.current() !== null;
-  /** Địa chỉ và chứng chỉ đang lưu; đổi một trong hai thì phải mở client khác. */
-  const target = () => {
-    const { address, cert } = deps.settings.get();
-    return address && cert ? { id: `${address} ${cert.fingerprint}`, address, cert } : null;
-  };
+  const target = () => targetOf(deps.settings.get());
 
   function drop(): void {
     open?.client.close();
