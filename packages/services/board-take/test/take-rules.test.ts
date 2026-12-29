@@ -5,7 +5,7 @@ import { decideTake, type TakeCard, type TakeSnapshot } from '../src/take-rules.
 
 type Over = Partial<Omit<TakeSnapshot, 'settings'>> & { settings?: Partial<TakeSnapshot['settings']> };
 const now = ({ settings, ...over }: Over = {}): TakeSnapshot => ({
-  connection: 'online', clock: '10:00', sessions: 0, approvals: 0, failedStreak: 0, tokensToday: 0, ...over, settings: { ...DEFAULT_BOARD_SETTINGS, ...settings },
+  connection: 'online', unread: false, clock: '10:00', sessions: 0, approvals: 0, failedStreak: 0, tokensToday: 0, ...over, settings: { ...DEFAULT_BOARD_SETTINGS, ...settings },
 });
 const card = (cardId: string, over: Partial<TakeCard> = {}): TakeCard => ({
   cardId, projectId: 'p1', position: 1, rev: 1, accept: 'accepted', projectTrusted: true, workflowTrusted: true, agentReady: true, ...over,
@@ -30,6 +30,13 @@ it.each<[string, Over, Over, object]>([
 ])('%s: ngay dưới giới hạn thì lấy, chạm giới hạn thì chờ', (_, below, at, reason) => {
   expect(decideTake(now(below), [card('a')])).toEqual(TAKEN);
   expect(decideTake(now(at), [card('a')])).toEqual({ cardId: null, waiting: [reason] });
+});
+
+it('đang nối mà không bảng nào tải được → luôn nêu lý do, dù không có thẻ nào trong tay; mất nối hay lệch phiên bản thì nêu đúng cái đó; mức 0 thì thôi', () => {
+  const at = (over: Over, cards: TakeCard[] = []) => decideTake(now({ unread: true, ...over }), cards);
+  expect([at({}), at({}, [card('a')])]).toEqual(Array(2).fill({ cardId: null, waiting: [{ reason: 'board_unavailable' }] }));
+  expect([at({ connection: 'offline' }), at({ connection: 'version_mismatch' })].map((d) => d.waiting)).toEqual([[{ reason: 'offline' }], [{ reason: 'version_mismatch' }]]);
+  expect(at({ settings: { level: 0 } })).toEqual({ cardId: null, waiting: [] });
 });
 
 it.each([
@@ -73,7 +80,7 @@ it('R14: nhiều điều kiện cùng sai → nêu đủ, mỗi lý do một l�
   });
   const { cardId, waiting } = decideTake(all, [card('a', off), card('b', { ...off, projectId: 'p2' })]);
   expect(cardId).toBeNull();
-  expect(waiting.map((w) => w.reason)).toEqual(WAIT_REASONS.filter((r) => !['needs_accept', 'version_mismatch', 'card_refused'].includes(r)));
+  expect(waiting.map((w) => w.reason)).toEqual(WAIT_REASONS.filter((r) => !['needs_accept', 'version_mismatch', 'board_unavailable', 'card_refused'].includes(r)));
   expect(BoardStatusSchema.shape.waiting.safeParse(waiting).success).toBe(true);
 });
 

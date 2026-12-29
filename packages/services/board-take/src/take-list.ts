@@ -26,12 +26,13 @@ export function createTakeList({ db }: Pick<TakeServices, 'db'>, deps: Pick<Take
   const linked = (): string[] =>
     deps.projects.linked().map((id) => ({ id, key: deps.projects.get(id)?.linkedId ?? '' })).sort((a, b) => (a.key < b.key ? -1 : a.key > b.key ? 1 : 0)).map((p) => p.id);
 
-  return async (): Promise<TakeCard[]> => {
+  return async (why: Parameters<ReadBoard>[1]): Promise<{ cards: TakeCard[]; unread: boolean }> => {
+    let failed = 0;
     const found = await Promise.all(linked().map(async (projectId) => {
       // Không tải được bảng của một project thì các project khác vẫn chạy.
-      const board = await read(projectId).catch(() => null);
+      const board = await read(projectId, why).catch(() => (failed++, null));
       return board ? ofProject(projectId, board) : [];
     }));
-    return found.flat();
+    return { cards: found.flat(), unread: failed > 0 && failed === found.length };
   };
 }

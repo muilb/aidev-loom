@@ -148,7 +148,7 @@ it('R4: board.status có số thẻ máy này đang giữ; engine chưa đếm t
 
 it('R14, R17: lệch phiên bản và thẻ bị từ chối là lý do chờ riêng; session "Dừng hết" giữ lại và lý do bỏ qua thẻ có thể vắng', () => {
   const status = { connection: 'version_mismatch', outdated: 'app', stationVersion: '2.0.0', syncedAt: 1, unsent: 0 };
-  const waiting = [{ reason: 'version_mismatch' }, { reason: 'card_refused', value: 2 }];
+  const waiting = [{ reason: 'version_mismatch' }, { reason: 'board_unavailable' }, { reason: 'card_refused', value: 2 }];
   const { output } = ENGINE_QUERIES['board.status'];
   expect([output.parse({ ...status, waiting }).waitingSessions, output.parse({ ...status, waiting, waitingSessions: 3 }).waitingSessions]).toEqual([undefined, 3]);
   const local = { cardId: id(10), accept: 'accepted', sessionId: null, needsPrLink: false };
