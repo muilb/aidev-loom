@@ -18,14 +18,15 @@ const grouped = (f: string) => f.replace(/.{4}(?=.)/g, '$& ');
 beforeAll(installDomStubs);
 afterEach(cleanup);
 
-async function open(lng: 'vi' | 'ja' = 'vi') {
+async function open(lng: 'vi' | 'ja' = 'vi', savedAddress?: string) {
   const engine = createDevEngine();
   const base = defaultFakeSettings(lng);
   const settings = createFakeSettings({
     ...base,
     ui: { ...base.ui, lastScreen: 'settings', settings: { category: 'station' } },
   });
-  const station = createFakeBoard({ status: { connection: 'not_joined' }, emit: (e) => engine.emit('board', e), onJoined: settings.setJoined });
+  if (savedAddress !== undefined) settings.setCert(savedAddress, FAKE_FINGERPRINT);
+  const station = createFakeBoard({ status: { connection: 'not_joined' }, emit: (e) => engine.emit('board', e), onJoined: settings.setJoined, onCert: settings.setCert });
   for (const [name, handler] of Object.entries({ ...settings.handlers, ...station.handlers })) engine.handle(name as never, handler as never);
   await renderShellApp(lng, { engine });
   const sent = (name: string) => engine.calls.filter((c) => c.name === name).map((c) => c.input);
@@ -34,7 +35,7 @@ async function open(lng: 'vi' | 'ja' = 'vi') {
 
 describe('Settings › Trạm: chưa nối', () => {
   it('AC-17-20, AC-17-34: chỉ có phần nối; xác nhận dấu rồi mới có ô mã mời; làm hết bằng bàn phím', async () => {
-    const { user, sent, settings } = await open();
+    const { user, engine, sent, settings } = await open();
     const address = await screen.findByLabelText('Địa chỉ trạm', undefined, SLOW);
     expect(screen.queryByRole('button', { name: 'Ngắt trạm' })).toBeNull();
     address.focus();
@@ -62,6 +63,8 @@ describe('Settings › Trạm: chưa nối', () => {
     expect(await screen.findByRole('heading', { name: 'Trạm nhóm' }, SLOW)).toBeTruthy();
     expect(sent('board.confirmCert')).toEqual([{ address: ADDRESS, fingerprint: FAKE_FINGERPRINT }]);
     expect(sent('board.join')).toEqual([{ code: CODE, deviceName: 'Máy A' }]);
+    // `confirmCert` tự lưu địa chỉ cùng chứng chỉ; màn không ghi cài đặt trước khi nối.
+    expect(engine.calls.map((c) => c.name).filter((n) => /^board\.(probe|confirmCert|join)$|^settings\.update$/.test(n))).toEqual(['board.probe', 'board.confirmCert', 'board.join']);
     expect(settings.current().board?.address).toBe(ADDRESS);
     await waitFor(() => expect(document.activeElement?.contains(screen.getByRole('heading', { name: 'Trạm nhóm' }))).toBe(true));
     expect(document.activeElement).not.toBe(document.body);
@@ -89,6 +92,25 @@ describe('Settings › Trạm: chưa nối', () => {
     await screen.findByLabelText('Mã mời');
     await user.type(address, '1');
     expect(screen.queryByLabelText('Mã mời')).toBeNull();
+  });
+
+  it.each([
+    ['cùng địa chỉ', ADDRESS, []],
+    ['trạm đổi địa chỉ, chứng chỉ như cũ', 'https://cu.test:8443', [{ board: { address: ADDRESS } }]],
+  ])('nối lại trạm đã xác nhận (%s) → không hỏi lại dấu, chỉ lưu địa chỉ khi địa chỉ đổi', async (_name, saved, updates) => {
+    const { user, engine, sent, settings } = await open('vi', saved);
+    engine.handle('board.probe', () => ({ fingerprint: FAKE_FINGERPRINT, known: 'same' }));
+    engine.handle('board.join', () => {
+      throw new ApiFailure(apiError('invalid_input', 'fake', { reason: 'invite_invalid' }));
+    });
+    const address = await screen.findByLabelText('Địa chỉ trạm', undefined, SLOW);
+    await user.clear(address);
+    await user.type(address, `${ADDRESS}{Enter}`);
+    await user.type(await screen.findByLabelText('Mã mời'), CODE);
+    await user.type(screen.getByLabelText('Tên máy này'), 'Máy A{Enter}');
+    await screen.findByRole('alert');
+    expect([sent('board.confirmCert'), sent('settings.update')]).toEqual([[], updates]);
+    expect(settings.current().board?.address).toBe(ADDRESS);
   });
 
   it('AC-17-20 (ja): mã mời hết hạn → nói rõ, giữ chữ đã nhập', async () => {
