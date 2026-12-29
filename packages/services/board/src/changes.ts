@@ -19,7 +19,7 @@ export interface ChangeListener {
   onOffline(problem: StationProblem): void;
   /**
    * Nghe tiếp cũng vô ích nên đã dừng: chứng chỉ khác, khoá không còn dùng được, trả lời sai dạng, hoặc bản sao không còn khớp
-   * (`epoch_changed`: trạm đổi đợt dữ liệu, thiếu thay đổi ở giữa, `onChange` lỗi): tải lại cả bảng.
+   * (`epoch_changed`: trạm đổi đợt dữ liệu, `onChange` lỗi): tải lại cả bảng.
    */
   onEnd(problem: StationProblem): void;
 }
@@ -60,10 +60,9 @@ export function listenChanges(client: StationClient, at: { projectId: string; ep
   let failures = 0;
   let timer: ReturnType<typeof setTimeout> | undefined;
 
-  /** `false` = không áp được, phải tải lại cả bảng. */
+  /** `false` = không áp được, phải tải lại cả bảng. Số không liền nhau là thường: trạm gộp các lần đổi của một thẻ thành bản mới nhất. */
   function take(change: StationChange): boolean {
     if (change.seq <= after) return true;
-    if (change.seq !== after + 1) return false;
     try {
       on.onChange(change);
     } catch {
