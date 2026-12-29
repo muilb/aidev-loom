@@ -185,7 +185,8 @@
     "reworkHint": "Phần cần sửa được thêm vào yêu cầu. Thẻ về \"Sẵn sàng\", lần làm sau dùng PR mới.",
     "reworkReason": "Phần cần sửa",
     "doneTitle": "Xác nhận {{card}} đã xong?",
-    "doneHint": "Bấm khi bạn đã xem PR và từng điều kiện xong. Thẻ đã xong thì không mở lại được."
+    "doneHint": "Bấm khi bạn đã xem PR và từng điều kiện xong. Thẻ đã xong thì không mở lại được.",
+    "offline": "Đang mất kết nối tới trạm, nối lại rồi mới dùng được nút này."
   },
   "log": {
     "comments": "Bình luận",

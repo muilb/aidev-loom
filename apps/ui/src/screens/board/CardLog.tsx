@@ -40,6 +40,7 @@ function CommentForm({ projectId, cardId, readOnly }: { projectId: string; cardI
         <button type="submit" className="sh-btn" disabled={blocked}>
           {t('log.send')}
         </button>
+        {readOnly && <span className="sh-hint"> {t('action.offline')}</span>}
       </div>
     </form>
   );

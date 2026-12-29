@@ -43,6 +43,17 @@ describe('bình luận và lịch sử', () => {
     expect(panel().getByRole('button', { name: 'Sửa' })).toBeTruthy();
   });
 
+  it('bấm Gửi nhanh hai lần → chỉ một bình luận', async () => {
+    const { user, sent } = await openCard();
+    await user.type(panel().getByLabelText('Viết bình luận'), 'Xong');
+    const form = panel().getByLabelText('Viết bình luận').closest('form');
+    if (!form) throw new Error('không có form');
+    // Trong cùng một lượt vẽ, như hai lần bấm sát nhau.
+    act(() => [1, 2].forEach(() => form.requestSubmit()));
+    expect(await panel().findByText('Xong', { selector: 'p' })).toBeTruthy();
+    expect(sent('board.card.comment')).toHaveLength(1);
+  });
+
   it('lịch sử: mới nhất trước, đủ ai, máy nào, đổi gì; tên lệnh lạ hiện nguyên; ký tự ẩn hiện ra', async () => {
     const history = [
       entry(1, { action: 'card.update', fields: ['request', 'size', 'position'] }),
@@ -73,6 +84,7 @@ describe('bình luận và lịch sử', () => {
     const { user, fake } = await openCard();
     await user.type(panel().getByLabelText('Viết bình luận'), 'chờ mạng');
     act(() => fake.setStatus({ connection: 'offline' }));
+    expect((await panel().findAllByText(/nối lại rồi mới dùng được nút này/)).length).toBeGreaterThan(0);
     expect(await panel().findByText(/chưa tải được bình luận và lịch sử/)).toBeTruthy();
     await waitFor(() => expect(panel().getByRole<HTMLButtonElement>('button', { name: 'Gửi' }).disabled).toBe(true));
     expect(panel().getByLabelText<HTMLTextAreaElement>('Viết bình luận').value).toBe('chờ mạng');

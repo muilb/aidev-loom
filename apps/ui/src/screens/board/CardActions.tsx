@@ -56,6 +56,7 @@ export function CardActions({ projectId, row, code, local, hasOpenSprint, readOn
         {can.review && button(t('action.rework'), () => setDialog('rework'))}
         {can.release && button(t('action.release'), () => setDialog('release'))}
       </div>
+      {readOnly && (can.link || can.start || can.review || can.release) && <p className="sh-hint">{t('action.offline')}</p>}
       {can.waitsForOther && <p className="sh-hint">{t('action.waitsForOther')}</p>}
       {start.error !== undefined && <p className="sh-error-line" role="alert">{start.error}</p>}
       {dialog === 'release' && can.release && (
