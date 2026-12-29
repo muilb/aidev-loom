@@ -1,7 +1,7 @@
 // AC-17-33 (thư mục dữ liệu), F17 R2b, R32b, R35. Phần quyền chạy bằng công cụ thật của hệ điều hành, trên cả Windows và Linux.
 import fs from 'node:fs';
 import path from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { isPrivateAddress, localAddresses, stationUrl } from '../../src/setup/address.ts';
 import { type StationConfig, createHome, openHome, renewCert } from '../../src/setup/home.ts';
 import { NotPrivateError, assertPrivate, isPrivateSddl } from '../../src/setup/private-path.ts';
@@ -29,10 +29,25 @@ describe('AC-17-33: quyền thư mục dữ liệu', () => {
     expect(opened(dir).cert).toEqual(opened(dir).cert);
   });
 
-  it('thư mục trống có sẵn mà ai cũng đọc được → tạo trạm thì siết lại', () => {
+  it.skipIf(process.platform === 'win32')('Linux: thư mục trống có sẵn mà ai cũng đọc được → tạo trạm thì siết lại', () => {
     const dir = tempPath();
     fs.mkdirSync(dir);
     fs.chmodSync(dir, 0o755);
+    createHome(dir, CONFIG, Date.now());
+    expect(() => opened(dir)).not.toThrow();
+  });
+
+  it('Windows: thư mục có sẵn, kể cả trống → không nhận, không ghi gì vào đó; thư mục trạm tự tạo thì dùng được', () => {
+    const dir = tempPath();
+    fs.mkdirSync(dir);
+    const platform = vi.spyOn(process, 'platform', 'get').mockReturnValue('win32');
+    try {
+      expect(() => createHome(dir, CONFIG, Date.now())).toThrow(problem('dir_exists'));
+    } finally {
+      platform.mockRestore();
+    }
+    expect(fs.readdirSync(dir)).toEqual([]);
+    fs.rmdirSync(dir);
     createHome(dir, CONFIG, Date.now());
     expect(() => opened(dir)).not.toThrow();
   });

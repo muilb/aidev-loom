@@ -18,7 +18,7 @@ export interface StationConfig {
   /** Vắng = thư mục cạnh thư mục dữ liệu, thêm đuôi `-backup`. */
   backupDir?: string;
 }
-export type SetupProblem = 'exists' | 'not_empty' | 'missing' | 'config_invalid' | 'cert_invalid' | 'public_address' | 'backup_dir_invalid' | 'db_missing';
+export type SetupProblem = 'exists' | 'dir_exists' | 'not_empty' | 'missing' | 'config_invalid' | 'cert_invalid' | 'public_address' | 'backup_dir_invalid' | 'db_missing';
 export class SetupError extends Error {
   readonly problem: SetupProblem;
   constructor(problem: SetupProblem) {
@@ -68,15 +68,24 @@ function readCert(dir: string): StationCert {
   return { keyPem, certPem, fingerprint: certFingerprint(certPem) };
 }
 
-/** Tạo trạm mới. Thư mục có sẵn phải trống, để không siết quyền nhầm một thư mục đang dùng việc khác. */
+/**
+ * Tạo trạm mới. Windows: chỉ nhận thư mục do chính lệnh này tạo ra, nên chủ thư mục luôn là tài khoản đang chạy. Linux: thư mục có sẵn
+ * phải trống, để không siết quyền nhầm một thư mục đang dùng việc khác; `assertPrivate` kiểm cả chủ thư mục.
+ */
 export function createHome(dir: string, config: StationConfig, now: number): void {
   const checked = checkConfig(config);
   backupDirOf(dir, checked);
   if (fs.existsSync(files(dir).config)) throw new SetupError('exists');
-  fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
-  if (fs.readdirSync(dir).length > 0) throw new SetupError('not_empty');
+  const requireEmpty = (): void => {
+    if (fs.readdirSync(dir).length > 0) throw new SetupError('not_empty');
+  };
+  const madeHere = fs.mkdirSync(dir, { recursive: true, mode: 0o700 }) !== undefined;
+  requireEmpty();
+  if (!madeHere && process.platform === 'win32') throw new SetupError('dir_exists');
   makePrivateDir(dir);
   assertPrivate(dir);
+  // Kiểm lại sau khi đã siết quyền: từ đây không ai khác thêm file được nữa.
+  requireEmpty();
   writeCert(dir, createStationCert(now));
   openStationStore(files(dir).db, now).close();
   // Ghi cuối cùng: có file này nghĩa là đã tạo xong.
