@@ -1,0 +1,94 @@
+// T-17-38: "Tạm dừng nhận việc", "Nhận tiếp", "Dừng hết" (F17 R13, R17; AC-17-08, AC-17-09). Với engine và DB thật: `engine-host/test/board.test.ts`.
+import { ApiFailure, apiError, type Card } from '@aidev/contracts';
+import { kernelEnv } from '@aidev/kernel/testing';
+import { expect, it, vi } from 'vitest';
+import type { NewSession, WorkflowVersion } from '../src/index.ts';
+import { ID, JOINED, KEY, LOCAL, board, card, engine, reason, station } from './setup.ts';
+
+const READY: Partial<Card> = { mode: 'agent', state: 'ready', assigneeId: ID, request: 'Thêm nút', criteria: ['Có nút'], size: 'S' };
+const V1 = { source: 'project' as const, hash: '1'.repeat(64) };
+const FLOW: WorkflowVersion = { version: V1, blocked: null, agentReady: true };
+const cardId = card(1).card.id;
+
+async function setup() {
+  const s = await station();
+  s.board = board([card(1, READY)], { sprints: [{ id: ID, projectId: ID, name: 'S1', goal: '', startsOn: '2026-01-01', endsOn: '2026-01-14', state: 'open' }] });
+  const env = kernelEnv();
+  env.db.exec(`INSERT INTO workflow_snapshots (hash, workflow_json, created_at) VALUES ('h', '{}', 0);
+    CREATE TABLE approvals (id TEXT PRIMARY KEY, session_id TEXT, step_run_id TEXT, kind TEXT, state TEXT, payload_json TEXT)`);
+  let seq = 0;
+  const session = (state: string, linked = true): string => {
+    const id = `01J0000000000000000000000${++seq}`;
+    env.db.prepare("INSERT INTO sessions (id, seq, workflow_snapshot, title, params_json, state, created_at, updated_at) VALUES (?, ?, 'h', '', '{}', ?, 0, 0)").run(id, seq, state);
+    if (linked) env.db.prepare('INSERT INTO board_link (claim_token, session_id, project_id, card_id, attempt, created_at) VALUES (?, ?, ?, ?, 1, 0)').run(`t${seq}`, id, LOCAL, id);
+    return id;
+  };
+  const end = (id: string, state: string): void => void env.db.prepare('UPDATE sessions SET state = ? WHERE id = ?').run(state, id);
+  const sessions = {
+    tokenCap: () => 1, hasPlanApproval: () => Promise.resolve(false),
+    create: vi.fn((_: NewSession) => Promise.resolve(session('queued', false))),
+    cancel: vi.fn((id: string) => Promise.resolve(end(id, 'cancelled'))),
+  };
+  const e = engine({ address: s.address, cert: s.cert, joined: JOINED, level: 0 }, KEY, env, { linked: () => [LOCAL], get: () => ({ remote: null, linkedId: ID }) }, () => Promise.resolve(FLOW), [], sessions);
+  await e.until('online');
+  const { items } = await env.call('board.acceptPreview', { projectId: LOCAL });
+  await env.call('board.card.accept', { projectId: LOCAL, items: items.map((i) => ({ cardId: i.cardId, contentHash: i.contentHash, fromBase: i.fromBase, workflow: V1 })) });
+  const stopAll = () => env.call('board.stopAll', { confirmed: true });
+  const cancelled = () => sessions.cancel.mock.calls.map(([id]) => id);
+  const status = () => env.call('board.status', {});
+  return { s, e, env, session, end, sessions, stopAll, cancelled, status };
+}
+
+it('AC-17-08: tạm dừng có tác dụng ngay và bảng nói rõ; "Nhận tiếp" thì máy tự lấy thẻ lại ngay', async () => {
+  const t = await setup();
+  await t.env.call('board.pause', {});
+  t.e.edit({ level: 1 });
+  await vi.waitFor(async () => expect((await t.status()).waiting).toEqual([{ reason: 'paused' }]));
+  expect(t.sessions.create).not.toHaveBeenCalled();
+  t.env.setNow(1_800_000_000_000);
+  await t.env.call('board.resume', {});
+  expect(t.e.settings()).toMatchObject({ paused: false, resumedAt: 1_800_000_000_000 });
+  await vi.waitFor(() => expect(t.sessions.create).toHaveBeenCalledOnce());
+});
+
+it('AC-17-09: "Dừng hết" → tạm dừng và huỷ đúng session từ thẻ đang chạy, đang xếp hàng; chờ duyệt, đã dừng và session khác giữ nguyên', async () => {
+  const t = await setup();
+  const mine = [t.session('running'), t.session('queued')];
+  for (const state of ['waiting', 'paused', 'succeeded']) t.session(state);
+  t.session('running', false);
+  await expect(t.stopAll()).resolves.toEqual({ cancelled: 2 });
+  expect(t.cancelled()).toEqual(mine);
+  expect(t.e.settings().paused).toBe(true);
+  expect((await t.env.callError('board.stopAll', {})).code).toBe('invalid_input');
+});
+
+it('thẻ đang bắt đầu dở lúc bấm "Dừng hết" → việc đang chạy dừng ngay, session vừa sinh ra cũng bị huỷ', async () => {
+  const t = await setup();
+  const running = t.session('running');
+  let made = (_: string): void => undefined;
+  t.sessions.create.mockImplementation(() => new Promise((resolve) => (made = resolve)));
+  const start = t.env.call('board.card.start', { projectId: LOCAL, cardId, expectedRev: 1 });
+  await vi.waitFor(() => expect(t.sessions.create).toHaveBeenCalled());
+  const stop = t.stopAll();
+  await vi.waitFor(() => expect(t.cancelled()).toEqual([running]));
+  await new Promise((r) => setTimeout(r, 20));
+  const late = t.session('queued', false);
+  made(late);
+  await expect(start).resolves.toEqual({ sessionId: late });
+  await expect(stop).resolves.toEqual({ cancelled: 2 });
+  expect(t.cancelled()).toEqual([running, late]);
+});
+
+it('một session không huỷ được → vẫn huỷ các session khác, rồi báo lỗi; session tự xong đúng lúc đó thì không phải lỗi', async () => {
+  const t = await setup();
+  const [gone, stuck, ok] = [t.session('running'), t.session('running'), t.session('running')];
+  const refuse = new ApiFailure(apiError('conflict', 'x', { reason: 'invalid_transition' } as never));
+  t.sessions.cancel.mockImplementation((id) => (id === ok ? Promise.resolve(t.end(ok, 'cancelled')) : (id === gone && t.end(gone, 'succeeded'), Promise.reject(refuse))));
+  expect(await reason(t.e, 'board.stopAll', { confirmed: true })).toBe('invalid_transition');
+  expect(t.cancelled()).toEqual([gone, stuck, ok]);
+  t.end(stuck, 'failed');
+  const last = t.session('running');
+  t.sessions.cancel.mockImplementation((id) => (t.end(id, 'succeeded'), Promise.reject(refuse)));
+  await expect(t.stopAll()).resolves.toEqual({ cancelled: 0 });
+  expect(t.cancelled().at(-1)).toBe(last);
+});

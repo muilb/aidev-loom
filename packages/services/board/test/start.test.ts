@@ -21,6 +21,7 @@ async function setup(over: Partial<Card> = {}, { accept = true, cap = 2_000_000,
   const sessions = {
     tokenCap: () => cap,
     hasPlanApproval: vi.fn(() => Promise.resolve(plan)),
+    cancel: () => Promise.resolve(),
     create: vi.fn((input: NewSession) => (made.push(input), Promise.resolve(SESSION))),
   };
   const e = engine({ address: s.address, cert: s.cert, joined: JOINED }, KEY, env, { get: () => ({ remote: null, linkedId: ID }) }, () => Promise.resolve(flow.now), [], sessions);

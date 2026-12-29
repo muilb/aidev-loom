@@ -19,6 +19,7 @@ export interface SessionPort {
   hasPlanApproval(projectId: string, workflowId: string): Promise<boolean>;
   /** Trả mã session; lỗi giữ nguyên mã của `session.create`. */
   create(input: NewSession): Promise<string>;
+  cancel(sessionId: string): Promise<void>;
 }
 
 export interface BoardDeps {

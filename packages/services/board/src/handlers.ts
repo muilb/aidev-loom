@@ -11,6 +11,7 @@ import { createMirror } from './mirror.ts';
 import { createOutbox } from './outbox.ts';
 import type { BoardDeps } from './ports.ts';
 import { createProjectLinks } from './projects.ts';
+import { createRunControl, type RunControl } from './run-control.ts';
 import { createSelfWork } from './self-work.ts';
 import { createStart } from './start.ts';
 import { createTaker } from './taker.ts';
@@ -19,16 +20,23 @@ import { createBoardView } from './view.ts';
 const OK = { ok: true } as const;
 
 /** Lệnh trên thẻ và sprint: gửi trạm rồi chờ trả lời, bảng tự đổi theo tin trạm đẩy xuống. */
-function registerCardHandlers(router: KernelRouter, edits: ReturnType<typeof createEdits>, self: ReturnType<typeof createSelfWork>): void {
+function registerCardHandlers(router: KernelRouter, edits: ReturnType<typeof createEdits>, self: ReturnType<typeof createSelfWork>, start: ReturnType<typeof createSelfWork>['start']): void {
   router.handle('board.card.save', (input) => edits.saveCard(input));
   router.handle('board.card.move', async (input) => (await edits.moveCard(input), OK));
   router.handle('board.card.comment', async (input) => (await edits.comment(input), OK));
   router.handle('board.card.review', async (input) => (await edits.review(input), OK));
-  router.handle('board.card.start', (input) => self.start(input));
+  router.handle('board.card.start', start);
   router.handle('board.card.release', async (input) => (await self.release(input), OK));
   router.handle('board.card.setPrLink', async (input) => (await self.setPrLink(input), OK));
   router.handle('board.sprint.open', (input) => edits.openSprint(input));
   router.handle('board.sprint.close', async (input) => (await edits.closeSprint(input), OK));
+}
+
+/** `changed`: trạng thái tạm dừng vừa đổi. */
+function registerRunHandlers(router: KernelRouter, control: RunControl, changed: () => void): void {
+  router.handle('board.pause', () => (control.pause(), changed(), OK));
+  router.handle('board.resume', () => (control.resume(), changed(), OK));
+  router.handle('board.stopAll', () => control.stopAll().finally(changed));
 }
 
 /** Trả hàm dừng; gọi khi tắt engine. */
@@ -68,7 +76,9 @@ export function registerBoardHandlers(router: KernelRouter, deps: BoardDeps): ()
   const accept = createAccept(services, deps, mirror);
   const view = createBoardView(services, deps, mirror, connection, accept);
   const self = createSelfWork(services, deps, links, mirror, send, createStart(services, deps, { links, accept, outbox, send }));
-  const taker = createTaker({ services, deps, connection, mirror, accept, start: (input) => self.start(input), onChange: publishStatus });
+  const control = createRunControl(services, deps);
+  const start = control.tracked((input) => self.start(input));
+  const taker = createTaker({ services, deps, connection, mirror, accept, start, onChange: publishStatus });
 
   router.handle('board.status', status);
   router.handle('board.probe', (input) => membership.probe(input));
@@ -94,7 +104,8 @@ export function registerBoardHandlers(router: KernelRouter, deps: BoardDeps): ()
     publishChanged(input.projectId);
     return out;
   });
-  registerCardHandlers(router, edits, self);
+  registerCardHandlers(router, edits, self, start);
+  registerRunHandlers(router, control, () => (publishStatus(), taker.kick()));
 
   // Lần ngắt trước chưa xoá được tệp khoá ở main thì xoá nốt.
   if (deps.settings.get().joined === null && deps.key.current() !== null) void deps.key.clear();

@@ -45,6 +45,7 @@ export function sessionPort(dispatch: RouterHost['dispatch'] | undefined, tokenC
     tokenCap,
     hasPlanApproval: async (projectId, id) => (await call<ApiOutput<'workflow.get'>>('query', 'workflow.get', { id, projectId })).workflow.params?.['approvePlan']?.type === 'boolean',
     create: async (input) => (await call<ApiOutput<'session.create'>>('command', 'session.create', input)).session.id,
+    cancel: async (sessionId) => void (await call('command', 'session.cancel', { sessionId })),
   };
 }
 
