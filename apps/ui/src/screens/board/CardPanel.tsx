@@ -1,4 +1,4 @@
-// Khung bên phải của bảng (F17 §5; T-17-20): đầu khung có số việc, trạng thái và nút đóng. Mở thì focus vào khung, `Esc` đóng.
+// Khung bên phải của bảng (F17 §5; T-17-20): đầu khung có số việc, trạng thái và nút đóng. Mở thì focus vào khung; `Esc` do vùng bảng xử lý.
 import { useEffect, useRef, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 
@@ -19,11 +19,6 @@ export function CardPanel({ title, badge, onClose, children }: CardPanelProps) {
       className="sh-card bd-panel"
       aria-labelledby="bd-panel-title"
       tabIndex={-1}
-      onKeyDown={(e) => {
-        if (e.key !== 'Escape' || e.defaultPrevented || e.nativeEvent.isComposing) return;
-        e.stopPropagation();
-        onClose();
-      }}
     >
       <div className="bd-card-head">
         <h2 id="bd-panel-title">

@@ -86,7 +86,15 @@ function BoardView({ projectId, data: { board, local }, connected }: { projectId
         head,
       )}
       {accepting ? <AcceptView projectId={projectId} board={board} readOnly={!connected} onClose={() => setAccepting(false)} /> : (
-      <div className={isOpen ? 'bd-body bd-body-open' : 'bd-body'}>
+      <div
+        className={isOpen ? 'bd-body bd-body-open' : 'bd-body'}
+        // Khung thẻ không chặn bảng, nên `Esc` đóng được khung cả khi con trỏ đang ở bảng.
+        onKeyDown={(e) => {
+          if (openId === null || e.key !== 'Escape' || e.defaultPrevented || e.nativeEvent.isComposing) return;
+          e.stopPropagation();
+          close();
+        }}
+      >
         <div className="bd-main">
           <SprintLine sprint={board.sprints.find((s) => s.id === filter.sprintId)} />
           <BoardColumns projectId={projectId} board={board} local={local} shown={visibleCards(board.cards, filter, me)} readOnly={!connected} openId={openId} onOpen={open} />

@@ -29,6 +29,17 @@ describe('chi tiết thẻ', () => {
     expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Màn tìm kiếm' }));
   });
 
+  it('khung nằm đè, không chặn bảng: con trỏ ở thẻ khác thì Esc vẫn đóng khung và trả về thẻ đã mở', async () => {
+    const { user } = await openBoard();
+    await user.click(screen.getByRole('button', { name: 'Màn tìm kiếm' }));
+    expect(panel().closest('.bd-body')?.querySelector('.bd-columns')).not.toBeNull();
+    const others = document.querySelectorAll<HTMLElement>('.bd-card-title[aria-expanded="false"]');
+    others[0]?.focus();
+    await user.keyboard('{Escape}');
+    expect(screen.queryByRole('complementary', { name: /^WS-/ })).toBeNull();
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Màn tìm kiếm' }));
+  });
+
   it('AC-17-22: thẻ Backlog cỡ L nêu đủ mục còn thiếu; chữ người khác viết hiện ký tự ẩn', async () => {
     const board = defaultFakeBoard();
     board.cards.push(fakeCard(20, { title: 'Thẻ lạ', request: 'dòng 1\n\u200Bdòng 2', criteria: ['xong\u202E'], size: 'L', mode: 'agent' }));
