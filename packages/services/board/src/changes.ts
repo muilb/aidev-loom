@@ -7,6 +7,8 @@ import { type StationClient, StationFailure, type StationProblem } from './clien
 export const SILENCE_MS = 45_000;
 /** Chờ trước mỗi lần nối lại; hết danh sách thì giữ số cuối. */
 export const RETRY_MS = [1000, 3000, 10_000, 30_000] as const;
+/** Nối được lâu chừng này mới tính lại thời gian chờ từ đầu: trạm nhận rồi đóng ngay thì vẫn chờ lâu dần. */
+export const STABLE_MS = 30_000;
 /** Một dòng dài hơn chừng này là trả lời sai dạng. */
 const MAX_LINE = 4 * 1024 * 1024;
 
@@ -16,12 +18,13 @@ export interface ChangeListener {
   /** Mất nối hoặc lệch phiên bản; vẫn tự thử lại. */
   onOffline(problem: StationProblem): void;
   /**
-   * Thử lại cũng vô ích nên đã dừng: chứng chỉ khác, khoá không còn dùng được, trạm đổi đợt dữ liệu (`epoch_changed`: tải lại cả
-   * bảng), hoặc trả lời sai dạng.
+   * Nghe tiếp cũng vô ích nên đã dừng: chứng chỉ khác, khoá không còn dùng được, trả lời sai dạng, hoặc bản sao không còn khớp
+   * (`epoch_changed`: trạm đổi đợt dữ liệu, thiếu thay đổi ở giữa, `onChange` lỗi): tải lại cả bảng.
    */
   onEnd(problem: StationProblem): void;
 }
 
+const RELOAD: StationProblem = { kind: 'refused', error: { code: 'epoch_changed' } };
 const FINAL_REFUSALS: readonly string[] = ['unauthorized', 'revoked', 'epoch_changed', 'not_found'];
 
 function isFinal(p: StationProblem): boolean {
@@ -57,24 +60,37 @@ export function listenChanges(client: StationClient, at: { projectId: string; ep
   let failures = 0;
   let timer: ReturnType<typeof setTimeout> | undefined;
 
+  /** `false` = không áp được, phải tải lại cả bảng. */
+  function take(change: StationChange): boolean {
+    if (change.seq <= after) return true;
+    if (change.seq !== after + 1) return false;
+    try {
+      on.onChange(change);
+    } catch {
+      return false;
+    }
+    after = change.seq;
+    return true;
+  }
+
   async function listen(): Promise<void> {
+    let openedAt = Infinity;
     let problem: StationProblem = { kind: 'unreachable' };
     try {
       const chunks = await client.stream(STATION_PATHS.changes(at.projectId, at.epoch, after), SILENCE_MS, stop.signal);
       if (stop.signal.aborted) return;
-      failures = 0;
+      openedAt = Date.now();
       on.onOnline();
       for await (const change of parseChanges(chunks)) {
         if (stop.signal.aborted) return;
-        if (change.seq <= after) continue;
-        on.onChange(change);
-        after = change.seq;
+        if (!take(change)) throw new StationFailure(RELOAD);
       }
     } catch (err) {
       if (err instanceof StationFailure) problem = err.problem;
     }
     if (stop.signal.aborted) return;
     if (isFinal(problem)) return on.onEnd(problem);
+    if (Date.now() - openedAt >= STABLE_MS) failures = 0;
     on.onOffline(problem);
     timer = setTimeout(() => void listen(), RETRY_MS[Math.min(failures++, RETRY_MS.length - 1)]);
     timer.unref();
