@@ -1,4 +1,6 @@
 // Dòng lệnh của người giữ trạm (plan F17 §7): đi trọn một lượt từ tạo trạm tới thu hồi khoá, trên đĩa và cổng thật.
+import fs from 'node:fs';
+import path from 'node:path';
 import { JoinOutputSchema, STATION_PATHS } from '@aidev/contracts';
 import { expect, it } from 'vitest';
 import { runCli } from '../../src/cli/run.ts';
@@ -95,4 +97,21 @@ it('chụp khi trạm đang chạy, khôi phục khi trạm đã dừng; trạm 
   expect(await run('restore', names[0] ?? '')).toEqual({ code: 0, text: expect.stringContaining('Đã khôi phục') });
   expect(await run('restore', 'la.db')).toEqual({ code: 1, text: expect.stringContaining('không phải bản sao lưu') });
   expect((await run('backup')).code).toBe(2);
+});
+
+it('`start --log` ghi mọi dòng vào file; `status` nói bản sao lưu mới nhất', async () => {
+  const dir = tempPath();
+  const { run } = cli(dir);
+  await run('init', '--host', '127.0.0.1', '--port', '0');
+  expect((await run('status')).text).toContain(`Bản sao lưu mới nhất: chưa có (${dir}-backup)`);
+  fs.mkdirSync(`${dir}-backup`);
+  openToEveryone(`${dir}-backup`);
+  const server = cli(dir);
+  const running = server.run('start', '--log', path.join(dir, 'station.log'));
+  await expect.poll(() => server.lines.length).toBe(4);
+  server.stop.abort();
+  await running;
+  const log = fs.readFileSync(path.join(dir, 'station.log'), 'utf8');
+  for (const line of server.lines) expect(log).toContain(line);
+  expect(log).toContain('Chưa sao lưu được');
 });

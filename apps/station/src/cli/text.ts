@@ -2,11 +2,11 @@
 import type { InviteRefusal } from '../access/members.ts';
 import type { SetupProblem } from '../setup/home.ts';
 
-const USAGE = `Cách dùng: pnpm --filter @aidev/station station <lệnh> [--data <thư mục>]
+const USAGE = `Cách dùng: station <lệnh> [--data <thư mục>]
 
   init [--name <tên trạm>] [--host <địa chỉ IP>] [--port <cổng>] [--allow-public-address]
        [--backup-dir <thư mục>]
-  start                     chạy trạm
+  start [--log <file>]      chạy trạm; --log ghi thêm mọi dòng vào file
   status                    xem trạm có đang chạy không, địa chỉ, dấu nhận dạng
   invite <tên thành viên>   tạo mã mời dùng một lần, hết hạn sau 24 giờ
   devices                   danh sách máy đã vào trạm
@@ -15,7 +15,8 @@ const USAGE = `Cách dùng: pnpm --filter @aidev/station station <lệnh> [--dat
   backup now                chụp một bản sao lưu ngay; trạm đang chạy thì mỗi ngày tự chụp một bản
   restore [<bản>]           khôi phục một bản sao lưu; không ghi tên bản thì in danh sách
 
-Không có --data thì dùng biến AIDEV_STATION_DIR, rồi tới thư mục .aidev-station trong thư mục người dùng.`;
+Không có --data thì dùng biến AIDEV_STATION_DIR, rồi tới thư mục .aidev-station trong thư mục người dùng.
+Chạy từ repo thì thay "station" bằng: pnpm --filter @aidev/station station`;
 
 export const TEXT = {
   usage: USAGE,
@@ -54,6 +55,7 @@ export const TEXT = {
   alreadyRunning: 'Trạm này đang chạy. Hãy dừng nó trước.',
   backupSaved: (file: string) => `Đã sao lưu vào ${file}`,
   backupFailed: (detail: string) => `Chưa sao lưu được, sẽ thử lại sau một giờ: ${detail}`,
+  lastBackup: (name: string | undefined, dir: string) => `Bản sao lưu mới nhất: ${name ?? 'chưa có'} (${dir})`,
   noBackups: (dir: string) => `Chưa có bản sao lưu nào ở ${dir}.`,
   backups: (dir: string) => `Các bản sao lưu ở ${dir}, mới nhất trước:`,
   notABackup: (file: string) => `${file} không phải bản sao lưu của trạm, hoặc đã hỏng. Dữ liệu đang có không đổi.`,

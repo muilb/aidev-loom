@@ -1,4 +1,5 @@
 // Dòng lệnh của người giữ trạm (plan F17 §7). Mọi chữ in ra nằm ở `text.ts`.
+import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import type { AddressInfo } from 'node:net';
@@ -39,6 +40,12 @@ function explain(e: unknown): string {
   if (e instanceof NotABackupError) return TEXT.notABackup(e.message);
   if (e instanceof EngineLockedError) return TEXT.alreadyRunning;
   return (e as NodeJS.ErrnoException).code === 'EADDRINUSE' ? TEXT.portInUse : TEXT.failed(messageOf(e));
+}
+
+/** Chạy bằng Task Scheduler thì không có chỗ nào khác giữ lại các dòng này. */
+function loggedTo(file: string, io: CliIo): CliIo {
+  const keep = (line: string) => fs.appendFileSync(file, `${new Date().toLocaleString('sv-SE')} ${line}\n`, { mode: 0o600 });
+  return { ...io, print: (line) => (keep(line), io.print(line)), printError: (line) => (keep(line), io.printError(line)) };
 }
 
 async function start(home: StationHome, io: CliIo): Promise<number> {
@@ -95,6 +102,7 @@ async function status(home: StationHome, io: CliIo): Promise<number> {
   const active = listDevices(home.db).filter((d) => d.revokedAt === null);
   io.print(TEXT.running(home.config.name, await isRunning(home)));
   identity(home).forEach((line) => io.print(line));
+  io.print(TEXT.lastBackup(listBackups(home.backupDir)[0], home.backupDir));
   io.print(TEXT.counts(new Set(active.map((d) => d.memberId)).size, active.length));
   return 0;
 }
@@ -148,7 +156,7 @@ function init(dir: string, values: { name?: string; host?: string; port?: string
 async function dispatch(args: readonly string[], io: CliIo): Promise<number> {
   const { values, positionals } = parseArgs({
     args: [...args], allowPositionals: true,
-    options: { data: { type: 'string' }, name: { type: 'string' }, host: { type: 'string' }, port: { type: 'string' }, 'backup-dir': { type: 'string' },
+    options: { data: { type: 'string' }, name: { type: 'string' }, host: { type: 'string' }, port: { type: 'string' }, 'backup-dir': { type: 'string' }, log: { type: 'string' },
       'allow-public-address': { type: 'boolean' } },
   });
   const dir = path.resolve(values.data ?? io.env['AIDEV_STATION_DIR'] ?? path.join(os.homedir(), '.aidev-station'));
@@ -161,7 +169,7 @@ async function dispatch(args: readonly string[], io: CliIo): Promise<number> {
     return 0;
   }
   const run = {
-    start: (home: StationHome) => whileLocked(dir, () => start(home, io)),
+    start: (home: StationHome) => whileLocked(dir, () => start(home, values.log === undefined ? io : loggedTo(path.resolve(values.log), io))),
     backup: target !== 'now' ? undefined : (home: StationHome) => backupNow(home, io),
     status: (home: StationHome) => status(home, io),
     devices: (home: StationHome) => devices(home, io),
