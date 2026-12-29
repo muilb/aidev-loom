@@ -71,7 +71,7 @@ function Row({ row, used, editing, onEdit, ...status }: { row: RoleRow; used: nu
       <td>{row.base === 'assistant' && !row.custom ? '—' : t(`agentSettings.table.onError.${row.options.onUnavailable ?? 'fail'}`)}</td>
       <td className={row.source.changed ? undefined : 'st-hint'}>{row.source.label}</td>
       <td>
-        <button type="button" aria-label={t('agentSettings.table.editRole', { role: row.name })} aria-expanded={editing} onClick={(e) => onEdit(row.id, e.currentTarget)}>
+        <button type="button" className="sh-btn" aria-label={t('agentSettings.table.editRole', { role: row.name })} aria-expanded={editing} onClick={(e) => onEdit(row.id, e.currentTarget)}>
           {t('agentSettings.table.edit')}
         </button>
       </td>
