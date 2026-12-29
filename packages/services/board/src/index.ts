@@ -4,3 +4,5 @@ export const PACKAGE_NAME = '@aidev/service-board';
 export { listenChanges, RETRY_MS, SILENCE_MS, type ChangeListener } from './changes.ts';
 export { StationClient, StationFailure, type StationClientOptions, type StationProblem } from './client.ts';
 export { readStationCert, type PinnedCert } from './pin.ts';
+export { registerBoardHandlers } from './handlers.ts';
+export type { BoardDeps } from './ports.ts';
