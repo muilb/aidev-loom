@@ -90,6 +90,12 @@ function freshness(cache: BoardCache, now: () => number, online: () => boolean) 
   };
 }
 
+/** Bản cuối đang có, cũ mấy cũng trả và không hỏi trạm: chỉ để nói vì sao máy đang chờ, không để lấy việc. */
+const lastCopy = (cache: BoardCache, deps: BoardDeps) => (projectId: string): BoardSnapshot | null => {
+  const linkedId = deps.projects.get(projectId)?.linkedId ?? null;
+  return linkedId === null ? null : cache.read(projectId, linkedId);
+};
+
 export function createMirror(cache: BoardCache, deps: BoardDeps, connection: Connection, { now, changed }: { now(): number; /** `cardId`: chỉ thẻ đó đổi; `null` = cả bảng. */ changed(projectId: string, cardId: string | null): void }) {
   const watches = createWatches();
 
@@ -165,7 +171,7 @@ export function createMirror(cache: BoardCache, deps: BoardDeps, connection: Con
   }
 
   return {
-    close: watches.close, board,
+    close: watches.close, board, last: lastCopy(cache, deps),
     syncedAt: cache.fetchedAt,
     ...upkeep(watches, cache, openQuietly, now, online),
   };
