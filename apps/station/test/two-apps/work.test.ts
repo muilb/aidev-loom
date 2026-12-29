@@ -61,6 +61,8 @@ it('AC-17-26, AC-17-12: Bình tự làm, dán link PR, làm lại một lần; c
   await b.run('card.setPrLink', { cardId: id, prUrl: `${PR}1` });
   await a.sees(id, { state: 'review', prUrl: `${PR}1` });
   await b.sees(id, { state: 'review' });
+  // Gửi xong thì máy này thôi giữ thẻ.
+  expect(b.app.engine().services.db.prepare('SELECT count(*) AS n FROM board_link WHERE closed_at IS NULL').get()).toEqual({ n: 0 });
 
   const done = async (who: typeof a) => ({ cardId: id, expectedRev: await who.rev(id), verdict: 'done', confirmed: true });
   expect(await b.refused('card.review', await done(b))).toBe('transition_not_allowed');
@@ -136,5 +138,7 @@ it('trạm dừng rồi chạy lại → trong lúc dừng xem được bảng c
       return false;
     }
   }, { timeout: 10_000 }).toBe(true);
-  await expect.poll(async () => (await b.card(id))?.card.title, { timeout: 15_000 }).toBe('Tên mới');
+  // Đọc bản sao trên đĩa, không gọi `board.get`: chính app phải tự nghe lại.
+  const saved = () => b.app.engine().services.db.prepare('SELECT board_json AS json FROM board_cache').get<{ json: string }>()?.json;
+  await expect.poll(saved, { timeout: 15_000 }).toContain('Tên mới');
 }, 30_000);
