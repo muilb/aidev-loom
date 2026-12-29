@@ -21,6 +21,8 @@ export interface FakeBoardOptions {
   emit?: (events: BoardTopicEvent[]) => void;
   /** Danh tính trạm cấp, để engine giả của Settings ghi `settings.board.joined`; `null` = đã ngắt. */
   onJoined?: (joined: BoardSettings['joined']) => void;
+  /** Như engine thật: xác nhận dấu thì lưu cả địa chỉ lẫn chứng chỉ. */
+  onCert?: (address: string, fingerprint: string) => void;
 }
 
 export const ok = { ok: true } as const;
@@ -68,7 +70,10 @@ export function createStore(opts: FakeBoardOptions) {
     accepted, acceptOf, boardOf, boards, cardOf, changed, contentHash, local, logOf, newId, others, sessions, setStatus, writable,
     status: () => status,
     certOk: () => certOk,
-    confirmCert: () => void (certOk = true),
+    confirmCert: (address: string) => {
+      certOk = true;
+      opts.onCert?.(address, FAKE_FINGERPRINT);
+    },
     onJoined: (joined: BoardSettings['joined']) => opts.onJoined?.(joined),
   };
 }
@@ -100,9 +105,9 @@ export function stationHandlers(s: Store) {
   const { boards, changed, newId, others, sessions, setStatus, writable } = s;
   return {
     'board.probe': () => ({ fingerprint: FAKE_FINGERPRINT, known: s.certOk() ? 'same' : 'none' }),
-    'board.confirmCert': ({ fingerprint }) => {
+    'board.confirmCert': ({ address, fingerprint }) => {
       if (fingerprint !== FAKE_FINGERPRINT) fail('cert_changed');
-      s.confirmCert();
+      s.confirmCert(address);
       return ok;
     },
     'board.join': () => {
