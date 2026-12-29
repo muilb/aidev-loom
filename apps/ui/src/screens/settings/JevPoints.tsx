@@ -81,7 +81,7 @@ function RecentButton({ point }: { point: BuiltinDecisionPoint }) {
   return (
     <Dialog.Root>
       <Dialog.Trigger asChild>
-        <button type="button" aria-label={t('jev.points.recent.openFor', { name })}>
+        <button type="button" className="sh-btn" aria-label={t('jev.points.recent.openFor', { name })}>
           {t('jev.points.recent.open')}
         </button>
       </Dialog.Trigger>
