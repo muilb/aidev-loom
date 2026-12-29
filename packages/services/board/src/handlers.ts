@@ -72,7 +72,7 @@ export function registerBoardHandlers(router: KernelRouter, deps: BoardDeps): ()
   const accept = createAccept(services, deps, mirror);
   const view = createBoardView(services, deps, mirror, connection, accept);
   const self = createSelfWork(services, deps, links, mirror, send, claims, createStart(services, deps, { links, accept, outbox, claims }));
-  const taker = createTaker({ services, deps, connection, mirror, accept, start: (input) => self.start(input), onChange: publishStatus });
+  const taker = createTaker({ services, deps, connection, mirror, accept, start: (input) => self.start(input, 'system'), onChange: publishStatus });
 
   router.handle('board.status', status);
   router.handle('board.probe', (input) => membership.probe(input));

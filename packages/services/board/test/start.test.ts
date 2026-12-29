@@ -15,7 +15,7 @@ const T_NOW = 1_700_000_000_000;
 const REWORK = [{ reason: 'Thiếu test', prUrl: 'https://github.com/a/b/pull/1' }];
 const held = (deviceId: string): ClaimView => ({ memberId: ID, deviceId, claimedAt: 1, lastSeenAt: 1, lost: false, step: null, waitingApproval: false, branch: null, commit: null, checks: null });
 
-async function setup(over: Partial<Card> = {}, { accept = true, cap = 2_000_000, plan = true, env = kernelEnv() } = {}) {
+async function setup(over: Partial<Card> = {}, { accept = true, auto = false, cap = 2_000_000, plan = true, env = kernelEnv() } = {}) {
   const s = await station();
   s.board = board([card(1, { ...READY, ...over })], { sprints: [{ id: ID, projectId: ID, name: 'S1', goal: '', startsOn: '2026-01-01', endsOn: '2026-01-14', state: 'open' }] });
   const flow: { now: WorkflowVersion } = { now: { version: V1, blocked: null, agentReady: true } };
@@ -25,7 +25,7 @@ async function setup(over: Partial<Card> = {}, { accept = true, cap = 2_000_000,
     hasPlanApproval: vi.fn(() => Promise.resolve(plan)),
     create: vi.fn((input: NewSession) => (made.push(input), Promise.resolve(SESSION))),
   };
-  const e = engine({ address: s.address, cert: s.cert, joined: JOINED }, KEY, env, { get: () => ({ remote: null, linkedId: ID }) }, () => Promise.resolve(flow.now), [], sessions);
+  const e = engine({ address: s.address, cert: s.cert, joined: JOINED }, KEY, env, { get: () => ({ remote: null, linkedId: ID }), linked: () => (auto ? [LOCAL] : []) }, () => Promise.resolve(flow.now), [], sessions);
   await e.until('online');
   const { items } = await env.call('board.acceptPreview', { projectId: LOCAL });
   await vi.waitFor(() => expect(s.streams).toHaveLength(1));
@@ -59,6 +59,14 @@ it.each([
   await t.start();
   expect(t.made[0]).toMatchObject({ budget: { tokens } });
   expect(t.made[0]?.params).toEqual(params);
+});
+
+it('AC-17-02: máy tự lấy thẻ đã nhận → cùng đường với nút "Bắt đầu", audit ghi là máy làm', async () => {
+  const env = kernelEnv();
+  env.db.exec('CREATE TABLE approvals (id TEXT PRIMARY KEY, session_id TEXT, step_run_id TEXT, kind TEXT, state TEXT, payload_json TEXT)');
+  const t = await setup({}, { auto: true, env });
+  await vi.waitFor(() => expect(t.audit()).toEqual([['board_card_claimed', 'system', { ...C, sessionId: SESSION }]]));
+  expect([t.sent(), t.links()]).toEqual([[['card.claim', { cardId: C.cardId, expectedRev: 3 }]], [{ token: T0, session: SESSION, open: 1 }]]);
 });
 
 it('AC-17-04: máy khác đang giữ thẻ → báo đã có người giữ, không tạo session', async () => {
