@@ -3,6 +3,7 @@ import { kernelEnv, type KernelEnv } from '@aidev/kernel/testing';
 import {
   type BoardCard, type BoardSettings, type BoardSnapshot, type Card, DEFAULT_BOARD_SETTINGS, type StationChange, type StationKeyOutcome, type StationProject,
 } from '@aidev/contracts';
+import { newId } from '@aidev/kernel';
 import { afterEach, expect, vi } from 'vitest';
 import { type BoardDeps, registerBoardHandlers } from '../src/index.ts';
 import { HELLO, fakeStation, json, type TestCert } from './station.ts';
@@ -51,7 +52,7 @@ export async function station(cert?: TestCert, port?: number) {
   return s;
 }
 
-export function engine(saved: Partial<BoardSettings> = {}, key: string | null = null, env: KernelEnv = kernelEnv(), projects: BoardDeps['projects'] = { get: () => undefined }) {
+export function engine(saved: Partial<BoardSettings> = {}, key: string | null = null, env: KernelEnv = kernelEnv(), projects: BoardDeps['projects'] = { get: () => undefined }, queued: string[] = []) {
   let settings = { ...DEFAULT_BOARD_SETTINGS, ...saved };
   const keys = {
     current: () => key,
@@ -61,8 +62,8 @@ export function engine(saved: Partial<BoardSettings> = {}, key: string | null = 
   // Như migration 008; package dịch vụ không import adapters/store. `engine-host` test với DB thật.
   env.db.exec(`CREATE TABLE board_cache (project_id TEXT PRIMARY KEY, epoch TEXT, last_seq INTEGER, board_json TEXT, fetched_at INTEGER);
     CREATE TABLE board_link (claim_token TEXT PRIMARY KEY, session_id TEXT, project_id TEXT, card_id TEXT, attempt INTEGER, created_at INTEGER, closed_at INTEGER);
-    CREATE TABLE board_outbox (seq INTEGER PRIMARY KEY, command_id TEXT, card_id TEXT, body_json TEXT, created_at INTEGER);
-    INSERT INTO board_outbox (command_id, card_id, body_json, created_at) VALUES ('c', '${ID}', '{}', 1)`);
+    CREATE TABLE board_outbox (seq INTEGER PRIMARY KEY, command_id TEXT, card_id TEXT, body_json TEXT, created_at INTEGER, tries INTEGER NOT NULL DEFAULT 0, last_error TEXT);`);
+  for (const body of queued) env.db.prepare('INSERT INTO board_outbox (command_id, card_id, body_json, created_at) VALUES (?, ?, ?, 1)').run(newId(), ID, body);
   cleanups.push(() => env.close(), registerBoardHandlers(env.router, {
     key: keys, projects, settings: { get: () => settings, write: (p) => void (settings = { ...settings, ...p }) },
   }));

@@ -48,7 +48,7 @@ Chưa làm code cho tới khi Owner duyệt plan và giao từng làn.
 
 | Task | Mô tả | AC / INV | Phụ thuộc | Làn | Môi trường | Đích | Mức | Trạng thái |
 |---|---|---|---|---|---|---|---|---|
-| T-17-26 | **Hàng chờ gửi tiến độ và kết quả**: ghi cùng lúc với thay đổi của session, còn sau khi tắt app, gửi đúng thứ tự khi nối lại, gộp tiến độ tối đa một lần mỗi 5 giây | R18, R25; AC-17-10 (phần engine) | T-17-17 | B | cloud | int | 2 | todo |
+| T-17-26 | **Hàng chờ gửi tiến độ và kết quả**: ghi cùng lúc với thay đổi của session, còn sau khi tắt app, gửi đúng thứ tự khi nối lại, gộp tiến độ tối đa một lần mỗi 5 giây | R18, R25; AC-17-10 (phần engine) | T-17-17 | B | cloud | int | 2 | doing |
 | T-17-27 | **Ghi việc đã nhận và biết khi nào phải nhận lại**: `acceptPreview`, `accept`, so mã băm nội dung và bản workflow, event `board_card_accepted` | R10, R11, R12; AC-17-05, AC-17-06; INV-22 | T-17-17 | B | cloud | int | 2 | todo |
 | T-17-28 | **Màn nhận việc**: hiện trọn yêu cầu và điều kiện xong, dấu ký tự ẩn và cảnh báo, workflow, cỡ, chọn từng thẻ; chuyển `HiddenText` thành component chung và cho màn tin cậy workflow dùng lại | R10, R10b; AC-17-32 | T-17-23, T-17-27 | C | cloud | int | 1 | todo |
 | T-17-29 | **Bấm "Bắt đầu" thì giữ thẻ rồi tạo session**: `session.create` với đúng bản workflow đã nhận, budget theo cỡ, duyệt plan khi cỡ M; lỗi thì trả thẻ kèm lý do; event `board_card_claimed`, `board_card_released` | R6, R7, R15, R16; AC-17-03, AC-17-04, AC-17-06, AC-17-22; INV-21, INV-22, INV-24 | T-17-26, T-17-27 | B | cloud | int | 2 | todo |
