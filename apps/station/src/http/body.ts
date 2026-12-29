@@ -1,4 +1,4 @@
-// Đọc thân yêu cầu JSON, có trần: máy lạ trong mạng không làm trạm hết bộ nhớ được.
+// Đọc thân yêu cầu JSON, có trần.
 import type { IncomingMessage } from 'node:http';
 import { HttpRefusal } from './replies.ts';
 
@@ -6,14 +6,15 @@ import { HttpRefusal } from './replies.ts';
 export const MAX_BODY_BYTES = 1024 * 1024;
 
 export async function readJson(req: IncomingMessage): Promise<unknown> {
+  if (Number(req.headers['content-length'] ?? 0) > MAX_BODY_BYTES) throw new HttpRefusal('too_large');
   const chunks: Buffer[] = [];
   let size = 0;
-  for await (const chunk of req as AsyncIterable<Buffer>) {
+  // Quá trần thì ngừng đọc mà không huỷ `req`, để còn trả lỗi được trên kết nối đó.
+  for await (const chunk of req.iterator({ destroyOnReturn: false }) as AsyncIterable<Buffer>) {
     size += chunk.length;
-    // Quá trần thì đọc bỏ tới hết: dừng giữa chừng sẽ cắt kết nối trước khi app đọc được lỗi.
-    if (size <= MAX_BODY_BYTES) chunks.push(chunk);
+    if (size > MAX_BODY_BYTES) throw new HttpRefusal('too_large');
+    chunks.push(chunk);
   }
-  if (size > MAX_BODY_BYTES) throw new HttpRefusal('too_large');
   try {
     return JSON.parse(Buffer.concat(chunks).toString('utf8'));
   } catch {
