@@ -7,9 +7,12 @@ import type { BoardDeps, BoardServices } from './ports.ts';
 import { boardFail, toApiFailure } from './problems.ts';
 import { stationRecorder } from './record.ts';
 
-/** Bản sao bảng và hàng chờ thuộc về lần tham gia cũ: khoá đó không gửi hay đọc được nữa. */
+/**
+ * Bản sao bảng và hàng chờ thuộc về lần tham gia cũ: khoá đó không gửi hay đọc được nữa. Việc đã nhận cũng bỏ, để người nối sau trên
+ * máy này không thừa hưởng.
+ */
 function forgetBoard(db: BoardServices['db']): void {
-  db.exec('DELETE FROM board_cache; DELETE FROM board_outbox;');
+  db.exec('DELETE FROM board_cache; DELETE FROM board_outbox; DELETE FROM board_accept;');
 }
 
 export function createMembership(services: BoardServices, deps: BoardDeps, connection: Connection) {

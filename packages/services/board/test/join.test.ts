@@ -63,7 +63,7 @@ it('AC-17-17: khoá bị thu hồi → xoá khoá, bỏ hàng chờ, báo ngư�
   const e = engine({ address: s.address, cert: s.cert, joined: JOINED }, KEY);
   await e.until('revoked');
   await vi.waitFor(() => expect(e.env.published.flatMap((p) => p.events)).toContainEqual({ type: 'notice', notice: 'key_revoked', projectId: null, cardId: null }));
-  expect([e.keys.current(), e.changes(), (await e.env.call('board.status', {})).unsent]).toEqual([null, [['revoked', 'system']], 0]);
+  expect([e.keys.current(), e.changes(), (await e.env.call('board.status', {})).unsent, e.accepted()]).toEqual([null, [['revoked', 'system']], 0, 0]);
   s.refuse = null;
   await e.env.call('board.join', { code: CODE, deviceName: 'Máy A' });
   await e.until('online');
@@ -76,7 +76,7 @@ it('ngắt → xoá khoá và danh tính, giữ chứng chỉ, không gọi tr�
   const asked = s.seen.length;
   await e.env.call('board.leave', { confirmed: true });
   await e.until('not_joined');
-  expect([e.keys.current(), e.settings().joined, e.settings().cert, e.changes()]).toEqual([null, null, s.cert, [['left', 'user']]]);
+  expect([e.keys.current(), e.settings().joined, e.settings().cert, e.changes(), e.accepted()]).toEqual([null, null, s.cert, [['left', 'user']], 0]);
   expect(s.seen).toHaveLength(asked);
   await vi.waitFor(async () => expect(await s.sockets()).toBe(0));
 });
