@@ -1,8 +1,8 @@
 // Lệnh, query và topic của bảng việc trong app (F17 §6, plan F17 §5.3, 02 §11). Chỉ màn hình gọi được (INV-10). `projectId` là
 // project trên máy này, không phải mã project trên trạm.
 import { z } from 'zod';
-import { CardDraftSchema, CardReasonSchema, PrUrlSchema, SprintDraftSchema, sprintDatesInOrder } from '../board/card.ts';
-import { CertFingerprintSchema, StationAddressSchema } from '../board/settings.ts';
+import { CardDraftSchema, CardReasonSchema, PrUrlSchema, SprintDraftSchema } from '../board/card.ts';
+import { CertFingerprintSchema, Sha256Schema, StationAddressSchema } from '../board/settings.ts';
 import { InviteCodeSchema } from '../board/station-api.ts';
 import {
   BoardCardSchema, BoardSnapshotSchema, CardLogSchema, ProjectKeySchema, STATION_LIMITS, StationMemberSchema, StationNameSchema,
@@ -13,7 +13,6 @@ import { MAX_REQUEST_CHARS } from '../workflow.ts';
 import { EmptyInputSchema, OkOutputSchema, ProjectRefSchema, endpoint } from './endpoint.ts';
 import { ExpectedWorkflowSchema } from './session.ts';
 
-const sha256 = z.string().regex(/^[0-9a-f]{64}$/);
 const count = z.number().int().nonnegative();
 const confirmed = { confirmed: z.literal(true) };
 const card = { projectId: IdSchema, cardId: IdSchema };
@@ -76,7 +75,7 @@ export const ACCEPT_MAX = 100;
 export const ACCEPT_BLOCKS = ['not_ready', 'workflow_missing', 'workflow_invalid', 'workflow_untrusted', 'project_untrusted'] as const;
 export const AcceptPreviewItemSchema = z.strictObject({
   cardId: IdSchema,
-  contentHash: sha256,
+  contentHash: Sha256Schema,
   /** Đúng chữ sẽ đưa cho agent, không cắt bớt (R10b); dài hơn trần của session thì `blocked: 'not_ready'`. */
   agentRequest: z.string().max(10 * MAX_REQUEST_CHARS),
   workflow: ExpectedWorkflowSchema.nullable(),
@@ -88,7 +87,6 @@ export const AcceptPreviewItemSchema = z.strictObject({
 export const AcceptItemSchema = AcceptPreviewItemSchema.pick({ cardId: true, contentHash: true, fromBase: true }).extend({ workflow: ExpectedWorkflowSchema });
 const cardIds = z.array(IdSchema).max(ACCEPT_MAX);
 
-const sprint = SprintDraftSchema.refine(sprintDatesInOrder, { message: 'ends_before_start', path: ['endsOn'] });
 const IdOutputSchema = z.strictObject({ id: IdSchema });
 
 export const boardQueries = {
@@ -146,11 +144,11 @@ export const boardCommands = {
     ]),
     OkOutputSchema,
   ),
-  'board.sprint.open': endpoint(z.strictObject({ projectId: IdSchema, sprint }), IdOutputSchema),
+  'board.sprint.open': endpoint(z.strictObject({ projectId: IdSchema, sprint: SprintDraftSchema }), IdOutputSchema),
   /** Nêu đủ mọi thẻ chưa xong; có thẻ sang sprint sau thì phải kèm `next` (R8). */
   'board.sprint.close': endpoint(
     z.strictObject({
-      projectId: IdSchema, sprintId: IdSchema, next: sprint.nullable(),
+      projectId: IdSchema, sprintId: IdSchema, next: SprintDraftSchema.nullable(),
       toBacklog: z.array(IdSchema).max(STATION_LIMITS.cards), toNext: z.array(IdSchema).max(STATION_LIMITS.cards),
     }).refine((c) => c.toNext.length === 0 || c.next !== null, { message: 'next_required', path: ['next'] }),
     OkOutputSchema,
