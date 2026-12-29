@@ -31,8 +31,7 @@ nhận. Giữ thẻ, tạo session và hàng chờ đi qua đúng một hàm "b�
 
 ## Hệ quả
 - `service-board` còn 1 583 / 1 800 dòng; gói mới 465 / 500, đã qua mức cảnh báo 90 %.
-- **Nợ, T-17-58 trả:** gói mới còn đọc thẳng năm bảng của lõi là `sessions`, `events`, `agent_turns`, `step_runs`, `approvals`, như trước khi tách. T-17-58
-  chuyển các câu đếm này thành hàm đọc của lõi.
+- Lúc tách, gói mới còn đọc thẳng năm bảng của lõi. T-17-58 đã chuyển các câu đếm đó thành hàm đọc của lõi (`session/work.ts`), gói còn 438 dòng.
 - Gói mới ở mức rủi ro 2 như `service-board` (03 §11.2).
 - Cái mất đi: đổi cột của `board_link` hay `board_accept` phải xem cả hai package. Test `taker.test.ts` ở `service-board` chạy vòng lấy thẻ trên phần
   nhận thật để bắt chỗ lệch.
