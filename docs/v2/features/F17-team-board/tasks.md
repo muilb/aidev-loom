@@ -26,33 +26,36 @@ Chưa làm code cho tới khi Owner duyệt plan và giao từng làn.
 | Task | Mô tả | AC / INV | Phụ thuộc | Làn | Môi trường | Đích | Mức | Trạng thái |
 |---|---|---|---|---|---|---|---|---|
 | T-17-08 | **Kho dữ liệu và lịch sử của trạm** (`apps/station/src/store/`): migration của trạm với đủ bảng ở F17 §6, đọc ghi thẻ, thứ tự trong cột, lịch sử không sửa được. Lệnh trên thẻ tách sang T-17-46. Đã xong (#771) | R34; AC-17-31 (phần kho) | T-17-02, T-17-05 | A | cloud | int | 2 | done |
-| T-17-09 | **Trạm mở và đóng sprint**: một sprint mở mỗi project; đóng thì đưa từng thẻ chưa xong về backlog hoặc sang sprint sau | R8; AC-17-25 (phần trạm) | T-17-46 | A | cloud | int | 2 | todo |
-| T-17-10 | **Trạm cho một máy giữ thẻ, nhận kết quả và review**: cấp mã giữ, trả lại, "mất liên lạc" sau 30 phút, kết quả từ mã giữ cũ thành bình luận, chỉ người khác mới xác nhận xong hay báo cần sửa | R15, R21, R22, R26, R27; AC-17-04, AC-17-11, AC-17-12, AC-17-28 (phần trạm); INV-24 | T-17-09 | A | cloud | int | 2 | todo |
-| T-17-11 | **Trạm tự tạo chứng chỉ và mở cổng HTTPS**: ghép chứng chỉ theo plan §4, tính dấu nhận dạng, `hello`, giới hạn cỡ yêu cầu; test bằng cách nối thật và đọc lại chứng chỉ | R2, R33; AC-17-20 (phần trạm) | T-17-02, T-17-05 | A | cloud | int | 2 | todo |
-| T-17-12 | **Mã mời, khoá từng máy và dòng lệnh của người giữ trạm**: `init`, `start`, `invite`, `devices`, `revoke`, `cert show`, `cert renew`, `status`; đặt và kiểm quyền thư mục dữ liệu; mã mời 128 bit và giới hạn số lần nhập sai; mặc định chỉ nghe ở địa chỉ mạng nội bộ, địa chỉ khác phải khai báo rõ (plan §7); chạy được từ repo | R1, R4, R32b, R35; AC-17-17, AC-17-33 (thư mục dữ liệu) | T-17-08, T-17-11 | A | cloud | int | 2 | todo |
-| T-17-13 | **Trạm nhận lệnh và đẩy thay đổi cho app**: `commands` chống làm hai lần, kết quả đã nhớ gắn với từng máy, ảnh chụp bảng, kết nối giữ mở đẩy từng thay đổi và tiếp từ số cuối, che secret lần hai trước khi lưu | R25, R30; AC-17-10, AC-17-14 (phần trạm) | T-17-10, T-17-12 | A | cloud | int | 2 | todo |
-| T-17-14 | **Engine gọi trạm qua HTTPS đã ghim chứng chỉ**: đọc dấu lần đầu mà chưa gửi gì, từ chối chứng chỉ khác, chỉ so chứng chỉ, không so tên máy hay IP (plan §4), nghe thay đổi, tự nối lại, nhận ra lệch phiên bản; kiểm nối được từ bản đóng gói Electron | R2, R2b, R24, R33; AC-17-20, AC-17-21, AC-17-30 (phần engine) | T-17-02, T-17-05 | B | cloud | int | 2 | todo |
-| T-17-15 | **Cất khoá máy ở main**: `station-key.json` bằng `safeStorage`, gửi lại khi engine khởi động lại, xoá khi ngắt hoặc bị thu hồi; kiểm khoá không có trong env của agent, log, `aidev.db`, gói chẩn đoán | R31; AC-17-16 | T-17-04 | B | cloud | int | 2 | todo |
-| T-17-16 | **Nối, ngắt trạm và ghép project**: `probe`, `confirmCert`, `join`, `leave`, `linkProject`, `status`; gợi ý project theo địa chỉ repo; `linkProject` lưu `settings_json.board` bằng hàm ghi nội bộ (`project.update` từ chối khoá này) qua port do `engine-host` nối, không import `service-project`; chưa nối thì không mở kết nối nào; event `board_station_changed` | R1–R4, R35; AC-17-17, AC-17-19, AC-17-21, AC-17-24 (phần engine) | T-17-06, T-17-14, T-17-15 | B | cloud | int | 2 | todo |
-| T-17-17 | **Bản sao bảng để xem và cửa gửi duy nhất**: `board.get`, `board.card`, topic `board`; mất mạng chỉ xem; mọi lệnh sửa thẻ, sprint, review, việc tự làm đi qua `outgoing.ts` (che secret, chỉ trường đã khai báo) | R19, R24, R28, R30, R32; AC-17-14, AC-17-15, AC-17-26, AC-17-30 (phần engine); INV-23 | T-17-16 | B | cloud | int | 2 | todo |
+| T-17-09 | **Trạm mở và đóng sprint**: một sprint mở mỗi project; đóng thì đưa từng thẻ chưa xong về backlog hoặc sang sprint sau. Đã xong (#774) | R8; AC-17-25 (phần trạm) | T-17-46 | A | cloud | int | 2 | done |
+| T-17-10 | **Trạm cho một máy giữ thẻ, nhận kết quả và review**: cấp mã giữ, trả lại, "mất liên lạc" sau 30 phút, kết quả từ mã giữ cũ thành bình luận, chỉ người khác mới xác nhận xong hay báo cần sửa. Đã xong (#776) | R15, R21, R22, R26, R27; AC-17-04, AC-17-11, AC-17-12, AC-17-28 (phần trạm); INV-24 | T-17-09 | A | cloud | int | 2 | done |
+| T-17-11 | **Trạm tự tạo chứng chỉ và mở cổng HTTPS**: ghép chứng chỉ theo plan §4, tính dấu nhận dạng, `hello`, giới hạn cỡ yêu cầu; test bằng cách nối thật và đọc lại chứng chỉ. Đã xong (#770) | R2, R33; AC-17-20 (phần trạm) | T-17-02, T-17-05 | A | cloud | int | 2 | done |
+| T-17-12 | **Mã mời và khoá từng máy ở trạm** (`apps/station/src/access/`): mã mời 128 bit dùng một lần, giới hạn số lần nhập sai, xác thực khoá máy, thu hồi. Thư mục dữ liệu và dòng lệnh tách sang T-17-48. Đã xong (#777) | R1, R4; AC-17-17 | T-17-08, T-17-11 | A | cloud | int | 2 | done |
+| T-17-13 | **Trạm nhận lệnh và trả bảng cho app**: `commands` chống làm hai lần, kết quả đã nhớ gắn với từng máy, danh sách project, ảnh chụp bảng, chi tiết thẻ, che secret lần hai trước khi lưu. Đẩy thay đổi tách sang T-17-50. Đã xong (#782) | R25, R30; AC-17-10, AC-17-14 (phần trạm) | T-17-10, T-17-12 | A | cloud | int | 2 | done |
+| T-17-14 | **Engine gọi trạm qua HTTPS đã ghim chứng chỉ**: đọc dấu lần đầu mà chưa gửi gì, từ chối chứng chỉ khác, chỉ so chứng chỉ, không so tên máy hay IP (plan §4), nghe thay đổi, tự nối lại, nhận ra lệch phiên bản; kiểm nối được từ bản đóng gói Electron | R2, R2b, R24, R33; AC-17-20, AC-17-21, AC-17-30 (phần engine) | T-17-02, T-17-05 | B | cloud | int | 2 | done (#769) |
+| T-17-15 | **Cất khoá máy ở main**: `station-key.json` bằng `safeStorage`, gửi lại khi engine khởi động lại, xoá khi ngắt hoặc bị thu hồi; kiểm khoá không có trong env của agent, log, `aidev.db`, gói chẩn đoán | R31; AC-17-16 | T-17-04 | B | cloud | int | 2 | done (#767) |
+| T-17-16 | **Nối, ngắt trạm và ghép project**: `probe`, `confirmCert`, `join`, `leave`, `linkProject`, `status`; gợi ý project theo địa chỉ repo; `linkProject` lưu `settings_json.board` bằng hàm ghi nội bộ (`project.update` từ chối khoá này) qua port do `engine-host` nối, không import `service-project`; chưa nối thì không mở kết nối nào; event `board_station_changed`. Phần ghi của `linkProject` ở T-17-54: tới lúc đó engine thật trả `unsupported` | R1–R4, R35; AC-17-17, AC-17-19, AC-17-21, AC-17-24 (phần engine) | T-17-06, T-17-14, T-17-15 | B | cloud | int | 2 | doing |
+| T-17-17 | **Bản sao bảng để xem**: `board.get`, `board.card`, topic `board`; nghe thay đổi, mất mạng chỉ xem. Cửa gửi ở T-17-52, việc tự làm ở T-17-53 | R24, R32 | T-17-16 | B | cloud | int | 2 | doing |
 | T-17-18 | **Khung màn Bảng việc**: icon và `Ctrl+6`, sidebar project / sprint / "Việc của tôi", trang hướng dẫn nối trạm; engine giả của bảng việc cho cả làn C. Phím mới ở `contracts` là một PR nhỏ vào `main` trước | R35; AC-17-35 | T-17-03, #745 | C | cloud | int | 1 | todo |
 | T-17-19 | **Năm cột và chuyển thẻ**: `model.ts` xếp cột và lọc, thẻ, mục "Chuyển sang" bằng bàn phím, rồi kéo thả gọi cùng hàm; hỏi trước khi huỷ thẻ | R9, F17 §5, NFR-09 | T-17-07, T-17-18 | C | cloud | int | 1 | todo |
 | T-17-20 | **Chi tiết thẻ và form tạo, sửa**: báo mục còn thiếu để "Sẵn sàng", giữ chữ đang viết khi có bản mới hơn và đặt hai bản cạnh nhau | R5, R28; AC-17-22 (cỡ L), AC-17-29 (phần màn hình) | T-17-19 | C | cloud | int | 1 | todo |
 | T-17-21 | **Hộp mở và đóng sprint**: tên, mục tiêu, ngày; khi đóng chọn chỗ cho từng thẻ chưa xong | R8; AC-17-25 (phần màn hình) | T-17-20 | C | cloud | int | 1 | todo |
 | T-17-22 | **Settings › Trạm và ô ghép project ở Projects › Tổng quan**: nhập địa chỉ, so và xác nhận dấu, nhập mã mời, ngắt; năm giá trị của máy này | F12 R26, R3, R12; AC-17-20, AC-17-21, AC-17-24, AC-17-34 (phần màn hình) | T-17-07, T-17-18 | C | cloud | int | 1 | todo |
 | T-17-23 | **Nút trên thẻ cho việc tự làm và review**: Bắt đầu, dán link PR, Trả lại, Xác nhận xong, Cần sửa kèm lý do, bình luận, lịch sử; dải "đang mất kết nối" và "lệch phiên bản" | R19, R21, R22, R24, R33; AC-17-12, AC-17-26, AC-17-28, AC-17-30 (phần màn hình) | T-17-21 | C | cloud | int | 1 | todo |
-| T-17-24 | **Test hai app với một trạm thật, việc tự làm**: hai engine và một trạm trong một test, đi từ mời máy tới "Xong"; sai chứng chỉ, thu hồi máy, hai người cùng sửa | AC-17-12, AC-17-17, AC-17-21, AC-17-24, AC-17-26, AC-17-29 | T-17-13, T-17-17 | D | cloud | int | 2 | todo |
-| T-17-25 | **M1: thử tay trên một máy, hai người**: bản đóng gói mở hai lần với hai `AIDEV_HOME`, trạm chạy từ repo; viết các bước thử và ghi kết quả vào `docs/plans/phase3/` | M1 | T-17-22, T-17-23, T-17-24 | D | local | int | 0 | todo |
+| T-17-24 | **Test hai app với một trạm thật, việc tự làm**: hai engine và một trạm trong một test, đi từ mời máy tới "Xong"; sai chứng chỉ, thu hồi máy, hai người cùng sửa | AC-17-12, AC-17-17, AC-17-21, AC-17-24, AC-17-26, AC-17-29 | T-17-13, T-17-17, T-17-50 | D | cloud | int | 2 | todo |
+| T-17-25 | **M1: thử tay trên một máy, hai người**: bản đóng gói mở hai lần với hai `AIDEV_HOME`, trạm chạy từ repo; viết các bước thử và ghi kết quả vào `docs/plans/phase3/` | M1 | T-17-22, T-17-23, T-17-24, T-17-49, T-17-50 | D | local | int | 0 | todo |
 | T-17-46 | **Lệnh trên thẻ ở trạm** (`apps/station/src/board/`, tách từ T-17-08): tạo project, tạo / sửa / sắp thứ tự / chuyển / huỷ thẻ, bình luận; số bản; mỗi thay đổi một dòng lịch sử; mọi lần chuyển qua `checkMove`. Đã xong (#772) | R5, R9, R28, R34; AC-17-22, AC-17-29 (phần trạm), AC-17-31 | T-17-08 | A | cloud | int | 2 | done |
+| T-17-48 | **Thư mục dữ liệu và địa chỉ nghe của trạm** (`apps/station/src/setup/`, tách từ T-17-12): đặt và kiểm quyền thư mục dữ liệu, cấu hình, lưu và tạo lại chứng chỉ; mặc định chỉ nghe ở địa chỉ mạng nội bộ, địa chỉ khác phải khai báo rõ (plan §7). Dòng lệnh tách sang T-17-49. Đã xong (#778) | R2b, R32b, R35; AC-17-33 (thư mục dữ liệu) | T-17-12 | A | cloud | int | 2 | done |
+| T-17-49 | **Dòng lệnh của người giữ trạm** (`apps/station/src/cli/`, tách từ T-17-48): `init`, `start`, `status`, `invite`, `devices`, `revoke`, `cert show`, `cert renew`; chạy được từ repo. Đã xong (#781) | R1, R2b, R4, R35 | T-17-48 | A | cloud | int | 2 | done |
+| T-17-50 | **Trạm đẩy thay đổi cho app đang nghe** (tách từ T-17-13): kết nối giữ mở, tiếp từ số cuối, nhịp 20 giây, báo máy mất liên lạc, ngắt máy bị thu hồi; nối vào lệnh `start`. Đã xong (#783) | R24, R26, R32; AC-17-10, AC-17-17, AC-17-28 (phần trạm) | T-17-13, T-17-49 | A | cloud | int | 2 | done |
 
 ### Đợt 2 — máy chạy việc khi bấm "Bắt đầu" (M2)
 
 | Task | Mô tả | AC / INV | Phụ thuộc | Làn | Môi trường | Đích | Mức | Trạng thái |
 |---|---|---|---|---|---|---|---|---|
-| T-17-26 | **Hàng chờ gửi tiến độ và kết quả**: ghi cùng lúc với thay đổi của session, còn sau khi tắt app, gửi đúng thứ tự khi nối lại, gộp tiến độ tối đa một lần mỗi 5 giây | R18, R25; AC-17-10 (phần engine) | T-17-17 | B | cloud | int | 2 | todo |
-| T-17-27 | **Ghi việc đã nhận và biết khi nào phải nhận lại**: `acceptPreview`, `accept`, so mã băm nội dung và bản workflow, event `board_card_accepted` | R10, R11, R12; AC-17-05, AC-17-06; INV-22 | T-17-17 | B | cloud | int | 2 | todo |
+| T-17-26 | **Hàng chờ gửi tiến độ và kết quả**: ghi cùng lúc với thay đổi của session, còn sau khi tắt app, gửi đúng thứ tự khi nối lại, gộp tiến độ tối đa một lần mỗi 5 giây | R18, R25; AC-17-10 (phần engine) | T-17-17 | B | cloud | int | 2 | doing |
+| T-17-27 | **Ghi việc đã nhận và biết khi nào phải nhận lại**: `acceptPreview`, `accept`, so mã băm nội dung và bản workflow, event `board_card_accepted`. Đã xong (#789) | R10, R11, R12; AC-17-05, AC-17-06; INV-22 | T-17-17 | B | cloud | int | 2 | done |
 | T-17-28 | **Màn nhận việc**: hiện trọn yêu cầu và điều kiện xong, dấu ký tự ẩn và cảnh báo, workflow, cỡ, chọn từng thẻ; chuyển `HiddenText` thành component chung và cho màn tin cậy workflow dùng lại | R10, R10b; AC-17-32 | T-17-23, T-17-27 | C | cloud | int | 1 | todo |
-| T-17-29 | **Bấm "Bắt đầu" thì giữ thẻ rồi tạo session**: `session.create` với đúng bản workflow đã nhận, budget theo cỡ, duyệt plan khi cỡ M; lỗi thì trả thẻ kèm lý do; event `board_card_claimed`, `board_card_released` | R6, R7, R15, R16; AC-17-03, AC-17-04, AC-17-06, AC-17-22; INV-21, INV-22, INV-24 | T-17-26, T-17-27 | B | cloud | int | 2 | todo |
+| T-17-29 | **Bấm "Bắt đầu" thì giữ thẻ rồi tạo session**: `session.create` với đúng bản workflow đã nhận, budget theo cỡ, duyệt plan khi cỡ M; lỗi thì trả thẻ kèm lý do; event `board_card_claimed`, `board_card_released` | R6, R7, R15, R16; AC-17-03, AC-17-04, AC-17-06, AC-17-22; INV-21, INV-22, INV-24 | T-17-26, T-17-27 | B | cloud | int | 2 | doing |
 | T-17-30 | **Theo dõi session để cập nhật thẻ**: bước hiện tại, chờ duyệt, "bị chặn" kèm lý do, link PR sang "Chờ review", nhắc dán link khi không có `gh`; thẻ bị huỷ hay trả lại thì báo người dùng | R18, R19, R20, R27; AC-17-11, AC-17-26, AC-17-27 | T-17-29 | B | cloud | int | 2 | todo |
 | T-17-31 | **Tiến độ trên thẻ và nút "Mở session"**: bước, chờ duyệt, bị chặn, "Cần nhận lại"; chỉ hiện "Mở session" khi session ở máy này | R11, R18, R20; AC-17-05, AC-17-27 (phần màn hình) | T-17-28 | C | cloud | int | 1 | todo |
 | T-17-32 | **Test mức 0 với trạm thật và agent giả**: nhận, bắt đầu, duyệt, PR, "Chờ review"; nội dung đổi, hai máy cùng xin; quét dữ liệu trạm tìm khoá mẫu và mã nguồn; agent in env | AC-17-03, AC-17-04, AC-17-05, AC-17-14, AC-17-15, AC-17-16, AC-17-27 | T-17-24, T-17-30 | D | cloud | int | 2 | todo |
@@ -74,11 +77,15 @@ Chưa làm code cho tới khi Owner duyệt plan và giao từng làn.
 
 | Task | Mô tả | AC / INV | Phụ thuộc | Làn | Môi trường | Đích | Mức | Trạng thái |
 |---|---|---|---|---|---|---|---|---|
-| T-17-41 | **Sao lưu hằng ngày và khôi phục**: 14 bản ở thư mục khác, kiểm quyền thư mục trước mỗi lần, không kèm khoá riêng của chứng chỉ; `backup now`, `restore`; app tải lại cả bảng sau khôi phục | R32, R32b; AC-17-18, AC-17-33 (thư mục sao lưu) | T-17-13, T-17-17 | A | cloud | int | 2 | todo |
+| T-17-41 | **Sao lưu hằng ngày và khôi phục**: 14 bản ở thư mục khác, kiểm quyền thư mục trước mỗi lần, không kèm khoá riêng của chứng chỉ; `backup now`, `restore`; app tải lại cả bảng sau khôi phục | R32, R32b; AC-17-18, AC-17-33 (thư mục sao lưu) | T-17-13, T-17-17, T-17-48 | A | cloud | int | 2 | todo |
 | T-17-42 | **Bản cài trạm cho Windows và Linux**: file nén kèm `node`, `better-sqlite3` đúng hệ; mẫu dịch vụ systemd và Task Scheduler; hướng dẫn người giữ trạm; CI build và chạy thử cả hai bản | NFR-07, ADR-019 | T-17-41 | A | cloud | int | 2 | todo |
 | T-17-43 | **E2E bản đóng gói, mức 1**: nhận ba thẻ, chạy lần lượt, tạm dừng rồi mở lại app, dừng hết | AC-17-02, AC-17-08, AC-17-09 | T-17-33, T-17-39, T-17-40 | D | cloud | int | 0 | todo |
 | T-17-44 | **M4: thử hai người, hai máy Windows, một trạm**: trạm từ bản cài; một thẻ cỡ S từ "Backlog" tới "Xong" với PR thật; ghi kết quả vào `docs/plans/phase3/` | AC-17-01 | T-17-42, T-17-43 | D | hai máy | int | 0 | todo |
 | T-17-45 | **Đóng F17**: INV của Phase 3 vào 03 §2 và `PHASE_INVS`; bảng AC → test; đề xuất chỉnh các con số sau sprint thử đầu tiên bằng PR sửa spec | F17 §4 "Về các con số", INV-22 … INV-24 | T-17-44 | D | cloud | main | 2 | todo |
+| T-17-52 | **Cửa gửi duy nhất và lệnh sửa bảng** (tách từ T-17-17): `outgoing.ts` che secret rồi kiểm schema kín; `board.card.save`, `move`, `comment`, `review`, `board.sprint.open`, `close` | R5, R8, R9, R21, R22, R28, R30; AC-17-14, AC-17-15, AC-17-30 (phần engine); INV-23 | T-17-17 | B | cloud | int | 2 | doing |
+| T-17-53 | **Việc tự làm** (tách từ T-17-17): `board.card.start`, `release`, `setPrLink` cho thẻ không dùng agent, nhắc dán link | R9, R19, R26, R27; AC-17-26 (phần engine) | T-17-52 | B | cloud | int | 2 | doing |
+| T-17-54 | **Nối phần ghi ghép project vào engine thật** (tách từ T-17-16): hàm ghi `settings_json.board` trong `service-project`, `engine-host` nối vào cổng `projects.link` | R3; AC-17-24 (phần engine) | T-17-16, T-17-47 | B | cloud | int | 2 | todo |
+| T-17-55 | **Tách phần gọi trạm khỏi `service-board`** thành `service-station-link`, chỉ chuyển file (ADR-023) | ADR-023; không đổi hành vi | T-17-29 | B | cloud | int | 2 | todo |
 
 ## 2. Ghi chú
 
@@ -111,8 +118,8 @@ Task in đậm là nơi AC được kiểm trọn; các task khác làm và ki�
 | AC-17-11 | T-17-10, T-17-30, **T-17-40** |
 | AC-17-12 | T-17-01, T-17-10, T-17-23, **T-17-24** |
 | AC-17-13 | T-17-36, **T-17-40** |
-| AC-17-14 | T-17-13, T-17-17, **T-17-32** |
-| AC-17-15 | T-17-17, **T-17-32** |
+| AC-17-14 | T-17-13, T-17-52, **T-17-32** |
+| AC-17-15 | T-17-52, **T-17-32** |
 | AC-17-16 | T-17-15, **T-17-32** |
 | AC-17-17 | T-17-12, T-17-16, **T-17-24** |
 | AC-17-18 | **T-17-41** |
@@ -123,13 +130,13 @@ Task in đậm là nơi AC được kiểm trọn; các task khác làm và ki�
 | AC-17-23 | T-17-36, T-17-39, **T-17-40** |
 | AC-17-24 | T-17-16, T-17-22, **T-17-24** |
 | AC-17-25 | T-17-09, **T-17-21** |
-| AC-17-26 | T-17-17, T-17-23, **T-17-24** (tự làm), **T-17-30** (không có `gh`) |
+| AC-17-26 | T-17-53, T-17-23, **T-17-24** (tự làm), **T-17-30** (không có `gh`) |
 | AC-17-27 | T-17-30, T-17-31, **T-17-32** |
 | AC-17-28 | **T-17-10**, T-17-23 |
 | AC-17-29 | T-17-46, T-17-20, **T-17-24** |
 | AC-17-30 | T-17-14, T-17-17, **T-17-23** |
 | AC-17-31 | T-17-08, **T-17-46** |
 | AC-17-32 | **T-17-28** |
-| AC-17-33 | T-17-12, **T-17-41** |
+| AC-17-33 | T-17-48, **T-17-41** |
 | AC-17-34 | T-17-22, **T-17-33** |
 | AC-17-35 | T-17-18, **T-17-33** |

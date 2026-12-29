@@ -1,27 +1,24 @@
 // Lệnh trên thẻ không cần giữ thẻ: tạo, sửa, sắp thứ tự, chuyển sang "Sẵn sàng" hoặc huỷ, bình luận.
-import type { Db } from '@aidev/adapter-store';
-import type { Card, CardDraft, StationCommandInput } from '@aidev/contracts';
-import { nextCardNumber, readColumn, writeCard, writePosition } from '../store/cards.ts';
+import { STATION_LIMITS, type Card, type CardDraft, type StationCommandInput } from '@aidev/contracts';
+import { countCards, nextCardNumber, readColumn, writeCard, writePosition } from '../store/cards.ts';
 import { appendChange, insertComment, lastSeq } from '../store/changes.ts';
 import { newId } from '../store/ids.ts';
 import { placeAfter } from '../store/order.ts';
-import { type CommandContext, type CommandResult, StationRefusal, endOfColumn, moveCard, requireCard, requireCardAt, saveCard } from './context.ts';
+import { readOpenSprint } from '../store/sprints.ts';
+import { type CommandContext, type CommandResult, StationRefusal, endOfColumn, moveCard, requireCard, requireCardAt, requireProject, saveCard } from './context.ts';
 
 /** Sau khi bắt đầu làm thì không đổi người phụ trách, để người làm không tự xác nhận xong việc của mình (R21). */
 const CAN_REASSIGN: readonly Card['state'][] = ['backlog', 'ready'];
 
-const exists = (db: Db, table: 'members' | 'projects', id: string): boolean => db.prepare(`SELECT 1 FROM ${table} WHERE id = ?`).get(id) !== undefined;
-
 function requireAssignee(ctx: CommandContext, draft: CardDraft): void {
-  if (draft.assigneeId !== null && !exists(ctx.db, 'members', draft.assigneeId)) throw new StationRefusal({ code: 'invalid_input' });
-}
-
-function openSprintId(db: Db, projectId: string): string | null {
-  return db.prepare("SELECT id FROM sprints WHERE project_id = ? AND state = 'open'").get<{ id: string }>(projectId)?.id ?? null;
+  if (draft.assigneeId === null) return;
+  if (ctx.db.prepare('SELECT 1 FROM members WHERE id = ?').get(draft.assigneeId) === undefined) throw new StationRefusal({ code: 'invalid_input' });
 }
 
 export function createCard(ctx: CommandContext, { projectId, draft }: StationCommandInput<'card.create'>): CommandResult {
-  if (!exists(ctx.db, 'projects', projectId)) throw new StationRefusal({ code: 'not_found' });
+  requireProject(ctx, projectId);
+  // Cùng con số với trần app đọc được, để không có thẻ nào app không thấy.
+  if (countCards(ctx.db, projectId) >= STATION_LIMITS.cards) throw new StationRefusal({ code: 'limit_reached' });
   requireAssignee(ctx, draft);
   const card: Card = {
     ...draft, id: newId(ctx.now), projectId, number: nextCardNumber(ctx.db, projectId), state: 'backlog', sprintId: null,
@@ -57,7 +54,7 @@ export function orderCard(ctx: CommandContext, { cardId, afterId }: StationComma
 
 export function moveCardTo(ctx: CommandContext, { cardId, expectedRev, to }: StationCommandInput<'card.move'>): CommandResult {
   const card = requireCardAt(ctx, cardId, expectedRev);
-  const sprintId = openSprintId(ctx.db, card.projectId);
+  const sprintId = readOpenSprint(ctx.db, card.projectId)?.id ?? null;
   // App đã hỏi xác nhận trước khi gửi `cancelled` (R9).
   const facts = { hasOpenSprint: sprintId !== null, confirmed: true };
   return moveCard(ctx, card, to, facts, { action: 'card.move', ...(to === 'ready' ? { patch: { sprintId } } : {}) });

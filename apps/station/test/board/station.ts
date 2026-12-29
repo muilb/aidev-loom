@@ -17,6 +17,8 @@ export function draft(over: Partial<CardDraft> = {}): CardDraft {
   };
 }
 
+export const sprint = (name = 'Sprint 1') => ({ name, goal: '', startsOn: '2026-12-29', endsOn: '2027-01-12' });
+
 export function station() {
   const db = openStationStore(':memory:', 1);
   const clock = { now: 1_000 };
@@ -43,12 +45,7 @@ export function station() {
     newCard: (over: Partial<CardDraft> = {}): Card => ok(AN, 'card.create', { projectId, draft: draft(over) }).card as Card,
     card: (cardId: string): Card => readCard(db, cardId) as Card,
     log: (cardId: string): CardLog => readCardLog(db, cardId),
-    openSprint(): string {
-      const sprintId = id(21);
-      db.prepare("INSERT INTO sprints (id, project_id, name, goal, starts_on, ends_on, state, created_at) VALUES (?, ?, 'Sprint 1', '', '2026-12-29', '2027-01-12', 'open', 1)")
-        .run(sprintId, projectId);
-      return sprintId;
-    },
+    openSprint: (): string => ok(AN, 'sprint.open', { projectId, sprint: sprint() }).createdId as string,
     /** Đặt thẳng trạng thái mà các lệnh ở đây chưa đi tới được. */
     force: (cardId: string, state: Card['state']) => void db.prepare('UPDATE cards SET state = ? WHERE id = ?').run(state, cardId),
     /** Tiêu đề các thẻ trong một cột, theo thứ tự. */

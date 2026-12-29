@@ -74,7 +74,8 @@ Nền          01 ─► 02 ─► 03 ─► 04        05        06        07 (c
 | Thẻ, trạng thái, luật chuyển | `packages/contracts/src/board/` | `card.ts` schema · `moves.ts` hàm `checkMove` (bảng R9) · `content.ts` chuỗi chuẩn để băm và yêu cầu đưa cho agent · `station-api.ts` giao thức app–trạm |
 | Lệnh của app | `packages/contracts/src/api/board.ts` | schema `board.*`, topic `board` |
 | Trạm | `apps/station/src/` | `store/` bảng và truy vấn · `board/` luật ghi thẻ, sprint, giữ thẻ · `access/` mã mời, khoá máy, quyền thư mục · `cert/` tạo chứng chỉ · `http/` nhận lệnh, đẩy thay đổi · `backup/` · `cli.ts` |
-| Phần nối trong engine | `packages/services/board/src/` | `client.ts` gọi trạm · `join.ts` · `mirror.ts` bản sao để xem · `outgoing.ts` cửa gửi duy nhất · `outbox.ts` hàng chờ · `accept.ts` · `start.ts` · `track.ts` theo dõi session · `rework.ts` · `take-rules.ts` điều kiện R13 (hàm thuần) · `taker.ts` · `handlers.ts` |
+| Phần nối trong engine | `packages/services/board/src/` | `join.ts` · `mirror.ts` bản sao để xem · `outbox.ts` hàng chờ · `accept.ts` · `start.ts` · `track.ts` theo dõi session · `rework.ts` · `take-rules.ts` điều kiện R13 (hàm thuần) · `taker.ts` · `handlers.ts` |
+| Gọi trạm từ engine | `packages/services/station-link/src/` (ADR-023) | `client.ts` gọi trạm · `pin.ts` ghim chứng chỉ · `changes.ts` nghe thay đổi · `connection.ts` trạng thái nối · `outgoing.ts` cửa gửi duy nhất · `problems.ts` đổi lỗi |
 | Nối cổng | `packages/engine-host/src/board.ts` | đưa port thật vào `service-board` |
 | Cất khoá máy | `apps/desktop/src/main/station-key.ts` | đọc, ghi, xoá `station-key.json` |
 | Màn hình | `apps/ui/src/screens/board/`, `screens/settings/` | xem §6 |
@@ -113,7 +114,7 @@ ADR-019 ước 1 500 và 1 200 dòng, chốt ở plan. Cộng theo từng phần
 ### Luật phụ thuộc thêm vào `.dependency-cruiser.cjs` (T-17-05)
 
 - `apps/station` chỉ import `contracts`, `adapters/store`; không ai import `apps/station`. Test tích hợp nằm ở `apps/station/test`, được dùng thêm `engine-host` và provider giả.
-- `service-board` không import package dịch vụ nào; không import `node:http` để mở cổng (test kiểm engine không có cổng nào đang nghe).
+- `service-board` chỉ import `service-station-link`; `service-station-link` không import package dịch vụ nào. Chỉ `service-station-link` được gọi mạng, và không import `node:http` để mở cổng (test kiểm engine không có cổng nào đang nghe).
 
 ## 4. Chứng chỉ của trạm
 
@@ -145,8 +146,8 @@ Chi tiết:
 |---|---|
 | `GET /v1/hello` | Phiên bản kết nối, tên trạm; so phiên bản trước mọi việc khác (R33) |
 | `POST /v1/join` | Đổi mã mời lấy khoá máy |
-| `GET /v1/projects`, `GET /v1/projects/:id/board` | Danh sách project; ảnh chụp cả bảng kèm số thứ tự cuối |
-| `GET /v1/projects/:id/changes?after=<số>` | App giữ kết nối này mở, trạm đẩy từng thay đổi (Server-Sent Events). 20 giây một nhịp để biết còn nối |
+| `GET /v1/projects`, `GET /v1/projects/:id/board` | Danh sách project (trả thẳng một mảng); ảnh chụp cả bảng kèm số thứ tự cuối |
+| `GET /v1/projects/:id/changes?after=<số>` | App giữ kết nối này mở, trạm đẩy từng thay đổi (Server-Sent Events): mỗi thay đổi một dòng `data: <StationChange dạng JSON>` rồi một dòng trống. 20 giây một nhịp, là dòng bắt đầu bằng `:`; quá 45 giây không có gì thì app coi là mất nối |
 | `POST /v1/commands` | Mọi lệnh ghi: `{commandId, name, input, expectedRev?, claimToken?}` |
 
 - **Gửi lại không làm hai lần:** trạm nhớ kết quả theo cặp máy + `commandId`; cùng máy gửi lại cùng mã thì nhận đúng kết quả cũ (R25). Kết quả chỉ trả cho máy đã gửi lệnh.

@@ -2,7 +2,7 @@
 // thêm một loại dữ liệu rời máy (INV-23), phải có trong F17 §6 và trong danh sách ở `station-fields.test.ts`.
 import { z } from 'zod';
 import { IdSchema } from '../common.ts';
-import { CardDraftSchema, CardReasonSchema, CardSchema, PrUrlSchema, SprintDraftSchema } from './card.ts';
+import { CardDraftSchema, CardReasonSchema, CardSchema, PrUrlInputSchema, SprintDraftSchema } from './card.ts';
 import { MOVE_REFUSALS, READY_GAPS } from './moves.ts';
 import {
   ClaimProgressSchema, ProjectKeySchema, RepoUrlSchema, SeqSchema, STATION_LIMITS, StationMemberSchema, StationNameSchema,
@@ -62,7 +62,7 @@ export const STATION_COMMANDS = {
   /** R18, R20: cả tiến độ mỗi lần; `blocked` có lý do = bật cờ "bị chặn". */
   'card.progress': ClaimProgressSchema.extend({ ...card, ...claim, blocked: CardReasonSchema.nullable() }),
   /** Có PR → "Chờ review" (R19). */
-  'card.submit': ClaimProgressSchema.pick({ branch: true, commit: true, checks: true }).extend({ ...card, ...claim, prUrl: PrUrlSchema }),
+  'card.submit': ClaimProgressSchema.pick({ branch: true, commit: true, checks: true }).extend({ ...card, ...claim, prUrl: PrUrlInputSchema }),
   /** Trả lại (R9, R26): máy đang giữ gửi `claimToken`; bấm trên bảng ở máy khác gửi `expectedRev`. */
   'card.release': z.union([
     z.strictObject({ ...card, ...claim, reason: CardReasonSchema }), z.strictObject({ ...card, ...rev, reason: CardReasonSchema }),
@@ -94,6 +94,8 @@ export const STATION_ERRORS = [
   /** Mã mời sai, đã dùng hoặc hết hạn (không nói rõ trường hợp nào); sai quá nhiều lần. */
   'invite_invalid', 'too_many_attempts',
   'card_changed', 'claim_expired', 'move_refused', 'sprint_already_open', 'sprint_cards', 'project_exists',
+  /** Đã đủ số thẻ của một project (`STATION_LIMITS.cards`) hoặc số project của trạm. `too_large` chỉ nói về một yêu cầu quá dài. */
+  'limit_reached',
 ] as const;
 export const StationErrorSchema = z.strictObject({
   code: z.enum(STATION_ERRORS),

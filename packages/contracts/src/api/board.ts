@@ -1,7 +1,7 @@
 // Lệnh, query và topic của bảng việc trong app (F17 §6, plan F17 §5.3, 02 §11). Chỉ màn hình gọi được (INV-10). `projectId` là
 // project trên máy này, không phải mã project trên trạm.
 import { z } from 'zod';
-import { CardDraftSchema, CardReasonSchema, PrUrlSchema, SprintDraftSchema } from '../board/card.ts';
+import { CardDraftSchema, CardReasonSchema, CardSizeSchema, PrUrlInputSchema, SprintDraftSchema } from '../board/card.ts';
 import { CertFingerprintSchema, Sha256Schema, StationAddressSchema } from '../board/settings.ts';
 import { InviteCodeSchema } from '../board/station-api.ts';
 import {
@@ -9,7 +9,7 @@ import {
   StationProjectSchema,
 } from '../board/station-view.ts';
 import { IdSchema, TimestampSchema } from '../common.ts';
-import { MAX_REQUEST_CHARS } from '../workflow.ts';
+import { MAX_REQUEST_CHARS, WorkflowIdSchema } from '../workflow.ts';
 import { EmptyInputSchema, OkOutputSchema, ProjectRefSchema, endpoint } from './endpoint.ts';
 import { ExpectedWorkflowSchema } from './session.ts';
 
@@ -18,18 +18,24 @@ const confirmed = { confirmed: z.literal(true) };
 const card = { projectId: IdSchema, cardId: IdSchema };
 const rev = { expectedRev: z.number().int().positive() };
 
-/** `reason` của lỗi lệnh `board.*` (02 §13): bốn mã đầu đi với `conflict`, `station_version` với `unsupported`. */
+/**
+ * `reason` của lỗi lệnh `board.*` (02 §13): bốn mã đầu đi với `conflict`, `station_version` với `unsupported`.
+ * `board_too_large`: bảng trạm gửi dài hơn mức app đọc.
+ */
 export const BOARD_ERROR_REASONS = [
   'card_claimed', 'card_changed', 'claim_expired', 'transition_not_allowed', 'station_version', 'station_offline',
   'not_joined', 'project_not_linked', 'cert_not_confirmed', 'cert_changed', 'invite_invalid', 'too_many_attempts', 'key_storage_unavailable',
-  'not_accepted', 'sprint_already_open', 'sprint_cards', 'project_exists',
+  'not_accepted', 'sprint_already_open', 'sprint_cards', 'project_exists', 'limit_reached', 'board_too_large',
 ] as const;
 
 export const STATION_CONNECTIONS = ['not_joined', 'connecting', 'online', 'offline', 'version_mismatch', 'cert_changed', 'revoked'] as const;
-/** Lý do máy chưa tự lấy thẻ (R13, R14), theo thứ tự hiện. */
+/**
+ * Lý do máy chưa tự lấy thẻ (R13, R14), theo thứ tự hiện. `needs_accept`: các thẻ đã nhận đều "Cần nhận lại" (R11), `value` là số thẻ.
+ * `card_refused`: thẻ máy không bắt đầu được và đã bỏ qua, `value` là số thẻ; lý do của từng thẻ ở `CardLocal.startRefused`.
+ */
 export const WAIT_REASONS = [
-  'offline', 'paused', 'outside_hours', 'project_untrusted', 'workflow_untrusted', 'agent_not_ready', 'sessions_full', 'approvals_full',
-  'failed_streak', 'daily_tokens',
+  'offline', 'version_mismatch', 'paused', 'outside_hours', 'needs_accept', 'card_refused', 'project_untrusted', 'workflow_untrusted',
+  'agent_not_ready', 'sessions_full', 'approvals_full', 'failed_streak', 'daily_tokens',
 ] as const;
 export const BoardStatusSchema = z.strictObject({
   connection: z.enum(STATION_CONNECTIONS),
@@ -40,6 +46,10 @@ export const BoardStatusSchema = z.strictObject({
   syncedAt: TimestampSchema.nullable(),
   /** Số tin còn trong hàng chờ gửi (R25). */
   unsent: count,
+  /** Số thẻ máy này đang giữ ở mọi project đã ghép, để hộp ngắt trạm cảnh báo (R4); vắng = engine chưa đếm được. */
+  held: count.optional(),
+  /** Số session từ thẻ đang chờ người dùng hoặc chờ session con: "Dừng hết" giữ lại, không huỷ (R17); vắng = engine chưa đếm được. */
+  waitingSessions: count.optional(),
   /** Vì sao chưa lấy việc; `value` là con số đi kèm, ví dụ 3 việc đang đợi duyệt. */
   waiting: z.array(z.strictObject({ reason: z.enum(WAIT_REASONS), value: count.optional() })).max(WAIT_REASONS.length),
 });
@@ -54,12 +64,16 @@ export const CardLocalSchema = z.strictObject({
   sessionId: IdSchema.nullable(),
   /** Máy không tự tạo được PR: nhắc dán link (R19). */
   needsPrLink: z.boolean(),
+  /** Vì sao máy bỏ qua thẻ này khi tự lấy việc (R14); `other` = lý do không có trong danh sách. Vắng = không bị bỏ qua. */
+  startRefused: z.enum([...BOARD_ERROR_REASONS, 'other']).optional(),
 });
 
 /** `board: null` = chưa ghép, hoặc chưa tải được lần nào. */
 export const BoardGetOutputSchema = z.strictObject({
   board: BoardSnapshotSchema.nullable(),
   local: z.array(CardLocalSchema).max(STATION_LIMITS.cards),
+  /** Lần cuối bản sao bảng của project này được cập nhật (R24); `null` = chưa tải lần nào. */
+  syncedAt: TimestampSchema.nullable().default(null),
 });
 /** `log: null` = đang mất kết nối nên chưa tải được bình luận và lịch sử. */
 export const BoardCardOutputSchema = BoardCardSchema.extend({ local: CardLocalSchema, log: CardLogSchema.nullable() });
@@ -82,6 +96,9 @@ export const AcceptPreviewItemSchema = z.strictObject({
   /** Lần sửa mà máy này không có session trước: sẽ làm lại từ branch base (R23b). */
   fromBase: z.boolean(),
   blocked: z.enum(ACCEPT_BLOCKS).nullable(),
+  /** Cỡ và workflow của đúng bản thẻ đang hiện; `null` = engine chưa trả. */
+  size: CardSizeSchema.nullable().default(null),
+  workflowId: WorkflowIdSchema.nullable().default(null),
 });
 /** Gửi lại đúng những gì đã hiện; khác bản hiện tại thì thẻ đó vào `changed`, không được nhận (INV-22). */
 export const AcceptItemSchema = AcceptPreviewItemSchema.pick({ cardId: true, contentHash: true, fromBase: true }).extend({ workflow: ExpectedWorkflowSchema });
@@ -136,7 +153,7 @@ export const boardCommands = {
   /** `sessionId: null` = việc tự làm (R19). */
   'board.card.start': endpoint(z.strictObject({ ...card, ...rev }), z.strictObject({ sessionId: IdSchema.nullable() })),
   'board.card.release': endpoint(z.strictObject({ ...card, ...rev, reason: CardReasonSchema }), OkOutputSchema),
-  'board.card.setPrLink': endpoint(z.strictObject({ ...card, prUrl: PrUrlSchema }), OkOutputSchema),
+  'board.card.setPrLink': endpoint(z.strictObject({ ...card, prUrl: PrUrlInputSchema }), OkOutputSchema),
   'board.card.review': endpoint(
     z.discriminatedUnion('verdict', [
       z.strictObject({ ...card, ...rev, verdict: z.literal('done'), ...confirmed }),
@@ -156,15 +173,15 @@ export const boardCommands = {
   'board.pause': endpoint(EmptyInputSchema, OkOutputSchema),
   /** Cũng đưa số việc lỗi liên tiếp về 0 (R13). */
   'board.resume': endpoint(EmptyInputSchema, OkOutputSchema),
-  /** Tạm dừng và huỷ các session từ thẻ đang chạy hoặc xếp hàng; session chờ duyệt giữ nguyên (R17). */
+  /** Tạm dừng và huỷ các session từ thẻ đang chạy hoặc xếp hàng; session đang chờ giữ nguyên, số này ở `board.status.waitingSessions` (R17). */
   'board.stopAll': endpoint(z.strictObject(confirmed), z.strictObject({ cancelled: count })),
 } as const;
 
 /** Tin báo cho người dùng khi thẻ của máy này đổi từ phía trạm. */
 export const BOARD_NOTICES = ['key_revoked', 'claim_expired', 'card_cancelled'] as const;
-/** Topic `board`: `changed` chỉ báo bảng của project đã đổi, màn hình gọi lại `board.get`. */
+/** Topic `board`: `changed` chỉ báo bảng của project đã đổi, màn hình gọi lại `board.get`. `cardId`: chỉ thẻ này đổi; `null` = cả bảng. */
 export const BoardTopicEventSchema = z.discriminatedUnion('type', [
-  z.strictObject({ type: z.literal('changed'), projectId: IdSchema }),
+  z.strictObject({ type: z.literal('changed'), projectId: IdSchema, cardId: IdSchema.nullable().default(null) }),
   z.strictObject({ type: z.literal('status'), status: BoardStatusSchema }),
   z.strictObject({ type: z.literal('notice'), notice: z.enum(BOARD_NOTICES), projectId: IdSchema.nullable(), cardId: IdSchema.nullable() }),
 ]);
