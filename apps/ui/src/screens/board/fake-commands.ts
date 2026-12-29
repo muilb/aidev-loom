@@ -107,7 +107,7 @@ export function cardHandlers(s: Store, { move, write }: Writer) {
 }
 
 export function sprintHandlers(s: Store, { openSprint, write }: Writer) {
-  const { boardOf, writable } = s;
+  const { boardOf, cardOf, writable } = s;
   return {
     'board.sprint.open': ({ projectId, sprint }) => (writable(), { id: openSprint(projectId, sprint) }),
     'board.sprint.close': ({ projectId, sprintId, next, toBacklog, toNext }) => {
@@ -117,6 +117,8 @@ export function sprintHandlers(s: Store, { openSprint, write }: Writer) {
       const left = board.cards.filter((c) => c.card.sprintId === sprintId && !['done', 'cancelled'].includes(c.card.state)).map((c) => c.card.id);
       const named = [...toBacklog, ...toNext];
       if (named.length !== left.length || left.some((id) => !named.includes(id))) fail('sprint_cards');
+      // Owner chốt 2026-12-29: thẻ đang làm, chờ review chỉ sang sprint sau.
+      if (toBacklog.some((id) => ['doing', 'review'].includes(cardOf(projectId, id).card.state))) fail('sprint_cards');
       sprint.state = 'closed';
       const nextSprint = next === null ? null : openSprint(projectId, next);
       for (const id of toBacklog) write(projectId, id, null, 'sprint.close', { state: 'backlog', sprintId: null }).claim = null;

@@ -62,6 +62,7 @@ describe('engine giả của bảng việc: lệnh ghi', () => {
     const close = { projectId, sprintId: fakeId('S', 3), next };
     await expect(engine.call('board.sprint.open', { projectId, sprint: next })).rejects.toMatchObject(reason('sprint_already_open'));
     await expect(engine.call('board.sprint.close', { ...close, toBacklog: [c12], toNext: [] })).rejects.toMatchObject(reason('sprint_cards'));
+    await expect(engine.call('board.sprint.close', { ...close, toBacklog: [c11], toNext: [c12, c9] })).rejects.toMatchObject(reason('sprint_cards'));
     await engine.call('board.sprint.close', { ...close, toBacklog: [c12], toNext: [c11, c9] });
     expect((await card(c12)).card).toMatchObject({ state: 'backlog', sprintId: null });
     // Thẻ đang làm giữ nguyên máy (AC-17-25).
