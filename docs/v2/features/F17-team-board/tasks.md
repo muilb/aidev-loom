@@ -77,8 +77,9 @@ Chưa làm code cho tới khi Owner duyệt plan và giao từng làn.
 
 | Task | Mô tả | AC / INV | Phụ thuộc | Làn | Môi trường | Đích | Mức | Trạng thái |
 |---|---|---|---|---|---|---|---|---|
-| T-17-41 | **Sao lưu hằng ngày và khôi phục**: 14 bản ở thư mục khác, kiểm quyền thư mục trước mỗi lần, không kèm khoá riêng của chứng chỉ; `backup now`, `restore`; app tải lại cả bảng sau khôi phục | R32, R32b; AC-17-18, AC-17-33 (thư mục sao lưu) | T-17-13, T-17-17, T-17-48 | A | cloud | int | 2 | todo |
-| T-17-42 | **Bản cài trạm cho Windows và Linux**: file nén kèm `node`, `better-sqlite3` đúng hệ; mẫu dịch vụ systemd và Task Scheduler; hướng dẫn người giữ trạm; CI build và chạy thử cả hai bản | NFR-07, ADR-019 | T-17-41 | A | cloud | int | 2 | todo |
+| T-17-41 | **Sao lưu hằng ngày**: 14 bản ở thư mục khác, kiểm quyền thư mục trước mỗi lần, không kèm khoá riêng của chứng chỉ; `backup now`. Khôi phục tách sang T-17-51 | R32, R32b; AC-17-33 (thư mục sao lưu) | T-17-48, T-17-50 | A | cloud | int | 2 | todo |
+| T-17-51 | **Khôi phục trạm từ bản sao lưu** (tách từ T-17-41): `restore`, giữ dữ liệu trước đó, giữ khoá đã thu hồi, đổi mã đợt dữ liệu; app tải lại cả bảng sau khôi phục | R32, R32b; AC-17-18 | T-17-17, T-17-41 | A | cloud | int | 2 | todo |
+| T-17-42 | **Bản cài trạm cho Windows và Linux**: file nén kèm `node`, `better-sqlite3` đúng hệ; mẫu dịch vụ systemd và Task Scheduler; hướng dẫn người giữ trạm; CI build và chạy thử cả hai bản | NFR-07, ADR-019 | T-17-51 | A | cloud | int | 2 | todo |
 | T-17-43 | **E2E bản đóng gói, mức 1**: nhận ba thẻ, chạy lần lượt, tạm dừng rồi mở lại app, dừng hết | AC-17-02, AC-17-08, AC-17-09 | T-17-33, T-17-39, T-17-40 | D | cloud | int | 0 | todo |
 | T-17-44 | **M4: thử hai người, hai máy Windows, một trạm**: trạm từ bản cài; một thẻ cỡ S từ "Backlog" tới "Xong" với PR thật; ghi kết quả vào `docs/plans/phase3/` | AC-17-01 | T-17-42, T-17-43 | D | hai máy | int | 0 | todo |
 | T-17-45 | **Đóng F17**: INV của Phase 3 vào 03 §2 và `PHASE_INVS`; bảng AC → test; đề xuất chỉnh các con số sau sprint thử đầu tiên bằng PR sửa spec | F17 §4 "Về các con số", INV-22 … INV-24 | T-17-44 | D | cloud | main | 2 | todo |
@@ -118,7 +119,7 @@ Task in đậm là nơi AC được kiểm trọn; các task khác làm và ki�
 | AC-17-15 | T-17-17, **T-17-32** |
 | AC-17-16 | T-17-15, **T-17-32** |
 | AC-17-17 | T-17-12, T-17-16, **T-17-24** |
-| AC-17-18 | **T-17-41** |
+| AC-17-18 | **T-17-51** |
 | AC-17-19 | **T-17-16** |
 | AC-17-20 | T-17-11, T-17-14, T-17-22, **T-17-33** |
 | AC-17-21 | T-17-14, T-17-16, T-17-22, **T-17-24** |
