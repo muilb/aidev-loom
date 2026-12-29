@@ -6,6 +6,11 @@
   gap: var(--space-3);
 }
 
+/* Có bảng thì màn cao đúng khung: đầu trang đứng yên, chỉ các cột cuộn. */
+.bd:has(> .bd-body) {
+  height: 100%;
+}
+
 .bd-sidebar {
   padding: var(--space-2);
 }
@@ -14,30 +19,68 @@
   max-width: var(--w-prose);
 }
 
-/* Khung hẹp thì cuộn ngang, cột không hẹp hơn 160 px. */
-.bd-columns {
-  display: grid;
-  grid-template-columns: repeat(5, minmax(160px, 1fr));
-  gap: var(--space-3);
-  overflow-x: auto;
+/* Cửa sổ quá thấp thì bảng giữ chiều cao tối thiểu và cả màn cuộn. */
+.bd-body {
+  flex: 1;
+  min-height: 320px;
 }
 
-.bd-columns h2 {
-  margin: 0 0 var(--space-2);
-  font-size: inherit;
-}
-
-.bd-columns ul {
+.bd-main {
   display: flex;
   flex-direction: column;
   gap: var(--space-2);
+  height: 100%;
+}
+
+/* Vùng cuộn ngang cao tới đáy nên thanh kéo nằm sát đáy. */
+.bd-columns {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  overflow: auto hidden;
+}
+
+/* Khung hẹp thì cuộn ngang, cột không hẹp hơn 160 px. */
+.bd-grid {
+  display: grid;
+  flex: 1 0 100%;
+  grid-template-columns: repeat(5, minmax(160px, 1fr));
+  grid-template-rows: minmax(0, 1fr);
+  gap: var(--space-3);
+  min-width: calc(5 * 160px + 4 * var(--space-3));
+}
+
+.bd-column {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+  padding: var(--space-2);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+
+.bd-column :is(h2, p) {
+  margin: 0;
+  font-size: inherit;
+}
+
+.bd-column ul {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-height: 0;
   margin: 0;
   padding: 0;
+  overflow-y: auto;
   list-style: none;
 }
 
 .bd-card {
+  flex-shrink: 0;
   padding: var(--space-2);
+  background: var(--bg);
   overflow-wrap: anywhere;
 }
 

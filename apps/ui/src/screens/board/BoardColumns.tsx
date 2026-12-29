@@ -78,14 +78,16 @@ export function BoardColumns({ projectId, board, local, shown, readOnly, openId,
       <p role="status" className="sh-hint bd-notice">{moves.notice?.error === false && moves.notice.text}</p>
       {moves.notice?.error && <p role="alert" className="sh-error-line">{moves.notice.text}</p>}
       <div ref={moves.root} className="bd-columns" tabIndex={-1}>
-        {CARD_COLUMNS.map((c) => (
-          <section key={c} aria-labelledby={`bd-col-${c}`} onDragOver={(e) => dragged && e.preventDefault()} onDrop={(e) => drop(e, c, null)}>
-            <h2 id={`bd-col-${c}`}>
-              {t(`column.${c}`)} <span className="sh-hint">{visible[c].length}</span>
-            </h2>
-            {visible[c].length === 0 ? <p className="sh-hint">{t('card.empty')}</p> : <ul>{visible[c].map((row) => tile(row, c))}</ul>}
-          </section>
-        ))}
+        <div className="bd-grid">
+          {CARD_COLUMNS.map((c) => (
+            <section key={c} className="bd-column" aria-labelledby={`bd-col-${c}`} onDragOver={(e) => dragged && e.preventDefault()} onDrop={(e) => drop(e, c, null)}>
+              <h2 id={`bd-col-${c}`}>
+                {t(`column.${c}`)} <span className="sh-hint">{visible[c].length}</span>
+              </h2>
+              {visible[c].length === 0 ? <p className="sh-hint">{t('card.empty')}</p> : <ul>{visible[c].map((row) => tile(row, c))}</ul>}
+            </section>
+          ))}
+        </div>
       </div>
       {moves.cancelling && (
         <CancelCardDialog
