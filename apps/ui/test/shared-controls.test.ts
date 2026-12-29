@@ -12,7 +12,7 @@ const DIRS = '{components/approval,dialogs/new-session,screens/projects,screens/
 const STYLED = /\b(sh-btn|sh-input|sh-nav-item|ap-link|pj-item-main|pj-badge)\b/;
 const NATIVE = new Set(['checkbox', 'radio', 'hidden']);
 /** Ô số ở T-12-60, guard ở T-16-56 phần 2: xong phần nào thì bỏ tên đó. */
-const LATER = /(NumberField|PreviewPanel|GuardForm|GuardSection|GuardTester)\.tsx$/;
+const LATER = /(GuardForm|GuardSection|GuardTester)\.tsx$/;
 
 function unstyled(file: string): string[] {
   const source = ts.createSourceFile(file, readFileSync(resolve(SRC, file), 'utf8'), ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
