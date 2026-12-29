@@ -112,7 +112,8 @@ describe('AC-16-02: phím tắt toàn cục', () => {
       await act(async () => {
         handled = runGlobalAction(s.id, root as HTMLElement, fakeShell());
       });
-      expect(handled, s.id).toBe(true);
+      // Màn Bảng việc chưa có giao diện: phím đã khai báo, khung chưa nhận (F17, T-17-18).
+      expect(handled, s.id).toBe(s.id !== 'screen.board');
     }
   });
 });
