@@ -1,4 +1,5 @@
-// Dòng git của header (F03 R1c, F10 §5, AC-03-14): branch bấm để chép đúng chuỗi, base `origin/<base> @ <sha>`, "base có
+// Git của header (F03 R1a, R1c, F10 §5, AC-03-14): `GitBranch` ở dòng hai, bấm để chép đúng chuỗi; `BaseAhead` là dòng ba;
+// `GitLine` trong "Chi tiết" có branch đầy đủ, base `origin/<base> @ <sha>`, "base có
 // thể cũ", "Base đã tiến N commit" + file xung đột (engine gửi ≤ 5, còn lại đếm), link PR (chỉ `https://`, mở bằng trình
 // duyệt mặc định qua bridge), nút Mở thư mục (T-01-12). Chỉ hiện khi `SessionDetail.git` có giá trị (session có worktree).
 // `prUrl` null (compare / PR có URL không phải `https://`, branch đã đẩy mà remote không phải GitHub, hoặc chỉ có branch
@@ -25,17 +26,34 @@ async function viaShell(fn: (shell: Pick<AidevBridge, 'shell'>['shell']) => Retu
   if (!res.ok) throw new ApiFailure(res.error);
 }
 
-export interface GitLineProps {
-  session: SessionDetail;
-  git: SessionGitView;
-  /** Chép vào clipboard; test tiêm bản giả. */
-  clipboard?: { writeText(text: string): Promise<void> } | undefined;
+export function GitBranch({ branch }: { branch: string }) {
+  const { t } = useTranslation('f03');
+  const [copied, setCopied] = useState<'ok' | 'failed' | null>(null);
+  const copy = async () => {
+    try {
+      const clipboard = globalThis.navigator?.clipboard;
+      if (!clipboard) throw new Error('no clipboard');
+      await clipboard.writeText(branch);
+      setCopied('ok');
+    } catch {
+      setCopied('failed');
+    }
+  };
+  return (
+    <>
+      <button type="button" className="sh-git-branch" title={`${branch}\n${t('header.git.copyBranch')}`} aria-label={t('header.git.copyBranchLabel', { branch })} onClick={() => void copy()}>
+        <code>{branch}</code>
+      </button>
+      <span role="status" className="sh-meta">
+        {copied && t(`header.git.${copied === 'ok' ? 'copied' : 'copyFailed'}`)}
+      </span>
+    </>
+  );
 }
 
-export function GitLine({ session, git, clipboard = globalThis.navigator?.clipboard }: GitLineProps) {
+export function GitLine({ session, git }: { session: SessionDetail; git: SessionGitView }) {
   const { t, i18n } = useTranslation('f03');
   const [error, setError] = useState<ApiError | null>(null);
-  const [copied, setCopied] = useState<'ok' | 'failed' | null>(null);
   const locale = intlLocale(isLanguage(i18n.language) ? i18n.language : 'vi');
   const run = async (fn: () => Promise<void>) => {
     setError(null);
@@ -45,23 +63,9 @@ export function GitLine({ session, git, clipboard = globalThis.navigator?.clipbo
       setError(toApiError(err));
     }
   };
-  const copy = async () => {
-    try {
-      if (!clipboard) throw new Error('no clipboard');
-      await clipboard.writeText(git.branch);
-      setCopied('ok');
-    } catch {
-      setCopied('failed');
-    }
-  };
   return (
     <div className="sh-line sh-git">
-      <button type="button" className="sh-git-branch" title={t('header.git.copyBranch')} aria-label={t('header.git.copyBranchLabel', { branch: git.branch })} onClick={() => void copy()}>
-        <code>{git.branch}</code>
-      </button>
-      <span role="status" className="sh-meta">
-        {copied && t(`header.git.${copied === 'ok' ? 'copied' : 'copyFailed'}`)}
-      </span>
+      <code className="sh-git-full">{git.branch}</code>
       <span className="sh-meta" title={git.baseSha}>
         {t('header.git.base', { ref: git.baseRef, sha: git.baseSha.slice(0, 7) })}
       </span>
@@ -72,7 +76,6 @@ export function GitLine({ session, git, clipboard = globalThis.navigator?.clipbo
             : t('header.git.staleAt', { at: new Intl.DateTimeFormat(locale, { dateStyle: 'short', timeStyle: 'short' }).format(git.fetchedAt) })}
         </span>
       )}
-      {git.baseStatus && <BaseAhead status={git.baseStatus} />}
       {git.prUrl !== null ? (
         <a
           className="sh-git-pr"
@@ -102,26 +105,28 @@ export function GitLine({ session, git, clipboard = globalThis.navigator?.clipbo
   );
 }
 
-/** F10 R5b: base đã tiến + file xung đột (≤ 5 tên, còn lại "và K file khác"). */
-function BaseAhead({ status }: { status: NonNullable<SessionGitView['baseStatus']> }) {
+/** F10 R5b: base đã tiến + file xung đột (≤ 5 tên, còn lại "và K file khác"). Engine chỉ gửi sau bước `git.pr` (R1c). */
+export function BaseAhead({ status }: { status: NonNullable<SessionGitView['baseStatus']> }) {
   const { t } = useTranslation('f03');
   return (
-    <span className="sh-git-warn">
-      {t('header.git.ahead', { count: status.aheadBy })}
-      {status.conflicts.length > 0 && (
-        <>
-          {t('header.git.conflicts')}{' '}
-          {status.conflicts.map((f, i) => (
-            <span key={f}>
-              {i > 0 && ', '}
-              <bdi>
-                <code>{f}</code>
-              </bdi>
-            </span>
-          ))}
-          {status.moreConflicts > 0 && ` ${t('header.git.moreConflicts', { count: status.moreConflicts })}`}
-        </>
-      )}
-    </span>
+    <div className="sh-line sh-git-warn">
+      <span>
+        {t('header.git.ahead', { count: status.aheadBy })}
+        {status.conflicts.length > 0 && (
+          <>
+            {t('header.git.conflicts')}{' '}
+            {status.conflicts.map((f, i) => (
+              <span key={f}>
+                {i > 0 && ', '}
+                <bdi>
+                  <code>{f}</code>
+                </bdi>
+              </span>
+            ))}
+            {status.moreConflicts > 0 && ` ${t('header.git.moreConflicts', { count: status.moreConflicts })}`}
+          </>
+        )}
+      </span>
+    </div>
   );
 }

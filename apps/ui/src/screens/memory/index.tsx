@@ -15,7 +15,6 @@ import { MemoryDetail } from './MemoryDetail.tsx';
 import { MemoryFilters } from './MemoryFilters.tsx';
 import { MemoryList } from './MemoryList.tsx';
 import { useMemoryLint, useMemoryList } from './useMemory.ts';
-import '../sessions/common/controls.css';
 import './memory.css';
 
 /** Chờ ngừng gõ ở ô tag / đường dẫn trước khi hỏi engine (lọc đường dẫn có thể phải so glob trên cả repo). */

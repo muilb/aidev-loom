@@ -1,5 +1,6 @@
 // Logic thuần của Settings › Agent (F12 R5, R6; 01 §3.3): lọc provider / model theo năng lực vai trò, trạng thái từng dòng.
-import { ROLE_REQUIREMENTS, type AgentRef, type AgentRole, type AppSettings, type ProviderStatus } from '@aidev/contracts';
+import { ROLE_REQUIREMENTS, type AgentRef, type AgentRole, type AppSettings, type ProviderStatus, type RoleAssignment } from '@aidev/contracts';
+import { hashKey } from '@tanstack/react-query';
 
 export type ReadScope = AppSettings['security']['readScope'];
 
@@ -28,10 +29,10 @@ export type RowStatus = 'ok' | 'auth_unknown' | 'not_logged_in' | 'model_not_fou
 /** Trạng thái mà resolve vẫn có thể chọn dòng: đăng nhập `unknown` không chặn (kiểm không tốn token nên có lúc không biết chắc, PoC D-60). */
 export const USABLE_STATUSES: ReadonlySet<RowStatus> = new Set(['ok', 'auth_unknown']);
 
-/**
- * `readScope`: phạm vi đọc đang áp (Settings: `security.readScope` cấp app, không có cờ mở theo project F12 R16). Provider không ép
- * được phạm vi đọc (`capabilities.readScope: 'none'`) bị chặn khi chỉ cho đọc trong worktree (02 §7.3, luật `scopeRefusal`).
- */
+/** Provider không ép được phạm vi đọc (`capabilities.readScope: 'none'`) bị chặn khi chỉ cho đọc trong worktree (02 §7.3, luật `scopeRefusal`). */
+export const scopeBlocks = (p: ProviderStatus, readScope: ReadScope | undefined): boolean => readScope === 'worktree' && p.manifest.capabilities.readScope !== 'enforced';
+
+/** `readScope`: phạm vi đọc đang áp (Settings: `security.readScope` cấp app, không có cờ mở theo project F12 R16). */
 export function rowStatus(ref: Pick<AgentRef, 'provider' | 'model'>, providers: readonly ProviderStatus[], allowed?: readonly string[], readScope?: ReadScope): RowStatus {
   if (allowed && !allowed.includes(ref.provider)) return 'team_restricted';
   const p = providers.find((x) => x.manifest.id === ref.provider);
@@ -39,7 +40,7 @@ export function rowStatus(ref: Pick<AgentRef, 'provider' | 'model'>, providers: 
   if (p.auth.state === 'missing' || p.auth.state === 'invalid') return 'not_logged_in';
   // Danh sách model lỗi → không kết luận được "không có"; model nhập tay được, kiểm bằng "Kiểm tra model".
   if (p.models.length > 0 && !p.models.some((m) => m.id === ref.model || m.alias === ref.model)) return 'model_not_found';
-  if (readScope === 'worktree' && p.manifest.capabilities.readScope !== 'enforced') return 'read_scope';
+  if (scopeBlocks(p, readScope)) return 'read_scope';
   return p.auth.state === 'ok' ? 'ok' : 'auth_unknown';
 }
 
@@ -56,4 +57,14 @@ export function move<T>(rows: readonly T[], from: number, to: number): T[] {
   const [item] = next.splice(from, 1);
   next.splice(to, 0, item as T);
   return next;
+}
+
+/**
+ * Phần gửi khi lưu chuỗi của vai trò gốc (AC-12-40, AC-12-45). `null` xoá phần đã sửa: khi vừa điền lại mặc định, hoặc tự sửa về đúng
+ * chuỗi mặc định. Tự sửa mà vai trò có tuỳ chọn riêng (R6b) thì vẫn lưu chuỗi, để không âm thầm mất tuỳ chọn.
+ */
+export function assignmentToSave(chain: AgentRef[] | null, current: RoleAssignment | undefined, defaults: readonly AgentRef[]): RoleAssignment | null {
+  const { chain: _saved, ...options } = current ?? {};
+  if (chain === null || (Object.keys(options).length === 0 && hashKey(chain) === hashKey(defaults))) return null;
+  return { ...options, chain };
 }

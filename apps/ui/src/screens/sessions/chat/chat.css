@@ -1,5 +1,7 @@
 /* Khung chat (F04 §5). Màu chỉ từ CSS variables. */
 .ch {
+  /* Lề hai bên của khung hội thoại 1 000 px (F03 R15): hộp hỏi và ô nhắn tin thẳng mép với hội thoại phía trên. */
+  --ch-gutter: max(var(--space-3), (100% - var(--w-content)) / 2);
   display: flex;
   flex-direction: column;
   height: 100%;
@@ -21,26 +23,52 @@
 
 .ch-composer {
   display: flex;
-  align-items: flex-end;
+  flex-direction: column;
   gap: var(--space-2);
-  flex-wrap: wrap;
-  padding: var(--space-2) var(--space-3);
+  padding: var(--space-2) var(--ch-gutter);
   border-top: 1px solid var(--border);
 }
 
+/* Khung ô nhập: chữ ở trên, chọn provider + model và nút Gửi ở dưới (F04 §5). */
+.ch-box {
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+
 .ch-input {
-  flex: 1;
-  min-width: 0;
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
   resize: vertical;
   font: inherit;
   color: var(--fg);
-  background: var(--bg);
-  border: 1px solid var(--border);
+  background: none;
+  border: 0;
   border-radius: var(--radius);
   padding: var(--space-2);
 }
 
+/* Viền focus của ô nhập bao cả khung. */
+.ch-box:has(> .ch-input:focus-visible) {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.ch-box > .ch-input:focus-visible {
+  outline: none;
+}
+
+.ch-box-foot {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-2);
+  padding: 0 var(--space-2) var(--space-2);
+}
+
 .ch-send {
+  flex: none;
   padding: var(--space-1) var(--space-3);
   border: 1px solid var(--accent);
   border-radius: var(--radius);
@@ -62,14 +90,31 @@
   color: var(--danger);
 }
 
+/* Kết quả lần đổi ("Đang đổi agent…", lỗi) đứng trước ô chọn để ô chọn luôn cạnh nút Gửi. */
 .ch-agent {
-  display: inline-flex;
+  display: flex;
+  flex-direction: row-reverse;
   align-items: center;
   gap: var(--space-2);
-  margin-left: auto;
+  min-width: 0;
+}
+
+.ch-agent .ch-error {
+  width: auto;
+}
+
+.ch-agent .ch-hint {
+  flex: none;
+}
+
+/* "Chạy workflow…" ở cuối dòng hai của header (F04 §5). */
+.ch-run {
+  margin-inline-start: auto;
 }
 
 .ch-agent-select {
+  min-width: 0;
+  max-width: 100%;
   font: inherit;
   color: var(--fg);
   background: var(--surface);
@@ -85,7 +130,6 @@
 
 /* Gợi ý `@` (F04 R4). */
 .ch-composer .ch-mention {
-  flex-basis: 100%;
   order: -1;
 }
 
@@ -94,7 +138,7 @@
   display: flex;
   flex-direction: column;
   gap: var(--space-2);
-  margin: 0 var(--space-3);
+  margin: 0 var(--ch-gutter);
   padding: var(--space-2) var(--space-3);
   border: 1px solid var(--border);
   border-radius: var(--radius);

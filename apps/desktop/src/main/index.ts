@@ -99,7 +99,7 @@ async function onReady(instance: SingleInstance): Promise<void> {
     // Bản E2E chỉ ghi lại, không mở trình duyệt / Explorer thật.
     shell: createShellBridge({ engine, aidevHome: home.aidevHome, opener: __AIDEV_E2E__ ? e2eShellOpener : shell }),
     openSession: (id) => sessionWindows.open(id),
-    openProject: (id) => work.windows.openProject(id),
+    openProject: (id) => work.windows.openProject(id), projectDrafts: (id) => work.windows.draftsOf(id),
     // Cửa sổ khác → cửa sổ của project nếu đang mở, không thì cửa sổ chính (F16 R7, R8, R26).
     focusMain: (target) => work.windows.navigate(target),
     onCommand: work.commandDone,
@@ -108,7 +108,7 @@ async function onReady(instance: SingleInstance): Promise<void> {
     log,
   });
   // Đóng / thoát / khay (F16 R17–R21, T-16-10).
-  const controls = installShellControls({ engine, hub, windows: work.windows, userData: app.getPath('userData'), log });
+  const controls = installShellControls({ engine, hub, windows: work.windows, drafts: work.drafts, userData: app.getPath('userData'), log });
   instance.onSecond(() => void (controls.lifecycle.quitting() || controls.showWindow()));
   if (__AIDEV_E2E__) installE2eHooks(engine, hub, home.aidevHome, controls);
 

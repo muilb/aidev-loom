@@ -35,7 +35,7 @@ async function setup(patch: Partial<SessionDetail> = {}) {
 }
 
 const box = () => screen.getByRole('textbox', { name: 'Tin nhắn' }) as HTMLTextAreaElement;
-// Chỉ option của danh sách gợi ý (header chat còn có <select> provider + model).
+// Chỉ option của danh sách gợi ý (khung ô nhập còn có <select> provider + model).
 const list = () => within(screen.getByRole('listbox', { name: 'Gợi ý file' }));
 const options = () => list().getAllByRole('option').map((o) => o.textContent);
 

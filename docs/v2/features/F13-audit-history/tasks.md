@@ -60,4 +60,5 @@ Plan: [plan F16, phần Phase 3](../F16-app-shell/plan.md#phase-3--giao-diện-t
 
 | Task | Mô tả | AC / INV | Phụ thuộc | Luồng | Môi trường | Mức | Trạng thái |
 |---|---|---|---|---|---|---|---|
-| T-13-25 | **A.** Bộ lọc Audit ở sidebar (R5): `AuditFilters` vào `ScreenSidebar` của màn Audit, state `AuditDraft` giữ nguyên; sidebar là lớp phủ (`useLayoutMode`, dưới 1 100 px) → đầu màn có nút "Bộ lọc (N)". Sửa test: `test/f13-audit-screen.test.tsx`, `e2e/audit-policy-override.e2e.ts`; ảnh `vi/ja-audit.png` đổi ở T-16-49 | F13 R5 (không có AC riêng) | — | — | — | 1 | todo |
+| T-13-25 | **A.** Bộ lọc Audit ở sidebar (R5): `AuditFilters` vào `ScreenSidebar` của màn Audit, state `AuditDraft` giữ nguyên; sidebar là lớp phủ (`useLayoutMode`, dưới 1 100 px) → đầu màn có nút "Bộ lọc (N)". Sửa test: `test/f13-audit-screen.test.tsx`, `e2e/audit-policy-override.e2e.ts`; ảnh `vi/ja-audit.png` đổi ở T-16-49 | F13 R5 (không có AC riêng) | — | — | — | 1 | done (#694) |
+| T-13-26 | Audit: hai mục "Danh sách event", "Báo cáo usage" ở sidebar (§5). Chỉ đổi cách bày cho giống hình bản 7 (#447), không thêm chức năng. Ô chọn usage ở sidebar và thanh so sánh ở cột token tính vào budget (R7). Đã xong (#713, #719) | F13 §5 | T-13-25, T-16-52 | Local yếu | — | 1 | done |

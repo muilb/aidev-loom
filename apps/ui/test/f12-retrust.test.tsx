@@ -34,7 +34,7 @@ async function setup(before: TrustCommand[], after: TrustCommand[], over: (s: St
   if (after !== before) store.changeCommands(API, after);
   const settings = seededSettings({ lastScreen: 'projects', projects: { projectId: API, tab: 'overview' } });
   const { engine, queryClient } = await renderInShell({ ...store.handlers, ...settings.handlers, ...over(store) });
-  await screen.findByRole('region', { name: 'Tin cậy' });
+  await screen.findByRole('region', { name: 'Git' });
   const trusts = () => engine.calls.filter((c) => c.name === 'project.trust').map((c) => c.input);
   return { store, engine, queryClient, user: userEvent.setup(), trusts, state: () => store.list()[0]?.trust.state };
 }
@@ -260,7 +260,7 @@ describe('Tổng quan Phase 2: badge, fetch, namespace (T-12-27)', () => {
     const env = await setup(none, none);
     const input = screen.getByRole<HTMLInputElement>('textbox', { name: 'Namespace của branch' });
     const form = input.closest('form') as HTMLElement;
-    const save = within(form).getByRole('button', { name: 'Lưu namespace' });
+    const save = within(form).getByRole('button', { name: 'Lưu' });
     const updates = () => env.engine.calls.filter((c) => c.name === 'project.update').map((c) => c.input);
     for (const bad of ['a'.repeat(21), 'le/mui', 'le mui', 'con', 'Lê Bá Mùi']) {
       fireEvent.change(input, { target: { value: bad } });

@@ -4,9 +4,9 @@ import { act, cleanup, screen, waitFor, within } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
 import { afterEach, describe, expect, it } from 'vitest';
 import { createFakeProjects } from '../src/screens/projects/fake.ts';
-import { eligibleModels, eligibleProviders, move, rowStatus } from '../src/screens/settings/agent-model.ts';
+import { assignmentToSave, eligibleModels, eligibleProviders, move, rowStatus } from '../src/screens/settings/agent-model.ts';
 import { createFakeAgents, fakeProvider, fakeResolution } from '../src/screens/settings/fake-agents.ts';
-import { renderInShell, seededSettings } from './f12-shell-harness.tsx';
+import { openRole, renderInShell, seededSettings } from './f12-shell-harness.tsx';
 
 afterEach(cleanup);
 
@@ -21,7 +21,10 @@ async function setup() {
   return { settings, agents, engine, i18n, user: userEvent.setup() };
 }
 
-const group = (name: string) => screen.findByRole('group', { name });
+/** Các dòng đang sửa: `provider / model`. */
+const chainOf = (box: HTMLElement) =>
+  within(within(box).getByRole('list', { name: /^Chuỗi agent/ })).queryAllByRole('listitem').map((li) => [within(li).getByRole('combobox', { name: /^Provider/ }), within(li).getByRole('combobox', { name: /^Model/ })].map((e) => (e as HTMLInputElement).value).join(' / '));
+const group = openRole;
 
 describe('agent-model (T-12-08)', () => {
   it('AC-12-10: implementer không liệt kê provider `write: false`; reviewer chỉ model có structuredOutput', () => {
@@ -80,7 +83,7 @@ describe('Settings › Agent (T-12-08)', () => {
     expect(within(within(rev).getByRole('combobox', { name: 'Provider dòng 1' })).getAllByRole('option')).toHaveLength(2);
   });
 
-  it('F12 R6: thêm dòng, nhập model tay, đổi thứ tự, lưu → settings.agents.roles; "Về mặc định" xoá chuỗi', async () => {
+  it('F12 R6: thêm dòng, nhập model tay, đổi thứ tự, lưu → settings.agents.roles; "Điền lại mặc định" rồi Lưu xoá chuỗi', async () => {
     const env = await setup();
     const impl = await group('Implementer (viết code)');
     await env.user.click(within(impl).getByRole('button', { name: 'Thêm dòng' }));
@@ -97,16 +100,18 @@ describe('Settings › Agent (T-12-08)', () => {
       ]),
     );
     // Lưu xong vai trò thành 'đã sửa' → khung vai trò dựng lại (key theo agentRoleSources): tìm lại nhóm.
-    await env.user.click(await within(await group('Implementer (viết code)')).findByRole('button', { name: 'Về mặc định' }));
+    await env.user.click(await within(await group('Implementer (viết code)')).findByRole('button', { name: 'Điền lại mặc định' }));
+    await env.user.click(within(await group('Implementer (viết code)')).getByRole('button', { name: 'Lưu' }));
     await waitFor(() => expect(env.settings.current().agents.roles.implementer).toBeUndefined());
   });
 
-  it('AC-12-40: vai trò đã sửa hiện "Đã sửa" + "Về mặc định"; bấm → gửi đúng {roles:{implementer:null}}, chuỗi trùng agentDefaults, nhãn "Mặc định"; vai trò khác không đổi', async () => {
+  it('AC-12-40: vai trò đã sửa hiện "Đã sửa" + "Điền lại mặc định"; bấm → khung sửa trùng agentDefaults, chưa gửi gì; Hoàn tác → về chuỗi đã sửa; Lưu → gửi đúng {roles:{implementer:null}}, nhãn "Mặc định", vai trò khác không đổi', async () => {
     const env = await setup();
+    const press = async (name: string) => env.user.click(within(await group('Implementer (viết code)')).getByRole('button', { name }));
     const reviewerChain = [{ provider: 'codex', model: 'gpt-5' }];
     const impl = await group('Implementer (viết code)');
     expect(within(impl).getByText('Mặc định')).toBeTruthy();
-    expect(within(impl).queryByRole('button', { name: 'Về mặc định' })).toBeNull();
+    expect(within(impl).queryByRole('button', { name: 'Điền lại mặc định' })).toBeNull();
     const defaults = within(within(impl).getByRole('list', { name: 'Chuỗi mặc định' })).getAllByRole('listitem');
     expect(defaults.map((li) => li.querySelector('code')?.textContent)).toEqual(['claude / opus', 'claude / sonnet']);
     // Sửa implementer + reviewer.
@@ -121,7 +126,18 @@ describe('Settings › Agent (T-12-08)', () => {
     await env.user.click(within(rev).getByRole('button', { name: 'Lưu' }));
     await waitFor(() => expect(env.settings.current().agents.roles.reviewer?.chain).toEqual(reviewerChain));
     expect(await within(await group('Implementer (viết code)')).findByText('Đã sửa')).toBeTruthy();
-    await env.user.click(within(await group('Implementer (viết code)')).getByRole('button', { name: 'Về mặc định' }));
+    const sent = () => env.engine.calls.filter((c) => c.name === 'settings.update').length;
+    const before = sent();
+    const edited = chainOf(await group('Implementer (viết code)'));
+    await press('Điền lại mặc định');
+    expect(chainOf(await group('Implementer (viết code)'))).toEqual(['claude / opus', 'claude / sonnet']);
+    expect(within(await group('Implementer (viết code)')).getByText('Đã sửa')).toBeTruthy();
+    await press('Hoàn tác');
+    expect(chainOf(await group('Implementer (viết code)'))).toEqual(edited);
+    expect(within(await group('Implementer (viết code)')).getByRole<HTMLButtonElement>('button', { name: 'Hoàn tác' }).disabled).toBe(true);
+    expect(sent()).toBe(before);
+    await press('Điền lại mặc định');
+    await press('Lưu');
     await waitFor(() => expect(env.settings.current().agents.roles.implementer).toBeUndefined());
     const updates = env.engine.calls.filter((c) => c.name === 'settings.update').map((c) => c.input);
     expect(updates.at(-1)).toEqual({ agents: { roles: { implementer: null } } });
@@ -130,6 +146,43 @@ describe('Settings › Agent (T-12-08)', () => {
     expect(within(within(implAfter).getByRole('list', { name: 'Chuỗi mặc định' })).getAllByRole('listitem').map((li) => li.querySelector('code')?.textContent)).toEqual(['claude / opus', 'claude / sonnet']);
     expect(env.settings.current().agents.roles.reviewer?.chain).toEqual(reviewerChain);
     expect(within(await group('Reviewer (review)')).getByText('Đã sửa')).toBeTruthy();
+  });
+
+  it('AC-12-45: điền lại mặc định, sửa thêm một dòng rồi Lưu → vẫn "Đã sửa" với đúng chuỗi vừa lưu', async () => {
+    const env = await setup();
+    const press = async (name: string) => env.user.click(within(await group('Implementer (viết code)')).getByRole('button', { name }));
+    await press('Thêm dòng');
+    await press('Lưu');
+    await within(await group('Implementer (viết code)')).findByText('Đã sửa');
+    await press('Điền lại mặc định');
+    await press('Đưa dòng 2 lên');
+    await press('Lưu');
+    const chain = [{ provider: 'claude', model: 'sonnet' }, { provider: 'claude', model: 'opus' }];
+    await waitFor(() => expect(env.settings.current().agents.roles.implementer?.chain).toEqual(chain));
+    expect(within(await group('Implementer (viết code)')).getByText('Đã sửa')).toBeTruthy();
+    expect(chainOf(await group('Implementer (viết code)'))).toEqual(['claude / sonnet', 'claude / opus']);
+  });
+
+  it('AC-12-40, F12 R6b: chỉ đổi tuỳ chọn (chuỗi vẫn trùng mặc định) → điền lại mặc định vẫn là một bản nháp; Lưu xoá cả tuỳ chọn', async () => {
+    const env = await setup();
+    const box = () => group('Implementer (viết code)');
+    await env.user.selectOptions(within(await box()).getByRole('combobox', { name: /^Khi model lỗi/ }), 'next');
+    await within(await box()).findByText('Đã sửa');
+    await env.user.click(within(await box()).getByRole('button', { name: 'Điền lại mặc định' }));
+    expect(within(await box()).getByRole('button', { name: 'Hoàn tác' })).toBeTruthy();
+    await env.user.click(within(await box()).getByRole('button', { name: 'Lưu' }));
+    expect(await within(await box()).findByText('Mặc định')).toBeTruthy();
+    expect(env.settings.current().agents.roles.implementer).toBeUndefined();
+  });
+
+  it('AC-12-40, F12 R6b: assignmentToSave — tự sửa về đúng mặc định → null; đang có tuỳ chọn riêng thì giữ tuỳ chọn, chỉ điền lại mặc định mới xoá', () => {
+    const defaults = [{ provider: 'claude', model: 'opus' }];
+    const other = [{ provider: 'claude', model: 'sonnet' }];
+    expect(assignmentToSave([...defaults], undefined, defaults)).toBeNull();
+    expect(assignmentToSave([...defaults], { chain: other }, defaults)).toBeNull();
+    expect(assignmentToSave([...defaults], { chain: other, diversity: 'provider' }, defaults)).toEqual({ chain: defaults, diversity: 'provider' });
+    expect(assignmentToSave(null, { chain: other, diversity: 'provider' }, defaults)).toBeNull();
+    expect(assignmentToSave(other, undefined, defaults)).toEqual({ chain: other });
   });
 
   it('AC-12-33: "Kiểm tra model" có hộp xác nhận tốn token; huỷ → không có lượt gọi nào; đồng ý → gọi đúng 1 lần', async () => {

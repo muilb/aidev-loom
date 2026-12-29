@@ -60,7 +60,7 @@ describe('badge ⚠ của thư mục project (T-01-11)', () => {
 
     await user.click(badge);
     expect(await screen.findByRole('tab', { name: 'Tổng quan', selected: true })).toBeTruthy();
-    expect(within(screen.getByRole('tablist', { name: 'Chi tiết project' }).parentElement as HTMLElement).getByText(/web-shop/)).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'web-shop' })).toBeTruthy();
     expect(row.getAttribute('aria-expanded')).toBe(expanded);
   });
 

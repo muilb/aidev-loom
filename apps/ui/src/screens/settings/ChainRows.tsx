@@ -4,13 +4,16 @@
 import { EffortSchema, type AgentRef, type AgentRole, type ProviderStatus } from '@aidev/contracts';
 import { useId, type Ref } from 'react';
 import { useTranslation } from 'react-i18next';
-import { chainProblem, eligibleModels, eligibleProviders, move, rowStatus, USABLE_STATUSES, type ReadScope, type RowStatus } from './agent-model.ts';
+import { chainProblem, eligibleModels, eligibleProviders, move, rowStatus, type ReadScope, type RowStatus } from './agent-model.ts';
 import { useProviderText } from './ProviderList.tsx';
 import { TestModelButton } from './TestModelButton.tsx';
 
+/** Bị chặn bởi phạm vi đọc là cài đặt đang có hiệu lực, không phải lỗi → màu cảnh báo (R6). */
+const WARN_STATUSES: ReadonlySet<RowStatus> = new Set(['auth_unknown', 'read_scope']);
+
 export function StatusBadge({ status }: { status: RowStatus }) {
   const { t } = useTranslation('f12');
-  return <span className={status === 'ok' ? 'st-ok' : USABLE_STATUSES.has(status) ? 'st-warn' : 'st-error'}>{t(`agentSettings.status.${status}`)}</span>;
+  return <span className={status === 'ok' ? 'st-ok' : WARN_STATUSES.has(status) ? 'st-warn' : 'st-error'}>{t(`agentSettings.status.${status}`)}</span>;
 }
 
 function Row({ role, index, row, count, providers, allowed, readScope, onChange, onMove, onRemove }: { role: AgentRole; index: number; row: AgentRef; count: number; providers: readonly ProviderStatus[]; allowed: readonly string[] | undefined; readScope: ReadScope | undefined; onChange(r: AgentRef): void; onMove(to: number): void; onRemove(): void }) {

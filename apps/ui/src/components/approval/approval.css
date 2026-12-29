@@ -15,6 +15,17 @@
   outline-offset: 1px;
 }
 
+.ap-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+/* Chỉ hiện ở thẻ dạng thanh (need-you.css). */
+.ap-bar-only {
+  display: none;
+}
+
 .ap-head {
   display: flex;
   align-items: baseline;
@@ -55,8 +66,15 @@
   color: var(--danger);
 }
 
-.ap-jev-drift {
+.ap-jev-drift,
+.ap-concerns,
+.ap-concerns .ap-link {
   color: var(--warning);
+}
+
+.ap-stale {
+  display: block;
+  color: var(--fg-muted);
 }
 
 .ap-policy {

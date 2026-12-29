@@ -45,12 +45,11 @@ async function openDialog(win: Page, projectId: string, workflow: RegExp, reques
   await dlg.locator('textarea').first().fill(request);
   return dlg;
 }
-/** Mở phần Xem trước và chờ nạp xong (có danh sách bước). */
-async function openPreview(dlg: Locator): Promise<Locator> {
-  const preview = dlg.locator('details').filter({ has: dlg.page().locator('dl') });
-  if (!(await preview.evaluate((d) => (d as HTMLDetailsElement).open))) await preview.locator('summary').click();
-  await expect(preview.locator('dl ol li').first()).toBeVisible();
-  return preview;
+/** Cột phải của hộp thoại (base, budget, Xem trước; luôn mở, F02 §5), chờ nạp xong (có danh sách bước). */
+async function previewColumn(dlg: Locator): Promise<Locator> {
+  const column = dlg.locator('.ns-body > .ns-col').last();
+  await expect(column.locator('dl ol li').first()).toBeVisible();
+  return column;
 }
 
 // Khởi động exe dưới Playwright mất tới ~30 s trên máy dev; fetch + worktree thêm vài chục giây.
@@ -90,7 +89,7 @@ test('T-02-12, AC-02-01, AC-02-02, AC-02-05, AC-02-14: không project, `fix-tick
     for (const lang of ['ja', 'vi'] as const) {
       await setLanguage(win, lang);
       dlg = await openDialog(win, projectId, IMPLEMENT, REQUEST);
-      const preview = await openPreview(dlg);
+      const preview = await previewColumn(dlg);
       await expect(start(dlg)).toHaveAttribute('aria-disabled', 'false');
       const mask = [preview.locator('fieldset p').filter({ has: win.locator('code') })];
       await shot(win, lang, 'new-session', { keepFocus: true, mask });
@@ -109,7 +108,7 @@ test('T-02-12, AC-02-01, AC-02-02, AC-02-05, AC-02-14: không project, `fix-tick
     await expect(tokens).toHaveAttribute('aria-invalid', 'true');
     await expect(tokens).toHaveAccessibleDescription(/Vượt trần 2\.000\.000\./);
     await expect(start(dlg)).toHaveAttribute('aria-disabled', 'true');
-    await expect(start(dlg)).toHaveAccessibleDescription('Budget vượt trần hoặc không hợp lệ (xem phần Xem trước).');
+    await expect(start(dlg)).toHaveAccessibleDescription('Budget vượt trần hoặc không hợp lệ (xem mục Budget).');
     await start(dlg).click({ force: true });
     await expect(dlg).toBeVisible();
     expect(await sessionIds(win, projectId)).toEqual([]);
@@ -156,7 +155,7 @@ test('T-02-12, AC-02-12, AC-02-13: origin/main mới hơn main local → base re
     await expect(openTrust).toBeVisible();
 
     // AC-02-12: Xem trước, base mặc định = bản nhóm ở sha mới; base local = sha cũ + nhãn cấu hình khác bản nhóm.
-    const preview = await openPreview(dlg);
+    const preview = await previewColumn(dlg);
     const base = preview.getByRole('group', { name: 'Base' });
     await expect(base.getByRole('radio', { name: 'Mặc định (origin/main)' })).toBeChecked();
     await expect(base.locator('code')).toHaveText(`origin/main @ ${newSha.slice(0, 7)}`);
@@ -170,7 +169,7 @@ test('T-02-12, AC-02-12, AC-02-13: origin/main mới hơn main local → base re
     await openTrust.click();
     await expect(dlg).toBeHidden();
     await expect(win.locator('.shell-iconbar-button[data-screen="projects"]')).toHaveAttribute('aria-current', 'page');
-    await expect(win.getByRole('tab', { name: 'Tổng quan', selected: true })).toBeVisible();
+    await expect(win.locator('.pj-tab-content:visible')).toHaveAccessibleName('Tổng quan');
     await expect(win.getByRole('region', { name: 'Tin cậy' })).toBeVisible({ timeout: 30_000 });
     expect(await sessionIds(win, projectId)).toEqual([]);
   } finally {

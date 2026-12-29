@@ -1,5 +1,7 @@
 // @vitest-environment jsdom
 // T-16-23: màn Cần bạn (F16 R6), dựng trong khung F16 thật với engine giả. Màn Sessions thay bằng thẻ thử đọc đích.
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { ApiFailure, apiError, APPROVAL_KINDS, type ApprovalSummary } from '@aidev/contracts';
 import { act, cleanup, screen, waitFor, within } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
@@ -78,8 +80,8 @@ describe('F16 R6: nội dung một dòng', () => {
   it('loại, tiêu đề, session, project, thời gian chờ, hạn; thứ tự của engine (cũ nhất trước)', async () => {
     const at = Date.now();
     await setup([approval(1, { createdAt: at - 26 * HOUR, kind: 'plan', expiresAt: at + 3 * HOUR + MIN }), approval(2)]);
-    expect(await firstRow()).toMatch(/^Duyệt plan Việc 1 Session: Phiên 1 Project: web-shop chờ 1 ngày hạn .+ \(còn 3 giờ\)$/);
-    expect(rows()[1]).toBe('Duyệt thay đổi Việc 2 Session: Phiên 2 Project: web-shop chờ 5 phút');
+    expect(await firstRow()).toMatch(/^Việc 1 Duyệt plan · Session: Phiên 1 · Project: web-shop chờ 1 ngày hạn .+ \(còn 3 giờ\) Mở để duyệt$/);
+    expect(rows()[1]).toBe('Việc 2 Duyệt thay đổi · Session: Phiên 2 · Project: web-shop chờ 5 phút Mở để duyệt');
   });
 
   it('đủ sáu loại, chữ không trùng nhau, VI và JA', async () => {
@@ -96,7 +98,7 @@ describe('F16 R6: nội dung một dòng', () => {
   it('hạn: còn dưới 1 phút, đã quá hạn; vừa tạo → "dưới 1 phút"', async () => {
     const at = Date.now();
     await setup([approval(1, { createdAt: at + 1000, expiresAt: at + 30_000 }), approval(2, { expiresAt: at - 1 })]);
-    expect(await firstRow()).toMatch(/chờ dưới 1 phút hạn .+ \(còn dưới 1 phút\)$/);
+    expect(await firstRow()).toMatch(/chờ dưới 1 phút hạn .+ \(còn dưới 1 phút\) Mở để duyệt$/);
     expect(rows()[1]).toMatch(/chờ 5 phút quá hạn từ /);
   });
 
@@ -107,12 +109,12 @@ describe('F16 R6: nội dung một dòng', () => {
     expect(rows()[1]).toContain('Project: không thuộc project');
     cleanup();
     await setup(list, 'vi', (e) => e.handle('projects.list', () => { throw new ApiFailure(apiError('internal', 'x')); }));
-    expect(await firstRow()).toContain('Project: — ');
+    expect(await firstRow()).toContain('Project: — chờ');
   });
 
   it('ký tự vô hình trong tên do workflow / người dùng đặt được hiện ra', async () => {
     await setup([approval(1, { title: 'a\u202eb', sessionTitle: 'c\u200bd' })]);
-    expect(await firstRow()).toContain('a⟨U+202E⟩b Session: c⟨U+200B⟩d');
+    expect(await firstRow()).toContain('a⟨U+202E⟩b Duyệt thay đổi · Session: c⟨U+200B⟩d ·');
   });
 
   it('formatDuration làm tròn xuống theo đơn vị lớn nhất', () => {
@@ -122,6 +124,22 @@ describe('F16 R6: nội dung một dòng', () => {
 });
 
 describe('F16 R6: bấm một dòng', () => {
+  it('mỗi dòng một nút: câu hỏi và chọn phương án ghi "Trả lời", loại khác ghi "Mở để duyệt"; tên nút kèm tên việc, mô tả kèm nơi và thời gian', async () => {
+    await setup(APPROVAL_KINDS.map((kind, i) => approval(i + 1, { kind })));
+    await waitFor(() => expect(rows()[0]).toContain('web-shop'));
+    const buttons = region().getAllByRole('button');
+    expect(buttons.map((b) => b.textContent)).toEqual(APPROVAL_KINDS.map((k) => (k === 'input' || k === 'decision' ? 'Trả lời' : 'Mở để duyệt')));
+    expect(region().getByRole('button', { name: 'Mở để duyệt Việc 1' })).toHaveProperty('id', buttons[0]?.id);
+    const described = (buttons[0]?.getAttribute('aria-describedby') ?? '').split(' ').map((x) => document.getElementById(x)?.textContent?.trim());
+    expect(described).toEqual(['Duyệt plan · Session: Phiên 1 · Project: web-shop', 'chờ 5 phút']);
+  });
+
+  it('vùng bấm của nút phủ cả dòng (CSS)', () => {
+    const css = readFileSync(resolve(import.meta.dirname, '../src/screens/needs-you/needs-you.css'), 'utf8');
+    expect(css).toMatch(/\.nq-row \{\s*position: relative;/);
+    expect(css).toMatch(/\.nq-open::after \{\s*content: '';\s*position: absolute;\s*inset: 0;/);
+  });
+
   it('mở session ở màn Sessions, chọn project, thẻ đúng nhận focus (bằng bàn phím)', async () => {
     cards = [id(1), id(2)];
     const { user } = await setup([approval(1), approval(2, { projectId: FAKE_PROJECT_IDS.api })]);

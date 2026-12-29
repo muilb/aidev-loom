@@ -98,6 +98,7 @@ async function setLanguage(win: Page, radio: string): Promise<void> {
 async function setupViaSettings(win: Page): Promise<void> {
   await setLanguage(win, 'Tiếng Việt');
   await win.getByRole('button', { name: 'Agent', exact: true }).click();
+  await win.getByRole('button', { name: 'Sửa Assistant (chat)' }).click();
   const assistant = win.getByRole('group', { name: 'Assistant (chat)' });
   await assistant.getByRole('button', { name: 'Thêm dòng' }).click();
   await assistant.getByRole('combobox', { name: 'Provider dòng 1' }).selectOption('fake');

@@ -5,9 +5,12 @@ import { DECISION_CALLS_PER_SESSION, DECISION_PROFILES, DEFAULT_DECISIONS_APP_SE
 import { useQueryClient } from '@tanstack/react-query';
 import { useId, useRef, useState, type ClipboardEvent, type FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
+import { SaveBar } from '../../components/SaveBar.tsx';
 import { toApiError } from '../../engine/transport.ts';
+import { editField, useDraft } from '../../shell/drafts.ts';
 import { SecurityConfirm } from '../projects/SecurityConfirm.tsx';
 import { JevStatus } from './JevStatus.tsx';
+import { More } from './MoreCard.tsx';
 import { NumberField } from './NumberField.tsx';
 import { useUpdateSettings } from './hooks.ts';
 import { PINNED_MODELS, TIMEOUT_SECONDS, checkJev, isKeyEnvName, keyEnvReason, looksLikeKey, usesOtherKeyEnv, withProfile, type JevDraft, type JevField, type KeyEnvReason } from './jev-model.ts';
@@ -45,11 +48,15 @@ function TextField({ id, label, value, hint, error, onChange, onPaste }: TextFie
   );
 }
 
-/** Nháp của form + lưu: chỉ gửi khoá đã đổi; engine từ chối tên biến → bỏ nội dung đã gõ, giữ lỗi. */
+const savedText = (s: DecisionsAppSettings, key: JevField): string => (key === 'timeout' ? String(s.timeoutMs / 1000) : key === 'calls' ? String(s.callsPerSession) : s[key]);
+const NO_EDITS: JevDraft = {};
+
+/** Nháp của form (giữ khi đổi danh mục, R25) + lưu: chỉ gửi khoá đã đổi; engine từ chối tên biến → bỏ nội dung đã gõ, giữ lỗi. */
 function useJevForm(saved: DecisionsAppSettings) {
   const qc = useQueryClient();
   const update = useUpdateSettings();
-  const [draft, setDraft] = useState<JevDraft>({});
+  const edits = useDraft<JevDraft>('settings/jev/config', NO_EDITS);
+  const draft = edits.value;
   const [keyError, setKeyError] = useState<KeyEnvReason | 'pasted' | null>(null);
   const [asking, setAsking] = useState(false);
   const confirmed = useRef(false);
@@ -58,24 +65,28 @@ function useJevForm(saved: DecisionsAppSettings) {
 
   const edit = (next: JevDraft) => {
     update.reset();
-    setDraft(next);
+    edits.set(next);
   };
-  const dropKeyEnv = () => setDraft(({ keyEnv: _dropped, ...rest }) => rest);
+  const undo = () => {
+    setKeyError(null);
+    edit(NO_EDITS);
+  };
+  const dropKeyEnv = () => edits.set(({ keyEnv: _dropped, ...rest }) => rest);
   function send() {
     if (blocked) return;
     setKeyError(null);
-    const onSuccess = () => {
-      setDraft({});
+    const done = () => {
+      edits.saved(draft);
       void qc.invalidateQueries({ queryKey: ['decisions.status'] });
     };
-    const onError = (err: unknown) => {
+    const failed = (err: unknown) => {
       const reason = keyEnvReason(toApiError(err).reason);
       if (reason === null) return;
       dropKeyEnv();
       setKeyError(reason);
       update.reset(); // bỏ cả nội dung vừa gửi khỏi trạng thái của form
     };
-    update.mutate({ decisions: patch }, { onSuccess, onError });
+    update.mutateAsync({ decisions: patch }).then(done, failed);
   }
   function submit(e: FormEvent) {
     e.preventDefault();
@@ -100,9 +111,10 @@ function useJevForm(saved: DecisionsAppSettings) {
   }
   const setField = (key: JevField, v: string) => {
     if (key === 'keyEnv') setKeyError(null);
-    edit({ ...draft, [key]: v });
+    // Đang đổi profile thì giữ cả model trùng bản đã lưu: model phải kiểm theo profile mới.
+    edit(key === 'model' && draft.profile !== undefined ? { ...draft, model: v } : editField(draft, key, v, savedText(saved, key)));
   };
-  return { draft, invalid, patch, blocked, update, keyError, asking, onAskingChange, confirm, submit, pasteKeyEnv, setField, edit };
+  return { draft, invalid, patch, blocked, update, keyError, asking, onAskingChange, confirm, submit, pasteKeyEnv, setField, edit, undo };
 }
 type JevFormState = ReturnType<typeof useJevForm>;
 
@@ -129,6 +141,19 @@ function ProfileField({ saved, form }: { saved: DecisionsAppSettings; form: JevF
   );
 }
 
+/** Tiêu đề của các ô ít dùng: giá trị đang có, hoặc báo có ô sai để người dùng mở ra sửa (ô sai làm nút Lưu tắt). */
+function RareSummary({ draft, saved, invalid }: { draft: JevDraft; saved: DecisionsAppSettings; invalid: ReadonlySet<JevField> }) {
+  const { t } = useTranslation('f12');
+  const value = (key: JevField) => draft[key] ?? savedText(saved, key);
+  const wrong = (['model', 'timeout', 'calls'] as const).some((k) => invalid.has(k));
+  return (
+    <>
+      <strong>{t('jev.config.rare')}</strong>
+      {wrong ? <span className="st-error">{t('jev.config.rareError')}</span> : <span className="st-hint">{t('jev.config.rareValues', { model: value('model'), timeout: value('timeout'), calls: value('calls') })}</span>}
+    </>
+  );
+}
+
 function JevForm({ saved, form }: { saved: DecisionsAppSettings; form: JevFormState }) {
   const { t } = useTranslation('f12');
   const id = useId();
@@ -150,38 +175,35 @@ function JevForm({ saved, form }: { saved: DecisionsAppSettings; form: JevFormSt
         onChange={(v) => form.setField('keyEnv', v)}
         onPaste={form.pasteKeyEnv}
       />
-      <TextField
-        id={`${id}-model`}
-        label={t('jev.model.label')}
-        value={draft.model ?? saved.model}
-        hint={t('jev.model.hint', { model: PINNED_MODELS[profile] })}
-        error={invalid.has('model') ? t('jev.model.error', { model: PINNED_MODELS[profile] }) : undefined}
-        onChange={(v) => form.setField('model', v)}
-      />
-      <NumberField
-        id={`${id}-timeout`}
-        label={t('jev.timeout.label')}
-        value={draft.timeout ?? String(saved.timeoutMs / 1000)}
-        hint={t('jev.timeout.hint', TIMEOUT_SECONDS)}
-        error={invalid.has('timeout') ? t('limits.parallel.rangeError', TIMEOUT_SECONDS) : undefined}
-        onChange={(v) => form.setField('timeout', v)}
-      />
-      <NumberField
-        id={`${id}-calls`}
-        label={t('jev.calls.label')}
-        value={draft.calls ?? String(saved.callsPerSession)}
-        hint={t('jev.calls.hint', calls)}
-        error={invalid.has('calls') ? t('limits.parallel.rangeError', calls) : undefined}
-        onChange={(v) => form.setField('calls', v)}
-      />
-      <div className="st-actions">
-        <p className={update.isError ? 'st-error' : 'st-status'} role="status" aria-live="polite">
-          {update.isError ? t('settings.saveError', { code: toApiError(update.error).code }) : update.isSuccess ? t('settings.saved') : ''}
-        </p>
-        <button type="submit" className="st-primary" disabled={form.blocked}>
-          {t('limits.save')}
-        </button>
-      </div>
+      <More summary={<RareSummary draft={draft} saved={saved} invalid={invalid} />}>
+        <TextField
+          id={`${id}-model`}
+          label={t('jev.model.label')}
+          value={draft.model ?? saved.model}
+          hint={t('jev.model.hint', { model: PINNED_MODELS[profile] })}
+          error={invalid.has('model') ? t('jev.model.error', { model: PINNED_MODELS[profile] }) : undefined}
+          onChange={(v) => form.setField('model', v)}
+        />
+        <NumberField
+          id={`${id}-timeout`}
+          label={t('jev.timeout.label')}
+          value={draft.timeout ?? savedText(saved, 'timeout')}
+          hint={t('jev.timeout.hint', TIMEOUT_SECONDS)}
+          error={invalid.has('timeout') ? t('limits.parallel.rangeError', TIMEOUT_SECONDS) : undefined}
+          onChange={(v) => form.setField('timeout', v)}
+        />
+        <NumberField
+          id={`${id}-calls`}
+          label={t('jev.calls.label')}
+          value={draft.calls ?? savedText(saved, 'calls')}
+          hint={t('jev.calls.hint', calls)}
+          error={invalid.has('calls') ? t('limits.parallel.rangeError', calls) : undefined}
+          onChange={(v) => form.setField('calls', v)}
+        />
+      </More>
+      <SaveBar changes={Object.keys(draft).length} saving={update.isPending} valid={!form.blocked} onUndo={form.undo}>
+        {update.isError ? <span className="st-error">{t('settings.saveError', { code: toApiError(update.error).code })}</span> : update.isSuccess && <span className="st-hint">{t('settings.saved')}</span>}
+      </SaveBar>
       <SecurityConfirm
         open={form.asking}
         onOpenChange={form.onAskingChange}
@@ -203,8 +225,9 @@ export function JevSettings({ view }: { view: Pick<SettingsView, 'decisions'> })
   return (
     <div className="st-form">
       <p className="st-hint">{t('jev.intro')}</p>
-      <JevStatus settings={saved} unsaved={form.patch !== null || form.invalid.size > 0} />
-      <JevForm saved={saved} form={form} />
+      <JevStatus settings={saved} unsaved={form.patch !== null || form.invalid.size > 0}>
+        <JevForm saved={saved} form={form} />
+      </JevStatus>
     </div>
   );
 }

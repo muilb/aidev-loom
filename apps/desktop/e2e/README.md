@@ -50,6 +50,11 @@ kiểm màn Audit chỉ có đúng lần Override kèm lý do.
 Khoá `partial` của kịch bản `aidev/fake-script@1` là danh sách mẩu chữ dở; phần tử `{wait: <đường dẫn tuyệt đối>}` dừng lượt
 ở đó tới khi test tạo file ấy ("cổng"). Nhờ vậy test giữ được trạng thái "đang viết dở" bao lâu cũng được, không chờ theo giờ.
 
+## Bề rộng nội dung — T-16-49 (`content-width.e2e.ts`)
+
+Đo bằng DOM, không so ảnh (AC-16-28): mỗi màn của bảng F16 R31 ở cửa sổ 1 280, 1 920, 2 560 px; các nhóm của Settings ở khung
+chính 1 200 và 1 199 px, VI và JA. Thêm màn mới vào bảng R31 thì thêm một lần đo ở đây.
+
 ## Ảnh chụp 6 màn VI/JA — AC-16-10 (`phase1-exit.e2e.ts`, T-16-14)
 
 6 màn Phase 1 (F16 §3, R2): Sessions · Workflows · Projects · Memory · Audit · Settings, mỗi màn ở VI và JA,

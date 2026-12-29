@@ -7,6 +7,8 @@
     "checksNone": "チェック: 結果はまだありません",
     "checkPassed": "成功",
     "checkFailed": "失敗",
+    "checkStale": "古いコミットの結果",
+    "staleCommit": "ステップ {{step}} の結果はコミット {{checked}}、承認対象の変更はコミット {{head}} です。",
     "loadFailed": "データを読み込めませんでした（{{code}}）。",
     "viewPlan": "プランを表示",
     "viewDiff": "差分を表示",
@@ -17,6 +19,15 @@
     "base": "ベースが {{count}} コミット進んでいます",
     "conflicts": "競合: {{files}}",
     "moreFiles": "ほか {{count}} ファイル"
+  },
+  "concern": {
+    "label": "確認が必要な問題:",
+    "checkFailed": "{{name}} 失敗",
+    "checkStale": "{{name}} は古いコミットの結果",
+    "policy": "ポリシー違反 {{count}} 件",
+    "critical": "未解決の重大な指摘 {{count}} 件",
+    "major": "未解決の重要な指摘 {{count}} 件",
+    "unknown": "チェック結果または指摘を読み込めなかったため、問題の有無を確認できません（{{code}}）。"
   },
   "policy": {
     "caption": "ポリシー違反",

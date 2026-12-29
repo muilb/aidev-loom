@@ -7,6 +7,8 @@
     "checksNone": "Kiểm tra: chưa có kết quả",
     "checkPassed": "đạt",
     "checkFailed": "không đạt",
+    "checkStale": "kết quả ở commit cũ",
+    "staleCommit": "Kết quả của bước {{step}} ở commit {{checked}}, thay đổi đang duyệt ở commit {{head}}.",
     "loadFailed": "Không tải được dữ liệu ({{code}}).",
     "viewPlan": "Xem plan",
     "viewDiff": "Xem diff",
@@ -17,6 +19,15 @@
     "base": "Base đã tiến {{count}} commit",
     "conflicts": "xung đột: {{files}}",
     "moreFiles": "và {{count}} file khác"
+  },
+  "concern": {
+    "label": "Vấn đề cần xem:",
+    "checkFailed": "{{name}} trượt",
+    "checkStale": "{{name}} ở commit cũ",
+    "policy": "{{count}} vi phạm policy",
+    "critical": "{{count}} finding nghiêm trọng mở",
+    "major": "{{count}} finding lớn mở",
+    "unknown": "Chưa rõ có vấn đề hay không: không tải được kết quả kiểm tra hoặc finding ({{code}})."
   },
   "policy": {
     "caption": "Vi phạm policy",

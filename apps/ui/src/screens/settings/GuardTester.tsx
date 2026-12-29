@@ -7,6 +7,7 @@ import { useTranslation } from 'react-i18next';
 import { useEngine } from '../../engine/EngineProvider.tsx';
 import { toApiError } from '../../engine/transport.ts';
 import { visibleCommand } from '../sessions/common/visibleText.ts';
+import { MoreCard } from './MoreCard.tsx';
 import { SAMPLE_INPUTS, parseInput, sampleText } from './guard-model.ts';
 
 type Layer = GuardTestOutput['layers'][number];
@@ -65,8 +66,7 @@ export function GuardTester({ projectId, guards }: { projectId: string | null; g
     setTool(next);
   };
   return (
-    <section className="st-group" aria-labelledby={`${id}-title`}>
-      <h4 id={`${id}-title`}>{t('security.guards.test.title')}</h4>
+    <MoreCard id={`${id}-title`} level={4} title={t('security.guards.test.title')} summary={t('security.guards.test.summary')}>
       <p className="st-hint">{t('security.guards.test.hint')}</p>
       <div className="st-number">
         <label htmlFor={`${id}-tool`}>{t('security.guards.test.tool')}</label>
@@ -96,6 +96,6 @@ export function GuardTester({ projectId, guards }: { projectId: string | null; g
         </p>
       )}
       {test.isSuccess && <Result out={test.data} />}
-    </section>
+    </MoreCard>
   );
 }

@@ -45,13 +45,18 @@ describe('Dải bước (F03 R2, T-03-16)', () => {
     setup();
     await screen.findByRole('navigation', { name: 'Dải bước' });
     const items = within(strip()).getAllByRole('button').map((b) => b.dataset.step);
-    expect(items).toEqual(['plan', 'code', 'test', 'review', 'docs', 'policy', 'pr']);
-    expect(step('plan').textContent).toBe('✓qua: planagent1:35');
+    expect(items).toEqual(['plan', 'code', 'test', 'review', 'policy', 'pr', 'docs']);
+    expect(step('plan').textContent).toBe('✓qua: plan agent1:35');
     expect(step('code').textContent).toContain('lần thử 2');
     expect(step('code').textContent).toContain('↺ 2/3vòng 2/3');
     expect(step('test').textContent).toContain('✕trượt: test');
     expect(step('review').textContent).toContain('▶đang chạy: review');
-    expect(step('policy').textContent).toContain('tự động');
+    // AC-03-28: step type và "tự động" chỉ ở title và chữ cho trình đọc màn hình; bước bỏ qua ở cuối, sau nhãn.
+    const hidden = (id: string) => [...step(id).querySelectorAll('.visually-hidden')].map((e) => e.textContent);
+    expect(hidden('policy')).toContain(' policy · tự động');
+    expect(step('policy').title).toBe('policy · tự động');
+    expect(step('plan').title).toMatch(/^agent\n/);
+    expect(within(strip()).getAllByRole('listitem').slice(-1).map((li) => li.textContent)).toEqual(['bỏ qua: –bỏ qua: docs agent']);
     expect(step('pr').textContent).toContain('·chưa chạy: pr');
     // Bước bỏ qua: gạch ngang + không bấm được (chưa có step run).
     expect(step('docs').classList.contains('step-skipped')).toBe(true);

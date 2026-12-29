@@ -103,7 +103,7 @@ test('T-01-15, AC-01-13, AC-01-10: session có PR → menu "Mở PR" (hook ghi U
     // Bấm ⚠ → màn Projects, project này, tab Tổng quan (có vùng Tin cậy để xử lý).
     await badge.click();
     await expect(win.locator('.shell-iconbar-button[data-screen="projects"]')).toHaveAttribute('aria-current', 'page');
-    await expect(win.getByRole('tab', { name: 'Tổng quan', selected: true })).toBeVisible();
+    await expect(win.locator('.pj-tab-content:visible')).toHaveAccessibleName('Tổng quan');
     await expect(win.getByRole('heading', { name: NAME }).first()).toBeVisible();
     await expect(win.getByRole('region', { name: 'Tin cậy' })).toBeVisible({ timeout: 30_000 });
   } finally {

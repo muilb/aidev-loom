@@ -247,6 +247,20 @@ describe('Settings › Jev: cài đặt (T-12-39)', () => {
     expect(other.field(KEY_LABEL).value).toBe('MY_KEY');
   });
 
+  it('F12 R25, R18: Hoàn tác → mọi ô về giá trị đang lưu, bỏ cả lỗi ở ô tên biến, không gửi gì (T-12-55)', async () => {
+    const env = await open();
+    env.type('Thời gian chờ (giây)', '0');
+    await env.user.click(env.field(KEY_LABEL));
+    await env.user.paste(FAKE_KEY.replaceAll('_', '-'));
+    expect(screen.getByRole('alert')).toBeTruthy();
+    expect(env.save().disabled).toBe(true);
+    await env.user.click(screen.getByRole('button', { name: 'Hoàn tác' }));
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(env.field('Thời gian chờ (giây)').value).toBe('15');
+    expect(screen.getByText('Chưa có thay đổi')).toBeTruthy();
+    expect(env.saves()).toEqual([]);
+  });
+
   it('AC-12-17 (UI): dán thứ không giống tên biến (khoá có dấu gạch) → không vào ô, không nhắc lại, không gửi', async () => {
     const env = await open();
     const pasted = FAKE_KEY.replaceAll('_', '-');

@@ -32,7 +32,7 @@ export function ProjectReadScopeSection({ project, team }: { project: Project; t
   }
 
   return (
-    <fieldset className="pj-group" aria-describedby={`${id}-hint`} disabled={locked || update.isPending}>
+    <fieldset className="sh-card" aria-describedby={`${id}-hint`} disabled={locked || update.isPending}>
       <legend>{t('security.readScope.title')}</legend>
       <TeamLocked team={team} item="minReadScope">
         {isUnrestricted(saved, app) && t('projects.security.lockedScopeIgnored')}

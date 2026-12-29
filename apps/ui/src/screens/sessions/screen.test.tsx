@@ -69,7 +69,7 @@ describe('Màn Sessions trong khung F16', () => {
     await waitFor(() => expect(tree().queryByRole('treeitem', { name: /Thêm validate email/ })).toBeNull());
     expect(tree().getByRole('treeitem', { name: /Sửa lỗi đăng nhập/ })).toBeTruthy();
     expect(tree().getByRole('treeitem', { name: /Viết test giỏ hàng/ })).toBeTruthy();
-    expect(screen.getByRole('radio', { name: 'Lỗi' }).getAttribute('aria-checked')).toBe('true');
+    expect(screen.getByRole('button', { name: 'Bộ lọc khác, đang lọc: Lỗi' }).textContent).toBe('Lỗi');
   });
 });
 
@@ -85,9 +85,10 @@ describe('Màn Sessions trong cửa sổ phụ (F16 R12, T-16-11 phần UI)', ()
       await user.keyboard('{Shift>}{F10}{/Shift}');
       await user.click(await screen.findByRole('menuitem', { name: 'Mở trong cửa sổ mới' }));
       expect(opened).toEqual([RUN.id]);
-      // F03 R1d: nút cùng việc ở góc header của session đang mở.
+      // F03 R1d: cùng việc ở menu "⋯" của header session đang mở.
       await user.click(tree().getByRole('treeitem', { name: /Sửa lỗi đăng nhập/ }));
-      await user.click(await screen.findByRole('button', { name: 'Mở trong cửa sổ mới' }));
+      await user.click(await screen.findByRole('button', { name: 'Thao tác khác' }));
+      await user.click(await screen.findByRole('menuitem', { name: 'Mở trong cửa sổ mới' }));
       expect(opened).toEqual([RUN.id, FAIL1.id]);
     } finally {
       delete g.aidev;

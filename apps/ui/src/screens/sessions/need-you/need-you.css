@@ -1,10 +1,72 @@
-/* Thẻ "Cần bạn" ghim trên tab (F03 R3): cuộn riêng để tab bên dưới luôn còn chỗ. Màu chỉ từ CSS variables. */
+/* Thẻ "Cần bạn" (F03 R3, R3b): mặc định là thanh trên các tab; khung chính từ 1 100 px là cột phải 380 px. Cùng một cây DOM.
+   Phần nội dung của thẻ cuộn riêng, dòng lý do + nhận xét + nút luôn ở đáy. Màu chỉ từ CSS variables. */
 .ny {
   flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
   max-height: 45vh;
   overflow: auto;
   padding: var(--space-2) var(--space-3);
   border-bottom: 1px solid var(--border);
+}
+
+.ny-card {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  min-height: 0;
+}
+
+.ny-card .ap-card {
+  flex: 1;
+  min-width: 0;
+  max-height: 100%;
+}
+
+.ny-card .ap-body { min-height: 0; overflow: auto; }
+.ny-card .ap-form { flex: none; }
+
+/* Thẻ input / quyết định không có .ap-body: cả thẻ cuộn, nút Gửi dính đáy. */
+.ny-card .ap-card:not(:has(.ap-body)) { overflow: auto; }
+
+.ny-card form.ap-form > .ap-buttons {
+  position: sticky;
+  bottom: calc(-1 * var(--space-2));
+  padding-bottom: var(--space-2);
+  background: var(--surface);
+}
+
+@container main (min-width: 1100px) {
+  .ny {
+    width: 380px;
+    max-height: none;
+    border-bottom: 0;
+    border-inline-start: 1px solid var(--border);
+  }
+
+  .ny-toggle { display: none; }
+  /* Bảng finding / policy vừa cột: đường dẫn xuống dòng, không đẩy nút Bỏ qua ra ngoài. */
+  .ny-card .ap-policy :is(td, th) {
+    padding-inline: 2px;
+    font-size: 0.9em;
+  }
+
+  .ny-card .ap-policy :is(code, .ap-link, td:nth-child(3)) {
+    overflow-wrap: anywhere;
+  }
+}
+
+/* Thanh thu gọn: tên thẻ, dòng lý do (không có thì tóm tắt), dòng base, các nút. Các dòng này xuống dòng, không bị cắt. */
+@container main (width < 1100px) {
+  .ny-card[data-open='false'] .ap-form > :is(label, textarea),
+  .ny-card[data-open='false'] .ap-body > :not(.ap-summary, .ap-base),
+  .ny-card[data-open='false'] .ap-card:has(.ap-concerns) .ap-summary,
+  .ny-card[data-open='false'] .ap-card > :is(form, .ap-options, .ap-hint, [role]) {
+    display: none;
+  }
+
+  .ny-card[data-open='false'] .ap-bar-only { display: block; }
 }
 
 .ny p {
