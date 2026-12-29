@@ -10,7 +10,6 @@ import { intlLocale, isLanguage } from '../../i18n/i18n.ts';
 import { useDraftStore } from '../../shell/drafts.ts';
 import { Fingerprint, StationCert } from './StationCert.tsx';
 import { visibleName } from '../sessions/common/visibleText.ts';
-import { Fingerprint } from './StationCert.tsx';
 import { useStationCommand, useStationError } from './useStation.ts';
 
 /** Trạm đổi chứng chỉ: chưa nối lại cho tới khi người dùng đọc và xác nhận dấu mới. Khoá máy giữ nguyên nên không cần mã mời. */
