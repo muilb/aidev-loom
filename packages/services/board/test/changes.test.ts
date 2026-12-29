@@ -80,10 +80,10 @@ describe('T-17-14 — nghe thay đổi của trạm', () => {
     expect(t.got.filter((g) => g === 'nối').length).toBeGreaterThanOrEqual(3);
   });
 
-  it('AC-17-10: thiếu thay đổi ở giữa → không áp, dừng để tải lại cả bảng; bên nhận lỗi cũng vậy, không nối lại liên tục', async () => {
+  it('trạm gộp nhiều lần đổi nên số nhảy cóc → vẫn áp; bên nhận lỗi → dừng để tải lại cả bảng, không nối lại liên tục', async () => {
     const reload = { dừng: { kind: 'refused', error: { code: 'epoch_changed' } } };
-    const gap = await setup([events(line(5) + line(7) + line(8))]);
-    await vi.waitFor(() => expect(gap.got).toEqual(['nối', 5, reload]));
+    const gap = await setup([(res) => void res.writeHead(200).write(line(5) + line(9))]);
+    await vi.waitFor(() => expect(gap.got).toEqual(['nối', 5, 9]));
     const broken = await setup([events(line(5))], () => HELLO, () => { throw new Error('không ghi được bản sao'); });
     await vi.waitFor(() => expect(broken.got).toEqual(['nối', reload]));
     expect([gap.asked(), broken.asked(), waits]).toEqual([['4'], ['4'], []]);
