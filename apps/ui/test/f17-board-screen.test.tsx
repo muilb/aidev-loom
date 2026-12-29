@@ -105,6 +105,15 @@ describe('màn Bảng việc', () => {
     expect(await screen.findByText(/Chưa tải được bảng lần nào/, undefined, SLOW)).toBeTruthy();
   });
 
+  it.each([
+    ['vi', 'Máy này đã bị thu hồi. Nối lại bằng mã mời mới để xem bảng.', /Chưa tải được bảng lần nào/],
+    ['ja', 'この PC のアクセス権は取り消されました。ボードを表示するには、新しい招待コードで再接続してください。', /まだ一度も/],
+  ] as const)('máy bị thu hồi (%s), bảng không còn → ghi đúng lý do, không bảo là chưa tải lần nào', async (lng, text, never) => {
+    await open({ status: { connection: 'revoked' }, projectId: API, lng });
+    expect(await screen.findByText(text, undefined, SLOW)).toBeTruthy();
+    expect(screen.queryByText(never)).toBeNull();
+  });
+
   it('bảng dài hơn mức app đọc → nói rõ, không hiện mã lỗi', async () => {
     const { engine } = await open({ status: { connection: 'not_joined' } });
     engine.handle('board.get', () => {

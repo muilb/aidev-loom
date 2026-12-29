@@ -106,9 +106,10 @@ function BoardView({ projectId, data: { board, local }, connected }: { projectId
   );
 }
 
-function ProjectBoard({ projectId, q, connected }: { projectId: string; q: ReturnType<typeof useBoard>; connected: boolean }) {
+function ProjectBoard({ projectId, q, connection }: { projectId: string; q: ReturnType<typeof useBoard>; connection: BoardStatus['connection'] }) {
   const { t } = useTranslation('f17');
   const { navigate } = useShell();
+  const connected = connection === 'online';
   if (q.data?.board) return <BoardView projectId={projectId} data={{ ...q.data, board: q.data.board }} connected={connected} />;
   return (
     <>
@@ -125,7 +126,7 @@ function ProjectBoard({ projectId, q, connected }: { projectId: string; q: Retur
           </button>
         </div>
       ) : (
-        <p>{t('main.offline')}</p>
+        <p>{t(connection === 'revoked' ? 'main.revoked' : 'main.offline')}</p>
       )}
     </>
   );
@@ -138,7 +139,7 @@ function ProjectBody({ projectId, status }: { projectId: string; status: BoardSt
       {/* Mỗi project có giờ cập nhật riêng (R24). */}
       <ConnectionBand status={status} syncedAt={q.data?.syncedAt ?? null} />
       <WaitLine status={status} />
-      <ProjectBoard projectId={projectId} q={q} connected={status.connection === 'online'} />
+      <ProjectBoard projectId={projectId} q={q} connection={status.connection} />
     </>
   );
 }
