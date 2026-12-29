@@ -56,3 +56,6 @@ export * from './domain-payloads.ts';
 export * from './client.ts';
 export * from './engine-connection.ts';
 export * from './engine-wire.ts';
+export * from './board/card.ts';
+export * from './board/content.ts';
+export * from './board/moves.ts';
