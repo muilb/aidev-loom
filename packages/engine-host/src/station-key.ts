@@ -1,5 +1,6 @@
 // Khoá máy để nối trạm, phía engine (F17 R31): giữ trong bộ nhớ, xin main cất hoặc xoá qua kênh điều khiển
 // (contracts/engine-wire.ts). Không ghi khoá ra đĩa, log hay env.
+import { randomBytes } from 'node:crypto';
 import type { StationKeyOutcome, StationKeyRequest, StationKeyResult } from '@aidev/contracts';
 import { newId } from '@aidev/kernel';
 
@@ -8,6 +9,8 @@ export interface StationKeyPort {
   current(): string | null;
   /** Xin main cất. `current()` chỉ đổi khi main báo đã cất xong, nên chỉ khi đó mới được coi là đã nối. */
   save(key: string): Promise<StationKeyOutcome>;
+  /** Thử cất: máy này có cất được khoá không. Không đổi khoá đang dùng, trong bộ nhớ và trên đĩa. */
+  check(): Promise<StationKeyOutcome>;
   /** Ngắt trạm hoặc bị thu hồi: ngừng dùng ngay, rồi xin main xoá. */
   clear(): Promise<StationKeyOutcome>;
 }
@@ -45,6 +48,12 @@ export function stationKeyChannel(initial: string | null, send: (msg: StationKey
       // Đã có lần đổi sau thì thôi, lần đó quyết định khoá trên đĩa.
       const r = await ask(key, () => mine === turn && send({ type: 'station_key', requestId: newId(), key: current }));
       if (r.ok && mine === turn) current = key;
+      return r;
+    },
+    async check() {
+      const r = await ask(current ?? `aidst_${randomBytes(32).toString('hex')}`);
+      // Chưa có khoá thì vừa cất một khoá thử: xoá đi.
+      if (current === null) await ask(null);
       return r;
     },
     clear() {

@@ -2,7 +2,7 @@
 // Khung là nơi duy nhất ghi `lastScreen`, `selectedProjectId`, `sidebar` và object `ui.<màn>` (`sessions`, `projects`,
 // `settings`, `workflows`, `memory`, `audit`). `collapsedProjects`, `lastWorkflow` là khoá riêng của màn khác — khung không gửi.
 import { ScreenSchema, SettingsCategorySchema, type ProjectWindow, type Screen, type UiSettings } from '@aidev/contracts';
-import { SCREEN_IDS, type ScreenId } from '../screens/registry.ts';
+import { DEFAULT_SCREEN, isScreenId, SCREEN_IDS, type ScreenId } from '../screens/registry.ts';
 import { clampSidebarWidth, initialShellState, isPendingObject, type ShellState, type SidebarState } from './layout-state.ts';
 
 /** UI dùng `needsYou`, contracts dùng `needs-you`; các màn khác trùng tên. */
@@ -10,8 +10,14 @@ export function toSettingsScreen(id: ScreenId): Screen {
   return id === 'needsYou' ? 'needs-you' : id;
 }
 
+/** `null`: màn đã khai báo ở contracts nhưng bản UI này chưa có (Bảng việc, F17). */
+function screenFrom(s: Screen): ScreenId | null {
+  if (s === 'needs-you') return 'needsYou';
+  return isScreenId(s) ? s : null;
+}
+
 export function fromSettingsScreen(s: Screen): ScreenId {
-  return s === 'needs-you' ? 'needsYou' : s;
+  return screenFrom(s) ?? DEFAULT_SCREEN;
 }
 
 export type UiPatch = Pick<UiSettings, 'lastScreen' | 'selectedProjectId' | 'sidebar' | 'sessions' | 'projects' | 'settings' | 'workflows' | 'memory' | 'audit'>;
@@ -20,7 +26,8 @@ function sidebarFrom(saved: UiSettings['sidebar']): Partial<Record<ScreenId, Sid
   const sidebar: Partial<Record<ScreenId, SidebarState>> = {};
   for (const [k, v] of Object.entries(saved)) {
     const parsed = ScreenSchema.safeParse(k);
-    if (parsed.success && v) sidebar[fromSettingsScreen(parsed.data)] = { width: clampSidebarWidth(v.width), hidden: v.hidden };
+    const id = parsed.success ? screenFrom(parsed.data) : null;
+    if (id && v) sidebar[id] = { width: clampSidebarWidth(v.width), hidden: v.hidden };
   }
   return sidebar;
 }

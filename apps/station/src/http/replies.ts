@@ -5,7 +5,7 @@ import type { StationError } from '@aidev/contracts';
 const STATUS: Readonly<Record<StationError['code'], number>> = {
   invalid_input: 400, too_large: 413, not_found: 404, internal: 500, station_version: 426, epoch_changed: 409, unauthorized: 401, revoked: 403,
   invite_invalid: 403, too_many_attempts: 429, card_changed: 409, claim_expired: 409, move_refused: 409, sprint_already_open: 409,
-  sprint_cards: 409, project_exists: 409,
+  sprint_cards: 409, project_exists: 409, limit_reached: 409,
 };
 
 export function sendJson(res: ServerResponse, body: unknown, status = 200): void {

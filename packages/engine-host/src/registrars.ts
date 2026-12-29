@@ -16,6 +16,8 @@ import { registerSettingsHandlers } from '@aidev/service-settings';
 import { memoryTotals, registerChatListHandlers, registerTreeViewHandlers, registerApprovalViewHandlers } from '@aidev/service-views';
 import { type LayeredCatalog, registerWorkflowCatalogHandlers, type WorkflowSourcePort } from '@aidev/service-workflow-catalog';
 import { anchorFileReader } from './audit.ts';
+import { boardRegistrar } from './board.ts';
+import type { StationKeyPort } from './station-key.ts';
 import { gitConfigReader } from './config.ts';
 import { projectAgentConfig, rolesPorts } from './roles.ts';
 import { promptSource } from './prompt-files.ts';
@@ -62,6 +64,8 @@ export interface RegistrarDeps {
   selfTest?: SelfTestPort | undefined;
   /** Trước lệnh git trên worktree của session (`EngineWorktreePort.beforeGit`). */
   beforeGit?: ((at: string) => Promise<void>) | undefined;
+  /** Khoá máy để nối trạm (F17); vắng → `board.*` trả `unsupported`. */
+  stationKey?: StationKeyPort | undefined;
   onError?: (err: unknown) => void;
   /** Đăng ký việc dừng khi tắt engine (`Engine.close`); vắng = không dừng (test). */
   onClose?: (stop: () => void) => void;
@@ -111,7 +115,8 @@ export function handlerRegistrars(deps: RegistrarDeps): readonly HandlerRegistra
   const tree = treeRegistrar(git, dispatch, homeRoot);
   // `project.diskUsage` (F12 R3d, T-12-32): đo nền dưới `<AIDEV_HOME>`; vắng → không đăng ký (`unsupported`).
   const diskUsage: HandlerRegistrar[] = homeRoot ? [(r) => registerDiskUsageHandler(r, { home: homeRoot, onError, onClose: deps.onClose })] : [];
-  const settings: HandlerRegistrar = (r) => registerSettingsHandlers(r, { checkRoles: implementerChainCheck(r.services), ...(systemLocales ? { systemLocales } : {}) });
+  let boardEdited = (): void => undefined;
+  const settings: HandlerRegistrar = (r) => registerSettingsHandlers(r, { onBoardEdited: () => boardEdited(), checkRoles: implementerChainCheck(r.services), ...(systemLocales ? { systemLocales } : {}) });
   const diag: HandlerRegistrar = (r) => registerDiagnosticsHandlers(r, diagnostics ?? {});
   // Job nền F13 (T-13-01): topic `audit`, `audit.cancel`; tắt engine → job dở bị bỏ.
   const audit: HandlerRegistrar = (r) => {
@@ -163,6 +168,7 @@ export function handlerRegistrars(deps: RegistrarDeps): readonly HandlerRegistra
     roles,
     ...(deps.decisions ? [deps.decisions] : []),
     ...(deps.guardTest ? [deps.guardTest] : []),
+    ...(deps.stationKey ? [boardRegistrar(deps.stationKey, (f) => (boardEdited = f), deps.onClose)] : []),
     // audit đứng cuối (test audit-wiring lấy registrar cuối).
     audit,
   ];

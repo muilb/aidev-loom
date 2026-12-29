@@ -2,7 +2,7 @@
 // đọc `.aidev/` ở commit cấu hình qua cổng `ConfigGitPort` của `service-config` (engine-host ghép adapters/git + parse YAML).
 import type { ApiOutput, Project, ProjectSettingsPatch, TrustInfo } from '@aidev/contracts';
 import type { KernelRouter, KernelServices } from '@aidev/kernel';
-import { type CleanupPort, cleanupWorktrees, deleteRemoteBranches, remoteBranches } from './cleanup.ts';
+import { type CleanupPort, cleanupWorktrees, deleteRemoteBranches, remoteBranches } from '@aidev/service-project-cleanup';
 import { assertBaseBranch, listProjects, projectsHealth, removeProject, requireActive, updateProject } from './manage.ts';
 import { projectFail, registerProject } from './register.ts';
 import type { RepoInspector } from './repo-port.ts';
@@ -19,7 +19,7 @@ export { assertTrusted } from './trust-flow.ts';
 export { createProjectGate } from './gate.ts';
 export { grantWorkflowTrust, workflowFileTrust, workflowTrustGate, type WorkflowFileRead, type WorkflowFilesPort } from './workflow-trust.ts';
 export { createProjectReadScope, type ReadScopeDeps } from './read-scope.ts';
-export { type CleanupPort, type SessionWs, sessionWorkspaces } from './cleanup.ts';
+export { type CleanupPort, type SessionWs, sessionWorkspaces } from '@aidev/service-project-cleanup';
 export type { SelfTestPort } from './self-test.ts';
 export type { ProjectGateDeps } from './gate.ts';
 export type { BaseUnavailable, PinnedBase, WorkspacePrecheckPort } from './workspace-precheck.ts';

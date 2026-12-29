@@ -13,8 +13,8 @@ export const LOCALES = ['vi', 'ja'] as const;
 export const LocaleSchema = z.enum(LOCALES);
 export type Locale = z.infer<typeof LocaleSchema>;
 
-/** 7 màn của thanh icon (F16 R2). */
-export const SCREENS = ['sessions', 'workflows', 'projects', 'memory', 'audit', 'needs-you', 'settings'] as const;
+/** Các màn của thanh icon (F16 R2). `board`: Bảng việc (F17). */
+export const SCREENS = ['sessions', 'workflows', 'projects', 'memory', 'audit', 'board', 'needs-you', 'settings'] as const;
 export const ScreenSchema = z.enum(SCREENS);
 export type Screen = z.infer<typeof ScreenSchema>;
 
@@ -22,8 +22,8 @@ export type Screen = z.infer<typeof ScreenSchema>;
 export const PROJECT_TABS = ['overview', 'checks', 'workflows', 'memory', 'agent', 'security', 'team', 'large-repo'] as const;
 export const ProjectTabSchema = z.enum(PROJECT_TABS);
 
-/** Danh mục Settings (F12 §5). */
-export const SETTINGS_CATEGORIES = ['general', 'agent', 'jev', 'limits', 'security'] as const;
+/** Danh mục Settings (F12 §5). `station`: Trạm của bảng việc nhóm (F12 §4.6, F17). */
+export const SETTINGS_CATEGORIES = ['general', 'agent', 'jev', 'limits', 'security', 'station'] as const;
 export const SettingsCategorySchema = z.enum(SETTINGS_CATEGORIES);
 
 /** Giới hạn scheduler (02 §14.1, F12 R8). */
