@@ -8,7 +8,7 @@ import { canonicalPath } from '@aidev/adapter-process';
 import { worktreeGitDir, type CleanTreeRequest } from './clean.ts';
 import { WorkspaceError, assertFullSha, listAll, pinGit, type GitClient } from './git.ts';
 import { dirSize } from './dir-usage.ts';
-import { cannotReuse, clearCreating, foreignIn, markCreating, nestedRepoIn, readCreating, worktreeEntry, type HalfWorktree } from './half-worktree.ts';
+import { cannotReuse, clearCreating, foreignIn, hasBranch, isForgotten, markCreating, nestedRepoIn, readCreating, worktreeEntry, type HalfWorktree } from './half-worktree.ts';
 import { commitListing } from './head-diff.ts';
 import { blobSizes, entryAt, readBlobs } from './proven-objects.ts';
 import type { GitWorkspace } from './workspace.ts';
@@ -99,8 +99,8 @@ export async function createSessionWorktree(git: GitClient, ws: Workspace, req: 
   }
   const submodules = await hasSubmodulesAt(git, req.repo, req.startSha);
   await fs.mkdir(path.dirname(target), { recursive: true });
-  // Thư mục có sẵn đồ bên trong thì `addWorktree` sẽ từ chối; đồ đó không phải do lần tạo này nên không đánh dấu.
-  const fresh = await isAbsentOrEmpty(target);
+  // Thư mục có sẵn đồ, hay branch đã có, thì `addWorktree` sẽ từ chối; chúng không phải do lần tạo này nên không đánh dấu.
+  const fresh = (await isAbsentOrEmpty(target)) && !(await hasBranch(git, req.repo, req.branch));
   if (fresh) await markCreating({ repo: req.repo, path: target, sessionId: req.sessionId, branch: req.branch, startSha: req.startSha });
   const added = await ws.addWorktree({
     repo: req.repo,
@@ -111,8 +111,8 @@ export async function createSessionWorktree(git: GitClient, ws: Workspace, req: 
     ...(req.sparse !== undefined ? { sparse: req.sparse } : {}),
     ...(req.signal !== undefined ? { signal: req.signal } : {}),
   }).catch(async (e: unknown) => {
-    // Gỡ được hết phần dở thì bỏ dấu; chưa thì giữ để lần chạy lại gỡ nốt.
-    if (fresh && (await isAbsentOrEmpty(target))) await clearCreating(target);
+    // Gỡ được cả thư mục, bản ghi và branch thì bỏ dấu; chưa thì giữ để lần chạy lại gỡ nốt.
+    if (fresh && (await isAbsentOrEmpty(target)) && (await isForgotten(git, { repo: req.repo, path: target, branch: req.branch }))) await clearCreating(target);
     throw e;
   });
   const gitDir = await worktreeGitDir(git, req.repo, target, req.signal);

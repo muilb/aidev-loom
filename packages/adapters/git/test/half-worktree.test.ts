@@ -2,7 +2,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { createSessionWorktree, resumeSessionWorktree, sessionWorktreePath, type GitWorkspace } from '../src/index.ts';
+import { createGitWorkspace, createSessionWorktree, resumeSessionWorktree, sessionWorktreePath, type GitClient, type GitWorkspace } from '../src/index.ts';
 import { initRepo, makeKit, tmp, write } from './helpers.ts';
 
 const BRANCH = 'aidev/dev/1-the';
@@ -103,6 +103,40 @@ describe('worktree tạo dở lúc engine dừng (T-10-21)', { timeout: 120_000 
     const before = await sha();
     await expect(w.resume()).rejects.toThrow(/không nhận lại được/);
     expect(await sha()).toBe(before);
+  });
+
+  it.each<[string, string[]]>([
+    ['xoá branch', ['update-ref -d']],
+    ['gỡ bản ghi worktree', ['worktree remove', 'worktree prune']],
+  ])('tạo lỗi mà lệnh %s cũng lỗi → còn dấu, lần chạy lại gỡ nốt và tạo được', async (_name, broken) => {
+    const { git, repo, startSha, make, branches } = await setup();
+    const w = make('ses_loi');
+    const failing: GitClient = {
+      ...git,
+      run: async (cwd, args, opts) => {
+        const line = args.join(' ');
+        if (broken.some((b) => line.includes(b))) throw new Error('lệnh dọn lỗi');
+        const done = await git.run(cwd, args, opts);
+        if (line.includes('worktree add')) throw new Error('tạo lỗi');
+        return done;
+      },
+    };
+    await expect(w.create(createGitWorkspace({ git: failing }))).rejects.toThrow('tạo lỗi');
+    expect([fs.existsSync(w.dir), fs.existsSync(`${w.dir}.creating`)]).toEqual([false, true]);
+    expect(await w.resume()).toBeNull();
+    expect((await w.create()).headSha).toBe(startSha);
+    expect(await branches()).toBe(BRANCH);
+    expect(await git.out(repo, ['worktree', 'list', '--porcelain'])).not.toContain('prunable');
+  });
+
+  it('branch cùng tên có sẵn từ trước → tạo lỗi, không để dấu, lần chạy lại không xoá branch đó', async () => {
+    const { git, repo, startSha, make, branches } = await setup();
+    await git.run(repo, ['branch', BRANCH, startSha]);
+    const w = make('ses_san');
+    await expect(w.create()).rejects.toThrow(/already exists/);
+    expect(fs.existsSync(`${w.dir}.creating`)).toBe(false);
+    expect(await w.resume()).toBeNull();
+    expect(await branches()).toBe(BRANCH);
   });
 
   it('git tạo xong, engine dừng trước khi xoá dấu → nhận lại worktree và xoá dấu', async () => {

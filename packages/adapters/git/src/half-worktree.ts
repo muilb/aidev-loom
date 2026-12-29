@@ -67,6 +67,18 @@ const isAt = (worktree: string): ((e: WorktreeEntry) => boolean) => {
 export const worktreeEntry = async (git: GitClient, repo: string, worktree: string, signal?: AbortSignalLike): Promise<WorktreeEntry | undefined> =>
   (await worktreeEntries(git, repo, signal)).find(isAt(worktree));
 
+export const hasBranch = async (git: GitClient, repo: string, branch: string): Promise<boolean> =>
+  (await git.run(repo, ['rev-parse', '--verify', '-q', `refs/heads/${branch}`], { okCodes: [0, 1] })).exitCode === 0;
+
+/** Git không còn bản ghi worktree và branch của lần tạo đó. Không đọc được → `false`. */
+export async function isForgotten(git: GitClient, h: Pick<HalfWorktree, 'repo' | 'path' | 'branch'>): Promise<boolean> {
+  try {
+    return !(await hasBranch(git, h.repo, h.branch)) && (await worktreeEntry(git, h.repo, h.path)) === undefined;
+  } catch {
+    return false;
+  }
+}
+
 /** Bị dừng giữa chừng thì mỗi luồng ghi của git để lại nhiều nhất một file cụt. */
 const MAX_CUT_FILES = 64;
 const MAX_CUT_BYTES = 256 * 1024 * 1024;
@@ -139,10 +151,8 @@ export async function discardHalfWorktree(c: PushCtx, h: HalfWorktree, signal?: 
     await fs.promises.rm(h.path, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
     // Hai `--force`: git khoá bản ghi trong lúc tạo.
     if (entry) await c.write(h.repo, ['worktree', 'remove', '--force', '--force', entry.path]);
-    const ref = `refs/heads/${h.branch}`;
-    const has = await c.git.run(h.repo, ['rev-parse', '--verify', '-q', ref], { okCodes: [0, 1] });
     // Kèm sha: branch vừa có commit mới thì git từ chối xoá.
-    if (has.exitCode === 0) await c.write(h.repo, ['update-ref', '-d', ref, h.startSha]);
+    if (await hasBranch(c.git, h.repo, h.branch)) await c.write(h.repo, ['update-ref', '-d', `refs/heads/${h.branch}`, h.startSha]);
   });
 }
 
