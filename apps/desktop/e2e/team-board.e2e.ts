@@ -71,7 +71,7 @@ test('AC-17-20, AC-17-34, AC-17-35: nối trạm bằng mã mời, mở lại ap
 
     await test.step('AC-17-34: lưu giá trị của máy này', async () => {
       await win.getByLabel('Số việc cùng lúc').fill('2');
-      await win.getByRole('button', { name: 'Lưu', exact: true }).click();
+      await win.locator('form').filter({ has: win.getByLabel('Số việc cùng lúc') }).getByRole('button', { name: 'Lưu', exact: true }).click();
       await expect.poll(async () => (await call<{ board?: { maxSessions?: number } }>(win, 'settings.get', {})).board?.maxSessions).toBe(2);
     });
 
@@ -109,7 +109,7 @@ test('AC-17-20, AC-17-34, AC-17-35: nối trạm bằng mã mời, mở lại ap
       await expect(list).toContainText(REQUEST);
       await expect(list.getByRole('checkbox')).toBeChecked();
       await list.getByRole('button', { name: 'Nhận 1 việc' }).click();
-      await expect(column(win, 'Sẵn sàng')).toContainText('An đã nhận');
+      await expect(column(win, 'Sẵn sàng')).toContainText('phụ trách: An · đã nhận');
     });
 
     await app.close();
@@ -117,12 +117,12 @@ test('AC-17-20, AC-17-34, AC-17-35: nối trạm bằng mã mời, mở lại ap
 
     await test.step('AC-17-20, AC-17-34: mở lại app thì nối luôn, giá trị còn, khoá máy không hiện; thẻ đã nhận chưa tự chạy', async () => {
       await boardOf(win, projectId);
-      await expect(column(win, 'Sẵn sàng')).toContainText('An đã nhận');
+      await expect(column(win, 'Sẵn sàng')).toContainText('phụ trách: An · đã nhận');
       expect(await sessionIds(win, projectId)).toEqual([]);
       await win.getByRole('button', { name: 'Settings', exact: true }).click();
       await win.getByRole('button', { name: 'Trạm', exact: true }).click();
       await expect(win.getByRole('status').filter({ hasText: /^Đã nối$/ })).toBeVisible();
-      await expect(win.getByText(station.address, { exact: true })).toBeVisible();
+      await expect(win.getByRole('textbox', { name: 'Địa chỉ trạm' })).toHaveValue(station.address);
       await expect(win.getByLabel('Số việc cùng lúc')).toHaveValue('2');
       const shown = (await win.content()) + JSON.stringify(await call(win, 'settings.get', {}));
       expect(shown).not.toContain('aidst_');
