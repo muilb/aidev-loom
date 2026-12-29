@@ -63,8 +63,8 @@ const gh: NonNullable<EngineGit['gh']> = {
 
 /** Một lượt của agent: bước đang chạy, và đúng những gì engine đưa cho agent. */
 export interface Turn { step: string; prompt: string; cwd: string }
-/** `tools` phát trước `text`; `fail`: lượt hỏng với thông báo này. */
-export interface Answer { text?: string; tools?: AgentEvent[]; files?: Record<string, string>; fail?: string }
+/** `until`: lượt đứng chờ tới khi đúng; `tools` phát trước `text`; `tokens`: số token vào của lượt; `fail`: lượt hỏng với thông báo này. */
+export interface Answer { until?: () => boolean; text?: string; tools?: AgentEvent[]; files?: Record<string, string>; tokens?: number; fail?: string }
 
 export interface DeskOptions {
   /** Vắng: mọi lượt trả lời `xong`, và bước `code` sửa một file. */
@@ -124,13 +124,13 @@ export async function team() {
   return { station, a, desk, ready };
 }
 
-function events(input: AgentInput, { text = 'xong', tools = [], fail }: Answer): ReturnType<Script> {
+function events(input: AgentInput, { until, text = 'xong', tools = [], tokens = 10, fail }: Answer): ReturnType<Script> {
   if (fail !== undefined) return [{ kind: 'fail', message: fail }];
   const said: AgentEvent[] = [
-    ...tools, { type: 'text', text }, { type: 'usage', scope: 'call', input: 10, output: 5, cacheRead: 0, cacheWrite: 0 },
+    ...tools, { type: 'text', text }, { type: 'usage', scope: 'call', input: tokens, output: 5, cacheRead: 0, cacheWrite: 0 },
     { type: 'done', sdkSessionId: input.resumeSessionId ?? 'fake-session', finalText: text },
   ];
-  return said.map((event) => ({ kind: 'event', event }));
+  return [...(until ? [{ kind: 'until' as const, ready: until }] : []), ...said.map((event) => ({ kind: 'event' as const, event }))];
 }
 
 /** Việc một người làm trên bảng, ở máy của họ. */
