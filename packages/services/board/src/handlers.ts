@@ -42,7 +42,7 @@ export function registerBoardHandlers(router: KernelRouter, deps: BoardDeps): ()
     waiting: [],
   });
   const publishStatus = (): void => router.publish('board', [{ type: 'status', status: status() }]);
-  const publishChanged = (projectId: string): void => router.publish('board', [{ type: 'changed', projectId }]);
+  const publishChanged = (projectId: string, cardId: string | null): void => router.publish('board', [{ type: 'changed', projectId, cardId }]);
   const connection: Connection = createConnection({
     ...deps, now: () => services.now(), onChange: publishStatus, onDrop: () => mirror.pause(), onPolled: () => (mirror.resume(), outbox.wake(), void claims.recover()),
     async onRevoked() {
@@ -63,7 +63,7 @@ export function registerBoardHandlers(router: KernelRouter, deps: BoardDeps): ()
   const track = createTrack(services, links, outbox, publishChanged);
   const claims = createClaims(services, links, outbox, send, track.follow);
   const projects = createProjectLinks(services, deps, connection, send, cache);
-  const mirror = createMirror(cache, deps, connection, { now: () => services.now(), changed: (id) => (publishChanged(id), held.doubtful(id).forEach(track.recheck)) });
+  const mirror = createMirror(cache, deps, connection, { now: () => services.now(), changed: (id, cardId) => (publishChanged(id, cardId), held.doubtful(id).forEach(track.recheck)) });
   const accept = createAccept(services, deps, mirror);
   const view = createBoardView(services, deps, mirror, connection, accept, track);
   const self = createSelfWork(services, deps, links, mirror, send, claims, createStart(services, deps, { links, accept, outbox, claims, track }), track);
@@ -77,7 +77,7 @@ export function registerBoardHandlers(router: KernelRouter, deps: BoardDeps): ()
   router.handle('board.linkProject', async (input) => {
     await projects.link(input);
     mirror.close(input.projectId);
-    publishChanged(input.projectId);
+    publishChanged(input.projectId, null);
     return OK;
   });
   router.handle('board.get', ({ projectId }) => view.get(projectId));
@@ -85,7 +85,7 @@ export function registerBoardHandlers(router: KernelRouter, deps: BoardDeps): ()
   router.handle('board.acceptPreview', ({ projectId }) => accept.preview(projectId));
   router.handle('board.card.accept', async (input) => {
     const out = await accept.accept(input);
-    publishChanged(input.projectId);
+    publishChanged(input.projectId, null);
     return out;
   });
   handleEdits(router, createEdits(deps, send));

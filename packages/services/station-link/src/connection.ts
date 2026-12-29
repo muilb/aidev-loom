@@ -52,6 +52,8 @@ const targetOf = ({ address, cert }: BoardSettings) => (address && cert ? { id: 
 /** `onDrop`: client cũ vừa đóng, đừng dùng nữa. `onPolled`: vừa hỏi thăm trạm được. */
 type Hooks = { now(): number; onChange(): void; onRevoked(): Promise<void>; onDrop(): void; onPolled(): void };
 
+const badReply = (p: StationProblem): p is Extract<StationProblem, { kind: 'bad_reply' | 'too_large' }> => p.kind === 'bad_reply' || p.kind === 'too_large';
+
 /** Cài đặt trạm và khoá máy, chỉ đọc. */
 export interface LinkDeps {
   settings: { get(): BoardSettings };
@@ -94,9 +96,9 @@ export function createConnection(deps: LinkDeps & Hooks): Connection {
   }
 
   async function failed(p: StationProblem): Promise<void> {
-    // Một trả lời sai dạng không có nghĩa là mất nối: coi là mất nối thì app hỏi lại và tải lại cả bảng mãi.
-    if (p.kind === 'bad_reply' && state.connection === 'online') return;
-    if (p.kind === 'unreachable' || p.kind === 'bad_reply') return note({ connection: 'offline' });
+    // Một trả lời sai dạng hay quá dài không có nghĩa là mất nối: coi là mất nối thì app hỏi lại và tải lại cả bảng mãi.
+    if (badReply(p) && state.connection === 'online') return;
+    if (badReply(p) || p.kind === 'unreachable') return note({ connection: 'offline' });
     if (p.kind === 'cert_changed') return note({ connection: 'cert_changed' });
     if (p.kind === 'version') return note({ connection: 'version_mismatch', outdated: p.outdated, stationVersion: p.stationVersion });
     if (p.error.code === 'unauthorized') return note({ connection: 'revoked' });

@@ -1,6 +1,6 @@
 // Giữ bản sao bảng khớp với trạm (F17 R24, R32): tải trọn bảng rồi áp từng thay đổi trạm đẩy xuống. Mất mạng thì vẫn xem được
 // bản cuối. Chỉ theo dõi project mà màn hình đã mở.
-import { ApiFailure, type BoardSnapshot } from '@aidev/contracts';
+import { ApiFailure, type BoardSnapshot, type StationChange } from '@aidev/contracts';
 import { type Connection, listenChanges, type StationClient, StationFailure } from '@aidev/service-station-link';
 import type { BoardCache } from './cache.ts';
 import type { BoardDeps } from './ports.ts';
@@ -18,6 +18,8 @@ interface Watch {
 /** Tải hỏng vì chính bảng đó thì tải ngay lại cũng vậy, mà mỗi lần là cả bảng: chờ gấp đôi sau mỗi lần. */
 export const RELOAD_MS = { first: 60_000, max: 1_800_000 } as const;
 const badBoard = (err: unknown): boolean => !(err instanceof ApiFailure) || err.error.code === 'internal';
+
+const changedCard = (c: StationChange['change']): string | null => (c.type === 'card' ? c.card.id : c.type === 'comment' ? c.cardId : null);
 
 /** `board: null` = trạm không còn project này. */
 async function fetchBoard(client: StationClient, stationId: string): Promise<{ client: StationClient; board: BoardSnapshot | null }> {
@@ -50,7 +52,7 @@ function opener(load: (projectId: string, w: Watch) => Promise<void>, now: () =>
   };
 }
 
-export function createMirror(cache: BoardCache, deps: BoardDeps, connection: Connection, { now, changed }: { now(): number; changed(projectId: string): void }) {
+export function createMirror(cache: BoardCache, deps: BoardDeps, connection: Connection, { now, changed }: { now(): number; /** `cardId`: chỉ thẻ đó đổi; `null` = cả bảng. */ changed(projectId: string, cardId: string | null): void }) {
   const watches = new Map<string, Watch>();
 
   async function load(projectId: string, w: Watch): Promise<void> {
@@ -61,7 +63,7 @@ export function createMirror(cache: BoardCache, deps: BoardDeps, connection: Con
       cache.save(projectId, board);
       w.stop = listen(projectId, w, client, board);
     }
-    changed(projectId);
+    changed(projectId, null);
   }
 
   function listen(projectId: string, w: Watch, client: StationClient, from: BoardSnapshot): () => void {
@@ -69,7 +71,7 @@ export function createMirror(cache: BoardCache, deps: BoardDeps, connection: Con
       onOnline: () => (connection.view().connection === 'online' ? undefined : connection.check()),
       onChange(change) {
         cache.apply(projectId, w.stationId, change);
-        changed(projectId);
+        changed(projectId, changedCard(change.change));
       },
       onOffline: () => connection.check(),
       // Trạm đổi đợt dữ liệu (R32) cũng vào đây: hỏi trạm được thì `resume` tải lại cả bảng.
@@ -110,9 +112,13 @@ export function createMirror(cache: BoardCache, deps: BoardDeps, connection: Con
 
   return {
     close, board,
-    /** Đang nối được: mở lại các bảng đã ngừng nghe. */
+    syncedAt: cache.fetchedAt,
+    /** Vừa hỏi trạm được: mở lại các bảng đã ngừng nghe. */
     resume(): void {
-      for (const [projectId, w] of watches) if (!w.stop) openQuietly(projectId, w);
+      for (const [projectId, w] of watches) {
+        if (w.stop) cache.touch(projectId);
+        else openQuietly(projectId, w);
+      }
     },
     /** Kết nối cũ đã đóng: ngừng nghe, giữ danh sách để `resume` mở lại. */
     pause(): void {

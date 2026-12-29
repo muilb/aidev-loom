@@ -1,5 +1,6 @@
 // T-17-17: bản sao bảng để xem (F17 R24, R32).
 import { kernelEnv } from '@aidev/kernel/testing';
+import { MAX_REPLY } from '@aidev/service-station-link/testing';
 import { expect, it, vi } from 'vitest';
 import { createCache, SAVE_MS } from '../src/cache.ts';
 import { EPOCH, ID, JOINED, KEY, LOCAL, board, card, engine, station } from './setup.ts';
@@ -35,6 +36,8 @@ it('mở bảng → tải một lần rồi áp từng thay đổi trạm đẩy
   t.s.push({ seq: 9, change: { type: 'members', members: [{ id: ID, name: 'An', devices: [] }] } });
   t.s.push({ seq: 10, change: { type: 'comment', cardId: ID } });
   await vi.waitFor(() => expect(t.changed()).toBe(before + 5));
+  const cards = t.env.published.flatMap((p) => p.events as { type: string; cardId?: string | null }[]).filter((x) => x.type === 'changed').map((x) => x.cardId);
+  expect(cards.slice(-5)).toEqual([card(1).card.id, card(2).card.id, null, null, ID]);
   expect((await t.get()).board).toMatchObject({ seq: 10, sprints: [{ name: 'S1' }], members: [{ name: 'An' }] });
   expect([await t.titles(), t.loads()]).toEqual([['Sửa', 'Việc 2'], 1]);
 });
@@ -101,7 +104,7 @@ it('bỏ ghép → ngừng nghe và bỏ bản sao, kể cả khi đang tải d�
   await vi.waitFor(() => expect(t.s.streams.map((r) => r.destroyed)).toEqual([true, false]));
   await unlink();
   await vi.waitFor(() => expect(t.s.streams.map((r) => r.destroyed)).toEqual([true, true]));
-  expect(await t.get()).toEqual({ board: null, local: [] });
+  expect(await t.get()).toEqual({ board: null, local: [], syncedAt: null });
 });
 
 it('có bản sao thì hiện ngay rồi tải bản mới; trạm không còn project đó → bỏ bản sao', async () => {
@@ -134,7 +137,7 @@ it('thẻ có session trên máy này → lấy session của lần làm mới n
   expect(await t.env.callError('board.card', { projectId: LOCAL, cardId: ID })).toMatchObject({ code: 'not_found', reason: 'card_not_found' });
 });
 
-it('bảng trạm trả quá lớn hoặc sai dạng → báo lỗi, không hiện bảng trống; vẫn coi là đang nối, không tải lại liên tục', async () => {
+it('bảng trạm trả sai dạng → báo lỗi, không hiện bảng trống; vẫn coi là đang nối, không tải lại liên tục', async () => {
   const t = await setup({ ...board([]), epoch: 'hỏng' });
   await expect(t.get()).rejects.toMatchObject({ error: { reason: 'station_reply' } });
   await new Promise((ok) => setTimeout(ok, 100));
@@ -145,6 +148,12 @@ it('bảng trạm trả quá lớn hoặc sai dạng → báo lỗi, không hi�
   expect(t.loads()).toBe(1);
   t.env.setNow(1_700_000_060_000);
   expect(await t.titles()).toEqual(['Việc 1']);
+});
+
+it('bảng dài hơn mức app đọc → `board_too_large`; vẫn coi là đang nối', async () => {
+  const t = await setup({ ...board([]), epoch: ' '.repeat(MAX_REPLY) });
+  await expect(t.get()).rejects.toMatchObject({ error: { code: 'internal', reason: 'board_too_large' } });
+  expect((await t.env.call('board.status', {})).connection).toBe('online');
 });
 
 it('trạm đẩy nhiều thay đổi liền nhau → màn hình thấy ngay, đĩa chỉ ghi một lần; tắt app thì ghi nốt', async () => {
@@ -212,4 +221,28 @@ it('đang có bản sao mà bảng mới sai dạng → vẫn xem bản cũ, ch�
   t.s.streams.splice(0).forEach((r) => r.end());
   await vi.waitFor(() => expect(t.loads()).toBe(6), { timeout: 4000 });
   expect(await loadsAfter(60_000)).toBe(7);
+});
+
+it('giờ cập nhật theo từng bảng: đang nghe mà hỏi trạm được thì vẫn mới; mất mạng thì đứng lại; chưa ghép thì null', async () => {
+  const s = await station();
+  s.board = board([]);
+  const env = kernelEnv();
+  const e = engine({ address: s.address, cert: s.cert, joined: JOINED }, KEY, env, { get: (id) => ({ remote: null, linkedId: id === EPOCH ? null : ID }) });
+  await e.until('online');
+  const at = async (projectId: string) => (await env.call('board.get', { projectId })).syncedAt;
+  const stored = () => env.db.prepare('SELECT fetched_at AS at FROM board_cache WHERE project_id = ?').get<{ at: number }>(LOCAL)?.at;
+  const [T, listening] = [1_700_000_000_000, (n: number) => vi.waitFor(() => expect(s.streams).toHaveLength(n), { timeout: 4000 })];
+  expect([await at(LOCAL), await at(EPOCH)]).toEqual([T, null]);
+  await listening(1);
+  await vi.waitFor(() => expect(stored()).toBe(T), { timeout: 2000 });
+  env.setNow(T + 5000);
+  expect([await at(ID), await at(LOCAL)]).toEqual([T + 5000, T]);
+  await listening(2);
+  // Luồng của bảng kia đóng → app hỏi lại trạm; bảng này vẫn đang nghe.
+  s.streams[1]?.end();
+  await vi.waitFor(async () => expect([await at(LOCAL), stored()]).toEqual([T + 5000, T + 5000]), { timeout: 4000 });
+  await s.close();
+  await e.until('offline');
+  env.setNow(T + 9000);
+  expect(await at(LOCAL)).toBe(T + 5000);
 });

@@ -59,6 +59,8 @@ it('chưa tham gia trạm, hoặc trạm từ chối tạo → báo đúng lý d
   const t = await setup();
   t.s.refuse = 'project_exists';
   expect(await reason(t.e, 'board.linkProject', { projectId: LOCAL, target: { newKey: 'WS', name: 'web' } })).toBe('project_exists');
+  t.s.refuse = 'limit_reached';
+  expect(await reason(t.e, 'board.linkProject', { projectId: LOCAL, target: { newKey: 'WS', name: 'web' } })).toBe('limit_reached');
   expect(t.linked()).toBeNull();
 });
 
