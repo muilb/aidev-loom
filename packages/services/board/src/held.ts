@@ -1,7 +1,6 @@
 // So các lần giữ thẻ của máy này với bản sao bảng (F17 R26, R27), không tải thêm gì.
+import type { ClaimLink, Links, LostBy } from '@aidev/service-board-claims';
 import type { BoardCache } from './cache.ts';
-import type { ClaimLink, Links } from './links.ts';
-import type { LostBy } from './outbox.ts';
 import type { BoardDeps } from './ports.ts';
 
 export function createHeld(deps: BoardDeps, cache: BoardCache, links: Links) {

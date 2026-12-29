@@ -574,9 +574,24 @@ importers:
       '@aidev/kernel':
         specifier: workspace:*
         version: link:../../kernel
+      '@aidev/service-board-claims':
+        specifier: workspace:*
+        version: link:../board-claims
       '@aidev/service-board-take':
         specifier: workspace:*
         version: link:../board-take
+      '@aidev/service-station-link':
+        specifier: workspace:*
+        version: link:../station-link
+
+  packages/services/board-claims:
+    dependencies:
+      '@aidev/contracts':
+        specifier: workspace:*
+        version: link:../../contracts
+      '@aidev/kernel':
+        specifier: workspace:*
+        version: link:../../kernel
       '@aidev/service-station-link':
         specifier: workspace:*
         version: link:../station-link

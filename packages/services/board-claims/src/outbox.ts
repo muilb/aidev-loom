@@ -4,7 +4,7 @@ import { ApiFailure, type StationCommandInput } from '@aidev/contracts';
 import { newId } from '@aidev/kernel';
 import { disconnected, outgoing, type OutgoingCommand, RETRY_MS, storedCommand, storedName, undelivered } from '@aidev/service-station-link';
 import type { ClaimLink, Links } from './links.ts';
-import type { BoardServices } from './ports.ts';
+import type { ClaimServices } from './ports.ts';
 
 /** Mỗi thẻ báo tiến độ tối đa một lần trong chừng này (R18). */
 export const PROGRESS_MS = 5000;
@@ -36,7 +36,7 @@ const isProgress = (body: string): boolean => storedName(body) === 'card.progres
 const tokenOf = (body: string): string => (JSON.parse(body) as { input: { claimToken: string } }).input.claimToken;
 const ROW = 'seq, command_id AS commandId, card_id AS cardId, body_json AS body, tries';
 
-function createQueue({ db, now }: Pick<BoardServices, 'db' | 'now'>) {
+function createQueue({ db, now }: Pick<ClaimServices, 'db' | 'now'>) {
   const count = (): number => db.prepare('SELECT count(*) AS n FROM board_outbox').get<{ n: number }>()?.n ?? 0;
   let told = count();
   return {
@@ -62,7 +62,7 @@ function createQueue({ db, now }: Pick<BoardServices, 'db' | 'now'>) {
   };
 }
 
-export function createOutbox(services: Pick<BoardServices, 'db' | 'now'>, links: Links, hooks: Hooks) {
+export function createOutbox(services: Pick<ClaimServices, 'db' | 'now'>, links: Links, hooks: Hooks) {
   const queue = createQueue(services);
   /** Thẻ → lúc sớm nhất được gửi tin kế tiếp. */
   const progressAt = new Map<string, number>();

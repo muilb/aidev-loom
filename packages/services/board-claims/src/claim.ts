@@ -4,10 +4,9 @@ import { createHash } from 'node:crypto';
 import type { ApiInput } from '@aidev/contracts';
 import { newId, sessionsSince } from '@aidev/kernel';
 import { undelivered } from '@aidev/service-station-link';
-import { claimed, type Send } from './edits.ts';
 import { IS_CLAIM, type Links } from './links.ts';
 import type { Outbox } from './outbox.ts';
-import type { BoardServices } from './ports.ts';
+import type { AskStation, ClaimServices } from './ports.ts';
 
 /** Không thẻ nào có số bản này: lệnh cũ chưa tới trạm thì trạm từ chối, không giữ thẻ mới. */
 const NO_REV = Number.MAX_SAFE_INTEGER;
@@ -29,7 +28,7 @@ interface Asked {
 const markOf = (request: string): string => createHash('sha256').update(request).digest('hex');
 
 /** Lần xin chưa xong là dòng `board_link` có `asking_mark`, khoá theo mã lệnh; dòng này luôn đã đóng nên không phải một lần giữ. */
-export function createClaims({ db, events, now }: BoardServices, links: Links, outbox: Outbox, send: Send, follow: (sessionId: string) => void) {
+export function createClaims({ db, events, now }: Omit<ClaimServices, 'bus'>, links: Links, outbox: Outbox, askStation: AskStation, follow: (sessionId: string) => void) {
   /** Lần xin mà app đang chạy tự lo; `recover` không đụng tới. */
   const active = new Set<string>();
   const unfinished = (): Asked[] =>
@@ -50,7 +49,7 @@ export function createClaims({ db, events, now }: BoardServices, links: Links, o
     const { id, cardId } = asked;
     active.add(id);
     try {
-      return claimed(await send('card.claim', { cardId, expectedRev }, id));
+      return await askStation({ cardId, expectedRev }, id);
     } catch (err) {
       if (undelivered(err)) active.delete(id);
       else settle(asked);

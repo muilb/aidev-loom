@@ -1,7 +1,7 @@
 // Lần giữ thẻ của máy này ở `board_link` (F17 §6, INV-24), khoá theo mã giữ trạm cấp. Mỗi thẻ tối đa một dòng còn mở; dòng đã đóng giữ
 // lại để lần sửa sau tìm được session trước (R23).
 import type { DomainEventPayloads } from '@aidev/contracts';
-import type { BoardServices } from './ports.ts';
+import type { ClaimServices, Returned } from './ports.ts';
 
 /** Dòng là một lần giữ, không phải lần xin giữ chưa rõ kết quả (`claim.ts`). */
 export const IS_CLAIM = '(asking_mark IS NULL)';
@@ -15,12 +15,10 @@ export interface ClaimLink {
 type ReleaseCause = DomainEventPayloads['board_card_released']['cause'];
 const FIELDS = 'claim_token AS token, project_id AS projectId, card_id AS cardId, session_id AS sessionId';
 
-export function createLinks({ db, events, now }: Omit<BoardServices, 'bus'>) {
-  /** Có người trả lại thẻ thì lần nhận hết hiệu lực (R11): máy chỉ chạy tiếp khi người phụ trách nhận lại. */
-  const forget = (cardId: string): boolean => db.prepare('DELETE FROM board_accept WHERE card_id = ?').run(cardId).changes > 0;
+export function createLinks({ db, events, now }: Omit<ClaimServices, 'bus'>, returned: Returned) {
   const close = (token: string): void => void db.prepare('UPDATE board_link SET closed_at = ? WHERE claim_token = ? AND closed_at IS NULL').run(now(), token);
   return {
-    close, forget,
+    close,
     /** Lần giữ còn mở của một thẻ. */
     ofCard: (cardId: string): ClaimLink | undefined =>
       db.prepare(`SELECT ${FIELDS} FROM board_link WHERE card_id = ? AND closed_at IS NULL`).get<ClaimLink>(cardId),
@@ -44,7 +42,7 @@ export function createLinks({ db, events, now }: Omit<BoardServices, 'bus'>) {
       events.transact((emit) => {
         close(token);
         // App tự trả vì không tạo được session thì lần nhận vẫn còn (R15).
-        if (cause !== 'session_not_created') forget(cardId);
+        if (cause !== 'session_not_created') returned(cardId);
         emit({ type: 'board_card_released', actor: cause === 'user' ? 'user' : 'system', payload: { projectId, cardId, sessionId, cause } });
       });
     },
