@@ -44,7 +44,11 @@ describe('màn Bảng việc', () => {
     expect(engine.calls.filter((c) => c.name === 'board.get').map((c) => c.input)).toEqual([{ projectId: WEB }]);
     await user.selectOptions(screen.getByRole('combobox', { name: 'Project của màn này' }), API);
     expect(await screen.findByText('Project này chưa ghép với project nào trên trạm.')).toBeTruthy();
-    expect(within(screen.getByRole('contentinfo')).getByRole('button', { name: /^web-shop · / })).toBeTruthy();
+    // Thanh trạng thái theo bảng đang xem; sang màn khác thì lại là project đang chọn.
+    const bar = within(screen.getByRole('contentinfo'));
+    expect(bar.getByRole('button', { name: /^api · / })).toBeTruthy();
+    await user.click(screen.getByRole('button', { name: 'Memory' }));
+    expect(bar.getByRole('button', { name: /^web-shop · / })).toBeTruthy();
   });
 
   it.each([
