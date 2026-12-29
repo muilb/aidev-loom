@@ -15,25 +15,29 @@ export function useMoves(projectId: string, board: BoardSnapshot) {
   const [notice, setNotice] = useState<{ text: string; error: boolean } | null>(null);
   const [cancelling, setCancelling] = useState<BoardCard | null>(null);
   const root = useRef<HTMLDivElement>(null);
-  const refocus = useRef<string | null>(null);
+  const refocus = useRef<{ id: string; near: string | undefined } | null>(null);
   const code = (row: BoardCard) => `${board.project.key}-${row.card.number}`;
   const hasOpenSprint = board.sprints.some((s) => s.state === 'open');
 
-  // Thẻ sang cột khác là phần tử mới nên focus rơi về `body`; đưa về nút của thẻ, thẻ đã huỷ thì về bảng (NFR-09).
+  // Thẻ sang cột khác là phần tử mới nên focus rơi về `body`; đưa về nút của thẻ. Thẻ đã huỷ hoặc bị bộ lọc ẩn thì về thẻ bên cạnh,
+  // rồi thẻ đầu bảng, rồi nút "Thêm việc": luôn là chỗ thấy được (NFR-09).
   useEffect(() => {
-    const id = refocus.current;
-    if (id === null) return;
+    const to = refocus.current;
+    if (to === null) return;
     refocus.current = null;
     if (document.activeElement !== document.body) return;
-    (root.current?.querySelector<HTMLElement>(`[data-card="${id}"] button`) ?? root.current)?.focus();
+    const find = (card: string) => root.current?.querySelector<HTMLElement>(`${card} button`);
+    (find(`[data-card="${to.id}"]`) ?? find(`[data-card="${to.near}"]`) ?? find('[data-card]') ?? document.querySelector<HTMLElement>('.bd-add'))?.focus();
   }, [board]);
 
   const send = (row: BoardCard, input: ApiInput<'board.card.move'>, done: string) => {
     if (mutation.isPending) return;
     setNotice(null);
+    const li = root.current?.querySelector(`[data-card="${row.card.id}"]`);
+    const near = ((li?.nextElementSibling ?? li?.previousElementSibling) as HTMLElement | null | undefined)?.dataset.card;
     mutation.mutate(input, {
       onSuccess: () => {
-        refocus.current = row.card.id;
+        refocus.current = { id: row.card.id, near };
         setNotice({ text: done, error: false });
       },
       onError: (e) => {
