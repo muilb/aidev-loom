@@ -21,6 +21,8 @@ export const withAgent = it.skipIf(process.platform !== 'win32');
 const STOPPED = new Set(['succeeded', 'failed', 'cancelled']);
 /** Đủ cho một phiên `implement` trên máy chậm. */
 export const SLOW = 120_000;
+/** Mỗi thẻ chỉ báo tiến độ 5 giây một lần (R18), nên tin có thể tới trễ chừng đó. */
+export const NEWS = { timeout: 20_000 };
 
 const git = (cwd: string, ...args: string[]): string =>
   execFileSync('git', ['-c', 'user.name=T', '-c', 'user.email=t@example.invalid', '-c', 'commit.gpgsign=false', '-c', 'core.autocrlf=false', ...args], { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
@@ -42,11 +44,12 @@ function makeRepo(files: Record<string, string>): string {
   return repo;
 }
 
+export const PR_URL = 'https://git.example.test/nhom/web/pull/1';
 /** `gh` giả: đã đăng nhập, tạo PR thì trả một địa chỉ. */
 const gh: NonNullable<EngineGit['gh']> = {
   run: (_cwd, args) => Promise.resolve({
     outcome: 'exited', exitCode: 0, stderr: '', truncated: false, durationMs: 1, treeKill: 'job-object',
-    stdout: args[0] === 'api' ? 'dev-a\n' : args[0] === 'pr' && args[1] === 'create' ? 'https://git.example.test/nhom/web/pull/1\n' : '',
+    stdout: args[0] === 'api' ? 'dev-a\n' : args[0] === 'pr' && args[1] === 'create' ? `${PR_URL}\n` : '',
   }),
 };
 
@@ -138,7 +141,7 @@ function seat(app: App, projectId: string) {
   return {
     app, projectId, card, rev, run, stopsAt, turns: [] as Turn[],
     refused: (name: string, input: object) => app.refused('command', `board.${name}`, { projectId, ...input }),
-    sees: (cardId: string, expected: object) => expect.poll(async () => (await card(cardId))?.card).toMatchObject(expected),
+    sees: (cardId: string, expected: object) => expect.poll(async () => (await card(cardId))?.card, NEWS).toMatchObject(expected),
     accepted: async (cardId: string) => (await board()).local.find((l) => l.cardId === cardId)?.accept,
     sessions: () => app.engine().services.db.prepare('SELECT count(*) AS n FROM sessions').get<{ n: number }>()?.n,
     /** Mở màn nhận rồi nhận đúng những gì đã hiện; trả các mục đã hiện. */
@@ -156,6 +159,12 @@ function seat(app: App, projectId: string) {
         expect([await stopsAt(sessionId), app.errors.map(String)]).toEqual([step, []]);
         await app.command('approval.decide', { approvalId: pending(sessionId)?.id, decision: 'approve' });
       }
+      return stopsAt(sessionId);
+    },
+    /** Từ chối ở bước duyệt đang chờ, rồi trả trạng thái cuối. */
+    async reject(sessionId: string, comment: string): Promise<string> {
+      await stopsAt(sessionId);
+      await app.command('approval.decide', { approvalId: pending(sessionId)?.id, decision: 'reject', comment });
       return stopsAt(sessionId);
     },
   };

@@ -3,7 +3,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { expect } from 'vitest';
-import { SLOW, stationBytes, team, withAgent } from './agents.ts';
+import { NEWS, PR_URL, SLOW, stationBytes, team, withAgent } from './agents.ts';
 
 /** Ghép lúc chạy, để mã nguồn không có chuỗi nào giống khoá thật. */
 const KEYS = [
@@ -25,6 +25,7 @@ withAgent('AC-17-14: khoá mẫu trong tiêu đề, yêu cầu, điều kiện x
   expect(await b.stopsAt(sessionId)).toBe('failed');
   // Lỗi có ở máy chạy agent, nên ca này thật sự có khoá để lọt.
   expect(b.turns.length).toBeGreaterThan(0);
+  await expect.poll(async () => (await a.card(id))?.card.blocked, NEWS).not.toBeNull();
   await a.run('sprint.close', {
     sprintId: sprint?.id, toBacklog: [], toNext: [id], next: { name: 'Sprint 2', goal: `MOC-SPRINT ${inSprint}`, startsOn: '2026-01-19', endsOn: '2026-01-30' },
   });
@@ -52,6 +53,8 @@ withAgent('AC-17-15: chạy một thẻ tới lúc có PR rồi quét trạm →
   await b.accept();
   const sessionId = await b.start(id);
   expect(await b.approve(sessionId, 'approve')).toBe('succeeded');
+  // Kết quả đã tới trạm rồi mới quét.
+  await b.sees(id, { state: 'review', prUrl: PR_URL });
   const { ws } = b.app.engine().services.db.prepare('SELECT workspace_json AS ws FROM sessions WHERE id = ?').get<{ ws: string }>(sessionId) ?? { ws: '{}' };
   const worktree = (JSON.parse(ws) as { path: string }).path;
   expect(fs.readFileSync(path.join(worktree, 'nut.ts'), 'utf8')).toContain('MOC-THAY-DOI');

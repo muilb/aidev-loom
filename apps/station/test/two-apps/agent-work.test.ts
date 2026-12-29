@@ -1,9 +1,9 @@
 // T-17-32: mức 0 với trạm thật và agent giả (F17 R7, R10, R11, R15, R16; INV-22, INV-24): nhận, bấm "Bắt đầu", duyệt; nội dung đổi sau khi
-// nhận; hai máy cùng xin một thẻ. Phần PR và "Chờ review" (AC-17-27) đợi T-17-30.
+// nhận; hai máy cùng xin một thẻ; việc lỗi hoặc bị từ chối (R20).
 import { expect } from 'vitest';
-import { SLOW, team, withAgent } from './agents.ts';
+import { PR_URL, SLOW, stationBytes, team, withAgent } from './agents.ts';
 
-withAgent('AC-17-03, AC-17-22: đã nhận thì chưa chạy, kể cả mở lại app; bấm "Bắt đầu" → agent nhận đúng chữ đã hiện, chạy tới hết qua hai lần duyệt', async () => {
+withAgent('AC-17-03, AC-17-22: đã nhận thì chưa chạy, kể cả mở lại app; bấm "Bắt đầu" → agent nhận đúng chữ đã hiện, qua hai lần duyệt thì có PR và thẻ sang "Chờ review"', async () => {
   const { station, a, desk, ready } = await team();
   const b = await desk();
   const id = await ready([b], { size: 'M' });
@@ -20,6 +20,7 @@ withAgent('AC-17-03, AC-17-22: đã nhận thì chưa chạy, kể cả mở l�
   await a.sees(id, { state: 'doing' });
   expect((await a.card(id))?.claim).toMatchObject({ memberId: (await a.card(id))?.card.assigneeId });
   expect(await b.approve(sessionId, 'approve-plan', 'approve')).toBe('succeeded');
+  await a.sees(id, { state: 'review', prUrl: PR_URL, blocked: null });
   expect(shown?.agentRequest).toContain('Thêm nút xuất');
   expect(b.turns.map((t) => [t.step, t.prompt.includes(shown?.agentRequest ?? '?')])).toEqual([['plan', true], ['code', true]]);
   expect(b.sessions()).toBe(1);
@@ -64,6 +65,31 @@ withAgent('AC-17-04: hai máy của Bình cùng bấm "Bắt đầu" → một m
   expect(desks.map((d) => d.sessions())).toEqual(won === 0 ? [1, 0] : [0, 1]);
   await a.sees(id, { state: 'doing' });
   expect(station.db().prepare("SELECT count(*) AS n FROM changes WHERE card_id = ? AND action = 'card.claim'").get(id)).toEqual({ n: 1 });
+}, SLOW);
+
+withAgent.each([
+  ['agent lỗi', () => ({ fail: 'MOC-CHI-TIET-LOI' }), 'internal_error'], ['Bình từ chối ở bước duyệt', () => ({}), 'approval_rejected'],
+] as const)('AC-17-27: %s → thẻ ở lại "Đang làm" với cờ "bị chặn" cho cả nhóm, không session mới, kể cả sau khi mở lại app', async (_, agent, reason) => {
+  const { station, a, desk, ready } = await team();
+  const b = await desk({ agent });
+  const id = await ready([b]);
+  await b.accept();
+  const sessionId = await b.start(id);
+  if (reason === 'approval_rejected') await b.reject(sessionId, 'MOC-GHI-CHU-DUYET');
+  expect(await b.stopsAt(sessionId)).toBe('failed');
+  await a.sees(id, { state: 'doing', blocked: { reason }, prUrl: null });
+  expect((await a.card(id))?.claim).not.toBeNull();
+
+  const turns = b.turns.length;
+  b.app.restart();
+  await b.app.untilConnection('online');
+  // Thêm một việc mới tới máy này sau khi nối lại: máy đã có dịp tự chạy thêm, nếu có làm vậy.
+  await ready([b], { title: 'Việc sau' });
+  expect([b.sessions(), b.turns.length]).toEqual([1, turns]);
+  await a.sees(id, { state: 'doing', blocked: { reason } });
+  // Nhóm chỉ thấy mã lý do; chi tiết ở lại máy này (R30).
+  await station.stop();
+  expect(stationBytes(station).includes('MOC-')).toBe(false);
 }, SLOW);
 
 withAgent('R15: giữ được thẻ nhưng không tạo được session → thẻ về "Sẵn sàng" kèm lý do cho cả nhóm, không còn ai giữ', async () => {
