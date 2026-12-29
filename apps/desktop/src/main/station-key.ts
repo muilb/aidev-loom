@@ -64,7 +64,8 @@ export async function openStationKey({ home, cipher, log }: { home: string; ciph
     current: () => key,
     save(next) {
       const run = queue.then(() => write(next));
-      queue = run.then((r) => log(next === null ? 'station-key:clear' : 'station-key:save', r));
+      // Ghi log hỏng không được làm hỏng các lần cất sau.
+      queue = run.then((r) => log(next === null ? 'station-key:clear' : 'station-key:save', r)).catch(() => undefined);
       return run;
     },
   };

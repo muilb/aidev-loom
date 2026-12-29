@@ -258,6 +258,8 @@ export interface SettingsHandlerOptions extends SettingsStoreOptions {
    * của service-agents (package này không biết provider); vắng = không kiểm, resolve vẫn loại provider không hợp vai trò.
    */
   checkRoles?: ((roles: NonNullable<NonNullable<SettingsPatch['agents']>['roles']>, field: string) => Promise<void>) | undefined;
+  /** Gọi sau khi `settings.update` đã ghi nhóm `board` (F17: đổi địa chỉ trạm thì hỏi lại trạm ngay). */
+  onBoardEdited?: (() => void) | undefined;
 }
 
 /** Đăng ký `settings.get` / `settings.update` (README §5). */
@@ -266,6 +268,8 @@ export function registerSettingsHandlers(router: KernelRouter, opts: SettingsHan
   router.handle('settings.get', () => settingsView(store.get()));
   router.handle('settings.update', async (patch) => {
     if (patch.agents?.roles) await opts.checkRoles?.(patch.agents.roles, 'agents.roles');
-    return store.update(patch);
+    const after = store.update(patch);
+    if (patch.board) opts.onBoardEdited?.();
+    return after;
   });
 }
