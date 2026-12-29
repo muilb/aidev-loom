@@ -1,7 +1,7 @@
 // Một thẻ trên bảng (F17 §5): số việc, tiêu đề, cỡ, người phụ trách, tiến độ. Tiêu đề do thành viên khác viết nên hiện như văn
 // bản, ký tự vô hình hiện ra. Trạng thái luôn có chữ, không chỉ dựa vào màu (NFR-09).
 import type { ApiOutput, BoardCard } from '@aidev/contracts';
-import type { ReactNode } from 'react';
+import type { DragEvent, ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { visibleName } from '../sessions/common/visibleText.ts';
 
@@ -13,9 +13,11 @@ export interface CardTileProps {
   assignee: string | null;
   local: CardLocal | undefined;
   menu: ReactNode;
+  /** Vắng = không kéo được (đang mất kết nối). */
+  drag?: { onDragStart(e: DragEvent): void; onDragEnd(): void; onDrop(e: DragEvent): void };
 }
 
-export function CardTile({ row: { card, claim }, code, assignee, local, menu }: CardTileProps) {
+export function CardTile({ row: { card, claim }, code, assignee, local, menu, drag }: CardTileProps) {
   const { t } = useTranslation('f17');
   const accept = card.state === 'ready' && card.mode === 'agent' ? local?.accept : undefined;
   const facts = [
@@ -26,7 +28,7 @@ export function CardTile({ row: { card, claim }, code, assignee, local, menu }: 
     card.prUrl !== null && 'PR',
   ].filter(Boolean);
   return (
-    <li className="sh-card bd-card" data-card={card.id}>
+    <li className="sh-card bd-card" data-card={card.id} draggable={drag !== undefined} {...drag}>
       <div className="bd-card-head">
         <span className="sh-hint">{code}</span>
         {menu}

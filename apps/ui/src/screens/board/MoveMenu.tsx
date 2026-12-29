@@ -1,4 +1,4 @@
-// Menu "Chuyển sang" của một thẻ (F17 §5, NFR-09): dùng được bằng bàn phím.
+// Menu "Chuyển sang" của một thẻ (F17 §5, NFR-09): mọi việc kéo thả làm được đều có ở đây, dùng bằng bàn phím.
 import type { Card } from '@aidev/contracts';
 import { DropdownMenu } from 'radix-ui';
 import { useTranslation } from 'react-i18next';
@@ -10,11 +10,14 @@ export interface MoveMenuProps {
   /** Số việc, ví dụ `WS-12`. */
   code: string;
   hasOpenSprint: boolean;
+  /** `undefined` = đã ở đầu hoặc cuối cột. */
+  steps: { up: string | null | undefined; down: string | null | undefined };
   disabled: boolean;
   onMove(to: MoveTarget): void;
+  onReorder(afterId: string | null): void;
 }
 
-export function MoveMenu({ card, code, hasOpenSprint, disabled, onMove }: MoveMenuProps) {
+export function MoveMenu({ card, code, hasOpenSprint, steps, disabled, onMove, onReorder }: MoveMenuProps) {
   const { t } = useTranslation('f17');
   const gapsText = useGapsText();
   return (
@@ -33,6 +36,16 @@ export function MoveMenu({ card, code, hasOpenSprint, disabled, onMove }: MoveMe
               {!result.ok && <div className="sh-hint">{gapsText(code, result.gaps)}</div>}
             </DropdownMenu.Item>
           ))}
+          {(['up', 'down'] as const).map((step) => {
+            const afterId = steps[step];
+            return (
+              afterId !== undefined && (
+                <DropdownMenu.Item key={step} onSelect={() => onReorder(afterId)}>
+                  {t(`move.${step}`)}
+                </DropdownMenu.Item>
+              )
+            );
+          })}
         </DropdownMenu.Content>
       </DropdownMenu.Portal>
     </DropdownMenu.Root>

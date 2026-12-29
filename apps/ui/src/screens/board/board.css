@@ -41,6 +41,10 @@
   overflow-wrap: anywhere;
 }
 
+.bd-card[draggable='true'] {
+  cursor: grab;
+}
+
 .bd-card-head {
   display: flex;
   align-items: center;
