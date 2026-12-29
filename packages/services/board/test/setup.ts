@@ -28,8 +28,11 @@ export async function station(cert?: TestCert, port?: number) {
 
 export function engine(saved: Partial<BoardSettings> = {}, key: string | null = null, env: KernelEnv = kernelEnv(), projects: BoardDeps['projects'] = { get: () => undefined }) {
   let settings = { ...DEFAULT_BOARD_SETTINGS, ...saved };
+  let edited = (): void => undefined;
+  const write = (p: Partial<BoardSettings>): void => void (settings = { ...settings, ...p });
   const keys = {
     current: () => key,
+    check: (): Promise<StationKeyOutcome> => Promise.resolve({ ok: true }),
     save: (k: string): Promise<StationKeyOutcome> => Promise.resolve(((key = k), { ok: true })),
     clear: (): Promise<StationKeyOutcome> => Promise.resolve(((key = null), { ok: true })),
   };
@@ -38,10 +41,11 @@ export function engine(saved: Partial<BoardSettings> = {}, key: string | null = 
     CREATE TABLE board_outbox (seq INTEGER PRIMARY KEY, command_id TEXT, card_id TEXT, body_json TEXT, created_at INTEGER);
     INSERT INTO board_outbox (command_id, card_id, body_json, created_at) VALUES ('c', '${ID}', '{}', 1)`);
   cleanups.push(() => env.close(), registerBoardHandlers(env.router, {
-    key: keys, projects, settings: { get: () => settings, write: (p) => void (settings = { ...settings, ...p }) },
+    key: keys, projects, settings: { get: () => settings, write, onEdited: (f) => void (edited = f) },
   }));
+  const edit = (p: Partial<BoardSettings>): void => (write(p), edited());
   const until = (connection: string) => vi.waitFor(async () => expect((await env.call('board.status', {})).connection).toBe(connection));
   const changes = () => env.events.map((e) => [(e.payload as { change: string }).change, e.actor]);
-  return { env, keys, until, changes, settings: () => settings };
+  return { env, keys, until, changes, edit, settings: () => settings };
 }
 export const reason = async (e: ReturnType<typeof engine>, ...call: Parameters<KernelEnv['callError']>) => (await e.env.callError(...call)).reason;

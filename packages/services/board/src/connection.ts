@@ -18,6 +18,8 @@ export interface Connection {
   use<T>(call: (c: StationClient) => Promise<T>): Promise<T>;
   /** Cài đặt hoặc khoá vừa đổi: đóng kết nối cũ, hỏi lại trạm ngay nếu còn tham gia. */
   restart(): void;
+  /** Địa chỉ hay chứng chỉ có thể vừa đổi: đổi thật thì như `restart`. */
+  refresh(): void;
   close(): void;
 }
 
@@ -101,8 +103,11 @@ export function createConnection(deps: BoardDeps & { now(): number; onChange(): 
 
   const poll = polling(async () => {
     if (!usable() || !target()) return null;
-    return use((c) => c.projects()).then(() => true, () => false);
+    // `revoked`: hỏi nữa cũng vậy, chờ người dùng nối lại.
+    return use((c) => c.projects()).then(() => true, () => (state.connection === 'revoked' ? null : false));
   });
+
+  const restart = (): void => (drop(), poll.now());
 
   return {
     client, use,
@@ -111,13 +116,8 @@ export function createConnection(deps: BoardDeps & { now(): number; onChange(): 
       if (deps.key.current() === null) return { ...state, connection: 'revoked' };
       return open?.id === target()?.id ? state : CONNECTING;
     },
-    restart() {
-      drop();
-      poll.now();
-    },
-    close() {
-      drop();
-      poll.stop();
-    },
+    restart,
+    refresh: () => (open?.id === target()?.id ? undefined : restart()),
+    close: () => (drop(), poll.stop()),
   };
 }
