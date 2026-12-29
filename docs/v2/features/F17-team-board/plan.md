@@ -1,7 +1,7 @@
 # F17 — Bảng việc nhóm: plan Phase 3 (draft, chờ Owner duyệt)
 
 Liên quan: [spec F17](spec.md), [ADR-019](../../../adr/ADR-019-team-board-station.md), [tasks](tasks.md). Chạm `contracts`, lõi, package dịch vụ mức 2
-và thêm `apps/station` → Owner duyệt (03 §3). Số đo lấy ngày 2026-12-29 trên `main` @ `209b3a8f` và `int/ui-447` @ `044492c1`.
+và thêm `apps/station` → Owner duyệt (03 §3). Số đo lấy ngày 2026-12-29 trên `main` @ `209b3a8f` và `int/ui-447` @ `6fee7d6c`.
 **Chưa làm code** cho tới khi Owner duyệt plan này và giao từng làn.
 
 ## 1. Tóm tắt
@@ -24,14 +24,16 @@ và thêm `apps/station` → Owner duyệt (03 §3). Số đo lấy ngày 2026-1
 ## 2. Thứ tự và làm song song
 
 ```
-Nền          01 ─► 02 ─► 03 ─► 04        05        06        07 (chờ câu hỏi 1)
+Nền          01 ─► 02 ─► 03 ─► 04        05        06        07 (chờ câu hỏi 1) ─► 19, 22
 
 Đợt 1  A trạm       08 ─► 09 ─► 10 ─┐
                     11 ─► 12 ───────┴─► 13 ─┐
        B engine     14 ─┐                   ├─► 24 ─┐
                     15 ─┴─► 16 ─► 17 ───────┘       ├─► 25 = M1
+              07 ─────────┐                         │
        C giao diện  18 ─► 19 ─► 20 ─► 21 ─► 23 ─────┤
-                     └──► 22 ───────────────────────┘
+              07 ─┐  │                              │
+                  └──┴──► 22 ───────────────────────┘
 
 Đợt 2  B            26 ─┐
                     27 ─┴─► 29 ─► 30 ─┐
@@ -39,7 +41,7 @@ Nền          01 ─► 02 ─► 03 ─► 04        05        06        07 (c
        D                              └─► 32 ─► 33 ─► 34 = M2
 
 Đợt 3  B            35 ─► 36 ─┐
-                    37 ─► 38 ─┴─► 39 (C), 40 (D) = M3
+             30 ──► 37 ─► 38 ─┴─► 39 (C), 40 (D) = M3      (36 cũng sau 30)
 
 Đợt 4  A            41 ─► 42 ─┐
        D            43 ───────┴─► 44 = M4 ─► 45
@@ -50,6 +52,13 @@ Nền          01 ─► 02 ─► 03 ─► 04        05        06        07 (c
 - **A và B bắt đầu được ngay** khi T-17-01 … T-17-06 xong. T-17-41, T-17-42 (sao lưu, bản cài) có thể làm sớm, ngay sau T-17-13 và T-17-17, khi làn A rảnh.
 - **C chờ PR #745** (sprint giao diện vào `main`): màn mới dùng khung và mảnh giao diện của sprint đó (§6). C dùng engine giả nên không chờ A, B.
 - Phụ thuộc chi tiết từng task ở [tasks.md](tasks.md).
+
+**Hẹn trước với kênh giao diện** (kênh đang giữ #745 và `apps/ui`), xong trước khi làn C bắt đầu:
+
+1. Ngày #745 vào `main`, và từ đó còn PR nào sửa `apps/ui` không.
+2. Ai sửa các file hai bên cùng cần: `shell/`, `components/`, `theme/`, `screens/registry.ts`, `screens/ids.ts`, `screens/settings/index.tsx`, `screens/projects/OverviewTab.tsx`. Mỗi lúc chỉ một bên mở PR sửa một file.
+3. T-17-28 chuyển `HiddenText` từ `screens/workflows/trust/` sang `components/hidden-text/`: báo trước để kênh giao diện không sửa file này cùng lúc.
+4. T-12-57, T-12-58 (hộp gỡ project, để lại sau sprint giao diện) chạm `screens/projects/`: làm trước hoặc sau T-17-22, không làm cùng lúc.
 
 ### Nhánh
 
@@ -123,6 +132,8 @@ gửi yêu cầu khi ghim chứng chỉ khác. Nếu T-17-11 gặp vướng, chu
 Chi tiết:
 - Khoá ECDSA P-256, chữ ký SHA-256: loại mà cả Node lẫn Electron dùng được cho HTTPS. Hạn 10 năm; bắt đầu lùi một ngày để máy lệch giờ vẫn nối được.
 - App lưu nguyên chứng chỉ đã xác nhận và dấu nhận dạng của nó. Mỗi lần nối, app chỉ tin đúng chứng chỉ đó (`ca` + so dấu), không dùng danh sách tin cậy của Windows.
+- **Không so tên máy hay IP.** Mặc định Node so địa chỉ đang gọi với tên ghi trong chứng chỉ; app thay bước đó bằng so dấu nhận dạng (`checkServerIdentity`). Khớp R2: đúng chứng chỉ đã xác nhận thì nối, khác thì không.
+  Trạm đổi IP → sửa địa chỉ ở Settings › Trạm là nối lại được, không phải xác nhận lại và không cần mã mời mới. T-17-14 có test cho cả hai: đổi địa chỉ, cùng chứng chỉ → nối; cùng địa chỉ, khác chứng chỉ → từ chối.
 - Lần đầu: app mở kết nối chỉ để đọc chứng chỉ, hiện dấu, rồi đóng. Chưa xác nhận thì chưa gửi yêu cầu nào (AC-17-20).
 - T-17-14 kiểm lại việc nối bằng engine trong bản đóng gói Electron, không chỉ bằng Node.
 
@@ -138,7 +149,7 @@ Chi tiết:
 | `GET /v1/projects/:id/changes?after=<số>` | App giữ kết nối này mở, trạm đẩy từng thay đổi (Server-Sent Events). 20 giây một nhịp để biết còn nối |
 | `POST /v1/commands` | Mọi lệnh ghi: `{commandId, name, input, expectedRev?, claimToken?}` |
 
-- **Gửi lại không làm hai lần:** trạm nhớ kết quả theo `commandId`; nhận lại cùng mã thì trả lại đúng kết quả cũ (R25).
+- **Gửi lại không làm hai lần:** trạm nhớ kết quả theo cặp máy + `commandId`; cùng máy gửi lại cùng mã thì nhận đúng kết quả cũ (R25). Kết quả chỉ trả cho máy đã gửi lệnh.
 - **Hai người cùng sửa:** lệnh sửa thẻ mang `expectedRev`; khác số bản hiện tại → từ chối kèm bản mới (R28).
 - **Khôi phục bản sao lưu:** trạm có một mã đợt dữ liệu, đổi mỗi lần khôi phục. App thấy mã khác → bỏ bản sao, tải lại cả bảng (R32).
 - **Trường được gửi:** mỗi lệnh có schema kín (`strictObject`). `outgoing.ts` là chỗ duy nhất tạo nội dung gửi đi, che secret rồi kiểm schema (INV-23).
@@ -150,9 +161,10 @@ Chi tiết:
   `board_accept(card_id PK, project_id, content_hash, workflow_source, workflow_hash, mode, accepted_at)`,
   `board_outbox(seq PK tự tăng, command_id UNIQUE, card_id, body_json, created_at, tries, last_error)`,
   `board_cache(project_id PK, epoch, last_seq, board_json, fetched_at)`. Không có bản lưu nào của khoá máy.
-- **DB của trạm** (T-17-08): bảng ở F17 §6, thêm `applied_commands` (chống làm hai lần, giữ 30 ngày) và `meta` (phiên bản, mã đợt dữ liệu).
+- **DB của trạm** (T-17-08): bảng ở F17 §6, thêm `applied_commands` (khoá là máy + `commandId`, chống làm hai lần, giữ 30 ngày) và `meta` (phiên bản, mã đợt dữ liệu).
   Bảng `changes` chỉ cho thêm: trigger chặn sửa và xoá (R34). Dùng `openStore(file, migrations)` có sẵn với bộ migration riêng của trạm.
 - **Cài đặt:** `settings.board` (địa chỉ, chứng chỉ đã xác nhận, mức, giờ chạy, số việc cùng lúc, trần token ngày, đang tạm dừng); `projects.settings_json.board.stationProjectId`.
+  Chỉ `board.confirmCert` ghi được chứng chỉ đã xác nhận; `settings.update` không nhận trường này. Đổi địa chỉ thì giữ chứng chỉ, nên trạm lạ ở địa chỉ mới bị từ chối.
 - **Khoá máy:** engine nhận khoá từ trạm, chuyển cho main qua kênh điều khiển sẵn có; main cất bằng `safeStorage` rồi báo lại; **chỉ khi đó** app mới báo "Đã nối".
   Máy không có `safeStorage` → không nối trạm được, nói rõ lý do. Khởi động lại engine → main gửi lại khoá cùng gói `init` như khoá audit.
 
@@ -213,6 +225,8 @@ Phải quyết trước T-17-19: xem câu hỏi 1 ở §10. T-17-18 nhỏ, vẫn
   Kèm mẫu dịch vụ systemd cho Linux và lệnh đăng ký Task Scheduler cho Windows. File build tạo trong CI cho cả hai hệ.
 - **Quyền thư mục** (R32b): một module `access/private-dir.ts`: Linux đặt 0700 / 0600; Windows dùng `icacls` gọi bằng đường dẫn tuyệt đối, bỏ quyền thừa kế, để lại tài khoản chạy trạm, SYSTEM và Administrators.
 - **Dòng lệnh của người giữ trạm:** `init`, `start`, `invite`, `devices`, `revoke`, `cert show`, `cert renew`, `backup now`, `restore`, `status`.
+- **Mã mời:** 26 ký tự ngẫu nhiên (128 bit), dùng một lần, hết hạn 24 giờ (R1). Nhập sai 10 lần trong 15 phút từ một địa chỉ → trạm từ chối địa chỉ đó tới hết 15 phút.
+- **Địa chỉ nghe** (R35): `init` chọn địa chỉ mạng nội bộ của máy (dải riêng, gồm dải của mạng riêng ảo). Địa chỉ khác, hoặc nghe ở mọi địa chỉ, thì người giữ trạm phải khai báo rõ bằng một tuỳ chọn riêng; không có tuỳ chọn đó, trạm không khởi động và nói lý do.
 - **CI:** test của `apps/station` chạy trong `gates` Windows như mọi test và thêm trong `gates-light` ubuntu (03 §5.1).
 
 ## 8. Chiến lược test

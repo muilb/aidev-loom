@@ -168,7 +168,7 @@ AC-17-01 thử trên hai máy thật. Các tiêu chí còn lại chạy tự đ�
 - AC-17-28 (R26): Máy giữ thẻ im lặng 29 phút → thẻ hiện bình thường; quá 30 phút → hiện "mất liên lạc", thẻ vẫn thuộc máy đó. Thành viên khác bấm "Trả lại" → thẻ về "Sẵn sàng" và mã giữ cũ hết hiệu lực.
 - AC-17-29 (R28): Hai người cùng sửa một thẻ từ cùng một bản → người lưu sau bị từ chối, thấy bản mới cạnh chữ mình vừa viết, chữ đó không mất.
 - AC-17-30 (R33): App và trạm lệch phiên bản kết nối → bảng chỉ xem, ghi rõ bên cần cập nhật; app không gửi lệnh nào và không lấy việc.
-- AC-17-31 (R34): Mỗi thay đổi trên trạm có một dòng lịch sử gồm người, máy, lúc và nội dung đổi; sửa hay xoá một dòng lịch sử bị từ chối, kể cả bằng lệnh SQL trên file dữ liệu đang mở của trạm.
+- AC-17-31 (R34): Mỗi thay đổi trên trạm có một dòng lịch sử gồm người, máy, lúc và nội dung đổi; lệnh `UPDATE` hay `DELETE` trên bảng lịch sử bị từ chối.
 - AC-17-32 (R10b): Thẻ có yêu cầu dài 20 000 ký tự, trong đó có một ký tự đổi hướng chữ → màn nhận hiện đủ yêu cầu, ký tự đó hiện thành dấu có mã kèm dòng cảnh báo, thẻ mặc định không được chọn; chuỗi đưa cho agent giống hệt chuỗi đã hiện.
 - AC-17-33 (R32b): Trên Windows và Linux: thư mục trạm tạo ra chỉ tài khoản chạy trạm và quản trị viên đọc được. Mở quyền cho người khác → trạm không khởi động (thư mục dữ liệu) hoặc không ghi bản sao lưu mới (thư mục sao lưu), kèm thông báo. Bản sao lưu không có khoá riêng của chứng chỉ.
 - AC-17-34 (F12 R26): Settings › Trạm: chưa nối → chỉ hiện phần nối; đã nối → hiện địa chỉ, dấu nhận dạng, phiên bản và năm giá trị của máy này; lưu xong mở lại app vẫn còn; khoá của máy không hiện ở đâu.
