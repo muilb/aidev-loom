@@ -44,6 +44,14 @@ function makeRepo(files: Record<string, string>): string {
   return repo;
 }
 
+/** Đăng nhập Claude giả ở thư mục tạm: test không đọc thư mục người dùng thật, nên chạy như nhau ở máy đã và chưa đăng nhập. */
+function fakeLogin(): { homeDir: string; env: NodeJS.ProcessEnv } {
+  const homeDir = tempPath('nguoi-dung');
+  fs.mkdirSync(path.join(homeDir, '.claude'), { recursive: true });
+  fs.writeFileSync(path.join(homeDir, '.claude', '.credentials.json'), '{}');
+  return { homeDir, env: Object.fromEntries(Object.entries(process.env).filter(([name]) => !/^(claude|anthropic)_/i.test(name))) };
+}
+
 export const PR_URL = 'https://git.example.test/nhom/web/pull/1';
 /** `gh` giả: đã đăng nhập, tạo PR thì trả một địa chỉ. */
 const gh: NonNullable<EngineGit['gh']> = {
@@ -87,7 +95,7 @@ export async function team() {
       return events(input, answer);
     };
     const common = { resourcesPath: '', isPackaged: false };
-    const providers = await createProviders(claude ? { ...common, e2e: false, claude } : { ...common, e2e: true, fakeOnly: true, fakeScript });
+    const providers = await createProviders(claude ? { ...common, e2e: false, claude: { ...fakeLogin(), ...claude } } : { ...common, e2e: true, fakeOnly: true, fakeScript });
     const errors: unknown[] = [];
     const real = defaultEngineGit(tempPath('git'), (e) => errors.push(e));
     if (!real) throw new Error(`không có git: ${errors.map(String).join('; ')}`);
