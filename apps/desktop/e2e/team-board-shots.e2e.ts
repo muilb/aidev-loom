@@ -52,9 +52,15 @@ test('ảnh màn Bảng việc, khung chi tiết thẻ, Settings › Trạm ở 
         await win.locator('.bd-panel').press('Escape');
         await expect(win.locator('.bd-panel')).toHaveCount(0);
         await showStation(win);
-        // Đổi theo lần chạy: cổng, dấu nhận dạng, phiên bản, giờ nhận dữ liệu.
-        const facts = win.locator('.st-facts dd').filter({ visible: true });
-        await shot(win, lang, `station-${width}`, { mask: [win.locator('.st-address input'), facts.nth(1), facts.nth(2), facts.nth(4)] });
+        await shot(win, lang, `station-${width}`);
+        // Cửa sổ thấp thì nút Lưu nằm dưới đáy: phải cuộn bằng chuột tới được.
+        const save = win.locator('.st-group').filter({ visible: true }).last().locator('.sh-btn-primary');
+        if (height < 1000) {
+          await win.mouse.move(700, 400);
+          await win.mouse.wheel(0, 5000);
+          await expect(save).toBeInViewport({ ratio: 1 });
+          await shot(win, lang, `station-bottom-${width}`);
+        } else await expect(save).toBeInViewport({ ratio: 1 });
       }
     }
   } finally {

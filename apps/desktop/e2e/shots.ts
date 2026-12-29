@@ -54,7 +54,12 @@ export async function shot(win: Page, lang: Lang, name: string, o: ShotOptions =
   await win.screenshot({ path: out, animations: 'disabled', caret: 'hide' });
   test.info().attachments.push({ name: file, contentType: 'image/png', path: out });
   if (!COMPARE) return;
+  // "bây giờ" hay "1 phút trước" dài khác nhau, che thì vệt che cũng khác: ẩn hẳn. Đặt qua CSSOM vì CSP chặn thẻ `<style>`.
+  const ago = win.locator('.statusbar-item [data-volatile]');
+  const show = (display: string) => ago.evaluateAll((els, d) => els.forEach((el) => ((el as HTMLElement).style.display = d)), display);
+  await show('none');
   await expect.soft(win, `ảnh ${file} khác ảnh chuẩn`).toHaveScreenshot(file, {
     animations: 'disabled', caret: 'hide', mask: [win.locator('time'), win.locator('[data-volatile]'), ...(o.mask ?? [])],
   });
+  await show('');
 }

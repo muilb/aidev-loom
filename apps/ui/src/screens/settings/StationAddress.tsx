@@ -30,6 +30,7 @@ export function StationAddress({ board }: { board: BoardSettings }) {
           <input
             {...control}
             type="url"
+            data-volatile
             autoComplete="off"
             spellCheck={false}
             value={edit.value}

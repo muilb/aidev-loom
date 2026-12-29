@@ -85,7 +85,7 @@ Mỗi lần chạy, test:
 
 Ngưỡng (`playwright.config.ts`): `threshold: 0.2` (độ lệch màu mỗi điểm ảnh, bỏ qua antialias) và
 `maxDiffPixelRatio: 0.001` (≤ ~1 000 điểm ảnh khác trên 1 024 000). Vùng đổi theo lần chạy được che: phần tử `<time>`
-và phần tử có thuộc tính `data-volatile`.
+và phần tử có thuộc tính `data-volatile`. Riêng giờ fetch ở thanh trạng thái thì `shot` ẩn hẳn, vì chữ dài ngắn khác nhau theo lúc chụp.
 
 ### Ảnh chuẩn của màn / hộp thoại khác (`shots.ts`)
 
