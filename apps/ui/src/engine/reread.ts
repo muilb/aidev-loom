@@ -1,6 +1,6 @@
-// Đọc lại dữ liệu bảng khi engine báo đổi (F17 R24). `board.get` có thể mất vài giây vì phải tra workflow, còn tin tới dồn dập lúc session
-// chạy: bỏ lần đọc dở để đọc lại từ đầu thì màn đứng mãi ở bản cũ.
-import type { Query, QueryClient, QueryKey } from '@tanstack/react-query';
+// Đọc lại khi engine báo đổi (F17 R24, F03 R2). `invalidateQueries` không đủ khi đang đọc dở: lần đọc đầu tiên thì nó bỏ qua tin, nên màn
+// đứng ở bản cũ; các lần sau thì nó đọc lại từ đầu, nên tin tới dồn dập làm màn không bao giờ có bản mới.
+import type { Query, QueryClient, QueryFilters, QueryKey } from '@tanstack/react-query';
 
 /** Lần đọc thêm đang chờ lần đọc hiện tại xong. */
 const following = new WeakMap<Query, Promise<void>>();
@@ -27,5 +27,5 @@ function rereadOne(qc: QueryClient, query: Query): Promise<void> {
 }
 
 /** Đang đọc thì để đọc xong và hiện ra, rồi đọc thêm đúng một lần. Xong khi đã có bản đọc sau lúc gọi. */
-export const reread = (qc: QueryClient, queryKey: QueryKey): Promise<unknown> =>
-  Promise.all(qc.getQueryCache().findAll({ queryKey }).map((query) => rereadOne(qc, query)));
+export const reread = (qc: QueryClient, which: QueryKey | Pick<QueryFilters, 'predicate'>): Promise<unknown> =>
+  Promise.all(qc.getQueryCache().findAll('predicate' in which ? which : { queryKey: which as QueryKey }).map((query) => rereadOne(qc, query)));
