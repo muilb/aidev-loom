@@ -44,7 +44,7 @@ async function setup({ mode = 'agent' as Card['mode'] } = {}) {
   const env = kernelEnv();
   const s = await station();
   s.board = board([{ ...card(1, { mode, state: 'doing', rev: 4 }), claim: claim(ID) }]);
-  const e = engine({ address: s.address, cert: s.cert, joined: JOINED }, KEY, env, { get: () => ({ remote: null, linkedId: ID }) });
+  const e = engine({ address: s.address, cert: s.cert, joined: JOINED }, KEY, env, { get: () => ({ remote: null, linkedId: ID }), link: () => true });
   const run = session(env);
   env.db.prepare('INSERT INTO board_link (claim_token, session_id, project_id, card_id, attempt, created_at) VALUES (?, ?, ?, ?, 1, 1)').run(T0, mode === 'agent' ? S : null, LOCAL, C.cardId);
   await e.until('online');

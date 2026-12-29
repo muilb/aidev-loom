@@ -11,7 +11,7 @@ async function setup(first = board([card(1)])) {
   s.board = first;
   const link = { id: ID as string | null };
   const e = engine({ address: s.address, cert: s.cert, joined: JOINED }, KEY, env, {
-    get: (id) => (id === LOCAL ? { remote: null, linkedId: link.id } : undefined), link: (_id, next) => void (link.id = next),
+    get: (id) => (id === LOCAL ? { remote: null, linkedId: link.id } : undefined), link: (_id, next) => ((link.id = next), true),
   });
   await e.until('online');
   const get = () => env.call('board.get', { projectId: LOCAL });
@@ -66,7 +66,7 @@ it('R24: mở app lúc trạm tắt → bản sao từ lần trước vẫn xem 
   const s = await station();
   await s.close();
   const env = kernelEnv();
-  const e = engine({ address: s.address, cert: s.cert, joined: JOINED }, KEY, env, { get: () => ({ remote: null, linkedId: ID }) });
+  const e = engine({ address: s.address, cert: s.cert, joined: JOINED }, KEY, env, { get: () => ({ remote: null, linkedId: ID }), link: () => true });
   env.db.prepare('INSERT INTO board_cache VALUES (?, ?, 5, ?, 1234)').run(LOCAL, EPOCH, JSON.stringify(board([card(1)])));
   await e.until('offline');
   expect((await env.call('board.get', { projectId: LOCAL })).board?.cards).toHaveLength(1);
@@ -227,7 +227,7 @@ it('giờ cập nhật theo từng bảng: đang nghe mà hỏi trạm được 
   const s = await station();
   s.board = board([]);
   const env = kernelEnv();
-  const e = engine({ address: s.address, cert: s.cert, joined: JOINED }, KEY, env, { get: (id) => ({ remote: null, linkedId: id === EPOCH ? null : ID }) });
+  const e = engine({ address: s.address, cert: s.cert, joined: JOINED }, KEY, env, { get: (id) => ({ remote: null, linkedId: id === EPOCH ? null : ID }), link: () => true });
   await e.until('online');
   const at = async (projectId: string) => (await env.call('board.get', { projectId })).syncedAt;
   const stored = () => env.db.prepare('SELECT fetched_at AS at FROM board_cache WHERE project_id = ?').get<{ at: number }>(LOCAL)?.at;

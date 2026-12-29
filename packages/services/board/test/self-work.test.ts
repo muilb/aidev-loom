@@ -13,7 +13,7 @@ const claim = (deviceId: string): ClaimView => ({
 async function setup(over: Partial<Card> = {}, env = kernelEnv()) {
   const s = await station();
   s.board = board([card(1, { state: 'ready', rev: 3, ...over })]);
-  const e = engine({ address: s.address, cert: s.cert, joined: JOINED }, KEY, env, { get: () => ({ remote: null, linkedId: ID }) });
+  const e = engine({ address: s.address, cert: s.cert, joined: JOINED }, KEY, env, { get: () => ({ remote: null, linkedId: ID }), link: () => true });
   await e.until('online');
   await env.call('board.get', { projectId: LOCAL });
   await vi.waitFor(() => expect(s.streams).toHaveLength(1));

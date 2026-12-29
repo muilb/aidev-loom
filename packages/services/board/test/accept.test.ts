@@ -18,7 +18,7 @@ async function setup(cards = [card(1, READY)], sprints = [OPEN]) {
   const flows: Record<string, WorkflowVersion> = { implement: V1 };
   const lookups: string[] = [];
   const env = kernelEnv();
-  const e = engine({ address: s.address, cert: s.cert, joined: JOINED }, KEY, env, { get: () => ({ remote: null, linkedId: ID }) }, (_, id) => {
+  const e = engine({ address: s.address, cert: s.cert, joined: JOINED }, KEY, env, { get: () => ({ remote: null, linkedId: ID }), link: () => true }, (_, id) => {
     lookups.push(id);
     return Promise.resolve(flows[id] ?? { version: null, blocked: 'workflow_missing' });
   });

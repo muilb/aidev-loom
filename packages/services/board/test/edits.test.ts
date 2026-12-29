@@ -19,7 +19,7 @@ async function setup(linkedId: string | null = ID) {
   const s = await station();
   s.board = board([card(1)]);
   const env = kernelEnv();
-  const e = engine({ address: s.address, cert: s.cert, joined: JOINED }, KEY, env, { get: () => ({ remote: null, linkedId }) });
+  const e = engine({ address: s.address, cert: s.cert, joined: JOINED }, KEY, env, { get: () => ({ remote: null, linkedId }), link: () => true });
   await e.until('online');
   const sent = () => s.seen.filter((r) => r.path === '/v1/commands').map((r) => r.body as { commandId: string; name: string; input: Record<string, unknown> });
   return { s, env, sent };

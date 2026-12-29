@@ -25,7 +25,7 @@ async function setup(over: Partial<Card> = {}, { accept = true, cap = 2_000_000,
     hasPlanApproval: vi.fn(() => Promise.resolve(plan)),
     create: vi.fn((input: NewSession) => (made.push(input), Promise.resolve(SESSION))),
   };
-  const e = engine({ address: s.address, cert: s.cert, joined: JOINED }, KEY, env, { get: () => ({ remote: null, linkedId: ID }) }, () => Promise.resolve(flow.now), [], sessions);
+  const e = engine({ address: s.address, cert: s.cert, joined: JOINED }, KEY, env, { get: () => ({ remote: null, linkedId: ID }), link: () => true }, () => Promise.resolve(flow.now), [], sessions);
   await e.until('online');
   const { items } = await env.call('board.acceptPreview', { projectId: LOCAL });
   await vi.waitFor(() => expect(s.streams).toHaveLength(1));
@@ -170,7 +170,7 @@ describe('app tắt hay mất mạng khi trạm vừa cấp mã giữ', () => {
   /** App mới, còn lại đúng các dòng đã ghi xuống đĩa. */
   const reopen = async (t: Awaited<ReturnType<typeof setup>>, before: (db: KernelEnv['db']) => void = () => undefined) => {
     t.stop();
-    const { env, until } = engine({ address: t.s.address, cert: t.s.cert, joined: JOINED }, KEY, kernelEnv(), { get: () => ({ remote: null, linkedId: ID }) });
+    const { env, until } = engine({ address: t.s.address, cert: t.s.cert, joined: JOINED }, KEY, kernelEnv(), { get: () => ({ remote: null, linkedId: ID }), link: () => true });
     for (const { token } of t.links() as { token: string }[]) env.db.prepare('INSERT INTO board_link VALUES (?, NULL, ?, ?, 1, ?, 1)').run(token, LOCAL, C.cardId, T_NOW);
     before(env.db);
     await until('online');
