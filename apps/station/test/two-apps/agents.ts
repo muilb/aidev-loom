@@ -70,6 +70,8 @@ export interface DeskOptions {
   /** Vắng: mọi lượt trả lời `xong`, và bước `code` sửa một file. */
   agent?: (turn: Turn) => Answer;
   files?: Record<string, string>;
+  /** Phần sửa thêm ở Settings › Trạm. Mặc định mức 0: máy không tự lấy thẻ (cài đặt gốc của app là mức 1). */
+  board?: { level?: 0 | 1; maxSessions?: number; dailyTokens?: number };
   /** Dùng `provider-claude` thật với SDK giả này, thay cho agent giả. */
   claude?: ProviderOptions['claude'];
 }
@@ -84,7 +86,7 @@ export async function team() {
   await a.run('sprint.open', { sprint: { name: 'Sprint 1', goal: '', startsOn: '2026-01-05', endsOn: '2026-01-16' } });
 
   /** Một máy của Bình: agent chạy được, project đã tin cậy và ghép với trạm. Gọi hai lần là hai máy của cùng một người. */
-  async function desk({ agent = () => ({}), files = {}, claude }: DeskOptions = {}): Promise<Seat> {
+  async function desk({ agent = () => ({}), files = {}, board = {}, claude }: DeskOptions = {}): Promise<Seat> {
     const turns: Turn[] = [];
     const fakeScript: Script = (input) => {
       const turn = { step: runningAgentStep(app.engine().services.db, input.cwd)?.stepId ?? '?', prompt: input.prompt, cwd: input.cwd };
@@ -101,7 +103,7 @@ export async function team() {
     if (!real) throw new Error(`không có git: ${errors.map(String).join('; ')}`);
     const app: App = openApp('Bình', { engine: { providers, git: { ...real, gh }, workflowsDir: builtInWorkflowsDir(common) } });
     const chain = [claude ? { provider: 'claude', model: 'haiku' } : { provider: 'fake', model: 'fake-large' }];
-    await app.command('settings.update', { agents: { roles: { planner: { chain }, implementer: { chain } } } });
+    await app.command('settings.update', { board: { level: 0, ...board }, agents: { roles: { planner: { chain }, implementer: { chain } } } });
     await app.join(station);
     const { project, trust } = await app.command<{ project: { id: string }; trust: { configSha: string; commandsHash: string } }>('project.register', { path: makeRepo(files) });
     await app.command('project.trust', { projectId: project.id, configSha: trust.configSha, commandsHash: trust.commandsHash });
