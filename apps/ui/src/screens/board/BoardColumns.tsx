@@ -25,6 +25,8 @@ export interface BoardColumnsProps {
   local: readonly CardLocal[];
   /** Thẻ còn lại sau bộ lọc ở sidebar. */
   shown: readonly BoardCard[];
+  /** Sprint đang chọn ở sidebar. */
+  sprintId: string | null;
   /** Mình trên trạm. */
   me: string | null;
   /** Mất kết nối: chỉ xem (R24). */
@@ -34,9 +36,9 @@ export interface BoardColumnsProps {
   onOpen(cardId: string): void;
 }
 
-export function BoardColumns({ projectId, board, local, shown, me, readOnly, openId, onOpen }: BoardColumnsProps) {
+export function BoardColumns({ projectId, board, local, shown, sprintId, me, readOnly, openId, onOpen }: BoardColumnsProps) {
   const { t } = useTranslation('f17');
-  const moves = useMoves(projectId, board, me);
+  const moves = useMoves(projectId, board, me, sprintId);
   const { hidden, toggle } = useHiddenColumns(projectId);
   const [dragged, setDragged] = useState<BoardCard | null>(null);
   const all = toColumns(board.cards);
@@ -58,7 +60,7 @@ export function BoardColumns({ projectId, board, local, shown, me, readOnly, ope
   };
   const latest = useRef<CardActions>(null);
   useLayoutEffect(() => {
-    latest.current = { open: (row) => onOpen(row.card.id), moveTo: moves.moveTo, reorder: moves.reorder, drag: setDragged, drop: (e, row) => drop(e, row.card.state as Column, row.card.id) };
+    latest.current = { open: (row) => (moves.clearNotice(), onOpen(row.card.id)), moveTo: moves.moveTo, reorder: moves.reorder, drag: setDragged, drop: (e, row) => drop(e, row.card.state as Column, row.card.id) };
   });
   const [actions] = useState<CardActions>(() => ({
     open: (row) => latest.current?.open(row),
@@ -96,7 +98,7 @@ export function BoardColumns({ projectId, board, local, shown, me, readOnly, ope
           {CARD_COLUMNS.map((c) => {
             const steps = hidden.has(c) ? null : columnSteps(all[c], visible[c]);
             return (
-              <BoardColumn key={c} column={c} count={visible[c].length} hidden={steps === null} canHide={hidden.size < CARD_COLUMNS.length - 1} onToggle={() => toggle(c)} dragging={dragged !== null} onDrop={(e) => drop(e, c, null)}>
+              <BoardColumn key={c} column={c} count={visible[c].length} hidden={steps === null} canHide={hidden.size < CARD_COLUMNS.length - 1} onToggle={() => (moves.clearNotice(), toggle(c))} dragging={dragged !== null} onDrop={(e) => drop(e, c, null)}>
                 {steps === null ? null : visible[c].length === 0 ? <p className="sh-hint">{t('card.empty')}</p> : <ul>{visible[c].map((row) => tile(row, steps.get(row.card.id)))}</ul>}
               </BoardColumn>
             );

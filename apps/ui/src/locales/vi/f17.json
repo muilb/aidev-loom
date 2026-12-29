@@ -20,7 +20,8 @@
   "main": {
     "noProject": "Chọn một project để xem bảng việc.",
     "loadError": "Không tải được bảng việc ({{code}}).",
-    "offline": "Chưa tải được bảng lần nào."
+    "offline": "Chưa tải được bảng lần nào.",
+    "revoked": "Máy này đã bị thu hồi. Nối lại bằng mã mời mới để xem bảng."
   },
   "guide": {
     "title": "Nối app với trạm của nhóm",
