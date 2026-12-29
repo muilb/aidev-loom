@@ -79,7 +79,7 @@ Chưa làm code cho tới khi Owner duyệt plan và giao từng làn.
 | T-17-44 | **M4: thử hai người, hai máy Windows, một trạm**: trạm từ bản cài; một thẻ cỡ S từ "Backlog" tới "Xong" với PR thật; ghi kết quả vào `docs/plans/phase3/` | AC-17-01 | T-17-42, T-17-43 | D | hai máy | int | 0 | todo |
 | T-17-45 | **Đóng F17**: INV của Phase 3 vào 03 §2 và `PHASE_INVS`; bảng AC → test; đề xuất chỉnh các con số sau sprint thử đầu tiên bằng PR sửa spec | F17 §4 "Về các con số", INV-22 … INV-24 | T-17-44 | D | cloud | main | 2 | todo |
 | T-17-52 | **Cửa gửi duy nhất và lệnh sửa bảng** (tách từ T-17-17): `outgoing.ts` che secret rồi kiểm schema kín; `board.card.save`, `move`, `comment`, `review`, `board.sprint.open`, `close` | R5, R8, R9, R21, R22, R28, R30; AC-17-14, AC-17-15, AC-17-30 (phần engine); INV-23 | T-17-17 | B | cloud | int | 2 | doing |
-| T-17-53 | **Việc tự làm** (tách từ T-17-17): `board.card.start`, `release`, `setPrLink` cho thẻ không dùng agent, nhắc dán link | R9, R19, R26, R27; AC-17-26 (phần engine) | T-17-52 | B | cloud | int | 2 | todo |
+| T-17-53 | **Việc tự làm** (tách từ T-17-17): `board.card.start`, `release`, `setPrLink` cho thẻ không dùng agent, nhắc dán link | R9, R19, R26, R27; AC-17-26 (phần engine) | T-17-52 | B | cloud | int | 2 | doing |
 
 ## 2. Ghi chú
 

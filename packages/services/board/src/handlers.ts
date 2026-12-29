@@ -8,6 +8,7 @@ import { createMembership } from './join.ts';
 import { createMirror } from './mirror.ts';
 import type { BoardDeps } from './ports.ts';
 import { createProjectLinks } from './projects.ts';
+import { createSelfWork } from './self-work.ts';
 import { createBoardView } from './view.ts';
 
 const OK = { ok: true } as const;
@@ -37,7 +38,8 @@ export function registerBoardHandlers(router: KernelRouter, deps: BoardDeps): ()
   const edits = createEdits(deps, send);
   const links = createProjectLinks(services, deps, connection, send);
   const mirror = createMirror(cache, deps, connection, publishChanged);
-  const view = createBoardView(services, mirror, connection);
+  const view = createBoardView(services, deps, mirror, connection);
+  const self = createSelfWork(services, deps, mirror, send);
 
   router.handle('board.status', status);
   router.handle('board.probe', (input) => membership.probe(input));
@@ -61,6 +63,9 @@ export function registerBoardHandlers(router: KernelRouter, deps: BoardDeps): ()
   router.handle('board.card.move', async (input) => (await edits.moveCard(input), OK));
   router.handle('board.card.comment', async (input) => (await edits.comment(input), OK));
   router.handle('board.card.review', async (input) => (await edits.review(input), OK));
+  router.handle('board.card.start', (input) => self.start(input));
+  router.handle('board.card.release', async (input) => (await self.release(input), OK));
+  router.handle('board.card.setPrLink', async (input) => (await self.setPrLink(input), OK));
   router.handle('board.sprint.open', (input) => edits.openSprint(input));
   router.handle('board.sprint.close', async (input) => (await edits.closeSprint(input), OK));
 

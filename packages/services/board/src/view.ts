@@ -1,18 +1,23 @@
-// `board.get` và `board.card`: bản sao bảng kèm phần chỉ máy này biết (F17 R24).
+// `board.get` và `board.card`: bản sao bảng kèm phần chỉ máy này biết (F17 R19, R24).
 import { ApiFailure, type ApiOutput, apiError, type BoardCard } from '@aidev/contracts';
 import type { Connection } from './connection.ts';
 import type { Mirror } from './mirror.ts';
-import type { BoardServices } from './ports.ts';
+import type { BoardDeps, BoardServices } from './ports.ts';
 
 type CardLocal = ApiOutput<'board.get'>['local'][number];
 
-export function createBoardView({ db }: Pick<BoardServices, 'db'>, mirror: Mirror, connection: Connection) {
-  /** Phần của mỗi thẻ chỉ máy này biết. Việc tự làm và việc đã nhận có ở các task sau. */
+export function createBoardView({ db }: Pick<BoardServices, 'db'>, deps: BoardDeps, mirror: Mirror, connection: Connection) {
+  /** Phần của mỗi thẻ chỉ máy này biết. Việc đã nhận: T-17-27. */
   function locals(projectId: string, cards: readonly BoardCard[]): CardLocal[] {
-    const rows = db.prepare('SELECT card_id AS id, session_id AS sessionId FROM board_link WHERE project_id = ? ORDER BY attempt')
-      .all<{ id: string; sessionId: string | null }>(projectId);
-    const last = new Map(rows.map((r) => [r.id, r.sessionId]));
-    return cards.map(({ card }) => ({ cardId: card.id, accept: 'none', sessionId: last.get(card.id) ?? null, needsPrLink: false }));
+    const rows = db.prepare('SELECT card_id AS id, session_id AS sessionId, closed_at AS closedAt FROM board_link WHERE project_id = ? ORDER BY attempt')
+      .all<{ id: string; sessionId: string | null; closedAt: number | null }>(projectId);
+    const last = new Map(rows.map((r) => [r.id, r]));
+    const deviceId = deps.settings.get().joined?.deviceId;
+    return cards.map(({ card, claim }) => {
+      const link = last.get(card.id);
+      const selfHeld = link !== undefined && link.closedAt === null && link.sessionId === null;
+      return { cardId: card.id, accept: 'none', sessionId: link?.sessionId ?? null, needsPrLink: selfHeld && card.state === 'doing' && claim?.deviceId === deviceId };
+    });
   }
 
   return {
