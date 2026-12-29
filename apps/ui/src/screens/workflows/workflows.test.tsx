@@ -275,37 +275,26 @@ describe('Chọn workflow, project của màn (F16 R4, R5)', () => {
 
 /** Mở màn với workflow đã chọn sẵn (khung nhớ, F16 R4). */
 const openOn = (source: 'built-in' | 'project', id: string, o: OpenOpts = {}) => open({ ...o, ui: { workflows: { projectId: null, workflow: { source, id } }, ...o.ui } });
-const stepList = (name = 'Các bước') => screen.findByRole('list', { name }, { timeout: 3000 });
+const stepList = (name = 'Các bước') => screen.findByRole('table', { name }, { timeout: 3000 });
 function stepOf(list: HTMLElement, id: string): HTMLElement {
   const el = list.querySelector<HTMLElement>(`[data-step="${id}"]`);
   if (!el) throw new Error(`không có bước ${id}`);
   return el;
 }
-const stepIds = (list: HTMLElement) => within(list).getAllByRole('listitem').map((li) => li.dataset.step);
-/** Chữ trình đọc màn hình đọc: bỏ phần `aria-hidden`. */
-function spoken(el: HTMLElement): string {
-  const copy = el.cloneNode(true) as HTMLElement;
-  for (const h of copy.querySelectorAll('[aria-hidden="true"]')) h.remove();
-  return copy.textContent ?? '';
-}
-/** Chữ mắt thấy: bỏ phần chỉ dành cho trình đọc màn hình. */
-function visible(el: HTMLElement): string {
-  const copy = el.cloneNode(true) as HTMLElement;
-  for (const h of copy.querySelectorAll('.visually-hidden')) h.remove();
-  return copy.textContent ?? '';
-}
+const stepIds = (list: HTMLElement) => [...list.querySelectorAll<HTMLElement>('tbody tr')].map((tr) => tr.dataset.step);
+/** Bốn ô của một bước: số thứ tự, tên, loại, ghi chú. */
+const cells = (step: HTMLElement) => [...step.children].map((c) => c.textContent?.trim());
 
 describe('Khung xem trước (F05 R5)', () => {
-  it('AC-05-09 (UI): `implement` — bước đánh số theo thứ tự, `test ✕→ code` kèm số lần tối đa, `policy` tự chèn ngay trước `pr`', async () => {
+  it('AC-05-09 (UI): `implement` — bảng bước đánh số theo thứ tự, `test` ghi chữ "trượt thì quay lại code" kèm số lần tối đa, `policy` tự chèn ngay trước `pr`', async () => {
     await openOn('built-in', 'implement');
     const list = await stepList();
-    expect(list.tagName).toBe('OL');
+    expect(within(list).getAllByRole('columnheader').map((h) => h.textContent)).toEqual(['Số thứ tự', 'Tên', 'Loại', 'Ghi chú']);
     expect(stepIds(list)).toEqual(['plan', 'approve-plan', 'code', 'commit', 'test', 'approve', 'policy', 'pr']);
-    const test = stepOf(list, 'test');
-    expect(visible(test)).toContain('test✕→ code tối đa 3 lần');
-    expect(spoken(test)).toContain('Trượt thì quay lại bước code, tối đa 3 lần');
-    expect(spoken(test)).not.toContain('✕');
-    expect(list.textContent?.match(/✕→/g)).toHaveLength(1);
+    expect(cells(stepOf(list, 'test'))).toEqual(['5', 'test', 'check', 'trượt thì quay lại code · tối đa 3 lần']);
+    expect(within(list).getByRole('rowheader', { name: 'test' })).toBeTruthy();
+    expect(list.textContent).not.toMatch(/[✕→]/);
+    expect(list.textContent?.match(/trượt/g)).toHaveLength(1);
     // Mờ + chữ "tự chèn", chỉ ở bước `auto`.
     expect(list.querySelectorAll('[data-auto="true"]')).toHaveLength(1);
     expect(stepOf(list, 'policy').dataset.auto).toBe('true');
@@ -318,7 +307,7 @@ describe('Khung xem trước (F05 R5)', () => {
     await openOn('built-in', 'implement');
     const list = await stepList();
     const step = stepOf(list, 'approve-plan');
-    expect(step.textContent).toBe('approve-planapproval · Chỉ chạy khi params.approvePlan');
+    expect(cells(step)).toEqual(['2', 'approve-plan', 'approval', 'Chỉ chạy khi params.approvePlan']);
     expect(step.querySelector('code')?.textContent).toBe('params.approvePlan');
     expect(list.querySelector('s')).toBeNull();
     expect(within(list).getAllByText(/Chỉ chạy khi/)).toHaveLength(1);
@@ -339,14 +328,14 @@ describe('Khung xem trước (F05 R5)', () => {
     };
     for (const [g, row, first] of [['built-in', /^Chat/, 'chat'], ['project:web-shop', /fix-ticket/, 'main'], ['project:web-shop', /bản nhóm/, 'code']] as const) {
       const a = await article(g, row);
-      expect(stepIds(within(a).getByRole('list', { name: 'Các bước' }))[0]).toBe(first);
+      expect(stepIds(within(a).getByRole('table', { name: 'Các bước' }))[0]).toBe(first);
       // Nút duy nhất trong khung: lối vào màn tin cậy, chỉ với workflow của project (T-05-15).
       expect(within(a).queryAllByRole('button').map((b) => b.textContent)).toEqual(g === 'built-in' ? [] : ['Xem và tin cậy']);
       for (const name of [/Lưu/, /Nhân bản/, /Dry-run/]) expect(screen.queryByRole('button', { name })).toBeNull();
     }
     // `on_fail: continue` ghi bằng chữ, không vẽ mũi tên; không có bước tự chèn thì không có dòng giải thích.
     const lint = stepOf(await stepList(), 'lint');
-    expect(lint.textContent).toBe('linttrượt vẫn chạy tiếpcheck');
+    expect(cells(lint)).toEqual(['3', 'lint', 'check', 'trượt vẫn chạy tiếp']);
     await article('built-in', /^Chat/);
     expect(screen.queryByText(/Bước tự chèn/)).toBeNull();
   });
@@ -471,8 +460,7 @@ describe('Khung xem trước (F05 R5)', () => {
     await openOn('built-in', 'implement', { lng: 'ja' });
     const list = await stepList('ステップ');
     expect(screen.getByRole('region', { name: 'プレビュー' })).toBeTruthy();
-    expect(visible(stepOf(list, 'test'))).toContain('✕→ code 最大 3 回');
-    expect(spoken(stepOf(list, 'test'))).toContain('失敗した場合はステップ code に戻ります（最大 3 回）');
+    expect(cells(stepOf(list, 'test'))[3]).toBe('失敗したら code に戻る · 最大 3 回');
     expect(stepOf(list, 'approve-plan').textContent).toContain('実行条件 params.approvePlan');
     expect(within(stepOf(list, 'policy')).getByText('自動挿入')).toBeTruthy();
     cleanup();

@@ -209,7 +209,7 @@ test('T-16-02: hardening 01 §6.4 — renderer không có Node, preload chỉ ph
   });
   expect(shape).toEqual({
     keys: ['audit', 'call', 'dialog', 'engine', 'shell', 'subscribe', 'window'], dialog: ['pickFolder'],
-    window: ['focusMain', 'onChanged', 'onNavigate', 'openProject', 'openSession'], engine: ['onState', 'restart', 'state'],
+    window: ['focusMain', 'onChanged', 'onNavigate', 'openProject', 'openSession', 'projectDrafts', 'reportDrafts'], engine: ['onState', 'restart', 'state'],
   });
   expect(await win.evaluate(() => window.open('https://example.com') === null)).toBe(true);
   expect(await win.evaluate(() => fetch('https://example.com').then(() => 'ok', () => 'blocked'))).toBe('blocked');

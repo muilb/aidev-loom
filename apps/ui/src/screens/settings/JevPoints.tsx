@@ -8,6 +8,7 @@ import { useTranslation } from 'react-i18next';
 import { useEngine } from '../../engine/EngineProvider.tsx';
 import { toApiError } from '../../engine/transport.ts';
 import { intlLocale, isLanguage } from '../../i18n/i18n.ts';
+import { MoreCard } from './MoreCard.tsx';
 import { formatThreshold, pointRates } from './jev-playground-model.ts';
 
 /** Số dòng mỗi lần đọc `decisions.list` (trần của contract 500). */
@@ -127,8 +128,7 @@ export function JevPoints({ points }: { points: DecisionsStatus['points'] }) {
   const { t } = useTranslation('f12');
   const id = useId();
   return (
-    <section className="st-group" aria-labelledby={id}>
-      <h3 id={id}>{t('jev.points.title')}</h3>
+    <MoreCard id={id} title={t('jev.points.title')} summary={t('jev.points.summary')}>
       <p className="st-hint">{t('jev.points.hint', { days: DECISION_POINT_STATS_DAYS })}</p>
       <div className="st-table-wrap">
         <table className="st-table" aria-labelledby={id}>
@@ -148,6 +148,6 @@ export function JevPoints({ points }: { points: DecisionsStatus['points'] }) {
           </tbody>
         </table>
       </div>
-    </section>
+    </MoreCard>
   );
 }

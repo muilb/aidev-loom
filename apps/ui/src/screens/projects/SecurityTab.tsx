@@ -27,7 +27,7 @@ function UnscopedProviders({ project, team }: { project: Project; team: TeamCons
   const locked = isTeamLocked(team, 'allowUnscopedProviders');
   const save = (allowUnscopedProviders: boolean) => update.mutate({ projectId: project.id, settings: { allowUnscopedProviders } });
   return (
-    <fieldset className="pj-group" aria-describedby={`${id}-hint`} disabled={locked || update.isPending}>
+    <fieldset className="sh-card" aria-describedby={`${id}-hint`} disabled={locked || update.isPending}>
       <legend>{t('projects.security.unscoped.title')}</legend>
       <TeamLocked team={team} item="allowUnscopedProviders">
         {saved && t('projects.security.lockedUnscopedIgnored')}
@@ -63,7 +63,7 @@ export function SecurityTab({ project, pickFolder }: { project: Project; pickFol
   // Không biết nhóm quy định gì → không cho sửa hai khoá nhóm khoá được; `readAllow` không thuộc ràng buộc nhóm.
   if (config.isError) {
     return (
-      <div>
+      <div className="pj-cards">
         <p className="pj-error" role="alert">
           {t('projects.security.configError', { code: toApiError(config.error).code })}
         </p>
@@ -72,7 +72,7 @@ export function SecurityTab({ project, pickFolder }: { project: Project; pickFol
     );
   }
   return (
-    <div>
+    <div className="pj-cards">
       <ProjectReadScopeSection project={project} team={config.data.teamConstraints} />
       <ReadAllowSection project={project} pickFolder={pickFolder} />
       <UnscopedProviders project={project} team={config.data.teamConstraints} />

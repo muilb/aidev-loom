@@ -5,7 +5,6 @@ import { Dialog } from 'radix-ui';
 import { useTranslation } from 'react-i18next';
 import { AddProject } from '../../projects/AddProject.tsx';
 import '../../projects/projects.css';
-import '../common/controls.css';
 
 /** Hộp thoại chọn thư mục của desktop (README phase1 Q7); vắng (dev trong trình duyệt) → ô nhập đường dẫn. */
 function defaultPicker(): (() => Promise<string | null>) | undefined {

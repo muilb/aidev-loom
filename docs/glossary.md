@@ -51,6 +51,7 @@ bảng trước; thuật ngữ chưa có thì thêm vào đây trong cùng PR.
 | transcript | hội thoại | 会話 | Tab "Hội thoại" (F03) |
 | approval | duyệt | 承認 | F09 (Phase 2) |
 | policy violation | vi phạm policy | ポリシー違反 | Bảng trên thẻ duyệt (F08 R10); quy tắc heuristic ghi "có thể sai" / 誤検知の可能性 |
+| concern (approval card) | vấn đề | 問題 | dòng lý do cạnh nút Duyệt (F09 R15): check trượt 失敗, kết quả ở commit cũ 古いコミットの結果, finding mở 未解決の指摘; T-09-18, **JA: Cần Owner duyệt** |
 | input (chờ nhập) | nhập liệu | 入力 | F09 (Phase 2) |
 | memory | Memory | メモリ | F15 (phase sau) |
 | audit | Audit | 監査 | F13 (phase sau) |
@@ -321,7 +322,7 @@ Tab Ràng buộc nhóm của màn Projects (F12 R2c; T-12-28). **JA: Cần Owner
 |---|---|---|---|
 | rule (column) / source | Quy định / Nguồn | 規定 / 定義元 | cột của bảng ràng buộc |
 | team version / local version / both | Bản nhóm / Bản trên máy / Cả hai | チーム版 / このマシンの版 / 両方 | nguồn của một mục, như bảng guard |
-| memory proposals | Đề xuất memory | メモリーの提案 | `restrict.memory_proposals` |
+| memory proposals | Đề xuất memory | メモリの提案 | `restrict.memory_proposals` |
 
 Tab Repo lớn của màn Projects (F12 R3d, F10 R1d, R9; T-12-32). **JA: Cần Owner duyệt.**
 
@@ -350,6 +351,16 @@ Tab Checks của màn Projects (F12 R23, F08 R1b, R7; T-12-31). Chuỗi JA theo 
 | setup (command) / run | Chuẩn bị / Chạy | 準備 / 実行 | `setup`, `run` của một check |
 | retry if flaky | chạy lại nếu chập chờn | 不安定な場合は再実行 | `retry_on_flaky` |
 | not run together (exclusive group) | không chạy cùng lúc với check khác trong nhóm | グループの他のチェックと同時に実行しない | `exclusive` |
+| repo has no checks.yaml | Repo chưa có checks.yaml | リポジトリに checks.yaml がありません | F08 R12, Phase 3 |
+| propose from repo | Đề xuất từ repo | リポジトリから提案 | F08 R12 |
+| commands to run / source | Lệnh sẽ chạy / Nguồn | 実行するコマンド / 検出元 | bảng cạnh YAML (F08 R14); nguồn của lệnh tự sửa: "bạn sửa" / 手動編集 |
+| trial run | Chạy thử | 試し実行 | chạy bản nháp sau khi xác nhận (F08 R15); khác Self-test |
+| these commands will run on your machine | Các lệnh này sẽ chạy trên máy bạn | これらのコマンドはこのマシンで実行されます | hộp xác nhận của Chạy thử |
+| runs a repo file / runs a repo script | chạy file của repo / chạy script của repo | リポジトリのファイルを実行 / リポジトリのスクリプトを実行 | nhãn của lệnh ở hộp xác nhận (F08 R15) |
+| every check runs the repo's code at commit X | Kiểm tra nào cũng chạy code của repo ở commit X | どのチェックもコミット X のリポジトリのコードを実行します | câu chung ở hộp xác nhận |
+| save to repo folder / copy | Lưu vào thư mục repo / Sao chép | リポジトリのフォルダーに保存 / コピー | F08 R16 |
+| file already exists | Đã có file này, app không ghi đè | このファイルは既に存在するため、上書きしません | `conflict` của `project.writeChecksDraft` |
+| open Checks tab | Mở tab Checks | 「チェック」タブを開く | liên kết ở hộp thoại Session mới (F02 R7) |
 
 Tab Agent của màn Projects (F12 R6b, R6c, R19; T-12-29). **JA: Cần Owner duyệt.**
 
@@ -385,6 +396,16 @@ Màn tin cậy lại và tab Tổng quan của màn Projects (F12 R2b, R3c, R22;
 | I have read all commands above | Tôi đã đọc hết các lệnh trên | 上のコマンドをすべて読みました | không chọn sẵn |
 | config differs from team (badge ⓘ) | Cấu hình khác bản nhóm | 設定がチーム版と異なります | cùng cách nói với F02 R6 |
 | fetch again / fetched / fetch failed | Fetch lại / Đã fetch / Fetch lỗi | 再 fetch / fetch しました / fetch に失敗しました | |
+
+Tạo PR ở host ngoài GitHub (F10 R6b–R6e, §5; F12 R2, R23; Phase 3). Chuỗi JA theo duyệt chung của Owner (2026-12-22).
+
+| EN | VI | JA | Ghi chú |
+|---|---|---|---|
+| copy PR title / copy PR body | Sao chép tiêu đề / Sao chép nội dung | タイトルをコピー / 本文をコピー | header session khi kết quả là `compare` |
+| branch pushed, open the host's PR page | Branch đã push, hãy mở trang tạo PR của host | ブランチはプッシュ済みです。ホストの PR 作成ページを開いてください | `compare` không có link |
+| PR command | Lệnh tạo PR | PR 作成コマンド | `pr.create`, ở màn tin cậy |
+| PR creation: project command / gh / link only | Tạo PR: lệnh của project / gh / chỉ có link | PR 作成: プロジェクトのコマンド / gh / リンクのみ | tab Tổng quan |
+| gh failed / command failed / no PR link returned / timed out / untrusted command | gh lỗi / lệnh lỗi / lệnh không trả link PR / quá giờ / lệnh chưa tin cậy | gh のエラー / コマンドのエラー / PR のリンクが返されませんでした / タイムアウト / 未信頼のコマンド | `fallbackReason` |
 
 Workflow của project ở hộp thoại Session mới và màn tin cậy workflow (F12 R2d; plan F05 §11.5, §11.9; T-05-13). **JA: Cần Owner duyệt.**
 
@@ -445,6 +466,7 @@ Workflow của project ở hộp thoại Session mới và màn tin cậy workfl
 | Security | Bảo mật | セキュリティ |
 | Language | Ngôn ngữ | 言語 |
 | Vietnamese / Japanese (tên ngôn ngữ) | Tiếng Việt / 日本語 | Tiếng Việt / 日本語 |
+| Display (Settings › General card) | Hiển thị | 表示 |
 | Theme: light / dark / system | Giao diện: Sáng / Tối / Theo hệ thống | テーマ: ライト / ダーク / システム設定に従う |
 | Show labels under icons | Hiện nhãn dưới icon | アイコンの下にラベルを表示 |
 | On window close: minimize to tray / quit app | Khi đóng cửa sổ: thu xuống khay / thoát app | ウィンドウを閉じたとき: 通知領域に格納 / アプリを終了 |

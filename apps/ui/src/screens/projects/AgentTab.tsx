@@ -14,7 +14,7 @@ import { ResolveList } from './ResolveList.tsx';
 function Section({ title, hint, children }: { title: string; hint: string; children: ReactNode }) {
   const id = useId();
   return (
-    <section className="pj-group" aria-labelledby={id} tabIndex={-1}>
+    <section className="sh-card" aria-labelledby={id} tabIndex={-1}>
       <h3 id={id}>{title}</h3>
       <p className="pj-hint">{hint}</p>
       {children}
@@ -28,7 +28,7 @@ export function AgentTab({ project }: { project: Project }) {
   const roles = useProjectRoles(project.id);
   const config = useProjectConfig(project.id);
   return (
-    <div className="pj-agent">
+    <div className="pj-agent pj-cards">
       <Section title={t('agentSettings.resolveTitle')} hint={t('projects.agent.intro')}>
         <LoadNotice queries={[resolve]} />
         {resolve.data && <ResolveList roles={resolve.data.roles} />}

@@ -69,25 +69,35 @@
   min-width: 0;
 }
 
-.pj-tabs {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-1);
-  border-bottom: 1px solid var(--border);
-  margin-bottom: var(--space-3);
+.pj-add-panel {
+  max-width: var(--w-content);
 }
 
-.pj-tab {
-  border: 0;
-  background: transparent;
-  color: var(--fg);
-  padding: var(--space-1) var(--space-2);
-  cursor: pointer;
+/* Danh mục tab, rồi một cột nội dung sát cạnh (F12 R23, F16 R31). */
+.pj-body {
+  display: grid;
+  grid-template-columns: 180px minmax(0, var(--w-content));
+  align-items: start;
+  gap: var(--space-4);
+  margin-top: var(--space-3);
 }
 
-.pj-tab[data-state='active'] {
-  border-bottom: 2px solid var(--accent);
-  color: var(--accent);
+.pj-body[data-nav='select'] {
+  grid-template-columns: minmax(0, var(--w-content));
+}
+
+.pj-tab-content {
+  min-width: 0;
+}
+
+/* Trong cột vẫn giới hạn theo loại: đoạn văn, hàng nhãn và điều khiển. */
+.pj-main p {
+  max-width: var(--w-prose);
+}
+
+.pj-main .pj-edit,
+.pj-main .pj-row {
+  max-width: var(--w-row);
 }
 
 .pj-dl {
@@ -99,6 +109,78 @@
 .pj-dl dd {
   margin: 0;
   overflow-wrap: anywhere;
+}
+
+/* Các thẻ của một tab, và hàng "nhãn | điều khiển" trong thẻ (T-12-56). Hàng tối đa 640 px (F16 R31). */
+.pj-cards {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-4);
+}
+
+/* Nhóm lựa chọn dùng `fieldset` làm thẻ: bỏ lề và cỡ tối thiểu có sẵn, tiêu đề như thẻ khác. */
+fieldset.sh-card {
+  margin: 0;
+  min-inline-size: 0;
+}
+
+fieldset.sh-card > legend {
+  padding-inline: var(--space-1);
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.pj-card-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-4);
+}
+
+.pj-card-head :is(p, h4) {
+  margin: 0;
+}
+
+.pj-rows {
+  margin-bottom: 0;
+}
+
+.pj-field {
+  display: grid;
+  grid-template-columns: minmax(0, 12em) minmax(0, 1fr);
+  align-items: baseline;
+  gap: var(--space-1) var(--space-4);
+  max-width: var(--w-row);
+  padding-block: var(--space-2);
+}
+
+/* Ô nhiều dòng: nhãn ngang dòng đầu, không theo đáy ô. */
+.pj-field:has(textarea) {
+  align-items: start;
+}
+
+.pj-field > dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.pj-field p {
+  margin: var(--space-1) 0 0;
+}
+
+.pj-field .sh-input:not(.sh-input-number) {
+  width: 100%;
+}
+
+.pj-field .sh-input + .sh-btn {
+  margin-top: var(--space-1);
+}
+
+@container main (max-width: 480px) {
+  .pj-field {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 
 .pj-edit,
@@ -232,14 +314,6 @@
 }
 
 /* Tab Bảo mật (T-12-30): nhóm cài đặt, hộp xác nhận hạ mức bảo vệ. */
-.pj-group {
-  margin: 0 0 var(--space-3);
-  padding: var(--space-3);
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  min-inline-size: 0;
-}
-
 .pj-overlay {
   position: fixed;
   inset: 0;
@@ -263,10 +337,6 @@
 }
 
 /* Tab Agent (T-12-29): mục, nhãn nguồn của vai trò, công tắc Jev. */
-.pj-group > h3 {
-  margin: 0 0 var(--space-1);
-}
-
 .pj-agent .st-group {
   margin: var(--space-3) 0 0;
   min-inline-size: 0;
@@ -330,22 +400,4 @@
   flex-wrap: wrap;
   gap: 0.5rem;
   align-items: center;
-}
-
-.pj-mem-field {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: var(--space-1) var(--space-3);
-  margin: var(--space-3) 0;
-}
-
-.pj-mem-label {
-  font-weight: 600;
-  min-width: 10em;
-}
-
-.pj-mem-field .pj-edit {
-  flex-basis: 100%;
-  margin: 0;
 }

@@ -1,6 +1,7 @@
 // Màn Cần bạn (F16 R6, T-16-23): mọi approval / input / quyết định đang chờ người, cũ nhất trước. Bấm một dòng → mở session
 // của nó ở màn Sessions, đích là thẻ (`openApproval`, dùng chung với Ctrl+Shift+N); quyết định làm ở thẻ, không ở đây.
 import type { ApprovalSummary } from '@aidev/contracts';
+import { useId } from 'react';
 import { useTranslation } from 'react-i18next';
 import { toApiError } from '../../engine/transport.ts';
 import { useShell } from '../../shell/context.tsx';
@@ -11,7 +12,6 @@ import { useNow } from '../sessions/common/useNow.ts';
 import { visibleName } from '../sessions/common/visibleText.ts';
 import { formatDeadline, formatDuration } from './format.ts';
 import { usePendingList, type PendingList } from './usePendingList.ts';
-import '../sessions/common/controls.css';
 import './needs-you.css';
 
 /** `unknown`: chưa đọc được danh sách project nên không kết luận là đã gỡ. */
@@ -28,36 +28,44 @@ function useProjectRef(): (projectId: string | null) => ProjectRef {
   };
 }
 
+/** Trả lời câu hỏi / chọn phương án thì nút ghi "Trả lời", còn lại là "Mở để duyệt". Cả hai chỉ mở thẻ, không quyết ở đây. */
+const ANSWER_KINDS: ReadonlySet<ApprovalSummary['kind']> = new Set(['input', 'decision']);
+
 function Row({ a, project, now, onOpen }: { a: ApprovalSummary; project: ProjectRef; now: number; onOpen(): void }) {
   const { t, i18n } = useTranslation('f16');
+  const id = useId();
   const waited = formatDuration(now - a.createdAt, i18n.language);
   const left = a.expiresAt === null ? null : formatDuration(a.expiresAt - now, i18n.language);
   return (
-    <li>
-      <button type="button" className="nq-row" onClick={onOpen}>
-        <span className="nq-what">
-          <span className="nq-kind">{t(`needsYou.kind.${a.kind}`)}</span> <bdi className="nq-name">{visibleName(a.title)}</bdi>
+    <li className="nq-row">
+      <bdi id={`${id}-name`} className="nq-name">
+        {visibleName(a.title)}
+      </bdi>{' '}
+      <span id={`${id}-where`} className="nq-where">
+        <span className="nq-kind">{t(`needsYou.kind.${a.kind}`)}</span> ·{' '}
+        <span>
+          {t('needsYou.session')} <bdi>{visibleName(a.sessionTitle)}</bdi>
         </span>{' '}
-        <span className="nq-where">
-          <span>
-            {t('needsYou.session')} <bdi>{visibleName(a.sessionTitle)}</bdi>
-          </span>{' '}
-          <span>
-            {t('needsYou.project')} {project.kind === 'named' ? <bdi>{visibleName(project.name)}</bdi> : t(`needsYou.projectState.${project.kind}`)}
-          </span>
-        </span>{' '}
-        <span className="nq-when">
-          <span>{waited === null ? t('needsYou.waitedShort') : t('needsYou.waited', { duration: waited })}</span>{' '}
-          {a.expiresAt !== null && (
-            <span className={a.expiresAt <= now ? 'nq-overdue' : undefined}>
-              {a.expiresAt <= now
-                ? t('needsYou.overdue', { at: formatDeadline(a.expiresAt, i18n.language) })
-                : left === null
-                  ? t('needsYou.deadlineSoon', { at: formatDeadline(a.expiresAt, i18n.language) })
-                  : t('needsYou.deadline', { at: formatDeadline(a.expiresAt, i18n.language), duration: left })}
-            </span>
-          )}
+        ·{' '}
+        <span>
+          {t('needsYou.project')} {project.kind === 'named' ? <bdi>{visibleName(project.name)}</bdi> : t(`needsYou.projectState.${project.kind}`)}
         </span>
+      </span>{' '}
+      <span id={`${id}-when`} className="nq-when">
+        <span>{waited === null ? t('needsYou.waitedShort') : t('needsYou.waited', { duration: waited })}</span>{' '}
+        {a.expiresAt !== null && (
+          <span className={a.expiresAt <= now ? 'nq-overdue' : undefined}>
+            {a.expiresAt <= now
+              ? t('needsYou.overdue', { at: formatDeadline(a.expiresAt, i18n.language) })
+              : left === null
+                ? t('needsYou.deadlineSoon', { at: formatDeadline(a.expiresAt, i18n.language) })
+                : t('needsYou.deadline', { at: formatDeadline(a.expiresAt, i18n.language), duration: left })}
+          </span>
+        )}
+      </span>{' '}
+      {/* Một nút cho cả dòng: vùng bấm phủ kín dòng bằng CSS, nên bàn phím chỉ dừng một lần ở mỗi dòng. */}
+      <button type="button" id={`${id}-open`} className="sh-btn nq-open" aria-labelledby={`${id}-open ${id}-name`} aria-describedby={`${id}-where ${id}-when`} onClick={onOpen}>
+        {t(ANSWER_KINDS.has(a.kind) ? 'needsYou.answer' : 'needsYou.review')}
       </button>
     </li>
   );
@@ -104,6 +112,7 @@ function List({ list, onMore }: { list: PendingList; onMore(): void }) {
           );
         })}
       </ul>
+      <p className="nq-hint">{t('needsYou.order')}</p>
       {list.hasMore && (
         <button type="button" className="sh-btn" onClick={onMore}>
           {t('needsYou.more')}

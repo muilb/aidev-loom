@@ -1,11 +1,14 @@
 import { QueryClientProvider, type QueryClient } from '@tanstack/react-query';
 import type { i18n as I18n } from 'i18next';
+import { useState } from 'react';
 import { I18nextProvider, useTranslation } from 'react-i18next';
 import { EngineProvider } from '../engine/EngineProvider.tsx';
 import type { EngineTransport } from '../engine/transport.ts';
 import type { ScreenId } from '../screens/ids.ts';
+import { createDraftStore, DraftContext } from '../shell/drafts.ts';
 import { PersistedShell } from '../shell/PersistedShell.tsx';
 import { SessionWindow } from '../shell/SessionWindow.tsx';
+import { useReportDrafts } from '../shell/window-bridge.ts';
 import { CrossWindowSync } from './CrossWindowSync.tsx';
 import { EngineRecovery } from './EngineRecovery.tsx';
 import { parseWindowMode, type WindowMode } from './window-mode.ts';
@@ -29,14 +32,18 @@ function WindowContent({ mode, initialScreen }: { mode: WindowMode; initialScree
 
 /** Gốc renderer: engine → cache truy vấn → i18n → khung. Test dựng App với engine giả và i18n riêng. */
 export function App({ engine, i18n, queryClient, initialScreen, windowMode }: AppProps) {
+  const [drafts] = useState(createDraftStore);
+  useReportDrafts(drafts);
   const mode = windowMode ?? parseWindowMode(globalThis.location.search);
   return (
     <EngineProvider transport={engine}>
       <QueryClientProvider client={queryClient}>
         <I18nextProvider i18n={i18n}>
-          <CrossWindowSync />
-          <EngineRecovery />
-          <WindowContent mode={mode} initialScreen={initialScreen} />
+          <DraftContext.Provider value={drafts}>
+            <CrossWindowSync />
+            <EngineRecovery />
+            <WindowContent mode={mode} initialScreen={initialScreen} />
+          </DraftContext.Provider>
         </I18nextProvider>
       </QueryClientProvider>
     </EngineProvider>

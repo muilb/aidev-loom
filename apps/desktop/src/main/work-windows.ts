@@ -56,6 +56,10 @@ export interface WorkWindowsDeps<W extends WorkWindow> {
   onLastClose(): boolean;
   /** Một cửa sổ làm việc vừa được đưa lên: bỏ khay. */
   onRaised(): void;
+  /** Số bản nháp chưa lưu của cửa sổ (F12 R25). */
+  drafts(win: W): number;
+  /** Hỏi trước khi đóng hẳn cửa sổ còn bản nháp; `true` = bỏ bản nháp. */
+  confirmDiscard(win: W): Promise<boolean>;
   navigateChannel: string;
   onError(err: unknown): void;
 }
@@ -64,6 +68,8 @@ export interface WorkWindows<W extends WorkWindow> {
   attachMain(win: W): void;
   /** Mở hoặc đưa lên cửa sổ của project (R23); `false` = id sai dạng. Project không tồn tại → bỏ qua. */
   openProject(projectId: unknown): boolean;
+  /** Số bản nháp ở cửa sổ riêng của project, kể cả khi đang ẩn; không có cửa sổ thì 0 (F12 R25). */
+  draftsOf(projectId: unknown): number;
   /** Lúc khởi động: mở lại các cửa sổ project đang mở khi thoát (R25). */
   restore(): Promise<void>;
   /** Đưa đúng cửa sổ lên rồi điều hướng (R26); `false` = target sai dạng. */
@@ -88,6 +94,8 @@ class WorkWindowsImpl<W extends WorkWindow> {
   /** Dùng gần nhất trước. */
   private recent: W[] = [];
   private closing: W | null = null;
+  /** Đang hiện hộp hỏi về bản nháp. */
+  private readonly asking = new Set<W>();
   private readonly deps: WorkWindowsDeps<W>;
 
   constructor(deps: WorkWindowsDeps<W>) {
@@ -156,11 +164,31 @@ class WorkWindowsImpl<W extends WorkWindow> {
     const win = this.deps.create(projectWindowUrl(id), projectWindowTitle(name));
     this.projects.set(id, win);
     this.track(win, () => {
-      this.save(id, { open: false });
-      // Bỏ khỏi danh sách ngay, không đợi `closed`: hai cửa sổ đóng sát nhau thì cửa sổ sau mới biết mình là cuối cùng.
-      this.forget(win);
+      if (this.deps.drafts(win) > 0) return void this.askThenClose(id, win).catch(this.deps.onError), false;
+      this.release(id, win);
       return true;
     });
+  }
+
+  private release(id: string, win: W): void {
+    this.save(id, { open: false });
+    // Bỏ khỏi danh sách ngay, không đợi `closed`: hai cửa sổ đóng sát nhau thì cửa sổ sau mới biết mình là cuối cùng.
+    this.forget(win);
+  }
+
+  private async askThenClose(id: string, win: W): Promise<void> {
+    if (this.asking.has(win)) return;
+    this.asking.add(win);
+    const discard = await this.deps.confirmDiscard(win).finally(() => this.asking.delete(win));
+    if (!discard || win.isDestroyed() || this.deps.quitting()) return;
+    if (this.shown(win).length === 0) {
+      // Cửa sổ khác đã đóng trong lúc hỏi: đây là cửa sổ cuối cùng, lifecycle quyết (khay hoặc thoát).
+      this.closing = win;
+      this.deps.onLastClose();
+      return;
+    }
+    this.release(id, win);
+    win.destroy();
   }
 
   private async open(id: string): Promise<void> {
@@ -186,6 +214,12 @@ class WorkWindowsImpl<W extends WorkWindow> {
     return true;
   }
 
+  draftsOf(raw: unknown): number {
+    const id = IdSchema.safeParse(raw);
+    const win = id.success ? this.projects.get(id.data) : undefined;
+    return win && !win.isDestroyed() ? this.deps.drafts(win) : 0;
+  }
+
   async restore(): Promise<void> {
     const saved = (await this.deps.engine.call('settings.get', {})).ui.projectWindows ?? {};
     const open = Object.entries(saved).flatMap(([id, w]) => (w?.open ? [id] : []));
@@ -202,14 +236,16 @@ class WorkWindowsImpl<W extends WorkWindow> {
     if (focusMainWindow(win, undefined, this.deps.navigateChannel)) this.raised(win);
   }
 
-  /** Vừa lên trước: cửa sổ project còn ẩn từ lúc ở khay là cửa sổ người dùng đã đóng → đóng hẳn, giữ vị trí. */
+  /**
+   * Vừa lên trước: cửa sổ project còn ẩn từ lúc ở khay là cửa sổ người dùng đã đóng → đóng hẳn, giữ vị trí. Còn bản nháp thì
+   * để ẩn (F12 R25: chỉ ẩn đi thì không mất, không hỏi); mở lại project hay thoát app sẽ gặp lại nó.
+   */
   private raised(win: W): void {
     this.hidden.delete(win);
     this.touch(win);
     for (const [id, w] of [...this.projects]) {
-      if (!this.hidden.has(w)) continue;
-      this.save(id, { open: false });
-      this.forget(w);
+      if (!this.hidden.has(w) || this.deps.drafts(w) > 0) continue;
+      this.release(id, w);
       w.destroy();
     }
     this.deps.onRaised();

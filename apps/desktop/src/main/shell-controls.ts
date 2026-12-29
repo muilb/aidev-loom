@@ -10,11 +10,12 @@ import {
 import { type BrowserWindow, Menu, type NativeImage, Notification, Tray, app, nativeImage } from 'electron';
 import { listActiveSessions } from './active-sessions.ts';
 import type { SubscriptionHub } from './bridge.ts';
-import { type ActiveSessions, type CloseAction, type Lifecycle, createLifecycle, keyEventsFor } from './lifecycle.ts';
+import type { DraftCounts } from './draft-counts.ts';
+import { type ActiveSessions, type CloseAction, type Lifecycle, type LifecycleDeps, createLifecycle, keyEventsFor } from './lifecycle.ts';
 import type { Log } from './log.ts';
 import { OVERLAY_SIZE, type Overlay, type OverlayState, createOverlay, overlayBitmap } from './overlay.ts';
 import { type OsNotice, createNotifier } from './os-notify.ts';
-import { askQuit, showWaiting } from './quit-dialog.ts';
+import { askDiscard, askQuit, showWaiting } from './quit-dialog.ts';
 import { type MainStrings, TRAY_ICON_PNG_BASE64, mainStrings } from './strings.ts';
 import { TRAY_REFRESH_MS, createCoalescer } from './tray-status.ts';
 import type { WorkWindows } from './work-windows.ts';
@@ -28,6 +29,7 @@ export interface ShellControlsOptions {
   hub: SubscriptionHub;
   /** Cửa sổ chính và cửa sổ project (F16 §4.9). */
   windows: Pick<WorkWindows<BrowserWindow>, 'all' | 'current' | 'raise' | 'navigate' | 'hideLast'>;
+  drafts: DraftCounts;
   /** `<userData>`: đánh dấu đã hiện thông báo khay lần đầu. */
   userData: string;
   log: Log;
@@ -40,6 +42,8 @@ export interface ShellControls {
   showWindow(): void;
   /** Một cửa sổ làm việc đã hiện: bỏ khay. */
   dropTray(): void;
+  /** Hộp "Bỏ thay đổi / Ở lại" (F12 R25); `true` = bỏ. */
+  confirmDiscard(win: BrowserWindow | null, count: number, why: 'quit' | 'close'): Promise<boolean>;
   /** Số lần nhận push `slots` thật từ engine (engine-host đẩy trạng thái đầu khi subscribe). */
   slotsPushes(): number;
   /** Tooltip (= dòng đầu menu) đang hiện trên khay và lúc vẽ (ms epoch); `null` khi không có khay. */
@@ -200,6 +204,20 @@ function taskbarOverlay(windows: ShellControlsOptions['windows'], strings: () =>
   });
 }
 
+/** Hộp thoại gốc của lúc thoát; đọc lại ngôn ngữ ngay trước khi hỏi. */
+function quitDialogs(
+  windows: ShellControlsOptions['windows'],
+  strings: () => MainStrings,
+  refreshStrings: () => Promise<unknown>,
+): Pick<ShellControls, 'confirmDiscard'> & Pick<LifecycleDeps, 'confirmQuit' | 'showWaiting'> {
+  const fresh = async (): Promise<MainStrings> => (await refreshStrings().catch(() => undefined), strings());
+  return {
+    confirmQuit: async (active, titles) => askQuit(windows.current(), await fresh(), active, titles),
+    confirmDiscard: async (win, count, why) => askDiscard(win, await fresh(), count, why),
+    showWaiting: (steps, signal) => showWaiting(windows.current(), strings(), steps, signal),
+  };
+}
+
 export function installShellControls(opts: ShellControlsOptions): ShellControls {
   let tray: Tray | null = null;
   let pendingApprovals = 0;
@@ -248,17 +266,17 @@ export function installShellControls(opts: ShellControlsOptions): ShellControls 
     trayStatus = null;
   }
 
+  const dialogs = quitDialogs(opts.windows, () => strings, settings);
   const lifecycle = createLifecycle({
     closeAction: async () => (await settings()).closeAction,
     activeSessions: () => listActiveSessions(opts.engine),
     async pause(sessionId) {
       await opts.engine.call('session.pause', { sessionId, reason: 'app_quit' });
     },
-    async confirmQuit(active, titles) {
-      await settings().catch(() => undefined);
-      return askQuit(opts.windows.current(), strings, active, titles);
-    },
-    showWaiting: (steps, signal) => showWaiting(opts.windows.current(), strings, steps, signal),
+    confirmQuit: dialogs.confirmQuit,
+    drafts: () => opts.drafts.total(),
+    confirmDiscard: (count) => dialogs.confirmDiscard(opts.windows.current(), count, 'quit'),
+    showWaiting: dialogs.showWaiting,
     hideToTray(active) {
       if (!opts.windows.hideLast()) return;
       if (!tray) {
@@ -275,7 +293,7 @@ export function installShellControls(opts: ShellControlsOptions): ShellControls 
   const overlay = taskbarOverlay(opts.windows, () => strings, settings);
   const topics = listenTopics(opts.hub, lifecycle, refreshTray, (n) => (overlay.setCount(n), (pendingApprovals = n)));
   return {
-    lifecycle, tray: () => tray, showWindow, dropTray, trayStatus: () => trayStatus, overlay: () => overlay.state(), ...topics,
+    lifecycle, tray: () => tray, showWindow, dropTray, confirmDiscard: dialogs.confirmDiscard, trayStatus: () => trayStatus, overlay: () => overlay.state(), ...topics,
     ...approvalNotices(opts, settings),
     attachWindow: (win) => void win.on('show', () => overlay.onShown()).on('focus', () => overlay.reapply()),
   };

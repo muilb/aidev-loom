@@ -3,7 +3,7 @@
 import { CLEANUP_DEFAULT_DAYS, CLEANUP_LIMITS } from '@aidev/contracts';
 import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { FAKE_PROJECT_IDS, createFakeProjects } from '../src/screens/projects/fake.ts';
 import { createFakeCleanup, type FakeCleanupSeed } from '../src/screens/projects/fake-cleanup.ts';
 import { renderInShell, seededSettings } from './f12-shell-harness.tsx';
@@ -54,6 +54,19 @@ describe('Tab Repo lớn (T-12-32, F12 R3d)', () => {
     await waitFor(() => expect(env.store.list()[0]?.settings.sparse).toBeNull());
     const updates = env.engine.calls.filter((c) => c.name === 'project.update').map((c) => c.input);
     expect(updates.at(-1)).toEqual({ projectId: FAKE_PROJECT_IDS.webShop, settings: { sparse: null } });
+    expect(await screen.findByText('Đã lưu — áp dụng cho session mới.')).toBeTruthy();
+  });
+
+  it('F12 R25: chưa sửa sparse thì "Lưu", "Hoàn tác" tắt; "Hoàn tác" về danh sách đang lưu, không gọi engine', async () => {
+    const env = await setup();
+    const box = screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Thư mục sparse' });
+    const disabled = () => ['Lưu', 'Hoàn tác'].map((name) => screen.getByRole<HTMLButtonElement>('button', { name }).disabled);
+    expect(disabled()).toEqual([true, true]);
+    await env.user.type(box, 'apps/web');
+    expect(disabled()).toEqual([false, false]);
+    await env.user.click(screen.getByRole('button', { name: 'Hoàn tác' }));
+    expect([box.value, ...disabled()]).toEqual(['', true, true]);
+    expect(env.engine.calls.some((c) => c.name === 'project.update')).toBe(false);
   });
 
   it('F12 R3d: engine cũ chưa có project.diskUsage → "chưa có"; chưa có event workspace_created → "chưa ghi nhận"', async () => {
@@ -164,18 +177,22 @@ describe('Tab Repo lớn (T-12-32, F12 R3d)', () => {
     expect(within(result).getByText('aidev/dev/3-s3: không xoá — session kết thúc chưa đủ số ngày')).toBeTruthy();
   });
 
-  it('F10 R9: chọn quá 200 branch → báo giới hạn, nút xoá khoá; bỏ bớt một → xoá được', async () => {
-    const n = CLEANUP_LIMITS.maxDeleteBranches + 1;
+  it('F10 R9: chọn quá giới hạn (200 branch) → báo giới hạn, nút xoá khoá; bỏ bớt một → xoá được', async () => {
+    expect(CLEANUP_LIMITS.maxDeleteBranches).toBe(200);
+    // Hạ giới hạn còn 3 trong test: bấm 201 ô mất hơn một giây (mỗi lần bấm vẽ lại cả danh sách), máy chậm thì quá giờ.
+    const max = vi.spyOn(CLEANUP_LIMITS, 'maxDeleteBranches', 'get').mockReturnValue(3 as never);
+    onTestFinished(() => max.mockRestore());
+    const n = 4;
     const env = await setup({ branches: Array.from({ length: n }, (_, i) => branch(`${i + 1}-s`, SHA.a)) });
     await env.user.click(screen.getByRole('button', { name: 'Dọn branch trên remote…' }));
     await screen.findByText('aidev/dev/1-s', { exact: false });
     const boxes = [...document.querySelectorAll<HTMLInputElement>('.pj-check input')];
     expect(boxes).toHaveLength(n);
     for (const b of boxes) fireEvent.click(b);
-    expect(screen.getByText('Chọn tối đa 200 branch mỗi lần xoá.')).toBeTruthy();
+    expect(screen.getByText('Chọn tối đa 3 branch mỗi lần xoá.')).toBeTruthy();
     expect(screen.getByText<HTMLButtonElement>(`Xoá ${n} branch đã chọn…`).disabled).toBe(true);
     fireEvent.click(boxes[0] as HTMLInputElement);
-    expect(screen.queryByText('Chọn tối đa 200 branch mỗi lần xoá.')).toBeNull();
+    expect(screen.queryByText('Chọn tối đa 3 branch mỗi lần xoá.')).toBeNull();
     expect(screen.getByText<HTMLButtonElement>(`Xoá ${n - 1} branch đã chọn…`).disabled).toBe(false);
   });
 

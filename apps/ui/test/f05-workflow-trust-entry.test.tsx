@@ -49,7 +49,7 @@ describe('Màn Workflows: lối vào màn tin cậy (T-05-15)', () => {
     await env.user.click(within(article).getByRole('button', { name: 'Xem và tin cậy' }));
     // Màn tin cậy thay khung xem trước, không tự đặt focus vào ô "đã đọc" hay nút Tin cậy (Enter không tin cậy hộ).
     await within(article).findByRole('region', { name: 'File lệnh mà prompt gọi' });
-    expect(within(article).queryByRole('list', { name: 'Các bước' })).toBeNull();
+    expect(within(article).queryByRole('table', { name: 'Các bước' })).toBeNull();
     expect([readBox(), trustButton()]).not.toContain(document.activeElement);
     // INV-10: chưa đánh dấu đã đọc thì chưa tin cậy được.
     expect(trustButton().disabled).toBe(true);
@@ -60,7 +60,7 @@ describe('Màn Workflows: lối vào màn tin cậy (T-05-15)', () => {
     // Đóng màn tin cậy, trạng thái mới, khung xem trước quay lại, focus về khung của workflow.
     expect(await within(article).findByText(TRUSTED)).toBeTruthy();
     expect(within(article).queryByRole('checkbox')).toBeNull();
-    await within(article).findByRole('list', { name: 'Các bước' });
+    await within(article).findByRole('table', { name: 'Các bước' });
     expect(document.activeElement).toBe(article);
     expect(within(article).getByRole('button', { name: 'Xem nội dung đã tin cậy' })).toBeTruthy();
   });
@@ -75,7 +75,7 @@ describe('Màn Workflows: lối vào màn tin cậy (T-05-15)', () => {
     const before = env.calls('workflow.trustInfo').length;
     await env.user.click(within(screen.getByRole('region', { name: 'built-in' })).getByRole('button', { name: /^Chat/ }));
     const chat = await screen.findByRole('article', { name: 'Chat' });
-    await within(chat).findByRole('list', { name: 'Các bước' });
+    await within(chat).findByRole('table', { name: 'Các bước' });
     expect(within(chat).queryByRole('button', { name: /tin cậy/ })).toBeNull();
     expect(env.calls('workflow.trustInfo')).toHaveLength(before);
   });

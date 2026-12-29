@@ -36,7 +36,7 @@ describe('Thẻ duyệt: nội dung (F09 §5)', () => {
     expect(within(card).getByText('chờ 12 phút')).toBeTruthy();
     expect(await within(card).findByText('Thay đổi: 4 file (+210 −12)')).toBeTruthy();
     expect((await within(card).findByText(/unit/)).textContent).toContain('unit ✓đạt');
-    expect(within(card).getByText(/lint/).textContent).toContain('lint ✕không đạt');
+    expect(within(card).getByText(/^lint$/).textContent).toContain('lint ✕không đạt');
   });
 
   it('nút Xem diff / Xem kiểm tra theo `show`; thẻ plan chỉ có Xem plan và không gọi session.diff', async () => {
@@ -75,7 +75,7 @@ describe('Thẻ duyệt: nội dung (F09 §5)', () => {
     const { card, engine } = setup({ payload: fakeReviewPayload({ scopeDrift: null }) });
     await within(card).findByText('Thay đổi: 3 file (+210 −12)');
     expect(card.querySelector('.ap-jev')).toBeNull();
-    await waitFor(() => expect(new Set(engine.calls.map((c) => c.name))).toEqual(new Set(['session.diff', 'session.checks', 'session.findings'])));
+    await waitFor(() => expect(new Set(engine.calls.map((c) => c.name))).toEqual(new Set(['session.diff', 'session.steps', 'session.checks', 'session.findings'])));
   });
 
   it('AC-09-12 (UI): base tiến 2 commit, xung đột a.ts → dòng base kèm a.ts; các nút không đổi', () => {

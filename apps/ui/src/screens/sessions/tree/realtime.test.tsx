@@ -70,7 +70,9 @@ describe('cây realtime qua topic sessions (T-01-05)', () => {
   it('F01 R12: đang lọc / tìm → event làm gọi lại session.tree (engine quyết còn khớp), gộp nhiều event', async () => {
     const { upsert, treeCalls } = setup({ chats: 0, loose: [fakeNode(1, { title: 'Lỗi A', state: 'failed' })], projects: [] });
     await screen.findByRole('treeitem', { name: /Lỗi A/ });
-    await userEvent.setup().click(screen.getByRole('radio', { name: 'Lỗi' }));
+    const user = userEvent.setup();
+    await user.click(screen.getByRole('button', { name: 'Bộ lọc khác' }));
+    await user.click(await screen.findByRole('menuitemradio', { name: 'Lỗi' }));
     await waitFor(() => expect(treeCalls()).toBe(2));
     upsert(fakeNode(1, { title: 'Lỗi A', state: 'failed' }), null);
     upsert(fakeNode(2, { title: 'Khác', state: 'running' }), null);

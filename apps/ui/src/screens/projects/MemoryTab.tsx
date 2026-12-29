@@ -5,12 +5,13 @@
 //   - "Mở màn Memory": màn Memory với project này là project của màn (F16 R5), không đổi project đang chọn của app.
 import { type ApiInput, type MemoryUsageTotals, type Project } from '@aidev/contracts';
 import { useQuery } from '@tanstack/react-query';
-import { useId } from 'react';
+import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useEngine } from '../../engine/EngineProvider.tsx';
 import { toApiError } from '../../engine/transport.ts';
 import { intlLocale, isLanguage } from '../../i18n/i18n.ts';
 import { useScreenExtra, useShell } from '../../shell/context.tsx';
+import { Card } from './Card.tsx';
 import { ConfigSection } from './MemoryConfig.tsx';
 
 const RANGE = '30d';
@@ -48,12 +49,12 @@ function CostBreakdown({ projectId }: { projectId: string }) {
   if (q.isPending) return null;
   if (q.isError) {
     const code = toApiError(q.error).code;
-    if (code === 'unsupported') return <p className="pj-hint">{t('projects.memory.breakdownNotAvailable')}</p>;
+    if (code === 'unsupported') return <p className="sh-hint">{t('projects.memory.breakdownNotAvailable')}</p>;
     return <p className="pj-error">{t('projects.memory.readError', { code })}</p>;
   }
   if (q.data.cost.length === 0) return null;
   return (
-    <table className="pj-table">
+    <table className="sh-table">
       <caption>{t('projects.memory.breakdown')}</caption>
       <thead>
         <tr>
@@ -80,16 +81,14 @@ function CostBreakdown({ projectId }: { projectId: string }) {
 }
 
 /** Chi phí memory 30 ngày trên máy này (R47, R49); đọc lại mỗi lần mở tab. */
-function CostSection({ projectId }: { projectId: string }) {
+function CostCard({ projectId, actions }: { projectId: string; actions: ReactNode }) {
   const { t } = useTranslation('f12');
-  const id = useId();
   const engine = useEngine();
   const input: ApiInput<'memory.usage'> = { projectId, range: RANGE, limit: 1 };
   const q = useQuery({ queryKey: ['memory.usage', input], queryFn: () => engine.call('memory.usage', input), staleTime: 0 });
   const code = q.isError ? toApiError(q.error).code : null;
   return (
-    <section aria-labelledby={`${id}-cost`}>
-      <h3 id={`${id}-cost`}>{t('projects.memory.cost')}</h3>
+    <Card title={t('projects.memory.cost')} actions={actions}>
       {q.isPending ? (
         <p role="status">{t('common:status.loading')}</p>
       ) : code === 'unsupported' ? (
@@ -101,9 +100,9 @@ function CostSection({ projectId }: { projectId: string }) {
       ) : (
         q.data && <Totals totals={q.data.totals} />
       )}
-      <p className="pj-hint">{t('projects.memory.costHint')}</p>
+      <p className="sh-hint">{t('projects.memory.costHint')}</p>
       <CostBreakdown projectId={projectId} />
-    </section>
+    </Card>
   );
 }
 
@@ -116,14 +115,16 @@ export function MemoryTab({ project }: { project: Project }) {
     shell.navigate('memory');
   };
   return (
-    <div className="pj-memory">
+    <div className="pj-cards">
       <ConfigSection project={project} />
-      <CostSection projectId={project.id} />
-      <p>
-        <button type="button" onClick={open}>
-          {t('projects.memory.open')}
-        </button>
-      </p>
+      <CostCard
+        projectId={project.id}
+        actions={
+          <button type="button" className="sh-btn" onClick={open}>
+            {t('projects.memory.open')}
+          </button>
+        }
+      />
     </div>
   );
 }
