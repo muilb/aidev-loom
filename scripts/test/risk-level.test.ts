@@ -75,6 +75,13 @@ describe('risk-level — 03 §11.2', () => {
     expect(classifyPath('packages/services/views/test/tree.test.ts', 'A').level).toBe(0);
   });
 
+  it('ADR-019 §2: trạm tin và service-board là mức 2, kể cả khi chỉ thêm test', () => {
+    for (const p of ['apps/station/src/index.ts', 'apps/station/test/store.test.ts', 'packages/services/board/src/index.ts']) {
+      expect(classifyPath(p, 'A').level, p).toBe(2);
+    }
+    expect(classifyPath('apps/station/src/index.ts', 'M').rule).toContain('apps/station');
+  });
+
   it('ADR-013 §5: quy tắc chung vẫn nâng services/views lên mức 2', () => {
     for (const p of ['packages/services/views/src/guard.ts', 'packages/services/views/src/policy/a.ts', 'packages/services/views/migrations/001.sql']) {
       expect(classifyPath(p, 'M').level, p).toBe(2);
