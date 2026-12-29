@@ -4,6 +4,7 @@ import type { StationKeyRequest } from '@aidev/contracts';
 import { createServer } from 'node:net';
 import { afterEach, expect, it, vi } from 'vitest';
 import { type Engine, startEngine, stationKeyChannel } from '../src/index.ts';
+import { workflowPort } from '../src/board.ts';
 import { joinedHome } from './helpers.ts';
 
 const KEY = `aidst_${'ab'.repeat(32)}`;
@@ -38,4 +39,28 @@ it('đổi địa chỉ trạm ở settings.update → engine nối tới địa
   await engine.dispatch({ apiVersion: 1, id: 'x', kind: 'command', name: 'settings.update', input: { board: { address } } } as never);
   await vi.waitFor(() => expect(calls).toBe(1));
   server.close();
+});
+
+it.each([
+  ['trusted', 'agent', 'trusted', null], ['trusted', 'agent', 'untrusted', 'workflow_untrusted'], ['needs_retrust', 'agent', 'not_required', 'project_untrusted'],
+  ['untrusted', 'check', 'not_required', 'project_untrusted'], ['untrusted', 'agent', 'not_required', null],
+])('AC-17-06: project %s, bước %s, workflow %s → %s', async (project, uses, trust, blocked) => {
+  const workflow = { source: 'project', hash: 'a'.repeat(64) };
+  const port = workflowPort((raw) => {
+    const { id, name } = raw as { id: string; name: string };
+    const output = name === 'projects.list' ? { items: [{ project: { id: 'p', trust: { state: project } } }] } : { workflow: { ...workflow, configSha: null }, trust, steps: [{ uses }] };
+    return Promise.resolve({ apiVersion: 1, id, ok: true, output } as never);
+  });
+  expect(await port('p', 'fix')).toEqual({ version: workflow, blocked });
+});
+
+it('bản workflow lấy từ engine thật giống bản `workflow.preview` trả; workflow không có thì báo thiếu', async () => {
+  const P = '01J0000000000000000000000P';
+  engine = startEngine({ aidevHome: joinedHome(), keyring: TEST_KEYRING });
+  engine.services.db.prepare('INSERT INTO projects (id, name, path, created_at) VALUES (?, ?, ?, 0)').run(P, 'p', '/p');
+  const port = workflowPort(engine.dispatch);
+  const seen = await engine.dispatch({ apiVersion: 1, id: 'x', kind: 'query', name: 'workflow.preview', input: { id: 'implement', projectId: P } });
+  const { workflow } = (seen as unknown as { output: { workflow: { source: string; hash: string } } }).output;
+  expect(await port(P, 'implement')).toMatchObject({ version: { source: 'built-in', hash: workflow.hash } });
+  expect(await port(P, 'khong-co')).toEqual({ version: null, blocked: 'workflow_missing' });
 });

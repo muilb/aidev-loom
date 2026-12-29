@@ -159,7 +159,7 @@ it('mở lại app với tin còn chờ → nối được trạm thì tự gử
   vi.useRealTimers();
   const s = await station();
   s.board = board([]);
-  const e = engine({ address: s.address, cert: s.cert, joined: JOINED }, KEY, kernelEnv(), undefined, [
+  const e = engine({ address: s.address, cert: s.cert, joined: JOINED }, KEY, kernelEnv(), undefined, undefined, [
     JSON.stringify({ name: 'khac.la', input: {} }), JSON.stringify({ name: 'card.progress', input: { ...A, ...at('a1') } }),
   ]);
   expect((await e.env.call('board.status', {})).unsent).toBe(2);

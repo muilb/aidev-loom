@@ -6,6 +6,7 @@ import { useMutation } from '@tanstack/react-query';
 import { AlertDialog } from 'radix-ui';
 import { useEffect, useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { DialogFrame } from '../../components/DialogFrame.tsx';
 import { useEngine } from '../../engine/EngineProvider.tsx';
 import { toApiError } from '../../engine/transport.ts';
 import { ChoiceOptions, FieldError, NoulCriteria, RuleField, ScoreLevels, useFormat } from './JevQuestionFields.tsx';
@@ -105,23 +106,14 @@ function SendButton({ disabled, onSend }: { disabled: boolean; onSend(): void })
           {t('jev.test.send')}
         </button>
       </AlertDialog.Trigger>
-      <AlertDialog.Portal>
-        <AlertDialog.Overlay className="st-overlay" />
-        <AlertDialog.Content className="st-dialog">
-          <AlertDialog.Title>{t('jev.test.confirm.title')}</AlertDialog.Title>
-          <AlertDialog.Description>{t('jev.test.confirm.cost')}</AlertDialog.Description>
-          <div className="st-actions">
-            <AlertDialog.Cancel asChild>
-              <button type="button">{t('agentSettings.cancel')}</button>
-            </AlertDialog.Cancel>
-            <AlertDialog.Action asChild>
-              <button type="button" className="st-primary" onClick={onSend}>
-                {t('jev.probe.confirm')}
-              </button>
-            </AlertDialog.Action>
-          </div>
-        </AlertDialog.Content>
-      </AlertDialog.Portal>
+      <DialogFrame
+        confirm
+        title={t('jev.test.confirm.title')}
+        description={t('jev.test.confirm.cost')}
+        cancel={t('agentSettings.cancel')}
+        submit={t('jev.probe.confirm')}
+        onSubmit={onSend}
+      />
     </AlertDialog.Root>
   );
 }

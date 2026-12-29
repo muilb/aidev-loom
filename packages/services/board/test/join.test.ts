@@ -60,8 +60,9 @@ it('AC-17-21: chứng chỉ khác → không gửi gì; xác nhận dấu mới 
 it('AC-17-17: khoá bị thu hồi → xoá khoá, bỏ hàng chờ, báo người dùng, không hỏi trạm nữa; nối lại bằng mã mới được', async () => {
   const s = await station();
   s.refuse = 'revoked';
-  const e = engine({ address: s.address, cert: s.cert, joined: JOINED }, KEY, kernelEnv(), undefined, [JSON.stringify({ name: 'card.release', input: { cardId: ID, claimToken: ID, reason: 'x' } })]);
+  const e = engine({ address: s.address, cert: s.cert, joined: JOINED }, KEY, kernelEnv(), undefined, undefined, [JSON.stringify({ name: 'card.release', input: { cardId: ID, claimToken: ID, reason: 'x' } })]);
   expect((await e.env.call('board.status', {})).unsent).toBe(1);
+  e.env.db.prepare('INSERT INTO board_accept (card_id) VALUES (?)').run(ID);
   await e.until('revoked');
   await vi.waitFor(() => expect(e.env.published.flatMap((p) => p.events)).toContainEqual({ type: 'notice', notice: 'key_revoked', projectId: null, cardId: null }));
   expect([e.keys.current(), e.changes(), (await e.env.call('board.status', {})).unsent, e.accepted()]).toEqual([null, [['revoked', 'system']], 0, 0]);
@@ -75,6 +76,7 @@ it('ngắt → xoá khoá và danh tính, giữ chứng chỉ, không gọi tr�
   const e = engine({ address: s.address, cert: s.cert, joined: JOINED }, KEY);
   await e.until('online');
   const asked = s.seen.length;
+  e.env.db.prepare('INSERT INTO board_accept (card_id) VALUES (?)').run(ID);
   await e.env.call('board.leave', { confirmed: true });
   await e.until('not_joined');
   expect([e.keys.current(), e.settings().joined, e.settings().cert, e.changes(), e.accepted()]).toEqual([null, null, s.cert, [['left', 'user']], 0]);
