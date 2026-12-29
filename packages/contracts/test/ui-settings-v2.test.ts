@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { SessionNodeSchema, SettingsPatchSchema, UiSettingsSchema, type SessionNode } from '../src/index.ts';
+import { applyUiPatch, SessionNodeSchema, SettingsPatchSchema, UiSettingsPatchSchema, UiSettingsSchema, type SessionNode } from '../src/index.ts';
 
 const PID = '01JBZ8Q3W5V6X7Y8Z9A0B1C2D4';
 const SID = '01JBZ8Q3W5V6X7Y8Z9A0B1C2D3';
@@ -32,6 +32,19 @@ describe('T-16-32 contracts UI Phase 2 (F16 §6)', () => {
     expect(shape.workflows.safeParse({ projectId: null, workflow: { source: 'project', id: 'implement' } }).success).toBe(true);
     expect(shape.workflows.safeParse({ projectId: null, workflow: { id: 'implement' } }).success).toBe(false);
     expect(SettingsPatchSchema.safeParse({ ui: { memory: { projectId: PID } } }).success).toBe(true);
+  });
+
+  it('F17 §5: ui.board nhớ project đang chọn; cài đặt cũ chưa có thì vẫn đọc được và giữ nguyên là vắng', () => {
+    const { board } = UiSettingsSchema.shape;
+    expect([undefined, { projectId: null }, { projectId: PID }].map((v) => board.parse(v))).toEqual([undefined, { projectId: null }, { projectId: PID }]);
+    expect([{}, { projectId: 'x' }, { projectId: PID, filter: 'x' }].some((v) => board.safeParse(v).success)).toBe(false);
+    const ui = UiSettingsSchema.parse({
+      lastScreen: 'sessions', selectedProjectId: null, sidebar: {}, collapsedProjects: [], sessions: { view: 'empty', openSessionId: null }, projects: { projectId: null, tab: 'overview' },
+      settings: { category: 'general' }, lastWorkflow: {}, workflows: { projectId: null, workflow: null }, memory: { projectId: null }, audit: { projectId: null },
+    });
+    expect('board' in ui).toBe(false);
+    const saved = applyUiPatch(ui, UiSettingsPatchSchema.parse({ board: { projectId: PID } }));
+    expect(UiSettingsSchema.parse(applyUiPatch(saved, { memory: { projectId: null } })).board).toEqual({ projectId: PID });
   });
 
   it('AC-16-13: SessionNode.pauseReason cùng giá trị SessionDetail (user | app_quit); vắng = engine chưa điền', () => {
