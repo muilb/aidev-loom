@@ -82,6 +82,15 @@ describe('T-16-54: font giao diện', () => {
   });
 });
 
+describe('T-16-55: nhãn dưới icon', () => {
+  it('thanh icon giữ 48 px (F16 R1); nhãn dùng hết bề rộng và không ngắt giữa chữ', () => {
+    expect(read('theme/base.css')).toMatch(/--icon-bar-width:\s*48px;/);
+    const label = rule(read('shell/shell.css'), '.shell-iconbar-label').join();
+    expect(label).toMatch(/word-break:\s*keep-all;/);
+    expect(label).not.toMatch(/padding|overflow-wrap/);
+  });
+});
+
 describe('T-16-52: thẻ, danh mục dọc, hàng lựa chọn', () => {
   const css = read('theme/controls.css');
 

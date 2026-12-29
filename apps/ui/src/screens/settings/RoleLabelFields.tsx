@@ -19,7 +19,7 @@ function LabelInput({ id, label, value, error, describedBy, onChange }: { id: st
   return (
     <p>
       <label htmlFor={id}>{label}</label>{' '}
-      <input id={id} value={value} maxLength={60} aria-invalid={error !== undefined} aria-describedby={ids.length > 0 ? ids.join(' ') : undefined} onChange={(e) => onChange(e.target.value)} />
+      <input className="sh-input" id={id} value={value} maxLength={60} aria-invalid={error !== undefined} aria-describedby={ids.length > 0 ? ids.join(' ') : undefined} onChange={(e) => onChange(e.target.value)} />
       {error && (
         <span id={`${id}-error`} className="st-error">
           {' '}
