@@ -40,3 +40,40 @@
   padding: var(--space-2);
   overflow-wrap: anywhere;
 }
+
+.bd-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.bd-more {
+  padding: 0 var(--space-1);
+}
+
+.bd-menu {
+  max-width: 320px;
+  padding: var(--space-1);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface-raised);
+}
+
+.bd-menu > * {
+  padding: var(--space-1) var(--space-2);
+  border-radius: var(--radius);
+  outline: none;
+}
+
+.bd-menu > [data-highlighted] {
+  background: var(--surface);
+}
+
+.bd-menu > [data-disabled] {
+  color: var(--fg-muted);
+}
+
+/* Vùng báo luôn có mặt cho trình đọc màn hình, lúc trống không chiếm chỗ. */
+.bd-notice {
+  margin: 0;
+}

@@ -1,6 +1,7 @@
 // Một thẻ trên bảng (F17 §5): số việc, tiêu đề, cỡ, người phụ trách, tiến độ. Tiêu đề do thành viên khác viết nên hiện như văn
 // bản, ký tự vô hình hiện ra. Trạng thái luôn có chữ, không chỉ dựa vào màu (NFR-09).
 import type { ApiOutput, BoardCard } from '@aidev/contracts';
+import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { visibleName } from '../sessions/common/visibleText.ts';
 
@@ -11,9 +12,10 @@ export interface CardTileProps {
   code: string;
   assignee: string | null;
   local: CardLocal | undefined;
+  menu: ReactNode;
 }
 
-export function CardTile({ row: { card, claim }, code, assignee, local }: CardTileProps) {
+export function CardTile({ row: { card, claim }, code, assignee, local, menu }: CardTileProps) {
   const { t } = useTranslation('f17');
   const accept = card.state === 'ready' && card.mode === 'agent' ? local?.accept : undefined;
   const facts = [
@@ -25,7 +27,10 @@ export function CardTile({ row: { card, claim }, code, assignee, local }: CardTi
   ].filter(Boolean);
   return (
     <li className="sh-card bd-card" data-card={card.id}>
-      <span className="sh-hint">{code}</span>
+      <div className="bd-card-head">
+        <span className="sh-hint">{code}</span>
+        {menu}
+      </div>
       <bdi>{visibleName(card.title)}</bdi>
       <div className="sh-hint">{facts.join(' · ')}</div>
       {accept === 'stale' && <span className="sh-badge" data-tone="warn">{t('card.stale')}</span>}

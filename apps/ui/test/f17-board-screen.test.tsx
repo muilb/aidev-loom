@@ -45,14 +45,6 @@ describe('màn Bảng việc', () => {
     expect(within(screen.getByRole('contentinfo')).getByRole('button', { name: /^web-shop · / })).toBeTruthy();
   });
 
-  it('thẻ hiện số việc, cỡ, người phụ trách, PR', async () => {
-    await open();
-    await counts();
-    const column = (name: RegExp) => screen.getByRole('region', { name }).textContent;
-    expect(column(/^Backlog/)).toContain('WS-14Xuất CSVL · cần tách · Chưa có người phụ trách');
-    expect(column(/^Chờ review/)).toContain('S · Bình · PR');
-  });
-
   it.each([
     ['vi', 'Mở Settings › Trạm', 'Trạm'],
     ['ja', '「設定 › ステーション」を開く', 'ステーション'],

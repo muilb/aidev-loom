@@ -38,5 +38,31 @@
     "lost": "通信途絶",
     "noAssignee": "担当者なし",
     "empty": "タスクはありません"
+  },
+  "move": {
+    "menu": "{{card}} を移動",
+    "title": "移動先",
+    "ready": "準備完了",
+    "cancelled": "タスクを取り消す…",
+    "done": "{{card}} を「{{column}}」に移動しました。",
+    "cancelledDone": "{{card}} を取り消しました。",
+    "missing": "{{card}} はまだ「準備完了」にできません。不足：{{gaps}}。",
+    "failed": "タスクを移動できませんでした（{{code}}）。",
+    "changed": "このタスクは別の場所で変更されました。最新の内容を確認してから移動してください。"
+  },
+  "gap": {
+    "request": "依頼内容",
+    "criteria": "完了条件",
+    "assignee": "担当者",
+    "size": "サイズ",
+    "size_too_large": "サイズ S または M（L は分割が必要）",
+    "sprint": "進行中のスプリント",
+    "too_long": "より短い依頼内容"
+  },
+  "cancelCard": {
+    "title": "{{card}} を取り消しますか？",
+    "description": "タスクはボードから外れ、元に戻せません。作業中の PC はこのタスクの保持権を失いますが、実行中のセッションは自動では停止しません。",
+    "submit": "タスクを取り消す",
+    "keep": "残す"
   }
 }

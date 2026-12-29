@@ -38,5 +38,31 @@
     "lost": "Mất liên lạc",
     "noAssignee": "Chưa có người phụ trách",
     "empty": "Không có việc"
+  },
+  "move": {
+    "menu": "Chuyển {{card}}",
+    "title": "Chuyển sang",
+    "ready": "Sẵn sàng",
+    "cancelled": "Huỷ việc…",
+    "done": "{{card}} đã sang {{column}}.",
+    "cancelledDone": "Đã huỷ {{card}}.",
+    "missing": "{{card}} chưa sang \"Sẵn sàng\" được. Còn thiếu: {{gaps}}.",
+    "failed": "Không chuyển được thẻ ({{code}}).",
+    "changed": "Thẻ vừa được sửa ở nơi khác. Xem lại bản mới rồi chuyển."
+  },
+  "gap": {
+    "request": "yêu cầu",
+    "criteria": "điều kiện xong",
+    "assignee": "người phụ trách",
+    "size": "cỡ",
+    "size_too_large": "cỡ S hoặc M (cỡ L phải tách)",
+    "sprint": "sprint đang mở",
+    "too_long": "yêu cầu ngắn hơn"
+  },
+  "cancelCard": {
+    "title": "Huỷ {{card}}?",
+    "description": "Thẻ rời khỏi bảng và không khôi phục được. Nếu một máy đang làm thẻ này, máy đó mất quyền giữ thẻ; session đang chạy không tự dừng.",
+    "submit": "Huỷ việc",
+    "keep": "Giữ lại"
   }
 }

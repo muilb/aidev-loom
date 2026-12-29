@@ -26,13 +26,13 @@ function LoadError({ error }: { error: unknown }) {
 
 type Loaded = ApiOutput<'board.get'> & { board: object };
 
-function BoardView({ data: { board, local } }: { data: Loaded }) {
+function BoardView({ projectId, data: { board, local }, connected }: { projectId: string; data: Loaded; connected: boolean }) {
   const me = useSettings().data?.board?.joined?.memberId ?? null;
   const [filter, setFilter] = useState<BoardFilter>(() => ({ sprintId: board.sprints.find((s) => s.state === 'open')?.id ?? null, mine: false }));
   return (
     <>
       <BoardSidebar board={{ sprints: board.sprints, filter, onChange: setFilter }} />
-      <BoardColumns board={board} local={local} shown={visibleCards(board.cards, filter, me)} />
+      <BoardColumns projectId={projectId} board={board} local={local} shown={visibleCards(board.cards, filter, me)} readOnly={!connected} />
     </>
   );
 }
@@ -41,7 +41,7 @@ function ProjectBoard({ projectId, connected }: { projectId: string; connected: 
   const { t } = useTranslation('f17');
   const { navigate } = useShell();
   const q = useBoard(projectId);
-  if (q.data?.board) return <BoardView data={{ ...q.data, board: q.data.board }} />;
+  if (q.data?.board) return <BoardView projectId={projectId} data={{ ...q.data, board: q.data.board }} connected={connected} />;
   return (
     <>
       <BoardSidebar />
