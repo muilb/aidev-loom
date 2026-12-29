@@ -31,7 +31,7 @@ it('trạm chuyển hướng → không đi theo, nên không gửi khoá sang n
 it('trả lời quá cỡ → dừng đọc, không đợi hết', async () => {
   // Trạm không kết thúc câu trả lời: chỉ dừng được vì đã quá cỡ.
   const { problem } = await ask((res) => void res.writeHead(200).write(Buffer.alloc(MAX_REPLY + 1, ' ')));
-  expect(problem).toEqual({ kind: 'bad_reply' });
+  expect(problem).toEqual({ kind: 'too_large' });
 });
 
 it('trạm im lặng, chưa trả lời hoặc đang trả lời dở → hết giờ, coi như mất nối', async () => {

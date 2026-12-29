@@ -30,6 +30,8 @@ afterEach(async () => {
 /** `streams[i]` trả lời lần nghe thứ i; hết danh sách thì giữ mở, không gửi gì. */
 async function setup(streams: ((res: Res) => void)[], hello: () => unknown = () => HELLO, before: () => void = () => undefined) {
   const s = await fakeStation((r, res) => {
+    // Không giữ kết nối, nên một lần đứt là một lần đứt: gửi lại trên kết nối cũ có test riêng ở `client-resend.test.ts`.
+    res.setHeader('connection', 'close');
     if (r.path === '/v1/hello') return json(res, hello());
     const answer = streams.shift();
     if (answer) return answer(res);
