@@ -78,6 +78,8 @@ export interface FakeSettingsStore {
   setJoined(joined: BoardSettings['joined']): void;
   /** Cho `board.pause` / `board.resume` giả. */
   setPaused(paused: boolean): void;
+  /** Vừa xác nhận dấu của trạm (cho `board.confirmCert` giả). */
+  setCert(address: string, fingerprint: string): void;
   handlers: Pick<FakeHandlers, 'settings.get' | 'settings.update'>;
 }
 
@@ -93,6 +95,9 @@ export function createFakeSettings(initial: AppSettings = defaultFakeSettings())
     },
     setPaused: (paused) => {
       state = { ...state, board: { ...DEFAULT_BOARD_SETTINGS, ...state.board, paused } };
+    },
+    setCert: (address, fingerprint) => {
+      state = { ...state, board: { ...DEFAULT_BOARD_SETTINGS, ...state.board, address, cert: { pem: 'fake', fingerprint } } };
     },
     handlers: {
       'settings.get': () => settingsView(state),

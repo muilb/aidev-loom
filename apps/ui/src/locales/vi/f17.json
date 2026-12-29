@@ -274,5 +274,129 @@
     "approvals_full_value": "{{value}} việc đang đợi duyệt",
     "failed_streak_value": "{{value}} việc lỗi liên tiếp, bấm \"Nhận tiếp\" khi đã xem",
     "daily_tokens_value": "đã dùng {{value}}/{{cap}} token hôm nay, tính lại từ 0 giờ"
+  },
+  "station": {
+    "address": "Địa chỉ trạm",
+    "addressHint": "Dạng https://máy:cổng, không có đường dẫn phía sau.",
+    "addressInvalid": "Địa chỉ phải bắt đầu bằng https:// và chỉ gồm tên máy với cổng.",
+    "state": "Trạng thái",
+    "fingerprint": "Dấu nhận dạng",
+    "version": "Phiên bản trạm",
+    "member": "Tên của bạn trên trạm",
+    "synced": "Nhận dữ liệu lần cuối",
+    "none": "chưa có",
+    "certChanged": "Trạm đang dùng chứng chỉ khác với bản bạn đã xác nhận, nên app không nối và không gửi gì. Hãy hỏi người giữ trạm có vừa tạo lại chứng chỉ không, rồi so dấu mới.",
+    "readCert": "Đọc dấu mới của trạm",
+    "revoked": "Khoá của máy này đã bị thu hồi. Muốn nối lại, bấm \"Ngắt trạm\" rồi nối bằng mã mời mới.",
+    "outdated": {
+      "app": "App cũ hơn trạm. Hãy cập nhật app để nối lại.",
+      "station": "Trạm cũ hơn app. Hãy nhờ người giữ trạm cập nhật trạm."
+    },
+    "connection": {
+      "not_joined": "Chưa nối",
+      "connecting": "Đang nối",
+      "online": "Đã nối",
+      "offline": "Mất kết nối, app đang tự nối lại",
+      "version_mismatch": "Không nối được: lệch phiên bản",
+      "cert_changed": "Không nối: chứng chỉ đã đổi",
+      "revoked": "Không nối được: khoá đã bị thu hồi"
+    },
+    "connect": {
+      "title": "Nối trạm",
+      "check": "Đọc dấu nhận dạng",
+      "checking": "Đang đọc…",
+      "trusted": "Dấu nhận dạng của trạm đã được xác nhận.",
+      "code": "Mã mời",
+      "codeHint": "Mã dùng một lần, hết hạn sau 24 giờ.",
+      "codeInvalid": "Mã mời gồm 26 chữ và số. Hãy chép lại đủ mã.",
+      "device": "Tên máy này",
+      "deviceHint": "Người trong nhóm thấy tên này ở các việc máy đang làm.",
+      "deviceInvalid": "Nhập tên máy, tối đa 100 ký tự.",
+      "join": "Nối trạm",
+      "joining": "Đang nối…"
+    },
+    "cert": {
+      "title": "So dấu nhận dạng của trạm",
+      "compare": "So từng nhóm với dấu người giữ trạm đã gửi cho bạn. Chỉ xác nhận khi khớp hoàn toàn.",
+      "different": "Dấu này khác với dấu bạn đã xác nhận trước đây.",
+      "previous": "Dấu đã xác nhận trước đây:",
+      "confirm": "Khớp, xác nhận dấu này",
+      "reject": "Không khớp",
+      "rejected": "Chưa nối và chưa gửi gì tới trạm. Hãy hỏi lại người giữ trạm về địa chỉ và dấu nhận dạng."
+    },
+    "leave": {
+      "action": "Ngắt trạm",
+      "title": "Ngắt khỏi {{station}}?",
+      "text": "Máy này bỏ khoá của trạm và không nhận việc từ bảng nữa. Muốn nối lại thì cần mã mời mới.",
+      "removes": "Ở máy này sẽ xoá: bản sao bảng việc, việc đã nhận, phần ghép thẻ với session và thay đổi chưa gửi.",
+      "unsent": "Còn {{count}} thay đổi chưa gửi, sẽ mất nếu ngắt.",
+      "keep": "Project và session trên máy này không bị xoá.",
+      "cancel": "Để nguyên"
+    }
+  },
+  "error": {
+    "cert_not_confirmed": "Chưa xác nhận dấu nhận dạng của trạm này. Hãy đọc dấu rồi xác nhận lại.",
+    "cert_changed": "Trạm vừa đổi sang chứng chỉ khác. Chưa gửi gì; hãy đọc dấu lại.",
+    "invite_invalid": "Mã mời sai, đã dùng hoặc đã hết hạn. Hãy xin mã mới.",
+    "too_many_attempts": "Đã nhập sai mã quá nhiều lần. Hãy đợi một lúc rồi thử lại.",
+    "station_offline": "Không liên lạc được với trạm. Kiểm tra địa chỉ và mạng rồi thử lại.",
+    "station_version": "App và trạm lệch phiên bản nên chưa nối được.",
+    "not_joined": "Máy này chưa nối trạm.",
+    "project_exists": "Trạm đã có project dùng mã này. Hãy chọn mã khác.",
+    "key_storage_unavailable": "Máy này không cất được khoá một cách an toàn nên không nối trạm được.",
+    "other": "Không thực hiện được (mã {{code}})."
+  },
+  "machine": {
+    "title": "Máy này nhận việc",
+    "hint": "Chỉ áp dụng cho máy này. Trạm và người khác không đổi được.",
+    "addressHint": "Đổi địa chỉ thì vẫn giữ dấu đã xác nhận: trạm có chứng chỉ khác sẽ không nối được.",
+    "level": "Mức nhận việc",
+    "levels": {
+      "0": "Chỉ chạy khi tôi bấm \"Bắt đầu\"",
+      "1": "Tự chạy lần lượt các việc tôi đã nhận"
+    },
+    "hours": "Giờ máy được tự chạy",
+    "allDay": "Cả ngày",
+    "from": "Từ",
+    "to": "Đến",
+    "hoursHint": "Theo giờ của máy này. Giờ bắt đầu muộn hơn giờ kết thúc nghĩa là chạy qua nửa đêm.",
+    "hoursInvalid": "Nhập đủ hai giờ và hai giờ phải khác nhau.",
+    "maxSessions": "Số việc cùng lúc",
+    "dailyTokens": "Trần token mỗi ngày",
+    "range": "Từ {{min}} đến {{max}}.",
+    "rangeInvalid": "Nhập số nguyên từ {{min}} đến {{max}}."
+  },
+  "link": {
+    "title": "Bảng việc của nhóm",
+    "notJoined": "Máy này chưa nối trạm nên chưa ghép được project.",
+    "offline": "Đang không nối được với trạm. Khi nối lại mới ghép hoặc bỏ ghép được.",
+    "linked": "Đã ghép với {{name}} ({{key}}) trên trạm.",
+    "target": "Project trên trạm",
+    "choose": "Chọn project",
+    "option": "{{name}} ({{key}}) · {{repo}}",
+    "create": "Tạo project mới trên trạm",
+    "suggested": "Gợi ý vì cùng địa chỉ repo. Chưa ghép cho tới khi bạn bấm \"Ghép\".",
+    "notYet": "Chưa ghép thì app không gửi gì về project này lên trạm.",
+    "key": "Mã project",
+    "keyHint": "2–10 chữ cái không dấu hoặc số, bắt đầu bằng chữ cái. Mã đứng trước số của mỗi việc.",
+    "name": "Tên project trên trạm",
+    "nameHint": "Từ 1 đến 100 ký tự. Cả nhóm thấy tên này.",
+    "link": "Ghép",
+    "createAndLink": "Tạo và ghép",
+    "unlink": "Bỏ ghép",
+    "unlinkTitle": "Bỏ ghép với {{name}}?",
+    "unlinkText": "Máy này không còn thấy bảng việc của project này và không nhận việc từ đó nữa.",
+    "unlinkKeep": "Bảng việc trên trạm và project trên máy này không bị xoá. Bạn ghép lại được bất cứ lúc nào.",
+    "noRepo": "chưa có địa chỉ repo",
+    "repo": {
+      "different": "Khác repo: trên trạm là {{station}}, project này là {{local}}. Việc của repo kia sẽ chạy trong project này.",
+      "unknown": "Không so được địa chỉ repo. Kiểm tra đúng project rồi hãy ghép."
+    }
+  },
+  "held": {
+    "counting": "Đang đếm thẻ máy này giữ…",
+    "leave": "Máy này đang giữ {{count}} thẻ \"Đang làm\". Ngắt rồi thì session vẫn chạy nhưng kết quả không lên thẻ, và thẻ vẫn ghi máy này giữ cho tới khi có người trả lại.",
+    "unlink": "Máy này đang giữ {{count}} thẻ \"Đang làm\" của project này. Bỏ ghép rồi thì session vẫn chạy nhưng máy này không xem và không trả lại thẻ được nữa.",
+    "unknown": "Chưa đếm được hết thẻ máy này giữ."
   }
 }

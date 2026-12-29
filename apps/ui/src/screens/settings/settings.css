@@ -423,3 +423,29 @@
   gap: var(--space-2);
 }
 
+
+/* Trạm (F12 R26; T-17-22). */
+.st-steps,
+.st-cert-check,
+.st-group > .sh-dialog-field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  max-width: var(--w-row);
+}
+
+.st-steps p,
+.st-cert-check :is(h4, p) {
+  margin: 0;
+}
+
+.st-cert {
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+
+.st-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
