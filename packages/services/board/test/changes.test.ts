@@ -38,7 +38,7 @@ async function setup(streams: ((res: Res) => void)[], hello: () => unknown = () 
   const client = new StationClient({ address: s.address, cert: s.cert, deviceKey: () => KEY });
   const got: unknown[] = [];
   const stop = listenChanges(client, { projectId: ID, epoch: ID, after: 4 }, {
-    onOnline: () => got.push('nối'), onChange: (c) => got.push(c.seq), onOffline: (p) => got.push(p), onEnd: (p) => got.push({ dừng: p }),
+    onOnline: () => got.push('nối'), onChange: (c) => got.push(c.change.type === 'members' ? c.change.members[0]?.name : c.seq), onOffline: (p) => got.push(p), onEnd: (p) => got.push({ dừng: p }),
   });
   cleanups.push(stop, () => client.close(), s.close);
   return { got, stop, asked: () => s.paths().filter((p) => p !== '/v1/hello').map((p) => p.split('after=')[1]) };
@@ -49,13 +49,14 @@ const lost = { kind: 'unreachable' };
 
 describe('T-17-14 — nghe thay đổi của trạm', () => {
   it('nhận từng thay đổi, kể cả dòng bị cắt giữa chữ có dấu; bỏ nhịp giữ nối và thay đổi đã có', async () => {
+    const renamed = { seq: 5, change: { type: 'members', members: [{ id: ID, name: 'Đỗ Bình', devices: [] }] } };
+    const raw = Buffer.from(`: nhịp đều\n\n${line(4)}data: ${JSON.stringify(renamed)}\n\n${line(6)}`);
+    const cut = raw.indexOf(Buffer.from('ỗ')) + 1; // giữa các byte của một chữ, cũng là giữa một dòng
     const t = await setup([(res) => {
-      const raw = Buffer.from(`: nhịp đều\n\n${line(4)}${line(5)}${line(6)}`);
-      res.writeHead(200).write(raw.subarray(0, 6));
-      setTimeout(() => res.write(raw.subarray(6, 60)), 10);
-      setTimeout(() => res.write(raw.subarray(60)), 20);
+      res.writeHead(200).write(raw.subarray(0, cut));
+      setTimeout(() => res.write(raw.subarray(cut)), 20);
     }]);
-    await vi.waitFor(() => expect(t.got).toEqual(['nối', 5, 6]));
+    await vi.waitFor(() => expect(t.got).toEqual(['nối', 'Đỗ Bình', 6]));
   });
 
   it('R24: đứt → báo mất nối, nối lại và nghe tiếp từ thay đổi cuối đã nhận', async () => {
@@ -77,7 +78,9 @@ describe('T-17-14 — nghe thay đổi của trạm', () => {
     const client = new StationClient({ address: s.address, cert: s.cert, deviceKey: () => KEY });
     cleanups.push(() => client.close(), s.close);
     const chunks = await client.stream('/v1/x', 50, new AbortController().signal);
+    const started = Date.now();
     await expect((async () => { for await (const _ of chunks); })()).rejects.toThrow();
+    expect(Date.now() - started).toBeLessThan(2000);
   });
 
   it('R32, R4: trạm đổi đợt dữ liệu, khoá bị thu hồi, trả lời sai dạng → dừng hẳn, không thử lại', async () => {
