@@ -78,7 +78,8 @@
     "size": "Cỡ",
     "mode": "Cách làm",
     "workflow": "Workflow",
-    "assigneeId": "Người phụ trách"
+    "assigneeId": "Người phụ trách",
+    "replacedPr": "Thay cho PR"
   },
   "mode": {
     "agent": "Agent làm",
@@ -241,5 +242,32 @@
     },
     "blockedHint": "App không tự chạy lại thẻ này.",
     "openSession": "Mở session"
+  },
+  "run": {
+    "pause": "Tạm dừng nhận việc",
+    "resume": "Nhận tiếp",
+    "stopAll": "Dừng hết",
+    "keep": "Để chạy tiếp",
+    "stopTitle": "Dừng hết việc trên máy này?",
+    "stopHint": "Mọi session từ thẻ đang chạy hoặc đang xếp hàng trên máy này sẽ dừng, ở tất cả project. Máy cũng tạm dừng nhận việc.",
+    "stopKeeps": "Session đang chờ duyệt và session không từ thẻ giữ nguyên.",
+    "stopped": "Đã dừng {{count}} session."
+  },
+  "wait": {
+    "line": "Chờ: {{reasons}}.",
+    "offline": "đang mất kết nối",
+    "paused": "đang tạm dừng nhận việc",
+    "outside_hours": "ngoài giờ chạy",
+    "project_untrusted": "project chưa được tin cậy",
+    "workflow_untrusted": "workflow chưa được tin cậy",
+    "agent_not_ready": "agent chưa đăng nhập",
+    "sessions_full": "đã chạy đủ số việc cùng lúc",
+    "approvals_full": "nhiều việc đang đợi duyệt",
+    "failed_streak": "nhiều việc lỗi liên tiếp, bấm \"Nhận tiếp\" khi đã xem",
+    "daily_tokens": "đã hết trần token trong ngày",
+    "sessions_full_value": "đang chạy đủ {{value}} việc cùng lúc",
+    "approvals_full_value": "{{value}} việc đang đợi duyệt",
+    "failed_streak_value": "{{value}} việc lỗi liên tiếp, bấm \"Nhận tiếp\" khi đã xem",
+    "daily_tokens_value": "đã dùng {{value}} token hôm nay, chạm trần trong ngày"
   }
 }

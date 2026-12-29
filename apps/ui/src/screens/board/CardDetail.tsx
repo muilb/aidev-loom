@@ -28,6 +28,9 @@ export function CardDetail({ card, code, board }: { card: Card; code: string; bo
     ...(card.mode === 'agent' ? [[t('field.workflow'), <code key="w">{card.workflow}</code>] as [string, ReactNode]] : []),
     [t('sidebar.sprints'), name(board.sprints, card.sprintId)],
   ];
+  // Lần sửa là PR mới (R23): ghi rõ PR nào đã được thay. Chưa có PR mới thì link vẫn là PR cũ, chưa thay gì.
+  const last = card.rework.at(-1)?.prUrl;
+  const replaced = last === card.prUrl ? undefined : last;
   return (
     <>
       {gaps.length > 0 && <p className="sh-hint">{gapsText(code, gaps)}</p>}
@@ -47,6 +50,14 @@ export function CardDetail({ card, code, board }: { card: Card; code: string; bo
             <dd>{value}</dd>
           </div>
         ))}
+        {card.prUrl !== null && replaced !== undefined && (
+          <div>
+            <dt>{t('field.replacedPr')}</dt>
+            <dd>
+              <a href={replaced} target="_blank" rel="noopener noreferrer">{visibleName(replaced)}</a>
+            </dd>
+          </div>
+        )}
         {card.prUrl !== null && (
           <div>
             <dt>{t('field.pr')}</dt>

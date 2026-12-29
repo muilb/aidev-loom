@@ -8,11 +8,13 @@ import { refreshBoard } from './useBoard.ts';
 
 type CommandName =
   | 'board.sprint.open' | 'board.sprint.close'
-  | 'board.card.start' | 'board.card.release' | 'board.card.setPrLink' | 'board.card.review' | 'board.card.comment' | 'board.card.accept';
+  | 'board.card.start' | 'board.card.release' | 'board.card.setPrLink' | 'board.card.review' | 'board.card.comment' | 'board.card.accept'
+  | 'board.pause' | 'board.resume' | 'board.stopAll';
 
 const KNOWN = ['card_changed', 'card_claimed', 'claim_expired', 'transition_not_allowed', 'station_offline', 'sprint_already_open', 'sprint_cards'] as const;
 
-export function useBoardCommand<K extends CommandName>(name: K, projectId: string, onDone?: (sent: ApiInput<K>, result: ApiOutput<K>) => void) {
+/** `projectId` vắng = lệnh cho cả máy, không riêng project nào. */
+export function useBoardCommand<K extends CommandName>(name: K, projectId: string | undefined, onDone?: (sent: ApiInput<K>, result: ApiOutput<K>) => void) {
   const { t } = useTranslation('f17');
   const engine = useEngine();
   const qc = useQueryClient();

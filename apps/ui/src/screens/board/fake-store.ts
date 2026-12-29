@@ -21,6 +21,8 @@ export interface FakeBoardOptions {
   emit?: (events: BoardTopicEvent[]) => void;
   /** Danh tính trạm cấp, để engine giả của Settings ghi `settings.board.joined`; `null` = đã ngắt. */
   onJoined?: (joined: BoardSettings['joined']) => void;
+  /** Như trên, cho `settings.board.paused`. */
+  onPaused?: (paused: boolean) => void;
 }
 
 export const ok = { ok: true } as const;
@@ -70,6 +72,10 @@ export function createStore(opts: FakeBoardOptions) {
     certOk: () => certOk,
     confirmCert: () => void (certOk = true),
     onJoined: (joined: BoardSettings['joined']) => opts.onJoined?.(joined),
+    setPaused: (paused: boolean) => {
+      opts.onPaused?.(paused);
+      setStatus({ waiting: paused ? [{ reason: 'paused' }] : [] });
+    },
   };
 }
 export type Store = ReturnType<typeof createStore>;
@@ -125,10 +131,10 @@ export function stationHandlers(s: Store) {
       changed(projectId);
       return ok;
     },
-    'board.pause': () => (setStatus({ waiting: [{ reason: 'paused' }] }), ok),
-    'board.resume': () => (setStatus({ waiting: [] }), ok),
+    'board.pause': () => (s.setPaused(true), ok),
+    'board.resume': () => (s.setPaused(false), ok),
     'board.stopAll': () => {
-      setStatus({ waiting: [{ reason: 'paused' }] });
+      s.setPaused(true);
       const cancelled = sessions.size;
       sessions.clear();
       return { cancelled };

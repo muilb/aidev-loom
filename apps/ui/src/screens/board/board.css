@@ -200,6 +200,11 @@
   width: auto;
 }
 
+.bd-wait {
+  margin: 0;
+  color: var(--fg-muted);
+}
+
 .bd-band {
   display: flex;
   flex-wrap: wrap;

@@ -78,7 +78,8 @@
     "size": "サイズ",
     "mode": "進め方",
     "workflow": "ワークフロー",
-    "assigneeId": "担当者"
+    "assigneeId": "担当者",
+    "replacedPr": "置き換えた PR"
   },
   "mode": {
     "agent": "エージェントが実行",
@@ -241,5 +242,32 @@
     },
     "blockedHint": "このタスクは自動では再実行されません。",
     "openSession": "セッションを開く"
+  },
+  "run": {
+    "pause": "引き受けを一時停止",
+    "resume": "引き受けを再開",
+    "stopAll": "すべて停止",
+    "keep": "実行を続ける",
+    "stopTitle": "この PC の作業をすべて停止しますか？",
+    "stopHint": "この PC で実行中または待機中の、タスクから始まったセッションを、すべてのプロジェクトで停止します。タスクの引き受けも一時停止します。",
+    "stopKeeps": "承認待ちのセッションと、タスク以外のセッションはそのまま残ります。",
+    "stopped": "{{count}} 件のセッションを停止しました。"
+  },
+  "wait": {
+    "line": "待機中：{{reasons}}。",
+    "offline": "接続が切れています",
+    "paused": "引き受けを一時停止しています",
+    "outside_hours": "実行時間外です",
+    "project_untrusted": "プロジェクトが信頼されていません",
+    "workflow_untrusted": "workflow が信頼されていません",
+    "agent_not_ready": "エージェントがログインしていません",
+    "sessions_full": "同時に実行できる数に達しています",
+    "approvals_full": "承認待ちのタスクが多くあります",
+    "failed_streak": "失敗が続いています。確認後に「引き受けを再開」を押してください",
+    "daily_tokens": "1 日のトークン上限に達しました",
+    "sessions_full_value": "同時に実行できる {{value}} 件に達しています",
+    "approvals_full_value": "{{value}} 件が承認待ちです",
+    "failed_streak_value": "{{value}} 件続けて失敗しました。確認後に「引き受けを再開」を押してください",
+    "daily_tokens_value": "本日 {{value}} トークンを使用し、1 日の上限に達しました"
   }
 }

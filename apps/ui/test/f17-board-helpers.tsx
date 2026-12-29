@@ -1,5 +1,5 @@
 // Mở màn Bảng việc trong app thật với engine giả, dùng chung cho các test F17.
-import type { ApiName, BoardSnapshot } from '@aidev/contracts';
+import { DEFAULT_BOARD_SETTINGS, type ApiName, type BoardSnapshot } from '@aidev/contracts';
 import { screen } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
 import { createDevEngine } from '../src/dev/fake-engine.ts';
@@ -12,9 +12,12 @@ export const WEB = FAKE_PROJECT_IDS.webShop;
 
 export async function openBoard({ board = defaultFakeBoard(), lng = 'vi' }: { board?: BoardSnapshot; lng?: 'vi' | 'ja' } = {}) {
   const engine = createDevEngine();
-  const fake = createFakeBoard({ boards: { [WEB]: board }, emit: (e) => engine.emit('board', e) });
+  let paused = false;
+  const fake = createFakeBoard({ boards: { [WEB]: board }, emit: (e) => engine.emit('board', e), onPaused: (on) => (paused = on) });
   for (const [name, handler] of Object.entries(fake.handlers)) engine.handle(name as 'board.get', handler as never);
   await engine.call('settings.update', { ui: { selectedProjectId: WEB } });
+  const settings = await engine.call('settings.get', {});
+  engine.handle('settings.get', () => ({ ...settings, board: { ...DEFAULT_BOARD_SETTINGS, ...settings.board, paused } }));
   await renderShellApp(lng, { engine });
   const user = userEvent.setup();
   await user.keyboard('{Control>}6{/Control}');

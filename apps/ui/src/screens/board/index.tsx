@@ -17,6 +17,7 @@ import { CardFormView } from './CardFormView.tsx';
 import { CardPanel } from './CardPanel.tsx';
 import { ConnectGuide } from './ConnectGuide.tsx';
 import { ConnectionBand } from './ConnectionBand.tsx';
+import { RunButtons, WaitLine } from './RunBar.tsx';
 import { SprintButton } from './SprintButton.tsx';
 import { OpenCard } from './OpenCard.tsx';
 import { visibleCards, type BoardFilter } from './model.ts';
@@ -142,11 +143,14 @@ function ProjectBoard({ projectId, connected }: { projectId: string; connected: 
 function BoardBody() {
   const { t } = useTranslation('f17');
   const status = useBoardStatus();
+  const head = useContext(HeadSlot);
   const { projectId } = useScreenProject();
   if (status.data && status.data.connection !== 'not_joined') {
     return (
       <NoProjectGate>
+        {head && createPortal(<RunButtons status={status.data} />, head)}
         <ConnectionBand status={status.data} />
+        <WaitLine status={status.data} />
         {projectId === null ? (
           <>
             <BoardSidebar />
@@ -172,7 +176,7 @@ export default function BoardScreen() {
   const [slot, setSlot] = useState<HTMLElement | null>(null);
   return (
     <section className="bd" aria-labelledby="bd-title">
-      <ScreenHead id="bd-title" title={t('f16:screen.board')} actions={<div ref={setSlot} />} />
+      <ScreenHead id="bd-title" title={t('f16:screen.board')} actions={<div ref={setSlot} className="bd-actions" />} />
       <HeadSlot value={slot}>
         <BoardBody />
       </HeadSlot>
