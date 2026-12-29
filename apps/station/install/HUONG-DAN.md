@@ -29,7 +29,7 @@ Bản cài có sẵn mọi thứ cần để chạy, máy không phải cài Nod
    powershell -ExecutionPolicy Bypass -File .\install-task.ps1 -Data C:\aidev-station-data
    ```
 
-   Lệnh báo thư mục chương trình không dùng được thì giải nén lại đúng như bước 1.
+   Lệnh báo thư mục chương trình không dùng được thì xoá thư mục đó rồi giải nén lại đúng như bước 1.
 
 4. Cho máy khác trong mạng nội bộ nối vào:
 
@@ -85,4 +85,28 @@ Lệnh nào cũng thêm `--data <thư mục dữ liệu>`. Gõ `station` để x
 
 ## Lên bản mới
 
-Chạy `station backup now`, dừng trạm, xoá thư mục chương trình cũ rồi giải nén bản mới vào đúng chỗ đó như lúc cài, chạy lại trạm. Không đụng tới thư mục dữ liệu.
+Sao lưu, dừng trạm, **xoá thư mục chương trình cũ** rồi mới giải nén bản mới, để không còn file của bản cũ lẫn vào. **Không xoá thư mục dữ liệu và thư mục sao lưu:** bản mới dùng tiếp dữ liệu đó, không chạy lại `init`.
+
+Windows, trong PowerShell mở bằng **Run as administrator**, sau khi tải file nén mới về:
+
+```powershell
+cd $HOME
+& "$env:ProgramFiles\aidev-station-win32-x64\station" backup now --data C:\aidev-station-data
+Stop-ScheduledTask "AIDev Station"
+Remove-Item "$env:ProgramFiles\aidev-station-win32-x64" -Recurse -Force
+Expand-Archive "$HOME\Downloads\aidev-station-win32-x64.zip" -DestinationPath $env:ProgramFiles -Force
+Start-ScheduledTask "AIDev Station"
+```
+
+Lệnh xoá báo file đang được dùng thì đợi vài giây cho trạm dừng hẳn rồi chạy lại lệnh đó.
+
+Linux:
+
+```bash
+sudo -u aidev-station /opt/aidev-station/station backup now --data /var/lib/aidev-station
+sudo systemctl stop aidev-station
+sudo rm -r /opt/aidev-station
+sudo mkdir -p /opt/aidev-station
+sudo tar -xzf aidev-station-linux-x64.tar.gz -C /opt/aidev-station --strip-components=1
+sudo systemctl start aidev-station
+```

@@ -77,10 +77,14 @@ async function runByHand(): Promise<void> {
   run('restore', 'Đã khôi phục', 'restore', newest);
 }
 
-/** Chạy đúng dòng lệnh giải nén mà hướng dẫn bảo chép, với `Program Files` là `programs`. Phải đặt ngay trong lệnh: Windows tự đặt lại biến này cho tiến trình mới. */
-function unpackByGuide(shell: string, programs: string): void {
-  const command = /^ *(Expand-Archive .+)$/m.exec(fs.readFileSync(path.join(import.meta.dirname, '../install/HUONG-DAN.md'), 'utf8'))?.[1];
-  if (command === undefined) throw new Error('bản cài trạm: hướng dẫn không còn lệnh Expand-Archive');
+/** Chạy đúng các dòng lệnh có tên `verbs` mà hướng dẫn bảo chép, với `Program Files` là `programs`. Phải đặt ngay trong lệnh: Windows tự đặt lại biến này cho tiến trình mới. */
+function runGuide(shell: string, programs: string, ...verbs: string[]): void {
+  const guide = fs.readFileSync(path.join(import.meta.dirname, '../install/HUONG-DAN.md'), 'utf8');
+  const command = verbs.map((verb) => {
+    const line = new RegExp(`^ *(${verb} .+)$`, 'm').exec(guide)?.[1];
+    if (line === undefined) throw new Error(`bản cài trạm: hướng dẫn không còn lệnh ${verb}`);
+    return line;
+  }).join('; ');
   const downloads = path.join(os.homedir(), 'Downloads');
   fs.mkdirSync(downloads, { recursive: true });
   fs.copyFileSync(ARCHIVE, path.join(downloads, path.basename(ARCHIVE)));
@@ -100,10 +104,13 @@ async function runByTaskScheduler(): Promise<void> {
   try {
     const program = path.join(home, 'node.exe');
     const app = path.join(home, 'app', 'station.mjs');
-    unpackByGuide(shell, programs);
+    runGuide(shell, programs, 'Expand-Archive');
+    check(fs.existsSync(program), 'lệnh giải nén trong hướng dẫn');
+    const leftover = path.join(home, 'app', 'file của bản cũ.mjs');
+    fs.writeFileSync(leftover, '');
     fs.writeFileSync(app, 'bản cũ');
-    unpackByGuide(shell, programs);
-    check(fs.existsSync(program) && fs.statSync(app).size > 1000, 'lệnh giải nén trong hướng dẫn, cài đè bản cũ');
+    runGuide(shell, programs, 'Remove-Item', 'Expand-Archive');
+    check(fs.statSync(app).size > 1000 && !fs.existsSync(leftover) && fs.existsSync(path.join(data, 'station.log')), 'lên bản mới không để lại file cũ, dữ liệu còn nguyên');
     check(!fs.existsSync(path.join(real, PACKAGE_NAME)), 'không ghi vào Program Files thật của máy');
     icacls(program, '/grant', '*S-1-5-32-545:M');
     const refused = spawnSync(shell, ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', path.join(home, 'install-task.ps1'), '-TaskName', name, '-Data', data], { encoding: 'utf8' });
