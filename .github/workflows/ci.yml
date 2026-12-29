@@ -110,6 +110,8 @@ jobs:
         env:
           # T-10-14: 3 vòng ở đây, đủ 20 vòng (AC-10-09) trong nightly.yml.
           AIDEV_T1014_REPEAT: '3'
+      - name: Thư mục rác do test để lại ở gốc ổ đĩa (T-16-45)
+        run: pnpm stray --roots "${{ runner.temp }}/drive-roots.json"
       - name: Bản cài trạm tin, đóng gói rồi chạy thử (F17, T-17-42)
         run: pnpm --filter @aidev/station run package
       - name: Upload bản cài trạm tin
@@ -120,8 +122,6 @@ jobs:
           path: apps/station/dist/aidev-station-win32-x64.*
           compression-level: 0
           retention-days: 14
-      - name: Thư mục rác do test để lại ở gốc ổ đĩa (T-16-45)
-        run: pnpm stray --roots "${{ runner.temp }}/drive-roots.json"
       - name: i18n (vi.json / ja.json)
         run: pnpm i18n
       - name: Truy vết (trace-check, strict theo phase ở `pnpm trace` — 03 §2)

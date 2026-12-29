@@ -2,6 +2,8 @@
 # File nay khong dau vi Windows PowerShell 5.1 doc sai chu co dau khi thieu BOM.
 param([string]$Data, [string]$TaskName = 'AIDev Station', [switch]$Remove)
 $ErrorActionPreference = 'Stop'
+# Goi tu PowerShell 7 (truc tiep hay qua chuong trinh khac) thi duong dan module cua ban 7 con lai, va Windows PowerShell nap nham.
+$env:PSModulePath = "$PSHOME\Modules;$env:PSModulePath"
 
 if ($Remove) {
   Stop-ScheduledTask -TaskName $TaskName
