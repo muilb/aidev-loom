@@ -161,6 +161,10 @@ describe('trace-phase: INV theo phase và tập bắt buộc', () => {
     expect(invsForPhase(2)).toEqual(Array.from({ length: 21 }, (_, i) => `INV-${String(i + 1).padStart(2, '0')}`));
   });
 
+  it('Phase 3 = thêm INV-22…24 (03 §2)', () => {
+    expect(invsForPhase(3)).toEqual([...invsForPhase(2), 'INV-22', 'INV-23', 'INV-24']);
+  });
+
   const spec = (features: Record<string, string>, acs: string[], invs: string[]): SpecIds => ({
     approvedAcs: new Set(acs),
     allAcs: new Set(acs),
