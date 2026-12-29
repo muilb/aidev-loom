@@ -1,0 +1,54 @@
+// Dựng phần bảng việc với lõi thật và trạm giả (T-17-16).
+import { kernelEnv, type KernelEnv } from '@aidev/kernel/testing';
+import { type BoardSettings, DEFAULT_BOARD_SETTINGS, type StationKeyOutcome, type StationProject } from '@aidev/contracts';
+import { afterEach, expect, vi } from 'vitest';
+import { type BoardDeps, registerBoardHandlers } from '../src/index.ts';
+import { HELLO, fakeStation, json, type TestCert } from './station.ts';
+
+export const ID = '01J0000000000000000000000A';
+export const KEY = `aidst_${'ab'.repeat(32)}`;
+export const CODE = 'A1'.repeat(13);
+export const JOINED = { stationName: HELLO.name, memberId: ID, memberName: 'An', deviceId: ID };
+const cleanups: (() => unknown)[] = [];
+afterEach(async () => {
+  for (const c of cleanups.splice(0).reverse()) await c();
+});
+
+/** Trạm nhận mọi mã mời; `refuse` đổi được giữa chừng để giả khoá bị thu hồi. */
+export async function station(cert?: TestCert, port?: number) {
+  const s = Object.assign(await fakeStation((r, res) => {
+    if (r.path === '/v1/hello') return json(res, HELLO);
+    if (r.path === '/v1/join') return json(res, { member: { id: ID, name: 'An' }, deviceId: ID, deviceKey: KEY });
+    if (s.refuse) return json(res, { ok: false, error: { code: s.refuse } }, 401);
+    json(res, r.path === '/v1/commands' ? { ok: true, seq: 1, createdId: ID } : s.projects);
+  }, cert, '127.0.0.1', port), { refuse: null as string | null, projects: [] as StationProject[] });
+  cleanups.push(s.close);
+  return s;
+}
+
+export function engine(saved: Partial<BoardSettings> = {}, key: string | null = null, env: KernelEnv = kernelEnv(), projects: BoardDeps['projects'] = { get: () => undefined }) {
+  let settings = { ...DEFAULT_BOARD_SETTINGS, ...saved };
+  let edited = (): void => undefined;
+  const write = (p: Partial<BoardSettings>): void => void (settings = { ...settings, ...p });
+  const keys = {
+    current: () => key,
+    check: (): Promise<StationKeyOutcome> => Promise.resolve({ ok: true }),
+    save: (k: string): Promise<StationKeyOutcome> => Promise.resolve(((key = k), { ok: true })),
+    clear: (): Promise<StationKeyOutcome> => Promise.resolve(((key = null), { ok: true })),
+  };
+  // Như migration 008; package dịch vụ không import adapters/store. `engine-host` test với DB thật.
+  env.db.exec(`CREATE TABLE board_cache (project_id TEXT PRIMARY KEY);
+    CREATE TABLE board_outbox (seq INTEGER PRIMARY KEY, command_id TEXT, card_id TEXT, body_json TEXT, created_at INTEGER);
+    CREATE TABLE board_accept (card_id TEXT PRIMARY KEY);
+    INSERT INTO board_accept VALUES ('${ID}');
+    INSERT INTO board_outbox (command_id, card_id, body_json, created_at) VALUES ('c', '${ID}', '{}', 1)`);
+  cleanups.push(() => env.close(), registerBoardHandlers(env.router, {
+    key: keys, projects, settings: { get: () => settings, write, onEdited: (f) => void (edited = f) },
+  }));
+  const edit = (p: Partial<BoardSettings>): void => (write(p), edited());
+  const until = (connection: string) => vi.waitFor(async () => expect((await env.call('board.status', {})).connection).toBe(connection));
+  const changes = () => env.events.map((e) => [(e.payload as { change: string }).change, e.actor]);
+  const accepted = () => env.db.prepare('SELECT card_id FROM board_accept').all().length;
+  return { env, accepted, keys, until, changes, edit, settings: () => settings };
+}
+export const reason = async (e: ReturnType<typeof engine>, ...call: Parameters<KernelEnv['callError']>) => (await e.env.callError(...call)).reason;

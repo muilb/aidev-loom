@@ -18,9 +18,9 @@ export const IPC = {
   openProject: 'aidev:window.openProject',
   /** send(target?): đưa cửa sổ của project trong target, không có thì cửa sổ chính, lên trước rồi điều hướng (F16 R7, R8, R26). */
   focusMain: 'aidev:window.focusMain',
-  /** send(count): số bản nháp chưa lưu của cửa sổ này vừa đổi (F12 R25, T-16-48). */
+  /** send(total, byProject): số bản nháp chưa lưu của cửa sổ này vừa đổi, `byProject` là số theo id project (F12 R25, T-16-48, T-12-57). */
   drafts: 'aidev:window.drafts',
-  /** invoke(projectId) → BridgeResult<number>: số bản nháp ở cửa sổ riêng của project, không có cửa sổ thì 0 (F12 R25). */
+  /** invoke(projectId) → BridgeResult<number>: số bản nháp của project ở các cửa sổ khác cửa sổ đang hỏi (F12 R25). */
   projectDrafts: 'aidev:window.projectDrafts',
   /** main → renderer cửa sổ chính hoặc cửa sổ project: (target `{screen, location?}`). */
   navigate: 'aidev:navigate',

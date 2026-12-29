@@ -1,15 +1,15 @@
 // @aidev/service-settings — cài đặt cấp app (02 §12, F12 R8, R9, R13, R15; F16 §6). Bảng `settings(key, value_json)`:
-// mỗi nhóm của `AppSettings` một dòng (`general`, `limits`, `budget`, `agents`, `security`, `ui`, `decisions`, `retention`).
+// mỗi nhóm của `AppSettings` một dòng (`general`, `limits`, `budget`, `agents`, `security`, `ui`, `decisions`, `retention`, `board`).
 // Giá trị không lưu = mặc định. `budget` sửa được từ Phase 2 (F12 R9): mặc định ≤ trần, kiểm bằng `BudgetSettingsSchema`.
 import {
-  AGENT_ENV_BASE, AGENT_ENV_FORCED, APP_BUDGET_CAP, ApiFailure, AppSettingsSchema, apiError, applyUiPatch, DEFAULT_CHAT_BUDGET,
+  AGENT_ENV_BASE, AGENT_ENV_FORCED, APP_BUDGET_CAP, ApiFailure, AppSettingsSchema, apiError, applyUiPatch, BoardSettingsSchema, DEFAULT_BOARD_SETTINGS, DEFAULT_CHAT_BUDGET,
   DEFAULT_DECISION_KEY_ENV, DEFAULT_DECISIONS_APP_SETTINGS, DEFAULT_RETENTION_SETTINGS, SCHEDULER_LIMITS, TREE_BUDGET_CAP,
-  type AppGuard, type AppSettings, type DecisionsAppSettings, type Locale, type SettingsChangedPayload, type SettingsPatch, settingsView,
+  type AppGuard, type AppSettings, type BoardSettings, type DecisionsAppSettings, type Locale, type SettingsChangedPayload, type SettingsPatch, settingsView,
 } from '@aidev/contracts';
 import type { KernelRouter, KernelServices } from '@aidev/kernel';
 
 /** Nhóm cài đặt được lưu. */
-export const STORED_SETTINGS_GROUPS = ['general', 'limits', 'budget', 'agents', 'security', 'ui', 'decisions', 'retention'] as const;
+export const STORED_SETTINGS_GROUPS = ['general', 'limits', 'budget', 'agents', 'security', 'ui', 'decisions', 'retention', 'board'] as const;
 type StoredGroup = (typeof STORED_SETTINGS_GROUPS)[number];
 
 /**
@@ -57,6 +57,7 @@ export function defaultSettings(systemLocales: readonly string[] = processLocale
     },
     decisions: { ...DEFAULT_DECISIONS_APP_SETTINGS },
     retention: structuredClone(DEFAULT_RETENTION_SETTINGS),
+    board: { ...DEFAULT_BOARD_SETTINGS },
   };
 }
 
@@ -115,6 +116,8 @@ export interface SettingsStore {
   get(): AppSettings;
   /** Áp patch (đã parse bằng `SettingsPatchSchema`); kết quả không hợp lệ → ném `ApiFailure` `invalid_input`. */
   update(patch: SettingsPatch, actor?: 'user' | 'system'): AppSettings;
+  /** Ghi nhóm `board`, kể cả chứng chỉ, danh tính và tạm dừng: chỉ `service-board` gọi, `settings.update` không nhận các khoá đó. */
+  writeBoard(patch: Partial<BoardSettings>): void;
 }
 
 const SELECT_SQL = 'SELECT key, value_json AS valueJson FROM settings';
@@ -239,7 +242,14 @@ export function createSettingsStore(services: Pick<KernelServices, 'db' | 'event
     return db.tx(() => apply().after);
   }
 
-  return { get, update };
+  function writeBoard(patch: Partial<BoardSettings>): void {
+    db.tx(() => {
+      const board = BoardSettingsSchema.parse({ ...DEFAULT_BOARD_SETTINGS, ...get().board, ...patch });
+      db.prepare(UPSERT_SQL).run('board', JSON.stringify(board));
+    });
+  }
+
+  return { get, update, writeBoard };
 }
 
 export interface SettingsHandlerOptions extends SettingsStoreOptions {
@@ -248,6 +258,8 @@ export interface SettingsHandlerOptions extends SettingsStoreOptions {
    * của service-agents (package này không biết provider); vắng = không kiểm, resolve vẫn loại provider không hợp vai trò.
    */
   checkRoles?: ((roles: NonNullable<NonNullable<SettingsPatch['agents']>['roles']>, field: string) => Promise<void>) | undefined;
+  /** Gọi sau khi `settings.update` đã ghi nhóm `board` (F17: đổi địa chỉ trạm thì hỏi lại trạm ngay). */
+  onBoardEdited?: (() => void) | undefined;
 }
 
 /** Đăng ký `settings.get` / `settings.update` (README §5). */
@@ -256,6 +268,8 @@ export function registerSettingsHandlers(router: KernelRouter, opts: SettingsHan
   router.handle('settings.get', () => settingsView(store.get()));
   router.handle('settings.update', async (patch) => {
     if (patch.agents?.roles) await opts.checkRoles?.(patch.agents.roles, 'agents.roles');
-    return store.update(patch);
+    const after = store.update(patch);
+    if (patch.board) opts.onBoardEdited?.();
+    return after;
   });
 }

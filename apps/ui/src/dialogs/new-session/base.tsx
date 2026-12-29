@@ -101,6 +101,7 @@ export function BaseField({ id, project, choice, error, preview }: BaseFieldProp
       {choice.local && (
         <span className="ns-field">
           <input
+            className="sh-input"
             type="text"
             aria-label={t('base.branch')}
             value={choice.text}

@@ -21,6 +21,8 @@ export const REAL_TIMERS: PushTimers = {
 
 export interface PushBatcher {
   add(topic: Topic, events: readonly unknown[]): void;
+  /** Gửi ngay phần đang chờ, không đợi hết cửa sổ (engine sắp tắt). */
+  flush(): void;
   /** Huỷ hẹn giờ, bỏ event chưa gửi (kết nối đã đóng). */
   close(): void;
 }
@@ -44,6 +46,11 @@ export function createPushBatcher(send: (msg: PushMessage) => void, timers: Push
   }
 
   return {
+    flush() {
+      if (timer === null) return;
+      timers.clearTimeout(timer);
+      flush();
+    },
     add(topic, events) {
       if (closed || events.length === 0) return;
       const list = buffer.get(topic);

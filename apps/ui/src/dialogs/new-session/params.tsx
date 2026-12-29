@@ -125,7 +125,7 @@ function ParamField({ id, name, decl, value, onChange, error }: ParamFieldProps)
         <label htmlFor={id}>{label}</label>
       )}
       {decl.type === 'enum' && (
-        <select {...a11y} value={text} onChange={(e) => onChange(e.target.value)}>
+        <select {...a11y} className="sh-input" value={text} onChange={(e) => onChange(e.target.value)}>
           {decl.default === undefined && <option value="">{t('param.choose')}</option>}
           {decl.values.map((v) => (
             <option key={v} value={v}>
@@ -134,8 +134,8 @@ function ParamField({ id, name, decl, value, onChange, error }: ParamFieldProps)
           ))}
         </select>
       )}
-      {decl.type === 'list' && <textarea {...a11y} className="ns-request" rows={3} value={text} onChange={(e) => onChange(e.target.value)} />}
-      {(decl.type === 'string' || decl.type === 'integer') && <input {...a11y} type="text" inputMode={decl.type === 'integer' ? 'numeric' : undefined} value={text} onChange={(e) => onChange(e.target.value)} />}
+      {decl.type === 'list' && <textarea {...a11y} className="sh-input ns-request" rows={3} value={text} onChange={(e) => onChange(e.target.value)} />}
+      {(decl.type === 'string' || decl.type === 'integer') && <input {...a11y} className="sh-input" type="text" inputMode={decl.type === 'integer' ? 'numeric' : undefined} value={text} onChange={(e) => onChange(e.target.value)} />}
       {hints.length > 0 && (
         <p id={`${id}-hint`} className="ns-hint">
           {hints.join(' · ')}

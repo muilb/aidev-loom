@@ -3,7 +3,7 @@ import { EngineInitSchema } from '@aidev/contracts';
 import { describe, expect, it } from 'vitest';
 import { engineInit } from '../src/main/engine-init.ts';
 
-const base = { aidevHome: 'C:\\Users\\a b\\.aidev', isPackaged: true, resourcesPath: 'C:\\Program Files\\aidev\\resources', keyring: null };
+const base = { aidevHome: 'C:\\Users\\a b\\.aidev', isPackaged: true, resourcesPath: 'C:\\Program Files\\aidev\\resources', keyring: null, stationKey: null };
 
 describe('T-16-02 — EngineInit.appVersion', () => {
   it('T-16-02: init gửi appVersion = app.getVersion(), hợp lệ theo EngineInitSchema của engine', () => {

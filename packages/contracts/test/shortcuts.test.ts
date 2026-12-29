@@ -38,7 +38,7 @@ describe('bảng phím tắt (F16 R13, R14)', () => {
     expect(c.join('\n')).toMatch(/x\.c .*needsYou\.openOldest/);
   });
 
-  it('AC-16-02: đủ phím toàn cục của R13 (Ctrl+1…5, Ctrl+,, Ctrl+Shift+U, F6)', () => {
+  it('AC-16-02: đủ phím toàn cục của R13 (Ctrl+1…6, Ctrl+,, Ctrl+Shift+U, F6)', () => {
     const map = Object.fromEntries(GLOBAL_SHORTCUTS.map((s) => [s.keys, s.id]));
     expect(map).toMatchObject({
       'Ctrl+N': 'session.new',
@@ -48,6 +48,7 @@ describe('bảng phím tắt (F16 R13, R14)', () => {
       'Ctrl+3': 'screen.projects',
       'Ctrl+4': 'screen.memory',
       'Ctrl+5': 'screen.audit',
+      'Ctrl+6': 'screen.board',
       'Ctrl+,': 'screen.settings',
       'Ctrl+Shift+U': 'screen.needsYou',
       'Ctrl+B': 'sidebar.toggle',
@@ -57,7 +58,7 @@ describe('bảng phím tắt (F16 R13, R14)', () => {
       F6: 'focus.nextRegion',
       'Shift+F6': 'focus.prevRegion',
     });
-    expect(GLOBAL_SHORTCUTS).toHaveLength(15);
+    expect(GLOBAL_SHORTCUTS).toHaveLength(16);
   });
 
   it('mọi khai báo ở dạng chuẩn, id không trùng, có phím theo vùng của F01, F02, F03/F04', () => {
