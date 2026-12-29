@@ -1,7 +1,7 @@
 // Form tham số của hộp thoại Session mới (F02 R4, T-02-08): tự sinh theo `params` của workflow — string (+ `pattern`),
 // integer, boolean (công tắc), enum, list (dán `A, B, C` hoặc mỗi dòng một giá trị, tách bằng `splitList`).
 // Form chỉ giữ giá trị thô; đổi kiểu + lỗi do `validateSessionInput` (cùng hàm với engine, AC-02-08).
-import type { ParamDecl, Params, SessionFieldError, WorkflowSummary } from '@aidev/contracts';
+import { validateSessionInput, type ParamDecl, type Params, type SessionFieldError, type WorkflowSummary } from '@aidev/contracts';
 import { useTranslation } from 'react-i18next';
 import { useDraftState, type Draft } from './draft.ts';
 
@@ -55,6 +55,12 @@ export function useParamValues(wf: WorkflowSummary | undefined, draft: Draft, pr
       setTouched((s) => new Set(s).add(`${wf.id}:${name}`));
     },
   };
+}
+
+/** Tham số đã có kiểu cho Xem trước (F02 R6), không xét ô yêu cầu: còn trống yêu cầu vẫn thấy đúng bước. Tham số sai → `undefined`. */
+export function validParams(wf: WorkflowSummary | undefined, values: RawParams): Params | undefined {
+  const r = wf && validateSessionInput({ params: wf.params, input: { request: 'none' } }, { params: values });
+  return r?.ok ? r.value.params : undefined;
 }
 
 /** Khoá i18n cho lỗi của một tham số; `required` / sai kiểu số nguyên có câu riêng (câu `field.*` là của ô yêu cầu). */

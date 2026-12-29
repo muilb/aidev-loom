@@ -4,7 +4,7 @@ import { readStationCert, StationClient } from '../src/index.ts';
 import { HELLO, fakeStation, json, testCert } from './station.ts';
 
 const ID = '01J0000000000000000000000A';
-const KEY = 'ab'.repeat(32);
+const KEY = `aidst_${'ab'.repeat(32)}`;
 const cleanups: (() => unknown)[] = [];
 afterEach(async () => {
   vi.unstubAllEnvs();
