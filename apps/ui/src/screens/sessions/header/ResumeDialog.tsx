@@ -6,6 +6,7 @@ import { useQuery } from '@tanstack/react-query';
 import { Dialog } from 'radix-ui';
 import { useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { CountInput } from '../../../components/CountInput.tsx';
 import { useNewSessionDialog } from '../../../dialogs/new-session/index.ts';
 import { useEngine } from '../../../engine/EngineProvider.tsx';
 import { toApiError } from '../../../engine/transport.ts';
@@ -148,7 +149,7 @@ function BudgetField(p: { id: string; field: ResumeBudgetField; value: string; l
   return (
     <div className="rs-field">
       <label htmlFor={p.id}>{t(`resume.field.${p.field}`)}</label>
-      <input id={p.id} inputMode="numeric" value={p.value} disabled={p.locked} aria-invalid={p.hint.invalid} aria-describedby={`${p.id}-hint`} onChange={(e) => p.onChange(e.target.value)} />
+      <CountInput id={p.id} value={p.value} disabled={p.locked} aria-invalid={p.hint.invalid} aria-describedby={`${p.id}-hint`} onChange={p.onChange} />
       <span id={`${p.id}-hint`} className={p.hint.invalid ? 'sh-error' : 'rs-hint'}>
         {p.hint.text}
       </span>

@@ -102,13 +102,14 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* Thanh 48 px trừ viền còn 47 px, "Workflows" cần khoảng 46 px nên không chừa lề. Chỉ xuống dòng ở dấu cách hoặc điểm
+   ngắt ẩn trong chuỗi, không ngắt giữa chữ (kana mặc định ngắt được ở mọi chỗ). */
 .shell-iconbar-label {
   max-width: 100%;
-  padding: 0 2px;
   font-size: 10px;
   line-height: 1.2;
   text-align: center;
-  overflow-wrap: anywhere;
+  word-break: keep-all;
 }
 
 .shell-tooltip {
