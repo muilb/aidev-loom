@@ -14,7 +14,7 @@ const order = (turns: readonly Turn[]) => [...new Set(turns.map((t) => /Việc \
 /** Máy của Bình ở mức 1, và cách tạo thẻ `Việc N` đã "Sẵn sàng". */
 async function auto(options: DeskOptions = {}) {
   const t = await team();
-  const b = await t.desk({ ...options, board: { level: 1, ...options.board } });
+  const b = await t.desk({ ...options, board: { level: 1, maxSessions: 1, ...options.board } });
   let n = 0;
   async function cards(count: number): Promise<string[]> {
     const ids: string[] = [];
@@ -87,7 +87,7 @@ withAgent('AC-17-08: tạm dừng nhận việc rồi mở lại app → vẫn t
   await a.sees(id, { state: 'doing' });
 }, SLOW);
 
-withAgent('AC-17-09, AC-17-38: "Dừng hết" → session từ thẻ đang chạy dừng trong 10 giây; session chờ duyệt và session không từ thẻ còn nguyên; máy tạm dừng', async () => {
+withAgent('AC-17-09, AC-17-38 một phần: "Dừng hết" → session từ thẻ đang chạy dừng trong 10 giây; session chờ duyệt và session không từ thẻ còn nguyên; máy tạm dừng', async () => {
   let open = false;
   const { a, b, cards } = await auto({ agent: ({ prompt }) => (prompt.includes('Việc 1') ? {} : { until: () => open }) });
   const [first = '', second = ''] = await cards(2);
