@@ -28,7 +28,7 @@ Từ dùng trong spec này:
 - R4. Khoá bị thu hồi → app ngừng lấy việc, xoá khoá và báo cho người dùng. Session đang chạy vẫn chạy tiếp.
 
 ### 4.2 Thẻ và sprint
-- R5. Thẻ được sang "Sẵn sàng" khi có đủ: yêu cầu, ít nhất một điều kiện xong, người phụ trách, cỡ S hoặc M, và một sprint đang mở. Việc giao cho agent còn có trần 20 000 ký tự, tính chung yêu cầu, điều kiện xong và lý do cần sửa (R22).
+- R5. Thẻ được sang "Sẵn sàng" khi có đủ: yêu cầu, ít nhất một điều kiện xong, người phụ trách, cỡ S hoặc M, và một sprint đang mở. Việc giao cho agent còn có trần 20 000 ký tự, tính chung yêu cầu, điều kiện xong và lý do cần sửa (R22). Mỗi project có tối đa 5 000 thẻ, tính cả thẻ đã xong và đã huỷ; đủ thì trạm không tạo thêm và báo rõ.
 - R6. Cỡ quyết định giới hạn token của session: **S** tối đa 500 000, **M** tối đa 2 000 000. Trần session trong cài đặt của app (F12 R9) thấp hơn thì lấy trần của app. Cỡ **L** không chạy được, phải tách nhỏ.
 - R7. Cỡ M mà workflow có tham số duyệt plan (`approvePlan` kiểu boolean, như built-in `implement`) → tham số đó luôn bật.
 - R8. Mỗi project có tối đa một sprint đang mở. Đóng sprint thì chọn cho từng thẻ chưa xong: thẻ "Sẵn sàng" về backlog hoặc sang sprint sau; thẻ "Đang làm" hoặc "Chờ review" chỉ sang sprint sau, không về backlog, và vẫn giữ máy đang chạy. Có thẻ sang sprint sau thì mở luôn sprint sau lúc đóng. Thẻ về backlog đổi thẳng trạng thái theo mục này, không theo bảng ở R9; lịch sử ghi là do đóng sprint.
@@ -95,7 +95,7 @@ Từ dùng trong spec này:
 - R34. Mọi thay đổi trên trạm có lịch sử: ai, máy nào, lúc nào, đổi gì. Lịch sử không sửa được.
 - R35. Trạm chạy trong mạng nội bộ hoặc mạng riêng ảo của nhóm, không mở ra internet. Không nối trạm thì app không tạo kết nối nào tới trạm và mọi tính năng khác như cũ.
 
-**Về các con số** (R1, R6, R13, R18, R26, R32): là giá trị bắt đầu, chỉnh lại sau sprint thử đầu tiên bằng PR sửa spec này. Số việc cùng lúc, giờ chạy và trần token trong ngày đổi được ở Settings › Trạm.
+**Về các con số** (R1, R5, R6, R13, R18, R26, R32): là giá trị bắt đầu, chỉnh lại sau sprint thử đầu tiên bằng PR sửa spec này. Số việc cùng lúc, giờ chạy và trần token trong ngày đổi được ở Settings › Trạm.
 
 ## 5. Giao diện
 ```

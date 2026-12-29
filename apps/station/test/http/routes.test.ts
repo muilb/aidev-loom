@@ -1,8 +1,10 @@
 // AC-17-10, AC-17-14, AC-17-17 (phần trạm), F17 R25, R30: nhận lệnh và trả dữ liệu, qua HTTPS thật.
 import { request } from 'node:https';
-import { BoardSnapshotSchema, CardLogSchema, STATION_PATHS, StationProjectSchema } from '@aidev/contracts';
+import { BoardSnapshotSchema, CardLogSchema, STATION_LIMITS, STATION_PATHS, StationProjectSchema } from '@aidev/contracts';
 import { expect, it } from 'vitest';
 import { createInvite, listDevices, revokeDevice } from '../../src/access/members.ts';
+import { countCards } from '../../src/store/cards.ts';
+import { lastSeq } from '../../src/store/changes.ts';
 import { newId } from '../../src/store/ids.ts';
 import { readEpoch } from '../../src/store/index.ts';
 import { draft, sprint } from '../board/station.ts';
@@ -136,7 +138,7 @@ it('mã lạ → `not_found`; lệnh sai dạng → `invalid_input`; đọc bả
   expect(s.errors).toEqual([]);
 });
 
-it('bảng quá trần → bỏ thẻ đã xong từ lâu nhất trước; đủ 200 project thì không tạo thêm', async () => {
+it('bảng quá trần → bỏ thẻ đã xong từ lâu nhất trước; đủ 5 000 thẻ hoặc 200 project thì không tạo thêm', async () => {
   const s = await board();
   const cardId = await s.newCard({ title: 'Đang mở' });
   const fill = s.db.prepare(`INSERT INTO cards SELECT ? || printf('%06d', value), project_id, 10 + value, 'cũ', '', '[]', workflow, NULL, mode, NULL, 'done', NULL, value,
@@ -147,6 +149,14 @@ it('bảng quá trần → bỏ thẻ đã xong từ lâu nhất trước; đủ
   expect(cards).toHaveLength(5000);
   expect(cards[0]?.card.title).toBe('Đang mở');
   expect(cards.at(-1)?.card.updatedAt).toBe(1002);
+
+  const full = STATION_LIMITS.cards;
+  s.db.prepare('DELETE FROM cards WHERE updated_at BETWEEN 1001 AND 1002').run();
+  const add = () => s.an.send('card.create', { projectId: s.projectId, draft: draft() });
+  expect(await add()).toMatchObject({ ok: true, card: { number: full + 11 } });
+  const seq = lastSeq(s.db, s.projectId);
+  expect(await add()).toEqual({ ok: false, error: { code: 'too_large' } });
+  expect([countCards(s.db, s.projectId), lastSeq(s.db, s.projectId)]).toEqual([full, seq]);
   for (let i = 1; i < 200; i++) s.db.prepare("INSERT INTO projects VALUES (?, ?, 'x', NULL, 1)").run(String(i).padStart(26, '0'), `P${i}`);
   expect(await s.an.send('project.create', { ...PROJECT, key: 'NEW' })).toEqual({ ok: false, error: { code: 'too_large' } });
 });
