@@ -1,5 +1,5 @@
 # ADR-019 — Trạm tin nhóm tự chạy, giữ bảng việc chung
-Trạng thái: proposed (Owner chọn hướng 2026-12-27 trong chat Claude Duet: nhóm tự chạy trạm tin, nhận việc một lần cho sprint, làm ở đầu Phase 3; chốt PR mới khi sửa sau review và chứng chỉ do trạm tự tạo ngày 2026-12-29; accepted khi Owner duyệt và merge PR)      Ngày: 2026-12-29
+Trạng thái: accepted (Owner chọn hướng 2026-12-27 trong chat Claude Duet: nhóm tự chạy trạm tin, nhận việc một lần cho sprint, làm ở đầu Phase 3; chốt PR mới khi sửa sau review và chứng chỉ do trạm tự tạo, rồi duyệt ngày 2026-12-29, PR #746)      Ngày: 2026-12-29
 
 Đổi phạm vi v1: README §4 đang để nhiều người dùng và server trung tâm ở ngoài phạm vi, muốn có thì qua ADR. Đây là ADR đó.
 Hành vi chi tiết ở [F17](../v2/features/F17-team-board/spec.md). ADR này chỉ chốt quyết định, chưa có code.
