@@ -70,16 +70,16 @@ function GuardItem({ guard, first, last, busy, onOp, onEdit, onConfirm }: ItemPr
       </p>
       {guard.mode === 'spawn' && <p className="st-warn">{t('security.guards.spawnWarn')}</p>}
       <div className="st-actions">
-        <button type="button" className="sh-btn" aria-label={t('security.guards.upLabel', { name })} disabled={busy || first} onClick={() => onOp({ type: 'move', shown: guard, by: -1 })}>
+        <button type="button" aria-label={t('security.guards.upLabel', { name })} disabled={busy || first} onClick={() => onOp({ type: 'move', shown: guard, by: -1 })}>
           {t('security.guards.up')}
         </button>
-        <button type="button" className="sh-btn" aria-label={t('security.guards.downLabel', { name })} disabled={busy || last} onClick={() => onOp({ type: 'move', shown: guard, by: 1 })}>
+        <button type="button" aria-label={t('security.guards.downLabel', { name })} disabled={busy || last} onClick={() => onOp({ type: 'move', shown: guard, by: 1 })}>
           {t('security.guards.down')}
         </button>
-        <button type="button" className="sh-btn" aria-label={t('security.guards.editLabel', { name })} disabled={busy} onClick={onEdit}>
+        <button type="button" aria-label={t('security.guards.editLabel', { name })} disabled={busy} onClick={onEdit}>
           {t('security.guards.edit')}
         </button>
-        <button type="button" className="sh-btn" aria-label={t('security.guards.removeLabel', { name })} disabled={busy} onClick={() => onConfirm('remove')}>
+        <button type="button" aria-label={t('security.guards.removeLabel', { name })} disabled={busy} onClick={() => onConfirm('remove')}>
           {t('security.guards.remove')}
         </button>
       </div>
@@ -170,7 +170,7 @@ function AppGuards({ guards }: { guards: readonly AppGuard[] }) {
         formFor(form)
       ) : (
         <div className="st-actions">
-          <button type="button" className="sh-btn" disabled={update.isPending || guards.length >= GUARDS_MAX} onClick={() => open(null)}>
+          <button type="button" disabled={update.isPending || guards.length >= GUARDS_MAX} onClick={() => open(null)}>
             {t('security.guards.add')}
           </button>
         </div>
@@ -228,7 +228,7 @@ export function GuardSection({ guards }: { guards: readonly AppGuard[] }) {
       <h4>{t('security.guards.project.title')}</h4>
       <div className="st-number">
         <label htmlFor={`${id}-project`}>{t('security.guards.project.pick')}</label>
-        <select className="sh-input" id={`${id}-project`} value={projectId ?? ''} onChange={(e) => setPicked(e.target.value)}>
+        <select id={`${id}-project`} value={projectId ?? ''} onChange={(e) => setPicked(e.target.value)}>
           <option value="">{t('security.guards.project.none')}</option>
           {items.map((p) => (
             <option key={p.id} value={p.id}>
