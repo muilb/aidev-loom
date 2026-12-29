@@ -26,6 +26,14 @@ async function showStation(win: Page): Promise<void> {
   await expect(win.locator('.st-facts').filter({ visible: true })).toBeVisible();
 }
 
+/** Có dải báo ở đầu trang (như "session bị gián đoạn") thì đầu màn và các nút vẫn đứng yên: chỉ các cột thấp đi, trang không cuộn (F17 §5). */
+async function checkBanner(win: Page): Promise<void> {
+  const main = win.locator('.shell-main');
+  await main.evaluate((el) => el.prepend(Object.assign(document.createElement('div'), { className: 'shell-banner', id: 'e2e-banner', textContent: 'Dải báo' })));
+  expect(await main.evaluate((el) => el.scrollHeight - el.clientHeight)).toBe(0);
+  await main.evaluate(() => document.getElementById('e2e-banner')?.remove());
+}
+
 test('ảnh màn Bảng việc, khung chi tiết thẻ, Settings › Trạm ở hai cỡ cửa sổ', { tag: SHOTS_TAG }, async () => {
   const { repo, env } = boardSetup('aidev anh bang', SCRIPT);
   const station = await startStation('Trạm E2E');
@@ -45,6 +53,7 @@ test('ảnh màn Bảng việc, khung chi tiết thẻ, Settings › Trạm ở 
         await setWindowSize(app, win, width, height);
         await expect.poll(() => win.evaluate(() => window.innerWidth)).toBe(width);
         await showBoard(win, projectId);
+        await checkBanner(win);
         await shot(win, lang, `board-${width}`);
         await win.locator('.bd-card-title').first().click();
         await expect(win.locator('.bd-panel')).toBeVisible();
