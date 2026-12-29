@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import type { Cipher } from '../src/main/audit-keys.ts';
 import { STATION_KEY_FILE, openStationKey } from '../src/main/station-key.ts';
 
-const KEY = '0123456789abcdef'.repeat(4);
+const KEY = `aidst_${'0123456789abcdef'.repeat(4)}`;
 const flip = (s: string): string => [...s].reverse().join('');
 
 const homes: string[] = [];
@@ -68,7 +68,7 @@ describe('T-17-15 — cất khoá trạm (F17 R31, AC-17-16)', () => {
     const store = await s.open();
     await store.save(KEY);
     fs.mkdirSync(`${s.file}.${process.pid}.tmp`);
-    await expect(store.save('f'.repeat(64))).resolves.toEqual({ ok: false, reason: 'write_failed' });
+    await expect(store.save(`aidst_${'f'.repeat(64)}`)).resolves.toEqual({ ok: false, reason: 'write_failed' });
     expect([store.current(), (await s.open()).current()]).toEqual([KEY, KEY]);
   });
 

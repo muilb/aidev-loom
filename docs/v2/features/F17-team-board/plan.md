@@ -93,7 +93,7 @@ Owner chốt 2026-12-28: package gần trần thì tách khi task chạm tới, 
 
 | Chỗ gần trần | Vì sao không phải chạm |
 |---|---|
-| `service-project` 1 600 / 1 600 | Ghép project (R3) lưu bằng lệnh `project.update` đang có: khoá mới `board` khai báo ở `contracts` là đọc ghi được. `service-board` ghi event `board_station_changed` (`project_linked`) cho việc ghép |
+| `service-project` 1 600 / 1 600 | Đọc `settings_json.board` không phải sửa gì. Ghi thì chỉ qua `board.linkProject` (R3); `project.update` từ chối khoá `board`, nên T-17-16 cần một hàm ghi nội bộ cho khoá này. `service-board` ghi event `board_station_changed` (`project_linked`) cho việc ghép |
 | `service-views` 1 393 / 1 400, `service-review` 598 / 600, `service-config` 1 199 / 1 200, `service-workflow-catalog` 990 / 1 000, `service-audit` 939 / 1 000 | Bảng việc có query riêng ở `service-board`; tin cậy workflow và Xem trước gọi qua port |
 | `engine-host/src/engine.ts` 400 / 400 dòng một file | **Phải tách trước**: T-17-06 chuyển danh sách đăng ký handler sang file riêng, không đổi hành vi |
 
@@ -159,7 +159,7 @@ Chi tiết:
 
 - **`aidev.db`, migration 008** (T-17-04): `board_link(claim_token PK, session_id UNIQUE NULL, project_id, card_id, attempt, created_at, closed_at)`: việc tự làm không có session (R19); `closed_at` NULL = còn giữ, mỗi thẻ tối đa một dòng còn giữ,
   `board_accept(card_id PK, project_id, content_hash, workflow_source, workflow_hash, mode, accepted_at)` với `mode` là `normal` hoặc `from_base` (đã đồng ý làm lại từ branch base, R23b),
-  `board_outbox(seq PK tự tăng, command_id UNIQUE, card_id, body_json, created_at, tries, last_error)`,
+  `board_outbox(seq PK tự tăng, command_id UNIQUE, card_id, body_json, created_at, tries, last_error)`: chỉ chứa lệnh gắn với một thẻ (R25), lệnh sprint và project không đi qua hàng chờ,
   `board_cache(project_id PK, epoch, last_seq, board_json, fetched_at)`. Không có bản lưu nào của khoá máy.
 - **DB của trạm** (T-17-08): bảng ở F17 §6, thêm `applied_commands` (khoá là máy + `commandId`, chống làm hai lần, giữ 30 ngày) và `meta` (phiên bản, mã đợt dữ liệu).
   Bảng `changes` chỉ cho thêm: trigger chặn sửa và xoá (R34). Dùng `openStore(file, migrations)` có sẵn với bộ migration riêng của trạm.
@@ -172,13 +172,13 @@ Chi tiết:
 
 | Loại | Lệnh |
 |---|---|
-| query | `board.status`, `board.get`, `board.card`, `board.acceptPreview` (nội dung sẽ nhận, bản workflow, cảnh báo làm lại từ base) |
+| query | `board.status`, `board.projects` (project trên trạm, để ghép), `board.get`, `board.card`, `board.acceptPreview` (nội dung sẽ nhận, bản workflow, cảnh báo làm lại từ base) |
 | command: trạm | `board.probe` (đọc dấu nhận dạng), `board.confirmCert`, `board.join`, `board.leave`, `board.linkProject` |
 | command: thẻ | `board.card.save`, `move`, `comment`, `accept`, `start`, `release`, `setPrLink`, `review` |
 | command: sprint | `board.sprint.open`, `board.sprint.close` |
 | command: chạy | `board.pause`, `board.resume`, `board.stopAll` |
 
-Bốn lệnh `probe`, `comment`, `setPrLink`, `acceptPreview` là phần thêm so với danh sách dự kiến ở 02 §11 (chỗ đó ghi "danh sách chốt ở plan F17"). Mọi lệnh chỉ từ màn hình (INV-10).
+Năm lệnh `probe`, `comment`, `setPrLink`, `acceptPreview`, `projects` là phần thêm so với danh sách dự kiến ở 02 §11 (chỗ đó ghi "danh sách chốt ở plan F17"). Mọi lệnh chỉ từ màn hình (INV-10).
 
 ### 5.4 Chạy một thẻ
 

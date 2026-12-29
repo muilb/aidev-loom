@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { type ParentPortLike, runUtilityProcess, STATION_KEY_TIMEOUT_MS, type StationKeyPort, stationKeyChannel } from '../src/index.ts';
 import { tempHome } from './helpers.ts';
 
-const KEY = 'ab'.repeat(32);
+const KEY = `aidst_${'ab'.repeat(32)}`;
 beforeEach(() => void vi.useFakeTimers());
 afterEach(() => void vi.useRealTimers());
 

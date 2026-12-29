@@ -10,7 +10,7 @@ import { createSubscriptionHub } from '../src/main/bridge.ts';
 import { ENGINE_UNAVAILABLE } from '@aidev/contracts';
 import { type EngineChildLike, type MainPortLike, linkEngine } from '../src/main/engine-link.ts';
 
-const STATION_KEY = 'ab'.repeat(32);
+const STATION_KEY = `aidst_${'ab'.repeat(32)}`;
 
 type PortEvent = { data: unknown };
 
