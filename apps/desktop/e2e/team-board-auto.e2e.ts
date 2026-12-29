@@ -6,9 +6,10 @@ import path from 'node:path';
 import { type Page, expect, test } from '@playwright/test';
 import { acceptAll, addReadyCard, boardSetup, column, joinStation, linkProject, openBoardOf, openSprint, openStationSettings } from './board-app.ts';
 import { call, cleanupTmp, launch, prepare, sessionIds, tmp } from './packaged.ts';
-import { type Station, startStation } from './station.ts';
+import { type Station, startStation, stopStations } from './station.ts';
 
 test.describe.configure({ timeout: 420_000 });
+test.afterEach(stopStations);
 test.afterAll(cleanupTmp);
 
 const RUN_MS = 120_000;
@@ -95,7 +96,6 @@ test('AC-17-02, AC-17-08: tạm dừng còn sau khi mở lại app; "Nhận ti�
     });
   } finally {
     await app.close();
-    await station.stop();
   }
 });
 
@@ -137,6 +137,5 @@ test('AC-17-09: "Dừng hết" và xác nhận → session từ thẻ dừng tro
     });
   } finally {
     await app.close();
-    await station.stop();
   }
 });
