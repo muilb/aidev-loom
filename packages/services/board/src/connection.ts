@@ -81,7 +81,10 @@ export function createConnection(deps: Omit<BoardDeps, 'projects'> & Hooks): Con
   function note(next: Partial<ConnectionView>): void {
     const before = state.connection;
     state = { ...state, outdated: null, ...next };
-    if (state.connection !== before) deps.onChange();
+    if (state.connection === before) return;
+    deps.onChange();
+    // Một lệnh vừa gặp mất nối: thử lại theo nhịp nhanh, không đợi hết nhịp hỏi thăm.
+    if (before === 'online' && state.connection === 'offline') poll.now();
   }
 
   async function failed(p: StationProblem): Promise<void> {

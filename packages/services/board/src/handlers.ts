@@ -3,6 +3,7 @@ import type { BoardStatus } from '@aidev/contracts';
 import type { KernelRouter } from '@aidev/kernel';
 import { createCache } from './cache.ts';
 import { type Connection, createConnection } from './connection.ts';
+import { createEdits, createSend } from './edits.ts';
 import { createMembership } from './join.ts';
 import { createMirror } from './mirror.ts';
 import type { BoardDeps } from './ports.ts';
@@ -32,7 +33,9 @@ export function registerBoardHandlers(router: KernelRouter, deps: BoardDeps): ()
     },
   });
   const membership = createMembership(services, deps, connection);
-  const links = createProjectLinks(services, deps, connection);
+  const send = createSend(connection);
+  const edits = createEdits(deps, send);
+  const links = createProjectLinks(services, deps, connection, send);
   const mirror = createMirror(cache, deps, connection, publishChanged);
   const view = createBoardView(services, mirror, connection);
 
@@ -54,6 +57,12 @@ export function registerBoardHandlers(router: KernelRouter, deps: BoardDeps): ()
   });
   router.handle('board.get', ({ projectId }) => view.get(projectId));
   router.handle('board.card', ({ projectId, cardId }) => view.card(projectId, cardId));
+  router.handle('board.card.save', (input) => edits.saveCard(input));
+  router.handle('board.card.move', async (input) => (await edits.moveCard(input), OK));
+  router.handle('board.card.comment', async (input) => (await edits.comment(input), OK));
+  router.handle('board.card.review', async (input) => (await edits.review(input), OK));
+  router.handle('board.sprint.open', (input) => edits.openSprint(input));
+  router.handle('board.sprint.close', async (input) => (await edits.closeSprint(input), OK));
 
   // Lần ngắt trước chưa xoá được tệp khoá ở main thì xoá nốt.
   if (deps.settings.get().joined === null && deps.key.current() !== null) void deps.key.clear();

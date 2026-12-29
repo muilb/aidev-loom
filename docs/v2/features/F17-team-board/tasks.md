@@ -78,6 +78,8 @@ Chưa làm code cho tới khi Owner duyệt plan và giao từng làn.
 | T-17-43 | **E2E bản đóng gói, mức 1**: nhận ba thẻ, chạy lần lượt, tạm dừng rồi mở lại app, dừng hết | AC-17-02, AC-17-08, AC-17-09 | T-17-33, T-17-39, T-17-40 | D | cloud | int | 0 | todo |
 | T-17-44 | **M4: thử hai người, hai máy Windows, một trạm**: trạm từ bản cài; một thẻ cỡ S từ "Backlog" tới "Xong" với PR thật; ghi kết quả vào `docs/plans/phase3/` | AC-17-01 | T-17-42, T-17-43 | D | hai máy | int | 0 | todo |
 | T-17-45 | **Đóng F17**: INV của Phase 3 vào 03 §2 và `PHASE_INVS`; bảng AC → test; đề xuất chỉnh các con số sau sprint thử đầu tiên bằng PR sửa spec | F17 §4 "Về các con số", INV-22 … INV-24 | T-17-44 | D | cloud | main | 2 | todo |
+| T-17-52 | **Cửa gửi duy nhất và lệnh sửa bảng** (tách từ T-17-17): `outgoing.ts` che secret rồi kiểm schema kín; `board.card.save`, `move`, `comment`, `review`, `board.sprint.open`, `close` | R5, R8, R9, R21, R22, R28, R30; AC-17-14, AC-17-15, AC-17-30 (phần engine); INV-23 | T-17-17 | B | cloud | int | 2 | doing |
+| T-17-53 | **Việc tự làm** (tách từ T-17-17): `board.card.start`, `release`, `setPrLink` cho thẻ không dùng agent, nhắc dán link | R9, R19, R26, R27; AC-17-26 (phần engine) | T-17-52 | B | cloud | int | 2 | todo |
 
 ## 2. Ghi chú
 
@@ -110,8 +112,8 @@ Task in đậm là nơi AC được kiểm trọn; các task khác làm và ki�
 | AC-17-11 | T-17-10, T-17-30, **T-17-40** |
 | AC-17-12 | T-17-01, T-17-10, T-17-23, **T-17-24** |
 | AC-17-13 | T-17-36, **T-17-40** |
-| AC-17-14 | T-17-13, T-17-17, **T-17-32** |
-| AC-17-15 | T-17-17, **T-17-32** |
+| AC-17-14 | T-17-13, T-17-52, **T-17-32** |
+| AC-17-15 | T-17-52, **T-17-32** |
 | AC-17-16 | T-17-15, **T-17-32** |
 | AC-17-17 | T-17-12, T-17-16, **T-17-24** |
 | AC-17-18 | **T-17-41** |
@@ -122,11 +124,11 @@ Task in đậm là nơi AC được kiểm trọn; các task khác làm và ki�
 | AC-17-23 | T-17-36, T-17-39, **T-17-40** |
 | AC-17-24 | T-17-16, T-17-22, **T-17-24** |
 | AC-17-25 | T-17-09, **T-17-21** |
-| AC-17-26 | T-17-17, T-17-23, **T-17-24** (tự làm), **T-17-30** (không có `gh`) |
+| AC-17-26 | T-17-53, T-17-23, **T-17-24** (tự làm), **T-17-30** (không có `gh`) |
 | AC-17-27 | T-17-30, T-17-31, **T-17-32** |
 | AC-17-28 | **T-17-10**, T-17-23 |
 | AC-17-29 | T-17-08, T-17-20, **T-17-24** |
-| AC-17-30 | T-17-14, T-17-17, **T-17-23** |
+| AC-17-30 | T-17-14, T-17-52, **T-17-23** |
 | AC-17-31 | **T-17-08** |
 | AC-17-32 | **T-17-28** |
 | AC-17-33 | T-17-12, **T-17-41** |

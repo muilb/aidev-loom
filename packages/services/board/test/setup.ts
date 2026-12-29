@@ -34,7 +34,7 @@ export async function station(cert?: TestCert, port?: number) {
   const s = Object.assign(await fakeStation((r, res) => {
     if (r.path === '/v1/hello') return json(res, s.hello);
     if (r.path === '/v1/join') return json(res, { member: { id: ID, name: 'An' }, deviceId: ID, deviceKey: KEY });
-    if (s.refuse) return json(res, { ok: false, error: { code: s.refuse } }, 401);
+    if (s.refuse) return json(res, { ok: false, error: { code: s.refuse, ...(s.refuse === 'move_refused' && { refusal: 'not_ready' }) } }, 401);
     if (r.path.endsWith('/board')) return s.board ? json(res, s.board) : json(res, { ok: false, error: { code: 'not_found' } }, 404);
     if (r.path.endsWith('/log')) return json(res, { comments: [], history: [] });
     if (r.path.includes('/changes')) {

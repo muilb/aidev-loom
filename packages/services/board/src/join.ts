@@ -1,6 +1,7 @@
 // Nối và ngắt trạm (F17 R1, R2, R2b, R4). Thứ tự khi nối: đọc dấu chứng chỉ, người dùng xác nhận, rồi mới gửi mã mời.
 import type { ApiInput, ApiOutput } from '@aidev/contracts';
 import type { Connection } from './connection.ts';
+import { outgoingJoin } from './outgoing.ts';
 import { readStationCert } from './pin.ts';
 import type { BoardDeps, BoardServices } from './ports.ts';
 import { boardFail, toApiFailure } from './problems.ts';
@@ -34,7 +35,7 @@ export function createMembership(services: BoardServices, deps: BoardDeps, conne
       // Mã mời chỉ dùng được một lần: không ghi được audit thì dừng trước khi gửi.
       events.assertWritable();
       const client = connection.client();
-      const [out, station] = await client.join(code, deviceName)
+      const [out, station] = await client.join(outgoingJoin(code, deviceName))
         .then(async (o) => [o, await client.hello()] as const)
         .catch((err: unknown) => Promise.reject(toApiFailure(err) as Error));
       if (!(await deps.key.save(out.deviceKey)).ok) throw boardFail('conflict', 'key_storage_unavailable');

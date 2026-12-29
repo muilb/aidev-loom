@@ -3,11 +3,12 @@
 import https from 'node:https';
 import type { TLSSocket } from 'node:tls';
 import {
-  BoardSnapshotSchema, CardLogSchema, JoinInputSchema, JoinOutputSchema, STATION_COMMANDS, STATION_LIMITS, STATION_PATHS, STATION_PROTOCOL,
+  BoardSnapshotSchema, CardLogSchema, JoinOutputSchema, STATION_LIMITS, STATION_PATHS, STATION_PROTOCOL,
   STATION_PROTOCOL_HEADER, StationHelloSchema, StationProjectSchema, StationReplySchema, outdatedSide,
-  type BoardSnapshot, type CardLog, type StationCommandInput, type StationCommandName, type StationError, type StationHello,
+  type BoardSnapshot, type CardLog, type StationError, type StationHello,
   type StationProject, type StationReply,
 } from '@aidev/contracts';
+import type { OutgoingCommand, OutgoingJoin } from './outgoing.ts';
 import { IDLE_MS, pinnedAgent, type PinnedCert, stationHost } from './pin.ts';
 
 export type StationProblem =
@@ -79,8 +80,8 @@ export class StationClient {
     }));
   }
 
-  join(code: string, deviceName: string): Promise<JoinOutput> {
-    return this.checkedJson({ path: STATION_PATHS.join, body: JoinInputSchema.parse({ code, deviceName }), auth: false }, JoinOutputSchema);
+  join(input: OutgoingJoin): Promise<JoinOutput> {
+    return this.checkedJson({ path: STATION_PATHS.join, body: input, auth: false }, JoinOutputSchema);
   }
 
   projects(): Promise<StationProject[]> {
@@ -96,9 +97,8 @@ export class StationClient {
   }
 
   /** Gửi lại cùng `commandId` thì trạm trả kết quả cũ (R25). Trạm từ chối → ném `refused`. */
-  command<N extends StationCommandName>(commandId: string, name: N, input: StationCommandInput<N>): Promise<Accepted> {
-    const body = { commandId, name, input: STATION_COMMANDS[name].parse(input) };
-    return this.checkedJson({ path: STATION_PATHS.commands, body }, AcceptedSchema);
+  command(commandId: string, { name, input }: OutgoingCommand): Promise<Accepted> {
+    return this.checkedJson({ path: STATION_PATHS.commands, body: { commandId, name, input } }, AcceptedSchema);
   }
 
   /** Mở luồng thay đổi; người gọi đọc từng đoạn chữ. Im lặng quá `idleMs` thì luồng lỗi. */
@@ -107,6 +107,8 @@ export class StationClient {
     const res = await this.open({ path, signal });
     if (res.statusCode !== 200) return this.refuse(await readAll(res));
     res.socket.setTimeout(idleMs);
+    // Luồng đứt có thể vì trạm vừa được cập nhật: so lại phiên bản trước yêu cầu kế tiếp (R33).
+    res.once('close', () => (this.checked = null));
     return res.setEncoding('utf8') as AsyncIterable<string>;
   }
 

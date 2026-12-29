@@ -10,8 +10,8 @@ const MESSAGES: Partial<Record<Reason, string>> = {
   invite_invalid: 'Mã mời sai, đã dùng hoặc hết hạn', key_storage_unavailable: 'Máy không cất được khoá an toàn',
 };
 
-export function boardFail(code: ApiErrorCode, reason: Reason): ApiFailure {
-  return new ApiFailure(apiError(code, MESSAGES[reason] ?? 'Trạm từ chối', { reason }));
+export function boardFail(code: ApiErrorCode, reason: Reason, details?: Record<string, string>): ApiFailure {
+  return new ApiFailure(apiError(code, MESSAGES[reason] ?? 'Trạm từ chối', { reason, ...(details && { details }) }));
 }
 
 /** Mã của trạm → mã của app. Mã vắng ở đây là lỗi lập trình hoặc lỗi trong trạm → `internal`. */
@@ -28,6 +28,9 @@ export function toApiFailure(err: unknown): unknown {
   if (p.kind === 'unreachable') return boardFail('conflict', 'station_offline');
   if (p.kind === 'cert_changed') return boardFail('conflict', 'cert_changed');
   if (p.kind === 'version') return boardFail('unsupported', 'station_version');
+  if (p.kind === 'refused' && p.error.code === 'not_found') return new ApiFailure(apiError('not_found', 'Trạm không có mục này', { reason: 'station_not_found' }));
   const known = p.kind === 'refused' ? REFUSALS[p.error.code] : undefined;
-  return known ? boardFail(...known) : new ApiFailure(apiError('internal', 'Trạm trả lời không đúng', { reason: 'station_reply' }));
+  // Luật R9 trạm đã kiểm: màn hình nói đúng điều còn thiếu.
+  const refusal = p.kind === 'refused' ? p.error.refusal : undefined;
+  return known ? boardFail(...known, refusal && { refusal }) : new ApiFailure(apiError('internal', 'Trạm trả lời không đúng', { reason: 'station_reply' }));
 }
