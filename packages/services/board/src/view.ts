@@ -23,7 +23,8 @@ export function createBoardView({ db }: Pick<BoardServices, 'db'>, deps: BoardDe
   return {
     async get(projectId: string): Promise<ApiOutput<'board.get'>> {
       const b = await mirror.board(projectId);
-      return { board: b, local: locals(projectId, b?.cards ?? []) };
+      const at = b ? mirror.syncedAt(projectId) : undefined;
+      return { board: b, local: locals(projectId, b?.cards ?? []), ...(at !== undefined && { syncedAt: at }) };
     },
     async card(projectId: string, cardId: string): Promise<ApiOutput<'board.card'>> {
       const found = (await mirror.board(projectId))?.cards.find((c) => c.card.id === cardId);
