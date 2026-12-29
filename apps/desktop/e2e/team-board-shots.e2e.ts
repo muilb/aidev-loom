@@ -36,7 +36,7 @@ test('ảnh màn Bảng việc, khung chi tiết thẻ, Settings › Trạm ở 
     await joinStation(win, station, 'An', 'May-E2E');
     await linkProject(win, repo, 'WEB');
     await openBoardOf(win, projectId);
-    await openSprint(win, 'Sprint 1');
+    await openSprint(win, 'Sprint 1', { from: '2027-01-04', to: '2027-01-15' });
     await addReadyCard(win, { code: 'WEB-1', title: 'Thêm bộ lọc theo ngày', request: 'Thêm ô lọc theo ngày ở màn đơn hàng.', assignee: 'An' });
     await addReadyCard(win, { code: 'WEB-2', title: 'Xuất danh sách đơn hàng ra CSV', request: 'Thêm nút xuất CSV.', assignee: 'An' });
     for (const lang of LANGS) {
@@ -45,17 +45,16 @@ test('ảnh màn Bảng việc, khung chi tiết thẻ, Settings › Trạm ở 
         await setWindowSize(app, win, width, height);
         await expect.poll(() => win.evaluate(() => window.innerWidth)).toBe(width);
         await showBoard(win, projectId);
-        // Ngày kết thúc sprint đổi theo ngày chạy.
-        const mask = [win.locator('.bd-notice')];
-        await shot(win, lang, `board-${width}`, { mask });
+        await shot(win, lang, `board-${width}`);
         await win.locator('.bd-card-title').first().click();
         await expect(win.locator('.bd-panel')).toBeVisible();
-        await shot(win, lang, `board-card-${width}`, { mask });
+        await shot(win, lang, `board-card-${width}`);
         await win.locator('.bd-panel').press('Escape');
         await expect(win.locator('.bd-panel')).toHaveCount(0);
         await showStation(win);
-        // Cổng, dấu nhận dạng và giờ đổi theo lần chạy.
-        await shot(win, lang, `station-${width}`, { mask: [win.locator('.st-address input'), win.locator('.st-facts')] });
+        // Đổi theo lần chạy: cổng, dấu nhận dạng, phiên bản, giờ nhận dữ liệu.
+        const facts = win.locator('.st-facts dd').filter({ visible: true });
+        await shot(win, lang, `station-${width}`, { mask: [win.locator('.st-address input'), facts.nth(1), facts.nth(2), facts.nth(4)] });
       }
     }
   } finally {

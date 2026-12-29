@@ -64,10 +64,15 @@ export async function linkProject(win: Page, repo: string, key: string): Promise
   await expect(win.getByText(new RegExp(`^Đã ghép với .+ \\(${key}\\) trên trạm\\.$`))).toBeVisible();
 }
 
-export async function openSprint(win: Page, name: string): Promise<void> {
+/** `days`: ngày cố định `YYYY-MM-DD`; vắng thì theo gợi ý của app (từ hôm nay). */
+export async function openSprint(win: Page, name: string, days?: { from: string; to: string }): Promise<void> {
   await win.getByRole('button', { name: 'Mở sprint…' }).click();
   const dlg = win.getByRole('dialog', { name: 'Mở sprint' });
   await dlg.getByRole('textbox', { name: 'Tên sprint' }).fill(name);
+  if (days) {
+    await dlg.getByLabel('Ngày bắt đầu').fill(days.from);
+    await dlg.getByLabel('Ngày kết thúc').fill(days.to);
+  }
   await dlg.getByRole('button', { name: 'Mở sprint' }).click();
   await expect(dlg).toBeHidden();
 }
