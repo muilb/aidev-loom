@@ -18,7 +18,7 @@ export interface StationConfig {
   /** Vắng = thư mục cạnh thư mục dữ liệu, thêm đuôi `-backup`. */
   backupDir?: string;
 }
-export type SetupProblem = 'exists' | 'dir_exists' | 'not_empty' | 'missing' | 'config_invalid' | 'cert_invalid' | 'public_address' | 'backup_dir_invalid' | 'db_missing';
+export type SetupProblem = 'exists' | 'dir_exists' | 'not_empty' | 'missing' | 'config_invalid' | 'cert_invalid' | 'public_address' | 'backup_dir_invalid' | 'inside_program' | 'db_missing';
 export class SetupError extends Error {
   readonly problem: SetupProblem;
   constructor(problem: SetupProblem) {
@@ -44,11 +44,15 @@ export function checkConfig(value: unknown): StationConfig {
   };
 }
 
+function isInside(parent: string, child: string): boolean {
+  const inside = path.relative(parent, child);
+  return inside !== '..' && !inside.startsWith(`..${path.sep}`) && !path.isAbsolute(inside);
+}
+
 /** Nằm ngoài thư mục dữ liệu: mất thư mục này thì bản sao lưu vẫn còn (R32). */
 function backupDirOf(dir: string, config: StationConfig): string {
   const backupDir = path.resolve(config.backupDir ?? `${dir}-backup`);
-  const inside = path.relative(dir, backupDir);
-  if (!inside.startsWith('..') && !path.isAbsolute(inside)) throw new SetupError('backup_dir_invalid');
+  if (isInside(dir, backupDir)) throw new SetupError('backup_dir_invalid');
   return backupDir;
 }
 
@@ -72,10 +76,13 @@ function readCert(dir: string): StationCert {
  * Tạo trạm mới. Windows: chỉ nhận thư mục do chính lệnh này tạo ra, nên chủ thư mục luôn là tài khoản đang chạy. Linux: thư mục có sẵn
  * phải trống, để không siết quyền nhầm một thư mục đang dùng việc khác; `assertPrivate` kiểm cả chủ thư mục.
  */
-/** Trả chứng chỉ vừa tạo, để in dấu nhận dạng. */
-export function createHome(dir: string, config: StationConfig, now: number): StationCert {
+/**
+ * Trả chứng chỉ vừa tạo, để in dấu nhận dạng. Bản cài đặt `node` ngay ở thư mục chương trình; lên bản mới là xoá cả thư mục đó, nên dữ liệu
+ * và bản sao lưu phải nằm ngoài.
+ */
+export function createHome(dir: string, config: StationConfig, now: number, programDir = path.dirname(process.execPath)): StationCert {
   const checked = checkConfig(config);
-  backupDirOf(dir, checked);
+  if ([dir, backupDirOf(dir, checked)].some((d) => isInside(programDir, d))) throw new SetupError('inside_program');
   if (fs.existsSync(files(dir).config)) throw new SetupError('exists');
   const requireEmpty = (): void => {
     if (fs.readdirSync(dir).length > 0) throw new SetupError('not_empty');

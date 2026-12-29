@@ -109,6 +109,17 @@ describe('thư mục sao lưu', () => {
     }
   });
 
+  it('dữ liệu hoặc bản sao lưu nằm trong thư mục chương trình → từ chối, không tạo gì; tên chỉ giống phần đầu thì được', () => {
+    const program = tempPath('chương trình');
+    const outside = tempPath();
+    for (const [dir, backupDir] of [[program, outside], [path.join(program, 'dữ liệu'), outside], [path.join(program, '..dữ liệu'), outside], [outside, path.join(program, 'sao lưu')]] as const) {
+      expect(() => createHome(dir, { ...CONFIG, backupDir }, 0, program), `${dir} ${backupDir}`).toThrow(problem('inside_program'));
+    }
+    expect([program, outside].some((d) => fs.existsSync(d))).toBe(false);
+    createHome(`${program}-data`, CONFIG, 0, program);
+    expect(fs.existsSync(`${program}-data`)).toBe(true);
+  });
+
   it('mất file dữ liệu → báo rõ, không tự tạo một trạm trống', () => {
     const dir = created();
     fs.rmSync(path.join(dir, 'station.db'));
