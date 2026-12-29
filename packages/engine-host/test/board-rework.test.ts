@@ -104,6 +104,7 @@ it('AC-17-12: PR bị yêu cầu sửa → session mới tách từ commit cuố
   for (const ref of git(s.repo, 'for-each-ref', '--format=%(refname)').split('\n')) if (!/main|HEAD/.test(ref)) git(s.repo, 'update-ref', '-d', ref);
   git(s.repo, 'reflog', 'expire', '--expire=now', '--all');
   git(s.repo, 'gc', '--prune=now', '-q');
+  expect(await preview()).toMatchObject([{ fromBaseReason: 'commit_lost' }]);
   const third = await start(true);
   expect(git(third.workspace().path, 'rev-parse', 'HEAD~1')).toBe(git(s.repo, 'rev-parse', 'main'));
 });

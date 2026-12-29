@@ -119,7 +119,7 @@ it('chỉ hỏi thẻ agent của tôi đang Sẵn sàng và chưa ai giữ; h�
 it('R23b: lần sửa mà máy này không có session trước → báo làm lại từ base; có session trước thì nhận bình thường', async () => {
   const t = await setup([card(1, { ...READY, rework: [{ reason: 'Thiếu test', prUrl: 'https://github.com/a/b/pull/1' }] })]);
   const first = await t.only();
-  expect(first).toMatchObject({ fromBase: true });
+  expect(first).toMatchObject({ fromBase: true, fromBaseReason: 'no_session' });
   expect(first.agentRequest).toContain('https://github.com/a/b/pull/1');
   await t.accept([first]);
   expect(await t.states()).toEqual(['accepted']);
@@ -129,7 +129,8 @@ it('R23b: lần sửa mà máy này không có session trước → báo làm l�
   expect(await t.states()).toEqual(['stale']);
   // Bản workflow cũng tra ở commit mà session mới sẽ tách ra.
   t.sources.length = 0;
-  expect(await t.only()).toMatchObject({ fromBase: false });
+  const again = await t.only();
+  expect([again.fromBase, 'fromBaseReason' in again]).toEqual([false, false]);
   expect(new Set(t.sources)).toEqual(new Set([EPOCH]));
 });
 
@@ -144,7 +145,7 @@ it('R23b: đã nhận rồi mà session trước không tách được nữa →
   expect(await t.states()).toEqual(['stale']);
   expect(await t.accept([first])).toEqual({ accepted: [], changed: [first.cardId] });
   const again = await t.only();
-  expect(again).toMatchObject({ fromBase: true, blocked: null, workflow: V1.version });
+  expect(again).toMatchObject({ fromBase: true, fromBaseReason: 'commit_lost', blocked: null, workflow: V1.version });
   expect(again.agentRequest).toContain(PR);
   await t.accept([again]);
   expect(await t.states()).toEqual(['accepted']);
@@ -158,6 +159,32 @@ it('thẻ mới và lần sửa dùng cùng workflow → mỗi thẻ tra bản w
   t.sources.length = 0;
   await t.items();
   expect(new Set(t.sources)).toEqual(new Set([null, EPOCH]));
+});
+
+it('T-17-61: số lần đọc cài đặt không tăng theo số thẻ, cả khi xem bảng, xem thẻ chờ nhận và nhận thẻ', async () => {
+  const many = Array.from({ length: 600 }, (_, i) => card(1, { ...READY, id: `01J0000000000000000001${String(i).padStart(4, '0')}` }));
+  const t = await setup(many);
+  const cost = async (run: () => Promise<unknown>): Promise<number> => {
+    const before = t.e.reads();
+    await run();
+    return t.e.reads() - before;
+  };
+  let shown: Item[] = [];
+  const costs = [await cost(() => t.states()), await cost(async () => (shown = await t.items())), await cost(() => t.accept(shown))];
+  expect(shown).toHaveLength(100);
+  expect(Math.max(...costs)).toBeLessThan(20);
+});
+
+it('T-17-61: đổi người đăng nhập trạm giữa hai lần gọi → lần sau tính theo người mới, không nhớ người cũ', async () => {
+  const OTHER = '01J0000000000000000000000Z';
+  const t = await setup([card(1, READY), card(2, { ...READY, assigneeId: OTHER })]);
+  const mine = async () => (await t.items()).map((i) => i.cardId);
+  await t.accept(await t.items());
+  expect([await t.states(), await mine()]).toEqual([['accepted', 'none'], []]);
+  t.e.edit({ joined: { ...JOINED, memberId: OTHER } });
+  expect([await t.states(), await mine()]).toEqual([['none', 'none'], [card(2).card.id]]);
+  expect((await t.accept(await t.items())).accepted).toEqual([card(2).card.id]);
+  expect(await t.states()).toEqual(['none', 'accepted']);
 });
 
 it('project chưa ghép → báo rõ', async () => {

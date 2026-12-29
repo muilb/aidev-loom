@@ -14,6 +14,8 @@ export const FAILED_LIMIT = 2;
 export interface TakeSnapshot {
   settings: Pick<BoardSettings, 'level' | 'paused' | 'hours' | 'maxSessions' | 'dailyTokens'>;
   connection: BoardStatus['connection'];
+  /** Đang nối mà không bảng nào tải được: không biết có việc hay không, nên luôn nêu lý do. */
+  unread: boolean;
   /** Giờ của máy, `HH:MM`. */
   clock: string;
   /** Đang chạy hoặc đang xếp hàng. */
@@ -56,6 +58,7 @@ function insideHours(hours: BoardSettings['hours'], clock: string): boolean {
 function machineReasons({ settings, connection, clock, ...now }: TakeSnapshot): Waiting[] {
   const waiting: Waiting[] = [];
   if (connection !== 'online') waiting.push({ reason: connection === 'version_mismatch' ? 'version_mismatch' : 'offline' });
+  else if (now.unread) waiting.push({ reason: 'board_unavailable' });
   if (settings.paused) waiting.push({ reason: 'paused' });
   if (!insideHours(settings.hours, clock)) waiting.push({ reason: 'outside_hours' });
   if (now.sessions >= settings.maxSessions) waiting.push({ reason: 'sessions_full', value: now.sessions });
@@ -88,7 +91,7 @@ function topCards(cards: readonly TakeCard[]): TakeCard[] {
  * do nhóm xếp; project khác vẫn chạy.
  */
 export function decideTake(now: TakeSnapshot, cards: readonly TakeCard[]): TakeDecision {
-  if (now.settings.level === 0 || cards.length === 0) return { cardId: null, waiting: [] };
+  if (now.settings.level === 0 || (cards.length === 0 && !now.unread)) return { cardId: null, waiting: [] };
   const accepted = cards.filter((c) => c.accept === 'accepted');
   const checked = topCards(accepted).map((card) => ({ card, reasons: cardReasons(card) }));
   const next = checked.find((c) => c.reasons.length === 0);

@@ -134,5 +134,5 @@ it('app tắt trước khi kịp xếp hàng → mở lại thì báo; kết qu�
 it('tin trạm không nhận được (tên bước quá dài) → thẻ báo "bị chặn", không đứng im', async () => {
   const t = await setup();
   t.run.step('x'.repeat(STATION_LIMITS.step + 1));
-  expect((await t.last(1))?.input).toMatchObject({ step: null, blocked: 'internal_error' });
+  expect((await t.last(1))?.input).toMatchObject({ step: null, blocked: 'report_invalid' });
 });
