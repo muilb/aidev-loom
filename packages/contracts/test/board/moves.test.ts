@@ -1,6 +1,6 @@
 // T-17-01: luật chuyển thẻ (F17 R5, R9). Bảng mong đợi viết lại từ spec, không lấy từ `CARD_MOVES`.
 import { describe, expect, it } from 'vitest';
-import { CARD_STATES, MAX_REQUEST_CHARS, checkMove, readyGaps, type Card, type CardState, type MoveFacts } from '../../src/index.ts';
+import { CARD_STATES, MAX_REQUEST_CHARS, cardAgentRequest, checkMove, readyGaps, type Card, type CardState, type MoveFacts } from '../../src/index.ts';
 import { AN, BINH, PR, card } from './fixtures.ts';
 
 const ALL: MoveFacts = { hasOpenSprint: true, accepted: true, claimFree: true, holdsClaim: true, prUrl: PR, reason: 'lý do', confirmed: true };
@@ -85,5 +85,9 @@ describe('readyGaps (R5)', () => {
     expect(readyGaps(card({ request: 'a'.repeat(room), criteria: ['x'] }), true)).toEqual([]);
     expect(readyGaps(card({ request: 'a'.repeat(room + 1), criteria: ['x'] }), true)).toEqual(['too_long']);
     expect(readyGaps(card({ request: 'a'.repeat(room + 1), mode: 'self' }), true)).toEqual([]);
+    // Trần tính chung cả lý do cần sửa và link PR trước.
+    const redo = { criteria: ['x'], rework: [{ reason: 'Thiếu test', prUrl: PR }] };
+    const left = MAX_REQUEST_CHARS - cardAgentRequest(card({ ...redo, request: '' }), { fromBase: true }).length;
+    expect([left, left + 1].map((n) => readyGaps(card({ ...redo, request: 'a'.repeat(n) }), true))).toEqual([[], ['too_long']]);
   });
 });
