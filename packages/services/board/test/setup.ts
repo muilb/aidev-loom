@@ -33,6 +33,8 @@ afterEach(async () => {
 /** Trạm nhận mọi mã mời; `refuse` giả khoá bị thu hồi; `push` đẩy một thay đổi tới app đang nghe. */
 export async function station(cert?: TestCert, port?: number) {
   const s = Object.assign(await fakeStation((r, res) => {
+    // Không giữ kết nối, nên một lần đứt là một lần đứt: gửi lại trên kết nối cũ có test riêng ở `client-resend.test.ts`.
+    res.setHeader('connection', 'close');
     if (r.path === '/v1/hello') return json(res, s.hello);
     if (r.path === '/v1/join') return json(res, { member: { id: ID, name: 'An' }, deviceId: ID, deviceKey: KEY });
     if (r.path === '/v1/commands' && s.refuseCommand) return json(res, { ok: false, error: { code: s.refuseCommand } }, 409);
