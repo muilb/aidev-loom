@@ -62,7 +62,7 @@ Chưa làm code cho tới khi Owner duyệt plan và giao từng làn.
 
 | Task | Mô tả | AC / INV | Phụ thuộc | Làn | Môi trường | Đích | Mức | Trạng thái |
 |---|---|---|---|---|---|---|---|---|
-| T-17-35 | **`session.fork` nhận yêu cầu, tham số, budget và bản workflow mới** (contracts và khoảng 25 dòng ở lõi); vắng các trường này thì chạy như hiện nay | F17 §6, F10 R8 | — | B | cloud | main | 2 | todo |
+| T-17-35 | **`session.fork` nhận yêu cầu, tham số, budget và bản workflow mới** (contracts và khoảng 25 dòng ở lõi); vắng các trường này thì chạy như hiện nay | F17 §6, F10 R8 | — | B | cloud | main | 2 | done (#752) |
 | T-17-36 | **Lần sửa là session mới và PR mới**: tách từ commit cuối, thêm lý do cần sửa; máy không có session trước thì chỉ làm lại từ base sau khi đồng ý; thẻ ghi PR cũ đã được thay | R22, R23, R23b; AC-17-13, AC-17-23 | T-17-30, T-17-35 | B | cloud | int | 2 | todo |
 | T-17-37 | **Máy tự lấy thẻ đã nhận**: `take-rules.ts` tính đủ điều kiện R13 và lý do chờ; `taker.ts` lấy lần lượt, không lấy khi mất mạng hay lệch phiên bản | R12, R13, R14; AC-17-02, AC-17-06, AC-17-07 | T-17-30 | B | cloud | int | 2 | todo |
 | T-17-38 | **Tạm dừng, "Nhận tiếp" và "Dừng hết"**: còn sau khi mở lại app; dừng hết huỷ đúng các session từ thẻ, giữ session chờ duyệt | R13, R17; AC-17-08, AC-17-09; NFR-05 | T-17-37 | B | cloud | int | 2 | todo |
