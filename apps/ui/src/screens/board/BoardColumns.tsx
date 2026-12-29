@@ -6,7 +6,7 @@ import { visibleName } from '../sessions/common/visibleText.ts';
 import { BoardCardItem, type CardActions } from './BoardCardItem.tsx';
 import { CancelCardDialog } from './CancelCardDialog.tsx';
 import type { CardLocal } from './card-model.ts';
-import { afterIdBefore, moveTargets, soleReviewer, stepAfterId, toColumns, type Column } from './model.ts';
+import { afterIdBefore, columnSteps, moveTargets, soleReviewer, toColumns, type Column, type Steps } from './model.ts';
 import { useMoves } from './useMoves.ts';
 
 export interface BoardColumnsProps {
@@ -53,9 +53,8 @@ export function BoardColumns({ projectId, board, local, shown, readOnly, openId,
     drag: (row) => latest.current?.drag(row),
     drop: (e, row) => latest.current?.drop(e, row),
   }));
-  const tile = (row: BoardCard, column: Column) => {
+  const tile = (row: BoardCard, steps: Steps | undefined) => {
     const { id, assigneeId } = row.card;
-    const step = (dir: 'up' | 'down') => stepAfterId(all[column], visible[column], id, dir);
     return (
       <BoardCardItem
         key={id}
@@ -66,8 +65,8 @@ export function BoardColumns({ projectId, board, local, shown, readOnly, openId,
         local={locals.get(id)}
         opened={openId === id}
         hasOpenSprint={moves.hasOpenSprint}
-        up={step('up')}
-        down={step('down')}
+        up={steps?.up}
+        down={steps?.down}
         readOnly={readOnly}
         actions={actions}
       />
@@ -79,14 +78,17 @@ export function BoardColumns({ projectId, board, local, shown, readOnly, openId,
       {moves.notice?.error && <p role="alert" className="sh-error-line">{moves.notice.text}</p>}
       <div ref={moves.root} className="bd-columns" tabIndex={-1}>
         <div className="bd-grid">
-          {CARD_COLUMNS.map((c) => (
-            <section key={c} className="bd-column" aria-labelledby={`bd-col-${c}`} onDragOver={(e) => dragged && e.preventDefault()} onDrop={(e) => drop(e, c, null)}>
-              <h2 id={`bd-col-${c}`}>
-                {t(`column.${c}`)} <span className="sh-hint">{visible[c].length}</span>
-              </h2>
-              {visible[c].length === 0 ? <p className="sh-hint">{t('card.empty')}</p> : <ul>{visible[c].map((row) => tile(row, c))}</ul>}
-            </section>
-          ))}
+          {CARD_COLUMNS.map((c) => {
+            const steps = columnSteps(all[c], visible[c]);
+            return (
+              <section key={c} className="bd-column" aria-labelledby={`bd-col-${c}`} onDragOver={(e) => dragged && e.preventDefault()} onDrop={(e) => drop(e, c, null)}>
+                <h2 id={`bd-col-${c}`}>
+                  {t(`column.${c}`)} <span className="sh-hint">{visible[c].length}</span>
+                </h2>
+                {visible[c].length === 0 ? <p className="sh-hint">{t('card.empty')}</p> : <ul>{visible[c].map((row) => tile(row, steps.get(row.card.id)))}</ul>}
+              </section>
+            );
+          })}
         </div>
       </div>
       {moves.cancelling && (
