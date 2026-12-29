@@ -499,7 +499,7 @@ C1. Cả hai: máy Windows 10 trở lên, cùng một mạng nội bộ. Mạng 
 C2. Hai file cài được chuẩn bị sẵn, làm từ cùng một commit của `int/p3-board`, kèm mã SHA-256 của từng file: bản cài app và bản cài trạm `aidev-station-win32-x64.zip`. An chép cả hai vào thư mục Downloads; Bình chỉ cần bản cài app. Trước khi mở, mỗi người so mã của file mình có:
 
 ```powershell
-Get-FileHash "$HOME\Downloads\*" -Include *.exe, *.zip | Format-List
+Get-ChildItem "$HOME\Downloads\*" -Include *aidev*.exe, *aidev*.zip | Get-FileHash | Format-List
 ```
 
 → Mã của từng file giống hệt mã được giao. Khác một ký tự thì dừng, không cài, và báo lại.
