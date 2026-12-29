@@ -7,7 +7,7 @@ import { request } from 'node:https';
 import { parseArgs } from 'node:util';
 import { EngineLockedError, acquireEngineLock } from '@aidev/adapter-store';
 import { STATION_PATHS } from '@aidev/contracts';
-import { createInvite, listDevices, revokeDevice } from '../access/members.ts';
+import { createInvite, listDevices, revokeDevice } from '@aidev/station-board';
 import { NotABackupError, restoreBackup } from '../backup/restore.ts';
 import { listBackups, startDailyBackup, writeBackup } from '../backup/snapshot.ts';
 import { ChangeStreams } from '../http/change-streams.ts';

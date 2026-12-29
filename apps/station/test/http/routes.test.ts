@@ -1,13 +1,9 @@
 // AC-17-10, AC-17-14, AC-17-17 (phần trạm), F17 R25, R30: nhận lệnh và trả dữ liệu, qua HTTPS thật.
 import { request } from 'node:https';
 import { BoardSnapshotSchema, CardLogSchema, STATION_LIMITS, STATION_PATHS, StationProjectSchema } from '@aidev/contracts';
+import { createInvite, lastSeq, listDevices, readEpoch, revokeDevice } from '@aidev/station-board';
+import { countCards, draft, newId, sprint } from '@aidev/station-board/testing';
 import { expect, it } from 'vitest';
-import { createInvite, listDevices, revokeDevice } from '../../src/access/members.ts';
-import { countCards } from '../../src/store/cards.ts';
-import { lastSeq } from '../../src/store/changes.ts';
-import { newId } from '../../src/store/ids.ts';
-import { readEpoch } from '../../src/store/index.ts';
-import { draft, sprint } from '../board/station.ts';
 import { VERSION, callStation, errorCode } from './client.ts';
 import { cert, create, live } from './live.ts';
 

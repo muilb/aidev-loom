@@ -4,8 +4,8 @@ import { isIP } from 'node:net';
 import path from 'node:path';
 import type { Db } from '@aidev/adapter-store';
 import { StationNameSchema } from '@aidev/contracts';
+import { openStationStore } from '@aidev/station-board';
 import { type StationCert, certFingerprint, createStationCert } from '../cert/index.ts';
-import { openStationStore } from '../store/index.ts';
 import { isPrivateAddress } from './address.ts';
 import { assertPrivate, makePrivateDir } from './private-path.ts';
 

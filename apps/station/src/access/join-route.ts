@@ -1,11 +1,10 @@
 // `POST /v1/join`: đổi mã mời lấy khoá máy. Sai quá nhiều lần từ một địa chỉ thì địa chỉ đó phải chờ (plan F17 §7).
 import type { Db } from '@aidev/adapter-store';
 import { JoinInputSchema, STATION_PATHS } from '@aidev/contracts';
+import { joinStation, redactDeep } from '@aidev/station-board';
 import { readJson } from '../http/body.ts';
 import { HttpRefusal, sendJson } from '../http/replies.ts';
 import type { Route } from '../http/server.ts';
-import { redactDeep } from './redact.ts';
-import { joinStation } from './members.ts';
 
 const MAX_WRONG = 10;
 const WINDOW_MS = 15 * 60 * 1000;

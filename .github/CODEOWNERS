@@ -26,6 +26,8 @@
 # ADR-023: phần gọi trạm tách từ `board`.
 /packages/services/station-link/      @muilb
 /apps/station/                        @muilb
+# ADR-025: phần bảng việc tách từ `apps/station`.
+/packages/station-board/              @muilb
 /packages/adapters/isolation/         @muilb
 /packages/adapters/process/           @muilb
 /packages/adapters/store/             @muilb

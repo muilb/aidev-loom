@@ -1,6 +1,6 @@
 // Mọi chữ của dòng lệnh, gom một chỗ để sau này thêm tiếng Nhật.
 import { groupFingerprint } from '@aidev/contracts';
-import type { InviteRefusal } from '../access/members.ts';
+import type { InviteRefusal } from '@aidev/station-board';
 import type { SetupProblem } from '../setup/home.ts';
 
 const USAGE = `Cách dùng: station <lệnh> [--data <thư mục>]

@@ -1,11 +1,8 @@
 // Đẩy thay đổi cho app đang nghe (plan F17 §5.1): Server-Sent Events, mỗi thay đổi một dòng `data:`, 20 giây một nhịp để biết còn nối.
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { Db } from '@aidev/adapter-store';
+import { type ChangedItem, readChangedSince, recordContactChanges, toStationChange } from '@aidev/station-board';
 import { authenticate } from '../access/auth.ts';
-import { toStationChange } from '../board/view.ts';
-import { appendChange, type ChangedItem, readChangedSince } from '../store/changes.ts';
-import { readCard } from '../store/cards.ts';
-import { takeContactChanges } from '../store/claims.ts';
 import { HttpRefusal } from './replies.ts';
 
 const BEAT_MS = 20_000;
@@ -29,16 +26,6 @@ interface OpenStream extends Stream {
   queue: ChangedItem[];
   /** Lúc bộ đệm đầy; `null` = đang gửi được. */
   fullSince: number | null;
-}
-
-/** "Mất liên lạc" xảy ra khi không có lệnh nào, nên trạm tự ghi một dòng để app khác nhận được (R26). Người và máy là của bên giữ thẻ. */
-export function recordContactChanges(db: Db, now: number): void {
-  db.tx(() => {
-    for (const { cardId, memberId, deviceId, lost } of takeContactChanges(db, now)) {
-      const projectId = readCard(db, cardId)?.projectId;
-      if (projectId) appendChange(db, { memberId, deviceId }, now, { kind: 'card', projectId, cardId, action: lost ? 'card.lost' : 'card.found' });
-    }
-  });
 }
 
 export class ChangeStreams {

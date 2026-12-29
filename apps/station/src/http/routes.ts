@@ -1,14 +1,9 @@
 // Các đường của trạm sau `hello` (plan F17 §5.1). Mọi đường trừ `join` xác thực khoá máy trước khi làm gì khác (AC-17-17).
 import type { Db } from '@aidev/adapter-store';
 import { STATION_PATHS } from '@aidev/contracts';
+import { applyCommand, type CommandContext, lastSeq, projectExists, readCard, readCardLog, readEpoch, readProjects, readSnapshot } from '@aidev/station-board';
 import { authenticate } from '../access/auth.ts';
 import { joinRoute } from '../access/join-route.ts';
-import { applyCommand } from '../board/apply.ts';
-import type { CommandContext } from '../board/index.ts';
-import { projectExists, readProjects, readSnapshot } from '../board/view.ts';
-import { readCard } from '../store/cards.ts';
-import { lastSeq, readCardLog } from '../store/changes.ts';
-import { readEpoch } from '../store/index.ts';
 import { readJson } from './body.ts';
 import type { ChangeStreams } from './change-streams.ts';
 import { HttpRefusal, sendError, sendJson } from './replies.ts';
