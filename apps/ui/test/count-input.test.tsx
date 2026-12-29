@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 // T-12-60: ô số lớn (F12 R9). Lúc không gõ có dấu ngăn hàng nghìn theo ngôn ngữ, lúc gõ là số liền, bên ngoài luôn nhận số liền.
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
 import { useState } from 'react';
 import { I18nextProvider } from 'react-i18next';
@@ -90,6 +90,16 @@ describe('CountInput', () => {
     const { box, sent } = setup('vi');
     fireEvent.change(box, { target: { value: '5000000' } });
     expect([box.value, sent.at(-1)]).toEqual(['5.000.000', '5000000']);
+  });
+
+  it('focus rồi chọn cả ô ngay trong cùng một nhịp (công cụ nhập hộ, E2E) → vẫn chọn cả ô, không nối số mới vào số cũ', async () => {
+    const { box } = setup('vi');
+    await act(async () => {
+      box.focus();
+      box.select();
+    });
+    expect(box.value).toMatch(/^\d{5,}$/);
+    expect([box.selectionStart, box.selectionEnd]).toEqual([0, box.value.length]);
   });
 
   it('NFR-09: vào ô bằng Tab thì chọn cả ô, gõ là thay số cũ', async () => {
