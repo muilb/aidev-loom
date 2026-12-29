@@ -1,17 +1,16 @@
 // AC-17-20 (phần trạm), F17 R33: nối TLS thật trên cổng tạm, đúng cách app sẽ nối (plan F17 §4).
 import type { Server } from 'node:https';
-import { request } from 'node:https';
 import type { AddressInfo } from 'node:net';
 import { connect } from 'node:tls';
-import { STATION_PROTOCOL, STATION_PROTOCOL_HEADER, StationErrorSchema, StationHelloSchema } from '@aidev/contracts';
+import { STATION_PROTOCOL, STATION_PROTOCOL_HEADER, StationHelloSchema } from '@aidev/contracts';
 import { afterEach, expect, it, vi } from 'vitest';
-import { certFingerprint, createStationCert, type StationCert } from '../../src/cert/index.ts';
+import { certFingerprint, createStationCert } from '../../src/cert/index.ts';
 import { MAX_BODY_BYTES, readJson } from '../../src/http/body.ts';
 import { sendJson } from '../../src/http/replies.ts';
 import { createStationServer, type Route } from '../../src/http/server.ts';
+import { type CallOptions, callStation, errorCode } from './client.ts';
 
 const cert = createStationCert(Date.now());
-const VERSION = { [STATION_PROTOCOL_HEADER]: String(STATION_PROTOCOL) };
 const onError = vi.fn<(error: unknown) => void>();
 /** Trả lại thân đã nhận; đếm được yêu cầu nào thật sự tới phần xử lý. */
 const handled: string[] = [];
@@ -39,24 +38,7 @@ async function start(): Promise<number> {
   return (s.address() as AddressInfo).port;
 }
 
-interface CallOptions {
-  path: string;
-  method?: string;
-  headers?: Record<string, string>;
-  body?: string;
-  pinned?: Pick<StationCert, 'certPem'>;
-}
-/** Gọi trạm, chỉ tin đúng chứng chỉ đã ghim; không so tên máy. */
-function call(port: number, { path, method = 'GET', headers = VERSION, body, pinned = cert }: CallOptions): Promise<{ status: number; json: unknown }> {
-  return new Promise((resolve, reject) => {
-    const req = request({ host: '127.0.0.1', port, path, method, headers, ca: pinned.certPem, agent: false, checkServerIdentity: () => undefined }, (res) => {
-      let text = '';
-      res.setEncoding('utf8').on('data', (part: string) => (text += part)).on('end', () => resolve({ status: res.statusCode ?? 0, json: JSON.parse(text) }));
-    });
-    req.on('error', reject).end(body);
-  });
-}
-const errorCode = (json: unknown): string => StationErrorSchema.parse((json as { error: unknown }).error).code;
+const call = (port: number, options: Partial<CallOptions> & { path: string }) => callStation(port, { pinned: cert, ...options });
 
 it('AC-17-20: đọc được dấu nhận dạng bằng một kết nối không gửi yêu cầu nào; ghim đúng chứng chỉ thì `hello` trả lời', async () => {
   const port = await start();
