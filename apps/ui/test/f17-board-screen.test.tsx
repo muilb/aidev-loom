@@ -41,7 +41,7 @@ describe('màn Bảng việc', () => {
   it('AC-17-35: Ctrl+6 mở bảng của project đang chọn; đổi project ở màn không đổi project đang chọn', async () => {
     const { engine, user } = await open();
     expect(await counts()).toEqual(['1', '1', '1', '1', '1']);
-    expect(engine.calls.filter((c) => c.name === 'board.get').map((c) => c.input)).toEqual([{ projectId: WEB }]);
+    expect(engine.calls.filter((c) => c.name === 'board.get').map((c) => c.input)).toEqual([{ projectId: WEB, opened: true }]);
     await user.selectOptions(screen.getByRole('combobox', { name: 'Project của màn này' }), API);
     expect(await screen.findByText('Project này chưa ghép với project nào trên trạm.')).toBeTruthy();
     // Thanh trạng thái theo bảng đang xem; sang màn khác thì lại là project đang chọn.
