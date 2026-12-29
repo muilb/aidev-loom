@@ -20,6 +20,15 @@ import { createBoardView } from './view.ts';
 
 const OK = { ok: true } as const;
 
+function handleEdits(router: KernelRouter, edits: ReturnType<typeof createEdits>): void {
+  router.handle('board.card.save', (input) => edits.saveCard(input));
+  router.handle('board.card.move', async (input) => (await edits.moveCard(input), OK));
+  router.handle('board.card.comment', async (input) => (await edits.comment(input), OK));
+  router.handle('board.card.review', async (input) => (await edits.review(input), OK));
+  router.handle('board.sprint.open', (input) => edits.openSprint(input));
+  router.handle('board.sprint.close', async (input) => (await edits.closeSprint(input), OK));
+}
+
 /** Trả hàm dừng; gọi khi tắt engine. */
 export function registerBoardHandlers(router: KernelRouter, deps: BoardDeps): () => void {
   const { services } = router;
@@ -52,8 +61,7 @@ export function registerBoardHandlers(router: KernelRouter, deps: BoardDeps): ()
     onBroken: (cardId, reason) => deps.onError?.(new Error(`board: bỏ một tin hỏng trong hàng chờ của thẻ ${cardId} (${reason})`)),
   });
   const track = createTrack(services, links, outbox, publishChanged);
-  const claims = createClaims(services, links, outbox, send);
-  const edits = createEdits(deps, send);
+  const claims = createClaims(services, links, outbox, send, track.follow);
   const projects = createProjectLinks(services, deps, connection, send, cache);
   const mirror = createMirror(cache, deps, connection, { now: () => services.now(), changed: (id) => (publishChanged(id), held.doubtful(id).forEach(track.recheck)) });
   const accept = createAccept(services, deps, mirror);
@@ -80,15 +88,10 @@ export function registerBoardHandlers(router: KernelRouter, deps: BoardDeps): ()
     publishChanged(input.projectId);
     return out;
   });
-  router.handle('board.card.save', (input) => edits.saveCard(input));
-  router.handle('board.card.move', async (input) => (await edits.moveCard(input), OK));
-  router.handle('board.card.comment', async (input) => (await edits.comment(input), OK));
-  router.handle('board.card.review', async (input) => (await edits.review(input), OK));
+  handleEdits(router, createEdits(deps, send));
   router.handle('board.card.start', (input) => self.start(input));
   router.handle('board.card.release', async (input) => (await self.release(input), OK));
   router.handle('board.card.setPrLink', async (input) => (await self.setPrLink(input), OK));
-  router.handle('board.sprint.open', (input) => edits.openSprint(input));
-  router.handle('board.sprint.close', async (input) => (await edits.closeSprint(input), OK));
 
   // Lần ngắt trước chưa xoá được tệp khoá ở main thì xoá nốt.
   if (deps.settings.get().joined === null && deps.key.current() !== null) void deps.key.clear();

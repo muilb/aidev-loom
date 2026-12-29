@@ -200,7 +200,7 @@ describe('app tắt hay mất mạng khi trạm vừa cấp mã giữ', () => {
     const request = 'Thêm nút xuất\n\nDone when:\n- Có nút';
     const { links, audit } = await reopen(t, (db) => {
       db.exec(`INSERT INTO projects (id, name, path, created_at) VALUES ('${LOCAL}', 'p', 'p', 1);
-        INSERT INTO workflow_snapshots (hash, workflow_json, created_at) VALUES ('h', '{}', 1)`);
+        INSERT INTO workflow_snapshots (hash, workflow_json, created_at) VALUES ('h', '{"workflow":{"steps":[]}}', 1)`);
       const add = db.prepare("INSERT INTO sessions (id, seq, project_id, workflow_snapshot, title, request, params_json, state, created_at, updated_at) VALUES (?, ?, ?, 'h', 't', ?, '{}', 'running', ?, 1)");
       // Tạo từ trước, yêu cầu khác, hoặc đã thuộc thẻ khác: không phải session của lần này.
       add.run(ID, 1, LOCAL, request, 1);
@@ -212,6 +212,8 @@ describe('app tắt hay mất mạng khi trạm vừa cấp mã giữ', () => {
     await vi.waitFor(() => expect(links()).toContainEqual({ token: T0, session: SESSION, open: 1 }));
     expect(audit()).toEqual([['board_card_claimed', 'system', { ...C, sessionId: SESSION }]]);
     expect(t.sent().filter(([name]) => name === 'card.release')).toEqual([]);
+    // Session đã nối lại thì thẻ được báo tiến độ ngay, không đợi session đổi lần nữa.
+    await vi.waitFor(() => expect(t.sent()).toContainEqual(['card.progress', expect.objectContaining({ cardId: C.cardId, claimToken: T0 })]));
   });
 
   it('nối lại trong lúc đang tạo session → không coi là dở dang', async () => {
