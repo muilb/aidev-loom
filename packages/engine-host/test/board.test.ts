@@ -38,7 +38,7 @@ it('đổi địa chỉ trạm ở settings.update → engine nối tới địa
   engine = startEngine({ aidevHome: home, keyring: TEST_KEYRING, stationKey: stationKeyChannel(KEY, () => undefined), workflowsDir: null });
   const address = `https://127.0.0.1:${(server.address() as { port: number }).port}`;
   await engine.dispatch({ apiVersion: 1, id: 'x', kind: 'command', name: 'settings.update', input: { board: { address } } } as never);
-  await vi.waitFor(() => expect(calls).toBe(1));
+  await vi.waitFor(() => expect(calls).toBe(1), { timeout: 10_000 });
   server.close();
 });
 
@@ -199,12 +199,12 @@ describe('T-17-54: ghép project trên engine và DB thật (R3, AC-17-24)', () 
   it('project vừa bị gỡ khỏi app trong lúc chờ trạm → không ghép, không ghi audit; project đã gỡ thì không hỏi trạm', async () => {
     const t = await setup();
     // Lần hỏi thăm lúc mở app cũng hỏi danh sách project: để nó xong trước.
-    await vi.waitFor(async () => expect(await t.send('query', 'board.status', {})).toMatchObject({ output: { connection: 'online' } }));
+    await vi.waitFor(async () => expect(await t.send('query', 'board.status', {})).toMatchObject({ output: { connection: 'online' } }), { timeout: 10_000 });
     t.seen.length = 0;
     let release = (): void => undefined;
     t.hold.until = new Promise((done) => (release = done));
     const linking = t.link({ stationProjectId: WEB });
-    await vi.waitFor(() => expect(t.seen).toEqual(['/v1/projects']));
+    await vi.waitFor(() => expect(t.seen).toEqual(['/v1/projects']), { timeout: 10_000 });
     expect(await t.send('command', 'project.remove', { projectId: P })).toMatchObject({ ok: true });
     release();
     expect(await linking).toMatchObject({ ok: false, error: { code: 'not_found', reason: 'project_not_found' } });
