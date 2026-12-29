@@ -20,6 +20,9 @@
   --w-row: 640px;
   --w-steps: 720px;
   --w-number: 150px;
+  /* Khung chi tiết nằm đè lên nội dung; bản rộng dùng khi khung chính từ 1 400 px. */
+  --w-panel: 380px;
+  --w-panel-wide: 480px;
 }
 
 *,

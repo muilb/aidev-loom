@@ -31,7 +31,13 @@
   position: relative;
   flex: 1;
   min-height: 320px;
-  --bd-panel: 380px;
+  --bd-panel: var(--w-panel);
+}
+
+@container main (min-width: 1400px) {
+  .bd-body {
+    --bd-panel: var(--w-panel-wide);
+  }
 }
 
 /* Hai bản cạnh nhau (AC-17-29): khung thẻ rộng ra. */
