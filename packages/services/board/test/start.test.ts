@@ -27,7 +27,7 @@ async function setup(over: Partial<Card> = {}, { accept = true, cap = 2_000_000,
     hasPlanApproval: vi.fn((_project: string, _workflow: string, _forkFrom: string | null) => Promise.resolve(plan)),
     create: vi.fn((input: NewSession, _forkFrom: string | null) => (made.push(input), Promise.resolve(SESSION))),
   };
-  const e = engine({ address: s.address, cert: s.cert, joined: JOINED }, KEY, env, { get: () => ({ remote: null, linkedId: ID }) }, (_, _id, forkFrom) => (sources.add(forkFrom), Promise.resolve(forkFrom !== null && flow.lost-- > 0 ? 'fork_lost' : flow.now)), [], sessions);
+  const e = engine({ address: s.address, cert: s.cert, joined: JOINED }, KEY, env, { get: () => ({ remote: null, linkedId: ID }), link: () => true }, (_, _id, forkFrom) => (sources.add(forkFrom), Promise.resolve(forkFrom !== null && flow.lost-- > 0 ? 'fork_lost' : flow.now)), [], sessions);
   before();
   await e.until('online');
   const { items } = await env.call('board.acceptPreview', { projectId: LOCAL });
@@ -187,7 +187,7 @@ describe('app tắt hay mất mạng khi trạm vừa cấp mã giữ', () => {
   /** App mới, còn lại đúng các dòng đã ghi xuống đĩa. */
   const reopen = async (t: Awaited<ReturnType<typeof setup>>, before: (db: KernelEnv['db']) => void = () => undefined) => {
     t.stop();
-    const { env, until } = engine({ address: t.s.address, cert: t.s.cert, joined: JOINED }, KEY, kernelEnv(), { get: () => ({ remote: null, linkedId: ID }) });
+    const { env, until } = engine({ address: t.s.address, cert: t.s.cert, joined: JOINED }, KEY, kernelEnv(), { get: () => ({ remote: null, linkedId: ID }), link: () => true });
     for (const { token } of t.links() as { token: string }[]) env.db.prepare('INSERT INTO board_link VALUES (?, NULL, ?, ?, 1, ?, 1)').run(token, LOCAL, C.cardId, T_NOW);
     before(env.db);
     await until('online');
@@ -217,7 +217,7 @@ describe('app tắt hay mất mạng khi trạm vừa cấp mã giữ', () => {
     const request = 'Thêm nút xuất\n\nDone when:\n- Có nút';
     const { links, audit } = await reopen(t, (db) => {
       db.exec(`INSERT INTO projects (id, name, path, created_at) VALUES ('${LOCAL}', 'p', 'p', 1);
-        INSERT INTO workflow_snapshots (hash, workflow_json, created_at) VALUES ('h', '{}', 1)`);
+        INSERT INTO workflow_snapshots (hash, workflow_json, created_at) VALUES ('h', '{"workflow":{"steps":[]}}', 1)`);
       const add = db.prepare("INSERT INTO sessions (id, seq, project_id, workflow_snapshot, title, request, params_json, state, created_at, updated_at) VALUES (?, ?, ?, 'h', 't', ?, '{}', 'running', ?, 1)");
       // Tạo từ trước, yêu cầu khác, hoặc đã thuộc thẻ khác: không phải session của lần này.
       add.run(ID, 1, LOCAL, request, 1);
@@ -229,6 +229,11 @@ describe('app tắt hay mất mạng khi trạm vừa cấp mã giữ', () => {
     await vi.waitFor(() => expect(links()).toContainEqual({ token: T0, session: SESSION, open: 1 }));
     expect(audit()).toEqual([['board_card_claimed', 'system', { ...C, sessionId: SESSION }]]);
     expect(t.sent().filter(([name]) => name === 'card.release')).toEqual([]);
+    // Session đã nối lại thì thẻ được báo tiến độ ngay, không đợi session đổi lần nữa; và chỉ một tin.
+    const progress = () => t.sent().filter(([name]) => name === 'card.progress');
+    await vi.waitFor(() => expect(progress()).toHaveLength(1));
+    await new Promise((ok) => setTimeout(ok, 200));
+    expect(progress()).toEqual([['card.progress', expect.objectContaining({ cardId: C.cardId, claimToken: T0 })]]);
   });
 
   it('nối lại trong lúc đang tạo session → không coi là dở dang', async () => {

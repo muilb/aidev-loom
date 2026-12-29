@@ -7,7 +7,9 @@ const TESTKITS = '^packages/providers/(provider|decision)-(testkit|fake)/';
 // trong bảng không được import package dịch vụ nào.
 const SERVICE_DEPS = {
   settings: [],
-  project: ['config'],
+  // ADR-022: phần dọn worktree / branch tách thành package riêng, không import package dịch vụ nào.
+  project: ['config', 'project-cleanup'],
+  'project-cleanup': [],
   agents: ['settings'],
   'workflow-catalog': ['agents', 'settings'],
   diagnostics: ['settings'],

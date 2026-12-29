@@ -168,8 +168,9 @@ it('bảng quá trần → bỏ thẻ đã xong từ lâu nhất trước; đủ
   const add = () => s.an.send('card.create', { projectId: s.projectId, draft: draft({ assigneeId: null }) });
   expect(await add()).toMatchObject({ ok: true, card: { number: full + 11 } });
   const seq = lastSeq(s.db, s.projectId);
-  expect(await add()).toEqual({ ok: false, error: { code: 'too_large' } });
+  expect(await add()).toEqual({ ok: false, error: { code: 'limit_reached' } });
   expect([countCards(s.db, s.projectId), lastSeq(s.db, s.projectId)]).toEqual([full, seq]);
   for (let i = 1; i < 200; i++) s.db.prepare("INSERT INTO projects VALUES (?, ?, 'x', NULL, 1)").run(String(i).padStart(26, '0'), `P${i}`);
-  expect(await s.an.send('project.create', { ...PROJECT, key: 'NEW' })).toEqual({ ok: false, error: { code: 'too_large' } });
+  const input = { ...PROJECT, key: 'NEW' };
+  expect(await s.an.post(STATION_PATHS.commands, { commandId: newId(1), name: 'project.create', input })).toEqual({ status: 409, json: { ok: false, error: { code: 'limit_reached' } } });
 });

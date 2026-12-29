@@ -12,6 +12,8 @@ export interface DraftStore {
   clear(prefix: string): void;
   /** Số bản nháp dưới tiền tố. */
   count(prefix: string): number;
+  /** Số bản nháp theo từng project có bản nháp. */
+  byProject(): Record<string, number>;
   subscribe(listener: () => void): () => void;
 }
 
@@ -34,6 +36,14 @@ export function createDraftStore(): DraftStore {
       if (gone.length > 0) notify();
     },
     count: (prefix) => keys(prefix).length,
+    byProject() {
+      const out: Record<string, number> = {};
+      for (const key of keys('projects')) {
+        const id = key.split('/')[1];
+        if (id) out[id] = (out[id] ?? 0) + 1;
+      }
+      return out;
+    },
     subscribe(listener) {
       listeners.add(listener);
       return () => listeners.delete(listener);

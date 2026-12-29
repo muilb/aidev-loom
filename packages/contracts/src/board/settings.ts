@@ -1,7 +1,7 @@
 // `settings.board`: trạm và giới hạn nhận việc của máy này (F12 R26, F17 R12, R13, R17). Khoá máy không nằm ở đây: main cất riêng
 // (R31), nên `settings.get` và gói chẩn đoán không có nó.
 import { z } from 'zod';
-import { IdSchema } from '../common.ts';
+import { IdSchema, TimestampSchema } from '../common.ts';
 import { StationNameSchema } from './station-view.ts';
 
 /** Chỉ HTTPS, chỉ máy và cổng: không đường dẫn, không tên hay mật khẩu (R2). */
@@ -36,13 +36,15 @@ export const BoardSettingsSchema = z.strictObject({
   joined: z.strictObject({ stationName: StationNameSchema, memberId: IdSchema, memberName: StationNameSchema, deviceId: IdSchema }).nullable(),
   /** Chỉ `board.pause` / `board.resume` ghi; còn sau khi mở lại app (R17). */
   paused: z.boolean(),
+  /** Lần cuối bấm "Nhận tiếp": việc lỗi trước lúc này không tính nữa (R13). Chỉ `board.resume` ghi. */
+  resumedAt: TimestampSchema.nullable().default(null),
 });
 export type BoardSettings = z.infer<typeof BoardSettingsSchema>;
-/** `settings.update` nhóm `board`: không có `cert`, `joined`, `paused` nên gửi chúng là `invalid_input`. */
+/** `settings.update` nhóm `board`: không có `cert`, `joined`, `paused`, `resumedAt` nên gửi chúng là `invalid_input`. */
 export const BoardSettingsPatchSchema = z.strictObject(editable).partial();
 
 export const DEFAULT_BOARD_SETTINGS: BoardSettings = {
-  address: null, level: 1, hours: null, maxSessions: 1, dailyTokens: 10_000_000, cert: null, joined: null, paused: false,
+  address: null, level: 1, hours: null, maxSessions: 1, dailyTokens: 10_000_000, cert: null, joined: null, paused: false, resumedAt: null,
 };
 
 /** Project tương ứng trên trạm (`projects.settings_json.board`, R3); `null` = chưa ghép. */

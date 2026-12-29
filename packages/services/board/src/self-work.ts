@@ -8,8 +8,9 @@ import type { ClaimLink, Links } from './links.ts';
 import type { Mirror } from './mirror.ts';
 import type { BoardDeps, BoardServices } from './ports.ts';
 import type { StartAgent, Starter } from './start.ts';
+import type { Track } from './track.ts';
 
-export function createSelfWork({ events }: BoardServices, deps: BoardDeps, links: Links, mirror: Mirror, send: Send, claims: Claims, startAgent: StartAgent) {
+export function createSelfWork({ events }: BoardServices, deps: BoardDeps, links: Links, mirror: Mirror, send: Send, claims: Claims, startAgent: StartAgent, track: Track) {
   /** Gửi bằng mã giữ. Mã hết hiệu lực (người khác đã trả lại thẻ, R26) → máy này thôi giữ, rồi báo lỗi như thường. */
   async function withClaim(link: ClaimLink, call: () => Promise<unknown>): Promise<void> {
     events.assertWritable();
@@ -52,7 +53,7 @@ export function createSelfWork({ events }: BoardServices, deps: BoardDeps, links
       linkedStation(deps, projectId);
       const link = links.ofCard(cardId);
       if (!link) throw boardFail('conflict', 'claim_expired');
-      await withClaim(link, () => send('card.submit', { cardId, claimToken: link.token, prUrl, branch: null, commit: null, checks: null }));
+      await withClaim(link, () => send('card.submit', { cardId, claimToken: link.token, prUrl, ...track.work(link.sessionId) }));
       links.close(link.token);
     },
   };

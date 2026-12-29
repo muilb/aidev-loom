@@ -46,15 +46,14 @@ export function createProjectLinks({ events }: BoardServices, deps: BoardDeps, c
     },
 
     async link({ projectId, target }: ApiInput<'board.linkProject'>): Promise<void> {
-      const { link } = deps.projects;
-      if (!link) throw new ApiFailure(apiError('unsupported', 'Engine chưa nối phần ghi project', { reason: 'not_configured' }));
       const { remote, linkedId } = local(projectId);
       if (target === null && linkedId === null) return;
       events.assertWritable();
       const next = target === null ? null : await resolve(target, remote);
       const payload = next === null ? { change: 'project_unlinked' as const, projectId } : { change: 'project_linked' as const, projectId, stationProjectId: next };
       record(payload, () => {
-        link(projectId, next);
+        // Gỡ project trong lúc chờ trạm: bỏ cả dòng audit.
+        if (!deps.projects.link(projectId, next)) throw notFound('project_not_found');
         cache.forget(projectId);
       });
     },

@@ -103,9 +103,13 @@ describe('báo số bản nháp cho main (T-16-48)', () => {
     store.set('settings/jev', 2);
     store.set('projects/p1/memory/a', 1);
     store.clear('settings/jev');
+    store.set('projects/p10/overview/main', 1);
+    store.clear('projects/p1');
     h.unmount();
     store.clear('');
     vi.unstubAllGlobals();
-    expect(reportDrafts.mock.calls.flat()).toEqual([0, 1, 2, 1]);
+    expect(reportDrafts.mock.calls).toEqual([
+      [0, {}], [1, {}], [2, { p1: 1 }], [1, { p1: 1 }], [2, { p1: 1, p10: 1 }], [1, { p10: 1 }],
+    ]);
   });
 });

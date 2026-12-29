@@ -20,7 +20,7 @@ async function setup(cards = [card(1, READY)], sprints = [OPEN]) {
   const sources: (string | null)[] = [];
   const lost = new Set<string>();
   const env = kernelEnv();
-  const e = engine({ address: s.address, cert: s.cert, joined: JOINED }, KEY, env, { get: () => ({ remote: null, linkedId: ID }) }, (_, id, forkFrom) => {
+  const e = engine({ address: s.address, cert: s.cert, joined: JOINED }, KEY, env, { get: () => ({ remote: null, linkedId: ID }), link: () => true }, (_, id, forkFrom) => {
     lookups.push(id);
     sources.push(forkFrom);
     if (forkFrom !== null && lost.has(forkFrom)) return Promise.resolve('fork_lost');
@@ -46,7 +46,7 @@ async function setup(cards = [card(1, READY)], sprints = [OPEN]) {
 it('R10: hiện đúng chữ agent sẽ nhận; nhận xong thì ghi mã băm, bản workflow, audit và không hỏi lại; trạm không biết', async () => {
   const t = await setup();
   const it1 = await t.only();
-  expect(it1).toMatchObject({ cardId: card(1).card.id, agentRequest: 'Thêm nút xuất\n\nDone when:\n- Có nút', workflow: V1.version, fromBase: false, blocked: null });
+  expect(it1).toMatchObject({ cardId: card(1).card.id, agentRequest: 'Thêm nút xuất\n\nDone when:\n- Có nút', workflow: V1.version, fromBase: false, blocked: null, size: 'S', workflowId: 'implement' });
   expect(await t.states()).toEqual(['none']);
   expect(await t.accept([it1])).toEqual({ accepted: [it1.cardId], changed: [] });
   expect(t.env.db.prepare('SELECT * FROM board_accept').all()).toMatchObject([
