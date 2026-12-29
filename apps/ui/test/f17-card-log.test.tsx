@@ -73,6 +73,17 @@ describe('bình luận và lịch sử', () => {
     expect(rows[4]).toContain('Sửa thẻ: Yêu cầu, Cỡ');
   });
 
+  it('thẻ khác đổi → không tải lại bình luận của thẻ đang mở; chính thẻ này đổi thì tải lại', async () => {
+    const { engine, sent } = await openCard();
+    const changed = (cardId: string) => act(() => engine.emit('board', [{ type: 'changed', projectId: WEB, cardId }]));
+    const [boards, before] = [sent('board.get').length, sent('board.card').length];
+    changed(fakeId('C', 999));
+    await waitFor(() => expect(sent('board.get').length).toBe(boards + 1));
+    expect(sent('board.card').length).toBe(before);
+    changed(CARD);
+    await waitFor(() => expect(sent('board.card').length).toBe(before + 1));
+  });
+
   it('(ja) card.lost và card.found có chữ tiếng Nhật', async () => {
     const { user } = await openCard({ lng: 'ja', log: { comments: [], history: [entry(1, { action: 'card.lost' }), entry(2, { action: 'card.found' })] } });
     await user.click(await panel().findByText('履歴（2）'));

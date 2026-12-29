@@ -14,7 +14,7 @@ import { AcceptView } from './AcceptView.tsx';
 import { BoardColumns } from './BoardColumns.tsx';
 import { BoardSidebar } from './BoardSidebar.tsx';
 import { ConnectGuide } from './ConnectGuide.tsx';
-import { ConnectionBand } from './ConnectionBand.tsx';
+import { ConnectionBand, ProjectBand } from './ConnectionBand.tsx';
 import { RunButtons, WaitLine } from './RunBar.tsx';
 import { SprintButton } from './SprintButton.tsx';
 import { SprintLine } from './SprintLine.tsx';
@@ -29,8 +29,8 @@ function LoadError({ error }: { error: unknown }) {
   const { code, reason } = toApiError(error);
   return (
     <p className="sh-error-line" role="alert">
-      {/* Màn vào app trước phần engine: nói rõ, không để người dùng tưởng là hỏng. */}
-      {reason === 'not_implemented' ? t('error.not_implemented') : t('main.loadError', { code })}
+      {/* `not_implemented`: màn vào app trước phần engine, không để người dùng tưởng là hỏng. */}
+      {reason === 'not_implemented' || reason === 'board_too_large' ? t(`error.${reason}`) : t('main.loadError', { code })}
     </p>
   );
 }
@@ -141,7 +141,7 @@ function BoardBody() {
     return (
       <NoProjectGate>
         {head && createPortal(<RunButtons status={status.data} />, head)}
-        <ConnectionBand status={status.data} />
+        {projectId === null ? <ConnectionBand status={status.data} syncedAt={status.data.syncedAt} /> : <ProjectBand status={status.data} projectId={projectId} />}
         <WaitLine status={status.data} />
         {projectId === null ? (
           <>

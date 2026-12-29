@@ -269,6 +269,7 @@
     "offline": "接続が切れています",
     "paused": "引き受けを一時停止しています",
     "outside_hours": "実行時間外です",
+    "needs_accept": "再承諾が必要なタスクがあります",
     "project_untrusted": "プロジェクトが信頼されていません",
     "workflow_untrusted": "workflow が信頼されていません",
     "agent_not_ready": "エージェントがログインしていません",
@@ -276,6 +277,7 @@
     "approvals_full": "承認待ちのタスクが多くあります",
     "failed_streak": "失敗が続いています。確認後に「引き受けを再開」を押してください",
     "daily_tokens": "1 日のトークン上限に達しました（0 時にリセット）",
+    "needs_accept_value": "{{value}} 件のタスクに再承諾が必要です",
     "sessions_full_value": "同時に実行できる {{value}} 件に達しています",
     "approvals_full_value": "{{value}} 件が承認待ちです",
     "failed_streak_value": "{{value}} 件続けて失敗しました。確認後に「引き受けを再開」を押してください",
@@ -355,6 +357,7 @@
     "key_storage_unavailable": "この PC では鍵を安全に保管できないため、ステーションに接続できません。",
     "other": "実行できませんでした（コード {{code}}）。",
     "limit_reached": "ステーションのプロジェクト数が上限に達しているため、作成できません。既存のプロジェクトに紐付けてください。",
+    "board_too_large": "このタスクボードは、アプリが読み込める上限を超えています。ステーションの管理者に連絡してください。",
     "not_implemented": "このバージョンのアプリには、ステーションへの接続機能がまだありません。対応したバージョンからタスクボードを使えます。"
   },
   "machine": {

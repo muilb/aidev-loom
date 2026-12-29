@@ -145,8 +145,8 @@ Chi tiết:
 |---|---|
 | `GET /v1/hello` | Phiên bản kết nối, tên trạm; so phiên bản trước mọi việc khác (R33) |
 | `POST /v1/join` | Đổi mã mời lấy khoá máy |
-| `GET /v1/projects`, `GET /v1/projects/:id/board` | Danh sách project; ảnh chụp cả bảng kèm số thứ tự cuối |
-| `GET /v1/projects/:id/changes?after=<số>` | App giữ kết nối này mở, trạm đẩy từng thay đổi (Server-Sent Events). 20 giây một nhịp để biết còn nối |
+| `GET /v1/projects`, `GET /v1/projects/:id/board` | Danh sách project (trả thẳng một mảng); ảnh chụp cả bảng kèm số thứ tự cuối |
+| `GET /v1/projects/:id/changes?after=<số>` | App giữ kết nối này mở, trạm đẩy từng thay đổi (Server-Sent Events): mỗi thay đổi một dòng `data: <StationChange dạng JSON>` rồi một dòng trống. 20 giây một nhịp, là dòng bắt đầu bằng `:`; quá 45 giây không có gì thì app coi là mất nối |
 | `POST /v1/commands` | Mọi lệnh ghi: `{commandId, name, input, expectedRev?, claimToken?}` |
 
 - **Gửi lại không làm hai lần:** trạm nhớ kết quả theo cặp máy + `commandId`; cùng máy gửi lại cùng mã thì nhận đúng kết quả cũ (R25). Kết quả chỉ trả cho máy đã gửi lệnh.

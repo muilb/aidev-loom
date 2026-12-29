@@ -3,11 +3,18 @@ import type { BoardStatus } from '@aidev/contracts';
 import { useTranslation } from 'react-i18next';
 import { dateTimeFormat } from '../../i18n/day.ts';
 import { useShell } from '../../shell/context.tsx';
+import { useBoard } from './useBoard.ts';
 
-export function ConnectionBand({ status }: { status: BoardStatus }) {
+export interface ConnectionBandProps {
+  status: BoardStatus;
+  /** Lần cuối bảng đang xem được cập nhật. */
+  syncedAt: number | null;
+}
+
+export function ConnectionBand({ status, syncedAt }: ConnectionBandProps) {
   const { t, i18n } = useTranslation('f17');
   const { navigate } = useShell();
-  const { connection, outdated, syncedAt } = status;
+  const { connection, outdated } = status;
   if (connection === 'online' || connection === 'not_joined') return null;
   const why = {
     offline: t('band.offline'),
@@ -29,4 +36,9 @@ export function ConnectionBand({ status }: { status: BoardStatus }) {
       )}
     </div>
   );
+}
+
+/** Mỗi project có giờ cập nhật riêng (R24). */
+export function ProjectBand({ status, projectId }: { status: BoardStatus; projectId: string }) {
+  return <ConnectionBand status={status} syncedAt={useBoard(projectId).data?.syncedAt ?? null} />;
 }

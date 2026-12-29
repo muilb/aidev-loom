@@ -269,6 +269,7 @@
     "offline": "đang mất kết nối",
     "paused": "đang tạm dừng nhận việc",
     "outside_hours": "ngoài giờ chạy",
+    "needs_accept": "có thẻ cần nhận lại",
     "project_untrusted": "project chưa được tin cậy",
     "workflow_untrusted": "workflow chưa được tin cậy",
     "agent_not_ready": "agent chưa đăng nhập",
@@ -276,6 +277,7 @@
     "approvals_full": "nhiều việc đang đợi duyệt",
     "failed_streak": "nhiều việc lỗi liên tiếp, bấm \"Nhận tiếp\" khi đã xem",
     "daily_tokens": "đã hết trần token trong ngày, tính lại từ 0 giờ",
+    "needs_accept_value": "có {{value}} thẻ cần nhận lại",
     "sessions_full_value": "đang chạy đủ {{value}} việc cùng lúc",
     "approvals_full_value": "{{value}} việc đang đợi duyệt",
     "failed_streak_value": "{{value}} việc lỗi liên tiếp, bấm \"Nhận tiếp\" khi đã xem",
@@ -355,6 +357,7 @@
     "key_storage_unavailable": "Máy này không cất được khoá một cách an toàn nên không nối trạm được.",
     "other": "Không thực hiện được (mã {{code}}).",
     "limit_reached": "Trạm đã đủ số project nên không tạo thêm được. Hãy ghép với một project có sẵn.",
+    "board_too_large": "Bảng việc này lớn hơn mức app đọc được. Hãy báo người giữ trạm.",
     "not_implemented": "Bản app này chưa có phần nối trạm. Bảng việc dùng được từ bản có phần đó."
   },
   "machine": {

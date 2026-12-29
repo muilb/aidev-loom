@@ -27,7 +27,7 @@ export interface UtilityOptions {
   /** Ghi đè tuỳ chọn engine (test: `dbFile: ':memory:'`, timers giả). */
   engine?: Partial<Omit<EngineOptions, 'aidevHome' | 'keyring'>>;
   now?: () => number;
-  /** Nhận cổng khoá trạm sau `init` (F17 R31). T-17-16 nối cổng này vào `service-board`. */
+  /** Nhận cổng khoá trạm sau `init` (test). */
   onStationKey?: (port: StationKeyPort) => void;
 }
 
@@ -78,14 +78,14 @@ export function runUtilityProcess(parent: ParentPortLike, opts: UtilityOptions =
       return;
     }
     const { aidevHome, keyring, forkedAt } = parsed.data;
+    stationKey = stationKeyChannel(parsed.data.stationKey, (m) => parent.postMessage(m));
+    opts.onStationKey?.(stationKey);
     try {
       const deps = await runtimeDeps(parsed.data, opts.engine, onError, () => engine);
-      engine = startEngine({ ...opts.engine, ...deps, aidevHome, keyring, onError });
+      engine = startEngine({ ...opts.engine, ...deps, aidevHome, keyring, stationKey, onError });
     } catch (err) {
       return fatal(err);
     }
-    stationKey = stationKeyChannel(parsed.data.stationKey, (m) => parent.postMessage(m));
-    opts.onStationKey?.(stationKey);
     engine.connect(electronPortTransport(port));
     const startupMs = Math.max(0, Math.round(now() - forkedAt));
     parent.postMessage({ type: 'ready', apiVersion: API_VERSION, pid: process.pid, startupMs, audit: engine.audit() });

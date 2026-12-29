@@ -8,6 +8,8 @@ import { createDevEngine } from '../src/dev/fake-engine.ts';
 import { FAKE_JOINED, fakeBoardStatus } from '../src/screens/board/fake-data.ts';
 import { createFakeBoard } from '../src/screens/board/fake.ts';
 import { FAKE_PROJECT_IDS } from '../src/screens/projects/fake.ts';
+// Màn nạp lười: nạp sẵn để lần mở đầu tiên không tính vào thời gian chờ của test.
+import '../src/screens/board/index.tsx';
 import { createFakeSettings, defaultFakeSettings } from '../src/screens/settings/fake.ts';
 import { installDomStubs, renderShellApp } from './shell/helpers.tsx';
 
@@ -77,6 +79,15 @@ describe('màn Bảng việc', () => {
   it('mất kết nối và chưa có bản sao nào → nói rõ, không bảo là chưa ghép', async () => {
     await open({ status: { connection: 'offline' }, projectId: API });
     expect(await screen.findByText(/Chưa tải được bảng lần nào/, undefined, SLOW)).toBeTruthy();
+  });
+
+  it('bảng dài hơn mức app đọc → nói rõ, không hiện mã lỗi', async () => {
+    const { engine } = await open({ status: { connection: 'not_joined' } });
+    engine.handle('board.get', () => {
+      throw new ApiFailure(apiError('internal', 'fake', { reason: 'board_too_large' }));
+    });
+    act(() => engine.emit('board', [{ type: 'status', status: fakeBoardStatus() }]));
+    expect((await screen.findByRole('alert', undefined, SLOW)).textContent).toMatch(/lớn hơn mức app đọc được/);
   });
 
   it('engine chưa có phần bảng việc → nói rõ bản này chưa có, không hiện mã lỗi', async () => {

@@ -19,7 +19,7 @@ function setup() {
   const engine = createFakeEngine({});
   const answers: ((s: BoardStatus) => void)[] = [];
   engine.handle('board.status', () => new Promise<BoardStatus>((resolve) => answers.push(resolve)));
-  engine.handle('board.get', () => ({ board: null, local: [] }));
+  engine.handle('board.get', () => ({ board: null, local: [], syncedAt: null }));
   const qc = createQueryClient();
   const wrapper = ({ children }: { children: ReactNode }) => (
     <QueryClientProvider client={qc}>
@@ -34,7 +34,7 @@ function setup() {
 it('bảng của một project đổi → chỉ đọc lại bảng đó', async () => {
   const { engine, reads } = setup();
   await waitFor(() => expect([reads(WEB), reads(API)]).toEqual([1, 1]));
-  act(() => engine.emit('board', [{ type: 'changed', projectId: WEB }]));
+  act(() => engine.emit('board', [{ type: 'changed', projectId: WEB, cardId: null }]));
   await waitFor(() => expect(reads(WEB)).toBe(2));
   expect(reads(API)).toBe(1);
 });
@@ -52,7 +52,7 @@ it('rời màn → thôi nghe', async () => {
   const { engine, reads, unmount } = setup();
   await waitFor(() => expect(reads(WEB)).toBe(1));
   unmount();
-  engine.emit('board', [{ type: 'changed', projectId: WEB }]);
+  engine.emit('board', [{ type: 'changed', projectId: WEB, cardId: null }]);
   await Promise.resolve();
   expect(reads(WEB)).toBe(1);
 });

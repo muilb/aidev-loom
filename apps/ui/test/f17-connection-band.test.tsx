@@ -29,6 +29,14 @@ describe('dải kết nối', () => {
     expect(document.querySelector('.bd-band')).toBeNull();
   });
 
+  it('R24: giờ cập nhật là của bảng đang xem, không phải của cả máy', async () => {
+    const { engine, fake } = await openBoard();
+    const read = fake.handlers['board.get'];
+    engine.handle('board.get', ((i: { projectId: string }) => ({ ...read(i), syncedAt: new Date(2026, 0, 15, 8, 30).getTime() })) as never);
+    act(() => fake.setStatus({ connection: 'offline' }));
+    await waitFor(() => expect(document.querySelector('.bd-band')?.textContent).toMatch(/cập nhật lúc .*15\/1\/26/));
+  });
+
   it('chứng chỉ lạ → đưa tới Settings › Trạm', async () => {
     const { fake } = await openBoard();
     act(() => fake.setStatus({ connection: 'cert_changed' }));

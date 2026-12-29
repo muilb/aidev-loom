@@ -75,6 +75,16 @@ function useWorkflowOptions(projectId: string, current: string) {
   return options.some(([id]) => id === current) ? options : [[current, current] as const, ...options];
 }
 
+/** Vì sao chưa lưu được; `undefined` = lần lưu gần nhất không lỗi. */
+function useSaveError(error: unknown): string | undefined {
+  const { t, i18n } = useTranslation('f17');
+  if (!error) return undefined;
+  const { code, reason } = toApiError(error);
+  if (reason === 'card_changed') return t('form.changed');
+  if (reason === 'limit_reached') return t('form.limit', { max: new Intl.NumberFormat(intlLocale(isLanguage(i18n.language) ? i18n.language : 'vi')).format(STATION_LIMITS.cards) });
+  return t('form.failed', { code: reason ?? code });
+}
+
 export interface CardFormViewProps {
   projectId: string;
   /** `null` = thẻ mới. */
@@ -93,12 +103,8 @@ export function CardFormView({ projectId, card, code, board, readOnly, onSaved }
   const number = new Intl.NumberFormat(intlLocale(isLanguage(i18n.language) ? i18n.language : 'vi'));
   const lengthId = useId();
   const none = ['', t('form.choose')] as const;
-  const reason = f.save.isError ? toApiError(f.save.error) : null;
-  const state = f.clash.length > 0
-    ? t('form.pick')
-    : reason
-      ? reason.reason === 'card_changed' ? t('form.changed') : reason.reason === 'limit_reached' ? t('form.limit', { max: number.format(STATION_LIMITS.cards) }) : t('form.failed', { code: reason.reason ?? reason.code })
-      : readOnly ? t('form.offline') : undefined;
+  const failed = useSaveError(f.save.error);
+  const state = f.clash.length > 0 ? t('form.pick') : (failed ?? (readOnly ? t('form.offline') : undefined));
   return (
     <form
       className="bd-form"
@@ -133,7 +139,7 @@ export function CardFormView({ projectId, card, code, board, readOnly, onSaved }
       {f.form.mode === 'agent' && <Choice f={f} name="workflow" options={workflows} />}
       {f.gaps.length > 0 && <p className="sh-hint">{gapsText(code, f.gaps)}</p>}
       <SaveBar changes={f.changes} saving={f.save.isPending} valid={f.invalid.size === 0 && f.clash.length === 0 && !readOnly} onUndo={f.undo}>
-        {state !== undefined && <span className={readOnly && !reason ? 'sh-hint' : 'sh-error-line'}>{state}</span>}
+        {state !== undefined && <span className={readOnly && failed === undefined ? 'sh-hint' : 'sh-error-line'}>{state}</span>}
       </SaveBar>
     </form>
   );

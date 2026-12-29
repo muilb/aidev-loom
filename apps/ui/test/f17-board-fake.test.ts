@@ -24,7 +24,7 @@ describe('engine giả của bảng việc: đọc và nối trạm', () => {
     expect((await engine.call('board.get', { projectId })).board?.cards).toHaveLength(6);
     expect((await engine.call('board.card', { projectId, cardId: fakeId('C', 11) })).local.needsPrLink).toBe(true);
     expect((await engine.call('board.acceptPreview', { projectId })).items.map((i) => i.cardId)).toEqual([fakeId('C', 12)]);
-    expect(await engine.call('board.get', { projectId: api })).toEqual({ board: null, local: [] });
+    expect(await engine.call('board.get', { projectId: api })).toEqual({ board: null, local: [], syncedAt: null });
   });
 
   it('phải xác nhận đúng dấu trước khi tham gia; ghép xong thì project không còn bị liệt kê hai lần', async () => {

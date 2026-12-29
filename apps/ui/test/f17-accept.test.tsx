@@ -47,6 +47,11 @@ describe('màn nhận việc', () => {
     expect(sent('board.card.accept')).toEqual([{ projectId: WEB, items: [expect.objectContaining({ cardId: fakeId('C', 12), fromBase: false }), expect.objectContaining({ cardId: fakeId('C', 30) })] }]);
   });
 
+  it('INV-22: bản sao bảng còn cũ → hiện cỡ và workflow của bản đang nhận', async () => {
+    await openAccept([{ size: 'S', workflow: 'implement' }], { size: 'M', workflowId: 'fix-ticket' });
+    expect(pick(/WS-30/).closest('li')?.querySelector('.sh-hint')?.textContent).toMatch(/^Cỡ: M · Workflow: fix-ticket/);
+  });
+
   it('thẻ đổi trong lúc đang đọc → bỏ chọn, báo đọc lại; không nhận bản chưa đọc', async () => {
     const { user, fake } = await openAccept();
     act(() => fake.editElsewhere(WEB, fakeId('C', 12), { request: 'Yêu cầu khác' }));
