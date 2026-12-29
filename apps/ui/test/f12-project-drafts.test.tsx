@@ -21,14 +21,14 @@ afterEach(() => {
 const { webShop: WEB } = FAKE_PROJECT_IDS;
 const TOTALS = { injectTokensEst: 0, readTokensEst: 0, consolidateTokens: 0, decisionCalls: 0, decisionTokens: 0 };
 
-async function setup(tab: ProjectTab, wrap: (h: FakeHandlers) => FakeHandlers = () => ({}), lng: 'vi' | 'ja' = 'vi', memorySettings: ProjectMemorySettings = {}) {
+async function setup(tab: ProjectTab, wrap: (h: FakeHandlers) => FakeHandlers = () => ({}), lng: 'vi' | 'ja' = 'vi', memorySettings: ProjectMemorySettings = {}, windowMode?: Parameters<typeof renderInShell>[2]) {
   const store = createFakeProjects(defaultFakeProjects());
   const web = store.list().find((p) => p.id === WEB);
   if (web) web.settings.memory = memorySettings;
   const settings = seededSettings({ lastScreen: 'projects', projects: { projectId: WEB, tab } }, lng);
   const usage = (): ApiOutput<'memory.usage'> => ({ totals: TOTALS, items: [], nextCursor: null });
   const base: FakeHandlers = { ...store.handlers, ...settings.handlers, ...createFakeProjectConfig({}).handlers, ...createFakeMemoryConfig(store.list, {}).handlers, 'memory.usage': usage };
-  const { engine } = await renderInShell({ ...base, ...wrap(base) }, lng);
+  const { engine } = await renderInShell({ ...base, ...wrap(base) }, lng, windowMode);
   const user = userEvent.setup();
   return {
     store,
@@ -302,10 +302,57 @@ describe('Projects: giữ bản nháp (T-12-52, F12 R25)', () => {
     expect(projectDrafts).toHaveBeenCalledTimes(3);
   });
 
+  it.each([
+    ['vi', 'Gỡ khỏi app', 'Cửa sổ chính còn thay đổi chưa lưu của project này. Gỡ thì thay đổi đó sẽ mất.'],
+    ['ja', 'アプリから外す', 'メインウィンドウに、このプロジェクトの未保存の変更があります。外すとその変更は失われます。'],
+  ] as const)('F12 R25, T-12-57: gỡ từ cửa sổ riêng, cửa sổ chính còn bản nháp → hộp gỡ báo đúng cửa sổ; hết bản nháp thì thôi (%s)', async (lng, remove, warning) => {
+    let count = 1;
+    const projectDrafts = vi.fn(async (_id: string) => count);
+    vi.stubGlobal('aidev', { window: { projectDrafts } });
+    const env = await setup('overview', undefined, lng, {}, { kind: 'project', projectId: WEB });
+    await env.openScreen(/^(Projects|プロジェクト)/);
+    await env.user.click(await screen.findByRole('button', { name: remove }));
+    expect(await screen.findByText(warning)).toBeTruthy();
+    expect(projectDrafts.mock.calls).toEqual([[WEB]]);
+    count = 0;
+    act(() => void window.dispatchEvent(new Event('focus')));
+    await waitFor(() => expect(screen.queryByText(warning)).toBeNull());
+  });
+
+  it.each([
+    ['đã gỡ → bỏ bản nháp, main thôi đếm nên thoát app không hỏi', { gone: true, fails: false }, [0, {}]],
+    ['đọc danh sách lỗi → giữ', { gone: true, fails: true }, [1, { [WEB]: 1 }]],
+    ['project khác đổi, project này còn → giữ', { gone: false, fails: false }, [1, { [WEB]: 1 }]],
+  ] as const)('F12 R25, T-12-57: cửa sổ khác đổi project, bản nháp ở cửa sổ này: %s', async (_name, { gone, fails }, last) => {
+    const reportDrafts = vi.fn();
+    const changed: ((what: 'projects') => void)[] = [];
+    vi.stubGlobal('aidev', { window: { reportDrafts, onChanged: (cb: (what: 'projects') => void) => (changed.push(cb), () => undefined) } });
+    let failing = false;
+    const lists = vi.fn();
+    const env = await setup('overview', (h) => ({
+      'projects.list': async (input) => {
+        lists();
+        const list = h['projects.list'];
+        if (failing || !list) throw new ApiFailure(apiError('internal', 'x'));
+        return list(input);
+      },
+    }));
+    await env.replace(await box('Tên hiển thị'), 'shop moi');
+    expect(reportDrafts).toHaveBeenLastCalledWith(1, { [WEB]: 1 });
+    const store = env.store.list();
+    if (gone) store.splice(store.findIndex((p) => p.id === WEB), 1);
+    failing = fails;
+    lists.mockClear();
+    await act(async () => changed.forEach((cb) => cb('projects')));
+    await waitFor(() => expect(lists).toHaveBeenCalled());
+    await act(async () => void (await new Promise((r) => setTimeout(r, 50))));
+    expect(reportDrafts.mock.lastCall).toEqual(last);
+  });
+
   /** `project.remove` từ chối với `code` tới khi `code` là null. */
   const refusing = (state: { code: ApiErrorCode | null }) => (h: FakeHandlers): FakeHandlers => ({
     'project.remove': (input) => {
-      if (state.code) throw new ApiFailure(apiError(state.code, 'x'));
+      if (state.code) throw new ApiFailure(apiError(state.code, 'x', state.code === 'audit_unavailable' ? { reason: 'no_safe_storage' } : undefined));
       const remove = h['project.remove'];
       if (!remove) throw new Error('engine giả thiếu project.remove');
       return remove(input);
@@ -346,6 +393,24 @@ describe('Projects: giữ bản nháp (T-12-52, F12 R25)', () => {
     await env.user.click(await screen.findByRole('button', { name: action }));
     const dialog = within(screen.getByRole('group', { name: action }));
     await env.user.click(dialog.getByRole('button', { name: yes }));
-    expect((await dialog.findByRole('alert')).textContent).toMatch(reason);
+    const alert = await dialog.findByRole('alert');
+    expect(alert.textContent).toMatch(reason);
+    // Project không còn: hết việc để "Gỡ", focus về nút còn lại (T-12-57).
+    expect(dialog.queryByRole('button', { name: yes }) === null).toBe(code === 'not_found');
+    if (code === 'not_found') expect(document.activeElement).toBe(dialog.getByRole('button'));
+  });
+
+  it.each([
+    ['vi', 'Gỡ khỏi app', 'Gỡ', 'Chưa gỡ được project vì app không dùng được khoá audit. Xem Settings › Bảo mật.'],
+    ['ja', 'アプリから外す', '外す', '監査キーを使用できないため、プロジェクトを外せませんでした。設定 › セキュリティを確認してください。'],
+  ] as const)('T-12-57: không dùng được khoá audit, gỡ từ cửa sổ riêng → hộp nói bằng lời, không hiện mã, còn nút gỡ (%s)', async (lng, action, yes, reason) => {
+    vi.stubGlobal('aidev', { window: { focusMain: vi.fn(), onNavigate: () => () => undefined } });
+    const env = await setup('overview', refusing({ code: 'audit_unavailable' }), lng, {}, { kind: 'project', projectId: WEB });
+    await env.openScreen(/^(Projects|プロジェクト)/);
+    await env.user.click(await screen.findByRole('button', { name: action }));
+    const dialog = within(screen.getByRole('group', { name: action }));
+    await env.user.click(dialog.getByRole('button', { name: yes }));
+    expect((await dialog.findByRole('alert')).textContent).toBe(reason);
+    expect(dialog.getByRole('button', { name: yes })).toBeTruthy();
   });
 });

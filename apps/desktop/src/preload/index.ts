@@ -66,9 +66,9 @@ function focusMain(target?: unknown): void {
   ipcRenderer.send(IPC.focusMain, target);
 }
 
-/** Số bản nháp chưa lưu của cửa sổ này (F12 R25): main hỏi trước khi đóng cửa sổ hay thoát app. */
-function reportDrafts(count: number): void {
-  if (typeof count === 'number') ipcRenderer.send(IPC.drafts, count);
+/** Số bản nháp chưa lưu của cửa sổ này, kèm số theo project (F12 R25): main hỏi trước khi đóng cửa sổ hay thoát app. */
+function reportDrafts(total: number, byProject: Record<string, number>): void {
+  if (typeof total === 'number') ipcRenderer.send(IPC.drafts, total, byProject);
 }
 
 /** Nghe một kênh một giá trị main → renderer; trả hàm đăng ký, mỗi lượt đăng ký trả hàm huỷ. */
@@ -103,7 +103,7 @@ async function bridgeInvoke(channel: string, ...args: unknown[]): Promise<unknow
   throw { error: res.error };
 }
 
-/** Số bản nháp ở cửa sổ riêng của project (F12 R25): hộp gỡ project báo trước khi cửa sổ đó bị đóng theo. */
+/** Số bản nháp của project ở các cửa sổ khác (F12 R25): hộp gỡ project báo trước khi chúng mất. */
 const projectDrafts = (projectId: string): Promise<unknown> => bridgeInvoke(IPC.projectDrafts, projectId);
 
 /** Bridge khoá audit (01 §4, F12 R12b): main xử lý safeStorage; kết quả không chứa vật liệu khoá. */
