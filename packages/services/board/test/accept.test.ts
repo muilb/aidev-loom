@@ -119,7 +119,7 @@ it('chỉ hỏi thẻ agent của tôi đang Sẵn sàng và chưa ai giữ; h�
 it('R23b: lần sửa mà máy này không có session trước → báo làm lại từ base; có session trước thì nhận bình thường', async () => {
   const t = await setup([card(1, { ...READY, rework: [{ reason: 'Thiếu test', prUrl: 'https://github.com/a/b/pull/1' }] })]);
   const first = await t.only();
-  expect(first).toMatchObject({ fromBase: true });
+  expect(first).toMatchObject({ fromBase: true, fromBaseReason: 'no_session' });
   expect(first.agentRequest).toContain('https://github.com/a/b/pull/1');
   await t.accept([first]);
   expect(await t.states()).toEqual(['accepted']);
@@ -129,7 +129,8 @@ it('R23b: lần sửa mà máy này không có session trước → báo làm l�
   expect(await t.states()).toEqual(['stale']);
   // Bản workflow cũng tra ở commit mà session mới sẽ tách ra.
   t.sources.length = 0;
-  expect(await t.only()).toMatchObject({ fromBase: false });
+  const again = await t.only();
+  expect([again.fromBase, 'fromBaseReason' in again]).toEqual([false, false]);
   expect(new Set(t.sources)).toEqual(new Set([EPOCH]));
 });
 
@@ -144,7 +145,7 @@ it('R23b: đã nhận rồi mà session trước không tách được nữa →
   expect(await t.states()).toEqual(['stale']);
   expect(await t.accept([first])).toEqual({ accepted: [], changed: [first.cardId] });
   const again = await t.only();
-  expect(again).toMatchObject({ fromBase: true, blocked: null, workflow: V1.version });
+  expect(again).toMatchObject({ fromBase: true, fromBaseReason: 'commit_lost', blocked: null, workflow: V1.version });
   expect(again.agentRequest).toContain(PR);
   await t.accept([again]);
   expect(await t.states()).toEqual(['accepted']);
