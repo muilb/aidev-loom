@@ -174,22 +174,19 @@
   }
 }
 
+/* Sidebar hẹp: nút giữ trọn chữ, thiếu chỗ thì xuống dòng; "⋯" chảy chung hàng với ba nút (AC-01-15). */
 .ss-filters {
   display: flex;
+  flex-wrap: wrap;
   gap: 2px;
   padding: 0 var(--space-2);
 }
 
 .ss-filter-row {
-  display: flex;
-  min-width: 0;
-  gap: 2px;
+  display: contents;
 }
 
 .ss-filter {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
   white-space: nowrap;
   padding: 0 var(--space-2);
   font-size: 12px;
@@ -198,11 +195,6 @@
   background: none;
   color: var(--fg-muted);
   cursor: pointer;
-}
-
-/* Sidebar hẹp: ba nút co lại (cắt bớt chữ), hàng không xuống dòng; nút "⋯" giữ nguyên để luôn đọc được bộ lọc đang bật. */
-.ss-filter-more {
-  flex: none;
 }
 
 .ss-filter[data-active],
