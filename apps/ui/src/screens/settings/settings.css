@@ -432,6 +432,7 @@
 /* Trạm (F12 R26; T-17-22). */
 .st-steps,
 .st-cert-check,
+.st-address,
 .st-group > .sh-dialog-field {
   display: flex;
   flex-direction: column;

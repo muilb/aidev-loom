@@ -1,4 +1,4 @@
-// Settings › Trạm (F12 R26, F17 AC-17-34; T-17-22): chưa nối thì chỉ có phần nối; đã nối thì thông tin trạm và năm giá trị của máy này. Khoá của máy không
+// Settings › Trạm (F12 R26, F17 AC-17-34; T-17-22): chưa nối thì chỉ có phần nối; đã nối thì thông tin trạm và bốn giá trị của máy này. Khoá của máy không
 // nằm trong dữ liệu màn hình nhận được.
 import { DEFAULT_BOARD_SETTINGS, type SettingsView } from '@aidev/contracts';
 import { useQueryClient } from '@tanstack/react-query';

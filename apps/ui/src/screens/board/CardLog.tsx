@@ -6,7 +6,7 @@ import { useTranslation } from 'react-i18next';
 import { DialogField } from '../../components/DialogField.tsx';
 import { useEngine } from '../../engine/EngineProvider.tsx';
 import { toApiError } from '../../engine/transport.ts';
-import { intlLocale, isLanguage } from '../../i18n/i18n.ts';
+import { dateTimeFormat } from '../../i18n/day.ts';
 import { useDraft } from '../../shell/drafts.ts';
 import { visibleCode, visibleName } from '../sessions/common/visibleText.ts';
 import { HistoryList } from './HistoryList.tsx';
@@ -68,7 +68,7 @@ export function CardLog({ projectId, cardId, board, readOnly }: { projectId: str
   const { t, i18n } = useTranslation('f17');
   const engine = useEngine();
   const q = useQuery({ queryKey: ['board.card', { projectId, cardId }], queryFn: () => engine.call('board.card', { projectId, cardId }) });
-  const time = new Intl.DateTimeFormat(intlLocale(isLanguage(i18n.language) ? i18n.language : 'vi'), { dateStyle: 'short', timeStyle: 'short' });
+  const time = dateTimeFormat(i18n.language);
   const log = q.data?.log;
   return (
     <>

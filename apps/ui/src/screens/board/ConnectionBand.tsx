@@ -1,7 +1,7 @@
 // Dải báo vì sao bảng chỉ xem được (F17 R24, R33; T-17-23): mất kết nối, lệch phiên bản và bên cần cập nhật, chứng chỉ lạ, máy bị thu hồi.
 import type { BoardStatus } from '@aidev/contracts';
 import { useTranslation } from 'react-i18next';
-import { intlLocale, isLanguage } from '../../i18n/i18n.ts';
+import { dateTimeFormat } from '../../i18n/day.ts';
 import { useShell } from '../../shell/context.tsx';
 
 export function ConnectionBand({ status }: { status: BoardStatus }) {
@@ -16,7 +16,7 @@ export function ConnectionBand({ status }: { status: BoardStatus }) {
     cert_changed: t('band.cert'),
     revoked: t('band.revoked'),
   }[connection];
-  const time = new Intl.DateTimeFormat(intlLocale(isLanguage(i18n.language) ? i18n.language : 'vi'), { dateStyle: 'short', timeStyle: 'short' });
+  const time = dateTimeFormat(i18n.language);
   return (
     <div className="bd-band" role="status">
       <span>

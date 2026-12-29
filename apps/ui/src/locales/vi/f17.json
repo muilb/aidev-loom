@@ -284,6 +284,7 @@
   "station": {
     "address": "Địa chỉ trạm",
     "addressHint": "Dạng https://máy:cổng, không có đường dẫn phía sau.",
+    "addressKeepsCert": "Đổi địa chỉ thì vẫn giữ dấu đã xác nhận: trạm có chứng chỉ khác sẽ không nối được.",
     "addressInvalid": "Địa chỉ phải bắt đầu bằng https:// và chỉ gồm tên máy với cổng.",
     "state": "Trạng thái",
     "fingerprint": "Dấu nhận dạng",
@@ -359,7 +360,6 @@
   "machine": {
     "title": "Máy này nhận việc",
     "hint": "Chỉ áp dụng cho máy này. Trạm và người khác không đổi được.",
-    "addressHint": "Đổi địa chỉ thì vẫn giữ dấu đã xác nhận: trạm có chứng chỉ khác sẽ không nối được.",
     "level": "Mức nhận việc",
     "levels": {
       "0": "Chỉ chạy khi tôi bấm \"Bắt đầu\"",

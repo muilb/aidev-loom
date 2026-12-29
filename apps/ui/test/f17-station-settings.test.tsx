@@ -39,7 +39,8 @@ describe('Settings › Trạm: đã nối', () => {
   it('AC-17-34: hiện địa chỉ, dấu, phiên bản; khoá máy không có trong dữ liệu màn nhận', async () => {
     const { engine } = await open({ board: joinedBoard });
     const card = await screen.findByRole('region', { name: 'Trạm nhóm' }, SLOW);
-    for (const text of ['Đã nối', ADDRESS, grouped(OLD), '0.1.0', 'An']) expect(await within(card).findByText(text)).toBeTruthy();
+    for (const text of ['Đã nối', grouped(OLD), '0.1.0', 'An']) expect(await within(card).findByText(text)).toBeTruthy();
+    expect(within(card).getByLabelText<HTMLInputElement>('Địa chỉ trạm').value).toBe(ADDRESS);
     expect(Object.keys((await engine.call('settings.get', {})).board ?? {}).sort()).toEqual(Object.keys(DEFAULT_BOARD_SETTINGS).sort());
   });
 
@@ -49,7 +50,7 @@ describe('Settings › Trạm: đã nối', () => {
     engine.handle('board.confirmCert', () => (station.setStatus({ connection: 'online' }), { ok: true }));
     expect((await screen.findByRole('alert', undefined, SLOW)).textContent).toMatch(/chứng chỉ khác/);
     const card = screen.getByRole('region', { name: 'Trạm nhóm' });
-    expect(within(card).getAllByRole('button').map((b) => b.textContent)).toEqual(['Đọc dấu mới của trạm', 'Ngắt trạm']);
+    expect(within(card).getAllByRole('button').map((b) => b.textContent)).toEqual(['Hoàn tác', 'Lưu', 'Đọc dấu mới của trạm', 'Ngắt trạm']);
     await user.click(screen.getByRole('button', { name: 'Đọc dấu mới của trạm' }));
     const check = await screen.findByRole('group', { name: 'So dấu nhận dạng của trạm' });
     expect(within(check).getByText(grouped(FAKE_FINGERPRINT))).toBeTruthy();

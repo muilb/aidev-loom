@@ -6,8 +6,9 @@ import { useId, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { DialogFrame } from '../../components/DialogFrame.tsx';
 import { useEngine } from '../../engine/EngineProvider.tsx';
-import { intlLocale, isLanguage } from '../../i18n/i18n.ts';
+import { dateTimeFormat } from '../../i18n/day.ts';
 import { useDraftStore } from '../../shell/drafts.ts';
+import { StationAddress } from './StationAddress.tsx';
 import { Fingerprint, StationCert } from './StationCert.tsx';
 import { HeldWarning } from '../board/HeldWarning.tsx';
 import { useProjects } from '../projects/hooks.ts';
@@ -119,18 +120,18 @@ function Fact({ label, children }: { label: string; children: ReactNode }) {
 export function StationInfo({ board, joined, status }: { board: BoardSettings; joined: NonNullable<BoardSettings['joined']>; status: BoardStatus | undefined }) {
   const { t, i18n } = useTranslation('f17');
   const id = useId();
-  const time = new Intl.DateTimeFormat(intlLocale(isLanguage(i18n.language) ? i18n.language : 'vi'), { dateStyle: 'medium', timeStyle: 'short' });
+  const time = dateTimeFormat(i18n.language);
   const none = t('station.none');
   return (
     <section className="st-group" aria-labelledby={`${id}-title`}>
       <h3 id={`${id}-title`}>
         <bdi>{visibleName(joined.stationName)}</bdi>
       </h3>
+      <StationAddress board={board} />
       <dl className="st-facts">
         <Fact label={t('station.state')}>
           <span role="status">{status ? t(`station.connection.${status.connection}`) : t('common:status.loading')}</span>
         </Fact>
-        <Fact label={t('station.address')}>{board.address ?? none}</Fact>
         <Fact label={t('station.fingerprint')}>{board.cert ? <Fingerprint value={board.cert.fingerprint} /> : none}</Fact>
         <Fact label={t('station.version')}>{status?.stationVersion ?? none}</Fact>
         <Fact label={t('station.member')}><bdi>{visibleName(joined.memberName)}</bdi></Fact>

@@ -13,7 +13,7 @@ const button = (name: string) => screen.getByRole<HTMLButtonElement>('button', {
 
 describe('dải kết nối', () => {
   it.each<[string, Partial<BoardStatus>, RegExp]>([
-    ['mất kết nối', { connection: 'offline' }, /mất kết nối.*chỉ xem, cập nhật lúc .*29\/12\/26/],
+    ['mất kết nối', { connection: 'offline' }, /mất kết nối.*chỉ xem, cập nhật lúc .*29\/12\/2026/],
     ['chưa đồng bộ lần nào', { connection: 'connecting', syncedAt: null }, /Đang nối tới trạm….*Bảng chỉ xem\.$/],
     ['app cũ', { connection: 'version_mismatch', outdated: 'app' }, /cần cập nhật app trên máy này/],
     ['trạm cũ', { connection: 'version_mismatch', outdated: 'station' }, /người giữ trạm cần cập nhật trạm/],

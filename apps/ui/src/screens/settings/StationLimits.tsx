@@ -1,8 +1,7 @@
-// Settings › Trạm › Máy này (F12 R26, F17 R12, R13; T-17-22): năm giá trị chỉ của máy này. Trạm và người khác không đổi được.
+// Settings › Trạm › Máy này (F12 R26, F17 R12, R13; T-17-22): bốn giá trị chỉ của máy này. Trạm và người khác không đổi được.
 import type { BoardSettings } from '@aidev/contracts';
 import { useId, type FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
-import { DialogField } from '../../components/DialogField.tsx';
 import { SaveBar } from '../../components/SaveBar.tsx';
 import { toApiError } from '../../engine/transport.ts';
 import { editField, useDraft } from '../../shell/drafts.ts';
@@ -115,9 +114,6 @@ export function StationLimits({ board }: { board: BoardSettings }) {
     <form className="st-group" noValidate aria-labelledby={`${id}-title`} onSubmit={f.save}>
       <h3 id={`${id}-title`}>{t('machine.title')}</h3>
       <p className="st-hint">{t('machine.hint')}</p>
-      <DialogField label={t('station.address')} hint={t('machine.addressHint')} error={f.invalid.has('address') ? t('station.addressInvalid') : undefined}>
-        {(control) => <input {...control} type="url" autoComplete="off" spellCheck={false} value={f.form.address} onChange={(e) => f.edit('address', e.target.value)} />}
-      </DialogField>
       <LevelChoice f={f} />
       <HoursFields f={f} />
       {number('maxSessions', 1, 8)}
