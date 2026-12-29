@@ -26,9 +26,9 @@ export const BOARD_ERROR_REASONS = [
 ] as const;
 
 export const STATION_CONNECTIONS = ['not_joined', 'connecting', 'online', 'offline', 'version_mismatch', 'cert_changed', 'revoked'] as const;
-/** Lý do máy chưa tự lấy thẻ (R13, R14), theo thứ tự hiện. */
+/** Lý do máy chưa tự lấy thẻ (R13, R14), theo thứ tự hiện. `needs_accept`: các thẻ đã nhận đều "Cần nhận lại" (R11), `value` là số thẻ. */
 export const WAIT_REASONS = [
-  'offline', 'paused', 'outside_hours', 'project_untrusted', 'workflow_untrusted', 'agent_not_ready', 'sessions_full', 'approvals_full',
+  'offline', 'paused', 'outside_hours', 'needs_accept', 'project_untrusted', 'workflow_untrusted', 'agent_not_ready', 'sessions_full', 'approvals_full',
   'failed_streak', 'daily_tokens',
 ] as const;
 export const BoardStatusSchema = z.strictObject({
