@@ -27,6 +27,8 @@ export interface BoardDeps {
   /** Bản workflow mà `session.create` sẽ chạy cho project lúc này, và vì sao chưa chạy được. Không ném lỗi. */
   workflow(projectId: string, workflowId: string): Promise<WorkflowVersion>;
   sessions: SessionPort;
+  /** Lỗi không của lệnh nào đang chờ trả lời. */
+  onError?: ((err: unknown) => void) | undefined;
   projects: {
     /** Project còn trong app; `remote` đã bỏ thông tin đăng nhập. */
     get(projectId: string): LocalProject | undefined;

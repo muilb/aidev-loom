@@ -8,7 +8,7 @@ import type { BoardDeps } from './ports.ts';
 import { boardFail } from './problems.ts';
 
 type Accepted = Extract<StationReply, { ok: true }>;
-export type Send = <N extends StationCommandName>(name: N, input: StationCommandInput<N>) => Promise<Accepted>;
+export type Send = <N extends StationCommandName>(name: N, input: StationCommandInput<N>, commandId?: string) => Promise<Accepted>;
 
 /** Bấm lại đúng nội dung cũ trong chừng này thì coi là gửi lại lần chưa rõ kết quả; lâu hơn là một lần bấm mới. */
 const RESEND_MS = 600_000;
@@ -19,19 +19,19 @@ const RESEND_MS = 600_000;
  */
 export function createSend(connection: Connection, now: () => number): Send {
   const unsure = new Map<string, { id: string; at: number }>();
-  return async (name, input) => {
+  return async (name, input, commandId) => {
     const command = outgoing(name, input);
     const key = JSON.stringify([command.name, command.input]);
     const last = unsure.get(key);
     unsure.delete(key);
-    const id = last && now() - last.at < RESEND_MS ? last.id : newId();
+    const id = commandId ?? (last && now() - last.at < RESEND_MS ? last.id : newId());
     let sent = false;
     const attempt = (): Promise<Accepted> => connection.use((c) => ((sent = true), c.command(id, command)));
     const lost = (err: unknown): boolean => sent && err instanceof ApiFailure && err.error.reason === 'station_offline';
     try {
       return await attempt().catch((err: unknown) => (lost(err) ? attempt() : Promise.reject(err as Error)));
     } catch (err) {
-      if (lost(err)) unsure.set(key, { id, at: now() });
+      if (lost(err) && commandId === undefined) unsure.set(key, { id, at: now() });
       throw err;
     }
   };

@@ -1,9 +1,9 @@
 // T-17-29: "Bắt đầu" thẻ dùng agent (F17 R6, R7, R15, R16; AC-17-03, AC-17-04, AC-17-06, AC-17-22; INV-21, INV-22, INV-24).
 import { ApiFailure, type Card, type ClaimView, apiError } from '@aidev/contracts';
 import { kernelEnv } from '@aidev/kernel/testing';
-import { expect, it, vi } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { NewSession, WorkflowVersion } from '../src/index.ts';
-import { ID, JOINED, KEY, LOCAL, board, card, engine, station } from './setup.ts';
+import { EPOCH, ID, JOINED, KEY, LOCAL, board, card, engine, station } from './setup.ts';
 
 const READY: Partial<Card> = { mode: 'agent', state: 'ready', assigneeId: ID, request: 'Thêm nút xuất', criteria: ['Có nút'], size: 'S', rev: 3 };
 const V1 = { source: 'project' as const, hash: '1'.repeat(64) };
@@ -33,7 +33,7 @@ async function setup(over: Partial<Card> = {}, { accept = true, cap = 2_000_000,
   const audit = () => env.events.map((x) => [x.type, x.actor, x.payload]).filter(([type]) => type !== 'board_card_accepted');
   const start = (expectedRev = 3) => env.call('board.card.start', { ...C, expectedRev });
   const refused = () => env.callError('board.card.start', { ...C, expectedRev: 3 });
-  return { s, env, flow, sessions, made, sent, links, audit, start, refused };
+  return { s, env, stop: e.stop, flow, sessions, made, sent, links, audit, start, refused };
 }
 
 it('AC-17-03: đã nhận thì chưa chạy; bấm "Bắt đầu" → giữ thẻ, rồi tạo session đúng bản đã nhận', async () => {
@@ -152,4 +152,71 @@ it('INV-24: trạm đã cấp quyền giữ nhưng mất câu trả lời → xi
   await expect(t.start()).resolves.toEqual({ sessionId: SESSION });
   const ids = t.s.seen.filter((r) => r.path === '/v1/commands').map((r) => (r.body as { commandId: string }).commandId);
   expect([ids.length, new Set(ids).size, t.made.length]).toEqual([2, 1, 1]);
+});
+
+describe('app tắt hay mất mạng khi trạm vừa cấp mã giữ', () => {
+  const ids = (t: Awaited<ReturnType<typeof setup>>) => t.s.seen.filter((r) => r.path === '/v1/commands').map((r) => (r.body as { commandId: string }).commandId);
+  const RELEASE = ['card.release', { cardId: C.cardId, claimToken: T0, reason: 'App dừng trước khi bắt đầu xong' }];
+  const lost = async () => {
+    const t = await setup();
+    t.s.dropReplies = 2;
+    expect(await t.refused()).toMatchObject({ reason: 'station_offline' });
+    expect(t.links()).toEqual([{ token: `pending:${ids(t)[0]}`, session: null, open: 0 }]);
+    return t;
+  };
+
+  /** App mới, còn lại đúng các dòng đã ghi xuống đĩa. */
+  const reopen = async (t: Awaited<ReturnType<typeof setup>>) => {
+    t.stop();
+    const { env, until } = engine({ address: t.s.address, cert: t.s.cert, joined: JOINED }, KEY, kernelEnv(), { get: () => ({ remote: null, linkedId: ID }) });
+    for (const { token } of t.links() as { token: string }[]) env.db.prepare('INSERT INTO board_link VALUES (?, NULL, ?, ?, 1, 1, 1)').run(token, LOCAL, C.cardId);
+    await until('online');
+    return { links: () => env.db.prepare('SELECT claim_token FROM board_link').all(), audit: () => env.events.map((x) => [x.type, x.actor, x.payload]) };
+  };
+
+  it('mở lại app → gửi lại đúng mã lệnh, nhận lại mã giữ rồi trả thẻ, không tạo session', async () => {
+    const t = await lost();
+    const { links, audit } = await reopen(t);
+    await vi.waitFor(() => expect(t.sent()).toHaveLength(4));
+    expect([t.sent()[2]?.[0], t.sent()[3]]).toEqual(['card.claim', RELEASE]);
+    expect(new Set(ids(t).slice(0, 3)).size).toBe(1);
+    expect([links(), t.made]).toEqual([[], []]);
+    expect(audit()).toEqual([['board_card_released', 'system', { ...C, sessionId: null, cause: 'session_not_created' }]]);
+  });
+
+  it('bấm lại trước khi kịp gỡ → nhận lại đúng lần giữ đó và chạy bình thường', async () => {
+    const t = await lost();
+    await expect(t.start()).resolves.toEqual({ sessionId: SESSION });
+    expect(new Set(ids(t)).size).toBe(1);
+    expect(t.links()).toEqual([{ token: T0, session: SESSION, open: 1 }]);
+    expect(t.env.db.prepare('SELECT attempt FROM board_link').all()).toEqual([{ attempt: 1 }]);
+  });
+
+  it('nối lại trong lúc đang tạo session → không coi là dở dang', async () => {
+    const t = await setup();
+    t.sessions.create.mockImplementation(async () => {
+      await t.env.call('board.projects', { projectId: LOCAL });
+      t.s.streams[0]?.end();
+      await vi.waitFor(() => expect(t.s.streams).toHaveLength(2), { timeout: 4000 });
+      return SESSION;
+    });
+    await t.start();
+    expect([t.sent().map(([name]) => name), t.links()]).toEqual([['card.claim'], [{ token: T0, session: SESSION, open: 1 }]]);
+  });
+
+  it('lần xin dở dang không che session của lần trước', async () => {
+    const t = await setup();
+    t.env.db.prepare(`INSERT INTO board_link VALUES ('T', '${EPOCH}', ?, ?, 1, 1, 1)`).run(LOCAL, C.cardId);
+    t.s.dropReplies = 2;
+    await t.refused();
+    expect((await t.env.call('board.get', { projectId: LOCAL })).local[0]).toMatchObject({ sessionId: EPOCH });
+  });
+
+  it('lệnh cũ chưa tới trạm → trạm từ chối, thôi nhớ, không trả thẻ nào', async () => {
+    const t = await lost();
+    t.s.refuseCommand = 'card_changed';
+    const { links, audit } = await reopen(t);
+    await vi.waitFor(() => expect(links()).toEqual([]));
+    expect([t.sent().length, t.sent()[2], audit()]).toEqual([3, ['card.claim', { cardId: C.cardId, expectedRev: Number.MAX_SAFE_INTEGER }], []]);
+  });
 });

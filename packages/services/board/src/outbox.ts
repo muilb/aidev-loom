@@ -4,13 +4,12 @@ import { ApiFailure, type StationCommandInput } from '@aidev/contracts';
 import { newId } from '@aidev/kernel';
 import { RETRY_MS } from './changes.ts';
 import type { Links } from './links.ts';
-import { outgoing, type OutgoingCommand, storedCommand } from './outgoing.ts';
+import { outgoing, type OutgoingCommand, storedCommand, storedName } from './outgoing.ts';
 import type { BoardServices } from './ports.ts';
+import { disconnected, undelivered } from './problems.ts';
 
 /** Mỗi thẻ báo tiến độ tối đa một lần trong chừng này (R18). */
 export const PROGRESS_MS = 5000;
-/** Lỗi của đường nối: giữ nguyên hàng chờ, gửi tiếp khi hỏi trạm được. */
-const NOT_CONNECTED = new Set(['station_offline', 'station_version', 'not_joined', 'cert_changed', 'cert_not_confirmed']);
 /** Lệnh gắn với mã giữ; lệnh sprint, project và lệnh người dùng bấm không đi qua đây. */
 export type QueuedName = 'card.progress' | 'card.submit' | 'card.release';
 type QueuedInput<N extends QueuedName> = StationCommandInput<N> & { claimToken: string };
@@ -28,9 +27,11 @@ interface Hooks {
   onChange(): void;
   /** Mã giữ của thẻ đã hết hiệu lực (R27): trạm ghi kết quả thành bình luận. */
   onExpired(projectId: string, cardId: string): void;
+  /** Bỏ một tin không đọc được hoặc không hợp lệ. */
+  onBroken(cardId: string, reason: string): void;
 }
 
-const isProgress = (body: string): boolean => (JSON.parse(body) as { name: string }).name === 'card.progress';
+const isProgress = (body: string): boolean => storedName(body) === 'card.progress';
 const tokenOf = (body: string): string => (JSON.parse(body) as { input: { claimToken: string } }).input.claimToken;
 const ROW = 'seq, command_id AS commandId, card_id AS cardId, body_json AS body, tries';
 
@@ -68,6 +69,7 @@ export function createOutbox(services: Pick<BoardServices, 'db' | 'now'>, links:
 
   /** Tin đầu của mỗi thẻ; tin nào chưa tới lượt thì hẹn giờ. */
   function next(): Row | undefined {
+    if (queue.changed()) hooks.onChange();
     const heads = queue.heads();
     const waits = heads.map((r) => Math.max(retryAt.get(r.cardId) ?? 0, isProgress(r.body) ? (progressAt.get(r.cardId) ?? 0) : 0) - services.now());
     const at = waits.findIndex((w) => w <= 0);
@@ -84,7 +86,6 @@ export function createOutbox(services: Pick<BoardServices, 'db' | 'now'>, links:
       await hooks.send(row.commandId, command);
       if (command.name !== 'card.progress') links.close(tokenOf(row.body));
       queue.remove(row);
-      if (queue.changed()) hooks.onChange();
     } catch (err) {
       return !closed && failed(row, err);
     }
@@ -93,17 +94,18 @@ export function createOutbox(services: Pick<BoardServices, 'db' | 'now'>, links:
 
   function failed(row: Row, err: unknown): boolean {
     const { code, reason = code } = err instanceof ApiFailure ? err.error : { code: 'internal' };
-    if (NOT_CONNECTED.has(reason) || code === 'internal') {
+    // Mất nối: giữ nguyên hàng chờ, gửi tiếp khi hỏi trạm được.
+    if (undelivered(err)) {
       queue.failed(row, reason);
-      if (code === 'internal') retryAt.set(row.cardId, services.now() + (RETRY_MS[Math.min(row.tries, RETRY_MS.length - 1)] ?? 0));
-      return code === 'internal';
+      if (!disconnected(err)) retryAt.set(row.cardId, services.now() + (RETRY_MS[Math.min(row.tries, RETRY_MS.length - 1)] ?? 0));
+      return !disconnected(err);
     }
     const link = reason === 'claim_expired' ? links.ofToken(tokenOf(row.body)) : undefined;
     if (link) links.released(link, 'claim_expired');
     // Trạm đã xem và từ chối: gửi lại cũng vậy, nên bỏ để không chặn các tin sau.
     queue.remove(row);
-    if (queue.changed()) hooks.onChange();
     if (link) hooks.onExpired(link.projectId, link.cardId);
+    if (code === 'invalid_input') hooks.onBroken(row.cardId, reason);
     return true;
   }
 
@@ -111,7 +113,6 @@ export function createOutbox(services: Pick<BoardServices, 'db' | 'now'>, links:
     if (running || closed) return;
     running = true;
     try {
-      if (queue.changed()) hooks.onChange();
       for (let row = next(); row && (await deliver(row)); row = next());
     } finally {
       running = false;

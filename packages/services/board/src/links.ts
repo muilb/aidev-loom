@@ -3,6 +3,10 @@
 import type { DomainEventPayloads } from '@aidev/contracts';
 import type { BoardServices } from './ports.ts';
 
+/** Khoá của lần xin giữ chưa rõ kết quả (`claim.ts`). */
+export const PENDING = 'pending:';
+export const IS_CLAIM = `(claim_token NOT LIKE '${PENDING}%')`;
+
 export interface ClaimLink {
   token: string;
   projectId: string;
@@ -26,7 +30,7 @@ export function createLinks({ db, events, now }: BoardServices) {
       // Lần giữ cũ của máy này đã hết hiệu lực khi trạm cấp mã mới.
       db.prepare('UPDATE board_link SET closed_at = ? WHERE card_id = ? AND closed_at IS NULL').run(now(), cardId);
       db.prepare(`INSERT INTO board_link (claim_token, session_id, project_id, card_id, attempt, created_at)
-        SELECT ?, NULL, ?, ?, coalesce(max(attempt), 0) + 1, ? FROM board_link WHERE card_id = ?`).run(token, projectId, cardId, now(), cardId);
+        SELECT ?, NULL, ?, ?, coalesce(max(attempt), 0) + 1, ? FROM board_link WHERE card_id = ? AND ${IS_CLAIM}`).run(token, projectId, cardId, now(), cardId);
     },
     started: (token: string, sessionId: string): void => void db.prepare('UPDATE board_link SET session_id = ? WHERE claim_token = ?').run(sessionId, token),
     released({ token, projectId, cardId, sessionId }: ClaimLink, cause: ReleaseCause): void {

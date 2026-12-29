@@ -2,6 +2,7 @@
 import { ApiFailure, type ApiOutput, apiError, type BoardCard } from '@aidev/contracts';
 import type { Accept } from './accept.ts';
 import type { Connection } from './connection.ts';
+import { IS_CLAIM } from './links.ts';
 import type { Mirror } from './mirror.ts';
 import type { BoardDeps, BoardServices } from './ports.ts';
 
@@ -11,7 +12,7 @@ export function createBoardView({ db }: Pick<BoardServices, 'db'>, deps: BoardDe
   /** Phần của mỗi thẻ chỉ máy này biết. */
   async function locals(projectId: string, cards: readonly BoardCard[]): Promise<CardLocal[]> {
     const accepted = await accept.states(projectId, cards);
-    const rows = db.prepare('SELECT card_id AS id, session_id AS sessionId, closed_at AS closedAt FROM board_link WHERE project_id = ? ORDER BY attempt')
+    const rows = db.prepare(`SELECT card_id AS id, session_id AS sessionId, closed_at AS closedAt FROM board_link WHERE project_id = ? AND ${IS_CLAIM} ORDER BY attempt`)
       .all<{ id: string; sessionId: string | null; closedAt: number | null }>(projectId);
     const last = new Map(rows.map((r) => [r.id, r]));
     const deviceId = deps.settings.get().joined?.deviceId;

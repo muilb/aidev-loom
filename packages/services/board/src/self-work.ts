@@ -1,14 +1,15 @@
 // Việc tự làm (F17 R19): máy giữ thẻ mà không tạo session, người phụ trách tự dán link PR. Lần giữ ghi ở `board_link`, khoá theo mã
 // giữ trạm cấp (INV-24). Thẻ dùng agent đi tiếp ở `start.ts`.
 import { ApiFailure, type ApiInput, apiError } from '@aidev/contracts';
-import { claimed, linkedStation, type Send } from './edits.ts';
+import type { Claims } from './claim.ts';
+import { linkedStation, type Send } from './edits.ts';
 import type { ClaimLink, Links } from './links.ts';
 import type { Mirror } from './mirror.ts';
 import type { BoardDeps, BoardServices } from './ports.ts';
 import { boardFail } from './problems.ts';
 import type { StartAgent } from './start.ts';
 
-export function createSelfWork({ events }: BoardServices, deps: BoardDeps, links: Links, mirror: Mirror, send: Send, startAgent: StartAgent) {
+export function createSelfWork({ events }: BoardServices, deps: BoardDeps, links: Links, mirror: Mirror, send: Send, claims: Claims, startAgent: StartAgent) {
   /** Gửi bằng mã giữ. Mã hết hiệu lực (người khác đã trả lại thẻ, R26) → máy này thôi giữ, rồi báo lỗi như thường. */
   async function withClaim(link: ClaimLink, call: () => Promise<unknown>): Promise<void> {
     events.assertWritable();
@@ -28,10 +29,10 @@ export function createSelfWork({ events }: BoardServices, deps: BoardDeps, links
       // Cách làm có thể vừa đổi: chỉ giữ thẻ khi đang thấy đúng bản người dùng bấm.
       if (found.card.rev !== expectedRev) throw boardFail('conflict', 'card_changed');
       if (found.card.mode === 'agent') return startAgent(input, found, b);
-      events.assertWritable();
-      const token = claimed(await send('card.claim', { cardId, expectedRev }));
+      const { token, settle } = await claims.take(input);
       events.transact((emit) => {
         links.open({ token, projectId, cardId });
+        settle();
         emit({ type: 'board_card_claimed', actor: 'user', payload: { projectId, cardId, sessionId: null } });
       });
       return { sessionId: null };
