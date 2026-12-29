@@ -25,17 +25,17 @@ Chưa làm code cho tới khi Owner duyệt plan và giao từng làn.
 
 | Task | Mô tả | AC / INV | Phụ thuộc | Làn | Môi trường | Đích | Mức | Trạng thái |
 |---|---|---|---|---|---|---|---|---|
-| T-17-08 | **Trạm lưu thẻ và lịch sử**: migration của trạm, tạo / sửa / sắp thứ tự / chuyển / huỷ thẻ, bình luận; số bản; mỗi thay đổi một dòng lịch sử không sửa được | R28, R34; AC-17-29 (phần trạm), AC-17-31 | T-17-02, T-17-05 | A | cloud | int | 2 | todo |
-| T-17-09 | **Trạm mở và đóng sprint**: một sprint mở mỗi project; đóng thì đưa từng thẻ chưa xong về backlog hoặc sang sprint sau | R8; AC-17-25 (phần trạm) | T-17-08 | A | cloud | int | 2 | todo |
+| T-17-08 | **Kho dữ liệu và lịch sử của trạm** (`apps/station/src/store/`): migration của trạm với đủ bảng ở F17 §6, đọc ghi thẻ, thứ tự trong cột, lịch sử không sửa được. Lệnh trên thẻ tách sang T-17-46. Đã xong (#771) | R34; AC-17-31 (phần kho) | T-17-02, T-17-05 | A | cloud | int | 2 | done |
+| T-17-09 | **Trạm mở và đóng sprint**: một sprint mở mỗi project; đóng thì đưa từng thẻ chưa xong về backlog hoặc sang sprint sau | R8; AC-17-25 (phần trạm) | T-17-46 | A | cloud | int | 2 | todo |
 | T-17-10 | **Trạm cho một máy giữ thẻ, nhận kết quả và review**: cấp mã giữ, trả lại, "mất liên lạc" sau 30 phút, kết quả từ mã giữ cũ thành bình luận, chỉ người khác mới xác nhận xong hay báo cần sửa | R15, R21, R22, R26, R27; AC-17-04, AC-17-11, AC-17-12, AC-17-28 (phần trạm); INV-24 | T-17-09 | A | cloud | int | 2 | todo |
 | T-17-11 | **Trạm tự tạo chứng chỉ và mở cổng HTTPS**: ghép chứng chỉ theo plan §4, tính dấu nhận dạng, `hello`, giới hạn cỡ yêu cầu; test bằng cách nối thật và đọc lại chứng chỉ | R2, R33; AC-17-20 (phần trạm) | T-17-02, T-17-05 | A | cloud | int | 2 | todo |
 | T-17-12 | **Mã mời, khoá từng máy và dòng lệnh của người giữ trạm**: `init`, `start`, `invite`, `devices`, `revoke`, `cert show`, `cert renew`, `status`; đặt và kiểm quyền thư mục dữ liệu; mã mời 128 bit và giới hạn số lần nhập sai; mặc định chỉ nghe ở địa chỉ mạng nội bộ, địa chỉ khác phải khai báo rõ (plan §7); chạy được từ repo | R1, R4, R32b, R35; AC-17-17, AC-17-33 (thư mục dữ liệu) | T-17-08, T-17-11 | A | cloud | int | 2 | todo |
 | T-17-13 | **Trạm nhận lệnh và đẩy thay đổi cho app**: `commands` chống làm hai lần, kết quả đã nhớ gắn với từng máy, ảnh chụp bảng, kết nối giữ mở đẩy từng thay đổi và tiếp từ số cuối, che secret lần hai trước khi lưu | R25, R30; AC-17-10, AC-17-14 (phần trạm) | T-17-10, T-17-12 | A | cloud | int | 2 | todo |
 | T-17-14 | **Engine gọi trạm qua HTTPS đã ghim chứng chỉ**: đọc dấu lần đầu mà chưa gửi gì, từ chối chứng chỉ khác, chỉ so chứng chỉ, không so tên máy hay IP (plan §4), nghe thay đổi, tự nối lại, nhận ra lệch phiên bản; kiểm nối được từ bản đóng gói Electron | R2, R2b, R24, R33; AC-17-20, AC-17-21, AC-17-30 (phần engine) | T-17-02, T-17-05 | B | cloud | int | 2 | todo |
 | T-17-15 | **Cất khoá máy ở main**: `station-key.json` bằng `safeStorage`, gửi lại khi engine khởi động lại, xoá khi ngắt hoặc bị thu hồi; kiểm khoá không có trong env của agent, log, `aidev.db`, gói chẩn đoán | R31; AC-17-16 | T-17-04 | B | cloud | int | 2 | todo |
-| T-17-16 | **Nối, ngắt trạm và ghép project**: `probe`, `confirmCert`, `join`, `leave`, `linkProject`, `status`; gợi ý project theo địa chỉ repo; `linkProject` lưu `settings_json.board` bằng hàm ghi nội bộ (`project.update` từ chối khoá này) qua port do `engine-host` nối, không import `service-project`; chưa nối thì không mở kết nối nào; event `board_station_changed` | R1–R4, R35; AC-17-17, AC-17-19, AC-17-21, AC-17-24 (phần engine) | T-17-06, T-17-14, T-17-15, T-17-47 | B | cloud | int | 2 | todo |
+| T-17-16 | **Nối, ngắt trạm và ghép project**: `probe`, `confirmCert`, `join`, `leave`, `linkProject`, `status`; gợi ý project theo địa chỉ repo; `linkProject` lưu `settings_json.board` bằng hàm ghi nội bộ (`project.update` từ chối khoá này) qua port do `engine-host` nối, không import `service-project`; chưa nối thì không mở kết nối nào; event `board_station_changed` | R1–R4, R35; AC-17-17, AC-17-19, AC-17-21, AC-17-24 (phần engine) | T-17-06, T-17-14, T-17-15 | B | cloud | int | 2 | todo |
 | T-17-17 | **Bản sao bảng để xem và cửa gửi duy nhất**: `board.get`, `board.card`, topic `board`; mất mạng chỉ xem; mọi lệnh sửa thẻ, sprint, review, việc tự làm đi qua `outgoing.ts` (che secret, chỉ trường đã khai báo) | R19, R24, R28, R30, R32; AC-17-14, AC-17-15, AC-17-26, AC-17-30 (phần engine); INV-23 | T-17-16 | B | cloud | int | 2 | todo |
-| T-17-18 | **Khung màn Bảng việc**: icon và `Ctrl+6`, sidebar project / sprint / "Việc của tôi", trang hướng dẫn nối trạm; engine giả của bảng việc cho cả làn C. Phím mới ở `contracts` là một PR nhỏ vào `main` trước | R35; AC-17-35 | T-17-03, #745 | C | cloud | int | 1 | doing |
+| T-17-18 | **Khung màn Bảng việc**: icon và `Ctrl+6`, sidebar project / sprint / "Việc của tôi", trang hướng dẫn nối trạm; engine giả của bảng việc cho cả làn C. Phím mới ở `contracts` là một PR nhỏ vào `main` trước | R35; AC-17-35 | T-17-03, #745 | C | cloud | int | 1 | todo |
 | T-17-19 | **Năm cột và chuyển thẻ**: `model.ts` xếp cột và lọc, thẻ, mục "Chuyển sang" bằng bàn phím, rồi kéo thả gọi cùng hàm; hỏi trước khi huỷ thẻ | R9, F17 §5, NFR-09 | T-17-07, T-17-18 | C | cloud | int | 1 | todo |
 | T-17-20 | **Chi tiết thẻ và form tạo, sửa**: báo mục còn thiếu để "Sẵn sàng", giữ chữ đang viết khi có bản mới hơn và đặt hai bản cạnh nhau | R5, R28; AC-17-22 (cỡ L), AC-17-29 (phần màn hình) | T-17-19 | C | cloud | int | 1 | todo |
 | T-17-21 | **Hộp mở và đóng sprint**: tên, mục tiêu, ngày; khi đóng chọn chỗ cho từng thẻ chưa xong | R8; AC-17-25 (phần màn hình) | T-17-20 | C | cloud | int | 1 | todo |
@@ -43,7 +43,7 @@ Chưa làm code cho tới khi Owner duyệt plan và giao từng làn.
 | T-17-23 | **Nút trên thẻ cho việc tự làm và review**: Bắt đầu, dán link PR, Trả lại, Xác nhận xong, Cần sửa kèm lý do, bình luận, lịch sử; dải "đang mất kết nối" và "lệch phiên bản" | R19, R21, R22, R24, R33; AC-17-12, AC-17-26, AC-17-28, AC-17-30 (phần màn hình) | T-17-21 | C | cloud | int | 1 | todo |
 | T-17-24 | **Test hai app với một trạm thật, việc tự làm**: hai engine và một trạm trong một test, đi từ mời máy tới "Xong"; sai chứng chỉ, thu hồi máy, hai người cùng sửa | AC-17-12, AC-17-17, AC-17-21, AC-17-24, AC-17-26, AC-17-29 | T-17-13, T-17-17 | D | cloud | int | 2 | todo |
 | T-17-25 | **M1: thử tay trên một máy, hai người**: bản đóng gói mở hai lần với hai `AIDEV_HOME`, trạm chạy từ repo; viết các bước thử và ghi kết quả vào `docs/plans/phase3/` | M1 | T-17-22, T-17-23, T-17-24 | D | local | int | 0 | todo |
-| T-17-47 | **Tách phần dọn worktree và branch khỏi `service-project`** sang `service-project-cleanup` (ADR-022), vì `service-project` chạm trần 1 600 dòng mà T-17-16 cần thêm hàm ghi. Chỉ di chuyển, không đổi hành vi, giữ tên export cũ | ADR-022, F10 R9 | — | Máy yếu | local | main | 2 | done |
+| T-17-46 | **Lệnh trên thẻ ở trạm** (`apps/station/src/board/`, tách từ T-17-08): tạo project, tạo / sửa / sắp thứ tự / chuyển / huỷ thẻ, bình luận; số bản; mỗi thay đổi một dòng lịch sử; mọi lần chuyển qua `checkMove` | R5, R9, R28, R34; AC-17-22, AC-17-29 (phần trạm), AC-17-31 | T-17-08 | A | cloud | int | 2 | todo |
 
 ### Đợt 2 — máy chạy việc khi bấm "Bắt đầu" (M2)
 
@@ -119,16 +119,16 @@ Task in đậm là nơi AC được kiểm trọn; các task khác làm và ki�
 | AC-17-19 | **T-17-16** |
 | AC-17-20 | T-17-11, T-17-14, T-17-22, **T-17-33** |
 | AC-17-21 | T-17-14, T-17-16, T-17-22, **T-17-24** |
-| AC-17-22 | T-17-01, T-17-20, **T-17-29** |
+| AC-17-22 | T-17-01, T-17-46, T-17-20, **T-17-29** |
 | AC-17-23 | T-17-36, T-17-39, **T-17-40** |
 | AC-17-24 | T-17-16, T-17-22, **T-17-24** |
 | AC-17-25 | T-17-09, **T-17-21** |
 | AC-17-26 | T-17-17, T-17-23, **T-17-24** (tự làm), **T-17-30** (không có `gh`) |
 | AC-17-27 | T-17-30, T-17-31, **T-17-32** |
 | AC-17-28 | **T-17-10**, T-17-23 |
-| AC-17-29 | T-17-08, T-17-20, **T-17-24** |
+| AC-17-29 | T-17-46, T-17-20, **T-17-24** |
 | AC-17-30 | T-17-14, T-17-17, **T-17-23** |
-| AC-17-31 | **T-17-08** |
+| AC-17-31 | T-17-08, **T-17-46** |
 | AC-17-32 | **T-17-28** |
 | AC-17-33 | T-17-12, **T-17-41** |
 | AC-17-34 | T-17-22, **T-17-33** |
