@@ -300,29 +300,6 @@ fieldset.sh-card > legend {
   text-underline-offset: 3px;
 }
 
-/* Tab Bảo mật (T-12-30): nhóm cài đặt, hộp xác nhận hạ mức bảo vệ. */
-.pj-overlay {
-  position: fixed;
-  inset: 0;
-  background: color-mix(in srgb, var(--bg) 60%, transparent);
-}
-
-.pj-dialog {
-  position: fixed;
-  top: 20vh;
-  left: 50%;
-  transform: translateX(-50%);
-  width: min(480px, calc(100vw - 32px));
-  max-height: 75vh;
-  overflow: auto;
-  overflow-wrap: anywhere;
-  padding: var(--space-4);
-  background: var(--surface-raised);
-  color: var(--fg);
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-}
-
 /* Tab Agent (T-12-29): mục, nhãn nguồn của vai trò, công tắc Jev. */
 .pj-agent .st-group {
   margin: var(--space-3) 0 0;
