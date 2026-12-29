@@ -19,6 +19,8 @@ const SERVICE_DEPS = {
   // Q1-F15-1 (plan F15 §7), ADR-018 §2: service-memory chỉ import phần truy xuất (project / cấu hình đọc qua cổng của lõi).
   memory: ['memory-retrieval'],
   'memory-retrieval': [],
+  // ADR-019 §2: cổng tạo session, tin cậy, provider đi qua port do engine-host nối.
+  board: [],
 };
 const KNOWN_SERVICES = Object.keys(SERVICE_DEPS).join('|');
 
@@ -175,6 +177,27 @@ module.exports = {
       to: { path: '^(packages/(?!(contracts|engine-host)/)|apps/(?!cli/))' },
     },
     {
+      name: 'station-only-contracts-and-store',
+      comment: 'ADR-019 §2, 01 §3.1: trạm tin chỉ dùng contracts + adapters/store; không lõi, package dịch vụ, provider.',
+      severity: 'error',
+      from: { path: '^apps/station/', pathNot: TEST },
+      to: { path: '^(packages|apps)/', pathNot: ['^apps/station/', '^packages/(contracts|adapters/store)/'] },
+    },
+    {
+      name: 'station-tests-only-engine-host',
+      comment: 'Plan F17 §3: test tích hợp của trạm được dùng thêm engine-host và provider giả.',
+      severity: 'error',
+      from: { path: '^apps/station/' },
+      to: { path: '^(packages|apps)/', pathNot: ['^apps/station/', '^packages/(contracts|adapters/store|engine-host)/', TESTKITS] },
+    },
+    {
+      name: 'nobody-imports-station',
+      comment: 'ADR-019 §2: app chỉ gọi trạm qua mạng, không phần nào import code của trạm.',
+      severity: 'error',
+      from: { pathNot: '^apps/station/' },
+      to: { path: '^apps/station/' },
+    },
+    {
       name: 'only-provider-claude-imports-claude-sdk',
       comment: '01 §3: provider-claude là package DUY NHẤT import @anthropic-ai/claude-agent-sdk.',
       severity: 'error',
@@ -199,8 +222,15 @@ module.exports = {
       name: 'no-http-outside-decision-jev',
       comment: '01 §3.1, ADR-013 §3: không ai ngoài decision-jev gọi HTTP tới Jev; kernel/services/steps/contracts không dùng http(s).',
       severity: 'error',
-      from: { path: '^packages/(contracts|kernel|services|steps)/' },
+      from: { path: '^packages/(contracts|kernel|services|steps)/', pathNot: '^packages/services/board/' },
       to: { dependencyTypes: ['core'], path: '^(node:)?(http|https|http2|net|tls)$' },
+    },
+    {
+      name: 'board-only-https-client',
+      comment: 'Plan F17 §3, §4: service-board gọi trạm bằng https / tls đã ghim chứng chỉ; không http trần, không mở cổng.',
+      severity: 'error',
+      from: { path: '^packages/services/board/' },
+      to: { dependencyTypes: ['core'], path: '^(node:)?(http|http2|net)$' },
     },
     // INV-15 (T-14-09): code quyết định Jev không import phần lõi có quyền. Từng tham chiếu (cả trong file được import, vd.
     // raiseBudget ở budget) do scripts/decision-static.ts kiểm; ca vi phạm ở scripts/test/decision-static.test.ts.

@@ -26,6 +26,7 @@
     "@aidev/provider-fake": "workspace:*",
     "@aidev/service-agents": "workspace:*",
     "@aidev/service-audit": "workspace:*",
+    "@aidev/service-board": "workspace:*",
     "@aidev/service-config": "workspace:*",
     "@aidev/service-decisions": "workspace:*",
     "@aidev/service-diagnostics": "workspace:*",
