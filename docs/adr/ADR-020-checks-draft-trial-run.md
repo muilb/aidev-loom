@@ -1,5 +1,5 @@
 # ADR-020 — Chạy thử bản nháp `checks.yaml` trước khi tin cậy
-Trạng thái: proposed (Owner chốt hướng 2026-12-29 trong chat Claude Duet: cho chạy thử bản nháp, mỗi lần hiện đủ các lệnh để xác nhận trước; accepted khi Owner duyệt và merge PR #629)      Ngày: 2026-12-29
+Trạng thái: accepted (Owner chốt hướng 2026-12-29 trong chat Claude Duet: cho chạy thử bản nháp, mỗi lần hiện đủ các lệnh để xác nhận trước; duyệt cùng ngày khi cho merge PR #629)      Ngày: 2026-12-29
 
 Sửa INV-21 (02 §15) bằng một ngoại lệ có điều kiện, và thêm một loại event vào danh sách đóng của F13 R1.
 Hành vi chi tiết ở [F08](../v2/features/F08-checks-policy/spec.md) §4.3. ADR này chỉ chốt quyết định, chưa có code.
