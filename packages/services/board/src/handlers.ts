@@ -1,6 +1,7 @@
 // Đăng ký lệnh `board.*` của phần nối trạm (plan F17 §5.3).
 import type { BoardStatus } from '@aidev/contracts';
 import type { KernelRouter } from '@aidev/kernel';
+import { createAccept } from './accept.ts';
 import { createCache } from './cache.ts';
 import { type Connection, createConnection } from './connection.ts';
 import { createEdits, createSend } from './edits.ts';
@@ -11,6 +12,7 @@ import { createOutbox } from './outbox.ts';
 import type { BoardDeps } from './ports.ts';
 import { createProjectLinks } from './projects.ts';
 import { createSelfWork } from './self-work.ts';
+import { createStart } from './start.ts';
 import { createBoardView } from './view.ts';
 
 const OK = { ok: true } as const;
@@ -36,18 +38,19 @@ export function registerBoardHandlers(router: KernelRouter, deps: BoardDeps): ()
       router.publish('board', [{ type: 'notice', notice: 'key_revoked', projectId: null, cardId: null }]);
     },
   });
-  const membership = createMembership(services, deps, connection);
-  const send = createSend(connection);
+  const membership = createMembership(services, deps, connection, cache);
+  const send = createSend(connection, () => services.now());
   const outbox = createOutbox(services, links, {
     send: (id, command) => connection.use((c) => c.command(id, command)),
     onChange: publishStatus,
     onExpired: (projectId, cardId) => router.publish('board', [{ type: 'notice', notice: 'claim_expired', projectId, cardId }]),
   });
   const edits = createEdits(deps, send);
-  const projects = createProjectLinks(services, deps, connection, send);
-  const mirror = createMirror(cache, deps, connection, publishChanged);
-  const view = createBoardView(services, deps, mirror, connection);
-  const self = createSelfWork(services, deps, links, mirror, send);
+  const projects = createProjectLinks(services, deps, connection, send, cache);
+  const mirror = createMirror(cache, deps, connection, { now: () => services.now(), changed: publishChanged });
+  const accept = createAccept(services, deps, mirror);
+  const view = createBoardView(services, deps, mirror, connection, accept);
+  const self = createSelfWork(services, deps, links, mirror, send, createStart(services, deps, { links, accept, outbox, send }));
 
   router.handle('board.status', status);
   router.handle('board.probe', (input) => membership.probe(input));
@@ -67,6 +70,12 @@ export function registerBoardHandlers(router: KernelRouter, deps: BoardDeps): ()
   });
   router.handle('board.get', ({ projectId }) => view.get(projectId));
   router.handle('board.card', ({ projectId, cardId }) => view.card(projectId, cardId));
+  router.handle('board.acceptPreview', ({ projectId }) => accept.preview(projectId));
+  router.handle('board.card.accept', async (input) => {
+    const out = await accept.accept(input);
+    publishChanged(input.projectId);
+    return out;
+  });
   router.handle('board.card.save', (input) => edits.saveCard(input));
   router.handle('board.card.move', async (input) => (await edits.moveCard(input), OK));
   router.handle('board.card.comment', async (input) => (await edits.comment(input), OK));
@@ -84,5 +93,6 @@ export function registerBoardHandlers(router: KernelRouter, deps: BoardDeps): ()
   return () => {
     outbox.close();
     connection.close();
+    cache.flush();
   };
 }
