@@ -9,7 +9,14 @@ import type { Track } from './track.ts';
 
 type CardLocal = ApiOutput<'board.get'>['local'][number];
 
-export function createBoardView({ db }: Pick<BoardServices, 'db'>, deps: BoardDeps, mirror: Mirror, connection: Connection, accept: Accept, track: Track) {
+interface Parts {
+  mirror: Mirror;
+  connection: Connection;
+  accept: Accept;
+  track: Track;
+}
+
+export function createBoardView({ db }: Pick<BoardServices, 'db'>, deps: BoardDeps, { mirror, connection, accept, track }: Parts) {
   /** Phần của mỗi thẻ chỉ máy này biết. */
   async function locals(projectId: string, cards: readonly BoardCard[]): Promise<CardLocal[]> {
     const accepted = await accept.states(projectId, cards);
