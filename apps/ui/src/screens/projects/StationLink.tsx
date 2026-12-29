@@ -10,6 +10,7 @@ import { useEngine } from '../../engine/EngineProvider.tsx';
 import { toApiError } from '../../engine/transport.ts';
 import { useShell } from '../../shell/context.tsx';
 import { HeldWarning } from '../board/HeldWarning.tsx';
+import { reread } from '../board/reread.ts';
 import { useBoardEvents, useBoardStatus } from '../board/useBoard.ts';
 import { visibleName } from '../sessions/common/visibleText.ts';
 import { useStationCommand, useStationError } from '../settings/useStation.ts';
@@ -144,11 +145,12 @@ function LinkBody({ project, online }: { project: Project; online: boolean }) {
   // Đổi màn thì ô này vẫn còn: quay lại thì đọc lại, để thấy project người khác vừa tạo trên trạm.
   const active = useShell().activeScreen === 'projects';
   const wasActive = useRef(active);
-  const { refetch } = q;
+  const qc = useQueryClient();
   useEffect(() => {
-    if (active && !wasActive.current) void refetch();
+    // Giữ lần đọc đang chạy, nhưng nó có thể bắt đầu trước khi project kia được tạo, nên còn đọc thêm một lần.
+    if (active && !wasActive.current) void reread(qc, ['board.projects', { projectId: project.id }]);
     wasActive.current = active;
-  }, [active, refetch]);
+  }, [active, qc, project.id]);
   if (q.isPending) return <p role="status">{t('common:status.loading')}</p>;
   if (q.isError) return <p className="pj-error">{errorText(q.error)}</p>;
   const linked = q.data.items.find((p) => p.id === q.data.linkedId);
