@@ -1,7 +1,7 @@
 // T-17-03: lệnh `board.*`, cài đặt trạm và event audit của bảng việc (F12 R26, F13 R1, F17 R2b, R10, R17, R21).
 import { describe, expect, it } from 'vitest';
 import {
-  AppSettingsSchema, BOARD_EVENT_PAYLOAD_SCHEMAS, BoardGetOutputSchema, BoardSettingsSchema, DEFAULT_BOARD_SETTINGS, DEFAULT_PROJECT_SETTINGS, DOMAIN_EVENT_TYPES,
+  AppSettingsSchema, BOARD_EVENT_PAYLOAD_SCHEMAS, BoardGetOutputSchema, BoardSettingsSchema, CardLocalSchema, DEFAULT_BOARD_SETTINGS, DEFAULT_PROJECT_SETTINGS, DOMAIN_EVENT_TYPES,
   ENGINE_COMMANDS, ENGINE_QUERIES, ProjectUpdateInputSchema, SettingsPatchSchema, StationAddressSchema, TopicSchema, applyProjectSettingsPatch,
   domainEventPayloadSchema, topicEventSchema, type CommandName,
 } from '../../src/index.ts';
@@ -101,6 +101,21 @@ it('R10, R24: engine chưa trả giờ cập nhật, cỡ hay workflow thì vẫ
   expect(preview({ size: 'S', workflowId: 'implement' })).toMatchObject({ size: 'S', workflowId: 'implement' });
 });
 
+it('R23b: màn nhận nói được vì sao làm lại từ base; vắng thì để vắng, và lúc nhận không gửi lại', () => {
+  const item = { cardId: id(10), contentHash: HASH, agentRequest: 'x', workflow: { source: 'project', hash: HASH }, fromBase: true, blocked: null };
+  const preview = (o: object) => ENGINE_QUERIES['board.acceptPreview'].output.safeParse({ items: [{ ...item, ...o }] }).data?.items[0]?.fromBaseReason;
+  expect([preview({}), preview({ fromBaseReason: 'no_session' }), preview({ fromBaseReason: 'commit_lost' }), preview({ fromBaseReason: 'khac' })]).toEqual([undefined, 'no_session', 'commit_lost', undefined]);
+  const { cardId, contentHash, workflow, fromBase } = item;
+  const accept = (o: object) => ok('board.card.accept', { projectId: id(11), items: [{ cardId, contentHash, workflow, fromBase, ...o }] });
+  expect([accept({}), accept({ fromBaseReason: 'commit_lost' })]).toEqual([true, false]);
+});
+
+it('R24: board.get phân biệt vừa mở bảng với hỏi lại; vắng thì để vắng, không thành một trong hai', () => {
+  const get = (o: object) => ENGINE_QUERIES['board.get'].input.safeParse({ projectId: id(11), ...o });
+  expect([get({}), get({ opened: true }), get({ opened: false })].map((r) => r.data)).toEqual([{ projectId: id(11) }, { projectId: id(11), opened: true }, { projectId: id(11), opened: false }]);
+  expect([get({ opened: 'có' }).success, get({ khac: true }).success]).toEqual([false, false]);
+});
+
 it('topic board dùng schema riêng', () => {
   expect(TopicSchema.safeParse('board').success).toBe(true);
   const changed = (o: object) => topicEventSchema('board').parse({ type: 'changed', projectId: id(11), ...o });
@@ -123,4 +138,20 @@ it('F13 R1: bốn event audit có trong danh sách đóng và không nhận nộ
     expect(schema?.safeParse(payload).success, type).toBe(true);
     for (const extra of ['request', 'reason', 'claimToken']) expect(schema?.safeParse({ ...payload, [extra]: 'x' }).success, `${type}.${extra}`).toBe(false);
   }
+});
+
+it('R4: board.status có số thẻ máy này đang giữ; engine chưa đếm thì vắng, không phải 0', () => {
+  const status = { connection: 'online', outdated: null, stationVersion: '1.0.0', syncedAt: 1, unsent: 0, waiting: [] };
+  const parse = (more: object) => ENGINE_QUERIES['board.status'].output.safeParse({ ...status, ...more });
+  expect([parse({}).data?.held, parse({ held: 2 }).data?.held, parse({ held: -1 }).success]).toEqual([undefined, 2, false]);
+});
+
+it('R14, R17: lệch phiên bản và thẻ bị từ chối là lý do chờ riêng; session "Dừng hết" giữ lại và lý do bỏ qua thẻ có thể vắng', () => {
+  const status = { connection: 'version_mismatch', outdated: 'app', stationVersion: '2.0.0', syncedAt: 1, unsent: 0 };
+  const waiting = [{ reason: 'version_mismatch' }, { reason: 'card_refused', value: 2 }];
+  const { output } = ENGINE_QUERIES['board.status'];
+  expect([output.parse({ ...status, waiting }).waitingSessions, output.parse({ ...status, waiting, waitingSessions: 3 }).waitingSessions]).toEqual([undefined, 3]);
+  const local = { cardId: id(10), accept: 'accepted', sessionId: null, needsPrLink: false };
+  const refused = (startRefused?: string) => CardLocalSchema.safeParse({ ...local, ...(startRefused && { startRefused }) }).success;
+  expect([refused(), refused('card_claimed'), refused('other'), refused('chu-la')]).toEqual([true, true, true, false]);
 });

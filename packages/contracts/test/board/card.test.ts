@@ -1,6 +1,6 @@
 // T-17-01: hình dạng thẻ và sprint, token theo cỡ (R6), chuỗi băm (R11), yêu cầu đưa cho agent (R16, R22, R23b).
 import { describe, expect, it } from 'vitest';
-import { CardSchema, PrUrlSchema, SprintSchema, cardAgentRequest, cardHashInput, cardTokens, type Card } from '../../src/index.ts';
+import { BoardSnapshotSchema, CARD_BLOCK_CODES, CardSchema, ENGINE_COMMANDS, PrUrlInputSchema, PrUrlSchema, SESSION_FAIL_REASONS, STATION_COMMANDS, SprintSchema, cardAgentRequest, cardHashInput, cardTokens, type Card } from '../../src/index.ts';
 import { BINH, PR, card, id } from './fixtures.ts';
 
 const rework = [{ reason: 'Thiếu test', prUrl: PR }, { reason: 'Sai múi giờ', prUrl: `${PR}0` }];
@@ -13,10 +13,31 @@ describe('CardSchema, SprintSchema', () => {
     expect(CardSchema.safeParse(card({ criteria: ['a\nb'] })).success).toBe(false);
   });
 
-  it('link PR chỉ nhận http(s), không kèm tên hay mật khẩu', () => {
-    const valid = (urls: string[]) => urls.filter((u) => PrUrlSchema.safeParse(u).success);
-    expect(valid([PR, 'http://git.local:3000/a/b/pulls/1'])).toHaveLength(2);
-    expect(valid(['javascript:alert(1)', 'file:///c:/x', 'https://an:matkhau@github.com/a/b/pull/1', 'github.com/a/b'])).toEqual([]);
+  it('R20: mã bị chặn gồm mọi lý do session lỗi, người dùng huỷ, và tin không gửi được; trạm vẫn nhận chữ khác', () => {
+    expect(CARD_BLOCK_CODES).toEqual([...SESSION_FAIL_REASONS, 'cancelled', 'report_invalid']);
+    const blocked = (reason: string) => CardSchema.safeParse(card({ blocked: { reason } })).success;
+    expect([...CARD_BLOCK_CODES, 'mã của bản sau'].every(blocked)).toBe(true);
+  });
+
+  it('link PR: lúc đọc nhận http(s), lúc ghi chỉ https; cả hai không nhận tên hay mật khẩu', () => {
+    const http = 'http://git.local:3000/a/b/pulls/1';
+    const https = [PR, 'https://git.local:3000/a/b/pulls/1'];
+    const bad = ['javascript:alert(1)', 'file:///c:/x', 'https://an:matkhau@github.com/a/b/pull/1', 'http://an:matkhau@git.local/a', 'github.com/a/b'];
+    const valid = (schema: typeof PrUrlSchema) => [http, ...https, ...bad].filter((u) => schema.safeParse(u).success);
+    expect(valid(PrUrlSchema)).toEqual([http, ...https]);
+    expect(valid(PrUrlInputSchema)).toEqual(https);
+  });
+
+  it('thẻ đã lưu link http → vẫn đọc được cả bảng, trạm và app đều không nhận link đó lúc ghi', () => {
+    const prUrl = 'http://git.local/a/b/pulls/1';
+    const old = card({ state: 'review', prUrl, rework: [{ reason: 'Thiếu test', prUrl }] });
+    const board = { epoch: id(9), seq: 1, project: { id: id(11), key: 'WS', name: 'web', repoUrl: null }, members: [], sprints: [], cards: [{ card: old, claim: null }] };
+    expect(BoardSnapshotSchema.parse(board).cards[0]?.card).toEqual(old);
+    const submit = { cardId: old.id, claimToken: id(5), branch: null, commit: null, checks: null };
+    const write = (url: string) => [
+      STATION_COMMANDS['card.submit'].safeParse({ ...submit, prUrl: url }).success, ENGINE_COMMANDS['board.card.setPrLink'].input.safeParse({ projectId: old.projectId, cardId: old.id, prUrl: url }).success,
+    ];
+    expect([write(prUrl), write(PR)]).toEqual([[false, false], [true, true]]);
   });
 
   it('sprint: ngày kết thúc không trước ngày bắt đầu', () => {
