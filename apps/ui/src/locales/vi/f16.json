@@ -65,8 +65,10 @@
   },
   "screenProject": {
     "label": "Project của màn này",
-    "follow": "Theo project đang chọn ({{name}})",
-    "followNone": "Theo project đang chọn (chưa chọn)",
+    "follow": "Theo app ({{name}})",
+    "followNone": "Theo app (chưa chọn)",
+    "followHint": "Theo project đang chọn ({{name}})",
+    "followNoneHint": "Theo project đang chọn (chưa chọn)",
     "empty": "Chưa có project nào. Thêm một project để dùng màn này.",
     "add": "Thêm project"
   },
