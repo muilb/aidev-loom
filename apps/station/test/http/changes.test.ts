@@ -1,8 +1,11 @@
 // AC-17-10, AC-17-17, AC-17-28 (phần trạm), F17 R24, R26, R32: đẩy thay đổi cho app đang nghe, qua HTTPS thật.
+import type { IncomingMessage, ServerResponse } from 'node:http';
 import { request } from 'node:https';
+import { PassThrough } from 'node:stream';
 import { STATION_PATHS, StationChangeSchema, type StationChange } from '@aidev/contracts';
 import { expect, it } from 'vitest';
 import { createInvite, joinStation, revokeDevice } from '../../src/access/members.ts';
+import { STREAM_LIMITS } from '../../src/http/change-streams.ts';
 import { appendChange } from '../../src/store/changes.ts';
 import { readEpoch } from '../../src/store/index.ts';
 import { draft, sprint } from '../board/station.ts';
@@ -17,9 +20,9 @@ async function board() {
   const projectId = await create(an, 'project.create', { key: 'WS', name: 'web-shop', repoUrl: null });
   const epoch = readEpoch(s.db);
   /** Nghe như app: gom thay đổi, đếm nhịp, biết lúc bị đóng. */
-  const listen = async (device: Device, after: number) => {
+  const listen = async (device: Device, after: number, project = projectId) => {
     const heard = { changes: [] as StationChange[], beats: 0, closed: false };
-    const options = { host: '127.0.0.1', port: s.port, path: STATION_PATHS.changes(projectId, epoch, after), headers: device.headers, ca: cert.certPem, agent: false, checkServerIdentity: () => undefined };
+    const options = { host: '127.0.0.1', port: s.port, path: STATION_PATHS.changes(project, epoch, after), headers: device.headers, ca: cert.certPem, agent: false, checkServerIdentity: () => undefined };
     let rest = '';
     const req = await new Promise<ReturnType<typeof request>>((resolve, reject) => {
       const r = request(options, (res) => {
@@ -181,6 +184,54 @@ it('app ngừng đọc → trạm chờ, quá 60 giây thì cắt', async () => 
   await expect.poll(open).toBe(0);
   expect(s.errors).toEqual([]);
 }, 30_000);
+
+it('một máy nghe được nhiều project tới giới hạn, quá thì bị từ chối; máy khác không bị ảnh hưởng', async () => {
+  const s = await board();
+  const projects = [s.projectId];
+  for (let n = 1; n <= STREAM_LIMITS.device; n++) projects.push(await create(s.an, 'project.create', { key: `P${n}`, name: 'x', repoUrl: null }));
+  const extra = projects.pop() as string;
+  const apps = await Promise.all(projects.map((id) => s.listen(s.binh, 0, id)));
+  const refused = await s.binh.get(STATION_PATHS.changes(extra, s.epoch, 0));
+  expect([refused.status, errorCode(refused.json)]).toEqual([429, 'too_many_attempts']);
+  const other = await s.listen(s.an, 0, extra);
+  apps[0]?.stop();
+  await expect.poll(async () => {
+    const app = await s.listen(s.binh, 0, extra);
+    await expect.poll(() => app.heard.beats + Number(app.heard.closed)).toBeGreaterThan(0);
+    return app.heard.beats;
+  }).toBe(1);
+  expect([other, ...apps.slice(1)].map((a) => a.heard.closed)).toEqual(Array.from({ length: STREAM_LIMITS.device }, () => false));
+});
+
+it('nối lại cùng project trong khi luồng cũ còn treo → luồng mới thay luồng cũ, không tính hai lần', async () => {
+  const s = await board();
+  const old = await s.listen(s.binh, s.seq());
+  for (let n = 0; n < STREAM_LIMITS.device; n++) await s.listen(s.binh, s.seq());
+  const app = await s.listen(s.binh, s.seq());
+  await expect.poll(() => old.heard.closed).toBe(true);
+  await s.newCard();
+  await expect.poll(app.types).toEqual(['card']);
+  expect(old.heard.changes).toEqual([]);
+});
+
+it('cả trạm có trần số luồng; một luồng đóng thì nhận thêm được', async () => {
+  const s = await board();
+  const open = (deviceId: string) => {
+    const res = Object.assign(new PassThrough(), { writeHead: () => undefined }) as unknown as ServerResponse;
+    s.streams.open({ req: { headers: s.an.headers, socket: { setKeepAlive: () => undefined } } as unknown as IncomingMessage, res, projectId: s.projectId, deviceId, after: s.seq() });
+    return res;
+  };
+  const opened = Array.from({ length: STREAM_LIMITS.station }, (_, n) => open(`máy ${n}`));
+  expect(() => open('máy mới')).toThrow('too_many_attempts');
+  opened[0]?.destroy();
+  await expect.poll(() => {
+    try {
+      return open('máy mới') !== undefined;
+    } catch {
+      return false;
+    }
+  }).toBe(true);
+});
 
 it('thay đổi do dòng lệnh ghi → tới app ở nhịp kế tiếp', async () => {
   const s = await board();

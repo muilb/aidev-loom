@@ -21,6 +21,7 @@ export const TEXT = {
   problems: {
     exists: 'Thư mục này đã có trạm. Chạy "start" để mở trạm đó.',
     not_empty: 'Thư mục này đang có file khác. Hãy chọn một thư mục trống.',
+    dir_exists: 'Thư mục này đã có sẵn. Hãy chọn một thư mục chưa có, trạm sẽ tự tạo.',
     missing: 'Thư mục này chưa có trạm. Chạy "init" trước.',
     config_invalid: 'Cấu hình không hợp lệ: cần tên trạm một dòng, địa chỉ IP (không phải tên máy) và cổng.',
     cert_invalid: 'Không đọc được chứng chỉ của trạm. Chạy "cert renew" để tạo lại, rồi từng người xác nhận dấu mới.',

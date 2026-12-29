@@ -48,13 +48,13 @@ export function stationRoutes(db: Db, streams: ChangeStreams, clock: () => numbe
       found(readCard(db, id));
       sendJson(res, readCardLog(db, id));
     }),
-    authed('GET', pathPattern((id) => STATION_PATHS.changes(id, '', 0).split('?', 1)[0] ?? ''), ({ req, res, url }, _ctx, projectId) => {
+    authed('GET', pathPattern((id) => STATION_PATHS.changes(id, '', 0).split('?', 1)[0] ?? ''), ({ req, res, url }, { author }, projectId) => {
       const after = Number(url.searchParams.get('after') ?? '');
       if (!projectExists(db, projectId)) throw new HttpRefusal('not_found');
       if (!Number.isSafeInteger(after) || after < 0) throw new HttpRefusal('invalid_input');
       // Số lớn hơn số cuối của trạm cũng là dữ liệu của đợt khác.
       if (url.searchParams.get('epoch') !== readEpoch(db) || after > lastSeq(db, projectId)) throw new HttpRefusal('epoch_changed');
-      streams.open({ req, res, projectId, after });
+      streams.open({ req, res, projectId, deviceId: author.deviceId, after });
     }),
     thenPush(authed('POST', STATION_PATHS.commands, async ({ req, res }, ctx) => {
       const body = await readJson(req);
