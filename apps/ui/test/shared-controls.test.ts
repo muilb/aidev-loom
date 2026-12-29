@@ -11,14 +11,11 @@ const DIRS = '{components/approval,screens/projects,screens/settings}';
 /** Lớp hợp lệ: kiểu chung, hoặc nút cố ý trông như liên kết / mục danh sách / nhãn. */
 const STYLED = /\b(sh-btn|sh-input|sh-nav-item|ap-link|pj-item-main|pj-badge)\b/;
 const NATIVE = new Set(['checkbox', 'radio', 'hidden']);
-/** Hộp thoại đổi ở T-12-59, ô số ở T-12-60, guard ở T-16-56 phần 2: xong phần nào thì bỏ tên đó. */
-const LATER = /(EditRoleLabelDialog|RemoveRoleDialog|DataCleanupDialog|SecurityConfirm|NumberField|GuardForm|GuardSection|GuardTester)\.tsx$/;
 
 function unstyled(file: string): string[] {
   const source = ts.createSourceFile(file, readFileSync(resolve(SRC, file), 'utf8'), ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
   const found: string[] = [];
   const visit = (node: ts.Node): void => {
-    if (ts.isJsxElement(node) && /Dialog\.Content$/.test(node.openingElement.tagName.getText())) return;
     if (ts.isJsxOpeningElement(node) || ts.isJsxSelfClosingElement(node)) {
       const attr = (name: string) => node.attributes.properties.find((p) => ts.isJsxAttribute(p) && p.name.getText() === name)?.getText() ?? '';
       // Ô trong `DialogField` nhận lớp chung qua `{...control}`.
@@ -36,7 +33,7 @@ function unstyled(file: string): string[] {
 }
 
 describe('T-16-56: nút và ô nhập dùng kiểu chung', () => {
-  const files = globSync(`${DIRS}/**/*.tsx`, { cwd: SRC }).filter((f) => !f.includes('.test.') && !LATER.test(f));
+  const files = globSync(`${DIRS}/**/*.tsx`, { cwd: SRC }).filter((f) => !f.includes('.test.'));
 
   it('có file để kiểm ở cả ba nơi', () => {
     for (const dir of ['approval', 'projects', 'settings']) expect(files.some((f) => f.includes(dir))).toBe(true);

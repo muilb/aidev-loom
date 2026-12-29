@@ -243,6 +243,22 @@ importers:
         specifier: 0.28.2
         version: 0.28.2
 
+  apps/station:
+    dependencies:
+      '@aidev/adapter-store':
+        specifier: workspace:*
+        version: link:../../packages/adapters/store
+      '@aidev/contracts':
+        specifier: workspace:*
+        version: link:../../packages/contracts
+    devDependencies:
+      '@aidev/engine-host':
+        specifier: workspace:*
+        version: link:../../packages/engine-host
+      '@aidev/provider-fake':
+        specifier: workspace:*
+        version: link:../../packages/providers/provider-fake
+
   apps/ui:
     dependencies:
       '@aidev/contracts':
@@ -385,6 +401,9 @@ importers:
       '@aidev/service-audit':
         specifier: workspace:*
         version: link:../services/audit
+      '@aidev/service-board':
+        specifier: workspace:*
+        version: link:../services/board
       '@aidev/service-config':
         specifier: workspace:*
         version: link:../services/config
@@ -537,6 +556,15 @@ importers:
       '@aidev/service-views':
         specifier: workspace:*
         version: link:../views
+
+  packages/services/board:
+    dependencies:
+      '@aidev/contracts':
+        specifier: workspace:*
+        version: link:../../contracts
+      '@aidev/kernel':
+        specifier: workspace:*
+        version: link:../../kernel
 
   packages/services/config:
     dependencies:

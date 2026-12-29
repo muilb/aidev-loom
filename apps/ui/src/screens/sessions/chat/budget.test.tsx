@@ -57,7 +57,7 @@ describe('Chat chạm trần budget (F04 R9)', () => {
     const { engine } = setup();
     const box = within(await prompt());
     const tokens = box.getByRole('textbox', { name: 'Token tối đa' });
-    await waitFor(() => expect((tokens as HTMLInputElement).value).toBe('600000'));
+    await waitFor(() => expect((tokens as HTMLInputElement).value).toBe('600.000'));
     await user.clear(tokens);
     await user.type(tokens, '1500000');
     expect(tokens.getAttribute('aria-invalid')).toBe('true');
@@ -77,7 +77,7 @@ describe('Chat chạm trần budget (F04 R9)', () => {
     const { engine } = setup({ ...EXCEEDED, budget: { tokens: 2_000_000, turns: 200, minutes: null } }, { tokens: 5_000_000, turns: 200, minutes: 240 });
     const box = within(await prompt());
     const tokens = box.getByRole('textbox', { name: 'Token tối đa' });
-    await waitFor(() => expect((tokens as HTMLInputElement).value).toBe('4000000'));
+    await waitFor(() => expect((tokens as HTMLInputElement).value).toBe('4.000.000'));
     await user.clear(tokens);
     await user.type(tokens, '5000001');
     expect(box.getByText('Vượt trần 5.000.000.')).toBeTruthy();
