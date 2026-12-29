@@ -58,6 +58,8 @@ describe('groupDigits, ungroupDigits', () => {
     ['vi', '２．０００', '2000'],
     ['vi', '007', '007'],
     ['ja', '１．５', '１．５'],
+    ['vi', '①', '①'],
+    ['vi', '2²', '2²'],
   ])('%s: "%s" → "%s"; số toàn cỡ nhận như số thường, dạng sai giữ nguyên văn', (language, text, raw) => expect(ungroupDigits(text, language)).toBe(raw));
 
   it('có 0 ở đầu thì hiện đúng thứ form giữ', () => expect(groupDigits('007', 'vi')).toBe('007'));
