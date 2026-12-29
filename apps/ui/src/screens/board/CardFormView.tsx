@@ -1,5 +1,5 @@
 // Form tạo và sửa thẻ (F17 R5, R28; T-17-20). Ô mà nơi khác vừa đổi cùng lúc thì hiện bản mới cạnh chữ đang viết; chọn xong mới lưu.
-import { CARD_LIMITS, CARD_TOKENS, MAX_REQUEST_CHARS, type BoardSnapshot, type Card } from '@aidev/contracts';
+import { CARD_LIMITS, CARD_TOKENS, MAX_REQUEST_CHARS, STATION_LIMITS, type BoardSnapshot, type Card } from '@aidev/contracts';
 import { useQuery } from '@tanstack/react-query';
 import { useId, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -97,7 +97,7 @@ export function CardFormView({ projectId, card, code, board, readOnly, onSaved }
   const state = f.clash.length > 0
     ? t('form.pick')
     : reason
-      ? reason.reason === 'card_changed' ? t('form.changed') : t('form.failed', { code: reason.reason ?? reason.code })
+      ? reason.reason === 'card_changed' ? t('form.changed') : reason.reason === 'limit_reached' ? t('form.limit', { max: number.format(STATION_LIMITS.cards) }) : t('form.failed', { code: reason.reason ?? reason.code })
       : readOnly ? t('form.offline') : undefined;
   return (
     <form

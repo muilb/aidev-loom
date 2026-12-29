@@ -113,7 +113,8 @@
     "changed": "Thẻ vừa được sửa ở nơi khác. Mục bạn chưa sửa đã lấy bản mới; xem lại rồi lưu.",
     "failed": "Không lưu được ({{code}}). Chữ đã nhập vẫn còn.",
     "offline": "Đang mất kết nối, chưa lưu được.",
-    "length": "{{used}} / {{max}} ký tự, tính chung yêu cầu, điều kiện xong và lý do cần sửa"
+    "length": "{{used}} / {{max}} ký tự, tính chung yêu cầu, điều kiện xong và lý do cần sửa",
+    "limit": "Project này trên trạm đã đủ {{max}} thẻ nên không tạo thêm được. Nội dung bạn viết vẫn còn."
   },
   "sprint": {
     "open": "Mở sprint…",
@@ -162,6 +163,7 @@
     "claim_expired": "Máy này không còn giữ thẻ. Xem lại thẻ rồi bắt đầu lại nếu cần.",
     "transition_not_allowed": "Trạm không cho chuyển thẻ này. Thẻ có thể vừa đổi ở nơi khác.",
     "station_offline": "Đang mất kết nối tới trạm, chưa gửi được.",
+    "not_implemented": "Bản app này chưa có chức năng này.",
     "other": "Không thực hiện được ({{code}})."
   },
   "action": {
@@ -344,7 +346,9 @@
     "not_joined": "Máy này chưa nối trạm.",
     "project_exists": "Trạm đã có project dùng mã này. Hãy chọn mã khác.",
     "key_storage_unavailable": "Máy này không cất được khoá một cách an toàn nên không nối trạm được.",
-    "other": "Không thực hiện được (mã {{code}})."
+    "other": "Không thực hiện được (mã {{code}}).",
+    "limit_reached": "Trạm đã đủ số project nên không tạo thêm được. Hãy ghép với một project có sẵn.",
+    "not_implemented": "Bản app này chưa có phần nối trạm. Bảng việc dùng được từ bản có phần đó."
   },
   "machine": {
     "title": "Máy này nhận việc",

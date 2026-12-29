@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 // Form tạo và sửa thẻ (F17 R5, R28; T-17-20), trong app thật với engine giả.
-import { cardAgentRequest } from '@aidev/contracts';
+import { ApiFailure, apiError, cardAgentRequest } from '@aidev/contracts';
 import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { defaultFakeBoard, FAKE_MEMBERS, fakeCard, fakeId } from '../src/screens/board/fake-data.ts';
@@ -92,5 +92,20 @@ describe('form thẻ', () => {
     expect(field('担当者').disabled).toBe(true);
     await user.click(button('Đổi màu nút'));
     expect(screen.queryByRole('button', { name: '編集' })).toBeNull();
+  });
+
+  it.each([
+    ['vi', '+ Thêm việc', 'Tiêu đề', 'Lưu', /đã đủ 5\.000 thẻ/],
+    ['ja', '+ タスクを追加', 'タイトル', '保存', /上限の 5,000 件/],
+  ] as const)('(%s) project đã đủ số thẻ → nói rõ trần, chữ đã viết còn nguyên', async (lng, add, title, save, message) => {
+    const { engine, user } = await openBoard({ lng });
+    engine.handle('board.card.save', () => {
+      throw new ApiFailure(apiError('conflict', 'fake', { reason: 'limit_reached' }));
+    });
+    await user.click(button(add));
+    await user.type(field(title), 'Thẻ mới');
+    await user.click(button(save));
+    expect(await screen.findByText(message)).toBeTruthy();
+    expect(field(title).value).toBe('Thẻ mới');
   });
 });

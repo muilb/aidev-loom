@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 // Khung màn Bảng việc (F17 §5; T-17-18) trong app thật với engine giả.
-import type { BoardStatus } from '@aidev/contracts';
+import { ApiFailure, apiError, type BoardStatus } from '@aidev/contracts';
 import { act, cleanup, screen, within } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
@@ -77,5 +77,16 @@ describe('màn Bảng việc', () => {
   it('mất kết nối và chưa có bản sao nào → nói rõ, không bảo là chưa ghép', async () => {
     await open({ status: { connection: 'offline' }, projectId: API });
     expect(await screen.findByText(/Chưa tải được bảng lần nào/, undefined, SLOW)).toBeTruthy();
+  });
+
+  it('engine chưa có phần bảng việc → nói rõ bản này chưa có, không hiện mã lỗi', async () => {
+    const engine = createDevEngine();
+    engine.handle('board.status', () => {
+      throw new ApiFailure(apiError('unsupported', 'fake', { reason: 'not_implemented' }));
+    });
+    await renderShellApp('vi', { engine });
+    await userEvent.setup().keyboard('{Control>}6{/Control}');
+    expect((await screen.findByRole('alert', undefined, SLOW)).textContent).toMatch(/Bản app này chưa có phần nối trạm/);
+    expect(engine.calls.some((c) => c.name === 'board.get')).toBe(false);
   });
 });

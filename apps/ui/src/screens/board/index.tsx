@@ -26,9 +26,11 @@ import './board.css';
 
 function LoadError({ error }: { error: unknown }) {
   const { t } = useTranslation('f17');
+  const { code, reason } = toApiError(error);
   return (
     <p className="sh-error-line" role="alert">
-      {t('main.loadError', { code: toApiError(error).code })}
+      {/* Màn vào app trước phần engine: nói rõ, không để người dùng tưởng là hỏng. */}
+      {reason === 'not_implemented' ? t('error.not_implemented') : t('main.loadError', { code })}
     </p>
   );
 }

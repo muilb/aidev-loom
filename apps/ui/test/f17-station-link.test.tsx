@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 // Ô ghép project với trạm ở Projects › Tổng quan (F17 R3, F12 R23; T-17-22).
-import type { BoardStatus, StationProject } from '@aidev/contracts';
+import { ApiFailure, apiError, type BoardStatus, type StationProject } from '@aidev/contracts';
 import { cleanup, screen, waitFor, within } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
@@ -107,5 +107,18 @@ describe('Tổng quan: ghép project với trạm', () => {
     await user.click(await card.findByRole('button', { name: 'Mở Settings › Trạm' }, SLOW));
     expect(await screen.findByRole('heading', { level: 1, name: 'Trạm' }, SLOW)).toBeTruthy();
     expect(engine.calls.some((c) => c.name === 'board.projects')).toBe(false);
+  });
+
+  it.each([
+    ['limit_reached', /Trạm đã đủ số project/],
+    ['not_implemented', /Bản app này chưa có phần nối trạm/],
+  ])('trạm hay engine từ chối vì %s → có câu riêng, không hiện mã lỗi', async (reason, message) => {
+    const { engine, card, user } = await open();
+    engine.handle('board.linkProject', () => {
+      throw new ApiFailure(apiError(reason === 'limit_reached' ? 'conflict' : 'unsupported', 'fake', { reason }));
+    });
+    await user.selectOptions(await card.findByLabelText('Project trên trạm', undefined, SLOW), 'new');
+    await user.type(card.getByLabelText('Mã project'), '{Enter}');
+    expect((await card.findByRole('alert')).textContent).toMatch(message);
   });
 });
