@@ -157,8 +157,8 @@ Chi tiết:
 
 ### 5.2 Bảng dữ liệu
 
-- **`aidev.db`, migration 008** (T-17-04): `board_link(session_id PK, project_id, card_id, claim_token, attempt, created_at)`,
-  `board_accept(card_id PK, project_id, content_hash, workflow_source, workflow_hash, mode, accepted_at)`,
+- **`aidev.db`, migration 008** (T-17-04): `board_link(claim_token PK, session_id UNIQUE NULL, project_id, card_id, attempt, created_at, closed_at)`: việc tự làm không có session (R19); `closed_at` NULL = còn giữ, mỗi thẻ tối đa một dòng còn giữ,
+  `board_accept(card_id PK, project_id, content_hash, workflow_source, workflow_hash, mode, accepted_at)` với `mode` là `normal` hoặc `from_base` (đã đồng ý làm lại từ branch base, R23b),
   `board_outbox(seq PK tự tăng, command_id UNIQUE, card_id, body_json, created_at, tries, last_error)`,
   `board_cache(project_id PK, epoch, last_seq, board_json, fetched_at)`. Không có bản lưu nào của khoá máy.
 - **DB của trạm** (T-17-08): bảng ở F17 §6, thêm `applied_commands` (khoá là máy + `commandId`, chống làm hai lần, giữ 30 ngày) và `meta` (phiên bản, mã đợt dữ liệu).

@@ -4,12 +4,13 @@ import { redactSecrets } from '@aidev/contracts';
 import { MessageChannelMain, utilityProcess } from 'electron';
 import { engineEnv } from './engine-env.ts';
 import { type EngineInitOptions, engineInit } from './engine-init.ts';
-import { type EngineLink, linkEngine } from './engine-link.ts';
+import { type EngineLink, type LinkOptions, linkEngine } from './engine-link.ts';
 import type { Log } from './log.ts';
 
 export interface StartEngineOptions extends EngineInitOptions {
   entry: string;
   log: Log;
+  saveStationKey: LinkOptions['saveStationKey'];
 }
 
 export function startEngine(opts: StartEngineOptions): EngineLink {
@@ -21,7 +22,7 @@ export function startEngine(opts: StartEngineOptions): EngineLink {
   });
   try {
     const { port1, port2 } = new MessageChannelMain();
-    const link = linkEngine(child, port1, opts.log);
+    const link = linkEngine(child, port1, opts.log, { saveStationKey: opts.saveStationKey });
     const text = (b: Buffer): string => redactSecrets(b.toString('utf8').trimEnd()).slice(0, 4000);
     child.stdout?.on('data', (b: Buffer) => opts.log('engine:stdout', { text: text(b) }));
     child.stderr?.on('data', (b: Buffer) => opts.log('engine:stderr', { text: text(b) }));
