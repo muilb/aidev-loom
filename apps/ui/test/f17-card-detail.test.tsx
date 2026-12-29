@@ -58,7 +58,7 @@ describe('chi tiết thẻ', () => {
     );
     const { user } = await openBoard({ board });
     await user.click(screen.getByRole('button', { name: 'Thẻ sửa' }));
-    for (const text of ['Test trượt', 'Thiếu test', 'Sprint 3', 'PC-AN · implement · đang chờ duyệt']) expect(within(panel()).getByText(text)).toBeTruthy();
+    for (const text of ['Test trượt', 'Thiếu test', 'Sprint 3', 'PC-AN · đang ở bước implement · đang chờ duyệt']) expect(within(panel()).getByText(text)).toBeTruthy();
     const opened: string[] = [];
     vi.stubGlobal('aidev', { shell: { openExternal: async (url: string) => (opened.push(url), { ok: true }) } });
     await user.click(within(panel()).getByRole('link', { name: prUrl }));

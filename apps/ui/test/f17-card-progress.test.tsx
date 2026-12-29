@@ -32,7 +32,7 @@ async function openCard(over: Partial<Card>, claim: ClaimView | null = null, loc
 describe('tiến độ trên thẻ', () => {
   it('hiện máy, bước, chờ duyệt, nhánh, kết quả check; session ở máy này thì mở được', async () => {
     const { user } = await openCard({}, fakeClaim({ step: 'implement', waitingApproval: true, branch: 'aidev/ws-30', checks: 'failed' }), { sessionId: SESSION });
-    expect(panel().getByText('PC-AN · implement · đang chờ duyệt')).toBeTruthy();
+    expect(panel().getByText('PC-AN · đang ở bước implement · đang chờ duyệt')).toBeTruthy();
     expect(panel().getByText('aidev/ws-30')).toBeTruthy();
     expect(panel().getByText('Check trượt')).toBeTruthy();
     await user.click(await panel().findByRole('button', { name: 'Mở session' }));
@@ -41,7 +41,7 @@ describe('tiến độ trên thẻ', () => {
 
   it('session ở máy khác → không có nút "Mở session"', async () => {
     await openCard({}, fakeClaim({ step: 'implement' }));
-    expect(panel().getByText('PC-AN · implement')).toBeTruthy();
+    expect(panel().getByText('PC-AN · đang ở bước implement')).toBeTruthy();
     expect(panel().queryByRole('button', { name: 'Mở session' })).toBeNull();
   });
 

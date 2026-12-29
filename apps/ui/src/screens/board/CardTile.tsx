@@ -28,9 +28,11 @@ export function CardTile({ row: { card, claim }, code, assignee, reviewer, local
   const blockedText = useBlockedText();
   const accept = card.state === 'ready' && card.mode === 'agent' ? local?.accept : undefined;
   const facts = [
-    card.size === 'L' ? `L · ${t('card.split')}` : card.size,
-    assignee === null ? t('card.noAssignee') : visibleName(assignee) + (accept === 'accepted' ? ` ${t('card.accepted')}` : ''),
-    claim?.step && visibleName(claim.step),
+    card.size && t('card.size', { size: card.size }),
+    card.size === 'L' && t('card.split'),
+    assignee === null ? t('card.noAssignee') : t('card.assignee', { name: visibleName(assignee) }),
+    accept === 'accepted' && t('card.accepted'),
+    claim?.step && t('card.step', { step: visibleName(claim.step) }),
     claim?.waitingApproval && t('card.waitingApproval'),
     card.prUrl !== null && 'PR',
     reviewer !== null && t('card.waitingReviewer', { name: visibleName(reviewer) }),

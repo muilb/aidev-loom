@@ -39,7 +39,10 @@
     "lost": "Mất liên lạc",
     "noAssignee": "Chưa có người phụ trách",
     "empty": "Không có việc",
-    "waitingReviewer": "chờ {{name}}",
+    "waitingReviewer": "chờ {{name}} review",
+    "size": "Cỡ {{size}}",
+    "assignee": "phụ trách: {{name}}",
+    "step": "đang ở bước {{step}}",
     "sessionCancelled": "session đã bị huỷ"
   },
   "move": {
@@ -81,7 +84,8 @@
     "mode": "Cách làm",
     "workflow": "Workflow",
     "assigneeId": "Người phụ trách",
-    "replacedPr": "Thay cho PR"
+    "replacedPr": "Thay cho PR",
+    "reviewer": "Chờ review từ"
   },
   "mode": {
     "agent": "Agent làm",

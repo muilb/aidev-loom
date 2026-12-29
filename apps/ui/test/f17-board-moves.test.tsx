@@ -35,10 +35,12 @@ const status = async (text: string) => waitFor(() => expect(screen.getAllByRole(
 
 describe('chuyển thẻ', () => {
   it('thẻ hiện số việc, cỡ, người phụ trách, tiến độ; ký tự đảo hướng trong tiêu đề hiện ra', async () => {
-    const { column } = await open();
+    const { column, user } = await open();
     expect(column('Backlog').textContent).toContain('L · cần tách · Chưa có người phụ trách');
     expect(column('Backlog').textContent).toContain('Sửa⟨U+202E⟩chân trang');
-    expect(column('Chờ review').textContent).toContain('S · Bình · PR · chờ An');
+    expect(column('Chờ review').textContent).toContain('Cỡ S · phụ trách: Bình · PR · chờ An review');
+    await user.click(within(column('Chờ review')).getByRole('button', { name: /^Sửa đăng nhập/ }));
+    expect(within(screen.getByRole('complementary', { name: /^WS-9/ })).getByText('Chờ review từ').nextSibling?.textContent).toBe('An');
     expect(screen.getByText('Sprint 3 · tới 15/1')).toBeTruthy();
   });
 

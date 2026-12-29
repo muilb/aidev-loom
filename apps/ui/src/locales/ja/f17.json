@@ -40,6 +40,9 @@
     "noAssignee": "担当者なし",
     "empty": "タスクはありません",
     "waitingReviewer": "{{name}} のレビュー待ち",
+    "size": "サイズ {{size}}",
+    "assignee": "担当：{{name}}",
+    "step": "「{{step}}」ステップを実行中",
     "sessionCancelled": "セッションがキャンセルされました"
   },
   "move": {
@@ -81,7 +84,8 @@
     "mode": "進め方",
     "workflow": "ワークフロー",
     "assigneeId": "担当者",
-    "replacedPr": "置き換えた PR"
+    "replacedPr": "置き換えた PR",
+    "reviewer": "レビュー待ち"
   },
   "mode": {
     "agent": "エージェントが実行",

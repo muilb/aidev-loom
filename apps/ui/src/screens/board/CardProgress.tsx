@@ -15,7 +15,7 @@ export function CardProgress({ row: { card, claim }, board, local }: { row: Boar
   const sessionId = local?.sessionId ?? null;
   if (!claim && !card.blocked && !stale && sessionId === null) return null;
   const device = claim && board.members.find((m) => m.id === claim.memberId)?.devices.find((d) => d.id === claim.deviceId);
-  const now = claim && [device && visibleName(device.name), claim.step && visibleName(claim.step), claim.waitingApproval && t('card.waitingApproval'), claim.lost && t('card.lost')].filter(Boolean);
+  const now = claim && [device && visibleName(device.name), claim.step && t('card.step', { step: visibleName(claim.step) }), claim.waitingApproval && t('card.waitingApproval'), claim.lost && t('card.lost')].filter(Boolean);
   return (
     <section>
       <h3>{t('detail.progress')}</h3>

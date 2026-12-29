@@ -4,6 +4,7 @@ import { readyGaps, type BoardSnapshot, type Card } from '@aidev/contracts';
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { visibleCode, visibleName } from '../sessions/common/visibleText.ts';
+import { soleReviewer } from './model.ts';
 import { PrLink } from './PrLink.tsx';
 import { useGapsText } from './useGapsText.ts';
 
@@ -22,8 +23,10 @@ export function CardDetail({ card, code, board }: { card: Card; code: string; bo
   const none = <p className="sh-hint">{t('detail.none')}</p>;
   const name = (list: readonly { id: string; name: string }[], id: string | null) => visibleName(list.find((x) => x.id === id)?.name ?? t('detail.none'));
   const gaps = card.state === 'backlog' ? readyGaps(card, board.sprints.some((s) => s.state === 'open')) : [];
+  const reviewer = soleReviewer(card, board.members);
   const facts: [string, ReactNode][] = [
     [t('field.assigneeId'), name(board.members, card.assigneeId)],
+    ...(reviewer === null ? [] : [[t('field.reviewer'), visibleName(reviewer)] as [string, ReactNode]]),
     [t('field.size'), card.size ?? t('detail.none')],
     [t('field.mode'), t(`mode.${card.mode}`)],
     ...(card.mode === 'agent' ? [[t('field.workflow'), <code key="w">{card.workflow}</code>] as [string, ReactNode]] : []),
