@@ -231,9 +231,10 @@ describe('T-16-02 — installBridge', () => {
     const pickFolder = vi.fn().mockResolvedValue('D:\\thư mục có dấu');
     const log = vi.fn();
     const openSession = vi.fn((id: unknown) => typeof id === 'string');
+    const projectDrafts = vi.fn((_id: unknown, sender: number) => sender);
     const audit = { state: () => ({ status: 'ok' as const, keyCount: 1 }), rotateKey: vi.fn(), resetKey: vi.fn() };
-    const hub = installBridge({ ipcMain: ipc.ipcMain as never, engine: { call, subscribe: f.engine.subscribe, state }, pickFolder, audit, openSession, openProject: () => true, projectDrafts: () => 0, onCommand: () => undefined, focusMain: () => true, shell: { openExternal: vi.fn(), openSessionFolder: vi.fn() }, connection: readyConnection, broadcast: () => undefined, log });
-    return { ipc, f, call, pickFolder, openSession, log, hub };
+    const hub = installBridge({ ipcMain: ipc.ipcMain as never, engine: { call, subscribe: f.engine.subscribe, state }, pickFolder, audit, openSession, openProject: () => true, projectDrafts, onCommand: () => undefined, focusMain: () => true, shell: { openExternal: vi.fn(), openSessionFolder: vi.fn() }, connection: readyConnection, broadcast: () => undefined, log });
+    return { ipc, f, call, pickFolder, openSession, projectDrafts, log, hub };
   }
 
   it('NFR-03: hai cửa sổ subscribe cùng topic qua IPC → một subscribe tới engine; push tới đúng cửa sổ', () => {
@@ -254,6 +255,15 @@ describe('T-16-02 — installBridge', () => {
     expect(w2.sent).toHaveLength(1);
     w2.fire('destroyed');
     expect(f.log).toEqual([`+${A}`, `-${A}`]);
+  });
+
+  it('T-12-57: hỏi bản nháp của project → main biết cửa sổ nào hỏi; sender lạ → từ chối, không hỏi', async () => {
+    const { ipc, projectDrafts, log } = setup();
+    const ask = ipc.handlers.get(IPC.projectDrafts);
+    expect(await ask?.(ipc.evt(ipc.sender(7)), A)).toEqual({ ok: true, output: 7 });
+    expect(await ask?.(ipc.evt(ipc.sender(8), 'https://evil.example/'), A)).toMatchObject({ ok: false, error: { code: 'unsupported' } });
+    expect(projectDrafts.mock.calls).toEqual([[A, 7]]);
+    expect(log).toHaveBeenCalledWith('bridge:untrusted-sender', { channel: IPC.projectDrafts });
   });
 
   it('T-16-35: tải lại trang → trang mới nhận lại approvals hiện tại; engine đã dừng thì không', () => {

@@ -30,7 +30,7 @@ it('AC-17-24: cùng địa chỉ repo → chỉ gợi ý, chưa ghép và chưa 
   expect(await t.list()).toMatchObject({ linkedId: ID, suggestedId: null });
   expect(t.env.events.at(-1)?.payload).toEqual({ change: 'project_linked', projectId: LOCAL, stationProjectId: ID });
   expect(t.cached()).toEqual([OTHER]);
-  expect(t.env.published.at(-1)).toEqual({ topic: 'board', events: [{ type: 'changed', projectId: LOCAL }] });
+  expect(t.env.published.at(-1)).toEqual({ topic: 'board', events: [{ type: 'changed', projectId: LOCAL, cardId: null }] });
 });
 
 it('hai project cùng địa chỉ → không đoán; mã đã ghép không có trên trạm → coi như chưa ghép; ghép mã lạ bị từ chối', async () => {
