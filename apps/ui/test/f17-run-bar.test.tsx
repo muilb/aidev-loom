@@ -49,12 +49,23 @@ describe('thanh nút chạy', () => {
     expect([sent('board.pause'), sent('board.resume')]).toEqual([[{}], [{}]]);
   });
 
+  it('AC-17-38: câu hỏi "Dừng hết" nói số session được giữ, đổi theo trạng thái mới; không có thì nói không có', async () => {
+    const { user, fake } = await openBoard();
+    act(() => fake.setStatus({ waitingSessions: 3 }));
+    await user.click(button('Dừng hết'));
+    const box = within(screen.getByRole('dialog'));
+    expect(await box.findByText(/^3 session từ thẻ đang chờ bạn duyệt, chờ bạn nhập hoặc chờ session con/)).toBeTruthy();
+    act(() => fake.setStatus({ waitingSessions: 0 }));
+    expect(await box.findByText(/không có session nào từ thẻ đang chờ/)).toBeTruthy();
+    expect(box.getByText('Session không từ thẻ cũng giữ nguyên.')).toBeTruthy();
+  });
+
   it('AC-17-09: Dừng hết hỏi trước, nói rõ phần giữ nguyên; xong thì báo số session và máy tạm dừng', async () => {
     const { user, engine, fake, sent } = await openBoard();
     engine.handle('board.stopAll', (() => ({ ...fake.handlers['board.stopAll'](), cancelled: 2 })) as never);
     await user.click(button('Dừng hết'));
     const box = screen.getByRole('dialog');
-    expect(within(box).getByText(/đang chờ duyệt và session không từ thẻ giữ nguyên/)).toBeTruthy();
+    expect(within(box).getByText(/đang chờ session con và session không từ thẻ giữ nguyên/)).toBeTruthy();
     await user.click(button('Để chạy tiếp', box));
     expect(sent('board.stopAll')).toEqual([]);
     await user.click(button('Dừng hết'));
