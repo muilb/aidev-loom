@@ -63,6 +63,9 @@ hệ điều hành chọn, chỉ nghe ở 127.0.0.1, dữ liệu trong thư mụ
 Một ca đi hết đường của người dùng: `Ctrl+6` khi chưa nối, đọc và xác nhận dấu, mã mời, ghép project, mở sprint, thêm và nhận thẻ, mở lại
 app, "Bắt đầu", duyệt, "Chờ review" kèm link PR.
 
+Các bước dùng chung (nối trạm, ghép project, mở sprint, thêm và nhận thẻ) ở `board-app.ts`. Ảnh chuẩn của màn Bảng việc và Settings › Trạm ở
+`team-board-shots.e2e.ts`: VI và JA, cửa sổ 1280×800 và 1920×1080.
+
 ## Ảnh chụp 6 màn VI/JA — AC-16-10 (`phase1-exit.e2e.ts`, T-16-14)
 
 6 màn Phase 1 (F16 §3, R2): Sessions · Workflows · Projects · Memory · Audit · Settings, mỗi màn ở VI và JA,

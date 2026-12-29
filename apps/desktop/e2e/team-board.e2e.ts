@@ -39,7 +39,7 @@ test('AC-17-20, AC-17-34, AC-17-35: nối trạm bằng mã mời, mở lại ap
       await joinStation(win, station, 'An', 'May-E2E');
     });
 
-    // Mức 0: máy không tự lấy thẻ, chỉ chạy khi người dùng bấm (mức 1 ở `team-board-auto.e2e.ts`).
+    // Mức 0: máy không tự lấy thẻ, chỉ chạy khi người dùng bấm.
     await test.step('AC-17-34: lưu giá trị của máy này', async () => {
       await win.getByRole('radio', { name: 'Chỉ chạy khi tôi bấm "Bắt đầu"' }).check();
       await win.getByLabel('Số việc cùng lúc').fill('2');
