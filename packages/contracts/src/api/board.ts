@@ -1,7 +1,7 @@
 // Lệnh, query và topic của bảng việc trong app (F17 §6, plan F17 §5.3, 02 §11). Chỉ màn hình gọi được (INV-10). `projectId` là
 // project trên máy này, không phải mã project trên trạm.
 import { z } from 'zod';
-import { CardDraftSchema, CardReasonSchema, CardSizeSchema, PrUrlSchema, SprintDraftSchema } from '../board/card.ts';
+import { CardDraftSchema, CardReasonSchema, CardSizeSchema, PrUrlInputSchema, SprintDraftSchema } from '../board/card.ts';
 import { CertFingerprintSchema, Sha256Schema, StationAddressSchema } from '../board/settings.ts';
 import { InviteCodeSchema } from '../board/station-api.ts';
 import {
@@ -146,7 +146,7 @@ export const boardCommands = {
   /** `sessionId: null` = việc tự làm (R19). */
   'board.card.start': endpoint(z.strictObject({ ...card, ...rev }), z.strictObject({ sessionId: IdSchema.nullable() })),
   'board.card.release': endpoint(z.strictObject({ ...card, ...rev, reason: CardReasonSchema }), OkOutputSchema),
-  'board.card.setPrLink': endpoint(z.strictObject({ ...card, prUrl: PrUrlSchema }), OkOutputSchema),
+  'board.card.setPrLink': endpoint(z.strictObject({ ...card, prUrl: PrUrlInputSchema }), OkOutputSchema),
   'board.card.review': endpoint(
     z.discriminatedUnion('verdict', [
       z.strictObject({ ...card, ...rev, verdict: z.literal('done'), ...confirmed }),
