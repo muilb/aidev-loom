@@ -43,6 +43,8 @@ export function setupWorkWindows(opts: WorkWindowSetupOptions): WorkWindowSetup 
     onLastClose: () => opts.controls().lifecycle.onMainWindowClose(),
     onRaised: () => opts.controls().dropTray(),
     drafts: (win) => drafts.of(win.webContents.id),
+    projectDrafts: (win, projectId) => drafts.ofProject(win.webContents.id, projectId),
+    idOf: (win) => win.webContents.id,
     confirmDiscard: (win) => opts.controls().confirmDiscard(win, drafts.of(win.webContents.id), 'close'),
     navigateChannel: IPC.navigate,
     onError,

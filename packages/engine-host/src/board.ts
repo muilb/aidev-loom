@@ -63,7 +63,7 @@ export function boardRegistrar({ key, dispatch, onEdited, onClose, onError }: Bo
       workflow: workflowPort(dispatch), sessions: sessionPort(dispatch, () => settings.get().budget.session.tokens),
       onError,
       projects: {
-        // `link` chờ hàm ghi của service-project (T-17-54).
+        link: (id, stationProjectId) => projects.linkStation(id, stationProjectId),
         get(id) {
           const p = projects.getActive(id);
           return p && { remote: p.meta.remote, linkedId: p.meta.settings.board?.stationProjectId ?? null };

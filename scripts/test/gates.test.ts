@@ -51,6 +51,7 @@ describe('size-check', () => {
     expect(PACKAGE_LOC_BUDGETS).toEqual({
       'packages/kernel': 9000,
       'packages/services/project': 1600,
+      'packages/services/project-cleanup': 300,
       'packages/services/views': 1400,
       'packages/services/agents': 1000,
       'packages/services/workflow-catalog': 1000,

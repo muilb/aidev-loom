@@ -9,7 +9,7 @@ const WATCHED = new Set(['session_state', 'step_started', 'step_finished']);
 /** Tiến độ của việc tự làm; cũng là tin hỏi trạm mã giữ còn hiệu lực không, vì trạm không ghi bình luận cho tin rỗng. */
 const NO_PROGRESS = { step: null, waitingApproval: false, branch: null, commit: null, checks: null, blocked: null };
 
-export function createTrack({ db, bus }: Pick<KernelServices, 'db' | 'bus'>, links: Links, outbox: Outbox, needsLink: (projectId: string) => void) {
+export function createTrack({ db, bus }: Pick<KernelServices, 'db' | 'bus'>, links: Links, outbox: Outbox, needsLink: (projectId: string, cardId: string) => void) {
   /** Mã giữ → tin đã xếp hàng gần nhất: nhiều event liền nhau thường không đổi gì trên thẻ. */
   const told = new Map<string, string>();
 
@@ -37,7 +37,7 @@ export function createTrack({ db, bus }: Pick<KernelServices, 'db' | 'bus'>, lin
     send({ cardId: link.cardId, claimToken: link.token }, r);
     for (const token of told.keys()) if (!links.ofToken(token)) told.delete(token);
     told.set(link.token, body);
-    if (r.name === 'card.progress' && r.needsPrLink) needsLink(link.projectId);
+    if (r.name === 'card.progress' && r.needsPrLink) needsLink(link.projectId, link.cardId);
   }
 
   function follow(sessionId: string): void {

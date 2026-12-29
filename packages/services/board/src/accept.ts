@@ -81,7 +81,7 @@ export function createAccept({ db, events, now }: BoardServices, deps: BoardDeps
       if (!flow) return [];
       const base = fromBase(card);
       const blocked = readyGaps(card, hasOpenSprint).length > 0 ? 'not_ready' : flow.blocked;
-      return [{ cardId: card.id, contentHash: contentHash(card), agentRequest: cardAgentRequest(card, { fromBase: base }), workflow: flow.version, fromBase: base, blocked }];
+      return [{ cardId: card.id, contentHash: contentHash(card), agentRequest: cardAgentRequest(card, { fromBase: base }), workflow: flow.version, fromBase: base, blocked, size: card.size, workflowId: card.workflow }];
     });
     return { cards: b?.cards ?? [], items };
   }

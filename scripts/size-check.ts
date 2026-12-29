@@ -21,6 +21,8 @@ export const UI_DIR = 'apps/ui';
 export const PACKAGE_LOC_BUDGETS: Readonly<Record<string, number>> = {
   'packages/kernel': 9000,
   'packages/services/project': 1600,
+  // Tách từ `service-project` (ADR-022).
+  'packages/services/project-cleanup': 300,
   'packages/services/views': 1400,
   'packages/services/agents': 1000,
   'packages/services/workflow-catalog': 1000,

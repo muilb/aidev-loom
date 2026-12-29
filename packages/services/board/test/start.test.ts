@@ -25,7 +25,7 @@ async function setup(over: Partial<Card> = {}, { accept = true, cap = 2_000_000,
     hasPlanApproval: vi.fn(() => Promise.resolve(plan)),
     create: vi.fn((input: NewSession) => (made.push(input), Promise.resolve(SESSION))),
   };
-  const e = engine({ address: s.address, cert: s.cert, joined: JOINED }, KEY, env, { get: () => ({ remote: null, linkedId: ID }) }, () => Promise.resolve(flow.now), [], sessions);
+  const e = engine({ address: s.address, cert: s.cert, joined: JOINED }, KEY, env, { get: () => ({ remote: null, linkedId: ID }), link: () => true }, () => Promise.resolve(flow.now), [], sessions);
   await e.until('online');
   const { items } = await env.call('board.acceptPreview', { projectId: LOCAL });
   await vi.waitFor(() => expect(s.streams).toHaveLength(1));
@@ -170,7 +170,7 @@ describe('app tắt hay mất mạng khi trạm vừa cấp mã giữ', () => {
   /** App mới, còn lại đúng các dòng đã ghi xuống đĩa. */
   const reopen = async (t: Awaited<ReturnType<typeof setup>>, before: (db: KernelEnv['db']) => void = () => undefined) => {
     t.stop();
-    const { env, until } = engine({ address: t.s.address, cert: t.s.cert, joined: JOINED }, KEY, kernelEnv(), { get: () => ({ remote: null, linkedId: ID }) });
+    const { env, until } = engine({ address: t.s.address, cert: t.s.cert, joined: JOINED }, KEY, kernelEnv(), { get: () => ({ remote: null, linkedId: ID }), link: () => true });
     for (const { token } of t.links() as { token: string }[]) env.db.prepare('INSERT INTO board_link VALUES (?, NULL, ?, ?, 1, ?, 1)').run(token, LOCAL, C.cardId, T_NOW);
     before(env.db);
     await until('online');
@@ -212,8 +212,11 @@ describe('app tắt hay mất mạng khi trạm vừa cấp mã giữ', () => {
     await vi.waitFor(() => expect(links()).toContainEqual({ token: T0, session: SESSION, open: 1 }));
     expect(audit()).toEqual([['board_card_claimed', 'system', { ...C, sessionId: SESSION }]]);
     expect(t.sent().filter(([name]) => name === 'card.release')).toEqual([]);
-    // Session đã nối lại thì thẻ được báo tiến độ ngay, không đợi session đổi lần nữa.
-    await vi.waitFor(() => expect(t.sent()).toContainEqual(['card.progress', expect.objectContaining({ cardId: C.cardId, claimToken: T0 })]));
+    // Session đã nối lại thì thẻ được báo tiến độ ngay, không đợi session đổi lần nữa; và chỉ một tin.
+    const progress = () => t.sent().filter(([name]) => name === 'card.progress');
+    await vi.waitFor(() => expect(progress()).toHaveLength(1));
+    await new Promise((ok) => setTimeout(ok, 200));
+    expect(progress()).toEqual([['card.progress', expect.objectContaining({ cardId: C.cardId, claimToken: T0 })]]);
   });
 
   it('nối lại trong lúc đang tạo session → không coi là dở dang', async () => {
