@@ -2,6 +2,8 @@
 import type { Card, ClaimView } from '@aidev/contracts';
 import { kernelEnv } from '@aidev/kernel/testing';
 import { expect, it, vi } from 'vitest';
+import type { BoardDeps, BoardServices } from '../src/ports.ts';
+import { createSelfWork } from '../src/self-work.ts';
 import { EPOCH, ID, JOINED, KEY, LOCAL, board, card, engine, station } from './setup.ts';
 
 const C = { projectId: LOCAL, cardId: card(1).card.id };
@@ -45,6 +47,15 @@ it('AC-17-26: Bắt đầu → giữ thẻ, không có session, nhắc dán link
   ]);
   expect((await t.local())?.needsPrLink).toBe(false);
   expect(await t.env.callError('board.card.setPrLink', { ...C, prUrl: 'https://github.com/a/b/pull/2' })).toMatchObject({ code: 'conflict', reason: 'claim_expired' });
+});
+
+it('máy tự bắt đầu thẻ thì đọc bảng theo cách của máy, không chiếm chỗ nghe của bảng người dùng đang mở', async () => {
+  const read = vi.fn(() => Promise.resolve(null));
+  const deps = { projects: { get: () => ({ linkedId: ID }) }, settings: { get: () => ({ joined: JOINED }) } } as unknown as BoardDeps;
+  const none = undefined as never;
+  const self = createSelfWork({} as BoardServices, deps, { links: none, mirror: { board: read } as never, send: none, claims: none, startAgent: none, track: none });
+  for (const by of ['system', 'user'] as const) await expect(self.start({ ...C, expectedRev: 3 }, by)).rejects.toMatchObject({ error: { reason: 'card_not_found' } });
+  expect(read.mock.calls).toEqual([[LOCAL, 'app'], [LOCAL, 'user']]);
 });
 
 it('trả lại bằng mã giữ → ghi audit, bắt đầu lại là lần 2; máy không giữ thì gửi số bản', async () => {

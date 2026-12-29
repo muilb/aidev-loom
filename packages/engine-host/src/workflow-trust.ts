@@ -1,7 +1,7 @@
 // Tin cậy workflow của project (F12 R2d, INV-21, INV-10; T-05-11): nối danh mục (`service-workflow-catalog`), git
 // (`adapters/git`) và tập đã tin cậy (`service-project`) cho `workflow.trustInfo`, `workflow.trust` và cổng tạo session.
 // Mọi thứ đọc ở một commit từ object git: không fetch, không đọc working tree.
-import { AIDEV_DIR, lastCommitOf, readPathsAt } from '@aidev/adapter-git';
+import { AIDEV_DIR, commitOf, lastCommitOf, readPathsAt } from '@aidev/adapter-git';
 import {
   ApiFailure, apiError, PREVIEW_NOTICE_LIMITS, TERMINAL_STATES, WORKFLOW_CHANGED, WORKFLOW_TRUST_LIMITS, WorkflowTrustPathSchema, WorkspacePinSchema,
   type ApiParsedInput, type Db, type WorkflowTrustInfo,
@@ -132,9 +132,15 @@ export function registerWorkflowTrustHandlers(router: KernelRouter, d: Omit<Work
     if (!row) throw new ApiFailure(apiError('not_found', 'Không có project', { reason: 'project_not_found' }));
     return row;
   };
+  /** Worktree bị xoá thì commit thường vẫn còn trong repo; mất cả commit thì `session.fork` cũng từ chối với mã này. */
+  const forkAt = async (projectId: string, root: string, forkFrom: string): Promise<string> => {
+    const sha = forkCommit(db, projectId, forkFrom);
+    if ((await commitOf(d.git.git, root, sha)) === null) throw new ApiFailure(apiError('validation_failed', 'Commit cuối của session nguồn không còn trong repo', { reason: 'base_unavailable' }));
+    return sha;
+  };
   const commitAt = async ({ projectId, base, forkFrom }: At): Promise<string> => {
     const row = active(projectId);
-    const sha = forkFrom !== undefined ? forkCommit(db, projectId, forkFrom)
+    const sha = forkFrom !== undefined ? await forkAt(projectId, row.path, forkFrom)
       : base !== undefined ? ((await previewBase(d.git.git, row, base))?.sha ?? null) : await source.configSha(projectId);
     if (sha === null) throw new ApiFailure(apiError('not_found', 'Không đọc được commit cấu hình của project (02 §3.9)', { reason: 'config_commit_not_found' }));
     return sha;

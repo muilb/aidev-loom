@@ -10,6 +10,7 @@ import { createMembership } from './join.ts';
 import { createHeld } from './held.ts';
 import { createLinks } from './links.ts';
 import { createMirror } from './mirror.ts';
+import { dropRemovedProjects } from './removed.ts';
 import { createOutbox } from './outbox.ts';
 import type { BoardDeps } from './ports.ts';
 import { createProjectLinks } from './projects.ts';
@@ -65,8 +66,9 @@ export function registerBoardHandlers(router: KernelRouter, deps: BoardDeps): ()
   const projects = createProjectLinks(services, deps, connection, send, cache);
   const mirror = createMirror(cache, deps, connection, { now: () => services.now(), changed: (id, cardId) => (publishChanged(id, cardId), held.doubtful(id).forEach(track.recheck)) });
   const accept = createAccept(services, deps, mirror);
-  const view = createBoardView(services, deps, mirror, connection, accept, track);
-  const self = createSelfWork(services, deps, links, mirror, send, claims, createStart(services, deps, { links, accept, outbox, claims, track }), track);
+  const view = createBoardView(services, deps, { mirror, connection, accept, track });
+  const startAgent = createStart(services, deps, { links, accept, outbox, claims, track });
+  const self = createSelfWork(services, deps, { links, mirror, send, claims, startAgent, track });
 
   router.handle('board.status', status);
   router.handle('board.probe', (input) => membership.probe(input));
@@ -95,13 +97,9 @@ export function registerBoardHandlers(router: KernelRouter, deps: BoardDeps): ()
 
   // Lần ngắt trước chưa xoá được tệp khoá ở main thì xoá nốt.
   if (deps.settings.get().joined === null && deps.key.current() !== null) void deps.key.clear();
+  const offRemoved = dropRemovedProjects(services, deps, cache, mirror);
   deps.settings.onEdited(() => connection.refresh());
   track.resume();
   connection.restart();
-  return () => {
-    track.stop();
-    outbox.close();
-    connection.close();
-    cache.flush();
-  };
+  return () => [offRemoved, mirror.stop, track.stop, outbox.close, connection.close, cache.flush].forEach((stop) => stop());
 }
