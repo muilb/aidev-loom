@@ -2,6 +2,7 @@
 // query `project.config` (cấu hình `.aidev/` đã hợp) và lệnh `guard.test` ("Thử guard", R17). 02 §11.
 import { z } from 'zod';
 import { AgentRoleSchema, RoleAssignmentSchema } from '../agent.ts';
+import { ProjectBoardSettingsSchema } from '../board/settings.ts';
 import { PolicyFileSchema } from '../checks.ts';
 import { IdSchema } from '../common.ts';
 import { GuardNameSchema } from '../event-payloads.ts';
@@ -52,6 +53,8 @@ export const ProjectSettingsV2Schema = z.strictObject({
   workflowSuggest: z.boolean(),
   /** Ghi đè memory của project (tab Memory, R3b; F15 R14): khoá vắng = theo `.aidev/memory.yaml` / mặc định. */
   memory: ProjectMemorySettingsSchema,
+  /** Project tương ứng trên trạm (F17 R3); `null` = chưa ghép. */
+  board: ProjectBoardSettingsSchema.nullable(),
 });
 export type ProjectSettingsV2 = z.infer<typeof ProjectSettingsV2Schema>;
 
@@ -65,6 +68,7 @@ export const DEFAULT_PROJECT_SETTINGS: ProjectSettingsV2 = {
   decisions: DEFAULT_PROJECT_DECISIONS_SETTINGS,
   workflowSuggest: false,
   memory: {},
+  board: null,
 };
 
 /** Merge-patch của phần `memory`: khoá `null` = bỏ ghi đè đó (về `.aidev/memory.yaml` / mặc định); `retrieval` thay nguyên. */
@@ -90,13 +94,14 @@ export const ProjectSettingsPatchSchema = z.strictObject({
   decisions: z.strictObject({ mode: z.enum(['on', 'off']).optional(), shadow: z.boolean().optional() }).nullable().optional(),
   workflowSuggest: z.boolean().nullable().optional(),
   memory: ProjectMemorySettingsPatchSchema.nullable().optional(),
+  board: ProjectBoardSettingsSchema.nullable().optional(),
 });
 export type ProjectSettingsPatch = z.infer<typeof ProjectSettingsPatchSchema>;
 
 /** Áp merge-patch (thuần; `service-project` kiểm và ghi). */
 export function applyProjectSettingsPatch(cur: ProjectSettingsV2, patch: ProjectSettingsPatch): ProjectSettingsV2 {
   const d = DEFAULT_PROJECT_SETTINGS;
-  const pick = <K extends 'namespace' | 'sparse' | 'readScope' | 'readAllow' | 'allowUnscopedProviders' | 'workflowSuggest'>(k: K): ProjectSettingsV2[K] => {
+  const pick = <K extends 'namespace' | 'sparse' | 'readScope' | 'readAllow' | 'allowUnscopedProviders' | 'workflowSuggest' | 'board'>(k: K): ProjectSettingsV2[K] => {
     const v = patch[k];
     if (v === undefined) return cur[k];
     return (v ?? d[k]) as ProjectSettingsV2[K];
@@ -127,6 +132,7 @@ export function applyProjectSettingsPatch(cur: ProjectSettingsV2, patch: Project
     decisions,
     workflowSuggest: pick('workflowSuggest'),
     memory: memory as ProjectMemorySettings,
+    board: pick('board'),
   };
 }
 

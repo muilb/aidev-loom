@@ -1,0 +1,173 @@
+// Lệnh, query và topic của bảng việc trong app (F17 §6, plan F17 §5.3, 02 §11). Chỉ màn hình gọi được (INV-10). `projectId` là
+// project trên máy này, không phải mã project trên trạm.
+import { z } from 'zod';
+import { CardDraftSchema, CardReasonSchema, PrUrlSchema, SprintDraftSchema, sprintDatesInOrder } from '../board/card.ts';
+import { CertFingerprintSchema, StationAddressSchema } from '../board/settings.ts';
+import { InviteCodeSchema } from '../board/station-api.ts';
+import {
+  BoardCardSchema, BoardSnapshotSchema, CardLogSchema, ProjectKeySchema, STATION_LIMITS, StationMemberSchema, StationNameSchema,
+  StationProjectSchema,
+} from '../board/station-view.ts';
+import { IdSchema, TimestampSchema } from '../common.ts';
+import { MAX_REQUEST_CHARS } from '../workflow.ts';
+import { EmptyInputSchema, OkOutputSchema, ProjectRefSchema, endpoint } from './endpoint.ts';
+import { ExpectedWorkflowSchema } from './session.ts';
+
+const sha256 = z.string().regex(/^[0-9a-f]{64}$/);
+const count = z.number().int().nonnegative();
+const confirmed = { confirmed: z.literal(true) };
+const card = { projectId: IdSchema, cardId: IdSchema };
+const rev = { expectedRev: z.number().int().positive() };
+
+/** `reason` của lỗi lệnh `board.*` (02 §13): bốn mã đầu đi với `conflict`, `station_version` với `unsupported`. */
+export const BOARD_ERROR_REASONS = [
+  'card_claimed', 'card_changed', 'claim_expired', 'transition_not_allowed', 'station_version', 'station_offline',
+  'not_joined', 'project_not_linked', 'cert_not_confirmed', 'cert_changed', 'invite_invalid', 'too_many_attempts', 'key_storage_unavailable',
+  'not_accepted', 'sprint_already_open', 'sprint_cards', 'project_exists',
+] as const;
+
+export const STATION_CONNECTIONS = ['not_joined', 'connecting', 'online', 'offline', 'version_mismatch', 'cert_changed', 'revoked'] as const;
+/** Lý do máy chưa tự lấy thẻ (R13, R14), theo thứ tự hiện. */
+export const WAIT_REASONS = [
+  'offline', 'paused', 'outside_hours', 'project_untrusted', 'workflow_untrusted', 'agent_not_ready', 'sessions_full', 'approvals_full',
+  'failed_streak', 'daily_tokens',
+] as const;
+export const BoardStatusSchema = z.strictObject({
+  connection: z.enum(STATION_CONNECTIONS),
+  /** Bên cần cập nhật khi `version_mismatch` (R33). */
+  outdated: z.enum(['app', 'station']).nullable(),
+  stationVersion: z.string().max(64).nullable(),
+  /** Lần cuối nhận được dữ liệu từ trạm (R24). */
+  syncedAt: TimestampSchema.nullable(),
+  /** Số tin còn trong hàng chờ gửi (R25). */
+  unsent: count,
+  /** Vì sao chưa lấy việc; `value` là con số đi kèm, ví dụ 3 việc đang đợi duyệt. */
+  waiting: z.array(z.strictObject({ reason: z.enum(WAIT_REASONS), value: count.optional() })).max(WAIT_REASONS.length),
+});
+export type BoardStatus = z.infer<typeof BoardStatusSchema>;
+
+/** Phần của một thẻ chỉ máy này biết. */
+export const CardLocalSchema = z.strictObject({
+  cardId: IdSchema,
+  /** `stale` = "Cần nhận lại" (R11). */
+  accept: z.enum(['none', 'accepted', 'stale']),
+  /** Session của thẻ trên máy này; `null` thì không có nút "Mở session". */
+  sessionId: IdSchema.nullable(),
+  /** Máy không tự tạo được PR: nhắc dán link (R19). */
+  needsPrLink: z.boolean(),
+});
+
+/** `board: null` = chưa ghép, hoặc chưa tải được lần nào. */
+export const BoardGetOutputSchema = z.strictObject({
+  board: BoardSnapshotSchema.nullable(),
+  local: z.array(CardLocalSchema).max(STATION_LIMITS.cards),
+});
+/** `log: null` = đang mất kết nối nên chưa tải được bình luận và lịch sử. */
+export const BoardCardOutputSchema = BoardCardSchema.extend({ local: CardLocalSchema, log: CardLogSchema.nullable() });
+
+/** Project trên trạm để ghép (R3). `suggestedId`: project cùng địa chỉ repo, chỉ là gợi ý. */
+export const BoardProjectsOutputSchema = z.strictObject({
+  items: z.array(StationProjectSchema).max(STATION_LIMITS.projects), linkedId: IdSchema.nullable(), suggestedId: IdSchema.nullable(),
+});
+
+/** Số thẻ hiện và nhận trong một lần. */
+export const ACCEPT_MAX = 100;
+/** Vì sao chưa nhận được thẻ này. `not_ready`: vừa bị sửa nên thiếu mục (`readyGaps`); `workflow_missing`: commit base không có. */
+export const ACCEPT_BLOCKS = ['not_ready', 'workflow_missing', 'workflow_invalid', 'workflow_untrusted', 'project_untrusted'] as const;
+export const AcceptPreviewItemSchema = z.strictObject({
+  cardId: IdSchema,
+  contentHash: sha256,
+  /** Đúng chữ sẽ đưa cho agent, không cắt bớt (R10b); dài hơn trần của session thì `blocked: 'not_ready'`. */
+  agentRequest: z.string().max(10 * MAX_REQUEST_CHARS),
+  workflow: ExpectedWorkflowSchema.nullable(),
+  /** Lần sửa mà máy này không có session trước: sẽ làm lại từ branch base (R23b). */
+  fromBase: z.boolean(),
+  blocked: z.enum(ACCEPT_BLOCKS).nullable(),
+});
+/** Gửi lại đúng những gì đã hiện; khác bản hiện tại thì thẻ đó vào `changed`, không được nhận (INV-22). */
+export const AcceptItemSchema = AcceptPreviewItemSchema.pick({ cardId: true, contentHash: true, fromBase: true }).extend({ workflow: ExpectedWorkflowSchema });
+const cardIds = z.array(IdSchema).max(ACCEPT_MAX);
+
+const sprint = SprintDraftSchema.refine(sprintDatesInOrder, { message: 'ends_before_start', path: ['endsOn'] });
+const IdOutputSchema = z.strictObject({ id: IdSchema });
+
+export const boardQueries = {
+  'board.status': endpoint(EmptyInputSchema, BoardStatusSchema),
+  'board.projects': endpoint(ProjectRefSchema, BoardProjectsOutputSchema),
+  'board.get': endpoint(ProjectRefSchema, BoardGetOutputSchema),
+  'board.card': endpoint(z.strictObject(card), BoardCardOutputSchema),
+  /** Các thẻ của tôi đang chờ nhận hoặc cần nhận lại (R10). */
+  'board.acceptPreview': endpoint(ProjectRefSchema, z.strictObject({ items: z.array(AcceptPreviewItemSchema).max(ACCEPT_MAX) })),
+} as const;
+
+export const boardCommands = {
+  /** Chỉ đọc chứng chỉ, chưa gửi yêu cầu nào tới trạm (AC-17-20). `known`: so với chứng chỉ đã xác nhận trên máy này. */
+  'board.probe': endpoint(
+    z.strictObject({ address: StationAddressSchema }),
+    z.strictObject({ fingerprint: CertFingerprintSchema, known: z.enum(['none', 'same', 'different']) }),
+  ),
+  /** Gửi lại dấu đã hiện; trạm đang dùng chứng chỉ khác dấu này → `cert_changed`, không lưu gì. */
+  'board.confirmCert': endpoint(z.strictObject({ address: StationAddressSchema, fingerprint: CertFingerprintSchema }), OkOutputSchema),
+  'board.join': endpoint(z.strictObject({ code: InviteCodeSchema, deviceName: StationNameSchema }), z.strictObject({ member: StationMemberSchema.pick({ id: true, name: true }) })),
+  'board.leave': endpoint(z.strictObject(confirmed), OkOutputSchema),
+  /** Ghép với project có sẵn, tạo project mới trên trạm rồi ghép, hoặc bỏ ghép (`null`). */
+  'board.linkProject': endpoint(
+    z.strictObject({
+      projectId: IdSchema,
+      target: z.union([z.strictObject({ stationProjectId: IdSchema }), z.strictObject({ newKey: ProjectKeySchema, name: StationNameSchema })]).nullable(),
+    }),
+    OkOutputSchema,
+  ),
+  'board.card.save': endpoint(
+    z.union([z.strictObject({ projectId: IdSchema, draft: CardDraftSchema }), z.strictObject({ ...card, ...rev, draft: CardDraftSchema })]),
+    IdOutputSchema,
+  ),
+  /** Sang "Sẵn sàng", huỷ, hoặc đổi thứ tự trong cột (`afterId: null` = lên đầu). Các chuyển khác của R9 có lệnh riêng. */
+  'board.card.move': endpoint(
+    z.union([
+      z.strictObject({ ...card, ...rev, to: z.literal('ready') }), z.strictObject({ ...card, ...rev, to: z.literal('cancelled'), ...confirmed }),
+      z.strictObject({ ...card, afterId: IdSchema.nullable() }),
+    ]),
+    OkOutputSchema,
+  ),
+  'board.card.comment': endpoint(z.strictObject({ ...card, text: z.string().trim().min(1).max(STATION_LIMITS.comment) }), OkOutputSchema),
+  'board.card.accept': endpoint(
+    z.strictObject({ projectId: IdSchema, items: z.array(AcceptItemSchema).min(1).max(ACCEPT_MAX) }),
+    z.strictObject({ accepted: cardIds, changed: cardIds }),
+  ),
+  /** `sessionId: null` = việc tự làm (R19). */
+  'board.card.start': endpoint(z.strictObject({ ...card, ...rev }), z.strictObject({ sessionId: IdSchema.nullable() })),
+  'board.card.release': endpoint(z.strictObject({ ...card, ...rev, reason: CardReasonSchema }), OkOutputSchema),
+  'board.card.setPrLink': endpoint(z.strictObject({ ...card, prUrl: PrUrlSchema }), OkOutputSchema),
+  'board.card.review': endpoint(
+    z.discriminatedUnion('verdict', [
+      z.strictObject({ ...card, ...rev, verdict: z.literal('done'), ...confirmed }),
+      z.strictObject({ ...card, ...rev, verdict: z.literal('rework'), reason: CardReasonSchema }),
+    ]),
+    OkOutputSchema,
+  ),
+  'board.sprint.open': endpoint(z.strictObject({ projectId: IdSchema, sprint }), IdOutputSchema),
+  /** Nêu đủ mọi thẻ chưa xong; có thẻ sang sprint sau thì phải kèm `next` (R8). */
+  'board.sprint.close': endpoint(
+    z.strictObject({
+      projectId: IdSchema, sprintId: IdSchema, next: sprint.nullable(),
+      toBacklog: z.array(IdSchema).max(STATION_LIMITS.cards), toNext: z.array(IdSchema).max(STATION_LIMITS.cards),
+    }).refine((c) => c.toNext.length === 0 || c.next !== null, { message: 'next_required', path: ['next'] }),
+    OkOutputSchema,
+  ),
+  'board.pause': endpoint(EmptyInputSchema, OkOutputSchema),
+  /** Cũng đưa số việc lỗi liên tiếp về 0 (R13). */
+  'board.resume': endpoint(EmptyInputSchema, OkOutputSchema),
+  /** Tạm dừng và huỷ các session từ thẻ đang chạy hoặc xếp hàng; session chờ duyệt giữ nguyên (R17). */
+  'board.stopAll': endpoint(z.strictObject(confirmed), z.strictObject({ cancelled: count })),
+} as const;
+
+/** Tin báo cho người dùng khi thẻ của máy này đổi từ phía trạm. */
+export const BOARD_NOTICES = ['key_revoked', 'claim_expired', 'card_cancelled'] as const;
+/** Topic `board`: `changed` chỉ báo bảng của project đã đổi, màn hình gọi lại `board.get`. */
+export const BoardTopicEventSchema = z.discriminatedUnion('type', [
+  z.strictObject({ type: z.literal('changed'), projectId: IdSchema }),
+  z.strictObject({ type: z.literal('status'), status: BoardStatusSchema }),
+  z.strictObject({ type: z.literal('notice'), notice: z.enum(BOARD_NOTICES), projectId: IdSchema.nullable(), cardId: IdSchema.nullable() }),
+]);
+export type BoardTopicEvent = z.infer<typeof BoardTopicEventSchema>;
