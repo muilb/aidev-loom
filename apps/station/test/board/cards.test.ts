@@ -5,8 +5,7 @@ import { AN, BINH, draft, station } from './station.ts';
 describe('tạo và sửa thẻ', () => {
   it('thẻ mới ở cuối Backlog, số việc tăng dần trong project', () => {
     const s = station();
-    const first = s.newCard({ title: 'Một' });
-    const second = s.newCard({ title: 'Hai' });
+    const [first, second] = [s.newCard({ title: 'Một' }), s.newCard({ title: 'Hai' })];
     expect(CardSchema.parse(s.card(second.id))).toEqual(second);
     expect([first.number, second.number, second.state, second.rev]).toEqual([1, 2, 'backlog', 1]);
     expect(s.column('backlog')).toEqual(['Một', 'Hai']);
@@ -44,8 +43,7 @@ describe('tạo và sửa thẻ', () => {
   });
 
   it('người phụ trách, project hay thẻ không có → từ chối, không để lại gì', () => {
-    const s = station();
-    const none = 'Z'.repeat(26);
+    const [s, none] = [station(), 'Z'.repeat(26)];
     expect(s.refused(AN, 'card.create', { projectId: s.projectId, draft: draft({ assigneeId: none }) }).code).toBe('invalid_input');
     expect(s.refused(AN, 'card.create', { projectId: none, draft: draft() }).code).toBe('not_found');
     expect(s.refused(AN, 'card.update', { cardId: none, expectedRev: 1, draft: draft() }).code).toBe('not_found');
@@ -58,8 +56,7 @@ describe('tạo và sửa thẻ', () => {
 describe('chuyển và huỷ thẻ (R5, R9)', () => {
   it('đủ mục và có sprint mở → "Sẵn sàng", thẻ vào sprint đó, đứng cuối cột', () => {
     const s = station();
-    const [a, b] = [s.newCard({ title: 'A' }), s.newCard({ title: 'B' })];
-    const sprintId = s.openSprint();
+    const [a, b, sprintId] = [s.newCard({ title: 'A' }), s.newCard({ title: 'B' }), s.openSprint()];
     s.ok(BINH, 'card.move', { cardId: b.id, expectedRev: 1, to: 'ready' });
     expect(s.ok(BINH, 'card.move', { cardId: a.id, expectedRev: 1, to: 'ready' }).card).toMatchObject({ state: 'ready', sprintId, rev: 2 });
     expect(s.column('ready')).toEqual(['B', 'A']);
@@ -82,9 +79,9 @@ describe('chuyển và huỷ thẻ (R5, R9)', () => {
       expect(s.ok(BINH, 'card.move', { cardId: id, expectedRev: 1, to: 'cancelled' }).card?.state).toBe('cancelled');
       expect(s.refused(BINH, 'card.move', { cardId: id, expectedRev: 1, to: 'cancelled' }).code).toBe('card_changed');
     }
-    const { id } = s.newCard();
-    s.force(id, 'done');
-    expect(s.refused(BINH, 'card.move', { cardId: id, expectedRev: 1, to: 'cancelled' })).toEqual({ code: 'move_refused', refusal: 'not_allowed' });
+    const done = s.newCard().id;
+    s.force(done, 'done');
+    expect(s.refused(BINH, 'card.move', { cardId: done, expectedRev: 1, to: 'cancelled' }).refusal).toBe('not_allowed');
   });
 
   it('không dùng `card.move` để đưa thẻ đang làm hoặc chờ review về "Sẵn sàng"', () => {

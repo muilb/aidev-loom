@@ -1,7 +1,7 @@
 // Phần chung của mọi lệnh trên bảng: ai gửi, lỗi trả về, và một chỗ duy nhất ghi thẻ kèm lịch sử.
 import type { Db } from '@aidev/adapter-store';
 import { checkMove, type Card, type CardState, type MoveFacts, type StationError, type StationReply } from '@aidev/contracts';
-import { readCard, readColumn, writeCard } from '../store/cards.ts';
+import { readCard, writeCard } from '../store/cards.ts';
 import { appendChange, type Change } from '../store/changes.ts';
 import { POSITION_GAP } from '../store/order.ts';
 
@@ -46,7 +46,7 @@ export function saveCard(ctx: CommandContext, card: Card, patch: Partial<Card>, 
 
 /** Vị trí ở cuối một cột. */
 export function endOfColumn(db: Db, projectId: string, state: CardState): number {
-  return (readColumn(db, projectId, state).at(-1)?.position ?? 0) + POSITION_GAP;
+  return (db.prepare('SELECT MAX(position) AS n FROM cards WHERE project_id = ? AND state = ?').get<{ n: number | null }>(projectId, state)?.n ?? 0) + POSITION_GAP;
 }
 
 /** Đường duy nhất đổi trạng thái thẻ: hỏi `checkMove` (R9), đạt thì đưa thẻ xuống cuối cột mới. */

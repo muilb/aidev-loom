@@ -43,7 +43,8 @@ export function station() {
     newCard: (over: Partial<CardDraft> = {}): Card => ok(AN, 'card.create', { projectId, draft: draft(over) }).card as Card,
     card: (cardId: string): Card => readCard(db, cardId) as Card,
     log: (cardId: string): CardLog => readCardLog(db, cardId),
-    openSprint(sprintId = id(21)): string {
+    openSprint(): string {
+      const sprintId = id(21);
       db.prepare("INSERT INTO sprints (id, project_id, name, goal, starts_on, ends_on, state, created_at) VALUES (?, ?, 'Sprint 1', '', '2026-12-29', '2027-01-12', 'open', 1)")
         .run(sprintId, projectId);
       return sprintId;
