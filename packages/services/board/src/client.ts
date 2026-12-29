@@ -44,8 +44,8 @@ interface Send {
   auth?: boolean;
 }
 
-/** Chặn trả lời quá lớn làm đầy bộ nhớ engine. */
-const MAX_REPLY = 64 * 1024 * 1024;
+/** Chặn trả lời quá lớn làm đầy bộ nhớ engine: đủ cho bảng đầy thẻ, trung bình 4 KiB một thẻ (khoảng 20 MB). */
+export const MAX_REPLY = STATION_LIMITS.cards * 4096;
 const [AcceptedSchema, RefusalSchema] = StationReplySchema.options;
 const ProjectsSchema = StationProjectSchema.array().max(STATION_LIMITS.projects);
 type Accepted = Extract<StationReply, { ok: true }>;
