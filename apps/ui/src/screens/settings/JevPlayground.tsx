@@ -101,7 +101,7 @@ function SendButton({ disabled, onSend }: { disabled: boolean; onSend(): void })
   return (
     <AlertDialog.Root>
       <AlertDialog.Trigger asChild>
-        <button type="button" className="st-primary" disabled={disabled}>
+        <button type="button" className="sh-btn sh-btn-primary" disabled={disabled}>
           {t('jev.test.send')}
         </button>
       </AlertDialog.Trigger>
@@ -132,7 +132,7 @@ function TemplatePicker({ value, onPick }: { value: PlaygroundDraft['template'];
   return (
     <div className="st-number">
       <label htmlFor={id}>{t('jev.test.template.label')}</label>
-      <select id={id} value={value} onChange={(e) => onPick(e.target.value)}>
+      <select className="sh-input" id={id} value={value} onChange={(e) => onPick(e.target.value)}>
         <option value="custom">{t('jev.test.template.custom')}</option>
         {TEMPLATE_POINTS.map((p) => (
           <option key={p} value={p}>
@@ -201,13 +201,13 @@ export function JevPlayground({ points, disabled, settingsKey }: { points: Decis
       </fieldset>
       <div className="st-number">
         <label htmlFor={`${id}-q`}>{t('jev.test.instructions.label')}</label>
-        <textarea id={`${id}-q`} className="st-guard-wide" rows={2} value={draft.instructions} aria-invalid={shown.has('instructions')} onChange={(e) => set({ instructions: e.target.value })} />
+        <textarea id={`${id}-q`} className="sh-input st-guard-wide" rows={2} value={draft.instructions} aria-invalid={shown.has('instructions')} onChange={(e) => set({ instructions: e.target.value })} />
         <FieldError id={`${id}-q-err`} errors={shown} codes={['instructions']} />
       </div>
       {draft.kind === 'noul' ? <NoulCriteria {...part} /> : draft.kind === 'choice' ? <ChoiceOptions {...part} /> : <ScoreLevels {...part} />}
       <div className="st-number">
         <label htmlFor={`${id}-state`}>{t('jev.test.state.label')}</label>
-        <textarea id={`${id}-state`} className="st-guard-wide" rows={8} spellCheck={false} value={draft.state} aria-invalid={shown.has('state')} aria-describedby={`${id}-state-hint`} onChange={(e) => set({ state: e.target.value })} />
+        <textarea id={`${id}-state`} className="sh-input st-guard-wide" rows={8} spellCheck={false} value={draft.state} aria-invalid={shown.has('state')} aria-describedby={`${id}-state-hint`} onChange={(e) => set({ state: e.target.value })} />
         <span id={`${id}-state-hint`} className={shown.has('state') ? 'st-error' : 'st-hint'}>
           {t(shown.has('state') ? 'jev.test.error.state' : 'jev.test.state.hint')}
         </span>

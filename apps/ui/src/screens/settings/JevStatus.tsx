@@ -59,7 +59,7 @@ function Probe({ disabled }: { disabled: 'unsaved' | 'noKey' | null }) {
       <AlertDialog.Root>
         <div>
           <AlertDialog.Trigger asChild>
-            <button type="button" disabled={disabled !== null || test.isPending}>
+            <button type="button" className="sh-btn" disabled={disabled !== null || test.isPending}>
               {t('jev.probe.action')}
             </button>
           </AlertDialog.Trigger>
@@ -152,7 +152,7 @@ export function JevStatus({ settings, unsaved, children }: { settings: Decisions
               </p>
             )}
             <div>
-              <button type="button" disabled={q.isFetching} onClick={() => void q.refetch()}>
+              <button type="button" className="sh-btn" disabled={q.isFetching} onClick={() => void q.refetch()}>
                 {t('jev.connection.recheck')}
               </button>
             </div>
