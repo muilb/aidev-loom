@@ -36,6 +36,7 @@ it('T-17-05: trạm chỉ dùng contracts + store, không ai import trạm, ch�
     'apps/desktop/src/main.ts': imports('../../station/src/index.ts'),
     'packages/services/board/src/index.ts': imports('node:https', '../../station-link/src/index.ts', '../../settings/src/index.ts', '../../../adapters/store/src/index.ts'),
     'packages/services/board-take/src/index.ts': imports('../../station-link/src/index.ts', '../../board/src/index.ts'),
+    'packages/services/board-claims/src/index.ts': imports('../../station-link/src/index.ts', '../../board/src/index.ts', '../../board-take/src/index.ts'),
     'packages/services/station-link/src/index.ts': imports('node:https', 'node:tls', 'node:http', 'node:http2', 'node:net', '../../settings/src/index.ts'),
     'packages/services/audit/src/index.ts': imports('node:https'),
   };
@@ -51,6 +52,8 @@ it('T-17-05: trạm chỉ dùng contracts + store, không ai import trạm, ch�
     'no-http-outside-decision-jev: packages/services/audit/src/index.ts → https',
     'no-http-outside-decision-jev: packages/services/board/src/index.ts → https',
     'nobody-imports-station: apps/desktop/src/main.ts → apps/station/src/index.ts',
+    'services-dag: packages/services/board-claims/src/index.ts → packages/services/board-take/src/index.ts',
+    'services-dag: packages/services/board-claims/src/index.ts → packages/services/board/src/index.ts',
     'services-dag: packages/services/board-take/src/index.ts → packages/services/board/src/index.ts',
     'services-dag: packages/services/board/src/index.ts → packages/services/settings/src/index.ts',
     'services-dag: packages/services/station-link/src/index.ts → packages/services/settings/src/index.ts',

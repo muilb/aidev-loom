@@ -1,25 +1,22 @@
 // Đăng ký lệnh `board.*` của phần nối trạm (plan F17 §5.3).
 import type { BoardStatus, DomainEventPayloads } from '@aidev/contracts';
 import type { KernelRouter } from '@aidev/kernel';
+import { createClaims, createLinks, createOutbox, createTrack } from '@aidev/service-board-claims';
 import { createRunControl, createTaker, type RunControl, type Taker } from '@aidev/service-board-take';
 import { type Connection, createConnection } from '@aidev/service-station-link';
 import { createAccept } from './accept.ts';
 import { createCache } from './cache.ts';
-import { createClaims } from './claim.ts';
-import { createEdits, createSend } from './edits.ts';
+import { claimed, createEdits, createSend } from './edits.ts';
 import { createMembership } from './join.ts';
 import { createHeld } from './held.ts';
-import { createLinks } from './links.ts';
 import { createMirror } from './mirror.ts';
 import { dropRemovedProjects } from './removed.ts';
-import { createOutbox } from './outbox.ts';
 import type { BoardDeps } from './ports.ts';
 import { createProjectLinks } from './projects.ts';
-import { createReturned } from './returned.ts';
+import { createReturned, forgetAccept } from './returned.ts';
 import { createSelfWork } from './self-work.ts';
 import { createStart } from './start.ts';
 import { takePorts } from './take-ports.ts';
-import { createTrack } from './track.ts';
 import { createBoardView } from './view.ts';
 
 const OK = { ok: true } as const;
@@ -59,7 +56,7 @@ function watchReleased({ bus }: KernelRouter['services'], changed: (projectId: s
 export function registerBoardHandlers(router: KernelRouter, deps: BoardDeps): () => void {
   const { services } = router;
   const cache = createCache(services);
-  const links = createLinks(services);
+  const links = createLinks(services, forgetAccept(services));
   const held = createHeld(deps, cache, links);
   const status = (): BoardStatus => ({
     ...connection.view(),
@@ -98,13 +95,13 @@ export function registerBoardHandlers(router: KernelRouter, deps: BoardDeps): ()
     onBroken: (cardId, reason) => deps.onError?.(new Error(`board: bỏ một tin hỏng trong hàng chờ của thẻ ${cardId} (${reason})`)),
   });
   const track = createTrack(services, links, outbox, publishChanged);
-  const claims = createClaims(services, links, outbox, send, track.follow);
+  const claims = createClaims(services, links, outbox, async (input, id) => claimed(await send('card.claim', input, id)), track.follow);
   const projects = createProjectLinks(services, deps, connection, send, cache);
   const mirror = createMirror(cache, deps, connection, { now: () => services.now(), changed: (id, cardId) => (publishChanged(id, cardId), held.doubtful(id).forEach(track.recheck)) });
   const accept = createAccept(services, deps, mirror);
   const view = createBoardView(services, deps, { mirror, connection, accept, track, skipped: (card) => taker.skipped(card) });
   const startAgent = createStart(services, deps, { links, accept, outbox, claims, track, returned: createReturned(services, deps, connection, publishChanged) });
-  const self = createSelfWork(services, deps, { links, mirror, send, claims, startAgent, track, changed: publishChanged });
+  const self = createSelfWork(services, deps, { links, mirror, send, claims, startAgent, track, forgetAccept: forgetAccept(services), changed: publishChanged });
   const control = createRunControl(services, deps);
   const taker = createTaker({ services, deps, connection, ...takePorts(mirror, accept), start: control.tracked((input) => self.start(input, 'system')), onChange: publishStatus, onCard: publishChanged });
 

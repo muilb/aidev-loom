@@ -1,14 +1,11 @@
 // "Bắt đầu" thẻ dùng agent (F17 R6, R7, R15, R16; INV-21, INV-22, INV-24): so đúng bản đã nhận, xin trạm giữ thẻ, rồi mới tạo
 // session. Tạo session lỗi thì trả thẻ lại kèm lý do.
 import { ApiFailure, type ApiInput, type BoardCard, type BoardSnapshot, type Card, cardAgentRequest, cardTokens, checkMove } from '@aidev/contracts';
+import type { Claim, Claims, Links, Outbox, Track } from '@aidev/service-board-claims';
 import { boardFail, refusedMove } from '@aidev/service-station-link';
 import type { Accept, AcceptedWork } from './accept.ts';
-import type { Claim, Claims } from './claim.ts';
-import type { Links } from './links.ts';
-import type { Outbox } from './outbox.ts';
 import type { BoardDeps, BoardServices, NewSession } from './ports.ts';
 import type { Returned } from './returned.ts';
-import type { Track } from './track.ts';
 
 interface Parts {
   links: Links;
