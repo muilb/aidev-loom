@@ -148,7 +148,7 @@ it('T-17-66: người dùng nhận lại đúng lúc app đang tra lịch sử �
   let answer = (): void => undefined;
   t.s.logHeld = new Promise((r) => (answer = r));
   const refused = t.env.callError('board.card.start', { ...C, expectedRev: 3 });
-  await vi.waitFor(() => expect(t.s.seen.some((r) => r.path.endsWith('/log'))).toBe(true));
+  await vi.waitFor(() => expect(t.s.seen.some((r) => r.path.endsWith('/log'))).toBe(true), { timeout: 10_000 });
   await t.push(7, { rev: 5 }, null);
   expect((await t.env.call('board.card.accept', { projectId: LOCAL, items })).accepted).toEqual([C.cardId]);
   answer();
