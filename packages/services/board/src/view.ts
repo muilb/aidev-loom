@@ -4,10 +4,11 @@ import type { Accept } from './accept.ts';
 import type { Connection } from './connection.ts';
 import type { Mirror } from './mirror.ts';
 import type { BoardDeps, BoardServices } from './ports.ts';
+import type { Track } from './track.ts';
 
 type CardLocal = ApiOutput<'board.get'>['local'][number];
 
-export function createBoardView({ db }: Pick<BoardServices, 'db'>, deps: BoardDeps, mirror: Mirror, connection: Connection, accept: Accept) {
+export function createBoardView({ db }: Pick<BoardServices, 'db'>, deps: BoardDeps, mirror: Mirror, connection: Connection, accept: Accept, track: Track) {
   /** Phần của mỗi thẻ chỉ máy này biết. */
   async function locals(projectId: string, cards: readonly BoardCard[]): Promise<CardLocal[]> {
     const accepted = await accept.states(projectId, cards);
@@ -17,8 +18,9 @@ export function createBoardView({ db }: Pick<BoardServices, 'db'>, deps: BoardDe
     const deviceId = deps.settings.get().joined?.deviceId;
     return cards.map(({ card, claim }) => {
       const link = last.get(card.id);
-      const selfHeld = card.mode === 'self' && link !== undefined && link.closedAt === null && link.sessionId === null;
-      return { cardId: card.id, accept: accepted.get(card.id) ?? 'none', sessionId: link?.sessionId ?? null, needsPrLink: selfHeld && card.state === 'doing' && claim?.deviceId === deviceId };
+      const held = link !== undefined && link.closedAt === null && card.state === 'doing' && claim?.deviceId === deviceId;
+      const needsPrLink = held && (link.sessionId === null ? card.mode === 'self' : track.needsPrLink(link.sessionId));
+      return { cardId: card.id, accept: accepted.get(card.id) ?? 'none', sessionId: link?.sessionId ?? null, needsPrLink };
     });
   }
 

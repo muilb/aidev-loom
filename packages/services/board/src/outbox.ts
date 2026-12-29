@@ -3,7 +3,7 @@
 import { ApiFailure, type StationCommandInput } from '@aidev/contracts';
 import { newId } from '@aidev/kernel';
 import { RETRY_MS } from './changes.ts';
-import type { Links } from './links.ts';
+import type { ClaimLink, Links } from './links.ts';
 import { outgoing, type OutgoingCommand, storedCommand } from './outgoing.ts';
 import type { BoardServices } from './ports.ts';
 
@@ -22,12 +22,15 @@ interface Row {
   body: string;
   tries: number;
 }
+export type LostBy = 'claim_expired' | 'card_cancelled';
 interface Hooks {
   send(commandId: string, command: OutgoingCommand): Promise<unknown>;
   /** Số tin còn chờ vừa đổi. */
   onChange(): void;
+  /** Vì sao mã giữ hết hiệu lực, theo bảng máy này đang thấy. */
+  lostBy(link: ClaimLink): LostBy;
   /** Mã giữ của thẻ đã hết hiệu lực (R27): trạm ghi kết quả thành bình luận. */
-  onExpired(projectId: string, cardId: string): void;
+  onExpired(projectId: string, cardId: string, cause: LostBy): void;
 }
 
 const isProgress = (body: string): boolean => (JSON.parse(body) as { name: string }).name === 'card.progress';
@@ -39,6 +42,9 @@ function createQueue({ db, now }: Pick<BoardServices, 'db' | 'now'>) {
   let told = count();
   return {
     count,
+    /** Kết quả hoặc lần trả thẻ đang chờ gửi. */
+    ending: (cardId: string): boolean =>
+      db.prepare('SELECT body_json AS body FROM board_outbox WHERE card_id = ?').all<{ body: string }>(cardId).some((r) => !isProgress(r.body)),
     /** Số tin khác lần hỏi trước. */
     changed: (): boolean => told !== (told = count()),
     /** Tin đầu của mỗi thẻ. */
@@ -99,11 +105,12 @@ export function createOutbox(services: Pick<BoardServices, 'db' | 'now'>, links:
       return code === 'internal';
     }
     const link = reason === 'claim_expired' ? links.ofToken(tokenOf(row.body)) : undefined;
-    if (link) links.released(link, 'claim_expired');
+    const cause = link ? hooks.lostBy(link) : 'claim_expired';
+    if (link) links.released(link, cause);
     // Trạm đã xem và từ chối: gửi lại cũng vậy, nên bỏ để không chặn các tin sau.
     queue.remove(row);
     if (queue.changed()) hooks.onChange();
-    if (link) hooks.onExpired(link.projectId, link.cardId);
+    if (link) hooks.onExpired(link.projectId, link.cardId, cause);
     return true;
   }
 
@@ -132,7 +139,7 @@ export function createOutbox(services: Pick<BoardServices, 'db' | 'now'>, links:
       wake();
     },
     wake: () => wake(),
-    count: queue.count,
+    count: queue.count, ending: queue.ending,
     close: (): void => ((closed = true), clearTimeout(timer)),
   };
 }
