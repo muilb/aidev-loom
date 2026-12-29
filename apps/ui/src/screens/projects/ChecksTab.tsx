@@ -166,7 +166,7 @@ function SelfTestCard({ project, checks, configSha, onTabChange, children }: Sel
         ) : err?.code === 'trust_required' ? (
           <p className="pj-warn" role="alert">
             {t('projects.checks.untrusted')}{' '}
-            <button type="button" onClick={() => onTabChange('overview')}>
+            <button type="button" className="sh-btn" onClick={() => onTabChange('overview')}>
               {t('projects.checks.openOverview')}
             </button>
           </p>
@@ -208,7 +208,7 @@ export function ChecksTab({ project, onTabChange }: { project: Project; onTabCha
     return (
       <p className="pj-error" role="alert">
         {t('projects.loadError', { code: toApiError(q.error).code })}{' '}
-        <button type="button" onClick={() => void q.refetch()}>
+        <button type="button" className="sh-btn" onClick={() => void q.refetch()}>
           {t('f05:list.retry')}
         </button>
       </p>
