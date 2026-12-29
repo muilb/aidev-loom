@@ -2,6 +2,8 @@
 import type { Card, ClaimView } from '@aidev/contracts';
 import { kernelEnv } from '@aidev/kernel/testing';
 import { expect, it, vi } from 'vitest';
+import type { BoardDeps, BoardServices } from '../src/ports.ts';
+import { createSelfWork } from '../src/self-work.ts';
 import { EPOCH, ID, JOINED, KEY, LOCAL, board, card, engine, station } from './setup.ts';
 
 const C = { projectId: LOCAL, cardId: card(1).card.id };
@@ -45,6 +47,28 @@ it('AC-17-26: Bắt đầu → giữ thẻ, không có session, nhắc dán link
   ]);
   expect((await t.local())?.needsPrLink).toBe(false);
   expect(await t.env.callError('board.card.setPrLink', { ...C, prUrl: 'https://github.com/a/b/pull/2' })).toMatchObject({ code: 'conflict', reason: 'claim_expired' });
+});
+
+it('R4: trạng thái nói máy này đang giữ mấy thẻ, đổi thì màn hình được báo', async () => {
+  const t = await setup();
+  const held = async () => (await t.env.call('board.status', {})).held;
+  const told = () => t.env.published.flatMap((p) => p.events as { type: string; status?: { held: number } }[]).filter((e) => e.type === 'status').at(-1)?.status?.held;
+  expect(await held()).toBe(0);
+  await t.start();
+  await t.push({ state: 'doing', rev: 4 }, ID);
+  expect([await held(), told()]).toEqual([1, 1]);
+  await t.env.call('board.card.release', { ...C, expectedRev: 4, reason: 'Bận' });
+  await t.push({ state: 'ready', rev: 5 }, null);
+  expect([await held(), told()]).toEqual([0, 0]);
+});
+
+it('máy tự bắt đầu thẻ thì đọc bảng theo cách của máy, không chiếm chỗ nghe của bảng người dùng đang mở', async () => {
+  const read = vi.fn(() => Promise.resolve(null));
+  const deps = { projects: { get: () => ({ linkedId: ID }) }, settings: { get: () => ({ joined: JOINED }) } } as unknown as BoardDeps;
+  const none = undefined as never;
+  const self = createSelfWork({} as BoardServices, deps, { links: none, mirror: { board: read } as never, send: none, claims: none, startAgent: none, track: none });
+  for (const by of ['system', 'user'] as const) await expect(self.start({ ...C, expectedRev: 3 }, by)).rejects.toMatchObject({ error: { reason: 'card_not_found' } });
+  expect(read.mock.calls).toEqual([[LOCAL, 'app'], [LOCAL, 'user']]);
 });
 
 it('trả lại bằng mã giữ → ghi audit, bắt đầu lại là lần 2; máy không giữ thì gửi số bản', async () => {

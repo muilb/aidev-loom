@@ -1,6 +1,7 @@
 // Hình dạng thẻ và sprint của bảng việc nhóm (F17 §6, ADR-019 §2), app và trạm dùng chung. Luật chuyển trạng thái ở `moves.ts`.
 import { z } from 'zod';
 import { IdSchema, TimestampSchema } from '../common.ts';
+import { SESSION_FAIL_REASONS } from '../session.ts';
 import { MAX_REQUEST_CHARS, WorkflowIdSchema } from '../workflow.ts';
 
 /** Năm cột của bảng (F17 §5), đúng thứ tự hiện; `cancelled` là trạng thái cuối, không có cột riêng. */
@@ -30,6 +31,13 @@ export const DEFAULT_CARD_WORKFLOW = 'implement';
 
 /** Lý do bắt buộc: không chỉ có khoảng trắng. */
 export const CardReasonSchema = z.string().max(CARD_LIMITS.reason).refine((s) => s.trim() !== '', { message: 'blank' });
+
+/**
+ * Mã app gửi làm lý do "bị chặn" (R20), để mỗi máy hiện theo ngôn ngữ của mình. `cancelled`: người dùng huỷ session; `report_invalid`: tiến độ
+ * hay kết quả của session không đúng dạng trạm nhận nên không gửi được. Trạm không kiểm danh sách này: gặp mã lạ thì hiện nguyên.
+ */
+export const CARD_BLOCK_CODES = [...SESSION_FAIL_REASONS, 'cancelled', 'report_invalid'] as const;
+export type CardBlockCode = (typeof CARD_BLOCK_CODES)[number];
 
 /** Link PR lúc đọc thẻ: http(s), không kèm tên hay mật khẩu trong địa chỉ. Nhận cả http để một thẻ cũ không làm hỏng cả bảng. */
 export const PrUrlSchema = z.url().max(2000).regex(/^https?:\/\/[^\s/?#@]+(?:[/?#]|$)/i, 'credentials');

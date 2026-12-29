@@ -10,7 +10,16 @@ import type { BoardDeps, BoardServices } from './ports.ts';
 import type { StartAgent, Starter } from './start.ts';
 import type { Track } from './track.ts';
 
-export function createSelfWork({ events }: BoardServices, deps: BoardDeps, links: Links, mirror: Mirror, send: Send, claims: Claims, startAgent: StartAgent, track: Track) {
+interface Parts {
+  links: Links;
+  mirror: Mirror;
+  send: Send;
+  claims: Claims;
+  startAgent: StartAgent;
+  track: Track;
+}
+
+export function createSelfWork({ events }: BoardServices, deps: BoardDeps, { links, mirror, send, claims, startAgent, track }: Parts) {
   /** Gửi bằng mã giữ. Mã hết hiệu lực (người khác đã trả lại thẻ, R26) → máy này thôi giữ, rồi báo lỗi như thường. */
   async function withClaim(link: ClaimLink, call: () => Promise<unknown>): Promise<void> {
     events.assertWritable();
@@ -25,7 +34,7 @@ export function createSelfWork({ events }: BoardServices, deps: BoardDeps, links
     async start(input: ApiInput<'board.card.start'>, by: Starter = 'user'): Promise<{ sessionId: string | null }> {
       const { projectId, cardId, expectedRev } = input;
       linkedStation(deps, projectId);
-      const b = await mirror.board(projectId);
+      const b = await mirror.board(projectId, by === 'system' ? 'app' : 'user');
       const found = b?.cards.find((c) => c.card.id === cardId);
       if (!b || !found) throw new ApiFailure(apiError('not_found', 'Không có thẻ', { reason: 'card_not_found' }));
       // Cách làm có thể vừa đổi: chỉ giữ thẻ khi đang thấy đúng bản người dùng bấm.

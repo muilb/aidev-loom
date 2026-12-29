@@ -2,10 +2,10 @@
 // trả lại mã giữ cũ. Session đã kịp tạo thì nối lại với thẻ, chưa thì trả thẻ về "Sẵn sàng".
 import { createHash } from 'node:crypto';
 import type { ApiInput } from '@aidev/contracts';
-import { newId } from '@aidev/kernel';
+import { newId, sessionsSince } from '@aidev/kernel';
 import { undelivered } from '@aidev/service-station-link';
 import { claimed, type Send } from './edits.ts';
-import { IS_CLAIM, type Links, PENDING } from './links.ts';
+import { IS_CLAIM, type Links } from './links.ts';
 import type { Outbox } from './outbox.ts';
 import type { BoardServices } from './ports.ts';
 
@@ -18,6 +18,7 @@ export interface Claim {
   settle(): void;
 }
 interface Asked {
+  /** Mã lệnh đã gửi trạm. */
   id: string;
   projectId: string;
   cardId: string;
@@ -26,27 +27,23 @@ interface Asked {
   mark: string;
 }
 const markOf = (request: string): string => createHash('sha256').update(request).digest('hex');
-const keyOf = ({ id, mark }: Asked): string => `${PENDING}${id}:${mark}`;
 
-/** Lần xin chưa xong là dòng `board_link` có khoá `pending:<mã lệnh>:<dấu>`; dòng này luôn đã đóng nên không phải một lần giữ. */
+/** Lần xin chưa xong là dòng `board_link` có `asking_mark`, khoá theo mã lệnh; dòng này luôn đã đóng nên không phải một lần giữ. */
 export function createClaims({ db, events, now }: BoardServices, links: Links, outbox: Outbox, send: Send, follow: (sessionId: string) => void) {
   /** Lần xin mà app đang chạy tự lo; `recover` không đụng tới. */
   const active = new Set<string>();
   const unfinished = (): Asked[] =>
-    db.prepare(`SELECT claim_token AS key, project_id AS projectId, card_id AS cardId, created_at AS at FROM board_link WHERE NOT ${IS_CLAIM}`)
-      .all<Omit<Asked, 'id' | 'mark'> & { key: string }>()
-      .map(({ key, ...a }) => ({ ...a, id: key.split(':')[1] ?? '', mark: key.split(':')[2] ?? '' })).filter((a) => !active.has(a.id));
+    db.prepare(`SELECT claim_token AS id, project_id AS projectId, card_id AS cardId, created_at AS at, asking_mark AS mark FROM board_link WHERE NOT ${IS_CLAIM}`)
+      .all<Asked>().filter((a) => !active.has(a.id));
 
   function settle(a: Asked): void {
     active.delete(a.id);
-    db.prepare('DELETE FROM board_link WHERE claim_token = ?').run(keyOf(a));
+    db.prepare('DELETE FROM board_link WHERE claim_token = ?').run(a.id);
   }
 
   /** Session đã tạo cho lần xin này mà chưa kịp ghi vào lần giữ. */
   const madeSession = ({ projectId, at, mark }: Asked): string | undefined =>
-    db.prepare(`SELECT id, request FROM sessions WHERE project_id = ? AND created_at >= ? AND request IS NOT NULL
-      AND id NOT IN (SELECT session_id FROM board_link WHERE session_id IS NOT NULL) ORDER BY seq`)
-      .all<{ id: string; request: string }>(projectId, at).find((s) => markOf(s.request) === mark)?.id;
+    sessionsSince(db, projectId, at).find((s) => markOf(s.request) === mark && !links.hasSession(s.id))?.id;
 
   /** Trạm từ chối thì xong; chưa rõ kết quả thì để lại cho lần nối sau. */
   async function ask(asked: Asked, expectedRev: number): Promise<string> {
@@ -89,7 +86,7 @@ export function createClaims({ db, events, now }: BoardServices, links: Links, o
       const mark = request === null ? '' : markOf(request);
       const again = unfinished().find((a) => a.cardId === cardId && a.mark === mark);
       const asked = again ?? { id: newId(), projectId, cardId, at: now(), mark };
-      if (!again) db.prepare('INSERT INTO board_link (claim_token, project_id, card_id, attempt, created_at, closed_at) VALUES (?, ?, ?, 1, ?, ?)').run(keyOf(asked), projectId, cardId, asked.at, asked.at);
+      if (!again) db.prepare('INSERT INTO board_link (claim_token, asking_mark, project_id, card_id, attempt, created_at, closed_at) VALUES (?, ?, ?, ?, 1, ?, ?)').run(asked.id, mark, projectId, cardId, asked.at, asked.at);
       return { token: await ask(asked, expectedRev), settle: () => settle(asked) };
     },
 
