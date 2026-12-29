@@ -99,27 +99,24 @@ it('R24: tin tới dày hơn thời gian đọc bảng → lần đọc đang ch
   expect(finish).toHaveLength(3);
 });
 
-it('lần đọc bị treo quá 15 giây → đọc lại luôn, một lần; kết quả của lần bị treo về sau cùng cũng không ghi đè', async () => {
+it('R24: máy đọc bảng rất chậm (20 giây một lần), tin tới đều → màn vẫn có bản mới', async () => {
   const { finish, shown, status } = slow();
   await waitFor(() => expect(finish).toHaveLength(1));
   await act(async () => finish[0]?.());
   await waitFor(() => expect(shown()).toBe(1));
-  status();
-  await waitFor(() => expect(finish).toHaveLength(2));
 
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
-  const pass = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
-  status();
-  await pass(10_000);
-  status();
-  await pass(4900);
-  expect(finish).toHaveLength(2);
-  await pass(200);
-  expect(finish).toHaveLength(3);
-  await act(async () => finish[2]?.());
-  await act(async () => finish[1]?.());
-  await pass(60_000);
-  expect([shown(), finish.length]).toEqual([3, 3]);
+  const versions = new Set<unknown>();
+  // Mỗi lần đọc mất 20 giây, cứ 5 giây có một tin, trong 2 phút.
+  const started = [0];
+  for (let at = 0; at < 120; at += 5) {
+    status();
+    for (let i = started.length; i < finish.length; i++) started.push(at);
+    await act(async () => started.forEach((from, i) => i > 0 && at - from >= 20 && finish[i]?.()));
+    await act(() => vi.advanceTimersByTimeAsync(5000));
+    versions.add(shown());
+  }
+  expect(versions.size).toBeGreaterThanOrEqual(5);
 });
 
 it('tin tới trong lần đọc đầu tiên → đọc lại, không bỏ sót', async () => {
