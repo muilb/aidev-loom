@@ -22,6 +22,8 @@ export interface Connection {
   check(): void;
   /** Client này còn là kết nối hiện tại. */
   isOpen(client: StationClient): boolean;
+  /** Địa chỉ hay chứng chỉ có thể vừa đổi: đổi thật thì như `restart`. */
+  refresh(): void;
   close(): void;
 }
 
@@ -109,8 +111,11 @@ export function createConnection(deps: Omit<BoardDeps, 'projects'> & Hooks): Con
 
   const poll = polling(async () => {
     if (!usable() || !target()) return null;
-    return use((c) => c.projects()).then(() => (deps.onPolled(), true), () => false);
+    // `revoked`: hỏi nữa cũng vậy, chờ người dùng nối lại.
+    return use((c) => c.projects()).then(() => (deps.onPolled(), true), () => (state.connection === 'revoked' ? null : false));
   });
+
+  const restart = (): void => (drop(), poll.now());
 
   return {
     client, use, check: poll.now, isOpen,
@@ -119,7 +124,8 @@ export function createConnection(deps: Omit<BoardDeps, 'projects'> & Hooks): Con
       if (deps.key.current() === null) return { ...state, connection: 'revoked' };
       return open?.id === target()?.id ? state : CONNECTING;
     },
-    restart: () => (drop(), poll.now()),
+    restart,
+    refresh: () => (open?.id === target()?.id ? undefined : restart()),
     close: () => (drop(), poll.stop()),
   };
 }

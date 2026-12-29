@@ -31,9 +31,10 @@ export function createMembership(services: BoardServices, deps: BoardDeps, conne
     },
 
     async join({ code, deviceName }: ApiInput<'board.join'>): Promise<ApiOutput<'board.join'>> {
-      // Mã mời chỉ dùng được một lần: không ghi được audit thì dừng trước khi gửi.
+      // Mã mời chỉ dùng được một lần: không ghi được audit hay không cất được khoá thì dừng trước khi gửi.
       events.assertWritable();
       const client = connection.client();
+      if (!(await deps.key.check()).ok) throw boardFail('conflict', 'key_storage_unavailable');
       const [out, station] = await client.join(code, deviceName)
         .then(async (o) => [o, await client.hello()] as const)
         .catch((err: unknown) => Promise.reject(toApiFailure(err) as Error));

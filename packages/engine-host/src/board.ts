@@ -6,14 +6,14 @@ import { createProjectStore } from '@aidev/service-project';
 import { createSettingsStore } from '@aidev/service-settings';
 import type { StationKeyPort } from './station-key.ts';
 
-export function boardRegistrar(key: StationKeyPort, onClose: ((stop: () => void) => void) | undefined): HandlerRegistrar {
+export function boardRegistrar(key: StationKeyPort, onEdited: (listener: () => void) => void, onClose: ((stop: () => void) => void) | undefined): HandlerRegistrar {
   return (r) => {
     const settings = createSettingsStore(r.services);
     const projects = createProjectStore(r.services.db);
     const stop = registerBoardHandlers(r, {
-      key, settings: { get: () => settings.get().board ?? DEFAULT_BOARD_SETTINGS, write: (patch) => settings.writeBoard(patch) },
+      key, settings: { get: () => settings.get().board ?? DEFAULT_BOARD_SETTINGS, write: (patch) => settings.writeBoard(patch), onEdited },
       projects: {
-        // `link` chờ hàm ghi của service-project (T-17-47).
+        // `link` chờ hàm ghi của service-project (T-17-54).
         get(id) {
           const p = projects.getActive(id);
           return p && { remote: p.meta.remote, linkedId: p.meta.settings.board?.stationProjectId ?? null };
