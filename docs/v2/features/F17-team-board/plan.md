@@ -74,7 +74,8 @@ Nền          01 ─► 02 ─► 03 ─► 04        05        06        07 (c
 | Thẻ, trạng thái, luật chuyển | `packages/contracts/src/board/` | `card.ts` schema · `moves.ts` hàm `checkMove` (bảng R9) · `content.ts` chuỗi chuẩn để băm và yêu cầu đưa cho agent · `station-api.ts` giao thức app–trạm |
 | Lệnh của app | `packages/contracts/src/api/board.ts` | schema `board.*`, topic `board` |
 | Trạm | `apps/station/src/` | `store/` bảng và truy vấn · `board/` luật ghi thẻ, sprint, giữ thẻ · `access/` mã mời, khoá máy, quyền thư mục · `cert/` tạo chứng chỉ · `http/` nhận lệnh, đẩy thay đổi · `backup/` · `cli.ts` |
-| Phần nối trong engine | `packages/services/board/src/` | `join.ts` · `mirror.ts` bản sao để xem · `outbox.ts` hàng chờ · `accept.ts` · `start.ts` · `track.ts` theo dõi session · `rework.ts` · `take-rules.ts` điều kiện R13 (hàm thuần) · `taker.ts` · `handlers.ts` |
+| Phần nối trong engine | `packages/services/board/src/` | `join.ts` · `mirror.ts` bản sao để xem · `outbox.ts` hàng chờ · `accept.ts` · `start.ts` · `track.ts` theo dõi session · `rework.ts` · `take-ports.ts` nối hai cổng cho phần tự lấy · `handlers.ts` |
+| Máy tự lấy thẻ | `packages/services/board-take/src/` (ADR-024) | `take-rules.ts` điều kiện R13 (hàm thuần) · `take-list.ts` gom thẻ · `taker.ts` vòng lấy · `refusals.ts` thử lại, bỏ qua (R14) · `work-state.ts` đếm việc đang chạy · `run-control.ts` tạm dừng, dừng hết |
 | Gọi trạm từ engine | `packages/services/station-link/src/` (ADR-023) | `client.ts` gọi trạm · `pin.ts` ghim chứng chỉ · `changes.ts` nghe thay đổi · `connection.ts` trạng thái nối · `outgoing.ts` cửa gửi duy nhất · `problems.ts` đổi lỗi |
 | Nối cổng | `packages/engine-host/src/board.ts` | đưa port thật vào `service-board` |
 | Cất khoá máy | `apps/desktop/src/main/station-key.ts` | đọc, ghi, xoá `station-key.json` |
@@ -114,7 +115,7 @@ ADR-019 ước 1 500 và 1 200 dòng, chốt ở plan. Cộng theo từng phần
 ### Luật phụ thuộc thêm vào `.dependency-cruiser.cjs` (T-17-05)
 
 - `apps/station` chỉ import `contracts`, `adapters/store`; không ai import `apps/station`. Test tích hợp nằm ở `apps/station/test`, được dùng thêm `engine-host` và provider giả.
-- `service-board` chỉ import `service-station-link`; `service-station-link` không import package dịch vụ nào. Chỉ `service-station-link` được gọi mạng, và không import `node:http` để mở cổng (test kiểm engine không có cổng nào đang nghe).
+- `service-board` chỉ import `service-station-link`, `service-board-take`; `service-board-take` chỉ import `service-station-link`; `service-station-link` không import package dịch vụ nào. Chỉ `service-station-link` được gọi mạng, và không import `node:http` để mở cổng (test kiểm engine không có cổng nào đang nghe).
 
 ## 4. Chứng chỉ của trạm
 

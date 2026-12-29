@@ -1,12 +1,13 @@
-// T-17-37 phần 2: máy tự lấy thẻ đã nhận (F17 R12, R13, R14; AC-17-02, AC-17-05, AC-17-07). Luật từng điều kiện: `take-rules.test.ts`.
+// T-17-37 phần 2: máy tự lấy thẻ đã nhận (F17 R12, R13, R14; AC-17-02, AC-17-05, AC-17-07). Chạy `service-board-take` trên bản nhận thật của `service-board`; luật từng điều kiện: `take-rules.test.ts` ở gói đó.
 import { ApiFailure, apiError, type BoardCard, type BoardSettings, DEFAULT_BOARD_SETTINGS, type Card } from '@aidev/contracts';
 import { kernelEnv } from '@aidev/kernel/testing';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createAccept } from '../src/accept.ts';
+import { createTaker } from '@aidev/service-board-take';
 import type { Connection } from '@aidev/service-station-link';
 import type { Mirror } from '../src/mirror.ts';
 import type { BoardDeps, WorkflowVersion } from '../src/index.ts';
-import { createTaker } from '../src/taker.ts';
+import { takePorts } from '../src/take-ports.ts';
 import { ID, JOINED, LOCAL, board, card } from './setup.ts';
 
 const OTHER = '01J0000000000000000000000C';
@@ -59,7 +60,7 @@ async function setup(boards: Record<string, BoardCard[]>, saved: Partial<BoardSe
   const start = vi.fn((input: { projectId: string; cardId: string; expectedRev: number }): Promise<unknown> => Promise.resolve(session('running', input.cardId, input.projectId)));
   const onChange = vi.fn();
   const onCard = vi.fn();
-  const taker = createTaker({ services: env.services, deps, connection: { view: () => view } as Connection, mirror, accept, start, onChange, onCard });
+  const taker = createTaker({ services: env.services, deps, connection: { view: () => view } as Connection, ...takePorts(mirror, accept), start, onChange, onCard });
   cleanups.push(taker.close);
   const settle = async (ms = 250): Promise<void> => void (await vi.advanceTimersByTimeAsync(ms));
   await settle();

@@ -1,10 +1,10 @@
 // "Tạm dừng nhận việc", "Nhận tiếp", "Dừng hết" (F17 R13, R17). Trạng thái tạm dừng nằm ở `settings.board` nên còn sau khi mở lại app.
 import type { ApiInput } from '@aidev/contracts';
-import type { BoardDeps, BoardServices } from './ports.ts';
+import type { TakeDeps, TakeServices } from './ports.ts';
 
 type Start<T> = (input: ApiInput<'board.card.start'>) => Promise<T>;
 
-export function createRunControl({ db, now, bus }: Pick<BoardServices, 'db' | 'now' | 'bus'>, deps: BoardDeps) {
+export function createRunControl({ db, now, bus }: TakeServices, deps: Pick<TakeDeps, 'settings' | 'sessions'>) {
   /** Thẻ đang bắt đầu dở: trạm đã cho giữ hoặc sắp cho, session chưa có. */
   const starting = new Set<Promise<unknown>>();
   const running = (): string[] => db.prepare(`SELECT id FROM sessions WHERE state IN ('queued', 'running')

@@ -76,7 +76,7 @@ describe('risk-level — 03 §11.2', () => {
   });
 
   it('ADR-019 §2: trạm tin và service-board là mức 2, kể cả khi chỉ thêm test', () => {
-    for (const p of ['apps/station/src/index.ts', 'apps/station/test/store.test.ts', 'packages/services/board/src/index.ts', 'packages/services/station-link/src/pin.ts']) {
+    for (const p of ['apps/station/src/index.ts', 'apps/station/test/store.test.ts', 'packages/services/board/src/index.ts', 'packages/services/station-link/src/pin.ts', 'packages/services/board-take/src/taker.ts']) {
       expect(classifyPath(p, 'A').level, p).toBe(2);
     }
     expect(classifyPath('apps/station/src/index.ts', 'M').rule).toContain('apps/station');

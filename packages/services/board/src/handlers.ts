@@ -1,6 +1,7 @@
 // Đăng ký lệnh `board.*` của phần nối trạm (plan F17 §5.3).
 import type { BoardStatus } from '@aidev/contracts';
 import type { KernelRouter } from '@aidev/kernel';
+import { createRunControl, createTaker, type RunControl, type Taker } from '@aidev/service-board-take';
 import { type Connection, createConnection } from '@aidev/service-station-link';
 import { createAccept } from './accept.ts';
 import { createCache } from './cache.ts';
@@ -14,10 +15,9 @@ import { dropRemovedProjects } from './removed.ts';
 import { createOutbox } from './outbox.ts';
 import type { BoardDeps } from './ports.ts';
 import { createProjectLinks } from './projects.ts';
-import { createRunControl, type RunControl } from './run-control.ts';
 import { createSelfWork } from './self-work.ts';
 import { createStart } from './start.ts';
-import { createTaker, type Taker } from './taker.ts';
+import { takePorts } from './take-ports.ts';
 import { createTrack } from './track.ts';
 import { createBoardView } from './view.ts';
 
@@ -88,7 +88,7 @@ export function registerBoardHandlers(router: KernelRouter, deps: BoardDeps): ()
   const startAgent = createStart(services, deps, { links, accept, outbox, claims, track });
   const self = createSelfWork(services, deps, { links, mirror, send, claims, startAgent, track });
   const control = createRunControl(services, deps);
-  const taker = createTaker({ services, deps, connection, mirror, accept, start: control.tracked((input) => self.start(input, 'system')), onChange: publishStatus, onCard: publishChanged });
+  const taker = createTaker({ services, deps, connection, ...takePorts(mirror, accept), start: control.tracked((input) => self.start(input, 'system')), onChange: publishStatus, onCard: publishChanged });
 
   router.handle('board.status', status);
   router.handle('board.probe', (input) => membership.probe(input));
