@@ -53,9 +53,9 @@ it.each([
     const output = name === 'projects.list' ? { items: [{ project: { id: 'p', trust: { state: project } } }] } : { workflow: { ...workflow, configSha: null }, trust, steps: [{ uses }], agents: [{ selected: login ? {} : null }] };
     return Promise.resolve({ apiVersion: 1, id, ok: true, output } as never);
   });
-  expect(await port('p', 'fix')).toEqual({ version: workflow, blocked, agentReady: true });
+  expect(await port('p', 'fix', null)).toEqual({ version: workflow, blocked, agentReady: true });
   login = false;
-  expect(await port('p', 'fix')).toEqual({ version: workflow, blocked, agentReady: false });
+  expect(await port('p', 'fix', null)).toEqual({ version: workflow, blocked, agentReady: false });
 });
 
 it('bản workflow lấy từ engine thật giống bản `workflow.preview` trả; workflow không có thì báo thiếu', async () => {
@@ -65,8 +65,8 @@ it('bản workflow lấy từ engine thật giống bản `workflow.preview` tr�
   const port = workflowPort(engine.dispatch);
   const seen = await engine.dispatch({ apiVersion: 1, id: 'x', kind: 'query', name: 'workflow.preview', input: { id: 'implement', projectId: P } });
   const { workflow } = (seen as unknown as { output: { workflow: { source: string; hash: string } } }).output;
-  expect(await port(P, 'implement')).toMatchObject({ version: { source: 'built-in', hash: workflow.hash } });
-  expect(await port(P, 'khong-co')).toEqual({ version: null, blocked: 'workflow_missing', agentReady: false });
+  expect(await port(P, 'implement', null)).toMatchObject({ version: { source: 'built-in', hash: workflow.hash } });
+  expect(await port(P, 'khong-co', null)).toEqual({ version: null, blocked: 'workflow_missing', agentReady: false });
 });
 
 it('AC-17-22: cổng tạo session đọc tham số duyệt plan từ `implement` thật; lỗi của `session.create` giữ nguyên mã', async () => {
@@ -74,10 +74,10 @@ it('AC-17-22: cổng tạo session đọc tham số duyệt plan từ `implement
   engine = startEngine({ aidevHome: joinedHome(), keyring: TEST_KEYRING });
   engine.services.db.prepare('INSERT INTO projects (id, name, path, created_at) VALUES (?, ?, ?, 0)').run(P, 'p', '/p');
   const port = sessionPort(engine.dispatch, () => 1);
-  expect([await port.hasPlanApproval(P, 'implement'), await port.hasPlanApproval(P, 'chat')]).toEqual([true, false]);
-  await expect(port.hasPlanApproval(P, 'khong-co')).rejects.toMatchObject({ error: { reason: 'workflow_not_found' } });
+  expect([await port.hasPlanApproval(P, 'implement', null), await port.hasPlanApproval(P, 'chat', null)]).toEqual([true, false]);
+  await expect(port.hasPlanApproval(P, 'khong-co', null)).rejects.toMatchObject({ error: { reason: 'workflow_not_found' } });
   const expectedWorkflow = { source: 'built-in' as const, hash: '0'.repeat(64) };
-  await expect(port.create({ workflowId: 'chat', projectId: P, title: 'Việc', request: 'x', expectedWorkflow })).rejects.toMatchObject({ error: { code: 'conflict', reason: 'workflow_changed' } });
+  await expect(port.create({ workflowId: 'chat', projectId: P, title: 'Việc', request: 'x', expectedWorkflow }, null)).rejects.toMatchObject({ error: { code: 'conflict', reason: 'workflow_changed' } });
 });
 
 it('AC-17-09: "Dừng hết" trên engine thật huỷ session từ thẻ đang chạy và đang xếp hàng, giữ session chờ duyệt và session khác', async () => {
@@ -113,6 +113,40 @@ it('AC-17-08: tạm dừng còn sau khi mở lại app; "Nhận tiếp" thì h�
   expect(await run()).toMatchObject({ paused: true });
   expect(await run('board.resume')).toMatchObject({ paused: false, resumedAt: expect.any(Number) as number });
 });
+
+it('R23: lần sửa → xem bản workflow ở commit của session trước và tạo bằng `session.fork`, `params` thay cả bộ', async () => {
+  const seen: [string, unknown][] = [];
+  const workflow = { steps: [{ uses: 'agent' }], params: { approvePlan: { type: 'boolean' } } };
+  const replies: Record<string, unknown> = {
+    'workflow.trustInfo': { workflow, file: { sha256: 'f'.repeat(64) }, state: 'untrusted' },
+    'workflow.preview': { agents: [{ selected: null }] }, 'projects.list': { items: [] }, 'session.fork': { session: { id: 'S2' } },
+  };
+  const dispatch = (raw: unknown) => {
+    const { id, name, input } = raw as { id: string; name: string; input: unknown };
+    seen.push([name, input]);
+    return Promise.resolve({ apiVersion: 1, id, ok: true, output: replies[name] } as never);
+  };
+  expect(await workflowPort(dispatch)('p', 'implement', 'S1')).toEqual({ version: { source: 'project', hash: 'f'.repeat(64) }, blocked: 'workflow_untrusted', agentReady: false });
+  const port = sessionPort(dispatch, () => 1);
+  expect(await port.hasPlanApproval('p', 'implement', 'S1')).toBe(true);
+  const input = { workflowId: 'implement', title: 'Việc', request: 'x', params: {}, budget: { tokens: 5 }, expectedWorkflow: { source: 'project' as const, hash: 'f'.repeat(64) } };
+  expect(await port.create({ projectId: 'p', ...input }, 'S1')).toBe('S2');
+  expect(seen.filter(([name]) => name !== 'workflow.preview')).toEqual([
+    ['workflow.trustInfo', { projectId: 'p', id: 'implement', forkFrom: 'S1' }], ['workflow.trustInfo', { projectId: 'p', id: 'implement', forkFrom: 'S1' }],
+    ['session.fork', { sessionId: 'S1', ...input }],
+  ]);
+});
+
+it.each([['workflow_not_found', null], ['state', 'not_ready'], ['workflow_invalid', 'workflow_invalid'], ['fork_needs_worktree', 'fork_lost'], ['base_unavailable', 'fork_lost']])(
+  'R23: đọc workflow ở commit của session trước báo %s → %s', async (reason, blocked) => {
+    const port = workflowPort((raw) => {
+      const { id, name } = raw as { id: string; name: string };
+      if (name === 'workflow.trustInfo') return Promise.resolve({ apiVersion: 1, id, ok: false, error: { code: 'conflict', message: 'x', reason } } as never);
+      const output = name === 'workflow.get' ? { workflow: { steps: [{ uses: 'agent' }] }, source: 'built-in', hash: 'b'.repeat(64) } : name === 'workflow.preview' ? { agents: [] } : { items: [{ project: { id: 'p', trust: { state: 'trusted' } } }] };
+      return Promise.resolve({ apiVersion: 1, id, ok: true, output } as never);
+    });
+    expect(await port('p', 'implement', 'S1')).toEqual(blocked === 'fork_lost' ? blocked : { version: blocked === null ? { source: 'built-in', hash: 'b'.repeat(64) } : null, blocked, agentReady: blocked === null });
+  });
 
 describe('T-17-54: ghép project trên engine và DB thật (R3, AC-17-24)', () => {
   const [P, Q, WEB, NEW] = ['P', 'Q', 'W', 'N'].map((c) => `01J0000000000000000000000${c}`) as [string, string, string, string];

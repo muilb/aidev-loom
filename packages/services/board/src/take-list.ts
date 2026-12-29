@@ -14,10 +14,10 @@ export function createTakeList({ db }: Pick<BoardServices, 'db'>, deps: BoardDep
     // Hết sprint thì trạm không cho bắt đầu thẻ nào (R5).
     if (!board.sprints.some((s) => s.state === 'open')) return [];
     const cards = accept.candidates(board).filter((c) => takeable(c.id, projectId));
-    const flows = await accept.versions(projectId, cards);
-    const state = await accept.states(projectId, cards.map((card) => ({ card, claim: null })), flows);
+    const planFor = await accept.plans(projectId, cards);
+    const state = await accept.states(projectId, cards.map((card) => ({ card, claim: null })), planFor);
     return cards.map((c) => {
-      const flow = flows.get(c.workflow);
+      const flow = planFor(c);
       return {
         cardId: c.id, projectId, position: c.position, rev: c.rev, accept: state.get(c.id) === 'accepted' ? 'accepted' : 'stale',
         projectTrusted: flow?.blocked !== 'project_untrusted', workflowTrusted: flow?.blocked !== 'workflow_untrusted', agentReady: flow?.agentReady === true,
@@ -32,7 +32,7 @@ export function createTakeList({ db }: Pick<BoardServices, 'db'>, deps: BoardDep
   return async (): Promise<TakeCard[]> => {
     const found = await Promise.all(linked().map(async (projectId) => {
       // Không tải được bảng của một project thì các project khác vẫn chạy.
-      const board = await mirror.board(projectId).catch(() => null);
+      const board = await mirror.board(projectId, 'app').catch(() => null);
       return board ? ofProject(projectId, board) : [];
     }));
     return found.flat();

@@ -40,7 +40,7 @@ async function setup(boards: Record<string, BoardCard[]>, saved: Partial<BoardSe
     projects: { linked: () => Object.keys(boards), get: (id: string) => ({ remote: null, linkedId: stationId[id] ?? null }) },
   } as unknown as BoardDeps;
   const sprints = [{ id: ID, projectId: ID, name: 'S', goal: '', startsOn: '2026-01-01', endsOn: '2026-01-14', state: 'open' as const }];
-  const read = vi.fn((id: string) => Promise.resolve(board(boards[id] ?? [], { sprints })));
+  const read = vi.fn((id: string, _by?: 'user' | 'app') => Promise.resolve(board(boards[id] ?? [], { sprints })));
   const mirror = { board: read } as unknown as Mirror;
   const accept = createAccept(env.services, deps, mirror);
   for (const projectId of Object.keys(boards)) {
@@ -284,6 +284,14 @@ describe('AC-17-37: trạm từ chối thẻ trên cùng', () => {
     expect(t.started()).toEqual([1, 1, 1, 1, 1, 1].map(id));
     expect(t.onCard).not.toHaveBeenCalled();
   });
+});
+
+it('AC-17-39: máy tự đọc bảng thì không tính là người dùng mở bảng', async () => {
+  const t = await setup({ [LOCAL]: [card(1, READY)], [OTHER]: [] }, { level: 0 });
+  t.read.mockClear();
+  t.set({ level: 1 });
+  await t.again();
+  expect([...new Set(t.read.mock.calls.map(([, by]) => by))]).toEqual(['app']);
 });
 
 it('không có sprint đang mở → không xin trạm thẻ nào', async () => {

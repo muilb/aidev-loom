@@ -58,17 +58,22 @@ export function createCache({ db, now }: Pick<BoardServices, 'db' | 'now'>) {
     return stored.data;
   }
 
+  function forget(projectId: string): void {
+    held.delete(projectId);
+    db.prepare('DELETE FROM board_cache WHERE project_id = ?').run(projectId);
+  }
+
   return {
-    read, save, flush,
+    read, save, flush, forget,
     /** Không còn bản để áp vào → ném lỗi, để bên nghe tải lại cả bảng thay vì thiếu mất một thay đổi. */
     apply(projectId: string, stationId: string, change: StationChange): void {
       const board = read(projectId, stationId);
       if (!board) throw new Error('không có bản sao bảng để áp thay đổi');
       save(projectId, applyChange(board, change));
     },
-    forget(projectId: string): void {
-      held.delete(projectId);
-      db.prepare('DELETE FROM board_cache WHERE project_id = ?').run(projectId);
+    /** Bỏ bảng của các project không còn trong app. */
+    prune(inApp: (projectId: string) => boolean): void {
+      for (const { id } of db.prepare('SELECT project_id AS id FROM board_cache').all<{ id: string }>()) if (!inApp(id)) forget(id);
     },
     /** Bỏ mọi bảng của trạm này. Gọi trong transaction của bên gọi. */
     clear(): void {

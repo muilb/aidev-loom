@@ -71,7 +71,8 @@ export function engine(saved: Partial<BoardSettings> = {}, key: string | null = 
     CREATE TABLE board_cache (project_id TEXT PRIMARY KEY, epoch TEXT, last_seq INTEGER, board_json TEXT, fetched_at INTEGER);
     CREATE TABLE board_link (claim_token TEXT PRIMARY KEY, session_id TEXT, project_id TEXT, card_id TEXT, attempt INTEGER CHECK (attempt >= 1), created_at INTEGER, closed_at INTEGER);
     CREATE TABLE board_outbox (seq INTEGER PRIMARY KEY, command_id TEXT, card_id TEXT, body_json TEXT, created_at INTEGER, tries INTEGER NOT NULL DEFAULT 0, last_error TEXT);
-    CREATE TABLE board_accept (card_id TEXT PRIMARY KEY, project_id TEXT, content_hash TEXT, workflow_source TEXT, workflow_hash TEXT, mode TEXT, accepted_at INTEGER);`);
+    CREATE TABLE board_accept (card_id TEXT PRIMARY KEY, project_id TEXT, content_hash TEXT, workflow_source TEXT, workflow_hash TEXT, mode TEXT, accepted_at INTEGER);
+    ALTER TABLE sessions ADD COLUMN workspace_pin_json TEXT;`);
   for (const body of queued) env.db.prepare('INSERT INTO board_outbox (command_id, card_id, body_json, created_at) VALUES (?, ?, ?, 1)').run(newId(), ID, body);
   const stop = registerBoardHandlers(env.router, {
     key: keys, projects: { linked: () => [], link: () => false, ...projects }, workflow, sessions, settings: { get: () => settings, write, onEdited: (f) => void (edited = f) },
@@ -86,3 +87,15 @@ export function engine(saved: Partial<BoardSettings> = {}, key: string | null = 
   return { env, stop, remember, remembered, keys, until, changes, edit, settings: () => settings };
 }
 export const reason = async (e: ReturnType<typeof engine>, ...call: Parameters<KernelEnv['callError']>) => (await e.env.callError(...call)).reason;
+
+/** Session đã làm thẻ trên máy này. `pr`: link PR; `local` = xong mà không tạo được PR; `null` = chưa tới bước tạo PR. */
+export function madeSession(db: KernelEnv['db'], s: { id: string; projectId: string; cardId: string; pr: string | null; worktree?: boolean }): void {
+  const steps = JSON.stringify({ workflow: { steps: [{ id: 'pr', uses: 'git.pr' }] } });
+  db.prepare("INSERT OR IGNORE INTO projects (id, name, path, created_at) VALUES (?, 'p', 'p', 1)").run(s.projectId);
+  db.prepare("INSERT OR IGNORE INTO workflow_snapshots (hash, workflow_json, created_at) VALUES ('co-pr', ?, 1)").run(steps);
+  db.prepare(`INSERT INTO sessions (id, seq, project_id, workflow_snapshot, title, params_json, state, workspace_pin_json, created_at, updated_at)
+    VALUES (?, (SELECT coalesce(max(seq), 0) + 1 FROM sessions), ?, 'co-pr', 't', '{}', 'done', ?, 1, 1)`).run(s.id, s.projectId, s.worktree === false ? null : '{}');
+  const out = s.pr === 'local' ? { kind: 'local', pushedSha: 'a'.repeat(40) } : { kind: 'pr', url: s.pr, pushedSha: 'a'.repeat(40) };
+  if (s.pr !== null) db.prepare("INSERT INTO step_runs (id, session_id, step_id, attempt, iteration, state, output_json) VALUES (?, ?, 'pr', 1, 1, 'passed', ?)").run(`run-${s.id}`, s.id, JSON.stringify(out));
+  db.prepare('INSERT INTO board_link (claim_token, session_id, project_id, card_id, attempt, created_at, closed_at) VALUES (?, ?, ?, ?, 1, 1, 1)').run(`token-${s.id}`, s.id, s.projectId, s.cardId);
+}
