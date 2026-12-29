@@ -94,6 +94,8 @@ export const STATION_ERRORS = [
   /** Mã mời sai, đã dùng hoặc hết hạn (không nói rõ trường hợp nào); sai quá nhiều lần. */
   'invite_invalid', 'too_many_attempts',
   'card_changed', 'claim_expired', 'move_refused', 'sprint_already_open', 'sprint_cards', 'project_exists',
+  /** Đã đủ số thẻ của một project (`STATION_LIMITS.cards`) hoặc số project của trạm. `too_large` chỉ nói về một yêu cầu quá dài. */
+  'limit_reached',
 ] as const;
 export const StationErrorSchema = z.strictObject({
   code: z.enum(STATION_ERRORS),
