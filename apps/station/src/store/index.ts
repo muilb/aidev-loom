@@ -10,6 +10,11 @@ export function openStationStore(file: string, now: number = Date.now()): Db {
   return db;
 }
 
+/** Đổi mã đợt dữ liệu: mọi app bỏ bản sao đang có và tải lại cả bảng (R32). */
+export function renewEpoch(db: Db, now: number): void {
+  db.prepare("UPDATE meta SET value = ? WHERE key = 'epoch'").run(newId(now));
+}
+
 export function readEpoch(db: Db): string {
   const row = db.prepare("SELECT value FROM meta WHERE key = 'epoch'").get<{ value: string }>();
   if (!row) throw new Error('station: DB thiếu mã đợt dữ liệu');
