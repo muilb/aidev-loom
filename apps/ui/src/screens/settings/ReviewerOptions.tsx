@@ -7,6 +7,7 @@ import type { RoleAssignment } from '@aidev/contracts';
 import { AlertDialog } from 'radix-ui';
 import { useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { DialogFrame } from '../../components/DialogFrame.tsx';
 
 type Diversity = NonNullable<RoleAssignment['diversity']>;
 type OnUnavailable = NonNullable<RoleAssignment['onUnavailable']>;
@@ -50,23 +51,14 @@ export function ReviewerOptions({ assignment, saving, onSave, showDiversity = tr
         </select>
       </p>
       <AlertDialog.Root open={confirming} onOpenChange={setConfirming}>
-        <AlertDialog.Portal>
-          <AlertDialog.Overlay className="st-overlay" />
-          <AlertDialog.Content className="st-dialog">
-            <AlertDialog.Title>{t('agentSettings.reviewer.noneTitle')}</AlertDialog.Title>
-            <AlertDialog.Description>{t('agentSettings.reviewer.noneWarning')}</AlertDialog.Description>
-            <div className="st-actions">
-              <AlertDialog.Cancel asChild>
-                <button type="button">{t('agentSettings.cancel')}</button>
-              </AlertDialog.Cancel>
-              <AlertDialog.Action asChild>
-                <button type="button" className="st-primary" onClick={() => onSave({ diversity: 'none' })}>
-                  {t('agentSettings.reviewer.noneConfirm')}
-                </button>
-              </AlertDialog.Action>
-            </div>
-          </AlertDialog.Content>
-        </AlertDialog.Portal>
+        <DialogFrame
+          confirm
+          title={t('agentSettings.reviewer.noneTitle')}
+          description={t('agentSettings.reviewer.noneWarning')}
+          cancel={t('agentSettings.cancel')}
+          submit={t('agentSettings.reviewer.noneConfirm')}
+          onSubmit={() => onSave({ diversity: 'none' })}
+        />
       </AlertDialog.Root>
     </div>
   );
