@@ -1,7 +1,7 @@
 // T-17-02: giao thức app ⇄ trạm (F17 R25, R27, R28, R33).
 import { describe, expect, it } from 'vitest';
 import {
-  BoardSnapshotSchema, DeviceKeySchema, InviteCodeSchema, RepoUrlSchema, STATION_COMMANDS, STATION_PROTOCOL, StationHelloSchema, StationReplySchema,
+  BOARD_ERROR_REASONS, BoardSnapshotSchema, DeviceKeySchema, InviteCodeSchema, RepoUrlSchema, STATION_COMMANDS, STATION_PROTOCOL, StationHelloSchema, StationReplySchema,
   StationRequestSchema, outdatedSide, type StationCommandName,
 } from '../../src/index.ts';
 import { AN, PR, card, id } from './fixtures.ts';
@@ -87,5 +87,7 @@ describe('dữ liệu', () => {
     expect(BoardSnapshotSchema.safeParse(board).success).toBe(true);
     expect(StationReplySchema.safeParse({ ok: true, seq: 5, card: card(), claimToken: id(5) }).success).toBe(true);
     expect(StationReplySchema.safeParse({ ok: false, error: { code: 'card_changed', card: card({ rev: 3 }) } }).success).toBe(true);
+    expect(StationReplySchema.safeParse({ ok: false, error: { code: 'limit_reached' } }).success).toBe(true);
+    expect(BOARD_ERROR_REASONS).toContain('limit_reached');
   });
 });
