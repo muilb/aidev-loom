@@ -1,7 +1,47 @@
 // Khung chung của hộp thoại (T-12-59): tiêu đề, thân cuộn riêng, hàng nút luôn thấy ở chân. Đặt trong `Dialog.Root`, hoặc trong
 // `AlertDialog.Root` khi có `confirm`. Trường trong thân dùng `DialogField`; hai trường ngắn cạnh nhau thì bọc `.sh-dialog-pair`.
 import { AlertDialog, Dialog } from 'radix-ui';
-import type { ReactNode } from 'react';
+import type { ComponentProps, ReactNode } from 'react';
+
+export interface DialogShellProps {
+  title: string;
+  /** Vắng = hộp không có câu mô tả. */
+  description?: ReactNode;
+  confirm?: boolean;
+  className?: string;
+  onEscapeKeyDown?: ComponentProps<typeof Dialog.Content>['onEscapeKeyDown'];
+  /** Thay chỗ focus quay về khi đóng (mặc định: nút đã mở hộp). */
+  onReturnFocus?: (() => void) | undefined;
+  children: ReactNode;
+}
+
+/** Vỏ hộp thoại: nền mờ, khung, tiêu đề, mô tả. Dùng thẳng khi thân và hàng nút có cách làm việc riêng ("Session mới"). */
+export function DialogShell({ title, description, confirm = false, className = '', onEscapeKeyDown, onReturnFocus, children }: DialogShellProps) {
+  const Part = confirm ? AlertDialog : Dialog;
+  return (
+    <Part.Portal>
+      <Part.Overlay className="dlg-overlay" />
+      <Part.Content
+        className={`sh-dialog ${className}`}
+        {...(description === undefined && { 'aria-describedby': undefined })}
+        onEscapeKeyDown={onEscapeKeyDown}
+        onCloseAutoFocus={(e) => {
+          if (!onReturnFocus) return;
+          e.preventDefault();
+          onReturnFocus();
+        }}
+      >
+        <Part.Title className="dlg-title">{title}</Part.Title>
+        {description !== undefined && (
+          <Part.Description asChild>
+            <div className={confirm ? 'sh-dialog-about' : 'sh-dialog-about sh-hint'}>{description}</div>
+          </Part.Description>
+        )}
+        {children}
+      </Part.Content>
+    </Part.Portal>
+  );
+}
 
 export interface DialogFrameProps {
   title: string;
@@ -31,7 +71,6 @@ export interface DialogFrameProps {
 }
 
 export function DialogFrame({ title, description, cancel, submit, confirm = false, wide = false, danger = false, blocked = false, locked = false, stayOpen = false, error, onSubmit, onReturnFocus, children }: DialogFrameProps) {
-  const Part = confirm ? AlertDialog : Dialog;
   const Close = confirm ? AlertDialog.Cancel : Dialog.Close;
   const primary = submit !== undefined && (
     <button type={confirm ? 'button' : 'submit'} className={`sh-btn ${danger ? 'sh-btn-danger' : 'sh-btn-primary'}`} disabled={blocked} onClick={confirm ? onSubmit : undefined}>
@@ -39,42 +78,28 @@ export function DialogFrame({ title, description, cancel, submit, confirm = fals
     </button>
   );
   return (
-    <Part.Portal>
-      <Part.Overlay className="dlg-overlay" />
-      <Part.Content
-        className={`sh-dialog ${confirm ? 'sh-dialog-confirm' : wide ? 'sh-dialog-wide' : ''}`}
-        onCloseAutoFocus={(e) => {
-          if (!onReturnFocus) return;
+    <DialogShell title={title} description={description} confirm={confirm} className={confirm ? 'sh-dialog-confirm' : wide ? 'sh-dialog-wide' : ''} onReturnFocus={onReturnFocus}>
+      <form
+        onSubmit={(e) => {
           e.preventDefault();
-          onReturnFocus();
+          if (!blocked) onSubmit?.();
         }}
       >
-        <Part.Title className="dlg-title">{title}</Part.Title>
-        <Part.Description asChild>
-          <div className={confirm ? 'sh-dialog-about' : 'sh-dialog-about sh-hint'}>{description}</div>
-        </Part.Description>
-        <form
-          onSubmit={(e) => {
-            e.preventDefault();
-            if (!blocked) onSubmit?.();
-          }}
-        >
-          {children !== undefined && <div className="sh-dialog-body">{children}</div>}
-          <div className="dlg-actions">
-            {error !== undefined && (
-              <p className="sh-error-line" role="alert">
-                {error}
-              </p>
-            )}
-            <Close asChild>
-              <button type="button" className="sh-btn" disabled={locked}>
-                {cancel}
-              </button>
-            </Close>
-            {confirm && !stayOpen && primary ? <AlertDialog.Action asChild>{primary}</AlertDialog.Action> : primary}
-          </div>
-        </form>
-      </Part.Content>
-    </Part.Portal>
+        {children !== undefined && <div className="sh-dialog-body">{children}</div>}
+        <div className="dlg-actions">
+          {error !== undefined && (
+            <p className="sh-error-line" role="alert">
+              {error}
+            </p>
+          )}
+          <Close asChild>
+            <button type="button" className="sh-btn" disabled={locked}>
+              {cancel}
+            </button>
+          </Close>
+          {confirm && !stayOpen && primary ? <AlertDialog.Action asChild>{primary}</AlertDialog.Action> : primary}
+        </div>
+      </form>
+    </DialogShell>
   );
 }
