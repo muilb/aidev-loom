@@ -1,6 +1,7 @@
 // T-17-17: bản sao bảng để xem (F17 R24, R32).
 import { kernelEnv } from '@aidev/kernel/testing';
 import { expect, it, vi } from 'vitest';
+import { createCache, SAVE_MS } from '../src/cache.ts';
 import { EPOCH, ID, JOINED, KEY, LOCAL, board, card, engine, station } from './setup.ts';
 
 async function setup(first = board([card(1)])) {
@@ -140,4 +141,71 @@ it('bảng trạm trả quá lớn hoặc sai dạng → báo lỗi, không hi�
   expect([(await t.env.call('board.status', {})).connection, t.loads()]).toEqual(['online', 1]);
   t.s.board = board([card(1)]);
   expect(await t.titles()).toEqual(['Việc 1']);
+});
+
+it('trạm đẩy nhiều thay đổi liền nhau → màn hình thấy ngay, đĩa chỉ ghi một lần; tắt app thì ghi nốt', async () => {
+  const t = await setup();
+  await t.get();
+  await t.listening();
+  const stored = () => t.env.db.prepare('SELECT last_seq AS seq FROM board_cache').get<{ seq: number }>()?.seq;
+  await vi.waitFor(() => expect(stored()).toBe(5), { timeout: 2000 });
+  const prepare = vi.spyOn(t.env.db, 'prepare');
+  for (let seq = 6; seq <= 205; seq++) t.s.push({ seq, change: { type: 'card', ...card(1, { title: `Sửa ${seq}` }) } });
+  await t.until(['Sửa 205']);
+  await vi.waitFor(() => expect(stored()).toBe(205), { timeout: 2000 });
+  expect(prepare.mock.calls.filter(([sql]) => sql.includes('INSERT INTO board_cache')).length).toBeLessThanOrEqual(2);
+  t.s.push({ seq: 206, change: { type: 'comment', cardId: ID } });
+  await vi.waitFor(async () => expect((await t.get()).board?.seq).toBe(206));
+  t.e.stop();
+  expect(stored()).toBe(206);
+});
+
+it('ngắt trạm khi còn bản chưa ghi → không ghi lại sau khi đã xoá', async () => {
+  const t = await setup();
+  await t.get();
+  await t.env.call('board.leave', { confirmed: true });
+  await new Promise((ok) => setTimeout(ok, SAVE_MS + 100));
+  expect(t.env.db.prepare('SELECT * FROM board_cache').all()).toEqual([]);
+});
+
+it('không có bản sao để áp thay đổi → báo lỗi, để bên nghe tải lại cả bảng; ghi đĩa hỏng → vẫn xem được', () => {
+  const { db } = kernelEnv();
+  const cache = createCache({ db, now: () => 1 });
+  db.exec('CREATE TABLE board_cache (project_id TEXT PRIMARY KEY, epoch TEXT, last_seq INTEGER, board_json TEXT, fetched_at INTEGER)');
+  const change = { seq: 6, change: { type: 'comment' as const, cardId: ID } };
+  expect(() => cache.apply(LOCAL, ID, change)).toThrow();
+  cache.save(LOCAL, board([]));
+  db.exec('ALTER TABLE board_cache RENAME TO tam');
+  cache.flush();
+  db.exec('ALTER TABLE tam RENAME TO board_cache');
+  cache.apply(LOCAL, ID, change);
+  cache.flush();
+  expect(createCache({ db, now: () => 2 }).read(LOCAL, EPOCH)).toBeNull();
+  expect([cache.read(LOCAL, ID)?.seq, createCache({ db, now: () => 2 }).read(LOCAL, ID)?.seq]).toEqual([6, 6]);
+  db.exec('DELETE FROM board_cache');
+  cache.flush();
+  expect(db.prepare('SELECT * FROM board_cache').all()).toEqual([]);
+});
+
+it('đang có bản sao mà bảng mới sai dạng → vẫn xem bản cũ, chờ lâu dần mới tự tải lại', async () => {
+  const t = await setup({ ...board([]), epoch: 'hỏng' });
+  t.env.db.prepare('INSERT INTO board_cache VALUES (?, ?, 5, ?, 1)').run(LOCAL, EPOCH, JSON.stringify(board([card(1)])));
+  let clock = 1_700_000_000_000;
+  const loadsAfter = async (ms: number) => {
+    t.env.setNow((clock += ms));
+    expect(await t.titles()).toEqual(['Việc 1']);
+    await new Promise((ok) => setTimeout(ok, 80));
+    return t.loads();
+  };
+  expect([await loadsAfter(0), await loadsAfter(59_000), await loadsAfter(1000), await loadsAfter(60_000), await loadsAfter(60_000)]).toEqual([1, 1, 2, 2, 3]);
+  // Kết nối mới, hoặc đã tải được một lần: chờ lại từ đầu.
+  await t.env.call('board.confirmCert', { address: t.s.address, fingerprint: t.s.cert.fingerprint });
+  await vi.waitFor(() => expect(t.loads()).toBe(4));
+  t.s.board = board([card(1)]);
+  expect(await loadsAfter(60_000)).toBe(5);
+  await t.listening();
+  t.s.board = { ...board([]), epoch: 'hỏng' };
+  t.s.streams.splice(0).forEach((r) => r.end());
+  await vi.waitFor(() => expect(t.loads()).toBe(6), { timeout: 4000 });
+  expect(await loadsAfter(60_000)).toBe(7);
 });
