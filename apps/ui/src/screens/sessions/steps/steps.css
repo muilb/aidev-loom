@@ -39,6 +39,8 @@
 .step-skipped, .step-cancelled { color: var(--fg-muted); }
 .step-not_started, .step-pending { border-style: dashed; color: var(--fg-muted); }
 .step-passed .ss-symbol { color: var(--success); }
+.step-approval .ss-symbol { color: var(--warning); }
+.step-failed .ss-symbol { color: var(--danger); }
 .step-running { border: 2px solid var(--accent); background: color-mix(in srgb, var(--accent) 12%, var(--bg)); }
 .step-approval { border: 2px solid var(--warning); background: color-mix(in srgb, var(--warning) 12%, var(--bg)); }
 .step-failed { border: 2px solid var(--danger); background: color-mix(in srgb, var(--danger) 12%, var(--bg)); }

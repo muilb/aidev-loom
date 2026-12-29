@@ -49,7 +49,7 @@ describe('Dải bước (F03 R2, T-03-16)', () => {
     expect(step('plan').textContent).toBe('✓qua: plan agent1:35');
     expect(step('code').textContent).toContain('lần thử 2');
     expect(step('code').textContent).toContain('↺ 2/3vòng 2/3');
-    expect(step('test').textContent).toContain('✕trượt: test');
+    expect(step('test').textContent).toContain('✕lỗi: test');
     expect(step('review').textContent).toContain('▶đang chạy: review');
     // AC-03-28: step type và "tự động" chỉ ở title và chữ cho trình đọc màn hình; bước bỏ qua ở cuối, sau nhãn.
     const hidden = (id: string) => [...step(id).querySelectorAll('.visually-hidden')].map((e) => e.textContent);
@@ -81,8 +81,9 @@ describe('Dải bước (F03 R2, T-03-16)', () => {
     act(() => engine.emit(`session:${S.id}`, [{ type: 'session', session: { ...S, state: 'waiting', waitingFor: 'approval', currentStepId: 'review' } }]));
     await waitFor(() => expect(step('review').querySelector('.ss-now')?.textContent).toBe('chờ bạn duyệt'));
     expect(read()).toBe('chờ bạn duyệt: review agent');
+    expect(step('review').querySelector('.ss-symbol')?.textContent).toBe('●');
     expect(step('review').classList.contains('step-approval')).toBe(true);
-    expect(strip().querySelectorAll('.ss-now')).toHaveLength(1);
+    expect([...strip().querySelectorAll('.ss-now')].map((e) => e.textContent)).toEqual(['lỗi', 'chờ bạn duyệt']);
     act(() => engine.emit(`session:${S.id}`, [{ type: 'session', session: { ...S, state: 'waiting', waitingFor: 'children', currentStepId: 'review' } }]));
     await waitFor(() => expect(step('review').querySelector('.ss-now')?.textContent).toBe('đang chạy'));
   });

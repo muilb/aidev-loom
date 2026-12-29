@@ -15,7 +15,7 @@ import { ElapsedSince } from '../live/parts.tsx';
 import { visibleName } from '../common/visibleText.ts';
 import { StepDecisions } from '../decisions/DecisionPanels.tsx';
 import { shortProbability } from '../decisions/model.ts';
-import { STEP_STATE_LABEL, STEP_SYMBOL } from './model.ts';
+import { APPROVAL_SYMBOL, STEP_STATE_LABEL, STEP_SYMBOL } from './model.ts';
 import type { useSessionSteps } from './useSessionSteps.ts';
 import './steps.css';
 
@@ -109,7 +109,8 @@ function StepButton({ step: s, wait, approval, pressed, cardId, onSelect }: Step
   const runId = s.lastStepRunId;
   const decide = s.uses === 'decide';
   const hint = decide ? t(pressed ? 'decision.close' : 'decision.open', { step: s.stepId }) : t(pressed ? 'steps.unfilter' : 'steps.filter', { step: s.stepId });
-  const state = approval ? t('steps.needsApproval') : t(STEP_STATE_LABEL[s.state]);
+  const failed = s.state === 'failed';
+  const state = approval ? t('steps.needsApproval') : failed ? t('steps.failed') : t(STEP_STATE_LABEL[s.state]);
   const running = s.state === 'running' && !approval;
   const type = s.auto ? `${s.uses} · ${t('steps.auto')}` : s.uses;
   return (
@@ -125,7 +126,7 @@ function StepButton({ step: s, wait, approval, pressed, cardId, onSelect }: Step
       onClick={() => onSelect(pressed || runId === null ? null : { stepId: s.stepId, stepRunId: runId })}
     >
       <span className="ss-symbol" aria-hidden="true">
-        {STEP_SYMBOL[s.state]}
+        {approval ? APPROVAL_SYMBOL : STEP_SYMBOL[s.state]}
       </span>
       <span className="visually-hidden">{state}: </span>
       <span className="ss-name">{s.stepId}</span>
@@ -140,7 +141,7 @@ function StepButton({ step: s, wait, approval, pressed, cardId, onSelect }: Step
       )}
       {wait && <span className="ss-wait">{queueReasonText(t, wait, time)}</span>}
       {s.attempts > 1 && <span className="ss-meta">{t('steps.attempts', { count: s.attempts })}</span>}
-      {(approval || running) && <span className="ss-now" aria-hidden="true">{state}</span>}
+      {(approval || running || failed) && <span className="ss-now" aria-hidden="true">{state}</span>}
       {running && runId !== null && !wait && <span className="ss-meta" data-volatile=""><ElapsedSince since={ulidTime(runId)} /></span>}
       {s.durationMs !== null && <span className="ss-meta">{formatElapsed(s.durationMs)}</span>}
       {s.loop && (

@@ -157,17 +157,18 @@
   height: 100%;
   min-height: 0;
   gap: var(--space-1);
+  padding-block-start: var(--space-2);
 }
 
+/* Nằm cùng dòng với tiêu đề "Sessions" do khung vẽ: neo vào góc trên của `.shell-sidebar`. */
 .ss-head {
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  padding: var(--space-2) var(--space-2) 0;
-  container-type: inline-size;
+  position: absolute;
+  inset-block-start: var(--space-1);
+  inset-inline-end: var(--space-2);
 }
 
-@container (max-width: 160px) {
+/* Hẹp hơn mức này thì chữ của nút đè lên tiêu đề (tiếng Nhật dài nhất). */
+@container sidebar (max-width: 235px) {
   .ss-head .icon-btn-text {
     display: none;
   }
