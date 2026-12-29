@@ -2,7 +2,8 @@
   "iconBar": {
     "label": "メインナビゲーション",
     "needsYouBadge": "{{name}}、対応待ち {{count}} 件",
-    "mainWindow": "メインウィンドウ"
+    "mainWindow": "メインウィンドウ",
+    "mainWindowLabel": "メイン\u200bウィンドウ"
   },
   "screen": {
     "sessions": "セッション",

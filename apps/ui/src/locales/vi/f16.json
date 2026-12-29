@@ -2,7 +2,8 @@
   "iconBar": {
     "label": "Điều hướng chính",
     "needsYouBadge": "{{name}}, {{count}} việc đang chờ",
-    "mainWindow": "Cửa sổ chính"
+    "mainWindow": "Cửa sổ chính",
+    "mainWindowLabel": "Cửa sổ chính"
   },
   "screen": {
     "sessions": "Sessions",

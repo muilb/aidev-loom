@@ -43,7 +43,10 @@ export function IconBar({ showLabels = false }: IconBarProps) {
   );
 }
 
-/** "Cửa sổ chính" ở cửa sổ project (R27): hiện lại cửa sổ chính, kể cả khi nó đang ẩn. */
+/**
+ * "Cửa sổ chính" ở cửa sổ project (R27): hiện lại cửa sổ chính, kể cả khi nó đang ẩn. Nhãn dưới icon có chuỗi riêng: bản JA
+ * dài hơn thanh icon nên mang điểm ngắt ẩn; tên đọc và tooltip dùng chuỗi không có ký tự ẩn (T-16-55).
+ */
 function MainWindowButton({ showLabel }: { showLabel: boolean }) {
   const { t } = useTranslation('f16');
   const name = t('iconBar.mainWindow');
@@ -54,7 +57,7 @@ function MainWindowButton({ showLabel }: { showLabel: boolean }) {
           <MainWindowIcon />
           {showLabel ? (
             <span className="shell-iconbar-label" aria-hidden="true">
-              {name}
+              {t('iconBar.mainWindowLabel')}
             </span>
           ) : null}
         </button>
