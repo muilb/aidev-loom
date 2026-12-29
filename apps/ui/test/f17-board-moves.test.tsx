@@ -10,9 +10,9 @@ import { installDomStubs } from './shell/helpers.tsx';
 beforeAll(installDomStubs);
 afterEach(cleanup);
 
-async function open() {
+async function open(extra: ReturnType<typeof fakeCard>[] = []) {
   const board = defaultFakeBoard();
-  board.cards.push(fakeCard(15, { title: 'Sửa\u202Echân trang', assigneeId: FAKE_MEMBERS.an, position: 15 }));
+  board.cards.push(fakeCard(15, { title: 'Sửa\u202Echân trang', assigneeId: FAKE_MEMBERS.an, position: 15 }), ...extra);
   const { engine, fake, user, sent } = await openBoard({ board });
   const column = (name: string) => screen.getByRole('region', { name: new RegExp(`^${name}`) });
   const codes = (name: string) => within(column(name)).queryAllByRole('listitem').map((li) => /WS-\d+/.exec(li.textContent)?.[0]);
@@ -55,14 +55,16 @@ describe('chuyển thẻ', () => {
   });
 
   it('chuyển xong mà thẻ bị bộ lọc ẩn → focus về thẻ bên cạnh; huỷ thẻ cuối của cột → về một thẻ còn thấy', async () => {
-    const { user, codes } = await open();
+    // WS-14 đứng đầu bảng, WS-16 đứng ngay sau WS-15: tiêu điểm phải về WS-16, không phải thẻ đầu bảng.
+    const { user, codes } = await open([fakeCard(16, { title: 'Thẻ bên cạnh', position: 16 })]);
+    expect(codes('Backlog')).toEqual(['WS-14', 'WS-15', 'WS-16']);
     await user.click(screen.getByRole('button', { name: 'Sprint 2' }));
     act(() => menuButton('WS-15').focus());
     await user.keyboard('{Enter}');
     await user.click(await screen.findByRole('menuitem', { name: 'Sẵn sàng' }));
     await status('WS-15 đã sang Sẵn sàng.');
     expect(codes('Sẵn sàng')).toEqual([]);
-    await waitFor(() => expect(document.activeElement).toBe(menuButton('WS-14')));
+    await waitFor(() => expect(document.activeElement).toBe(menuButton('WS-16')));
     await user.click(screen.getByRole('button', { name: 'Sprint 2' }));
     await user.click(menuButton('WS-14'));
     await user.click(await screen.findByRole('menuitem', { name: 'Huỷ việc…' }));
