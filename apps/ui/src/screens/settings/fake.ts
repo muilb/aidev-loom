@@ -5,6 +5,7 @@ import {
   ApiFailure,
   AppSettingsSchema,
   applyUiPatch,
+  DEFAULT_BOARD_SETTINGS,
   DEFAULT_CHAT_BUDGET,
   DEFAULT_DECISIONS_APP_SETTINGS,
   DEFAULT_RETENTION_SETTINGS,
@@ -13,6 +14,7 @@ import {
   apiError,
   type AgentRole,
   type AppSettings,
+  type BoardSettings,
   type RoleAssignment,
   type SettingsPatch,
   settingsView,
@@ -55,6 +57,7 @@ export function applySettingsPatch(cur: AppSettings, patch: SettingsPatch): AppS
     const p = patch[group];
     if (p) Object.assign(next[group], p);
   }
+  if (patch.board) next.board = { ...DEFAULT_BOARD_SETTINGS, ...next.board, ...patch.board };
   if (patch.ui) next.ui = applyUiPatch(next.ui, patch.ui);
   if (patch.decisions) next.decisions = { ...DEFAULT_DECISIONS_APP_SETTINGS, ...next.decisions, ...patch.decisions };
   if (patch.retention) next.retention = { ...DEFAULT_RETENTION_SETTINGS, ...next.retention, ...patch.retention };
@@ -71,6 +74,8 @@ export interface FakeSettingsStore {
   current(): AppSettings;
   /** Thay vai trò tuỳ chỉnh cấp app (cho `role.save` / `role.remove` giả, fake-roles.ts). */
   setCustomRoles(roles: NonNullable<AppSettings['agents']['customRoles']>): void;
+  /** Trạm vừa cấp hoặc vừa bỏ danh tính của máy này (F17, cho `board.join` / `board.leave` giả). */
+  setJoined(joined: BoardSettings['joined']): void;
   handlers: Pick<FakeHandlers, 'settings.get' | 'settings.update'>;
 }
 
@@ -80,6 +85,9 @@ export function createFakeSettings(initial: AppSettings = defaultFakeSettings())
     current: () => state,
     setCustomRoles: (customRoles) => {
       state = AppSettingsSchema.parse({ ...state, agents: { ...state.agents, customRoles } });
+    },
+    setJoined: (joined) => {
+      state = { ...state, board: { ...DEFAULT_BOARD_SETTINGS, ...state.board, joined } };
     },
     handlers: {
       'settings.get': () => settingsView(state),
