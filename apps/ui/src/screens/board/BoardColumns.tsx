@@ -9,6 +9,19 @@ import type { CardLocal } from './card-model.ts';
 import { afterIdBefore, moveTargets, soleReviewer, stepAfterId, toColumns, type Column } from './model.ts';
 import { useMoves } from './useMoves.ts';
 
+/** Cùng một nút ở cả hai trạng thái, nên ẩn hay hiện cột thì tiêu điểm vẫn ở nút. Cột cuối cùng còn mở thì không ẩn được. */
+function FoldButton({ name, folded, last, onToggle }: { name: string; folded: boolean; last: boolean; onToggle(): void }) {
+  const { t } = useTranslation('f17');
+  const label = t(folded ? 'fold.show' : 'fold.hide', { name });
+  return (
+    <button type="button" className="bd-fold" aria-expanded={!folded} aria-label={label} title={label} disabled={!folded && last} onClick={onToggle}>
+      <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+        <path d={folded ? 'M4 4l4 4-4 4M9 4l4 4-4 4' : 'M12 4L8 8l4 4M7 4L3 8l4 4'} />
+      </svg>
+    </button>
+  );
+}
+
 export interface BoardColumnsProps {
   projectId: string;
   board: BoardSnapshot;
@@ -26,6 +39,9 @@ export function BoardColumns({ projectId, board, local, shown, readOnly, openId,
   const { t } = useTranslation('f17');
   const moves = useMoves(projectId, board);
   const [dragged, setDragged] = useState<BoardCard | null>(null);
+  const [folded, setFolded] = useState<ReadonlySet<Column>>(new Set());
+  const toggle = (c: Column) => setFolded((now) => (now.has(c) ? new Set([...now].filter((x) => x !== c)) : new Set([...now, c])));
+  const openCount = CARD_COLUMNS.length - folded.size;
   const all = toColumns(board.cards);
   const visible = toColumns(shown);
   const names = new Map(board.members.map((m) => [m.id, m.name]));
@@ -78,13 +94,22 @@ export function BoardColumns({ projectId, board, local, shown, readOnly, openId,
       <p role="status" className="sh-hint bd-notice">{moves.notice?.error === false && moves.notice.text}</p>
       {moves.notice?.error && <p role="alert" className="sh-error-line">{moves.notice.text}</p>}
       <div ref={moves.root} className="bd-columns" tabIndex={-1}>
-        <div className="bd-grid">
+        <div
+          className="bd-grid"
+          style={{
+            gridTemplateColumns: CARD_COLUMNS.map((c) => (folded.has(c) ? 'var(--bd-strip)' : 'minmax(var(--bd-col-min), 1fr)')).join(' '),
+            minWidth: `calc(${openCount} * var(--bd-col-min) + ${folded.size} * var(--bd-strip) + ${CARD_COLUMNS.length - 1} * var(--space-3))`,
+          }}
+        >
           {CARD_COLUMNS.map((c) => (
-            <section key={c} className="bd-column" aria-labelledby={`bd-col-${c}`} onDragOver={(e) => dragged && e.preventDefault()} onDrop={(e) => drop(e, c, null)}>
-              <h2 id={`bd-col-${c}`}>
-                {t(`column.${c}`)} <span className="sh-hint">{visible[c].length}</span>
-              </h2>
-              {visible[c].length === 0 ? <p className="sh-hint">{t('card.empty')}</p> : <ul>{visible[c].map((row) => tile(row, c))}</ul>}
+            <section key={c} className={folded.has(c) ? 'bd-column bd-column-folded' : 'bd-column'} aria-labelledby={`bd-col-${c}`} onDragOver={(e) => dragged && e.preventDefault()} onDrop={(e) => drop(e, c, null)}>
+              <div className="bd-column-head">
+                <h2 id={`bd-col-${c}`}>
+                  {t(`column.${c}`)} <span className="sh-hint">{visible[c].length}</span>
+                </h2>
+                <FoldButton name={t(`column.${c}`)} folded={folded.has(c)} last={openCount === 1} onToggle={() => toggle(c)} />
+              </div>
+              {folded.has(c) ? null : visible[c].length === 0 ? <p className="sh-hint">{t('card.empty')}</p> : <ul>{visible[c].map((row) => tile(row, c))}</ul>}
             </section>
           ))}
         </div>
