@@ -3,14 +3,16 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { Db } from '@aidev/adapter-store';
 import { authenticate } from '../access/auth.ts';
 import { toStationChange } from '../board/view.ts';
-import { appendChange, readChangedSince } from '../store/changes.ts';
+import { appendChange, type ChangedItem, readChangedSince } from '../store/changes.ts';
 import { readCard } from '../store/cards.ts';
 import { takeContactChanges } from '../store/claims.ts';
 import { HttpRefusal } from './replies.ts';
 
 const BEAT_MS = 20_000;
-/** App đọc chậm hơn chừng này thì cắt; nó tự nối lại và nhận tiếp từ số cuối đã đọc. */
-const MAX_PENDING_BYTES = 16 * 1024 * 1024;
+/** App không đọc gì suốt chừng này thì cắt; nó tự nối lại và nhận tiếp từ số cuối đã đọc. */
+const STALLED_MS = 60_000;
+/** Hệ điều hành dò máy còn đó không, để máy bị rút mạng đột ngột không tính là còn nối mãi. */
+const KEEP_ALIVE_MS = 60_000;
 
 interface Stream {
   req: IncomingMessage;
@@ -18,6 +20,12 @@ interface Stream {
   projectId: string;
   /** Số thay đổi cuối đã gửi. */
   after: number;
+}
+interface OpenStream extends Stream {
+  /** Đã đọc từ DB mà chưa gửi. */
+  queue: ChangedItem[];
+  /** Lúc bộ đệm đầy; `null` = đang gửi được. */
+  fullSince: number | null;
 }
 
 /** "Mất liên lạc" xảy ra khi không có lệnh nào, nên trạm tự ghi một dòng để app khác nhận được (R26). Người và máy là của bên giữ thẻ. */
@@ -31,7 +39,7 @@ export function recordContactChanges(db: Db, now: number): void {
 }
 
 export class ChangeStreams {
-  readonly #streams = new Set<Stream>();
+  readonly #streams = new Set<OpenStream>();
   readonly #db: Db;
   readonly #onError: (error: unknown) => void;
   readonly #clock: () => number;
@@ -46,7 +54,9 @@ export class ChangeStreams {
   }
 
   /** Bắt đầu gửi từ sau `after`. Khoá máy đã được kiểm. */
-  open(stream: Stream): void {
+  open(from: Stream): void {
+    const stream: OpenStream = { ...from, queue: [], fullSince: null };
+    stream.req.socket.setKeepAlive(true, KEEP_ALIVE_MS);
     stream.res.writeHead(200, { 'content-type': 'text/event-stream; charset=utf-8', 'cache-control': 'no-store' });
     stream.res.write(':\n\n');
     stream.res.on('close', () => this.#streams.delete(stream));
@@ -61,7 +71,11 @@ export class ChangeStreams {
 
   /** Một nhịp: ghi nhận các máy còn nối, rồi báo máy nào vừa mất liên lạc. Cũng là lúc nhận ra thay đổi do dòng lệnh ghi. */
   beat(): void {
-    for (const stream of this.#streams) if (this.#allowed(stream)) stream.res.write(':\n\n');
+    for (const stream of this.#streams) {
+      if (!this.#allowed(stream)) continue;
+      if (stream.fullSince === null) stream.res.write(':\n\n');
+      else if (this.#clock() - stream.fullSince > STALLED_MS) stream.res.destroy();
+    }
     this.#guard(() => recordContactChanges(this.#db, this.#clock()));
     this.push();
   }
@@ -83,14 +97,21 @@ export class ChangeStreams {
     }
   }
 
-  #send(stream: Stream): void {
-    const changed = readChangedSince(this.#db, stream.projectId, stream.after);
-    if (changed.length === 0 || !this.#allowed(stream)) return;
-    for (const item of changed) {
+  /** Gửi tới khi bộ đệm đầy, chờ app đọc rồi gửi tiếp: phần lỡ lớn tới đâu cũng tới nơi, trạm không giữ hết trong bộ nhớ. */
+  #send(stream: OpenStream): void {
+    if (stream.fullSince !== null) return;
+    if (stream.queue.length === 0) stream.queue = readChangedSince(this.#db, stream.projectId, stream.after).reverse();
+    if (stream.queue.length === 0 || !this.#allowed(stream)) return;
+    for (let item = stream.queue.pop(); item; item = stream.queue.pop()) {
       const change = toStationChange(this.#db, item, this.#clock());
-      if (change) stream.res.write(`data: ${JSON.stringify(change)}\n\n`);
       stream.after = item.seq;
-      if (stream.res.writableLength > MAX_PENDING_BYTES) return void stream.res.destroy();
+      if (!change || stream.res.write(`data: ${JSON.stringify(change)}\n\n`)) continue;
+      stream.fullSince = this.#clock();
+      stream.res.once('drain', () => {
+        stream.fullSince = null;
+        this.#guard(() => this.#send(stream));
+      });
+      return;
     }
   }
 

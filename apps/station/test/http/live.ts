@@ -47,7 +47,7 @@ export async function live() {
         StationReplySchema.parse((await post('/v1/commands', { commandId, name, input })).json),
     };
   };
-  return { db, clock, errors, port, streams, device };
+  return { db, clock, errors, port, server, streams, device };
 }
 export type Device = ReturnType<Awaited<ReturnType<typeof live>>['device']>;
 
