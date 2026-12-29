@@ -10,6 +10,7 @@ import { WORKFLOW_CHANGED, defaultSessionTitle, findShortcut, validateSessionInp
 import { Dialog } from 'radix-ui';
 import { useId, useState, type FormEvent, type KeyboardEvent } from 'react';
 import { useTranslation } from 'react-i18next';
+import { DialogShell } from '../../components/DialogFrame.tsx';
 import { toApiError } from '../../engine/transport.ts';
 import { useDraftState, type Draft } from './draft.ts';
 import { DIALOG_SCOPES, REQUEST_MENTION_ID, ProjectSelect, RequestField, WorkflowPicker } from './fields.tsx';
@@ -60,17 +61,13 @@ export function NewSessionDialog({ open, onOpenChange, ...rest }: NewSessionDial
   const [draft] = useState<Draft>(() => rest.draft ?? new Map());
   return (
     <Dialog.Root open={open} onOpenChange={onOpenChange}>
-      <Dialog.Portal>
-        <Dialog.Overlay className="ns-overlay" />
-        <Dialog.Content className="ns-dialog" aria-describedby={undefined} onEscapeKeyDown={keepOpenForMention}>
-          <Dialog.Title className="ns-title">{t(trust ? 'f12:workflowTrust.title' : 'dialog.title')}</Dialog.Title>
-          {trust ? (
-            <WorkflowTrustPanel target={trust} onDone={() => setTrust(null)} onBack={() => setTrust(null)} />
-          ) : (
-            <NewSessionForm {...rest} draft={draft} onClose={() => onOpenChange(false)} onOpenWorkflowTrust={setTrust} />
-          )}
-        </Dialog.Content>
-      </Dialog.Portal>
+      <DialogShell title={t(trust ? 'f12:workflowTrust.title' : 'dialog.title')} className="ns-dialog" onEscapeKeyDown={keepOpenForMention}>
+        {trust ? (
+          <WorkflowTrustPanel target={trust} onDone={() => setTrust(null)} onBack={() => setTrust(null)} />
+        ) : (
+          <NewSessionForm {...rest} draft={draft} onClose={() => onOpenChange(false)} onOpenWorkflowTrust={setTrust} />
+        )}
+      </DialogShell>
     </Dialog.Root>
   );
 }
@@ -104,7 +101,7 @@ function Actions({ id, blocked, roles, isChat, serverError, budgetCap, declared,
     <div className="ns-actions">
       {serverError && !repeated && <CreateError error={serverError} declared={declared} budgetCap={budgetCap} />}
       {serverError?.code === 'audit_unavailable' && onOpenSecurity && (
-        <button type="button" onClick={onOpenSecurity}>
+        <button type="button" className="sh-btn" onClick={onOpenSecurity}>
           {t('error.openSecurity')}
         </button>
       )}
@@ -114,20 +111,20 @@ function Actions({ id, blocked, roles, isChat, serverError, budgetCap, declared,
         </p>
       )}
       {onOpenTrust && (isTrustBlock(blocked) || isTrustBlock(server)) && (
-        <button type="button" onClick={onOpenTrust}>
+        <button type="button" className="sh-btn" onClick={onOpenTrust}>
           {t('blocked.openTrust')}
         </button>
       )}
       {onOpenWorkflowTrust && (blocked === 'workflowUntrusted' || needsWorkflowTrust(serverError)) && (
-        <button type="button" onClick={onOpenWorkflowTrust}>
+        <button type="button" className="sh-btn" onClick={onOpenWorkflowTrust}>
           {t('blocked.openWorkflowTrust')}
         </button>
       )}
-      <button type="button" onClick={onCancel}>
+      <button type="button" className="sh-btn" onClick={onCancel}>
         {t('actions.cancel')}
       </button>
       {/* aria-disabled thay cho disabled: nút vẫn nhận focus và đọc được lý do (NFR-09). */}
-      <button type="submit" className="ns-start" aria-disabled={blocked !== null} aria-describedby={explained ? id : undefined} aria-keyshortcuts={isChat ? 'Enter Control+Enter' : 'Control+Enter'}>
+      <button type="submit" className="sh-btn sh-btn-primary ns-start" aria-disabled={blocked !== null} aria-describedby={explained ? id : undefined} aria-keyshortcuts={isChat ? 'Enter Control+Enter' : 'Control+Enter'}>
         {t('actions.start')} <kbd>{isChat ? t('actions.startKeyChat') : t('actions.startKey')}</kbd>
       </button>
     </div>
@@ -221,7 +218,7 @@ function NewSessionForm({ projectId: projectProp, projectLocked, workflowId: wor
           {wf && <ParamsForm id={`${ids}-params`} decls={wf.params} values={params.values} onChange={params.set} errors={paramErrors} />}
           <div className="ns-field">
             <label htmlFor={`${ids}-title`}>{t('title.label')}</label>
-            <input id={`${ids}-title`} type="text" value={title} maxLength={200} placeholder={wf ? defaultSessionTitle(wf, mode === 'none' ? null : request, v?.ok ? v.value.params : {}) : ''} onChange={(e) => setTitle(e.target.value)} />
+            <input id={`${ids}-title`} className="sh-input" type="text" value={title} maxLength={200} placeholder={wf ? defaultSessionTitle(wf, mode === 'none' ? null : request, v?.ok ? v.value.params : {}) : ''} onChange={(e) => setTitle(e.target.value)} />
           </div>
         </div>
         <PreviewPanel
