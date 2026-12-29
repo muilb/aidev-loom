@@ -20,7 +20,9 @@ const SERVICE_DEPS = {
   memory: ['memory-retrieval'],
   'memory-retrieval': [],
   // ADR-019 §2: cổng tạo session, tin cậy, provider đi qua port do engine-host nối.
-  board: [],
+  board: ['station-link'],
+  // ADR-023: phần gọi trạm tách từ `board`.
+  'station-link': [],
 };
 const KNOWN_SERVICES = Object.keys(SERVICE_DEPS).join('|');
 
@@ -106,6 +108,13 @@ module.exports = {
       severity: 'error',
       from: { pathNot: TEST },
       to: { path: '^packages/kernel/test/' },
+    },
+    {
+      name: 'station-link-testing-only-in-tests',
+      comment: 'ADR-023: chỉ file test được import trạm giả ở @aidev/service-station-link/testing.',
+      severity: 'error',
+      from: { pathNot: TEST },
+      to: { path: '^packages/services/station-link/test/' },
     },
     {
       name: 'steps-no-concrete',
@@ -222,14 +231,14 @@ module.exports = {
       name: 'no-http-outside-decision-jev',
       comment: '01 §3.1, ADR-013 §3: không ai ngoài decision-jev gọi HTTP tới Jev; kernel/services/steps/contracts không dùng http(s).',
       severity: 'error',
-      from: { path: '^packages/(contracts|kernel|services|steps)/', pathNot: '^packages/services/board/' },
+      from: { path: '^packages/(contracts|kernel|services|steps)/', pathNot: '^packages/services/station-link/' },
       to: { dependencyTypes: ['core'], path: '^(node:)?(http|https|http2|net|tls)$' },
     },
     {
-      name: 'board-only-https-client',
-      comment: 'Plan F17 §3, §4: service-board gọi trạm bằng https / tls đã ghim chứng chỉ; không http trần, không mở cổng.',
+      name: 'station-link-only-https-client',
+      comment: 'Plan F17 §3, §4, ADR-023: chỉ service-station-link gọi trạm bằng https / tls đã ghim chứng chỉ; không http trần, không mở cổng.',
       severity: 'error',
-      from: { path: '^packages/services/board/' },
+      from: { path: '^packages/services/station-link/' },
       to: { dependencyTypes: ['core'], path: '^(node:)?(http|http2|net)$' },
     },
     // INV-15 (T-14-09): code quyết định Jev không import phần lõi có quyền. Từng tham chiếu (cả trong file được import, vd.

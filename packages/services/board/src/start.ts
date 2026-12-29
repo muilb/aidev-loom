@@ -1,26 +1,26 @@
 // "Bắt đầu" thẻ dùng agent (F17 R6, R7, R15, R16; INV-21, INV-22, INV-24): so đúng bản đã nhận, xin trạm giữ thẻ, rồi mới tạo
 // session. Tạo session lỗi thì trả thẻ lại kèm lý do.
 import { ApiFailure, type ApiInput, apiError, type BoardCard, type BoardSnapshot, type Card, cardAgentRequest, cardTokens, checkMove } from '@aidev/contracts';
+import { boardFail, refusedMove } from '@aidev/service-station-link';
 import type { Accept, AcceptedWork } from './accept.ts';
-import { claimed, type Send } from './edits.ts';
+import type { Claim, Claims } from './claim.ts';
 import type { Links } from './links.ts';
 import type { Outbox } from './outbox.ts';
 import type { BoardDeps, BoardServices, NewSession } from './ports.ts';
-import { boardFail, refusedMove } from './problems.ts';
 import type { Track } from './track.ts';
 
 interface Parts {
   links: Links;
   accept: Accept;
   outbox: Outbox;
-  send: Send;
+  claims: Claims;
   track: Track;
 }
 
 /** Chỉ mã lỗi: chữ này hiện cho cả nhóm, còn thông điệp lỗi có thể chứa đường dẫn hay chữ của repo. */
 const releaseReason = (err: unknown): string => `App không tạo được session (${err instanceof ApiFailure ? (err.error.reason ?? err.error.code) : 'internal'})`;
 
-export function createStart({ events }: BoardServices, deps: BoardDeps, { links, accept, outbox, send, track }: Parts) {
+export function createStart({ events }: BoardServices, deps: BoardDeps, { links, accept, outbox, claims, track }: Parts) {
   /** Lần nhận còn đúng, và workflow vẫn chạy được trên máy này. */
   async function acceptedWork(projectId: string, b: BoardSnapshot, found: BoardCard): Promise<AcceptedWork> {
     const { card, claim } = found;
@@ -46,8 +46,9 @@ export function createStart({ events }: BoardServices, deps: BoardDeps, { links,
     };
   }
 
-  function giveBack(token: string, projectId: string, cardId: string, err: unknown): void {
+  function giveBack({ token, settle }: Claim, projectId: string, cardId: string, err: unknown): void {
     events.transact(() => {
+      settle();
       const link = links.ofToken(token);
       // Mã giữ đã hết hiệu lực hoặc máy đã rời trạm trong lúc chờ: không còn gì để trả.
       if (!link) return;
@@ -57,26 +58,29 @@ export function createStart({ events }: BoardServices, deps: BoardDeps, { links,
   }
 
   /** `found`: bản thẻ mà bên gọi đã so số bản. */
-  return async function start({ projectId, cardId, expectedRev }: ApiInput<'board.card.start'>, found: BoardCard, b: BoardSnapshot): Promise<{ sessionId: string }> {
+  return async function start(at: ApiInput<'board.card.start'>, found: BoardCard, b: BoardSnapshot, by: Starter): Promise<{ sessionId: string }> {
+    const { projectId, cardId } = at;
     const input = await sessionInput(projectId, found.card, await acceptedWork(projectId, b, found));
-    events.assertWritable();
     // Số bản này là bản đã so ở trên: thẻ vừa bị sửa thì trạm từ chối, nên agent không bao giờ nhận chữ chưa được nhận.
-    const token = claimed(await send('card.claim', { cardId, expectedRev }));
+    const claim = await claims.take(at, input.request ?? '');
+    const { token } = claim;
     links.open({ token, projectId, cardId });
     let sessionId: string;
     try {
       sessionId = await deps.sessions.create(input);
     } catch (err) {
-      giveBack(token, projectId, cardId, err);
+      giveBack(claim, projectId, cardId, err);
       throw err;
     }
     events.transact((emit) => {
       links.started(token, sessionId);
-      emit({ type: 'board_card_claimed', actor: 'user', payload: { projectId, cardId, sessionId } });
+      claim.settle();
+      emit({ type: 'board_card_claimed', actor: by, payload: { projectId, cardId, sessionId } });
     });
     // Session có thể đã chạy vài bước trước khi biết nó thuộc thẻ nào.
     track.follow(sessionId);
     return { sessionId };
   };
 }
+export type Starter = 'user' | 'system';
 export type StartAgent = ReturnType<typeof createStart>;

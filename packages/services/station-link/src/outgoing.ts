@@ -40,10 +40,20 @@ export function outgoing<N extends StationCommandName>(name: N, input: StationCo
   return { name, input: checked<unknown>(STATION_COMMANDS[name].safeParse(redactAll(input))) } as OutgoingCommand;
 }
 
+function stored(json: string): { name?: StationCommandName; input: never } {
+  try {
+    return Object(JSON.parse(json)) as { input: never };
+  } catch {
+    return {} as { input: never };
+  }
+}
+/** `undefined` = dòng hỏng. */
+export const storedName = (json: string): StationCommandName | undefined => stored(json).name;
+
 /** Lệnh đã nằm trong hàng chờ, có thể do bản app trước ghi: kiểm lại từ đầu. */
 export function storedCommand(json: string): OutgoingCommand {
-  const { name, input } = JSON.parse(json) as { name: StationCommandName; input: never };
-  if (!Object.hasOwn(STATION_COMMANDS, name)) throw new ApiFailure(apiError('invalid_input', 'Không có lệnh này', { reason: 'unknown_command' }));
+  const { name, input } = stored(json);
+  if (name === undefined || !Object.hasOwn(STATION_COMMANDS, name)) throw new ApiFailure(apiError('invalid_input', 'Không có lệnh này', { reason: 'unknown_command' }));
   return outgoing(name, input);
 }
 

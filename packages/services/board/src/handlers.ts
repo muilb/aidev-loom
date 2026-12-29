@@ -1,9 +1,10 @@
 // Đăng ký lệnh `board.*` của phần nối trạm (plan F17 §5.3).
 import type { BoardStatus } from '@aidev/contracts';
 import type { KernelRouter } from '@aidev/kernel';
+import { type Connection, createConnection } from '@aidev/service-station-link';
 import { createAccept } from './accept.ts';
 import { createCache } from './cache.ts';
-import { type Connection, createConnection } from './connection.ts';
+import { createClaims } from './claim.ts';
 import { createEdits, createSend } from './edits.ts';
 import { createMembership } from './join.ts';
 import { createHeld } from './held.ts';
@@ -34,7 +35,7 @@ export function registerBoardHandlers(router: KernelRouter, deps: BoardDeps): ()
   const publishStatus = (): void => router.publish('board', [{ type: 'status', status: status() }]);
   const publishChanged = (projectId: string): void => router.publish('board', [{ type: 'changed', projectId }]);
   const connection: Connection = createConnection({
-    ...deps, now: () => services.now(), onChange: publishStatus, onDrop: () => mirror.pause(), onPolled: () => (mirror.resume(), outbox.wake()),
+    ...deps, now: () => services.now(), onChange: publishStatus, onDrop: () => mirror.pause(), onPolled: () => (mirror.resume(), outbox.wake(), void claims.recover()),
     async onRevoked() {
       await membership.revoked();
       publishStatus();
@@ -48,14 +49,16 @@ export function registerBoardHandlers(router: KernelRouter, deps: BoardDeps): ()
     onChange: publishStatus,
     lostBy: held.lostBy,
     onExpired: (projectId, cardId, notice) => router.publish('board', [{ type: 'notice', notice, projectId, cardId }]),
+    onBroken: (cardId, reason) => deps.onError?.(new Error(`board: bỏ một tin hỏng trong hàng chờ của thẻ ${cardId} (${reason})`)),
   });
   const track = createTrack(services, links, outbox, publishChanged);
+  const claims = createClaims(services, links, outbox, send);
   const edits = createEdits(deps, send);
   const projects = createProjectLinks(services, deps, connection, send, cache);
   const mirror = createMirror(cache, deps, connection, { now: () => services.now(), changed: (id) => (publishChanged(id), held.doubtful(id).forEach(track.recheck)) });
   const accept = createAccept(services, deps, mirror);
   const view = createBoardView(services, deps, mirror, connection, accept, track);
-  const self = createSelfWork(services, deps, links, mirror, send, createStart(services, deps, { links, accept, outbox, send, track }), track);
+  const self = createSelfWork(services, deps, links, mirror, send, claims, createStart(services, deps, { links, accept, outbox, claims, track }), track);
 
   router.handle('board.status', status);
   router.handle('board.probe', (input) => membership.probe(input));

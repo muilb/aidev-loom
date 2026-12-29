@@ -15,6 +15,11 @@ export function boardFail(code: ApiErrorCode, reason: Reason, details?: Record<s
   return new ApiFailure(apiError(code, MESSAGES[reason] ?? 'Trạm từ chối', { reason, ...(details && { details }) }));
 }
 
+/** Lỗi của đường nối, không phải câu trả lời của trạm: chưa biết trạm đã làm hay chưa. */
+const NOT_CONNECTED = new Set(['station_offline', 'station_version', 'not_joined', 'cert_changed', 'cert_not_confirmed']);
+export const disconnected = (err: unknown): boolean => err instanceof ApiFailure && NOT_CONNECTED.has(err.error.reason ?? '');
+export const undelivered = (err: unknown): boolean => disconnected(err) || !(err instanceof ApiFailure) || err.error.code === 'internal';
+
 /** Luật R9 không cho chuyển: màn hình nói đúng điều còn thiếu. */
 export function refusedMove(refusal: MoveRefusal): ApiFailure {
   if (refusal === 'claimed') return boardFail('conflict', 'card_claimed');

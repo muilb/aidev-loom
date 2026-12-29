@@ -51,15 +51,17 @@ export interface BoardWiring {
   dispatch: RouterHost['dispatch'] | undefined;
   onEdited(listener: () => void): void;
   onClose: ((stop: () => void) => void) | undefined;
+  onError?: ((err: unknown) => void) | undefined;
 }
 
-export function boardRegistrar({ key, dispatch, onEdited, onClose }: BoardWiring): HandlerRegistrar {
+export function boardRegistrar({ key, dispatch, onEdited, onClose, onError }: BoardWiring): HandlerRegistrar {
   return (r) => {
     const settings = createSettingsStore(r.services);
     const projects = createProjectStore(r.services.db);
     const stop = registerBoardHandlers(r, {
       key, settings: { get: () => settings.get().board ?? DEFAULT_BOARD_SETTINGS, write: (patch) => settings.writeBoard(patch), onEdited },
       workflow: workflowPort(dispatch), sessions: sessionPort(dispatch, () => settings.get().budget.session.tokens),
+      onError,
       projects: {
         // `link` chờ hàm ghi của service-project (T-17-54).
         get(id) {

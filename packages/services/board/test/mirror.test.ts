@@ -140,6 +140,10 @@ it('bảng trạm trả quá lớn hoặc sai dạng → báo lỗi, không hi�
   await new Promise((ok) => setTimeout(ok, 100));
   expect([(await t.env.call('board.status', {})).connection, t.loads()]).toEqual(['online', 1]);
   t.s.board = board([card(1)]);
+  // Màn hình hỏi lại trước 1 phút: trả lỗi cũ, không tải cả bảng lần nữa.
+  await expect(t.get()).rejects.toMatchObject({ error: { reason: 'station_reply' } });
+  expect(t.loads()).toBe(1);
+  t.env.setNow(1_700_000_060_000);
   expect(await t.titles()).toEqual(['Việc 1']);
 });
 
