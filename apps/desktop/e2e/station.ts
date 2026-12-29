@@ -1,0 +1,67 @@
+// Trạm tin thật cho E2E của bảng việc (F17, T-17-33). Chạy bằng đúng dòng lệnh của người giữ trạm, ở một tiến trình riêng: phần khác
+// không được import `apps/station` (01 §3.1), và app với trạm phải gặp nhau qua HTTPS như máy thật.
+// File này không khớp `*.e2e.ts` nên Playwright không chạy nó như test.
+import { type ChildProcess, execFileSync, spawn } from 'node:child_process';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { tmp } from './packaged.ts';
+
+const CLI = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', 'station', 'src', 'cli', 'main.ts');
+const START_MS = 30_000;
+
+export interface Station {
+  address: string;
+  /** Dấu nhận dạng, liền một dải như dòng lệnh in ra. */
+  fingerprint: string;
+  /** `station invite <tên>`; trả mã mời. */
+  invite(name: string): string;
+  /** Các dòng của `station devices`. */
+  devices(): string;
+  stop(): Promise<void>;
+}
+
+/** Giá trị sau nhãn `label` ở đầu một dòng. */
+const field = (out: string, label: string): string | undefined => new RegExp(`^${label}: (\\S+)\\s*$`, 'm').exec(out)?.[1];
+
+function started(child: ChildProcess): Promise<{ address: string; fingerprint: string }> {
+  return new Promise((resolve, reject) => {
+    let out = '';
+    const fail = (why: string) => reject(new Error(`trạm không chạy (${why}): ${out}`));
+    const timer = setTimeout(() => fail('quá hạn'), START_MS);
+    child.once('exit', (code) => (clearTimeout(timer), fail(`thoát ${code}`)));
+    child.stderr?.setEncoding('utf8').on('data', (s: string) => (out += s));
+    child.stdout?.setEncoding('utf8').on('data', (s: string) => {
+      out += s;
+      const [address, fingerprint] = [field(out, 'Địa chỉ'), field(out, 'Dấu nhận dạng')];
+      if (address && fingerprint) resolve((clearTimeout(timer), { address, fingerprint }));
+    });
+  });
+}
+
+/** Trạm trên 127.0.0.1, cổng do hệ điều hành chọn, thư mục dữ liệu tạm. */
+export async function startStation(name: string): Promise<Station> {
+  const dir = path.join(tmp('aidev-station-'), 'data');
+  const run = (...args: string[]) => execFileSync(process.execPath, [CLI, ...args, '--data', dir], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+  run('init', '--name', name, '--host', '127.0.0.1', '--port', '0');
+  const child = spawn(process.execPath, [CLI, 'start', '--data', dir], { stdio: ['ignore', 'pipe', 'pipe'] });
+  const stop = async () => {
+    if (child.exitCode !== null || child.signalCode !== null) return;
+    const gone = new Promise((done) => child.once('exit', done));
+    child.kill();
+    await gone;
+  };
+  try {
+    return {
+      ...(await started(child)), stop,
+      devices: () => run('devices'),
+      invite(member) {
+        const code = field(run('invite', member), `Mã mời cho ${member}`);
+        if (!code) throw new Error('trạm không trả mã mời');
+        return code;
+      },
+    };
+  } catch (e) {
+    await stop();
+    throw e;
+  }
+}
