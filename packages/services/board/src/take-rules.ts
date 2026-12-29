@@ -13,8 +13,7 @@ export const FAILED_LIMIT = 2;
 /** Mọi số đếm chỉ tính session từ thẻ trên máy này. */
 export interface TakeSnapshot {
   settings: Pick<BoardSettings, 'level' | 'paused' | 'hours' | 'maxSessions' | 'dailyTokens'>;
-  /** Đang nối trạm và cùng phiên bản kết nối. */
-  online: boolean;
+  connection: BoardStatus['connection'];
   /** Giờ của máy, `HH:MM`. */
   clock: string;
   /** Đang chạy hoặc đang xếp hàng. */
@@ -54,9 +53,9 @@ function insideHours(hours: BoardSettings['hours'], clock: string): boolean {
   return from < to ? from <= clock && clock < to : from <= clock || clock < to;
 }
 
-function machineReasons({ settings, online, clock, ...now }: TakeSnapshot): Waiting[] {
+function machineReasons({ settings, connection, clock, ...now }: TakeSnapshot): Waiting[] {
   const waiting: Waiting[] = [];
-  if (!online) waiting.push({ reason: 'offline' });
+  if (connection !== 'online') waiting.push({ reason: connection === 'version_mismatch' ? 'version_mismatch' : 'offline' });
   if (settings.paused) waiting.push({ reason: 'paused' });
   if (!insideHours(settings.hours, clock)) waiting.push({ reason: 'outside_hours' });
   if (now.sessions >= settings.maxSessions) waiting.push({ reason: 'sessions_full', value: now.sessions });

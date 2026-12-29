@@ -5,7 +5,7 @@ import { decideTake, type TakeCard, type TakeSnapshot } from '../src/take-rules.
 
 type Over = Partial<Omit<TakeSnapshot, 'settings'>> & { settings?: Partial<TakeSnapshot['settings']> };
 const now = ({ settings, ...over }: Over = {}): TakeSnapshot => ({
-  online: true, clock: '10:00', sessions: 0, approvals: 0, failedStreak: 0, tokensToday: 0, ...over, settings: { ...DEFAULT_BOARD_SETTINGS, ...settings },
+  connection: 'online', clock: '10:00', sessions: 0, approvals: 0, failedStreak: 0, tokensToday: 0, ...over, settings: { ...DEFAULT_BOARD_SETTINGS, ...settings },
 });
 const card = (cardId: string, over: Partial<TakeCard> = {}): TakeCard => ({
   cardId, projectId: 'p1', position: 1, rev: 1, accept: 'accepted', projectTrusted: true, workflowTrusted: true, agentReady: true, ...over,
@@ -14,12 +14,13 @@ const TAKEN = { cardId: 'a', waiting: [] };
 
 it('mặc định đủ điều kiện → lấy thẻ trên cùng; mức 0 hoặc không có thẻ → không lấy và không nêu lý do', () => {
   expect(decideTake(now(), [card('b', { position: 5 }), card('a', { position: 2 })])).toEqual(TAKEN);
-  expect(decideTake(now({ settings: { level: 0 }, online: false }), [card('a')])).toEqual({ cardId: null, waiting: [] });
-  expect(decideTake(now({ online: false }), [])).toEqual({ cardId: null, waiting: [] });
+  expect(decideTake(now({ settings: { level: 0 }, connection: 'offline' }), [card('a')])).toEqual({ cardId: null, waiting: [] });
+  expect(decideTake(now({ connection: 'offline' }), [])).toEqual({ cardId: null, waiting: [] });
 });
 
 it.each<[string, Over, Over, object]>([
-  ['mất nối', { online: true }, { online: false }, { reason: 'offline' }],
+  ['mất nối', { connection: 'online' }, { connection: 'offline' }, { reason: 'offline' }],
+  ['AC-17-36: trạm khác phiên bản', { connection: 'online' }, { connection: 'version_mismatch' }, { reason: 'version_mismatch' }],
   ['tạm dừng', {}, { settings: { paused: true } }, { reason: 'paused' }],
   ['số session, mặc định 1', { sessions: 0 }, { sessions: 1 }, { reason: 'sessions_full', value: 1 }],
   ['số session người dùng đặt', { sessions: 2, settings: { maxSessions: 3 } }, { sessions: 3, settings: { maxSessions: 3 } }, { reason: 'sessions_full', value: 3 }],
@@ -53,18 +54,18 @@ it('R11: thẻ "Cần nhận lại" ở trên cùng → bỏ qua, xét thẻ dư
   expect(decideTake(now(), [stale, card('a', { position: 2 })])).toEqual(TAKEN);
   expect(decideTake(now(), [stale, card('b', { position: 2, agentReady: false }), card('c', { position: 3 })])).toEqual({ cardId: null, waiting: [{ reason: 'agent_not_ready' }] });
   expect(decideTake(now(), [stale, card('y', { projectId: 'p2', accept: 'stale' })])).toEqual({ cardId: null, waiting: [{ reason: 'needs_accept', value: 2 }] });
-  expect(decideTake(now({ online: false }), [stale]).waiting.map((w) => w.reason)).toEqual(['offline', 'needs_accept']);
+  expect(decideTake(now({ connection: 'offline' }), [stale]).waiting.map((w) => w.reason)).toEqual(['offline', 'needs_accept']);
   expect(decideTake(now({ settings: { level: 0 } }), [stale]).waiting).toEqual([]);
 });
 
 it('R14: nhiều điều kiện cùng sai → nêu đủ, mỗi lý do một lần, đúng thứ tự hiện và đúng dạng của `board.status`', () => {
   const off = { projectTrusted: false, workflowTrusted: false, agentReady: false };
   const all = now({
-    online: false, clock: '07:00', sessions: 1, approvals: 3, failedStreak: 2, tokensToday: 10_000_000, settings: { paused: true, hours: { from: '08:00', to: '18:00' } },
+    connection: 'offline', clock: '07:00', sessions: 1, approvals: 3, failedStreak: 2, tokensToday: 10_000_000, settings: { paused: true, hours: { from: '08:00', to: '18:00' } },
   });
   const { cardId, waiting } = decideTake(all, [card('a', off), card('b', { ...off, projectId: 'p2' })]);
   expect(cardId).toBeNull();
-  expect(waiting.map((w) => w.reason)).toEqual(WAIT_REASONS.filter((r) => r !== 'needs_accept'));
+  expect(waiting.map((w) => w.reason)).toEqual(WAIT_REASONS.filter((r) => !['needs_accept', 'version_mismatch', 'card_refused'].includes(r)));
   expect(BoardStatusSchema.shape.waiting.safeParse(waiting).success).toBe(true);
 });
 

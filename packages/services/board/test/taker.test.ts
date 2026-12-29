@@ -108,7 +108,7 @@ it('mất nối, lệch phiên bản, tạm dừng → không lấy, nêu lý do
   const t = await setup({ [LOCAL]: [card(1, READY)] }, { paused: true });
   expect(t.taker.waiting()).toEqual([{ reason: 'paused' }]);
   t.view.connection = 'version_mismatch';
-  expect(await t.again()).toEqual([{ reason: 'offline' }, { reason: 'paused' }]);
+  expect(await t.again()).toEqual([{ reason: 'version_mismatch' }, { reason: 'paused' }]);
   expect(t.onChange).toHaveBeenCalledTimes(2);
   await t.again();
   expect(t.onChange).toHaveBeenCalledTimes(2);

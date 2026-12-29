@@ -60,7 +60,7 @@ export function createTaker({ services, deps, connection, mirror, accept, start,
       // Đọc cài đặt và số đếm sau khi đã tra xong bảng: người dùng có thể vừa bấm "Tạm dừng".
       const settings = deps.settings.get();
       const now = services.now();
-      const decision = decideTake({ settings, online: connection.view().connection === 'online', ...work(now, settings.resumedAt) }, wanted() ? found : []);
+      const decision = decideTake({ settings, connection: connection.view().connection, ...work(now, settings.resumedAt) }, wanted() ? found : []);
       if (closed) return;
       show(decision.waiting);
       const card = found.find((c) => c.cardId === decision.cardId);
