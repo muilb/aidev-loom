@@ -20,12 +20,13 @@ describe('run-model', () => {
     expect(runButtons({ paused: false, level: 1 }, wait())).toEqual({ pause: true, resume: false });
     expect(runButtons({ paused: true, level: 1 }, wait({ reason: 'paused' }))).toEqual({ pause: false, resume: true });
     expect(runButtons({ paused: false, level: 1 }, wait({ reason: 'failed_streak', value: 2 }))).toEqual({ pause: true, resume: true });
+    expect(runButtons({ paused: false, level: 1 }, wait({ reason: 'card_refused', value: 1 }))).toEqual({ pause: true, resume: true });
     expect(runButtons({ paused: false, level: 0 }, wait())).toEqual({ pause: false, resume: false });
     expect(shownReasons(wait({ reason: 'offline' }, { reason: 'paused' }))).toEqual([{ reason: 'paused' }]);
   });
 
   it('mọi lý do trong contracts đều có chữ', () => {
-    for (const reason of [...WAIT_REASONS, 'version_mismatch', 'card_refused', 'card_refused_value']) expect(vi.wait).toHaveProperty(reason);
+    for (const reason of [...WAIT_REASONS, 'card_refused_value']) expect(vi.wait).toHaveProperty(reason);
   });
 });
 

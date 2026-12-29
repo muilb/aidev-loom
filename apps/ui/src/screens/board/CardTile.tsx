@@ -5,6 +5,7 @@ import type { DragEvent, ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { visibleName } from '../sessions/common/visibleText.ts';
 import { useBlockedText } from './useBlockedText.ts';
+import { useSkippedText } from './useSkippedText.ts';
 
 export type CardLocal = ApiOutput<'board.get'>['local'][number];
 
@@ -26,6 +27,7 @@ export interface CardTileProps {
 export function CardTile({ row: { card, claim }, code, assignee, reviewer, local, menu, opened, onOpen, drag }: CardTileProps) {
   const { t } = useTranslation('f17');
   const blockedText = useBlockedText();
+  const skipped = useSkippedText(card, local);
   const accept = card.state === 'ready' && card.mode === 'agent' ? local?.accept : undefined;
   const facts = [
     card.size && t('card.size', { size: card.size }),
@@ -52,6 +54,12 @@ export function CardTile({ row: { card, claim }, code, assignee, reviewer, local
         <>
           <span className="sh-badge" data-tone="danger">{t('card.blocked')}</span>
           <div className="sh-hint bd-clamp">{blockedText(card.blocked.reason)}</div>
+        </>
+      )}
+      {skipped !== null && (
+        <>
+          <span className="sh-badge" data-tone="warn">{t('skipped.badge')}</span>
+          <div className="sh-hint bd-clamp">{skipped}</div>
         </>
       )}
       {claim?.lost && <span className="sh-badge" data-tone="warn">{t('card.lost')}</span>}

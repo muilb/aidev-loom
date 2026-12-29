@@ -45,6 +45,23 @@ describe('tiến độ trên thẻ', () => {
     expect(panel().queryByRole('button', { name: 'Mở session' })).toBeNull();
   });
 
+  it.each([
+    ['transition_not_allowed', 'Trạm không cho bắt đầu thẻ này.'],
+    ['limit_reached', 'Máy không bắt đầu được thẻ này.'],
+  ] as const)('AC-17-37: máy bỏ qua thẻ vì %s → lý do hiện trên thẻ và trong chi tiết, nói cách để xét lại', async (startRefused, text) => {
+    await openCard({ state: 'ready' }, null, { startRefused });
+    const tile = document.querySelector<HTMLElement>(`[data-card="${ID}"]`) as HTMLElement;
+    expect(within(tile).getByText('Máy bỏ qua')).toBeTruthy();
+    expect(within(tile).getByText(text)).toBeTruthy();
+    expect(panel().getByText(`Máy bỏ qua: ${text}`)).toBeTruthy();
+    expect(panel().getByText(/bấm "Nhận tiếp" thì máy xét lại/)).toBeTruthy();
+  });
+
+  it('thẻ đã rời "Sẵn sàng" → không hiện lý do bỏ qua cũ', async () => {
+    await openCard({}, fakeClaim(), { startRefused: 'card_changed' });
+    expect(screen.queryByText(/Máy bỏ qua/)).toBeNull();
+  });
+
   it('AC-17-27: bị chặn → lý do hiện trên thẻ và trong chi tiết, nói rõ không tự chạy lại', async () => {
     await openCard({ blocked: { reason: 'Người duyệt từ chối' } }, fakeClaim());
     expect(screen.getAllByText('Người duyệt từ chối')).toHaveLength(2);
