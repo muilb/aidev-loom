@@ -1,4 +1,4 @@
-// Renderer build (01 §8: React + Vite). Bundle đo bởi `scripts/size-check.ts` (≤ 1,5 MiB, 01 §3.2, ADR-015); phần cắt cỡ ở vite-bundle.ts.
+// Renderer build (01 §8: React + Vite). Bundle đo bởi `scripts/size-check.ts` (≤ 1,75 MiB, 01 §3.2, ADR-021); phần cắt cỡ ở vite-bundle.ts.
 // Không import Node builtin ở đây: dependency-cruiser cấm `apps/ui` dùng Node (renderer sandboxed).
 import react from '@vitejs/plugin-react';
 import { defineConfig, type Plugin } from 'vite';

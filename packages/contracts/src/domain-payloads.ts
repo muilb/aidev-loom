@@ -12,6 +12,7 @@ import { AgentChoiceSchema, ProviderIdSchema } from './api/endpoint.ts';
 import { BudgetSchema, type DomainEventType } from './api/session-views.ts';
 import { CommitShaSchema, TrustDiffSchema, WorkflowTrustPathSchema } from './api/trust.ts';
 import { AuditKeyIdSchema } from './audit.ts';
+import { BOARD_EVENT_PAYLOAD_SCHEMAS } from './board/events.ts';
 import { CheckResultPayloadSchema, PolicyResultPayloadSchema } from './checks.ts';
 import { IdSchema, TimestampSchema } from './common.ts';
 import { DecisionEscalatedPayloadSchema, DecisionMadePayloadSchema } from './decide.ts';
@@ -83,6 +84,7 @@ export const DOMAIN_EVENT_PAYLOAD_SCHEMAS = {
     changes: z.record(z.string().min(1).max(64), z.strictObject({ before: z.string().nullable(), after: z.string() })),
   }),
   audit_exported: z.strictObject({ filter: AuditFilterSchema, count, includeTranscripts: z.boolean() }),
+  ...BOARD_EVENT_PAYLOAD_SCHEMAS,
 } as const satisfies Partial<Record<DomainEventType, z.ZodType>>;
 
 type Declared = typeof DOMAIN_EVENT_PAYLOAD_SCHEMAS;

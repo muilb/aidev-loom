@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { EngineInitSchema, EngineStatusSchema, MainControlSchema } from '../src/index.ts';
+import { EngineInitSchema, EngineStatusSchema, MainControlSchema, StationKeyRequestSchema, StationKeyResultSchema } from '../src/index.ts';
 
 const KEYRING = { activeKeyId: 'k1', keys: [{ id: 'k1', keyHex: '0f'.repeat(32) }] };
+const STATION_KEY = `aidst_${'ab'.repeat(32)}`;
 
 describe('engine-wire (main ⇄ engine)', () => {
   it('init: đường dẫn Windows có khoảng trắng; keyring null = safeStorage không khả dụng (AC-13-09)', () => {
@@ -32,5 +33,22 @@ describe('engine-wire (main ⇄ engine)', () => {
     expect(EngineStatusSchema.safeParse({ type: 'ready', apiVersion: 1, pid: 1, startupMs: 5, audit: 'active_key_lost' }).success).toBe(true);
     expect(EngineStatusSchema.safeParse({ type: 'ready', apiVersion: 2, pid: 1, startupMs: 5, audit: 'ok' }).success).toBe(false);
     expect(EngineStatusSchema.safeParse({ type: 'fatal', code: 'schema_too_new', message: 'x' }).success).toBe(true);
+  });
+
+  it('T-17-04: khoá trạm trong init, thiếu → null (F17 R31)', () => {
+    const base = { type: 'init', aidevHome: 'C:\\aidev', isPackaged: false, resourcesPath: 'C:\\r', forkedAt: 1, keyring: null };
+    expect(EngineInitSchema.parse(base).stationKey).toBeNull();
+    expect(EngineInitSchema.parse({ ...base, stationKey: STATION_KEY }).stationKey).toBe(STATION_KEY);
+    expect(EngineInitSchema.safeParse({ ...base, stationKey: 'ngắn' }).success).toBe(false);
+  });
+
+  it('T-17-04: xin cất hoặc xoá khoá trạm; trả lời theo đúng yêu cầu, không mang khoá về', () => {
+    const msg = { type: 'station_key', requestId: '0'.repeat(26) };
+    expect([STATION_KEY, null].every((key) => StationKeyRequestSchema.safeParse({ ...msg, key }).success)).toBe(true);
+    expect(StationKeyRequestSchema.safeParse(msg).success).toBe(false);
+    expect(StationKeyResultSchema.safeParse({ ...msg, ok: true }).success).toBe(true);
+    expect(StationKeyResultSchema.safeParse({ ...msg, ok: false, reason: 'no_safe_storage' }).success).toBe(true);
+    expect(StationKeyResultSchema.safeParse({ ...msg, ok: false }).success).toBe(false);
+    expect(StationKeyResultSchema.safeParse({ ...msg, ok: true, key: STATION_KEY }).success).toBe(false);
   });
 });
