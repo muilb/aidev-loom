@@ -1,11 +1,11 @@
 # F16 — Khung ứng dụng và điều hướng
-Trạng thái: approved (Owner duyệt 2026-12-09, gồm §4.8; §7 chia AC theo phase theo kế hoạch Phase 1, Owner duyệt cùng ngày; bảng màn Memory sửa theo F15 mới (ADR-011) khi duyệt F15, Owner duyệt cùng ngày; R20 ghi nguồn đếm của banner, R17 số session ở khay, Owner duyệt 2026-12-10; R22, AC-16-17, AC-16-18 theo T-16-38, Owner đồng ý 2026-12-25, duyệt khi merge PR; §4.9 cửa sổ theo project (R23–R28, AC-16-19 … AC-16-25), Owner duyệt 2026-12-25; §4.10 R29, AC-16-26 engine dừng giữa chừng (T-04-35), Owner chốt 2026-12-27, duyệt khi merge PR; R2 sidebar của Memory, thêm R31, AC-16-28 bề rộng nội dung, Owner chốt 2026-12-28 (issue #447), chờ Owner duyệt câu chữ khi merge PR; R29, AC-16-26 thêm trường hợp engine cũ không dừng được (T-16-44), Owner giao 2026-12-27, duyệt khi merge PR; R30, AC-16-27 mở cửa sổ phóng to (T-16-46), Owner giao 2026-12-28, duyệt khi merge PR; R18 ghi câu hỏi về bản nháp thuộc Phase 3, theo review PR #680, chờ Owner duyệt khi merge PR)   Phase: 1   Liên quan: NFR-03, NFR-04, NFR-05, NFR-06, NFR-09, NFR-10, F01, F03, F04, F05, F09, F12, F13, F15
+Trạng thái: approved (Owner duyệt 2026-12-09, gồm §4.8; §7 chia AC theo phase theo kế hoạch Phase 1, Owner duyệt cùng ngày; bảng màn Memory sửa theo F15 mới (ADR-011) khi duyệt F15, Owner duyệt cùng ngày; R20 ghi nguồn đếm của banner, R17 số session ở khay, Owner duyệt 2026-12-10; R22, AC-16-17, AC-16-18 theo T-16-38, Owner đồng ý 2026-12-25, duyệt khi merge PR; §4.9 cửa sổ theo project (R23–R28, AC-16-19 … AC-16-25), Owner duyệt 2026-12-25; §4.10 R29, AC-16-26 engine dừng giữa chừng (T-04-35), Owner chốt 2026-12-27, duyệt khi merge PR; R2 sidebar của Memory, thêm R31, AC-16-28 bề rộng nội dung, Owner chốt 2026-12-28 (issue #447), chờ Owner duyệt câu chữ khi merge PR; R29, AC-16-26 thêm trường hợp engine cũ không dừng được (T-16-44), Owner giao 2026-12-27, duyệt khi merge PR; R30, AC-16-27 mở cửa sổ phóng to (T-16-46), Owner giao 2026-12-28, duyệt khi merge PR; R18 ghi câu hỏi về bản nháp thuộc Phase 3, theo review PR #680, chờ Owner duyệt khi merge PR; §2, R2, R5, R13, R24 màn Bảng việc theo ADR-019 và F17 (bảng việc nhóm), Owner chọn hướng 2026-12-27, chờ Owner duyệt câu chữ khi merge PR)   Phase: 1   Liên quan: NFR-03, NFR-04, NFR-05, NFR-06, NFR-09, NFR-10, F01, F03, F04, F05, F09, F12, F13, F15
 
 ## 1. Mục tiêu
 Một khung cố định cho mọi màn của app: biết mình đang ở đâu, vào được mọi màn từ một chỗ, thấy ngay việc đang chờ mình và tình trạng hệ thống (slot, provider, Jev, mức cô lập). Phím tắt toàn cục khai báo ở một nơi duy nhất để không trùng nhau.
 
 ## 2. Phạm vi
-- Trong: thanh icon, sidebar, khung chính, thanh trạng thái; 6 màn + hàng "Cần bạn"; project đang chọn; phím tắt toàn cục; lùi/tiến; khôi phục bố cục; cửa sổ hẹp; cửa sổ phụ cho một session; cửa sổ riêng cho một project; điều hướng từ thông báo OS; đóng cửa sổ / thoát app khi còn session đang chạy, khay hệ thống.
+- Trong: thanh icon, sidebar, khung chính, thanh trạng thái; 6 màn + hàng "Cần bạn" (Phase 3 thêm màn Bảng việc, F17); project đang chọn; phím tắt toàn cục; lùi/tiến; khôi phục bố cục; cửa sổ hẹp; cửa sổ phụ cho một session; cửa sổ riêng cho một project; điều hướng từ thông báo OS; đóng cửa sổ / thoát app khi còn session đang chạy, khay hệ thống.
 - Ngoài: nhớ vị trí và kích thước cửa sổ trên màn hình, một cửa sổ cho nhiều project tự chọn, nhiều tab session trong một cửa sổ, chia đôi màn hình, kéo thả tuỳ biến bố cục, command palette (`Ctrl+K`) — để sau v1.
 
 ## 3. User story
@@ -27,15 +27,16 @@ Một khung cố định cho mọi màn của app: biết mình đang ở đâu,
   | Projects | Projects | Danh sách project kèm badge (F12 R22) | Chi tiết project theo tab (F12 R23) |
   | Memory | Memory | Danh sách mục, kèm ô tìm và bộ lọc: loại, tag, trạng thái, "cần xác minh", "mâu thuẫn", "có thể bỏ", "mồ côi" (F15 R55) | Mục đang chọn / đề xuất / thử truy xuất / chất lượng & chi phí (F15) |
   | Audit | Audit | Bộ lọc: project, session, loại event, actor, thời gian (F13 R5) | Event, usage, xác minh chuỗi (F13) |
+  | Bảng việc (Phase 3) | Bảng việc | Project, sprint, bộ lọc "Việc của tôi" (F17 §5) | Bảng năm cột, chi tiết thẻ; chưa nối trạm thì hướng dẫn nối (F17) |
   | *(dưới cùng)* **Cần bạn** + badge số | Cần bạn | — (ẩn sidebar) | Hàng approval / input / quyết định chờ người, cũ nhất trước (R6) |
-  | *(dưới cùng)* Settings | Settings | Danh mục: Chung · Agent · Jev · Giới hạn · Bảo mật | Cài đặt **cấp app** (F12 §4.2–4.5) |
+  | *(dưới cùng)* Settings | Settings | Danh mục: Chung · Agent · Jev · Giới hạn · Bảo mật · Trạm (Phase 3) | Cài đặt **cấp app** (F12 §4.2–4.6) |
 
 - R3. Sidebar kéo rộng 200–480 px, ẩn/hiện được; nhớ độ rộng và trạng thái ẩn theo từng màn.
 - R4. Mỗi màn nhớ vị trí của nó (session đang mở, workflow đang sửa, tab project, bộ lọc) khi chuyển qua màn khác rồi quay lại.
 
 ### 4.2 Project đang chọn
 - R5. Chọn một thư mục project hoặc một session trong cây (F01) → project đó thành **project đang chọn**.
-  - Workflows, Projects, Memory, Audit mở theo project đang chọn; mỗi màn có ô đổi project riêng (đổi ở đó không đổi project đang chọn).
+  - Workflows, Projects, Memory, Audit, Bảng việc mở theo project đang chọn; mỗi màn có ô đổi project riêng (đổi ở đó không đổi project đang chọn).
   - Hộp thoại Session mới dùng project đang chọn (F02 R1).
   - Thanh trạng thái hiện tên project đang chọn.
   - Không có project nào → các màn theo project hiện trang trống có nút "Thêm project".
@@ -73,6 +74,7 @@ Một khung cố định cho mọi màn của app: biết mình đang ở đâu,
   | `Ctrl+N` | Session mới (F02) |
   | `Ctrl+Shift+N` | Mở việc "Cần bạn" cũ nhất (F09 R7) |
   | `Ctrl+1` … `Ctrl+5` | Sessions · Workflows · Projects · Memory · Audit |
+  | `Ctrl+6` | Bảng việc (Phase 3, F17) |
   | `Ctrl+,` | Settings |
   | `Ctrl+Shift+U` | Màn Cần bạn |
   | `Ctrl+B` | Ẩn / hiện sidebar |
@@ -143,7 +145,7 @@ Cửa sổ chính vẫn làm được mọi project như cũ. Cửa sổ project
   - Tiêu đề `web-shop — aidev` (cửa sổ chính: `aidev`), để phân biệt ở taskbar và `Alt+Tab`. Project đổi tên → tiêu đề đổi theo.
   - Mở exe lần nữa (R22) → hiện cửa sổ dùng gần nhất, không tạo cửa sổ mới.
 - R24. **Nội dung**: cùng bố cục 4 vùng, project của cửa sổ là project đang chọn (R5) và không đổi được.
-  - Sessions: cây chỉ có project đó; mục Chats chỉ có chat của project đó. Workflows, Projects, Memory, Audit mở theo project đó, không có ô đổi project.
+  - Sessions: cây chỉ có project đó; mục Chats chỉ có chat của project đó. Workflows, Projects, Memory, Audit, Bảng việc mở theo project đó, không có ô đổi project.
   - Session mới chọn sẵn project đó, không đổi được; session tạo ra mở ngay trong cửa sổ này.
   - Cần bạn: số trên icon và danh sách vẫn của **cả app** (R6), để không bỏ sót việc của project khác. Bấm một mục → mở theo R26.
   - Settings là cài đặt cấp app: bấm icon hoặc `Ctrl+,` → cửa sổ chính hiện lên ở màn Settings. Banner gián đoạn (R20) chỉ có ở cửa sổ chính.
