@@ -18,6 +18,7 @@ import { CardDetail } from './CardDetail.tsx';
 import { CardFormView } from './CardFormView.tsx';
 import { CardPanel } from './CardPanel.tsx';
 import { ConnectGuide } from './ConnectGuide.tsx';
+import { SprintButton } from './SprintButton.tsx';
 import { visibleCards, type BoardFilter } from './model.ts';
 import { cardDraftKey } from './useCardForm.ts';
 import { useBoard, useBoardEvents, useBoardStatus } from './useBoard.ts';
@@ -77,16 +78,28 @@ function OpenCard({ projectId, row, board, readOnly, onClose }: { projectId: str
   );
 }
 
+/** Bộ lọc của bảng. Sprint mở hay đóng, ở máy này hay nơi khác, thì bảng theo sprint đang mở. */
+function useBoardFilter(board: BoardSnapshot) {
+  const current = board.sprints.find((s) => s.state === 'open')?.id ?? null;
+  const [followed, setFollowed] = useState(current);
+  const [filter, setFilter] = useState<BoardFilter>({ sprintId: current, mine: false });
+  if (followed !== current) {
+    setFollowed(current);
+    setFilter({ ...filter, sprintId: current });
+  }
+  return [filter, setFilter] as const;
+}
+
 function BoardView({ projectId, data: { board, local }, connected }: { projectId: string; data: Loaded; connected: boolean }) {
   const { t } = useTranslation('f17');
   const head = useContext(HeadSlot);
   const { openId, open, close } = useOpenCard();
   const row = board.cards.find((c) => c.card.id === openId);
   const me = useSettings().data?.board?.joined?.memberId ?? null;
-  const [filter, setFilter] = useState<BoardFilter>(() => ({ sprintId: board.sprints.find((s) => s.state === 'open')?.id ?? null, mine: false }));
+  const [filter, setFilter] = useBoardFilter(board);
   return (
     <>
-      <BoardSidebar board={{ sprints: board.sprints, filter, onChange: setFilter }} />
+      <BoardSidebar board={{ sprints: board.sprints, filter, onChange: setFilter, sprintButton: <SprintButton projectId={projectId} board={board} readOnly={!connected} /> }} />
       {head && createPortal(
         <button type="button" className="sh-btn sh-btn-primary bd-add" disabled={!connected} onClick={() => open(NEW)}>
           {t('form.add')}

@@ -66,7 +66,7 @@ describe('màn Bảng việc', () => {
     const { user } = await open();
     await counts();
     const sprints = within(screen.getByRole('region', { name: 'Sprint' }));
-    expect(sprints.getAllByRole('button').map((b) => b.textContent)).toEqual(['Sprint 3đang mở', 'Sprint 2', 'Tất cả']);
+    expect(sprints.getAllByRole('button').map((b) => b.textContent)).toEqual(['Sprint 3đang mở', 'Sprint 2', 'Tất cả', 'Đóng sprint…']);
     await user.click(sprints.getByRole('button', { name: 'Sprint 2' }));
     expect(await counts()).toEqual(['1', '0', '0', '0', '1']);
     await user.click(sprints.getByRole('button', { name: 'Tất cả' }));

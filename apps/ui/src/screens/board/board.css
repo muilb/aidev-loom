@@ -169,6 +169,29 @@
   border-radius: var(--radius);
 }
 
+/* Đóng sprint: mỗi thẻ một dòng, chỗ đi nằm bên phải; khung hẹp thì xuống dòng. */
+.bd-places {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  overflow-wrap: anywhere;
+}
+
+.bd-places li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-1) var(--space-3);
+}
+
+.bd-places .sh-input {
+  width: auto;
+}
+
 /* Khung hẹp: khung thẻ xuống dưới bảng, không ép cột nhỏ hơn. */
 @media (width < 1100px) {
   .bd-body-open,
