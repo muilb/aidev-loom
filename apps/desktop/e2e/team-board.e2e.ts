@@ -7,7 +7,7 @@ import path from 'node:path';
 import { expect, test } from '@playwright/test';
 import { PR_URL, acceptAll, addReadyCard, boardSetup, column, joinStation, linkProject, openBoardOf, openSprint, openStationSettings } from './board-app.ts';
 import { call, cleanupTmp, launch, prepare, sessionIds } from './packaged.ts';
-import { startStation } from './station.ts';
+import { startStation, stopStations } from './station.ts';
 
 const REQUEST = 'E2E bảng việc: thêm ok.txt';
 const SCRIPT = `schema: aidev/fake-script@1
@@ -21,6 +21,7 @@ steps:
 `;
 
 test.describe.configure({ timeout: 300_000 });
+test.afterEach(stopStations);
 test.afterAll(cleanupTmp);
 
 test('AC-17-20, AC-17-34, AC-17-35: nối trạm bằng mã mời, mở lại app vẫn nối; nhận một thẻ, bấm "Bắt đầu", duyệt → thẻ sang "Chờ review" kèm PR', async () => {
@@ -98,6 +99,5 @@ test('AC-17-20, AC-17-34, AC-17-35: nối trạm bằng mã mời, mở lại ap
     });
   } finally {
     await app.close();
-    await station.stop();
   }
 });
