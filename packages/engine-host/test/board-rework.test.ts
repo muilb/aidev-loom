@@ -28,6 +28,7 @@ async function station() {
     if (r.path === '/v1/hello') return json(res, HELLO);
     if (r.path === '/v1/join') return json(res, { member: { id: ID, name: 'An' }, deviceId: ID, deviceKey: `aidst_${'ab'.repeat(32)}` });
     if (r.path.endsWith('/board')) return json(res, snapshot());
+    if (r.path.endsWith('/log')) return json(res, { comments: [], history: [] });
     if (r.path.includes('/changes')) return void streams.add(res.writeHead(200)).forEach((x) => x.write(':\n\n'));
     if (r.path === '/v1/projects') return json(res, []);
     // Mỗi lệnh một mã giữ, luôn đủ 26 ký tự: máy chậm gửi nhiều tin tiến độ hơn nên số lệnh không cố định.
