@@ -40,7 +40,7 @@ export function registerBoardHandlers(router: KernelRouter, deps: BoardDeps): ()
   router.handle('board.projects', ({ projectId }) => links.list(projectId));
   router.handle('board.linkProject', async (input) => {
     await links.link(input);
-    router.publish('board', [{ type: 'changed', projectId: input.projectId }]);
+    router.publish('board', [{ type: 'changed', projectId: input.projectId, cardId: null }]);
     return OK;
   });
 

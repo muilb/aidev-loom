@@ -13,7 +13,7 @@ export function boardRegistrar(key: StationKeyPort, onEdited: (listener: () => v
     const stop = registerBoardHandlers(r, {
       key, settings: { get: () => settings.get().board ?? DEFAULT_BOARD_SETTINGS, write: (patch) => settings.writeBoard(patch), onEdited },
       projects: {
-        // `link` chờ hàm ghi của service-project (T-17-54).
+        link: (id, stationProjectId) => projects.linkStation(id, stationProjectId),
         get(id) {
           const p = projects.getActive(id);
           return p && { remote: p.meta.remote, linkedId: p.meta.settings.board?.stationProjectId ?? null };
