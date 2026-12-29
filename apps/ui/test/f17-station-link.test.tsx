@@ -69,6 +69,20 @@ describe('Tổng quan: ghép project với trạm', () => {
     expect(sent().at(-1)).toEqual({ projectId: API, target: { newKey: 'API2', name: 'api' } });
   });
 
+  it('AC-17-24: người khác tạo project trên trạm sau khi mình đã mở Projects → sang màn khác rồi quay lại thì thấy gợi ý', async () => {
+    const { engine, card, user, sent } = await open({ listed: [] });
+    const select = () => card.getByLabelText<HTMLSelectElement>('Project trên trạm');
+    await card.findByLabelText('Project trên trạm', undefined, SLOW);
+    expect([...select().options].map((o) => o.textContent)).toEqual(['Tạo project mới trên trạm']);
+    const id = fakeId('P', 9);
+    engine.handle('board.projects', () => ({ items: [{ id, key: 'WS', name: 'web-shop', repoUrl: null }], linkedId: null, suggestedId: id }));
+    await user.click(screen.getByRole('button', { name: 'Bảng việc' }));
+    await user.click(screen.getByRole('button', { name: 'Projects' }));
+    await waitFor(() => expect(select().value).toBe(id));
+    expect(card.getByText(/Gợi ý vì cùng địa chỉ repo/)).toBeTruthy();
+    expect(sent()).toEqual([]);
+  });
+
   it('không có gợi ý → không chọn thay, nút Ghép tắt', async () => {
     const { card } = await open({ items: [] });
     const select = await card.findByLabelText<HTMLSelectElement>('Project trên trạm', undefined, SLOW);
