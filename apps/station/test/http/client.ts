@@ -3,7 +3,7 @@ import { request } from 'node:https';
 import { STATION_PROTOCOL, STATION_PROTOCOL_HEADER, StationErrorSchema } from '@aidev/contracts';
 import type { StationCert } from '../../src/cert/index.ts';
 
-const VERSION = { [STATION_PROTOCOL_HEADER]: String(STATION_PROTOCOL) };
+export const VERSION = { [STATION_PROTOCOL_HEADER]: String(STATION_PROTOCOL) };
 
 export interface CallOptions {
   path: string;
