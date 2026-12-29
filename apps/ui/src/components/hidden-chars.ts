@@ -1,4 +1,4 @@
-// Ký tự ẩn và ký tự đảo chiều trong chữ của repo ở màn tin cậy workflow (F12 R2d, INV-21; T-05-13). Dev phải thấy đúng chữ sẽ
+// Ký tự ẩn và ký tự đảo chiều trong chữ sẽ đưa cho agent (F12 R2d, F17 R10b, INV-21; T-05-13). Người đọc phải thấy đúng chữ sẽ
 // gửi cho agent: ký tự đổi hướng chữ (Trojan Source), ký tự không độ rộng, `\r` đơn (Claude Code coi là xuống dòng, trình duyệt
 // thì không), ký tự điều khiển C0 / C1 và ký tự "bị bỏ qua mặc định" (ký tự tag, variation selector dùng để giấu chữ nhắm vào
 // LLM) được tách thành đoạn riêng để hiện thành `⟨U+XXXX⟩` có màu. Chỉ giữ tab và xuống dòng (`\n`, `\r\n`).

@@ -455,6 +455,8 @@ Workflow của project ở hộp thoại Session mới và màn tin cậy workfl
 | Reject | Từ chối | 却下 |
 | Override (vi phạm policy) | Override | オーバーライド |
 | Comment (ô nhận xét) | Nhận xét | コメント |
+| Team board, station (F17) | Bảng việc, Trạm | タスクボード, ステーション |
+| Board columns: ready, doing, in review, done | Sẵn sàng, Đang làm, Chờ review, Xong | 準備完了, 作業中, レビュー待ち, 完了 |
 
 ## 5. Settings (F12 R13)
 

@@ -1,10 +1,9 @@
 // T-17-26: hàng chờ gửi tiến độ và kết quả (F17 R18, R25, R27; AC-17-10 phần engine).
 import { ApiFailure, apiError } from '@aidev/contracts';
 import { kernelEnv } from '@aidev/kernel/testing';
+import { createLinks, createOutbox, type Outbox } from '@aidev/service-board-claims';
 import { boardFail, type OutgoingCommand } from '@aidev/service-station-link';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { createLinks } from '../src/links.ts';
-import { createOutbox, type Outbox } from '../src/outbox.ts';
 import { EPOCH, ID, JOINED, KEY, LOCAL, board, engine, station } from './setup.ts';
 
 const A = { cardId: ID, claimToken: ID };
@@ -24,7 +23,7 @@ function setup() {
   engine({}, null, env);
   const db = env.db;
   const services = { db, events: env.router.services.events, now: () => Date.now() };
-  const links = createLinks(services);
+  const links = createLinks(services, () => undefined);
   const s = { applied: new Map<string, string>(), sent: 0, fail: null as unknown, lost: false, expired: [] as string[], broken: [] as string[][], gate: Promise.resolve() };
   const say = ({ name, input }: OutgoingCommand) => `${name} ${(input as { step?: string }).step ?? ''}`.trim();
   const start = (): Outbox => {

@@ -13,7 +13,7 @@ import { FAKE_CHAT_WORKFLOW } from '../src/dialogs/new-session/fake.ts';
 import { EngineProvider } from '../src/engine/EngineProvider.tsx';
 import { createQueryClient } from '../src/engine/query-client.ts';
 import { createI18n } from '../src/i18n/i18n.ts';
-import { HiddenText } from '../src/screens/workflows/trust/HiddenText.tsx';
+import { HiddenText } from '../src/components/HiddenText.tsx';
 import { WorkflowTrustPanel, type WorkflowTrustTarget } from '../src/screens/workflows/trust/WorkflowTrustPanel.tsx';
 import { TRUST_SHA, handleWorkflowTrust, trustInfo } from './workflow-trust-fixture.ts';
 
@@ -49,7 +49,7 @@ function setup(info: WorkflowTrustInfo = trustInfo(), target: WorkflowTrustTarge
 
 const trustButton = () => screen.getByRole<HTMLButtonElement>('button', { name: 'Tin cậy workflow này' });
 const readBox = () => screen.getByRole<HTMLInputElement>('checkbox', { name: /Tôi đã đọc hết/ });
-const marks = (root: HTMLElement) => [...root.querySelectorAll('.wt-hidden')].map((m) => [m.textContent, m.getAttribute('data-kind')]);
+const marks = (root: HTMLElement) => [...root.querySelectorAll('.sh-hidden')].map((m) => [m.textContent, m.getAttribute('data-kind')]);
 
 describe('Màn tin cậy workflow hiện đúng thứ sẽ chạy (F12 R2d, plan F05 §11.4 S3)', () => {
   it('AC-05-17, AC-05-20: các bước + profile + prompt viết trong bước, toàn văn prompt_file và file lệnh, commit, tác giả, pr_without_approval', async () => {
@@ -233,7 +233,7 @@ describe('HiddenText (INV-21): từng nhóm ký tự hiện thành dạng thấy
         <HiddenText text={text} block />
       </I18nextProvider>,
     );
-    const found = [...container.querySelectorAll('.wt-hidden')];
+    const found = [...container.querySelectorAll('.sh-hidden')];
     expect(found.length).toBe([...text.replace(/[ab]/g, '')].length);
     expect(found.every((m) => m.getAttribute('data-kind') === kind && /^⟨U\+[0-9A-F]{4,5}⟩$/.test(m.textContent ?? ''))).toBe(true);
     expect(container.textContent).not.toMatch(/[\p{Cc}\p{Cf}\u{e0100}]/u);
@@ -245,7 +245,7 @@ describe('HiddenText (INV-21): từng nhóm ký tự hiện thành dạng thấy
         <HiddenText text={'a\tb\nc\r\nđ 日本'} block />
       </I18nextProvider>,
     );
-    expect(container.querySelectorAll('.wt-hidden')).toHaveLength(0);
+    expect(container.querySelectorAll('.sh-hidden')).toHaveLength(0);
     expect(container.textContent).toBe('a\tb\nc\r\nđ 日本');
   });
 });

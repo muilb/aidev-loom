@@ -158,7 +158,7 @@ it.each([1, 9])('R23b: đã nhận để tách từ session trước mà nay kh�
 it('không ghi được audit → không xin giữ thẻ', async () => {
   const t = await setup({}, { accept: false, env: kernelEnv({ keyring: null }) });
   const [item] = (await t.env.call('board.acceptPreview', { projectId: LOCAL })).items;
-  t.env.db.prepare("INSERT INTO board_accept VALUES (?, ?, ?, 'project', ?, 'normal', 1)").run(C.cardId, LOCAL, item?.contentHash, V1.hash);
+  t.env.db.prepare("INSERT INTO board_accept VALUES (?, ?, ?, 'project', ?, 'normal', 1, '01J0000000000000000000000E', 5)").run(C.cardId, LOCAL, item?.contentHash, V1.hash);
   await expect(t.start()).rejects.toThrow();
   expect([t.sent(), t.made]).toEqual([[], []]);
 });
@@ -260,11 +260,18 @@ describe('app tắt hay mất mạng khi trạm vừa cấp mã giữ', () => {
     expect([t.sent().map(([name]) => name), t.links()]).toEqual([['card.claim'], [{ token: T0, session: SESSION, open: 1 }]]);
   });
 
-  it('yêu cầu đã khác lần xin dở dang → xin bằng mã mới', async () => {
+  it('yêu cầu đã khác lần xin dở dang → xin bằng mã mới; lần xin cũ được gỡ mà không trả nhầm lần giữ mới', async () => {
     const t = await lost();
     t.env.db.exec("UPDATE board_link SET asking_mark = 'khac'");
     await t.start();
-    expect(new Set(ids(t)).size).toBe(2);
+    // App nối lại lúc nào cũng được, trước hay sau lần xin mới: hỏi lại lần xin cũ rồi trả thẻ của lần đó.
+    const released = () => t.sent().filter(([name]) => name === 'card.release');
+    await vi.waitFor(() => expect(released()).toHaveLength(1), { timeout: 10_000 });
+    const claims = t.s.seen.map((r) => r.body as { commandId: string; name: string } | null).filter((c) => c?.name === 'card.claim');
+    expect(new Set(claims.map((c) => c?.commandId)).size).toBe(2);
+    const [link] = t.links() as { token: string }[];
+    expect(t.links()).toEqual([{ token: link?.token, session: SESSION, open: 1 }]);
+    expect(released()).not.toEqual([['card.release', expect.objectContaining({ claimToken: link?.token })]]);
   });
 
   it('lần xin dở dang không che session của lần trước', async () => {

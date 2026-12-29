@@ -1,5 +1,6 @@
 // T-17-16, T-17-54: bảng việc nối vào engine thật (F17 R2b, R3, R31): DB thật, cài đặt thật, khoá do main cất.
 import { TEST_KEYRING } from '@aidev/kernel/testing';
+import { commitOf, type GitClient } from '@aidev/adapter-git';
 import type { StationKeyRequest } from '@aidev/contracts';
 import { createServer } from 'node:net';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -56,6 +57,36 @@ it.each([
   expect(await port('p', 'fix', null)).toEqual({ version: workflow, blocked, agentReady: true });
   login = false;
   expect(await port('p', 'fix', null)).toEqual({ version: workflow, blocked, agentReady: false });
+});
+
+it('R11: nhiều chỗ hỏi cùng lúc → dùng chung lần tra, mỗi ref đọc một lần; workflow đổi giữa chừng thì ai hỏi sau đó cũng thấy bản mới', async () => {
+  let hash = 'a'.repeat(64);
+  let reads = 0;
+  const looks: (() => void)[] = [];
+  const git = { run: () => (reads++, Promise.resolve({ exitCode: 0, stdout: 'c'.repeat(40) })) } as unknown as GitClient;
+  const port = workflowPort(async (raw) => {
+    const { id, name } = raw as { id: string; name: string };
+    await commitOf(git, 'r', 'HEAD');
+    const output = name === 'projects.list' ? { items: [] } : { workflow: { source: 'project', hash, configSha: null }, trust: 'trusted', steps: [], agents: [] };
+    if (name === 'workflow.preview') await new Promise<void>((go) => looks.push(go));
+    return { apiVersion: 1, id, ok: true, output } as never;
+  });
+  const first = port('p', 'fix', null);
+  await vi.waitFor(() => expect(looks).toHaveLength(1));
+  hash = 'b'.repeat(64);
+  const later = [port('p', 'fix', null), port('p', 'fix', null), port('p', 'fix', null)];
+  looks[0]?.();
+  expect(await first).toMatchObject({ version: { hash: 'a'.repeat(64) } });
+  await vi.waitFor(() => expect(looks).toHaveLength(2));
+  looks[1]?.();
+  for (const answer of await Promise.all(later)) expect(answer).toMatchObject({ version: { hash: 'b'.repeat(64) } });
+  expect([looks.length, reads]).toEqual([2, 2]);
+
+  hash = 'c'.repeat(64);
+  const last = port('p', 'fix', null);
+  await vi.waitFor(() => expect(looks).toHaveLength(3));
+  looks[2]?.();
+  expect(await last).toMatchObject({ version: { hash: 'c'.repeat(64) } });
 });
 
 it('bản workflow lấy từ engine thật giống bản `workflow.preview` trả; workflow không có thì báo thiếu', async () => {

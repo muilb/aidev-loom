@@ -1,9 +1,8 @@
 // T-17-30: session chạy thì thẻ đổi theo (F17 R18, R19, R20, R26, R27; AC-17-11, AC-17-26, AC-17-27), với lõi thật và trạm giả.
 import { type Card, type ClaimView, STATION_LIMITS } from '@aidev/contracts';
 import { type KernelEnv, kernelEnv } from '@aidev/kernel/testing';
+import { createLinks, createTrack } from '@aidev/service-board-claims';
 import { expect, it, vi } from 'vitest';
-import { createLinks } from '../src/links.ts';
-import { createTrack } from '../src/track.ts';
 import { ID, JOINED, KEY, LOCAL, board, card, engine, station } from './setup.ts';
 
 const C = { projectId: LOCAL, cardId: card(1).card.id };
@@ -118,7 +117,7 @@ it('app tắt trước khi kịp xếp hàng → mở lại thì báo; kết qu�
   const queued: string[] = [];
   let ending = false;
   const outbox = { enqueue: (name: string, input: { blocked?: string | null }) => void queued.push(`${name} ${input.blocked}`), ending: () => ending };
-  const reopen = () => createTrack(t.env.router.services, createLinks(t.env.router.services), outbox as never, () => undefined);
+  const reopen = () => createTrack(t.env.router.services, createLinks(t.env.router.services, () => undefined), outbox as never, () => undefined);
   const track = reopen();
   track.resume();
   track.resume();
