@@ -1,0 +1,47 @@
+// @vitest-environment jsdom
+// T-03-37: event tới đúng lúc lần đọc đầu tiên còn dở thì màn vẫn phải hiện dữ liệu mới, không đứng ở bản đọc trước event.
+import type { ApiMethodName, DomainEventType, Id } from '@aidev/contracts';
+import { act, cleanup, screen, waitFor } from '@testing-library/react';
+import { afterEach, expect, it } from 'vitest';
+import { createFakeEngine } from '../../dev/fake-engine.ts';
+import { useFileHunks, useSessionDiff } from './changes/useSessionDiff.ts';
+import { useSessionChecks } from './checks/useSessionChecks.ts';
+import { useStepDecisions } from './decisions/useDecisions.ts';
+import { PrText } from './header/PrText.tsx';
+import { useSessionSteps } from './steps/useSessionSteps.ts';
+import { renderWithEngine } from './test-utils.tsx';
+
+afterEach(cleanup);
+
+const S = '01J0000000000000000000000S' as Id;
+const show = (data: unknown) => <output>{JSON.stringify(data)}</output>;
+const Steps = () => show(useSessionSteps(S).data);
+const Checks = () => show(useSessionChecks(S).data);
+const Decisions = () => show(useStepDecisions(S, 'triage', S).data);
+const Diff = () => show(useSessionDiff(S, true).data);
+const Hunks = () => (useSessionDiff(S, true), show(useFileHunks(S, 'a.ts').data));
+const pushed = (v: string) => ({ id: 1, ts: 1, sessionId: S, type: 'pr_created', actor: 'system', payload: { kind: 'compare', url: `https://example.invalid/${v}` } });
+
+it.each<[string, () => React.ReactNode, ApiMethodName, DomainEventType, (v: string) => unknown]>([
+  ['dải bước', Steps, 'session.steps', 'step_finished', (v) => ({ items: [v] })],
+  ['tab Kiểm tra', Checks, 'session.checks', 'check_result', (v) => ({ items: [v], nextCursor: null })],
+  ['quyết định', Decisions, 'decisions.list', 'decision_made', (v) => ({ items: [{ id: v, stepRunId: S }], nextCursor: null })],
+  ['tab Thay đổi', Diff, 'session.diff', 'step_finished', (v) => ({ files: [v], moreFiles: 0 })],
+  ['nội dung một file', Hunks, 'session.diff', 'step_finished', (v) => ({ files: [], moreFiles: 0, file: { hunks: v, truncated: false, binary: false } })],
+  ['dòng PR', () => <PrText sessionId={S} />, 'session.events', 'pr_created', (v) => ({ items: [pushed(v)], nextCursor: null })],
+])('%s: event tới khi lần đọc đầu còn dở → hiện bản sau event', async (_name, View, method, type, reply) => {
+  const engine = createFakeEngine();
+  let version = 'ban-cu';
+  const held: (() => void)[] = [];
+  engine.handle(method, (() => {
+    // Engine đọc dữ liệu lúc nhận lệnh; câu trả lời tới sau.
+    const answer = reply(version);
+    return version === 'ban-cu' ? new Promise((ok) => held.push(() => ok(answer))) : answer;
+  }) as never);
+  renderWithEngine(<View />, { engine });
+  await waitFor(() => expect(held.length).toBeGreaterThan(0));
+  version = 'ban-moi';
+  act(() => engine.emit(`session:${S}`, [{ type: 'event', event: { id: 1, ts: 1, sessionId: S, type, actor: 'system', payload: {} } }]));
+  act(() => held.forEach((answer) => answer()));
+  await waitFor(() => expect(screen.getByText(/ban-moi/)).toBeTruthy());
+});
