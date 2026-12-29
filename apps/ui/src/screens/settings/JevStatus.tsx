@@ -4,11 +4,12 @@
 import type { ApiOutput, DecisionsAppSettings, DecisionsStatus } from '@aidev/contracts';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { AlertDialog } from 'radix-ui';
-import { useId } from 'react';
+import { useId, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useEngine } from '../../engine/EngineProvider.tsx';
 import { toApiError } from '../../engine/transport.ts';
 import { intlLocale, isLanguage } from '../../i18n/i18n.ts';
+import { Columns } from './Columns.tsx';
 import { JevPlayground } from './JevPlayground.tsx';
 import { JevPoints } from './JevPoints.tsx';
 import { PROBE } from './jev-model.ts';
@@ -128,36 +129,46 @@ function Usage({ status }: { status: DecisionsStatus }) {
 }
 
 /** `settings` = cài đặt đang lưu; đổi cài đặt thì kết quả thử cũ bị bỏ (`key`). */
-export function JevStatus({ settings, unsaved }: { settings: DecisionsAppSettings; unsaved: boolean }) {
+/** Hai cột của nhóm Jev; `children` là form cài đặt, nằm dưới thẻ kết nối. */
+export function JevStatus({ settings, unsaved, children }: { settings: DecisionsAppSettings; unsaved: boolean; children: ReactNode }) {
   const { t } = useTranslation('f12');
   const id = useId();
   const engine = useEngine();
   const q = useQuery({ queryKey: ['decisions.status', {}], queryFn: () => engine.call('decisions.status', {}), refetchOnMount: 'always' });
   const disabled = unsaved ? 'unsaved' : q.data?.key === 'missing' ? 'noKey' : null;
   return (
-    <>
-      <section className="st-group" aria-labelledby={id}>
-        <h3 id={id}>{t('jev.connection.title')}</h3>
-        <div role="status">
-          {/* Đang đọc lại thì trạng thái cũ có thể thuộc cài đặt trước → không hiện. */}
-          {q.isFetching ? <p>{t('jev.connection.checking')}</p> : q.isSuccess && <KeyState status={q.data} />}
-        </div>
-        {q.isError && !q.isFetching && (
-          <p className="st-error" role="alert">
-            {t('jev.connection.loadError', { code: toApiError(q.error).code })}
-          </p>
-        )}
-        <div>
-          <button type="button" disabled={q.isFetching} onClick={() => void q.refetch()}>
-            {t('jev.connection.recheck')}
-          </button>
-        </div>
-        <p className="st-hint">{t('jev.connection.free')}</p>
-        <Probe key={JSON.stringify(settings)} disabled={disabled} />
-      </section>
-      {q.data && <Usage status={q.data} />}
-      <JevPlayground points={q.data?.points} disabled={disabled} settingsKey={JSON.stringify(settings)} />
-      {q.data && <JevPoints points={q.data.points} />}
-    </>
+    <Columns
+      left={
+        <>
+          <section className="st-group" aria-labelledby={id}>
+            <h3 id={id}>{t('jev.connection.title')}</h3>
+            <div role="status">
+              {/* Đang đọc lại thì trạng thái cũ có thể thuộc cài đặt trước → không hiện. */}
+              {q.isFetching ? <p>{t('jev.connection.checking')}</p> : q.isSuccess && <KeyState status={q.data} />}
+            </div>
+            {q.isError && !q.isFetching && (
+              <p className="st-error" role="alert">
+                {t('jev.connection.loadError', { code: toApiError(q.error).code })}
+              </p>
+            )}
+            <div>
+              <button type="button" disabled={q.isFetching} onClick={() => void q.refetch()}>
+                {t('jev.connection.recheck')}
+              </button>
+            </div>
+            <p className="st-hint">{t('jev.connection.free')}</p>
+            <Probe key={JSON.stringify(settings)} disabled={disabled} />
+          </section>
+          {children}
+        </>
+      }
+      right={
+        <>
+          {q.data && <Usage status={q.data} />}
+          <JevPlayground points={q.data?.points} disabled={disabled} settingsKey={JSON.stringify(settings)} />
+          {q.data && <JevPoints points={q.data.points} />}
+        </>
+      }
+    />
   );
 }

@@ -1,0 +1,339 @@
+/* Kiểu dùng chung của mọi màn: nút, nhãn, ô nhập, bảng, dòng lỗi, khung hai cột, thẻ, danh mục
+   dọc, hàng lựa chọn, đầu trang, hàng lưu, hộp thoại. Nạp một lần ở main.tsx, trước CSS của từng màn. Màu chỉ từ CSS variables. */
+.sh-btn {
+  padding: 2px var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  cursor: pointer;
+}
+
+.sh-btn:disabled {
+  cursor: default;
+  color: var(--fg-muted);
+}
+
+.sh-btn-danger {
+  color: var(--danger);
+  border-color: var(--danger);
+}
+
+/* Nút chính: dùng kèm `.sh-btn`. Tắt thì mờ đi, chữ vẫn là màu trên nền nhấn. */
+.sh-btn-primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-fg);
+}
+
+.sh-btn-primary:disabled {
+  color: var(--accent-fg);
+  opacity: 0.6;
+}
+
+/* Nhãn ngắn cạnh tên. `data-tone` chỉ thêm màu: chữ trong nhãn phải tự nói đủ nghĩa (NFR-09). */
+.sh-badge {
+  display: inline-block;
+  padding: 0 var(--space-1);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  color: var(--fg-muted);
+  font-size: 0.85em;
+  font-weight: 400;
+}
+
+.sh-badge[data-tone='ok'] {
+  border-color: var(--success);
+  color: var(--success);
+}
+
+.sh-badge[data-tone='warn'] {
+  border-color: var(--warning);
+  color: var(--warning);
+}
+
+.sh-badge[data-tone='danger'] {
+  border-color: var(--danger);
+  color: var(--danger);
+}
+
+/* Hàng nhãn và điều khiển (R31: tối đa 640 px). */
+.sh-field {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-2);
+  max-width: var(--w-row);
+}
+
+/* Ô nhập, ô chọn, ô nhiều dòng. */
+.sh-input {
+  min-width: 0;
+  max-width: 100%;
+  padding: 2px var(--space-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--bg);
+  color: var(--fg);
+  font: inherit;
+}
+
+.sh-input[aria-invalid='true'] {
+  border-color: var(--danger);
+}
+
+/* Ô nhập số: dùng kèm `.sh-input`, rộng cố định, không giãn theo cột (R31). */
+.sh-input-number {
+  width: var(--w-number);
+}
+
+/* Bảng dữ liệu: hết khung (R31). Bề rộng từng cột do màn đặt, vì cột nào được xuống dòng thì tuỳ bảng. */
+.sh-table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.sh-table th,
+.sh-table td {
+  padding: var(--space-1) var(--space-2);
+  border-bottom: 1px solid var(--border);
+  text-align: start;
+  vertical-align: top;
+}
+
+/* Dòng lỗi tại ô hoặc dưới nhóm. */
+.sh-error-line {
+  margin: 0;
+  color: var(--danger);
+  overflow-wrap: anywhere;
+}
+
+/* Khung hai cột (R31): tối đa 1 600 px rồi căn giữa; khung chính dưới 1 200 px thì một cột. */
+.sh-two-col {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
+  gap: var(--space-4);
+  max-width: var(--w-two-col);
+  margin-inline: auto;
+}
+
+@container main (min-width: 1200px) {
+  .sh-two-col {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+/* Chữ phụ: giải thích, đường dẫn, trạng thái. */
+.sh-hint {
+  color: var(--fg-muted);
+  font-size: 0.9em;
+  overflow-wrap: anywhere;
+}
+
+/* Thẻ: một nhóm nội dung có tiêu đề. Thẻ thu gọn là `<details class="sh-card">`, tiêu đề nằm trong `<summary>`. */
+.sh-card {
+  min-width: 0;
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+
+.sh-card :is(h2, h3) {
+  margin: 0;
+  font-size: 15px;
+}
+
+.sh-card > * + * {
+  margin-block: var(--space-2) 0;
+}
+
+.sh-card > summary {
+  cursor: pointer;
+}
+
+.sh-card > summary :is(h2, h3) {
+  display: inline;
+}
+
+/* Danh mục dọc. Mục là nút hoặc liên kết `.sh-nav-item`; đang chọn thì mang `aria-current` (tab thì `aria-selected`). */
+.sh-nav {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.sh-nav-item {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-2);
+  width: 100%;
+  padding: var(--space-1) var(--space-2) var(--space-1) var(--space-3);
+  border: 1px solid transparent;
+  border-radius: var(--radius);
+  background: transparent;
+  color: var(--fg);
+  text-align: start;
+  text-decoration: none;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+
+.sh-nav-item:hover {
+  background: var(--surface-raised);
+}
+
+.sh-nav-item:is([aria-current]:not([aria-current='false']), [aria-selected='true']) {
+  border-color: var(--border);
+  background: var(--surface-raised);
+  box-shadow: inset 3px 0 0 var(--accent);
+}
+
+/* Ghi chú ở cuối mục: "chưa lưu", "Chưa có khoá". */
+.sh-nav-note {
+  flex: none;
+  color: var(--warning);
+  font-size: 0.85em;
+}
+
+/* Hàng lựa chọn (chọn một): mỗi mục là `<label>` bọc một `<input type="radio">`, nên phím mũi tên và tên đọc là của trình duyệt. */
+.sh-seg {
+  display: inline-flex;
+  flex-wrap: wrap;
+  max-width: 100%;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  overflow: clip;
+}
+
+.sh-seg > label {
+  position: relative;
+  padding: var(--space-1) var(--space-3);
+  cursor: pointer;
+}
+
+.sh-seg > label + label {
+  border-inline-start: 1px solid var(--border);
+}
+
+.sh-seg input {
+  position: absolute;
+  inset: 0;
+  margin: 0;
+  opacity: 0;
+  cursor: inherit;
+}
+
+.sh-seg > label:has(:checked) {
+  background: var(--accent);
+  color: var(--accent-fg);
+}
+
+.sh-seg > label:has(:disabled) {
+  opacity: 0.6;
+  cursor: default;
+}
+
+/* Khung cắt phần tràn nên viền focus vẽ vào trong; mục đang chọn có nền nhấn thì viền theo màu chữ. */
+.sh-seg > label:has(:focus-visible) {
+  outline: 2px solid var(--focus);
+  outline-offset: -3px;
+}
+
+.sh-seg > label:has(:checked:focus-visible) {
+  outline-color: var(--accent-fg);
+}
+
+/* Đầu trang: component `ScreenHead`. */
+.sh-screen-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-4);
+  padding-bottom: var(--space-2);
+  border-bottom: 1px solid var(--border);
+}
+
+.sh-screen-head-text {
+  min-width: 0;
+}
+
+.sh-screen-head-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-2);
+}
+
+.sh-screen-head :is(h1, h2) {
+  margin: 0;
+  font-size: 20px;
+  overflow-wrap: anywhere;
+}
+
+.sh-screen-head-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+/* Hàng lưu cuối thẻ: component `SaveBar`. */
+.sh-save-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-2);
+  padding-top: var(--space-2);
+  border-top: 1px solid var(--border);
+}
+
+/* Khung hẹp: câu trạng thái một dòng, hai nút đi cùng nhau xuống dòng dưới. */
+.sh-save-bar-state {
+  flex: 1 1 11em;
+  min-width: 0;
+}
+
+.dlg-overlay {
+  position: fixed;
+  inset: 0;
+  background: color-mix(in srgb, var(--bg) 60%, transparent);
+}
+
+.dlg-content {
+  position: fixed;
+  top: 30%;
+  left: 50%;
+  transform: translateX(-50%);
+  min-width: 320px;
+  max-width: 480px;
+  padding: var(--space-4);
+  background: var(--surface-raised);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+
+.dlg-title {
+  margin: 0 0 var(--space-2);
+  font-size: 16px;
+}
+
+.dlg-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--space-2);
+  margin-top: var(--space-3);
+}
+
+/* Hộp thoại nội dung dài (thêm project, F12 R2): rộng hơn, cuộn trong khung. */
+.dlg-wide {
+  top: 10%;
+  width: min(720px, 90vw);
+  max-width: none;
+  max-height: 80vh;
+  overflow: auto;
+}

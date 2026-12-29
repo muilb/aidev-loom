@@ -1,18 +1,20 @@
 // Phần cấu hình của tab Memory (F12 R3b, F15 R14, R1, R36, R52; T-12-33). Đọc `memory.config({projectId})` ở commit cấu
-// hình: mỗi ô hiện giá trị hiệu lực và nguồn (ghi đè trên máy / `.aidev/memory.yaml` / mặc định), đặt hoặc bỏ ghi đè từng ô,
-// bỏ mọi ghi đè (`memory: null`). File lõi `CLAUDE.md` / `AGENTS.md` > 8 KB → cảnh báo. Ràng buộc nhóm đọc ở `project.config`.
+// hình: mỗi ô hiện giá trị hiệu lực và nguồn (ghi đè trên máy / `.aidev/memory.yaml` / mặc định); một nút "Lưu" cho cả thẻ
+// (T-12-56), bỏ ghi đè từng ô hoặc tất cả (`memory: null`). File lõi `CLAUDE.md` / `AGENTS.md` > 8 KB → cảnh báo. Ràng buộc nhóm đọc ở `project.config`.
 import { MemoryLevelSchema, type ApiInput, type MemoryConfigOutput, type Project, type TeamConstraints } from '@aidev/contracts';
 import { useQuery } from '@tanstack/react-query';
-import { useId } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useEngine } from '../../engine/EngineProvider.tsx';
 import { toApiError } from '../../engine/transport.ts';
 import { intlLocale, isLanguage } from '../../i18n/i18n.ts';
+import { SaveBar } from '../../components/SaveBar.tsx';
+import { Card } from './Card.tsx';
 import { HoldoutEditor, RetrievalEditor } from './MemoryEditors.tsx';
 import { MemoryField, SelectEditor } from './MemoryField.tsx';
-import { CONSOLIDATE_OPTIONS, coreFileTooLarge, fileHas, memorySource, withCurrent, type MemoryKey } from './memory-config-model.ts';
-import { useProjectCommand, useProjectConfig } from './hooks.ts';
+import { CONSOLIDATE_OPTIONS, coreFileTooLarge, MEMORY_KEYS, withCurrent, type MemoryKey } from './memory-config-model.ts';
+import { useProjectConfig } from './hooks.ts';
 import { TeamLocked } from './TeamLocked.tsx';
+import { useMemoryForm, type MemoryForm } from './useMemoryForm.ts';
 
 const MEMORY_FILE = '.aidev/memory.yaml';
 
@@ -22,107 +24,71 @@ function useMemoryConfig(projectId: string) {
   return useQuery({ queryKey: ['memory.config', input], queryFn: () => engine.call('memory.config', input), staleTime: 0 });
 }
 
-function Fields({ projectId, cfg, team }: { projectId: string; cfg: MemoryConfigOutput; team: TeamConstraints | undefined }) {
+function Fields({ form, cfg, team }: { form: MemoryForm; cfg: MemoryConfigOutput; team: TeamConstraints | undefined }) {
   const { t } = useTranslation('f12');
-  const e = cfg.effective;
-  const common = (field: MemoryKey) => ({ projectId, source: memorySource(cfg, field), fromFile: fileHas(cfg, field) });
+  const { enabled, level, retrieval, consolidate } = form.fields;
+  const row = (field: MemoryKey) => ({ form, cfg, field });
   const onOff = (v: string) => t(v === 'on' ? 'projects.memory.on' : 'projects.memory.off');
-  const consolidate = (v: string) => (v === 'off' ? t('projects.memory.consolidateOff') : v);
-  const k = (v: unknown) => JSON.stringify(v);
+  const off = (v: string) => (v === 'off' ? t('projects.memory.consolidateOff') : v);
   return (
     <>
-      <MemoryField
-        {...common('enabled')}
-        field="enabled"
-        label={t('projects.memory.enabled')}
-        shown={onOff(e.enabled ? 'on' : 'off')}
-        editor={(save, pending) => (
-          <SelectEditor key={k(e.enabled)} label={t('projects.memory.enabled')} value={e.enabled ? 'on' : 'off'} options={['on', 'off']} format={onOff} pending={pending} onSave={(v) => save(v === 'on')} />
-        )}
-      />
-      <MemoryField
-        {...common('level')}
-        field="level"
-        label={t('projects.memory.level')}
-        shown={e.level}
-        editor={(save, pending) => (
-          <SelectEditor key={e.level} label={t('projects.memory.level')} value={e.level} options={MemoryLevelSchema.options} pending={pending} onSave={(v) => save(MemoryLevelSchema.parse(v))} />
-        )}
-      />
-      <MemoryField
-        {...common('retrieval')}
-        field="retrieval"
-        label={t('projects.memory.strategy')}
-        shown={t('projects.memory.strategyValue', { active: e.retrieval.active, shadow: e.retrieval.shadow.join(', ') || '—' })}
-        editor={(save, pending) => <RetrievalEditor key={k(e.retrieval)} value={e.retrieval} pending={pending} onSave={save} />}
-      />
-      <MemoryField
-        {...common('consolidate')}
-        field="consolidate"
-        label={t('projects.memory.consolidator')}
-        shown={consolidate(e.consolidate)}
-        editor={(save, pending) => (
-          <SelectEditor key={e.consolidate} label={t('projects.memory.consolidator')} value={e.consolidate} options={withCurrent(CONSOLIDATE_OPTIONS, e.consolidate)} format={consolidate} pending={pending} onSave={save} />
-        )}
-      >
-        <p className="pj-hint pj-line">{t('projects.memory.consolidatorPhase3')}</p>
+      <MemoryField {...row('enabled')} label={t('projects.memory.enabled')}>
+        <SelectEditor draft={enabled} label={t('projects.memory.enabled')} options={['on', 'off']} format={onOff} />
+      </MemoryField>
+      <MemoryField {...row('level')} label={t('projects.memory.level')}>
+        <SelectEditor draft={level} label={t('projects.memory.level')} options={MemoryLevelSchema.options} />
+      </MemoryField>
+      <MemoryField {...row('retrieval')} label={t('projects.memory.strategy')}>
+        <RetrievalEditor draft={retrieval} saved={cfg.effective.retrieval} />
+      </MemoryField>
+      <MemoryField {...row('holdout')} label={t('projects.memory.holdout')}>
+        <HoldoutEditor form={form} />
+        <p className="sh-hint">{t('projects.memory.holdoutPhase2')}</p>
+      </MemoryField>
+      <MemoryField {...row('consolidate')} label={t('projects.memory.consolidator')}>
+        <SelectEditor draft={consolidate} label={t('projects.memory.consolidator')} options={withCurrent(CONSOLIDATE_OPTIONS, cfg.effective.consolidate)} format={off} />
+        <p className="sh-hint">{t('projects.memory.consolidatorPhase3')}</p>
         {team && (
           <TeamLocked team={team} item="memoryProposals">
             {t('projects.team.value.memoryProposals')} {t('projects.memory.consolidatorTeamOff')}
           </TeamLocked>
         )}
       </MemoryField>
-      <MemoryField
-        {...common('holdout')}
-        field="holdout"
-        label={t('projects.memory.holdout')}
-        shown={t('projects.memory.holdoutValue', { n: e.holdout })}
-        editor={(save, pending) => <HoldoutEditor key={e.holdout} value={e.holdout} pending={pending} onSave={save} />}
-      >
-        <p className="pj-hint pj-line">{t('projects.memory.holdoutPhase2')}</p>
-      </MemoryField>
     </>
   );
 }
 
-function CoreFiles({ files }: { files: MemoryConfigOutput['coreFiles'] }) {
+function CoreFilesCard({ files }: { files: MemoryConfigOutput['coreFiles'] }) {
   const { t, i18n } = useTranslation('f12');
   const nf = new Intl.NumberFormat(intlLocale(isLanguage(i18n.language) ? i18n.language : 'vi'));
-  if (files.length === 0) return <p>{t('projects.memory.coreFilesNone')}</p>;
   return (
-    <ul className="pj-list">
-      {files.map((f) => (
-        <li key={f.path}>
-          <code>{f.path}</code>{' '}
-          {f.bytes === null ? (
-            <span className="pj-hint">{t('projects.memory.coreFileNotRegular')}</span>
-          ) : coreFileTooLarge(f.bytes) ? (
-            <span className="pj-warn" role="note">
-              {t('projects.memory.coreFileTooLarge', { n: nf.format(f.bytes) })}
-            </span>
-          ) : (
-            <span>{t('projects.memory.coreFileBytes', { n: nf.format(f.bytes) })}</span>
-          )}
-        </li>
-      ))}
-    </ul>
-  );
-}
-
-function ResetAll({ projectId }: { projectId: string }) {
-  const { t } = useTranslation('f12');
-  const update = useProjectCommand('project.update');
-  return (
-    <p className="pj-edit">
-      <button type="button" disabled={update.isPending} onClick={() => update.mutate({ projectId, settings: { memory: null } })}>
-        {t('projects.memory.resetAll')}
-      </button>
-      {update.isError && (
-        <span className="pj-error" role="alert">
-          {t('projects.saveError', { code: toApiError(update.error).code })}
-        </span>
+    <Card title={t('projects.memory.coreFiles')}>
+      {files.length === 0 ? (
+        <p>{t('projects.memory.coreFilesNone')}</p>
+      ) : (
+        <dl className="pj-rows">
+          {files.map((f) => (
+            <div key={f.path} className="pj-field">
+              <dt>
+                <code>{f.path}</code>
+              </dt>
+              <dd>
+                {f.bytes === null ? (
+                  <span className="sh-hint">{t('projects.memory.coreFileNotRegular')}</span>
+                ) : coreFileTooLarge(f.bytes) ? (
+                  <span className="pj-warn" role="note">
+                    {t('projects.memory.coreFileTooLarge', { n: nf.format(f.bytes) })}
+                  </span>
+                ) : (
+                  t('projects.memory.coreFileBytes', { n: nf.format(f.bytes) })
+                )}
+              </dd>
+            </div>
+          ))}
+        </dl>
       )}
-    </p>
+      <p className="sh-hint">{t('projects.memory.coreFilesHint')}</p>
+    </Card>
   );
 }
 
@@ -143,46 +109,80 @@ function ConfigError({ error }: { error: unknown }) {
   );
 }
 
-export function ConfigSection({ project }: { project: Project }) {
+interface LoadedProps {
+  projectId: string;
+  cfg: MemoryConfigOutput;
+  team: TeamConstraints | undefined;
+  /** Mã lỗi khi không đọc được ràng buộc nhóm. */
+  teamError: string | null;
+}
+
+function ConfigForm({ projectId, cfg, team, teamError }: LoadedProps) {
   const { t } = useTranslation('f12');
-  const id = useId();
-  const config = useProjectConfig(project.id);
-  const q = useMemoryConfig(project.id);
-  const team = config.data?.teamConstraints;
-  const cfg = q.data;
+  const form = useMemoryForm(projectId, cfg);
+  // Lỗi của một khoá đã hiện ở hàng của khoá đó.
+  const atField = MEMORY_KEYS.some(form.invalid);
+  const resetAll = Object.keys(cfg.project).length > 0 && (
+    <button type="button" className="sh-btn" disabled={form.pending} onClick={() => form.resetKey(null)}>
+      {t('projects.memory.resetAll')}
+    </button>
+  );
   return (
-    <section aria-labelledby={`${id}-cfg`}>
-      <h3 id={`${id}-cfg`}>{t('projects.memory.config')}</h3>
-      <p className="pj-hint">{t('projects.memory.configHint', { file: MEMORY_FILE })}</p>
-      {q.isPending ? (
-        <p role="status">{t('common:status.loading')}</p>
-      ) : q.isError ? (
-        <ConfigError error={q.error} />
-      ) : (
-        cfg && (
-          <>
-            {cfg.file.issue !== null && (
-              <p className="pj-warn" role="note">
-                {t('projects.memory.fileIgnored', { file: MEMORY_FILE, issue: cfg.file.issue })}
-              </p>
-            )}
-            <Fields projectId={project.id} cfg={cfg} team={team} />
-            {Object.keys(cfg.project).length > 0 && <ResetAll projectId={project.id} />}
-            <h4>{t('projects.memory.coreFiles')}</h4>
-            <CoreFiles files={cfg.coreFiles} />
-          </>
-        )
-      )}
-      <p className="pj-hint">{t('projects.memory.coreFilesHint')}</p>
-      <dl className="pj-dl">
-        <dt>{t('projects.memory.wiki')}</dt>
-        <dd>{t('projects.memory.phase3')}</dd>
-      </dl>
-      {config.isError && (
-        <p className="pj-error" role="alert">
-          {t('projects.memory.teamUnknown', { code: toApiError(config.error).code })}
+    <Card title={t('projects.memory.config')} actions={resetAll}>
+      <p className="sh-hint">{t('projects.memory.configHint', { file: MEMORY_FILE })}</p>
+      {cfg.file.issue !== null && (
+        <p className="pj-warn" role="note">
+          {t('projects.memory.fileIgnored', { file: MEMORY_FILE, issue: cfg.file.issue })}
         </p>
       )}
-    </section>
+      <form
+        className="pj-form"
+        noValidate
+        onSubmit={(e) => {
+          e.preventDefault();
+          form.save();
+        }}
+      >
+        <Fields form={form} cfg={cfg} team={team} />
+        <dl className="pj-rows">
+          <div className="pj-field">
+            <dt>{t('projects.memory.wiki')}</dt>
+            <dd>{t('projects.memory.phase3')}</dd>
+          </div>
+        </dl>
+        {teamError !== null && (
+          <p className="pj-error" role="alert">
+            {t('projects.memory.teamUnknown', { code: teamError })}
+          </p>
+        )}
+        <SaveBar changes={form.changes} saving={form.pending} onUndo={form.undo}>
+          {form.error && !atField ? (
+            <span className="pj-error">
+              {t('projects.saveError', { code: form.error.code })}
+            </span>
+          ) : form.saved ? (
+            <span className="sh-hint">
+              {t('projects.savedForNew')}
+            </span>
+          ) : null}
+        </SaveBar>
+      </form>
+    </Card>
+  );
+}
+
+/** Hai thẻ: cấu hình memory và cỡ file lõi. */
+export function ConfigSection({ project }: { project: Project }) {
+  const { t } = useTranslation('f12');
+  const config = useProjectConfig(project.id);
+  const q = useMemoryConfig(project.id);
+  if (!q.data) {
+    return <Card title={t('projects.memory.config')}>{q.isError ? <ConfigError error={q.error} /> : <p role="status">{t('common:status.loading')}</p>}</Card>;
+  }
+  return (
+    <>
+      <ConfigForm projectId={project.id} cfg={q.data} team={config.data?.teamConstraints} teamError={config.isError ? toApiError(config.error).code : null} />
+      <CoreFilesCard files={q.data.coreFiles} />
+    </>
   );
 }

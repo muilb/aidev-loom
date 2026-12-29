@@ -51,6 +51,7 @@ bảng trước; thuật ngữ chưa có thì thêm vào đây trong cùng PR.
 | transcript | hội thoại | 会話 | Tab "Hội thoại" (F03) |
 | approval | duyệt | 承認 | F09 (Phase 2) |
 | policy violation | vi phạm policy | ポリシー違反 | Bảng trên thẻ duyệt (F08 R10); quy tắc heuristic ghi "có thể sai" / 誤検知の可能性 |
+| concern (approval card) | vấn đề | 問題 | dòng lý do cạnh nút Duyệt (F09 R15): check trượt 失敗, kết quả ở commit cũ 古いコミットの結果, finding mở 未解決の指摘; T-09-18, **JA: Cần Owner duyệt** |
 | input (chờ nhập) | nhập liệu | 入力 | F09 (Phase 2) |
 | memory | Memory | メモリ | F15 (phase sau) |
 | audit | Audit | 監査 | F13 (phase sau) |
@@ -321,7 +322,7 @@ Tab Ràng buộc nhóm của màn Projects (F12 R2c; T-12-28). **JA: Cần Owner
 |---|---|---|---|
 | rule (column) / source | Quy định / Nguồn | 規定 / 定義元 | cột của bảng ràng buộc |
 | team version / local version / both | Bản nhóm / Bản trên máy / Cả hai | チーム版 / このマシンの版 / 両方 | nguồn của một mục, như bảng guard |
-| memory proposals | Đề xuất memory | メモリーの提案 | `restrict.memory_proposals` |
+| memory proposals | Đề xuất memory | メモリの提案 | `restrict.memory_proposals` |
 
 Tab Repo lớn của màn Projects (F12 R3d, F10 R1d, R9; T-12-32). **JA: Cần Owner duyệt.**
 
@@ -465,6 +466,7 @@ Workflow của project ở hộp thoại Session mới và màn tin cậy workfl
 | Security | Bảo mật | セキュリティ |
 | Language | Ngôn ngữ | 言語 |
 | Vietnamese / Japanese (tên ngôn ngữ) | Tiếng Việt / 日本語 | Tiếng Việt / 日本語 |
+| Display (Settings › General card) | Hiển thị | 表示 |
 | Theme: light / dark / system | Giao diện: Sáng / Tối / Theo hệ thống | テーマ: ライト / ダーク / システム設定に従う |
 | Show labels under icons | Hiện nhãn dưới icon | アイコンの下にラベルを表示 |
 | On window close: minimize to tray / quit app | Khi đóng cửa sổ: thu xuống khay / thoát app | ウィンドウを閉じたとき: 通知領域に格納 / アプリを終了 |

@@ -59,6 +59,7 @@ async function setupViaSettings(win: Page): Promise<void> {
   await win.getByRole('radio', { name: 'Tiếng Việt' }).check();
   await expect(win.locator('html')).toHaveAttribute('lang', 'vi');
   await win.getByRole('button', { name: 'Agent', exact: true }).click();
+  await win.getByRole('button', { name: 'Sửa Assistant (chat)' }).click();
   const assistant = win.getByRole('group', { name: 'Assistant (chat)' });
   await assistant.getByRole('button', { name: 'Thêm dòng' }).click();
   await assistant.getByRole('combobox', { name: 'Provider dòng 1' }).selectOption('fake');
@@ -169,7 +170,7 @@ test('AC-13-04 (E2E): màn Audit — lọc theo loại, xác minh chuỗi ok, xu
     await expect(cells.nth(2)).toHaveText(String(10 * turns));
     await expect(cells.nth(3)).toHaveText(String(5 * turns));
     // Quay lại danh sách: bộ lọc event giữ nguyên.
-    await win.getByRole('button', { name: 'Quay lại danh sách event' }).click();
+    await win.getByRole('button', { name: 'Danh sách event' }).click();
     await expect(win.getByRole('group', { name: 'Bộ lọc' }).getByRole('combobox', { name: 'Loại' })).toHaveValue('audit_exported');
   } finally {
     await app.close();

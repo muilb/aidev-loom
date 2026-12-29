@@ -1,5 +1,7 @@
 // Điểm vào renderer (Vite). Desktop nạp `dist/index.html`; `vite dev` chạy trong trình duyệt với engine giả.
 import './zod-jitless.ts'; // phải đứng đầu: tắt JIT của zod trước khi contracts nạp (CSP không cho eval)
+import './theme/base.css'; // kiểu chung nạp trước App: kiểu riêng của khung và từng màn đứng sau nên ghi đè được
+import './theme/controls.css';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { App } from './app/App.tsx';
@@ -7,7 +9,6 @@ import { connectEngine } from './engine/connect.ts';
 import { createQueryClient } from './engine/query-client.ts';
 import { createI18n, pickLanguage } from './i18n/i18n.ts';
 import { applyGeneralSettings, applyThemeMode } from './screens/settings/apply.ts';
-import './theme/base.css';
 
 async function bootstrap(): Promise<void> {
   applyThemeMode('system');

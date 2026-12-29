@@ -233,7 +233,7 @@ F ───────────────┘
 | `useLayoutMode`, `OVERLAY_BELOW_PX` (sidebar thành lớp phủ dưới 1 100 px) | `apps/ui/src/shell/layout-mode.ts` | A (nút "Bộ lọc") |
 | `focusApprovalCard`, `openFromCard` + `CardTarget` (mở đúng tab từ thẻ) | `screens/sessions/need-you/NeedYou.tsx`, `view/SessionView.tsx`, `components/approval/blocks.tsx` | B, C1 |
 | `session.steps` (step run mới nhất của từng bước, T-03-09) | query đã có, `StepStrip` đang dùng | B |
-| `.sh-btn`, `.sh-btn-danger` (lớp nút chung, 27 file đang dùng) | `screens/sessions/common/controls.css` | B (thêm biến thể chính) |
+| `.sh-btn`, `.sh-btn-danger` (lớp nút chung, 27 file đang dùng) | `theme/controls.css` (T-16-50 chuyển từ màn Sessions ra) | mọi task |
 | `container-type: inline-size` + `@container` | đã dùng ở `screens/needs-you/needs-you.css` | C1, G |
 | `ConversationTab` (chat dùng lại) | `screens/sessions/transcript/` | C2: sửa một chỗ, áp cho cả session và chat |
 | `SessionMenu`, `sessionMenuActions` (menu của cây, đã có mục mở cửa sổ mới) | `screens/sessions/tree/SessionMenu.tsx` | D (menu "⋯" của header) |
@@ -246,9 +246,9 @@ F ───────────────┘
 |---|---|---|---|
 | `approvalConcerns()`: hàm thuần, trả danh sách vấn đề (check trượt, check ở commit cũ, vi phạm policy, finding `critical` / `major` mở) và đích mở của từng vấn đề | `components/approval/model.ts`, thay `latestCheckResults` | B | B, C1 |
 | `ConcernLine`: dòng lý do, bấm một lý do → `openFromCard` | `components/approval/blocks.tsx` | B | B (thẻ), C1 (cột, thanh) |
-| `.sh-btn-primary`: biến thể nút chính | `controls.css`, cạnh `.sh-btn-danger` | B | B, sau này các nút chính khác |
+| `.sh-btn-primary`: biến thể nút chính | `theme/controls.css`, cạnh `.sh-btn-danger` | T-16-50 | B, sau này các nút chính khác |
 | Bố cục cột / thanh bằng `@container` trên khung chính của session, **một cây DOM** (đổi mốc không dựng lại thẻ, chữ đang viết còn nguyên) | `screens/sessions/view/` | C1 | C1, D |
-| Biến bề rộng: `--w-content` 1 000 px, `--w-prose` 760 px (C2); `--w-two-col` 1 600 px, `--w-row` 640 px, `--w-steps` 720 px, `--w-number` 150 px (G) | `apps/ui/src/theme/base.css` | C2, G | C2, G; bỏ các `max-width` đang viết cứng ở từng màn |
+| Biến bề rộng: `--w-content` 1 000 px, `--w-prose` 760 px (C2); `--w-two-col` 1 600 px, `--w-row` 640 px, `--w-steps` 720 px, `--w-number` 150 px (G) | `apps/ui/src/theme/base.css` | T-16-50 | C2, G; bỏ các `max-width` đang viết cứng ở từng màn |
 | `draftStore` + `useDraft(key, saved)`: bản nháp theo cửa sổ, nằm ngoài component nên đổi tab hay đổi màn không mất; `useDraftsIn(prefix)` cho dấu "chưa lưu" | `apps/ui/src/shell/drafts.ts` | E1 | E1, E2, F |
 | Báo số bản nháp lên main: renderer đẩy số khi đổi, main giữ theo từng cửa sổ, nên lúc đóng hay thoát main hỏi ngay, không phải chờ renderer trả lời | preload `window.aidev`, `apps/desktop/src/shared/ipc.ts`, `AidevBridge` ở `apps/ui/src/engine/transport.ts` | E2 | E2 |
 

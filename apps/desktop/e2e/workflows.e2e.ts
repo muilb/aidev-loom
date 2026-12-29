@@ -1,7 +1,7 @@
 // T-05-06 trên bản đóng gói E2E, engine thật + git thật: màn Workflows chỉ đọc với repo có `.aidev/workflows/` gồm một workflow
 // mới (`release-notes`) và một bản ghi đè built-in `implement` (chép `workflows/implement.yaml` của app, đổi tiêu đề và
 // `max_attempts` để phân biệt). Màn hiện nhóm built-in và nhóm project, nhãn "ghi đè" ở cả hai dòng `implement`; Xem trước
-// của `implement` có `test ✕→ code` và bước `policy` tự chèn hiện mờ (viền đứt, chữ nhạt, kèm chữ "tự chèn"); không có nút
+// của `implement` có `test` ghi "trượt thì quay lại code" và bước `policy` tự chèn hiện mờ (viền đứt, chữ nhạt, kèm chữ "tự chèn"); không có nút
 // Lưu / Nhân bản / Dry-run (F05 AC-05-09, AC-05-15). Không chụp ảnh chuẩn (ảnh màn Workflows thuộc phase1-exit.e2e.ts).
 import fs from 'node:fs';
 import path from 'node:path';
@@ -51,14 +51,14 @@ function repoFiles(): Record<string, string> {
   };
 }
 
-const steps = (win: Page): Locator => win.getByRole('list', { name: 'Các bước' });
-const stepItem = (win: Page, i: number): Locator => steps(win).getByRole('listitem').nth(i);
+const steps = (win: Page): Locator => win.getByRole('table', { name: 'Các bước' });
+const stepItem = (win: Page, i: number): Locator => steps(win).locator('tbody tr').nth(i);
 
 test.afterAll(cleanupTmp);
 // Khởi động exe dưới Playwright mất tới ~30 s trên máy dev.
 test.describe.configure({ timeout: 180_000 });
 
-test('AC-05-15, AC-05-09: màn Workflows hiện nhóm built-in và project, "ghi đè" ở cả hai dòng; Xem trước implement có test ✕→ code, policy tự chèn mờ; không có Lưu / Nhân bản / Dry-run', async () => {
+test('AC-05-15, AC-05-09: màn Workflows hiện nhóm built-in và project, "ghi đè" ở cả hai dòng; Xem trước implement có test ghi trượt thì quay lại code, policy tự chèn mờ; không có Lưu / Nhân bản / Dry-run', async () => {
   const p = repoWithRemote('aidev wf screen ', repoFiles());
   const { app, win } = await launch({ AIDEV_HOME: tmp('aidev wf screen home ') });
   try {
@@ -89,24 +89,21 @@ test('AC-05-15, AC-05-09: màn Workflows hiện nhóm built-in và project, "ghi
     await expect(newRow).toContainText('release-notes');
     await expect(newRow).not.toContainText('ghi đè');
 
-    // Xem trước `implement` của project (AC-05-09): 8 bước, `test ✕→ code` tối đa 2 lần, `policy` tự chèn ngay trước `pr`.
+    // Xem trước `implement` của project (AC-05-09): 8 bước, `test` ghi "trượt thì quay lại code" tối đa 2 lần, `policy` tự chèn ngay trước `pr`.
     await projImpl.click();
     await expect(win.getByRole('heading', { level: 2, name: OVERRIDE_TITLE })).toBeVisible();
-    await expect(steps(win).getByRole('listitem')).toHaveCount(8);
+    await expect(steps(win).locator('tbody tr')).toHaveCount(8);
     const ids = ['plan', 'approve-plan', 'code', 'commit', 'test', 'approve', 'policy', 'pr'];
     for (const [i, id] of ids.entries()) await expect(stepItem(win, i)).toContainText(id);
     await expect(stepItem(win, 1)).toContainText('Chỉ chạy khi params.approvePlan');
     const testStep = stepItem(win, 4);
-    await expect(testStep.getByText('✕→ code', { exact: true })).toBeVisible();
-    await expect(testStep).toContainText('tối đa 2 lần');
-    await expect(testStep).toContainText('Trượt thì quay lại bước code, tối đa 2 lần');
+    await expect(testStep).toContainText('trượt thì quay lại code · tối đa 2 lần');
     const policy = stepItem(win, 6);
     const pr = stepItem(win, 7);
     await expect(policy.getByText('tự chèn', { exact: true })).toBeVisible();
     await expect(pr).not.toContainText('tự chèn');
-    // "Mờ" không chỉ bằng màu (NFR-09): viền đứt + chữ nhạt hơn bước thường.
-    await expect(policy).toHaveCSS('border-top-style', 'dashed');
-    await expect(pr).toHaveCSS('border-top-style', 'solid');
+    // "Mờ" không chỉ bằng màu (NFR-09): nhãn viền đứt + chữ nhạt hơn bước thường.
+    await expect(policy.getByText('tự chèn', { exact: true })).toHaveCSS('border-top-style', 'dashed');
     const color = (l: Locator) => l.evaluate((el) => getComputedStyle(el).color);
     expect(await color(policy)).not.toBe(await color(pr));
     await expect(win.getByText('Bước tự chèn do app thêm khi chạy, không tính vào số bước của workflow.')).toBeVisible();
@@ -120,7 +117,7 @@ test('AC-05-15, AC-05-09: màn Workflows hiện nhóm built-in và project, "ghi
     // Workflow mới của project xem trước được.
     await newRow.click();
     await expect(win.getByRole('heading', { level: 2, name: NEW_TITLE })).toBeVisible();
-    await expect(steps(win).getByRole('listitem')).toHaveCount(1);
+    await expect(steps(win).locator('tbody tr')).toHaveCount(1);
     await expect(stepItem(win, 0)).toContainText('gom-commit');
 
     // Màn chỉ đọc (AC-05-15): không có nút Lưu / Nhân bản / Dry-run ở đâu trên màn.

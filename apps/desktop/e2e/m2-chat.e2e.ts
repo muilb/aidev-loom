@@ -63,6 +63,7 @@ async function setupViaSettings(win: Page): Promise<void> {
   await win.getByRole('button', { name: /^(Chung|一般)$/ }).click();
   await win.getByRole('radio', { name: 'Tiếng Việt' }).check();
   await win.getByRole('button', { name: 'Agent', exact: true }).click();
+  await win.getByRole('button', { name: 'Sửa Assistant (chat)' }).click();
   const assistant = win.getByRole('group', { name: 'Assistant (chat)' });
   await assistant.getByRole('button', { name: 'Thêm dòng' }).click();
   await assistant.getByRole('combobox', { name: 'Provider dòng 1' }).selectOption('fake');

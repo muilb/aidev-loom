@@ -1,5 +1,5 @@
 // Dải bước của màn session (F03 R2, T-03-16): bước theo thứ tự snapshot (gồm bước `policy` kernel chèn — nhãn
-// "tự động"), ký hiệu trạng thái + tên trạng thái cho trình đọc màn hình, số lần thử, thời lượng, `↺ n/max`.
+// "tự động"), bước bỏ qua gom cuối sau nhãn "bỏ qua:"; step type và "tự động" chỉ ở `title` và chữ cho trình đọc màn hình; ký hiệu trạng thái + tên trạng thái cho trình đọc màn hình, số lần thử, thời lượng, `↺ n/max`.
 // Bấm bước → chọn step run mới nhất của bước đó để lọc các tab (Hội thoại; Kiểm tra khi có T-03-19); bước đang chọn
 // chạy lần thử mới (ví dụ `on_fail.goto`) thì bộ lọc chuyển theo step run mới.
 // Bước `decide` (R11, T-03-17): nhãn + xác suất đã ghi ngay trên bước; chọn bước đó thì thẻ quyết định mở dưới dải.
@@ -56,16 +56,21 @@ export function StepStrip({ sessionId, q, waiting, selected, onSelect }: StepStr
     );
   }
   if (!q.data || q.data.length === 0) return null;
+  const skipped = q.data.filter((s) => s.state === 'skipped');
+  const item = (s: StepView) => (
+    <li key={s.stepId}>
+      {/* Nhãn đi cùng bước bỏ qua đầu tiên, để khi xuống dòng không bị rớt lại dòng trên. */}
+      {s === skipped[0] && <span className="ss-meta">{t('steps.skippedGroup')} </span>}
+      <StepButton step={s} wait={waitOf(waiting, s.stepId)} pressed={s.stepId === selected?.stepId} cardId={cardId} onSelect={onSelect} />
+    </li>
+  );
   const decide = selected !== null && q.data.some((s) => s.stepId === selected.stepId && s.uses === 'decide') ? selected : null;
   return (
     <>
       <nav className="ss-bar" aria-label={t('steps.label')}>
         <ol className="ss-list">
-          {q.data.map((s) => (
-            <li key={s.stepId}>
-              <StepButton step={s} wait={waitOf(waiting, s.stepId)} pressed={s.stepId === selected?.stepId} cardId={cardId} onSelect={onSelect} />
-            </li>
-          ))}
+          {q.data.filter((s) => s.state !== 'skipped').map(item)}
+          {skipped.map(item)}
         </ol>
       </nav>
       {decide && <StepDecisions key={decide.stepId} id={cardId} sessionId={sessionId} stepId={decide.stepId} stepRunId={decide.stepRunId} />}
@@ -88,6 +93,7 @@ function StepButton({ step: s, wait, pressed, cardId, onSelect }: StepButtonProp
   const runId = s.lastStepRunId;
   const decide = s.uses === 'decide';
   const hint = decide ? t(pressed ? 'decision.close' : 'decision.open', { step: s.stepId }) : t(pressed ? 'steps.unfilter' : 'steps.filter', { step: s.stepId });
+  const type = s.auto ? `${s.uses} · ${t('steps.auto')}` : s.uses;
   return (
     <button
       type="button"
@@ -97,7 +103,7 @@ function StepButton({ step: s, wait, pressed, cardId, onSelect }: StepButtonProp
       disabled={runId === null}
       aria-expanded={decide ? pressed : undefined}
       aria-controls={decide && pressed ? cardId : undefined}
-      title={runId === null ? undefined : hint}
+      title={runId === null ? type : `${type}\n${hint}`}
       onClick={() => onSelect(pressed || runId === null ? null : { stepId: s.stepId, stepRunId: runId })}
     >
       <span className="ss-symbol" aria-hidden="true">
@@ -105,7 +111,7 @@ function StepButton({ step: s, wait, pressed, cardId, onSelect }: StepButtonProp
       </span>
       <span className="visually-hidden">{t(STEP_STATE_LABEL[s.state])}: </span>
       <span className="ss-name">{s.stepId}</span>
-      <span className="ss-uses">{s.uses}</span>
+      <span className="visually-hidden"> {type}</span>
       {s.decision && (
         <span className="ss-decision">
           <span aria-hidden="true">→ </span>
@@ -114,7 +120,6 @@ function StepButton({ step: s, wait, pressed, cardId, onSelect }: StepButtonProp
           {s.decision.probability !== null && ` ${shortProbability(s.decision.probability)}`}
         </span>
       )}
-      {s.auto && <span className="ss-tag">{t('steps.auto')}</span>}
       {wait && <span className="ss-wait">{queueReasonText(t, wait, time)}</span>}
       {s.attempts > 1 && <span className="ss-meta">{t('steps.attempts', { count: s.attempts })}</span>}
       {s.durationMs !== null && <span className="ss-meta">{formatElapsed(s.durationMs)}</span>}
