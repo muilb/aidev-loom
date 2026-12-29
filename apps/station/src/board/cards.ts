@@ -1,6 +1,6 @@
 // Lệnh trên thẻ không cần giữ thẻ: tạo, sửa, sắp thứ tự, chuyển sang "Sẵn sàng" hoặc huỷ, bình luận.
-import type { Card, CardDraft, StationCommandInput } from '@aidev/contracts';
-import { nextCardNumber, readColumn, writeCard, writePosition } from '../store/cards.ts';
+import { STATION_LIMITS, type Card, type CardDraft, type StationCommandInput } from '@aidev/contracts';
+import { countCards, nextCardNumber, readColumn, writeCard, writePosition } from '../store/cards.ts';
 import { appendChange, insertComment, lastSeq } from '../store/changes.ts';
 import { newId } from '../store/ids.ts';
 import { placeAfter } from '../store/order.ts';
@@ -17,6 +17,8 @@ function requireAssignee(ctx: CommandContext, draft: CardDraft): void {
 
 export function createCard(ctx: CommandContext, { projectId, draft }: StationCommandInput<'card.create'>): CommandResult {
   requireProject(ctx, projectId);
+  // Cùng con số với trần app đọc được, để không có thẻ nào app không thấy.
+  if (countCards(ctx.db, projectId) >= STATION_LIMITS.cards) throw new StationRefusal({ code: 'too_large' });
   requireAssignee(ctx, draft);
   const card: Card = {
     ...draft, id: newId(ctx.now), projectId, number: nextCardNumber(ctx.db, projectId), state: 'backlog', sprintId: null,

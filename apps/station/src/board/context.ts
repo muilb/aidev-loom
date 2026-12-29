@@ -2,6 +2,7 @@
 import type { Db } from '@aidev/adapter-store';
 import { checkMove, type Card, type CardState, type MoveFacts, type StationError, type StationReply } from '@aidev/contracts';
 import { readCard, writeCard } from '../store/cards.ts';
+import { projectExists } from './view.ts';
 import { appendChange, type Change } from '../store/changes.ts';
 import { endClaim } from '../store/claims.ts';
 import { POSITION_GAP } from '../store/order.ts';
@@ -28,7 +29,7 @@ export class StationRefusal extends Error {
 }
 
 export function requireProject(ctx: CommandContext, projectId: string): void {
-  if (ctx.db.prepare('SELECT 1 FROM projects WHERE id = ?').get(projectId) === undefined) throw new StationRefusal({ code: 'not_found' });
+  if (!projectExists(ctx.db, projectId)) throw new StationRefusal({ code: 'not_found' });
 }
 
 export function requireCard(ctx: CommandContext, cardId: string): Card {

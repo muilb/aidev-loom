@@ -17,6 +17,13 @@ export interface ChangeAuthor {
   deviceId: string | null;
 }
 
+export interface ChangedItem {
+  seq: number;
+  kind: Exclude<Change['kind'], 'project'>;
+  cardId: string | null;
+  sprintId: string | null;
+}
+
 /** Số thay đổi cuối của project; 0 = chưa có gì. */
 export function lastSeq(db: Db, projectId: string): number {
   return db.prepare('SELECT COALESCE(MAX(seq), 0) AS n FROM changes WHERE project_id = ?').get<{ n: number }>(projectId)?.n ?? 0;
@@ -32,6 +39,12 @@ export function appendChange(db: Db, author: ChangeAuthor, at: number, c: Change
       c.moved?.from ?? null, c.moved?.to ?? null, c.reason ?? null,
     );
   return seq;
+}
+
+/** Thứ đã đổi sau số `after`, mỗi thẻ hay sprint một dòng với số mới nhất: dòng gửi đi mang trọn bản mới, nên các lần đổi trước là thừa. */
+export function readChangedSince(db: Db, projectId: string, after: number): ChangedItem[] {
+  return db.prepare(`SELECT MAX(seq) AS seq, kind, card_id AS cardId, sprint_id AS sprintId FROM changes
+      WHERE project_id = ? AND seq > ? AND kind <> 'project' GROUP BY kind, card_id, sprint_id ORDER BY 1`).all<ChangedItem>(projectId, after);
 }
 
 export function insertComment(db: Db, c: Omit<CardLog['comments'][number], 'fromStaleClaim'>, fromStaleClaim = false): void {
