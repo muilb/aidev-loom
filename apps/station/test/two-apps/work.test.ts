@@ -1,8 +1,8 @@
 // T-17-24, phần việc tự làm: hai app thật và một trạm thật, từ tạo thẻ tới "Xong" (F17 R9, R15, R19, R21, R23, R26, R28; AC-17-12, AC-17-17,
 // AC-17-26 phần tự làm, AC-17-29; phần tự làm của AC-17-04, AC-17-11).
 import type { ApiOutput, CardDraft } from '@aidev/contracts';
+import { listDevices, revokeDevice } from '@aidev/station-board';
 import { expect, it } from 'vitest';
-import { listDevices, revokeDevice } from '../../src/access/members.ts';
 import { type App, openApp, stationProject, twoApps } from './office.ts';
 
 type Board = ApiOutput<'board.get'>;

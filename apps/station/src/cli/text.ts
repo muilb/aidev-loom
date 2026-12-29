@@ -1,6 +1,6 @@
 // Mọi chữ của dòng lệnh, gom một chỗ để sau này thêm tiếng Nhật.
 import { groupFingerprint } from '@aidev/contracts';
-import type { InviteRefusal } from '../access/members.ts';
+import type { InviteRefusal } from '@aidev/station-board';
 import type { SetupProblem } from '../setup/home.ts';
 
 const USAGE = `Cách dùng: station <lệnh> [--data <thư mục>]
@@ -29,7 +29,7 @@ export const TEXT = {
     config_invalid: 'Cấu hình không hợp lệ: cần tên trạm một dòng, địa chỉ IP (không phải tên máy) và cổng.',
     cert_invalid: 'Không đọc được chứng chỉ của trạm. Chạy "cert renew" để tạo lại, rồi từng người xác nhận dấu mới.',
     backup_dir_invalid: 'Thư mục sao lưu phải là đường dẫn đầy đủ và nằm ngoài thư mục dữ liệu.',
-    inside_program: 'Thư mục dữ liệu và thư mục sao lưu phải nằm ngoài thư mục chương trình, vì lên bản mới là xoá cả thư mục đó.',
+    inside_program: 'Thư mục dữ liệu và thư mục sao lưu phải nằm ngoài thư mục chương trình, vì lên bản mới là xoá cả thư mục đó. Đang nằm trong đó thì chuyển ra ngoài rồi chạy lại.',
     db_missing: 'Thư mục này mất file dữ liệu station.db. Khôi phục từ bản sao lưu bằng "restore".',
     public_address: 'Địa chỉ này nằm ngoài mạng nội bộ nên trạm không chạy. Nếu chủ ý, chạy "init" với --allow-public-address.',
   } satisfies Record<SetupProblem, string>,

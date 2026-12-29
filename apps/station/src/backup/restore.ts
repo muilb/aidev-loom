@@ -2,9 +2,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { type Db, openDb } from '@aidev/adapter-store';
-import { listDevices } from '../access/members.ts';
+import { listDevices, openStationStore, renewEpoch } from '@aidev/station-board';
 import { requireHome, stationDbFile } from '../setup/home.ts';
-import { openStationStore, renewEpoch } from '../store/index.ts';
 import { stampOf } from './snapshot.ts';
 
 export class NotABackupError extends Error {

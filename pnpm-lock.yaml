@@ -251,6 +251,9 @@ importers:
       '@aidev/contracts':
         specifier: workspace:*
         version: link:../../packages/contracts
+      '@aidev/station-board':
+        specifier: workspace:*
+        version: link:../../packages/station-board
     devDependencies:
       '@aidev/engine-host':
         specifier: workspace:*
@@ -733,6 +736,15 @@ importers:
       '@aidev/service-settings':
         specifier: workspace:*
         version: link:../settings
+
+  packages/station-board:
+    dependencies:
+      '@aidev/adapter-store':
+        specifier: workspace:*
+        version: link:../adapters/store
+      '@aidev/contracts':
+        specifier: workspace:*
+        version: link:../contracts
 
   packages/steps:
     dependencies:
