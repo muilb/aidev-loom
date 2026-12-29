@@ -5,6 +5,7 @@ import { z } from 'zod';
 import { IdSchema, TimestampSchema } from '../common.ts';
 import { PARTIAL_TEXT_END_REASONS, PARTIAL_TEXT_LIMITS } from '../partial-text.ts';
 import { type AuditJobEvent, AuditJobEventSchema } from './audit.ts';
+import { type BoardTopicEvent, BoardTopicEventSchema } from './board.ts';
 import { ProviderIdSchema } from './endpoint.ts';
 import { PartialTextHeadSchema, PartialTextSeqSchema } from './session-live.ts';
 import { DomainEventViewSchema, SessionDetailSchema, SessionNodeSchema, TranscriptEntrySchema } from './session-views.ts';
@@ -62,6 +63,8 @@ export const TOPIC_EVENT_SCHEMAS = {
   approvals: ApprovalsTopicEventSchema,
   /** `audit`: tiến độ và kết quả job nền của F13 (verify, xuất, dọn); phải đăng ký, không có push ban đầu. */
   audit: AuditJobEventSchema,
+  /** `board`: bảng việc và trạng thái nối trạm (F17); phải đăng ký, không có push ban đầu. */
+  board: BoardTopicEventSchema,
 } as const;
 
 export type SessionsTopicEvent = z.infer<typeof SessionsTopicEventSchema>;
@@ -78,10 +81,11 @@ export type TopicEvent<T extends Topic> = T extends 'sessions'
       ? ApprovalsTopicEvent
       : T extends 'audit'
         ? AuditJobEvent
-        : SessionTopicEvent;
+        : T extends 'board'
+          ? BoardTopicEvent
+          : SessionTopicEvent;
 
 /** Schema event của một topic cụ thể (router validate trước khi đẩy, client validate khi nhận). */
 export function topicEventSchema(topic: Topic): z.ZodType {
-  if (topic === 'sessions' || topic === 'slots' || topic === 'approvals' || topic === 'audit') return TOPIC_EVENT_SCHEMAS[topic];
-  return TOPIC_EVENT_SCHEMAS.session;
+  return topic.startsWith('session:') ? TOPIC_EVENT_SCHEMAS.session : TOPIC_EVENT_SCHEMAS[topic as Exclude<Topic, `session:${string}`>];
 }

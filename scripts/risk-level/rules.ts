@@ -46,6 +46,7 @@ const LEVEL2: [RegExp, string][] = [
   [/^packages\/contracts\//, 'contracts'],
   [/^packages\/kernel\//, 'kernel'],
   [/^packages\/services\/(?!views\/)/, 'services/* (trừ views, ADR-013 §5)'],
+  [/^apps\/station\//, 'apps/station (ADR-019 §2)'],
   [/^packages\/adapters\/(isolation|process)\//, 'adapters/isolation|process'],
   [/^packages\/providers\//, 'providers/*'],
   [/(^|\/)[^/]*guard[^/]*(\/|$)/i, 'guard'],
