@@ -51,7 +51,7 @@ export async function station(cert?: TestCert, port?: number) {
   return s;
 }
 
-export function engine(saved: Partial<BoardSettings> = {}, key: string | null = null, env: KernelEnv = kernelEnv(), projects: BoardDeps['projects'] = { get: () => undefined }) {
+export function engine(saved: Partial<BoardSettings> = {}, key: string | null = null, env: KernelEnv = kernelEnv(), projects: BoardDeps['projects'] = { get: () => undefined }, workflow: BoardDeps['workflow'] = () => Promise.resolve({ version: null, blocked: 'workflow_missing' })) {
   let settings = { ...DEFAULT_BOARD_SETTINGS, ...saved };
   const keys = {
     current: () => key,
@@ -61,10 +61,11 @@ export function engine(saved: Partial<BoardSettings> = {}, key: string | null = 
   // Như migration 008; package dịch vụ không import adapters/store. `engine-host` test với DB thật.
   env.db.exec(`CREATE TABLE board_cache (project_id TEXT PRIMARY KEY, epoch TEXT, last_seq INTEGER, board_json TEXT, fetched_at INTEGER);
     CREATE TABLE board_link (claim_token TEXT PRIMARY KEY, session_id TEXT, project_id TEXT, card_id TEXT, attempt INTEGER, created_at INTEGER, closed_at INTEGER);
+    CREATE TABLE board_accept (card_id TEXT PRIMARY KEY, project_id TEXT, content_hash TEXT, workflow_source TEXT, workflow_hash TEXT, mode TEXT, accepted_at INTEGER);
     CREATE TABLE board_outbox (seq INTEGER PRIMARY KEY, command_id TEXT, card_id TEXT, body_json TEXT, created_at INTEGER);
     INSERT INTO board_outbox (command_id, card_id, body_json, created_at) VALUES ('c', '${ID}', '{}', 1)`);
   cleanups.push(() => env.close(), registerBoardHandlers(env.router, {
-    key: keys, projects, settings: { get: () => settings, write: (p) => void (settings = { ...settings, ...p }) },
+    key: keys, projects, workflow, settings: { get: () => settings, write: (p) => void (settings = { ...settings, ...p }) },
   }));
   const until = (connection: string) => vi.waitFor(async () => expect((await env.call('board.status', {})).connection).toBe(connection));
   const changes = () => env.events.map((e) => [(e.payload as { change: string }).change, e.actor]);

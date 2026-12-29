@@ -1,0 +1,132 @@
+// T-17-27: nhận việc và khi nào phải nhận lại (F17 R10, R10b, R11, R23b; AC-17-05, AC-17-06 phần nhận; INV-22).
+import type { ApiOutput, Card, Sprint } from '@aidev/contracts';
+import { kernelEnv } from '@aidev/kernel/testing';
+import { expect, it, vi } from 'vitest';
+import type { WorkflowVersion } from '../src/index.ts';
+import { EPOCH, ID, JOINED, KEY, LOCAL, board, card, engine, reason, station } from './setup.ts';
+
+const READY: Partial<Card> = { mode: 'agent', state: 'ready', assigneeId: ID, request: 'Thêm nút xuất', criteria: ['Có nút'], size: 'S' };
+const OPEN: Sprint = { id: ID, projectId: ID, name: 'S1', goal: '', startsOn: '2026-01-01', endsOn: '2026-01-14', state: 'open' };
+const V1: WorkflowVersion = { version: { source: 'project', hash: '1'.repeat(64) }, blocked: null };
+const V2: WorkflowVersion = { version: { source: 'project', hash: '2'.repeat(64) }, blocked: null };
+type Item = ApiOutput<'board.acceptPreview'>['items'][number];
+const picked = ({ cardId, contentHash, workflow, fromBase }: Item) => ({ cardId, contentHash, fromBase, workflow: workflow ?? { source: 'project' as const, hash: '0'.repeat(64) } });
+
+async function setup(cards = [card(1, READY)], sprints = [OPEN]) {
+  const s = await station();
+  s.board = board(cards, { sprints });
+  const flows: Record<string, WorkflowVersion> = { implement: V1 };
+  const lookups: string[] = [];
+  const env = kernelEnv();
+  const e = engine({ address: s.address, cert: s.cert, joined: JOINED }, KEY, env, { get: () => ({ remote: null, linkedId: ID }) }, (_, id) => {
+    lookups.push(id);
+    return Promise.resolve(flows[id] ?? { version: null, blocked: 'workflow_missing' });
+  });
+  await e.until('online');
+  await env.call('board.get', { projectId: LOCAL });
+  await vi.waitFor(() => expect(s.streams).toHaveLength(1));
+  let seq = 5;
+  const push = async (n: number, next: Partial<Card>) => {
+    s.push({ seq: ++seq, change: { type: 'card', card: card(n, { ...READY, ...next }).card, claim: null } });
+    await vi.waitFor(async () => expect((await env.call('board.get', { projectId: LOCAL })).board?.seq).toBe(seq));
+  };
+  const items = async () => (await env.call('board.acceptPreview', { projectId: LOCAL })).items;
+  const accept = (list: Item[]) => env.call('board.card.accept', { projectId: LOCAL, items: list.map(picked) });
+  const states = async () => (await env.call('board.get', { projectId: LOCAL })).local.map((l) => l.accept);
+  const rows = () => env.db.prepare('SELECT count(*) AS n FROM board_accept').get<{ n: number }>()?.n;
+  const only = async (): Promise<Item> => (await items())[0] as Item;
+  return { s, e, env, flows, lookups, push, items, only, accept, states, rows };
+}
+
+it('R10: hiện đúng chữ agent sẽ nhận; nhận xong thì ghi mã băm, bản workflow, audit và không hỏi lại; trạm không biết', async () => {
+  const t = await setup();
+  const it1 = await t.only();
+  expect(it1).toMatchObject({ cardId: card(1).card.id, agentRequest: 'Thêm nút xuất\n\nDone when:\n- Có nút', workflow: V1.version, fromBase: false, blocked: null });
+  expect(await t.states()).toEqual(['none']);
+  expect(await t.accept([it1])).toEqual({ accepted: [it1.cardId], changed: [] });
+  expect(t.env.db.prepare('SELECT * FROM board_accept').all()).toMatchObject([
+    { card_id: it1.cardId, project_id: LOCAL, content_hash: it1.contentHash, workflow_source: 'project', workflow_hash: '1'.repeat(64), mode: 'normal' },
+  ]);
+  expect(t.env.events.map((x) => [x.type, x.actor, x.payload])).toEqual([
+    ['board_card_accepted', 'user', { projectId: LOCAL, cardId: it1.cardId, contentHash: it1.contentHash, workflowHash: '1'.repeat(64) }],
+  ]);
+  expect(await t.states()).toEqual(['accepted']);
+  expect(await t.items()).toEqual([]);
+  expect((await t.env.call('board.card', { projectId: LOCAL, cardId: it1.cardId })).local.accept).toBe('accepted');
+  expect(t.s.seen.filter((r) => r.path === '/v1/commands')).toEqual([]);
+});
+
+it.each<[string, Partial<Card>, string]>([
+  ['yêu cầu', { request: 'Khác' }, 'stale'], ['điều kiện xong', { criteria: ['Khác'] }, 'stale'], ['workflow', { workflow: 'other' }, 'stale'], ['cỡ', { size: 'M' }, 'stale'],
+  ['lý do cần sửa', { rework: [{ reason: 'Thiếu test', prUrl: 'https://github.com/a/b/pull/1' }] }, 'stale'],
+  ['tiêu đề và thứ tự', { title: 'Tên khác', position: 9 }, 'accepted'], ['người phụ trách', { assigneeId: EPOCH }, 'none'],
+])('AC-17-05 (INV-22): sau khi nhận mà đổi %s', async (_, change, want) => {
+  const t = await setup();
+  t.flows['other'] = V1;
+  await t.accept(await t.items());
+  await t.push(1, { ...change, rev: 2 });
+  expect(await t.states()).toEqual([want]);
+  expect(await t.items()).toHaveLength(want === 'stale' ? 1 : 0);
+});
+
+it('AC-17-06: bản workflow đổi hoặc không đọc được → phải nhận lại; thẻ đang làm thì không hỏi', async () => {
+  const t = await setup();
+  await t.accept(await t.items());
+  t.flows['implement'] = V2;
+  expect(await t.states()).toEqual(['stale']);
+  expect(await t.only()).toMatchObject({ workflow: V2.version });
+  t.flows['implement'] = { ...V1, version: { source: 'built-in', hash: '1'.repeat(64) } };
+  expect(await t.states()).toEqual(['stale']);
+  delete t.flows['implement'];
+  expect(await t.states()).toEqual(['stale']);
+  await t.push(1, { state: 'doing', rev: 2 });
+  expect(await t.states()).toEqual(['accepted']);
+});
+
+it('nhận bản đã cũ: nội dung, bản workflow hoặc cách làm khác lúc hiện → vào changed, không ghi gì; thẻ còn đúng vẫn nhận', async () => {
+  const t = await setup([card(1, READY), card(2, READY)]);
+  const [a, b] = (await t.items()) as [Item, Item];
+  expect(await t.accept([{ ...a, workflow: V2.version }, { ...b, fromBase: true }])).toEqual({ accepted: [], changed: [a.cardId, b.cardId] });
+  await t.push(1, { request: 'Vừa sửa', rev: 2 });
+  expect(await t.accept([a, b, b, { ...a, cardId: EPOCH }])).toEqual({ accepted: [b.cardId], changed: [a.cardId, EPOCH] });
+  expect([t.rows(), t.env.events.length]).toEqual([1, 1]);
+});
+
+it('AC-17-06: thẻ bị chặn vẫn hiện kèm lý do, nhưng không nhận được; mỗi workflow chỉ tra một lần', async () => {
+  const t = await setup([card(1, READY), card(2, { ...READY, size: 'L' }), card(3, { ...READY, workflow: 'gone' })]);
+  t.lookups.length = 0;
+  t.flows['implement'] = { ...V1, blocked: 'workflow_untrusted' };
+  const items = await t.items();
+  expect(items.map((i) => i.blocked)).toEqual(['workflow_untrusted', 'not_ready', 'workflow_missing']);
+  expect(t.lookups).toEqual(['implement', 'gone']);
+  expect((await t.accept(items)).accepted).toEqual([]);
+  expect(t.rows()).toBe(0);
+});
+
+it('chỉ hỏi thẻ agent của tôi đang Sẵn sàng và chưa ai giữ; hết sprint thì chưa nhận được', async () => {
+  const held = { memberId: ID, deviceId: EPOCH, claimedAt: 1, lastSeenAt: 1, lost: false, step: null, waitingApproval: false, branch: null, commit: null, checks: null };
+  const t = await setup([
+    card(1, { ...READY, mode: 'self' }), card(2, { ...READY, assigneeId: EPOCH }), card(3, { ...READY, state: 'backlog' }), { ...card(4, READY), claim: held }, card(5, READY),
+  ], []);
+  expect((await t.items()).map((i) => [i.cardId, i.blocked])).toEqual([[card(5).card.id, 'not_ready']]);
+});
+
+it('R23b: lần sửa mà máy này không có session trước → báo làm lại từ base; có session trước thì nhận bình thường', async () => {
+  const t = await setup([card(1, { ...READY, rework: [{ reason: 'Thiếu test', prUrl: 'https://github.com/a/b/pull/1' }] })]);
+  const first = await t.only();
+  expect(first).toMatchObject({ fromBase: true });
+  expect(first.agentRequest).toContain('https://github.com/a/b/pull/1');
+  await t.accept([first]);
+  expect(await t.states()).toEqual(['accepted']);
+  const link = (token: string, session: string | null) => t.env.db.prepare('INSERT INTO board_link (claim_token, session_id, project_id, card_id, attempt, created_at, closed_at) VALUES (?, ?, ?, ?, 1, 1, 1)').run(token, session, LOCAL, first.cardId);
+  link('t1', null);
+  expect(await t.states()).toEqual(['accepted']);
+  link('t2', EPOCH);
+  expect(await t.states()).toEqual(['stale']);
+  expect(await t.only()).toMatchObject({ fromBase: false });
+});
+
+it('project chưa ghép → báo rõ', async () => {
+  const e = engine();
+  expect(await reason(e, 'board.acceptPreview', { projectId: LOCAL })).toBe('project_not_linked');
+});

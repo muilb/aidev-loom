@@ -1,6 +1,7 @@
 // Đăng ký lệnh `board.*` của phần nối trạm (plan F17 §5.3).
 import type { BoardStatus } from '@aidev/contracts';
 import type { KernelRouter } from '@aidev/kernel';
+import { createAccept } from './accept.ts';
 import { createCache } from './cache.ts';
 import { type Connection, createConnection } from './connection.ts';
 import { createEdits, createSend } from './edits.ts';
@@ -38,7 +39,8 @@ export function registerBoardHandlers(router: KernelRouter, deps: BoardDeps): ()
   const edits = createEdits(deps, send);
   const links = createProjectLinks(services, deps, connection, send);
   const mirror = createMirror(cache, deps, connection, publishChanged);
-  const view = createBoardView(services, deps, mirror, connection);
+  const accept = createAccept(services, deps, mirror);
+  const view = createBoardView(services, deps, mirror, connection, accept);
   const self = createSelfWork(services, deps, mirror, send);
 
   router.handle('board.status', status);
@@ -59,6 +61,12 @@ export function registerBoardHandlers(router: KernelRouter, deps: BoardDeps): ()
   });
   router.handle('board.get', ({ projectId }) => view.get(projectId));
   router.handle('board.card', ({ projectId, cardId }) => view.card(projectId, cardId));
+  router.handle('board.acceptPreview', ({ projectId }) => accept.preview(projectId));
+  router.handle('board.card.accept', async (input) => {
+    const out = await accept.accept(input);
+    publishChanged(input.projectId);
+    return out;
+  });
   router.handle('board.card.save', (input) => edits.saveCard(input));
   router.handle('board.card.move', async (input) => (await edits.moveCard(input), OK));
   router.handle('board.card.comment', async (input) => (await edits.comment(input), OK));
