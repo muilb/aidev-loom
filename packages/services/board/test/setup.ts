@@ -68,13 +68,14 @@ export function engine(saved: Partial<BoardSettings> = {}, key: string | null = 
     CREATE TABLE board_accept (card_id TEXT PRIMARY KEY);
     INSERT INTO board_accept VALUES ('${ID}');
     INSERT INTO board_outbox (command_id, card_id, body_json, created_at) VALUES ('c', '${ID}', '{}', 1)`);
-  cleanups.push(() => env.close(), registerBoardHandlers(env.router, {
+  const stop = registerBoardHandlers(env.router, {
     key: keys, projects, settings: { get: () => settings, write, onEdited: (f) => void (edited = f) },
-  }));
+  });
+  cleanups.push(() => env.close(), stop);
   const edit = (p: Partial<BoardSettings>): void => (write(p), edited());
   const until = (connection: string) => vi.waitFor(async () => expect((await env.call('board.status', {})).connection).toBe(connection));
   const changes = () => env.events.map((e) => [(e.payload as { change: string }).change, e.actor]);
   const accepted = () => env.db.prepare('SELECT card_id FROM board_accept').all().length;
-  return { env, accepted, keys, until, changes, edit, settings: () => settings };
+  return { env, stop, accepted, keys, until, changes, edit, settings: () => settings };
 }
 export const reason = async (e: ReturnType<typeof engine>, ...call: Parameters<KernelEnv['callError']>) => (await e.env.callError(...call)).reason;

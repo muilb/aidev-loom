@@ -1,5 +1,6 @@
 // Nối và ngắt trạm (F17 R1, R2, R2b, R4). Thứ tự khi nối: đọc dấu chứng chỉ, người dùng xác nhận, rồi mới gửi mã mời.
 import type { ApiInput, ApiOutput } from '@aidev/contracts';
+import type { BoardCache } from './cache.ts';
 import type { Connection } from './connection.ts';
 import { readStationCert } from './pin.ts';
 import type { BoardDeps, BoardServices } from './ports.ts';
@@ -10,11 +11,12 @@ import { stationRecorder } from './record.ts';
  * Bản sao bảng và hàng chờ thuộc về lần tham gia cũ: khoá đó không gửi hay đọc được nữa. Việc đã nhận cũng bỏ, để người nối sau trên
  * máy này không thừa hưởng.
  */
-function forgetBoard(db: BoardServices['db']): void {
-  db.exec('DELETE FROM board_cache; DELETE FROM board_outbox; DELETE FROM board_accept;');
+function forgetBoard(db: BoardServices['db'], cache: BoardCache): void {
+  cache.clear();
+  db.exec('DELETE FROM board_outbox; DELETE FROM board_accept;');
 }
 
-export function createMembership(services: BoardServices, deps: BoardDeps, connection: Connection) {
+export function createMembership(services: BoardServices, deps: BoardDeps, connection: Connection, cache: BoardCache) {
   const { db, events } = services;
   const record = stationRecorder(events);
   const readCert = (address: string) => readStationCert(address).catch(() => Promise.reject(boardFail('conflict', 'station_offline')));
@@ -44,7 +46,7 @@ export function createMembership(services: BoardServices, deps: BoardDeps, conne
       if (!(await deps.key.save(out.deviceKey)).ok) throw boardFail('conflict', 'key_storage_unavailable');
       const { member, deviceId } = out;
       record({ change: 'joined' }, () => {
-        forgetBoard(db);
+        forgetBoard(db, cache);
         deps.settings.write({ joined: { stationName: station.name, memberId: member.id, memberName: member.name, deviceId } });
       });
       connection.restart();
@@ -56,7 +58,7 @@ export function createMembership(services: BoardServices, deps: BoardDeps, conne
       events.assertWritable();
       await deps.key.clear();
       record({ change: 'left' }, () => {
-        forgetBoard(db);
+        forgetBoard(db, cache);
         deps.settings.write({ joined: null });
       });
       connection.restart();
@@ -67,8 +69,8 @@ export function createMembership(services: BoardServices, deps: BoardDeps, conne
       await deps.key.clear();
       connection.restart();
       // Không ghi được audit thì vẫn phải bỏ dữ liệu của trạm.
-      if (events.status().state === 'ok') record({ change: 'revoked' }, () => forgetBoard(db), 'system');
-      else db.tx(() => forgetBoard(db));
+      if (events.status().state === 'ok') record({ change: 'revoked' }, () => forgetBoard(db, cache), 'system');
+      else db.tx(() => forgetBoard(db, cache));
     },
   };
 }

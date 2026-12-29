@@ -2,6 +2,7 @@
 // ký hiệu, tên và địa chỉ repo.
 import { ApiFailure, type ApiInput, type ApiOutput, apiError, redactSecrets, STATION_LIMITS } from '@aidev/contracts';
 import { newId } from '@aidev/kernel';
+import type { BoardCache } from './cache.ts';
 import type { Connection } from './connection.ts';
 import type { BoardDeps, BoardServices, LocalProject } from './ports.ts';
 import { stationRecorder } from './record.ts';
@@ -9,7 +10,7 @@ import { repoKey, stationRepoUrl } from './repo-url.ts';
 
 const notFound = (reason: string): ApiFailure => new ApiFailure(apiError('not_found', 'Không có project', { reason }));
 
-export function createProjectLinks({ db, events }: BoardServices, deps: BoardDeps, connection: Connection) {
+export function createProjectLinks({ events }: BoardServices, deps: BoardDeps, connection: Connection, cache: BoardCache) {
   const record = stationRecorder(events);
 
   function local(projectId: string): LocalProject {
@@ -56,7 +57,7 @@ export function createProjectLinks({ db, events }: BoardServices, deps: BoardDep
       const payload = next === null ? { change: 'project_unlinked' as const, projectId } : { change: 'project_linked' as const, projectId, stationProjectId: next };
       record(payload, () => {
         link(projectId, next);
-        db.prepare('DELETE FROM board_cache WHERE project_id = ?').run(projectId);
+        cache.forget(projectId);
       });
     },
   };
