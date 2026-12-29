@@ -34,6 +34,11 @@ describe('nút trên thẻ', () => {
     expect(sent('board.card.start')).toEqual([at()]);
     await user.type(link, 'javascript:alert(1)');
     expect(click('Chuyển sang "Chờ review"').disabled).toBe(true);
+    expect(within(panel()).getByText('Nhập link https, không kèm tên hay mật khẩu.')).toBeTruthy();
+    await user.clear(link);
+    await user.type(link, `${PR.replace('https:', 'http:')}{Enter}`);
+    expect(within(panel()).getByText('Chỉ nhận link https.')).toBeTruthy();
+    expect(sent('board.card.setPrLink')).toEqual([]);
     await user.clear(link);
     await user.type(link, ` ${PR} {Enter}`);
     expect(await within(panel()).findByText(/cần thành viên khác xác nhận xong/)).toBeTruthy();
