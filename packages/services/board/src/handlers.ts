@@ -84,8 +84,9 @@ export function registerBoardHandlers(router: KernelRouter, deps: BoardDeps): ()
   const projects = createProjectLinks(services, deps, connection, send, cache);
   const mirror = createMirror(cache, deps, connection, { now: () => services.now(), changed: (id, cardId) => (publishChanged(id, cardId), held.doubtful(id).forEach(track.recheck)) });
   const accept = createAccept(services, deps, mirror);
-  const view = createBoardView(services, deps, mirror, connection, accept, track, (card) => taker.skipped(card));
-  const self = createSelfWork(services, deps, links, mirror, send, claims, createStart(services, deps, { links, accept, outbox, claims, track }), track);
+  const view = createBoardView(services, deps, { mirror, connection, accept, track, skipped: (card) => taker.skipped(card) });
+  const startAgent = createStart(services, deps, { links, accept, outbox, claims, track });
+  const self = createSelfWork(services, deps, { links, mirror, send, claims, startAgent, track });
   const control = createRunControl(services, deps);
   const taker = createTaker({ services, deps, connection, mirror, accept, start: control.tracked((input) => self.start(input, 'system')), onChange: publishStatus, onCard: publishChanged });
 

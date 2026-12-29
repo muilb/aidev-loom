@@ -10,7 +10,8 @@ import { migration005 } from './005_resume_note.ts';
 import { migration006 } from './006_decision_errors.ts';
 import { migration007 } from './007_step_files_before.ts';
 import { migration008 } from './008_board.ts';
+import { migration009 } from './009_board_asking.ts';
 
 export const MIGRATIONS: readonly Migration[] = [
-  migration001, migration002, migration003, migration004, migration005, migration006, migration007, migration008,
+  migration001, migration002, migration003, migration004, migration005, migration006, migration007, migration008, migration009,
 ];

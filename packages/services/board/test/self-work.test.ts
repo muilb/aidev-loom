@@ -53,7 +53,7 @@ it('máy tự bắt đầu thẻ thì đọc bảng theo cách của máy, khôn
   const read = vi.fn(() => Promise.resolve(null));
   const deps = { projects: { get: () => ({ linkedId: ID }) }, settings: { get: () => ({ joined: JOINED }) } } as unknown as BoardDeps;
   const none = undefined as never;
-  const self = createSelfWork({} as BoardServices, deps, none, { board: read } as never, none, none, none, none);
+  const self = createSelfWork({} as BoardServices, deps, { links: none, mirror: { board: read } as never, send: none, claims: none, startAgent: none, track: none });
   for (const by of ['system', 'user'] as const) await expect(self.start({ ...C, expectedRev: 3 }, by)).rejects.toMatchObject({ error: { reason: 'card_not_found' } });
   expect(read.mock.calls).toEqual([[LOCAL, 'app'], [LOCAL, 'user']]);
 });

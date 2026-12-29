@@ -36,10 +36,11 @@ async function setup(over: Partial<Card> = {}, { accept = true, auto = false, ca
   if (accept) await env.call('board.card.accept', { projectId: LOCAL, items: items.map(({ cardId, contentHash, fromBase }) => ({ cardId, contentHash, fromBase, workflow: V1 })) });
   const sent = () => s.seen.filter((r) => r.path === '/v1/commands').map((r) => r.body as { name: string; input: unknown }).map((c) => [c.name, c.input]);
   const links = () => env.db.prepare('SELECT claim_token AS token, session_id AS session, closed_at IS NULL AS open FROM board_link').all();
+  const asking = () => env.db.prepare('SELECT claim_token AS id, asking_mark AS mark FROM board_link WHERE asking_mark IS NOT NULL').all<{ id: string; mark: string }>();
   const audit = () => env.events.map((x) => [x.type, x.actor, x.payload]).filter(([type]) => type !== 'board_card_accepted');
   const start = (expectedRev = 3) => env.call('board.card.start', { ...C, expectedRev });
   const refused = () => env.callError('board.card.start', { ...C, expectedRev: 3 });
-  return { s, env, stop: e.stop, flow, sources, sessions, made, sent, links, audit, start, refused };
+  return { s, env, stop: e.stop, flow, sources, sessions, made, sent, links, asking, audit, start, refused };
 }
 
 it('AC-17-03: đã nhận thì chưa chạy; bấm "Bắt đầu" → giữ thẻ, rồi tạo session đúng bản đã nhận', async () => {
@@ -190,7 +191,7 @@ describe('app tắt hay mất mạng khi trạm vừa cấp mã giữ', () => {
     const t = await setup();
     t.s.dropReplies = 2;
     expect(await t.refused()).toMatchObject({ reason: 'station_offline' });
-    expect(t.links()).toEqual([{ token: expect.stringMatching(`^pending:${ids(t)[0]}:[0-9a-f]{64}$`), session: null, open: 0 }]);
+    expect([t.links(), t.asking()]).toEqual([[{ token: ids(t)[0], session: null, open: 0 }], [{ id: ids(t)[0], mark: expect.stringMatching(/^[0-9a-f]{64}$/) }]]);
     return t;
   };
 
@@ -198,7 +199,7 @@ describe('app tắt hay mất mạng khi trạm vừa cấp mã giữ', () => {
   const reopen = async (t: Awaited<ReturnType<typeof setup>>, before: (db: KernelEnv['db']) => void = () => undefined) => {
     t.stop();
     const { env, until } = engine({ address: t.s.address, cert: t.s.cert, joined: JOINED }, KEY, kernelEnv(), { get: () => ({ remote: null, linkedId: ID }), link: () => true });
-    for (const { token } of t.links() as { token: string }[]) env.db.prepare('INSERT INTO board_link VALUES (?, NULL, ?, ?, 1, ?, 1)').run(token, LOCAL, C.cardId, T_NOW);
+    for (const { id, mark } of t.asking()) env.db.prepare('INSERT INTO board_link VALUES (?, NULL, ?, ?, 1, ?, 1, ?)').run(id, LOCAL, C.cardId, T_NOW, mark);
     before(env.db);
     await until('online');
     return { links: () => env.db.prepare('SELECT claim_token AS token, session_id AS session, closed_at IS NULL AS open FROM board_link').all(), audit: () => env.events.map((x) => [x.type, x.actor, x.payload]) };
@@ -226,15 +227,16 @@ describe('app tắt hay mất mạng khi trạm vừa cấp mã giữ', () => {
     const t = await lost();
     const request = 'Thêm nút xuất\n\nDone when:\n- Có nút';
     const { links, audit } = await reopen(t, (db) => {
-      db.exec(`INSERT INTO projects (id, name, path, created_at) VALUES ('${LOCAL}', 'p', 'p', 1);
+      db.exec(`INSERT INTO projects (id, name, path, created_at) VALUES ('${LOCAL}', 'p', 'p', 1), ('${ID}', 'q', 'q', 1);
         INSERT INTO workflow_snapshots (hash, workflow_json, created_at) VALUES ('h', '{"workflow":{"steps":[]}}', 1)`);
       const add = db.prepare("INSERT INTO sessions (id, seq, project_id, workflow_snapshot, title, request, params_json, state, created_at, updated_at) VALUES (?, ?, ?, 'h', 't', ?, '{}', 'running', ?, 1)");
-      // Tạo từ trước, yêu cầu khác, hoặc đã thuộc thẻ khác: không phải session của lần này.
+      // Tạo từ trước, yêu cầu khác, đã thuộc thẻ khác, hoặc của project khác: không phải session của lần này.
       add.run(ID, 1, LOCAL, request, 1);
       add.run(EPOCH, 2, LOCAL, 'việc khác', T_NOW);
       add.run(JOB, 3, LOCAL, request, T_NOW);
-      db.prepare("INSERT INTO board_link VALUES ('khác', ?, ?, 'thẻ khác', 1, 1, 1)").run(JOB, LOCAL);
-      add.run(SESSION, 4, LOCAL, request, T_NOW);
+      db.prepare("INSERT INTO board_link VALUES ('khác', ?, ?, 'thẻ khác', 1, 1, 1, NULL)").run(JOB, LOCAL);
+      add.run('01J0000000000000000000000Q', 4, ID, request, T_NOW);
+      add.run(SESSION, 5, LOCAL, request, T_NOW);
     });
     await vi.waitFor(() => expect(links()).toContainEqual({ token: T0, session: SESSION, open: 1 }));
     expect(audit()).toEqual([['board_card_claimed', 'system', { ...C, sessionId: SESSION }]]);
@@ -260,14 +262,14 @@ describe('app tắt hay mất mạng khi trạm vừa cấp mã giữ', () => {
 
   it('yêu cầu đã khác lần xin dở dang → xin bằng mã mới', async () => {
     const t = await lost();
-    t.env.db.exec("UPDATE board_link SET claim_token = substr(claim_token, 1, 35) || 'khac'");
+    t.env.db.exec("UPDATE board_link SET asking_mark = 'khac'");
     await t.start();
     expect(new Set(ids(t)).size).toBe(2);
   });
 
   it('lần xin dở dang không che session của lần trước', async () => {
     const t = await setup();
-    t.env.db.prepare(`INSERT INTO board_link VALUES ('T', '${EPOCH}', ?, ?, 1, 1, 1)`).run(LOCAL, C.cardId);
+    t.env.db.prepare(`INSERT INTO board_link VALUES ('T', '${EPOCH}', ?, ?, 1, 1, 1, NULL)`).run(LOCAL, C.cardId);
     t.s.dropReplies = 2;
     await t.refused();
     expect((await t.env.call('board.get', { projectId: LOCAL })).local[0]).toMatchObject({ sessionId: EPOCH });
