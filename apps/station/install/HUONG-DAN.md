@@ -5,7 +5,7 @@ Bản cài có sẵn mọi thứ cần để chạy, máy không phải cài Nod
 
 ## Chọn chỗ đặt dữ liệu và bản sao lưu
 
-- **Dữ liệu** đặt trên ổ của chính máy đó, không đặt trên ổ mạng hay thư mục đồng bộ.
+- **Dữ liệu** đặt trên ổ của chính máy đó, không đặt trên ổ mạng hay thư mục đồng bộ. Trên Windows, chọn một thư mục chưa có để trạm tự tạo.
 - **Bản sao lưu nên ở ổ đĩa khác.** Không chọn thì trạm đặt cạnh thư mục dữ liệu, và hỏng ổ sẽ mất cả hai. Chọn một thư mục chưa có, trạm tự tạo và chỉ cho tài khoản của bạn đọc.
 
 ## Windows
