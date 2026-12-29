@@ -1,12 +1,15 @@
-// T-17-24, phần việc tự làm: hai app thật và một trạm thật, từ tạo thẻ tới "Xong" (F17 R9, R19, R21, R23, R28; AC-17-12, AC-17-17,
-// AC-17-26 phần tự làm, AC-17-29).
+// T-17-24, phần việc tự làm: hai app thật và một trạm thật, từ tạo thẻ tới "Xong" (F17 R9, R15, R19, R21, R23, R26, R28; AC-17-12, AC-17-17,
+// AC-17-26 phần tự làm, AC-17-29; phần tự làm của AC-17-04, AC-17-11).
 import type { ApiOutput, CardDraft } from '@aidev/contracts';
 import { expect, it } from 'vitest';
 import { listDevices, revokeDevice } from '../../src/access/members.ts';
-import { type App, stationProject, twoApps } from './office.ts';
+import { type App, openApp, stationProject, twoApps } from './office.ts';
 
 type Board = ApiOutput<'board.get'>;
 const PR = 'https://git.example.test/nhom/web/pull/';
+
+/** Số lần giữ thẻ còn mở ở máy này. */
+const openLinks = (app: App) => app.engine().services.db.prepare('SELECT count(*) AS n FROM board_link WHERE closed_at IS NULL').get<{ n: number }>()?.n;
 
 /** Hai app cùng ghép một project của trạm, đã mở bảng và có sprint; thẻ do An tạo, giao Bình tự làm. */
 async function office() {
@@ -39,7 +42,7 @@ async function office() {
     await b.sees(id, { state: 'ready' });
   };
   const start = async () => b.run('card.start', { cardId: id, expectedRev: await b.rev(id) });
-  return { station, a, b, id, draft, ready, start };
+  return { station, seat, a, b, id, draft, ready, start };
 }
 
 it('AC-17-26, AC-17-12: Bình tự làm, dán link PR, làm lại một lần; chỉ An xác nhận "Xong" được; hai bảng luôn khớp nhau', async () => {
@@ -62,7 +65,7 @@ it('AC-17-26, AC-17-12: Bình tự làm, dán link PR, làm lại một lần; c
   await a.sees(id, { state: 'review', prUrl: `${PR}1` });
   await b.sees(id, { state: 'review' });
   // Gửi xong thì máy này thôi giữ thẻ.
-  expect(b.app.engine().services.db.prepare('SELECT count(*) AS n FROM board_link WHERE closed_at IS NULL').get()).toEqual({ n: 0 });
+  expect(openLinks(b.app)).toBe(0);
 
   const done = async (who: typeof a) => ({ cardId: id, expectedRev: await who.rev(id), verdict: 'done', confirmed: true });
   expect(await b.refused('card.review', await done(b))).toBe('transition_not_allowed');
@@ -123,6 +126,53 @@ it('AC-17-17: thu hồi máy của Bình khi đang giữ thẻ → Bình không 
   expect((await a.card(id))?.card).toMatchObject({ state: 'doing', prUrl: null });
 });
 
+it('INV-24, AC-17-04 phần tự làm: Bình bấm "Bắt đầu" cùng lúc trên hai máy → đúng một máy giữ thẻ, máy kia báo đã có người giữ', async () => {
+  const { station, seat, a, b, id, ready } = await office();
+  const second = openApp('Bình');
+  await second.join(station);
+  const b2 = seat(second);
+  await b2.board();
+  await ready();
+  await b2.sees(id, { state: 'ready' });
+  const input = { cardId: id, expectedRev: await b.rev(id) };
+  const both = [b, b2];
+  const results = await Promise.all(both.map((who) => who.run('card.start', input).then(() => 'giữ', (e: unknown) => String(e))));
+  const won = results.indexOf('giữ');
+  expect(results.filter((r) => r === 'giữ')).toHaveLength(1);
+  // Trước T-17-29 lý do nằm ở `details.refusal`, từ T-17-29 là mã riêng.
+  expect(results[1 - won]).toMatch(/"refusal":"claimed"|"reason":"card_claimed"/);
+  const [winner, loser] = won === 0 ? [b, b2] : [b2, b];
+  expect([openLinks(winner.app), openLinks(loser.app)]).toEqual([1, 0]);
+
+  await loser.sees(id, { state: 'doing' });
+  expect([await winner.local(id), await loser.local(id)]).toMatchObject([{ needsPrLink: true }, { needsPrLink: false }]);
+  expect(await loser.refused('card.setPrLink', { cardId: id, prUrl: `${PR}1` })).toBe('claim_expired');
+  await winner.run('card.setPrLink', { cardId: id, prUrl: `${PR}1` });
+  await a.sees(id, { state: 'review', prUrl: `${PR}1` });
+  expect(openLinks(winner.app)).toBe(0);
+});
+
+it('AC-17-11 phần tự làm: máy giữ thẻ mất liên lạc quá 30 phút → An trả thẻ lại được; máy đó mở lại thì thôi giữ, không ghi đè', async () => {
+  const { station, a, b, id, ready, start } = await office();
+  await ready();
+  await start();
+  await a.sees(id, { state: 'doing' });
+  b.app.close();
+  const release = async () => ({ cardId: id, expectedRev: await a.rev(id), reason: 'Máy tắt từ hôm qua' });
+  station.clock.skewMs = 29 * 60_000;
+  expect(await a.refused('card.release', await release())).toBe('transition_not_allowed');
+  station.clock.skewMs = 31 * 60_000;
+  await a.run('card.release', await release());
+  await a.sees(id, { state: 'ready' });
+
+  b.app.restart();
+  await b.app.untilConnection('online');
+  await b.sees(id, { state: 'ready' });
+  expect(await b.refused('card.setPrLink', { cardId: id, prUrl: `${PR}1` })).toBe('claim_expired');
+  expect(openLinks(b.app)).toBe(0);
+  await a.sees(id, { state: 'ready', prUrl: null });
+});
+
 it('trạm dừng rồi chạy lại → trong lúc dừng xem được bảng cũ nhưng không lưu được; chạy lại thì hai app tự nối và khớp nhau', async () => {
   const { station, a, b, id, draft } = await office();
   await station.stop();
@@ -137,8 +187,9 @@ it('trạm dừng rồi chạy lại → trong lúc dừng xem được bảng c
     } catch {
       return false;
     }
-  }, { timeout: 10_000 }).toBe(true);
+  }, { timeout: 60_000, interval: 250 }).toBe(true);
   // Đọc bản sao trên đĩa, không gọi `board.get`: chính app phải tự nghe lại.
   const saved = () => b.app.engine().services.db.prepare('SELECT board_json AS json FROM board_cache').get<{ json: string }>()?.json;
-  await expect.poll(saved, { timeout: 15_000 }).toContain('Tên mới');
-}, 30_000);
+  // App thử lại sau 1, 3, 10 rồi 30 giây: máy chậm có thể lỡ lần thứ ba.
+  await expect.poll(saved, { timeout: 60_000, interval: 250 }).toContain('Tên mới');
+}, 150_000);

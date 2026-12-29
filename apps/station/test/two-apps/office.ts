@@ -35,6 +35,18 @@ export function stationProject(station: Station, key: string, repoUrl: string | 
   return id;
 }
 
+/** Mở lại đúng cổng cũ: hệ điều hành có thể chưa nhả cổng ngay, nên báo bận thì thử lại. */
+async function listen(server: Server, port: number): Promise<void> {
+  for (let left = 50; ; left--) {
+    const failed = await new Promise<NodeJS.ErrnoException | null>((done) => {
+      server.once('error', done).listen(port, '127.0.0.1', () => (server.off('error', done), done(null)));
+    });
+    if (!failed) return;
+    if (failed.code !== 'EADDRINUSE' || left === 0) throw failed;
+    await new Promise((later) => setTimeout(later, 100));
+  }
+}
+
 export async function openStation() {
   const dir = tempPath();
   createHome(dir, { name: 'Trạm thử', host: '127.0.0.1', port: 0, allowPublicAddress: false }, Date.now());
@@ -53,7 +65,7 @@ export async function openStation() {
     const server = createStationServer({ cert: home.cert, name: home.config.name, version: '1', routes: stationRoutes(home.db, streams, now), onError });
     server.on('request', (req) => requests.push(`${req.method} ${req.url}`));
     running = { home, server, streams };
-    await new Promise<void>((ready, failed) => server.once('error', failed).listen(port, '127.0.0.1', ready));
+    await listen(server, port);
     ({ port } = server.address() as AddressInfo);
   }
   async function stop(): Promise<void> {
@@ -114,7 +126,9 @@ export function openApp(name: string, options: AppOptions = {}) {
   };
   const boot = (): Engine => startEngine({ aidevHome, keyring, stationKey, workflowsDir: null, onError: (e) => errors.push(e), ...options.engine });
   let engine = boot();
-  closing.push(() => engine.close());
+  let open = true;
+  const close = (): void => void (open && ((open = false), engine.close()));
+  closing.push(close);
   let seq = 0;
   const send = (kind: 'query' | 'command', method: string, input: object): Promise<Reply> =>
     engine.dispatch({ apiVersion: 1, id: `c${seq++}`, kind, name: method, input } as never) as Promise<Reply>;
@@ -152,10 +166,12 @@ export function openApp(name: string, options: AppOptions = {}) {
       engine.services.db.prepare('INSERT INTO projects (id, name, path, created_at, settings_json) VALUES (?, ?, ?, ?, ?)').run(...row);
       return id;
     },
-    /** Tắt rồi mở lại app. */
+    close,
+    /** Tắt rồi mở lại app, hoặc mở lại app đã tắt. */
     restart(): void {
-      engine.close();
+      close();
       engine = boot();
+      open = true;
     },
   };
   return app;
