@@ -3,6 +3,7 @@ import type { Sprint } from '@aidev/contracts';
 import { useTranslation } from 'react-i18next';
 import { ScreenSidebar } from '../../shell/context.tsx';
 import { ScreenProjectSwitcher } from '../../shell/screen-project/ScreenProjectSwitcher.tsx';
+import { visibleName } from '../sessions/common/visibleText.ts';
 import { sortSprints, type BoardFilter } from './filter.ts';
 
 export interface BoardSidebarProps {
@@ -36,7 +37,7 @@ function Filters({ sprints, filter, onChange }: NonNullable<BoardSidebarProps['b
       <section aria-label={t('sidebar.sprints')}>
         <div className="sh-hint">{t('sidebar.sprints')}</div>
         <ul className="sh-nav">
-          {sortSprints(sprints).map((s) => item(s.id, s.name, s.state === 'open'))}
+          {sortSprints(sprints).map((s) => item(s.id, visibleName(s.name), s.state === 'open'))}
           {item(null, t('sidebar.allSprints'))}
         </ul>
       </section>
