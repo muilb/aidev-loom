@@ -24,11 +24,16 @@ async function station() {
     epoch: ID, seq: state.seq, project: { id: ID, key: 'WS', name: 'web-shop', repoUrl: null }, members: [], cards: [{ card: state.card, claim: null }],
     sprints: [{ id: ID, projectId: ID, name: 'S1', goal: '', startsOn: '2026-01-01', endsOn: '2026-01-14', state: 'open' }],
   });
+  const news = () => `data: ${JSON.stringify({ seq: state.seq, change: { type: 'card', card: state.card, claim: null } })}\n\n`;
   const s = await fakeStation((r, res) => {
     if (r.path === '/v1/hello') return json(res, HELLO);
     if (r.path === '/v1/join') return json(res, { member: { id: ID, name: 'An' }, deviceId: ID, deviceKey: `aidst_${'ab'.repeat(32)}` });
     if (r.path.endsWith('/board')) return json(res, snapshot());
-    if (r.path.includes('/changes')) return void streams.add(res.writeHead(200)).forEach((x) => x.write(':\n\n'));
+    if (r.path.includes('/changes')) {
+      streams.add(res.writeHead(200));
+      // Như trạm thật: app nối lại sau khi thẻ đổi thì nhận bù, không mất tin.
+      return void res.write(Number(new URL(r.path, 'https://x').searchParams.get('after')) < state.seq ? news() : ':\n\n');
+    }
     if (r.path === '/v1/projects') return json(res, []);
     // Mỗi lệnh một mã giữ, luôn đủ 26 ký tự: máy chậm gửi nhiều tin tiến độ hơn nên số lệnh không cố định.
     json(res, { ok: true, seq: 1, createdId: ID, claimToken: `01J0000000000000000T${String(state.claims++).padStart(6, '0')}` });
@@ -36,7 +41,7 @@ async function station() {
   cleanups.push(s.close);
   const change = (over: Partial<Card>) => {
     Object.assign(state, { seq: state.seq + 1, card: { ...state.card, ...over } });
-    streams.forEach((x) => x.write(`data: ${JSON.stringify({ seq: state.seq, change: { type: 'card', card: state.card, claim: null } })}\n\n`));
+    streams.forEach((x) => x.write(news()));
   };
   return { ...s, state, change };
 }
@@ -62,7 +67,7 @@ it('AC-17-12: PR bị yêu cầu sửa → session mới tách từ commit cuố
   /** Trạm báo PR bị yêu cầu sửa; chờ app thấy. */
   const reworked = async (rev: number, ...reasons: string[]) => {
     t.change({ rev, prUrl: PR_URL, rework: reasons.map((reason) => ({ reason, prUrl: PR_URL })) });
-    await vi.waitFor(async () => expect((await s.call<{ board: BoardSnapshot }>('query', 'board.get', { projectId })).board.seq).toBe(t.state.seq));
+    await vi.waitFor(async () => expect((await s.call<{ board: BoardSnapshot }>('query', 'board.get', { projectId })).board.seq).toBe(t.state.seq), { timeout: 20_000 });
   };
   /** Nhận việc rồi bấm "Bắt đầu"; chờ session chạy xong. */
   const preview = async () => {

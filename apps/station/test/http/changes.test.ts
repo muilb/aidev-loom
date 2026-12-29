@@ -197,7 +197,7 @@ it('một máy nghe được nhiều project tới giới hạn, quá thì bị 
   apps[0]?.stop();
   await expect.poll(async () => {
     const app = await s.listen(s.binh, 0, extra);
-    await expect.poll(() => app.heard.beats + Number(app.heard.closed)).toBeGreaterThan(0);
+    await expect.poll(() => app.heard.beats + Number(app.heard.closed), { timeout: 1000 }).toBeGreaterThan(0);
     return app.heard.beats;
   }).toBe(1);
   expect([other, ...apps.slice(1)].map((a) => a.heard.closed)).toEqual(Array.from({ length: STREAM_LIMITS.device }, () => false));
