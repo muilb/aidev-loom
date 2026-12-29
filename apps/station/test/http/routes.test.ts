@@ -1,7 +1,8 @@
 // AC-17-10, AC-17-14, AC-17-17 (phần trạm), F17 R25, R30: nhận lệnh và trả dữ liệu, qua HTTPS thật.
+import { request } from 'node:https';
 import { BoardSnapshotSchema, CardLogSchema, STATION_PATHS, StationProjectSchema } from '@aidev/contracts';
 import { expect, it } from 'vitest';
-import { listDevices, revokeDevice } from '../../src/access/members.ts';
+import { createInvite, listDevices, revokeDevice } from '../../src/access/members.ts';
 import { newId } from '../../src/store/ids.ts';
 import { readEpoch } from '../../src/store/index.ts';
 import { draft, sprint } from '../board/station.ts';
@@ -83,10 +84,12 @@ it('AC-17-14 (INV-23): khoá mẫu trong yêu cầu, bình luận, lý do, tên 
   const progress = { cardId, claimToken, step: 'test', waitingApproval: false, branch: null, commit: null, checks: null, blocked: text };
   expect(await s.an.send('card.progress', progress)).toMatchObject({ ok: true });
   expect(await s.an.send('card.release', { cardId, claimToken, reason: text })).toMatchObject({ ok: true });
+  const invite = createInvite(s.db, 'Chi', s.clock.now);
+  expect((await s.an.post(STATION_PATHS.join, { code: 'code' in invite ? invite.code : '', deviceName: text })).status).toBe(200);
   const tables = s.db.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").all<{ name: string }>();
   const stored = JSON.stringify(tables.map(({ name }) => s.db.prepare(`SELECT * FROM "${name}"`).all()));
   expect(stored).not.toContain(secret);
-  expect(stored.match(/Dùng \[REDACTED\] nhé/g)?.length).toBeGreaterThanOrEqual(7);
+  expect(stored.match(/Dùng \[REDACTED\] nhé/g)?.length).toBeGreaterThanOrEqual(8);
 });
 
 it('AC-17-17: không có khoá hoặc khoá đã thu hồi → không đọc, không ghi được gì; máy đã thu hồi không còn trong danh sách', async () => {
@@ -101,6 +104,21 @@ it('AC-17-17: không có khoá hoặc khoá đã thu hồi → không đọc, kh
   expect(CardLogSchema.parse((await s.an.get(STATION_PATHS.cardLog(cardId))).json).comments).toEqual([]);
   const { members } = BoardSnapshotSchema.parse((await s.an.get(STATION_PATHS.board(s.projectId))).json);
   expect(members.map((m) => [m.name, m.devices.length])).toEqual([['An', 1], ['Bình', 0]]);
+});
+
+it('AC-17-17: bị thu hồi khi lệnh còn đang gửi dở → lệnh đó cũng không được làm', async () => {
+  const s = await board();
+  const options = { host: '127.0.0.1', port: s.port, path: STATION_PATHS.commands, method: 'POST', headers: s.binh.headers, ca: cert.certPem, agent: false, checkServerIdentity: () => undefined };
+  const status = await new Promise((resolve, reject) => {
+    const req = request(options, (res) => resolve(res.resume().statusCode)).on('error', reject);
+    req.write(`{"commandId":"${newId(1)}","name":"project.create",`);
+    setTimeout(() => {
+      revokeDevice(s.db, s.binh.deviceId, s.clock.now);
+      req.end(`"input":${JSON.stringify({ ...PROJECT, key: 'NEW' })}}`);
+    }, 100);
+  });
+  expect(status).toBe(403);
+  expect(s.db.prepare('SELECT key FROM projects').all()).toEqual([{ key: 'WS' }]);
 });
 
 it('mã lạ → `not_found`; lệnh sai dạng → `invalid_input`; đọc bảng cũng tính là máy còn nối', async () => {
