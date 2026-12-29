@@ -60,14 +60,15 @@
   overflow: auto hidden;
 }
 
-/* Khung hẹp thì cuộn ngang, cột không hẹp hơn 160 px. */
+/* Khung hẹp thì cuộn ngang, cột mở không hẹp hơn `--bd-col-min`. Bề rộng từng cột đặt ở `BoardColumns` theo cột nào đang ẩn. */
 .bd-grid {
+  --bd-col-min: 160px;
+  --bd-strip: 40px;
+
   display: grid;
   flex: 1 0 100%;
-  grid-template-columns: repeat(5, minmax(160px, 1fr));
   grid-template-rows: minmax(0, 1fr);
   gap: var(--space-3);
-  min-width: calc(5 * 160px + 4 * var(--space-3));
 }
 
 /* Khung thẻ nằm đè lên bảng: cột giữ nguyên bề rộng, chỗ trống cuối bảng để cuộn các cột bị che ra ngoài. Tab tới thẻ bị che thì
@@ -89,6 +90,58 @@
   padding: var(--space-2);
   border-radius: var(--radius);
   background: var(--surface);
+}
+
+.bd-column-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.bd-fold {
+  display: inline-flex;
+  flex: none;
+  padding: 2px;
+  border: 0;
+  border-radius: var(--radius);
+  background: none;
+  color: var(--fg-muted);
+  cursor: pointer;
+}
+
+.bd-fold:hover {
+  background: var(--border);
+  color: var(--fg);
+}
+
+/* Cột ẩn: dải hẹp, bấm chỗ nào cũng hiện lại. */
+.bd-column-hidden {
+  position: relative;
+  align-items: center;
+}
+
+.bd-column-hidden:is(:hover, [data-over]) {
+  background: var(--border);
+}
+
+.bd-column-hidden[data-over] {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+.bd-column-hidden > .bd-column-head {
+  flex-direction: column-reverse;
+}
+
+.bd-column-hidden h2 {
+  writing-mode: vertical-rl;
+}
+
+.bd-column-hidden .bd-fold::after {
+  position: absolute;
+  inset: 0;
+  content: '';
 }
 
 .bd-column :is(h2, p) {

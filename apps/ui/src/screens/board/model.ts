@@ -32,13 +32,14 @@ export function toColumns(cards: readonly BoardCard[]): Columns {
   return out;
 }
 
-/** Hai đích không cần nhập gì thêm. Bắt đầu, trả lại, review có nút riêng trên thẻ (T-17-23). */
-export type MoveTarget = 'ready' | 'cancelled';
+/** Các đích không cần nhập gì thêm. Bắt đầu, trả lại, cần sửa có nút riêng trên thẻ (T-17-23). */
+export type MoveTarget = 'ready' | 'done' | 'cancelled';
 
-export function moveTargets(card: Card, hasOpenSprint: boolean): { to: MoveTarget; result: MoveResult }[] {
-  // Hai đích này thành viên nào cũng làm được, nên không cần biết mình là ai. Hỏi xác nhận huỷ là việc của hộp thoại.
-  const check = (to: MoveTarget) => ({ to, result: checkMove(card, to, '', { hasOpenSprint, confirmed: true }) });
-  const direct = card.state === 'backlog' ? [check('ready')] : [];
+/** `me`: mình trên trạm; chưa biết thì không có đích "Xong", vì người phụ trách không tự xác nhận được (R21). */
+export function moveTargets(card: Card, hasOpenSprint: boolean, me: string | null = null): { to: MoveTarget; result: MoveResult }[] {
+  // Hỏi xác nhận là việc của hộp thoại.
+  const check = (to: MoveTarget) => ({ to, result: checkMove(card, to, me ?? '', { hasOpenSprint, confirmed: true }) });
+  const direct = card.state === 'backlog' ? [check('ready')] : me !== null ? [check('done')] : [];
   return [...direct, check('cancelled')].filter(({ result }) => result.ok || result.refusal === 'not_ready');
 }
 

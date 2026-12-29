@@ -52,12 +52,13 @@ export function stateFromProjectWindow(projectId: string, saved: ProjectWindowPa
   if (saved?.sessions) extras.sessions = { view: saved.sessions.view };
   if (saved?.projects) extras.projects = { tab: saved.projects.tab };
   if (saved?.workflows) extras.workflows = { workflow: saved.workflows.workflow };
+  if (saved?.board) extras.board = { hiddenColumns: { [projectId]: saved.board.hiddenColumns } };
   const screen = saved?.lastScreen ? fromSettingsScreen(saved.lastScreen) : fallback;
   return initialShellState(screen, { sidebar: sidebarFrom(saved?.sidebar ?? {}), locations, selectedProjectId: projectId, extras });
 }
 
 /** Vị trí cửa sổ project từ trạng thái khung. Màn Settings không mở được ở cửa sổ này (R24). */
-export function projectWindowPatchFromState(state: ShellState): ProjectWindowPatch {
+export function projectWindowPatchFromState(projectId: string, state: ShellState): ProjectWindowPatch {
   const screen = toSettingsScreen(state.active);
   const openSessionId = openSession(state);
   return {
@@ -66,6 +67,7 @@ export function projectWindowPatchFromState(state: ShellState): ProjectWindowPat
     sessions: { view: sessionsView(state.extras.sessions?.view, openSessionId), openSessionId },
     projects: { tab: state.extras.projects?.tab ?? 'overview' },
     workflows: { workflow: state.extras.workflows?.workflow ?? null },
+    ...(state.extras.board && { board: { hiddenColumns: state.extras.board.hiddenColumns?.[projectId] ?? [] } }),
   };
 }
 
@@ -99,7 +101,7 @@ export function uiPatchFromState(state: ShellState): UiPatch {
     memory: { projectId: state.extras.memory?.projectId ?? null },
     audit: { projectId: state.extras.audit?.projectId ?? null },
     // Vắng = chưa chọn riêng lần nào (F17 §5).
-    ...(state.extras.board && { board: { projectId: state.extras.board.projectId ?? null } }),
+    ...(state.extras.board && { board: { projectId: null, ...state.extras.board } }),
   };
 }
 

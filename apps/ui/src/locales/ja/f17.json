@@ -13,6 +13,10 @@
     "done": "完了",
     "cancelled": "取り消し済み"
   },
+  "fold": {
+    "hide": "「{{name}}」列を隠す（{{count}} 件）",
+    "show": "「{{name}}」列を表示（{{count}} 件）"
+  },
   "main": {
     "noProject": "タスクボードを表示するプロジェクトを選択してください。",
     "loadError": "タスクボードを読み込めませんでした（{{code}}）。",
@@ -55,7 +59,8 @@
     "cancelled": "タスクを取り消す…",
     "up": "1 つ上へ",
     "down": "1 つ下へ",
-    "done": "{{card}} を「{{column}}」に移動しました。",
+    "done": "完了を確認…",
+    "moved": "{{card}} を「{{column}}」に移動しました。",
     "cancelledDone": "{{card}} を取り消しました。",
     "reordered": "{{card}} の順序を変更しました。",
     "missing": "{{card}} はまだ「準備完了」にできません。不足：{{gaps}}。",

@@ -97,7 +97,7 @@ function BoardView({ projectId, data: { board, local }, connected }: { projectId
       >
         <div className="bd-main">
           <SprintLine sprint={board.sprints.find((s) => s.id === filter.sprintId)} />
-          <BoardColumns projectId={projectId} board={board} local={local} shown={visibleCards(board.cards, filter, me)} readOnly={!connected} openId={openId} onOpen={open} />
+          <BoardColumns projectId={projectId} board={board} local={local} shown={visibleCards(board.cards, filter, me)} me={me} readOnly={!connected} openId={openId} onOpen={open} />
         </div>
         {openId !== null && <OpenCard key={openId} projectId={projectId} openId={openId} local={local} board={board} readOnly={!connected} onOpen={open} onClose={close} />}
       </div>

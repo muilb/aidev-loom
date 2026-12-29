@@ -9,7 +9,9 @@ export function useOpenCard() {
   const last = useRef<string | null>(null);
   useEffect(() => {
     if (openId === null && last.current !== null) {
-      document.querySelector<HTMLElement>(last.current === NEW_CARD ? '.bd-add' : `[data-card="${last.current}"] .bd-card-title`)?.focus();
+      const card = last.current === NEW_CARD ? null : document.querySelector<HTMLElement>(`[data-card="${last.current}"] .bd-card-title`);
+      // Thẻ bị bộ lọc hay cột ẩn che thì không còn trên màn.
+      (card ?? document.querySelector<HTMLElement>('.bd-add'))?.focus();
     }
     last.current = openId;
   }, [openId]);

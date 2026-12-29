@@ -13,6 +13,10 @@
     "done": "Xong",
     "cancelled": "Đã huỷ"
   },
+  "fold": {
+    "hide": "Ẩn cột {{name}}, {{count}} thẻ",
+    "show": "Hiện cột {{name}}, {{count}} thẻ"
+  },
   "main": {
     "noProject": "Chọn một project để xem bảng việc.",
     "loadError": "Không tải được bảng việc ({{code}}).",
@@ -55,7 +59,8 @@
     "cancelled": "Huỷ việc…",
     "up": "Lên một chỗ",
     "down": "Xuống một chỗ",
-    "done": "{{card}} đã sang {{column}}.",
+    "done": "Xác nhận xong…",
+    "moved": "{{card}} đã sang {{column}}.",
     "cancelledDone": "Đã huỷ {{card}}.",
     "reordered": "Đã đổi thứ tự {{card}}.",
     "missing": "{{card}} chưa sang \"Sẵn sàng\" được. Còn thiếu: {{gaps}}.",
