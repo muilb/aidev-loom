@@ -223,33 +223,6 @@
   color: var(--warning);
 }
 
-.st-overlay {
-  position: fixed;
-  inset: 0;
-  background: color-mix(in srgb, var(--bg) 60%, transparent);
-}
-
-.st-dialog {
-  position: fixed;
-  top: 20vh;
-  left: 50%;
-  transform: translateX(-50%);
-  width: min(480px, calc(100vw - 32px));
-  padding: var(--space-4);
-  background: var(--surface-raised);
-  color: var(--fg);
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-}
-
-/* Jev (F12 R21): hộp "Quyết định gần đây" có bảng nhiều cột. */
-.st-dialog-wide {
-  top: 10vh;
-  width: min(760px, calc(100vw - 32px));
-  max-height: 80vh;
-  overflow: auto;
-}
-
 /* Khoá audit (F12 R12b): mã khoá · ngày tạo · số khoá. */
 .st-facts {
   display: grid;
@@ -313,14 +286,6 @@
   margin: 0;
   padding-inline-start: 1.4em;
   overflow-wrap: anywhere;
-}
-
-.st-danger {
-  background: transparent;
-  color: var(--danger);
-  border: 1px solid var(--danger);
-  border-radius: var(--radius);
-  padding: var(--space-1) var(--space-3);
 }
 
 /* Guard cấp app (F12 R17): danh sách theo thứ tự chạy, ô lệnh rộng hết khung. */
