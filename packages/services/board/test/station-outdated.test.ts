@@ -26,7 +26,7 @@ it('AC-17-30: trạm cũ hơn app → nói trạm cần cập nhật, vẫn xem 
   const old = board([card(1, READY)], { sprints });
   const hash = createHash('sha256').update(cardHashInput(card(1, READY).card), 'utf8').digest('hex');
   env.db.prepare('INSERT INTO board_cache VALUES (?, ?, ?, ?, ?)').run(LOCAL, old.epoch, old.seq, JSON.stringify(old), env.services.now());
-  env.db.prepare("INSERT INTO board_accept VALUES (?, ?, ?, ?, ?, 'normal', 1)").run(card(1).card.id, LOCAL, hash, FLOW.source, FLOW.hash);
+  env.db.prepare("INSERT INTO board_accept (card_id, project_id, content_hash, workflow_source, workflow_hash, mode, accepted_at) VALUES (?, ?, ?, ?, ?, 'normal', 1)").run(card(1).card.id, LOCAL, hash, FLOW.source, FLOW.hash);
   await e.until('version_mismatch');
 
   await vi.waitFor(async () => expect(await env.call('board.status', {})).toMatchObject({ outdated: 'station', stationVersion: '0.9.0', waiting: [{ reason: 'version_mismatch' }] }), { timeout: 5000 });
