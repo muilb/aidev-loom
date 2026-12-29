@@ -25,7 +25,7 @@ describe('run-model', () => {
   });
 
   it('mọi lý do trong contracts đều có chữ', () => {
-    for (const reason of WAIT_REASONS) expect(vi.wait).toHaveProperty(reason);
+    for (const reason of [...WAIT_REASONS, 'version_mismatch', 'card_refused', 'card_refused_value']) expect(vi.wait).toHaveProperty(reason);
   });
 });
 
