@@ -15,6 +15,7 @@ import { dropRemovedProjects } from './removed.ts';
 import { createOutbox } from './outbox.ts';
 import type { BoardDeps } from './ports.ts';
 import { createProjectLinks } from './projects.ts';
+import { createReturned } from './returned.ts';
 import { createSelfWork } from './self-work.ts';
 import { createStart } from './start.ts';
 import { takePorts } from './take-ports.ts';
@@ -102,7 +103,7 @@ export function registerBoardHandlers(router: KernelRouter, deps: BoardDeps): ()
   const mirror = createMirror(cache, deps, connection, { now: () => services.now(), changed: (id, cardId) => (publishChanged(id, cardId), held.doubtful(id).forEach(track.recheck)) });
   const accept = createAccept(services, deps, mirror);
   const view = createBoardView(services, deps, { mirror, connection, accept, track, skipped: (card) => taker.skipped(card) });
-  const startAgent = createStart(services, deps, { links, accept, outbox, claims, track });
+  const startAgent = createStart(services, deps, { links, accept, outbox, claims, track, returned: createReturned(services, deps, connection, publishChanged) });
   const self = createSelfWork(services, deps, { links, mirror, send, claims, startAgent, track, changed: publishChanged });
   const control = createRunControl(services, deps);
   const taker = createTaker({ services, deps, connection, ...takePorts(mirror, accept), start: control.tracked((input) => self.start(input, 'system')), onChange: publishStatus, onCard: publishChanged });

@@ -117,7 +117,7 @@ export function createAccept({ db, events, now }: BoardServices, deps: BoardDeps
   const candidates = (b: BoardSnapshot | null): Card[] => candidatesOf(deps, b);
 
   /** Mọi thẻ nhận được, theo bản hiện tại. Tra workflow xong mới đọc bảng, để không nhận theo bảng đã cũ. */
-  async function offers(projectId: string): Promise<{ cards: BoardCard[]; items: PreviewItem[] }> {
+  async function offers(projectId: string): Promise<{ board: BoardSnapshot | null; items: PreviewItem[] }> {
     const planFor = await plans(projectId, candidates(await mirror.board(projectId)));
     const b = await mirror.board(projectId);
     const hasOpenSprint = b?.sprints.some((s) => s.state === 'open') ?? false;
@@ -127,7 +127,7 @@ export function createAccept({ db, events, now }: BoardServices, deps: BoardDeps
       if (!plan) return [];
       return [offerOf(card, plan, hasOpenSprint)];
     });
-    return { cards: b?.cards ?? [], items };
+    return { board: b, items };
   }
 
   return {
@@ -136,15 +136,16 @@ export function createAccept({ db, events, now }: BoardServices, deps: BoardDeps
 
     async preview(projectId: string): Promise<ApiOutput<'board.acceptPreview'>> {
       linkedStation(deps, projectId);
-      const { cards, items } = await offers(projectId);
-      const state = await states(projectId, cards);
+      const { board, items } = await offers(projectId);
+      const state = await states(projectId, board?.cards ?? []);
       return { items: items.filter((i) => state.get(i.cardId) !== 'accepted').slice(0, ACCEPT_MAX) };
     },
 
     /** Chỉ nhận đúng những gì đã hiện; thẻ khác bản hiện tại hoặc đang bị chặn thì vào `changed`. */
     async accept({ projectId, items }: ApiInput<'board.card.accept'>): Promise<ApiOutput<'board.card.accept'>> {
       linkedStation(deps, projectId);
-      const current = new Map((await offers(projectId)).items.map((i) => [i.cardId, i]));
+      const { board, items: offered } = await offers(projectId);
+      const current = new Map(offered.map((i) => [i.cardId, i]));
       const wanted = [...new Map(items.map((i) => [i.cardId, i])).values()];
       const accepted = wanted.filter((i) => {
         const c = current.get(i.cardId);
@@ -153,8 +154,8 @@ export function createAccept({ db, events, now }: BoardServices, deps: BoardDeps
       const taken = new Set(accepted.map((i) => i.cardId));
       if (accepted.length > 0) events.transact((emit) => {
         for (const { cardId, contentHash: hash, workflow, fromBase: base } of accepted) {
-          db.prepare('INSERT OR REPLACE INTO board_accept (card_id, project_id, content_hash, workflow_source, workflow_hash, mode, accepted_at) VALUES (?, ?, ?, ?, ?, ?, ?)')
-            .run(cardId, projectId, hash, workflow.source, workflow.hash, base ? 'from_base' : 'normal', now());
+          db.prepare('INSERT OR REPLACE INTO board_accept (card_id, project_id, content_hash, workflow_source, workflow_hash, mode, accepted_at, station_epoch, station_seq) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)')
+            .run(cardId, projectId, hash, workflow.source, workflow.hash, base ? 'from_base' : 'normal', now(), board?.epoch ?? null, board?.seq ?? null);
           emit({ type: 'board_card_accepted', actor: 'user', payload: { projectId, cardId, contentHash: hash, workflowHash: workflow.hash } });
         }
       });

@@ -7,6 +7,7 @@ import type { Claim, Claims } from './claim.ts';
 import type { Links } from './links.ts';
 import type { Outbox } from './outbox.ts';
 import type { BoardDeps, BoardServices, NewSession } from './ports.ts';
+import type { Returned } from './returned.ts';
 import type { Track } from './track.ts';
 
 interface Parts {
@@ -15,12 +16,13 @@ interface Parts {
   outbox: Outbox;
   claims: Claims;
   track: Track;
+  returned: Returned;
 }
 
 /** Chỉ mã lỗi: chữ này hiện cho cả nhóm, còn thông điệp lỗi có thể chứa đường dẫn hay chữ của repo. */
 const releaseReason = (err: unknown): string => `App không tạo được session (${err instanceof ApiFailure ? (err.error.reason ?? err.error.code) : 'internal'})`;
 
-export function createStart({ events }: BoardServices, deps: BoardDeps, { links, accept, outbox, claims, track }: Parts) {
+export function createStart({ events }: BoardServices, deps: BoardDeps, { links, accept, outbox, claims, track, returned }: Parts) {
   /** Lần nhận còn đúng, và workflow vẫn chạy được trên máy này. */
   async function acceptedWork(projectId: string, b: BoardSnapshot, found: BoardCard): Promise<AcceptedWork> {
     const { card, claim } = found;
@@ -61,7 +63,7 @@ export function createStart({ events }: BoardServices, deps: BoardDeps, { links,
     const work = await acceptedWork(projectId, b, found);
     const input = await sessionInput(projectId, found.card, work);
     // Số bản này là bản đã so ở trên: thẻ vừa bị sửa thì trạm từ chối, nên agent không bao giờ nhận chữ chưa được nhận.
-    const claim = await claims.take(at, input.request ?? '');
+    const claim = await claims.take(at, input.request ?? '', () => returned(projectId, cardId, b.epoch));
     const { token } = claim;
     links.open({ token, projectId, cardId });
     let sessionId: string;
