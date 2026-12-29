@@ -1,10 +1,8 @@
 // Máy tự lấy thẻ đã nhận (F17 R12, R13, R14): mỗi lần có gì đổi thì chụp trạng thái, hỏi `take-rules.ts`, rồi bắt đầu thẻ như người
 // dùng bấm "Bắt đầu". Bắt đầu hỏng thì dừng lượt, chờ lần đổi sau.
 import { ApiFailure, type ApiInput, type BoardStatus } from '@aidev/contracts';
-import type { Accept } from './accept.ts';
 import type { Connection } from '@aidev/service-station-link';
-import type { Mirror } from './mirror.ts';
-import type { BoardDeps, BoardServices } from './ports.ts';
+import type { AcceptedCards, ReadBoard, TakeDeps, TakeServices } from './ports.ts';
 import { createRefusals, type StartRefused } from './refusals.ts';
 import { createTakeList } from './take-list.ts';
 import { decideTake, type TakeCard } from './take-rules.ts';
@@ -18,11 +16,11 @@ const EVERY_MS = 30_000;
 const EVENTS = new Set(['session_state', 'approval_requested', 'approval_decided', 'board_card_released']);
 
 export interface TakerDeps {
-  services: BoardServices;
-  deps: BoardDeps;
-  connection: Connection;
-  mirror: Mirror;
-  accept: Accept;
+  services: TakeServices;
+  deps: Omit<TakeDeps, 'sessions'>;
+  connection: Pick<Connection, 'view'>;
+  read: ReadBoard;
+  accepted: AcceptedCards;
   start(input: ApiInput<'board.card.start'>): Promise<unknown>;
   /** Lý do chờ vừa đổi. */
   onChange(): void;
@@ -40,14 +38,15 @@ export interface Taker {
   close(): void;
 }
 
-export function createTaker({ services, deps, connection, mirror, accept, start, onChange, onCard }: TakerDeps): Taker {
+export function createTaker({ services, deps, connection, read, accepted, start, onChange, onCard }: TakerDeps): Taker {
   const work = createWorkState(services);
-  const cards = createTakeList(services, deps, mirror, accept);
+  const cards = createTakeList(services, deps, read, accepted);
   const refusals = createRefusals(() => kick());
   let waiting: BoardStatus['waiting'] = [];
   let timer: ReturnType<typeof setTimeout> | undefined;
   let busy = false;
   let again = false;
+  let known: TakeCard[] = [];
   let closed = false;
 
   const wanted = (): boolean => {
@@ -64,11 +63,14 @@ export function createTaker({ services, deps, connection, mirror, accept, start,
   /** Lấy tới khi không lấy thêm được. */
   async function turn(): Promise<void> {
     while (!closed) {
-      const found = (wanted() ? await cards() : []).map((c): TakeCard => (refusals.skipped(c) ? { ...c, accept: 'refused' } : c));
+      const before = connection.view().connection;
+      // Không nối thì không lấy gì, và bảng cũ quá thì không đọc được: dùng danh sách lần trước để vẫn nói được vì sao chờ.
+      if (before === 'online' || known.length === 0) known = wanted() ? await cards() : [];
+      const found = known.map((c): TakeCard => (refusals.skipped(c) ? { ...c, accept: 'refused' } : c));
       // Đọc cài đặt và số đếm sau khi đã tra xong bảng: người dùng có thể vừa bấm "Tạm dừng".
       const settings = deps.settings.get();
       const now = services.now();
-      const decision = decideTake({ settings, connection: connection.view().connection, ...work(now, settings.resumedAt) }, wanted() ? found : []);
+      const decision = decideTake({ settings, connection: before === 'online' ? connection.view().connection : before, ...work(now, settings.resumedAt) }, wanted() ? found : []);
       if (closed) return;
       show(decision.waiting);
       const card = found.find((c) => c.cardId === decision.cardId);

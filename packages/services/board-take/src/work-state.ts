@@ -1,6 +1,6 @@
 // Việc từ thẻ đang ở đâu trên máy này (F17 R13): đếm từ DB, nên còn đúng sau khi mở lại app.
 import { type ApprovalKind, budgetTokens, type RELEASE_CAUSES } from '@aidev/contracts';
-import type { BoardServices } from './ports.ts';
+import type { TakeServices } from './ports.ts';
 import type { TakeSnapshot } from './take-rules.ts';
 
 /** Mọi session đã tạo từ thẻ. */
@@ -10,7 +10,7 @@ const RECENT = 500;
 const CHANGES: ApprovalKind = 'changes';
 const NOT_CREATED: (typeof RELEASE_CAUSES)[number] = 'session_not_created';
 
-export function createWorkState({ db }: Pick<BoardServices, 'db'>) {
+export function createWorkState({ db }: Pick<TakeServices, 'db'>) {
   const count = (sql: string, ...params: unknown[]): number => db.prepare(sql).get<{ n: number }>(...params)?.n ?? 0;
 
   /**

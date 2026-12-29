@@ -1,16 +1,24 @@
 // `board.get` và `board.card`: bản sao bảng kèm phần chỉ máy này biết (F17 R19, R24).
 import { ApiFailure, type ApiOutput, apiError, type BoardCard } from '@aidev/contracts';
+import type { Taker } from '@aidev/service-board-take';
 import type { Connection } from '@aidev/service-station-link';
 import type { Accept } from './accept.ts';
 import { IS_CLAIM } from './links.ts';
 import type { Mirror } from './mirror.ts';
 import type { BoardDeps, BoardServices } from './ports.ts';
-import type { Taker } from './taker.ts';
 import type { Track } from './track.ts';
 
 type CardLocal = ApiOutput<'board.get'>['local'][number];
 
-export function createBoardView({ db }: Pick<BoardServices, 'db'>, deps: BoardDeps, mirror: Mirror, connection: Connection, accept: Accept, track: Track, skipped: Taker['skipped']) {
+interface Parts {
+  mirror: Mirror;
+  connection: Connection;
+  accept: Accept;
+  track: Track;
+  skipped: Taker['skipped'];
+}
+
+export function createBoardView({ db }: Pick<BoardServices, 'db'>, deps: BoardDeps, { mirror, connection, accept, track, skipped }: Parts) {
   /** Phần của mỗi thẻ chỉ máy này biết. */
   async function locals(projectId: string, cards: readonly BoardCard[]): Promise<CardLocal[]> {
     const accepted = await accept.states(projectId, cards);

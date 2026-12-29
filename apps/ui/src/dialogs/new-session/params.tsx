@@ -115,7 +115,7 @@ function ParamField({ id, name, decl, value, onChange, error }: ParamFieldProps)
     </>
   );
   return (
-    <div className={`ns-field ns-param ns-param-${decl.type}`}>
+    <div className="ns-field">
       {decl.type === 'boolean' ? (
         <label className="ns-switch">
           <input type="checkbox" role="switch" {...a11y} checked={value === true} aria-checked={value === true} onChange={(e) => onChange(e.target.checked)} />
