@@ -80,7 +80,7 @@ function BoardView({ projectId, data: { board, local }, connected }: { projectId
         <div className="bd-main">
           <BoardColumns projectId={projectId} board={board} local={local} shown={visibleCards(board.cards, filter, me)} readOnly={!connected} openId={openId} onOpen={open} />
         </div>
-        {row && <OpenCard key={row.card.id} projectId={projectId} row={row} board={board} readOnly={!connected} onClose={close} />}
+        {row && <OpenCard key={row.card.id} projectId={projectId} row={row} local={local.find((l) => l.cardId === row.card.id)} board={board} readOnly={!connected} onClose={close} />}
         {openId === NEW && (
           <CardPanel title={t('form.newTitle')} onClose={close}>
             <CardFormView projectId={projectId} card={null} code={t('form.newCode')} board={board} readOnly={!connected} onSaved={open} />

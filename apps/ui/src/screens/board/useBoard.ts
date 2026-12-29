@@ -23,12 +23,16 @@ export function useBoardEvents(): void {
     () =>
       engine.subscribe('board', (events) => {
         for (const e of events) {
-          if (e.type === 'changed') void qc.invalidateQueries({ queryKey: ['board.get', { projectId: e.projectId }] });
+          if (e.type === 'changed') {
+            void qc.invalidateQueries({ queryKey: ['board.get', { projectId: e.projectId }] });
+            void qc.invalidateQueries({ queryKey: ['board.card', { projectId: e.projectId }] });
+          }
           if (e.type === 'status') {
             // Bỏ lần đọc đang chạy, để kết quả cũ không ghi đè trạng thái vừa nhận.
             void qc.cancelQueries({ queryKey: STATUS_KEY });
             qc.setQueryData(STATUS_KEY, e.status);
             void qc.invalidateQueries({ queryKey: ['board.get'] });
+            void qc.invalidateQueries({ queryKey: ['board.card'] });
           }
         }
       }),
