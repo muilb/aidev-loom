@@ -32,4 +32,4 @@ App đọc gói từ ổ đĩa, không tải qua mạng, nên lợi ích của c
 - Gói hiện tại bằng 84,8 % trần mới, còn 279 672 B. Thêm F17 theo ước tính thì khoảng 88 – 89 %.
 - PR của làn giao diện F17 vẫn ghi gói tăng bao nhiêu byte (tasks F17 §2), để thấy sớm khi phình quá ước tính.
 - Cái mất đi: trần không còn ép cắt gói trong lúc làm F17.
-- `scripts/size-check.ts` và `scripts/test/gates.test.ts` đổi trong cùng PR với ADR này.
+- Cùng PR với ADR này: `scripts/size-check.ts`, `scripts/test/gates.test.ts`, và con số ở 01 §3.2, 03 §5, `README.md`.
