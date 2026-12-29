@@ -1,5 +1,6 @@
 // Ô nhập số nguyên lớn (F12 R9): lúc không gõ hiện dấu ngăn hàng nghìn theo ngôn ngữ, lúc gõ hiện số liền.
 // Bên ngoài luôn nhận chuỗi số liền; số gõ hay dán có dấu ngăn đúng chỗ cũng thành số liền. Chuỗi khác giữ nguyên văn để nơi gọi báo lỗi.
+// Giá trị đổi từ ngoài lúc ô có focus: chưa gõ gì thì ô hiện giá trị mới; đang gõ thì giữ chữ đang gõ, rời ô mới hiện giá trị của form.
 import { useState, type ComponentProps } from 'react';
 import { flushSync } from 'react-dom';
 import { useTranslation } from 'react-i18next';
@@ -12,7 +13,8 @@ export interface CountInputProps extends Omit<ComponentProps<'input'>, 'value' |
 
 export function CountInput({ value, onChange, className = 'sh-input', ...rest }: CountInputProps) {
   const { i18n } = useTranslation();
-  /** Chữ đang gõ; `null` = ô không có focus. */
+  const [focused, setFocused] = useState(false);
+  /** Chữ đang gõ; `null` = chưa gõ gì từ lúc vào ô. */
   const [typing, setTyping] = useState<string | null>(null);
   return (
     <input
@@ -20,7 +22,7 @@ export function CountInput({ value, onChange, className = 'sh-input', ...rest }:
       type="text"
       inputMode="numeric"
       className={className}
-      value={typing ?? groupDigits(value, i18n.language)}
+      value={typing ?? (focused ? value : groupDigits(value, i18n.language))}
       onFocus={(e) => {
         const box = e.currentTarget;
         const shown = box.value;
@@ -30,11 +32,14 @@ export function CountInput({ value, onChange, className = 'sh-input', ...rest }:
           // Đã rời ô, hoặc đã sửa trước khi kịp đổi → giữ nguyên chữ đang có.
           if (document.activeElement !== box || box.value !== shown) return;
           const all = shown !== '' && box.selectionStart === 0 && box.selectionEnd === shown.length;
-          flushSync(() => setTyping(value));
+          flushSync(() => setFocused(true));
           if (all) box.select();
         });
       }}
-      onBlur={() => setTyping(null)}
+      onBlur={() => {
+        setFocused(false);
+        setTyping(null);
+      }}
       onChange={(e) => {
         // Đổi mà không có focus (tự điền) thì không có `blur` để trả lại dạng có dấu ngăn.
         if (document.activeElement === e.currentTarget) setTyping(e.target.value);
