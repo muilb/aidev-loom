@@ -1,0 +1,89 @@
+// Settings › Trạm khi đã nối (F12 R26, F17 R33; T-17-22): trạng thái nối, địa chỉ, dấu, phiên bản; ngắt.
+import type { BoardSettings, BoardStatus } from '@aidev/contracts';
+import { Dialog } from 'radix-ui';
+import { useId, useState, type ReactNode } from 'react';
+import { useTranslation } from 'react-i18next';
+import { DialogFrame } from '../../components/DialogFrame.tsx';
+import { intlLocale, isLanguage } from '../../i18n/i18n.ts';
+import { useDraftStore } from '../../shell/drafts.ts';
+import { Fingerprint } from './StationCert.tsx';
+import { useStationCommand, useStationError } from './useStation.ts';
+
+function LeaveButton({ station }: { station: string }) {
+  const { t } = useTranslation('f17');
+  const [open, setOpen] = useState(false);
+  const leave = useStationCommand('board.leave');
+  const drafts = useDraftStore();
+  const errorText = useStationError();
+  return (
+    <Dialog.Root
+      open={open}
+      onOpenChange={(next) => {
+        leave.reset();
+        setOpen(next);
+      }}
+    >
+      <Dialog.Trigger asChild>
+        <button type="button" className="sh-btn">
+          {t('station.leave.action')}
+        </button>
+      </Dialog.Trigger>
+      <DialogFrame
+        title={t('station.leave.title', { station })}
+        description={t('station.leave.text')}
+        cancel={t('station.leave.cancel')}
+        submit={t('station.leave.action')}
+        blocked={leave.isPending}
+        error={leave.isError ? errorText(leave.error) : undefined}
+        onSubmit={() =>
+          void leave.mutateAsync({ confirmed: true }).then(
+            () => {
+              // Phần đang sửa của trạm cũ không còn chỗ hiện.
+              drafts.clear('settings/station');
+              setOpen(false);
+            },
+            () => undefined,
+          )
+        }
+      >
+        <p>{t('station.leave.keep')}</p>
+      </DialogFrame>
+    </Dialog.Root>
+  );
+}
+
+function Fact({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <>
+      <dt>{label}</dt>
+      <dd>{children}</dd>
+    </>
+  );
+}
+
+export function StationInfo({ board, joined, status }: { board: BoardSettings; joined: NonNullable<BoardSettings['joined']>; status: BoardStatus | undefined }) {
+  const { t, i18n } = useTranslation('f17');
+  const id = useId();
+  const time = new Intl.DateTimeFormat(intlLocale(isLanguage(i18n.language) ? i18n.language : 'vi'), { dateStyle: 'medium', timeStyle: 'short' });
+  const none = t('station.none');
+  return (
+    <section className="st-group" aria-labelledby={`${id}-title`}>
+      <h3 id={`${id}-title`}>{joined.stationName}</h3>
+      <dl className="st-facts">
+        <Fact label={t('station.state')}>
+          <span role="status">{status ? t(`station.connection.${status.connection}`) : t('common:status.loading')}</span>
+        </Fact>
+        <Fact label={t('station.address')}>{board.address ?? none}</Fact>
+        <Fact label={t('station.fingerprint')}>{board.cert ? <Fingerprint value={board.cert.fingerprint} /> : none}</Fact>
+        <Fact label={t('station.version')}>{status?.stationVersion ?? none}</Fact>
+        <Fact label={t('station.member')}>{joined.memberName}</Fact>
+        <Fact label={t('station.synced')}>{status?.syncedAt ? time.format(status.syncedAt) : none}</Fact>
+      </dl>
+      {status?.connection === 'version_mismatch' && <p className="st-warn">{t(status.outdated === 'station' ? 'station.outdated.station' : 'station.outdated.app')}</p>}
+      {status?.connection === 'revoked' && <p className="st-warn">{t('station.revoked')}</p>}
+      <div className="st-buttons">
+        <LeaveButton station={joined.stationName} />
+      </div>
+    </section>
+  );
+}

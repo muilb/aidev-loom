@@ -13,6 +13,7 @@ import { GeneralSettings } from './GeneralSettings.tsx';
 import { JevSettings } from './JevSettings.tsx';
 import { LimitsSettings } from './LimitsSettings.tsx';
 import { SecuritySettings } from './SecuritySettings.tsx';
+import { StationSettings } from './StationSettings.tsx';
 import { useSettings } from './hooks.ts';
 import './settings.css';
 
@@ -65,8 +66,7 @@ export default function SettingsScreen() {
           ) : category === 'general' ? (
             <GeneralSettings general={settings.data.general} retention={settings.data.retention} />
           ) : (
-            // Trạm (F17): T-17-22.
-            <p className="st-hint">{t('common:placeholder.building')}</p>
+            <StationSettings view={settings.data} />
           )}
         </div>
       </div>

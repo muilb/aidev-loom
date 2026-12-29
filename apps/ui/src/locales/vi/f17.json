@@ -29,5 +29,46 @@
   "unlinked": {
     "text": "Project này chưa ghép với project nào trên trạm.",
     "open": "Mở Projects › Tổng quan"
+  },
+  "station": {
+    "address": "Địa chỉ trạm",
+    "state": "Trạng thái",
+    "fingerprint": "Dấu nhận dạng",
+    "version": "Phiên bản trạm",
+    "member": "Tên của bạn trên trạm",
+    "synced": "Nhận dữ liệu lần cuối",
+    "none": "chưa có",
+    "revoked": "Khoá của máy này đã bị thu hồi. Muốn nối lại, bấm \"Ngắt trạm\" rồi nối bằng mã mời mới.",
+    "outdated": {
+      "app": "App cũ hơn trạm. Hãy cập nhật app để nối lại.",
+      "station": "Trạm cũ hơn app. Hãy nhờ người giữ trạm cập nhật trạm."
+    },
+    "connection": {
+      "not_joined": "Chưa nối",
+      "connecting": "Đang nối",
+      "online": "Đã nối",
+      "offline": "Mất kết nối, app đang tự nối lại",
+      "version_mismatch": "Không nối được: lệch phiên bản",
+      "cert_changed": "Không nối: chứng chỉ đã đổi",
+      "revoked": "Không nối được: khoá đã bị thu hồi"
+    },
+    "leave": {
+      "action": "Ngắt trạm",
+      "title": "Ngắt khỏi {{station}}?",
+      "text": "Máy này bỏ khoá của trạm và không nhận việc từ bảng nữa. Muốn nối lại thì cần mã mời mới.",
+      "keep": "Project và session trên máy này không bị xoá.",
+      "cancel": "Để nguyên"
+    }
+  },
+  "error": {
+    "cert_not_confirmed": "Chưa xác nhận dấu nhận dạng của trạm này. Hãy đọc dấu rồi xác nhận lại.",
+    "cert_changed": "Trạm vừa đổi sang chứng chỉ khác. Chưa gửi gì; hãy đọc dấu lại.",
+    "invite_invalid": "Mã mời sai, đã dùng hoặc đã hết hạn. Hãy xin mã mới.",
+    "too_many_attempts": "Đã nhập sai mã quá nhiều lần. Hãy đợi một lúc rồi thử lại.",
+    "station_offline": "Không liên lạc được với trạm. Kiểm tra địa chỉ và mạng rồi thử lại.",
+    "station_version": "App và trạm lệch phiên bản nên chưa nối được.",
+    "not_joined": "Máy này chưa nối trạm.",
+    "key_storage_unavailable": "Máy này không cất được khoá một cách an toàn nên không nối trạm được.",
+    "other": "Không thực hiện được (mã {{code}})."
   }
 }
