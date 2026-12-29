@@ -1,5 +1,5 @@
 # F17 — Bảng việc nhóm
-Trạng thái: approved (Owner chọn hướng 2026-12-27: nhóm tự chạy trạm tin, nhận việc một lần cho cả sprint, làm ở đầu Phase 3; duyệt bản này và giữ hai điểm R13, R23b ngày 2026-12-29 trong chat Claude Duet, PR #746; R10b, R32b, AC-17-24 … AC-17-35 thêm khi viết plan, chờ Owner duyệt khi merge PR; R32 năm ý về sao lưu và khôi phục, Owner chốt 2026-12-29; §5 cách hiện bảng, chi tiết thẻ và mục Trạm, AC-17-34 bốn giá trị, Owner chốt sáu điểm 2026-12-29 sau khi xem ảnh; R12, R14, R17, R24, đóng chi tiết thẻ bằng `Esc` (§5), `actor` của event audit (§6), AC-17-36 … AC-17-39, Owner duyệt khi merge PR #814; R20 lý do không gửi được, R23b và AC-17-23 không còn commit của lần trước, §5 nhớ project đang chọn, chờ Owner duyệt khi merge PR)   Phase: 3   Owner: Lê Bá Mùi   Liên quan: ADR-019, INV-10, INV-12, INV-21, INV-22, INV-23, INV-24, NFR-07, NFR-09, NFR-10, F02, F03, F09, F10, F12, F13, F16
+Trạng thái: approved (Owner chọn hướng 2026-12-27: nhóm tự chạy trạm tin, nhận việc một lần cho cả sprint, làm ở đầu Phase 3; duyệt bản này và giữ hai điểm R13, R23b ngày 2026-12-29 trong chat Claude Duet, PR #746; R10b, R32b, AC-17-24 … AC-17-35 thêm khi viết plan, chờ Owner duyệt khi merge PR; R32 năm ý về sao lưu và khôi phục, Owner chốt 2026-12-29; §5 cách hiện bảng, chi tiết thẻ và mục Trạm, AC-17-34 bốn giá trị, Owner chốt sáu điểm 2026-12-29 sau khi xem ảnh; R12, R14, R17, R24, đóng chi tiết thẻ bằng `Esc` (§5), `actor` của event audit (§6), AC-17-36 … AC-17-39, Owner duyệt khi merge PR #814; R20 lý do không gửi được, R24 chọn 8 bảng nghe trực tiếp, R23b và AC-17-23 không còn commit của lần trước, §5 nhớ project đang chọn, chờ Owner duyệt khi merge PR)   Phase: 3   Owner: Lê Bá Mùi   Liên quan: ADR-019, INV-10, INV-12, INV-21, INV-22, INV-23, INV-24, NFR-07, NFR-09, NFR-10, F02, F03, F09, F10, F12, F13, F16
 
 ## 1. Mục tiêu
 Nhóm 2 tới 5 người làm chung một sprint trên một bảng việc. Mỗi người nhận việc một lần, máy của họ tự chạy lần lượt và dừng chờ duyệt trước khi tạo PR.
@@ -81,7 +81,7 @@ Từ dùng trong spec này:
 
 ### 4.5 Mất mạng và xung đột
 - R24. Mất kết nối tới trạm → bảng chỉ xem, ghi giờ cập nhật cuối. Không lấy việc mới. Session đang chạy và session không từ thẻ không bị ảnh hưởng.
-  - Mỗi máy nghe trực tiếp tối đa 8 project đã ghép. Từ project thứ 9, app hỏi trạm theo chu kỳ, chậm nhất 60 giây một lần khi cần đọc bảng đó.
+  - Mỗi máy nghe trực tiếp tối đa 8 project đã ghép: 8 bảng người dùng mở gần nhất. Từ project thứ 9, app hỏi trạm theo chu kỳ, chậm nhất 60 giây một lần khi cần đọc bảng đó.
 - R25. Tiến độ và kết quả nằm trong hàng chờ trên máy, còn sau khi tắt app. Nối lại → gửi đúng thứ tự. Trạm bỏ qua lệnh đã nhận.
 - R26. Máy đang giữ thẻ không nối và không gửi gì tới trạm quá 30 phút → thẻ hiện "mất liên lạc". Trạm không tự giao lại; một thành viên bấm "Trả lại" thì mã giữ cũ hết hiệu lực.
 - R27. Kết quả gửi bằng mã giữ cũ chỉ được ghi thành bình luận, không đổi trạng thái thẻ. App của máy đó báo cho người dùng.
@@ -114,7 +114,7 @@ Từ dùng trong spec này:
 │ [x] Việc của tôi │                 │ Đã nhận         │ Đang ở bước test│ Chờ An review   │                 │
 └──────────────────┴─────────────────┴─────────────────┴─────────────────┴─────────────────┴─────────────────┘
 ```
-- Thêm màn **Bảng việc** ở thanh icon (F16 R2, `Ctrl+6`). Sidebar có project, sprint và bộ lọc "Việc của tôi". Khung chính là năm cột, dùng hết bề rộng và hết chiều cao còn lại của màn: các cột cao bằng nhau tới đáy, cột nhiều thẻ thì cuộn riêng, tiêu đề và các nút phía trên đứng yên. Màn nhớ project đang chọn: mở lại app thì hiện lại project đó; project không còn trên trạm thì như chưa chọn.
+- Thêm màn **Bảng việc** ở thanh icon (F16 R2, `Ctrl+6`). Sidebar có project, sprint và bộ lọc "Việc của tôi". Khung chính là năm cột, dùng hết bề rộng và hết chiều cao còn lại của màn: các cột cao bằng nhau tới đáy, cột nhiều thẻ thì cuộn riêng, tiêu đề và các nút phía trên đứng yên. Màn nhớ project đang chọn: mở lại app thì hiện lại project đó; project đã bị gỡ khỏi app thì về theo project đang chọn.
 - Chi tiết thẻ mở bên phải, nằm đè lên vùng bảng và cao bằng vùng đó, không đẩy cột, bề rộng theo F16 R31; đóng bằng nút × hoặc `Esc`. Nội dung: yêu cầu, điều kiện xong, người phụ trách, cỡ, workflow, tiến độ, link PR, bình luận, lịch sử. Nút hiện theo trạng thái: "Nhận", "Bắt đầu", "Trả lại", "Cần sửa", "Xác nhận xong"; "Mở session" khi session nằm trên máy này.
 - Chữ trên thẻ nói đủ nghĩa: "Cỡ S", "Đang ở bước test", "Chờ An review".
 - Kéo thẻ được. Mọi thao tác kéo đều có mục "Chuyển sang" dùng bằng bàn phím (NFR-09).

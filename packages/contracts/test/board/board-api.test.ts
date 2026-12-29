@@ -101,7 +101,7 @@ it('R10, R24: engine chưa trả giờ cập nhật, cỡ hay workflow thì vẫ
   expect(preview({ size: 'S', workflowId: 'implement' })).toMatchObject({ size: 'S', workflowId: 'implement' });
 });
 
-it('R23b: màn nhận nói được vì sao làm lại từ base; vắng thì để vắng, và lúc nhận không gửi lại', () => {
+it('R23b: màn nhận nói được vì sao làm lại từ base; vắng thì để vắng, giá trị lạ thì cả danh sách bị từ chối, và lúc nhận không gửi lại', () => {
   const item = { cardId: id(10), contentHash: HASH, agentRequest: 'x', workflow: { source: 'project', hash: HASH }, fromBase: true, blocked: null };
   const preview = (o: object) => ENGINE_QUERIES['board.acceptPreview'].output.safeParse({ items: [{ ...item, ...o }] }).data?.items[0]?.fromBaseReason;
   expect([preview({}), preview({ fromBaseReason: 'no_session' }), preview({ fromBaseReason: 'commit_lost' }), preview({ fromBaseReason: 'khac' })]).toEqual([undefined, 'no_session', 'commit_lost', undefined]);
