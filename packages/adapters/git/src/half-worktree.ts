@@ -150,7 +150,8 @@ export async function discardHalfWorktree(c: PushCtx, h: HalfWorktree, signal?: 
     const late = (await foreignIn(c.git, h, signal)) ?? (await nestedRepoIn(h.path));
     if (late !== null) throw cannotReuse(h.path, `có thứ không phải do lần tạo đó: ${late}`);
     const entry = await worktreeEntry(c.git, h.repo, h.path, signal);
-    await fs.promises.rm(h.path, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+    // Node thử lại ở từng cấp thư mục nên thời gian chờ nhân lên theo độ sâu, mà khoá repo đang giữ: thử ít thôi, còn dấu cho lần sau.
+    await fs.promises.rm(h.path, { recursive: true, force: true, maxRetries: 3, retryDelay: 100 });
     // Hai `--force`: git khoá bản ghi trong lúc tạo.
     if (entry) await c.write(h.repo, ['worktree', 'remove', '--force', '--force', entry.path]);
     // Kèm sha: branch vừa có commit mới thì git từ chối xoá.
