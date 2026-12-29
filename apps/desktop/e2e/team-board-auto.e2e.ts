@@ -73,7 +73,7 @@ test('AC-17-02, AC-17-08: tạm dừng còn sau khi mở lại app; "Nhận ti�
       await expect(column(win, 'Đang làm').getByRole('button', { name: 'Việc một' })).toBeVisible({ timeout: 30_000 });
       await expect(waitLine(win)).toHaveText('Chờ: đang chạy đủ 1 việc cùng lúc.');
       await expect(column(win, 'Sẵn sàng').getByRole('listitem')).toHaveCount(2);
-      expect(await sessionIds(win, projectId)).toHaveLength(1);
+      await expect.poll(() => sessionIds(win, projectId), { timeout: 30_000 }).toHaveLength(1);
     });
 
     await test.step('AC-17-02: không bấm gì thêm, cả ba tới bước duyệt, thẻ sau chỉ chạy khi thẻ trước đã tới đó', async () => {
@@ -109,6 +109,8 @@ test('AC-17-09: "Dừng hết" và xác nhận → session từ thẻ dừng tro
     const { session: other } = await call<{ session: { id: string } }>(win, 'session.create', { workflowId: 'implement', projectId, title: 'Không từ thẻ', request: 'Thêm ok.txt' });
     await acceptAll(win, ['Yêu cầu của Việc một', 'Yêu cầu của Việc hai']);
     await expect(column(win, 'Đang làm').getByRole('button', { name: 'Việc một' })).toBeVisible({ timeout: 30_000 });
+    // Trạm cho giữ thẻ thì thẻ đã sang "Đang làm"; app tạo session sau đó.
+    await expect.poll(() => sessionIds(win, projectId), { timeout: 30_000 }).toHaveLength(2);
     const fromCard = (await sessionIds(win, projectId)).find((id) => id !== other.id) ?? '';
     const step = async (id: string) => (await call<{ currentStepId: string | null }>(win, 'session.get', { sessionId: id })).currentStepId;
     for (const id of [fromCard, other.id]) await expect.poll(() => step(id), { timeout: RUN_MS }).toBe('code');
