@@ -1,0 +1,69 @@
+// T-17-01: hình dạng thẻ và sprint, token theo cỡ (R6), chuỗi băm (R11), yêu cầu đưa cho agent (R16, R22, R23b).
+import { describe, expect, it } from 'vitest';
+import { CardSchema, PrUrlSchema, SprintSchema, cardAgentRequest, cardHashInput, cardTokens, type Card } from '../../src/index.ts';
+import { BINH, PR, card, id } from './fixtures.ts';
+
+const rework = [{ reason: 'Thiếu test', prUrl: PR }, { reason: 'Sai múi giờ', prUrl: `${PR}0` }];
+
+describe('CardSchema, SprintSchema', () => {
+  it('nhận thẻ mẫu và thẻ backlog còn trống; từ chối khoá lạ và điều kiện xong nhiều dòng', () => {
+    expect(CardSchema.safeParse(card({ rework, blocked: { reason: 'test đỏ' }, prUrl: PR })).success).toBe(true);
+    expect(CardSchema.safeParse(card({ state: 'backlog', request: '', criteria: [], size: null, assigneeId: null, sprintId: null })).success).toBe(true);
+    expect(CardSchema.safeParse({ ...card(), claimToken: 'x' }).success).toBe(false);
+    expect(CardSchema.safeParse(card({ criteria: ['a\nb'] })).success).toBe(false);
+  });
+
+  it('link PR chỉ nhận http(s), không kèm tên hay mật khẩu', () => {
+    const valid = (urls: string[]) => urls.filter((u) => PrUrlSchema.safeParse(u).success);
+    expect(valid([PR, 'http://git.local:3000/a/b/pulls/1'])).toHaveLength(2);
+    expect(valid(['javascript:alert(1)', 'file:///c:/x', 'https://an:matkhau@github.com/a/b/pull/1', 'github.com/a/b'])).toEqual([]);
+  });
+
+  it('sprint: ngày kết thúc không trước ngày bắt đầu', () => {
+    const sprint = { id: id(1), projectId: id(2), name: 'Sprint 3', goal: '', state: 'open', startsOn: '2027-01-04', endsOn: '2027-01-15' };
+    const ok = (endsOn: string) => SprintSchema.safeParse({ ...sprint, endsOn }).success;
+    expect(['2027-01-15', '2027-01-04', '2027-01-03', '2027-02-30'].map(ok)).toEqual([true, true, false, false]);
+  });
+});
+
+it('AC-17-22: S 500 000, M 2 000 000 token; trần app thấp hơn thì lấy trần app; L không chạy', () => {
+  expect([cardTokens('S', 2_000_000), cardTokens('M', 10_000_000), cardTokens('L', 10_000_000)]).toEqual([500_000, 2_000_000, null]);
+  expect([cardTokens('S', 300_000), cardTokens('M', 1_000_000)]).toEqual([300_000, 1_000_000]);
+});
+
+describe('cardHashInput (R11)', () => {
+  const base = cardHashInput(card());
+
+  it.each<[string, Partial<Card>, Partial<Card>?]>([
+    ['yêu cầu', { request: 'Khác' }],
+    ['điều kiện xong', { criteria: ['Khác'] }],
+    ['workflow', { workflow: 'refactor' }],
+    ['cỡ', { size: 'M' }],
+    ['lý do cần sửa', { rework }],
+    ['link PR của lần cần sửa', { rework: [{ reason: 'Thiếu test', prUrl: `${PR}0` }] }, { rework: [{ reason: 'Thiếu test', prUrl: PR }] }],
+  ])('đổi khi %s đổi', (_, over, from) => {
+    expect(cardHashInput(card(over))).not.toBe(from ? cardHashInput(card(from)) : base);
+  });
+
+  it('không đổi khi chỉ đổi thứ tự, số bản (bình luận), tiêu đề, người phụ trách, trạng thái', () => {
+    expect(cardHashInput(card({ position: 9, rev: 7, updatedAt: 99, title: 'Khác', assigneeId: BINH, state: 'doing' }))).toBe(base);
+  });
+
+  it('hai điều kiện và một điều kiện chứa dấu ngăn vẫn ra chuỗi khác', () => {
+    expect(cardHashInput(card({ criteria: ['a', 'b'] }))).not.toBe(cardHashInput(card({ criteria: ['a","b'] })));
+  });
+});
+
+describe('cardAgentRequest', () => {
+  it('R16: gồm yêu cầu nguyên văn và điều kiện xong, không có tiêu đề thẻ', () => {
+    expect(cardAgentRequest(card({ criteria: ['Một', 'Hai'] }))).toBe('Thêm ô lọc theo ngày.\n\nDone when:\n- Một\n- Hai');
+  });
+
+  it('R22: có mọi lý do cần sửa theo thứ tự; R23b: link PR trước chỉ có khi làm lại từ base', () => {
+    const forked = cardAgentRequest(card({ rework }));
+    expect(forked).toMatch(/- Thiếu test\n- Sai múi giờ$/);
+    expect(forked).not.toContain(PR);
+    expect(cardAgentRequest(card({ rework }), { fromBase: true })).toBe(`${forked}\n\nPrevious pull request, not included in this branch:\n${PR}0`);
+    expect(cardAgentRequest(card(), { fromBase: true })).toBe(cardAgentRequest(card()));
+  });
+});
