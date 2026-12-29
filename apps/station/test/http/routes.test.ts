@@ -123,6 +123,19 @@ it('AC-17-17: bị thu hồi khi lệnh còn đang gửi dở → lệnh đó c�
   expect(s.db.prepare('SELECT key FROM projects').all()).toEqual([{ key: 'WS' }]);
 });
 
+it('thiếu khoá hoặc khoá đã thu hồi → trả lời ngay từ phần đầu của yêu cầu, không chờ thân', async () => {
+  const s = await board();
+  revokeDevice(s.db, s.binh.deviceId, s.clock.now);
+  for (const [headers, status] of [[VERSION, 401], [s.binh.headers, 403]] as const) {
+    const answered = await new Promise((resolve, reject) => {
+      const options = { host: '127.0.0.1', port: s.port, path: STATION_PATHS.commands, method: 'POST', headers: { ...headers, 'content-length': '500000' }, ca: cert.certPem, agent: false, checkServerIdentity: () => undefined };
+      const req = request(options, (res) => (resolve(res.resume().statusCode), req.destroy())).on('error', reject);
+      req.flushHeaders();
+    });
+    expect(answered).toBe(status);
+  }
+});
+
 it('mã lạ → `not_found`; lệnh sai dạng → `invalid_input`; đọc bảng cũng tính là máy còn nối', async () => {
   const s = await board();
   const none = 'Z'.repeat(26);
