@@ -31,10 +31,11 @@ export const BOARD_ERROR_REASONS = [
 export const STATION_CONNECTIONS = ['not_joined', 'connecting', 'online', 'offline', 'version_mismatch', 'cert_changed', 'revoked'] as const;
 /**
  * Lý do máy chưa tự lấy thẻ (R13, R14), theo thứ tự hiện. `needs_accept`: các thẻ đã nhận đều "Cần nhận lại" (R11), `value` là số thẻ.
+ * `board_unavailable`: đang nối nhưng không tải được bảng của project nào, ví dụ trạm trả sai dạng.
  * `card_refused`: thẻ máy không bắt đầu được và đã bỏ qua, `value` là số thẻ; lý do của từng thẻ ở `CardLocal.startRefused`.
  */
 export const WAIT_REASONS = [
-  'offline', 'version_mismatch', 'paused', 'outside_hours', 'needs_accept', 'card_refused', 'project_untrusted', 'workflow_untrusted',
+  'offline', 'version_mismatch', 'board_unavailable', 'paused', 'outside_hours', 'needs_accept', 'card_refused', 'project_untrusted', 'workflow_untrusted',
   'agent_not_ready', 'sessions_full', 'approvals_full', 'failed_streak', 'daily_tokens',
 ] as const;
 export const BoardStatusSchema = z.strictObject({
