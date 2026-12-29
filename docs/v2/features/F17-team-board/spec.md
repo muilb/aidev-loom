@@ -31,7 +31,7 @@ Từ dùng trong spec này:
 - R5. Thẻ được sang "Sẵn sàng" khi có đủ: yêu cầu, ít nhất một điều kiện xong, người phụ trách, cỡ S hoặc M, và một sprint đang mở.
 - R6. Cỡ quyết định giới hạn token của session: **S** tối đa 500 000, **M** tối đa 2 000 000. Trần session trong cài đặt của app (F12 R9) thấp hơn thì lấy trần của app. Cỡ **L** không chạy được, phải tách nhỏ.
 - R7. Cỡ M mà workflow có tham số duyệt plan (`approvePlan` kiểu boolean, như built-in `implement`) → tham số đó luôn bật.
-- R8. Mỗi project có tối đa một sprint đang mở. Đóng sprint thì chọn cho từng thẻ chưa xong: về backlog hay sang sprint sau. Thẻ đang làm giữ nguyên máy đang chạy. Thẻ "Sẵn sàng" chọn về backlog thì đổi thẳng trạng thái theo mục này, không theo bảng ở R9, và lịch sử ghi là do đóng sprint.
+- R8. Mỗi project có tối đa một sprint đang mở. Đóng sprint thì chọn cho từng thẻ chưa xong: về backlog hay sang sprint sau. Thẻ đang làm giữ nguyên máy đang chạy. Thẻ "Đang làm" và "Chờ review" chỉ sang được sprint sau (Owner chốt 2026-12-29), nên còn thẻ như vậy thì lúc đóng phải mở luôn sprint sau; trạm từ chối nếu chọn về backlog. Thẻ "Sẵn sàng" chọn về backlog thì đổi thẳng trạng thái theo mục này, không theo bảng ở R9, và lịch sử ghi là do đóng sprint.
 - R9. Chuyển trạng thái chỉ theo bảng dưới. Trạm và app dùng chung một hàm kiểm trong `contracts`; trạm là bên quyết cuối.
 
   | Từ | Sang | Ai làm | Điều kiện |
