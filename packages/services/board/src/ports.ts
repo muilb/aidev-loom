@@ -14,9 +14,9 @@ export interface SessionPort {
   /** Trần token của một session trong cài đặt app (F12 R9). */
   tokenCap(): number;
   /** Workflow có tham số `approvePlan` kiểu đúng/sai (R7). Không đọc được workflow → ném lỗi. */
-  hasPlanApproval(projectId: string, workflowId: string): Promise<boolean>;
-  /** Trả mã session; lỗi giữ nguyên mã của `session.create`. */
-  create(input: NewSession): Promise<string>;
+  hasPlanApproval(projectId: string, workflowId: string, forkFrom: string | null): Promise<boolean>;
+  /** Trả mã session; lỗi giữ nguyên mã của `session.create`. `forkFrom`: tách ra từ commit cuối của session đó (F10 R8). */
+  create(input: NewSession, forkFrom: string | null): Promise<string>;
 }
 
 export interface BoardDeps {
@@ -24,8 +24,8 @@ export interface BoardDeps {
   settings: { get(): BoardSettings; write(patch: Partial<BoardSettings>): void; onEdited(listener: () => void): void };
   /** Khoá máy do main cất (R31). `check` thử cất mà không đổi khoá; `save` báo xong thì khoá mới dùng được; `clear` ngừng dùng ngay. */
   key: { current(): string | null; check(): Promise<StationKeyOutcome>; save(key: string): Promise<StationKeyOutcome>; clear(): Promise<StationKeyOutcome> };
-  /** Bản workflow mà `session.create` sẽ chạy cho project lúc này, và vì sao chưa chạy được. Không ném lỗi. */
-  workflow(projectId: string, workflowId: string): Promise<WorkflowVersion>;
+  /** Bản workflow mà `session.create` (có `forkFrom`: `session.fork`) sẽ chạy lúc này, và vì sao chưa chạy được. Không ném lỗi. */
+  workflow(projectId: string, workflowId: string, forkFrom: string | null): Promise<WorkflowVersion>;
   sessions: SessionPort;
   projects: {
     /** Project còn trong app; `remote` đã bỏ thông tin đăng nhập. */
