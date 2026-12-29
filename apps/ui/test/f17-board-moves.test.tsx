@@ -1,23 +1,23 @@
 // @vitest-environment jsdom
 // Chuyển thẻ trên bảng (F17 §5, R9, R24, NFR-09; T-17-19) bằng menu và kéo thả, trong app thật với engine giả.
 import { act, cleanup, createEvent, fireEvent, screen, waitFor, within } from '@testing-library/react';
-import { afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { defaultFakeBoard, FAKE_MEMBERS, fakeBoardStatus, fakeCard, fakeId } from '../src/screens/board/fake-data.ts';
 import { FAKE_PROJECT_IDS } from '../src/screens/projects/fake.ts';
 import { openBoard } from './f17-board-helpers.tsx';
 import { installDomStubs } from './shell/helpers.tsx';
 
 beforeAll(installDomStubs);
-afterEach(cleanup);
+afterEach(() => (cleanup(), vi.useRealTimers()));
 
 async function open(extra: ReturnType<typeof fakeCard>[] = []) {
   const board = defaultFakeBoard();
   board.cards.push(fakeCard(15, { title: 'Sửa\u202Echân trang', assigneeId: FAKE_MEMBERS.an, position: 15 }), ...extra);
-  const { engine, fake, user, sent } = await openBoard({ board });
+  const { engine, fake, user, sent, i18n } = await openBoard({ board });
   const column = (name: string) => screen.getByRole('region', { name: new RegExp(`^${name}`) });
   const codes = (name: string) => within(column(name)).queryAllByRole('listitem').map((li) => /WS-\d+/.exec(li.textContent)?.[0]);
   const moves = () => sent('board.card.move');
-  return { engine, fake, user, column, codes, moves };
+  return { engine, fake, user, column, codes, moves, i18n };
 }
 type Env = Awaited<ReturnType<typeof open>>;
 const menuButton = (code: string) => screen.getByRole('button', { name: `Chuyển ${code}` });
@@ -118,6 +118,46 @@ describe('chuyển thẻ', () => {
     await user.click(menuButton('WS-15'));
     await screen.findByRole('menuitem', { name: 'Xuống một chỗ' });
     expect(screen.queryByRole('menuitem', { name: 'Lên một chỗ' })).toBeNull();
+  });
+
+  describe('câu báo kết quả', () => {
+    const notice = () => document.querySelector('.bd-notice[role="status"]')?.textContent;
+    async function moveUp() {
+      const env = await open();
+      await env.user.click(menuButton('WS-15'));
+      await env.user.click(await screen.findByRole('menuitem', { name: 'Lên một chỗ' }));
+      await status('Đã đổi thứ tự WS-15.');
+      return env;
+    }
+
+    it('đổi tiếng → câu báo đổi theo', async () => {
+      const { i18n } = await moveUp();
+      await act(() => i18n.changeLanguage('ja'));
+      expect(notice()).toBe('WS-15 の順序を変更しました。');
+    });
+
+    it('chọn sprint khác → câu báo mất', async () => {
+      const { user } = await moveUp();
+      await user.click(screen.getByRole('button', { name: 'Sprint 2' }));
+      expect(notice()).toBe('');
+    });
+
+    it('sau 10 giây → câu báo tự mất; câu báo lỗi thì còn', async () => {
+      const { column } = await open();
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+      const later = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
+      drag('WS-15', menuButton('WS-14').closest('li') as HTMLElement);
+      await later(100);
+      expect(notice()).toBe('Đã đổi thứ tự WS-15.');
+      await later(9000);
+      expect(notice()).toBe('Đã đổi thứ tự WS-15.');
+      await later(1500);
+      expect(notice()).toBe('');
+      drag('WS-14', column('Đang làm'));
+      const error = screen.getByRole('alert').textContent;
+      await later(20_000);
+      expect(screen.getByRole('alert').textContent).toBe(error);
+    });
   });
 
   it('huỷ thẻ phải hỏi trước: "Giữ lại" không làm gì, "Huỷ việc" bỏ thẻ khỏi bảng', async () => {
