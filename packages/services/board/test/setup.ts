@@ -29,6 +29,7 @@ export function engine(saved: Partial<BoardSettings> = {}, key: string | null = 
   let settings = { ...DEFAULT_BOARD_SETTINGS, ...saved };
   const keys = {
     current: () => key,
+    check: (): Promise<StationKeyOutcome> => Promise.resolve({ ok: true }),
     save: (k: string): Promise<StationKeyOutcome> => Promise.resolve(((key = k), { ok: true })),
     clear: (): Promise<StationKeyOutcome> => Promise.resolve(((key = null), { ok: true })),
   };

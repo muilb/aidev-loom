@@ -101,7 +101,8 @@ export function createConnection(deps: BoardDeps & { now(): number; onChange(): 
 
   const poll = polling(async () => {
     if (!usable() || !target()) return null;
-    return use((c) => c.projects()).then(() => true, () => false);
+    // `revoked`: hỏi nữa cũng vậy, chờ người dùng nối lại.
+    return use((c) => c.projects()).then(() => true, () => (state.connection === 'revoked' ? null : false));
   });
 
   return {
@@ -115,9 +116,6 @@ export function createConnection(deps: BoardDeps & { now(): number; onChange(): 
       drop();
       poll.now();
     },
-    close() {
-      drop();
-      poll.stop();
-    },
+    close: () => (drop(), poll.stop()),
   };
 }
