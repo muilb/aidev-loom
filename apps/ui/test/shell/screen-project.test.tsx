@@ -72,15 +72,17 @@ describe('project riêng của màn (T-16-19)', () => {
     const t = await open();
     await waitFor(() => expect(t.bar()).toContain('web-shop'));
     expect(t.shown()).toBe(`${WEB}|follow`);
-    expect([...t.combo().options].map((o) => o.text)).toEqual(['Theo project đang chọn (web-shop)', 'web-shop', 'api']);
+    expect([...t.combo().options].map((o) => o.text)).toEqual(['Theo app (web-shop)', 'web-shop', 'api']);
+    expect(t.combo().title).toBe('Theo project đang chọn (web-shop)');
     await t.pick('api');
     expect(t.shown()).toBe(`${API}|own`);
     expect(t.combo().value).toBe(API);
+    expect(t.combo().title).toBe('api');
     expect(t.bar()).toContain('web-shop');
     expect(t.bar()).not.toContain('api');
     await waitSave();
     expect(t.ui()).toMatchObject({ selectedProjectId: WEB, memory: { projectId: API }, audit: { projectId: null }, workflows: { projectId: null } });
-    await t.pick('Theo project đang chọn (web-shop)');
+    await t.pick('Theo app (web-shop)');
     expect(t.shown()).toBe(`${WEB}|follow`);
     await waitSave();
     expect(t.ui().memory).toEqual({ projectId: null });
@@ -148,7 +150,7 @@ describe('project riêng của màn (T-16-19)', () => {
   it('F16 R5: có project nhưng chưa chọn project nào → màn vẫn mở, ô đổi ghi "chưa chọn"', async () => {
     const t = await open({ selectedProjectId: null });
     expect(t.shown()).toBe('none|follow');
-    expect(t.combo().selectedOptions[0]?.text).toBe('Theo project đang chọn (chưa chọn)');
+    expect(t.combo().selectedOptions[0]?.text).toBe('Theo app (chưa chọn)');
   });
 
   it('F16 R5: chưa có project → trang trống có nút "Thêm project"; thêm xong → thành project đang chọn, màn mở theo nó', async () => {

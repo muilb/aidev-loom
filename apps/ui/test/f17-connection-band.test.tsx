@@ -13,7 +13,7 @@ const button = (name: string) => screen.getByRole<HTMLButtonElement>('button', {
 
 describe('dải kết nối', () => {
   it.each<[string, Partial<BoardStatus>, RegExp]>([
-    ['mất kết nối', { connection: 'offline' }, /mất kết nối.*chỉ xem, cập nhật lúc .*29\/12\/2026/],
+    ['mất kết nối', { connection: 'offline' }, /mất kết nối.*chỉ xem, cập nhật lúc 29\/12\/2026 \d\d:\d\d/],
     ['chưa đồng bộ lần nào', { connection: 'connecting', syncedAt: null }, /Đang nối tới trạm….*Bảng chỉ xem\.$/],
     ['app cũ', { connection: 'version_mismatch', outdated: 'app' }, /cần cập nhật app trên máy này/],
     ['trạm cũ', { connection: 'version_mismatch', outdated: 'station' }, /người giữ trạm cần cập nhật trạm/],
@@ -34,7 +34,7 @@ describe('dải kết nối', () => {
     const read = fake.handlers['board.get'];
     engine.handle('board.get', ((i: { projectId: string }) => ({ ...read(i), syncedAt: new Date(2026, 0, 15, 8, 30).getTime() })) as never);
     act(() => fake.setStatus({ connection: 'offline' }));
-    await waitFor(() => expect(document.querySelector('.bd-band')?.textContent).toMatch(/cập nhật lúc .*15\/01\/2026/));
+    await waitFor(() => expect(document.querySelector('.bd-band')?.textContent).toMatch(/cập nhật lúc 15\/01\/2026 08:30/));
   });
 
   it('chứng chỉ lạ → đưa tới Settings › Trạm', async () => {

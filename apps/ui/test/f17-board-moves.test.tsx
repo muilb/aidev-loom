@@ -54,6 +54,35 @@ describe('chuyển thẻ', () => {
     await waitFor(() => expect(document.activeElement).toBe(menuButton('WS-15')));
   });
 
+  it('chuyển xong mà thẻ bị bộ lọc ẩn → focus về thẻ bên cạnh; huỷ thẻ cuối của cột → về một thẻ còn thấy', async () => {
+    const { user, codes } = await open();
+    await user.click(screen.getByRole('button', { name: 'Sprint 2' }));
+    act(() => menuButton('WS-15').focus());
+    await user.keyboard('{Enter}');
+    await user.click(await screen.findByRole('menuitem', { name: 'Sẵn sàng' }));
+    await status('WS-15 đã sang Sẵn sàng.');
+    expect(codes('Sẵn sàng')).toEqual([]);
+    await waitFor(() => expect(document.activeElement).toBe(menuButton('WS-14')));
+    await user.click(screen.getByRole('button', { name: 'Sprint 2' }));
+    await user.click(menuButton('WS-14'));
+    await user.click(await screen.findByRole('menuitem', { name: 'Huỷ việc…' }));
+    await user.click(await screen.findByRole('button', { name: 'Huỷ việc' }));
+    await status('Đã huỷ WS-14.');
+    await waitFor(() => expect(document.activeElement?.closest('[data-card]')).not.toBeNull());
+  });
+
+  it('Esc trong menu "Chuyển sang" chỉ đóng menu, khung thẻ còn nguyên', async () => {
+    const { user } = await open();
+    await user.click(screen.getByRole('button', { name: 'Xuất CSV' }));
+    await user.click(menuButton('WS-14'));
+    await screen.findByRole('menu');
+    await user.keyboard('{Escape}');
+    await waitFor(() => expect(screen.queryByRole('menu')).toBeNull());
+    expect(screen.getByRole('complementary', { name: /^WS-14/ })).toBeTruthy();
+    await user.keyboard('{Escape}');
+    expect(screen.queryByRole('complementary', { name: /^WS-14/ })).toBeNull();
+  });
+
   it('thẻ thiếu mục: menu khoá và nêu đủ mục; kéo sang cũng bị từ chối, không gọi lệnh', async () => {
     const { user, column, moves } = await open();
     await user.click(menuButton('WS-14'));

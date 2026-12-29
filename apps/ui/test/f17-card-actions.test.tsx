@@ -41,6 +41,15 @@ describe('nút trên thẻ', () => {
     expect(within(panel()).getByRole('link', { name: PR })).toBeTruthy();
   });
 
+  it('Esc trong hộp "Trả lại" chỉ đóng hộp, khung thẻ còn nguyên', async () => {
+    const { user, sent } = await openCard({ state: 'doing' }, fakeClaim());
+    await user.click(click('Trả lại'));
+    await user.type(within(screen.getByRole('dialog')).getByLabelText('Lý do trả lại'), 'x{Escape}');
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(panel()).toBeTruthy();
+    expect(sent('board.card.release')).toEqual([]);
+  });
+
   it('Trả lại đòi lý do; bị từ chối thì chữ vẫn còn trong hộp', async () => {
     const { user, fake, engine, sent } = await openCard({ state: 'doing' }, fakeClaim());
     engine.handle('board.card.release', ((i: never) => {

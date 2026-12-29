@@ -6,7 +6,7 @@ import { useTranslation } from 'react-i18next';
 import { DialogField } from '../../components/DialogField.tsx';
 import { useEngine } from '../../engine/EngineProvider.tsx';
 import { toApiError } from '../../engine/transport.ts';
-import { dateTimeFormat } from '../../i18n/day.ts';
+import { dateTimeFormat, type DateTimeText } from '../../i18n/day.ts';
 import { useDraft } from '../../shell/drafts.ts';
 import { visibleCode, visibleName } from '../sessions/common/visibleText.ts';
 import { HistoryList } from './HistoryList.tsx';
@@ -46,7 +46,7 @@ function CommentForm({ projectId, cardId, readOnly }: { projectId: string; cardI
   );
 }
 
-function Comments({ comments, members, time }: { comments: Log['comments']; members: Members; time: Intl.DateTimeFormat }) {
+function Comments({ comments, members, time }: { comments: Log['comments']; members: Members; time: DateTimeText }) {
   const { t } = useTranslation('f17');
   if (comments.length === 0) return <p className="sh-hint">{t('log.noComments')}</p>;
   return (
