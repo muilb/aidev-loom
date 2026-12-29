@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { TRANSCRIPT_PAGE_MAX, type Id, type TranscriptEntry } from '@aidev/contracts';
+import { TRANSCRIPT_PAGE_MAX, type AgentErrorCode, type Id, type TranscriptEntry } from '@aidev/contracts';
 import { act, cleanup, screen, waitFor, within } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
@@ -100,6 +100,14 @@ describe('tab Hội thoại (T-03-02)', () => {
     expect(screen.getByRole('button', { name: /Write src\/x\.ts.*bị chặn/ })).toBeTruthy();
   });
 
+  it('T-04-38: lượt bị dừng (`aborted`) → "Đã dừng lượt.", không phải dòng lỗi; hết giờ và lỗi khác vẫn là dòng lỗi', async () => {
+    const error = (n: number, code: AgentErrorCode) => entry(S1, n, { type: 'error', code, message: 'x', retryable: false });
+    setup(new Map([[S1, [error(1, 'aborted'), error(2, 'timeout'), error(3, 'internal')]]]));
+    expect((await screen.findByText('Đã dừng lượt.')).className).toBe('tr-note');
+    expect([...document.querySelectorAll('.tr-error')].map((e) => e.textContent)).toEqual(['Lượt agent gặp lỗi (timeout).', 'Lượt agent gặp lỗi (internal).']);
+    expect(screen.queryByText(/aborted/)).toBeNull();
+  });
+
   it('F03 R4: tool call thu gọn một dòng, bấm (hoặc Enter) để bung input + kết quả', async () => {
     setup(new Map([[S1, fakeTurn(S1, 1)]]));
     const btn = await screen.findByRole('button', { name: /Read src\/a1\.ts.*thành công/ });
@@ -133,7 +141,7 @@ describe('tab Hội thoại (T-03-02)', () => {
     expect(container.querySelectorAll('.tr-row').length).toBeLessThan(60);
     await userEvent.setup().click(screen.getByRole('button', { name: 'Tải tin cũ hơn' }));
     await waitFor(() => expect(limits()).toHaveLength(2));
-    expect(engine.calls.at(-1)?.input).toMatchObject({ sessionId: S1, cursor: expect.any(String) });
+    expect(engine.calls.filter((c) => c.name === 'session.transcript').at(-1)?.input).toMatchObject({ sessionId: S1, cursor: expect.any(String) });
     expect(Math.max(...limits())).toBeLessThanOrEqual(TRANSCRIPT_PAGE_MAX);
   });
 

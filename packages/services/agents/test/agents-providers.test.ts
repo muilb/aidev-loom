@@ -71,10 +71,10 @@ describe('service-agents — providers.status (F12 R5, R8)', () => {
     env.db.prepare("INSERT INTO agent_turns (id, step_run_id, provider, started_at, ended_at) VALUES ('t2', 'r1', 'claude', 1, 2)").run();
     env.services.events.transact((emit) => {
       env.setNow(now - 25 * 3600_000);
-      emit({ type: 'agent_rate_limited', actor: 'system', payload: { provider: 'claude', retryAt: now - 1 } });
+      emit({ type: 'agent_rate_limited', actor: 'system', payload: { provider: 'claude', model: 'm', waitMs: 0, retryAt: now - 1 } });
       env.setNow(now - 60_000);
-      emit({ type: 'agent_rate_limited', actor: 'system', payload: { provider: 'claude', retryAt: now + 5_000 } });
-      emit({ type: 'agent_rate_limited', actor: 'system', payload: { provider: 'codex', retryAt: now - 10 } });
+      emit({ type: 'agent_rate_limited', actor: 'system', payload: { provider: 'claude', model: 'm', waitMs: 0, retryAt: now + 5_000 } });
+      emit({ type: 'agent_rate_limited', actor: 'system', payload: { provider: 'codex', model: 'm', waitMs: 0, retryAt: now - 10 } });
     });
     env.setNow(now);
     const { items } = await env.call('providers.status', {});
@@ -89,6 +89,17 @@ describe('service-agents — providers.status (F12 R5, R8)', () => {
 });
 
 describe('service-agents — isolation.status (F12 R10)', () => {
+  it('T-08-21: treeKill đọc lại mỗi lần hỏi; engine-host không biết → bỏ trường', async () => {
+    env = kernelEnv({});
+    let method: 'job-object' | 'taskkill' | undefined = 'job-object';
+    registerAgentsHandlers(env.router, undefined, () => method);
+    expect(await env.call('isolation.status', {})).toMatchObject({ treeKill: 'job-object' });
+    method = 'taskkill';
+    expect(await env.call('isolation.status', {})).toMatchObject({ treeKill: 'taskkill' });
+    method = undefined;
+    expect(await env.call('isolation.status', {})).not.toHaveProperty('treeKill');
+  });
+
   it('v1: Mức A', async () => {
     setup();
     expect(await env.call('isolation.status', {})).toEqual({ level: 'A', supported: ['A'], sensitive: [...BUILTIN_SENSITIVE_PATTERNS], protectedPaths: [...DEFAULT_POLICY.protected_paths] });

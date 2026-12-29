@@ -39,6 +39,8 @@ export interface CodexCatalogModel {
   slug: string;
   visibility?: string;
   supported_in_api?: boolean;
+  /** Thứ tự Codex xếp model: nhỏ nhất = model Codex tự chọn khi không chỉ định. */
+  priority?: number;
   context_window?: number;
   supported_reasoning_levels?: { effort?: string }[];
   description?: string;
@@ -70,9 +72,23 @@ export function toModelInfo(m: CodexCatalogModel): ModelInfo | undefined {
   };
 }
 
+/**
+ * Catalog → `ModelInfo[]` (bỏ model ẩn). Model đứng đầu theo `priority` có alias `default`, để `codex/default` của chuỗi mặc định
+ * (01 §3.3 "model mặc định của Codex") resolve được ra id thật. Không có `priority` → mục đầu danh sách.
+ */
+export function codexModels(list: readonly CodexCatalogModel[]): ModelInfo[] {
+  const shown = list.flatMap((m) => {
+    const info = toModelInfo(m);
+    return info ? [{ info, priority: m.priority ?? Number.MAX_SAFE_INTEGER }] : [];
+  });
+  const first = Math.min(...shown.map((m) => m.priority));
+  const top = shown.find((m) => m.priority === first);
+  return shown.map((m) => (m === top ? { ...m.info, alias: 'default' } : m.info));
+}
+
 /** Dự phòng khi không chạy được `codex debug models` — lấy từ catalog ghi ngày 2026-12-09 (codex-cli 0.174.0). */
-export const CODEX_STATIC_MODELS: ModelInfo[] = [
+export const CODEX_STATIC_MODELS: ModelInfo[] = codexModels([
   { slug: 'gpt-6.2-sol', context_window: 500_000 },
   { slug: 'gpt-6.2-astra', context_window: 272_000 },
   { slug: 'gpt-6-luna', context_window: 272_000 },
-].map((m) => toModelInfo({ ...m, supported_reasoning_levels: [{ effort: 'low' }, { effort: 'medium' }, { effort: 'high' }] }) as ModelInfo);
+].map((m) => ({ ...m, supported_reasoning_levels: [{ effort: 'low' }, { effort: 'medium' }, { effort: 'high' }] })));

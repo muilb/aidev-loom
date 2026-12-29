@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { installBridge } from '../src/main/bridge.ts';
 import { type MainWindowLike, focusMainWindow, parseNavigateTarget } from '../src/main/focus-main.ts';
 import { IPC } from '../src/shared/ipc.ts';
+import { readyConnection } from './fake-connection.ts';
 
 const S1 = '01J0000000000000000000000A';
 
@@ -51,6 +52,31 @@ describe('T-16-11 — focusMain (F16 R7/R8)', () => {
     for (const b of bad) expect(parseNavigateTarget(b)).toBeNull();
   });
 
+  it('T-16-33 (F16 R11): target kèm thẻ approval / provider và projectId được giữ nguyên', () => {
+    const P1 = '01J0000000000000000000000P';
+    const full = { screen: 'sessions', location: S1, target: { kind: 'approval', id: S1 }, projectId: P1 };
+    expect(parseNavigateTarget(full)).toEqual(full);
+    expect(parseNavigateTarget({ screen: 'settings', location: 'agent', target: { kind: 'provider', id: 'codex' } }))
+      .toEqual({ screen: 'settings', location: 'agent', target: { kind: 'provider', id: 'codex' } });
+    expect(parseNavigateTarget({ screen: 'sessions', projectId: P1 })).toEqual({ screen: 'sessions', projectId: P1 });
+  });
+
+  it('T-16-33: thẻ / projectId sai dạng → null (main bỏ qua cả lệnh)', () => {
+    const bad: unknown[] = [
+      { screen: 'sessions', location: S1, target: null },
+      { screen: 'sessions', location: S1, target: 'approval' },
+      { screen: 'sessions', location: S1, target: [] },
+      { screen: 'sessions', location: S1, target: { kind: 'session', id: S1 } },
+      { screen: 'sessions', location: S1, target: { kind: 'approval' } },
+      { screen: 'sessions', location: S1, target: { kind: 'approval', id: '../x' } },
+      { screen: 'sessions', location: S1, target: { kind: 'approval', id: S1, extra: 1 } },
+      { screen: 'sessions', location: S1, projectId: null },
+      { screen: 'sessions', location: S1, projectId: '' },
+      { screen: 'sessions', location: S1, projectId: 'x'.repeat(65) },
+    ];
+    for (const b of bad) expect(parseNavigateTarget(b)).toBeNull();
+  });
+
   it('AC-16-11: cửa sổ chính thu nhỏ → restore, show, focus rồi gửi aidev:navigate', () => {
     const { w, calls, sent } = fakeMain(true);
     const target = { screen: 'sessions', location: S1 };
@@ -78,11 +104,12 @@ describe('T-16-11 — focusMain (F16 R7/R8)', () => {
     const log = vi.fn();
     installBridge({
       ipcMain: { handle: () => undefined, on: (ch: string, h: never) => void ons.set(ch, h) } as never,
-      engine: { call: vi.fn(), subscribe: () => () => undefined },
+      engine: { call: vi.fn(), subscribe: () => () => undefined, state: () => 'ready' as const },
       pickFolder: async () => null,
       audit: { state: vi.fn(), rotateKey: vi.fn(), resetKey: vi.fn() },
-      openSession: () => true,
-      focusMain,
+      openSession: () => true, shell: { openExternal: vi.fn(), openSessionFolder: vi.fn() },
+      openProject: () => true, onCommand: () => undefined, focusMain,
+      connection: readyConnection, broadcast: () => undefined,
       log,
     });
     const h = ons.get(IPC.focusMain);

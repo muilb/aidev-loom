@@ -12,6 +12,8 @@ export function useTreeInteraction(
   scrollRef: RefObject<HTMLDivElement | null>,
   virtualizer: Virtualizer<HTMLDivElement, Element>,
   actions: TreeActions,
+  /** Thư mục project có menu chuột phải (F16 R23). */
+  projectMenu: boolean,
 ) {
   const [focusKey, setFocusKey] = useState<string>('chats');
   const [overlay, setOverlay] = useState<Overlay>(null);
@@ -31,6 +33,7 @@ export function useTreeInteraction(
 
   const openMenu = (row: TreeRow, at: { x: number; y: number }) => {
     if (row.kind === 'session') setOverlay({ type: 'menu', node: row.node, at });
+    else if (row.kind === 'project' && projectMenu) setOverlay({ type: 'projectMenu', project: row.project, at });
   };
 
   const onKeyDown = (e: KeyboardEvent<HTMLElement>) => {
@@ -55,7 +58,7 @@ export function useTreeInteraction(
   };
 
   const onContextMenu = (row: TreeRow) => (e: MouseEvent) => {
-    if (row.kind !== 'session') return;
+    if (row.kind !== 'session' && !(row.kind === 'project' && projectMenu)) return;
     e.preventDefault();
     setFocusKey(row.key);
     openMenu(row, { x: e.clientX, y: e.clientY });

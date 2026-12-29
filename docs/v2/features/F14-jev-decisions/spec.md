@@ -1,5 +1,5 @@
 # F14 — Quyết định có kiểm soát bằng Jev (decision provider + step `decide`)
-Trạng thái: approved (Owner duyệt 2026-12-09; gồm E1–E4, E6–E9 của spike S10)   Phase: 2 (nền tảng + `decide` + gợi ý phạm vi), 3 (review, định tuyến workflow, memory)   Liên quan: 01 §3.4, 02 §5b, INV-15..17, F02, F07, F09, F12, F13, F15, ADR-010, spike S10
+Trạng thái: approved (Owner duyệt 2026-12-09; gồm E1–E4, E6–E9 của spike S10; §6 thêm `decisions.get` và các trường của dòng `decisions.list` cho thẻ quyết định F03 R11, Owner chốt 2026-12-26 (T-03-17), duyệt khi merge PR)   Phase: 2 (nền tảng + `decide` + gợi ý phạm vi), 3 (review, định tuyến workflow, memory)   Liên quan: 01 §3.4, 02 §5b, INV-15..17, F02, F07, F09, F12, F13, F15, ADR-010, spike S10
 
 ## 1. Mục tiêu
 Tách hai loại việc của AI:
@@ -80,8 +80,9 @@ Mọi chỗ workflow cần "rẽ nhánh theo phán đoán" (việc này thuộc 
 - R10. State do **engine** dựng từ dữ liệu engine đã có (params, output bước, diff đã commit, finding).
   - Không đọc thêm file ngoài phạm vi đọc (02 §7.3).
   - State qua bộ che secret (INV-12) trước khi gửi.
-  - Giới hạn theo **token** *(spike S10, E3)*: context của Jev ≈ 32 768 token khi không bật Long-Context. Engine ước token của state bằng hệ số ký tự / token theo chữ viết (EN 3,68 · VI 3,24 · JA 2,14, lấy hệ số nhỏ nhất của các chữ viết có mặt) và cắt để state ≤ 28 000 token (chừa chỗ cho câu hỏi).
+  - Giới hạn theo **token** *(spike S10, E3)*: context của Jev ≈ 32 768 token khi không bật Long-Context. Engine ước token của state: mỗi chữ Nhật (kana, kanji, dấu câu toàn khổ) tính 0,98 ký tự / token *(đo với Jev thật 2026-12-28)*, phần còn lại theo hệ số chữ viết (EN 3,68 · VI 3,24 · văn bản có chữ Nhật 2,14, lấy hệ số nhỏ nhất của các chữ viết có mặt); rồi cắt để state ≤ 28 000 token (chừa chỗ cho câu hỏi).
   - Đồng thời giới hạn ký tự: mặc định 60 000, chỉnh được ≤ 100 000. Áp giới hạn nào chặt hơn.
+  - Với bước `decide`, giới hạn áp cho `state` **sau khi** điền nội dung: dài bao nhiêu cũng cắt, không làm bước lỗi. Giới hạn độ dài của template trong file workflow chỉ kiểm lúc nạp workflow.
   - Bị cắt → đánh dấu `[đã cắt]` và ghi `truncated: true` vào bản ghi. Vẫn bị `too_large` → R7, không tự cắt rồi gửi lại.
   - Header Long-Context (`TypeSafe-Danger-Zone-Long-Context`) không dùng ở v1; cần ADR nếu muốn bật.
 - R11. Câu hỏi built-in viết bằng tiếng Anh (`instructions`, `criteria`). State giữ nguyên ngôn ngữ gốc (VI/JA/EN). Tài liệu Jev chưa nói về tiếng Việt/tiếng Nhật, nên spike S10 đo độ chính xác trên state VI/JA trước khi bật mặc định.
@@ -185,7 +186,8 @@ Thẻ duyệt (F09) thêm một dòng: `Jev: Có thể vượt phạm vi task (0
 ## 6. Dữ liệu và API
 - Bảng `decisions` (02 §10.1); event `decision_made`, `decision_escalated` (F13).
 - Query:
-  - `decisions.list({sessionId?, point?, cursor})`
+  - `decisions.list({sessionId?, point?, cursor})`: mỗi dòng có câu hỏi đã gửi (`question_json`), xác suất từng phương án (`answer_json`), `confidence`, `truncated`, có file state hay không; **không** kèm nội dung state.
+  - `decisions.get({id})`: một bản ghi cùng dạng dòng `decisions.list`, kèm nguyên văn state đã gửi (file `state_path`, đã che secret và cắt trước khi gửi, R10; không che lại, không sửa) cho nút "Xem state đã gửi" (§5, F03 R11). File không còn / đọc lỗi / vượt 100 000 ký tự / không gửi state → `state: null` kèm lý do, không phải lỗi. Engine chỉ đọc đúng file của bản ghi trong thư mục session của mình.
   - `decisions.status()`: provider, profile, model, trạng thái khoá, usage tháng.
 - Command:
   - `decision.test({state, question})` (R21, tốn token).
@@ -216,7 +218,7 @@ Thẻ duyệt (F09) thêm một dòng: `Jev: Có thể vượt phạm vi task (0
 - AC-14-19: State gửi cho mọi điểm `memory.*` không chứa thân mục memory, không chứa nội dung `personal_memory`, không chứa diff (trừ `memory.still_valid` — chỉ hunk của file thuộc `paths` của mục).
 - AC-14-20: Fixture `typesafe-pinned-model-200` → request gửi `jev-1.14.0`; bản ghi quyết định lưu `response.model`; cấu hình model `jev-1.14` → lỗi cấu hình, không gửi request.
 - AC-14-21: Fixture lỗi → mã đúng: 403 → `auth`; 400 `max_tokens_exceeded` → `too_large`; 415 → `invalid`; 503 → `overloaded`; 502 → `transient`. Bản ghi không chứa body lỗi.
-- AC-14-22: State tiếng Nhật 70 000 ký tự (≈ 32 700 token) → bị cắt còn ≤ 28 000 token ước tính, `truncated: true`; state tiếng Anh 60 000 ký tự → không bị cắt theo token, chỉ theo giới hạn ký tự.
+- AC-14-22: State tiếng Nhật 70 000 ký tự (≈ 71 400 token) → bị cắt còn ≤ 28 000 token ước tính, `truncated: true`; state tiếng Anh 60 000 ký tự → không bị cắt theo token, chỉ theo giới hạn ký tự; bước `decide` có `state` dài hơn 64 KiB sau khi điền nội dung → vẫn cắt và hỏi, bước không `config_error`.
 - AC-14-23: `review.same_finding` hỏi cặp (A, B) rồi (B, A) → hai request có nội dung giống hệt nhau (thứ tự chuẩn), lần hai `source: memo`.
 - AC-14-24: `noul` ngưỡng 0.8, p = 0.2000000001 → `no`; p = 0.795 → làm tròn 0.80 → `yes`; `choice` 0.845 với ngưỡng 0.85 → chấp nhận.
 - AC-14-25: Kiểm tĩnh: không module nào ngoài thẻ duyệt (F09) đọc kết quả `approval.scope_drift`.

@@ -1,7 +1,81 @@
-// Màn Audit — giữ chỗ (T-16-03). Có ở phase sau (F13; README phase1 §8 Q10).
-import { ScreenPlaceholder } from '../../components/ScreenPlaceholder.tsx';
-import { tKey } from '../../i18n/keys.ts';
+// Màn Audit (F13 R5, §5; T-13-15): thanh lọc + danh sách event theo trang. Project của màn qua `useScreenProject`
+// (F16 AC-16-03, T-16-19): đổi ở đây không đổi project đang chọn. Hàng nút `au-actions` (§5): xác minh chuỗi, xuất JSONL
+// (T-13-16), báo cáo usage thay cho danh sách (T-13-17). Bấm event → mở session tại event đó (`useOpenEvent`, T-13-18).
+import { useId, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
+import { useEngine } from '../../engine/EngineProvider.tsx';
+import { NoProjectGate } from '../../shell/screen-project/NoProjectGate.tsx';
+import { useScreenProject } from '../../shell/screen-project/useScreenProject.ts';
+import { AuditFilters } from './AuditFilters.tsx';
+import { AuditList } from './AuditList.tsx';
+import { ExportPanel } from './ExportPanel.tsx';
+import { UsageReport } from './UsageReport.tsx';
+import { VerifyStatus } from './VerifyStatus.tsx';
+import { isBusy, useAuditJob } from './audit-jobs.ts';
+import { EMPTY_DRAFT, toAuditFilter, type AuditDraft } from './filter.ts';
+import type { UsageDraft } from './usage-model.ts';
+import { useAuditList } from './useAuditList.ts';
+import { useOpenEvent } from './useOpenEvent.ts';
+import '../sessions/common/controls.css';
+import './audit.css';
+
+function AuditBody() {
+  const { t } = useTranslation('f13');
+  const engine = useEngine();
+  const { projectId } = useScreenProject();
+  const [draft, setDraft] = useState<AuditDraft>(EMPTY_DRAFT);
+  const [showUsage, setShowUsage] = useState(false);
+  const [usageDraft, setUsageDraft] = useState<UsageDraft | null>(null);
+  const verify = useAuditJob('verify');
+  const exporting = useAuditJob('export');
+  // Màn dựng lại khi đang xuất hoặc đã xuất xong → mở sẵn khung để thấy tiến độ, đường dẫn file.
+  const [showExport, setShowExport] = useState(exporting.view.phase !== 'idle');
+  const verifyButton = useRef<HTMLButtonElement>(null);
+  const exportId = useId();
+  const res = toAuditFilter(draft, projectId);
+  const q = useAuditList(res.ok ? res.filter : null);
+  const openEvent = useOpenEvent();
+  return (
+    <>
+      {!showUsage && <AuditFilters draft={draft} onChange={setDraft} rangeInvalid={!res.ok} />}
+      {/* Cùng một nút ở hai chế độ: bấm xong focus không mất (NFR-09). */}
+      <div className="au-actions">
+        {!showUsage && (
+          <>
+            <button
+              ref={verifyButton}
+              type="button"
+              className="sh-btn"
+              aria-disabled={isBusy(verify.view)}
+              onClick={() => void verify.job.start(() => engine.call('audit.verify', {}))}
+            >
+              {t('verify.action')}
+            </button>
+            <button type="button" className="sh-btn" aria-expanded={showExport} aria-controls={showExport ? exportId : undefined} onClick={() => setShowExport(!showExport)}>
+              {t('export.action')}
+            </button>
+          </>
+        )}
+        <button type="button" className="sh-btn" onClick={() => setShowUsage(!showUsage)}>
+          {t(showUsage ? 'usage.back' : 'usage.open')}
+        </button>
+      </div>
+      {!showUsage && verify.view.phase !== 'idle' && <VerifyStatus {...verify} back={verifyButton} />}
+      {!showUsage && showExport && <ExportPanel id={exportId} filter={res.ok ? res.filter : null} {...exporting} />}
+      {showUsage && <UsageReport draft={usageDraft} onChange={setUsageDraft} />}
+      {!showUsage && res.ok && <AuditList q={q} onOpen={openEvent} onSession={(s) => setDraft({ ...draft, session: { id: s.id, seq: s.seq, title: s.title } })} />}
+    </>
+  );
+}
 
 export default function AuditScreen() {
-  return <ScreenPlaceholder titleKey={tKey('f16:screen.audit')} kind="laterPhase" />;
+  const { t } = useTranslation('f13');
+  return (
+    <section className="au" aria-labelledby="au-title">
+      <h1 id="au-title">{t('f16:screen.audit')}</h1>
+      <NoProjectGate>
+        <AuditBody />
+      </NoProjectGate>
+    </section>
+  );
 }

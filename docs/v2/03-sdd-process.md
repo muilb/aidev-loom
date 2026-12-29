@@ -6,6 +6,8 @@
 > **Sửa đổi 2026-12-16:** §5 (thêm §5.1 bộ CI theo nhánh đích), §11.4 (bước 1, thêm bước 6), thêm §11.7 (nhánh sóng) theo phương án nhánh tích hợp Owner duyệt ngày 2026-12-16 trong chat Claude Duet ("Duyệt theo đề xuất"). Sửa đổi có hiệu lực khi Owner merge PR này.
 > **Sửa đổi 2026-12-21:** §5 (trần bundle theo ADR-015), §5.1 (test nặng chạy hằng đêm bằng `nightly.yml`), Owner duyệt 2026-12-21 trong chat Claude Code.
 > **Sửa đổi 2026-12-23:** §2 (INV áp dụng cho Phase 2; feature thuộc trọn một phase) theo Q9-F06-9, Owner duyệt 2026-12-23 trong chat Claude Code. Sửa đổi có hiệu lực khi Owner merge PR này.
+> **Sửa đổi 2026-12-28:** §11.2 thêm ngoại lệ: PR chỉ đổi file `.md` kế hoạch hoặc biên bản dưới `docs/plans/` và không vào `main` thì không cần mã task (Owner chốt ở buổi đóng Phase 2, [biên bản](../plans/phase2/phase-review.md) §6 mục 7). Sửa đổi có hiệu lực khi Owner merge PR này.
+> **Sửa đổi 2026-12-29:** §5.1 (test của trạm tin chạy thêm trên ubuntu), §11.2 (`apps/station` mức 2) theo ADR-019 và F17. Sửa đổi có hiệu lực khi Owner merge PR này.
 > Mục tiêu: mọi dòng code truy được về một tiêu chí chấp nhận (AC) đã được duyệt; kiến trúc không mục nát dần như PoC.
 > Phạm vi: quy trình **xây dựng chính aidev v2** (repo aidev). Không phải hành vi của sản phẩm: bước `approval` trong workflow của aidev vẫn chỉ do người quyết (02 INV-10, INV-15).
 
@@ -124,7 +126,8 @@ Phạm vi do `.github/actions/ci-scope` tính từ nhánh đích và diff; khôn
 
 `gates-light` là cổng tĩnh chạy nhanh trên ubuntu: typecheck, lint, kiến trúc, kích thước, i18n, truy vết, quét secret.
 Unit + coverage chỉ chạy trong `gates` Windows, vì app chỉ cho Windows và nhiều test gọi `git`, đường dẫn kiểu Windows
-hay binary Windows (thử trên ubuntu ở PR #157: 20 test đỏ). Job bỏ qua bằng điều kiện được GitHub tính là đạt cho
+hay binary Windows (thử trên ubuntu ở PR #157: 20 test đỏ). Ngoại lệ từ khi có `apps/station` (F17): test của trạm
+chạy thêm trong `gates-light` ubuntu, vì trạm chạy cả trên Linux. Job bỏ qua bằng điều kiện được GitHub tính là đạt cho
 required check, nên PR chỉ sửa tài liệu không bị kẹt. Lỗi E2E của PR vào nhánh sóng lộ ra ở PR gom (§11.7).
 
 Test nặng vẫn chạy trong `gates` ở mức nhỏ hơn (T-10-14: 3 vòng; T-13-04: 200 000 event). Mức đủ theo AC và ngưỡng đo thời gian
@@ -186,11 +189,11 @@ Do `scripts/risk-level` tính **từ diff** (đường dẫn + chỉ số), khô
 |---|---|---|
 | 0 | `docs/` (trừ README, 01, 02, 03 và ADR), chuỗi i18n, chỉ thêm test, component UI không có logic | Task review (§11.4) → merge khi CI xanh |
 | 1 | Code feature ở `steps/`, `ui/`, `adapters/` không thuộc danh sách mức 2, `workflows/` built-in, `packages/services/views/` (read model, ADR-013) | Task review (§11.4) → merge khi CI xanh; Owner xem lại sau ≤ 48 giờ, revert được |
-| 2 | `contracts/`, `kernel/`, `packages/services/*` (trừ `views/`), `adapters/isolation`, `adapters/process`, guard, policy, `providers/*`, migration DB, INV / NFR, README, 01, 02, 03, ADR, cấu hình CI, `scripts/risk-level`, CODEOWNERS, branch protection, cấu hình Approver | **Chỉ Owner** |
+| 2 | `contracts/`, `kernel/`, `packages/services/*` (trừ `views/`), `apps/station` (F17), `adapters/isolation`, `adapters/process`, guard, policy, `providers/*`, migration DB, INV / NFR, README, 01, 02, 03, ADR, cấu hình CI, `scripts/risk-level`, CODEOWNERS, branch protection, cấu hình Approver | **Chỉ Owner** |
 
-Tự nâng lên mức 2 khi: diff > 400 dòng; xoá test hoặc thêm skip; coverage `kernel` hoặc một package dịch vụ giảm; thêm file thực thi; Approver hoặc reviewer báo finding mức major; PR không gắn được với một task `T-xx-yy`.
+Tự nâng lên mức 2 khi: diff > 400 dòng; xoá test hoặc thêm skip; coverage `kernel` hoặc một package dịch vụ giảm; thêm file thực thi; Approver hoặc reviewer báo finding mức major; PR không gắn được với một task `T-xx-yy`. Ngoại lệ của điều cuối: PR chỉ đổi file kế hoạch hoặc biên bản (file `.md`, kể cả đường dẫn cũ khi đổi tên) dưới `docs/plans/` và không nhắm `main` thì không cần mã task (Owner 2026-12-28). Script hay file khác dưới `docs/plans/` vẫn cần mã task. Đặc tả, `tasks.md` dưới `docs/v2/` và mọi PR vào `main` vẫn theo luật cũ.
 
-Job `risk-level` trong `ci.yml` tính mức trên mỗi PR và gắn nhãn `risk:0` / `risk:1` / `risk:2`. PR có tiêu đề không chứa mã `T-xx-yy`, như PR của việc ngoài `tasks.md` (ảnh chuẩn, kết quả demo — kế hoạch Phase 2 §10.2), vì vậy luôn là mức 2.
+Job `risk-level` trong `ci.yml` tính mức trên mỗi PR (biết cả nhánh đích qua `--base`) và gắn nhãn `risk:0` / `risk:1` / `risk:2`. PR có tiêu đề không chứa mã `T-xx-yy`, như PR của việc ngoài `tasks.md` (ảnh chuẩn — kế hoạch Phase 2 §10.2), vì vậy là mức 2, trừ PR chỉ đổi file `.md` kế hoạch hoặc biên bản (kết quả demo, biên bản phase) dưới `docs/plans/` không vào `main`.
 
 ### 11.3 Rào chắn
 - **Khác model:** Approver khác model đã viết code (khác provider nếu có, ít nhất khác model), context mới; chỉ nhận task, AC, phần spec liên quan, checklist §8 và diff — không nhận lập luận của implementer. Luồng đang dùng (§11.4) chưa đạt điều này: task review là một phiên Claude mới (context mới, không phải phiên đã viết code), cùng model với implementer.

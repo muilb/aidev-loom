@@ -95,14 +95,15 @@ interface TeamConstraints {
 interface ProjectGate {
   // trust_required (needs_retrust), untrusted + bước check, requires không thoả, loại ràng buộc major không hỗ trợ,
   // thiếu danh tính + bước ghi file (F02 R7) → ApiFailure; null = cho tạo
-  check(projectId: string, workflow: Workflow): ApiFailure | null;
+  // async vì cổng phải đọc git (review #219, Owner chốt 2026-12-18)
+  check(projectId: string, workflow: Workflow): Promise<ApiFailure | null>;
 }
 // lõi, do T-08-12 khai (PR #148), engine-host nối tới `teamConstraints` của service-config (T-12-16)
 interface TeamConstraintsPort { constraints(projectId: string): Promise<TeamConstraints>; }   // vào snapshot (02 §3.10)
 interface RuntimeSettings { /* Phase 1 */ maxParallel(): number; locale(): Locale;
   budgetCaps(): { session: Budget; chat: Budget }; maxConcurrent(provider: string): number; }
 
-// lõi: "Thử guard" (R17), không cần session, không ghi event
+// engine-host (T-12-26, dùng chuỗi guard của lõi): "Thử guard" (R17), không cần session, không ghi event
 function dryRunToolGuard(req: { tool: string; input: unknown; projectId?: string }): Promise<{
   layers: { layer: 'profile' | 'sensitive' | 'read_scope' | `guard:${string}`; decision: 'allow' | 'deny' | 'skipped';
             reason?: string; ms: number }[];
@@ -148,6 +149,15 @@ Cần thêm:
 7. `project.checks`, `project.selfTestChecks` (F08 §6; plan F08 khai báo).
 8. Repo lớn (R3d): dung lượng worktree và cache dùng chung, thời gian tạo worktree gần nhất; dọn worktree, liệt kê và xoá
    branch trên remote (F10 R9). Tên do plan F10 chốt.
+   Dung lượng (T-12-32): query `project.diskUsage({projectId, refresh?})` → `{state: measuring | ready | failed, measuredAt,
+   worktrees: {bytes, files, complete, count} | null, cache: {bytes, files, complete} | null}`. Không làm chậm lúc mở tab:
+   query không chờ đo; engine-host giữ kết quả lần đo gần nhất theo project trong bộ nhớ (mất khi tắt engine), chưa có / quá
+   5 phút / `refresh` thì bắt đầu một lượt đo nền (mỗi project tối đa một lượt) và trả ngay `measuring` kèm số cũ nếu có; UI
+   hiện tab ngay, gọi lại theo chu kỳ khi còn `measuring`, rời tab thì thôi gọi. Lượt đo dùng lại `dirSize` của
+   `adapters/git` (đo worktree khi tạo, T-10-04; đo khi dọn worktree, T-10-13), mở rộng thành bản có trần: tối đa 1 000 000
+   mục và 20 s mỗi lượt, vượt trần hoặc có thư mục không đọc được → `complete: false` (UI ghi "ít nhất"); không theo symlink /
+   junction, gốc đo là symlink thì bỏ. Worktree = `workspace_json` của session thuộc project (như `project.cleanupWorktrees`),
+   cache = `<AIDEV_HOME>/cache/<projectId>/` (F08 R1b). Tắt engine thì huỷ lượt đang chạy.
 9. Dọn dữ liệu (R14b): xem trước theo loại + dọn (F13 R9). Tên do plan F13 chốt.
 10. Danh sách chỉ đọc cho UI: danh sách nhạy cảm built-in (02 §7.3, hiện ở `kernel/guard/sensitive.ts`) và đường dẫn bảo
     vệ mặc định (02 §8): hằng số trong `contracts` hoặc trường của `isolation.status`.
@@ -165,7 +175,7 @@ tính lại ở đây:
 | Snapshot định nghĩa vai trò tuỳ chỉnh | T-12-47 | ~15 |
 | Hàng FIFO theo provider `maxConcurrent`, đếm `waiting` | T-12-24 | ~80 |
 | Budget workflow so với trần đang đặt | T-12-25 | ~15 |
-| `dryRunToolGuard` (dùng lại chuỗi guard, export) | T-12-26 | ~35 |
+| `dryRunToolGuard` (đặt ở `engine-host`, dùng hàm lõi đã export) | T-12-26 | 0 |
 
 Package dịch vụ (ước lượng; trần theo ADR-014, Owner duyệt 2026-12-15): F12 thêm khoảng 180 dòng vào `service-project`
 (T-12-14, T-12-23, `projects.health`; trần 1 600) và khoảng 420 dòng vào `service-config` (T-12-15, T-12-16, T-12-17, phần
@@ -230,10 +240,28 @@ Phase 2 §10; file chung (`index.ts`, `register*.ts`) chỉ thêm dòng export /
   tin cậy lại sang `service-config`.
 - **Q6 (thứ tự UI):** Task U2 ghi phụ thuộc vào task engine (như Phase 1). Có cho U2 bắt đầu trên engine giả ngay khi
   M0 xong (như U1) để chạy song song không? Đề xuất: có, giữ phụ thuộc engine cho bước chuyển draft sang Ready for review.
-- **Q7 (nhãn vai trò):** F12 R6c ghi nhãn VI/JA, 01 §3.3 ghi `label: string`. Đề xuất: `label: {vi, ja}` trong
-  `RoleDefinitionSchema` cho vai trò cấp app; `.aidev/roles.yaml` nhận chuỗi hoặc `{vi, ja}`.
+- **Q7 (nhãn vai trò, đã đóng 24/12):** F12 R6c ghi nhãn VI/JA, 01 §3.3 ghi `label: string`. Chốt: `label: string | {vi?, ja?}` (ít nhất một ô, Owner 24/12: "Chỉ cần một trong hai ô")
+  (`RoleLabelSchema`) cho cả cấp app và `.aidev/roles.yaml`; chuỗi cũ vẫn hợp lệ; hiện qua `roleLabelText` (thiếu `ja` → `vi`).
 - **Q8 (tab Memory, R3b):** Nguồn `wiki` và consolidator thuộc Phase 3 của F15 (R6, ghi vào). Đề xuất: Phase 2 tab Memory
   hiện bật / tắt, mức, chiến lược, holdout, chi phí 30 ngày, cảnh báo `CLAUDE.md` / `AGENTS.md` > 8 KB; hai mục kia ghi
   "có ở Phase 3".
 - **Q9 (R3, biến env cho phép):** R3 thuộc Phase 1 nhưng `project.update` trong contracts chưa có trường biến env cho
   phép. Đề xuất: thêm vào `ProjectSettingsV2` và T-12-14, hiện ở tab Tổng quan (T-12-27).
+
+## Phase 3 — giao diện theo issue #447 (draft, chờ Owner duyệt)
+
+Thứ tự, component dùng chung, test và rủi ro: [plan F16, phần Phase 3](../F16-app-shell/plan.md#phase-3--giao-diện-theo-issue-447-draft-chờ-owner-duyệt). Phần riêng của F12:
+
+- **E1 (T-12-52), AC-12-43 phần đổi tab / đổi màn — giữ bản nháp (R25).** Hiện mỗi nhóm "Lưu" giữ bản nháp trong `useState`, mà tab
+  của Projects (Radix `Tabs`, không `forceMount`) và nhóm của Settings (render có điều kiện) bị unmount khi đổi, nên bản nháp mất.
+  E1 thêm `draftStore` / `useDraft` (`apps/ui/src/shell/drafts.ts`) và chuyển các nhóm sang dùng nó; tab có bản nháp mang dấu
+  "chưa lưu" qua `useDraftsIn`. Bản nháp chỉ ở bộ nhớ cửa sổ. Nếu vượt 400 dòng: E1a (store + Settings), E1b (Projects).
+- **F (T-12-53), AC-12-44, 45; AC-12-40 — Settings › Agent.**
+  - `RoleChainEditor`: "Về mặc định" (`onSave(null)`) đổi thành "Điền lại mặc định": điền `agentDefaults` vào bản nháp, chưa gửi
+    command. Lưu khi chuỗi trùng mặc định → `save(role, null)` như cũ; đã sửa tiếp → lưu như lần sửa thường. Hoàn tác → về chuỗi
+    đã lưu. Dùng `useDraft` của E1 nếu E1 đã vào; chưa thì giữ `useState` hiện có.
+  - Bảng vai trò hiện trạng thái mọi dòng bằng `rowStatus`; `read_scope` dùng màu cảnh báo, trạng thái không dùng được khác dùng
+    màu lỗi. `ProviderList`: provider đã đăng nhập mà `rowStatus` ra `read_scope` → thêm dòng lý do và chỗ bật theo project.
+  - Sửa test AC-12-40 ở `apps/ui/test/f12-settings-agent.test.tsx` theo hành vi mới. Test của contracts và `service-settings`
+    cho AC-12-40 (patch `null`) không đổi.
+- Không đổi contracts hay `service-settings`.

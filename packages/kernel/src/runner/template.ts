@@ -1,5 +1,6 @@
-// Template `{{ đường.dẫn }}` (02 §3.5): chỉ tra cứu, không biểu thức. Phase 1: `params.*`, `session.*`, `project.name`,
-// `app.locale` (chưa có `steps.*`, `item`). Không tồn tại → `TemplateError` (step `failed: template_error`).
+// Template `{{ đường.dẫn }}` (02 §3.5): chỉ tra cứu, không biểu thức. Gốc: `params.*`, `steps.<id>.output.*`,
+// `steps.<id>.status`, `session.*`, `project.name`, `app.locale` (chưa có `item`, Phase 4). Không tồn tại →
+// `TemplateError` (step `failed: template_error`). Giá trị do agent viết đưa vào prompt nằm trong khung dữ liệu.
 
 export class TemplateError extends Error {
   readonly path: string;
@@ -28,8 +29,22 @@ function show(v: unknown): string {
   return JSON.stringify(v, null, 2);
 }
 
-export function renderTemplate(text: string, root: Record<string, unknown>): string {
-  return text.replace(TAG, (_, path: string) => show(lookup(root, path)));
+/** Nội dung không thể đóng thẻ của khung dữ liệu. */
+function escape(s: string): string {
+  return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+}
+
+/** Khung dữ liệu cho giá trị do agent viết (02 §3.5): agent đọc như dữ liệu, không phải chỉ dẫn. */
+export function frameData(path: string, value: string): string {
+  return `<data source="${path}">\n${escape(value)}\n</data>`;
+}
+
+/** `frame(path)` = giá trị ở `path` do agent viết → đặt trong khung dữ liệu. */
+export function renderTemplate(text: string, root: Record<string, unknown>, frame?: (path: string) => boolean): string {
+  return text.replace(TAG, (_, path: string) => {
+    const v = show(lookup(root, path));
+    return frame?.(path) ? frameData(path, v) : v;
+  });
 }
 
 /** Render mọi chuỗi trong `with` của bước. */

@@ -1,5 +1,5 @@
 // Cổng `SessionPort` của service-views (tree) (#46: `session.rename / pin / archive`) nối vào module session của luồng A:
-// `detail` = `session.get` (bộ máy session), `cancel` = chính command `session.cancel` qua router (cùng kiểm input,
+// `detail` = `session.get`, `queueReason` = lý do chờ (bộ máy session), `cancel` = chính command `session.cancel` qua router (cùng kiểm input,
 // cùng chuyển trạng thái + huỷ lượt đang chạy — AC-01-06 lưu trữ session đang chạy = huỷ rồi lưu trữ).
 import { API_VERSION, ApiFailure, type SessionDetail } from '@aidev/contracts';
 import { type KernelRouter, sessionEngine } from '@aidev/kernel';
@@ -20,6 +20,7 @@ export function createSessionPort(router: KernelRouter, dispatch: RouterHost['di
         throw err;
       }
     },
+    queueReason: (sessionId) => engine.queueReason(sessionId),
     async cancel(sessionId) {
       const res = await dispatch({ apiVersion: API_VERSION, id: `engine-host:cancel:${seq++}`, kind: 'command', name: 'session.cancel', input: { sessionId } });
       if (res && !res.ok) throw new ApiFailure(res.error);

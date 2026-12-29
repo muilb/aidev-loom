@@ -1,0 +1,43 @@
+// `ctx.git` của lõi (T-10-09, F10 R4–R7) nối `adapters/git`: mỗi lời gọi dựng workspace git ghim vào `gitDir` của
+// worktree (lấy lúc engine tạo, `workspace_json`), dùng chung `RepoMutex` của engine (INV-19) và `gh` đã resolve. Không
+// tin file `.git` trong cây (agent sửa được): commit, `merge-tree`, push đều đọc đúng repo của session.
+import path from 'node:path';
+import { type GhClient, type GitClient, type RepoMutex, createGitWorkspace, hasOrigin, pinGit } from '@aidev/adapter-git';
+import type { PinnedWorktree, SessionGitPort } from '@aidev/kernel';
+
+export interface SessionGitDeps {
+  git: GitClient;
+  /** Mutex dùng chung của engine (cùng mutex với workspace tạo worktree). */
+  mutex: RepoMutex;
+  gh?: GhClient | null | undefined;
+  appVersion?: string | undefined;
+}
+
+export function sessionGitPort(d: SessionGitDeps): SessionGitPort {
+  // `<common>/worktrees/<tên>` → `<common>` (gitdir của worktree liên kết do engine tạo).
+  const pinned = (r: PinnedWorktree): GitClient => pinGit(d.git, r.path, r.gitDir, path.dirname(path.dirname(r.gitDir)));
+  const ws = (r: PinnedWorktree) => createGitWorkspace({ git: pinned(r), mutex: d.mutex, ...(d.gh ? { gh: d.gh } : {}) });
+  const config = async (r: PinnedWorktree, key: string): Promise<string> => {
+    const res = await pinned(r).run(r.path, ['config', '--get', key], { okCodes: [0, 1] });
+    return res.exitCode === 0 ? res.stdout.trim() : '';
+  };
+  return {
+    appVersion: d.appVersion,
+    async identity(r) {
+      const [name, email] = [await config(r, 'user.name'), await config(r, 'user.email')];
+      return name !== '' && email !== '' ? { name, email } : null;
+    },
+    commit: ({ path: worktree, gitDir, message, identity, trailers, baseSha, signal }) =>
+      ws({ path: worktree, gitDir }).commit({ worktree, gitDir, message, identity, trailers, baseSha, signal }),
+    baseStatus: ({ path: worktree, gitDir, baseRef, baseSha, sha, signal }) =>
+      ws({ path: worktree, gitDir }).baseStatus({ worktree, baseRef, baseSha, sha, signal }),
+    async push({ path: worktree, gitDir, branch, user, checkedSha, lfs, signal }) {
+      // Không có remote → không push, PR `local` (R6).
+      if (!(await hasOrigin(pinned({ path: worktree, gitDir }), worktree))) return false;
+      await ws({ path: worktree, gitDir }).pushChecked({ worktree, remote: 'origin', checkedSha, branch, lfs, user, signal });
+      return true;
+    },
+    createPr: ({ path: worktree, gitDir, branch, user, baseBranch, title, body, signal }) =>
+      ws({ path: worktree, gitDir }).createPr({ worktree, branch, user, baseBranch, title, body, signal }),
+  };
+}

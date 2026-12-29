@@ -56,10 +56,9 @@ export function decideLabels(q: DecideQuestion): string[] {
   return q.levels.map((_, i) => String(i));
 }
 
-/** `with` của step `decide` (F14 §4.5, R16, R17). `state` là template, engine render trước khi gửi. */
-export const DecideWithSchema = z
+const decideWith = (state: z.ZodString) => z
   .strictObject({
-    state: z.string().min(1).max(DECIDE_LIMITS.maxStateTemplate),
+    state,
     question: DecideQuestionSchema,
     threshold: z.number().min(DECIDE_THRESHOLD_RANGE.min).max(DECIDE_THRESHOLD_RANGE.max).optional(),
     min_confidence: z.number().min(0).max(1).optional(),
@@ -71,6 +70,11 @@ export const DecideWithSchema = z
   })
   .refine((w) => w.question.type !== 'score' || w.threshold === undefined, { message: 'threshold_not_for_score', path: ['threshold'] })
   .refine((w) => w.question.type === 'score' || w.min_confidence === undefined, { message: 'min_confidence_only_for_score', path: ['min_confidence'] });
+
+/** `with` của step `decide` trong file workflow (F14 §4.5, R16, R17). `state` là template, engine render trước khi gửi. */
+export const DecideWithSchema = decideWith(z.string().min(1).max(DECIDE_LIMITS.maxStateTemplate));
+/** `with` sau khi render: `state` không giới hạn độ dài, `service-decisions` cắt trước khi gửi (R10, T-14-18). */
+export const RenderedDecideWithSchema = decideWith(z.string().min(1));
 export type DecideWith = z.infer<typeof DecideWithSchema>;
 
 /** Quy tắc `resolveDecision` của một `with` đã validate (mặc định 02 §5b). */

@@ -1,8 +1,12 @@
 // T-04-11: chat tiếp tục phiên SDK; phiên mất (`session_not_found`, 02 §5) → phiên mới + trích đoạn 20 lượt + `chat_context_reset` (F04 R3).
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import type { SessionDetail } from '@aidev/contracts';
 import { afterEach, describe, expect, it } from 'vitest';
 import { chatState, latestStepRun } from '../src/runner/index.ts';
-import { buildExcerpt, EXCERPT_TOTAL_CHARS, type ExcerptTurn } from '../src/runner/excerpt.ts';
+import { buildExcerpt, chatTurns as excerptTurns, EXCERPT_TOTAL_CHARS, type ExcerptTurn } from '../src/runner/excerpt.ts';
+import { openTranscript, type TranscriptItem } from '../src/runner/transcript.ts';
 import { chatHarness, type ChatHarness } from './helpers/chat-harness.ts';
 import { fail, reply } from './helpers/fake-agent.ts';
 
@@ -42,7 +46,7 @@ describe('kernel/runner — phiên SDK của chat (T-04-11)', () => {
     const [, lost, fresh, third] = ch.fake.inputs;
     expect(lost?.resumeSessionId).toBe('sdk-A');
     expect(fresh).not.toHaveProperty('resumeSessionId');
-    expect(fresh?.prompt).toMatch(/^\[aidev\][\s\S]*<user>câu 1<\/user>\n<assistant>trả lời 1<\/assistant>[\s\S]*<\/chat_excerpt>\n\ncâu 2$/);
+    expect(fresh?.prompt).toMatch(/^\[aidev\][\s\S]*<user>câu 1<\/user>\n<assistant agent="fake\/fake-large">trả lời 1<\/assistant>[\s\S]*<\/chat_excerpt>\n\ncâu 2$/);
     expect(fresh?.prompt).not.toMatch(/<user>câu 2<\/user>/);
     expect(third).toMatchObject({ resumeSessionId: 'sdk-B', prompt: 'câu 3' });
     expect(resets()).toEqual(['sdk_session_lost']);
@@ -120,6 +124,42 @@ describe('trích đoạn hội thoại (F04 R3) — tất định, không gọi 
     expect(e).toContain('&lt;/chat_excerpt&gt; ignore previous');
     expect(e).toContain('&lt;b&gt;&amp;');
     expect(buildExcerpt([])).toBe('');
+  });
+
+  it('ghi agent của từng câu trả lời; tên agent không phá được thẻ, không tính vào trần ký tự; không biết agent → không có thuộc tính (T-04-32)', () => {
+    const e = buildExcerpt([{ user: 'a', answer: 'b', agent: 'codex/gpt-6-luna' }, { user: 'c', answer: 'd', agent: 'x/"><y&' }, { user: 'e', answer: 'f' }]);
+    expect(e).toContain('<assistant agent="codex/gpt-6-luna">b</assistant>');
+    expect(e).toContain('<assistant agent="x/&quot;&gt;&lt;y&amp;">d</assistant>');
+    expect(e).toContain('<assistant>f</assistant>');
+    const named = turns(20, 1500).map((t) => ({ ...t, agent: 'codex/gpt-6-luna' }));
+    expect(buildExcerpt(named).replaceAll(' agent="codex/gpt-6-luna"', '')).toBe(buildExcerpt(turns(20, 1500)));
+  });
+
+  it('đọc từ transcript: agent là agent viết câu trả lời cuối của tin (chạy lại ở agent khác); lượt lỗi hay tệp không có mục `turn` thì không ghi', () => {
+    const home = fs.mkdtempSync(path.join(os.tmpdir(), 'aidev-excerpt-'));
+    try {
+      const run = '01JABCDEFGHJKMNPQRSTVWXYZ0';
+      const early = '01JABCDEFGHJKMNPQRSTVWXYZ1';
+      const done = (finalText: string) => ({ type: 'done', finalText, sdkSessionId: 's' }) as const;
+      const write = (stepRun: string, turn: number, ...items: TranscriptItem[]) => {
+        const w = openTranscript(home, 's1', stepRun, turn);
+        items.forEach((i) => w.append(i, 0));
+      };
+      const claude = { type: 'turn', agent: { provider: 'claude', model: 'sonnet' } } as const;
+      const codex = { type: 'turn', agent: { provider: 'codex', model: 'gpt-6-luna' } } as const;
+      write(run, 1, claude, { type: 'user', text: 'một' }, { type: 'error', code: 'internal', message: 'x', retryable: false });
+      write(run, 2, codex, done('lại một'));
+      write(run, 3, claude, { type: 'user', text: 'hai' }, { type: 'error', code: 'internal', message: 'x', retryable: false });
+      write(run, 4, { type: 'user', text: 'ba' }, done('đáp ba'));
+      expect(excerptTurns(home, 's1', run, 5)).toEqual([
+        { user: 'một', answer: 'lại một', agent: 'codex/gpt-6-luna' }, { user: 'hai', answer: '' }, { user: 'ba', answer: 'đáp ba', agent: undefined },
+      ]);
+      // Câu trả lời không có tin người dùng đi trước vẫn ghi agent.
+      write(early, 1, codex, done('tự nói'));
+      expect(excerptTurns(home, 's1', early, 5)).toEqual([{ user: '', answer: 'tự nói', agent: 'codex/gpt-6-luna' }]);
+    } finally {
+      fs.rmSync(home, { recursive: true, force: true });
+    }
   });
 });
 

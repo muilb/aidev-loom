@@ -1,8 +1,9 @@
-// Điều hướng giữa cửa sổ phụ và cửa sổ chính (F16 R7/R8/R12, T-16-11) qua bridge preload `window.aidev.window`
+// Điều hướng giữa các cửa sổ (F16 R7/R8/R12, T-16-11; cửa sổ project §4.9, T-16-41) qua bridge preload `window.aidev.window`
 // (#67: `focusMain(target?)`, `onNavigate(cb)`). Không có bridge (vite dev, engine giả) → `null`, khung giữ hành vi cũ.
 import { useEffect, useRef } from 'react';
 import type { AidevBridge, NavigateTarget } from '../engine/transport.ts';
 import { isScreenId, type ScreenId } from '../screens/ids.ts';
+import type { ScreenTarget, ShellApi } from './context.tsx';
 
 export type WindowNavBridge = Pick<AidevBridge['window'], 'focusMain' | 'onNavigate'>;
 
@@ -15,20 +16,47 @@ export function windowNavBridge(): WindowNavBridge | null {
   return w && typeof w.focusMain === 'function' && typeof w.onNavigate === 'function' ? (w as WindowNavBridge) : null;
 }
 
-/** Đích gửi sang cửa sổ chính; `location` sai dạng → chỉ mở màn. */
-export function navigateTarget(screen: ScreenId, location?: string | null): NavigateTarget {
-  return location && LOCATION_RE.test(location) ? { screen, location } : { screen };
+/** "Mở project trong cửa sổ mới" (R23): chỉ ở cửa sổ chính và khi desktop hỗ trợ; `undefined` → nơi gọi ẩn mục. */
+export function openProjectWindowFn({ windowKind }: Pick<ShellApi, 'windowKind'>): ((projectId: string) => void) | undefined {
+  const w = (globalThis as { aidev?: { window?: Partial<AidevBridge['window']> } }).aidev?.window;
+  return windowKind === 'main' && typeof w?.openProject === 'function' ? (id) => w.openProject?.(id) : undefined;
 }
 
-/** Cửa sổ chính: nhận điều hướng từ cửa sổ phụ (qua main) → `navigate(screen, location)`. */
-export function useMainWindowNavigation(navigate: (screen: ScreenId, objectId?: string | null) => void): void {
-  const nav = useRef(navigate);
-  nav.current = navigate;
+const valid = (v: string | null | undefined): v is string => typeof v === 'string' && LOCATION_RE.test(v);
+
+/**
+ * Đích gửi sang cửa sổ khác; `location` sai dạng → chỉ mở màn. Đích thẻ / project sai dạng, đích `event` (main chưa nhận)
+ * thì bỏ riêng phần đó (main từ chối cả lệnh nếu có phần sai). `projectId`: project có cửa sổ riêng đang mở thì main dùng cửa sổ đó (R26).
+ */
+export function navigateTarget(
+  screen: ScreenId, location?: string | null, target?: ScreenTarget, projectId?: string | null,
+): NavigateTarget {
+  const out: NavigateTarget = { screen };
+  if (valid(location)) {
+    out.location = location;
+    if (target && target.kind !== 'event' && valid(target.id)) out.target = { kind: target.kind, id: target.id };
+  }
+  if (valid(projectId)) out.projectId = projectId;
+  return out;
+}
+
+/** Điều hướng cửa sổ nhận được: màn đã kiểm là màn có thật. */
+export interface MainWindowNavigation {
+  screen: ScreenId;
+  location?: string;
+  target?: ScreenTarget;
+  projectId?: string;
+}
+
+/** Cửa sổ chính, cửa sổ project: nhận điều hướng từ cửa sổ khác hoặc thông báo OS (qua main) → `open`; màn lạ bị bỏ qua. */
+export function useMainWindowNavigation(open: (nav: MainWindowNavigation) => void): void {
+  const ref = useRef(open);
+  ref.current = open;
   useEffect(() => {
     const bridge = windowNavBridge();
     if (!bridge) return undefined;
-    return bridge.onNavigate(({ screen, location }) => {
-      if (isScreenId(screen)) nav.current(screen, location);
+    return bridge.onNavigate(({ screen, ...rest }) => {
+      if (isScreenId(screen)) ref.current({ screen, ...rest });
     });
   }, []);
 }

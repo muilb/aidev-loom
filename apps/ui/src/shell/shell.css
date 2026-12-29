@@ -12,6 +12,8 @@
   min-height: 480px;
   overflow: hidden;
   position: relative;
+  /* z-index trong khung (sidebar dạng lớp phủ) không vượt ra ngoài: hộp thoại và menu gắn ở <body> luôn nằm trên. */
+  isolation: isolate;
 }
 
 /* Cửa sổ phụ (R12): chỉ khung chính + thanh trạng thái. */
@@ -80,6 +82,24 @@
 
 .shell-iconbar-button:focus-visible {
   outline-offset: -2px;
+}
+
+/* Badge số Cần bạn (F16 R6): góc trên phải icon; số đọc qua aria-label của nút, không chỉ màu. */
+.shell-iconbar-badge {
+  position: absolute;
+  top: 2px;
+  inset-inline-end: 6px;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  border-radius: 8px;
+  background: var(--warning);
+  color: var(--bg);
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 16px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
 }
 
 .shell-iconbar-label {
@@ -208,6 +228,13 @@
   color: var(--border);
 }
 
+/* Các provider là một nhóm: "claude ok · codex chưa đăng nhập" (R7). */
+.statusbar-provider + .statusbar-provider::before {
+  content: '·';
+  padding: 0;
+  color: inherit;
+}
+
 .statusbar-item {
   display: flex;
   align-items: center;
@@ -273,6 +300,40 @@
 
 .shell-banner-error .shell-banner-mark {
   color: var(--danger);
+}
+
+/* Banner nhiều nhóm (R20): mỗi nhóm một dòng chữ + nút, dưới là session chạy tiếp bị lỗi. */
+.shell-banner-groups {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+  gap: var(--space-2);
+}
+
+.shell-banner-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.shell-banner-failures {
+  margin: var(--space-1) 0 0;
+  padding: 0;
+  list-style: none;
+  color: var(--danger);
+  overflow-wrap: anywhere;
+}
+
+.shell-banner-link {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  text-decoration: underline;
+  cursor: pointer;
 }
 
 .shell-banner-text {
@@ -377,4 +438,29 @@
 .shell-banner-action:disabled {
   cursor: not-allowed;
   opacity: 0.6;
+}
+
+/* Project riêng của màn (R5): ô đổi project, trang chưa có project. */
+.screen-project {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.screen-project select {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.screen-no-project {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-2);
+}
+
+.screen-no-project p {
+  margin: 0;
+  color: var(--fg-muted);
 }

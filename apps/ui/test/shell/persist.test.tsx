@@ -161,13 +161,16 @@ describe('persist: ánh xạ khung ↔ ui.*', () => {
       sessions: { view: 'session', openSessionId: S1 },
       projects: { projectId: null, tab: 'agent' },
       settings: { category: 'jev' },
+      workflows: { projectId: null, workflow: null },
+      memory: { projectId: null },
+      audit: { projectId: null },
     });
     const back = stateFromSettings({ ...DEFAULTS.ui, ...patch });
     expect(back.active).toBe('needsYou');
     expect(back.selectedProjectId).toBe(P1);
     expect(back.locations).toMatchObject({ sessions: S1, settings: 'jev' });
     expect(back.sidebar.projects).toEqual({ width: 280, hidden: true });
-    expect(back.extras).toEqual({ sessions: { view: 'session' }, projects: { tab: 'agent' } });
+    expect(back.extras).toEqual({ sessions: { view: 'session' }, projects: { tab: 'agent' }, workflows: { projectId: null, workflow: null }, memory: { projectId: null }, audit: { projectId: null } });
   });
 
   it('sessions.view khớp session đang mở; chats giữ nguyên; setExtra không đổi gì thì giữ state', () => {

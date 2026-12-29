@@ -2,6 +2,7 @@
 // MỌI chuỗi đã qua bộ che secret trước khi ghi đĩa (INV-12). Transcript không nằm trong `events`.
 import fs from 'node:fs';
 import path from 'node:path';
+import zlib from 'node:zlib';
 import { redactSecrets, type TranscriptEntry } from '@aidev/contracts';
 
 export type TranscriptItem = TranscriptEntry['item'];
@@ -59,9 +60,16 @@ export function entryId(stepRunId: string, turn: number, line: number): string {
   return `${stepRunId}-${String(turn).padStart(5, '0')}-${String(line).padStart(6, '0')}`;
 }
 
+/** Nội dung một tệp lượt; tệp `.jsonl.gz` (nén khi dọn dữ liệu, F13 R9) được giải nén (tệp nén cụt: lấy phần đọc được). */
+export function readTurnText(file: string): string {
+  const buf = fs.readFileSync(file);
+  if (!file.endsWith('.gz')) return buf.toString('utf8');
+  return zlib.gunzipSync(buf, { finishFlush: zlib.constants.Z_SYNC_FLUSH }).toString('utf8');
+}
+
 function readLines(file: string): Line[] {
   const out: Line[] = [];
-  for (const raw of fs.readFileSync(file, 'utf8').split('\n')) {
+  for (const raw of readTurnText(file).split('\n')) {
     if (raw.trim() === '') continue;
     try {
       out.push(JSON.parse(raw) as Line);
@@ -78,16 +86,20 @@ export interface TurnFile {
   file: string;
 }
 
-/** Mọi tệp lượt của session, theo thứ tự (step run id là ULID tăng dần; lượt tăng dần). */
+/**
+ * Mọi tệp lượt của session, theo thứ tự (step run id là ULID tăng dần; lượt tăng dần). Gồm cả `.jsonl.gz`;
+ * một lượt có cả hai tệp (đang nén dở) → lấy tệp `.jsonl`.
+ */
 export function listTurnFiles(home: string, sessionId: string): TurnFile[] {
   const dir = transcriptDir(home, sessionId);
   if (!fs.existsSync(dir)) return [];
-  const out: TurnFile[] = [];
+  const byTurn = new Map<string, TurnFile>();
   for (const name of fs.readdirSync(dir)) {
-    const m = /^([0-9A-HJKMNP-TV-Z]{26})-(\d+)\.jsonl$/.exec(name);
-    if (m?.[1] && m[2]) out.push({ stepRunId: m[1], turn: Number(m[2]), file: path.join(dir, name) });
+    const m = /^([0-9A-HJKMNP-TV-Z]{26})-(\d+)\.jsonl(\.gz)?$/.exec(name);
+    const key = `${m?.[1]}-${m?.[2]}`;
+    if (m?.[1] && m[2] && (!m[3] || !byTurn.has(key))) byTurn.set(key, { stepRunId: m[1], turn: Number(m[2]), file: path.join(dir, name) });
   }
-  return out.sort((a, b) => (a.stepRunId === b.stepRunId ? a.turn - b.turn : a.stepRunId < b.stepRunId ? -1 : 1));
+  return [...byTurn.values()].sort((a, b) => (a.stepRunId === b.stepRunId ? a.turn - b.turn : a.stepRunId < b.stepRunId ? -1 : 1));
 }
 
 export function readTurn(f: TurnFile): TranscriptEntry[] {

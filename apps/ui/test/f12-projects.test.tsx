@@ -105,6 +105,8 @@ describe('Projects (T-12-06)', () => {
     expect(await screen.findByText(/Lệnh trong .aidev\/ vừa đổi/)).toBeTruthy();
     expect(env.store.list().find((p) => p.id === id)?.trust.state).toBe('untrusted');
     expect(await screen.findByText('pnpm test:ci')).toBeTruthy();
+    // T-12-27: bản vừa thay → phải đánh dấu đã đọc cho đúng bản mới.
+    await env.user.click(await screen.findByRole('checkbox', { name: 'Tôi đã đọc hết các lệnh trên' }));
     await env.user.click(screen.getByRole('button', { name: 'Tin cậy project này' }));
     await waitFor(() => expect(env.store.list().find((p) => p.id === id)?.trust.state).toBe('trusted'));
     const trusts = env.engine.calls.filter((c) => c.name === 'project.trust').map((c) => c.input);
@@ -121,7 +123,8 @@ describe('Projects (T-12-06)', () => {
     const env = await setup({}, projects);
     await env.user.click(await screen.findByRole('button', { name: 'api: Cần tin cậy lại — mở để xử lý' }));
     expect(await screen.findByText('Cần tin cậy lại (lệnh đã đổi)')).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'Xem và tin cậy' })).toBeTruthy();
+    // T-12-27: màn tin cậy lại mở sẵn.
+    expect(await screen.findByRole('button', { name: 'Tin cậy project này' })).toBeTruthy();
   });
 
   it('README Q7: chọn thư mục qua bridge desktop; huỷ hộp thoại → không gọi project.register', async () => {
@@ -154,13 +157,17 @@ describe('Projects (T-12-06)', () => {
     expect(screen.getByText('claude / claude-opus-5-5')).toBeTruthy();
   });
 
-  it('NFR-09: đổi tab bằng phím mũi tên; tab Phase 2 hiện "có ở phase sau"', async () => {
+  it('NFR-09: đổi tab bằng phím mũi tên; mọi tab đều là tab thật', async () => {
     const env = await setup();
     await screen.findByRole('heading', { name: 'web-shop' });
     screen.getByRole('tab', { name: 'Tổng quan' }).focus();
     await env.user.keyboard('{ArrowRight}');
     expect(screen.getByRole('tab', { name: 'Checks' }).getAttribute('aria-selected')).toBe('true');
-    expect(screen.getByText('Tính năng này có ở phase sau.')).toBeTruthy();
+    // Checks (T-12-31), Workflows (T-12-48), Memory (T-12-33) đều là tab thật: không còn chuỗi giữ chỗ.
+    await env.user.keyboard('{ArrowRight}{ArrowRight}');
+    expect(screen.getByRole('tab', { name: 'Memory' }).getAttribute('aria-selected')).toBe('true');
+    expect(screen.getByRole('button', { name: 'Mở màn Memory' })).toBeTruthy();
+    expect(screen.queryByText('Tính năng này có ở phase sau.')).toBeNull();
   });
 
   it('F12 R3, R4: đổi tên + branch base; gỡ project có xác nhận', async () => {

@@ -186,4 +186,11 @@ describe('T-12-46 danh sách chỉ đọc (F12 R15)', () => {
     expect(IsolationStatusSchema.safeParse(old).success).toBe(false);
     expect(IsolationStatusSchema.safeParse({ ...status, protectedPaths: [''] }).success).toBe(false);
   });
+
+  it('T-08-20: isolation.status nhận treeKill (tuỳ chọn), chỉ hai cách của ADR-006', () => {
+    const status = { level: 'A', supported: ['A'], sensitive: [], protectedPaths: [] };
+    expect(IsolationStatusSchema.parse(status)).not.toHaveProperty('treeKill');
+    for (const treeKill of ['job-object', 'taskkill']) expect(IsolationStatusSchema.parse({ ...status, treeKill })).toMatchObject({ treeKill });
+    expect(IsolationStatusSchema.safeParse({ ...status, treeKill: 'kill' }).success).toBe(false);
+  });
 });

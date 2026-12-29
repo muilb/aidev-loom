@@ -1,0 +1,90 @@
+// @aidev/service-memory — memory dự án (F15): nguồn `team` / `episodes` / `personal`, lint, cấu hình, snapshot, đo lần agent đọc,
+// mọi handler `memory.*`; cài đặt interface của ADR-011 (khai ở `contracts`). Index, chiến lược, `Packer`, `select` ở gói truy xuất.
+// Khung do T-15-02 tạo (ADR-013 §2, §4: trần `size-check` theo ADR-016, mức rủi ro 2). Phụ thuộc theo Q1-F15-1 và
+// ADR-018: `@aidev/contracts`, `@aidev/kernel` (API công khai), `@aidev/service-memory-retrieval`, npm `yaml` (`services-dag`).
+import { type ApiParsedInput, resolveMemoryConfig } from '@aidev/contracts';
+import type { KernelRouter } from '@aidev/kernel';
+import { createMemoryIndexes, createVerifyMarker, fail, type MemoryIndexDb, type RepoFiles, tryRetrieve, type VerifyGit } from '@aidev/service-memory-retrieval';
+import { type BrowseDeps, getMemory, listMemory } from './browse.ts';
+import { configHandler, type CoreFileSizes } from './config-query.ts';
+import { createEpisodeSource } from './episodes.ts';
+import { atConfig, type ConfigCommit, lintHandler, notConfigured } from './lint-query.ts';
+import { createPersonalSource } from './personal.ts';
+import { MEMORY_CONFIG_FILE, type MemorySnapshotDeps, parseMemoryConfigFile } from './snapshot.ts';
+import { createTeamSource, type MemoryTreeReader, type TeamSource } from './team-source.ts';
+import { createUsageReader, type ProjectMemoryTotals, type UsageReader } from './usage-query.ts';
+
+export { FRONTMATTER_LIMITS, MEMORY_DIR, type TeamEntry } from './entry.ts';
+export { createEpisodeSource, EPISODE_LIMITS, type MemoryDb } from './episodes.ts';
+export { lintMemory, lintStore, type MemoryLintReport } from './lint.ts';
+export type { ConfigCommit } from './lint-query.ts';
+export type { CoreFileSizes } from './config-query.ts';
+export { createPersonalSource, PERSONAL_MAX } from './personal.ts';
+export { createReadMeter, type ReadMeterDeps, type WorktreeMemoryFile } from './reads.ts';
+export { MEMORY_CONFIG_FILE, MEMORY_CONFIG_MAX_BYTES, type MemoryProjectRef, type MemorySnapshotDeps, memorySnapshotSlots, type MemorySnapshotVersions, parseMemoryConfigFile } from './snapshot.ts';
+export { createTeamSource, MEMORY_STORE_LIMITS, type MemoryTree, type MemoryTreeReader, NO_STORE_VERSION, type TeamMemory, type TeamSource } from './team-source.ts';
+
+/**
+ * Cổng engine-host nối cho `service-memory`; task sau thêm trường tuỳ chọn.
+ */
+export interface MemoryDeps {
+  /** Lỗi không làm hỏng request (ví dụ mục memory sai định dạng, F15 R18): engine-host ghi log. */
+  readonly onError?: (err: unknown) => void;
+  /** Đọc `.aidev/memory/` ở một commit (T-15-03) cho `createTeamSource`; vắng = engine chưa nối git. */
+  readonly tree?: MemoryTreeReader;
+  /** DB của engine: `createEpisodeSource`, `createPersonalSource` (T-15-04), index và `memory_usage` (T-15-16). */
+  readonly db?: MemoryIndexDb;
+  /** Mọi đường dẫn ở một commit, cho lint `paths` (T-15-13) và nhãn "cần xác minh" (T-15-07). */
+  readonly files?: RepoFiles;
+  /** Commit cấu hình hiện tại của project (T-15-13). */
+  readonly commit?: ConfigCommit;
+  /** `.aidev/memory.yaml` ở một commit, cho `memory.tryRetrieve` (T-15-16). */
+  readonly configFile?: MemorySnapshotDeps['configFile'];
+  /** Git cho nhãn "cần xác minh" (T-15-07); vắng = không gắn nhãn. */
+  readonly verify?: VerifyGit;
+  /** Chi phí memory của project (R47, T-15-12) cho `memory.usage`; vắng = query trả `not_configured`. */
+  readonly totals?: ProjectMemoryTotals;
+  /** Kích thước `CLAUDE.md` / `AGENTS.md` ở commit cấu hình, cho `memory.config` (T-12-33); vắng = query trả `not_configured`. */
+  readonly coreFiles?: CoreFileSizes;
+  readonly now?: () => number;
+}
+
+/** Phần cần cả git lẫn DB; dựng ở lần hỏi đầu tiên, không phải lúc mở engine. */
+function createQueries(deps: MemoryDeps, team: TeamSource | undefined, usage: () => UsageReader) {
+  const { db, files, commit, configFile, onError } = deps;
+  if (!db || !team || !files || !commit || !configFile) throw notConfigured();
+  const sources = { team, episodes: createEpisodeSource({ db }), personal: createPersonalSource({ db }) };
+  const verify = deps.verify ? createVerifyMarker({ files, git: deps.verify, onError }) : undefined;
+  const browse: BrowseDeps = { sources, files, verify, usage: usage() };
+  const indexes = createMemoryIndexes({ db, onError });
+  return {
+    list: (input: ApiParsedInput<'memory.list'>) => atConfig(commit, input.projectId, onError, (at) => listMemory(browse, at, input)),
+    get: (input: ApiParsedInput<'memory.get'>) => atConfig(commit, input.projectId, onError, (at) => getMemory(browse, at, input.id)),
+    tryRetrieve: (input: ApiParsedInput<'memory.tryRetrieve'>) => atConfig(commit, input.projectId, onError, async (at) => {
+      const { file, issue } = parseMemoryConfigFile(await configFile(at.root, at.configSha));
+      if (issue !== undefined) onError?.(new Error(`${MEMORY_CONFIG_FILE} ở ${at.configSha.slice(0, 12)} bị bỏ qua (${issue}), dùng cấu hình mặc định`));
+      return tryRetrieve({ sources, indexes, verify }, at, resolveMemoryConfig(file, at.settings), input);
+    }),
+  };
+}
+
+const once = <T>(make: () => T): (() => T) => {
+  let made: { value: T } | undefined;
+  return () => (made ??= { value: make() }).value;
+};
+
+/** Đăng ký handler của `service-memory` lên router. `memory.metrics`, `memory.eval.run` do task F15 sau thêm. */
+export function registerMemoryHandlers(router: KernelRouter, deps: MemoryDeps = {}): void {
+  const team = deps.tree ? createTeamSource({ reader: deps.tree, onError: deps.onError }) : undefined;
+  const usage = once(() => {
+    if (!deps.db) throw fail('unsupported', 'not_configured', 'Engine chưa nối DB cho memory');
+    return createUsageReader(deps.db, deps.now ?? Date.now, deps.totals);
+  });
+  const queries = once(() => createQueries(deps, team, usage));
+  router.handle('memory.lint', lintHandler({ team, files: deps.files, commit: deps.commit, onError: deps.onError }));
+  router.handle('memory.list', async (input) => queries().list(input));
+  router.handle('memory.get', async (input) => queries().get(input));
+  router.handle('memory.usage', async (input) => usage().report(input));
+  router.handle('memory.tryRetrieve', async (input) => queries().tryRetrieve(input));
+  router.handle('memory.config', configHandler({ commit: deps.commit, configFile: deps.configFile, coreFiles: deps.coreFiles, onError: deps.onError }));
+}

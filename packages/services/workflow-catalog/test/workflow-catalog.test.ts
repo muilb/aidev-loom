@@ -3,14 +3,16 @@ import { createProviderRegistry } from '@aidev/kernel';
 import { defaultSettings, registerSettingsHandlers } from '@aidev/service-settings';
 import { claudeLike, kernelEnv, type KernelEnv } from '@aidev/kernel/testing';
 import {
-  canonicalJson, loadCatalog, registerWorkflowCatalogHandlers, resolveWorkflowAgents, stepChain, workflowBudget, workflowHash,
+  canonicalJson, loadCatalog, registerWorkflowCatalogHandlers, resolveWorkflowAgents, stepChain, workflowBudget, workflowHash, workflowRoleIssues,
   type WorkflowFile,
 } from '../src/index.ts';
+import { DECIDE_LIMITS, type Workflow } from '@aidev/contracts';
+import { registerRolesHandlers } from '@aidev/service-agents';
 
 // Dữ liệu giả (workflows/chat.yaml là của luồng A, T-04-10).
 const CHAT = {
   schema: 'aidev/workflow@1', id: 'chat', title: 'Chat', input: { request: 'required' },
-  steps: [{ id: 'chat', uses: 'agent', loop: 'input', with: { role: 'assistant', profile: 'chat', prompt: '{{request}}' } }],
+  steps: [{ id: 'chat', uses: 'agent', loop: 'input', with: { role: 'assistant', profile: 'chat', prompt: '{{session.request}}' } }],
 };
 const FIX = {
   schema: 'aidev/workflow@1', id: 'fix', title: 'Sửa lỗi', description: 'Sửa và review',
@@ -50,8 +52,28 @@ describe('service-workflow-catalog — nạp built-in (02 §3.9)', () => {
       ],
       (f) => bad.push(f),
     );
-    expect([...cat.keys()]).toEqual(['chat']);
-    expect(bad).toEqual(['b.yaml', 'c.yaml', 'd.yaml', 'e.yaml', 'f.yaml']);
+    // Vai trò tuỳ chỉnh (`tester`) qua lúc nạp: đã khai báo hay chưa chỉ biết khi có cài đặt (T-12-20, `workflowRoleIssues`).
+    expect([...cat.keys()]).toEqual(['chat', 'custom']);
+    expect(bad).toEqual(['b.yaml', 'c.yaml', 'd.yaml', 'f.yaml']);
+  });
+
+  it('T-12-20 quy tắc 8 (02 §3.8): vai trò tuỳ chỉnh đã khai báo (app / project) qua; chưa khai báo hoặc base không hợp bước → fieldErrors', () => {
+    const wf = (role: string, profile: 'read-only' | 'workspace-write' | 'chat') =>
+      ({ ...FIX, steps: [FIX.steps[0], { id: 'x', uses: 'agent', with: { role, profile, prompt: 'x' } }] }) as unknown as Workflow;
+    const tester = { id: 'tester', base: 'implementer' as const, label: 'Test' };
+    const settings = { ...defaultSettings(['vi-VN']), agents: { ...defaultSettings(['vi-VN']).agents, customRoles: [tester] } };
+    const project = { overrides: {}, restrictProviders: null, readScope: 'worktree' as const, roles: [{ id: 'docs', base: 'assistant' as const, label: 'Docs' }] };
+    expect(workflowRoleIssues(wf('tester', 'workspace-write'), { settings })).toEqual({});
+    expect(workflowRoleIssues(wf('docs', 'chat'), { settings, project })).toEqual({});
+    expect(workflowRoleIssues(wf('docs', 'chat'), { settings })).toEqual({ 'steps.1.with.role': 'role_undeclared' });
+    expect(workflowRoleIssues(wf('khong-co', 'read-only'), { settings, project })).toEqual({ 'steps.1.with.role': 'role_undeclared' });
+    // AC-06-11: vai trò của project bị bỏ vì chuỗi có provider không ghi được file → nêu đúng lý do, kể cả khi app có vai trò cùng id.
+    const withApp = { ...settings, agents: { ...settings.agents, customRoles: [{ id: 'tester', base: 'implementer' as const, label: 'T' }] } };
+    expect(workflowRoleIssues(wf('tester', 'workspace-write'), { settings: withApp, project })).toEqual({});
+    expect(workflowRoleIssues(wf('tester', 'workspace-write'), { settings: withApp, project: { ...project, rejected: ['tester'] } })).toEqual({ 'steps.1.with.role': 'role_capability' });
+    expect(workflowRoleIssues(wf('tester', 'chat'), { settings })).toEqual({ 'steps.1.with.role': 'role_needs_assistant' });
+    expect(workflowRoleIssues(wf('docs', 'workspace-write'), { settings, project })).toEqual({ 'steps.1.with.role': 'role_needs_implementer' });
+    expect(workflowRoleIssues(wf('reviewer', 'workspace-write'), { settings })).toEqual({ 'steps.1.with.role': 'role_needs_implementer' });
   });
 
   it('hash = SHA-256 của JSON chuẩn hoá, không phụ thuộc thứ tự khoá', () => {
@@ -62,6 +84,73 @@ describe('service-workflow-catalog — nạp built-in (02 §3.9)', () => {
     expect(a?.hash).toBe(b?.hash);
     expect(canonicalJson({ b: 1, a: [2, { d: undefined, c: 'x' }] })).toBe('{"a":[2,{"c":"x"}],"b":1}');
     expect(a && workflowHash(a.workflow)).toBe(a?.hash);
+  });
+});
+
+describe('bước decide lúc nạp (F14 R17, AC-14-09)', () => {
+  const question = { type: 'choice', instructions: 'Loại?', options: { bug: null, docs: null } };
+  const withOf = (over: Record<string, unknown> = {}) => ({ state: '{{session.request}}', question, on_uncertain: 'human', ...over });
+  const triage = (over?: Record<string, unknown>, label = 'docs', id = 'triage') => ({
+    schema: 'aidev/workflow@1', id, title: 'Triage', params: { d: { type: 'string', default: 'docs' } },
+    steps: [{ ...CHAT.steps[0], loop: undefined, id: 'plan' }, { id: 'triage', uses: 'decide', with: withOf(over) }, { id: 'go', uses: 'input', when: `steps.triage.output.label == ${label}`, with: { question: 'x', schema: { a: { type: 'string' } } } }],
+  });
+  const issues = (over: Record<string, unknown>) => {
+    const out: string[] = [];
+    loadCatalog([{ file: 'w.yaml', data: triage(over) }], (_f, _r, { rejected }) => out.push(...Object.keys(rejected?.fieldErrors ?? { chuaQuaSchema: '' })));
+    return out;
+  };
+
+  it.each<[string, Record<string, unknown>, string[]]>([
+    ['threshold 0.5', { threshold: 0.5 }, ['threshold']],
+    ['threshold 1', { threshold: 1 }, ['threshold']],
+    ['trường lạ', { thresold: 0.8 }, ['']],
+    ['default không phải nhãn', { on_uncertain: { default: 'khac' } }, ['on_uncertain.default']],
+    ['on_uncertain lạ', { on_uncertain: 'skip' }, ['on_uncertain']],
+    ['nhãn sai dạng', { question: { ...question, options: { Bug: null, docs: null } } }, ['question.options.Bug']],
+    ['nhiều lỗi', { threshold: 0.5, question: { ...question, instructions: '' } }, ['question.instructions', 'threshold']],
+    ['state có biến nhưng template dài hơn 64 KiB (F14 R10, T-14-18)', { state: `{{session.request}}${'x'.repeat(DECIDE_LIMITS.maxStateTemplate)}` }, ['state']],
+    // Render luôn ra chuỗi nên trường số / object viết bằng template không bao giờ chạy được.
+    ['threshold là template', { threshold: '{{params.d}}' }, ['threshold']],
+    ['question là template', { question: '{{params.d}}' }, ['question']],
+    ['ngoặc không phải đường dẫn thì không được render', { on_uncertain: { default: '{{ a b }}' } }, ['on_uncertain.default']],
+  ])('%s → lỗi chỉ đúng bước và trường', (_n, over, fields) => {
+    expect(issues(over).sort()).toEqual(fields.map((f) => ['steps.1.with', f].filter(Boolean).join('.')).sort());
+  });
+
+  it('template chưa render không bị báo sai; phần còn lại vẫn kiểm', () => {
+    expect(issues({})).toEqual([]);
+    expect(issues({ on_uncertain: '{{params.d}}' })).toEqual([]);
+    expect(issues({ on_uncertain: { default: '{{ params.d }}' }, threshold: 0.8 })).toEqual([]);
+    expect(issues({ question: { ...question, instructions: `{{params.d}}${'x'.repeat(2000)}`, options: { bug: '{{params.d}}', docs: null } } })).toEqual([]);
+    expect(issues({ on_uncertain: { default: '{{params.d}}' }, threshold: 0.5 })).toEqual(['steps.1.with.threshold']);
+  });
+
+  it('nạp: file sai bị bỏ qua kèm lý do; workflow.list không có; get / preview → workflow_invalid + fieldErrors', async () => {
+    const reasons: string[] = [];
+    const files = [{ file: 'bad.yaml', data: triage({ threshold: 0.5 }) }, { file: 'ok.yaml', data: triage({ threshold: 0.6 }, 'other', 'ok') }];
+    expect([...loadCatalog(files, (f, r) => reasons.push(`${f} ${r}`)).keys()]).toEqual(['ok']);
+    expect(reasons).toEqual([expect.stringMatching(/^bad\.yaml steps\.1\.with\.threshold: \S/)]);
+    setup(files);
+    expect((await env.call('workflow.list', {})).items.map((i) => i.id)).toEqual(['ok']);
+    for (const name of ['workflow.get', 'workflow.preview'] as const) {
+      expect(await env.callError(name, { id: 'triage' }), name).toMatchObject({ code: 'validation_failed', reason: 'workflow_invalid', fieldErrors: { 'steps.1.with.threshold': expect.any(String) } });
+    }
+    expect((await env.callError('workflow.preview', { id: 'khong-co' })).code).toBe('not_found');
+  });
+
+  it('một file sai không che file đúng cùng id', async () => {
+    setup([{ file: 'bad.yaml', data: triage({ threshold: 0.5 }) }, { file: 'ok.yaml', data: triage() }]);
+    expect((await env.call('workflow.get', { id: 'triage' })).workflow.id).toBe('triage');
+  });
+
+  it('nhãn viết sai trong when → cảnh báo, workflow vẫn dùng được; nhãn đúng / other → không cảnh báo', () => {
+    const load = (label: string) => {
+      const warnings: string[] = [];
+      const cat = loadCatalog([{ file: 'w.yaml', data: triage({}, label) }], (_f, r) => warnings.push(`lỗi ${r}`), (f, m) => warnings.push(`${f} ${m}`));
+      return { size: cat.size, warnings };
+    };
+    expect(load('dosc')).toEqual({ size: 1, warnings: ['w.yaml bước go: when so với nhãn "dosc" không có trong bước decide triage'] });
+    for (const ok of ['docs', 'other']) expect(load(ok)).toEqual({ size: 1, warnings: [] });
   });
 });
 
@@ -134,17 +223,36 @@ describe('service-workflow-catalog — workflow.preview (F02 R6)', () => {
     ]);
   });
 
-  it('implementer resolve trước reviewer (diversity) dù khai báo sau; budget workflow không vượt trần', async () => {
+  it('implementer resolve trước reviewer (diversity) dù khai báo sau; F02 R6b: budget workflow vượt trần giữ nguyên, budgetCap là trần', async () => {
     setup();
     const out = await env.call('workflow.preview', { id: 'fix', params: { ticket: 'A-1' } });
     expect(out.agents.map((a) => [a.role, a.selected?.model])).toEqual([
       ['reviewer', 'claude-sonnet-x'],
       ['implementer', 'claude-opus-x'],
     ]);
-    expect(out.budget).toEqual({ tokens: 2_000_000, turns: 10, minutes: 240 });
+    expect(out.budget).toEqual({ tokens: 9_999_999, turns: 10, minutes: 240 });
+    expect(out.budgetCap).toEqual({ tokens: 2_000_000, turns: 200, minutes: 240 });
   });
 
-  it('step.with.agent thay cả chuỗi; budget phút của workflow bị chặn ở trần', () => {
+  it('T-12-20: vai trò tuỳ chỉnh cấp app ở Xem trước (base implementer resolve trước reviewer); vai trò chưa khai báo → validation_failed workflow_invalid', async () => {
+    const custom = { ...FIX, id: 'custom', steps: [FIX.steps[0], { ...FIX.steps[1], with: { ...FIX.steps[1]?.with, role: 'tester' } }] };
+    const ghost = { ...CHAT, id: 'ghost', steps: [{ ...CHAT.steps[0], with: { ...CHAT.steps[0]?.with, role: 'ghost' } }] };
+    setup([{ file: 'custom.yaml', data: custom }, { file: 'ghost.yaml', data: ghost }]);
+    registerRolesHandlers(env.router);
+    expect(await env.callError('workflow.preview', { id: 'custom', params: { ticket: 'A-1' } })).toMatchObject({
+      code: 'validation_failed', reason: 'workflow_invalid', fieldErrors: { 'steps.1.with.role': 'role_undeclared' },
+    });
+    await env.call('role.save', { id: 'tester', base: 'implementer', label: 'Test' });
+    const out = await env.call('workflow.preview', { id: 'custom', params: { ticket: 'A-1' } });
+    // Chuỗi rỗng → chuỗi của base; reviewer so `diversity` với agent của `tester` (base implementer) nên bỏ model đó.
+    expect(out.agents.map((a) => [a.role, a.base, a.selected?.model, a.skipped.map((s) => s.reason)])).toEqual([
+      ['reviewer', 'reviewer', 'claude-sonnet-x', ['unknown_provider', 'diversity']],
+      ['tester', 'implementer', 'claude-opus-x', []],
+    ]);
+    expect(await env.callError('workflow.preview', { id: 'ghost' })).toMatchObject({ reason: 'workflow_invalid', fieldErrors: { 'steps.0.with.role': 'role_undeclared' } });
+  });
+
+  it('step.with.agent thay cả chuỗi; budget phút của workflow không bị cắt xuống trần', () => {
     expect(stepChain('claude/opus')).toEqual([{ provider: 'claude', model: 'opus' }]);
     expect(stepChain([{ provider: 'claude', model: 'sonnet', effort: 'low' }, 'codex/default'])).toEqual([
       { provider: 'claude', model: 'sonnet', effort: 'low' },
@@ -152,7 +260,7 @@ describe('service-workflow-catalog — workflow.preview (F02 R6)', () => {
     ]);
     expect(stepChain(undefined)).toBeUndefined();
     const w = entry({ ...FIX, budget: { minutes: 999 } });
-    expect(workflowBudget(w, defaultSettings(['vi-VN'])).minutes).toBe(240);
+    expect(workflowBudget(w, defaultSettings(['vi-VN'])).minutes).toBe(999);
   });
 });
 

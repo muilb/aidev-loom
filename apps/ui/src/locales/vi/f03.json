@@ -7,7 +7,11 @@
     "loadOlder": "Tải tin cũ hơn",
     "loadFailed": "Không tải được hội thoại ({{code}}).",
     "compacted": "Ngữ cảnh của agent đã được nén.",
+    "stopped": "Đã dừng lượt.",
     "error": "Lượt agent gặp lỗi ({{code}}).",
+    "partial": {
+      "interrupted": "Bị ngắt — phần này không được lưu"
+    },
     "tool": {
       "unknown": "tool",
       "input": "Đầu vào",
@@ -19,6 +23,57 @@
         "failed": "thất bại",
         "blocked": "bị chặn"
       }
+    },
+    "memory": {
+      "count": "Memory: {{count}} mục",
+      "tokens": "≈ {{tokens}} token",
+      "byReason": {
+        "engine": "{{count}} engine",
+        "jev": "{{count}} Jev",
+        "default": "{{count}} mặc định"
+      },
+      "readCount": "agent tự đọc {{count}}",
+      "shadow": "{{strategy}}: +{{added}} / −{{removed}} mục",
+      "score": "điểm {{score}}",
+      "reason": {
+        "engine": "engine",
+        "jev": "Jev",
+        "default": "mặc định",
+        "budget": "cắt vì trần"
+      },
+      "level": {
+        "map": "Cấp bản đồ",
+        "summary": "Cấp tóm tắt",
+        "full": "Cấp đầy đủ"
+      },
+      "cut": "Cắt vì hết trần token",
+      "reads": "Agent tự mở đọc",
+      "readMark": "tự đọc",
+      "bytes": "{{bytes}} byte",
+      "more": "Còn {{count}} bản ghi không hiện (vượt trần 500)."
+    }
+  },
+  "live": {
+    "at": "Bước {{step}}",
+    "elapsed": "Đã được",
+    "sending": "Đang gửi tin nhắn",
+    "preparing": "Đang chuẩn bị lượt agent",
+    "thinking": "{{agent}} đang suy nghĩ",
+    "tool": "{{agent}} đang chạy công cụ",
+    "retrying": "Gặp lỗi tạm thời, đang chờ để chạy lại",
+    "step": "Đang chạy",
+    "starting": "Đang chuẩn bị thư mục làm việc và bước đầu tiên",
+    "between": "Đang chuyển sang bước tiếp theo",
+    "queued": "Đang xếp hàng chờ chạy",
+    "human": "Đang chờ bạn trả lời ở thẻ phía trên",
+    "children": "Đang chờ session con",
+    "engine_down": "Engine đã dừng",
+    "uses": {
+      "check": "Đang chạy kiểm tra",
+      "policy": "Đang kiểm tra policy",
+      "decide": "Đang ra quyết định",
+      "commit": "Đang commit",
+      "pr": "Đang đẩy branch và tạo PR"
     }
   },
   "header": {
@@ -29,13 +84,106 @@
     "elapsed": "Thời gian chạy",
     "stop": "Huỷ",
     "stopping": "Đang huỷ…",
+    "pause": "Tạm dừng",
+    "pauseBusy": "Đang tạm dừng…",
+    "pauseHint": "Dừng sau khi bước đang chạy xong; chạy tiếp được.",
+    "pausePending": "Tạm dừng sau bước này",
+    "openApproval": "Mở thẻ duyệt",
+    "resume": "Tiếp tục",
+    "resumeBusy": "Đang tiếp tục…",
+    "rerun": "Chạy lại",
+    "resumeFrom": "Chạy tiếp…",
+    "openWindow": "Mở trong cửa sổ mới",
+    "workflowSource": "{{title}} ({{source}})",
+    "request": "Yêu cầu",
+    "tokens": "Token",
+    "minutes": "Phút",
+    "usedOfCap": "{{used}} / {{cap}}",
+    "usedNoCap": "{{used}} (không có trần)",
+    "jev": "Jev {{used}}/{{max}}",
+    "jevHint": "Số lần gọi Jev so với trần",
     "actionFailed": "Không thực hiện được ({{code}}).",
     "stopConfirm": {
       "title": "Huỷ session này?",
       "body": "Tiến trình đang chạy của \"{{title}}\" sẽ dừng, session không chạy tiếp được.",
       "cancel": "Không huỷ",
       "confirm": "Huỷ session"
+    },
+    "git": {
+      "copyBranch": "Bấm để chép tên branch",
+      "copyBranchLabel": "Chép branch {{branch}}",
+      "copied": "Đã chép tên branch.",
+      "copyFailed": "Không chép được tên branch.",
+      "base": "base {{ref}} @ {{sha}}",
+      "stale": "base có thể cũ",
+      "staleAt": "base có thể cũ (fetch lần cuối lúc {{at}})",
+      "ahead": "Base đã tiến {{count}} commit",
+      "conflicts": ", xung đột:",
+      "moreConflicts": "và {{count}} file khác",
+      "openPr": "Mở PR",
+      "prText": "PR:",
+      "compareText": "So sánh:",
+      "localOnly": "Chỉ có branch local, chưa đẩy lên remote (repo không có remote origin) nên không có PR.",
+      "pushedNoPr": "Đã đẩy branch lên remote:",
+      "pushedAt": "(commit {{sha}}).",
+      "noPr": "Không có PR: remote không phải GitHub nên app không tạo PR.",
+      "openFolder": "Mở thư mục",
+      "error": {
+        "no_shell": "Chỉ mở được trong ứng dụng desktop.",
+        "no_worktree": "Session không có worktree.",
+        "worktree_missing": "Thư mục worktree không còn.",
+        "worktree_invalid": "Thư mục worktree không hợp lệ.",
+        "url_not_allowed": "Chỉ mở được link https://.",
+        "open_failed": "Hệ điều hành không mở được."
+      }
     }
+  },
+  "steps": {
+    "label": "Dải bước",
+    "loadFailed": "Không tải được dải bước ({{code}}).",
+    "auto": "tự động",
+    "attempts": "lần thử {{count}}",
+    "loop": "vòng {{count}}/{{max}}",
+    "filter": "Lọc theo bước {{step}}",
+    "unfilter": "Bỏ lọc bước {{step}}",
+    "filtered": "Đang lọc theo bước {{step}}.",
+    "clearFilter": "Bỏ lọc",
+    "state": {
+      "not_started": "chưa chạy",
+      "pending": "đang chờ chạy",
+      "running": "đang chạy",
+      "passed": "qua",
+      "failed": "trượt",
+      "skipped": "bỏ qua",
+      "cancelled": "đã huỷ"
+    }
+  },
+  "gitConfig": {
+    "title": "Bước {{step}} dừng vì cấu hình git",
+    "changed": "Cấu hình git bị đổi trong lúc agent chạy, nên bước dừng lại.",
+    "allRestored": "Các thay đổi dưới đây đã được đặt lại như trước.",
+    "shownRestored": "Các thay đổi hiện dưới đây đã được đặt lại, nhưng danh sách không đầy đủ. Hãy tự kiểm tra cấu hình git trước khi chạy tiếp.",
+    "someLeft": "Có thay đổi chưa đặt lại được, hãy tự kiểm tra trước khi chạy tiếp.",
+    "unchecked": "Không kiểm được cấu hình git nên bước dừng lại. Hãy xử lý lỗi dưới đây rồi chạy tiếp.",
+    "kind": {
+      "added": "thêm khoá",
+      "changed": "đổi giá trị",
+      "removed": "xoá khoá",
+      "file": "file bị mất, hỏng hoặc mới có",
+      "commondir": "file commondir bị sửa"
+    },
+    "scopeRepo": "Cấu hình của repo",
+    "scopeGlobal": "Cấu hình toàn cục",
+    "restored": "đã đặt lại",
+    "notRestored": "chưa đặt lại",
+    "newValue": "Giá trị mới:",
+    "valueSecret": "Giá trị không hiện vì có thể chứa bí mật.",
+    "valueMissing": "Giá trị không hiện vì quá dài.",
+    "truncated": "Có nhiều thay đổi hơn, chỉ hiện {{count}} mục đầu.",
+    "valuesTruncated": "Một số giá trị bị cắt ngắn hoặc không hiện.",
+    "resume": "Chạy tiếp",
+    "resumeHint": "Cấu hình git hiện tại sẽ được chụp lại làm mốc. Không muốn chạy tiếp thì cứ để nguyên, session đã dừng.",
+    "loadFailed": "Không tải được lý do dừng ({{code}})."
   },
   "failReason": {
     "step_failed": "bước thất bại",
@@ -53,5 +201,161 @@
   },
   "view": {
     "loadFailed": "Không tải được session ({{code}})."
+  },
+  "tabs": {
+    "label": "Nội dung session",
+    "changes": "Thay đổi",
+    "changesCount": "Thay đổi ({{count}})",
+    "checks": "Kiểm tra",
+    "events": "Sự kiện"
+  },
+  "changes": {
+    "listLabel": "File thay đổi so với base",
+    "loadFailed": "Không tải được danh sách thay đổi ({{code}}).",
+    "fileFailed": "Không tải được nội dung file ({{code}}).",
+    "empty": "Chưa có thay đổi so với base.",
+    "moreFiles": "Và {{count}} file khác (quá 500 file, không hiện).",
+    "binary": "nhị phân",
+    "binaryBody": "File nhị phân, không hiện nội dung.",
+    "noContent": "Không có thay đổi nội dung (chỉ đổi tên hoặc quyền).",
+    "truncated": "File lớn: chỉ hiện phần đầu (tối đa 256 KB).",
+    "protected": "đường dẫn bảo vệ",
+    "runnerConfig": "runner config",
+    "status": {
+      "added": "thêm mới",
+      "modified": "sửa",
+      "deleted": "xoá",
+      "renamed": "đổi tên",
+      "copied": "sao chép",
+      "type_changed": "đổi loại"
+    }
+  },
+  "checks": {
+    "loadFailed": "Không tải được kết quả kiểm tra ({{code}}).",
+    "empty": "Chưa có lần chạy check / policy nào.",
+    "emptyStep": "Bước này không có kết quả check / policy.",
+    "loadMore": "Tải thêm",
+    "run": "{{step}} · lần thử {{attempt}}",
+    "checkedSha": "commit {{sha}}",
+    "noOutput": "Chưa có kết quả.",
+    "cached": "⟳ cache",
+    "cachedStatus": "đạt (dùng lại kết quả cache)",
+    "flaky": "flaky",
+    "exitCode": "exit {{code}}",
+    "findings": "{{count}} finding",
+    "output": "Output",
+    "outputTail": "Output (chỉ phần cuối)",
+    "overridden": "Đã override có lý do.",
+    "noViolations": "Không có vi phạm.",
+    "violations": "{{count}} vi phạm policy",
+    "rule": "Quy tắc",
+    "file": "File",
+    "detail": "Chi tiết",
+    "heuristic": "có thể sai",
+    "status": {
+      "passed": "đạt",
+      "failed": "không đạt",
+      "env_error": "lỗi môi trường",
+      "cancelled": "đã huỷ"
+    },
+    "reason": {
+      "timeout": "quá thời gian",
+      "output_limit": "output quá lớn"
+    },
+    "severity": {
+      "critical": "nghiêm trọng",
+      "major": "lớn",
+      "minor": "nhỏ",
+      "info": "thông tin"
+    }
+  },
+  "events": {
+    "table": "Sự kiện của session",
+    "time": "Thời điểm",
+    "type": "Loại",
+    "actor": "Actor",
+    "summary": "Tóm tắt",
+    "empty": "Chưa có sự kiện nào.",
+    "loadFailed": "Không tải được sự kiện ({{code}}).",
+    "loadMore": "Tải thêm",
+    "cardFailed": "Không đọc được thẻ duyệt ({{code}}).",
+    "cardMissing": "Không còn thẻ duyệt này.",
+    "actorKind": {
+      "user": "người dùng",
+      "system": "hệ thống",
+      "check": "check"
+    }
+  },
+  "decision": {
+    "stepLabel": "Quyết định của bước {{step}}",
+    "open": "Xem quyết định và lọc theo bước {{step}}",
+    "close": "Đóng quyết định và bỏ lọc bước {{step}}",
+    "noLabel": "Chưa có kết quả",
+    "reason": "Lý do",
+    "error": "Lỗi",
+    "empty": "Bước này chưa có quyết định nào được ghi.",
+    "missing": "Không còn bản ghi quyết định này.",
+    "loadFailed": "Không đọc được quyết định ({{code}}).",
+    "question": "Câu hỏi",
+    "probabilities": "Xác suất từng phương án",
+    "chosen": "đã chọn",
+    "thresholdMark": "ngưỡng {{value}}",
+    "confidence": "Độ tin cậy",
+    "state": {
+      "show": "Xem state đã gửi",
+      "hide": "Ẩn state đã gửi",
+      "label": "State đã gửi tới Jev",
+      "note": "Nguyên văn như đã gửi: secret đã được che và state đã được cắt trước khi gửi. Ký tự vô hình hiện dạng ⟨U+XXXX⟩.",
+      "loadFailed": "Không đọc được state đã gửi ({{code}}).",
+      "unavailable": {
+        "not_sent": "Lần này không gửi state tới Jev.",
+        "missing": "File state đã gửi không còn trên máy.",
+        "unreadable": "Không đọc được file state đã gửi.",
+        "too_large": "File state đã gửi dài hơn 100 000 ký tự nên không hiện."
+      }
+    }
+  },
+  "needYou": {
+    "loadFailed": "Không tải được việc đang chờ bạn ({{code}}).",
+    "retry": "Thử lại",
+    "none": "Không tìm thấy việc đang chờ của session này.",
+    "unsupported": "\"{{title}}\": phiên bản này chưa hỗ trợ duyệt loại việc này.",
+    "closed": {
+      "decided": "\"{{title}}\" đã được trả lời.",
+      "expired": "\"{{title}}\" đã hết hạn.",
+      "cancelled": "\"{{title}}\" đã bị huỷ."
+    },
+    "children": "Chờ session con",
+    "noChildren": "Chưa có session con."
+  },
+  "resume": {
+    "title": "Chạy tiếp session",
+    "description": "Session \"{{title}}\" chạy tiếp trên worktree hiện có và xếp hàng chờ slot như mọi session.",
+    "step": "Chạy tiếp từ bước",
+    "current": "bước đang dở",
+    "stepsLoading": "Đang tải danh sách bước…",
+    "stepsFailed": "Không tải được danh sách bước ({{code}}).",
+    "note": "Ghi chú",
+    "noteHint": "Không bắt buộc. Ghi chú được đưa vào prompt của bước agent kế tiếp.",
+    "budget": "Budget (chỉ tăng)",
+    "field": {
+      "tokens": "Token tối đa",
+      "turns": "Số lượt tối đa",
+      "minutes": "Số phút tối đa"
+    },
+    "cap": "Trần: {{cap}}",
+    "unlimited": "Không giới hạn, không đổi được ở đây.",
+    "error": {
+      "not_number": "Nhập số nguyên dương.",
+      "not_higher": "Chỉ được tăng (hiện tại {{current}}).",
+      "over_cap": "Vượt trần {{cap}}."
+    },
+    "head_moved": "Worktree đã có commit khác với commit cuối engine ghi nhận, nên không chạy tiếp được. Hãy chạy lại từ đầu bằng một session mới.",
+    "workspace_missing": "Không đọc được worktree của session, nên không chạy tiếp được. Hãy chạy lại từ đầu bằng một session mới.",
+    "rerunNew": "Chạy lại từ đầu (session mới)",
+    "failed": "Không chạy tiếp được ({{code}}).",
+    "cancel": "Không chạy tiếp",
+    "submit": "Chạy tiếp",
+    "busy": "Đang gửi…"
   }
 }

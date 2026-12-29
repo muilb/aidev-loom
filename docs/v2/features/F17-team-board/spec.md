@@ -1,0 +1,168 @@
+# F17 — Bảng việc nhóm
+Trạng thái: draft (Owner chọn hướng 2026-12-27: nhóm tự chạy trạm tin, nhận việc một lần cho cả sprint, làm ở đầu Phase 3; chốt ba lựa chọn ở §8 ngày 2026-12-29 trong chat Claude Duet; approved khi Owner duyệt và merge PR)   Phase: 3   Owner: Lê Bá Mùi   Liên quan: ADR-019, INV-10, INV-12, INV-21, INV-22, INV-23, INV-24, NFR-07, NFR-09, NFR-10, F02, F03, F09, F10, F12, F13, F16
+
+## 1. Mục tiêu
+Nhóm 2 tới 5 người làm chung một sprint trên một bảng việc. Mỗi người nhận việc một lần, máy của họ tự chạy lần lượt và dừng chờ duyệt trước khi tạo PR.
+
+## 2. Phạm vi
+- Trong: trạm tin (dịch vụ nhỏ nhóm tự chạy trên một máy luôn bật, ADR-019), bảng năm cột, một sprint đang mở cho mỗi project, nhận việc mức 0 và mức 1, người khác xác nhận xong, xem bảng khi mất mạng, sao lưu trạm.
+- Ngoài: tự nhận việc theo điều kiện, máy chung chạy việc cho cả nhóm, agent tạo hay chia thẻ, tổng kết do agent viết, bước giao việc trong workflow, nhiều sprint song song, điểm số và biểu đồ, phân quyền theo vai trò, đồng bộ GitHub Projects hay Jira, tự biết PR đã merge, dùng trên điện thoại hay trình duyệt, báo tin sang Teams hay Slack, chứng chỉ HTTPS do công ty cấp.
+
+Từ dùng trong spec này:
+- **Trạm**: dịch vụ giữ bảng việc. **Người giữ trạm**: thành viên cài trạm, gửi mã mời, thu hồi máy, xem sao lưu.
+- **Thẻ**: một việc trên bảng. **Người phụ trách**: thành viên chịu trách nhiệm thẻ đó; không bao giờ là agent.
+- **Nhận**: người phụ trách đồng ý cho máy mình làm đúng nội dung thẻ đang thấy. **Giữ thẻ**: trạm ghi nhận một máy đang làm thẻ; mỗi lần giữ có một **mã giữ**.
+
+## 3. User story
+- Là thành viên, tôi muốn nhận các việc của mình một lần, để máy tự làm trong lúc tôi làm việc khác.
+- Là người review, tôi muốn thấy việc nào đã có PR, để xem và xác nhận xong.
+- Là cả nhóm, chúng tôi muốn biết ai đang làm gì, để không làm trùng.
+
+## 4. Hành vi
+
+### 4.1 Tham gia trạm
+- R1. Người giữ trạm tạo mã mời dùng một lần, hết hạn sau 24 giờ, và gửi kèm **dấu nhận dạng** (SHA-256) của chứng chỉ trạm. App nhập địa chỉ trạm và mã, rồi nhận khoá riêng cho máy đó.
+- R2. App chỉ nối qua HTTPS. Trạm **tự tạo chứng chỉ** lúc cài. Lần đầu nối, app hiện dấu nhận dạng của chứng chỉ trạm; người dùng so với dấu người giữ trạm đã gửi rồi xác nhận **một lần** trên máy đó. App chỉ gửi mã mời sau khi đã xác nhận, và từ đó chỉ nối với đúng chứng chỉ này.
+- R2b. Chứng chỉ khác với bản đã xác nhận → không nối, không gửi gì, không có nút bỏ qua; app nói rõ trạm có chứng chỉ khác. Người giữ trạm chủ động tạo lại chứng chỉ thì từng người xác nhận dấu mới ở Settings › Trạm như lần đầu; khoá của máy giữ nguyên.
+- R3. Mỗi máy ghép project của mình với project trên trạm một lần, ở màn Projects › Tổng quan (F12 R23). App gợi ý theo địa chỉ repo, người dùng xác nhận.
+- R4. Khoá bị thu hồi → app ngừng lấy việc, xoá khoá và báo cho người dùng. Session đang chạy vẫn chạy tiếp.
+
+### 4.2 Thẻ và sprint
+- R5. Thẻ được sang "Sẵn sàng" khi có đủ: yêu cầu, ít nhất một điều kiện xong, người phụ trách, cỡ S hoặc M, và một sprint đang mở.
+- R6. Cỡ quyết định giới hạn token của session: **S** tối đa 500 000, **M** tối đa 2 000 000. Trần session trong cài đặt của app (F12 R9) thấp hơn thì lấy trần của app. Cỡ **L** không chạy được, phải tách nhỏ.
+- R7. Cỡ M mà workflow có tham số duyệt plan (`approvePlan` kiểu boolean, như built-in `implement`) → tham số đó luôn bật.
+- R8. Mỗi project có tối đa một sprint đang mở. Đóng sprint thì chọn cho từng thẻ chưa xong: về backlog hay sang sprint sau. Thẻ đang làm giữ nguyên máy đang chạy.
+- R9. Chuyển trạng thái chỉ theo bảng dưới. Trạm và app dùng chung một hàm kiểm trong `contracts`; trạm là bên quyết cuối.
+
+  | Từ | Sang | Ai làm | Điều kiện |
+  |---|---|---|---|
+  | Backlog | Sẵn sàng | Thành viên | Đủ các mục ở R5 |
+  | Sẵn sàng | Đang làm | App của người phụ trách | Thẻ đã được nhận ở đúng nội dung hiện tại (R11); trạm cho máy này giữ thẻ (R15) |
+  | Đang làm | Chờ review | App, sau khi người phụ trách duyệt và PR đã tạo | Có link PR (R19) |
+  | Đang làm | Sẵn sàng | Người phụ trách; hoặc thành viên khác khi máy mất liên lạc (R26) | Ghi lý do |
+  | Chờ review | Xong | Thành viên khác người phụ trách | Đã xem PR và điều kiện xong (R21) |
+  | Chờ review | Sẵn sàng | Thành viên khác người phụ trách | Ghi phần cần sửa (R22) |
+  | Bất kỳ, trừ Xong | Huỷ | Thành viên | Hỏi xác nhận |
+
+  - Mọi thành viên đều sắp được backlog; bản này chưa chia quyền theo vai trò.
+  - Huỷ thẻ đang có máy giữ → mã giữ hết hiệu lực (như R26, R27). Trạm không dừng session trên máy đó; app của máy đó báo cho người dùng quyết.
+  - Agent không có công cụ hay đường nào để tạo, nhận hoặc chuyển thẻ (INV-10).
+
+### 4.3 Nhận và chạy việc
+- R10. "Nhận các việc của tôi" hiện từng thẻ: yêu cầu, điều kiện xong, workflow, cỡ. Bỏ chọn được từng thẻ. App lưu mã băm của đúng nội dung và bản workflow đã hiện.
+- R11. Yêu cầu, điều kiện xong, workflow hoặc cỡ bị đổi sau khi nhận → lần nhận mất hiệu lực, thẻ hiện "Cần nhận lại". File workflow trong repo đổi cũng vậy. Đổi thứ tự hay bình luận thì không.
+- R12. Mức nhận việc lưu trên máy của từng người; trạm và người khác không đổi được.
+  - **Mức 1** (mặc định): app tự lấy thẻ trên cùng trong các thẻ người này đã nhận.
+  - **Mức 0**: chỉ chạy khi bấm "Bắt đầu".
+- R13. App chỉ tự lấy thẻ khi **tất cả** đều đúng:
+  - đang nối trạm và không tạm dừng (R17);
+  - trong giờ chạy đã đặt (mặc định cả ngày);
+  - project `trusted`, workflow đã tin cậy trên máy này (INV-21), agent đã đăng nhập;
+  - số session từ thẻ đang chạy hoặc đang xếp hàng dưới mức cho phép (mặc định 1);
+  - dưới 3 session từ thẻ đang chờ người duyệt;
+  - chưa có 2 việc lỗi liên tiếp. Đếm lại từ 0 khi một việc tới được bước duyệt thay đổi, hoặc khi người dùng bấm "Nhận tiếp";
+  - chưa chạm trần token trong ngày của các session từ thẻ (mặc định 10 000 000, tính theo 02 §14.2, theo ngày của máy).
+- R14. Không lấy được việc → bảng ghi rõ lý do, ví dụ "Chờ: 3 việc đang đợi duyệt".
+- R15. Trước khi tạo session, app xin trạm giữ thẻ. Trạm chỉ cho một máy giữ và cấp một mã giữ (INV-24). Tạo session lỗi → app trả thẻ lại kèm lý do.
+- R16. Yêu cầu đưa cho agent gồm yêu cầu và điều kiện xong trên thẻ, theo mẫu cố định. Bình luận không tự đi vào. Session vẫn qua cổng tạo session, hàng đợi, ngân sách và bước duyệt như session thường (F02, 02 §14).
+- R17. "Tạm dừng nhận việc" có tác dụng ngay và còn sau khi mở lại app. "Dừng hết" còn huỷ các session từ thẻ đang chạy hoặc đang xếp hàng trên máy này, sau khi hỏi xác nhận; session đang chờ duyệt giữ nguyên.
+
+### 4.4 Tiến độ, review và xong
+- R18. App tự báo lên thẻ: bước hiện tại, đang chờ duyệt, lỗi. Tối đa một lần mỗi 5 giây cho mỗi thẻ.
+- R19. PR tạo xong → thẻ sang "Chờ review" kèm link. Máy không tự tạo được PR (F10 R6: không có `gh`, không có remote) → thẻ ở lại "Đang làm" và nhắc người phụ trách dán link.
+  - Thẻ ghi "tự làm" (không dùng agent) đi cùng bảng này: người phụ trách bấm "Bắt đầu", app giữ thẻ mà không tạo session, rồi tự dán link PR.
+- R20. Session lỗi hoặc bị từ chối → thẻ ở lại "Đang làm" với cờ "bị chặn" kèm lý do. App không tự chạy lại.
+- R21. Chỉ thành viên khác người phụ trách mới bấm được "Xác nhận xong" hoặc "Cần sửa". Trạm kiểm, không chỉ ẩn nút. Đây là trạng thái của thẻ, không thay bước `approval` của session (F09) hay review PR trên GitHub.
+- R22. "Cần sửa" bắt buộc ghi lý do. Lý do được thêm vào yêu cầu, thẻ về "Sẵn sàng" và phải nhận lại (R11).
+- R23. **Lần sửa là session mới và PR mới**, không đẩy tiếp vào PR cũ: session tách ra từ commit cuối của session trước (F10 R8), yêu cầu gồm cả lý do cần sửa. PR mới tạo xong → thẻ ghi PR cũ đã được thay. App không tự đóng PR cũ.
+- R23b. Máy sẽ chạy lần sửa không có session trước (ví dụ đã đổi người phụ trách) → không tách được. Màn nhận ghi rõ "Máy này không có lần làm trước: sẽ làm lại từ branch base"; người phụ trách đồng ý thì session bắt đầu từ base như thẻ mới, yêu cầu có thêm link PR cũ. App không tự chuyển sang cách này khi chưa hỏi.
+
+### 4.5 Mất mạng và xung đột
+- R24. Mất kết nối tới trạm → bảng chỉ xem, ghi giờ cập nhật cuối. Không lấy việc mới. Session đang chạy và session không từ thẻ không bị ảnh hưởng.
+- R25. Tiến độ và kết quả nằm trong hàng chờ trên máy, còn sau khi tắt app. Nối lại → gửi đúng thứ tự. Trạm bỏ qua lệnh đã nhận.
+- R26. Máy đang giữ thẻ không nối và không gửi gì tới trạm quá 30 phút → thẻ hiện "mất liên lạc". Trạm không tự giao lại; một thành viên bấm "Trả lại" thì mã giữ cũ hết hiệu lực.
+- R27. Kết quả gửi bằng mã giữ cũ chỉ được ghi thành bình luận, không đổi trạng thái thẻ. App của máy đó báo cho người dùng.
+- R28. Lưu thẻ bằng số bản cũ → bị từ chối, app hiện bản mới để chọn lại.
+
+### 4.6 An toàn và vận hành trạm
+- R29. Trạm không chạy AI, không chạy lệnh từ thẻ, không đọc repo và không ra lệnh cho máy nào.
+- R30. App chỉ gửi các trường ở §6 (INV-23). Mọi chữ qua bộ che secret của app trước khi gửi; trạm che thêm một lần trước khi lưu. Không gửi mã nguồn, nội dung thay đổi, hội thoại với agent hay thông tin đăng nhập.
+- R31. Khoá của máy để nối trạm không nằm trong môi trường của agent, log, `aidev.db` hay gói chẩn đoán. App cất khoá như khoá audit (ADR-007).
+- R32. Trạm chụp dữ liệu mỗi ngày ra thư mục khác, giữ 14 bản. Khôi phục về bản cũ → app tải lại toàn bộ bảng.
+- R33. App và trạm lệch phiên bản kết nối → chỉ cho xem, và nói rõ bên nào cần cập nhật.
+- R34. Mọi thay đổi trên trạm có lịch sử: ai, máy nào, lúc nào, đổi gì. Lịch sử không sửa được.
+- R35. Trạm chạy trong mạng nội bộ hoặc mạng riêng ảo của nhóm, không mở ra internet. Không nối trạm thì app không tạo kết nối nào tới trạm và mọi tính năng khác như cũ.
+
+**Về các con số** (R1, R6, R13, R18, R26, R32): là giá trị bắt đầu, chỉnh lại sau sprint thử đầu tiên bằng PR sửa spec này. Số việc cùng lúc, giờ chạy và trần token trong ngày đổi được ở Settings › Trạm.
+
+## 5. Giao diện
+```
+┌ Bảng việc ───────┬─ web-shop · Sprint 3 · tới 15/01    [Nhận các việc của tôi] [Tạm dừng nhận việc] [Dừng hết] [+ Thêm việc] ┐
+│ Project          │ Backlog         │ Sẵn sàng        │ Đang làm        │ Chờ review      │ Xong            │
+│ ▸ web-shop       │ WS-14 Xuất CSV  │ WS-12 Lọc theo  │ WS-11 Màn tìm   │ WS-09 Sửa đăng  │ WS-07 Đổi màu   │
+│ Sprint           │ L · cần tách    │ ngày            │ kiếm            │ nhập            │ nút             │
+│ ▸ Sprint 3       │                 │ S · Bình đã nhận│ M · An · test   │ S · PR · chờ An │                 │
+│ [x] Việc của tôi │                 │                 │                 │                 │                 │
+└──────────────────┴─────────────────┴─────────────────┴─────────────────┴─────────────────┴─────────────────┘
+```
+- Thêm màn **Bảng việc** ở thanh icon (F16 R2, `Ctrl+6`). Sidebar có project, sprint và bộ lọc "Việc của tôi". Khung chính là năm cột, dùng hết bề rộng.
+- Chi tiết thẻ mở bên phải: yêu cầu, điều kiện xong, người phụ trách, cỡ, workflow, tiến độ, link PR, bình luận, lịch sử. Nút hiện theo trạng thái: "Nhận", "Bắt đầu", "Trả lại", "Cần sửa", "Xác nhận xong"; "Mở session" khi session nằm trên máy này.
+- Kéo thẻ được. Mọi thao tác kéo đều có mục "Chuyển sang" dùng bằng bàn phím (NFR-09).
+- Settings › Trạm (F12 R26): địa chỉ, dấu nhận dạng chứng chỉ, mức nhận việc, giờ chạy, số việc cùng lúc, trần token trong ngày. Chưa nối trạm → màn Bảng việc hiện hướng dẫn nối.
+- Cửa sổ project (F16 R24) chỉ hiện bảng của project đó.
+- Chữ có đủ tiếng Việt và tiếng Nhật (NFR-10).
+
+## 6. Dữ liệu và API
+Tên cột, tên lệnh và schema chính thức chốt ở `plan.md` và `contracts`; phần này chốt nội dung.
+
+**Ở trạm** (một file SQLite riêng của trạm):
+
+| Bảng | Nội dung chính |
+|---|---|
+| `members`, `devices`, `invites` | Người, máy, bản băm của khoá, mã mời, lúc thu hồi |
+| `projects`, `sprints` | Ký hiệu, tên, địa chỉ repo đã bỏ thông tin đăng nhập; mục tiêu, ngày bắt đầu và kết thúc |
+| `cards` | Số việc, tiêu đề, yêu cầu, điều kiện xong, workflow (mặc định `implement`), cỡ, người phụ trách, cách làm (agent / tự làm), thứ tự, trạng thái, cờ bị chặn, số bản |
+| `claims` | Thẻ, máy đang giữ, mã giữ, bước hiện tại, lần báo cuối, nhánh, commit, link PR, kết quả check (đạt / trượt) |
+| `comments`, `changes` | Bình luận; lịch sử có số thứ tự tăng dần |
+
+**Ở app** (`aidev.db`, 02 §10.1): `board_link` (thẻ nối với session nào), `board_accept` (đã nhận nội dung nào), `board_outbox` (hàng chờ gửi), `board_cache` (bản sao để xem; tải lại được, không phải nguồn sự thật).
+
+**Lệnh của app** (02 §11): nối và ngắt trạm, xác nhận chứng chỉ, ghép project, lưu thẻ, chuyển thẻ, nhận, bắt đầu, trả lại, review, mở và đóng sprint, tạm dừng, dừng hết. Tất cả chỉ từ màn hình (INV-10), trừ phần engine tự báo tiến độ và tự lấy thẻ đã nhận (R13).
+
+**Tách session để sửa (R23):** `session.fork` hiện giữ nguyên yêu cầu và tham số của session nguồn. Cần nhận thêm yêu cầu, tham số và budget cho lần sửa. Commit cấu hình của lần sửa là commit nguồn (02 §3.9), nên màn nhận hiện đúng bản workflow ở commit đó.
+
+**Event audit** (F13 R1): `board_card_accepted`, `board_card_claimed`, `board_card_released`, `board_station_changed`. Chỉ có mã thẻ, mã session, mã băm và lý do ngắn; không có yêu cầu của thẻ hay khoá.
+
+## 7. Tiêu chí chấp nhận
+AC-17-01 thử trên hai máy thật. Các tiêu chí còn lại chạy tự động với agent giả.
+
+- AC-17-01: Hai người, hai máy Windows, một trạm, một thẻ cỡ S → thẻ đi từ "Backlog" tới "Xong" với PR thật.
+- AC-17-02: Nhận 3 thẻ một lần ở mức 1 → cả 3 chạy lần lượt, không phải bấm thêm, và đều dừng ở bước duyệt trước PR.
+- AC-17-03: Mức 0, thẻ đã nhận → không chạy cho tới khi bấm "Bắt đầu".
+- AC-17-04 (INV-24): Hai máy cùng xin giữ một thẻ → một máy được; máy kia nhận lỗi đã có người giữ và không tạo session.
+- AC-17-05 (INV-22): Sửa yêu cầu sau khi nhận → không tự chạy, thẻ hiện "Cần nhận lại".
+- AC-17-06 (INV-21, INV-22): File workflow đổi hoặc chưa tin cậy → không chạy, hiện lý do.
+- AC-17-07: Đã có 3 việc chờ duyệt, hoặc 2 việc lỗi liên tiếp, hoặc chạm trần token trong ngày → không lấy việc mới, hiện lý do.
+- AC-17-08: Bấm "Tạm dừng nhận việc" rồi mở lại app → vẫn đang tạm dừng.
+- AC-17-09: Bấm "Dừng hết" và xác nhận → mọi session từ thẻ đang chạy dừng trong 10 giây (NFR-05), session khác không bị dừng.
+- AC-17-10: Ngắt kết nối trạm giữa lúc chạy, tắt và mở lại app, rồi nối lại → bảng đúng, không tin nào mất hay bị ghi hai lần.
+- AC-17-11 (INV-24): Trả lại thẻ của máy mất liên lạc, rồi máy đó quay lại → kết quả cũ thành bình luận, trạng thái không đổi.
+- AC-17-12: Người phụ trách gọi thẳng lệnh "Xác nhận xong" → trạm từ chối.
+- AC-17-13: "Cần sửa" rồi nhận lại và chạy trên máy có session trước → session mới bắt đầu từ commit cuối cũ, yêu cầu có lý do, PR mới được tạo, PR cũ không có commit nào thêm, thẻ ghi PR mới thay PR cũ.
+- AC-17-14 (INV-23): Đặt khoá mẫu vào yêu cầu, bình luận và lỗi session → dữ liệu trạm không chứa khoá đó.
+- AC-17-15 (INV-23): Chạy một thẻ rồi quét dữ liệu trạm → không có mã nguồn, nội dung thay đổi hay hội thoại.
+- AC-17-16: Agent giả in toàn bộ môi trường của nó → không có khoá trạm.
+- AC-17-17: Thu hồi một máy → máy đó không đọc hay ghi được nữa.
+- AC-17-18: Khôi phục bản sao lưu hôm trước → app nối lại và hiện đúng bản đó.
+- AC-17-19: Không nối trạm → mọi tính năng cũ của app chạy như trước, không có kết nối nào tới trạm.
+- AC-17-20: Nối trạm lần đầu → app hiện dấu nhận dạng của chứng chỉ; chưa xác nhận thì trạm chưa nhận được mã mời. Xác nhận xong, mở lại app → nối luôn, không hỏi lại.
+- AC-17-21: Trạm trả chứng chỉ khác bản đã xác nhận → app không nối, không gửi khoá, không có nút bỏ qua; xác nhận dấu mới ở Settings › Trạm → nối lại được, không cần mã mời mới.
+- AC-17-22: Thẻ dùng `implement`: cỡ S → budget session 500 000 token; cỡ M → 2 000 000 token (hoặc trần app nếu thấp hơn) và bước duyệt plan có chạy; cỡ L → không sang được "Sẵn sàng".
+- AC-17-23: "Cần sửa", đổi người phụ trách sang máy không có session trước → màn nhận ghi rõ sẽ làm lại từ base; chưa đồng ý thì không có session nào được tạo.
+
+## 8. Câu hỏi mở
+- (Owner chốt 2026-12-29) **Giới hạn:** dùng các con số ở trên, chỉnh lại sau sprint thử đầu tiên.
+- (Owner chốt 2026-12-29) **Sửa sau review:** tạo PR mới, không sửa tiếp trên PR cũ (R23).
+- (Owner chốt 2026-12-29) **Chứng chỉ HTTPS:** trạm tự tạo, mỗi người xác nhận một lần (R2).
+- (Chờ Owner xem khi duyệt PR) Hai điểm bản nháp chưa có: trần 10 000 000 token mỗi ngày cho việc từ bảng (R13), và cách sửa khi máy không có session trước (R23b).
+- (Để sau) Trước khi cho người ngoài nhóm dùng mức 1: đọc lại điều khoản gói thuê bao của từng nhà cung cấp cho cách chạy này.

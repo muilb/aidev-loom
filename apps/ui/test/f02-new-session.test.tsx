@@ -136,7 +136,8 @@ describe('NewSessionDialog (T-02-03)', () => {
     await waitFor(() => expect(startButton().getAttribute('aria-disabled')).toBe('false'));
     await env.user.keyboard('{Control>}{Enter}{/Control}');
     await waitFor(() => expect(onCreated).toHaveBeenCalledOnce());
-    expect(createCalls(env)[0]?.input).toEqual({ workflowId: 'explain', projectId: FAKE_PROJECT_IDS.webShop, request: 'Giải thích module auth', params: {} });
+    // AC-05-18: luôn gửi bản Xem trước đã đọc.
+    expect(createCalls(env)[0]?.input).toEqual({ workflowId: 'explain', projectId: FAKE_PROJECT_IDS.webShop, request: 'Giải thích module auth', params: {}, expectedWorkflow: { source: 'built-in', hash: 'a'.repeat(64) } });
     // Tạo xong → hộp thoại đóng.
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
   });
@@ -172,7 +173,8 @@ describe('NewSessionDialog (T-02-03)', () => {
     await env.user.click(screen.getByRole('radio', { name: /Giải thích code/ }));
     await env.user.click(startButton());
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
-    expect(env.settings.current().ui.lastWorkflow).toEqual({ [FAKE_PROJECT_IDS.api]: 'explain' });
+    // Lưu sau khi đã đóng hộp thoại (không bắt việc mở session chờ).
+    await waitFor(() => expect(env.settings.current().ui.lastWorkflow).toEqual({ [FAKE_PROJECT_IDS.api]: 'explain' }));
 
     await env.user.click(screen.getByRole('button', { name: 'open' }));
     await waitFor(() => expect(screen.getByRole('radio', { name: /Giải thích code/ })).toHaveProperty('checked', true));

@@ -4,6 +4,7 @@ import { CursorSchema, IdSchema, limitSchema, pageSchema } from '../common.ts';
 import { InputSubmitApprovalSchema } from '../human.ts';
 import { MAX_REQUEST_CHARS, ParamsSchema, StepIdSchema, WorkflowIdSchema, WorkflowSourceSchema } from '../workflow.ts';
 import { SessionRefSchema, endpoint } from './endpoint.ts';
+import { SessionLiveSchema } from './session-live.ts';
 import {
   DomainEventViewSchema,
   ProjectBriefSchema,
@@ -139,6 +140,16 @@ export const SessionTranscriptInputSchema = z.strictObject({
   limit: limitSchema(TRANSCRIPT_PAGE_MAX, 100),
 });
 
+/**
+ * Trang transcript. Trang mới nhất (không `cursor`) có thêm `live` (F03 R4d, 02 §11): khối chữ đang viết và tin chat chưa
+ * chạy, đọc cùng lúc với `items` nên không trùng với mục đã có trong trang; lọc theo `stepRunId` như `items`. Trang cũ hơn
+ * không có `live`. Client subscribe `session:<id>` TRƯỚC khi gọi, để không lỡ bản vá nào sau bản hiện tại.
+ */
+export const SessionTranscriptOutputSchema = pageSchema(TranscriptEntrySchema, TRANSCRIPT_PAGE_MAX).extend({
+  live: SessionLiveSchema.optional(),
+});
+export type SessionTranscriptPage = z.infer<typeof SessionTranscriptOutputSchema>;
+
 /** Thứ tự đọc `session.events`. */
 export const EVENTS_ORDERS = ['asc', 'desc'] as const;
 
@@ -178,6 +189,6 @@ export const sessionCommands = {
 export const sessionQueries = {
   'session.get': endpoint(SessionRefSchema, SessionDetailSchema),
   'session.tree': endpoint(SessionTreeInputSchema, SessionTreeOutputSchema),
-  'session.transcript': endpoint(SessionTranscriptInputSchema, pageSchema(TranscriptEntrySchema, TRANSCRIPT_PAGE_MAX)),
+  'session.transcript': endpoint(SessionTranscriptInputSchema, SessionTranscriptOutputSchema),
   'session.events': endpoint(SessionEventsInputSchema, pageSchema(DomainEventViewSchema)),
 } as const;

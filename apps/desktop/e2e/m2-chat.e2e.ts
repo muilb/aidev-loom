@@ -12,11 +12,12 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { _electron as electron, expect, test } from '@playwright/test';
 import type { ElectronApplication, Page } from '@playwright/test';
+import { useWideLayout } from './packaged.ts';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const EXE = process.env['AIDEV_E2E_EXE'] ?? path.join(ROOT, 'release', 'e2e', 'win-unpacked', 'aidev.exe');
 
-type Hooks = { engineReady(): Promise<unknown> };
+type Hooks = { engineReady(): Promise<unknown>; notices(): unknown[] };
 
 const MESSAGE = 'xin chào M2';
 
@@ -41,10 +42,7 @@ async function launch(): Promise<{ app: ElectronApplication; win: Page }> {
   });
   const win = await app.firstWindow();
   await app.evaluate(() => (globalThis as unknown as { __aidevE2E: Hooks }).__aidevE2E.engineReady());
-  // Bố cục `wide` (≥ 1 100 px, F16 R4) để sidebar (danh mục Settings, cây session) luôn hiện: cửa sổ mặc định trên
-  // runner CI hẹp hơn (~1 008 px) → bố cục `overlay` ẩn sidebar.
-  await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]?.setContentSize(1280, 800));
-  await expect(win.locator('.shell')).toHaveAttribute('data-layout', 'wide');
+  await useWideLayout(app, win);
   return { app, win };
 }
 
@@ -110,6 +108,9 @@ test('M2: thêm project (tin cậy) → Ctrl+N chat → câu trả lời của p
     await expect(win.getByRole('treeitem', { name: new RegExp(MESSAGE) })).toHaveCount(0);
     await win.getByRole('treeitem', { name: /^Chats\s*1$/ }).click();
     await expect(win.getByRole('list', { name: 'Chats' }).getByRole('listitem').filter({ hasText: MESSAGE })).toBeVisible();
+
+    // AC-04-06 (một phần, T-16-33): chat chờ lượt sau không tạo thông báo OS — móc E2E ghi lại mọi thông báo main định gửi.
+    expect(await app.evaluate(() => (globalThis as unknown as { __aidevE2E: Hooks }).__aidevE2E.notices())).toEqual([]);
   } finally {
     await app.close();
     fs.rmSync(repo, { recursive: true, force: true });

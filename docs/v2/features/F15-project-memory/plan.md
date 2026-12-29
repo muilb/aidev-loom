@@ -74,6 +74,13 @@ interface MemoryTreeReader {
 - Khối memory đã chèn: lưu `sessions/<id>/memory/<stepRunId>.txt` + hash trong `memory_usage` / output bước, để vòng sửa
   sau và resume dùng lại đúng từng byte (R27, R54, AC-15-11, AC-15-25).
 - Dataset eval: `.aidev/evals/memory/*.jsonl` ở commit cấu hình hoặc file trên máy (R50); kết quả vào `memory_eval_runs`.
+  T-15-15 chốt: đọc file `*.jsonl` ngay dưới thư mục đó ở commit cấu hình, cộng file cùng thư mục chỉ có ở working tree (tên chưa có
+  ở commit; file ở commit thắng bản sửa trên máy; không theo symlink); dòng theo `MemoryEvalRowSchema` của contracts, dòng trống bỏ
+  qua, dòng sai thì báo file + số dòng và không chạy; trần 50 file, 4 MiB, 1 000 dòng. Mỗi dòng chạy qua handler `memory.tryRetrieve`
+  (`findings` nối vào yêu cầu), "đã chọn" = mục vào khối, không tính mục bị cắt vì hết trần. Chỉ số R51 gộp theo tổng trên mọi dòng
+  cho từng chiến lược × mức: recall = Σ|chọn ∩ expected| / Σ|expected| (không có `expected` → 1), precision = Σ|chọn ∩ expected| /
+  Σ|chọn| (không chọn gì → 0), tỉ lệ stale = Σ|chọn ∩ stale| / Σ|stale| (không có `stale` → 0), token = trung bình token ước lượng
+  của khối mỗi dòng. Phần chạy eval ở `engine-host` (Owner chốt 2026-12-24), `service-memory` không đổi.
 
 ## 4. Ngân sách LOC
 
@@ -128,7 +135,8 @@ interface MemoryTreeReader {
   ngoài `@aidev/contracts`, `@aidev/kernel`: **không** package dịch vụ nào (thông tin project và cấu hình đọc qua cổng của
   lõi); npm: `yaml` (đã có trong repo, cùng bản `2.8.1`, để parse frontmatter và `.aidev/memory.yaml`) — thêm vào danh
   sách dependency của T-06-09. Glob cho `paths` tự cài (tập con `*`, `**`, `?`), không thêm thư viện.
-  **Owner chốt 2026-12-22:** theo đề xuất.
+  **Owner chốt 2026-12-22:** theo đề xuất. Sửa bởi ADR-018 (Owner duyệt 2026-12-24): được import thêm
+  `@aidev/service-memory-retrieval`.
 - **Q1-F15-2 (đã chốt)** — Chat có project nhận memory `lean` (R14, R33) ngay Phase 2? **Owner chốt 2026-12-15:** Phase 2
   chỉ bật memory cho bước `agent` của workflow; memory cho chat dời sang Phase 3 (phiên spec sửa dòng R10 của F04 cho khớp).
 - **Q1-F15-3** — AC-15-28 (`verify` fail khi lint lỗi) và AC-15-29 (CI chạy `aidev-cli verify` trên PR có commit memory)

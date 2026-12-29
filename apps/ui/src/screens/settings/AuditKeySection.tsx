@@ -6,7 +6,7 @@
 import { useMutation } from '@tanstack/react-query';
 import { AlertDialog } from 'radix-ui';
 import { useTranslation } from 'react-i18next';
-import { toApiError, type AuditBridgeState } from '../../engine/transport.ts';
+import { isEngineUnavailable, toApiError, type AuditBridgeState } from '../../engine/transport.ts';
 import { useAuditKeyRefresh, useAuditKeyReset, useAuditKeyState } from '../../shell/audit/AuditKeyProvider.tsx';
 import { auditBridge, type AuditBridge } from '../../shell/audit/useAuditKey.ts';
 function RotateAction({ disabled, onConfirm }: { disabled: boolean; onConfirm(): void }) {
@@ -81,7 +81,9 @@ function AuditKeyBody({ bridge }: { bridge: AuditBridge }) {
         {op.isPending
           ? t('common:status.loading')
           : op.isError
-            ? t('security.auditKey.error', { code: toApiError(op.error).code })
+            ? isEngineUnavailable(op.error)
+              ? t('f16:auditKey.engineDown')
+              : t('security.auditKey.error', { code: toApiError(op.error).code })
             : op.isSuccess
               ? t('security.auditKey.rotate.done')
               : ''}

@@ -6,6 +6,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { ApiFailure, apiError, type ApiParsedInput } from '@aidev/contracts';
 import { createToolGuard } from '../guard/index.ts';
+import { currentReadScope } from '../session/read-scope.ts';
 import type { KernelRuntime } from '../session/runtime.ts';
 
 type Item = { path: string; kind: 'file' | 'dir' };
@@ -49,7 +50,7 @@ export async function projectFiles(rt: KernelRuntime, input: ApiParsedInput<'pro
   if (!split) return { items: [] };
   const root = project.path;
   const guard = createToolGuard({
-    profile: 'read-only', worktree: root, readScope: project.readScope ?? 'worktree', readAllow: project.readAllow, aidevHome: rt.home,
+    profile: 'read-only', worktree: root, ...(await currentReadScope(rt, project.id)), aidevHome: rt.home,
     ...(rt.guardHost ? { host: rt.guardHost } : {}),
   });
   const needle = split.name.toLowerCase();

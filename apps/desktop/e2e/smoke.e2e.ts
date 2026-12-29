@@ -1,7 +1,7 @@
 /// <reference lib="dom" />
 // Smoke bản đóng gói E2E (ADR-008) bằng Playwright `_electron`: cửa sổ hiện, renderer đã hardening (01 §6.4),
 // bridge `window.aidev` (T-16-02) gọi engine-host trong utilityProcess, một kết nối subscribe (NFR-03),
-// claude.exe (ADR-001) và better-sqlite3 (ADR-005) nằm trong app.asar.unpacked.
+// claude.exe + vendor Codex (ADR-001, T-06-31) và better-sqlite3 (ADR-005) nằm trong app.asar.unpacked.
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -10,7 +10,8 @@ import { fileURLToPath } from 'node:url';
 import { _electron as electron, expect, test } from '@playwright/test';
 import type { ElectronApplication, Page } from '@playwright/test';
 import { unzip } from './unzip.ts';
-import { checkPackagedWorkflows } from '../scripts/package-check.ts';
+import { CODEX_EXE_REL, devCodexVendorDir, providerCodexPackageJson } from '../build/vendor.ts';
+import { checkPackagedCodex, checkPackagedWorkflows } from '../scripts/package-check.ts';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const UNPACKED = path.join(ROOT, 'release', 'e2e', 'win-unpacked');
@@ -26,6 +27,7 @@ type HookGlobal = {
     engineReady(): Promise<{ pid: number; startupMs: number; audit: string }>;
     engineState(): string;
     hubStats(): { engineTopics: number; windowSubscriptions: number };
+    shellOpened(): { kind: string; target: string }[];
   };
 };
 
@@ -44,7 +46,13 @@ type Bridge = {
     focusMain(target?: unknown): void;
     onNavigate(cb: (target: unknown) => void): () => void;
   };
+  shell: {
+    openExternal(url: string): Promise<ShellResult>;
+    openSessionFolder(sessionId: string): Promise<ShellResult>;
+  };
+  engine: { state(): Promise<unknown>; onState(cb: (state: unknown) => void): () => void; restart(): Promise<unknown> };
 };
+type ShellResult = { ok: boolean; error?: { code: string; reason?: string } };
 type AuditState = { status: string; activeKeyId?: string; createdAt?: string; keyCount: number };
 
 /** Khoá thử nghiệm đã biết (AC-12-36): bản E2E dùng làm vật liệu khoá đầu tiên. Chỉ test. */
@@ -54,6 +62,8 @@ type BridgeWindow = { aidev: Bridge; __offs?: (() => void)[]; __nav?: unknown[] 
 
 let app: ElectronApplication;
 let home: string;
+/** `CODEX_HOME` trống (T-06-31): Codex chưa đăng nhập → `authStatus` tất định, `debug models` đọc catalog đi kèm, không tốn token. */
+let codexHome: string;
 
 const hubStats = () => app.evaluate(() => (globalThis as unknown as HookGlobal).__aidevE2E.hubStats());
 type HubStats = Awaited<ReturnType<typeof hubStats>>;
@@ -83,7 +93,10 @@ test.beforeAll(async () => {
   expect(fs.existsSync(EXE), `thiếu ${EXE} — chạy pack:dir:e2e trước`).toBe(true);
   // AIDEV_HOME có khoảng trắng; os.tmpdir() trên Windows thường là đường dẫn 8.3.
   home = fs.mkdtempSync(path.join(os.tmpdir(), 'aidev e2e '));
-  app = await electron.launch({ executablePath: EXE, env: { ...process.env, AIDEV_HOME: home, AIDEV_AUDIT_KEY_HEX: KNOWN_KEY } });
+  codexHome = path.join(home, 'codex home');
+  fs.mkdirSync(codexHome);
+  const codexEnv = { CODEX_HOME: codexHome, OPENAI_API_KEY: '', CODEX_API_KEY: '' };
+  app = await electron.launch({ executablePath: EXE, env: { ...process.env, ...codexEnv, AIDEV_HOME: home, AIDEV_AUDIT_KEY_HEX: KNOWN_KEY } });
   // AC-12-36: ghi lại mọi message main → renderer (webContents.send) suốt phiên test.
   await app.evaluate(({ webContents }) => {
     const g = globalThis as unknown as { __sent?: string[] };
@@ -192,9 +205,12 @@ test('T-16-02: hardening 01 §6.4 — renderer không có Node, preload chỉ ph
   expect(await win.evaluate(() => typeof (globalThis as { ipcRenderer?: unknown }).ipcRenderer)).toBe('undefined');
   const shape = await win.evaluate(() => {
     const a = (window as unknown as BridgeWindow).aidev;
-    return { keys: Object.keys(a).sort(), dialog: Object.keys(a.dialog), window: Object.keys(a.window).sort() };
+    return { keys: Object.keys(a).sort(), dialog: Object.keys(a.dialog), window: Object.keys(a.window).sort(), engine: Object.keys(a.engine).sort() };
   });
-  expect(shape).toEqual({ keys: ['audit', 'call', 'dialog', 'subscribe', 'window'], dialog: ['pickFolder'], window: ['focusMain', 'onNavigate', 'openSession'] });
+  expect(shape).toEqual({
+    keys: ['audit', 'call', 'dialog', 'engine', 'shell', 'subscribe', 'window'], dialog: ['pickFolder'],
+    window: ['focusMain', 'onChanged', 'onNavigate', 'openProject', 'openSession'], engine: ['onState', 'restart', 'state'],
+  });
   expect(await win.evaluate(() => window.open('https://example.com') === null)).toBe(true);
   expect(await win.evaluate(() => fetch('https://example.com').then(() => 'ok', () => 'blocked'))).toBe('blocked');
   const prefs = await app.evaluate(({ BrowserWindow }) => {
@@ -286,6 +302,21 @@ test('Q7: dialog.pickFolder trả đường dẫn đã chọn (có khoảng tr�
     dialog.showOpenDialog = (async () => ({ canceled: true, filePaths: [] })) as typeof dialog.showOpenDialog;
   });
   expect(await win.evaluate(() => (window as unknown as BridgeWindow).aidev.dialog.pickFolder())).toBeNull();
+});
+
+test('T-01-12: shell.openExternal chỉ mở https, openSessionFolder chỉ nhận id session; bản E2E ghi lại, không mở thật', async () => {
+  const win = await firstWindow();
+  const opened = () => app.evaluate(() => (globalThis as unknown as HookGlobal).__aidevE2E.shellOpened());
+  const url = 'https://github.com/org/repo/pull/12';
+  const open = (u: string) => win.evaluate((x) => (window as unknown as BridgeWindow).aidev.shell.openExternal(x), u);
+  const folder = (x: string) => win.evaluate((id) => (window as unknown as BridgeWindow).aidev.shell.openSessionFolder(id), x);
+  expect((await open(url)).ok).toBe(true);
+  for (const bad of ['http://github.com/', 'file:///C:/Windows', 'javascript:alert(1)', '\\\\server\\share']) {
+    expect((await open(bad)).error).toMatchObject({ code: 'invalid_input', reason: 'url_not_allowed' });
+  }
+  expect((await folder('C:\\Windows')).error).toMatchObject({ code: 'invalid_input', reason: 'session_id' });
+  expect((await folder(SESSION_ID)).error).toMatchObject({ code: 'not_found' });
+  expect(await opened()).toEqual([{ kind: 'url', target: url }]);
 });
 
 test('AC-16-11: "Mở trong cửa sổ mới" → cửa sổ phụ cho session; hai cửa sổ nghe cùng topic dùng MỘT subscribe tới engine', async () => {
@@ -395,11 +426,39 @@ test('AC-12-36: khoá thử nghiệm đã biết không xuất hiện trong stat
   expect(logs).toContain('"audit:keyring"');
 });
 
-test('T-16-01: ADR-001 — chỉ claude.exe trong vendor (Phase 1), chạy được', () => {
+test('T-16-01: ADR-001 — vendor có claude.exe và codex (T-06-31), claude.exe chạy được', () => {
   const vendor = path.join(path.dirname(EXE), 'resources', 'app.asar.unpacked', 'out', 'vendor');
-  expect(fs.readdirSync(vendor)).toEqual(['claude']);
+  expect(fs.readdirSync(vendor)).toEqual(['claude', 'codex']);
   const version = execFileSync(path.join(vendor, 'claude', 'claude.exe'), ['--version'], { encoding: 'utf8', timeout: 60_000 });
   expect(version).toMatch(/\d+\.\d+\.\d+/);
+});
+
+test('T-06-31: AC-06-12 — vendor Codex đủ file (bỏ voice), codex.exe chạy; authStatus / listModels của provider Codex qua engine, không tốn token', async () => {
+  const resources = path.join(path.dirname(EXE), 'resources');
+  const check = checkPackagedCodex(devCodexVendorDir(providerCodexPackageJson(path.resolve(ROOT, '..', '..'))), resources);
+  test.info().annotations.push({ type: 'codex vendor', description: `${check.packaged.length} file` });
+  expect(check.problems).toEqual([]);
+  // Cùng file engine-host truyền làm codexPathOverride (CODEX_EXE_PACKAGED).
+  const exe = path.join(resources, 'app.asar.unpacked', CODEX_EXE_REL);
+  expect(execFileSync(exe, ['--version'], { encoding: 'utf8', timeout: 60_000 })).toMatch(/\d+\.\d+\.\d+/);
+  const env = { ...process.env, CODEX_HOME: codexHome, OPENAI_API_KEY: '', CODEX_API_KEY: '' };
+  const catalog = JSON.parse(execFileSync(exe, ['debug', 'models'], { encoding: 'utf8', env, timeout: 60_000, maxBuffer: 64 * 1024 * 1024 })) as {
+    models: { slug: string; visibility?: string; supported_in_api?: boolean }[];
+  };
+  const visible = catalog.models.filter((m) => m.visibility !== 'hide' && m.supported_in_api !== false).map((m) => m.slug);
+  expect(visible.length).toBeGreaterThan(0);
+
+  const win = await firstWindow();
+  const out = (await win.evaluate(() => (window as unknown as BridgeWindow).aidev.call('providers.status', {}))) as {
+    items: { manifest: { id: string }; auth: { state: string }; models: { id: string }[]; modelsError: string | null }[];
+  };
+  const codex = out.items.find((i) => i.manifest.id === 'codex');
+  expect(codex?.auth.state).toBe('missing');
+  expect(codex?.modelsError).toBeNull();
+  // Đúng catalog của codex.exe đóng gói (danh sách tĩnh dự phòng chỉ có 3 model) → listModels đã spawn được file vendor.
+  expect(codex?.models.map((m) => m.id)).toEqual(visible);
+  // Không lượt nào: Codex không ghi phiên vào CODEX_HOME.
+  expect(fs.existsSync(path.join(codexHome, 'sessions'))).toBe(false);
 });
 
 test('T-16-02: ADR-005 — better-sqlite3 chỉ có prebuild win32-x64 ngoài asar', () => {
