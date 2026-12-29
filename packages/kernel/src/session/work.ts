@@ -1,5 +1,5 @@
 // Đếm việc của một nhóm session cho bên ngoài lõi (F17 R13, R17): dịch vụ đưa mã session của mình vào, không đọc thẳng bảng của lõi.
-import { type ApprovalKind, budgetTokens, type Db, type DomainEventPayloads, type SessionState } from '@aidev/contracts';
+import { type ApprovalKind, budgetTokens, type Db, type DomainEventType, type SessionState } from '@aidev/contracts';
 
 const IN_IDS = '(SELECT value FROM json_each(?))';
 const list = (items: readonly string[]): string => JSON.stringify(items);
@@ -26,19 +26,24 @@ export function tokensUsedSince(db: Db, ids: readonly string[], since: number): 
 /** Đọc tối đa chừng này event khi đếm việc lỗi liên tiếp (INV-11). */
 const RECENT = 500;
 const CHANGES: ApprovalKind = 'changes';
-const NOT_CREATED: DomainEventPayloads['board_card_released']['cause'] = 'session_not_created';
+
+/** Event không thuộc session nào mà bên gọi cũng tính là một việc lỗi. */
+export interface OutsideFailure {
+  type: DomainEventType;
+  cause: string;
+}
 
 /**
- * Số việc từ thẻ bị lỗi sau `since`, kể từ lần gần nhất một việc tới bước duyệt thay đổi. Không tạo được session cũng là một việc lỗi: thẻ
- * đã trả lại còn nguyên lần nhận, không đếm thì máy lấy lại chính thẻ đó mãi. Tắt app giữa chừng (`interrupted`) không phải việc lỗi.
+ * Số việc trong `ids` bị lỗi sau `since`, kể từ lần gần nhất một việc tới bước duyệt thay đổi; `outside` là lỗi trước khi có session. Tắt
+ * app giữa chừng (`interrupted`) không phải việc lỗi.
  */
-export function failedStreak(db: Db, ids: readonly string[], since: number): number {
+export function failedStreak(db: Db, ids: readonly string[], since: number, outside: OutsideFailure): number {
   const rows = db.prepare(`SELECT failed FROM (
       SELECT id, type = 'session_state' AS failed FROM events WHERE session_id IN ${IN_IDS} AND ts > ? AND (
         (type = 'session_state' AND payload_json ->> 'to' = 'failed' AND coalesce(payload_json ->> 'reason', '') <> 'interrupted')
         OR (type = 'approval_requested' AND payload_json ->> 'kind' = ?))
-      UNION ALL SELECT id, 1 FROM events WHERE session_id IS NULL AND type = 'board_card_released' AND ts > ? AND payload_json ->> 'cause' = ?
-    ) ORDER BY id DESC LIMIT ${RECENT}`).all<{ failed: number }>(list(ids), since, CHANGES, since, NOT_CREATED);
+      UNION ALL SELECT id, 1 FROM events WHERE session_id IS NULL AND type = ? AND ts > ? AND payload_json ->> 'cause' = ?
+    ) ORDER BY id DESC LIMIT ${RECENT}`).all<{ failed: number }>(list(ids), since, CHANGES, outside.type, since, outside.cause);
   const reached = rows.findIndex((r) => r.failed === 0);
   return reached < 0 ? rows.length : reached;
 }

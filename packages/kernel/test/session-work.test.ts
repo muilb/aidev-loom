@@ -45,20 +45,22 @@ it('tokensUsedSince: từ đúng mốc trở đi, chỉ session trong `ids`, ph�
   expect([tokensUsedSince(db, ['a'], 10), tokensUsedSince(db, ['a'], 9), tokensUsedSince(db, [], 0)]).toEqual([220, 720, 0]);
 });
 
+const OUTSIDE = { type: 'board_card_released', cause: 'session_not_created' } as const;
+
 it('failedStreak: đếm lỗi liền nhau từ mới về cũ, dừng ở lần gần nhất tới bước duyệt thay đổi', () => {
   const { db, add, emit, ended } = setup();
   const ids = [add('a', 'failed'), add('b', 'failed'), add('c', 'succeeded')];
   add('ngoài', 'failed');
   ended(1, 'a', 'failed');
   emit(2, 'approval_requested', 'c', { approvalId: 'a', kind: 'changes', stepId: 'x' });
-  expect(failedStreak(db, ids, 0)).toBe(0);
+  expect(failedStreak(db, ids, 0, OUTSIDE)).toBe(0);
   ended(3, 'b', 'failed');
   ended(4, 'b', 'failed', 'interrupted');
   ended(5, 'ngoài', 'failed');
   ended(6, 'c', 'succeeded');
-  expect(failedStreak(db, ids, 0)).toBe(1);
+  expect(failedStreak(db, ids, 0, OUTSIDE)).toBe(1);
   const card = { projectId: '01J0000000000000000000000P', cardId: '01J0000000000000000000000C', sessionId: null };
   emit(7, 'board_card_released', null, { ...card, cause: 'user' });
   emit(8, 'board_card_released', null, { ...card, cause: 'session_not_created' });
-  expect([failedStreak(db, ids, 0), failedStreak(db, ids, 3), failedStreak(db, ids, 8)]).toEqual([2, 1, 0]);
+  expect([failedStreak(db, ids, 0, OUTSIDE), failedStreak(db, ids, 3, OUTSIDE), failedStreak(db, ids, 8, OUTSIDE)]).toEqual([2, 1, 0]);
 });
