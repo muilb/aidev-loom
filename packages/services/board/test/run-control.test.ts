@@ -62,6 +62,29 @@ it('AC-17-09: "Dừng hết" → tạm dừng và huỷ đúng session từ th�
   expect((await t.env.callError('board.stopAll', {})).code).toBe('invalid_input');
 });
 
+it('AC-17-38: một đang chạy, ba đang chờ duyệt, chờ nhập, chờ session con → bảng nói ba session được giữ; "Dừng hết" chỉ huỷ session đang chạy', async () => {
+  const t = await setup();
+  const running = t.session('running');
+  for (const waitingFor of ['approval', 'input', 'child']) t.env.db.prepare('UPDATE sessions SET waiting_for = ? WHERE id = ?').run(waitingFor, t.session('waiting'));
+  t.session('waiting', false);
+  expect((await t.status()).waitingSessions).toBe(3);
+  await expect(t.stopAll()).resolves.toEqual({ cancelled: 1 });
+  expect([t.cancelled(), (await t.status()).waitingSessions]).toEqual([[running], 3]);
+});
+
+it('số session đang chờ đổi → màn hình được báo ngay, không đổi thì không báo thêm', async () => {
+  const t = await setup();
+  const one = t.session('running');
+  const move = (to: string): void => {
+    t.end(one, to);
+    t.env.services.events.transact((emit) => emit({ type: 'session_state', actor: 'system', sessionId: one, payload: { from: 'running', to } } as never));
+  };
+  const told = () => t.env.published.flatMap((p) => p.events as { type: string; status?: { waitingSessions: number } }[]).filter((e) => e.type === 'status').map((e) => e.status?.waitingSessions);
+  const before = told().length;
+  for (const to of ['queued', 'waiting', 'waiting', 'running']) move(to);
+  expect(told().slice(before)).toEqual([1, 0]);
+});
+
 it('thẻ đang bắt đầu dở lúc bấm "Dừng hết" → việc đang chạy dừng ngay, session vừa sinh ra cũng bị huỷ', async () => {
   const t = await setup();
   const running = t.session('running');

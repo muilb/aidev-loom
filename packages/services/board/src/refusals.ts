@@ -44,7 +44,6 @@ export function createRefusals(retry: () => void) {
         resting.unref();
         return 'retry';
       }
-      found.delete(card.cardId);
       return 'started';
     },
     /** Bỏ hết, trả các thẻ đang bị bỏ qua. */

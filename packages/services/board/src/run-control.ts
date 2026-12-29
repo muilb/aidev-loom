@@ -4,11 +4,15 @@ import type { BoardDeps, BoardServices } from './ports.ts';
 
 type Start<T> = (input: ApiInput<'board.card.start'>) => Promise<T>;
 
-export function createRunControl({ db, now }: Pick<BoardServices, 'db' | 'now'>, deps: BoardDeps) {
+export function createRunControl({ db, now, bus }: Pick<BoardServices, 'db' | 'now' | 'bus'>, deps: BoardDeps) {
   /** Thẻ đang bắt đầu dở: trạm đã cho giữ hoặc sắp cho, session chưa có. */
   const starting = new Set<Promise<unknown>>();
   const running = (): string[] => db.prepare(`SELECT id FROM sessions WHERE state IN ('queued', 'running')
     AND id IN (SELECT session_id FROM board_link WHERE session_id IS NOT NULL)`).all<{ id: string }>().map((r) => r.id);
+
+  /** Session chờ duyệt, chờ người dùng nhập, hoặc chờ session con: "Dừng hết" giữ lại. */
+  const waiting = (): number => db.prepare(`SELECT count(*) AS n FROM sessions WHERE state = 'waiting'
+    AND id IN (SELECT session_id FROM board_link WHERE session_id IS NOT NULL)`).get<{ n: number }>()?.n ?? 0;
 
   /** Trả số session đã huỷ. Một session không huỷ được thì vẫn huỷ hết các session khác rồi mới báo lỗi. */
   async function cancelRunning(): Promise<number> {
@@ -23,6 +27,16 @@ export function createRunControl({ db, now }: Pick<BoardServices, 'db' | 'now'>,
   }
 
   return {
+    waiting,
+    /** Gọi `changed` mỗi khi số session đang chờ đổi. Trả hàm dừng. */
+    watch(changed: () => void): () => void {
+      let shown = waiting();
+      return bus.subscribe((events) => {
+        if (!events.some((e) => e.type === 'session_state') || waiting() === shown) return;
+        shown = waiting();
+        changed();
+      });
+    },
     /** Theo dõi mọi lần bắt đầu, người bấm hay máy tự lấy, để "Dừng hết" không sót session sinh ra ngay sau đó. */
     tracked: <T>(start: Start<T>): Start<T> => async (input) => {
       const run = start(input);

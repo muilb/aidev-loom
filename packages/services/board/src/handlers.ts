@@ -53,6 +53,7 @@ export function registerBoardHandlers(router: KernelRouter, deps: BoardDeps): ()
     syncedAt: Math.max(connection.view().syncedAt ?? 0, cache.syncedAt() ?? 0) || null,
     unsent: outbox.count(),
     waiting: taker.waiting(),
+    waitingSessions: control.waiting(),
   });
   const publishStatus = (): void => router.publish('board', [{ type: 'status', status: status() }]);
   const publishChanged = (projectId: string, cardId: string | null): void => {
@@ -102,20 +103,18 @@ export function registerBoardHandlers(router: KernelRouter, deps: BoardDeps): ()
   router.handle('board.get', ({ projectId }) => view.get(projectId));
   router.handle('board.card', ({ projectId, cardId }) => view.card(projectId, cardId));
   router.handle('board.acceptPreview', ({ projectId }) => accept.preview(projectId));
-  router.handle('board.card.accept', async (input) => {
-    const out = await accept.accept(input);
-    publishChanged(input.projectId, null);
-    return out;
-  });
+  router.handle('board.card.accept', (input) => accept.accept(input).then((out) => (publishChanged(input.projectId, null), out)));
   registerCardHandlers(router, createEdits(deps, send), self, control);
   registerRunHandlers(router, control, taker, () => (publishStatus(), taker.kick()));
 
   // Lần ngắt trước chưa xoá được tệp khoá ở main thì xoá nốt.
   if (deps.settings.get().joined === null && deps.key.current() !== null) void deps.key.clear();
   deps.settings.onEdited(() => (connection.refresh(), taker.kick()));
+  const unwatch = control.watch(publishStatus);
   track.resume();
   connection.restart();
   return () => {
+    unwatch();
     taker.close();
     track.stop();
     outbox.close();
