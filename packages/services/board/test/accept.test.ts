@@ -175,6 +175,18 @@ it('T-17-61: số lần đọc cài đặt không tăng theo số thẻ, cả kh
   expect(Math.max(...costs)).toBeLessThan(20);
 });
 
+it('T-17-61: đổi người đăng nhập trạm giữa hai lần gọi → lần sau tính theo người mới, không nhớ người cũ', async () => {
+  const OTHER = '01J0000000000000000000000Z';
+  const t = await setup([card(1, READY), card(2, { ...READY, assigneeId: OTHER })]);
+  const mine = async () => (await t.items()).map((i) => i.cardId);
+  await t.accept(await t.items());
+  expect([await t.states(), await mine()]).toEqual([['accepted', 'none'], []]);
+  t.e.edit({ joined: { ...JOINED, memberId: OTHER } });
+  expect([await t.states(), await mine()]).toEqual([['none', 'none'], [card(2).card.id]]);
+  expect((await t.accept(await t.items())).accepted).toEqual([card(2).card.id]);
+  expect(await t.states()).toEqual(['none', 'accepted']);
+});
+
 it('project chưa ghép → báo rõ', async () => {
   const e = engine();
   expect(await reason(e, 'board.acceptPreview', { projectId: LOCAL })).toBe('project_not_linked');
