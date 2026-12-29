@@ -13,8 +13,10 @@ afterEach(cleanup);
 
 function setup(language: Language, initial = '2000000') {
   const sent: string[] = [];
+  let fromOutside: (v: string) => void = () => {};
   function Host() {
     const [value, setValue] = useState(initial);
+    fromOutside = setValue;
     return <CountInput aria-label="n" value={value} onChange={(v) => (sent.push(v), setValue(v))} />;
   }
   render(
@@ -23,7 +25,7 @@ function setup(language: Language, initial = '2000000') {
       <button type="button">x</button>
     </I18nextProvider>,
   );
-  return { sent, user: userEvent.setup(), box: screen.getByRole<HTMLInputElement>('textbox') };
+  return { sent, setOutside: (v: string) => act(() => fromOutside(v)), user: userEvent.setup(), box: screen.getByRole<HTMLInputElement>('textbox') };
 }
 
 describe('groupDigits, ungroupDigits', () => {
@@ -49,6 +51,16 @@ describe('groupDigits, ungroupDigits', () => {
     expect(ungroupDigits(text, language)).toBe(text);
     expect(groupDigits(text, language)).toBe(text);
   });
+
+  it.each([
+    ['ja', '２０００', '2000'],
+    ['ja', '２，０００，０００', '2000000'],
+    ['vi', '２．０００', '2000'],
+    ['vi', '007', '007'],
+    ['ja', '１．５', '１．５'],
+  ])('%s: "%s" → "%s"; số toàn cỡ nhận như số thường, dạng sai giữ nguyên văn', (language, text, raw) => expect(ungroupDigits(text, language)).toBe(raw));
+
+  it('có 0 ở đầu thì hiện đúng thứ form giữ', () => expect(groupDigits('007', 'vi')).toBe('007'));
 
   it('số quá lớn để đếm đúng thì không định dạng', () => expect(groupDigits('99999999999999999999', 'vi')).toBe('99999999999999999999'));
 });
@@ -100,6 +112,18 @@ describe('CountInput', () => {
     });
     expect(box.value).toMatch(/^\d{5,}$/);
     expect([box.selectionStart, box.selectionEnd]).toEqual([0, box.value.length]);
+  });
+
+  it('giá trị đổi từ ngoài: chưa gõ gì thì hiện giá trị mới; đang gõ thì giữ chữ, rời ô thì hiện giá trị của form', async () => {
+    const { box, setOutside, user } = setup('vi');
+    await user.click(box);
+    setOutside('3000000');
+    expect(box.value).toBe('3000000');
+    await user.type(box, '5');
+    setOutside('4000000');
+    expect(box.value).toBe('30000005');
+    await user.tab();
+    expect(box.value).toBe('4.000.000');
   });
 
   it('NFR-09: vào ô bằng Tab thì chọn cả ô, gõ là thay số cũ', async () => {
