@@ -43,9 +43,10 @@ export async function station(cert?: TestCert, port?: number) {
       res.writeHead(200).write(': nối\n\n');
       return void s.streams.push(res);
     }
+    if (r.path === '/v1/commands' && s.dropReplies > 0) return void (s.dropReplies--, res.destroy());
     json(res, r.path === '/v1/commands' ? { ok: true, seq: 1, createdId: ID, claimToken: `01J00000000000000000000T${String(s.claims++).padStart(2, '0')}` } : s.projects);
   }, cert, '127.0.0.1', port), {
-    hello: HELLO, claims: 0, refuse: null as string | null, refusal: 'not_ready', projects: [] as StationProject[], board: null as BoardSnapshot | null, streams: [] as { write(s: string): unknown; end(): unknown; destroyed: boolean }[],
+    hello: HELLO, claims: 0, refuse: null as string | null, dropReplies: 0, refusal: 'not_ready', projects: [] as StationProject[], board: null as BoardSnapshot | null, streams: [] as { write(s: string): unknown; end(): unknown; destroyed: boolean }[],
     push: (c: StationChange) => s.streams.forEach((r) => r.write(`data: ${JSON.stringify(c)}\n\n`)),
   });
   cleanups.push(s.close);
@@ -68,15 +69,16 @@ export function engine(saved: Partial<BoardSettings> = {}, key: string | null = 
     CREATE TABLE board_outbox (seq INTEGER PRIMARY KEY, command_id TEXT, card_id TEXT, body_json TEXT, created_at INTEGER, tries INTEGER NOT NULL DEFAULT 0, last_error TEXT);
     CREATE TABLE board_accept (card_id TEXT PRIMARY KEY, project_id TEXT, content_hash TEXT, workflow_source TEXT, workflow_hash TEXT, mode TEXT, accepted_at INTEGER);`);
   for (const body of queued) env.db.prepare('INSERT INTO board_outbox (command_id, card_id, body_json, created_at) VALUES (?, ?, ?, 1)').run(newId(), ID, body);
-  cleanups.push(() => env.close(), registerBoardHandlers(env.router, {
+  const stop = registerBoardHandlers(env.router, {
     key: keys, projects, workflow, sessions, settings: { get: () => settings, write, onEdited: (f) => void (edited = f) },
-  }));
+  });
+  cleanups.push(() => env.close(), stop);
   const edit = (p: Partial<BoardSettings>): void => (write(p), edited());
   const until = (connection: string) => vi.waitFor(async () => expect((await env.call('board.status', {})).connection).toBe(connection));
   const changes = () => env.events.map((e) => [(e.payload as { change: string }).change, e.actor]);
   /** Việc đã nhận và lần giữ thẻ của trạm đang nối. */
   const remember = (): void => env.db.exec(`INSERT INTO board_accept (card_id) VALUES ('${ID}'); INSERT INTO board_link (claim_token, card_id) VALUES ('${ID}', '${ID}');`);
   const remembered = () => env.db.prepare('SELECT card_id FROM board_accept UNION ALL SELECT card_id FROM board_link').all().length;
-  return { env, remember, remembered, keys, until, changes, edit, settings: () => settings };
+  return { env, stop, remember, remembered, keys, until, changes, edit, settings: () => settings };
 }
 export const reason = async (e: ReturnType<typeof engine>, ...call: Parameters<KernelEnv['callError']>) => (await e.env.callError(...call)).reason;

@@ -145,3 +145,11 @@ it('đang tạo session: không nhắc dán link; máy thôi giữ trong lúc đ
   expect(await t.refused()).toMatchObject({ reason: 'project_busy' });
   expect([t.sent().length, t.audit(), (await t.env.call('board.status', {})).unsent]).toEqual([1, [], 0]);
 });
+
+it('INV-24: trạm đã cấp quyền giữ nhưng mất câu trả lời → xin lại bằng cùng mã lệnh, vẫn chỉ một session', async () => {
+  const t = await setup();
+  t.s.dropReplies = 1;
+  await expect(t.start()).resolves.toEqual({ sessionId: SESSION });
+  const ids = t.s.seen.filter((r) => r.path === '/v1/commands').map((r) => (r.body as { commandId: string }).commandId);
+  expect([ids.length, new Set(ids).size, t.made.length]).toEqual([2, 1, 1]);
+});
