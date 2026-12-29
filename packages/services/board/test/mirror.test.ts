@@ -107,6 +107,24 @@ it('bỏ ghép → ngừng nghe và bỏ bản sao, kể cả khi đang tải d�
   expect(await t.get()).toEqual({ board: null, local: [], syncedAt: null });
 });
 
+it('gỡ project khỏi app → ngừng nghe, xoá bản sao của riêng nó, kể cả khi đang tải dở; không gửi gì lên trạm', async () => {
+  const t = await setup();
+  const rows = () => t.env.db.prepare('SELECT project_id AS id FROM board_cache').all<{ id: string }>().map((r) => r.id);
+  const remove = () => t.env.services.events.transact((emit) => emit({ type: 'project_removed', actor: 'user', payload: { projectId: LOCAL, name: 'web', path: 'C:/web' } }));
+  t.env.db.prepare('INSERT INTO board_cache VALUES (?, ?, 5, ?, 1)').run(ID, EPOCH, '{}');
+  await t.get();
+  await t.listening();
+  await vi.waitFor(() => expect(rows()).toEqual([ID, LOCAL]), { timeout: 2000 });
+  remove();
+  expect(rows()).toEqual([ID]);
+  await vi.waitFor(() => expect(t.s.streams[0]?.destroyed).toBe(true));
+  const loading = t.get();
+  remove();
+  await loading;
+  await new Promise((ok) => setTimeout(ok, SAVE_MS + 100));
+  expect([rows(), t.s.paths().filter((p) => p === '/v1/commands')]).toEqual([[ID], []]);
+});
+
 it('có bản sao thì hiện ngay rồi tải bản mới; trạm không còn project đó → bỏ bản sao', async () => {
   const t = await setup(board([card(2)]));
   t.env.db.prepare('INSERT INTO board_cache VALUES (?, ?, 5, ?, 1)').run(LOCAL, EPOCH, JSON.stringify(board([card(1)])));

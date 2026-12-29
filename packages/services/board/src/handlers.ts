@@ -10,6 +10,7 @@ import { createMembership } from './join.ts';
 import { createHeld } from './held.ts';
 import { createLinks } from './links.ts';
 import { createMirror } from './mirror.ts';
+import { dropRemovedProjects } from './removed.ts';
 import { createOutbox } from './outbox.ts';
 import type { BoardDeps } from './ports.ts';
 import { createProjectLinks } from './projects.ts';
@@ -95,13 +96,9 @@ export function registerBoardHandlers(router: KernelRouter, deps: BoardDeps): ()
 
   // Lần ngắt trước chưa xoá được tệp khoá ở main thì xoá nốt.
   if (deps.settings.get().joined === null && deps.key.current() !== null) void deps.key.clear();
+  const offRemoved = dropRemovedProjects(services, deps, cache, mirror);
   deps.settings.onEdited(() => connection.refresh());
   track.resume();
   connection.restart();
-  return () => {
-    track.stop();
-    outbox.close();
-    connection.close();
-    cache.flush();
-  };
+  return () => [offRemoved, track.stop, outbox.close, connection.close, cache.flush].forEach((stop) => stop());
 }
