@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 // T-12-52 phần Projects (F12 R25): bản nháp của các nhóm có nút "Lưu" còn nguyên khi đổi tab, đổi project, qua màn khác; dấu
 // "chưa lưu" ở tab; gỡ project còn bản nháp thì hộp xác nhận nói rõ.
-import type { ApiOutput, ProjectMemorySettings } from '@aidev/contracts';
+import { ApiFailure, apiError, type ApiErrorCode, type ApiOutput, type ProjectMemorySettings } from '@aidev/contracts';
 import { act, cleanup, screen, waitFor, within } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -300,5 +300,52 @@ describe('Projects: giữ bản nháp (T-12-52, F12 R25)', () => {
     await env.user.click(screen.getByRole('button', { name: cancel }));
     window.dispatchEvent(new Event('focus'));
     expect(projectDrafts).toHaveBeenCalledTimes(3);
+  });
+
+  /** `project.remove` từ chối với `code` tới khi `code` là null. */
+  const refusing = (state: { code: ApiErrorCode | null }) => (h: FakeHandlers): FakeHandlers => ({
+    'project.remove': (input) => {
+      if (state.code) throw new ApiFailure(apiError(state.code, 'x'));
+      const remove = h['project.remove'];
+      if (!remove) throw new Error('engine giả thiếu project.remove');
+      return remove(input);
+    },
+  });
+
+  it('T-12-58: engine từ chối gỡ → lý do hiện trong hộp, hộp vẫn mở, bản nháp còn; huỷ rồi mở lại thì hết lỗi cũ; thử lại được', async () => {
+    const state: { code: ApiErrorCode | null } = { code: 'conflict' };
+    const env = await setup('overview', refusing(state));
+    await env.replace(await box('Tên hiển thị'), 'shop moi');
+    const open = async () => {
+      await env.user.click(screen.getByRole('button', { name: 'Gỡ khỏi app' }));
+      return within(screen.getByRole('group', { name: 'Gỡ khỏi app' }));
+    };
+    let dialog = await open();
+    expect(dialog.queryByRole('alert')).toBeNull();
+    await env.user.click(dialog.getByRole('button', { name: 'Gỡ' }));
+    expect((await dialog.findByRole('alert')).textContent).toBe('Chưa gỡ được project (mã conflict). Bạn có thể thử lại hoặc huỷ.');
+    expect(env.store.list()).toHaveLength(2);
+    expect(await box('Tên hiển thị')).toHaveProperty('value', 'shop moi');
+    await env.user.click(dialog.getByRole('button', { name: 'Huỷ' }));
+    dialog = await open();
+    expect(dialog.queryByRole('alert')).toBeNull();
+    await env.user.click(dialog.getByRole('button', { name: 'Gỡ' }));
+    await dialog.findByRole('alert');
+    state.code = null;
+    await env.user.click(dialog.getByRole('button', { name: 'Gỡ' }));
+    await waitFor(() => expect(env.store.list().map((x) => x.name)).toEqual(['api']));
+    expect(screen.queryByRole('group', { name: 'Gỡ khỏi app' })).toBeNull();
+  });
+
+  it.each([
+    ['vi', 'not_found', 'Gỡ khỏi app', 'Gỡ', /^Project này đã được gỡ khỏi app từ trước/],
+    ['ja', 'not_found', 'アプリから外す', '外す', /すでにアプリから外されています/],
+    ['ja', 'conflict', 'アプリから外す', '外す', /外せませんでした（コード conflict）/],
+  ] as const)('T-12-58: câu nêu đúng lý do bị từ chối (%s, %s)', async (lng, code, action, yes, reason) => {
+    const env = await setup('overview', refusing({ code }), lng);
+    await env.user.click(await screen.findByRole('button', { name: action }));
+    const dialog = within(screen.getByRole('group', { name: action }));
+    await env.user.click(dialog.getByRole('button', { name: yes }));
+    expect((await dialog.findByRole('alert')).textContent).toMatch(reason);
   });
 });
