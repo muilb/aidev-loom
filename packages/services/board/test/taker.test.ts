@@ -63,7 +63,7 @@ async function setup(boards: Record<string, BoardCard[]>, saved: Partial<BoardSe
   const settle = async (ms = 250): Promise<void> => void (await vi.advanceTimersByTimeAsync(ms));
   await settle();
   const again = async () => (taker.kick(), await settle(), taker.waiting());
-  return { env, taker, start, read, onChange, view, flow, errors, boards, session, emit, settle, again, set: (p: Partial<BoardSettings>) => void (settings = { ...settings, ...p }), started: () => start.mock.calls.map(([c]) => c.cardId) };
+  return { env, taker, start, read, onChange, view, flow, errors, boards, sprints, session, emit, settle, again, set: (p: Partial<BoardSettings>) => void (settings = { ...settings, ...p }), started: () => start.mock.calls.map(([c]) => c.cardId) };
 }
 const id = (n: number): string => card(n).card.id;
 const finish = (t: Awaited<ReturnType<typeof setup>>, session: string, to: string, reason?: string) => {
@@ -122,7 +122,7 @@ it('mất nối, lệch phiên bản, tạm dừng → không lấy, nêu lý do
 it('bấm "Tạm dừng" trong lúc đang tra bảng → không lấy nữa', async () => {
   const t = await setup({ [LOCAL]: [card(1, READY)] }, { level: 0 });
   t.set({ level: 1 });
-  t.read.mockImplementationOnce(() => (t.set({ paused: true }), Promise.resolve(board(t.boards[LOCAL] ?? []))));
+  t.read.mockImplementationOnce(() => (t.set({ paused: true }), Promise.resolve(board(t.boards[LOCAL] ?? [], { sprints: t.sprints }))));
   expect(await t.again()).toEqual([{ reason: 'paused' }]);
   expect(t.started()).toEqual([]);
 });
@@ -227,6 +227,14 @@ it('trạm đã cho giữ nhưng chưa báo xuống → không xin lại thẻ �
   t.start.mockRejectedValue(new Error('hỏng'));
   await t.again();
   expect(t.errors).toMatchObject([{ message: 'hỏng' }]);
+});
+
+it('không có sprint đang mở → không xin trạm thẻ nào', async () => {
+  const t = await setup({ [LOCAL]: [card(1, READY)] }, { level: 0 });
+  t.set({ level: 1 });
+  t.read.mockResolvedValue(board([card(1, READY)], { sprints: [] }));
+  expect(await t.again()).toEqual([]);
+  expect(t.started()).toEqual([]);
 });
 
 it('hai project trên máy cùng ghép một project của trạm → chạy ở đúng project đã nhận', async () => {

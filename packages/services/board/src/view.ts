@@ -17,7 +17,7 @@ export function createBoardView({ db }: Pick<BoardServices, 'db'>, deps: BoardDe
     const deviceId = deps.settings.get().joined?.deviceId;
     return cards.map(({ card, claim }) => {
       const link = last.get(card.id);
-      const selfHeld = link !== undefined && link.closedAt === null && link.sessionId === null;
+      const selfHeld = card.mode === 'self' && link !== undefined && link.closedAt === null && link.sessionId === null;
       return { cardId: card.id, accept: accepted.get(card.id) ?? 'none', sessionId: link?.sessionId ?? null, needsPrLink: selfHeld && card.state === 'doing' && claim?.deviceId === deviceId };
     });
   }

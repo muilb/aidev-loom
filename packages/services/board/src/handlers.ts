@@ -8,22 +8,38 @@ import { createEdits, createSend } from './edits.ts';
 import { createMembership } from './join.ts';
 import { createLinks } from './links.ts';
 import { createMirror } from './mirror.ts';
+import { createOutbox } from './outbox.ts';
 import type { BoardDeps } from './ports.ts';
 import { createProjectLinks } from './projects.ts';
 import { createSelfWork } from './self-work.ts';
+import { createStart } from './start.ts';
 import { createTaker } from './taker.ts';
 import { createBoardView } from './view.ts';
 
 const OK = { ok: true } as const;
 
+/** Lệnh trên thẻ và sprint: gửi trạm rồi chờ trả lời, bảng tự đổi theo tin trạm đẩy xuống. */
+function registerCardHandlers(router: KernelRouter, edits: ReturnType<typeof createEdits>, self: ReturnType<typeof createSelfWork>): void {
+  router.handle('board.card.save', (input) => edits.saveCard(input));
+  router.handle('board.card.move', async (input) => (await edits.moveCard(input), OK));
+  router.handle('board.card.comment', async (input) => (await edits.comment(input), OK));
+  router.handle('board.card.review', async (input) => (await edits.review(input), OK));
+  router.handle('board.card.start', (input) => self.start(input));
+  router.handle('board.card.release', async (input) => (await self.release(input), OK));
+  router.handle('board.card.setPrLink', async (input) => (await self.setPrLink(input), OK));
+  router.handle('board.sprint.open', (input) => edits.openSprint(input));
+  router.handle('board.sprint.close', async (input) => (await edits.closeSprint(input), OK));
+}
+
 /** Trả hàm dừng; gọi khi tắt engine. */
 export function registerBoardHandlers(router: KernelRouter, deps: BoardDeps): () => void {
   const { services } = router;
   const cache = createCache(services);
+  const links = createLinks(services);
   const status = (): BoardStatus => ({
     ...connection.view(),
     syncedAt: Math.max(connection.view().syncedAt ?? 0, cache.syncedAt() ?? 0) || null,
-    unsent: services.db.prepare('SELECT count(*) AS n FROM board_outbox').get<{ n: number }>()?.n ?? 0,
+    unsent: outbox.count(),
     waiting: taker.waiting(),
   });
   const publishStatus = (): void => router.publish('board', [{ type: 'status', status: status() }]);
@@ -32,21 +48,26 @@ export function registerBoardHandlers(router: KernelRouter, deps: BoardDeps): ()
     taker.kick();
   };
   const connection: Connection = createConnection({
-    ...deps, now: () => services.now(), onChange: () => (publishStatus(), taker.kick()), onDrop: () => mirror.pause(), onPolled: () => mirror.resume(),
+    ...deps, now: () => services.now(), onChange: () => (publishStatus(), taker.kick()), onDrop: () => mirror.pause(), onPolled: () => (mirror.resume(), outbox.wake()),
     async onRevoked() {
       await membership.revoked();
       publishStatus();
       router.publish('board', [{ type: 'notice', notice: 'key_revoked', projectId: null, cardId: null }]);
     },
   });
-  const membership = createMembership(services, deps, connection);
-  const send = createSend(connection);
+  const membership = createMembership(services, deps, connection, cache);
+  const send = createSend(connection, () => services.now());
+  const outbox = createOutbox(services, links, {
+    send: (id, command) => connection.use((c) => c.command(id, command)),
+    onChange: publishStatus,
+    onExpired: (projectId, cardId) => router.publish('board', [{ type: 'notice', notice: 'claim_expired', projectId, cardId }]),
+  });
   const edits = createEdits(deps, send);
-  const links = createProjectLinks(services, deps, connection, send);
-  const mirror = createMirror(cache, deps, connection, publishChanged);
+  const projects = createProjectLinks(services, deps, connection, send, cache);
+  const mirror = createMirror(cache, deps, connection, { now: () => services.now(), changed: publishChanged });
   const accept = createAccept(services, deps, mirror);
   const view = createBoardView(services, deps, mirror, connection, accept);
-  const self = createSelfWork(services, deps, createLinks(services), mirror, send);
+  const self = createSelfWork(services, deps, links, mirror, send, createStart(services, deps, { links, accept, outbox, send }));
   const taker = createTaker({ services, deps, connection, mirror, accept, start: (input) => self.start(input), onChange: publishStatus });
 
   router.handle('board.status', status);
@@ -58,9 +79,9 @@ export function registerBoardHandlers(router: KernelRouter, deps: BoardDeps): ()
     publishStatus();
     return OK;
   });
-  router.handle('board.projects', ({ projectId }) => links.list(projectId));
+  router.handle('board.projects', ({ projectId }) => projects.list(projectId));
   router.handle('board.linkProject', async (input) => {
-    await links.link(input);
+    await projects.link(input);
     mirror.close(input.projectId);
     publishChanged(input.projectId);
     return OK;
@@ -73,19 +94,16 @@ export function registerBoardHandlers(router: KernelRouter, deps: BoardDeps): ()
     publishChanged(input.projectId);
     return out;
   });
-  router.handle('board.card.save', (input) => edits.saveCard(input));
-  router.handle('board.card.move', async (input) => (await edits.moveCard(input), OK));
-  router.handle('board.card.comment', async (input) => (await edits.comment(input), OK));
-  router.handle('board.card.review', async (input) => (await edits.review(input), OK));
-  router.handle('board.card.start', (input) => self.start(input));
-  router.handle('board.card.release', async (input) => (await self.release(input), OK));
-  router.handle('board.card.setPrLink', async (input) => (await self.setPrLink(input), OK));
-  router.handle('board.sprint.open', (input) => edits.openSprint(input));
-  router.handle('board.sprint.close', async (input) => (await edits.closeSprint(input), OK));
+  registerCardHandlers(router, edits, self);
 
   // Lần ngắt trước chưa xoá được tệp khoá ở main thì xoá nốt.
   if (deps.settings.get().joined === null && deps.key.current() !== null) void deps.key.clear();
   deps.settings.onEdited(() => (connection.refresh(), taker.kick()));
   connection.restart();
-  return () => (taker.close(), connection.close());
+  return () => {
+    taker.close();
+    outbox.close();
+    connection.close();
+    cache.flush();
+  };
 }

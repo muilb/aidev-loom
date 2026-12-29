@@ -10,15 +10,41 @@ import { boardFail } from './problems.ts';
 type Accepted = Extract<StationReply, { ok: true }>;
 export type Send = <N extends StationCommandName>(name: N, input: StationCommandInput<N>) => Promise<Accepted>;
 
-/** Kiểm và che nội dung trước, rồi mới mở kết nối. */
-export const createSend = (connection: Connection): Send => async (name, input) => {
-  const command = outgoing(name, input);
-  return connection.use((c) => c.command(newId(), command));
-};
+/** Bấm lại đúng nội dung cũ trong chừng này thì coi là gửi lại lần chưa rõ kết quả; lâu hơn là một lần bấm mới. */
+const RESEND_MS = 600_000;
+
+/**
+ * Kiểm và che nội dung trước, rồi mới mở kết nối. Lệnh đã gửi mà mất câu trả lời thì trạm có thể đã làm rồi: gửi lại một lần bằng
+ * cùng mã, trạm trả kết quả cũ (R25). Vẫn không rõ thì nhớ mã, để người dùng bấm lại không tạo thẻ hay bình luận trùng.
+ */
+export function createSend(connection: Connection, now: () => number): Send {
+  const unsure = new Map<string, { id: string; at: number }>();
+  return async (name, input) => {
+    const command = outgoing(name, input);
+    const key = JSON.stringify([command.name, command.input]);
+    const last = unsure.get(key);
+    unsure.delete(key);
+    const id = last && now() - last.at < RESEND_MS ? last.id : newId();
+    let sent = false;
+    const attempt = (): Promise<Accepted> => connection.use((c) => ((sent = true), c.command(id, command)));
+    const lost = (err: unknown): boolean => sent && err instanceof ApiFailure && err.error.reason === 'station_offline';
+    try {
+      return await attempt().catch((err: unknown) => (lost(err) ? attempt() : Promise.reject(err as Error)));
+    } catch (err) {
+      if (lost(err)) unsure.set(key, { id, at: now() });
+      throw err;
+    }
+  };
+}
 
 export function created({ createdId }: Accepted): string {
   if (createdId === undefined) throw new ApiFailure(apiError('internal', 'Trạm trả lời không đúng', { reason: 'station_reply' }));
   return createdId;
+}
+
+export function claimed({ claimToken }: Accepted): string {
+  if (claimToken === undefined) throw new ApiFailure(apiError('internal', 'Trạm trả lời không đúng', { reason: 'station_reply' }));
+  return claimToken;
 }
 
 /** Mã project trên trạm đã ghép. */

@@ -40,6 +40,13 @@ export function outgoing<N extends StationCommandName>(name: N, input: StationCo
   return { name, input: checked<unknown>(STATION_COMMANDS[name].safeParse(redactAll(input))) } as OutgoingCommand;
 }
 
+/** Lệnh đã nằm trong hàng chờ, có thể do bản app trước ghi: kiểm lại từ đầu. */
+export function storedCommand(json: string): OutgoingCommand {
+  const { name, input } = JSON.parse(json) as { name: StationCommandName; input: never };
+  if (!Object.hasOwn(STATION_COMMANDS, name)) throw new ApiFailure(apiError('invalid_input', 'Không có lệnh này', { reason: 'unknown_command' }));
+  return outgoing(name, input);
+}
+
 /** Mã mời là thứ duy nhất không qua bộ che: trạm cần đúng mã đó. */
 export function outgoingJoin(code: string, deviceName: string): OutgoingJoin {
   return checked(JoinInputSchema.safeParse({ code, deviceName: redactSecrets(deviceName) })) as OutgoingJoin;

@@ -11,6 +11,8 @@ export function createTakeList({ db }: Pick<BoardServices, 'db'>, deps: BoardDep
     AND NOT EXISTS (SELECT 1 FROM board_link l WHERE l.card_id = a.card_id AND l.closed_at IS NULL)`).get(cardId, projectId) !== undefined;
 
   async function ofProject(projectId: string, board: BoardSnapshot): Promise<TakeCard[]> {
+    // Hết sprint thì trạm không cho bắt đầu thẻ nào (R5).
+    if (!board.sprints.some((s) => s.state === 'open')) return [];
     const cards = accept.candidates(board).filter((c) => takeable(c.id, projectId));
     const flows = await accept.versions(projectId, cards);
     const state = await accept.states(projectId, cards.map((card) => ({ card, claim: null })), flows);

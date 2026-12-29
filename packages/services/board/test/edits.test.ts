@@ -110,3 +110,26 @@ it('AC-17-30: lệch phiên bản → vẫn xem bản cũ, nói rõ bên cần c
   expect((await env.call('board.get', { projectId: LOCAL })).board?.cards).toHaveLength(1);
   expect(new Set(newer.paths())).toEqual(new Set(['/v1/hello']));
 });
+
+it('trạm đã làm nhưng mất câu trả lời → gửi lại bằng cùng mã; vẫn mất thì bấm lại cũng cùng mã, sửa chữ hoặc để lâu là mã mới', async () => {
+  const { s, env, sent } = await setup();
+  const say = (text: string) => env.call('board.card.comment', { ...C, text });
+  const ids = () => sent().map((c) => c.commandId);
+  s.dropReplies = 1;
+  await say('a');
+  expect([ids().length, new Set(ids()).size]).toEqual([2, 1]);
+  await say('a');
+  expect(new Set(ids()).size).toBe(2);
+
+  s.dropReplies = 6;
+  for (const text of ['b', 'c', 'd']) await expect(say(text)).rejects.toMatchObject({ error: { reason: 'station_offline' } });
+  const [b, , c, , d] = ids().slice(3);
+  await say('b');
+  await say('c sửa');
+  env.setNow(1_700_000_000_000 + 600_000);
+  await say('d');
+  const [again, edited, late] = ids().slice(9);
+  expect(again).toBe(b);
+  expect([b, c, d]).not.toContain(edited);
+  expect([b, c, d]).not.toContain(late);
+});
