@@ -104,9 +104,8 @@ export function createAccept({ db, events, now }: BoardServices, deps: BoardDeps
       const plan = planFor(card);
       // Workflow của thẻ vừa đổi trong lúc tra: bỏ qua, màn hình sẽ hỏi lại khi bảng báo đổi.
       if (!plan) return [];
-      const base = plan.fromBase;
       const blocked = readyGaps(card, hasOpenSprint).length > 0 ? 'not_ready' : plan.blocked;
-      return [{ cardId: card.id, contentHash: contentHash(card), agentRequest: cardAgentRequest(card, { fromBase: base }), workflow: plan.version, fromBase: base, blocked, size: card.size, workflowId: card.workflow }];
+      return [{ cardId: card.id, contentHash: contentHash(card), agentRequest: cardAgentRequest(card, { fromBase: plan.fromBase }), workflow: plan.version, fromBase: plan.fromBase, blocked, size: card.size, workflowId: card.workflow }];
     });
     return { cards: b?.cards ?? [], items };
   }
