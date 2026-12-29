@@ -2,7 +2,7 @@
 import type { BoardSettings, BoardSnapshot, Card } from '@aidev/contracts';
 import type { KernelRouter } from '@aidev/kernel';
 
-/** Cổng 1: bảng của một project, theo cách đọc của máy (R24). `null` = không có bản đủ mới để dùng. */
+/** Cổng 1: bảng của một project, theo cách đọc của máy (R24). `null` hoặc lỗi = không có bản đủ mới, không lấy việc ở project này. */
 export type ReadBoard = (projectId: string) => Promise<BoardSnapshot | null>;
 
 /** Lần nhận của một thẻ và workflow nó sẽ chạy, lúc này. */

@@ -46,6 +46,7 @@ export function createTaker({ services, deps, connection, read, accepted, start,
   let timer: ReturnType<typeof setTimeout> | undefined;
   let busy = false;
   let again = false;
+  let known: TakeCard[] = [];
   let closed = false;
 
   const wanted = (): boolean => {
@@ -62,11 +63,14 @@ export function createTaker({ services, deps, connection, read, accepted, start,
   /** Lấy tới khi không lấy thêm được. */
   async function turn(): Promise<void> {
     while (!closed) {
-      const found = (wanted() ? await cards() : []).map((c): TakeCard => (refusals.skipped(c) ? { ...c, accept: 'refused' } : c));
+      const before = connection.view().connection;
+      // Không nối thì không lấy gì, và bảng cũ quá thì không đọc được: dùng danh sách lần trước để vẫn nói được vì sao chờ.
+      if (before === 'online' || known.length === 0) known = wanted() ? await cards() : [];
+      const found = known.map((c): TakeCard => (refusals.skipped(c) ? { ...c, accept: 'refused' } : c));
       // Đọc cài đặt và số đếm sau khi đã tra xong bảng: người dùng có thể vừa bấm "Tạm dừng".
       const settings = deps.settings.get();
       const now = services.now();
-      const decision = decideTake({ settings, connection: connection.view().connection, ...work(now, settings.resumedAt) }, wanted() ? found : []);
+      const decision = decideTake({ settings, connection: before === 'online' ? connection.view().connection : before, ...work(now, settings.resumedAt) }, wanted() ? found : []);
       if (closed) return;
       show(decision.waiting);
       const card = found.find((c) => c.cardId === decision.cardId);

@@ -1,5 +1,5 @@
 // T-17-37 phần 2: máy tự lấy thẻ đã nhận (F17 R12, R13, R14; AC-17-02, AC-17-05, AC-17-07). Chạy `service-board-take` trên bản nhận thật của `service-board`; luật từng điều kiện: `take-rules.test.ts` ở gói đó.
-import { ApiFailure, apiError, type BoardCard, type BoardSettings, DEFAULT_BOARD_SETTINGS, type Card } from '@aidev/contracts';
+import { ApiFailure, apiError, type BoardCard, type BoardSettings, type BoardSnapshot, DEFAULT_BOARD_SETTINGS, type Card } from '@aidev/contracts';
 import { kernelEnv } from '@aidev/kernel/testing';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createAccept } from '../src/accept.ts';
@@ -41,7 +41,7 @@ async function setup(boards: Record<string, BoardCard[]>, saved: Partial<BoardSe
     projects: { linked: () => Object.keys(boards), get: (id: string) => ({ remote: null, linkedId: stationId[id] ?? null }) },
   } as unknown as BoardDeps;
   const sprints = [{ id: ID, projectId: ID, name: 'S', goal: '', startsOn: '2026-01-01', endsOn: '2026-01-14', state: 'open' as const }];
-  const read = vi.fn((id: string, _by?: 'user' | 'app') => Promise.resolve(board(boards[id] ?? [], { sprints })));
+  const read = vi.fn((id: string, _by?: 'user' | 'app'): Promise<BoardSnapshot | null> => Promise.resolve(board(boards[id] ?? [], { sprints })));
   const mirror = { board: read } as unknown as Mirror;
   const accept = createAccept(env.services, deps, mirror);
   for (const projectId of Object.keys(boards)) {
@@ -293,6 +293,35 @@ it('AC-17-39: máy tự đọc bảng thì không tính là người dùng mở 
   t.set({ level: 1 });
   await t.again();
   expect([...new Set(t.read.mock.calls.map(([, by]) => by))]).toEqual(['app']);
+});
+
+it('AC-17-39: bảng không có bản đủ mới, hoặc tải lại hỏng → không lấy việc theo bản cũ, project khác vẫn chạy', async () => {
+  const t = await setup({ [LOCAL]: [card(1, READY)], [OTHER]: [card(2, READY)] }, { level: 0 });
+  t.set({ level: 1 });
+  t.read.mockResolvedValue(null);
+  expect(await t.again()).toEqual([]);
+  t.read.mockRejectedValue(new ApiFailure(apiError('internal', 'x')));
+  expect(await t.again()).toEqual([]);
+  expect(t.started()).toEqual([]);
+  t.read.mockImplementation((id) => Promise.resolve(id === LOCAL ? null : board(t.boards[id] ?? [], { sprints: t.sprints })));
+  await t.again();
+  expect(t.started()).toEqual([id(2)]);
+});
+
+it.each(['offline', 'version_mismatch'] as const)('AC-17-36, AC-17-39: %s quá 60 giây, bảng không đọc được nữa → vẫn nói vì sao chờ, có nối lại thì chỉ lấy theo bảng mới', async (connection) => {
+  const t = await setup({ [LOCAL]: [card(1, READY), card(2, READY)] }, { level: 0 });
+  t.set({ level: 1, paused: true });
+  await t.again();
+  t.set({ paused: false });
+  t.view.connection = connection;
+  t.read.mockRejectedValue(new ApiFailure(apiError('conflict', 'x', { reason: 'station_offline' })));
+  expect(await t.again()).toEqual([{ reason: connection }]);
+  t.view.connection = 'online';
+  expect(await t.again()).toEqual([]);
+  expect(t.started()).toEqual([]);
+  t.read.mockResolvedValue(board([card(2, READY)], { sprints: t.sprints }));
+  await t.again();
+  expect(t.started()).toEqual([id(2)]);
 });
 
 it('không có sprint đang mở → không xin trạm thẻ nào', async () => {
