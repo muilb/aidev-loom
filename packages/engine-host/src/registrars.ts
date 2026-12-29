@@ -168,7 +168,7 @@ export function handlerRegistrars(deps: RegistrarDeps): readonly HandlerRegistra
     roles,
     ...(deps.decisions ? [deps.decisions] : []),
     ...(deps.guardTest ? [deps.guardTest] : []),
-    ...(deps.stationKey ? [boardRegistrar(deps.stationKey, (f) => (boardEdited = f), dispatch, deps.onClose)] : []),
+    ...(deps.stationKey ? [boardRegistrar(deps.stationKey, (f) => (boardEdited = f), dispatch, deps.onClose, onError)] : []),
     // audit đứng cuối (test audit-wiring lấy registrar cuối).
     audit,
   ];

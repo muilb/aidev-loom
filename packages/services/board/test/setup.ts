@@ -51,7 +51,7 @@ export async function station(cert?: TestCert, port?: number) {
   return s;
 }
 
-export function engine(saved: Partial<BoardSettings> = {}, key: string | null = null, env: KernelEnv = kernelEnv(), projects: BoardDeps['projects'] = { get: () => undefined }, workflow: BoardDeps['workflow'] = () => Promise.resolve({ version: null, blocked: 'workflow_missing' })) {
+export function engine(saved: Partial<BoardSettings> = {}, key: string | null = null, env: KernelEnv = kernelEnv(), projects: Omit<BoardDeps['projects'], 'linked'> & Partial<BoardDeps['projects']> = { get: () => undefined }, workflow: BoardDeps['workflow'] = () => Promise.resolve({ version: null, blocked: 'workflow_missing', agentReady: false })) {
   let settings = { ...DEFAULT_BOARD_SETTINGS, ...saved };
   let edited = (): void => undefined;
   const write = (p: Partial<BoardSettings>): void => void (settings = { ...settings, ...p });
@@ -69,7 +69,7 @@ export function engine(saved: Partial<BoardSettings> = {}, key: string | null = 
     INSERT INTO board_accept (card_id) VALUES ('${ID}');
     INSERT INTO board_outbox (command_id, card_id, body_json, created_at) VALUES ('c', '${ID}', '{}', 1)`);
   cleanups.push(() => env.close(), registerBoardHandlers(env.router, {
-    key: keys, projects, workflow, settings: { get: () => settings, write, onEdited: (f) => void (edited = f) },
+    key: keys, projects: { linked: () => [], ...projects }, workflow, settings: { get: () => settings, write, onEdited: (f) => void (edited = f) },
   }));
   const edit = (p: Partial<BoardSettings>): void => (write(p), edited());
   const until = (connection: string) => vi.waitFor(async () => expect((await env.call('board.status', {})).connection).toBe(connection));

@@ -8,7 +8,7 @@ const now = ({ settings, ...over }: Over = {}): TakeSnapshot => ({
   online: true, clock: '10:00', sessions: 0, approvals: 0, failedStreak: 0, tokensToday: 0, ...over, settings: { ...DEFAULT_BOARD_SETTINGS, ...settings },
 });
 const card = (cardId: string, over: Partial<TakeCard> = {}): TakeCard => ({
-  cardId, projectId: 'p1', position: 1, accepted: true, projectTrusted: true, workflowTrusted: true, agentReady: true, ...over,
+  cardId, projectId: 'p1', position: 1, rev: 1, accept: 'accepted', projectTrusted: true, workflowTrusted: true, agentReady: true, ...over,
 });
 const TAKEN = { cardId: 'a', waiting: [] };
 
@@ -48,11 +48,13 @@ it.each<[Partial<TakeCard>, string]>([
   expect(decideTake(now(), [...cards, card('a', { projectId: 'p2', position: 9 })])).toEqual(TAKEN);
 });
 
-it('R11: thẻ "Cần nhận lại" ở trên cùng → bỏ qua, xét thẻ dưới; chỉ còn thẻ như vậy thì không có gì để lấy', () => {
-  const stale = card('x', { accepted: false, workflowTrusted: false });
+it('R11: thẻ "Cần nhận lại" ở trên cùng → bỏ qua, xét thẻ dưới; chỉ còn thẻ như vậy thì nói rõ có mấy thẻ', () => {
+  const stale = card('x', { accept: 'stale', workflowTrusted: false });
   expect(decideTake(now(), [stale, card('a', { position: 2 })])).toEqual(TAKEN);
   expect(decideTake(now(), [stale, card('b', { position: 2, agentReady: false }), card('c', { position: 3 })])).toEqual({ cardId: null, waiting: [{ reason: 'agent_not_ready' }] });
-  expect(decideTake(now({ online: false }), [stale])).toEqual({ cardId: null, waiting: [] });
+  expect(decideTake(now(), [stale, card('y', { projectId: 'p2', accept: 'stale' })])).toEqual({ cardId: null, waiting: [{ reason: 'needs_accept', value: 2 }] });
+  expect(decideTake(now({ online: false }), [stale]).waiting.map((w) => w.reason)).toEqual(['offline', 'needs_accept']);
+  expect(decideTake(now({ settings: { level: 0 } }), [stale]).waiting).toEqual([]);
 });
 
 it('R14: nhiều điều kiện cùng sai → nêu đủ, mỗi lý do một lần, đúng thứ tự hiện và đúng dạng của `board.status`', () => {
@@ -62,7 +64,7 @@ it('R14: nhiều điều kiện cùng sai → nêu đủ, mỗi lý do một l�
   });
   const { cardId, waiting } = decideTake(all, [card('a', off), card('b', { ...off, projectId: 'p2' })]);
   expect(cardId).toBeNull();
-  expect(waiting.map((w) => w.reason)).toEqual([...WAIT_REASONS]);
+  expect(waiting.map((w) => w.reason)).toEqual(WAIT_REASONS.filter((r) => r !== 'needs_accept'));
   expect(BoardStatusSchema.shape.waiting.safeParse(waiting).success).toBe(true);
 });
 

@@ -25,14 +25,16 @@ export interface TakeSnapshot {
   tokensToday: number;
 }
 
-/** Thẻ của người này đang "Sẵn sàng", chưa máy nào giữ. */
+/** Thẻ của người này đang "Sẵn sàng", đã nhận trên máy này và chưa máy nào giữ. */
 export interface TakeCard {
   cardId: string;
   projectId: string;
   /** Thứ tự trong cột "Sẵn sàng" của project. */
   position: number;
-  /** Lần nhận còn hiệu lực (R11). `false` = chưa nhận hoặc "Cần nhận lại": không tính là thẻ đã nhận, nên xét thẻ dưới. */
-  accepted: boolean;
+  /** Số bản của thẻ lúc chụp. */
+  rev: number;
+  /** `stale` = "Cần nhận lại" (R11): không còn là thẻ đã nhận, nên xét thẻ dưới. */
+  accept: 'accepted' | 'stale';
   projectTrusted: boolean;
   workflowTrusted: boolean;
   /** Agent mà workflow dùng đã đăng nhập. */
@@ -87,13 +89,13 @@ function topCards(cards: readonly TakeCard[]): TakeCard[] {
  * do nhóm xếp; project khác vẫn chạy.
  */
 export function decideTake(now: TakeSnapshot, cards: readonly TakeCard[]): TakeDecision {
-  const accepted = cards.filter((c) => c.accepted);
-  if (now.settings.level === 0 || accepted.length === 0) return { cardId: null, waiting: [] };
+  if (now.settings.level === 0 || cards.length === 0) return { cardId: null, waiting: [] };
+  const accepted = cards.filter((c) => c.accept === 'accepted');
   const checked = topCards(accepted).map((card) => ({ card, reasons: cardReasons(card) }));
   const next = checked.find((c) => c.reasons.length === 0);
   const machine = machineReasons(now);
   if (next && machine.length === 0) return { cardId: next.card.cardId, waiting: [] };
   // Đã có thẻ lấy được thì lý do riêng của thẻ khác không phải điều đang chặn máy.
-  const blocked = next ? [] : [...new Set(checked.flatMap((c) => c.reasons))].map((reason): Waiting => ({ reason }));
+  const blocked: Waiting[] = next ? [] : accepted.length === 0 ? [{ reason: 'needs_accept', value: cards.length }] : [...new Set(checked.flatMap((c) => c.reasons))].map((reason): Waiting => ({ reason }));
   return { cardId: null, waiting: [...machine, ...blocked].sort((a, b) => WAIT_REASONS.indexOf(a.reason) - WAIT_REASONS.indexOf(b.reason)) };
 }

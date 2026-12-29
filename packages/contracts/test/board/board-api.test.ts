@@ -27,14 +27,16 @@ describe('settings.board (F12 R26)', () => {
   it('R2b: settings.update không ghi được chứng chỉ đã xác nhận, danh tính và trạng thái tạm dừng', () => {
     const cert = { pem: 'x', fingerprint: HASH };
     expect(BoardSettingsSchema.safeParse({ ...DEFAULT_BOARD_SETTINGS, cert }).success).toBe(true);
-    expect([patch({ cert }), patch({ cert: null }), patch({ joined: null }), patch({ paused: false })]).toEqual([false, false, false, false]);
+    expect([patch({ cert }), patch({ cert: null }), patch({ joined: null }), patch({ paused: false }), patch({ resumedAt: 1 })]).toEqual([false, false, false, false, false]);
     expect(patch({ level: 0, address: 'https://192.168.1.10:8443' })).toBe(true);
   });
 
   it('mặc định theo R12, R13: mức 1, cả ngày, một việc, 10 000 000 token; cài đặt cũ chưa có nhóm này vẫn đọc được', () => {
-    expect(DEFAULT_BOARD_SETTINGS).toMatchObject({ level: 1, hours: null, maxSessions: 1, dailyTokens: 10_000_000, paused: false });
+    expect(DEFAULT_BOARD_SETTINGS).toMatchObject({ level: 1, hours: null, maxSessions: 1, dailyTokens: 10_000_000, paused: false, resumedAt: null });
     expect(BoardSettingsSchema.safeParse(DEFAULT_BOARD_SETTINGS).success).toBe(true);
     expect(AppSettingsSchema.shape.board.safeParse(undefined).success).toBe(true);
+    const { resumedAt: _, ...before } = DEFAULT_BOARD_SETTINGS;
+    expect(BoardSettingsSchema.parse(before)).toEqual(DEFAULT_BOARD_SETTINGS);
   });
 
   it('giờ chạy qua nửa đêm được, khoảng rỗng thì không; mức chỉ 0 hoặc 1; ít nhất một việc cùng lúc', () => {

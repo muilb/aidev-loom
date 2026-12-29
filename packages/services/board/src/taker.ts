@@ -1,0 +1,105 @@
+// Máy tự lấy thẻ đã nhận (F17 R12, R13, R14): mỗi lần có gì đổi thì chụp trạng thái, hỏi `take-rules.ts`, rồi bắt đầu thẻ như người
+// dùng bấm "Bắt đầu". Bắt đầu hỏng thì dừng lượt, chờ lần đổi sau.
+import { ApiFailure, type ApiInput, type BoardStatus } from '@aidev/contracts';
+import type { Accept } from './accept.ts';
+import type { Connection } from './connection.ts';
+import type { Mirror } from './mirror.ts';
+import type { BoardDeps, BoardServices } from './ports.ts';
+import { createTakeList } from './take-list.ts';
+import { decideTake } from './take-rules.ts';
+import { createWorkState } from './work-state.ts';
+
+/** Gộp nhiều thay đổi liền nhau thành một lượt. */
+const SETTLE_MS = 200;
+/** Giờ chạy, ngày mới, tin cậy workflow và đăng nhập agent đổi mà không có event nào ở đây. */
+const EVERY_MS = 30_000;
+/** Event có thể đổi số session từ thẻ đang chạy, đang chờ duyệt hay đã lỗi. */
+const EVENTS = new Set(['session_state', 'approval_requested', 'approval_decided', 'board_card_released']);
+
+export interface TakerDeps {
+  services: BoardServices;
+  deps: BoardDeps;
+  connection: Connection;
+  mirror: Mirror;
+  accept: Accept;
+  start(input: ApiInput<'board.card.start'>): Promise<unknown>;
+  /** Lý do chờ vừa đổi. */
+  onChange(): void;
+}
+export interface Taker {
+  waiting(): BoardStatus['waiting'];
+  /** Có gì đó vừa đổi: xét lại. */
+  kick(): void;
+  close(): void;
+}
+
+export function createTaker({ services, deps, connection, mirror, accept, start, onChange }: TakerDeps): Taker {
+  const work = createWorkState(services);
+  const cards = createTakeList(services, deps, mirror, accept);
+  let waiting: BoardStatus['waiting'] = [];
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let busy = false;
+  let again = false;
+  let closed = false;
+
+  const wanted = (): boolean => {
+    const { level, joined } = deps.settings.get();
+    return level > 0 && joined !== null;
+  };
+
+  function show(next: BoardStatus['waiting']): void {
+    if (JSON.stringify(next) === JSON.stringify(waiting)) return;
+    waiting = next;
+    onChange();
+  }
+
+  /** Lấy tới khi không lấy thêm được. */
+  async function turn(): Promise<void> {
+    while (!closed) {
+      const found = wanted() ? await cards() : [];
+      // Đọc cài đặt và số đếm sau khi đã tra xong bảng: người dùng có thể vừa bấm "Tạm dừng".
+      const settings = deps.settings.get();
+      const now = services.now();
+      const decision = decideTake({ settings, online: connection.view().connection === 'online', ...work(now, settings.resumedAt) }, wanted() ? found : []);
+      if (closed) return;
+      show(decision.waiting);
+      const card = found.find((c) => c.cardId === decision.cardId);
+      if (!card) return;
+      await start({ projectId: card.projectId, cardId: card.cardId, expectedRev: card.rev });
+    }
+  }
+
+  function kick(): void {
+    if (closed) return;
+    if (busy) return void (again = true);
+    timer ??= setTimeout(() => {
+      timer = undefined;
+      busy = true;
+      // Trạm hay lõi từ chối thì chỉ dừng lượt: lý do đã nằm ở lịch sử thẻ hoặc ở trạng thái nối.
+      void turn().catch((err: unknown) => (err instanceof ApiFailure ? undefined : deps.onError?.(err))).finally(() => {
+        busy = false;
+        if (again) kick();
+        again = false;
+      });
+    }, SETTLE_MS);
+    timer.unref();
+  }
+
+  const every = setInterval(kick, EVERY_MS);
+  every.unref();
+  const unsubscribe = services.bus.subscribe((events) => {
+    if (events.some((e) => EVENTS.has(e.type))) kick();
+  });
+  kick();
+
+  return {
+    kick,
+    waiting: () => waiting,
+    close() {
+      closed = true;
+      clearTimeout(timer);
+      clearInterval(every);
+      unsubscribe();
+    },
+  };
+}

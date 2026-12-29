@@ -7,8 +7,8 @@ import { EPOCH, ID, JOINED, KEY, LOCAL, board, card, engine, reason, station } f
 
 const READY: Partial<Card> = { mode: 'agent', state: 'ready', assigneeId: ID, request: 'Thêm nút xuất', criteria: ['Có nút'], size: 'S' };
 const OPEN: Sprint = { id: ID, projectId: ID, name: 'S1', goal: '', startsOn: '2026-01-01', endsOn: '2026-01-14', state: 'open' };
-const V1: WorkflowVersion = { version: { source: 'project', hash: '1'.repeat(64) }, blocked: null };
-const V2: WorkflowVersion = { version: { source: 'project', hash: '2'.repeat(64) }, blocked: null };
+const V1: WorkflowVersion = { version: { source: 'project', hash: '1'.repeat(64) }, blocked: null, agentReady: true };
+const V2: WorkflowVersion = { version: { source: 'project', hash: '2'.repeat(64) }, blocked: null, agentReady: true };
 type Item = ApiOutput<'board.acceptPreview'>['items'][number];
 const picked = ({ cardId, contentHash, workflow, fromBase }: Item) => ({ cardId, contentHash, fromBase, workflow: workflow ?? { source: 'project' as const, hash: '0'.repeat(64) } });
 
@@ -20,7 +20,7 @@ async function setup(cards = [card(1, READY)], sprints = [OPEN]) {
   const env = kernelEnv();
   const e = engine({ address: s.address, cert: s.cert, joined: JOINED }, KEY, env, { get: () => ({ remote: null, linkedId: ID }) }, (_, id) => {
     lookups.push(id);
-    return Promise.resolve(flows[id] ?? { version: null, blocked: 'workflow_missing' });
+    return Promise.resolve(flows[id] ?? { version: null, blocked: 'workflow_missing', agentReady: false });
   });
   env.db.exec('DELETE FROM board_accept');
   await e.until('online');

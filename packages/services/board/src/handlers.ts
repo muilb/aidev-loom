@@ -11,6 +11,7 @@ import { createMirror } from './mirror.ts';
 import type { BoardDeps } from './ports.ts';
 import { createProjectLinks } from './projects.ts';
 import { createSelfWork } from './self-work.ts';
+import { createTaker } from './taker.ts';
 import { createBoardView } from './view.ts';
 
 const OK = { ok: true } as const;
@@ -23,12 +24,15 @@ export function registerBoardHandlers(router: KernelRouter, deps: BoardDeps): ()
     ...connection.view(),
     syncedAt: Math.max(connection.view().syncedAt ?? 0, cache.syncedAt() ?? 0) || null,
     unsent: services.db.prepare('SELECT count(*) AS n FROM board_outbox').get<{ n: number }>()?.n ?? 0,
-    waiting: [],
+    waiting: taker.waiting(),
   });
   const publishStatus = (): void => router.publish('board', [{ type: 'status', status: status() }]);
-  const publishChanged = (projectId: string): void => router.publish('board', [{ type: 'changed', projectId }]);
+  const publishChanged = (projectId: string): void => {
+    router.publish('board', [{ type: 'changed', projectId }]);
+    taker.kick();
+  };
   const connection: Connection = createConnection({
-    ...deps, now: () => services.now(), onChange: publishStatus, onDrop: () => mirror.pause(), onPolled: () => mirror.resume(),
+    ...deps, now: () => services.now(), onChange: () => (publishStatus(), taker.kick()), onDrop: () => mirror.pause(), onPolled: () => mirror.resume(),
     async onRevoked() {
       await membership.revoked();
       publishStatus();
@@ -43,6 +47,7 @@ export function registerBoardHandlers(router: KernelRouter, deps: BoardDeps): ()
   const accept = createAccept(services, deps, mirror);
   const view = createBoardView(services, deps, mirror, connection, accept);
   const self = createSelfWork(services, deps, createLinks(services), mirror, send);
+  const taker = createTaker({ services, deps, connection, mirror, accept, start: (input) => self.start(input), onChange: publishStatus });
 
   router.handle('board.status', status);
   router.handle('board.probe', (input) => membership.probe(input));
@@ -80,7 +85,7 @@ export function registerBoardHandlers(router: KernelRouter, deps: BoardDeps): ()
 
   // Lần ngắt trước chưa xoá được tệp khoá ở main thì xoá nốt.
   if (deps.settings.get().joined === null && deps.key.current() !== null) void deps.key.clear();
-  deps.settings.onEdited(() => connection.refresh());
+  deps.settings.onEdited(() => (connection.refresh(), taker.kick()));
   connection.restart();
-  return () => connection.close();
+  return () => (taker.close(), connection.close());
 }
