@@ -1,4 +1,4 @@
-// T-17-36: lần sửa sau review trên engine thật, git thật, remote bare và trạm giả qua HTTPS (F17 R23; AC-17-12). Lần đầu và lần sửa
+// T-17-36: lần sửa sau review trên engine thật, git thật, remote bare và trạm giả qua HTTPS (F17 R23; AC-17-13, AC-17-23). Lần đầu và lần sửa
 // đều bấm "Bắt đầu" ở bảng việc, nên test đi hết: nhận việc, giữ thẻ, tìm session trước, tách từ commit cuối của nó.
 import { type BoardSnapshot, type Card, type StationKeyRequest, workflowTrustFiles, type WorkflowTrustInfo } from '@aidev/contracts';
 import { fakeStation, HELLO, json } from '@aidev/service-station-link/testing';
@@ -47,7 +47,7 @@ async function station() {
   return { ...s, state, change };
 }
 
-it('AC-17-12: PR bị yêu cầu sửa → session mới tách từ commit cuối của lần trước, có code của lần đó, ra branch và PR mới', { timeout: 180_000 }, async () => {
+it('AC-17-13, AC-17-23: PR bị yêu cầu sửa → session mới tách từ commit cuối của lần trước, có code của lần đó, ra branch và PR mới; mất commit thì phải nhận làm lại từ base', { timeout: 180_000 }, async () => {
   const key = stationKeyChannel(null, (m: StationKeyRequest) => queueMicrotask(() => key.onResult({ type: 'station_key', requestId: m.requestId, ok: true })));
   const writes: Record<string, string>[] = [{ 'a.ts': 'export const a = 2;\n' }, { 'b.ts': 'export const b = 1;\n' }, { 'c.ts': 'export const c = 1;\n' }];
   const s = await scenario({
