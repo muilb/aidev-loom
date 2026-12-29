@@ -1,9 +1,9 @@
 /// <reference lib="dom" />
-// Ảnh chuẩn VI / JA của màn Bảng việc và Settings › Trạm (F17, T-17-33) ở cửa sổ 1280×800 và 1920×1080. Trạm thật; máy ở trạng thái tạm
-// dừng và chưa nhận thẻ nào, nên không session nào chạy trong lúc chụp. Cách sinh và so ảnh: shots.ts, e2e/README.md.
+// Ảnh chuẩn VI / JA của màn Bảng việc và Settings › Trạm (F17, T-17-33) ở cửa sổ 1280×800 và 1920×1080. Trạm thật; chưa nhận thẻ
+// nào nên không session nào chạy trong lúc chụp. Cách sinh và so ảnh: shots.ts, e2e/README.md.
 import { type Page, expect, test } from '@playwright/test';
 import { addReadyCard, boardSetup, joinStation, linkProject, openBoardOf, openSprint, openStationSettings } from './board-app.ts';
-import { call, cleanupTmp, launch, prepare, setWindowSize } from './packaged.ts';
+import { cleanupTmp, launch, prepare, setWindowSize } from './packaged.ts';
 import { LANGS, SHOTS_TAG, SHOT_ARGS, setLanguage, shot } from './shots.ts';
 import { startStation } from './station.ts';
 
@@ -33,7 +33,6 @@ test('ảnh màn Bảng việc, khung chi tiết thẻ, Settings › Trạm ở 
     const projectId = await prepare(win, repo, ['planner', 'implementer']);
     await openStationSettings(win);
     await joinStation(win, station, 'An', 'May-E2E');
-    await call(win, 'board.pause', {});
     await linkProject(win, repo, 'WEB');
     await openBoardOf(win, projectId);
     await openSprint(win, 'Sprint 1');
