@@ -2,8 +2,11 @@
 import type { BoardSettings, BoardSnapshot, Card } from '@aidev/contracts';
 import type { KernelRouter } from '@aidev/kernel';
 
-/** Cổng 1: bảng của một project, theo cách đọc của máy (R24). `null` hoặc lỗi = không có bản đủ mới, không lấy việc ở project này. */
-export type ReadBoard = (projectId: string) => Promise<BoardSnapshot | null>;
+/**
+ * Cổng 1: bảng của một project, theo cách đọc của máy (R24). `take`: để lấy việc; `null` hoặc lỗi = không có bản đủ mới, không lấy việc ở
+ * project này. `explain`: máy đang không nối nên chỉ cần nói vì sao chờ; trả bản cuối, cũ mấy cũng được, và không hỏi trạm.
+ */
+export type ReadBoard = (projectId: string, why: 'take' | 'explain') => Promise<BoardSnapshot | null>;
 
 /** Lần nhận của một thẻ và workflow nó sẽ chạy, lúc này. */
 export interface FoundCard {

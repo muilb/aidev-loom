@@ -58,6 +58,7 @@ export async function station(cert?: TestCert, port?: number) {
 
 export function engine(saved: Partial<BoardSettings> = {}, key: string | null = null, env: KernelEnv = kernelEnv(), projects: Pick<BoardDeps['projects'], 'get'> & Partial<BoardDeps['projects']> = { get: () => undefined }, workflow: BoardDeps['workflow'] = () => Promise.resolve({ version: null, blocked: 'workflow_missing', agentReady: false }), queued: string[] = [], sessions: BoardDeps['sessions'] = { tokenCap: () => 2_000_000, hasPlanApproval: () => Promise.resolve(true), create: () => Promise.reject(new Error('chưa đặt')), cancel: () => Promise.reject(new Error('chưa đặt')) }) {
   let settings = { ...DEFAULT_BOARD_SETTINGS, ...saved };
+  let reads = 0;
   let edited = (): void => undefined;
   const write = (p: Partial<BoardSettings>): void => void (settings = { ...settings, ...p });
   const keys = {
@@ -75,7 +76,7 @@ export function engine(saved: Partial<BoardSettings> = {}, key: string | null = 
     ALTER TABLE sessions ADD COLUMN workspace_pin_json TEXT;`);
   for (const body of queued) env.db.prepare('INSERT INTO board_outbox (command_id, card_id, body_json, created_at) VALUES (?, ?, ?, 1)').run(newId(), ID, body);
   const stop = registerBoardHandlers(env.router, {
-    key: keys, projects: { linked: () => [], link: () => false, ...projects }, workflow, sessions, settings: { get: () => settings, write, onEdited: (f) => void (edited = f) },
+    key: keys, projects: { linked: () => [], link: () => false, ...projects }, workflow, sessions, settings: { get: () => (reads++, settings), write, onEdited: (f) => void (edited = f) },
   });
   cleanups.push(() => env.close(), stop);
   const edit = (p: Partial<BoardSettings>): void => (write(p), edited());
@@ -84,7 +85,7 @@ export function engine(saved: Partial<BoardSettings> = {}, key: string | null = 
   /** Việc đã nhận và lần giữ thẻ của trạm đang nối. */
   const remember = (): void => env.db.exec(`INSERT INTO board_accept (card_id) VALUES ('${ID}'); INSERT INTO board_link (claim_token, card_id) VALUES ('${ID}', '${ID}');`);
   const remembered = () => env.db.prepare('SELECT card_id FROM board_accept UNION ALL SELECT card_id FROM board_link').all().length;
-  return { env, stop, remember, remembered, keys, until, changes, edit, settings: () => settings };
+  return { env, stop, remember, remembered, keys, until, changes, edit, settings: () => settings, /** Số lần code đọc cài đặt tới giờ. */ reads: () => reads };
 }
 export const reason = async (e: ReturnType<typeof engine>, ...call: Parameters<KernelEnv['callError']>) => (await e.env.callError(...call)).reason;
 
