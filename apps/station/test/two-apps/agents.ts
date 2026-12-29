@@ -27,8 +27,8 @@ export const NEWS = { timeout: 20_000 };
 const git = (cwd: string, ...args: string[]): string =>
   execFileSync('git', ['-c', 'user.name=T', '-c', 'user.email=t@example.invalid', '-c', 'commit.gpgsign=false', '-c', 'core.autocrlf=false', ...args], { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
 
-/** Repo có remote cục bộ và check `unit` luôn đạt; `files` ghi thêm vào commit đầu. */
-function makeRepo(files: Record<string, string>): string {
+/** Repo có remote cục bộ (trừ khi `remote` là false) và check `unit` luôn đạt; `files` ghi thêm vào commit đầu. */
+function makeRepo(files: Record<string, string>, remote: boolean): string {
   const root = tempPath('kho');
   const repo = path.join(root, 'web');
   fs.mkdirSync(path.join(repo, '.aidev'), { recursive: true });
@@ -39,6 +39,7 @@ function makeRepo(files: Record<string, string>): string {
   for (const [name, text] of Object.entries(files)) fs.writeFileSync(path.join(repo, name), text);
   git(repo, 'add', '-A');
   git(repo, 'commit', '-q', '-m', 'một');
+  if (!remote) return repo;
   git(repo, 'remote', 'add', 'origin', path.join(root, 'remote.git'));
   git(repo, 'push', '-q', '-u', 'origin', 'main');
   return repo;
@@ -70,6 +71,8 @@ export interface DeskOptions {
   /** Vắng: mọi lượt trả lời `xong`, và bước `code` sửa một file. */
   agent?: (turn: Turn) => Answer;
   files?: Record<string, string>;
+  /** `false`: repo không có remote, nên engine không tạo được PR. */
+  remote?: boolean;
   /** Phần sửa thêm ở Settings › Trạm. Mặc định mức 0: máy không tự lấy thẻ (cài đặt gốc của app là mức 1). */
   board?: { level?: 0 | 1; maxSessions?: number; dailyTokens?: number };
   /** Dùng `provider-claude` thật với SDK giả này, thay cho agent giả. */
@@ -86,7 +89,7 @@ export async function team() {
   await a.run('sprint.open', { sprint: { name: 'Sprint 1', goal: '', startsOn: '2026-01-05', endsOn: '2026-01-16' } });
 
   /** Một máy của Bình: agent chạy được, project đã tin cậy và ghép với trạm. Gọi hai lần là hai máy của cùng một người. */
-  async function desk({ agent = () => ({}), files = {}, board = {}, claude }: DeskOptions = {}): Promise<Seat> {
+  async function desk({ agent = () => ({}), files = {}, remote = true, board = {}, claude }: DeskOptions = {}): Promise<Seat> {
     const turns: Turn[] = [];
     const fakeScript: Script = (input) => {
       const turn = { step: runningAgentStep(app.engine().services.db, input.cwd)?.stepId ?? '?', prompt: input.prompt, cwd: input.cwd };
@@ -105,7 +108,7 @@ export async function team() {
     const chain = [claude ? { provider: 'claude', model: 'haiku' } : { provider: 'fake', model: 'fake-large' }];
     await app.command('settings.update', { board: { level: 0, ...board }, agents: { roles: { planner: { chain }, implementer: { chain } } } });
     await app.join(station);
-    const { project, trust } = await app.command<{ project: { id: string }; trust: { configSha: string; commandsHash: string } }>('project.register', { path: makeRepo(files) });
+    const { project, trust } = await app.command<{ project: { id: string }; trust: { configSha: string; commandsHash: string } }>('project.register', { path: makeRepo(files, remote) });
     await app.command('project.trust', { projectId: project.id, configSha: trust.configSha, commandsHash: trust.commandsHash });
     app.engine().services.db.prepare("UPDATE projects SET settings_json = json_set(settings_json, '$.settings', json_object('board', json_object('stationProjectId', ?))) WHERE id = ?").run(shared, project.id);
     return { ...seat(app, project.id), turns };
@@ -152,6 +155,7 @@ function seat(app: App, projectId: string) {
     app, projectId, card, rev, run, stopsAt, turns: [] as Turn[],
     refused: (name: string, input: object) => app.refused('command', `board.${name}`, { projectId, ...input }),
     sees: (cardId: string, expected: object) => expect.poll(async () => (await card(cardId))?.card, NEWS).toMatchObject(expected),
+    needsPrLink: async (cardId: string) => (await board()).local.find((l) => l.cardId === cardId)?.needsPrLink,
     accepted: async (cardId: string) => (await board()).local.find((l) => l.cardId === cardId)?.accept,
     sessions: () => app.engine().services.db.prepare('SELECT count(*) AS n FROM sessions').get<{ n: number }>()?.n,
     /** Mở màn nhận rồi nhận đúng những gì đã hiện; trả các mục đã hiện. */
