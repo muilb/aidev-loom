@@ -55,10 +55,16 @@ export function registerBoardHandlers(router: KernelRouter, deps: BoardDeps): ()
     unsent: outbox.count(),
     waiting: taker.waiting(),
     waitingSessions: control.waiting(),
+    held: links.opened().length,
   });
-  const publishStatus = (): void => router.publish('board', [{ type: 'status', status: status() }]);
+  let shownHeld = 0;
+  const publishStatus = (): void => {
+    shownHeld = links.opened().length;
+    router.publish('board', [{ type: 'status', status: status() }]);
+  };
   const publishChanged = (projectId: string, cardId: string | null): void => {
     router.publish('board', [{ type: 'changed', projectId, cardId }]);
+    if (links.opened().length !== shownHeld) publishStatus();
     taker.kick();
   };
   const connection: Connection = createConnection({
