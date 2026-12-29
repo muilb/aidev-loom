@@ -1,5 +1,18 @@
 /* Tab Thay đổi (F03 R5). Ký hiệu A / M / D / R và dấu +/− mang nghĩa; màu chỉ bổ trợ (NFR-09). */
 .cg { overflow: auto; min-height: 0; flex: 1; }
+.cg-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  padding: var(--space-1) var(--space-2);
+  border-bottom: 1px solid var(--border);
+  background: var(--bg);
+}
+.cg-total { flex: 1; }
 .cg-list { list-style: none; margin: 0; padding: 0; }
 .cg-file { border-bottom: 1px solid var(--border); }
 .cg-row {
@@ -23,6 +36,8 @@
 .cg-warn { border-color: var(--warning); }
 .cg-body { padding: 0 var(--space-2) var(--space-2); }
 .cg-hunks { margin: 0; overflow-x: auto; font-size: 0.85em; }
+/* Số dòng (R5) vẽ bằng ::before: không lẫn vào chữ khi chép diff. */
+.cg-line::before { content: attr(data-no); color: var(--fg-muted); }
 .cg-line.cg-add { background: color-mix(in srgb, var(--success) 12%, transparent); color: inherit; }
 .cg-line.cg-del { background: color-mix(in srgb, var(--danger) 12%, transparent); color: inherit; }
 .cg-line.cg-hunk { color: var(--fg-muted); }

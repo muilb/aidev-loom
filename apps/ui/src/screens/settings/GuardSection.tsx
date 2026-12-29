@@ -1,11 +1,12 @@
 // Settings › Bảo mật › Guard (F12 R17, 02 §7.3; T-12-38): danh sách guard cấp app (thêm / sửa / xoá / bật-tắt / đổi thứ tự),
 // guard của project chỉ xem, "Thử guard". Tắt và xoá là hạ mức bảo vệ → qua hộp xác nhận (Huỷ nhận focus sẵn).
 import { type AppGuard, GUARDS_MAX } from '@aidev/contracts';
-import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { hashKey, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useEngine } from '../../engine/EngineProvider.tsx';
 import { toApiError } from '../../engine/transport.ts';
+import { useDraft } from '../../shell/drafts.ts';
 import { ProjectGuardList } from '../projects/ProjectRules.tsx';
 import { SecurityConfirm } from '../projects/SecurityConfirm.tsx';
 import { useProjectConfig, useProjects } from '../projects/hooks.ts';
@@ -13,7 +14,7 @@ import '../projects/projects.css';
 import { visibleCommand } from '../sessions/common/visibleText.ts';
 import { GuardForm } from './GuardForm.tsx';
 import { GuardTester } from './GuardTester.tsx';
-import { type GuardOp, applyGuardOp } from './guard-model.ts';
+import { type GuardDraft, type GuardOp, applyGuardOp, draftOf } from './guard-model.ts';
 import { useUpdateSettings } from './hooks.ts';
 
 /** Áp một thay đổi lên danh sách vừa đọc lại; danh sách đã khác bản đang hiện → `stale`, không ghi, đọc lại để hiện bản mới. */
@@ -103,36 +104,73 @@ function LoosenConfirm({ ask, onClose, onOp }: { ask: { kind: 'toggle' | 'remove
   );
 }
 
+/** Form đang mở: `guard` như lúc mở (null = thêm mới) và nội dung các ô. */
+interface OpenForm {
+  guard: AppGuard | null;
+  fields: GuardDraft;
+}
+
+/**
+ * Form đang mở. Đã gõ thì nằm ở kho bản nháp nên rời danh mục rồi quay lại vẫn mở đúng form đó (R25); mới mở, hoặc gõ về như cũ,
+ * thì chỉ ở component và không tính là chưa lưu.
+ */
+function useGuardForm() {
+  const draft = useDraft<OpenForm | null>('settings/security/guard', null);
+  const [pristine, setPristine] = useState<OpenForm | null>(null);
+  const open = (guard: AppGuard | null) => setPristine({ guard, fields: draftOf(guard) });
+  return {
+    form: draft.value ?? pristine,
+    open,
+    edit(guard: AppGuard | null, fields: GuardDraft) {
+      open(guard);
+      draft.set(hashKey([fields]) === hashKey([draftOf(guard)]) ? null : { guard, fields });
+    },
+    close() {
+      setPristine(null);
+      draft.reset();
+    },
+    /** Lưu xong; `sent` là form lúc bấm Lưu. Gõ thêm trong lúc chờ → form còn mở với phần mới. */
+    saved(sent: OpenForm) {
+      setPristine(null);
+      draft.saved(sent);
+    },
+  };
+}
+
 /** Danh sách guard cấp app và form thêm / sửa (mỗi lúc một form). */
 function AppGuards({ guards }: { guards: readonly AppGuard[] }) {
   const { t } = useTranslation('f12');
   const update = useGuardUpdate();
-  const [form, setForm] = useState<{ guard: AppGuard | null } | null>(null);
+  const { form, open, edit, close, saved } = useGuardForm();
   const [ask, setAsk] = useState<{ kind: 'toggle' | 'remove'; guard: AppGuard } | null>(null);
-  const op = (o: GuardOp) => update.mutate(o, { onSuccess: (r) => r === 'saved' && (o.type === 'add' || o.type === 'edit') && setForm(null) });
-  const formFor = (guard: AppGuard | null) => (
+  const op = (o: GuardOp) => update.mutate(o);
+  // `mutateAsync`: rời danh mục lúc đang lưu thì bản nháp vẫn được bỏ khi lưu xong.
+  const save = (sent: OpenForm, next: AppGuard) =>
+    void update.mutateAsync(sent.guard ? { type: 'edit', shown: sent.guard, guard: next } : { type: 'add', guard: next }).then((r) => r === 'saved' && saved(sent), () => undefined);
+  const formFor = (f: OpenForm) => (
     <GuardForm
-      guard={guard}
-      names={guards.map((g) => g.name).filter((n) => n !== guard?.name)}
+      guard={f.guard}
+      names={guards.map((g) => g.name).filter((n) => n !== f.guard?.name)}
+      fields={f.fields}
+      onFields={(fields) => edit(f.guard, fields)}
       saving={update.isPending}
-      onSave={(next) => op(guard ? { type: 'edit', shown: guard, guard: next } : { type: 'add', guard: next })}
-      onCancel={() => setForm(null)}
+      onSave={(next) => save(f, next)}
+      onCancel={close}
     />
   );
-  const editing = form?.guard ?? null;
   return (
     <>
       {guards.length === 0 && <p>{t('security.guards.empty')}</p>}
       <ol className="st-guards" aria-label={t('security.guards.listLabel')}>
         {guards.map((g, i) => (
-          <GuardItem key={g.name} guard={g} first={i === 0} last={i === guards.length - 1} busy={update.isPending || form !== null} onOp={op} onEdit={() => setForm({ guard: g })} onConfirm={(kind) => setAsk({ kind, guard: g })} />
+          <GuardItem key={g.name} guard={g} first={i === 0} last={i === guards.length - 1} busy={update.isPending || form !== null} onOp={op} onEdit={() => open(g)} onConfirm={(kind) => setAsk({ kind, guard: g })} />
         ))}
       </ol>
       {form !== null ? (
-        formFor(editing)
+        formFor(form)
       ) : (
         <div className="st-actions">
-          <button type="button" disabled={update.isPending || guards.length >= GUARDS_MAX} onClick={() => setForm({ guard: null })}>
+          <button type="button" disabled={update.isPending || guards.length >= GUARDS_MAX} onClick={() => open(null)}>
             {t('security.guards.add')}
           </button>
         </div>

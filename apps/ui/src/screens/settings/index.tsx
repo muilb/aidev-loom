@@ -4,6 +4,8 @@
 // vào sidebar của màn (F16 R2). Mở từ chỗ khác: `navigate('settings', 'security')` (ví dụ lỗi `audit_unavailable`).
 import { SETTINGS_CATEGORIES, type AppSettings } from '@aidev/contracts';
 import { useTranslation } from 'react-i18next';
+import { ScreenHead } from '../../components/ScreenHead.tsx';
+import { UnsavedMark } from '../../components/UnsavedMark.tsx';
 import { toApiError } from '../../engine/transport.ts';
 import { ScreenSidebar, useScreenLocation } from '../../shell/context.tsx';
 import { AgentSettings } from './AgentSettings.tsx';
@@ -28,17 +30,17 @@ export default function SettingsScreen() {
 
   return (
     <section className="st-screen" aria-labelledby="settings-title">
-      <h1 id="settings-title" className="st-title">
-        {t('f16:screen.settings')}
-      </h1>
+      {/* Tên màn đã có ở sidebar; đầu trang là tên danh mục (T-12-55). */}
+      <ScreenHead id="settings-title" title={t(`settings.category.${category}`)} />
       <div className="st-layout">
         <ScreenSidebar>
           <section className="st-nav" aria-label={t('settings.categories')}>
-            <ul>
+            <ul className="sh-nav">
               {SETTINGS_CATEGORIES.map((c) => (
                 <li key={c}>
-                  <button type="button" aria-current={c === category ? 'page' : undefined} onClick={() => select(c)}>
+                  <button type="button" className="sh-nav-item" aria-current={c === category ? 'page' : undefined} onClick={() => select(c)}>
                     {t(`settings.category.${c}`)}
+                    <UnsavedMark prefix={`settings/${c}`} />
                   </button>
                 </li>
               ))}
@@ -46,7 +48,6 @@ export default function SettingsScreen() {
           </section>
         </ScreenSidebar>
         <div className="st-content">
-          <h2>{t(`settings.category.${category}`)}</h2>
           {settings.isPending ? (
             <p role="status">{t('common:status.loading')}</p>
           ) : settings.isError ? (

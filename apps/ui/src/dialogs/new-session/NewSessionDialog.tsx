@@ -4,6 +4,7 @@
 // budget (R6b) và bước theo tham số trong Xem trước: T-02-10 (`budget.ts`); base và lý do chặn (R7): T-02-09 (`base.tsx`); Jev (R10): Phase 3.
 // Workflow của project (plan F05 §11.5, T-05-13): gửi `expectedWorkflow` của bản đã xem; chưa tin cậy → màn tin cậy workflow ngay
 // trong hộp thoại (nội dung đã nhập giữ trong `draft`); `workflow_changed` → đọc lại Xem trước, chưa cho bắt đầu tới khi có bản mới.
+// Bố cục (§5, T-02-15): trái là phần nhập, phải là base, budget, Xem trước; hộp hẹp thì một cột; hàng nút cố định ở chân hộp.
 // Validate bằng `validateSessionInput` của contracts — cùng hàm với engine và `aidev-cli` (AC-02-08).
 import { WORKFLOW_CHANGED, defaultSessionTitle, findShortcut, validateSessionInput, type ApiError, type Params, type SessionDetail, type WorkflowPreview } from '@aidev/contracts';
 import { Dialog } from 'radix-ui';
@@ -210,23 +211,27 @@ function NewSessionForm({ projectId: projectProp, projectLocked, workflowId: wor
 
   return (
     <form className="ns-form" noValidate onKeyDown={onKeyDown} onSubmit={(e: FormEvent) => (e.preventDefault(), submit())}>
-      <ProjectSelect id={`${ids}-project`} value={d.projectId} projects={d.projectItems} locked={projectLocked} onChange={d.setProjectId} />
-      {mode !== 'none' && (
-        <RequestField id={`${ids}-request`} mode={mode} label={wf?.input.label} value={request} onChange={setRequest} isChat={wf?.id === CHAT_WORKFLOW_ID} error={requestError} history={history} projectId={d.projectId} onSubmit={submit} />
-      )}
-      {wf && <ParamsForm id={`${ids}-params`} decls={wf.params} values={params.values} onChange={params.set} errors={paramErrors} />}
-      <WorkflowPicker name={`${ids}-workflow`} workflows={d.workflows} selected={wf} missing={d.missingWorkflow} onSelect={d.setWorkflowId} pending={d.workflowsQ.isPending} errorCode={d.workflowsQ.isError ? toApiError(d.workflowsQ.error).code : undefined} projectErrorCode={d.projectWorkflowsError} />
-      <div className="ns-field">
-        <label htmlFor={`${ids}-title`}>{t('title.label')}</label>
-        <input id={`${ids}-title`} type="text" value={title} maxLength={200} placeholder={wf ? defaultSessionTitle(wf, mode === 'none' ? null : request, v?.ok ? v.value.params : {}) : ''} onChange={(e) => setTitle(e.target.value)} />
+      <div className="ns-body">
+        <div className="ns-col">
+          <ProjectSelect id={`${ids}-project`} value={d.projectId} projects={d.projectItems} locked={projectLocked} onChange={d.setProjectId} />
+          {mode !== 'none' && (
+            <RequestField id={`${ids}-request`} mode={mode} label={wf?.input.label} value={request} onChange={setRequest} isChat={wf?.id === CHAT_WORKFLOW_ID} error={requestError} history={history} projectId={d.projectId} onSubmit={submit} />
+          )}
+          <WorkflowPicker name={`${ids}-workflow`} workflows={d.workflows} selected={wf} missing={d.missingWorkflow} onSelect={d.setWorkflowId} pending={d.workflowsQ.isPending} errorCode={d.workflowsQ.isError ? toApiError(d.workflowsQ.error).code : undefined} projectErrorCode={d.projectWorkflowsError} />
+          {wf && <ParamsForm id={`${ids}-params`} decls={wf.params} values={params.values} onChange={params.set} errors={paramErrors} />}
+          <div className="ns-field">
+            <label htmlFor={`${ids}-title`}>{t('title.label')}</label>
+            <input id={`${ids}-title`} type="text" value={title} maxLength={200} placeholder={wf ? defaultSessionTitle(wf, mode === 'none' ? null : request, v?.ok ? v.value.params : {}) : ''} onChange={(e) => setTitle(e.target.value)} />
+          </div>
+        </div>
+        <PreviewPanel
+          preview={preview.data}
+          pending={preview.isPending}
+          errorCode={preview.isError ? toApiError(preview.error).code : undefined}
+          budget={{ id: `${ids}-budget`, draft: budgetDraft.draft, errors: budget.errors, onChange: budgetDraft.set }}
+          base={base && { id: `${ids}-base`, ...base }}
+        />
       </div>
-      <PreviewPanel
-        preview={preview.data}
-        pending={preview.isPending}
-        errorCode={preview.isError ? toApiError(preview.error).code : undefined}
-        budget={{ id: `${ids}-budget`, draft: budgetDraft.draft, errors: budget.errors, onChange: budgetDraft.set }}
-        base={base && { id: `${ids}-base`, ...base }}
-      />
       <Actions
         id={`${ids}-blocked`}
         blocked={blocked}

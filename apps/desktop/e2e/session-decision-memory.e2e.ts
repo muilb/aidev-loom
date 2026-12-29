@@ -123,6 +123,7 @@ test('T-03-24, AC-03-09: bước decide xong → dải bước và thẻ quyết
     expect(await sent.textContent()).toBe(states[0]);
 
     // `risk`: 0,6137 dưới ngưỡng 0,75 → người chọn ở thẻ "Cần bạn", khác phương án Jev nghiêng về.
+    await win.getByRole('button', { name: 'Trả lời…', exact: true }).click(); // Thẻ đang là thanh (F03 R3b).
     await win.getByRole('list', { name: 'Phương án' }).getByRole('button', { name: 'high', exact: true }).click();
     await expectState(win, id, 'succeeded');
     expect(await stepStates(win, id)).toEqual({ kind: 'passed', risk: 'passed' });

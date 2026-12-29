@@ -21,6 +21,7 @@ import {
   type PlaygroundError,
   type TemplatePoint,
 } from './jev-playground-model.ts';
+import { MoreCard } from './MoreCard.tsx';
 
 type Answered = Extract<ApiOutput<'decision.test'>, { status: 'answered' }>;
 
@@ -186,8 +187,7 @@ export function JevPlayground({ points, disabled, settingsKey }: { points: Decis
   };
   const part = { draft, errors: shown, set };
   return (
-    <section className="st-group" aria-labelledby={`${id}-title`}>
-      <h3 id={`${id}-title`}>{t('jev.test.title')}</h3>
+    <MoreCard id={`${id}-title`} title={t('jev.test.title')} summary={t('jev.test.summary')}>
       <p className="st-hint">{t('jev.test.hint')}</p>
       <TemplatePicker value={draft.template} onPick={pickTemplate} />
       <fieldset className="st-group">
@@ -227,6 +227,6 @@ export function JevPlayground({ points, disabled, settingsKey }: { points: Decis
           test.data && test.variables && <Result result={test.data} input={test.variables} />
         )}
       </div>
-    </section>
+    </MoreCard>
   );
 }

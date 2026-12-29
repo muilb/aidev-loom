@@ -1,6 +1,17 @@
 /* Màn Settings (F12 §5). Màu chỉ từ CSS variables. */
-.st-title {
-  margin: 0 0 var(--space-3);
+
+/* Cả màn căn giữa theo bề rộng tối đa của khung hai cột (R31), nên tiêu đề và mọi nhóm cùng một mép trái. */
+.st-screen {
+  max-width: var(--w-two-col);
+  margin-inline: auto;
+}
+
+.st-screen > .sh-screen-head {
+  margin-bottom: var(--space-3);
+}
+
+.st-form > .st-group > legend {
+  font-size: 1.17em;
 }
 
 .st-layout {
@@ -13,50 +24,38 @@
   padding: var(--space-2);
 }
 
-.st-nav ul {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-1);
-  min-width: 160px;
-}
-
-.st-nav button {
-  width: 100%;
-  text-align: start;
-  padding: var(--space-1) var(--space-2);
-  border: 0;
-  border-radius: var(--radius);
-  background: transparent;
-  color: var(--fg);
-  cursor: pointer;
-}
-
-.st-nav button:hover {
-  background: var(--surface);
-}
-
-.st-nav button[aria-current='page'] {
-  background: var(--accent);
-  color: var(--accent-fg);
-}
-
 .st-content {
   flex: 1;
   min-width: 0;
-}
-
-.st-content h2 {
-  margin-top: 0;
 }
 
 .st-form {
   display: flex;
   flex-direction: column;
   gap: var(--space-3);
-  max-width: 640px;
+  /* Ô lưới không giãn theo nội dung dài, để thẻ không tràn khỏi cột. */
+  min-width: 0;
+}
+
+/* Nút đứng riêng ("Thêm vai trò") rộng theo chữ, không giãn hết cột. */
+.st-form > button {
+  align-self: flex-start;
+}
+
+/* Nhóm Jev có dòng giới thiệu ở trên nên khung hai cột nằm trong flex: không cho lề `auto` co khung lại. */
+.st-form > .sh-two-col {
+  width: 100%;
+}
+
+/* Trong cột rộng vẫn giới hạn theo loại nội dung (R31). */
+.st-form p {
+  max-width: var(--w-prose);
+}
+
+.st-form .st-option,
+.st-form .st-number,
+.st-form .st-numbers {
+  max-width: var(--w-row);
 }
 
 .st-group {
@@ -67,6 +66,86 @@
   display: flex;
   flex-direction: column;
   gap: var(--space-1);
+  /* fieldset mặc định không hẹp hơn nội dung. */
+  min-width: 0;
+}
+
+/* Phần thu gọn: tiêu đề và một dòng tóm tắt, bấm cả vùng đó để mở (T-12-55). */
+.st-more > summary {
+  cursor: pointer;
+}
+
+.st-more > summary :is(h3, h4, strong) {
+  display: inline;
+}
+
+/* Tiêu đề thẻ giữ màu chữ như các thẻ khác, không theo màu liên kết của `summary`. */
+.st-more > summary :is(h3, h4) {
+  color: var(--fg);
+}
+
+.st-more > summary > :last-child {
+  display: block;
+  margin-inline-start: 1.1em;
+}
+
+.st-more-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
+  margin-top: var(--space-2);
+}
+
+/* Một dòng cài đặt: tên bên trái, điều khiển bên phải. */
+.st-choice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-1) var(--space-3);
+  padding-block: var(--space-2);
+}
+
+.st-choice + .st-choice,
+.st-budget + .st-budget {
+  border-top: 1px solid var(--border);
+}
+
+.st-choice > :first-child:not(input) {
+  flex: 1 1 10em;
+  min-width: 0;
+}
+
+.st-option.st-choice {
+  max-width: none;
+  justify-content: flex-start;
+}
+
+/* Một trần budget (T-12-55): tên, giải thích, các ô trên một hàng. */
+.st-budget {
+  min-width: 0;
+  margin: 0;
+  padding: var(--space-2) 0;
+  border: 0;
+}
+
+.st-content :is(h3, h4) {
+  margin-block: 0;
+}
+
+/* Tên của `fieldset` nằm trong khung như tiêu đề các thẻ khác, không đè lên viền. */
+.st-group > legend,
+.st-budget > legend {
+  float: inline-start;
+  width: 100%;
+  padding: 0;
+  font-weight: 600;
+}
+
+.st-group > legend + *,
+.st-budget > legend + * {
+  clear: both;
 }
 
 .st-option {
@@ -92,17 +171,13 @@
   outline-offset: 2px;
 }
 
-.st-wide {
-  max-width: 960px;
-}
-
 .st-providers {
   list-style: none;
   margin: 0;
   padding: 0;
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 360px), 1fr));
+  gap: var(--space-3);
 }
 
 .st-chain {
@@ -196,7 +271,7 @@
 }
 
 .st-number input {
-  inline-size: 14ch;
+  inline-size: var(--w-number);
 }
 
 .st-numbers {
@@ -264,9 +339,112 @@
 }
 
 /* Vai trò tuỳ chỉnh (F12 R6c; T-12-35): lồng dưới vai trò gốc. */
-.st-custom-roles {
-  list-style: none;
-  margin: 0 0 var(--space-3) var(--space-4);
-  padding-left: var(--space-3);
-  border-left: 1px solid var(--border);
+/* Tiêu đề thẻ, điều khiển của thẻ đứng bên phải. */
+.st-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-2);
 }
+
+.st-head > :first-child {
+  flex: 1;
+  min-width: 0;
+}
+
+/* Nhóm Agent (T-12-54): bảng vai trò rộng hết; đang sửa thì khung sửa ở bên phải, khung chính dưới 1 200 px thì ngay dưới bảng. */
+.st-agent {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-3);
+  align-items: start;
+}
+
+@container main (min-width: 1200px) {
+  .st-agent[data-editing] {
+    grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+    grid-template-rows: auto auto 1fr;
+  }
+
+  .st-agent[data-editing] > * {
+    grid-column: 1;
+  }
+
+  .st-agent[data-editing] > .st-panel {
+    grid-area: 1 / 2 / span 3;
+  }
+}
+
+.st-agent :is(h3, h4) {
+  margin: 0;
+}
+
+/* Khung sửa hẹp: ô chọn rộng hết; mỗi mục của chuỗi hai hàng, hàng dưới là trạng thái và nút. */
+.st-panel .st-reviewer :is(label, select) {
+  display: block;
+  width: 100%;
+}
+
+.st-panel .st-chain {
+  padding: 0;
+  list-style: none;
+}
+
+.st-panel .st-chain-row {
+  padding-bottom: var(--space-2);
+  border-bottom: 1px solid var(--border);
+}
+
+.st-panel .st-chain-row > input {
+  flex: 1 1 8em;
+  min-width: 0;
+}
+
+.st-panel .st-chain-row::before {
+  content: '';
+  order: 1;
+  flex-basis: 100%;
+}
+
+.st-panel .st-chain-row > :is(span, button) {
+  order: 2;
+}
+
+.st-panel .st-chain-row > span:first-of-type {
+  flex: 1;
+}
+
+.st-table-scroll {
+  overflow-x: auto;
+}
+
+.st-roles th[scope='row'] {
+  font-weight: 400;
+}
+
+.st-roles td:last-child {
+  text-align: end;
+}
+
+.st-roles tr[data-custom] > th {
+  padding-inline-start: var(--space-4);
+}
+
+.st-roles tr[data-editing] {
+  background: color-mix(in srgb, var(--accent) 8%, transparent);
+}
+
+.st-roles p,
+.st-role-chain {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.st-panel-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+

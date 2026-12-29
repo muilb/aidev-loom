@@ -50,7 +50,13 @@ function setup(patch: Partial<SessionDetail>, o: { lng?: Language; events?: Doma
   return { engine, s };
 }
 
-const gitLine = async () => (await screen.findByRole('button', { name: `Chép branch ${BRANCH}` })).closest('.sh-git') as HTMLElement;
+/** Mở "Chi tiết" rồi trả về phần git trong đó. */
+const gitLine = async (name = 'Chi tiết') => {
+  fireEvent.click(await screen.findByRole('button', { name }));
+  return within(screen.getByRole('region', { name })).getByText(BRANCH, { selector: '.sh-git-full' }).closest('.sh-git') as HTMLElement;
+};
+/** Dòng cảnh báo base ở header (R1a), không cần mở "Chi tiết". */
+const warnLine = async () => (await screen.findByText(/Base đã tiến/)).closest('.sh > .sh-line') as HTMLElement;
 let evId = 0;
 const prEvent = (payload: object): DomainEventView => ({ id: ++evId, ts: 1, sessionId: fakeSession().id, type: 'pr_created', actor: 'system', payload });
 const pushedEvent = (payload: object): DomainEventView => ({ id: ++evId, ts: 1, sessionId: fakeSession().id, type: 'pushed', actor: 'system', payload });
@@ -61,9 +67,9 @@ describe('Dòng git (F03 R1c, T-03-14)', () => {
     setup({ git: fakeGit({ branch: BRANCH, prUrl: PR, pushedSha: 'd'.repeat(40) }) });
     const user = userEvent.setup();
     const line = await gitLine();
-    await user.click(within(line).getByRole('button', { name: `Chép branch ${BRANCH}` }));
+    await user.click(screen.getByRole('button', { name: `Chép branch ${BRANCH}` }));
     expect(await navigator.clipboard.readText()).toBe(BRANCH);
-    expect(within(line).getByRole('status').textContent).toBe('Đã chép tên branch.');
+    expect(within(screen.getByRole('banner')).getByRole('status').textContent).toBe('Đã chép tên branch.');
     expect(line.textContent).toContain('base origin/main @ c0ffee1');
     expect(within(line).getByText('base origin/main @ c0ffee1').getAttribute('title')).toBe('c0ffee1'.padEnd(40, '0'));
     const link = within(line).getByRole('link', { name: 'Mở PR' });
@@ -96,15 +102,15 @@ describe('Dòng git (F03 R1c, T-03-14)', () => {
   it('F10 R5b, AC-10-12: Base đã tiến N commit + file xung đột (≤ 5 tên), còn lại "và K file khác"; không xung đột thì chỉ số commit', async () => {
     const files = ['a.ts', 'b.ts', 'c.ts', 'd.ts', 'e.ts'];
     setup({ git: fakeGit({ branch: BRANCH, baseStatus: { aheadBy: 3, conflicts: files, moreConflicts: 2 } }) });
-    expect((await gitLine()).textContent).toContain('Base đã tiến 3 commit, xung đột: a.ts, b.ts, c.ts, d.ts, e.ts và 2 file khác');
+    expect((await warnLine()).textContent).toContain('Base đã tiến 3 commit, xung đột: a.ts, b.ts, c.ts, d.ts, e.ts và 2 file khác');
     cleanup();
     setup({ git: fakeGit({ branch: BRANCH, baseStatus: { aheadBy: 1, conflicts: ['a.ts'], moreConflicts: 0 } }) });
-    const one = (await gitLine()).textContent;
+    const one = (await warnLine()).textContent;
     expect(one).toContain('Base đã tiến 1 commit, xung đột: a.ts');
     expect(one).not.toContain('file khác');
     cleanup();
     setup({ git: fakeGit({ branch: BRANCH, baseStatus: { aheadBy: 4, conflicts: [], moreConflicts: 0 } }) });
-    const clean = (await gitLine()).textContent;
+    const clean = (await warnLine()).textContent;
     expect(clean).toContain('Base đã tiến 4 commit');
     expect(clean).not.toContain('xung đột');
   });
@@ -166,7 +172,7 @@ describe('Dòng git (F03 R1c, T-03-14)', () => {
     await waitFor(() => expect(again.textContent).toContain('chưa đẩy lên remote'));
   });
 
-  it('T-03-29: header đang mở, pr_created tới qua topic session → đọc lại event, dòng git đổi không cần tải lại màn', async () => {
+  it('T-03-29: "Chi tiết" đang mở, pr_created tới qua topic session → đọc lại event, dòng git đổi không cần tải lại màn', async () => {
     const events: DomainEventView[] = [];
     const engine = createFakeEngine();
     const s = fakeSession({ git: fakeGit({ branch: BRANCH }) });
@@ -198,23 +204,23 @@ describe('Dòng git (F03 R1c, T-03-14)', () => {
 
   it('i18n JA (T-03-29): branch đã push, không có PR; chỉ có branch local', async () => {
     setup({}, { lng: 'ja', events: [prEvent({ kind: 'local', branch: BRANCH, baseBranch: 'main' }), pushedEvent({ branch: BRANCH, sha: 'e'.repeat(40), lfs: false })] });
-    const line = (await screen.findByRole('button', { name: `ブランチ ${BRANCH} をコピー` })).closest('.sh-git') as HTMLElement;
+    const line = await gitLine('詳細');
     await waitFor(() =>
       expect(line.textContent).toContain(`ブランチをリモートに push しました: ${BRANCH} （コミット eeeeeee）。 PR はありません: リモートが GitHub ではないため、PR は作成しません。`),
     );
     cleanup();
     setup({}, { lng: 'ja', events: [prEvent({ kind: 'local', branch: BRANCH, baseBranch: 'main' })] });
-    const local = (await screen.findByRole('button', { name: `ブランチ ${BRANCH} をコピー` })).closest('.sh-git') as HTMLElement;
+    const local = await gitLine('詳細');
     await waitFor(() => expect(local.textContent).toContain('ローカルブランチのみです。リモート（origin）がないため push しておらず、PR はありません。'));
   });
 
   it('i18n JA: base, base cũ, base đã tiến, nút', async () => {
     installShell();
     setup({ git: fakeGit({ branch: BRANCH, stale: true, prUrl: PR, baseStatus: { aheadBy: 2, conflicts: ['a.ts'], moreConflicts: 1 } }) }, { lng: 'ja' });
-    const line = (await screen.findByRole('button', { name: `ブランチ ${BRANCH} をコピー` })).closest('.sh-git') as HTMLElement;
+    const line = await gitLine('詳細');
     expect(line.textContent).toContain('ベース origin/main @ c0ffee1');
     expect(line.textContent).toContain('ベースが古い可能性があります');
-    expect(line.textContent).toContain('ベースが 2 コミット進んでいます、競合: a.ts ほか 1 ファイル');
+    expect(screen.getByRole('banner').textContent).toContain('ベースが 2 コミット進んでいます、競合: a.ts ほか 1 ファイル');
     expect(within(line).getByRole('link', { name: 'PR を開く' })).toBeTruthy();
     expect(within(line).getByRole('button', { name: 'フォルダーを開く' })).toBeTruthy();
   });

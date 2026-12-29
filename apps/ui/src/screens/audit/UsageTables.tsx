@@ -36,12 +36,25 @@ function Cost({ r, total, fmt }: { r: UsageRow; total: boolean; fmt: UsageFormat
   );
 }
 
-function TokenRow({ r, name, total = false, fmt }: { r: UsageRow; name: ReactNode; total?: boolean; fmt: UsageFormats }) {
+/** Thanh so sánh: dài theo nhóm lớn nhất. Chỉ để nhìn, số đứng ngay cạnh nên trình đọc màn hình bỏ qua. */
+function Bar({ value, max }: { value: number; max: number }) {
+  return (
+    <span className="au-usage-bar" aria-hidden="true">
+      {value > 0 && <span style={{ width: `${(value / max) * 100}%` }} />}
+    </span>
+  );
+}
+
+/** `max` vắng = không có thanh (dòng Tổng). */
+function TokenRow({ r, name, total = false, max, fmt }: { r: UsageRow; name: ReactNode; total?: boolean; max?: number; fmt: UsageFormats }) {
   return (
     <tr>
       <th scope="row">{name}</th>
       <td>{fmt.count(r.turns)}</td>
-      <td>{fmt.count(r.budgetTokens)}</td>
+      <td>
+        {fmt.count(r.budgetTokens)}
+        {max !== undefined && <Bar value={r.budgetTokens} max={max} />}
+      </td>
       <td>{fmt.count(r.input)}</td>
       <td>{fmt.count(r.output)}</td>
       <td>{fmt.count(r.cacheRead)}</td>
@@ -60,12 +73,13 @@ export function TokenTable({ groupBy, report }: { groupBy: UsageGroupBy; report:
   const fmt = useUsageFormats();
   const id = useId();
   const cut = cutTurns(report);
+  const max = Math.max(...report.rows.map((r) => r.budgetTokens));
   const cols = [
     t(`usage.groupBy.${groupBy}`), t('usage.col.turns'), t('f12:limits.usage.budget'), t('usage.col.input'), t('f12:limits.usage.output'),
     t('f12:limits.usage.cacheRead'), t('f12:limits.usage.cacheWrite'), t('usage.col.cost'),
   ];
   return (
-    <section aria-labelledby={id}>
+    <section className="au-usage-tokens" aria-labelledby={id}>
       <h3 id={id}>{t('usage.tokens')}</h3>
       <p className="au-note">{t('f12:limits.usage.rule')}</p>
       {report.rows.length === 0 ? (
@@ -83,7 +97,7 @@ export function TokenTable({ groupBy, report }: { groupBy: UsageGroupBy; report:
             </tbody>
             <tbody>
               {report.rows.map((r) => (
-                <TokenRow key={r.key} r={r} name={<UsageKey groupBy={groupBy} value={r.key} fmt={fmt} />} fmt={fmt} />
+                <TokenRow key={r.key} r={r} name={<UsageKey groupBy={groupBy} value={r.key} fmt={fmt} />} max={max} fmt={fmt} />
               ))}
             </tbody>
           </Table>
@@ -151,7 +165,7 @@ export function MemoryTable({ memory: m }: { memory: UsageReport['memory'] }) {
     ['share', fmt.share(m.shareOfBudgetTokens), 'estimate'],
   ] as const;
   return (
-    <section aria-labelledby={id}>
+    <section className="au-usage-memory" aria-labelledby={id}>
       <h3 id={id}>{t('usage.memory.title')}</h3>
       <Table labelId={id} cols={[t('usage.memory.item'), t('usage.memory.value'), t('usage.memory.measure')]}>
         <tbody>

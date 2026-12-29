@@ -45,9 +45,11 @@ function RoleOverride({ project, role, items, providers, allowed }: ChainProps) 
         defaultChain={inherited.chain}
         providers={providers}
         allowed={allowed}
+        readScope={undefined}
         saving={update.isPending}
+        draftKey={`projects/${project.id}/agent/${role.id}`}
         onEdit={update.reset}
-        onSave={(chain) => update.mutate({ projectId: project.id, settings: { agents: { roles: { [role.id]: chain && overrideWith(chain, role, current) } } } })}
+        onSave={(chain) => update.mutateAsync({ projectId: project.id, settings: { agents: { roles: { [role.id]: chain && overrideWith(chain, role, current) } } } })}
       />
       <SaveStatus update={update} />
     </div>

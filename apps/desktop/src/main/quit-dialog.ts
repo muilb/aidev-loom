@@ -1,4 +1,5 @@
-// Hai hộp thoại gốc của "Thoát hẳn" (F16 R18, T-16-25): hộp xác nhận 3 nút và hộp chờ hết bước. Quyết định nằm ở
+// Hộp thoại gốc của "Thoát hẳn" (F16 R18, T-16-25): hộp xác nhận 3 nút, hộp chờ hết bước, hộp bản nháp (F12 R25, T-16-48).
+// Quyết định nằm ở
 // lifecycle.ts; file này chỉ vẽ. Nút mặc định (Enter) và nút của Esc / ✕ luôn là lựa chọn không làm dừng session.
 import { type BrowserWindow, dialog } from 'electron';
 import type { ActiveSessions, QuitChoice } from './lifecycle.ts';
@@ -25,6 +26,21 @@ export async function askQuit(win: BrowserWindow | null, strings: MainStrings, a
     noLink: true,
   });
   return CHOICES[response] ?? 'cancel';
+}
+
+/** Bản nháp sắp mất vì thoát app hoặc đóng hẳn một cửa sổ; `true` = "Bỏ thay đổi". */
+export async function askDiscard(win: BrowserWindow | null, strings: MainStrings, count: number, why: 'quit' | 'close'): Promise<boolean> {
+  const response = await show(win, {
+    type: 'warning',
+    title: why === 'quit' ? strings.quitTitle : strings.draftsCloseTitle,
+    message: strings.draftsMessage(count),
+    detail: strings.draftsDetail,
+    buttons: [strings.draftsDiscard, strings.draftsStay],
+    defaultId: 1,
+    cancelId: 1,
+    noLink: true,
+  });
+  return response === 0;
 }
 
 /** Hộp gốc không cập nhật được số: hiện N lúc mở, tự đóng qua `signal` khi hết bước (F16 plan §10 câu 4). */

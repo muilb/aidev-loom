@@ -1,6 +1,6 @@
-/* Màn Audit (F13 §5). Màu chỉ từ CSS variables; chữ dài xuống dòng, không cuộn ngang cả màn. */
+/* Màn Audit (F13 §5). Màu chỉ từ CSS variables; chữ dài xuống dòng, không cuộn ngang cả màn. Bảng rộng hết khung chính
+   (F16 R31), chỉ đoạn văn giới hạn `--w-prose`. */
 .au {
-  max-width: 1200px;
   display: flex;
   flex-direction: column;
   gap: var(--space-2);
@@ -15,6 +15,39 @@
   flex-wrap: wrap;
   align-items: center;
   gap: var(--space-2) var(--space-3);
+}
+
+/* Bộ lọc ở sidebar (R5): mỗi ô một hàng, nhãn trên ô. */
+.au-side {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--space-2);
+}
+
+.au-side .au-filters {
+  flex-direction: column;
+  flex-wrap: nowrap;
+  align-items: stretch;
+}
+
+.au-side .au-field {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+}
+
+/* Nhãn đứng riêng một dòng: "đến ngày" viết hoa chữ đầu. */
+.au-side .au-field > label::first-letter {
+  text-transform: uppercase;
+}
+
+.au-side .au-field > :is(select, input) {
+  min-width: 0;
+}
+
+.au-side .au-filters > .sh-btn {
+  align-self: flex-start;
 }
 
 .au-actions {
@@ -104,6 +137,7 @@
 
 .au-note {
   margin: 0;
+  max-width: var(--w-prose);
   color: var(--fg-muted);
 }
 
@@ -139,6 +173,23 @@
 
 .au-details {
   width: 28em;
+}
+
+/* Khung chính đủ rộng: các cột đầu vừa nội dung, cột Chi tiết nhận phần rộng thêm (F16 R31). */
+@container main (min-width: 1000px) {
+  .au-events :is(th, td):not(:last-child) {
+    width: 1px;
+    white-space: nowrap;
+  }
+
+  .au-events .au-session {
+    min-width: 18em;
+    white-space: normal;
+  }
+
+  .au-events .au-details {
+    width: auto;
+  }
 }
 
 /* Loại event bấm được: mở session tại event đó. */

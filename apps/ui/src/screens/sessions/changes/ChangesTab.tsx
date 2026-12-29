@@ -1,31 +1,38 @@
 // Tab Thay đổi của màn session (F03 R5, T-03-18): file của diff `base..HEAD` (+/−, nhị phân, đổi tên), đánh dấu
-// đường dẫn bảo vệ / runner config (policy trong snapshot, 02 §8); bung một file mới tải hunk của file đó.
+// đường dẫn bảo vệ / runner config (policy trong snapshot, 02 §8); bung một file mới tải hunk của file đó. Đầu tab có tổng và
+// "Mở tất cả" / "Thu tất cả" (T-03-35).
 // Danh sách đến từ `useSessionDiff` ở `SessionView` (dùng chung để đếm số file trên tab).
 import type { DiffFileView, Id } from '@aidev/contracts';
 import type { UseQueryResult } from '@tanstack/react-query';
-import { useEffect, useId, useRef, useState } from 'react';
+import { useEffect, useId, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { toApiError } from '../../../engine/transport.ts';
 import { visibleCode, visibleName } from '../common/visibleText.ts';
-import { FILE_STATUS_SYMBOL, hunkBodyLines, hunkLineKinds } from './model.ts';
+import { diffFileCount, diffTotals, FILE_STATUS_SYMBOL, hunkBodyLines, hunkLineKinds, hunkLineNumbers } from './model.ts';
+import { useOpenFiles } from './useOpenFiles.ts';
 import { useFileHunks, type DiffList } from './useSessionDiff.ts';
 import './changes.css';
 
-function Hunks({ sessionId, file }: { sessionId: Id; file: string }) {
+function Hunks({ sessionId, file, onSettled }: { sessionId: Id; file: string; onSettled: (path: string) => void }) {
   const { t } = useTranslation('f03');
   const q = useFileHunks(sessionId, file);
+  const done = !q.isFetching;
+  useEffect(() => {
+    if (done) onSettled(file);
+  }, [done, file, onSettled]);
   if (q.error) return <p className="cg-error" role="alert">{t('changes.fileFailed', { code: toApiError(q.error).code })}</p>;
   if (!q.data) return <p role="status">{t('common:status.loading')}</p>;
   if (q.data.binary) return <p className="cg-note">{t('changes.binaryBody')}</p>;
   const lines = hunkBodyLines(q.data.hunks);
   if (lines.length === 0) return <p className="cg-note">{t('changes.noContent')}</p>;
   const kinds = hunkLineKinds(lines);
+  const numbers = hunkLineNumbers(lines);
   return (
     <>
       {q.data.truncated && <p className="cg-note">{t('changes.truncated')}</p>}
       <pre className="cg-hunks">
         {lines.map((line, i) => (
-          <span key={i} className={`cg-line cg-${kinds[i] ?? 'ctx'}`}>
+          <span key={i} className={`cg-line cg-${kinds[i] ?? 'ctx'}`} data-no={numbers[i]}>
             {visibleCode(line)}
             {'\n'}
           </span>
@@ -38,20 +45,28 @@ function Hunks({ sessionId, file }: { sessionId: Id; file: string }) {
 /** File cần mở ngay (bấm từ thẻ duyệt): object mới cho mỗi lần bấm. */
 type OpenFile = { path: string } | null;
 
-function FileRow({ sessionId, f, openFile }: { sessionId: Id; f: DiffFileView; openFile: OpenFile }) {
+interface FileRowProps {
+  sessionId: Id;
+  f: DiffFileView;
+  openFile: OpenFile;
+  files: ReturnType<typeof useOpenFiles>;
+}
+
+function FileRow({ sessionId, f, openFile, files }: FileRowProps) {
   const { t } = useTranslation('f03');
-  const [open, setOpen] = useState(false);
+  const open = files.isOpen(f.path);
+  const { open: openPath } = files;
   const bodyId = useId();
   const row = useRef<HTMLButtonElement>(null);
   const hit = openFile?.path === f.path ? openFile : null;
   useEffect(() => {
     if (!hit) return;
-    setOpen(true);
+    openPath(hit.path);
     row.current?.focus();
-  }, [hit]);
+  }, [hit, openPath]);
   return (
     <li className={`cg-file cg-${f.status}`}>
-      <button ref={row} type="button" className="cg-row" aria-expanded={open} aria-controls={bodyId} onClick={() => setOpen((v) => !v)}>
+      <button ref={row} type="button" className="cg-row" aria-expanded={open} aria-controls={bodyId} onClick={() => files.toggle(f.path)}>
         <span className="cg-symbol" aria-hidden>
           {FILE_STATUS_SYMBOL[f.status]}
         </span>
@@ -76,7 +91,7 @@ function FileRow({ sessionId, f, openFile }: { sessionId: Id; f: DiffFileView; o
       </button>
       {open && (
         <div id={bodyId} className="cg-body">
-          <Hunks sessionId={sessionId} file={f.path} />
+          <Hunks sessionId={sessionId} file={f.path} onSettled={files.settled} />
         </div>
       )}
     </li>
@@ -85,16 +100,30 @@ function FileRow({ sessionId, f, openFile }: { sessionId: Id; f: DiffFileView; o
 
 export function ChangesTab({ sessionId, diff, openFile = null }: { sessionId: Id; diff: UseQueryResult<DiffList>; openFile?: OpenFile }) {
   const { t } = useTranslation('f03');
+  const files = useOpenFiles(diff.data?.files);
   // Làm mới lỗi tạm thời sau khi đã có danh sách: giữ danh sách cũ, báo lỗi phía trên.
   const error = diff.error ? <p className="cg-error" role="alert">{t('changes.loadFailed', { code: toApiError(diff.error).code })}</p> : null;
   if (!diff.data) return error ?? <p role="status">{t('common:status.loading')}</p>;
   if (diff.data.files.length === 0) return error ?? <p className="cg-note">{t('changes.empty')}</p>;
+  const total = diffTotals(diff.data.files);
   return (
     <div className="cg">
       {error}
+      <div className="cg-bar">
+        <span className="cg-total">
+          {t('changes.total', { count: diffFileCount(diff.data) })} <span className="cg-add">+{total.added}</span> <span className="cg-del">−{total.deleted}</span>
+          {diff.data.moreFiles > 0 && ` ${t('changes.totalPartial', { count: diff.data.files.length })}`}
+        </span>
+        <button type="button" className="sh-btn" onClick={files.openAll}>
+          {t('changes.openAll')}
+        </button>
+        <button type="button" className="sh-btn" onClick={files.closeAll}>
+          {t('changes.closeAll')}
+        </button>
+      </div>
       <ul className="cg-list" aria-label={t('changes.listLabel')}>
         {diff.data.files.map((f) => (
-          <FileRow key={f.path} sessionId={sessionId} f={f} openFile={openFile} />
+          <FileRow key={f.path} sessionId={sessionId} f={f} openFile={openFile} files={files} />
         ))}
       </ul>
       {diff.data.moreFiles > 0 && <p className="cg-note">{t('changes.moreFiles', { count: diff.data.moreFiles })}</p>}

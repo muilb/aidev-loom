@@ -2,47 +2,48 @@
 // hành vi khi đóng cửa sổ (F16 R17), dọn dữ liệu (R14b, `DataCleanupSection`). Mỗi thay đổi lưu ngay qua `settings.update`; ngôn ngữ / theme áp trước khi lưu
 // để giao diện đổi tức thì.
 import { DEFAULT_RETENTION_SETTINGS, LOCALES, type AppSettings } from '@aidev/contracts';
-import { useId, type ReactNode } from 'react';
+import { useId } from 'react';
 import { useTranslation } from 'react-i18next';
 import { toApiError } from '../../engine/transport.ts';
 import { THEME_MODES } from '../../theme/tokens.ts';
+import { Columns } from './Columns.tsx';
 import { DataCleanupSection } from './DataCleanupSection.tsx';
 import { applyGeneralSettings, applyThemeMode } from './apply.ts';
 import { useUpdateSettings } from './hooks.ts';
 
 type General = AppSettings['general'];
 
-function RadioGroup<V extends string>({
-  legend,
-  name,
-  value,
-  options,
-  onChange,
-  hint,
-}: {
-  legend: string;
-  name: string;
-  value: V;
-  options: ReadonlyArray<{ value: V; label: string; lang?: string }>;
-  onChange(v: V): void;
-  hint?: ReactNode;
-}) {
-  const hintId = `${name}-hint`;
+/** Một dòng: tên và giải thích bên trái, hàng lựa chọn (`.sh-seg`) bên phải; khung hẹp thì xuống dòng. */
+function ChoiceRow<V extends string>({ label, value, options, onChange, hint }: { label: string; value: V; options: ReadonlyArray<{ value: V; label: string; lang?: string }>; onChange(v: V): void; hint?: string }) {
+  const id = useId();
   return (
-    <fieldset className="st-group" aria-describedby={hint ? hintId : undefined}>
-      <legend>{legend}</legend>
-      {options.map((o) => (
-        <label key={o.value} className="st-option" lang={o.lang}>
-          <input type="radio" name={name} value={o.value} checked={value === o.value} onChange={() => onChange(o.value)} />
-          {o.label}
-        </label>
-      ))}
-      {hint && (
-        <p id={hintId} className="st-hint">
-          {hint}
-        </p>
-      )}
-    </fieldset>
+    <div className="st-choice">
+      <div>
+        <div id={`${id}-label`}>{label}</div>
+        {hint && (
+          <p id={`${id}-hint`} className="st-hint">
+            {hint}
+          </p>
+        )}
+      </div>
+      <div className="sh-seg" role="radiogroup" aria-labelledby={`${id}-label`} aria-describedby={hint ? `${id}-hint` : undefined}>
+        {options.map((o) => (
+          <label key={o.value} lang={o.lang}>
+            <input type="radio" name={id} value={o.value} checked={value === o.value} onChange={() => onChange(o.value)} />
+            {o.label}
+          </label>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function CheckRow({ label, checked, onChange }: { label: string; checked: boolean; onChange(v: boolean): void }) {
+  return (
+    <label className="st-option st-choice">
+      <input type="checkbox" checked={checked} onChange={(e) => onChange(e.target.checked)} />
+      {label}
+    </label>
   );
 }
 
@@ -57,55 +58,53 @@ export function GeneralSettings({ general, retention }: Pick<AppSettings, 'gener
   }
 
   return (
-    <div className="st-form">
-      <RadioGroup
-        legend={t('settings.general.language')}
-        name={`${ids}-language`}
-        value={general.language}
-        // Tên ngôn ngữ luôn viết bằng chính ngôn ngữ đó (người không đọc được ngôn ngữ hiện tại vẫn tìm ra).
-        options={LOCALES.map((l) => ({ value: l, label: t(`settings.general.languageName.${l}`), lang: l }))}
-        onChange={(language) => {
-          void applyGeneralSettings(i18n, { language, theme: general.theme });
-          save({ language });
-        }}
-        hint={t('settings.general.languageHint')}
-      />
-      <RadioGroup
-        legend={t('settings.general.theme')}
-        name={`${ids}-theme`}
-        value={general.theme}
-        options={THEME_MODES.map((m) => ({ value: m, label: t(`settings.general.themeMode.${m}`) }))}
-        onChange={(theme) => {
-          applyThemeMode(theme);
-          save({ theme });
-        }}
-      />
-      <fieldset className="st-group">
-        <legend>{t('settings.general.window')}</legend>
-        <label className="st-option">
-          <input type="checkbox" checked={general.notifications} onChange={(e) => save({ notifications: e.target.checked })} />
-          {t('settings.general.notifications')}
-        </label>
-        <label className="st-option">
-          <input type="checkbox" checked={general.iconLabels} onChange={(e) => save({ iconLabels: e.target.checked })} />
-          {t('settings.general.iconLabels')}
-        </label>
-      </fieldset>
-      <RadioGroup
-        legend={t('settings.general.closeAction')}
-        name={`${ids}-close`}
-        value={general.closeAction}
-        options={(['tray', 'quit'] as const).map((v) => ({ value: v, label: t(`settings.general.closeActionValue.${v}`) }))}
-        onChange={(closeAction) => save({ closeAction })}
-      />
-      <p className="st-status" role="status" aria-live="polite">
-        {update.isError
-          ? t('settings.saveError', { code: toApiError(update.error).code })
-          : update.isSuccess
-            ? t('settings.saved')
-            : ''}
-      </p>
-      <DataCleanupSection retention={retention ?? DEFAULT_RETENTION_SETTINGS} />
-    </div>
+    <Columns
+      left={
+        <>
+          <section className="st-group" aria-labelledby={`${ids}-look`}>
+            <h3 id={`${ids}-look`}>{t('settings.general.display')}</h3>
+            <ChoiceRow
+              label={t('settings.general.language')}
+              value={general.language}
+              // Tên ngôn ngữ luôn viết bằng chính ngôn ngữ đó (người không đọc được ngôn ngữ hiện tại vẫn tìm ra).
+              options={LOCALES.map((l) => ({ value: l, label: t(`settings.general.languageName.${l}`), lang: l }))}
+              onChange={(language) => {
+                void applyGeneralSettings(i18n, { language, theme: general.theme });
+                save({ language });
+              }}
+              hint={t('settings.general.languageHint')}
+            />
+            <ChoiceRow
+              label={t('settings.general.theme')}
+              value={general.theme}
+              options={THEME_MODES.map((m) => ({ value: m, label: t(`settings.general.themeMode.${m}`) }))}
+              onChange={(theme) => {
+                applyThemeMode(theme);
+                save({ theme });
+              }}
+            />
+            <CheckRow label={t('settings.general.iconLabels')} checked={general.iconLabels} onChange={(iconLabels) => save({ iconLabels })} />
+          </section>
+          <section className="st-group" aria-labelledby={`${ids}-window`}>
+            <h3 id={`${ids}-window`}>{t('settings.general.window')}</h3>
+            <ChoiceRow
+              label={t('settings.general.closeAction')}
+              value={general.closeAction}
+              options={(['tray', 'quit'] as const).map((v) => ({ value: v, label: t(`settings.general.closeActionValue.${v}`) }))}
+              onChange={(closeAction) => save({ closeAction })}
+            />
+            <CheckRow label={t('settings.general.notifications')} checked={general.notifications} onChange={(notifications) => save({ notifications })} />
+          </section>
+          <p className="st-status" role="status" aria-live="polite">
+            {update.isError
+              ? t('settings.saveError', { code: toApiError(update.error).code })
+              : update.isSuccess
+                ? t('settings.saved')
+                : ''}
+          </p>
+        </>
+      }
+      right={<DataCleanupSection retention={retention ?? DEFAULT_RETENTION_SETTINGS} />}
+    />
   );
 }

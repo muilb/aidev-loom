@@ -34,6 +34,7 @@ async function open(opts: { lng?: 'vi' | 'ja'; memory?: FakeMemoryOptions; ui?: 
     list,
     lastFilter: () => lists().at(-1)?.filter,
     titles: async () => within(await list()).getAllByRole('button').map((b) => b.querySelector('.mm-item-title bdi')?.textContent),
+    openFilters: () => user.click(screen.getByRole('button', { name: 'Lọc' })),
     select: (name: string, value: string) => user.selectOptions(screen.getByRole('combobox', { name }), value),
   };
 }
@@ -59,9 +60,15 @@ describe('màn Memory (T-15-17)', () => {
     expect(screen.getByRole('contentinfo').textContent).toContain('web-shop');
   });
 
-  it('AC-15-04 (UI): mục sai định dạng không có trong danh sách; khung lỗi nêu file, mục, trường, lỗi; cảnh báo chỉ đếm', async () => {
-    await open();
+  it('AC-15-04 (UI): mục sai định dạng không có trong danh sách; lỗi kho là một dòng, "Xem chi tiết" nêu file, mục, trường, lỗi; cảnh báo chỉ đếm', async () => {
+    const t = await open();
     const lint = await screen.findByRole('region', { name: '1 lỗi trong kho memory' }, { timeout: 5000 });
+    // Đóng sẵn: chỉ số lỗi và nút.
+    const more = within(lint).getByRole('button', { name: 'Xem chi tiết' });
+    expect(more.getAttribute('aria-expanded')).toBe('false');
+    expect(within(lint).queryByRole('listitem')).toBeNull();
+    await t.user.click(more);
+    expect(more.getAttribute('aria-expanded')).toBe('true');
     const issue = within(lint).getByRole('listitem');
     expect(issue.textContent).toContain('.aidev/memory/cache-ttl.md');
     expect(issue.textContent).toContain('Sai định dạng');
@@ -71,6 +78,8 @@ describe('màn Memory (T-15-17)', () => {
     expect(lint.textContent).toContain('1 cảnh báo khác');
     expect(within(lint).queryByText(/Mồ côi/)).toBeNull();
     expect(screen.queryByRole('button', { name: /cache-ttl/ })).toBeNull();
+    await t.user.click(more);
+    expect(within(lint).queryByRole('listitem')).toBeNull();
   });
 
   it('AC-15-04 (UI): kho không lỗi → báo số mục; lỗi đọc lint → báo mã và Thử lại', async () => {
@@ -79,6 +88,7 @@ describe('màn Memory (T-15-17)', () => {
     if (web) web.issues = [];
     await open({ memory: { stores } });
     expect(await screen.findByText('Kho memory không có lỗi (4 mục).', {}, { timeout: 5000 })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Xem chi tiết' })).toBeNull();
     cleanup();
     let fail = true;
     const lint = createFakeMemory().handlers['memory.lint'];
@@ -120,6 +130,7 @@ describe('màn Memory (T-15-17)', () => {
   it('F15 R55: lọc theo loại, trạng thái, cần xác minh, tag, đường dẫn → gửi engine đúng bộ lọc; Xoá bộ lọc về rỗng', async () => {
     const t = await open();
     await t.list();
+    await t.openFilters();
     await t.select('Loại', 'pitfall');
     await waitFor(() => expect(t.lastFilter()).toEqual({ type: 'pitfall' }));
     await waitFor(async () => expect(await t.titles()).toEqual(['Refresh token phải đi qua TokenService']));
@@ -149,6 +160,41 @@ describe('màn Memory (T-15-17)', () => {
     expect(screen.queryByRole('button', { name: 'Xoá bộ lọc' })).toBeNull();
   });
 
+  it('F15 R55: ô tag và nút "Lọc" luôn hiện; bộ lọc còn lại nằm trong nút, đóng lại vẫn lọc và nút hiện số đang đặt (không tính tag)', async () => {
+    const t = await open();
+    await t.list();
+    const btn = () => screen.getByRole('button', { name: /^Lọc/ });
+    expect(btn().getAttribute('aria-expanded')).toBe('false');
+    expect(screen.getByRole('textbox', { name: 'Tag' })).toBeTruthy();
+    for (const name of ['Loại', 'Trạng thái', 'Cần xác minh']) expect(screen.queryByRole('combobox', { name })).toBeNull();
+    expect(screen.queryByRole('textbox', { name: 'Đường dẫn' })).toBeNull();
+    await t.openFilters();
+    await t.user.type(screen.getByRole('textbox', { name: 'Tag' }), 'auth');
+    expect(btn().textContent).toBe('Lọc');
+    await t.select('Loại', 'pitfall');
+    await t.select('Trạng thái', 'active');
+    await t.select('Cần xác minh', 'no');
+    expect(btn().textContent).toBe('Lọc (3)');
+    await t.user.type(screen.getByRole('textbox', { name: 'Đường dẫn' }), 'src/**');
+    expect(btn().textContent).toBe('Lọc (4)');
+    await t.user.click(btn());
+    expect(screen.queryByRole('combobox', { name: 'Loại' })).toBeNull();
+    await waitFor(() => expect(t.lastFilter()).toEqual({ type: 'pitfall', status: 'active', needsVerify: false, tag: 'auth', path: 'src/**' }));
+    await t.user.click(screen.getByRole('button', { name: 'Xoá bộ lọc' }));
+    expect(btn().textContent).toBe('Lọc');
+  });
+
+  it('F15 R55: đường dẫn quá dài → khung lọc không đóng được, ô lỗi không bị ẩn', async () => {
+    const t = await open();
+    await t.list();
+    await t.openFilters();
+    await t.user.click(screen.getByRole('textbox', { name: 'Đường dẫn' }));
+    await t.user.paste('x'.repeat(501));
+    await t.user.click(screen.getByRole('button', { name: 'Lọc (1)' }));
+    expect(screen.getByRole('textbox', { name: 'Đường dẫn' }).getAttribute('aria-invalid')).toBe('true');
+    expect(screen.getByRole('alert').textContent).toBe('Tối đa 500 ký tự.');
+  });
+
   it('F15 R55: ô chữ dài quá contract → báo ở ô, không gọi engine với bộ lọc sai', async () => {
     const t = await open();
     await t.list();
@@ -158,9 +204,9 @@ describe('màn Memory (T-15-17)', () => {
     await t.user.paste('x'.repeat(101));
     expect((await screen.findByRole('alert')).textContent).toBe('Tối đa 100 ký tự.');
     expect(tag.getAttribute('aria-invalid')).toBe('true');
-    await new Promise((r) => setTimeout(r, 400));
+    // Bộ lọc áp sau khi ngừng gõ (`FILTER_DEBOUNCE_MS`): danh sách biến mất là lúc bộ lọc sai đã áp.
+    await waitFor(() => expect(screen.queryByRole('list', { name: 'Mục memory' })).toBeNull(), { timeout: 5000 });
     expect(t.lists()).toHaveLength(before);
-    expect(screen.queryByRole('list', { name: 'Mục memory' })).toBeNull();
   });
 
   it('F15 R55: chi tiết mục — thân, áp dụng cho, tag, liên kết, backlink, nguồn, số lần dùng; bấm liên kết mở mục kia', async () => {
@@ -186,6 +232,19 @@ describe('màn Memory (T-15-17)', () => {
     const moc = await screen.findByRole('article', { name: 'Xác thực (MOC)' });
     expect(moc.textContent).toContain('auth-moc · moc · Nhóm · Đang dùng');
     expect(within(await t.list()).getByRole('button', { name: /Xác thực/ }).getAttribute('aria-current')).toBe('true');
+  });
+
+  it('F16 R31: nội dung mục và thông tin mục là hai khối cạnh nhau; mục không có nội dung → chỉ khối thông tin', async () => {
+    const units = [fakeMemoryUnit('day-du', { title: 'Đầy đủ', summary: 'Tóm tắt', body: 'Thân' }), fakeMemoryUnit('trong', { title: 'Trống' })];
+    const t = await open({ memory: { stores: { [WEB]: { ...defaultFakeMemoryStores()[WEB], units } as never } } });
+    const blocks = () => [...(document.querySelector('.mm-cols')?.children ?? [])].map((e) => e.className);
+    await t.user.click(within(await t.list()).getByRole('button', { name: /Đầy đủ/ }));
+    await screen.findByRole('article', { name: 'Đầy đủ' });
+    expect(blocks()).toEqual(['mm-content', 'mm-facts']);
+    expect(document.querySelector('.mm-content')?.textContent).toBe('Tóm tắtThân');
+    await t.user.click(within(await t.list()).getByRole('button', { name: /Trống/ }));
+    await screen.findByRole('article', { name: 'Trống' });
+    expect(blocks()).toEqual(['mm-facts']);
   });
 
   it('F15 R42: mục cần xác minh → chi tiết có nhãn kèm lý do; mục đã thay thế có nhãn trạng thái ở danh sách', async () => {
@@ -230,11 +289,13 @@ describe('màn Memory (T-15-17)', () => {
   });
 
   it('NFR-10: tiếng Nhật — nhãn bộ lọc, trạng thái, khung lỗi', async () => {
-    await open({ lng: 'ja' });
+    const t = await open({ lng: 'ja' });
     expect(await screen.findByRole('region', { name: 'メモリストアのエラー 1 件' }, { timeout: 5000 })).toBeTruthy();
     const list = await screen.findByRole('list', { name: 'メモリ項目' });
     expect(within(list).getByRole('button', { name: /Giỏ hàng/ }).textContent).toContain('置き換え済み');
+    await t.user.click(screen.getByRole('button', { name: '絞り込み' }));
     expect(screen.getByRole('combobox', { name: '要確認' })).toBeTruthy();
+    await t.user.click(screen.getByRole('button', { name: '詳細を表示' }));
     expect(screen.getByText('形式エラー')).toBeTruthy();
   });
 });

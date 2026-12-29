@@ -127,6 +127,9 @@
     "countFirst": "Đang hiện {{shown}} việc cũ nhất, còn việc khác",
     "countHint": "Đếm từng việc, giống số trên icon Cần bạn. Cây session và bộ lọc \"Cần tôi\" tính theo session đang chờ, nên có thể khác số này.",
     "empty": "Không có việc chờ bạn.",
+    "review": "Mở để duyệt",
+    "answer": "Trả lời",
+    "order": "Cũ nhất trước.",
     "more": "Tải thêm",
     "loadFailed": "Không tải được danh sách việc chờ bạn ({{code}}).",
     "retry": "Thử lại"

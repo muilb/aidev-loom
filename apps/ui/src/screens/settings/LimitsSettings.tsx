@@ -2,11 +2,14 @@
 // (`BudgetLimits`), token đã dùng theo loại (`TokenUsage`). Số lượt đang chạy / đang chờ theo topic `slots`, không poll.
 import { SCHEDULER_LIMITS, type ProviderStatus, type SettingsView, type SlotsTopicEvent } from '@aidev/contracts';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { useEffect, useId, useState, type FormEvent } from 'react';
+import { useEffect, useId, type FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
+import { SaveBar } from '../../components/SaveBar.tsx';
 import { useEngine } from '../../engine/EngineProvider.tsx';
 import { toApiError } from '../../engine/transport.ts';
+import { editField, useDraft } from '../../shell/drafts.ts';
 import { useCoalescedTopic } from '../../shell/status/useCoalescedTopic.ts';
+import { Columns } from './Columns.tsx';
 import { BudgetLimits } from './BudgetLimits.tsx';
 import { useUpdateSettings } from './hooks.ts';
 import { checkSlots, slotValue, type SlotDraft, type SlotKey } from './limits-model.ts';
@@ -14,6 +17,7 @@ import { NumberField } from './NumberField.tsx';
 import { useProviderText } from './ProviderList.tsx';
 import { TokenUsage } from './TokenUsage.tsx';
 
+const NO_EDITS: SlotDraft = {};
 const keepLatest = (_s: SlotsTopicEvent | null, e: SlotsTopicEvent): SlotsTopicEvent => e;
 
 /** `providers.status` + số lượt mới nhất từ topic `slots`. Provider vừa bị 429 → đọc lại để có số lần trong 24 giờ. */
@@ -37,7 +41,8 @@ function ParallelLimits({ limits }: { limits: SettingsView['limits'] }) {
   const qc = useQueryClient();
   const update = useUpdateSettings();
   const { status, turns } = useProviderLoad();
-  const [draft, setDraft] = useState<SlotDraft>({});
+  const edits = useDraft<SlotDraft>('settings/limits/parallel', NO_EDITS);
+  const draft = edits.value;
   const { invalid, patch } = checkSlots(draft, limits);
   const { min, max } = SCHEDULER_LIMITS;
   const blocked = invalid.size > 0 || !patch || update.isPending;
@@ -45,11 +50,12 @@ function ParallelLimits({ limits }: { limits: SettingsView['limits'] }) {
   function submit(e: FormEvent) {
     e.preventDefault();
     if (blocked) return;
-    const onSuccess = () => {
-      setDraft({});
+    const done = () => {
+      edits.saved(draft);
       void qc.invalidateQueries({ queryKey: ['providers.status'] });
     };
-    update.mutate({ limits: patch }, { onSuccess });
+    // Lỗi hiện qua `update.isError`; bản nháp giữ nguyên.
+    update.mutateAsync({ limits: patch }).then(done, () => undefined);
   }
   const field = (key: SlotKey, label: string) => (
     <NumberField
@@ -60,7 +66,7 @@ function ParallelLimits({ limits }: { limits: SettingsView['limits'] }) {
       error={invalid.has(key) ? t('limits.parallel.rangeError', { min, max }) : undefined}
       onChange={(v) => {
         update.reset();
-        setDraft((d) => ({ ...d, [key]: v }));
+        edits.set((d) => editField(d, key, v, String(slotValue(limits, key))));
       }}
     />
   );
@@ -77,24 +83,31 @@ function ParallelLimits({ limits }: { limits: SettingsView['limits'] }) {
           <p className="st-hint">{t('limits.parallel.stats', { running: turns(p).running, waiting: turns(p).waiting, limited: p.rateLimited24h })}</p>
         </div>
       ))}
-      <div className="st-actions">
-        <p className={update.isError ? 'st-error' : 'st-status'} role="status" aria-live="polite">
-          {update.isError ? t('settings.saveError', { code: toApiError(update.error).code }) : update.isSuccess ? t('settings.saved') : ''}
-        </p>
-        <button type="submit" className="st-primary" disabled={blocked}>
-          {t('limits.save')}
-        </button>
-      </div>
+      <SaveBar
+        changes={Object.keys(draft).length}
+        saving={update.isPending}
+        valid={!blocked}
+        onUndo={() => {
+          update.reset();
+          edits.reset();
+        }}
+      >
+        {update.isError ? <span className="st-error">{t('settings.saveError', { code: toApiError(update.error).code })}</span> : update.isSuccess && <span className="st-hint">{t('settings.saved')}</span>}
+      </SaveBar>
     </form>
   );
 }
 
 export function LimitsSettings({ view }: { view: Pick<SettingsView, 'limits' | 'budget'> }) {
   return (
-    <div className="st-form">
-      <ParallelLimits limits={view.limits} />
-      <BudgetLimits budget={view.budget} />
-      <TokenUsage />
-    </div>
+    <Columns
+      left={
+        <>
+          <ParallelLimits limits={view.limits} />
+          <TokenUsage />
+        </>
+      }
+      right={<BudgetLimits budget={view.budget} />}
+    />
   );
 }

@@ -4,21 +4,24 @@ import { describe, expect, it, vi } from 'vitest';
 import { type LifecycleDeps, type QuitChoice, createLifecycle, keyEventsFor } from '../src/main/lifecycle.ts';
 import { mainStrings } from '../src/main/strings.ts';
 
-function setup(o: { closeAction?: 'tray' | 'quit'; choice?: QuitChoice; titles?: string[] } = {}) {
+function setup(o: { closeAction?: 'tray' | 'quit'; choice?: QuitChoice; titles?: string[]; drafts?: number; discard?: boolean } = {}) {
   const calls: string[] = [];
+  const drafts = { n: o.drafts ?? 0, discard: o.discard ?? false };
   const deps: LifecycleDeps = {
     closeAction: vi.fn(async () => o.closeAction ?? 'tray'),
     activeSessions: vi.fn(async () => (o.titles ?? ['Chat A']).map((title) => ({ id: title, title, state: 'running' as const }))),
     pause: vi.fn(async () => undefined),
     showWaiting: vi.fn(async () => 'closed' as const),
     confirmQuit: vi.fn(async () => (calls.push('confirm'), o.choice ?? 'cancel')),
+    drafts: () => drafts.n,
+    confirmDiscard: vi.fn(async (n: number) => (calls.push(`drafts ${n}`), drafts.discard)),
     hideToTray: vi.fn(() => void calls.push('tray')),
     quit: vi.fn(() => void calls.push('quit')),
     log: () => {},
   };
   const lc = createLifecycle(deps);
   const slots = (running: number, queued: number) => lc.onSlots([{ type: 'slots', running, queued, maxParallel: 4, providers: [] }]);
-  return { lc, deps, calls, slots };
+  return { lc, deps, calls, slots, drafts };
 }
 
 const settle = () => new Promise((r) => setTimeout(r, 0));
@@ -141,5 +144,89 @@ describe('T-16-10 — khay (R21)', () => {
     expect(mainStrings('en-US').quitNow).toBe('Thoát ngay');
     expect(mainStrings('vi').quitDetail(['A'], 2)).toBe('• A\n… và 2 session khác');
     expect(mainStrings('vi').trayNoticeBody(3)).toContain('3 session');
+  });
+});
+
+describe('T-16-48 — bản nháp chưa lưu khi thoát (F12 R25, F16 R18)', () => {
+  it('AC-12-43 (phần main): Thoát hoặc đóng cửa sổ cuối khi còn bản nháp → hỏi; Ở lại → không thoát; Bỏ thay đổi → thoát', async () => {
+    for (const start of ['requestQuit', 'onMainWindowClose'] as const) {
+      const t = setup({ drafts: 2 });
+      void t.lc[start]();
+      await settle();
+      expect([t.calls, t.lc.quitting()]).toEqual([['drafts 2'], false]);
+      t.drafts.discard = true;
+      void t.lc[start]();
+      await settle();
+      expect(t.calls).toEqual(['drafts 2', 'drafts 2', 'quit']);
+    }
+  });
+
+  it('còn cả session → hỏi bản nháp trước rồi tới hộp session; Ở lại → không hỏi session; Huỷ ở hộp session → lần sau hỏi lại từ đầu', async () => {
+    const t = setup({ drafts: 1 });
+    t.slots(1, 0);
+    await t.lc.requestQuit();
+    expect(t.calls).toEqual(['drafts 1']);
+    t.drafts.discard = true;
+    await t.lc.requestQuit();
+    await t.lc.requestQuit();
+    expect(t.calls.slice(1)).toEqual(['drafts 1', 'confirm', 'drafts 1', 'confirm']);
+    expect(t.lc.quitting()).toBe(false);
+  });
+
+  it('thu xuống khay, tắt máy, before-quit → không hỏi về bản nháp', async () => {
+    const t = setup({ drafts: 1 });
+    t.slots(1, 0);
+    t.lc.onMainWindowClose();
+    await settle();
+    expect(t.calls).toEqual(['tray']);
+    t.lc.onSessionEnd();
+    expect(t.calls).toEqual(['tray', 'quit']);
+    const os = setup({ drafts: 1 });
+    os.lc.markQuitting();
+    expect([os.lc.onMainWindowClose(), os.calls]).toEqual([true, []]);
+  });
+
+  it('bấm Thoát nhiều lần khi hộp đang mở → một hộp; tắt máy lúc đang hỏi → không mở thêm hộp nào', async () => {
+    const t = setup({ drafts: 1 });
+    t.slots(1, 0);
+    let answer: (v: boolean) => void = () => undefined;
+    vi.mocked(t.deps.confirmDiscard).mockImplementation(() => new Promise((r) => (answer = r)));
+    const both = [t.lc.requestQuit(), t.lc.requestQuit()];
+    await settle();
+    expect(t.deps.confirmDiscard).toHaveBeenCalledTimes(1);
+    t.lc.onSessionEnd();
+    answer(true);
+    await Promise.all(both);
+    expect(t.calls).toEqual(['quit']);
+  });
+
+  it('đang chờ hết bước mà có thêm bản nháp → hỏi lại trước khi thoát; Ở lại → thôi thoát, lần Thoát sau hỏi từ đầu', async () => {
+    const t = setup({ choice: 'pause_then_quit', drafts: 1, discard: true });
+    t.slots(1, 0);
+    await t.lc.requestQuit();
+    expect([t.calls, t.lc.waitingSteps()]).toEqual([['drafts 1', 'confirm'], 1]);
+    t.drafts.n = 2;
+    t.drafts.discard = false;
+    vi.mocked(t.deps.activeSessions).mockResolvedValue([]);
+    t.slots(0, 0);
+    await settle();
+    expect(t.calls.slice(2)).toEqual(['drafts 2']);
+    expect([t.lc.quitting(), t.lc.waitingSteps()]).toEqual([false, null]);
+    t.slots(0, 0);
+    await settle();
+    expect(t.calls).toHaveLength(3);
+    t.drafts.discard = true;
+    await t.lc.requestQuit();
+    expect(t.calls.slice(3)).toEqual(['drafts 2', 'quit']);
+  });
+
+  it('đang chờ hết bước, bản nháp không thêm → thoát, không hỏi lần hai', async () => {
+    const t = setup({ choice: 'pause_then_quit', drafts: 1, discard: true });
+    t.slots(1, 0);
+    await t.lc.requestQuit();
+    vi.mocked(t.deps.activeSessions).mockResolvedValue([]);
+    t.slots(0, 0);
+    await settle();
+    expect(t.calls).toEqual(['drafts 1', 'confirm', 'quit']);
   });
 });

@@ -10,7 +10,7 @@ import { createFakeRoles } from '../src/screens/projects/fake-roles.ts';
 import { FAKE_PROJECT_IDS, createFakeProjects, defaultFakeProjects, fakeProject } from '../src/screens/projects/fake.ts';
 import { chainProblem, rowStatus } from '../src/screens/settings/agent-model.ts';
 import { createFakeAgents, fakeProvider } from '../src/screens/settings/fake-agents.ts';
-import { renderInShell, seededSettings } from './f12-shell-harness.tsx';
+import { openRole, renderInShell, roleRow, seededSettings } from './f12-shell-harness.tsx';
 
 afterEach(cleanup);
 
@@ -45,7 +45,7 @@ async function setup({ providers = [CLAUDE, codex('missing')], readScope = 'work
   return { ...env, settings, updates, user: userEvent.setup() };
 }
 
-const reviewer = () => screen.findByRole('group', { name: 'Reviewer (review)' }, LAZY);
+const reviewer = () => openRole('Reviewer (review)');
 const defaults = (box: HTMLElement) => within(within(box).getByRole('list', { name: 'Chuỗi mặc định' })).getAllByRole('listitem').map((li) => li.textContent);
 
 describe('agent-model Phase 2 (T-12-34)', () => {
@@ -92,6 +92,33 @@ describe('Settings › Agent Phase 2 (T-12-34)', () => {
     expect(defaults(await reviewer())[0]).toBe('codex / default Dùng được');
   });
 
+  it('AC-12-44: phạm vi đọc chỉ trong worktree → thẻ Codex có dòng lý do, dòng `codex / default` ở reviewer, planner, assistant màu cảnh báo; chưa đăng nhập → màu lỗi', async () => {
+    const rows = async (label: string) => {
+      const boxes = await Promise.all(['Reviewer (review)', 'Planner (lập kế hoạch)', 'Assistant (chat)'].map(roleRow));
+      const badges = boxes.flatMap((b) => within(b).getAllByText(label));
+      expect(badges).toHaveLength(3);
+      for (const b of badges) expect(b.closest('li')?.textContent).toContain('codex / default');
+      return new Set(badges.map((b) => b.className));
+    };
+    const reason = () => within(screen.getByRole('listitem', { name: 'Codex' })).queryByText(/phạm vi đọc đang là "Chỉ trong worktree".*Projects › Bảo mật/);
+    const env = await setup({ providers: [CLAUDE, codex('ok')] });
+    expect(await rows('Bị chặn bởi phạm vi đọc (readScope)')).toEqual(new Set(['st-warn']));
+    expect(reason()?.className).toBe('st-warn');
+    expect(within(screen.getByRole('listitem', { name: 'Claude' })).queryByText(/phạm vi đọc/)).toBeNull();
+    // Đổi ở Settings › Bảo mật: chuỗi giữ nguyên dòng Codex, chỉ đổi trạng thái.
+    await act(async () => {
+      env.settings.handlers['settings.update']({ security: { readScope: 'unrestricted' } });
+      await env.queryClient.invalidateQueries({ queryKey: ['settings.get'] });
+    });
+    await waitFor(() => expect(reason()).toBeNull());
+    expect(defaults(await reviewer())[0]).toBe('codex / default Dùng được');
+    cleanup();
+    await setup({ providers: [CLAUDE, codex('missing')] });
+    // Thẻ provider cũng ghi "Chưa đăng nhập", nên chỉ xét trong ba hàng vai trò.
+    expect(await rows('Chưa đăng nhập')).toEqual(new Set(['st-error']));
+    expect(reason()).toBeNull();
+  });
+
   it('AC-12-19 (UI): xoá hết dòng → cảnh báo chuỗi rỗng ngay; chuỗi chỉ còn Codex chưa đăng nhập → cảnh báo không mục nào dùng được, trước khi lưu', async () => {
     const env = await setup();
     const box = await reviewer();
@@ -110,7 +137,7 @@ describe('Settings › Agent Phase 2 (T-12-34)', () => {
 
   it('AC-12-19 (UI): chuỗi mặc định toàn mục không dùng được (mọi provider chưa đăng nhập) → cảnh báo ngay khi mở', async () => {
     await setup({ providers: [fakeProvider('claude', { auth: { state: 'missing' } }), codex('missing')] });
-    expect(within(await reviewer()).getByRole('alert').textContent).toMatch(/Không mục nào trong chuỗi dùng được/);
+    expect(within(await roleRow('Reviewer (review)')).getByRole('alert').textContent).toMatch(/Không mục nào trong chuỗi dùng được/);
   });
 
   it('F12 R6b: diversity `none` phải xác nhận — huỷ thì không gửi gì; đồng ý → lưu kèm chuỗi đang dùng; onUnavailable `next` lưu ngay', async () => {
@@ -140,13 +167,13 @@ describe('Settings › Agent Phase 2 (T-12-34)', () => {
     await waitFor(() => expect(env.settings.current().agents.roles.reviewer?.diversity).toBe('provider'));
     expect(screen.queryByRole('alertdialog')).toBeNull();
     // Tuỳ chọn reviewer chỉ có ở reviewer.
-    expect(within(await screen.findByRole('group', { name: 'Implementer (viết code)' })).queryByRole('combobox', { name: 'Khác biệt với implementer' })).toBeNull();
+    expect(within(await openRole('Implementer (viết code)')).queryByRole('combobox', { name: 'Khác biệt với implementer' })).toBeNull();
   });
 
   it('F12 R6b (T-12-51): implementer, planner chọn được onUnavailable, lưu kèm chuỗi đang dùng; sửa chuỗi sau đó giữ nguyên; assistant không có', async () => {
     const env = await setup();
     const UNAVAILABLE = 'Khi model lỗi lúc chạy (không dùng được / hết hạn mức)';
-    const group = (name: string) => screen.findByRole('group', { name }, LAZY);
+    const group = openRole;
     const pick = async (name: string) => within(await group(name)).getByRole<HTMLSelectElement>('combobox', { name: UNAVAILABLE });
     const names = { implementer: 'Implementer (viết code)', planner: 'Planner (lập kế hoạch)' } as const;
     for (const role of ['implementer', 'planner'] as const) {
@@ -165,28 +192,30 @@ describe('Settings › Agent Phase 2 (T-12-34)', () => {
 
   it('AC-12-29 (UI): project web-shop ghi đè chuỗi reviewer → Settings hiện "web-shop đang ghi đè", không có ô sửa theo project', async () => {
     await setup({ overrides: [FAKE_PROJECT_IDS.webShop] });
-    const box = await reviewer();
+    const box = await roleRow('Reviewer (review)');
     const note = await within(box).findByText('web-shop đang ghi đè chuỗi này (sửa ở Projects › tab Agent của project).');
     expect(note.querySelectorAll('input, select, button, textarea')).toHaveLength(0);
-    expect(within(await screen.findByRole('group', { name: 'Implementer (viết code)' })).queryByText(/đang ghi đè/)).toBeNull();
+    expect(within(await roleRow('Implementer (viết code)')).queryByText(/đang ghi đè/)).toBeNull();
     // Mọi ô trong khung vai trò là của cài đặt app: không ô nào mang tên project (sửa theo project chỉ ở màn Projects).
-    const groups = ['Implementer (viết code)', 'Reviewer (review)', 'Planner (lập kế hoạch)', 'Assistant (chat)'].map((name) => screen.getByRole('group', { name }));
-    const controls = groups.flatMap((g) => [...g.querySelectorAll<HTMLElement>('input, select, button, textarea')]);
-    expect(controls.length).toBeGreaterThan(0);
-    expect(controls.filter((c) => /web-shop/.test(`${c.getAttribute('aria-label') ?? ''} ${c.id} ${c.tagName === 'SELECT' ? '' : (c.textContent ?? '')}`))).toEqual([]);
-    expect(groups.flatMap((g) => [...g.querySelectorAll('option')]).filter((o) => /web-shop/.test(o.textContent ?? ''))).toEqual([]);
+    for (const name of ['Implementer (viết code)', 'Reviewer (review)', 'Planner (lập kế hoạch)', 'Assistant (chat)']) {
+      const groups = [await openRole(name), await roleRow(name)];
+      const controls = groups.flatMap((g) => [...g.querySelectorAll<HTMLElement>('input, select, button, textarea')]);
+      expect(controls.length).toBeGreaterThan(0);
+      expect(controls.filter((c) => /web-shop/.test(`${c.getAttribute('aria-label') ?? ''} ${c.id} ${c.tagName === 'SELECT' ? '' : (c.textContent ?? '')}`))).toEqual([]);
+      expect(groups.flatMap((g) => [...g.querySelectorAll('option')]).filter((o) => /web-shop/.test(o.textContent ?? ''))).toEqual([]);
+    }
   });
 
   it('AC-12-29 (UI): nhiều project ghi đè → ba tên đầu + số còn lại; giao diện 日本語', async () => {
     const ids = [...Object.values(FAKE_PROJECT_IDS), ...EXTRA.map((p) => p.id)];
     const env = await setup({ overrides: ids, extraProjects: true });
-    const box = await reviewer();
+    const box = await roleRow('Reviewer (review)');
     const n = ids.length;
     expect(n).toBe(5);
     expect(await within(box).findByText(new RegExp(`và ${n - 3} project khác đang ghi đè`))).toBeTruthy();
     await act(() => env.i18n.changeLanguage('ja'));
     expect(await screen.findByText(new RegExp(`ほか ${n - 3} 件のプロジェクトがこのチェーンを上書きしています`))).toBeTruthy();
-    expect(screen.getByRole('combobox', { name: 'implementer との違い' })).toBeTruthy();
+    expect(within(await openRole('Reviewer（レビュー）')).getByRole('combobox', { name: 'implementer との違い' })).toBeTruthy();
   });
 
   it('AC-16-05 (Settings): bấm `codex chưa đăng nhập` trên thanh trạng thái → Settings › Agent, cuộn tới provider Codex và focus', async () => {
