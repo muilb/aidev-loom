@@ -68,7 +68,7 @@ Chưa làm code cho tới khi Owner duyệt plan và giao từng làn.
 |---|---|---|---|---|---|---|---|---|
 | T-17-35 | **`session.fork` nhận yêu cầu, tham số, budget và bản workflow mới** (contracts và khoảng 25 dòng ở lõi); vắng các trường này thì chạy như hiện nay. Đã xong (#752) | F17 §6, F10 R8 | — | B | cloud | main | 2 | done |
 | T-17-36 | **Lần sửa là session mới và PR mới**: tách từ commit cuối, thêm lý do cần sửa; máy không có session trước thì chỉ làm lại từ base sau khi đồng ý; thẻ ghi PR cũ đã được thay | R22, R23, R23b; AC-17-13, AC-17-23 | T-17-30, T-17-35 | B | cloud | int | 2 | todo |
-| T-17-37 | **Máy tự lấy thẻ đã nhận**: `take-rules.ts` tính đủ điều kiện R13 và lý do chờ; `taker.ts` lấy lần lượt, không lấy khi mất mạng hay lệch phiên bản | R12, R13, R14; AC-17-02, AC-17-06, AC-17-07 | T-17-30 | B | cloud | int | 2 | todo |
+| T-17-37 | **Máy tự lấy thẻ đã nhận**: `take-rules.ts` tính đủ điều kiện R13 và lý do chờ; `taker.ts` lấy lần lượt, không lấy khi mất mạng hay lệch phiên bản. Phần 1 `take-rules.ts` đã xong (#792) | R12, R13, R14; AC-17-02, AC-17-06, AC-17-07 | T-17-30 | B | cloud | int | 2 | todo |
 | T-17-38 | **Tạm dừng, "Nhận tiếp" và "Dừng hết"**: còn sau khi mở lại app; dừng hết huỷ đúng các session từ thẻ, giữ session chờ duyệt | R13, R17; AC-17-08, AC-17-09; NFR-05 | T-17-37 | B | cloud | int | 2 | todo |
 | T-17-39 | **Thanh nút chạy và lý do chờ trên màn hình**: Tạm dừng, Nhận tiếp, Dừng hết có hỏi xác nhận, dòng "Chờ: …"; màn nhận ghi "sẽ làm lại từ branch base"; thẻ ghi PR mới thay PR cũ; cửa sổ project chỉ hiện bảng của project đó | R14, R17, R23b, F16 R24; AC-17-07, AC-17-09, AC-17-23 (phần màn hình) | T-17-31, T-17-36, T-17-38 | C | cloud | int | 1 | todo |
 | T-17-40 | **Test mức 1 và mất mạng với trạm thật**: ba thẻ chạy lần lượt, chạm từng giới hạn, ngắt mạng rồi tắt mở app, trả lại thẻ của máy mất liên lạc, sửa sau review | AC-17-02, AC-17-07 … AC-17-11, AC-17-13, AC-17-23; INV-22, INV-23, INV-24 | T-17-32, T-17-36, T-17-38 | D | cloud | int | 2 | todo |
@@ -77,8 +77,9 @@ Chưa làm code cho tới khi Owner duyệt plan và giao từng làn.
 
 | Task | Mô tả | AC / INV | Phụ thuộc | Làn | Môi trường | Đích | Mức | Trạng thái |
 |---|---|---|---|---|---|---|---|---|
-| T-17-41 | **Sao lưu hằng ngày và khôi phục**: 14 bản ở thư mục khác, kiểm quyền thư mục trước mỗi lần, không kèm khoá riêng của chứng chỉ; `backup now`, `restore`; app tải lại cả bảng sau khôi phục | R32, R32b; AC-17-18, AC-17-33 (thư mục sao lưu) | T-17-13, T-17-17, T-17-48 | A | cloud | int | 2 | todo |
-| T-17-42 | **Bản cài trạm cho Windows và Linux**: file nén kèm `node`, `better-sqlite3` đúng hệ; mẫu dịch vụ systemd và Task Scheduler; hướng dẫn người giữ trạm; CI build và chạy thử cả hai bản | NFR-07, ADR-019 | T-17-41 | A | cloud | int | 2 | todo |
+| T-17-41 | **Sao lưu hằng ngày**: 14 bản ở thư mục khác, kiểm quyền thư mục trước mỗi lần, không kèm khoá riêng của chứng chỉ; `backup now`. Khôi phục tách sang T-17-51. Đã xong (#799) | R32, R32b; AC-17-33 (thư mục sao lưu) | T-17-48, T-17-50 | A | cloud | int | 2 | done |
+| T-17-51 | **Khôi phục trạm từ bản sao lưu** (tách từ T-17-41): `restore`, giữ dữ liệu trước đó, giữ khoá đã thu hồi, đổi mã đợt dữ liệu; app tải lại cả bảng sau khôi phục. Đã xong (#800) | R32, R32b; AC-17-18 | T-17-17, T-17-41 | A | cloud | int | 2 | done |
+| T-17-42 | **Bản cài trạm cho Windows và Linux**: file nén kèm `node`, `better-sqlite3` đúng hệ; mẫu dịch vụ systemd và Task Scheduler; hướng dẫn người giữ trạm; CI build và chạy thử cả hai bản. Đã xong (#790) | NFR-07, ADR-019 | T-17-51 | A | cloud | int | 2 | done |
 | T-17-43 | **E2E bản đóng gói, mức 1**: nhận ba thẻ, chạy lần lượt, tạm dừng rồi mở lại app, dừng hết | AC-17-02, AC-17-08, AC-17-09 | T-17-33, T-17-39, T-17-40 | D | cloud | int | 0 | todo |
 | T-17-44 | **M4: thử hai người, hai máy Windows, một trạm**: trạm từ bản cài; một thẻ cỡ S từ "Backlog" tới "Xong" với PR thật; ghi kết quả vào `docs/plans/phase3/` | AC-17-01 | T-17-42, T-17-43 | D | hai máy | int | 0 | todo |
 | T-17-45 | **Đóng F17**: INV của Phase 3 vào 03 §2 và `PHASE_INVS`; bảng AC → test; đề xuất chỉnh các con số sau sprint thử đầu tiên bằng PR sửa spec | F17 §4 "Về các con số", INV-22 … INV-24 | T-17-44 | D | cloud | main | 2 | todo |
@@ -122,7 +123,7 @@ Task in đậm là nơi AC được kiểm trọn; các task khác làm và ki�
 | AC-17-15 | T-17-52, **T-17-32** |
 | AC-17-16 | T-17-15, **T-17-32** |
 | AC-17-17 | T-17-12, T-17-16, **T-17-24** |
-| AC-17-18 | **T-17-41** |
+| AC-17-18 | **T-17-51** |
 | AC-17-19 | **T-17-16** |
 | AC-17-20 | T-17-11, T-17-14, T-17-22, **T-17-33** |
 | AC-17-21 | T-17-14, T-17-16, T-17-22, **T-17-24** |

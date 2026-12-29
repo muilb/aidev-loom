@@ -10,6 +10,7 @@
   "scripts": {
     "start": "node src/cli/main.ts start",
     "station": "node src/cli/main.ts",
+    "package": "node build/package.ts && node build/smoke.ts",
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },
   "dependencies": {
@@ -18,6 +19,7 @@
   },
   "devDependencies": {
     "@aidev/engine-host": "workspace:*",
-    "@aidev/provider-fake": "workspace:*"
+    "@aidev/provider-fake": "workspace:*",
+    "esbuild": "0.28.2"
   }
 }

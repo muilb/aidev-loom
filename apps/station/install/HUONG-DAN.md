@@ -1,0 +1,113 @@
+# Hướng dẫn người giữ trạm
+
+Trạm giữ bảng việc của nhóm. Đặt trạm trên một máy luôn bật, trong mạng nội bộ hoặc mạng riêng ảo của nhóm. Không mở cổng của trạm ra internet.
+Bản cài có sẵn mọi thứ cần để chạy, máy không phải cài Node. Cần Windows 10 trở lên hoặc Linux dùng glibc 2.28 trở lên (Ubuntu 20.04, Debian 10 trở lên), 64-bit.
+
+## Chọn chỗ đặt dữ liệu và bản sao lưu
+
+- **Dữ liệu** đặt trên ổ của chính máy đó, không đặt trên ổ mạng hay thư mục đồng bộ. Trên Windows, chọn một thư mục chưa có để trạm tự tạo.
+- **Bản sao lưu nên ở ổ đĩa khác.** Không chọn thì trạm đặt cạnh thư mục dữ liệu, và hỏng ổ sẽ mất cả hai. Chọn một thư mục chưa có, trạm tự tạo và chỉ cho tài khoản của bạn đọc.
+- **Không đặt hai thư mục này bên trong thư mục chương trình:** lên bản mới là xoá cả thư mục chương trình. Trạm từ chối nếu thấy đặt như vậy.
+
+## Windows
+
+1. Mở PowerShell bằng **Run as administrator**, vẫn là tài khoản bạn dùng hằng ngày, rồi giải nén vào `C:\Program Files`:
+
+   ```powershell
+   Expand-Archive "$HOME\Downloads\aidev-station-win32-x64.zip" -DestinationPath $env:ProgramFiles -Force
+   cd "$env:ProgramFiles\aidev-station-win32-x64"
+   ```
+
+2. Tạo trạm:
+
+   ```powershell
+   .\station init --name "Trạm của nhóm" --data C:\aidev-station-data --backup-dir D:\aidev-station-backup
+   ```
+
+3. Cho trạm tự chạy khi máy bật, kể cả khi chưa ai đăng nhập:
+
+   ```powershell
+   powershell -NoProfile -ExecutionPolicy Bypass -File .\install-task.ps1 -Data C:\aidev-station-data
+   ```
+
+   Lệnh báo thư mục chương trình không dùng được thì chạy lần lượt ba lệnh `cd $HOME`, `cmd /c rmdir …`, `Expand-Archive …` ở mục [Lên bản mới](#lên-bản-mới), rồi `cd` vào lại như bước 1 và chạy lại lệnh này.
+
+4. Cho máy khác trong mạng nội bộ nối vào:
+
+   ```powershell
+   New-NetFirewallRule -DisplayName "AIDev Station" -Direction Inbound -Program "$env:ProgramFiles\aidev-station-win32-x64\node.exe" -Protocol TCP -LocalPort 7443 -Profile Private,Domain -Action Allow
+   ```
+
+Trạm không lên thì xem `C:\aidev-station-data\station.log`. Dừng, chạy lại: `Stop-ScheduledTask "AIDev Station"`, `Start-ScheduledTask "AIDev Station"`. Gỡ: chạy `install-task.ps1 -Remove`; dữ liệu còn nguyên.
+
+## Linux
+
+```bash
+sudo mkdir -p /opt/aidev-station
+sudo tar -xzf aidev-station-linux-x64.tar.gz -C /opt/aidev-station --strip-components=1
+sudo useradd --system --no-create-home --shell /usr/sbin/nologin aidev-station
+sudo install -d -m 700 -o aidev-station -g aidev-station /var/lib/aidev-station /mnt/o-khac/aidev-station-backup
+sudo -u aidev-station /opt/aidev-station/station init --name "Trạm của nhóm" --data /var/lib/aidev-station --backup-dir /mnt/o-khac/aidev-station-backup
+sudo cp /opt/aidev-station/aidev-station.service /etc/systemd/system/
+sudo systemctl enable --now aidev-station
+```
+
+Thay `/mnt/o-khac` bằng ổ khác trên máy đó. Trạm không lên thì xem `journalctl -u aidev-station`. Máy có tường lửa thì mở cổng TCP 7443 cho mạng nội bộ. Các lệnh dưới đây chạy bằng `sudo -u aidev-station /opt/aidev-station/station …`.
+
+Gỡ trạm; dữ liệu và bản sao lưu còn nguyên:
+
+```bash
+sudo systemctl disable --now aidev-station
+sudo rm /etc/systemd/system/aidev-station.service
+sudo systemctl daemon-reload
+sudo rm -r /opt/aidev-station
+```
+
+## Việc hằng ngày
+
+Lệnh nào cũng thêm `--data <thư mục dữ liệu>`. Gõ `station` để xem mọi lệnh.
+
+| Việc | Lệnh |
+|---|---|
+| Mời một người; gửi cả ba dòng in ra cho người đó | `station invite "Tên"` |
+| Xem các máy, thu hồi một máy | `station devices`, `station revoke <mã máy>` |
+| Xem trạm có chạy không, bản sao lưu mới nhất ngày nào | `station status` |
+| Sao lưu ngay | `station backup now` |
+
+**Mỗi tuần nên xem `station status` một lần:** ngày của bản sao lưu mới nhất cũ hơn hôm qua nghĩa là trạm không ghi được bản mới, lý do nằm trong log.
+
+## Khôi phục
+
+1. Dừng trạm (Linux: `sudo systemctl stop aidev-station`).
+2. `station restore` để xem danh sách, rồi `station restore <tên bản>`. Chép bản sao lưu từ máy khác sang thì ghi đường dẫn tới file.
+3. Chạy lại trạm. App của mọi người tự tải lại bảng. Máy nào vào trạm sau lúc chụp thì lệnh in tên ra để mời lại.
+
+**Chuyển sang máy mới:** cài như trên, `init`, rồi `restore`. Bản sao lưu không có khoá riêng của chứng chỉ, nên từng người phải xác nhận dấu nhận dạng mới ở Settings › Trạm.
+
+## Lên bản mới
+
+Sao lưu, dừng trạm, **xoá thư mục chương trình cũ** rồi mới giải nén bản mới, để không còn file của bản cũ lẫn vào. **Không xoá thư mục dữ liệu và thư mục sao lưu:** bản mới dùng tiếp dữ liệu đó, không chạy lại `init`.
+
+Windows, trong PowerShell mở bằng **Run as administrator**, sau khi tải file nén mới về, chạy từng dòng một:
+
+```powershell
+cd $HOME
+& "$env:ProgramFiles\aidev-station-win32-x64\station" backup now --data C:\aidev-station-data
+Stop-ScheduledTask "AIDev Station"
+cmd /c rmdir /s /q "$env:ProgramFiles\aidev-station-win32-x64"
+Expand-Archive "$HOME\Downloads\aidev-station-win32-x64.zip" -DestinationPath $env:ProgramFiles -Force
+Start-ScheduledTask "AIDev Station"
+```
+
+Lệnh xoá báo file đang được dùng thì đợi vài giây cho trạm dừng hẳn rồi chạy lại lệnh đó.
+
+Linux:
+
+```bash
+sudo -u aidev-station /opt/aidev-station/station backup now --data /var/lib/aidev-station
+sudo systemctl stop aidev-station
+sudo rm -r /opt/aidev-station
+sudo mkdir -p /opt/aidev-station
+sudo tar -xzf aidev-station-linux-x64.tar.gz -C /opt/aidev-station --strip-components=1
+sudo systemctl start aidev-station
+```

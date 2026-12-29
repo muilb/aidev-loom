@@ -6,6 +6,8 @@ import type { KernelRouter } from '@aidev/kernel';
 export interface WorkflowVersion {
   version: ExpectedWorkflow | null;
   blocked: ApiOutput<'board.acceptPreview'>['items'][number]['blocked'];
+  /** Mọi vai trò workflow dùng đều có agent chạy được: đã cài, đã đăng nhập. */
+  agentReady: boolean;
 }
 
 export type NewSession = ApiInput<'session.create'>;
@@ -14,9 +16,10 @@ export interface SessionPort {
   /** Trần token của một session trong cài đặt app (F12 R9). */
   tokenCap(): number;
   /** Workflow có tham số `approvePlan` kiểu đúng/sai (R7). Không đọc được workflow → ném lỗi. */
-  hasPlanApproval(projectId: string, workflowId: string): Promise<boolean>;
-  /** Trả mã session; lỗi giữ nguyên mã của `session.create`. */
-  create(input: NewSession): Promise<string>;
+  hasPlanApproval(projectId: string, workflowId: string, forkFrom: string | null): Promise<boolean>;
+  /** Trả mã session; lỗi giữ nguyên mã của `session.create`. `forkFrom`: tách ra từ commit cuối của session đó (F10 R8). */
+  create(input: NewSession, forkFrom: string | null): Promise<string>;
+  cancel(sessionId: string): Promise<void>;
 }
 
 export interface BoardDeps {
@@ -24,12 +27,15 @@ export interface BoardDeps {
   settings: { get(): BoardSettings; write(patch: Partial<BoardSettings>): void; onEdited(listener: () => void): void };
   /** Khoá máy do main cất (R31). `check` thử cất mà không đổi khoá; `save` báo xong thì khoá mới dùng được; `clear` ngừng dùng ngay. */
   key: { current(): string | null; check(): Promise<StationKeyOutcome>; save(key: string): Promise<StationKeyOutcome>; clear(): Promise<StationKeyOutcome> };
-  /** Bản workflow mà `session.create` sẽ chạy cho project lúc này, và vì sao chưa chạy được. Không ném lỗi. */
-  workflow(projectId: string, workflowId: string): Promise<WorkflowVersion>;
+  /** Bản workflow mà `session.create` (có `forkFrom`: `session.fork`) sẽ chạy lúc này, và vì sao chưa chạy được. Không ném lỗi.
+   * `fork_lost`: không tách được từ `forkFrom` nữa, chỉ còn cách làm lại từ branch base (R23b). */
+  workflow(projectId: string, workflowId: string, forkFrom: string | null): Promise<WorkflowVersion | 'fork_lost'>;
   sessions: SessionPort;
   /** Lỗi không của lệnh nào đang chờ trả lời. */
   onError?: ((err: unknown) => void) | undefined;
   projects: {
+    /** Mọi project còn trong app đã ghép với trạm. */
+    linked(): string[];
     /** Project còn trong app; `remote` đã bỏ thông tin đăng nhập. */
     get(projectId: string): LocalProject | undefined;
     /** Ghi project đã ghép (R3), gọi trong transaction của bên gọi. `false` = project vừa bị gỡ khỏi app, chưa ghi gì. */
@@ -41,4 +47,4 @@ export interface LocalProject {
   /** Project trên trạm đã ghép. */
   linkedId: string | null;
 }
-export type BoardServices = Pick<KernelRouter['services'], 'db' | 'events' | 'now'>;
+export type BoardServices = Pick<KernelRouter['services'], 'db' | 'events' | 'now' | 'bus'>;
