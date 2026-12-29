@@ -1,6 +1,6 @@
 // T-17-40, phần sửa sau review: "Cần sửa" với trạm thật và agent giả (F17 R22, R23, R23b): session mới, PR mới; máy khác thì làm lại từ base.
+import { listDevices } from '@aidev/station-board';
 import { expect } from 'vitest';
-import { listDevices } from '../../src/access/members.ts';
 import { type Answer, git, PR_URL, type Seat, SLOW, team, type Turn, withAgent } from './agents.ts';
 
 const REASON = 'Nút sai màu';
