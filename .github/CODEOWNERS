@@ -20,6 +20,9 @@
 /packages/services/memory/            @muilb
 # ADR-018 §4: phần truy xuất memory (T-15-26).
 /packages/services/memory-retrieval/  @muilb
+# ADR-019 §2: phần nối trạm trong engine và trạm tin (T-17-05).
+/packages/services/board/             @muilb
+/apps/station/                        @muilb
 /packages/adapters/isolation/         @muilb
 /packages/adapters/process/           @muilb
 /packages/adapters/store/             @muilb

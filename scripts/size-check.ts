@@ -1,6 +1,7 @@
 // Cổng kích thước (03 §5) + chỉ số sức khỏe (03 §6).
 // - LOC từng package (không tính test) ≤ trần trong `PACKAGE_LOC_BUDGETS` (quy tắc ADR-013 §4, bảng trần ADR-014 §4:
-//   lõi `kernel` 9 000 theo ADR-017, `service-memory` 3 000 theo ADR-016, `service-memory-retrieval` 2 400 theo ADR-018). Thư mục dưới `packages/services/` chưa có trần → fail; đạt 90 % trần → cảnh báo (không fail).
+//   lõi `kernel` 9 000 theo ADR-017, `service-memory` 3 000 theo ADR-016, `service-memory-retrieval` 2 400 theo ADR-018,
+//   `service-board` 1 800 và `apps/station` 2 200 theo plan F17 §3). Thư mục dưới `packages/services/` chưa có trần → fail; đạt 90 % trần → cảnh báo (không fail).
 // - Bundle renderer (JS + CSS trong `apps/ui/dist`) ≤ 1,5 MiB (01 §3.2, ADR-015). Khi `apps/ui` có `vite.config.ts`,
 //   cổng tự chạy `vite build` trước khi đo (T-16-03) để CI luôn đo bản mới; `--no-build` đo bản đã có.
 // Giới hạn từng file / hàm / step / component do ESLint `max-lines` ép.
@@ -14,7 +15,7 @@ import { IGNORED_DIRS, countLines, isTestFile, walk } from './lib/files.ts';
 export const UI_DIR = 'apps/ui';
 
 /**
- * Trần LOC (`.ts/.tsx` dưới `<package>/src`, không tính test) theo bảng ADR-014 §4; lõi theo ADR-017, `memory` theo ADR-016, `memory-retrieval` theo ADR-018. Không nâng trần nào khi chưa có ADR.
+ * Trần LOC (`.ts/.tsx` dưới `<package>/src`, không tính test) theo bảng ADR-014 §4; lõi theo ADR-017, `memory` theo ADR-016, `memory-retrieval` theo ADR-018, `board` và `apps/station` theo plan F17 §3. Không nâng trần nào khi chưa có ADR.
  * Package dịch vụ mới phải thêm trần ở đây trong cùng PR tạo nó (bốn package của ADR-014 §2: T-06-44).
  */
 export const PACKAGE_LOC_BUDGETS: Readonly<Record<string, number>> = {
@@ -33,6 +34,9 @@ export const PACKAGE_LOC_BUDGETS: Readonly<Record<string, number>> = {
   'packages/services/audit': 1000,
   'packages/services/review': 600,
   'packages/services/config': 1200,
+  // Plan F17 §3: phần nối trạm trong engine và trạm tin, khung do T-17-05 tạo.
+  'packages/services/board': 1800,
+  'apps/station': 2200,
 };
 export const SERVICES_DIR = 'packages/services';
 /** Đạt tỉ lệ này của trần → cảnh báo để phiên điều phối đưa vào plan kế tiếp (ADR-013 §4; lõi: 8 100, ADR-017). */
