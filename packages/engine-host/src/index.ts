@@ -45,4 +45,5 @@ export type { FakeScriptSpec, FakeScriptTurn, FakeStepRef } from './fake-script.
 export { electronPortTransport, stdioTransport } from './transports.ts';
 export type { ElectronPortLike, StdioTransport } from './transports.ts';
 export { runUtilityProcess } from './utility.ts';
+export { STATION_KEY_TIMEOUT_MS, stationKeyChannel, type StationKeyPort } from './station-key.ts';
 export type { ParentPortLike, UtilityOptions } from './utility.ts';

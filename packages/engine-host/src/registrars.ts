@@ -16,6 +16,8 @@ import { registerSettingsHandlers } from '@aidev/service-settings';
 import { memoryTotals, registerChatListHandlers, registerTreeViewHandlers, registerApprovalViewHandlers } from '@aidev/service-views';
 import { type LayeredCatalog, registerWorkflowCatalogHandlers, type WorkflowSourcePort } from '@aidev/service-workflow-catalog';
 import { anchorFileReader } from './audit.ts';
+import { boardRegistrar } from './board.ts';
+import type { StationKeyPort } from './station-key.ts';
 import { gitConfigReader } from './config.ts';
 import { projectAgentConfig, rolesPorts } from './roles.ts';
 import { promptSource } from './prompt-files.ts';
@@ -62,6 +64,8 @@ export interface RegistrarDeps {
   selfTest?: SelfTestPort | undefined;
   /** Trước lệnh git trên worktree của session (`EngineWorktreePort.beforeGit`). */
   beforeGit?: ((at: string) => Promise<void>) | undefined;
+  /** Khoá máy để nối trạm (F17); vắng → `board.*` trả `unsupported`. */
+  stationKey?: StationKeyPort | undefined;
   onError?: (err: unknown) => void;
   /** Đăng ký việc dừng khi tắt engine (`Engine.close`); vắng = không dừng (test). */
   onClose?: (stop: () => void) => void;
@@ -163,6 +167,7 @@ export function handlerRegistrars(deps: RegistrarDeps): readonly HandlerRegistra
     roles,
     ...(deps.decisions ? [deps.decisions] : []),
     ...(deps.guardTest ? [deps.guardTest] : []),
+    ...(deps.stationKey ? [boardRegistrar(deps.stationKey, deps.onClose)] : []),
     // audit đứng cuối (test audit-wiring lấy registrar cuối).
     audit,
   ];

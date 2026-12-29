@@ -57,7 +57,7 @@ export function keyFilePath(home: string): string {
  * trên Windows có phần mềm bảo vệ, `MoveFileEx(REPLACE_EXISTING)` lên tệp vừa ghi bị treo tới ~20 s (đo trên máy dev),
  * còn đổi sang tên chưa có thì tức thì. Crash giữa chừng → luôn còn tệp chính hoặc `.prev` (xem `recoverPrev`).
  */
-function writeAtomic(file: string, data: KeyFile): void {
+export function writeAtomic(file: string, data: unknown): void {
   fs.mkdirSync(path.dirname(file), { recursive: true });
   const tmp = `${file}.${process.pid}.tmp`;
   const prev = `${file}.prev`;
@@ -71,7 +71,7 @@ function writeAtomic(file: string, data: KeyFile): void {
 }
 
 /** Crash sau khi đổi tệp cũ sang `.prev` mà chưa kịp đưa tệp mới vào → khôi phục, KHÔNG coi là "chưa có keyring". */
-function recoverPrev(file: string): void {
+export function recoverPrev(file: string): void {
   const prev = `${file}.prev`;
   if (!fs.existsSync(file) && fs.existsSync(prev)) fs.renameSync(prev, file);
 }
