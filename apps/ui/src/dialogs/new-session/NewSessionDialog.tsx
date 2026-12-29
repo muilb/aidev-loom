@@ -207,7 +207,7 @@ function NewSessionForm({ projectId: projectProp, projectLocked, workflowId: wor
   }
 
   return (
-    <form className="ns-form" noValidate onKeyDown={onKeyDown} onSubmit={(e: FormEvent) => (e.preventDefault(), submit())}>
+    <form noValidate onKeyDown={onKeyDown} onSubmit={(e: FormEvent) => (e.preventDefault(), submit())}>
       <div className="ns-body">
         <div className="ns-col">
           <ProjectSelect id={`${ids}-project`} value={d.projectId} projects={d.projectItems} locked={projectLocked} onChange={d.setProjectId} />

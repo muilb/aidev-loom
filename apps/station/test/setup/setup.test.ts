@@ -91,11 +91,40 @@ describe('tạo và mở thư mục dữ liệu', () => {
     const before = opened(dir);
     const renewed = renewCert(dir, Date.now());
     expect(renewed.fingerprint).not.toBe(before.cert.fingerprint);
-    expect(opened(dir)).toEqual({ config: before.config, cert: expect.objectContaining({ fingerprint: renewed.fingerprint }) });
+    expect(opened(dir)).toEqual({ ...before, cert: expect.objectContaining({ fingerprint: renewed.fingerprint }) });
     fs.rmSync(path.join(dir, 'cert-and-key.pem'));
     expect(() => opened(dir)).toThrow(problem('cert_invalid'));
     renewCert(dir, Date.now());
     expect(opened(dir).config).toEqual(CONFIG);
+  });
+});
+
+describe('thư mục sao lưu', () => {
+  it('mặc định nằm cạnh thư mục dữ liệu; nằm trong thư mục dữ liệu hoặc không phải đường dẫn đầy đủ → từ chối', () => {
+    const dir = created();
+    expect(opened(dir).backupDir).toBe(`${dir}-backup`);
+    const inside = tempPath();
+    for (const backupDir of [inside, path.join(inside, 'sao-luu'), 'sao-luu']) {
+      expect(() => createHome(inside, { ...CONFIG, backupDir }, 0), backupDir).toThrow(problem('backup_dir_invalid'));
+    }
+  });
+
+  it('dữ liệu hoặc bản sao lưu nằm trong thư mục chương trình → từ chối, không tạo gì; tên chỉ giống phần đầu thì được', () => {
+    const program = tempPath('chương trình');
+    const outside = tempPath();
+    for (const [dir, backupDir] of [[program, outside], [path.join(program, 'dữ liệu'), outside], [path.join(program, '..dữ liệu'), outside], [outside, path.join(program, 'sao lưu')]] as const) {
+      expect(() => createHome(dir, { ...CONFIG, backupDir }, 0, program), `${dir} ${backupDir}`).toThrow(problem('inside_program'));
+    }
+    expect([program, outside].some((d) => fs.existsSync(d))).toBe(false);
+    createHome(`${program}-data`, CONFIG, 0, program);
+    expect(fs.existsSync(`${program}-data`)).toBe(true);
+  });
+
+  it('mất file dữ liệu → báo rõ, không tự tạo một trạm trống', () => {
+    const dir = created();
+    fs.rmSync(path.join(dir, 'station.db'));
+    expect(() => opened(dir)).toThrow(problem('db_missing'));
+    expect(fs.existsSync(path.join(dir, 'station.db'))).toBe(false);
   });
 });
 
