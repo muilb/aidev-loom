@@ -6,7 +6,7 @@ Ba lần thử, làm theo thứ tự A → B → C. Người thử không cần 
 |---|---|---|---|---|
 | [A](#phần-a) | T-17-25 | Một máy, hai người, việc **tự làm**, không dùng agent | Một máy Windows có repo này | chưa chạy |
 | [B](#phần-b) | T-17-34 | Claude thật làm một thẻ cỡ S và một thẻ cỡ M, tới PR thật | Tài khoản Claude, tài khoản GitHub, một repo thử | chưa chạy, chờ Owner chọn lúc |
-| [C](#phần-c) | T-17-44 | Hai người, hai máy Windows, trạm từ bản cài | Hai máy cùng mạng, hai tài khoản GitHub, một tài khoản Claude | chưa chạy, chờ Owner chọn lúc |
+| [C](#phần-c) | T-17-44 | Hai người, hai máy Windows, trạm từ bản cài | Hai máy cùng mạng, một tài khoản GitHub, một tài khoản Claude | chưa chạy, chờ Owner chọn lúc |
 
 **Cách đọc:** mỗi bước ghi việc phải làm, sau dấu → là điều phải thấy. Chữ **đậm** là chữ trên nút hoặc trên màn hình, theo bản tiếng Việt.
 
@@ -423,7 +423,7 @@ Get-ChildItem "$m1\tram" -Recurse -File | Select-String -SimpleMatch "Phần tr�
 |---|---|
 | Máy | Hai máy Windows, cùng mạng nội bộ. Máy 1 vừa giữ trạm vừa mở app |
 | Người | **An** ở máy 1: giữ trạm, viết thẻ, review. **Bình** ở máy 2: phụ trách thẻ, cho Claude làm |
-| Tài khoản | Mỗi người một tài khoản GitHub. Claude: chỉ cần ở máy của Bình. Quyền quản trị Windows: chỉ cần ở máy của An |
+| Tài khoản | **Một tài khoản GitHub là đủ cho cả hai máy**, và một tài khoản Claude ở máy của Bình. Trên trạm vẫn phải là hai thành viên khác nhau. Quyền quản trị Windows: chỉ cần ở máy của An |
 | Số bước | 17 |
 
 Hai người ngồi cạnh nhau hoặc gọi điện được cho nhau. Bước nào ghi tên ai thì người đó làm.
@@ -442,7 +442,7 @@ C3. Cả hai cài app rồi mở lên. Windows có thể hỏi vì app chưa ký
 
 → App mở được trên cả hai máy.
 
-C4. Cả hai chép về cùng repo thử của phần B. An mời Bình vào repo đó trên GitHub. Bình đăng nhập Claude và GitHub trên máy mình như B3 và B5.
+C4. Cả hai chép về cùng repo thử của phần B. Bình đăng nhập Claude và GitHub trên máy mình như B3 và B5. Hai người dùng hai tài khoản GitHub thì An mời Bình vào repo đó trước.
 
 → Bình `git push` được vào repo thử; Settings › Agent ở máy Bình hiện Claude đã đăng nhập.
 
