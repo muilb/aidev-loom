@@ -11,7 +11,7 @@ const START_MS = 30_000;
 
 export interface Station {
   address: string;
-  /** Dấu nhận dạng, liền một dải như dòng lệnh in ra. */
+  /** Dấu nhận dạng, liền một dải; dòng lệnh in thành từng nhóm bốn ký tự. */
   fingerprint: string;
   /** `station invite <tên>`; trả mã mời. */
   invite(name: string): string;
@@ -19,8 +19,9 @@ export interface Station {
   devices(): string;
 }
 
-/** Giá trị sau nhãn `label` ở đầu một dòng. Test đọc địa chỉ, dấu nhận dạng và mã mời qua chữ tiếng Việt mà lệnh trạm in ra: đổi chữ ở đó thì đổi ở đây. */
-const field = (out: string, label: string): string | undefined => new RegExp(`^${label}: (\\S+)\\s*$`, 'm').exec(out)?.[1];
+/** Giá trị sau nhãn `label` ở đầu một dòng. Test đọc địa chỉ, dấu nhận dạng và mã mời qua chữ tiếng Việt mà lệnh trạm in ra: đổi chữ ở đó thì đổi ở đây.
+ * Chờ hết dòng, vì chữ có thể tới làm nhiều lần. */
+const field = (out: string, label: string): string | undefined => new RegExp(`^${label}: (\\S.*?)\\s*\\n`, 'm').exec(out)?.[1];
 
 function started(child: ChildProcess): Promise<{ address: string; fingerprint: string }> {
   return new Promise((resolve, reject) => {
@@ -31,7 +32,7 @@ function started(child: ChildProcess): Promise<{ address: string; fingerprint: s
     child.stderr?.setEncoding('utf8').on('data', (s: string) => (out += s));
     child.stdout?.setEncoding('utf8').on('data', (s: string) => {
       out += s;
-      const [address, fingerprint] = [field(out, 'Địa chỉ'), field(out, 'Dấu nhận dạng')];
+      const [address, fingerprint] = [field(out, 'Địa chỉ'), field(out, 'Dấu nhận dạng')?.replace(/\s/g, '')];
       if (address && fingerprint) resolve((clearTimeout(timer), { address, fingerprint }));
     });
   });
