@@ -5,6 +5,7 @@ import { useTranslation } from 'react-i18next';
 import { ScreenSidebar } from '../../shell/context.tsx';
 import { ScreenProjectSwitcher } from '../../shell/screen-project/ScreenProjectSwitcher.tsx';
 import { sortSprints, type BoardFilter } from './model.ts';
+import { visibleName } from '../sessions/common/visibleText.ts';
 
 export interface BoardSidebarProps {
   /** Vắng khi chưa có bảng: chỉ còn ô đổi project. */
@@ -37,7 +38,7 @@ function Filters({ sprints, filter, onChange, sprintButton }: NonNullable<BoardS
       <section aria-label={t('sidebar.sprints')}>
         <div className="sh-hint">{t('sidebar.sprints')}</div>
         <ul className="sh-nav">
-          {sortSprints(sprints).map((s) => item(s.id, s.name, s.state === 'open'))}
+          {sortSprints(sprints).map((s) => item(s.id, visibleName(s.name), s.state === 'open'))}
           {item(null, t('sidebar.allSprints'))}
         </ul>
         {sprintButton}
