@@ -352,7 +352,7 @@ describe('Projects: giữ bản nháp (T-12-52, F12 R25)', () => {
   /** `project.remove` từ chối với `code` tới khi `code` là null. */
   const refusing = (state: { code: ApiErrorCode | null }) => (h: FakeHandlers): FakeHandlers => ({
     'project.remove': (input) => {
-      if (state.code) throw new ApiFailure(apiError(state.code, 'x'));
+      if (state.code) throw new ApiFailure(apiError(state.code, 'x', state.code === 'audit_unavailable' ? { reason: 'no_safe_storage' } : undefined));
       const remove = h['project.remove'];
       if (!remove) throw new Error('engine giả thiếu project.remove');
       return remove(input);
@@ -393,6 +393,24 @@ describe('Projects: giữ bản nháp (T-12-52, F12 R25)', () => {
     await env.user.click(await screen.findByRole('button', { name: action }));
     const dialog = within(screen.getByRole('group', { name: action }));
     await env.user.click(dialog.getByRole('button', { name: yes }));
-    expect((await dialog.findByRole('alert')).textContent).toMatch(reason);
+    const alert = await dialog.findByRole('alert');
+    expect(alert.textContent).toMatch(reason);
+    // Project không còn: hết việc để "Gỡ", focus về nút còn lại (T-12-57).
+    expect(dialog.queryByRole('button', { name: yes }) === null).toBe(code === 'not_found');
+    if (code === 'not_found') expect(document.activeElement).toBe(dialog.getByRole('button'));
+  });
+
+  it.each([
+    ['vi', 'Gỡ khỏi app', 'Gỡ', 'Chưa gỡ được project vì app không dùng được khoá audit. Xem Settings › Bảo mật.'],
+    ['ja', 'アプリから外す', '外す', '監査キーを使用できないため、プロジェクトを外せませんでした。設定 › セキュリティを確認してください。'],
+  ] as const)('T-12-57: không dùng được khoá audit, gỡ từ cửa sổ riêng → hộp nói bằng lời, không hiện mã, còn nút gỡ (%s)', async (lng, action, yes, reason) => {
+    vi.stubGlobal('aidev', { window: { focusMain: vi.fn(), onNavigate: () => () => undefined } });
+    const env = await setup('overview', refusing({ code: 'audit_unavailable' }), lng, {}, { kind: 'project', projectId: WEB });
+    await env.openScreen(/^(Projects|プロジェクト)/);
+    await env.user.click(await screen.findByRole('button', { name: action }));
+    const dialog = within(screen.getByRole('group', { name: action }));
+    await env.user.click(dialog.getByRole('button', { name: yes }));
+    expect((await dialog.findByRole('alert')).textContent).toBe(reason);
+    expect(dialog.getByRole('button', { name: yes })).toBeTruthy();
   });
 });
