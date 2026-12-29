@@ -4,7 +4,7 @@ import type { ApiInput, BoardStatus } from '@aidev/contracts';
 import { QueryClientProvider } from '@tanstack/react-query';
 import { act, cleanup, renderHook, waitFor } from '@testing-library/react';
 import type { ReactNode } from 'react';
-import { afterEach, expect, it } from 'vitest';
+import { afterEach, expect, it, vi } from 'vitest';
 import { createFakeEngine } from '../src/dev/fake-engine.ts';
 import { EngineProvider } from '../src/engine/EngineProvider.tsx';
 import { createQueryClient } from '../src/engine/query-client.ts';
@@ -12,7 +12,7 @@ import { fakeBoardStatus } from '../src/screens/board/fake-data.ts';
 import { useBoard, useBoardEvents, useBoardStatus } from '../src/screens/board/useBoard.ts';
 import { FAKE_PROJECT_IDS } from '../src/screens/projects/fake.ts';
 
-afterEach(cleanup);
+afterEach(() => (vi.useRealTimers(), cleanup()));
 const { webShop: WEB, api: API } = FAKE_PROJECT_IDS;
 
 function setup() {
@@ -97,6 +97,29 @@ it('R24: tin tới dày hơn thời gian đọc bảng → lần đọc đang ch
   await act(async () => finish[2]?.());
   await waitFor(() => expect(shown()).toBe(3));
   expect(finish).toHaveLength(3);
+});
+
+it('lần đọc bị treo quá 15 giây → đọc lại luôn, một lần; kết quả của lần bị treo về sau cùng cũng không ghi đè', async () => {
+  const { finish, shown, status } = slow();
+  await waitFor(() => expect(finish).toHaveLength(1));
+  await act(async () => finish[0]?.());
+  await waitFor(() => expect(shown()).toBe(1));
+  status();
+  await waitFor(() => expect(finish).toHaveLength(2));
+
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+  const pass = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
+  status();
+  await pass(10_000);
+  status();
+  await pass(4900);
+  expect(finish).toHaveLength(2);
+  await pass(200);
+  expect(finish).toHaveLength(3);
+  await act(async () => finish[2]?.());
+  await act(async () => finish[1]?.());
+  await pass(60_000);
+  expect([shown(), finish.length]).toEqual([3, 3]);
 });
 
 it('tin tới trong lần đọc đầu tiên → đọc lại, không bỏ sót', async () => {
