@@ -1,13 +1,57 @@
-// Settings › Trạm khi đã nối (F12 R26, F17 R33; T-17-22): trạng thái nối, địa chỉ, dấu, phiên bản; ngắt.
+// Settings › Trạm khi đã nối (F12 R26, F17 R2b, R33; T-17-22): trạng thái nối, địa chỉ, dấu, phiên bản; xác nhận dấu mới; ngắt.
 import type { BoardSettings, BoardStatus } from '@aidev/contracts';
+import { useMutation } from '@tanstack/react-query';
 import { Dialog } from 'radix-ui';
-import { useId, useState, type ReactNode } from 'react';
+import { useId, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { DialogFrame } from '../../components/DialogFrame.tsx';
+import { useEngine } from '../../engine/EngineProvider.tsx';
 import { intlLocale, isLanguage } from '../../i18n/i18n.ts';
 import { useDraftStore } from '../../shell/drafts.ts';
-import { Fingerprint } from './StationCert.tsx';
+import { Fingerprint, StationCert } from './StationCert.tsx';
 import { useStationCommand, useStationError } from './useStation.ts';
+
+/** Trạm đổi chứng chỉ: chưa nối lại cho tới khi người dùng đọc và xác nhận dấu mới. Khoá máy giữ nguyên nên không cần mã mời. */
+function CertChanged({ address, previous }: { address: string; previous: string | null }) {
+  const { t } = useTranslation('f17');
+  const engine = useEngine();
+  const errorText = useStationError();
+  const button = useRef<HTMLButtonElement>(null);
+  const probe = useMutation({ mutationFn: () => engine.call('board.probe', { address }) });
+  return (
+    <>
+      <p className="st-warn" role="alert">
+        {t('station.certChanged')}
+      </p>
+      <div className="st-buttons">
+        <button ref={button} type="button" className="sh-btn" disabled={probe.isPending} onClick={() => probe.mutate()}>
+          {t('station.readCert')}
+        </button>
+      </div>
+      {probe.isError && (
+        <p className="st-error" role="alert">
+          {errorText(probe.error)}
+        </p>
+      )}
+      {probe.data && (
+        <StationCert
+          key={probe.data.fingerprint}
+          address={address}
+          fingerprint={probe.data.fingerprint}
+          previous={probe.data.known === 'different' ? previous : null}
+          onConfirmed={() => {
+            probe.reset();
+            button.current?.focus();
+          }}
+          onReject={() => {
+            probe.reset();
+            button.current?.focus();
+          }}
+        />
+      )}
+    </>
+  );
+}
 
 function LeaveButton({ station }: { station: string }) {
   const { t } = useTranslation('f17');
@@ -81,6 +125,7 @@ export function StationInfo({ board, joined, status }: { board: BoardSettings; j
       </dl>
       {status?.connection === 'version_mismatch' && <p className="st-warn">{t(status.outdated === 'station' ? 'station.outdated.station' : 'station.outdated.app')}</p>}
       {status?.connection === 'revoked' && <p className="st-warn">{t('station.revoked')}</p>}
+      {status?.connection === 'cert_changed' && board.address !== null && <CertChanged key={board.address} address={board.address} previous={board.cert?.fingerprint ?? null} />}
       <div className="st-buttons">
         <LeaveButton station={joined.stationName} />
       </div>

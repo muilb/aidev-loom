@@ -40,6 +40,8 @@
     "member": "Tên của bạn trên trạm",
     "synced": "Nhận dữ liệu lần cuối",
     "none": "chưa có",
+    "certChanged": "Trạm đang dùng chứng chỉ khác với bản bạn đã xác nhận, nên app không nối và không gửi gì. Hãy hỏi người giữ trạm có vừa tạo lại chứng chỉ không, rồi so dấu mới.",
+    "readCert": "Đọc dấu mới của trạm",
     "revoked": "Khoá của máy này đã bị thu hồi. Muốn nối lại, bấm \"Ngắt trạm\" rồi nối bằng mã mời mới.",
     "outdated": {
       "app": "App cũ hơn trạm. Hãy cập nhật app để nối lại.",
@@ -95,5 +97,25 @@
     "not_joined": "Máy này chưa nối trạm.",
     "key_storage_unavailable": "Máy này không cất được khoá một cách an toàn nên không nối trạm được.",
     "other": "Không thực hiện được (mã {{code}})."
+  },
+  "machine": {
+    "title": "Máy này nhận việc",
+    "hint": "Chỉ áp dụng cho máy này. Trạm và người khác không đổi được.",
+    "addressHint": "Đổi địa chỉ thì vẫn giữ dấu đã xác nhận: trạm có chứng chỉ khác sẽ không nối được.",
+    "level": "Mức nhận việc",
+    "levels": {
+      "0": "Chỉ chạy khi tôi bấm \"Bắt đầu\"",
+      "1": "Tự chạy lần lượt các việc tôi đã nhận"
+    },
+    "hours": "Giờ máy được tự chạy",
+    "allDay": "Cả ngày",
+    "from": "Từ",
+    "to": "Đến",
+    "hoursHint": "Theo giờ của máy này. Giờ bắt đầu muộn hơn giờ kết thúc nghĩa là chạy qua nửa đêm.",
+    "hoursInvalid": "Nhập đủ hai giờ và hai giờ phải khác nhau.",
+    "maxSessions": "Số việc cùng lúc",
+    "dailyTokens": "Trần token mỗi ngày",
+    "range": "Từ {{min}} đến {{max}}.",
+    "rangeInvalid": "Nhập số nguyên từ {{min}} đến {{max}}."
   }
 }
