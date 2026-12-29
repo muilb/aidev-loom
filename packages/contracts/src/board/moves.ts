@@ -16,6 +16,7 @@ export function readyGaps(card: Card, hasOpenSprint: boolean): ReadyGap[] {
   if (card.size === null) gaps.push('size');
   if (card.size === 'L') gaps.push('size_too_large');
   if (!hasOpenSprint) gaps.push('sprint');
+  // Tính cả lý do cần sửa và link PR trước: lúc này chưa biết máy nào chạy, nên lấy trường hợp dài nhất (R23b).
   if (card.mode === 'agent' && cardAgentRequest(card, { fromBase: true }).length > MAX_REQUEST_CHARS) gaps.push('too_long');
   return gaps;
 }
