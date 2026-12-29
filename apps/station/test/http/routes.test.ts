@@ -152,7 +152,7 @@ it('bảng quá trần → bỏ thẻ đã xong từ lâu nhất trước; đủ
 
   const full = STATION_LIMITS.cards;
   s.db.prepare('DELETE FROM cards WHERE updated_at BETWEEN 1001 AND 1002').run();
-  const add = () => s.an.send('card.create', { projectId: s.projectId, draft: draft() });
+  const add = () => s.an.send('card.create', { projectId: s.projectId, draft: draft({ assigneeId: null }) });
   expect(await add()).toMatchObject({ ok: true, card: { number: full + 11 } });
   const seq = lastSeq(s.db, s.projectId);
   expect(await add()).toEqual({ ok: false, error: { code: 'too_large' } });
