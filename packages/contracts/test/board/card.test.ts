@@ -51,6 +51,11 @@ describe('cardHashInput (R11)', () => {
   it('hai điều kiện và một điều kiện chứa dấu ngăn vẫn ra chuỗi khác', () => {
     expect(cardHashInput(card({ criteria: ['a', 'b'] }))).not.toBe(cardHashInput(card({ criteria: ['a","b'] })));
   });
+
+  it('đổi khi chỉ link PR của lần cần sửa đổi', () => {
+    const at = (prUrl: string) => cardHashInput(card({ rework: [{ reason: 'Thiếu test', prUrl }] }));
+    expect(at(PR)).not.toBe(at(`${PR}0`));
+  });
 });
 
 describe('cardAgentRequest', () => {
