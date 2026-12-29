@@ -73,7 +73,7 @@ export async function openStation() {
   closing.push(stop);
 
   return {
-    requests, errors, clock, now, start, stop,
+    dir, requests, errors, clock, now, start, stop,
     address: `https://127.0.0.1:${port}`,
     db: () => up().home.db,
     fingerprint: () => up().home.cert.fingerprint,
