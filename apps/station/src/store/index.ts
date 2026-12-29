@@ -1,0 +1,17 @@
+// Mở kho dữ liệu của trạm: một file SQLite riêng, `synchronous = FULL` (plan F17 §9).
+import { openStore, type Db } from '@aidev/adapter-store';
+import { newId } from './ids.ts';
+import { STATION_MIGRATIONS } from './schema.ts';
+
+/** Mở (tạo nếu chưa có) DB của trạm; lần đầu cấp mã đợt dữ liệu, giữ nguyên cho tới khi khôi phục bản sao lưu (R32). */
+export function openStationStore(file: string, now: number = Date.now()): Db {
+  const db = openStore(file, STATION_MIGRATIONS);
+  db.prepare("INSERT INTO meta (key, value) VALUES ('epoch', ?) ON CONFLICT (key) DO NOTHING").run(newId(now));
+  return db;
+}
+
+export function readEpoch(db: Db): string {
+  const row = db.prepare("SELECT value FROM meta WHERE key = 'epoch'").get<{ value: string }>();
+  if (!row) throw new Error('station: DB thiếu mã đợt dữ liệu');
+  return row.value;
+}
