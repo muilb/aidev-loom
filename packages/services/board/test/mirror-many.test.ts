@@ -126,7 +126,8 @@ it('máy tự đọc bảng: không giành chỗ nghe của bảng người dùn
   expect([t.listening(), t.refused]).toEqual([[1, 2, 3, 4, 5, 6, 7, 8], []]);
 });
 
-it('trạm từ chối luồng dù chưa đủ 8 → không ghi là vừa cập nhật; đọc lại sau 60 giây thì có bản mới', async () => {
+it('trạm từ chối luồng dù chưa đủ 8 → không ghi là vừa cập nhật; đang xem thì vẫn được tải lại', async () => {
+  vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
   const t = await setup(2, 1);
   await t.openAll();
   expect([t.listening(), t.refused]).toEqual([[1], [2]]);
@@ -137,8 +138,9 @@ it('trạm từ chối luồng dù chưa đủ 8 → không ghi là vừa cập 
   await vi.waitFor(() => expect(t.asked()).toBeGreaterThan(asked), { timeout: 5000 });
   await new Promise((ok) => setTimeout(ok, 100));
   expect([(await t.get(1)).syncedAt, (await t.get(2)).syncedAt]).toEqual([T0 + 20_000, T0]);
-  t.env.setNow(T0 + 80_000);
-  expect(await t.get(2)).toMatchObject({ syncedAt: T0 + 80_000, board: { cards: [{ card: { title: 'mới' } }] } });
+  await t.tick(50);
+  expect(t.loads(2)).toBe(2);
+  expect(await t.get(2)).toMatchObject({ syncedAt: T0 + 50_000, board: { cards: [{ card: { title: 'mới' } }] } });
 }, 20_000);
 
 it('mất mạng → trả ngay bản đang có, không đợi trạm', async () => {
