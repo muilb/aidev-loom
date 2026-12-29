@@ -53,7 +53,7 @@ it('R8: thẻ xong và đã huỷ ở lại sprint cũ, không phải nêu; khô
   s.ok(AN, 'sprint.open', { projectId: s.projectId, sprint: sprint('Sprint 2') });
 });
 
-it('R8: thiếu thẻ, nêu hai lần, thẻ lạ, hoặc đưa thẻ đã bắt đầu về backlog → `sprint_cards`, không đổi gì', () => {
+it('AC-17-25, R8: thiếu thẻ, nêu hai lần, thẻ lạ, hoặc đưa thẻ đã bắt đầu về backlog → `sprint_cards`, không đổi gì', () => {
   const s = planned();
   const [a, b, c] = s.ids;
   s.force(b, 'doing');
