@@ -171,6 +171,11 @@
   outline-offset: 2px;
 }
 
+/* Cả vùng nhận focus bằng lệnh (nối trạm, xác nhận dấu), không phải điều khiển: không vẽ viền quanh vùng. */
+.st-screen :is(.st-form, .st-cert-check)[tabindex='-1']:focus {
+  outline: none;
+}
+
 .st-providers {
   list-style: none;
   margin: 0;

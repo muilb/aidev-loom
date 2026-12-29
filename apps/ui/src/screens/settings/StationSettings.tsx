@@ -19,7 +19,7 @@ export function StationSettings({ view }: { view: Pick<SettingsView, 'board'> })
   // Vừa nối, vừa ngắt hoặc vừa xác nhận dấu mới: phần đang có focus đã mất thì đưa focus về phần mới (NFR-09).
   const certChanged = status?.connection === 'cert_changed';
   useEffect(() => {
-    if (document.activeElement === document.body) box.current?.focus();
+    if (document.activeElement === document.body) box.current?.focus({ preventScroll: true });
   }, [joined, certChanged]);
   // Nối hoặc ngắt ở cửa sổ khác: trạng thái tới qua topic, cài đặt thì phải đọc lại.
   const stale = status !== undefined && (status.connection !== 'not_joined') !== joined;

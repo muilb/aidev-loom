@@ -11,6 +11,13 @@
   height: 100%;
 }
 
+/* Nhận focus bằng lệnh để trình đọc màn hình và phím Tab đi tiếp từ đây, không phải điều khiển: không vẽ viền quanh cả vùng. */
+.bd-columns:focus,
+.bd-panel:focus,
+.bd-accepts > h2:focus {
+  outline: none;
+}
+
 .bd-sidebar {
   padding: var(--space-2);
 }

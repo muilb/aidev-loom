@@ -77,7 +77,7 @@ export function AcceptView(props: AcceptViewProps) {
   const { projectId } = props;
   const engine = useEngine();
   const title = useRef<HTMLHeadingElement>(null);
-  useEffect(() => title.current?.focus(), []);
+  useEffect(() => title.current?.focus({ preventScroll: true }), []);
   // Không giữ bản cũ: mở lại màn thì đọc bản mới trước khi hiện.
   const q = useQuery({ queryKey: ['board.acceptPreview', { projectId }], queryFn: () => engine.call('board.acceptPreview', { projectId }), gcTime: 0 });
   return (

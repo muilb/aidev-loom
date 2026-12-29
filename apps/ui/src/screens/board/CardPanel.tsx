@@ -12,7 +12,7 @@ export interface CardPanelProps {
 export function CardPanel({ title, badge, onClose, children }: CardPanelProps) {
   const { t } = useTranslation('f17');
   const box = useRef<HTMLElement>(null);
-  useEffect(() => box.current?.focus(), []);
+  useEffect(() => box.current?.focus({ preventScroll: true }), []);
   return (
     <aside
       ref={box}
