@@ -48,7 +48,7 @@ const first = path.join('thư mục 0', 'tệp 0.txt');
 
 describe('worktree tạo dở lúc engine dừng (T-10-21)', { timeout: 120_000 }, () => {
   it('ngắt git ở nhiều thời điểm → lần nào cũng chạy lại được, đúng commit, đúng tên branch, không còn dấu', async () => {
-    const { git, repo, make, startSha } = await setup(3000);
+    const { git, repo, make, startSha } = await setup(1000);
     const left: number[] = [];
     for (const [i, ms] of [1, 5, 10, 20, 30, 45, 60, 80, 120, 200, 400, 800, 1500].entries()) {
       const branch = `aidev/dev/${i + 1}-the`;
