@@ -1,0 +1,66 @@
+// @vitest-environment jsdom
+// Tiến độ trên thẻ và nút "Mở session" (F17 R11, R18, R20, AC-17-05, AC-17-27; T-17-31), trong app thật với engine giả.
+import type { ApiOutput, Card, ClaimView } from '@aidev/contracts';
+import { act, cleanup, screen, waitFor, within } from '@testing-library/react';
+import { afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { defaultFakeBoard, FAKE_MEMBERS, fakeCard, fakeClaim, fakeId } from '../src/screens/board/fake-data.ts';
+import { openBoard, WEB } from './f17-board-helpers.tsx';
+import { installDomStubs } from './shell/helpers.tsx';
+
+beforeAll(installDomStubs);
+afterEach(cleanup);
+
+type Local = ApiOutput<'board.get'>['local'][number];
+const ID = fakeId('C', 30);
+const SESSION = fakeId('T', 7);
+const panel = () => within(screen.getByRole('complementary', { name: /^WS-30/ }));
+
+async function openCard(over: Partial<Card>, claim: ClaimView | null = null, local: Partial<Local> = {}) {
+  const board = defaultFakeBoard();
+  board.cards.push(fakeCard(30, { title: 'Thẻ thử', state: 'doing', mode: 'agent', assigneeId: FAKE_MEMBERS.an, sprintId: fakeId('S', 3), ...over }, claim));
+  const r = await openBoard({ board });
+  const read = r.fake.handlers['board.get'];
+  r.engine.handle('board.get', ((i: { projectId: string }) => {
+    const out = read(i);
+    return { ...out, local: out.local.map((l) => (l.cardId === ID ? { ...l, ...local } : l)) };
+  }) as never);
+  act(() => r.engine.emit('board', [{ type: 'changed', projectId: WEB }]));
+  await r.user.click(await screen.findByRole('button', { name: 'Thẻ thử' }));
+  return r;
+}
+
+describe('tiến độ trên thẻ', () => {
+  it('hiện máy, bước, chờ duyệt, nhánh, kết quả check; session ở máy này thì mở được', async () => {
+    const { user } = await openCard({}, fakeClaim({ step: 'implement', waitingApproval: true, branch: 'aidev/ws-30', checks: 'failed' }), { sessionId: SESSION });
+    expect(panel().getByText('PC-AN · implement · đang chờ duyệt')).toBeTruthy();
+    expect(panel().getByText('aidev/ws-30')).toBeTruthy();
+    expect(panel().getByText('Check trượt')).toBeTruthy();
+    await user.click(await panel().findByRole('button', { name: 'Mở session' }));
+    await waitFor(() => expect(screen.queryByRole('heading', { name: 'Bảng việc' })).toBeNull());
+  });
+
+  it('session ở máy khác → không có nút "Mở session"', async () => {
+    await openCard({}, fakeClaim({ step: 'implement' }));
+    expect(panel().getByText('PC-AN · implement')).toBeTruthy();
+    expect(panel().queryByRole('button', { name: 'Mở session' })).toBeNull();
+  });
+
+  it('AC-17-27: bị chặn → lý do hiện trên thẻ và trong chi tiết, nói rõ không tự chạy lại', async () => {
+    await openCard({ blocked: { reason: 'Người duyệt từ chối' } }, fakeClaim());
+    expect(screen.getAllByText('Người duyệt từ chối')).toHaveLength(2);
+    expect(panel().getByText('App không tự chạy lại thẻ này.')).toBeTruthy();
+  });
+
+  it('AC-17-05: sửa yêu cầu sau khi nhận → "Cần nhận lại", không có nút Bắt đầu', async () => {
+    const { user, fake, sent } = await openBoard();
+    await user.click(screen.getByRole('button', { name: /^Nhận các việc/ }));
+    await user.click(await screen.findByRole('button', { name: 'Nhận 1 việc' }));
+    await user.click(await screen.findByRole('button', { name: 'Lọc theo ngày' }));
+    expect(await screen.findByRole('button', { name: 'Bắt đầu' })).toBeTruthy();
+    act(() => fake.editElsewhere(WEB, fakeId('C', 12), { request: 'Khác' }));
+    expect(await screen.findByText('Cần nhận lại')).toBeTruthy();
+    expect(screen.getByText(/đã đổi sau khi bạn nhận/)).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Bắt đầu' })).toBeNull();
+    expect(sent('board.card.start')).toEqual([]);
+  });
+});

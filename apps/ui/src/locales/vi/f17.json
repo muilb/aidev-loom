@@ -231,5 +231,15 @@
       "workflow_untrusted": "Chưa nhận được: workflow này chưa được tin cậy. Mở màn Workflows để xem và tin cậy.",
       "project_untrusted": "Chưa nhận được: project này chưa được tin cậy."
     }
+  },
+  "progress": {
+    "stale": "Thẻ hoặc workflow đã đổi sau khi bạn nhận nên chưa chạy. Mở \"Nhận các việc của tôi\" để đọc và nhận lại.",
+    "branch": "Nhánh",
+    "checks": {
+      "passed": "Check đạt",
+      "failed": "Check trượt"
+    },
+    "blockedHint": "App không tự chạy lại thẻ này.",
+    "openSession": "Mở session"
   }
 }

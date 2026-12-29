@@ -10,6 +10,7 @@ import { CardDetail } from './CardDetail.tsx';
 import { CardFormView } from './CardFormView.tsx';
 import { CardLog } from './CardLog.tsx';
 import { CardPanel } from './CardPanel.tsx';
+import { CardProgress } from './CardProgress.tsx';
 import { cardDraftKey } from './useCardForm.ts';
 
 export interface OpenCardProps {
@@ -43,7 +44,8 @@ export function OpenCard({ projectId, row, local, board, readOnly, onClose }: Op
       ) : (
         <>
           <CardActions projectId={projectId} row={row} code={code} local={local} hasOpenSprint={board.sprints.some((s) => s.state === 'open')} readOnly={readOnly} />
-          <CardDetail row={row} code={code} board={board} />
+          <CardProgress row={row} board={board} local={local} />
+          <CardDetail card={card} code={code} board={board} />
           <CardLog projectId={projectId} cardId={card.id} board={board} readOnly={readOnly} />
         </>
       )}

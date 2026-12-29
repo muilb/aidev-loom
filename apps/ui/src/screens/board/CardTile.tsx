@@ -41,7 +41,12 @@ export function CardTile({ row: { card, claim }, code, assignee, local, menu, op
       </button>
       <div className="sh-hint">{facts.join(' · ')}</div>
       {accept === 'stale' && <span className="sh-badge" data-tone="warn">{t('card.stale')}</span>}
-      {card.blocked && <span className="sh-badge" data-tone="danger">{t('card.blocked')}</span>}
+      {card.blocked && (
+        <>
+          <span className="sh-badge" data-tone="danger">{t('card.blocked')}</span>
+          <div className="sh-hint bd-clamp">{visibleName(card.blocked.reason)}</div>
+        </>
+      )}
       {claim?.lost && <span className="sh-badge" data-tone="warn">{t('card.lost')}</span>}
     </li>
   );

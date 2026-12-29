@@ -131,6 +131,14 @@
   padding-inline-start: var(--space-4);
 }
 
+/* Lý do dài thì cắt ở hai dòng; đọc trọn trong chi tiết thẻ. */
+.bd-clamp {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
 .bd-text {
   white-space: pre-wrap;
 }
