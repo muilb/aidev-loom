@@ -302,7 +302,7 @@ it('AC-17-39: bảng không có bản đủ mới, hoặc tải lại hỏng →
   t.read.mockResolvedValue(null);
   expect(await t.again()).toEqual([]);
   t.read.mockRejectedValue(new ApiFailure(apiError('internal', 'x')));
-  expect(await t.again()).toEqual([]);
+  expect(await t.again()).toEqual([{ reason: 'board_unavailable' }]);
   expect(t.started()).toEqual([]);
   t.read.mockImplementation((id) => Promise.resolve(id === LOCAL ? null : board(t.boards[id] ?? [], { sprints: t.sprints })));
   await t.again();
@@ -318,7 +318,7 @@ it.each(['offline', 'version_mismatch'] as const)('AC-17-36, AC-17-39: %s quá 6
   t.read.mockRejectedValue(new ApiFailure(apiError('conflict', 'x', { reason: 'station_offline' })));
   expect(await t.again()).toEqual([{ reason: connection }]);
   t.view.connection = 'online';
-  expect(await t.again()).toEqual([]);
+  expect(await t.again()).toEqual([{ reason: 'board_unavailable' }]);
   expect(t.started()).toEqual([]);
   t.read.mockResolvedValue(board([card(2, READY)], { sprints: t.sprints }));
   await t.again();
@@ -334,6 +334,19 @@ it.each(['offline', 'connecting', 'version_mismatch'] as const)('AC-17-36, T-17-
   expect(await t.again()).toEqual([{ reason }]);
   await t.settle(10 * 60_000);
   expect([t.taker.waiting(), t.read.mock.calls, t.started()]).toEqual([[{ reason }], [], []]);
+});
+
+it('T-17-57: đang nối mà mọi bảng đều không tải được → nói lý do; một bảng tải được thì thôi', async () => {
+  const t = await setup({ [LOCAL]: [card(1, READY)], [OTHER]: [card(2, READY)] }, { level: 0 });
+  t.set({ level: 1 });
+  t.read.mockRejectedValue(new ApiFailure(apiError('internal', 'Trạm trả lời sai dạng', { reason: 'station_reply' })));
+  expect(await t.again()).toEqual([{ reason: 'board_unavailable' }]);
+  t.read.mockImplementation((id) => (id === LOCAL ? Promise.reject(new Error('hỏng')) : Promise.resolve(board([], { sprints: t.sprints }))));
+  expect(await t.again()).toEqual([]);
+  expect(t.started()).toEqual([]);
+  t.read.mockImplementation((id) => Promise.resolve(board(t.boards[id] ?? [], { sprints: t.sprints })));
+  await t.again();
+  expect(t.started()).toEqual([id(2)]);
 });
 
 it('không có sprint đang mở → không xin trạm thẻ nào', async () => {
