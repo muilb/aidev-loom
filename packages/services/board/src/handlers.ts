@@ -72,6 +72,7 @@ export function registerBoardHandlers(router: KernelRouter, deps: BoardDeps): ()
 
   // Lần ngắt trước chưa xoá được tệp khoá ở main thì xoá nốt.
   if (deps.settings.get().joined === null && deps.key.current() !== null) void deps.key.clear();
+  deps.settings.onEdited(() => connection.refresh());
   connection.restart();
   return () => connection.close();
 }
