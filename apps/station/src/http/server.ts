@@ -1,6 +1,7 @@
 // Cổng HTTPS của trạm (F17 R2, R33): chỉ TLS 1.3, trả lời `hello`, từ chối app khác phiên bản kết nối trước mọi việc khác.
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { createServer, type Server } from 'node:https';
+import { finished } from 'node:stream/promises';
 import { STATION_PATHS, STATION_PROTOCOL, STATION_PROTOCOL_HEADER, type StationHello } from '@aidev/contracts';
 import type { StationCert } from '../cert/index.ts';
 import { HttpRefusal, sendError, sendJson } from './replies.ts';
@@ -42,11 +43,12 @@ async function answer(options: StationServerOptions, req: IncomingMessage, res: 
   await route.handle({ req, res, url });
 }
 
-function fail(options: StationServerOptions, req: IncomingMessage, res: ServerResponse, error: unknown): void {
+async function fail(options: StationServerOptions, req: IncomingMessage, res: ServerResponse, error: unknown): Promise<void> {
   const refused = error instanceof HttpRefusal;
   if (!refused && !req.destroyed) options.onError(error);
   if (res.headersSent) return void res.destroy();
-  req.resume(); // Bỏ phần thân chưa đọc, không giữ trong bộ nhớ.
+  // Đọc bỏ phần thân còn lại rồi mới trả lời: đóng kết nối khi app còn đang gửi thì app mất luôn câu trả lời.
+  if (!req.readableEnded) await finished(req.resume(), { writable: false }).catch(() => undefined);
   sendError(res, { code: refused ? error.code : 'internal' });
 }
 

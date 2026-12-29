@@ -10,9 +10,10 @@ export async function readJson(req: IncomingMessage): Promise<unknown> {
   let size = 0;
   for await (const chunk of req as AsyncIterable<Buffer>) {
     size += chunk.length;
-    if (size > MAX_BODY_BYTES) throw new HttpRefusal('too_large');
-    chunks.push(chunk);
+    // Quá trần thì đọc bỏ tới hết: dừng giữa chừng sẽ cắt kết nối trước khi app đọc được lỗi.
+    if (size <= MAX_BODY_BYTES) chunks.push(chunk);
   }
+  if (size > MAX_BODY_BYTES) throw new HttpRefusal('too_large');
   try {
     return JSON.parse(Buffer.concat(chunks).toString('utf8'));
   } catch {

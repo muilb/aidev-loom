@@ -1,5 +1,5 @@
 // AC-17-20 (phần trạm), F17 R33: nối TLS thật trên cổng tạm, đúng cách app sẽ nối (plan F17 §4).
-import type { Server } from 'node:https';
+import { type Server, request } from 'node:https';
 import type { AddressInfo } from 'node:net';
 import { connect } from 'node:tls';
 import { STATION_PROTOCOL, STATION_PROTOCOL_HEADER, StationHelloSchema } from '@aidev/contracts';
@@ -8,7 +8,7 @@ import { certFingerprint, createStationCert } from '../../src/cert/index.ts';
 import { MAX_BODY_BYTES, readJson } from '../../src/http/body.ts';
 import { sendJson } from '../../src/http/replies.ts';
 import { createStationServer, type Route } from '../../src/http/server.ts';
-import { type CallOptions, callStation, errorCode } from './client.ts';
+import { type CallOptions, VERSION, callStation, errorCode } from './client.ts';
 
 const cert = createStationCert(Date.now());
 const onError = vi.fn<(error: unknown) => void>();
@@ -98,12 +98,23 @@ it('thân quá trần hoặc không phải JSON → lỗi rõ, trạm vẫn tr�
   expect((await call(port, { path: '/v1/echo', method: 'POST', body: fits })).status).toBe(200);
   const over = await call(port, { path: '/v1/echo', method: 'POST', body: `${fits} ` });
   expect([over.status, errorCode(over.json)]).toEqual([413, 'too_large']);
-  // Dài hơn trần nhiều lần: vẫn nhận được lỗi, không phải mất kết nối giữa chừng.
-  expect((await call(port, { path: '/v1/echo', method: 'POST', body: fits.repeat(8) })).status).toBe(413);
   const broken = await call(port, { path: '/v1/echo', method: 'POST', body: '{' });
   expect([broken.status, errorCode(broken.json)]).toEqual([400, 'invalid_input']);
   expect((await call(port, { path: '/v1/hello' })).status).toBe(200);
   expect(onError).not.toHaveBeenCalled();
+});
+
+// Trả lời rồi đóng khi app còn đang gửi thì trên Windows app chỉ thấy mất kết nối (ECONNRESET).
+it('từ chối khi thân còn đang gửi → trạm đọc hết rồi mới trả lỗi', async () => {
+  const port = await start();
+  const slow = (headers: Record<string, string>): Promise<[status: number | undefined, sentAll: boolean]> => new Promise((resolve, reject) => {
+    const options = { host: '127.0.0.1', port, path: '/v1/echo', method: 'POST', headers, ca: cert.certPem, agent: false, checkServerIdentity: () => undefined };
+    const req = request(options, (res) => resolve([res.resume().statusCode, req.writableEnded])).on('error', reject);
+    req.write('x'.repeat(MAX_BODY_BYTES + 1));
+    setTimeout(() => req.end('x'.repeat(MAX_BODY_BYTES)), 100);
+  });
+  expect(await slow(VERSION)).toEqual([413, true]);
+  expect(await slow({})).toEqual([426, true]);
 });
 
 it('lỗi bên trong → người gửi chỉ thấy `internal`, chi tiết vào nhật ký của trạm', async () => {
