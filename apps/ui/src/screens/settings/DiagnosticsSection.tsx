@@ -99,10 +99,10 @@ export function DiagnosticsSection({ pickFolder = defaultPicker() }: { pickFolde
       {!pickFolder && (
         <p>
           <label htmlFor={`${id}-dir`}>{t('security.diagnostics.dirLabel')}</label>{' '}
-          <input id={`${id}-dir`} type="text" value={typed} onChange={(e) => setTyped(e.target.value)} />
+          <input className="sh-input" id={`${id}-dir`} type="text" value={typed} onChange={(e) => setTyped(e.target.value)} />
         </p>
       )}
-      <button type="button" className="st-primary" disabled={op.isPending || (!pickFolder && !typed.trim())} onClick={() => void run()}>
+      <button type="button" className="sh-btn sh-btn-primary" disabled={op.isPending || (!pickFolder && !typed.trim())} onClick={() => void run()}>
         {t('security.diagnostics.action')}
       </button>
       <ExportResult op={op} />

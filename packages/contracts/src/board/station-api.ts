@@ -2,7 +2,7 @@
 // thêm một loại dữ liệu rời máy (INV-23), phải có trong F17 §6 và trong danh sách ở `station-fields.test.ts`.
 import { z } from 'zod';
 import { IdSchema } from '../common.ts';
-import { CardDraftSchema, CardReasonSchema, CardSchema, PrUrlSchema, SprintDraftSchema, sprintDatesInOrder } from './card.ts';
+import { CardDraftSchema, CardReasonSchema, CardSchema, PrUrlSchema, SprintDraftSchema } from './card.ts';
 import { MOVE_REFUSALS, READY_GAPS } from './moves.ts';
 import {
   ClaimProgressSchema, ProjectKeySchema, RepoUrlSchema, SeqSchema, STATION_LIMITS, StationMemberSchema, StationNameSchema,
@@ -31,7 +31,8 @@ export function outdatedSide(stationProtocol: number, appProtocol: number = STAT
 
 /** Mã mời: 26 ký tự Crockford base32 (plan F17 §7). */
 export const InviteCodeSchema = z.string().trim().toUpperCase().regex(/^[0-9A-HJKMNP-TV-Z]{26}$/, 'invite_code');
-export const DeviceKeySchema = z.string().regex(/^[0-9a-f]{64}$/);
+/** Tiền tố cố định để `redactSecrets` nhận ra khoá ở bất kỳ đâu (R30, R31). */
+export const DeviceKeySchema = z.string().regex(/^aidst_[0-9a-f]{64}$/);
 export const ClaimTokenSchema = IdSchema;
 /** Người giữ trạm đặt tên thành viên lúc tạo mã mời; app chỉ gửi tên máy, nên không ai tự nhận là người khác được (R21). */
 export const JoinInputSchema = z.strictObject({ code: InviteCodeSchema, deviceName: StationNameSchema });
@@ -42,7 +43,6 @@ export const JoinOutputSchema = z.strictObject({
 const card = { cardId: IdSchema };
 const rev = { expectedRev: z.number().int().positive() };
 const claim = { claimToken: ClaimTokenSchema };
-const sprint = SprintDraftSchema.refine(sprintDatesInOrder, { message: 'ends_before_start', path: ['endsOn'] });
 
 /**
  * Lệnh ghi. `expectedRev`: số bản app đang thấy, khác thì `card_changed` (R28). `claimToken`: mã giữ, hết hiệu lực thì
@@ -69,14 +69,14 @@ export const STATION_COMMANDS = {
   ]),
   /** R21, R22: có `rework` = "Cần sửa" kèm phần cần sửa; `null` = "Xác nhận xong". */
   'card.review': z.strictObject({ ...card, ...rev, rework: CardReasonSchema.nullable() }),
-  'sprint.open': z.strictObject({ projectId: IdSchema, sprint }),
+  'sprint.open': z.strictObject({ projectId: IdSchema, sprint: SprintDraftSchema }),
   /**
    * R8: nêu đủ mọi thẻ chưa xong của sprint, thiếu thì `sprint_cards`. "Sang sprint sau" là mở luôn `next` trong cùng lệnh, vì mỗi
    * project chỉ có một sprint mở.
    */
   'sprint.close': z.strictObject({
     sprintId: IdSchema, toBacklog: z.array(IdSchema).max(STATION_LIMITS.cards), toNext: z.array(IdSchema).max(STATION_LIMITS.cards),
-    next: sprint.nullable(),
+    next: SprintDraftSchema.nullable(),
   }).refine((c) => c.toNext.length === 0 || c.next !== null, { message: 'next_required', path: ['next'] }),
 } as const;
 export type StationCommandName = keyof typeof STATION_COMMANDS;
