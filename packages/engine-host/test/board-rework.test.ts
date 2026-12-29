@@ -29,7 +29,9 @@ async function station() {
     if (r.path === '/v1/join') return json(res, { member: { id: ID, name: 'An' }, deviceId: ID, deviceKey: `aidst_${'ab'.repeat(32)}` });
     if (r.path.endsWith('/board')) return json(res, snapshot());
     if (r.path.includes('/changes')) return void streams.add(res.writeHead(200)).forEach((x) => x.write(':\n\n'));
-    json(res, { ok: true, seq: 1, createdId: ID, claimToken: `01J00000000000000000000T0${state.claims++}` });
+    if (r.path === '/v1/projects') return json(res, []);
+    // Mỗi lệnh một mã giữ, luôn đủ 26 ký tự: máy chậm gửi nhiều tin tiến độ hơn nên số lệnh không cố định.
+    json(res, { ok: true, seq: 1, createdId: ID, claimToken: `01J0000000000000000T${String(state.claims++).padStart(6, '0')}` });
   });
   cleanups.push(s.close);
   const change = (over: Partial<Card>) => {
