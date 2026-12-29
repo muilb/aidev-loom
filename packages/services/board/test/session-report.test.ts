@@ -1,16 +1,17 @@
 // Đổi trạng thái session thành tin báo lên thẻ (F17 R18, R19, R20, AC-17-26, AC-17-27; T-17-30).
 import { SESSION_FAIL_REASONS, SESSION_STATES, STATION_COMMANDS } from '@aidev/contracts';
+import type { CheckRunView, SessionProgressView } from '@aidev/kernel';
 import { describe, expect, it } from 'vitest';
-import { type CheckRun, type SessionFacts, sessionReport } from '../src/session-report.ts';
+import { sessionReport } from '../src/session-report.ts';
 
 const ID = '01J0000000000000000000000A';
 const [OLD, NOW] = ['a'.repeat(40), 'b'.repeat(40)];
 const PR = 'https://example.test/web/pull/7';
-const facts = (over: Partial<SessionFacts> = {}): SessionFacts => ({
+const facts = (over: Partial<SessionProgressView> = {}): SessionProgressView => ({
   state: 'running', waitingFor: null, stateReason: null, stepId: 'code', branch: 'aidev/an/ws-12', commit: NOW, checkRuns: [], pr: null, ...over,
 });
-const run = (stepId: string, state: CheckRun['state'], checkedSha: string | null = NOW): CheckRun => ({ stepId, state, checkedSha });
-const checks = (...checkRuns: CheckRun[]) => sessionReport(facts({ checkRuns })).input.checks;
+const run = (stepId: string, state: CheckRunView['state'], checkedSha: string | null = NOW): CheckRunView => ({ stepId, state, checkedSha });
+const checks = (...checkRuns: CheckRunView[]) => sessionReport(facts({ checkRuns })).input.checks;
 
 describe('tiến độ (R18)', () => {
   it('đang chạy: bước, nhánh, commit; không chờ duyệt, không bị chặn', () => {
@@ -21,7 +22,7 @@ describe('tiến độ (R18)', () => {
   });
 
   it('chỉ chờ duyệt mới báo "đang chờ duyệt", không phải chờ nhập hay chờ session con', () => {
-    const waiting = (waitingFor: SessionFacts['waitingFor']) => sessionReport(facts({ state: 'waiting', waitingFor })).input;
+    const waiting = (waitingFor: SessionProgressView['waitingFor']) => sessionReport(facts({ state: 'waiting', waitingFor })).input;
     expect(waiting('approval')).toMatchObject({ waitingApproval: true, blocked: null });
     expect(waiting('input')).toMatchObject({ waitingApproval: false, blocked: null });
     expect(waiting('children')).toMatchObject({ waitingApproval: false, blocked: null });

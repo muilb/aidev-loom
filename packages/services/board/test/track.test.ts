@@ -1,5 +1,5 @@
 // T-17-30: session chạy thì thẻ đổi theo (F17 R18, R19, R20, R26, R27; AC-17-11, AC-17-26, AC-17-27), với lõi thật và trạm giả.
-import type { Card, ClaimView } from '@aidev/contracts';
+import { type Card, type ClaimView, STATION_LIMITS } from '@aidev/contracts';
 import { type KernelEnv, kernelEnv } from '@aidev/kernel/testing';
 import { expect, it, vi } from 'vitest';
 import { createLinks } from '../src/links.ts';
@@ -129,4 +129,10 @@ it('app tắt trước khi kịp xếp hàng → mở lại thì báo; kết qu�
   expect(queued).toHaveLength(1);
   track.stop();
   next.stop();
+});
+
+it('tin trạm không nhận được (tên bước quá dài) → thẻ báo "bị chặn", không đứng im', async () => {
+  const t = await setup();
+  t.run.step('x'.repeat(STATION_LIMITS.step + 1));
+  expect((await t.last(1))?.input).toMatchObject({ step: null, blocked: 'internal_error' });
 });
