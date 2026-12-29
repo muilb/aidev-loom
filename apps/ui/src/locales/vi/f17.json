@@ -208,5 +208,28 @@
     "found": "Máy đang làm đã liên lạc lại",
     "sprintClose": "Đóng sprint",
     "moved": "{{from}} → {{to}}"
+  },
+  "accept": {
+    "open": "Nhận các việc của tôi ({{count}})",
+    "title": "Nhận các việc của tôi",
+    "hint": "Khung chữ của mỗi thẻ là đúng chữ sẽ đưa cho agent. Đọc hết rồi chọn thẻ muốn nhận; thẻ có ký tự ẩn không được chọn sẵn. Thẻ bị sửa sau khi nhận thì phải nhận lại.",
+    "empty": "Không có việc nào chờ bạn nhận.",
+    "submit": "Nhận {{count}} việc",
+    "back": "Quay lại bảng",
+    "changed": "Thẻ này vừa đổi hoặc vừa thêm sau khi bạn mở màn. Đọc lại rồi chọn nếu muốn nhận.",
+    "fromBase": "Máy này không có lần làm trước: sẽ làm lại từ branch base.",
+    "refused": "{{count}} việc vừa đổi nên chưa nhận. Đọc lại bản mới rồi chọn.",
+    "loadError": "Không tải được các việc chờ nhận ({{code}}).",
+    "source": {
+      "built-in": "built-in",
+      "user": "của tôi",
+      "project": "của project"
+    },
+    "blocked": {
+      "workflow_missing": "Chưa nhận được: branch base không có workflow này.",
+      "workflow_invalid": "Chưa nhận được: workflow này có lỗi.",
+      "workflow_untrusted": "Chưa nhận được: workflow này chưa được tin cậy. Mở màn Workflows để xem và tin cậy.",
+      "project_untrusted": "Chưa nhận được: project này chưa được tin cậy."
+    }
   }
 }

@@ -1,0 +1,40 @@
+// Màn nhận việc (F17 R10, R10b, INV-22; T-17-28), hàm thuần. Mã băm, workflow và cách làm gửi lại đúng như đã hiện.
+import type { ApiInput, ApiOutput, BoardCard } from '@aidev/contracts';
+import { hiddenCount } from '../../components/hidden-chars.ts';
+
+export type AcceptPreview = ApiOutput<'board.acceptPreview'>['items'][number];
+export type AcceptItem = ApiInput<'board.card.accept'>['items'][number];
+type Local = ApiOutput<'board.get'>['local'][number];
+
+/** Số việc giao cho agent của mình còn chờ nhận hoặc nhận lại. */
+export function waitingForMe(cards: readonly BoardCard[], local: readonly Local[], memberId: string | null): number {
+  const accepted = new Set(local.filter((l) => l.accept === 'accepted').map((l) => l.cardId));
+  return cards.filter(({ card, claim }) => card.state === 'ready' && card.mode === 'agent' && claim === null && memberId !== null && card.assigneeId === memberId && !accepted.has(card.id)).length;
+}
+
+/** Một bản nội dung đã hiện; đổi bất cứ phần nào thì là bản khác. */
+export const versionKey = (i: AcceptPreview) => JSON.stringify([i.cardId, i.contentHash, i.workflow?.source, i.workflow?.hash, i.fromBase]);
+
+export interface AcceptRow {
+  item: AcceptPreview;
+  key: string;
+  /** `null` = không nhận được lúc này. */
+  sent: AcceptItem | null;
+  /** Đổi hoặc mới thêm sau khi mở màn: người dùng có thể chưa đọc bản này. */
+  changed: boolean;
+  checked: boolean;
+}
+
+/**
+ * Thẻ có ký tự ẩn, và thẻ vừa đổi trong lúc đang đọc, không tự được chọn: người dùng phải chọn riêng (R10b). Lựa chọn gắn với
+ * đúng bản đã hiện nên không chuyển sang bản mới.
+ */
+export function acceptRows(items: readonly AcceptPreview[], opened: ReadonlySet<string>, choices: ReadonlyMap<string, boolean>): AcceptRow[] {
+  return items.map((item) => {
+    const key = versionKey(item);
+    const { cardId, contentHash, fromBase, workflow, blocked } = item;
+    const sent = blocked === null && workflow !== null ? { cardId, contentHash, fromBase, workflow } : null;
+    const changed = !opened.has(key);
+    return { item, key, sent, changed, checked: sent !== null && (choices.get(key) ?? (!changed && hiddenCount(item.agentRequest) === 0)) };
+  });
+}

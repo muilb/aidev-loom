@@ -34,7 +34,7 @@ export function CardActions({ projectId, row, code, local, hasOpenSprint, readOn
   const { t } = useTranslation('f17');
   const { card, claim } = row;
   const joined = useSettings().data?.board?.joined ?? null;
-  const can = cardActions(row, joined, { hasOpenSprint, needsPrLink: local?.needsPrLink === true });
+  const can = cardActions(row, joined, { hasOpenSprint, needsPrLink: local?.needsPrLink === true, accepted: local?.accept === 'accepted' });
   const box = useKeepFocus(card.state);
   const [dialog, setDialog] = useState<'release' | 'rework' | 'done' | null>(null);
   const close = () => setDialog(null);

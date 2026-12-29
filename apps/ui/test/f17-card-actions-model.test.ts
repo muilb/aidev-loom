@@ -7,7 +7,7 @@ import { FAKE_DEVICES, FAKE_JOINED, FAKE_MEMBERS, fakeCard, fakeClaim } from '..
 const { an, binh } = FAKE_MEMBERS;
 
 describe('cardActions', () => {
-  const facts = { hasOpenSprint: true, needsPrLink: false };
+  const facts = { hasOpenSprint: true, needsPrLink: false, accepted: false };
   const shown = (over: Partial<Card>, claim: ClaimView | null = null, f = facts) =>
     Object.entries(cardActions(fakeCard(1, { sprintId: 'x', assigneeId: an, ...over }, claim), FAKE_JOINED, f)).filter(([, on]) => on).map(([k]) => k);
 
@@ -16,6 +16,7 @@ describe('cardActions', () => {
     expect(shown({ state: 'ready' })).toEqual(['start']);
     expect(shown({ state: 'ready', assigneeId: binh })).toEqual([]);
     expect(shown({ state: 'ready', mode: 'agent' })).toEqual([]);
+    expect(shown({ state: 'ready', mode: 'agent' }, null, { ...facts, accepted: true })).toEqual(['start']);
     expect(shown({ state: 'doing' }, fakeClaim())).toEqual(['link', 'release']);
     expect(shown({ state: 'doing' }, fakeClaim({ deviceId: FAKE_DEVICES.binhPc }))).toEqual(['release']);
     expect(shown({ state: 'doing', mode: 'agent' }, fakeClaim())).toEqual(['release']);
