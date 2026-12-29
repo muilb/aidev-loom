@@ -355,6 +355,8 @@ Tab Checks của màn Projects (F12 R23, F08 R1b, R7; T-12-31). Chuỗi JA theo 
 | commands to run / source | Lệnh sẽ chạy / Nguồn | 実行するコマンド / 検出元 | bảng cạnh YAML (F08 R14); nguồn của lệnh tự sửa: "bạn sửa" / 手動編集 |
 | trial run | Chạy thử | 試し実行 | chạy bản nháp sau khi xác nhận (F08 R15); khác Self-test |
 | these commands will run on your machine | Các lệnh này sẽ chạy trên máy bạn | これらのコマンドはこのマシンで実行されます | hộp xác nhận của Chạy thử |
+| runs a repo file / runs a repo script | chạy file của repo / chạy script của repo | リポジトリのファイルを実行 / リポジトリのスクリプトを実行 | nhãn của lệnh ở hộp xác nhận (F08 R15) |
+| every check runs the repo's code at commit X | Kiểm tra nào cũng chạy code của repo ở commit X | どのチェックもコミット X のリポジトリのコードを実行します | câu chung ở hộp xác nhận |
 | save to repo folder / copy | Lưu vào thư mục repo / Sao chép | リポジトリのフォルダーに保存 / コピー | F08 R16 |
 | file already exists | Đã có file này, app không ghi đè | このファイルは既に存在するため、上書きしません | `conflict` của `project.writeChecksDraft` |
 | open Checks tab | Mở tab Checks | 「チェック」タブを開く | liên kết ở hộp thoại Session mới (F02 R7) |
@@ -393,6 +395,16 @@ Màn tin cậy lại và tab Tổng quan của màn Projects (F12 R2b, R3c, R22;
 | I have read all commands above | Tôi đã đọc hết các lệnh trên | 上のコマンドをすべて読みました | không chọn sẵn |
 | config differs from team (badge ⓘ) | Cấu hình khác bản nhóm | 設定がチーム版と異なります | cùng cách nói với F02 R6 |
 | fetch again / fetched / fetch failed | Fetch lại / Đã fetch / Fetch lỗi | 再 fetch / fetch しました / fetch に失敗しました | |
+
+Tạo PR ở host ngoài GitHub (F10 R6b–R6e, §5; F12 R2, R23; Phase 3). Chuỗi JA theo duyệt chung của Owner (2026-12-22).
+
+| EN | VI | JA | Ghi chú |
+|---|---|---|---|
+| copy PR title / copy PR body | Sao chép tiêu đề / Sao chép nội dung | タイトルをコピー / 本文をコピー | header session khi kết quả là `compare` |
+| branch pushed, open the host's PR page | Branch đã push, hãy mở trang tạo PR của host | ブランチはプッシュ済みです。ホストの PR 作成ページを開いてください | `compare` không có link |
+| PR command | Lệnh tạo PR | PR 作成コマンド | `pr.create`, ở màn tin cậy |
+| PR creation: project command / gh / link only | Tạo PR: lệnh của project / gh / chỉ có link | PR 作成: プロジェクトのコマンド / gh / リンクのみ | tab Tổng quan |
+| gh failed / command failed / no PR link returned / timed out / untrusted command | gh lỗi / lệnh lỗi / lệnh không trả link PR / quá giờ / lệnh chưa tin cậy | gh のエラー / コマンドのエラー / PR のリンクが返されませんでした / タイムアウト / 未信頼のコマンド | `fallbackReason` |
 
 Workflow của project ở hộp thoại Session mới và màn tin cậy workflow (F12 R2d; plan F05 §11.5, §11.9; T-05-13). **JA: Cần Owner duyệt.**
 
