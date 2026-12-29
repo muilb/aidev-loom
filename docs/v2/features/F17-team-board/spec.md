@@ -97,7 +97,9 @@ Từ dùng trong spec này:
 - R32. Trạm chụp dữ liệu mỗi ngày ra thư mục khác, giữ 14 bản. Khôi phục về bản cũ → app tải lại toàn bộ bảng.
   - Bản chụp bằng tay (`backup now`) đếm riêng: giữ 14 bản hằng ngày và 14 bản chụp tay.
   - Thư mục sao lưu mặc định nằm cạnh thư mục dữ liệu. Hướng dẫn cài khuyên đặt sang ổ đĩa khác.
-  - Khôi phục không làm khoá máy đã thu hồi dùng lại được, và huỷ mọi mã mời chưa dùng.
+  - Thư mục sao lưu không nằm trong thư mục dữ liệu. Cả hai không nằm trong thư mục chương trình, vì lên bản mới là xoá thư mục chương trình; đặt sai thì trạm từ chối.
+  - Khôi phục chỉ làm khi trạm đã dừng.
+  - Khôi phục không làm khoá máy đã thu hồi dùng lại được, và huỷ mọi mã mời chưa dùng. Không còn dữ liệu cũ để so thì trạm nhắc người giữ trạm xem lại danh sách máy.
   - Dữ liệu ngay trước lúc khôi phục được giữ lại dưới tên khác.
   - Mất file dữ liệu → trạm báo lỗi và không khởi động, không tự tạo bảng trống.
 - R32b. **Ai đọc được dữ liệu trạm:** thư mục dữ liệu, khoá riêng của chứng chỉ và thư mục sao lưu chỉ cho tài khoản chạy trạm và quản trị viên của máy đó đọc. Trạm đặt quyền này khi tạo thư mục và kiểm lại lúc khởi động, trước mỗi lần sao lưu. Thư mục dữ liệu rộng quyền hơn → trạm không khởi động và nói cách sửa. Thư mục sao lưu rộng quyền hơn, hoặc không kiểm được quyền (ví dụ ổ mạng) → trạm không ghi bản mới vào đó và báo lỗi. Bản sao lưu không chứa khoá riêng của chứng chỉ: khôi phục sang máy khác thì tạo chứng chỉ mới và từng người xác nhận lại (R2b).

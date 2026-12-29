@@ -24,7 +24,7 @@ export interface ProjectSelectProps {
 export function ProjectSelect({ id, value, projects, locked, onChange }: ProjectSelectProps) {
   const { t } = useTranslation('f02');
   return (
-    <div className="ns-row ns-project">
+    <div className="ns-row">
       <label htmlFor={id}>{t('project.label')}</label>
       <select id={id} className="sh-input" value={value ?? ''} disabled={locked} onChange={(e) => onChange(e.target.value === '' ? null : e.target.value)}>
         <option value="">{t('project.none')}</option>
@@ -166,7 +166,7 @@ export function WorkflowPicker({ name, workflows, selected, missing, onSelect, p
                   <li key={w.id}>
                     <label className="ns-workflow">
                       <input type="radio" name={name} value={w.id} checked={selected?.id === w.id} onChange={() => onSelect(w.id)} />
-                      <span className="ns-workflow-title">{w.title}</span>
+                      <span>{w.title}</span>
                       <span className="ns-workflow-desc">{w.description ?? ''}</span>
                       <span className="ns-workflow-meta">
                         <span>{t('workflow.steps', { count: w.stepCount })}</span>

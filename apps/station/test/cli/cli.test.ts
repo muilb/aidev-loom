@@ -1,10 +1,15 @@
 // Dòng lệnh của người giữ trạm (plan F17 §7): đi trọn một lượt từ tạo trạm tới thu hồi khoá, trên đĩa và cổng thật.
+import fs from 'node:fs';
+import path from 'node:path';
 import { JoinOutputSchema, STATION_PATHS } from '@aidev/contracts';
 import { expect, it } from 'vitest';
 import { runCli } from '../../src/cli/run.ts';
 import { openHome } from '../../src/setup/home.ts';
 import { callStation } from '../http/client.ts';
 import { openToEveryone, tempPath } from '../setup/temp.ts';
+
+/** Đúng như app hiện: 16 nhóm bốn ký tự, cách nhau một dấu cách. */
+const shown = (fingerprint: string): string => (fingerprint.match(/.{4}/g) ?? []).join(' ');
 
 function cli(dir: string) {
   const stop = new AbortController();
@@ -21,7 +26,8 @@ function cli(dir: string) {
 it('tạo trạm, mời, chạy, vào trạm, xem máy, thu hồi, tạo lại chứng chỉ', async () => {
   const dir = tempPath();
   const { run } = cli(dir);
-  expect((await run('init', '--host', '127.0.0.1', '--port', '0', '--name', 'Trạm thử')).code).toBe(0);
+  const made = await run('init', '--host', '127.0.0.1', '--port', '0', '--name', 'Trạm thử');
+  expect(made.code).toBe(0);
   const code = /: ([0-9A-Z]{26})$/m.exec((await run('invite', 'An')).text)?.[1];
 
   const server = cli(dir);
@@ -30,19 +36,25 @@ it('tạo trạm, mời, chạy, vào trạm, xem máy, thu hồi, tạo lại c
   const port = Number(/:(\d+)$/.exec(server.lines[1] ?? '')?.[1]);
   const { cert, db } = openHome(dir, Date.now());
   db.close();
-  expect(server.lines).toEqual(['Trạm "Trạm thử" đang chạy.', `Địa chỉ: https://127.0.0.1:${port}`, `Dấu nhận dạng: ${cert.fingerprint}`]);
+  expect(server.lines).toEqual(['Trạm "Trạm thử" đang chạy.', `Địa chỉ: https://127.0.0.1:${port}`, `Dấu nhận dạng: ${shown(cert.fingerprint)}`]);
+  expect(made.text).toContain(`Dấu nhận dạng: ${shown(cert.fingerprint)}`);
   const joined = await callStation(port, { pinned: cert, path: STATION_PATHS.join, method: 'POST', body: JSON.stringify({ code, deviceName: 'Máy bàn' }) });
   const { deviceId } = JoinOutputSchema.parse(joined.json);
   server.stop.abort();
   expect((await running).code).toBe(0);
 
   expect((await run('devices')).text).toMatch(new RegExp(`^${deviceId} {2}An · Máy bàn · nối lần cuối \\d{4}-`));
-  expect((await run('status')).text).toContain('Thành viên: 1 · Máy: 1');
+  const status = (await run('status')).text;
+  expect(status).toContain('Thành viên: 1 · Máy: 1');
+  expect(status).toContain(`Dấu nhận dạng: ${shown(cert.fingerprint)}`);
   expect((await run('revoke', deviceId)).code).toBe(0);
   expect((await run('revoke', deviceId)).code).toBe(1);
   expect((await run('devices')).text).toContain('đã thu hồi');
-  expect((await run('cert', 'renew')).code).toBe(0);
-  expect((await run('cert', 'show')).text).not.toContain(cert.fingerprint);
+  expect((await run('cert', 'show')).text).toContain(`Dấu nhận dạng: ${shown(cert.fingerprint)}`);
+  const renewed = await run('cert', 'renew');
+  const now = /^Dấu nhận dạng mới: ((?:[0-9a-f]{4} ){15}[0-9a-f]{4})$/m.exec(renewed.text)?.[1];
+  expect([renewed.code, now === shown(cert.fingerprint)]).toEqual([0, false]);
+  expect((await run('cert', 'show')).text).toContain(`Dấu nhận dạng: ${now}`);
 });
 
 it('`status` biết trạm đang chạy hay không', async () => {
@@ -59,7 +71,7 @@ it('`status` biết trạm đang chạy hay không', async () => {
   const running = server.run('start');
   await expect.poll(() => server.lines.length).toBe(3);
   expect((await run('status')).text).toContain('đang chạy.');
-  expect(await run('start')).toEqual({ code: 1, text: 'Cổng này đang có chương trình khác dùng. Có thể trạm đã chạy rồi.' });
+  expect(await run('start')).toEqual({ code: 1, text: 'Trạm này đang chạy. Hãy dừng nó trước.' });
   server.stop.abort();
   await running;
 });
@@ -76,4 +88,40 @@ it('gõ sai lệnh → hướng dẫn, mã 2; làm không được → nói lý 
   expect(await run('invite', 'x'.repeat(101))).toEqual({ code: 1, text: expect.stringContaining('100 ký tự') });
   openToEveryone(dir);
   expect(await run('start')).toEqual({ code: 1, text: expect.stringContaining('Tài khoản khác đọc được') });
+});
+
+it('chụp khi trạm đang chạy, khôi phục khi trạm đã dừng; trạm đang chạy thì từ chối khôi phục', async () => {
+  const dir = tempPath();
+  const { run } = cli(dir);
+  await run('init', '--host', '127.0.0.1', '--port', '0');
+  expect((await run('restore')).text).toContain('Chưa có bản sao lưu nào');
+  const server = cli(dir);
+  const running = server.run('start');
+  await expect.poll(() => server.lines.length).toBe(3);
+  expect((await run('backup', 'now')).text).toContain('Đã sao lưu vào');
+  const names = (await run('restore')).text.split('\n').slice(1);
+  expect(names).toEqual([expect.stringMatching(/^station-manual-/), expect.stringMatching(/^station-daily-/)]);
+  expect(await run('restore', names[0] ?? '')).toEqual({ code: 1, text: 'Trạm này đang chạy. Hãy dừng nó trước.' });
+  server.stop.abort();
+  await running;
+  expect(await run('restore', names[0] ?? '')).toEqual({ code: 0, text: expect.stringContaining('Đã khôi phục') });
+  expect(await run('restore', 'la.db')).toEqual({ code: 1, text: expect.stringContaining('không phải bản sao lưu') });
+  expect((await run('backup')).code).toBe(2);
+});
+
+it('`start --log` ghi mọi dòng vào file; `status` nói bản sao lưu mới nhất', async () => {
+  const dir = tempPath();
+  const { run } = cli(dir);
+  await run('init', '--host', '127.0.0.1', '--port', '0');
+  expect((await run('status')).text).toContain(`Bản sao lưu mới nhất: chưa có (${dir}-backup)`);
+  fs.mkdirSync(`${dir}-backup`);
+  openToEveryone(`${dir}-backup`);
+  const server = cli(dir);
+  const running = server.run('start', '--log', path.join(dir, 'station.log'));
+  await expect.poll(() => server.lines.length).toBe(4);
+  server.stop.abort();
+  await running;
+  const log = fs.readFileSync(path.join(dir, 'station.log'), 'utf8');
+  for (const line of server.lines) expect(log).toContain(line);
+  expect(log).toContain('Chưa sao lưu được');
 });
