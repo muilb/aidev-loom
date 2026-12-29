@@ -1,9 +1,10 @@
-// T-17-16: bảng việc nối vào engine thật (F17 R2b, R31): DB thật, cài đặt thật, khoá do main cất.
+// T-17-16, T-17-54: bảng việc nối vào engine thật (F17 R2b, R3, R31): DB thật, cài đặt thật, khoá do main cất.
 import { TEST_KEYRING } from '@aidev/kernel/testing';
 import type { StationKeyRequest } from '@aidev/contracts';
 import { createServer } from 'node:net';
-import { afterEach, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { type Engine, startEngine, stationKeyChannel } from '../src/index.ts';
+import { HELLO, fakeStation, json } from '../../services/station-link/test/station.ts';
 import { sessionPort, workflowPort } from '../src/board.ts';
 import { joinedHome } from './helpers.ts';
 
@@ -74,4 +75,71 @@ it('AC-17-22: cổng tạo session đọc tham số duyệt plan từ `implement
   await expect(port.hasPlanApproval(P, 'khong-co')).rejects.toMatchObject({ error: { reason: 'workflow_not_found' } });
   const expectedWorkflow = { source: 'built-in' as const, hash: '0'.repeat(64) };
   await expect(port.create({ workflowId: 'chat', projectId: P, title: 'Việc', request: 'x', expectedWorkflow })).rejects.toMatchObject({ error: { code: 'conflict', reason: 'workflow_changed' } });
+});
+
+describe('T-17-54: ghép project trên engine và DB thật (R3, AC-17-24)', () => {
+  const [P, Q, WEB, NEW] = ['P', 'Q', 'W', 'N'].map((c) => `01J0000000000000000000000${c}`) as [string, string, string, string];
+  async function setup() {
+    const seen: string[] = [];
+    const hold = { until: Promise.resolve() };
+    const station = await fakeStation((r, res) => {
+      if (r.path === '/v1/hello') return json(res, HELLO);
+      seen.push(r.path);
+      void hold.until.then(() => json(res, r.path === '/v1/commands' ? { ok: true, seq: 1, createdId: NEW } : [{ id: WEB, key: 'WEB', name: 'web', repoUrl: 'https://git.example.test/a/web' }]));
+    });
+    const { pem, fingerprint } = station.cert;
+    const home = joinedHome({ address: station.address, cert: { pem, fingerprint } });
+    const start = () => (engine = startEngine({ aidevHome: home, keyring: TEST_KEYRING, stationKey: stationKeyChannel(KEY, () => undefined), workflowsDir: null }));
+    const { db } = start().services;
+    for (const id of [P, Q]) {
+      db.prepare('INSERT INTO projects (id, name, path, created_at, settings_json) VALUES (?, ?, ?, 0, ?)')
+        .run(id, id, `/${id}`, JSON.stringify({ remote: 'git@git.example.test:a/web.git', baseBranch: 'main', settings: { namespace: 'nhom' } }));
+    }
+    const send = (kind: string, name: string, input: object) => engine?.dispatch({ apiVersion: 1, id: 'x', kind, name, input } as never);
+    const link = (target: object | null, projectId = P) => send('command', 'board.linkProject', { projectId, target });
+    const projects = async (projectId = P) => (await send('query', 'board.projects', { projectId }) as unknown as { output: object }).output;
+    const audit = () => engine?.services.db.prepare("SELECT payload_json AS p FROM events WHERE type = 'board_station_changed' ORDER BY id").all<{ p: string }>().map((e) => JSON.parse(e.p) as object);
+    const restart = async () => (await engine?.close(), start());
+    return { station, seen, hold, send, link, projects, audit, restart, close: station.close };
+  }
+
+  it('ghép với project có sẵn → còn sau khi mở lại app, không đụng cấu hình khác hay project khác; bỏ ghép thì hết', async () => {
+    const t = await setup();
+    expect(await t.projects()).toMatchObject({ linkedId: null, suggestedId: WEB });
+    expect(await t.link({ stationProjectId: WEB })).toMatchObject({ ok: true });
+    await t.restart();
+    expect([await t.projects(), await t.projects(Q)]).toMatchObject([{ linkedId: WEB }, { linkedId: null, suggestedId: WEB }]);
+    const list = await t.send('query', 'projects.list', {});
+    expect(list).toMatchObject({ output: { items: [{ project: { id: P, settings: { board: { stationProjectId: WEB }, namespace: 'nhom' } } }, { project: { id: Q, settings: { board: null } } }] } });
+    expect(await t.link(null)).toMatchObject({ ok: true });
+    await t.restart();
+    expect(await t.projects()).toMatchObject({ linkedId: null, suggestedId: WEB });
+    expect(t.audit()).toEqual([{ change: 'project_linked', projectId: P, stationProjectId: WEB }, { change: 'project_unlinked', projectId: P }]);
+    await t.close();
+  });
+
+  it('tạo mới trên trạm → ghép với mã trạm vừa cấp; sửa cấu hình project sau đó không làm mất phần ghép', async () => {
+    const t = await setup();
+    expect(await t.link({ newKey: 'NEW', name: 'mới' })).toMatchObject({ ok: true });
+    expect(await t.send('command', 'project.update', { projectId: P, settings: { namespace: 'khac' } })).toMatchObject({ ok: true, output: { project: { settings: { namespace: 'khac', board: { stationProjectId: NEW } } } } });
+    await t.close();
+  });
+
+  it('project vừa bị gỡ khỏi app trong lúc chờ trạm → không ghép, không ghi audit; project đã gỡ thì không hỏi trạm', async () => {
+    const t = await setup();
+    // Lần hỏi thăm lúc mở app cũng hỏi danh sách project: để nó xong trước.
+    await vi.waitFor(async () => expect(await t.send('query', 'board.status', {})).toMatchObject({ output: { connection: 'online' } }));
+    t.seen.length = 0;
+    let release = (): void => undefined;
+    t.hold.until = new Promise((done) => (release = done));
+    const linking = t.link({ stationProjectId: WEB });
+    await vi.waitFor(() => expect(t.seen).toEqual(['/v1/projects']));
+    expect(await t.send('command', 'project.remove', { projectId: P })).toMatchObject({ ok: true });
+    release();
+    expect(await linking).toMatchObject({ ok: false, error: { code: 'not_found', reason: 'project_not_found' } });
+    expect(await t.link({ stationProjectId: WEB })).toMatchObject({ error: { reason: 'project_not_found' } });
+    expect([t.seen, t.audit()]).toEqual([['/v1/projects'], []]);
+    expect(engine?.services.db.prepare('SELECT settings_json AS s FROM projects WHERE id = ?').get<{ s: string }>(P)?.s).not.toContain(WEB);
+    await t.close();
+  });
 });

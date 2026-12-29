@@ -10,15 +10,16 @@ const project = (id: string, repoUrl: string | null) => ({ id, key: 'WS', name: 
 async function setup(remote: string | null = 'https://github.com/a/web.git') {
   const s = await station();
   let linkedId: string | null = null;
+  let gone = false;
   const env = kernelEnv();
-  const link = (_id: string, next: string | null): void => void (linkedId = next);
+  const link = (_id: string, next: string | null): boolean => (gone ? false : ((linkedId = next), true));
   const e = engine({ address: s.address, cert: s.cert, joined: JOINED }, KEY, env, { get: (id) => (id === LOCAL ? { remote, linkedId } : undefined), link });
   await e.until('online');
   env.db.exec(`INSERT INTO board_cache (project_id) VALUES ('${LOCAL}'), ('${OTHER}')`);
   const list = () => env.call('board.projects', { projectId: LOCAL });
   const sent = () => s.seen.filter((r) => r.path === '/v1/commands').map((r) => r.body as { name: string; input: unknown });
   const cached = () => env.db.prepare('SELECT project_id AS id FROM board_cache').all<{ id: string }>().map((r) => r.id);
-  return { s, e, env, list, sent, cached, linked: () => linkedId };
+  return { s, e, env, list, sent, cached, linked: () => linkedId, remove: () => void (gone = true) };
 }
 
 it('AC-17-24: cùng địa chỉ repo → chỉ gợi ý, chưa ghép và chưa gửi gì; xác nhận → ghép, ghi audit, không gợi ý nữa', async () => {
@@ -53,8 +54,16 @@ it('tạo mới → gửi ký hiệu, tên đã che khoá và địa chỉ repo 
   expect([t.linked(), t.s.seen.length, t.env.events.at(-1)?.payload]).toEqual([null, asked, { change: 'project_unlinked', projectId: LOCAL }]);
 });
 
+it('project bị gỡ khỏi app trong lúc chờ trạm → báo không còn project, không ghi audit, không xoá bản sao', async () => {
+  const t = await setup();
+  t.s.projects = [project(ID, null)];
+  t.remove();
+  expect(await reason(t.e, 'board.linkProject', { projectId: LOCAL, target: { stationProjectId: ID } })).toBe('project_not_found');
+  expect([t.env.events, t.cached()]).toEqual([[], [LOCAL, OTHER]]);
+});
+
 it('chưa tham gia trạm, hoặc trạm từ chối tạo → báo đúng lý do, không ghép', async () => {
-  const off = engine({}, null, kernelEnv(), { get: () => ({ remote: null, linkedId: null }), link: () => undefined });
+  const off = engine({}, null, kernelEnv(), { get: () => ({ remote: null, linkedId: null }), link: () => true });
   expect(await reason(off, 'board.projects', { projectId: LOCAL })).toBe('not_joined');
   const t = await setup();
   t.s.refuse = 'project_exists';
