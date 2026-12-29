@@ -1,7 +1,7 @@
 // Giữ bản sao bảng khớp với trạm (F17 R24, R32): tải trọn bảng rồi áp từng thay đổi trạm đẩy xuống. Mất mạng thì vẫn xem được
 // bản cuối. Chỉ theo dõi project mà màn hình đã mở.
 import { ApiFailure, type BoardSnapshot, type StationChange } from '@aidev/contracts';
-import { type Connection, listenChanges, type StationClient, StationFailure } from '@aidev/service-station-link';
+import { boardFail, type Connection, listenChanges, type StationClient, StationFailure } from '@aidev/service-station-link';
 import type { BoardCache } from './cache.ts';
 import type { BoardDeps } from './ports.ts';
 import { createWatches, unlisten, type Watch, type Watches } from './watches.ts';
@@ -34,15 +34,16 @@ function opener(load: (projectId: string, w: Watch) => Promise<void>, now: () =>
   async function attempt(projectId: string, w: Watch): Promise<void> {
     try {
       await load(projectId, w);
-      w.failures = 0;
+      w.bad = null;
     } catch (err) {
-      if (badBoard(err)) Object.assign(w, { error: err, retryAt: now() + Math.min(RELOAD_MS.first * 2 ** w.failures++, RELOAD_MS.max) });
+      const times = w.bad?.times ?? 0;
+      if (badBoard(err)) w.bad = { times: times + 1, error: err, retryAt: now() + Math.min(RELOAD_MS.first * 2 ** times, RELOAD_MS.max) };
       throw err;
     }
   }
   /** Chưa tới lúc tải lại thì trả lại lỗi cũ, kể cả khi màn hình hỏi. */
   const open = (projectId: string, w: Watch): Promise<void> =>
-    w.failures > 0 && now() < w.retryAt ? Promise.reject(w.error as Error) : (w.loading ??= attempt(projectId, w).finally(() => (w.loading = null)));
+    w.bad && now() < w.bad.retryAt ? Promise.reject(w.bad.error as Error) : (w.loading ??= attempt(projectId, w).finally(() => (w.loading = null)));
   return {
     open,
     /** Không tải được thì `resume` thử lại ở lượt hỏi trạm sau; trạng thái nối đã nói lý do. */
@@ -72,9 +73,20 @@ function upkeep(watches: Watches, cache: BoardCache, openQuietly: (projectId: st
     pause(): void {
       for (const w of watches.all.values()) {
         unlisten(w);
-        w.failures = 0;
+        w.bad = null;
       }
     },
+  };
+}
+
+function freshness(cache: BoardCache, now: () => number, online: () => boolean) {
+  const old = (projectId: string, w: Watch): boolean =>
+    !(w.stream === 'live' && online()) && now() - (cache.fetchedAt(projectId) ?? 0) >= STALE_MS;
+  return {
+    /** Từ 60 giây mà không biết trạm đã đổi gì: máy không được lấy việc theo bản này. */
+    old,
+    /** Cần tải lại trước khi trả. Mất nối thì không, để màn hình có ngay bản đang có. */
+    stale: (projectId: string, w: Watch): boolean => w.stream !== 'live' && online() && old(projectId, w),
   };
 }
 
@@ -89,6 +101,7 @@ export function createMirror(cache: BoardCache, deps: BoardDeps, connection: Con
     // Đang đợi trạm cho nghe thì nghe lại từ bản mới, không từ số cũ.
     unlisten(w);
     w.viewed = false;
+    w.gone = board === null;
     if (board === null) cache.forget(projectId);
     else {
       cache.save(projectId, board);
@@ -124,13 +137,11 @@ export function createMirror(cache: BoardCache, deps: BoardDeps, connection: Con
   const { open, openQuietly } = opener(load, now);
 
   const online = (): boolean => connection.view().connection === 'online';
-  /** Mất nối thì trả ngay bản đang có, không bắt đợi. */
-  const stale = (projectId: string, w: Watch): boolean =>
-    w.stream !== 'live' && online() && now() - (cache.fetchedAt(projectId) ?? 0) >= STALE_MS;
+  const { old, stale } = freshness(cache, now, online);
 
   /**
    * Bản sao hiện có; chưa có, hoặc không được nghe mà đã cũ, thì tải trước khi trả. `by`: `app` = máy tự đọc (tự lấy thẻ), không tính
-   * là người dùng mở bảng nên không giành chỗ nghe. `null` = chưa ghép, hoặc chưa nối được lần nào. Trạm trả bảng sai dạng hay quá lớn → ném lỗi. */
+   * là người dùng mở bảng nên không giành chỗ nghe; bản cũ từ 60 giây mà không tải lại được thì ném lỗi, không trả bản cũ. `null` = chưa ghép, hoặc chưa nối được lần nào. Trạm trả bảng sai dạng hay quá lớn → ném lỗi. */
   async function board(projectId: string, by: 'user' | 'app' = 'user'): Promise<BoardSnapshot | null> {
     const linkedId = deps.projects.get(projectId)?.linkedId ?? null;
     if (linkedId === null || deps.settings.get().joined === null) return null;
@@ -140,13 +151,17 @@ export function createMirror(cache: BoardCache, deps: BoardDeps, connection: Con
       w.viewed = true;
       if (!cached || watches.listenable(w) || now() >= w.answeredUntil) watches.open(w);
     }
+    if (by === 'app' && cached && !online() && old(projectId, w)) throw boardFail('conflict', 'station_offline');
     if (cached && !stale(projectId, w)) {
       if (!w.stop && watches.listenable(w)) openQuietly(projectId, w);
       return cached;
     }
     if (!cached && w.stop) return null;
-    await open(projectId, w).catch((err: unknown) => (!cached && badBoard(err) ? Promise.reject(err as Error) : undefined));
-    return cache.read(projectId, linkedId);
+    await open(projectId, w).catch((err: unknown) => ((by === 'app' && cached) || (!cached && badBoard(err)) ? Promise.reject(err as Error) : undefined));
+    const fresh = cache.read(projectId, linkedId);
+    // Kết nối đổi giữa lúc tải: bản vừa tải bị bỏ, không có lỗi nào.
+    if (by === 'app' && fresh && old(projectId, w)) throw boardFail('conflict', 'station_offline');
+    return fresh;
   }
 
   return {

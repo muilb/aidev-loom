@@ -9,6 +9,8 @@ export interface Watch {
   stop: (() => void) | null;
   /** `live`: bản sao đang khớp với trạm. `refused`: trạm không cho thêm luồng nên có đổi gì cũng không biết. */
   stream: 'waiting' | 'live' | 'refused';
+  /** Trạm không còn project này: không có gì để nghe nên không chiếm chỗ. */
+  gone: boolean;
   /** Lần người dùng mở, số lớn là mới hơn; 0 = mới chỉ app tự đọc. */
   opened: number;
   /** Màn hình có hỏi bảng này từ lần tải cuối, tức là đang xem. */
@@ -17,10 +19,8 @@ export interface Watch {
   askedAt: number;
   /** Trước lúc này thì lần hỏi của màn hình là do app vừa báo có bản mới, không phải người dùng mở bảng. */
   answeredUntil: number;
-  /** Số lần liền trạm trả bảng sai dạng hoặc quá lớn, và lúc sớm nhất tự tải lại. */
-  failures: number;
-  error: unknown;
-  retryAt: number;
+  /** Trạm trả bảng sai dạng hoặc quá lớn: số lần liền, lỗi cuối, và lúc sớm nhất được tải lại. `null` = lần tải cuối không như vậy. */
+  bad: { times: number; error: unknown; retryAt: number } | null;
 }
 
 export function unlisten(w: Watch): void {
@@ -33,7 +33,7 @@ export function createWatches() {
   const all = new Map<string, Watch>();
   let opens = 0;
   /** Bảng mở gần nhất được nghe trước; bảng app tự đọc chỉ lấy chỗ còn trống. */
-  const listenable = (w: Watch): boolean => [...all.values()].sort((a, b) => b.opened - a.opened).slice(0, LISTEN_MAX).includes(w);
+  const listenable = (w: Watch): boolean => !w.gone && [...all.values()].filter((x) => !x.gone).sort((a, b) => b.opened - a.opened).slice(0, LISTEN_MAX).includes(w);
 
   function close(projectId: string): void {
     const w = all.get(projectId);
@@ -47,7 +47,7 @@ export function createWatches() {
       const old = all.get(projectId);
       if (old?.stationId === stationId) return old;
       close(projectId);
-      const w: Watch = { stationId, loading: null, stop: null, stream: 'waiting', opened: 0, viewed: false, askedAt: 0, answeredUntil: 0, failures: 0, error: null, retryAt: 0 };
+      const w: Watch = { stationId, loading: null, stop: null, stream: 'waiting', gone: false, opened: 0, viewed: false, askedAt: 0, answeredUntil: 0, bad: null };
       all.set(projectId, w);
       return w;
     },
