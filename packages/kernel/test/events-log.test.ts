@@ -129,7 +129,7 @@ describe('kernel/events — transaction + outbox', () => {
 
   it('chuỗi hash + HMAC: payload chuẩn hoá, hash_prev nối tiếp, verify ok; sửa payload → hash_mismatch', () => {
     const { log } = setup();
-    log.transact((emit) => emit({ type: 'settings_changed', actor: 'user', payload: { b: 1, a: { d: 2, c: 3 } } }));
+    log.transact((emit) => emit({ type: 'project_registered', actor: 'user', payload: { b: 1, a: { d: 2, c: 3 } } }));
     moveTo(log, 'queued');
     const rows = readEventRows(db, 0);
     expect(rows[0]?.payloadJson).toBe('{"a":{"c":3,"d":2},"b":1}');
@@ -155,6 +155,42 @@ describe('kernel/events — transaction + outbox', () => {
     expect(verifyEvents(db, toKeyring(RING), anchors)).toMatchObject({ status: 'ok', count: 105 });
     expect(verifyEvents(db, toKeyring(RING), [...anchors, { id: 110, hash: 'ab' }])).toMatchObject({ status: 'truncated', lastId: 105 });
     expect(verifyEvents(db, toKeyring(RING), [{ id: 100, hash: 'ab' }])).toMatchObject({ status: 'broken', reason: 'anchor_mismatch' });
+  });
+
+  it('F13 R4 (T-13-02): EventLog.verifier dựng bằng keyring trong lõi, giữ keyring lúc gọi; không có khoá → audit_unavailable', () => {
+    const anchors: AuditAnchor[] = [];
+    const { log } = setup({ anchors });
+    for (let i = 0; i < 105; i++) moveTo(log, i % 2 ? 'queued' : 'running');
+    log.close();
+    const run = (v: ReturnType<EventLog['verifier']>) => {
+      for (let after = 0, page = readEventRows(db, 0); page.length > 0 && v.push(page); page = readEventRows(db, after)) {
+        after = page.at(-1)?.id ?? after;
+      }
+      return v.finish();
+    };
+    const v = log.verifier(anchors);
+    log.setKeyring(null);
+    expect(run(v)).toMatchObject({ status: 'ok', count: 105, macUnverified: 0 });
+    expect(() => log.verifier(anchors)).toThrow(expect.objectContaining({ code: 'audit_unavailable', reason: 'no_safe_storage' }));
+    log.setKeyring(RING);
+    expect(run(log.verifier([...anchors, { id: 110, hash: 'ab' }]))).toMatchObject({ status: 'truncated', lastId: 105, anchorId: 110 });
+    tamper(db, 'UPDATE events SET payload_json = ? WHERE id = 3', '{"to":"x"}');
+    expect(run(log.verifier(anchors))).toMatchObject({ status: 'broken', brokenAt: 3, reason: 'hash_mismatch' });
+  });
+
+  it('F13 R1 (T-13-02): EventInput gõ payload theo DomainEventPayloads', () => {
+    const { log } = setup();
+    const b = (tokens: number) => ({ tokens, turns: 10, minutes: null });
+    expect(() => log.transact((emit) => {
+      emit({ type: 'budget_changed', actor: 'user', sessionId: SID, payload: { from: b(1), to: b(2), reason: 'ask' } });
+      // @ts-expect-error trường sai của loại đã khai → lỗi lúc biên dịch (lõi không kiểm lúc chạy, plan F13 §1)
+      emit({ type: 'budget_changed', actor: 'user', sessionId: SID, payload: { from: 1, to: 2 } });
+      // @ts-expect-error loại không có trong danh sách đóng
+      expect(() => emit({ type: 'not_an_event', actor: 'user' })).toThrow(AuditError);
+      emit({ type: 'project_registered', actor: 'user', payload: { anything: true } }); // loại chưa khai: object tuỳ ý
+      throw new Error('rollback');
+    })).toThrow('rollback');
+    expect(countEvents()).toBe(0);
   });
 
   it('bus: listener ném lỗi không chặn listener khác; huỷ đăng ký được; sink neo lỗi không làm hỏng commit', () => {

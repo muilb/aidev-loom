@@ -14,7 +14,8 @@
     "projectSlots": "プロジェクトのスロット待ち ({{running}}/{{max}} 実行中)",
     "fanout": "ファンアウトの並列上限待ち ({{running}}/{{max}} 実行中)",
     "provider": "{{provider}} の順番待ち ({{running}}/{{max}} 実行中)",
-    "exclusiveCheck": "排他チェック {{check}} の完了待ち",
+    "exclusiveCheck": "セッション #{{seq}} のチェック {{check}} の完了待ち",
+    "exclusiveSelfTest": "セルフテストのチェック {{check}} の完了待ち",
     "rateLimited": "{{provider}} のレート制限中、{{time}} に再試行"
   },
   "health": {
@@ -32,7 +33,8 @@
     "childNeedsYou": "要対応の子セッションがあります",
     "projectSettings": "プロジェクト {{name}} の設定",
     "newSessionIn": "{{name}} で新しいセッション",
-    "resumable": "再開できます"
+    "resumable": "再開できます",
+    "healthBadge": "{{reasons}}。{{name}} をプロジェクト画面で開く"
   },
   "actionFailed": "実行できませんでした（{{code}}）。",
   "menu": {
@@ -42,8 +44,22 @@
     "unpin": "ピン留めを解除",
     "archive": "アーカイブ",
     "stop": "キャンセル",
+    "rerun": "再実行",
     "openWindow": "新しいウィンドウで開く",
-    "copyRequest": "依頼内容をコピー"
+    "openFolder": "ワークツリーのフォルダーを開く",
+    "openPr": "PR を開く",
+    "copyBranch": "ブランチ名をコピー",
+    "copyRequest": "依頼内容をコピー",
+    "error": {
+      "no_shell": "デスクトップアプリでのみ開けます。",
+      "no_worktree": "このセッションにはワークツリーがありません。",
+      "worktree_missing": "ワークツリーのフォルダーがありません。",
+      "worktree_invalid": "ワークツリーのフォルダーが正しくありません。",
+      "url_not_allowed": "https:// のリンクのみ開けます。",
+      "open_failed": "OS で開けませんでした。"
+    },
+    "projectLabel": "プロジェクト {{name}} の操作",
+    "openProjectWindow": "プロジェクトを新しいウィンドウで開く"
   },
   "dialog": {
     "cancel": "やめる"

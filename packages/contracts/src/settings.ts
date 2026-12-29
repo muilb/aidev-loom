@@ -129,6 +129,27 @@ export const DEFAULT_RETENTION_SETTINGS: RetentionSettings = { purgeTranscripts:
 
 const sidebar = z.strictObject({ width: z.number().int().min(200).max(480), hidden: z.boolean() });
 
+/** Tối đa mục `ui.projectWindows` (bằng trần `collapsedProjects`). */
+export const PROJECT_WINDOWS_MAX = 500;
+
+/**
+ * Cửa sổ riêng của một project (F16 §4.9, R25). Vị trí cùng dạng với `ui.*` của cửa sổ chính, bỏ `projectId` vì cửa sổ
+ * khoá theo một project; khoá vị trí vắng = mặc định.
+ */
+export const ProjectWindowSchema = z.strictObject({
+  /** Cửa sổ đang mở (F16 R25): lúc khởi động mở lại các mục `true`. Người dùng tự đóng → `false`, vị trí vẫn giữ. */
+  open: z.boolean(),
+  /** Cửa sổ project không có màn Settings (F16 R24). */
+  lastScreen: ScreenSchema.exclude(['settings']).optional(),
+  sidebar: z.partialRecord(ScreenSchema, sidebar).optional(),
+  sessions: z.strictObject({ view: z.enum(['empty', 'session', 'chats']), openSessionId: IdSchema.nullable() }).optional(),
+  projects: z.strictObject({ tab: ProjectTabSchema }).optional(),
+  workflows: z.strictObject({ workflow: z.strictObject({ source: WorkflowSourceSchema, id: WorkflowIdSchema }).nullable() }).optional(),
+});
+export type ProjectWindow = z.infer<typeof ProjectWindowSchema>;
+
+const projectWindowsMax = (v: object): boolean => Object.keys(v).length <= PROJECT_WINDOWS_MAX;
+
 /** Trạng thái bố cục (F16 §6, R3, R4, R10; F01 R3; F02 R3). Chỉ UI đọc / ghi. */
 export const UiSettingsSchema = z.strictObject({
   lastScreen: ScreenSchema,
@@ -152,8 +173,39 @@ export const UiSettingsSchema = z.strictObject({
   }),
   memory: z.strictObject({ projectId: IdSchema.nullable() }),
   audit: z.strictObject({ projectId: IdSchema.nullable() }),
+  /** Cửa sổ theo project, khoá = `projectId` (F16 R25); vắng = chưa mở cửa sổ project nào. */
+  projectWindows: z
+    .partialRecord(IdSchema, ProjectWindowSchema)
+    .refine(projectWindowsMax, { message: 'too_many_project_windows' })
+    .optional(),
 });
 export type UiSettings = z.infer<typeof UiSettingsSchema>;
+
+/**
+ * `settings.update` nhóm `ui`: khoá có mặt = thay cả khoá, riêng `projectWindows` là merge-patch theo project rồi theo
+ * từng khoá, để nhiều cửa sổ cùng lưu không ghi đè nhau (F16 R25): project vắng = giữ nguyên, `null` = xoá mục (gỡ
+ * project), khoá vắng = giữ nguyên. Mục chưa có mà patch không gửi `open` → `open: false`.
+ */
+export const UiSettingsPatchSchema = UiSettingsSchema.partial().extend({
+  projectWindows: z
+    .partialRecord(IdSchema, ProjectWindowSchema.partial().nullable())
+    .refine(projectWindowsMax, { message: 'too_many_project_windows' })
+    .optional(),
+});
+export type UiSettingsPatch = z.infer<typeof UiSettingsPatchSchema>;
+
+/** Áp patch nhóm `ui` theo quy tắc ở `UiSettingsPatchSchema`; không sửa `current`. */
+export function applyUiPatch(current: UiSettings, patch: UiSettingsPatch): UiSettings {
+  const { projectWindows, ...rest } = patch;
+  const next: UiSettings = { ...current, ...rest };
+  if (!projectWindows) return next;
+  const windows = new Map(Object.entries(current.projectWindows ?? {}));
+  for (const [id, value] of Object.entries(projectWindows)) {
+    if (value === null) windows.delete(id);
+    else if (value !== undefined) windows.set(id, { open: false, ...windows.get(id), ...value });
+  }
+  return { ...next, projectWindows: Object.fromEntries(windows) };
+}
 
 export const AppSettingsSchema = z.strictObject({
   general: GeneralSettingsSchema,
@@ -181,7 +233,7 @@ export const SettingsPatchSchema = z
     budget: BudgetSettingsPatchSchema.optional(),
     agents: AgentSettingsPatchSchema.optional(),
     security: SecuritySettingsSchema.partial().optional(),
-    ui: UiSettingsSchema.partial().optional(),
+    ui: UiSettingsPatchSchema.optional(),
     decisions: DecisionsAppSettingsPatchSchema.optional(),
     /** Gửi cả `purgeTranscripts` (hai khoá) khi đổi. */
     retention: RetentionSettingsSchema.partial().optional(),

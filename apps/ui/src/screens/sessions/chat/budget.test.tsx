@@ -8,7 +8,7 @@ import { fakeSettings } from '../fake/engine.ts';
 import { fakeSession } from '../fake/sessions.ts';
 import { registerFakeTranscript } from '../fake/transcript.ts';
 import { installFakeLayout, renderWithEngine } from '../test-utils.tsx';
-import { budgetCap, needsBudgetAnswer, validateRaise } from './budget.ts';
+import { budgetCap, needsBudgetAnswer, proposeRaise, validateRaise } from './budget.ts';
 import { ChatPane } from './ChatView.tsx';
 
 beforeAll(() => installFakeLayout());
@@ -22,11 +22,12 @@ const EXCEEDED: Partial<SessionDetail> = {
   usage: { tokens: 300_000, turns: 12, minutes: 3, inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0 },
 };
 
-function setup(patch: Partial<SessionDetail> = EXCEEDED) {
+function setup(patch: Partial<SessionDetail> = EXCEEDED, sessionCap = { tokens: 1_000_000, turns: 100, minutes: 240 }) {
   const engine = createFakeEngine();
   let current = fakeSession({ chat: true, ...patch });
   const settings = fakeSettings();
-  settings.budget.session = { tokens: 1_000_000, turns: 100, minutes: 240 };
+  settings.budget.session = sessionCap;
+  settings.budget.chat = { tokens: 100_000, turns: 40, minutes: null };
   engine.handle('settings.get', () => settingsView(settings));
   engine.handle('session.get', () => current);
   registerFakeTranscript(engine, new Map());
@@ -43,7 +44,8 @@ describe('Chat chạm trần budget (F04 R9)', () => {
   it('AC-04-10: kiểm tra giá trị — chỉ tăng, không vượt trần (trần project / app)', () => {
     expect(needsBudgetAnswer({ state: 'failed', stateReason: 'budget_exceeded', resumable: true })).toBe(true);
     expect(needsBudgetAnswer({ state: 'failed', stateReason: 'step_failed', resumable: true })).toBe(false);
-    expect(budgetCap({ tokens: 5_000_000, turns: 50 })).toEqual({ tokens: 2_000_000, turns: 50 });
+    expect(budgetCap({ tokens: 5_000_000, turns: 50 })).toEqual({ tokens: 5_000_000, turns: 50 });
+    expect(budgetCap(undefined)).toEqual({ tokens: 2_000_000, turns: 200 });
     expect(validateRaise('200000', 300_000, 1_000_000)).toEqual({ error: 'not_higher' });
     expect(validateRaise('1000001', 300_000, 1_000_000)).toEqual({ error: 'over_cap' });
     expect(validateRaise('abc', 300_000, 1_000_000)).toEqual({ error: 'not_number' });
@@ -68,6 +70,44 @@ describe('Chat chạm trần budget (F04 R9)', () => {
     await waitFor(() => expect(engine.calls.find((c) => c.name === 'session.resume')?.input).toEqual({ sessionId: fakeSession({ chat: true }).id, budget: { tokens: 900_000, turns: 80 } }));
     // Engine đưa chat về rảnh → hộp biến mất, ô nhập gửi được.
     await waitFor(() => expect(screen.queryByRole('region', { name: 'Chat đã chạm trần budget' })).toBeNull());
+  });
+
+  it('AC-04-10, F12 R9: trần nâng trong Settings quá 2.000.000 → tăng được tới trần đang đặt', async () => {
+    const user = userEvent.setup();
+    const { engine } = setup({ ...EXCEEDED, budget: { tokens: 2_000_000, turns: 200, minutes: null } }, { tokens: 5_000_000, turns: 200, minutes: 240 });
+    const box = within(await prompt());
+    const tokens = box.getByRole('textbox', { name: 'Token tối đa' });
+    await waitFor(() => expect((tokens as HTMLInputElement).value).toBe('4000000'));
+    await user.clear(tokens);
+    await user.type(tokens, '5000001');
+    expect(box.getByText('Vượt trần 5.000.000.')).toBeTruthy();
+    await user.clear(tokens);
+    await user.type(tokens, '5000000');
+    await user.click(box.getByRole('button', { name: 'Tăng budget và tiếp tục' }));
+    await waitFor(() => expect(engine.calls.find((c) => c.name === 'session.resume')?.input).toMatchObject({ budget: { tokens: 5_000_000, turns: 200 } }));
+  });
+
+  it('F12 R9: trần đổi ở cửa sổ khác → mở lại hộp tăng budget thì đọc trần mới', async () => {
+    const user = userEvent.setup();
+    const cap = { tokens: 1_000_000, turns: 100, minutes: 240 };
+    setup(EXCEEDED, cap);
+    expect(await screen.findByText('Trần: 1.000.000')).toBeTruthy();
+    cap.tokens = 3_000_000;
+    await user.click(screen.getByRole('button', { name: 'Kết thúc' }));
+    await user.click(screen.getByRole('button', { name: 'Tăng budget…' }));
+    expect(await screen.findByText('Trần: 3.000.000')).toBeTruthy();
+  });
+
+  it('F12 R9: trần đã hạ dưới budget hiện tại → trường đó giữ nguyên (không lỗi), vẫn tăng được trường kia', async () => {
+    expect(proposeRaise({ tokens: 300_000, turns: 40 }, { tokens: 200_000, turns: 60 })).toEqual({ tokens: 300_000, turns: 60 });
+    expect(validateRaise('300000', 300_000, 200_000)).toEqual({ value: 300_000 });
+    expect(validateRaise('300001', 300_000, 200_000)).toEqual({ error: 'over_cap' });
+    const user = userEvent.setup();
+    const { engine } = setup(EXCEEDED, { tokens: 200_000, turns: 60, minutes: 240 });
+    const box = within(await prompt());
+    await waitFor(() => expect((box.getByRole('textbox', { name: 'Số lượt tối đa' }) as HTMLInputElement).value).toBe('60'));
+    await user.click(box.getByRole('button', { name: 'Tăng budget và tiếp tục' }));
+    await waitFor(() => expect(engine.calls.find((c) => c.name === 'session.resume')?.input).toMatchObject({ budget: { tokens: 300_000, turns: 60 } }));
   });
 
   it('F04 R9: "Kết thúc" không gọi lệnh nào, chat giữ failed; mở lại được bằng "Tăng budget…"', async () => {

@@ -55,8 +55,8 @@ describe('engine-host router', () => {
     });
     expect(await req('nope.call', {})).toMatchObject({ error: { code: 'not_found' } });
     expect(await req('ping', {}, 'command')).toMatchObject({ error: { code: 'invalid_input', reason: 'kind' } });
-    // `approvals.pending` (approval Phase 2) chưa có handler ở bản này.
-    expect(await req('approvals.pending', {}, 'query')).toMatchObject({ error: { code: 'unsupported', reason: 'not_implemented' } });
+    // `session.diff` cần git (T-03-12 nối `DiffPort` khi có `git`): engine không git → chưa có handler.
+    expect(await req('session.diff', { sessionId: SID }, 'query')).toMatchObject({ error: { code: 'unsupported', reason: 'not_implemented' } });
     expect(await req('ping', { a: 1 }, 'query')).toMatchObject({ error: { code: 'invalid_input', fieldErrors: { a: 'unknown' } } });
   });
 
@@ -191,7 +191,7 @@ describe('engine-host router', () => {
     expect(engine.audit()).toBe('no_safe_storage');
     expect(() => engine.services.events.transact((emit) => emit({ type: 'settings_changed', actor: 'user' }))).toThrow(AuditError);
     engine.close();
-    expect(fs.readdirSync(home).sort()).toEqual(['aidev.db', 'logs'].filter((f) => fs.existsSync(path.join(home, f))));
+    expect(fs.readdirSync(home).sort()).toEqual(['aidev.db', 'engine.lock', 'logs'].filter((f) => fs.existsSync(path.join(home, f))));
     expect(fs.existsSync(path.join(home, 'audit-keys.json'))).toBe(false);
 
     const home2 = tempHome();

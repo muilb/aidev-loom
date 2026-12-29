@@ -5,6 +5,7 @@ import {
   RequestIdSchema, type Topic, TopicSchema, apiEndpoint, apiError, apiKind, hasForeignApiVersion, redactSecrets,
   topicEventSchema, zodFieldErrors,
 } from '@aidev/contracts';
+import { RepoObjectError } from '@aidev/adapter-git';
 import { type ApiHandler, auditApiError, type KernelRouter, type KernelServices } from '@aidev/kernel';
 import { createPushBatcher, type PushBatcher, type PushTimers, REAL_TIMERS } from './push.ts';
 import { initialPushes } from './snapshots.ts';
@@ -73,6 +74,8 @@ async function callHandler(handlers: Map<string, AnyHandler>, onError: (e: unkno
     const audit = auditApiError(err);
     if (audit) return { ok: false, error: audit };
     onError(err);
+    // Kho git của project thiếu hay hỏng object: dev phải tự sửa repo, thông báo đã kèm cách làm.
+    if (err instanceof RepoObjectError) return fail('validation_failed', err.message, { reason: 'base_unavailable' });
     return fail('internal', 'Lỗi nội bộ của engine');
   }
   const output = endpoint.output.safeParse(out);

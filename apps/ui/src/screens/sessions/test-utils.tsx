@@ -31,6 +31,13 @@ export function installFakeLayout(height = 800, width = 600, rowHeight = 40): vo
   proto.scrollTo = function () {};
 }
 
+/** Hàng của event `id` trong tab Sự kiện: tìm theo id nên test không phụ thuộc thứ tự bảng. Chưa có hàng → ném lỗi. */
+export function eventRow(id: number): HTMLElement {
+  const row = document.querySelector<HTMLElement>(`table.ev-table > tbody > tr[data-event="${id}"]`);
+  if (!row) throw new Error(`không có hàng của event ${id}`);
+  return row;
+}
+
 export function renderWithEngine(ui: ReactElement, opts: { engine?: FakeEngine; lng?: Language } = {}) {
   const engine = opts.engine ?? createFakeEngine();
   const i18n = createI18n(opts.lng ?? 'vi');

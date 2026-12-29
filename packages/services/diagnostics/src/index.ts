@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { ApiFailure, REDACTED, apiError } from '@aidev/contracts';
-import { type KernelRouter, type KernelServices, listTurnFiles } from '@aidev/kernel';
+import { type KernelRouter, type KernelServices, listTurnFiles, readTurnText } from '@aidev/kernel';
 import { createSettingsStore } from '@aidev/service-settings';
 import { collectSecrets, makeScrubber } from './secrets.ts';
 import { buildZip } from './zip.ts';
@@ -92,6 +92,14 @@ function recentLogs(root: string, days: number): string[] {
     .map((k) => path.join(dir, k.slice(k.indexOf('/') + 1)));
 }
 
+/** Đuôi `max` byte của tệp lượt đã nén (F13 R9): giải nén rồi cắt như `readTail`. */
+function gzTail(file: string, max: number): string {
+  const buf = Buffer.from(readTurnText(file), 'utf8');
+  if (buf.length <= max) return buf.toString('utf8');
+  const text = buf.subarray(buf.length - max).toString('utf8');
+  return text.slice(text.indexOf('\n') + 1); // bỏ dòng cắt dở
+}
+
 function readTail(file: string, max: number): string {
   const size = fs.statSync(file).size;
   if (size <= max) return fs.readFileSync(file, 'utf8');
@@ -132,7 +140,8 @@ function transcriptFiles(services: Pick<KernelServices, 'db'>, home: string, scr
   const out: DiagnosticsFile[] = [];
   for (const { id } of services.db.prepare('SELECT id FROM sessions ORDER BY id').all<{ id: string }>()) {
     for (const t of listTurnFiles(home, id)) {
-      out.push({ name: `transcripts/${id}/${path.basename(t.file)}`, text: scrub(readTail(t.file, MAX_TRANSCRIPT_BYTES)) });
+      const text = t.file.endsWith('.gz') ? gzTail(t.file, MAX_TRANSCRIPT_BYTES) : readTail(t.file, MAX_TRANSCRIPT_BYTES);
+      out.push({ name: `transcripts/${id}/${path.basename(t.file, '.gz')}`, text: scrub(text) });
     }
   }
   return out;

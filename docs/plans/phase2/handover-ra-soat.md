@@ -90,7 +90,7 @@ Gom theo chủ đề. Số mục là số trong file theo dõi (mục 4). Mỗi 
 
 **Chặn task / cần chốt sớm**
 - Mục 6: plan F15 (Memory) chưa duyệt → T-15-03, T-15-04… không giao được.
-- Q6-F06-6 (chặn T-06-22 `continue_session`), Q9-F06-9 (chặn T-06-42 `trace-check --phase 2`), Q-F08-2 (mục 4, T-08-08 giữ `doing`), Q2-F03-1 nút Fork (mục 92), Q2-F03-3 thuật ngữ Tiếp tục / Chạy tiếp (mục 58, 93).
+- Q6-F06-6 (chặn T-06-22 `continue_session`), Q9-F06-9 (chặn T-06-42 `trace-check --phase 2`), Q2-F03-1 nút Fork (mục 92), Q2-F03-3 thuật ngữ Tiếp tục / Chạy tiếp (mục 58, 93).
 - Trần dòng: `services/config` 1 197 / 1 200 (mục 12), `services/review` 597 / 600 (mục 9, 116). Việc sau chạm hai package này phải tách hoặc nâng trần trước.
 - Mục 91: body PR có ghi nhãn `approval.scope_drift` (trái AC-14-25). Đề xuất bỏ khỏi body.
 - Mục 97: bật shadow giữa chừng có hiệu lực ngay, trái chữ 02 §12. Đề xuất giữ và ghi ngoại lệ vào 02 §12.
@@ -150,6 +150,10 @@ Gom theo chủ đề. Số mục là số trong file theo dõi (mục 4). Mỗi 
    - Ba số liệu tab Repo lớn (mục 46).
    - Profile / model Jev vào snapshot session (mục 55), cần trước khi chạy Jev thật.
 4. Phần còn lại của T-06-27 (danh sách plugin / skill vào transcript) cần kiểu contracts mới.
+5. Ghi chú cho spec 02 từ ghi chú Duet ngày 17/12, kiểm lại ngày 24/12 (sửa spec bằng PR vào `main`, Owner duyệt):
+   - 02 §3.1 ví dụ YAML ghi `budget: { tokens: 2_000_000, … }`: YAML 1.2 không nhận dấu `_` trong số nên đọc thành chuỗi; nên ghi `2000000`.
+   - 02 §10.1 chưa liệt kê trạng thái approval (`APPROVAL_STATES` ở `contracts/src/human.ts`: `pending`, `decided`, `expired`, `cancelled`).
+   - Đã có trên git, bỏ khỏi danh sách: `project.config`, `guard.test` trong 02 §11; gộp guard kiểm trùng tên (T-12-17, `service-config`).
 
 ### 5.2 Còn chặn gộp int → `main`
 

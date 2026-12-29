@@ -1,10 +1,11 @@
-// API memory dự án Phase 2 (F15 §6, 02 §11): query `memory.list / get / usage / tryRetrieve / metrics / lint`, command
+// API memory dự án Phase 2 (F15 §6, 02 §11): query `memory.list / get / usage / tryRetrieve / metrics / lint / config`, command
 // `memory.eval.run`; ghi đè cấu hình memory của project (F12 R3b, F15 R14) và hàm gộp cấu hình. Đề xuất, commit memory,
 // memory cá nhân sửa trực tiếp, dataset từ step run là Phase 3 (command riêng khi tới).
 import { z } from 'zod';
 import { CursorSchema, IdSchema, TimestampSchema, limitSchema, pageSchema } from '../common.ts';
 import {
   DEFAULT_MEMORY_CONFIG,
+  MemoryConfigFileSchema,
   MemoryEntryTypeSchema,
   MemoryKindSchema,
   MemoryLevelSchema,
@@ -22,6 +23,7 @@ import {
 } from '../memory.ts';
 import { MemoryEvalMetricsSchema } from '../memory-pipeline.ts';
 import { endpoint } from './endpoint.ts';
+import { CommitShaSchema } from './trust.ts';
 
 // ───────────────────────── Ghi đè của project (F12 R3b) ─────────────────────────
 
@@ -61,6 +63,32 @@ export function resolveMemoryConfig(
 // ───────────────────────── Query ─────────────────────────
 
 const count = z.number().int().nonnegative();
+
+/** File lõi M0 (F15 R1) ở gốc repo; tab Memory cảnh báo khi lớn hơn `MEMORY_CORE_WARN_BYTES` (F12 R3b). */
+export const MEMORY_CORE_FILES = ['CLAUDE.md', 'AGENTS.md'] as const;
+export const MEMORY_CORE_WARN_BYTES = 8 * 1024;
+
+/**
+ * `memory.config({projectId})` (tab Memory, F12 R3b; T-12-33): cấu hình memory ở commit cấu hình hiện tại của project.
+ * `effective` = `resolveMemoryConfig(file.values, project)`; ràng buộc nhóm (`restrict.memoryProposals: deny` → không chạy
+ * consolidator, F15 R36) chưa áp, đọc ở `project.config.teamConstraints`. Holdout chỉ lưu, Phase 2 chưa chạy (R52).
+ */
+export const MemoryConfigOutputSchema = z.strictObject({
+  configSha: CommitShaSchema,
+  effective: z.strictObject({
+    enabled: z.boolean(),
+    ...memoryConfigShape,
+    types: z.array(MemoryEntryTypeSchema.exclude(['moc'])),
+    sources: z.strictObject({ episodes: z.boolean() }),
+  }),
+  /** `.aidev/memory.yaml`: `values` null khi không có file hoặc file bị bỏ qua; `issue` = lý do ngắn (sai, major lạ, quá lớn…). */
+  file: z.strictObject({ present: z.boolean(), values: MemoryConfigFileSchema.nullable(), issue: z.string().max(200).nullable() }),
+  /** Ghi đè đang lưu trên máy (`ProjectSettingsV2.memory`). */
+  project: ProjectMemorySettingsSchema,
+  /** File lõi có ở commit cấu hình; `bytes` null = không phải file thường (symlink, thư mục…) hay không đọc được. Không trả nội dung. */
+  coreFiles: z.array(z.strictObject({ path: z.enum(MEMORY_CORE_FILES), bytes: count.nullable() })).max(MEMORY_CORE_FILES.length),
+});
+export type MemoryConfigOutput = z.infer<typeof MemoryConfigOutputSchema>;
 const ratio = z.number().min(0).max(1);
 /** Khoảng thời gian của số liệu trên máy này (R44, R49, R51). */
 export const MemoryRangeSchema = z.enum(['7d', '30d', '90d']);
@@ -239,6 +267,7 @@ export const memoryQueries = {
   'memory.tryRetrieve': endpoint(MemoryTryRetrieveInputSchema, MemoryTryRetrieveOutputSchema),
   'memory.metrics': endpoint(MemoryRangeInputSchema, MemoryMetricsOutputSchema),
   'memory.lint': endpoint(z.strictObject({ projectId: IdSchema }), MemoryLintOutputSchema),
+  'memory.config': endpoint(z.strictObject({ projectId: IdSchema }), MemoryConfigOutputSchema),
 } as const;
 
 export const memoryCommands = {

@@ -1,8 +1,12 @@
 // Event của từng topic push (02 §11, 01 §4). Mọi event là dữ liệu ĐÃ commit (INV-03); engine gộp ≤ 10 lần/s (NFR-03).
+// Ngoại lệ duy nhất: chữ dở `text_partial` / `text_partial_end` của `session:<id>` — chỉ để hiển thị, không ghi ở đâu
+// (engine chỉ giữ trong bộ nhớ phần đã đẩy của khối đang viết, trả kèm `session.transcript`: `session-live.ts`).
 import { z } from 'zod';
 import { IdSchema, TimestampSchema } from '../common.ts';
+import { PARTIAL_TEXT_END_REASONS, PARTIAL_TEXT_LIMITS } from '../partial-text.ts';
 import { type AuditJobEvent, AuditJobEventSchema } from './audit.ts';
 import { ProviderIdSchema } from './endpoint.ts';
+import { PartialTextHeadSchema, PartialTextSeqSchema } from './session-live.ts';
 import { DomainEventViewSchema, SessionDetailSchema, SessionNodeSchema, TranscriptEntrySchema } from './session-views.ts';
 import type { Topic } from './envelope.ts';
 
@@ -22,6 +26,19 @@ export const SessionTopicEventSchema = z.discriminatedUnion('type', [
   z.strictObject({ type: z.literal('session'), session: SessionDetailSchema }),
   z.strictObject({ type: z.literal('transcript'), entries: z.array(TranscriptEntrySchema).min(1).max(1000) }),
   z.strictObject({ type: z.literal('event'), event: DomainEventViewSchema }),
+  /**
+   * Chữ dở của khối chữ đang viết (02 §11, F03 R4c): bản vá `{from, text}` (`applyPartialTextPatch`) của phần đã che
+   * và đã ổn định. Không ghi transcript / `events` / DB. `block` tăng dần trong lượt; `seq` đánh số bản vá trong khối
+   * (1, 2, 3…) để client mở lại session ghép tiếp bản hiện tại (`session.transcript` → `live.partial`, F03 R4d).
+   */
+  PartialTextHeadSchema.extend({
+    type: z.literal('text_partial'),
+    seq: PartialTextSeqSchema,
+    from: count.max(PARTIAL_TEXT_LIMITS.maxChars),
+    text: z.string().max(PARTIAL_TEXT_LIMITS.maxChars),
+  }),
+  /** Đóng chữ dở của một khối (`PARTIAL_TEXT_END_REASONS`); engine đẩy trước mục transcript thay thế nó. */
+  PartialTextHeadSchema.extend({ type: z.literal('text_partial_end'), reason: z.enum(PARTIAL_TEXT_END_REASONS) }),
 ]);
 
 /** `slots`: thanh trạng thái Slot + lý do chờ (F16 R7, AC-01-11). */

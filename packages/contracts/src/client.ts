@@ -5,6 +5,7 @@ import {
 } from './api/envelope.ts';
 import { type ApiInput, type ApiName, type ApiOutput, apiEndpoint, apiKind, type EngineApi } from './api/index.ts';
 import { type TopicEvent, topicEventSchema } from './api/topics.ts';
+import { ENGINE_UNAVAILABLE } from './engine-connection.ts';
 
 /** Kênh hai chiều tới engine. Message là object thuần (structured clone / JSON). */
 export interface EngineTransport {
@@ -19,7 +20,7 @@ export interface EngineClientOptions {
 }
 
 export interface EngineClient extends EngineApi {
-  /** Huỷ nghe transport và từ chối mọi call đang chờ. */
+  /** Huỷ nghe transport và từ chối mọi call đang chờ (`internal`, `reason: engine_unavailable`, 02 §11). */
   dispose(): void;
 }
 
@@ -86,7 +87,7 @@ class EngineClientImpl implements EngineClient {
   dispose(): void {
     this.off();
     this.listeners.clear();
-    for (const p of this.pending.values()) p.reject(failure('internal', 'Kết nối engine đã đóng'));
+    for (const p of this.pending.values()) p.reject(failure('internal', 'Kết nối engine đã đóng', { reason: ENGINE_UNAVAILABLE }));
     this.pending.clear();
   }
 

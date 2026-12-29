@@ -1,8 +1,8 @@
 // `providers.status` (F12 R5, R8; F16 R7) và `isolation.status` (F12 R10). Không tốn token: chỉ `authStatus()` và
 // `listModels()` (có cache). Không bao giờ trả giá trị khoá (AC-12-06): chuỗi tự do của provider qua `redactSecrets`
 // và bỏ mọi giá trị của biến env khai trong `manifest.auth.envKeys`.
-import { BUILTIN_SENSITIVE_PATTERNS, DEFAULT_POLICY, REDACTED, redactSecrets, type ApiOutput, type AuthStatus, type ProviderStatus } from '@aidev/contracts';
-import type { KernelServices, ProviderRegistry } from '@aidev/kernel';
+import { ApiFailure, apiError, BUILTIN_SENSITIVE_PATTERNS, DEFAULT_POLICY, REDACTED, redactSecrets, type ApiOutput, type AuthStatus, type ProviderStatus, type TreeKillMethod } from '@aidev/contracts';
+import { providerTurns, type KernelServices, type ProviderRegistry } from '@aidev/kernel';
 import { createSettingsStore, providerMaxConcurrent } from '@aidev/service-settings';
 
 /**
@@ -10,6 +10,12 @@ import { createSettingsStore, providerMaxConcurrent } from '@aidev/service-setti
  * đọc qua kiểu mở rộng này; vắng = engine chưa nối registry.
  */
 export type AgentServices = KernelServices & { providers?: ProviderRegistry };
+
+/** Registry của engine; vắng → `unsupported` reason `not_configured` (engine chưa nối provider). */
+export function requireProviders(services: AgentServices): ProviderRegistry {
+  if (!services.providers) throw new ApiFailure(apiError('unsupported', 'Engine chưa nối provider registry', { reason: 'not_configured' }));
+  return services.providers;
+}
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const RATE_SQL = `SELECT ts, payload_json AS payloadJson FROM events
@@ -39,7 +45,7 @@ async function safeAuth(registry: ProviderRegistry, id: string, envKeys: readonl
   }
 }
 
-/** Lượt agent đang chạy của provider = `agent_turns` chưa kết thúc. Lượt chờ (scheduler, luồng A) chưa có nguồn → 0. */
+/** Lượt agent đang chạy của provider = `agent_turns` chưa kết thúc; lượt đang chờ đọc từ hàng lượt của engine (02 §5). */
 function runningTurns(services: Pick<KernelServices, 'db'>, provider: string): number {
   return services.db.prepare('SELECT COUNT(*) AS n FROM agent_turns WHERE provider = ? AND ended_at IS NULL').get<{ n: number }>(provider)?.n ?? 0;
 }
@@ -80,7 +86,7 @@ export async function providersStatus(services: AgentServices): Promise<ApiOutpu
       auth: await safeAuth(registry, manifest.id, envKeys),
       models,
       modelsError,
-      turns: { running: runningTurns(services, manifest.id), waiting: 0, maxConcurrent: providerMaxConcurrent(settings, manifest.id) },
+      turns: { running: runningTurns(services, manifest.id), waiting: providerTurns(services, manifest.id).waiting, maxConcurrent: providerMaxConcurrent(settings, manifest.id) },
       rateLimitedUntil: rl.until,
       rateLimited24h: rl.count,
     });
@@ -88,7 +94,13 @@ export async function providersStatus(services: AgentServices): Promise<ApiOutpu
   return { items };
 }
 
-/** v1 chỉ có Mức A (F12 R10, README §9); danh sách nhạy cảm built-in chỉ xem (F12 R15). */
-export function isolationStatus(): ApiOutput<'isolation.status'> {
-  return { level: 'A', supported: ['A'], sensitive: [...BUILTIN_SENSITIVE_PATTERNS], protectedPaths: [...DEFAULT_POLICY.protected_paths] };
+/**
+ * v1 chỉ có Mức A (F12 R10, README §9); danh sách nhạy cảm built-in chỉ xem (F12 R15). `treeKill`: cách engine đang dừng cây tiến
+ * trình (ADR-006, T-08-21), vắng khi engine-host không biết.
+ */
+export function isolationStatus(treeKill?: TreeKillMethod): ApiOutput<'isolation.status'> {
+  return {
+    level: 'A', supported: ['A'], sensitive: [...BUILTIN_SENSITIVE_PATTERNS], protectedPaths: [...DEFAULT_POLICY.protected_paths],
+    ...(treeKill ? { treeKill } : {}),
+  };
 }

@@ -12,7 +12,7 @@ import { installDomStubs } from './shell/helpers.tsx';
 // Dựng cả App (khung + engine giả) nặng hơn render một màn: `findBy*` chờ tới 3 s thay vì 1 s khi máy tải nặng.
 configure({ asyncUtilTimeout: 3000 });
 
-type UiSeed = Partial<Pick<AppSettings['ui'], 'lastScreen' | 'selectedProjectId' | 'projects' | 'settings'>>;
+type UiSeed = Partial<Pick<AppSettings['ui'], 'lastScreen' | 'selectedProjectId' | 'projects' | 'settings' | 'workflows'>>;
 
 /** Cài đặt giả với `ui.*` gieo sẵn (màn mở lúc khởi động, project / tab, danh mục Settings). */
 export function seededSettings(ui: UiSeed, language: 'vi' | 'ja' = 'vi') {
@@ -27,7 +27,8 @@ export async function renderInShell(handlers: FakeHandlers, lng: 'vi' | 'ja' = '
   await Promise.all([import('../src/screens/projects/index.tsx'), import('../src/screens/settings/index.tsx'), import('../src/screens/sessions/index.tsx')]);
   const engine = createFakeEngine({ handlers });
   const i18n = createI18n(lng);
-  render(<App engine={engine} i18n={i18n} queryClient={createQueryClient()} windowMode={{ kind: 'main' }} />);
+  const queryClient = createQueryClient();
+  render(<App engine={engine} i18n={i18n} queryClient={queryClient} windowMode={{ kind: 'main' }} />);
   await screen.findByRole('navigation');
-  return { engine, i18n };
+  return { engine, i18n, queryClient };
 }

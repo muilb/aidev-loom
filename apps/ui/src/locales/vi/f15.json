@@ -1,0 +1,79 @@
+{
+  "filter": {
+    "label": "Lọc mục memory",
+    "type": "Loại",
+    "status": "Trạng thái",
+    "needsVerify": "Cần xác minh",
+    "verifyYes": "Chỉ mục cần xác minh",
+    "verifyNo": "Không cần xác minh",
+    "tag": "Tag",
+    "tagHint": "vd. auth",
+    "path": "Đường dẫn",
+    "pathHint": "file hoặc glob, vd. src/auth/**",
+    "any": "Tất cả",
+    "reset": "Xoá bộ lọc",
+    "tooLong": "Tối đa {{max}} ký tự."
+  },
+  "status": {
+    "active": "Đang dùng",
+    "deprecated": "Đã bỏ",
+    "superseded": "Đã thay thế"
+  },
+  "scope": {
+    "team": "Nhóm",
+    "personal": "Cá nhân",
+    "wiki": "Wiki",
+    "local": "Episode (máy này)"
+  },
+  "row": {
+    "needsVerify": "Cần xác minh",
+    "verifyReason": "Lý do:",
+    "usage": "30 ngày: chèn {{injected}} · đọc {{read}}"
+  },
+  "list": {
+    "label": "Mục memory",
+    "empty": "Không có mục nào khớp bộ lọc.",
+    "loadFailed": "Không tải được danh sách mục ({{code}}).",
+    "retry": "Thử lại",
+    "loadMore": "Tải thêm"
+  },
+  "main": {
+    "pick": "Chọn một mục ở danh sách bên trái để xem chi tiết.",
+    "noProject": "Chọn project để xem memory."
+  },
+  "detail": {
+    "body": "Nội dung",
+    "paths": "Áp dụng cho",
+    "tags": "Tag",
+    "links": "Liên kết",
+    "backlinks": "Được liên kết từ",
+    "sources": "Nguồn",
+    "file": "File",
+    "usage": "Dùng trên máy này",
+    "lastSession": "session gần nhất",
+    "loadFailed": "Không tải được mục này ({{code}})."
+  },
+  "lint": {
+    "title": "{{count}} lỗi trong kho memory",
+    "none": "Kho memory không có lỗi ({{units}} mục).",
+    "explain": "Mục sai định dạng không được đưa vào agent; session vẫn chạy. Sửa file rồi commit để mục được dùng lại.",
+    "warnings": "{{count}} cảnh báo khác (xem bằng aidev-cli memory lint).",
+    "truncated": "Còn lỗi khác chưa hiện (quá 500 dòng).",
+    "noStore": "Project chưa có kho memory (.aidev/memory) ở commit cấu hình.",
+    "noFile": "Kho memory",
+    "unit": "Mục",
+    "field": "Trường",
+    "loadFailed": "Không kiểm được kho memory ({{code}}).",
+    "code": {
+      "invalid_format": "Sai định dạng",
+      "unsupported_schema": "Schema không hỗ trợ",
+      "duplicate_id": "Trùng id",
+      "broken_link": "Liên kết gãy",
+      "supersedes_cycle": "supersedes thành vòng",
+      "orphan": "Mồ côi",
+      "paths_no_match": "paths không khớp file nào",
+      "moc_missing_entry": "MOC thiếu mục",
+      "duplicate_title": "Trùng tiêu đề"
+    }
+  }
+}

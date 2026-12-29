@@ -210,6 +210,34 @@ export const ProjectDeleteRemoteBranchesOutputSchema = z.strictObject({
   failed: z.array(z.strictObject({ branch: AidevBranchSchema, error: z.string().max(2000) })).max(CLEANUP_LIMITS.maxDeleteBranches),
 });
 
+// ───────────────────────── Dung lượng (F12 R3d, T-12-32) ─────────────────────────
+
+/**
+ * `project.diskUsage` (R3d): dung lượng worktree của các session thuộc project và thư mục cache dùng chung
+ * `<AIDEV_HOME>/cache/<projectId>/` (F08 R1b). Trả ngay, không chờ đo: engine đo nền (có trần số mục và thời gian, không
+ * theo symlink / junction) và giữ kết quả lần đo gần nhất; chưa có hoặc đã cũ thì bắt đầu đo và trả `measuring` kèm số cũ
+ * (nếu có), UI gọi lại sau. `refresh: true` đo lại ngay cả khi số còn mới (đang đo thì không đo thêm).
+ */
+export const ProjectDiskUsageInputSchema = z.strictObject({ projectId: IdSchema, refresh: z.boolean().optional() });
+export const DiskUsagePartSchema = z.strictObject({
+  bytes: count,
+  /** Số file đã cộng. */
+  files: count,
+  /** false = dừng ở trần đo hoặc có thư mục không đọc được: `bytes` là số tối thiểu. */
+  complete: z.boolean(),
+});
+export const DISK_USAGE_STATES = ['measuring', 'ready', 'failed'] as const;
+export const ProjectDiskUsageOutputSchema = z.strictObject({
+  /** `measuring` = đang đo nền; `ready` = có số của lần đo gần nhất; `failed` = lần đo gần nhất lỗi (số, nếu có, là của lần trước). */
+  state: z.enum(DISK_USAGE_STATES),
+  /** Lúc đo xong lần gần nhất có số; null = chưa có. */
+  measuredAt: TimestampSchema.nullable(),
+  /** Worktree còn trên đĩa của session thuộc project (`count` thư mục); null = chưa có số. */
+  worktrees: DiskUsagePartSchema.extend({ count }).nullable(),
+  /** Thư mục cache dùng chung của project (chưa có thư mục → 0); null = chưa có số. */
+  cache: DiskUsagePartSchema.nullable(),
+});
+
 export const projectCommands = {
   'project.register': endpoint(ProjectRegisterInputSchema, ProjectRegisterOutputSchema),
   'project.update': endpoint(ProjectUpdateInputSchema, ProjectOutputSchema),
@@ -237,4 +265,6 @@ export const projectQueries = {
   'project.remoteBranches': endpoint(ProjectRemoteBranchesInputSchema, ProjectRemoteBranchesOutputSchema),
   /** Cấu hình `.aidev/` đã hợp với bản nhóm (Q3 của plan F12): tab Ràng buộc nhóm, Bảo mật, Agent. */
   'project.config': endpoint(ProjectRefSchema, ProjectConfigOutputSchema),
+  /** F12 R3d: trả ngay số đã biết / `measuring`, đo nền có trần — tab Repo lớn gọi khi mở tab. */
+  'project.diskUsage': endpoint(ProjectDiskUsageInputSchema, ProjectDiskUsageOutputSchema),
 } as const;

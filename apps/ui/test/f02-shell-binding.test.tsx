@@ -45,7 +45,8 @@ describe('Hộp thoại Session mới trong khung (T-02-03)', () => {
   it('F12 R12b: lỗi audit_unavailable khi tạo → nút mở Settings › Bảo mật, hộp thoại đóng', async () => {
     const env = await setup({ auditDown: true });
     await env.user.type(within(env.dialog).getByRole('textbox', { name: /Yêu cầu/ }), 'xin chào{Enter}');
-    await env.user.click(await within(env.dialog).findByRole('button', { name: 'Mở Settings › Bảo mật' }));
+    // Tạo nền lỗi → hộp thoại mở lại kèm lỗi.
+    await env.user.click(await screen.findByRole('button', { name: 'Mở Settings › Bảo mật' }));
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     expect(await screen.findByRole('heading', { name: 'Bảo mật' })).toBeTruthy();
     expect(await screen.findByText('Mức A — Hậu kiểm: agent có quyền như tài khoản Windows của bạn')).toBeTruthy();

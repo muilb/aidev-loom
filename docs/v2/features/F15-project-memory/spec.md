@@ -1,5 +1,5 @@
 # F15 — Memory dự án
-Trạng thái: approved (Owner duyệt 2026-12-09; R3 phiên bản và trần của nguồn episode, R4 cột của memory cá nhân, Owner chốt 2026-12-22; R21 cảnh báo bỏ qua mục đã bỏ, `supersedes` là liên kết, lỗi chỉ làm fail khi PR chạm kho memory, AC-15-28, AC-15-29 theo 01 §6.5, Owner chốt 2026-12-23)   Phase: 2 (contract, lấy ra, đo), 3 (ghi vào, Jev, nguồn wiki, màn Memory đủ)   Liên quan: ADR-011, 02 §3.10, §4, §8, §10.1, §14, §15 (INV-20), F06, F07, F09, F10, F12, F13, F14
+Trạng thái: approved (Owner duyệt 2026-12-09; §5 dòng Memory theo step run thay vì theo lượt (review #254), Owner chốt 2026-12-18; R3 phiên bản và trần của nguồn episode, R4 cột của memory cá nhân, Owner chốt 2026-12-22; R21 cảnh báo bỏ qua mục đã bỏ, `supersedes` là liên kết, lỗi chỉ làm fail khi PR chạm kho memory, AC-15-28, AC-15-29 theo 01 §6.5, Owner chốt 2026-12-23; R55 danh sách mục ở sidebar, Owner chốt 2026-12-28 (issue #447), chờ Owner duyệt câu chữ khi merge PR; §6 thêm query `memory.config` (F12 R3b, T-12-33), Owner đồng ý mở PR contracts 2026-12-24, duyệt khi merge PR; R18, R55 nút "Lọc", dòng lỗi kho, Owner chốt 2026-12-28 (issue #447, #690), chờ Owner duyệt câu chữ khi merge PR)   Phase: 2 (contract, lấy ra, đo), 3 (ghi vào, Jev, nguồn wiki, màn Memory đủ)   Liên quan: ADR-011, 02 §3.10, §4, §8, §10.1, §14, §15 (INV-20), F06, F07, F09, F10, F12, F13, F14
 
 ## 1. Mục tiêu
 Cho agent dùng **tri thức tích luỹ của dự án** (quy ước, quyết định, bẫy đã gặp, cách làm theo module, nghiệp vụ, lịch sử các lần sửa trước) một cách **chính xác**, kể cả với dự án lớn:
@@ -127,7 +127,7 @@ refresh dùng chung, các request khác chờ promise đó… Xem [[auth-moc]].
   - **Thứ tự thẩm quyền** khi mâu thuẫn: code và test ở commit base > yêu cầu của session > tài liệu spec trong repo > memory nhóm > wiki > memory cá nhân. Prompt chèn (R26) nhắc agent theo thứ tự này.
   - Mâu thuẫn được **ghi lại**, không ghi đè im lặng: dòng `> ⚠️ Mâu thuẫn: … ([[id]] / nguồn)` trong thân, kèm đề xuất `update` / `supersede`.
   - Không chép **trạng thái hiện tại** (ticket đang mở, ai đang làm gì, số liệu thay đổi theo ngày) vào memory; chỉ ghi điều bền: vì sao, ảnh hưởng gì, liên quan tới đâu.
-- R18. Mục sai định dạng → **không** vào index, hiện lỗi ở màn Memory; session không fail vì memory sai.
+- R18. Mục sai định dạng → **không** vào index, hiện lỗi ở màn Memory; session không fail vì memory sai. Lỗi kho hiện thành một dòng có số lỗi và nút "Xem chi tiết".
 - R19. Ngôn ngữ tuỳ nhóm (VI / JA / EN). `tags`, `paths` và liên kết không phụ thuộc ngôn ngữ, là tín hiệu chính để tìm chéo ngôn ngữ ở v1.
 - R20. Kho xem được bằng Obsidian (wiki link `[[id]]`, frontmatter YAML). aidev không tạo hay đòi hỏi `.obsidian/`.
 - R21. **Lint tất định** (`aidev-cli memory lint`, chạy trong `aidev-cli verify` và màn Memory, không tốn token):
@@ -250,7 +250,7 @@ refresh dùng chung, các request khác chờ promise đó… Xem [[auth-moc]].
 - R54. Snapshot session (02 §3.10) ghi: phiên bản của từng nguồn (tree hash `.aidev/memory`, mốc episode, sha vault wiki), hash cấu hình memory, chiến lược `active` / `shadow` và phiên bản của chúng, `memoryHoldout`. Mỗi step run ghi danh sách unit đã chọn + lý do (R31) và hash khối. Resume dùng lại đúng khối đó (INV-04), không chọn lại.
 
 ### 4.10 Màn Memory
-- R55. Danh sách mục nhóm + cá nhân + wiki: lọc theo loại, tag, đường dẫn, trạng thái, "cần xác minh", "mâu thuẫn", "có thể bỏ", "mồ côi", ngôn ngữ; mỗi mục: số lần được chèn / được đọc 30 ngày, session gần nhất dùng nó, liên kết và backlink.
+- R55. Danh sách mục nhóm + cá nhân + wiki nằm ở sidebar, khung chính hiện mục đang chọn (F16 R2). Lọc theo loại, tag, đường dẫn, trạng thái, "cần xác minh", "mâu thuẫn", "có thể bỏ", "mồ côi", ngôn ngữ. Ô tag và nút "Lọc" trên một dòng; các bộ lọc còn lại nằm trong nút "Lọc", nút hiện số bộ lọc đang đặt. Mỗi mục: số lần được chèn / được đọc 30 ngày, session gần nhất dùng nó, liên kết và backlink.
 - R56. Tab **Đề xuất**: pending / đã ẩn / đã chấp nhận / đã bỏ; mở được session nguồn.
 - R57. **"Thử truy xuất"**: nhập yêu cầu + chọn file + mức → xem kết quả của **từng chiến lược** cạnh nhau (điểm từng tín hiệu, vùng, cấp, token ước lượng) và khối sẽ chèn. Không gọi Jev trừ khi bấm "Hỏi Jev" (có xác nhận, tốn token).
 - R58. Tab **Chất lượng & chi phí**: chỉ số R51, chi phí R49, kết quả lint (R21), chạy eval trên dataset (R50).
@@ -269,7 +269,7 @@ Phần memory trên thẻ duyệt (F09):
 │ 1 đề xuất đã ẩn (Jev: chỉ là chi tiết của task) [Xem]             │
 └───────────────────────────────────────────────────────────────────┘
 ```
-Tab Hội thoại (F03): mỗi lượt agent có dòng "Memory: 14 mục · ≈ 6,2k token (standard, score@1)" mở ra danh sách theo cấp + lý do; nếu chiến lược shadow chọn khác thì thêm "navigate@1: +3 / −2 mục".
+Tab Hội thoại (F03): mỗi step run agent có một dòng (gắn ở lượt đầu) "Memory: 14 mục · ≈ 6,2k token (standard, score@1)" mở ra danh sách theo cấp + lý do; nếu chiến lược shadow chọn khác thì thêm "navigate@1: +3 / −2 mục".
 
 Thử truy xuất:
 ```
@@ -290,7 +290,7 @@ Thử truy xuất:
   - `memory_eval_runs(id PK, project_id FK, strategies_json, dataset_hash, metrics_json, created_at)`.
   - `workflow_snapshots.memory_tree_hash` → `memory_versions_json`.
 - `kernel`: `MemoryUnit`, `MemorySource`, `MemoryIndex`, `RetrievalStrategy`, `Packer`, `Consolidator`, `MemoryEval`, registry chiến lược; `MemoryService.select(stepCtx)`, `MemoryService.consolidate(session)`; step type nhận kết quả qua `ctx.memory` (02 §4).
-- Query: `memory.list({projectId, filter, cursor})`, `memory.get({projectId, id})`, `memory.usage({projectId, entryId?, range})`, `memory.proposals({projectId?, sessionId?, state?, cursor})`, `memory.tryRetrieve({projectId, request, files, level?, strategies?})`, `memory.metrics({projectId, range})`, `memory.lint({projectId})`.
+- Query: `memory.list({projectId, filter, cursor})`, `memory.get({projectId, id})`, `memory.usage({projectId, entryId?, range})`, `memory.proposals({projectId?, sessionId?, state?, cursor})`, `memory.tryRetrieve({projectId, request, files, level?, strategies?})`, `memory.metrics({projectId, range})`, `memory.lint({projectId})`, `memory.config({projectId})` (cấu hình R14 đã gộp ở commit cấu hình: mặc định ← `.aidev/memory.yaml` ← ghi đè `settings.memory` của project trên máy; kèm cỡ file lõi M0 R1 cho cảnh báo > 8 KB, không trả nội dung; ràng buộc nhóm R36 đọc ở `project.config`; F12 R3b, T-12-33).
 - Command: `memory.proposal.decide({proposalId, decision: accept|edit|reject, action, targetId?, edited?})`, `memory.restoreHidden({proposalId})`, `memory.createPr({projectId, proposalIds})`, `memory.personal.save / remove`, `memory.dataset.add({stepRunId, expected, stale?})`, `memory.eval.run({projectId, strategies, levels?})`.
 - Event (F13): `memory_proposed {sessionId, count, hidden, consolidator}`, `memory_proposal_decided {proposalId, decision, action}`, `memory_committed {sha, entryIds}`, `memory_consolidate_skipped {sessionId, reason}`.
 - CLI: `aidev-cli memory lint`, `aidev-cli memory eval`.

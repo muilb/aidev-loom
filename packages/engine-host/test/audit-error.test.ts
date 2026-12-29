@@ -59,7 +59,7 @@ describe('engine-host — audit_unavailable qua API', () => {
     const { engine } = boot(RING);
     const write = () =>
       engine.dispatch({ apiVersion: 1, id: 'w', kind: 'command', name: 'session.create', input: { workflowId: 'chat', request: 'x' } });
-    engine.services.events.transact((emit) => emit({ type: 'settings_changed', actor: 'user', payload: {} }));
+    engine.services.events.transact((emit) => emit({ type: 'settings_changed', actor: 'user', payload: { keys: ['general.theme'] } }));
     expect(engine.setKeyring({ activeKeyId: 'k1', keys: [{ id: 'k1', keyHex: null }] })).toBe('active_key_lost');
     expect(await write()).toMatchObject({ ok: false, error: { code: 'audit_unavailable', reason: 'active_key_lost' } });
     // emit trong transaction cũng trả đúng mã (không chỉ khi handler kiểm sớm)

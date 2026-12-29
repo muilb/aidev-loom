@@ -46,7 +46,7 @@ describe('engine-host nối dây đợt 2 (T-04-07)', () => {
     const errors: unknown[] = [];
     const dir = workflowDir({ 'b.yaml': 'id: b\n', 'a lỗi.yml': 'id: [\n', 'ghi chú.md': '# không phải workflow' });
     const files = yamlWorkflowSource(dir, (e) => errors.push(e)).builtIns();
-    expect(files).toEqual([{ file: 'b.yaml', data: { id: 'b' } }]);
+    expect(files).toEqual([{ file: 'b.yaml', data: { id: 'b' }, bytes: 6 }]);
     expect(String(errors[0])).toContain('a lỗi.yml');
     expect(yamlWorkflowSource(path.join(dir, 'không có'), (e) => errors.push(e)).builtIns()).toEqual([]);
     expect(errors).toHaveLength(2);
@@ -59,12 +59,12 @@ describe('engine-host nối dây đợt 2 (T-04-07)', () => {
     expect((list.output as unknown as { items: { id: string }[] }).items.map((w) => w.id)).toContain('chat');
     const got = await call('query', 'workflow.get', { id: 'chat' });
     expect(got).toMatchObject({ ok: true, output: { source: 'built-in', workflow: { id: 'chat' } } });
-    expect(runtimeOf(engine.services)?.workflows.get('chat', null)).toMatchObject({ source: 'built-in', workflow: { id: 'chat' } });
-    expect(runtimeOf(engine.services)?.workflows.get('không-có', null)).toBeUndefined();
+    expect(await runtimeOf(engine.services)?.workflows.get('chat', { projectId: null })).toMatchObject({ source: 'built-in', workflow: { id: 'chat' }, hash: (got.output as unknown as { hash: string }).hash });
+    expect(await runtimeOf(engine.services)?.workflows.get('không-có', { projectId: null })).toBeUndefined();
     expect(errors).toEqual([]);
     const bare = boot({ workflowsDir: null });
     await expect(bare.call('query', 'workflow.list', {})).resolves.toMatchObject({ ok: false, error: { code: 'unsupported', reason: 'not_configured' } });
-    expect(runtimeOf(bare.engine.services)?.workflows.get('chat', null)).toBeUndefined();
+    expect(await runtimeOf(bare.engine.services)?.workflows.get('chat', { projectId: null })).toBeUndefined();
   });
 
   it('F02 R3: file sai schema bị bỏ qua, báo onError, file khác vẫn nạp', async () => {
@@ -111,6 +111,20 @@ describe('engine-host nối dây đợt 2 (T-04-07)', () => {
       const s = await call('query', 'session.get', { sessionId });
       expect(s).toMatchObject({ ok: true, output: { state: 'waiting', waitingFor: 'input' } });
     }, { timeout: 10_000, interval: 50 });
+    expect(errors).toEqual([]);
+  });
+
+  it('T-09-15: session.findings của service-review được đăng ký: session thật → trang rỗng, session lạ → not_found', async () => {
+    const { call, errors } = boot();
+    await call('command', 'settings.update', FAKE_CHAIN);
+    const created = await call('command', 'session.create', { workflowId: 'chat', request: 'xin chào' });
+    const sessionId = (created.output as unknown as { session: { id: string } }).session.id;
+    await expect(call('query', 'session.findings', { sessionId, states: ['open', 'reopened'] }))
+      .resolves.toMatchObject({ ok: true, output: { items: [], nextCursor: null } });
+    await expect(call('query', 'session.findings', { sessionId: '01ARZ3NDEKTSV4RRFFQ69G5FAV' }))
+      .resolves.toMatchObject({ ok: false, error: { code: 'not_found' } });
+    await expect(call('query', 'session.findings', { sessionId, states: ['open', 'open'] }))
+      .resolves.toMatchObject({ ok: false, error: { code: 'invalid_input' } });
     expect(errors).toEqual([]);
   });
 

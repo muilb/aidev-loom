@@ -1,6 +1,6 @@
 # 01 — Kiến trúc hệ thống aidev v2
 
-> Trạng thái: **APPROVED** — Owner duyệt ngày 2026-12-09 (trong chat review); sửa §2, §5.1, §6.3 theo spike Phase 0 (ADR-002, 004, 006, 007) Owner duyệt cùng ngày; đợt 2 sửa §3.3, §6.4, §8, §8.1 (B10, B11, B13, F1, H1, H2; ADR-001, 005, 009) Owner duyệt cùng ngày; §3 thêm `adapters/store` theo kế hoạch Phase 1, Owner duyệt cùng ngày. §3, §5.1 và kiểm CI memory theo F15 mới (ADR-011) Owner duyệt cùng ngày khi duyệt F15; §4 thêm bridge desktop `window.aidev.audit` Owner duyệt 2026-12-10; §3.2 trần `kernel` Phase 1 theo ADR-012, §3.3 `auth.loginHintKey` + `loginCommand`, §4 một bộ tên trạng thái khoá audit, §11 lệnh `diagnostics.export` Owner duyệt cùng ngày. §5.1 thêm `logs/main-YYYYMMDD.log` (gói chẩn đoán gồm cả log này, B2 chạy thử Phase 1) Owner duyệt 2026-12-14 khi merge PR sửa B2. §3, §3.1, §3.2, §3.3 (nơi khai báo vai trò gốc) theo ADR-013 (tách `kernel` thành lõi + package dịch vụ, ngân sách LOC theo từng package) Owner duyệt ADR 2026-12-15; sửa đổi có hiệu lực khi Owner merge PR #146 cùng PR tách `kernel`. §3, §3.1, §3.2, §3.4 (sơ đồ Decider) theo ADR-014 (trần lõi 6 000 cố định, thêm 4 package dịch vụ `decisions`, `audit`, `review`, `config` và trần mới của package dịch vụ) Owner duyệt ADR 2026-12-15; sửa đổi có hiệu lực khi Owner merge PR #152. §3.2 theo ADR-015 (trần lõi 7 000, bundle renderer 1,5 MiB) Owner duyệt 2026-12-21 trong chat Claude Code; bảng cuối (dòng headless: CLI không duyệt / tin cậy) theo Q5-F06-5 sửa cùng ngày. §3.2 trần lõi 9 000 theo ADR-017, Owner chọn 2026-12-24, duyệt khi merge PR. §3, §3.1, §3.2 package `memory-retrieval` theo ADR-018, Owner đồng ý hướng 2026-12-24, duyệt khi merge PR. §6.1, §6.3 thêm tin cậy workflow theo nội dung (INV-21, F05 plan §11), Owner chốt hướng 2026-12-22, duyệt khi merge PR của T-05-09. §6.5 `verify` so với điểm tách nhánh, lỗi lint memory có sẵn chỉ cảnh báo khi PR không chạm kho memory, Owner chốt 2026-12-23 (T-15-21), duyệt khi merge PR. Mọi lựa chọn công nghệ đánh dấu *(spike Sx)* chỉ được chốt sau khi spike tương ứng có kết luận và ADR.
+> Trạng thái: **APPROVED** — Owner duyệt ngày 2026-12-09 (trong chat review); sửa §2, §5.1, §6.3 theo spike Phase 0 (ADR-002, 004, 006, 007) Owner duyệt cùng ngày; đợt 2 sửa §3.3, §6.4, §8, §8.1 (B10, B11, B13, F1, H1, H2; ADR-001, 005, 009) Owner duyệt cùng ngày; §3 thêm `adapters/store` theo kế hoạch Phase 1, Owner duyệt cùng ngày. §3, §5.1 và kiểm CI memory theo F15 mới (ADR-011) Owner duyệt cùng ngày khi duyệt F15; §4 thêm bridge desktop `window.aidev.audit` Owner duyệt 2026-12-10; §3.2 trần `kernel` Phase 1 theo ADR-012, §3.3 `auth.loginHintKey` + `loginCommand`, §4 một bộ tên trạng thái khoá audit, §11 lệnh `diagnostics.export` Owner duyệt cùng ngày. §5.1 thêm `logs/main-YYYYMMDD.log` (gói chẩn đoán gồm cả log này, B2 chạy thử Phase 1) Owner duyệt 2026-12-14 khi merge PR sửa B2. §3, §3.1, §3.2, §3.3 (nơi khai báo vai trò gốc) theo ADR-013 (tách `kernel` thành lõi + package dịch vụ, ngân sách LOC theo từng package) Owner duyệt ADR 2026-12-15; sửa đổi có hiệu lực khi Owner merge PR #146 cùng PR tách `kernel`. §3, §3.1, §3.2, §3.4 (sơ đồ Decider) theo ADR-014 (trần lõi 6 000 cố định, thêm 4 package dịch vụ `decisions`, `audit`, `review`, `config` và trần mới của package dịch vụ) Owner duyệt ADR 2026-12-15; sửa đổi có hiệu lực khi Owner merge PR #152. §3.2 theo ADR-015 (trần lõi 7 000, bundle renderer 1,5 MiB) Owner duyệt 2026-12-21 trong chat Claude Code; bảng cuối (dòng headless: CLI không duyệt / tin cậy) theo Q5-F06-5 sửa cùng ngày. §3.2 trần lõi 9 000 theo ADR-017, Owner chọn 2026-12-24, duyệt khi merge PR. §3, §3.1, §3.2 package `memory-retrieval` theo ADR-018, Owner đồng ý hướng 2026-12-24, duyệt khi merge PR. §6.1, §6.3 thêm tin cậy workflow theo nội dung (INV-21, F05 plan §11), Owner chốt hướng 2026-12-22, duyệt khi merge PR của T-05-09. §6.5 `verify` so với điểm tách nhánh, lỗi lint memory có sẵn chỉ cảnh báo khi PR không chạm kho memory, Owner chốt 2026-12-23 (T-15-21), duyệt khi merge PR. §2, §4 main tự mở lại engine khi engine thoát giữa chừng và báo mọi cửa sổ qua bridge `window.aidev.engine` (T-04-35, F16 R29), Owner chốt 2026-12-27, duyệt khi merge PR. §1, §2, §3, §3.1, §3.2, §5.1, §6.1, §6.5 theo ADR-019 và F17 (bảng việc nhóm), Owner chọn hướng 2026-12-27, chờ Owner duyệt câu chữ khi merge PR. Mọi lựa chọn công nghệ đánh dấu *(spike Sx)* chỉ được chốt sau khi spike tương ứng có kết luận và ADR.
 
 ## 1. Bối cảnh (C4 mức 1)
 
@@ -15,9 +15,9 @@
                           SDK/CLI)     bằng gh)    chỉ engine gọi, bật theo project)
 ```
 
-- Một người dùng, một máy **Windows 10/11 x64**. Không có server trung tâm. Yêu cầu có sẵn: Git for Windows (git, Git Bash).
+- Một người dùng, một máy **Windows 10/11 x64**. Không có server trung tâm. Nhóm muốn có bảng việc chung thì tự chạy thêm một **trạm tin** (F17, ADR-019); không có trạm app vẫn đủ tính năng. Yêu cầu có sẵn: Git for Windows (git, Git Bash).
 - Xác thực model dùng phiên đăng nhập sẵn có của Claude Code / Codex CLI hoặc API key trong biến môi trường. App không tự làm OAuth, không lưu token.
-- **Jev** (TypeSafe) là model *quyết định*: engine gọi HTTP trực tiếp (không qua process agent), khoá `TYPESAFE_API_KEY` từ env. Đây là đường duy nhất dữ liệu project rời máy ngoài Model API của agent → mặc định tắt, bật theo project (F14 R9, INV-17).
+- **Jev** (TypeSafe) là model *quyết định*: engine gọi HTTP trực tiếp (không qua process agent), khoá `TYPESAFE_API_KEY` từ env. Ngoài Model API của agent và git / PR, chỉ có hai đường dữ liệu project rời máy, đều mặc định tắt: Jev, bật theo project (F14 R9, INV-17), và trạm tin, chỉ gửi các trường của thẻ việc, khi người dùng nối trạm và ghép project (F17 §6, INV-23).
 
 ## 2. Process (C4 mức 2)
 
@@ -44,13 +44,18 @@
 |---|---|---|
 | **Renderer** | Hiển thị, nhận thao tác. Gọi engine qua API đã khai báo trong `contracts` | Không có Node, không truy cập file, không chứa logic nghiệp vụ |
 | **Main** | Tạo cửa sổ, menu, tray, thông báo OS; giải mã khoá HMAC (safeStorage, API async) và chuyển cho engine lúc khởi động (ADR-007); chuyển tiếp IPC giữa renderer và engine | Không chạy workflow, không gọi SDK |
-| **Engine** | Toàn bộ nghiệp vụ: kernel, scheduler, step type, adapter agent/git/check, store; gọi HTTPS ra Decision API (Jev) khi project bật | Không biết gì về UI; không **mở** cổng mạng (chỉ gọi ra) |
+| **Engine** | Toàn bộ nghiệp vụ: kernel, scheduler, step type, adapter agent/git/check, store; gọi HTTPS ra Decision API (Jev) khi project bật, ra trạm tin khi đã nối (F17) | Không biết gì về UI; không **mở** cổng mạng (chỉ gọi ra) |
 | **Agent process** | Claude Code CLI (do Agent SDK spawn), Codex CLI | Không có kênh nào tới engine ngoài stdio của SDK |
 | **Check / git process** | Chạy script kiểm tra, git, gh | — |
 
 **Vì sao engine là process riêng**
 1. UI không bị đơ khi engine làm việc nặng (SQLite đồng bộ, git, parse transcript).
-2. Engine crash không làm sập cửa sổ; main khởi động lại engine, engine chạy `recover()`.
+2. Engine crash không làm sập cửa sổ; main khởi động lại engine, engine chạy `recover()` (F16 R29):
+   - engine thoát hoặc báo `fatal` mà main không yêu cầu dừng → main báo mọi cửa sổ (`window.aidev.engine`, §4), chờ 1 s / 3 s / 10 s rồi mở engine mới; tối đa 3 lần liên tiếp, tính cả `fatal` lúc khởi động. Engine chạy đủ 60 s sau khi sẵn sàng thì bộ đếm về 0;
+   - hết lượt → main thôi mở lại, chờ người bấm "Thử lại" (đặt lại bộ đếm);
+   - trước khi mở engine mới, main dừng hẳn tiến trình engine cũ và chờ nó thoát (quá hạn thì buộc dừng; vẫn không thoát thì không mở engine mới, chờ "Thử lại" như khi hết lượt): không bao giờ có hai engine cùng chạy; thoát app cũng chờ tiến trình engine thoát;
+   - engine mới nhận keyring audit hiện tại (sau `rotateKey` là keyring mới) như lúc khởi động; main đăng ký lại các topic renderer đang nghe **trước khi** báo sẵn sàng (02 §11 "Mất kết nối engine");
+   - app đang thoát (F16 R18) → không mở lại.
 3. Cùng một engine chạy headless được (`aidev-cli`) cho test và CI — không cần Electron.
 
 **Vì sao không mở cổng TCP** (bài học PoC, xem README §2): mọi process trên máy — kể cả agent — đều gọi được một API localhost. IPC của Electron chỉ renderer của chính app mới gọi được. Đây là cơ chế chính của INV-10 (02 §15).
@@ -74,6 +79,7 @@ packages/
     audit/            (Phase 2, F13) xác minh chuỗi, xuất JSONL đã che secret, giữ và dọn dữ liệu (ADR-014)
     review/           (Phase 2, F09, F06) approval theo loại, hết hạn, vòng đời finding 02 §10.3 (ADR-014)
     config/           (Phase 2, F08, F10, F12) đọc `.aidev/` ở commit cấu hình, ràng buộc nhóm, tin cậy lệnh INV-21, plugin snapshot; đọc git qua port (ADR-014)
+    board/            (Phase 3, F17) nối trạm tin, bản sao bảng việc để xem, hàng chờ gửi, tự lấy thẻ đã nhận (ADR-019)
   steps/            step type built-in: agent, review, check, approval, input, git-commit, git-pr, fanout, decide
   providers/
     provider-claude/  Claude Agent SDK  (package DUY NHẤT import @anthropic-ai/claude-agent-sdk)
@@ -93,6 +99,7 @@ apps/
   desktop/          Electron main + preload
   ui/               React renderer
   cli/              aidev-cli (headless: chạy workflow, export audit, `verify` cho CI của nhóm — §6.5) — dùng cho CI và test
+  station/          (Phase 3, F17) trạm tin nhóm tự chạy trên Windows hoặc Linux: giữ bảng việc, không chạy AI (ADR-019); không nằm trong bản cài của app
 workflows/          workflow built-in (YAML) + prompt mẫu
 ```
 
@@ -109,9 +116,10 @@ contracts  ◀── kernel (lõi) ◀── services/* ◀── engine-host �
 - `contracts` không phụ thuộc gì (ngoài zod).
 - `kernel` không import adapter / provider cụ thể; chỉ biết interface (`AgentProvider`, `DecisionProvider`, `Workspace`, `ProcessRunner`, `IsolationProvider`, `MemorySource`, `MemoryIndex`, `RetrievalStrategy`, `Consolidator`) khai báo trong `contracts`/`kernel`. Interface memory khai báo ở đây; bản cài đặt nằm ở `services/memory` và `services/memory-retrieval` (ADR-013 §2, ADR-018).
 - `kernel` không import `services/*` (cả test). Lõi gọi tới phần dịch vụ chỉ qua port do `engine-host` nối lúc khởi động.
-- `services/*` chỉ import API công khai `@aidev/kernel` (không import sâu vào file nội bộ của lõi), `contracts` và package dịch vụ được phép: `service-agents` → `service-settings`; `service-workflow-catalog` → `service-agents`, `service-settings`; `service-diagnostics` → `service-settings`; `service-views` → `service-project`; `service-memory` → `service-memory-retrieval`; `service-memory-retrieval` không phụ thuộc lõi hay package dịch vụ nào (ADR-018); `service-project` → `service-config`; `service-audit` → `service-views`, `service-settings`, `service-diagnostics`; `service-config` → `service-settings` (đọc git qua port do `engine-host` nối); `service-decisions`, `service-review` không phụ thuộc package dịch vụ nào (ADR-014 §2). Không import `steps`, `engine-host`, `adapters`, `providers`, `apps`.
+- `services/*` chỉ import API công khai `@aidev/kernel` (không import sâu vào file nội bộ của lõi), `contracts` và package dịch vụ được phép: `service-agents` → `service-settings`; `service-workflow-catalog` → `service-agents`, `service-settings`; `service-diagnostics` → `service-settings`; `service-views` → `service-project`; `service-memory` → `service-memory-retrieval`; `service-memory-retrieval` không phụ thuộc lõi hay package dịch vụ nào (ADR-018); `service-project` → `service-config`; `service-audit` → `service-views`, `service-settings`, `service-diagnostics`; `service-config` → `service-settings` (đọc git qua port do `engine-host` nối); `service-decisions`, `service-review` không phụ thuộc package dịch vụ nào (ADR-014 §2); `service-board` cũng vậy (ADR-019 §2). Không import `steps`, `engine-host`, `adapters`, `providers`, `apps`.
 - Entry `@aidev/kernel/testing` (helper test dùng chung của lõi) chỉ file test được import (quy tắc `kernel-testing-only-in-tests`); test của `services/*` được dùng entry này (ADR-013 §3, bước 5).
 - `steps`, `adapters/*`, `providers/*` chỉ biết lõi, không import `services/*`.
+- `apps/station` **chỉ** import `contracts` và `adapters/store`; không lõi, package dịch vụ, provider hay SDK AI. Không phần nào khác import `apps/station` (ADR-019 §2).
 - `ui` **chỉ** import `contracts`. Cấm import `kernel`, `steps`, `adapters`, `providers` (chặn bệnh "web chép logic core" của PoC).
 - Chỉ `providers/provider-*` được import SDK vendor. Provider không import lẫn nhau.
 - Chỉ `engine-host` biết danh sách provider cụ thể (nơi đăng ký vào registry) và cài đặt cụ thể của package dịch vụ (registrar, factory).
@@ -124,7 +132,8 @@ contracts  ◀── kernel (lõi) ◀── services/* ◀── engine-host �
 | Một file `.ts/.tsx` | 400 dòng (không tính test) |
 | Một hàm | 80 dòng |
 | Package `kernel` (lõi) | 9 000 dòng, không gắn với phase (ADR-017) |
-| Package dịch vụ `services/*` | `project` 1 600, `views` 1 400, `agents` 1 000, `workflow-catalog` 1 000, `diagnostics` 600, `settings` 500, `memory` 3 000 (ADR-016), `memory-retrieval` 2 400 (ADR-018), `decisions` 900, `audit` 1 000, `review` 600, `config` 1 200 (ADR-014 §4) |
+| Package dịch vụ `services/*` | `project` 1 600, `views` 1 400, `agents` 1 000, `workflow-catalog` 1 000, `diagnostics` 600, `settings` 500, `memory` 3 000 (ADR-016), `memory-retrieval` 2 400 (ADR-018), `decisions` 900, `audit` 1 000, `review` 600, `config` 1 200 (ADR-014 §4); dự kiến `board` 1 200 (ADR-019 §2, chốt khi duyệt plan F17) |
+| `apps/station` | dự kiến 1 500 dòng (ADR-019 §2, chốt khi duyệt plan F17) |
 | Một step type | 300 dòng |
 | Component React | 250 dòng |
 | Bundle renderer (JS + CSS trong `apps/ui/dist`) | 1,5 MiB (ADR-015) |
@@ -223,7 +232,7 @@ Ví dụ: máy chỉ có Claude, implementer resolve ra `claude/opus`. Reviewer 
 interface RoleDefinition {
   id: string;                          // [a-z][a-z0-9-]{1,30}; không trùng 4 vai trò gốc
   base: 'implementer' | 'reviewer' | 'planner' | 'assistant';
-  label: string;                       // hiển thị
+  label: string | { vi?: string; ja?: string };  // hiển thị; chuỗi = một nhãn cho mọi ngôn ngữ; object cần ít nhất một ô, ô trống → hiện ô kia
   description?: string;
   chain?: AgentRef[];                  // bỏ trống = dùng chuỗi của vai trò gốc
   diversity?: 'model' | 'provider' | 'none';   // chỉ khi base = reviewer; bỏ trống = của vai trò gốc
@@ -237,6 +246,7 @@ schema: aidev/roles@1
 roles:
   tester:            { base: implementer, label: Viết test,     chain: [claude/sonnet, claude/opus] }
   security-reviewer: { base: reviewer,    label: Review bảo mật, chain: [claude/opus, codex] }
+  db-reviewer:       { base: reviewer,    label: { vi: Review CSDL, ja: DBレビュー } }
 ```
 
 Quy tắc vai trò tuỳ chỉnh:
@@ -308,9 +318,13 @@ Chi tiết ở F14 §4.4.
 - Renderer gọi `window.aidev.call(name, input)` / `window.aidev.subscribe(topic, cb)` (preload, `contextBridge`). Input/output đều validate bằng zod ở **cả hai đầu**.
 - **Bridge riêng của desktop** (không qua `EngineApi`, cho việc chỉ process main làm được): `window.aidev.dialog.pickFolder()`, và `window.aidev.audit` cho khoá audit (ADR-007, F12 R12b):
   - `state()` → `{status: 'ok' | 'no_safe_storage' | 'active_key_lost', activeKeyId?, createdAt?, keyCount}`; **không bao giờ** trả vật liệu khoá;
-  - `rotateKey()`, `resetKey(reason)`: main làm việc với `safeStorage` rồi gửi keyring mới cho engine qua kênh điều khiển main ⇄ engine; engine ghi `key_rotated` / `key_reset`.
+  - `rotateKey()`, `resetKey(reason)`: main làm việc với `safeStorage` rồi gửi keyring mới cho engine qua kênh điều khiển main ⇄ engine; engine ghi `key_rotated` / `key_reset`. Chỉ chạy khi engine sẵn sàng; engine không chạy (đang khởi động, đã dừng, đang chạy lại) → lỗi `conflict` + `reason: engine_unavailable`, tệp khoá giữ nguyên, UI báo "Engine đang không chạy, thử lại sau".
   - Trạng thái khoá chỉ đổi lúc khởi động hoặc khi người dùng thao tác, nên UI đọc `state()` khi mở app và sau mỗi thao tác; không có topic riêng.
   - **Một bộ tên duy nhất** `ok | no_safe_storage | active_key_lost` (kiểu `AuditKeyStatus` trong `contracts`) cho cả bridge lẫn kênh điều khiển main ⇄ engine; không có bộ tên nội bộ thứ hai cần ánh xạ. Trường hợp ADR-007 gọi là `unavailable` mang tên `no_safe_storage`.
+- `window.aidev.engine` cho kết nối tới engine (§2 ý 2, F16 R29); engine không tự báo được cái chết của chính nó nên đây không phải topic của `EngineApi`:
+  - `state()` → `EngineConnection` (kiểu trong `contracts`, một bộ tên cho main, preload và UI): `{state: 'starting' | 'ready' | 'down' | 'stopped', generation, cause?, restarting?}`. `generation` tăng mỗi lần main mở engine mới; `cause` (`exited` | `fatal`) và `restarting` chỉ có khi `down`;
+  - `onState(cb)`: main đẩy cho **mọi** cửa sổ mỗi lần trạng thái đổi; trả hàm huỷ;
+  - `restart()`: nút "Thử lại", chỉ có tác dụng khi `down` và `restarting: false`.
 - Một kết nối subscribe cho cả app; UI lọc theo topic (bài học PoC: mỗi panel tự mở SSE).
 - Event tới UI được gộp (batch) tối đa 10 lần/giây; transcript dài được đọc theo trang.
 
@@ -321,8 +335,10 @@ Chi tiết ở F14 §4.4.
 <AIDEV_HOME>/                      (mặc định: thư mục userData của Electron; đổi được bằng AIDEV_HOME —
                                     khi đó userData = <AIDEV_HOME>/electron, để `Local State` đi cùng khoá)
   aidev.db                         SQLite (WAL): trạng thái + event miền
+  engine.lock                      khoá một engine mỗi thư mục (F16 R22); file rỗng, xoá khi không có engine chạy cũng không sao
   audit-keys.json                  keyring HMAC, từng khoá mã hoá bằng safeStorage (ADR-007);
                                     chép sang user/máy khác thì không kiểm được MAC của dữ liệu cũ
+  station-key.json                 (F17) khoá của máy để nối trạm tin, mã hoá bằng safeStorage như keyring audit
   sessions/<sessionId>/
      transcript/<stepRunId>-<turn>.jsonl   stream agent nguyên văn (đã che secret)
      artifacts/…                   output của step (diff, báo cáo check, findings)
@@ -370,6 +386,7 @@ Chi tiết ở F14 §4.4.
 | Kho memory nhóm (`.aidev/memory/` ở commit base) | **Bán tin cậy** | Đã qua người duyệt + review PR; vẫn có thể chứa chỉ thị độc hại lọt qua → luôn đưa vào prompt trong khung dữ liệu (INV-20) |
 | Agent + mọi thứ nó tạo ra (file, output, process) | **Không tin cậy** | Có thể bị prompt injection |
 | Output của check | **Không tin cậy** về nội dung | Trạng thái lấy từ exit code; summary chỉ để hiển thị |
+| Trạm tin và thẻ do người khác viết (F17) | **Bán tin cậy** | Nội dung thẻ là dữ liệu: máy chỉ chạy đúng nội dung người phụ trách đã nhận trên máy đó (INV-22), bằng workflow đã tin cậy (INV-21); trạm không ra lệnh cho máy nào. App chỉ nối với đúng chứng chỉ người dùng đã xác nhận (F17 R2) |
 | Decision API (Jev) | **Bán tin cậy** | Kết quả chỉ là nhãn trong tập đã khai báo + xác suất; state đầu vào có thể chứa text do agent tạo (prompt injection) → không bao giờ là quyền (INV-15) |
 
 ### 6.2 Các lớp kiểm soát (defense in depth)
@@ -410,7 +427,7 @@ Chi tiết ở F14 §4.4.
 `contextIsolation: true`, `sandbox: true`, `nodeIntegration: false`, CSP chặt, không tải nội dung từ xa, chặn `window.open`/điều hướng, chỉ một preload với API tối thiểu. Bản phát hành bật Electron fuses: tắt `runAsNode`, biến `NODE_OPTIONS`, đối số inspect; bật kiểm toàn vẹn asar, chỉ nạp app từ asar, mã hoá cookie *(ADR-001; bản E2E bật lại fuse inspect — ADR-008)*.
 
 ### 6.5 Nhiều dev trên một repo
-Mỗi dev cài và dùng aidev riêng; không có server chung (README §4). Phần dùng chung chỉ là remote git, PR, CI và `.aidev/` đã commit.
+Mỗi dev cài và dùng aidev riêng; không có server chạy session chung (README §4). Phần dùng chung là remote git, PR, CI, `.aidev/` đã commit và, khi nhóm dùng, bảng việc trên trạm tin (F17). Trạng thái thẻ chỉ để phối hợp, không thay CI hay branch protection.
 
 - **Ranh giới tin cậy:** mọi kiểm soát trong app (policy, override có lý do, bỏ qua finding, Jev, guard) bảo vệ **dev đang dùng app**. Nhóm không có lý do để tin kết quả do app trên máy người khác báo lên; nhóm tin **CI + branch protection**.
 - **`aidev-cli verify --base <sha> --head <sha> [--format md|json] [--strict-memory]`** cho CI của nhóm (không cần DB, không gọi agent, không gọi Jev, không mạng). **Diff của PR** = cây ở head so với **điểm tách nhánh** (merge-base của base và head), như diff PR trên GitHub: thay đổi mới trên nhánh đích sau điểm đó không tính vào PR. Nhiều điểm tách nhánh (lịch sử merge chéo) thì gộp thay đổi so với từng điểm. Thiếu lịch sử để tìm chắc điểm tách nhánh (clone nông) → "không kiểm được", nêu cách sửa (clone đủ lịch sử, ví dụ GitHub Actions `fetch-depth: 0`), không so hai điểm `base..head` thay thế; base và head không có tổ tiên chung → cũng "không kiểm được".
@@ -442,6 +459,8 @@ Engine:
 
 ### 7.2 Khôi phục sau crash
 Engine khởi động → mọi session `running` có lease của executor cũ → `interrupted` (state `failed`, reason `interrupted`, `resumable = true`). Không tự chạy lại. Người dùng bấm Resume → chạy lại **từ đầu bước đang dở** (bước phải idempotent hoặc khai báo `resumable: false`).
+
+Quy tắc trên chỉ đúng khi engine cũ đã chết, nên mỗi `AIDEV_HOME` chỉ có một engine: engine lấy khoá `engine.lock` trước khi mở DB, không lấy được thì không khởi động (F16 R22).
 
 ## 8. Công nghệ
 

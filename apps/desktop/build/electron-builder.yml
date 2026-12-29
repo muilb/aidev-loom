@@ -14,20 +14,23 @@ files:
   - out/**
   - package.json
 asar: true
-# Binary CLI của SDK phải ở NGOÀI asar để spawn được. Phase 1 chỉ có out/vendor/claude/claude.exe (ADR-001);
+# Binary CLI của SDK phải ở NGOÀI asar để spawn được (ADR-001): out/vendor/claude/claude.exe và (T-06-31)
+# out/vendor/codex/x86_64-pc-windows-msvc/{bin,codex-path,codex-resources} (bỏ codex-resources/voice);
 # runtime tìm ở <resources>/app.asar.unpacked/out/vendor.
 # Native addon `.node` cũng phải ở ngoài asar (ADR-005); Electron tự chuyển require sang app.asar.unpacked.
 asarUnpack:
   - out/vendor/**
   - "**/*.node"
 # Workflow built-in (thư mục `workflows/` ở gốc repo) → <resources>/workflows/: engine-host đọc
-# `<resourcesPath>/workflows/*.yaml` (dev: đọc từ gốc repo). README giữ thư mục luôn có mặt kể cả khi chưa có YAML.
+# `<resourcesPath>/workflows/*.yaml` (dev: đọc từ gốc repo) và `prompt_file` trong `prompts/*.md`. README giữ thư mục
+# luôn có mặt kể cả khi chưa có YAML.
 extraResources:
   - from: ../../workflows
     to: workflows
     filter:
       - "**/*.yaml"
       - "**/*.yml"
+      - prompts/**/*.md
       - README.md
 # better-sqlite3 13.x là prebuild N-API: một file `.node` chạy ở cả Node lẫn Electron, không rebuild (ADR-005).
 npmRebuild: false

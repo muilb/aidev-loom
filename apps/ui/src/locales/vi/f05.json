@@ -1,0 +1,41 @@
+{
+  "group": {
+    "built-in": "built-in",
+    "user": "của tôi",
+    "project": "project:{{name}}",
+    "projectUnknown": "(không rõ tên)"
+  },
+  "row": {
+    "steps": "{{count}} bước",
+    "overridden": "ghi đè",
+    "overrides": "Dùng thay bản {{source}} cùng id.",
+    "shadowed": "Không dùng: bản {{source}} cùng id được dùng thay."
+  },
+  "list": {
+    "loadFailed": "Không đọc được danh sách workflow ({{code}}).",
+    "projectFailed": "Không đọc được workflow của project ({{code}}).",
+    "projectEmpty": "Project này chưa có workflow riêng.",
+    "retry": "Thử lại"
+  },
+  "skipped": {
+    "title": "{{count}} file workflow bị bỏ qua",
+    "invalid": "Nội dung không hợp lệ.",
+    "unsupported_major": "Cần aidev hỗ trợ workflow@{{major}}.",
+    "duplicate_id": "Trùng id với một file khác của project; file kia được dùng.",
+    "too_large": "File lớn hơn {{kb}} KB."
+  },
+  "main": {
+    "pick": "Chọn một workflow để xem trước"
+  },
+  "preview": {
+    "loadFailed": "Không đọc được xem trước của workflow ({{code}}).",
+    "autoHint": "Bước tự chèn do app thêm khi chạy, không tính vào số bước của workflow."
+  },
+  "step": {
+    "auto": "tự chèn",
+    "when": "Chỉ chạy khi",
+    "max": "tối đa {{max}} lần",
+    "goto": "Trượt thì quay lại bước {{step}}, tối đa {{max}} lần",
+    "continue": "trượt vẫn chạy tiếp"
+  }
+}

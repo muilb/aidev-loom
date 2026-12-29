@@ -1,0 +1,79 @@
+{
+  "filter": {
+    "label": "メモリ項目の絞り込み",
+    "type": "種類",
+    "status": "状態",
+    "needsVerify": "要確認",
+    "verifyYes": "要確認の項目のみ",
+    "verifyNo": "確認不要の項目のみ",
+    "tag": "タグ",
+    "tagHint": "例: auth",
+    "path": "パス",
+    "pathHint": "ファイルまたは glob（例: src/auth/**）",
+    "any": "すべて",
+    "reset": "絞り込みを解除",
+    "tooLong": "{{max}} 文字以内で入力してください。"
+  },
+  "status": {
+    "active": "有効",
+    "deprecated": "廃止",
+    "superseded": "置き換え済み"
+  },
+  "scope": {
+    "team": "チーム",
+    "personal": "個人",
+    "wiki": "Wiki",
+    "local": "エピソード（このマシン）"
+  },
+  "row": {
+    "needsVerify": "要確認",
+    "verifyReason": "理由:",
+    "usage": "30 日間: 挿入 {{injected}} · 読み取り {{read}}"
+  },
+  "list": {
+    "label": "メモリ項目",
+    "empty": "条件に一致する項目はありません。",
+    "loadFailed": "項目の一覧を読み込めませんでした（{{code}}）。",
+    "retry": "再試行",
+    "loadMore": "さらに読み込む"
+  },
+  "main": {
+    "pick": "左の一覧から項目を選ぶと詳細が表示されます。",
+    "noProject": "メモリを表示するプロジェクトを選んでください。"
+  },
+  "detail": {
+    "body": "本文",
+    "paths": "適用先",
+    "tags": "タグ",
+    "links": "リンク",
+    "backlinks": "被リンク",
+    "sources": "出典",
+    "file": "ファイル",
+    "usage": "このマシンでの使用",
+    "lastSession": "直近のセッション",
+    "loadFailed": "この項目を読み込めませんでした（{{code}}）。"
+  },
+  "lint": {
+    "title": "メモリストアのエラー {{count}} 件",
+    "none": "メモリストアにエラーはありません（{{units}} 項目）。",
+    "explain": "形式エラーのある項目はエージェントに渡されません。セッションはそのまま実行されます。ファイルを修正してコミットすると再び使われます。",
+    "warnings": "ほかに警告が {{count}} 件あります（aidev-cli memory lint で確認できます）。",
+    "truncated": "表示しきれないエラーがあります（500 件超）。",
+    "noStore": "このプロジェクトの設定コミットにはメモリストア（.aidev/memory）がありません。",
+    "noFile": "メモリストア",
+    "unit": "項目",
+    "field": "フィールド",
+    "loadFailed": "メモリストアを検査できませんでした（{{code}}）。",
+    "code": {
+      "invalid_format": "形式エラー",
+      "unsupported_schema": "未対応のスキーマ",
+      "duplicate_id": "ID の重複",
+      "broken_link": "リンク切れ",
+      "supersedes_cycle": "supersedes の循環",
+      "orphan": "孤立",
+      "paths_no_match": "paths に一致するファイルなし",
+      "moc_missing_entry": "MOC に項目なし",
+      "duplicate_title": "タイトルの重複"
+    }
+  }
+}

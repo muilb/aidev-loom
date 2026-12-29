@@ -1,10 +1,12 @@
 // Query xem session (F03 §6, T-03-04): `session.get`, `session.transcript` (trang ≤ 200, mới nhất trước, đọc lùi theo
-// vị trí dòng), `session.events` (event miền của session theo id tăng dần). Không query nào đọc quá 500 bản ghi (INV-11).
-import { ApiFailure, apiError, type ApiParsedInput, type DomainEventView, type TranscriptEntry } from '@aidev/contracts';
+// vị trí dòng; trang mới nhất kèm `live`: chữ đang viết, tin chưa chạy, F03 R4d), `session.events` (event miền của session theo id, tăng dần hoặc mới nhất trước). Không query nào đọc quá 500 bản ghi (INV-11).
+import { ApiFailure, apiError, type ApiParsedInput, type DomainEventView, type SessionTranscriptPage, type TranscriptEntry } from '@aidev/contracts';
 import type { EventRow } from '../events/index.ts';
 import { toView } from '../events/event-log.ts';
 import type { KernelServices } from '../services.ts';
 import { requireSessionRow } from '../session/repo.ts';
+import type { KernelRuntime } from '../session/runtime.ts';
+import { sessionLive } from './live.ts';
 import { listTurnFiles, readTurn, type TurnFile } from './transcript.ts';
 
 type Page<T> = { items: T[]; nextCursor: string | null };
@@ -25,10 +27,14 @@ function before(f: TurnFile, c: { stepRunId: string; turn: number }): -1 | 0 | 1
   return f.turn === c.turn ? 0 : f.turn < c.turn ? -1 : 1;
 }
 
-export function sessionTranscript(services: KernelServices, home: string, input: ApiParsedInput<'session.transcript'>): Page<TranscriptEntry> {
+/**
+ * Trang mới nhất đọc `live` trong cùng lần xử lý đồng bộ với các mục (02 §11): khối vừa đóng đã có mục `text` trong trang
+ * và không còn trong `live`; tin vừa mở lượt đã có mục `user` và không còn là `queuedInput`.
+ */
+export function sessionTranscript(services: KernelServices, rt: KernelRuntime, input: ApiParsedInput<'session.transcript'>): SessionTranscriptPage {
   const row = requireSessionRow(services.db, input.sessionId);
   const c = input.cursor ? parseEntryCursor(input.cursor) : null;
-  let files = listTurnFiles(home, row.id);
+  let files = listTurnFiles(rt.home, row.id);
   if (input.stepRunId) files = files.filter((f) => f.stepRunId === input.stepRunId);
   const picked: TranscriptEntry[] = [];
   let more = false;
@@ -52,7 +58,8 @@ export function sessionTranscript(services: KernelServices, home: string, input:
     }
   }
   const first = picked[0];
-  return { items: picked, nextCursor: more && first ? first.id : null };
+  const page = { items: picked, nextCursor: more && first ? first.id : null };
+  return c ? page : { ...page, live: sessionLive(services, rt, row, input.stepRunId) };
 }
 
 export function sessionEvents(services: KernelServices, input: ApiParsedInput<'session.events'>): Page<DomainEventView> {
@@ -62,12 +69,14 @@ export function sessionEvents(services: KernelServices, input: ApiParsedInput<'s
     if (!/^\d{1,15}$/.test(input.cursor)) badCursor();
     after = Number(input.cursor);
   }
+  // `desc` (tab Sự kiện, mới nhất trên cùng): không có cursor → trang mới nhất; trang sau lấy id nhỏ hơn cursor.
+  const desc = input.order === 'desc';
   const rows = services.db
     .prepare(
       `SELECT id, ts, session_id AS sessionId, type, actor, payload_json AS payloadJson, key_id AS keyId, hash_prev AS hashPrev, hash, mac
-         FROM events WHERE session_id = ? AND id > ? ORDER BY id LIMIT ?`,
+         FROM events WHERE session_id = ? AND ${desc ? 'id < ?' : 'id > ?'} ORDER BY id ${desc ? 'DESC' : 'ASC'} LIMIT ?`,
     )
-    .all<EventRow>(row.id, after, input.limit + 1);
+    .all<EventRow>(row.id, desc && !input.cursor ? Number.MAX_SAFE_INTEGER : after, input.limit + 1);
   const page = rows.slice(0, input.limit);
   const last = page.at(-1);
   return { items: page.map(toView), nextCursor: rows.length > input.limit && last ? String(last.id) : null };

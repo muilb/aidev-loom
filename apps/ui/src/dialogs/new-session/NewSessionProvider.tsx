@@ -3,9 +3,12 @@
 //
 //   <NewSessionDialogProvider onCreated={(s) => openSession(s.id)}> … </NewSessionDialogProvider>
 //   const { open } = useNewSessionDialog();  open({ projectId, workflowId: 'chat', request: 'điền sẵn' });
-import type { SessionDetail } from '@aidev/contracts';
-import { createContext, useCallback, useContext, useMemo, useState, type ReactNode } from 'react';
+//   "Chạy lại" (F01 R8, F03 R1): open(rerunOptions(await engine.call('session.get', { sessionId })));
+import type { ApiError, Params, SessionDetail } from '@aidev/contracts';
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import type { Draft } from './draft.ts';
 import { NewSessionDialog } from './NewSessionDialog.tsx';
+import { PendingSessionsContext, pendingId, pendingSession, type BackgroundCreate, type PendingSession } from './pending.ts';
 
 export interface OpenNewSessionOptions {
   /** Project mặc định; vắng → project đang chọn (`settings.ui.selectedProjectId`). `null` = không project. */
@@ -14,7 +17,16 @@ export interface OpenNewSessionOptions {
   workflowId?: string;
   /** Điền sẵn ô yêu cầu (F04 R7: chuyển tin chat thành session). */
   request?: string;
+  /** Điền sẵn form tham số của `workflowId` ("Chạy lại"); tham số workflow không còn khai báo thì bỏ. */
+  params?: Params;
 }
+
+/** "Chạy lại" (F01 R8, F03 R1): cùng project, workflow, yêu cầu, tham số của session đã có. */
+export function rerunOptions(s: Pick<SessionDetail, 'projectId' | 'workflow' | 'request' | 'params'>): OpenNewSessionOptions {
+  return { projectId: s.projectId, workflowId: s.workflow.id, request: s.request ?? '', params: s.params };
+}
+
+const isPrefilled = (o: OpenNewSessionOptions): boolean => o.workflowId !== undefined || o.request !== undefined || o.params !== undefined;
 
 export interface NewSessionDialogApi {
   open(opts?: OpenNewSessionOptions): void;
@@ -26,29 +38,108 @@ const Ctx = createContext<NewSessionDialogApi | null>(null);
 
 export interface NewSessionDialogProviderProps {
   children: ReactNode;
-  onCreated?(session: SessionDetail): void;
+  /** `pendingId`: id tạm đã đưa cho `onPending`; vắng = hộp thoại chờ tới khi tạo xong. */
+  onCreated?(session: SessionDetail, pendingId?: string): void;
+  /** Có → tạo nền (R8): bấm Bắt đầu là đóng hộp thoại và gọi hàm này để sang màn của session đang tạo. */
+  onPending?(pending: PendingSession): void;
+  /** Không tạo được: rời màn của id tạm; hộp thoại tự mở lại với nội dung đã nhập và lỗi. */
+  onPendingFailed?(pendingId: string): void;
   /** Lỗi `audit_unavailable` → mở Settings › Bảo mật (F12 R12b). */
   onOpenSecurity?(): void;
+  /** Project cần tin cậy (lại) → mở màn tin cậy của project (F02 R7). */
+  onOpenTrust?(projectId: string): void;
+  /** Cửa sổ project (F16 R24): project của session mới luôn là project này, không đổi được. */
+  lockedProjectId?: string | undefined;
 }
 
-export function NewSessionDialogProvider({ children, onCreated, onOpenSecurity }: NewSessionDialogProviderProps) {
-  const [state, setState] = useState<{ open: boolean; opts: OpenNewSessionOptions; n: number }>({ open: false, opts: {}, n: 0 });
-  const open = useCallback((opts: OpenNewSessionOptions = {}) => setState((s) => ({ open: true, opts, n: s.n + 1 })), []);
+interface DialogContent {
+  opts: OpenNewSessionOptions;
+  draft: Draft;
+  /** Lỗi của lần tạo nền trước với nội dung này. */
+  error?: ApiError;
+}
+
+/**
+ * Tạo nền: danh sách session đang tạo và các lần tạo lỗi chờ mở lại hộp thoại. Engine trả lời sau khi form đã gỡ, nên các hàm
+ * chỉ dùng số lần mở `n`, setState dạng hàm và props mới nhất qua ref.
+ */
+function useBackgroundCreate(props: Pick<NewSessionDialogProviderProps, 'onPending' | 'onPendingFailed' | 'onCreated'>, close: () => void) {
+  const [pending, setPending] = useState<readonly PendingSession[]>([]);
+  const [failed, setFailed] = useState<readonly DialogContent[]>([]);
+  const cb = useRef(props);
+  cb.current = props;
+  const settle = (id: string) => setPending((list) => list.filter((p) => p.id !== id));
+  /** Props của hộp thoại lần mở `n`. */
+  const dialogProps = (n: number, { opts, draft }: DialogContent) => {
+    if (!props.onPending) return { onCreated: (s: SessionDetail) => cb.current.onCreated?.(s) };
+    const id = pendingId(n);
+    const background: BackgroundCreate = {
+      start(args) {
+        const p = pendingSession(id, args);
+        // Ghim lựa chọn đang hiện: mặc định có thể đổi trước khi hộp thoại phải mở lại.
+        draft.set('project', args.projectId).set('workflow', args.workflow.id);
+        setPending((list) => [...list, p]);
+        cb.current.onPending?.(p);
+        close();
+      },
+      failed(error) {
+        settle(id);
+        cb.current.onPendingFailed?.(id);
+        setFailed((list) => [...list, { opts, draft, error }]);
+      },
+    };
+    return { background, onCreated: (s: SessionDetail) => (settle(id), cb.current.onCreated?.(s, id)) };
+  };
+  return { pending, failed: failed[0], takeFailed: () => setFailed((list) => list.slice(1)), dialogProps };
+}
+
+export function NewSessionDialogProvider({ children, onCreated, onPending, onPendingFailed, onOpenSecurity, onOpenTrust, lockedProjectId }: NewSessionDialogProviderProps) {
+  const [state, setState] = useState<DialogContent & { open: boolean; n: number }>(() => ({ open: false, opts: {}, n: 0, draft: new Map() }));
+  // Form người dùng bỏ dở để mở màn hộp thoại chỉ tới; lần mở thường kế tiếp (không điền sẵn) dựng lại từ đây.
+  const parked = useRef<{ opts: OpenNewSessionOptions; draft: Draft } | null>(null);
+  const open = useCallback((asked: OpenNewSessionOptions = {}) => {
+    const opts = lockedProjectId === undefined ? asked : { ...asked, projectId: lockedProjectId };
+    const back = isPrefilled(opts) ? null : parked.current;
+    if (back === null) {
+      // Ctrl+N khi hộp thoại đang mở: không mở lại (sẽ mất nội dung đang gõ).
+      setState((s) => (s.open && !isPrefilled(opts) ? s : { open: true, opts, n: s.n + 1, draft: new Map() }));
+      return;
+    }
+    parked.current = null;
+    // Mở cho project khác với lần trước (nút + của thư mục, đổi project đang chọn) → theo project đó, giữ nội dung.
+    if (opts.projectId !== back.opts.projectId) back.draft.delete('project');
+    setState((s) => ({ open: true, opts: { ...back.opts, ...opts }, n: s.n + 1, draft: back.draft }));
+  }, [lockedProjectId]);
+  const park = () => {
+    parked.current = { opts: state.opts, draft: state.draft };
+  };
   const close = useCallback(() => setState((s) => ({ ...s, open: false })), []);
+  const { pending, failed, takeFailed, dialogProps } = useBackgroundCreate({ onCreated, onPending, onPendingFailed }, close);
+  // Lần tạo nền bị lỗi: mở lại đúng nội dung đó. Đang mở hộp thoại khác thì chờ nó đóng, không đè nội dung đang gõ.
+  useEffect(() => {
+    if (state.open || !failed) return;
+    takeFailed();
+    setState((s) => ({ ...failed, open: true, n: s.n + 1 }));
+  });
   const api = useMemo(() => ({ open, close, isOpen: state.open }), [open, close, state.open]);
   return (
     <Ctx.Provider value={api}>
-      {children}
+      <PendingSessionsContext.Provider value={pending}>{children}</PendingSessionsContext.Provider>
       <NewSessionDialog
         // Mỗi lần mở là một form mới (không giữ nội dung của lần trước).
         key={state.n}
         open={state.open}
         onOpenChange={(o) => (o ? undefined : close())}
+        draft={state.draft}
+        projectLocked={lockedProjectId !== undefined}
         {...(state.opts.projectId === undefined ? {} : { projectId: state.opts.projectId })}
         {...(state.opts.workflowId === undefined ? {} : { workflowId: state.opts.workflowId })}
         {...(state.opts.request === undefined ? {} : { request: state.opts.request })}
-        {...(onCreated ? { onCreated } : {})}
-        {...(onOpenSecurity ? { onOpenSecurity } : {})}
+        {...(state.opts.params === undefined ? {} : { params: state.opts.params })}
+        {...dialogProps(state.n, state)}
+        {...(state.error === undefined ? {} : { initialError: state.error })}
+        {...(onOpenSecurity ? { onOpenSecurity: () => (park(), onOpenSecurity()) } : {})}
+        {...(onOpenTrust ? { onOpenTrust: (id: string) => (park(), onOpenTrust(id)) } : {})}
       />
     </Ctx.Provider>
   );

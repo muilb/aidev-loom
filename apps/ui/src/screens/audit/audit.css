@@ -1,0 +1,184 @@
+/* Màn Audit (F13 §5). Màu chỉ từ CSS variables; chữ dài xuống dòng, không cuộn ngang cả màn. */
+.au {
+  max-width: 1200px;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.au h1 {
+  margin: 0;
+}
+
+.au-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+}
+
+.au-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.au-actions .sh-btn[aria-disabled='true'],
+.au-panel .sh-btn[aria-disabled='true'] {
+  cursor: default;
+  color: var(--fg-muted);
+}
+
+/* Xác minh chuỗi, xuất JSONL (T-13-16): khung riêng dưới hàng nút, trên danh sách. */
+.au-panel,
+.au-job {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.au-panel {
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+
+.au-panel p {
+  margin: 0;
+}
+
+.au-progress {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  font-variant-numeric: tabular-nums;
+}
+
+.au-progress progress {
+  width: min(240px, 100%);
+  accent-color: var(--accent);
+}
+
+.au-ok {
+  color: var(--success);
+}
+
+.au-bad {
+  color: var(--danger);
+}
+
+.au-warn {
+  color: var(--warning);
+}
+
+.au-path {
+  overflow-wrap: anywhere;
+}
+
+.au-field,
+.au-check,
+.au-chip {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+.au-field select {
+  max-width: 100%;
+}
+
+.au-chip {
+  padding: 0 var(--space-1);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  overflow-wrap: anywhere;
+}
+
+.au-error {
+  margin: 0;
+  flex-basis: 100%;
+  color: var(--danger);
+}
+
+.au-note {
+  margin: 0;
+  color: var(--fg-muted);
+}
+
+.au-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.9em;
+}
+
+.au-table th {
+  text-align: start;
+  font-weight: 600;
+  color: var(--fg-muted);
+  padding: var(--space-1) var(--space-2);
+  border-bottom: 1px solid var(--border);
+}
+
+.au-table td {
+  padding: var(--space-1) var(--space-2);
+  border-bottom: 1px solid var(--border);
+  vertical-align: top;
+}
+
+.au-time {
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.au-session,
+.au-details {
+  overflow-wrap: anywhere;
+}
+
+.au-details {
+  width: 28em;
+}
+
+/* Loại event bấm được: mở session tại event đó. */
+.au-open {
+  background: none;
+  border: 0;
+  padding: 0;
+  color: var(--accent);
+  font: inherit;
+  text-align: start;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.au-only {
+  white-space: nowrap;
+}
+
+/* Độ rộng các cột không tính theo payload: nội dung đổi thì bảng không xê dịch. */
+.au-details details {
+  contain: inline-size;
+}
+
+.au-reason {
+  margin: 0;
+}
+
+/* Đơn cách: số ký tự (`SUMMARY_MAX`) quyết định độ rộng, chữ hoa rộng hay hẹp cũng vừa một dòng. */
+.au-details summary {
+  cursor: pointer;
+  font-family: var(--font-mono);
+}
+
+.au-details pre {
+  margin: var(--space-1) 0 0;
+  max-height: 320px;
+  overflow: auto;
+  white-space: pre-wrap;
+}
+
+.au-more {
+  align-self: flex-start;
+}

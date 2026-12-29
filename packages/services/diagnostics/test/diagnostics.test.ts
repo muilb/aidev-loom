@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import zlib from 'node:zlib';
 import { afterEach, describe, expect, it } from 'vitest';
 import { kernelEnv, type KernelEnv, unzip } from '@aidev/kernel/testing';
 import {
@@ -208,6 +209,19 @@ describe('service-diagnostics — diagnostics.export dạng zip (01 §11, F12 R1
       expect(JSON.parse(files.get('manifest.json')?.toString('utf8') ?? '{}')).toMatchObject({ includeTranscripts });
     }
     expect(targets).not.toContain(root);
+  });
+
+  it('F13 R9 (T-13-02): transcript đã nén .jsonl.gz vào gói ở dạng giải nén, tên .jsonl, vẫn che secret (INV-12)', () => {
+    const { root, o } = ac39Fixture();
+    const tdir = path.join(root, 'sessions', SID, 'transcript');
+    const line = `${JSON.stringify({ ts: 2, item: { kind: 'text', text: `lượt nén thấy ${ENV_KEY}` } })}\n`;
+    fs.writeFileSync(path.join(tdir, `${STEP}-2.jsonl.gz`), zlib.gzipSync(Buffer.from(line.repeat(3), 'utf8')));
+    const files = new Map(buildDiagnosticsBundle(env.services, o, true).map((f) => [f.name, f.text]));
+    const text = files.get(`transcripts/${SID}/${STEP}-2.jsonl`) ?? '';
+    expect(text.split('\n').filter(Boolean)).toHaveLength(3);
+    expect(text).toContain('lượt nén thấy [REDACTED]');
+    expect(text).not.toContain(ENV_KEY);
+    expect([...files.keys()].some((n) => n.endsWith('.gz'))).toBe(false);
   });
 
   it('F12 R12: handler diagnostics.export — thư mục không có / không phải thư mục / đường dẫn tương đối → invalid_input', async () => {

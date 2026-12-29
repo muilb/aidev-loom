@@ -1,17 +1,23 @@
 // Danh sách gợi ý `@` (F04 R4): listbox gắn với ô nhập qua `aria-controls` / `aria-activedescendant` (NFR-09).
+import { useEffect, useRef } from 'react';
+import './mention.css';
 import type { MentionState } from './useMention.ts';
 
 export const MENTION_LIST_ID = 'chat-mention-list';
-export const mentionOptionId = (i: number) => `${MENTION_LIST_ID}-${i}`;
+export const mentionOptionId = (i: number, id = MENTION_LIST_ID) => `${id}-${i}`;
 
-export function MentionList({ mention, label }: { mention: MentionState; label: string }) {
+export function MentionList({ mention, label, id = MENTION_LIST_ID }: { mention: MentionState; label: string; id?: string }) {
+  const activeRef = useRef<HTMLLIElement>(null);
+  // Chọn bằng ↑ / ↓ tới mục ngoài khung nhìn → cuộn danh sách theo.
+  useEffect(() => activeRef.current?.scrollIntoView?.({ block: 'nearest' }), [mention.active, mention.open]);
   if (!mention.open) return null;
   return (
-    <ul id={MENTION_LIST_ID} role="listbox" aria-label={label} className="ch-mention">
+    <ul id={id} role="listbox" aria-label={label} className="ch-mention">
       {mention.items.map((it, i) => (
         <li
           key={it.path}
-          id={mentionOptionId(i)}
+          ref={i === mention.active ? activeRef : undefined}
+          id={mentionOptionId(i, id)}
           role="option"
           aria-selected={i === mention.active}
           className="ch-mention-item"

@@ -2,8 +2,8 @@
 import type { PROJECT_TABS, ProjectHealth, TrustState } from '@aidev/contracts';
 
 export type ProjectTab = (typeof PROJECT_TABS)[number];
-/** Tab có ở Phase 1 (F12 R23); tab khác hiện "có ở phase sau". */
-export const PHASE1_TABS: ReadonlySet<ProjectTab> = new Set(['overview', 'agent']);
+/** Tab đã làm (F12 R23: Phase 1 + Repo lớn T-12-32 + Bảo mật T-12-30 + Ràng buộc nhóm T-12-28 + Workflows T-12-48 + Checks T-12-31 + Memory T-12-33); tab khác hiện "có ở phase sau". */
+export const PHASE1_TABS: ReadonlySet<ProjectTab> = new Set(['overview', 'agent', 'large-repo', 'security', 'team', 'workflows', 'checks', 'memory']);
 
 /** Lý do ⚠ của project (R22): tin cậy theo `trust.state` (R2, R2b) + các cờ còn lại của `health`. */
 /** `teamConfigDiffers` là badge ⓘ (thông tin), không phải lý do ⚠. */
@@ -32,6 +32,11 @@ export function healthIssues(h: ProjectHealth, trust?: { state: TrustState }): A
     identityMissing: h.identityMissing,
   };
   return ISSUE_TABS.filter((i) => on[i.key]);
+}
+
+/** Badge ⓘ (R22): thông tin, không chặn gì, không quyết định tab mở khi bấm ⚠. */
+export function healthInfos(h: ProjectHealth): Array<{ key: 'teamConfigDiffers'; tab: ProjectTab }> {
+  return h.teamConfigDiffers ? [{ key: 'teamConfigDiffers', tab: 'overview' }] : [];
 }
 
 /** AC-12-30: tab chứa lý do ⚠ đầu tiên; không có ⚠ → Tổng quan. */

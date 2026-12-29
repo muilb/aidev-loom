@@ -1,6 +1,6 @@
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { readConfigTree } from '../src/index.ts';
+import { listWorkflowFilesAt, readConfigTree } from '../src/index.ts';
 import { initRepo, makeKit, tmp, write } from './helpers.ts';
 
 describe('adapters/git — đọc .aidev/ ở commit cấu hình (F12 R2, 02 §3.9)', () => {
@@ -22,6 +22,7 @@ describe('adapters/git — đọc .aidev/ ở commit cấu hình (F12 R2, 02 §3
       sha: first,
       files: ['.aidev/checks.yaml', '.aidev/policy.yaml'],
       texts: [{ path: '.aidev/checks.yaml', text: 'checks:\n  unit:\n    run: pnpm test\n' }],
+      workflows: [],
       tooLarge: [],
     });
     const atHead = await readConfigTree(git, root, 'main');
@@ -37,5 +38,65 @@ describe('adapters/git — đọc .aidev/ ở commit cấu hình (F12 R2, 02 §3
     const root = path.join(tmp(), 'repo lớn');
     await initRepo(git, root, { '.aidev/guards.yaml': `# ${'x'.repeat(70 * 1024)}\n` });
     expect(await readConfigTree(git, root, 'HEAD')).toMatchObject({ texts: [], tooLarge: ['.aidev/guards.yaml'] });
+  }, 60_000);
+
+  it('AC-05-15 (engine), F05 R3: đọc .aidev/workflows/*.yaml ở commit cấu hình, bỏ file > 64 KB, không đọc working tree', async () => {
+    const { git } = makeKit();
+    const root = path.join(tmp(), 'repo workflow');
+    const big = `# ${'x'.repeat(70 * 1024)}\nid: big\n`;
+    const first = await initRepo(git, root, {
+      '.aidev/workflows/review.yaml': 'id: review\n',
+      '.aidev/workflows/a-fix.yaml': 'id: a-fix\n',
+      '.aidev/workflows/big.yaml': big,
+      '.aidev/workflows/notes.yml': 'id: yml\n',
+      '.aidev/workflows/sub/deep.yaml': 'id: deep\n',
+      '.aidev/workflows/thu-muc.yaml/x.yaml': 'id: dir\n',
+      '.aidev/workflows.yaml': 'id: not-in-dir\n',
+    });
+    // Thay đổi chưa commit (sửa, thêm, xoá) không được đọc.
+    write(root, { '.aidev/workflows/review.yaml': 'id: review-edited\n', '.aidev/workflows/new.yaml': 'id: new\n' });
+    await git.run(root, ['rm', '-q', '--cached', '.aidev/workflows/a-fix.yaml']);
+
+    const tree = await readConfigTree(git, root, 'HEAD');
+    expect(tree?.sha).toBe(first);
+    expect(tree?.workflows).toEqual([
+      { path: '.aidev/workflows/a-fix.yaml', text: 'id: a-fix\n' },
+      { path: '.aidev/workflows/review.yaml', text: 'id: review\n' },
+    ]);
+    expect(tree?.tooLarge).toEqual(['.aidev/workflows/big.yaml']);
+    expect(tree?.texts).toEqual([]);
+  }, 60_000);
+
+  it('AC-05-15 (engine): hơn 500 file dưới .aidev/memory/ không đẩy workflow và checks.yaml ra ngoài', async () => {
+    const { git } = makeKit();
+    const root = path.join(tmp(), 'repo memory lớn');
+    const memory: Record<string, string> = {};
+    for (let i = 0; i < 520; i++) memory[`.aidev/memory/m${String(i).padStart(3, '0')}.md`] = `${i}\n`;
+    await initRepo(git, root, { ...memory, '.aidev/workflows/review.yaml': 'id: review\n', '.aidev/guards.yaml': 'guards: []\n' });
+
+    const tree = await readConfigTree(git, root, 'HEAD');
+    expect(tree?.files).toHaveLength(500);
+    expect(tree?.files.includes('.aidev/workflows/review.yaml')).toBe(false);
+    expect(tree?.workflows).toEqual([{ path: '.aidev/workflows/review.yaml', text: 'id: review\n' }]);
+    expect(tree?.texts).toEqual([{ path: '.aidev/guards.yaml', text: 'guards: []\n' }]);
+  }, 60_000);
+
+  it('F05 R3: symlink trong .aidev/workflows/ (mode 120000) không được đọc như workflow; file chạy được (100755) vẫn đọc', async () => {
+    const { git } = makeKit();
+    const root = path.join(tmp(), 'repo symlink');
+    await initRepo(git, root, { '.aidev/workflows/review.yaml': 'id: review\n', '.aidev/workflows/run.yaml': 'id: run\n' });
+    // Tạo symlink bằng index, không cần quyền tạo symlink trên đĩa (Windows).
+    const outside = tmp();
+    write(outside, { 'link.txt': '../../secret.yaml' });
+    const target = await git.out(root, ['hash-object', '-w', path.join(outside, 'link.txt')]);
+    await git.run(root, ['update-index', '--add', '--cacheinfo', `120000,${target},.aidev/workflows/link.yaml`]);
+    await git.run(root, ['update-index', '--chmod=+x', '.aidev/workflows/run.yaml']);
+    await git.run(root, ['commit', '-q', '-m', 'symlink']);
+    const head = await git.out(root, ['rev-parse', 'HEAD']);
+
+    expect(await git.out(root, ['ls-tree', 'HEAD', '--', '.aidev/workflows/link.yaml'])).toMatch(/^120000 blob /);
+    expect(await listWorkflowFilesAt(git, root, head)).toEqual(['.aidev/workflows/review.yaml', '.aidev/workflows/run.yaml']);
+    const tree = await readConfigTree(git, root, 'HEAD');
+    expect(tree?.workflows.map((w) => w.path)).toEqual(['.aidev/workflows/review.yaml', '.aidev/workflows/run.yaml']);
   }, 60_000);
 });

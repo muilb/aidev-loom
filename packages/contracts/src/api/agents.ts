@@ -2,6 +2,7 @@
 import { z } from 'zod';
 import { AgentErrorCodeSchema, AgentRoleSchema, IsolationLevelSchema, ModelInfoSchema, ProviderManifestSchema } from '../agent.ts';
 import { IdSchema, TimestampSchema } from '../common.ts';
+import type { TreeKillMethod } from '../process.ts';
 import { AgentChoiceSchema, EmptyInputSchema, ModelIdSchema, ProviderIdSchema, endpoint } from './endpoint.ts';
 import { ResolveSkipReasonSchema } from './envelope.ts';
 
@@ -97,6 +98,11 @@ export const IsolationStatusSchema = z.strictObject({
   supported: z.array(IsolationLevelSchema).min(1).max(3),
   sensitive: z.array(z.string().min(1).max(200)).max(100),
   protectedPaths: z.array(z.string().min(1).max(200)).max(200),
+  /**
+   * Cách engine đang dừng cây tiến trình (ADR-006, T-08-20). `taskkill` = cách dự phòng, có thể sót tiến trình con → giao diện
+   * cảnh báo (F12 R10, F16 R7). Vắng = engine không biết (engine cũ, không phải Windows) → không cảnh báo.
+   */
+  treeKill: z.enum(['job-object', 'taskkill'] satisfies TreeKillMethod[]).optional(),
 });
 
 export const agentCommands = {

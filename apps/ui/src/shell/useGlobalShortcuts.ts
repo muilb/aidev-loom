@@ -52,7 +52,7 @@ export function runGlobalAction(id: string, root: HTMLElement, shell: ShellApi):
       shell.navigate('sessions');
       return true;
     case 'needsYou.openOldest':
-      // Phase 1 chưa có approval: mở màn Cần bạn.
+      // Khung đăng ký lệnh này ở `useOpenOldest`; chưa đăng ký thì mở màn Cần bạn.
       shell.navigate('needsYou');
       return true;
     case 'sidebar.toggle':

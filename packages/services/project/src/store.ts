@@ -2,13 +2,21 @@
 // danh tính, tin cậy, đã gỡ) nằm trong `settings_json` — migration 001 không có cột riêng cho chúng.
 import { randomBytes } from 'node:crypto';
 import path from 'node:path';
-import { type Db, DEFAULT_PROJECT_SETTINGS, type Project, type ProjectHealth, type TrustCommand } from '@aidev/contracts';
+import { type Db, DEFAULT_PROJECT_SETTINGS, type Project, type ProjectHealth, type ProjectSettingsV2, type TrustCommand, type WorkflowTrustFile } from '@aidev/contracts';
+import type { ConfigHealth, TeamProjectRef } from '@aidev/service-config';
 import type { GitIdentity } from './repo-port.ts';
+import { parseProjectSettings } from './settings.ts';
+import type { ProjectTrustReview, TeamUnreadable } from './trust-read.ts';
 
 export interface ProjectMeta {
   remote: string | null;
   baseBranch: string | null;
   lastFetchAt: number | null;
+  /**
+   * Branch base của lần fetch được gần nhất (T-12-44). Khác `baseBranch` → base hiện tại chưa fetch: badge "base có thể cũ",
+   * và `origin/<base>` vắng không bị báo ref nhóm mất. `lastFetchAt` vẫn giữ khi đổi base vì `configRef` dùng nó.
+   */
+  fetchedBase: string | null;
   identity: GitIdentity | null;
   /** Hash tập lệnh người dùng đã bấm "Tin cậy" (F12 R2); null = chưa tin cậy. */
   trustedCommandsHash: string | null;
@@ -19,8 +27,21 @@ export interface ProjectMeta {
   /** Tập lệnh + commit cấu hình lần đọc gần nhất. */
   currentCommands: TrustCommand[];
   configSha: string | null;
+  /** Guard lấy từ bản nhóm trong tập lệnh hiện tại / trong tập đã tin cậy (T-12-50): để hỏi tác giả ở đúng commit. */
+  currentTeamGuards: string[];
+  trustedTeamGuards: string[];
+  /** Lần đọc gần nhất không đọc được bản nhóm (INV-21): coi như chưa tin cậy tới khi đọc lại được. */
+  teamUnreadable: TeamUnreadable | null;
+  /** Tập file workflow đã tin cậy (F12 R2d, `workflow-trust.ts`), mới nhất ở cuối; riêng với `trustedCommandsHash`. */
+  trustedWorkflowFiles: WorkflowTrustFile[];
   /** Gỡ khỏi app (F12 R4): dòng giữ lại để session cũ vẫn xem được. */
   removedAt: number | null;
+  /** Lần fetch base lỗi gần nhất, xoá khi fetch lại được (F10 R1c): khác null → badge "base có thể cũ" (R22). */
+  fetchFailedAt: number | null;
+  /** Phần sức khoẻ do `service-config` tính ở lần `projects.health` gần nhất (T-12-44); null = chưa đọc. */
+  configHealth: ConfigHealth | null;
+  /** Cấu hình project Phase 2 (T-12-14); ghi bằng `project.update.settings` (merge-patch). */
+  settings: ProjectSettingsV2;
 }
 
 export interface ProjectRow {
@@ -32,21 +53,29 @@ export interface ProjectRow {
 }
 
 const EMPTY_META: ProjectMeta = {
-  remote: null, baseBranch: null, lastFetchAt: null, identity: null, trustedCommandsHash: null, currentCommandsHash: null,
-  trustedCommands: [], currentCommands: [], configSha: null, removedAt: null,
+  remote: null, baseBranch: null, lastFetchAt: null, fetchedBase: null, identity: null, trustedCommandsHash: null, currentCommandsHash: null,
+  trustedCommands: [], currentCommands: [], configSha: null, currentTeamGuards: [], trustedTeamGuards: [], teamUnreadable: null, trustedWorkflowFiles: [], removedAt: null, fetchFailedAt: null, configHealth: null,
+  settings: DEFAULT_PROJECT_SETTINGS,
 };
 
 const COLS = 'id, name, path, created_at AS createdAt, settings_json AS settingsJson';
 interface RawRow { id: string; name: string; path: string; createdAt: number; settingsJson: string | null }
 
 function parseMeta(json: string | null): ProjectMeta {
-  if (!json) return { ...EMPTY_META };
+  let v: Partial<ProjectMeta> = {};
   try {
-    const v = JSON.parse(json) as Partial<ProjectMeta>;
-    return { ...EMPTY_META, ...v };
+    // `null`, số hay mảng (dữ liệu sửa tay) coi như rỗng, để `projects.list` không ném lỗi.
+    const parsed: unknown = json ? JSON.parse(json) : null;
+    if (parsed !== null && typeof parsed === 'object' && !Array.isArray(parsed)) v = parsed as Partial<ProjectMeta>;
   } catch {
-    return { ...EMPTY_META };
+    v = {};
   }
+  // `settings` đọc từng khoá theo schema (bản ghi Phase 1 chưa có → mặc định).
+  // Bản ghi trước T-12-44 chưa có `fetchedBase`: đã fetch được thì là base đang lưu (khi đó chưa đổi base được).
+  const fetchedBase = v.fetchedBase !== undefined ? v.fetchedBase : v.lastFetchAt ? (v.baseBranch ?? null) : null;
+  const files: unknown = v.trustedWorkflowFiles;
+  const trustedWorkflowFiles = (Array.isArray(files) ? files : []).filter((f): f is WorkflowTrustFile => typeof f === 'object' && f !== null);
+  return { ...EMPTY_META, ...v, fetchedBase, trustedWorkflowFiles, settings: parseProjectSettings(v.settings) };
 }
 
 const toRow = (r: RawRow): ProjectRow => ({ id: r.id, name: r.name, path: r.path, createdAt: r.createdAt, meta: parseMeta(r.settingsJson) });
@@ -109,27 +138,43 @@ export function createProjectStore(db: Db) {
       db.prepare('UPDATE projects SET name = ?, path = ?, settings_json = ? WHERE id = ?')
         .run(row.name, row.path, JSON.stringify(row.meta), row.id);
     },
+    /**
+     * Đọc lại dòng rồi chỉ ghi các khoá meta `fn` trả về. Bên gọi chạy trong transaction của mình, sau bước async
+     * (fetch, đọc git): thay đổi ghi xen giữa (`project.update` đổi cấu hình, gỡ project…) không bị bản cũ ghi đè.
+     * Dòng không còn → undefined, không ghi gì.
+     */
+    patch(id: string, fn: (current: ProjectRow) => Partial<ProjectMeta>): ProjectRow | undefined {
+      const current = this.get(id);
+      if (!current) return undefined;
+      const next: ProjectRow = { ...current, meta: { ...current.meta, ...fn(current) } };
+      this.save(next);
+      return next;
+    },
   };
 }
 export type ProjectStore = ReturnType<typeof createProjectStore>;
 
-/** Badge sức khoẻ (F12 R22). Phase 1: chỉ `identityMissing` và `trustRequired` (tập lệnh đổi sau khi đã tin cậy). */
+/**
+ * Badge sức khoẻ (F12 R22) từ dữ liệu đã lưu: tập lệnh đổi sau khi đã tin cậy; `requires` / major lạ và cấu hình local khác
+ * bản nhóm theo lần `projects.health` gần nhất (T-12-44); base có thể cũ khi có remote và branch base mà chưa fetch được lần nào hoặc lần
+ * fetch gần nhất lỗi (F10 R1c); thiếu danh tính.
+ */
 export function healthOf(row: ProjectRow): ProjectHealth {
   const m = row.meta;
   return {
-    trustRequired: m.trustedCommandsHash !== null && m.currentCommandsHash !== null && m.trustedCommandsHash !== m.currentCommandsHash,
-    requiresUpdate: false,
-    fetchStale: false,
+    trustRequired: trustOf(row).state === 'needs_retrust',
+    requiresUpdate: m.configHealth?.requiresUpdate ?? false,
+    fetchStale: m.remote !== null && m.baseBranch !== null && (m.lastFetchAt === null || m.fetchedBase !== m.baseBranch || m.fetchFailedAt !== null || m.configHealth?.teamRefMissing === true),
     identityMissing: m.identity === null,
-    teamConfigDiffers: false,
+    teamConfigDiffers: m.configHealth?.teamConfigDiffers ?? false,
   };
 }
 
-/** Trạng thái tin cậy (F12 R2, R2b): chưa tin cậy lần nào / khớp tập lệnh hiện tại / tập lệnh đã đổi. */
+/** Trạng thái tin cậy (F12 R2, R2b): chưa tin cậy lần nào / khớp tập lệnh hiện tại / tập lệnh đã đổi hay không đọc được bản nhóm. */
 export function trustOf(row: ProjectRow): Project['trust'] {
-  const { trustedCommandsHash: trusted, currentCommandsHash: current } = row.meta;
+  const { trustedCommandsHash: trusted, currentCommandsHash: current, teamUnreadable } = row.meta;
   if (trusted === null) return { state: 'untrusted' };
-  return { state: trusted === current ? 'trusted' : 'needs_retrust' };
+  return { state: trusted === current && teamUnreadable === null ? 'trusted' : 'needs_retrust' };
 }
 
 export function toProject(row: ProjectRow): Project {
@@ -145,7 +190,27 @@ export function toProject(row: ProjectRow): Project {
     identity: m.identity,
     trust: trustOf(row),
     health: healthOf(row),
-    // Phần đọc của cấu hình Phase 2 (F12 plan §3); lưu và đọc từ `settings_json` là việc của T-12-14.
-    settings: structuredClone(DEFAULT_PROJECT_SETTINGS),
+    settings: structuredClone(m.settings),
   };
+}
+
+/**
+ * Meta sau khi đổi base. Không đặt lại `lastFetchAt`: `configRef` dùng nó để chọn `origin/<base>` (tập lệnh tin cậy, cấu
+ * hình), đặt lại thì project đã tin cậy thành "cần tin cậy lại" tới khi fetch. Base mới chưa fetch được biết qua
+ * `fetchedBase` (khác `baseBranch`).
+ */
+export function withBaseBranch(meta: ProjectMeta, baseBranch: string | undefined): ProjectMeta {
+  if (baseBranch === undefined || baseBranch === meta.baseBranch) return meta;
+  return { ...meta, baseBranch };
+}
+
+/** Phần meta ghi từ một lần đọc tập lệnh (đăng ký, đọc lại, cổng tạo session). */
+export function reviewMeta(r: ProjectTrustReview): Pick<ProjectMeta, 'currentCommands' | 'currentCommandsHash' | 'configSha' | 'currentTeamGuards' | 'teamUnreadable'> {
+  return { currentCommands: r.commands, currentCommandsHash: r.commandsHash, configSha: r.configSha, currentTeamGuards: r.teamGuards, teamUnreadable: r.teamUnreadable };
+}
+
+/** Phần project mà `service-config` cần để đọc ràng buộc nhóm. */
+export function teamRefOf(row: Pick<ProjectRow, 'path' | 'meta'>): TeamProjectRef {
+  const { remote, baseBranch, lastFetchAt, fetchedBase } = row.meta;
+  return { path: row.path, remote, baseBranch, lastFetchAt, fetchedBase };
 }

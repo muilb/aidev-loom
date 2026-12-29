@@ -11,14 +11,17 @@ import type { TestDb } from './sqlite-db.ts';
 
 const MIGRATIONS_DIR = fileURLToPath(new URL('../../../adapters/store/src/migrations/', import.meta.url));
 
-/** SQL của mọi tệp `NNN_*.ts` theo thứ tự số (mỗi tệp đúng một khối `/* sql *\/ \`…\``). */
+/**
+ * SQL của mọi tệp `NNN_*.ts` theo thứ tự số: mọi khối `/* sql *\/ \`…\`` của tệp, theo thứ tự xuất hiện (003 ghép
+ * nhiều khối đúng thứ tự khai báo).
+ */
 function migrationSql(): string {
   const files = fs.readdirSync(MIGRATIONS_DIR).filter((f) => /^\d{3}_.*\.ts$/.test(f)).sort();
   return files
     .map((f) => {
-      const m = /\/\* sql \*\/ `([\s\S]*?)`/.exec(fs.readFileSync(path.join(MIGRATIONS_DIR, f), 'utf8'));
-      if (!m?.[1]) throw new Error(`không đọc được SQL migration ${f}`);
-      return m[1];
+      const blocks = [...fs.readFileSync(path.join(MIGRATIONS_DIR, f), 'utf8').matchAll(/\/\* sql \*\/ `([\s\S]*?)`/g)].map((m) => m[1] ?? '');
+      if (blocks.length === 0 || blocks.some((b) => b.trim() === '')) throw new Error(`không đọc được SQL migration ${f}`);
+      return blocks.join('\n');
     })
     .join('\n');
 }

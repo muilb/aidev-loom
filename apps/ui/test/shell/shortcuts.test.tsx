@@ -121,7 +121,7 @@ function fakeShell() {
   const noop = (): void => {};
   return {
     state: initialShellState(),
-    windowKind: 'main' as const,
+    windowKind: 'main' as const, windowProjectId: null,
     layout: 'wide' as const,
     sidebarShown: true,
     activeScreen: 'sessions' as const,
@@ -129,6 +129,9 @@ function fakeShell() {
     canGoBack: false,
     canGoForward: false,
     navigate: noop,
+    settlePending: noop,
+    target: null,
+    consumeTarget: noop,
     selectProject: noop,
     setExtra: noop,
     toggleSidebar: noop,

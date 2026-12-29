@@ -1,11 +1,13 @@
 // Dữ liệu + hành động của hộp thoại Session mới, qua Engine API (TanStack Query; khoá cache `[tên API, input]`).
-import type { ApiError, ApiInput, ApiName, ApiOutput, Params, SessionDetail, WorkflowSummary } from '@aidev/contracts';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useRef, useState } from 'react';
+import { WORKFLOW_CHANGED, type ApiError, type ApiInput, type ApiName, type ApiOutput, type BudgetInput, type ExpectedWorkflow, type Params, type Project, type SessionBase, type SessionDetail, type WorkflowPreview, type WorkflowSummary } from '@aidev/contracts';
+import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
+import { useEffect, useRef, useState } from 'react';
 import { useEngine } from '../../engine/EngineProvider.tsx';
 import { toApiError, type EngineTransport } from '../../engine/transport.ts';
+import { useDraftState, type Draft } from './draft.ts';
 import { loadHistory, pushHistory } from './history.ts';
 import { CHAT_WORKFLOW_ID, pickWorkflow } from './model.ts';
+import type { BackgroundCreate, Submitted } from './pending.ts';
 
 export function engineQuery<N extends ApiName>(engine: EngineTransport, name: N, input: ApiInput<N>) {
   return { queryKey: [name, input] as const, queryFn: (): Promise<ApiOutput<N>> => engine.call(name, input) };
@@ -13,25 +15,27 @@ export function engineQuery<N extends ApiName>(engine: EngineTransport, name: N,
 
 const projectInput = (projectId: string | null) => (projectId === null ? {} : { projectId });
 
-/** Project, danh sách workflow, workflow đang chọn (mặc định theo project, AC-02-09) và Xem trước (R6). */
-export function useNewSessionData(projectProp: string | null | undefined, workflowProp: string | undefined) {
+/** Project, danh sách workflow, workflow đang chọn (mặc định theo project, AC-02-09). */
+export function useNewSessionData(projectProp: string | null | undefined, workflowProp: string | undefined, draft: Draft) {
   const engine = useEngine();
   const settings = useQuery(engineQuery(engine, 'settings.get', {}));
   const projects = useQuery(engineQuery(engine, 'projects.list', {}));
-  const [projectChoice, setProjectChoice] = useState<string | null | undefined>(undefined);
-  const projectId = projectChoice !== undefined ? projectChoice : (projectProp ?? settings.data?.ui.selectedProjectId ?? null);
+  const [projectChoice, setProjectChoice] = useDraftState<string | null | undefined>(draft, 'project', undefined);
+  const projectId = projectChoice !== undefined ? projectChoice : projectProp !== undefined ? projectProp : (settings.data?.ui.selectedProjectId ?? null);
   const projectItems = projects.data?.items.map((i) => i.project) ?? [];
   const project = projectItems.find((p) => p.id === projectId) ?? null;
 
-  const workflowsQ = useQuery(engineQuery(engine, 'workflow.list', projectInput(projectId)));
+  // `.aidev/` và lần fetch đổi ngoài app → mở hộp thoại là đọc lại. Đọc workflow của project lỗi (git, chưa có commit cấu hình) → đọc
+  // lại không kèm project để vẫn chọn được built-in, nhất là chat (AC-05-19); lý do hiện ở danh sách.
+  const own = useQuery({ ...engineQuery(engine, 'workflow.list', projectInput(projectId)), staleTime: 0 });
+  const failed = projectId !== null && own.isError;
+  const builtIn = useQuery({ ...engineQuery(engine, 'workflow.list', {}), enabled: failed });
+  const workflowsQ = failed ? builtIn : own;
   const workflows = workflowsQ.data?.items ?? [];
-  const [workflowChoice, setWorkflowChoice] = useState<string | undefined>(workflowProp);
-  const workflow = pickWorkflow(workflows, workflowChoice, settings.data?.ui.lastWorkflow[projectId ?? 'none']);
-
-  const preview = useQuery({
-    ...engineQuery(engine, 'workflow.preview', { id: workflow?.id ?? CHAT_WORKFLOW_ID, ...projectInput(projectId), params: {} }),
-    enabled: workflow !== undefined,
-  });
+  const [workflowChoice, setWorkflowChoice] = useDraftState<string | undefined>(draft, 'workflow', workflowProp);
+  // Workflow điền sẵn không có trong danh sách (đã xoá, project khác): không lặng lẽ thay bằng workflow khác.
+  const missingWorkflow = workflowProp !== undefined && workflowChoice === workflowProp && workflowsQ.data !== undefined && !workflows.some((w) => w.id === workflowProp) ? workflowProp : undefined;
+  const workflow = missingWorkflow !== undefined ? undefined : pickWorkflow(workflows, workflowChoice, settings.data?.ui.lastWorkflow[projectId ?? 'none']);
 
   return {
     settings,
@@ -40,29 +44,107 @@ export function useNewSessionData(projectProp: string | null | undefined, workfl
     projectItems,
     setProjectId: (id: string | null) => setProjectChoice(id),
     workflowsQ,
+    projectWorkflowsError: failed ? toApiError(own.error).code : undefined,
     workflows,
     workflow,
+    missingWorkflow,
     setWorkflowId: setWorkflowChoice,
-    preview,
     loading: workflowsQ.isPending || settings.isPending,
   };
 }
 
-export interface CreateArgs {
-  workflow: WorkflowSummary;
-  projectId: string | null;
-  request: string | null;
-  params: Params;
-  title: string;
-  /** `ui.lastWorkflow` hiện tại, để gộp khi lưu workflow vừa dùng. */
-  lastWorkflow: Partial<Record<string, string>>;
+/**
+ * Sức khoẻ và tin cậy của project đang chọn, đọc lại mỗi lần mở hộp thoại (engine đọc lại danh tính git và `requires`);
+ * chưa có / đọc lỗi → bản trong `projects.list`.
+ */
+export function useProjectState(project: Project | null): Pick<Project, 'health' | 'trust'> | null {
+  const engine = useEngine();
+  const q = useQuery({ ...engineQuery(engine, 'projects.health', projectInput(project?.id ?? null)), enabled: project !== null, staleTime: 0 });
+  if (project === null) return null;
+  return q.data?.items.find((i) => i.projectId === project.id) ?? project;
 }
 
-/** `session.create`; xong thì nhớ workflow theo project (AC-02-09) rồi gọi `onDone`. Lỗi → `error` (ApiError). */
-export function useCreateSession(onDone: (s: SessionDetail, args: CreateArgs) => void) {
+/** Quay lại cửa sổ (vừa sửa `git config`, commit, push ở terminal) → đọc lại lý do chặn, base, cảnh báo (R7) và danh sách workflow. */
+export function useRefreshOnFocus() {
+  const qc = useQueryClient();
+  useEffect(() => {
+    const run = () => {
+      for (const key of ['projects.health', 'workflow.preview', 'workflow.list']) void qc.invalidateQueries({ queryKey: [key] });
+    };
+    window.addEventListener('focus', run);
+    return () => window.removeEventListener('focus', run);
+  }, [qc]);
+}
+
+/**
+ * Xem trước (R6) theo tham số đang nhập: bước có `when` sai bị gạch (R6). Tham số chưa hợp lệ → dùng bộ hợp lệ gần
+ * nhất của workflow này. Đổi tham số giữ dữ liệu cũ trên màn hình tới khi có bản mới (không nháy "đang tải", không chặn
+ * nút Bắt đầu); đổi workflow thì không giữ.
+ */
+export function usePreview(workflow: WorkflowSummary | undefined, projectId: string | null, params: Params | undefined, base: SessionBase | undefined) {
+  const engine = useEngine();
+  const lastValid = useRef<{ id: string; params: Params } | null>(null);
+  if (workflow && params) lastValid.current = { id: workflow.id, params };
+  const used = workflow && lastValid.current?.id === workflow.id ? lastValid.current.params : {};
+  const id = workflow?.id ?? CHAT_WORKFLOW_ID;
+  return useQuery({
+    ...engineQuery(engine, 'workflow.preview', { id, ...projectInput(projectId), params: used, ...(base === undefined ? {} : { base }) }),
+    enabled: workflow !== undefined,
+    // Base, lần fetch và `.aidev/` chưa commit đổi ngoài app → mở lại hộp thoại là đọc lại.
+    staleTime: 0,
+    placeholderData: (prev: WorkflowPreview | undefined, prevQuery) => {
+      const key = prevQuery?.queryKey[1] as { id?: string; projectId?: string } | undefined;
+      return key?.id === id && (key.projectId ?? null) === projectId ? prev : undefined;
+    },
+  });
+}
+
+export interface CreateArgs extends Submitted {
+  /** Budget đã sửa trong Xem trước (R6b); vắng = mặc định của workflow. */
+  budget?: BudgetInput | undefined;
+  /** Base local đã chọn (R7); vắng = `origin/<branch base>`. */
+  base?: SessionBase | undefined;
+  /** Bản Xem trước đã đọc (`preview.workflow`, AC-05-18); vắng (engine chưa điền) → bản `workflow.get` trả lúc bấm. */
+  expected?: ExpectedWorkflow | undefined;
+}
+
+/** `expectedWorkflow` gửi ở mọi lần tạo (plan F05 §11.5): bản đã xem trước, không có thì bản có hiệu lực lúc bấm. */
+async function expectedOf(engine: EngineTransport, a: CreateArgs): Promise<ExpectedWorkflow> {
+  if (a.expected) return { source: a.expected.source, hash: a.expected.hash };
+  const { source, hash } = await engine.call('workflow.get', { id: a.workflow.id, ...projectInput(a.projectId) });
+  return { source, hash };
+}
+
+/** Nhớ workflow theo project cho lần mở sau (AC-02-09). Lỗi thì bỏ qua: session đã tạo, lần sau chỉ mất mặc định. */
+async function rememberWorkflow(engine: EngineTransport, qc: QueryClient, projectId: string | null, workflowId: string): Promise<void> {
+  try {
+    // Đọc lại: cửa sổ khác có thể vừa ghi mục của project khác (F16 §4.9), bản trong cache của cửa sổ này là bản cũ.
+    const saved = (await engine.call('settings.get', {})).ui.lastWorkflow;
+    await engine.call('settings.update', { ui: { lastWorkflow: { ...saved, [projectId ?? 'none']: workflowId } } });
+    await qc.invalidateQueries({ queryKey: ['settings.get'] });
+  } catch {
+    // Không chặn.
+  }
+}
+
+export interface UseCreateSessionOptions {
+  onDone(s: SessionDetail, args: CreateArgs): void;
+  /** Chạy nền (`pending.ts`): form có thể đã bị gỡ khi engine trả lời, nên kết quả đi qua callback, không qua state của form. */
+  background?: BackgroundCreate | undefined;
+  /** Lỗi của lần tạo trước (hộp thoại mở lại sau khi tạo nền lỗi). */
+  initialError?: ApiError | undefined;
+}
+
+/**
+ * `session.create`; xong thì gọi `onDone` ngay, việc nhớ workflow (AC-02-09) chạy sau. Lỗi → `error` (ApiError).
+ * Mỗi form tạo nhiều nhất một session: gọi `create` lần nữa thì bỏ qua, trừ khi lần trước lỗi.
+ */
+export function useCreateSession({ onDone, background, initialError }: UseCreateSessionOptions) {
   const engine = useEngine();
   const qc = useQueryClient();
-  const [error, setError] = useState<ApiError | null>(null);
+  const [error, setError] = useState<ApiError | null>(initialError ?? null);
+  // `mutation.isPending` chỉ đổi ở lần vẽ sau, nên không chặn được lần bấm thứ hai trong cùng khung hình (T-02-14).
+  const sent = useRef(false);
   const mutation = useMutation({
     mutationFn: async (a: CreateArgs) => {
       const { session } = await engine.call('session.create', {
@@ -71,23 +153,45 @@ export function useCreateSession(onDone: (s: SessionDetail, args: CreateArgs) =>
         ...(a.request === null ? {} : { request: a.request }),
         params: a.params,
         ...(a.title.trim() === '' ? {} : { title: a.title.trim() }),
+        ...(a.budget === undefined ? {} : { budget: a.budget }),
+        ...(a.base === undefined ? {} : { base: a.base }),
+        expectedWorkflow: await expectedOf(engine, a),
       });
       return session;
     },
-    onMutate: () => setError(null),
-    onSuccess: async (session, a) => {
-      try {
-        const lastWorkflow = { ...a.lastWorkflow, [a.projectId ?? 'none']: session.workflow.id };
-        await engine.call('settings.update', { ui: { lastWorkflow } });
-        await qc.invalidateQueries({ queryKey: ['settings.get'] });
-      } catch {
-        // Không chặn: session đã tạo, lần sau chỉ mất mặc định.
-      }
-      onDone(session, a);
+    onMutate: (a) => {
+      setError(null);
+      background?.start(a);
     },
-    onError: (err) => setError(toApiError(err)),
+    onSuccess: (session, a) => {
+      // Màn session vẽ ngay từ bản này rồi đọc lại (session có thể đã chạy tiếp trước khi màn nghe topic của nó).
+      const key = ['session.get', session.id];
+      qc.setQueryData(key, session);
+      void qc.invalidateQueries({ queryKey: key });
+      onDone(session, a);
+      void rememberWorkflow(engine, qc, a.projectId, session.workflow.id);
+    },
+    onError: (err) => {
+      sent.current = false;
+      const e = toApiError(err);
+      setError(e);
+      background?.failed(e);
+      // Trần budget vừa đổi ở cửa sổ khác → Xem trước đang giữ trần cũ.
+      if (Object.keys(e.fieldErrors ?? {}).some((k) => k.startsWith('budget.'))) void qc.invalidateQueries({ queryKey: ['workflow.preview'] });
+      // Project cần tin cậy lại: badge ⚠ của cây chưa biết (không có topic mang `health`, F01 Q3) → đọc lại cây.
+      if (e.code === 'trust_required') void qc.invalidateQueries({ queryKey: ['session.tree'] });
+      // Engine vừa đọc lại project và fetch base: lý do chặn, dòng base đang hiện có thể đã cũ.
+      if (e.code === 'trust_required' || e.reason !== undefined) for (const k of ['projects.health', 'workflow.preview']) void qc.invalidateQueries({ queryKey: [k] });
+      // AC-05-18: bản ở base khác bản đã xem → đọc lại danh sách (tham số có thể đổi) và Xem trước; nội dung đã nhập giữ nguyên.
+      if (e.reason === WORKFLOW_CHANGED) void qc.invalidateQueries({ queryKey: ['workflow.list'] });
+    },
   });
-  return { create: mutation.mutate, pending: mutation.isPending, error };
+  const create = (a: CreateArgs) => {
+    if (sent.current) return;
+    sent.current = true;
+    mutation.mutate(a);
+  };
+  return { create, pending: mutation.isPending, error, clearError: () => setError(null) };
 }
 
 /** Lịch sử yêu cầu (F02 R11): `prev` / `next` trả nội dung cần đặt vào ô, `undefined` = không đổi. */

@@ -30,7 +30,7 @@ describe('kernel/guard — chuỗi 02 §7.3, tool file (T-06-04)', () => {
     expect(layer(ev('WebFetch', { url: 'https://x' }))).toBe('profile');
   });
 
-  it('INV-14: input sai định dạng → deny (fail-closed); Bash / PowerShell chưa có lexer ở Phase 1 → deny', () => {
+  it('INV-14: input sai định dạng → deny (fail-closed); Bash / PowerShell khi chưa nối ShellInspector → deny', () => {
     expect(layer(ev('Read', { path: 'x' }))).toBe('parse');
     expect(layer(ev('Read', null))).toBe('parse');
     expect(layer(ev('Read', 'C:\\x'))).toBe('parse');
@@ -69,9 +69,24 @@ describe('kernel/guard — chuỗi 02 §7.3, tool file (T-06-04)', () => {
     expect(layer(ev('Edit', { file_path: 'src\\new\\file.ts', old_string: '', new_string: '' }))).toBe('allow');
   });
 
+  it('T-06-54: không ghi được `.git` ở gốc worktree (mọi cách viết); đọc nó, và file tên gần giống, vẫn được', () => {
+    for (const p of ['.git', '.GIT', '.git.', '.git\\config', 'src\\..\\.git', 'C:\\aidev\\wt\\s1\\.git', '/c/aidev/wt/s1/.git']) {
+      expect(layer(ev('Write', { file_path: p, content: '' })), p).toBe('readScope');
+      expect(layer(ev('Edit', { file_path: p, old_string: '', new_string: '' }, { readScope: 'unrestricted' })), p).toBe('readScope');
+    }
+    expect(layer(ev('Read', { file_path: '.git' }))).toBe('allow');
+    for (const p of ['.gitignore', '.github\\a.yml', 'src\\.gitkeep']) expect(layer(ev('Write', { file_path: p, content: '' })), p).toBe('allow');
+  });
+
   it('AC-06-13, INV-13: Glob / Grep — gốc duyệt ngoài worktree hoặc chứa mục nhạy cảm → deny', () => {
     expect(layer(ev('Glob', { pattern: 'src/**/*.ts' }))).toBe('allow');
     expect(layer(ev('Glob', { pattern: '../../../**/*' }))).toBe('readScope');
+    // readAllow không vượt được danh sách nhạy cảm: thư mục cha của mục nhạy cảm cũng không liệt kê / tìm / đọc được (T-06-49).
+    const home = { readAllow: ['C:\\Users\\dev'] };
+    expect(layer(ev('Glob', { pattern: '*', path: 'C:\\Users\\dev' }, home))).toBe('sensitive');
+    expect(layer(ev('Grep', { pattern: 'x', path: 'C:\\Users\\dev' }, home))).toBe('sensitive');
+    expect(layer(ev('Read', { file_path: 'C:\\Users\\dev\\.ssh\\id_rsa' }, home))).toBe('sensitive');
+    expect(layer(ev('Glob', { pattern: '*', path: 'C:\\docs' }))).toBe('allow');
     expect(layer(ev('Glob', { pattern: 'C:/Users/dev/.ssh/*' }, { readScope: 'unrestricted' }))).toBe('sensitive');
     expect(layer(ev('Glob', { pattern: '*', path: 'C:\\Users\\dev' }, { readScope: 'unrestricted' }))).toBe('sensitive');
     expect(layer(ev('Glob', { pattern: 'src/*/../../..' }))).toBe('parse');

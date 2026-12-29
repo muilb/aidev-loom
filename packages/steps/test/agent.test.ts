@@ -41,7 +41,7 @@ function ctx(step: AgentStep, over: Partial<Omit<StepContext<AgentStepConfig>, '
 
 describe('steps/agent (T-06-01)', () => {
   it('đăng ký: id agent, parseConfig theo AgentStepWithSchema', () => {
-    expect(BUILTIN_STEP_TYPES.find((t) => t.id === 'agent')).toBe(agentStep); // đủ danh sách Phase 2: skeleton.test.ts
+    expect(BUILTIN_STEP_TYPES.find((t) => t.id === 'agent')).toBe(agentStep); // đủ danh sách Phase 2: builtin.test.ts
     expect(() => agentStep.parseConfig({ role: 'assistant', profile: 'chat' })).toThrow();
     expect(agentStep.parseConfig({ role: 'assistant', profile: 'chat', prompt: 'p' })).toMatchObject({ prompt: 'p' });
   });
@@ -76,7 +76,7 @@ describe('steps/agent (T-06-01)', () => {
     const a = ctx(CHAT_STEP, { config: { prompt: 'A' } });
     const b = ctx(CHAT_STEP, { config: { prompt: 'B' } });
     b.c.session = { ...b.c.session, id: 'OTHER', title: 'khác' };
-    b.c.project = { id: 'P', name: 'web-shop', path: 'C:/repo/web-shop', readAllow: [] };
+    b.c.project = { id: 'P', name: 'web-shop', path: 'C:/repo/web-shop' };
     await agentStep.run(a.c);
     await agentStep.run(b.c);
     expect(a.calls[0]?.systemAppend).toBe(b.calls[0]?.systemAppend);

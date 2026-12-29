@@ -193,7 +193,7 @@ Mục 1, 2, 4 cần sửa 02 §11, §12 (câu hỏi Q2, Q3); phiên spec sửa 0
 | Tầng | Nội dung |
 |---|---|
 | Unit `service-audit` | bộ chạy job (một job mỗi loại, gộp tiến độ, huỷ giải phóng chỗ), ánh xạ kết quả verify, đọc neo (dòng hỏng, file thiếu), định dạng file xuất, che secret transcript (khoá giả), plan dọn hết hạn hoặc sai `planId` → `conflict` |
-| Kịch bản engine (`engine-host`, thư mục tạm, DB file) | AC-13-01: sửa payload + tính lại toàn chuỗi hash không có khoá → `broken` (`mac_mismatch`). AC-13-02: 105 event, tắt engine (neo 100 và 105), xoá 5 event cuối (bỏ trigger) → `truncated` sau 100. Xuất kèm transcript → `audit_exported` (AC-13-13). Dọn: session ghim không vào plan, xoá đúng các mục đã xem trước, một `data_cleanup` mỗi loại, event không bị xoá, transcript đã nén vẫn đọc được qua `session.transcript` và gói chẩn đoán |
+| Kịch bản engine (`engine-host`, thư mục tạm, DB file) | AC-13-01: sửa payload + tính lại toàn chuỗi hash không có khoá → `broken` (`mac_mismatch`). AC-13-02: 105 event, tắt engine (neo 100 và 105), xoá 5 event cuối (bỏ trigger) → `truncated` sau 100. Xuất kèm transcript → `audit_exported` (AC-13-13). Dọn: session ghim không vào plan, xoá đúng các mục đã xem trước, nén ghi một `data_cleanup` mỗi lượt, hai loại xoá (thân transcript, phiên SDK) ghi một `data_cleanup` mỗi lô 20 mục (`CLEANUP_BATCH`, T-13-22) để mất điện giữa chừng thì các lô đã xoá vẫn có dấu vết, tổng các event khớp số đã dọn, event không bị xoá, transcript đã nén vẫn đọc được qua `session.transcript` và gói chẩn đoán |
 | Read model `service-views` | AC-13-04: lọc `policy_override` trong tháng → đúng các lần, kèm lý do; phân trang không trùng, không sót. AC-13-05: tổng theo project khớp `SUM` trên `agent_turns`. AC-13-14: lượt Codex có `cost_usd_estimate = NULL` → `costUsd` không cộng lượt đó, `turnsWithoutCost` đúng. Jev và Memory chạy trên dữ liệu giả (không cần tài khoản thật) |
 | Hồi quy R1 | T-13-12 (danh sách đóng, payload, 8 KB), T-13-13 (INV-16) |
 | UI (Vitest + Testing Library, engine giả) | lọc, "Tải thêm", tiến độ và Huỷ, ba dạng kết quả verify, "—" và "chưa gồm N lượt", nhãn "ước lượng"; `i18n-check` cho `f13` |
@@ -253,9 +253,10 @@ Mục 1, 2, 4 cần sửa 02 §11, §12 (câu hỏi Q2, Q3); phiên spec sửa 0
    transcript và file phiên SDK. Đề xuất: Phase 2 `data.cleanupPreview` gồm ba loại của F13 R9; worktree và cache check giữ
    nút riêng ở tab project (F12 R3d, F10 R9). Cách khác: thêm cổng `CleanupSource` để F10, F08 đăng ký loại của mình (thêm
    khoảng 25 dòng ở `service-audit`).
-5. **Chạy nền khi rảnh.** R9 đòi mọi lần xoá có xem trước và xác nhận. Đề xuất: chạy nền chỉ nén gzip (ghi `data_cleanup`
-   `kind: transcript_gzip`, `actor=system`); xoá thân transcript và file phiên SDK chỉ qua "Dọn ngay". "Rảnh" là không có
-   session `running` trong 5 phút, tối đa một lần mỗi ngày. Khoá audit không ghi được thì không nén.
+5. **Chạy nền khi rảnh (đã đóng).** R9 đòi mọi lần xoá có xem trước và xác nhận. Owner chốt 2026-12-24 theo đề xuất (đã
+   làm ở T-13-11, #595): chạy nền chỉ nén gzip (ghi `data_cleanup` `kind: transcript_gzip`, `actor=system`); xoá thân
+   transcript và file phiên SDK chỉ qua "Dọn ngay". "Rảnh" là không có session `running` trong 5 phút, tối đa một lần mỗi
+   24 giờ. Khoá audit không ghi được thì không nén.
 6. **Xuất khi khoá audit không ghi được.** R4b nói xuất vẫn chạy; R1 và AC-13-13 đòi event `audit_exported`. Đề xuất: vẫn
    xuất, không ghi event, kết quả có `auditRecorded: false` và UI ghi rõ bản xuất này không có trong lịch sử audit.
 7. **Chọn file xuất.** R6 nói "file người dùng chọn"; bridge desktop chỉ có `dialog.pickFolder` (01 §4). Đề xuất A: chọn
@@ -269,3 +270,15 @@ Mục 1, 2, 4 cần sửa 02 §11, §12 (câu hỏi Q2, Q3); phiên spec sửa 0
 10. **Thân transcript đã xoá theo tuỳ chọn R9.** F03 cần biết để hiện "đã xoá theo chính sách giữ dữ liệu" thay vì
     transcript trống. Đề xuất `session.transcript` trả thêm cờ `purged` khi `agent_turns` có lượt mà tệp không còn
     (contract của F03, đưa vào M0 nếu Owner đồng ý).
+
+## Phase 3 — giao diện theo issue #447 (draft, chờ Owner duyệt)
+
+Thứ tự, component dùng chung, test và rủi ro: [plan F16, phần Phase 3](../F16-app-shell/plan.md#phase-3--giao-diện-theo-issue-447-draft-chờ-owner-duyệt). Phần riêng của F13:
+
+- **A (T-13-25), R5 — bộ lọc Audit ở sidebar.** `AuditFilters` chuyển vào `ScreenSidebar` của màn Audit (màn này chưa có nội dung
+  sidebar), khung chính chỉ còn danh sách event, "Xác minh chuỗi", "Xuất JSONL", "Báo cáo usage". State bộ lọc
+  (`AuditDraft`, `filter.ts`) giữ nguyên. Sidebar thành lớp phủ (`useLayoutMode`, dưới 1 100 px) → đầu màn có nút "Bộ lọc (N)"
+  mở sidebar; N đếm từ `AuditDraft`. Test phải sửa: `test/f13-audit-screen.test.tsx` (tìm nhóm "Bộ lọc" theo role, vị trí đổi
+  không làm vỡ), `e2e/audit-policy-override.e2e.ts`; ảnh `vi/ja-audit.png` đổi ở G.
+- `MemoryFilters` đang có bản sao cùng kiểu `.au-field`. A không gộp hai bản để giữ PR nhỏ; ghi lại để làm khi chạm Memory.
+- Không đổi contracts, engine hay `service-audit`.

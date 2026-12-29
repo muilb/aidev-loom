@@ -63,6 +63,23 @@ describe('adapters/git — kiểm repo khi thêm project (F12 R1)', () => {
     expect(await repo.inspect(root)).toMatchObject({ kind: 'ok', hasCommit: false, identity: null });
   }, 60_000);
 
+  it('review #252: branch / tag local tên origin/trunk không che origin/HEAD → branch mặc định vẫn đọc từ ref local, không cần mạng', async () => {
+    const { git, repo } = kit();
+    const base = tmp();
+    const remote = path.join(base, 'remote.git');
+    await git.run(base, ['init', '-q', '--bare', '-b', 'trunk', remote]);
+    const seed = path.join(base, 'seed');
+    await initRepo(git, seed, { 'README.md': '# r\n' });
+    await git.run(seed, ['push', '-q', remote, 'main:trunk']);
+    const root = path.join(base, 'clone');
+    await git.run(base, ['clone', '-q', remote, root]);
+    // Remote không tới được: chỉ `refs/remotes/origin/HEAD` của lần clone cho biết branch mặc định.
+    await git.run(root, ['remote', 'set-url', 'origin', path.join(base, 'mất.git')]);
+    await git.run(root, ['branch', 'origin/trunk']);
+    await git.run(root, ['tag', 'origin/trunk']);
+    expect(await repo.inspect(root)).toMatchObject({ kind: 'ok', remoteDefaultBranch: 'trunk' });
+  }, 60_000);
+
   it('remote origin: branch mặc định qua ls-remote, fetch được; URL bỏ thông tin đăng nhập; LFS + submodule', async () => {
     const { git, repo } = kit();
     const base = tmp();

@@ -5,5 +5,6 @@ export { canonical, computeHash, computeMac, rotationProof, toKeyring } from './
 export type { EventRow, Keyring } from './chain.ts';
 export { AuditError, auditApiError, auditUnavailable, createEventLog, encodeEvent } from './event-log.ts';
 export type { AuditAnchor, AuditErrorCode, Emit, EventInput, EventLog, EventLogOptions } from './event-log.ts';
+export { EVENT_FIELD_MAX_BYTES, EVENT_TEXT_CUT, eventList, eventText } from './fit.ts';
 export { createVerifier, readEventRows, verifyEvents } from './verify.ts';
 export type { BreakReason, Verifier, VerifyResult } from './verify.ts';

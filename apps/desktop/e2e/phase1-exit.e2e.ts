@@ -19,6 +19,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { _electron as electron, expect, test } from '@playwright/test';
 import type { ElectronApplication, Locator, Page } from '@playwright/test';
+import { useWideLayout } from './packaged.ts';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const EXE = process.env['AIDEV_E2E_EXE'] ?? path.join(ROOT, 'release', 'e2e', 'win-unpacked', 'aidev.exe');
@@ -75,9 +76,7 @@ async function launch(home: string): Promise<{ app: ElectronApplication; win: Pa
   });
   const win = await app.firstWindow();
   await app.evaluate(() => (globalThis as unknown as { __aidevE2E: Hooks }).__aidevE2E.engineReady());
-  // Bố cục `wide` (≥ 1 100 px, F16 R15) như m2-chat: cửa sổ mặc định trên runner CI (~1 008 px) → `overlay`.
-  await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]?.setContentSize(1280, 800));
-  await expect(win.locator('.shell')).toHaveAttribute('data-layout', 'wide');
+  await useWideLayout(app, win);
   return { app, win };
 }
 
@@ -147,12 +146,30 @@ function volatile(win: Page): Locator[] {
   return [win.locator('time'), win.locator('[data-volatile]')];
 }
 
-/** Về trạng thái chụp ổn định: không hover / tooltip, không focus ring, không caret. */
+/**
+ * Về trạng thái chụp ổn định: không hover / tooltip, không focus ring, không caret. Chuột để ở mép phải thanh trạng
+ * thái: các mục xếp từ trái nên chỗ này luôn trống (giữa thanh thì mục cuối dài ra là bị trỏ vào).
+ */
 async function settle(win: Page): Promise<void> {
-  await win.mouse.move(640, 790);
+  await win.mouse.move(1270, 790);
+  await expect(win.locator(':is(a, button, input, select, textarea, [role="treeitem"], [role="listitem"]):hover')).toHaveCount(0);
   await win.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
   await expect(win.locator('.shell-tooltip')).toHaveCount(0);
   await win.evaluate(() => document.fonts.ready.then(() => undefined));
+}
+
+/** `common:status.loading` ở VI / JA: mọi màn và khung (`Suspense` của màn nạp trễ) dùng chung câu này. */
+const LOADING_TEXT = /^(Đang tải…|読み込み中…)$/;
+
+/**
+ * Chờ màn đang mở nạp xong: khung chính của nó có nội dung và không chỗ nào còn "Đang tải…". Màn nạp trễ (`lazy`)
+ * ở lần mở đầu tiên hiện câu này, nên không chờ thì ảnh phụ thuộc tốc độ máy. Chưa xong sau 15 s → test đỏ.
+ */
+async function waitLoaded(win: Page, screen: (typeof SCREENS)[number]): Promise<void> {
+  const host = win.locator(`.shell-screen[data-screen="${screen.id}"]`);
+  await expect(host).toBeVisible();
+  await expect(win.locator('.shell').getByText(LOADING_TEXT).filter({ visible: true }), `màn ${screen.id} chưa nạp xong`).toHaveCount(0);
+  await expect(host).toHaveText(/\S/);
 }
 
 async function openScreen(win: Page, screen: (typeof SCREENS)[number]): Promise<void> {
@@ -164,7 +181,8 @@ async function openScreen(win: Page, screen: (typeof SCREENS)[number]): Promise<
     await win.getByRole('list', { name: /^(Chats|チャット)$/ }).getByRole('listitem').filter({ hasText: MESSAGE }).first().click();
     await expect(win.getByText(`fake: ${MESSAGE}`).first()).toBeVisible();
   } else if (screen.id === 'projects') {
-    await win.locator('.shell-sidebar').getByText(PROJECT, { exact: true }).first().click();
+    // Chỉ phần tử đang hiện: sidebar của màn ẩn (Workflows có ô đổi project, F16 R5) cũng nằm trong `.shell-sidebar`.
+    await win.locator('.shell-sidebar').getByText(PROJECT, { exact: true }).filter({ visible: true }).first().click();
   } else if (screen.id === 'settings') {
     await win.getByRole('button', { name: /^(Chung|一般)$/ }).click();
   }
@@ -225,6 +243,7 @@ test('AC-16-10: tiêu chí thoát Phase 1 (project → chat → khởi động l
       await setLanguage(win, lang.radio);
       for (const screen of SCREENS) {
         await openScreen(win, screen);
+        await waitLoaded(win, screen);
         await settle(win);
         const name = `${lang.id}-${screen.id}.png`;
         const file = path.join(SHOTS_DIR, lang.id, `${SCREENS.indexOf(screen) + 1}-${screen.id}.png`);

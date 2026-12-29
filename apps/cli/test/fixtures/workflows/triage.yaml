@@ -1,0 +1,31 @@
+# Fixture của T-14-13 (và chạy thật ở T-14-14): Jev phân loại yêu cầu, `when` rẽ sang đúng một bước agent chỉ đọc.
+schema: aidev/workflow@1
+id: triage
+title: Phân loại yêu cầu
+input: { request: required }
+steps:
+  - id: kind
+    uses: decide
+    with:
+      state: "{{session.request}}"
+      question:
+        type: choice
+        instructions: What kind of change does the task ask for?
+        options:
+          bugfix: Fixes wrong behaviour
+          docs: Changes documentation only
+          feature: Adds new behaviour
+      threshold: 0.85
+      on_uncertain: human
+  - id: do-bugfix
+    uses: agent
+    when: steps.kind.output.label == bugfix
+    with: { role: planner, profile: read-only, prompt: "Sửa lỗi: {{session.request}}" }
+  - id: do-docs
+    uses: agent
+    when: steps.kind.output.label == docs
+    with: { role: planner, profile: read-only, prompt: "Sửa tài liệu: {{session.request}}" }
+  - id: do-feature
+    uses: agent
+    when: steps.kind.output.label == feature
+    with: { role: planner, profile: read-only, prompt: "Thêm tính năng: {{session.request}}" }

@@ -1,12 +1,13 @@
-// Tab Tổng quan (F12 R3, R3c, R4, R23 — phần Phase 1): tên, đường dẫn, remote, branch base, fetch, danh tính git,
+// Tab Tổng quan (F12 R3, R3c, R4, R23): tên, đường dẫn, remote, branch base, fetch, danh tính git,
 // trạng thái tin cậy (R2, R2b: `untrusted` / `trusted` / `needs_retrust`; chưa tin cậy → "Xem và tin cậy" mở màn tin cậy,
-// AC-12-37); gỡ project khỏi app (không xoá repo / worktree).
-import type { Project } from '@aidev/contracts';
+// AC-12-37; `needs_retrust` → mở sẵn màn tin cậy, R2b); namespace (R3c); gỡ project khỏi app (không xoá repo / worktree).
+import type { Project, TrustState } from '@aidev/contracts';
 import { useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { toApiError } from '../../engine/transport.ts';
 import { intlLocale, isLanguage } from '../../i18n/i18n.ts';
-import { useProjectCommand } from './hooks.ts';
+import { useProjectCommand, useRefreshBadges } from './hooks.ts';
+import { NamespaceForm } from './NamespaceForm.tsx';
 import { TrustPanel } from './TrustPanel.tsx';
 
 function EditForm({ project }: { project: Project }) {
@@ -39,8 +40,12 @@ function EditForm({ project }: { project: Project }) {
 
 function TrustRow({ project }: { project: Project }) {
   const { t } = useTranslation('f12');
-  const [open, setOpen] = useState(false);
+  const refresh = useRefreshBadges();
   const state = project.trust.state;
+  // Cần tin cậy lại → mở sẵn: nút "Mở màn tin cậy" (F02 R7) và badge ⚠ dẫn tới đây, người dùng thấy ngay phần đã đổi.
+  const [choice, setChoice] = useState<{ state: TrustState; open: boolean } | null>(null);
+  const open = choice?.state === state ? choice.open : state === 'needs_retrust';
+  const setOpen = (next: boolean) => setChoice({ state, open: next });
   return (
     <section className="pj-trust-row" aria-label={t('projects.overview.trust')}>
       <p className={state === 'trusted' ? undefined : 'pj-warn'}>
@@ -51,7 +56,14 @@ function TrustRow({ project }: { project: Project }) {
           </button>
         )}
       </p>
-      {open && <TrustPanel projectId={project.id} onDone={() => setOpen(false)} secondary={{ label: t('projects.review.close'), onClick: () => setOpen(false) }} />}
+      {open && (
+        <TrustPanel
+          projectId={project.id}
+          onDone={() => setChoice(null)}
+          onState={(s) => s !== state && refresh()}
+          secondary={{ label: t('projects.review.close'), onClick: () => setOpen(false) }}
+        />
+      )}
     </section>
   );
 }
@@ -79,10 +91,34 @@ function RemoveProject({ project, onRemoved }: { project: Project; onRemoved(): 
   );
 }
 
-export function OverviewTab({ project, onRemoved }: { project: Project; onRemoved(): void }) {
+/** Lần fetch cuối + "Fetch lại" (R23). Fetch đọc lại commit cấu hình: lệnh đổi → project thành "cần tin cậy lại" (R2b). */
+function FetchRow({ project }: { project: Project }) {
   const { t, i18n } = useTranslation('f12');
   const refetch = useProjectCommand('project.fetch');
   const df = new Intl.DateTimeFormat(intlLocale(isLanguage(i18n.language) ? i18n.language : 'vi'), { dateStyle: 'medium', timeStyle: 'short' });
+  const error = refetch.isError ? toApiError(refetch.error) : null;
+  const canFetch = project.remote !== null && project.baseBranch !== null;
+  const status = () => {
+    if (refetch.isPending) return t('projects.overview.fetching');
+    if (error) return error.reason === 'fetch_failed' ? t('projects.overview.fetchFailed') : t('projects.saveError', { code: error.code });
+    return refetch.isSuccess ? t('projects.overview.fetched') : '';
+  };
+  return (
+    <>
+      {project.lastFetchAt === null ? t('projects.overview.never') : df.format(project.lastFetchAt)}{' '}
+      <button type="button" disabled={refetch.isPending || !canFetch} onClick={() => refetch.mutate({ projectId: project.id })}>
+        {t('projects.overview.fetch')}
+      </button>{' '}
+      <span role="status" className={error ? 'pj-error' : 'pj-hint'}>
+        {status()}
+      </span>
+      {project.health.fetchStale && <p className="pj-warn">{t('projects.note.fetchStale')}</p>}
+    </>
+  );
+}
+
+export function OverviewTab({ project, onRemoved }: { project: Project; onRemoved(): void }) {
+  const { t } = useTranslation('f12');
   return (
     <div className="pj-overview">
       <TrustRow key={`trust-${project.id}`} project={project} />
@@ -95,16 +131,13 @@ export function OverviewTab({ project, onRemoved }: { project: Project; onRemove
         <dd>{project.remote ?? t('projects.overview.noRemote')}</dd>
         <dt>{t('projects.overview.lastFetch')}</dt>
         <dd>
-          {project.lastFetchAt === null ? t('projects.overview.never') : df.format(project.lastFetchAt)}{' '}
-          <button type="button" disabled={refetch.isPending} onClick={() => refetch.mutate({ projectId: project.id })}>
-            {t('projects.overview.fetch')}
-          </button>
-          {refetch.isError && <span className="pj-error"> {t('projects.saveError', { code: toApiError(refetch.error).code })}</span>}
+          <FetchRow key={project.id} project={project} />
         </dd>
         <dt>{t('projects.overview.identity')}</dt>
         <dd>{project.identity ? `${project.identity.name} <${project.identity.email}>` : <span className="pj-error">{t('projects.overview.identityMissing')}</span>}</dd>
       </dl>
       <EditForm key={project.id} project={project} />
+      <NamespaceForm key={`ns-${project.id}`} project={project} />
       <RemoveProject key={`rm-${project.id}`} project={project} onRemoved={onRemoved} />
     </div>
   );

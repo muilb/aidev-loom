@@ -7,10 +7,55 @@ pnpm --filter @aidev/desktop run pack:dir:e2e
 pnpm --filter @aidev/desktop run e2e
 ```
 
+## `implement` với `gh` giả — T-06-41 (`implement.e2e.ts`)
+
+Không mạng (plan F10 Q8): remote là repo bare cục bộ, `gh` là script giả do test sinh vào thư mục tạm. Bản E2E nhận hai
+biến env, **chỉ đọc khi hằng build `__AIDEV_E2E__` bật** (engine-host `src/e2e-deps.ts`; bản phát hành không chứa tên biến,
+`test/bundle-release.test.ts` kiểm):
+
+- `AIDEV_E2E_FAKE_SCRIPT`: đường dẫn tuyệt đối file kịch bản provider giả `aidev/fake-script@1` (cùng định dạng
+  `aidev-cli --fake-script`, engine-host `src/fake-script.ts`);
+- `AIDEV_E2E_GH`: đường dẫn tuyệt đối của `gh` giả (`.cmd` trên Windows), thay cho `gh` tìm theo PATH.
+
+Giá trị sai (tương đối, thiếu file, YAML lỗi) → engine báo `fatal` lúc khởi động.
+
+## Cấu hình nhóm và khoá Jev — T-12-42 (`team-config.e2e.ts`, `jev-key.e2e.ts`)
+
+- `team-config.e2e.ts`: đồng đội đẩy commit đổi lệnh check lên remote bare → Fetch lại → tin cậy lại (AC-12-25, INV-21);
+  `restrict.decisions: deny` ở bản nhóm → ô Jev khoá (AC-12-26).
+- `jev-key.e2e.ts`: workflow có bước `decide`, Jev là máy chủ HTTP giả trong process test, khoá giả qua env; quét
+  `<AIDEV_HOME>`, gói chẩn đoán và env của process bước check (AC-12-17). Bản E2E nhận thêm biến
+  `AIDEV_E2E_JEV_URL` (`http://127.0.0.1:<cổng>`, chỉ loopback): adapter Jev thật gửi request tới đó thay cho host của
+  profile. Cũng chỉ đọc khi `__AIDEV_E2E__` bật, tên biến nằm trong `E2E_MARKERS`.
+
+Máy chủ Jev giả ở `fake-jev.ts` (dùng chung với T-03-24): test truyền khoá đúng và hàm trả lời theo câu hỏi.
+
+Phần dùng chung (khởi động exe, gọi API, repo có remote bare) ở `packaged.ts`. App mở cửa sổ phóng to (F16 R30): cần cỡ cố định
+thì dùng `setWindowSize` / `useWideLayout`, đừng gọi thẳng `setContentSize`.
+
+## Nhật ký khi Override policy — AC-13-04 (`audit-policy-override.e2e.ts`)
+
+Agent giả thêm `npm.cmd` nên bước `policy` luôn dừng chờ người. Test Override một session, Từ chối session kia trên thẻ, rồi
+kiểm màn Audit chỉ có đúng lần Override kèm lý do.
+
+## Thẻ quyết định và dòng Memory — T-03-24 (`session-decision-memory.e2e.ts`)
+
+- Thẻ quyết định (AC-03-09): workflow của project có hai bước `decide`, Jev giả trả số cố định; giao diện phải hiện đúng số
+  đó, cùng ngưỡng và nguồn của `decisions.list`.
+- Dòng Memory (AC-03-13, phần Phase 2): kho memory trong repo thử, engine chọn 2 mục; agent giả tự mở đọc 1 mục nhờ khoá
+  `reads` của kịch bản `aidev/fake-script@1` (danh sách đường dẫn, mỗi file thành một lần gọi tool `Read`).
+
+## Câu trả lời hiện dần — T-04-34 (`partial-text.e2e.ts`)
+
+Khoá `partial` của kịch bản `aidev/fake-script@1` là danh sách mẩu chữ dở; phần tử `{wait: <đường dẫn tuyệt đối>}` dừng lượt
+ở đó tới khi test tạo file ấy ("cổng"). Nhờ vậy test giữ được trạng thái "đang viết dở" bao lâu cũng được, không chờ theo giờ.
+
 ## Ảnh chụp 6 màn VI/JA — AC-16-10 (`phase1-exit.e2e.ts`, T-16-14)
 
 6 màn Phase 1 (F16 §3, R2): Sessions · Workflows · Projects · Memory · Audit · Settings, mỗi màn ở VI và JA,
 cửa sổ 1280×800 (`data-layout=wide`), `--force-device-scale-factor=1`.
+
+Mỗi màn chỉ được chụp khi đã nạp xong (không còn "Đang tải…" / 「読み込み中…」 trên màn hình).
 
 Mỗi lần chạy, test:
 
@@ -26,6 +71,13 @@ Ngưỡng (`playwright.config.ts`): `threshold: 0.2` (độ lệch màu mỗi đ
 `maxDiffPixelRatio: 0.001` (≤ ~1 000 điểm ảnh khác trên 1 024 000). Vùng đổi theo lần chạy được che: phần tử `<time>`
 và phần tử có thuộc tính `data-volatile`.
 
+### Ảnh chuẩn của màn / hộp thoại khác (`shots.ts`)
+
+`shots.ts` gom cách chụp trên cho các E2E khác: `setLanguage` đổi VI / JA, `shot(win, lang, name)` ghi
+`test-results/screens/<file test>/<lang>-<name>.png` và trên CI so với `e2e/__screenshots__/<file test>/<lang>-<name>.png`.
+Test dùng `shot` phải khởi động app với `SHOT_ARGS` và gắn tag `SHOTS_TAG` (`@AC-16-10`): lệnh sinh ảnh lọc
+`--grep AC-16-10`, tag giúp test đó cũng được chạy. Đang dùng: `new-session.e2e.ts` (T-02-12), `session-view.e2e.ts` (T-03-23).
+
 ### Cập nhật ảnh chuẩn (khi đổi giao diện / chữ có chủ đích)
 
 Ảnh chuẩn **chỉ sinh trên runner `windows-latest`**, không sinh ở máy dev:
@@ -34,6 +86,6 @@ và phần tử có thuộc tính `data-volatile`.
    Hoặc: `gh workflow run e2e.yml --ref <nhánh> -f update_screenshots=true`.
 2. Job sinh lại ảnh (`pnpm --filter @aidev/desktop run e2e:update-screenshots`) rồi upload artifact
    **`e2e-screenshot-baselines`**.
-3. Tải artifact, chép các PNG vào `apps/desktop/e2e/__screenshots__/phase1-exit.e2e.ts/` (ghi đè), **xem từng ảnh**
+3. Tải artifact, chép các PNG vào `apps/desktop/e2e/__screenshots__/<file test>/` (ghi đè), **xem từng ảnh**
    (không chữ tràn / cắt, JA không ra ô vuông), rồi commit vào PR.
    Hoặc: `gh run download <run-id> -n e2e-screenshot-baselines -D apps/desktop/e2e/__screenshots__`.

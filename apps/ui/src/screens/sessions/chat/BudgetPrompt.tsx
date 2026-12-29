@@ -53,7 +53,8 @@ function BudgetForm({ session, onEnd }: { session: SessionDetail; onEnd(): void 
   const engine = useEngine();
   const qc = useQueryClient();
   const ids = useId();
-  const settings = useQuery({ queryKey: SETTINGS_KEY, queryFn: () => engine.call('settings.get', {}) });
+  // Đọc lại mỗi lần mở: trần có thể vừa đổi ở cửa sổ khác (F16 R12).
+  const settings = useQuery({ queryKey: SETTINGS_KEY, queryFn: () => engine.call('settings.get', {}), refetchOnMount: 'always' });
   const cap = budgetCap(settings.data?.budget.session);
   const current = { tokens: session.budget.tokens, turns: session.budget.turns };
   const [raw, setRaw] = useState<Record<BudgetField, string> | null>(null);

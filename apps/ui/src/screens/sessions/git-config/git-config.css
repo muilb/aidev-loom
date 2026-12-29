@@ -1,0 +1,18 @@
+/* Khung lý do dừng vì cấu hình git (F10 R2b): cuộn riêng để tab bên dưới luôn còn chỗ. Màu chỉ từ CSS variables. */
+.gc {
+  flex: none;
+  max-height: 45vh;
+  overflow: auto;
+  padding: var(--space-2) var(--space-3);
+  border-bottom: 1px solid var(--border);
+  overflow-wrap: anywhere;
+}
+.gc h3 { margin: 0 0 var(--space-1); font-size: inherit; }
+.gc p { margin: 0; }
+.gc-list { display: grid; gap: var(--space-2); margin: var(--space-2) 0; padding: 0; list-style: none; }
+.gc-tag { font-size: 0.85em; border: 1px solid var(--border); border-radius: var(--radius); padding: 0 4px; }
+.gc-muted { color: var(--fg-muted); font-size: 0.9em; }
+.gc-warn { color: var(--warning); }
+.gc-value { margin: 2px 0; padding: var(--space-1); max-height: 12em; overflow: auto; background: var(--surface); white-space: pre-wrap; }
+.gc-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); margin-top: var(--space-2); }
+.gc-error { margin: 0; padding: var(--space-1) var(--space-2); color: var(--danger); }

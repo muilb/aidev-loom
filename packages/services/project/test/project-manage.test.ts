@@ -68,14 +68,14 @@ describe('service-project — project.update / project.remove (F12 R3, R4)', () 
     expect((await env.callError('project.update', { projectId: MISSING, name: 'x' })).code).toBe('not_found');
   });
 
-  it('T-12-45: project có phần đọc settings mặc định; project.update kèm settings → unsupported, không ghi gì (chờ T-12-14)', async () => {
+  it('T-12-45: project mới có settings mặc định; T-12-14: project.update kèm settings lưu được', async () => {
     const a = await setup();
     expect(a.settings).toEqual(DEFAULT_PROJECT_SETTINGS);
     expect(a.health.teamConfigDiffers).toBe(false);
-    const err = await env.callError('project.update', { projectId: a.id, name: 'x', settings: { workflowSuggest: true } });
-    expect(err).toMatchObject({ code: 'unsupported', reason: 'project_settings_unsupported' });
+    const out = await env.call('project.update', { projectId: a.id, name: 'x', settings: { workflowSuggest: true } });
+    expect(out.project).toMatchObject({ name: 'x', settings: { workflowSuggest: true } });
     const { items } = await env.call('projects.list', {});
-    expect(items[0]?.project.name).toBe('web-shop');
+    expect(items[0]?.project.settings.workflowSuggest).toBe(true);
   });
 
   it('gỡ project: không còn trong danh sách, session cũ vẫn giữ project_id; đăng ký lại → cùng id', async () => {

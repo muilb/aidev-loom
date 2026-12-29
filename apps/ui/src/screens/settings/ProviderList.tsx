@@ -1,9 +1,11 @@
 // Danh sách provider ở Settings › Agent (F12 R5; AC-12-41): từ registry (`providers.status`), trạng thái đăng nhập (không
 // hiện giá trị key), hướng dẫn đăng nhập = câu dịch từ `manifest.auth.loginHintKey` (NFR-10) + lệnh
 // `manifest.auth.loginCommand` nguyên văn có nút sao chép. UI KHÔNG BAO GIỜ chạy lệnh này — không có điều khiển nào làm vậy.
+// Đích `provider:<id>` của khung (bấm provider trên thanh trạng thái, AC-16-05; T-12-34) → cuộn tới provider đó và focus.
 import type { ProviderStatus } from '@aidev/contracts';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { useScreenTarget } from '../../shell/context.tsx';
 
 /**
  * Chuỗi do provider khai báo (`displayName`, `loginHintKey`) là khoá i18n nguyên văn kiểu `provider.claude.loginHint`:
@@ -51,19 +53,31 @@ function LoginHelp({ auth }: { auth: ProviderStatus['manifest']['auth'] }) {
   );
 }
 
-export function ProviderList({ items }: { items: readonly ProviderStatus[] }) {
+function ProviderItem({ p }: { p: ProviderStatus }) {
   const { t } = useTranslation('f12');
   const text = useProviderText();
+  const ref = useRef<HTMLLIElement>(null);
+  const name = text(p.manifest.displayName, p.manifest.id);
+  useScreenTarget('provider', p.manifest.id, () => {
+    ref.current?.scrollIntoView?.({ block: 'nearest' });
+    ref.current?.focus();
+  });
+  return (
+    <li ref={ref} tabIndex={-1} className="st-group" aria-label={name}>
+      <strong>{name}</strong> <span className="st-hint">{t('agentSettings.sdk', { version: p.sdkVersion ?? '—' })}</span>
+      <div>{t('agentSettings.roles', { roles: p.manifest.roles.join(', ') })}</div>
+      <div className={p.auth.state === 'ok' ? 'st-ok' : 'st-error'}>{t(`agentSettings.auth.${p.auth.state}`)}</div>
+      {p.auth.state !== 'ok' && <LoginHelp auth={p.manifest.auth} />}
+      {p.modelsError !== null && <p className="st-hint">{t('agentSettings.modelsError')}</p>}
+    </li>
+  );
+}
+
+export function ProviderList({ items }: { items: readonly ProviderStatus[] }) {
   return (
     <ul className="st-providers">
       {items.map((p) => (
-        <li key={p.manifest.id} className="st-group">
-          <strong>{text(p.manifest.displayName, p.manifest.id)}</strong> <span className="st-hint">{t('agentSettings.sdk', { version: p.sdkVersion ?? '—' })}</span>
-          <div>{t('agentSettings.roles', { roles: p.manifest.roles.join(', ') })}</div>
-          <div className={p.auth.state === 'ok' ? 'st-ok' : 'st-error'}>{t(`agentSettings.auth.${p.auth.state}`)}</div>
-          {p.auth.state !== 'ok' && <LoginHelp auth={p.manifest.auth} />}
-          {p.modelsError !== null && <p className="st-hint">{t('agentSettings.modelsError')}</p>}
-        </li>
+        <ProviderItem key={p.manifest.id} p={p} />
       ))}
     </ul>
   );

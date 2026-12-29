@@ -1,46 +1,66 @@
-// Chi tiết project theo tab (F12 R23). Phase 1: Tổng quan + Agent; tab khác hiện "có ở phase sau".
+// Chi tiết project theo tab (F12 R23). Phase 1: Tổng quan; Agent (T-12-29); Repo lớn (T-12-32); Bảo mật (T-12-30); Ràng buộc nhóm (T-12-28);
+// Workflows (T-12-48); Checks (T-12-31); Memory (T-12-33).
 // Radix Tabs: mũi tên trái / phải đổi tab, Tab vào nội dung (NFR-09).
 import { PROJECT_TABS, type Project } from '@aidev/contracts';
 import { Tabs } from 'radix-ui';
 import { useTranslation } from 'react-i18next';
-import { toApiError } from '../../engine/transport.ts';
-import { useResolve } from './hooks.ts';
-import { PHASE1_TABS, type ProjectTab } from './model.ts';
+import { useShell } from '../../shell/context.tsx';
+import { openProjectWindowFn } from '../../shell/window-bridge.ts';
+import { AgentTab } from './AgentTab.tsx';
+import { ChecksTab } from './ChecksTab.tsx';
+import { useFreshProject } from './hooks.ts';
+import { PHASE1_TABS, healthInfos, type ProjectTab } from './model.ts';
+import { LargeRepoTab } from './LargeRepoTab.tsx';
+import { MemoryTab } from './MemoryTab.tsx';
 import { OverviewTab } from './OverviewTab.tsx';
-import { ResolveList } from './ResolveList.tsx';
+import type { PickFolder } from './ReadAllow.tsx';
+import { SecurityTab } from './SecurityTab.tsx';
+import { TeamTab } from './TeamTab.tsx';
+import { WorkflowsTab } from './WorkflowsTab.tsx';
 
-function AgentTab({ projectId }: { projectId: string }) {
+/** Giải thích badge không có chỗ riêng trong tab (R22): việc cần làm, hiện ở mọi tab. */
+function HealthNotes({ project: { health } }: { project: Project }) {
   const { t } = useTranslation('f12');
-  const resolve = useResolve(projectId);
   return (
-    <div>
-      <p className="pj-hint">{t('projects.agent.intro')}</p>
-      {resolve.isPending ? (
-        <p role="status">{t('common:status.loading')}</p>
-      ) : resolve.isError ? (
-        <p className="pj-error" role="alert">
-          {t('projects.loadError', { code: toApiError(resolve.error).code })}
+    <>
+      {health.requiresUpdate && (
+        <p className="pj-warn" role="note">
+          <span aria-hidden="true">{t('projects.warnIcon')}</span> {t('projects.note.requiresUpdate')}
         </p>
-      ) : (
-        <ResolveList roles={resolve.data.roles} />
       )}
-      <p className="pj-hint">{t('projects.agent.overrideLater')}</p>
-    </div>
+      {healthInfos(health).map((i) => (
+        <p key={i.key} role="note">
+          <span aria-hidden="true">{t('projects.infoIcon')}</span> {t(`projects.note.${i.key}`)}
+        </p>
+      ))}
+    </>
   );
 }
 
 export interface ProjectDetailProps {
   project: Project;
   tab: ProjectTab;
+  /** Hộp thoại chọn thư mục của desktop (tab Bảo mật: `readAllow`). */
+  pickFolder: PickFolder;
   onTabChange(tab: ProjectTab): void;
   onRemoved(): void;
 }
 
-export function ProjectDetail({ project, tab, onTabChange, onRemoved }: ProjectDetailProps) {
+export function ProjectDetail({ project: listed, tab, pickFolder, onTabChange, onRemoved }: ProjectDetailProps) {
   const { t } = useTranslation('f12');
+  const project = useFreshProject(listed);
+  const openWindow = openProjectWindowFn(useShell());
   return (
     <section className="pj-detail" aria-labelledby="pj-detail-title">
       <h2 id="pj-detail-title">{project.name}</h2>
+      {openWindow && (
+        <p>
+          <button type="button" onClick={() => openWindow(project.id)}>
+            {t('projects.openWindow')}
+          </button>
+        </p>
+      )}
+      <HealthNotes project={project} />
       <Tabs.Root value={tab} onValueChange={(v) => onTabChange(v as ProjectTab)}>
         <Tabs.List className="pj-tabs" aria-label={t('projects.tabsLabel')}>
           {PROJECT_TABS.map((id) => (
@@ -55,8 +75,20 @@ export function ProjectDetail({ project, tab, onTabChange, onRemoved }: ProjectD
               <p className="pj-hint">{t('common:placeholder.laterPhase')}</p>
             ) : id === 'overview' ? (
               <OverviewTab project={project} onRemoved={onRemoved} />
+            ) : id === 'large-repo' ? (
+              <LargeRepoTab project={project} />
+            ) : id === 'security' ? (
+              <SecurityTab key={project.id} project={project} pickFolder={pickFolder} />
+            ) : id === 'team' ? (
+              <TeamTab key={project.id} project={project} />
+            ) : id === 'checks' ? (
+              <ChecksTab key={project.id} project={project} onTabChange={onTabChange} />
+            ) : id === 'workflows' ? (
+              <WorkflowsTab project={project} />
+            ) : id === 'memory' ? (
+              <MemoryTab key={project.id} project={project} />
             ) : (
-              <AgentTab projectId={project.id} />
+              <AgentTab key={project.id} project={project} />
             )}
           </Tabs.Content>
         ))}
