@@ -8,6 +8,7 @@
 # ADR-013 §5: mọi package dịch vụ trừ /packages/services/views/ (mức 1).
 /packages/services/settings/          @muilb
 /packages/services/project/           @muilb
+/packages/services/project-cleanup/   @muilb
 /packages/services/agents/            @muilb
 /packages/services/workflow-catalog/  @muilb
 /packages/services/diagnostics/       @muilb
