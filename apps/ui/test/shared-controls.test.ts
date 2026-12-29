@@ -12,7 +12,7 @@ const DIRS = '{components/approval,screens/projects,screens/settings}';
 const STYLED = /\b(sh-btn|sh-input|sh-nav-item|ap-link|pj-item-main|pj-badge)\b/;
 const NATIVE = new Set(['checkbox', 'radio', 'hidden']);
 /** Hộp thoại đổi ở T-12-59, ô số ở T-12-60: xong task nào thì bỏ dòng đó. */
-const LATER = /(AddRoleDialog|EditRoleLabelDialog|RemoveRoleDialog|DataCleanupDialog|SecurityConfirm|NumberField)\.tsx$/;
+const LATER = /(EditRoleLabelDialog|RemoveRoleDialog|DataCleanupDialog|SecurityConfirm|NumberField)\.tsx$/;
 
 function unstyled(file: string): string[] {
   const source = ts.createSourceFile(file, readFileSync(resolve(SRC, file), 'utf8'), ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
@@ -21,9 +21,11 @@ function unstyled(file: string): string[] {
     if (ts.isJsxElement(node) && /Dialog\.Content$/.test(node.openingElement.tagName.getText())) return;
     if (ts.isJsxOpeningElement(node) || ts.isJsxSelfClosingElement(node)) {
       const attr = (name: string) => node.attributes.properties.find((p) => ts.isJsxAttribute(p) && p.name.getText() === name)?.getText() ?? '';
+      // Ô trong `DialogField` nhận lớp chung qua `{...control}`.
+      const fromField = node.attributes.properties.some((p) => ts.isJsxSpreadAttribute(p) && p.expression.getText() === 'control');
       const tag = node.tagName.getText();
       const type = /"(\w+)"/.exec(attr('type'))?.[1] ?? '';
-      if (/^(button|input|select|textarea)$/.test(tag) && !NATIVE.has(type) && !STYLED.test(attr('className'))) {
+      if (/^(button|input|select|textarea)$/.test(tag) && !NATIVE.has(type) && !fromField && !STYLED.test(attr('className'))) {
         found.push(`${file}:${source.getLineAndCharacterOfPosition(node.getStart()).line + 1} <${tag}>`);
       }
     }
