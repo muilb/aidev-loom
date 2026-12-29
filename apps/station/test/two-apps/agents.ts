@@ -24,7 +24,7 @@ export const SLOW = 120_000;
 /** Mỗi thẻ chỉ báo tiến độ 5 giây một lần (R18), nên tin có thể tới trễ chừng đó. */
 export const NEWS = { timeout: 20_000 };
 
-const git = (cwd: string, ...args: string[]): string =>
+export const git = (cwd: string, ...args: string[]): string =>
   execFileSync('git', ['-c', 'user.name=T', '-c', 'user.email=t@example.invalid', '-c', 'commit.gpgsign=false', '-c', 'core.autocrlf=false', ...args], { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
 
 /** Repo có remote cục bộ và check `unit` luôn đạt; `files` ghi thêm vào commit đầu. */
@@ -53,13 +53,15 @@ function fakeLogin(): { homeDir: string; env: NodeJS.ProcessEnv } {
 }
 
 export const PR_URL = 'https://git.example.test/nhom/web/pull/1';
-/** `gh` giả: đã đăng nhập, tạo PR thì trả một địa chỉ. */
-const gh: NonNullable<EngineGit['gh']> = {
-  run: (_cwd, args) => Promise.resolve({
-    outcome: 'exited', exitCode: 0, stderr: '', truncated: false, durationMs: 1, treeKill: 'job-object',
-    stdout: args[0] === 'api' ? 'dev-a\n' : args[0] === 'pr' && args[1] === 'create' ? `${PR_URL}\n` : '',
-  }),
-};
+/** `gh` giả của một máy: đã đăng nhập; mỗi lần tạo PR trả địa chỉ kế tiếp, lần đầu là `PR_URL`. */
+function fakeGh(): NonNullable<EngineGit['gh']> {
+  let made = 0;
+  const answer = ([area, verb]: readonly string[]): string => {
+    if (area === 'api') return 'dev-a\n';
+    return area === 'pr' && verb === 'create' ? `${PR_URL.replace(/1$/, String(++made))}\n` : '';
+  };
+  return { run: (_cwd, args) => Promise.resolve({ outcome: 'exited', exitCode: 0, stderr: '', truncated: false, durationMs: 1, treeKill: 'job-object', stdout: answer(args) }) };
+}
 
 /** Một lượt của agent: bước đang chạy, và đúng những gì engine đưa cho agent. */
 export interface Turn { step: string; prompt: string; cwd: string }
@@ -70,6 +72,8 @@ export interface DeskOptions {
   /** Vắng: mọi lượt trả lời `xong`, và bước `code` sửa một file. */
   agent?: (turn: Turn) => Answer;
   files?: Record<string, string>;
+  /** Người dùng máy này. */
+  name?: string;
   /** Phần sửa thêm ở Settings › Trạm. Mặc định mức 0: máy không tự lấy thẻ (cài đặt gốc của app là mức 1). */
   board?: { level?: 0 | 1; maxSessions?: number; dailyTokens?: number };
   /** Dùng `provider-claude` thật với SDK giả này, thay cho agent giả. */
@@ -85,8 +89,8 @@ export async function team() {
   const a = seat(an, an.addProject('web', null, shared));
   await a.run('sprint.open', { sprint: { name: 'Sprint 1', goal: '', startsOn: '2026-01-05', endsOn: '2026-01-16' } });
 
-  /** Một máy của Bình: agent chạy được, project đã tin cậy và ghép với trạm. Gọi hai lần là hai máy của cùng một người. */
-  async function desk({ agent = () => ({}), files = {}, board = {}, claude }: DeskOptions = {}): Promise<Seat> {
+  /** Một máy của Bình (hoặc `name`): agent chạy được, project đã tin cậy và ghép với trạm. Gọi hai lần cùng tên là hai máy của cùng một người. */
+  async function desk({ agent = () => ({}), files = {}, name = 'Bình', board = {}, claude }: DeskOptions = {}): Promise<Seat> {
     const turns: Turn[] = [];
     const fakeScript: Script = (input) => {
       const turn = { step: runningAgentStep(app.engine().services.db, input.cwd)?.stepId ?? '?', prompt: input.prompt, cwd: input.cwd };
@@ -101,7 +105,7 @@ export async function team() {
     const errors: unknown[] = [];
     const real = defaultEngineGit(tempPath('git'), (e) => errors.push(e));
     if (!real) throw new Error(`không có git: ${errors.map(String).join('; ')}`);
-    const app: App = openApp('Bình', { engine: { providers, git: { ...real, gh }, workflowsDir: builtInWorkflowsDir(common) } });
+    const app: App = openApp(name, { engine: { providers, git: { ...real, gh: fakeGh() }, workflowsDir: builtInWorkflowsDir(common) } });
     const chain = [claude ? { provider: 'claude', model: 'haiku' } : { provider: 'fake', model: 'fake-large' }];
     await app.command('settings.update', { board: { level: 0, ...board }, agents: { roles: { planner: { chain }, implementer: { chain } } } });
     await app.join(station);
