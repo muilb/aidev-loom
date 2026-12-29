@@ -29,5 +29,5 @@ export function toApiFailure(err: unknown): unknown {
   if (p.kind === 'cert_changed') return boardFail('conflict', 'cert_changed');
   if (p.kind === 'version') return boardFail('unsupported', 'station_version');
   const known = p.kind === 'refused' ? REFUSALS[p.error.code] : undefined;
-  return known ? boardFail(...known) : new ApiFailure(apiError('internal', 'Trạm trả lời không đúng', { reason: 'station_reply' }));
+  return known ? boardFail(...known) : new ApiFailure(apiError('internal', 'Trạm trả lời sai dạng hoặc quá lớn', { reason: 'station_reply' }));
 }
