@@ -319,6 +319,36 @@ describe('Projects: giữ bản nháp (T-12-52, F12 R25)', () => {
     await waitFor(() => expect(screen.queryByText(warning)).toBeNull());
   });
 
+  it.each([
+    ['đã gỡ → bỏ bản nháp, main thôi đếm nên thoát app không hỏi', { gone: true, fails: false }, [0, {}]],
+    ['đọc danh sách lỗi → giữ', { gone: true, fails: true }, [1, { [WEB]: 1 }]],
+    ['project khác đổi, project này còn → giữ', { gone: false, fails: false }, [1, { [WEB]: 1 }]],
+  ] as const)('F12 R25, T-12-57: cửa sổ khác đổi project, bản nháp ở cửa sổ này: %s', async (_name, { gone, fails }, last) => {
+    const reportDrafts = vi.fn();
+    const changed: ((what: 'projects') => void)[] = [];
+    vi.stubGlobal('aidev', { window: { reportDrafts, onChanged: (cb: (what: 'projects') => void) => (changed.push(cb), () => undefined) } });
+    let failing = false;
+    const lists = vi.fn();
+    const env = await setup('overview', (h) => ({
+      'projects.list': async (input) => {
+        lists();
+        const list = h['projects.list'];
+        if (failing || !list) throw new ApiFailure(apiError('internal', 'x'));
+        return list(input);
+      },
+    }));
+    await env.replace(await box('Tên hiển thị'), 'shop moi');
+    expect(reportDrafts).toHaveBeenLastCalledWith(1, { [WEB]: 1 });
+    const store = env.store.list();
+    if (gone) store.splice(store.findIndex((p) => p.id === WEB), 1);
+    failing = fails;
+    lists.mockClear();
+    await act(async () => changed.forEach((cb) => cb('projects')));
+    await waitFor(() => expect(lists).toHaveBeenCalled());
+    await act(async () => void (await new Promise((r) => setTimeout(r, 50))));
+    expect(reportDrafts.mock.lastCall).toEqual(last);
+  });
+
   /** `project.remove` từ chối với `code` tới khi `code` là null. */
   const refusing = (state: { code: ApiErrorCode | null }) => (h: FakeHandlers): FakeHandlers => ({
     'project.remove': (input) => {
