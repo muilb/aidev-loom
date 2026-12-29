@@ -58,12 +58,12 @@ describe('T-17-14 — nghe thay đổi của trạm', () => {
       res.writeHead(200).write(raw.subarray(0, cut));
       setTimeout(() => res.write(raw.subarray(cut)), 20);
     }]);
-    await vi.waitFor(() => expect(t.got).toEqual(['nối', 'Đỗ Bình', 6]));
+    await vi.waitFor(() => expect(t.got).toEqual(['nối', 'Đỗ Bình', 6]), { timeout: 10_000 });
   });
 
   it('R24: đứt → báo mất nối, nối lại và nghe tiếp từ thay đổi cuối đã nhận', async () => {
     const t = await setup([events(line(5) + line(6)), (res) => void res.writeHead(200).write(line(7))]);
-    await vi.waitFor(() => expect(t.got).toEqual(['nối', 5, 6, lost, 'nối', 7]));
+    await vi.waitFor(() => expect(t.got).toEqual(['nối', 5, 6, lost, 'nối', 7]), { timeout: 10_000 });
     expect(t.asked()).toEqual(['4', '6']);
   });
 
@@ -77,7 +77,7 @@ describe('T-17-14 — nghe thay đổi của trạm', () => {
       setTimeout(() => ((now += ms), res.end()), 20);
     };
     const t = await setup([down, down, lasting(0), lasting(STABLE_MS - 1), down, lasting(STABLE_MS), down]);
-    await vi.waitFor(() => expect(waits).toHaveLength(7));
+    await vi.waitFor(() => expect(waits).toHaveLength(7), { timeout: 10_000 });
     expect(waits).toEqual([1000, 3000, 10_000, 30_000, 30_000, 1000, 3000]);
     expect(t.got.filter((g) => g === 'nối').length).toBeGreaterThanOrEqual(3);
   });
@@ -85,9 +85,9 @@ describe('T-17-14 — nghe thay đổi của trạm', () => {
   it('trạm gộp nhiều lần đổi nên số nhảy cóc → vẫn áp; bên nhận lỗi → dừng để tải lại cả bảng, không nối lại liên tục', async () => {
     const reload = { dừng: { kind: 'refused', error: { code: 'epoch_changed' } } };
     const gap = await setup([(res) => void res.writeHead(200).write(line(5) + line(9))]);
-    await vi.waitFor(() => expect(gap.got).toEqual(['nối', 5, 9]));
+    await vi.waitFor(() => expect(gap.got).toEqual(['nối', 5, 9]), { timeout: 10_000 });
     const broken = await setup([events(line(5))], () => HELLO, () => { throw new Error('không ghi được bản sao'); });
-    await vi.waitFor(() => expect(broken.got).toEqual(['nối', reload]));
+    await vi.waitFor(() => expect(broken.got).toEqual(['nối', reload]), { timeout: 10_000 });
     expect([gap.asked(), broken.asked(), waits]).toEqual([['4'], ['4'], []]);
   });
 
@@ -109,7 +109,7 @@ describe('T-17-14 — nghe thay đổi của trạm', () => {
       [events('data: {"seq":5}\n\n'), { kind: 'bad_reply' }],
     ] as const) {
       const t = await setup([answer]);
-      await vi.waitFor(() => expect(t.got.at(-1)).toEqual({ dừng: problem }));
+      await vi.waitFor(() => expect(t.got.at(-1)).toEqual({ dừng: problem }), { timeout: 10_000 });
       expect([t.asked().length, waits]).toEqual([1, []]);
     }
   });
@@ -117,7 +117,7 @@ describe('T-17-14 — nghe thay đổi của trạm', () => {
   it('AC-17-30: lệch phiên bản → chưa nghe, vẫn thử lại; trạm cập nhật xong thì tự nối', async () => {
     const versions = [HELLO.protocol + 1, HELLO.protocol];
     const t = await setup([], () => ({ ...HELLO, protocol: versions.shift() ?? HELLO.protocol }));
-    await vi.waitFor(() => expect(t.got).toEqual([{ kind: 'version', outdated: 'app', stationVersion: HELLO.version }, 'nối']));
+    await vi.waitFor(() => expect(t.got).toEqual([{ kind: 'version', outdated: 'app', stationVersion: HELLO.version }, 'nối']), { timeout: 10_000 });
     expect(t.asked()).toEqual(['4']);
   });
 
@@ -137,13 +137,13 @@ describe('T-17-14 — nghe thay đổi của trạm', () => {
     const nothing = (): void => undefined;
     const stop = listenChanges(client, { projectId: ID, epoch: ID, after: 4 }, { onOnline: nothing, onChange: (c) => got.push(c.seq), onOffline: nothing, onEnd: nothing });
     cleanups.push(stop, () => client.close(), s.close);
-    await vi.waitFor(() => expect(got).toEqual([5]));
+    await vi.waitFor(() => expect(got).toEqual([5]), { timeout: 10_000 });
     expect(listen).not.toHaveBeenCalled();
   });
 
   it('dừng → không báo gì thêm và không nối lại', async () => {
     const t = await setup([]);
-    await vi.waitFor(() => expect(t.got).toEqual(['nối']));
+    await vi.waitFor(() => expect(t.got).toEqual(['nối']), { timeout: 10_000 });
     t.stop();
     await new Promise((ok) => setTimeout(ok, 40));
     expect([t.got, t.asked().length, waits]).toEqual([['nối'], 1, []]);

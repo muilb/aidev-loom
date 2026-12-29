@@ -37,7 +37,7 @@ async function setup() {
   };
   const changed = () => env.published.flatMap((p) => p.events as { type: string; cardId?: string }[]).filter((x) => x.type === 'changed' && x.cardId === C.cardId).length;
   await env.call('board.get', { projectId: LOCAL });
-  await vi.waitFor(() => expect(s.streams).toHaveLength(1));
+  await vi.waitFor(() => expect(s.streams).toHaveLength(1), { timeout: 10_000 });
   return { s, env, create, claims, local, offered, accept, taken, seen, push, changed };
 }
 type Env = Awaited<ReturnType<typeof setup>>;

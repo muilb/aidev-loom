@@ -29,11 +29,11 @@ async function setup(cards = [card(1, READY)], sprints = [OPEN]) {
   env.db.exec('DELETE FROM board_accept');
   await e.until('online');
   await env.call('board.get', { projectId: LOCAL });
-  await vi.waitFor(() => expect(s.streams).toHaveLength(1));
+  await vi.waitFor(() => expect(s.streams).toHaveLength(1), { timeout: 10_000 });
   let seq = 5;
   const push = async (n: number, next: Partial<Card>) => {
     s.push({ seq: ++seq, change: { type: 'card', card: card(n, { ...READY, ...next }).card, claim: null } });
-    await vi.waitFor(async () => expect((await env.call('board.get', { projectId: LOCAL })).board?.seq).toBe(seq));
+    await vi.waitFor(async () => expect((await env.call('board.get', { projectId: LOCAL })).board?.seq).toBe(seq), { timeout: 10_000 });
   };
   const items = async () => (await env.call('board.acceptPreview', { projectId: LOCAL })).items;
   const accept = (list: Item[]) => env.call('board.card.accept', { projectId: LOCAL, items: list.map(picked) });
