@@ -21,15 +21,16 @@ async function setup(n = 3) {
     return {
       dir, create,
       resume: () => resumeSessionWorktree(git, ws, { ...at, branchBase: branch }),
-      /** Engine dừng đột ngột ở `during`: không bước dọn nào chạy, dấu còn lại. */
+      /** Engine dừng đột ngột ở `during`: lần tạo không bao giờ chạy tiếp, nên không bước dọn nào chạy và dấu còn lại. */
       crash: (during: (args: string[]) => Promise<unknown>) =>
-        create({
-          ...ws,
-          addWorktree: async () => {
+        new Promise<void>((stopped) => {
+          const addWorktree = async () => {
             await during(['worktree', 'add', '-b', branch, dir, startSha]).catch(() => undefined);
-            throw new Error('engine dừng');
-          },
-        }).catch(() => undefined),
+            stopped();
+            return new Promise<never>(() => undefined);
+          };
+          void create({ ...ws, addWorktree });
+        }),
     };
   };
   const branches = () => git.out(repo, ['for-each-ref', '--format=%(refname:short)', 'refs/heads/aidev/']);
@@ -76,6 +77,16 @@ describe('worktree tạo dở lúc engine dừng (T-10-21)', { timeout: 120_000 
     expect([fs.existsSync(w.dir), await w.branches()]).toEqual([false, '']);
     await w.create();
     expect(await w.branches()).toBe(BRANCH);
+  });
+
+  it('git mới tạo branch, chưa tạo thư mục → bỏ branch đó, tạo lại cùng tên', async () => {
+    const { git, repo, startSha, make, branches } = await setup();
+    const w = make('ses_nhanh');
+    await w.crash(() => git.run(repo, ['branch', BRANCH, startSha]));
+    expect([fs.existsSync(w.dir), await branches()]).toEqual([false, BRANCH]);
+    expect(await w.resume()).toBeNull();
+    expect((await w.create()).headSha).toBe(startSha);
+    expect(await branches()).toBe(BRANCH);
   });
 
   it('git tạo xong, engine dừng trước khi xoá dấu → nhận lại worktree và xoá dấu', async () => {
