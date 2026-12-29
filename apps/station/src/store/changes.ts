@@ -1,0 +1,61 @@
+// Lịch sử thay đổi (R34) và bình luận. Bảng `changes` chỉ thêm được: trigger trong `schema.ts` chặn sửa và xoá.
+import type { Db } from '@aidev/adapter-store';
+import { STATION_LIMITS, type CardLog, type CardState } from '@aidev/contracts';
+
+export interface Change {
+  kind: 'project' | 'card' | 'sprint' | 'members' | 'comment';
+  projectId: string;
+  cardId?: string;
+  sprintId?: string;
+  action: string;
+  fields?: readonly string[];
+  moved?: { from: CardState; to: CardState };
+  reason?: string;
+}
+export interface ChangeAuthor {
+  memberId: string | null;
+  deviceId: string | null;
+}
+
+/** Số thay đổi cuối của project; 0 = chưa có gì. */
+export function lastSeq(db: Db, projectId: string): number {
+  return db.prepare('SELECT COALESCE(MAX(seq), 0) AS n FROM changes WHERE project_id = ?').get<{ n: number }>(projectId)?.n ?? 0;
+}
+
+/** Ghi một dòng lịch sử, trả số thứ tự của nó. Gọi trong cùng transaction với thay đổi. */
+export function appendChange(db: Db, author: ChangeAuthor, at: number, c: Change): number {
+  const seq = lastSeq(db, c.projectId) + 1;
+  db.prepare(`INSERT INTO changes (project_id, seq, at, kind, card_id, sprint_id, member_id, device_id, action, fields_json, moved_from, moved_to, reason)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+    .run(
+      c.projectId, seq, at, c.kind, c.cardId ?? null, c.sprintId ?? null, author.memberId, author.deviceId, c.action, JSON.stringify(c.fields ?? []),
+      c.moved?.from ?? null, c.moved?.to ?? null, c.reason ?? null,
+    );
+  return seq;
+}
+
+export function insertComment(db: Db, c: Omit<CardLog['comments'][number], 'fromStaleClaim'>, fromStaleClaim = false): void {
+  db.prepare('INSERT INTO comments (id, card_id, member_id, at, text, from_stale_claim) VALUES (?, ?, ?, ?, ?, ?)')
+    .run(c.id, c.cardId, c.memberId, c.at, c.text, fromStaleClaim ? 1 : 0);
+}
+
+type CommentRow = Omit<CardLog['comments'][number], 'fromStaleClaim'> & { stale: number };
+type HistoryRow = Omit<CardLog['history'][number], 'fields' | 'moved'> & { fieldsJson: string; movedFrom: CardState | null; movedTo: CardState | null };
+
+/** Bình luận và lịch sử mới nhất của một thẻ, xếp cũ trước mới sau. */
+export function readCardLog(db: Db, cardId: string): CardLog {
+  const comments = db
+    .prepare(`SELECT id, card_id AS cardId, member_id AS memberId, at, text, from_stale_claim AS stale FROM comments
+              WHERE card_id = ? ORDER BY rowid DESC LIMIT ?`)
+    .all<CommentRow>(cardId, STATION_LIMITS.cardLog);
+  const history = db
+    .prepare(`SELECT seq, at, member_id AS memberId, device_id AS deviceId, action, fields_json AS fieldsJson, moved_from AS movedFrom,
+                moved_to AS movedTo, reason FROM changes WHERE card_id = ? ORDER BY seq DESC LIMIT ?`)
+    .all<HistoryRow>(cardId, STATION_LIMITS.cardLog);
+  return {
+    comments: comments.reverse().map(({ stale, ...c }) => ({ ...c, fromStaleClaim: stale === 1 })),
+    history: history.reverse().map(({ fieldsJson, movedFrom, movedTo, ...h }) => ({
+      ...h, fields: JSON.parse(fieldsJson) as string[], moved: movedFrom !== null && movedTo !== null ? { from: movedFrom, to: movedTo } : null,
+    })),
+  };
+}
