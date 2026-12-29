@@ -1,6 +1,7 @@
 // Lịch sử một thẻ (F17 R34; T-17-23): ai, máy nào, lúc nào, đổi gì. Mới nhất trước.
 import type { ApiOutput, BoardSnapshot } from '@aidev/contracts';
 import { useTranslation } from 'react-i18next';
+import type { DateTimeText } from '../../i18n/day.ts';
 import { visibleCode, visibleName } from '../sessions/common/visibleText.ts';
 
 type Entry = NonNullable<ApiOutput<'board.card'>['log']>['history'][number];
@@ -14,7 +15,7 @@ const ACTIONS = {
 const FIELDS = ['title', 'request', 'criteria', 'assigneeId', 'size', 'mode', 'workflow'] as const;
 const isKnown = (action: string): action is keyof typeof ACTIONS => Object.hasOwn(ACTIONS, action);
 
-export function HistoryList({ history, members, time }: { history: readonly Entry[]; members: BoardSnapshot['members']; time: Intl.DateTimeFormat }) {
+export function HistoryList({ history, members, time }: { history: readonly Entry[]; members: BoardSnapshot['members']; time: DateTimeText }) {
   const { t } = useTranslation('f17');
   const what = (e: Entry) => {
     const action = isKnown(e.action) ? t(`history.${ACTIONS[e.action]}`) : e.action;
