@@ -565,6 +565,9 @@ importers:
       '@aidev/kernel':
         specifier: workspace:*
         version: link:../../kernel
+      '@aidev/service-station-link':
+        specifier: workspace:*
+        version: link:../station-link
 
   packages/services/config:
     dependencies:
@@ -661,6 +664,12 @@ importers:
       '@aidev/kernel':
         specifier: workspace:*
         version: link:../../kernel
+
+  packages/services/station-link:
+    dependencies:
+      '@aidev/contracts':
+        specifier: workspace:*
+        version: link:../../contracts
 
   packages/services/views:
     dependencies:

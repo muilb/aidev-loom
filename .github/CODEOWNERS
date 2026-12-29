@@ -23,6 +23,8 @@
 /packages/services/memory-retrieval/  @muilb
 # ADR-019 §2: phần nối trạm trong engine và trạm tin (T-17-05).
 /packages/services/board/             @muilb
+# ADR-023: phần gọi trạm tách từ `board`.
+/packages/services/station-link/      @muilb
 /apps/station/                        @muilb
 /packages/adapters/isolation/         @muilb
 /packages/adapters/process/           @muilb

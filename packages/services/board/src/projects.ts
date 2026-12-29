@@ -1,15 +1,16 @@
 // Ghép project trên máy này với project trên trạm (F17 R3, AC-17-24). Xem danh sách không gửi gì về project; chỉ tạo mới mới gửi
 // ký hiệu, tên và địa chỉ repo.
-import { ApiFailure, type ApiInput, type ApiOutput, apiError, redactSecrets, STATION_LIMITS } from '@aidev/contracts';
-import { newId } from '@aidev/kernel';
-import type { Connection } from './connection.ts';
+import { ApiFailure, type ApiInput, type ApiOutput, apiError, redactSecrets } from '@aidev/contracts';
+import type { Connection } from '@aidev/service-station-link';
+import type { BoardCache } from './cache.ts';
+import { created, type Send } from './edits.ts';
 import type { BoardDeps, BoardServices, LocalProject } from './ports.ts';
 import { stationRecorder } from './record.ts';
 import { repoKey, stationRepoUrl } from './repo-url.ts';
 
 const notFound = (reason: string): ApiFailure => new ApiFailure(apiError('not_found', 'Không có project', { reason }));
 
-export function createProjectLinks({ db, events }: BoardServices, deps: BoardDeps, connection: Connection) {
+export function createProjectLinks({ events }: BoardServices, deps: BoardDeps, connection: Connection, send: Send, cache: BoardCache) {
   const record = stationRecorder(events);
 
   function local(projectId: string): LocalProject {
@@ -27,12 +28,10 @@ export function createProjectLinks({ db, events }: BoardServices, deps: BoardDep
     }
     const url = stationRepoUrl(remote);
     const input = {
-      key: target.newKey, name: redactSecrets(target.name).slice(0, STATION_LIMITS.name),
+      key: target.newKey, name: target.name,
       repoUrl: url !== null && redactSecrets(url) === url ? url : null,
     };
-    const { createdId } = await connection.use((c) => c.command(newId(), 'project.create', input));
-    if (createdId === undefined) throw new ApiFailure(apiError('internal', 'Trạm trả lời không đúng', { reason: 'station_reply' }));
-    return createdId;
+    return created(await send('project.create', input));
   }
 
   return {
@@ -47,16 +46,15 @@ export function createProjectLinks({ db, events }: BoardServices, deps: BoardDep
     },
 
     async link({ projectId, target }: ApiInput<'board.linkProject'>): Promise<void> {
-      const { link } = deps.projects;
-      if (!link) throw new ApiFailure(apiError('unsupported', 'Engine chưa nối phần ghi project', { reason: 'not_configured' }));
       const { remote, linkedId } = local(projectId);
       if (target === null && linkedId === null) return;
       events.assertWritable();
       const next = target === null ? null : await resolve(target, remote);
       const payload = next === null ? { change: 'project_unlinked' as const, projectId } : { change: 'project_linked' as const, projectId, stationProjectId: next };
       record(payload, () => {
-        link(projectId, next);
-        db.prepare('DELETE FROM board_cache WHERE project_id = ?').run(projectId);
+        // Gỡ project trong lúc chờ trạm: bỏ cả dòng audit.
+        if (!deps.projects.link(projectId, next)) throw notFound('project_not_found');
+        cache.forget(projectId);
       });
     },
   };

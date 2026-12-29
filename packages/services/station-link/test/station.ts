@@ -3,6 +3,8 @@ import { type KeyObject, createHash, generateKeyPairSync, sign } from 'node:cryp
 import https from 'node:https';
 import { STATION_PROTOCOL } from '@aidev/contracts';
 
+export { MAX_REPLY } from '../src/client.ts';
+
 const der = (tag: number, ...parts: (Buffer | string)[]): Buffer => {
   const body = Buffer.concat(parts.map((p) => (typeof p === 'string' ? Buffer.from(p, 'hex') : p)));
   // Độ dài phải viết ngắn nhất: OpenSSL của Node bỏ qua, BoringSSL của Electron thì từ chối.

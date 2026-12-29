@@ -9,6 +9,7 @@ export { createSession, sessionBudget } from './create.ts';
 export type { SessionFork } from './create.ts';
 export { forkBase, forkSession } from './fork.ts';
 export { branchOf, nodeLinks, PR_OUTPUT_SQL } from './git-view.ts';
+export { type CheckRunView, readSessionProgress, type SessionProgressView } from './progress-view.ts';
 export { snapshotHash } from '../runner/snapshot.ts';
 export {
   failInfo, publishSession, readSessionRow, readSnapshotBrief, requireSessionRow, toDetail, toNode, ZERO_SESSION_USAGE,

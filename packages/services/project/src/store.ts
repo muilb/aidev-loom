@@ -150,6 +150,12 @@ export function createProjectStore(db: Db) {
       this.save(next);
       return next;
     },
+    /** Ghi project tương ứng trên trạm, `null` = bỏ ghép (F17 R3). `false` = project không còn trong app, không ghi gì. */
+    linkStation(id: string, stationProjectId: string | null): boolean {
+      if (!this.getActive(id)) return false;
+      this.patch(id, ({ meta }) => ({ settings: { ...meta.settings, board: stationProjectId === null ? null : { stationProjectId } } }));
+      return true;
+    },
   };
 }
 export type ProjectStore = ReturnType<typeof createProjectStore>;
