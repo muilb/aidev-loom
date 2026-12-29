@@ -34,11 +34,11 @@ export function registerBoardHandlers(router: KernelRouter, deps: BoardDeps): ()
       router.publish('board', [{ type: 'notice', notice: 'key_revoked', projectId: null, cardId: null }]);
     },
   });
-  const membership = createMembership(services, deps, connection);
-  const send = createSend(connection);
+  const membership = createMembership(services, deps, connection, cache);
+  const send = createSend(connection, () => services.now());
   const edits = createEdits(deps, send);
-  const links = createProjectLinks(services, deps, connection, send);
-  const mirror = createMirror(cache, deps, connection, publishChanged);
+  const links = createProjectLinks(services, deps, connection, send, cache);
+  const mirror = createMirror(cache, deps, connection, { now: () => services.now(), changed: publishChanged });
   const view = createBoardView(services, deps, mirror, connection);
   const self = createSelfWork(services, deps, createLinks(services), mirror, send);
 
@@ -74,5 +74,8 @@ export function registerBoardHandlers(router: KernelRouter, deps: BoardDeps): ()
   if (deps.settings.get().joined === null && deps.key.current() !== null) void deps.key.clear();
   deps.settings.onEdited(() => connection.refresh());
   connection.restart();
-  return () => connection.close();
+  return () => {
+    connection.close();
+    cache.flush();
+  };
 }
