@@ -2,7 +2,8 @@
 // phải giữ nguyên khi dữ liệu của thẻ không đổi.
 import type { BoardCard } from '@aidev/contracts';
 import { memo, type DragEvent } from 'react';
-import { CardTile, type CardLocal } from './CardTile.tsx';
+import type { CardLocal } from './card-model.ts';
+import { CardTile } from './CardTile.tsx';
 import type { MoveTarget } from './model.ts';
 import { MoveMenu } from './MoveMenu.tsx';
 

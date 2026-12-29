@@ -1,7 +1,7 @@
 // Vì sao máy này bỏ qua thẻ khi tự lấy việc (F17 R12, R14, AC-17-37; T-17-39). Lý do ít gặp thì dùng câu chung.
 import type { BoardCard } from '@aidev/contracts';
 import { useTranslation } from 'react-i18next';
-import type { CardLocal } from './CardTile.tsx';
+import type { CardLocal } from './card-model.ts';
 
 const KNOWN = ['transition_not_allowed', 'card_claimed', 'card_changed', 'not_accepted', 'project_not_linked'] as const;
 

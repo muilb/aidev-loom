@@ -1,13 +1,12 @@
 // Một thẻ trên bảng (F17 §5): số việc, tiêu đề, cỡ, người phụ trách, tiến độ. Tiêu đề do thành viên khác viết nên hiện như văn
 // bản, ký tự vô hình hiện ra. Trạng thái luôn có chữ, không chỉ dựa vào màu (NFR-09).
-import type { ApiOutput, BoardCard } from '@aidev/contracts';
+import type { BoardCard } from '@aidev/contracts';
 import type { DragEvent, ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { visibleName } from '../sessions/common/visibleText.ts';
+import type { CardLocal } from './card-model.ts';
 import { useBlockedText } from './useBlockedText.ts';
 import { useSkippedText } from './useSkippedText.ts';
-
-export type CardLocal = ApiOutput<'board.get'>['local'][number];
 
 export interface CardTileProps {
   row: BoardCard;
