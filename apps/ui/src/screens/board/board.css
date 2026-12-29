@@ -121,11 +121,12 @@
   align-items: center;
 }
 
-.bd-column-hidden:is(:hover, [data-over]) {
+.bd-column-hidden:hover,
+.bd-column[data-over] {
   background: var(--border);
 }
 
-.bd-column-hidden[data-over] {
+.bd-column[data-over] {
   outline: 2px solid var(--accent);
   outline-offset: -2px;
 }

@@ -87,6 +87,19 @@ describe('AC-17-41: ẩn và hiện cột', () => {
     expect(within(column('Sẵn sàng')).getAllByRole('listitem').at(-1)?.textContent).toContain('WS-15');
   });
 
+  it('cột đang mở cũng đổi màu lúc thẻ ở trên; thả lên một thẻ rồi kéo lần nữa thì không còn sáng sẵn', async () => {
+    await open();
+    const li = dragOver('WS-15', column('Backlog'));
+    expect(column('Backlog').hasAttribute('data-over')).toBe(true);
+    expect(column('Sẵn sàng').hasAttribute('data-over')).toBe(false);
+    fireEvent.drop(screen.getByRole('button', { name: 'Chuyển WS-14' }).closest('li') as HTMLElement);
+    fireEvent.dragEnd(li);
+    expect(column('Backlog').hasAttribute('data-over')).toBe(false);
+    dragOver('WS-15', column('Sẵn sàng'));
+    expect(column('Backlog').hasAttribute('data-over')).toBe(false);
+    expect(column('Sẵn sàng').hasAttribute('data-over')).toBe(true);
+  });
+
   it('không được chuyển → thẻ ở chỗ cũ và có lý do, không gọi lệnh', async () => {
     const { user, sent } = await open();
     await user.click(fold(/^Ẩn cột Sẵn sàng/));
