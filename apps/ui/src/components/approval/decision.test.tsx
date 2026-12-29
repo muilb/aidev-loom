@@ -44,7 +44,7 @@ describe('Thẻ quyết định lên người (F09 R11)', () => {
     ]);
     expect([...card.querySelectorAll<HTMLElement>('.ap-prob-bar > span')].map((s) => s.style.inlineSize)).toEqual(['31%', '62%', '7%']);
     expect(card.querySelector('[aria-pressed], [aria-checked], [aria-current], [autofocus]')).toBeNull();
-    expect(buttons(card).every((b) => b.className === '' && b.getAttribute('type') === 'button')).toBe(true);
+    expect(buttons(card).every((b) => b.className === 'sh-btn' && b.getAttribute('type') === 'button')).toBe(true);
     expect(card.contains(document.activeElement)).toBe(false);
   });
 
