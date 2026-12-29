@@ -1,7 +1,7 @@
 // T-17-02: giao thức app ⇄ trạm (F17 R25, R27, R28, R33).
 import { describe, expect, it } from 'vitest';
 import {
-  BoardSnapshotSchema, InviteCodeSchema, RepoUrlSchema, STATION_COMMANDS, STATION_PROTOCOL, StationHelloSchema, StationReplySchema,
+  BoardSnapshotSchema, DeviceKeySchema, InviteCodeSchema, RepoUrlSchema, STATION_COMMANDS, STATION_PROTOCOL, StationHelloSchema, StationReplySchema,
   StationRequestSchema, outdatedSide, type StationCommandName,
 } from '../../src/index.ts';
 import { AN, PR, card, id } from './fixtures.ts';
@@ -62,8 +62,13 @@ describe('STATION_COMMANDS', () => {
 describe('dữ liệu', () => {
   it('địa chỉ repo không được kèm thông tin đăng nhập', () => {
     const good = ['https://github.com/a/b.git', 'git@github.com:a/b.git', 'ssh://git@host:22/a/b'];
-    const bad = ['https://token@github.com/a/b', 'https://an:pw@github.com/a/b', 'ssh://an:pw@host/a/b'];
+    const bad = ['https://token@github.com/a/b', 'https://an:pw@github.com/a/b', 'ssh://an:pw@host/a/b', 'ssh://an@host/a/b', 'an@host:a/b', 'git:pw@host:a/b', 'https://git@github.com/a/b'];
     expect([...good, ...bad].filter((u) => RepoUrlSchema.safeParse(u).success)).toEqual(good);
+  });
+
+  it('khoá máy có tiền tố aidst_ để bộ che secret nhận ra', () => {
+    const hex = 'ab'.repeat(32);
+    expect([`aidst_${hex}`, hex, `aidst_${hex}0`].map((k) => DeviceKeySchema.safeParse(k).success)).toEqual([true, false, false]);
   });
 
   it('mã mời gõ chữ thường vẫn nhận; thiếu ký tự hoặc có ký tự dễ nhầm thì không', () => {

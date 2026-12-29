@@ -13,9 +13,13 @@ export const STATION_LIMITS = {
 /** Tên người, máy, project, trạm: một dòng, không trống. */
 export const StationNameSchema = z.string().trim().min(1).max(STATION_LIMITS.name).regex(/^[^\r\n]*$/, 'single_line');
 
-/** Địa chỉ repo đã bỏ thông tin đăng nhập (F17 §6): `ssh://git@…` và `git@…:` được, mật khẩu hay token thì không. */
-export const RepoUrlSchema = z.string().trim().min(1).max(2048)
-  .refine((u) => !/^https?:\/\/[^/?#]*@/i.test(u) && !/^[a-z][a-z0-9+.-]*:\/\/[^/?#@]*:[^/?#@]*@/i.test(u), { message: 'credentials' });
+/** Phần trước `@` chỉ được là `git` của ssh: chỗ đó có thể là tên người, mật khẩu hoặc token. */
+function hasLogin(url: string): boolean {
+  const m = /^(?:([a-z][a-z0-9+.-]*):\/\/)?([^/?#]*)@/i.exec(url);
+  return m !== null && (m[2] !== 'git' || /^https?$/i.test(m[1] ?? ''));
+}
+/** Địa chỉ repo đã bỏ thông tin đăng nhập (F17 §6). */
+export const RepoUrlSchema = z.string().trim().min(1).max(2048).refine((u) => !hasLogin(u), { message: 'credentials' });
 
 /** Ký hiệu project ở đầu số việc: `WS` của `WS-12`. */
 export const ProjectKeySchema = z.string().regex(/^[A-Z][A-Z0-9]{1,9}$/);
