@@ -1,0 +1,79 @@
+// Dòng lệnh của người giữ trạm (plan F17 §7): đi trọn một lượt từ tạo trạm tới thu hồi khoá, trên đĩa và cổng thật.
+import { JoinOutputSchema, STATION_PATHS } from '@aidev/contracts';
+import { expect, it } from 'vitest';
+import { runCli } from '../../src/cli/run.ts';
+import { openHome } from '../../src/setup/home.ts';
+import { callStation } from '../http/client.ts';
+import { openToEveryone, tempPath } from '../setup/temp.ts';
+
+function cli(dir: string) {
+  const stop = new AbortController();
+  const lines: string[] = [];
+  const run = async (...args: string[]) => {
+    lines.length = 0;
+    const print = (line: string) => void lines.push(line);
+    const code = await runCli([...args], { env: { AIDEV_STATION_DIR: dir }, print, printError: print, stop: stop.signal });
+    return { code, text: lines.join('\n') };
+  };
+  return { run, lines, stop };
+}
+
+it('tạo trạm, mời, chạy, vào trạm, xem máy, thu hồi, tạo lại chứng chỉ', async () => {
+  const dir = tempPath();
+  const { run } = cli(dir);
+  expect((await run('init', '--host', '127.0.0.1', '--port', '0', '--name', 'Trạm thử')).code).toBe(0);
+  const code = /: ([0-9A-Z]{26})$/m.exec((await run('invite', 'An')).text)?.[1];
+
+  const server = cli(dir);
+  const running = server.run('start');
+  await expect.poll(() => server.lines.length).toBe(3);
+  const port = Number(/:(\d+)$/.exec(server.lines[1] ?? '')?.[1]);
+  const { cert, db } = openHome(dir, Date.now());
+  db.close();
+  expect(server.lines).toEqual(['Trạm "Trạm thử" đang chạy.', `Địa chỉ: https://127.0.0.1:${port}`, `Dấu nhận dạng: ${cert.fingerprint}`]);
+  const joined = await callStation(port, { pinned: cert, path: STATION_PATHS.join, method: 'POST', body: JSON.stringify({ code, deviceName: 'Máy bàn' }) });
+  const { deviceId } = JoinOutputSchema.parse(joined.json);
+  server.stop.abort();
+  expect((await running).code).toBe(0);
+
+  expect((await run('devices')).text).toMatch(new RegExp(`^${deviceId} {2}An · Máy bàn · nối lần cuối \\d{4}-`));
+  expect((await run('status')).text).toContain('Thành viên: 1 · Máy: 1');
+  expect((await run('revoke', deviceId)).code).toBe(0);
+  expect((await run('revoke', deviceId)).code).toBe(1);
+  expect((await run('devices')).text).toContain('đã thu hồi');
+  expect((await run('cert', 'renew')).code).toBe(0);
+  expect((await run('cert', 'show')).text).not.toContain(cert.fingerprint);
+});
+
+it('`status` biết trạm đang chạy hay không', async () => {
+  const dir = tempPath();
+  const { run } = cli(dir);
+  const { createServer } = await import('node:net');
+  const probe = createServer().listen(0, '127.0.0.1');
+  await new Promise((ready) => probe.once('listening', ready));
+  const { port } = probe.address() as { port: number };
+  await new Promise((done) => probe.close(done));
+  await run('init', '--host', '127.0.0.1', '--port', String(port));
+  expect((await run('status')).text).toContain('không chạy');
+  const server = cli(dir);
+  const running = server.run('start');
+  await expect.poll(() => server.lines.length).toBe(3);
+  expect((await run('status')).text).toContain('đang chạy.');
+  expect(await run('start')).toEqual({ code: 1, text: 'Cổng này đang có chương trình khác dùng. Có thể trạm đã chạy rồi.' });
+  server.stop.abort();
+  await running;
+});
+
+it('gõ sai lệnh → hướng dẫn, mã 2; làm không được → nói lý do, mã 1', async () => {
+  const dir = tempPath();
+  const { run } = cli(dir);
+  for (const args of [[], ['la'], ['invite'], ['revoke'], ['cert'], ['init', '--la']]) {
+    expect(await run(...args), args.join(' ')).toEqual({ code: 2, text: expect.stringContaining('Cách dùng') });
+  }
+  expect(await run('start')).toEqual({ code: 1, text: expect.stringContaining('Chạy "init" trước') });
+  expect(await run('init', '--host', '8.8.8.8')).toEqual({ code: 1, text: expect.stringContaining('ngoài mạng nội bộ') });
+  await run('init', '--host', '127.0.0.1');
+  expect(await run('invite', 'x'.repeat(101))).toEqual({ code: 1, text: expect.stringContaining('100 ký tự') });
+  openToEveryone(dir);
+  expect(await run('start')).toEqual({ code: 1, text: expect.stringContaining('Tài khoản khác đọc được') });
+});

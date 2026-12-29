@@ -26,7 +26,7 @@ export interface RouterHost {
   readonly router: KernelRouter;
   /** Gắn một kết nối; trả hàm ngắt. Topic `sessions`, `slots`, `approvals` luôn được đẩy; `session:<id>` theo đăng ký. */
   connect(transport: ServerTransport): () => void;
-  /** Chờ mọi request đang xử lý trả lời xong. */
+  /** Trước khi tắt: chờ mọi request đang xử lý trả lời xong, rồi gửi nốt push đang gộp. */
   drain(): Promise<void>;
   /** Ngắt mọi kết nối. */
   close(): void;
@@ -173,6 +173,7 @@ export function createRouter(services: KernelServices, opts: RouterOptions = {})
     dispatch: (raw, topics = new Set()) => dispatchMessage(handlers, onError, raw, topics),
     drain: async () => {
       while (inflight.size > 0) await Promise.allSettled([...inflight]);
+      for (const c of connections) c.batcher.flush();
     },
     close() {
       for (const c of [...connections]) c.off();
