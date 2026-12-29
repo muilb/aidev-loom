@@ -8,6 +8,10 @@
 //   (dòng "Theo phase" ở §7 của feature, §4 với F06; AC "một phần" vẫn cần ≥ 1 test; feature không có dòng này mà đầu spec ghi đúng một
 //   phase thì mọi AC thuộc phase đó) và INV áp dụng (PHASE_INVS, sao từ 03 §2) thiếu test → FAIL; dòng "Theo phase" hoặc
 //   đầu spec không phân tích được, hay trỏ AC không có → FAIL. ID ngoài tập: chỉ BÁO.
+// `--feature F17[,F18]` (cổng đóng tính năng; `pnpm trace:feature`): mọi AC của các feature đó và mọi INV mà AC của chúng nhắc tới
+//   thiếu test → FAIL.
+// Tiêu chí chỉ thử tay được: có dòng đúng trong `manual-tests.md` của thư mục spec thì tính là đã kiểm; dòng sai luôn FAIL
+//   (`lib/manual-tests.ts`).
 // `--strict`: strict toàn bộ (mọi AC approved + mọi INV) — bật khi mọi feature `done`.
 // Không cờ: chỉ BÁO thiếu test.
 // Nguồn spec: `--spec-dir <dir>` | env AIDEV_SPEC_DIR | `docs/v2` (spec nằm trong repo từ 2026-12-09). Không tìm thấy → FAIL.
@@ -15,6 +19,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { argValue, isTestFile, walk } from './lib/files.ts';
+import { readManualTests } from './lib/manual-tests.ts';
 import { type TestId, readTestIds } from './lib/test-ids.ts';
 import { PHASE_INVS, PhaseParseError, acsUpToPhase, invsForPhase, parseFeaturePhases, singlePhaseOf } from './lib/trace-phase.ts';
 
@@ -87,13 +92,13 @@ export function trace(spec: SpecIds, tests: Map<string, TestId[]>): TraceReport 
   };
 }
 
-export interface PhaseSet {
+export interface RequiredSet {
   ids: Set<string>;
   errors: string[];
 }
 
 /** Tập ID bắt buộc có test khi `--phase N`: AC theo "Theo phase" (hoặc phase duy nhất ở đầu spec) + INV áp dụng (03 §2). */
-export function phaseRequiredIds(spec: SpecIds, phase: number): PhaseSet {
+export function phaseRequiredIds(spec: SpecIds, phase: number): RequiredSet {
   const ids = new Set<string>();
   const errors: string[] = [];
   for (const [feature, text] of [...spec.featureTexts].sort(([a], [b]) => a.localeCompare(b))) {
@@ -125,6 +130,36 @@ export function phaseRequiredIds(spec: SpecIds, phase: number): PhaseSet {
   return { ids, errors };
 }
 
+/** Tập ID bắt buộc có test khi `--feature`: mọi AC của feature và mọi INV ghi trong ngoặc sau mã AC. */
+export function featureRequiredIds(spec: SpecIds, features: readonly string[]): RequiredSet {
+  const ids = new Set<string>();
+  const errors: string[] = [];
+  for (const feature of features) {
+    const text = spec.featureTexts.get(feature);
+    const defs = [...(text ?? '').matchAll(AC_DEF)];
+    if (text === undefined) errors.push(`--feature: không có spec của ${feature}`);
+    else if (!defs.length) errors.push(`${feature}: không đọc được AC nào trong spec`);
+    for (const [line, ac] of defs) {
+      ids.add(ac as string);
+      for (const [inv] of line.matchAll(/INV-\d{2}/g)) {
+        if (spec.invs.has(inv)) ids.add(inv);
+        else errors.push(`${ac}: ${inv} không có trong 02 §15`);
+      }
+    }
+  }
+  return { ids, errors };
+}
+
+function parseFeatureArg(argv: string[]): string[] | null {
+  if (!argv.includes('--feature')) return null;
+  const v = argValue(argv, '--feature') ?? '';
+  if (!/^F\d{2}(,F\d{2})*$/.test(v) || argv.includes('--phase') || argv.includes('--strict')) {
+    console.error(`✘ trace-check: --feature cần mã dạng F17 hoặc F17,F18, và không đi cùng --phase hay --strict (nhận "${v}")`);
+    process.exit(1);
+  }
+  return v.split(',');
+}
+
 function parsePhaseArg(argv: string[]): number | null {
   if (!argv.includes('--phase')) return null;
   const v = argValue(argv, '--phase');
@@ -144,10 +179,20 @@ function readTests(root: string): Map<string, TestId[]> {
   return tests;
 }
 
+/** In phần còn thiếu của tập bắt buộc; `true` = cổng đỏ. */
+function reportScope({ ids, errors }: RequiredSet, flag: string, name: string, checked: ReadonlySet<string>): boolean {
+  for (const e of errors) console.error(`✘ ${e}`);
+  const miss = [...ids].filter((id) => !checked.has(id)).sort();
+  console.log(`trace-check ${flag}: ${ids.size} ID bắt buộc, ${ids.size - miss.length} có test`);
+  if (miss.length) console.error(`✘ ${name} chưa có test: ${miss.length} ID (${miss.join(', ')})`);
+  return errors.length > 0 || miss.length > 0;
+}
+
 function main(argv: string[]): void {
   const root = process.cwd();
   const strict = argv.includes('--strict');
   const phase = parsePhaseArg(argv);
+  const features = parseFeatureArg(argv);
   const specDir = path.resolve(root, argValue(argv, '--spec-dir') ?? process.env.AIDEV_SPEC_DIR ?? 'docs/v2');
   if (!fs.existsSync(specDir)) {
     console.error(`✘ trace-check: không thấy thư mục spec ${specDir} (spec phải nằm trong repo, mặc định docs/v2).`);
@@ -156,27 +201,28 @@ function main(argv: string[]): void {
   const spec = loadSpec(specDir);
   const tests = readTests(root);
   const r = trace(spec, tests);
+  const manual = readManualTests(specDir, spec.allAcs, root);
+  const checked = new Set([...r.covered, ...manual.ids]);
   console.log(`trace-check: ${spec.approvedAcs.size} AC approved, ${spec.invs.size} INV, ${tests.size} file test có ID`);
   for (const d of r.dangling) console.error(`✘ ${d.file}: ${d.id} không tồn tại trong spec`);
   for (const [id, files] of r.disabled) console.log(`⚠ ${id}: chỉ có test đang tắt, không tính là đã phủ (${files.join(', ')})`);
   if (r.conditionalOnly.length) console.log(`⚠ Chỉ có test chạy có điều kiện: ${r.conditionalOnly.length} ID (${r.conditionalOnly.join(', ')})`);
-  const missing = [...r.missingAc, ...r.missingInv];
-  let phaseFail = false;
-  if (phase !== null && !strict) {
-    const req = phaseRequiredIds(spec, phase);
-    for (const e of req.errors) console.error(`✘ ${e}`);
-    const miss = [...req.ids].filter((id) => !r.covered.has(id)).sort();
-    console.log(`trace-check --phase ${phase}: ${req.ids.size} ID bắt buộc, ${req.ids.size - miss.length} có test`);
-    if (miss.length) console.error(`✘ Phase ${phase} chưa có test: ${miss.length} ID (${miss.join(', ')})`);
+  for (const e of manual.errors) console.error(`✘ ${e}`);
+  if (manual.ids.size) console.log(`Thử tay: ${manual.ids.size} ID (${[...manual.ids].join(', ')})`);
+  const missing = [...r.missingAc, ...r.missingInv].filter((id) => !checked.has(id));
+  const scope = features ? `feature ${features.join(', ')}` : phase !== null && !strict ? `Phase ≤ ${phase}` : null;
+  let scopeFail = false;
+  if (scope !== null) {
+    const req = features ? featureRequiredIds(spec, features) : phaseRequiredIds(spec, phase as number);
+    scopeFail = reportScope(req, features ? `--feature ${features.join(',')}` : `--phase ${phase}`, features ? scope : `Phase ${phase}`, checked);
     const outside = missing.filter((id) => !req.ids.has(id));
-    if (outside.length) console.log(`⚠ Ngoài Phase ≤ ${phase}, chưa có test: ${outside.length} ID (chỉ báo)`);
-    phaseFail = req.errors.length > 0 || miss.length > 0;
+    if (outside.length) console.log(`⚠ Ngoài ${scope}, chưa có test: ${outside.length} ID (chỉ báo)`);
   } else if (missing.length) {
     const msg = `${strict ? '✘' : '⚠'} Chưa có test: ${missing.length} ID (${missing.slice(0, 12).join(', ')}${missing.length > 12 ? ', …' : ''})`;
     (strict ? console.error : console.log)(msg);
   }
-  if (r.dangling.length || phaseFail || (strict && missing.length)) process.exit(1);
-  const mode = strict ? 'strict' : phase !== null ? `strict theo Phase ≤ ${phase}` : 'chỉ báo thiếu test, chưa strict';
+  if (r.dangling.length || manual.errors.length || scopeFail || (strict && missing.length)) process.exit(1);
+  const mode = strict ? 'strict' : scope !== null ? `strict theo ${scope}` : 'chỉ báo thiếu test, chưa strict';
   console.log(`✔ trace-check xanh (${mode})`);
 }
 

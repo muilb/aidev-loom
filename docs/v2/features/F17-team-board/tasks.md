@@ -148,7 +148,7 @@ Tên file bỏ đuôi `.test.ts` / `.test.tsx` / `.e2e.ts`; phần trước dấ
 
 | AC / INV | File test | Tầng |
 |---|---|---|
-| AC-17-01 | không có test tự động; kết quả thử tay của T-17-44 ghi ở `docs/plans/phase3/` | thử tay |
+| AC-17-01 | không có test tự động; kết quả thử tay của T-17-44 ghi ở `docs/plans/phase3/` và `docs/v2/manual-tests.md` | thử tay |
 | AC-17-02 | `board:start` · `board:taker` · `desktop:e2e/team-board-auto` · `station:two-apps/auto-work` | bản đóng gói · hai app, trạm thật |
 | AC-17-03 | `board:start` · `station:two-apps/agent-work` · `ui:f17-accept` | hai app, trạm thật · giao diện |
 | AC-17-04 | `board:start` · `station-board:board/claims` · `station:two-apps/agent-work` · `station:two-apps/work` | hai app, trạm thật |

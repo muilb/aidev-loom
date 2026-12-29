@@ -73,6 +73,8 @@ jobs:
         run: pnpm i18n
       - name: Truy vết (trace-check, strict theo phase ở `pnpm trace` — 03 §2)
         run: pnpm trace
+      - name: Truy vết của tính năng đã đóng (03 §2)
+        run: pnpm trace:feature
       - name: Bảo mật — quét secret
         run: pnpm secrets
 
@@ -126,6 +128,8 @@ jobs:
         run: pnpm i18n
       - name: Truy vết (trace-check, strict theo phase ở `pnpm trace` — 03 §2)
         run: pnpm trace
+      - name: Truy vết của tính năng đã đóng (03 §2)
+        run: pnpm trace:feature
       - name: Bảo mật — quét secret
         run: pnpm secrets
       - name: Bảo mật — pnpm audit --prod (high)
