@@ -107,7 +107,7 @@ ADR-019 ước 1 500 và 1 200 dòng, chốt ở plan. Cộng theo từng phần
 
 | | Ước theo phần | Trần đề xuất |
 |---|---|---|
-| `apps/station` | kho và migration 220 · thẻ, sprint, giữ thẻ, review 540 · HTTP, ảnh chụp, đẩy thay đổi 380 · mã mời, khoá, quyền thư mục 250 · chứng chỉ 130 · sao lưu, khôi phục 160 · dòng lệnh 130 = **~1 810** | **2 200** |
+| `apps/station` | kho và migration 220 · thẻ, sprint, giữ thẻ, review 540 · HTTP, ảnh chụp, đẩy thay đổi 380 · mã mời, khoá, quyền thư mục 250 · chứng chỉ 130 · sao lưu, khôi phục 160 · dòng lệnh 130 = **~1 810** | **1 600** |
 | `service-board` | gọi trạm 200 · nối, ngắt, ghép 120 · bản sao 130 · gửi và hàng chờ 180 · nhận 110 · bắt đầu và theo dõi 270 · sửa sau review 90 · tự lấy việc, tạm dừng 230 · handler 150 = **~1 480** | **1 800** |
 
 `size-check` có hai trần này ngay ở PR tạo khung (T-17-05). ADR-025 thay trần 2 200 bằng `station-board` 1 200 và `apps/station` 1 600.
