@@ -73,9 +73,19 @@ const currentWork = (deps: BoardDeps, previous: (card: Card) => string | null, r
 
 const ACCEPTED_SQL = 'SELECT content_hash AS contentHash, workflow_source AS source, workflow_hash AS hash, mode FROM board_accept WHERE card_id = ?';
 
+/** Thẻ agent của người này. Gọi một lần cho cả lượt: đọc cài đặt là đọc DB, mà bảng có tới 5 000 thẻ (T-17-61). */
+function mineNow(deps: BoardDeps): (card: Card) => boolean {
+  const me = deps.settings.get().joined?.memberId;
+  return (card) => card.mode === 'agent' && card.assigneeId !== null && card.assigneeId === me;
+}
+
+function candidatesOf(deps: BoardDeps, b: BoardSnapshot | null): Card[] {
+  const mine = mineNow(deps);
+  return (b?.cards ?? []).filter(({ card, claim }) => card.state === 'ready' && claim === null && mine(card)).map(({ card }) => card).sort((x, y) => x.position - y.position);
+}
+
 export function createAccept({ db, events, now }: BoardServices, deps: BoardDeps, mirror: Mirror) {
   const read = (cardId: string): AcceptRow | undefined => db.prepare(ACCEPTED_SQL).get<AcceptRow>(cardId);
-  const mine = (card: Card): boolean => card.mode === 'agent' && card.assigneeId !== null && card.assigneeId === deps.settings.get().joined?.memberId;
   const previous = (card: Card): string | null => previousSession(db, card);
   const flowKey = (card: Card): string => `${card.workflow} ${card.rework.length > 0} ${previous(card) ?? ''}`;
 
@@ -87,6 +97,7 @@ export function createAccept({ db, events, now }: BoardServices, deps: BoardDeps
   }
 
   async function states(projectId: string, cards: readonly BoardCard[], known?: Plans): Promise<Map<string, AcceptState>> {
+    const mine = mineNow(deps);
     const accepted = cards.flatMap(({ card }) => {
       const row = mine(card) ? read(card.id) : undefined;
       return row ? [{ card, row }] : [];
@@ -103,8 +114,7 @@ export function createAccept({ db, events, now }: BoardServices, deps: BoardDeps
     return new Map(accepted.map(({ card }) => [card.id, current.has(card.id) ? 'accepted' : 'stale']));
   }
 
-  const candidates = (b: BoardSnapshot | null): Card[] =>
-    (b?.cards ?? []).filter(({ card, claim }) => card.state === 'ready' && claim === null && mine(card)).map(({ card }) => card).sort((x, y) => x.position - y.position);
+  const candidates = (b: BoardSnapshot | null): Card[] => candidatesOf(deps, b);
 
   /** Mọi thẻ nhận được, theo bản hiện tại. Tra workflow xong mới đọc bảng, để không nhận theo bảng đã cũ. */
   async function offers(projectId: string): Promise<{ cards: BoardCard[]; items: PreviewItem[] }> {

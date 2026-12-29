@@ -161,6 +161,20 @@ it('thẻ mới và lần sửa dùng cùng workflow → mỗi thẻ tra bản w
   expect(new Set(t.sources)).toEqual(new Set([null, EPOCH]));
 });
 
+it('T-17-61: số lần đọc cài đặt không tăng theo số thẻ, cả khi xem bảng, xem thẻ chờ nhận và nhận thẻ', async () => {
+  const many = Array.from({ length: 600 }, (_, i) => card(1, { ...READY, id: `01J0000000000000000001${String(i).padStart(4, '0')}` }));
+  const t = await setup(many);
+  const cost = async (run: () => Promise<unknown>): Promise<number> => {
+    const before = t.e.reads();
+    await run();
+    return t.e.reads() - before;
+  };
+  let shown: Item[] = [];
+  const costs = [await cost(() => t.states()), await cost(async () => (shown = await t.items())), await cost(() => t.accept(shown))];
+  expect(shown).toHaveLength(100);
+  expect(Math.max(...costs)).toBeLessThan(20);
+});
+
 it('project chưa ghép → báo rõ', async () => {
   const e = engine();
   expect(await reason(e, 'board.acceptPreview', { projectId: LOCAL })).toBe('project_not_linked');
