@@ -66,6 +66,7 @@ function CannotEnable({ config, settingsError, onRetry }: { config: UseQueryResu
       {t('projects.agent.jev.cannotEnable')}{' '}
       <button
         type="button"
+        className="sh-btn"
         onClick={(e) => {
           e.currentTarget.closest('section')?.focus(); // nút biến mất trong lúc đọc lại (NFR-09)
           onRetry();

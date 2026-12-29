@@ -32,7 +32,7 @@ function CopyCommand({ command }: { command: string }) {
   return (
     <p>
       <code className="st-command">{command}</code>{' '}
-      <button type="button" aria-label={t('agentSettings.copyCommand', { command })} onClick={() => void copy()}>
+      <button type="button" className="sh-btn" aria-label={t('agentSettings.copyCommand', { command })} onClick={() => void copy()}>
         {t('agentSettings.copy')}
       </button>{' '}
       <span className="st-hint" role="status">
