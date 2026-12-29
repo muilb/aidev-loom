@@ -144,6 +144,12 @@ describe('persist: ánh xạ khung ↔ ui.*', () => {
     expect(toSettingsScreen('audit')).toBe('audit');
   });
 
+  it('F17: khôi phục màn Bảng việc và sidebar của nó', () => {
+    const back = stateFromSettings({ ...DEFAULTS.ui, lastScreen: 'board', sidebar: { board: { width: 300, hidden: true }, audit: { width: 320, hidden: false } } });
+    expect(back.active).toBe('board');
+    expect(back.sidebar).toEqual({ board: { width: 300, hidden: true }, audit: { width: 320, hidden: false } });
+  });
+
   it('khứ hồi: màn cuối, project đang chọn, sidebar theo màn, vị trí từng màn; giữ phần của màn khác', () => {
     let s = initialShellState();
     s = shellReducer(s, { type: 'navigate', screen: 'sessions', objectId: S1 });
@@ -250,6 +256,6 @@ describe('AC-16-07: đóng app khi đang mở session X → mở lại thấy X'
     await store.engine.call('settings.update', { general: { iconLabels: true } });
     await renderShellApp('vi', { engine: store.engine });
     const nav = screen.getByRole('navigation');
-    expect(nav.querySelectorAll('.shell-iconbar-label')).toHaveLength(7);
+    expect(nav.querySelectorAll('.shell-iconbar-label')).toHaveLength(8);
   });
 });

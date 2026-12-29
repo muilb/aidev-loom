@@ -1,0 +1,77 @@
+// @vitest-environment jsdom
+// Khung màn Bảng việc (F17 §5; T-17-18) trong app thật với engine giả.
+import type { BoardStatus } from '@aidev/contracts';
+import { act, cleanup, screen, within } from '@testing-library/react';
+import { userEvent } from '@testing-library/user-event';
+import { afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { createDevEngine } from '../src/dev/fake-engine.ts';
+import { FAKE_JOINED, fakeBoardStatus } from '../src/screens/board/fake-data.ts';
+import { createFakeBoard } from '../src/screens/board/fake.ts';
+import { FAKE_PROJECT_IDS } from '../src/screens/projects/fake.ts';
+import { createFakeSettings, defaultFakeSettings } from '../src/screens/settings/fake.ts';
+import { installDomStubs, renderShellApp } from './shell/helpers.tsx';
+
+const { webShop: WEB, api: API } = FAKE_PROJECT_IDS;
+const SLOW = { timeout: 5000 };
+
+beforeAll(installDomStubs);
+afterEach(cleanup);
+
+async function open({ status, projectId = WEB, lng = 'vi' }: { status?: Partial<BoardStatus>; projectId?: string; lng?: 'vi' | 'ja' } = {}) {
+  const engine = createDevEngine();
+  engine.handle('board.status', createFakeBoard({ status: status ?? {} }).handlers['board.status']);
+  const base = defaultFakeSettings(lng);
+  const settings = createFakeSettings({ ...base, ui: { ...base.ui, selectedProjectId: projectId } });
+  settings.setJoined(FAKE_JOINED);
+  engine.handle('settings.get', settings.handlers['settings.get'] as never);
+  await renderShellApp(lng, { engine });
+  const user = userEvent.setup();
+  await user.keyboard('{Control>}6{/Control}');
+  return { engine, user };
+}
+const counts = async () => [...(await screen.findByLabelText('Số việc theo cột', undefined, SLOW)).querySelectorAll('dd')].map((d) => d.textContent);
+
+describe('màn Bảng việc', () => {
+  it('AC-17-35: Ctrl+6 mở bảng của project đang chọn; đổi project ở màn không đổi project đang chọn', async () => {
+    const { engine, user } = await open();
+    expect(await counts()).toEqual(['1', '1', '1', '1', '1']);
+    expect(engine.calls.filter((c) => c.name === 'board.get').map((c) => c.input)).toEqual([{ projectId: WEB }]);
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Project của màn này' }), API);
+    expect(await screen.findByText('Project này chưa ghép với project nào trên trạm.')).toBeTruthy();
+    expect(within(screen.getByRole('contentinfo')).getByRole('button', { name: /^web-shop · / })).toBeTruthy();
+  });
+
+  it.each([
+    ['vi', 'Mở Settings › Trạm', 'Trạm'],
+    ['ja', '「設定 › ステーション」を開く', 'ステーション'],
+  ] as const)('AC-17-35 (%s): chưa nối trạm → hướng dẫn nối, nút mở Settings › Trạm', async (lng, button, category) => {
+    const { engine, user } = await open({ status: { connection: 'not_joined' }, lng });
+    await user.click(await screen.findByRole('button', { name: button }, SLOW));
+    expect(await screen.findByRole('heading', { level: 1, name: category }, SLOW)).toBeTruthy();
+    expect(engine.calls.some((c) => c.name === 'board.get')).toBe(false);
+  });
+
+  it('vừa nối trạm xong → bảng hiện ra, không phải mở lại màn', async () => {
+    const { engine } = await open({ status: { connection: 'not_joined' } });
+    await screen.findByText('Nối app với trạm của nhóm', undefined, SLOW);
+    act(() => engine.emit('board', [{ type: 'status', status: fakeBoardStatus() }]));
+    expect(await counts()).toHaveLength(5);
+  });
+
+  it('chọn sprint và "Việc của tôi" lọc thẻ; Backlog luôn hiện theo sprint', async () => {
+    const { user } = await open();
+    await counts();
+    const sprints = within(screen.getByRole('region', { name: 'Sprint' }));
+    expect(sprints.getAllByRole('button').map((b) => b.textContent)).toEqual(['Sprint 3đang mở', 'Sprint 2', 'Tất cả']);
+    await user.click(sprints.getByRole('button', { name: 'Sprint 2' }));
+    expect(await counts()).toEqual(['1', '0', '0', '0', '1']);
+    await user.click(sprints.getByRole('button', { name: 'Tất cả' }));
+    await user.click(screen.getByRole('checkbox', { name: 'Việc của tôi' }));
+    expect(await counts()).toEqual(['0', '1', '1', '0', '2']);
+  });
+
+  it('mất kết nối và chưa có bản sao nào → nói rõ, không bảo là chưa ghép', async () => {
+    await open({ status: { connection: 'offline' }, projectId: API });
+    expect(await screen.findByText(/chưa tải được bảng lần nào/, undefined, SLOW)).toBeTruthy();
+  });
+});

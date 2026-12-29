@@ -13,7 +13,7 @@ import { renderInShell, seededSettings } from './f12-shell-harness.tsx';
 afterEach(cleanup);
 
 /** Tên thẻ theo thứ tự ở mỗi cột (Owner chốt 2026-12-28, issue #690). */
-const CARDS: Record<Exclude<(typeof SETTINGS_CATEGORIES)[number], 'agent'>, [left: string[], right: string[]]> = {
+const CARDS: Record<Exclude<(typeof SETTINGS_CATEGORIES)[number], 'agent' | 'station'>, [left: string[], right: string[]]> = {
   general: [['Hiển thị', 'Cửa sổ và thông báo'], ['Dọn dữ liệu']],
   jev: [['Kết nối', 'Cài đặt'], ['Lượng dùng Jev', 'Thử câu hỏi', 'Điểm quyết định built-in']],
   limits: [['Chạy song song', 'Token đã dùng trong 24 giờ qua'], ['Budget']],

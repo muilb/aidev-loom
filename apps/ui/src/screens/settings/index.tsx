@@ -26,7 +26,7 @@ export default function SettingsScreen() {
   const { t } = useTranslation('f12');
   const settings = useSettings();
   const [location, select] = useScreenLocation();
-  const category: SettingsCategory = isCategory(location) ? location : 'general';
+  const category = isCategory(location) ? location : 'general';
 
   return (
     <section className="st-screen" aria-labelledby="settings-title">
@@ -65,6 +65,7 @@ export default function SettingsScreen() {
           ) : category === 'general' ? (
             <GeneralSettings general={settings.data.general} retention={settings.data.retention} />
           ) : (
+            // Trạm (F17): T-17-22.
             <p className="st-hint">{t('common:placeholder.building')}</p>
           )}
         </div>

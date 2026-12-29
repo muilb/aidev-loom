@@ -1,0 +1,26 @@
+/* Màn Bảng việc (F17 §5). Bảng dùng hết bề rộng nên không đặt trần như màn khác. */
+.bd,
+.bd-sidebar {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.bd-sidebar {
+  padding: var(--space-2);
+}
+
+.bd-guide {
+  max-width: var(--w-prose);
+}
+
+.bd-columns {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  gap: var(--space-2);
+  margin: 0;
+}
+
+.bd-columns dd {
+  margin: 0;
+}

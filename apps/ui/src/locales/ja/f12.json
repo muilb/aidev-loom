@@ -936,7 +936,8 @@
       "agent": "エージェント",
       "jev": "Jev",
       "limits": "制限",
-      "security": "セキュリティ"
+      "security": "セキュリティ",
+      "station": "ステーション"
     },
     "saved": "保存しました。",
     "saving": "保存中…",

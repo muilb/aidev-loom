@@ -1,0 +1,17 @@
+{
+  "name": "@aidev/service-board",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "F17 phần nối trạm trong engine: gọi trạm, bản sao bảng, hàng chờ gửi, chạy thẻ (ADR-019 §2). Khung do T-17-05 tạo.",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "dependencies": {
+    "@aidev/contracts": "workspace:*",
+    "@aidev/kernel": "workspace:*"
+  }
+}
