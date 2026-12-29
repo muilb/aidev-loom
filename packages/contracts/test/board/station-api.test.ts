@@ -1,8 +1,8 @@
 // T-17-02: giao thức app ⇄ trạm (F17 R25, R27, R28, R33).
 import { describe, expect, it } from 'vitest';
 import {
-  BOARD_ERROR_REASONS, BoardSnapshotSchema, DeviceKeySchema, InviteCodeSchema, RepoUrlSchema, STATION_COMMANDS, STATION_PROTOCOL, StationHelloSchema, StationReplySchema,
-  StationRequestSchema, outdatedSide, type StationCommandName,
+  BOARD_ERROR_REASONS, BoardSnapshotSchema, DeviceKeySchema, InviteCodeSchema, RepoUrlSchema, STATION_COMMANDS, STATION_PATHS, STATION_PROTOCOL, StationHelloSchema,
+  StationReplySchema, StationRequestSchema, outdatedSide, type StationCommandName,
 } from '../../src/index.ts';
 import { AN, PR, card, id } from './fixtures.ts';
 
@@ -16,6 +16,13 @@ describe('hello (R33)', () => {
 
   it('đọc được cả khi trạm bản mới có thêm trường', () => {
     expect(StationHelloSchema.parse({ protocol: 9, name: 'Trạm', version: '2.0.0', moi: true })).toEqual({ protocol: 9, name: 'Trạm', version: '2.0.0' });
+  });
+});
+
+describe('STATION_PATHS.cardLog (T-17-68)', () => {
+  it('không truyền số thì đường dẫn như cũ; truyền thì kèm tham số, kể cả 0', () => {
+    expect([STATION_PATHS.cardLog('c1'), STATION_PATHS.cardLog('c1', 0), STATION_PATHS.cardLog('c1', 42)])
+      .toEqual(['/v1/cards/c1/log', '/v1/cards/c1/log?historyAfter=0', '/v1/cards/c1/log?historyAfter=42']);
   });
 });
 

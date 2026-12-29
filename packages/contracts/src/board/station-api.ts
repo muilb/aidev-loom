@@ -8,7 +8,10 @@ import {
   ClaimProgressSchema, ProjectKeySchema, RepoUrlSchema, SeqSchema, STATION_LIMITS, StationMemberSchema, StationNameSchema,
 } from './station-view.ts';
 
-/** Phiên bản kết nối. Tăng khi đổi bất kỳ schema nào ở đây hoặc ở `station-view.ts`. */
+/**
+ * Phiên bản kết nối. Tăng khi đổi bất kỳ schema nào ở đây hoặc ở `station-view.ts`. Thêm tham số vào đường dẫn thì không phải
+ * tăng, nếu trạm cũ bỏ qua tham số đó mà app vẫn chạy đúng.
+ */
 export const STATION_PROTOCOL = 1;
 /** App gửi phiên bản của mình ở header này trong mọi yêu cầu; khoá máy đi ở `Authorization: Bearer`. */
 export const STATION_PROTOCOL_HEADER = 'x-aidev-station-protocol';
@@ -17,7 +20,12 @@ export const STATION_PATHS = {
   board: (projectId: string) => `/v1/projects/${projectId}/board`,
   /** Giữ mở (Server-Sent Events); `epoch` khác đợt hiện tại → lỗi `epoch_changed`. */
   changes: (projectId: string, epoch: string, after: number) => `/v1/projects/${projectId}/changes?epoch=${epoch}&after=${after}`,
-  cardLog: (cardId: string) => `/v1/cards/${cardId}/log`,
+  /**
+   * Có `historyAfter`: bình luận rỗng, lịch sử chỉ gồm dòng có `seq` lớn hơn số đó. Trạm cũ bỏ qua tham số và trả đủ, nên app
+   * vẫn phải tự lọc theo `seq`.
+   */
+  cardLog: (cardId: string, historyAfter?: number) =>
+    `/v1/cards/${cardId}/log${historyAfter === undefined ? '' : `?historyAfter=${historyAfter}`}`,
 } as const;
 
 /** `hello` không kín: trạm bản mới có thêm trường thì app cũ vẫn đọc được phiên bản để nói rõ bên nào cần cập nhật (R33). */
