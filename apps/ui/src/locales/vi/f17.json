@@ -1,0 +1,33 @@
+{
+  "sidebar": {
+    "sprints": "Sprint",
+    "allSprints": "Tất cả",
+    "open": "đang mở",
+    "mine": "Việc của tôi"
+  },
+  "column": {
+    "backlog": "Backlog",
+    "ready": "Sẵn sàng",
+    "doing": "Đang làm",
+    "review": "Chờ review",
+    "done": "Xong"
+  },
+  "main": {
+    "noProject": "Chọn một project để xem bảng việc.",
+    "loadError": "Không tải được bảng việc ({{code}}).",
+    "offline": "Đang mất kết nối tới trạm và chưa tải được bảng lần nào.",
+    "cards": "Số việc theo cột"
+  },
+  "guide": {
+    "title": "Nối app với trạm của nhóm",
+    "intro": "Bảng việc dùng chung nằm ở trạm do một người trong nhóm giữ. Máy này chưa nối trạm nào.",
+    "ask": "Xin người giữ trạm ba thứ: địa chỉ trạm, dấu nhận dạng chứng chỉ và mã mời.",
+    "connect": "Mở Settings › Trạm, nhập địa chỉ, so dấu nhận dạng rồi nhập mã mời.",
+    "link": "Ở Projects › Tổng quan, ghép project trên máy này với project trên trạm.",
+    "openSettings": "Mở Settings › Trạm"
+  },
+  "unlinked": {
+    "text": "Project này chưa ghép với project nào trên trạm.",
+    "open": "Mở Projects › Tổng quan"
+  }
+}

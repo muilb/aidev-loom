@@ -18,11 +18,8 @@ import './settings.css';
 
 export type SettingsCategory = AppSettings['ui']['settings']['category'];
 
-/** Danh mục đã có giao diện. Trạm (F17) hiện ra ở T-17-22. */
-const SHOWN = SETTINGS_CATEGORIES.filter((c) => c !== 'station');
-
-function isCategory(x: string | null): x is (typeof SHOWN)[number] {
-  return x !== null && (SHOWN as readonly string[]).includes(x);
+function isCategory(x: string | null): x is SettingsCategory {
+  return x !== null && (SETTINGS_CATEGORIES as readonly string[]).includes(x);
 }
 
 export default function SettingsScreen() {
@@ -39,7 +36,7 @@ export default function SettingsScreen() {
         <ScreenSidebar>
           <section className="st-nav" aria-label={t('settings.categories')}>
             <ul className="sh-nav">
-              {SHOWN.map((c) => (
+              {SETTINGS_CATEGORIES.map((c) => (
                 <li key={c}>
                   <button type="button" className="sh-nav-item" aria-current={c === category ? 'page' : undefined} onClick={() => select(c)}>
                     {t(`settings.category.${c}`)}
@@ -68,6 +65,7 @@ export default function SettingsScreen() {
           ) : category === 'general' ? (
             <GeneralSettings general={settings.data.general} retention={settings.data.retention} />
           ) : (
+            // Trạm (F17): T-17-22.
             <p className="st-hint">{t('common:placeholder.building')}</p>
           )}
         </div>

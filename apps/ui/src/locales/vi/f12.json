@@ -936,7 +936,8 @@
       "agent": "Agent",
       "jev": "Jev",
       "limits": "Giới hạn",
-      "security": "Bảo mật"
+      "security": "Bảo mật",
+      "station": "Trạm"
     },
     "saved": "Đã lưu.",
     "saving": "Đang lưu…",
