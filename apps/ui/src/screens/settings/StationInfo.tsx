@@ -6,6 +6,7 @@ import { useTranslation } from 'react-i18next';
 import { DialogFrame } from '../../components/DialogFrame.tsx';
 import { intlLocale, isLanguage } from '../../i18n/i18n.ts';
 import { useDraftStore } from '../../shell/drafts.ts';
+import { visibleName } from '../sessions/common/visibleText.ts';
 import { Fingerprint } from './StationCert.tsx';
 import { useStationCommand, useStationError } from './useStation.ts';
 
@@ -68,7 +69,9 @@ export function StationInfo({ board, joined, status }: { board: BoardSettings; j
   const none = t('station.none');
   return (
     <section className="st-group" aria-labelledby={`${id}-title`}>
-      <h3 id={`${id}-title`}>{joined.stationName}</h3>
+      <h3 id={`${id}-title`}>
+        <bdi>{visibleName(joined.stationName)}</bdi>
+      </h3>
       <dl className="st-facts">
         <Fact label={t('station.state')}>
           <span role="status">{status ? t(`station.connection.${status.connection}`) : t('common:status.loading')}</span>
@@ -76,13 +79,13 @@ export function StationInfo({ board, joined, status }: { board: BoardSettings; j
         <Fact label={t('station.address')}>{board.address ?? none}</Fact>
         <Fact label={t('station.fingerprint')}>{board.cert ? <Fingerprint value={board.cert.fingerprint} /> : none}</Fact>
         <Fact label={t('station.version')}>{status?.stationVersion ?? none}</Fact>
-        <Fact label={t('station.member')}>{joined.memberName}</Fact>
+        <Fact label={t('station.member')}><bdi>{visibleName(joined.memberName)}</bdi></Fact>
         <Fact label={t('station.synced')}>{status?.syncedAt ? time.format(status.syncedAt) : none}</Fact>
       </dl>
       {status?.connection === 'version_mismatch' && <p className="st-warn">{t(status.outdated === 'station' ? 'station.outdated.station' : 'station.outdated.app')}</p>}
       {status?.connection === 'revoked' && <p className="st-warn">{t('station.revoked')}</p>}
       <div className="st-buttons">
-        <LeaveButton station={joined.stationName} />
+        <LeaveButton station={visibleName(joined.stationName)} />
       </div>
     </section>
   );
