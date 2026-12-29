@@ -1,7 +1,7 @@
 // Lệnh, query và topic của bảng việc trong app (F17 §6, plan F17 §5.3, 02 §11). Chỉ màn hình gọi được (INV-10). `projectId` là
 // project trên máy này, không phải mã project trên trạm.
 import { z } from 'zod';
-import { CardDraftSchema, CardReasonSchema, PrUrlSchema, SprintDraftSchema } from '../board/card.ts';
+import { CardDraftSchema, CardReasonSchema, CardSizeSchema, PrUrlSchema, SprintDraftSchema } from '../board/card.ts';
 import { CertFingerprintSchema, Sha256Schema, StationAddressSchema } from '../board/settings.ts';
 import { InviteCodeSchema } from '../board/station-api.ts';
 import {
@@ -9,7 +9,7 @@ import {
   StationProjectSchema,
 } from '../board/station-view.ts';
 import { IdSchema, TimestampSchema } from '../common.ts';
-import { MAX_REQUEST_CHARS } from '../workflow.ts';
+import { MAX_REQUEST_CHARS, WorkflowIdSchema } from '../workflow.ts';
 import { EmptyInputSchema, OkOutputSchema, ProjectRefSchema, endpoint } from './endpoint.ts';
 import { ExpectedWorkflowSchema } from './session.ts';
 
@@ -64,7 +64,7 @@ export const BoardGetOutputSchema = z.strictObject({
   board: BoardSnapshotSchema.nullable(),
   local: z.array(CardLocalSchema).max(STATION_LIMITS.cards),
   /** Lần cuối bản sao bảng của project này được cập nhật (R24); `null` = chưa tải lần nào. */
-  syncedAt: TimestampSchema.nullable(),
+  syncedAt: TimestampSchema.nullable().default(null),
 });
 /** `log: null` = đang mất kết nối nên chưa tải được bình luận và lịch sử. */
 export const BoardCardOutputSchema = BoardCardSchema.extend({ local: CardLocalSchema, log: CardLogSchema.nullable() });
@@ -87,6 +87,9 @@ export const AcceptPreviewItemSchema = z.strictObject({
   /** Lần sửa mà máy này không có session trước: sẽ làm lại từ branch base (R23b). */
   fromBase: z.boolean(),
   blocked: z.enum(ACCEPT_BLOCKS).nullable(),
+  /** Cỡ và workflow của đúng bản thẻ đang hiện; `null` = engine chưa trả. */
+  size: CardSizeSchema.nullable().default(null),
+  workflowId: WorkflowIdSchema.nullable().default(null),
 });
 /** Gửi lại đúng những gì đã hiện; khác bản hiện tại thì thẻ đó vào `changed`, không được nhận (INV-22). */
 export const AcceptItemSchema = AcceptPreviewItemSchema.pick({ cardId: true, contentHash: true, fromBase: true }).extend({ workflow: ExpectedWorkflowSchema });
@@ -169,7 +172,7 @@ export const boardCommands = {
 export const BOARD_NOTICES = ['key_revoked', 'claim_expired', 'card_cancelled'] as const;
 /** Topic `board`: `changed` chỉ báo bảng của project đã đổi, màn hình gọi lại `board.get`. `cardId`: chỉ thẻ này đổi; `null` = cả bảng. */
 export const BoardTopicEventSchema = z.discriminatedUnion('type', [
-  z.strictObject({ type: z.literal('changed'), projectId: IdSchema, cardId: IdSchema.nullable() }),
+  z.strictObject({ type: z.literal('changed'), projectId: IdSchema, cardId: IdSchema.nullable().default(null) }),
   z.strictObject({ type: z.literal('status'), status: BoardStatusSchema }),
   z.strictObject({ type: z.literal('notice'), notice: z.enum(BOARD_NOTICES), projectId: IdSchema.nullable(), cardId: IdSchema.nullable() }),
 ]);

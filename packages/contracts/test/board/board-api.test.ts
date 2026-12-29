@@ -92,15 +92,19 @@ describe('lệnh thẻ', () => {
   });
 });
 
-it('R24: `board.get` trả giờ cập nhật của riêng project, `null` khi chưa tải lần nào', () => {
-  const get = (o: object) => BoardGetOutputSchema.safeParse({ board: null, local: [], ...o }).success;
-  expect([get({ syncedAt: null }), get({ syncedAt: 1 }), get({})]).toEqual([true, true, false]);
+it('R10, R24: engine chưa trả giờ cập nhật, cỡ hay workflow thì vẫn đọc được, thành `null`', () => {
+  const get = (o: object) => BoardGetOutputSchema.parse({ board: null, local: [], ...o }).syncedAt;
+  expect([get({}), get({ syncedAt: null }), get({ syncedAt: 1 })]).toEqual([null, null, 1]);
+  const item = { cardId: id(10), contentHash: HASH, agentRequest: 'x', workflow: null, fromBase: false, blocked: null };
+  const preview = (o: object) => ENGINE_QUERIES['board.acceptPreview'].output.parse({ items: [{ ...item, ...o }] }).items[0];
+  expect(preview({})).toEqual({ ...item, size: null, workflowId: null });
+  expect(preview({ size: 'S', workflowId: 'implement' })).toMatchObject({ size: 'S', workflowId: 'implement' });
 });
 
 it('topic board dùng schema riêng', () => {
   expect(TopicSchema.safeParse('board').success).toBe(true);
-  const changed = (o: object) => topicEventSchema('board').safeParse({ type: 'changed', projectId: id(11), ...o }).success;
-  expect([changed({ cardId: null }), changed({ cardId: id(1) }), changed({})]).toEqual([true, true, false]);
+  const changed = (o: object) => topicEventSchema('board').parse({ type: 'changed', projectId: id(11), ...o });
+  expect([changed({}), changed({ cardId: id(1) })]).toMatchObject([{ cardId: null }, { cardId: id(1) }]);
   expect(topicEventSchema(`session:${id(1)}`).safeParse({ type: 'changed', projectId: id(11), cardId: null }).success).toBe(false);
 });
 
