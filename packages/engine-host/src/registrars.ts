@@ -1,0 +1,172 @@
+// Danh sách đăng ký handler của engine (README §5): nối cổng của engine-host vào kernel và từng package dịch vụ.
+// Tách khỏi `engine.ts` (T-17-06): `engine.ts` dựng và chạy engine, file này chỉ quyết đăng ký gì, theo thứ tự nào.
+import path from 'node:path';
+import { createRepoInspector, type GhLoginReader } from '@aidev/adapter-git';
+import { API_VERSION } from '@aidev/contracts';
+import {
+  type HandlerRegistrar, type KernelRouter, registerBudgetHandlers, registerChatHandlers, registerGuardHandlers,
+  registerRecoverHandlers, registerRunnerHandlers, registerSchedulerHandlers, registerSessionHandlers,
+} from '@aidev/kernel';
+import { type AgentServices, implementerChainCheck, registerAgentsHandlers, registerRolesHandlers } from '@aidev/service-agents';
+import { registerAuditHandlers } from '@aidev/service-audit';
+import { type DiagnosticsOptions, registerDiagnosticsHandlers } from '@aidev/service-diagnostics';
+import { registerProjectHandlers, type SelfTestPort } from '@aidev/service-project';
+import { registerReviewHandlers } from '@aidev/service-review';
+import { registerSettingsHandlers } from '@aidev/service-settings';
+import { memoryTotals, registerChatListHandlers, registerTreeViewHandlers, registerApprovalViewHandlers } from '@aidev/service-views';
+import { type LayeredCatalog, registerWorkflowCatalogHandlers, type WorkflowSourcePort } from '@aidev/service-workflow-catalog';
+import { anchorFileReader } from './audit.ts';
+import { gitConfigReader } from './config.ts';
+import { projectAgentConfig, rolesPorts } from './roles.ts';
+import { promptSource } from './prompt-files.ts';
+import { createSessionPort } from './session-port.ts';
+import type { RouterHost } from './router.ts';
+import { checkOutputPort } from './check-output.ts';
+import { cleanupPort } from './cleanup.ts';
+import { registerDiskUsageHandler } from './disk-usage.ts';
+import { type EngineGit, treeKillState } from './runtime.ts';
+import { previewPorts } from './preview.ts';
+import { gitMemoryPorts } from './memory-tree.ts';
+import { registerMemoryWithEval } from './memory-eval.ts';
+import { engineCatalog } from './project-workflows.ts';
+import { sessionDiffDeps } from './session-diff.ts';
+import { type CheckedWorkflowFiles, previewPromptText, registerWorkflowTrustHandlers } from './workflow-trust.ts';
+
+export const ANCHORS_FILE = path.join('logs', 'audit-anchors.log');
+
+/** Lệnh của chính engine-host: `ping` (kiểm kết nối, M0). */
+export function registerAppHandlers(router: KernelRouter): void {
+  router.handle('ping', () => ({ pong: true, apiVersion: API_VERSION }));
+}
+
+export interface RegistrarDeps {
+  /** null → command project cần git trả `unsupported` reason `not_configured` (service-project). */
+  git: EngineGit | null;
+  /** Login `gh` nhớ chung cho cả engine (T-10-20); vắng → Xem trước không hỏi trước. */
+  ghLogin?: GhLoginReader | undefined;
+  /** Dispatch của router (để `SessionPort.cancel` đi qua `session.cancel`); vắng → rename / pin / archive không đăng ký. */
+  dispatch?: RouterHost['dispatch'];
+  /** Vắng → `workflow.*` trả `unsupported` reason `not_configured`. */
+  workflows?: WorkflowSourcePort;
+  /** Danh mục nhiều nguồn và cổng đọc file workflow, chung với session (T-05-12); vắng → dựng riêng từ `workflows`, `git`. */
+  catalog?: LayeredCatalog;
+  workflowFiles?: CheckedWorkflowFiles | undefined;
+  systemLocales?: readonly string[];
+  /** `diagnostics.export` (AC-12-39): `<AIDEV_HOME>`, phiên bản, khoá env cần che. Vắng → kernel đọc `AIDEV_HOME`. */
+  diagnostics?: DiagnosticsOptions;
+  /** `decisions.*`, `decision.test` (T-14-11, `createDecisions`); vắng → `unsupported`. */
+  decisions?: HandlerRegistrar;
+  /** `guard.test` ("Thử guard", F12 R17, T-12-26); vắng → `unsupported`. */
+  guardTest?: HandlerRegistrar;
+  /** Self-test check (`project.selfTestChecks`, F08 R7, T-08-09): worktree tạm ở HEAD, cùng runner (khoá `exclusive`) với check của session; vắng → `unsupported`. */
+  selfTest?: SelfTestPort | undefined;
+  /** Trước lệnh git trên worktree của session (`EngineWorktreePort.beforeGit`). */
+  beforeGit?: ((at: string) => Promise<void>) | undefined;
+  onError?: (err: unknown) => void;
+  /** Đăng ký việc dừng khi tắt engine (`Engine.close`); vắng = không dừng (test). */
+  onClose?: (stop: () => void) => void;
+}
+
+/**
+ * Read model cây session + màn session (`registerTreeViewHandlers`): rename / pin / archive qua `dispatch`; tab Thay đổi
+ * (T-03-12) đọc diff qua git ghim gitdir; tab Kiểm tra đọc đuôi output check trong `<AIDEV_HOME>/sessions/<id>/`.
+ */
+function treeRegistrar(git: EngineGit | null, dispatch: RouterHost['dispatch'] | undefined, home: string | undefined): HandlerRegistrar {
+  return (r) => {
+    const sessions = dispatch ? createSessionPort(r, dispatch) : undefined;
+    registerTreeViewHandlers(r, {
+      ...(sessions ? { sessions } : {}),
+      ...(git ? { diff: sessionDiffDeps({ git: git.git, db: r.services.db }) } : {}),
+      ...(home ? { checkOutput: checkOutputPort(home) } : {}),
+    });
+  };
+}
+
+/** Hẹn lặp không giữ process sống; trả hàm dừng. */
+function repeat(fn: () => void, ms: number): () => void {
+  const t = setInterval(fn, ms);
+  t.unref();
+  return () => clearInterval(t);
+}
+
+/** Danh sách đăng ký handler của engine (README §5) với các cổng engine-host đã nối. */
+export function handlerRegistrars(deps: RegistrarDeps): readonly HandlerRegistrar[] {
+  const { git, workflows, systemLocales, diagnostics, onError, dispatch } = deps;
+  // Cấu hình agent của project (T-12-20): một port cho `agents.resolve`, Xem trước và kiểm chuỗi lúc lưu (AC-06-11, T-06-32).
+  const appVersion = diagnostics?.versions?.['app'] === 'unknown' ? undefined : diagnostics?.versions?.['app'];
+  const agentConfig = (r: KernelRouter) => projectAgentConfig(r.services, { config: git ? gitConfigReader(git, onError ?? (() => {})) : undefined, appVersion, onError });
+  const project: HandlerRegistrar = git
+    ? (r) => registerProjectHandlers(r, {
+      checkRoles: implementerChainCheck(r.services, agentConfig(r)),
+      repo: createRepoInspector({ git: git.git, mutex: git.mutex }),
+      config: gitConfigReader(git, onError ?? (() => {})),
+      // `requires` của `.aidev/project.yaml` (T-12-44): phiên bản app; `unknown` = không biết.
+      appVersion,
+      // Dọn worktree / branch remote (F10 R9, T-10-13): cần workspace git dùng chung.
+      cleanup: git.workspace ? cleanupPort({ git: git.git, workspace: git.workspace, gh: git.gh ?? null, beforeGit: deps.beforeGit }) : undefined,
+      selfTest: deps.selfTest,
+    })
+    : (r) => registerProjectHandlers(r, { checkRoles: implementerChainCheck(r.services) });
+  const homeRoot = diagnostics?.home?.root;
+  const tree = treeRegistrar(git, dispatch, homeRoot);
+  // `project.diskUsage` (F12 R3d, T-12-32): đo nền dưới `<AIDEV_HOME>`; vắng → không đăng ký (`unsupported`).
+  const diskUsage: HandlerRegistrar[] = homeRoot ? [(r) => registerDiskUsageHandler(r, { home: homeRoot, onError, onClose: deps.onClose })] : [];
+  const settings: HandlerRegistrar = (r) => registerSettingsHandlers(r, { checkRoles: implementerChainCheck(r.services), ...(systemLocales ? { systemLocales } : {}) });
+  const diag: HandlerRegistrar = (r) => registerDiagnosticsHandlers(r, diagnostics ?? {});
+  // Job nền F13 (T-13-01): topic `audit`, `audit.cancel`; tắt engine → job dở bị bỏ.
+  const audit: HandlerRegistrar = (r) => {
+    // `audit.verify` (T-13-03): neo đọc từ `<AIDEV_HOME>/logs/audit-anchors.log` (gốc lấy từ tuỳ chọn chẩn đoán).
+    const anchors = homeRoot ? { anchors: anchorFileReader(path.join(homeRoot, ANCHORS_FILE)) } : {};
+    // `audit.export` (T-13-06): transcript dưới `<AIDEV_HOME>`, che khoá env của provider như gói chẩn đoán.
+    const exportPorts = { home: homeRoot, secretEnvKeys: () => diagnostics?.secretEnvKeys ?? [] };
+    // `data.cleanupPreview`, `data.cleanup` (T-13-10, T-13-11): file phiên SDK đo và xoá qua cổng của provider (F06 R17), không tự
+    // duyệt thư mục của SDK. Nén nền khi rảnh chỉ bật khi có chỗ đăng ký việc dừng.
+    const { providers } = r.services as AgentServices;
+    const jobs = registerAuditHandlers(r, { ...(onError ? { onError } : {}), ...anchors, ...exportPorts, providers, every: deps.onClose && repeat });
+    deps.onClose?.(() => jobs.close());
+  };
+  // F15: cổng đọc `.aidev/memory/` và danh sách file ở commit cấu hình (T-15-03, T-15-13), DB cho `episodes` / `personal` (T-15-04);
+  // `memory.eval.run` (T-15-15).
+  const memory: HandlerRegistrar = (r) => registerMemoryWithEval(r, { db: r.services.db, totals: (projectId, from) => memoryTotals(r.services, { projectId, from }), ...(onError ? { onError } : {}), ...(git ? gitMemoryPorts(git.git, r.services.db, onError) : {}) }, git?.git);
+  const catalog: HandlerRegistrar = (r) =>
+    registerWorkflowCatalogHandlers(r, {
+      catalog: deps.catalog ?? engineCatalog({ db: r.services.db, git, workflows, onError }),
+      // Xem trước resolve theo tầng project như `session.create` (T-12-20, AC-02-06).
+      agents: agentConfig(r),
+      // Xem trước Phase 2 (T-02-07): base / cảnh báo `.aidev/` / ràng buộc nhóm qua git cục bộ, Jev của project.
+      ...(git ? {
+        preview: previewPorts({
+          git: git.git, config: gitConfigReader(git, onError ?? (() => {})), db: r.services.db, workflowFiles: deps.workflowFiles,
+          promptText: previewPromptText({ git, db: r.services.db, onError }, promptSource(workflows, undefined)),
+          appVersion, ghLogin: deps.ghLogin,
+        }),
+      } : {}),
+      ...(onError ? { onWarning: (file: string, message: string) => onError(new Error(`engine-host: workflow ${file}, cảnh báo: ${message}`)) } : {}),
+    });
+  // Tin cậy workflow của project theo nội dung (F12 R2d, T-05-11): cần git; vắng → `unsupported`.
+  const workflowTrust: HandlerRegistrar[] = git ? [(r) => registerWorkflowTrustHandlers(r, { git, catalog: deps.catalog, onError })] : [];
+  // Vai trò tuỳ chỉnh (F12 R6c, T-12-19): `.aidev/roles.yaml` qua git, số workflow dùng qua catalog.
+  const roles: HandlerRegistrar = (r) =>
+    registerRolesHandlers(r, rolesPorts(r.services, { config: git ? gitConfigReader(git, onError ?? (() => {})) : undefined, workflows, onError }));
+  // `agents.resolve({projectId})` theo tầng project (T-12-20): ghi đè chuỗi, vai trò của project, `restrict.providers`.
+  const agents: HandlerRegistrar = (r) => registerAgentsHandlers(r, agentConfig(r), treeKillState);
+  return [
+    registerAppHandlers,
+    registerSessionHandlers, registerSchedulerHandlers, registerRunnerHandlers, registerBudgetHandlers,
+    registerRecoverHandlers, registerGuardHandlers, registerChatHandlers, registerChatListHandlers,
+    project, ...diskUsage, settings, agents, diag,
+    tree, catalog, ...workflowTrust, registerReviewHandlers,
+    // Hàng / thẻ "Cần bạn" (T-09-07, T-09-13): chỉ đọc DB. `session.steps` / `memoryUsage` / `audit.list` / `usage.report` /
+    // `session.checks` đăng ký cùng `tree`; `session.diff` cũng vậy khi có git.
+    registerApprovalViewHandlers,
+    memory,
+    roles,
+    ...(deps.decisions ? [deps.decisions] : []),
+    ...(deps.guardTest ? [deps.guardTest] : []),
+    // audit đứng cuối (test audit-wiring lấy registrar cuối).
+    audit,
+  ];
+}
+
+/** Danh sách đăng ký khi chưa nối cổng nào (test). */
+export const HANDLER_REGISTRARS: readonly HandlerRegistrar[] = handlerRegistrars({ git: null });

@@ -34,7 +34,7 @@ it('T-17-05: trạm chỉ dùng contracts + store, không ai import trạm, serv
       '../../../packages/providers/provider-claude/src/index.ts',
     ),
     'apps/desktop/src/main.ts': imports('../../station/src/index.ts'),
-    'packages/services/board/src/index.ts': imports('node:https', 'node:tls', 'node:http', '../../settings/src/index.ts', '../../../adapters/store/src/index.ts'),
+    'packages/services/board/src/index.ts': imports('node:https', 'node:tls', 'node:http', 'node:http2', 'node:net', '../../settings/src/index.ts', '../../../adapters/store/src/index.ts'),
     'packages/services/audit/src/index.ts': imports('node:https'),
   };
   for (const [f, text] of Object.entries(files)) {
@@ -47,6 +47,8 @@ it('T-17-05: trạm chỉ dùng contracts + store, không ai import trạm, serv
   const { output } = await cruise(['packages', 'apps'], { baseDir: tmp, validate: true, ruleSet: { forbidden } as never, tsPreCompilationDeps: true });
   expect((output as ICruiseResult).summary.violations.map((v) => `${v.rule.name}: ${v.from} → ${v.to}`).sort()).toEqual([
     'board-only-https-client: packages/services/board/src/index.ts → http',
+    'board-only-https-client: packages/services/board/src/index.ts → http2',
+    'board-only-https-client: packages/services/board/src/index.ts → net',
     'no-http-outside-decision-jev: packages/services/audit/src/index.ts → https',
     'nobody-imports-station: apps/desktop/src/main.ts → apps/station/src/index.ts',
     'services-dag: packages/services/board/src/index.ts → packages/services/settings/src/index.ts',

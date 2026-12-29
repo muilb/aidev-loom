@@ -37,9 +37,9 @@ describe('settings.board (F12 R26)', () => {
     expect(AppSettingsSchema.shape.board.safeParse(undefined).success).toBe(true);
   });
 
-  it('giờ chạy qua nửa đêm được, khoảng rỗng thì không; mức chỉ 0 hoặc 1', () => {
+  it('giờ chạy qua nửa đêm được, khoảng rỗng thì không; mức chỉ 0 hoặc 1; ít nhất một việc cùng lúc', () => {
     expect([patch({ hours: { from: '20:00', to: '06:00' } }), patch({ hours: { from: '08:00', to: '08:00' } }), patch({ hours: { from: '24:00', to: '06:00' } })]).toEqual([true, false, false]);
-    expect(patch({ level: 2 })).toBe(false);
+    expect([patch({ level: 2 }), patch({ maxSessions: 0 }), patch({ maxSessions: 1 })]).toEqual([false, false, true]);
   });
 
   it('địa chỉ trạm chỉ là https và máy, không kèm đăng nhập hay đường dẫn', () => {
@@ -49,13 +49,11 @@ describe('settings.board (F12 R26)', () => {
   });
 });
 
-it('R3: ghép project qua project.update; chưa ghép là null, bỏ ghép bằng null', () => {
+it('R3: chỉ board.linkProject ghép được project; project.update từ chối và giữ nguyên phần đã ghép', () => {
   const board = { stationProjectId: id(7) };
-  expect(ProjectUpdateInputSchema.safeParse({ projectId: id(11), settings: { board } }).success).toBe(true);
-  const linked = applyProjectSettingsPatch(DEFAULT_PROJECT_SETTINGS, { board });
-  expect([DEFAULT_PROJECT_SETTINGS.board, linked.board]).toEqual([null, board]);
-  expect(applyProjectSettingsPatch(linked, { readScope: 'worktree' }).board).toEqual(board);
-  expect(applyProjectSettingsPatch(linked, { board: null }).board).toBeNull();
+  expect([DEFAULT_PROJECT_SETTINGS.board, ok('board.linkProject', { projectId: id(11), target: board })]).toEqual([null, true]);
+  expect([board, null].some((b) => ProjectUpdateInputSchema.safeParse({ projectId: id(11), settings: { board: b } }).success)).toBe(false);
+  expect(applyProjectSettingsPatch({ ...DEFAULT_PROJECT_SETTINGS, board }, { readScope: 'worktree' }).board).toEqual(board);
 });
 
 describe('lệnh thẻ', () => {
@@ -106,6 +104,7 @@ it('F13 R1: bốn event audit có trong danh sách đóng và không nhận nộ
     board_station_changed: { change: 'cert_confirmed', fingerprint: HASH },
   };
   expect(Object.keys(BOARD_EVENT_PAYLOAD_SCHEMAS).sort()).toEqual(Object.keys(valid).sort());
+  expect(domainEventPayloadSchema('board_card_released')?.safeParse({ ...valid.board_card_released, cause: 'lý do tự gõ' }).success).toBe(false);
   for (const [type, payload] of Object.entries(valid) as [keyof typeof valid, object][]) {
     expect(DOMAIN_EVENT_TYPES).toContain(type);
     const schema = domainEventPayloadSchema(type);
