@@ -10,6 +10,8 @@ import { useTranslation } from 'react-i18next';
 import { toApiError } from '../../../engine/transport.ts';
 import { queueReasonText, useClockText } from '../common/status.ts';
 import { formatElapsed } from '../common/useNow.ts';
+import { ulidTime } from '../live/model.ts';
+import { ElapsedSince } from '../live/parts.tsx';
 import { visibleName } from '../common/visibleText.ts';
 import { StepDecisions } from '../decisions/DecisionPanels.tsx';
 import { shortProbability } from '../decisions/model.ts';
@@ -27,8 +29,8 @@ export interface StepStripProps {
   sessionId: Id;
   /** `session.steps`, đọc ở `SessionView` (dùng chung với dòng "đang làm gì", R4b). */
   q: ReturnType<typeof useSessionSteps>;
-  /** Bước đang chạy và lý do chờ của session: chờ lượt agent → nhãn "Chờ lượt <provider>" trên bước đó (AC-12-24). */
-  waiting?: Pick<SessionDetail, 'state' | 'currentStepId' | 'queueReason'>;
+  /** Bước hiện tại và lý do chờ của session: chờ lượt agent → nhãn "Chờ lượt <provider>" trên bước đó (AC-12-24); chờ duyệt → "chờ bạn duyệt". */
+  waiting?: Pick<SessionDetail, 'state' | 'currentStepId' | 'queueReason' | 'waitingFor'>;
   /** `null` = không lọc. */
   selected: StepFilter | null;
   onSelect(filter: StepFilter | null): void;
@@ -38,6 +40,9 @@ export interface StepStripProps {
 function waitOf(w: StepStripProps['waiting'], stepId: string): QueueReason | null {
   return w?.state === 'running' && w.currentStepId === stepId ? w.queueReason : null;
 }
+
+const needsApproval = (w: StepStripProps['waiting'], stepId: string): boolean =>
+  w?.state === 'waiting' && w.waitingFor === 'approval' && w.currentStepId === stepId;
 
 export function StepStrip({ sessionId, q, waiting, selected, onSelect }: StepStripProps) {
   const { t } = useTranslation('f03');
@@ -57,19 +62,28 @@ export function StepStrip({ sessionId, q, waiting, selected, onSelect }: StepStr
   }
   if (!q.data || q.data.length === 0) return null;
   const skipped = q.data.filter((s) => s.state === 'skipped');
+  const planned = q.data.filter((s) => s.state !== 'skipped');
   const item = (s: StepView) => (
     <li key={s.stepId}>
       {/* Nhãn đi cùng bước bỏ qua đầu tiên, để khi xuống dòng không bị rớt lại dòng trên. */}
       {s === skipped[0] && <span className="ss-meta">{t('steps.skippedGroup')} </span>}
-      <StepButton step={s} wait={waitOf(waiting, s.stepId)} pressed={s.stepId === selected?.stepId} cardId={cardId} onSelect={onSelect} />
+      <StepButton
+        step={s} wait={waitOf(waiting, s.stepId)} approval={needsApproval(waiting, s.stepId)}
+        pressed={s.stepId === selected?.stepId} cardId={cardId} onSelect={onSelect}
+      />
+      {planned.includes(s) && s !== planned.at(-1) && <span className="ss-arrow" aria-hidden="true">→</span>}
     </li>
   );
   const decide = selected !== null && q.data.some((s) => s.stepId === selected.stepId && s.uses === 'decide') ? selected : null;
   return (
     <>
       <nav className="ss-bar" aria-label={t('steps.label')}>
+        <p className="ss-head-line">
+          <span className="ss-title">{t('steps.title')}</span>
+          <span>{t('steps.progress', { done: planned.filter((s) => s.state === 'passed').length, total: planned.length })}</span>
+        </p>
         <ol className="ss-list">
-          {q.data.filter((s) => s.state !== 'skipped').map(item)}
+          {planned.map(item)}
           {skipped.map(item)}
         </ol>
       </nav>
@@ -81,23 +95,27 @@ export function StepStrip({ sessionId, q, waiting, selected, onSelect }: StepStr
 interface StepButtonProps {
   step: StepView;
   wait: QueueReason | null;
+  /** Session đang chờ người duyệt ở bước này. */
+  approval: boolean;
   pressed: boolean;
   /** Id vùng thẻ quyết định của bước `decide` đang chọn. */
   cardId: string;
   onSelect(f: StepFilter | null): void;
 }
 
-function StepButton({ step: s, wait, pressed, cardId, onSelect }: StepButtonProps) {
+function StepButton({ step: s, wait, approval, pressed, cardId, onSelect }: StepButtonProps) {
   const { t } = useTranslation('f03');
   const time = useClockText();
   const runId = s.lastStepRunId;
   const decide = s.uses === 'decide';
   const hint = decide ? t(pressed ? 'decision.close' : 'decision.open', { step: s.stepId }) : t(pressed ? 'steps.unfilter' : 'steps.filter', { step: s.stepId });
+  const state = approval ? t('steps.needsApproval') : t(STEP_STATE_LABEL[s.state]);
+  const running = s.state === 'running' && !approval;
   const type = s.auto ? `${s.uses} · ${t('steps.auto')}` : s.uses;
   return (
     <button
       type="button"
-      className={`ss-step step-${s.state}`}
+      className={`ss-step step-${approval ? 'approval' : s.state}`}
       data-step={s.stepId}
       aria-pressed={pressed}
       disabled={runId === null}
@@ -109,7 +127,7 @@ function StepButton({ step: s, wait, pressed, cardId, onSelect }: StepButtonProp
       <span className="ss-symbol" aria-hidden="true">
         {STEP_SYMBOL[s.state]}
       </span>
-      <span className="visually-hidden">{t(STEP_STATE_LABEL[s.state])}: </span>
+      <span className="visually-hidden">{state}: </span>
       <span className="ss-name">{s.stepId}</span>
       <span className="visually-hidden"> {type}</span>
       {s.decision && (
@@ -122,6 +140,8 @@ function StepButton({ step: s, wait, pressed, cardId, onSelect }: StepButtonProp
       )}
       {wait && <span className="ss-wait">{queueReasonText(t, wait, time)}</span>}
       {s.attempts > 1 && <span className="ss-meta">{t('steps.attempts', { count: s.attempts })}</span>}
+      {(approval || running) && <span className="ss-now" aria-hidden="true">{state}</span>}
+      {running && runId !== null && !wait && <span className="ss-meta" data-volatile=""><ElapsedSince since={ulidTime(runId)} /></span>}
       {s.durationMs !== null && <span className="ss-meta">{formatElapsed(s.durationMs)}</span>}
       {s.loop && (
         <span className="ss-meta">

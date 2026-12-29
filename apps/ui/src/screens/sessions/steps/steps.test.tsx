@@ -63,6 +63,30 @@ describe('Dải bước (F03 R2, T-03-16)', () => {
     expect(step('docs').disabled).toBe(true);
   });
 
+  it('T-03-36: tiêu đề có số bước đã xong, không tính bước bỏ qua; mũi tên chỉ nằm giữa các bước và ẩn với trình đọc màn hình', async () => {
+    setup();
+    await screen.findByRole('navigation', { name: 'Dải bước' });
+    expect(strip().querySelector('.ss-head-line')?.textContent).toBe('Các bước2/6 xong');
+    const arrows = within(strip()).getAllByRole('listitem').map((li) => li.querySelector('.ss-arrow')?.getAttribute('aria-hidden') ?? null);
+    expect(arrows).toEqual(['true', 'true', 'true', 'true', 'true', null, null]);
+  });
+
+  it('T-03-36: bước đang chạy có chữ và đồng hồ; session chờ duyệt → "chờ bạn duyệt", không đồng hồ, trình đọc màn hình nghe đúng một lần', async () => {
+    const { engine } = setup();
+    await screen.findByRole('navigation', { name: 'Dải bước' });
+    const read = () => [...step('review').childNodes].filter((n) => (n as Element).getAttribute('aria-hidden') !== 'true').map((n) => n.textContent).join('');
+    expect(step('review').querySelector('.ss-now')?.textContent).toBe('đang chạy');
+    expect(step('review').querySelector('.lv-time')).not.toBeNull();
+    expect(read()).toMatch(/^đang chạy: review agentĐã được /);
+    act(() => engine.emit(`session:${S.id}`, [{ type: 'session', session: { ...S, state: 'waiting', waitingFor: 'approval', currentStepId: 'review' } }]));
+    await waitFor(() => expect(step('review').querySelector('.ss-now')?.textContent).toBe('chờ bạn duyệt'));
+    expect(read()).toBe('chờ bạn duyệt: review agent');
+    expect(step('review').classList.contains('step-approval')).toBe(true);
+    expect(strip().querySelectorAll('.ss-now')).toHaveLength(1);
+    act(() => engine.emit(`session:${S.id}`, [{ type: 'session', session: { ...S, state: 'waiting', waitingFor: 'children', currentStepId: 'review' } }]));
+    await waitFor(() => expect(step('review').querySelector('.ss-now')?.textContent).toBe('đang chạy'));
+  });
+
   it('AC-03-15: thang xám — mọi trạng thái bước có ký hiệu riêng + tên trạng thái cho trình đọc màn hình', async () => {
     const steps = STEP_VIEW_STATES.map((state, i) => fakeStep(`s${i}`, state === 'not_started' || state === 'skipped' ? { state } : { state, run: i + 1, attempts: 1 }));
     setup(steps);

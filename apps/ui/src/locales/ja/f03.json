@@ -142,6 +142,9 @@
     }
   },
   "steps": {
+    "title": "ステップ",
+    "progress": "{{done}}/{{total}} 完了",
+    "needsApproval": "承認待ち",
     "skippedGroup": "スキップ:",
     "label": "ステップバー",
     "loadFailed": "ステップを読み込めませんでした（{{code}}）。",

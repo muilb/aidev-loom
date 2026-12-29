@@ -142,6 +142,9 @@
     }
   },
   "steps": {
+    "title": "Các bước",
+    "progress": "{{done}}/{{total}} xong",
+    "needsApproval": "chờ bạn duyệt",
     "skippedGroup": "bỏ qua:",
     "label": "Dải bước",
     "loadFailed": "Không tải được dải bước ({{code}}).",
