@@ -5,6 +5,7 @@ import type { AppSettings } from '@aidev/contracts';
 import { AlertDialog } from 'radix-ui';
 import { useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { DialogFrame } from '../../components/DialogFrame.tsx';
 import { toApiError } from '../../engine/transport.ts';
 import { useUpdateSettings } from './hooks.ts';
 
@@ -17,32 +18,24 @@ function UnrestrictedConfirm({ open, onOpenChange, onConfirm }: { open: boolean;
   const { t } = useTranslation('f12');
   return (
     <AlertDialog.Root open={open} onOpenChange={onOpenChange}>
-      <AlertDialog.Portal>
-        <AlertDialog.Overlay className="st-overlay" />
-        <AlertDialog.Content className="st-dialog">
-          <AlertDialog.Title>{t('security.readScope.confirm.title')}</AlertDialog.Title>
-          <AlertDialog.Description asChild>
-            <div>
-              <p>{t('security.readScope.confirm.body')}</p>
-              <ul>
-                {RISKS.map((i) => (
-                  <li key={i}>{t(`security.readScope.confirm.risk.${i}`)}</li>
-                ))}
-              </ul>
-            </div>
-          </AlertDialog.Description>
-          <div className="st-actions">
-            <AlertDialog.Cancel asChild>
-              <button type="button">{t('security.readScope.confirm.cancel')}</button>
-            </AlertDialog.Cancel>
-            <AlertDialog.Action asChild>
-              <button type="button" className="st-danger" onClick={onConfirm}>
-                {t('security.readScope.confirm.yes')}
-              </button>
-            </AlertDialog.Action>
-          </div>
-        </AlertDialog.Content>
-      </AlertDialog.Portal>
+      <DialogFrame
+        confirm
+        danger
+        title={t('security.readScope.confirm.title')}
+        description={
+          <>
+            <p>{t('security.readScope.confirm.body')}</p>
+            <ul>
+              {RISKS.map((i) => (
+                <li key={i}>{t(`security.readScope.confirm.risk.${i}`)}</li>
+              ))}
+            </ul>
+          </>
+        }
+        cancel={t('security.readScope.confirm.cancel')}
+        submit={t('security.readScope.confirm.yes')}
+        onSubmit={onConfirm}
+      />
     </AlertDialog.Root>
   );
 }

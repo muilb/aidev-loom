@@ -259,9 +259,9 @@ describe('Settings › Giới hạn: hàng lưu (T-12-55, F12 R25)', () => {
     expect([save(slots).disabled, save(money).disabled]).toEqual([true, true]);
     await env.user.click(undo(slots));
     expect(slots.getByRole('textbox', { name: 'Số session chạy cùng lúc' })).toHaveProperty('value', '2');
-    expect(token).toHaveProperty('value', '10000001');
+    expect(token).toHaveProperty('value', '10.000.001');
     await env.user.click(undo(money));
-    expect(token).toHaveProperty('value', '2000000');
+    expect(token).toHaveProperty('value', '2.000.000');
     expect(env.updates()).toEqual([]);
   });
 
@@ -302,7 +302,7 @@ describe('Settings › Giới hạn: giữ bản nháp (T-12-52, F12 R25)', () =
     await env.user.click(await nav('Giới hạn chưa lưu'));
     expect(await maxParallel()).toHaveProperty('value', '9');
     expect((await maxParallel()).getAttribute('aria-invalid')).toBe('true');
-    expect(await tokens()).toHaveProperty('value', '1500000');
+    expect(await tokens()).toHaveProperty('value', '1.500.000');
     expect(env.updates()).toEqual([]);
   });
 
@@ -319,7 +319,7 @@ describe('Settings › Giới hạn: giữ bản nháp (T-12-52, F12 R25)', () =
     await env.replace(await tokens(), '1500000');
     await env.user.click(save(await budget()));
     expect(await nav('Giới hạn')).toBeTruthy();
-    expect(await tokens()).toHaveProperty('value', '1500000');
+    expect(await tokens()).toHaveProperty('value', '1.500.000');
   });
 
   it('F12 R25: rời danh mục lúc đang lưu → lưu xong bản nháp vẫn được bỏ; lưu lỗi thì còn', async () => {

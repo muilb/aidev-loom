@@ -233,6 +233,18 @@ describe('AC-16-25, R27: Settings và "Cửa sổ chính"', () => {
     expect(focusMain).toHaveBeenLastCalledWith();
   });
 
+  it('T-16-55: điểm ngắt ẩn chỉ có ở nhãn dưới icon, không có ở tên đọc và tooltip', async () => {
+    const env = makeEngine();
+    const { user } = await open(env, project(WEB));
+    env.settings.handlers['settings.update']?.({ general: { language: 'ja', iconLabels: true } });
+    act(() => onChanged.forEach((cb) => cb('settings')));
+    const button = await screen.findByRole('button', { name: 'メインウィンドウ' });
+    expect(button.getAttribute('aria-label')).toBe('メインウィンドウ');
+    await waitFor(() => expect(button.querySelector('.shell-iconbar-label')?.textContent).toBe('メイン\u200bウィンドウ'));
+    await user.hover(button);
+    expect((await screen.findByRole('tooltip')).textContent).toBe('メインウィンドウ');
+  });
+
   it('cửa sổ chính không có icon "Cửa sổ chính"', async () => {
     await open(makeEngine(), { kind: 'main' });
     expect(screen.queryByRole('button', { name: 'Cửa sổ chính' })).toBeNull();
@@ -279,7 +291,7 @@ describe('AC-16-23, R25: cửa sổ khác đổi cài đặt / project', () => {
     env.settings.handlers['settings.update']?.({ general: { language: 'ja', iconLabels: true } });
     act(() => onChanged.forEach((cb) => cb('settings')));
     await waitFor(() => expect(i18n.language).toBe('ja'), { timeout: 1000 });
-    await waitFor(() => expect(screen.getByText('メインウィンドウ', { selector: '.shell-iconbar-label' })).toBeTruthy());
+    await waitFor(() => expect(icon('メインウィンドウ').querySelector('.shell-iconbar-label')).toBeTruthy());
     unmount();
     expect(onChanged).toHaveLength(0);
   });
