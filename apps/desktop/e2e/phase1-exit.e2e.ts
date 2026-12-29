@@ -90,7 +90,10 @@ async function pickFolderAnswers(app: ElectronApplication, dir: string): Promise
 async function setLanguage(win: Page, radio: string): Promise<void> {
   await win.keyboard.press('Control+Comma');
   await win.getByRole('button', { name: /^(Chung|一般)$/ }).click();
-  await win.getByRole('radio', { name: radio }).check();
+  // Ô chọn chỉ đổi khi engine đã lưu xong, nên không dùng `check()` (nó đòi trạng thái đổi ngay sau khi bấm).
+  const choice = win.getByRole('radio', { name: radio });
+  await choice.click();
+  await expect(choice).toBeChecked();
   await expect(win.locator('html')).toHaveAttribute('lang', radio === '日本語' ? 'ja' : 'vi');
 }
 

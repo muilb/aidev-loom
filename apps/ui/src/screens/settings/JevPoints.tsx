@@ -5,6 +5,7 @@ import { useQuery } from '@tanstack/react-query';
 import { Dialog } from 'radix-ui';
 import { useId } from 'react';
 import { useTranslation } from 'react-i18next';
+import { DialogFrame } from '../../components/DialogFrame.tsx';
 import { useEngine } from '../../engine/EngineProvider.tsx';
 import { toApiError } from '../../engine/transport.ts';
 import { intlLocale, isLanguage } from '../../i18n/i18n.ts';
@@ -85,19 +86,9 @@ function RecentButton({ point }: { point: BuiltinDecisionPoint }) {
           {t('jev.points.recent.open')}
         </button>
       </Dialog.Trigger>
-      <Dialog.Portal>
-        <Dialog.Overlay className="st-overlay" />
-        <Dialog.Content className="st-dialog st-dialog-wide">
-          <Dialog.Title>{t('jev.points.recent.title', { name })}</Dialog.Title>
-          <Dialog.Description className="st-hint">{t('jev.points.recent.hint', { n: RECENT_LIMIT })}</Dialog.Description>
-          <Recent point={point} />
-          <div className="st-actions">
-            <Dialog.Close asChild>
-              <button type="button">{t('jev.points.recent.close')}</button>
-            </Dialog.Close>
-          </div>
-        </Dialog.Content>
-      </Dialog.Portal>
+      <DialogFrame wide title={t('jev.points.recent.title', { name })} description={t('jev.points.recent.hint', { n: RECENT_LIMIT })} cancel={t('jev.points.recent.close')}>
+        <Recent point={point} />
+      </DialogFrame>
     </Dialog.Root>
   );
 }
