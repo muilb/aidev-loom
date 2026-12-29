@@ -148,8 +148,9 @@ function init(dir: string, values: { name?: string; host?: string; port?: string
     name: values.name ?? TEXT.defaultName, host, port: Number(values.port ?? DEFAULT_PORT), allowPublicAddress: values['allow-public-address'] === true,
     ...(values['backup-dir'] === undefined ? {} : { backupDir: path.resolve(values['backup-dir']) }),
   };
-  createHome(dir, config, Date.now());
+  const { fingerprint } = createHome(dir, config, Date.now());
   io.print(TEXT.created(dir));
+  io.print(TEXT.fingerprint(fingerprint));
   return 0;
 }
 

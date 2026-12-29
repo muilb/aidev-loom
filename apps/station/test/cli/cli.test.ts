@@ -8,6 +8,9 @@ import { openHome } from '../../src/setup/home.ts';
 import { callStation } from '../http/client.ts';
 import { openToEveryone, tempPath } from '../setup/temp.ts';
 
+/** Đúng như app hiện: 16 nhóm bốn ký tự, cách nhau một dấu cách. */
+const shown = (fingerprint: string): string => (fingerprint.match(/.{4}/g) ?? []).join(' ');
+
 function cli(dir: string) {
   const stop = new AbortController();
   const lines: string[] = [];
@@ -23,7 +26,8 @@ function cli(dir: string) {
 it('tạo trạm, mời, chạy, vào trạm, xem máy, thu hồi, tạo lại chứng chỉ', async () => {
   const dir = tempPath();
   const { run } = cli(dir);
-  expect((await run('init', '--host', '127.0.0.1', '--port', '0', '--name', 'Trạm thử')).code).toBe(0);
+  const made = await run('init', '--host', '127.0.0.1', '--port', '0', '--name', 'Trạm thử');
+  expect(made.code).toBe(0);
   const code = /: ([0-9A-Z]{26})$/m.exec((await run('invite', 'An')).text)?.[1];
 
   const server = cli(dir);
@@ -32,19 +36,25 @@ it('tạo trạm, mời, chạy, vào trạm, xem máy, thu hồi, tạo lại c
   const port = Number(/:(\d+)$/.exec(server.lines[1] ?? '')?.[1]);
   const { cert, db } = openHome(dir, Date.now());
   db.close();
-  expect(server.lines).toEqual(['Trạm "Trạm thử" đang chạy.', `Địa chỉ: https://127.0.0.1:${port}`, `Dấu nhận dạng: ${cert.fingerprint}`]);
+  expect(server.lines).toEqual(['Trạm "Trạm thử" đang chạy.', `Địa chỉ: https://127.0.0.1:${port}`, `Dấu nhận dạng: ${shown(cert.fingerprint)}`]);
+  expect(made.text).toContain(`Dấu nhận dạng: ${shown(cert.fingerprint)}`);
   const joined = await callStation(port, { pinned: cert, path: STATION_PATHS.join, method: 'POST', body: JSON.stringify({ code, deviceName: 'Máy bàn' }) });
   const { deviceId } = JoinOutputSchema.parse(joined.json);
   server.stop.abort();
   expect((await running).code).toBe(0);
 
   expect((await run('devices')).text).toMatch(new RegExp(`^${deviceId} {2}An · Máy bàn · nối lần cuối \\d{4}-`));
-  expect((await run('status')).text).toContain('Thành viên: 1 · Máy: 1');
+  const status = (await run('status')).text;
+  expect(status).toContain('Thành viên: 1 · Máy: 1');
+  expect(status).toContain(`Dấu nhận dạng: ${shown(cert.fingerprint)}`);
   expect((await run('revoke', deviceId)).code).toBe(0);
   expect((await run('revoke', deviceId)).code).toBe(1);
   expect((await run('devices')).text).toContain('đã thu hồi');
-  expect((await run('cert', 'renew')).code).toBe(0);
-  expect((await run('cert', 'show')).text).not.toContain(cert.fingerprint);
+  expect((await run('cert', 'show')).text).toContain(`Dấu nhận dạng: ${shown(cert.fingerprint)}`);
+  const renewed = await run('cert', 'renew');
+  const now = /^Dấu nhận dạng mới: ((?:[0-9a-f]{4} ){15}[0-9a-f]{4})$/m.exec(renewed.text)?.[1];
+  expect([renewed.code, now === shown(cert.fingerprint)]).toEqual([0, false]);
+  expect((await run('cert', 'show')).text).toContain(`Dấu nhận dạng: ${now}`);
 });
 
 it('`status` biết trạm đang chạy hay không', async () => {

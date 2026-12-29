@@ -72,7 +72,8 @@ function readCert(dir: string): StationCert {
  * Tạo trạm mới. Windows: chỉ nhận thư mục do chính lệnh này tạo ra, nên chủ thư mục luôn là tài khoản đang chạy. Linux: thư mục có sẵn
  * phải trống, để không siết quyền nhầm một thư mục đang dùng việc khác; `assertPrivate` kiểm cả chủ thư mục.
  */
-export function createHome(dir: string, config: StationConfig, now: number): void {
+/** Trả chứng chỉ vừa tạo, để in dấu nhận dạng. */
+export function createHome(dir: string, config: StationConfig, now: number): StationCert {
   const checked = checkConfig(config);
   backupDirOf(dir, checked);
   if (fs.existsSync(files(dir).config)) throw new SetupError('exists');
@@ -86,10 +87,12 @@ export function createHome(dir: string, config: StationConfig, now: number): voi
   assertPrivate(dir);
   // Kiểm lại sau khi đã siết quyền: từ đây không ai khác thêm file được nữa.
   requireEmpty();
-  writeCert(dir, createStationCert(now));
+  const cert = createStationCert(now);
+  writeCert(dir, cert);
   openStationStore(files(dir).db, now).close();
   // Ghi cuối cùng: có file này nghĩa là đã tạo xong.
   fs.writeFileSync(files(dir).config, `${JSON.stringify(checked, null, 2)}\n`, { mode: 0o600 });
+  return cert;
 }
 
 export interface StationHome {
