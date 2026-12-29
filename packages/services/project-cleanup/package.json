@@ -1,0 +1,17 @@
+{
+  "name": "@aidev/service-project-cleanup",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Dọn worktree và branch remote của project (F10 R9). Tách từ service-project theo ADR-022.",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "dependencies": {
+    "@aidev/contracts": "workspace:*",
+    "@aidev/kernel": "workspace:*"
+  }
+}
