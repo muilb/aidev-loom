@@ -337,3 +337,61 @@
   max-height: 80vh;
   overflow: auto;
 }
+
+/* Hộp thoại có form (component `DialogFrame`): tiêu đề và hàng nút đứng yên, chỉ thân cuộn khi cửa sổ thấp. */
+.sh-dialog {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  width: min(var(--w-row), calc(100vw - 32px));
+  height: fit-content;
+  max-height: calc(100vh - 32px);
+  margin: auto;
+  padding: var(--space-4);
+  background: var(--surface-raised);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+
+.sh-dialog > form {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.sh-dialog > .sh-hint,
+.sh-dialog-body :is(p, h4) {
+  margin: 0;
+}
+
+/* Lề âm bù phần đệm để viền focus của ô sát mép không bị cắt. */
+.sh-dialog-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  margin: var(--space-2) calc(-1 * var(--space-1)) 0;
+  padding: var(--space-1);
+  overflow-y: auto;
+}
+
+.sh-dialog-field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.sh-dialog-pair {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr));
+  gap: var(--space-3);
+}
+
+.sh-dialog .dlg-actions {
+  align-items: center;
+}
+
+.sh-dialog .dlg-actions > .sh-error-line {
+  flex: 1;
+}
