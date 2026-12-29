@@ -7,7 +7,7 @@ import { decisionLedger } from '../src/decider/index.ts';
 import type { StepType } from '../src/runner/index.ts';
 import type { ProjectGatePinRequest, SessionWorktreePort } from '../src/session/index.ts';
 import { type ChatHarness, chatHarness } from './helpers/chat-harness.ts';
-import { CHAT_WORKFLOW, PROJECT_ID } from './helpers/runtime-stub.ts';
+import { CHAT_WORKFLOW, PROJECT_ID, testHash } from './helpers/runtime-stub.ts';
 
 const BASE = 'b'.repeat(40);
 const C1 = '1'.repeat(40);
@@ -51,10 +51,10 @@ afterEach(() => {
   h = undefined;
 });
 
-function setup(src: unknown[], commits: (string | null)[] = [], decisionCalls?: () => number) {
+function setup(src: unknown[], commits: (string | null)[] = [], decisionCalls?: () => number, more: Workflow[] = []) {
   const gate: ProjectGatePinRequest[] = [];
   h = chatHarness({
-    workflows: [flow('build', src), flow('review', [{ id: 'c', uses: 'git.commit' }], { title: 'Review' }), CHAT_WORKFLOW],
+    workflows: [flow('build', src), flow('review', [{ id: 'c', uses: 'git.commit' }], { title: 'Review' }), ...more, CHAT_WORKFLOW],
     projectGate: {
       check: () => Promise.resolve(null),
       pin: (req) => {
@@ -71,8 +71,8 @@ function setup(src: unknown[], commits: (string | null)[] = [], decisionCalls?: 
 
 const create = async (c: ChatHarness, workflowId = 'build') =>
   (await c.call<{ session: SessionDetail }>('session.create', { workflowId, projectId: PROJECT_ID, request: 'Thêm validate', title: 'Validate email' })).session;
-const fork = async (c: ChatHarness, sessionId: string, workflowId?: string) =>
-  (await c.call<{ session: SessionDetail }>('session.fork', { sessionId, ...(workflowId ? { workflowId } : {}) })).session;
+const forkWith = async (c: ChatHarness, sessionId: string, over: object) => (await c.call<{ session: SessionDetail }>('session.fork', { sessionId, ...over })).session;
+const fork = (c: ChatHarness, sessionId: string, workflowId?: string) => forkWith(c, sessionId, workflowId ? { workflowId } : {});
 const rowOf = (c: ChatHarness, id: string) =>
   c.db.prepare('SELECT parent_id AS parentId, workspace_pin_json AS pin, title, request, params_json AS params FROM sessions WHERE id = ?')
     .get<{ parentId: string | null; pin: string | null; title: string; request: string | null; params: string }>(id);
@@ -152,5 +152,64 @@ describe('kernel — session.fork (T-10-12)', () => {
     expect(await failure(fork(c, '01JF0000000000000000000X99'))).toMatchObject({ code: 'not_found' });
     const n = c.db.prepare('SELECT COUNT(*) AS n FROM sessions WHERE parent_id IS NOT NULL').get<{ n: number }>()?.n;
     expect(n).toBe(0);
+  });
+
+  describe('F17 R23 (T-17-35): yêu cầu, tham số, tiêu đề, budget, bản workflow mới', () => {
+    const PARAMS = { params: { approvePlan: { type: 'boolean', default: false }, area: { type: 'string', default: 'api' } } };
+    const REWORK = flow('rework', [{ id: 'c', uses: 'git.commit' }], PARAMS);
+    const seen = (hash: string) => ({ expectedWorkflow: { source: 'built-in', hash } });
+    const budgetOf = (c: ChatHarness, id: string) => JSON.parse(c.db.prepare('SELECT budget_json AS b FROM sessions WHERE id = ?').get<{ b: string }>(id)?.b ?? '{}') as { tokens: number };
+
+    /** Nguồn đã xong, có commit C1, tham số `area: 'web'` và budget riêng. */
+    async function source() {
+      const { h: c } = setup([{ id: 'c1', uses: 'git.commit' }], [C1], undefined, [REWORK]);
+      const { session } = await c.call<{ session: SessionDetail }>('session.create', {
+        workflowId: 'rework', projectId: PROJECT_ID, request: 'Thêm validate', title: 'Validate email', params: { area: 'web' }, budget: { tokens: 1_000 },
+      });
+      await c.settle();
+      return { c, src: session.id };
+    }
+
+    it('đưa giá trị mới → session mới dùng đúng các giá trị đó, vẫn tách từ commit của nguồn; nguồn giữ nguyên', async () => {
+      const { c, src } = await source();
+      const before = rowOf(c, src);
+      const s = await forkWith(c, src, { request: 'Sửa theo review', title: 'Lần sửa 1', params: { approvePlan: true }, budget: { tokens: 2_000 } });
+      // `params` thay trọn bộ: `area` về mặc định của workflow, không giữ 'web' của nguồn.
+      expect(rowOf(c, s.id)).toMatchObject({ parentId: src, request: 'Sửa theo review', title: 'Lần sửa 1' });
+      expect(JSON.parse(rowOf(c, s.id)?.params ?? '')).toEqual({ approvePlan: true, area: 'api' });
+      expect(budgetOf(c, s.id).tokens).toBe(2_000);
+      expect(pinOf(c, s.id).baseSha).toBe(C1);
+      expect(rowOf(c, src)).toEqual(before);
+    });
+
+    it('không đưa gì → như trước: giữ yêu cầu, tiêu đề, tham số của nguồn; budget mặc định, không theo nguồn', async () => {
+      const { c, src } = await source();
+      const s = await forkWith(c, src, {});
+      expect(rowOf(c, s.id)).toMatchObject({ request: 'Thêm validate', title: 'Validate email' });
+      expect(JSON.parse(rowOf(c, s.id)?.params ?? '')).toEqual({ approvePlan: false, area: 'web' });
+      expect(budgetOf(c, s.id).tokens).toBeGreaterThan(1_000);
+    });
+
+    it('chỉ đưa yêu cầu → phần còn lại vẫn của nguồn; khác workflow → tham số, tiêu đề đưa vào được dùng', async () => {
+      const { c, src } = await source();
+      const same = await forkWith(c, src, { request: 'Sửa theo review' });
+      expect(rowOf(c, same.id)).toMatchObject({ request: 'Sửa theo review', title: 'Validate email' });
+      expect(JSON.parse(rowOf(c, same.id)?.params ?? '')).toMatchObject({ area: 'web' });
+      const plain = (await c.call<{ session: SessionDetail }>('session.create', { workflowId: 'build', projectId: PROJECT_ID, request: 'x' })).session;
+      await c.settle();
+      const other = await forkWith(c, plain.id, { workflowId: 'rework', title: 'Khác', params: { area: 'cli' } });
+      expect(rowOf(c, other.id)).toMatchObject({ request: 'x', title: 'Khác' });
+      expect(JSON.parse(rowOf(c, other.id)?.params ?? '')).toMatchObject({ area: 'cli' });
+    });
+
+    it('INV-21: bản workflow khác bản đã xem → conflict; tham số lạ, yêu cầu rỗng, budget vượt trần → từ chối; không tạo session nào', async () => {
+      const { c, src } = await source();
+      expect(await failure(forkWith(c, src, seen('0'.repeat(64))))).toMatchObject({ code: 'conflict', reason: 'workflow_changed' });
+      expect(await failure(forkWith(c, src, { params: { la: 1 } }))).toMatchObject({ code: 'invalid_input' });
+      expect(await failure(forkWith(c, src, { request: '' }))).toMatchObject({ code: 'validation_failed' });
+      expect(await failure(forkWith(c, src, { budget: { tokens: 1_000_000_000 } }))).toMatchObject({ fieldErrors: { 'budget.tokens': 'over_cap' } });
+      expect(c.db.prepare('SELECT COUNT(*) AS n FROM sessions WHERE parent_id IS NOT NULL').get<{ n: number }>()?.n).toBe(0);
+      expect((await forkWith(c, src, seen(testHash(REWORK)))).workflow.id).toBe('rework');
+    });
   });
 });
