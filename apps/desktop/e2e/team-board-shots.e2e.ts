@@ -5,12 +5,13 @@ import { type Page, expect, test } from '@playwright/test';
 import { addReadyCard, boardSetup, joinStation, linkProject, openBoardOf, openSprint, openStationSettings } from './board-app.ts';
 import { cleanupTmp, launch, prepare, setWindowSize } from './packaged.ts';
 import { LANGS, SHOTS_TAG, SHOT_ARGS, setLanguage, shot } from './shots.ts';
-import { startStation } from './station.ts';
+import { startStation, stopStations } from './station.ts';
 
 const SIZES = [[1280, 800], [1920, 1080]] as const;
 const SCRIPT = 'schema: aidev/fake-script@1\nsteps:\n  plan:\n    - text: "không dùng tới"\n';
 
 test.describe.configure({ timeout: 300_000 });
+test.afterEach(stopStations);
 test.afterAll(cleanupTmp);
 
 /** Mở màn bằng phím và lớp CSS: chữ trên nút đổi theo ngôn ngữ đang chụp. */
@@ -59,6 +60,5 @@ test('ảnh màn Bảng việc, khung chi tiết thẻ, Settings › Trạm ở 
     }
   } finally {
     await app.close();
-    await station.stop();
   }
 });

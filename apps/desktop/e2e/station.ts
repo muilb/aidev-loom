@@ -17,10 +17,9 @@ export interface Station {
   invite(name: string): string;
   /** Các dòng của `station devices`. */
   devices(): string;
-  stop(): Promise<void>;
 }
 
-/** Giá trị sau nhãn `label` ở đầu một dòng. */
+/** Giá trị sau nhãn `label` ở đầu một dòng. Test đọc địa chỉ, dấu nhận dạng và mã mời qua chữ tiếng Việt mà lệnh trạm in ra: đổi chữ ở đó thì đổi ở đây. */
 const field = (out: string, label: string): string | undefined => new RegExp(`^${label}: (\\S+)\\s*$`, 'm').exec(out)?.[1];
 
 function started(child: ChildProcess): Promise<{ address: string; fingerprint: string }> {
@@ -38,6 +37,15 @@ function started(child: ChildProcess): Promise<{ address: string; fingerprint: s
   });
 }
 
+/** Lệnh dừng của mọi trạm đã bật. */
+const running = new Set<() => Promise<void>>();
+/** Dừng mọi trạm; gọi trong `afterEach`, để app không mở được thì trạm cũng không sót lại. */
+export async function stopStations(): Promise<void> {
+  const stops = [...running];
+  running.clear();
+  await Promise.all(stops.map((stop) => stop()));
+}
+
 /** Trạm trên 127.0.0.1, cổng do hệ điều hành chọn, thư mục dữ liệu tạm. */
 export async function startStation(name: string): Promise<Station> {
   const dir = path.join(tmp('aidev-station-'), 'data');
@@ -50,18 +58,14 @@ export async function startStation(name: string): Promise<Station> {
     child.kill();
     await gone;
   };
-  try {
-    return {
-      ...(await started(child)), stop,
-      devices: () => run('devices'),
-      invite(member) {
-        const code = field(run('invite', member), `Mã mời cho ${member}`);
-        if (!code) throw new Error('trạm không trả mã mời');
-        return code;
-      },
-    };
-  } catch (e) {
-    await stop();
-    throw e;
-  }
+  running.add(stop);
+  return {
+    ...(await started(child)),
+    devices: () => run('devices'),
+    invite(member) {
+      const code = field(run('invite', member), `Mã mời cho ${member}`);
+      if (!code) throw new Error('trạm không trả mã mời');
+      return code;
+    },
+  };
 }
