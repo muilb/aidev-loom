@@ -6,8 +6,9 @@ import path from 'node:path';
 import { afterEach } from 'vitest';
 
 const made: string[] = [];
+// Windows còn giữ file vừa đóng một lúc (quét virus, WAL của SQLite) nên lần xoá đầu có thể báo bận.
 afterEach(() => {
-  for (const dir of made.splice(0)) fs.rmSync(dir, { recursive: true, force: true });
+  for (const dir of made.splice(0)) fs.rmSync(dir, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 });
 });
 
 /** Đường dẫn chưa tồn tại, nằm trong một thư mục tạm riêng. */
