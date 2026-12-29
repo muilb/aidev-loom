@@ -7,7 +7,7 @@ import type { BoardDeps } from './ports.ts';
 /** Trả hàm ngừng nghe. */
 export function dropRemovedProjects({ bus }: Pick<KernelRouter['services'], 'bus'>, deps: BoardDeps, cache: BoardCache, mirror: Mirror): () => void {
   // App tắt ngang ngay sau khi gỡ thì lần đó chưa kịp bỏ.
-  if (0) cache.prune((id) => deps.projects.get(id) !== undefined);
+  cache.prune((id) => deps.projects.get(id) !== undefined);
   return bus.subscribe((events) => {
     for (const e of events) {
       if (e.type !== 'project_removed') continue;
