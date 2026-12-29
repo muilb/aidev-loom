@@ -3,9 +3,8 @@
 import type { DomainEventPayloads } from '@aidev/contracts';
 import type { BoardServices } from './ports.ts';
 
-/** Khoá của lần xin giữ chưa rõ kết quả (`claim.ts`). */
-export const PENDING = 'pending:';
-export const IS_CLAIM = `(claim_token NOT LIKE '${PENDING}%')`;
+/** Dòng là một lần giữ, không phải lần xin giữ chưa rõ kết quả (`claim.ts`). */
+export const IS_CLAIM = '(asking_mark IS NULL)';
 
 export interface ClaimLink {
   token: string;
