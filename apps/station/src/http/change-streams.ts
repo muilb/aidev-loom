@@ -9,6 +9,8 @@ import { takeContactChanges } from '../store/claims.ts';
 import { HttpRefusal } from './replies.ts';
 
 const BEAT_MS = 20_000;
+/** Số luồng nghe cùng lúc: của một máy (mỗi project đang mở trong app một luồng), và của cả trạm. */
+export const STREAM_LIMITS = { device: 8, station: 200 } as const;
 /** App không đọc gì suốt chừng này thì cắt; nó tự nối lại và nhận tiếp từ số cuối đã đọc. */
 const STALLED_MS = 60_000;
 /** Hệ điều hành dò máy còn đó không, để máy bị rút mạng đột ngột không tính là còn nối mãi. */
@@ -18,6 +20,7 @@ interface Stream {
   req: IncomingMessage;
   res: ServerResponse;
   projectId: string;
+  deviceId: string;
   /** Số thay đổi cuối đã gửi. */
   after: number;
 }
@@ -53,8 +56,16 @@ export class ChangeStreams {
     this.#timer.unref();
   }
 
-  /** Bắt đầu gửi từ sau `after`. Khoá máy đã được kiểm. */
+  /** Bắt đầu gửi từ sau `after`. Khoá máy đã được kiểm. Quá giới hạn thì từ chối; app tự thử lại sau, với khoảng chờ tăng dần. */
   open(from: Stream): void {
+    const mine = [...this.#streams].filter((s) => s.deviceId === from.deviceId);
+    // App chỉ nghe mỗi project một luồng, nên luồng cũ là của lần nối trước.
+    const replaced = mine.filter((s) => s.projectId === from.projectId);
+    if (mine.length - replaced.length >= STREAM_LIMITS.device || this.#streams.size - replaced.length >= STREAM_LIMITS.station) throw new HttpRefusal('too_many_attempts');
+    for (const old of replaced) {
+      this.#streams.delete(old);
+      old.res.destroy();
+    }
     const stream: OpenStream = { ...from, queue: [], fullSince: null };
     stream.req.socket.setKeepAlive(true, KEEP_ALIVE_MS);
     stream.res.writeHead(200, { 'content-type': 'text/event-stream; charset=utf-8', 'cache-control': 'no-store' });
