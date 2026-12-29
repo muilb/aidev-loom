@@ -26,7 +26,7 @@ function RegisterError({ error, onUseRoot }: { error: ApiError; onUseRoot(root: 
       {typeof root === 'string' && (
         <p>
           {t('projects.register.repoRoot')} <code>{root}</code>{' '}
-          <button type="button" onClick={() => onUseRoot(root)}>
+          <button type="button" className="sh-btn" onClick={() => onUseRoot(root)}>
             {t('projects.register.useRoot')}
           </button>
         </p>
@@ -42,19 +42,19 @@ function PickStep({ pickFolder, onPath, onCancel, busy }: { pickFolder: AddProje
   return (
     <div className="pj-row">
       {pickFolder ? (
-        <button type="button" disabled={busy} onClick={() => void pickFolder().then((p) => p && onPath(p))}>
+        <button type="button" className="sh-btn" disabled={busy} onClick={() => void pickFolder().then((p) => p && onPath(p))}>
           {t('projects.register.pick')}
         </button>
       ) : (
         <form className="pj-row" onSubmit={(e) => (e.preventDefault(), path.trim() && onPath(path.trim()))}>
           <label htmlFor={id}>{t('projects.register.pathLabel')}</label>
-          <input id={id} type="text" value={path} onChange={(e) => setPath(e.target.value)} />
-          <button type="submit" disabled={busy}>
+          <input className="sh-input" id={id} type="text" value={path} onChange={(e) => setPath(e.target.value)} />
+          <button type="submit" className="sh-btn" disabled={busy}>
             {t('projects.register.submit')}
           </button>
         </form>
       )}
-      <button type="button" onClick={onCancel}>
+      <button type="button" className="sh-btn" onClick={onCancel}>
         {t('projects.cancel')}
       </button>
     </div>

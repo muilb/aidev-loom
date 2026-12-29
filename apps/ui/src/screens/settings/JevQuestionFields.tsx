@@ -40,7 +40,7 @@ export function NoulCriteria({ draft, errors, set }: PartProps) {
       {(['yes', 'no'] as const).map((k) => (
         <div key={k} className="st-number">
           <label htmlFor={`${id}-${k}`}>{t(`jev.test.criteria.${k}`)}</label>
-          <input id={`${id}-${k}`} type="text" className="st-guard-wide" value={draft[k]} aria-invalid={bad} aria-describedby={bad ? `${id}-err` : undefined} onChange={(e) => set({ [k]: e.target.value })} />
+          <input id={`${id}-${k}`} type="text" className="sh-input st-guard-wide" value={draft[k]} aria-invalid={bad} aria-describedby={bad ? `${id}-err` : undefined} onChange={(e) => set({ [k]: e.target.value })} />
         </div>
       ))}
       <FieldError id={`${id}-err`} errors={errors} codes={['criteria']} />
@@ -63,14 +63,14 @@ export function ChoiceOptions({ draft, errors, set }: PartProps) {
           <li key={i} className="st-numbers">
             <div className="st-number">
               <label htmlFor={`${id}-l${i}`}>{t('jev.test.options.name', { n: i + 1 })}</label>
-              <input id={`${id}-l${i}`} type="text" spellCheck={false} value={o.label} aria-invalid={bad} onChange={(e) => setRow(i, 'label', e.target.value)} />
+              <input className="sh-input" id={`${id}-l${i}`} type="text" spellCheck={false} value={o.label} aria-invalid={bad} onChange={(e) => setRow(i, 'label', e.target.value)} />
             </div>
             <div className="st-number">
               <label htmlFor={`${id}-d${i}`}>{t('jev.test.options.description', { n: i + 1 })}</label>
-              <input id={`${id}-d${i}`} type="text" className="st-guard-wide" value={o.description} onChange={(e) => setRow(i, 'description', e.target.value)} />
+              <input id={`${id}-d${i}`} type="text" className="sh-input st-guard-wide" value={o.description} onChange={(e) => setRow(i, 'description', e.target.value)} />
             </div>
             <div>
-              <button type="button" disabled={draft.options.length <= DECIDE_LIMITS.minOptions} onClick={() => set({ options: draft.options.filter((_, j) => j !== i) })}>
+              <button type="button" className="sh-btn" disabled={draft.options.length <= DECIDE_LIMITS.minOptions} onClick={() => set({ options: draft.options.filter((_, j) => j !== i) })}>
                 {t('jev.test.options.remove', { n: i + 1 })}
               </button>
             </div>
@@ -78,7 +78,7 @@ export function ChoiceOptions({ draft, errors, set }: PartProps) {
         ))}
       </ol>
       <div className="st-actions">
-        <button type="button" disabled={draft.options.length >= DECIDE_LIMITS.maxOptions} onClick={() => set({ options: [...draft.options, { label: '', description: '' }] })}>
+        <button type="button" className="sh-btn" disabled={draft.options.length >= DECIDE_LIMITS.maxOptions} onClick={() => set({ options: [...draft.options, { label: '', description: '' }] })}>
           {t('jev.test.options.add')}
         </button>
       </div>
@@ -103,15 +103,15 @@ export function ScoreLevels({ draft, errors, set }: PartProps) {
         {draft.levels.map((l, i) => (
           <li key={i} className="st-number">
             <label htmlFor={`${id}-${i}`}>{t('jev.test.levels.name', { n: i })}</label>
-            <input id={`${id}-${i}`} type="text" className="st-guard-wide" value={l} aria-invalid={bad} onChange={(e) => set({ levels: draft.levels.map((x, j) => (j === i ? e.target.value : x)) })} />
+            <input id={`${id}-${i}`} type="text" className="sh-input st-guard-wide" value={l} aria-invalid={bad} onChange={(e) => set({ levels: draft.levels.map((x, j) => (j === i ? e.target.value : x)) })} />
           </li>
         ))}
       </ol>
       <div className="st-actions">
-        <button type="button" disabled={draft.levels.length >= DECIDE_LIMITS.maxLevels} onClick={() => set({ levels: [...draft.levels, ''] })}>
+        <button type="button" className="sh-btn" disabled={draft.levels.length >= DECIDE_LIMITS.maxLevels} onClick={() => set({ levels: [...draft.levels, ''] })}>
           {t('jev.test.levels.add')}
         </button>
-        <button type="button" disabled={draft.levels.length <= DECIDE_LIMITS.minLevels} onClick={() => set({ levels: draft.levels.slice(0, -1) })}>
+        <button type="button" className="sh-btn" disabled={draft.levels.length <= DECIDE_LIMITS.minLevels} onClick={() => set({ levels: draft.levels.slice(0, -1) })}>
           {t('jev.test.levels.remove')}
         </button>
       </div>
@@ -132,6 +132,7 @@ export function RuleField({ draft, errors, set }: PartProps) {
     <div className="st-number">
       <label htmlFor={id}>{t(score ? 'jev.test.minConfidence.label' : 'jev.test.threshold.label')}</label>
       <input
+        className="sh-input"
         id={id}
         type="text"
         inputMode="decimal"

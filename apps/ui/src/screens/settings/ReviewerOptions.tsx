@@ -28,7 +28,7 @@ export function ReviewerOptions({ assignment, saving, onSave, showDiversity = tr
         <>
           <p>
             <label htmlFor={`${id}-diversity`}>{t('agentSettings.reviewer.diversity')}</label>{' '}
-            <select id={`${id}-diversity`} value={diversity} disabled={saving} onChange={(e) => pickDiversity(e.target.value as Diversity)}>
+            <select className="sh-input" id={`${id}-diversity`} value={diversity} disabled={saving} onChange={(e) => pickDiversity(e.target.value as Diversity)}>
               {DIVERSITY.map((d) => (
                 <option key={d} value={d}>
                   {t(`agentSettings.reviewer.diversityValue.${d}`)}
@@ -41,7 +41,7 @@ export function ReviewerOptions({ assignment, saving, onSave, showDiversity = tr
       )}
       <p>
         <label htmlFor={`${id}-unavailable`}>{t('agentSettings.reviewer.onUnavailable')}</label>{' '}
-        <select id={`${id}-unavailable`} value={onUnavailable} disabled={saving} onChange={(e) => onSave({ onUnavailable: e.target.value as OnUnavailable })}>
+        <select className="sh-input" id={`${id}-unavailable`} value={onUnavailable} disabled={saving} onChange={(e) => onSave({ onUnavailable: e.target.value as OnUnavailable })}>
           {ON_UNAVAILABLE.map((o) => (
             <option key={o} value={o}>
               {t(`agentSettings.reviewer.onUnavailableValue.${o}`)}
