@@ -25,7 +25,7 @@ export function createSelfWork({ events }: BoardServices, deps: BoardDeps, links
     async start(input: ApiInput<'board.card.start'>, by: Starter = 'user'): Promise<{ sessionId: string | null }> {
       const { projectId, cardId, expectedRev } = input;
       linkedStation(deps, projectId);
-      const b = await mirror.board(projectId);
+      const b = await mirror.board(projectId, by === 'system' ? 'app' : 'user');
       const found = b?.cards.find((c) => c.card.id === cardId);
       if (!b || !found) throw new ApiFailure(apiError('not_found', 'Không có thẻ', { reason: 'card_not_found' }));
       // Cách làm có thể vừa đổi: chỉ giữ thẻ khi đang thấy đúng bản người dùng bấm.

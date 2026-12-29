@@ -22,11 +22,14 @@ async function setup(count: number, max = LISTEN_MAX) {
   const titles = new Map<number, string | null>(Array.from({ length: count }, (_, i) => [i + 1, 'cũ']));
   const open = new Map<number, { write(text: string): unknown; destroy(): unknown }>();
   const refused: number[] = [];
+  /** Bảng mà trạm trả sai dạng. */
+  const broken = new Set<number>();
   const numberOf = (path: string) => [...titles.keys()].find((n) => path.includes(id('T', n))) ?? 0;
   const s = await fakeStation((r, res) => {
     if (r.path === '/v1/hello') return json(res, HELLO);
     const n = numberOf(r.path);
     if (r.path.endsWith('/board')) {
+      if (broken.has(n)) return json(res, { hong: true });
       const title = titles.get(n);
       if (title === null) return json(res, { ok: false, error: { code: 'not_found' } }, 404);
       return json(res, board([card(1, { title: title ?? '' })], { project: { id: id('T', n), key: 'WS', name: 'web', repoUrl: null } }));
@@ -72,10 +75,10 @@ async function setup(count: number, max = LISTEN_MAX) {
     const deps = { settings: { get: e.settings }, key: { current: () => KEY }, projects } as unknown as BoardDeps;
     const connection = createConnection({ ...deps, now, onChange: () => undefined, onRevoked: () => Promise.resolve(), onDrop: () => undefined, onPolled: () => undefined });
     closers.unshift(() => Promise.resolve(connection.close()));
-    return createMirror(createCache(env.services), deps, connection, { now, changed: () => undefined });
+    return Object.assign(createMirror(createCache(env.services), deps, connection, { now, changed: () => undefined }), { ask: () => connection.check(), connection: () => connection.view().connection, calls: vi.spyOn(connection, 'use') });
   };
   const changes = (n: number) => env.published.flatMap((p) => p.events as { type: string; projectId?: string }[]).filter((x) => x.type === 'changed' && x.projectId === id('L', n)).length;
-  return { s, e, env, mirror, asked, changes, titles, open, refused, get, title, loads, openAll, tick, listening: () => [...open.keys()].sort((a, b) => a - b) };
+  return { s, e, env, broken, mirror, asked, changes, titles, open, refused, get, title, loads, openAll, tick, listening: () => [...open.keys()].sort((a, b) => a - b) };
 }
 
 it('project thứ 9: vẫn chỉ 8 luồng, bảng lâu nhất chưa mở lại nhường chỗ; mở lại nó thì thấy bản mới', async () => {
@@ -124,6 +127,90 @@ it('máy tự đọc bảng: không giành chỗ nghe của bảng người dùn
   t.env.setNow(T0 + 60_000);
   expect([await read(9), t.loads(9)]).toEqual(['mới', 2]);
   expect([t.listening(), t.refused]).toEqual([[1, 2, 3, 4, 5, 6, 7, 8], []]);
+});
+
+it('tải lại hỏng mà bản đã cũ từ 60 giây → máy không dùng bản cũ; màn hình vẫn xem được kèm giờ cập nhật', async () => {
+  const t = await setup(1, 1);
+  await t.openAll();
+  const mirror = t.mirror();
+  const [one, take] = [id('L', 1), () => mirror.board(id('L', 1), 'app')];
+  // Trạm chỉ cho một luồng và màn hình đã giữ luồng đó, nên bảng của máy này không được nghe.
+  expect(await take()).not.toBeNull();
+  t.broken.add(1);
+  t.env.setNow(T0 + 59_000);
+  await expect(take()).resolves.not.toBeNull();
+  t.env.setNow(T0 + 60_000);
+  await expect(take()).rejects.toMatchObject({ error: { code: 'internal' } });
+  // Chưa tới lúc tải lại thì cũng vậy.
+  await expect(take()).rejects.toMatchObject({ error: { code: 'internal' } });
+  expect([(await mirror.board(one))?.cards[0]?.card.title, mirror.syncedAt(one)]).toEqual(['cũ', T0]);
+});
+
+it('kết nối đổi giữa lúc tải nên bản vừa tải bị bỏ → máy cũng không dùng bản cũ', async () => {
+  const t = await setup(1, 1);
+  await t.openAll();
+  const mirror = t.mirror();
+  await mirror.board(id('L', 1), 'app');
+  t.env.setNow(T0 + 60_000);
+  mirror.calls.mockResolvedValueOnce({ client: 'kết nối cũ', board: board([card(1)]) });
+  await expect(mirror.board(id('L', 1), 'app')).rejects.toMatchObject({ error: { reason: 'station_offline' } });
+});
+
+it('mất mạng → máy dùng được bản chưa quá 60 giây, quá thì không', async () => {
+  const t = await setup(1);
+  const mirror = t.mirror();
+  const take = () => mirror.board(id('L', 1), 'app');
+  expect(await take()).not.toBeNull();
+  await t.s.close();
+  mirror.ask();
+  await vi.waitFor(() => expect(mirror.connection()).toBe('offline'), { timeout: 3000 });
+  t.env.setNow(T0 + 59_000);
+  await expect(take()).resolves.not.toBeNull();
+  t.env.setNow(T0 + 60_000);
+  await expect(take()).rejects.toMatchObject({ error: { reason: 'station_offline' } });
+  expect(await mirror.board(id('L', 1))).not.toBeNull();
+});
+
+it('nhịp xem lại: bảng đang nghe trực tiếp không bị tải lại', async () => {
+  vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+  const t = await setup(9);
+  await t.openAll();
+  for (const at of [60, 120, 180]) {
+    await t.get(2);
+    await t.tick(at);
+  }
+  expect([t.loads(2), t.loads(1)]).toEqual([1, 2]);
+}, 20_000);
+
+it('nhịp xem lại ngừng hỏi trạm khi mất mạng', async () => {
+  vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+  const t = await setup(1, 1);
+  await t.openAll();
+  const mirror = t.mirror();
+  const look = () => mirror.board(id('L', 1));
+  await look();
+  await look();
+  await vi.waitFor(() => expect(t.refused).toHaveLength(1));
+  await t.tick(50);
+  expect(mirror.calls).toHaveBeenCalledTimes(2);
+  await look();
+  await t.s.close();
+  mirror.ask();
+  await vi.waitFor(() => expect(mirror.connection()).toBe('offline'), { timeout: 3000 });
+  await t.tick(200);
+  expect(mirror.calls).toHaveBeenCalledTimes(2);
+}, 20_000);
+
+it('trạm không còn project → trả chỗ nghe cho bảng khác, dù màn hình vẫn hỏi', async () => {
+  const t = await setup(9);
+  await t.openAll();
+  t.titles.set(9, null);
+  t.env.setNow(T0 + 60_000);
+  t.open.get(9)?.destroy();
+  await vi.waitFor(async () => expect((await t.get(9)).board).toBeNull(), { timeout: 3000 });
+  await t.get(9);
+  await t.get(1);
+  await vi.waitFor(() => expect(t.listening()).toEqual([1, 2, 3, 4, 5, 6, 7, 8]), { timeout: 3000 });
 });
 
 it('trạm từ chối luồng dù chưa đủ 8 → không ghi là vừa cập nhật; đang xem thì vẫn được tải lại', async () => {
