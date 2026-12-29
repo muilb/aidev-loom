@@ -140,6 +140,24 @@ it('T-17-66: bấm "Bắt đầu" thẻ đã bị trả lại ở máy khác →
   expect([t.claims(), await t.local(), t.changed()]).toEqual([0, 'none', before + 1]);
 });
 
+it('T-17-66: người dùng nhận lại đúng lúc app đang tra lịch sử → lần nhận mới còn nguyên, máy chạy theo nó', async () => {
+  const t = await setup(0);
+  const items = (await t.offered()).map(({ cardId, contentHash, fromBase }) => ({ cardId, contentHash, fromBase, workflow: FLOW }));
+  await t.accept();
+  t.s.history = RETURNED;
+  let answer = (): void => undefined;
+  t.s.logHeld = new Promise((r) => (answer = r));
+  const refused = t.env.callError('board.card.start', { ...C, expectedRev: 3 });
+  await vi.waitFor(() => expect(t.s.seen.some((r) => r.path.endsWith('/log'))).toBe(true));
+  await t.push(7, { rev: 5 }, null);
+  expect((await t.env.call('board.card.accept', { projectId: LOCAL, items })).accepted).toEqual([C.cardId]);
+  answer();
+  expect(await refused).toMatchObject({ reason: 'not_accepted' });
+  expect([t.claims(), await t.local()]).toEqual([0, 'accepted']);
+  t.e.edit({ level: 1 });
+  await t.taken(1);
+}, 20_000);
+
 it.each([
   ['lịch sử chỉ có lần trả lại từ trước khi nhận', [entry(4, 'card.release'), entry(6, 'card.update')]],
   ['chính máy này tự trả vì không tạo được session', [entry(6, 'card.claim', ID), entry(7, 'card.release', ID)]],
