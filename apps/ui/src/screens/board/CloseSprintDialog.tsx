@@ -5,7 +5,7 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { DialogFrame } from '../../components/DialogFrame.tsx';
 import { visibleName } from '../sessions/common/visibleText.ts';
-import { dayKey } from '../audit/usage-model.ts';
+import { dayKey } from '../../i18n/day.ts';
 import { SprintFields } from './SprintFields.tsx';
 import { canGoBack, invalidSprint, placeCards, suggestSprint, unfinishedCards } from './sprint-model.ts';
 import { useBoardCommand } from './useBoardCommand.ts';

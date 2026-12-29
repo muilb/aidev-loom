@@ -4,7 +4,7 @@ import { Dialog } from 'radix-ui';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { DialogFrame } from '../../components/DialogFrame.tsx';
-import { dayKey } from '../audit/usage-model.ts';
+import { dayKey } from '../../i18n/day.ts';
 import { sortSprints } from './model.ts';
 import { SprintFields } from './SprintFields.tsx';
 import { invalidSprint, suggestSprint } from './sprint-model.ts';

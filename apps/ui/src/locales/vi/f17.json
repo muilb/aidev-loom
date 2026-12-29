@@ -38,7 +38,9 @@
     "waitingApproval": "đang chờ duyệt",
     "lost": "Mất liên lạc",
     "noAssignee": "Chưa có người phụ trách",
-    "empty": "Không có việc"
+    "empty": "Không có việc",
+    "waitingReviewer": "chờ {{name}}",
+    "sessionCancelled": "session đã bị huỷ"
   },
   "move": {
     "menu": "Chuyển {{card}}",
@@ -51,7 +53,7 @@
     "cancelledDone": "Đã huỷ {{card}}.",
     "reordered": "Đã đổi thứ tự {{card}}.",
     "missing": "{{card}} chưa sang \"Sẵn sàng\" được. Còn thiếu: {{gaps}}.",
-    "notHere": "Không chuyển {{card}} sang \"{{column}}\" bằng cách kéo được.",
+    "notHere": "Không kéo được {{card}} sang \"{{column}}\".",
     "failed": "Không chuyển được thẻ ({{code}}).",
     "changed": "Thẻ vừa được sửa ở nơi khác. Xem lại bản mới rồi chuyển."
   },
@@ -138,7 +140,8 @@
     "nameError": "Nhập tên, tối đa {{max}} ký tự.",
     "goalError": "Tối đa {{max}} ký tự.",
     "dateError": "Chọn ngày.",
-    "orderError": "Ngày kết thúc phải từ ngày bắt đầu trở đi."
+    "orderError": "Ngày kết thúc phải từ ngày bắt đầu trở đi.",
+    "line": "{{name}} · tới {{day}}"
   },
   "band": {
     "offline": "Đang mất kết nối tới trạm.",

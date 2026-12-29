@@ -13,10 +13,12 @@ export function SprintFields({ value, onChange }: { value: SprintDraft; onChange
     setEdited(true);
     onChange({ ...value, ...patch });
   };
+  const nameError = t('sprint.nameError', { max: CARD_LIMITS.sprintName });
   const error = (key: keyof SprintDraft, text: string) => (edited && invalid.has(key) ? text : undefined);
   return (
     <>
-      <DialogField label={t('sprint.name')} error={error('name', t('sprint.nameError', { max: CARD_LIMITS.sprintName }))}>
+      {/* Chưa gõ gì thì chỉ là gợi ý, đủ để biết vì sao nút gửi bị khoá. */}
+      <DialogField label={t('sprint.name')} hint={!edited && invalid.has('name') ? nameError : undefined} error={error('name', nameError)}>
         {(control) => <input {...control} type="text" value={value.name} onChange={(e) => set({ name: e.target.value })} />}
       </DialogField>
       <DialogField label={t('sprint.goal')} error={error('goal', t('sprint.goalError', { max: CARD_LIMITS.sprintGoal.toLocaleString(i18n.language) }))}>

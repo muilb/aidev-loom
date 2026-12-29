@@ -1,7 +1,7 @@
 // Hàm thuần của màn Bảng việc (T-17-19): chia cột, đích chuyển, chỗ đứng mới trong cột.
 import { describe, expect, it } from 'vitest';
 import { fakeCard, fakeId } from '../src/screens/board/fake-data.ts';
-import { afterIdBefore, moveTargets, stepAfterId, toColumns } from '../src/screens/board/model.ts';
+import { afterIdBefore, moveTargets, soleReviewer, stepAfterId, toColumns } from '../src/screens/board/model.ts';
 
 const id = (n: number) => fakeId('C', n);
 const column = [1, 2, 3, 4].map((n) => fakeCard(n));
@@ -26,6 +26,18 @@ describe('model của bảng việc', () => {
     expect(afterIdBefore(column, id(4), id(1))).toBeNull();
     expect(afterIdBefore(column, id(1), null)).toBe(id(4));
     expect(afterIdBefore(column, id(1), id(2))).toBeNull();
+  });
+
+  it('thẻ đích vừa rời cột → thẻ đang kéo ở yên, không nhảy lên đầu', () => {
+    expect(afterIdBefore(column, id(1), id(9))).toBeUndefined();
+  });
+
+  it('chờ ai review: chỉ nêu tên khi còn đúng một người khác người phụ trách', () => {
+    const [an, binh, chi] = ['An', 'Bình', 'Chi'].map((name) => ({ id: name, name })) as [{ id: string; name: string }, { id: string; name: string }, { id: string; name: string }];
+    const { card } = fakeCard(1, { state: 'review', assigneeId: an.id });
+    expect(soleReviewer(card, [an, binh])).toBe('Bình');
+    expect(soleReviewer(card, [an, binh, chi])).toBeNull();
+    expect(soleReviewer({ ...card, state: 'doing' }, [an, binh])).toBeNull();
   });
 
   it('lên / xuống tính theo thẻ đang thấy, thẻ bị lọc ẩn giữ chỗ', () => {

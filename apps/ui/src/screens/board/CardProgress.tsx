@@ -3,12 +3,14 @@
 import type { BoardCard, BoardSnapshot } from '@aidev/contracts';
 import { useTranslation } from 'react-i18next';
 import { useShell } from '../../shell/context.tsx';
-import { visibleCode, visibleName } from '../sessions/common/visibleText.ts';
+import { visibleName } from '../sessions/common/visibleText.ts';
 import type { CardLocal } from './CardTile.tsx';
+import { useBlockedText } from './useBlockedText.ts';
 
 export function CardProgress({ row: { card, claim }, board, local }: { row: BoardCard; board: BoardSnapshot; local: CardLocal | undefined }) {
   const { t } = useTranslation('f17');
   const { navigate } = useShell();
+  const blockedText = useBlockedText();
   const stale = card.state === 'ready' && card.mode === 'agent' && local?.accept === 'stale';
   const sessionId = local?.sessionId ?? null;
   if (!claim && !card.blocked && !stale && sessionId === null) return null;
@@ -28,7 +30,7 @@ export function CardProgress({ row: { card, claim }, board, local }: { row: Boar
       {card.blocked && (
         <>
           <p className="sh-error-line">{t('card.blocked')}</p>
-          <p className="bd-text">{visibleCode(card.blocked.reason)}</p>
+          <p className="bd-text">{blockedText(card.blocked.reason)}</p>
           <p className="sh-hint">{t('progress.blockedHint')}</p>
         </>
       )}

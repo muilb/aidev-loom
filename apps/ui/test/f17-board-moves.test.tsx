@@ -38,7 +38,8 @@ describe('chuyển thẻ', () => {
     const { column } = await open();
     expect(column('Backlog').textContent).toContain('L · cần tách · Chưa có người phụ trách');
     expect(column('Backlog').textContent).toContain('Sửa⟨U+202E⟩chân trang');
-    expect(column('Chờ review').textContent).toContain('S · Bình · PR');
+    expect(column('Chờ review').textContent).toContain('S · Bình · PR · chờ An');
+    expect(screen.getByText('Sprint 3 · tới 15/1')).toBeTruthy();
   });
 
   it('bằng bàn phím: chuyển sang "Sẵn sàng", focus theo thẻ sang cột mới, có câu báo', async () => {
@@ -61,7 +62,7 @@ describe('chuyển thẻ', () => {
     drag('WS-14', column('Sẵn sàng'));
     expect(screen.getByRole('alert').textContent).toContain('Còn thiếu: người phụ trách');
     drag('WS-15', column('Đang làm'));
-    expect(screen.getByRole('alert').textContent).toBe('Không chuyển WS-15 sang "Đang làm" bằng cách kéo được.');
+    expect(screen.getByRole('alert').textContent).toBe('Không kéo được WS-15 sang "Đang làm".');
     expect(moves()).toEqual([]);
   });
 

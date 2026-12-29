@@ -5,7 +5,7 @@ import { useTranslation } from 'react-i18next';
 import { visibleName } from '../sessions/common/visibleText.ts';
 import { CancelCardDialog } from './CancelCardDialog.tsx';
 import { CardTile, type CardLocal } from './CardTile.tsx';
-import { afterIdBefore, moveTargets, stepAfterId, toColumns, type Column } from './model.ts';
+import { afterIdBefore, moveTargets, soleReviewer, stepAfterId, toColumns, type Column } from './model.ts';
 import { MoveMenu } from './MoveMenu.tsx';
 import { useMoves } from './useMoves.ts';
 
@@ -36,8 +36,10 @@ export function BoardColumns({ projectId, board, local, shown, readOnly, openId,
     e.stopPropagation();
     setDragged(null);
     if (!dragged || dragged.card.id === targetId) return;
-    if (dragged.card.state === column) moves.reorder(dragged, afterIdBefore(all[column], dragged.card.id, targetId));
-    else if (moveTargets(dragged.card, moves.hasOpenSprint).some((m) => m.to === column && m.result.ok)) moves.moveTo(dragged, 'ready');
+    if (dragged.card.state === column) {
+      const afterId = afterIdBefore(all[column], dragged.card.id, targetId);
+      if (afterId !== undefined) moves.reorder(dragged, afterId);
+    } else if (moveTargets(dragged.card, moves.hasOpenSprint).some((m) => m.to === column && m.result.ok)) moves.moveTo(dragged, 'ready');
     else moves.refuse(dragged, column);
   };
   const tile = (row: BoardCard, column: Column) => {
@@ -49,6 +51,7 @@ export function BoardColumns({ projectId, board, local, shown, readOnly, openId,
         row={row}
         code={moves.code(row)}
         assignee={assigneeId === null ? null : (names.get(assigneeId) ?? null)}
+        reviewer={soleReviewer(row.card, board.members)}
         local={locals.get(id)}
         opened={openId === id}
         onOpen={() => onOpen(id)}

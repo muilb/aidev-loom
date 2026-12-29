@@ -38,7 +38,9 @@
     "waitingApproval": "承認待ち",
     "lost": "通信途絶",
     "noAssignee": "担当者なし",
-    "empty": "タスクはありません"
+    "empty": "タスクはありません",
+    "waitingReviewer": "{{name}} のレビュー待ち",
+    "sessionCancelled": "セッションがキャンセルされました"
   },
   "move": {
     "menu": "{{card}} を移動",
@@ -138,7 +140,8 @@
     "nameError": "名前を入力してください（最大 {{max}} 文字）。",
     "goalError": "最大 {{max}} 文字です。",
     "dateError": "日付を選んでください。",
-    "orderError": "終了日は開始日以降にしてください。"
+    "orderError": "終了日は開始日以降にしてください。",
+    "line": "{{name}} · {{day}} まで"
   },
   "band": {
     "offline": "ステーションとの接続が切れています。",

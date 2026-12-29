@@ -42,11 +42,13 @@ export function moveTargets(card: Card, hasOpenSprint: boolean): { to: MoveTarge
   return [...direct, check('cancelled')].filter(({ result }) => result.ok || result.refusal === 'not_ready');
 }
 
-/** `afterId` để thẻ đứng ngay trước `targetId` (`null` = cuối cột), tính trên cả cột nên thẻ đang bị lọc ẩn vẫn giữ chỗ. */
-export function afterIdBefore(column: readonly BoardCard[], cardId: string, targetId: string | null): string | null {
+/**
+ * `afterId` để thẻ đứng ngay trước `targetId` (`null` = cuối cột), tính trên cả cột nên thẻ đang bị lọc ẩn vẫn giữ chỗ. `undefined` = thẻ
+ * đích vừa rời cột: không còn chỗ để tính, thẻ đang kéo ở yên. */
+export function afterIdBefore(column: readonly BoardCard[], cardId: string, targetId: string | null): string | null | undefined {
   const ids = column.map((c) => c.card.id).filter((id) => id !== cardId);
   const at = targetId === null ? ids.length : ids.indexOf(targetId);
-  return ids[at - 1] ?? null;
+  return at < 0 ? undefined : (ids[at - 1] ?? null);
 }
 
 /** Chuyển lên / xuống một chỗ trong phần đang thấy; `undefined` = đã ở đầu hoặc cuối. */
@@ -55,4 +57,10 @@ export function stepAfterId(column: readonly BoardCard[], shown: readonly BoardC
   const next = shown[step === 'up' ? at - 1 : at + 1];
   if (at < 0 || !next) return undefined;
   return step === 'up' ? afterIdBefore(column, cardId, next.card.id) : next.card.id;
+}
+
+/** Người sẽ review thẻ (R21: ai cũng được, trừ người phụ trách). Còn đúng một người thì nêu tên, nhiều người thì chưa biết là ai. */
+export function soleReviewer(card: Card, members: readonly { id: string; name: string }[]): string | null {
+  const others = members.filter((m) => m.id !== card.assigneeId);
+  return card.state === 'review' && others.length === 1 ? (others[0]?.name ?? null) : null;
 }

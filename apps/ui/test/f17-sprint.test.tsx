@@ -68,6 +68,7 @@ describe('mở sprint', () => {
     const { user, sent } = await openBoard({ board: { ...boardWith(), sprints: [] } });
     await user.click(button('Mở sprint…'));
     expect(button('Mở sprint').disabled).toBe(true);
+    expect(screen.getByText('Nhập tên, tối đa 100 ký tự.').className).toBe('sh-hint');
     await user.type(field('Tên sprint'), 'Sprint 1');
     fireEvent.change(field('Ngày bắt đầu'), { target: { value: '2027-01-10' } });
     fireEvent.change(field('Ngày kết thúc'), { target: { value: '2027-01-09' } });

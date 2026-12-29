@@ -4,6 +4,7 @@ import type { ApiOutput, BoardCard } from '@aidev/contracts';
 import type { DragEvent, ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { visibleName } from '../sessions/common/visibleText.ts';
+import { useBlockedText } from './useBlockedText.ts';
 
 export type CardLocal = ApiOutput<'board.get'>['local'][number];
 
@@ -11,6 +12,8 @@ export interface CardTileProps {
   row: BoardCard;
   code: string;
   assignee: string | null;
+  /** Người mà thẻ "Chờ review" đang chờ, khi biết chắc. */
+  reviewer: string | null;
   local: CardLocal | undefined;
   menu: ReactNode;
   /** Đang mở ở khung bên phải. */
@@ -20,8 +23,9 @@ export interface CardTileProps {
   drag?: { onDragStart(e: DragEvent): void; onDragEnd(): void; onDrop(e: DragEvent): void };
 }
 
-export function CardTile({ row: { card, claim }, code, assignee, local, menu, opened, onOpen, drag }: CardTileProps) {
+export function CardTile({ row: { card, claim }, code, assignee, reviewer, local, menu, opened, onOpen, drag }: CardTileProps) {
   const { t } = useTranslation('f17');
+  const blockedText = useBlockedText();
   const accept = card.state === 'ready' && card.mode === 'agent' ? local?.accept : undefined;
   const facts = [
     card.size === 'L' ? `L · ${t('card.split')}` : card.size,
@@ -29,6 +33,7 @@ export function CardTile({ row: { card, claim }, code, assignee, local, menu, op
     claim?.step && visibleName(claim.step),
     claim?.waitingApproval && t('card.waitingApproval'),
     card.prUrl !== null && 'PR',
+    reviewer !== null && t('card.waitingReviewer', { name: visibleName(reviewer) }),
   ].filter(Boolean);
   return (
     <li className="sh-card bd-card" data-card={card.id} draggable={drag !== undefined} {...drag}>
@@ -44,7 +49,7 @@ export function CardTile({ row: { card, claim }, code, assignee, local, menu, op
       {card.blocked && (
         <>
           <span className="sh-badge" data-tone="danger">{t('card.blocked')}</span>
-          <div className="sh-hint bd-clamp">{visibleName(card.blocked.reason)}</div>
+          <div className="sh-hint bd-clamp">{blockedText(card.blocked.reason)}</div>
         </>
       )}
       {claim?.lost && <span className="sh-badge" data-tone="warn">{t('card.lost')}</span>}

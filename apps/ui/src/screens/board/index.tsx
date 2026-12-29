@@ -17,6 +17,7 @@ import { ConnectGuide } from './ConnectGuide.tsx';
 import { ConnectionBand } from './ConnectionBand.tsx';
 import { RunButtons, WaitLine } from './RunBar.tsx';
 import { SprintButton } from './SprintButton.tsx';
+import { SprintLine } from './SprintLine.tsx';
 import { OpenCard } from './OpenCard.tsx';
 import { NEW_CARD, useOpenCard } from './useOpenCard.ts';
 import { visibleCards, type BoardFilter } from './model.ts';
@@ -85,6 +86,7 @@ function BoardView({ projectId, data: { board, local }, connected }: { projectId
       {accepting ? <AcceptView projectId={projectId} board={board} readOnly={!connected} onClose={() => setAccepting(false)} /> : (
       <div className={isOpen ? 'bd-body bd-body-open' : 'bd-body'}>
         <div className="bd-main">
+          <SprintLine sprint={board.sprints.find((s) => s.id === filter.sprintId)} />
           <BoardColumns projectId={projectId} board={board} local={local} shown={visibleCards(board.cards, filter, me)} readOnly={!connected} openId={openId} onOpen={open} />
         </div>
         {openId !== null && <OpenCard key={openId} projectId={projectId} openId={openId} local={local} board={board} readOnly={!connected} onOpen={open} onClose={close} />}

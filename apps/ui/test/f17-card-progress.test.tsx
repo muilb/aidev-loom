@@ -51,6 +51,14 @@ describe('tiến độ trên thẻ', () => {
     expect(panel().getByText('App không tự chạy lại thẻ này.')).toBeTruthy();
   });
 
+  it('lý do là mã của engine → hiện chữ, không hiện mã', async () => {
+    await openCard({ blocked: { reason: 'approval_rejected' } });
+    expect(screen.getAllByText('bị từ chối khi duyệt')).toHaveLength(2);
+    cleanup();
+    await openCard({ blocked: { reason: 'cancelled' } });
+    expect(screen.getAllByText('session đã bị huỷ')).toHaveLength(2);
+  });
+
   it('AC-17-05: sửa yêu cầu sau khi nhận → "Cần nhận lại", không có nút Bắt đầu', async () => {
     const { user, fake, sent } = await openBoard();
     await user.click(screen.getByRole('button', { name: /^Nhận các việc/ }));
