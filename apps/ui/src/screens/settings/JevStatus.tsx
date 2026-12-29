@@ -6,6 +6,7 @@ import { useMutation, useQuery } from '@tanstack/react-query';
 import { AlertDialog } from 'radix-ui';
 import { useId, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
+import { DialogFrame } from '../../components/DialogFrame.tsx';
 import { useEngine } from '../../engine/EngineProvider.tsx';
 import { toApiError } from '../../engine/transport.ts';
 import { intlLocale, isLanguage } from '../../i18n/i18n.ts';
@@ -64,23 +65,14 @@ function Probe({ disabled }: { disabled: 'unsaved' | 'noKey' | null }) {
             </button>
           </AlertDialog.Trigger>
         </div>
-        <AlertDialog.Portal>
-          <AlertDialog.Overlay className="st-overlay" />
-          <AlertDialog.Content className="st-dialog">
-            <AlertDialog.Title>{t('jev.probe.title')}</AlertDialog.Title>
-            <AlertDialog.Description>{t('jev.probe.cost')}</AlertDialog.Description>
-            <div className="st-actions">
-              <AlertDialog.Cancel asChild>
-                <button type="button">{t('agentSettings.cancel')}</button>
-              </AlertDialog.Cancel>
-              <AlertDialog.Action asChild>
-                <button type="button" className="st-primary" onClick={() => test.mutate()}>
-                  {t('jev.probe.confirm')}
-                </button>
-              </AlertDialog.Action>
-            </div>
-          </AlertDialog.Content>
-        </AlertDialog.Portal>
+        <DialogFrame
+          confirm
+          title={t('jev.probe.title')}
+          description={t('jev.probe.cost')}
+          cancel={t('agentSettings.cancel')}
+          submit={t('jev.probe.confirm')}
+          onSubmit={() => test.mutate()}
+        />
       </AlertDialog.Root>
       {disabled !== null && <p className="st-hint">{t(`jev.probe.disabled.${disabled}`)}</p>}
       <p className="st-status" role="status">
