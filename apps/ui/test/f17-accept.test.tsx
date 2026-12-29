@@ -14,6 +14,8 @@ type Item = ApiOutput<'board.acceptPreview'>['items'][number];
 const button = (name: string | RegExp) => screen.getByRole<HTMLButtonElement>('button', { name });
 const pick = (name: RegExp) => screen.getByRole<HTMLInputElement>('checkbox', { name });
 const rowOf = (name: RegExp) => within(pick(name).closest('li') as HTMLElement);
+/** Chữ trình đọc màn hình đọc kèm ô chọn. */
+const describedBy = (name: RegExp) => (pick(name).getAttribute('aria-describedby') ?? '').split(' ').map((id) => document.getElementById(id)?.textContent ?? '').join(' ');
 
 /** Bảng mẫu có WS-12 chờ nhận; `cards` là các việc giao cho agent thêm vào. */
 async function openAccept(cards: Partial<Card>[] = [], over: Partial<Item> = {}) {
@@ -34,6 +36,8 @@ describe('màn nhận việc', () => {
     const row = rowOf(/WS-30/);
     expect(document.querySelectorAll('.sh-source')[1]?.textContent).toBe(cardAgentRequest({ request, criteria: ['Test đạt'], workflow: 'implement', size: 'S', rework: [] }).replace('\u202E', '⟨U+202E⟩'));
     expect(row.getByText(/Có 1 ký tự ẩn/)).toBeTruthy();
+    expect(describedBy(/WS-30/)).toMatch(/Có 1 ký tự ẩn/);
+    expect(describedBy(/WS-12/)).toBe('');
     expect([pick(/WS-12/).checked, pick(/WS-30/).checked]).toEqual([true, false]);
     await user.click(pick(/WS-30/));
     await user.click(button('Nhận 2 việc'));
@@ -48,6 +52,7 @@ describe('màn nhận việc', () => {
     act(() => fake.editElsewhere(WEB, fakeId('C', 12), { request: 'Yêu cầu khác' }));
     expect(await rowOf(/WS-12/).findByText(/vừa đổi hoặc vừa thêm/)).toBeTruthy();
     expect(pick(/WS-12/).checked).toBe(false);
+    expect(describedBy(/WS-12/)).toMatch(/vừa đổi hoặc vừa thêm/);
     expect(button('Nhận 0 việc').disabled).toBe(true);
     await user.click(pick(/WS-12/));
     expect(button('Nhận 1 việc').disabled).toBe(false);

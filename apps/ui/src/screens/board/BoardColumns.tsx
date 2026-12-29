@@ -1,12 +1,12 @@
 // Năm cột của bảng (F17 §5; T-17-19). Kéo thả dùng sự kiện của trình duyệt và gọi cùng hàm với menu "Chuyển sang".
 import { CARD_COLUMNS, type BoardCard, type BoardSnapshot } from '@aidev/contracts';
-import { useState, type DragEvent } from 'react';
+import { useLayoutEffect, useRef, useState, type DragEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { visibleName } from '../sessions/common/visibleText.ts';
+import { BoardCardItem, type CardActions } from './BoardCardItem.tsx';
 import { CancelCardDialog } from './CancelCardDialog.tsx';
-import { CardTile, type CardLocal } from './CardTile.tsx';
+import type { CardLocal } from './CardTile.tsx';
 import { afterIdBefore, moveTargets, soleReviewer, stepAfterId, toColumns, type Column } from './model.ts';
-import { MoveMenu } from './MoveMenu.tsx';
 import { useMoves } from './useMoves.ts';
 
 export interface BoardColumnsProps {
@@ -42,11 +42,22 @@ export function BoardColumns({ projectId, board, local, shown, readOnly, openId,
     } else if (moveTargets(dragged.card, moves.hasOpenSprint).some((m) => m.to === column && m.result.ok)) moves.moveTo(dragged, 'ready');
     else moves.refuse(dragged, column);
   };
+  const latest = useRef<CardActions>(null);
+  useLayoutEffect(() => {
+    latest.current = { open: (row) => onOpen(row.card.id), moveTo: moves.moveTo, reorder: moves.reorder, drag: setDragged, drop: (e, row) => drop(e, row.card.state as Column, row.card.id) };
+  });
+  const [actions] = useState<CardActions>(() => ({
+    open: (row) => latest.current?.open(row),
+    moveTo: (row, to) => latest.current?.moveTo(row, to),
+    reorder: (row, afterId) => latest.current?.reorder(row, afterId),
+    drag: (row) => latest.current?.drag(row),
+    drop: (e, row) => latest.current?.drop(e, row),
+  }));
   const tile = (row: BoardCard, column: Column) => {
     const { id, assigneeId } = row.card;
     const step = (dir: 'up' | 'down') => stepAfterId(all[column], visible[column], id, dir);
     return (
-      <CardTile
+      <BoardCardItem
         key={id}
         row={row}
         code={moves.code(row)}
@@ -54,19 +65,11 @@ export function BoardColumns({ projectId, board, local, shown, readOnly, openId,
         reviewer={soleReviewer(row.card, board.members)}
         local={locals.get(id)}
         opened={openId === id}
-        onOpen={() => onOpen(id)}
-        menu={
-          <MoveMenu
-            card={row.card}
-            code={moves.code(row)}
-            hasOpenSprint={moves.hasOpenSprint}
-            steps={{ up: step('up'), down: step('down') }}
-            disabled={readOnly}
-            onMove={(to) => moves.moveTo(row, to)}
-            onReorder={(afterId) => moves.reorder(row, afterId)}
-          />
-        }
-        {...(readOnly ? {} : { drag: { onDragStart: (e: DragEvent) => ((e.dataTransfer.effectAllowed = 'move'), setDragged(row)), onDragEnd: () => setDragged(null), onDrop: (e: DragEvent) => drop(e, column, id) } })}
+        hasOpenSprint={moves.hasOpenSprint}
+        up={step('up')}
+        down={step('down')}
+        readOnly={readOnly}
+        actions={actions}
       />
     );
   };

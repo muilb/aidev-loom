@@ -4,12 +4,12 @@ import { useTranslation } from 'react-i18next';
 import { hiddenCount, hiddenSegments } from './hidden-chars.ts';
 
 export function HiddenText({ text, block = false }: { text: string; block?: boolean }) {
-  const { t } = useTranslation('f12');
+  const { t } = useTranslation('common');
   const parts = hiddenSegments(text).map((p, i) =>
     typeof p === 'string' ? (
       p
     ) : (
-      <span key={i} className="sh-hidden" data-kind={p.kind} title={t(`workflowTrust.hidden.${p.kind}`)}>
+      <span key={i} className="sh-hidden" data-kind={p.kind} title={t(`hidden.${p.kind}`)}>
         {p.mark}
       </span>
     ),
@@ -23,15 +23,15 @@ export function HiddenText({ text, block = false }: { text: string; block?: bool
   );
 }
 
-/** Toàn văn kèm số ký tự ẩn (nếu có) để người đọc không bỏ sót. */
-export function Body({ text }: { text: string }) {
-  const { t } = useTranslation('f12');
+/** Toàn văn kèm số ký tự ẩn (nếu có) để người đọc không bỏ sót. `noteId`: id của dòng cảnh báo đó. */
+export function Body({ text, noteId }: { text: string; noteId?: string }) {
+  const { t } = useTranslation('common');
   const n = hiddenCount(text);
   return (
     <>
       {n > 0 && (
-        <p className="sh-warn-line" role="note">
-          {t('workflowTrust.hiddenCount', { count: n })}
+        <p id={noteId} className="sh-warn-line" role="note">
+          {t('hiddenCount', { count: n })}
         </p>
       )}
       <HiddenText text={text} block />

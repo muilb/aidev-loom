@@ -32,8 +32,10 @@ describe('run-model', () => {
 describe('thanh nút chạy', () => {
   it('AC-17-07: nêu đủ lý do kèm con số', async () => {
     const { fake } = await openBoard();
+    // Vùng đọc phải có trước khi có chữ.
+    expect(document.querySelector('.bd-wait[role="status"]')?.textContent).toBe('');
     act(() => fake.setStatus({ waiting: [{ reason: 'approvals_full', value: 3 }, { reason: 'daily_tokens', value: 10_000_000 }, { reason: 'outside_hours' }] }));
-    expect(await screen.findByText('Chờ: 3 việc đang đợi duyệt; đã dùng 10.000.000 token hôm nay, chạm trần trong ngày; ngoài giờ chạy.')).toBeTruthy();
+    expect(await screen.findByText('Chờ: 3 việc đang đợi duyệt; đã dùng 10.000.000/10.000.000 token hôm nay, tính lại từ 0 giờ; ngoài giờ chạy.')).toBeTruthy();
   });
 
   it('Tạm dừng rồi Nhận tiếp; mất kết nối vẫn bấm được', async () => {

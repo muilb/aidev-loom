@@ -64,8 +64,13 @@ export function RunButtons({ status }: { status: BoardStatus }) {
 export function WaitLine({ status }: { status: BoardStatus }) {
   const { t, i18n } = useTranslation('f17');
   const reasons = shownReasons(status);
-  if (reasons.length === 0) return null;
+  const cap = useSettings().data?.board?.dailyTokens;
   const number = new Intl.NumberFormat(i18n.language);
-  const text = reasons.map(({ reason, value }) => (value === undefined ? t(`wait.${reason}`) : t(`wait.${reason}_value`, { value: number.format(value) })));
-  return <p className="bd-wait" role="status">{t('wait.line', { reasons: text.join('; ') })}</p>;
+  const text = reasons.map(({ reason, value }) =>
+    value === undefined || (reason === 'daily_tokens' && cap === undefined)
+      ? t(`wait.${reason}`)
+      : t(`wait.${reason}_value`, { value: number.format(value), cap: number.format(cap ?? 0) }),
+  );
+  // Vùng đọc có sẵn từ đầu: thêm vào cùng lúc với chữ thì trình đọc màn hình thường bỏ qua.
+  return <p className="bd-wait" role="status">{text.length > 0 && t('wait.line', { reasons: text.join('; ') })}</p>;
 }

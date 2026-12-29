@@ -269,10 +269,10 @@
     "sessions_full": "đã chạy đủ số việc cùng lúc",
     "approvals_full": "nhiều việc đang đợi duyệt",
     "failed_streak": "nhiều việc lỗi liên tiếp, bấm \"Nhận tiếp\" khi đã xem",
-    "daily_tokens": "đã hết trần token trong ngày",
+    "daily_tokens": "đã hết trần token trong ngày, tính lại từ 0 giờ",
     "sessions_full_value": "đang chạy đủ {{value}} việc cùng lúc",
     "approvals_full_value": "{{value}} việc đang đợi duyệt",
     "failed_streak_value": "{{value}} việc lỗi liên tiếp, bấm \"Nhận tiếp\" khi đã xem",
-    "daily_tokens_value": "đã dùng {{value}} token hôm nay, chạm trần trong ngày"
+    "daily_tokens_value": "đã dùng {{value}}/{{cap}} token hôm nay, tính lại từ 0 giờ"
   }
 }
