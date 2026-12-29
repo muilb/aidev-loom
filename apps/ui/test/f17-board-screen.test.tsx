@@ -8,6 +8,8 @@ import { createDevEngine } from '../src/dev/fake-engine.ts';
 import { FAKE_JOINED, fakeBoardStatus } from '../src/screens/board/fake-data.ts';
 import { createFakeBoard } from '../src/screens/board/fake.ts';
 import { FAKE_PROJECT_IDS } from '../src/screens/projects/fake.ts';
+// Màn nạp lười: nạp sẵn để lần mở đầu tiên không tính vào thời gian chờ của test.
+import '../src/screens/board/index.tsx';
 import { createFakeSettings, defaultFakeSettings } from '../src/screens/settings/fake.ts';
 import { installDomStubs, renderShellApp } from './shell/helpers.tsx';
 
