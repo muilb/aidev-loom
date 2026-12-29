@@ -10,6 +10,18 @@ import { SETTINGS_QUERY_KEY, useSettings } from '../settings/hooks.ts';
 import { runButtons, shownReasons } from './run-model.ts';
 import { useBoardCommand } from './useBoardCommand.ts';
 
+/** Phần "Dừng hết" giữ lại (R17, AC-17-38). Engine chưa đếm được thì chỉ nói loại session, không nói số. */
+function StopKeeps({ waiting }: { waiting: number | undefined }) {
+  const { t } = useTranslation('f17');
+  if (waiting === undefined) return <p>{t('run.stopKeeps')}</p>;
+  return (
+    <>
+      <p>{waiting === 0 ? t('run.stopWaitingNone') : t('run.stopWaiting', { count: waiting })}</p>
+      <p>{t('run.stopOther')}</p>
+    </>
+  );
+}
+
 export function RunButtons({ status }: { status: BoardStatus }) {
   const { t } = useTranslation('f17');
   const qc = useQueryClient();
@@ -53,7 +65,7 @@ export function RunButtons({ status }: { status: BoardStatus }) {
       {asking && (
         <Dialog.Root open onOpenChange={(open) => !open && close()}>
           <DialogFrame title={t('run.stopTitle')} description={t('run.stopHint')} cancel={t('run.keep')} submit={t('run.stopAll')} blocked={stop.pending} error={stop.error} onSubmit={() => stop.run({ confirmed: true })}>
-            <p>{t('run.stopKeeps')}</p>
+            <StopKeeps waiting={status.waitingSessions} />
           </DialogFrame>
         </Dialog.Root>
       )}

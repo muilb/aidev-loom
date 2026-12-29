@@ -20,12 +20,13 @@ describe('run-model', () => {
     expect(runButtons({ paused: false, level: 1 }, wait())).toEqual({ pause: true, resume: false });
     expect(runButtons({ paused: true, level: 1 }, wait({ reason: 'paused' }))).toEqual({ pause: false, resume: true });
     expect(runButtons({ paused: false, level: 1 }, wait({ reason: 'failed_streak', value: 2 }))).toEqual({ pause: true, resume: true });
+    expect(runButtons({ paused: false, level: 1 }, wait({ reason: 'card_refused', value: 1 }))).toEqual({ pause: true, resume: true });
     expect(runButtons({ paused: false, level: 0 }, wait())).toEqual({ pause: false, resume: false });
     expect(shownReasons(wait({ reason: 'offline' }, { reason: 'paused' }))).toEqual([{ reason: 'paused' }]);
   });
 
   it('mọi lý do trong contracts đều có chữ', () => {
-    for (const reason of [...WAIT_REASONS, 'version_mismatch', 'card_refused', 'card_refused_value']) expect(vi.wait).toHaveProperty(reason);
+    for (const reason of [...WAIT_REASONS, 'card_refused_value']) expect(vi.wait).toHaveProperty(reason);
   });
 });
 
@@ -48,12 +49,23 @@ describe('thanh nút chạy', () => {
     expect([sent('board.pause'), sent('board.resume')]).toEqual([[{}], [{}]]);
   });
 
+  it('AC-17-38: câu hỏi "Dừng hết" nói số session được giữ, đổi theo trạng thái mới; không có thì nói không có', async () => {
+    const { user, fake } = await openBoard();
+    act(() => fake.setStatus({ waitingSessions: 3 }));
+    await user.click(button('Dừng hết'));
+    const box = within(screen.getByRole('dialog'));
+    expect(await box.findByText(/^3 session từ thẻ đang chờ bạn duyệt, chờ bạn nhập hoặc chờ session con/)).toBeTruthy();
+    act(() => fake.setStatus({ waitingSessions: 0 }));
+    expect(await box.findByText(/không có session nào từ thẻ đang chờ/)).toBeTruthy();
+    expect(box.getByText('Session không từ thẻ cũng giữ nguyên.')).toBeTruthy();
+  });
+
   it('AC-17-09: Dừng hết hỏi trước, nói rõ phần giữ nguyên; xong thì báo số session và máy tạm dừng', async () => {
     const { user, engine, fake, sent } = await openBoard();
     engine.handle('board.stopAll', (() => ({ ...fake.handlers['board.stopAll'](), cancelled: 2 })) as never);
     await user.click(button('Dừng hết'));
     const box = screen.getByRole('dialog');
-    expect(within(box).getByText(/đang chờ duyệt và session không từ thẻ giữ nguyên/)).toBeTruthy();
+    expect(within(box).getByText(/đang chờ session con và session không từ thẻ giữ nguyên/)).toBeTruthy();
     await user.click(button('Để chạy tiếp', box));
     expect(sent('board.stopAll')).toEqual([]);
     await user.click(button('Dừng hết'));

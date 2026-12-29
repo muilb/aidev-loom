@@ -180,7 +180,8 @@
     "prLink": "Link PR",
     "prHintSelf": "Tạo PR xong thì dán link vào đây để thẻ sang \"Chờ review\".",
     "prHintAgent": "Máy này chưa tự tạo được PR. Tạo PR bằng tay rồi dán link vào đây.",
-    "prError": "Nhập link http hoặc https, không kèm tên hay mật khẩu.",
+    "prHttps": "Chỉ nhận link https.",
+    "prError": "Nhập link https, không kèm tên hay mật khẩu.",
     "toReview": "Chuyển sang \"Chờ review\"",
     "waitsForOther": "Bạn phụ trách thẻ này nên cần thành viên khác xác nhận xong.",
     "releaseTitle": "Trả lại {{card}}?",
@@ -261,8 +262,21 @@
     "keep": "Để chạy tiếp",
     "stopTitle": "Dừng hết việc trên máy này?",
     "stopHint": "Mọi session từ thẻ đang chạy hoặc đang xếp hàng trên máy này sẽ dừng, ở tất cả project. Máy cũng tạm dừng nhận việc.",
-    "stopKeeps": "Session đang chờ duyệt và session không từ thẻ giữ nguyên.",
+    "stopKeeps": "Session đang chờ bạn duyệt hoặc nhập, session đang chờ session con và session không từ thẻ giữ nguyên.",
+    "stopWaiting": "{{count}} session từ thẻ đang chờ bạn duyệt, chờ bạn nhập hoặc chờ session con sẽ được giữ.",
+    "stopWaitingNone": "Hiện không có session nào từ thẻ đang chờ để giữ lại.",
+    "stopOther": "Session không từ thẻ cũng giữ nguyên.",
     "stopped": "Đã dừng {{count}} session."
+  },
+  "skipped": {
+    "badge": "Máy bỏ qua",
+    "hint": "Máy không tự thử lại thẻ này. Sửa thẻ hoặc bấm \"Nhận tiếp\" thì máy xét lại.",
+    "transition_not_allowed": "Trạm không cho bắt đầu thẻ này.",
+    "card_claimed": "Một máy khác đang giữ thẻ này.",
+    "card_changed": "Thẻ vừa được sửa ở nơi khác.",
+    "not_accepted": "Bản hiện tại của thẻ chưa được nhận trên máy này.",
+    "project_not_linked": "Project không còn ghép với trạm.",
+    "other": "Máy không bắt đầu được thẻ này."
   },
   "wait": {
     "line": "Chờ: {{reasons}}.",
