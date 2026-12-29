@@ -7,7 +7,7 @@ import ts from 'typescript';
 import { describe, expect, it } from 'vitest';
 
 const SRC = resolve(fileURLToPath(import.meta.url), '../../src');
-const DIRS = '{components/approval,screens/projects,screens/settings}';
+const DIRS = '{components/approval,dialogs/new-session,screens/projects,screens/settings}';
 /** Lớp hợp lệ: kiểu chung, hoặc nút cố ý trông như liên kết / mục danh sách / nhãn. */
 const STYLED = /\b(sh-btn|sh-input|sh-nav-item|ap-link|pj-item-main|pj-badge)\b/;
 const NATIVE = new Set(['checkbox', 'radio', 'hidden']);

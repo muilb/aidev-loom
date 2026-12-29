@@ -2,12 +2,20 @@
 // `project.deleteRemoteBranches`. Lõi chọn mục theo R9; việc git (gỡ worktree, `ls-remote`, `gh`, push xoá) qua cổng
 // `CleanupPort` do engine-host nối bằng `adapters/git`. Không bao giờ liệt kê / xoá ngoài namespace `aidev/<user>/*`.
 import {
-  type ApiInput, type ApiOutput, CLEANUP_DEFAULT_DAYS, CLEANUP_LIMITS, isOwnBranch, type RemoteBranch, type RemoteBranchDeleteError,
+  apiError, type ApiErrorCode, ApiFailure, type ApiInput, type ApiOutput, CLEANUP_DEFAULT_DAYS, CLEANUP_LIMITS, isOwnBranch, type RemoteBranch, type RemoteBranchDeleteError,
   type RemoteBranchDeleteResult, WorkspaceInfoSchema,
 } from '@aidev/contracts';
 import type { KernelServices } from '@aidev/kernel';
-import { projectFail } from './register.ts';
-import type { ProjectRow } from './store.ts';
+
+/** Phần của bản ghi project mà dọn dẹp cần; `service-project` truyền nguyên dòng của nó. */
+export interface CleanupProject {
+  id: string;
+  path: string;
+  meta: { settings: { namespace: string | null } };
+}
+
+const cleanupFail = (code: ApiErrorCode, message: string, extra: Parameters<typeof apiError>[2] = {}) =>
+  new ApiFailure(apiError(code, message, extra));
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -62,9 +70,9 @@ const errorText = (err: unknown): string => {
   return text.slice(0, 2000) || 'git_failed';
 };
 
-async function requireUser(port: CleanupPort, row: ProjectRow): Promise<string> {
+async function requireUser(port: CleanupPort, row: CleanupProject): Promise<string> {
   const user = await port.namespace({ repo: row.path, configured: row.meta.settings.namespace });
-  if (user === null) throw projectFail('validation_failed', 'Không xác định được namespace aidev/<user>/ (F10 R1)', { reason: 'namespace_missing' });
+  if (user === null) throw cleanupFail('validation_failed', 'Không xác định được namespace aidev/<user>/ (F10 R1)', { reason: 'namespace_missing' });
   return user;
 }
 
@@ -75,7 +83,7 @@ async function requireUser(port: CleanupPort, row: ProjectRow): Promise<string> 
 export async function cleanupWorktrees(
   services: Pick<KernelServices, 'db' | 'now'>,
   port: CleanupPort,
-  row: ProjectRow,
+  row: CleanupProject,
   input: ApiInput<'project.cleanupWorktrees'>,
 ): Promise<ApiOutput<'project.cleanupWorktrees'>> {
   const cutoff = services.now() - input.olderThanDays * DAY_MS;
@@ -112,7 +120,7 @@ interface Candidate extends RemoteBranch {
 }
 
 /** Ghép branch trên remote với session và áp R9: PR merged / closed, hoặc không PR + session kết thúc quá N ngày. */
-function candidates(services: Pick<KernelServices, 'db' | 'now'>, row: ProjectRow, user: string, remote: RemoteBranch[], days: number): Candidate[] {
+function candidates(services: Pick<KernelServices, 'db' | 'now'>, row: CleanupProject, user: string, remote: RemoteBranch[], days: number): Candidate[] {
   const cutoff = services.now() - days * DAY_MS;
   const bySession = new Map<string, SessionWs>();
   for (const s of sessionWorkspaces(services, row.id)) {
@@ -139,7 +147,7 @@ function candidates(services: Pick<KernelServices, 'db' | 'now'>, row: ProjectRo
 export async function remoteBranches(
   services: Pick<KernelServices, 'db' | 'now'>,
   port: CleanupPort,
-  row: ProjectRow,
+  row: CleanupProject,
   input: ApiInput<'project.remoteBranches'>,
 ): Promise<ApiOutput<'project.remoteBranches'>> {
   const user = await requireUser(port, row);
@@ -159,13 +167,13 @@ export async function remoteBranches(
 export async function deleteRemoteBranches(
   services: Pick<KernelServices, 'db' | 'now'>,
   port: CleanupPort,
-  row: ProjectRow,
+  row: CleanupProject,
   input: ApiInput<'project.deleteRemoteBranches'>,
 ): Promise<ApiOutput<'project.deleteRemoteBranches'>> {
   const user = await requireUser(port, row);
   const outside = input.branches.filter((b) => !isOwnBranch(b, user));
   if (outside.length > 0) {
-    throw projectFail('invalid_input', `Chỉ xoá được aidev/${user}/… của chính dev (F10 R9)`, {
+    throw cleanupFail('invalid_input', `Chỉ xoá được aidev/${user}/… của chính dev (F10 R9)`, {
       reason: 'namespace_violation',
       details: { branches: outside.join(', ').slice(0, 1000) },
     });

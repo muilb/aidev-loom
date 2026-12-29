@@ -29,7 +29,7 @@ const markOf = (request: string): string => createHash('sha256').update(request)
 const keyOf = ({ id, mark }: Asked): string => `${PENDING}${id}:${mark}`;
 
 /** Lần xin chưa xong là dòng `board_link` có khoá `pending:<mã lệnh>:<dấu>`; dòng này luôn đã đóng nên không phải một lần giữ. */
-export function createClaims({ db, events, now }: BoardServices, links: Links, outbox: Outbox, send: Send) {
+export function createClaims({ db, events, now }: BoardServices, links: Links, outbox: Outbox, send: Send, follow: (sessionId: string) => void) {
   /** Lần xin mà app đang chạy tự lo; `recover` không đụng tới. */
   const active = new Set<string>();
   const unfinished = (): Asked[] =>
@@ -64,9 +64,9 @@ export function createClaims({ db, events, now }: BoardServices, links: Links, o
   function finish(asked: Asked, token: string): void {
     const { id, projectId, cardId } = asked;
     try {
+      const sessionId = madeSession(asked);
       events.transact((emit) => {
         settle(asked);
-        const sessionId = madeSession(asked);
         if (sessionId !== undefined) {
           if (!links.ofToken(token)) links.open({ token, projectId, cardId });
           links.started(token, sessionId);
@@ -75,6 +75,8 @@ export function createClaims({ db, events, now }: BoardServices, links: Links, o
         outbox.enqueue('card.release', { cardId, claimToken: token, reason: 'App tắt trước khi tạo session' });
         links.released({ token, projectId, cardId, sessionId: null }, 'session_not_created');
       });
+      // Session đã chạy tiếp từ lúc mở app, trước khi biết nó thuộc thẻ này.
+      if (sessionId !== undefined) follow(sessionId);
     } finally {
       active.delete(id);
     }

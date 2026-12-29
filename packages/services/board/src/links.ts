@@ -25,6 +25,10 @@ export function createLinks({ db, events, now }: Omit<BoardServices, 'bus'>) {
       db.prepare(`SELECT ${FIELDS} FROM board_link WHERE card_id = ? AND closed_at IS NULL`).get<ClaimLink>(cardId),
     ofToken: (token: string): ClaimLink | undefined =>
       db.prepare(`SELECT ${FIELDS} FROM board_link WHERE claim_token = ? AND closed_at IS NULL`).get<ClaimLink>(token),
+    ofSession: (sessionId: string): ClaimLink | undefined =>
+      db.prepare(`SELECT ${FIELDS} FROM board_link WHERE session_id = ? AND closed_at IS NULL`).get<ClaimLink>(sessionId),
+    /** Mọi lần giữ còn mở. */
+    opened: (): ClaimLink[] => db.prepare(`SELECT ${FIELDS} FROM board_link WHERE closed_at IS NULL`).all<ClaimLink>(),
     /** Gọi trong transaction của bên gọi. */
     open({ token, projectId, cardId }: Omit<ClaimLink, 'sessionId'>): void {
       // Lần giữ cũ của máy này đã hết hiệu lực khi trạm cấp mã mới.

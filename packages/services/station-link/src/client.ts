@@ -19,6 +19,8 @@ export type StationProblem =
   /** Lệch phiên bản kết nối; `outdated` là bên cần cập nhật (R33). */
   | { kind: 'version'; outdated: 'app' | 'station'; stationVersion: string }
   | { kind: 'refused'; error: StationError }
+  /** Trả lời dài hơn `MAX_REPLY`; chỉ bảng đầy thẻ mới dài tới mức đó. */
+  | { kind: 'too_large' }
   /** Trả lời sai dạng đã khai báo. */
   | { kind: 'bad_reply' };
 
@@ -194,7 +196,7 @@ async function readAll(res: Reply): Promise<string> {
   } catch {
     throw new StationFailure({ kind: 'unreachable' });
   }
-  if (size > MAX_REPLY) throw new StationFailure({ kind: 'bad_reply' });
+  if (size > MAX_REPLY) throw new StationFailure({ kind: 'too_large' });
   return Buffer.concat(parts).toString('utf8');
 }
 

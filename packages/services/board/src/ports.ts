@@ -37,8 +37,8 @@ export interface BoardDeps {
     linked(): string[];
     /** Project còn trong app; `remote` đã bỏ thông tin đăng nhập. */
     get(projectId: string): LocalProject | undefined;
-    /** Ghi project đã ghép (R3), gọi trong transaction của bên gọi. Vắng → `board.linkProject` trả `unsupported`. */
-    link?: ((projectId: string, stationProjectId: string | null) => void) | undefined;
+    /** Ghi project đã ghép (R3), gọi trong transaction của bên gọi. `false` = project vừa bị gỡ khỏi app, chưa ghi gì. */
+    link(projectId: string, stationProjectId: string | null): boolean;
   };
 }
 export interface LocalProject {

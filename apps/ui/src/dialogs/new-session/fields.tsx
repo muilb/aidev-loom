@@ -26,7 +26,7 @@ export function ProjectSelect({ id, value, projects, locked, onChange }: Project
   return (
     <div className="ns-row ns-project">
       <label htmlFor={id}>{t('project.label')}</label>
-      <select id={id} value={value ?? ''} disabled={locked} onChange={(e) => onChange(e.target.value === '' ? null : e.target.value)}>
+      <select id={id} className="sh-input" value={value ?? ''} disabled={locked} onChange={(e) => onChange(e.target.value === '' ? null : e.target.value)}>
         <option value="">{t('project.none')}</option>
         {projects.map((p) => (
           <option key={p.id} value={p.id}>
@@ -85,7 +85,7 @@ export function RequestField({ id, mode, label, value, onChange, isChat, error, 
       <textarea
         ref={ref}
         id={id}
-        className="ns-request"
+        className="sh-input ns-request"
         rows={4}
         value={value}
         autoFocus
@@ -137,7 +137,7 @@ export function WorkflowPicker({ name, workflows, selected, missing, onSelect, p
   return (
     <fieldset className="ns-workflows">
       <legend>{t('workflow.label')}</legend>
-      <input type="search" className="ns-filter" aria-label={t('workflow.filter')} placeholder={t('workflow.filter')} value={filter} onChange={(e) => setFilter(e.target.value)} />
+      <input type="search" className="sh-input ns-filter" aria-label={t('workflow.filter')} placeholder={t('workflow.filter')} value={filter} onChange={(e) => setFilter(e.target.value)} />
       {missing !== undefined && (
         <p className="ns-warn" role="status">
           {t('workflow.missing', { id: missing })}

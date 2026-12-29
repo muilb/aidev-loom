@@ -5,10 +5,11 @@ import type { Accept } from './accept.ts';
 import { IS_CLAIM } from './links.ts';
 import type { Mirror } from './mirror.ts';
 import type { BoardDeps, BoardServices } from './ports.ts';
+import type { Track } from './track.ts';
 
 type CardLocal = ApiOutput<'board.get'>['local'][number];
 
-export function createBoardView({ db }: Pick<BoardServices, 'db'>, deps: BoardDeps, mirror: Mirror, connection: Connection, accept: Accept) {
+export function createBoardView({ db }: Pick<BoardServices, 'db'>, deps: BoardDeps, mirror: Mirror, connection: Connection, accept: Accept, track: Track) {
   /** Phần của mỗi thẻ chỉ máy này biết. */
   async function locals(projectId: string, cards: readonly BoardCard[]): Promise<CardLocal[]> {
     const accepted = await accept.states(projectId, cards);
@@ -18,15 +19,16 @@ export function createBoardView({ db }: Pick<BoardServices, 'db'>, deps: BoardDe
     const deviceId = deps.settings.get().joined?.deviceId;
     return cards.map(({ card, claim }) => {
       const link = last.get(card.id);
-      const selfHeld = card.mode === 'self' && link !== undefined && link.closedAt === null && link.sessionId === null;
-      return { cardId: card.id, accept: accepted.get(card.id) ?? 'none', sessionId: link?.sessionId ?? null, needsPrLink: selfHeld && card.state === 'doing' && claim?.deviceId === deviceId };
+      const held = link !== undefined && link.closedAt === null && card.state === 'doing' && claim?.deviceId === deviceId;
+      const needsPrLink = held && (link.sessionId === null ? card.mode === 'self' : track.needsPrLink(link.sessionId));
+      return { cardId: card.id, accept: accepted.get(card.id) ?? 'none', sessionId: link?.sessionId ?? null, needsPrLink };
     });
   }
 
   return {
     async get(projectId: string): Promise<ApiOutput<'board.get'>> {
       const b = await mirror.board(projectId);
-      return { board: b, local: await locals(projectId, b?.cards ?? []) };
+      return { board: b, local: await locals(projectId, b?.cards ?? []), syncedAt: b ? mirror.syncedAt(projectId) : null };
     },
     async card(projectId: string, cardId: string): Promise<ApiOutput<'board.card'>> {
       const found = (await mirror.board(projectId))?.cards.find((c) => c.card.id === cardId);

@@ -1,7 +1,7 @@
 // T-17-03: lệnh `board.*`, cài đặt trạm và event audit của bảng việc (F12 R26, F13 R1, F17 R2b, R10, R17, R21).
 import { describe, expect, it } from 'vitest';
 import {
-  AppSettingsSchema, BOARD_EVENT_PAYLOAD_SCHEMAS, BoardSettingsSchema, DEFAULT_BOARD_SETTINGS, DEFAULT_PROJECT_SETTINGS, DOMAIN_EVENT_TYPES,
+  AppSettingsSchema, BOARD_EVENT_PAYLOAD_SCHEMAS, BoardGetOutputSchema, BoardSettingsSchema, DEFAULT_BOARD_SETTINGS, DEFAULT_PROJECT_SETTINGS, DOMAIN_EVENT_TYPES,
   ENGINE_COMMANDS, ENGINE_QUERIES, ProjectUpdateInputSchema, SettingsPatchSchema, StationAddressSchema, TopicSchema, applyProjectSettingsPatch,
   domainEventPayloadSchema, topicEventSchema, type CommandName,
 } from '../../src/index.ts';
@@ -92,10 +92,20 @@ describe('lệnh thẻ', () => {
   });
 });
 
+it('R10, R24: engine chưa trả giờ cập nhật, cỡ hay workflow thì vẫn đọc được, thành `null`', () => {
+  const get = (o: object) => BoardGetOutputSchema.parse({ board: null, local: [], ...o }).syncedAt;
+  expect([get({}), get({ syncedAt: null }), get({ syncedAt: 1 })]).toEqual([null, null, 1]);
+  const item = { cardId: id(10), contentHash: HASH, agentRequest: 'x', workflow: null, fromBase: false, blocked: null };
+  const preview = (o: object) => ENGINE_QUERIES['board.acceptPreview'].output.parse({ items: [{ ...item, ...o }] }).items[0];
+  expect(preview({})).toEqual({ ...item, size: null, workflowId: null });
+  expect(preview({ size: 'S', workflowId: 'implement' })).toMatchObject({ size: 'S', workflowId: 'implement' });
+});
+
 it('topic board dùng schema riêng', () => {
   expect(TopicSchema.safeParse('board').success).toBe(true);
-  expect(topicEventSchema('board').safeParse({ type: 'changed', projectId: id(11) }).success).toBe(true);
-  expect(topicEventSchema(`session:${id(1)}`).safeParse({ type: 'changed', projectId: id(11) }).success).toBe(false);
+  const changed = (o: object) => topicEventSchema('board').parse({ type: 'changed', projectId: id(11), ...o });
+  expect([changed({}), changed({ cardId: id(1) })]).toMatchObject([{ cardId: null }, { cardId: id(1) }]);
+  expect(topicEventSchema(`session:${id(1)}`).safeParse({ type: 'changed', projectId: id(11), cardId: null }).success).toBe(false);
 });
 
 it('F13 R1: bốn event audit có trong danh sách đóng và không nhận nội dung thẻ, lý do tự gõ hay mã giữ', () => {

@@ -7,18 +7,20 @@ import type { Claim, Claims } from './claim.ts';
 import type { Links } from './links.ts';
 import type { Outbox } from './outbox.ts';
 import type { BoardDeps, BoardServices, NewSession } from './ports.ts';
+import type { Track } from './track.ts';
 
 interface Parts {
   links: Links;
   accept: Accept;
   outbox: Outbox;
   claims: Claims;
+  track: Track;
 }
 
 /** Chỉ mã lỗi: chữ này hiện cho cả nhóm, còn thông điệp lỗi có thể chứa đường dẫn hay chữ của repo. */
 const releaseReason = (err: unknown): string => `App không tạo được session (${err instanceof ApiFailure ? (err.error.reason ?? err.error.code) : 'internal'})`;
 
-export function createStart({ events }: BoardServices, deps: BoardDeps, { links, accept, outbox, claims }: Parts) {
+export function createStart({ events }: BoardServices, deps: BoardDeps, { links, accept, outbox, claims, track }: Parts) {
   /** Lần nhận còn đúng, và workflow vẫn chạy được trên máy này. */
   async function acceptedWork(projectId: string, b: BoardSnapshot, found: BoardCard): Promise<AcceptedWork> {
     const { card, claim } = found;
@@ -75,6 +77,8 @@ export function createStart({ events }: BoardServices, deps: BoardDeps, { links,
       claim.settle();
       emit({ type: 'board_card_claimed', actor: by, payload: { projectId, cardId, sessionId } });
     });
+    // Session có thể đã chạy vài bước trước khi biết nó thuộc thẻ nào.
+    track.follow(sessionId);
     return { sessionId };
   };
 }

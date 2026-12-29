@@ -36,7 +36,7 @@ function setup() {
         s.applied.set(id, say(command));
         if (s.lost) throw boardFail('conflict', 'station_offline');
       },
-      onChange: () => undefined, onExpired: (_p, cardId) => void s.expired.push(cardId), onBroken: (cardId, why) => void s.broken.push([cardId, why]),
+      onChange: () => undefined, lostBy: () => 'claim_expired', onExpired: (_p, cardId) => void s.expired.push(cardId), onBroken: (cardId, why) => void s.broken.push([cardId, why]),
     });
     open.push(o);
     return o;
