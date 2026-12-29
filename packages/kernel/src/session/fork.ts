@@ -58,14 +58,18 @@ export async function forkSession(services: KernelServices, rt: KernelRuntime, p
   const srcWorkflow = readSnapshot(services.db, src.snapshot).workflow.id;
   const workflowId = input.workflowId ?? srcWorkflow;
   const same = workflowId === srcWorkflow;
-  // Cùng workflow: giữ yêu cầu, tham số, tiêu đề; workflow khác: giữ yêu cầu, tham số / tiêu đề theo mặc định của nó.
-  const params = same ? (JSON.parse(src.paramsJson) as Record<string, unknown>) : {};
+  // Không đưa giá trị mới: cùng workflow giữ yêu cầu, tham số, tiêu đề; workflow khác giữ yêu cầu, tham số / tiêu đề theo mặc định của nó.
+  const params = input.params ?? (same ? (JSON.parse(src.paramsJson) as Record<string, unknown>) : {});
+  const request = input.request ?? src.request;
+  const title = input.title ?? (same ? src.title : undefined);
   return createSession(
     services, rt, publish,
     {
       workflowId, projectId: src.projectId, params,
-      ...(src.request !== null ? { request: src.request } : {}),
-      ...(same ? { title: src.title } : {}),
+      ...(request !== null ? { request } : {}),
+      ...(title !== undefined ? { title } : {}),
+      ...(input.budget ? { budget: input.budget } : {}),
+      ...(input.expectedWorkflow ? { expectedWorkflow: input.expectedWorkflow } : {}),
       // Branch base của nguồn: tên branch PR và bản nhóm (02 §3.9) theo đúng base của nguồn.
       base: { kind: pin.baseRef === pin.baseBranch ? 'local' : 'remote', branch: pin.baseBranch },
     } as ApiParsedInput<'session.create'>,

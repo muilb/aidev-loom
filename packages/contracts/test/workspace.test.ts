@@ -168,6 +168,19 @@ describe('`session.fork` (F10 R8, AC-10-08 một phần: contract)', () => {
     expect(s.safeParse({ sessionId: SID, workflowId: 'feature' }).success).toBe(true);
     expect(s.safeParse({ sessionId: SID, baseSha: SHA }).success).toBe(false);
   });
+
+  it('F17 R23 (T-17-35): nhận yêu cầu, tham số, tiêu đề, budget, bản workflow; vắng thì không tự thêm giá trị nào', () => {
+    const s = ENGINE_COMMANDS['session.fork'].input;
+    const full = {
+      sessionId: SID, request: 'Sửa theo review', params: { approvePlan: true }, title: 'Lần sửa 1', budget: { tokens: 500_000 },
+      expectedWorkflow: { source: 'project', hash: 'a'.repeat(64) },
+    };
+    expect(s.parse(full)).toEqual(full);
+    // Không có `params: {}` mặc định như `session.create`: engine phải phân biệt được "không đưa" với "đưa rỗng".
+    expect(s.parse({ sessionId: SID })).toEqual({ sessionId: SID });
+    expect(s.safeParse({ sessionId: SID, budget: {} }).success).toBe(false);
+    expect(s.safeParse({ sessionId: SID, title: ' ' }).success).toBe(false);
+  });
 });
 
 describe('port `GitWorkspacePort` (plan F10 §2)', () => {
