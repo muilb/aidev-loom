@@ -13,6 +13,7 @@ export interface Station {
   address: string;
   /** Dấu nhận dạng, liền một dải như dòng lệnh in ra. */
   fingerprint: string;
+  dir: string;
   /** `station invite <tên>`; trả mã mời. */
   invite(name: string): string;
   /** Các dòng của `station devices`. */
@@ -60,7 +61,7 @@ export async function startStation(name: string): Promise<Station> {
   };
   running.add(stop);
   return {
-    ...(await started(child)),
+    dir,     ...(await started(child)),
     devices: () => run('devices'),
     invite(member) {
       const code = field(run('invite', member), `Mã mời cho ${member}`);
