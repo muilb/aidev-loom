@@ -57,13 +57,13 @@ export function GuardForm({ guard, names, fields: draft, onFields, saving, onSav
       }}
     >
       <Field id={id} field="name" errors={errors} hint={t('security.guards.hint.name')}>
-        <input className="sh-input" {...aria('name')} value={draft.name} maxLength={64} spellCheck={false} onChange={(e) => set({ name: e.target.value })} />
+        <input {...aria('name')} value={draft.name} maxLength={64} spellCheck={false} onChange={(e) => set({ name: e.target.value })} />
       </Field>
       <Field id={id} field="tools" errors={errors} hint={t('security.guards.hint.tools')}>
-        <input {...aria('tools')} className="sh-input st-guard-wide" value={draft.tools} spellCheck={false} onChange={(e) => set({ tools: e.target.value })} />
+        <input {...aria('tools')} className="st-guard-wide" value={draft.tools} spellCheck={false} onChange={(e) => set({ tools: e.target.value })} />
       </Field>
       <Field id={id} field="run" errors={errors} hint={t('security.guards.hint.run')}>
-        <textarea {...aria('run')} className="sh-input st-guard-wide" rows={3} value={draft.run} spellCheck={false} onChange={(e) => set({ run: e.target.value })} />
+        <textarea {...aria('run')} className="st-guard-wide" rows={3} value={draft.run} spellCheck={false} onChange={(e) => set({ run: e.target.value })} />
         {argv.length > 0 && (
           <p className="st-hint">
             {t('security.guards.willRun')} <code>{visibleCommand(JSON.stringify(argv))}</code>
@@ -72,20 +72,20 @@ export function GuardForm({ guard, names, fields: draft, onFields, saving, onSav
       </Field>
       <div className="st-number">
         <label htmlFor={`${id}-mode`}>{t('security.guards.field.mode')}</label>
-        <select className="sh-input" id={`${id}-mode`} value={draft.mode} onChange={(e) => set({ mode: e.target.value === 'spawn' ? 'spawn' : 'persistent' })}>
+        <select id={`${id}-mode`} value={draft.mode} onChange={(e) => set({ mode: e.target.value === 'spawn' ? 'spawn' : 'persistent' })}>
           <option value="persistent">{t('security.guards.mode.persistent')}</option>
           <option value="spawn">{t('security.guards.mode.spawn')}</option>
         </select>
         {draft.mode === 'spawn' && <p className="st-warn">{t('security.guards.spawnWarn')}</p>}
       </div>
       <Field id={id} field="timeout" errors={errors} hint={t('security.guards.hint.timeout', { max: GUARD_TIMEOUT_MAX_SEC })}>
-        <input className="sh-input" {...aria('timeout')} type="number" min={1} max={GUARD_TIMEOUT_MAX_SEC} value={draft.timeout} onChange={(e) => set({ timeout: e.target.value })} />
+        <input {...aria('timeout')} type="number" min={1} max={GUARD_TIMEOUT_MAX_SEC} value={draft.timeout} onChange={(e) => set({ timeout: e.target.value })} />
       </Field>
       <div className="st-actions">
-        <button type="button" className="sh-btn" onClick={onCancel}>
+        <button type="button" onClick={onCancel}>
           {t('security.guards.cancel')}
         </button>
-        <button type="submit" className="sh-btn sh-btn-primary" disabled={saving}>
+        <button type="submit" className="st-primary" disabled={saving}>
           {t('security.guards.save')}
         </button>
       </div>

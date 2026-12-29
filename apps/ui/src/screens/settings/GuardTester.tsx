@@ -70,7 +70,7 @@ export function GuardTester({ projectId, guards }: { projectId: string | null; g
       <p className="st-hint">{t('security.guards.test.hint')}</p>
       <div className="st-number">
         <label htmlFor={`${id}-tool`}>{t('security.guards.test.tool')}</label>
-        <select className="sh-input" id={`${id}-tool`} value={tool} onChange={(e) => pickTool(e.target.value)}>
+        <select id={`${id}-tool`} value={tool} onChange={(e) => pickTool(e.target.value)}>
           {Object.keys(SAMPLE_INPUTS).map((x) => (
             <option key={x}>{x}</option>
           ))}
@@ -78,7 +78,7 @@ export function GuardTester({ projectId, guards }: { projectId: string | null; g
       </div>
       <div className="st-number">
         <label htmlFor={`${id}-input`}>{t('security.guards.test.input')}</label>
-        <textarea id={`${id}-input`} className="sh-input st-guard-wide" rows={4} value={text} spellCheck={false} aria-invalid={input === null} onChange={(e) => setText(e.target.value)} />
+        <textarea id={`${id}-input`} className="st-guard-wide" rows={4} value={text} spellCheck={false} aria-invalid={input === null} onChange={(e) => setText(e.target.value)} />
         {input === null && (
           <p className="st-error" role="alert">
             {t('security.guards.test.badInput')}
@@ -86,7 +86,7 @@ export function GuardTester({ projectId, guards }: { projectId: string | null; g
         )}
       </div>
       <div className="st-actions">
-        <button type="button" className="sh-btn" disabled={input === null || test.isPending} onClick={() => input && test.mutate({ tool, input })}>
+        <button type="button" disabled={input === null || test.isPending} onClick={() => input && test.mutate({ tool, input })}>
           {t(test.isPending ? 'security.guards.test.running' : 'security.guards.test.run')}
         </button>
       </div>
