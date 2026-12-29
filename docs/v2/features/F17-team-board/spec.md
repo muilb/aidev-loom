@@ -1,5 +1,5 @@
 # F17 — Bảng việc nhóm
-Trạng thái: approved (Owner chọn hướng 2026-12-27: nhóm tự chạy trạm tin, nhận việc một lần cho cả sprint, làm ở đầu Phase 3; duyệt bản này và giữ hai điểm R13, R23b ngày 2026-12-29 trong chat Claude Duet, PR #746; R10b, R32b, AC-17-24 … AC-17-35 thêm khi viết plan, chờ Owner duyệt khi merge PR; R32 năm ý về sao lưu và khôi phục, Owner chốt 2026-12-29; §5 cách hiện bảng, chi tiết thẻ và mục Trạm, AC-17-34 bốn giá trị, Owner chốt sáu điểm 2026-12-29 sau khi xem ảnh; R12, R14, R17, R24, đóng chi tiết thẻ bằng `Esc` (§5), `actor` của event audit (§6), AC-17-36 … AC-17-39, Owner duyệt khi merge PR #814; R20 lý do không gửi được, R24 chọn 8 bảng nghe trực tiếp, R23b và AC-17-23 không còn commit của lần trước, §5 nhớ project đang chọn, chờ Owner duyệt khi merge PR)   Phase: 3   Owner: Lê Bá Mùi   Liên quan: ADR-019, INV-10, INV-12, INV-21, INV-22, INV-23, INV-24, NFR-07, NFR-09, NFR-10, F02, F03, F09, F10, F12, F13, F16
+Trạng thái: approved (Owner chọn hướng 2026-12-27: nhóm tự chạy trạm tin, nhận việc một lần cho cả sprint, làm ở đầu Phase 3; duyệt bản này và giữ hai điểm R13, R23b ngày 2026-12-29 trong chat Claude Duet, PR #746; R10b, R32b, AC-17-24 … AC-17-35 thêm khi viết plan, chờ Owner duyệt khi merge PR; R32 năm ý về sao lưu và khôi phục, Owner chốt 2026-12-29; §5 cách hiện bảng, chi tiết thẻ và mục Trạm, AC-17-34 bốn giá trị, Owner chốt sáu điểm 2026-12-29 sau khi xem ảnh; R12, R14, R17, R24, đóng chi tiết thẻ bằng `Esc` (§5), `actor` của event audit (§6), AC-17-36 … AC-17-39, Owner duyệt khi merge PR #814; R20 lý do không gửi được, R24 chọn 8 bảng nghe trực tiếp, R23b và AC-17-23 không còn commit của lần trước, §5 nhớ project đang chọn, Owner duyệt khi merge PR #817; R11 thẻ bị trả lại phải nhận lại, AC-17-40, Owner chốt 2026-12-29; R14 không tải được bảng, chờ Owner duyệt khi merge PR)   Phase: 3   Owner: Lê Bá Mùi   Liên quan: ADR-019, INV-10, INV-12, INV-21, INV-22, INV-23, INV-24, NFR-07, NFR-09, NFR-10, F02, F03, F09, F10, F12, F13, F16
 
 ## 1. Mục tiêu
 Nhóm 2 tới 5 người làm chung một sprint trên một bảng việc. Mỗi người nhận việc một lần, máy của họ tự chạy lần lượt và dừng chờ duyệt trước khi tạo PR.
@@ -52,6 +52,8 @@ Từ dùng trong spec này:
 - R10. "Nhận các việc của tôi" hiện từng thẻ: yêu cầu, điều kiện xong, workflow, cỡ. Bỏ chọn được từng thẻ. App lưu mã băm của đúng nội dung và bản workflow đã hiện.
 - R10b. Màn nhận hiện **trọn vẹn** yêu cầu và điều kiện xong, đúng chữ sẽ đưa cho agent: chữ thuần, không cắt bớt, không thu gọn. Ký tự không nhìn thấy (ví dụ ký tự đổi hướng chữ, khoảng trắng không bề rộng) hiện thành dấu có mã; thẻ có ký tự như vậy mang dòng cảnh báo, mặc định không được chọn, và người phụ trách chọn riêng thẻ đó mới nhận được.
 - R11. Yêu cầu, điều kiện xong, workflow hoặc cỡ bị đổi sau khi nhận → lần nhận mất hiệu lực, thẻ hiện "Cần nhận lại". File workflow trong repo đổi cũng vậy. Đổi thứ tự hay bình luận thì không.
+  - Có người bấm "Trả lại" → lần nhận của thẻ đó cũng mất hiệu lực, dù là người phụ trách trả lại thẻ của mình hay thành viên khác trả lại thẻ của máy mất liên lạc (R26). Máy chỉ chạy tiếp thẻ đó khi người phụ trách bấm nhận lại.
+  - App tự trả thẻ vì không tạo được session (R15) thì lần nhận vẫn còn.
 - R12. Mức nhận việc lưu trên máy của từng người; trạm và người khác không đổi được.
   - **Mức 1** (mặc định): app tự lấy thẻ trên cùng trong các thẻ người này đã nhận. Ngoại lệ duy nhất: thẻ bị trạm từ chối (R14).
   - **Mức 0**: chỉ chạy khi bấm "Bắt đầu".
@@ -63,7 +65,7 @@ Từ dùng trong spec này:
   - dưới 3 session từ thẻ đang chờ người duyệt;
   - chưa có 2 việc lỗi liên tiếp. Đếm lại từ 0 khi một việc tới được bước duyệt thay đổi, hoặc khi người dùng bấm "Nhận tiếp";
   - chưa chạm trần token trong ngày của các session từ thẻ (mặc định 10 000 000, tính theo 02 §14.2, theo ngày của máy).
-- R14. Không lấy được việc → bảng ghi rõ lý do, ví dụ "Chờ: 3 việc đang đợi duyệt". Trạm khác phiên bản thì ghi đúng như vậy, không ghi là mất kết nối.
+- R14. Không lấy được việc → bảng ghi rõ lý do, ví dụ "Chờ: 3 việc đang đợi duyệt". Trạm khác phiên bản, hay đang nối mà không tải được bảng nào, thì ghi đúng như vậy, không ghi là mất kết nối.
   - Trạm từ chối khi máy tự bắt đầu một thẻ → thử lại, mỗi lần cách 30 giây. Bị từ chối ba lần liên tiếp thì thẻ hiện lý do, máy bỏ qua thẻ đó và xét thẻ kế tiếp. Thẻ được xét lại khi có người đổi thẻ hoặc người dùng bấm "Nhận tiếp".
 - R15. Trước khi tạo session, app xin trạm giữ thẻ. Trạm chỉ cho một máy giữ và cấp một mã giữ (INV-24). Tạo session lỗi → app trả thẻ lại kèm lý do.
 - R16. Yêu cầu đưa cho agent gồm yêu cầu và điều kiện xong trên thẻ, theo mẫu cố định. Bình luận không tự đi vào. Session vẫn qua cổng tạo session, hàng đợi, ngân sách và bước duyệt như session thường (F02, 02 §14).
@@ -77,7 +79,7 @@ Từ dùng trong spec này:
 - R21. Chỉ thành viên khác người phụ trách mới bấm được "Xác nhận xong" hoặc "Cần sửa". Trạm kiểm, không chỉ ẩn nút. Đây là trạng thái của thẻ, không thay bước `approval` của session (F09) hay review PR trên GitHub.
 - R22. "Cần sửa" bắt buộc ghi lý do. Lý do được thêm vào yêu cầu, thẻ về "Sẵn sàng" và phải nhận lại (R11).
 - R23. **Lần sửa là session mới và PR mới**, không đẩy tiếp vào PR cũ: session tách ra từ commit cuối của session trước (F10 R8), yêu cầu gồm cả lý do cần sửa. PR mới tạo xong → thẻ ghi PR cũ đã được thay. App không tự đóng PR cũ.
-- R23b. Máy sẽ chạy lần sửa không có session trước (ví dụ đã đổi người phụ trách) → không tách được. Màn nhận ghi rõ "Máy này không có lần làm trước: sẽ làm lại từ branch base". Máy có lần làm trước nhưng commit cuối của lần đó không còn trong repo, hoặc lần đó không chạy trong worktree → cũng làm lại từ base, và màn nhận ghi đúng lý do này. Worktree bị xoá mà commit còn thì vẫn tách như thường. Cả hai trường hợp: người phụ trách đồng ý thì session bắt đầu từ base như thẻ mới, yêu cầu có thêm link PR cũ. App không tự chuyển sang cách này khi chưa hỏi.
+- R23b. Máy sẽ chạy lần sửa không có session trước (ví dụ đã đổi người phụ trách) → không tách được. Màn nhận ghi rõ "Máy này không có lần làm trước: sẽ làm lại từ branch base". Máy có lần làm trước nhưng commit cuối của lần đó không còn trong repo, hoặc lần đó không chạy trong worktree → cũng làm lại từ base, và màn nhận ghi đúng lý do này. Worktree bị xoá mà commit còn thì vẫn tách như thường. Khi phải làm lại từ base: người phụ trách đồng ý thì session bắt đầu từ base như thẻ mới, yêu cầu có thêm link PR cũ. App không tự chuyển sang cách này khi chưa hỏi.
 
 ### 4.5 Mất mạng và xung đột
 - R24. Mất kết nối tới trạm → bảng chỉ xem, ghi giờ cập nhật cuối. Không lấy việc mới. Session đang chạy và session không từ thẻ không bị ảnh hưởng.
@@ -185,6 +187,7 @@ AC-17-01 thử trên hai máy thật. Các tiêu chí còn lại chạy tự đ�
 - AC-17-37 (R12, R14): Ở mức 1, trạm từ chối thẻ trên cùng ba lần liên tiếp → thẻ đó hiện lý do, máy chạy thẻ kế tiếp; đổi thẻ hoặc bấm "Nhận tiếp" → thẻ được xét lại. Từ chối một hoặc hai lần rồi được → thẻ đó vẫn chạy trước.
 - AC-17-38 (R17): Bấm "Dừng hết" khi có một session đang chạy, một đang chờ duyệt, một đang chờ người dùng nhập và một đang chờ session con → câu hỏi xác nhận nói ba session được giữ; xác nhận → chỉ session đang chạy bị huỷ.
 - AC-17-39 (R24): Máy ghép 9 project → bảng nào cũng cập nhật; bảng của project không được nghe trực tiếp hiện bản không cũ quá 60 giây khi đang mở, và máy không tự lấy việc theo bản cũ hơn thế.
+- AC-17-40 (R11, R26): Ở mức 1 và không tạm dừng, bấm "Trả lại" thẻ máy này đang giữ → thẻ về "Sẵn sàng", máy không tự chạy lại thẻ đó, thẻ hiện lại nút nhận; bấm nhận → thẻ lại được chạy. Thành viên khác trả lại thẻ của máy mất liên lạc, rồi máy đó nối lại → cũng vậy.
 
 ## 8. Câu hỏi mở
 - (Owner chốt 2026-12-29) **Giới hạn:** dùng các con số ở trên, chỉnh lại sau sprint thử đầu tiên.
