@@ -13,10 +13,10 @@ describe('CardSchema, SprintSchema', () => {
     expect(CardSchema.safeParse(card({ criteria: ['a\nb'] })).success).toBe(false);
   });
 
-  it('link PR chỉ nhận http(s), không kèm tên hay mật khẩu', () => {
+  it('link PR chỉ nhận https, không kèm tên hay mật khẩu', () => {
     const valid = (urls: string[]) => urls.filter((u) => PrUrlSchema.safeParse(u).success);
-    expect(valid([PR, 'http://git.local:3000/a/b/pulls/1'])).toHaveLength(2);
-    expect(valid(['javascript:alert(1)', 'file:///c:/x', 'https://an:matkhau@github.com/a/b/pull/1', 'github.com/a/b'])).toEqual([]);
+    expect(valid([PR, 'https://git.local:3000/a/b/pulls/1'])).toHaveLength(2);
+    expect(valid(['http://git.local:3000/a/b/pulls/1', 'javascript:alert(1)', 'file:///c:/x', 'https://an:matkhau@github.com/a/b/pull/1', 'github.com/a/b'])).toEqual([]);
   });
 
   it('sprint: ngày kết thúc không trước ngày bắt đầu', () => {

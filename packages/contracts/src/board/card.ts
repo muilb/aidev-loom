@@ -31,8 +31,8 @@ export const DEFAULT_CARD_WORKFLOW = 'implement';
 /** Lý do bắt buộc: không chỉ có khoảng trắng. */
 export const CardReasonSchema = z.string().max(CARD_LIMITS.reason).refine((s) => s.trim() !== '', { message: 'blank' });
 
-/** Link PR: chỉ http(s) vì màn hình mở link này, và không kèm tên hay mật khẩu trong địa chỉ. */
-export const PrUrlSchema = z.url().max(2000).regex(/^https?:\/\/[^\s/?#@]+(?:[/?#]|$)/i, 'credentials');
+/** Link PR: chỉ https như link PR của session, vì màn hình mở link này; không kèm tên hay mật khẩu trong địa chỉ. */
+export const PrUrlSchema = z.url().max(2000).regex(/^https:\/\/[^\s/?#@]+(?:[/?#]|$)/i, 'credentials');
 
 /** Một lần "Cần sửa" (R22, R23): lý do, và PR đã được review ở lần đó. */
 export const CardReworkSchema = z.strictObject({ reason: CardReasonSchema, prUrl: PrUrlSchema });
