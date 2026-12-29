@@ -1,0 +1,338 @@
+/* Màn Bảng việc (F17 §5). Bảng dùng hết bề rộng nên không đặt trần như màn khác. */
+.bd,
+.bd-sidebar {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+/* Có bảng thì màn cao đúng khung: đầu trang đứng yên, chỉ các cột cuộn. */
+.bd:has(> .bd-body) {
+  height: 100%;
+}
+
+/* Nhận focus bằng lệnh để trình đọc màn hình và phím Tab đi tiếp từ đây, không phải điều khiển: không vẽ viền quanh cả vùng. */
+.bd-columns:focus,
+.bd-panel:focus,
+.bd-accepts > h2:focus {
+  outline: none;
+}
+
+.bd-sidebar {
+  padding: var(--space-2);
+}
+
+.bd-guide {
+  max-width: var(--w-prose);
+}
+
+/* Cửa sổ quá thấp thì bảng giữ chiều cao tối thiểu và cả màn cuộn. */
+.bd-body {
+  position: relative;
+  flex: 1;
+  min-height: 320px;
+  --bd-panel: 380px;
+}
+
+/* Hai bản cạnh nhau (AC-17-29): khung thẻ rộng ra. */
+.bd-body:has(.bd-clash) {
+  --bd-panel: 640px;
+}
+
+.bd-main {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  height: 100%;
+}
+
+/* Vùng cuộn ngang cao tới đáy nên thanh kéo nằm sát đáy. */
+.bd-columns {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  overflow: auto hidden;
+}
+
+/* Khung hẹp thì cuộn ngang, cột không hẹp hơn 160 px. */
+.bd-grid {
+  display: grid;
+  flex: 1 0 100%;
+  grid-template-columns: repeat(5, minmax(160px, 1fr));
+  grid-template-rows: minmax(0, 1fr);
+  gap: var(--space-3);
+  min-width: calc(5 * 160px + 4 * var(--space-3));
+}
+
+/* Khung thẻ nằm đè lên bảng: cột giữ nguyên bề rộng, chỗ trống cuối bảng để cuộn các cột bị che ra ngoài. Tab tới thẻ bị che thì
+   trình duyệt cuộn theo `scroll-padding`. */
+.bd-body-open .bd-columns {
+  scroll-padding-inline-end: var(--bd-panel);
+}
+
+.bd-body-open .bd-columns::after {
+  flex: 0 0 var(--bd-panel);
+  content: '';
+}
+
+.bd-column {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+  padding: var(--space-2);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+
+.bd-column :is(h2, p) {
+  margin: 0;
+  font-size: inherit;
+}
+
+.bd-column ul {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.bd-card {
+  flex-shrink: 0;
+  padding: var(--space-2);
+  background: var(--bg);
+  overflow-wrap: anywhere;
+}
+
+.bd-card[draggable='true'] {
+  cursor: grab;
+}
+
+.bd-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.bd-more {
+  padding: 0 var(--space-1);
+}
+
+.bd-menu {
+  max-width: 320px;
+  padding: var(--space-1);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface-raised);
+}
+
+.bd-menu > * {
+  padding: var(--space-1) var(--space-2);
+  border-radius: var(--radius);
+  outline: none;
+}
+
+.bd-menu > [data-highlighted] {
+  background: var(--surface);
+}
+
+.bd-menu > [data-disabled] {
+  color: var(--fg-muted);
+}
+
+/* Vùng báo luôn có mặt cho trình đọc màn hình, lúc trống không chiếm chỗ. */
+.bd-notice {
+  margin: 0;
+}
+
+.bd-card-title {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+/* Cao bằng vùng bảng và tự cuộn bên trong. */
+.bd-panel {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-end: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: start;
+  gap: var(--space-3);
+  width: min(var(--bd-panel), 100%);
+  overflow-y: auto;
+  overflow-wrap: anywhere;
+  background: var(--bg);
+  box-shadow: -4px 0 16px rgb(0 0 0 / 25%);
+}
+
+.bd-panel > * {
+  flex-shrink: 0;
+  width: 100%;
+}
+
+.bd-panel > .sh-badge {
+  width: auto;
+}
+
+.bd-panel :is(h2, h3, p, ul, ol, dl, dd) {
+  margin: 0;
+}
+
+.bd-panel :is(h2, h3) {
+  font-size: inherit;
+}
+
+.bd-panel :is(ul, ol) {
+  padding-inline-start: var(--space-4);
+}
+
+/* Lý do dài thì cắt ở hai dòng; đọc trọn trong chi tiết thẻ. */
+.bd-clamp {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.bd-text {
+  white-space: pre-wrap;
+}
+
+.bd-facts > div {
+  display: grid;
+  grid-template-columns: 110px minmax(0, 1fr);
+  gap: var(--space-2);
+}
+
+.bd-facts dt {
+  color: var(--fg-muted);
+}
+
+.bd-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.bd-form textarea {
+  resize: vertical;
+}
+
+.bd-clash {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
+  gap: var(--space-3);
+  padding: var(--space-2);
+  border: 1px solid var(--warning);
+  border-radius: var(--radius);
+}
+
+/* Đóng sprint: mỗi thẻ một dòng, chỗ đi nằm bên phải; khung hẹp thì xuống dòng. */
+.bd-places {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  overflow-wrap: anywhere;
+}
+
+.bd-places li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-1) var(--space-3);
+}
+
+.bd-places .sh-input {
+  width: auto;
+}
+
+.bd-wait {
+  margin: 0;
+  color: var(--fg-muted);
+}
+
+.bd-band {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--warning);
+  border-radius: var(--radius);
+}
+
+.bd-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.bd-panel .bd-log {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: 0;
+  list-style: none;
+}
+
+.bd-actions:empty,
+.bd-form:has(> .bd-actions:only-child:empty) {
+  display: none;
+}
+
+.bd-criteria {
+  margin: 0;
+  padding-inline-start: var(--space-4);
+  overflow-wrap: anywhere;
+}
+
+.bd-accepts {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  max-width: var(--w-prose);
+}
+
+.bd-accepts :is(h2, ul) {
+  margin: 0;
+  font-size: inherit;
+}
+
+.bd-accepts > .bd-form > .bd-log {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: 0;
+  list-style: none;
+}
+
+.bd-accept {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  overflow-wrap: anywhere;
+}
+
+/* Luôn thấy nút khi đọc danh sách dài. */
+.bd-accept-bar {
+  position: sticky;
+  bottom: 0;
+  align-items: center;
+  padding: var(--space-2) 0;
+  background: var(--bg);
+}

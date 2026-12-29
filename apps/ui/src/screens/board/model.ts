@@ -1,0 +1,66 @@
+// Xếp và lọc thẻ của màn Bảng việc (F17 §5), hàm thuần. Thẻ được chuyển đi đâu thì hỏi `checkMove` của contracts, không tự tính luật.
+import { CARD_COLUMNS, checkMove, type BoardCard, type Card, type MoveResult, type Sprint } from '@aidev/contracts';
+
+export interface BoardFilter {
+  /** `null` = mọi sprint. */
+  sprintId: string | null;
+  mine: boolean;
+}
+
+/** Sprint đang mở trước, rồi mới nhất trước. */
+export function sortSprints(sprints: readonly Sprint[]): Sprint[] {
+  const rank = (s: Sprint) => (s.state === 'open' ? 0 : 1);
+  return [...sprints].sort((a, b) => rank(a) - rank(b) || b.startsOn.localeCompare(a.startsOn));
+}
+
+/** Thẻ Backlog chưa thuộc sprint nào nên luôn hiện, để còn kéo vào sprint (R5). `me: null` = chưa rõ mình là ai → không thẻ nào là của mình. */
+export function visibleCards(cards: readonly BoardCard[], filter: BoardFilter, me: string | null): BoardCard[] {
+  return cards.filter(({ card }) => {
+    if (filter.mine && (me === null || card.assigneeId !== me)) return false;
+    return filter.sprintId === null || card.state === 'backlog' || card.sprintId === filter.sprintId;
+  });
+}
+
+export type Column = (typeof CARD_COLUMNS)[number];
+export type Columns = Record<Column, BoardCard[]>;
+
+/** Chia thẻ theo cột, đúng thứ tự trong cột. Thẻ đã huỷ không có cột. */
+export function toColumns(cards: readonly BoardCard[]): Columns {
+  const out: Columns = { backlog: [], ready: [], doing: [], review: [], done: [] };
+  for (const c of cards) if (c.card.state !== 'cancelled') out[c.card.state].push(c);
+  for (const c of CARD_COLUMNS) out[c].sort((a, b) => a.card.position - b.card.position || a.card.number - b.card.number);
+  return out;
+}
+
+/** Hai đích không cần nhập gì thêm. Bắt đầu, trả lại, review có nút riêng trên thẻ (T-17-23). */
+export type MoveTarget = 'ready' | 'cancelled';
+
+export function moveTargets(card: Card, hasOpenSprint: boolean): { to: MoveTarget; result: MoveResult }[] {
+  // Hai đích này thành viên nào cũng làm được, nên không cần biết mình là ai. Hỏi xác nhận huỷ là việc của hộp thoại.
+  const check = (to: MoveTarget) => ({ to, result: checkMove(card, to, '', { hasOpenSprint, confirmed: true }) });
+  const direct = card.state === 'backlog' ? [check('ready')] : [];
+  return [...direct, check('cancelled')].filter(({ result }) => result.ok || result.refusal === 'not_ready');
+}
+
+/**
+ * `afterId` để thẻ đứng ngay trước `targetId` (`null` = cuối cột), tính trên cả cột nên thẻ đang bị lọc ẩn vẫn giữ chỗ. `undefined` = thẻ
+ * đích vừa rời cột: không còn chỗ để tính, thẻ đang kéo ở yên. */
+export function afterIdBefore(column: readonly BoardCard[], cardId: string, targetId: string | null): string | null | undefined {
+  const ids = column.map((c) => c.card.id).filter((id) => id !== cardId);
+  const at = targetId === null ? ids.length : ids.indexOf(targetId);
+  return at < 0 ? undefined : (ids[at - 1] ?? null);
+}
+
+/** Chuyển lên / xuống một chỗ trong phần đang thấy; `undefined` = đã ở đầu hoặc cuối. */
+export function stepAfterId(column: readonly BoardCard[], shown: readonly BoardCard[], cardId: string, step: 'up' | 'down'): string | null | undefined {
+  const at = shown.findIndex((c) => c.card.id === cardId);
+  const next = shown[step === 'up' ? at - 1 : at + 1];
+  if (at < 0 || !next) return undefined;
+  return step === 'up' ? afterIdBefore(column, cardId, next.card.id) : next.card.id;
+}
+
+/** Người sẽ review thẻ (R21: ai cũng được, trừ người phụ trách). Còn đúng một người thì nêu tên, nhiều người thì chưa biết là ai. */
+export function soleReviewer(card: Card, members: readonly { id: string; name: string }[]): string | null {
+  const others = members.filter((m) => m.id !== card.assigneeId);
+  return card.state === 'review' && others.length === 1 ? (others[0]?.name ?? null) : null;
+}

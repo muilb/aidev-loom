@@ -5,7 +5,7 @@ import { previewOnFail, type WorkflowStep, type WorkflowTrustCommand, type Workf
 import { useTranslation } from 'react-i18next';
 import { NoticeLine } from '../../../dialogs/new-session/PreviewPanel.tsx';
 import { OnFail } from '../StepsPreview.tsx';
-import { Body, HiddenText } from './HiddenText.tsx';
+import { Body, HiddenText } from '../../../components/HiddenText.tsx';
 import { Rest, WorkflowSettings } from './WorkflowSettings.tsx';
 
 type Reviewed = WorkflowTrustInfo['file'];
