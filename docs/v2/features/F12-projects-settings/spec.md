@@ -1,5 +1,5 @@
 # F12 — Màn Projects và màn Settings
-Trạng thái: approved (Owner duyệt 2026-12-09; §7 chia AC theo phase, §6 thêm `settings.get`, `agent.testModel` theo kế hoạch Phase 1, Owner duyệt cùng ngày; R9 thêm trần cây khi duyệt F11, Owner duyệt cùng ngày; R3b sửa theo F15 mới (ADR-011) khi duyệt F15, Owner duyệt cùng ngày; thêm R12b, AC-12-35, AC-12-36 (khoá audit), Owner duyệt 2026-12-10; R2, R2b, R22, §6 trạng thái tin cậy và `project.trustInfo`, R5 `loginHintKey`, R6 mặc định theo vai trò, R12 `diagnostics.export`, §5 cách lưu, AC-12-37…41, Owner duyệt cùng ngày; R12b lý do bắt buộc khi tạo khoá mới, AC-12-42, Owner duyệt cùng ngày; R2, R6, §6 đặt tên trường theo contracts, Owner duyệt cùng ngày; §7 chia lại AC Phase 2–3 thành Phase 2 / Phase 3 theo kế hoạch Phase 2 Q5, chờ Owner duyệt trong PR #147; R9 ghi quy tắc khi sửa budget (trần token nâng được tới trần cứng 10 000 000, trần phút cứng 240, trần lượt chưa quyết, trần cây ≥ trần session; Owner chốt 2026-12-16), R18 khoảng 1–1000 của trần lần gọi Jev, theo T-12-46, Owner duyệt khi merge PR; §6 `project.remoteBranches` / `project.deleteRemoteBranches` thêm `olderThanDays?`, `expectedShas?` (F10 R9, T-10-13), chờ Owner duyệt khi merge PR; R18 bỏ danh sách model từ `GET /v1/models`, nhập tay bản ghim theo F14 R3, Owner chốt 2026-12-21; R2, R2b, §6 thêm R2d tin cậy workflow theo nội dung (F05 plan §11), Owner chốt hướng 2026-12-22, duyệt khi merge PR của T-05-09; R2d thêm file lệnh của repo mà prompt gọi (F05 plan §11.9), Owner chốt 2026-12-23; R7 thêm nhãn cảnh báo provider không bị giới hạn đọc (AC-06-18, T-06-50), Owner chốt 2026-12-23, duyệt khi merge PR; R5, R6, AC-12-40 trạng thái Codex bị chặn và "Điền lại mặc định", thêm R25, AC-12-43–45, Owner chốt 2026-12-28 (issue #447), chờ Owner duyệt câu chữ khi merge PR; R3b, §6 ghi đè memory lưu ở `settings.memory` của project và query `memory.config` (T-12-33), Owner đồng ý mở PR contracts 2026-12-24, duyệt khi merge PR; R3d dung lượng worktree và cache qua query `project.diskUsage` (T-12-32), duyệt khi merge PR #639; R23, §5 danh mục tab dọc, §5 phần thu gọn của Settings, Owner chốt 2026-12-28 (issue #447, #690), chờ Owner duyệt câu chữ khi merge PR)   Phase: 1, 2, 3 (xem đầu §4)   Liên quan: 02 §3.9, §7.2, §12, §14, F06, F13, F16
+Trạng thái: approved (Owner duyệt 2026-12-09; §7 chia AC theo phase, §6 thêm `settings.get`, `agent.testModel` theo kế hoạch Phase 1, Owner duyệt cùng ngày; R9 thêm trần cây khi duyệt F11, Owner duyệt cùng ngày; R3b sửa theo F15 mới (ADR-011) khi duyệt F15, Owner duyệt cùng ngày; thêm R12b, AC-12-35, AC-12-36 (khoá audit), Owner duyệt 2026-12-10; R2, R2b, R22, §6 trạng thái tin cậy và `project.trustInfo`, R5 `loginHintKey`, R6 mặc định theo vai trò, R12 `diagnostics.export`, §5 cách lưu, AC-12-37…41, Owner duyệt cùng ngày; R12b lý do bắt buộc khi tạo khoá mới, AC-12-42, Owner duyệt cùng ngày; R2, R6, §6 đặt tên trường theo contracts, Owner duyệt cùng ngày; §7 chia lại AC Phase 2–3 thành Phase 2 / Phase 3 theo kế hoạch Phase 2 Q5, chờ Owner duyệt trong PR #147; R9 ghi quy tắc khi sửa budget (trần token nâng được tới trần cứng 10 000 000, trần phút cứng 240, trần lượt chưa quyết, trần cây ≥ trần session; Owner chốt 2026-12-16), R18 khoảng 1–1000 của trần lần gọi Jev, theo T-12-46, Owner duyệt khi merge PR; §6 `project.remoteBranches` / `project.deleteRemoteBranches` thêm `olderThanDays?`, `expectedShas?` (F10 R9, T-10-13), chờ Owner duyệt khi merge PR; R18 bỏ danh sách model từ `GET /v1/models`, nhập tay bản ghim theo F14 R3, Owner chốt 2026-12-21; R2, R2b, §6 thêm R2d tin cậy workflow theo nội dung (F05 plan §11), Owner chốt hướng 2026-12-22, duyệt khi merge PR của T-05-09; R2d thêm file lệnh của repo mà prompt gọi (F05 plan §11.9), Owner chốt 2026-12-23; R7 thêm nhãn cảnh báo provider không bị giới hạn đọc (AC-06-18, T-06-50), Owner chốt 2026-12-23, duyệt khi merge PR; R5, R6, AC-12-40 trạng thái Codex bị chặn và "Điền lại mặc định", thêm R25, AC-12-43–45, Owner chốt 2026-12-28 (issue #447), chờ Owner duyệt câu chữ khi merge PR; R3b, §6 ghi đè memory lưu ở `settings.memory` của project và query `memory.config` (T-12-33), Owner đồng ý mở PR contracts 2026-12-24, duyệt khi merge PR; R3d dung lượng worktree và cache qua query `project.diskUsage` (T-12-32), duyệt khi merge PR #639; R23, §5 danh mục tab dọc, §5 phần thu gọn của Settings, Owner chốt 2026-12-28 (issue #447, #690), chờ Owner duyệt câu chữ khi merge PR; §2, R23, thêm R26 (Settings › Trạm), §5 theo ADR-019 và F17 (bảng việc nhóm), Owner chọn hướng 2026-12-27, chờ Owner duyệt câu chữ khi merge PR)   Phase: 1, 2, 3 (xem đầu §4)   Liên quan: 02 §3.9, §7.2, §12, §14, F06, F13, F16
 
 ## 1. Mục tiêu
 Hai màn tách bạch (F16):
@@ -9,7 +9,7 @@ Hai màn tách bạch (F16):
 Quy tắc: giá trị theo project chỉ sửa ở màn Projects; Settings chỉ sửa giá trị mặc định cấp app và hiện chú thích "project X đang ghi đè" khi có.
 
 ## 2. Phạm vi
-- Trong: màn **Projects** (danh sách + chi tiết theo tab, §4.1); màn **Settings** › Chung, › Agent, › Jev, › Giới hạn, › Bảo mật (§4.2–4.5).
+- Trong: màn **Projects** (danh sách + chi tiết theo tab, §4.1); màn **Settings** › Chung, › Agent, › Jev, › Giới hạn, › Bảo mật, › Trạm (§4.2–4.6).
 - Ngoài: quản lý API key trong app (chỉ đọc từ env / phiên đăng nhập CLI), đồng bộ cài đặt giữa máy.
 
 ## 3. User story
@@ -20,7 +20,7 @@ Quy tắc: giá trị theo project chỉ sửa ở màn Projects; Settings chỉ
 **Theo phase:**
 - Phase 1: R1 (kiểm gốc repo; cảnh báo danh tính, remote), R2 (gồm trạng thái tin cậy, `project.trustInfo` không có `diff`), R3 (tên, branch base), R4, R5 (chỉ Claude), R6, R7, R10, R12, R12b, R13, R14, R22 (badge "thiếu danh tính", "chưa tin cậy"), R23 (tab Tổng quan, tab Agent), R24.
 - Phase 2: R2b, R2c, R2d, R3b–R3d, R6b, R6c, R8, R9, R11, R14b, R15–R21 và các tab còn lại của R23.
-- Phase 3: R25; dòng lý do và màu của Codex bị chặn (R5, R6; AC-12-44).
+- Phase 3: R25; R26 và dòng ghép trạm ở tab Tổng quan (F17); dòng lý do và màu của Codex bị chặn (R5, R6; AC-12-44).
 
 Số rule giữ nguyên (không đánh lại) vì F01, F10, F16 tham chiếu tới.
 
@@ -57,7 +57,7 @@ Số rule giữ nguyên (không đánh lại) vì F01, F10, F16 tham chiếu t�
 
   | Tab | Nội dung |
   |---|---|
-  | Tổng quan | Đường dẫn, remote, branch base mặc định, lần fetch cuối + nút Fetch lại, danh tính git + namespace `<user>` (R3c), trạng thái tin cậy + nút Tin cậy lại (R2, R2b), `requires`, biến env cho phép (R3) |
+  | Tổng quan | Đường dẫn, remote, branch base mặc định, lần fetch cuối + nút Fetch lại, danh tính git + namespace `<user>` (R3c), trạng thái tin cậy + nút Tin cậy lại (R2, R2b), `requires`, biến env cho phép (R3), project tương ứng trên trạm tin (F17 R3, chỉ hiện khi đã nối trạm) |
   | Checks | Danh sách check ở commit cấu hình, `shared_cache`, Self-test (F08 R7) |
   | Workflows | Workflow của project (chỉ đọc, F05) |
   | Memory | Bật/tắt, mức, chiến lược, nguồn wiki, holdout, chi phí (R3b), mở màn Memory |
@@ -133,6 +133,9 @@ Số rule giữ nguyên (không đánh lại) vì F01, F10, F16 tham chiếu t�
 - R14. Ngôn ngữ giao diện không đổi ngôn ngữ agent trả lời; prompt của workflow tự quyết định (có thể dùng `{{app.locale}}` trong template nếu muốn agent trả lời theo ngôn ngữ giao diện).
 - R14b. **Dọn dữ liệu**: dung lượng theo loại (transcript, file phiên SDK, worktree, cache check); số ngày nén / xoá (F13 R9); nút "Dọn ngay" có xem trước.
 
+### 4.6 Settings › Trạm (bảng việc nhóm, F17)
+- R26. Nối và ngắt trạm: địa chỉ, mã mời, dấu nhận dạng chứng chỉ (F17 R1, R2, R2b), trạng thái nối và phiên bản. Khi đã nối: mức nhận việc 0 / 1, giờ chạy, số việc cùng lúc, trần token trong ngày (F17 R12, R13). Đều là giá trị của máy này; trạm và người khác không đổi được. Khoá của máy không bao giờ hiện. Ghép project với trạm làm ở màn Projects › Tổng quan (R23), vì là giá trị theo project.
+
 ## 5. Giao diện
 Màn **Projects**:
 ```
@@ -147,7 +150,7 @@ Màn **Projects**:
 │                    │ Repo lớn       │                                                        │
 └────────────────────┴────────────────┴────────────────────────────────────────────────────────┘
 ```
-Màn **Settings**: danh mục trái (Chung · Agent · Jev · Giới hạn · Bảo mật), nội dung phải.
+Màn **Settings**: danh mục trái (Chung · Agent · Jev · Giới hạn · Bảo mật · Trạm), nội dung phải.
 
 Settings: phần giải thích dài và danh sách chỉ xem mặc định thu gọn, luôn hiện tiêu đề và một dòng tóm tắt: Bảo mật (mức cô lập, danh sách nhạy cảm, đường dẫn bảo vệ, Thử guard), Jev (Thử câu hỏi, Điểm built-in, các ô ít dùng) (R10, R11, R15, R17, R18). Cảnh báo dừng tiến trình bằng cách dự phòng (R10) luôn hiện, không thu gọn.
 

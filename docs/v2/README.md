@@ -1,6 +1,6 @@
 # aidev v2 — Kế hoạch làm lại từ đầu
 
-> Trạng thái: **APPROVED** — Owner duyệt ngày 2026-12-09 (trong chat review); sửa §6.1 (đợt 1), §7 và bảng ghi chú PoC (đợt 2) theo spike Phase 0, Owner duyệt cùng ngày; §5 thêm cột trạng thái phase (Phase 0 đạt tiêu chí thoát) và ghi spec chuyển sang `aidev-loom`, Owner duyệt cùng ngày; mục F15 và Phase 2/3 theo F15 mới (ADR-011) Owner duyệt cùng ngày; §5 điều kiện ADR-013 trước Phase 2 (ADR-012) Owner duyệt 2026-12-10; F05 có phần màn Workflows chỉ đọc ở Phase 2 (bảng feature, §5) theo quyết định của Owner khi duyệt kế hoạch Phase 2, 2026-12-15; §3 (P6), §5, §6.2, §6.3, §7 theo ADR-013 (accepted 2026-12-15), hiệu lực khi Owner merge PR #146. Đã chốt toàn bộ Q0–Q8 (2026-12-08, mục 8–10; Q8 = Jev, F14); duyệt từng spec feature đang tiếp tục song song với Phase 0. Mọi tài liệu trong `docs/v2/` là đầu vào cho SDD: chưa có spec được duyệt thì chưa viết code.
+> Trạng thái: **APPROVED** — Owner duyệt ngày 2026-12-09 (trong chat review); sửa §6.1 (đợt 1), §7 và bảng ghi chú PoC (đợt 2) theo spike Phase 0, Owner duyệt cùng ngày; §5 thêm cột trạng thái phase (Phase 0 đạt tiêu chí thoát) và ghi spec chuyển sang `aidev-loom`, Owner duyệt cùng ngày; mục F15 và Phase 2/3 theo F15 mới (ADR-011) Owner duyệt cùng ngày; §5 điều kiện ADR-013 trước Phase 2 (ADR-012) Owner duyệt 2026-12-10; F05 có phần màn Workflows chỉ đọc ở Phase 2 (bảng feature, §5) theo quyết định của Owner khi duyệt kế hoạch Phase 2, 2026-12-15; §3 (P6), §5, §6.2, §6.3, §7 theo ADR-013 (accepted 2026-12-15), hiệu lực khi Owner merge PR #146; bảng feature, §3 (P8, P9), §4, §5 (Phase 3) đổi phạm vi theo ADR-019 và F17 (bảng việc nhóm), Owner chọn hướng 2026-12-27, chờ Owner duyệt câu chữ khi merge PR. Đã chốt toàn bộ Q0–Q8 (2026-12-08, mục 8–10; Q8 = Jev, F14); duyệt từng spec feature đang tiếp tục song song với Phase 0. Mọi tài liệu trong `docs/v2/` là đầu vào cho SDD: chưa có spec được duyệt thì chưa viết code.
 > Owner: **Lê Bá Mùi**.
 > Hệ thống hiện tại (`apps/`, `packages/`) được coi là **PoC kiểm chứng gọi SDK**. Không mang code kiến trúc sang; chỉ mang kiến thức (mục 2).
 
@@ -12,7 +12,7 @@
 | [01-architecture.md](01-architecture.md) | Kiến trúc: process, component, dữ liệu, bảo mật, công nghệ |
 | [02-framework-spec.md](02-framework-spec.md) | Spec khung: session, workflow DSL, contract của step / agent / check / policy, store, API, bất biến |
 | [03-sdd-process.md](03-sdd-process.md) | Quy trình SDD, ID, template, cổng chất lượng, vai trò |
-| [features/](features/) | Spec từng chức năng F01–F16 (bảng dưới) |
+| [features/](features/) | Spec từng chức năng F01–F17 (bảng dưới) |
 
 | ID | Chức năng | Phase |
 |---|---|---|
@@ -32,6 +32,7 @@
 | [F14](features/F14-jev-decisions/spec.md) | **Jev**: decision provider, step `decide`, quyết định có ngưỡng + dự phòng + audit | 2–3 |
 | [F15](features/F15-project-memory/spec.md) | **Memory dự án**: kiến trúc mở theo tầng, chiến lược truy xuất / ghi vào thay được và so sánh bằng `shadow` + eval, trần theo % context, đề xuất → người duyệt | 2–3 |
 | [F16](features/F16-app-shell/spec.md) | Khung ứng dụng: thanh icon, 6 màn + hàng Cần bạn, thanh trạng thái, project đang chọn, phím tắt toàn cục | 1 |
+| [F17](features/F17-team-board/spec.md) | **Bảng việc nhóm**: trạm tin nhóm tự chạy, bảng năm cột, nhận việc một lần cho sprint, máy từng người tự chạy (ADR-019) | 3 |
 
 ---
 
@@ -101,8 +102,8 @@ Thêm workflow mới = thêm một file YAML. Thêm loại bước mới = thêm
 | P5 | **Hậu kiểm thắng chặn trước** | Quyết định cuối dựa trên commit/diff thật, không dựa trên việc đoán lệnh shell |
 | P6 | **Một nguồn sự thật** | Schema, type, hàm resolve (agent, workflow) nằm ở `contracts`/`kernel` và package dịch vụ của engine (`service-agents`, `service-workflow-catalog`, ADR-013), UI chỉ gọi |
 | P7 | **Mọi thứ có ngân sách** | Token, lượt, thời gian, số event mỗi lần đọc, kích thước file code, số kết nối |
-| P8 | **Windows trước, không khoá cửa nền tảng khác** | v1 chỉ hỗ trợ Windows 10/11 x64. Mọi thứ đặc thù OS nằm trong `adapters/process`, `adapters/isolation`; `kernel`/`contracts` không gọi API riêng của Windows |
-| P9 | **Đơn giản trước, mở rộng sau** | v1: 6 màn hình (Sessions, Workflows, Projects, Memory, Audit, Settings) + hàng Cần bạn (F16), 9 step type, 2 agent provider + 1 decision provider. Thêm bất cứ gì cần spec + lý do |
+| P8 | **Windows trước, không khoá cửa nền tảng khác** | v1 chỉ hỗ trợ Windows 10/11 x64 (riêng trạm tin của F17 chạy cả trên Linux x64). Mọi thứ đặc thù OS nằm trong `adapters/process`, `adapters/isolation`; `kernel`/`contracts` không gọi API riêng của Windows |
+| P9 | **Đơn giản trước, mở rộng sau** | v1: 6 màn hình (Sessions, Workflows, Projects, Memory, Audit, Settings) + hàng Cần bạn (F16), Phase 3 thêm màn Bảng việc (F17), 9 step type, 2 agent provider + 1 decision provider. Thêm bất cứ gì cần spec + lý do |
 | P10 | **Chọn thì hỏi Jev, làm thì giao agent** | Câu hỏi rẽ nhánh (phân loại, so khớp, đã xử lý chưa) không nhờ agent trả lời bằng text rồi dò chuỗi; đi qua Jev với ngưỡng + dự phòng + audit (F14). Jev không bao giờ là quyền (INV-15) |
 
 ## 4. Phạm vi v1
@@ -134,13 +135,18 @@ Thêm workflow mới = thêm một file YAML. Thêm loại bước mới = thêm
   - `aidev-cli verify` cho CI của nhóm chạy lại policy trên PR;
   - repo lớn: sparse-checkout, cache dùng chung giữa worktree, Git LFS, submodule, fetch hẹp.
 
+- **Bảng việc nhóm** (F17, ADR-019, Phase 3), không bắt buộc: nhóm 2–5 người tự chạy một **trạm tin** trên một máy luôn bật trong mạng của nhóm.
+  - Trạm chỉ giữ bảng việc và cho đúng một máy làm mỗi thẻ; không chạy AI, không có mã nguồn, hội thoại hay thông tin đăng nhập.
+  - Mỗi người vẫn dùng app, code và tài khoản trên máy mình; máy chỉ chạy việc người đó đã nhận.
+  - Không nối trạm thì app dùng một mình như cũ.
+
 **Ngoài phạm vi v1** (ghi lại để không trôi phạm vi)
-- Nhiều người dùng / server trung tâm / đồng bộ cloud. Hệ quả cho nhóm nhiều dev:
-  - không có màn hình "ai đang để agent làm gì" cho cả nhóm, không có khoá "đang có người làm task này";
+- Server trung tâm chạy agent hoặc giữ session của nhiều người, đồng bộ cloud, phân quyền theo vai trò. Hệ quả cho nhóm nhiều dev:
+  - chỉ việc nằm trên bảng (F17) mới thấy ai đang làm và có khoá "đang có người làm"; session tạo ngoài bảng thì không;
   - không có audit, chi phí, thống kê memory gộp cả nhóm (mỗi máy chỉ thấy của mình);
   - nhóm theo dõi qua thứ đã dùng chung: branch `aidev/<user>/…`, PR có label `aidev` và mục nguồn gốc, CI chạy `aidev-cli verify`.
 
-  Cần thì làm thành sản phẩm riêng có server, qua ADR.
+  Cần nhiều hơn bảng việc thì làm thành sản phẩm riêng có server, qua ADR.
 - Jev cho câu hỏi ảnh (`box`), Jev quyết định bất cứ gì thuộc control plane / bảo mật (INV-15), agent tự gọi Jev, tự chỉnh ngưỡng tự động.
 - Copilot, "coordinator" agent tự đề xuất, board nhiều panel, cross-session overlap/handoff, base-sync/rebase tự động.
 - Workflow song song phức tạp ngoài `fanout` (không có DAG tùy ý, không có `join` nhiều nhánh khác workflow).
@@ -157,7 +163,7 @@ Mỗi phase kết thúc bằng: demo trên Windows, CI Windows xanh, review spec
 | **0. Chuẩn bị** | Owner duyệt spec; spike S1–S10 (01 §9; S10 = Jev: contract thật, độ trễ, độ chính xác trên state VI/JA, dataset eval đầu tiên); ghi chú SDK từ PoC; dựng repo, CI Windows, lint, dependency rule, `risk-level` + Approver chạy shadow (03 §11) | — | Mỗi spike có kết luận + ADR; repo trống có CI xanh trên Windows | **Đạt 2026-12-09**: 10/10 ADR accepted; CI `ci` + `e2e` xanh trên `windows-latest` (aidev-loom `9001b32`) |
 | **1. Walking skeleton** | Electron shell, engine process, store, event bus, **provider registry** + provider Claude, sidebar, chat trong 1 project, giao diện VI/JA | F16, F01, F02 (tối thiểu), F03 (tối thiểu), F04, F12 (project + provider + ngôn ngữ) | Tạo project → mở chat → Claude trả lời, stop được; khởi động lại app thấy lịch sử; đổi VI ↔ JA; Playwright E2E chạy trong CI | Đang làm (spec F16, F01–F04, F12 approved) |
 | **2. Vòng lõi** | **Trước khi code:** PR tách `kernel` theo ADR-013 (accepted 2026-12-15: lõi `@aidev/kernel` + 6 package `packages/services/*` — `settings`, `project`, `agents`, `workflow-catalog`, `diagnostics`, `views`; sau này `service-memory`) đã merge; PR này (luồng N-a) là task đầu tiên của Phase 2. Workflow engine, worktree, `agent`, `check`, `approval`, `input`, `git.commit`, `git.pr`, policy hậu kiểm, ngân sách; **provider Codex** (vai trò chỉ đọc); **Jev: decision provider + Decider + step `decide` + gợi ý "vượt phạm vi" trên thẻ duyệt**; **memory: lấy ra** (contract, tầng, index, chiến lược `active` + `shadow`, chèn theo tầng, đo sử dụng và chi phí, lint, eval) | F05 (màn Workflows chỉ đọc), F06, F08, F09, F10, F13, F12 (policy, budget, Jev), F14 (nền tảng), F15 (lấy ra); nhiều dev: base `origin/<base>`, namespace branch, danh tính + trailer, LFS/submodule, tin cậy lại, ràng buộc nhóm, phiên bản schema | **Workflow built-in `implement`** chạy tới PR; chat/agent chọn được Claude hoặc Codex; mọi INV có test; fake agent + fake decision chạy được mọi nhánh; một workflow có `decide` rẽ nhánh đúng với Jev thật, và đi đúng nhánh dự phòng khi tắt Jev / thiếu khoá | — |
-| **3. Review + tùy biến** | `review` (Codex + Claude) dùng Jev cho finding đã xử lý / trùng; thư viện + editor workflow; workflow theo project; gợi ý workflow bằng Jev; **memory: consolidator đề xuất → duyệt → commit memory**, nguồn wiki, 5 điểm Jev cho memory (một phần ở `shadow`) | F05 (editor, nhân bản, dry-run), F07, F14 (điểm review, định tuyến, memory), F15 (ghi vào); `aidev-cli verify` cho CI của nhóm; sparse-checkout + cache dùng chung | Người dùng tạo workflow mới chỉ bằng YAML trong editor, không sửa code | — |
+| **3. Review + tùy biến** | **Làm trước: bảng việc nhóm** (trạm tin, nhận việc mức 0 và 1, ADR-019); `review` (Codex + Claude) dùng Jev cho finding đã xử lý / trùng; thư viện + editor workflow; workflow theo project; gợi ý workflow bằng Jev; **memory: consolidator đề xuất → duyệt → commit memory**, nguồn wiki, 5 điểm Jev cho memory (một phần ở `shadow`) | F17; F05 (editor, nhân bản, dry-run), F07, F14 (điểm review, định tuyến, memory), F15 (ghi vào); `aidev-cli verify` cho CI của nhóm; sparse-checkout + cache dùng chung | Người dùng tạo workflow mới chỉ bằng YAML trong editor, không sửa code | — |
 | **4. Điều phối** | `fanout`, session con, tổng hợp | F11 | Workflow `implement-each` với 3 đối tượng A, B, C sinh 3 session con, giới hạn song song, cha tổng hợp kết quả | — |
 | **5. Cứng hóa** | Đánh giá mức cô lập B/C (mục 9), bản cài đặt Windows (NSIS), ký code, auto-update | — | Bản cài đặt ký số; checklist bảo mật (01 §6) đạt | — |
 
