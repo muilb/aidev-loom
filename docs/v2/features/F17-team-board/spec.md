@@ -1,5 +1,5 @@
 # F17 — Bảng việc nhóm
-Trạng thái: approved (Owner chọn hướng 2026-12-27: nhóm tự chạy trạm tin, nhận việc một lần cho cả sprint, làm ở đầu Phase 3; duyệt bản này và giữ hai điểm R13, R23b ngày 2026-12-29 trong chat Claude Duet, PR #746; R10b, R32b, AC-17-24 … AC-17-35 thêm khi viết plan, chờ Owner duyệt khi merge PR; R32 năm ý về sao lưu và khôi phục, Owner chốt 2026-12-29; §5 cách hiện bảng, chi tiết thẻ và mục Trạm, AC-17-34 bốn giá trị, Owner chốt sáu điểm 2026-12-29 sau khi xem ảnh; R14 và R17 nói rõ hơn, R24 từ project thứ 9 và `actor` của event audit, chờ Owner duyệt khi merge PR)   Phase: 3   Owner: Lê Bá Mùi   Liên quan: ADR-019, INV-10, INV-12, INV-21, INV-22, INV-23, INV-24, NFR-07, NFR-09, NFR-10, F02, F03, F09, F10, F12, F13, F16
+Trạng thái: approved (Owner chọn hướng 2026-12-27: nhóm tự chạy trạm tin, nhận việc một lần cho cả sprint, làm ở đầu Phase 3; duyệt bản này và giữ hai điểm R13, R23b ngày 2026-12-29 trong chat Claude Duet, PR #746; R10b, R32b, AC-17-24 … AC-17-35 thêm khi viết plan, chờ Owner duyệt khi merge PR; R32 năm ý về sao lưu và khôi phục, Owner chốt 2026-12-29; §5 cách hiện bảng, chi tiết thẻ và mục Trạm, AC-17-34 bốn giá trị, Owner chốt sáu điểm 2026-12-29 sau khi xem ảnh; R12, R14, R17, R24, đóng chi tiết thẻ bằng `Esc` (§5), `actor` của event audit (§6), AC-17-36 … AC-17-39, chờ Owner duyệt khi merge PR)   Phase: 3   Owner: Lê Bá Mùi   Liên quan: ADR-019, INV-10, INV-12, INV-21, INV-22, INV-23, INV-24, NFR-07, NFR-09, NFR-10, F02, F03, F09, F10, F12, F13, F16
 
 ## 1. Mục tiêu
 Nhóm 2 tới 5 người làm chung một sprint trên một bảng việc. Mỗi người nhận việc một lần, máy của họ tự chạy lần lượt và dừng chờ duyệt trước khi tạo PR.
@@ -53,7 +53,7 @@ Từ dùng trong spec này:
 - R10b. Màn nhận hiện **trọn vẹn** yêu cầu và điều kiện xong, đúng chữ sẽ đưa cho agent: chữ thuần, không cắt bớt, không thu gọn. Ký tự không nhìn thấy (ví dụ ký tự đổi hướng chữ, khoảng trắng không bề rộng) hiện thành dấu có mã; thẻ có ký tự như vậy mang dòng cảnh báo, mặc định không được chọn, và người phụ trách chọn riêng thẻ đó mới nhận được.
 - R11. Yêu cầu, điều kiện xong, workflow hoặc cỡ bị đổi sau khi nhận → lần nhận mất hiệu lực, thẻ hiện "Cần nhận lại". File workflow trong repo đổi cũng vậy. Đổi thứ tự hay bình luận thì không.
 - R12. Mức nhận việc lưu trên máy của từng người; trạm và người khác không đổi được.
-  - **Mức 1** (mặc định): app tự lấy thẻ trên cùng trong các thẻ người này đã nhận.
+  - **Mức 1** (mặc định): app tự lấy thẻ trên cùng trong các thẻ người này đã nhận. Ngoại lệ duy nhất: thẻ bị trạm từ chối (R14).
   - **Mức 0**: chỉ chạy khi bấm "Bắt đầu".
 - R13. App chỉ tự lấy thẻ khi **tất cả** đều đúng:
   - đang nối trạm và không tạm dừng (R17);
@@ -63,7 +63,8 @@ Từ dùng trong spec này:
   - dưới 3 session từ thẻ đang chờ người duyệt;
   - chưa có 2 việc lỗi liên tiếp. Đếm lại từ 0 khi một việc tới được bước duyệt thay đổi, hoặc khi người dùng bấm "Nhận tiếp";
   - chưa chạm trần token trong ngày của các session từ thẻ (mặc định 10 000 000, tính theo 02 §14.2, theo ngày của máy).
-- R14. Không lấy được việc → bảng ghi rõ lý do, ví dụ "Chờ: 3 việc đang đợi duyệt". Trạm khác phiên bản thì ghi đúng như vậy, không ghi là mất kết nối. Trạm từ chối một thẻ mà thử lại cũng không được → thẻ đó hiện lý do, máy bỏ qua nó và xét thẻ kế tiếp.
+- R14. Không lấy được việc → bảng ghi rõ lý do, ví dụ "Chờ: 3 việc đang đợi duyệt". Trạm khác phiên bản thì ghi đúng như vậy, không ghi là mất kết nối.
+  - Trạm từ chối khi máy tự bắt đầu một thẻ → thử lại, mỗi lần cách 30 giây. Bị từ chối ba lần liên tiếp thì thẻ hiện lý do, máy bỏ qua thẻ đó và xét thẻ kế tiếp. Thẻ được xét lại khi có người đổi thẻ hoặc người dùng bấm "Nhận tiếp".
 - R15. Trước khi tạo session, app xin trạm giữ thẻ. Trạm chỉ cho một máy giữ và cấp một mã giữ (INV-24). Tạo session lỗi → app trả thẻ lại kèm lý do.
 - R16. Yêu cầu đưa cho agent gồm yêu cầu và điều kiện xong trên thẻ, theo mẫu cố định. Bình luận không tự đi vào. Session vẫn qua cổng tạo session, hàng đợi, ngân sách và bước duyệt như session thường (F02, 02 §14).
 - R17. "Tạm dừng nhận việc" có tác dụng ngay và còn sau khi mở lại app. "Dừng hết" còn huỷ các session từ thẻ đang chạy hoặc đang xếp hàng trên máy này, sau khi hỏi xác nhận. Session đang chờ người dùng (duyệt hoặc nhập) và session đang chờ session con thì giữ nguyên; câu hỏi xác nhận nói rõ có bao nhiêu session được giữ.
@@ -80,7 +81,7 @@ Từ dùng trong spec này:
 
 ### 4.5 Mất mạng và xung đột
 - R24. Mất kết nối tới trạm → bảng chỉ xem, ghi giờ cập nhật cuối. Không lấy việc mới. Session đang chạy và session không từ thẻ không bị ảnh hưởng.
-  - Mỗi máy nghe trực tiếp tối đa 8 project đã ghép. Từ project thứ 9, app hỏi trạm theo chu kỳ, nên bảng của project đó cập nhật chậm hơn.
+  - Mỗi máy nghe trực tiếp tối đa 8 project đã ghép. Từ project thứ 9, app hỏi trạm theo chu kỳ, chậm nhất 60 giây một lần khi cần đọc bảng đó.
 - R25. Tiến độ và kết quả nằm trong hàng chờ trên máy, còn sau khi tắt app. Nối lại → gửi đúng thứ tự. Trạm bỏ qua lệnh đã nhận.
 - R26. Máy đang giữ thẻ không nối và không gửi gì tới trạm quá 30 phút → thẻ hiện "mất liên lạc". Trạm không tự giao lại; một thành viên bấm "Trả lại" thì mã giữ cũ hết hiệu lực.
 - R27. Kết quả gửi bằng mã giữ cũ chỉ được ghi thành bình luận, không đổi trạng thái thẻ. App của máy đó báo cho người dùng.
@@ -180,6 +181,10 @@ AC-17-01 thử trên hai máy thật. Các tiêu chí còn lại chạy tự đ�
 - AC-17-33 (R32b): Trên Windows và Linux: thư mục trạm tạo ra chỉ tài khoản chạy trạm và quản trị viên đọc được. Mở quyền cho người khác → trạm không khởi động (thư mục dữ liệu) hoặc không ghi bản sao lưu mới (thư mục sao lưu), kèm thông báo. Bản sao lưu không có khoá riêng của chứng chỉ.
 - AC-17-34 (F12 R26): Settings › Trạm: chưa nối → chỉ hiện phần nối; đã nối → hiện địa chỉ, dấu nhận dạng, phiên bản và bốn giá trị của máy này; lưu xong mở lại app vẫn còn; khoá của máy không hiện ở đâu.
 - AC-17-35 (F16 R2, R13): `Ctrl+6` hoặc bấm icon → mở màn Bảng việc theo project đang chọn; chưa nối trạm → màn hiện hướng dẫn nối, có nút mở Settings › Trạm.
+- AC-17-36 (R14, R33): Trạm khác phiên bản → dòng "Chờ:" ghi trạm khác phiên bản, không ghi mất kết nối.
+- AC-17-37 (R12, R14): Ở mức 1, trạm từ chối thẻ trên cùng ba lần liên tiếp → thẻ đó hiện lý do, máy chạy thẻ kế tiếp; đổi thẻ hoặc bấm "Nhận tiếp" → thẻ được xét lại. Từ chối một hoặc hai lần rồi được → thẻ đó vẫn chạy trước.
+- AC-17-38 (R17): Bấm "Dừng hết" khi có một session đang chạy, một đang chờ duyệt, một đang chờ người dùng nhập và một đang chờ session con → câu hỏi xác nhận nói ba session được giữ; xác nhận → chỉ session đang chạy bị huỷ.
+- AC-17-39 (R24): Máy ghép 9 project → bảng nào cũng cập nhật; bảng của project không được nghe trực tiếp hiện bản không cũ quá 60 giây khi đang mở, và máy không tự lấy việc theo bản cũ hơn thế.
 
 ## 8. Câu hỏi mở
 - (Owner chốt 2026-12-29) **Giới hạn:** dùng các con số ở trên, chỉnh lại sau sprint thử đầu tiên.
