@@ -1,0 +1,18 @@
+# Mẫu dịch vụ systemd cho trạm. Cách cài: HUONG-DAN.md.
+[Unit]
+Description=AIDev Loom team station
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+User=aidev-station
+ExecStart=/opt/aidev-station/node /opt/aidev-station/app/station.mjs start --data /var/lib/aidev-station
+Restart=on-failure
+RestartSec=10
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=full
+
+[Install]
+WantedBy=multi-user.target
