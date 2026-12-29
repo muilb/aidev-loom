@@ -1,4 +1,6 @@
 // T-10-21 (F10 R1): engine dừng khi git đang tạo worktree → lần chạy lại tự gỡ phần dở rồi tạo mới; có thứ của người khác thì để nguyên.
+import { spawn } from 'node:child_process';
+import { once } from 'node:events';
 import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -20,7 +22,7 @@ async function setup(n = 3) {
     const create = (w: GitWorkspace = ws) => createSessionWorktree(git, w, { ...at, branch });
     return {
       dir, create,
-      resume: () => resumeSessionWorktree(git, ws, { ...at, branchBase: branch }),
+      resume: (w: GitWorkspace = ws) => resumeSessionWorktree(git, w, { ...at, branchBase: branch }),
       /** Engine dừng đột ngột ở `during`: lần tạo không bao giờ chạy tiếp, nên không bước dọn nào chạy và dấu còn lại. */
       crash: (during: (args: string[]) => Promise<unknown>) =>
         new Promise<void>((stopped) => {
@@ -137,6 +139,43 @@ describe('worktree tạo dở lúc engine dừng (T-10-21)', { timeout: 120_000 
     expect(fs.existsSync(`${w.dir}.creating`)).toBe(false);
     expect(await w.resume()).toBeNull();
     expect(await branches()).toBe(BRANCH);
+  });
+
+  it.each<[string, string]>([
+    ['file lạ', 'ghi chú.md'],
+    ['repo bên trong', path.join('repo khác', '.git', 'HEAD')],
+  ])('%s xuất hiện trong lúc chờ khoá repo → không xoá gì, còn dấu', async (_name, rel) => {
+    const w = await halfMade((dir) => fs.rmSync(path.join(dir, first)));
+    const late: GitWorkspace = {
+      ...w.ws,
+      discardHalfWorktree: (h, signal) => {
+        write(w.dir, { [rel.replaceAll(path.sep, '/')]: 'x' });
+        return w.ws.discardHalfWorktree(h, signal);
+      },
+    };
+    await expect(w.resume(late)).rejects.toThrow(/không nhận lại được/);
+    expect([path.join(w.dir, rel), `${w.dir}.creating`].map((f) => fs.existsSync(f))).toEqual([true, true]);
+    expect(await w.branches()).toBe(BRANCH);
+  });
+
+  // Chỉ Windows không cho xoá thư mục mà tiến trình khác đang đứng trong đó.
+  it.runIf(process.platform === 'win32')('thư mục đang bị tiến trình khác giữ → còn dấu, thả ra thì lần sau gỡ nốt và tạo được', async () => {
+    const w = await halfMade((dir) => fs.rmSync(path.join(dir, first)));
+    const holder = spawn(process.execPath, ['-e', "console.log('ok'); setInterval(() => {}, 1000)"], {
+      cwd: path.join(w.dir, 'thư mục 1'), stdio: ['ignore', 'pipe', 'inherit'],
+    });
+    const gone = once(holder, 'exit');
+    try {
+      await once(holder.stdout, 'data');
+      await expect(w.resume()).rejects.toThrow(/EBUSY|EPERM|ENOTEMPTY/);
+      expect([w.dir, `${w.dir}.creating`].map((f) => fs.existsSync(f))).toEqual([true, true]);
+    } finally {
+      holder.kill();
+      await gone;
+    }
+    expect(await w.resume()).toBeNull();
+    expect((await w.create()).headSha).toBe(w.startSha);
+    expect(await w.branches()).toBe(BRANCH);
   });
 
   it('git tạo xong, engine dừng trước khi xoá dấu → nhận lại worktree và xoá dấu', async () => {

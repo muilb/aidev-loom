@@ -144,9 +144,11 @@ export async function nestedRepoIn(worktree: string): Promise<string | null> {
   return names.find((n) => n !== '.git' && path.basename(n).toLowerCase() === '.git') ?? null;
 }
 
-/** Gỡ thư mục, bản ghi worktree và branch của lần tạo dở, trong khoá repo (INV-19). Gọi sau `foreignIn` và `nestedRepoIn`. */
+/** Gỡ thư mục, bản ghi worktree và branch của lần tạo dở, trong khoá repo (INV-19). Kiểm lại ngay trước khi xoá: chờ khoá có thể lâu. */
 export async function discardHalfWorktree(c: PushCtx, h: HalfWorktree, signal?: AbortSignalLike): Promise<void> {
   await c.locked(h.repo, signal, async () => {
+    const late = (await foreignIn(c.git, h, signal)) ?? (await nestedRepoIn(h.path));
+    if (late !== null) throw cannotReuse(h.path, `có thứ không phải do lần tạo đó: ${late}`);
     const entry = await worktreeEntry(c.git, h.repo, h.path, signal);
     await fs.promises.rm(h.path, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
     // Hai `--force`: git khoá bản ghi trong lúc tạo.
