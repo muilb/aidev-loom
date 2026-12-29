@@ -73,9 +73,7 @@ export const SprintDraftSchema = z.strictObject({
   name: z.string().trim().min(1).max(CARD_LIMITS.sprintName),
   goal: z.string().max(CARD_LIMITS.sprintGoal),
   startsOn: z.iso.date(), endsOn: z.iso.date(),
-  // So chuỗi được vì cả hai ngày cùng dạng.
 }).refine((s) => s.startsOn <= s.endsOn, { message: 'ends_before_start', path: ['endsOn'] });
-
 /** `safeExtend` giữ luôn bước kiểm ngày của `SprintDraftSchema`. */
 export const SprintSchema = SprintDraftSchema.safeExtend({
   id: IdSchema, projectId: IdSchema,

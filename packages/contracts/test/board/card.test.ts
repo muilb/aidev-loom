@@ -34,14 +34,15 @@ it('AC-17-22: S 500 000, M 2 000 000 token; trần app thấp hơn thì lấy tr
 describe('cardHashInput (R11)', () => {
   const base = cardHashInput(card());
 
-  it.each<[string, Partial<Card>]>([
+  it.each<[string, Partial<Card>, Partial<Card>?]>([
     ['yêu cầu', { request: 'Khác' }],
     ['điều kiện xong', { criteria: ['Khác'] }],
     ['workflow', { workflow: 'refactor' }],
     ['cỡ', { size: 'M' }],
     ['lý do cần sửa', { rework }],
-  ])('đổi khi %s đổi', (_, over) => {
-    expect(cardHashInput(card(over))).not.toBe(base);
+    ['link PR của lần cần sửa', { rework: [{ reason: 'Thiếu test', prUrl: `${PR}0` }] }, { rework: [{ reason: 'Thiếu test', prUrl: PR }] }],
+  ])('đổi khi %s đổi', (_, over, from) => {
+    expect(cardHashInput(card(over))).not.toBe(from ? cardHashInput(card(from)) : base);
   });
 
   it('không đổi khi chỉ đổi thứ tự, số bản (bình luận), tiêu đề, người phụ trách, trạng thái', () => {
@@ -50,11 +51,6 @@ describe('cardHashInput (R11)', () => {
 
   it('hai điều kiện và một điều kiện chứa dấu ngăn vẫn ra chuỗi khác', () => {
     expect(cardHashInput(card({ criteria: ['a', 'b'] }))).not.toBe(cardHashInput(card({ criteria: ['a","b'] })));
-  });
-
-  it('đổi khi chỉ link PR của lần cần sửa đổi', () => {
-    const at = (prUrl: string) => cardHashInput(card({ rework: [{ reason: 'Thiếu test', prUrl }] }));
-    expect(at(PR)).not.toBe(at(`${PR}0`));
   });
 });
 
