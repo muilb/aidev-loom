@@ -82,7 +82,7 @@ export function registerBoardHandlers(router: KernelRouter, deps: BoardDeps): ()
     publishChanged(input.projectId, null);
     return OK;
   });
-  router.handle('board.get', ({ projectId }) => view.get(projectId));
+  router.handle('board.get', (input) => view.get(input));
   router.handle('board.card', ({ projectId, cardId }) => view.card(projectId, cardId));
   router.handle('board.acceptPreview', ({ projectId }) => accept.preview(projectId));
   router.handle('board.card.accept', async (input) => {
