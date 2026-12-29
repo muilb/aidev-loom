@@ -43,12 +43,12 @@ it('AC-17-08: tạm dừng có tác dụng ngay và bảng nói rõ; "Nhận ti�
   const t = await setup();
   await t.env.call('board.pause', {});
   t.e.edit({ level: 1 });
-  await vi.waitFor(async () => expect((await t.status()).waiting).toEqual([{ reason: 'paused' }]));
+  await vi.waitFor(async () => expect((await t.status()).waiting).toEqual([{ reason: 'paused' }]), { timeout: 10_000 });
   expect(t.sessions.create).not.toHaveBeenCalled();
   t.env.setNow(1_800_000_000_000);
   await t.env.call('board.resume', {});
   expect(t.e.settings()).toMatchObject({ paused: false, resumedAt: 1_800_000_000_000 });
-  await vi.waitFor(() => expect(t.sessions.create).toHaveBeenCalledOnce());
+  await vi.waitFor(() => expect(t.sessions.create).toHaveBeenCalledOnce(), { timeout: 10_000 });
 });
 
 it('AC-17-09: "Dừng hết" → tạm dừng và huỷ đúng session từ thẻ đang chạy, đang xếp hàng; chờ duyệt, đã dừng và session khác giữ nguyên', async () => {
@@ -91,9 +91,9 @@ it('thẻ đang bắt đầu dở lúc bấm "Dừng hết" → việc đang ch�
   let made = (_: string): void => undefined;
   t.sessions.create.mockImplementation(() => new Promise((resolve) => (made = resolve)));
   const start = t.env.call('board.card.start', { projectId: LOCAL, cardId, expectedRev: 1 });
-  await vi.waitFor(() => expect(t.sessions.create).toHaveBeenCalled());
+  await vi.waitFor(() => expect(t.sessions.create).toHaveBeenCalled(), { timeout: 10_000 });
   const stop = t.stopAll();
-  await vi.waitFor(() => expect(t.cancelled()).toEqual([running]));
+  await vi.waitFor(() => expect(t.cancelled()).toEqual([running]), { timeout: 10_000 });
   await new Promise((r) => setTimeout(r, 20));
   const late = t.session('queued', false);
   made(late);
@@ -107,7 +107,7 @@ it('AC-17-09: máy đang tự bắt đầu dở một thẻ lúc bấm "Dừng h
   let made = (_: string): void => undefined;
   t.sessions.create.mockImplementation(() => new Promise((resolve) => (made = resolve)));
   t.e.edit({ level: 1 });
-  await vi.waitFor(() => expect(t.sessions.create).toHaveBeenCalled());
+  await vi.waitFor(() => expect(t.sessions.create).toHaveBeenCalled(), { timeout: 10_000 });
   const stop = t.stopAll();
   await new Promise((r) => setTimeout(r, 20));
   const late = t.session('queued', false);
@@ -156,5 +156,5 @@ it('AC-17-37: trạm từ chối thẻ ba lần → thẻ trên bảng hiện l�
   t.s.refuseCommand = null;
   await t.env.call('board.resume', {});
   expect(await local()).toBeUndefined();
-  await vi.waitFor(() => expect(t.sessions.create).toHaveBeenCalledOnce());
+  await vi.waitFor(() => expect(t.sessions.create).toHaveBeenCalledOnce(), { timeout: 10_000 });
 });

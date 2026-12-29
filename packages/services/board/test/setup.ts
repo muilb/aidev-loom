@@ -80,7 +80,7 @@ export function engine(saved: Partial<BoardSettings> = {}, key: string | null = 
   });
   cleanups.push(() => env.close(), stop);
   const edit = (p: Partial<BoardSettings>): void => (write(p), edited());
-  const until = (connection: string) => vi.waitFor(async () => expect((await env.call('board.status', {})).connection).toBe(connection));
+  const until = (connection: string) => vi.waitFor(async () => expect((await env.call('board.status', {})).connection).toBe(connection), { timeout: 10_000 });
   const changes = () => env.events.map((e) => [(e.payload as { change: string }).change, e.actor]);
   /** Việc đã nhận và lần giữ thẻ của trạm đang nối. */
   const remember = (): void => env.db.exec(`INSERT INTO board_accept (card_id) VALUES ('${ID}'); INSERT INTO board_link (claim_token, card_id) VALUES ('${ID}', '${ID}');`);

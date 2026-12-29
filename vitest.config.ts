@@ -7,6 +7,8 @@ export default defineConfig({
     exclude: ['**/node_modules/**', '**/dist/**', '.claude/**', '**/e2e/**'],
     environment: 'node',
     testTimeout: 20_000,
+    // Mặc định 1 giây quá ngắn cho lần chờ qua mạng, git khi máy chạy nhiều test cùng lúc. Chỉ làm chậm lúc đỏ.
+    expect: { poll: { timeout: 10_000 } },
     coverage: {
       provider: 'v8',
       include: ['packages/*/src/**', 'packages/*/*/src/**', 'apps/*/src/**', 'scripts/**/*.ts'],

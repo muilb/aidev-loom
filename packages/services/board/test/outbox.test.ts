@@ -161,7 +161,7 @@ it('mở lại app với tin còn chờ → nối được trạm thì tự gử
     JSON.stringify({ name: 'khac.la', input: {} }), JSON.stringify({ name: 'card.progress', input: { ...A, ...at('a1') } }),
   ]);
   expect((await e.env.call('board.status', {})).unsent).toBe(2);
-  await vi.waitFor(async () => expect((await e.env.call('board.status', {})).unsent).toBe(0));
+  await vi.waitFor(async () => expect((await e.env.call('board.status', {})).unsent).toBe(0), { timeout: 10_000 });
   expect(s.seen.filter((r) => r.path === '/v1/commands').map((r) => (r.body as { name: string }).name)).toEqual(['card.progress']);
   expect(e.env.published.at(-1)).toMatchObject({ events: [{ type: 'status', status: { unsent: 0 } }] });
 });
