@@ -1,10 +1,13 @@
 // Màn Bảng việc (F17 §5, F16 R2; T-17-18): khung màn, sidebar, trang hướng dẫn nối trạm.
-import type { ApiOutput } from '@aidev/contracts';
-import { useEffect, useRef, useState } from 'react';
+import type { ApiOutput, BoardCard, BoardSnapshot } from '@aidev/contracts';
+import { createContext, useContext, useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 import { ScreenHead } from '../../components/ScreenHead.tsx';
 import { toApiError } from '../../engine/transport.ts';
+import { UnsavedMark } from '../../components/UnsavedMark.tsx';
 import { useShell } from '../../shell/context.tsx';
+import { useDraftStore } from '../../shell/drafts.ts';
 import { NoProjectGate } from '../../shell/screen-project/NoProjectGate.tsx';
 import { useScreenProject } from '../../shell/screen-project/useScreenProject.ts';
 import { visibleName } from '../sessions/common/visibleText.ts';
@@ -12,9 +15,11 @@ import { useSettings } from '../settings/hooks.ts';
 import { BoardColumns } from './BoardColumns.tsx';
 import { BoardSidebar } from './BoardSidebar.tsx';
 import { CardDetail } from './CardDetail.tsx';
+import { CardFormView } from './CardFormView.tsx';
 import { CardPanel } from './CardPanel.tsx';
 import { ConnectGuide } from './ConnectGuide.tsx';
 import { visibleCards, type BoardFilter } from './model.ts';
+import { cardDraftKey } from './useCardForm.ts';
 import { useBoard, useBoardEvents, useBoardStatus } from './useBoard.ts';
 import './board.css';
 
@@ -29,34 +34,73 @@ function LoadError({ error }: { error: unknown }) {
 
 type Loaded = ApiOutput<'board.get'> & { board: object };
 
+/** Chỗ đặt nút ở đầu trang; bảng nằm sâu hơn đầu trang nhiều tầng. */
+const HeadSlot = createContext<HTMLElement | null>(null);
+/** Khung đang mở form thẻ mới; id thẻ là ULID nên không trùng. */
+const NEW = 'new';
+
 /** Thẻ đang mở; đóng thì focus về đúng thẻ đó trên bảng (NFR-09). */
 function useOpenCard() {
   const [openId, setOpenId] = useState<string | null>(null);
   const last = useRef<string | null>(null);
   useEffect(() => {
-    if (openId === null && last.current !== null) document.querySelector<HTMLElement>(`[data-card="${last.current}"] .bd-card-title`)?.focus();
+    if (openId === null && last.current !== null) document.querySelector<HTMLElement>(last.current === NEW ? '.bd-add' : `[data-card="${last.current}"] .bd-card-title`)?.focus();
     last.current = openId;
   }, [openId]);
   return { openId, open: setOpenId, close: () => setOpenId(null) };
 }
 
+/** Khung bên phải của một thẻ: xem, hoặc sửa. Còn chữ chưa lưu thì mở lại ở form. */
+function OpenCard({ projectId, row, board, readOnly, onClose }: { projectId: string; row: BoardCard; board: BoardSnapshot; readOnly: boolean; onClose(): void }) {
+  const { t } = useTranslation('f17');
+  const draftKey = cardDraftKey(projectId, row.card.id);
+  const drafts = useDraftStore();
+  const [editing, setEditing] = useState(() => drafts.count(draftKey) > 0);
+  const { card } = row;
+  const code = `${board.project.key}-${card.number}`;
+  return (
+    <CardPanel key={String(editing)} title={`${code} ${visibleName(card.title)}`} badge={t(`column.${card.state}`)} onClose={onClose}>
+      {card.state !== 'done' && card.state !== 'cancelled' && (
+        <div>
+          <button type="button" className="sh-btn" disabled={readOnly && !editing} onClick={() => setEditing(!editing)}>
+            {t(editing ? 'form.view' : 'form.edit')}
+          </button>
+          <UnsavedMark prefix={draftKey} />
+        </div>
+      )}
+      {editing ? (
+        <CardFormView projectId={projectId} card={card} code={code} board={board} readOnly={readOnly} onSaved={() => setEditing(false)} />
+      ) : (
+        <CardDetail row={row} code={code} board={board} />
+      )}
+    </CardPanel>
+  );
+}
+
 function BoardView({ projectId, data: { board, local }, connected }: { projectId: string; data: Loaded; connected: boolean }) {
   const { t } = useTranslation('f17');
+  const head = useContext(HeadSlot);
   const { openId, open, close } = useOpenCard();
   const row = board.cards.find((c) => c.card.id === openId);
-  const code = row ? `${board.project.key}-${row.card.number}` : '';
   const me = useSettings().data?.board?.joined?.memberId ?? null;
   const [filter, setFilter] = useState<BoardFilter>(() => ({ sprintId: board.sprints.find((s) => s.state === 'open')?.id ?? null, mine: false }));
   return (
     <>
       <BoardSidebar board={{ sprints: board.sprints, filter, onChange: setFilter }} />
-      <div className={row ? 'bd-body bd-body-open' : 'bd-body'}>
+      {head && createPortal(
+        <button type="button" className="sh-btn sh-btn-primary bd-add" disabled={!connected} onClick={() => open(NEW)}>
+          {t('form.add')}
+        </button>,
+        head,
+      )}
+      <div className={row || openId === NEW ? 'bd-body bd-body-open' : 'bd-body'}>
         <div className="bd-main">
-          <BoardColumns projectId={projectId} board={board} local={local} shown={visibleCards(board.cards, filter, me)} readOnly={!connected} openId={row?.card.id ?? null} onOpen={open} />
+          <BoardColumns projectId={projectId} board={board} local={local} shown={visibleCards(board.cards, filter, me)} readOnly={!connected} openId={openId} onOpen={open} />
         </div>
-        {row && (
-          <CardPanel key={row.card.id} title={`${code} ${visibleName(row.card.title)}`} badge={t(`column.${row.card.state}`)} onClose={close}>
-            <CardDetail row={row} code={code} board={board} />
+        {row && <OpenCard key={row.card.id} projectId={projectId} row={row} board={board} readOnly={!connected} onClose={close} />}
+        {openId === NEW && (
+          <CardPanel title={t('form.newTitle')} onClose={close}>
+            <CardFormView projectId={projectId} card={null} code={t('form.newCode')} board={board} readOnly={!connected} onSaved={open} />
           </CardPanel>
         )}
       </div>
@@ -119,10 +163,13 @@ function BoardBody() {
 export default function BoardScreen() {
   const { t } = useTranslation('f17');
   useBoardEvents();
+  const [slot, setSlot] = useState<HTMLElement | null>(null);
   return (
     <section className="bd" aria-labelledby="bd-title">
-      <ScreenHead id="bd-title" title={t('f16:screen.board')} />
-      <BoardBody />
+      <ScreenHead id="bd-title" title={t('f16:screen.board')} actions={<div ref={setSlot} />} />
+      <HeadSlot value={slot}>
+        <BoardBody />
+      </HeadSlot>
     </section>
   );
 }

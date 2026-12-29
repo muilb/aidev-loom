@@ -71,13 +71,14 @@
     "keep": "Giữ lại"
   },
   "field": {
+    "title": "Tiêu đề",
     "pr": "PR",
     "request": "Yêu cầu",
     "criteria": "Điều kiện xong",
-    "assignee": "Người phụ trách",
     "size": "Cỡ",
     "mode": "Cách làm",
-    "workflow": "Workflow"
+    "workflow": "Workflow",
+    "assigneeId": "Người phụ trách"
   },
   "mode": {
     "agent": "Agent làm",
@@ -88,5 +89,26 @@
     "none": "Chưa có",
     "progress": "Tiến độ",
     "rework": "Phần cần sửa"
+  },
+  "form": {
+    "add": "+ Thêm việc",
+    "newTitle": "Thêm việc",
+    "newCode": "Việc này",
+    "edit": "Sửa",
+    "view": "Xem thẻ",
+    "choose": "Chưa chọn",
+    "criteriaHint": "Mỗi dòng một điều kiện.",
+    "sizeHint": "S tối đa {{s}} token, M tối đa {{m}} token. L phải tách nhỏ, không chạy được.",
+    "titleError": "Nhập tiêu đề, tối đa {{max}} ký tự.",
+    "requestError": "Tối đa {{max}} ký tự.",
+    "criteriaError": "Tối đa {{lines}} dòng, mỗi dòng {{max}} ký tự.",
+    "clash": "{{field}}: hai bản khác nhau",
+    "theirs": "Bản mới trên trạm",
+    "useTheirs": "Dùng bản mới",
+    "keepMine": "Giữ chữ của tôi",
+    "pick": "Người khác vừa sửa cùng mục. Chọn một bản cho từng mục rồi lưu.",
+    "changed": "Thẻ vừa được sửa ở nơi khác. Mục bạn chưa sửa đã lấy bản mới; xem lại rồi lưu.",
+    "failed": "Không lưu được ({{code}}). Chữ đã nhập vẫn còn.",
+    "offline": "Đang mất kết nối, chưa lưu được."
   }
 }

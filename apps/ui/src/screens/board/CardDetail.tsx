@@ -22,7 +22,7 @@ export function CardDetail({ row: { card, claim }, code, board }: { row: BoardCa
   const name = (list: readonly { id: string; name: string }[], id: string | null) => visibleName(list.find((x) => x.id === id)?.name ?? t('detail.none'));
   const gaps = card.state === 'backlog' ? readyGaps(card, board.sprints.some((s) => s.state === 'open')) : [];
   const facts: [string, ReactNode][] = [
-    [t('field.assignee'), name(board.members, card.assigneeId)],
+    [t('field.assigneeId'), name(board.members, card.assigneeId)],
     [t('field.size'), card.size ?? t('detail.none')],
     [t('field.mode'), t(`mode.${card.mode}`)],
     ...(card.mode === 'agent' ? [[t('field.workflow'), <code key="w">{card.workflow}</code>] as [string, ReactNode]] : []),
