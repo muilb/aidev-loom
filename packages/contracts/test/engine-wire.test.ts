@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { EngineInitSchema, EngineStatusSchema, MainControlSchema, StationKeyRequestSchema, StationKeyResultSchema } from '../src/index.ts';
 
 const KEYRING = { activeKeyId: 'k1', keys: [{ id: 'k1', keyHex: '0f'.repeat(32) }] };
-const STATION_KEY = 'ab'.repeat(32);
+const STATION_KEY = `aidst_${'ab'.repeat(32)}`;
 
 describe('engine-wire (main ⇄ engine)', () => {
   it('init: đường dẫn Windows có khoảng trắng; keyring null = safeStorage không khả dụng (AC-13-09)', () => {

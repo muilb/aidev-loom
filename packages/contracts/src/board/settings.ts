@@ -6,8 +6,10 @@ import { StationNameSchema } from './station-view.ts';
 
 /** Chỉ HTTPS, chỉ máy và cổng: không đường dẫn, không tên hay mật khẩu (R2). */
 export const StationAddressSchema = z.url().max(300).regex(/^https:\/\/[^\s/?#@]+$/i, 'station_address');
-/** Dấu nhận dạng SHA-256 của chứng chỉ, hex viết thường không dấu ngăn. */
-export const CertFingerprintSchema = z.string().regex(/^[0-9a-f]{64}$/);
+/** SHA-256 dạng hex viết thường, không dấu ngăn. */
+export const Sha256Schema = z.string().regex(/^[0-9a-f]{64}$/);
+/** Dấu nhận dạng của chứng chỉ. */
+export const CertFingerprintSchema = Sha256Schema;
 
 /** Mức 0: chỉ chạy khi bấm "Bắt đầu"; mức 1: máy tự lấy thẻ đã nhận (R12). */
 export const TakeLevelSchema = z.union([z.literal(0), z.literal(1)]);
