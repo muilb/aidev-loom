@@ -2,11 +2,12 @@
 // worktree. Kết quả trạng thái về qua topic
 // `sessions` (T-01-05), nên ở đây chỉ gọi lệnh + báo lỗi theo mã. Lưu trữ session đang chạy: UI hỏi xác nhận rồi gọi một lệnh `session.archive` — engine tự huỷ
 // trước rồi lưu trữ (AC-01-06, T-01-01), không có trạng thái nửa vời khi một trong hai lệnh lỗi.
-import { ApiFailure, apiError, type ApiError, type SessionNode } from '@aidev/contracts';
+import { type ApiError, type SessionNode } from '@aidev/contracts';
 import { useCallback, useState } from 'react';
 import { rerunOptions, type OpenNewSessionOptions } from '../../../dialogs/new-session/index.ts';
 import { useEngine } from '../../../engine/EngineProvider.tsx';
-import { toApiError, type AidevBridge } from '../../../engine/transport.ts';
+import { viaShell } from '../../../engine/shell-bridge.ts';
+import { toApiError } from '../../../engine/transport.ts';
 
 export interface TreeCommands {
   rename(node: SessionNode, title: string): Promise<void>;
@@ -28,16 +29,6 @@ export interface TreeCommands {
 
 export interface ClipboardLike {
   writeText(text: string): Promise<void>;
-}
-
-type ShellBridge = Pick<AidevBridge, 'shell'>['shell'];
-
-/** Gọi bridge desktop; bridge trả lỗi dạng dữ liệu, không ném (transport.ts): bỏ qua `ok: false` là bấm mà không có gì xảy ra. */
-async function viaShell(fn: (shell: ShellBridge) => ReturnType<ShellBridge['openExternal']>): Promise<void> {
-  const shell = (globalThis as { aidev?: Partial<Pick<AidevBridge, 'shell'>> }).aidev?.shell;
-  if (!shell) throw new ApiFailure(apiError('unsupported', 'Không có bridge desktop', { reason: 'no_shell' }));
-  const res = await fn(shell);
-  if (!res.ok) throw new ApiFailure(res.error);
 }
 
 export function useTreeCommands(clipboard: ClipboardLike | undefined = globalThis.navigator?.clipboard): TreeCommands {

@@ -3,7 +3,8 @@
 // nhiều token trước (ngày: tăng dần), `total` gồm mọi lượt trong khoảng.
 import type { ApiOutput, ApiParsedInput, UsageGroupBy, UsageReport, UsageRow } from '@aidev/contracts';
 import { FAKE_PROJECT_IDS } from '../projects/fake.ts';
-import { USAGE_ROWS_MAX, dayKey } from './usage-model.ts';
+import { dayKey } from '../../i18n/day.ts';
+import { USAGE_ROWS_MAX } from './usage-model.ts';
 
 export interface FakeTurn {
   ts: number;
