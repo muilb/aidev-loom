@@ -3,12 +3,11 @@
 import { DEFAULT_BOARD_SETTINGS, type SettingsView } from '@aidev/contracts';
 import { useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef } from 'react';
-import { useTranslation } from 'react-i18next';
 import { useBoardEvents, useBoardStatus } from '../board/useBoard.ts';
+import { StationConnect } from './StationConnect.tsx';
 import { StationInfo } from './StationInfo.tsx';
 
 export function StationSettings({ view }: { view: Pick<SettingsView, 'board'> }) {
-  const { t } = useTranslation('f17');
   useBoardEvents();
   const qc = useQueryClient();
   const status = useBoardStatus().data;
@@ -27,7 +26,7 @@ export function StationSettings({ view }: { view: Pick<SettingsView, 'board'> })
   }, [qc, stale]);
   return (
     <div ref={box} className="st-form" tabIndex={-1}>
-      {board.joined === null ? <p className="st-hint">{t('common:placeholder.building')}</p> : <StationInfo board={board} joined={board.joined} status={status} />}
+      {board.joined === null ? <StationConnect board={board} /> : <StationInfo board={board} joined={board.joined} status={status} />}
     </div>
   );
 }

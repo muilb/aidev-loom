@@ -32,6 +32,8 @@
   },
   "station": {
     "address": "Địa chỉ trạm",
+    "addressHint": "Dạng https://máy:cổng, không có đường dẫn phía sau.",
+    "addressInvalid": "Địa chỉ phải bắt đầu bằng https:// và chỉ gồm tên máy với cổng.",
     "state": "Trạng thái",
     "fingerprint": "Dấu nhận dạng",
     "version": "Phiên bản trạm",
@@ -51,6 +53,29 @@
       "version_mismatch": "Không nối được: lệch phiên bản",
       "cert_changed": "Không nối: chứng chỉ đã đổi",
       "revoked": "Không nối được: khoá đã bị thu hồi"
+    },
+    "connect": {
+      "title": "Nối trạm",
+      "check": "Đọc dấu nhận dạng",
+      "checking": "Đang đọc…",
+      "trusted": "Dấu nhận dạng của trạm đã được xác nhận.",
+      "code": "Mã mời",
+      "codeHint": "Mã dùng một lần, hết hạn sau 24 giờ.",
+      "codeInvalid": "Mã mời gồm 26 chữ và số. Hãy chép lại đủ mã.",
+      "device": "Tên máy này",
+      "deviceHint": "Người trong nhóm thấy tên này ở các việc máy đang làm.",
+      "deviceInvalid": "Nhập tên máy, tối đa 100 ký tự.",
+      "join": "Nối trạm",
+      "joining": "Đang nối…"
+    },
+    "cert": {
+      "title": "So dấu nhận dạng của trạm",
+      "compare": "So từng nhóm với dấu người giữ trạm đã gửi cho bạn. Chỉ xác nhận khi khớp hoàn toàn.",
+      "different": "Dấu này khác với dấu bạn đã xác nhận trước đây.",
+      "previous": "Dấu đã xác nhận trước đây:",
+      "confirm": "Khớp, xác nhận dấu này",
+      "reject": "Không khớp",
+      "rejected": "Chưa nối và chưa gửi gì tới trạm. Hãy hỏi lại người giữ trạm về địa chỉ và dấu nhận dạng."
     },
     "leave": {
       "action": "Ngắt trạm",

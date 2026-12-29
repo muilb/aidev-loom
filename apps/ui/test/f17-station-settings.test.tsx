@@ -60,7 +60,7 @@ describe('Settings › Trạm: đã nối', () => {
     expect(sent('board.leave')).toEqual([]);
     await user.click(leave);
     await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Ngắt trạm' }));
-    await waitFor(() => expect(screen.queryByRole('region', { name: 'Trạm nhóm' })).toBeNull());
+    expect(await screen.findByLabelText('Địa chỉ trạm', undefined, SLOW)).toBeTruthy();
     expect(sent('board.leave')).toEqual([{ confirmed: true }]);
   });
 });
