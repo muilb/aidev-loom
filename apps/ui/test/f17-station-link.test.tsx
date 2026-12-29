@@ -109,8 +109,24 @@ describe('Tổng quan: ghép project với trạm', () => {
     expect(engine.calls.some((c) => c.name === 'board.projects')).toBe(false);
   });
 
+  it('project vừa chọn không còn trên trạm → nói rõ, danh sách mới, bỏ lựa chọn cũ', async () => {
+    const { engine, card, user } = await open();
+    const select = await card.findByLabelText<HTMLSelectElement>('Project trên trạm', undefined, SLOW);
+    const gone = select.value;
+    engine.handle('board.linkProject', () => {
+      engine.handle('board.projects', () => ({ items: [], linkedId: null, suggestedId: null }));
+      throw new ApiFailure(apiError('not_found', 'fake', { reason: 'station_project_not_found' }));
+    });
+    await user.selectOptions(select, gone);
+    await user.click(card.getByRole('button', { name: 'Ghép' }));
+    expect((await card.findByRole('alert')).textContent).toMatch(/không còn trên trạm/);
+    await waitFor(() => expect(select.value).toBe('new'));
+    expect([...select.options].some((o) => o.value === gone)).toBe(false);
+  });
+
   it.each([
     ['limit_reached', /Trạm đã đủ số project/],
+    ['project_not_found', /đã bị gỡ khỏi app/],
     ['not_implemented', /Bản app này chưa có phần nối trạm/],
   ])('trạm hay engine từ chối vì %s → có câu riêng, không hiện mã lỗi', async (reason, message) => {
     const { engine, card, user } = await open();

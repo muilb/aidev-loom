@@ -19,7 +19,7 @@ export function useStationCommand<N extends StationCommand>(name: N) {
 }
 
 /** Lý do có câu riêng (`error.<lý do>`); lý do khác hiện mã lỗi. */
-const REASONS = ['cert_not_confirmed', 'cert_changed', 'invite_invalid', 'too_many_attempts', 'station_offline', 'station_version', 'not_joined', 'project_exists', 'limit_reached', 'key_storage_unavailable', 'not_implemented'] as const;
+const REASONS = ['cert_not_confirmed', 'cert_changed', 'invite_invalid', 'too_many_attempts', 'station_offline', 'station_version', 'not_joined', 'project_exists', 'project_not_found', 'station_project_not_found', 'limit_reached', 'key_storage_unavailable', 'not_implemented'] as const;
 
 export function useStationError(): (error: unknown) => string {
   const { t } = useTranslation('f17');

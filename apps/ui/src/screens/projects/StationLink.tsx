@@ -1,12 +1,13 @@
 // Ô ghép project với trạm ở tab Tổng quan (F17 R3, F12 R23; T-17-22): gợi ý project cùng địa chỉ repo, chỉ ghép khi người dùng
 // bấm; trạm chưa có thì tạo mới lúc ghép. Chưa ghép thì không gửi gì về project này.
 import { ProjectKeySchema, StationNameSchema, type ApiOutput, type Project } from '@aidev/contracts';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Dialog } from 'radix-ui';
 import { useEffect, useId, useState, type FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { DialogFrame } from '../../components/DialogFrame.tsx';
 import { useEngine } from '../../engine/EngineProvider.tsx';
+import { toApiError } from '../../engine/transport.ts';
 import { useShell } from '../../shell/context.tsx';
 import { HeldWarning } from '../board/HeldWarning.tsx';
 import { useBoardEvents, useBoardStatus } from '../board/useBoard.ts';
@@ -65,8 +66,11 @@ function LinkForm({ project, data, online }: { project: Project; data: StationPr
   const [tried, setTried] = useState(false);
   const link = useStationCommand('board.linkProject');
   const errorText = useStationError();
+  const qc = useQueryClient();
   // Chưa chọn thì theo gợi ý; không có gợi ý thì người dùng tự chọn, không điền thay.
-  const choice = picked ?? data.suggestedId ?? (data.items.length === 0 ? NEW : '');
+  // Project đã chọn có thể vừa bị xoá trên trạm.
+  const kept = picked === NEW || data.items.some((p) => p.id === picked) ? picked : null;
+  const choice = kept ?? data.suggestedId ?? (data.items.length === 0 ? NEW : '');
   const chosen = data.items.find((p) => p.id === choice);
   // Gợi ý của engine đã so địa chỉ rồi.
   const repo = chosen && choice !== data.suggestedId ? compareRepo(project.remote, chosen.repoUrl) : 'same';
@@ -76,7 +80,13 @@ function LinkForm({ project, data, online }: { project: Project; data: StationPr
   function submit(e: FormEvent) {
     e.preventDefault();
     setTried(true);
-    if (target && online && !link.isPending) link.mutate({ projectId: project.id, target });
+    if (!target || !online || link.isPending) return;
+    link.mutate({ projectId: project.id, target }, {
+      onError: (error) => {
+        // Danh sách đang hiện đã cũ.
+        if (toApiError(error).reason === 'station_project_not_found') void qc.invalidateQueries({ queryKey: ['board.projects'] });
+      },
+    });
   }
   const text = (field: 'key' | 'name', value: string, valid: boolean, onChange: (v: string) => void) => (
     <Field label={t(`link.${field}`)} htmlFor={`${id}-${field}`}>

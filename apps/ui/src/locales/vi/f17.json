@@ -345,6 +345,8 @@
     "station_version": "App và trạm lệch phiên bản nên chưa nối được.",
     "not_joined": "Máy này chưa nối trạm.",
     "project_exists": "Trạm đã có project dùng mã này. Hãy chọn mã khác.",
+    "project_not_found": "Project này đã bị gỡ khỏi app nên không ghép được.",
+    "station_project_not_found": "Project này không còn trên trạm. Danh sách đã tải lại, hãy chọn project khác.",
     "key_storage_unavailable": "Máy này không cất được khoá một cách an toàn nên không nối trạm được.",
     "other": "Không thực hiện được (mã {{code}}).",
     "limit_reached": "Trạm đã đủ số project nên không tạo thêm được. Hãy ghép với một project có sẵn.",
