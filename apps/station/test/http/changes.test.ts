@@ -97,6 +97,16 @@ it('AC-17-28: máy giữ thẻ mất liên lạc hay nối lại → app khác n
   expect(rows).toEqual([{ action: 'card.lost', device: s.an.deviceId }, { action: 'card.found', device: s.an.deviceId }]);
 });
 
+it('thẻ đã sang "Chờ review" → máy tắt bao lâu cũng không báo mất liên lạc', async () => {
+  const s = await board();
+  const cardId = await s.doing();
+  s.db.prepare("UPDATE cards SET state = 'review' WHERE id = ?").run(cardId);
+  const before = s.seq();
+  s.clock.now += 31 * MINUTE;
+  s.streams.beat();
+  expect(s.seq()).toBe(before);
+});
+
 it('R26: máy giữ thẻ chỉ cần còn nghe là chưa mất liên lạc; đóng app thì tính từ nhịp cuối', async () => {
   const s = await board();
   await s.doing();
