@@ -1,11 +1,11 @@
 // T-17-15 (F17 R31): cổng khoá trạm phía engine khi main trả lời muộn hoặc không trả lời.
 import fs from 'node:fs';
 import path from 'node:path';
-import type { StationKeyRequest } from '@aidev/contracts';
+import { DeviceKeySchema, type StationKeyRequest } from '@aidev/contracts';
 import { unzip } from '@aidev/kernel/testing';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { type ParentPortLike, runUtilityProcess, STATION_KEY_TIMEOUT_MS, type StationKeyPort, stationKeyChannel } from '../src/index.ts';
-import { tempHome } from './helpers.ts';
+import { joinedHome, tempHome } from './helpers.ts';
 
 const KEY = `aidst_${'ab'.repeat(32)}`;
 const OLD = `aidst_${'cd'.repeat(32)}`;
@@ -40,6 +40,18 @@ describe('T-17-15 — cổng khoá trạm của engine', () => {
     expect([left.sent.map((m) => m.key), left.port.current()]).toEqual([[KEY, null], null]);
   });
 
+  it('thử cất → báo đúng kết quả, không đổi khoá đang dùng, không để lại khoá thử', async () => {
+    const [none, joined] = [setup(), setup(KEY)];
+    const checks = [none.port.check(), joined.port.check()];
+    none.port.onResult({ type: 'station_key', requestId: none.sent[0]?.requestId ?? '', ok: false, reason: 'no_safe_storage' });
+    joined.ok(0);
+    await vi.waitFor(() => expect(none.sent).toHaveLength(2));
+    none.ok(1);
+    await expect(Promise.all(checks)).resolves.toEqual([{ ok: false, reason: 'no_safe_storage' }, { ok: true }]);
+    expect(none.sent[0]).toEqual({ type: 'station_key', requestId: expect.any(String), key: DeviceKeySchema.parse(none.sent[0]?.key) });
+    expect([none.sent[1]?.key, none.port.current(), joined.sent.map((m) => m.key), joined.port.current()]).toEqual([null, null, [KEY], KEY]);
+  });
+
   it('xoá trong lúc đang cất → kết quả cất tới sau không đưa khoá trở lại', async () => {
     const { port, ok } = setup();
     const both = [port.save(KEY), port.clear()];
@@ -50,14 +62,14 @@ describe('T-17-15 — cổng khoá trạm của engine', () => {
 
   it('AC-17-16: engine chạy với khoá trạm → khoá không nằm trong env, thư mục dữ liệu (cả aidev.db) hay gói chẩn đoán', async () => {
     vi.useRealTimers();
-    const [home, out] = [tempHome(), tempHome()];
+    const [home, out] = [joinedHome(), tempHome()];
     let deliver: Parameters<ParentPortLike['on']>[1] = () => undefined;
     let port: StationKeyPort | undefined;
     const errors: unknown[] = [];
     const engine = runUtilityProcess({ on: (_e, l) => (deliver = l), postMessage: () => undefined }, { onStationKey: (p) => (port = p), onError: (e) => errors.push(String(e)) });
     const link = { on: () => undefined, off: () => undefined, start: () => undefined, postMessage: () => undefined };
     deliver({ data: { type: 'init', aidevHome: home, isPackaged: false, resourcesPath: home, forkedAt: 1, keyring: null, stationKey: KEY }, ports: [link] });
-    await vi.waitFor(() => expect(port?.current()).toBe(KEY));
+    await vi.waitFor(() => expect([Boolean(engine()), port?.current()]).toEqual([true, KEY]));
     const res = (await engine()?.dispatch({ apiVersion: 1, id: 'd', kind: 'command', name: 'diagnostics.export', input: { targetDir: out } } as never)) as { output: { path: string } };
     const zip = [...unzip(fs.readFileSync(res.output.path)).values()];
     deliver({ data: { type: 'shutdown' } });
