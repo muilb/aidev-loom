@@ -1,5 +1,5 @@
 // Màn nhận việc (F17 R10, R10b, INV-22; T-17-28), hàm thuần. Mã băm, workflow và cách làm gửi lại đúng như đã hiện.
-import type { ApiInput, ApiOutput, BoardCard } from '@aidev/contracts';
+import type { ApiInput, ApiOutput, BoardCard, Card } from '@aidev/contracts';
 import { hiddenCount } from '../../components/hidden-chars.ts';
 
 export type AcceptPreview = ApiOutput<'board.acceptPreview'>['items'][number];
@@ -12,8 +12,14 @@ export function waitingForMe(cards: readonly BoardCard[], local: readonly Local[
   return cards.filter(({ card, claim }) => card.state === 'ready' && card.mode === 'agent' && claim === null && memberId !== null && card.assigneeId === memberId && !accepted.has(card.id)).length;
 }
 
+/**
+ * Cỡ và workflow của đúng bản đang nhận (INV-22); bản sao bảng có thể đã khác. Engine chưa trả hai trường này thì lấy ở bảng.
+ */
+export const shownWork = (item: AcceptPreview, card: Card) =>
+  item.workflowId === null ? { size: item.size ?? card.size, workflow: card.workflow } : { size: item.size, workflow: item.workflowId };
+
 /** Một bản nội dung đã hiện; đổi bất cứ phần nào thì là bản khác. */
-export const versionKey = (i: AcceptPreview) => JSON.stringify([i.cardId, i.contentHash, i.workflow?.source, i.workflow?.hash, i.fromBase]);
+export const versionKey = (i: AcceptPreview) => JSON.stringify([i.cardId, i.contentHash, i.workflow?.source, i.workflow?.hash, i.fromBase, i.size, i.workflowId]);
 
 export interface AcceptRow {
   item: AcceptPreview;

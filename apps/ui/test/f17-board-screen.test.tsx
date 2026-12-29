@@ -79,6 +79,15 @@ describe('màn Bảng việc', () => {
     expect(await screen.findByText(/Chưa tải được bảng lần nào/, undefined, SLOW)).toBeTruthy();
   });
 
+  it('bảng dài hơn mức app đọc → nói rõ, không hiện mã lỗi', async () => {
+    const { engine } = await open({ status: { connection: 'not_joined' } });
+    engine.handle('board.get', () => {
+      throw new ApiFailure(apiError('internal', 'fake', { reason: 'board_too_large' }));
+    });
+    act(() => engine.emit('board', [{ type: 'status', status: fakeBoardStatus() }]));
+    expect((await screen.findByRole('alert', undefined, SLOW)).textContent).toMatch(/lớn hơn mức app đọc được/);
+  });
+
   it('engine chưa có phần bảng việc → nói rõ bản này chưa có, không hiện mã lỗi', async () => {
     const engine = createDevEngine();
     engine.handle('board.status', () => {

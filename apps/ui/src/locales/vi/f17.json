@@ -352,6 +352,7 @@
     "key_storage_unavailable": "Máy này không cất được khoá một cách an toàn nên không nối trạm được.",
     "other": "Không thực hiện được (mã {{code}}).",
     "limit_reached": "Trạm đã đủ số project nên không tạo thêm được. Hãy ghép với một project có sẵn.",
+    "board_too_large": "Bảng việc này lớn hơn mức app đọc được. Hãy báo người giữ trạm.",
     "not_implemented": "Bản app này chưa có phần nối trạm. Bảng việc dùng được từ bản có phần đó."
   },
   "machine": {

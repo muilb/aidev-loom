@@ -1,6 +1,6 @@
 // Hàm thuần của màn nhận việc (F17 R10b, INV-22; T-17-28).
 import { describe, expect, it } from 'vitest';
-import { acceptRows, versionKey, waitingForMe, type AcceptPreview } from '../src/screens/board/accept-model.ts';
+import { acceptRows, shownWork, versionKey, waitingForMe, type AcceptPreview } from '../src/screens/board/accept-model.ts';
 import { FAKE_MEMBERS, fakeCard, fakeClaim, fakeId } from '../src/screens/board/fake-data.ts';
 
 const item = (over: Partial<AcceptPreview> = {}): AcceptPreview => ({
@@ -8,6 +8,13 @@ const item = (over: Partial<AcceptPreview> = {}): AcceptPreview => ({
 });
 
 describe('accept-model', () => {
+  it('INV-22: cỡ và workflow theo bản đang nhận; engine chưa trả thì theo bảng', () => {
+    const { card } = fakeCard(1, { size: 'M', workflow: 'cu' });
+    expect(shownWork(item({ size: 'S', workflowId: 'moi' }), card)).toEqual({ size: 'S', workflow: 'moi' });
+    expect(shownWork(item({ size: null, workflowId: 'moi' }), card).size).toBeNull();
+    expect(shownWork(item({ size: null, workflowId: null }), card)).toEqual({ size: 'M', workflow: 'cu' });
+  });
+
   it('chọn sẵn thẻ sạch; ký tự ẩn, bị chặn, thiếu workflow hoặc vừa đổi thì không', () => {
     const checked = (i: AcceptPreview, opened = new Set([versionKey(i)])) => acceptRows([i], opened, new Map())[0]?.checked;
     expect(checked(item())).toBe(true);
