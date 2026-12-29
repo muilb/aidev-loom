@@ -1,10 +1,10 @@
 // T-17-16: nối, ngắt trạm và trạng thái nối (F17 R1, R2, R2b, R4, R33, R35).
 import { DEFAULT_BOARD_SETTINGS } from '@aidev/contracts';
 import { kernelEnv } from '@aidev/kernel/testing';
+import { RETRY_MS } from '@aidev/service-station-link';
 import { expect, it, vi } from 'vitest';
-import { RETRY_MS } from '../src/index.ts';
 import { CODE, ID, JOINED, KEY, engine, reason, station } from './setup.ts';
-import { HELLO, testCert } from './station.ts';
+import { HELLO, testCert } from '@aidev/service-station-link/testing';
 
 it('nối: xác nhận chứng chỉ rồi mới gửi mã mời; xong thì cất khoá, ghi audit và nối được', async () => {
   const s = await station();

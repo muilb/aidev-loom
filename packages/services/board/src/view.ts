@@ -1,7 +1,8 @@
 // `board.get` và `board.card`: bản sao bảng kèm phần chỉ máy này biết (F17 R19, R24).
 import { ApiFailure, type ApiOutput, apiError, type BoardCard } from '@aidev/contracts';
+import type { Connection } from '@aidev/service-station-link';
 import type { Accept } from './accept.ts';
-import type { Connection } from './connection.ts';
+import { IS_CLAIM } from './links.ts';
 import type { Mirror } from './mirror.ts';
 import type { BoardDeps, BoardServices } from './ports.ts';
 
@@ -11,7 +12,7 @@ export function createBoardView({ db }: Pick<BoardServices, 'db'>, deps: BoardDe
   /** Phần của mỗi thẻ chỉ máy này biết. */
   async function locals(projectId: string, cards: readonly BoardCard[]): Promise<CardLocal[]> {
     const accepted = await accept.states(projectId, cards);
-    const rows = db.prepare('SELECT card_id AS id, session_id AS sessionId, closed_at AS closedAt FROM board_link WHERE project_id = ? ORDER BY attempt')
+    const rows = db.prepare(`SELECT card_id AS id, session_id AS sessionId, closed_at AS closedAt FROM board_link WHERE project_id = ? AND ${IS_CLAIM} ORDER BY attempt`)
       .all<{ id: string; sessionId: string | null; closedAt: number | null }>(projectId);
     const last = new Map(rows.map((r) => [r.id, r]));
     const deviceId = deps.settings.get().joined?.deviceId;
@@ -25,7 +26,7 @@ export function createBoardView({ db }: Pick<BoardServices, 'db'>, deps: BoardDe
   return {
     async get(projectId: string): Promise<ApiOutput<'board.get'>> {
       const b = await mirror.board(projectId);
-      return { board: b, local: await locals(projectId, b?.cards ?? []) };
+      return { board: b, local: await locals(projectId, b?.cards ?? []), syncedAt: b ? mirror.syncedAt(projectId) : null };
     },
     async card(projectId: string, cardId: string): Promise<ApiOutput<'board.card'>> {
       const found = (await mirror.board(projectId))?.cards.find((c) => c.card.id === cardId);

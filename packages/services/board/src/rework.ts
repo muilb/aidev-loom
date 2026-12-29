@@ -16,6 +16,8 @@ export function previousSession(db: BoardServices['db'], card: Card): string | n
   // Session hỏng trước bước tạo PR không phải lần làm được review.
   const made = db.prepare(MADE_SQL).all<{ id: string; out: string | null }>(card.id).filter((r) => r.out !== null)
     .map((r) => ({ id: r.id, prUrl: nodeLinks({ workspaceJson: null, prOutputJson: r.out }).prUrl }));
-  // `prUrl` null: máy không tự tạo được PR (không có `gh`), người dùng đã dán link.
-  return (made.find((m) => m.prUrl === last) ?? made.find((m) => m.prUrl === null))?.id ?? null;
+  // `prUrl` null: máy không tự tạo được PR (không có `gh`), người dùng đã dán link nên không so được. Chỉ tin khi máy này làm đủ
+  // số lần đã review; thiếu là có lần do máy khác làm.
+  const pasted = made.length >= card.rework.length ? made.find((m) => m.prUrl === null) : undefined;
+  return (made.find((m) => m.prUrl === last) ?? pasted)?.id ?? null;
 }

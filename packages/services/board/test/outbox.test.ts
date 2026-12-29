@@ -1,11 +1,10 @@
 // T-17-26: hàng chờ gửi tiến độ và kết quả (F17 R18, R25, R27; AC-17-10 phần engine).
 import { ApiFailure, apiError } from '@aidev/contracts';
 import { kernelEnv } from '@aidev/kernel/testing';
+import { boardFail, type OutgoingCommand } from '@aidev/service-station-link';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { createLinks } from '../src/links.ts';
 import { createOutbox, type Outbox } from '../src/outbox.ts';
-import type { OutgoingCommand } from '../src/outgoing.ts';
-import { boardFail } from '../src/problems.ts';
 import { EPOCH, ID, JOINED, KEY, LOCAL, board, engine, station } from './setup.ts';
 
 const A = { cardId: ID, claimToken: ID };
@@ -26,7 +25,7 @@ function setup() {
   const db = env.db;
   const services = { db, events: env.router.services.events, now: () => Date.now() };
   const links = createLinks(services);
-  const s = { applied: new Map<string, string>(), sent: 0, fail: null as unknown, lost: false, expired: [] as string[], gate: Promise.resolve() };
+  const s = { applied: new Map<string, string>(), sent: 0, fail: null as unknown, lost: false, expired: [] as string[], broken: [] as string[][], gate: Promise.resolve() };
   const say = ({ name, input }: OutgoingCommand) => `${name} ${(input as { step?: string }).step ?? ''}`.trim();
   const start = (): Outbox => {
     const o = createOutbox(services, links, {
@@ -37,7 +36,7 @@ function setup() {
         s.applied.set(id, say(command));
         if (s.lost) throw boardFail('conflict', 'station_offline');
       },
-      onChange: () => undefined, onExpired: (_p, cardId) => void s.expired.push(cardId),
+      onChange: () => undefined, onExpired: (_p, cardId) => void s.expired.push(cardId), onBroken: (cardId, why) => void s.broken.push([cardId, why]),
     });
     open.push(o);
     return o;
@@ -166,4 +165,14 @@ it('mở lại app với tin còn chờ → nối được trạm thì tự gử
   await vi.waitFor(async () => expect((await e.env.call('board.status', {})).unsent).toBe(0));
   expect(s.seen.filter((r) => r.path === '/v1/commands').map((r) => (r.body as { name: string }).name)).toEqual(['card.progress']);
   expect(e.env.published.at(-1)).toMatchObject({ events: [{ type: 'status', status: { unsent: 0 } }] });
+});
+
+it('dòng hỏng trong hàng chờ → bỏ và báo, thẻ khác và tin sau của cùng thẻ vẫn gửi', async () => {
+  const t = setup();
+  for (const body of ['not json', 'null']) t.db.prepare("INSERT INTO board_outbox (command_id, card_id, body_json, created_at) VALUES ('X', ?, ?, 1)").run(A.cardId, body);
+  t.box.enqueue('card.progress', { ...A, ...at('a1') });
+  t.box.enqueue('card.progress', { ...B, ...at('b1') });
+  await t.run();
+  expect([t.got().sort(), t.rows()]).toEqual([['card.progress a1', 'card.progress b1'], 0]);
+  expect(t.s.broken).toEqual([[A.cardId, 'unknown_command'], [A.cardId, 'unknown_command']]);
 });

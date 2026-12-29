@@ -6,7 +6,7 @@ import {
 import { newId } from '@aidev/kernel';
 import { afterEach, expect, vi } from 'vitest';
 import { type BoardDeps, registerBoardHandlers } from '../src/index.ts';
-import { HELLO, fakeStation, json, type TestCert } from './station.ts';
+import { HELLO, fakeStation, json, type TestCert } from '@aidev/service-station-link/testing';
 
 export const ID = '01J0000000000000000000000A';
 export const KEY = `aidst_${'ab'.repeat(32)}`;
@@ -35,6 +35,7 @@ export async function station(cert?: TestCert, port?: number) {
   const s = Object.assign(await fakeStation((r, res) => {
     if (r.path === '/v1/hello') return json(res, s.hello);
     if (r.path === '/v1/join') return json(res, { member: { id: ID, name: 'An' }, deviceId: ID, deviceKey: KEY });
+    if (r.path === '/v1/commands' && s.refuseCommand) return json(res, { ok: false, error: { code: s.refuseCommand } }, 409);
     if (s.refuse) return json(res, { ok: false, error: { code: s.refuse, ...(s.refuse === 'move_refused' && { refusal: s.refusal }) } }, 401);
     if (r.path.endsWith('/board')) return s.board ? json(res, s.board) : json(res, { ok: false, error: { code: 'not_found' } }, 404);
     if (r.path.endsWith('/log')) return json(res, { comments: [], history: [] });
@@ -46,7 +47,7 @@ export async function station(cert?: TestCert, port?: number) {
     if (r.path === '/v1/commands' && s.dropReplies > 0) return void (s.dropReplies--, res.destroy());
     json(res, r.path === '/v1/commands' ? { ok: true, seq: 1, createdId: ID, claimToken: `01J00000000000000000000T${String(s.claims++).padStart(2, '0')}` } : s.projects);
   }, cert, '127.0.0.1', port), {
-    hello: HELLO, claims: 0, refuse: null as string | null, dropReplies: 0, refusal: 'not_ready', projects: [] as StationProject[], board: null as BoardSnapshot | null, streams: [] as { write(s: string): unknown; end(): unknown; destroyed: boolean }[],
+    hello: HELLO, claims: 0, refuse: null as string | null, refuseCommand: null as string | null, dropReplies: 0, refusal: 'not_ready', projects: [] as StationProject[], board: null as BoardSnapshot | null, streams: [] as { write(s: string): unknown; end(): unknown; destroyed: boolean }[],
     push: (c: StationChange) => s.streams.forEach((r) => r.write(`data: ${JSON.stringify(c)}\n\n`)),
   });
   cleanups.push(s.close);
@@ -65,9 +66,10 @@ export function engine(saved: Partial<BoardSettings> = {}, key: string | null = 
   };
   // Như migration 008; package dịch vụ không import adapters/store. `engine-host` test với DB thật.
   env.db.exec(`CREATE TABLE board_cache (project_id TEXT PRIMARY KEY, epoch TEXT, last_seq INTEGER, board_json TEXT, fetched_at INTEGER);
-    CREATE TABLE board_link (claim_token TEXT PRIMARY KEY, session_id TEXT, project_id TEXT, card_id TEXT, attempt INTEGER, created_at INTEGER, closed_at INTEGER);
+    CREATE TABLE board_link (claim_token TEXT PRIMARY KEY, session_id TEXT, project_id TEXT, card_id TEXT, attempt INTEGER CHECK (attempt >= 1), created_at INTEGER, closed_at INTEGER);
     CREATE TABLE board_outbox (seq INTEGER PRIMARY KEY, command_id TEXT, card_id TEXT, body_json TEXT, created_at INTEGER, tries INTEGER NOT NULL DEFAULT 0, last_error TEXT);
-    CREATE TABLE board_accept (card_id TEXT PRIMARY KEY, project_id TEXT, content_hash TEXT, workflow_source TEXT, workflow_hash TEXT, mode TEXT, accepted_at INTEGER);`);
+    CREATE TABLE board_accept (card_id TEXT PRIMARY KEY, project_id TEXT, content_hash TEXT, workflow_source TEXT, workflow_hash TEXT, mode TEXT, accepted_at INTEGER);
+    ALTER TABLE sessions ADD COLUMN workspace_pin_json TEXT;`);
   for (const body of queued) env.db.prepare('INSERT INTO board_outbox (command_id, card_id, body_json, created_at) VALUES (?, ?, ?, 1)').run(newId(), ID, body);
   const stop = registerBoardHandlers(env.router, {
     key: keys, projects, workflow, sessions, settings: { get: () => settings, write, onEdited: (f) => void (edited = f) },
@@ -82,3 +84,15 @@ export function engine(saved: Partial<BoardSettings> = {}, key: string | null = 
   return { env, stop, remember, remembered, keys, until, changes, edit, settings: () => settings };
 }
 export const reason = async (e: ReturnType<typeof engine>, ...call: Parameters<KernelEnv['callError']>) => (await e.env.callError(...call)).reason;
+
+/** Session đã làm thẻ trên máy này. `pr`: link PR; `local` = xong mà không tạo được PR; `null` = chưa tới bước tạo PR. */
+export function madeSession(db: KernelEnv['db'], s: { id: string; projectId: string; cardId: string; pr: string | null; worktree?: boolean }): void {
+  const steps = JSON.stringify({ workflow: { steps: [{ id: 'pr', uses: 'git.pr' }] } });
+  db.prepare("INSERT OR IGNORE INTO projects (id, name, path, created_at) VALUES (?, 'p', 'p', 1)").run(s.projectId);
+  db.prepare("INSERT OR IGNORE INTO workflow_snapshots (hash, workflow_json, created_at) VALUES ('co-pr', ?, 1)").run(steps);
+  db.prepare(`INSERT INTO sessions (id, seq, project_id, workflow_snapshot, title, params_json, state, workspace_pin_json, created_at, updated_at)
+    VALUES (?, (SELECT coalesce(max(seq), 0) + 1 FROM sessions), ?, 'co-pr', 't', '{}', 'done', ?, 1, 1)`).run(s.id, s.projectId, s.worktree === false ? null : '{}');
+  const out = s.pr === 'local' ? { kind: 'local', pushedSha: 'a'.repeat(40) } : { kind: 'pr', url: s.pr, pushedSha: 'a'.repeat(40) };
+  if (s.pr !== null) db.prepare("INSERT INTO step_runs (id, session_id, step_id, attempt, iteration, state, output_json) VALUES (?, ?, 'pr', 1, 1, 'passed', ?)").run(`run-${s.id}`, s.id, JSON.stringify(out));
+  db.prepare('INSERT INTO board_link (claim_token, session_id, project_id, card_id, attempt, created_at, closed_at) VALUES (?, ?, ?, ?, 1, 1, 1)').run(`token-${s.id}`, s.id, s.projectId, s.cardId);
+}
