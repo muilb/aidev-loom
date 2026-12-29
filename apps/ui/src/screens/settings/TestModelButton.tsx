@@ -2,6 +2,7 @@
 import { AlertDialog } from 'radix-ui';
 import { useMutation } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
+import { DialogFrame } from '../../components/DialogFrame.tsx';
 import { useEngine } from '../../engine/EngineProvider.tsx';
 import { toApiError } from '../../engine/transport.ts';
 
@@ -18,23 +19,14 @@ export function TestModelButton({ provider, model }: { provider: string; model: 
             {t('agentSettings.test.action')}
           </button>
         </AlertDialog.Trigger>
-        <AlertDialog.Portal>
-          <AlertDialog.Overlay className="st-overlay" />
-          <AlertDialog.Content className="st-dialog">
-            <AlertDialog.Title>{t('agentSettings.test.title', { provider, model })}</AlertDialog.Title>
-            <AlertDialog.Description>{t('agentSettings.test.costWarning')}</AlertDialog.Description>
-            <div className="st-actions">
-              <AlertDialog.Cancel asChild>
-                <button type="button">{t('agentSettings.cancel')}</button>
-              </AlertDialog.Cancel>
-              <AlertDialog.Action asChild>
-                <button type="button" className="st-primary" onClick={() => test.mutate()}>
-                  {t('agentSettings.test.confirm')}
-                </button>
-              </AlertDialog.Action>
-            </div>
-          </AlertDialog.Content>
-        </AlertDialog.Portal>
+        <DialogFrame
+          confirm
+          title={t('agentSettings.test.title', { provider, model })}
+          description={t('agentSettings.test.costWarning')}
+          cancel={t('agentSettings.cancel')}
+          submit={t('agentSettings.test.confirm')}
+          onSubmit={() => test.mutate()}
+        />
       </AlertDialog.Root>
       <span className="st-hint" role="status">
         {test.isPending
