@@ -14,6 +14,7 @@ const KEYS: Record<string, string> = {
   github_pat: j('github', '_pat_', 'A1b2C3d4_'.repeat(4)),
   xoxb: j('xo', 'xb-', '1234567890-abcdefghij'),
   AKIA: j('AK', 'IA', 'ABCDEFGH12345678'),
+  aidst: j('aid', 'st_', '0a1b2c3d'.repeat(8)),
   JWT: j('ey', 'JhbGciOiJIUzI1NiJ9', '.', 'eyJzdWIiOiIxMjM0In0', '.', 'sigABCdef123'),
 };
 
