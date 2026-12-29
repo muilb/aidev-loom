@@ -7,12 +7,12 @@ import ts from 'typescript';
 import { describe, expect, it } from 'vitest';
 
 const SRC = resolve(fileURLToPath(import.meta.url), '../../src');
-const DIRS = '{components/approval,screens/projects,screens/settings}';
+const DIRS = '{components/approval,dialogs/new-session,screens/projects,screens/settings}';
 /** Lớp hợp lệ: kiểu chung, hoặc nút cố ý trông như liên kết / mục danh sách / nhãn. */
 const STYLED = /\b(sh-btn|sh-input|sh-nav-item|ap-link|pj-item-main|pj-badge)\b/;
 const NATIVE = new Set(['checkbox', 'radio', 'hidden']);
 /** Ô số ở T-12-60, guard ở T-16-56 phần 2: xong phần nào thì bỏ tên đó. */
-const LATER = /(NumberField|GuardForm|GuardSection|GuardTester)\.tsx$/;
+const LATER = /(NumberField|PreviewPanel|GuardForm|GuardSection|GuardTester)\.tsx$/;
 
 function unstyled(file: string): string[] {
   const source = ts.createSourceFile(file, readFileSync(resolve(SRC, file), 'utf8'), ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
