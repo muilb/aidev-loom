@@ -1,0 +1,107 @@
+// T-17-14 phần 2: nghe thay đổi trạm đẩy xuống, tự nối lại (F17 R24, R32; plan F17 §5.1).
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { listenChanges, RETRY_MS, SILENCE_MS, StationClient } from '../src/index.ts';
+import { HELLO, fakeStation, json } from './station.ts';
+
+const ID = '01J0000000000000000000000A';
+const change = (seq: number) => ({ seq, change: { type: 'comment', cardId: ID } });
+const line = (seq: number): string => `data: ${JSON.stringify(change(seq))}\n\n`;
+type Res = Parameters<typeof json>[0];
+
+const cleanups: (() => unknown)[] = [];
+/** Đồng hồ thật cho mạng, chỉ thay thời gian chờ nối lại bằng 5 ms và ghi lại số đã xin. */
+let waits: number[] = [];
+beforeEach(() => {
+  waits = [];
+  const real = globalThis.setTimeout;
+  vi.spyOn(globalThis, 'setTimeout').mockImplementation(((fn: () => void, ms?: number) => {
+    if (!(RETRY_MS as readonly number[]).includes(ms ?? 0)) return real(fn, ms);
+    waits.push(ms ?? 0);
+    return real(fn, 5);
+  }) as typeof setTimeout);
+});
+afterEach(async () => {
+  for (const c of cleanups.splice(0)) await c();
+  vi.restoreAllMocks();
+});
+
+/** `streams[i]` trả lời lần nghe thứ i; hết danh sách thì giữ mở, không gửi gì. */
+async function setup(streams: ((res: Res) => void)[], hello: () => unknown = () => HELLO) {
+  const s = await fakeStation((r, res) => {
+    if (r.path === '/v1/hello') return json(res, hello());
+    const answer = streams.shift();
+    if (answer) return answer(res);
+    res.writeHead(200).flushHeaders();
+  });
+  const client = new StationClient({ address: s.address, cert: s.cert, deviceKey: () => 'ab'.repeat(32) });
+  const got: unknown[] = [];
+  const stop = listenChanges(client, { projectId: ID, epoch: ID, after: 4 }, {
+    onOnline: () => got.push('nối'), onChange: (c) => got.push(c.seq), onOffline: (p) => got.push(p), onEnd: (p) => got.push({ dừng: p }),
+  });
+  cleanups.push(stop, () => client.close(), s.close);
+  return { got, stop, asked: () => s.paths().filter((p) => p !== '/v1/hello').map((p) => p.split('after=')[1]) };
+}
+const events = (text: string) => (res: Res) => void res.writeHead(200).end(text);
+const refuse = (code: string) => (res: Res) => json(res, { ok: false, error: { code } }, 409);
+const lost = { kind: 'unreachable' };
+
+describe('T-17-14 — nghe thay đổi của trạm', () => {
+  it('nhận từng thay đổi, kể cả dòng bị cắt giữa chữ có dấu; bỏ nhịp giữ nối và thay đổi đã có', async () => {
+    const t = await setup([(res) => {
+      const raw = Buffer.from(`: nhịp đều\n\n${line(4)}${line(5)}${line(6)}`);
+      res.writeHead(200).write(raw.subarray(0, 6));
+      setTimeout(() => res.write(raw.subarray(6, 60)), 10);
+      setTimeout(() => res.write(raw.subarray(60)), 20);
+    }]);
+    await vi.waitFor(() => expect(t.got).toEqual(['nối', 5, 6]));
+  });
+
+  it('R24: đứt → báo mất nối, nối lại và nghe tiếp từ thay đổi cuối đã nhận', async () => {
+    const t = await setup([events(line(5) + line(6)), (res) => void res.writeHead(200).write(line(7))]);
+    await vi.waitFor(() => expect(t.got).toEqual(['nối', 5, 6, lost, 'nối', 7]));
+    expect(t.asked()).toEqual(['4', '6']);
+  });
+
+  it('không nối được nhiều lần → chờ lâu dần; nối được thì tính lại từ đầu', async () => {
+    const down = (res: Res): void => void res.destroy();
+    const t = await setup([down, down, down, down, down, events(''), down]);
+    await vi.waitFor(() => expect(t.got.filter((g) => g === 'nối')).toHaveLength(2));
+    expect(waits).toEqual([1000, 3000, 10_000, 30_000, 30_000, 1000, 1000 * 3]);
+  });
+
+  it('trạm im lặng quá hạn → coi như mất nối', async () => {
+    expect(SILENCE_MS).toBeGreaterThan(2 * 20_000);
+    const s = await fakeStation((r, res) => (r.path === '/v1/hello' ? json(res, HELLO) : res.writeHead(200).flushHeaders()));
+    const client = new StationClient({ address: s.address, cert: s.cert, deviceKey: () => 'ab'.repeat(32) });
+    cleanups.push(() => client.close(), s.close);
+    const chunks = await client.stream('/v1/x', 50, new AbortController().signal);
+    await expect((async () => { for await (const _ of chunks); })()).rejects.toThrow();
+  });
+
+  it('R32, R4: trạm đổi đợt dữ liệu, khoá bị thu hồi, trả lời sai dạng → dừng hẳn, không thử lại', async () => {
+    for (const [answer, problem] of [
+      [refuse('epoch_changed'), { kind: 'refused', error: { code: 'epoch_changed' } }],
+      [refuse('revoked'), { kind: 'refused', error: { code: 'revoked' } }],
+      [events('data: {"seq":5}\n\n'), { kind: 'bad_reply' }],
+    ] as const) {
+      const t = await setup([answer]);
+      await vi.waitFor(() => expect(t.got.at(-1)).toEqual({ dừng: problem }));
+      expect([t.asked().length, waits]).toEqual([1, []]);
+    }
+  });
+
+  it('AC-17-30: lệch phiên bản → chưa nghe, vẫn thử lại; trạm cập nhật xong thì tự nối', async () => {
+    const versions = [HELLO.protocol + 1, HELLO.protocol];
+    const t = await setup([], () => ({ ...HELLO, protocol: versions.shift() ?? HELLO.protocol }));
+    await vi.waitFor(() => expect(t.got).toEqual([{ kind: 'version', outdated: 'app', stationVersion: HELLO.version }, 'nối']));
+    expect(t.asked()).toEqual(['4']);
+  });
+
+  it('dừng → không báo gì thêm và không nối lại', async () => {
+    const t = await setup([]);
+    await vi.waitFor(() => expect(t.got).toEqual(['nối']));
+    t.stop();
+    await new Promise((ok) => setTimeout(ok, 40));
+    expect([t.got, t.asked().length, waits]).toEqual([['nối'], 1, []]);
+  });
+});

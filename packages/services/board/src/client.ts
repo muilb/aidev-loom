@@ -42,6 +42,7 @@ interface Send {
   body?: unknown;
   /** `false` = không gửi kèm khoá máy (`hello`, `join`). */
   auth?: boolean;
+  signal?: AbortSignal | undefined;
 }
 
 /** Chặn trả lời quá lớn làm đầy bộ nhớ engine. */
@@ -100,6 +101,15 @@ export class StationClient {
     return this.checkedJson({ path: STATION_PATHS.commands, body }, AcceptedSchema);
   }
 
+  /** Mở luồng thay đổi; người gọi đọc từng đoạn chữ. Im lặng quá `idleMs` thì luồng lỗi. */
+  async stream(path: string, idleMs: number, signal: AbortSignal): Promise<AsyncIterable<string>> {
+    await this.hello();
+    const res = await this.open({ path, signal });
+    if (res.statusCode !== 200) return this.refuse(await readAll(res));
+    res.socket.setTimeout(idleMs);
+    return res.setEncoding('utf8') as AsyncIterable<string>;
+  }
+
   close(): void {
     this.agent.destroy();
   }
@@ -123,7 +133,7 @@ export class StationClient {
     throw new StationFailure({ kind: 'refused', error: refusal.error });
   }
 
-  private open({ path, body, auth = true }: Send): Promise<Reply> {
+  private open({ path, body, auth = true, signal }: Send): Promise<Reply> {
     const key = auth ? this.opts.deviceKey() : null;
     if (auth && key === null) return Promise.reject(new StationFailure({ kind: 'refused', error: { code: 'unauthorized' } }));
     const headers = {
@@ -133,7 +143,7 @@ export class StationClient {
     };
     return new Promise((resolve, reject) => {
       const req = https.request({
-        ...stationHost(this.opts.address), path, headers, agent: this.agent, timeout: IDLE_MS, method: body === undefined ? 'GET' : 'POST',
+        ...stationHost(this.opts.address), path, headers, agent: this.agent, timeout: IDLE_MS, method: body === undefined ? 'GET' : 'POST', signal,
       }, resolve);
       req.on('timeout', () => req.destroy(new Error('timeout')));
       req.on('error', () => {
