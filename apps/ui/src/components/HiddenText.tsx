@@ -1,4 +1,4 @@
-// Chữ của repo ở màn tin cậy workflow (F12 R2d): hiện như dữ liệu (React tự thoát HTML), ký tự ẩn / đảo chiều thành `⟨U+XXXX⟩`
+// Chữ sẽ đưa cho agent, ở màn tin cậy workflow (F12 R2d) và màn nhận việc (F17 R10b): hiện như dữ liệu (React tự thoát HTML), ký tự ẩn / đảo chiều thành `⟨U+XXXX⟩`
 // có màu và tên nhóm khi rê chuột. Khối dài giữ nguyên dấu cách, xuống dòng; thứ tự hiển thị đúng thứ tự trong file.
 import { useTranslation } from 'react-i18next';
 import { hiddenCount, hiddenSegments } from './hidden-chars.ts';
@@ -9,13 +9,13 @@ export function HiddenText({ text, block = false }: { text: string; block?: bool
     typeof p === 'string' ? (
       p
     ) : (
-      <span key={i} className="wt-hidden" data-kind={p.kind} title={t(`workflowTrust.hidden.${p.kind}`)}>
+      <span key={i} className="sh-hidden" data-kind={p.kind} title={t(`workflowTrust.hidden.${p.kind}`)}>
         {p.mark}
       </span>
     ),
   );
   return block ? (
-    <pre className="wt-text" dir="ltr">
+    <pre className="sh-source" dir="ltr">
       {parts}
     </pre>
   ) : (
@@ -23,14 +23,14 @@ export function HiddenText({ text, block = false }: { text: string; block?: bool
   );
 }
 
-/** Toàn văn kèm số ký tự ẩn (nếu có) để dev không bỏ sót. */
+/** Toàn văn kèm số ký tự ẩn (nếu có) để người đọc không bỏ sót. */
 export function Body({ text }: { text: string }) {
   const { t } = useTranslation('f12');
   const n = hiddenCount(text);
   return (
     <>
       {n > 0 && (
-        <p className="wt-warn" role="note">
+        <p className="sh-warn-line" role="note">
           {t('workflowTrust.hiddenCount', { count: n })}
         </p>
       )}
