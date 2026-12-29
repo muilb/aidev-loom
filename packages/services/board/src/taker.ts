@@ -2,7 +2,7 @@
 // dùng bấm "Bắt đầu". Bắt đầu hỏng thì dừng lượt, chờ lần đổi sau.
 import { ApiFailure, type ApiInput, type BoardStatus } from '@aidev/contracts';
 import type { Accept } from './accept.ts';
-import type { Connection } from './connection.ts';
+import type { Connection } from '@aidev/service-station-link';
 import type { Mirror } from './mirror.ts';
 import type { BoardDeps, BoardServices } from './ports.ts';
 import { createTakeList } from './take-list.ts';

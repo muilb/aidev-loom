@@ -1,10 +1,10 @@
 // T-17-52: lệnh sửa thẻ, sprint và cửa gửi duy nhất (F17 R5, R8, R9, R21, R22, R24, R28, R30; AC-17-14, AC-17-15, AC-17-30; INV-23).
 import type { ApiInput } from '@aidev/contracts';
 import { kernelEnv } from '@aidev/kernel/testing';
+import { outgoing } from '@aidev/service-station-link';
 import { expect, it, vi } from 'vitest';
-import { outgoing } from '../src/outgoing.ts';
 import { EPOCH, ID, JOINED, KEY, LOCAL, board, card, engine, station } from './setup.ts';
-import { HELLO } from './station.ts';
+import { HELLO } from '@aidev/service-station-link/testing';
 
 const C = { projectId: LOCAL, cardId: card(1).card.id };
 const AT = { ...C, expectedRev: 3 };
@@ -124,12 +124,16 @@ it('trạm đã làm nhưng mất câu trả lời → gửi lại bằng cùng 
   s.dropReplies = 6;
   for (const text of ['b', 'c', 'd']) await expect(say(text)).rejects.toMatchObject({ error: { reason: 'station_offline' } });
   const [b, , c, , d] = ids().slice(3);
+  await say('d sửa');
   await say('b');
-  await say('c sửa');
+  await say('b');
   env.setNow(1_700_000_000_000 + 600_000);
   await say('d');
-  const [again, edited, late] = ids().slice(9);
+  const [edited, again, next, late] = ids().slice(9);
   expect(again).toBe(b);
-  expect([b, c, d]).not.toContain(edited);
-  expect([b, c, d]).not.toContain(late);
+  for (const id of [edited, next, late]) expect([b, c, d]).not.toContain(id);
+
+  s.refuse = 'card_changed';
+  await expect(say('e')).rejects.toMatchObject({ error: { reason: 'card_changed' } });
+  expect(ids()).toHaveLength(14);
 });

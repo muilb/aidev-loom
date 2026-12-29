@@ -3,7 +3,6 @@
 import type { BoardSettings, BoardStatus } from '@aidev/contracts';
 import { RETRY_MS } from './changes.ts';
 import { StationClient, StationFailure, type StationProblem } from './client.ts';
-import type { BoardDeps } from './ports.ts';
 import { boardFail, toApiFailure } from './problems.ts';
 
 /** Nhịp hỏi thăm khi đang nối. */
@@ -53,7 +52,13 @@ const targetOf = ({ address, cert }: BoardSettings) => (address && cert ? { id: 
 /** `onDrop`: client cũ vừa đóng, đừng dùng nữa. `onPolled`: vừa hỏi thăm trạm được. */
 type Hooks = { now(): number; onChange(): void; onRevoked(): Promise<void>; onDrop(): void; onPolled(): void };
 
-export function createConnection(deps: Omit<BoardDeps, 'projects'> & Hooks): Connection {
+/** Cài đặt trạm và khoá máy, chỉ đọc. */
+export interface LinkDeps {
+  settings: { get(): BoardSettings };
+  key: { current(): string | null };
+}
+
+export function createConnection(deps: LinkDeps & Hooks): Connection {
   let open: { id: string; client: StationClient } | null = null;
   let state = CONNECTING;
 
