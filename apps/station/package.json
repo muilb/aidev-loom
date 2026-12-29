@@ -15,7 +15,8 @@
   },
   "dependencies": {
     "@aidev/adapter-store": "workspace:*",
-    "@aidev/contracts": "workspace:*"
+    "@aidev/contracts": "workspace:*",
+    "@aidev/station-board": "workspace:*"
   },
   "devDependencies": {
     "@aidev/engine-host": "workspace:*",

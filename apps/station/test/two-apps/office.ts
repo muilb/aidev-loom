@@ -6,13 +6,13 @@ import type { Server } from 'node:https';
 import path from 'node:path';
 import type { ApiError, BoardStatus } from '@aidev/contracts';
 import { type Engine, type EngineOptions, type StationKeyPort, startEngine } from '@aidev/engine-host';
+import { createInvite } from '@aidev/station-board';
+import { newId } from '@aidev/station-board/testing';
 import { afterEach, expect } from 'vitest';
-import { createInvite } from '../../src/access/members.ts';
 import { ChangeStreams } from '../../src/http/change-streams.ts';
 import { stationRoutes } from '../../src/http/routes.ts';
 import { createStationServer } from '../../src/http/server.ts';
 import { type StationHome, createHome, openHome, renewCert } from '../../src/setup/home.ts';
-import { newId } from '../../src/store/ids.ts';
 import { tempPath } from '../setup/temp.ts';
 
 const closing: (() => void | Promise<void>)[] = [];

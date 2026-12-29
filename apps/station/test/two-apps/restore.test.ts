@@ -1,11 +1,10 @@
 // T-17-65: trạm khôi phục bản sao lưu trong lúc hai app đang dùng (F17 R32; AC-17-18), trạm thật và hai app thật.
 import type { ApiOutput, CardDraft } from '@aidev/contracts';
+import { applyCommand, listDevices } from '@aidev/station-board';
+import { newId } from '@aidev/station-board/testing';
 import { expect, it } from 'vitest';
 import { restoreBackup } from '../../src/backup/restore.ts';
 import { writeBackup } from '../../src/backup/snapshot.ts';
-import { listDevices } from '../../src/access/members.ts';
-import { applyCommand } from '../../src/board/apply.ts';
-import { newId } from '../../src/store/ids.ts';
 import { type App, stationProject, twoApps } from './office.ts';
 
 it('AC-17-18: trạm khôi phục bản sao lưu hôm trước → hai app tự nối lại, không hỏi mã mời, hiện đúng bản đó; ghi tiếp được', async () => {

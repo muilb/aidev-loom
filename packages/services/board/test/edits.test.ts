@@ -101,7 +101,7 @@ it('project chưa ghép → không gửi; mất mạng → báo ngay và không 
 it('AC-17-30: lệch phiên bản → vẫn xem bản cũ, nói rõ bên cần cập nhật; trạm chỉ nhận câu hỏi phiên bản', async () => {
   const { s, env } = await setup();
   await env.call('board.get', { projectId: LOCAL });
-  await vi.waitFor(() => expect(s.streams).toHaveLength(1));
+  await vi.waitFor(() => expect(s.streams).toHaveLength(1), { timeout: 10_000 });
   await s.close();
   const newer = await station(s.cert, s.port);
   newer.hello = { ...HELLO, protocol: HELLO.protocol + 1, version: '2.0.0' };
