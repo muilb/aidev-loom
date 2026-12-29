@@ -194,14 +194,14 @@ describe('file phiên Codex (F06 R17, F13 R9, T-06-43)', () => {
     // Env thật của máy (như provider dùng `process.env`): trên Windows CLI cần `SystemRoot`, `USERPROFILE`… mà
     // `pickAgentEnv` giữ lại từ nguồn; chỉ `CODEX_HOME` trỏ về thư mục tạm.
     const env = { ...process.env, CODEX_HOME: home };
-    // Tắt plugin: không thì mỗi lệnh `codex` chạy `git` ở nền để tải danh mục plugin. `git` đó còn sống sau khi `codex`
-    // thoát và giữ `CODEX_HOME` tạm, nên dọn thư mục bị EBUSY; lệnh cũng chậm thêm hàng chục giây.
-    fs.writeFileSync(path.join(home, 'config.toml'), '[features]\nplugins = false\n');
     // A có hai rollout: trên Windows mỗi lệnh chỉ xoá một, cổng phải gọi lại tới khi hết. Gọi thẳng file chạy native.
     const sf = codexSessionFiles({ env, binary: codexBinary });
     const res = await sf.deleteSessionFiles([A, B, MISSING]);
     expect({ res, left: [files.a1, files.a2, files.b].filter((f) => fs.existsSync(f)) }).toEqual({ res: { deleted: 2 }, left: [] });
     for (const f of [files.other, files.note]) expect(fs.existsSync(f)).toBe(true);
+    // Lệnh xoá tắt plugin: có thư mục này là `codex` đã chạy `git` tải danh mục plugin. `git` đó còn sống sau khi `codex`
+    // thoát và giữ `CODEX_HOME` tạm, dọn thư mục bị EBUSY.
+    expect(fs.existsSync(path.join(home, '.tmp', '.staging'))).toBe(false);
     // Tối đa 3 lệnh, mỗi lệnh có hạn `DELETE_TIMEOUT_MS`; máy Windows đang tải khởi động `codex.exe` chậm.
   }, 200_000);
 });
