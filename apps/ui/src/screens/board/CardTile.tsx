@@ -1,0 +1,36 @@
+// Một thẻ trên bảng (F17 §5): số việc, tiêu đề, cỡ, người phụ trách, tiến độ. Tiêu đề do thành viên khác viết nên hiện như văn
+// bản, ký tự vô hình hiện ra. Trạng thái luôn có chữ, không chỉ dựa vào màu (NFR-09).
+import type { ApiOutput, BoardCard } from '@aidev/contracts';
+import { useTranslation } from 'react-i18next';
+import { visibleName } from '../sessions/common/visibleText.ts';
+
+export type CardLocal = ApiOutput<'board.get'>['local'][number];
+
+export interface CardTileProps {
+  row: BoardCard;
+  code: string;
+  assignee: string | null;
+  local: CardLocal | undefined;
+}
+
+export function CardTile({ row: { card, claim }, code, assignee, local }: CardTileProps) {
+  const { t } = useTranslation('f17');
+  const accept = card.state === 'ready' && card.mode === 'agent' ? local?.accept : undefined;
+  const facts = [
+    card.size === 'L' ? `L · ${t('card.split')}` : card.size,
+    assignee === null ? t('card.noAssignee') : visibleName(assignee) + (accept === 'accepted' ? ` ${t('card.accepted')}` : ''),
+    claim?.step && visibleName(claim.step),
+    claim?.waitingApproval && t('card.waitingApproval'),
+    card.prUrl !== null && 'PR',
+  ].filter(Boolean);
+  return (
+    <li className="sh-card bd-card" data-card={card.id}>
+      <span className="sh-hint">{code}</span>
+      <bdi>{visibleName(card.title)}</bdi>
+      <div className="sh-hint">{facts.join(' · ')}</div>
+      {accept === 'stale' && <span className="sh-badge" data-tone="warn">{t('card.stale')}</span>}
+      {card.blocked && <span className="sh-badge" data-tone="danger">{t('card.blocked')}</span>}
+      {claim?.lost && <span className="sh-badge" data-tone="warn">{t('card.lost')}</span>}
+    </li>
+  );
+}

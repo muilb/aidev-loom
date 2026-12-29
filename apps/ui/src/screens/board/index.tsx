@@ -1,5 +1,5 @@
-// Màn Bảng việc (F17 §5, F16 R2; T-17-18): khung màn, sidebar và trang hướng dẫn nối trạm. Năm cột thẻ thay phần đếm ở T-17-19.
-import { CARD_COLUMNS, type BoardSnapshot } from '@aidev/contracts';
+// Màn Bảng việc (F17 §5, F16 R2; T-17-18): khung màn, sidebar, trang hướng dẫn nối trạm.
+import type { ApiOutput } from '@aidev/contracts';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ScreenHead } from '../../components/ScreenHead.tsx';
@@ -8,9 +8,10 @@ import { useShell } from '../../shell/context.tsx';
 import { NoProjectGate } from '../../shell/screen-project/NoProjectGate.tsx';
 import { useScreenProject } from '../../shell/screen-project/useScreenProject.ts';
 import { useSettings } from '../settings/hooks.ts';
+import { BoardColumns } from './BoardColumns.tsx';
 import { BoardSidebar } from './BoardSidebar.tsx';
 import { ConnectGuide } from './ConnectGuide.tsx';
-import { visibleCards, type BoardFilter } from './filter.ts';
+import { visibleCards, type BoardFilter } from './model.ts';
 import { useBoard, useBoardEvents, useBoardStatus } from './useBoard.ts';
 import './board.css';
 
@@ -23,22 +24,15 @@ function LoadError({ error }: { error: unknown }) {
   );
 }
 
-function BoardView({ board }: { board: BoardSnapshot }) {
-  const { t } = useTranslation('f17');
+type Loaded = ApiOutput<'board.get'> & { board: object };
+
+function BoardView({ data: { board, local } }: { data: Loaded }) {
   const me = useSettings().data?.board?.joined?.memberId ?? null;
   const [filter, setFilter] = useState<BoardFilter>(() => ({ sprintId: board.sprints.find((s) => s.state === 'open')?.id ?? null, mine: false }));
-  const cards = visibleCards(board.cards, filter, me);
   return (
     <>
       <BoardSidebar board={{ sprints: board.sprints, filter, onChange: setFilter }} />
-      <dl className="bd-columns" aria-label={t('main.cards')}>
-        {CARD_COLUMNS.map((c) => (
-          <div key={c} className="sh-card">
-            <dt>{t(`column.${c}`)}</dt>
-            <dd>{cards.filter(({ card }) => card.state === c).length}</dd>
-          </div>
-        ))}
-      </dl>
+      <BoardColumns board={board} local={local} shown={visibleCards(board.cards, filter, me)} />
     </>
   );
 }
@@ -47,7 +41,7 @@ function ProjectBoard({ projectId, connected }: { projectId: string; connected: 
   const { t } = useTranslation('f17');
   const { navigate } = useShell();
   const q = useBoard(projectId);
-  if (q.data?.board) return <BoardView board={q.data.board} />;
+  if (q.data?.board) return <BoardView data={{ ...q.data, board: q.data.board }} />;
   return (
     <>
       <BoardSidebar />

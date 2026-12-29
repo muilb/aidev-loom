@@ -14,13 +14,29 @@
   max-width: var(--w-prose);
 }
 
+/* Khung hẹp thì cuộn ngang, cột không hẹp hơn 160 px. */
 .bd-columns {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
-  gap: var(--space-2);
-  margin: 0;
+  grid-template-columns: repeat(5, minmax(160px, 1fr));
+  gap: var(--space-3);
+  overflow-x: auto;
 }
 
-.bd-columns dd {
+.bd-columns h2 {
+  margin: 0 0 var(--space-2);
+  font-size: inherit;
+}
+
+.bd-columns ul {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
   margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.bd-card {
+  padding: var(--space-2);
+  overflow-wrap: anywhere;
 }

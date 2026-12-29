@@ -29,7 +29,11 @@ async function open({ status, projectId = WEB, lng = 'vi' }: { status?: Partial<
   await user.keyboard('{Control>}6{/Control}');
   return { engine, user };
 }
-const counts = async () => [...(await screen.findByLabelText('Số việc theo cột', undefined, SLOW)).querySelectorAll('dd')].map((d) => d.textContent);
+/** Số thẻ ở từng cột, theo thứ tự cột. */
+const counts = async () => {
+  await screen.findByRole('heading', { level: 2, name: /^Backlog/ }, SLOW);
+  return screen.getAllByRole('heading', { level: 2 }).map((h) => /\d+$/.exec(h.textContent)?.[0]).filter(Boolean);
+};
 
 describe('màn Bảng việc', () => {
   it('AC-17-35: Ctrl+6 mở bảng của project đang chọn; đổi project ở màn không đổi project đang chọn', async () => {
@@ -39,6 +43,14 @@ describe('màn Bảng việc', () => {
     await user.selectOptions(screen.getByRole('combobox', { name: 'Project của màn này' }), API);
     expect(await screen.findByText('Project này chưa ghép với project nào trên trạm.')).toBeTruthy();
     expect(within(screen.getByRole('contentinfo')).getByRole('button', { name: /^web-shop · / })).toBeTruthy();
+  });
+
+  it('thẻ hiện số việc, cỡ, người phụ trách, PR', async () => {
+    await open();
+    await counts();
+    const column = (name: RegExp) => screen.getByRole('region', { name }).textContent;
+    expect(column(/^Backlog/)).toContain('WS-14Xuất CSVL · cần tách · Chưa có người phụ trách');
+    expect(column(/^Chờ review/)).toContain('S · Bình · PR');
   });
 
   it.each([

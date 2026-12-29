@@ -15,8 +15,7 @@
   "main": {
     "noProject": "Chọn một project để xem bảng việc.",
     "loadError": "Không tải được bảng việc ({{code}}).",
-    "offline": "Đang mất kết nối tới trạm và chưa tải được bảng lần nào.",
-    "cards": "Số việc theo cột"
+    "offline": "Đang mất kết nối tới trạm và chưa tải được bảng lần nào."
   },
   "guide": {
     "title": "Nối app với trạm của nhóm",
@@ -29,5 +28,15 @@
   "unlinked": {
     "text": "Project này chưa ghép với project nào trên trạm.",
     "open": "Mở Projects › Tổng quan"
+  },
+  "card": {
+    "split": "cần tách",
+    "accepted": "đã nhận",
+    "stale": "Cần nhận lại",
+    "blocked": "Bị chặn",
+    "waitingApproval": "đang chờ duyệt",
+    "lost": "Mất liên lạc",
+    "noAssignee": "Chưa có người phụ trách",
+    "empty": "Không có việc"
   }
 }

@@ -3,7 +3,7 @@ import type { Sprint } from '@aidev/contracts';
 import { useTranslation } from 'react-i18next';
 import { ScreenSidebar } from '../../shell/context.tsx';
 import { ScreenProjectSwitcher } from '../../shell/screen-project/ScreenProjectSwitcher.tsx';
-import { sortSprints, type BoardFilter } from './filter.ts';
+import { sortSprints, type BoardFilter } from './model.ts';
 
 export interface BoardSidebarProps {
   /** Vắng khi chưa có bảng: chỉ còn ô đổi project. */
