@@ -12,6 +12,8 @@ export interface DialogFrameProps {
   submit?: string | undefined;
   /** Hộp hỏi lại: nút Huỷ nhận focus sẵn, bấm ra ngoài không đóng, Enter trong ô không gửi. */
   confirm?: boolean;
+  /** Thân là bảng nhiều cột. */
+  wide?: boolean;
   /** Việc khó đảo lại hoặc hạ mức bảo vệ: nút chính màu cảnh báo. */
   danger?: boolean;
   /** Chưa gửi được: form còn thiếu, hoặc đang gửi. */
@@ -28,7 +30,7 @@ export interface DialogFrameProps {
   children?: ReactNode;
 }
 
-export function DialogFrame({ title, description, cancel, submit, confirm = false, danger = false, blocked = false, locked = false, stayOpen = false, error, onSubmit, onReturnFocus, children }: DialogFrameProps) {
+export function DialogFrame({ title, description, cancel, submit, confirm = false, wide = false, danger = false, blocked = false, locked = false, stayOpen = false, error, onSubmit, onReturnFocus, children }: DialogFrameProps) {
   const Part = confirm ? AlertDialog : Dialog;
   const Close = confirm ? AlertDialog.Cancel : Dialog.Close;
   const primary = submit !== undefined && (
@@ -40,7 +42,7 @@ export function DialogFrame({ title, description, cancel, submit, confirm = fals
     <Part.Portal>
       <Part.Overlay className="dlg-overlay" />
       <Part.Content
-        className={confirm ? 'sh-dialog sh-dialog-confirm' : 'sh-dialog'}
+        className={`sh-dialog ${confirm ? 'sh-dialog-confirm' : wide ? 'sh-dialog-wide' : ''}`}
         onCloseAutoFocus={(e) => {
           if (!onReturnFocus) return;
           e.preventDefault();

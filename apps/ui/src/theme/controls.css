@@ -364,6 +364,11 @@
   width: min(480px, calc(100vw - 32px));
 }
 
+/* Hộp có bảng nhiều cột. */
+.sh-dialog-wide {
+  width: min(760px, calc(100vw - 32px));
+}
+
 /* Hậu quả liệt kê dài thì phần này cuộn, hàng nút vẫn thấy. */
 .sh-dialog-about {
   overflow: auto;
