@@ -14,7 +14,7 @@ function RotateAction({ disabled, onConfirm }: { disabled: boolean; onConfirm():
   return (
     <AlertDialog.Root>
       <AlertDialog.Trigger asChild>
-        <button type="button" disabled={disabled}>
+        <button type="button" className="sh-btn" disabled={disabled}>
           {t('security.auditKey.rotate.action')}
         </button>
       </AlertDialog.Trigger>
@@ -73,7 +73,7 @@ function AuditKeyBody({ bridge }: { bridge: AuditBridge }) {
       <p className="st-hint">{t('security.auditKey.noMaterial')}</p>
       {s.status === 'ok' && <RotateAction disabled={op.isPending} onConfirm={() => op.mutate()} />}
       {s.status === 'active_key_lost' && (
-        <button type="button" onClick={() => reset.open()}>
+        <button type="button" className="sh-btn" onClick={() => reset.open()}>
           {t('f16:auditKey.reset')}
         </button>
       )}
