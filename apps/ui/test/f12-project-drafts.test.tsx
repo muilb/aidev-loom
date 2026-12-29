@@ -21,14 +21,14 @@ afterEach(() => {
 const { webShop: WEB } = FAKE_PROJECT_IDS;
 const TOTALS = { injectTokensEst: 0, readTokensEst: 0, consolidateTokens: 0, decisionCalls: 0, decisionTokens: 0 };
 
-async function setup(tab: ProjectTab, wrap: (h: FakeHandlers) => FakeHandlers = () => ({}), lng: 'vi' | 'ja' = 'vi', memorySettings: ProjectMemorySettings = {}) {
+async function setup(tab: ProjectTab, wrap: (h: FakeHandlers) => FakeHandlers = () => ({}), lng: 'vi' | 'ja' = 'vi', memorySettings: ProjectMemorySettings = {}, windowMode?: Parameters<typeof renderInShell>[2]) {
   const store = createFakeProjects(defaultFakeProjects());
   const web = store.list().find((p) => p.id === WEB);
   if (web) web.settings.memory = memorySettings;
   const settings = seededSettings({ lastScreen: 'projects', projects: { projectId: WEB, tab } }, lng);
   const usage = (): ApiOutput<'memory.usage'> => ({ totals: TOTALS, items: [], nextCursor: null });
   const base: FakeHandlers = { ...store.handlers, ...settings.handlers, ...createFakeProjectConfig({}).handlers, ...createFakeMemoryConfig(store.list, {}).handlers, 'memory.usage': usage };
-  const { engine } = await renderInShell({ ...base, ...wrap(base) }, lng);
+  const { engine } = await renderInShell({ ...base, ...wrap(base) }, lng, windowMode);
   const user = userEvent.setup();
   return {
     store,
@@ -300,6 +300,23 @@ describe('Projects: giữ bản nháp (T-12-52, F12 R25)', () => {
     await env.user.click(screen.getByRole('button', { name: cancel }));
     window.dispatchEvent(new Event('focus'));
     expect(projectDrafts).toHaveBeenCalledTimes(3);
+  });
+
+  it.each([
+    ['vi', 'Gỡ khỏi app', 'Cửa sổ chính còn thay đổi chưa lưu của project này. Gỡ thì thay đổi đó sẽ mất.'],
+    ['ja', 'アプリから外す', 'メインウィンドウに、このプロジェクトの未保存の変更があります。外すとその変更は失われます。'],
+  ] as const)('F12 R25, T-12-57: gỡ từ cửa sổ riêng, cửa sổ chính còn bản nháp → hộp gỡ báo đúng cửa sổ; hết bản nháp thì thôi (%s)', async (lng, remove, warning) => {
+    let count = 1;
+    const projectDrafts = vi.fn(async (_id: string) => count);
+    vi.stubGlobal('aidev', { window: { projectDrafts } });
+    const env = await setup('overview', undefined, lng, {}, { kind: 'project', projectId: WEB });
+    await env.openScreen(/^(Projects|プロジェクト)/);
+    await env.user.click(await screen.findByRole('button', { name: remove }));
+    expect(await screen.findByText(warning)).toBeTruthy();
+    expect(projectDrafts.mock.calls).toEqual([[WEB]]);
+    count = 0;
+    act(() => void window.dispatchEvent(new Event('focus')));
+    await waitFor(() => expect(screen.queryByText(warning)).toBeNull());
   });
 
   /** `project.remove` từ chối với `code` tới khi `code` là null. */

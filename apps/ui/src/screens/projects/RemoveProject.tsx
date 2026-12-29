@@ -1,5 +1,5 @@
 // Gỡ project khỏi app (F12 R3): không xoá repo / worktree; hỏi lại trước khi gỡ, báo khi còn thay đổi chưa lưu ở cửa sổ này
-// hoặc ở cửa sổ riêng của project (R25). Engine từ chối gỡ → lý do hiện ngay trong hộp, hộp vẫn mở (T-12-58);
+// hoặc ở cửa sổ khác: từ cửa sổ chính là cửa sổ riêng của project, từ cửa sổ riêng là cửa sổ chính (R25, T-12-57). Engine từ chối gỡ → lý do hiện ngay trong hộp, hộp vẫn mở (T-12-58);
 // riêng `audit_unavailable` thì khung app tự mở Settings › Bảo mật (`useAuditKey`).
 import type { Project } from '@aidev/contracts';
 import { useRef, useState } from 'react';
@@ -7,7 +7,7 @@ import { useTranslation } from 'react-i18next';
 import { toApiError } from '../../engine/transport.ts';
 import { useShell } from '../../shell/context.tsx';
 import { useDraftsIn, useDraftStore } from '../../shell/drafts.ts';
-import { useOwnWindowDrafts } from '../../shell/window-bridge.ts';
+import { useOtherWindowDrafts } from '../../shell/window-bridge.ts';
 import { Card } from './Card.tsx';
 import { useProjectCommand } from './hooks.ts';
 
@@ -20,7 +20,7 @@ export function RemoveProject({ project, onRemoved }: { project: Project; onRemo
   const prefix = `projects/${project.id}`;
   const unsaved = useDraftsIn(prefix) > 0;
   const { windowKind } = useShell();
-  const unsavedInWindow = useOwnWindowDrafts(project.id, { enabled: confirming, windowKind });
+  const unsavedElsewhere = useOtherWindowDrafts(project.id, confirming);
   const confirm = () =>
     remove.mutateAsync({ projectId: project.id }).then(
       () => {
@@ -52,9 +52,9 @@ export function RemoveProject({ project, onRemoved }: { project: Project; onRemo
     <div ref={box} className="sh-card pj-confirm" role="group" aria-label={t('projects.remove.action')}>
       <p>{t('projects.remove.confirm', { name: project.name })}</p>
       {unsaved && <p className="pj-warn">{t('projects.remove.unsaved')}</p>}
-      {unsavedInWindow && (
+      {unsavedElsewhere && (
         <p className="pj-warn" role="status">
-          {t('projects.remove.unsavedInWindow')}
+          {windowKind === 'project' ? t('projects.remove.unsavedInMain') : t('projects.remove.unsavedInWindow')}
         </p>
       )}
       {code && (
