@@ -13,7 +13,9 @@ it('nối: xác nhận chứng chỉ rồi mới gửi mã mời; xong thì cấ
   const { fingerprint, known } = await e.env.call('board.probe', { address: s.address });
   expect([fingerprint, known, s.seen]).toEqual([s.cert.fingerprint, 'none', []]);
   await e.env.call('board.confirmCert', { address: s.address, fingerprint });
+  e.remember();
   await expect(e.env.call('board.join', { code: CODE, deviceName: 'Máy A' })).resolves.toEqual({ member: { id: ID, name: 'An' } });
+  expect(e.remembered()).toBe(0);
   await e.until('online');
   expect(s.seen.find((r) => r.path === '/v1/join')).toMatchObject({ body: { code: CODE, deviceName: 'Máy A' }, key: undefined });
   expect([e.settings().joined, e.keys.current()]).toEqual([JOINED, KEY]);
@@ -62,10 +64,10 @@ it('AC-17-17: khoá bị thu hồi → xoá khoá, bỏ hàng chờ, báo ngư�
   s.refuse = 'revoked';
   const e = engine({ address: s.address, cert: s.cert, joined: JOINED }, KEY, kernelEnv(), undefined, undefined, [JSON.stringify({ name: 'card.release', input: { cardId: ID, claimToken: ID, reason: 'x' } })]);
   expect((await e.env.call('board.status', {})).unsent).toBe(1);
-  e.env.db.prepare('INSERT INTO board_accept (card_id) VALUES (?)').run(ID);
+  e.remember();
   await e.until('revoked');
   await vi.waitFor(() => expect(e.env.published.flatMap((p) => p.events)).toContainEqual({ type: 'notice', notice: 'key_revoked', projectId: null, cardId: null }));
-  expect([e.keys.current(), e.changes(), (await e.env.call('board.status', {})).unsent, e.accepted()]).toEqual([null, [['revoked', 'system']], 0, 0]);
+  expect([e.keys.current(), e.changes(), (await e.env.call('board.status', {})).unsent, e.remembered()]).toEqual([null, [['revoked', 'system']], 0, 0]);
   s.refuse = null;
   await e.env.call('board.join', { code: CODE, deviceName: 'Máy A' });
   await e.until('online');
@@ -76,10 +78,10 @@ it('ngắt → xoá khoá và danh tính, giữ chứng chỉ, không gọi tr�
   const e = engine({ address: s.address, cert: s.cert, joined: JOINED }, KEY);
   await e.until('online');
   const asked = s.seen.length;
-  e.env.db.prepare('INSERT INTO board_accept (card_id) VALUES (?)').run(ID);
+  e.remember();
   await e.env.call('board.leave', { confirmed: true });
   await e.until('not_joined');
-  expect([e.keys.current(), e.settings().joined, e.settings().cert, e.changes(), e.accepted()]).toEqual([null, null, s.cert, [['left', 'user']], 0]);
+  expect([e.keys.current(), e.settings().joined, e.settings().cert, e.changes(), e.remembered()]).toEqual([null, null, s.cert, [['left', 'user']], 0]);
   expect(s.seen).toHaveLength(asked);
   await vi.waitFor(async () => expect(await s.sockets()).toBe(0));
 });

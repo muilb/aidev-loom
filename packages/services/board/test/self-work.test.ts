@@ -94,13 +94,11 @@ it('dán link hỏng vì lỗi khác → vẫn giữ thẻ để thử lại', a
   expect(t.links()).toMatchObject([{ open: 1 }]);
 });
 
-it('thẻ dùng agent, thẻ vừa đổi, thẻ không có, hoặc không ghi được audit → không xin giữ', async () => {
-  const agent = await setup({ mode: 'agent' });
-  expect(await agent.env.callError('board.card.start', { ...C, expectedRev: 3 })).toMatchObject({ code: 'unsupported', reason: 'not_configured' });
+it('thẻ vừa đổi, thẻ không có, hoặc không ghi được audit → không xin giữ', async () => {
   const t = await setup();
   expect((await t.env.callError('board.card.start', { ...C, expectedRev: 2 })).reason).toBe('card_changed');
   expect((await t.env.callError('board.card.start', { projectId: LOCAL, cardId: ID, expectedRev: 3 })).reason).toBe('card_not_found');
   const noAudit = await setup({}, kernelEnv({ keyring: null }));
   await expect(noAudit.start()).rejects.toThrow();
-  expect([...agent.sent(), ...t.sent(), ...noAudit.sent()]).toEqual([]);
+  expect([...t.sent(), ...noAudit.sent()]).toEqual([]);
 });

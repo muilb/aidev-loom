@@ -21,6 +21,11 @@ export function created({ createdId }: Accepted): string {
   return createdId;
 }
 
+export function claimed({ claimToken }: Accepted): string {
+  if (claimToken === undefined) throw new ApiFailure(apiError('internal', 'Trạm trả lời không đúng', { reason: 'station_reply' }));
+  return claimToken;
+}
+
 /** Mã project trên trạm đã ghép. */
 export function linkedStation(deps: BoardDeps, projectId: string): string {
   const id = deps.projects.get(projectId)?.linkedId ?? null;

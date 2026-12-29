@@ -12,7 +12,7 @@ import { stationRecorder } from './record.ts';
  * máy này không thừa hưởng.
  */
 function forgetBoard(db: BoardServices['db']): void {
-  db.exec('DELETE FROM board_cache; DELETE FROM board_outbox; DELETE FROM board_accept;');
+  db.exec('DELETE FROM board_cache; DELETE FROM board_outbox; DELETE FROM board_accept; DELETE FROM board_link;');
 }
 
 export function createMembership(services: BoardServices, deps: BoardDeps, connection: Connection) {

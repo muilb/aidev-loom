@@ -12,6 +12,7 @@ import { createOutbox } from './outbox.ts';
 import type { BoardDeps } from './ports.ts';
 import { createProjectLinks } from './projects.ts';
 import { createSelfWork } from './self-work.ts';
+import { createStart } from './start.ts';
 import { createBoardView } from './view.ts';
 
 const OK = { ok: true } as const;
@@ -49,7 +50,7 @@ export function registerBoardHandlers(router: KernelRouter, deps: BoardDeps): ()
   const mirror = createMirror(cache, deps, connection, publishChanged);
   const accept = createAccept(services, deps, mirror);
   const view = createBoardView(services, deps, mirror, connection, accept);
-  const self = createSelfWork(services, deps, links, mirror, send);
+  const self = createSelfWork(services, deps, links, mirror, send, createStart(services, deps, { links, accept, outbox, send }));
 
   router.handle('board.status', status);
   router.handle('board.probe', (input) => membership.probe(input));

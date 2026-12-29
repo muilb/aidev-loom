@@ -1,0 +1,147 @@
+// T-17-29: "Bắt đầu" thẻ dùng agent (F17 R6, R7, R15, R16; AC-17-03, AC-17-04, AC-17-06, AC-17-22; INV-21, INV-22, INV-24).
+import { ApiFailure, type Card, type ClaimView, apiError } from '@aidev/contracts';
+import { kernelEnv } from '@aidev/kernel/testing';
+import { expect, it, vi } from 'vitest';
+import type { NewSession, WorkflowVersion } from '../src/index.ts';
+import { ID, JOINED, KEY, LOCAL, board, card, engine, station } from './setup.ts';
+
+const READY: Partial<Card> = { mode: 'agent', state: 'ready', assigneeId: ID, request: 'Thêm nút xuất', criteria: ['Có nút'], size: 'S', rev: 3 };
+const V1 = { source: 'project' as const, hash: '1'.repeat(64) };
+const SESSION = '01J0000000000000000000000S';
+const T0 = '01J00000000000000000000T00';
+const C = { projectId: LOCAL, cardId: card(1).card.id };
+const REWORK = [{ reason: 'Thiếu test', prUrl: 'https://github.com/a/b/pull/1' }];
+const held = (deviceId: string): ClaimView => ({ memberId: ID, deviceId, claimedAt: 1, lastSeenAt: 1, lost: false, step: null, waitingApproval: false, branch: null, commit: null, checks: null });
+
+async function setup(over: Partial<Card> = {}, { accept = true, cap = 2_000_000, plan = true, env = kernelEnv() } = {}) {
+  const s = await station();
+  s.board = board([card(1, { ...READY, ...over })], { sprints: [{ id: ID, projectId: ID, name: 'S1', goal: '', startsOn: '2026-01-01', endsOn: '2026-01-14', state: 'open' }] });
+  const flow: { now: WorkflowVersion } = { now: { version: V1, blocked: null } };
+  const made: NewSession[] = [];
+  const sessions = {
+    tokenCap: () => cap,
+    hasPlanApproval: vi.fn(() => Promise.resolve(plan)),
+    create: vi.fn((input: NewSession) => (made.push(input), Promise.resolve(SESSION))),
+  };
+  const e = engine({ address: s.address, cert: s.cert, joined: JOINED }, KEY, env, { get: () => ({ remote: null, linkedId: ID }) }, () => Promise.resolve(flow.now), [], sessions);
+  await e.until('online');
+  const { items } = await env.call('board.acceptPreview', { projectId: LOCAL });
+  await vi.waitFor(() => expect(s.streams).toHaveLength(1));
+  if (accept) await env.call('board.card.accept', { projectId: LOCAL, items: items.map(({ cardId, contentHash, fromBase }) => ({ cardId, contentHash, fromBase, workflow: V1 })) });
+  const sent = () => s.seen.filter((r) => r.path === '/v1/commands').map((r) => r.body as { name: string; input: unknown }).map((c) => [c.name, c.input]);
+  const links = () => env.db.prepare('SELECT claim_token AS token, session_id AS session, closed_at IS NULL AS open FROM board_link').all();
+  const audit = () => env.events.map((x) => [x.type, x.actor, x.payload]).filter(([type]) => type !== 'board_card_accepted');
+  const start = (expectedRev = 3) => env.call('board.card.start', { ...C, expectedRev });
+  const refused = () => env.callError('board.card.start', { ...C, expectedRev: 3 });
+  return { s, env, flow, sessions, made, sent, links, audit, start, refused };
+}
+
+it('AC-17-03: đã nhận thì chưa chạy; bấm "Bắt đầu" → giữ thẻ, rồi tạo session đúng bản đã nhận', async () => {
+  const t = await setup();
+  expect([t.sent(), t.made]).toEqual([[], []]);
+  await expect(t.start()).resolves.toEqual({ sessionId: SESSION });
+  expect(t.sent()).toEqual([['card.claim', { cardId: C.cardId, expectedRev: 3 }]]);
+  expect(t.made).toEqual([{
+    projectId: LOCAL, workflowId: 'implement', title: 'Việc 1', request: 'Thêm nút xuất\n\nDone when:\n- Có nút', params: {}, budget: { tokens: 500_000 }, expectedWorkflow: V1,
+  }]);
+  expect(t.links()).toEqual([{ token: T0, session: SESSION, open: 1 }]);
+  expect(t.audit()).toEqual([['board_card_claimed', 'user', { ...C, sessionId: SESSION }]]);
+  expect((await t.env.call('board.get', { projectId: LOCAL })).local[0]).toMatchObject({ sessionId: SESSION, needsPrLink: false });
+});
+
+it.each([
+  ['S', 2_000_000, true, 500_000, {}], ['S', 300_000, true, 300_000, {}], ['M', 2_000_000, true, 2_000_000, { approvePlan: true }],
+  ['M', 1_000_000, true, 1_000_000, { approvePlan: true }], ['M', 5_000_000, false, 2_000_000, {}],
+] as const)('AC-17-22: cỡ %s, trần app %i, workflow có duyệt plan: %s → %i token', async (size, cap, plan, tokens, params) => {
+  const t = await setup({ size }, { cap, plan });
+  await t.start();
+  expect(t.made[0]).toMatchObject({ budget: { tokens } });
+  expect(t.made[0]?.params).toEqual(params);
+});
+
+it('AC-17-04: máy khác đang giữ thẻ → báo đã có người giữ, không tạo session', async () => {
+  const t = await setup();
+  Object.assign(t.s, { refuse: 'move_refused', refusal: 'claimed' });
+  expect(await t.refused()).toMatchObject({ code: 'conflict', reason: 'card_claimed' });
+  expect([t.made, t.links(), t.audit()]).toEqual([[], [], []]);
+});
+
+it('bảng đang hiện thẻ có người giữ → báo ngay, không hỏi trạm', async () => {
+  const t = await setup();
+  t.s.push({ seq: 6, change: { type: 'card', card: card(1, READY).card, claim: held('01J0000000000000000000000Z') } });
+  await vi.waitFor(async () => expect((await t.env.call('board.get', { projectId: LOCAL })).board?.seq).toBe(6));
+  expect(await t.refused()).toMatchObject({ reason: 'card_claimed' });
+  expect(t.sent()).toEqual([]);
+});
+
+it('INV-22, AC-17-06: chưa nhận, workflow đổi hoặc chưa tin cậy, thẻ khác bản đang thấy → không giữ thẻ', async () => {
+  expect(await (await setup({}, { accept: false })).refused()).toMatchObject({ code: 'conflict', reason: 'not_accepted' });
+  const t = await setup();
+  t.flow.now = { version: V1, blocked: 'workflow_untrusted' };
+  expect(await t.refused()).toMatchObject({ reason: 'not_accepted', details: { blocked: 'workflow_untrusted' } });
+  t.flow.now = { version: { ...V1, hash: '2'.repeat(64) }, blocked: null };
+  expect(await t.refused()).toMatchObject({ reason: 'not_accepted' });
+  t.flow.now = { version: V1, blocked: null };
+  expect(await t.env.callError('board.card.start', { ...C, expectedRev: 2 })).toMatchObject({ reason: 'card_changed' });
+  expect([t.sent(), t.made]).toEqual([[], []]);
+});
+
+it('không đọc được tham số của workflow → không giữ thẻ, không âm thầm bỏ bước duyệt plan', async () => {
+  const t = await setup({ size: 'M' });
+  t.sessions.hasPlanApproval.mockRejectedValue(new ApiFailure(apiError('not_found', 'x', { reason: 'workflow_not_found' })));
+  expect(await t.refused()).toMatchObject({ reason: 'workflow_not_found' });
+  expect(t.sent()).toEqual([]);
+});
+
+it('R15: tạo session lỗi → trả thẻ kèm mã lỗi, không gửi thông điệp; người bấm thấy lỗi gốc', async () => {
+  const t = await setup();
+  t.sessions.create.mockRejectedValue(new ApiFailure(apiError('conflict', 'chi tiết ở /home/an', { reason: 'workflow_changed' })));
+  expect(await t.refused()).toMatchObject({ code: 'conflict', reason: 'workflow_changed' });
+  await vi.waitFor(() => expect(t.sent()).toHaveLength(2));
+  expect(t.sent()[1]).toEqual(['card.release', { cardId: C.cardId, claimToken: T0, reason: 'App không tạo được session (workflow_changed)' }]);
+  expect(t.links()).toEqual([{ token: T0, session: null, open: 0 }]);
+  expect(t.audit()).toEqual([['board_card_released', 'system', { ...C, sessionId: null, cause: 'session_not_created' }]]);
+});
+
+it('mất mạng lúc trả thẻ → tin trả thẻ nằm trong hàng chờ', async () => {
+  const t = await setup();
+  t.sessions.create.mockImplementation(async () => {
+    await t.s.close();
+    throw new ApiFailure(apiError('conflict', 'x', { reason: 'project_busy' }));
+  });
+  await t.refused();
+  expect((await t.env.call('board.status', {})).unsent).toBe(1);
+});
+
+it('R23, R23b: lần sửa đồng ý làm lại từ base → kèm link PR trước; máy có session trước → chưa chạy được, không giữ thẻ', async () => {
+  const t = await setup({ rework: REWORK });
+  await t.start();
+  expect(t.made[0]?.request).toContain('Previous pull request, not included in this branch:\nhttps://github.com/a/b/pull/1');
+  const u = await setup({ rework: REWORK }, { accept: false });
+  u.env.db.prepare('INSERT INTO board_link (claim_token, session_id, project_id, card_id, attempt, created_at, closed_at) VALUES (?, ?, ?, ?, 1, 1, 1)').run('T', 'S', LOCAL, C.cardId);
+  const [item] = (await u.env.call('board.acceptPreview', { projectId: LOCAL })).items;
+  await u.env.call('board.card.accept', { projectId: LOCAL, items: [{ cardId: C.cardId, contentHash: item?.contentHash ?? '', fromBase: false, workflow: V1 }] });
+  expect(await u.refused()).toMatchObject({ code: 'unsupported', reason: 'not_configured' });
+  expect(u.sent()).toEqual([]);
+});
+
+it('không ghi được audit → không xin giữ thẻ', async () => {
+  const t = await setup({}, { accept: false, env: kernelEnv({ keyring: null }) });
+  const [item] = (await t.env.call('board.acceptPreview', { projectId: LOCAL })).items;
+  t.env.db.prepare("INSERT INTO board_accept VALUES (?, ?, ?, 'project', ?, 'normal', 1)").run(C.cardId, LOCAL, item?.contentHash, V1.hash);
+  await expect(t.start()).rejects.toThrow();
+  expect([t.sent(), t.made]).toEqual([[], []]);
+});
+
+it('đang tạo session: không nhắc dán link; máy thôi giữ trong lúc đó mà tạo lỗi thì không trả thẻ lần nữa', async () => {
+  const t = await setup();
+  t.sessions.create.mockImplementation(async () => {
+    t.s.push({ seq: 6, change: { type: 'card', card: card(1, { ...READY, state: 'doing', rev: 4 }).card, claim: held(ID) } });
+    await vi.waitFor(async () => expect((await t.env.call('board.get', { projectId: LOCAL })).board?.seq).toBe(6));
+    expect((await t.env.call('board.get', { projectId: LOCAL })).local[0]).toMatchObject({ sessionId: null, needsPrLink: false });
+    t.env.db.exec('DELETE FROM board_link');
+    throw new ApiFailure(apiError('conflict', 'x', { reason: 'project_busy' }));
+  });
+  expect(await t.refused()).toMatchObject({ reason: 'project_busy' });
+  expect([t.sent().length, t.audit(), (await t.env.call('board.status', {})).unsent]).toEqual([1, [], 0]);
+});
