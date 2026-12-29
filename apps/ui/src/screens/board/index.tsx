@@ -9,6 +9,8 @@ import { useShell } from '../../shell/context.tsx';
 import { NoProjectGate } from '../../shell/screen-project/NoProjectGate.tsx';
 import { useScreenProject } from '../../shell/screen-project/useScreenProject.ts';
 import { useSettings } from '../settings/hooks.ts';
+import { waitingForMe } from './accept-model.ts';
+import { AcceptView } from './AcceptView.tsx';
 import { BoardColumns } from './BoardColumns.tsx';
 import { BoardSidebar } from './BoardSidebar.tsx';
 import { CardFormView } from './CardFormView.tsx';
@@ -60,6 +62,18 @@ function useBoardFilter(board: BoardSnapshot) {
   return [filter, setFilter] as const;
 }
 
+/** Màn nhận việc thay chỗ của bảng; đóng thì focus về nút đã mở nó. */
+function useAcceptView() {
+  const [accepting, setAccepting] = useState(false);
+  const acceptButton = useRef<HTMLButtonElement>(null);
+  const was = useRef(false);
+  useEffect(() => {
+    if (was.current && !accepting) acceptButton.current?.focus();
+    was.current = accepting;
+  }, [accepting]);
+  return { accepting, setAccepting, acceptButton };
+}
+
 function BoardView({ projectId, data: { board, local }, connected }: { projectId: string; data: Loaded; connected: boolean }) {
   const { t } = useTranslation('f17');
   const head = useContext(HeadSlot);
@@ -67,15 +81,22 @@ function BoardView({ projectId, data: { board, local }, connected }: { projectId
   const row = board.cards.find((c) => c.card.id === openId);
   const me = useSettings().data?.board?.joined?.memberId ?? null;
   const [filter, setFilter] = useBoardFilter(board);
+  const { accepting, setAccepting, acceptButton } = useAcceptView();
   return (
     <>
       <BoardSidebar board={{ sprints: board.sprints, filter, onChange: setFilter, sprintButton: <SprintButton projectId={projectId} board={board} readOnly={!connected} /> }} />
-      {head && createPortal(
-        <button type="button" className="sh-btn sh-btn-primary bd-add" disabled={!connected} onClick={() => open(NEW)}>
-          {t('form.add')}
-        </button>,
+      {head && !accepting && createPortal(
+        <div className="bd-actions">
+          <button ref={acceptButton} type="button" className="sh-btn" disabled={!connected} onClick={() => setAccepting(true)}>
+            {t('accept.open', { count: waitingForMe(board.cards, local, me) })}
+          </button>
+          <button type="button" className="sh-btn sh-btn-primary bd-add" disabled={!connected} onClick={() => open(NEW)}>
+            {t('form.add')}
+          </button>
+        </div>,
         head,
       )}
+      {accepting ? <AcceptView projectId={projectId} board={board} readOnly={!connected} onClose={() => setAccepting(false)} /> : (
       <div className={row || openId === NEW ? 'bd-body bd-body-open' : 'bd-body'}>
         <div className="bd-main">
           <BoardColumns projectId={projectId} board={board} local={local} shown={visibleCards(board.cards, filter, me)} readOnly={!connected} openId={openId} onOpen={open} />
@@ -87,6 +108,7 @@ function BoardView({ projectId, data: { board, local }, connected }: { projectId
           </CardPanel>
         )}
       </div>
+      )}
     </>
   );
 }

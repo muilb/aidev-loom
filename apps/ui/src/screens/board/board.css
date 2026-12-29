@@ -227,6 +227,42 @@
   overflow-wrap: anywhere;
 }
 
+.bd-accepts {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  max-width: var(--w-prose);
+}
+
+.bd-accepts :is(h2, ul) {
+  margin: 0;
+  font-size: inherit;
+}
+
+.bd-accepts > .bd-form > .bd-log {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: 0;
+  list-style: none;
+}
+
+.bd-accept {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  overflow-wrap: anywhere;
+}
+
+/* Luôn thấy nút khi đọc danh sách dài. */
+.bd-accept-bar {
+  position: sticky;
+  bottom: 0;
+  align-items: center;
+  padding: var(--space-2) 0;
+  background: var(--bg);
+}
+
 /* Khung hẹp: khung thẻ xuống dưới bảng, không ép cột nhỏ hơn. */
 @media (width < 1100px) {
   .bd-body-open,
