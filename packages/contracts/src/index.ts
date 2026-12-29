@@ -62,5 +62,6 @@ export * from './board/moves.ts';
 export * from './board/station-view.ts';
 export * from './board/station-api.ts';
 export * from './board/settings.ts';
+export * from './board/repo-url.ts';
 export * from './board/events.ts';
 export * from './api/board.ts';

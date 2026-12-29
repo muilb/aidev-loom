@@ -124,3 +124,9 @@ it('F13 R1: bốn event audit có trong danh sách đóng và không nhận nộ
     for (const extra of ['request', 'reason', 'claimToken']) expect(schema?.safeParse({ ...payload, [extra]: 'x' }).success, `${type}.${extra}`).toBe(false);
   }
 });
+
+it('R4: board.status có số thẻ máy này đang giữ; engine chưa đếm thì vắng, không phải 0', () => {
+  const status = { connection: 'online', outdated: null, stationVersion: '1.0.0', syncedAt: 1, unsent: 0, waiting: [] };
+  const parse = (more: object) => ENGINE_QUERIES['board.status'].output.safeParse({ ...status, ...more });
+  expect([parse({}).data?.held, parse({ held: 2 }).data?.held, parse({ held: -1 }).success]).toEqual([undefined, 2, false]);
+});

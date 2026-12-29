@@ -43,6 +43,8 @@ export const BoardStatusSchema = z.strictObject({
   syncedAt: TimestampSchema.nullable(),
   /** Số tin còn trong hàng chờ gửi (R25). */
   unsent: count,
+  /** Số thẻ máy này đang giữ ở mọi project đã ghép, để hộp ngắt trạm cảnh báo (R4); vắng = engine chưa đếm được. */
+  held: count.optional(),
   /** Vì sao chưa lấy việc; `value` là con số đi kèm, ví dụ 3 việc đang đợi duyệt. */
   waiting: z.array(z.strictObject({ reason: z.enum(WAIT_REASONS), value: count.optional() })).max(WAIT_REASONS.length),
 });
