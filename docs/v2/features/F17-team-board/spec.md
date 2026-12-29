@@ -1,5 +1,5 @@
 # F17 — Bảng việc nhóm
-Trạng thái: approved (Owner chọn hướng 2026-12-27: nhóm tự chạy trạm tin, nhận việc một lần cho cả sprint, làm ở đầu Phase 3; duyệt bản này và giữ hai điểm R13, R23b ngày 2026-12-29 trong chat Claude Duet, PR #746; R10b, R32b, AC-17-24 … AC-17-35 thêm khi viết plan, chờ Owner duyệt khi merge PR)   Phase: 3   Owner: Lê Bá Mùi   Liên quan: ADR-019, INV-10, INV-12, INV-21, INV-22, INV-23, INV-24, NFR-07, NFR-09, NFR-10, F02, F03, F09, F10, F12, F13, F16
+Trạng thái: approved (Owner chọn hướng 2026-12-27: nhóm tự chạy trạm tin, nhận việc một lần cho cả sprint, làm ở đầu Phase 3; duyệt bản này và giữ hai điểm R13, R23b ngày 2026-12-29 trong chat Claude Duet, PR #746; R10b, R32b, AC-17-24 … AC-17-35 thêm khi viết plan, chờ Owner duyệt khi merge PR; R32 năm ý về sao lưu và khôi phục, Owner chốt 2026-12-29; §5 cách hiện bảng, chi tiết thẻ và mục Trạm, AC-17-34 bốn giá trị, Owner chốt sáu điểm 2026-12-29 sau khi xem ảnh; R14 và R17 nói rõ hơn, R24 từ project thứ 9 và `actor` của event audit, chờ Owner duyệt khi merge PR)   Phase: 3   Owner: Lê Bá Mùi   Liên quan: ADR-019, INV-10, INV-12, INV-21, INV-22, INV-23, INV-24, NFR-07, NFR-09, NFR-10, F02, F03, F09, F10, F12, F13, F16
 
 ## 1. Mục tiêu
 Nhóm 2 tới 5 người làm chung một sprint trên một bảng việc. Mỗi người nhận việc một lần, máy của họ tự chạy lần lượt và dừng chờ duyệt trước khi tạo PR.
@@ -63,10 +63,10 @@ Từ dùng trong spec này:
   - dưới 3 session từ thẻ đang chờ người duyệt;
   - chưa có 2 việc lỗi liên tiếp. Đếm lại từ 0 khi một việc tới được bước duyệt thay đổi, hoặc khi người dùng bấm "Nhận tiếp";
   - chưa chạm trần token trong ngày của các session từ thẻ (mặc định 10 000 000, tính theo 02 §14.2, theo ngày của máy).
-- R14. Không lấy được việc → bảng ghi rõ lý do, ví dụ "Chờ: 3 việc đang đợi duyệt".
+- R14. Không lấy được việc → bảng ghi rõ lý do, ví dụ "Chờ: 3 việc đang đợi duyệt". Trạm khác phiên bản thì ghi đúng như vậy, không ghi là mất kết nối. Trạm từ chối một thẻ mà thử lại cũng không được → thẻ đó hiện lý do, máy bỏ qua nó và xét thẻ kế tiếp.
 - R15. Trước khi tạo session, app xin trạm giữ thẻ. Trạm chỉ cho một máy giữ và cấp một mã giữ (INV-24). Tạo session lỗi → app trả thẻ lại kèm lý do.
 - R16. Yêu cầu đưa cho agent gồm yêu cầu và điều kiện xong trên thẻ, theo mẫu cố định. Bình luận không tự đi vào. Session vẫn qua cổng tạo session, hàng đợi, ngân sách và bước duyệt như session thường (F02, 02 §14).
-- R17. "Tạm dừng nhận việc" có tác dụng ngay và còn sau khi mở lại app. "Dừng hết" còn huỷ các session từ thẻ đang chạy hoặc đang xếp hàng trên máy này, sau khi hỏi xác nhận; session đang chờ duyệt giữ nguyên.
+- R17. "Tạm dừng nhận việc" có tác dụng ngay và còn sau khi mở lại app. "Dừng hết" còn huỷ các session từ thẻ đang chạy hoặc đang xếp hàng trên máy này, sau khi hỏi xác nhận. Session đang chờ người dùng (duyệt hoặc nhập) và session đang chờ session con thì giữ nguyên; câu hỏi xác nhận nói rõ có bao nhiêu session được giữ.
 
 ### 4.4 Tiến độ, review và xong
 - R18. App tự báo lên thẻ: bước hiện tại, đang chờ duyệt, lỗi. Tối đa một lần mỗi 5 giây cho mỗi thẻ.
@@ -80,6 +80,7 @@ Từ dùng trong spec này:
 
 ### 4.5 Mất mạng và xung đột
 - R24. Mất kết nối tới trạm → bảng chỉ xem, ghi giờ cập nhật cuối. Không lấy việc mới. Session đang chạy và session không từ thẻ không bị ảnh hưởng.
+  - Mỗi máy nghe trực tiếp tối đa 8 project đã ghép. Từ project thứ 9, app hỏi trạm theo chu kỳ, nên bảng của project đó cập nhật chậm hơn.
 - R25. Tiến độ và kết quả nằm trong hàng chờ trên máy, còn sau khi tắt app. Nối lại → gửi đúng thứ tự. Trạm bỏ qua lệnh đã nhận.
 - R26. Máy đang giữ thẻ không nối và không gửi gì tới trạm quá 30 phút → thẻ hiện "mất liên lạc". Trạm không tự giao lại; một thành viên bấm "Trả lại" thì mã giữ cũ hết hiệu lực.
 - R27. Kết quả gửi bằng mã giữ cũ chỉ được ghi thành bình luận, không đổi trạng thái thẻ. App của máy đó báo cho người dùng.
@@ -90,6 +91,11 @@ Từ dùng trong spec này:
 - R30. App chỉ gửi các trường ở §6 (INV-23). Mọi chữ qua bộ che secret của app trước khi gửi; trạm che thêm một lần trước khi lưu. Không gửi mã nguồn, nội dung thay đổi, hội thoại với agent hay thông tin đăng nhập.
 - R31. Khoá của máy để nối trạm không nằm trong môi trường của agent, log, `aidev.db` hay gói chẩn đoán. App cất khoá như khoá audit (ADR-007).
 - R32. Trạm chụp dữ liệu mỗi ngày ra thư mục khác, giữ 14 bản. Khôi phục về bản cũ → app tải lại toàn bộ bảng.
+  - Bản chụp bằng tay (`backup now`) đếm riêng: giữ 14 bản hằng ngày và 14 bản chụp tay.
+  - Thư mục sao lưu mặc định nằm cạnh thư mục dữ liệu. Hướng dẫn cài khuyên đặt sang ổ đĩa khác.
+  - Khôi phục không làm khoá máy đã thu hồi dùng lại được, và huỷ mọi mã mời chưa dùng.
+  - Dữ liệu ngay trước lúc khôi phục được giữ lại dưới tên khác.
+  - Mất file dữ liệu → trạm báo lỗi và không khởi động, không tự tạo bảng trống.
 - R32b. **Ai đọc được dữ liệu trạm:** thư mục dữ liệu, khoá riêng của chứng chỉ và thư mục sao lưu chỉ cho tài khoản chạy trạm và quản trị viên của máy đó đọc. Trạm đặt quyền này khi tạo thư mục và kiểm lại lúc khởi động, trước mỗi lần sao lưu. Thư mục dữ liệu rộng quyền hơn → trạm không khởi động và nói cách sửa. Thư mục sao lưu rộng quyền hơn, hoặc không kiểm được quyền (ví dụ ổ mạng) → trạm không ghi bản mới vào đó và báo lỗi. Bản sao lưu không chứa khoá riêng của chứng chỉ: khôi phục sang máy khác thì tạo chứng chỉ mới và từng người xác nhận lại (R2b).
 - R33. App và trạm lệch phiên bản kết nối → chỉ cho xem, và nói rõ bên nào cần cập nhật.
 - R34. Mọi thay đổi trên trạm có lịch sử: ai, máy nào, lúc nào, đổi gì. Lịch sử không sửa được.
@@ -102,15 +108,16 @@ Từ dùng trong spec này:
 ┌ Bảng việc ───────┬─ web-shop · Sprint 3 · tới 15/01    [Nhận các việc của tôi] [Tạm dừng nhận việc] [Dừng hết] [+ Thêm việc] ┐
 │ Project          │ Backlog         │ Sẵn sàng        │ Đang làm        │ Chờ review      │ Xong            │
 │ ▸ web-shop       │ WS-14 Xuất CSV  │ WS-12 Lọc theo  │ WS-11 Màn tìm   │ WS-09 Sửa đăng  │ WS-07 Đổi màu   │
-│ Sprint           │ L · cần tách    │ ngày            │ kiếm            │ nhập            │ nút             │
-│ ▸ Sprint 3       │                 │ S · Bình đã nhận│ M · An · test   │ S · PR · chờ An │                 │
-│ [x] Việc của tôi │                 │                 │                 │                 │                 │
+│ Sprint           │ Cỡ L · cần tách │ ngày            │ kiếm            │ nhập            │ nút             │
+│ ▸ Sprint 3       │                 │ Cỡ S · Bình     │ Cỡ M · An       │ Cỡ S · Bình     │                 │
+│ [x] Việc của tôi │                 │ Đã nhận         │ Đang ở bước test│ Chờ An review   │                 │
 └──────────────────┴─────────────────┴─────────────────┴─────────────────┴─────────────────┴─────────────────┘
 ```
-- Thêm màn **Bảng việc** ở thanh icon (F16 R2, `Ctrl+6`). Sidebar có project, sprint và bộ lọc "Việc của tôi". Khung chính là năm cột, dùng hết bề rộng.
-- Chi tiết thẻ mở bên phải: yêu cầu, điều kiện xong, người phụ trách, cỡ, workflow, tiến độ, link PR, bình luận, lịch sử. Nút hiện theo trạng thái: "Nhận", "Bắt đầu", "Trả lại", "Cần sửa", "Xác nhận xong"; "Mở session" khi session nằm trên máy này.
+- Thêm màn **Bảng việc** ở thanh icon (F16 R2, `Ctrl+6`). Sidebar có project, sprint và bộ lọc "Việc của tôi". Khung chính là năm cột, dùng hết bề rộng và hết chiều cao còn lại của màn: các cột cao bằng nhau tới đáy, cột nhiều thẻ thì cuộn riêng, tiêu đề và các nút phía trên đứng yên.
+- Chi tiết thẻ mở bên phải, nằm đè lên vùng bảng và cao bằng vùng đó, không đẩy cột; đóng bằng nút × hoặc `Esc`. Nội dung: yêu cầu, điều kiện xong, người phụ trách, cỡ, workflow, tiến độ, link PR, bình luận, lịch sử. Nút hiện theo trạng thái: "Nhận", "Bắt đầu", "Trả lại", "Cần sửa", "Xác nhận xong"; "Mở session" khi session nằm trên máy này.
+- Chữ trên thẻ nói đủ nghĩa: "Cỡ S", "Đang ở bước test", "Chờ An review".
 - Kéo thẻ được. Mọi thao tác kéo đều có mục "Chuyển sang" dùng bằng bàn phím (NFR-09).
-- Settings › Trạm (F12 R26): địa chỉ, dấu nhận dạng chứng chỉ, mức nhận việc, giờ chạy, số việc cùng lúc, trần token trong ngày. Chưa nối trạm → màn Bảng việc hiện hướng dẫn nối.
+- Settings › Trạm (F12 R26): địa chỉ, dấu nhận dạng chứng chỉ, mức nhận việc, giờ chạy, số việc cùng lúc, trần token trong ngày. Địa chỉ chỉ ở một chỗ, sửa ngay tại phần "Trạm nhóm". Chưa nối trạm → màn Bảng việc hiện hướng dẫn nối.
 - Cửa sổ project (F16 R24) chỉ hiện bảng của project đó.
 - Chữ có đủ tiếng Việt và tiếng Nhật (NFR-10).
 
@@ -133,7 +140,7 @@ Tên cột, tên lệnh và schema chính thức chốt ở `plan.md` và `contr
 
 **Tách session để sửa (R23):** `session.fork` hiện giữ nguyên yêu cầu và tham số của session nguồn. Cần nhận thêm yêu cầu, tham số và budget cho lần sửa. Commit cấu hình của lần sửa là commit nguồn (02 §3.9), nên màn nhận hiện đúng bản workflow ở commit đó.
 
-**Event audit** (F13 R1): `board_card_accepted`, `board_card_claimed`, `board_card_released`, `board_station_changed`. Chỉ có mã thẻ, mã session, mã băm và lý do ngắn; không có yêu cầu của thẻ hay khoá.
+**Event audit** (F13 R1): `board_card_accepted`, `board_card_claimed`, `board_card_released`, `board_station_changed`. Chỉ có mã thẻ, mã session, mã băm và lý do ngắn; không có yêu cầu của thẻ hay khoá. Người làm (`actor`, F13 R2) của việc giữ và trả thẻ: `user` khi người dùng bấm, `system` khi app tự lấy hoặc tự trả thẻ.
 
 ## 7. Tiêu chí chấp nhận
 AC-17-01 thử trên hai máy thật. Các tiêu chí còn lại chạy tự động với agent giả.
@@ -171,7 +178,7 @@ AC-17-01 thử trên hai máy thật. Các tiêu chí còn lại chạy tự đ�
 - AC-17-31 (R34): Mỗi thay đổi trên trạm có một dòng lịch sử gồm người, máy, lúc và nội dung đổi; lệnh `UPDATE` hay `DELETE` trên bảng lịch sử bị từ chối.
 - AC-17-32 (R10b): Thẻ có yêu cầu gần chạm trần ở R5 (19 900 ký tự và một điều kiện xong ngắn), trong đó có một ký tự đổi hướng chữ → màn nhận hiện đủ yêu cầu, ký tự đó hiện thành dấu có mã kèm dòng cảnh báo, thẻ mặc định không được chọn; chuỗi đưa cho agent giống hệt chuỗi đã hiện.
 - AC-17-33 (R32b): Trên Windows và Linux: thư mục trạm tạo ra chỉ tài khoản chạy trạm và quản trị viên đọc được. Mở quyền cho người khác → trạm không khởi động (thư mục dữ liệu) hoặc không ghi bản sao lưu mới (thư mục sao lưu), kèm thông báo. Bản sao lưu không có khoá riêng của chứng chỉ.
-- AC-17-34 (F12 R26): Settings › Trạm: chưa nối → chỉ hiện phần nối; đã nối → hiện địa chỉ, dấu nhận dạng, phiên bản và năm giá trị của máy này; lưu xong mở lại app vẫn còn; khoá của máy không hiện ở đâu.
+- AC-17-34 (F12 R26): Settings › Trạm: chưa nối → chỉ hiện phần nối; đã nối → hiện địa chỉ, dấu nhận dạng, phiên bản và bốn giá trị của máy này; lưu xong mở lại app vẫn còn; khoá của máy không hiện ở đâu.
 - AC-17-35 (F16 R2, R13): `Ctrl+6` hoặc bấm icon → mở màn Bảng việc theo project đang chọn; chưa nối trạm → màn hiện hướng dẫn nối, có nút mở Settings › Trạm.
 
 ## 8. Câu hỏi mở

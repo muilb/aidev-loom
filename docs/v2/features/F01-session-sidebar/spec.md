@@ -1,5 +1,5 @@
 # F01 — Sidebar session dạng cây
-Trạng thái: approved (Owner duyệt 2026-12-09, gồm ngoại lệ chat ở R6; §7 chia AC theo phase theo kế hoạch Phase 1, Owner duyệt cùng ngày; R8 nhãn Huỷ, §6 `SessionNode` thêm `stateReason`, `resumable`, Owner duyệt 2026-12-10; R2 chat chỉ ở mục Chats, không trong cây project (B1 chạy thử Phase 1), Owner chốt 2026-12-14; R2 dòng gợi ý dưới thư mục project trống, Owner chốt chữ 2026-12-15; R6 lý do chờ cả cho `running` đang chờ lượt agent, Owner chốt 2026-12-18; R1, R7, §5 bộ lọc một dòng, Owner chốt 2026-12-28 (issue #447, #690), chờ Owner duyệt câu chữ khi merge PR)   Phase: 1   Liên quan: NFR-02, NFR-03, NFR-09, F02, F03, F10, F11, F12, F16
+Trạng thái: approved (Owner duyệt 2026-12-09, gồm ngoại lệ chat ở R6; §7 chia AC theo phase theo kế hoạch Phase 1, Owner duyệt cùng ngày; R8 nhãn Huỷ, §6 `SessionNode` thêm `stateReason`, `resumable`, Owner duyệt 2026-12-10; R2 chat chỉ ở mục Chats, không trong cây project (B1 chạy thử Phase 1), Owner chốt 2026-12-14; R2 dòng gợi ý dưới thư mục project trống, Owner chốt chữ 2026-12-15; R6 lý do chờ cả cho `running` đang chờ lượt agent, Owner chốt 2026-12-18; R1, R7, §5 bộ lọc một dòng, Owner chốt 2026-12-28 (issue #447, #690), chờ Owner duyệt câu chữ khi merge PR; R3b nút luôn hiện, Owner duyệt mẫu 2026-12-29; R7 cột hẹp thì xuống dòng, chờ Owner duyệt khi merge PR)   Phase: 1   Liên quan: NFR-02, NFR-03, NFR-09, F02, F03, F10, F11, F12, F16
 
 ## 1. Mục tiêu
 Một chỗ duy nhất để thấy mọi session, nhóm theo project, cha–con lồng nhau, biết ngay session nào cần mình. Bố cục theo ảnh tham khảo. Đây là sidebar của màn **Sessions** trong khung ứng dụng (F16).
@@ -24,7 +24,7 @@ Một chỗ duy nhất để thấy mọi session, nhóm theo project, cha–con
   - Thao tác trên chat (đổi tên, lưu trữ) làm ở danh sách Chats (F04 R8), không qua menu R8 của cây.
 - R3. Thư mục project: bung/thu gọn, nhớ trạng thái giữa các lần mở app. Icon thư mục mở/đóng. Chọn thư mục → project đó thành project đang chọn (F16 R5).
 - R3b. **Thao tác trên thư mục project**:
-  - Nút hiện khi hover hoặc focus: `+` (Session mới cho project này), `⚙` (mở màn Projects ở project này).
+  - Nút luôn hiện, không đợi hover: `+` (Session mới cho project này), `⚙` (mở màn Projects ở project này).
   - **Badge ⚠** (luôn hiện khi có, F12 R22): cần tin cậy lại, cần cập nhật aidev (`requires`), base có thể cũ (fetch lỗi), thiếu danh tính git. Tooltip liệt kê lý do; bấm → màn Projects đúng tab.
   - Menu chuột phải: Session mới, Mở project trong cửa sổ mới (F16 R23), Cài đặt project, Mở Memory, Mở thư mục repo, Fetch lại, Gỡ project (F12 R4, có xác nhận).
 - R4. Trong thư mục: session gốc (không có cha) sắp theo `updatedAt` giảm dần. Session con thụt vào một mức dưới cha, bullet nhỏ hơn, sắp theo `seq` tăng dần (thứ tự fanout).
@@ -50,7 +50,7 @@ Một chỗ duy nhất để thấy mọi session, nhóm theo project, cha–con
   - `running` mà bước đang chờ lượt agent (hàng `maxConcurrent` của provider hoặc chờ 429): tooltip hiện cùng chuỗi lý do "Chờ lượt <provider>" / giới hạn tốc độ, lấy từ `queueReason` (02 §5, §11; Owner chốt 2026-12-18). Được lượt → hết lý do.
   - `running` mà bước check đang chờ khoá `exclusive`: tooltip hiện "Chờ check `<tên>` của session #<seq>", Self-test của project đang giữ khoá thì "của lần Self-test" (02 §6.1, F08 R2b; T-08-17). Được khoá hoặc bị huỷ → hết lý do.
   - Trình đọc màn hình đọc tên trạng thái, không đọc ký hiệu.
-- R7. Bộ lọc nằm trên một dòng: Tất cả, Cần tôi, Đang chạy; Lỗi và Đã lưu trữ ở nút "⋯". Đang lọc theo mục trong "⋯" thì nút đó hiện tên mục. Ô tìm theo tiêu đề / yêu cầu / tên workflow (lọc phía engine, `session.tree({filter})`).
+- R7. Bộ lọc nằm trên một dòng: Tất cả, Cần tôi, Đang chạy; Lỗi và Đã lưu trữ ở nút "⋯". Cột hẹp không đủ chỗ cho chữ thì xuống dòng, không cắt chữ. Đang lọc theo mục trong "⋯" thì nút đó hiện tên mục. Ô tìm theo tiêu đề / yêu cầu / tên workflow (lọc phía engine, `session.tree({filter})`).
 - R8. Menu chuột phải: Đổi tên, Ghim, Lưu trữ, Huỷ (khi chạy — `session.cancel`, hộp xác nhận như F03 R8), Chạy lại (mở hộp thoại Session mới điền sẵn cùng workflow + yêu cầu + tham số), Mở trong cửa sổ mới (F16 R12), Mở thư mục worktree, **Mở PR** (khi đã có PR), **Sao chép tên branch** (`aidev/<user>/…`, F10 R1), Sao chép yêu cầu. Thao tác huỷ/lưu trữ có xác nhận nếu session đang chạy.
 - R9. Session ghim: hiện đầu thư mục của nó.
 - R10. Nút `+`: mở hộp thoại Session mới (F02) với project đang chọn.
