@@ -171,8 +171,20 @@ export const SessionEventsInputSchema = z.strictObject({
 /**
  * Fork (F10 R8, F03): session mới cùng hoặc khác workflow, base = `pushedSha` của nguồn (đã PR) hoặc commit cuối engine
  * ghi nhận; nguồn phải ở trạng thái cuối, `parentId` = nguồn (02 §2.4).
+ * Các trường tuỳ chọn (F17 R23) có nghĩa và cách kiểm như ở `session.create`; vắng = lấy như trước: yêu cầu của nguồn, tham số và
+ * tiêu đề của nguồn khi cùng workflow (khác thì theo mặc định của workflow mới), budget mặc định, không so bản workflow.
  */
-export const SessionForkInputSchema = z.strictObject({ sessionId: IdSchema, workflowId: WorkflowIdSchema.optional() });
+export const SessionForkInputSchema = z.strictObject({
+  sessionId: IdSchema,
+  workflowId: WorkflowIdSchema.optional(),
+  request: z.string().max(MAX_REQUEST_CHARS).optional(),
+  /** Thay trọn bộ tham số của nguồn, không gộp từng khoá. */
+  params: ParamsSchema.optional(),
+  title: SessionTitleSchema.optional(),
+  budget: BudgetInputSchema.optional(),
+  /** So với bản ở commit fork (commit cấu hình của session mới, 02 §3.9). */
+  expectedWorkflow: ExpectedWorkflowSchema.optional(),
+});
 
 export const sessionCommands = {
   'session.create': endpoint(SessionCreateInputSchema, SessionOutputSchema),
