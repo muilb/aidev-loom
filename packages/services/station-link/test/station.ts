@@ -1,6 +1,7 @@
 // Trạm giả cho test: máy chủ HTTPS thật với chứng chỉ tự ký, ghi lại mọi yêu cầu nhận được. Trạm thật tự tạo chứng chỉ ở T-17-11.
 import { type KeyObject, createHash, generateKeyPairSync, sign } from 'node:crypto';
 import https from 'node:https';
+import type { Socket } from 'node:net';
 import { STATION_PROTOCOL } from '@aidev/contracts';
 
 export { MAX_REPLY } from '../src/client.ts';
@@ -52,7 +53,11 @@ export async function fakeStation(handle: Handler, cert = testCert(), host = '12
   });
   server.on('tlsClientError', () => undefined);
   await new Promise<void>((ok) => server.listen(port, host, ok));
-  const close = (): Promise<void> => new Promise((ok) => (server.close(() => ok()), server.closeAllConnections()));
+  // `closeAllConnections` chỉ biết kết nối đã bắt tay TLS xong. App nối lại đúng lúc trạm đóng thì kết nối đó còn sống, xin luồng
+  // nghe, và `close` chờ mãi: giữ mọi kết nối từ lúc mở để đóng được hết.
+  const open = new Set<Socket>();
+  server.on('connection', (c: Socket) => (open.add(c), c.once('close', () => open.delete(c))));
+  const close = (): Promise<void> => new Promise((ok) => (server.close(() => ok()), open.forEach((c) => c.destroy())));
   const at = (server.address() as { port: number }).port;
   return { address: `https://${host}:${at}`, port: at, cert, seen, paths: () => seen.map((s) => s.path), close, sockets: () => new Promise<number>((ok) => server.getConnections((_e, n) => ok(n))) };
 }
