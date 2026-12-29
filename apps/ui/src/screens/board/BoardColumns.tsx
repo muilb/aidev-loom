@@ -5,7 +5,7 @@ import { useTranslation } from 'react-i18next';
 import { visibleName } from '../sessions/common/visibleText.ts';
 import { BoardCardItem, type CardActions } from './BoardCardItem.tsx';
 import { CancelCardDialog } from './CancelCardDialog.tsx';
-import type { CardLocal } from './CardTile.tsx';
+import type { CardLocal } from './card-model.ts';
 import { afterIdBefore, moveTargets, soleReviewer, stepAfterId, toColumns, type Column } from './model.ts';
 import { useMoves } from './useMoves.ts';
 

@@ -4,7 +4,7 @@ import type { BoardCard, BoardSnapshot } from '@aidev/contracts';
 import { useTranslation } from 'react-i18next';
 import { useShell } from '../../shell/context.tsx';
 import { visibleName } from '../sessions/common/visibleText.ts';
-import type { CardLocal } from './CardTile.tsx';
+import type { CardLocal } from './card-model.ts';
 import { useBlockedText } from './useBlockedText.ts';
 import { useSkippedText } from './useSkippedText.ts';
 

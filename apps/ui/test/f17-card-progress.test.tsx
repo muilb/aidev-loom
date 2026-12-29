@@ -50,8 +50,9 @@ describe('tiến độ trên thẻ', () => {
     ['limit_reached', 'Máy không bắt đầu được thẻ này.'],
   ] as const)('AC-17-37: máy bỏ qua thẻ vì %s → lý do hiện trên thẻ và trong chi tiết, nói cách để xét lại', async (startRefused, text) => {
     await openCard({ state: 'ready' }, null, { startRefused });
-    const tile = document.querySelector<HTMLElement>(`[data-card="${ID}"]`) as HTMLElement;
-    expect(within(tile).getByText('Máy bỏ qua')).toBeTruthy();
+    // Bảng tải lại sau khi khung thẻ đã mở: chờ chữ hiện ra rồi mới xem thẻ.
+    expect(await screen.findByText(`Máy bỏ qua: ${text}`)).toBeTruthy();
+    const tile = (await screen.findByText('Máy bỏ qua')).closest<HTMLElement>(`[data-card="${ID}"]`) as HTMLElement;
     expect(within(tile).getByText(text)).toBeTruthy();
     expect(panel().getByText(`Máy bỏ qua: ${text}`)).toBeTruthy();
     expect(panel().getByText(/bấm "Nhận tiếp" thì máy xét lại/)).toBeTruthy();
