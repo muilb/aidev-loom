@@ -158,7 +158,7 @@ it.each([1, 9])('R23b: đã nhận để tách từ session trước mà nay kh�
 it('không ghi được audit → không xin giữ thẻ', async () => {
   const t = await setup({}, { accept: false, env: kernelEnv({ keyring: null }) });
   const [item] = (await t.env.call('board.acceptPreview', { projectId: LOCAL })).items;
-  t.env.db.prepare("INSERT INTO board_accept VALUES (?, ?, ?, 'project', ?, 'normal', 1)").run(C.cardId, LOCAL, item?.contentHash, V1.hash);
+  t.env.db.prepare("INSERT INTO board_accept VALUES (?, ?, ?, 'project', ?, 'normal', 1, '01J0000000000000000000000E', 5)").run(C.cardId, LOCAL, item?.contentHash, V1.hash);
   await expect(t.start()).rejects.toThrow();
   expect([t.sent(), t.made]).toEqual([[], []]);
 });

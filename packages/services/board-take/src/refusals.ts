@@ -9,8 +9,12 @@ type CardAt = Pick<TakeCard, 'cardId' | 'rev'>;
 const RETRY_MS = 30_000;
 const LIMIT = 3;
 
-/** Câu trả lời dứt khoát về thẻ này. Mất nối, trạm lỗi, hay bị hỏi chậm lại thì chưa phải từ chối. */
-const isRefusal = (err: unknown): err is ApiFailure => err instanceof ApiFailure && !undelivered(err) && err.error.reason !== 'too_many_attempts';
+/**
+ * Câu trả lời dứt khoát về thẻ này. Mất nối, trạm lỗi, hay bị hỏi chậm lại thì chưa phải từ chối. Thẻ vừa bị trả lại ở máy khác (`returned`)
+ * thì đã mất lần nhận nên tự ra khỏi danh sách; nhận lại là máy lấy được ngay.
+ */
+const isRefusal = (err: unknown): err is ApiFailure =>
+  err instanceof ApiFailure && !undelivered(err) && err.error.reason !== 'too_many_attempts' && err.error.details?.returned === undefined;
 
 /** Chỉ nhớ trong lúc app chạy: mở lại app thì xét lại từ đầu. `retry`: tới lượt thử lại. */
 export function createRefusals(retry: () => void) {

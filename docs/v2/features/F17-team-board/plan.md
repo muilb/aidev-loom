@@ -165,6 +165,8 @@ Chi tiết:
   `board_outbox(seq PK tự tăng, command_id UNIQUE, card_id, body_json, created_at, tries, last_error)`: chỉ chứa lệnh gắn với một thẻ (R25), lệnh sprint và project không đi qua hàng chờ,
   `board_cache(project_id PK, epoch, last_seq, board_json, fetched_at)`. Không có bản lưu nào của khoá máy.
   **Migration 009** (T-17-36) thêm `board_link.asking_mark` NULL: có giá trị = lần xin giữ thẻ chưa rõ kết quả, `claim_token` lúc đó là mã lệnh đã gửi.
+  **Migration 010** (T-17-66) thêm `board_accept.station_epoch`, `station_seq` NULL: bảng của trạm lúc nhận, để so với lịch sử thẻ xem thẻ có bị trả lại sau đó không (R11).
+  Lần nhận từ trước migration này không có số đó nên phải nhận lại một lần. Để sau: `GET /v1/cards/:id/log` chưa có cách lấy riêng lịch sử, nên mỗi lần bắt đầu thẻ app tải cả bình luận (tối đa 500); lần tới đổi API trạm thì thêm.
 - **DB của trạm** (T-17-08): bảng ở F17 §6, thêm `applied_commands` (khoá là máy + `commandId`, chống làm hai lần, giữ 30 ngày) và `meta` (phiên bản, mã đợt dữ liệu).
   Bảng `changes` chỉ cho thêm: trigger chặn sửa và xoá (R34). Dùng `openStore(file, migrations)` có sẵn với bộ migration riêng của trạm.
 - **Cài đặt:** `settings.board` (địa chỉ, chứng chỉ đã xác nhận, mức, giờ chạy, số việc cùng lúc, trần token ngày, đang tạm dừng); `projects.settings_json.board.stationProjectId`.
