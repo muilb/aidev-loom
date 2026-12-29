@@ -55,6 +55,14 @@ Khoá `partial` của kịch bản `aidev/fake-script@1` là danh sách mẩu ch
 Đo bằng DOM, không so ảnh (AC-16-28): mỗi màn của bảng F16 R31 ở cửa sổ 1 280, 1 920, 2 560 px; các nhóm của Settings ở khung
 chính 1 200 và 1 199 px, VI và JA. Thêm màn mới vào bảng R31 thì thêm một lần đo ở đây.
 
+## Bảng việc nhóm, mức 0 — T-17-33 (`team-board.e2e.ts`)
+
+Trạm thật chạy bằng dòng lệnh của người giữ trạm, ở một tiến trình riêng (`station.ts`): không import `apps/station` (01 §3.1). Cổng do
+hệ điều hành chọn, chỉ nghe ở 127.0.0.1, dữ liệu trong thư mục tạm. App cất khoá máy bằng `safeStorage` thật.
+
+Một ca đi hết đường của người dùng: `Ctrl+6` khi chưa nối, đọc và xác nhận dấu, mã mời, ghép project, mở sprint, thêm và nhận thẻ, mở lại
+app, "Bắt đầu", duyệt, "Chờ review" kèm link PR.
+
 ## Ảnh chụp 6 màn VI/JA — AC-16-10 (`phase1-exit.e2e.ts`, T-16-14)
 
 6 màn Phase 1 (F16 §3, R2): Sessions · Workflows · Projects · Memory · Audit · Settings, mỗi màn ở VI và JA,

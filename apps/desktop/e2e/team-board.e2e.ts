@@ -28,6 +28,11 @@ const board = async (win: Page) => {
   await expect(win.locator('.shell-iconbar-button[data-screen="board"]')).toHaveAttribute('aria-current', 'page');
   await expect(win.getByRole('heading', { level: 1, name: 'Bảng việc' })).toBeVisible();
 };
+/** Mở màn Bảng việc rồi chọn project ở sidebar. */
+const boardOf = async (win: Page, projectId: string) => {
+  await board(win);
+  await win.getByRole('combobox', { name: 'Project của màn này' }).selectOption(projectId);
+};
 const column = (win: Page, name: string) => win.getByRole('region', { name: new RegExp(`^${name} \\d+$`) });
 
 test('AC-17-20, AC-17-34, AC-17-35: nối trạm bằng mã mời, mở lại app vẫn nối; nhận một thẻ, bấm "Bắt đầu", duyệt → thẻ sang "Chờ review" kèm PR', async () => {
@@ -78,7 +83,7 @@ test('AC-17-20, AC-17-34, AC-17-35: nối trạm bằng mã mời, mở lại ap
     });
 
     await test.step('mở sprint, thêm việc, chuyển sang "Sẵn sàng"', async () => {
-      await board(win);
+      await boardOf(win, projectId);
       await win.getByRole('button', { name: 'Mở sprint…' }).click();
       const dlg = win.getByRole('dialog', { name: 'Mở sprint' });
       await dlg.getByRole('textbox', { name: 'Tên sprint' }).fill('Sprint 1');
@@ -111,7 +116,7 @@ test('AC-17-20, AC-17-34, AC-17-35: nối trạm bằng mã mời, mở lại ap
     ({ app, win } = await launch(env));
 
     await test.step('AC-17-20, AC-17-34: mở lại app thì nối luôn, giá trị còn, khoá máy không hiện; thẻ đã nhận chưa tự chạy', async () => {
-      await board(win);
+      await boardOf(win, projectId);
       await expect(column(win, 'Sẵn sàng')).toContainText('An đã nhận');
       expect(await sessionIds(win, projectId)).toEqual([]);
       await win.getByRole('button', { name: 'Settings', exact: true }).click();
@@ -121,11 +126,12 @@ test('AC-17-20, AC-17-34, AC-17-35: nối trạm bằng mã mời, mở lại ap
       await expect(win.getByLabel('Số việc cùng lúc')).toHaveValue('2');
       const shown = (await win.content()) + JSON.stringify(await call(win, 'settings.get', {}));
       expect(shown).not.toContain('aidst_');
+      expect(fs.readFileSync(path.join(env.AIDEV_HOME, 'station-key.json'), 'utf8')).not.toContain('aidst_');
       expect(station.devices().trim().split('\n')).toHaveLength(1);
     });
 
     await test.step('bấm "Bắt đầu" → duyệt → "Chờ review" kèm link PR', async () => {
-      await board(win);
+      await boardOf(win, projectId);
       await column(win, 'Sẵn sàng').getByRole('button', { name: 'Thêm ok.txt' }).click();
       const card = win.getByRole('complementary', { name: 'WEB-1 Thêm ok.txt' });
       await card.getByRole('button', { name: 'Bắt đầu' }).click();
@@ -134,7 +140,7 @@ test('AC-17-20, AC-17-34, AC-17-35: nối trạm bằng mã mời, mở lại ap
       const approval = win.getByRole('region', { name: 'Cần bạn · Duyệt thay đổi' });
       await expect(approval).toBeVisible({ timeout: 120_000 });
       await approval.getByRole('button', { name: /^Duyệt/ }).click();
-      await board(win);
+      await boardOf(win, projectId);
       await expect(column(win, 'Chờ review').getByRole('button', { name: 'Thêm ok.txt' })).toBeVisible({ timeout: 120_000 });
       await column(win, 'Chờ review').getByRole('button', { name: 'Thêm ok.txt' }).click();
       await expect(card).toContainText(PR_URL);
