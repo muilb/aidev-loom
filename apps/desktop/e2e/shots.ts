@@ -35,6 +35,23 @@ export async function settle(win: Page): Promise<void> {
   await win.evaluate(() => document.fonts.ready.then(() => undefined));
 }
 
+/**
+ * Đặt một dải báo ở đầu khung chính (cùng lớp CSS với "session bị gián đoạn") rồi kiểm màn đang mở thấp đi vừa đúng, đáy màn trùng đáy
+ * khung (F16 §4, F17 §5). Trang chỉ cuộn khi nội dung của màn dài hơn chỗ còn lại; `fits` = màn tự cuộn bên trong nên trang không cuộn chút nào.
+ */
+export async function withBanner(win: Page, screen: string, { fits, run }: { fits: boolean; run?: () => Promise<void> }): Promise<void> {
+  const main = win.locator('.shell-main');
+  await main.evaluate((el) => el.prepend(Object.assign(document.createElement('div'), { className: 'shell-banner', id: 'e2e-banner', textContent: 'E2E: 1 session' })));
+  const { below, scroll } = await main.evaluate((el) => {
+    const open = [...el.querySelectorAll<HTMLElement>('.shell-screen')].find((s) => !s.hidden);
+    return { below: Math.round((open?.getBoundingClientRect().bottom ?? Infinity) - el.getBoundingClientRect().bottom), scroll: el.scrollHeight - el.clientHeight };
+  });
+  expect(below, `màn ${screen}: có dải báo thì đáy màn lọt xuống dưới khung`).toBe(0);
+  if (fits) expect(scroll, `màn ${screen}: có dải báo thì trang cuộn thêm`).toBe(0);
+  await run?.();
+  await main.evaluate(() => document.getElementById('e2e-banner')?.remove());
+}
+
 export interface ShotOptions {
   /** Vùng đổi theo lần chạy, che khi so ảnh (thêm vào `<time>` và `[data-volatile]`). */
   mask?: Locator[];
