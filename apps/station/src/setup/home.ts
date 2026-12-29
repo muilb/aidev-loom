@@ -44,8 +44,18 @@ export function checkConfig(value: unknown): StationConfig {
   };
 }
 
+/** Đường dẫn thật: đi hết liên kết, đổi tên ngắn 8.3 của Windows thành tên đầy đủ. Phần cuối chưa có hoặc không đọc được thì giữ nguyên chữ. */
+function realPath(target: string): string {
+  try {
+    return fs.realpathSync.native(target);
+  } catch {
+    const parent = path.dirname(target);
+    return parent === target ? target : path.join(realPath(parent), path.basename(target));
+  }
+}
+
 function isInside(parent: string, child: string): boolean {
-  const inside = path.relative(parent, child);
+  const inside = path.relative(realPath(parent), realPath(child));
   return inside !== '..' && !inside.startsWith(`..${path.sep}`) && !path.isAbsolute(inside);
 }
 
@@ -54,6 +64,14 @@ function backupDirOf(dir: string, config: StationConfig): string {
   const backupDir = path.resolve(config.backupDir ?? `${dir}-backup`);
   if (isInside(dir, backupDir)) throw new SetupError('backup_dir_invalid');
   return backupDir;
+}
+
+/**
+ * Bản cài đặt `node` ngay ở thư mục chương trình; lên bản mới là xoá cả thư mục đó, nên dữ liệu và bản sao lưu phải nằm ngoài. Chỉ `init` và
+ * `start` kiểm: trạm lỡ đặt sai chỗ vẫn chụp bản sao lưu và xem được bằng các lệnh khác.
+ */
+export function assertOutsideProgram(dir: string, backupDir: string, programDir = path.dirname(process.execPath)): void {
+  if ([dir, backupDir].some((d) => isInside(programDir, d))) throw new SetupError('inside_program');
 }
 
 /** Ghi rồi mới đổi tên: tắt máy giữa chừng không để lại chứng chỉ của lần này với khoá của lần trước. */
@@ -75,14 +93,11 @@ function readCert(dir: string): StationCert {
 /**
  * Tạo trạm mới. Windows: chỉ nhận thư mục do chính lệnh này tạo ra, nên chủ thư mục luôn là tài khoản đang chạy. Linux: thư mục có sẵn
  * phải trống, để không siết quyền nhầm một thư mục đang dùng việc khác; `assertPrivate` kiểm cả chủ thư mục.
+ * Trả chứng chỉ vừa tạo, để in dấu nhận dạng.
  */
-/**
- * Trả chứng chỉ vừa tạo, để in dấu nhận dạng. Bản cài đặt `node` ngay ở thư mục chương trình; lên bản mới là xoá cả thư mục đó, nên dữ liệu
- * và bản sao lưu phải nằm ngoài.
- */
-export function createHome(dir: string, config: StationConfig, now: number, programDir = path.dirname(process.execPath)): StationCert {
+export function createHome(dir: string, config: StationConfig, now: number, programDir?: string): StationCert {
   const checked = checkConfig(config);
-  if ([dir, backupDirOf(dir, checked)].some((d) => isInside(programDir, d))) throw new SetupError('inside_program');
+  assertOutsideProgram(dir, backupDirOf(dir, checked), programDir);
   if (fs.existsSync(files(dir).config)) throw new SetupError('exists');
   const requireEmpty = (): void => {
     if (fs.readdirSync(dir).length > 0) throw new SetupError('not_empty');

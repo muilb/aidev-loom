@@ -14,7 +14,7 @@ import { ChangeStreams } from '../http/change-streams.ts';
 import { stationRoutes } from '../http/routes.ts';
 import { createStationServer } from '../http/server.ts';
 import { localAddresses, stationUrl } from '../setup/address.ts';
-import { SetupError, type StationConfig, type StationHome, createHome, openHome, readBackupDir, renewCert } from '../setup/home.ts';
+import { SetupError, type StationConfig, type StationHome, assertOutsideProgram, createHome, openHome, readBackupDir, renewCert } from '../setup/home.ts';
 import { NotPrivateError } from '../setup/private-path.ts';
 import { TEXT } from './text.ts';
 
@@ -48,8 +48,9 @@ function loggedTo(file: string, io: CliIo): CliIo {
   return { ...io, print: (line) => (keep(line), io.print(line)), printError: (line) => (keep(line), io.printError(line)) };
 }
 
-async function start(home: StationHome, io: CliIo): Promise<number> {
+async function start(dir: string, home: StationHome, io: CliIo): Promise<number> {
   const { config, cert, db, backupDir } = home;
+  assertOutsideProgram(dir, backupDir);
   const onError = (e: unknown) => io.printError(TEXT.requestFailed(messageOf(e)));
   const streams = new ChangeStreams(db, onError);
   const server = createStationServer({
@@ -170,7 +171,11 @@ async function dispatch(args: readonly string[], io: CliIo): Promise<number> {
     return 0;
   }
   const run = {
-    start: (home: StationHome) => whileLocked(dir, () => start(home, values.log === undefined ? io : loggedTo(path.resolve(values.log), io))),
+    start: async (home: StationHome) => {
+      const startIo = values.log === undefined ? io : loggedTo(path.resolve(values.log), io);
+      // Báo ở đây để lý do không chạy được cũng vào file log.
+      return whileLocked(dir, () => start(dir, home, startIo)).catch((e: unknown) => (startIo.printError(explain(e)), 1));
+    },
     backup: target !== 'now' ? undefined : (home: StationHome) => backupNow(home, io),
     status: (home: StationHome) => status(home, io),
     devices: (home: StationHome) => devices(home, io),
