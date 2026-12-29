@@ -2,10 +2,8 @@
 // trên màn hình đổi khi trạm đẩy thay đổi xuống, không đoán trước.
 import { ApiFailure, type ApiInput, type StationCommandInput, type StationCommandName, type StationReply, apiError } from '@aidev/contracts';
 import { newId } from '@aidev/kernel';
-import type { Connection } from './connection.ts';
-import { outgoing } from './outgoing.ts';
+import { boardFail, type Connection, outgoing } from '@aidev/service-station-link';
 import type { BoardDeps } from './ports.ts';
-import { boardFail } from './problems.ts';
 
 type Accepted = Extract<StationReply, { ok: true }>;
 export type Send = <N extends StationCommandName>(name: N, input: StationCommandInput<N>) => Promise<Accepted>;

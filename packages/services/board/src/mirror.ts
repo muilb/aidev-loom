@@ -1,10 +1,8 @@
 // Giữ bản sao bảng khớp với trạm (F17 R24, R32): tải trọn bảng rồi áp từng thay đổi trạm đẩy xuống. Mất mạng thì vẫn xem được
 // bản cuối. Chỉ theo dõi project mà màn hình đã mở.
 import { ApiFailure, type BoardSnapshot } from '@aidev/contracts';
+import { type Connection, listenChanges, type StationClient, StationFailure } from '@aidev/service-station-link';
 import type { BoardCache } from './cache.ts';
-import { listenChanges } from './changes.ts';
-import { type StationClient, StationFailure } from './client.ts';
-import type { Connection } from './connection.ts';
 import type { BoardDeps } from './ports.ts';
 
 interface Watch {

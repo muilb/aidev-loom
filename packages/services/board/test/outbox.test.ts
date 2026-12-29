@@ -1,11 +1,10 @@
 // T-17-26: hàng chờ gửi tiến độ và kết quả (F17 R18, R25, R27; AC-17-10 phần engine).
 import { ApiFailure, apiError } from '@aidev/contracts';
 import { kernelEnv } from '@aidev/kernel/testing';
+import { boardFail, type OutgoingCommand } from '@aidev/service-station-link';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { createLinks } from '../src/links.ts';
 import { createOutbox, type Outbox } from '../src/outbox.ts';
-import type { OutgoingCommand } from '../src/outgoing.ts';
-import { boardFail } from '../src/problems.ts';
 import { EPOCH, ID, JOINED, KEY, LOCAL, board, engine, station } from './setup.ts';
 
 const A = { cardId: ID, claimToken: ID };

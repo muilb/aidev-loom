@@ -1,11 +1,11 @@
 // Việc tự làm (F17 R19): máy giữ thẻ mà không tạo session, người phụ trách tự dán link PR. Lần giữ ghi ở `board_link`, khoá theo mã
 // giữ trạm cấp (INV-24). Thẻ dùng agent đi tiếp ở `start.ts`.
 import { ApiFailure, type ApiInput, apiError } from '@aidev/contracts';
+import { boardFail } from '@aidev/service-station-link';
 import { claimed, linkedStation, type Send } from './edits.ts';
 import type { ClaimLink, Links } from './links.ts';
 import type { Mirror } from './mirror.ts';
 import type { BoardDeps, BoardServices } from './ports.ts';
-import { boardFail } from './problems.ts';
 import type { StartAgent } from './start.ts';
 
 export function createSelfWork({ events }: BoardServices, deps: BoardDeps, links: Links, mirror: Mirror, send: Send, startAgent: StartAgent) {

@@ -1,9 +1,9 @@
 // Đăng ký lệnh `board.*` của phần nối trạm (plan F17 §5.3).
 import type { BoardStatus } from '@aidev/contracts';
 import type { KernelRouter } from '@aidev/kernel';
+import { type Connection, createConnection } from '@aidev/service-station-link';
 import { createAccept } from './accept.ts';
 import { createCache } from './cache.ts';
-import { type Connection, createConnection } from './connection.ts';
 import { createEdits, createSend } from './edits.ts';
 import { createMembership } from './join.ts';
 import { createLinks } from './links.ts';

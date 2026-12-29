@@ -6,7 +6,7 @@ import {
 import { newId } from '@aidev/kernel';
 import { afterEach, expect, vi } from 'vitest';
 import { type BoardDeps, registerBoardHandlers } from '../src/index.ts';
-import { HELLO, fakeStation, json, type TestCert } from './station.ts';
+import { HELLO, fakeStation, json, type TestCert } from '@aidev/service-station-link/testing';
 
 export const ID = '01J0000000000000000000000A';
 export const KEY = `aidst_${'ab'.repeat(32)}`;

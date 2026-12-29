@@ -2,9 +2,8 @@
 // trạm bỏ qua lệnh đã nhận nhờ `command_id`, nên gửi lại bao nhiêu lần cũng được.
 import { ApiFailure, type StationCommandInput } from '@aidev/contracts';
 import { newId } from '@aidev/kernel';
-import { RETRY_MS } from './changes.ts';
+import { outgoing, type OutgoingCommand, RETRY_MS, storedCommand } from '@aidev/service-station-link';
 import type { Links } from './links.ts';
-import { outgoing, type OutgoingCommand, storedCommand } from './outgoing.ts';
 import type { BoardServices } from './ports.ts';
 
 /** Mỗi thẻ báo tiến độ tối đa một lần trong chừng này (R18). */
