@@ -6,6 +6,7 @@ import { createCache } from './cache.ts';
 import { type Connection, createConnection } from './connection.ts';
 import { createEdits, createSend } from './edits.ts';
 import { createMembership } from './join.ts';
+import { createHeld } from './held.ts';
 import { createLinks } from './links.ts';
 import { createMirror } from './mirror.ts';
 import { createOutbox } from './outbox.ts';
@@ -13,6 +14,7 @@ import type { BoardDeps } from './ports.ts';
 import { createProjectLinks } from './projects.ts';
 import { createSelfWork } from './self-work.ts';
 import { createStart } from './start.ts';
+import { createTrack } from './track.ts';
 import { createBoardView } from './view.ts';
 
 const OK = { ok: true } as const;
@@ -22,6 +24,7 @@ export function registerBoardHandlers(router: KernelRouter, deps: BoardDeps): ()
   const { services } = router;
   const cache = createCache(services);
   const links = createLinks(services);
+  const held = createHeld(deps, cache, links);
   const status = (): BoardStatus => ({
     ...connection.view(),
     syncedAt: Math.max(connection.view().syncedAt ?? 0, cache.syncedAt() ?? 0) || null,
@@ -43,24 +46,22 @@ export function registerBoardHandlers(router: KernelRouter, deps: BoardDeps): ()
   const outbox = createOutbox(services, links, {
     send: (id, command) => connection.use((c) => c.command(id, command)),
     onChange: publishStatus,
-    onExpired: (projectId, cardId) => router.publish('board', [{ type: 'notice', notice: 'claim_expired', projectId, cardId }]),
+    lostBy: held.lostBy,
+    onExpired: (projectId, cardId, notice) => router.publish('board', [{ type: 'notice', notice, projectId, cardId }]),
   });
+  const track = createTrack(services, links, outbox, publishChanged);
   const edits = createEdits(deps, send);
   const projects = createProjectLinks(services, deps, connection, send, cache);
-  const mirror = createMirror(cache, deps, connection, { now: () => services.now(), changed: publishChanged });
+  const mirror = createMirror(cache, deps, connection, { now: () => services.now(), changed: (id) => (publishChanged(id), held.doubtful(id).forEach(track.recheck)) });
   const accept = createAccept(services, deps, mirror);
-  const view = createBoardView(services, deps, mirror, connection, accept);
-  const self = createSelfWork(services, deps, links, mirror, send, createStart(services, deps, { links, accept, outbox, send }));
+  const view = createBoardView(services, deps, mirror, connection, accept, track);
+  const self = createSelfWork(services, deps, links, mirror, send, createStart(services, deps, { links, accept, outbox, send, track }), track);
 
   router.handle('board.status', status);
   router.handle('board.probe', (input) => membership.probe(input));
   router.handle('board.confirmCert', async (input) => (await membership.confirmCert(input), OK));
   router.handle('board.join', (input) => membership.join(input));
-  router.handle('board.leave', async () => {
-    await membership.leave();
-    publishStatus();
-    return OK;
-  });
+  router.handle('board.leave', async () => (await membership.leave(), publishStatus(), OK));
   router.handle('board.projects', ({ projectId }) => projects.list(projectId));
   router.handle('board.linkProject', async (input) => {
     await projects.link(input);
@@ -89,8 +90,10 @@ export function registerBoardHandlers(router: KernelRouter, deps: BoardDeps): ()
   // Lần ngắt trước chưa xoá được tệp khoá ở main thì xoá nốt.
   if (deps.settings.get().joined === null && deps.key.current() !== null) void deps.key.clear();
   deps.settings.onEdited(() => connection.refresh());
+  track.resume();
   connection.restart();
   return () => {
+    track.stop();
     outbox.close();
     connection.close();
     cache.flush();
