@@ -14,7 +14,7 @@ export function TestModelButton({ provider, model }: { provider: string; model: 
     <>
       <AlertDialog.Root>
         <AlertDialog.Trigger asChild>
-          <button type="button" disabled={model.trim() === '' || test.isPending}>
+          <button type="button" className="sh-btn" disabled={model.trim() === '' || test.isPending}>
             {t('agentSettings.test.action')}
           </button>
         </AlertDialog.Trigger>

@@ -19,7 +19,7 @@ import { CreateError } from './CreateError.tsx';
 import { useCreateSession, useNewSessionData, usePreview, useProjectState, useRefreshOnFocus, useRequestHistory } from './hooks.ts';
 import { CHAT_WORKFLOW_ID, blockReason, isExplained, isTrustBlock, needsWorkflowTrust, serverBlock, type BlockReason } from './model.ts';
 import type { BackgroundCreate } from './pending.ts';
-import { ParamsForm, rawParams, useParamValues, visibleParamErrors } from './params.tsx';
+import { ParamsForm, rawParams, useParamValues, validParams, visibleParamErrors } from './params.tsx';
 import { PreviewPanel } from './PreviewPanel.tsx';
 import { WorkflowTrustPanel, type WorkflowTrustTarget } from '../../screens/workflows/trust/WorkflowTrustPanel.tsx';
 import './new-session.css';
@@ -135,13 +135,13 @@ function Actions({ id, blocked, roles, isChat, serverError, budgetCap, declared,
 }
 
 /** Xem trước theo tham số và base đang chọn, budget đã sửa (R6b) và lý do chặn nút Bắt đầu. */
-function useStartGate(d: ReturnType<typeof useNewSessionData>, v: ReturnType<typeof validateSessionInput> | null, creating: boolean, draft: Draft, changed: boolean) {
+function useStartGate(d: ReturnType<typeof useNewSessionData>, valid: boolean, params: Params | undefined, creating: boolean, draft: Draft, changed: boolean) {
   const wf = d.workflow;
   useRefreshOnFocus();
   const state = useProjectState(d.project);
   const baseProject = wf?.workspace === 'worktree' ? d.project : null;
   const choice = useBaseDraft(baseProject, draft);
-  const preview = usePreview(wf, d.projectId, v?.ok ? v.value.params : undefined, choice.applied);
+  const preview = usePreview(wf, d.projectId, params, choice.applied);
   const badBase = baseError(choice, preview.isError ? toApiError(preview.error) : null);
   // Lúc đổi base, Xem trước còn giữ dữ liệu của base cũ → chưa cho bắt đầu.
   const basePending = baseProject !== null && (choice.settling || (preview.isPlaceholderData && preview.data !== undefined && !showsBase(preview.data, baseProject, choice.applied)));
@@ -156,7 +156,7 @@ function useStartGate(d: ReturnType<typeof useNewSessionData>, v: ReturnType<typ
     projectId: d.projectId,
     uses: preview.data?.steps.map((s) => s.uses) ?? [],
     baseOk: badBase === undefined,
-    valid: v?.ok === true,
+    valid,
     budgetOk: Object.keys(budget.errors).length === 0,
     // Sau `workflow_changed`: chờ Xem trước đọc xong bản mới (AC-05-18).
     previewPending: preview.isPending || basePending || (changed && preview.isFetching),
@@ -191,7 +191,7 @@ function NewSessionForm({ projectId: projectProp, projectLocked, workflowId: wor
   const wf = d.workflow;
   const mode = wf?.input.request ?? 'optional';
   const v = wf ? validateSessionInput(wf, { request: mode === 'none' ? null : request, params: params.values }) : null;
-  const { preview, budgetDraft, budget, unresolved, blocked, base } = useStartGate(d, v, pending, draft, error?.reason === WORKFLOW_CHANGED);
+  const { preview, budgetDraft, budget, unresolved, blocked, base } = useStartGate(d, v?.ok === true, validParams(wf, params.values), pending, draft, error?.reason === WORKFLOW_CHANGED);
   // Lỗi "bắt buộc" chỉ hiện sau khi người dùng đã gõ hoặc bấm gửi, tránh đỏ ngay khi mở.
   const localErr = v && !v.ok ? v.fieldErrors['request'] : undefined;
   const requestError = error?.fieldErrors?.['request'] ?? (localErr && (attempted || request !== '' || localErr !== 'required') ? localErr : undefined);

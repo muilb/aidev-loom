@@ -18,7 +18,7 @@ export function ProjectList({ items, selectedId, onSelect, onAdd }: ProjectListP
   return (
     <section className="pj-list" aria-label={t('projects.listLabel')}>
       {onAdd && (
-        <button type="button" className="pj-add" onClick={onAdd}>
+        <button type="button" className="sh-btn" onClick={onAdd}>
           {t('projects.add')}
         </button>
       )}
