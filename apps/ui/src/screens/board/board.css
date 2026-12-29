@@ -42,7 +42,7 @@
 
 /* Hai bản cạnh nhau (AC-17-29): khung thẻ rộng ra. */
 .bd-body:has(.bd-clash) {
-  --bd-panel: 640px;
+  --bd-panel: var(--w-panel-compare);
 }
 
 .bd-main {
