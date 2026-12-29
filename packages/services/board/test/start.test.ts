@@ -217,15 +217,16 @@ describe('app tắt hay mất mạng khi trạm vừa cấp mã giữ', () => {
     const t = await lost();
     const request = 'Thêm nút xuất\n\nDone when:\n- Có nút';
     const { links, audit } = await reopen(t, (db) => {
-      db.exec(`INSERT INTO projects (id, name, path, created_at) VALUES ('${LOCAL}', 'p', 'p', 1);
+      db.exec(`INSERT INTO projects (id, name, path, created_at) VALUES ('${LOCAL}', 'p', 'p', 1), ('${ID}', 'q', 'q', 1);
         INSERT INTO workflow_snapshots (hash, workflow_json, created_at) VALUES ('h', '{"workflow":{"steps":[]}}', 1)`);
       const add = db.prepare("INSERT INTO sessions (id, seq, project_id, workflow_snapshot, title, request, params_json, state, created_at, updated_at) VALUES (?, ?, ?, 'h', 't', ?, '{}', 'running', ?, 1)");
-      // Tạo từ trước, yêu cầu khác, hoặc đã thuộc thẻ khác: không phải session của lần này.
+      // Tạo từ trước, yêu cầu khác, đã thuộc thẻ khác, hoặc của project khác: không phải session của lần này.
       add.run(ID, 1, LOCAL, request, 1);
       add.run(EPOCH, 2, LOCAL, 'việc khác', T_NOW);
       add.run(JOB, 3, LOCAL, request, T_NOW);
       db.prepare("INSERT INTO board_link VALUES ('khác', ?, ?, 'thẻ khác', 1, 1, 1, NULL)").run(JOB, LOCAL);
-      add.run(SESSION, 4, LOCAL, request, T_NOW);
+      add.run('01J0000000000000000000000Q', 4, ID, request, T_NOW);
+      add.run(SESSION, 5, LOCAL, request, T_NOW);
     });
     await vi.waitFor(() => expect(links()).toContainEqual({ token: T0, session: SESSION, open: 1 }));
     expect(audit()).toEqual([['board_card_claimed', 'system', { ...C, sessionId: SESSION }]]);
