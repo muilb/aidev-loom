@@ -1,4 +1,4 @@
-// Chạy thử bản cài trạm như người giữ trạm: giải nén ra chỗ khác, không dùng `node` hay gì của repo, đi từ `init` tới `restore`.
+// Chạy thử bản cài trạm như người giữ trạm: giải nén ra chỗ khác có khoảng trắng và chữ có dấu trong đường dẫn, không dùng `node` hay gì của repo, đi từ `init` tới `restore`.
 // Windows có quyền quản trị (runner CI) thì chạy cả lượt đăng ký Task Scheduler rồi gỡ.
 import { type SpawnSyncReturns, execFileSync, spawn, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
@@ -10,9 +10,9 @@ import { ARCHIVE, PACKAGE_NAME, TAR } from './package.ts';
 
 const WINDOWS = process.platform === 'win32';
 const SYSTEM_ROOT = process.env['SystemRoot'] ?? 'C:\\Windows';
-const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'aidev tram '));
+const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'aidev trạm '));
 const home = path.join(temp, PACKAGE_NAME);
-const data = path.join(temp, 'du lieu');
+const data = path.join(temp, 'dữ liệu');
 // Không để lọt `node` của máy build.
 const env = { ...process.env, PATH: WINDOWS ? path.join(SYSTEM_ROOT, 'System32') : '/usr/bin:/bin', Path: undefined, NODE_OPTIONS: undefined };
 

@@ -46,6 +46,15 @@ sudo systemctl enable --now aidev-station
 
 Thay `/mnt/o-khac` bằng ổ khác trên máy đó. Trạm không lên thì xem `journalctl -u aidev-station`. Máy có tường lửa thì mở cổng TCP 7443 cho mạng nội bộ. Các lệnh dưới đây chạy bằng `sudo -u aidev-station /opt/aidev-station/station …`.
 
+Gỡ trạm; dữ liệu và bản sao lưu còn nguyên:
+
+```bash
+sudo systemctl disable --now aidev-station
+sudo rm /etc/systemd/system/aidev-station.service
+sudo systemctl daemon-reload
+sudo rm -r /opt/aidev-station
+```
+
 ## Việc hằng ngày
 
 Lệnh nào cũng thêm `--data <thư mục dữ liệu>`. Gõ `station` để xem mọi lệnh.
