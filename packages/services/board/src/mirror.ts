@@ -110,13 +110,9 @@ export function createMirror(cache: BoardCache, deps: BoardDeps, connection: Con
 
   return {
     close, board,
-    syncedAt: cache.fetchedAt,
-    /** Vừa hỏi trạm được: mở lại các bảng đã ngừng nghe. */
+    /** Đang nối được: mở lại các bảng đã ngừng nghe. */
     resume(): void {
-      for (const [projectId, w] of watches) {
-        if (w.stop) cache.touch(projectId);
-        else openQuietly(projectId, w);
-      }
+      for (const [projectId, w] of watches) if (!w.stop) openQuietly(projectId, w);
     },
     /** Kết nối cũ đã đóng: ngừng nghe, giữ danh sách để `resume` mở lại. */
     pause(): void {
