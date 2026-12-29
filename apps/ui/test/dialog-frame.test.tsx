@@ -2,7 +2,7 @@
 // T-12-59: khung hộp thoại chung và trường của nó.
 import { cleanup, render, screen } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
-import { Dialog } from 'radix-ui';
+import { AlertDialog, Dialog } from 'radix-ui';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { DialogField } from '../src/components/DialogField.tsx';
 import { DialogFrame } from '../src/components/DialogFrame.tsx';
@@ -59,5 +59,37 @@ describe('DialogField', () => {
     expect(document.getElementById(`${id.id}-error`)?.textContent).toBe('Sai dạng');
     const plain = screen.getByLabelText('Mô tả');
     expect([plain.getAttribute('aria-invalid'), plain.getAttribute('aria-describedby')]).toEqual(['false', null]);
+  });
+});
+
+describe('DialogFrame kiểu hỏi lại (`confirm`)', () => {
+  function ask(over: { stayOpen?: boolean } = {}) {
+    const [onSubmit, onReturnFocus] = [vi.fn(), vi.fn()];
+    render(
+      <AlertDialog.Root defaultOpen>
+        <DialogFrame confirm danger title="Xoá?" description="Không khôi phục được" cancel="Huỷ" submit="Xoá" onSubmit={onSubmit} onReturnFocus={onReturnFocus} {...over} />
+      </AlertDialog.Root>,
+    );
+    return { onSubmit, onReturnFocus, user: userEvent.setup() };
+  }
+
+  it('Huỷ nhận focus sẵn nên Enter không làm gì; đóng thì trả focus theo nơi gọi', async () => {
+    const { onSubmit, onReturnFocus, user } = ask();
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Huỷ' }));
+    await user.keyboard('{Enter}');
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    expect([onSubmit.mock.calls.length, onReturnFocus.mock.calls.length]).toEqual([0, 1]);
+  });
+
+  it('nút chính gọi việc một lần rồi đóng; `stayOpen` thì để nơi gọi đóng', async () => {
+    const first = ask();
+    await first.user.click(screen.getByRole('button', { name: 'Xoá' }));
+    expect(first.onSubmit).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    cleanup();
+    const second = ask({ stayOpen: true });
+    await second.user.click(screen.getByRole('button', { name: 'Xoá' }));
+    expect(second.onSubmit).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole('alertdialog')).toBeTruthy();
   });
 });

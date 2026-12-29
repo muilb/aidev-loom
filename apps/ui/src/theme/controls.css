@@ -360,9 +360,24 @@
   min-height: 0;
 }
 
-.sh-dialog > .sh-hint,
+.sh-dialog-confirm {
+  width: min(480px, calc(100vw - 32px));
+}
+
+/* Hậu quả liệt kê dài thì phần này cuộn, hàng nút vẫn thấy. */
+.sh-dialog-about {
+  overflow: auto;
+  overflow-wrap: anywhere;
+}
+
+.sh-dialog-about > :first-child,
 .sh-dialog-body :is(p, h4) {
-  margin: 0;
+  margin-top: 0;
+}
+
+.sh-dialog-about > :last-child,
+.sh-dialog-body :is(p, h4) {
+  margin-bottom: 0;
 }
 
 /* Lề âm bù phần đệm để viền focus của ô sát mép không bị cắt. */
