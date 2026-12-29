@@ -15,8 +15,10 @@ export interface StationConfig {
   port: number;
   /** Người giữ trạm đã khai báo cho nghe ở địa chỉ ngoài mạng nội bộ (R35). */
   allowPublicAddress: boolean;
+  /** Vắng = thư mục cạnh thư mục dữ liệu, thêm đuôi `-backup`. */
+  backupDir?: string;
 }
-export type SetupProblem = 'exists' | 'not_empty' | 'missing' | 'config_invalid' | 'cert_invalid' | 'public_address';
+export type SetupProblem = 'exists' | 'not_empty' | 'missing' | 'config_invalid' | 'cert_invalid' | 'public_address' | 'backup_dir_invalid' | 'db_missing';
 export class SetupError extends Error {
   readonly problem: SetupProblem;
   constructor(problem: SetupProblem) {
@@ -35,7 +37,19 @@ export function checkConfig(value: unknown): StationConfig {
   const portOk = Number.isInteger(c.port) && (c.port as number) >= 0 && (c.port as number) <= 65_535;
   if (!name.success || typeof c.host !== 'string' || isIP(c.host) === 0 || !portOk) throw new SetupError('config_invalid');
   if (c.allowPublicAddress !== true && !isPrivateAddress(c.host)) throw new SetupError('public_address');
-  return { name: name.data, host: c.host, port: c.port as number, allowPublicAddress: c.allowPublicAddress === true };
+  if (c.backupDir !== undefined && (typeof c.backupDir !== 'string' || !path.isAbsolute(c.backupDir))) throw new SetupError('backup_dir_invalid');
+  return {
+    name: name.data, host: c.host, port: c.port as number, allowPublicAddress: c.allowPublicAddress === true,
+    ...(c.backupDir === undefined ? {} : { backupDir: c.backupDir }),
+  };
+}
+
+/** Nằm ngoài thư mục dữ liệu: mất thư mục này thì bản sao lưu vẫn còn (R32). */
+function backupDirOf(dir: string, config: StationConfig): string {
+  const backupDir = path.resolve(config.backupDir ?? `${dir}-backup`);
+  const inside = path.relative(dir, backupDir);
+  if (!inside.startsWith('..') && !path.isAbsolute(inside)) throw new SetupError('backup_dir_invalid');
+  return backupDir;
 }
 
 /** Ghi rồi mới đổi tên: tắt máy giữa chừng không để lại chứng chỉ của lần này với khoá của lần trước. */
@@ -57,6 +71,7 @@ function readCert(dir: string): StationCert {
 /** Tạo trạm mới. Thư mục có sẵn phải trống, để không siết quyền nhầm một thư mục đang dùng việc khác. */
 export function createHome(dir: string, config: StationConfig, now: number): void {
   const checked = checkConfig(config);
+  backupDirOf(dir, checked);
   if (fs.existsSync(files(dir).config)) throw new SetupError('exists');
   fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
   if (fs.readdirSync(dir).length > 0) throw new SetupError('not_empty');
@@ -71,6 +86,7 @@ export function createHome(dir: string, config: StationConfig, now: number): voi
 export interface StationHome {
   config: StationConfig;
   cert: StationCert;
+  backupDir: string;
   db: Db;
 }
 
@@ -79,16 +95,24 @@ function requireHome(dir: string): void {
   assertPrivate(dir);
 }
 
-export function openHome(dir: string, now: number): StationHome {
+function readConfig(dir: string): StationConfig {
   requireHome(dir);
-  const { config: file, db } = files(dir);
   let raw: unknown;
   try {
-    raw = JSON.parse(fs.readFileSync(file, 'utf8'));
+    raw = JSON.parse(fs.readFileSync(files(dir).config, 'utf8'));
   } catch {
     throw new SetupError('config_invalid');
   }
-  return { config: checkConfig(raw), cert: readCert(dir), db: openStationStore(db, now) };
+  return checkConfig(raw);
+}
+
+export function openHome(dir: string, now: number): StationHome {
+  const config = readConfig(dir);
+  const { db } = files(dir);
+  const home = { config, cert: readCert(dir), backupDir: backupDirOf(dir, config) };
+  // Không tự tạo DB mới: một trạm trống trông như mọi thẻ đã mất.
+  if (!fs.existsSync(db)) throw new SetupError('db_missing');
+  return { ...home, db: openStationStore(db, now) };
 }
 
 /** Tạo lại chứng chỉ (R2b): mọi app phải xác nhận dấu mới, khoá của từng máy giữ nguyên. */

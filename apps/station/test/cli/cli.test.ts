@@ -1,6 +1,7 @@
 // Dòng lệnh của người giữ trạm (plan F17 §7): đi trọn một lượt từ tạo trạm tới thu hồi khoá, trên đĩa và cổng thật.
 import { JoinOutputSchema, STATION_PATHS } from '@aidev/contracts';
 import { expect, it } from 'vitest';
+import { listBackups } from '../../src/backup/snapshot.ts';
 import { runCli } from '../../src/cli/run.ts';
 import { openHome } from '../../src/setup/home.ts';
 import { callStation } from '../http/client.ts';
@@ -59,7 +60,7 @@ it('`status` biết trạm đang chạy hay không', async () => {
   const running = server.run('start');
   await expect.poll(() => server.lines.length).toBe(3);
   expect((await run('status')).text).toContain('đang chạy.');
-  expect(await run('start')).toEqual({ code: 1, text: 'Cổng này đang có chương trình khác dùng. Có thể trạm đã chạy rồi.' });
+  expect(await run('start')).toEqual({ code: 1, text: 'Trạm này đang chạy. Hãy dừng nó trước.' });
   server.stop.abort();
   await running;
 });
@@ -76,4 +77,18 @@ it('gõ sai lệnh → hướng dẫn, mã 2; làm không được → nói lý 
   expect(await run('invite', 'x'.repeat(101))).toEqual({ code: 1, text: expect.stringContaining('100 ký tự') });
   openToEveryone(dir);
   expect(await run('start')).toEqual({ code: 1, text: expect.stringContaining('Tài khoản khác đọc được') });
+});
+
+it('trạm đang chạy: tự chụp bản của hôm nay, chụp tay được', async () => {
+  const dir = tempPath();
+  const { run } = cli(dir);
+  await run('init', '--host', '127.0.0.1', '--port', '0');
+  const server = cli(dir);
+  const running = server.run('start');
+  await expect.poll(() => server.lines.length).toBe(3);
+  await expect.poll(() => listBackups(`${dir}-backup`)).toEqual([expect.stringMatching(/^station-daily-/)]);
+  expect(await run('backup', 'now')).toEqual({ code: 0, text: expect.stringContaining('station-manual-') });
+  server.stop.abort();
+  await running;
+  expect((await run('backup')).code).toBe(2);
 });

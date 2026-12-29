@@ -4,13 +4,15 @@ import path from 'node:path';
 import type { AddressInfo } from 'node:net';
 import { request } from 'node:https';
 import { parseArgs } from 'node:util';
+import { EngineLockedError, acquireEngineLock } from '@aidev/adapter-store';
 import { STATION_PATHS } from '@aidev/contracts';
 import { createInvite, listDevices, revokeDevice } from '../access/members.ts';
+import { startDailyBackup, writeBackup } from '../backup/snapshot.ts';
 import { ChangeStreams } from '../http/change-streams.ts';
 import { stationRoutes } from '../http/routes.ts';
 import { createStationServer } from '../http/server.ts';
 import { localAddresses, stationUrl } from '../setup/address.ts';
-import { SetupError, type StationHome, createHome, openHome, renewCert } from '../setup/home.ts';
+import { SetupError, type StationConfig, type StationHome, createHome, openHome, renewCert } from '../setup/home.ts';
 import { NotPrivateError } from '../setup/private-path.ts';
 import { TEXT } from './text.ts';
 
@@ -30,8 +32,15 @@ const when = (at: number): string => new Date(at).toLocaleString('sv-SE').slice(
 const identity = ({ config, cert }: StationHome): string[] => [TEXT.address(stationUrl(config.host, config.port)), TEXT.fingerprint(cert.fingerprint)];
 class UsageError extends Error {}
 
+function explain(e: unknown): string {
+  if (e instanceof SetupError) return TEXT.problems[e.problem];
+  if (e instanceof NotPrivateError) return TEXT.notPrivate(e.target, process.platform === 'win32');
+  if (e instanceof EngineLockedError) return TEXT.alreadyRunning;
+  return (e as NodeJS.ErrnoException).code === 'EADDRINUSE' ? TEXT.portInUse : TEXT.failed(messageOf(e));
+}
+
 async function start(home: StationHome, io: CliIo): Promise<number> {
-  const { config, cert, db } = home;
+  const { config, cert, db, backupDir } = home;
   const onError = (e: unknown) => io.printError(TEXT.requestFailed(messageOf(e)));
   const streams = new ChangeStreams(db, onError);
   const server = createStationServer({
@@ -41,7 +50,9 @@ async function start(home: StationHome, io: CliIo): Promise<number> {
   await new Promise<void>((ready, failed) => server.once('error', failed).listen(config.port, config.host, ready));
   io.print(TEXT.started(config.name));
   identity({ ...home, config: { ...config, port: (server.address() as AddressInfo).port } }).forEach((line) => io.print(line));
+  const stopBackup = startDailyBackup(db, backupDir, (e) => io.printError(TEXT.backupFailed(explain(e))));
   if (!io.stop.aborted) await new Promise((stopped) => io.stop.addEventListener('abort', stopped, { once: true }));
+  stopBackup();
   streams.close();
   const closed = new Promise((done) => server.close(done));
   server.closeAllConnections();
@@ -86,10 +97,28 @@ async function status(home: StationHome, io: CliIo): Promise<number> {
   return 0;
 }
 
-function init(dir: string, values: { name?: string; host?: string; port?: string; 'allow-public-address'?: boolean }, io: CliIo): number {
+/** Hai trạm trên cùng dữ liệu sẽ làm hỏng dữ liệu. Hệ điều hành tự nhả khoá khi tiến trình dừng. */
+async function whileLocked<T>(dir: string, run: () => T | Promise<T>): Promise<T> {
+  const lock = acquireEngineLock(path.join(dir, 'station.lock'), 0);
+  try {
+    return await run();
+  } finally {
+    lock.release();
+  }
+}
+
+function backupNow({ db, backupDir }: StationHome, io: CliIo): number {
+  io.print(TEXT.backupSaved(writeBackup(db, backupDir, 'manual', Date.now())));
+  return 0;
+}
+
+function init(dir: string, values: { name?: string; host?: string; port?: string; 'backup-dir'?: string; 'allow-public-address'?: boolean }, io: CliIo): number {
   const host = values.host ?? localAddresses(os.networkInterfaces())[0];
   if (host === undefined) return io.printError(TEXT.noLocalAddress), 1;
-  const config = { name: values.name ?? TEXT.defaultName, host, port: Number(values.port ?? DEFAULT_PORT), allowPublicAddress: values['allow-public-address'] === true };
+  const config: StationConfig = {
+    name: values.name ?? TEXT.defaultName, host, port: Number(values.port ?? DEFAULT_PORT), allowPublicAddress: values['allow-public-address'] === true,
+    ...(values['backup-dir'] === undefined ? {} : { backupDir: path.resolve(values['backup-dir']) }),
+  };
   createHome(dir, config, Date.now());
   io.print(TEXT.created(dir));
   return 0;
@@ -98,7 +127,8 @@ function init(dir: string, values: { name?: string; host?: string; port?: string
 async function dispatch(args: readonly string[], io: CliIo): Promise<number> {
   const { values, positionals } = parseArgs({
     args: [...args], allowPositionals: true,
-    options: { data: { type: 'string' }, name: { type: 'string' }, host: { type: 'string' }, port: { type: 'string' }, 'allow-public-address': { type: 'boolean' } },
+    options: { data: { type: 'string' }, name: { type: 'string' }, host: { type: 'string' }, port: { type: 'string' }, 'backup-dir': { type: 'string' },
+      'allow-public-address': { type: 'boolean' } },
   });
   const dir = path.resolve(values.data ?? io.env['AIDEV_STATION_DIR'] ?? path.join(os.homedir(), '.aidev-station'));
   const [command, target] = positionals;
@@ -109,7 +139,8 @@ async function dispatch(args: readonly string[], io: CliIo): Promise<number> {
     return 0;
   }
   const run = {
-    start: (home: StationHome) => start(home, io),
+    start: (home: StationHome) => whileLocked(dir, () => start(home, io)),
+    backup: target !== 'now' ? undefined : (home: StationHome) => backupNow(home, io),
     status: (home: StationHome) => status(home, io),
     devices: (home: StationHome) => devices(home, io),
     invite: target === undefined ? undefined : (home: StationHome) => invite(home, target, io),
@@ -135,9 +166,7 @@ export async function runCli(args: readonly string[], io: CliIo): Promise<number
   } catch (e) {
     const code = (e as NodeJS.ErrnoException).code ?? '';
     if (e instanceof UsageError || code.startsWith('ERR_PARSE_ARGS')) return io.printError(TEXT.usage), 2;
-    if (e instanceof SetupError) return io.printError(TEXT.problems[e.problem]), 1;
-    if (e instanceof NotPrivateError) return io.printError(TEXT.notPrivate(e.target, process.platform === 'win32')), 1;
-    io.printError(code === 'EADDRINUSE' ? TEXT.portInUse : TEXT.failed(messageOf(e)));
+    io.printError(explain(e));
     return 1;
   }
 }

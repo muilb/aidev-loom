@@ -76,11 +76,29 @@ describe('tạo và mở thư mục dữ liệu', () => {
     const before = opened(dir);
     const renewed = renewCert(dir, Date.now());
     expect(renewed.fingerprint).not.toBe(before.cert.fingerprint);
-    expect(opened(dir)).toEqual({ config: before.config, cert: expect.objectContaining({ fingerprint: renewed.fingerprint }) });
+    expect(opened(dir)).toEqual({ ...before, cert: expect.objectContaining({ fingerprint: renewed.fingerprint }) });
     fs.rmSync(path.join(dir, 'cert-and-key.pem'));
     expect(() => opened(dir)).toThrow(problem('cert_invalid'));
     renewCert(dir, Date.now());
     expect(opened(dir).config).toEqual(CONFIG);
+  });
+});
+
+describe('thư mục sao lưu', () => {
+  it('mặc định nằm cạnh thư mục dữ liệu; nằm trong thư mục dữ liệu hoặc không phải đường dẫn đầy đủ → từ chối', () => {
+    const dir = created();
+    expect(opened(dir).backupDir).toBe(`${dir}-backup`);
+    const inside = tempPath();
+    for (const backupDir of [inside, path.join(inside, 'sao-luu'), 'sao-luu']) {
+      expect(() => createHome(inside, { ...CONFIG, backupDir }, 0), backupDir).toThrow(problem('backup_dir_invalid'));
+    }
+  });
+
+  it('mất file dữ liệu → báo rõ, không tự tạo một trạm trống', () => {
+    const dir = created();
+    fs.rmSync(path.join(dir, 'station.db'));
+    expect(() => opened(dir)).toThrow(problem('db_missing'));
+    expect(fs.existsSync(path.join(dir, 'station.db'))).toBe(false);
   });
 });
 
