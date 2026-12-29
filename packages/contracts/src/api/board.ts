@@ -63,6 +63,8 @@ export const CardLocalSchema = z.strictObject({
 export const BoardGetOutputSchema = z.strictObject({
   board: BoardSnapshotSchema.nullable(),
   local: z.array(CardLocalSchema).max(STATION_LIMITS.cards),
+  /** Lần cuối bản sao bảng của project này được cập nhật (R24); `null` = chưa tải lần nào. */
+  syncedAt: TimestampSchema.nullable(),
 });
 /** `log: null` = đang mất kết nối nên chưa tải được bình luận và lịch sử. */
 export const BoardCardOutputSchema = BoardCardSchema.extend({ local: CardLocalSchema, log: CardLogSchema.nullable() });
@@ -165,9 +167,9 @@ export const boardCommands = {
 
 /** Tin báo cho người dùng khi thẻ của máy này đổi từ phía trạm. */
 export const BOARD_NOTICES = ['key_revoked', 'claim_expired', 'card_cancelled'] as const;
-/** Topic `board`: `changed` chỉ báo bảng của project đã đổi, màn hình gọi lại `board.get`. */
+/** Topic `board`: `changed` chỉ báo bảng của project đã đổi, màn hình gọi lại `board.get`. `cardId`: chỉ thẻ này đổi; `null` = cả bảng. */
 export const BoardTopicEventSchema = z.discriminatedUnion('type', [
-  z.strictObject({ type: z.literal('changed'), projectId: IdSchema }),
+  z.strictObject({ type: z.literal('changed'), projectId: IdSchema, cardId: IdSchema.nullable() }),
   z.strictObject({ type: z.literal('status'), status: BoardStatusSchema }),
   z.strictObject({ type: z.literal('notice'), notice: z.enum(BOARD_NOTICES), projectId: IdSchema.nullable(), cardId: IdSchema.nullable() }),
 ]);
