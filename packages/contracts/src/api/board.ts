@@ -31,10 +31,11 @@ export const BOARD_ERROR_REASONS = [
 export const STATION_CONNECTIONS = ['not_joined', 'connecting', 'online', 'offline', 'version_mismatch', 'cert_changed', 'revoked'] as const;
 /**
  * Lý do máy chưa tự lấy thẻ (R13, R14), theo thứ tự hiện. `needs_accept`: các thẻ đã nhận đều "Cần nhận lại" (R11), `value` là số thẻ.
+ * `board_unavailable`: đang nối nhưng không tải được bảng của project nào, ví dụ trạm trả sai dạng.
  * `card_refused`: thẻ máy không bắt đầu được và đã bỏ qua, `value` là số thẻ; lý do của từng thẻ ở `CardLocal.startRefused`.
  */
 export const WAIT_REASONS = [
-  'offline', 'version_mismatch', 'paused', 'outside_hours', 'needs_accept', 'card_refused', 'project_untrusted', 'workflow_untrusted',
+  'offline', 'version_mismatch', 'board_unavailable', 'paused', 'outside_hours', 'needs_accept', 'card_refused', 'project_untrusted', 'workflow_untrusted',
   'agent_not_ready', 'sessions_full', 'approvals_full', 'failed_streak', 'daily_tokens',
 ] as const;
 export const BoardStatusSchema = z.strictObject({
@@ -87,7 +88,7 @@ export const BoardProjectsOutputSchema = z.strictObject({
 export const ACCEPT_MAX = 100;
 /** Vì sao chưa nhận được thẻ này. `not_ready`: vừa bị sửa nên thiếu mục (`readyGaps`); `workflow_missing`: commit base không có. */
 export const ACCEPT_BLOCKS = ['not_ready', 'workflow_missing', 'workflow_invalid', 'workflow_untrusted', 'project_untrusted'] as const;
-/** Vì sao phải làm lại từ branch base (R23b). `no_session`: máy này không có session của PR vừa bị yêu cầu sửa; `commit_lost`: có, nhưng không còn commit hay worktree để tách ra. */
+/** Vì sao phải làm lại từ branch base (R23b). `no_session`: máy này không có session của PR vừa bị yêu cầu sửa; `commit_lost`: có, nhưng commit cuối của nó không còn trong repo, hoặc nó không chạy trong worktree. Worktree bị xoá mà commit còn thì vẫn tách như thường. */
 export const FROM_BASE_REASONS = ['no_session', 'commit_lost'] as const;
 export const AcceptPreviewItemSchema = z.strictObject({
   cardId: IdSchema,

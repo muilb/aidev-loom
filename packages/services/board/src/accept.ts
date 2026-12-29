@@ -35,15 +35,26 @@ interface Plan extends WorkflowVersion {
   forkFrom: string | null;
   /** Lần sửa không tách được trên máy này: chỉ làm lại từ branch base, sau khi người dùng đồng ý (R23b). */
   fromBase: boolean;
+  /** Chỉ có khi `fromBase`. */
+  fromBaseReason?: NonNullable<PreviewItem['fromBaseReason']>;
 }
 
 /** Thẻ không có trong lần tra thì `undefined`. */
 type Plans = (card: Card) => Plan | undefined;
 
-async function planOf(deps: BoardDeps, projectId: string, card: Card, previous: string | null): Promise<Plan> {
+async function planOf(deps: BoardDeps, projectId: string, card: Card, previous: string | null, why: Plan['fromBaseReason'] = 'no_session'): Promise<Plan> {
   const flow = await deps.workflow(projectId, card.workflow, previous);
-  if (flow === 'fork_lost') return planOf(deps, projectId, card, null);
-  return { ...flow, forkFrom: previous, fromBase: card.rework.length > 0 && previous === null };
+  if (flow === 'fork_lost') return planOf(deps, projectId, card, null, 'commit_lost');
+  const fromBase = card.rework.length > 0 && previous === null;
+  return { ...flow, forkFrom: previous, fromBase, ...(fromBase && { fromBaseReason: why }) };
+}
+
+/** Một dòng ở màn nhận việc. */
+function offerOf(card: Card, { fromBase, fromBaseReason, version, blocked }: Plan, hasOpenSprint: boolean): PreviewItem {
+  return {
+    cardId: card.id, contentHash: contentHash(card), agentRequest: cardAgentRequest(card, { fromBase }), workflow: version, fromBase, ...(fromBaseReason && { fromBaseReason }),
+    blocked: readyGaps(card, hasOpenSprint).length > 0 ? 'not_ready' : blocked, size: card.size, workflowId: card.workflow,
+  };
 }
 
 type States = (projectId: string, cards: readonly BoardCard[]) => Promise<Map<string, AcceptState>>;
@@ -62,9 +73,19 @@ const currentWork = (deps: BoardDeps, previous: (card: Card) => string | null, r
 
 const ACCEPTED_SQL = 'SELECT content_hash AS contentHash, workflow_source AS source, workflow_hash AS hash, mode FROM board_accept WHERE card_id = ?';
 
+/** Thẻ agent của người này. Gọi một lần cho cả lượt: đọc cài đặt là đọc DB, mà bảng có tới 5 000 thẻ (T-17-61). */
+function mineNow(deps: BoardDeps): (card: Card) => boolean {
+  const me = deps.settings.get().joined?.memberId;
+  return (card) => card.mode === 'agent' && card.assigneeId !== null && card.assigneeId === me;
+}
+
+function candidatesOf(deps: BoardDeps, b: BoardSnapshot | null): Card[] {
+  const mine = mineNow(deps);
+  return (b?.cards ?? []).filter(({ card, claim }) => card.state === 'ready' && claim === null && mine(card)).map(({ card }) => card).sort((x, y) => x.position - y.position);
+}
+
 export function createAccept({ db, events, now }: BoardServices, deps: BoardDeps, mirror: Mirror) {
   const read = (cardId: string): AcceptRow | undefined => db.prepare(ACCEPTED_SQL).get<AcceptRow>(cardId);
-  const mine = (card: Card): boolean => card.mode === 'agent' && card.assigneeId !== null && card.assigneeId === deps.settings.get().joined?.memberId;
   const previous = (card: Card): string | null => previousSession(db, card);
   const flowKey = (card: Card): string => `${card.workflow} ${card.rework.length > 0} ${previous(card) ?? ''}`;
 
@@ -76,6 +97,7 @@ export function createAccept({ db, events, now }: BoardServices, deps: BoardDeps
   }
 
   async function states(projectId: string, cards: readonly BoardCard[], known?: Plans): Promise<Map<string, AcceptState>> {
+    const mine = mineNow(deps);
     const accepted = cards.flatMap(({ card }) => {
       const row = mine(card) ? read(card.id) : undefined;
       return row ? [{ card, row }] : [];
@@ -92,8 +114,7 @@ export function createAccept({ db, events, now }: BoardServices, deps: BoardDeps
     return new Map(accepted.map(({ card }) => [card.id, current.has(card.id) ? 'accepted' : 'stale']));
   }
 
-  const candidates = (b: BoardSnapshot | null): Card[] =>
-    (b?.cards ?? []).filter(({ card, claim }) => card.state === 'ready' && claim === null && mine(card)).map(({ card }) => card).sort((x, y) => x.position - y.position);
+  const candidates = (b: BoardSnapshot | null): Card[] => candidatesOf(deps, b);
 
   /** Mọi thẻ nhận được, theo bản hiện tại. Tra workflow xong mới đọc bảng, để không nhận theo bảng đã cũ. */
   async function offers(projectId: string): Promise<{ cards: BoardCard[]; items: PreviewItem[] }> {
@@ -104,8 +125,7 @@ export function createAccept({ db, events, now }: BoardServices, deps: BoardDeps
       const plan = planFor(card);
       // Workflow của thẻ vừa đổi trong lúc tra: bỏ qua, màn hình sẽ hỏi lại khi bảng báo đổi.
       if (!plan) return [];
-      const blocked = readyGaps(card, hasOpenSprint).length > 0 ? 'not_ready' : plan.blocked;
-      return [{ cardId: card.id, contentHash: contentHash(card), agentRequest: cardAgentRequest(card, { fromBase: plan.fromBase }), workflow: plan.version, fromBase: plan.fromBase, blocked, size: card.size, workflowId: card.workflow }];
+      return [offerOf(card, plan, hasOpenSprint)];
     });
     return { cards: b?.cards ?? [], items };
   }
