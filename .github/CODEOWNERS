@@ -27,6 +27,8 @@
 /packages/services/station-link/      @muilb
 # ADR-024: phần máy tự lấy thẻ tách từ `board`.
 /packages/services/board-take/        @muilb
+# ADR-026: phần giữ thẻ và báo trạm tách từ `board`.
+/packages/services/board-claims/      @muilb
 /apps/station/                        @muilb
 # ADR-025: phần bảng việc tách từ `apps/station`.
 /packages/station-board/              @muilb

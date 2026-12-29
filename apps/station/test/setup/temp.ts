@@ -6,10 +6,11 @@ import path from 'node:path';
 import { afterEach } from 'vitest';
 
 const made: string[] = [];
-// Windows còn giữ file vừa đóng một lúc (quét virus, WAL của SQLite) nên lần xoá đầu có thể báo bận.
-afterEach(() => {
-  for (const dir of made.splice(0)) fs.rmSync(dir, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 });
-});
+// Windows còn giữ file vừa đóng một lúc (quét virus, WAL của SQLite), và lệnh git đang chạy dở giữ thư mục nó đứng, nên lần xoá đầu có
+// thể báo bận. Dùng bản bất đồng bộ: `rmSync` không thử lại khi chính thư mục báo EBUSY, và nó chặn luôn việc nhận tin git đã thoát.
+afterEach(async () => {
+  for (const dir of made.splice(0)) await fs.promises.rm(dir, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 });
+}, 60_000);
 
 /** Đường dẫn chưa tồn tại, nằm trong một thư mục tạm riêng. */
 export function tempPath(name = 'tram'): string {

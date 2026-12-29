@@ -1,9 +1,11 @@
 // Nối cổng của engine vào `service-board` (F17, plan §3): cài đặt trạm và khoá máy do main cất.
+import { withRefView } from '@aidev/adapter-git';
 import { API_VERSION, ApiFailure, type ApiName, apiError, type ApiOutput, DEFAULT_BOARD_SETTINGS, type ExpectedWorkflow, type Workflow } from '@aidev/contracts';
 import type { HandlerRegistrar } from '@aidev/kernel';
 import { type BoardDeps, registerBoardHandlers, type SessionPort } from '@aidev/service-board';
 import { createProjectStore } from '@aidev/service-project';
 import { createSettingsStore } from '@aidev/service-settings';
+import { askShared } from './ask-shared.ts';
 import type { RouterHost } from './router.ts';
 import type { StationKeyPort } from './station-key.ts';
 
@@ -60,7 +62,7 @@ export function workflowPort(dispatch: RouterHost['dispatch'] | undefined): Boar
     const { workflow, trust, steps, agents } = await call('query', 'workflow.preview', { id, projectId });
     return workflow ? { source: workflow.source, hash: workflow.hash, trust, steps, agentReady: selected(agents) } : null;
   }
-  return async (projectId, id, forkFrom) => {
+  const look: BoardDeps['workflow'] = async (projectId, id, forkFrom) => {
     try {
       const flow = await (forkFrom === null ? previewed(projectId, id) : forkedWorkflow(call, projectId, id, forkFrom).then(async (f) => ({ ...f, agentReady: await forkAgents(projectId, id) })));
       if (!flow) return UNREADABLE;
@@ -73,6 +75,8 @@ export function workflowPort(dispatch: RouterHost['dispatch'] | undefined): Boar
       return { ...UNREADABLE, blocked: reason === 'workflow_not_found' ? 'workflow_missing' : reason === 'state' ? 'not_ready' : 'workflow_invalid' };
     }
   };
+  // Một lần tra hỏi cùng một ref gần chục lần, mỗi lần ba tiến trình git: bảng, màn nhận việc và máy tự lấy thẻ đều tra ở mỗi lần đọc.
+  return askShared((projectId, id, forkFrom) => withRefView(() => look(projectId, id, forkFrom)));
 }
 
 /** Tạo session qua router như từ màn hình: cùng cổng tin cậy, hàng đợi, ngân sách và bước duyệt (R16). */

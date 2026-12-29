@@ -63,9 +63,10 @@ describe('size-check', () => {
       'packages/services/audit': 1000,
       'packages/services/review': 600,
       'packages/services/config': 1200,
-      'packages/services/board': 1800,
+      'packages/services/board': 1600,
       'packages/services/station-link': 1000,
       'packages/services/board-take': 500,
+      'packages/services/board-claims': 600,
       'packages/station-board': 1200,
       'apps/station': 1600,
     });

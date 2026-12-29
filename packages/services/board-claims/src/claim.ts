@@ -4,10 +4,9 @@ import { createHash } from 'node:crypto';
 import type { ApiInput } from '@aidev/contracts';
 import { newId, sessionsSince } from '@aidev/kernel';
 import { undelivered } from '@aidev/service-station-link';
-import { claimed, type Send } from './edits.ts';
 import { IS_CLAIM, type Links } from './links.ts';
 import type { Outbox } from './outbox.ts';
-import type { BoardServices } from './ports.ts';
+import type { AskStation, ClaimServices } from './ports.ts';
 
 /** Không thẻ nào có số bản này: lệnh cũ chưa tới trạm thì trạm từ chối, không giữ thẻ mới. */
 const NO_REV = Number.MAX_SAFE_INTEGER;
@@ -29,7 +28,7 @@ interface Asked {
 const markOf = (request: string): string => createHash('sha256').update(request).digest('hex');
 
 /** Lần xin chưa xong là dòng `board_link` có `asking_mark`, khoá theo mã lệnh; dòng này luôn đã đóng nên không phải một lần giữ. */
-export function createClaims({ db, events, now }: BoardServices, links: Links, outbox: Outbox, send: Send, follow: (sessionId: string) => void) {
+export function createClaims({ db, events, now }: Omit<ClaimServices, 'bus'>, links: Links, outbox: Outbox, askStation: AskStation, follow: (sessionId: string) => void) {
   /** Lần xin mà app đang chạy tự lo; `recover` không đụng tới. */
   const active = new Set<string>();
   const unfinished = (): Asked[] =>
@@ -50,7 +49,7 @@ export function createClaims({ db, events, now }: BoardServices, links: Links, o
     const { id, cardId } = asked;
     active.add(id);
     try {
-      return claimed(await send('card.claim', { cardId, expectedRev }, id));
+      return await askStation({ cardId, expectedRev }, id);
     } catch (err) {
       if (undelivered(err)) active.delete(id);
       else settle(asked);
@@ -79,12 +78,25 @@ export function createClaims({ db, events, now }: BoardServices, links: Links, o
     }
   }
 
+  /** Kiểm trong lúc giữ lần xin cũ, để `recover` không chen vào trả thẻ. */
+  async function checked(again: Asked | undefined, check: () => Promise<void>): Promise<void> {
+    if (again) active.add(again.id);
+    try {
+      await check();
+    } catch (err) {
+      if (again) active.delete(again.id);
+      throw err;
+    }
+  }
+
   return {
-    async take({ projectId, cardId, expectedRev }: ApiInput<'board.card.start'>, request: string | null): Promise<Claim> {
+    /** `check`: việc phải kiểm ngay trước khi xin; ném lỗi thì không xin. */
+    async take({ projectId, cardId, expectedRev }: ApiInput<'board.card.start'>, request: string | null, check = (): Promise<void> => Promise.resolve()): Promise<Claim> {
       events.assertWritable();
       // Bấm lại sau lần chưa rõ kết quả: dùng lại mã cũ để nhận lại đúng lần giữ đó.
       const mark = request === null ? '' : markOf(request);
       const again = unfinished().find((a) => a.cardId === cardId && a.mark === mark);
+      await checked(again, check);
       const asked = again ?? { id: newId(), projectId, cardId, at: now(), mark };
       if (!again) db.prepare('INSERT INTO board_link (claim_token, asking_mark, project_id, card_id, attempt, created_at, closed_at) VALUES (?, ?, ?, ?, 1, ?, ?)').run(asked.id, mark, projectId, cardId, asked.at, asked.at);
       return { token: await ask(asked, expectedRev), settle: () => settle(asked) };

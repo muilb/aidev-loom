@@ -12,6 +12,7 @@
 import {
   API_VERSION,
   ApiFailure,
+  DEFAULT_BOARD_SETTINGS,
   TopicSchema,
   apiEndpoint,
   apiError,
@@ -21,6 +22,7 @@ import {
   type ApiName,
   type ApiOutput,
   type ApiParsedInput,
+  type BoardSettings,
   type EngineConnection,
   type Topic,
   type TopicEvent,
@@ -31,6 +33,7 @@ import { registerFakeAuditJobs } from '../screens/audit/fake-jobs.ts';
 import { createFakeUsageReport } from '../screens/audit/fake-usage.ts';
 import { createFakeAudit, defaultFakeAuditEvents } from '../screens/audit/fake.ts';
 import { FAKE_JOINED } from '../screens/board/fake-data.ts';
+import { FAKE_FINGERPRINT } from '../screens/board/fake-store.ts';
 import { createFakeBoard } from '../screens/board/fake.ts';
 import { createFakeMemory } from '../screens/memory/fake.ts';
 import { createFakeChecks } from '../screens/projects/fake-checks.ts';
@@ -43,7 +46,7 @@ import { createFakeDiagnostics } from '../screens/settings/fake-diagnostics.ts';
 import { createFakeAgents } from '../screens/settings/fake-agents.ts';
 import { createFakeGuards } from '../screens/settings/fake-guards.ts';
 import { createFakeJev } from '../screens/settings/fake-jev.ts';
-import { createFakeSettings } from '../screens/settings/fake.ts';
+import { createFakeSettings, defaultFakeSettings } from '../screens/settings/fake.ts';
 import { DEV_AUDIT_EVENTS, DEV_DECISIONS, registerDevSession } from '../screens/sessions/fake/dev-session.ts';
 import { FAKE_BUILT_IN_IMPLEMENT, devFakeWorkflows } from '../screens/workflows/fake.ts';
 
@@ -189,10 +192,12 @@ export function createFakeEngine(opts: FakeEngineOptions = {}): FakeEngine {
   };
 }
 
+/** Máy đã nối trạm và đã xác nhận dấu (F17). */
+const JOINED_BOARD: BoardSettings = { ...DEFAULT_BOARD_SETTINGS, address: 'https://tram.example:8443', cert: { pem: 'fake', fingerprint: FAKE_FINGERPRINT }, joined: FAKE_JOINED };
+
 /** Engine giả cho `vite dev` (không có `window.aidev`). Handler mẫu thêm dần theo màn ở làn 1. */
 export function createDevEngine(): FakeEngine {
-  const settings = createFakeSettings();
-  settings.setJoined(FAKE_JOINED);
+  const settings = createFakeSettings({ ...defaultFakeSettings(), board: JOINED_BOARD });
   const projects = createFakeProjects();
   const engine: FakeEngine = createFakeEngine({
     latencyMs: 50,
@@ -228,7 +233,7 @@ export function createDevEngine(): FakeEngine {
       // F15 R55, R18 (T-15-17): màn Memory — kho của web-shop có mục cần xác minh và một file sai định dạng.
       ...createFakeMemory().handlers,
       // F17 (T-17-18): đã nối trạm; web-shop có bảng, api chưa ghép.
-      ...createFakeBoard({ emit: (events) => engine.emit('board', events), onJoined: settings.setJoined }).handlers,
+      ...createFakeBoard({ emit: (events) => engine.emit('board', events), onJoined: settings.setJoined, onPaused: settings.setPaused, onCert: settings.setCert }).handlers,
       // F12 R3b (T-12-33): tab Memory của project — web-shop có `.aidev/memory.yaml` đặt `lean` và CLAUDE.md > 8 KB.
       ...createFakeMemoryConfig(projects.list, {
         [FAKE_PROJECT_IDS.webShop]: { file: { schema: 'aidev/memory@1', level: 'lean' }, coreFiles: [{ path: 'CLAUDE.md', bytes: 9500 }, { path: 'AGENTS.md', bytes: 2100 }] },

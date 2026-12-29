@@ -11,7 +11,8 @@ import { migration006 } from './006_decision_errors.ts';
 import { migration007 } from './007_step_files_before.ts';
 import { migration008 } from './008_board.ts';
 import { migration009 } from './009_board_asking.ts';
+import { migration010 } from './010_board_accept_seq.ts';
 
 export const MIGRATIONS: readonly Migration[] = [
-  migration001, migration002, migration003, migration004, migration005, migration006, migration007, migration008, migration009,
+  migration001, migration002, migration003, migration004, migration005, migration006, migration007, migration008, migration009, migration010,
 ];

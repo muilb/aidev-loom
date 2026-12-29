@@ -171,6 +171,11 @@
   outline-offset: 2px;
 }
 
+/* Cả vùng nhận focus bằng lệnh (nối trạm, xác nhận dấu), không phải điều khiển: không vẽ viền quanh vùng. */
+.st-screen :is(.st-form, .st-cert-check)[tabindex='-1']:focus {
+  outline: none;
+}
+
 .st-providers {
   list-style: none;
   margin: 0;
@@ -423,3 +428,30 @@
   gap: var(--space-2);
 }
 
+
+/* Trạm (F12 R26; T-17-22). */
+.st-steps,
+.st-cert-check,
+.st-address,
+.st-group > .sh-dialog-field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  max-width: var(--w-row);
+}
+
+.st-steps p,
+.st-cert-check :is(h4, p) {
+  margin: 0;
+}
+
+.st-cert {
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+
+.st-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
