@@ -89,6 +89,8 @@ export function createConnection(deps: Omit<BoardDeps, 'projects'> & Hooks): Con
   }
 
   async function failed(p: StationProblem): Promise<void> {
+    // Một trả lời sai dạng không có nghĩa là mất nối: coi là mất nối thì app hỏi lại và tải lại cả bảng mãi.
+    if (p.kind === 'bad_reply' && state.connection === 'online') return;
     if (p.kind === 'unreachable' || p.kind === 'bad_reply') return note({ connection: 'offline' });
     if (p.kind === 'cert_changed') return note({ connection: 'cert_changed' });
     if (p.kind === 'version') return note({ connection: 'version_mismatch', outdated: p.outdated, stationVersion: p.stationVersion });
