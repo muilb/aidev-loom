@@ -76,7 +76,7 @@ describe('Settings › Trạm: đã nối', () => {
     expect(dialog.getByText(/bản sao bảng việc, việc đã nhận/)).toBeTruthy();
     expect(dialog.getByText(/Còn 3 thay đổi chưa gửi/)).toBeTruthy();
     await user.keyboard('{Escape}');
-    engine.handle('board.get', () => ({ board: null, local: [] }));
+    engine.handle('board.get', () => ({ board: null, local: [], syncedAt: null }));
     act(() => station.setStatus({ unsent: 0 }));
     await user.click(screen.getByRole('button', { name: 'Ngắt trạm' }));
     await waitFor(() => expect(screen.queryByText(/đang giữ/)).toBeNull());

@@ -24,7 +24,7 @@ async function openCard(over: Partial<Card>, claim: ClaimView | null = null, loc
     const out = read(i);
     return { ...out, local: out.local.map((l) => (l.cardId === ID ? { ...l, ...local } : l)) };
   }) as never);
-  act(() => r.engine.emit('board', [{ type: 'changed', projectId: WEB }]));
+  act(() => r.engine.emit('board', [{ type: 'changed', projectId: WEB, cardId: null }]));
   await r.user.click(await screen.findByRole('button', { name: 'Thẻ thử' }));
   return r;
 }

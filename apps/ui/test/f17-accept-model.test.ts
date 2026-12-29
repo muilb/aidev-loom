@@ -4,7 +4,7 @@ import { acceptRows, versionKey, waitingForMe, type AcceptPreview } from '../src
 import { FAKE_MEMBERS, fakeCard, fakeClaim, fakeId } from '../src/screens/board/fake-data.ts';
 
 const item = (over: Partial<AcceptPreview> = {}): AcceptPreview => ({
-  cardId: fakeId('C', 1), contentHash: 'a'.repeat(64), agentRequest: 'x', workflow: { source: 'built-in', hash: 'b'.repeat(64) }, fromBase: false, blocked: null, ...over,
+  cardId: fakeId('C', 1), contentHash: 'a'.repeat(64), agentRequest: 'x', workflow: { source: 'built-in', hash: 'b'.repeat(64) }, fromBase: false, blocked: null, size: 'S', workflowId: 'implement', ...over,
 });
 
 describe('accept-model', () => {
