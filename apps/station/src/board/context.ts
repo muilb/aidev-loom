@@ -23,6 +23,10 @@ export class StationRefusal extends Error {
   }
 }
 
+export function requireProject(ctx: CommandContext, projectId: string): void {
+  if (ctx.db.prepare('SELECT 1 FROM projects WHERE id = ?').get(projectId) === undefined) throw new StationRefusal({ code: 'not_found' });
+}
+
 export function requireCard(ctx: CommandContext, cardId: string): Card {
   const card = readCard(ctx.db, cardId);
   if (!card) throw new StationRefusal({ code: 'not_found' });

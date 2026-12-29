@@ -17,10 +17,10 @@ it('AC-17-31: mỗi thay đổi một dòng, có người, máy, lúc và phần
   const log = CardLogSchema.parse(s.log(id));
   const rest = { moved: null, reason: null };
   expect(log.history).toEqual([
-    { seq: 2, at: 1_000, ...AN, action: 'card.create', fields: Object.keys(draft()), ...rest },
-    { seq: 3, at: 2_000, ...BINH, action: 'card.update', fields: ['title', 'size'], ...rest },
-    { seq: 4, at: 3_000, ...AN, action: 'card.move', fields: ['sprintId', 'state', 'position'], moved: { from: 'backlog', to: 'ready' }, reason: null },
-    { seq: 5, at: 3_000, ...BINH, action: 'card.comment', fields: [], ...rest },
+    { seq: 3, at: 1_000, ...AN, action: 'card.create', fields: Object.keys(draft()), ...rest },
+    { seq: 4, at: 2_000, ...BINH, action: 'card.update', fields: ['title', 'size'], ...rest },
+    { seq: 5, at: 3_000, ...AN, action: 'card.move', fields: ['sprintId', 'state', 'position'], moved: { from: 'backlog', to: 'ready' }, reason: null },
+    { seq: 6, at: 3_000, ...BINH, action: 'card.comment', fields: [], ...rest },
   ]);
   expect(log.comments).toMatchObject([{ memberId: BINH.memberId, at: 3_000, text: 'Nhớ múi giờ', fromStaleClaim: false }]);
 });
