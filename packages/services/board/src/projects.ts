@@ -1,8 +1,8 @@
 // Ghép project trên máy này với project trên trạm (F17 R3, AC-17-24). Xem danh sách không gửi gì về project; chỉ tạo mới mới gửi
 // ký hiệu, tên và địa chỉ repo.
 import { ApiFailure, type ApiInput, type ApiOutput, apiError, redactSecrets } from '@aidev/contracts';
+import type { Connection } from '@aidev/service-station-link';
 import type { BoardCache } from './cache.ts';
-import type { Connection } from './connection.ts';
 import { created, type Send } from './edits.ts';
 import type { BoardDeps, BoardServices, LocalProject } from './ports.ts';
 import { stationRecorder } from './record.ts';

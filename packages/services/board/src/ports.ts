@@ -22,8 +22,6 @@ export interface SessionPort {
 }
 
 export interface BoardDeps {
-  /** Lỗi ở việc chạy nền, không thuộc lệnh nào. */
-  onError?: ((err: unknown) => void) | undefined;
   /** Nhóm `settings.board`. `write` gộp vào phần đã lưu, gọi được trong transaction của bên gọi; `onEdited`: người dùng vừa sửa ở `settings.update`. */
   settings: { get(): BoardSettings; write(patch: Partial<BoardSettings>): void; onEdited(listener: () => void): void };
   /** Khoá máy do main cất (R31). `check` thử cất mà không đổi khoá; `save` báo xong thì khoá mới dùng được; `clear` ngừng dùng ngay. */
@@ -31,6 +29,8 @@ export interface BoardDeps {
   /** Bản workflow mà `session.create` sẽ chạy cho project lúc này, và vì sao chưa chạy được. Không ném lỗi. */
   workflow(projectId: string, workflowId: string): Promise<WorkflowVersion>;
   sessions: SessionPort;
+  /** Lỗi không của lệnh nào đang chờ trả lời. */
+  onError?: ((err: unknown) => void) | undefined;
   projects: {
     /** Mọi project còn trong app đã ghép với trạm. */
     linked(): string[];

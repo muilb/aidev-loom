@@ -3,7 +3,7 @@ import { ApiFailure, apiError, type BoardCard, type BoardSettings, DEFAULT_BOARD
 import { kernelEnv } from '@aidev/kernel/testing';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { createAccept } from '../src/accept.ts';
-import type { Connection, ConnectionView } from '../src/connection.ts';
+import type { Connection } from '@aidev/service-station-link';
 import type { Mirror } from '../src/mirror.ts';
 import type { BoardDeps, WorkflowVersion } from '../src/index.ts';
 import { createTaker } from '../src/taker.ts';
@@ -31,7 +31,7 @@ async function setup(boards: Record<string, BoardCard[]>, saved: Partial<BoardSe
     CREATE TABLE approvals (id TEXT PRIMARY KEY, session_id TEXT, step_run_id TEXT, kind TEXT, state TEXT, payload_json TEXT);
     INSERT INTO workflow_snapshots (hash, workflow_json, created_at) VALUES ('h', '{}', 0)`);
   let settings: BoardSettings = { ...DEFAULT_BOARD_SETTINGS, joined: JOINED, ...saved };
-  const view = { connection: 'online' } as ConnectionView;
+  const view = { connection: 'online' } as ReturnType<Connection['view']>;
   const flow = { now: FLOW };
   const stationId: Record<string, string> = { [LOCAL]: '01J00000000000000000000S02', [OTHER]: '01J00000000000000000000S01' };
   const errors: unknown[] = [];
