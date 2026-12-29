@@ -223,33 +223,6 @@
   color: var(--warning);
 }
 
-.st-overlay {
-  position: fixed;
-  inset: 0;
-  background: color-mix(in srgb, var(--bg) 60%, transparent);
-}
-
-.st-dialog {
-  position: fixed;
-  top: 20vh;
-  left: 50%;
-  transform: translateX(-50%);
-  width: min(480px, calc(100vw - 32px));
-  padding: var(--space-4);
-  background: var(--surface-raised);
-  color: var(--fg);
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-}
-
-/* Jev (F12 R21): hộp "Quyết định gần đây" có bảng nhiều cột. */
-.st-dialog-wide {
-  top: 10vh;
-  width: min(760px, calc(100vw - 32px));
-  max-height: 80vh;
-  overflow: auto;
-}
-
 /* Khoá audit (F12 R12b): mã khoá · ngày tạo · số khoá. */
 .st-facts {
   display: grid;
@@ -315,14 +288,6 @@
   overflow-wrap: anywhere;
 }
 
-.st-danger {
-  background: transparent;
-  color: var(--danger);
-  border: 1px solid var(--danger);
-  border-radius: var(--radius);
-  padding: var(--space-1) var(--space-3);
-}
-
 /* Guard cấp app (F12 R17): danh sách theo thứ tự chạy, ô lệnh rộng hết khung. */
 .st-guards {
   margin: 0;
@@ -379,10 +344,20 @@
   margin: 0;
 }
 
-/* Khung sửa hẹp: ô chọn rộng hết; mỗi mục của chuỗi hai hàng, hàng dưới là trạng thái và nút. */
-.st-panel .st-reviewer :is(label, select) {
+/* Khung sửa hẹp (ô chọn trong hộp thoại cũng vậy): ô chọn rộng hết; mỗi mục của chuỗi hai hàng, hàng dưới là trạng thái và nút. */
+.st-panel .st-reviewer :is(label, select),
+.sh-dialog .st-reviewer :is(label, select) {
   display: block;
   width: 100%;
+}
+
+.sh-dialog .st-reviewer {
+  display: grid;
+  gap: var(--space-3);
+}
+
+.sh-dialog .st-reviewer label {
+  margin-bottom: var(--space-1);
 }
 
 .st-panel .st-chain {

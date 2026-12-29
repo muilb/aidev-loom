@@ -6,6 +6,7 @@
 import { useMutation } from '@tanstack/react-query';
 import { AlertDialog } from 'radix-ui';
 import { useTranslation } from 'react-i18next';
+import { DialogFrame } from '../../components/DialogFrame.tsx';
 import { isEngineUnavailable, toApiError, type AuditBridgeState } from '../../engine/transport.ts';
 import { useAuditKeyRefresh, useAuditKeyReset, useAuditKeyState } from '../../shell/audit/AuditKeyProvider.tsx';
 import { auditBridge, type AuditBridge } from '../../shell/audit/useAuditKey.ts';
@@ -18,23 +19,14 @@ function RotateAction({ disabled, onConfirm }: { disabled: boolean; onConfirm():
           {t('security.auditKey.rotate.action')}
         </button>
       </AlertDialog.Trigger>
-      <AlertDialog.Portal>
-        <AlertDialog.Overlay className="st-overlay" />
-        <AlertDialog.Content className="st-dialog">
-          <AlertDialog.Title>{t('security.auditKey.rotate.title')}</AlertDialog.Title>
-          <AlertDialog.Description>{t('security.auditKey.rotate.body')}</AlertDialog.Description>
-          <div className="st-actions">
-            <AlertDialog.Cancel asChild>
-              <button type="button">{t('security.auditKey.cancel')}</button>
-            </AlertDialog.Cancel>
-            <AlertDialog.Action asChild>
-              <button type="button" className="st-primary" onClick={onConfirm}>
-                {t('security.auditKey.rotate.confirm')}
-              </button>
-            </AlertDialog.Action>
-          </div>
-        </AlertDialog.Content>
-      </AlertDialog.Portal>
+      <DialogFrame
+        confirm
+        title={t('security.auditKey.rotate.title')}
+        description={t('security.auditKey.rotate.body')}
+        cancel={t('security.auditKey.cancel')}
+        submit={t('security.auditKey.rotate.confirm')}
+        onSubmit={onConfirm}
+      />
     </AlertDialog.Root>
   );
 }
