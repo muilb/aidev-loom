@@ -1,12 +1,20 @@
 // Cổng mà `engine-host` nối vào service-board.
-import type { BoardSettings, StationKeyOutcome } from '@aidev/contracts';
+import type { ApiOutput, BoardSettings, ExpectedWorkflow, StationKeyOutcome } from '@aidev/contracts';
 import type { KernelRouter } from '@aidev/kernel';
 
+/** `version: null` = không đọc được workflow, luôn kèm `blocked`. */
+export interface WorkflowVersion {
+  version: ExpectedWorkflow | null;
+  blocked: ApiOutput<'board.acceptPreview'>['items'][number]['blocked'];
+}
+
 export interface BoardDeps {
-  /** Nhóm `settings.board`. `write` gộp vào phần đã lưu, gọi được trong transaction của bên gọi. */
-  settings: { get(): BoardSettings; write(patch: Partial<BoardSettings>): void };
-  /** Khoá máy do main cất (R31). `save` báo xong thì khoá mới dùng được; `clear` ngừng dùng ngay. */
-  key: { current(): string | null; save(key: string): Promise<StationKeyOutcome>; clear(): Promise<StationKeyOutcome> };
+  /** Nhóm `settings.board`. `write` gộp vào phần đã lưu, gọi được trong transaction của bên gọi; `onEdited`: người dùng vừa sửa ở `settings.update`. */
+  settings: { get(): BoardSettings; write(patch: Partial<BoardSettings>): void; onEdited(listener: () => void): void };
+  /** Khoá máy do main cất (R31). `check` thử cất mà không đổi khoá; `save` báo xong thì khoá mới dùng được; `clear` ngừng dùng ngay. */
+  key: { current(): string | null; check(): Promise<StationKeyOutcome>; save(key: string): Promise<StationKeyOutcome>; clear(): Promise<StationKeyOutcome> };
+  /** Bản workflow mà `session.create` sẽ chạy cho project lúc này, và vì sao chưa chạy được. Không ném lỗi. */
+  workflow(projectId: string, workflowId: string): Promise<WorkflowVersion>;
   projects: {
     /** Project còn trong app; `remote` đã bỏ thông tin đăng nhập. */
     get(projectId: string): LocalProject | undefined;

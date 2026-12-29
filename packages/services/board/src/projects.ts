@@ -1,15 +1,15 @@
 // Ghép project trên máy này với project trên trạm (F17 R3, AC-17-24). Xem danh sách không gửi gì về project; chỉ tạo mới mới gửi
 // ký hiệu, tên và địa chỉ repo.
-import { ApiFailure, type ApiInput, type ApiOutput, apiError, redactSecrets, STATION_LIMITS } from '@aidev/contracts';
-import { newId } from '@aidev/kernel';
+import { ApiFailure, type ApiInput, type ApiOutput, apiError, redactSecrets } from '@aidev/contracts';
 import type { Connection } from './connection.ts';
+import { created, type Send } from './edits.ts';
 import type { BoardDeps, BoardServices, LocalProject } from './ports.ts';
 import { stationRecorder } from './record.ts';
 import { repoKey, stationRepoUrl } from './repo-url.ts';
 
 const notFound = (reason: string): ApiFailure => new ApiFailure(apiError('not_found', 'Không có project', { reason }));
 
-export function createProjectLinks({ db, events }: BoardServices, deps: BoardDeps, connection: Connection) {
+export function createProjectLinks({ db, events }: BoardServices, deps: BoardDeps, connection: Connection, send: Send) {
   const record = stationRecorder(events);
 
   function local(projectId: string): LocalProject {
@@ -27,12 +27,10 @@ export function createProjectLinks({ db, events }: BoardServices, deps: BoardDep
     }
     const url = stationRepoUrl(remote);
     const input = {
-      key: target.newKey, name: redactSecrets(target.name).slice(0, STATION_LIMITS.name),
+      key: target.newKey, name: target.name,
       repoUrl: url !== null && redactSecrets(url) === url ? url : null,
     };
-    const { createdId } = await connection.use((c) => c.command(newId(), 'project.create', input));
-    if (createdId === undefined) throw new ApiFailure(apiError('internal', 'Trạm trả lời không đúng', { reason: 'station_reply' }));
-    return createdId;
+    return created(await send('project.create', input));
   }
 
   return {

@@ -1,6 +1,6 @@
 // Kết nối tới trạm của máy này (F17 R4, R33, R35): một client theo cài đặt hiện tại, trạng thái nối, và nhịp hỏi thăm để biết mất
 // nối hay khoá bị thu hồi. Chưa tham gia trạm thì không mở kết nối nào (AC-17-19).
-import type { BoardStatus } from '@aidev/contracts';
+import type { BoardSettings, BoardStatus } from '@aidev/contracts';
 import { RETRY_MS } from './changes.ts';
 import { StationClient, StationFailure, type StationProblem } from './client.ts';
 import type { BoardDeps } from './ports.ts';
@@ -18,6 +18,12 @@ export interface Connection {
   use<T>(call: (c: StationClient) => Promise<T>): Promise<T>;
   /** Cài đặt hoặc khoá vừa đổi: đóng kết nối cũ, hỏi lại trạm ngay nếu còn tham gia. */
   restart(): void;
+  /** Hỏi lại trạm ngay, giữ kết nối đang có. */
+  check(): void;
+  /** Client này còn là kết nối hiện tại. */
+  isOpen(client: StationClient): boolean;
+  /** Địa chỉ hay chứng chỉ có thể vừa đổi: đổi thật thì như `restart`. */
+  refresh(): void;
   close(): void;
 }
 
@@ -41,21 +47,25 @@ function polling(check: () => Promise<boolean | null>): { now(): void; stop(): v
 
 const CONNECTING: ConnectionView = { connection: 'connecting', outdated: null, stationVersion: null, syncedAt: null };
 
-export function createConnection(deps: BoardDeps & { now(): number; onChange(): void; onRevoked(): Promise<void> }): Connection {
+/** Địa chỉ và chứng chỉ đang lưu; đổi một trong hai thì phải mở client khác. */
+const targetOf = ({ address, cert }: BoardSettings) => (address && cert ? { id: `${address} ${cert.fingerprint}`, address, cert } : null);
+
+/** `onDrop`: client cũ vừa đóng, đừng dùng nữa. `onPolled`: vừa hỏi thăm trạm được. */
+type Hooks = { now(): number; onChange(): void; onRevoked(): Promise<void>; onDrop(): void; onPolled(): void };
+
+export function createConnection(deps: Omit<BoardDeps, 'projects'> & Hooks): Connection {
   let open: { id: string; client: StationClient } | null = null;
   let state = CONNECTING;
 
   const joined = (): boolean => deps.settings.get().joined !== null;
+  const isOpen = (c: StationClient): boolean => open?.client === c;
   const usable = (): boolean => joined() && deps.key.current() !== null;
-  /** Địa chỉ và chứng chỉ đang lưu; đổi một trong hai thì phải mở client khác. */
-  const target = () => {
-    const { address, cert } = deps.settings.get();
-    return address && cert ? { id: `${address} ${cert.fingerprint}`, address, cert } : null;
-  };
+  const target = () => targetOf(deps.settings.get());
 
   function drop(): void {
     open?.client.close();
     open = null;
+    deps.onDrop();
     state = CONNECTING;
   }
 
@@ -72,10 +82,15 @@ export function createConnection(deps: BoardDeps & { now(): number; onChange(): 
   function note(next: Partial<ConnectionView>): void {
     const before = state.connection;
     state = { ...state, outdated: null, ...next };
-    if (state.connection !== before) deps.onChange();
+    if (state.connection === before) return;
+    deps.onChange();
+    // Một lệnh vừa gặp mất nối: thử lại theo nhịp nhanh, không đợi hết nhịp hỏi thăm.
+    if (before === 'online' && state.connection === 'offline') poll.now();
   }
 
   async function failed(p: StationProblem): Promise<void> {
+    // Một trả lời sai dạng không có nghĩa là mất nối: coi là mất nối thì app hỏi lại và tải lại cả bảng mãi.
+    if (p.kind === 'bad_reply' && state.connection === 'online') return;
     if (p.kind === 'unreachable' || p.kind === 'bad_reply') return note({ connection: 'offline' });
     if (p.kind === 'cert_changed') return note({ connection: 'cert_changed' });
     if (p.kind === 'version') return note({ connection: 'version_mismatch', outdated: p.outdated, stationVersion: p.stationVersion });
@@ -87,37 +102,34 @@ export function createConnection(deps: BoardDeps & { now(): number; onChange(): 
   async function use<T>(call: (c: StationClient) => Promise<T>): Promise<T> {
     if (!usable()) throw boardFail('conflict', 'not_joined');
     const c = client();
-    const current = (): boolean => open?.client === c;
     try {
       const { version } = await c.hello();
       const out = await call(c);
-      if (current()) note({ connection: 'online', stationVersion: version, syncedAt: deps.now() });
+      if (isOpen(c)) note({ connection: 'online', stationVersion: version, syncedAt: deps.now() });
       return out;
     } catch (err) {
-      if (current() && err instanceof StationFailure) await failed(err.problem);
+      if (isOpen(c) && err instanceof StationFailure) await failed(err.problem);
       throw toApiFailure(err);
     }
   }
 
   const poll = polling(async () => {
     if (!usable() || !target()) return null;
-    return use((c) => c.projects()).then(() => true, () => false);
+    // `revoked`: hỏi nữa cũng vậy, chờ người dùng nối lại.
+    return use((c) => c.projects()).then(() => (deps.onPolled(), true), () => (state.connection === 'revoked' ? null : false));
   });
 
+  const restart = (): void => (drop(), poll.now());
+
   return {
-    client, use,
+    client, use, check: poll.now, isOpen,
     view() {
       if (!joined()) return { ...CONNECTING, connection: 'not_joined' };
       if (deps.key.current() === null) return { ...state, connection: 'revoked' };
       return open?.id === target()?.id ? state : CONNECTING;
     },
-    restart() {
-      drop();
-      poll.now();
-    },
-    close() {
-      drop();
-      poll.stop();
-    },
+    restart,
+    refresh: () => (open?.id === target()?.id ? undefined : restart()),
+    close: () => (drop(), poll.stop()),
   };
 }

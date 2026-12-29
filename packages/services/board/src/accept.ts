@@ -1,0 +1,102 @@
+// Nhận việc trước khi agent chạy (F17 R10, R11; INV-22): lưu mã băm của đúng nội dung và bản workflow người dùng đã thấy. Một trong
+// các thứ đó đổi thì lần nhận mất hiệu lực. Lần nhận chỉ nằm trên máy này, trạm không biết.
+import { createHash } from 'node:crypto';
+import {
+  ACCEPT_MAX, type ApiInput, type ApiOutput, type BoardCard, type BoardSnapshot, type Card, cardAgentRequest, cardHashInput, type ExpectedWorkflow, readyGaps,
+} from '@aidev/contracts';
+import { linkedStation } from './edits.ts';
+import type { Mirror } from './mirror.ts';
+import type { BoardDeps, BoardServices, WorkflowVersion } from './ports.ts';
+
+type PreviewItem = ApiOutput<'board.acceptPreview'>['items'][number];
+export type AcceptState = ApiOutput<'board.get'>['local'][number]['accept'];
+interface AcceptRow {
+  contentHash: string;
+  source: string;
+  hash: string;
+  mode: 'normal' | 'from_base';
+}
+
+const contentHash = (card: Card): string => createHash('sha256').update(cardHashInput(card), 'utf8').digest('hex');
+const sameWorkflow = (a: ExpectedWorkflow | null, b: { source: string; hash: string }): boolean => a !== null && a.source === b.source && a.hash === b.hash;
+
+export function createAccept({ db, events, now }: BoardServices, deps: BoardDeps, mirror: Mirror) {
+  const read = (cardId: string): AcceptRow | undefined =>
+    db.prepare('SELECT content_hash AS contentHash, workflow_source AS source, workflow_hash AS hash, mode FROM board_accept WHERE card_id = ?').get<AcceptRow>(cardId);
+  const mine = (card: Card): boolean => card.mode === 'agent' && card.assigneeId !== null && card.assigneeId === deps.settings.get().joined?.memberId;
+  /** Lần sửa mà máy này không có session trước: không tách ra được, phải làm lại từ branch base (R23b). */
+  const fromBase = (card: Card): boolean =>
+    card.rework.length > 0 && !db.prepare('SELECT 1 FROM board_link WHERE card_id = ? AND session_id IS NOT NULL LIMIT 1').get(card.id);
+
+  /** Mỗi workflow chỉ tra một lần, dù nhiều thẻ cùng dùng. */
+  async function versions(projectId: string, cards: readonly Card[]): Promise<Map<string, WorkflowVersion>> {
+    const ids = [...new Set(cards.map((c) => c.workflow))];
+    return new Map(await Promise.all(ids.map(async (id) => [id, await deps.workflow(projectId, id)] as const)));
+  }
+
+  async function states(projectId: string, cards: readonly BoardCard[]): Promise<Map<string, AcceptState>> {
+    const accepted = cards.flatMap(({ card }) => {
+      const row = mine(card) ? read(card.id) : undefined;
+      return row ? [{ card, row }] : [];
+    });
+    const same = accepted.filter(({ card, row }) => row.contentHash === contentHash(card));
+    // Thẻ đã bắt đầu thì session giữ cách làm và bản workflow của nó; file đổi sau đó không còn liên quan.
+    const waiting = same.filter(({ card }) => card.state === 'ready');
+    const found = await versions(projectId, waiting.map(({ card }) => card));
+    const valid = ({ card, row }: (typeof accepted)[number]): boolean =>
+      card.state !== 'ready' || (row.mode === (fromBase(card) ? 'from_base' : 'normal') && sameWorkflow(found.get(card.workflow)?.version ?? null, row));
+    const current = new Set(same.filter(valid).map(({ card }) => card.id));
+    return new Map(accepted.map(({ card }) => [card.id, current.has(card.id) ? 'accepted' : 'stale']));
+  }
+
+  const candidates = (b: BoardSnapshot | null): Card[] =>
+    (b?.cards ?? []).filter(({ card, claim }) => card.state === 'ready' && claim === null && mine(card)).map(({ card }) => card).sort((x, y) => x.position - y.position);
+
+  /** Mọi thẻ nhận được, theo bản hiện tại. Tra workflow xong mới đọc bảng, để không nhận theo bảng đã cũ. */
+  async function offers(projectId: string): Promise<{ cards: BoardCard[]; items: PreviewItem[] }> {
+    const found = await versions(projectId, candidates(await mirror.board(projectId)));
+    const b = await mirror.board(projectId);
+    const hasOpenSprint = b?.sprints.some((s) => s.state === 'open') ?? false;
+    const items = candidates(b).flatMap((card): PreviewItem[] => {
+      const flow = found.get(card.workflow);
+      // Workflow của thẻ vừa đổi trong lúc tra: bỏ qua, màn hình sẽ hỏi lại khi bảng báo đổi.
+      if (!flow) return [];
+      const base = fromBase(card);
+      const blocked = readyGaps(card, hasOpenSprint).length > 0 ? 'not_ready' : flow.blocked;
+      return [{ cardId: card.id, contentHash: contentHash(card), agentRequest: cardAgentRequest(card, { fromBase: base }), workflow: flow.version, fromBase: base, blocked }];
+    });
+    return { cards: b?.cards ?? [], items };
+  }
+
+  return {
+    states,
+
+    async preview(projectId: string): Promise<ApiOutput<'board.acceptPreview'>> {
+      linkedStation(deps, projectId);
+      const { cards, items } = await offers(projectId);
+      const state = await states(projectId, cards);
+      return { items: items.filter((i) => state.get(i.cardId) !== 'accepted').slice(0, ACCEPT_MAX) };
+    },
+
+    /** Chỉ nhận đúng những gì đã hiện; thẻ khác bản hiện tại hoặc đang bị chặn thì vào `changed`. */
+    async accept({ projectId, items }: ApiInput<'board.card.accept'>): Promise<ApiOutput<'board.card.accept'>> {
+      linkedStation(deps, projectId);
+      const current = new Map((await offers(projectId)).items.map((i) => [i.cardId, i]));
+      const wanted = [...new Map(items.map((i) => [i.cardId, i])).values()];
+      const accepted = wanted.filter((i) => {
+        const c = current.get(i.cardId);
+        return c !== undefined && c.blocked === null && c.contentHash === i.contentHash && c.fromBase === i.fromBase && sameWorkflow(c.workflow, i.workflow);
+      });
+      const taken = new Set(accepted.map((i) => i.cardId));
+      if (accepted.length > 0) events.transact((emit) => {
+        for (const { cardId, contentHash: hash, workflow, fromBase: base } of accepted) {
+          db.prepare('INSERT OR REPLACE INTO board_accept (card_id, project_id, content_hash, workflow_source, workflow_hash, mode, accepted_at) VALUES (?, ?, ?, ?, ?, ?, ?)')
+            .run(cardId, projectId, hash, workflow.source, workflow.hash, base ? 'from_base' : 'normal', now());
+          emit({ type: 'board_card_accepted', actor: 'user', payload: { projectId, cardId, contentHash: hash, workflowHash: workflow.hash } });
+        }
+      });
+      return { accepted: [...taken], changed: wanted.map((i) => i.cardId).filter((id) => !taken.has(id)) };
+    },
+  };
+}
+export type Accept = ReturnType<typeof createAccept>;

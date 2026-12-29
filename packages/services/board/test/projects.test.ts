@@ -2,9 +2,8 @@
 import { kernelEnv } from '@aidev/kernel/testing';
 import { expect, it } from 'vitest';
 import { repoKey, stationRepoUrl } from '../src/repo-url.ts';
-import { ID, JOINED, KEY, engine, reason, station } from './setup.ts';
+import { ID, JOINED, KEY, LOCAL, engine, reason, station } from './setup.ts';
 
-const LOCAL = '01J0000000000000000000000B';
 const OTHER = '01J0000000000000000000000C';
 const project = (id: string, repoUrl: string | null) => ({ id, key: 'WS', name: 'web-shop', repoUrl });
 
@@ -15,7 +14,7 @@ async function setup(remote: string | null = 'https://github.com/a/web.git') {
   const link = (_id: string, next: string | null): void => void (linkedId = next);
   const e = engine({ address: s.address, cert: s.cert, joined: JOINED }, KEY, env, { get: (id) => (id === LOCAL ? { remote, linkedId } : undefined), link });
   await e.until('online');
-  env.db.exec(`INSERT INTO board_cache VALUES ('${LOCAL}'), ('${OTHER}')`);
+  env.db.exec(`INSERT INTO board_cache (project_id) VALUES ('${LOCAL}'), ('${OTHER}')`);
   const list = () => env.call('board.projects', { projectId: LOCAL });
   const sent = () => s.seen.filter((r) => r.path === '/v1/commands').map((r) => r.body as { name: string; input: unknown });
   const cached = () => env.db.prepare('SELECT project_id AS id FROM board_cache').all<{ id: string }>().map((r) => r.id);
