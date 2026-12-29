@@ -2,8 +2,8 @@
 // của agent. Ca nào cũng kiểm một chữ được phép có ở trạm, để biết phép quét còn tìm thấy.
 import fs from 'node:fs';
 import path from 'node:path';
-import { expect } from 'vitest';
-import { NEWS, PR_URL, SLOW, stationBytes, team, withAgent } from './agents.ts';
+import { expect, it } from 'vitest';
+import { NEWS, NO_AGENT, PR_URL, SLOW, stationBytes, team } from './agents.ts';
 
 /** Ghép lúc chạy, để mã nguồn không có chuỗi nào giống khoá thật. */
 const KEYS = [
@@ -14,7 +14,7 @@ const [inRequest, inComment, inTitle, inSprint, inError] = KEYS.map((k) => k.key
 
 const found = (bytes: Buffer, texts: readonly string[]): string[] => texts.filter((t) => bytes.includes(t));
 
-withAgent('AC-17-14: khoá mẫu trong tiêu đề, yêu cầu, điều kiện xong, bình luận, mục tiêu sprint và lỗi session → trạm không giữ khoá nào', async () => {
+it.skipIf(NO_AGENT)('AC-17-14: khoá mẫu trong tiêu đề, yêu cầu, điều kiện xong, bình luận, mục tiêu sprint và lỗi session → trạm không giữ khoá nào', async () => {
   const { station, a, desk, ready } = await team();
   const b = await desk({ agent: () => ({ fail: `MOC-LOI-AGENT ${inError}` }) });
   const id = await ready([b], { title: `MOC-TIEU-DE ${inTitle}`, request: `MOC-YEU-CAU ${inRequest}`, criteria: [`MOC-DIEU-KIEN ${inRequest}`] });
@@ -36,7 +36,7 @@ withAgent('AC-17-14: khoá mẫu trong tiêu đề, yêu cầu, điều kiện x
   expect(found(bytes, KEYS.map((k) => k.body))).toEqual([]);
 }, SLOW);
 
-withAgent('AC-17-15: chạy một thẻ tới lúc có PR rồi quét trạm → không có mã nguồn, nội dung thay đổi, hội thoại hay đường dẫn trên máy', async () => {
+it.skipIf(NO_AGENT)('AC-17-15: chạy một thẻ tới lúc có PR rồi quét trạm → không có mã nguồn, nội dung thay đổi, hội thoại hay đường dẫn trên máy', async () => {
   const { station, desk, ready } = await team();
   const b = await desk({
     files: { 'nguon.ts': "export const nguon = 'MOC-MA-NGUON';\n" },
@@ -66,7 +66,7 @@ withAgent('AC-17-15: chạy một thẻ tới lúc có PR rồi quét trạm →
   expect(found(bytes, [...kept, path.basename(path.dirname(worktree)), path.basename(worktree)])).toEqual([]);
 }, SLOW);
 
-withAgent('AC-17-16: agent in toàn bộ môi trường và mọi thứ nó được đưa → không có khoá trạm', async () => {
+it.skipIf(NO_AGENT)('AC-17-16: agent in toàn bộ môi trường và mọi thứ nó được đưa → không có khoá trạm', async () => {
   const seen: { env: Record<string, string | undefined>; all: string }[] = [];
   const { desk, ready } = await team();
   const b = await desk({
