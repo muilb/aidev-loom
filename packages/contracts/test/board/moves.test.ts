@@ -80,12 +80,11 @@ describe('readyGaps (R5)', () => {
     expect(readyGaps(empty, false)).toEqual(['request', 'criteria', 'assignee', 'size', 'sprint']);
   });
 
-  it('yêu cầu đưa cho agent dài quá trần của session → too_long; việc tự làm thì không tính', () => {
+  it('yêu cầu đưa cho agent, gồm cả lý do cần sửa, dài quá trần của session → too_long; việc tự làm thì không tính', () => {
     const room = MAX_REQUEST_CHARS - '\n\nDone when:\n- x'.length;
     expect(readyGaps(card({ request: 'a'.repeat(room), criteria: ['x'] }), true)).toEqual([]);
     expect(readyGaps(card({ request: 'a'.repeat(room + 1), criteria: ['x'] }), true)).toEqual(['too_long']);
     expect(readyGaps(card({ request: 'a'.repeat(room + 1), mode: 'self' }), true)).toEqual([]);
-    // Trần tính chung cả lý do cần sửa và link PR trước.
     const redo = { criteria: ['x'], rework: [{ reason: 'Thiếu test', prUrl: PR }] };
     const left = MAX_REQUEST_CHARS - cardAgentRequest(card({ ...redo, request: '' }), { fromBase: true }).length;
     expect([left, left + 1].map((n) => readyGaps(card({ ...redo, request: 'a'.repeat(n) }), true))).toEqual([[], ['too_long']]);
