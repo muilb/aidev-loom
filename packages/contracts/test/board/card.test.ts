@@ -1,6 +1,6 @@
 // T-17-01: hình dạng thẻ và sprint, token theo cỡ (R6), chuỗi băm (R11), yêu cầu đưa cho agent (R16, R22, R23b).
 import { describe, expect, it } from 'vitest';
-import { BoardSnapshotSchema, CardSchema, ENGINE_COMMANDS, PrUrlInputSchema, PrUrlSchema, STATION_COMMANDS, SprintSchema, cardAgentRequest, cardHashInput, cardTokens, type Card } from '../../src/index.ts';
+import { BoardSnapshotSchema, CARD_BLOCK_CODES, CardSchema, ENGINE_COMMANDS, PrUrlInputSchema, PrUrlSchema, SESSION_FAIL_REASONS, STATION_COMMANDS, SprintSchema, cardAgentRequest, cardHashInput, cardTokens, type Card } from '../../src/index.ts';
 import { BINH, PR, card, id } from './fixtures.ts';
 
 const rework = [{ reason: 'Thiếu test', prUrl: PR }, { reason: 'Sai múi giờ', prUrl: `${PR}0` }];
@@ -11,6 +11,12 @@ describe('CardSchema, SprintSchema', () => {
     expect(CardSchema.safeParse(card({ state: 'backlog', request: '', criteria: [], size: null, assigneeId: null, sprintId: null })).success).toBe(true);
     expect(CardSchema.safeParse({ ...card(), claimToken: 'x' }).success).toBe(false);
     expect(CardSchema.safeParse(card({ criteria: ['a\nb'] })).success).toBe(false);
+  });
+
+  it('R20: mã bị chặn gồm mọi lý do session lỗi, người dùng huỷ, và tin không gửi được; trạm vẫn nhận chữ khác', () => {
+    expect(CARD_BLOCK_CODES).toEqual([...SESSION_FAIL_REASONS, 'cancelled', 'report_invalid']);
+    const blocked = (reason: string) => CardSchema.safeParse(card({ blocked: { reason } })).success;
+    expect([...CARD_BLOCK_CODES, 'mã của bản sau'].every(blocked)).toBe(true);
   });
 
   it('link PR: lúc đọc nhận http(s), lúc ghi chỉ https; cả hai không nhận tên hay mật khẩu', () => {
