@@ -45,6 +45,7 @@ CREATE TABLE applied_commands (
   device_id TEXT NOT NULL REFERENCES devices (id), command_id TEXT NOT NULL, reply_json TEXT NOT NULL, at INTEGER NOT NULL,
   PRIMARY KEY (device_id, command_id)
 ) STRICT;
+CREATE INDEX applied_commands_at ON applied_commands (at);
 `;
 
 /** `INSERT OR REPLACE` không kích hoạt trigger xoá, nên phải chặn thêm lúc chèn đè một số đã có. */

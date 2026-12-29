@@ -1,6 +1,6 @@
 // Đọc, ghi dòng `cards`. Chỉ đổi giữa dòng DB và `Card` của contracts, không có luật.
 import type { Db } from '@aidev/adapter-store';
-import type { Card, CardState } from '@aidev/contracts';
+import { STATION_LIMITS, type Card, type CardState } from '@aidev/contracts';
 
 type CardRow = Omit<Card, 'criteria' | 'rework' | 'blocked'> & { criteriaJson: string; reworkJson: string; blockedReason: string | null };
 
@@ -20,6 +20,12 @@ function toCard({ criteriaJson, reworkJson, blockedReason, ...row }: CardRow): C
 export function readCard(db: Db, id: string): Card | undefined {
   const row = db.prepare(`${SELECT} WHERE id = ?`).get<CardRow>(id);
   return row && toCard(row);
+}
+
+/** Mọi thẻ của project. Quá trần thì bỏ thẻ đã xong hoặc huỷ từ lâu nhất trước. */
+export function readProjectCards(db: Db, projectId: string): Card[] {
+  return db.prepare(`${SELECT} WHERE project_id = ? ORDER BY state IN ('done', 'cancelled'), updated_at DESC LIMIT ?`)
+    .all<CardRow>(projectId, STATION_LIMITS.cards).map(toCard);
 }
 
 /** Ghi trọn thẻ; đã có thì thay các cột đổi được. */

@@ -2,25 +2,25 @@
 // thẻ (`claims_one_active`, INV-24).
 import type { Db } from '@aidev/adapter-store';
 import type { BoardCard, Card, ClaimView } from '@aidev/contracts';
-import { readCard } from './cards.ts';
+import { readCard, readProjectCards } from './cards.ts';
 
 /** Máy không nối và không gửi gì quá chừng này thì coi là mất liên lạc (R26). */
 const LOST_AFTER_MS = 30 * 60 * 1000;
 
 export type ClaimProgress = Pick<ClaimView, 'step' | 'waitingApproval' | 'branch' | 'commit' | 'checks'>;
-export type Claim = Omit<ClaimView, 'lost'> & { token: string };
+export type Claim = Omit<ClaimView, 'lost'> & { cardId: string; token: string };
 type ClaimRow = Omit<Claim, 'waitingApproval'> & { waiting: number };
 
 /** Máy giữ thẻ còn liên lạc nếu nó báo tiến độ, hoặc chỉ cần có nối tới trạm (`devices.last_seen_at`). */
-const SELECT_ACTIVE = `SELECT c.token, c.member_id AS memberId, c.device_id AS deviceId, c.claimed_at AS claimedAt,
+const SELECT_ACTIVE = `SELECT c.card_id AS cardId, c.token, c.member_id AS memberId, c.device_id AS deviceId, c.claimed_at AS claimedAt,
     MAX(c.last_seen_at, COALESCE(d.last_seen_at, 0)) AS lastSeenAt, c.step, c.waiting_approval AS waiting, c.branch, c.commit_sha AS "commit", c.checks
-  FROM claims c JOIN devices d ON d.id = c.device_id WHERE c.card_id = ? AND c.ended_at IS NULL`;
+  FROM claims c JOIN devices d ON d.id = c.device_id WHERE c.ended_at IS NULL`;
+
+const toClaim = ({ waiting, ...claim }: ClaimRow): Claim => ({ ...claim, waitingApproval: waiting === 1 });
 
 export function readActiveClaim(db: Db, cardId: string): Claim | undefined {
-  const row = db.prepare(SELECT_ACTIVE).get<ClaimRow>(cardId);
-  if (!row) return undefined;
-  const { waiting, ...claim } = row;
-  return { ...claim, waitingApproval: waiting === 1 };
+  const row = db.prepare(`${SELECT_ACTIVE} AND c.card_id = ?`).get<ClaimRow>(cardId);
+  return row && toClaim(row);
 }
 
 export const isLost = (claim: Claim, now: number): boolean => now - claim.lastSeenAt > LOST_AFTER_MS;
@@ -41,10 +41,18 @@ export function endClaim(db: Db, cardId: string, at: number): void {
 }
 
 /** Thẻ kèm máy đang giữ, để trả cho app. Không có mã giữ. Thẻ chờ review không còn máy nào phải làm, nên không tính mất liên lạc. */
-export function readBoardCard(db: Db, cardId: string, now: number): BoardCard | undefined {
-  const card: Card | undefined = readCard(db, cardId);
-  const claim = readActiveClaim(db, cardId);
-  if (!card || !claim) return card && { card, claim: null };
-  const { token: _token, ...view } = claim;
+function toBoardCard(card: Card, claim: Claim | undefined, now: number): BoardCard {
+  if (!claim) return { card, claim: null };
+  const { token: _token, cardId: _cardId, ...view } = claim;
   return { card, claim: { ...view, lost: card.state === 'doing' && isLost(claim, now) } };
+}
+
+export function readBoardCard(db: Db, cardId: string, now: number): BoardCard | undefined {
+  const card = readCard(db, cardId);
+  return card && toBoardCard(card, readActiveClaim(db, cardId), now);
+}
+
+export function readBoardCards(db: Db, projectId: string, now: number): BoardCard[] {
+  const claims = new Map(db.prepare(SELECT_ACTIVE).all<ClaimRow>().map((row) => [row.cardId, toClaim(row)]));
+  return readProjectCards(db, projectId).map((card) => toBoardCard(card, claims.get(card.id), now));
 }

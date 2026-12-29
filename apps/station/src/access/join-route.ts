@@ -4,6 +4,7 @@ import { JoinInputSchema, STATION_PATHS } from '@aidev/contracts';
 import { readJson } from '../http/body.ts';
 import { HttpRefusal, sendJson } from '../http/replies.ts';
 import type { Route } from '../http/server.ts';
+import { redactDeep } from './redact.ts';
 import { joinStation } from './members.ts';
 
 const MAX_WRONG = 10;
@@ -34,7 +35,7 @@ export function joinRoute(db: Db, clock: () => number = Date.now): Route {
       // Từ đây không còn `await`: nhiều yêu cầu gửi cùng lúc cũng không lách được số lần.
       const [address, now] = [req.socket.remoteAddress ?? '', clock()];
       if (wrong.isBlocked(address, now)) throw new HttpRefusal('too_many_attempts');
-      const joined = joinStation(db, body.data, now);
+      const joined = joinStation(db, redactDeep(body.data), now);
       if (!joined) {
         wrong.add(address, now);
         throw new HttpRefusal('invite_invalid');
