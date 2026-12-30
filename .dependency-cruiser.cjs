@@ -8,7 +8,9 @@ const TESTKITS = '^packages/providers/(provider|decision)-(testkit|fake)/';
 const SERVICE_DEPS = {
   settings: [],
   // ADR-022: phần dọn worktree / branch tách thành package riêng, không import package dịch vụ nào.
-  project: ['config', 'project-cleanup'],
+  project: ['config', 'project-checks', 'project-cleanup'],
+  // ADR-029: phần của tab Checks tách từ `project` và `config`; bản ghi project đi qua tham số.
+  'project-checks': ['config'],
   'project-cleanup': [],
   agents: ['settings'],
   'workflow-catalog': ['agents', 'settings'],
@@ -17,6 +19,8 @@ const SERVICE_DEPS = {
   decisions: [],
   audit: ['views', 'settings', 'diagnostics'],
   review: [],
+  // ADR-027: phần finding tách từ `review`; hai phần không gọi nhau.
+  findings: [],
   config: ['settings'],
   // Q1-F15-1 (plan F15 §7), ADR-018 §2: service-memory chỉ import phần truy xuất (project / cấu hình đọc qua cổng của lõi).
   memory: ['memory-retrieval'],

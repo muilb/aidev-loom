@@ -247,7 +247,7 @@ export const DECISIONS_TABLE_FILES: Readonly<Record<string, string>> = {
   'packages/engine-host/src/decision-store.ts': 'memo của đúng câu hỏi đó, bản ghi leo thang theo id, dọn file state',
   'packages/engine-host/src/decide-outcome.ts': 'chỉ dòng `source: human` của thẻ `decision`',
   'packages/services/decisions/src/handlers.ts': 'API xem lịch sử / thống kê',
-  'packages/services/review/src/findings/query.ts': 'chỉ điểm `review.finding_resolved`, để hiển thị',
+  'packages/services/findings/src/query.ts': 'chỉ điểm `review.finding_resolved`, để hiển thị',
   'packages/services/views/src/steps.ts': 'chỉ bước `decide`, để hiển thị',
   'packages/services/views/src/usage-report.ts': 'đếm lượt và token, không đọc nhãn',
 };

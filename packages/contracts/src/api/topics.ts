@@ -11,6 +11,7 @@ import { PartialTextHeadSchema, PartialTextSeqSchema } from './session-live.ts';
 import { type PrTopicEvent, PrTopicEventSchema } from './pr-feedback.ts';
 import { DomainEventViewSchema, SessionDetailSchema, SessionNodeSchema, TranscriptEntrySchema } from './session-views.ts';
 import type { Topic } from './envelope.ts';
+import { type WorkflowsTopicEvent, WorkflowsTopicEventSchema } from './workflow-edit.ts';
 
 const count = z.number().int().nonnegative();
 
@@ -66,6 +67,8 @@ export const TOPIC_EVENT_SCHEMAS = {
   audit: AuditJobEventSchema,
   /** `board`: bảng việc và trạng thái nối trạm (F17); phải đăng ký, không có push ban đầu. */
   board: BoardTopicEventSchema,
+  /** `workflows`: thư mục workflow của người dùng vừa đổi (F05 R10); phải đăng ký, không có push ban đầu. */
+  workflows: WorkflowsTopicEventSchema,
   pr: PrTopicEventSchema,
 } as const;
 
@@ -85,9 +88,11 @@ export type TopicEvent<T extends Topic> = T extends 'sessions'
         ? AuditJobEvent
         : T extends 'board'
           ? BoardTopicEvent
-          : T extends 'pr'
-            ? PrTopicEvent
-            : SessionTopicEvent;
+          : T extends 'workflows'
+            ? WorkflowsTopicEvent
+            : T extends 'pr'
+              ? PrTopicEvent
+              : SessionTopicEvent;
 
 /** Schema event của một topic cụ thể (router validate trước khi đẩy, client validate khi nhận). */
 export function topicEventSchema(topic: Topic): z.ZodType {

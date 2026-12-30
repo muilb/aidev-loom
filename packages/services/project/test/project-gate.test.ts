@@ -85,6 +85,12 @@ describe('service-project — cổng tạo session theo project (T-12-18)', () =
     const err = errorOf(await gate.check({ projectId: a.project.id, entry: entry(wf(AGENT)), writes: false, pin: null }));
     expect(err).toMatchObject({ code: 'validation_failed', reason: 'requires_unmet', requires: { range: '>=99.0', satisfied: false } });
     expect(await gate.check({ projectId: b.project.id, entry: entry(wf(AGENT)), writes: false, pin: null })).toBeNull();
+    env.close();
+    // T-10-33: file còn có khoá bản app này chưa biết → vẫn báo cần cập nhật app, không báo file sai.
+    const next = await setup({ ...CHECKS, '.aidev/project.yaml': { schema: 'aidev/project@1', requires: '>=99.0', bogus: {} } });
+    expect(errorOf(await next.gate.check({ projectId: next.a.project.id, entry: entry(wf(AGENT)), writes: false, pin: null }))).toMatchObject({
+      reason: 'requires_unmet', requires: { range: '>=99.0', satisfied: false }, problems: [{ file: '.aidev/project.yaml', reason: 'invalid' }],
+    });
   });
 
   it('02 §3.9b: file ràng buộc major lạ → requires_unmet; sai schema → validation_failed kèm problems (không âm thầm bỏ)', async () => {
