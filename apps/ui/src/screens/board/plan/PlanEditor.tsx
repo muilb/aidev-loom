@@ -35,8 +35,9 @@ export function PlanEditor({ projectId, board, local, me, offline, onClose, stat
   const { t } = useTranslation('f17');
   const { plan, edit, send, locked } = state;
   const { openId, open, close, onKeyDown } = useOpenCard('#bd-plan-title');
-  const [startEditing, setStartEditing] = useState(false);
-  const show = useCallback((cardId: string, editing = false) => (setStartEditing(editing), open(cardId)), [open]);
+  /** `times`: mỗi lần bấm một mục còn thiếu là một lần mở form, kể cả khi thẻ đó đang mở ở chế độ xem. */
+  const [form, setForm] = useState({ editing: false, times: 0 });
+  const show = useCallback((cardId: string, editing = false) => (setForm(({ times }) => ({ editing, times: editing ? times + 1 : times })), open(cardId)), [open]);
   const rows = useMemo(() => settleRows(planRows(plan.items, board.cards), send), [plan.items, board.cards, send]);
   const backlog = useMemo(() => backlogLeft(board.cards, plan.items, sentAhead(send, board)), [plan.items, board, send]);
   const codeOf = (cardId: string) => {
@@ -64,7 +65,7 @@ export function PlanEditor({ projectId, board, local, me, offline, onClose, stat
         <fieldset className="bd-plan-sprint" disabled={locked}>
           <SprintFields value={toSprintDraft(plan.sprint)} onChange={(sprint) => edit((p) => ({ ...p, sprint: toPlanSprint(sprint) }))} />
         </fieldset>
-        <p role="status" className="visually-hidden">{edits.notice}</p>
+        <p role="status" className={edits.full ? 'sh-warn-line' : 'visually-hidden'}>{edits.notice}</p>
         <fieldset className="bd-plan-cols" disabled={locked}>
           <PlanBacklog cards={backlog} projectKey={board.project.key} members={board.members} room={roomIn(plan.items)} openId={openId} onAdd={edits.add} onOpen={show} onDrag={edits.drag} />
           <PlanList rows={rows} codeOf={codeOf} members={board.members} openId={openId} edits={edits} onOpen={show} notes={notes} />
@@ -76,7 +77,7 @@ export function PlanEditor({ projectId, board, local, me, offline, onClose, stat
       </section>
       {openId !== null && (
         <OpenCard
-          key={`${openId}/${startEditing}`}
+          key={`${openId}/${form.editing}/${form.times}`}
           projectId={projectId}
           openId={openId}
           local={local}
@@ -84,7 +85,7 @@ export function PlanEditor({ projectId, board, local, me, offline, onClose, stat
           readOnly={offline || locked}
           onOpen={open}
           onClose={close}
-          plan={{ planned: plan.items.some((i) => i.cardId === openId), startEditing, onSaved: (before, sent) => edit((p) => cardSaved(p, before, sent)) }}
+          plan={{ planned: plan.items.some((i) => i.cardId === openId), startEditing: form.editing, onSaved: (before, sent) => edit((p) => cardSaved(p, before, sent)) }}
         />
       )}
     </div>

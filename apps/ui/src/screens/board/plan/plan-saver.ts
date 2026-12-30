@@ -56,7 +56,7 @@ function createPlanSaver(engine: EngineTransport, qc: QueryClient, drafts: Draft
   const pending = () => drafts.get(key) as PendingPlan | undefined;
   const saved = savedPlan(engine, qc, projectId);
   const { current, keep } = saved;
-  const { drain, giveWay } = planDrain({ engine, drafts, projectId, key, saved, same, set });
+  const { drain, giveWay } = planDrain({ engine, drafts, projectId, key, saved, same, state, set });
   /** Lưu ngay phần đang chờ. */
   const flush = (): Promise<void> => {
     clearTimeout(timer);
@@ -71,19 +71,26 @@ function createPlanSaver(engine: EngineTransport, qc: QueryClient, drafts: Draft
       });
     return running;
   };
+  const sending = () => state().starting || current()?.send?.state === 'sending';
+  /** `fallback`: bản để bắt đầu khi chưa soạn lần nào. Đang đưa đi thì không sửa được (R40). */
+  const edit = (change: (plan: SprintPlan) => SprintPlan, fallback: SprintPlan) => {
+    if (sending()) return;
+    const now = pending();
+    const from = now?.plan ?? current()?.plan ?? fallback;
+    const plan = change(from);
+    if (plan === from) return;
+    drafts.set(key, { plan, rev: now?.rev ?? current()?.rev ?? 0 });
+    clearTimeout(timer);
+    timer = setTimeout(() => void flush(), SAVE_DELAY_MS);
+  };
   return {
-    state, subscribe, flush,
-    /** `fallback`: bản để bắt đầu khi chưa soạn lần nào. Đang đưa đi thì không sửa được (R40). */
-    edit(change: (plan: SprintPlan) => SprintPlan, fallback: SprintPlan) {
-      if (state().starting || current()?.send?.state === 'sending') return;
-      const now = pending();
-      const from = now?.plan ?? current()?.plan ?? fallback;
-      const plan = change(from);
-      if (plan === from) return;
-      drafts.set(key, { plan, rev: now?.rev ?? current()?.rev ?? 0 });
-      if (state().replaced) set({ replaced: null });
-      clearTimeout(timer);
-      timer = setTimeout(() => void flush(), SAVE_DELAY_MS);
+    state, subscribe, flush, edit,
+    /** Lấy lại bản đã bị thay. Đang đưa đi thì chưa lấy được, bản đó vẫn được giữ. */
+    restoreMine() {
+      const mine = state().replaced;
+      if (!mine || sending()) return;
+      set({ replaced: null });
+      edit(() => mine, mine);
     },
     /** Đã xem bản của cửa sổ khác và dùng bản đó. */
     acceptOther: () => set({ replaced: null }),

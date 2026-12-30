@@ -45,14 +45,19 @@ export function planActions(user: ReturnType<typeof userEvent.setup>, engine: Fa
   const pick = async (list: HTMLElement, ...numbers: number[]) => {
     for (const n of numbers) await user.click(within(list).getByLabelText(`Chọn WS-${n}`));
   };
+  const stored = async () => (await engine.call('board.plan.get', { projectId: WEB })).current;
   return {
-    pick,
+    pick, stored,
     add: async (...numbers: number[]) => {
       await pick(left(), ...numbers);
       await user.click(within(left()).getByRole('button', { name: `Thêm ${numbers.length} thẻ` }));
     },
     saves: () => engine.calls.filter((c) => c.name === 'board.plan.save').map((c) => c.input) as { planRev: number; plan: BoardPlan['plan'] }[],
-    stored: async () => (await engine.call('board.plan.get', { projectId: WEB })).current,
+    /** Cửa sổ khác lưu bản có mục tiêu này; cửa sổ đang thử chưa hay biết. */
+    saveElsewhere: async (goal: string) => {
+      const now = (await stored()) as BoardPlan;
+      await engine.call('board.plan.save', { projectId: WEB, planRev: now.rev, plan: { ...now.plan, sprint: { ...now.plan.sprint, goal } } });
+    },
     /** Lưu phần vừa sửa rồi chờ xong. */
     saved: async () => {
       flush();

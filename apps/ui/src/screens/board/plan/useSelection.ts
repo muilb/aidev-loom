@@ -5,6 +5,8 @@ export function useSelection(ids: readonly string[]) {
   const [picked, setPicked] = useState<ReadonlySet<string>>(new Set());
   /** Theo thứ tự của danh sách. */
   const chosen = ids.filter((id) => picked.has(id));
+  // Quên hẳn thẻ đã rời danh sách, để lúc nó quay lại thì không tự được chọn.
+  if (chosen.length < picked.size) setPicked(new Set(chosen));
   return {
     chosen,
     has: (id: string) => picked.has(id),

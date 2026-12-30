@@ -113,6 +113,19 @@ describe('soạn kế hoạch', () => {
     await waitFor(() => expect(codes(right())).toEqual(['WS-23', 'WS-21', 'WS-22']));
   });
 
+  it('NFR-09, F17 R36: đặt cho một thẻ xong thì focus về tiêu đề danh sách; thẻ bỏ ra rồi thêm lại không tự được chọn', async () => {
+    const { user, add, pick } = await openPlan([[21], [22]]);
+    await add(21, 22);
+    await pick(right(), 21);
+    await user.selectOptions(within(right()).getByRole('combobox', { name: 'Cỡ' }), 'M');
+    await user.click(button('Đặt cho 1 thẻ'));
+    expect(document.activeElement).toBe(within(right()).getByRole('heading', { name: /^Trong kế hoạch/ }));
+    await pick(right(), 21);
+    await user.click(button('Bỏ 1 thẻ ra'));
+    await add(21);
+    expect(within(right()).getByLabelText<HTMLInputElement>('Chọn WS-21').checked).toBe(false);
+  });
+
   it('F17 R36: chọn quá 100 thẻ thì không thêm được, màn nói còn chỗ cho bao nhiêu', async () => {
     const { user } = await openPlan(Array.from({ length: 101 }, (_, i): [number] => [i + 100]));
     await user.click(within(left()).getByRole('checkbox', { name: 'Chọn tất cả' }));
@@ -122,6 +135,9 @@ describe('soạn kế hoạch', () => {
     await user.click(button('Thêm 100 thẻ'));
     expect(codes(right())).toHaveLength(100);
     expect(codes(left())).toEqual(['WS-14', 'WS-100']);
+    drag(row(100), right());
+    expect((await screen.findByText(/^Kế hoạch đã đủ 100 thẻ/)).className).toBe('sh-warn-line');
+    expect(codes(right())).toHaveLength(100);
   });
 });
 
@@ -148,6 +164,17 @@ describe('mục còn thiếu và khối lượng', () => {
     await user.keyboard('{Escape}');
     expect(screen.queryByRole('complementary', { name: /^WS-22/ })).toBeNull();
     await waitFor(() => expect(document.activeElement).toBe(within(row(22)).getByRole('button', { name: 'Thẻ 22' })));
+  });
+
+  it('F17 §5: thẻ thiếu hai mục: điền xong mục đầu rồi bấm mục sau thì form mở lại', async () => {
+    const { user, add } = await openPlan([[21, { assigneeId: an, request: '', criteria: [] }]]);
+    await add(21);
+    await user.click(button('WS-21, điền yêu cầu'));
+    await user.type(field('Yêu cầu'), 'Thêm nút');
+    await user.click(button('Lưu'));
+    await waitFor(() => expect(screen.queryByLabelText('Điều kiện xong')).toBeNull());
+    await user.click(await screen.findByRole('button', { name: 'WS-21, điền điều kiện xong' }));
+    expect(field('Điều kiện xong').value).toBe('');
   });
 
   it('F17 R38: thẻ tự lưu ở màn này giữ đúng số bản mới, không thành "vừa đổi"', async () => {
@@ -225,6 +252,56 @@ describe('lưu bản nháp', () => {
     expect(codes(right())).toEqual(['WS-21', 'WS-22']);
     await saved();
     expect((await stored())?.plan.items).toHaveLength(2);
+  });
+
+  it('F17 R37: gõ tiếp sau khi bị cửa sổ khác thay thì vẫn lấy lại được bản của mình', async () => {
+    const { user, add, stored, saved, saveElsewhere } = await openPlan([[21], [22]]);
+    await add(21);
+    await saved();
+    await saveElsewhere('Của cửa sổ kia');
+    await add(22);
+    await screen.findByRole('button', { name: 'Lấy lại bản của tôi' }, { timeout: 3000 });
+    await user.type(field('Mục tiêu'), '!');
+    await waitFor(async () => expect((await stored())?.plan.sprint.goal).toBe('Của cửa sổ kia!'), { timeout: 3000 });
+    // Thay lần nữa: vẫn là bản đầu, đúng bản mà nút đang nói tới.
+    await saveElsewhere('Lần hai');
+    await user.type(field('Mục tiêu'), '?');
+    await waitFor(() => expect(field('Mục tiêu').value).toBe('Lần hai'), { timeout: 3000 });
+    await user.click(button('Lấy lại bản của tôi'));
+    expect(codes(right())).toEqual(['WS-21', 'WS-22']);
+    expect(screen.queryByRole('button', { name: 'Lấy lại bản của tôi' })).toBeNull();
+    expect(document.activeElement?.id).toBe('bd-plan-title');
+    await saved();
+    expect((await stored())?.plan.items).toHaveLength(2);
+  });
+
+  it('F17 R37: sửa trong lúc một lần lưu đang chạy thì phần sửa sau vẫn được lưu, nối tiếp đúng số bản', async () => {
+    const { user, engine, fake, saves, stored } = await openPlan([[21]]);
+    let release = () => {};
+    const gate = new Promise<void>((r) => (release = r));
+    const save = fake.handlers['board.plan.save'];
+    engine.handle('board.plan.save', async (input) => {
+      await gate;
+      return save(input);
+    });
+    await user.type(field('Mục tiêu'), 'A');
+    await waitFor(() => expect(saves()).toHaveLength(1), { timeout: 3000 });
+    await user.type(field('Mục tiêu'), 'B');
+    release();
+    await waitFor(async () => expect((await stored())?.plan.sprint.goal).toBe('AB'), { timeout: 3000 });
+    expect(saves().map((x) => [x.planRev, x.plan.sprint.goal])).toEqual([[0, 'A'], [1, 'AB']]);
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('F17 R24, R37: tin kế hoạch từ cửa sổ khác tới cùng đợt với tin mất kết nối vẫn được đọc', async () => {
+    const { engine, add, saved, saveElsewhere } = await openPlan([[21]]);
+    await add(21);
+    await saved();
+    await saveElsewhere('Của cửa sổ kia');
+    expect(field('Mục tiêu').value).toBe('');
+    const now = await engine.call('board.status', {});
+    act(() => engine.emit('board', [{ type: 'status', status: { ...now, connection: 'offline' } }, { type: 'plan', projectId: WEB }]));
+    await waitFor(() => expect(field('Mục tiêu').value).toBe('Của cửa sổ kia'));
   });
 
   it('bỏ kế hoạch có hỏi lại; bỏ xong màn trống, focus không rơi', async () => {

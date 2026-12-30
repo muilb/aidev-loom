@@ -32,7 +32,7 @@ export function PlanList({ rows, codeOf, members, openId, edits, onOpen, notes }
   const { over, dragging, hover, drop, leave } = useDropTarget(edits);
   const act = useStableActions<RowActions>({
     check: selection.toggle,
-    assign: (cardId, patch) => edits.assign([cardId], patch),
+    assign: edits.assignOne,
     open: onOpen,
     view: notes.view,
     reorder: edits.move,
