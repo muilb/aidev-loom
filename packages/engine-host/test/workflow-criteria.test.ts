@@ -3,17 +3,17 @@
 import { randomBytes } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import type { ApiError, AuditKeyring } from '@aidev/contracts';
+import type * as Contracts from '@aidev/contracts';
 import { afterEach, expect, it, vi } from 'vitest';
 import { type Engine, startEngine } from '../src/index.ts';
 import { tempHome } from './helpers.ts';
 
 vi.mock('@aidev/contracts', async (original) => {
-  const real = await original<typeof import('@aidev/contracts')>();
+  const real = await original<typeof Contracts>();
   return { ...real, workflowStepConfig: (uses: string) => (uses === 'review' ? real.ReviewStepWithSchema : real.workflowStepConfig(uses)) };
 });
 
-const RING: AuditKeyring = { activeKeyId: 'k1', keys: [{ id: 'k1', keyHex: randomBytes(32).toString('hex') }] };
+const RING: Contracts.AuditKeyring = { activeKeyId: 'k1', keys: [{ id: 'k1', keyHex: randomBytes(32).toString('hex') }] };
 const flow = (id: string, step: string) => `schema: aidev/workflow@1\nid: ${id}\ntitle: ${id}\nworkspace: none\nsteps:\n  - ${step}\n`;
 const AGENT = flow('viet', '{ id: s, uses: agent, with: { role: reviewer, profile: read-only, prompt_file: prompts/chung.md } }');
 const REVIEW = flow('soat', '{ id: r, uses: review, with: { criteria_file: prompts/Chung.md } }');
@@ -28,7 +28,7 @@ function boot() {
   engines.push(engine);
   let seq = 0;
   const send = async <T>(kind: 'query' | 'command', name: string, input: unknown): Promise<T> => {
-    const r = (await engine.dispatch({ apiVersion: 1, id: `c${seq++}`, kind, name, input } as never)) as { ok: boolean; output?: T; error?: ApiError };
+    const r = (await engine.dispatch({ apiVersion: 1, id: `c${seq++}`, kind, name, input } as never)) as { ok: boolean; output?: T; error?: Contracts.ApiError };
     if (!r.ok) throw new Error(`${name}: ${JSON.stringify(r.error)}`);
     return r.output as T;
   };
