@@ -172,7 +172,7 @@ describe('runner Phase 2 — luồng bước (T-06-11)', () => {
         };
       },
       selectFeedback: () => () => 'ok',
-      feedback: () => [],
+      stuck: () => false, feedback: () => [],
     };
     const id = await run(workflow(LOOP), { results: { test: [failed('step_failed', [f]), failed('env_error', [f])] }, findings: port });
     expect(h?.row(id).state).toBe('failed');
@@ -216,7 +216,7 @@ describe('runner Phase 2 — luồng bước (T-06-11)', () => {
     async (reason) => {
       const scopes: FindingScope[] = [];
       const port: FindingsPort = {
-        applyFindings: (sr, _f, scope) => (sr.stepId === 'test' && scopes.push(scope), () => 'ok'), selectFeedback: () => () => 'ok', feedback: () => [],
+        applyFindings: (sr, _f, scope) => (sr.stepId === 'test' && scopes.push(scope), () => 'ok'), selectFeedback: () => () => 'ok', stuck: () => false, feedback: () => [],
       };
       await run(workflow([{ id: 'code', uses: 'test.script' }, { id: 'test', uses: 'test.script', on_fail: 'continue' }]), {
         results: { test: [failed(reason)] }, findings: port,
@@ -227,7 +227,7 @@ describe('runner Phase 2 — luồng bước (T-06-11)', () => {
 
   it('INV-18, INV-03: phần ghi finding báo conflict → rollback kết quả bước (không goto, không tăng bộ đếm), session failed internal_error', async () => {
     const port: FindingsPort = {
-      applyFindings: (sr) => () => (sr.stepId === 'test' ? 'conflict' : 'ok'), selectFeedback: () => () => 'ok', feedback: () => [],
+      applyFindings: (sr) => () => (sr.stepId === 'test' ? 'conflict' : 'ok'), selectFeedback: () => () => 'ok', stuck: () => false, feedback: () => [],
     };
     const id = await run(workflow(LOOP), { results: { test: [failed('step_failed')] }, findings: port });
     expect(h?.row(id)).toMatchObject({ state: 'failed', stateReason: 'internal_error', resumable: 1 });
