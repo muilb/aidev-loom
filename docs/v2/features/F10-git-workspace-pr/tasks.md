@@ -75,5 +75,6 @@ Mọi AC Phase 3 của F10 (AC-10-20 … AC-10-28) có ít nhất một task ở
 | T-10-50 | Tách phần giao sửa theo góp ý ra gói `@aidev/service-pr-fix` | `services/pr-fix/**`, `services/pr-feedback/src/store.ts` | R14 | T-10-39 | 230 | 2 | done (#929) |
 | T-10-51 | Chỉ mục trong bảng `events` cho câu tìm phiên đã tạo hoặc cập nhật một PR (`lastBlockHash`), để không phải quét cả bảng khi có nhiều event. Không gấp | `adapters/store/src/migrations/**`, `kernel/src/runner/pr-block.ts` | R8b | T-10-43 | 60 | 2 | todo |
 | T-10-52 | Biến môi trường project cho phép truyền cho check, agent và lệnh tạo PR (ví dụ `GITLAB_TOKEN`): chỗ khai tên biến và nơi truyền. Để sau | `contracts/src/api/project-config.ts`, `services/config`, `engine-host/src/{checks,pr-command}.ts`, `apps/ui/src/screens/projects/**` | F12 R3, R6e | T-10-28 | 300 | 2 | todo |
+| T-10-53 | Tách bớt gói `service-config` (1 187 / 1 200 dòng), không nâng trần. Làm trước task nào đụng gói này tiếp theo; chọn phần tách khi làm, ghi vào ADR-014 | `packages/services/config/**`, `scripts/size-check.ts`, ADR-014 | ADR-014 | — | 300 | 2 | todo |
 
 Mọi AC mới (AC-10-29 … 44, AC-03-29 … 31, AC-17-42 … 45) có ít nhất một task ở bảng trên. T-10-44 dùng cho việc khác (dọn worktree tạo dở, R9).
