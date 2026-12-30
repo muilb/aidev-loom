@@ -14,8 +14,9 @@ import { migration009 } from './009_board_asking.ts';
 import { migration010 } from './010_board_accept_seq.ts';
 import { migration011 } from './011_pr_feedback.ts';
 import { migration012 } from './012_board_plan.ts';
+import { migration013 } from './013_review.ts';
 
 export const MIGRATIONS: readonly Migration[] = [
   migration001, migration002, migration003, migration004, migration005, migration006, migration007, migration008, migration009, migration010,
-  migration011, migration012,
+  migration011, migration012, migration013,
 ];
