@@ -43,7 +43,8 @@ function usedAgents(db: Db, sessionId: string, role: string, r: ResolvedRole): A
   return [{ provider: r.ref.provider, model: r.ref.model }, ...fallbacks(db, sessionId, role).map((f) => f.to)];
 }
 
-const same = (a: AgentChoice, b: AgentChoice): boolean => a.provider === b.provider && a.model === b.model;
+/** Cùng provider và cùng model. */
+export const sameAgent = (a: AgentChoice, b: AgentChoice): boolean => a.provider === b.provider && a.model === b.model;
 
 /** Hai agent vi phạm `diversity` (02 §7.2): cùng `family`, hoặc cùng provider khi `provider`. */
 export function diversityConflict(
@@ -74,7 +75,7 @@ const peers = (a: string, b: string): boolean => a !== b && reviewStepOf(a) !== 
 
 /**
  * Mục này có giữ được `diversity` của session không. Reviewer: khác MỌI agent mà các vai trò implementer đã dùng (cả agent trước khi
- * chuyển, vì nó có thể đã viết một phần code), và khác `family` với agent hiện tại của reviewer khác trong cùng bước `review` ở mọi mức.
+ * chuyển, vì nó có thể đã viết một phần code), và khác model với agent hiện tại của reviewer khác trong cùng bước `review`, ở mọi mức.
  * Implementer: khác agent hiện tại của mọi reviewer. Không biết `family` → coi như vi phạm.
  */
 async function keepsDiversity(d: FallbackDeps, role: string, to: AgentChoice): Promise<boolean> {
@@ -84,12 +85,15 @@ async function keepsDiversity(d: FallbackDeps, role: string, to: AgentChoice): P
   const family = async (a: AgentChoice): Promise<string | undefined> => (await d.rt.providers.findModel(a.provider, a.model))?.family;
   const toFamily = await family(to);
   for (const [other, r] of Object.entries(d.snapshot.agents)) {
-    const peer = peers(role, other);
-    if (!peer && baseOf(d, other) !== (base === 'reviewer' ? 'implementer' : 'reviewer')) continue;
-    const mode = peer ? 'model' : ((base === 'reviewer' ? d.snapshot.agents[role] : r)?.diversity ?? 'model');
+    if (peers(role, other)) {
+      if (sameAgent(to, usedAgents(db, d.sessionId, other, r).at(-1) as AgentChoice)) return false;
+      continue;
+    }
+    if (baseOf(d, other) !== (base === 'reviewer' ? 'implementer' : 'reviewer')) continue;
+    const mode = (base === 'reviewer' ? d.snapshot.agents[role] : r)?.diversity ?? 'model';
     if (mode === 'none') continue;
     const used = usedAgents(db, d.sessionId, other, r);
-    for (const a of base === 'reviewer' && !peer ? used : used.slice(-1)) {
+    for (const a of base === 'reviewer' ? used : used.slice(-1)) {
       const f = await family(a);
       if (toFamily === undefined || f === undefined) return false;
       if (diversityConflict(mode, { provider: to.provider, family: toFamily }, { provider: a.provider, family: f })) return false;
@@ -103,8 +107,8 @@ async function remaining(d: FallbackDeps, r: ResolvedRole, used: readonly AgentC
   const ids = await Promise.all(r.rest.map(async (a): Promise<AgentChoice> => ({ provider: a.provider, model: (await d.rt.providers.findModel(a.provider, a.model))?.id ?? a.model })));
   // `used[0]` là agent của snapshot, đứng trước `rest`; các lần chuyển sau đó đi theo thứ tự của chuỗi.
   let at = 0;
-  for (const u of used.slice(1)) at = ids.findIndex((a, i) => i >= at && same(a, u)) + 1 || at;
-  return ids.slice(at).filter((a) => !used.some((u) => same(u, a)));
+  for (const u of used.slice(1)) at = ids.findIndex((a, i) => i >= at && sameAgent(a, u)) + 1 || at;
+  return ids.slice(at).filter((a) => !used.some((u) => sameAgent(u, a)));
 }
 
 /**

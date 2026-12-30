@@ -71,7 +71,7 @@ export interface AgentResolver {
   /**
    * `configAt`: đọc vai trò và `restrict` của project ở commit này; vắng = commit cấu hình mặc định. `implementers`: agent đã chọn
    * của các vai trò base `implementer` trong cùng session, để so `diversity`. Riêng reviewer của bước `review` (T-07-05): `peers` = agent
-   * của các reviewer đứng trước trong bước, luôn phải khác `family`; `diversity` = mức ghi trong bước, thay mức của vai trò.
+   * của các reviewer đứng trước trong bước, luôn phải khác model; `diversity` = mức ghi trong bước, thay mức của vai trò.
    */
   resolve(role: string, ctx: {
     projectId: string | null; configAt?: string; spec?: AgentStep['with']['agent']; implementers?: readonly AgentRef[];

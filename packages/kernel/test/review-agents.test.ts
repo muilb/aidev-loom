@@ -113,16 +113,16 @@ describe('T-07-05: chọn agent cho từng reviewer lúc tạo session', () => {
 describe('T-07-05: dự phòng lúc chạy theo từng reviewer', () => {
   const NEXT = { onUnavailable: 'next' as const };
 
-  it('02 §7.2: chỉ reviewer hết hạn mức đổi agent; bỏ mục cùng family với implementer hoặc với reviewer kia; event có vai trò thật và khoá', async () => {
+  it('02 §7.2: chỉ reviewer hết hạn mức đổi agent; bỏ mục cùng family với implementer hoặc trùng model với reviewer kia; event có vai trò thật và khoá', async () => {
     const t = setup([CODE, review('soat', { reviewers: [{}, {}] })], {
       implementer: [{ ref: ref('aa', 'big') }],
-      reviewer: [{ ...NEXT, ref: ref('bb', 'other'), rest: [ref('aa', 'big'), ref('bb', 'twin'), ref('aa', 'small')] }, { ref: ref('aa', 'mid') }],
+      reviewer: [{ ...NEXT, ref: ref('bb', 'other'), rest: [ref('aa', 'big'), ref('aa', 'mid'), ref('bb', 'twin')] }, { ref: ref('aa', 'mid') }],
     }, { bb: 1 });
     await t.create();
     await t.c.settle();
-    // `aa/big` = implementer; `bb/twin` cùng family `mid` với reviewer thứ hai, dù reviewer đó chưa chạy.
-    expect(t.turns()).toEqual(['aa/big', 'bb/other', 'aa/small', 'aa/mid']);
-    expect(t.payloads('agent_fallback')).toEqual([{ role: 'reviewer', from: ref('bb', 'other'), to: ref('aa', 'small'), reason: 'quota', reviewer: 'soat#1' }]);
+    // `aa/big` = implementer; `aa/mid` là reviewer thứ hai, dù reviewer đó chưa chạy; `bb/twin` cùng family `mid` với nó thì được.
+    expect(t.turns()).toEqual(['aa/big', 'bb/other', 'bb/twin', 'aa/mid']);
+    expect(t.payloads('agent_fallback')).toEqual([{ role: 'reviewer', from: ref('bb', 'other'), to: ref('bb', 'twin'), reason: 'quota', reviewer: 'soat#1' }]);
     expect(t.c.committed.filter((e) => e.type === 'agent_turn').map((e) => e.actor)).toEqual(['agent:implementer', 'agent:reviewer', 'agent:reviewer', 'agent:reviewer']);
   });
 
