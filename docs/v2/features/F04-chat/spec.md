@@ -46,7 +46,7 @@ Hỏi đáp tự do với agent (có hoặc không có project) — là walking 
 - R11. **Soạn thẻ** (phase 3, F17 R43): chat có project có thêm nút "Soạn thẻ" cạnh "Gửi". Chat không có project → không có nút.
   - Tin gồm câu người dùng gõ, rồi tới **phần kèm** do app viết (khuôn trả lời và danh sách có thật), ngăn nhau bằng dấu cố định. Hội thoại hiện câu người dùng kèm nhãn "Soạn thẻ"; bấm nhãn thì xem trọn phần kèm. Lịch sử giữ đúng nguyên văn đã gửi. Ô nhập trống → hiểu là "từ những gì vừa nói".
   - Phần kèm tối đa 8 000 ký tự, nằm trong trần của một tin; ô nhập báo số ký tự còn lại. Tin gửi thường không kèm gì.
-  - Khối thẻ trong câu trả lời hiện thành "8 thẻ nháp · [Xem và tạo]". Chữ người dùng dán có sẵn dấu ngăn hay khuôn khối thì vẫn chỉ là chữ: app chỉ đọc khối trong câu trả lời của agent.
+  - Khối thẻ trong câu trả lời hiện thành "8 thẻ nháp · [Xem và tạo]". Chữ người dùng dán có sẵn dấu ngăn hay khuôn khối thì vẫn chỉ là chữ: app chỉ đọc khối trong câu trả lời của agent ở lượt "Soạn thẻ".
 
 ## 5. Giao diện
 Dùng khung F03 không có dải bước:
