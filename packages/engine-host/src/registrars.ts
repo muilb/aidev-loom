@@ -23,7 +23,7 @@ import { repoRootPort } from './checks-draft.ts';
 import { checksFilePort } from './checks-file.ts';
 import { gitConfigReader } from './config.ts';
 import { projectAgentConfig, rolesPorts } from './roles.ts';
-import { promptSource } from './prompt-files.ts';
+import { type PromptFileSource, promptSource } from './prompt-files.ts';
 import { createSessionPort } from './session-port.ts';
 import type { RouterHost } from './router.ts';
 import { checkOutputPort } from './check-output.ts';
@@ -55,6 +55,8 @@ export interface RegistrarDeps {
   workflows?: WorkflowSourcePort;
   /** Danh mục nhiều nguồn và cổng đọc file workflow, chung với session (T-05-12); vắng → dựng riêng từ `workflows`, `git`. */
   catalog?: LayeredCatalog;
+  /** `prompt_file` của workflow người dùng (`userWorkflows`); vắng → Xem trước không đọc được prompt của nguồn đó. */
+  userFiles?: PromptFileSource | undefined;
   workflowFiles?: CheckedWorkflowFiles | undefined;
   systemLocales?: readonly string[];
   /** `diagnostics.export` (AC-12-39): `<AIDEV_HOME>`, phiên bản, khoá env cần che. Vắng → kernel đọc `AIDEV_HOME`. */
@@ -146,7 +148,7 @@ export function handlerRegistrars(deps: RegistrarDeps): readonly HandlerRegistra
       ...(git ? {
         preview: previewPorts({
           git: git.git, config: gitConfigReader(git, onError ?? (() => {})), db: r.services.db, workflowFiles: deps.workflowFiles,
-          promptText: previewPromptText({ git, db: r.services.db, onError }, promptSource(workflows, undefined)),
+          promptText: previewPromptText({ git, db: r.services.db, onError }, promptSource(workflows, undefined, deps.userFiles)),
           appVersion, ghLogin: deps.ghLogin,
         }),
       } : {}),

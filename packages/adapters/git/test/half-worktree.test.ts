@@ -86,6 +86,102 @@ describe('worktree tạo dở lúc engine dừng (T-10-21)', { timeout: 120_000 
     expect(await w.branches()).toBe(BRANCH);
   });
 
+  const adminOf = (repo: string, dir: string) => path.join(repo, '.git', 'worktrees', path.basename(dir));
+  /** Lùi giờ ghi: bản ghi vừa ghi thì app chưa gỡ. */
+  const age = (file: string) => fs.utimesSync(file, new Date(Date.now() - 120_000), new Date(Date.now() - 120_000));
+  /** Git bị ngắt lúc đang ghi bản ghi worktree: còn khoá của lần tạo, chưa có file nào của repo. */
+  const cut = (file: string, how: 'thiếu' | 'rỗng') => (dir: string, { repo }: { repo: string }) => {
+    fs.writeFileSync(path.join(adminOf(repo, dir), 'locked'), 'initializing');
+    for (const f of fs.readdirSync(dir)) if (f !== '.git') fs.rmSync(path.join(dir, f), { recursive: true });
+    const at = path.join(adminOf(repo, dir), file);
+    if (how === 'thiếu') fs.rmSync(at);
+    else {
+      fs.writeFileSync(at, '');
+      age(at);
+    }
+  };
+
+  it.each((['commondir', 'gitdir', 'HEAD'] as const).flatMap((f) => (['thiếu', 'rỗng'] as const).map((how) => [f, how] as const)))(
+    'T-10-49: bản ghi worktree có %s %s → session khác tạo và gỡ worktree được; chạy lại session đó thì tạo lại đúng tên branch',
+    async (file, how) => {
+      const w = await halfMade(cut(file, how));
+      const other = w.make('ses_khac', 'aidev/dev/2-khac');
+      expect((await other.create()).headSha).toBe(w.startSha);
+      await w.ws.removeWorktree({ repo: w.repo, path: other.dir });
+      expect(await w.resume()).toBeNull();
+      expect((await w.create()).headSha).toBe(w.startSha);
+      expect(await w.git.out(w.dir, ['status', '--porcelain'])).toBe('');
+      expect(await w.branches()).toBe(`${BRANCH}\naidev/dev/2-khac`);
+    },
+  );
+
+  it('T-10-49: `commondir` rỗng → chạy lại ngay session đó cũng được; fetch base của session khác được', async () => {
+    const w = await halfMade(cut('commondir', 'rỗng'));
+    expect(await w.resume()).toBeNull();
+    expect((await w.create()).headSha).toBe(w.startSha);
+    const v = await halfMade(cut('commondir', 'rỗng'));
+    const bare = path.join(tmp(), 'xa.git');
+    await v.git.run(v.repo, ['init', '-q', '--bare', bare]);
+    await v.git.run(v.repo, ['remote', 'add', 'origin', bare]);
+    const base = await v.git.out(v.repo, ['rev-parse', '--abbrev-ref', 'HEAD']);
+    await v.git.run(v.repo, ['push', '-q', 'origin', base]);
+    expect(await v.ws.resolveBase({ repo: v.repo, baseBranch: base, mode: 'remote' })).toMatchObject({ baseSha: v.startSha, stale: false });
+  });
+
+  it.each<[string, (dir: string, repo: string) => unknown]>([
+    ['không có dấu của app', (dir) => fs.rmSync(`${dir}.creating`)],
+    ['dấu ghi repo khác', (dir) => fs.writeFileSync(`${dir}.creating`, JSON.stringify({ ...JSON.parse(fs.readFileSync(`${dir}.creating`, 'utf8')) as object, repo: tmp() }))],
+    ['dấu ghi thư mục khác', (dir) => fs.writeFileSync(`${dir}.creating`, JSON.stringify({ ...JSON.parse(fs.readFileSync(`${dir}.creating`, 'utf8')) as object, path: `${dir}x` }))],
+    ['worktree đang bị `git worktree lock`', (dir, repo) => fs.writeFileSync(path.join(adminOf(repo, dir), 'locked'), 'đang giữ\n')],
+    ['`git worktree lock` không ghi lý do', (dir, repo) => fs.writeFileSync(path.join(adminOf(repo, dir), 'locked'), '')],
+    ['`gitdir` không trỏ tới file `.git`', (dir, repo) => fs.writeFileSync(path.join(adminOf(repo, dir), 'gitdir'), `${dir}\n`)],
+  ])('T-10-49: `commondir` rỗng mà %s → không gỡ', async (_name, change) => {
+    const w = await halfMade(cut('commondir', 'rỗng'));
+    change(w.dir, w.repo);
+    await expect(w.make('ses_khac', 'aidev/dev/2-khac').create()).rejects.toThrow(`Thư mục "${adminOf(w.repo, w.dir)}" do một lần tạo worktree chưa xong`);
+    expect(await w.ws.dropHalfRecords(w.repo)).toEqual([{ dir: adminOf(w.repo, w.dir), recent: false }]);
+    expect(fs.existsSync(adminOf(w.repo, w.dir))).toBe(true);
+  });
+
+  it('T-10-49: bản ghi vừa ghi dưới 60 giây → chưa gỡ giúp session khác; chạy lại chính session đó thì gỡ ngay', async () => {
+    const w = await halfMade(cut('commondir', 'rỗng'));
+    const file = path.join(adminOf(w.repo, w.dir), 'commondir');
+    fs.utimesSync(file, new Date(), new Date());
+    await expect(w.make('ses_khac', 'aidev/dev/2-khac').create()).rejects.toThrow('Chờ một phút');
+    expect(await w.ws.dropHalfRecords(w.repo)).toEqual([{ dir: path.dirname(file), recent: true }]);
+    expect(await w.resume()).toBeNull();
+    expect((await w.create()).headSha).toBe(w.startSha);
+  });
+
+  it('T-10-49: có dấu của app nhưng bản ghi đủ → không gỡ', async () => {
+    const w = await halfMade(() => undefined);
+    await w.make('ses_khac', 'aidev/dev/2-khac').create();
+    expect(fs.readFileSync(path.join(adminOf(w.repo, w.dir), 'commondir'), 'utf8').trim()).toBe('../..');
+  });
+
+  it('T-10-49: huỷ đúng lúc git đang ghi bản ghi → lần đó tự dọn, repo dùng tiếp được, không còn dấu', async () => {
+    const { git, repo, make, startSha, branches } = await setup();
+    const w = make('ses_huy');
+    const stop = new AbortController();
+    const stopped: GitClient = {
+      ...git,
+      run: async (cwd, args, opts) => {
+        const out = await git.run(cwd, args, opts);
+        if (args[0] === 'worktree' && args[1] === 'add') {
+          cut('commondir', 'rỗng')(w.dir, { repo });
+          stop.abort();
+          throw new Error('đã huỷ');
+        }
+        return out;
+      },
+    };
+    const ws = createGitWorkspace({ git: stopped });
+    // Tín hiệu huỷ của session đã bật lúc dọn: bước dọn vẫn phải chạy hết.
+    await expect(w.create({ ...ws, addWorktree: (req) => ws.addWorktree({ ...req, signal: stop.signal }) })).rejects.toThrow('đã huỷ');
+    expect([fs.existsSync(w.dir), fs.existsSync(`${w.dir}.creating`), fs.existsSync(adminOf(repo, w.dir)), await branches()]).toEqual([false, false, false, '']);
+    expect((await w.create()).headSha).toBe(startSha);
+  });
+
   it('git mới tạo branch, chưa tạo thư mục → bỏ branch đó, tạo lại cùng tên', async () => {
     const { git, repo, startSha, make, branches } = await setup();
     const w = make('ses_nhanh');
