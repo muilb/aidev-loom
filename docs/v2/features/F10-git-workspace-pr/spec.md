@@ -147,7 +147,7 @@ Mỗi session làm việc trong worktree riêng; commit có kiểm soát; push �
   - `commandStderrTail`: 2 KB cuối của stderr, đã che secret; chỉ có khi lệnh của project đã chạy mà lỗi.
   - `url` bắt buộc với `pr`, có thể vắng với `compare` (R6c), không có với `local`.
   - Vì đổi hành vi ở R6, khi làm phải sửa: điều kiện "có `url` ⇔ không phải `local`" của `GitPrOutputSchema` (contracts), nhánh trả `local` cuối `createPr` (`adapters/git`), chữ "branch đã lên remote, không có PR" của header (T-03-29), và các test dùng remote bare trên máy đang chờ `local`. Session cũ đã lưu `local` kèm event `pushed` vẫn hiện như hiện nay.
-- Query `session.prContent({sessionId})` → `{title, body} | null`: đọc output của bước `git.pr` gần nhất, cho hai nút sao chép (§5). `null` khi kết quả không phải `compare` hoặc là dữ liệu cũ.
+- Query `session.prContent({sessionId})` → `{title, body, commandStderrTail?} | null`: đọc output của bước `git.pr` gần nhất, cho hai nút sao chép và phần bấm xem stderr (§5). `null` khi kết quả không phải `compare` hoặc là dữ liệu cũ.
 - `.aidev/project.yaml` thêm khối `pr` (02 §12.1). Khoá này không phải ràng buộc: lấy nguyên khối ở commit cấu hình của session, không hợp với bản nhóm, và nằm trong snapshot (02 §3.10). `project.config` trả thêm `pr: {host, resolvedHost, method: command | gh | link, create?}` cho tab Tổng quan (F12 R23).
 - `TrustCommand.kind` thêm `pr.create` (F12 R2): vào `commandsHash` và tập đã tin cậy trong snapshot. Project không có `pr.create` thì `commandsHash` không đổi.
 - Event `pr_created` thêm `via?`, `fallbackReason?` (F13 R1); không mang tiêu đề hay nội dung PR.
