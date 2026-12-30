@@ -52,7 +52,7 @@ export type DraftBlock = z.infer<typeof DraftBlockSchema>;
 
 /** Danh sách nháp đến từ đâu: lượt chat có khối thẻ, hoặc mã băm của chữ trong file hay bảng dán. Là một phần của mã gửi (plan F17 §12.2). */
 export const DraftSourceSchema = z.discriminatedUnion('kind', [
-  z.strictObject({ kind: z.literal('chat'), sessionId: IdSchema, turn: z.number().int().positive() }),
+  z.strictObject({ kind: z.literal('chat'), sessionId: IdSchema, stepRunId: IdSchema, turn: z.number().int().positive() }),
   z.strictObject({ kind: z.literal('file'), hash: Sha256Schema }),
 ]);
 export type DraftSource = z.infer<typeof DraftSourceSchema>;
