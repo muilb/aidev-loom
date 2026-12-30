@@ -3,7 +3,9 @@
 // Chỉ type + schema + hàm thuần; vòng đời workspace ở lõi, tiền kiểm ở `service-project` (plan F10 §1).
 import { z } from 'zod';
 import { CommitShaSchema } from './api/trust.ts';
-import type { AbortSignalLike } from './common.ts';
+import { PrUrlInputSchema } from './board/card.ts';
+import { type AbortSignalLike, IdSchema } from './common.ts';
+import { utf8Bytes } from './memory.ts';
 import type { Workspace } from './process.ts';
 import { GitConfigSnapshotSchema, GitDirSchema } from './git-config-snapshot.ts';
 
@@ -99,6 +101,10 @@ export type WorkspaceInfo = z.infer<typeof WorkspaceInfoSchema>;
 
 // ───────────────────────── `sessions.workspace_pin_json` (F10 R1, §6) ─────────────────────────
 
+/** PR được sửa tiếp (R8b): link, branch của PR, commit mà session tách ra. */
+export const PrContinuesSchema = z.strictObject({ prUrl: PrUrlInputSchema, branch: AidevBranchSchema, sha: CommitShaSchema });
+export type PrContinues = z.infer<typeof PrContinuesSchema>;
+
 /**
  * Workspace chốt lúc tạo session (F10 R1, Owner chốt 2026-12-18, T-10-08): tiền kiểm của `service-project` chốt base
  * (fetch gộp R1c), namespace và `git lfs`; lõi lưu ở `sessions.workspace_pin_json` cùng transaction tạo session, rồi tạo
@@ -126,6 +132,8 @@ export const WorkspacePinSchema = z.strictObject({
    * này. `false`: base khác (base local, branch khác base mặc định).
    */
   projectBase: z.boolean(),
+  /** Session sửa tiếp một PR đang review (R8b): nơi đẩy lên và commit cuối phải còn đúng lúc đẩy. Vắng = branch riêng của session. */
+  continues: PrContinuesSchema.optional(),
 });
 export type WorkspacePin = z.infer<typeof WorkspacePinSchema>;
 
@@ -159,6 +167,20 @@ export type GitPrWith = z.infer<typeof GitPrWithSchema>;
 export const PR_KINDS = ['pr', 'compare', 'local'] as const;
 export const PrKindSchema = z.enum(PR_KINDS);
 export type PrKind = z.infer<typeof PrKindSchema>;
+/** Cách đã cho ra kết quả (F10 R6): `gh`, lệnh của project, hoặc link mở trang tạo PR. */
+export const PR_VIAS = ['gh', 'command', 'link'] as const;
+/** Đã thử `gh` hoặc lệnh của project mà không ra PR; không có `gh` thì không phải lỗi, không ghi. */
+export const PR_FALLBACK_REASONS = ['gh_failed', 'command_failed', 'command_no_url', 'command_timeout', 'untrusted_command'] as const;
+/** Đếm theo byte UTF-8. Rộng hơn trần của host (64 KB nội dung ở GitHub): output không được làm hỏng bước sau khi đã push. */
+export const PR_CONTENT_LIMITS = { title: 4096, body: 256 * 1024, stderrTail: 2048 } as const;
+const utf8Max = (max: number) => z.string().max(max).refine((s) => utf8Bytes(s) <= max, { message: 'too_many_bytes' });
+const prVia = z.enum(PR_VIAS);
+const prFallbackReason = z.enum(PR_FALLBACK_REASONS);
+
+/** Nội dung PR để người dùng dán vào trang của host (F10 R6d), đã che secret (INV-12). */
+export const PrContentSchema = z.strictObject({ title: utf8Max(PR_CONTENT_LIMITS.title), body: utf8Max(PR_CONTENT_LIMITS.body) });
+export type PrContent = z.infer<typeof PrContentSchema>;
+
 /** Output `git.pr` = `step_runs.output_json` (F10 §6). `pushedSha` = `checkedSha` (INV-06); `local` = sha của branch local. */
 export const GitPrOutputSchema = z
   .strictObject({
@@ -166,8 +188,28 @@ export const GitPrOutputSchema = z
     url: z.string().url().max(2000).optional(),
     pushedSha: CommitShaSchema,
     baseStatus: BaseStatusSchema.optional(),
+    // Từ đây là khoá thêm ở Phase 3 (T-10-23); dữ liệu cũ không có vẫn đọc được.
+    via: prVia.optional(),
+    /** `title`, `body`, `fallbackReason`, `commandStderrTail` chỉ có khi `compare`. */
+    ...PrContentSchema.partial().shape,
+    fallbackReason: prFallbackReason.optional(),
+    /** 2 KB cuối của stderr, đã che secret; chỉ khi lệnh của project đã chạy mà lỗi. */
+    commandStderrTail: utf8Max(PR_CONTENT_LIMITS.stderrTail).optional(),
+    /** SHA-256 của khối app vừa viết trong mô tả PR, để lần sau biết khối còn nguyên (R8b). */
+    bodyBlockHash: z.string().regex(/^[0-9a-f]{64}$/).optional(),
+    /** Đã đẩy tiếp vào PR cũ; `url` là link PR đó. */
+    continued: z.literal(true).optional(),
+    /** Chỉ khi `continued`: đã cập nhật khối trong mô tả PR chưa. */
+    bodyUpdated: z.boolean().optional(),
   })
-  .refine((o) => (o.kind === 'local') === (o.url === undefined), { message: 'url_iff_remote', path: ['url'] });
+  // `compare` được vắng `url`: đã push mà không suy được trang web của host (R6c).
+  .refine((o) => (o.kind === 'pr' ? o.url !== undefined : o.kind === 'compare' || o.url === undefined), { message: 'url_for_kind', path: ['url'] })
+  .refine((o) => o.via === undefined || (o.kind !== 'local' && (o.kind === 'compare') === (o.via === 'link')), { message: 'via_for_kind', path: ['via'] })
+  .refine((o) => o.kind === 'compare' || (o.title ?? o.body ?? o.fallbackReason ?? o.commandStderrTail) === undefined, { message: 'compare_only', path: ['kind'] })
+  .refine((o) => o.commandStderrTail === undefined || ['command_failed', 'command_no_url', 'command_timeout'].includes(o.fallbackReason ?? ''), {
+    message: 'stderr_without_command', path: ['commandStderrTail'],
+  })
+  .refine((o) => (o.continued ? o.kind === 'pr' && o.via === undefined : o.bodyUpdated === undefined), { message: 'continued_only', path: ['continued'] });
 export type GitPrOutput = z.infer<typeof GitPrOutputSchema>;
 
 // ───────────────────────── Payload event (F13 R1) ─────────────────────────
@@ -189,8 +231,14 @@ export const PrCreatedPayloadSchema = z.strictObject({
   url: z.string().url().max(2000).optional(),
   branch: AidevBranchSchema,
   baseBranch: BaseBranchSchema,
+  via: prVia.optional(),
+  fallbackReason: prFallbackReason.optional(),
 });
 export type PrCreatedPayload = z.infer<typeof PrCreatedPayloadSchema>;
+/** Đẩy tiếp vào PR cũ, thay cho `pr_created` (R8b). */
+export const PrUpdatedPayloadSchema = z.strictObject({ url: PrUrlInputSchema, branch: AidevBranchSchema, sha: CommitShaSchema, bodyUpdated: z.boolean() });
+/** Người dùng giao góp ý (R14): không có chữ của góp ý hay tên người viết. */
+export const PrFeedbackGivenPayloadSchema = z.strictObject({ prUrl: PrUrlInputSchema, sessionId: IdSchema, count: z.number().int().nonnegative(), newPr: z.boolean() });
 /** `base_conflict {aheadBy, files}` (R5b, F13 R1); `files` là 500 file đầu do adapter cắt ({@link BASE_CONFLICT_FILES_MAX}). */
 export const BaseConflictPayloadSchema = z.strictObject({
   aheadBy: z.number().int().positive(),
