@@ -84,6 +84,7 @@ function provider(name: string, extra: Partial<ClaudeProviderOptions> = {}) {
 
 const harness: ContractHarness = {
   label: `claude (thật, ${MODEL})`,
+  images: 'unobservable',
   input: (over = {}) => ({ cwd, prompt: 'Reply with exactly the word OK and nothing else.', model: MODEL, profile: 'read-only', limits: { maxTurns: 4, timeoutMin: 3 }, ...over }),
   basic: () => ({ provider: provider('basic'), expectText: /OK/ }),
   hanging: () => ({

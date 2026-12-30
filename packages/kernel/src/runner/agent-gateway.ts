@@ -158,6 +158,7 @@ function runInput(d: GatewayDeps, t: TurnRun, signal: AbortSignal): AgentRunInpu
   return {
     cwd,
     prompt: t.prompt,
+    ...(req.attachments?.length ? { attachments: req.attachments } : {}),
     ...(req.systemAppend ? { systemAppend: req.systemAppend } : {}),
     model: t.agent.model,
     ...(req.effort ? { effort: req.effort } : {}),
@@ -363,7 +364,7 @@ export function createAgentGateway(d: GatewayDeps): AgentGateway {
     },
     plugin: (command) => sessionPlugin(d.rt, d.snapshot, command),
     model: (role) => stepModel(d.rt, turnAgent(d, role, false)),
-    fallback: (role, reason) => switchAgent(d, role, reason),
+    fallback: (role, reason, images) => switchAgent(d, role, reason, images),
     async previous(role) {
       const agent = turnAgent(d, role, false);
       if (!agent) return null;

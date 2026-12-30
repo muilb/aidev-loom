@@ -56,13 +56,14 @@ const newState = (): RetryState => ({ lost: false, transient: 0, rateWaited: 0, 
 export type LeftFiles = () => Promise<readonly string[]>;
 
 /**
- * Yêu cầu cho agent dự phòng (F06 R5b), null = không chuyển. Chat không tự chuyển: người dùng đổi agent rồi tiếp tục (F04 R9b). Agent mới
+ * Yêu cầu cho agent dự phòng (F06 R5b), null = không chuyển; `no_image` = chỉ còn model không nhận ảnh của lượt (F18 R11). Chat không tự chuyển: người dùng đổi agent rồi tiếp tục (F04 R9b). Agent mới
  * mở phiên mới nên cần đủ đề bài (`freshPrompt`), kèm danh sách file agent trước đã đổi. Khối đó đứng SAU đề bài: slash command phải
  * đứng đầu message.
  */
-async function fallbackRequest(ctx: Ctx, req: AgentTurnRequest, res: Failed, left: LeftFiles | undefined): Promise<AgentTurnRequest | null> {
+async function fallbackRequest(ctx: Ctx, req: AgentTurnRequest, res: Failed, left: LeftFiles | undefined): Promise<AgentTurnRequest | 'no_image' | null> {
   if (req.continueSession || (res.code !== 'quota' && res.code !== 'model_unavailable')) return null;
-  if (!(await ctx.agents.fallback?.(req.role, res.code))) return null;
+  const to = await ctx.agents.fallback?.(req.role, res.code, !!req.attachments?.length);
+  if (!to || to === 'no_image') return to ?? null;
   const files = (await left?.()) ?? [];
   const { resumeSessionId: _old, freshPrompt, userText: _shown, handoff: _noted, ...rest } = req;
   const prompt = freshPrompt ?? req.prompt;
@@ -80,6 +81,7 @@ export async function runTurnWithRetry(ctx: Ctx, req: AgentTurnRequest, left?: L
     if ('final' in next) {
       const other = await fallbackRequest(ctx, attemptReq, next.final, left);
       if (!other || ctx.signal.aborted) return next.final;
+      if (other === 'no_image') return { ...next.final, message: `${next.final.message} — các model dự phòng còn lại không nhận ảnh` };
       attemptReq = other;
       st = newState();
       continue;

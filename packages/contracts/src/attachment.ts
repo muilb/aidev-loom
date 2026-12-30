@@ -83,6 +83,20 @@ export interface AgentImage {
   mediaType: ImageMediaType;
 }
 
+/**
+ * Adapter đọc các ảnh của lượt, giữ thứ tự (F18 R15). Một ảnh lỗi thì ném, không gửi thiếu ảnh. Câu lỗi vào transcript nên chỉ nói ảnh
+ * thứ mấy, không kèm đường dẫn.
+ */
+export function readImages<T>(images: readonly AgentImage[], read: (image: AgentImage) => Promise<T>): Promise<T[]> {
+  return Promise.all(images.map(async (image, i) => {
+    try {
+      return await read(image);
+    } catch {
+      throw new Error(`không đọc được ảnh thứ ${i + 1}`);
+    }
+  }));
+}
+
 /** Vượt trần số lượng hay tổng chữ (R7). Lỗi API mang `limit` và `actual` ở `details`. */
 export const ATTACHMENT_LIMIT_REASONS = ['too_many_images', 'too_many_texts', 'too_many_session_images', 'too_much_text'] as const;
 export type AttachmentLimitReason = (typeof ATTACHMENT_LIMIT_REASONS)[number];

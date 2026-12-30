@@ -38,6 +38,11 @@ const harness: ContractHarness = {
     expectUsage: { input: 120, output: 30, cacheRead: 100, cacheWrite: 0 },
     expectText: /^OK$/,
   }),
+  images: () => {
+    const p = fake(scriptFromTranscript(TRANSCRIPT));
+    // Lượt không đọc được ảnh chỉ báo lỗi, không chạy kịch bản: coi như chưa mở.
+    return { provider: p, sent: () => (p.images.at(-1)?.length === p.calls.at(-1)?.attachments?.length ? (p.images.at(-1) ?? null) : null) };
+  },
   hanging: () => ({ provider: fake([{ kind: 'event', event: { type: 'text', text: '…' } }, { kind: 'hang' }]) }),
   errors: () => [
     { label: 'auth', provider: fake([{ kind: 'fail', message: 'Not logged in · Please run /login' }]), code: 'auth' },

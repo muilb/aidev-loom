@@ -1,6 +1,7 @@
 // provider-claude qua provider-testkit ở chế độ REPLAY (offline): fixture ghi từ lượt thật (test/fixtures/*.jsonl,
 // AIDEV_RECORD=1) + vài message tổng hợp cho các nhánh lỗi khó gây ra bằng tài khoản thật.
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import type { ModelInfo as SdkModelInfo, SDKMessage } from '@anthropic-ai/claude-agent-sdk';
@@ -8,7 +9,7 @@ import { AGENT_ENV_FORCED, turnUsage, type AgentRunInput, type ProviderToolProfi
 import { providerContract, runTurn, totalUsage, type ContractHarness, type ProfileEffect } from '@aidev/provider-testkit';
 import { CLAUDE_DIR_ENV, claudeAuthStatus, claudeLoginDir, createClaudeProvider, type ClaudeProviderOptions } from '../src/index.ts';
 import { preToolUseHook, type ClaudeOptionsContext } from '../src/options.ts';
-import { CONTEXT_USAGE_TIMEOUT_MS } from '../src/provider.ts';
+import { CONTEXT_USAGE_TIMEOUT_MS, userContent } from '../src/provider.ts';
 import { FIXTURE_DIR, loadFixture, replayQuery, type ReplayOptions } from './replay-query.ts';
 
 const CWD = path.resolve('replay-cwd');
@@ -57,6 +58,18 @@ const harness: ContractHarness = {
     expectUsage: { input: 7937, output: 180, cacheRead: 6182, cacheWrite: 563 },
     expectText: /xin chao S9/,
   }),
+  images: () => {
+    const { spy, provider } = claude(loadFixture('basic', CWD));
+    return {
+      provider,
+      sent() {
+        const p = spy.lastPrompt();
+        if (!Array.isArray(p)) return null;
+        const blocks = p.flatMap((m) => (typeof m.message.content === 'string' ? [] : m.message.content));
+        return blocks.flatMap((b) => (b.type === 'image' && b.source.type === 'base64' ? [{ mediaType: b.source.media_type, bytes: Buffer.from(b.source.data, 'base64') }] : []));
+      },
+    };
+  },
   hanging: () => {
     const { spy, provider } = claude(loadFixture('abort', CWD), { hang: true });
     return { provider, released: spy.released };
@@ -162,6 +175,19 @@ describe('provider-claude — riêng', () => {
     expect(failing.events.at(-1)).not.toHaveProperty('contextTokens');
     const r = await runTurn(claude(loadFixture('abort', CWD), { hang: true, contextUsage: 1 }).provider, harness.input(), { abortAfterMs: 50 });
     expect(r.events.at(-1)).toMatchObject({ type: 'error', code: 'aborted' });
+  });
+
+  it('F18 R15: chữ đứng trước ảnh (lệnh `/` phải mở đầu message); không có ảnh thì message như cũ', async () => {
+    expect(await userContent('/thu:ma')).toEqual([{ type: 'text', text: '/thu:ma' }]);
+    const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'aidev-anh-')), 'a.png');
+    try {
+      fs.writeFileSync(file, 'abc');
+      expect(await userContent('/thu:ma', [{ kind: 'image', path: file, mediaType: 'image/png' }])).toEqual([
+        { type: 'text', text: '/thu:ma' }, { type: 'image', source: { type: 'base64', media_type: 'image/png', data: 'YWJj' } },
+      ]);
+    } finally {
+      fs.rmSync(path.dirname(file), { recursive: true, force: true });
+    }
   });
 
   it('prompt gửi dạng luồng một message, giữ mở tới khi đọc xong context rồi đóng (lượt xong, lỗi, bị huỷ)', async () => {
