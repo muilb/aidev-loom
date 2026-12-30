@@ -43,7 +43,7 @@ function setup({ card = null as string | null } = {}) {
   const remote: { next: PrRead } = { next: { reading: reading(), foreign: null, newPrReason: null, rate: null } };
   const forks: PrFixInput[] = [];
   registerPrFeedbackHandlers(env.router, {
-    read: () => Promise.resolve(remote.next), target: createPrTarget({ db, cardInReview: () => card }),
+    read: () => Promise.resolve(remote.next), target: createPrTarget({ db, cardInReview: () => Promise.resolve(card) }),
     fork: (input, onCreated) => {
       forks.push(input);
       const sid = id(`F${forks.length}`);

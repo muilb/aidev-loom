@@ -22,7 +22,7 @@ interface Flow extends ExpectedWorkflow {
 }
 
 /** Gọi qua router như màn hình, nên bản người dùng nhận là bản hộp Session mới cũng hiện. Lỗi giữ nguyên mã. */
-function caller(dispatch: RouterHost['dispatch'] | undefined) {
+export function caller(dispatch: RouterHost['dispatch'] | undefined) {
   let seq = 0;
   return async function call<N extends ApiName>(kind: 'query' | 'command', name: N, input: unknown): Promise<ApiOutput<N>> {
     const res = await dispatch?.({ apiVersion: API_VERSION, id: `engine-host:board:${seq++}`, kind, name, input });
@@ -103,6 +103,19 @@ export function sessionPort(dispatch: RouterHost['dispatch'] | undefined, tokenC
       return (await made).session.id;
     },
     cancel: async (sessionId) => void (await call('command', 'session.cancel', { sessionId })),
+  };
+}
+
+/** Thẻ đang "Chờ review" với link PR này (F10 R14); null = không có, hoặc project chưa ghép bảng việc. */
+export function cardInReview(dispatch: RouterHost['dispatch'] | undefined): (pr: { projectId: string; prUrl: string }) => Promise<string | null> {
+  const call = caller(dispatch);
+  return async ({ projectId, prUrl }) => {
+    const { board } = await call('query', 'board.get', { projectId }).catch((err: unknown) => {
+      // Máy không nối trạm, hoặc trạm chưa trả lời: màn góp ý vẫn phải mở được.
+      if (err instanceof ApiFailure && err.error.code !== 'internal') return { board: null };
+      throw err;
+    });
+    return board?.cards.find(({ card }) => card.state === 'review' && card.prUrl === prUrl)?.card.id ?? null;
   };
 }
 

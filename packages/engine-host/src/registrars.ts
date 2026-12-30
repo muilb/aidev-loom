@@ -18,7 +18,7 @@ import { registerSettingsHandlers } from '@aidev/service-settings';
 import { memoryTotals, registerChatListHandlers, registerTreeViewHandlers, registerApprovalViewHandlers } from '@aidev/service-views';
 import { type LayeredCatalog, registerWorkflowCatalogHandlers, type WorkflowSourcePort } from '@aidev/service-workflow-catalog';
 import { anchorFileReader } from './audit.ts';
-import { boardRegistrar } from './board.ts';
+import { boardRegistrar, cardInReview } from './board.ts';
 import type { StationKeyPort } from './station-key.ts';
 import { gitConfigReader } from './config.ts';
 import { projectAgentConfig, rolesPorts } from './roles.ts';
@@ -139,7 +139,7 @@ export function handlerRegistrars(deps: RegistrarDeps): readonly HandlerRegistra
   const diag: HandlerRegistrar = (r) => registerDiagnosticsHandlers(r, diagnostics ?? {});
   // Góp ý trên PR (F10 R12, T-10-37): cần workspace git dùng chung; chỉ đọc nền khi có chỗ đăng ký việc dừng.
   const prFeedback: HandlerRegistrar[] = git?.workspace
-    ? [prFeedbackRegistrar({ workspace: git.workspace, every: deps.onClose && repeat, onError, onClose: deps.onClose })]
+    ? [prFeedbackRegistrar({ workspace: git.workspace, cardInReview: cardInReview(dispatch), every: deps.onClose && repeat, onError, onClose: deps.onClose })]
     : [];
   // F15: cổng đọc `.aidev/memory/` và danh sách file ở commit cấu hình (T-15-03, T-15-13), DB cho `episodes` / `personal` (T-15-04);
   // `memory.eval.run` (T-15-15).

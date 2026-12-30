@@ -12,7 +12,7 @@ export const neverReadable = (error: PrReadError | null): (typeof NEVER_READ)[nu
 export interface PrTargetDeps {
   db: Db;
   /** Thẻ đang "Chờ review" với PR này; null = không có, hoặc máy không nối bảng việc. */
-  cardInReview(pr: PrRef): string | null;
+  cardInReview(pr: PrRef): Promise<string | null>;
 }
 
 /** Điều kiện đầu tiên không đạt, xét theo thứ tự ở R8b. */
@@ -27,7 +27,7 @@ function missing(db: Db, { sessionId, watch }: PrRef & { watch: PrWatch | null }
 }
 
 export function createPrTarget({ db, cardInReview }: PrTargetDeps): PrTargetPort {
-  return ({ runningSessionId, ...pr }) => {
+  return async ({ runningSessionId, ...pr }) => {
     const newPrReason = missing(db, pr);
     if (runningSessionId !== null) {
       const block = { reason: 'fix_running', sessionId: runningSessionId } as const;
@@ -38,7 +38,7 @@ export function createPrTarget({ db, cardInReview }: PrTargetDeps): PrTargetPort
       const block = { reason: 'pr_unreadable' } as const;
       return { newPrReason, blockContinue: block, blockNewPr: block };
     }
-    const cardId = cardInReview(pr);
+    const cardId = await cardInReview(pr);
     return { newPrReason, blockContinue: null, blockNewPr: cardId === null ? null : { reason: 'card_in_review', cardId } };
   };
 }

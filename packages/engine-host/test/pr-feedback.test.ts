@@ -50,11 +50,11 @@ async function boot(origin: string, reply: () => Partial<ProcessResult>) {
   return { db, errors, refresh: () => call('command', 'pr.feedback.refresh', { sessionId: S1 }), graphql: () => calls.filter((a) => a[1] === 'graphql') };
 }
 
-it('R11, R12: "Đọc lại" → một truy vấn tới đúng PR, góp ý vào DB đã che secret; chưa giao được', async () => {
+it('R11, R12: "Đọc lại" → một truy vấn tới đúng PR, góp ý vào DB đã che secret, nơi sửa tính theo branch của PR', async () => {
   const s = await boot('https://github.com/acme/web.git', () => ({ stdout: answer() }));
   const got = await s.refresh();
   expect(s.errors).toEqual([]);
-  expect(got).toMatchObject({ ok: true, output: { prUrl: URL_7, request: 'sửa a', error: null, reading: { branch: 'aidev/an/x' }, foreign: null, target: { blockContinue: { reason: 'pr_unreadable' }, blockNewPr: { reason: 'pr_unreadable' } } } });
+  expect(got).toMatchObject({ ok: true, output: { prUrl: URL_7, request: 'sửa a', error: null, reading: { branch: 'aidev/an/x' }, foreign: null, target: { newPrReason: 'pr_not_own_branch', blockContinue: null, blockNewPr: null } } });
   expect(JSON.stringify(got)).toContain('Đổi tên hàm');
   expect(JSON.stringify([got, s.db.prepare('SELECT * FROM pr_watch').all()])).not.toContain(SECRET);
   expect(s.graphql()).toEqual([['api', 'graphql', '--hostname=github.com', '--input=-']]);
