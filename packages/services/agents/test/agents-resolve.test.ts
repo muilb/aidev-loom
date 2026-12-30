@@ -82,6 +82,19 @@ describe('service-agents — resolveAgent (02 §7.2, 01 §3.3)', () => {
     expect(div.resolution.selected).toEqual({ provider: 'codex', model: 'gpt-x' });
   });
 
+  it('F07 R5, 02 §7.2 (T-07-05): reviewer sau khác family với reviewer trước ở mọi mức; diversity ghi trong bước thay mức của vai trò', async () => {
+    const { r } = registry();
+    const s = { ...defaultSettings(['vi-VN']), security: { readScope: 'unrestricted' as const, guards: [] } };
+    const opus = { provider: 'claude', model: 'claude-opus-x', family: 'claude-opus' };
+    const chain = [{ provider: 'claude', model: 'opus' }, { provider: 'claude', model: 'sonnet' }, { provider: 'codex', model: 'default' }];
+    const pick = async (o: object) => (await resolveAgent('reviewer', { registry: r, settings: s, chain, ...o })).agent?.model;
+    expect(await pick({ implementers: [opus] })).toBe('claude-sonnet-x');
+    expect(await pick({ implementers: [opus], peers: [{ provider: 'claude', model: 'claude-sonnet-x', family: 'claude-sonnet' }] })).toBe('gpt-x');
+    expect(await pick({ implementers: [opus], diversity: 'provider' })).toBe('gpt-x');
+    expect(await pick({ implementers: [opus], diversity: 'none' })).toBe('claude-opus-x');
+    expect(await pick({ diversity: 'none', peers: [opus] })).toBe('claude-sonnet-x');
+  });
+
   it('chuỗi từ Settings thay hẳn chuỗi built-in; chuỗi mặc định theo bảng 01 §3.3', async () => {
     const { r } = registry();
     const s = { ...defaultSettings(['vi-VN']), agents: { roles: { assistant: { chain: [{ provider: 'claude', model: 'opus' }] } } } };
