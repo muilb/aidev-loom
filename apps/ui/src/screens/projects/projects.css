@@ -267,7 +267,7 @@ fieldset.sh-card > legend {
   padding: 0;
 }
 
-.pj-commands li {
+.pj-commands > li {
   margin: 0 0 var(--space-3);
   overflow-wrap: anywhere;
 }

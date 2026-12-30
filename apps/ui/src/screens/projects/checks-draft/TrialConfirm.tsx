@@ -1,18 +1,20 @@
 // Hộp hỏi trước mỗi lần Chạy thử (F08 R15, ADR-020, INV-21; T-08-32): đủ từng lệnh, nguyên văn, và lệnh nào chạy file / script của repo.
-import type { ApiOutput } from '@aidev/contracts';
+import type { ApiOutput, ChecksFileView } from '@aidev/contracts';
 import { useTranslation } from 'react-i18next';
 import { DialogFrame } from '../../../components/DialogFrame.tsx';
 import { Body } from '../../../components/HiddenText.tsx';
+import { CacheSettings, CheckOptions } from './CheckSettings.tsx';
 import { visibleCommand, visibleName } from '../../sessions/common/visibleText.ts';
 
 export interface TrialConfirmProps {
   commands: ApiOutput<'project.checkDraft'>['commands'];
+  file: ChecksFileView;
   configSha: string;
   onConfirm(): void;
   onReturnFocus(): void;
 }
 
-export function TrialConfirm({ commands, configSha, onConfirm, onReturnFocus }: TrialConfirmProps) {
+export function TrialConfirm({ commands, file, configSha, onConfirm, onReturnFocus }: TrialConfirmProps) {
   const { t } = useTranslation('f12');
   const k = (key: string, v: Record<string, string> = {}) => t(`projects.checks.trial.${key}`, v);
   return (
@@ -29,9 +31,13 @@ export function TrialConfirm({ commands, configSha, onConfirm, onReturnFocus }: 
                 <Body text={repoScript.text} />
               </>
             )}
+            {file.checks.filter((c) => c.name === check).map((def) => (
+              <CheckOptions key={field} def={def} setup={field === 'setup'} label={k('options', { command: visibleCommand(command) })} />
+            ))}
           </li>
         ))}
       </ul>
+      <CacheSettings file={file} />
       <p>{k('repoCode', { sha: configSha.slice(0, 7) })}</p>
     </DialogFrame>
   );

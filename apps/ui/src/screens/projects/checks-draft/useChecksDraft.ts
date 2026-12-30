@@ -48,5 +48,5 @@ export function useDraftCheck(projectId: string, { proposal, yaml }: ChecksDraft
     const kept = original?.find((o) => same(o, c))?.command === c.command;
     return { ...c, edited: original !== undefined && !kept, source: kept ? proposal.sources.find((s) => same(s, c)) : undefined };
   });
-  return { commands, draftHash: data?.draftHash, errors: data?.errors ?? [], tooLarge, busy: now.isFetching || settled !== yaml, retry: () => void now.refetch(), errorCode: now.isError ? toApiError(now.error).code : null };
+  return { commands, file: data?.file, draftHash: data?.draftHash, errors: data?.errors ?? [], tooLarge, busy: now.isFetching || settled !== yaml, retry: () => void now.refetch(), errorCode: now.isError ? toApiError(now.error).code : null };
 }

@@ -39,10 +39,10 @@ it('AC-08-15 (INV-21, giao diện): hộp liệt kê đủ lệnh kèm nhãn; Hu
   const yaml = FAKE_PROPOSAL.yaml.replace('pnpm run lint', '.\\gradlew.bat test\u200b');
   await write(yaml);
   const box = await ask();
-  const items = within(within(box).getByRole('list', { name: 'Lệnh sẽ chạy' })).getAllByRole('listitem').map((i) => i.textContent);
+  const items = within(within(box).getByRole('list', { name: 'Lệnh sẽ chạy' })).getAllByRole('listitem').filter((i) => i.parentElement?.closest('li') === null).map((i) => i.textContent);
   expect(items).toHaveLength(4);
-  expect(items[1]).toBe('unit · Chạy:pnpm testChạy script của repo: test (package.json)vitest run');
-  expect(items[3]).toBe('lint · Chạy:.\\gradlew.bat test⟨U+200B⟩Chạy file của repo: gradlew.bat');
+  expect(items[1]).toBe('unit · Chạy:pnpm testChạy script của repo: test (package.json)vitest runTối đa 900 giây');
+  expect(items[3]).toBe('lint · Chạy:.\\gradlew.bat test⟨U+200B⟩Chạy file của repo: gradlew.batTối đa 900 giây');
   expect(box.textContent).toContain('Các lệnh này sẽ chạy trên máy bạn');
   within(box).getByText('Kiểm tra nào cũng chạy code của repo ở commit bbbbbbb.');
   await user.click(within(box).getByRole('button', { name: 'Huỷ' }));
@@ -124,4 +124,22 @@ it('F08 R14: không kiểm được bản nháp → có nút Thử lại', async
   broken = false;
   await user.click(await button('Thử lại'));
   await enabled('Chạy thử');
+});
+
+it('F08 R15: hộp hiện đủ thiết lập cạnh từng lệnh, biến môi trường của cache và thư mục giữ lại', async () => {
+  const { ask } = await draft();
+  await write(FAKE_PROPOSAL.yaml.replace('timeout: 900', 'timeout: 120\n    exclusive: db\n    continue_on_fail: true\n    retry_on_flaky: 2') + 'shared_cache: {npm_config_cache: npm, PIP_CACHE_DIR: pip}\n');
+  const box = await ask();
+  const settings = (name: string) => within(within(box).getByRole('list', { name })).getAllByRole('listitem').map((i) => i.textContent);
+  expect(settings('Tuỳ chọn của pnpm test')).toEqual(['Tối đa 120 giây', 'Không đạt vẫn chạy check sau', 'Chạy lại tối đa 2 lần nếu chập chờn', 'Không chạy cùng lúc với check khác trong nhóm db']);
+  expect(settings('Tuỳ chọn của pnpm run lint')).toEqual(['Tối đa 900 giây']);
+  expect(within(box).getAllByRole('list', { name: 'Tuỳ chọn của pnpm install --frozen-lockfile' }).map((l) => l.textContent)).toEqual(['Tối đa 120 giây', 'Tối đa 900 giây']);
+  expect(settings('Cache dùng chung (shared_cache)')).toEqual(['npm_config_cache → <thư mục aidev>/cache/<project>/npm', 'PIP_CACHE_DIR → <thư mục aidev>/cache/<project>/pip']);
+  expect(settings('Thư mục giữ lại trong worktree (cache_dirs)')).toEqual(['node_modules']);
+});
+
+it.each([['không có thiết lập', undefined], ['thiếu một check', { checks: [], sharedCache: {}, cacheDirs: [] }]])('F08 R15: engine trả %s → không cho chạy thử, nói lý do', async (_, file) => {
+  await draft(undefined, { 'project.checkDraft': ({ yaml }: { yaml: string }) => ({ ...fakeCheckDraft(yaml), file }) });
+  await screen.findByText('Bản aidev này chưa cho xem đủ thiết lập của lệnh nên chưa chạy thử được.');
+  expect((await button('Chạy thử')).disabled).toBe(true);
 });

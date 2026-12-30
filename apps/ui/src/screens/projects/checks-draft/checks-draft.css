@@ -31,3 +31,8 @@
 .pj-trial {
   margin-top: var(--space-3);
 }
+
+/* Danh sách lệnh dài thì chỉ danh sách cuộn, câu cảnh báo phía trên không bị cắt. */
+.sh-dialog-about:has(+ form .pj-commands) {
+  flex-shrink: 0;
+}

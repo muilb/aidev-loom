@@ -14,6 +14,8 @@ export function DraftEditor({ projectId, value, configSha: current, onChange, on
   const { notes, configSha } = value.proposal;
   const check = useDraftCheck(projectId, value, current ?? configSha);
   const { commands, draftHash } = check;
+  // Thiếu thiết lập của dù chỉ một lệnh thì hộp xác nhận chưa hiện đủ thứ sẽ chạy (R15): không cho chạy.
+  const file = commands?.every((c) => check.file?.checks.some((d) => d.name === c.check)) ? check.file : undefined;
   const ready = current !== null && !check.busy && check.errorCode === null && draftHash !== undefined && commands !== undefined && commands.length > 0;
   const goTo = (line: number) => {
     const el = text.current;
@@ -42,7 +44,8 @@ export function DraftEditor({ projectId, value, configSha: current, onChange, on
         </div>
         <DraftResult check={check} stateId={`${id}-state`} onLine={goTo} />
       </div>
-      <TrialRun projectId={projectId} yaml={value.yaml} draft={ready ? { yaml: value.yaml, confirmedHash: draftHash, configSha: current, commands } : null} />
+      {ready && !file && <p className="pj-warn">{t('projects.checks.trial.noSettings')}</p>}
+      <TrialRun projectId={projectId} yaml={value.yaml} draft={ready && file ? { yaml: value.yaml, confirmedHash: draftHash, configSha: current, commands, file } : null} />
       <SaveDraft projectId={projectId} yaml={ready ? value.yaml : null} onSaved={onSaved} />
     </>
   );

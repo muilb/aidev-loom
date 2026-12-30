@@ -27,7 +27,7 @@ export function TrialRun({ projectId, yaml, draft }: { projectId: string; yaml: 
         <button ref={button} type="button" className="sh-btn" disabled={draft === null || trial.running} onClick={ask}>
           {k('run')}
         </button>
-        {asking && <TrialConfirm commands={asking.commands} configSha={asking.configSha} onConfirm={() => confirm(asking)} onReturnFocus={() => (started.current ? status : button).current?.focus()} />}
+        {asking && <TrialConfirm commands={asking.commands} file={asking.file} configSha={asking.configSha} onConfirm={() => confirm(asking)} onReturnFocus={() => (started.current ? status : button).current?.focus()} />}
       </AlertDialog.Root>
       <div ref={status} tabIndex={-1}>
         {trial.running && <p><span role="status">{k('running')}</span> <StopRun projectId={projectId} /></p>}
