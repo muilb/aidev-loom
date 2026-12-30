@@ -10,9 +10,12 @@ import { STATE_SYMBOL, displayState } from '../common/status.ts';
 import { DraftActionsContext, type DraftActions, type OpenedDrafts } from '../../board/drafts/draft-actions.ts';
 import { DraftsView } from '../../board/drafts/DraftsView.tsx';
 import { useDraftMessage, type DraftComposer } from '../../board/drafts/useDraftMessage.ts';
+import { DraftBlockRow } from '../../board/drafts/DraftBlockRow.tsx';
 import { SessionHeader } from '../header/SessionHeader.tsx';
 import { useSessionDetail } from '../header/useSessionDetail.ts';
+import { CardsRowContext } from '../transcript/cards-row.ts';
 import { ConversationTab } from '../transcript/ConversationTab.tsx';
+import type { CardsRow } from '../transcript/model.ts';
 import { AgentPicker } from './AgentPicker.tsx';
 import { needsBudgetAnswer } from './budget.ts';
 import { BudgetPrompt } from './BudgetPrompt.tsx';
@@ -76,6 +79,8 @@ export function ChatView({ session }: { session: SessionDetail }) {
   return session.projectId === null ? <ChatBody session={session} /> : <ProjectChat session={session} projectId={session.projectId} />;
 }
 
+const draftBlock = ({ stepRunId, turn, read, latest }: CardsRow) => <DraftBlockRow stepRunId={stepRunId} turn={turn} read={read} latest={latest} />;
+
 function ChatBody({ session, draft }: { session: SessionDetail; draft?: DraftComposer }) {
   const agentSwitch = useAgentSwitch(session.id);
   const { outgoing, send } = useOutgoing(session.id, agentSwitch.settled);
@@ -92,7 +97,9 @@ function ChatBody({ session, draft }: { session: SessionDetail; draft?: DraftCom
         <TurnStatus session={session} sending={outgoing?.sending === true} />
         <div className="ch-transcript">
           <DraftActionsContext value={actions}>
-            <ConversationTab sessionId={session.id} session={session} outgoing={outgoing} />
+            <CardsRowContext value={actions && draftBlock}>
+              <ConversationTab sessionId={session.id} session={session} outgoing={outgoing} />
+            </CardsRowContext>
           </DraftActionsContext>
         </div>
         {needsBudgetAnswer(session) && <BudgetPrompt session={session} />}

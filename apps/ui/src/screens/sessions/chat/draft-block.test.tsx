@@ -5,8 +5,10 @@ import { cleanup, fireEvent, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { createFakeEngine } from '../../../dev/fake-engine.ts';
 import { DraftActionsContext, type OpenedDrafts } from '../../board/drafts/draft-actions.ts';
+import { DraftBlockRow } from '../../board/drafts/DraftBlockRow.tsx';
 import { fakeSession } from '../fake/sessions.ts';
 import { fakeId, registerFakeTranscript } from '../fake/transcript.ts';
+import { CardsRowContext } from '../transcript/cards-row.ts';
 import { ConversationTab } from '../transcript/ConversationTab.tsx';
 import { withDraftRows } from '../transcript/draft-rows.ts';
 import { buildRows } from '../transcript/model.ts';
@@ -102,7 +104,9 @@ describe('dòng khối thẻ (T-17-87)', () => {
     const open = vi.fn<(d: OpenedDrafts) => void>();
     renderWithEngine(
       <DraftActionsContext value={{ sessionId: session.id, canSend: true, ask: () => Promise.resolve(), open }}>
-        <ConversationTab sessionId={session.id} />
+        <CardsRowContext value={(row) => <DraftBlockRow stepRunId={row.stepRunId} turn={row.turn} read={row.read} latest={row.latest} />}>
+          <ConversationTab sessionId={session.id} />
+        </CardsRowContext>
       </DraftActionsContext>,
       { engine },
     );
