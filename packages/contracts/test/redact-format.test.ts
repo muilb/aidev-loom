@@ -109,12 +109,21 @@ describe('redactSecrets — sinh ngẫu nhiên: bỏ ký tự định dạng r�
     expect(second.map(redactSecrets)).toEqual(first.map(redactSecrets));
   });
 
-  it('INV-12: với mọi chữ sinh ra, bỏ ký tự định dạng khỏi bản che ra đúng bản che của chữ đã bỏ; che lần hai không đổi', () => {
+  it('INV-12: với mọi chữ sinh ra, che rồi bỏ ký tự định dạng thì che lại không lộ thêm khoá nào; che lần hai không đổi', () => {
     for (const text of cases(20261230)) {
       const out = redactSecrets(text);
-      expect(strip(out), JSON.stringify(text)).toBe(redactSecrets(strip(text)));
+      // Bỏ ký tự định dạng khỏi bản che (như bộ nhớ dự án làm) không nối ra khoá mới mà bộ che bắt được.
+      expect(redactSecrets(strip(out)), JSON.stringify(text)).toBe(strip(out));
       expect(redactSecrets(out), JSON.stringify(text)).toBe(out);
+      // Không có ký tự định dạng thì bản che đúng như đường cũ.
+      if (strip(text) === text) expect(out).toBe(redactSecrets(strip(text)));
     }
+  });
+
+  it('INV-12: bỏ rồi che và che rồi bỏ: ký tự định dạng vừa là ranh giới của khoá, vừa không tách được khoá', () => {
+    const sk = ['sk', 'abcdefghijklmnop'].join('-');
+    expect(redactSecrets(`x\u200B${sk}`)).toBe(`x\u200B${REDACTED}`);
+    expect(redactSecrets(`x ${split(GHP, '\u200B')}`)).toBe(`x ${REDACTED}`);
   });
 
   it('INV-12: chữ hiện dần có ký tự định dạng → phần đã hiện luôn là phần đầu của bản che cuối', () => {

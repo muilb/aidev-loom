@@ -70,7 +70,8 @@ function patternPass(re: RegExp, f: Replacer): Pass {
     re.lastIndex = 0;
     for (let m = re.exec(s); m; m = re.exec(s)) {
       const rep = f(m[0], ...(m.slice(1) as string[]));
-      if (rep !== m[0]) spans.push([m.index, m.index + m[0].length, rep]);
+      // Chỉ khác nhau ở ký tự định dạng (`[REDACTED]` của lần che trước kèm ký tự định dạng) là đã che rồi: giữ, để che lần hai không đổi.
+      if (rep !== m[0] && withoutFormat(rep) !== withoutFormat(m[0])) spans.push([m.index, m.index + m[0].length, rep]);
       if (m[0] === '') re.lastIndex++;
     }
     return spans;
@@ -135,6 +136,9 @@ function applySpans(s: string, spans: readonly Span[]): string {
 // Dấu nối (bộ chọn biến thể, U+1160) đứng riêng một nhánh để không bị đọc là ghép với ký tự trước nó trong cùng nhóm.
 const FORMAT = /[\p{Cf}\u115F\u2800\u3164\uFFA0]|[\u034F\u180B-\u180F\uFE00-\uFE0F\u{E0100}-\u{E01EF}]|\u1160/u;
 
+const FORMAT_ALL = new RegExp(FORMAT.source, 'gu');
+const withoutFormat = (t: string): string => t.replace(FORMAT_ALL, '');
+
 /** Bảng tra `FORMAT` cho các đơn vị trong BMP, dựng ở lần đầu cần; ngoài BMP thì nhớ theo điểm mã (có trần). */
 let bmpFormat: Uint8Array | undefined;
 const astralFormat = new Map<number, boolean>();
@@ -160,8 +164,10 @@ function formatAt(text: string, i: number): number {
 
 /** Thay mọi thứ trông như khoá / token bằng `[REDACTED]`. Hàm thuần, idempotent. */
 export function redactSecrets(text: string): string {
-  if (!FORMAT.test(text)) return PASSES.reduce((out, pass) => applySpans(out, pass(out)), text);
-  return redactAround(text);
+  const plain = PASSES.reduce((out, pass) => applySpans(out, pass(out)), text);
+  // Có ký tự định dạng: che thêm trên bản đã bỏ chúng. Lượt trên bản gốc vẫn chạy trước, vì ở đó ký tự định dạng là ranh giới
+  // (`x\u200Bsk-…`), còn bỏ đi thì khoá dính vào chữ đứng trước.
+  return FORMAT.test(plain) ? redactAround(plain) : plain;
 }
 
 /**
