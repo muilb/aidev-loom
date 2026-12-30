@@ -34,6 +34,15 @@ describe('File prompt', () => {
     expect(promptRefs('x: { prompt_file: "a b.md", role: y }\ny: {role: z, prompt_file: c.md}\nprompt_file: d.md')).toEqual(['a b.md', 'c.md', 'd.md']);
   });
 
+  it('T-07-02: criteria_file của bước review là file đi cùng như prompt_file; trường tên gần giống thì không', () => {
+    const yaml = 'a: { prompt_file: prompts/p.md }\nb: { reviewers: [], criteria_file: "prompts/c.md" }\nmy_criteria_file: x.md\n';
+    expect(promptRefs(yaml)).toEqual(['prompts/p.md', 'prompts/c.md']);
+    const prompts = [{ path: 'prompts/p.md', text: 'P' }, { path: 'prompts/c.md', text: 'C' }];
+    const out = movePrompts({ yaml, prompts }, 'prompts/moi');
+    expect(out.prompts.map((p) => p.path)).toEqual(['prompts/moi/p.md', 'prompts/moi/c.md']);
+    expect(out.yaml).toBe(yaml.replace('prompts/p.md', 'prompts/moi/p.md').replace('prompts/c.md', 'prompts/moi/c.md'));
+  });
+
   it('F05 R2: dời prompt sang thư mục riêng, YAML và danh sách prompt đi cùng nhau, giữ kiểu ngoặc và thư mục con', () => {
     const prompts = [{ path: 'prompts/plan.md', text: 'P' }, { path: 'prompts/sub/code.md', text: 'C' }];
     const out = movePrompts({ yaml: YAML, prompts }, 'prompts/moi');

@@ -65,8 +65,8 @@ export function withField(yaml: string, key: TopField, value: string): string | 
   return yaml.slice(0, at.from) + gap + scalar(value) + yaml.slice(at.to);
 }
 
-/** `prompt_file: <đường dẫn>`, viết thành khối hay trong `{ }`. */
-const PROMPT_FILE = /((?:^|[\s{,])["']?prompt_file["']?[ \t]*:[ \t]*)("(?:[^"\\\r\n]|\\.)*"|'(?:[^'\r\n]|'')*'|[^\s"'#][^\r\n,}\]]*?(?=[ \t]*(?:[,}\]]|[ \t]#|\r?$)))/gm;
+/** `prompt_file: <đường dẫn>` (bước agent) hay `criteria_file` (bước review), viết thành khối hay trong `{ }`. */
+const PROMPT_FILE = /((?:^|[\s{,])["']?(?:prompt|criteria)_file["']?[ \t]*:[ \t]*)("(?:[^"\\\r\n]|\\.)*"|'(?:[^'\r\n]|'')*'|[^\s"'#][^\r\n,}\]]*?(?=[ \t]*(?:[,}\]]|[ \t]#|\r?$)))/gm;
 /** Windows không phân biệt hoa thường, `\\` với `/` là một. */
 export const fileKey = (path: string): string => path.replaceAll('\\', '/').toLowerCase();
 
@@ -90,7 +90,7 @@ function sharedDir(paths: readonly string[]): string {
   return first.slice(0, n).map((part) => `${part}/`).join('');
 }
 
-/** Dời mọi prompt sang `dir`, sửa các dòng `prompt_file` theo. Prompt mà không thấy dòng trỏ tới thì để yên cả hai bên. */
+/** Dời mọi prompt sang `dir`, sửa các dòng trỏ tới theo. Prompt mà không thấy dòng trỏ tới thì để yên cả hai bên. */
 export function movePrompts({ yaml, prompts }: WorkflowText, dir: string): WorkflowText {
   const shared = sharedDir(prompts.map((p) => p.path));
   const next = new Map(prompts.map((p) => [fileKey(p.path), `${dir}/${p.path.slice(shared.length)}`]));
