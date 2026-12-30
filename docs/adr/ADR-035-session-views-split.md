@@ -21,7 +21,8 @@ Liên quan: ADR-013 §2 (phạm vi của `service-views`), ADR-014 §4 (bảng t
 4. **Gói mới ở mức rủi ro 1**, sửa ADR-013 §5. Lý do:
    - Code dời nguyên văn từ một gói đang ở mức 1.
    - Gói chỉ trả lời câu hỏi: không ghi file, không ghi bảng nào, không ghi event, không xoá dữ liệu.
-   - Diff và đuôi output của check đọc qua cổng do `engine-host` nối (mức 2). Đuôi output đã che khoá từ lúc ghi. Phần che và cắt của lý do dừng vì cấu hình git nằm ở `contracts` (mức 2).
+   - Diff và đuôi output của check đọc qua cổng do `engine-host` nối (mức 2). Đuôi output đã che khoá từ lúc ghi.
+   - **Riêng `git-config-failure.ts` nâng lên mức 2** (ở gói cũ là mức 1), có dòng riêng trong `scripts/risk-level`: file này chọn trường nào của lý do dừng vì cấu hình git được che đường dẫn và khoá. Hàm che khoá và cắt về trần nằm ở `contracts` (mức 2).
    - Các luật chung vẫn nâng lên mức 2: đường dẫn có `guard` hoặc `policy`, migration, diff trên 400 dòng, xoá hay skip test.
 5. **Có test giữ điều kiện chỉ đọc** (`test/read-only.test.ts`): gói có câu ghi bảng, giao dịch, ghi event, đẩy tin, đọc file, gọi mạng, hoặc import ngoài `contracts` và `kernel` thì CI đỏ. Test quét chữ trong code nên chỉ chặn sơ suất, không thay cho review.
 6. Thêm vào gói này việc ghi, xoá, tự đọc file hoặc tự che khoá thì phải chuyển phần đó sang gói mức 2, như điều kiện của `service-views`.

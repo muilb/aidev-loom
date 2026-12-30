@@ -81,7 +81,7 @@ describe('risk-level — 03 §11.2', () => {
 
   it('ADR-035: services/session-views là mức 1 như services/views, quy tắc chung vẫn nâng lên mức 2', () => {
     expect(classifyPath('packages/services/session-views/src/diff.ts', 'M')).toMatchObject({ level: 1, rule: expect.stringContaining('ADR-035') });
-    for (const p of ['packages/services/session-views/src/guard.ts', 'packages/services/session-views/migrations/001.sql', 'packages/services/session-viewsx/src/a.ts']) {
+    for (const p of ['packages/services/session-views/src/git-config-failure.ts', 'packages/services/session-views/src/guard.ts', 'packages/services/session-views/migrations/001.sql', 'packages/services/session-viewsx/src/a.ts']) {
       expect(classifyPath(p, 'M').level, p).toBe(2);
     }
   });
