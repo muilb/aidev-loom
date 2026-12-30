@@ -338,7 +338,33 @@
       "result": "セルフテストの結果",
       "resultAt": "HEAD {{sha}} での結果です。",
       "headDiffers": "設定コミットは {{sha}} です。新しいセッションでは設定コミットのチェックを使います。",
-      "noResults": "HEAD で実行するチェックはありません。"
+      "noResults": "HEAD で実行するチェックはありません。",
+      "draft": {
+        "title": "checks.yaml の提案",
+        "propose": "リポジトリから提案",
+        "hint": "設定コミットのリポジトリ直下にあるファイルを読み込み、内容の下書きを作成します。コマンドの実行やリポジトリへの書き込みは行いません。",
+        "reading": "リポジトリを読み込み中…",
+        "proposeError": "提案を作成できませんでした（コード {{code}}）。",
+        "next": "コミット {{sha}} から作成しました。確認・編集してから、リポジトリの .aidev/checks.yaml にコピーしてコミットしてください。",
+        "yaml": "checks.yaml の内容",
+        "checkError": "下書きを確認できませんでした（コード {{code}}）。",
+        "errors": "下書きに {{count}} 件のエラーがあります。",
+        "line": "{{line}} 行目: {{message}}",
+        "noChecks": "下書きにチェックがありません。",
+        "commands": "実行するコマンド",
+        "source": "検出元",
+        "edited": "手動編集",
+        "notes": "補足",
+        "note": {
+          "no_test_script": "リポジトリにテストコマンドがありません。",
+          "no_lockfile": "リポジトリに lockfile がないため、インストール結果が毎回異なる可能性があります。",
+          "multiple_lockfiles": "複数の lockfile があります。pnpm、yarn、npm の順で選択します。",
+          "maven_over_gradle": "pom.xml と gradlew.bat の両方があります。pom.xml を選択しました。",
+          "multiple_solutions": ".sln または .slnx ファイルが複数あるため、.NET のコマンドは提案しません。必要に応じて追加してください。",
+          "file_skipped": "大きすぎる、または読み込めないファイルをスキップしました。",
+          "unrecognized": "このリポジトリの種類を判別できませんでした。"
+        }
+      }
     },
     "team": {
       "locked": "チームの規定です。",

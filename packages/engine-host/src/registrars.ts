@@ -20,6 +20,7 @@ import { registerWorkflowLibraryHandlers } from '@aidev/service-workflow-library
 import { anchorFileReader } from './audit.ts';
 import { boardRegistrar } from './board.ts';
 import type { StationKeyPort } from './station-key.ts';
+import { repoRootPort } from './checks-draft.ts';
 import { gitConfigReader } from './config.ts';
 import { projectAgentConfig, rolesPorts } from './roles.ts';
 import { promptSource } from './prompt-files.ts';
@@ -119,6 +120,7 @@ export function handlerRegistrars(deps: RegistrarDeps): readonly HandlerRegistra
       // Dọn worktree / branch remote (F10 R9, T-10-13): cần workspace git dùng chung.
       cleanup: git.workspace ? cleanupPort({ git: git.git, workspace: git.workspace, gh: git.gh ?? null, beforeGit: deps.beforeGit }) : undefined,
       selfTest: deps.selfTest,
+      repoRoot: repoRootPort(git.git),
     })
     : (r) => registerProjectHandlers(r, { checkRoles: implementerChainCheck(r.services) });
   const homeRoot = diagnostics?.home?.root;

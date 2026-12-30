@@ -1,44 +1,14 @@
 // Worktree tạo dở vì engine dừng giữa `addWorktree` (F10 R1, T-10-21). Trước khi tạo, engine ghi dấu `<worktree>.creating`
-// cạnh thư mục; tạo xong thì xoá dấu rồi agent mới chạy. Còn dấu nghĩa là chưa ai làm gì trong thư mục đó, nên lần chạy lại
+// cạnh thư mục (`creating-mark.ts`); tạo xong thì xoá dấu rồi agent mới chạy. Còn dấu nghĩa là chưa ai làm gì trong thư mục đó, nên lần chạy lại
 // gỡ phần dở và tạo mới. Vẫn kiểm từng file trước khi gỡ: có thứ không phải do git đang ghi thì để nguyên.
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import type { AbortSignalLike } from '@aidev/contracts';
 import { canonicalPath, pathKey } from '@aidev/adapter-process';
+import type { HalfWorktree } from './creating-mark.ts';
 import { WorkspaceError, listAll, pinGit, type GitClient } from './git.ts';
 import type { PushCtx } from './push.ts';
-
-export interface HalfWorktree {
-  repo: string;
-  /** `<AIDEV_HOME>/worktrees/<sessionId>`. */
-  path: string;
-  sessionId: string;
-  branch: string;
-  startSha: string;
-}
-
-/** `sessionId` không chứa dấu chấm nên dấu không bao giờ trùng tên một worktree. */
-const markOf = (worktree: string): string => `${worktree}.creating`;
-
-/** Dấu phải nằm trên đĩa trước khi git bắt đầu ghi. */
-export const markCreating = (h: HalfWorktree): Promise<void> => fs.promises.writeFile(markOf(h.path), JSON.stringify(h), { flush: true });
-
-/** Không xoá được thì ném: agent không được chạy khi còn dấu. */
-export const clearCreating = (worktree: string): Promise<void> => fs.promises.rm(markOf(worktree), { force: true, maxRetries: 10, retryDelay: 100 });
-
-/** Dấu của đúng session, repo, thư mục và commit này; không có, ghi dở hay lệch một phần → `null`, coi như không có dấu. */
-export function readCreating(want: Omit<HalfWorktree, 'branch'>): HalfWorktree | null {
-  let raw: Partial<HalfWorktree> | null;
-  try {
-    raw = JSON.parse(fs.readFileSync(markOf(want.path), 'utf8')) as Partial<HalfWorktree> | null;
-  } catch {
-    return null;
-  }
-  const same = (a: unknown, b: string): boolean => typeof a === 'string' && pathKey(a) === pathKey(b);
-  if (!raw || typeof raw.branch !== 'string' || raw.sessionId !== want.sessionId || raw.startSha !== want.startSha) return null;
-  return same(raw.path, want.path) && same(raw.repo, want.repo) ? { ...want, branch: raw.branch } : null;
-}
 
 export interface WorktreeEntry {
   path: string;
