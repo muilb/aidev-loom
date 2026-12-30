@@ -13,14 +13,14 @@ const SERVICE_DEPS = {
   'project-checks': ['config'],
   'project-cleanup': [],
   agents: ['settings'],
-  'workflow-catalog': ['agents', 'settings'],
+  'workflow-catalog': ['agents'],
   diagnostics: ['settings'],
   views: ['project'],
   decisions: [],
   audit: ['views', 'settings', 'diagnostics'],
   review: [],
-  // ADR-028: workflow của người dùng; danh mục không import ngược lại.
-  'workflow-library': ['workflow-catalog'],
+  // ADR-028: workflow của người dùng, và Xem trước (T-05-34, cần cài đặt và tầng agent của project); danh mục không import ngược lại.
+  'workflow-library': ['workflow-catalog', 'agents', 'settings'],
   // ADR-027: phần finding tách từ `review`; hai phần không gọi nhau.
   findings: [],
   config: ['settings'],

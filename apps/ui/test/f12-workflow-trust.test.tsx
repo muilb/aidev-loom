@@ -15,7 +15,7 @@ import { createQueryClient } from '../src/engine/query-client.ts';
 import { createI18n } from '../src/i18n/i18n.ts';
 import { HiddenText } from '../src/components/HiddenText.tsx';
 import { WorkflowTrustPanel, type WorkflowTrustTarget } from '../src/screens/workflows/trust/WorkflowTrustPanel.tsx';
-import { TRUST_SHA, handleWorkflowTrust, trustInfo } from './workflow-trust-fixture.ts';
+import { TRUST_SHA, handleWorkflowTrust, ownTrustInfo, trustInfo } from './workflow-trust-fixture.ts';
 
 afterEach(cleanup);
 
@@ -102,6 +102,21 @@ describe('Màn tin cậy workflow hiện đúng thứ sẽ chạy (F12 R2d, plan
     setup(trustInfo(), TARGET, 'ja');
     expect(await screen.findByRole('region', { name: 'プロンプトが呼び出すコマンドファイル' })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'このワークフローを信頼する' })).toBeTruthy();
+  });
+});
+
+describe('Workflow của người dùng (F05 R2b, T-05-25)', () => {
+  it('không có commit nào để hiện; trùng id với bản có sẵn thì nói rõ bản của bạn sẽ chạy thay', async () => {
+    const env = setup(ownTrustInfo(), { source: 'user', id: 'review-x' }, 'vi', SAME_ID);
+    expect(await screen.findByText(/Session mới sẽ chạy bản của bạn thay cho bản built-in/)).toBeTruthy();
+    expect(screen.queryByText('Commit đã đọc:', { exact: false })).toBeNull();
+    expect(screen.queryByText(/Không đọc được commit và tác giả/)).toBeNull();
+    expect(env.calls('workflow.list')).toEqual([{ includeShadowed: true }]);
+  });
+
+  it('tiếng Nhật: chuỗi của màn có đủ (JA)', async () => {
+    setup(ownTrustInfo(), { source: 'user', id: 'review-x' }, 'ja');
+    expect(await screen.findByText(/このマイワークフローは/)).toBeTruthy();
   });
 });
 
