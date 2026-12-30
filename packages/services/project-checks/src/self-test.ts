@@ -2,7 +2,8 @@
 // (không phải commit cấu hình), lệnh so với tập đã tin cậy của project trước khi tạo worktree (INV-21); worktree tạm và
 // runner do engine-host nối qua `SelfTestPort` (adapters/git + adapters/process, khoá repo dùng chung).
 import {
-  type ApiErrorCode, ApiFailure, type ApiInput, type ApiOutput, type CheckRunResult, type ChecksRunner, type TrustCommand, apiError, checkDefs, planChecks,
+  type ApiErrorCode, ApiFailure, type ApiInput, type ApiOutput, type CheckPlan, type CheckRunResult, type ChecksRunner, type TrustCommand, apiError, checkDefs,
+  planChecks,
 } from '@aidev/contracts';
 import { CHECKS_YAML, type ConfigGitPort, checkCommands, createRuntimeTrust, parseChecks } from '@aidev/service-config';
 
@@ -23,8 +24,25 @@ export interface SelfTestProject {
 
 const fail = (code: ApiErrorCode, message: string, extra: Parameters<typeof apiError>[2] = {}) => new ApiFailure(apiError(code, message, extra));
 
+/**
+ * Chạy lần lượt các check trong một worktree tạm ở `sha`, dùng chung cho Self-test và Chạy thử. Bị dừng: check đang chạy ghi
+ * `cancelled`, check chưa chạy không có mặt (R7). `results` do bên gọi giữ, nên lỗi giữa chừng vẫn còn phần đã chạy.
+ */
+export async function runChecks(
+  port: SelfTestPort, project: Pick<SelfTestProject, 'id' | 'path'>, sha: string, plan: CheckPlan, signal: AbortSignal, results: CheckRunResult[] = [],
+): Promise<CheckRunResult[]> {
+  return port.withWorktree({ repo: project.path, projectId: project.id, sha }, async (wt) => {
+    for (const def of plan.defs) {
+      if (signal.aborted) break;
+      results.push(await wt.runner.run({ projectId: project.id, sessionSeq: 0, worktree: wt.path, def, cacheDirs: plan.cacheDirs, sharedCache: plan.sharedCache }, signal));
+    }
+    return results;
+  });
+}
+
 export async function selfTestChecks(
   port: SelfTestPort, config: Pick<ConfigGitPort, 'readDoc'>, project: SelfTestProject, input: ApiInput<'project.selfTestChecks'>,
+  signal: AbortSignal,
 ): Promise<ApiOutput<'project.selfTestChecks'>> {
   const headSha = await port.head(project.path);
   if (headSha === null) throw fail('invalid_input', 'Repo chưa có commit nào', { reason: 'no_commits' });
@@ -35,11 +53,5 @@ export async function selfTestChecks(
   // INV-21: lệnh ở HEAD phải nằm trong tập project đang tin cậy (so như lúc chạy session), chưa tin cậy → không chạy gì.
   const trust = createRuntimeTrust(() => project.trusted).untrusted(project.id, project.id, plan.defs.flatMap(checkCommands));
   if (trust) throw fail('trust_required', 'Lệnh check ở HEAD chưa được tin cậy', { trust });
-  return port.withWorktree({ repo: project.path, projectId: project.id, sha: headSha }, async (wt) => {
-    const results: CheckRunResult[] = [];
-    for (const def of plan.defs) {
-      results.push(await wt.runner.run({ projectId: project.id, sessionSeq: 0, worktree: wt.path, def, cacheDirs: plan.cacheDirs, sharedCache: plan.sharedCache }));
-    }
-    return { headSha, results };
-  });
+  return { headSha, results: await runChecks(port, project, headSha, plan, signal) };
 }
