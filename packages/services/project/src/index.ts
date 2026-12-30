@@ -3,7 +3,7 @@
 import type { ApiOutput, Project, ProjectSettingsPatch, TrustInfo } from '@aidev/contracts';
 import type { KernelRouter, KernelServices } from '@aidev/kernel';
 import { type CleanupPort, cleanupWorktrees, deleteRemoteBranches, remoteBranches } from '@aidev/service-project-cleanup';
-import { type RepoRootPort, type SelfTestPort, projectChecks, proposeChecks, selfTestChecks } from '@aidev/service-project-checks';
+import { type RepoRootPort, type SelfTestPort, checkDraft, projectChecks, proposeChecks, selfTestChecks } from '@aidev/service-project-checks';
 import { assertBaseBranch, listProjects, projectsHealth, removeProject, requireActive, updateProject } from './manage.ts';
 import { projectFail, registerProject } from './register.ts';
 import type { RepoInspector } from './repo-port.ts';
@@ -157,6 +157,10 @@ export function registerProjectHandlers(router: KernelRouter, deps: ProjectDeps 
   router.handle('project.proposeChecks', ({ projectId }) => {
     if (!deps.repoRoot || !deps.config) throw projectFail('unsupported', 'Engine chưa nối đọc file của repo', { reason: 'not_configured' });
     return proposeChecks(deps.repoRoot, deps.config, teamRefOf(requireActive(store, projectId)));
+  });
+  router.handle('project.checkDraft', ({ projectId, yaml }) => {
+    if (!deps.repoRoot || !deps.config) throw projectFail('unsupported', 'Engine chưa nối đọc file của repo', { reason: 'not_configured' });
+    return checkDraft(deps.repoRoot, deps.config, teamRefOf(requireActive(store, projectId)), yaml);
   });
   // `project.config` thuộc `service-config` (T-12-17), `project.checks` thuộc `service-project-checks` (ADR-029); nối ở đây vì chỉ
   // `service-project` biết project.

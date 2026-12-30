@@ -1,4 +1,4 @@
-// `project.proposeChecks` nối vào engine (F08 R13; T-08-26). Phần dò thử ở `service-project-checks`.
+// `project.proposeChecks`, `project.checkDraft` nối vào engine (F08 R13, R14; T-08-26, T-08-28). Phần dò thử ở `service-project-checks`.
 import path from 'node:path';
 import { afterEach, expect, it } from 'vitest';
 import { kernelEnv, type KernelEnv } from '@aidev/kernel/testing';
@@ -36,4 +36,18 @@ it('engine chưa nối đọc file → unsupported; project không có → not_f
   env.close();
   await register({ rootFiles: async () => [], readText: async () => null });
   await expect(env.call('project.proposeChecks', { projectId: '01JF0000000000000000000000' })).rejects.toMatchObject({ error: { code: 'not_found' } });
+});
+
+it('project.checkDraft: đọc nhãn ở đúng repo và commit cấu hình; chưa nối đọc file → unsupported', async () => {
+  const yaml = 'schema: aidev/checks@1\nchecks:\n  unit: { run: npm test, timeout: 60 }\n';
+  const asked: string[][] = [];
+  const read = async (root: string, sha: string, file: string) => (asked.push([root, sha, file]), '{"scripts":{"test":"vitest"}}');
+  const projectId = await register({ rootFiles: async () => ['package.json'], readText: read });
+  expect(await env.call('project.checkDraft', { projectId, yaml })).toMatchObject({
+    errors: [], commands: [{ check: 'unit', field: 'run', command: 'npm test', repoScript: { file: 'package.json', name: 'test', text: 'vitest' } }],
+  });
+  expect(asked).toEqual([[ROOT, SHA, 'package.json']]);
+  env.close();
+  const bare = await register();
+  await expect(env.call('project.checkDraft', { projectId: bare, yaml })).rejects.toMatchObject({ error: { code: 'unsupported', reason: 'not_configured' } });
 });

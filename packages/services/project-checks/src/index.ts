@@ -4,6 +4,8 @@ export const PACKAGE_NAME = '@aidev/service-project-checks';
 
 export { projectChecks, workflowChecksErrors } from './checks.ts';
 export type { ProjectChecksDeps, WorkflowChecksErrors } from './checks.ts';
+export { checkDraft, readDraft } from './draft.ts'; // R14 (T-08-28); `readDraft` cho chạy thử và lưu
+export type { DraftRead } from './draft.ts';
 export { proposeChecks } from './propose.ts'; // R13 (T-08-26)
 export type { RepoRootPort } from './propose.ts';
 export { selfTestChecks } from './self-test.ts';
