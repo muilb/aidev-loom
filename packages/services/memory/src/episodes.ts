@@ -37,7 +37,7 @@ const stepsOf = (uses: string): string => `(SELECT json_group_array(json_extract
 const SESSION_SQL = `SELECT s.seq, s.title, s.request, s.state, s.state_reason AS reason, json_extract(w.workflow_json, '$.workflow.title') AS workflow,
     CASE WHEN json_valid(s.workspace_json) THEN json_extract(s.workspace_json, '$.branch') END AS branch, ${stepsOf('check')} AS checkSteps, ${stepsOf('git.pr')} AS prSteps
   FROM sessions s JOIN workflow_snapshots w ON w.hash = s.workflow_snapshot WHERE s.id = ?`;
-const PR_SQL = `SELECT output_json AS out FROM step_runs WHERE session_id = ? AND output_json IS NOT NULL AND CASE WHEN json_valid(output_json) THEN json_extract(output_json, '$.pushBlocked') END IS NULL AND step_id IN (SELECT value FROM json_each(?))
+const PR_SQL = `SELECT output_json AS out FROM step_runs WHERE session_id = ? AND state = 'passed' AND output_json IS NOT NULL AND step_id IN (SELECT value FROM json_each(?))
   ORDER BY rowid DESC LIMIT 1`;
 /** Chưa xử lý trước, rồi theo mức. */
 const FINDINGS_SQL = `SELECT f.file, f.line, f.severity, f.message, f.state, count(*) OVER () AS total FROM findings f WHERE ${SEEN}
