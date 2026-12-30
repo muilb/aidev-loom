@@ -2,7 +2,7 @@
 // nó dùng và mọi file lệnh của repo mà prompt gọi trực tiếp, kèm mã nội dung. Byte của prompt do engine-host đọc từ object git; trần, UTF-8 và mã nội dung tính ở đây.
 import { createHash } from 'node:crypto';
 import {
-  agentSteps, WORKFLOW_TRUST_LIMITS, WorkflowTrustPathSchema, workflowSlashCalls, type Workflow, type WorkflowTrustCommand, type WorkflowTrustFile, type WorkflowTrustPrompt,
+  stepTextFiles, UserWorkflowPathSchema, WORKFLOW_TRUST_LIMITS, WorkflowTrustPathSchema, workflowSlashCalls, type Workflow, type WorkflowTrustCommand, type WorkflowTrustFile, type WorkflowTrustPrompt,
 } from '@aidev/contracts';
 import { invalidWorkflow, workflowHash } from './catalog.ts';
 
@@ -63,10 +63,10 @@ function readBlob<P extends string>(blob: { path: string; bytes: number; data: U
 
 /**
  * Nội dung của đúng `workflow` này (mã tính lại từ nó, không nhận mã của bên gọi); `at.file` = đường dẫn file YAML ở commit `at.sha`.
- * Tên file không hiện được đúng (ký tự điều khiển, ký tự ẩn) → `workflow_invalid`: không có cách tin cậy file đó.
+ * `user`: file của người dùng (F05 R2b), `port` đọc prompt trên đĩa. Tên file không hiện được đúng (ký tự điều khiển, ký tự ẩn) → `workflow_invalid`: không có cách tin cậy file đó.
  */
-export async function workflowContent(port: WorkflowPromptPort, at: { projectId: string; sha: string; file: string }, workflow: Workflow): Promise<WorkflowContent> {
-  if (!WorkflowTrustPathSchema.safeParse(at.file).success) throw invalidWorkflow({ id: workflow.id, fieldErrors: { file: 'invalid_path' } });
+export async function workflowContent(port: WorkflowPromptPort, at: { projectId: string; sha: string; file: string; user?: boolean }, workflow: Workflow): Promise<WorkflowContent> {
+  if (!(at.user ? UserWorkflowPathSchema : WorkflowTrustPathSchema).safeParse(at.file).success) throw invalidWorkflow({ id: workflow.id, fieldErrors: { file: 'invalid_path' } });
   const file = { path: at.file, sha256: workflowHash(workflow) };
   let used = 0;
   const files = new Map<string, WorkflowContent['files'][number]>();
@@ -76,7 +76,7 @@ export async function workflowContent(port: WorkflowPromptPort, at: { projectId:
     files.set(key, { kind, path, sha256: r.status === 'complete' && files.get(key)?.sha256 !== null ? r.sha256 : null });
     if (r.status === 'complete') used += r.bytes;
   };
-  const names = [...new Set(agentSteps(workflow).flatMap((s) => s.with.prompt_file ?? []))];
+  const names = [...new Set(stepTextFiles(workflow).map((f) => f.path))];
   const blobs = names.length > 0 ? await port.read(at.projectId, at.sha, names) : new Map<string, PromptBlob>();
   const prompts = names.map((promptFile) => {
     const r = readBlob(blobs.get(promptFile), used);

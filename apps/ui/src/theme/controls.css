@@ -442,3 +442,14 @@
   margin: 0;
   color: var(--warning);
 }
+
+/* Nút trông như liên kết, nằm trong dòng chữ. */
+.ap-link {
+  background: none;
+  border: 0;
+  padding: 0;
+  color: var(--accent);
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}

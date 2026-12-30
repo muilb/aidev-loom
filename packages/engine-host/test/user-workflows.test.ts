@@ -1,8 +1,8 @@
-// T-05-19 trên engine thật (F05 R1, INV-04): `<AIDEV_HOME>/workflows/` là nguồn `user`; session chưa chạy được bản này cho tới T-05-25.
+// T-05-19 trên engine thật (F05 R1, INV-04): `<AIDEV_HOME>/workflows/` là nguồn `user`; bản sửa ngoài app phải xác nhận trước (`user-workflow-trust.test.ts`).
 import { randomBytes } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import type { AuditKeyring } from '@aidev/contracts';
+import { type AuditKeyring, type WorkflowTrustInfo, workflowTrustFiles } from '@aidev/contracts';
 import { createProviderRegistry } from '@aidev/kernel';
 import { createFakeProvider } from '@aidev/provider-fake';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -24,7 +24,7 @@ function put(root: string, files: Record<string, string>): void {
 const engines: Engine[] = [];
 afterEach(() => engines.splice(0).forEach((e) => e.close()));
 
-function boot(files: Record<string, string>, userInSessions?: boolean) {
+function boot(files: Record<string, string>) {
   const home = tempHome();
   put(home, files);
   const workflowsDir = tempHome('aidev wf ');
@@ -32,7 +32,7 @@ function boot(files: Record<string, string>, userInSessions?: boolean) {
   const providers = createProviderRegistry();
   providers.register(createFakeProvider({ script: echoScript }));
   const errors: string[] = [];
-  const engine = startEngine({ aidevHome: home, keyring: RING, dbFile: ':memory:', providers, git: null, workflowsDir, userInSessions, onError: (e) => void errors.push(String(e)) });
+  const engine = startEngine({ aidevHome: home, keyring: RING, dbFile: ':memory:', providers, git: null, workflowsDir, onError: (e) => void errors.push(String(e)) });
   engines.push(engine);
   let seq = 0;
   const send = (kind: 'query' | 'command', name: string, input: unknown) =>
@@ -49,16 +49,13 @@ function boot(files: Record<string, string>, userInSessions?: boolean) {
 }
 
 describe('engine-host: workflow của người dùng (T-05-19)', () => {
-  it('F05 R1, AC-05-08: đọc thư mục của người dùng, sửa ngoài app thì lần hỏi sau thấy ngay; hộp thoại và session chưa dùng', async () => {
+  it('F05 R1, AC-05-08: đọc thư mục của người dùng, sửa ngoài app thì lần hỏi sau thấy ngay; hộp thoại dùng bản của người dùng', async () => {
     const e = boot({ 'workflows/demo.yaml': yaml('demo', 'Của tôi'), 'workflows/rieng.yml': yaml('rieng', 'Riêng'), 'workflows/ghi-chu.txt': 'x' });
     expect(await e.rows()).toEqual([['built-in', 'demo', 'Gốc', true, false], ['user', 'demo', 'Của tôi', true, true], ['user', 'rieng', 'Riêng', false, true]]);
-    expect(await e.rows({})).toEqual([['built-in', 'demo', 'Gốc', false, true]]);
-    expect(await e.ok('query', 'workflow.get', { id: 'demo' })).toMatchObject({ source: 'built-in' });
+    expect(await e.rows({})).toEqual([['user', 'demo', 'Của tôi', true, true], ['user', 'rieng', 'Riêng', false, true]]);
+    expect(await e.ok('query', 'workflow.get', { id: 'demo' })).toMatchObject({ source: 'user' });
+    expect(await e.ok('query', 'workflow.get', { id: 'demo', source: 'built-in' })).toMatchObject({ workflow: { title: 'Gốc' } });
     expect(await e.ok('query', 'workflow.get', { id: 'demo', source: 'user' })).toMatchObject({ source: 'user', workflow: { title: 'Của tôi' } });
-    expect(await e.send('command', 'session.create', { workflowId: 'rieng' })).toMatchObject({ ok: false, error: { code: 'not_found' } });
-
-    // Thẻ của Bảng việc trỏ tới bản này: `reason` dưới đây là thứ bảng dịch thành `workflow_missing`.
-    expect(await e.send('query', 'workflow.preview', { id: 'rieng', params: {} })).toMatchObject({ ok: false, error: { reason: 'workflow_not_found' } });
 
     put(e.home, { 'workflows/rieng.yml': yaml('rieng', 'Đã sửa') });
     expect((await e.rows()).at(-1)).toEqual(['user', 'rieng', 'Đã sửa', false, true]);
@@ -141,12 +138,14 @@ describe('engine-host: workflow của người dùng (T-05-19)', () => {
   });
 
   it('INV-04: session giữ bản lúc tạo; sửa workflow và prompt sau đó không đổi session, bản đã xem mà đổi thì phải xem lại', async () => {
-    const e = boot({ 'workflows/rieng.yaml': yaml('rieng', 'Bản 1', 'prompt_file: prompts/a.md'), 'workflows/prompts/a.md': 'prompt bản 1' }, true);
+    const e = boot({ 'workflows/rieng.yaml': yaml('rieng', 'Bản 1', 'prompt_file: prompts/a.md'), 'workflows/prompts/a.md': 'prompt bản 1' });
     const CHAIN = { chain: [{ provider: 'fake', model: 'fake-large' }], diversity: 'none' };
     await e.ok('command', 'settings.update', { agents: { roles: { reviewer: CHAIN } } });
     const seen = await e.ok<{ source: string; hash: string }>('query', 'workflow.get', { id: 'rieng' });
     expect(seen.source).toBe('user');
     const expectedWorkflow = { source: seen.source, hash: seen.hash };
+    const info = await e.ok<WorkflowTrustInfo>('query', 'workflow.trustInfo', { source: 'user', id: 'rieng' });
+    await e.ok('command', 'workflow.trust', { source: 'user', id: 'rieng', configSha: null, files: workflowTrustFiles(info) });
     await e.ok('command', 'session.create', { workflowId: 'rieng', expectedWorkflow });
     const snapshot = () => JSON.stringify(e.engine.services.db.prepare('SELECT * FROM workflow_snapshots').all());
     const before = snapshot();

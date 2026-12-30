@@ -8,7 +8,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import {
   createLayeredCatalog, createWorkflowCatalog, type PreviewPorts, type ProjectWorkflowSource, registerWorkflowCatalogHandlers,
   type WorkflowCatalogDeps, type WorkflowFile,
-} from '../src/index.ts';
+} from './catalog-handlers.ts';
 
 const PID = '01JF0000000000000000000001';
 const PID2 = '01JF0000000000000000000002';

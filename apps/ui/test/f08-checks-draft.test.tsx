@@ -87,7 +87,8 @@ it('F08 R12, R14: engine không đề xuất được, hoặc không kiểm đư
   cleanup();
   await (await open()).propose();
   await write('#'.repeat(64 * 1024 + 1));
-  await screen.findByText('Không kiểm được bản nháp (mã invalid_input).');
+  await screen.findByText(/^Bản nháp lớn hơn 64 KB/);
+  expect((await button('Chạy thử')).disabled).toBe(true);
 });
 
 it('NFR-10 (JA): phần đề xuất hiện bằng tiếng Nhật', async () => {

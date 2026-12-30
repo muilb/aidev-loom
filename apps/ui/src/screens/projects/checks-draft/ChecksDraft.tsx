@@ -1,4 +1,4 @@
-// Thẻ "Đề xuất checks.yaml" ở tab Checks (F08 R12, R14; T-08-31): nút đọc repo, rồi bản nháp sửa được. Không ghi gì vào repo.
+// Thẻ "Đề xuất checks.yaml" ở tab Checks (F08 R12, R14, R15; T-08-31, T-08-32): nút đọc repo, rồi bản nháp sửa được. Không ghi gì vào repo.
 import { useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { CopyJson } from '../../sessions/events/CopyJson.tsx';
@@ -34,7 +34,7 @@ export function ChecksDraft({ projectId, configSha, canPropose }: { projectId: s
     <Card title={t('projects.checks.draft.title')} actions={actions}>
       <div ref={body} tabIndex={-1}>
         {value ? (
-          <DraftEditor projectId={projectId} value={value} onChange={draft.setYaml} />
+          <DraftEditor projectId={projectId} value={value} configSha={canPropose ? configSha : null} onChange={draft.setYaml} />
         ) : (
           <>
             <p className="sh-hint">{t('projects.checks.draft.hint')}</p>

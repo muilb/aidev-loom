@@ -2,10 +2,10 @@
 // người dùng sửa được file ngoài app (F05 R10); `service-workflow-library` giữ kết quả khi nội dung chưa đổi. Không tạo thư mục.
 import fs from 'node:fs';
 import path from 'node:path';
-import { WORKFLOW_LIMITS } from '@aidev/contracts';
-import type { UserWorkflowSource } from '@aidev/service-workflow-catalog';
+import { UserWorkflowPathSchema, WORKFLOW_LIMITS, WORKFLOW_TRUST_LIMITS } from '@aidev/contracts';
+import type { PromptBlob, UserWorkflowSource } from '@aidev/service-workflow-catalog';
 import { type UserWorkflowText, userWorkflowSource } from '@aidev/service-workflow-library';
-import { dirPromptFile, type PromptFileSource, promptText, readInside } from './prompt-files.ts';
+import { badSegment, dirPromptFile, type PromptFileSource, promptText, readInside } from './prompt-files.ts';
 import { WORKFLOWS_DIR } from './workflows.ts';
 
 /** Nhiều hơn số dòng `workflow.list` trả được. */
@@ -32,9 +32,31 @@ function readAll(dir: string): UserWorkflowText[] {
 export interface UserWorkflows extends UserWorkflowSource, PromptFileSource {
   /** File prompt trong thư mục của người dùng, cho bản đang soạn; không có, hay trỏ ra ngoài → null. */
   promptText(file: string): string | null;
+  /** Như `promptText` nhưng kèm lý do khi không đọc được, và đường dẫn hiện ở màn xác nhận (`workflows/…`). */
+  promptBlob(file: string): PromptBlob;
+  /** Chữ gốc của file workflow `workflows/<tên>` như `read` vừa trả; không còn đọc được → null. */
+  yamlText(file: string): string | null;
+}
+
+function promptBlob(dir: string, file: string): PromptBlob {
+  const segments = file.split(/[\\/]/);
+  const shown = `${WORKFLOWS_DIR}/${segments.join('/')}`;
+  if (segments.some(badSegment) || !UserWorkflowPathSchema.safeParse(shown).success) return { path: null, problem: 'invalid_path' };
+  // Quá trần thì `data` dài hơn trần một byte: đủ để biết là file quá lớn.
+  const data = readInside(dir, file, WORKFLOW_TRUST_LIMITS.promptBytes);
+  return data === null ? { path: shown, problem: 'missing' } : { path: shown, bytes: data.length, data };
 }
 
 export function userWorkflows(home: string): UserWorkflows {
   const dir = path.join(home, WORKFLOWS_DIR);
-  return { ...userWorkflowSource({ read: () => readAll(dir) }), promptFile: dirPromptFile(dir, 'user'), promptText: (file) => promptText(dir, file) };
+  return {
+    ...userWorkflowSource({ read: () => readAll(dir) }),
+    promptFile: dirPromptFile(dir, 'user'),
+    promptText: (file) => promptText(dir, file),
+    promptBlob: (file) => promptBlob(dir, file),
+    yamlText(file) {
+      const f = readFile(dir, file.slice(WORKFLOWS_DIR.length + 1));
+      return 'text' in f ? f.text : null;
+    },
+  };
 }
