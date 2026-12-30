@@ -1,8 +1,11 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ModelInfo } from '@aidev/contracts';
+import type { ListedProvider } from '@aidev/kernel';
+import { claudeLike } from '@aidev/kernel/testing';
+import { createModelLists } from '@aidev/service-agents';
 import { createModelStore, MODEL_LISTS_FILE } from '../src/model-store.ts';
 import { createProviders } from '../src/providers.ts';
 
@@ -64,6 +67,26 @@ describe('engine-host — model-lists.json (F12 R6, T-16-62)', () => {
     store.save('claude', 'an', { readAt: 7, models: [MODEL] });
     expect(errors).toHaveLength(1);
     expect(store.load('claude', 'an')?.readAt).toBe(7);
+  });
+
+  it('F18 R11: giữ nguyên phần nhận ảnh, cả khi model ghi rõ là không nhận', () => {
+    const [yes, no] = [{ image: true, imageTokens: { patch: 28, maxEdge: 1568, maxTokens: 1600 } }, { image: false }]
+      .map((image, i): ModelInfo => ({ ...MODEL, id: `m-${i}`, capabilities: { ...MODEL.capabilities, ...image } })) as [ModelInfo, ModelInfo];
+    createModelStore(home).save('claude', 'an', { readAt: 7, models: [yes, no] });
+    expect(createModelStore(home).load('claude', 'an')?.models).toEqual([yes, no]);
+  });
+
+  it('F18 R11: file nhớ của bản app cũ chưa có phần nhận ảnh → coi là chưa biết, đọc lại ngay và cất bản mới', async () => {
+    createModelStore(home).save('claude', 'an', { readAt: 7, models: [MODEL] });
+    const fresh: ModelInfo = { ...MODEL, capabilities: { ...MODEL.capabilities, image: false } };
+    const readModels = vi.fn(async () => [fresh]);
+    const provider = { ...claudeLike(), fallbackModels: [], accountMark: () => 'an', readModels } as unknown as ListedProvider;
+    const lists = createModelLists({ store: createModelStore(home), now: () => 8 });
+    const image = () => lists.view(provider).models.map((m) => m.capabilities.image);
+    expect(image()).toEqual([undefined]);
+    await vi.waitFor(() => expect(image()).toEqual([false]));
+    expect(readModels).toHaveBeenCalledTimes(1);
+    expect(createModelStore(home).load('claude', 'an')).toEqual({ readAt: 8, models: [fresh], mine: true });
   });
 
   it('nối thật: mở app lần hai trả ngay danh sách của lần đầu, không chờ CLI', async () => {
