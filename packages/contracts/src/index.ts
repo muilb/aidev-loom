@@ -6,6 +6,7 @@ export * from './event-payloads.ts';
 export * from './guard.ts';
 export * from './roles.ts';
 export * from './team.ts';
+export * from './pr-config.ts';
 export * from './agent-text.ts';
 export * from './redact.ts';
 export * from './partial-text.ts';
