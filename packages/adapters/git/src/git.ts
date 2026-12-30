@@ -2,7 +2,7 @@
 // 02 §14.1, F10 R2/R3, 01 §6.2 (L4). Spike S6 — ADR-006.
 import type { BinaryRunRequest } from '@aidev/adapter-process';
 import type { AbortSignalLike, ProcessResult, ProcessRunner, WorkspaceErrorReason } from '@aidev/contracts';
-import { refsMoved } from './ref-view.ts';
+import { refsMoved, viewTimeoutMs } from './ref-view.ts';
 
 export const LOCAL_TIMEOUT_MS = 120_000;
 export const NETWORK_TIMEOUT_MS = 300_000;
@@ -155,7 +155,7 @@ export function createGitClient(o: GitClientOptions): GitClient {
       command: o.gitPath,
       args: [...prefix, ...args],
       cwd,
-      timeoutMs: opts.timeoutMs ?? LOCAL_TIMEOUT_MS,
+      timeoutMs: opts.timeoutMs ?? viewTimeoutMs() ?? LOCAL_TIMEOUT_MS,
       signal: opts.signal,
       maxOutputBytes: opts.maxOutputBytes,
       ...(opts.stdin !== undefined ? { stdin: opts.stdin } : {}),

@@ -1,8 +1,9 @@
 // T-17-16, T-17-54: bảng việc nối vào engine thật (F17 R2b, R3, R31): DB thật, cài đặt thật, khoá do main cất.
 import { TEST_KEYRING } from '@aidev/kernel/testing';
-import { commitOf, type GitClient } from '@aidev/adapter-git';
+import { commitOf, createGitClient, type GitClient } from '@aidev/adapter-git';
 import type { StationKeyRequest } from '@aidev/contracts';
 import { createServer } from 'node:net';
+import { createLayeredCatalog, createWorkflowCatalog } from '@aidev/service-workflow-catalog';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { type Engine, startEngine, stationKeyChannel } from '../src/index.ts';
 import { HELLO, fakeStation, json } from '../../services/station-link/test/station.ts';
@@ -87,6 +88,43 @@ it('R11: nhiều chỗ hỏi cùng lúc → dùng chung lần tra, mỗi ref đ�
   await vi.waitFor(() => expect(looks).toHaveLength(3));
   looks[2]?.();
   expect(await last).toMatchObject({ version: { hash: 'c'.repeat(64) } });
+});
+
+it('T-17-70: lệnh git đứng lúc tra workflow → sau 30 giây báo không đọc được; hỏi lại thì tra lại từ đầu, không chờ lệnh cũ', async () => {
+  vi.useFakeTimers();
+  try {
+    let hangs = true;
+    let reads = 0;
+    const git = createGitClient({
+      gitPath: 'git', emptyHooksDir: 'hooks',
+      runner: {
+        // Như runner thật: lệnh đứng thì bị dừng khi hết hạn của chính nó.
+        run: async (req) => (reads++, hangs && (await new Promise((ok) => setTimeout(ok, req.timeoutMs))), { outcome: hangs ? 'timeout' : 'exited', exitCode: hangs ? null : 0, stdout: '', stderr: '' }) as never,
+        runShell: () => Promise.reject(new Error('không dùng')),
+      },
+    });
+    const catalog = createLayeredCatalog(createWorkflowCatalog({ source: { builtIns: () => [] } }), {
+      projectInSessions: true,
+      project: { configSha: () => Promise.resolve('c'.repeat(40)), read: async () => (await git.run('r', ['cat-file', '--batch']), { files: [], skipped: [] }) },
+    });
+    const port = workflowPort(async (raw) => {
+      const { id, name } = raw as { id: string; name: string };
+      if (name === 'workflow.preview') await catalog.view('p');
+      const output = name === 'projects.list' ? { items: [] } : { workflow: { source: 'built-in', hash: 'a'.repeat(64), configSha: null }, trust: 'not_required', steps: [], agents: [] };
+      return { apiVersion: 1, id, ok: true, output } as never;
+    });
+    let first: unknown;
+    void port('p', 'fix', null).then((v) => (first = v));
+    await vi.advanceTimersByTimeAsync(29_000);
+    expect([first, reads]).toEqual([undefined, 1]);
+    await vi.advanceTimersByTimeAsync(1100);
+    expect(first).toEqual({ version: null, blocked: 'workflow_invalid', agentReady: false });
+    hangs = false;
+    expect(await port('p', 'fix', null)).toMatchObject({ version: { source: 'built-in' } });
+    expect([reads, vi.getTimerCount()]).toEqual([2, 0]);
+  } finally {
+    vi.useRealTimers();
+  }
 });
 
 it('bản workflow lấy từ engine thật giống bản `workflow.preview` trả; workflow không có thì báo thiếu', async () => {
