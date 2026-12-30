@@ -73,8 +73,14 @@ it('F08 R15, R16: đang Chạy thử → chưa lưu được, để còn nút D�
   await enabled();
 });
 
-it.each<[ApiErrorCode, RegExp]>([['conflict', /^Chưa ghi gì/], ['internal', /^Không lưu được \(mã internal\)/]])('AC-08-17: bị từ chối (%s) → nêu lý do, bản đang sửa còn nguyên', async (code, text) => {
-  const { user } = await draft({}, { 'project.writeChecksDraft': () => { throw new ApiFailure(apiError(code, 'hỏng')); } });
+it.each<[ApiErrorCode, string | undefined, RegExp]>([
+  ['conflict', 'checks_exists', /^Chưa ghi gì: thư mục repo đã có \.aidev\/checks\.yaml\. File đó vẫn nguyên\.$/],
+  ['conflict', 'checks_dir_linked', /^Chưa ghi gì: \.aidev trong thư mục repo là liên kết hoặc là một file/],
+  ['invalid_input', 'draft_invalid', /^Chưa ghi gì: bản nháp có lỗi hoặc chưa có check nào\.$/],
+  ['conflict', undefined, /^Không lưu được \(mã conflict\)/],
+  ['internal', undefined, /^Không lưu được \(mã internal\)/],
+])('AC-08-17: bị từ chối (%s, %s) → nêu đúng lý do, bản đang sửa còn nguyên', async (code, reason, text) => {
+  const { user } = await draft({}, { 'project.writeChecksDraft': () => { throw new ApiFailure(apiError(code, 'hỏng', reason === undefined ? {} : { reason })); } });
   const yaml = `${FAKE_PROPOSAL.yaml}# giữ\n`;
   await write(yaml);
   await enabled();

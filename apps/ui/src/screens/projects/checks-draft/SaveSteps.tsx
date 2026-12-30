@@ -8,6 +8,9 @@ import { toApiError } from '../../../engine/transport.ts';
 import { Card } from '../Card.tsx';
 import { useTrialRun } from './useTrialRun.ts';
 
+/** Engine nêu rõ vì sao không ghi (T-08-30); lý do khác thì hiện mã lỗi. */
+const REFUSED = ['checks_exists', 'checks_dir_linked', 'draft_invalid'] as const;
+
 /** `yaml`: bản nháp đã kiểm xong và dùng được; `null` = chưa. `onSaved` chạy khi tab đã đọc lại và thấy file. */
 export function SaveDraft({ projectId, yaml, onSaved }: { projectId: string; yaml: string | null; onSaved(): void }) {
   const { t } = useTranslation('f12');
@@ -21,14 +24,15 @@ export function SaveDraft({ projectId, yaml, onSaved }: { projectId: string; yam
     onSuccess: () => reread().then(onSaved),
     onError: (e) => void (toApiError(e).code === 'conflict' && reread()),
   });
-  const code = save.isError ? toApiError(save.error).code : null;
+  const error = save.isError ? toApiError(save.error) : null;
+  const refused = REFUSED.find((r) => r === error?.reason);
   return (
     <div className="pj-trial">
       <button type="button" className="sh-btn sh-btn-primary" disabled={yaml === null || running || save.isPending} onClick={() => yaml !== null && save.mutate(yaml)}>
         {t('projects.checks.save.button')}
       </button>
-      <p role={code === null ? 'status' : 'alert'} className={code === null ? 'sh-hint' : 'pj-error'}>
-        {code === null ? t(save.isPending ? 'projects.checks.save.saving' : 'projects.checks.save.hint') : code === 'conflict' ? t('projects.checks.save.conflict') : t('projects.checks.save.error', { code })}
+      <p role={error ? 'alert' : 'status'} className={error ? 'pj-error' : 'sh-hint'}>
+        {!error ? t(save.isPending ? 'projects.checks.save.saving' : 'projects.checks.save.hint') : refused ? t(`projects.checks.save.refused.${refused}`) : t('projects.checks.save.error', { code: error.code })}
       </p>
     </div>
   );
