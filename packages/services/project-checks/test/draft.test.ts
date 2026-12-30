@@ -81,7 +81,7 @@ describe('nhãn của lệnh (F08 R15)', () => {
   const files = {
     'package.json': JSON.stringify({ scripts: { test: 'vitest run', lint: 'eslint .', 'e2e:ci': 'playwright test' } }),
     'composer.json': JSON.stringify({ scripts: { test: ['@lint', 'phpunit'], lint: 'phpcs' } }),
-    'gradlew.bat': '', gradlew: '', 'mvnw.cmd': '',
+    'gradlew.bat': '', gradlew: '', 'mvnw.cmd': '', Makefile: '', 'kiem_tra.py': '',
   };
   const labels = async (run: string, at: Record<string, string> = files) => {
     const [c] = (await check(unit(run), at)).commands;
@@ -92,6 +92,8 @@ describe('nhãn của lệnh (F08 R15)', () => {
     ['.\\gradlew.bat test', 'gradlew.bat'], ['gradlew.bat test', 'gradlew.bat'], ['GRADLEW test', 'gradlew.bat'], ['call .\\mvnw.cmd -q verify', 'mvnw.cmd'],
     ['node tools/x.js', 'tools/x.js'], ['node --test .\\tools\\x.js', 'tools/x.js'], ['py scripts\\a b.py', 'scripts/a'], ['"tools dir\\run.exe" -v', 'tools dir/run.exe'],
     ['powershell -File build.ps1', 'build.ps1'], ['set CI=1&& node tools/x.js', 'tools/x.js'],
+    ['make test', 'Makefile'], ['make -f tools/ci.mk test', 'tools/ci.mk'], ['python -m kiem_tra', 'kiem_tra.py'], ['npx tsx tools/x.ts', 'tools/x.ts'], ['npx --no-install tsx tools/x.ts', 'tools/x.ts'],
+    ['cmd /c "set CI=1 && node tools/x.js"', 'tools/x.js'], ['cmd.exe /d /s /c gradlew.bat test', 'gradlew.bat'], ['pnpm exec tsx tools/x.ts', 'tools/x.ts'],
   ])('AC-08-15: `%s` → chạy file của repo', async (run, file) => {
     expect(await labels(run)).toEqual({ file });
   });
@@ -103,12 +105,18 @@ describe('nhãn của lệnh (F08 R15)', () => {
     expect(await labels(run)).toEqual({ script });
   });
 
+  it('AC-08-15: npm tự chạy `pretest`, `posttest` → hiện đủ cả ba; lệnh gọi qua `cmd /c` cũng có nhãn', async () => {
+    const at = { 'package.json': JSON.stringify({ scripts: { pretest: 'node a.js', test: 'vitest', posttest: 'node b.js' } }) };
+    expect(await labels('npm test', at)).toEqual({ script: 'package.json test: pretest: node a.js\ntest: vitest\nposttest: node b.js' });
+    expect(await labels('cmd /c npm run lint')).toEqual({ script: 'package.json lint: eslint .' });
+  });
+
   it('lệnh ghép: lấy phần đầu nhận ra được của mỗi loại', async () => {
     expect(await labels('npm ci && npm run lint && node tools/x.js')).toEqual({ script: 'package.json lint: eslint .', file: 'tools/x.js' });
   });
 
   it.each([
-    'vitest run', 'dotnet test', 'npm lint', 'npm run khong-co', 'npm --prefix=web test', 'pnpm -r test', 'pnpm --filter web test', 'cd web && npm test', 'node -e "a/b.js"', 'python -m pytest tests/a.py',
+    'vitest run', 'dotnet test', 'npm lint', 'npm run khong-co', 'npm --prefix=web test', 'pnpm -r test', 'pnpm --filter web test', 'cd web && npm test', 'node -e "a/b.js"', 'python -m pytest tests/a.py', 'make -C web test', 'npx vitest run', 'cmd /c vitest run',
     'node C:\\x\\y.js', 'node ../x.js', 'node_modules\\.bin\\eslint .', 'vendor/bin/phpunit', '%JAVA_HOME%\\bin\\java -version', 'echo "npm test"',
   ])('không gắn nhãn: `%s`', async (run) => {
     expect(await labels(run)).toEqual({});
