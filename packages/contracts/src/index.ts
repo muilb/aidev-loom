@@ -30,6 +30,7 @@ export type * from './store.ts';
 export * from './api/envelope.ts';
 export * from './workflow.ts';
 export * from './workflow-expr.ts';
+export * from './workflow-steps.ts';
 export * from './workflow-validate.ts';
 export * from './api/endpoint.ts';
 export * from './api/session-views.ts';

@@ -25,7 +25,7 @@ export {
 export {
   createLayeredCatalog, mergeLayers, type CatalogView, type LayeredCatalog, type LayeredCatalogDeps, type ProjectWorkflowSource,
 } from './project-source.ts';
-export { WORKFLOW_STEP_TYPES } from './step-config.ts';
+export { WORKFLOW_STEP_TYPES } from '@aidev/contracts';
 export { type CommandBlob, type PromptBlob, workflowContent, type WorkflowContent, type WorkflowPromptPort } from './trust-content.ts';
 
 export interface WorkflowCatalogDeps extends BuiltInCatalogDeps, LayeredCatalogDeps {
