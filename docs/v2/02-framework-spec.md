@@ -700,7 +700,7 @@ Khai báo trong `contracts/api.ts`, mỗi mục có schema input/output (zod). `
 | command | `session.create / cancel / pause / resume / fork / rename / pin / archive`, `session.cancelTurn` (dừng lượt chat) | F02, F03, F04 |
 | query | `approvals.pending({cursor, limit})` (cũ nhất trước), `approval.get({approvalId})` | F09, F16 |
 | command | `approval.decide`, `input.submit({sessionId, text} \| {approvalId, values})` (một lệnh, hai dạng `.strict()`: chat F04, bước `input` F09), `finding.dismiss({findingId, reason})`, `finding.reopen({findingId})` | F04, F09 |
-| command | `attachment.add`, `attachment.remove` (Phase 3; `session.create` và `input.submit` nhận `attachments?`); query `attachment.get` | F18 §6 |
+| command | `attachment.add`, `attachment.copy`, `attachment.remove` (Phase 3; `session.create` và `input.submit` nhận `attachments?`); query `attachment.get` | F18 §6 |
 | query | `workflow.schema()`, `workflow.source({id, source, projectId?})`, `workflow.promptFile({path})` (chỉ từ UI), `workflow.validate({yaml, prompts?, source?, projectId?})`, `workflow.dryRun({yaml, prompts?, source?, scenario})` (không ghi gì; Phase 3) | F05 |
 | command | `workflow.save({yaml, prompts, expectedHash, opened?})`, `workflow.delete({id, expectedHash})`, `workflow.export({id, source, projectId?, targetDir})` (chỉ từ UI, INV-10; Phase 3) | F05 |
 | topic | `workflows` → `{ids}` (thư mục workflow của người dùng vừa đổi; phải đăng ký, không có push ban đầu; Phase 3) | F05 |
