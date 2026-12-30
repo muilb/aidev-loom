@@ -2,7 +2,7 @@
 import { ApiFailure, type Db, ENGINE_QUERIES, type FindingSeverity } from '@aidev/contracts';
 import type { FindingsPort, StepRunRow } from '@aidev/kernel';
 import { afterEach, beforeEach, expect, it } from 'vitest';
-import { createFindingsPort, type ReportedFinding, sessionReviews } from '../src/index.ts';
+import { createFindingsPort, type ReportedFinding, sessionFindings, sessionReviews } from '../src/index.ts';
 import { openDb } from './helpers/db.ts';
 
 const S = '01JF0000000000000000000S01';
@@ -90,4 +90,27 @@ it('session lạ → not_found; session không có bước review → rỗng; l�
   expect(() => ask({ sessionId: '01JF0000000000000000000S99' })).toThrow(ApiFailure);
   for (const sessionId of [PLAIN, OTHER]) expect(ask({ sessionId })).toEqual({ items: [], nextCursor: null });
   expect(ask({ sessionId: OTHER, stepRunId: id }).items).toEqual([]);
+});
+
+it('lời và đường dẫn ra khỏi engine đã che; che làm chữ dài hơn vẫn trong trần của khung nhìn', () => {
+  const key = `ghp_${'a1B2'.repeat(9)}`;
+  run('soat', 1, { out: out(), findings: [f(1, 'major', `khoá ${key} nằm trong code`, { file: `src/${key}.ts` }), f(1, 'minor', 'token=abcd '.repeat(360))] });
+  const text = JSON.stringify([ask(), sessionFindings(db, ENGINE_QUERIES['session.findings'].input.parse({ sessionId: S }))]);
+  expect(text).not.toContain(key);
+  expect(text).toContain('nằm trong code');
+});
+
+it('nhiều finding: mỗi reviewer giữ 100 cái nặng nhất; trang dừng sớm khi quá nhiều chữ, con trỏ đi tiếp không sót lần nào', () => {
+  const many = (n: number, size: number) => [f(1, 'info', 'nhẹ nhất'), ...Array.from({ length: n }, (_, i) => f(1, 'major', `${i} ${'x'.repeat(size)}`)), f(1, 'critical', 'nặng nhất')];
+  run('soat', 1, { out: out(), findings: many(120, 1) });
+  const [only] = ask().items[0]?.output?.reviewers ?? [];
+  expect([only?.findings.length, only?.findings[0]?.message, only?.findings.at(-1)?.severity]).toEqual([100, 'nặng nhất', 'major']);
+  for (let i = 2; i <= 5; i++) run('soat', i, { out: out(), findings: many(98, 900) });
+  const seen: number[][] = [];
+  for (let cursor: string | null | undefined; cursor !== null;) {
+    const p: ReturnType<typeof ask> = ask(cursor === undefined ? {} : { cursor });
+    seen.push(p.items.map((r) => r.iteration));
+    cursor = p.nextCursor;
+  }
+  expect(seen).toEqual([[5, 4, 3], [2, 1]]);
 });
