@@ -23,3 +23,12 @@ export function planBlocks(plan: SprintPlan, rows: readonly PlanRowData[]): Plan
 
 /** Điều kiện bật nút đưa đi. */
 export const canSendPlan = (plan: SprintPlan, rows: readonly PlanRowData[]): boolean => planBlocks(plan, rows).length === 0;
+
+/**
+ * Điều kiện bật nút "Đưa tiếp" (R41): thẻ vừa đổi hoặc đã rời Backlog thì chỉ riêng thẻ đó ở lại; thẻ khác mà thiếu mục thì cả lần đưa bị từ chối.
+ * `opened`: sprint đã mở nên tên và ngày không dùng tới nữa.
+ */
+export function canResumePlan(plan: SprintPlan, rows: readonly PlanRowData[], opened: boolean): boolean {
+  const going = rows.filter(({ state }) => state.state === 'current');
+  return going.length > 0 && going.every(({ state }) => state.state === 'current' && state.gaps.length === 0) && (opened || invalidSprint(toSprintDraft(plan.sprint)).size === 0);
+}

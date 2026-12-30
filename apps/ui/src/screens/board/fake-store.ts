@@ -50,7 +50,10 @@ export function createStore(opts: FakeBoardOptions) {
   const logs = new Map<string, CardLog>();
   const sessions = new Map<string, string>();
 
+  /** Chạy khi nối lại trạm sau khi đã ngắt. */
+  const rejoined: (() => void)[] = [];
   const setStatus = (over: Partial<BoardStatus>) => {
+    if (status.connection === 'not_joined' && over.connection === 'online') rejoined.forEach((f) => f());
     status = { ...status, ...over };
     opts.emit?.([{ type: 'status', status }]);
   };
@@ -71,7 +74,7 @@ export function createStore(opts: FakeBoardOptions) {
   /** Mọi lệnh ghi cần đang nối trạm (R24). */
   const writable = () => void (status.connection === 'online' || fail(status.connection === 'not_joined' ? 'not_joined' : 'station_offline'));
   return {
-    accepted, acceptOf, boardOf, boards, cardOf, changed, contentHash, local, logOf, newId, others, sessions, setStatus, writable,
+    accepted, acceptOf, boardOf, boards, cardOf, changed, contentHash, local, logOf, newId, others, rejoined, sessions, setStatus, writable,
     status: () => status,
     certOk: () => certOk,
     confirmCert: (address: string) => {

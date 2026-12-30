@@ -9,8 +9,8 @@ export const toPlanSprint = ({ startsOn, endsOn, ...rest }: SprintDraft): Sprint
 export const toSprintDraft = ({ startsOn, endsOn, ...rest }: SprintPlan['sprint']): SprintDraft => ({ ...rest, startsOn: startsOn ?? '', endsOn: endsOn ?? '' });
 
 /** Thẻ Backlog chưa vào kế hoạch, đúng thứ tự trong cột. */
-export function backlogLeft(cards: readonly BoardCard[], items: readonly PlanItem[]): Card[] {
-  const planned = new Set(items.map((i) => i.cardId));
+export function backlogLeft(cards: readonly BoardCard[], items: readonly PlanItem[], sent: ReadonlySet<string> = new Set()): Card[] {
+  const planned = new Set([...items.map((i) => i.cardId), ...sent]);
   return toColumns(cards).backlog.map((c) => c.card).filter((c) => !planned.has(c.id));
 }
 
@@ -66,6 +66,8 @@ export interface PlanRowData {
   /** Vắng = thẻ không còn trên bảng. */
   card: Card | undefined;
   state: PlanItemState;
+  /** Chưa rõ trạm đã nhận lệnh gần nhất của thẻ này chưa (R41); `settleRows` đặt. */
+  unanswered?: boolean;
 }
 export function planRows(items: readonly PlanItem[], cards: readonly BoardCard[]): PlanRowData[] {
   const byId = new Map(cards.map(({ card }) => [card.id, card]));

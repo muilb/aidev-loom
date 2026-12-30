@@ -5,12 +5,13 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react
 import { useTranslation } from 'react-i18next';
 import { afterIdIn } from '../model.ts';
 import { addCards, assignItems, moveItem, removeItems, roomIn, type Assignment } from './plan-model.ts';
+import { confirmItem } from './plan-send-model.ts';
 import type { PlanState } from './usePlan.ts';
 
 /** Dữ kiện chứ không phải câu chữ, để đổi tiếng là câu báo đổi theo. */
-type Notice = { kind: 'added' | 'assigned' | 'removed'; count: number } | { kind: 'moved'; id: string; at: number; total: number };
+type Notice = { kind: 'added' | 'assigned' | 'removed'; count: number } | { kind: 'confirmed'; id: string } | { kind: 'moved'; id: string; at: number; total: number };
 
-export function usePlanEdits({ plan, edit }: Pick<PlanState, 'plan' | 'edit'>, codeOf: (cardId: string) => string) {
+export function usePlanEdits({ plan, edit, locked }: Pick<PlanState, 'plan' | 'edit' | 'locked'>, codeOf: (cardId: string) => string) {
   const { t } = useTranslation('f17');
   const [notice, setNotice] = useState<Notice | null>(null);
   const [dragged, setDragged] = useState<Card | string | null>(null);
@@ -44,12 +45,16 @@ export function usePlanEdits({ plan, edit }: Pick<PlanState, 'plan' | 'edit'>, c
     if (next !== plan) change((p) => moveItem(p, id, afterId), { kind: 'moved', id, at: next.items.findIndex((i) => i.cardId === id) + 1, total: plan.items.length });
   };
   return {
-    list, dragged,
-    notice: notice && (notice.kind === 'moved' ? t('plan.moved', { card: codeOf(notice.id), at: notice.at, total: notice.total }) : t(`plan.${notice.kind}`, { count: notice.count })),
+    list,
+    /** Đang đưa đi thì thả thẻ không có tác dụng. */
+    dragged: locked ? null : dragged,
+    notice: notice && (notice.kind === 'confirmed' ? t('changed.confirmed', { card: codeOf(notice.id) }) : notice.kind === 'moved' ? t('plan.moved', { card: codeOf(notice.id), at: notice.at, total: notice.total }) : t(`plan.${notice.kind}`, { count: notice.count })),
     /** Thẻ Backlog đang kéo, hoặc id thẻ trong kế hoạch. */
     drag: setDragged,
     add, move,
     assign: (ids: readonly string[], patch: Assignment) => change((p) => assignItems(p, new Set(ids), patch), { kind: 'assigned', count: ids.length }, ids.length > 1 ? '' : null),
+    /** Dùng bản `rev` của thẻ mà người lập vừa đọc (R38). */
+    confirm: (id: string, rev: number) => change((p) => confirmItem(p, id, rev), { kind: 'confirmed', id }),
     /** Bỏ một thẻ thì focus sang thẻ bên cạnh, bỏ nhiều thẻ thì về tiêu đề danh sách. */
     remove: (ids: readonly string[]) => {
       const at = plan.items.findIndex((i) => i.cardId === ids[0]);

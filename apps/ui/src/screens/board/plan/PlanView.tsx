@@ -1,5 +1,5 @@
 // Màn Lập sprint (F17 §4.7, §5; T-17-79): thay chỗ của bảng như màn nhận việc. Soạn được cả khi mất kết nối, vì kế hoạch chỉ nằm trên máy này.
-import { useEffect, useRef } from 'react';
+import { useLayoutEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { toApiError } from '../../../engine/transport.ts';
 import { dayKey } from '../../../i18n/day.ts';
@@ -15,7 +15,8 @@ export function PlanView(props: PlanViewProps) {
   const { projectId, board, onClose } = props;
   const plan = usePlan(projectId, () => ({ sprint: toPlanSprint(suggestSprint(sortSprints(board.sprints)[0], dayKey(new Date()))), items: [] }));
   const title = useRef<HTMLHeadingElement>(null);
-  useEffect(() => title.current?.focus({ preventScroll: true }), []);
+  // Tải xong thì tiêu đề là phần tử khác, nên đặt focus lại. Đặt ngay lúc gắn vào màn: chậm một nhịp thì giật mất focus của ô vừa bấm.
+  useLayoutEffect(() => title.current?.focus({ preventScroll: true }), [plan.ready]);
   const heading = (
     <h2 id="bd-plan-title" ref={title} tabIndex={-1}>
       {t('plan.title')}

@@ -5,7 +5,8 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { DialogFrame } from '../../../components/DialogFrame.tsx';
 
-export function DiscardPlan({ disabled, onDiscard }: { disabled: boolean; onDiscard(): Promise<ApiError | null> }) {
+/** `halfSent`: số thẻ đã có người và cỡ mới mà chưa đi (R41); bỏ cả kế hoạch thì không hỏi trả lại từng thẻ được nữa. */
+export function DiscardPlan({ disabled, halfSent, onDiscard }: { disabled: boolean; halfSent: number; onDiscard(): Promise<ApiError | null> }) {
   const { t } = useTranslation('f17');
   const [open, setOpen] = useState(false);
   const [pending, setPending] = useState(false);
@@ -30,7 +31,7 @@ export function DiscardPlan({ disabled, onDiscard }: { disabled: boolean; onDisc
         danger
         stayOpen
         title={t('plan.discardTitle')}
-        description={t('plan.discardText')}
+        description={halfSent > 0 ? `${t('plan.discardText')} ${t('restore.discard', { count: halfSent })}` : t('plan.discardText')}
         cancel={t('cancelCard.keep')}
         submit={t('plan.discardSubmit')}
         blocked={pending}

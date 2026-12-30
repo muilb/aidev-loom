@@ -1,41 +1,37 @@
 // Lưu bản kế hoạch đang soạn (F17 R37, plan §11.3; T-17-79): gộp các lần sửa trong nửa giây, mỗi lúc chỉ một lần lưu. Phần chưa lưu nằm ở kho
 // bản nháp của cửa sổ, nên lưu lỗi hay đổi màn không mất chữ và app hỏi trước khi đóng cửa sổ. Sống ngoài component: màn đóng rồi vẫn lưu nốt.
-import { SprintPlanSchema, type ApiError, type ApiOutput, type BoardPlan, type SprintPlan } from '@aidev/contracts';
+import type { ApiError, ApiOutput, BoardPlan, SprintPlan } from '@aidev/contracts';
 import { hashKey, type QueryClient } from '@tanstack/react-query';
+import { reread } from '../../../engine/reread.ts';
 import { toApiError, type EngineTransport } from '../../../engine/transport.ts';
 import type { DraftStore } from '../../../shell/drafts.ts';
+import { planDrain, type PendingPlan, type SaverState } from './plan-drain.ts';
+import { planStarter } from './plan-starter.ts';
 
 export const SAVE_DELAY_MS = 500;
 export const planQueryKey = (projectId: string) => ['board.plan.get', { projectId }] as const;
 export const planDraftKey = (projectId: string) => `board/${projectId}/plan`;
 
-/** Phần chưa lưu; `rev`: bản đã lưu mà nó bắt đầu từ đó. */
-export interface PendingPlan {
-  plan: SprintPlan;
-  rev: number;
-}
-export interface SaverState {
-  saving: boolean;
-  error: ApiError | null;
-  /** Chữ của cửa sổ này đã bị bản ở cửa sổ khác thay; người dùng lấy lại được. */
-  replaced: SprintPlan | null;
-}
-const IDLE: SaverState = { saving: false, error: null, replaced: null };
+const IDLE: SaverState = { saving: false, starting: false, error: null, replaced: null };
 
-/** Ví dụ tên quá dài: giữ trên màn, chưa gửi. */
-export const isSavable = (plan: SprintPlan) => SprintPlanSchema.safeParse(plan).success;
 const same = (a: unknown, b: unknown) => hashKey([a]) === hashKey([b]);
 
 /** Bản đã lưu, ở bộ nhớ đọc của cửa sổ. */
-function savedPlan(qc: QueryClient, projectId: string) {
+function savedPlan(engine: EngineTransport, qc: QueryClient, projectId: string) {
   const queryKey = planQueryKey(projectId);
+  const keep = (next: BoardPlan | null) => {
+    // Bỏ lần đọc đang chạy, để bản cũ không ghi đè bản vừa có.
+    void qc.cancelQueries({ queryKey });
+    qc.setQueryData<ApiOutput<'board.plan.get'>>(queryKey, { current: next });
+  };
   return {
     current: () => qc.getQueryData<ApiOutput<'board.plan.get'>>(queryKey)?.current ?? null,
-    keep(next: BoardPlan | null) {
-      // Bỏ lần đọc đang chạy, để bản cũ không ghi đè bản vừa có.
-      void qc.cancelQueries({ queryKey });
-      qc.setQueryData<ApiOutput<'board.plan.get'>>(queryKey, { current: next });
-    },
+    keep,
+    reload: async () => keep((await engine.call('board.plan.get', { projectId })).current),
+    refresh: () => void reread(qc, queryKey),
+    reading: () => qc.isFetching({ queryKey }) > 0,
+    /** Engine đã báo đổi (tin `plan`) mà chưa đọc lại xong. */
+    stale: () => qc.getQueryState(queryKey)?.isInvalidated === true,
   };
 }
 
@@ -58,30 +54,9 @@ function createPlanSaver(engine: EngineTransport, qc: QueryClient, drafts: Draft
   let timer: ReturnType<typeof setTimeout> | undefined;
   let running: Promise<void> | null = null;
   const pending = () => drafts.get(key) as PendingPlan | undefined;
-  const { current, keep } = savedPlan(qc, projectId);
-  const reload = async () => keep((await engine.call('board.plan.get', { projectId })).current);
-
-  /** Cửa sổ khác vừa lưu: hiện bản đó, giữ bản của mình để lấy lại. Hai bản giống nhau (câu trả lời lần trước bị mất) thì coi như đã lưu. */
-  const giveWay = async () => {
-    await reload();
-    const mine = pending();
-    drafts.clear(key);
-    if (mine && !same(mine.plan, current()?.plan)) set({ replaced: mine.plan });
-  };
-  const drain = async () => {
-    for (let sent = pending(); sent && isSavable(sent.plan); sent = pending()) {
-      try {
-        const next = await engine.call('board.plan.save', { projectId, planRev: sent.rev, plan: sent.plan });
-        keep(next);
-        const now = pending();
-        if (now?.plan === sent.plan) drafts.clear(key);
-        else if (now) drafts.set(key, { ...now, rev: next.rev });
-      } catch (e) {
-        if (toApiError(e).reason !== 'plan_changed') throw e;
-        await giveWay();
-      }
-    }
-  };
+  const saved = savedPlan(engine, qc, projectId);
+  const { current, keep } = saved;
+  const { drain, giveWay } = planDrain({ engine, drafts, projectId, key, saved, same, set });
   /** Lưu ngay phần đang chờ. */
   const flush = (): Promise<void> => {
     clearTimeout(timer);
@@ -97,10 +72,10 @@ function createPlanSaver(engine: EngineTransport, qc: QueryClient, drafts: Draft
     return running;
   };
   return {
-    state, subscribe,
-    flush,
-    /** `fallback`: bản để bắt đầu khi chưa soạn lần nào. */
+    state, subscribe, flush,
+    /** `fallback`: bản để bắt đầu khi chưa soạn lần nào. Đang đưa đi thì không sửa được (R40). */
     edit(change: (plan: SprintPlan) => SprintPlan, fallback: SprintPlan) {
+      if (state().starting || current()?.send?.state === 'sending') return;
       const now = pending();
       const from = now?.plan ?? current()?.plan ?? fallback;
       const plan = change(from);
@@ -112,13 +87,14 @@ function createPlanSaver(engine: EngineTransport, qc: QueryClient, drafts: Draft
     },
     /** Đã xem bản của cửa sổ khác và dùng bản đó. */
     acceptOther: () => set({ replaced: null }),
+    start: planStarter({ ...saved, engine, projectId, flush, same, set, pending: () => pending() !== undefined, failed: () => state().error }),
     /** Bỏ cả bản nháp. Trả lỗi để hộp hỏi lại hiện; `plan_changed` thì màn đã có bản mới để xem trước khi bỏ. */
     async discard(): Promise<ApiError | null> {
       clearTimeout(timer);
       await running;
-      const saved = current();
+      const now = current();
       try {
-        if (saved) await engine.call('board.plan.discard', { projectId, planRev: saved.rev, confirmed: true });
+        if (now) await engine.call('board.plan.discard', { projectId, planRev: now.rev, confirmed: true });
       } catch (e) {
         const error = toApiError(e);
         if (error.reason === 'plan_changed') await giveWay().catch(() => undefined);
