@@ -7,7 +7,8 @@ import { useTranslation } from 'react-i18next';
 import { useEngine } from '../../../engine/EngineProvider.tsx';
 import { toApiError } from '../../../engine/transport.ts';
 import { STATE_SYMBOL, displayState } from '../common/status.ts';
-import { DraftActionsContext, type DraftActions } from '../../board/drafts/draft-actions.ts';
+import { DraftActionsContext, type DraftActions, type OpenedDrafts } from '../../board/drafts/draft-actions.ts';
+import { DraftsView } from '../../board/drafts/DraftsView.tsx';
 import { useDraftMessage, type DraftComposer } from '../../board/drafts/useDraftMessage.ts';
 import { SessionHeader } from '../header/SessionHeader.tsx';
 import { useSessionDetail } from '../header/useSessionDetail.ts';
@@ -79,19 +80,25 @@ function ChatBody({ session, draft }: { session: SessionDetail; draft?: DraftCom
   const agentSwitch = useAgentSwitch(session.id);
   const { outgoing, send } = useOutgoing(session.id, agentSwitch.settled);
   const canSend = chatCanSend(session);
-  const actions: DraftActions | null = draft ? { sessionId: session.id, canSend, ask: (text) => send(() => draft.build(text)) } : null;
+  const [opened, setOpened] = useState<OpenedDrafts | null>(null);
+  const answering = session.state === 'running' || session.state === 'queued';
+  const actions: DraftActions | null = draft ? { sessionId: session.id, canSend, ask: (text) => send(() => draft.build(text)), open: setOpened, answering } : null;
   return (
     <div className="ch">
       <SessionHeader session={session} extra={<RunWorkflowButton session={session} />} />
-      <TurnStatus session={session} sending={outgoing?.sending === true} />
-      <div className="ch-transcript">
-        <DraftActionsContext value={actions}>
-          <ConversationTab sessionId={session.id} session={session} outgoing={outgoing} />
-        </DraftActionsContext>
+      {opened && session.projectId !== null && <DraftsView projectId={session.projectId} drafts={opened} onClose={() => setOpened(null)} />}
+      {/* Ẩn chứ không gỡ: chữ đang gõ và chỗ đang đọc còn nguyên khi quay lại. */}
+      <div className="ch-main" hidden={opened !== null}>
+        <TurnStatus session={session} sending={outgoing?.sending === true} />
+        <div className="ch-transcript">
+          <DraftActionsContext value={actions}>
+            <ConversationTab sessionId={session.id} session={session} outgoing={outgoing} />
+          </DraftActionsContext>
+        </div>
+        {needsBudgetAnswer(session) && <BudgetPrompt session={session} />}
+        {needsResume(session) && <ResumePrompt session={session} ready={agentSwitch.settled} />}
+        <Composer send={send} canSend={canSend} projectId={session.projectId} {...(draft ? { draft } : {})} agent={<AgentPicker session={session} agentSwitch={agentSwitch} />} />
       </div>
-      {needsBudgetAnswer(session) && <BudgetPrompt session={session} />}
-      {needsResume(session) && <ResumePrompt session={session} ready={agentSwitch.settled} />}
-      <Composer send={send} canSend={canSend} projectId={session.projectId} {...(draft ? { draft } : {})} agent={<AgentPicker session={session} agentSwitch={agentSwitch} />} />
     </div>
   );
 }

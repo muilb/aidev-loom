@@ -15,6 +15,8 @@ export interface DraftActions {
   canSend: boolean;
   /** Gửi một tin "Soạn thẻ"; ném lỗi engine khi không gửi được. */
   ask(text: string): Promise<void>;
+  /** Agent đang trả lời: chưa mở được khối, vì câu trả lời đó có thể mang khối mới hơn. */
+  answering?: boolean;
   /** Mở màn thẻ nháp. */
   open?(drafts: OpenedDrafts): void;
 }

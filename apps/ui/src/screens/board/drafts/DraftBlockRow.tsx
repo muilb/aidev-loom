@@ -62,7 +62,7 @@ export function DraftBlockRow({ stepRunId, turn, read, latest }: DraftBlockRowPr
   const actions = useContext(DraftActionsContext);
   if (!actions) return null;
   if (read.state === 'broken') return <Broken problems={read.problems} latest={latest} actions={actions} />;
-  const { open, sessionId } = actions;
+  const { open, sessionId, answering = false } = actions;
   return (
     <div className="dr-block">
       <span>{t('drafts.count', { count: read.cards.length })}</span>
@@ -70,6 +70,7 @@ export function DraftBlockRow({ stepRunId, turn, read, latest }: DraftBlockRowPr
         <button
           type="button"
           className={latest ? 'sh-btn sh-btn-primary' : 'sh-btn'}
+          disabled={answering}
           onClick={() => open({ source: { kind: 'chat', sessionId, stepRunId, turn }, cards: read.cards, latest })}
         >
           {t(latest ? 'drafts.open' : 'drafts.view')}

@@ -575,6 +575,21 @@
     "unknown": "Chưa đếm được hết thẻ máy này giữ."
   },
   "drafts": {
+    "intro": "Xem lại từng thẻ, sửa hoặc bỏ chọn. Chỉ khi bạn bấm tạo thì thẻ mới vào Backlog.",
+    "oldIntro": "Đã có danh sách mới hơn trong chat nên danh sách này chỉ để xem.",
+    "back": "Quay lại chat",
+    "done": "Xong",
+    "reset": "Lấy lại chữ của AI",
+    "same": "Giống {{cards}}. Chọn thẻ này nghĩa là bạn đồng ý tạo thêm một thẻ trùng tiêu đề.",
+    "hidden": "Thẻ có ký tự không nhìn thấy, hiện thành ⟨U+…⟩. Đọc kỹ trước khi chọn.",
+    "after": "Làm sau thẻ {{cards}}",
+    "missing": "Còn thiếu {{gaps}}; bổ sung sau khi vào Backlog cũng được.",
+    "noWorkflows": "Không đọc được danh sách workflow của project nên chưa tạo được.",
+    "brokenChosen": "{{count}} thẻ đang chọn còn lỗi. Sửa hoặc bỏ chọn.",
+    "error": {
+      "workflow": "Project không có workflow này. Chọn workflow khác.",
+      "total": "Yêu cầu và điều kiện xong cộng lại quá {{max}} ký tự."
+    },
     "count": "{{count}} thẻ nháp",
     "open": "Xem và tạo",
     "view": "Xem",

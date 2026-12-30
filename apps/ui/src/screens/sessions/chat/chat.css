@@ -8,6 +8,17 @@
   min-height: 0;
 }
 
+.ch-main {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.ch-main[hidden] {
+  display: none;
+}
+
 .ch-status {
   display: flex;
   align-items: center;
