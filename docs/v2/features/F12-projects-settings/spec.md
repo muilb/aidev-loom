@@ -79,8 +79,8 @@ Số rule giữ nguyên (không đánh lại) vì F01, F10, F16 tham chiếu t�
   - Thêm, xoá, kéo đổi thứ tự được.
   - Chỉ liệt kê cặp thoả năng lực vai trò (v1: implementer chỉ có model Claude; reviewer chỉ model có `structuredOutput`).
   - Danh sách model lấy từ `listModels()` của provider. Model ngoài danh sách nhập tay được, kèm nút "Kiểm tra model…" (gọi thử, tốn token, hỏi xác nhận).
-    - Engine nhớ danh sách đọc được theo từng tài khoản, qua các lần mở app: trả ngay bản đã biết, đọc lại ở phía sau. Settings › Agent ghi lúc đọc. Đăng xuất hoặc đổi tài khoản → bỏ bản cũ.
-    - Dấu nhận tài khoản là mã băm từ thông tin đăng nhập của hãng (không dùng email), khi cất băm thêm một chuỗi ngẫu nhiên riêng của máy. Chỉ dùng trong engine: không ghi log, không vào gói chẩn đoán, không hiện ở giao diện, không gửi đi đâu.
+    - Engine nhớ danh sách đọc được theo từng tài khoản, qua các lần mở app: trả ngay bản đã biết, đọc lại ở phía sau. Settings › Agent ghi lúc đọc. Đăng xuất → bỏ bản cũ. Dấu tài khoản đổi → đọc lại ngay; trong lúc đó màn vẫn hiện bản cũ kèm chữ "đang đọc lại", còn chọn agent để chạy thì chờ bản mới (tối đa 15 giây như dưới).
+    - Dấu nhận tài khoản là mã băm từ thông tin đăng nhập của hãng (không dùng email); riêng Codex lấy lúc ghi và cỡ của file đăng nhập, không mở file đó, nên CLI tự làm mới đăng nhập thì dấu cũng đổi. Khi cất băm thêm một chuỗi ngẫu nhiên riêng của máy. Chỉ dùng trong engine: không ghi log, không vào gói chẩn đoán, không hiện ở giao diện, không gửi đi đâu.
     - Mỗi lần đọc ghi lại dấu lúc bắt đầu; đọc xong mà dấu đã khác → bỏ kết quả.
     - File nhớ hỏng hoặc khác khuôn → coi như chưa có. Ghi qua file tạm rồi đổi tên.
     - Model không có trong bản đã biết → chờ bản đọc lại, tối đa 15 giây, rồi mới kết luận "model không có"; quá giờ hoặc đọc lỗi → kết luận theo bản đang có. Model còn trong bản đã biết nhưng tài khoản không dùng được nữa → lượt chạy báo "model không dùng được" và xử lý theo cài đặt khi agent không dùng được (R6b).

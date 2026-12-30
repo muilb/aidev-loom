@@ -21,7 +21,8 @@ function Row({ role, index, row, count, providers, allowed, readScope, onChange,
   const text = useProviderText();
   const id = useId();
   const eligible = eligibleProviders(role, providers, allowed);
-  const models = eligibleModels(role, providers.find((p) => p.manifest.id === row.provider));
+  const provider = providers.find((p) => p.manifest.id === row.provider);
+  const models = eligibleModels(role, provider);
   const status = rowStatus(row, providers, allowed, readScope);
   const n = index + 1;
   return (
@@ -50,6 +51,7 @@ function Row({ role, index, row, count, providers, allowed, readScope, onChange,
         ))}
       </select>
       <StatusBadge status={status} />
+      {provider?.modelsPending && <span className="st-hint">{t(models.length ? 'agentSettings.modelsRereading' : 'agentSettings.modelsReading')}</span>}
       <button type="button" className="sh-btn" aria-label={t('agentSettings.moveUp', { n })} disabled={index === 0} onClick={() => onMove(index - 1)}>
         {t('agentSettings.up')}
       </button>

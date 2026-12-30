@@ -7,7 +7,7 @@ import { describe, expect, it } from 'vitest';
 import type { ThreadEvent } from '@openai/codex-sdk';
 import type { AgentRunInput, ProviderToolProfile } from '@aidev/contracts';
 import { providerContract, runTurn, totalUsage, type ContractHarness, type ProfileEffect } from '@aidev/provider-testkit';
-import { codexAuthStatus, codexFamily, codexModels, codexUsage, createCodexProvider, toModelInfo, type CodexProviderOptions } from '../src/index.ts';
+import { codexAuthStatus, codexFamily, codexModels, codexUsage, codexAccountMark, createCodexProvider, toModelInfo, type CodexProviderOptions } from '../src/index.ts';
 import { loadFixture, replayCodex } from './replay-codex.ts';
 
 const CWD = path.resolve('replay-cwd');
@@ -210,6 +210,27 @@ describe('provider-codex — riêng', () => {
     expect(aliases()).toEqual([]);
     const broken = createCodexProvider({ catalog: () => Promise.reject(new Error('x')) });
     expect((await broken.listModels()).filter((m) => m.alias === 'default')).toHaveLength(1);
+  });
+
+  it('T-16-62: dấu tài khoản đổi khi đăng nhập, đổi khoá, đăng xuất; không chứa giá trị khoá; readModels lỗi thì ném', async () => {
+    const homeDir = fs.mkdtempSync(path.join(os.tmpdir(), 'codex home '));
+    const login = path.join(homeDir, '.codex', 'auth.json');
+    const mark = (env: Record<string, string> = {}) => codexAccountMark(env, homeDir);
+    expect(mark()).toBeNull();
+    fs.mkdirSync(path.dirname(login));
+    fs.writeFileSync(login, '{}');
+    const first = mark();
+    expect(first).toMatch(/^[0-9a-f]{16}$/);
+    expect(mark()).toBe(first);
+    fs.writeFileSync(login, '{"khac":1}');
+    expect(mark()).not.toBe(first);
+    expect(mark({ OPENAI_API_KEY: 'mot' })).not.toBe(mark({ OPENAI_API_KEY: 'hai' }));
+    expect(mark({ OPENAI_API_KEY: 'mot' })).not.toContain('mot');
+    fs.rmSync(login);
+    expect(mark()).toBeNull();
+    const empty = createCodexProvider({ env: {}, homeDir, catalog: () => Promise.resolve([]) });
+    await expect(empty.readModels?.()).rejects.toThrow();
+    fs.rmSync(homeDir, { recursive: true, force: true });
   });
 
   it('listModels: đăng nhập sau khi mở app → đọc lại catalog; không đổi trạng thái → dùng cache', async () => {

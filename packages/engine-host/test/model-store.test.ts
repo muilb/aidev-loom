@@ -1,0 +1,78 @@
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import type { ModelInfo } from '@aidev/contracts';
+import { createModelStore, MODEL_LISTS_FILE } from '../src/model-store.ts';
+import { createProviders } from '../src/providers.ts';
+
+const MODEL: ModelInfo = { id: 'm-1', family: 'm', capabilities: { structuredOutput: true, effort: [] }, costTier: 'mid' };
+let home: string;
+const file = () => path.join(home, MODEL_LISTS_FILE);
+
+beforeEach(() => (home = fs.mkdtempSync(path.join(os.tmpdir(), 'aidev models '))));
+afterEach(() => fs.rmSync(home, { recursive: true, force: true }));
+
+describe('engine-host — model-lists.json (F12 R6, T-16-62)', () => {
+  it('cất rồi mở lại app vẫn còn; dấu tài khoản không nằm nguyên trong file, hai máy ra hai dấu khác nhau', () => {
+    createModelStore(home).save('claude', 'dau-an', { readAt: 7, models: [MODEL] });
+    expect(createModelStore(home).load('claude', 'dau-an')).toEqual({ readAt: 7, models: [MODEL], mine: true });
+    expect(fs.readdirSync(home)).toEqual([MODEL_LISTS_FILE]);
+    const first = JSON.parse(fs.readFileSync(file(), 'utf8'));
+    expect(JSON.stringify(first)).not.toContain('dau-an');
+    fs.rmSync(file());
+    createModelStore(home).save('claude', 'dau-an', { readAt: 7, models: [MODEL] });
+    expect(JSON.parse(fs.readFileSync(file(), 'utf8')).items.claude.account).not.toBe(first.items.claude.account);
+  });
+
+  it('dấu tài khoản khác → trả kèm `mine: false`; đã đăng xuất → xoá khỏi file, giữ provider khác', () => {
+    const store = createModelStore(home);
+    store.save('claude', 'an', { readAt: 7, models: [MODEL] });
+    store.save('codex', 'an', { readAt: 8, models: [MODEL] });
+    expect(store.load('claude', 'binh')).toMatchObject({ readAt: 7, mine: false });
+    expect(store.load('claude', null)).toBeUndefined();
+    expect(Object.keys(JSON.parse(fs.readFileSync(file(), 'utf8')).items)).toEqual(['codex']);
+    expect(store.load('codex', null)).toBeUndefined();
+    expect(createModelStore(home).load('codex', 'an')).toBeUndefined();
+  });
+
+  it.each([['hỏng', '{"salt":'], ['null', 'null'], ['khác khuôn', '{"claude":{"models":[]}}'], ['mục sai', '{"salt":"0123456789abcdef","items":{"claude":{"account":1},"x":null}}']])(
+    'file %s → coi như chưa có, không lỗi, ghi lại được', (_name, text) => {
+      fs.writeFileSync(file(), text);
+      const store = createModelStore(home);
+      expect(store.load('claude', 'an')).toBeUndefined();
+      store.save('claude', 'an', { readAt: 7, models: [MODEL] });
+      expect(createModelStore(home).load('claude', 'an')?.readAt).toBe(7);
+    },
+  );
+
+  it('không ghi được → báo lỗi ra ngoài, bản nhớ trong lần mở này vẫn dùng được', () => {
+    const errors: unknown[] = [];
+    const store = createModelStore(path.join(home, 'khong-co'), (e) => errors.push(e));
+    store.save('claude', 'an', { readAt: 7, models: [MODEL] });
+    expect(errors).toHaveLength(1);
+    expect(store.load('claude', 'an')?.readAt).toBe(7);
+  });
+
+  it('nối thật: mở app lần hai trả ngay danh sách của lần đầu, không chờ CLI', async () => {
+    let answer: (() => void) | undefined;
+    const open = (hang: boolean) =>
+      createProviders({
+        e2e: false, resourcesPath: '', isPackaged: false, aidevHome: home,
+        claude: {
+          env: { ANTHROPIC_API_KEY: 'gia' }, homeDir: home,
+          query: () => ({
+            close: () => undefined,
+            supportedModels: () => new Promise((ok) => { answer = () => ok([{ value: 'm-1', displayName: 'M', description: '' }] as never); if (!hang) answer(); }),
+            async *[Symbol.asyncIterator]() { /* không có tin nào */ },
+          }),
+        },
+      });
+    const first = await open(false);
+    expect((await first.models('claude')).map((m) => m.id)).toEqual(['m-1']);
+    const second = await open(true);
+    expect((await second.models('claude')).map((m) => m.id)).toEqual(['m-1']);
+    expect(second.modelList('claude')).toMatchObject({ pending: false, readAt: expect.any(Number) });
+    expect(answer).toBeDefined();
+  });
+});

@@ -26,7 +26,7 @@ export const ProviderStatusSchema = z.strictObject({
   modelsError: z.string().max(2000).nullable(),
   /** Lúc đọc được `models` từ provider; null = đang dùng danh sách dự phòng. Vắng = engine không biết. */
   modelsReadAt: TimestampSchema.nullable().optional(),
-  /** Chưa có danh sách nào và đang đọc lần đầu: `models` rỗng, giao diện hỏi lại sau. */
+  /** Đang đọc, giao diện hỏi lại sau. `models` rỗng = lần đầu; có mục = bản trước khi dấu tài khoản đổi. */
   modelsPending: z.literal(true).optional(),
   turns: z.strictObject({ running: count, waiting: count, maxConcurrent: z.number().int().min(1).max(8) }),
   rateLimitedUntil: TimestampSchema.nullable(),

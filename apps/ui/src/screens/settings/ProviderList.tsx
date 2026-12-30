@@ -55,6 +55,16 @@ function LoginHelp({ auth }: { auth: ProviderStatus['manifest']['auth'] }) {
   );
 }
 
+/** Danh sách model đọc lúc nào (F12 R6). Chưa đăng nhập thì đã có hướng dẫn đăng nhập, không nói thêm. */
+function ModelsRead({ p }: { p: ProviderStatus }) {
+  const { t, i18n } = useTranslation('f12');
+  if (p.auth.state === 'missing' || p.modelsReadAt === undefined) return null;
+  if (p.modelsPending) return <p className="st-hint" role="status">{t(p.models.length ? 'agentSettings.modelsRereading' : 'agentSettings.modelsReading')}</p>;
+  if (p.modelsReadAt === null) return <p className="st-hint">{t('agentSettings.modelsFallback')}</p>;
+  const time = new Intl.DateTimeFormat(i18n.language, { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(p.modelsReadAt));
+  return <p className="st-hint">{t('agentSettings.modelsReadAt', { time })}</p>;
+}
+
 function ProviderItem({ p, readScope }: { p: ProviderStatus; readScope: ReadScope }) {
   const { t } = useTranslation('f12');
   const text = useProviderText();
@@ -77,6 +87,7 @@ function ProviderItem({ p, readScope }: { p: ProviderStatus; readScope: ReadScop
       </div>
       {p.auth.state !== 'ok' && <LoginHelp auth={p.manifest.auth} />}
       {p.auth.state === 'ok' && scopeBlocks(p, readScope) && <p className="st-warn">{t('agentSettings.scopeBlocked')}</p>}
+      <ModelsRead p={p} />
       {p.modelsError !== null && <p className="st-hint">{t('agentSettings.modelsError')}</p>}
     </li>
   );

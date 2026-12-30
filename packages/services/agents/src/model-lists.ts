@@ -1,35 +1,56 @@
 // Nhớ danh sách model của từng provider qua các lần mở app (F12 R6, T-16-62). Đọc danh sách có khi mất nhiều giây (phải mở CLI), nên trả
-// ngay bản đã biết và đọc lại ở phía sau. Bản nhớ gắn với tài khoản: dấu tài khoản đổi thì bỏ.
+// ngay bản đã biết và đọc lại ở phía sau. Bản nhớ gắn với tài khoản: dấu tài khoản đổi thì đọc lại ngay, đăng xuất thì bỏ.
 import type { ModelInfo } from '@aidev/contracts';
 import type { ListedProvider, ModelLists } from '@aidev/kernel';
 
-export interface StoredModels {
-  account: string;
-  readAt: number;
+export interface KnownModels {
   models: readonly ModelInfo[];
+  readAt: number;
 }
 
 /** Chỗ cất bản nhớ (engine-host: `model-lists.json`). Không được ném lỗi: mất bản nhớ chỉ là phải đọc lại. */
 export interface ModelStore {
-  load(provider: string): StoredModels | undefined;
-  save(provider: string, value: StoredModels): void;
-  drop(provider: string): void;
+  /** Bản nhớ, kèm có đúng dấu tài khoản này không. `account` null = chưa đăng nhập: xoá bản nhớ. */
+  load(provider: string, account: string | null): (KnownModels & { mine: boolean }) | undefined;
+  save(provider: string, account: string, value: KnownModels): void;
 }
 
 /** App mở lâu: bản đọc được quá một ngày thì đọc lại. */
 export const REREAD_MS = 24 * 60 * 60 * 1000;
 /** Lần đọc bị lỗi: thử lại sau mười phút, lúc có người hỏi. */
 export const RETRY_MS = 10 * 60 * 1000;
+/** Chờ một lần đọc lâu nhất bao lâu (F12 R6); quá giờ thì dùng bản đang có, lần đọc vẫn chạy tiếp. */
+export const WAIT_MS = 15_000;
+
+type Listed = { models: readonly ModelInfo[]; readAt: number | null };
 
 interface Entry {
   account: string | null;
-  known?: { models: readonly ModelInfo[]; readAt: number | null };
+  known?: Listed;
+  /**
+   * Bản đọc trước khi dấu tài khoản đổi. Dấu đổi chưa chắc là đổi tài khoản (Codex tự làm mới đăng nhập), nên màn vẫn hiện bản này trong lúc
+   * đọc lại; chọn agent để chạy thì chờ bản mới.
+   */
+  before?: Listed;
   reading?: Promise<void>;
   /** Trước mốc này không đọc lại. */
   nextRead: number;
 }
 
-export function createModelLists({ store, now = Date.now, onError = () => {} }: { store?: ModelStore; now?: () => number; onError?: (err: unknown) => void } = {}): ModelLists {
+export interface ModelListOptions {
+  store?: ModelStore;
+  now?: () => number;
+  waitMs?: number;
+  onError?: (err: unknown) => void;
+}
+
+/** Chờ `p`, nhưng không quá `ms`. */
+function atMost(p: Promise<void>, ms: number): Promise<void> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  return Promise.race([p, new Promise<void>((done) => (timer = setTimeout(done, ms)))]).finally(() => clearTimeout(timer));
+}
+
+export function createModelLists({ store, now = Date.now, waitMs = WAIT_MS, onError = () => {} }: ModelListOptions = {}): ModelLists {
   const entries = new Map<string, Entry>();
 
   function entryOf(p: ListedProvider): Entry {
@@ -37,10 +58,13 @@ export function createModelLists({ store, now = Date.now, onError = () => {} }: 
     const account = p.accountMark();
     const current = entries.get(id);
     if (current && current.account === account) return current;
-    const saved = store?.load(id);
-    const mine = saved && saved.account === account ? saved : undefined;
-    if (saved && !mine) store?.drop(id);
-    const next: Entry = { account, nextRead: 0, ...(mine ? { known: { models: mine.models, readAt: mine.readAt } } : {}) };
+    const next: Entry = { account, nextRead: 0 };
+    const saved = store?.load(id, account);
+    if (saved) next[saved.mine ? 'known' : 'before'] = { models: saved.models, readAt: saved.readAt };
+    else if (current && account !== null && current.account !== null) {
+      const before = current.known ?? current.before;
+      if (before) next.before = before;
+    }
     entries.set(id, next);
     return next;
   }
@@ -48,12 +72,14 @@ export function createModelLists({ store, now = Date.now, onError = () => {} }: 
   async function read(p: ListedProvider, e: Entry): Promise<void> {
     try {
       const models = await p.readModels();
-      e.known = { models, readAt: now() };
+      // Tài khoản đổi trong lúc đọc: danh sách này không biết là của ai.
+      if (p.accountMark() !== e.account) return;
+      const known = { models, readAt: now() };
+      e.known = known;
       e.nextRead = now() + REREAD_MS;
-      // Tài khoản đổi trong lúc đọc, hoặc chưa đăng nhập: không cất.
-      if (e.account !== null && p.accountMark() === e.account) store?.save(p.manifest.id, { account: e.account, readAt: now(), models });
+      if (e.account !== null) store?.save(p.manifest.id, e.account, known);
     } catch (err) {
-      e.known ??= { models: p.fallbackModels, readAt: null };
+      e.known ??= e.before ?? { models: p.fallbackModels, readAt: null };
       e.nextRead = now() + RETRY_MS;
       onError(err);
     }
@@ -67,17 +93,20 @@ export function createModelLists({ store, now = Date.now, onError = () => {} }: 
   }
 
   async function latest(p: ListedProvider): Promise<readonly ModelInfo[]> {
-    const e = touch(p);
-    await e.reading;
-    return e.known?.models ?? p.fallbackModels;
+    const { reading } = touch(p);
+    if (reading) await atMost(reading, waitMs);
+    // Đọc lại mục: tài khoản có thể vừa đổi trong lúc chờ.
+    const { known, before } = entryOf(p);
+    return (known ?? before)?.models ?? p.fallbackModels;
   }
 
   return {
     latest,
     models: async (p) => touch(p).known?.models ?? latest(p),
     view(p) {
-      const { known } = touch(p);
-      return { models: known?.models ?? [], readAt: known?.readAt ?? null, pending: !known };
+      const { known, before } = touch(p);
+      const shown = known ?? before;
+      return { models: shown?.models ?? [], readAt: shown?.readAt ?? null, pending: !known };
     },
   };
 }

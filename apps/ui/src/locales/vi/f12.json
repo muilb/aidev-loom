@@ -610,6 +610,10 @@
       "unknown": "Không rõ trạng thái đăng nhập"
     },
     "loginHint": "Cách đăng nhập:",
+    "modelsReading": "Đang đọc danh sách model…",
+    "modelsRereading": "Đang đọc lại danh sách model…",
+    "modelsFallback": "Chưa đọc được danh sách model của tài khoản, đang dùng danh sách có sẵn. Vẫn nhập tay được.",
+    "modelsReadAt": "Danh sách model đọc lúc {{time}}.",
     "modelsError": "Không đọc được danh sách model; vẫn nhập tay được.",
     "rolesTitle": "Agent theo vai trò",
     "role": {

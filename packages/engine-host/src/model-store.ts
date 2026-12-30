@@ -1,23 +1,34 @@
-// `<AIDEV_HOME>/model-lists.json` (01 §5.1): danh sách model đã đọc của từng provider (F12 R6). File hỏng, thiếu hay không ghi được thì coi như
-// chưa có bản nhớ, không làm hỏng việc đang chạy.
+// `<AIDEV_HOME>/model-lists.json` (01 §5.1): danh sách model đã đọc của từng provider (F12 R6). File thiếu, hỏng, khác khuôn hay không ghi
+// được thì coi như chưa có bản nhớ, không làm hỏng việc đang chạy. Dấu tài khoản băm thêm chuỗi ngẫu nhiên riêng của máy trước khi ghi.
+import { createHash, randomBytes } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { ModelInfoSchema } from '@aidev/contracts';
-import type { ModelStore, StoredModels } from '@aidev/service-agents';
+import type { KnownModels, ModelStore } from '@aidev/service-agents';
 
 export const MODEL_LISTS_FILE = 'model-lists.json';
 
 const ModelsSchema = ModelInfoSchema.array().min(1).max(500);
-type Saved = Record<string, StoredModels>;
 
-/** Bỏ mục sai dạng, giữ các mục còn lại. */
+interface Saved {
+  salt: string;
+  items: Record<string, KnownModels & { account: string }>;
+}
+
+const empty = (): Saved => ({ salt: randomBytes(16).toString('hex'), items: {} });
+
+/** Bỏ mục sai dạng, giữ các mục còn lại; không có `salt` → bỏ cả file. */
 function parse(text: string): Saved {
-  const out: Saved = {};
-  for (const [id, raw] of Object.entries((JSON.parse(text) ?? {}) as Record<string, Partial<StoredModels> | null>)) {
-    const models = ModelsSchema.safeParse(raw?.models);
-    if (models.success && typeof raw?.account === 'string' && Number.isSafeInteger(raw.readAt)) out[id] = { account: raw.account, readAt: raw.readAt as number, models: models.data };
+  const raw = JSON.parse(text) as { salt?: unknown; items?: Record<string, Partial<Saved['items'][string]> | null> } | null;
+  if (typeof raw?.salt !== 'string' || raw.salt.length < 16) return empty();
+  const items: Saved['items'] = {};
+  for (const [id, item] of Object.entries(raw.items ?? {})) {
+    const models = ModelsSchema.safeParse(item?.models);
+    if (models.success && typeof item?.account === 'string' && Number.isSafeInteger(item.readAt)) {
+      items[id] = { account: item.account, readAt: item.readAt as number, models: models.data };
+    }
   }
-  return out;
+  return { salt: raw.salt, items };
 }
 
 export function createModelStore(aidevHome: string, onError: (err: unknown) => void = () => {}): ModelStore {
@@ -30,27 +41,31 @@ export function createModelStore(aidevHome: string, onError: (err: unknown) => v
       saved = parse(fs.readFileSync(file, 'utf8'));
     } catch (err) {
       if ((err as NodeJS.ErrnoException).code !== 'ENOENT') onError(err);
-      saved = {};
+      saved = empty();
     }
     return saved;
   }
 
-  function write(next: Saved): void {
-    saved = next;
+  function write(items: Saved['items']): void {
+    saved = { ...all(), items };
     try {
-      fs.writeFileSync(`${file}.tmp`, JSON.stringify(next));
+      fs.writeFileSync(`${file}.tmp`, JSON.stringify(saved));
       fs.renameSync(`${file}.tmp`, file);
     } catch (err) {
       onError(err);
     }
   }
 
+  const sealed = (account: string) => createHash('sha256').update(`${all().salt}:${account}`).digest('hex');
+
   return {
-    load: (id) => all()[id],
-    save: (id, value) => write({ ...all(), [id]: value }),
-    drop(id) {
-      const { [id]: _old, ...rest } = all();
+    load(id, account) {
+      const { [id]: item, ...rest } = all().items;
+      if (!item) return undefined;
+      if (account !== null) return { models: item.models, readAt: item.readAt, mine: item.account === sealed(account) };
       write(rest);
+      return undefined;
     },
+    save: (id, account, value) => write({ ...all().items, [id]: { ...value, account: sealed(account) } }),
   };
 }
