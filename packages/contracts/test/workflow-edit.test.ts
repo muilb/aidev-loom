@@ -12,8 +12,8 @@ const input = (name: string, v: unknown): boolean | undefined => apiEndpoint(nam
 const output = (name: string, v: unknown): boolean | undefined => apiEndpoint(name)?.output.safeParse(v).success;
 
 it('đủ lệnh của plan F05 §12.4; validate và dryRun là query vì không ghi gì', () => {
-  const kinds = Object.fromEntries(['schema', 'source', 'validate', 'dryRun', 'save', 'delete', 'export'].map((n) => [n, apiKind(`workflow.${n}`)]));
-  expect(kinds).toEqual({ schema: 'query', source: 'query', validate: 'query', dryRun: 'query', save: 'command', delete: 'command', export: 'command' });
+  const kinds = Object.fromEntries(['schema', 'source', 'promptFile', 'validate', 'dryRun', 'save', 'delete', 'export'].map((n) => [n, apiKind(`workflow.${n}`)]));
+  expect(kinds).toEqual({ schema: 'query', source: 'query', promptFile: 'query', validate: 'query', dryRun: 'query', save: 'command', delete: 'command', export: 'command' });
 });
 
 describe('workflow.validate', () => {
@@ -37,6 +37,41 @@ describe('workflow.validate', () => {
     expect(output('workflow.validate', { issues: [], steps: null })).toBe(false);
     expect(output('workflow.validate', { issues: [{ ...issue, severity: 'warning' }], steps: null })).toBe(false);
     expect(output('workflow.validate', { issues: [{ ...issue, severity: 'warning' }], steps: [] })).toBe(true);
+  });
+});
+
+describe('source, params và labels của bản đang soạn (T-05-37)', () => {
+  it('source không bắt buộc; vắng thì đầu vào đọc ra y như trước, không tự thêm trường; lưu không nhận source', () => {
+    for (const [name, i] of [['workflow.validate', { yaml: YAML }], ['workflow.dryRun', { yaml: YAML, scenario: { params: {}, fail: {}, labels: {} } }]] as const) {
+      expect(apiEndpoint(name)?.input.parse(i)).toEqual(i);
+      expect(['built-in', 'user', 'project', 'khac'].map((source) => input(name, { ...i, source }))).toEqual([true, true, true, false]);
+    }
+    expect(input('workflow.save', { yaml: YAML, prompts: [], expectedHash: null, source: 'built-in' })).toBe(false);
+  });
+
+  it('params và labels không bắt buộc, chỉ đi kèm khi đọc được các bước; nhãn đúng dạng và đủ chỗ cho 50 phương án cùng `other`', () => {
+    const params = { nhanh: { type: 'boolean', default: false } };
+    const labels = { classify: ['docs', 'code', 'other'] };
+    const issues = [{ severity: 'error', code: 'x', path: [], line: 1, column: 1, message: 'x' }];
+    expect(output('workflow.validate', { issues: [], steps: [], params, labels })).toBe(true);
+    expect([{ params }, { labels }].map((o) => output('workflow.validate', { issues, steps: null, ...o }))).toEqual([false, false]);
+    const many = (n: number) => ({ classify: Array.from({ length: n }, (_, i) => `n${i}`) });
+    expect([many(0), many(51), many(52), { classify: ['Có dấu'] }].map((l) => output('workflow.validate', { issues: [], steps: [], labels: l }))).toEqual([false, true, false, false]);
+  });
+});
+
+describe('mở file prompt đang có trên đĩa (T-05-38)', () => {
+  it('workflow.promptFile chỉ nhận đường dẫn trong thư mục, không nhận file workflow; usedBy null = không biết chắc', () => {
+    expect(['prompts/a.md', '../a.md', 'C:/a.md', 'a.yaml'].map((path) => input('workflow.promptFile', { path }))).toEqual([true, false, false, false]);
+    expect([['fix'], [], null, undefined].map((usedBy) => output('workflow.promptFile', { text: '', hash: H, usedBy }))).toEqual([true, true, true, false]);
+  });
+
+  it('save: opened không bắt buộc, vắng thì đọc ra y như trước; chỉ nêu file có trong prompts, không trùng', () => {
+    const base = { yaml: YAML, prompts: [{ path: 'prompts/a.md', text: 'x' }], expectedHash: null };
+    expect(apiEndpoint('workflow.save')?.input.parse(base)).toEqual(base);
+    const opened = (...paths: string[]) => input('workflow.save', { ...base, opened: paths.map((path) => ({ path, hash: H })) });
+    expect([opened(), opened('prompts/A.md'), opened('prompts/b.md'), opened('prompts/a.md', 'prompts/A.md')]).toEqual([true, true, false, false]);
+    expect(input('workflow.save', { ...base, opened: [{ path: 'prompts/a.md' }] })).toBe(false);
   });
 });
 

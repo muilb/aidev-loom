@@ -26,6 +26,7 @@ export { MAX_SUBMODULE_DEPTH, assertSubmodulesSafe } from './submodule-links.ts'
 export { cleanTree, inSparseCone, initializedSubmodules, worktreeGitDir, type CleanTreeRequest } from './clean.ts';
 export { commitsBetween, filePatch, isAncestorOf, parseNumstat, parseRaw, rangePatch, readDiff, showFile, type DiffStatus, type FilePatch, type RawDiffEntry } from './diff.ts';
 export { createGitWorkspace, type GitWorkspace, type GitWorkspaceOptions } from './workspace.ts';
+export { filesAt, readTextsAt, type SizedFile } from './files-at.ts';
 export { checkIgnored } from './ignore.ts';
 export {
   GitConfigChangedError, GitConfigLimitError, captureGitConfig, describeGitConfigChanges, diffGitConfig, enforceGitConfig, isRiskyConfigKey, isSecretConfigKey,
@@ -53,6 +54,7 @@ export type { AdoptWorktreeRequest, SessionWorktree, SessionWorktreeRequest } fr
 export { dirSize, dirUsage, type DirUsage, type DirUsageOptions } from './dir-usage.ts';
 export { createRepoInspector, stripCredentials } from './inspect.ts';
 export type { GitIdentityInfo, RepoInspectionResult, RepoInspectorImpl, RepoInspectorOptions } from './inspect.ts';
+export { clearCreating, type HalfRecord, markCreating, markedIn } from './creating-mark.ts';
 export { branchName, resolveNamespace, sessionSlug } from './branch.ts';
 export type { BranchNameRequest, NamespaceRequest, NamespaceSource } from './branch.ts';
 export { GH_AUTH_ENV, createGhClient, ghLogin, ghOk } from './gh.ts';

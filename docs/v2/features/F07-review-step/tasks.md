@@ -1,6 +1,6 @@
-# F07 — Bước `review` (review chéo): tasks Phase 3 (draft, chờ Owner duyệt)
+# F07 — Bước `review` (review chéo): tasks Phase 3 (approved, Owner duyệt khi gộp plan, 2026-12-30)
 
-Plan: [plan.md](plan.md). Mỗi task một PR dưới 400 dòng, tiêu đề `T-07-xx: …`. Chưa làm code cho tới khi Owner duyệt plan.
+Plan: [plan.md](plan.md). Mỗi task một PR dưới 400 dòng, tiêu đề `T-07-xx: …`. Owner đã duyệt plan khi gộp, 2026-12-30.
 
 - **Môi trường:** `cloud` là làm được trên máy cloud, phần Windows do CI chạy; `local` là cần máy Windows đã đăng nhập Claude và Codex.
 - **Dòng:** ước cả code và test. Task nào vượt 400 thì tách trước khi mở PR.
@@ -59,6 +59,10 @@ Sau T-07-01, ba nhánh làm song song được: 02 → 05, 08 · 03 → 04 → 0
 | T-07-20 | **Codex: phân biệt schema bị từ chối và mất kết nối**: 400 `invalid_json_schema` → `config_error`, không thử lại; mất kết nối giữa lượt có schema → thử lại một lần; test reviewer Codex cố ghi file bị chặn | R3, R7, R8; AC-07-06, AC-07-19 | 09 | `providers/provider-codex/src/`, `steps/src/agent/errors.ts` | 260 | cloud | 1 | todo |
 | T-07-21 | **Nhiều reviewer cùng lúc** (`parallel: true`): số thứ tự lượt cấp lúc mở lượt, ngân sách tính cả lượt đang chạy, một reviewer lỗi thì dừng các reviewer còn lại | R5 | 10 | `kernel/src/runner/agent-gateway.ts`, `turn-record.ts`, `steps/src/review/index.ts` | 330 | cloud | 2 | todo |
 | T-07-22 | **Chạy thật trên Windows**: Claude sửa, Codex review; và Claude sửa, model Claude khác review; ghi chi phí, thời gian, số vòng | AC-07-06, AC-07-10 | 16, 20 | `docs/plans/phase3/` | 100 | local | 0 | todo |
+| T-07-23 | **Gom chỗ đọc file cho bước review**: `files-at.ts` và `tree-read.ts` dùng chung một hàm xét "file thường" ở một commit; phần kiểm lúc lưu workflow (`sensitiveName` của kernel) và phần đọc (`isSensitivePath`) dùng chung một danh sách file nhạy cảm, lấy theo bản chặt hơn. Không đổi hành vi nào khác | R1b; AC-07-14, AC-07-16 | 02, 06 | `adapters/git/src/files-at.ts`, `tree-read.ts`, `engine-host/src/scope-diff.ts`, `kernel` | 200 | cloud | 2 | todo |
+| T-07-24 | **Báo cho reviewer khi file nằm ở LFS** (Git Large File Storage, kho file lớn của git): diff và `context.files` chỉ thấy file trỏ, nên ghi rõ "file ở LFS, không có nội dung" thay vì đưa chữ của file trỏ | R1, R1b | 06, 08 | `engine-host/src/review-source.ts`, `scope-diff.ts`, `steps/src/review/context.ts` | 160 | cloud | 1 | todo |
+
+T-07-23 và T-07-24 thêm sau review của T-07-06 (#916), không nằm trong 22 task của plan Owner đã duyệt. Cả hai là việc nhỏ làm sau, không chặn mốc nào.
 
 ## 3. AC nào ở task nào
 

@@ -10,5 +10,6 @@ export const NO_GATEWAYS: StepGateways = {
   human: { requestApproval: fail('human.requestApproval'), requestInput: fail('human.requestInput'), outcome: fail('human.outcome') },
   decide: { ask: fail('decide.ask'), recordHuman: fail('decide.recordHuman') },
   memory: { select: fail('memory.select') },
+  review: { target: fail('review.target'), diff: fail('review.diff'), files: fail('review.files'), open: fail('review.open'), merge: fail('review.merge') },
   artifacts: { write: fail('artifacts.write') },
 };

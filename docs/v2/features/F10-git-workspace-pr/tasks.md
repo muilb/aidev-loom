@@ -1,6 +1,6 @@
 # F10 — Workspace git, commit, PR: tasks Phase 2
 
-> Trạng thái: draft — chờ Owner duyệt (plan chạm kernel / contracts, 03 §3 bước 3).
+> Trạng thái: **approved** (Owner duyệt khi merge PR #148, 2026-12-15; plan chạm kernel / contracts, 03 §3 bước 3).
 
 | Task | Mô tả | AC / INV | Phụ thuộc | Luồng | Môi trường | Mức | Trạng thái |
 |---|---|---|---|---|---|---|---|
@@ -31,7 +31,7 @@ với test tên chứa ID.
 
 # Tasks Phase 3: tạo PR ở GitLab và host khác (R6b–R6e)
 
-> Trạng thái: draft — chờ Owner duyệt [plan Phase 3](plan.md#plan-phase-3-tạo-pr-ở-gitlab-và-host-khác-r6br6e). Cột "Dòng" là ước lượng, gồm cả test. T-10-21 đã dùng cho việc khác.
+> Trạng thái: **approved** (Owner duyệt khi gộp plan, 2026-12-30 [plan Phase 3](plan.md#plan-phase-3-tạo-pr-ở-gitlab-và-host-khác-r6br6e)). Cột "Dòng" là ước lượng, gồm cả test. T-10-21 đã dùng cho việc khác.
 
 | Task | Mô tả | File chính | AC / INV | Phụ thuộc | Dòng | Mức | Trạng thái |
 |---|---|---|---|---|---|---|---|
@@ -41,7 +41,7 @@ với test tên chứa ID.
 | T-10-25 | `pr.create` trong tập lệnh phải tin cậy và diff tin cậy lại; `project.config` trả loại host và cách tạo | `services/config/src/{trust-commands,project-config}.ts` | AC-10-26 (một phần), 28, INV-21 | T-10-33, T-10-22 | 260 | 2 | todo |
 | T-10-26 | Lõi: khối `pr` vào snapshot, `git-gateway` ghi output và event mới, `session.prContent` | `kernel/src/runner/{snapshot,git-gateway}.ts`, `kernel/src/session/git-view.ts` | AC-10-23, INV-04, INV-12 | T-10-24 | 300 | 2 | todo |
 | T-10-27 | `adapters/process`: chạy lệnh tạo PR (thế đối số, file body tạm, 120 giây, kill cả cây, URL ở dòng cuối, phần cuối stderr đã che secret) | `adapters/process/src/pr-command.ts` (mới) | AC-10-24, 25 (một phần) | T-10-22 | 350 | 2 | todo |
-| T-10-28 | `engine-host`: so tin cậy với snapshot, làm sạch cây, chạy lệnh, nối vào thứ tự R6 | `engine-host/src/{pr-command,session-git}.ts` | AC-10-24, 25, 26, INV-21 | T-10-25, 26, 27 | 280 | 2 | todo |
+| T-10-28 | `engine-host`: so tin cậy với snapshot (lệnh phải có trong tập đã tin cậy mới chạy; không trích được lệnh thì cũng không chạy), làm sạch cây, chạy lệnh, nối vào thứ tự R6 | `engine-host/src/{pr-command,session-git}.ts` | AC-10-24, 25, 26, INV-21 | T-10-25, 26, 27 | 280 | 2 | todo |
 | T-10-29 | Giao diện kết quả PR: hai nút sao chép, dòng khi không có link, lý do và phần cuối stderr; chuỗi VI / JA | `apps/ui/src/screens/sessions/header/**` | AC-10-21, 23 | T-10-26 | 320 | 1 | todo |
 | T-10-30 | Giao diện: nhãn "Lệnh tạo PR" ở màn tin cậy, dòng "Tạo PR" ở tab Tổng quan | `apps/ui/src/screens/projects/{TrustCommands,OverviewTab}.tsx` | AC-10-26 | T-10-25 | 220 | 1 | todo |
 | T-10-31 | Kịch bản engine với git thật và chương trình giả, chạy ở CI Windows: ký tự đặc biệt trong tiêu đề, quá giờ, exit lỗi, chưa tin cậy; ví dụ `glab` trong hướng dẫn, kèm cách khai `GITLAB_TOKEN` vào biến project cho phép (F12 R3) khi đăng nhập bằng biến môi trường | `engine-host/test/pr-command*.test.ts`, hướng dẫn `project.yaml` | AC-10-20, 22, 24, 25, 26 | T-10-28, 29 | 350 | 1 | todo |
@@ -53,7 +53,7 @@ Mọi AC Phase 3 của F10 (AC-10-20 … AC-10-28) có ít nhất một task ở
 
 # Tasks Phase 3: review rồi sửa trên PR (R8b, R11–R16)
 
-> Trạng thái: draft — chờ Owner duyệt [plan](plan.md#plan-phase-3-review-rồi-sửa-trên-pr-r8b-r11r16) và ADR-030. Cột "Dòng" là ước lượng, gồm cả test.
+> Trạng thái: [plan](plan.md#plan-phase-3-review-rồi-sửa-trên-pr-r8b-r11r16) và ADR-030 đã duyệt (Owner, 2026-12-30, PR #854). Cột "Dòng" là ước lượng, gồm cả test.
 
 | Task | Mô tả | File chính | AC / INV | Phụ thuộc | Dòng | Mức | Trạng thái |
 |---|---|---|---|---|---|---|---|

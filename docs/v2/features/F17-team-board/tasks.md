@@ -110,6 +110,38 @@ Plan: [plan.md](plan.md). Mỗi task một PR dưới 400 dòng, tiêu đề `T-
 
 T-17-56 đến T-17-70: cột AC, Phụ thuộc và Làn suy từ commit và tin giao việc, không có trong plan ban đầu.
 
+### Đợt 5 — lập sprint
+
+Thứ tự và cách làm ở [plan §11](plan.md#11-lập-sprint-r36r41).
+
+| Task | Mô tả | AC / INV | Phụ thuộc | Làn | Môi trường | Đích | Mức | Trạng thái |
+|---|---|---|---|---|---|---|---|---|
+| T-17-76 | **Đặc tả và khai báo lập sprint**: R36–R41, plan §11, ADR-031, `contracts/src/board/plan.ts`, lệnh `board.plan.*`, tin `plan` | R36–R41 | — | D | cloud | main | 2 | doing |
+| T-17-77 | **Engine giữ bản nháp**: gói `service-board-plan` (ADR-031), migration 013 `board_plan`, `board.plan.get`, `save`, `discard`; dọn khi bỏ ghép hoặc gỡ project | R37, R38; AC-17-46 (phần engine) | T-17-76 | B | cloud | int | 2 | todo |
+| T-17-78 | **Đưa cả nhóm sang "Sẵn sàng"**: `batch.ts` gửi theo loạt có mã cố định, `send.ts`, `board.plan.send`, `resume`; mở, đóng rồi mở, hoặc thêm vào sprint; tin `plan` | R40, R41; AC-17-48 (phần lệnh), AC-17-49 đến AC-17-52 (phần engine) | T-17-77 | B | cloud | int | 2 | todo |
+| T-17-79 | **Màn Lập sprint**: chọn thẻ, gán nhiều thẻ, xếp thứ tự bằng kéo thả và bàn phím, mục còn thiếu, khối lượng, chép Markdown; engine giả cho `board.plan.*` | R36, R39; AC-17-46, AC-17-48 (phần màn hình) | T-17-76 | C | cloud | int | 1 | todo |
+| T-17-80 | **Thẻ vừa đổi, đưa đi và đưa tiếp**: xác nhận bản mới, chọn đóng hay thêm vào sprint, hộp xác nhận, tiến độ, thẻ bị từ chối, trả lại người cũ, đang chờ ai nhận | R38, R40, R41; AC-17-47, AC-17-50 đến AC-17-52 (phần màn hình) | T-17-79 | C | cloud | int | 1 | todo |
+| T-17-81 | **Thử chung**: hai app với trạm thật (mất mạng ở từng chỗ, mất câu trả lời, hai người cùng lập, tắt mở app) và E2E bản đóng gói từ soạn tới "Sẵn sàng" | AC-17-46 đến AC-17-52 | T-17-78, T-17-80 | D | cloud | int | 2 | todo |
+
+### Đợt 6 — thẻ nháp và AI gợi ý
+
+Làm theo thứ tự trong bảng, sau Đợt 5; cách làm ở [plan §12](plan.md#12-thẻ-nháp-và-ai-gợi-ý-r42r49).
+
+| Task | Mô tả | AC / INV | Phụ thuộc | Làn | Môi trường | Đích | Mức | Trạng thái |
+|---|---|---|---|---|---|---|---|---|
+| T-17-82 | **Khai báo thẻ nháp**: khuôn thẻ nháp, lệnh tạo nhiều thẻ, event trước khi gửi và sau mỗi thẻ (F13), dấu ngăn phần kèm; 02 §10, §11, §13 | R42, R45; F04 R11 | T-17-76 | D | cloud | main | 2 | todo |
+| T-17-83 | **Đọc và kiểm khối thẻ nháp**: hàm thuần, lỗi theo từng thẻ, so tiêu đề, mã gửi | R43, R44; AC-17-54, AC-17-55 (phần hàm) | T-17-82 | A | cloud | main | 2 | todo |
+| T-17-84 | **Ghép tin "Soạn thẻ"**: khuôn, workflow có thật, thẻ đang mở trong khung dữ liệu, trần 8 000 ký tự; tách phần kèm lúc hiện | R43; F04 R11; AC-04-17 (phần hàm) | T-17-83 | A | cloud | main | 2 | todo |
+| T-17-85 | **Engine tạo nhiều thẻ**: dùng `batch.ts`, ghi event, gửi lại lệnh chưa rõ kết quả rồi mới so tiêu đề, dừng khi bị từ chối, kiểm trần số thẻ | R45, INV-10; AC-17-56 (phần engine) | T-17-78, T-17-83 | B | cloud | int | 2 | todo |
+| T-17-86 | **Thử với Claude và Codex thật** trên ba repo: tỷ lệ đúng khuôn, token mỗi lần, thẻ có dùng được không; ghi vào `docs/plans/phase3/` | R43 | T-17-84 | D | Windows, tài khoản thật | main | 0 | todo |
+| T-17-87 | **Giao diện soạn thẻ**: nút "Soạn thẻ", gập phần kèm, khối thẻ trong hội thoại, màn thẻ nháp, "Nhờ AI sửa lỗi" | R43, R44, R46; F04 R11; AC-17-53, AC-17-54, AC-17-55, AC-17-58, AC-04-16, AC-04-17 | T-17-86 | C | cloud | int | 1 | todo |
+| T-17-88 | **Tạo và tạo tiếp**: tiến độ, "Đã tạo", hỏi khi trùng, "Nhờ AI soạn" ở Bảng việc, chép Markdown; E2E bản đóng gói | R44, R45; AC-17-53, AC-17-56, AC-17-57 | T-17-85, T-17-87 | C | cloud | int | 1 | todo |
+| T-17-89 | **Khối gợi ý sprint**: ghép tin kèm danh sách Backlog, đọc khối, lọc số thẻ, bỏ tên người; hàm thuần | R49; AC-17-61 (phần hàm) | T-17-84 | A | cloud | main | 2 | todo |
+| T-17-90 | **Đổ gợi ý vào kế hoạch**: hỏi trước khi thay, thứ tự kèm lý do, nhận điều kiện xong từng thẻ | R49; AC-17-61 | T-17-80, T-17-89 | C | cloud | int | 1 | todo |
+| T-17-91 | **Thử gợi ý với Claude và Codex thật** trên bảng 30 thẻ | R49 | T-17-90 | D | Windows, tài khoản thật | main | 0 | todo |
+| T-17-92 | **Đọc bảng dán, CSV, Markdown**: dấu ngăn, ô nhiều dòng, UTF-8 và Shift-JIS, đoán cột, ghép cột thành thẻ nháp; bộ file mẫu tiếng Việt và Nhật; hàm thuần | R47, R48; AC-17-59 (phần hàm) | T-17-83 | A | cloud | main | 2 | todo |
+| T-17-93 | **Bước ghép cột**: ví dụ dưới mỗi cột, phần chưa dùng tới, hỏi tên lạ, chọn lại cách đọc, nối vào màn thẻ nháp; E2E | R47, R48; AC-17-59, AC-17-60 | T-17-88, T-17-92 | C | cloud | int | 1 | todo |
+
 ## 2. Ghi chú
 
 - **Ready** (03 §9): plan được duyệt, phụ thuộc đã xong. T-17-07 và T-17-19 chờ câu 1, T-17-18 chờ PR #745 vào `main`.
@@ -169,6 +201,22 @@ Task in đậm là nơi AC được kiểm trọn; các task khác làm và ki�
 | AC-17-39 | **T-17-56** |
 | AC-17-40 | T-17-63, **T-17-65** |
 | AC-17-41 | **T-17-64** |
+| AC-17-46 | T-17-77, T-17-79, **T-17-81** |
+| AC-17-47 | T-17-80, **T-17-81** |
+| AC-17-48 | T-17-78, T-17-79, **T-17-81** |
+| AC-17-49 | T-17-78, **T-17-81** |
+| AC-17-50 | T-17-78, T-17-80, **T-17-81** |
+| AC-17-51 | T-17-78, T-17-80, **T-17-81** |
+| AC-17-52 | T-17-78, T-17-80, **T-17-81** |
+| AC-17-53 | T-17-87, **T-17-88** |
+| AC-17-54 | T-17-83, **T-17-87** |
+| AC-17-55 | T-17-83, **T-17-87** |
+| AC-17-56 | T-17-85, **T-17-88** |
+| AC-17-57 | **T-17-88** |
+| AC-17-58 | **T-17-87** |
+| AC-17-59 | T-17-92, **T-17-93** |
+| AC-17-60 | **T-17-93** |
+| AC-17-61 | T-17-89, **T-17-90** |
 
 Test của AC-17-36 đến AC-17-41 (đọc ngày 2026-12-30). "Chưa có" là phần tiêu chí chưa có test, không phải lỗi đã thấy.
 

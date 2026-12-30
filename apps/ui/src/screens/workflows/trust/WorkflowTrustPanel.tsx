@@ -52,7 +52,7 @@ export function WorkflowTrustPanel({ target, onDone, onBack }: WorkflowTrustPane
   const builtIns = useQuery(engineQuery(engine, 'workflow.list', {}));
   const replaced = builtIns.data?.items.find((w) => w.id === target.id && w.source !== 'project');
   const trust = useMutation({
-    mutationFn: (v: { configSha: string; files: Files }) => engine.call('workflow.trust', { ...input, ...v }),
+    mutationFn: (v: { configSha: string | null; files: Files }) => engine.call('workflow.trust', { ...input, ...v }),
     onSuccess: async () => {
       await qc.invalidateQueries({ queryKey: ['workflow.preview'] });
       onDone();

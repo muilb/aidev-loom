@@ -1,5 +1,5 @@
 # ADR-030 — Đọc góp ý trên PR và sửa tiếp trong PR đang review
-Trạng thái: proposed (Owner chọn hướng 2026-12-30; accepted khi Owner merge PR)      Ngày: 2026-12-30
+Trạng thái: accepted (Owner duyệt 2026-12-30, PR #854)      Ngày: 2026-12-30
 
 Hành vi chi tiết ở [F10](../v2/features/F10-git-workspace-pr/spec.md) R8b, R11–R16. Thay lựa chọn "luôn mở PR mới" ngày 2026-12-29 ở F17 R23.
 
@@ -31,11 +31,11 @@ Hành vi chi tiết ở [F10](../v2/features/F10-git-workspace-pr/spec.md) R8b, 
    dùng chung cho màn hình và engine. Vượt trần thì từ chối, không cắt.
 4. **Lịch đọc có giới hạn.** 5 phút một lần, chỉ PR còn mở và có thay đổi trong 14 ngày, ngừng khi còn dưới 20 % lượt, lỗi thì giãn tới 30 phút.
 5. **Đẩy tiếp vào PR cũ** chỉ khi: PR còn mở; branch của chính dev, trong repo này; commit cuối trên remote là commit app đẩy lần gần nhất hoặc nối tiếp nó; máy có commit đó.
-   Nhận cả commit nối tiếp là **đề xuất, chờ Owner chọn**: chỉ cần người review bấm "Commit suggestion" là bản chặt hơn đã phải mở PR mới. Session tách từ commit cuối trên remote,
+   Nhận cả commit nối tiếp là điều **Owner chọn ngày 2026-12-30**: chỉ cần người review bấm "Commit suggestion" là bản chặt hơn đã phải mở PR mới. Session tách từ commit cuối trên remote,
    màn chọn ghi có commit của ai và đổi file nào, check chạy lại. Commit đó chạm `.aidev/` thì chỉ mở được PR mới. Commit đã có ở base không tính là của người khác. Ngay trước khi đẩy, commit cuối phải đúng là commit đã tách. Không đủ lúc đẩy thì dừng, giữ phần đã sửa và để người dùng chọn. Không force push trong mọi trường hợp.
 6. **Package mới** `packages/services/pr-feedback` (`@aidev/service-pr-feedback`), trần **600** dòng, chỉ import `contracts` và `kernel`; không package dịch vụ nào khác bị nó import.
    Giữ hai bảng `pr_watch`, `pr_feedback_given` (migration 011). Phần gọi `gh` ở `adapters/git`. `service-board` hỏi qua cổng do `engine-host` nối.
-7. **"Dừng hết" ở bảng việc huỷ cả session sửa theo góp ý** (đề xuất, chờ Owner chọn), dù session này nằm ngoài giới hạn tự lấy việc vì không gắn thẻ.
+7. **"Dừng hết" ở bảng việc huỷ cả session sửa theo góp ý** (Owner chọn ngày 2026-12-30), dù session này nằm ngoài giới hạn tự lấy việc vì không gắn thẻ.
 8. **Trạm không đổi** ở bản đầu: không gửi góp ý, số góp ý hay trạng thái PR (INV-23).
 
 ## Hệ quả

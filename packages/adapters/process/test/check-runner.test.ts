@@ -133,6 +133,17 @@ describe('CheckRunner — trạng thái theo exit code (02 §6.2)', () => {
     expect(cleaned).toBe(0);
   });
 
+  it('huỷ trong lúc làm sạch cây → cancelled, không chạy lệnh; làm sạch lỗi mà không huỷ → vẫn là lỗi', async () => {
+    const home = tempDir('check home ');
+    const fake = fakeRunner({});
+    const ac = new AbortController();
+    const cleanTree = () => (ac.abort(), Promise.reject(new Error('aborted')));
+    const runner = createCheckRunners({ aidevHome: home, processRunner: fake.runner, cleanTree }).at(home);
+    expect((await runner.run(req(home), ac.signal)).status).toBe('cancelled');
+    expect(fake.calls).toHaveLength(0);
+    await expect(runner.run(req(home))).rejects.toThrow('aborted');
+  });
+
   it('tín hiệu huỷ truyền xuống ProcessRunner (kill cả cây ở adapter)', async () => {
     const t = setup({ 'npm test': [{}] });
     const ac = new AbortController();
@@ -189,6 +200,16 @@ describe('CheckRunner — môi trường, cây sạch, setup', () => {
     await t.runner.run(req(t.worktree, { setup: 'npm ci' }, NM));
     expect(t.fake.count('npm ci')).toBe(2);
     expect(t.fake.count('npm test')).toBe(3);
+  });
+
+  it.each(['bun.lock', 'bun.lockb', 'composer.lock'])('F08 R5: %s đổi → setup chạy lại', async (name) => {
+    const t = setup({ 'cai-goi': [{}], 'npm test': [{}] });
+    fs.mkdirSync(path.join(t.worktree, 'node_modules'));
+    for (const [text, runs] of [['1', 1], ['1', 1], ['2', 2]] as const) {
+      fs.writeFileSync(path.join(t.worktree, name), text);
+      await t.runner.run(req(t.worktree, { setup: 'cai-goi' }, NM));
+      expect(t.fake.count('cai-goi')).toBe(runs);
+    }
   });
 
   it('giới hạn đã biết (Q-F08-1): lockfile ở thư mục con đổi → setup KHÔNG chạy lại', async () => {
