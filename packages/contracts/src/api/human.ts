@@ -3,7 +3,7 @@
 import { z } from 'zod';
 import { CursorSchema, IdSchema, TimestampSchema, limitSchema, pageSchema } from '../common.ts';
 import { ApprovalDecisionSchema, COMMENT_MAX_CHARS, MIN_REASON_CHARS } from '../human.ts';
-import { FINDING_STATES, FindingSeveritySchema, FindingSourceSchema, FindingStateSchema } from '../step.ts';
+import { FINDING_STATES, FindingSeveritySchema, FindingSourceSchema, FindingStateSchema } from '../finding.ts';
 import { OkOutputSchema, endpoint } from './endpoint.ts';
 import { SessionOutputSchema } from './session.ts';
 
