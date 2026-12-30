@@ -112,7 +112,7 @@ jobs:
         env:
           # T-10-14: 3 vòng ở đây, đủ 20 vòng (AC-10-09) trong nightly.yml.
           AIDEV_T1014_REPEAT: '3'
-      - name: Thư mục rác do test để lại ở gốc ổ đĩa (T-16-45)
+      - name: Thư mục rác do test để lại ở gốc ổ đĩa và thư mục tạm (T-16-45, T-16-64)
         run: pnpm stray --roots "${{ runner.temp }}/drive-roots.json"
       - name: Bản cài trạm tin, đóng gói rồi chạy thử (F17, T-17-42)
         run: pnpm --filter @aidev/station run package

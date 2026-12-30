@@ -6,7 +6,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { parse } from 'yaml';
-import { addedEntries, driveNamedEntries, driveRootEntries } from '../stray-dirs.ts';
+import { addedEntries, driveNamedEntries, driveRootEntries, leftTestTemps } from '../stray-dirs.ts';
 
 const repo = fileURLToPath(new URL('../../', import.meta.url));
 const win = process.platform === 'win32';
@@ -56,6 +56,20 @@ describe('stray-dirs', () => {
     expect(run('--roots', saved).status).toBe(0);
     fs.writeFileSync(saved, JSON.stringify(driveRootEntries().filter((e) => e.toLowerCase() !== 'c:\\windows')));
     expect(run('--roots', saved).status).toBe(win ? 1 : 0);
+  });
+});
+
+describe('thư mục tạm của test (T-16-64)', () => {
+  it('test xong mà còn sót → đỏ, đếm và kể từng mục; dọn hết → xanh', () => {
+    const saved = path.join(tmp, 'roots.json');
+    const env = { ...process.env, TEMP: tmp, TMP: tmp, TMPDIR: tmp };
+    const check = (flag: string) => spawnSync(process.execPath, [path.join(repo, 'scripts/stray-dirs.ts'), flag, saved], { cwd: tmp, env, encoding: 'utf8' });
+    expect(check('--save-roots').status).toBe(0);
+    expect(check('--roots').status).toBe(0);
+    for (const d of ['aidev-test-1-x/engine a', 'aidev-test-1-x/repo b', 'aidev-test-2-y']) fs.mkdirSync(path.join(tmp, d), { recursive: true });
+    expect(leftTestTemps(tmp).map((p) => path.relative(tmp, p).replaceAll('\\', '/')).sort()).toEqual(['aidev-test-1-x/engine a', 'aidev-test-1-x/repo b', 'aidev-test-2-y']);
+    const r = check('--roots');
+    expect([r.status, r.stderr]).toEqual([1, expect.stringContaining('còn 3 mục trong thư mục tạm')]);
   });
 });
 
