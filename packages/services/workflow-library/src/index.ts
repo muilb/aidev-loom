@@ -11,13 +11,12 @@ export { parseWorkflowText } from './parse.ts';
 export { type PreviewPorts, type PreviewProjectInfo, previewParams, previewSteps, registerWorkflowPreviewHandler, type WorkflowPreviewDeps } from './preview.ts';
 export type { ProjectCheckPorts, ProjectConfigCheck } from './project-check.ts';
 export { type WorkflowStoreDeps, type WorkflowTextPort, type WorkflowWrite, type WriteClash } from './store.ts';
-export { type UserWorkflowDir, type UserWorkflowText, userWorkflowSource } from './user-source.ts';
-export { type Draft, type DraftPorts, fileKey, validateDraft, validWorkflow } from './validate.ts';
+export { type Draft, type DraftPorts, fileKey, labelsByStep, validateDraft, validWorkflow } from './validate.ts';
 
 export function registerWorkflowLibraryHandlers(router: KernelRouter, ports: DraftPorts, project: ProjectCheckPorts = {}): void {
   router.handle('workflow.schema', () => workflowJsonSchemas());
-  router.handle('workflow.validate', ({ yaml, prompts, projectId }) =>
-    validateDraft({ yaml, prompts }, { ...ports, references: (w) => projectReferences(router.services as AgentServices, project, w, projectId) }));
+  router.handle('workflow.validate', ({ projectId, ...draft }) =>
+    validateDraft(draft, { ...ports, references: (w) => projectReferences(router.services as AgentServices, project, w, projectId) }));
 }
 
 /** Mở, lưu, xoá (T-05-22), xuất (T-05-24). */

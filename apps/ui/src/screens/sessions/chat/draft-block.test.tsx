@@ -11,6 +11,7 @@ import { fakeId, registerFakeTranscript } from '../fake/transcript.ts';
 import { ConversationTab } from '../transcript/ConversationTab.tsx';
 import { buildRows } from '../transcript/model.ts';
 import { replyText, type ReplyReader, ReplyReadersContext, withReplyBlocks, writingBlock } from '../transcript/reply-blocks.ts';
+import { SafeMarkdown } from '../transcript/SafeMarkdown.tsx';
 import { installFakeLayout, renderWithEngine } from '../test-utils.tsx';
 import { ChatPane } from './ChatView.tsx';
 
@@ -79,7 +80,7 @@ describe('nhiều bộ đọc khối trong hội thoại (T-17-87)', () => {
     read: (replies) => replies.flat().filter((e) => replyText(e).includes(NOTE)).map((e) => ({ after: e.id, view: 'thẻ ghi chú', hideFence: true })),
   };
   const kinds = (entries: TranscriptEntry[], readers = [draftReader, notes]) =>
-    withReplyBlocks(buildRows(entries), entries, readers).flatMap((r) => (r.kind === 'block' ? [r.key.split(':').at(-1)] : r.kind === 'text' ? [`chữ ${r.hideFence ?? 'nguyên'}`] : []));
+    withReplyBlocks(buildRows(entries), entries, readers).flatMap((r) => (r.kind === 'block' ? [r.key.split(':').at(-1)] : r.kind === 'text' ? [`chữ ${r.hideFences ?? 'nguyên'}`] : []));
 
   it('mỗi bộ chỉ đọc câu trả lời của loại tin mình, kể cả khi câu đó có khối của loại kia', () => {
     expect(kinds(talk({ user: ask, reply: [block([card('A')]), note] }, { user: 'ghi chú', reply: [note, block([card('B')])] }, { user: 'sửa lại', reply: [note] }))).toEqual([
@@ -87,6 +88,16 @@ describe('nhiều bộ đọc khối trong hội thoại (T-17-87)', () => {
       `chữ ${NOTE}`, NOTE, 'chữ nguyên',
       `chữ ${NOTE}`, NOTE,
     ]);
+  });
+
+  it('hai bộ cùng đọc một câu thì chữ của câu đó bỏ cả hai khối, khối lạ vẫn còn', () => {
+    const text = `${block([card('A')])}\n\n${note}\n\n\`\`\`json\n{"x":1}\n\`\`\``;
+    const both = [draftReader, { ...notes, asked: () => true }];
+    const entries = talk({ user: ask, reply: [text] });
+    expect(kinds(entries, both)).toEqual([`chữ ${DRAFT_FENCE} ${NOTE}`, DRAFT_FENCE, NOTE]);
+    const row = withReplyBlocks(buildRows(entries), entries, both).find((r) => r.kind === 'text');
+    renderWithEngine(<SafeMarkdown text={text} hideFences={row?.kind === 'text' ? row.hideFences : undefined} />);
+    expect(document.querySelector('.md')?.textContent?.replace(/\s+/g, ' ').trim()).toBe('Đây là danh sách. {"x":1}');
   });
 
   it('không có bộ đọc thì mọi khối chỉ là chữ; đang viết thì chỉ rút gọn khối của loại đang chờ', () => {

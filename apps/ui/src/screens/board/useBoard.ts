@@ -7,14 +7,19 @@ import { reread } from '../../engine/reread.ts';
 
 const STATUS_KEY = ['board.status', {}] as const;
 
-/** Đọc lại mọi thứ dựng từ bảng; vắng `projectId` = mọi project. Có `cardId` thì bình luận và lịch sử chỉ đọc lại của thẻ đó. */
-export const refreshBoard = (qc: QueryClient, projectId?: string, cardId: string | null = null) =>
-  Promise.all(
+/**
+ * Đọc lại mọi thứ dựng từ bảng; vắng `projectId` = mọi project. Có `cardId` thì bình luận và lịch sử chỉ đọc lại của thẻ đó. Nút của lệnh
+ * vừa gửi khoá tới khi xong, nên góp ý trên PR đọc lại mà không chờ.
+ */
+export const refreshBoard = (qc: QueryClient, projectId?: string, cardId: string | null = null) => {
+  void reread(qc, projectId === undefined ? ['pr.feedbackSummary'] : ['pr.feedbackSummary', { projectId }]);
+  return Promise.all(
     ['board.get', 'board.card', 'board.acceptPreview'].map((name) => {
       const input = name === 'board.card' && cardId !== null ? { projectId, cardId } : { projectId };
       return reread(qc, projectId === undefined ? [name] : [name, input]);
     }),
   );
+};
 
 export function useBoardStatus() {
   const engine = useEngine();
@@ -55,7 +60,11 @@ export function useBoard(projectId: string, active: boolean) {
  */
 function listen(engine: EngineTransport, qc: QueryClient): () => void {
   let seen = '';
-  return engine.subscribe('board', (events) => {
+  const offPr = engine.subscribe('pr', (events) => {
+    // Màn nhận việc cũng ghi commit cuối của PR (R23).
+    for (const projectId of new Set(events.map((e) => e.projectId))) for (const name of ['pr.feedbackSummary', 'board.acceptPreview']) void reread(qc, [name, { projectId }]);
+  });
+  const offBoard = engine.subscribe('board', (events) => {
     for (const e of events) {
       if (e.type === 'plan') void reread(qc, ['board.plan.get', { projectId: e.projectId }]);
       if (e.type === 'drafts') void reread(qc, ['board.drafts.get', { projectId: e.projectId, source: e.source }]);
@@ -72,6 +81,7 @@ function listen(engine: EngineTransport, qc: QueryClient): () => void {
     }
     for (const e of events) if (e.type === 'changed') void refreshBoard(qc, e.projectId, e.cardId);
   });
+  return () => (offPr(), offBoard());
 }
 
 /** Các màn đang nghe, theo bộ nhớ đọc của cửa sổ: nhiều màn cùng mở thì vẫn chỉ nghe một lần. */

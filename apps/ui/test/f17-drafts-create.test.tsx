@@ -42,7 +42,7 @@ function mount(list: DraftCards, { projectId = WEB, blocked, status, onEvent }: 
   const shell = { windowKind: 'main', windowProjectId: null, navigate } as unknown as ShellApi;
   const ui = (c: DraftCards) => (
     <ShellContext.Provider value={shell}>
-      <DraftCreateBar projectId={projectId} source={source} cards={c} blocked={blocked ?? null} fixButton={(fix) => <StationFix fix={fix} projectId={projectId} />} />
+      <DraftCreateBar projectId={projectId} source={source} cards={c} blocked={blocked ?? null} back={null} fixButton={(fix) => <StationFix fix={fix} projectId={projectId} />} />
     </ShellContext.Provider>
   );
   const view = renderWithEngine(ui(list), { engine });

@@ -2,12 +2,12 @@
 // object cũ, để danh mục không kiểm lại và không ghi log lại cùng một lỗi.
 import type { WorkflowSkipped } from '@aidev/contracts';
 import type { SourceFiles, UserWorkflowSource } from '@aidev/service-workflow-catalog';
-import { parseWorkflowText } from './parse.ts';
+import { parseWorkflowText } from '@aidev/service-workflow-library';
 
 /** Một file của thư mục: chữ gốc, hoặc lý do không lấy được chữ. */
 export type UserWorkflowText = { file: string; text: string } | WorkflowSkipped;
 
-/** Cổng do engine-host cài, đọc thư mục của người dùng; không ném. */
+/** Đọc thư mục của người dùng; không ném. */
 export interface UserWorkflowDir {
   read(): readonly UserWorkflowText[];
 }

@@ -100,7 +100,10 @@ describe('màn thẻ nháp (T-17-87)', () => {
     expect(document.activeElement).toBe(await screen.findByRole('heading', { name: '2 thẻ nháp' }));
     expect(screen.getByText('Làm sau thẻ 1')).toBeTruthy();
     expect(screen.queryByRole('textbox', { name: 'Tin nhắn' })).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: 'Quay lại chat' }));
+    // Ba nút cuối màn nằm cùng một hàng, kể cả khi thanh có thêm dòng lý do.
+    const back = screen.getByRole('button', { name: 'Quay lại chat' });
+    expect([...(back.parentElement?.querySelectorAll('button') ?? [])].map((b) => b.textContent)).toEqual(['Chép ra Markdown', expect.stringMatching(/^Đưa \d+ thẻ vào Backlog$/), 'Quay lại chat']);
+    fireEvent.click(back);
     expect((screen.getByRole('textbox', { name: 'Tin nhắn' }) as HTMLTextAreaElement).value).toBe('đang gõ');
     const opener = screen.getByRole('button', { name: 'Xem và tạo' });
     expect(document.activeElement).toBe(opener);

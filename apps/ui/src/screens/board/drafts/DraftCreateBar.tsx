@@ -20,6 +20,8 @@ export interface DraftCreateBarProps {
   cards: DraftCards;
   /** Vì sao màn thẻ nháp chưa cho tạo (thẻ còn lỗi); `null` = được. */
   blocked: string | null;
+  /** Nút quay lại, cuối hàng nút. */
+  back: ReactNode;
   /** Nút đưa tới nơi tự gỡ được, đứng cạnh lý do. */
   fixButton(fix: NonNullable<StationBlock['fix']>): ReactNode;
 }
@@ -46,13 +48,13 @@ function Progress({ send, cards, online }: { send: DraftSend | null; cards: Draf
           {text(count.done)} <progress value={count.done} max={count.total} />
         </label>
       ) : (
-        text(count.done) !== '' && <p className={stopped ? 'bd-band' : undefined}>{text(count.done)}</p>
+        text(count.done) !== '' && <p className={stopped ? 'bd-draft-stop' : undefined}>{text(count.done)}</p>
       )}
     </>
   );
 }
 
-export function DraftCreateBar({ projectId, source, cards, blocked, fixButton }: DraftCreateBarProps) {
+export function DraftCreateBar({ projectId, source, cards, blocked, back, fixButton }: DraftCreateBarProps) {
   const { t } = useTranslation('f17');
   const why = useId();
   const area = useRef<HTMLElement>(null);
@@ -85,13 +87,14 @@ export function DraftCreateBar({ projectId, source, cards, blocked, fixButton }:
       {asked && !busy && <SameTitleAsk asked={asked} board={station.board} disabled={disabled} onCreate={createAnyway} />}
       {error && !busy && <p className="sh-error-line" role="alert">{stopText(error.reason ?? error.code)}</p>}
       {reason !== null && !busy && <p id={why} className="sh-hint">{reason} {station.fix !== null && fixButton(station.fix)}</p>}
-      <div className="bd-actions">
+      <div className="bd-draft-actions">
         <CopyMarkdown text={markdown} disabled={cards.length === 0} />
         {!busy && (left.length > 0 || !started) && (
           <button type="button" className="sh-btn sh-btn-primary" disabled={disabled} aria-describedby={reason === null ? undefined : why} onClick={() => start(allowed)}>
             {t(started ? 'draftSend.resume' : 'draftSend.create', { count: left.length })}
           </button>
         )}
+        {back}
       </div>
     </section>
   );

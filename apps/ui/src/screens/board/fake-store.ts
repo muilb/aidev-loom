@@ -106,7 +106,7 @@ export function queryHandlers(s: Store) {
     },
     'board.acceptPreview': ({ projectId }) => ({
       items: boardOf(projectId).cards.map((c) => c.card).filter((c) => c.state === 'ready' && c.mode === 'agent' && c.assigneeId === ME && acceptOf(c) !== 'accepted').map((c) => ({
-        cardId: c.id, contentHash: contentHash(c), agentRequest: cardAgentRequest(c), workflow: { source: 'built-in' as const, hash: fakeHash(c.workflow) }, fromBase: false, blocked: null,
+        cardId: c.id, contentHash: contentHash(c), agentRequest: cardAgentRequest(c), workflow: { source: 'built-in' as const, hash: fakeHash(c.workflow) }, fromBase: false, blocked: null, pr: null,
         size: c.size, workflowId: c.workflow,
       })),
     }),

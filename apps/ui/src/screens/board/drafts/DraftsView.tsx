@@ -17,8 +17,8 @@ import { brokenChosen, chooseDraft, draftRows, draftsToCreate, editDraft, resetD
 export interface DraftCreate {
   /** Lần tạo gần nhất từ danh sách này; `null` = chưa tạo. */
   send: DraftSend | null;
-  /** Thanh cuối màn. `blocked`: vì sao chưa tạo được do thẻ, `null` = các thẻ đều dùng được. */
-  bar(p: { cards: readonly DraftToCreate[]; blocked: string | null }): ReactNode;
+  /** Thanh cuối màn. `blocked`: vì sao chưa tạo được do thẻ, `null` = các thẻ đều dùng được. `back`: nút quay lại, đứng cùng hàng nút của thanh. */
+  bar(p: { cards: readonly DraftToCreate[]; blocked: string | null; back: ReactNode }): ReactNode;
   created(item: SendItem): ReactNode;
 }
 export interface DraftsViewProps {
@@ -73,6 +73,11 @@ export function DraftsView({ projectId, drafts: { source, cards, latest }, creat
   const onKeyDown = (e: KeyboardEvent) => {
     if (e.key === 'Escape' && !e.defaultPrevented && !e.nativeEvent.isComposing) onClose();
   };
+  const back = (
+    <button type="button" className="sh-btn" onClick={onClose}>
+      {t('drafts.back')}
+    </button>
+  );
   return (
     <section className="dr-view" aria-labelledby="dr-title" onKeyDown={onKeyDown}>
       <h2 id="dr-title" ref={title} tabIndex={-1}>
@@ -96,10 +101,7 @@ export function DraftsView({ projectId, drafts: { source, cards, latest }, creat
         ))}
       </ol>
       <div className="dr-bar">
-        {latest && create?.bar({ cards: draftsToCreate(rows), blocked })}
-        <button type="button" className="sh-btn" onClick={onClose}>
-          {t('drafts.back')}
-        </button>
+        {latest && create ? create.bar({ cards: draftsToCreate(rows), blocked, back }) : back}
       </div>
     </section>
   );

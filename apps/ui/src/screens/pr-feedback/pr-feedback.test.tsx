@@ -24,7 +24,7 @@ function setup(patch: Partial<PrFeedbackView> = {}, lng: 'vi' | 'ja' = 'vi') {
   const engine = createFakeEngine();
   const set = registerFakePrFeedback(engine, S, patch);
   const navigate = vi.fn();
-  const shell = { windowKind: 'main', windowProjectId: null, navigate } as unknown as ShellApi;
+  const shell = { windowKind: 'main', windowProjectId: null, selectedProjectId: S.projectId, setExtra: vi.fn(), navigate } as unknown as ShellApi;
   renderWithEngine(<ShellContext.Provider value={shell}><SessionHeader session={S} /></ShellContext.Provider>, { engine, lng });
   const started = () => engine.calls.filter((c) => c.name === 'pr.feedback.start').map((c) => c.input);
   return { engine, set, navigate, started, user: userEvent.setup() };
@@ -149,8 +149,8 @@ describe('màn chọn góp ý', () => {
     await user.click(ui.getByRole('radio', { name: 'Mở PR mới' }));
     expect(give().disabled).toBe(true);
     expect(ui.getByText('Nhờ một thành viên khác bấm "Cần sửa" trên thẻ.')).toBeTruthy();
-    await user.click(ui.getByRole('button', { name: 'Mở Bảng việc' }));
-    expect(navigate).toHaveBeenCalledWith('board');
+    await user.click(ui.getByRole('button', { name: 'Mở thẻ' }));
+    expect(navigate).toHaveBeenCalledWith('board', OTHER, { kind: 'card', id: OTHER });
   });
 
   it('AC-03-31: bị từ chối vì góp ý đã đổi → nạp bản mới, giữ mục không đổi và chữ đã ghi, bỏ chọn mục đã đổi', async () => {

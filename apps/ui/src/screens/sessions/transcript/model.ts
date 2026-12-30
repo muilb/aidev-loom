@@ -34,8 +34,8 @@ export type TranscriptRow =
   /** `unsent`: tin vừa gửi, mục thật của engine chưa tới (F04 R4b). */
   | { kind: 'user'; key: string; text: string; unsent?: true }
   | TurnRow
-  /** `hideFence`: khối mã tên này đã hiện ở dòng `block` ngay sau, nên bỏ khỏi chữ. */
-  | { kind: 'text'; key: string; text: string; hideFence?: string }
+  /** `hideFences`: tên các khối mã đã hiện ở dòng `block` ngay sau, nên bỏ khỏi chữ; cách nhau bằng dấu cách. */
+  | { kind: 'text'; key: string; text: string; hideFences?: string }
   /** Phần hiển thị của một khối trong câu trả lời (`reply-blocks.ts`). */
   | { kind: 'block'; key: string; view: ReactNode }
   | ToolRow

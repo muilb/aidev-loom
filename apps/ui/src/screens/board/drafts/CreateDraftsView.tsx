@@ -14,12 +14,13 @@ export function CreateDraftsView(props: Omit<DraftsViewProps, 'create'>) {
       {...props}
       create={{
         send,
-        bar: ({ cards, blocked }) => (
+        bar: ({ cards, blocked, back }) => (
           <DraftCreateBar
             projectId={projectId}
             source={source}
             cards={[...cards]}
             blocked={blocked}
+            back={back}
             fixButton={(fix) => <StationFix fix={fix} projectId={projectId} />}
           />
         ),

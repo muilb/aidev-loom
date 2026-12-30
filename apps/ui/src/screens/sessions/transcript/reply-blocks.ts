@@ -55,7 +55,7 @@ export function withReplyBlocks(rows: readonly TranscriptRow[], entries: readonl
   return rows.flatMap((r): TranscriptRow[] => {
     const blocks = r.kind === 'text' ? after.get(r.key) : undefined;
     if (r.kind !== 'text' || !blocks) return [r];
-    const hidden = blocks.find((b) => b.hideFence)?.fence;
-    return [hidden === undefined ? r : { ...r, hideFence: hidden }, ...blocks.map((b) => ({ kind: 'block' as const, key: `${r.key}:${b.fence}`, view: b.view }))];
+    const hidden = blocks.flatMap((b) => (b.hideFence ? [b.fence] : [])).join(' ');
+    return [hidden === '' ? r : { ...r, hideFences: hidden }, ...blocks.map((b) => ({ kind: 'block' as const, key: `${r.key}:${b.fence}`, view: b.view }))];
   });
 }

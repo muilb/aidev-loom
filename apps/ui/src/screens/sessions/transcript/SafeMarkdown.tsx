@@ -38,10 +38,13 @@ function CodeBlock({ children }: ComponentProps<'pre'>) {
   );
 }
 
-/** Khối mã tên `fence` thay bằng `instead`; khối khác hiện như thường. */
-const replaceFence = (fence: string, instead: ReactNode): Components => ({
+/** Khối mã có tên trong `fences` (cách nhau bằng dấu cách) thay bằng `instead`; khối khác hiện như thường. */
+const replaceFences = (fences: string, instead: ReactNode): Components => ({
   ...components,
-  pre: (p) => (isValidElement<{ className?: string }>(p.children) && p.children.props.className === `language-${fence}` ? instead : <CodeBlock {...p} />),
+  pre: (p) => {
+    const name = isValidElement<{ className?: string }>(p.children) ? p.children.props.className?.replace('language-', '') : undefined;
+    return name !== undefined && fences.split(' ').includes(name) ? instead : <CodeBlock {...p} />;
+  },
 });
 
 const components: Components = { a: SafeLink, img: NoImage, pre: CodeBlock };
@@ -54,17 +57,17 @@ export interface WritingBlock {
 
 export interface SafeMarkdownProps {
   text: string;
-  /** Khối mã tên này đã hiện ở chỗ khác nên bỏ khỏi chữ. */
-  hideFence?: string | undefined;
+  /** Tên các khối mã đã hiện ở chỗ khác nên bỏ khỏi chữ, cách nhau bằng dấu cách. Là một chuỗi để không vẽ lại khi danh sách không đổi. */
+  hideFences?: string | undefined;
   /** Khối đang viết dở: hiện `writing` thay cho chữ thô. */
   writing?: WritingBlock | undefined;
 }
 
-export const SafeMarkdown = memo(function SafeMarkdown({ text, hideFence, writing }: SafeMarkdownProps) {
+export const SafeMarkdown = memo(function SafeMarkdown({ text, hideFences, writing }: SafeMarkdownProps) {
   const parts = useMemo(() => {
-    if (hideFence !== undefined) return replaceFence(hideFence, null);
-    return writing === undefined ? components : replaceFence(writing.fence, writing.writing);
-  }, [hideFence, writing]);
+    if (hideFences !== undefined) return replaceFences(hideFences, null);
+    return writing === undefined ? components : replaceFences(writing.fence, writing.writing);
+  }, [hideFences, writing]);
   return (
     <div className="md">
       <Markdown remarkPlugins={plugins} components={parts} urlTransform={safeUrl} skipHtml={false}>
