@@ -223,14 +223,21 @@ describe('kernel — ctx.git (T-10-09)', () => {
     expect(c.committed.find((e) => e.type === 'pr_created')?.payload).toEqual({ ...made, branch: sent['branch'], baseBranch: 'main' });
   });
 
-  it('INV-12: tiêu đề và nội dung đã che secret trước khi đưa đi và trước khi lưu', async () => {
+  it('INV-12: tiêu đề và mục nguồn gốc đi qua cùng một bước che trước khi đưa lên PR và trước khi lưu', async () => {
     const secret = `gh${'p_'}${'a1B2'.repeat(9)}`;
     const { h: c, git } = setup(PR_STEPS, { made: { kind: 'compare', via: 'link' } });
     const s = (await c.call<{ session: SessionDetail }>('session.create', { workflowId: 'build', projectId: PROJECT_ID, request: 'x', title: `Đổi ${secret}` })).session;
+    // Mục nguồn gốc liệt kê finding người dùng bỏ qua, chữ của nó do agent viết.
+    c.db.prepare("INSERT INTO step_runs (id, session_id, step_id, attempt, iteration, state) VALUES ('R0', ?, 'xem', 1, 1, 'passed')").run(s.id);
+    c.db.prepare(`INSERT INTO findings (id, session_id, source, severity, message, fingerprint, state, resolution_note, first_seen_run, last_seen_run, created_at, updated_at)
+      VALUES ('F1', ?, 'review:x', 'minor', ?, 'fp', 'dismissed', ?, 'R0', 'R0', 1, 1)`).run(s.id, `thấy ${secret} trong log`, `bỏ qua ${secret}`);
     await c.settle();
-    expect(git.calls.find((x) => x.op === 'createPr')?.req['title']).toMatch(/^Đổi /);
-    expect(JSON.stringify(git.calls)).not.toContain(secret);
-    expect(JSON.stringify(await contentOf(c, s.id))).not.toContain(secret);
+    const sent = git.calls.find((x) => x.op === 'createPr')?.req ?? {};
+    expect(sent['title']).toMatch(/^Đổi /);
+    // Dòng đó có trong nội dung, chỉ phần khoá bị che.
+    expect(sent['body']).toMatch(/thấy .+ trong log/);
+    expect(JSON.stringify(sent)).not.toContain(secret);
+    expect(await contentOf(c, s.id)).toEqual({ title: sent['title'], body: sent['body'] });
   });
 
   it('AC-10-23: kết quả `pr` hoặc `local` → session.prContent trả null; tiêu đề quá trần → bỏ nội dung, bước vẫn đạt', async () => {
