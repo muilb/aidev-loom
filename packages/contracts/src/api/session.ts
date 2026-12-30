@@ -99,6 +99,8 @@ export const SessionResumeInputSchema = z.strictObject({
   fromStepId: StepIdSchema.optional(),
   note: z.string().max(4000).optional(),
   budget: BudgetInputSchema.optional(),
+  /** "Mở PR mới" sau khi bước `git.pr` không đẩy tiếp được vào PR cũ (F10 R8b): bỏ `continues`, đẩy lên branch riêng của session. */
+  newPr: z.literal(true).optional(),
 });
 
 /** Bộ lọc cây (F01 R7). */

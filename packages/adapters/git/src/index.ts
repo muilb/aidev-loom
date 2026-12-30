@@ -62,7 +62,7 @@ export { AIDEV_DIR, MAX_CONFIG_BYTES, TRUST_FILES, aidevDiffers, compareTeamConf
 export type { ConfigTree, FileAt, TeamConfigCompare } from './config-read.ts';
 export { RepoObjectError } from './proven-objects.ts';
 export { sweepDiffStores } from './proven-diff.ts';
-export { listPathsAt, pathOidAt, type PathRead, readPathsAt, readTreeFiles, type TreeChange, treeChanges, type TreeFile, type TreeFiles, type TreeLimits, type TreeSkipped } from './tree-read.ts';
+export { listPathsAt, pathOidAt, type PathRead, readPathsAt, readTreeFiles, rootFilesAt, type TreeChange, treeChanges, type TreeFile, type TreeFiles, type TreeLimits, type TreeSkipped } from './tree-read.ts';
 export { type LastCommit, lastCommitOf } from './last-commit.ts';
 export { type MergeBases, mergeBasesOf } from './merge-base.ts';
 export { changedRatios, type RatioQuery } from './changed-ratio.ts';
@@ -78,6 +78,9 @@ export { baseStatus, type BaseStatusRequest } from './base-status.ts';
 export const GIT_AUTH_ENV: readonly string[] = ['SSH_AUTH_SOCK', 'GIT_ASKPASS', 'SSH_ASKPASS'];
 export { createPr, type CreatePrRequest, type CreatePrResult } from './pr.ts';
 export { AIDEV_LABEL } from './pr-gh.ts';
+export { type GhRate, type PrReadRequest, type PrReadResult, readPr } from './pr-read.ts';
+export type { PrWatchRequest, PrWatchResult } from './pr-watch.ts';
+export { type PrForeignRequest, type PrForeignResult, readForeignCommits } from './pr-foreign.ts';
 export { assertOwnBranch, pushChecked, type PushCtx } from './push.ts';
 export { BRANCH_MOVED, deleteRemoteBranches, type DeleteRemoteBranchesRequest, listRemoteBranches, PR_LIST_LIMIT, removeWorktree } from './cleanup.ts';
 

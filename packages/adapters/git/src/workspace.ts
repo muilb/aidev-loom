@@ -13,6 +13,7 @@ import { NETWORK_TIMEOUT_MS, WorkspaceError, type GitClient, type GitRunOptions 
 import { RepoMutex, withLockRetry } from './lock.ts';
 import { discardHalfWorktree, type HalfWorktree } from './half-worktree.ts';
 import { createPr, type CreatePrRequest, type CreatePrResult } from './pr.ts';
+import { type PrWatchRequest, type PrWatchResult, watchPr } from './pr-watch.ts';
 import { readOnce } from './ref-view.ts';
 import { pushChecked, type PushCtx } from './push.ts';
 import { assertCommitSafe, cleanTree, worktreeGitDir, type CleanTreeRequest } from './clean.ts';
@@ -49,6 +50,8 @@ export interface GitWorkspace
   addWorktree(req: WorktreeAddRequest): Promise<{ path: string; headSha: string; durationMs: number; gitDir: string }>;
   /** Như contract, kèm khối `pr` của project, cách đã dùng (`via`) và lý do không ra PR. */
   createPr(req: CreatePrRequest): Promise<CreatePrResult>;
+  /** Đọc góp ý và commit không do app đẩy của một PR (F10 R8b, R11); lỗi thì trả về, không ném. */
+  watchPr(req: PrWatchRequest): Promise<PrWatchResult>;
   /** Gỡ worktree mà một lần tạo trước bỏ dở (`resumeSessionWorktree` đã kiểm). */
   discardHalfWorktree(half: HalfWorktree, signal?: AbortSignalLike): Promise<void>;
   /** Cần `gitDir` từ `addWorktree`; thiếu → `dirty_tree` (không tin file `.git` trong cây). */
@@ -133,6 +136,7 @@ export function createGitWorkspace(o: GitWorkspaceOptions): GitWorkspace {
     commit: (req) => commitSession(fetchCtx, req),
     baseStatus: (req) => baseStatus(fetchCtx, bases, req),
     createPr: (req) => createPr(git, o.gh, req),
+    watchPr: (req) => watchPr(fetchCtx, o.gh, req),
     removeWorktree: (req) => removeWorktree(fetchCtx, req),
     listRemoteBranches: (req) => listRemoteBranches(fetchCtx, o.gh, req),
     deleteRemoteBranches: (req) => deleteRemoteBranches(fetchCtx, req),
