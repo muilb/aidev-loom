@@ -11,6 +11,7 @@ beforeAll(installDomStubs);
 afterEach(cleanup);
 
 type Item = ApiOutput<'board.acceptPreview'>['items'][number];
+const PR = { prUrl: 'https://github.example/acme/web/pull/30', headSha: 'c'.repeat(40), newPrReason: null, foreign: null, block: null } satisfies Item['pr'];
 const button = (name: string | RegExp) => screen.getByRole<HTMLButtonElement>('button', { name });
 const pick = (name: RegExp) => screen.getByRole<HTMLInputElement>('checkbox', { name });
 const rowOf = (name: RegExp) => within(pick(name).closest('li') as HTMLElement);
@@ -75,6 +76,32 @@ describe('màn nhận việc', () => {
     expect(pick(/WS-30/)).toMatchObject({ checked: false, disabled: true });
     expect(rowOf(/WS-30/).getByText(/workflow này chưa được tin cậy/)).toBeTruthy();
     expect(rowOf(/WS-30/).getByText(/không còn commit trong repo.*sẽ làm lại từ branch base/)).toBeTruthy();
+  });
+
+  it('AC-17-42: PR có commit của người khác → ghi ai viết; không sửa tiếp được → ghi "Sẽ mở PR mới" kèm lý do', async () => {
+    const foreign = { count: 1, authors: [{ name: 'Chi', bot: false }], files: [{ path: 'src/a.ts', flagged: false }], moreFiles: 0 };
+    const { engine, user, sent } = await openAccept([{}], { pr: { ...PR, foreign } });
+    const where = () => within(rowOf(/WS-30/).getByRole('radiogroup', { name: 'Nơi sửa' }));
+    expect(where().getByRole<HTMLInputElement>('radio', { name: 'Sửa tiếp trong PR này' }).checked).toBe(true);
+    expect(rowOf(/WS-30/).getByRole('region', { name: '1 commit không do app đẩy' }).textContent).toContain('Chi');
+    engine.handle('board.card.accept', (() => ({ accepted: [], changed: [fakeId('C', 30)] })) as never);
+    await user.click(button('Nhận 2 việc'));
+    expect(sent('board.card.accept')).toEqual([{ projectId: WEB, items: [expect.objectContaining({ pr: null }), expect.objectContaining({ pr: { target: 'continue', headSha: PR.headSha } })] }]);
+    cleanup();
+    await openAccept([{}], { pr: { ...PR, newPrReason: 'pr_history_rewritten' } });
+    expect(describedBy(/WS-30/)).toBe('Sẽ mở PR mới: Lịch sử branch của PR đã bị viết lại.');
+    expect(where().getByRole<HTMLInputElement>('radio', { name: 'Sửa tiếp trong PR này' }).disabled).toBe(true);
+  });
+
+  it('AC-17-42: chưa đọc được PR → chưa nhận được, nói vì sao; chọn "Mở PR mới" thì nhận được', async () => {
+    const { user, engine, sent } = await openAccept([{}], { pr: { ...PR, headSha: null, block: 'pr_unreadable' } });
+    expect(pick(/WS-30/)).toMatchObject({ checked: false, disabled: true });
+    expect(describedBy(/WS-30/)).toContain('Chưa đọc được PR');
+    await user.click(rowOf(/WS-30/).getByRole('radio', { name: 'Mở PR mới' }));
+    expect(pick(/WS-30/)).toMatchObject({ checked: true, disabled: false });
+    engine.handle('board.card.accept', (() => ({ accepted: [], changed: [fakeId('C', 30)] })) as never);
+    await user.click(button('Nhận 2 việc'));
+    expect(sent('board.card.accept')).toEqual([{ projectId: WEB, items: [expect.anything(), expect.objectContaining({ pr: { target: 'new_pr', headSha: null } })] }]);
   });
 
   it('AC-17-03: nhận xong chưa chạy gì; mở thẻ thấy nút Bắt đầu', async () => {

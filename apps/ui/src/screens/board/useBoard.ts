@@ -56,7 +56,8 @@ export function useBoard(projectId: string, active: boolean) {
 function listen(engine: EngineTransport, qc: QueryClient): () => void {
   let seen = '';
   const offPr = engine.subscribe('pr', (events) => {
-    for (const projectId of new Set(events.map((e) => e.projectId))) void reread(qc, ['pr.feedbackSummary', { projectId }]);
+    // Màn nhận việc cũng ghi commit cuối của PR (R23).
+    for (const projectId of new Set(events.map((e) => e.projectId))) for (const name of ['pr.feedbackSummary', 'board.acceptPreview']) void reread(qc, [name, { projectId }]);
   });
   const offBoard = engine.subscribe('board', (events) => {
     for (const e of events) if (e.type === 'plan') void reread(qc, ['board.plan.get', { projectId: e.projectId }]);

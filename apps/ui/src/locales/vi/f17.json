@@ -370,6 +370,11 @@
     "submit": "Nhận {{count}} việc",
     "back": "Quay lại bảng",
     "changed": "Thẻ này vừa đổi hoặc vừa thêm sau khi bạn mở màn. Đọc lại rồi chọn nếu muốn nhận.",
+    "place": {
+      "willNew": "Sẽ mở PR mới: {{reason}}",
+      "unreadable": "Chưa đọc được PR nên chưa sửa tiếp được. Không muốn chờ thì chọn \"Mở PR mới\".",
+      "running": "PR này đang có một session sửa. Nhận rồi thì thẻ chạy sau khi session đó xong."
+    },
     "fromBase": {
       "no_session": "Máy này không có lần làm trước: sẽ làm lại từ branch base.",
       "commit_lost": "Lần làm trước không còn commit trong repo, hoặc không chạy trong worktree: sẽ làm lại từ branch base."

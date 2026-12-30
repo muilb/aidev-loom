@@ -31,13 +31,15 @@ describe('accept-model', () => {
     expect(sent({ newPrReason: 'pr_not_open' })).toEqual({ target: 'new_pr', headSha: null });
     expect(sent({ block: 'pr_unreadable' })).toBeUndefined();
     expect(sent({ block: 'fix_running' })).toEqual({ target: 'continue', headSha: pr.headSha });
+    const unread = item({ pr: { ...pr, block: 'pr_unreadable' } });
+    expect(acceptRows([unread], new Set([versionKey(unread)]), new Map([[versionKey(unread), { newPr: true }]]))[0]).toMatchObject({ newPr: true, checked: true, sent: { pr: { target: 'new_pr', headSha: null } } });
     expect(acceptRows([item()], new Set(), new Map())[0]?.sent?.pr).toBeNull();
     expect(versionKey(item({ pr }))).not.toBe(versionKey(item({ pr: { ...pr, headSha: 'b'.repeat(40) } })));
   });
 
   it('lựa chọn gắn với đúng bản đã hiện: đổi nội dung, workflow hay cách làm thì phải chọn lại', () => {
     const opened = new Set([versionKey(item())]);
-    const choices = new Map([[versionKey(item()), true]]);
+    const choices = new Map([[versionKey(item()), { checked: true }]]);
     for (const next of [item({ contentHash: 'c'.repeat(64) }), item({ workflow: { source: 'project', hash: 'b'.repeat(64) } }), item({ fromBase: true })])
       expect(acceptRows([next], opened, choices)[0]).toMatchObject({ checked: false, changed: true });
   });
