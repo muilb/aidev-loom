@@ -174,14 +174,14 @@ Phạm vi: [spec R6, R6b–R6e](spec.md#4-hành-vi), AC-10-20 … AC-10-28. Số
 
 ## P3.5 Cần Owner chọn
 
-- **Q-F10-3 — Thử trên GitLab thật.** Test tự động dùng chương trình giả, không cần mạng. Muốn chắc `glab` chạy đúng thì cần một project GitLab thử.
+- **Q-F10-4 — Thử trên GitLab thật.** Test tự động dùng chương trình giả, không cần mạng. Muốn chắc `glab` chạy đúng thì cần một project GitLab thử.
   - **A (đề xuất):** Owner chọn một project thử, máy Windows đã đăng nhập `glab`, chạy tay một lần ở T-10-32. Các task khác không chờ việc này.
   - B: bỏ bước thử tay, chỉ dựa vào test tự động, ghi rõ là chưa thử với `glab` thật.
-- **Q-F10-4 — Máy dùng bản app cũ.** Bản cũ không hiểu khối `pr`, nên project có khối này sẽ không tạo được session trên máy đó, và lý do hiện ra là "sai schema", không phải "cần cập nhật app".
+- **Q-F10-5 — Máy dùng bản app cũ.** Bản cũ không hiểu khối `pr`, nên project có khối này sẽ không tạo được session trên máy đó, và lý do hiện ra là "sai schema", không phải "cần cập nhật app".
   - **A (đề xuất):** giữ như vậy, vì app không được lặng lẽ bỏ qua điều nó không hiểu (02 §3.9b). Tài liệu hướng dẫn nhóm ghi `requires` trong
     `project.yaml` và cập nhật app trước khi thêm khối `pr`.
   - B: đặt cấu hình này ở file riêng, bản cũ bỏ qua được. Phải sửa spec đã chốt ngày 2026-12-29 (Q-F10-PR-2).
-- **Q-F10-5 — Làm nửa đầu trước rồi dừng xem?** **Đề xuất: làm liền cả hai nửa**, nửa đầu vào `int` trước. Nửa đầu đã đủ để dùng với GitLab: link đúng và
+- **Q-F10-6 — Làm nửa đầu trước rồi dừng xem?** **Đề xuất: làm liền cả hai nửa**, nửa đầu vào `int` trước. Nửa đầu đã đủ để dùng với GitLab: link đúng và
   sao chép nội dung; nửa sau bớt cho người dùng bước mở trang và dán.
 
 ## P3.6 Rủi ro

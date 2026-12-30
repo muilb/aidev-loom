@@ -44,6 +44,6 @@ với test tên chứa ID.
 | T-10-29 | Giao diện kết quả PR: hai nút sao chép, dòng khi không có link, lý do và phần cuối stderr; chuỗi VI / JA | `apps/ui/src/screens/sessions/header/**` | AC-10-21, 23 | T-10-26 | 320 | 1 | todo |
 | T-10-30 | Giao diện: nhãn "Lệnh tạo PR" ở màn tin cậy, dòng "Tạo PR" ở tab Tổng quan | `apps/ui/src/screens/projects/{TrustCommands,OverviewTab}.tsx` | AC-10-26 | T-10-25 | 220 | 1 | todo |
 | T-10-31 | Kịch bản engine với git thật và chương trình giả, chạy ở CI Windows: ký tự đặc biệt trong tiêu đề, quá giờ, exit lỗi, chưa tin cậy; ví dụ `glab` trong hướng dẫn | `engine-host/test/pr-command*.test.ts`, hướng dẫn `project.yaml` | AC-10-20, 22, 24, 25, 26 | T-10-28, 29 | 350 | 1 | todo |
-| T-10-32 | Thử tay với một project GitLab thật (Q-F10-3) | `docs/v2/features/F10-git-workspace-pr/**` | — | T-10-31 | — | 0 | todo |
+| T-10-32 | Thử tay với một project GitLab thật (Q-F10-4) | `docs/v2/features/F10-git-workspace-pr/**` | — | T-10-31 | — | 0 | todo |
 
 Mọi AC Phase 3 của F10 (AC-10-20 … AC-10-28) có ít nhất một task ở bảng trên.
