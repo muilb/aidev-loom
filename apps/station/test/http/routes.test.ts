@@ -55,6 +55,19 @@ it('AC-17-10: gửi lại cùng mã lệnh → cùng kết quả, không làm ha
   expect(CardLogSchema.parse((await s.an.get(STATION_PATHS.cardLog(cardId))).json).comments).toHaveLength(1);
 });
 
+it('T-17-68: lịch sử thẻ sau một số → chỉ các dòng sau số đó, không kèm bình luận; số sai → `invalid_input`', async () => {
+  const s = await board();
+  const cardId = await s.newCard();
+  for (const text of ['Một', 'Hai']) await s.an.send('card.comment', { cardId, text });
+  const read = async (after?: number) => CardLogSchema.parse((await s.an.get(STATION_PATHS.cardLog(cardId, after))).json);
+  const all = await read();
+  expect([all.comments.length, all.history.map((h) => h.action)]).toEqual([2, ['card.create', 'card.comment', 'card.comment']]);
+  expect(await read(0)).toEqual({ comments: [], history: all.history });
+  expect(await read(all.history[0]?.seq)).toEqual({ comments: [], history: all.history.slice(1) });
+  expect(await read(all.history[2]?.seq)).toEqual({ comments: [], history: [] });
+  for (const bad of ['', '-1', '1.5', 'x']) expect(errorCode((await s.an.get(`${STATION_PATHS.cardLog(cardId)}?historyAfter=${bad}`)).json), bad).toBe('invalid_input');
+});
+
 it('R25: lệnh bị từ chối cũng được nhớ; sau 30 ngày thì quên', async () => {
   const s = await board();
   const commandId = newId(1);
