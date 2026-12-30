@@ -1,6 +1,6 @@
 // Kiểm bản đang soạn, lỗi có số dòng và cột (F05 R4, R6; AC-05-02, 03, 06, 10). Luật nằm ở `checkWorkflow` của danh mục, cùng hàm với lúc nạp;
 // ở đây chỉ đổi đường dẫn thành chỗ trong file, thêm gợi ý và kiểm file prompt. Tham chiếu theo project (R11): T-05-21.
-import { type ApiOutput, isAgentStep, WORKFLOW_EDIT_LIMITS, WORKFLOW_LIMITS, WorkflowSchema, type Workflow, type WorkflowDraftIssue, type WorkflowPromptDraft } from '@aidev/contracts';
+import { type ApiOutput, stepTextFiles, WORKFLOW_EDIT_LIMITS, WORKFLOW_LIMITS, WorkflowSchema, type Workflow, type WorkflowDraftIssue, type WorkflowPromptDraft } from '@aidev/contracts';
 import { PROMPT_FILE_MAX_BYTES, PROMPT_FILES_TOTAL_MAX_BYTES } from '@aidev/kernel';
 import { checkWorkflow, clean, noticeText, previewParams, previewSteps, staticNotices, type WorkflowProblem } from '@aidev/service-workflow-catalog';
 import { readYaml, type TextPos } from './parse.ts';
@@ -31,15 +31,13 @@ function splitKeys(p: WorkflowProblem, data: unknown): (WorkflowProblem & { sugg
 /** Windows không phân biệt hoa thường: `prompts/A.md` đang soạn và `prompts/a.md` khai trong YAML là một file. */
 const samePath = (a: string, b: string) => a.replaceAll('\\', '/').toLowerCase() === b.replaceAll('\\', '/').toLowerCase();
 
-/** `prompt_file` không có, quá lớn (R6): cùng trần với lúc tạo session. */
+/** `prompt_file`, `criteria_file` không có, quá lớn (R6): cùng trần với lúc tạo session. */
 async function promptProblems(w: Workflow, d: Draft, ports: DraftPorts): Promise<WorkflowProblem[]> {
   const out: WorkflowProblem[] = [];
   const seen = new Map<string, string | null>();
   let total = 0;
-  for (const [i, s] of w.steps.entries()) {
-    const file = isAgentStep(s) ? s.with.prompt_file : undefined;
-    if (file === undefined) continue;
-    const path = ['steps', i, 'with', 'prompt_file'];
+  for (const { stepId, field, path: file } of stepTextFiles(w)) {
+    const path = ['steps', w.steps.findIndex((s) => s.id === stepId), 'with', field];
     if (!seen.has(file)) {
       const text = d.prompts?.find((p) => samePath(p.path, file))?.text ?? (await ports.promptText(file));
       seen.set(file, text);
