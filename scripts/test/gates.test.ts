@@ -47,7 +47,7 @@ describe('size-check', () => {
     expect(r.warnings).toEqual([]);
   });
 
-  it('bảng trần theo ADR-014 §4, lõi theo ADR-017, bundle renderer theo ADR-021, memory theo ADR-016, ADR-018, trạm theo plan F17', () => {
+  it('bảng trần theo ADR-014 §4, lõi theo ADR-017, bundle renderer theo ADR-021, memory theo ADR-016, ADR-018, trạm theo ADR-025', () => {
     expect(PACKAGE_LOC_BUDGETS).toEqual({
       'packages/kernel': 9000,
       'packages/services/project': 1600,
@@ -61,12 +61,15 @@ describe('size-check', () => {
       'packages/services/memory-retrieval': 2400,
       'packages/services/decisions': 900,
       'packages/services/audit': 1000,
-      'packages/services/review': 600,
+      'packages/services/review': 400,
+      'packages/services/findings': 800,
       'packages/services/config': 1200,
-      'packages/services/board': 1800,
+      'packages/services/board': 1600,
       'packages/services/station-link': 1000,
       'packages/services/board-take': 500,
-      'apps/station': 2200,
+      'packages/services/board-claims': 600,
+      'packages/station-board': 1200,
+      'apps/station': 1600,
     });
     expect(RENDERER_BUNDLE_BUDGET).toBe(1_835_008);
   });

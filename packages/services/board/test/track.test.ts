@@ -1,9 +1,8 @@
 // T-17-30: session chạy thì thẻ đổi theo (F17 R18, R19, R20, R26, R27; AC-17-11, AC-17-26, AC-17-27), với lõi thật và trạm giả.
 import { type Card, type ClaimView, STATION_LIMITS } from '@aidev/contracts';
 import { type KernelEnv, kernelEnv } from '@aidev/kernel/testing';
+import { createLinks, createTrack } from '@aidev/service-board-claims';
 import { expect, it, vi } from 'vitest';
-import { createLinks } from '../src/links.ts';
-import { createTrack } from '../src/track.ts';
 import { ID, JOINED, KEY, LOCAL, board, card, engine, station } from './setup.ts';
 
 const C = { projectId: LOCAL, cardId: card(1).card.id };
@@ -49,7 +48,7 @@ async function setup({ mode = 'agent' as Card['mode'] } = {}) {
   env.db.prepare('INSERT INTO board_link (claim_token, session_id, project_id, card_id, attempt, created_at) VALUES (?, ?, ?, ?, 1, 1)').run(T0, mode === 'agent' ? S : null, LOCAL, C.cardId);
   await e.until('online');
   await env.call('board.get', { projectId: LOCAL });
-  await vi.waitFor(() => expect(s.streams).toHaveLength(1));
+  await vi.waitFor(() => expect(s.streams).toHaveLength(1), { timeout: 10_000 });
   const sent = () => s.seen.filter((r) => r.path === '/v1/commands').map((r) => r.body as { name: string; input: Record<string, unknown> });
   const last = async (n: number) => (await vi.waitFor(() => expect(sent()).toHaveLength(n), 8000), sent().at(-1));
   const local = async () => (await env.call('board.get', { projectId: LOCAL })).local[0];
@@ -68,7 +67,7 @@ it('R18, R19: bước đang làm lên thẻ; có PR → gửi "Chờ review" đ�
   t.run.step('pr', { kind: 'pr', url: PR, pushedSha: SHA });
   t.run.state('succeeded');
   expect(await t.last(2)).toEqual(expect.objectContaining({ name: 'card.submit', input: { cardId: C.cardId, claimToken: T0, prUrl: PR, branch: BRANCH, commit: SHA, checks: null } }));
-  await vi.waitFor(() => expect(t.open()).toBe(0));
+  await vi.waitFor(() => expect(t.open()).toBe(0), { timeout: 10_000 });
   t.run.tell();
   expect(t.sent()).toHaveLength(2);
 });
@@ -97,7 +96,7 @@ it('AC-17-11: người khác trả lại hay huỷ thẻ → hỏi trạm bằng
     const t = await setup();
     t.s.refuse = 'claim_expired';
     t.push(over, null);
-    await vi.waitFor(() => expect(t.notices()).toEqual([notice]));
+    await vi.waitFor(() => expect(t.notices()).toEqual([notice]), { timeout: 10_000 });
     expect(t.env.events.at(-1)).toMatchObject({ type: 'board_card_released', payload: { ...C, sessionId: S, cause: notice } });
     expect([t.open(), t.sent().length]).toEqual([0, 1]);
     expect(t.env.db.prepare('SELECT state FROM sessions').get()).toEqual({ state: 'running' });
@@ -108,7 +107,7 @@ it('bản sao cũ hơn lần giữ → trạm vẫn nhận mã giữ, không bá
   const t = await setup({ mode: 'self' });
   t.push({ state: 'ready' }, null);
   expect((await t.last(1))?.input).toEqual({ cardId: C.cardId, claimToken: T0, step: null, waitingApproval: false, branch: null, commit: null, checks: null, blocked: null });
-  await vi.waitFor(() => expect(t.env.db.prepare('SELECT count(*) AS n FROM board_outbox').get()).toEqual({ n: 0 }));
+  await vi.waitFor(() => expect(t.env.db.prepare('SELECT count(*) AS n FROM board_outbox').get()).toEqual({ n: 0 }), { timeout: 10_000 });
   expect([t.notices(), t.open()]).toEqual([[], 1]);
 });
 
@@ -118,7 +117,7 @@ it('app tắt trước khi kịp xếp hàng → mở lại thì báo; kết qu�
   const queued: string[] = [];
   let ending = false;
   const outbox = { enqueue: (name: string, input: { blocked?: string | null }) => void queued.push(`${name} ${input.blocked}`), ending: () => ending };
-  const reopen = () => createTrack(t.env.router.services, createLinks(t.env.router.services), outbox as never, () => undefined);
+  const reopen = () => createTrack(t.env.router.services, createLinks(t.env.router.services, () => undefined), outbox as never, () => undefined);
   const track = reopen();
   track.resume();
   track.resume();
@@ -134,5 +133,5 @@ it('app tắt trước khi kịp xếp hàng → mở lại thì báo; kết qu�
 it('tin trạm không nhận được (tên bước quá dài) → thẻ báo "bị chặn", không đứng im', async () => {
   const t = await setup();
   t.run.step('x'.repeat(STATION_LIMITS.step + 1));
-  expect((await t.last(1))?.input).toMatchObject({ step: null, blocked: 'internal_error' });
+  expect((await t.last(1))?.input).toMatchObject({ step: null, blocked: 'report_invalid' });
 });

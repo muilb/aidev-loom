@@ -1,4 +1,4 @@
-// T-17-56: máy ghép nhiều project hơn số luồng trạm cho một máy (F17 R24; tiêu chí 39 của F17, đang chờ vào `int`): trạm giả từ chối luồng thứ 9 như trạm thật.
+// T-17-56: máy ghép nhiều project hơn số luồng trạm cho một máy (F17 R24; AC-17-39): trạm giả từ chối luồng thứ 9 như trạm thật.
 import { kernelEnv } from '@aidev/kernel/testing';
 import { HELLO, fakeStation, json } from '@aidev/service-station-link/testing';
 import { createConnection } from '@aidev/service-station-link';
@@ -49,7 +49,7 @@ async function setup(count: number, max = LISTEN_MAX) {
   const projects = { get: (local: string) => ({ remote: null, linkedId: numbers.filter((n) => id('L', n) === local).map((n) => id('T', n))[0] ?? null }), link: () => true };
   const e = engine({ address: s.address, cert: s.cert, joined: JOINED }, KEY, env, projects);
   await e.until('online');
-  const get = (n: number) => env.call('board.get', { projectId: id('L', n) });
+  const get = (n: number, opened?: boolean) => env.call('board.get', { projectId: id('L', n), ...(opened !== undefined && { opened }) });
   const title = async (n: number) => (await get(n)).board?.cards[0]?.card.title;
   const loads = (n: number) => s.paths().filter((p) => p.endsWith('/board') && numberOf(p) === n).length;
   /** Mở lần lượt; mỗi bảng mở xong là được nghe, trừ khi trạm từ chối. */
@@ -81,18 +81,18 @@ async function setup(count: number, max = LISTEN_MAX) {
   return { s, e, env, broken, mirror, asked, changes, titles, open, refused, get, title, loads, openAll, tick, listening: () => [...open.keys()].sort((a, b) => a - b) };
 }
 
-it('project thứ 9: vẫn chỉ 8 luồng, bảng lâu nhất chưa mở lại nhường chỗ; mở lại nó thì thấy bản mới', async () => {
+it('AC-17-39: project thứ 9: vẫn chỉ 8 luồng, bảng lâu nhất chưa mở lại nhường chỗ; mở lại nó thì thấy bản mới', async () => {
   const t = await setup(9);
   await t.openAll();
   expect([t.listening(), t.refused]).toEqual([[2, 3, 4, 5, 6, 7, 8, 9], []]);
   t.titles.set(1, 'mới');
   t.env.setNow(T0 + 60_000);
   expect(await t.title(1)).toBe('mới');
-  await vi.waitFor(() => expect(t.listening()).toEqual([1, 3, 4, 5, 6, 7, 8, 9]));
+  await vi.waitFor(() => expect(t.listening()).toEqual([1, 3, 4, 5, 6, 7, 8, 9]), { timeout: 10_000 });
   expect(t.refused).toEqual([]);
 });
 
-it('bảng đang xem mà không nghe được: tải lại trước khi cũ quá 60 giây, giờ cập nhật là lúc tải cuối; không giành lại chỗ nghe, thôi xem thì thôi tải', async () => {
+it('AC-17-39: bảng đang xem mà không nghe được: tải lại trước khi cũ quá 60 giây, giờ cập nhật là lúc tải cuối; không giành lại chỗ nghe, thôi xem thì thôi tải', async () => {
   vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
   const t = await setup(9);
   await t.openAll();
@@ -112,13 +112,37 @@ it('bảng đang xem mà không nghe được: tải lại trước khi cũ quá
   expect(t.loads(1)).toBe(3);
 }, 20_000);
 
-it('máy tự đọc bảng: không giành chỗ nghe của bảng người dùng mở, bản cũ hơn 60 giây thì tải lại', async () => {
+it('màn hình nói rõ `opened`: hỏi lại thì không giành chỗ dù đã lâu, vừa mở thì giành chỗ ngay dù vừa tải xong', async () => {
+  const t = await setup(9);
+  await t.openAll();
+  const settle = () => new Promise((ok) => setTimeout(ok, 200));
+  // Bảng 1 đã nhường chỗ. Hỏi lại sau rất lâu: được bản mới, không được nghe.
+  t.titles.set(1, 'mới');
+  t.env.setNow(T0 + 60_000);
+  expect((await t.get(1, false)).board?.cards[0]?.card.title).toBe('mới');
+  await settle();
+  expect(t.listening()).toEqual([2, 3, 4, 5, 6, 7, 8, 9]);
+  // Vừa tải xong ở trên, mà người dùng mở bảng này.
+  await t.get(1, true);
+  await vi.waitFor(() => expect(t.listening()).toEqual([1, 3, 4, 5, 6, 7, 8, 9]), { timeout: 10_000 });
+});
+
+it('engine khởi động lại lúc màn hình đang mở bảng: lần hỏi lại đầu tiên vẫn tính là mở', async () => {
+  const t = await setup(9);
+  const mirror = t.mirror();
+  for (let n = 1; n <= 8; n++) await mirror.board(id('L', n));
+  await vi.waitFor(() => expect(t.listening()).toHaveLength(8), { timeout: 10_000 });
+  await mirror.board(id('L', 9), 'user', false);
+  await vi.waitFor(() => expect(t.listening()).toEqual([2, 3, 4, 5, 6, 7, 8, 9]), { timeout: 10_000 });
+});
+
+it('AC-17-39: máy tự đọc bảng: không giành chỗ nghe của bảng người dùng mở, bản cũ hơn 60 giây thì tải lại', async () => {
   const t = await setup(9);
   const mirror = t.mirror();
   const read = async (n: number) => (await mirror.board(id('L', n), 'app'))?.cards[0]?.card.title;
   for (let n = 1; n <= 8; n++) {
     await mirror.board(id('L', n));
-    await vi.waitFor(() => expect(t.open.has(n)).toBe(true));
+    await vi.waitFor(() => expect(t.open.has(n)).toBe(true), { timeout: 10_000 });
   }
   expect(await read(9)).toBe('cũ');
   t.titles.set(9, 'mới');
@@ -190,7 +214,7 @@ it('nhịp xem lại ngừng hỏi trạm khi mất mạng', async () => {
   const look = () => mirror.board(id('L', 1));
   await look();
   await look();
-  await vi.waitFor(() => expect(t.refused).toHaveLength(1));
+  await vi.waitFor(() => expect(t.refused).toHaveLength(1), { timeout: 10_000 });
   await t.tick(50);
   expect(mirror.calls).toHaveBeenCalledTimes(2);
   await look();

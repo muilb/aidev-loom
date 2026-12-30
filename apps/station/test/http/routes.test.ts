@@ -1,13 +1,9 @@
 // AC-17-10, AC-17-14, AC-17-17 (phần trạm), F17 R25, R30: nhận lệnh và trả dữ liệu, qua HTTPS thật.
 import { request } from 'node:https';
 import { BoardSnapshotSchema, CardLogSchema, STATION_LIMITS, STATION_PATHS, StationProjectSchema } from '@aidev/contracts';
+import { createInvite, lastSeq, listDevices, readEpoch, revokeDevice } from '@aidev/station-board';
+import { countCards, draft, newId, sprint } from '@aidev/station-board/testing';
 import { expect, it } from 'vitest';
-import { createInvite, listDevices, revokeDevice } from '../../src/access/members.ts';
-import { countCards } from '../../src/store/cards.ts';
-import { lastSeq } from '../../src/store/changes.ts';
-import { newId } from '../../src/store/ids.ts';
-import { readEpoch } from '../../src/store/index.ts';
-import { draft, sprint } from '../board/station.ts';
 import { VERSION, callStation, errorCode } from './client.ts';
 import { cert, create, live } from './live.ts';
 
@@ -57,6 +53,19 @@ it('AC-17-10: gửi lại cùng mã lệnh → cùng kết quả, không làm ha
   const comment = newId(2);
   await Promise.all([1, 2, 3].map(() => s.an.send('card.comment', { cardId, text: 'Một lần' }, comment)));
   expect(CardLogSchema.parse((await s.an.get(STATION_PATHS.cardLog(cardId))).json).comments).toHaveLength(1);
+});
+
+it('T-17-68: lịch sử thẻ sau một số → chỉ các dòng sau số đó, không kèm bình luận; số sai → `invalid_input`', async () => {
+  const s = await board();
+  const cardId = await s.newCard();
+  for (const text of ['Một', 'Hai']) await s.an.send('card.comment', { cardId, text });
+  const read = async (after?: number) => CardLogSchema.parse((await s.an.get(STATION_PATHS.cardLog(cardId, after))).json);
+  const all = await read();
+  expect([all.comments.length, all.history.map((h) => h.action)]).toEqual([2, ['card.create', 'card.comment', 'card.comment']]);
+  expect(await read(0)).toEqual({ comments: [], history: all.history });
+  expect(await read(all.history[0]?.seq)).toEqual({ comments: [], history: all.history.slice(1) });
+  expect(await read(all.history[2]?.seq)).toEqual({ comments: [], history: [] });
+  for (const bad of ['', '-1', '1.5', 'x']) expect(errorCode((await s.an.get(`${STATION_PATHS.cardLog(cardId)}?historyAfter=${bad}`)).json), bad).toBe('invalid_input');
 });
 
 it('R25: lệnh bị từ chối cũng được nhớ; sau 30 ngày thì quên', async () => {

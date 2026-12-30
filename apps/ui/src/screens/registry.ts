@@ -56,6 +56,13 @@ export const SCREENS: readonly ScreenDef[] = [
     component: lazy(() => import('./audit/index.tsx')),
   },
   {
+    id: 'board',
+    labelKey: tKey('f16:screen.board'),
+    placement: 'top',
+    hasSidebar: screenHasSidebar('board'),
+    component: lazy(() => import('./board/index.tsx')),
+  },
+  {
     id: 'needsYou',
     labelKey: tKey('f16:screen.needsYou'),
     placement: 'bottom',

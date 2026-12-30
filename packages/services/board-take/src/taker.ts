@@ -24,7 +24,7 @@ export interface TakerDeps {
   start(input: ApiInput<'board.card.start'>): Promise<unknown>;
   /** Lý do chờ vừa đổi. */
   onChange(): void;
-  /** Máy vừa bỏ qua thẻ này, hoặc vừa xét lại nó. */
+  /** Máy vừa bỏ qua thẻ này, vừa xét lại nó, hoặc vừa thấy nó thành hay thôi "Cần nhận lại". */
   onCard(projectId: string, cardId: string): void;
 }
 export interface Taker {
@@ -38,21 +38,28 @@ export interface Taker {
   close(): void;
 }
 
+/** Workflow đổi thì trạm không có tin nào: chỉ lượt xét của máy biết, nên báo từng thẻ thành hay thôi "Cần nhận lại", mỗi lần đổi một lần. */
+function staleTeller(onCard: TakerDeps['onCard']): (known: readonly TakeCard[]) => void {
+  let stale = new Set<string>();
+  return (known) => {
+    const before = stale;
+    stale = new Set(known.filter((c) => c.accept === 'stale').map((c) => c.cardId));
+    for (const { cardId, projectId } of known) if (before.has(cardId) !== stale.has(cardId)) onCard(projectId, cardId);
+  };
+}
+
 export function createTaker({ services, deps, connection, read, accepted, start, onChange, onCard }: TakerDeps): Taker {
   const work = createWorkState(services);
   const cards = createTakeList(services, deps, read, accepted);
+  const tellStale = staleTeller(onCard);
   const refusals = createRefusals(() => kick());
   let waiting: BoardStatus['waiting'] = [];
   let timer: ReturnType<typeof setTimeout> | undefined;
   let busy = false;
   let again = false;
-  let known: TakeCard[] = [];
   let closed = false;
 
-  const wanted = (): boolean => {
-    const { level, joined } = deps.settings.get();
-    return level > 0 && joined !== null;
-  };
+  const wanted = ({ level, joined } = deps.settings.get()): boolean => level > 0 && joined !== null;
 
   function show(next: BoardStatus['waiting']): void {
     if (JSON.stringify(next) === JSON.stringify(waiting)) return;
@@ -64,15 +71,16 @@ export function createTaker({ services, deps, connection, read, accepted, start,
   async function turn(): Promise<void> {
     while (!closed) {
       const before = connection.view().connection;
-      // Không nối thì không lấy gì, và bảng cũ quá thì không đọc được: dùng danh sách lần trước để vẫn nói được vì sao chờ.
-      if (before === 'online' || known.length === 0) known = wanted() ? await cards() : [];
+      // Không nối thì `decideTake` không lấy gì: đọc bản cũ chỉ để nói được vì sao chờ, kể cả khi app vừa mở (R14).
+      const { cards: known, unread } = wanted() ? await cards(before === 'online' ? 'take' : 'explain') : { cards: [], unread: false };
       const found = known.map((c): TakeCard => (refusals.skipped(c) ? { ...c, accept: 'refused' } : c));
       // Đọc cài đặt và số đếm sau khi đã tra xong bảng: người dùng có thể vừa bấm "Tạm dừng".
       const settings = deps.settings.get();
       const now = services.now();
-      const decision = decideTake({ settings, connection: before === 'online' ? connection.view().connection : before, ...work(now, settings.resumedAt) }, wanted() ? found : []);
+      const decision = decideTake({ settings, connection: before === 'online' ? connection.view().connection : before, unread, ...work(now, settings.resumedAt) }, wanted() ? found : []);
       if (closed) return;
       show(decision.waiting);
+      tellStale(known);
       const card = found.find((c) => c.cardId === decision.cardId);
       if (!card || refusals.resting(card)) return;
       const done = await refusals.attempt(card, () => start({ projectId: card.projectId, cardId: card.cardId, expectedRev: card.rev }));

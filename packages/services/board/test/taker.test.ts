@@ -28,7 +28,7 @@ async function setup(boards: Record<string, BoardCard[]>, saved: Partial<BoardSe
   cleanups.push(() => env.close());
   env.setNow(NOON);
   env.db.exec(`CREATE TABLE board_link (claim_token TEXT PRIMARY KEY, session_id TEXT, project_id TEXT, card_id TEXT, attempt INTEGER, created_at INTEGER, closed_at INTEGER);
-    CREATE TABLE board_accept (card_id TEXT PRIMARY KEY, project_id TEXT, content_hash TEXT, workflow_source TEXT, workflow_hash TEXT, mode TEXT, accepted_at INTEGER);
+    CREATE TABLE board_accept (card_id TEXT PRIMARY KEY, project_id TEXT, content_hash TEXT, workflow_source TEXT, workflow_hash TEXT, mode TEXT, accepted_at INTEGER, station_epoch TEXT, station_seq INTEGER);
     CREATE TABLE approvals (id TEXT PRIMARY KEY, session_id TEXT, step_run_id TEXT, kind TEXT, state TEXT, payload_json TEXT);
     INSERT INTO workflow_snapshots (hash, workflow_json, created_at) VALUES ('h', '{}', 0)`);
   let settings: BoardSettings = { ...DEFAULT_BOARD_SETTINGS, joined: JOINED, ...saved };
@@ -42,7 +42,8 @@ async function setup(boards: Record<string, BoardCard[]>, saved: Partial<BoardSe
   } as unknown as BoardDeps;
   const sprints = [{ id: ID, projectId: ID, name: 'S', goal: '', startsOn: '2026-01-01', endsOn: '2026-01-14', state: 'open' as const }];
   const read = vi.fn((id: string, _by?: 'user' | 'app'): Promise<BoardSnapshot | null> => Promise.resolve(board(boards[id] ?? [], { sprints })));
-  const mirror = { board: read } as unknown as Mirror;
+  const last = vi.fn((id: string): BoardSnapshot | null => board(boards[id] ?? [], { sprints }));
+  const mirror = { board: read, last } as unknown as Mirror;
   const accept = createAccept(env.services, deps, mirror);
   for (const projectId of Object.keys(boards)) {
     const items = (await accept.preview(projectId)).items.map(({ cardId, contentHash, fromBase, workflow }) => ({ cardId, contentHash, fromBase, workflow: workflow ?? { source: 'project' as const, hash: '' } }));
@@ -65,7 +66,7 @@ async function setup(boards: Record<string, BoardCard[]>, saved: Partial<BoardSe
   const settle = async (ms = 250): Promise<void> => void (await vi.advanceTimersByTimeAsync(ms));
   await settle();
   const again = async () => (taker.kick(), await settle(), taker.waiting());
-  return { env, taker, start, read, onChange, onCard, view, flow, errors, boards, sprints, session, emit, settle, again, set: (p: Partial<BoardSettings>) => void (settings = { ...settings, ...p }), started: () => start.mock.calls.map(([c]) => c.cardId) };
+  return { env, taker, start, read, last, onChange, onCard, view, flow, errors, boards, sprints, session, emit, settle, again, set: (p: Partial<BoardSettings>) => void (settings = { ...settings, ...p }), started: () => start.mock.calls.map(([c]) => c.cardId) };
 }
 const id = (n: number): string => card(n).card.id;
 const finish = (t: Awaited<ReturnType<typeof setup>>, session: string, to: string, reason?: string) => {
@@ -301,7 +302,7 @@ it('AC-17-39: bảng không có bản đủ mới, hoặc tải lại hỏng →
   t.read.mockResolvedValue(null);
   expect(await t.again()).toEqual([]);
   t.read.mockRejectedValue(new ApiFailure(apiError('internal', 'x')));
-  expect(await t.again()).toEqual([]);
+  expect(await t.again()).toEqual([{ reason: 'board_unavailable' }]);
   expect(t.started()).toEqual([]);
   t.read.mockImplementation((id) => Promise.resolve(id === LOCAL ? null : board(t.boards[id] ?? [], { sprints: t.sprints })));
   await t.again();
@@ -317,9 +318,33 @@ it.each(['offline', 'version_mismatch'] as const)('AC-17-36, AC-17-39: %s quá 6
   t.read.mockRejectedValue(new ApiFailure(apiError('conflict', 'x', { reason: 'station_offline' })));
   expect(await t.again()).toEqual([{ reason: connection }]);
   t.view.connection = 'online';
-  expect(await t.again()).toEqual([]);
+  expect(await t.again()).toEqual([{ reason: 'board_unavailable' }]);
   expect(t.started()).toEqual([]);
   t.read.mockResolvedValue(board([card(2, READY)], { sprints: t.sprints }));
+  await t.again();
+  expect(t.started()).toEqual([id(2)]);
+});
+
+it.each(['offline', 'connecting', 'version_mismatch'] as const)('AC-17-36, T-17-57: vừa mở app mà %s, bản sao đã cũ → nói ngay lý do; đợi bao lâu cũng không hỏi trạm, không lấy việc', async (connection) => {
+  const t = await setup({ [LOCAL]: [card(1, READY)] }, { level: 0 });
+  t.set({ level: 1 });
+  t.view.connection = connection;
+  t.read.mockClear().mockRejectedValue(new ApiFailure(apiError('conflict', 'x', { reason: 'station_offline' })));
+  const reason = connection === 'version_mismatch' ? connection : 'offline';
+  expect(await t.again()).toEqual([{ reason }]);
+  await t.settle(10 * 60_000);
+  expect([t.taker.waiting(), t.read.mock.calls, t.started()]).toEqual([[{ reason }], [], []]);
+});
+
+it('T-17-57: đang nối mà mọi bảng đều không tải được → nói lý do; một bảng tải được thì thôi', async () => {
+  const t = await setup({ [LOCAL]: [card(1, READY)], [OTHER]: [card(2, READY)] }, { level: 0 });
+  t.set({ level: 1 });
+  t.read.mockRejectedValue(new ApiFailure(apiError('internal', 'Trạm trả lời sai dạng', { reason: 'station_reply' })));
+  expect(await t.again()).toEqual([{ reason: 'board_unavailable' }]);
+  t.read.mockImplementation((id) => (id === LOCAL ? Promise.reject(new Error('hỏng')) : Promise.resolve(board([], { sprints: t.sprints }))));
+  expect(await t.again()).toEqual([]);
+  expect(t.started()).toEqual([]);
+  t.read.mockImplementation((id) => Promise.resolve(board(t.boards[id] ?? [], { sprints: t.sprints })));
   await t.again();
   expect(t.started()).toEqual([id(2)]);
 });

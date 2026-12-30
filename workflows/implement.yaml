@@ -1,7 +1,8 @@
 # Workflow built-in `implement` (02 §3.1, workflow mẫu của Phase 2): lập plan (chỉ đọc) → duyệt plan khi
 # `params.approvePlan` → sửa code trong worktree → commit → chạy check `unit` (trượt thì quay lại `code` kèm finding, tối đa
-# 3 lần chạy lại, không tính lần đầu) → duyệt thay đổi → tạo PR. Kernel tự chèn bước `policy` ngay trước `pr` (02 §3.8
-# quy tắc 6, INV-08), không khai báo ở đây. `prompt_file` tương đối với thư mục workflow (F05 R6).
+# 3 lần chạy lại, không tính lần đầu) → duyệt thay đổi ("Yêu cầu sửa" thì quay lại `code` kèm nhận xét, tối đa 3 lần) →
+# tạo PR. Kernel tự chèn bước `policy` ngay trước `pr` (02 §3.8 quy tắc 6, INV-08), không khai báo ở đây. `prompt_file`
+# tương đối với thư mục workflow (F05 R6).
 # `budget.tokens` viết 2000000: YAML 1.2 (thư viện `yaml` của engine-host) đọc `2_000_000` thành chuỗi.
 schema: aidev/workflow@1
 id: implement
@@ -39,6 +40,6 @@ steps:
     on_fail: { goto: code, max_attempts: 3, feedback: findings }
   - id: approve
     uses: approval
-    with: { title: "Duyệt thay đổi", show: [diff, checks, memory] }
+    with: { title: "Duyệt thay đổi", show: [diff, checks, memory], on_changes: code }
   - id: pr
     uses: git.pr

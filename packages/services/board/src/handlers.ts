@@ -1,24 +1,22 @@
 // Đăng ký lệnh `board.*` của phần nối trạm (plan F17 §5.3).
-import type { BoardStatus } from '@aidev/contracts';
+import type { BoardStatus, DomainEventPayloads } from '@aidev/contracts';
 import type { KernelRouter } from '@aidev/kernel';
+import { createClaims, createLinks, createOutbox, createTrack } from '@aidev/service-board-claims';
 import { createRunControl, createTaker, type RunControl, type Taker } from '@aidev/service-board-take';
 import { type Connection, createConnection } from '@aidev/service-station-link';
 import { createAccept } from './accept.ts';
 import { createCache } from './cache.ts';
-import { createClaims } from './claim.ts';
-import { createEdits, createSend } from './edits.ts';
+import { claimed, createEdits, createSend } from './edits.ts';
 import { createMembership } from './join.ts';
 import { createHeld } from './held.ts';
-import { createLinks } from './links.ts';
 import { createMirror } from './mirror.ts';
 import { dropRemovedProjects } from './removed.ts';
-import { createOutbox } from './outbox.ts';
 import type { BoardDeps } from './ports.ts';
 import { createProjectLinks } from './projects.ts';
+import { createReturned, forgetAccept } from './returned.ts';
 import { createSelfWork } from './self-work.ts';
 import { createStart } from './start.ts';
 import { takePorts } from './take-ports.ts';
-import { createTrack } from './track.ts';
 import { createBoardView } from './view.ts';
 
 const OK = { ok: true } as const;
@@ -43,11 +41,22 @@ function registerRunHandlers(router: KernelRouter, control: RunControl, taker: T
   router.handle('board.stopAll', () => control.stopAll().finally(changed));
 }
 
+/** Thẻ bị trả lại thì lần nhận cũng mất (R11), nhưng tin của trạm có thể đã tới trước đó: báo để màn hình hiện lại nút nhận. */
+function watchReleased({ bus }: KernelRouter['services'], changed: (projectId: string, cardId: string) => void): () => void {
+  return bus.subscribe((events) => {
+    for (const e of events) {
+      if (e.type !== 'board_card_released') continue;
+      const { projectId, cardId } = e.payload as DomainEventPayloads['board_card_released'];
+      changed(projectId, cardId);
+    }
+  });
+}
+
 /** Trả hàm dừng; gọi khi tắt engine. */
 export function registerBoardHandlers(router: KernelRouter, deps: BoardDeps): () => void {
   const { services } = router;
   const cache = createCache(services);
-  const links = createLinks(services);
+  const links = createLinks(services, forgetAccept(services));
   const held = createHeld(deps, cache, links);
   const status = (): BoardStatus => ({
     ...connection.view(),
@@ -86,13 +95,13 @@ export function registerBoardHandlers(router: KernelRouter, deps: BoardDeps): ()
     onBroken: (cardId, reason) => deps.onError?.(new Error(`board: bỏ một tin hỏng trong hàng chờ của thẻ ${cardId} (${reason})`)),
   });
   const track = createTrack(services, links, outbox, publishChanged);
-  const claims = createClaims(services, links, outbox, send, track.follow);
+  const claims = createClaims(services, links, outbox, async (input, id) => claimed(await send('card.claim', input, id)), track.follow);
   const projects = createProjectLinks(services, deps, connection, send, cache);
   const mirror = createMirror(cache, deps, connection, { now: () => services.now(), changed: (id, cardId) => (publishChanged(id, cardId), held.doubtful(id).forEach(track.recheck)) });
   const accept = createAccept(services, deps, mirror);
   const view = createBoardView(services, deps, { mirror, connection, accept, track, skipped: (card) => taker.skipped(card) });
-  const startAgent = createStart(services, deps, { links, accept, outbox, claims, track });
-  const self = createSelfWork(services, deps, { links, mirror, send, claims, startAgent, track });
+  const startAgent = createStart(services, deps, { links, accept, outbox, claims, track, returned: createReturned(services, deps, connection, publishChanged) });
+  const self = createSelfWork(services, deps, { links, mirror, send, claims, startAgent, track, forgetAccept: forgetAccept(services), changed: publishChanged });
   const control = createRunControl(services, deps);
   const taker = createTaker({ services, deps, connection, ...takePorts(mirror, accept), start: control.tracked((input) => self.start(input, 'system')), onChange: publishStatus, onCard: publishChanged });
 
@@ -108,7 +117,7 @@ export function registerBoardHandlers(router: KernelRouter, deps: BoardDeps): ()
     publishChanged(input.projectId, null);
     return OK;
   });
-  router.handle('board.get', ({ projectId }) => view.get(projectId));
+  router.handle('board.get', (input) => view.get(input));
   router.handle('board.card', ({ projectId, cardId }) => view.card(projectId, cardId));
   router.handle('board.acceptPreview', ({ projectId }) => accept.preview(projectId));
   router.handle('board.card.accept', (input) => accept.accept(input).then((out) => (publishChanged(input.projectId, null), out)));
@@ -117,10 +126,10 @@ export function registerBoardHandlers(router: KernelRouter, deps: BoardDeps): ()
 
   // Lần ngắt trước chưa xoá được tệp khoá ở main thì xoá nốt.
   if (deps.settings.get().joined === null && deps.key.current() !== null) void deps.key.clear();
-  const offRemoved = dropRemovedProjects(services, deps, cache, mirror);
+  const offs = [dropRemovedProjects(services, deps, cache, mirror), watchReleased(services, publishChanged)];
   const unwatch = control.watch(publishStatus);
   deps.settings.onEdited(() => (connection.refresh(), taker.kick()));
   track.resume();
   connection.restart();
-  return () => [offRemoved, unwatch, taker.close, mirror.stop, track.stop, outbox.close, connection.close, cache.flush].forEach((stop) => stop());
+  return () => [...offs, unwatch, taker.close, mirror.stop, track.stop, outbox.close, connection.close, cache.flush].forEach((stop) => stop());
 }

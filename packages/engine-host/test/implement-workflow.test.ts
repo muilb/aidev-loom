@@ -84,7 +84,7 @@ describe('workflows/implement.yaml (T-06-35, 02 §3.1)', () => {
     expect(steps[2]?.with).toEqual({ role: 'implementer', profile: 'workspace-write', prompt_file: 'prompts/implement.md' });
     expect(steps[3]?.with).toEqual({ message: '{{session.title}}' });
     expect(steps[4]).toMatchObject({ with: { checks: ['unit'] }, on_fail: { goto: 'code', max_attempts: 3, feedback: 'findings' } });
-    expect(steps[5]?.with).toMatchObject({ show: ['diff', 'checks', 'memory'] });
+    expect(steps[5]?.with).toMatchObject({ show: ['diff', 'checks', 'memory'], on_changes: 'code' });
     for (const s of steps.filter((x) => x.on_fail === undefined)) expect(s.on_fail, s.id).toBeUndefined();
   });
 

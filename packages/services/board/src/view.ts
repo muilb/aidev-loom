@@ -1,12 +1,11 @@
 // `board.get` và `board.card`: bản sao bảng kèm phần chỉ máy này biết (F17 R19, R24).
-import { ApiFailure, type ApiOutput, apiError, type BoardCard } from '@aidev/contracts';
+import { ApiFailure, type ApiInput, type ApiOutput, apiError, type BoardCard } from '@aidev/contracts';
+import { IS_CLAIM, type Track } from '@aidev/service-board-claims';
 import type { Taker } from '@aidev/service-board-take';
 import type { Connection } from '@aidev/service-station-link';
 import type { Accept } from './accept.ts';
-import { IS_CLAIM } from './links.ts';
 import type { Mirror } from './mirror.ts';
 import type { BoardDeps, BoardServices } from './ports.ts';
-import type { Track } from './track.ts';
 
 type CardLocal = ApiOutput<'board.get'>['local'][number];
 
@@ -36,8 +35,8 @@ export function createBoardView({ db }: Pick<BoardServices, 'db'>, deps: BoardDe
   }
 
   return {
-    async get(projectId: string): Promise<ApiOutput<'board.get'>> {
-      const b = await mirror.board(projectId);
+    async get({ projectId, opened }: ApiInput<'board.get'>): Promise<ApiOutput<'board.get'>> {
+      const b = await mirror.board(projectId, 'user', opened);
       return { board: b, local: await locals(projectId, b?.cards ?? []), syncedAt: b ? mirror.syncedAt(projectId) : null };
     },
     async card(projectId: string, cardId: string): Promise<ApiOutput<'board.card'>> {

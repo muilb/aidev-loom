@@ -103,16 +103,18 @@ const spills = (win: Page): Promise<string[]> =>
   });
 
 const groups = (win: Page) => win.locator('.st-nav .sh-nav-item');
-/** Mở nhóm thứ `i` của Settings, đợi nạp xong; nhóm Agent mở khung sửa của vai trò đầu; bung mọi phần thu gọn. */
-async function openGroup(win: Page, i: number): Promise<{ name: string; agent: boolean }> {
+/** Số nhóm của Settings, tính cả Trạm (F17). */
+const GROUPS = 6;
+/** Mở nhóm thứ `i` của Settings, đợi nạp xong; nhóm Agent mở khung sửa của vai trò đầu; bung mọi phần thu gọn. `single`: nhóm Trạm lúc chưa nối chỉ có một thẻ. */
+async function openGroup(win: Page, i: number): Promise<{ name: string; agent: boolean; single: boolean }> {
   await groups(win).nth(i).click();
   const name = (await groups(win).nth(i).innerText()).trim();
   await expect(win.locator('.st-screen h1, .st-screen h2').first()).toHaveText(name);
-  await expect(win.locator('.st-content .sh-two-col, .st-content .st-agent').first()).toBeVisible();
+  await expect(win.locator('.st-content .sh-two-col, .st-content .st-agent, .st-content .st-form > .st-group').first()).toBeVisible();
   const agent = (await win.locator('.st-agent').count()) > 0;
   if (agent && (await win.locator('.st-panel').count()) === 0) await win.locator('.st-roles tbody button').first().click();
   await win.locator('.st-screen').evaluate((e) => e.querySelectorAll('details').forEach((d) => (d.open = true)));
-  return { name, agent };
+  return { name, agent, single: !agent && (await win.locator('.st-content .sh-two-col').count()) === 0 };
 }
 
 // Khởi động exe dưới Playwright mất tới ~30 s trên máy dev.
@@ -201,11 +203,11 @@ test('AC-16-28: bề rộng nội dung từng màn đúng bảng R31 ở 1 280, 
 
     // Settings: ba cỡ cửa sổ ở VI, rồi hai bên mốc 1 200 px ở VI và JA; không nhóm nào lệch mép trái.
     await win.keyboard.press('Control+Comma');
-    await expect(groups(win)).toHaveCount(5);
+    await expect(groups(win)).toHaveCount(GROUPS);
     for (const [w, h] of SIZES) {
       await resize(app, win, w, h);
       const lefts: number[] = [];
-      for (let i = 0; i < 5; i++) {
+      for (let i = 0; i < GROUPS; i++) {
         const at = `Settings ${(await openGroup(win, i)).name} @${w}`;
         await expectCentered(win, '.st-screen', 1600, at);
         lefts.push((await win.locator('.st-content').boundingBox())?.x ?? NaN);
@@ -216,15 +218,17 @@ test('AC-16-28: bề rộng nội dung từng màn đúng bảng R31 ở 1 280, 
     for (const lang of LANGS) {
       await setLanguage(win, lang);
       await win.keyboard.press('Control+Comma');
-      for (let i = 0; i < 5; i++) {
-        const { name, agent } = await openGroup(win, i);
+      for (let i = 0; i < GROUPS; i++) {
+        const { name, agent, single } = await openGroup(win, i);
+        expect.soft(single, `${name}: chỉ nhóm Trạm có một thẻ`).toBe(i === GROUPS - 1);
         const cols = agent ? '.st-agent > .st-group:first-child, .st-agent > .st-panel' : '.sh-two-col > .st-form';
         for (const width of [1200, 1199]) {
           const at = `Settings ${name} (${lang}) khung chính ${width}`;
           await resizeMain(app, win, width);
-          const [a, b] = await boxes(win, cols);
-          if (!a || !b) throw new Error(`${at}: thiếu cột`);
-          if (width === 1200) {
+          const [a, b] = await boxes(win, single ? '.st-form > .st-group' : cols);
+          if (single && a) near(a.width, a.room, `${at}: thẻ rộng hết khung`);
+          else if (!a || !b) throw new Error(`${at}: thiếu cột`);
+          else if (width === 1200) {
             expect.soft(b.left, `${at}: cột phải đứng cạnh cột trái`).toBeGreaterThan(a.left + a.width);
             near(b.top, a.top, `${at}: hai cột cùng hàng`);
           } else {

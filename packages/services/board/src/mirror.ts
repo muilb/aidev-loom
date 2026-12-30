@@ -13,7 +13,7 @@ export const STALE_MS = 60_000;
 /** Bảng đang xem mà không nghe được: cứ `CHECK_MS` xem một lần, tải từ `REFRESH_MS` trước thì tải lại, nên không bao giờ cũ quá 60 giây. */
 export const CHECK_MS = 10_000;
 const REFRESH_MS = STALE_MS - CHECK_MS;
-/** Màn hình hỏi lại ngay khi có tin `changed`. */
+/** Màn hình không nói `opened` thì đoán: nó hỏi lại ngay khi có tin `changed`. */
 const ANSWER_MS = 5000;
 const badBoard = (err: unknown): boolean => !(err instanceof ApiFailure) || err.error.code === 'internal';
 
@@ -49,6 +49,13 @@ function opener(load: (projectId: string, w: Watch) => Promise<void>, now: () =>
     /** Không tải được thì `resume` thử lại ở lượt hỏi trạm sau; trạng thái nối đã nói lý do. */
     openQuietly: (projectId: string, w: Watch): void => void open(projectId, w).catch(() => undefined),
   };
+}
+
+/** Lần hỏi này của màn hình có phải là người dùng vừa mở bảng không. */
+function isOpening(w: Watch, opened: boolean | undefined, cached: boolean, at: number): boolean {
+  // Hỏi lại mà app chưa ghi lần mở nào: engine vừa khởi động lại trong lúc màn hình đang mở bảng này.
+  if (opened === false) return w.opened === 0;
+  return opened === true || !cached || at >= w.answeredUntil;
 }
 
 /** Việc theo trạng thái nối, không do ai hỏi bảng. */
@@ -89,6 +96,12 @@ function freshness(cache: BoardCache, now: () => number, online: () => boolean) 
     stale: (projectId: string, w: Watch): boolean => w.stream !== 'live' && online() && old(projectId, w),
   };
 }
+
+/** Bản cuối đang có, cũ mấy cũng trả và không hỏi trạm: chỉ để nói vì sao máy đang chờ, không để lấy việc. */
+const lastCopy = (cache: BoardCache, deps: BoardDeps) => (projectId: string): BoardSnapshot | null => {
+  const linkedId = deps.projects.get(projectId)?.linkedId ?? null;
+  return linkedId === null ? null : cache.read(projectId, linkedId);
+};
 
 export function createMirror(cache: BoardCache, deps: BoardDeps, connection: Connection, { now, changed }: { now(): number; /** `cardId`: chỉ thẻ đó đổi; `null` = cả bảng. */ changed(projectId: string, cardId: string | null): void }) {
   const watches = createWatches();
@@ -141,15 +154,15 @@ export function createMirror(cache: BoardCache, deps: BoardDeps, connection: Con
 
   /**
    * Bản sao hiện có; chưa có, hoặc không được nghe mà đã cũ, thì tải trước khi trả. `by`: `app` = máy tự đọc (tự lấy thẻ), không tính
-   * là người dùng mở bảng nên không giành chỗ nghe; bản cũ từ 60 giây mà không tải lại được thì ném lỗi, không trả bản cũ. `null` = chưa ghép, hoặc chưa nối được lần nào. Trạm trả bảng sai dạng hay quá lớn → ném lỗi. */
-  async function board(projectId: string, by: 'user' | 'app' = 'user'): Promise<BoardSnapshot | null> {
+   * là người dùng mở bảng nên không giành chỗ nghe. `opened`: màn hình nói vừa mở bảng hay chỉ hỏi lại; hỏi lại thì không giành chỗ của bảng khác; bản cũ từ 60 giây mà không tải lại được thì ném lỗi, không trả bản cũ. `null` = chưa ghép, hoặc chưa nối được lần nào. Trạm trả bảng sai dạng hay quá lớn → ném lỗi. */
+  async function board(projectId: string, by: 'user' | 'app' = 'user', opened?: boolean): Promise<BoardSnapshot | null> {
     const linkedId = deps.projects.get(projectId)?.linkedId ?? null;
     if (linkedId === null || deps.settings.get().joined === null) return null;
     const w = watches.of(projectId, linkedId);
     const cached = cache.read(projectId, linkedId);
     if (by === 'user') {
       w.viewed = true;
-      if (!cached || watches.listenable(w) || now() >= w.answeredUntil) watches.open(w);
+      if (watches.listenable(w) || isOpening(w, opened, cached !== null, now())) watches.open(w);
     }
     if (by === 'app' && cached && !online() && old(projectId, w)) throw boardFail('conflict', 'station_offline');
     if (cached && !stale(projectId, w)) {
@@ -165,7 +178,7 @@ export function createMirror(cache: BoardCache, deps: BoardDeps, connection: Con
   }
 
   return {
-    close: watches.close, board,
+    close: watches.close, board, last: lastCopy(cache, deps),
     syncedAt: cache.fetchedAt,
     ...upkeep(watches, cache, openQuietly, now, online),
   };

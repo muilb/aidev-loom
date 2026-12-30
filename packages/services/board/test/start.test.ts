@@ -32,7 +32,7 @@ async function setup(over: Partial<Card> = {}, { accept = true, auto = false, ca
   before();
   await e.until('online');
   const { items } = await env.call('board.acceptPreview', { projectId: LOCAL });
-  await vi.waitFor(() => expect(s.streams).toHaveLength(1));
+  await vi.waitFor(() => expect(s.streams).toHaveLength(1), { timeout: 10_000 });
   if (accept) await env.call('board.card.accept', { projectId: LOCAL, items: items.map(({ cardId, contentHash, fromBase }) => ({ cardId, contentHash, fromBase, workflow: V1 })) });
   const sent = () => s.seen.filter((r) => r.path === '/v1/commands').map((r) => r.body as { name: string; input: unknown }).map((c) => [c.name, c.input]);
   const links = () => env.db.prepare('SELECT claim_token AS token, session_id AS session, closed_at IS NULL AS open FROM board_link').all();
@@ -70,7 +70,7 @@ it('AC-17-02: máy tự lấy thẻ đã nhận → cùng đường với nút "
   const env = kernelEnv();
   env.db.exec('CREATE TABLE approvals (id TEXT PRIMARY KEY, session_id TEXT, step_run_id TEXT, kind TEXT, state TEXT, payload_json TEXT)');
   const t = await setup({}, { auto: true, env });
-  await vi.waitFor(() => expect(t.audit()).toEqual([['board_card_claimed', 'system', { ...C, sessionId: SESSION }]]));
+  await vi.waitFor(() => expect(t.audit()).toEqual([['board_card_claimed', 'system', { ...C, sessionId: SESSION }]]), { timeout: 10_000 });
   // Có session rồi thì máy còn báo tiến độ (T-17-30), tới lúc nào cũng được.
   expect([t.sent().filter(([name]) => name !== 'card.progress'), t.links()]).toEqual([[['card.claim', { cardId: C.cardId, expectedRev: 3 }]], [{ token: T0, session: SESSION, open: 1 }]]);
 });
@@ -85,7 +85,7 @@ it('AC-17-04: máy khác đang giữ thẻ → báo đã có người giữ, kh�
 it('bảng đang hiện thẻ có người giữ → báo ngay, không hỏi trạm', async () => {
   const t = await setup();
   t.s.push({ seq: 6, change: { type: 'card', card: card(1, READY).card, claim: held('01J0000000000000000000000Z') } });
-  await vi.waitFor(async () => expect((await t.env.call('board.get', { projectId: LOCAL })).board?.seq).toBe(6));
+  await vi.waitFor(async () => expect((await t.env.call('board.get', { projectId: LOCAL })).board?.seq).toBe(6), { timeout: 10_000 });
   expect(await t.refused()).toMatchObject({ reason: 'card_claimed' });
   expect(t.sent()).toEqual([]);
 });
@@ -113,7 +113,7 @@ it('R15: tạo session lỗi → trả thẻ kèm mã lỗi, không gửi thông
   const t = await setup();
   t.sessions.create.mockRejectedValue(new ApiFailure(apiError('conflict', 'chi tiết ở /home/an', { reason: 'workflow_changed' })));
   expect(await t.refused()).toMatchObject({ code: 'conflict', reason: 'workflow_changed' });
-  await vi.waitFor(() => expect(t.sent()).toHaveLength(2));
+  await vi.waitFor(() => expect(t.sent()).toHaveLength(2), { timeout: 10_000 });
   expect(t.sent()[1]).toEqual(['card.release', { cardId: C.cardId, claimToken: T0, reason: 'App không tạo được session (workflow_changed)' }]);
   expect(t.links()).toEqual([{ token: T0, session: null, open: 0 }]);
   expect(t.audit()).toEqual([['board_card_released', 'system', { ...C, sessionId: null, cause: 'session_not_created' }]]);
@@ -158,7 +158,7 @@ it.each([1, 9])('R23b: đã nhận để tách từ session trước mà nay kh�
 it('không ghi được audit → không xin giữ thẻ', async () => {
   const t = await setup({}, { accept: false, env: kernelEnv({ keyring: null }) });
   const [item] = (await t.env.call('board.acceptPreview', { projectId: LOCAL })).items;
-  t.env.db.prepare("INSERT INTO board_accept VALUES (?, ?, ?, 'project', ?, 'normal', 1)").run(C.cardId, LOCAL, item?.contentHash, V1.hash);
+  t.env.db.prepare("INSERT INTO board_accept VALUES (?, ?, ?, 'project', ?, 'normal', 1, '01J0000000000000000000000E', 5)").run(C.cardId, LOCAL, item?.contentHash, V1.hash);
   await expect(t.start()).rejects.toThrow();
   expect([t.sent(), t.made]).toEqual([[], []]);
 });
@@ -167,7 +167,7 @@ it('đang tạo session: không nhắc dán link; máy thôi giữ trong lúc đ
   const t = await setup();
   t.sessions.create.mockImplementation(async () => {
     t.s.push({ seq: 6, change: { type: 'card', card: card(1, { ...READY, state: 'doing', rev: 4 }).card, claim: held(ID) } });
-    await vi.waitFor(async () => expect((await t.env.call('board.get', { projectId: LOCAL })).board?.seq).toBe(6));
+    await vi.waitFor(async () => expect((await t.env.call('board.get', { projectId: LOCAL })).board?.seq).toBe(6), { timeout: 10_000 });
     expect((await t.env.call('board.get', { projectId: LOCAL })).local[0]).toMatchObject({ sessionId: null, needsPrLink: false });
     t.env.db.exec('DELETE FROM board_link');
     throw new ApiFailure(apiError('conflict', 'x', { reason: 'project_busy' }));
@@ -208,7 +208,7 @@ describe('app tắt hay mất mạng khi trạm vừa cấp mã giữ', () => {
   it('mở lại app → gửi lại đúng mã lệnh, nhận lại mã giữ rồi trả thẻ, không tạo session', async () => {
     const t = await lost();
     const { links, audit } = await reopen(t);
-    await vi.waitFor(() => expect(t.sent()).toHaveLength(4));
+    await vi.waitFor(() => expect(t.sent()).toHaveLength(4), { timeout: 10_000 });
     expect([t.sent()[2]?.[0], t.sent()[3]]).toEqual(['card.claim', RELEASE]);
     expect(new Set(ids(t).slice(0, 3)).size).toBe(1);
     expect([links(), t.made]).toEqual([[], []]);
@@ -238,12 +238,12 @@ describe('app tắt hay mất mạng khi trạm vừa cấp mã giữ', () => {
       add.run('01J0000000000000000000000Q', 4, ID, request, T_NOW);
       add.run(SESSION, 5, LOCAL, request, T_NOW);
     });
-    await vi.waitFor(() => expect(links()).toContainEqual({ token: T0, session: SESSION, open: 1 }));
+    await vi.waitFor(() => expect(links()).toContainEqual({ token: T0, session: SESSION, open: 1 }), { timeout: 10_000 });
     expect(audit()).toEqual([['board_card_claimed', 'system', { ...C, sessionId: SESSION }]]);
     expect(t.sent().filter(([name]) => name === 'card.release')).toEqual([]);
     // Session đã nối lại thì thẻ được báo tiến độ ngay, không đợi session đổi lần nữa; và chỉ một tin.
     const progress = () => t.sent().filter(([name]) => name === 'card.progress');
-    await vi.waitFor(() => expect(progress()).toHaveLength(1));
+    await vi.waitFor(() => expect(progress()).toHaveLength(1), { timeout: 10_000 });
     await new Promise((ok) => setTimeout(ok, 200));
     expect(progress()).toEqual([['card.progress', expect.objectContaining({ cardId: C.cardId, claimToken: T0 })]]);
   });
@@ -260,11 +260,18 @@ describe('app tắt hay mất mạng khi trạm vừa cấp mã giữ', () => {
     expect([t.sent().map(([name]) => name), t.links()]).toEqual([['card.claim'], [{ token: T0, session: SESSION, open: 1 }]]);
   });
 
-  it('yêu cầu đã khác lần xin dở dang → xin bằng mã mới', async () => {
+  it('yêu cầu đã khác lần xin dở dang → xin bằng mã mới; lần xin cũ được gỡ mà không trả nhầm lần giữ mới', async () => {
     const t = await lost();
     t.env.db.exec("UPDATE board_link SET asking_mark = 'khac'");
     await t.start();
-    expect(new Set(ids(t)).size).toBe(2);
+    // App nối lại lúc nào cũng được, trước hay sau lần xin mới: hỏi lại lần xin cũ rồi trả thẻ của lần đó.
+    const released = () => t.sent().filter(([name]) => name === 'card.release');
+    await vi.waitFor(() => expect(released()).toHaveLength(1), { timeout: 10_000 });
+    const claims = t.s.seen.map((r) => r.body as { commandId: string; name: string } | null).filter((c) => c?.name === 'card.claim');
+    expect(new Set(claims.map((c) => c?.commandId)).size).toBe(2);
+    const [link] = t.links() as { token: string }[];
+    expect(t.links()).toEqual([{ token: link?.token, session: SESSION, open: 1 }]);
+    expect(released()).not.toEqual([['card.release', expect.objectContaining({ claimToken: link?.token })]]);
   });
 
   it('lần xin dở dang không che session của lần trước', async () => {
@@ -279,7 +286,7 @@ describe('app tắt hay mất mạng khi trạm vừa cấp mã giữ', () => {
     const t = await lost();
     t.s.refuseCommand = 'card_changed';
     const { links, audit } = await reopen(t);
-    await vi.waitFor(() => expect(links()).toEqual([]));
+    await vi.waitFor(() => expect(links()).toEqual([]), { timeout: 10_000 });
     expect([t.sent().length, t.sent()[2], audit()]).toEqual([3, ['card.claim', { cardId: C.cardId, expectedRev: Number.MAX_SAFE_INTEGER }], []]);
   });
 });

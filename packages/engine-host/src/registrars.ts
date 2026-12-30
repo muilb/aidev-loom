@@ -11,6 +11,7 @@ import { type AgentServices, implementerChainCheck, registerAgentsHandlers, regi
 import { registerAuditHandlers } from '@aidev/service-audit';
 import { type DiagnosticsOptions, registerDiagnosticsHandlers } from '@aidev/service-diagnostics';
 import { registerProjectHandlers, type SelfTestPort } from '@aidev/service-project';
+import { registerFindingsHandlers } from '@aidev/service-findings';
 import { registerReviewHandlers } from '@aidev/service-review';
 import { registerSettingsHandlers } from '@aidev/service-settings';
 import { memoryTotals, registerChatListHandlers, registerTreeViewHandlers, registerApprovalViewHandlers } from '@aidev/service-views';
@@ -160,7 +161,7 @@ export function handlerRegistrars(deps: RegistrarDeps): readonly HandlerRegistra
     registerSessionHandlers, registerSchedulerHandlers, registerRunnerHandlers, registerBudgetHandlers,
     registerRecoverHandlers, registerGuardHandlers, registerChatHandlers, registerChatListHandlers,
     project, ...diskUsage, settings, agents, diag,
-    tree, catalog, ...workflowTrust, registerReviewHandlers,
+    tree, catalog, ...workflowTrust, registerFindingsHandlers, registerReviewHandlers,
     // Hàng / thẻ "Cần bạn" (T-09-07, T-09-13): chỉ đọc DB. `session.steps` / `memoryUsage` / `audit.list` / `usage.report` /
     // `session.checks` đăng ký cùng `tree`; `session.diff` cũng vậy khi có git.
     registerApprovalViewHandlers,

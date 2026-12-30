@@ -3,9 +3,9 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import { isPrivateAddress, localAddresses, stationUrl } from '../../src/setup/address.ts';
-import { type StationConfig, createHome, openHome, renewCert } from '../../src/setup/home.ts';
+import { type StationConfig, assertOutsideProgram, createHome, openHome, renewCert } from '../../src/setup/home.ts';
 import { NotPrivateError, assertPrivate, isPrivateSddl } from '../../src/setup/private-path.ts';
-import { openToEveryone, tempPath } from './temp.ts';
+import { openToEveryone, shortName, tempPath } from './temp.ts';
 
 const CONFIG: StationConfig = { name: 'Trạm của nhóm', host: '192.168.1.20', port: 7443, allowPublicAddress: false };
 const problem = (code: string) => expect.objectContaining({ problem: code });
@@ -118,6 +118,36 @@ describe('thư mục sao lưu', () => {
     expect([program, outside].some((d) => fs.existsSync(d))).toBe(false);
     createHome(`${program}-data`, CONFIG, 0, program);
     expect(fs.existsSync(`${program}-data`)).toBe(true);
+  });
+
+  it('đi qua liên kết mà vào trong thư mục chương trình → từ chối, kể cả khi phần cuối chưa có; liên kết ra ngoài thì được', () => {
+    const [program, outside, links] = [tempPath('chương trình'), tempPath('ngoài'), tempPath('liên kết')];
+    for (const d of [program, outside, links]) fs.mkdirSync(d);
+    const link = (name: string, target: string): string => {
+      fs.symlinkSync(target, path.join(links, name), 'junction');
+      return path.join(links, name);
+    };
+    const [toProgram, toOutside] = [link('vào', program), link('ra', outside)];
+    for (const inside of [toProgram, path.join(toProgram, 'chưa có', 'sâu')]) {
+      expect(() => assertOutsideProgram(inside, outside, program), inside).toThrow(problem('inside_program'));
+      expect(() => assertOutsideProgram(outside, inside, program), inside).toThrow(problem('inside_program'));
+    }
+    // Chương trình được gọi qua liên kết, dữ liệu ghi bằng đường dẫn thật.
+    expect(() => assertOutsideProgram(path.join(program, 'dữ liệu'), outside, toProgram)).toThrow(problem('inside_program'));
+    expect(() => assertOutsideProgram(path.join(toOutside, 'dữ liệu'), outside, program)).not.toThrow();
+  });
+
+  it.runIf(process.platform === 'win32')('viết bằng tên ngắn 8.3 → vẫn nhận ra thư mục chương trình', { timeout: 60_000 }, (ctx) => {
+    const program = tempPath('Chuong trinh tram');
+    fs.mkdirSync(program);
+    const short = shortName(program);
+    if (!short.includes('~')) ctx.skip('ổ đĩa này không tạo tên ngắn');
+    const [long, outside] = [fs.realpathSync.native(program), tempPath('ngoài')];
+    expect(short.toLowerCase()).not.toBe(long.toLowerCase());
+    expect(() => assertOutsideProgram(path.join(short, 'du lieu'), outside, long)).toThrow(problem('inside_program'));
+    expect(() => assertOutsideProgram(outside, path.join(short, 'sao luu'), long)).toThrow(problem('inside_program'));
+    expect(() => assertOutsideProgram(path.join(long, 'du lieu'), outside, short)).toThrow(problem('inside_program'));
+    expect(() => assertOutsideProgram(outside, outside, short)).not.toThrow();
   });
 
   it('mất file dữ liệu → báo rõ, không tự tạo một trạm trống', () => {

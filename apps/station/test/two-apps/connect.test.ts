@@ -1,6 +1,6 @@
 // T-17-24, phần nối trạm: hai app thật và một trạm thật (F17 R1 – R4; AC-17-17, AC-17-21, AC-17-24).
+import { listDevices, revokeDevice } from '@aidev/station-board';
 import { expect, it } from 'vitest';
-import { listDevices, revokeDevice } from '../../src/access/members.ts';
 import { openApp, openStation, stationProject, twoApps } from './office.ts';
 
 interface Projects {

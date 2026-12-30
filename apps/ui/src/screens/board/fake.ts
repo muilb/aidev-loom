@@ -1,9 +1,17 @@
 // Engine giả của bảng việc (F17 §6; T-17-18) cho dev server và test của làn giao diện; mã lỗi như 02 §13. Không giả: hàng chờ
 // gửi, máy tự lấy việc.
+import type { Card } from '@aidev/contracts';
+import { cardHandlers, createWriter, sprintHandlers } from './fake-commands.ts';
+import { FAKE_MEMBERS } from './fake-data.ts';
 import { createStore, queryHandlers, stationHandlers, type FakeBoardOptions } from './fake-store.ts';
 
-/** Lệnh ghi thẻ và sprint thêm ở PR kế của T-17-18. */
 export function createFakeBoard(opts: FakeBoardOptions = {}) {
   const s = createStore(opts);
-  return { handlers: { ...queryHandlers(s), ...stationHandlers(s) }, setStatus: s.setStatus };
+  const w = createWriter(s);
+  return {
+    handlers: { ...queryHandlers(s), ...stationHandlers(s), ...cardHandlers(s, w), ...sprintHandlers(s, w) },
+    setStatus: s.setStatus,
+    /** Thành viên khác vừa sửa thẻ ở trạm: tăng số bản và báo màn hình (AC-17-29). */
+    editElsewhere: (projectId: string, cardId: string, patch: Partial<Card>) => void w.write(projectId, cardId, null, 'card.update', patch, { memberId: FAKE_MEMBERS.binh }),
+  };
 }

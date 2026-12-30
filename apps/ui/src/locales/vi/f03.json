@@ -142,6 +142,10 @@
     }
   },
   "steps": {
+    "title": "Các bước",
+    "progress": "{{done}}/{{total}} xong",
+    "needsApproval": "chờ bạn duyệt",
+    "failed": "lỗi",
     "skippedGroup": "bỏ qua:",
     "label": "Dải bước",
     "loadFailed": "Không tải được dải bước ({{code}}).",
@@ -344,6 +348,13 @@
     },
     "children": "Chờ session con",
     "noChildren": "Chưa có session con."
+  },
+  "changesLimit": {
+    "title": "Đã hết lượt yêu cầu sửa ở bước \"{{step}}\"",
+    "stopped": "Session đã dừng. Nhận xét vừa gửi chưa tới agent.",
+    "next": "Để đi tiếp, bấm \"{{action}}\" rồi chọn một cách:",
+    "approve": "Duyệt bản hiện tại: giữ bước đang dở, thẻ duyệt sẽ hiện lại.",
+    "fix": "Cho agent sửa tiếp: chọn bước agent phía trước và viết nhận xét vào ô \"{{note}}\"."
   },
   "resume": {
     "title": "Chạy tiếp session",

@@ -1,14 +1,12 @@
 // Việc tự làm (F17 R19): máy giữ thẻ mà không tạo session, người phụ trách tự dán link PR. Lần giữ ghi ở `board_link`, khoá theo mã
 // giữ trạm cấp (INV-24). Thẻ dùng agent đi tiếp ở `start.ts`.
 import { ApiFailure, type ApiInput, apiError } from '@aidev/contracts';
+import type { ClaimLink, Claims, Links, Track } from '@aidev/service-board-claims';
 import { boardFail } from '@aidev/service-station-link';
-import type { Claims } from './claim.ts';
 import { linkedStation, type Send } from './edits.ts';
-import type { ClaimLink, Links } from './links.ts';
 import type { Mirror } from './mirror.ts';
 import type { BoardDeps, BoardServices } from './ports.ts';
 import type { StartAgent, Starter } from './start.ts';
-import type { Track } from './track.ts';
 
 interface Parts {
   links: Links;
@@ -17,9 +15,12 @@ interface Parts {
   claims: Claims;
   startAgent: StartAgent;
   track: Track;
+  forgetAccept(cardId: string): boolean;
+  /** Trạng thái của thẻ trên máy này vừa đổi mà không có event. */
+  changed(projectId: string, cardId: string): void;
 }
 
-export function createSelfWork({ events }: BoardServices, deps: BoardDeps, { links, mirror, send, claims, startAgent, track }: Parts) {
+export function createSelfWork({ events }: BoardServices, deps: BoardDeps, { links, mirror, send, claims, startAgent, track, forgetAccept, changed }: Parts) {
   /** Gửi bằng mã giữ. Mã hết hiệu lực (người khác đã trả lại thẻ, R26) → máy này thôi giữ, rồi báo lỗi như thường. */
   async function withClaim(link: ClaimLink, call: () => Promise<unknown>): Promise<void> {
     events.assertWritable();
@@ -53,7 +54,11 @@ export function createSelfWork({ events }: BoardServices, deps: BoardDeps, { lin
     async release({ projectId, cardId, expectedRev, reason }: ApiInput<'board.card.release'>): Promise<void> {
       linkedStation(deps, projectId);
       const link = links.ofCard(cardId);
-      if (!link) return void (await send('card.release', { cardId, expectedRev, reason }));
+      if (!link) {
+        await send('card.release', { cardId, expectedRev, reason });
+        if (forgetAccept(cardId)) changed(projectId, cardId);
+        return;
+      }
       await withClaim(link, () => send('card.release', { cardId, claimToken: link.token, reason }));
       links.released(link, 'user');
     },

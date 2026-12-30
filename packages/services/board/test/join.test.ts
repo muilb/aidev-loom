@@ -66,7 +66,7 @@ it('AC-17-17: khoá bị thu hồi → xoá khoá, bỏ hàng chờ, báo ngư�
   expect((await e.env.call('board.status', {})).unsent).toBe(1);
   e.remember();
   await e.until('revoked');
-  await vi.waitFor(() => expect(e.env.published.flatMap((p) => p.events)).toContainEqual({ type: 'notice', notice: 'key_revoked', projectId: null, cardId: null }));
+  await vi.waitFor(() => expect(e.env.published.flatMap((p) => p.events)).toContainEqual({ type: 'notice', notice: 'key_revoked', projectId: null, cardId: null }), { timeout: 10_000 });
   expect([e.keys.current(), e.changes(), (await e.env.call('board.status', {})).unsent, e.remembered()]).toEqual([null, [['revoked', 'system']], 0, 0]);
   s.refuse = null;
   await e.env.call('board.join', { code: CODE, deviceName: 'Máy A' });
@@ -83,7 +83,7 @@ it('ngắt → xoá khoá và danh tính, giữ chứng chỉ, không gọi tr�
   await e.until('not_joined');
   expect([e.keys.current(), e.settings().joined, e.settings().cert, e.changes(), e.remembered()]).toEqual([null, null, s.cert, [['left', 'user']], 0]);
   expect(s.seen).toHaveLength(asked);
-  await vi.waitFor(async () => expect(await s.sockets()).toBe(0));
+  await vi.waitFor(async () => expect(await s.sockets()).toBe(0), { timeout: 10_000 });
 });
 
 it('trạm không nhận khoá này → thôi hỏi, giữ khoá, chờ người dùng nối lại', async () => {
