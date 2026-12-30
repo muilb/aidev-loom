@@ -171,7 +171,7 @@ Phạm vi: [spec R6, R6b–R6e](spec.md#4-hành-vi), AC-10-20 … AC-10-28. Số
 |---|---|---|
 | 1 | T-10-22, T-10-23 `contracts` | duyệt plan |
 | 1 | T-10-33 `requires` đọc trước schema | T-08-23 |
-| 2 | T-10-24 host, link, thứ tự · T-10-25 tin cậy · T-10-27 chạy lệnh | lượt 1; T-10-25 thêm T-08-23 |
+| 2 | T-10-24 host, link, thứ tự · T-10-25 tin cậy · T-10-27 chạy lệnh | lượt 1; T-10-25 làm sau T-10-33, vì `service-config` sát trần |
 | 3 | T-10-26 lõi · T-10-30 giao diện tin cậy, tổng quan | T-10-24; T-10-25 |
 | 4 | T-10-28 nối engine · T-10-29 giao diện kết quả | lượt 2, 3 |
 | 5 | T-10-31 kịch bản, rồi T-10-32 thử GitLab thật | lượt 4 |
