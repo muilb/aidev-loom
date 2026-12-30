@@ -66,6 +66,8 @@ describe('risk-level — 03 §11.2', () => {
       'packages/services/config/src/a.ts',
       // ADR-018 §4: phần truy xuất memory (T-15-26).
       'packages/services/memory-retrieval/src/a.ts',
+      // ADR-027: phần finding tách từ `review` (T-07-03).
+      'packages/services/findings/src/a.ts',
       // ADR-028: workflow của người dùng (T-05-19).
       'packages/services/workflow-library/src/a.ts',
     ]) {

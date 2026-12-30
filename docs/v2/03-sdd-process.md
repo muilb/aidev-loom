@@ -107,7 +107,7 @@ Quy tắc ADR (bài học 188 quyết định cộng dồn của PoC):
 | Unit + contract + kịch bản | Vitest | 100 % pass, coverage `kernel` ≥ 85 % dòng và các package `packages/services/*` (tính gộp) ≥ 85 % dòng |
 | E2E | Playwright `_electron` trên bản đóng gói `--dir` (fuse inspect bật) + smoke test bản phát hành (ADR-008) | Pass trên Windows (runner `windows-latest`) |
 | Truy vết | `trace-check` | AC `approved` đều có test |
-| Kích thước | script | LOC từng package ≤ ngân sách (01 §3.2, ADR-013); bundle renderer ≤ 1,75 MiB (ADR-021) |
+| Kích thước | script | LOC từng package ≤ ngân sách (01 §3.2, ADR-013); bundle renderer ≤ 2,25 MiB (ADR-028) |
 | Bảo mật | `pnpm audit --prod` (mức high), quét secret | 0 |
 | Mức rủi ro | `scripts/risk-level` (§11.2) | Gắn nhãn `risk:0/1/2` cho PR; PR mức 2 không merge được khi thiếu duyệt của Owner (branch protection + CODEOWNERS) |
 

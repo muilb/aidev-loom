@@ -1,9 +1,9 @@
-// Kiểm bản đang soạn, lỗi có số dòng (F05 R4, R6; AC-05-02, 03, 06, 10). Luật nằm ở `checkWorkflow` của danh mục, cùng hàm với lúc nạp;
-// ở đây chỉ đổi đường dẫn thành số dòng, thêm gợi ý và kiểm file prompt. Tham chiếu theo project (R11): T-05-21.
+// Kiểm bản đang soạn, lỗi có số dòng và cột (F05 R4, R6; AC-05-02, 03, 06, 10). Luật nằm ở `checkWorkflow` của danh mục, cùng hàm với lúc nạp;
+// ở đây chỉ đổi đường dẫn thành chỗ trong file, thêm gợi ý và kiểm file prompt. Tham chiếu theo project (R11): T-05-21.
 import { type ApiOutput, isAgentStep, WORKFLOW_EDIT_LIMITS, WORKFLOW_LIMITS, WorkflowSchema, type Workflow, type WorkflowDraftIssue, type WorkflowPromptDraft } from '@aidev/contracts';
 import { PROMPT_FILE_MAX_BYTES, PROMPT_FILES_TOTAL_MAX_BYTES } from '@aidev/kernel';
 import { checkWorkflow, clean, noticeText, previewParams, previewSteps, staticNotices, type WorkflowProblem } from '@aidev/service-workflow-catalog';
-import { readYaml } from './parse.ts';
+import { readYaml, type TextPos } from './parse.ts';
 import { suggestionFor, unknownKeys } from './suggest.ts';
 
 export interface DraftPorts {
@@ -15,6 +15,9 @@ export interface Draft {
   yaml: string;
   prompts?: readonly WorkflowPromptDraft[] | undefined;
 }
+
+/** Lỗi của cả file. */
+const START: TextPos = { line: 1, column: 1 };
 
 type Severity = WorkflowDraftIssue['severity'];
 
@@ -62,7 +65,7 @@ function warnings(w: Workflow): WorkflowProblem[] {
 export async function validateDraft(d: Draft, ports: DraftPorts): Promise<ApiOutput<'workflow.validate'>> {
   const doc = readYaml(d.yaml);
   if ('errors' in doc) {
-    const issues = doc.errors.slice(0, WORKFLOW_EDIT_LIMITS.issues).map((e) => ({ severity: 'error' as const, code: 'yaml_syntax', path: [], line: e.line ?? 1, message: clean(e.message, 1000) }));
+    const issues = doc.errors.slice(0, WORKFLOW_EDIT_LIMITS.issues).map((e) => ({ severity: 'error' as const, code: 'yaml_syntax', path: [], ...(e.at ?? START), message: clean(e.message, 1000) }));
     return { issues, steps: null };
   }
   const bytes = Buffer.byteLength(d.yaml, 'utf8');
@@ -71,12 +74,12 @@ export async function validateDraft(d: Draft, ports: DraftPorts): Promise<ApiOut
   const parsed = 'workflow' in r ? { success: true as const, data: r.workflow } : r.problems.some((p) => p.path.length > 0) ? WorkflowSchema.safeParse(doc.data) : undefined;
   const w = parsed?.success && bytes <= WORKFLOW_LIMITS.maxFileBytes ? parsed.data : null;
   const issue = (severity: Severity) => (p: WorkflowProblem & { suggestion?: string | undefined }): WorkflowDraftIssue => ({
-    severity, code: p.code, path: p.path.slice(0, 50).map((k) => (typeof k === 'string' ? clean(k, 1000) : k)), line: p.path.length === 0 ? 1 : doc.lineAt(p.path),
+    severity, code: p.code, path: p.path.slice(0, 50).map((k) => (typeof k === 'string' ? clean(k, 1000) : k)), ...(p.path.length === 0 ? START : doc.posAt(p.path)),
     message: clean(p.text ?? p.code, 1000), ...(p.suggestion === undefined ? {} : { suggestion: p.suggestion }),
   });
   const errors = [...('problems' in r ? r.problems.flatMap((p) => splitKeys(p, doc.data)) : []), ...(w ? await promptProblems(w, d, ports) : [])];
-  const byLine = (a: WorkflowDraftIssue, b: WorkflowDraftIssue) => a.line - b.line;
+  const byPlace = (a: WorkflowDraftIssue, b: WorkflowDraftIssue) => a.line - b.line || a.column - b.column;
   // Lỗi đứng trước cảnh báo để trần số dòng không cắt mất lỗi.
-  const issues = [...errors.map(issue('error')).sort(byLine), ...(w ? warnings(w) : []).map(issue('warning')).sort(byLine)].slice(0, WORKFLOW_EDIT_LIMITS.issues);
+  const issues = [...errors.map(issue('error')).sort(byPlace), ...(w ? warnings(w) : []).map(issue('warning')).sort(byPlace)].slice(0, WORKFLOW_EDIT_LIMITS.issues);
   return { issues, steps: w ? previewSteps(w, previewParams(w, {})) : null };
 }
