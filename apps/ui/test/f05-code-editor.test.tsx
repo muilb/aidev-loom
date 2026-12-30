@@ -4,11 +4,12 @@ import { forEachDiagnostic } from '@codemirror/lint';
 import { startCompletion, currentCompletions, completionStatus } from '@codemirror/autocomplete';
 import { EditorState, type Text } from '@codemirror/state';
 import { EditorView } from '@codemirror/view';
-import { act, cleanup, render, waitFor } from '@testing-library/react';
+import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
 import { StrictMode, useState } from 'react';
 import { I18nextProvider } from 'react-i18next';
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { CodeEditor } from '../src/components/editor/CodeEditor.tsx';
+import { LazyCodeEditor } from '../src/components/editor/index.tsx';
 import type { CompletionPlace, Completions } from '../src/components/editor/setup.ts';
 import { eolOf, issueRange, withEol, toLf, type EditorIssue } from '../src/components/editor/text.ts';
 import { createI18n } from '../src/i18n/i18n.ts';
@@ -91,6 +92,13 @@ describe('CodeEditor', () => {
     e.view().contentDOM.dispatchEvent(ev);
     expect([ev.defaultPrevented, e.sent]).toEqual([false, []]);
   });
+});
+
+it('LazyCodeEditor: báo đang tải, rồi hiện ô soạn', async () => {
+  const { container } = render(<I18nextProvider i18n={createI18n('vi')}><LazyCodeEditor label="x" text={YAML} issues={[]} completions={() => []} onChange={() => {}} /></I18nextProvider>);
+  expect(screen.getByRole('status').textContent).not.toBe('');
+  await waitFor(() => expect(container.querySelector('.code-editor')?.shadowRoot?.querySelector('[role=textbox]')?.textContent).toContain('uses: chek'));
+  expect(screen.queryByRole('status')).toBeNull();
 });
 
 describe('text', () => {
