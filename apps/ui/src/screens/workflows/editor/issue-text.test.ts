@@ -36,12 +36,14 @@ describe('Câu của từng mã lỗi', () => {
   });
 
   it('sai khuôn mẫu: thiếu trường, ngoài danh sách, luật có tên, còn lại kèm chi tiết', () => {
-    const text = (message: string, code = 'schema') => issueText(vi, issue(code, { path: ['steps', 0, 'with', 'profile'], message }));
-    expect(text('Invalid input: expected string, received undefined')).toBe('Thiếu “profile”.');
-    expect(text('bước xem: Invalid option: expected one of "read-only"|"chat"', 'invalid_with')).toBe('“profile” chỉ nhận một trong: read-only, chat.');
-    expect(text('prompt_xor_prompt_file')).toBe('Bước agent cần đúng một trong hai: prompt hoặc prompt_file.');
-    expect(text('luat_moi')).toBe('“profile” chưa đúng. Chi tiết: luat_moi');
-    expect(text('Too small: expected array to have >=1 items')).toBe('“profile” chưa đúng. Chi tiết: Too small: expected array to have >=1 items');
+    const text = (fault: WorkflowDraftIssue['fault'], message = 'CÂU', code = 'schema') => issueText(vi, issue(code, { path: ['steps', 0, 'with', 'profile'], message, fault }));
+    expect(text({ kind: 'missing' })).toBe('Thiếu “profile”.');
+    expect(text({ kind: 'not_allowed', allowed: ['read-only', 'chat'] }, 'CÂU', 'invalid_with')).toBe('“profile” chỉ nhận một trong: read-only, chat.');
+    expect(text({ kind: 'rule', rule: 'prompt_xor_prompt_file' })).toBe('Bước agent cần đúng một trong hai: prompt hoặc prompt_file.');
+    expect(text({ kind: 'rule', rule: 'luat_moi' })).toBe('“profile” chưa đúng. Chi tiết: luat_moi');
+    // Không đoán từ chữ của engine.
+    expect(text(undefined, 'Invalid input: expected string, received undefined')).toBe('“profile” chưa đúng. Chi tiết: Invalid input: expected string, received undefined');
+    expect(text(undefined, 'Too small: expected array to have >=1 items')).toBe('“profile” chưa đúng. Chi tiết: Too small: expected array to have >=1 items');
   });
 
   it('chi tiết của project và output_schema; vai trò chưa khai báo khi chưa chọn project nói khác', () => {

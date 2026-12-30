@@ -7,9 +7,9 @@ import { useEngine } from '../../../engine/EngineProvider.tsx';
 import { toApiError, type EngineTransport } from '../../../engine/transport.ts';
 import { useDraftStore, type DraftStore } from '../../../shell/drafts.ts';
 import { copyOf } from './copy.ts';
-import { myDraftKey, myDrafts } from './my-drafts.ts';
+import { myDraftKey, myDrafts, type MyDraft } from './my-drafts.ts';
 import { sourceInput } from './queries.ts';
-import { readField, type WorkflowText } from './yaml-text.ts';
+import { fileKey, readField, type WorkflowText } from './yaml-text.ts';
 
 export interface DuplicateTarget {
   id: string;
@@ -17,7 +17,7 @@ export interface DuplicateTarget {
   title: string;
   projectId: string | null;
   /** Bản đang soạn, có thể chưa lưu; vắng = đọc bản đã lưu. */
-  text?: WorkflowText | undefined;
+  text?: (WorkflowText & Pick<MyDraft, 'unread'>) | undefined;
 }
 
 const NO_ID = 'no_id_line';
@@ -50,7 +50,9 @@ export function useDuplicate(onCopied: (id: string) => void) {
       const from = text ?? (await engine.call('workflow.source', { id, source, ...(source === 'project' && projectId !== null ? { projectId } : {}) }));
       const copy = copyOf({ text: from, id, title: t('mine.copyTitle', { title }), ...(await occupied(engine, store, projectId, source === 'user' ? id : null)) });
       if (copy === null) throw new Error(NO_ID);
-      store.set(myDraftKey(copy.id), { yaml: copy.yaml, prompts: copy.prompts, hash: null });
+      // `copyOf` giữ thứ tự prompt, chỉ đổi đường dẫn.
+      const unread = copy.prompts.filter((_, i) => source === 'project' || text?.unread?.includes(fileKey(from.prompts[i]?.path ?? ''))).map((p) => fileKey(p.path));
+      store.set(myDraftKey(copy.id), { yaml: copy.yaml, prompts: copy.prompts, hash: null, ...(unread.length > 0 ? { unread } : {}) });
       return copy.id;
     },
   });

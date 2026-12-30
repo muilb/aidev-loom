@@ -43,6 +43,11 @@ describe('service-workflow-library: workflow.validate (T-05-20)', () => {
       [5, 'error', 'unknown_key'], [9, 'error', 'unknown_key', 'when'], [12, 'error', 'schema'], [13, 'error', 'unknown_key', 'prompt'],
     ]);
     expect(await brief(`schema: aidev/workflow@1\nid: thu\nsteps:\n${CHECK}`)).toEqual([[1, 'error', 'schema']]);
+    // Kiểu sai đi tới giao diện, để chọn câu mà không đọc `message`.
+    const faults = async (yaml: string) => (await run(yaml)).issues.map((i) => i.fault);
+    expect(await faults(`schema: aidev/workflow@1\nid: thu\nsteps:\n${CHECK}`)).toEqual([{ kind: 'missing' }]);
+    expect(await faults(`${HEAD}steps:\n${AGENT.replace('read-only', 'doc')}`)).toEqual([{ kind: 'not_allowed', allowed: expect.arrayContaining(['read-only']) as string[] }]);
+    expect(await faults(`${HEAD}steps:\n${AGENT}      prompt_file: prompts/a.md\n`)).toEqual([{ kind: 'rule', rule: 'prompt_xor_prompt_file' }]);
     expect(await brief(`${HEAD}steps:\n${AGENT}  - id: test\n    uses: check\n    with:\n      chekcs: [lint]\n`)).toContainEqual([15, 'error', 'unknown_key', 'checks']);
   });
 

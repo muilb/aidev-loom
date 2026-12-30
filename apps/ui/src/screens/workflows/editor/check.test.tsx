@@ -30,14 +30,25 @@ beforeAll(() => {
 });
 afterEach(cleanup);
 
-async function open({ yaml = YAML, lng = 'vi', project = null, over = {} }: { yaml?: string; lng?: 'vi' | 'ja'; project?: string | null; over?: FakeHandlers } = {}) {
+const MINE = { source: 'user', id: 'cua-toi' } as const;
+
+interface OpenOpts {
+  yaml?: string;
+  lng?: 'vi' | 'ja';
+  project?: string | null;
+  /** Cửa sổ khoá theo project này (F16 R24). */
+  locked?: string;
+  over?: FakeHandlers;
+}
+
+async function open({ yaml = YAML, lng = 'vi', project = null, locked, over = {} }: OpenOpts = {}) {
   const base = defaultFakeSettings();
-  const settings = createFakeSettings({ ...base, ui: { ...base.ui, lastScreen: 'workflows', selectedProjectId: project, workflows: { projectId: null, workflow: { source: 'user', id: 'cua-toi' } } } });
+  const settings = createFakeSettings({ ...base, ui: { ...base.ui, lastScreen: 'workflows', selectedProjectId: project, workflows: { projectId: null, workflow: MINE }, ...(locked === undefined ? {} : { projectWindows: { [locked]: { open: true, lastScreen: 'workflows', workflows: { workflow: MINE } } } }) } });
   const projects = createFakeProjects(defaultFakeProjects());
   const fake = createFakeWorkflows({ mine: [{ yaml, prompts: [] }], checks: (id) => (id === WEB ? ['lint'] : id === API ? ['lints'] : undefined) });
   const roles = createFakeRoles({ settings: settings.current, projects: projects.list, roles: {} });
   const engine = createFakeEngine({ handlers: { ...projects.handlers, ...createFakeNewSession().handlers, ...settings.handlers, ...roles.handlers, ...fake.handlers, ...over } });
-  await renderShellApp(lng, { engine });
+  await renderShellApp(lng, { engine, ...(locked === undefined ? {} : { windowMode: { kind: 'project', projectId: locked } as const }) });
   const view = await waitFor(
     () => {
       const el = document.querySelector('.code-editor')?.shadowRoot?.querySelector<HTMLElement>('.cm-editor');
@@ -197,6 +208,15 @@ describe('Kiểm tra theo project (F05 R11)', () => {
     expect(await screen.findByText('Đã lưu.')).toBeTruthy();
     // Ô này chỉ để kiểm, không đổi project của màn.
     expect(within(await screen.findByRole('region', { name: 'project:web-shop' })).getByRole('heading')).toBeTruthy();
+  });
+
+  it('F05 R11, F16 R24: cửa sổ khoá theo project → chỉ chọn được project đó hoặc không chọn', async () => {
+    await open({ locked: WEB });
+    await table();
+    await waitFor(() => expect([...select().options].map((o) => o.value)).toEqual(['', WEB]));
+    cleanup();
+    await open({ project: WEB });
+    await waitFor(() => expect([...select().options].map((o) => o.value)).toContain(API));
   });
 
   it('NFR-10: tiếng Nhật', async () => {

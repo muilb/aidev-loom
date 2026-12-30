@@ -90,7 +90,7 @@ async function check(d: Draft, ports: DraftPorts): Promise<ApiOutput<'workflow.v
   const w = parsed?.success && bytes <= WORKFLOW_LIMITS.maxFileBytes ? parsed.data : null;
   const issue = (severity: Severity) => (p: WorkflowProblem & { suggestion?: string | undefined }): WorkflowDraftIssue => ({
     severity, code: p.code, path: p.path.slice(0, 50).map((k) => (typeof k === 'string' ? clean(k, 1000) : k)), ...(p.path.length === 0 ? START : doc.posAt(p.path)),
-    message: clean(p.text ?? p.code, 1000), ...(p.suggestion === undefined ? {} : { suggestion: p.suggestion }),
+    message: clean(p.text ?? p.code, 1000), ...(p.fault === undefined ? {} : { fault: p.fault }), ...(p.suggestion === undefined ? {} : { suggestion: p.suggestion }),
   });
   const known = 'problems' in r ? r.problems : [];
   // Vai trò gốc sai profile đã bị bắt ở `checkWorkflow`: không báo hai lần.

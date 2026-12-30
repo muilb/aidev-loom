@@ -250,6 +250,8 @@
     "tabs": "ワークフローのファイル",
     "workflow": "ワークフロー",
     "text": "プロンプト {{path}} の内容",
+    "unread": "プロジェクトからコピーしたプロンプトファイルのうち、{{count}} 件をまだ開いていません。",
+    "openUnread": "{{file}} を開く",
     "markAbsent": "未作成",
     "markUnused": "未使用",
     "markChanged": "未保存の変更あり",

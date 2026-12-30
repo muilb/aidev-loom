@@ -167,11 +167,20 @@ describe('Nhân bản (F05 R2)', () => {
     await article('Thực hiện (bản nhóm) (bản của tôi)');
     expect(t.calls('workflow.source')).toContainEqual({ id: 'implement', source: 'project', projectId: WEB });
     expect(await text()).toContain('id: implement-3');
+    // Chép từ project: nhắc mở xem, không chặn Lưu; mở file nào thì bớt file đó.
+    expect(screen.getByText(/Có 2 file prompt chép từ project, bạn chưa mở xem/)).toBeTruthy();
+    expect(button('Lưu').disabled).toBe(false);
+    await t.user.click(button(/^Mở prompts\/implement-3\//));
+    expect(document.activeElement?.getAttribute('role')).toBe('tabpanel');
+    expect(await screen.findByText(/Có 1 file prompt chép từ project/)).toBeTruthy();
+    await t.user.click(button(/^Mở prompts\/implement-3\//));
+    await waitFor(() => expect(screen.queryByText(/file prompt chép từ project/)).toBeNull());
     await t.user.click(within(await group()).getByRole('button', { name: /Bản cua-toi/ }));
     await article('Bản cua-toi');
     await t.user.click(button('Nhân bản'));
     await article('Bản cua-toi (bản của tôi)');
     expect(await text()).toContain('id: cua-toi-2');
+    expect(screen.queryByText(/file prompt chép từ project/)).toBeNull();
     await t.user.click(button('Lưu'));
     await screen.findByText('Đã lưu.');
     expect(t.fake.mine.text('cua-toi-2')?.prompts.map((p) => p.path)).toEqual(['prompts/cua-toi-2/cua-toi.md']);

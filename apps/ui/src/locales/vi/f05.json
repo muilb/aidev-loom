@@ -250,6 +250,8 @@
     "tabs": "File của workflow",
     "workflow": "Workflow",
     "text": "Nội dung prompt {{path}}",
+    "unread": "Có {{count}} file prompt chép từ project, bạn chưa mở xem.",
+    "openUnread": "Mở {{file}}",
     "markAbsent": "chưa có",
     "markUnused": "không dùng",
     "markChanged": "có thay đổi chưa lưu",

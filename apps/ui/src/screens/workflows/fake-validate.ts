@@ -49,8 +49,8 @@ function valueOf(block: readonly FakeLine[], key: string) {
 
 function stepIssues(block: readonly FakeLine[], i: number, before: readonly string[], d: ApiParsedInput<'workflow.validate'>, o: FakeValidateOptions): Issue[] {
   const out: Issue[] = [];
-  const add = (severity: Issue['severity'], code: string, path: string[], at: ReturnType<typeof valueOf>, message: string, suggestion?: string) => {
-    if (at) out.push({ severity, code, path: ['steps', i, ...path], ...at.at, message, ...(suggestion === undefined ? {} : { suggestion }) });
+  const add = (severity: Issue['severity'], code: string, path: string[], at: ReturnType<typeof valueOf>, message: string, suggestion?: string, fault?: Issue['fault']) => {
+    if (at) out.push({ severity, code, path: ['steps', i, ...path], ...at.at, message, ...(suggestion === undefined ? {} : { suggestion }), ...(fault === undefined ? {} : { fault }) });
   };
   const [uses, goto, file, checks] = ['uses', 'goto', 'prompt_file', 'checks'].map((k) => valueOf(block, k));
   const types = WORKFLOW_STEP_TYPES.filter((t) => t !== 'policy');
@@ -60,7 +60,7 @@ function stepIssues(block: readonly FakeLine[], i: number, before: readonly stri
   if (uses?.raw !== 'check') return out;
   // Thiếu khoá: engine chỉ vào khoá cha gần nhất, tức là đầu bước.
   const start = { raw: '', at: { line: block[0]?.no ?? 1, column: 1, end: { line: block[0]?.no ?? 1, column: 1 } } };
-  if (!checks) add('error', 'invalid_with', ['with', 'checks'], start, 'Invalid input: expected array, received undefined');
+  if (!checks) add('error', 'invalid_with', ['with', 'checks'], start, 'Invalid input: expected array, received undefined', undefined, { kind: 'missing' });
   if (d.projectId === undefined) add('warning', 'checks_need_project', ['with', 'checks'], checks ?? start, 'chọn project để kiểm tên check');
   else if (checks) {
     const names = o.checks(d.projectId) ?? null;
@@ -81,7 +81,9 @@ function previewOf(yaml: string): PreviewStep[] {
   return parseSteps(yaml).map(({ id, uses, auto, when, onFail }) => ({ id, uses, auto, when, onFail, skipped: skipped(when) }));
 }
 
-const whole = (line: number, code: string, message: string, path: string[] = []): Output => ({ issues: [{ severity: 'error', code, path, line, column: 1, message }], steps: null });
+const whole = (line: number, code: string, message: string, path: string[] = []): Output => ({
+  issues: [{ severity: 'error', code, path, line, column: 1, message, ...(code === 'schema' ? { fault: { kind: 'missing' as const } } : {}) }], steps: null,
+});
 
 export function fakeValidate(d: ApiParsedInput<'workflow.validate'>, o: FakeValidateOptions): Output {
   if (d.projectId !== undefined && o.checks(d.projectId) === undefined) throw new ApiFailure(apiError('not_found', 'fake: project', { reason: 'project_not_found' }));
