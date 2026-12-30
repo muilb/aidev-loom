@@ -12,6 +12,8 @@ import { editorTheme } from './theme.ts';
 export interface EditorCompletion {
   label: string;
   detail?: string | undefined;
+  /** Chữ chèn vào khi chọn; vắng = `label`. */
+  insert?: string | undefined;
 }
 
 /** Chỗ đang gõ: cả bản soạn (xuống dòng là `\n`), vị trí con trỏ và chỗ bắt đầu chữ đang gõ. */
@@ -27,7 +29,7 @@ export const completionSource =
   (ctx) => {
     const from = ctx.matchBefore(/[\w./-]+/)?.from ?? ctx.pos;
     const options = get()({ text: ctx.state.doc.toString(), from, pos: ctx.pos });
-    return options.length === 0 ? null : { from, options: options.map(({ label, detail }) => (detail === undefined ? { label } : { label, detail })) };
+    return options.length === 0 ? null : { from, options: options.map(({ label, detail, insert }) => ({ label, ...(detail === undefined ? {} : { detail }), ...(insert === undefined ? {} : { apply: insert }) })) };
   };
 
 /** `suggest` ghép gợi ý vào sau lời báo lỗi. CodeMirror hiện `message` dạng chữ, không đọc HTML. */

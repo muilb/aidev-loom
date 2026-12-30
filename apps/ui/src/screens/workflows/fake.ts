@@ -3,10 +3,11 @@
 // dòng có hiệu lực (hộp thoại Session mới, F02). `workflow.preview` (R5; T-05-05) trả bước của đúng dòng `source`, vắng thì
 // của dòng có hiệu lực; bước tự chèn viết sẵn trong dữ liệu (hàm chèn thật ở kernel, UI không import). Project trong
 // `failing` → lỗi đọc, như engine không đọc được commit cấu hình. Workflow của người dùng (T-05-28) sửa được: `fake-mine.ts`.
-import { ApiFailure, apiError, workflowDraftHashInput, type ApiOutput, type ApiParsedInput, type WorkflowSkipped, type WorkflowSummary } from '@aidev/contracts';
+import { ApiFailure, apiError, workflowDraftHashInput, workflowJsonSchemas, type ApiOutput, type ApiParsedInput, type WorkflowSkipped, type WorkflowSummary } from '@aidev/contracts';
 import { FAKE_CHAT_WORKFLOW, FAKE_FIX_TICKET_WORKFLOW, FAKE_IMPLEMENT_WORKFLOW, fakePreview, type FakeStep } from '../../dialogs/new-session/fake.ts';
 import { FAKE_PROJECT_IDS } from '../projects/fake.ts';
 import { createFakeMine, fakeHash, yamlOf, type FakeMine } from './fake-mine.ts';
+import { fakeValidate } from './fake-validate.ts';
 import { SOURCE_ORDER, workflowKey } from './model.ts';
 
 export interface FakeWorkflowsOptions {
@@ -23,6 +24,8 @@ export interface FakeWorkflowsOptions {
   skipped?: (projectId: string) => WorkflowSkipped[];
   /** Bước của Xem trước theo `workflowKey` (`<nguồn>:<id>`), thêm vào / đè `FAKE_STEPS`. */
   steps?: Partial<Record<string, FakeStep[]>>;
+  /** Tên check của project cho `workflow.validate`; null = không có `checks.yaml`. Vắng = mọi project có `lint`, `unit`. */
+  checks?: (projectId: string) => readonly string[] | null | undefined;
 }
 
 /** Built-in `implement` như `workflows/implement.yaml` (7 bước khai báo). */
@@ -111,6 +114,9 @@ export function createFakeWorkflows(opts: FakeWorkflowsOptions = {}) {
         const text = yamlOf(row, stepsFor(row, opts.steps));
         return { yaml: text.yaml, prompts: [...text.prompts], hash: fakeHash(workflowDraftHashInput(text)) };
       },
+      'workflow.schema': (): ApiOutput<'workflow.schema'> => workflowJsonSchemas(),
+      'workflow.validate': (input: ApiParsedInput<'workflow.validate'>): ApiOutput<'workflow.validate'> =>
+        fakeValidate(input, { checks: opts.checks ?? (() => ['lint', 'unit']), hasPrompt: mine.hasPrompt }),
       'workflow.save': mine.save,
       'workflow.delete': mine.remove,
       'workflow.trustInfo': (input: ApiParsedInput<'workflow.trustInfo'>): ApiOutput<'workflow.trustInfo'> => {

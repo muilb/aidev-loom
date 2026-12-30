@@ -30,6 +30,7 @@ export function yamlOf(w: WorkflowSummary, steps: readonly FakeStep[]): Workflow
     `    uses: ${s.uses ?? 'agent'}`,
     ...(s.when === undefined ? [] : [`    when: ${s.when}`]),
     ...(agent(s) ? [`    with: { role: assistant, profile: read-only, prompt_file: prompts/${s.id}.md }`] : []),
+    ...(s.uses === 'check' ? ['    with: { checks: [lint] }'] : []),
     ...(typeof s.onFail === 'object' ? [`    on_fail: { goto: ${s.onFail.goto}, max_attempts: ${s.onFail.maxAttempts} }`] : []),
   ]);
   return {
@@ -136,6 +137,7 @@ export function createFakeMine({ rows, texts, broken }: FakeMineOptions) {
     },
     drop: (id: string) => void disk.delete(id),
     text: (id: string): WorkflowText | undefined => disk.get(id),
+    hasPrompt: (path: string) => [...disk.values()].some((e) => e.prompts.some((p) => fileKey(p.path) === fileKey(path))),
     source(id: string): ApiOutput<'workflow.source'> {
       const e = get(id);
       return { yaml: e.yaml, prompts: [...e.prompts], hash: hashOf(e) };

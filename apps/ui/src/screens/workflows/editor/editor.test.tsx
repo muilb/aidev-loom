@@ -148,7 +148,7 @@ describe('Nhân bản (F05 R2)', () => {
     const saved = within(await group()).getByRole('button', { name: /bản của tôi/ });
     expect(saved.textContent).toContain('implement-2 · 8 bước');
     expect(saved.textContent).not.toContain('chưa lưu');
-    expect((await screen.findByRole('table', { name: 'Các bước' })).textContent).toContain('lint');
+    await waitFor(() => expect(screen.getByRole('table', { name: 'Các bước' }).textContent).toContain('lint'));
     expect(await screen.findByText('✓ Dùng được cho session mới.')).toBeTruthy();
 
     await t.user.keyboard('{Control>}n{/Control}');
@@ -217,7 +217,6 @@ describe('Soạn và Lưu (F05 R8)', () => {
     expect(button('Lưu').disabled).toBe(true);
     await replace('title: Bản cua-toi', 'title: Bản hai');
     expect(within(await group()).getByRole('button', { name: /Bản cua-toi/ }).textContent).toContain('chưa lưu');
-    expect(screen.getByText('Xem trước theo bản đã lưu, chưa gồm phần bạn đang sửa.')).toBeTruthy();
     await t.user.click(button('Lưu'));
     await screen.findByText('Đã lưu.');
     await article('Bản hai');

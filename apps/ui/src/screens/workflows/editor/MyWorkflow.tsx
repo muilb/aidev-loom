@@ -6,13 +6,14 @@ import { useTranslation } from 'react-i18next';
 import { UnsavedMark } from '../../../components/UnsavedMark.tsx';
 import { toApiError } from '../../../engine/transport.ts';
 import { visibleCode } from '../../sessions/common/visibleText.ts';
-import { StepsPreview } from '../StepsPreview.tsx';
 import { WorkflowTrustPanel } from '../trust/WorkflowTrustPanel.tsx';
 import { WorkflowTrustStatus, useWorkflowTrustEntry } from '../trust/WorkflowTrustStatus.tsx';
 import { WorkflowHead } from '../WorkflowHead.tsx';
+import { CheckPane } from './CheckPane.tsx';
 import { DeleteWorkflow } from './DeleteWorkflow.tsx';
 import { EditorPane } from './EditorPane.tsx';
 import { myDraftKey } from './my-drafts.ts';
+import { useDraftCheck } from './useDraftCheck.ts';
 import { useSaveWorkflow } from './useSaveWorkflow.ts';
 import { useWorkflowDraft, type WorkflowDraftState } from './useWorkflowDraft.ts';
 import { readField } from './yaml-text.ts';
@@ -34,18 +35,6 @@ export interface MyWorkflowProps {
   onGone(message: string): void;
 }
 
-/** Xem trước của bản đã lưu; T-05-29 thay bằng bảng bước của bản đang gõ. */
-function PreviewPane({ state, projectId }: { state: WorkflowDraftState; projectId: string | null }) {
-  const { t } = useTranslation('f05');
-  if (!state.onDisk) return <p className="wf-hint wf-preview">{t('mine.previewNew')}</p>;
-  return (
-    <div>
-      <StepsPreview workflow={{ id: state.id, source: 'user' }} projectId={projectId} />
-      {state.dirty && <p className="wf-hint">{t('mine.previewSaved')}</p>}
-    </div>
-  );
-}
-
 function LoadError({ state }: { state: WorkflowDraftState }) {
   const { t } = useTranslation('f05');
   return (
@@ -63,6 +52,7 @@ export function MyWorkflow({ id, row, projectId, arrival, onOpen, onGone }: MyWo
   const article = useRef<HTMLElement>(null);
   const trust = useWorkflowTrustEntry(() => article.current?.focus());
   const state = useWorkflowDraft(id, row !== undefined);
+  const check = useDraftCheck(state.text, projectId);
   const save = useSaveWorkflow(state, (saved) => {
     if (saved !== id) onOpen(saved, 'saved');
   });
@@ -100,8 +90,8 @@ export function MyWorkflow({ id, row, projectId, arrival, onOpen, onGone }: MyWo
             <p role="status">{t('common:status.loading')}</p>
           ) : (
             <div className="sh-two-col wf-editor">
-              <EditorPane state={state} save={save} justSaved={arrival === 'saved'} onDiscarded={() => !row && onGone(t('discard.done', { title }))} />
-              <PreviewPane state={state} projectId={projectId} />
+              <EditorPane state={state} save={save} issues={check.issues} completions={check.completions} justSaved={arrival === 'saved'} onDiscarded={() => !row && onGone(t('discard.done', { title }))} />
+              <CheckPane check={check} />
             </div>
           )}
         </>
