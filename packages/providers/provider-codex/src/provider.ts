@@ -5,7 +5,7 @@ import { createRequire } from 'node:module';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { Codex, type CodexOptions, type ThreadEvent, type ThreadOptions, type TurnOptions } from '@openai/codex-sdk';
+import { Codex, type CodexOptions, type Input, type ThreadEvent, type ThreadOptions, type TurnOptions } from '@openai/codex-sdk';
 import {
   agentError,
   pickAgentEnv,
@@ -22,7 +22,7 @@ import { turnControl, untilStopped } from './turn-control.ts';
 
 /** Phần của Thread / Codex mà provider dùng — chỗ cắm cho fixture replay. */
 export interface CodexThreadLike {
-  runStreamed(input: string, turnOptions?: TurnOptions): Promise<{ events: AsyncGenerator<ThreadEvent> }>;
+  runStreamed(input: Input, turnOptions?: TurnOptions): Promise<{ events: AsyncGenerator<ThreadEvent> }>;
 }
 export interface CodexClientLike {
   startThread(options?: ThreadOptions): CodexThreadLike;
@@ -206,6 +206,13 @@ export function buildThreadOptions(input: AgentRunInput, cwd: string = input.cwd
   };
 }
 
+/** Prompt của lượt; có ảnh đính kèm (F18 R15) thì kèm đường dẫn. Kiểm trước là file đọc được: không gửi thiếu ảnh. */
+async function codexInput({ prompt, attachments = [] }: AgentRunInput): Promise<Input> {
+  if (attachments.length === 0) return prompt;
+  await Promise.all(attachments.map((a) => fs.promises.access(a.path, fs.constants.R_OK)));
+  return [{ type: 'text', text: prompt }, ...attachments.map((a) => ({ type: 'local_image' as const, path: a.path }))];
+}
+
 async function* runCodex(input: AgentRunInput, opts: CodexProviderOptions, env: Readonly<Record<string, string | undefined>>): AsyncGenerator<AgentEvent> {
   const st = newCodexState();
   if (!codexSupportsProfile(input.profile)) {
@@ -222,7 +229,7 @@ async function* runCodex(input: AgentRunInput, opts: CodexProviderOptions, env: 
     if (!ctl.reason()) {
       const client = (opts.codex ?? ((o: CodexOptions) => new Codex(o)))(buildCodexClientOptions(input, opts, env));
       const thread = input.resumeSessionId ? client.resumeThread(input.resumeSessionId, buildThreadOptions(input, emptyDir)) : client.startThread(buildThreadOptions(input, emptyDir));
-      const { events } = await thread.runStreamed(input.prompt, {
+      const { events } = await thread.runStreamed(await codexInput(input), {
         signal: ctl.controller.signal,
         ...(input.outputSchema ? { outputSchema: input.outputSchema } : {}),
       });

@@ -62,6 +62,22 @@ const harness: ContractHarness = {
     expectSecond: { input: 10232, output: 13, cacheRead: 10207, cacheWrite: 22 },
     expectSecondCostUsd: undefined, // Codex không báo chi phí (AC-06-24)
   }),
+  images: () => {
+    const { spy, provider } = codex(loadFixture('basic', CWD));
+    // CLI đọc file lúc lượt chạy; bản phát lại đọc ngay trong bộ sự kiện của lượt nên file còn đó.
+    const read: { bytes: Uint8Array }[] = [];
+    const run: typeof provider.run = (input) => {
+      const it = provider.run(input);
+      return (async function* () {
+        for await (const e of it) {
+          const sent = spy.lastInput();
+          if (read.length === 0 && Array.isArray(sent)) for (const b of sent) if (b.type === 'local_image') read.push({ bytes: fs.readFileSync(b.path) });
+          yield e;
+        }
+      })();
+    };
+    return { provider: { ...provider, run }, sent: () => (spy.lastInput() === undefined ? null : read) };
+  },
   hanging: () => {
     const { spy, provider } = codex(loadFixture('abort', CWD), { hang: true });
     return { provider, released: spy.released };
@@ -169,6 +185,9 @@ describe('provider-codex — riêng', () => {
     expect((await broken.listModels()).length).toBeGreaterThan(0);
     expect(codexFamily('gpt-6.2-sol')).toBe('gpt-sol');
     expect(toModelInfo({ slug: 'x', supported_in_api: false })).toBeUndefined();
+    // F18 R11: catalog không ghi loại đầu vào → để trống (chưa biết, vẫn cho gửi).
+    const image = (input_modalities?: string[]) => toModelInfo({ slug: 'x', ...(input_modalities ? { input_modalities } : {}) })?.capabilities.image;
+    expect([image(['text', 'image']), image(['text']), image()]).toEqual([true, false, undefined]);
   });
 
   it('01 §3.3: model mặc định của Codex có alias `default`: priority nhỏ nhất trong các model hiện, không có priority thì mục đầu; đúng một model', async () => {

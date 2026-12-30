@@ -52,7 +52,7 @@ export type LeftFiles = () => Promise<readonly string[]>;
  */
 async function fallbackRequest(ctx: Ctx, req: AgentTurnRequest, res: Failed, left: LeftFiles | undefined): Promise<AgentTurnRequest | null> {
   if (req.continueSession || (res.code !== 'quota' && res.code !== 'model_unavailable')) return null;
-  if (!(await ctx.agents.fallback?.(req.role, res.code))) return null;
+  if (!(await ctx.agents.fallback?.(req.role, res.code, !!req.attachments?.length))) return null;
   const files = (await left?.()) ?? [];
   const { resumeSessionId: _old, freshPrompt, userText: _shown, handoff: _noted, ...rest } = req;
   const prompt = freshPrompt ?? req.prompt;

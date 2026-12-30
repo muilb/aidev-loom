@@ -1,12 +1,16 @@
 // Bộ test contract dùng chung cho mọi agent provider (01 §3.3, 02 §5, 02 §17 "Contract").
 // Không phụ thuộc framework test: trả về danh sách case; test của từng provider tự đăng ký vào Vitest.
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import {
   ModelInfoSchema,
   ProviderManifestSchema,
   ROLE_REQUIREMENTS,
   turnUsage,
   type AgentErrorCode,
+  type AgentImage,
   type AgentProvider,
   type AgentRunInput,
   type JSONSchema,
@@ -88,6 +92,10 @@ export interface ContractHarness {
    * (fixture cũ, lỗi, provider không hỗ trợ) → `done` không có `contextTokens`, lượt vẫn `done`.
    */
   contextUsage?(): { reported: TurnSpec & { expect: number }; missing: TurnSpec };
+  /**
+   * F18 R15: `sent()` = ảnh vendor nhận ở lượt cuối, theo thứ tự (`null` = lượt chưa mở). Provider thêm sau chưa khai thì bỏ qua case.
+   */
+  images?(): TurnSpec & { sent(): readonly { mediaType?: string; bytes: Uint8Array }[] | null };
   /** Chế độ thật: thử ghi file dưới profile read-only; trả true nếu file đã bị tạo (vi phạm). */
   writeProbe?(): Promise<boolean>;
   /** Bỏ case timeout (chế độ thật: tốn token). */
@@ -388,6 +396,50 @@ function capabilityCases(h: ContractHarness): ContractCase[] {
   return cases;
 }
 
+/** F18 R15: ảnh tới vendor đủ, đúng thứ tự; ảnh không đọc được thì lượt báo lỗi, không chạy thiếu ảnh. */
+function imageCases(h: ContractHarness): ContractCase[] {
+  const images = h.images?.bind(h);
+  if (!images) return [];
+  const withFiles = async (run: (files: AgentImage[]) => Promise<void>): Promise<void> => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'aidev-anh-'));
+    try {
+      const files = (['image/png', 'image/jpeg'] as const).map((mediaType, i): AgentImage => {
+        const file = path.join(dir, `ảnh ${i + 1}`);
+        fs.writeFileSync(file, Buffer.from([0, 255, i, 10, 13]));
+        return { kind: 'image', path: file, mediaType };
+      });
+      await run(files);
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  };
+  return [
+    {
+      name: 'AC-18-08, F18 R15: hai ảnh tới vendor đủ byte, đúng thứ tự',
+      run: () => withFiles(async (files) => {
+        const s = images();
+        const { events } = await runTurn(s.provider, h.input({ ...s.input, attachments: files }));
+        assertTurnInvariants(events);
+        assert.equal(terminalOf(events)?.type, 'done', JSON.stringify(terminalOf(events)));
+        const sent = s.sent() ?? [];
+        assert.deepEqual(sent.map((x) => Buffer.from(x.bytes)), files.map((f) => fs.readFileSync(f.path)));
+        for (const [i, x] of sent.entries()) if (x.mediaType !== undefined) assert.equal(x.mediaType, files[i]?.mediaType);
+      }),
+    },
+    {
+      name: 'F18 R11, R15: một ảnh không đọc được → error internal, vendor không nhận lượt nào',
+      run: () => withFiles(async (files) => {
+        const s = images();
+        fs.rmSync(files[1]?.path ?? '');
+        const { events } = await runTurn(s.provider, h.input({ ...s.input, attachments: files }));
+        assertTurnInvariants(events);
+        assert.deepEqual(pick(terminalOf(events)), { type: 'error', code: 'internal' });
+        assert.equal(s.sent(), null, 'lượt vẫn mở dù thiếu ảnh');
+      }),
+    },
+  ];
+}
+
 function pick(e: ReturnType<typeof terminalOf>): { type: string; code?: string } | undefined {
   if (!e) return undefined;
   return e.type === 'error' ? { type: e.type, code: e.code } : { type: e.type };
@@ -395,5 +447,5 @@ function pick(e: ReturnType<typeof terminalOf>): { type: string; code?: string }
 
 /** Toàn bộ case contract cho một provider. */
 export function providerContract(h: ContractHarness): ContractCase[] {
-  return [...manifestCases(h), ...turnCases(h), ...errorCases(h), ...sessionNotFoundCases(h), ...profileCases(h), ...capabilityCases(h), ...structuredCases(h), ...contextUsageCases(h)];
+  return [...manifestCases(h), ...turnCases(h), ...errorCases(h), ...sessionNotFoundCases(h), ...profileCases(h), ...capabilityCases(h), ...structuredCases(h), ...contextUsageCases(h), ...imageCases(h)];
 }

@@ -1,7 +1,7 @@
 // Contract step type (02 §4) — tập con Phase 1 (F06 plan §2): đủ cho bước `agent` của chat.
 // Kernel khai báo; `@aidev/steps` cài đặt; engine-host đăng ký vào `StepRegistry` (kernel không import steps, 01 §3.1).
 import type {
-  AgentChoice, AgentErrorCode, AgentHandoffPayload, AgentSkills, Effort, Finding, JSONSchema, ModelInfo, Params, StepContextPorts, StepResult, ToolProfile, WorkflowStep, WorkspaceHandle,
+  AgentChoice, AgentImage, AgentErrorCode, AgentHandoffPayload, AgentSkills, Effort, Finding, JSONSchema, ModelInfo, Params, StepContextPorts, StepResult, ToolProfile, WorkflowStep, WorkspaceHandle,
 } from '@aidev/contracts';
 
 /** `ctx.workspace` (F10, T-10-08): đường dẫn, branch, `baseSha`, HEAD, file đổi so với `baseSha` đã chốt. */
@@ -62,6 +62,8 @@ export interface AgentTurnRequest {
   freshPrompt?: string;
   /** Giữ phiên SDK sau lượt để lần chạy sau của bước tiếp được (`continue_session`, F06 R17). Vắng = chỉ giữ khi lõi cần. */
   persistSession?: boolean;
+  /** Ảnh gửi kèm lượt (F18 R15). Chuyển dự phòng thì bỏ qua model không nhận ảnh (R11). */
+  attachments?: readonly AgentImage[];
   /**
    * Bước chọn mở phiên mới thay vì tiếp phiên cũ (F06 R15): lõi ghi event `agent_handoff` khi lượt mở. Phiên tiếp dở mà provider
    * báo mất thì lõi tự ghi `session_not_found`.
@@ -127,9 +129,10 @@ export interface AgentGateway {
   plugin?(command?: string): Promise<SessionPlugin | null>;
   /**
    * Dự phòng lúc chạy (02 §7.2, F06 R5b): chuyển vai trò sang mục kế tiếp trong chuỗi đã snapshot, ghi `agent_fallback`; lượt sau của
-   * vai trò dùng agent mới. Không bật `onUnavailable: next` hoặc không còn mục dùng được → null.
+   * vai trò dùng agent mới. Không bật `onUnavailable: next` hoặc không còn mục dùng được → null. `images`: lượt có gửi ảnh → bỏ qua
+   * model khai không nhận ảnh, ghi vào `skipped` của event (F18 R11).
    */
-  fallback?(role: string, reason: 'quota' | 'model_unavailable'): Promise<AgentChoice | null>;
+  fallback?(role: string, reason: 'quota' | 'model_unavailable', images?: boolean): Promise<AgentChoice | null>;
   /** Ghi event `agent_rate_limited {provider, model, waitMs, retryAt}` (retryAt = epoch ms, `providers.status` đọc) (02 §5) trước khi bước chờ. */
   noteRateLimited(agent: AgentChoice, waitMs: number): void;
 }

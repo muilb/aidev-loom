@@ -99,9 +99,10 @@ async function remaining(d: FallbackDeps, r: ResolvedRole, used: readonly AgentC
 /**
  * Chuyển vai trò sang mục kế tiếp dùng được và ghi `agent_fallback`. Không bật `next`, hết chuỗi, hoặc không mục nào thoả điều kiện
  * → null: bước `failed` như khi không có dự phòng. Đăng nhập, model, năng lực, phạm vi đọc và ràng buộc nhóm do `resolveAgent`
- * kiểm lại từng mục; `diversity` và ràng buộc provider lúc tạo session lấy theo snapshot.
+ * kiểm lại từng mục; `diversity` và ràng buộc provider lúc tạo session lấy theo snapshot. `images`: lượt có ảnh → mục khai không nhận
+ * ảnh bị bỏ qua và ghi vào event; không rõ có nhận không thì vẫn dùng (F18 R11).
  */
-export async function switchAgent(d: FallbackDeps, role: string, reason: FallbackReason): Promise<AgentChoice | null> {
+export async function switchAgent(d: FallbackDeps, role: string, reason: FallbackReason, images = false): Promise<AgentChoice | null> {
   const r = d.snapshot.agents[role];
   if (r?.onUnavailable !== 'next') return null;
   const { db, events } = d.services;
@@ -110,6 +111,7 @@ export async function switchAgent(d: FallbackDeps, role: string, reason: Fallbac
   const row = requireSessionRow(db, d.sessionId);
   const at = row.workspacePinJson === null ? {} : { configAt: WorkspacePinSchema.parse(JSON.parse(row.workspacePinJson)).baseSha };
   const allowed = d.snapshot.team?.restrict.providers;
+  const skipped: NonNullable<Fallback['skipped']> = [];
   try {
     for (const next of await remaining(d, r, used)) {
       if (allowed && !allowed.includes(next.provider)) continue;
@@ -117,8 +119,12 @@ export async function switchAgent(d: FallbackDeps, role: string, reason: Fallbac
       if (!res.ok) continue;
       const to: AgentChoice = { provider: res.ref.provider, model: res.ref.model };
       if (!(await keepsDiversity(d, role, to))) continue;
+      if (images && (await d.rt.providers.findModel(to.provider, to.model))?.capabilities.image === false) {
+        skipped.push({ agent: to, reason: 'no_image' });
+        continue;
+      }
       if (d.signal.aborted) return null;
-      events.transact((emit) => emit({ type: 'agent_fallback', actor: 'system', sessionId: d.sessionId, payload: { role, from, to, reason } }));
+      events.transact((emit) => emit({ type: 'agent_fallback', actor: 'system', sessionId: d.sessionId, payload: { role, from, to, reason, ...(skipped.length > 0 ? { skipped } : {}) } }));
       return to;
     }
   } catch (err) {

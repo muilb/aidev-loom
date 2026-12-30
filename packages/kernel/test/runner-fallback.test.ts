@@ -1,6 +1,6 @@
 // T-06-57 (phần lõi, 02 §7.2, F06 R5b, AC-06-39): `ctx.agents.fallback` — sang mục kế tiếp của chuỗi đã snapshot, kiểm lại điều kiện,
 // giữ `diversity`, mọi bước sau của vai trò dùng agent mới. Khi nào gọi: steps/test/agent-fallback; cả luồng: engine-host/test/agent-fallback.
-import { WorkflowSchema, type AgentRole, type ModelInfo, type SessionDetail, type TeamConstraints } from '@aidev/contracts';
+import { type AgentImage, WorkflowSchema, type AgentRole, type ModelInfo, type SessionDetail, type TeamConstraints } from '@aidev/contracts';
 import { afterEach, describe, expect, it } from 'vitest';
 import type { StepType } from '../src/runner/index.ts';
 import type { AgentResolution } from '../src/session/index.ts';
@@ -21,16 +21,17 @@ const flow = (...steps: [string, string][]) => WorkflowSchema.parse({
   schema: 'aidev/workflow@1', id: 'flow', title: 'Flow', input: { request: 'optional' }, steps: steps.map(([id, role]) => agentStepOf(id, role)),
 });
 
+let images: AgentImage[] | undefined;
 /** Bước gọi `fallback` mỗi khi lượt báo hết hạn mức, như steps/agent. */
 const STEP: StepType = {
   ...TEST_AGENT_STEP,
   async run(ctx) {
     const { role, prompt } = ctx.config as { role: string; prompt: string };
     for (;;) {
-      const r = await ctx.agents.run({ role, profile: 'read-only', prompt, maxTurns: 5, timeoutMin: 1, continueSession: false });
+      const r = await ctx.agents.run({ role, profile: 'read-only', prompt, maxTurns: 5, timeoutMin: 1, continueSession: false, ...(images ? { attachments: images } : {}) });
       if (r.ok) return { status: 'passed', output: { finalText: r.finalText } };
       if (r.code !== 'quota' && r.code !== 'model_unavailable') return { status: 'failed', reason: 'step_failed', findings: [] };
-      if (!(await ctx.agents.fallback?.(role, r.code))) return { status: 'failed', reason: 'agent_quota', findings: [] };
+      if (!(await ctx.agents.fallback?.(role, r.code, images !== undefined))) return { status: 'failed', reason: 'agent_quota', findings: [] };
     }
   },
 };
@@ -46,15 +47,22 @@ interface Setup {
   /** Kiểm lại ném lỗi. */
   broken?: boolean;
   team?: TeamConstraints['restrict'];
+  /** Lượt có gửi ảnh; `noImage`, `image`: model khai không nhận, có nhận ảnh. */
+  images?: AgentImage[];
+  noImage?: string[];
+  image?: string[];
 }
 
 async function run(o: Setup, ...quota: number[]) {
   const errors: unknown[] = [];
   const checked: string[] = [];
+  images = o.images;
+  const own = (m: ModelInfo): ModelInfo =>
+    ({ ...m, capabilities: { ...m.capabilities, ...(o.noImage?.includes(m.id) ? { image: false } : o.image?.includes(m.id) ? { image: true } : {}) } });
   const a = scriptedProvider('aa');
-  a.listModels = () => Promise.resolve([model('big'), model('mid'), model('small')]);
+  a.listModels = () => Promise.resolve([model('big'), model('mid'), model('small')].map(own));
   const b = scriptedProvider('bb');
-  b.listModels = () => Promise.resolve([model('other'), model('twin', 'big')]);
+  b.listModels = () => Promise.resolve([model('other'), model('twin', 'big')].map(own));
   // `quota[i]` = số lượt đầu của provider thứ i báo hết hạn mức.
   [a, b].forEach((p, i) => p.push(...Array.from({ length: quota[i] ?? 0 }, () => fail('quota'))));
   const opts: StubOptions = {
@@ -77,7 +85,7 @@ async function run(o: Setup, ...quota: number[]) {
   await c.settle();
   const turns = () => c.db.prepare('SELECT r.step_id AS s, t.provider AS p, t.model AS m FROM agent_turns t JOIN step_runs r ON r.id = t.step_run_id ORDER BY t.rowid')
     .all<{ s: string; p: string; m: string }>().map((t) => `${t.s}:${t.p}/${t.m}`);
-  return { c, id: session.id, errors, checked, turns, events: () => c.committed.filter((e) => e.type === 'agent_fallback').map((e) => e.payload), state: () => c.row(session.id).state };
+  return { c, id: session.id, errors, checked, turns, sent: () => [...a.inputs, ...b.inputs].map((i) => i.attachments), events: () => c.committed.filter((e) => e.type === 'agent_fallback').map((e) => e.payload), state: () => c.row(session.id).state };
 }
 
 const NEXT = { onUnavailable: 'next' as const };
@@ -112,6 +120,30 @@ describe('kernel/runner — ctx.agents.fallback (T-06-57)', () => {
     await t.c.settle();
     expect(t.turns()).toEqual(['s1:aa/big', 's1:bb/other', 's1:bb/other']);
     expect([t.events().length, t.state()]).toEqual([1, 'succeeded']);
+  });
+
+  const IMAGE: AgentImage = { kind: 'image', path: 'C:\\anh\\1.png', mediaType: 'image/png' };
+
+  it('AC-18-08, F18 R11: chuỗi [A lỗi, B không nhận ảnh, C] → chạy C, ghi lý do bỏ qua B; C nhận đủ ảnh', async () => {
+    const planner = { ...NEXT, rest: [ref('aa', 'mid'), ref('bb', 'other')] };
+    const t = await run({ steps: [['s1', 'planner']], roles: { planner }, images: [IMAGE], noImage: ['mid'], image: ['other'] }, 1);
+    expect([t.turns(), t.state()]).toEqual([['s1:aa/big', 's1:bb/other'], 'succeeded']);
+    expect(t.events()).toEqual([{ role: 'planner', from: ref('aa', 'big'), to: ref('bb', 'other'), reason: 'quota', skipped: [{ agent: ref('aa', 'mid'), reason: 'no_image' }] }]);
+    expect(t.sent()).toEqual([[IMAGE], [IMAGE]]);
+  });
+
+  it('F18 R11: không có ảnh thì không bỏ; không rõ model có nhận ảnh không thì vẫn dùng', async () => {
+    const planner = { ...NEXT, rest: [ref('aa', 'mid'), ref('bb', 'other')] };
+    const plain = await run({ steps: [['s1', 'planner']], roles: { planner }, noImage: ['mid'] }, 1);
+    expect([plain.turns().at(-1), plain.events()[0]]).toEqual(['s1:aa/mid', { role: 'planner', from: ref('aa', 'big'), to: ref('aa', 'mid'), reason: 'quota' }]);
+    h?.dispose();
+    const unknown = await run({ steps: [['s1', 'planner']], roles: { planner }, images: [IMAGE] }, 1);
+    expect(unknown.turns().at(-1)).toBe('s1:aa/mid');
+  });
+
+  it('F18 R11: mọi model còn lại đều không nhận ảnh → không chuyển, không chạy thiếu ảnh', async () => {
+    const t = await run({ steps: [['s1', 'planner']], roles: { planner: { ...NEXT, rest: [ref('aa', 'mid')] } }, images: [IMAGE], noImage: ['mid'] }, 1);
+    expect([t.turns(), t.events(), t.state()]).toEqual([['s1:aa/big'], [], 'failed']);
   });
 
   const PAIR: [string, string][] = [['code', 'implementer'], ['review', 'reviewer']];
