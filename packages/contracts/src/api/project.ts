@@ -5,6 +5,7 @@ import { EmptyInputSchema, OkOutputSchema, ProjectRefSchema, endpoint } from './
 import { GuardTestInputSchema, GuardTestOutputSchema, ProjectConfigOutputSchema, ProjectSettingsPatchSchema, ProjectSettingsV2Schema } from './project-config.ts';
 import { ProjectHealthSchema } from './session-views.ts';
 import { CheckDefViewSchema, CheckNameSchema, CheckRunResultSchema, CHECK_LIMITS } from '../checks.ts';
+import { ChecksDraftRunSchema, checksDraftCommands, checksDraftQueries } from './checks-draft.ts';
 import { CommitShaSchema, TrustCommandSchema, TrustInfoSchema, TrustStateSchema } from './trust.ts';
 import { AidevBranchSchema, BranchUserSchema, REMOTE_BRANCH_PR_STATES } from '../workspace.ts';
 
@@ -111,15 +112,25 @@ export const ProjectChecksOutputSchema = z.strictObject({
   /** Tên biến env → tên thư mục cache dùng chung (F08 R1b). */
   sharedCache: z.record(z.string().max(100), z.string().max(40)),
   cacheDirs: z.array(z.string().max(260)).max(50),
+  /** Thư mục repo đã có `.aidev/checks.yaml` (F08 R12). Tuỳ chọn như `message`. */
+  inWorkdir: z.boolean().optional(),
 });
 
-/** `project.selfTestChecks` (F08 R7): chạy check trên HEAD của repo trong worktree tạm; bỏ `checks` = chạy tất cả. */
-export const ProjectSelfTestChecksInputSchema = z.strictObject({
-  projectId: IdSchema,
-  checks: z.array(CheckNameSchema).min(1).max(CHECK_LIMITS.maxChecks).optional(),
-});
+/**
+ * `project.selfTestChecks` (F08 R7): chạy check trên HEAD của repo trong worktree tạm; bỏ `checks` = chạy tất cả.
+ * `draft` (R15) = chạy thử cả bản nháp ở commit cấu hình; hash hoặc commit khác với bản đã xác nhận → `conflict`, không chạy gì.
+ */
+export const ProjectSelfTestChecksInputSchema = z
+  .strictObject({
+    projectId: IdSchema,
+    checks: z.array(CheckNameSchema).min(1).max(CHECK_LIMITS.maxChecks).optional(),
+    draft: ChecksDraftRunSchema.optional(),
+  })
+  .refine((i) => i.draft === undefined || i.checks === undefined, { message: 'draft_with_checks' });
 export const ProjectSelfTestChecksOutputSchema = z.strictObject({
+  /** Commit đã chạy: HEAD, hoặc commit cấu hình khi chạy thử bản nháp. */
   headSha: CommitShaSchema,
+  /** Bị dừng (`project.cancelSelfTest`): check đang chạy là `cancelled`, check chưa chạy không có mặt. */
   results: z.array(CheckRunResultSchema).max(CHECK_LIMITS.maxChecks),
 });
 
@@ -249,6 +260,7 @@ export const projectCommands = {
   'project.deleteRemoteBranches': endpoint(ProjectDeleteRemoteBranchesInputSchema, ProjectDeleteRemoteBranchesOutputSchema),
   /** F12 R17 "Thử guard" (Q3 của plan F12): chạy lệnh guard của người dùng nên là command; không ghi event. */
   'guard.test': endpoint(GuardTestInputSchema, GuardTestOutputSchema),
+  ...checksDraftCommands,
 } as const;
 
 export const projectQueries = {
@@ -261,6 +273,7 @@ export const projectQueries = {
   /** F12 R2: màn tin cậy (lúc thêm và từ tab Tổng quan) — chỉ gọi khi mở màn đó. */
   'project.trustInfo': endpoint(ProjectRefSchema, TrustInfoSchema),
   'project.checks': endpoint(ProjectRefSchema, ProjectChecksOutputSchema),
+  ...checksDraftQueries,
   /** F10 R9: đọc remote qua `ls-remote` và `gh` — chỉ gọi khi mở mục "Dọn branch trên remote". */
   'project.remoteBranches': endpoint(ProjectRemoteBranchesInputSchema, ProjectRemoteBranchesOutputSchema),
   /** Cấu hình `.aidev/` đã hợp với bản nhóm (Q3 của plan F12): tab Ràng buộc nhóm, Bảo mật, Agent. */
