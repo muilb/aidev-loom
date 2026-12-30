@@ -145,7 +145,7 @@ Kernel (lõi): `StepContext` thêm `checks` (gói `CheckRunner` + `ProjectConfig
 
 # Plan Phase 3: đề xuất `checks.yaml` từ repo (§4.3)
 
-> Trạng thái: **approved** (Owner duyệt 2026-12-30; chạm `contracts` và package dịch vụ mức 2, 03 §3 bước 3). Lựa chọn ở P3.6.
+> Trạng thái: **approved** (Owner duyệt khi gộp plan, 2026-12-30; chạm `contracts` và package dịch vụ mức 2, 03 §3 bước 3). Lựa chọn ở P3.6.
 
 Phạm vi: [spec §4.3](spec.md#43-đề-xuất-checksyaml-từ-repo) (R12–R16), AC-08-12 … AC-08-19,
 [ADR-020](../../../adr/ADR-020-checks-draft-trial-run.md). Số đo lấy ngày 2026-12-30 trên `int/p3-board` @ `6f447cd6`.

@@ -442,7 +442,7 @@ bắt đầu bằng `/`; một test chạy Claude Code thật khoá các kết q
 
 ## 12. Phase 3: soạn, nhân bản và chạy thử workflow
 
-Trạng thái: **approved** (Owner duyệt 2026-12-30, chín điểm ở §12.7 theo đề xuất). Số dòng code đo ở `int/p3-board` @ `6f447cd6`. Task: T-05-17 đến T-05-35 ([tasks §3](tasks.md#3-task-phase-3)).
+Trạng thái: **approved** (Owner duyệt khi gộp plan, 2026-12-30; các điểm đã chốt ở §12.7). Số dòng code đo ở `int/p3-board` @ `6f447cd6`. Task: T-05-17 đến T-05-35 ([tasks §3](tasks.md#3-task-phase-3)).
 Phần chạm `contracts` và các gói mức 2 vẫn cần Owner duyệt khi merge PR.
 
 **Tóm tắt.** App thêm nguồn workflow thứ ba là thư mục `<AIDEV_HOME>/workflows/` của người dùng. Màn Workflows có editor YAML, báo lỗi đúng dòng,
@@ -558,9 +558,9 @@ trả **cùng một finding**, nên chạy thử cũng dừng ở vòng hai như
 - F05 §6 và 02 §11: danh sách lệnh ở §12.4.
 - F13 R1: hai event ở điểm 7, nếu Owner đồng ý.
 
-### 12.7 Owner đã chọn (2026-12-30)
+### 12.7 Các điểm đã chốt
 
-Cả chín điểm theo đề xuất; điểm 5 là hai luật mới ghi ở đó.
+Owner chọn điểm 1, 2, 3, 5 ngày 2026-12-30. Điểm 4, 6, 7, 8, 9 theo đề xuất của plan, không hỏi riêng.
 
 **1. Editor nào?** **Owner chọn 2026-12-30:** CodeMirror 6. Gói giao diện đang 1 688 215 B, trần 1 835 008 B, còn **146 793 B**. Đo bằng esbuild, đã nén tên, ngày 2026-12-30:
 
@@ -593,7 +593,7 @@ Phần này chép vào ADR-028.
 
 **3. Gói mới `service-workflow-library`, trần 1 000 dòng.** **Owner chọn 2026-12-30:** đồng ý. Cách khác là nâng trần `workflow-catalog` lên khoảng 1 700, trái luật không nâng trần.
 
-**4. Chạy thử bằng runner thật hay bằng hàm mô phỏng?** **Owner chọn 2026-12-30:** **runner thật với bước giả**: kết quả không bao giờ lệch lúc chạy thật. Hàm mô phỏng riêng ngắn hơn một chút nhưng
+**4. Chạy thử bằng runner thật hay bằng hàm mô phỏng?** **Theo đề xuất của plan, Owner duyệt khi gộp plan, không hỏi riêng:** **runner thật với bước giả**: kết quả không bao giờ lệch lúc chạy thật. Hàm mô phỏng riêng ngắn hơn một chút nhưng
 phải viết lại luật vòng lặp ở nơi thứ hai.
 
 **5. Xác nhận workflow của người dùng.** **Owner chọn 2026-12-30:** hai luật:
@@ -604,13 +604,13 @@ phải viết lại luật vòng lặp ở nơi thứ hai.
 App nhớ mã băm của lần lưu hoặc xác nhận gần nhất trong bảng `settings` đang có. Chỉ `workflow.save` và `workflow.trust` ghi được giá trị này; `settings.update` từ chối, như chứng chỉ
 trạm của F17. Màn xác nhận dùng lại màn tin cậy workflow. Prompt gọi `/lệnh` của repo thì file lệnh vẫn phải được tin cậy như AC-05-20. Task: T-05-25.
 
-**6. Đổi `id` của workflow đã lưu.** **Owner chọn 2026-12-30:** **không cho đổi trong editor**; muốn tên khác thì Nhân bản. Đổi `id` làm thẻ, session và bản ghi đè cũ trỏ vào tên không còn.
+**6. Đổi `id` của workflow đã lưu.** **Theo đề xuất của plan, Owner duyệt khi gộp plan, không hỏi riêng:** **không cho đổi trong editor**; muốn tên khác thì Nhân bản. Đổi `id` làm thẻ, session và bản ghi đè cũ trỏ vào tên không còn.
 
-**7. Ghi việc lưu và xoá workflow vào lịch sử kiểm tra (Audit)?** **Owner chọn 2026-12-30:** **có**: `workflow_saved` (từ editor hay do xác nhận), `workflow_deleted`, chỉ gồm `id` và mã băm, không có nội dung.
+**7. Ghi việc lưu và xoá workflow vào lịch sử kiểm tra (Audit)?** **Theo đề xuất của plan, Owner duyệt khi gộp plan, không hỏi riêng:** **có**: `workflow_saved` (từ editor hay do xác nhận), `workflow_deleted`, chỉ gồm `id` và mã băm, không có nội dung.
 
-**8. "Xuất YAML" chọn thư mục hay chọn tên file?** **Owner chọn 2026-12-30:** **chọn thư mục**: xuất được cả file prompt, dùng lại hộp chọn thư mục có sẵn. File đã có thì báo và không ghi đè.
+**8. "Xuất YAML" chọn thư mục hay chọn tên file?** **Theo đề xuất của plan, Owner duyệt khi gộp plan, không hỏi riêng:** **chọn thư mục**: xuất được cả file prompt, dùng lại hộp chọn thư mục có sẵn. File đã có thì báo và không ghi đè.
 
-**9. Xoá workflow là xoá hẳn hay đưa vào Thùng rác?** **Owner chọn 2026-12-30:** **xoá hẳn sau khi hỏi**, đúng R9. Đưa vào Thùng rác an toàn hơn nhưng phải thêm một lệnh ở tiến trình chính.
+**9. Xoá workflow là xoá hẳn hay đưa vào Thùng rác?** **Theo đề xuất của plan, Owner duyệt khi gộp plan, không hỏi riêng:** **xoá hẳn sau khi hỏi**, đúng R9. Đưa vào Thùng rác an toàn hơn nhưng phải thêm một lệnh ở tiến trình chính.
 
 ### 12.8 Test
 

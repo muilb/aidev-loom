@@ -33,8 +33,8 @@ Plan: [plan.md](plan.md). AC Phase 2: AC-05-09, AC-05-15 ([Theo phase, spec §7]
 
 ## 3. Task Phase 3
 
-Trạng thái: **approved** (Owner duyệt 2026-12-30). Plan: [§12](plan.md#12-phase-3-soạn-nhân-bản-và-chạy-thử-workflow). Mỗi task một PR dưới 400 dòng.
-**Điểm** là các điểm ở [§12.7](plan.md#127-owner-đã-chọn-2026-12-30) mà task dựa vào. **Đích** `int` là nhánh `int` đang dùng của Phase 3.
+Trạng thái: **approved** (Owner duyệt khi gộp plan, 2026-12-30). Plan: [§12](plan.md#12-phase-3-soạn-nhân-bản-và-chạy-thử-workflow). Mỗi task một PR dưới 400 dòng.
+**Điểm** là các điểm ở [§12.7](plan.md#127-các-điểm-đã-chốt) mà task dựa vào. **Đích** `int` là nhánh `int` đang dùng của Phase 3.
 
 | Task | Mô tả | File chạm chính | AC / INV | Phụ thuộc | Điểm | Đích | Mức | Trạng thái |
 |---|---|---|---|---|---|---|---|---|

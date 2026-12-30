@@ -125,7 +125,7 @@ interface GitGateway {
 
 # Plan Phase 3: tạo PR ở GitLab và host khác (R6b–R6e)
 
-> Trạng thái: **approved** (Owner duyệt 2026-12-30; chạm `contracts`, lõi và package dịch vụ mức 2, 03 §3 bước 3). Lựa chọn ở P3.5.
+> Trạng thái: **approved** (Owner duyệt khi gộp plan, 2026-12-30; chạm `contracts`, lõi và package dịch vụ mức 2, 03 §3 bước 3). Lựa chọn ở P3.5.
 
 Phạm vi: [spec R6, R6b–R6e](spec.md#4-hành-vi), AC-10-20 … AC-10-28. Số đo lấy ngày 2026-12-30 trên `int/p3-board` @ `6f447cd6`.
 
@@ -136,7 +136,7 @@ Phạm vi: [spec R6, R6b–R6e](spec.md#4-hành-vi), AC-10-20 … AC-10-28. Số
 - Chia hai nửa dùng được riêng. **Nửa đầu** (T-10-22 … T-10-26, T-10-29): khai báo loại host, link đúng, sao chép nội dung PR. **Nửa sau** (T-10-27, T-10-28,
   T-10-30 … T-10-32): project tự khai báo lệnh tạo PR, ví dụ `glab`.
 - **Phụ thuộc F08.** `service-config` đang 1 199 / 1 200. T-08-23 (package `service-project-checks`, Q-F08-8) lấy ra khoảng 55 dòng;
-  T-10-25 (~40 dòng) và T-10-33 (~8 dòng) dùng chỗ đó. Q-F08-8 đã được duyệt cùng ngày.
+  T-10-25 (~40 dòng) và T-10-33 (~8 dòng) dùng chỗ đó. Owner đã chọn Q-F08-8 cùng ngày.
 
 ## P3.2 Module chạm tới
 
@@ -176,12 +176,12 @@ Phạm vi: [spec R6, R6b–R6e](spec.md#4-hành-vi), AC-10-20 … AC-10-28. Số
 | 4 | T-10-28 nối engine · T-10-29 giao diện kết quả | lượt 2, 3 |
 | 5 | T-10-31 kịch bản, rồi T-10-32 thử GitLab thật | lượt 4 |
 
-## P3.5 Lựa chọn của Owner (2026-12-30)
+## P3.5 Các câu đã chốt
 
 - **Q-F10-4 — Thử trên GitLab thật.** **Chưa chọn, hỏi khi tới lúc thử.** Test tự động dùng chương trình giả, không cần mạng. Muốn chắc `glab` chạy đúng thì cần một project GitLab thử.
   - **A (đề xuất):** Owner chọn một project thử, máy Windows đã đăng nhập `glab`, chạy tay một lần ở T-10-32. Các task khác không chờ việc này.
   - B: bỏ bước thử tay, chỉ dựa vào test tự động, ghi rõ là chưa thử với `glab` thật.
-- **Q-F10-6 — Làm nửa đầu trước rồi dừng xem?** **Owner chọn 2026-12-30:** **làm liền cả hai nửa**, nửa đầu vào `int` trước. Nửa đầu đã đủ để dùng với GitLab: link đúng và
+- **Q-F10-6 — Làm nửa đầu trước rồi dừng xem?** **Theo đề xuất của plan, Owner duyệt khi gộp plan, không hỏi riêng:** **làm liền cả hai nửa**, nửa đầu vào `int` trước. Nửa đầu đã đủ để dùng với GitLab: link đúng và
   sao chép nội dung; nửa sau bớt cho người dùng bước mở trang và dán.
 
 ## P3.6 Rủi ro

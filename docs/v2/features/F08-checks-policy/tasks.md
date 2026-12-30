@@ -32,7 +32,7 @@ có task với test tên chứa ID.
 
 # Tasks Phase 3: đề xuất `checks.yaml` (§4.3)
 
-> Trạng thái: **approved** (Owner duyệt 2026-12-30 [plan Phase 3](plan.md#plan-phase-3-đề-xuất-checksyaml-từ-repo-43)). Cột "Dòng" là ước lượng, gồm cả test.
+> Trạng thái: **approved** (Owner duyệt khi gộp plan, 2026-12-30 [plan Phase 3](plan.md#plan-phase-3-đề-xuất-checksyaml-từ-repo-43)). Cột "Dòng" là ước lượng, gồm cả test.
 
 | Task | Mô tả | File chính | AC / INV | Phụ thuộc | Dòng | Mức | Trạng thái |
 |---|---|---|---|---|---|---|---|
