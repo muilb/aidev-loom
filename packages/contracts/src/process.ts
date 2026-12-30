@@ -80,7 +80,11 @@ export type WorkspaceErrorReason =
   /** `baseSha` không còn là tổ tiên HEAD: agent đã rebase / reset (F10 R4). */
   | 'base_not_ancestor'
   /** Agent đổi khoá cấu hình git nguy hiểm (filter, sshCommand…) trong bước vừa rồi; đã khôi phục khi được, bước dừng. */
-  | 'git_config_changed';
+  | 'git_config_changed'
+  /** Đẩy tiếp vào PR cũ (F10 R8b): PR đã gộp hoặc đóng; branch của PR có commit khác lúc tách; không đọc được PR để kiểm. */
+  | 'pr_not_open'
+  | 'pr_head_moved'
+  | 'pr_unreadable';
 
 export interface WorktreeAddRequest {
   /** Thư mục repo chính (hoặc một worktree bất kỳ của nó). */

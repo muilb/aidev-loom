@@ -51,7 +51,7 @@ Gỡ: chạy `install-task.ps1 -Remove`; dữ liệu còn nguyên.
 ### Trạm không tự chạy
 
 1. Chạy `.\station status --data C:\aidev-station-data`. Trạm không chạy thì lệnh in thêm lần tự chạy gần nhất và mã lỗi, nếu Windows có ghi lại.
-2. **Windows đã gọi được trạm:** xem các dòng cuối của `C:\aidev-station-data\station.log`.
+2. **Windows đã gọi được trạm:** xem các dòng cuối của `C:\aidev-station-data\station.log`. File đầy 1 MB thì trạm chuyển sang `station.log.1` và ghi file mới.
 3. **Windows không gọi được trạm:** `station.log` không có dòng nào mới. Hay gặp ở máy dùng tài khoản miền công ty: Windows phải hỏi máy chủ miền rồi mới chạy trạm. Chờ 5 phút để Windows gọi lại, hoặc chạy ngay bằng `Start-ScheduledTask "AIDev Station"`.
 4. **Không thấy dòng nào về lần tự chạy:** Windows đang tắt nhật ký này. Mở **Event Viewer** › Applications and Services Logs › Microsoft › Windows › TaskScheduler › Operational, chọn **Enable Log**, rồi xem lại sau lần bật máy kế tiếp.
 

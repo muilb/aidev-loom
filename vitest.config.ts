@@ -1,9 +1,18 @@
 import { defineConfig } from 'vitest/config';
 
+const TEST_ROOTS = ['packages/**', 'apps/**', 'scripts/**', 'spikes/**'];
+/** Ca đo thời gian có trần chặt: `<tên>.perf.test.ts`. Ca chức năng để ở `<tên>.test.ts`. */
+const PERF = '*.perf.test.{ts,tsx}';
+
 // 03 §5: 100 % pass, coverage `kernel` và package dịch vụ ≥ 85 % dòng (ADR-013 §5).
 export default defineConfig({
   test: {
-    include: ['packages/**/*.test.ts', 'apps/**/*.test.ts', 'apps/**/*.test.tsx', 'scripts/**/*.test.ts', 'spikes/**/*.test.ts'],
+    // T-15-30: `perf` chạy sau khi `unit` xong hết, từng file một, để số đo không gồm lúc chờ CPU của test khác. Vitest tự chạy
+    // cả hai khi không có `--project`; scripts/test/perf-project.test.ts giữ cho file perf không lọt khỏi CI.
+    projects: [
+      { extends: true, test: { name: 'unit', include: TEST_ROOTS.map((r) => `${r}/*.test.{ts,tsx}`), exclude: [`**/${PERF}`], sequence: { groupOrder: 0 } } },
+      { extends: true, test: { name: 'perf', include: TEST_ROOTS.map((r) => `${r}/${PERF}`), fileParallelism: false, maxWorkers: 1, sequence: { groupOrder: 1 } } },
+    ],
     exclude: ['**/node_modules/**', '**/dist/**', '.claude/**', '**/e2e/**'],
     environment: 'node',
     testTimeout: 20_000,
