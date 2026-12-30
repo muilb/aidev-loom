@@ -506,8 +506,9 @@ T-05-34 dời handler `workflow.preview` và các hàm chỉ nó dùng (`preview
 |---|---|---|
 | query | `workflow.schema` | → `{schema, steps}`: JSON Schema của workflow và của `with` từng loại bước, để gợi ý khi gõ |
 | query | `workflow.source({id, source, projectId?})` | → `{yaml, hash, prompts: [{path, text}]}`: chữ gốc của file, để mở và nhân bản |
+| query | `workflow.promptFile({path})` | → `{text, hash, usedBy}`: mở file prompt đang có trong thư mục của người dùng (T-05-38, xem F05 §6) |
 | query | `workflow.validate({yaml, prompts?, source?, projectId?})` | → `{issues, steps, params?, labels?}`. `issues`: `{severity, code, path, line, message, suggestion?}`. `steps`: bảng bước để xem trước, null khi YAML không đọc được. `source`, `params`, `labels`: T-05-37, xem F05 §6 |
-| command | `workflow.save({yaml, prompts, expectedHash})` | → `{id, hash}`. `expectedHash: null` = tạo mới. Lệch bản trên đĩa → `conflict` / `workflow_changed` |
+| command | `workflow.save({yaml, prompts, expectedHash, opened?})` | → `{id, hash}`. `expectedHash: null` = tạo mới. Lệch bản trên đĩa → `conflict` / `workflow_changed` |
 | command | `workflow.delete({id, expectedHash})` | → `{}` |
 | command | `workflow.export({id, source, projectId?, targetDir})` | → `{files}` |
 | query | `workflow.dryRun({yaml, prompts?, source?, scenario})` | → `{runs: [{stepId, attempt, result, label?}], end}` |
