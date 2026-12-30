@@ -51,12 +51,15 @@ export function useBoard(projectId: string, active: boolean) {
 
 /**
  * Bảng chỉ dựng từ trạng thái nối và các thẻ máy này giữ: lý do chờ hay số tin chưa gửi đổi thì không đọc lại bảng. Một đợt tin có cả hai
- * loại thì đọc lại mọi bảng một lần. Kế hoạch không nằm trong bảng nên tin `plan` luôn được đọc, kể cả khi đi cùng đợt với tin mất kết nối.
+ * loại thì đọc lại mọi bảng một lần. Kế hoạch và lần tạo thẻ không nằm trong bảng nên tin `plan`, `drafts` luôn được đọc, kể cả khi đi cùng đợt với tin mất kết nối.
  */
 function listen(engine: EngineTransport, qc: QueryClient): () => void {
   let seen = '';
   return engine.subscribe('board', (events) => {
-    for (const e of events) if (e.type === 'plan') void reread(qc, ['board.plan.get', { projectId: e.projectId }]);
+    for (const e of events) {
+      if (e.type === 'plan') void reread(qc, ['board.plan.get', { projectId: e.projectId }]);
+      if (e.type === 'drafts') void reread(qc, ['board.drafts.get', { projectId: e.projectId, source: e.source }]);
+    }
     const last = events.findLast((e) => e.type === 'status');
     if (last) {
       // Bỏ lần đọc đang chạy, để kết quả cũ không ghi đè trạng thái vừa nhận.

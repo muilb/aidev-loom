@@ -127,7 +127,10 @@
     "failed": "Không lưu được ({{code}}). Chữ đã nhập vẫn còn.",
     "offline": "Đang mất kết nối, chưa lưu được.",
     "length": "{{used}} / {{max}} ký tự, tính chung yêu cầu, điều kiện xong và lý do cần sửa",
-    "limit": "Project này trên trạm đã đủ {{max}} thẻ nên không tạo thêm được. Nội dung bạn viết vẫn còn."
+    "limit": "Project này trên trạm đã đủ {{max}} thẻ nên không tạo thêm được. Nội dung bạn viết vẫn còn.",
+    "addMenu": "Cách khác để thêm việc",
+    "askAi": "Nhờ AI soạn",
+    "askAiHint": "Mở chat mới của project. Nói điều bạn cần rồi bấm \"Soạn thẻ\"."
   },
   "sprint": {
     "open": "Mở sprint…",
@@ -260,6 +263,29 @@
       "plan_not_ready": "Chưa gửi thẻ nào: kế hoạch có thẻ vừa đổi hoặc còn thiếu mục. Xem lại từng dòng.",
       "plan_sending": "Kế hoạch này đang được đưa đi ở cửa sổ khác.",
       "sprint_already_open": "Sprint đang mở của project vừa đổi ở nơi khác. Chọn lại nơi đưa các thẻ vào.",
+      "other": "Có lỗi chưa rõ. Thử lại; vẫn lỗi thì hỏi người giữ trạm."
+    }
+  },
+  "draftSend": {
+    "title": "Thẻ nháp",
+    "area": "Đưa thẻ nháp vào Backlog",
+    "create": "Đưa {{count}} thẻ vào Backlog",
+    "resume": "Tạo tiếp {{count}} thẻ",
+    "progress": "Đã tạo {{done}}/{{total}} thẻ.",
+    "finished": "Đã tạo {{count}} thẻ.",
+    "created": "Đã tạo {{card}}",
+    "createdNumber": "Đã tạo, thẻ số {{number}}",
+    "ask": "Bảng đã có thẻ cùng tiêu đề \"{{title}}\":",
+    "askHint": "Bỏ chọn thẻ nháp này để bỏ qua nó, hoặc tạo thêm một thẻ trùng tiêu đề.",
+    "createAnyway": "Vẫn tạo và đi tiếp",
+    "skipped": "Thẻ nháp thứ {{at}} đã được bỏ chọn vì bảng có thẻ cùng tiêu đề:",
+    "skippedHint": "Muốn vẫn tạo thì chọn lại thẻ nháp đó rồi bấm tạo.",
+    "reason": {
+      "closed": "App đã tắt trong lúc đang tạo.",
+      "cut": "Bị mất kết nối tới trạm trong lúc tạo.",
+      "draft_same_title": "Dừng vì có thẻ trùng tiêu đề.",
+      "limit_reached": "Bảng không đủ chỗ cho các thẻ đang chọn nên chưa tạo thẻ nào. Bỏ bớt thẻ rồi bấm lại.",
+      "drafts_sending": "Danh sách này đang được tạo ở cửa sổ khác.",
       "other": "Có lỗi chưa rõ. Thử lại; vẫn lỗi thì hỏi người giữ trạm."
     }
   },

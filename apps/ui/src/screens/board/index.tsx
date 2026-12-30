@@ -11,6 +11,7 @@ import { useScreenProject } from '../../shell/screen-project/useScreenProject.ts
 import { useSettings } from '../settings/hooks.ts';
 import { waitingForMe } from './accept-model.ts';
 import { AcceptView } from './AcceptView.tsx';
+import { AddMenu } from './AddMenu.tsx';
 import { BoardColumns } from './BoardColumns.tsx';
 import { BoardSidebar } from './BoardSidebar.tsx';
 import { ConnectGuide } from './ConnectGuide.tsx';
@@ -75,6 +76,7 @@ function BoardView({ projectId, data: { board, local }, connected }: { projectId
           <button type="button" className="sh-btn sh-btn-primary bd-add" disabled={!connected} onClick={() => open(NEW_CARD)}>
             {t('form.add')}
           </button>
+          <AddMenu projectId={projectId} />
         </div>,
         head,
       )}
