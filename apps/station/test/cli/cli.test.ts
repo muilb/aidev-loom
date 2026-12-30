@@ -154,12 +154,14 @@ it.each([
   const dir = tempPath();
   const lines: string[] = [];
   const print = (line: string) => void lines.push(line);
-  const io = { env: { AIDEV_STATION_DIR: dir }, print, printError: print, stop: new AbortController().signal, lastLaunch: () => launch };
+  const asked: string[] = [];
+  const io = { env: { AIDEV_STATION_DIR: dir }, print, printError: print, stop: new AbortController().signal, lastLaunch: (from: string) => (asked.push(from), launch) };
   // Cổng 1 không có gì nghe.
   await runCli(['init', '--host', '127.0.0.1', '--port', '1'], io);
   lines.length = 0;
   expect(await runCli(['status'], io)).toBe(0);
   expect(lines[0]).toContain('không chạy');
+  expect(asked).toEqual([dir]);
   if (expected) expect(lines[1]).toMatch(expected);
   else expect(lines.join()).not.toContain('Lần tự chạy');
 });
