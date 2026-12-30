@@ -1,13 +1,13 @@
 // Mở, lưu và xoá workflow của người dùng (F05 R8, R9; T-05-22; AC-05-01, 04, 12). Chữ người dùng gõ giữ nguyên. Mọi luật ở đây; đọc và
 // ghi đĩa qua `WorkflowTextPort` (engine-host).
 import {
-  ApiFailure, apiError, type ApiInput, type ApiOutput, stepTextFiles, type Workflow, WORKFLOW_CHANGED, type WorkflowDraft, workflowPromptGaps, WorkflowPromptPathSchema, type WorkflowPromptDraft, type WorkflowTrustFile,
+  ApiFailure, apiError, type ApiInput, type ApiOutput, stepTextFiles, type Workflow, WORKFLOW_CHANGED, type WorkflowDraft, workflowPromptGaps, WorkflowPromptPathSchema, type WorkflowPromptDraft,
 } from '@aidev/contracts';
 import type { KernelServices } from '@aidev/kernel';
-import { type CatalogEntry, checkProject, checkWorkflow, type LayeredCatalog, workflowContent } from '@aidev/service-workflow-catalog';
+import { type CatalogEntry, checkProject, checkWorkflow, type LayeredCatalog, userTrustFiles } from '@aidev/service-workflow-catalog';
 import { acceptWorkflow, draftHash, forgetWorkflow } from './accepted.ts';
 import { readYaml } from './parse.ts';
-import { validateDraft } from './validate.ts';
+import { fileKey as key, validWorkflow } from './validate.ts';
 
 /** Thư mục của người dùng trong tên file hiện ra và trong `CatalogEntry.file`. */
 const USER_DIR = 'workflows/';
@@ -45,8 +45,6 @@ export interface WorkflowStoreDeps {
 }
 
 const slash = (p: string) => p.replaceAll('\\', '/');
-/** Windows không phân biệt hoa thường. */
-const key = (p: string) => slash(p).toLowerCase();
 /** Đúng chữ sẽ đọc lại từ đĩa, để mã băm trước và sau khi ghi là một. */
 const asStored = (text: string) => Buffer.from(text, 'utf8').toString('utf8');
 
@@ -79,24 +77,11 @@ async function checkedDraft(input: Pick<ApiInput<'workflow.save'>, 'yaml' | 'pro
     }
   }
   const prompts = w ? await promptsOf(w, (file) => Promise.resolve(sent.get(key(file)) ?? null)) : [];
-  const { issues } = await validateDraft({ yaml, prompts }, { promptText: () => Promise.resolve(null) });
-  const first = issues.find((i) => i.severity === 'error');
-  if (!w || first) throw new ApiFailure(apiError('validation_failed', `Workflow còn lỗi: dòng ${first?.line ?? 1}, ${first?.message ?? 'không đọc được'}`, { reason: 'workflow_invalid' }));
-  if (!WorkflowPromptPathSchema.safeParse(`${w.id}.yaml`).success) {
-    throw new ApiFailure(apiError('validation_failed', `Windows không cho đặt tên file "${w.id}"`, { reason: 'workflow_invalid', fieldErrors: { id: 'reserved_id' } }));
+  const workflow = await validWorkflow({ yaml, prompts }, { promptText: () => Promise.resolve(null) });
+  if (!WorkflowPromptPathSchema.safeParse(`${workflow.id}.yaml`).success) {
+    throw new ApiFailure(apiError('validation_failed', `Windows không cho đặt tên file "${workflow.id}"`, { reason: 'workflow_invalid', fieldErrors: { id: 'reserved_id' } }));
   }
-  return { workflow: w, draft: { yaml, prompts } };
-}
-
-/** Mã của file workflow và prompt, tính từ chữ sắp ghi: file bị sửa ngay sau đó vẫn phải xác nhận. */
-async function filesOf(w: Workflow, file: string, prompts: readonly WorkflowPromptDraft[]): Promise<WorkflowTrustFile[]> {
-  const { files } = await workflowContent({
-    read: (_project, _sha, names) => Promise.resolve(new Map(names.map((n) => {
-      const data = Buffer.from(prompts.find((p) => key(p.path) === key(n))?.text ?? '', 'utf8');
-      return [n, { path: USER_DIR + slash(n), bytes: data.length, data }];
-    }))),
-  }, { projectId: '', sha: '', file, user: true }, w);
-  return files.flatMap(({ kind, path, sha256 }) => (kind === 'command' || sha256 === null ? [] : [{ kind, path, sha256 }]));
+  return { workflow, draft: { yaml, prompts } };
 }
 
 /** Đọc bản gốc của một nguồn: chữ, prompt và workflow của cùng một lần đọc. */
@@ -166,7 +151,7 @@ export function workflowStore(deps: WorkflowStoreDeps) {
         throw codeOf(err) === 'not_found' || codeOf(err) === 'validation_failed' ? changed() : err;
       });
       const file = old?.file ?? `${id}.yaml`;
-      const files = await filesOf(w, USER_DIR + file, prompts);
+      const files = await userTrustFiles(w, USER_DIR + file, (f) => prompts.find((p) => key(p.path) === key(f))?.text ?? '');
 
       // Prompt trước, workflow sau: dừng giữa chừng không để lại workflow thiếu prompt. Prompt chưa thuộc bản đã mở thì không được đè.
       const mine = new Map(old?.draft.prompts.map((p) => [key(p.path), p.text]));

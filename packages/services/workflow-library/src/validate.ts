@@ -1,6 +1,6 @@
 // Kiểm bản đang soạn, lỗi có số dòng và cột (F05 R4, R6; AC-05-02, 03, 06, 10). Luật nằm ở `checkWorkflow` của danh mục, cùng hàm với lúc nạp;
 // ở đây chỉ đổi đường dẫn thành chỗ trong file, thêm gợi ý và kiểm file prompt. Tham chiếu theo project (R11): `project-check.ts`.
-import { type ApiOutput, stepTextFiles, WORKFLOW_EDIT_LIMITS, WORKFLOW_LIMITS, WorkflowSchema, type Workflow, type WorkflowDraftIssue, type WorkflowPromptDraft } from '@aidev/contracts';
+import { apiError, ApiFailure, type ApiOutput, stepTextFiles, WORKFLOW_EDIT_LIMITS, WORKFLOW_LIMITS, WorkflowSchema, type Workflow, type WorkflowDraftIssue, type WorkflowPromptDraft } from '@aidev/contracts';
 import { PROMPT_FILE_MAX_BYTES, PROMPT_FILES_TOTAL_MAX_BYTES } from '@aidev/kernel';
 import { checkWorkflow, clean, noticeText, staticNotices, type WorkflowProblem } from '@aidev/service-workflow-catalog';
 import { readYaml, type TextPos } from './parse.ts';
@@ -33,7 +33,7 @@ function splitKeys(p: WorkflowProblem, data: unknown): (WorkflowProblem & { sugg
 }
 
 /** Windows không phân biệt hoa thường: `prompts/A.md` đang soạn và `prompts/a.md` khai trong YAML là một file. */
-const samePath = (a: string, b: string) => a.replaceAll('\\', '/').toLowerCase() === b.replaceAll('\\', '/').toLowerCase();
+export const fileKey = (p: string) => p.replaceAll('\\', '/').toLowerCase();
 
 /** `prompt_file`, `criteria_file` không có, quá lớn (R6): cùng trần với lúc tạo session. */
 async function promptProblems(w: Workflow, d: Draft, ports: DraftPorts): Promise<WorkflowProblem[]> {
@@ -43,7 +43,7 @@ async function promptProblems(w: Workflow, d: Draft, ports: DraftPorts): Promise
   for (const { stepId, field, path: file } of stepTextFiles(w)) {
     const path = ['steps', w.steps.findIndex((s) => s.id === stepId), 'with', field];
     if (!seen.has(file)) {
-      const text = d.prompts?.find((p) => samePath(p.path, file))?.text ?? (await ports.promptText(file));
+      const text = d.prompts?.find((p) => fileKey(p.path) === fileKey(file))?.text ?? (await ports.promptText(file));
       seen.set(file, text);
       total += Buffer.byteLength(text ?? '', 'utf8');
     }
@@ -64,11 +64,11 @@ function warnings(w: Workflow): WorkflowProblem[] {
   });
 }
 
-export async function validateDraft(d: Draft, ports: DraftPorts): Promise<ApiOutput<'workflow.validate'>> {
+async function check(d: Draft, ports: DraftPorts): Promise<ApiOutput<'workflow.validate'> & { workflow: Workflow | null }> {
   const doc = readYaml(d.yaml);
   if ('errors' in doc) {
     const issues = doc.errors.slice(0, WORKFLOW_EDIT_LIMITS.issues).map((e) => ({ severity: 'error' as const, code: 'yaml_syntax', path: [], ...(e.at ?? START), message: clean(e.message, 1000) }));
-    return { issues, steps: null };
+    return { issues, steps: null, workflow: null };
   }
   const bytes = Buffer.byteLength(d.yaml, 'utf8');
   const r = checkWorkflow(doc.data, 'user', bytes);
@@ -86,5 +86,18 @@ export async function validateDraft(d: Draft, ports: DraftPorts): Promise<ApiOut
   const byPlace = (a: WorkflowDraftIssue, b: WorkflowDraftIssue) => a.line - b.line || a.column - b.column;
   // Lỗi đứng trước cảnh báo để trần số dòng không cắt mất lỗi.
   const issues = [...errors.map(issue('error')).sort(byPlace), ...[...(w ? warnings(w) : []), ...refs.filter((p) => p.severity === 'warning')].map(issue('warning')).sort(byPlace)].slice(0, WORKFLOW_EDIT_LIMITS.issues);
-  return { issues, steps: w ? previewSteps(w, previewParams(w, {})) : null };
+  return { issues, steps: w ? previewSteps(w, previewParams(w, {})) : null, workflow: w };
+}
+
+export async function validateDraft(d: Draft, ports: DraftPorts): Promise<ApiOutput<'workflow.validate'>> {
+  const { issues, steps } = await check(d, ports);
+  return { issues, steps };
+}
+
+/** Workflow của bản không còn lỗi; còn thì `validation_failed` / `workflow_invalid`. Lưu và chạy thử qua cùng cửa này. */
+export async function validWorkflow(d: Draft, ports: DraftPorts): Promise<Workflow> {
+  const { issues, workflow } = await check(d, ports);
+  const error = issues.find((i) => i.severity === 'error');
+  if (!workflow || error) throw new ApiFailure(apiError('validation_failed', `Workflow còn lỗi (dòng ${error?.line ?? 1}): ${error?.message ?? 'không đọc được'}`, { reason: 'workflow_invalid' }));
+  return workflow;
 }
