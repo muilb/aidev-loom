@@ -2,9 +2,9 @@
 import type { CheckRunResult } from '@aidev/contracts';
 import { useMutation } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
+import { CheckRow } from '../../../components/CheckRow.tsx';
 import { useEngine } from '../../../engine/EngineProvider.tsx';
 import { toApiError } from '../../../engine/transport.ts';
-import { CheckRow } from '../../sessions/checks/ChecksTab.tsx';
 
 /** Hiện bằng dòng kết quả của tab Kiểm tra (F03 R6): API không trả đuôi output, chỉ đường dẫn file log. */
 const asView = ({ outputPath: _path, ...r }: CheckRunResult) => ({ ...r, outputTail: null, outputTruncated: false });
