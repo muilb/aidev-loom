@@ -48,3 +48,21 @@ với test tên chứa ID.
 | T-10-32 | Thử tay với một project GitLab thật (Q-F10-4) | `docs/v2/features/F10-git-workspace-pr/**` | — | T-10-31 | — | 0 | todo |
 
 Mọi AC Phase 3 của F10 (AC-10-20 … AC-10-28) có ít nhất một task ở bảng trên.
+
+# Tasks Phase 3: review rồi sửa trên PR (R8b, R11–R16)
+
+> Trạng thái: draft — chờ Owner duyệt [plan](plan.md#plan-phase-3-review-rồi-sửa-trên-pr-r8b-r11r16) và ADR-030. Cột "Dòng" là ước lượng, gồm cả test.
+
+| Task | Mô tả | File chính | AC / INV | Phụ thuộc | Dòng | Mức | Trạng thái |
+|---|---|---|---|---|---|---|---|
+| T-10-34 | `contracts` (PR vào `main`): kiểu góp ý, bốn lệnh `pr.feedback*`, topic `pr`, `continues`, output `git.pr`, hai event, `session.resume.newPr`; hàm soạn yêu cầu (khung, trần, mã `G1`…) | `contracts/src/pr-feedback*.ts` (mới), `workspace.ts`, `events/**` | AC-10-38, 39 (phần thuần) | duyệt đặc tả | 390 | 2 | todo |
+| T-10-35 | Đọc một PR qua `gh api graphql`: review mới nhất từng người, bình luận, góp ý theo dòng, nhãn bot, đã xong, đã đổi; mã lỗi; đo số lượt tốn | `adapters/git/src/pr-read.ts` (mới) | AC-10-33, 35 | T-10-34 | 360 | 1 | todo |
+| T-10-36 | Package `service-pr-feedback` và migration 011: lưu lần đọc đã che secret, góp ý đã giao, `pr.feedback`, `pr.feedbackSummary`, dọn theo session | `services/pr-feedback/src/{store,view}.ts` (mới), `adapters/store/src/migrations/011*.ts` | AC-10-34, 37 (một phần), INV-12 | T-10-34 | 390 | 2 | todo |
+| T-10-37 | Lịch đọc: 5 phút, 14 ngày, dưới 20 % lượt, giãn khi lỗi; `pr.feedback.refresh`; nối ở `engine-host` | `services/pr-feedback/src/schedule.ts`, `engine-host/src/pr-feedback.ts` (mới) | AC-10-36, 37 | T-10-35, 36 | 330 | 2 | todo |
+| T-10-38 | Đẩy tiếp vào PR cũ: kiểm lại trước khi đẩy, cập nhật khối trong mô tả PR, dừng và "Mở PR mới" | `kernel/src/{runner/git-gateway,session/{fork,resume}}.ts`, `adapters/git/src/{push,pr-body}.ts` | AC-10-29 (một phần), 30, 31, 32, INV-06 | T-10-34 | 390 | 2 | todo |
+| T-10-39 | Giao sửa: bốn điều kiện, góp ý đã đổi, một session sửa mỗi PR, tạo session tách từ commit cuối, "Sao chép tóm tắt" | `services/pr-feedback/src/{target,start}.ts` | AC-10-29, 40, 41, 42, INV-10 | T-10-36, 38 | 360 | 2 | todo |
+| T-10-40 | Màn session: dòng góp ý ở header, màn chọn góp ý, chuỗi VI / JA; làm trước với dữ liệu giả | `apps/ui/src/screens/pr-feedback/**` (mới), `screens/sessions/header/**` | AC-03-29, 30, 31, AC-10-37 | T-10-34 | 390 | 1 | todo |
+| T-10-41 | Thẻ: nơi sửa ở màn nhận, session trước theo PR, chờ khi đang sửa, dòng "góp ý mới" và "Đang sửa theo góp ý" | `services/board/src/{rework,accept,start}.ts`, `services/board-take`, `apps/ui/src/screens/board/**` | AC-17-13, 42, 43, 44 | T-10-39, 40 | 390 | 2 | todo |
+| T-10-42 | Cả vòng với git thật và `gh` giả trên CI Windows; một lần thử `gh` thật với repo thử, ghi biên bản; hướng dẫn người dùng | `engine-host/test/pr-feedback*.test.ts`, `docs/**` | AC-10-29 … 42 | T-10-37, 41 | 350 | 1 | todo |
+
+Mọi AC mới (AC-10-29 … 42, AC-03-29 … 31, AC-17-42 … 44) có ít nhất một task ở bảng trên.

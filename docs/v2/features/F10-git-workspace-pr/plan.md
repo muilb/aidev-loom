@@ -192,3 +192,53 @@ Phạm vi: [spec R6, R6b–R6e](spec.md#4-hành-vi), AC-10-20 … AC-10-28. Số
 | Nhiều test đang chờ `local` khi remote là thư mục | Sửa trong T-10-24 theo danh sách ở spec §6; PR liệt kê từng test đổi kỳ vọng |
 | Chạy lại bước tạo hai PR | `gh` đã có kiểm PR đang mở; lệnh của project phải tự trả URL cũ (R6e), hướng dẫn có ví dụ cho `glab` |
 | Trùng file với F08 ở `service-config` | T-10-25 chờ T-08-23; cùng một máy giữ cả hai |
+
+# Plan Phase 3: review rồi sửa trên PR (R8b, R11–R16)
+
+> Trạng thái: draft — chờ Owner duyệt cùng đặc tả và [ADR-030](../../../adr/ADR-030-pr-review-feedback.md). **Chưa code** trước khi duyệt.
+
+Phạm vi: F10 R8b, R11–R16 (AC-10-29 … 42); F03 R1e, R16 (AC-03-29 … 31); F17 R23, R23c (AC-17-13, 42 … 44). Đo ngày 2026-12-30 trên `int/p3-board` @ `6f447cd6`.
+
+## P4.1 Tóm tắt
+
+- **9 task**, mỗi task một PR dưới 400 dòng. Một package mới, một migration (**011**), không thêm thư viện, không nâng trần nào. Trạm không đổi.
+- Làm ngay sau F17, trước F07. F07 dùng migration **012**.
+- Thứ tự: T-10-34 trước. Sau đó ba nhánh song song: đọc PR (35 → 36 → 37), đẩy vào PR cũ (38), và khung màn hình (40, dùng dữ liệu giả). T-10-39 nối chúng lại,
+  rồi 41 và 42.
+
+## P4.2 Module chạm tới
+
+| Module | Việc | Dòng | Mức |
+|---|---|---|---|
+| `contracts` | `pr-feedback.ts` (kiểu góp ý, lệnh, topic), `pr-feedback-request.ts` (soạn yêu cầu, hàm thuần), `continues`, output `git.pr`, hai event, `session.resume.newPr` | ~230 | 2 |
+| `adapters/git` | `pr-read.ts` (truy vấn, đọc kết quả), `pr-body.ts` (thay khối của app), `push.ts` nhận branch đích và commit mong đợi | ~230 | 2 |
+| `adapters/store` | migration 011: `pr_watch`, `pr_feedback_given`, cột `board_accept.pr_target` | ~40 | 2 |
+| `services/pr-feedback` (mới) | lưu lần đọc, lịch đọc, điều kiện sửa tiếp, chọn và giao | ~420 / 600 | 2 |
+| `kernel` | `continues` lúc tách session; `git-gateway` đẩy tiếp; `session.resume` bỏ `continues` | ~70 (7 867 / 9 000) | 2 |
+| `engine-host` | nối cổng đọc PR, đồng hồ, cổng cho `service-board` | ~80 | 2 |
+| `services/board` | nơi sửa ở màn nhận, session trước lấy theo PR, lý do chờ | ~70 (1 268 / 1 600) | 2 |
+| `services/board-take` | một lý do chờ mới | ~8 (461 / 500) | 2 |
+| `apps/ui` | dòng ở header, màn chọn, dòng trên thẻ, màn nhận | ~450 | 1 |
+
+`service-views` (1 393 / 1 400) và `service-review` (598 / 600) không đổi: màn hình hỏi thẳng `pr.feedback`.
+
+## P4.3 Điểm thiết kế
+
+- **Nơi đẩy lên tách khỏi branch của worktree.** Worktree cũ có thể còn giữ branch của PR, và git không cho hai worktree cùng một branch. Vì vậy session sửa có branch riêng, chỉ
+  refspec lúc đẩy trỏ sang branch của PR.
+- **Kiểm trước khi đẩy không dùng force.** Đọc commit cuối trên remote, bằng `continues.sha` mới đẩy; bằng `checkedSha` thì coi là đã đẩy. Có người chen vào giữa hai lệnh thì git tự
+  từ chối vì non-fast-forward.
+- **Session trước của thẻ tìm theo link PR, không theo `board_link`.** Session sửa theo góp ý không giữ thẻ nên không có dòng ở `board_link`. `previousSession` lấy session mới nhất đã đẩy
+  lên đúng PR đó, miễn là chuỗi tách session bắt đầu từ một session của thẻ.
+- **Góp ý lưu một chỗ.** `pr_watch.snapshot_json` là cả lần đọc; không tách bảng từng góp ý vì mỗi lần đọc thay toàn bộ và luôn hiện cùng nhau.
+- **Dọn dữ liệu session** (F13 R9) xoá luôn dòng của session ở hai bảng mới.
+
+## P4.4 Rủi ro
+
+| Rủi ro | Cách giảm |
+|---|---|
+| Lượt gọi GitHub tốn hơn ước tính | T-10-35 đo trên PR thật và ghi số vào PR; T-10-37 chỉ làm sau khi có số |
+| `gh` trên Windows đổi định dạng hay nằm ở file `.cmd` | Dùng lại client `gh` đang có; T-10-42 thử `gh` thật trên Windows |
+| Hai lần sửa chồng lên một PR | Một PR chỉ có một session sửa chưa kết thúc (`fix_running`); thẻ chờ theo R23c |
+| Người dùng sửa mô tả PR trong lúc app cập nhật | Đọc ngay trước khi ghi, chỉ thay khối của app; khoảng hở vài giây còn lại chấp nhận |
+| `gh` không có quyền sửa mô tả | Bước vẫn đạt, màn session ghi "mô tả PR chưa cập nhật" |
