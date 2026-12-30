@@ -72,6 +72,17 @@ export const PrFeedbackSummaryRowSchema = z.strictObject({
   runningSessionId: IdSchema.nullable(),
 });
 
+/** "Sao chép tóm tắt" của một lần sửa (R16). `answer` đã che secret; dài hơn trần thì cắt phần đầu, vì danh sách theo mã nằm ở cuối. */
+export const PR_FIX_ANSWER_MAX = 60_000;
+export const PrFixSummarySchema = z.strictObject({
+  answer: z.string().min(1).max(PR_FIX_ANSWER_MAX),
+  /** Phần đầu của câu trả lời đã bị cắt vì dài quá trần; màn hình báo cho người chép biết. */
+  cut: z.boolean(),
+  /** Commit app đã đẩy; null = lần sửa không đẩy gì lên. */
+  commit: CommitShaSchema.nullable(),
+});
+export type PrFixSummary = z.infer<typeof PrFixSummarySchema>;
+
 export const prFeedbackCommands = {
   /** Đọc lại PR ngay; lỗi mạng hay đăng nhập nằm ở `error`, không ném. */
   'pr.feedback.refresh': endpoint(SessionRefSchema, PrFeedbackViewSchema),
@@ -81,6 +92,8 @@ export const prFeedbackCommands = {
 export const prFeedbackQueries = {
   /** null = session không có PR do máy này tạo. Không gọi mạng. */
   'pr.feedback': endpoint(SessionRefSchema, PrFeedbackViewSchema.nullable()),
+  /** null = không phải session sửa theo góp ý, chưa xong, hoặc agent không trả lời gì. */
+  'pr.fixSummary': endpoint(SessionRefSchema, PrFixSummarySchema.nullable()),
   /** Mỗi PR một dòng, cho thẻ ở Bảng việc; mới đổi trước. */
   'pr.feedbackSummary': endpoint(ProjectRefSchema, z.strictObject({ items: z.array(PrFeedbackSummaryRowSchema).max(500) })),
 } as const;

@@ -27,10 +27,10 @@ describe('một góp ý', () => {
     expect(prFeedbackHashInput(item({ kind: 'line', at, body: 'Khác' }))).not.toBe(base);
   });
 
-  it('AC-10-33: góp ý mới = của người, chưa giao, chưa xong, chưa rút', () => {
+  it('AC-10-33: góp ý mới = của người, chưa giao hoặc bị sửa sau khi giao, chưa xong, chưa rút', () => {
     const isNew = (extra: Partial<PrFeedbackItem>, given: { sessionId: string; changed: boolean } | null = null) => isNewFeedback({ item: item(extra), given });
-    expect([isNew({}), isNew({ prAuthor: true })]).toEqual([true, true]);
-    expect([isNew({ bot: true }), isNew({ resolved: true }), isNew({ kind: 'review', reviewState: 'dismissed' }), isNew({}, { sessionId: id, changed: true })]).toEqual(Array(4).fill(false));
+    expect([isNew({}), isNew({ prAuthor: true }), isNew({}, { sessionId: id, changed: true })]).toEqual([true, true, true]);
+    expect([isNew({ bot: true }), isNew({ resolved: true }), isNew({ kind: 'review', reviewState: 'dismissed' }), isNew({}, { sessionId: id, changed: false }), isNew({ resolved: true }, { sessionId: id, changed: true })]).toEqual(Array(5).fill(false));
   });
 });
 
@@ -54,7 +54,7 @@ describe('pr.feedback.start', () => {
 
 describe('phần thêm vào khai báo cũ', () => {
   it('lệnh, query, topic pr', () => {
-    expect(['pr.feedback.refresh', 'pr.feedback.start', 'pr.feedback', 'pr.feedbackSummary'].map(apiKind)).toEqual(['command', 'command', 'query', 'query']);
+    expect(['pr.feedback.refresh', 'pr.feedback.start', 'pr.feedback', 'pr.feedbackSummary', 'pr.fixSummary'].map(apiKind)).toEqual(['command', 'command', 'query', 'query', 'query']);
     expect(TopicSchema.safeParse('pr').success).toBe(true);
     const event = { type: 'pr_feedback', prUrl, projectId: id, sessionId: id };
     expect([topicEventSchema('pr').safeParse(event).success, topicEventSchema('pr').safeParse({ ...event, body: 'x' }).success]).toEqual([true, false]);
