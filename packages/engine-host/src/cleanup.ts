@@ -1,12 +1,14 @@
 // Cổng dọn dẹp của `service-project` (F10 R9, T-10-13) nối bằng `adapters/git`: namespace như tiền kiểm (R1), đo dung
 // lượng worktree, gỡ worktree / liệt kê / xoá branch remote qua workspace dùng chung (cùng `RepoMutex`, INV-19).
 import fs from 'node:fs';
-import { type GhClient, type GitClient, type GitWorkspace, dirSize, ghLogin, resolveNamespace } from '@aidev/adapter-git';
+import { type GhClient, type GitClient, type GitWorkspace, dirSize, ghLogin, halfWorktreesIn, resolveNamespace } from '@aidev/adapter-git';
 import type { CleanupPort } from '@aidev/service-project';
 
 export interface CleanupDeps {
   git: GitClient;
-  workspace: Pick<GitWorkspace, 'removeWorktree' | 'listRemoteBranches' | 'deleteRemoteBranches'>;
+  /** `<AIDEV_HOME>/worktrees`; vắng → không liệt kê thư mục tạo dở. */
+  worktreesDir?: string | undefined;
+  workspace: Pick<GitWorkspace, 'removeWorktree' | 'removeHalfWorktree' | 'listRemoteBranches' | 'deleteRemoteBranches'>;
   /** `gh` để lấy login làm namespace, hỏi lại mỗi lần vì kết quả quyết định branch nào xoá được; vắng → bỏ qua bước đó (R1). Trạng thái PR đọc bằng `gh` của workspace. */
   gh?: GhClient | null;
   /** So ảnh chụp cấu hình git còn chờ của worktree trước khi chạy git trên đó (`EngineWorktreePort.beforeGit`). */
@@ -14,6 +16,7 @@ export interface CleanupDeps {
 }
 
 export function cleanupPort(d: CleanupDeps): CleanupPort {
+  const halves = (repo: string) => (d.worktreesDir === undefined ? [] : halfWorktreesIn(d.worktreesDir, repo));
   return {
     async namespace({ repo, configured }) {
       const { gh } = d;
@@ -30,6 +33,12 @@ export function cleanupPort(d: CleanupDeps): CleanupPort {
     async removeWorktree(req) {
       await d.beforeGit?.(req.path);
       await d.workspace.removeWorktree(req);
+    },
+    listHalfWorktrees: async ({ repo }) => halves(repo).map(({ sessionId, path, branch }) => ({ sessionId, path, branch })),
+    async removeHalfWorktree({ repo, path, idle }) {
+      const half = halves(repo).find((h) => h.path === path);
+      // Vừa có lần chạy lại dọn xong hoặc nhận lại thư mục này.
+      return half ? d.workspace.removeHalfWorktree(half, idle) : { state: 'busy' };
     },
     listRemoteBranches: (req) => d.workspace.listRemoteBranches(req),
     deleteRemoteBranches: (req) => d.workspace.deleteRemoteBranches(req),

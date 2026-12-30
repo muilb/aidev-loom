@@ -2,6 +2,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { pathKey } from '@aidev/adapter-process';
+import { isFullSha } from './git.ts';
 
 export interface HalfWorktree {
   repo: string;
@@ -37,6 +38,16 @@ export function markAt(worktree: string): (Partial<HalfWorktree> & { repo: strin
 /** Các worktree trong thư mục `dir` còn dấu của `repo`. */
 export function markedIn(dir: string, repo: string): string[] {
   return fs.readdirSync(dir).filter((n) => n.endsWith(MARK)).map((n) => path.join(dir, n.slice(0, -MARK.length))).filter((p) => samePath(repo, markAt(p)?.repo ?? ''));
+}
+
+/** Các lần tạo dở của `repo` trong `dir`, từ dấu ghi đủ và đúng tên thư mục. */
+export function halfWorktreesIn(dir: string, repo: string): HalfWorktree[] {
+  if (!fs.existsSync(dir)) return [];
+  return markedIn(dir, repo).flatMap((at): HalfWorktree[] => {
+    const { sessionId, branch, startSha } = markAt(at) ?? {};
+    if (sessionId !== path.basename(at) || typeof branch !== 'string' || typeof startSha !== 'string' || !isFullSha(startSha)) return [];
+    return [{ repo, path: at, sessionId, branch, startSha }];
+  });
 }
 
 /** Dấu của đúng session, repo, thư mục và commit này; lệch một phần → `null`, coi như không có dấu. */

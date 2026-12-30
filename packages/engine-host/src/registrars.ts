@@ -135,6 +135,7 @@ function trustRegistrars({ git, catalog, userTrust, onError }: RegistrarDeps): H
 /** Danh sách đăng ký handler của engine (README §5) với các cổng engine-host đã nối. */
 export function handlerRegistrars(deps: RegistrarDeps): readonly HandlerRegistrar[] {
   const { git, workflows, systemLocales, diagnostics, onError, dispatch } = deps;
+  const homeRoot = diagnostics?.home?.root;
   // Cấu hình agent của project (T-12-20): một port cho `agents.resolve`, Xem trước và kiểm chuỗi lúc lưu (AC-06-11, T-06-32).
   const appVersion = diagnostics?.versions?.['app'] === 'unknown' ? undefined : diagnostics?.versions?.['app'];
   const agentConfig = (r: KernelRouter) => projectAgentConfig(r.services, { config: git ? gitConfigReader(git, onError ?? (() => {})) : undefined, appVersion, onError });
@@ -146,12 +147,13 @@ export function handlerRegistrars(deps: RegistrarDeps): readonly HandlerRegistra
       // `requires` của `.aidev/project.yaml` (T-12-44): phiên bản app; `unknown` = không biết.
       appVersion,
       // Dọn worktree / branch remote (F10 R9, T-10-13): cần workspace git dùng chung.
-      cleanup: git.workspace ? cleanupPort({ git: git.git, workspace: git.workspace, gh: git.gh ?? null, beforeGit: deps.beforeGit }) : undefined,
+      cleanup: git.workspace
+        ? cleanupPort({ git: git.git, workspace: git.workspace, gh: git.gh ?? null, beforeGit: deps.beforeGit, worktreesDir: homeRoot && path.join(homeRoot, 'worktrees') })
+        : undefined,
       selfTest: deps.selfTest,
       repoRoot: repoRootPort(git.git), checksFile: checksFilePort(), // F08 R13, R16
     })
     : (r) => registerProjectHandlers(r, { checkRoles: implementerChainCheck(r.services) });
-  const homeRoot = diagnostics?.home?.root;
   const tree = treeRegistrar(git, dispatch, homeRoot);
   // `project.diskUsage` (F12 R3d, T-12-32): đo nền dưới `<AIDEV_HOME>`; vắng → không đăng ký (`unsupported`).
   const diskUsage: HandlerRegistrar[] = homeRoot ? [(r) => registerDiskUsageHandler(r, { home: homeRoot, onError, onClose: deps.onClose })] : [];

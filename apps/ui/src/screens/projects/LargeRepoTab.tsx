@@ -14,6 +14,7 @@ import { useDraft } from '../../shell/drafts.ts';
 import { Card, Field } from './Card.tsx';
 import { useCleanupFormats } from './cleanup-format.ts';
 import { DiskUsageCard } from './DiskUsage.tsx';
+import { visibleName } from '../sessions/common/visibleText.ts';
 import { useProjectCommand } from './hooks.ts';
 import { BranchCleanup } from './RemoteBranchCleanup.tsx';
 
@@ -116,13 +117,18 @@ function WorktreeCleanup({ projectId, days }: { projectId: string; days: number 
   const cleanup = useProjectCommand('project.cleanupWorktrees');
   const [preview, setPreview] = useState<{ items: WorktreeItem[]; truncated: boolean } | null>(null);
   const result = cleanup.data && !cleanup.data.dryRun ? cleanup.data : null;
+  const outcome = (w: WorktreeItem) => {
+    if (w.removed) return t('projects.largeRepo.removed');
+    return w.foreign === undefined ? t('projects.largeRepo.removeFailed', { error: w.error ?? '' }) : t('projects.largeRepo.keptForeign', { name: visibleName(w.foreign) });
+  };
   const list = (items: WorktreeItem[], done: boolean) => (
     <ul className="pj-cleanup-list">
       {items.map((w) => (
         <li key={w.sessionId}>
+          {w.unfinished && <><span className="sh-badge" data-tone="warn">{t('projects.largeRepo.unfinished')}</span>{' '}</>}
           <code>{w.path}</code> · {w.branch} · {w.sizeBytes === null ? t('projects.largeRepo.notAvailable') : f.size(w.sizeBytes)} ·{' '}
-          {t('projects.largeRepo.endedAt', { at: f.date(w.endedAt) })}
-          {done && <strong className={w.removed ? undefined : 'pj-error'}> {w.removed ? t('projects.largeRepo.removed') : t('projects.largeRepo.removeFailed', { error: w.error ?? '' })}</strong>}
+          {w.endedAt === null ? t('projects.largeRepo.sessionGone') : t('projects.largeRepo.endedAt', { at: f.date(w.endedAt) })}
+          {done && <strong className={w.removed ? undefined : 'pj-error'}> {outcome(w)}</strong>}
         </li>
       ))}
     </ul>
@@ -143,6 +149,7 @@ function WorktreeCleanup({ projectId, days }: { projectId: string; days: number 
         <div className="pj-confirm" role="group" aria-label={t('projects.largeRepo.confirmWorktrees', { n: preview.items.length })}>
           <p>{t('projects.largeRepo.confirmWorktrees', { n: preview.items.length })}</p>
           <p className="pj-warn">{t('projects.largeRepo.ignoredWarn')}</p>
+          {preview.items.some((w) => w.unfinished) && <p className="pj-hint">{t('projects.largeRepo.unfinishedHint')}</p>}
           {list(preview.items, false)}
           {preview.truncated && <p className="pj-hint">{t('projects.largeRepo.truncated')}</p>}
           <button

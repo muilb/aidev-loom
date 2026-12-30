@@ -26,6 +26,9 @@ function fakeCleanup() {
     missing: new Set<string>(),
     dirty: new Set<string>(),
     remote: [] as RemoteBranch[],
+    halves: [] as { sessionId: string; path: string; branch: string }[],
+    foreign: new Map<string, string>(),
+    beforeRemoveHalf: () => {},
     calls: [] as string[],
     deleteReqs: [] as { branches: readonly string[]; expectedShas: Readonly<Record<string, string>> }[],
   };
@@ -35,6 +38,15 @@ function fakeCleanup() {
     async removeWorktree({ path: p }) {
       state.calls.push(`remove ${p}`);
       if (state.dirty.has(p)) throw Object.assign(new Error('còn thay đổi'), { reason: 'dirty_tree' });
+    },
+    listHalfWorktrees: async () => state.halves,
+    async removeHalfWorktree({ path: p, idle }) {
+      state.beforeRemoveHalf();
+      if (!idle()) return { state: 'busy' };
+      const name = state.foreign.get(p);
+      if (name !== undefined) return { state: 'foreign', name };
+      state.calls.push(`half ${p}`);
+      return { state: 'removed' };
     },
     listRemoteBranches: async ({ user }) => state.remote.filter((b) => b.branch.startsWith(`aidev/${user}/`)),
     async deleteRemoteBranches({ branches, expectedShas }): Promise<RemoteBranchDeleteResult> {
@@ -95,6 +107,28 @@ describe('service-project — project.cleanupWorktrees (F10 R9)', () => {
       [dirty, false, 'dirty_tree: còn thay đổi'],
     ]);
     expect(t.state.calls).toEqual([`remove ${old}`, `remove ${dirty}`]);
+  });
+
+  it('T-10-44: thư mục tạo dở của session đã kết thúc hoặc không còn trong dữ liệu → liệt kê không cần đủ N ngày, ghi rõ `unfinished`; gỡ theo phép kiểm riêng', async () => {
+    const t = await setup();
+    const half = (n: number, at = path.join('D:/aidev/worktrees', sid(n))) => (t.state.halves.push({ sessionId: sid(n), path: at, branch: `aidev/dev/${n}-a` }), at);
+    const recent = half(1, addSession(1, t.project.id, 'aidev/dev/1-a', 1, { resumable: true }));
+    const both = half(2, addSession(2, t.project.id, 'aidev/dev/2-a', 40)); // đủ N ngày: chỉ một dòng
+    half(3, addSession(3, t.project.id, 'aidev/dev/3-a', null)); // đang chạy
+    const gone = half(4);
+    t.state.missing.add(half(5)); // chỉ còn dấu
+    const list = async (dryRun: boolean) => (await env.call('project.cleanupWorktrees', { projectId: t.project.id, olderThanDays: 30, dryRun })).items;
+
+    expect((await list(true)).map((i) => [i.path, i.unfinished, i.endedAt])).toEqual([[recent, true, NOW - DAY], [both, true, NOW - 40 * DAY], [gone, true, null]]);
+    expect(t.state.calls).toEqual([]);
+
+    t.state.foreign.set(both, 'ghi chú.md');
+    // Session 1 được chạy lại ngay sau khi liệt kê.
+    t.state.beforeRemoveHalf = () => env.db.prepare('UPDATE sessions SET ended_at = NULL WHERE id = ?').run(sid(1));
+    expect((await list(false)).map((i) => [i.path, i.removed, i.error, i.foreign])).toEqual([
+      [recent, false, 'session_active', undefined], [both, false, undefined, 'ghi chú.md'], [gone, true, undefined, undefined],
+    ]);
+    expect(t.state.calls).toEqual([`half ${gone}`]);
   });
 
   it('chưa nối cổng dọn dẹp → unsupported; project không có → not_found', async () => {

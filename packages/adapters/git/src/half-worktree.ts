@@ -6,7 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import type { AbortSignalLike } from '@aidev/contracts';
 import { canonicalPath, pathKey } from '@aidev/adapter-process';
-import type { HalfWorktree } from './creating-mark.ts';
+import { clearCreating, type HalfWorktree } from './creating-mark.ts';
 import { WorkspaceError, listAll, pinGit, type GitClient } from './git.ts';
 import type { PushCtx } from './push.ts';
 
@@ -117,15 +117,40 @@ export async function nestedRepoIn(worktree: string): Promise<string | null> {
 /** Gỡ thư mục, bản ghi worktree và branch của lần tạo dở, trong khoá repo (INV-19). Kiểm lại ngay trước khi xoá: chờ khoá có thể lâu. */
 export async function discardHalfWorktree(c: PushCtx, h: HalfWorktree, signal?: AbortSignalLike): Promise<void> {
   await c.locked(h.repo, signal, async () => {
-    const late = (await foreignIn(c.git, h, signal)) ?? (await nestedRepoIn(h.path));
+    const late = await wipeUnlessForeign(c, h, signal);
     if (late !== null) throw cannotReuse(h.path, `có thứ không phải do lần tạo đó: ${late}`);
-    const entry = await worktreeEntry(c.git, h.repo, h.path, signal);
-    // Node thử lại ở từng cấp thư mục nên thời gian chờ nhân lên theo độ sâu, mà khoá repo đang giữ: thử ít thôi, còn dấu cho lần sau.
-    await fs.promises.rm(h.path, { recursive: true, force: true, maxRetries: 3, retryDelay: 100 });
-    // Hai `--force`: git khoá bản ghi trong lúc tạo.
-    if (entry) await c.write(h.repo, ['worktree', 'remove', '--force', '--force', entry.path]);
-    // Kèm sha: branch vừa có commit mới thì git từ chối xoá.
-    if (await hasBranch(c.git, h.repo, h.branch)) await c.write(h.repo, ['update-ref', '-d', `refs/heads/${h.branch}`, h.startSha]);
+  });
+}
+
+/** Chỉ gọi khi đang giữ khoá repo. Có thứ không phải do lần tạo đó thì trả tên của nó và không gỡ gì. */
+async function wipeUnlessForeign(c: PushCtx, h: HalfWorktree, signal?: AbortSignalLike): Promise<string | null> {
+  const foreign = (await foreignIn(c.git, h, signal)) ?? (await nestedRepoIn(h.path));
+  if (foreign !== null) return foreign;
+  const entry = await worktreeEntry(c.git, h.repo, h.path, signal);
+  // Node thử lại ở từng cấp thư mục nên thời gian chờ nhân lên theo độ sâu, mà khoá repo đang giữ: thử ít thôi, còn dấu cho lần sau.
+  await fs.promises.rm(h.path, { recursive: true, force: true, maxRetries: 3, retryDelay: 100 });
+  // Hai `--force`: git khoá bản ghi trong lúc tạo.
+  if (entry) await c.write(h.repo, ['worktree', 'remove', '--force', '--force', entry.path]);
+  // Kèm sha: branch vừa có commit mới thì git từ chối xoá.
+  if (await hasBranch(c.git, h.repo, h.branch)) await c.write(h.repo, ['update-ref', '-d', `refs/heads/${h.branch}`, h.startSha]);
+  return null;
+}
+
+/** `busy`: session vừa chạy lại nên thư mục là của nó. `foreign`: có thứ không phải do lần tạo đó, không gỡ gì. */
+export type RemoveHalfResult = { state: 'removed' | 'busy' } | { state: 'foreign'; name: string };
+
+/**
+ * Gỡ thư mục dở khi người dùng dọn (F10 R9), cùng phép kiểm với `discardHalfWorktree`. `idle` đọc lại trạng thái session sau khi đã giữ khoá:
+ * chờ khoá có thể lâu, và session chạy lại thì phải đợi khoá này mới tạo được worktree mới.
+ */
+export async function removeHalfWorktree(c: PushCtx, h: HalfWorktree, idle: () => boolean, signal?: AbortSignalLike): Promise<RemoveHalfResult> {
+  return c.locked(h.repo, signal, async (): Promise<RemoveHalfResult> => {
+    if (!idle()) return { state: 'busy' };
+    const name = await wipeUnlessForeign(c, h, signal);
+    if (name !== null) return { state: 'foreign', name };
+    // Session vừa chạy lại thì dấu này là của lần tạo mới.
+    if (idle()) await clearCreating(h.path);
+    return { state: 'removed' };
   });
 }
 

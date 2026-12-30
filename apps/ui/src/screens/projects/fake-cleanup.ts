@@ -45,8 +45,9 @@ export function createFakeCleanup(seed: FakeCleanupSeed = {}) {
     handlers: {
       ...diskUsage,
       'project.cleanupWorktrees': ({ dryRun }: ApiParsedInput<'project.cleanupWorktrees'>): ApiOutput<'project.cleanupWorktrees'> => {
-        const items = worktrees.map((w) => ({ ...w, removed: !dryRun }));
-        if (!dryRun) worktrees = [];
+        // Mục có `foreign`: engine chỉ biết khi gỡ, và để nguyên.
+        const items = worktrees.map(({ foreign, ...w }) => ({ ...w, removed: !dryRun && foreign === undefined, ...(!dryRun && foreign !== undefined && { foreign }) }));
+        if (!dryRun) worktrees = worktrees.filter((w) => w.foreign !== undefined);
         return { dryRun, items, truncated: false };
       },
       'audit.list': ({ filter }: ApiParsedInput<'audit.list'>): ApiOutput<'audit.list'> => {

@@ -12,7 +12,7 @@ import type { GhClient } from './gh.ts';
 import { NETWORK_TIMEOUT_MS, WorkspaceError, type GitClient, type GitRunOptions } from './git.ts';
 import { RepoMutex, withLockRetry } from './lock.ts';
 import { dropHalfRecords, type HalfRecord, type HalfWorktree } from './creating-mark.ts';
-import { discardHalfWorktree } from './half-worktree.ts';
+import { discardHalfWorktree, removeHalfWorktree, type RemoveHalfResult } from './half-worktree.ts';
 import { createPr, type CreatePrRequest, type CreatePrResult } from './pr.ts';
 import { pushContinued, type PushContinuedRequest } from './pr-continue.ts';
 import { type PrWatchRequest, type PrWatchResult, watchPr } from './pr-watch.ts';
@@ -60,6 +60,8 @@ export interface GitWorkspace
   dropHalfRecords(repo: string, own?: string, signal?: AbortSignalLike): Promise<HalfRecord[]>;
   /** Gỡ worktree mà một lần tạo trước bỏ dở (`resumeSessionWorktree` đã kiểm). */
   discardHalfWorktree(half: HalfWorktree, signal?: AbortSignalLike): Promise<void>;
+  /** Người dùng dọn worktree tạo dở (F10 R9); `idle` = session không đang chạy. */
+  removeHalfWorktree(half: HalfWorktree, idle: () => boolean, signal?: AbortSignalLike): Promise<RemoveHalfResult>;
   /** Cần `gitDir` từ `addWorktree`; thiếu → `dirty_tree` (không tin file `.git` trong cây). */
   cleanTree(req: CleanTreeRequest): Promise<void>;
   /**
@@ -132,6 +134,7 @@ export function createGitWorkspace(o: GitWorkspaceOptions): GitWorkspace {
 
     dropHalfRecords: (repo, own, signal) => locked(repo, signal, async () => dropHalfRecords(await commonDir(repo), own)),
     discardHalfWorktree: (half, signal) => discardHalfWorktree(fetchCtx, half, signal),
+    removeHalfWorktree: (half, idle, signal) => removeHalfWorktree(fetchCtx, half, idle, signal),
     commitAll: (req) => commitAll(fetchCtx, req),
     pushChecked: (req) => pushChecked(fetchCtx, req),
     pushContinued: (req) => pushContinued(fetchCtx, o.gh, req),

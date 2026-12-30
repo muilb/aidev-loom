@@ -6,7 +6,7 @@ import { randomBytes } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import type { AuditKeyring, ProcessResult } from '@aidev/contracts';
-import { type GhClient, RepoMutex, createDefaultGit } from '@aidev/adapter-git';
+import { type GhClient, RepoMutex, createDefaultGit, markCreating } from '@aidev/adapter-git';
 import { afterEach, describe, expect, it } from 'vitest';
 import { cleanupPort, type Engine, type EngineGit, sessionWorktreePort, startEngine } from '../src/index.ts';
 import { tempHome } from './helpers.ts';
@@ -153,6 +153,25 @@ describe('engine-host dọn dẹp (T-10-13, git thật + remote bare + gh giả)
     });
     const heads = git(s.remote, 'for-each-ref', '--format=%(refname:short)', 'refs/heads').split('\n').sort();
     expect(heads).toEqual(['aidev/dev/2-open', 'aidev/other/1-x', 'main']);
+  }, 120_000);
+
+  it('T-10-44: thư mục tạo dở của session không còn trong dữ liệu hiện trong danh sách; có file lạ thì để nguyên, dọn file rồi thì gỡ được', async () => {
+    const s = await setup();
+    const sessionId = '01JF0000000000000000000044';
+    const wt = path.join(s.home, 'worktrees', sessionId);
+    const branch = 'aidev/dev/44-do';
+    fs.mkdirSync(path.dirname(wt), { recursive: true });
+    await markCreating({ repo: s.repo, path: wt, sessionId, branch, startSha: s.base });
+    await s.workspace.addWorktree({ repo: s.repo, path: wt, branch, startSha: s.base });
+    fs.writeFileSync(path.join(wt, 'ghi chú.md'), 'của tôi');
+    const run = (dryRun: boolean) => s.call('command', 'project.cleanupWorktrees', { projectId: s.projectId, olderThanDays: 30, dryRun });
+    expect(await run(true)).toMatchObject({ ok: true, output: { items: [{ path: wt, branch, unfinished: true, endedAt: null, removed: false }] } });
+    expect(await run(false)).toMatchObject({ ok: true, output: { items: [{ removed: false, foreign: 'ghi chú.md' }] } });
+    expect(fs.readFileSync(path.join(wt, 'ghi chú.md'), 'utf8')).toBe('của tôi');
+    fs.rmSync(path.join(wt, 'ghi chú.md'));
+    expect(await run(false)).toMatchObject({ ok: true, output: { items: [{ removed: true }] } });
+    expect([fs.existsSync(wt), fs.existsSync(`${wt}.creating`), git(s.repo, 'branch', '--list', branch)]).toEqual([false, false, '']);
+    expect(await run(true)).toMatchObject({ ok: true, output: { items: [] } });
   }, 120_000);
 
   it('review #250: cổng xoá theo sha mong đợi — branch đã tiến sau khi liệt kê không bị xoá (branch_moved)', async () => {

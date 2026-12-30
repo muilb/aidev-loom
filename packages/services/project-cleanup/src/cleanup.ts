@@ -6,6 +6,7 @@ import {
   type RemoteBranchDeleteResult, WorkspaceInfoSchema,
 } from '@aidev/contracts';
 import type { KernelServices } from '@aidev/kernel';
+import { type HalfWorktreePort, halfWorktrees, removeHalf } from './half.ts';
 
 /** Phần của bản ghi project mà dọn dẹp cần; `service-project` truyền nguyên dòng của nó. */
 export interface CleanupProject {
@@ -20,7 +21,7 @@ const cleanupFail = (code: ApiErrorCode, message: string, extra: Parameters<type
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 /** Cổng git của dọn dẹp; engine-host nối bằng `adapters/git` (dùng chung `RepoMutex`, `gh` tuyệt đối). */
-export interface CleanupPort {
+export interface CleanupPort extends HalfWorktreePort {
   /** Namespace `<user>` của dev (F10 R1), như tiền kiểm workspace; null = không xác định. */
   namespace(req: { repo: string; configured: string | null }): Promise<string | null>;
   /** Thư mục worktree còn trên đĩa không, và dung lượng (null = không đo được). */
@@ -87,10 +88,12 @@ export async function cleanupWorktrees(
   input: ApiInput<'project.cleanupWorktrees'>,
 ): Promise<ApiOutput<'project.cleanupWorktrees'>> {
   const cutoff = services.now() - input.olderThanDays * DAY_MS;
-  const items: ApiOutput<'project.cleanupWorktrees'>['items'] = [];
-  let truncated = false;
+  const unfinished = await halfWorktrees(services, port, row);
+  const items = unfinished.slice(0, CLEANUP_LIMITS.maxItems);
+  let truncated = unfinished.length > items.length;
+  const half = new Set(unfinished.map((i) => i.sessionId));
   for (const s of sessionWorkspaces(services, row.id)) {
-    if (s.endedAt === null || s.endedAt >= cutoff || s.resumable) continue;
+    if (s.endedAt === null || s.endedAt >= cutoff || s.resumable || half.has(s.sessionId)) continue;
     const size = await port.worktreeSize(s.path);
     if (!size.exists) continue;
     if (items.length >= CLEANUP_LIMITS.maxItems) {
@@ -102,8 +105,11 @@ export async function cleanupWorktrees(
   if (!input.dryRun) {
     for (const item of items) {
       try {
-        await port.removeWorktree({ repo: row.path, path: item.path });
-        item.removed = true;
+        if (item.unfinished) Object.assign(item, await removeHalf(services, port, row, item));
+        else {
+          await port.removeWorktree({ repo: row.path, path: item.path });
+          item.removed = true;
+        }
       } catch (err) {
         item.error = errorText(err);
       }
