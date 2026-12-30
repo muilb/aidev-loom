@@ -4,6 +4,8 @@ import { ApiFailure, apiError, type BoardPlan } from '@aidev/contracts';
 import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { FAKE_MEMBERS } from '../src/screens/board/fake-data.ts';
+// Nạp sẵn: lần đầu sang màn Sessions, việc nạp mã làm tiến trình test đứng vài giây, đúng lúc ca R37 chờ nhịp lưu.
+import '../src/screens/sessions/SessionsBody.tsx';
 import { openBoard } from './f17-board-helpers.tsx';
 import { boardWith, button, codes, drag, field, id, left, mountPlan, openPlan, planActions, right, row, WEB, type Cards } from './f17-plan-helpers.tsx';
 import { installDomStubs } from './shell/helpers.tsx';

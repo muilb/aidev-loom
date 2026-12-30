@@ -106,12 +106,16 @@
   "error": {
     "load": "Không tải được dữ liệu (mã {{code}}).",
     "create": "Không tạo được session (mã {{code}}).",
+    "checksMissing": "Workflow này có bước kiểm tra, nhưng commit cấu hình của repo chưa có .aidev/checks.yaml.",
+    "openChecks": "Mở tab Checks",
     "openSecurity": "Mở Settings › Bảo mật",
     "reason": {
       "base_unavailable": "Không xác định được commit base. Kiểm tra branch base của project, kết nối tới remote, hoặc chọn branch local.",
       "namespace_missing": "Không xác định được tên người dùng cho branch aidev/<user>/. Đăng nhập gh, đặt git config user.email hoặc namespace của project.",
+      "namespace_taken": "Repo có sẵn branch tên “{{branch}}” nên git không tạo được branch cho session. Đổi tên branch đó rồi thử lại.",
+      "namespace_taken_remote": "Remote có sẵn branch tên “{{branch}}” nên không đẩy được branch của session. Nhờ người quản lý repo đổi tên branch đó rồi thử lại.",
       "worktree_broken": "Git không dùng được repo này vì thư mục “{{dir}}” do một lần tạo worktree bị ngắt để lại. Tắt các chương trình git đang chạy, xoá đúng thư mục đó rồi thử lại.",
-      "worktree_recent": "Có lần tạo worktree chưa xong trong repo này. Chờ một phút rồi thử lại.",
+      "worktree_recent": "Có lần tạo worktree chưa xong trong repo này, ở thư mục “{{dir}}”. Chờ một phút rồi thử lại.",
       "lfs_missing": "Repo dùng Git LFS nhưng máy chưa cài git lfs.",
       "constraints_invalid": "File ràng buộc nhóm trong .aidev/ không hợp lệ. Sửa file, commit rồi thử lại."
     },

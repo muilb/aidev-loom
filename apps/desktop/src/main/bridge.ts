@@ -239,6 +239,7 @@ export function installBridge(opts: BridgeOptions): SubscriptionHub {
   handleTrusted(opts, IPC.auditResetKey, (reason) => opts.audit.resetKey(reason));
   handleTrusted(opts, IPC.openExternal, (url) => opts.shell.openExternal(url));
   handleTrusted(opts, IPC.openSessionFolder, (sessionId) => opts.shell.openSessionFolder(sessionId));
+  handleTrusted(opts, IPC.openLicenses, () => opts.shell.openLicenses());
   handleTrusted(opts, IPC.engineStateGet, () => opts.connection.connection());
   handleTrusted(opts, IPC.engineRestart, () => opts.connection.restart());
   opts.connection.onConnection((c) => opts.broadcast(IPC.engineState, c));

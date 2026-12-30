@@ -72,6 +72,13 @@ function isOurs(common: string, link: string): boolean {
 
 /** Bản ghi mới hơn chừng này có thể là của một git ở tiến trình khác đang ghi. */
 const RECENT_MS = 60_000;
+/** Giờ ghi ở tương lai (đồng hồ máy vừa bị lùi) thì không biết ghi lúc nào, coi là cũ; chừa sai số làm tròn của hệ thống file. */
+const CLOCK_SLACK_MS = 1_000;
+
+function isRecent(file: string): boolean {
+  const age = Date.now() - fs.statSync(file).mtimeMs;
+  return age > -CLOCK_SLACK_MS && age < RECENT_MS;
+}
 
 /** Bản ghi `commondir` rỗng còn lại trong repo. */
 export interface HalfRecord {
@@ -87,8 +94,8 @@ const lockedByUser = (record: string): boolean => ![null, 'initializing'].includ
 /**
  * Git bị ngắt lúc đang ghi `commondir` thì từ đó `fetch`, `worktree list/add/remove` lỗi với cả repo, và `worktree prune` không gỡ giúp.
  * Gỡ các bản ghi đó trong `<common>/worktrees`, không đụng thư mục làm việc. Chỉ gọi khi đang giữ khoá của repo, nên không có lần tạo
- * nào của app đang chạy. `own` = worktree mà bên gọi biết chắc không còn ai tạo: gỡ ngay, không chờ hết {@link RECENT_MS}. Trả các bản
- * ghi hỏng còn lại.
+ * nào của app đang chạy. `own` = worktree mà bên gọi biết chắc không còn ai tạo: gỡ ngay, không chờ hết {@link RECENT_MS}.
+ * Người dùng đã khoá worktree thì không gỡ, kể cả `own`. Trả các bản ghi hỏng còn lại.
  */
 export function dropHalfRecords(common: string, own?: string): HalfRecord[] {
   let names: string[];
@@ -106,8 +113,8 @@ export function dropHalfRecords(common: string, own?: string): HalfRecord[] {
     if (!link) return [];
     try {
       const isOwn = own !== undefined && samePath(path.dirname(link), own);
-      const recent = !isOwn && Date.now() - fs.statSync(file).mtimeMs < RECENT_MS;
-      if (recent || (!isOwn && lockedByUser(dir)) || !isOurs(common, link)) return [{ dir, recent }];
+      const recent = !isOwn && isRecent(file);
+      if (recent || lockedByUser(dir) || !isOurs(common, link)) return [{ dir, recent }];
       fs.rmSync(dir, { recursive: true, force: true, maxRetries: 3, retryDelay: 100 });
       return [];
     } catch {

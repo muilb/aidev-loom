@@ -23,6 +23,19 @@ export interface BaseUnavailable {
   message: string;
 }
 
+/** Branch tên `aidev` hoặc `aidev/<user>`, làm git không có được branch nào bên dưới. */
+export interface NamespaceTaken {
+  branch: string;
+  /** Chỉ có trên `origin`: tạo branch được nhưng không đẩy được. */
+  remote: boolean;
+}
+
+/** Namespace của project và branch đang chiếm chỗ của nó. */
+export interface NamespaceCheck {
+  user: string | null;
+  taken: NamespaceTaken | null;
+}
+
 /**
  * Cổng git cho tiền kiểm; `engine-host` nối bằng `adapters/git` (`resolveNamespace`, `createBaseResolver`, đọc
  * `.gitattributes` / `.gitmodules` ở commit base). Lỗi của adapter đổi thành {@link BaseUnavailable} ở chỗ nối.
@@ -30,6 +43,8 @@ export interface BaseUnavailable {
 export interface WorkspacePrecheckPort {
   /** Namespace `<user>` (R1): `configured` (F12 R3c) → login `gh` → phần trước `@` của `user.email`; null = không xác định. */
   namespace(req: { repo: string; configured: string | null }): Promise<string | null>;
+  /** Branch chiếm chỗ của `aidev/<user>/…` (R1); null = không có, hoặc không đọc kịp `origin`. */
+  namespaceTaken(req: { repo: string; user: string }): Promise<NamespaceTaken | null>;
   /** Fetch (gộp 60 s) rồi chốt base; `local` hoặc repo không có `origin` → HEAD của branch local (R1); fork → commit nguồn (R8). */
   resolveBase(req: { repo: string; baseBranch: string; mode: BaseMode }): Promise<PinnedBase | BaseUnavailable>;
   /** Bản ghi worktree bị ghi dở mà app không tự gỡ được; còn nó thì git lỗi với cả repo (R1b). `recent`: có thể git khác đang tạo. null = không có. */
@@ -41,7 +56,7 @@ export interface WorkspacePrecheckPort {
 }
 
 /** Lý do chặn của tiền kiểm (`SESSION_CREATE_BLOCK_REASONS`, #275): đứng trước `trust_required`. */
-type WorkspaceBlockReason = Extract<SessionCreateBlockReason, 'namespace_missing' | 'lfs_missing' | 'base_unavailable'>;
+type WorkspaceBlockReason = Extract<SessionCreateBlockReason, 'namespace_missing' | 'namespace_taken' | 'lfs_missing' | 'base_unavailable'>;
 
 const block = (reason: WorkspaceBlockReason, message: string, details: Record<string, string | boolean | null> = {}) =>
   new ApiFailure(apiError('validation_failed', message, { reason, details }));
@@ -81,12 +96,24 @@ export async function pinBase(
   return { blocked: null, pin: { baseSha, baseBranch, baseRef, ...(fetchedAt !== undefined ? { fetchedAt } : {}), ...(stale ? { fetchStale: true as const } : {}), projectBase } };
 }
 
+/** Đọc namespace; không phụ thuộc commit base nên bên gọi chạy cùng lúc với {@link pinBase}, để hỏi `origin` không cộng thêm thời gian chờ. */
+export async function readNamespace(port: WorkspacePrecheckPort, row: ProjectRow): Promise<NamespaceCheck> {
+  const user = await port.namespace({ repo: row.path, configured: row.meta.settings.namespace });
+  return { user, taken: user === null ? null : await port.namespaceTaken({ repo: row.path, user }) };
+}
+
 /** Phần chỉ session có worktree cần, ở base đã chốt: namespace rồi `git lfs`. Không tạo gì trên đĩa. */
-export async function checkWorkspace(port: WorkspacePrecheckPort, row: ProjectRow, pin: SessionBasePin): Promise<ProjectGatePinned<WorkspacePin>> {
-  const { namespace, sparse } = row.meta.settings;
-  const user = await port.namespace({ repo: row.path, configured: namespace });
+export async function checkWorkspace(
+  port: WorkspacePrecheckPort, row: ProjectRow, pin: SessionBasePin, namespace: Promise<NamespaceCheck> = readNamespace(port, row),
+): Promise<ProjectGatePinned<WorkspacePin>> {
+  const { sparse } = row.meta.settings;
+  const { user, taken } = await namespace;
   if (user === null) {
     return { blocked: block('namespace_missing', 'Không xác định được namespace cho tên branch (đặt ở Projects › Tổng quan)') };
+  }
+  if (taken !== null) {
+    const what = taken.remote ? `Remote có branch tên "${taken.branch}" nên không đẩy được` : `Repo có branch tên "${taken.branch}" nên git không tạo được`;
+    return { blocked: block('namespace_taken', `${what} branch aidev/${user}/… Đổi tên branch đó rồi thử lại.`, { ...taken }) };
   }
   const broken = await port.brokenRecord(row.path);
   if (broken !== null) {

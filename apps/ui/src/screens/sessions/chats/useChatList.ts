@@ -2,7 +2,8 @@
 // Realtime: chat là session → `session_upsert` của workflow `chat` trên topic `sessions` làm mới danh sách (gộp 200 ms).
 import { CHAT_LIST_MAX, CHAT_WORKFLOW_ID, type ChatListItem, type Id } from '@aidev/contracts';
 import { useInfiniteQuery, useQueryClient } from '@tanstack/react-query';
-import { useEffect, useState } from 'react';
+import { useEffect } from 'react';
+import { useDebounced } from '../../../components/useDebounced.ts';
 import { useEngine } from '../../../engine/EngineProvider.tsx';
 import { reread } from '../../../engine/reread.ts';
 import type { EngineTransport } from '../../../engine/transport.ts';
@@ -12,15 +13,6 @@ export const CHAT_SEARCH_DEBOUNCE_MS = 150;
 export const CHAT_PAGE_SIZE = 50;
 export const CHAT_REFETCH_DEBOUNCE_MS = 200;
 export const CHAT_LIST_KEY = ['chat.list'] as const;
-
-function useDebounced<T>(value: T, ms: number): T {
-  const [v, setV] = useState(value);
-  useEffect(() => {
-    const id = setTimeout(() => setV(value), ms);
-    return () => clearTimeout(id);
-  }, [value, ms]);
-  return v;
-}
 
 interface ChatPage {
   items: ChatListItem[];

@@ -42,6 +42,8 @@ function gitPort(pushed: string[]): SessionGitPort {
     baseStatus: () => Promise.resolve(null),
     push: (r) => (pushed.push(r.checkedSha), Promise.resolve(false)),
     pushContinued: () => Promise.resolve(),
+    readPrBody: () => Promise.resolve(''),
+    writePrBody: () => Promise.resolve(),
     createPr: () => Promise.resolve({ kind: 'local' }),
   };
 }
@@ -80,7 +82,7 @@ function findingsPort(seen: { stepId: string; reported: readonly Finding[]; scop
   return {
     applyFindings: (sr, reported, scope) => (seen.push({ stepId: sr.stepId, reported, scope }), () => 'ok'),
     selectFeedback: () => () => 'ok',
-    feedback: () => [],
+    stuck: () => false, feedback: () => [],
   };
 }
 
