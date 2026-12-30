@@ -6,7 +6,8 @@ import { z } from 'zod';
 import { CommitShaSchema, UntrustedCommandDiffSchema } from './api/trust.ts';
 import { type AbortSignalLike, IdSchema } from './common.ts';
 import { utf8Bytes } from './memory.ts';
-import { FindingSeveritySchema, type CheckRunner } from './step.ts';
+import { FindingSeveritySchema } from './finding.ts';
+import type { CheckRunner } from './step.ts';
 import { StepIdSchema } from './workflow.ts';
 
 // ───────────────────────── `.aidev/checks.yaml` (02 §6.1) ─────────────────────────
