@@ -13,10 +13,10 @@ const ok = (name: CommandName, input: unknown): boolean => ENGINE_COMMANDS[name]
 const names = (o: object): string[] => Object.keys(o).filter((k) => k.startsWith('board.')).sort();
 
 it('đủ lệnh và query của plan F17 §5.3', () => {
-  expect(names(ENGINE_QUERIES)).toEqual(['board.acceptPreview', 'board.card', 'board.get', 'board.plan.get', 'board.projects', 'board.status']);
+  expect(names(ENGINE_QUERIES)).toEqual(['board.acceptPreview', 'board.card', 'board.drafts.get', 'board.get', 'board.plan.get', 'board.projects', 'board.status']);
   expect(names(ENGINE_COMMANDS)).toEqual([
     'board.card.accept', 'board.card.comment', 'board.card.move', 'board.card.release', 'board.card.review', 'board.card.save',
-    'board.card.setPrLink', 'board.card.start', 'board.confirmCert', 'board.join', 'board.leave', 'board.linkProject', 'board.pause',
+    'board.card.setPrLink', 'board.card.start', 'board.confirmCert', 'board.drafts.create', 'board.join', 'board.leave', 'board.linkProject', 'board.pause',
     'board.plan.discard', 'board.plan.resume', 'board.plan.save', 'board.plan.send', 'board.probe', 'board.resume', 'board.sprint.close', 'board.sprint.open', 'board.stopAll',
   ]);
 });
@@ -123,12 +123,14 @@ it('topic board dùng schema riêng', () => {
   expect(topicEventSchema(`session:${id(1)}`).safeParse({ type: 'changed', projectId: id(11), cardId: null }).success).toBe(false);
 });
 
-it('F13 R1: bốn event audit có trong danh sách đóng và không nhận nội dung thẻ, lý do tự gõ hay mã giữ', () => {
+it('F13 R1: các event audit có trong danh sách đóng và không nhận nội dung thẻ, lý do tự gõ hay mã giữ', () => {
   const valid = {
     board_card_accepted: { ...c, contentHash: HASH, workflowHash: HASH },
     board_card_claimed: { ...c, sessionId: null },
     board_card_released: { ...c, sessionId: id(20), cause: 'session_not_created' },
     board_station_changed: { change: 'cert_confirmed', fingerprint: HASH },
+    board_drafts_sent: { projectId: c.projectId, source: { kind: 'file', hash: HASH }, items: [[0, id(30)]] },
+    board_draft_created: { ...c, source: { kind: 'chat', sessionId: id(20), turn: 2 }, index: 0, commandId: id(30), number: 21 },
   };
   expect(Object.keys(BOARD_EVENT_PAYLOAD_SCHEMAS).sort()).toEqual(Object.keys(valid).sort());
   expect(domainEventPayloadSchema('board_card_released')?.safeParse({ ...valid.board_card_released, cause: 'lý do tự gõ' }).success).toBe(false);

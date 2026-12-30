@@ -202,14 +202,17 @@ export type ProjectHealth = z.infer<typeof ProjectHealthSchema>;
 export const ProjectBriefSchema = z.strictObject({ id: IdSchema, name: z.string().min(1).max(200), path: z.string().min(1).max(4096) });
 export type ProjectBrief = z.infer<typeof ProjectBriefSchema>;
 
+export const TURN_NOTES = { count: 20, chars: 1200 } as const;
 /**
  * Một mục transcript (F03 R4). `agent` = event provider đã che secret (INV-12); `user` = tin nhắn người dùng; `turn` = mở lượt
  * (thẻ lượt, F06 §5). `turn.unscoped`: lượt này chạy không bị giới hạn đọc nhờ `allowUnscopedProviders` (cùng nghĩa
  * `AgentResolution.unscoped`, AC-06-18), tính lúc mở lượt; vắng = không cần nhãn (transcript cũ không có trường này).
+ * `turn.notes`: điều app cần báo cho người xem về đầu vào của lượt, như file nhạy cảm bị bỏ khỏi `context` của bước `review` (F07 R1b);
+ * không phải lời của agent. Vắng = không có gì.
  */
 export const TranscriptItemSchema = z.union([
   z.strictObject({ type: z.literal('user'), text: z.string() }),
-  z.strictObject({ type: z.literal('turn'), agent: AgentChoiceSchema, unscoped: z.literal(true).optional() }),
+  z.strictObject({ type: z.literal('turn'), agent: AgentChoiceSchema, unscoped: z.literal(true).optional(), notes: z.array(z.string().min(1).max(TURN_NOTES.chars)).min(1).max(TURN_NOTES.count).optional() }),
   AgentEventSchema,
 ]);
 export const TranscriptEntrySchema = z.strictObject({
@@ -232,7 +235,7 @@ export const DOMAIN_EVENT_TYPES = [
   'trust_required', 'trust_granted', 'chat_context_reset', 'chat_agent_changed', 'agent_compacted', 'agent_handoff', 'data_cleanup', 'key_rotated',
   'key_reset', 'budget_changed', 'project_updated', 'project_removed', 'workflow_deleted', 'audit_exported',
   'checks_draft_tested',
-  'board_card_accepted', 'board_card_claimed', 'board_card_released', 'board_station_changed', 'pr_updated', 'pr_feedback_given',
+  'board_card_accepted', 'board_card_claimed', 'board_card_released', 'board_station_changed', 'board_drafts_sent', 'board_draft_created', 'pr_updated', 'pr_feedback_given',
 ] as const;
 export type DomainEventType = (typeof DOMAIN_EVENT_TYPES)[number];
 
