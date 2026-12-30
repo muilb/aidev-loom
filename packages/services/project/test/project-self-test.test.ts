@@ -158,7 +158,7 @@ describe('service-project — project.selfTestChecks (F08 R7; T-08-09)', () => {
   it('project.checks nối cùng cổng cấu hình với Self-test (ADR-029); project không có → not_found', async () => {
     const { projectId } = await setup();
     expect(await env.call('project.checks', { projectId })).toMatchObject({ problem: 'missing', checks: [] });
-    await expect(env.call('project.checks', { projectId: 'x'.repeat(26) })).rejects.toMatchObject({ error: { code: 'not_found', reason: 'project_not_found' } });
+    await expect(env.call('project.checks', { projectId: '01JF0000000000000000000000' })).rejects.toMatchObject({ error: { code: 'not_found', reason: 'project_not_found' } });
   });
 
   it('runner lỗi giữa chừng → lỗi ra ngoài, worktree tạm vẫn được gỡ', async () => {
