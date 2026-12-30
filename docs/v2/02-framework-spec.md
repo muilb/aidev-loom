@@ -255,6 +255,7 @@ interface StepContext<C> {
   decide: DecisionGateway;                  // hỏi decision provider qua Decider (§5b): ngưỡng, dự phòng, memo, audit
   sessions: SessionGateway;                 // chỉ fanout dùng
   memory: MemoryGateway;                    // select(step) → khối memory + unit đã chọn + lý do; consolidate(session) → đề xuất (F15). Step type không tự đọc kho memory
+  review: ReviewGateway;                    // chỉ bước review dùng: diff và file ở đúng commit được review, gộp finding (F07)
   artifacts: ArtifactStore;
   emit(e: StepEvent): void;                 // tiến độ cho UI (không phải event miền)
   signal: AbortSignalLike;
@@ -590,7 +591,7 @@ loop_counters(session_id FK, from_step_id, to_step_id, count, PRIMARY KEY(sessio
 findings(id PK, session_id FK, fingerprint, file, line, severity, message, source,
          state, first_seen_run FK, last_seen_run FK, resolved_in_run FK?, resolved_by, resolution_note,
          merged_into FK?, created_at, updated_at)
-finding_occurrences(finding_id FK, step_run_id FK, severity, raw_json, PRIMARY KEY(finding_id, step_run_id))
+finding_occurrences(finding_id FK, step_run_id FK, reporter, severity, raw_json, PRIMARY KEY(finding_id, step_run_id, reporter))   -- reporter: reviewer nào báo (`<id bước>#<thứ tự>`, F07 R5), rỗng = check, policy; thêm ở migration của T-07-04 (Phase 3)
 step_run_feedback(step_run_id FK, finding_id FK, PRIMARY KEY(step_run_id, finding_id))
 agent_turns(id PK, step_run_id FK, provider, model, sdk_session_id, input_tokens, output_tokens,
             cache_read, cache_write, cost_usd_estimate?, compactions, transcript_path, started_at, ended_at, error_code)
@@ -664,7 +665,8 @@ Finding có **định danh ổn định qua các vòng**: `fingerprint = sha256(
 Quy tắc chuyển (`service-review` tính sau mỗi step run `check` / `review` / `policy`, lõi ghi cùng transaction với kết quả bước, ADR-014 §2):
 - Finding báo trong lần chạy này:
   - chưa có fingerprint → tạo mới `open`;
-  - đã có → thêm `finding_occurrences`, cập nhật `last_seen_run`;
+  - đã có → thêm `finding_occurrences` (mỗi reviewer một dòng), cập nhật `last_seen_run`; nhiều reviewer cùng báo trong một lần chạy thì giữ mức nặng nhất;
+  - đang `merged_into` → tính cho finding được giữ;
   - nếu đang `resolved` hoặc `marked_resolved` → `reopened`.
 - Finding `open`/`reopened`/`marked_resolved` **cùng nguồn** mà lần chạy này **không** báo lại → `resolved`, ghi `resolved_in_run` và `resolved_by` = `check` | `reviewer`.
   - Chỉ xét khi bước chạy đủ phạm vi: check đã chạy hết, review không lỗi. Bước bị huỷ hoặc lỗi môi trường → không đổi gì.
