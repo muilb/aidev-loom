@@ -34,8 +34,9 @@ function common(v: Variant): BuildOptions {
     target: 'node22',
     external: ['electron'],
     define: { __AIDEV_E2E__: v.e2e ? 'true' : 'false' },
-    // Gấp hằng số + bỏ nhánh chết (`if (false) …`) mà vẫn giữ tên dễ đọc cho stack trace.
-    minifySyntax: true,
+    // Rút gọn đủ (tên, khoảng trắng, cú pháp): bản cài khó đọc ngược hơn, nhánh chết (`if (false) …`) bị bỏ. Không chặn hẳn
+    // được việc đọc ngược. Tra stack trace của bản cài: build lại đúng commit đó với `--maps` (build.ts).
+    minify: true,
     treeShaking: true,
     sourcemap: false,
     legalComments: 'none',

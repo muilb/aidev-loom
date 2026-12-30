@@ -35,7 +35,7 @@ async function main(): Promise<void> {
   fs.rmSync(DIST, { recursive: true, force: true });
   const { metafile } = await build({
     entryPoints: [path.join(ROOT, 'src', 'cli', 'main.ts')], outfile: path.join(app, 'station.mjs'), absWorkingDir: REPO,
-    bundle: true, platform: 'node', format: 'esm', target: 'node22', external: ['better-sqlite3'], metafile: true, logLevel: 'warning',
+    bundle: true, minify: true, legalComments: 'none', platform: 'node', format: 'esm', target: 'node22', external: ['better-sqlite3'], metafile: true, logLevel: 'warning',
   });
   copyLicenses(Object.keys(metafile.inputs));
 
