@@ -72,6 +72,13 @@ nào đang chạy mà không phải canh giờ: ba thẻ chạy lần lượt t�
 
 Ảnh chuẩn của màn Bảng việc và Settings › Trạm ở `team-board-shots.e2e.ts`: VI và JA, cửa sổ 1280×800 và 1920×1080.
 
+## Soạn workflow của tôi — T-05-33 (`workflows-edit.e2e.ts`)
+
+Nhân bản `implement`, thêm bước `lint`, lưu rồi chạy tới bước duyệt bằng agent giả (AC-05-01); xuất YAML, không ghi vào repo và không đè file đã
+có (AC-05-07); sửa file bằng chương trình khác khi chưa sửa và khi đang sửa dở, thời hạn 2 giây (AC-05-13). Hộp chọn thư mục của hệ điều hành được
+thay bằng câu trả lời có sẵn. Mở file prompt đang có trên đĩa: chỉ ghi đè đúng bản đã mở, workflow khác đang dùng thì mang chữ sang tên khác
+(T-05-38). Ảnh chuẩn VI / JA: màn soạn có lỗi, chạy thử, hỏi khi file đổi.
+
 ## Ảnh chụp 6 màn VI/JA — AC-16-10 (`phase1-exit.e2e.ts`, T-16-14)
 
 6 màn Phase 1 (F16 §3, R2): Sessions · Workflows · Projects · Memory · Audit · Settings, mỗi màn ở VI và JA,
