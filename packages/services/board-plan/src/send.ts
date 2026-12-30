@@ -1,5 +1,5 @@
 // Đưa cả nhóm thẻ sang "Sẵn sàng" và đưa tiếp sau khi dừng (F17 R40, R41). Mọi mã lệnh nằm trong `board_plan` trước khi gửi lệnh đầu.
-import { ApiFailure, apiError, BOARD_ERROR_REASONS, type BoardPlan, type PlanItem, type PlanSend, type StationCommandInput, type StationCommandName, type StationReply } from '@aidev/contracts';
+import { ApiFailure, apiError, BOARD_ERROR_REASONS, type BoardPlan, type PlanSend, type StationCommandInput, type StationCommandName, type StationReply } from '@aidev/contracts';
 import type { KernelRouter } from '@aidev/kernel';
 import { boardFail } from '@aidev/service-station-link';
 import { type BatchResult, runBatch } from './batch.ts';
@@ -21,29 +21,46 @@ type Reason = NonNullable<PlanSend['reason']>;
 
 const reasonOf = (err: unknown): Reason => BOARD_ERROR_REASONS.find((r) => err instanceof ApiFailure && err.error.reason === r) ?? 'other';
 
-/** Kế hoạch và lần đưa đi sau khi trạm trả lời một lệnh. */
-function answered({ rev, plan, sent }: PlanFull & { sent: StoredSend }, { item, command }: PlanStep, result: BatchResult<Accepted>, left: PlanStep[]): PlanFull & { sent: StoredSend } {
-  const steps = [...left];
-  const view: PlanSend = { ...sent.view, state: left.length > 0 ? 'sending' : 'finished' };
-  if (item === SPRINT) {
-    // Không có sprint thì chưa thẻ nào đi được.
-    if ('error' in result) return { rev, plan, sent: { ...sent, steps, view: { ...sent.view, state: 'stopped', reason: reasonOf(result.error) } } };
-    const sprintId = result.reply.createdId ?? '';
-    return { rev, plan, sent: { ...sent, steps, view: { ...view, sprintId }, into: { sprint: 'open', sprintId } } };
-  }
-  const show = (patch: Partial<PlanSend['items'][number]>): PlanSend => ({ ...view, items: view.items.map((i) => (i.cardId === item ? { ...i, ...patch } : i)) });
-  if ('error' in result) return { rev, plan, sent: { ...sent, steps, view: show({ step: 'refused', reason: reasonOf(result.error) }) } };
-  if (command.name === 'card.move') return { rev: rev + 1, plan: { ...plan, items: plan.items.filter((i) => i.cardId !== item) }, sent: { ...sent, steps, view: show({ step: 'ready' }) } };
-  // Số bản do chính mình tạo ra: ghi ngay, để "Đưa tiếp" không coi thẻ là "vừa đổi".
-  const expectedRev = result.reply.card?.rev ?? 0;
-  const renew = <T extends PlanItem>(items: T[], patch: Partial<T>): T[] => items.map((i) => (i.cardId === item ? { ...i, ...patch, rev: expectedRev } : i));
-  return {
-    rev: rev + 1, plan: { ...plan, items: renew(plan.items, {}) },
-    sent: {
-      ...sent, planned: renew(sent.planned, { written: true }), view: show({ step: 'assigned' }),
-      steps: steps.map((s) => (s.item === item && s.command.name === 'card.move' ? { ...s, command: { ...s.command, input: { ...s.command.input, expectedRev } } } : s)),
-    },
-  };
+type Sending = PlanFull & { sent: StoredSend };
+
+/** Trạm trả lời lệnh mở sprint. Không có sprint thì chưa thẻ nào đi được. */
+function sprintAnswered(now: Sending, result: BatchResult<Accepted>): Sending {
+  const { sent } = now;
+  if ('error' in result) return { ...now, sent: { ...sent, view: { ...sent.view, state: 'stopped', reason: reasonOf(result.error) } } };
+  const sprintId = result.reply.createdId ?? '';
+  return { ...now, sent: { ...sent, view: { ...sent.view, sprintId }, into: { sprint: 'open', sprintId } } };
+}
+
+function showCard(now: Sending, cardId: string, patch: Partial<PlanSend['items'][number]>): Sending {
+  const { view } = now.sent;
+  return { ...now, sent: { ...now.sent, view: { ...view, items: view.items.map((i) => (i.cardId === cardId ? { ...i, ...patch } : i)) } } };
+}
+
+/** Thẻ đã "Sẵn sàng": ra khỏi kế hoạch, vẫn còn trong lần đưa đi để đếm. */
+function cardMoved(now: Sending, cardId: string): Sending {
+  const items = now.plan.items.filter((i) => i.cardId !== cardId);
+  return showCard({ ...now, rev: now.rev + 1, plan: { ...now.plan, items } }, cardId, { step: 'ready' });
+}
+
+/** Thẻ đã có người và cỡ. Ghi ngay số bản do chính mình tạo ra, để "Đưa tiếp" không coi thẻ là "vừa đổi". */
+function cardUpdated(now: Sending, cardId: string, rev: number): Sending {
+  const { plan, sent } = now;
+  const items = plan.items.map((i) => (i.cardId === cardId ? { ...i, rev } : i));
+  const planned = sent.planned.map((i) => (i.cardId === cardId ? { ...i, rev, written: true } : i));
+  const steps = sent.steps.map((s): PlanStep => {
+    if (s.item !== cardId || s.command.name !== 'card.move') return s;
+    return { ...s, command: { name: 'card.move', input: { ...s.command.input, expectedRev: rev } } };
+  });
+  return showCard({ rev: now.rev + 1, plan: { ...plan, items }, sent: { ...sent, planned, steps } }, cardId, { step: 'assigned' });
+}
+
+/** Kế hoạch và lần đưa đi sau khi trạm trả lời một lệnh; `left` là các lệnh còn lại. */
+function answered(before: Sending, { item, command }: PlanStep, result: BatchResult<Accepted>, left: PlanStep[]): Sending {
+  const view: PlanSend = { ...before.sent.view, state: left.length > 0 ? 'sending' : 'finished' };
+  const now: Sending = { ...before, sent: { ...before.sent, steps: [...left], view } };
+  if (item === SPRINT) return sprintAnswered(now, result);
+  if ('error' in result) return showCard(now, item, { step: 'refused', reason: reasonOf(result.error) });
+  return command.name === 'card.move' ? cardMoved(now, item) : cardUpdated(now, item, result.reply.card?.rev ?? 0);
 }
 
 /** Trả lời thiếu phần cần dùng: như chưa có trả lời, gửi lại được bằng mã cũ. */
@@ -58,7 +75,7 @@ export function createPlanSender({ db }: Pick<KernelRouter['services'], 'db'>, s
   let closed = false;
   store.haltAll();
 
-  const full = (projectId: string): (PlanFull & { sent: StoredSend }) | null => {
+  const full = (projectId: string): Sending | null => {
     const now = store.full(projectId);
     return now?.sent ? { ...now, sent: now.sent } : null;
   };

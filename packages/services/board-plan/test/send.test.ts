@@ -25,6 +25,8 @@ function fakeStation(count: number) {
     cards, sprints: [] as BoardSnapshot['sprints'], history: [] as string[], ready: [] as string[], asked: [] as string[],
     fail: (_nth: number): 'cut' | 'lost' | undefined => undefined,
     during: (_nth: number): unknown => undefined,
+    /** Lệnh thứ n: trạm đã làm, nhưng trả lời thiếu thẻ hoặc mã sprint. */
+    bare: (_nth: number): boolean => false,
     edit: (n: number, over: Partial<Card> = {}) => cards.set(cid(n), { ...(cards.get(cid(n)) as Card), ...over, rev: (cards.get(cid(n))?.rev ?? 0) + 1 }),
     open: () => (s.sprints.push({ ...sprint, id: sid(s.sprints.length + 1), projectId: P, state: 'open' }), sid(s.sprints.length)),
     apply(name: string, input: never): Extract<StationReply, { ok: true }> {
@@ -57,7 +59,7 @@ function fakeStation(count: number) {
       if (s.fail(nth) === 'lost') throw boardFail('conflict', 'station_offline');
       const out = done.get(id) as Extract<StationReply, { ok: true }> | Error;
       if (out instanceof Error) throw out;
-      return out;
+      return s.bare(nth) ? { ok: true as const, seq: 1 } : out;
     },
   };
   return s;
@@ -284,4 +286,26 @@ it('lỗi lạ của trạm → dừng với lý do "other"', async () => {
   t.s.during = () => Promise.reject(new Failure(apiError('internal', 'x', { reason: 'station_reply' })));
   await t.send();
   expect(t.view()).toMatchObject({ state: 'stopped', reason: 'other' });
+});
+
+it.each([[1, 'sprint.open', null, 'waiting'], [2, 'card.update', sid(1), 'waiting']] as const)('R41: trạm trả lời thiếu ở lệnh %i (%s) → coi như chưa biết kết quả: dừng, gửi lại đúng mã cũ, không thẻ nào vào sprint không có mã', async (at, _name, sprintId, step) => {
+  const t = setup(1);
+  t.s.bare = (nth) => nth === at;
+  await t.send();
+  expect(t.view()).toMatchObject({ state: 'stopped', reason: 'other', sprintId, items: [{ step }] });
+  await t.resume();
+  expect(t.s.asked[at]).toBe(t.s.asked[at - 1]);
+  expect(t.view()).toMatchObject({ state: 'finished', sprintId: sid(1), items: [{ step: 'ready' }] });
+  once(t.s);
+});
+
+it('R41: thẻ đã bị từ chối từ lần trước, không còn lệnh chờ → "Đưa tiếp" vẫn đưa các thẻ khác, thẻ đó ở lại kèm lý do', async () => {
+  const t = setup(3);
+  t.s.during = (nth) => nth === 2 && t.s.edit(3);
+  t.s.fail = (nth) => (nth === 3 ? 'cut' : undefined);
+  await t.send();
+  expect([t.view()?.state, t.steps()]).toEqual(['stopped', ['refused', 'waiting', 'waiting']]);
+  await t.resume();
+  expect([t.s.ready, t.store.get(P)?.plan.items.map((i) => i.cardId)]).toEqual([[cid(2), cid(1)], [cid(3)]]);
+  expect(t.view()?.items.find((i) => i.cardId === cid(3))).toMatchObject({ step: 'refused', reason: 'card_changed' });
 });
