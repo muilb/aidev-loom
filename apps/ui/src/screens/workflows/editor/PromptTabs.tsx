@@ -36,6 +36,7 @@ function TabLabel({ file, short }: { file: PromptFile; short: boolean }) {
       <bdi>{visibleName(short ? (file.path.split('/').at(-1) ?? file.path) : file.path)}</bdi>
       {file.text === null && <span className="sh-nav-note"> {t('prompts.markAbsent')}</span>}
       {!file.used && <span className="sh-nav-note"> {t('prompts.markUnused')}</span>}
+      {file.unread && <span className="sh-nav-note"> {t('prompts.markUnread')}</span>}
       {file.changed && (
         <span className="sh-nav-note" title={t('prompts.markChanged')}>
           {' '}

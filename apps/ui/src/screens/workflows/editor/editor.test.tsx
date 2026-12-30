@@ -168,13 +168,17 @@ describe('Nhân bản (F05 R2)', () => {
     expect(t.calls('workflow.source')).toContainEqual({ id: 'implement', source: 'project', projectId: WEB });
     expect(await text()).toContain('id: implement-3');
     // Chép từ project: nhắc mở xem, không chặn Lưu; mở file nào thì bớt file đó.
-    expect(screen.getByText(/Có 2 file prompt chép từ project, bạn chưa mở xem/)).toBeTruthy();
+    const list = screen.getByText('Bản sao có 1 file prompt chép từ project:').parentElement;
+    expect([...(list?.querySelectorAll('li') ?? [])].map((li) => li.textContent)).toEqual(['prompts/implement-3/code.md']);
+    expect(screen.getAllByRole('tab', { name: /chưa xem/ })).toHaveLength(1);
+    expect(screen.getByText(/Có 1 file prompt chép từ project, bạn chưa mở xem/)).toBeTruthy();
     expect(button('Lưu').disabled).toBe(false);
     await t.user.click(button(/^Mở prompts\/implement-3\//));
     expect(document.activeElement?.getAttribute('role')).toBe('tabpanel');
-    expect(await screen.findByText(/Có 1 file prompt chép từ project/)).toBeTruthy();
-    await t.user.click(button(/^Mở prompts\/implement-3\//));
-    await waitFor(() => expect(screen.queryByText(/file prompt chép từ project/)).toBeNull());
+    await waitFor(() => expect(screen.queryByText(/bạn chưa mở xem/)).toBeNull());
+    expect(screen.queryByRole('tab', { name: /chưa xem/ })).toBeNull();
+    // Danh sách còn tới khi bản sao được lưu.
+    expect(screen.getByText('Bản sao có 1 file prompt chép từ project:')).toBeTruthy();
     await t.user.click(within(await group()).getByRole('button', { name: /Bản cua-toi/ }));
     await article('Bản cua-toi');
     await t.user.click(button('Nhân bản'));

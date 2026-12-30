@@ -16,7 +16,9 @@ export interface MyDraft extends WorkflowText {
   /** `fileKey` của các prompt người dùng đã gõ vào ở bản nháp này (T-05-30): bỏ chữ của chúng thì phải hỏi. */
   touched?: readonly string[] | undefined;
   opened?: readonly OpenedPrompt[] | undefined;
-  /** `fileKey` của các prompt chép từ project mà người dùng chưa mở xem. */
+  /** `fileKey` của các prompt chép từ project khi nhân bản. */
+  copied?: readonly string[] | undefined;
+  /** Phần của `copied` mà người dùng chưa mở xem. */
   unread?: readonly string[] | undefined;
 }
 

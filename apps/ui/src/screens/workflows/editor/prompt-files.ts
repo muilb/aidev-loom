@@ -21,6 +21,8 @@ export interface PromptFile {
   changed: boolean;
   /** Đang có trên đĩa mà bản đã lưu chưa dùng: đã mở vào đây (T-05-38). */
   opened: OpenedPrompt | null;
+  /** Chép từ project khi nhân bản mà người dùng chưa mở xem. */
+  unread: boolean;
   problem: PromptProblem | null;
 }
 
@@ -48,7 +50,7 @@ export function promptFiles(draft: MyDraft, disk: MyDraft | null): PromptFile[] 
     const typed = differs && (draft.touched?.includes(key) ?? false);
     if (used || typed) total += utf8Bytes(text ?? '');
     const problem = problemOf(path, text) ?? (text !== null && total > WORKFLOW_TRUST_LIMITS.promptTotalBytes ? 'total' : null);
-    return { key, path, text, used, typed, changed: disk !== null && differs, opened: from, problem };
+    return { key, path, text, used, typed, changed: disk !== null && differs, opened: from, unread: used && text !== null && (draft.unread?.includes(key) ?? false), problem };
   });
 }
 

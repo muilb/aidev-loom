@@ -3,7 +3,7 @@ import { useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { LazyCodeEditor, type Completions, type EditorIssue } from '../../../components/editor/index.tsx';
 import { SaveBar } from '../../../components/SaveBar.tsx';
-import { CopiedPrompts } from './CopiedPrompts.tsx';
+import { CopiedList, CopiedPrompts } from './CopiedPrompts.tsx';
 import { DiscardDialog } from './DiscardDialog.tsx';
 import { DiskChangeBox } from './disk/DiskChangeBox.tsx';
 import { blockedFiles, promptFiles } from './prompt-files.ts';
@@ -46,6 +46,7 @@ export function EditorPane({ state, save, justSaved, onDiscarded, issues = NO_IS
   return (
     <div className="wf-editor-pane">
       <DiskChangeBox state={state} save={save} onResolved={() => bar.current?.focus()} />
+      <CopiedList draft={state.text} files={files} />
       <PromptTabs state={state} files={files} prompts={prompts} refused={refusedPrompt(save.error)} {...tabs}>
         <LazyCodeEditor label={t('mine.yaml')} text={state.text?.yaml ?? ''} issues={issues} completions={completions} onChange={(yaml) => state.edit({ yaml })} issuePlace={issuePlace} />
       </PromptTabs>

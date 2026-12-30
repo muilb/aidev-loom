@@ -17,7 +17,7 @@ export interface DuplicateTarget {
   title: string;
   projectId: string | null;
   /** Bản đang soạn, có thể chưa lưu; vắng = đọc bản đã lưu. */
-  text?: (WorkflowText & Pick<MyDraft, 'unread'>) | undefined;
+  text?: (WorkflowText & Pick<MyDraft, 'copied' | 'unread'>) | undefined;
 }
 
 const NO_ID = 'no_id_line';
@@ -51,8 +51,9 @@ export function useDuplicate(onCopied: (id: string) => void) {
       const copy = copyOf({ text: from, id, title: t('mine.copyTitle', { title }), ...(await occupied(engine, store, projectId, source === 'user' ? id : null)) });
       if (copy === null) throw new Error(NO_ID);
       // `copyOf` giữ thứ tự prompt, chỉ đổi đường dẫn.
-      const unread = copy.prompts.filter((_, i) => source === 'project' || text?.unread?.includes(fileKey(from.prompts[i]?.path ?? ''))).map((p) => fileKey(p.path));
-      store.set(myDraftKey(copy.id), { yaml: copy.yaml, prompts: copy.prompts, hash: null, ...(unread.length > 0 ? { unread } : {}) });
+      const carried = (keys: readonly string[] | undefined) =>
+        copy.prompts.filter((_, i) => source === 'project' || keys?.includes(fileKey(from.prompts[i]?.path ?? ''))).map((p) => fileKey(p.path));
+      store.set(myDraftKey(copy.id), { yaml: copy.yaml, prompts: copy.prompts, hash: null, copied: carried(text?.copied), unread: carried(text?.unread) });
       return copy.id;
     },
   });
