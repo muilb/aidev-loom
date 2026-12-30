@@ -18,15 +18,15 @@ Thử với `gh` thật và repo thử trên GitHub. Phần tự động đã ch
 
 ## A. Có một PR và ba góp ý
 
-1. Chạy `gh auth status`.
+1. Mở **PowerShell** (bấm nút Start, gõ `PowerShell`), chạy `gh auth status`.
    → Báo đã đăng nhập. Chưa thì Owner tự chạy `gh auth login`.
 2. Mở app, chọn project `aidev-thu`, tạo **Session mới** với yêu cầu: `Thêm hàm chia(a, b) vào gia.js và test cho hàm đó`. Duyệt tới khi session xong.
    → Đầu trang session có link PR. Mở link được trên trình duyệt.
 3. Trên GitHub, mở PR đó và sửa mô tả: thêm dòng `Ghi chú trên` vào đầu và dòng `Ghi chú dưới` vào cuối. Lưu.
 4. Vẫn trên GitHub, viết ba góp ý:
-   - một bình luận chung: `Chia cho 0 thì báo lỗi rõ ràng.`
-   - một góp ý ở đúng dòng khai báo hàm `chia`: `Đặt tên tham số là soBiChia và soChia.`
-   - một góp ý ở dòng khác, rồi bấm **Resolve conversation** ở góp ý đó.
+   - một bình luận chung: tab **Conversation**, ô ở cuối trang, ghi `Chia cho 0 thì báo lỗi rõ ràng.`, bấm **Comment**.
+   - một góp ý ở đúng dòng khai báo hàm `chia`: tab **Files changed**, đưa chuột tới dòng đó, bấm dấu **+** cạnh số dòng, ghi `Đặt tên tham số là soBiChia và soChia.`, bấm **Add single comment**.
+   - một góp ý ở dòng khác, làm như trên, rồi bấm **Resolve conversation** ở góp ý đó.
 5. Trong app, ở trang session, bấm **Xem góp ý**, rồi **Đọc lại**.
    → Thấy cả ba góp ý. Góp ý theo dòng có đúng tên file và số dòng. Góp ý thứ ba có nhãn **Đã đánh dấu xong** và không được chọn sẵn.
 
@@ -43,7 +43,7 @@ Thử với `gh` thật và repo thử trên GitHub. Phần tự động đã ch
 
 ## C. Người khác đẩy thêm commit
 
-10. Trên GitHub, mở tab **Files changed** của PR, viết một góp ý có khối `suggestion` ở một dòng trong `gia.js` (ví dụ sửa một câu báo lỗi), rồi bấm **Commit suggestion**.
+10. Trên GitHub, mở tab **Files changed** của PR, bấm dấu **+** cạnh số dòng của một câu báo lỗi trong `gia.js`, bấm nút **Add a suggestion** trong ô góp ý rồi sửa chữ trong khối vừa hiện ra. Bấm **Add single comment**, rồi **Commit suggestion** ở góp ý đó.
     → PR có thêm một commit do bạn viết trên web.
 11. Trong app, mở session vừa đẩy, bấm **Xem góp ý**, **Đọc lại**.
     → Hiện **1 commit không do app đẩy**, tên người viết, file `gia.js`, và câu **Bước kiểm tra sẽ chạy cả code này trên máy bạn.** Hai góp ý của bước 6 có nhãn **Đã giao** và không được chọn sẵn.
@@ -65,12 +65,21 @@ Thử với `gh` thật và repo thử trên GitHub. Phần tự động đã ch
 
 17. Tắt mạng. Mở màn chọn góp ý, bấm **Đọc lại**.
     → Danh sách cũ vẫn hiện, có giờ đọc lần cuối và **Không kết nối được tới GitHub.** Không giao được. Bật mạng lại.
-18. Giao thêm một lần sửa bất kỳ. Ngay khi session bắt đầu chạy, đóng PR trên GitHub (**Close pull request**).
+18. Mở sẵn PR trên trình duyệt ở tab **Conversation**. Viết thêm một bình luận mới, ví dụ `Thêm ghi chú cho hàm chia.`, vì các góp ý cũ đã giao hết. Trong app, **Đọc lại**, chọn bình luận đó, **Giao sửa** với **Sửa tiếp trong PR này**. Trong khoảng 30 giây đầu, quay sang trình duyệt bấm **Close pull request** ở cuối trang. Session ngắn, chậm tay thì nó kịp đẩy xong; khi đó mở lại PR (**Reopen pull request**) và làm lại bước này.
     → Session dừng ở bước tạo PR, ghi **PR không còn mở.** Trên GitHub không có commit mới. Thư mục làm việc của session vẫn còn phần đã sửa.
+
+**Hai bước sau cần bản app có thêm #987 và #994.** Không thấy nút thì ghi "chưa có" và bỏ qua.
+
+19. Ở session vừa dừng, xem khung **Chưa đẩy phần sửa lên PR**. Đóng hẳn app, mở lại, vào lại session đó. Khung vẫn còn thì bấm **Mở PR mới**.
+    → Khung ghi **PR đã đóng hoặc đã gộp.** Bấm xong thì khung mất, session chạy tiếp và tạo một PR khác. PR cũ vẫn đóng, không có thêm commit.
+20. Mở session đã xong ở bước 8, bấm **Sao chép tóm tắt**, dán vào Notepad.
+    → Có phần trả lời của agent cho từng góp ý và mã commit. Trên GitHub không có bình luận nào mới.
 
 ## F. Dọn
 
-19. Owner xoá repo thử trên GitHub nếu không dùng nữa, và gỡ project `aidev-thu` khỏi app.
+21. Không dùng repo thử nữa: Owner xoá repo trên GitHub.
+    Còn dùng thì trên GitHub: đóng các PR thử, xoá nhánh của chúng (nút **Delete branch** ở cuối mỗi PR), và gỡ tài khoản thứ hai ở **Settings › Collaborators** nếu đã làm phần D.
+22. Trong app, ở phần cài đặt của project `aidev-thu`, bấm **Dọn worktree…** và chọn các session đã thử, kể cả session đã dừng ở bước 18. App giữ lại thư mục còn thay đổi chưa commit; còn thư mục nào thì ghi lại, không tự xoá tay. Sau đó gỡ project khỏi app.
 
 ## Kết quả
 
@@ -87,6 +96,7 @@ Thử với `gh` thật và repo thử trên GitHub. Phần tự động đã ch
 | 10 – 14 | | |
 | 15 – 16 | | |
 | 17 – 18 | | |
+| 19 – 20 | | |
 
 Đạt cả A, B, C và E thì thêm một dòng cho mỗi tiêu chí đã thử vào [bảng thử tay](../../v2/manual-tests.md).
 
@@ -96,7 +106,8 @@ Thử với `gh` thật và repo thử trên GitHub. Phần tự động đã ch
 | 6, 14 | AC-10-38, AC-10-44 (một phần) |
 | 8, 9 | AC-10-29, AC-10-32 |
 | 10 – 13 | AC-10-40, AC-10-41, AC-10-43 |
-| 17, 18 | AC-10-37, AC-10-30 |
+| 17, 18, 19 | AC-10-37, AC-10-30 |
+| 20 | AC-10-42 |
 
 ---
 
