@@ -144,19 +144,18 @@ steps:
   - id: review
     uses: review
     with:
-      reviewers:
-        - agent: [codex, claude/opus, claude/sonnet]
       context:
         - text: "{{steps.plan.output.finalText}}"
       criteria_file: prompts/review-criteria.md
     on_fail: { goto: code, max_attempts: 3, feedback: findings }
   # approve, pr: như implement
 ```
-- Một reviewer. Chuỗi ghi rõ trong workflow nên thay chuỗi của vai trò `reviewer` trong Settings và project (§7.2). Muốn dùng chuỗi khác thì sao workflow này về project rồi sửa.
-- Reviewer phải khác họ model với bên viết code (`diversity: model`). Máy chỉ có Claude:
+- Một reviewer, theo chuỗi của vai trò `reviewer` (project ghi đè Settings, mặc định `codex` → `claude/opus` → `claude/sonnet`; §7.2).
+- Reviewer phải khác họ model với bên viết code (`diversity: model`). Máy chỉ có Claude, với chuỗi mặc định:
   - bên viết code dùng `opus` → reviewer là `sonnet`; bên viết code dùng `sonnet` → reviewer là `opus`;
-  - không mục nào trong chuỗi dùng được (ví dụ tài khoản chỉ có `opus`) → không tạo được session. Lỗi gắn với khoá `review#1` và ghi lý do của từng mục: `codex` chưa đăng nhập, `claude/opus` trùng họ model với bên viết code, `claude/sonnet` không có trong tài khoản. App không tự bỏ bước `review`.
-- Còn finding mức `critical` hoặc `major` thì quay lại `code`, tối đa 3 lần; hết lượt mà vẫn còn thì session dừng ở `failed`, không tạo PR. Hai vòng liền còn đúng các finding cũ thì dừng sớm (F07 R6). Mỗi lần quay lại chạy lại cả `commit` và `test`.
+  - không mục nào trong chuỗi dùng được → không tạo được session, và lỗi gợi ý dùng `implement`. Ví dụ với chuỗi mặc định và tài khoản chỉ có `opus`: lỗi gắn với khoá `review#1` và ghi lý do của từng mục: `codex` chưa đăng nhập, `claude/opus` trùng họ model với bên viết code, `claude/sonnet` không có trong tài khoản. App không tự bỏ bước `review`.
+- Còn finding mức `critical` hoặc `major` thì quay lại `code`, tối đa 3 lần; hết lượt mà vẫn còn thì session dừng ở `failed`, không tạo PR. Người dùng đi tiếp như F07 R6: sửa tay, bỏ qua finding, hoặc tách session mới. Hai vòng liền còn đúng các finding cũ thì dừng sớm (F07 R6). Mỗi lần quay lại chạy lại cả `commit` và `test`.
+- Trên bảng việc nhóm (F17), session hết lượt tính là một việc lỗi trong luật "2 việc lỗi liên tiếp". Mỗi vòng thêm lượt của cả bên viết code và reviewer, nên thẻ cỡ vừa dễ chạm trần token của session hơn khi dùng `implement`.
 
 ### 3.2 Trường cấp workflow
 
