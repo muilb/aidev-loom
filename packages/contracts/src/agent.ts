@@ -1,6 +1,6 @@
-// Contract agent provider — 01 §3.3 (provider + model, hai tầng năng lực) và 02 §5 (AgentProvider, AgentEvent).
-// Schema zod là nguồn; type suy ra từ schema. `AgentProvider` / `AgentRunInput` là interface (có hàm, AbortSignal).
+// Contract agent provider: 01 §3.3 (hai tầng năng lực), 02 §5. Schema zod là nguồn; `AgentProvider`, `AgentRunInput` là interface (có hàm).
 import { z } from 'zod';
+import { type AgentImage, IMAGE_CAPABILITIES } from './attachment.ts';
 import type { AbortSignalLike, AuthStatus } from './common.ts';
 import { redactSecrets } from './redact.ts';
 
@@ -77,6 +77,7 @@ export const ModelInfoSchema = z.object({
     effort: z.array(EffortSchema),
     /** Có thể thiếu ở `listModels()` (Claude không trả); cập nhật sau lượt đầu (`modelUsage.contextWindow`). */
     contextTokens: z.number().int().positive().optional(),
+    ...IMAGE_CAPABILITIES,
   }),
   costTier: z.enum(['low', 'mid', 'high']),
 });
@@ -247,6 +248,7 @@ export interface AgentRunInput {
   /** Engine đã đổi `chat` thành `read-only` hoặc `none` (`providerProfile`). */
   profile: ProviderToolProfile;
   outputSchema?: JSONSchema;
+  attachments?: readonly AgentImage[];
   resumeSessionId?: string;
   /** false → không giữ lịch sử phiên trên đĩa nếu provider làm được (F06 R17). */
   persistSession?: boolean;
