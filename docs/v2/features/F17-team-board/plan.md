@@ -313,6 +313,7 @@ Lần đưa đi (`send.ts`) đổi kế hoạch thành các bước:
 - `plan/model.ts` là hàm thuần: ghép kế hoạch với bảng, đếm khối lượng, chữ Markdown để chép. Trần token dùng `cardTokens`, chỉ tính thẻ giao cho agent.
 - Dùng lại: form thẻ để điền mục thiếu, phần chọn chỗ cho thẻ chưa xong của `SprintDialog`, hàm xếp thứ tự của bảng.
 - Lưu bản nháp sau mỗi thay đổi, gộp trong nửa giây. `plan_changed` (cửa sổ khác vừa lưu) → tải lại và nói rõ.
+- Engine phát tin `plan` sau khi lưu và sau khi bỏ bản nháp, không chỉ lúc đưa đi, để cửa sổ khác của app tự cập nhật. Tin chỉ chở `projectId`; màn hình gọi `board.plan.get` rồi so `rev`: trùng `rev` đang giữ thì bỏ qua, khác thì tải lại. Còn thay đổi chưa lưu thì không ghi đè, xử như `plan_changed`.
 
 ### 11.4 Rủi ro
 
@@ -322,3 +323,37 @@ Lần đưa đi (`send.ts`) đổi kế hoạch thành các bước:
 | Đưa nhầm cả loạt | Hộp xác nhận nói trước, gồm hai đường bỏ một thẻ đã "Sẵn sàng"; đóng sprint đưa được mọi thẻ về Backlog một lần |
 | Hai người cùng lập | Ai đưa trước được trước; bản của người kia báo thẻ nào đã rời Backlog (R38) |
 | `service-board` sát trần | Gói riêng, `service-board` chỉ thêm phần nối |
+
+## 12. Thẻ nháp và AI gợi ý (R42–R49)
+
+**Thứ tự:** sau phần lập sprint (§11). Chat trước: T-17-82 → 83 → 84 → **86 (thử AI thật)** → 87 → 88, còn T-17-85 làm song song từ T-17-83. Rồi AI gợi ý: T-17-89 → 90 → 91. File làm sau cùng: T-17-92 → 93. T-17-86 mà cho thấy agent hay trả sai khuôn thì dừng lại, báo Owner trước khi làm giao diện.
+
+### 12.1 Phần nào nằm ở đâu
+
+| Phần | Nơi đặt |
+|---|---|
+| Khuôn thẻ nháp, đọc khối, kiểm từng thẻ, so tiêu đề, mã gửi | `contracts/src/board/draft*.ts`, hàm thuần; màn hình và engine cùng gọi |
+| Ghép tin "Soạn thẻ" và "Nhờ AI gợi ý", tách phần kèm lúc hiện | `contracts/src/board/draft-message.ts` |
+| Tạo nhiều thẻ | `service-board-plan` (ADR-031), dùng `batch.ts` của T-17-78 |
+| Đọc bảng dán, CSV, Markdown; ghép cột | `contracts/src/board/table*.ts`, hàm thuần, không đọc file |
+| Màn thẻ nháp, bước ghép cột | `apps/ui/src/screens/board/drafts/` |
+| Nút và khối trong chat | màn chat, gọi component của `drafts/` |
+
+Lõi, trạm và giao thức không đổi. Không có migration mới.
+
+### 12.2 Tạo nhiều thẻ
+
+- Trạm nhận mã dạng ULID và nhớ theo từng máy trong 30 ngày. Mã của một thẻ = băm (nguồn, vị trí, nội dung thẻ) viết lại thành dạng đó. Nguồn là session và lượt chat, hoặc mã băm của file. Nội dung nằm trong mã vì trạm trả kết quả cũ cho mã cũ: sửa thẻ mà giữ mã thì chữ mới bị mất.
+- Engine ghi một event **trước khi gửi** (những thẻ nào, mã nào) và một event sau mỗi thẻ tạo xong. Với chat, event gắn session nên còn sau khi mở lại app. Từ file thì không có session: mở lại app thì đưa file vào lại, mã vẫn như cũ.
+- Thẻ có mã đã ghi mà chưa có kết quả: gửi lại nguyên lệnh cũ trước khi so tiêu đề. So trước thì thấy chính thẻ vừa tạo và báo nhầm là trùng. Màn hình khoá phần sửa của thẻ đó cho tới khi biết kết quả.
+- `batch.ts` có hai cách gặp từ chối: lập sprint thì bỏ qua thẻ đó và đi tiếp (R41), tạo thẻ thì dừng (R45).
+
+### 12.3 Rủi ro
+
+| Rủi ro | Cách giảm |
+|---|---|
+| Agent trả sai khuôn nhiều lần | T-17-86 đo trên ba repo, với Claude và Codex, trước khi làm giao diện |
+| File trong repo xúi agent viết thẻ xấu | Người dùng xem trọn thẻ lúc tạo, người phụ trách xem lại lúc nhận; agent không có đường tạo thẻ |
+| Đổi máy hoặc vào lại trạm làm mã cũ mất tác dụng | So tiêu đề ngay trước khi gửi, trùng thì hỏi |
+| Tạo hàng loạt làm rác bảng | 20 thẻ mỗi lần soạn, 200 dòng mỗi lần đưa file, chỉ vào Backlog |
+| Thẻ sau chạy khi thẻ trước chưa gộp | Nhắc ở màn và trong yêu cầu (R46); máy tự chặn để sau, vì phải đổi trạm |
