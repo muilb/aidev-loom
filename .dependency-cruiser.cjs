@@ -23,6 +23,8 @@ const SERVICE_DEPS = {
   review: [],
   // ADR-028: workflow của người dùng, và Xem trước (T-05-34, cần cài đặt và tầng agent của project); danh mục không import ngược lại.
   'workflow-library': ['workflow-catalog', 'agents', 'settings'],
+  // ADR-028: phần chạy thử tách từ `workflow-library`; gói đó không import ngược lại.
+  'workflow-dry-run': ['workflow-library'],
   // ADR-027: phần finding tách từ `review`; hai phần không gọi nhau.
   findings: [],
   config: ['settings'],

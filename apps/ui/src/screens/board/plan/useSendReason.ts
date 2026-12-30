@@ -2,9 +2,9 @@
 import type { ApiError } from '@aidev/contracts';
 import { useTranslation } from 'react-i18next';
 
-const REFUSED = ['card_changed', 'card_claimed', 'transition_not_allowed', 'station_offline', 'sprint_already_open', 'sprint_cards', 'not_implemented'] as const;
+const REFUSED = ['card_changed', 'card_claimed', 'transition_not_allowed', 'station_offline', 'sprint_cards', 'not_implemented'] as const;
 const STATION = ['station_version', 'not_joined', 'cert_changed', 'cert_not_confirmed'] as const;
-const PLAN = ['plan_changed', 'plan_not_ready', 'plan_sending', 'other'] as const;
+const PLAN = ['plan_changed', 'plan_not_ready', 'plan_sending', 'sprint_already_open', 'other'] as const;
 const find = <T extends string>(all: readonly T[], reason: string) => all.find((r) => r === reason);
 
 /** `undefined`: app bị tắt giữa lúc đưa nên không có lý do. */

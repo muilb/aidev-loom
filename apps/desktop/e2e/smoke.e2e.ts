@@ -11,7 +11,8 @@ import { _electron as electron, expect, test } from '@playwright/test';
 import type { ElectronApplication, Page } from '@playwright/test';
 import { unzip } from './unzip.ts';
 import { CODEX_EXE_REL, devCodexVendorDir, providerCodexPackageJson } from '../build/vendor.ts';
-import { checkPackagedCodex, checkPackagedWorkflows } from '../scripts/package-check.ts';
+import { LICENSES_DIR } from '../build/licenses.ts';
+import { checkPackagedCodex, checkPackagedLicenses, checkPackagedWorkflows } from '../scripts/package-check.ts';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const UNPACKED = path.join(ROOT, 'release', 'e2e', 'win-unpacked');
@@ -49,6 +50,7 @@ type Bridge = {
   shell: {
     openExternal(url: string): Promise<ShellResult>;
     openSessionFolder(sessionId: string): Promise<ShellResult>;
+    openLicenses(): Promise<ShellResult>;
   };
   engine: { state(): Promise<unknown>; onState(cb: (state: unknown) => void): () => void; restart(): Promise<unknown> };
 };
@@ -317,6 +319,15 @@ test('T-01-12: shell.openExternal chỉ mở https, openSessionFolder chỉ nh�
   expect((await folder('C:\\Windows')).error).toMatchObject({ code: 'invalid_input', reason: 'session_id' });
   expect((await folder(SESSION_ID)).error).toMatchObject({ code: 'not_found' });
   expect(await opened()).toEqual([{ kind: 'url', target: url }]);
+});
+
+test('T-16-59: gói có đủ giấy phép thư viện, Electron, Chromium; openLicenses mở đúng thư mục đó', async () => {
+  const resources = path.join(path.dirname(EXE), 'resources');
+  expect(checkPackagedLicenses(LICENSES_DIR, resources)).toEqual([]);
+  const win = await firstWindow();
+  expect((await win.evaluate(() => (window as unknown as BridgeWindow).aidev.shell.openLicenses())).ok).toBe(true);
+  const opened = await app.evaluate(() => (globalThis as unknown as HookGlobal).__aidevE2E.shellOpened());
+  expect(opened.at(-1)).toEqual({ kind: 'folder', target: path.join(resources, 'licenses') });
 });
 
 test('AC-16-11: "Mở trong cửa sổ mới" → cửa sổ phụ cho session; hai cửa sổ nghe cùng topic dùng MỘT subscribe tới engine', async () => {

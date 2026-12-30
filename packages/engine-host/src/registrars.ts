@@ -7,7 +7,7 @@ import {
   type HandlerRegistrar, type KernelRouter, registerBudgetHandlers, registerChatHandlers, registerGuardHandlers,
   registerRecoverHandlers, registerRunnerHandlers, registerSchedulerHandlers, registerSessionHandlers,
 } from '@aidev/kernel';
-import { type AgentServices, implementerChainCheck, registerAgentsHandlers, registerRolesHandlers } from '@aidev/service-agents';
+import { type AgentServices, implementerChainCheck, type ProjectAgentConfig, registerAgentsHandlers, registerRolesHandlers } from '@aidev/service-agents';
 import { registerAuditHandlers } from '@aidev/service-audit';
 import { type DiagnosticsOptions, registerDiagnosticsHandlers } from '@aidev/service-diagnostics';
 import { registerProjectHandlers, type SelfTestPort } from '@aidev/service-project';
@@ -17,9 +17,11 @@ import { registerReviewHandlers } from '@aidev/service-review';
 import { registerSettingsHandlers } from '@aidev/service-settings';
 import { memoryTotals, registerChatListHandlers, registerTreeViewHandlers, registerApprovalViewHandlers } from '@aidev/service-views';
 import { type LayeredCatalog, registerWorkflowCatalogHandlers, type WorkflowSourcePort } from '@aidev/service-workflow-catalog';
-import { type PreviewPorts, registerWorkflowLibraryHandlers, registerWorkflowPreviewHandler } from '@aidev/service-workflow-library';
+import { registerWorkflowDryRunHandlers } from '@aidev/service-workflow-dry-run';
+import { type PreviewPorts, registerWorkflowLibraryHandlers, registerWorkflowPreviewHandler, registerWorkflowStoreHandlers } from '@aidev/service-workflow-library';
 import { anchorFileReader } from './audit.ts';
 import { boardRegistrar, cardInReview } from './board.ts';
+import { runDry } from './dry-run.ts';
 import type { StationKeyPort } from './station-key.ts';
 import { repoRootPort } from './checks-draft.ts';
 import { checksFilePort } from './checks-file.ts';
@@ -27,6 +29,7 @@ import { gitConfigReader } from './config.ts';
 import { projectAgentConfig, rolesPorts } from './roles.ts';
 import { promptSource } from './prompt-files.ts';
 import type { UserWorkflowTrust } from './user-workflow-trust.ts';
+import { workflowTextPort } from './workflow-edit.ts';
 import type { UserWorkflows } from './user-workflows.ts';
 import { createSessionPort } from './session-port.ts';
 import type { RouterHost } from './router.ts';
@@ -40,6 +43,7 @@ import { registerMemoryWithEval } from './memory-eval.ts';
 import { engineCatalog } from './project-workflows.ts';
 import { prFeedbackRegistrar } from './pr-feedback.ts';
 import { sessionDiffDeps } from './session-diff.ts';
+import { projectConfigCheck } from './workflow-project-check.ts';
 import { type CheckedWorkflowFiles, previewPromptText, projectTrust, registerWorkflowTrustHandlers } from './workflow-trust.ts';
 
 export const ANCHORS_FILE = path.join('logs', 'audit-anchors.log');
@@ -122,8 +126,17 @@ function auditRegistrar({ diagnostics, onError, onClose }: RegistrarDeps): Handl
 }
 
 /** Soạn workflow của người dùng (F05, T-05-20); vắng thư mục của người dùng → `unsupported`. */
-function libraryRegistrars({ userFiles }: RegistrarDeps): HandlerRegistrar[] {
-  return userFiles ? [(r) => registerWorkflowLibraryHandlers(r, { promptText: (file) => Promise.resolve(userFiles.promptText(file)) })] : [];
+function libraryRegistrars({ userFiles, catalog, workflows, git, onError = () => {} }: RegistrarDeps, agents: (r: KernelRouter) => ProjectAgentConfig, appVersion: string | undefined): HandlerRegistrar[] {
+  if (!userFiles) return [];
+  return [(r) => {
+    const { db } = r.services;
+    const ports = { promptText: (file: string) => Promise.resolve(userFiles.promptText(file)) };
+    registerWorkflowDryRunHandlers(r, { ...ports, dryRun: runDry });
+    registerWorkflowLibraryHandlers(r, ports, {
+      ...(git ? { config: projectConfigCheck({ git, db, appVersion, onError }), agents: agents(r) } : {}), onError,
+    });
+    if (catalog) registerWorkflowStoreHandlers(r, { catalog, onError, texts: workflowTextPort({ db, git, workflows, userFiles, onError }) });
+  }];
 }
 
 /** Tin cậy workflow theo nội dung (F12 R2d, T-05-11; F05 R2b, T-05-25): nguồn project cần git; vắng cả hai nguồn → `unsupported`. */
@@ -191,7 +204,7 @@ export function handlerRegistrars(deps: RegistrarDeps): readonly HandlerRegistra
     registerSessionHandlers, registerSchedulerHandlers, registerRunnerHandlers, registerBudgetHandlers,
     registerRecoverHandlers, registerGuardHandlers, registerChatHandlers, registerChatListHandlers,
     project, ...diskUsage, settings, agents, diag,
-    tree, catalog, ...libraryRegistrars(deps), ...trustRegistrars(deps), registerFindingsHandlers, registerReviewHandlers,
+    tree, catalog, ...libraryRegistrars(deps, agentConfig, appVersion), ...trustRegistrars(deps), registerFindingsHandlers, registerReviewHandlers,
     // Hàng / thẻ "Cần bạn" (T-09-07, T-09-13): chỉ đọc DB. `session.steps` / `memoryUsage` / `audit.list` / `usage.report` /
     // `session.checks` đăng ký cùng `tree`; `session.diff` cũng vậy khi có git.
     registerApprovalViewHandlers,

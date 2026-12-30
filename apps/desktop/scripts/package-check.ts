@@ -5,6 +5,7 @@
 // Prebuild koffi win32-x64 (T-16-37, ADR-006) nằm trong app.asar.unpacked: thiếu → engine không có Job Object.
 import fs from 'node:fs';
 import path from 'node:path';
+import { RIPGREP_EXE_REL, RIPGREP_LICENSE, RUNTIME_LICENSES } from '../build/licenses.ts';
 import { NATIVE_MODULES_REL, PACKAGE_PLATFORM } from '../build/native.ts';
 import { CODEX_EXCLUDE, CODEX_VENDOR_REL, listVendorFiles } from '../build/vendor.ts';
 
@@ -89,4 +90,22 @@ export function checkPackagedKoffi(resourcesDir: string): string[] {
   if (!fs.existsSync(dir)) return [`thiếu thư mục ${dir}`];
   const found = (fs.readdirSync(dir, { recursive: true }) as string[]).some((f) => path.basename(f) === 'koffi.node');
   return found ? [] : [`thiếu koffi.node trong ${dir}`];
+}
+
+/**
+ * T-16-59: `<resources>/licenses` có đủ và đúng giấy phép mà lần build ghi ở `stagedDir` (`out/licenses`), cộng Electron và Chromium;
+ * có `rg.exe` thì phải có giấy phép của ripgrep.
+ * Trả danh sách lỗi (rỗng = ok).
+ */
+export function checkPackagedLicenses(stagedDir: string, resourcesDir: string): string[] {
+  const staged = fs.existsSync(stagedDir) ? fs.readdirSync(stagedDir) : [];
+  if (staged.length === 0) return [`không có giấy phép nào ở ${stagedDir}`];
+  const target = (f: string): string => path.join(resourcesDir, 'licenses', f);
+  const ripgrep = fs.existsSync(path.join(resourcesDir, 'app.asar.unpacked', RIPGREP_EXE_REL)) ? [RIPGREP_LICENSE] : [];
+  const problems = [...Object.values(RUNTIME_LICENSES), ...ripgrep].filter((f) => !fs.existsSync(target(f)) || fs.statSync(target(f)).size === 0).map((f) => `thiếu ${f}`);
+  for (const f of staged) {
+    if (!fs.existsSync(target(f))) problems.push(`thiếu ${f}`);
+    else if (!fs.readFileSync(target(f)).equals(fs.readFileSync(path.join(stagedDir, f)))) problems.push(`khác nội dung: ${f}`);
+  }
+  return [...new Set(problems)];
 }

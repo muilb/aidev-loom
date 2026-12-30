@@ -22,10 +22,20 @@ export interface RouterOptions {
   timers?: PushTimers;
 }
 
+/** Nghe nhu cầu của một topic, cho nguồn chỉ chạy khi có người xem. */
+export interface TopicDemand {
+  /** Một kết nối vừa đăng ký, kể cả khi topic đã có người xem. */
+  subscribed(): void;
+  /** Không còn kết nối nào đăng ký. */
+  empty(): void;
+}
+
 export interface RouterHost {
   readonly router: KernelRouter;
   /** Gắn một kết nối; trả hàm ngắt. Topic `sessions`, `slots`, `approvals` luôn được đẩy; `session:<id>` theo đăng ký. */
   connect(transport: ServerTransport): () => void;
+  /** Mỗi topic một nguồn; trả hàm huỷ. Đăng ký qua `dispatch` trực tiếp (không có kết nối) không tính. */
+  onTopic(topic: Topic, demand: TopicDemand): () => void;
   /** Trước khi tắt: chờ mọi request đang xử lý trả lời xong, rồi gửi nốt push đang gộp. */
   drain(): Promise<void>;
   /** Ngắt mọi kết nối. */
@@ -85,7 +95,7 @@ async function callHandler(handlers: Map<string, AnyHandler>, onError: (e: unkno
 }
 
 async function dispatchMessage(
-  handlers: Map<string, AnyHandler>, onError: (e: unknown) => void, raw: unknown, topics: Set<string>,
+  handlers: Map<string, AnyHandler>, onError: (e: unknown) => void, raw: unknown, topics: Set<string>, onTopic?: (topic: string) => void,
 ): Promise<ApiResponse | null> {
   const id = requestIdOf(raw);
   if (id === null) {
@@ -108,9 +118,29 @@ async function dispatchMessage(
   if ('topic' in m) {
     if (m.kind === 'subscribe') topics.add(m.topic);
     else topics.delete(m.topic);
+    onTopic?.(m.topic);
     return { ...head, ok: true, output: null };
   }
   return { ...head, ...(await callHandler(handlers, onError, m)) };
+}
+
+function topicDemands(connections: ReadonlySet<Connection>, onError: (e: unknown) => void) {
+  const demands = new Map<string, TopicDemand>();
+  const onTopic: RouterHost['onTopic'] = (topic, demand) => {
+    demands.set(topic, demand);
+    return () => void demands.delete(topic);
+  };
+  /** Đăng ký của một kết nối với `topic` vừa đổi; `topics` = đăng ký còn lại của nó, vắng = đã ngắt. */
+  const topicChanged = (topic: string, topics?: ReadonlySet<string>): void => {
+    const demand = demands.get(topic);
+    try {
+      if (topics?.has(topic)) demand?.subscribed();
+      else if (![...connections].some((c) => c.topics.has(topic))) demand?.empty();
+    } catch (err) {
+      onError(err);
+    }
+  };
+  return { onTopic, topicChanged };
 }
 
 export function createRouter(services: KernelServices, opts: RouterOptions = {}): RouterHost {
@@ -119,6 +149,7 @@ export function createRouter(services: KernelServices, opts: RouterOptions = {})
   const handlers = new Map<string, AnyHandler>();
   const connections = new Set<Connection>();
   const inflight = new Set<Promise<unknown>>();
+  const { onTopic, topicChanged } = topicDemands(connections, onError);
 
   const router: KernelRouter = {
     services,
@@ -148,7 +179,7 @@ export function createRouter(services: KernelServices, opts: RouterOptions = {})
     const topics = new Set<string>();
     const batcher = createPushBatcher(safeSend, timers);
     const offMsg = transport.onMessage((raw) => {
-      const p = dispatchMessage(handlers, onError, raw, topics).then((res) => res && safeSend(res), onError);
+      const p = dispatchMessage(handlers, onError, raw, topics, (t) => topicChanged(t, topics)).then((res) => res && safeSend(res), onError);
       inflight.add(p);
       void p.finally(() => inflight.delete(p));
     });
@@ -158,7 +189,7 @@ export function createRouter(services: KernelServices, opts: RouterOptions = {})
       off: () => {
         offMsg();
         batcher.close();
-        connections.delete(conn);
+        if (connections.delete(conn)) for (const t of topics) topicChanged(t);
       },
     };
     connections.add(conn);
@@ -170,6 +201,7 @@ export function createRouter(services: KernelServices, opts: RouterOptions = {})
   return {
     router,
     connect,
+    onTopic,
     dispatch: (raw, topics = new Set()) => dispatchMessage(handlers, onError, raw, topics),
     drain: async () => {
       while (inflight.size > 0) await Promise.allSettled([...inflight]);
