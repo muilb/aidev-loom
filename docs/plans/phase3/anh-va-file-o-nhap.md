@@ -1,6 +1,6 @@
-# Đưa ảnh và file vào ô nhập: phân tích (chờ Owner chọn)
+# Đưa ảnh và file vào ô nhập: phân tích (Owner đã chọn)
 
-Trạng thái: phân tích, 2026-12-30. Chưa đổi đặc tả, chưa có code. Đặc tả đọc trên `main` @ `418cc447`, code đọc trên `int/p3-board` @ `b0980d27`. Đọc cùng [AI tạo workflow (#849)](https://github.com/muilb/aidev-loom/pull/849), vì hai việc dùng chung phần đọc file. Chưa thử với Claude và Codex thật; chỗ nào phải đo thì ghi "chưa đo".
+Trạng thái: phân tích, 2026-12-30. **Owner chọn A cho cả sáu câu ở mục 9 ngày 2026-12-30.** Chưa đổi đặc tả, chưa có code. Đặc tả đọc trên `main` @ `418cc447`, code đọc trên `int/p3-board` @ `b0980d27`. Đọc cùng [AI tạo workflow (#849)](https://github.com/muilb/aidev-loom/pull/849), vì hai việc dùng chung phần đọc file. Chưa thử với Claude và Codex thật; chỗ nào phải đo thì ghi "chưa đo".
 
 ## Tóm tắt
 
@@ -12,7 +12,7 @@ Trạng thái: phân tích, 2026-12-30. Chưa đổi đặc tả, chưa có code
 - **Thẻ trên Bảng việc: không nhận file**, vì trạm sẽ phải giữ file của cả nhóm.
 - **Khối lượng:** bản đầu 10 task, khoảng 2 000 dòng chưa kể test (ước lượng). Thêm một gói và một migration.
 - **Một đường duy nhất đưa file vào prompt**, dùng chung với #849 (mục 3.5).
-- **Cần Owner chọn 6 câu**, ở mục 9.
+- **Owner đã chọn A cho cả 6 câu**, ở mục 9.
 
 ## 1. Hiện trạng
 
@@ -254,9 +254,9 @@ Số migration và số ADR: lấy số kế tiếp lúc gộp.
 | Ảnh nhỏ đi làm mất chữ | Giữ 2 576 px, bằng mức Claude tự thu. Codex: xem lại sau bước 6 |
 | File lớn làm app chậm khi chuyển qua engine | Vẽ lại ảnh trong cửa sổ trước khi gửi; độ trễ chưa đo, kiểm ở task 10 |
 
-## 9. Cần Owner chọn
+## 9. Owner đã chọn
 
-Cả sáu câu là **đề xuất, chờ Owner chọn**.
+**Owner chọn A cho cả sáu câu ngày 2026-12-30**, sau khi được hỏi từng câu. Câu 3 áp cho cả #849: chữ của file ở đó cũng được che khoá trước khi lưu và gửi cho AI. Chữ "(đề xuất)" bên dưới là lời lúc hỏi.
 
 **Câu 1. AI nhận file bằng cách nào?**
 - **A (đề xuất): app gửi thẳng.** Chắc chắn AI thấy, dùng được cả khi chat không có project, không phải nới luật chặn đọc. Với Codex, ảnh vẫn đi bằng đường dẫn do CLI tự đọc, nên file phải còn khi chat còn chạy tiếp được.
