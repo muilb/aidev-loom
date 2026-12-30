@@ -22,6 +22,7 @@ import type { StationKeyPort } from './station-key.ts';
 import { gitConfigReader } from './config.ts';
 import { projectAgentConfig, rolesPorts } from './roles.ts';
 import { promptSource } from './prompt-files.ts';
+import type { UserWorkflowTrust } from './user-workflow-trust.ts';
 import type { UserWorkflows } from './user-workflows.ts';
 import { createSessionPort } from './session-port.ts';
 import type { RouterHost } from './router.ts';
@@ -34,7 +35,7 @@ import { gitMemoryPorts } from './memory-tree.ts';
 import { registerMemoryWithEval } from './memory-eval.ts';
 import { engineCatalog } from './project-workflows.ts';
 import { sessionDiffDeps } from './session-diff.ts';
-import { type CheckedWorkflowFiles, previewPromptText, registerWorkflowTrustHandlers } from './workflow-trust.ts';
+import { type CheckedWorkflowFiles, previewPromptText, projectTrust, registerWorkflowTrustHandlers } from './workflow-trust.ts';
 
 export const ANCHORS_FILE = path.join('logs', 'audit-anchors.log');
 
@@ -57,6 +58,8 @@ export interface RegistrarDeps {
   /** `prompt_file` của workflow người dùng (`userWorkflows`); vắng → Xem trước không đọc được prompt của nguồn đó. */
   userFiles?: UserWorkflows | undefined;
   workflowFiles?: CheckedWorkflowFiles | undefined;
+  /** Xác nhận workflow của người dùng (`userWorkflowTrust`, T-05-25). */
+  userTrust?: UserWorkflowTrust | undefined;
   systemLocales?: readonly string[];
   /** `diagnostics.export` (AC-12-39): `<AIDEV_HOME>`, phiên bản, khoá env cần che. Vắng → kernel đọc `AIDEV_HOME`. */
   diagnostics?: DiagnosticsOptions;
@@ -148,17 +151,18 @@ export function handlerRegistrars(deps: RegistrarDeps): readonly HandlerRegistra
       // Xem trước resolve theo tầng project như `session.create` (T-12-20, AC-02-06).
       agents: agentConfig(r),
       // Xem trước Phase 2 (T-02-07): base / cảnh báo `.aidev/` / ràng buộc nhóm qua git cục bộ, Jev của project.
-      ...(git ? {
-        preview: previewPorts({
+      preview: {
+        ...(git ? previewPorts({
           git: git.git, config: gitConfigReader(git, onError ?? (() => {})), db: r.services.db, workflowFiles: deps.workflowFiles,
           promptText: previewPromptText({ git, db: r.services.db, onError }, promptSource(workflows, undefined, deps.userFiles)),
-          appVersion, ghLogin: deps.ghLogin,
-        }),
-      } : {}),
+          appVersion, ghLogin: deps.ghLogin, userTrusted: deps.userTrust?.trusted,
+        }) : { trusted: async (req) => (await deps.userTrust?.trusted(req)) === true }),
+      },
       ...(onError ? { onWarning: (file: string, message: string) => onError(new Error(`engine-host: workflow ${file}, cảnh báo: ${message}`)) } : {}),
     });
-  // Tin cậy workflow của project theo nội dung (F12 R2d, T-05-11): cần git; vắng → `unsupported`.
-  const workflowTrust: HandlerRegistrar[] = git ? [(r) => registerWorkflowTrustHandlers(r, { git, catalog: deps.catalog, onError })] : [];
+  // Tin cậy workflow theo nội dung (F12 R2d, T-05-11; F05 R2b, T-05-25): nguồn project cần git.
+  const workflowTrust: HandlerRegistrar[] = git || deps.userTrust
+    ? [(r) => registerWorkflowTrustHandlers(r, { project: git ? projectTrust(r.services, { git, db: r.services.db, catalog: deps.catalog, onError }) : undefined, user: deps.userTrust })] : [];
   // Vai trò tuỳ chỉnh (F12 R6c, T-12-19): `.aidev/roles.yaml` qua git, số workflow dùng qua catalog.
   const roles: HandlerRegistrar = (r) =>
     registerRolesHandlers(r, rolesPorts(r.services, { config: git ? gitConfigReader(git, onError ?? (() => {})) : undefined, workflows, onError }));

@@ -99,6 +99,11 @@ async function prepareSession(rt: KernelRuntime, input: CreateInput, fork: Sessi
     const blocked = await rt.projectGate.check({ projectId, entry, writes, pin: base });
     if (blocked) throw blocked;
   }
+  if (entry.source === 'user') {
+    if (!rt.userWorkflowGate) throw new Error('kernel: chưa nối cổng của workflow người dùng');
+    const blocked = await rt.userWorkflowGate({ projectId, entry, ...at });
+    if (blocked) throw blocked;
+  }
 
   const checked = validateSessionInput(workflow, { request: input.request ?? null, params: input.params });
   if (!checked.ok) fail(checked.code, 'Yêu cầu / tham số không hợp lệ', { fieldErrors: checked.fieldErrors });

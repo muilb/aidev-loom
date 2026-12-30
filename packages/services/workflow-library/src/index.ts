@@ -3,6 +3,7 @@ import { workflowJsonSchemas } from '@aidev/contracts';
 import type { KernelRouter } from '@aidev/kernel';
 import { type DraftPorts, validateDraft } from './validate.ts';
 
+export { acceptedFiles, acceptedTrust, acceptWorkflow } from './accepted.ts';
 export { parseWorkflowText } from './parse.ts';
 export { type UserWorkflowDir, type UserWorkflowText, userWorkflowSource } from './user-source.ts';
 export { type Draft, type DraftPorts, validateDraft } from './validate.ts';
