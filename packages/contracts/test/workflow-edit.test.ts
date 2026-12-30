@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   ENGINE_COMMANDS, ENGINE_QUERIES, TopicSchema, WORKFLOW_EDIT_ERROR_REASONS, WORKFLOW_EDIT_LIMITS, WORKFLOW_LIMITS, WORKFLOW_TRUST_LIMITS, WorkflowPromptPathSchema,
-  apiEndpoint, apiError, ApiErrorSchema, apiKind, domainEventPayloadSchema, topicEventSchema, workflowDraftHashInput,
+  apiEndpoint, apiError, ApiErrorSchema, apiKind, domainEventPayloadSchema, topicEventSchema, workflowDraftHashInput, WorkflowSchema, workflowPromptGaps,
 } from '../src/index.ts';
 
 const PID = '01JBZ8Q3W5V6X7Y8Z9A0B1C2D4';
@@ -17,7 +17,7 @@ it('đủ lệnh của plan F05 §12.4; validate và dryRun là query vì không
 });
 
 describe('workflow.validate', () => {
-  const issue = { severity: 'error', code: 'unknown_step_type', path: ['steps', 3, 'uses'], line: 5, message: 'x', suggestion: 'check' };
+  const issue = { severity: 'error', code: 'unknown_step_type', path: ['steps', 3, 'uses'], line: 5, column: 11, message: 'x', suggestion: 'check' };
 
   it('AC-05-06 (một phần: contract): bản quá trần của file vẫn gửi được để engine báo lỗi, cùng một chữ cho validate, save và dryRun', () => {
     const big = 'a'.repeat(WORKFLOW_LIMITS.maxFileBytes + 1);
@@ -27,9 +27,13 @@ describe('workflow.validate', () => {
     expect(input('workflow.validate', { yaml: 'a'.repeat(WORKFLOW_EDIT_LIMITS.text + 1) })).toBe(false);
   });
 
-  it('AC-05-02 (một phần: contract): lỗi mang số dòng từ 1 và gợi ý; không đọc được bước thì phải có ít nhất một lỗi', () => {
+  it('AC-05-02 (một phần: contract): lỗi mang số dòng, số cột từ 1 và gợi ý; không đọc được bước thì phải có ít nhất một lỗi', () => {
     expect(output('workflow.validate', { issues: [issue], steps: null })).toBe(true);
     expect(output('workflow.validate', { issues: [{ ...issue, line: 0 }], steps: null })).toBe(false);
+    const { column: _, ...noColumn } = issue;
+    expect(output('workflow.validate', { issues: [noColumn], steps: null })).toBe(false);
+    const ends = [{ line: 5, column: 15 }, { line: 6, column: 1 }, { line: 5, column: 10 }, { line: 4, column: 99 }];
+    expect(ends.map((end) => output('workflow.validate', { issues: [{ ...issue, end }], steps: null }))).toEqual([true, true, false, false]);
     expect(output('workflow.validate', { issues: [], steps: null })).toBe(false);
     expect(output('workflow.validate', { issues: [{ ...issue, severity: 'warning' }], steps: null })).toBe(false);
     expect(output('workflow.validate', { issues: [{ ...issue, severity: 'warning' }], steps: [] })).toBe(true);
@@ -55,6 +59,21 @@ describe('file prompt', () => {
     const full = (n: number) => Array.from({ length: n }, (_, i) => p(`p${i}.md`, 'x'.repeat(WORKFLOW_TRUST_LIMITS.promptBytes)));
     expect([save(full(4)), save(full(5))]).toEqual([true, false]);
   });
+});
+
+it('save phải gửi đủ và đúng các file prompt mà workflow dùng: nêu tên file thiếu, file thừa', () => {
+  const step = (id: string, prompt_file: string) => ({ id, uses: 'agent', with: { role: 'coder', profile: 'workspace-write', prompt_file } });
+  const w = WorkflowSchema.parse({
+    schema: 'aidev/workflow@1', id: 'fix', title: 'x', input: { request: 'required' },
+    steps: [step('a', 'prompts/a.md'), step('b', 'prompts\\b.md'), step('c', 'prompts/a.md'), { id: 'commit', uses: 'git.commit' }],
+  });
+  const gaps = (...paths: string[]) => workflowPromptGaps(w, paths.map((path) => ({ path })));
+  expect(gaps('prompts/a.md', 'prompts/b.md')).toEqual({ missing: [], extra: [] });
+  expect(gaps('prompts/a.md')).toEqual({ missing: ['prompts/b.md'], extra: [] });
+  expect(gaps('prompts/a.md', 'prompts/b.md', 'cu.md')).toEqual({ missing: [], extra: ['cu.md'] });
+  const details = { missing: gaps().missing.join('\n'), extra: '' };
+  expect(ApiErrorSchema.safeParse(apiError('validation_failed', 'x', { reason: 'prompts_mismatch', details })).success).toBe(true);
+  expect(input('workflow.save', { yaml: YAML, expectedHash: null })).toBe(false);
 });
 
 it('save cần nói rõ tạo mới (null) hay sửa bản nào; source và export của project cần projectId', () => {

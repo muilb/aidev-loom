@@ -791,7 +791,7 @@ Mã lỗi API: `invalid_input`, `not_found`, `conflict` (trạng thái không ch
 
 Lệnh `board.*` (F17, Phase 3) dùng lại các mã trên, kèm `reason`: `conflict` với `card_claimed` (máy khác đang giữ thẻ), `card_changed` (số bản cũ), `claim_expired` (mã giữ hết hiệu lực), `transition_not_allowed` (trái bảng F17 R9, gồm người phụ trách tự xác nhận xong), `station_offline`; `unsupported` với `station_version` (app và trạm lệch phiên bản kết nối).
 
-Lệnh soạn workflow (F05, Phase 3) dùng lại các mã trên, kèm `reason`: `conflict` với `workflow_changed` (bản trên đĩa khác bản đã mở), `workflow_exists` (tạo mới mà `id` đã có), `export_file_exists`; `validation_failed` với `workflow_invalid`.
+Lệnh soạn workflow (F05, Phase 3) dùng lại các mã trên, kèm `reason`: `conflict` với `workflow_changed` (bản trên đĩa khác bản đã mở), `workflow_exists` (tạo mới mà `id` đã có), `export_file_exists`; `validation_failed` với `workflow_invalid`, `prompts_mismatch` (thiếu hay thừa file prompt so với workflow; `details` nêu tên file).
 
 Lỗi lúc chạy `untrusted_command` (không phải mã lỗi API): lệnh `.aidev/` (check `run` / `setup`, guard `run`) sắp chạy mà chưa có trong tập đã tin cậy của snapshot session (INV-21, §6.3, §7.3). Mang diff cùng dạng với `trust_required` (chỉ `added` / `changed`); bước gặp lỗi → `failed: config_error`, diff ở `step_runs.output_json` khoá `untrustedCommand`. `trust_required` chỉ chặn ở cổng tạo session; tin cậy lại giữa chừng không đổi session đang chạy (INV-04). Ngoại lệ: lệnh tạo PR `pr.create` chưa tin cậy thì không chạy và bước `git.pr` vẫn `passed` với link tạo PR (`fallbackReason: untrusted_command`, F10 R6e), vì branch đã ở trên remote.
 

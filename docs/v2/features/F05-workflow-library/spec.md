@@ -56,8 +56,8 @@ Thêm hoặc tuỳ biến workflow **không cần sửa code**: xem, nhân bản
 
 ## 6. Dữ liệu và API
 - Query `workflow.list({projectId?, includeShadowed?, base?})`, `workflow.get`.
-- Phase 3, query (không ghi gì): `workflow.schema()` → `{schema, steps}` (JSON Schema của workflow và của `with` từng step type); `workflow.source({id, source, projectId?})` → `{yaml, hash, prompts}` (chữ gốc); `workflow.validate({yaml, prompts?, projectId?})` → `{issues: [{severity, code, path, line, message, suggestion?}], steps}`; `workflow.dryRun({yaml, prompts?, scenario})` → `{runs, end}`.
-- Phase 3, command, chỉ từ UI (INV-10), CLI không có: `workflow.save({yaml, prompts, expectedHash})` → `{id, hash}`, `workflow.delete({id, expectedHash})`, `workflow.export({id, source, projectId?, targetDir})` → `{files}`. `hash` ở đây băm chữ gốc và các prompt, khác `hash` của `workflow.get` (băm workflow đã parse).
+- Phase 3, query (không ghi gì): `workflow.schema()` → `{schema, steps}` (JSON Schema của workflow và của `with` từng step type); `workflow.source({id, source, projectId?})` → `{yaml, hash, prompts}` (chữ gốc); `workflow.validate({yaml, prompts?, projectId?})` → `{issues: [{severity, code, path, line, column, end?, message, suggestion?}], steps}`; `workflow.dryRun({yaml, prompts?, scenario})` → `{runs, end}`.
+- Phase 3, command, chỉ từ UI (INV-10), CLI không có: `workflow.save({yaml, prompts, expectedHash})` → `{id, hash}`, `workflow.delete({id, expectedHash})`, `workflow.export({id, source, projectId?, targetDir})` → `{files}`. `hash` ở đây băm chữ gốc và các prompt (`save` phải gửi đủ và đúng các file prompt mà workflow dùng, thiếu hay thừa thì báo tên file và không ghi gì), khác `hash` của `workflow.get` (băm workflow đã parse).
 - Topic `workflows`: thư mục của người dùng vừa đổi, `{ids}` (R10).
 - Event `workflow_saved`, `workflow_deleted` (F13 R1). Không có bảng hay migration mới.
 - Chạy workflow của project trong session: `session.create` nhận `expectedWorkflow?: {source, hash}`, `workflow.preview` trả `workflow: {source, hash, configSha}` và `trust` (F02 §6; 02 §3.9). Tin cậy: `workflow.trustInfo`, `workflow.trust` (F12 R2d).

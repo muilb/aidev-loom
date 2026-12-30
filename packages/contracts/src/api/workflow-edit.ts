@@ -4,7 +4,7 @@
 import { z } from 'zod';
 import { IdSchema } from '../common.ts';
 import { utf8Bytes } from '../memory.ts';
-import { ParamsSchema, StepIdSchema, WORKFLOW_LIMITS, WorkflowIdSchema, WorkflowSourceSchema } from '../workflow.ts';
+import { ParamsSchema, StepIdSchema, WORKFLOW_LIMITS, WorkflowIdSchema, WorkflowSourceSchema, agentSteps, type Workflow } from '../workflow.ts';
 import { EmptyInputSchema, OkOutputSchema, endpoint } from './endpoint.ts';
 import { WORKFLOW_TRUST_LIMITS } from './trust.ts';
 import { PreviewStepSchema } from './workflow.ts';
@@ -15,8 +15,8 @@ import { PreviewStepSchema } from './workflow.ts';
  */
 export const WORKFLOW_EDIT_LIMITS = { text: WORKFLOW_TRUST_LIMITS.promptTotalBytes, issues: 200, runs: 500, failTimes: 20 } as const;
 
-/** `reason` của lỗi lệnh soạn (02 §13), ngoài `workflow_changed`: `validation_failed` với mã đầu, `conflict` với hai mã sau. */
-export const WORKFLOW_EDIT_ERROR_REASONS = ['workflow_invalid', 'workflow_exists', 'export_file_exists'] as const;
+/** `reason` của lỗi lệnh soạn (02 §13), ngoài `workflow_changed`: `validation_failed` với hai mã đầu, `conflict` với hai mã sau. */
+export const WORKFLOW_EDIT_ERROR_REASONS = ['workflow_invalid', 'prompts_mismatch', 'workflow_exists', 'export_file_exists'] as const;
 
 const sha256 = z.string().regex(/^[0-9a-f]{64}$/);
 
@@ -54,19 +54,34 @@ export function workflowDraftHashInput(d: WorkflowDraft): string {
   return JSON.stringify([d.yaml, d.prompts.map((p) => JSON.stringify([p.path, p.text])).sort()]);
 }
 
+/**
+ * So `prompts` gửi lên với các `prompt_file` mà workflow trỏ tới. `workflow.save` chỉ ghi khi cả hai danh sách rỗng: có vậy `hash` mới
+ * phủ hết prompt, và luật xác nhận bản sửa ngoài app (F05 R2b) mới bắt được mọi thay đổi. Hai cách viết `\\` và `/` là một file.
+ */
+export function workflowPromptGaps(w: Pick<Workflow, 'steps'>, prompts: readonly Pick<WorkflowPromptDraft, 'path'>[]): { missing: string[]; extra: string[] } {
+  const want = new Set(agentSteps(w).flatMap((s) => (s.with.prompt_file === undefined ? [] : [s.with.prompt_file.replaceAll('\\', '/')])));
+  const have = new Set(prompts.map((p) => p.path));
+  return { missing: [...want].filter((p) => !have.has(p)), extra: [...have].filter((p) => !want.has(p)) };
+}
+
 export const WORKFLOW_ISSUE_SEVERITIES = ['error', 'warning'] as const;
 /** Một lỗi hay cảnh báo của bản đang soạn. `warning` không chặn lưu: tham chiếu theo project khi chưa chọn project (F05 R11). */
-export const WorkflowDraftIssueSchema = z.strictObject({
-  severity: z.enum(WORKFLOW_ISSUE_SEVERITIES),
-  /** Khoá i18n; cùng mã với `WorkflowIssue.code`. */
-  code: z.string().regex(/^[a-z][a-z0-9_]{0,63}$/),
-  path: z.array(z.union([z.string().max(1000), z.number().int().nonnegative()])).max(50),
-  /** Dòng trong YAML, từ 1. Lỗi của cả file ở dòng 1. */
-  line: z.number().int().positive(),
-  message: z.string().max(1000),
-  /** Tên gần đúng nhất, ví dụ `check` cho `chek` (AC-05-02). */
-  suggestion: z.string().min(1).max(200).optional(),
-});
+export const WorkflowDraftIssueSchema = z
+  .strictObject({
+    severity: z.enum(WORKFLOW_ISSUE_SEVERITIES),
+    /** Khoá i18n; cùng mã với `WorkflowIssue.code`. */
+    code: z.string().regex(/^[a-z][a-z0-9_]{0,63}$/),
+    path: z.array(z.union([z.string().max(1000), z.number().int().nonnegative()])).max(50),
+    /** Chỗ bắt đầu trong YAML: dòng và cột từ 1, cột tính theo ký tự UTF-16. Lỗi của cả file ở dòng 1, cột 1. */
+    line: z.number().int().positive(),
+    column: z.number().int().positive(),
+    /** Chỗ ngay sau ký tự cuối, để gạch chân đúng đoạn; vắng = chỉ biết chỗ bắt đầu. */
+    end: z.strictObject({ line: z.number().int().positive(), column: z.number().int().positive() }).optional(),
+    message: z.string().max(1000),
+    /** Tên gần đúng nhất, ví dụ `check` cho `chek` (AC-05-02). */
+    suggestion: z.string().min(1).max(200).optional(),
+  })
+  .refine((i) => i.end === undefined || i.end.line > i.line || (i.end.line === i.line && i.end.column >= i.column), { message: 'end_before_start', path: ['end'] });
 export type WorkflowDraftIssue = z.infer<typeof WorkflowDraftIssueSchema>;
 
 export const WorkflowValidateOutputSchema = z
@@ -139,6 +154,8 @@ export const workflowEditCommands = {
   /**
    * Ghi vào thư mục của người dùng. `expectedHash`: `hash` lúc mở, null = tạo mới (đã có file → `conflict` / `workflow_exists`). Khác bản
    * trên đĩa, hay `id` trong YAML đã đổi → `conflict` / `workflow_changed`. Còn lỗi → `validation_failed` / `workflow_invalid`.
+   * `prompts` là đủ và đúng các file mà workflow trỏ tới, kể cả file không sửa. Thiếu hay thừa → `validation_failed` / `prompts_mismatch`,
+   * không ghi gì; `details.missing` / `details.extra` là tên các file, mỗi tên một dòng (`workflowPromptGaps`).
    */
   'workflow.save': endpoint(WorkflowSaveInputSchema, z.strictObject({ id: WorkflowIdSchema, hash: sha256 })),
   /** Xoá hẳn workflow của người dùng, kèm prompt không workflow nào khác dùng. Khác bản trên đĩa → `conflict` / `workflow_changed`. */
