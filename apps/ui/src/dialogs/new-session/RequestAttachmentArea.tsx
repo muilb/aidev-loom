@@ -42,9 +42,9 @@ export function RequestAttachmentArea({ request, chatFiles, tokensLeft, children
   return (
     <div ref={box} className="ns-attach" data-dragging={input.dragging} {...input.bind}>
       {children}
+      <AttachButton onFiles={attachments.add} />
       <AttachmentArea attachments={attachments} input={input} receivers={receivers} providers={providers} tokensLeft={tokensLeft} onRemoved={() => box.current?.querySelector('textarea')?.focus()} />
       {chatFiles.length > 0 && <ChatFiles files={chatFiles} attachments={attachments} />}
-      <AttachButton onFiles={attachments.add} />
     </div>
   );
 }
