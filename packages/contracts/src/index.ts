@@ -73,6 +73,7 @@ export * from './board/plan.ts';
 export * from './board/draft.ts';
 export * from './board/draft-read.ts';
 export * from './board/draft-check.ts';
+export * from './board/draft-message.ts';
 export * from './board/station-view.ts';
 export * from './board/station-api.ts';
 export * from './board/settings.ts';
