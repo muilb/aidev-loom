@@ -53,8 +53,8 @@ function writeNew(file: string, text: string): ReturnType<ChecksFilePort['create
   }
   let written = false;
   try {
-    // Kiểm lại sau khi mở: thư mục có thể vừa bị thay bằng một liên kết.
-    if (!isPlainDir(path.dirname(file))) return 'unsafe_dir';
+    // Kiểm lại sau khi mở, trước khi ghi chữ nào: thư mục có thể vừa bị thay bằng một liên kết, kể cả thay rồi trả lại.
+    if (!isPlainDir(path.dirname(file)) || !isSameFile(fd, file)) return 'unsafe_dir';
     fs.writeFileSync(fd, text, 'utf8');
     fs.fsyncSync(fd);
     written = true;

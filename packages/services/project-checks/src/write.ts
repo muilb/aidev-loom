@@ -12,8 +12,10 @@ export interface ChecksFilePort {
 
 const conflict = (reason: string, message: string) => new ApiFailure(apiError('conflict', message, { reason }));
 
-export function writeChecksDraft(port: ChecksFilePort, repo: string, yaml: string): ApiOutput<'project.writeChecksDraft'> {
-  if (!readDraft(yaml).file) throw new ApiFailure(apiError('invalid_input', 'Bản nháp có lỗi hoặc chưa có check nào', { reason: 'draft_invalid' }));
+export function writeChecksDraft(port: ChecksFilePort, repo: string, { yaml, draftHash }: { yaml: string; draftHash: string }): ApiOutput<'project.writeChecksDraft'> {
+  const draft = readDraft(yaml);
+  if (draft.draftHash !== draftHash) throw conflict('draft_changed', 'Bản nháp đã đổi so với bản đang hiện');
+  if (!draft.file) throw new ApiFailure(apiError('invalid_input', 'Bản nháp có lỗi hoặc chưa có check nào', { reason: 'draft_invalid' }));
   const result = port.create(repo, yaml);
   if (result === 'exists') throw conflict('checks_exists', `Thư mục repo đã có ${CHECKS_DRAFT_PATH}`);
   if (result === 'unsafe_dir') throw conflict('checks_dir_linked', 'Thư mục .aidev là liên kết hoặc không phải thư mục nên không ghi vào đó');

@@ -54,8 +54,9 @@ describe('API đề xuất checks.yaml', () => {
   });
 
   it('project.writeChecksDraft: UI không gửi được đường dẫn, kết quả chỉ là .aidev/checks.yaml', () => {
-    expect(ok('project.writeChecksDraft', 'input', { projectId, yaml: 'x' })).toBe(true);
-    expect(ok('project.writeChecksDraft', 'input', { projectId, yaml: 'x', path: 'khac.yaml' })).toBe(false);
+    expect(ok('project.writeChecksDraft', 'input', { projectId, yaml: 'x', draftHash: HASH })).toBe(true);
+    expect(ok('project.writeChecksDraft', 'input', { projectId, yaml: 'x' })).toBe(false);
+    expect(ok('project.writeChecksDraft', 'input', { projectId, yaml: 'x', draftHash: HASH, path: 'khac.yaml' })).toBe(false);
     expect(ok('project.writeChecksDraft', 'output', { path: '.aidev/checks.yaml' })).toBe(true);
     expect(ok('project.writeChecksDraft', 'output', { path: 'khac.yaml' })).toBe(false);
   });
