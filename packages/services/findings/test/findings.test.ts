@@ -1,4 +1,4 @@
-// T-06-12: vòng đời finding 02 §10.3 và feedback 02 §3.7 (INV-18) của `service-review`, trên bảng thật (migration 003).
+// T-06-12: vòng đời finding 02 §10.3 và feedback 02 §3.7 (INV-18) của `service-findings`, trên bảng thật (migration 003).
 import type { Db, Finding } from '@aidev/contracts';
 import type { FindingScope, FindingsPort, StepRunRow } from '@aidev/kernel';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -42,7 +42,7 @@ const a: Finding = { file: 'src/a.ts', line: 10, severity: 'major', message: 'Th
 const b: Finding = { file: 'src/b.ts', line: 3, severity: 'minor', message: 'tên biến khó hiểu', source: 'review' };
 const lint: Finding = { file: 'src/a.ts', line: 1, severity: 'critical', message: 'no-unused-vars', source: 'check:lint' };
 
-describe('service-review — fingerprint (02 §10.3)', () => {
+describe('service-findings — fingerprint (02 §10.3)', () => {
   it('message chuẩn hoá: chữ thường, bỏ số dòng, gộp khoảng trắng; số dòng / dấu \\ của file không đổi fingerprint', () => {
     expect(normalizeMessage('  Thiếu  kiểm NULL ở dòng 10  (a.ts:10:5) line 7 ')).toBe('thiếu kiểm null ở (a.ts )');
     expect(fingerprint('review', 'src\\a.ts', 'Lỗi tại line 3')).toBe(fingerprint('review', './src/a.ts', 'lỗi  tại line 99'));
@@ -51,7 +51,7 @@ describe('service-review — fingerprint (02 §10.3)', () => {
   });
 });
 
-describe('service-review — vòng đời finding (T-06-12)', () => {
+describe('service-findings — vòng đời finding (T-06-12)', () => {
   it('báo lần đầu → open; báo lại (dòng khác, reviewer khác) → cùng finding, thêm occurrence, cập nhật last_seen_run', () => {
     const r1 = report('review', [a]);
     const r2 = report('review', [{ ...a, line: 14, message: 'thiếu kiểm NULL ở dòng 14' }]);
@@ -141,7 +141,7 @@ describe('service-review — vòng đời finding (T-06-12)', () => {
   });
 });
 
-describe('service-review — feedback (02 §3.7, INV-18)', () => {
+describe('service-findings — feedback (02 §3.7, INV-18)', () => {
   it('selectFeedback ghi finding open / reopened của step run fail; feedback đọc lại, nặng trước, không bao giờ dismissed', () => {
     report('review', [b]);
     db.prepare("UPDATE findings SET state = 'resolved'").run();
