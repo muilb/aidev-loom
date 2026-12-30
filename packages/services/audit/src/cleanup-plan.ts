@@ -76,14 +76,15 @@ const SDK_SQL = `SELECT t.id, t.provider, t.sdk_session_id AS sdk, r.session_id 
   FROM agent_turns t JOIN step_runs r ON r.id = t.step_run_id JOIN sessions s ON s.id = r.session_id
   WHERE t.id > ? AND t.sdk_session_id IS NOT NULL ORDER BY t.id LIMIT ?`;
 
-// Chat chưa lưu trữ thì giữ. Lưu trữ một chat đang mở là kết thúc nó, nên `ended_at` cũng là lúc lưu trữ.
+// Chat: chưa lưu trữ thì giữ, và hạn tính từ lúc lưu trữ.
 const ATTACHMENTS_SQL = `SELECT 1 AS n FROM sessions s JOIN workflow_snapshots w ON w.hash = s.workflow_snapshot
-  WHERE s.id = ? AND ${DONE_SQL} AND s.ended_at < ? AND (s.archived = 1 OR json_extract(w.workflow_json, '$.workflow.id') IS NOT ?)`;
+  WHERE s.id = ? AND ${DONE_SQL} AND s.ended_at < ? AND (json_extract(w.workflow_json, '$.workflow.id') IS NOT ? OR (s.archived = 1 AND s.archived_at < ?))`;
 
 /** Session đến hạn dọn đính kèm theo cài đặt lúc này. */
 export function attachmentsDue(services: CleanupServices): (sessionId: string) => boolean {
   const { days } = createSettingsStore(services).get().retention?.attachments ?? { days: ATTACHMENT_KEEP_DAYS.default };
-  return (id) => services.db.prepare(ATTACHMENTS_SQL).get(id, services.now() - days * DAY_MS, CHAT_WORKFLOW_ID) !== undefined;
+  const before = services.now() - days * DAY_MS;
+  return (id) => services.db.prepare(ATTACHMENTS_SQL).get(id, before, CHAT_WORKFLOW_ID, before) !== undefined;
 }
 
 /** File thường; thiếu file, symlink, thư mục → null. */

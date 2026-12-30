@@ -237,7 +237,14 @@ describe('service-views/tree — rename / pin / archive (F01 R8)', () => {
     expect(p.cancelled).toEqual([running]);
     const rows = env.db.prepare('SELECT id, state, archived FROM sessions ORDER BY seq').all<{ id: string; state: string; archived: number }>();
     expect(rows).toEqual([{ id: running, state: 'cancelled', archived: 1 }, { id: done, state: 'succeeded', archived: 1 }]);
+    const at = () => env.db.prepare('SELECT archived_at AS at FROM sessions WHERE id = ?').get<{ at: number | null }>(done)?.at;
+    const first = env.services.now();
+    expect(at()).toBe(first);
+    env.setNow(first + 1000);
+    await env.call('session.archive', { sessionId: done, archived: true }); // lưu trữ lần nữa: giữ mốc đầu
+    expect(at()).toBe(first);
     await env.call('session.archive', { sessionId: done, archived: false });
+    expect(at()).toBeNull();
     expect((await env.call('session.tree', {})).projects.find((x) => x.project.id === P1)?.roots.map((r) => r.id)).toEqual([done]);
   });
 });

@@ -261,10 +261,10 @@ export function registerTreeViewHandlers(router: KernelRouter, deps: TreeViewDep
     if (!row) throw new ApiFailure(apiError('not_found', 'Không có session', { reason: 'session_not_found' }));
     return row;
   };
-  /** Ghi một cột rồi đẩy `sessions` (R12) và trả `session.get` của luồng A. */
-  const update = (id: string, column: 'title' | 'pinned' | 'archived', value: string | number) => {
+  /** Ghi cột hiển thị rồi đẩy `sessions` (R12) và trả `session.get` của luồng A. */
+  const update = (id: string, set: 'title = ?' | 'pinned = ?' | 'archived = 0, archived_at = NULL' | 'archived = 1, archived_at = COALESCE(archived_at, ?)', ...values: (string | number)[]) => {
     const row = exists(id);
-    services.db.tx(() => services.db.prepare(`UPDATE sessions SET ${column} = ? WHERE id = ?`).run(value, id));
+    services.db.tx(() => services.db.prepare(`UPDATE sessions SET ${set} WHERE id = ?`).run(...values, id));
     const node = upsertEvent(services, id, p);
     if (node) router.publish('sessions', [{ type: 'session_upsert', projectId: row.projectId, parentId: row.parentId, node }]);
     const session = p.detail(id);
@@ -272,11 +272,12 @@ export function registerTreeViewHandlers(router: KernelRouter, deps: TreeViewDep
     return { session };
   };
 
-  router.handle('session.rename', ({ sessionId, title }) => update(sessionId, 'title', title));
-  router.handle('session.pin', ({ sessionId, pinned }) => update(sessionId, 'pinned', pinned ? 1 : 0));
+  router.handle('session.rename', ({ sessionId, title }) => update(sessionId, 'title = ?', title));
+  router.handle('session.pin', ({ sessionId, pinned }) => update(sessionId, 'pinned = ?', pinned ? 1 : 0));
   router.handle('session.archive', async ({ sessionId, archived }) => {
     // AC-01-06: lưu trữ session đang chạy = huỷ (luồng A) rồi lưu trữ, trong cùng một lệnh. UI đã hỏi xác nhận.
     if (archived && ACTIVE.includes(exists(sessionId).state)) await p.cancel(sessionId);
-    return update(sessionId, 'archived', archived ? 1 : 0);
+    // Lúc lưu trữ là mốc tính hạn dọn đính kèm của chat (F18 R19).
+    return archived ? update(sessionId, 'archived = 1, archived_at = COALESCE(archived_at, ?)', services.now()) : update(sessionId, 'archived = 0, archived_at = NULL');
   });
 }

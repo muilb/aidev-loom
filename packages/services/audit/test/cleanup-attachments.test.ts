@@ -1,7 +1,7 @@
 // Dọn đính kèm theo session (F18 R19, F13 R9; AC-18-15; T-18-12). File và dòng của đính kèm do cổng giả giữ.
 import { describe, expect, it } from 'vitest';
 import { type CleanupItems, type CleanupPorts, createCleaner, scanCleanup } from '../src/index.ts';
-import { kind, type SessionSeed, setup } from './helpers/cleanup.ts';
+import { DAY, kind, NOW, type SessionSeed, setup } from './helpers/cleanup.ts';
 
 const CTX = () => ({ jobId: 'job', signal: new AbortController().signal, progress: () => {} });
 
@@ -27,9 +27,9 @@ function make(sizes: Record<string, number> = {}) {
     attachments: { kept: () => [...kept].map(([sessionId, bytes]) => ({ sessionId, bytes })), clean: (s) => void (log.push(`xoá đính kèm ${s}`), kept.delete(s)) },
   };
   t.e.db.prepare(`INSERT INTO workflow_snapshots (hash, workflow_json, created_at) VALUES ('chat', '{"workflow":{"id":"chat"}}', 0)`).run();
-  const add = (o: SessionSeed & { chat?: boolean; archived?: boolean } = {}) => {
+  const add = (o: SessionSeed & { chat?: boolean; archivedDaysAgo?: number } = {}) => {
     const s = t.add({ endedDaysAgo: 31, ...o });
-    if (o.chat) t.e.db.prepare("UPDATE sessions SET workflow_snapshot = 'chat', archived = ? WHERE id = ?").run(o.archived ? 1 : 0, s);
+    if (o.chat) t.e.db.prepare("UPDATE sessions SET workflow_snapshot = 'chat', archived = ?, archived_at = ? WHERE id = ?").run(o.archivedDaysAgo === undefined ? 0 : 1, o.archivedDaysAgo === undefined ? null : NOW - o.archivedDaysAgo * DAY, s);
     kept.set(s, 100);
     return s;
   };
@@ -49,7 +49,7 @@ describe('danh sách dọn', () => {
   it('AC-18-15: kết thúc 31 ngày thì vào; 29 ngày, ghim, còn chạy tiếp được, chưa kết thúc, chat chưa lưu trữ thì không', async () => {
     const t = make();
     const old = t.add();
-    const chat = t.add({ chat: true, archived: true });
+    const chat = t.add({ chat: true, archivedDaysAgo: 31 });
     t.add({ endedDaysAgo: 29 });
     t.add({ pinned: true });
     t.add({ state: 'failed', resumable: true });
@@ -57,6 +57,14 @@ describe('danh sách dọn', () => {
     t.add({ chat: true });
     expect(await t.due()).toEqual([old, chat]);
     expect(kind(await t.scan(), 'attachments')).toEqual({ kind: 'attachments', items: 2, bytes: 200 });
+  });
+
+  it('F18 R19: chat kết thúc 40 ngày trước, lưu trữ hôm nay hoặc 29 ngày trước thì chưa vào danh sách; 31 ngày trước thì vào', async () => {
+    const t = make();
+    t.add({ chat: true, endedDaysAgo: 40, archivedDaysAgo: 0 });
+    t.add({ chat: true, endedDaysAgo: 40, archivedDaysAgo: 29 });
+    const old = t.add({ chat: true, endedDaysAgo: 40, archivedDaysAgo: 31 });
+    expect(await t.due()).toEqual([old]);
   });
 
   it('số ngày theo cài đặt; cài đặt lưu trước F18 không có mục này thì vẫn là 30', async () => {
@@ -107,7 +115,7 @@ describe('dọn', () => {
 
   it('session được ghim, hay chat được bỏ lưu trữ, sau khi xem trước → bỏ qua, không tính là lỗi', async () => {
     const t = make({ u1: 50 });
-    const [s, chat] = [t.add(), t.add({ chat: true, archived: true })];
+    const [s, chat] = [t.add(), t.add({ chat: true, archivedDaysAgo: 31 })];
     expect(await t.run(() => {
       t.e.db.prepare('UPDATE sessions SET pinned = 1 WHERE id = ?').run(s);
       t.e.db.prepare('UPDATE sessions SET archived = 0 WHERE id = ?').run(chat);

@@ -21,7 +21,8 @@ CREATE TABLE sessions (
   workflow_snapshot TEXT NOT NULL REFERENCES workflow_snapshots(hash), title TEXT NOT NULL, request TEXT, params_json TEXT NOT NULL,
   state TEXT NOT NULL, state_reason TEXT, waiting_for TEXT, resumable INTEGER NOT NULL DEFAULT 0, current_step_id TEXT,
   iteration INTEGER NOT NULL DEFAULT 1, budget_json TEXT, usage_json TEXT, pinned INTEGER NOT NULL DEFAULT 0,
-  archived INTEGER NOT NULL DEFAULT 0, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL, ended_at INTEGER
+  archived INTEGER NOT NULL DEFAULT 0, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL, ended_at INTEGER,
+  archived_at INTEGER -- migration 016
 );
 CREATE TABLE events (
   id INTEGER PRIMARY KEY AUTOINCREMENT, ts INTEGER NOT NULL, session_id TEXT REFERENCES sessions(id), type TEXT NOT NULL,
