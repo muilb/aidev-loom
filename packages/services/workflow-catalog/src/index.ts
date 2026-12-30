@@ -58,7 +58,7 @@ export interface PreviewPorts {
   /** Commit của base người chọn ở máy này (không fetch); null = chưa có ở máy. */
   baseSha?(projectId: string, base: SessionBase): Promise<string | null>;
   /** Bản workflow của project đọc ở `sha` đã được tin cậy đúng nội dung chưa, cùng phép kiểm với cổng tạo session; vắng → chưa. */
-  trusted?(req: { projectId: string; entry: CatalogEntry; sha: string }): Promise<boolean>;
+  trusted?(req: { projectId: string | undefined; entry: CatalogEntry; sha: string | undefined }): Promise<boolean>;
   /**
    * Lệnh của repo ở commit cấu hình (T-06-33): `sha` = base đã chọn, vắng = commit cấu hình mặc định; null = không đọc được commit.
    * Chỉ gọi khi workflow dùng `.claude/` hoặc CLAUDE.md.
@@ -217,8 +217,8 @@ async function lookup(find: (at?: string) => Promise<CatalogEntry>, baseFirst: b
 /** Bản đã đọc và tin cậy của nó (F12 R2d); `session.create` nhận lại `source` + `hash` ở `expectedWorkflow`. */
 async function versionOf(e: CatalogEntry, projectId: string | undefined, at: string | undefined, ports: PreviewPorts): Promise<Pick<ApiOutput<'workflow.preview'>, 'workflow' | 'trust'>> {
   const workflow = { source: e.source, hash: e.hash, configSha: at ?? null };
-  if (e.source !== 'project') return { workflow, trust: 'not_required' };
-  const ok = projectId !== undefined && at !== undefined && (await ports.trusted?.({ projectId, entry: e, sha: at })) === true;
+  if (e.source === 'built-in') return { workflow, trust: 'not_required' };
+  const ok = (await ports.trusted?.({ projectId, entry: e, sha: at })) === true;
   return { workflow, trust: ok ? 'trusted' : 'untrusted' };
 }
 

@@ -42,15 +42,13 @@ export interface EngineCatalogDeps {
   projectInSessions?: boolean | undefined;
   /** Thư mục workflow của người dùng (`userWorkflows`). */
   user?: UserWorkflowSource | undefined;
-  /** Xem `LayeredCatalogDeps.userInSessions`; vắng = tắt. */
-  userInSessions?: boolean | undefined;
   onError?: ((err: unknown) => void) | undefined;
 }
 
-export function engineCatalog({ db, git, workflows, projectInSessions, user, userInSessions, onError }: EngineCatalogDeps): LayeredCatalog {
+export function engineCatalog({ db, git, workflows, projectInSessions, user, onError }: EngineCatalogDeps): LayeredCatalog {
   const report = (what: string) => (file: string, message: string) => onError?.(new Error(`engine-host: workflow ${file}${what}: ${message}`));
   const log = { onInvalid: report(' bị bỏ qua'), onWarning: report(', cảnh báo') };
   return createLayeredCatalog(createWorkflowCatalog({ ...log, ...(workflows ? { source: workflows } : {}) }), {
-    ...log, projectInSessions: projectInSessions === true, userInSessions: userInSessions === true, ...(user ? { user } : {}), ...(git ? { project: projectWorkflowSource({ git, db }) } : {}),
+    ...log, projectInSessions: projectInSessions === true, userInSessions: user !== undefined, ...(user ? { user } : {}), ...(git ? { project: projectWorkflowSource({ git, db }) } : {}),
   });
 }
