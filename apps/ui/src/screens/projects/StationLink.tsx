@@ -3,7 +3,7 @@
 import { ProjectKeySchema, StationNameSchema, type ApiOutput, type Project } from '@aidev/contracts';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Dialog } from 'radix-ui';
-import { useEffect, useId, useState, type FormEvent } from 'react';
+import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { DialogFrame } from '../../components/DialogFrame.tsx';
 import { useEngine } from '../../engine/EngineProvider.tsx';
@@ -141,6 +141,14 @@ function LinkBody({ project, online }: { project: Project; online: boolean }) {
   useEffect(() => {
     if (online && q.isError) void q.refetch();
   }, [online]);
+  // Đổi màn thì ô này vẫn còn: quay lại thì đọc lại, để thấy project người khác vừa tạo trên trạm.
+  const active = useShell().activeScreen === 'projects';
+  const wasActive = useRef(active);
+  const { refetch } = q;
+  useEffect(() => {
+    if (active && !wasActive.current) void refetch();
+    wasActive.current = active;
+  }, [active, refetch]);
   if (q.isPending) return <p role="status">{t('common:status.loading')}</p>;
   if (q.isError) return <p className="pj-error">{errorText(q.error)}</p>;
   const linked = q.data.items.find((p) => p.id === q.data.linkedId);

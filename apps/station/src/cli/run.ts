@@ -2,7 +2,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import type { AddressInfo } from 'node:net';
+import type { AddressInfo, Socket } from 'node:net';
 import { request } from 'node:https';
 import { parseArgs } from 'node:util';
 import { EngineLockedError, acquireEngineLock } from '@aidev/adapter-store';
@@ -57,6 +57,8 @@ async function start(dir: string, home: StationHome, io: CliIo): Promise<number>
     cert, name: config.name, version: VERSION, routes: stationRoutes(db, streams),
     onError,
   });
+  const sockets = new Set<Socket>();
+  server.on('connection', (socket: Socket) => (sockets.add(socket), socket.once('close', () => sockets.delete(socket))));
   await new Promise<void>((ready, failed) => server.once('error', failed).listen(config.port, config.host, ready));
   io.print(TEXT.started(config.name));
   identity({ ...home, config: { ...config, port: (server.address() as AddressInfo).port } }).forEach((line) => io.print(line));
@@ -65,7 +67,8 @@ async function start(dir: string, home: StationHome, io: CliIo): Promise<number>
   stopBackup();
   streams.close();
   const closed = new Promise((done) => server.close(done));
-  server.closeAllConnections();
+  // Không dùng `closeAllConnections`: nó bỏ sót app đang bắt tay TLS, và app đó nghe tiếp thì trạm không tắt được.
+  sockets.forEach((socket) => socket.destroy());
   await closed;
   return 0;
 }

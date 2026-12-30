@@ -20,10 +20,10 @@ export async function openBoard({ board = defaultFakeBoard(), lng = 'vi', ui = {
   await engine.call('settings.update', { ui: { selectedProjectId: WEB, ...ui } });
   const settings = await engine.call('settings.get', {});
   engine.handle('settings.get', () => ({ ...settings, board: { ...DEFAULT_BOARD_SETTINGS, ...settings.board, paused } }));
-  await renderShellApp(lng, { engine });
+  const { i18n } = await renderShellApp(lng, { engine });
   const user = userEvent.setup();
   await user.keyboard('{Control>}6{/Control}');
   await screen.findByText('Xuất CSV', undefined, { timeout: 5000 });
   const sent = (name: ApiName) => engine.calls.filter((c) => c.name === name).map((c) => c.input);
-  return { engine, fake, user, sent };
+  return { engine, fake, user, sent, i18n };
 }
