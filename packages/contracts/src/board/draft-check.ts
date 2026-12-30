@@ -42,10 +42,11 @@ const HIDDEN = /\r(?!\n)|(?![\t\n\r])[\p{Cc}\p{Cf}\p{Default_Ignorable_Code_Poin
 export const draftHasHidden = (d: Pick<CardDraft, 'title' | 'request' | 'criteria'>): boolean => [d.title, d.request, ...d.criteria].some((s) => HIDDEN.test(s));
 
 const NOT_COMPARED = /[\p{P}\p{White_Space}\p{Cc}\p{Default_Ignorable_Code_Point}]/gu;
-const titleKey = (title: string): string => title.normalize('NFC').toLowerCase().replace(NOT_COMPARED, '');
+/** NFKC: chữ rộng và chữ hẹp (`ＣＳＶ` và `CSV`, `ｶﾅ` và `カナ`) là một. */
+const titleKey = (title: string): string => title.normalize('NFKC').toLowerCase().replace(NOT_COMPARED, '');
 
 /**
- * Hàm tìm thẻ cùng tiêu đề sau khi bỏ hoa thường, dấu câu và khoảng trắng (R44, R45). Tính cả thẻ đã "Xong"; thẻ đã huỷ không còn trên bảng nên
+ * Hàm tìm thẻ cùng tiêu đề sau khi bỏ hoa thường, dấu câu, khoảng trắng và khác biệt chữ rộng, chữ hẹp (R44, R45). Tính cả thẻ đã "Xong"; thẻ đã huỷ không còn trên bảng nên
  * không tính. Tiêu đề chỉ có dấu câu thì không trùng với thẻ nào.
  */
 export function sameTitleFinder<C extends Pick<Card, 'title' | 'state'>>(cards: readonly C[]): (title: string) => readonly C[] {

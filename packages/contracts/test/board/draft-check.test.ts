@@ -13,6 +13,14 @@ it('R43, R46: thẻ sẽ gửi không có người phụ trách; thẻ phải l�
   expect(toCardDraft({ ...from, after: [1] }, [from]).request).toBe('Thêm nút\n\nLàm sau: Xuất CSV. Nếu chưa thấy phần đó trong code thì dừng và báo.');
 });
 
+it('AC-17-55: đổi thẻ nháp thành thẻ sẽ gửi thì che luôn chuỗi giống khoá, kể cả tiêu đề của thẻ phải làm trước', () => {
+  const key = 'password=hunter2hunter2';
+  const first = { ...from, title: key };
+  const sent = JSON.stringify([toCardDraft(first, [first]), toCardDraft({ ...from, request: key, criteria: [key], after: [1] }, [first])]);
+  expect(sent).not.toContain('hunter2');
+  expect(sent.match(/\[REDACTED\]/g)).toHaveLength(4);
+});
+
 it('AC-17-55: chuỗi giống khoá được che ở cả tiêu đề, yêu cầu và điều kiện xong', () => {
   const key = 'password=hunter2hunter2';
   const d = redactDraft({ ...base, title: key, request: key, criteria: [key] });
@@ -44,6 +52,8 @@ it('AC-17-55: trùng tiêu đề bỏ qua hoa thường, dấu câu, khoảng tr
     { title: 'Xuất đơn hàng ra CSV', state: 'done', number: 12 }, { title: 'Lọc theo ngày', state: 'cancelled', number: 13 }, { title: '...', state: 'backlog', number: 14 },
   ]);
   expect(find('  xuất  ĐƠN HÀNG, ra csv! '.normalize('NFD')).map((c) => c.number)).toEqual([12]);
+  const ja = sameTitleFinder([{ title: 'ＣＳＶ出力ボタン', state: 'backlog' }]);
+  expect(ja('CSV 出力ﾎﾞﾀﾝ')).toHaveLength(1);
   expect([find('Lọc theo ngày'), find('!!!'), find('Xuất đơn hàng ra CSV mới')]).toEqual([[], [], []]);
 });
 
