@@ -4,8 +4,12 @@ import { type CardLog, STATION_LIMITS } from '@aidev/contracts';
 import { boardFail, type Connection } from '@aidev/service-station-link';
 import type { BoardDeps, BoardServices } from './ports.ts';
 
-/** Có người trả lại thẻ thì lần nhận hết hiệu lực (R11): máy chỉ chạy tiếp khi người phụ trách nhận lại. `true` = vừa xoá một lần nhận. */
-export const forgetAccept = ({ db }: Pick<BoardServices, 'db'>) => (cardId: string): boolean => db.prepare('DELETE FROM board_accept WHERE card_id = ?').run(cardId).changes > 0;
+/**
+ * Có người trả lại thẻ thì lần nhận hết hiệu lực (R11): máy chỉ chạy tiếp khi người phụ trách nhận lại. Có `heldAt` thì chỉ xoá lần nhận
+ * từ trước lúc đó; lần mới hơn vẫn được tra lịch sử trước khi giữ thẻ. `true` = vừa xoá một lần nhận.
+ */
+export const forgetAccept = ({ db }: Pick<BoardServices, 'db'>) => (cardId: string, heldAt?: number): boolean =>
+  db.prepare('DELETE FROM board_accept WHERE card_id = ? AND accepted_at <= coalesce(?, accepted_at)').run(cardId, heldAt ?? null).changes > 0;
 
 interface Seen {
   /** Bảng của trạm lúc nhận; `null` = nhận từ trước khi app lưu số này. */

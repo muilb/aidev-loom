@@ -40,9 +40,10 @@ export function createLinks({ db, events, now }: Omit<ClaimServices, 'bus'>, ret
     started: (token: string, sessionId: string): void => void db.prepare('UPDATE board_link SET session_id = ? WHERE claim_token = ?').run(sessionId, token),
     released({ token, projectId, cardId, sessionId }: ClaimLink, cause: ReleaseCause): void {
       events.transact((emit) => {
+        const at = cause === 'claim_expired' ? db.prepare('SELECT created_at AS at FROM board_link WHERE claim_token = ?').get<{ at: number }>(token)?.at : undefined;
         close(token);
         // App tự trả vì không tạo được session thì lần nhận vẫn còn (R15).
-        if (cause !== 'session_not_created') returned(cardId);
+        if (cause !== 'session_not_created') returned(cardId, at);
         emit({ type: 'board_card_released', actor: cause === 'user' ? 'user' : 'system', payload: { projectId, cardId, sessionId, cause } });
       });
     },
