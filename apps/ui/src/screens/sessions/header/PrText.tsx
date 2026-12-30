@@ -1,7 +1,6 @@
 // Dòng git khi không có link PR `https://` (F03 R1c, F10 §5–R6; T-03-14, T-03-29): đọc `pr_created` mới nhất và `pushed`
-// đi cùng nó. `kind: local` có hai nghĩa: đã đẩy branch lên remote nhưng remote không phải GitHub (không gọi `gh`, không
-// có link) hoặc repo không có remote nên chưa đẩy. Engine (T-03-08) để `git.pushedSha` null cho cả hai, nên UI phân biệt
-// bằng event `pushed`. Làm mới theo event `pushed` / `pr_created` của topic `session:<id>`, không poll.
+// đi cùng nó. Không có `url` thì hoặc đã đẩy branch mà không suy được trang web của host (`compare`; dữ liệu Phase 2 ghi `local`),
+// hoặc repo không có remote nên chưa đẩy: phân biệt bằng event `pushed`. Làm mới theo event `pushed` / `pr_created` của topic `session:<id>`, không poll.
 import { PrCreatedPayloadSchema, PushedPayloadSchema, type DomainEventView, type Id, type PrCreatedPayload, type PushedPayload } from '@aidev/contracts';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect } from 'react';
@@ -61,12 +60,12 @@ export function PrText({ sessionId }: { sessionId: Id }) {
   const q = usePrState(sessionId);
   if (!q.data) return null;
   const { pr, pushed } = q.data;
-  if (pr.kind !== 'local') {
+  if (pr.url !== undefined) {
     return (
       <span className="sh-meta">
         {t(`header.git.${pr.kind}Text`)}{' '}
         <bdi>
-          <code>{visibleCode(pr.url ?? '')}</code>
+          <code>{visibleCode(pr.url)}</code>
         </bdi>
       </span>
     );
