@@ -70,6 +70,7 @@ const harness: ContractHarness = {
     { label: 'model không tồn tại (fixture thật)', provider: codex(loadFixture('model-error', CWD)).provider, code: 'model_unavailable' },
     { label: 'CODEX_HOME trống → 401 (fixture thật)', provider: codex(loadFixture('auth-error', CWD)).provider, code: 'auth' },
     { label: 'turn.failed 429', provider: codex([started, failed('unexpected status 429 Too Many Requests')]).provider, code: 'rate_limited' },
+    { label: 'lỗi đăng nhập có nhắc chữ quota', provider: codex([started, failed('unexpected status 401 Unauthorized: could not load account quota')]).provider, code: 'auth' },
     { label: 'turn.failed hết hạn mức', provider: codex([started, failed("You've hit your usage limit.")]).provider, code: 'quota' },
     {
       label: 'stream error rồi process chết',
