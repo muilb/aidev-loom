@@ -52,7 +52,7 @@ Mọi AC Phase 3 của F10 (AC-10-20 … AC-10-28) có ít nhất một task ở
 
 # Tasks Phase 3: review rồi sửa trên PR (R8b, R11–R16)
 
-> Trạng thái: draft — chờ Owner duyệt [plan](plan.md#plan-phase-3-review-rồi-sửa-trên-pr-r8b-r11r16) và ADR-030. Cột "Dòng" là ước lượng, gồm cả test.
+> Trạng thái: [plan](plan.md#plan-phase-3-review-rồi-sửa-trên-pr-r8b-r11r16) và ADR-030 đã duyệt (Owner, 2026-12-30, PR #854). Cột "Dòng" là ước lượng, gồm cả test.
 
 | Task | Mô tả | File chính | AC / INV | Phụ thuộc | Dòng | Mức | Trạng thái |
 |---|---|---|---|---|---|---|---|

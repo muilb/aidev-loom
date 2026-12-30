@@ -195,7 +195,7 @@ Phạm vi: [spec R6, R6b–R6e](spec.md#4-hành-vi), AC-10-20 … AC-10-28. Số
 
 # Plan Phase 3: review rồi sửa trên PR (R8b, R11–R16)
 
-> Trạng thái: draft — chờ Owner duyệt cùng đặc tả và [ADR-030](../../../adr/ADR-030-pr-review-feedback.md). **Chưa code** trước khi duyệt.
+> Trạng thái: đã duyệt cùng đặc tả và [ADR-030](../../../adr/ADR-030-pr-review-feedback.md) (Owner, 2026-12-30, PR #854).
 
 Phạm vi: F10 R8b, R11–R16 (AC-10-29 … 44); F03 R1e, R16 (AC-03-29 … 31); F17 R17, R23, R23c (AC-17-13, 42 … 45). Đo ngày 2026-12-30 trên `int/p3-board` @ `6f447cd6`.
 
