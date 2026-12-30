@@ -7,11 +7,12 @@
 // settings_changed) thì import, không khai lại;
 // `finding_dismissed` (F07) thêm vào map khi PR contract của F07 vào `main`.
 import { z } from 'zod';
-import { AuditFilterSchema, CleanupKindSchema } from './api/audit.ts';
+import { AuditFilterSchema, CLEANUP_KINDS } from './api/audit.ts';
 import { ChecksDraftTestedPayloadSchema } from './api/checks-draft.ts';
 import { AgentChoiceSchema, ProviderIdSchema } from './api/endpoint.ts';
 import { BudgetSchema, type DomainEventType } from './api/session-views.ts';
 import { CommitShaSchema, TrustDiffSchema, UserWorkflowPathSchema, WorkflowTrustPathSchema } from './api/trust.ts';
+import { AttachmentsSentPayloadSchema } from './attachment.ts';
 import { AuditKeyIdSchema } from './audit.ts';
 import { BOARD_EVENT_PAYLOAD_SCHEMAS } from './board/events.ts';
 import { CheckResultPayloadSchema, PolicyResultPayloadSchema } from './checks.ts';
@@ -82,7 +83,9 @@ export const DOMAIN_EVENT_PAYLOAD_SCHEMAS = {
   agent_compacted: z.strictObject({
     stepRunId: IdSchema, trigger: z.enum(['auto', 'manual']), preTokens: count, postTokens: count.nullable(), durationMs: count.nullable(),
   }),
-  data_cleanup: z.strictObject({ kind: CleanupKindSchema, items: count, bytes: count }),
+  attachments_sent: AttachmentsSentPayloadSchema,
+  /** `attachments`: file đính kèm (F18 R19). T-18-12 thêm loại này vào `CLEANUP_KINDS` cùng lúc với phần dọn. */
+  data_cleanup: z.strictObject({ kind: z.enum([...CLEANUP_KINDS, 'attachments']), items: count, bytes: count }),
   key_rotated: z.strictObject({ fromKeyId: AuditKeyIdSchema, toKeyId: AuditKeyIdSchema, proof: hex64 }),
   key_reset: z.strictObject({ lostKeyId: AuditKeyIdSchema, toKeyId: AuditKeyIdSchema, reason: z.string().min(1).max(500) }),
   budget_changed: z.strictObject({ from: BudgetSchema, to: BudgetSchema, reason: z.enum(['ask', 'resume']) }),
