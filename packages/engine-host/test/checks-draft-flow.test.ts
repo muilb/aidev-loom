@@ -75,7 +75,7 @@ describe('đề xuất checks.yaml trên engine thật (T-08-34)', () => {
     const e = await open({ 'gradlew.bat': '@echo ok %*\r\n', gradlew: '#!/bin/sh\necho ok\n', 'build.gradle': 'plugins {}\n' });
     const { yaml, configSha } = await e.propose();
     const { commands, draftHash } = await e.check(yaml);
-    expect(commands.find((c) => c.field === 'run')).toMatchObject({ check: 'unit', repoFile: true, command: expect.stringContaining('gradlew.bat') });
+    expect(commands.find((c) => c.field === 'run')).toMatchObject({ check: 'unit', repoFile: 'gradlew.bat', command: expect.stringContaining('gradlew.bat') });
     expect(await e.trial(yaml, draftHash, configSha)).toMatchObject({ ok: true, output: { results: [{ name: 'unit', status: 'passed' }] } });
   }, TIMEOUT);
 
