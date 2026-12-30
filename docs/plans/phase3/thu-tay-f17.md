@@ -466,25 +466,32 @@ Get-ChildItem "$m1\tram" -Recurse -File | Select-String -SimpleMatch "Phần tr�
 
 | Mục | Ghi |
 |---|---|
-| Ngày, người thử | |
-| Commit `int/p3-board` | |
-| Windows | |
-| Model Claude | |
+| Ngày, người thử | 30/12/2026, Owner |
+| Commit `int/p3-board` | `6f447cd6` |
+| Windows | Windows 10 Pro, 10.0.19045 |
+| Model Claude | `opus` (theo dữ liệu app) |
 
 | | Thẻ S | Thẻ M |
 |---|---|---|
-| Số phút tới bước duyệt thay đổi | | |
-| Token đã dùng / trần | | |
-| Số lần yêu cầu sửa | | |
-| PR tạo được (có / không, không ghi link) | | |
+| Số phút tới bước duyệt thay đổi | 43 giây | 4 phút 21 giây, gồm 3 phút 27 giây chờ duyệt plan |
+| Token đã dùng / trần | 30 289 / 500 000 | 25 418 / 2 000 000 |
+| Số lần yêu cầu sửa | 0 | 0 |
+| PR tạo được (có / không, không ghi link) | có | có |
 
 | Bước | Tiêu chí | Kết quả |
 |---|---|---|
-| B1 – B7 | Chuẩn bị, đăng nhập Claude và GitHub | chưa thử |
-| B8 – B10 | Nhận việc, máy tự chạy | chưa thử |
-| B11 – B13 | M2: thẻ S tới PR thật | chưa thử |
-| B14 – B16 | M2: thẻ M có duyệt plan, tới PR thật; AC-17-22 một phần | chưa thử |
-| B17 | AC-17-15 một phần | chưa thử |
+| B1 – B7 | Chuẩn bị, đăng nhập Claude và GitHub | đạt |
+| B8 – B10 | Nhận việc, máy tự chạy | đạt |
+| B11 – B13 | M2: thẻ S tới PR thật | đạt |
+| B14 – B16 | M2: thẻ M có duyệt plan, tới PR thật; AC-17-22 một phần | đạt, trừ B15: chưa thử "Yêu cầu sửa" ở bước plan |
+| B17 | AC-17-15 một phần | đạt: 0 file có mã nguồn, lệnh tìm thấy chữ trên thẻ |
+
+**Thử thêm (demo):** thẻ S "Thêm hàm chia", chạy sau khi trạm và app tắt rồi bật lại: 44 giây tới bước duyệt, 22 965 / 500 000 token, có PR. Cả ngày dùng 78 672 / 3 000 000 token.
+
+**Ghi nhận:**
+
+- Bước "Duyệt thay đổi" chỉ có **Duyệt** và **Từ chối**. Owner chọn thêm nút **Yêu cầu sửa**, tối đa 3 lần; làm ở task riêng của F09.
+- B15 thử cùng lúc với nút mới, ở bản app sau.
 
 **Đạt M2** khi cả hai thẻ có PR thật, không phải sửa dữ liệu bằng tay hay khởi động lại.
 
