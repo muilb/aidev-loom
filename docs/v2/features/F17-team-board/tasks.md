@@ -87,6 +87,7 @@ Chưa làm code cho tới khi Owner duyệt plan và giao từng làn.
 | T-17-53 | **Việc tự làm** (tách từ T-17-17): `board.card.start`, `release`, `setPrLink` cho thẻ không dùng agent, nhắc dán link | R9, R19, R26, R27; AC-17-26 (phần engine) | T-17-52 | B | cloud | int | 2 | doing |
 | T-17-54 | **Nối phần ghi ghép project vào engine thật** (tách từ T-17-16): hàm ghi `settings_json.board` trong `service-project`, `engine-host` nối vào cổng `projects.link` | R3; AC-17-24 (phần engine) | T-17-16, T-17-47 | B | cloud | int | 2 | todo |
 | T-17-55 | **Tách phần gọi trạm khỏi `service-board`** thành `service-station-link`, chỉ chuyển file (ADR-023) | ADR-023; không đổi hành vi | T-17-29 | B | cloud | int | 2 | todo |
+| T-17-68 | **Lịch sử thẻ tải theo trang**: khai báo `historyAfter` vào `main` trước; rồi trạm đọc tham số bằng `CardLogQuerySchema`, sai thì trả `invalid_input`; app đọc từng trang từ số lúc nhận khi xét thẻ bị trả lại. Test: hơn 500 dòng thì đọc đủ, không hổng; gặp trạm cũ (nhận lại đúng 500 dòng cũ) thì dừng, không đọc lặp, và khi không chắc thấy đủ thì coi như bị trả lại, như trước | R11, R33, R34 | — | B | cloud | main (khai báo), int | 2 | todo |
 
 ## 2. Ghi chú
 

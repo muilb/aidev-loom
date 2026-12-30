@@ -7,6 +7,7 @@ Bản cài có sẵn mọi thứ cần để chạy, máy không phải cài Nod
 
 - **Dữ liệu** đặt trên ổ của chính máy đó, không đặt trên ổ mạng hay thư mục đồng bộ. Trên Windows, chọn một thư mục chưa có để trạm tự tạo.
 - **Bản sao lưu nên ở ổ đĩa khác.** Không chọn thì trạm đặt cạnh thư mục dữ liệu, và hỏng ổ sẽ mất cả hai. Chọn một thư mục chưa có, trạm tự tạo và chỉ cho tài khoản của bạn đọc.
+- **Máy chỉ có một ổ đĩa** vẫn dùng được: đặt bản sao lưu ở thư mục khác trên cùng ổ, ví dụ `C:\aidev-station-backup`. Cách này cứu được khi xoá nhầm hay hỏng dữ liệu, không cứu được khi hỏng ổ. Vì vậy mỗi tuần nên chép file sao lưu mới nhất sang một máy khác hay ổ USB, và giữ file đó kín như dữ liệu của trạm.
 - **Không đặt hai thư mục này bên trong thư mục chương trình:** lên bản mới là xoá cả thư mục chương trình. Trạm từ chối nếu thấy đặt như vậy.
 
 ## Windows
@@ -23,6 +24,8 @@ Bản cài có sẵn mọi thứ cần để chạy, máy không phải cài Nod
    ```powershell
    .\station init --name "Trạm của nhóm" --data C:\aidev-station-data --backup-dir D:\aidev-station-backup
    ```
+
+   Máy không có ổ `D:` thì thay bằng `--backup-dir C:\aidev-station-backup`.
 
 3. Cho trạm tự chạy khi máy bật, kể cả khi chưa ai đăng nhập:
 
@@ -52,7 +55,7 @@ sudo cp /opt/aidev-station/aidev-station.service /etc/systemd/system/
 sudo systemctl enable --now aidev-station
 ```
 
-Thay `/mnt/o-khac` bằng ổ khác trên máy đó. Trạm không lên thì xem `journalctl -u aidev-station`. Máy có tường lửa thì mở cổng TCP 7443 cho mạng nội bộ. Các lệnh dưới đây chạy bằng `sudo -u aidev-station /opt/aidev-station/station …`.
+Thay `/mnt/o-khac` bằng ổ khác trên máy đó. Máy chỉ có một ổ thì dùng `/var/backups/aidev-station` ở cả hai lệnh có `/mnt/o-khac`. Trạm không lên thì xem `journalctl -u aidev-station`. Máy có tường lửa thì mở cổng TCP 7443 cho mạng nội bộ. Các lệnh dưới đây chạy bằng `sudo -u aidev-station /opt/aidev-station/station …`.
 
 Gỡ trạm; dữ liệu và bản sao lưu còn nguyên:
 

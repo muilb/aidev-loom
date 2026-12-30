@@ -1,6 +1,6 @@
 // Các đường của trạm sau `hello` (plan F17 §5.1). Mọi đường trừ `join` xác thực khoá máy trước khi làm gì khác (AC-17-17).
 import type { Db } from '@aidev/adapter-store';
-import { STATION_PATHS } from '@aidev/contracts';
+import { CardLogQuerySchema, STATION_PATHS } from '@aidev/contracts';
 import { applyCommand, type CommandContext, lastSeq, projectExists, readCard, readCardLog, readEpoch, readProjects, readSnapshot } from '@aidev/station-board';
 import { authenticate } from '../access/auth.ts';
 import { joinRoute } from '../access/join-route.ts';
@@ -39,9 +39,11 @@ export function stationRoutes(db: Db, streams: ChangeStreams, clock: () => numbe
     thenPush(joinRoute(db, clock)),
     authed('GET', STATION_PATHS.projects, ({ res }) => sendJson(res, readProjects(db))),
     authed('GET', pathPattern(STATION_PATHS.board), ({ res }, { now }, id) => sendJson(res, found(readSnapshot(db, id, now)))),
-    authed('GET', pathPattern(STATION_PATHS.cardLog), ({ res }, _ctx, id) => {
+    authed('GET', pathPattern(STATION_PATHS.cardLog), ({ res, url }, _ctx, id) => {
       found(readCard(db, id));
-      sendJson(res, readCardLog(db, id));
+      const query = CardLogQuerySchema.safeParse(Object.fromEntries(url.searchParams));
+      if (!query.success) throw new HttpRefusal('invalid_input');
+      sendJson(res, readCardLog(db, id, query.data.historyAfter));
     }),
     authed('GET', pathPattern((id) => STATION_PATHS.changes(id, '', 0).split('?', 1)[0] ?? ''), ({ req, res, url }, { author }, projectId) => {
       const after = Number(url.searchParams.get('after') ?? '');
