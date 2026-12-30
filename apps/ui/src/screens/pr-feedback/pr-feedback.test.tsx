@@ -65,7 +65,7 @@ describe('dòng góp ý ở header', () => {
 
   it('tiếng Nhật', async () => {
     setup({}, 'ja');
-    expect(await screen.findByText('新しい指摘 3 件')).toBeTruthy();
+    expect(await screen.findByText('新しいコメント 3 件')).toBeTruthy();
   });
 });
 
