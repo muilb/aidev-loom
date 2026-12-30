@@ -69,7 +69,8 @@
       "kind": {
         "check.run": "check {{name}}:",
         "check.setup": "check {{name}} (setup):",
-        "guard.run": "guard {{name}}:"
+        "guard.run": "guard {{name}}:",
+        "pr.create": "lệnh tạo PR:"
       },
       "source": {
         "team": "Nguồn: bản nhóm trên origin",
