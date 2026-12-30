@@ -6,12 +6,15 @@ import fs from 'node:fs';
 import path from 'node:path';
 import type { AgentEvent, AgentRunInput, ApiError, AuditKeyring, CheckStepOutput, DecisionProvider, ProcessResult } from '@aidev/contracts';
 import { createProviderRegistry } from '@aidev/kernel';
-import { createFakeProvider, type FakeStep } from '@aidev/provider-fake';
+import { createFakeProvider, FAKE_MODELS, type FakeStep } from '@aidev/provider-fake';
 import { afterEach, expect } from 'vitest';
 import { defaultEngineGit, type Engine, runningAgentStep, startEngine, type StationKeyPort } from '../src/index.ts';
 import { tempHome } from './helpers.ts';
 
 const RING: AuditKeyring = { activeKeyId: 'k1', keys: [{ id: 'k1', keyHex: randomBytes(32).toString('hex') }] };
+const [FAKE_LARGE] = FAKE_MODELS as [(typeof FAKE_MODELS)[number]];
+/** Reviewer: mục đầu trùng model với implementer nên bị bỏ, reviewer thứ nhất được `fake-b`, thứ hai được `fake-c`. */
+const REVIEWERS = { chain: ['fake-large', 'fake-b', 'fake-c'].map((model) => ({ provider: 'fake', model })) };
 const CHAIN = { chain: [{ provider: 'fake', model: 'fake-large' }] };
 export const PR_URL = 'https://github.example/o/r/pull/8';
 type Files = Record<string, string>;
@@ -51,7 +54,7 @@ export const PR_STEP = { id: 'pr', uses: 'git.pr' };
 
 const workflow = (id: string, steps: readonly object[]) => JSON.stringify({ schema: 'aidev/workflow@1', id, title: id, workspace: 'worktree', input: { request: 'required' }, steps });
 
-export interface Turn { step: string; attempt: number; prompt: string; cwd: string }
+export interface Turn { step: string; attempt: number; prompt: string; cwd: string; model: string }
 /** Lượt agent: ghi file vào worktree. */
 export type Agent = (t: Turn) => Files | undefined;
 
@@ -113,9 +116,9 @@ export async function scenario(o: ScenarioOptions) {
   const turns: Turn[] = [];
   const ref: { engine?: Engine } = {};
   const providers = createProviderRegistry();
-  providers.register(createFakeProvider({ script(input) {
+  providers.register(createFakeProvider({ models: [...FAKE_MODELS, ...['fake-b', 'fake-c'].map((id) => ({ ...FAKE_LARGE, id, alias: id.slice(5), family: id }))], script(input) {
     const at = ref.engine ? runningAgentStep(ref.engine.services.db, input.cwd) : null;
-    const turn: Turn = { step: at?.stepId ?? '?', attempt: at?.attempt ?? 0, prompt: input.prompt, cwd: input.cwd };
+    const turn: Turn = { step: at?.stepId ?? '?', attempt: at?.attempt ?? 0, prompt: input.prompt, cwd: input.cwd, model: input.model };
     turns.push(turn);
     put(input.cwd, o.agent(turn) ?? {});
     return turnEvents(input, o.say?.(turn));
@@ -145,7 +148,7 @@ export async function scenario(o: ScenarioOptions) {
     if (!r.ok) throw new Error(`${name}: ${JSON.stringify(r.error)}`);
     return r.output as R;
   };
-  await call('command', 'settings.update', { agents: { roles: { planner: CHAIN, implementer: CHAIN, reviewer: CHAIN } } });
+  await call('command', 'settings.update', { agents: { roles: { planner: CHAIN, implementer: CHAIN, reviewer: REVIEWERS } } });
   const projectId = (await call<{ project: { id: string } }>('command', 'project.register', { path: repo })).project.id;
   /** Dev xem rồi tin cậy tập lệnh ở commit cấu hình hiện tại. */
   const trust = async () => {

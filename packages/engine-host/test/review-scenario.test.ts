@@ -1,15 +1,16 @@
-// T-07-09: bước `review` trên engine thật + git thật, provider giả. Trượt → quay về sửa → đạt. Hai reviewer, kẹt, chạy tiếp: T-07-10.
+// T-07-09, T-07-10: bước `review` trên engine thật + git thật, provider giả.
 import type { TranscriptEntry } from '@aidev/contracts';
 import { expect, it } from 'vitest';
 import { agentStep, commitStep, git, scenario } from './check-scenario.ts';
 
+const T = { timeout: 180_000 };
 const REVIEW = {
-  id: 'soat', uses: 'review', with: { diversity: 'none', context: [{ files: ['docs/**'] }], criteria_file: 'tieu-chi.md' },
+  id: 'soat', uses: 'review', with: { context: [{ files: ['docs/**'] }], criteria_file: 'tieu-chi.md' },
   on_fail: { goto: 'code', max_attempts: 2, feedback: 'findings' },
 };
 const finding = (o: object) => ({ ref: null, file: 'a.ts', line: 1, severity: 'major', message: 'thiếu kiểm số âm', ...o });
 
-it('AC-07-01, AC-07-03, AC-07-14, AC-07-16: review trượt → quay về code kèm finding → vòng sau đạt, finding đóng; prompt lấy đúng commit được review', { timeout: 180_000 }, async () => {
+it('AC-07-01, AC-07-03, AC-07-14, AC-07-16: review trượt → quay về code kèm finding → vòng sau đạt, finding đóng; prompt lấy đúng commit được review', T, async () => {
   const s = await scenario({
     files: () => ({ 'docs/plan.md': 'Kế hoạch: kiểm số âm\n', 'docs/key.pem': 'khoá riêng\n' }),
     workflows: { soat: [agentStep(), commitStep(), REVIEW] },
@@ -29,7 +30,7 @@ it('AC-07-01, AC-07-03, AC-07-14, AC-07-16: review trượt → quay về code k
   const runs = s.db.prepare("SELECT checked_sha AS sha, output_json AS out FROM step_runs WHERE session_id = ? AND step_id = 'soat' ORDER BY rowid").all<{ sha: string; out: string }>(x.id);
   expect(runs.map((r) => r.sha)).toEqual([git(x.workspace().path, 'rev-parse', 'HEAD~1'), head]);
   expect(JSON.parse(runs[1]?.out ?? '{}')).toMatchObject({
-    checkedSha: head, verdict: 'pass', reviews: [{ reporter: 'soat#1', provider: 'fake', model: 'fake-large' }], context: [{ path: 'docs/plan.md', inlined: true }],
+    checkedSha: head, verdict: 'pass', reviews: [{ reporter: 'soat#1', provider: 'fake', model: 'fake-b' }], context: [{ path: 'docs/plan.md', inlined: true }],
   });
   const [first = '', second = ''] = s.turns.filter((t) => t.step === 'soat').map((t) => t.prompt);
   for (const part of ['Tiêu chí cho sửa a', 'Kế hoạch: kiểm số âm', '+export const a = 2;']) expect(first).toContain(part);
@@ -38,4 +39,57 @@ it('AC-07-01, AC-07-03, AC-07-14, AC-07-16: review trượt → quay về code k
 
   const { items } = await s.call<{ items: TranscriptEntry[] }>('query', 'session.transcript', { sessionId: x.id });
   expect(items.flatMap((e) => (e.item.type === 'turn' ? (e.item.notes ?? []) : []))).toEqual(['context: bỏ docs/key.pem vì là file nhạy cảm', 'context: bỏ docs/key.pem vì là file nhạy cảm']);
+});
+
+const flow = (w: object) => ({ soat: [agentStep(), commitStep(), { ...REVIEW, with: w }] });
+const code = (t: { step: string; attempt: number }) => (t.step === 'code' ? { 'a.ts': `export const a = ${t.attempt + 1};\n` } : undefined);
+const fail = (...findings: object[]) => ({ text: '', structured: { verdict: 'fail', findings } });
+const PASS = { text: '', structured: { verdict: 'pass', findings: [] } };
+
+it('AC-07-04, AC-07-10, AC-07-20: hai reviewer khác model với implementer và với nhau; cùng một lỗi khác mức → một finding ở mức nặng; báo lại bằng ref với lời khác vẫn là nó', T, async () => {
+  const s = await scenario({
+    files: () => ({}), workflows: flow({ reviewers: [{}, {}] }), agent: code,
+    say: (t) => {
+      if (t.step !== 'soat') return undefined;
+      // Vòng đầu có thêm một lỗi được sửa ngay, để vòng hai chưa bị coi là kẹt.
+      if (t.attempt === 1) return t.model === 'fake-b' ? fail(finding({ severity: 'minor' }), finding({ line: 9, message: 'thiếu test' })) : fail(finding({}));
+      const ref = /(\S+) a\.ts:1 \[major\]/.exec(t.prompt)?.[1] ?? '?';
+      return t.attempt === 2 && t.model === 'fake-c' ? fail(finding({ ref, message: 'vẫn chưa chặn số âm' })) : PASS;
+    },
+  });
+  const x = await s.create('soat');
+  expect(await x.settled(), s.errors.join('; ')).toBe('succeeded');
+  expect(s.turns.map((t) => [t.step, t.model])).toEqual([1, 2, 3].flatMap(() => [['code', 'fake-large'], ['soat', 'fake-b'], ['soat', 'fake-c']]));
+  expect(x.states('soat')).toEqual(['1:failed:step_failed', '2:failed:step_failed', '3:passed']);
+  expect(x.findings().map((f) => [f.message, f.state])).toEqual([['thiếu kiểm số âm', 'resolved'], ['thiếu test', 'resolved']]);
+  const seen = s.db.prepare("SELECT r.attempt AS n, o.reporter AS who, o.severity AS sev FROM finding_occurrences o JOIN step_runs r ON r.id = o.step_run_id JOIN findings f ON f.id = o.finding_id WHERE r.session_id = ? AND f.message = 'thiếu kiểm số âm' ORDER BY r.attempt, o.reporter").all(x.id);
+  expect(seen).toEqual([{ n: 1, who: 'soat#1', sev: 'minor' }, { n: 1, who: 'soat#2', sev: 'major' }, { n: 2, who: 'soat#2', sev: 'major' }]);
+  expect(s.db.prepare("SELECT severity FROM findings WHERE session_id = ? AND message = 'thiếu kiểm số âm'").all(x.id)).toEqual([{ severity: 'major' }]);
+});
+
+it('AC-07-05, AC-07-13: hai vòng liền còn đúng một tập finding → stuck, không sửa thêm; người dùng bỏ qua finding rồi chạy tiếp → báo lại cũng không chặn, prompt không nhắc nó', T, async () => {
+  const s = await scenario({ files: () => ({}), workflows: flow({}), agent: code, say: (t) => (t.step === 'soat' ? fail(finding({})) : undefined) });
+  const x = await s.create('soat');
+  expect(await x.settled(), s.errors.join('; ')).toMatch(/^failed:/);
+  expect(x.states('soat')).toEqual(['1:failed:step_failed', '2:failed:stuck']);
+  expect([x.states('code').length, x.session()?.resumable]).toEqual([2, 1]);
+
+  await s.call('command', 'finding.dismiss', { findingId: x.findings()[0]?.id, reason: 'số âm đã chặn ở tầng gọi' });
+  await s.call('command', 'session.resume', { sessionId: x.id });
+  await expect.poll(() => x.session()?.state, { timeout: 90_000 }).toBe('succeeded');
+  expect(x.states('soat').at(-1)).toBe('3:passed');
+  expect(x.states('code')).toHaveLength(2);
+  expect(x.findings().map((f) => f.state)).toEqual(['dismissed']);
+  expect(s.turns.at(-1)?.prompt).not.toContain('## Open findings');
+});
+
+it('AC-07-18: reviewer xong mà không có kết quả đúng khuôn → thử lại một lần kèm lỗi; vẫn vậy → review_invalid, không quay về sửa, không tạo finding', T, async () => {
+  const s = await scenario({ files: () => ({}), workflows: flow({}), agent: code, say: (t) => (t.step === 'soat' ? { text: 'đạt' } : undefined) });
+  const x = await s.create('soat');
+  expect(await x.settled(), s.errors.join('; ')).toMatch(/^failed:/);
+  expect(x.states('soat')).toEqual(['1:failed:review_invalid']);
+  const asked = s.turns.filter((t) => t.step === 'soat').map((t) => t.prompt);
+  expect(asked).toHaveLength(2);
+  expect(asked[1]).toContain('không có structured output');
+  expect([x.states('code'), x.findings()]).toEqual([['1:passed'], []]);
 });
