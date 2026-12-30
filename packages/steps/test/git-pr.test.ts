@@ -110,7 +110,7 @@ describe('steps/git-pr (T-10-11)', () => {
       return 'output' in r ? r.output : undefined;
     };
     for (const pushBlocked of PR_PUSH_BLOCKS) expect(await output(new FakeWorkspaceError(pushBlocked, 'x'))).toEqual({ pushBlocked });
-    for (const err of [new FakeWorkspaceError('pr_unreadable', 'x'), new FakeWorkspaceError('lock_busy', '[pr_not_open] x'), new Error('pr_not_open')]) expect(await output(err)).toBeUndefined();
+    for (const err of [new FakeWorkspaceError('pr_unreadable', 'x'), new FakeWorkspaceError('lock_busy', '[pr_not_open] x'), Object.assign(new Error('x'), { code: 'config_error', reason: 'pr_not_open' }), new Error('pr_not_open')]) expect(await output(err)).toBeUndefined();
   });
 
   it('config_error của gateway → failed: config_error; lỗi lạ → internal_error; output sai dạng → internal_error', async () => {
