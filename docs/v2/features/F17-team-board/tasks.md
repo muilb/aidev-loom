@@ -79,6 +79,7 @@ Chưa làm code cho tới khi Owner duyệt plan và giao từng làn.
 | T-17-43 | **E2E bản đóng gói, mức 1**: nhận ba thẻ, chạy lần lượt, tạm dừng rồi mở lại app, dừng hết | AC-17-02, AC-17-08, AC-17-09 | T-17-33, T-17-39, T-17-40 | D | cloud | int | 0 | todo |
 | T-17-44 | **M4: thử hai người, hai máy Windows, một trạm**: trạm từ bản cài; một thẻ cỡ S từ "Backlog" tới "Xong" với PR thật; ghi kết quả vào `docs/plans/phase3/` | AC-17-01 | T-17-42, T-17-43 | D | hai máy | int | 0 | todo |
 | T-17-45 | **Đóng F17**: INV của Phase 3 vào 03 §2 và `PHASE_INVS`; bảng AC → test; đề xuất chỉnh các con số sau sprint thử đầu tiên bằng PR sửa spec | F17 §4 "Về các con số", INV-22 … INV-24 | T-17-44 | D | cloud | main | 2 | todo |
+| T-17-68 | **Lịch sử thẻ tải theo trang**: khai báo `historyAfter` vào `main` trước; rồi trạm đọc tham số bằng `CardLogQuerySchema`, sai thì trả `invalid_input`; app đọc từng trang từ số lúc nhận khi xét thẻ bị trả lại. Test: hơn 500 dòng thì đọc đủ, không hổng; gặp trạm cũ (nhận lại đúng 500 dòng cũ) thì dừng, không đọc lặp, và khi không chắc thấy đủ thì coi như bị trả lại, như trước | R11, R33, R34 | — | B | cloud | main (khai báo), int | 2 | todo |
 
 ## 2. Ghi chú
 
