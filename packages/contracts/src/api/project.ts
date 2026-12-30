@@ -147,6 +147,13 @@ export const ProjectCleanupWorktreesInputSchema = z.strictObject({
   olderThanDays: z.number().int().min(1).max(CLEANUP_LIMITS.maxDays),
   dryRun: z.boolean(),
 });
+/**
+ * Vì sao không gỡ thư mục tạo dở: `file` lạ hoặc bị sửa, `commit` mới trên branch, `repo` git bên trong, `branch_used` ở thư mục khác,
+ * `not_folder` (đường dẫn là link hoặc file). `path` là chỗ của thứ đó: trong thư mục dở, riêng `branch_used` là đường dẫn đủ của thư mục kia.
+ */
+export const HALF_WORKTREE_FOREIGN_REASONS = ['file', 'commit', 'repo', 'branch_used', 'not_folder'] as const;
+export const HalfWorktreeForeignSchema = z.strictObject({ reason: z.enum(HALF_WORKTREE_FOREIGN_REASONS), path: z.string().min(1).max(2000).optional() });
+export type HalfWorktreeForeign = z.infer<typeof HalfWorktreeForeignSchema>;
 export const CleanupWorktreeItemSchema = z.strictObject({
   sessionId: IdSchema,
   path: PathSchema,
@@ -155,8 +162,8 @@ export const CleanupWorktreeItemSchema = z.strictObject({
   endedAt: TimestampSchema,
   /** Thư mục tạo dở vì app dừng khi `git` đang tạo, agent chưa chạy trong đó: session đã kết thúc, hoặc không còn trong dữ liệu. */
   unfinished: z.enum(['session_ended', 'session_gone']).optional(),
-  /** Mục `unfinished` không gỡ vì có thứ này (file, commit, repo bên trong), không phải do lần tạo đó sinh ra. */
-  foreign: z.string().min(1).max(2000).optional(),
+  /** Mục `unfinished` không gỡ vì có thứ không phải do lần tạo đó sinh ra. */
+  foreign: HalfWorktreeForeignSchema.optional(),
   /** Dung lượng đo được lúc liệt kê; null = không đo được (thư mục đã mất). */
   sizeBytes: count.nullable(),
   /** `dryRun` → luôn false; ngược lại true khi đã gỡ, false kèm `error` khi gỡ lỗi. */
