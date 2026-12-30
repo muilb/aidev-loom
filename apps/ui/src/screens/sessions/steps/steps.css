@@ -50,3 +50,9 @@
 .ss-step[aria-pressed='true']:focus-visible { outline-offset: 5px; }
 .ss-error { margin: 0; padding: var(--space-1) var(--space-2); color: var(--danger); }
 .sv-filter { display: flex; align-items: center; gap: var(--space-2); padding: var(--space-1) var(--space-2); color: var(--fg-muted); }
+
+/* Khung báo hết lượt yêu cầu sửa (T-09-19). */
+.st-limit { flex: none; padding: var(--space-2) var(--space-3); border-bottom: 1px solid var(--border); overflow-wrap: anywhere; }
+.st-limit h3 { margin: 0 0 var(--space-1); font-size: inherit; }
+.st-limit p { margin: 0; }
+.st-limit ul { margin: var(--space-1) 0 0; padding-left: var(--space-4); }

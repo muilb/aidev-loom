@@ -7,6 +7,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useEngine } from '../../../engine/EngineProvider.tsx';
+import { reread } from '../../../engine/reread.ts';
 import { visibleCode, visibleName } from '../common/visibleText.ts';
 
 /** Số event mới nhất đọc để tìm `pr_created` (bước `git.pr` là một trong các bước cuối). */
@@ -42,7 +43,7 @@ function usePrState(sessionId: Id) {
   useEffect(
     () =>
       engine.subscribe(`session:${sessionId}`, (events) => {
-        if (events.some((e) => e.type === 'event' && PR_REFRESH_EVENTS.has(e.event.type))) void qc.invalidateQueries({ queryKey: prKey(sessionId) });
+        if (events.some((e) => e.type === 'event' && PR_REFRESH_EVENTS.has(e.event.type))) void reread(qc, prKey(sessionId));
       }),
     [engine, qc, sessionId],
   );
