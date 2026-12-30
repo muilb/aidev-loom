@@ -79,7 +79,7 @@ Từ dùng trong spec này:
 - R21. Chỉ thành viên khác người phụ trách mới bấm được "Xác nhận xong" hoặc "Cần sửa". Trạm kiểm, không chỉ ẩn nút. Đây là trạng thái của thẻ, không thay bước `approval` của session (F09) hay review PR trên GitHub.
 - R22. "Cần sửa" bắt buộc ghi lý do. Lý do được thêm vào yêu cầu, thẻ về "Sẵn sàng" và phải nhận lại (R11).
 - R23. **Lần sửa là session mới, sửa tiếp trong PR đang review.** Session tách ra từ commit cuối của PR (F10 R8), yêu cầu gồm cả lý do cần sửa, và đẩy tiếp vào PR đó khi đủ bốn điều kiện của F10 R8b. Không đủ → PR mới; tạo xong thì thẻ ghi PR cũ đã được thay. App không tự đóng PR cũ.
-  - Màn nhận ghi rõ một trong hai: "Sửa tiếp trong PR này", hoặc "Sẽ mở PR mới" kèm lý do. PR có commit không do app đẩy thì ghi số commit và người viết. Lúc bắt đầu mà kết quả hoặc commit cuối của PR khác điều đã nhận → không tạo session, lần nhận hết hiệu lực, thẻ ghi lý do.
+  - Màn nhận ghi rõ một trong hai: "Sửa tiếp trong PR này", hoặc "Sẽ mở PR mới" kèm lý do. PR có commit không do app đẩy thì ghi số commit, người viết và các file chúng đổi, theo cùng luật với F10 R8b. Lúc bắt đầu mà kết quả hoặc commit cuối của PR khác điều đã nhận → không tạo session, lần nhận hết hiệu lực, thẻ ghi lý do.
   - Lúc nhận hay lúc bắt đầu mà không đọc được PR → chưa bắt đầu, báo lý do và thử lại (R14); không tự chuyển sang PR mới.
   - Màn nhận luôn cho người dùng **chọn tay "Mở PR mới"**, kể cả khi không vào được GitHub: session tách từ commit cuối của lần trước mà máy này có, và lúc bắt đầu không cần đọc PR cũ.
   - PR đã được sửa theo góp ý trên GitHub (R23c) → tách từ commit cuối của lần sửa đó.

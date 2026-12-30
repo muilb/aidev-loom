@@ -197,7 +197,7 @@ Phạm vi: [spec R6, R6b–R6e](spec.md#4-hành-vi), AC-10-20 … AC-10-28. Số
 
 > Trạng thái: draft — chờ Owner duyệt cùng đặc tả và [ADR-030](../../../adr/ADR-030-pr-review-feedback.md). **Chưa code** trước khi duyệt.
 
-Phạm vi: F10 R8b, R11–R16 (AC-10-29 … 43); F03 R1e, R16 (AC-03-29 … 31); F17 R17, R23, R23c (AC-17-13, 42 … 45). Đo ngày 2026-12-30 trên `int/p3-board` @ `6f447cd6`.
+Phạm vi: F10 R8b, R11–R16 (AC-10-29 … 44); F03 R1e, R16 (AC-03-29 … 31); F17 R17, R23, R23c (AC-17-13, 42 … 45). Đo ngày 2026-12-30 trên `int/p3-board` @ `6f447cd6`.
 
 ## P4.1 Tóm tắt
 
@@ -217,7 +217,7 @@ Phạm vi: F10 R8b, R11–R16 (AC-10-29 … 43); F03 R1e, R16 (AC-03-29 … 31);
 | `kernel` | `continues` lúc tách session; `git-gateway` đẩy tiếp; `session.resume` bỏ `continues` | ~70 (7 867 / 9 000) | 2 |
 | `engine-host` | nối cổng đọc PR, đồng hồ, cổng cho `service-board` | ~80 | 2 |
 | `services/board` | nơi sửa ở màn nhận, session trước lấy theo PR, lý do chờ | ~70 (1 268 / 1 600) | 2 |
-| `services/board-take` | một lý do chờ mới; "Dừng hết" hỏi thêm session sửa theo góp ý qua cổng do `engine-host` nối | ~25 (461 / 500) | 2 |
+| `services/board-take` (sát trần: đo lại trước T-10-45, thiếu chỗ thì tách gói, không nâng trần) | một lý do chờ mới; "Dừng hết" hỏi thêm session sửa theo góp ý qua cổng do `engine-host` nối | ~25 (461 / 500) | 2 |
 | `apps/ui` | dòng ở header, màn chọn, dòng trên thẻ, màn nhận | ~450 | 1 |
 
 `service-views` (1 393 / 1 400) và `service-review` (598 / 600) không đổi: màn hình hỏi thẳng `pr.feedback`.
@@ -226,7 +226,9 @@ Phạm vi: F10 R8b, R11–R16 (AC-10-29 … 43); F03 R1e, R16 (AC-03-29 … 31);
 
 - **Nơi đẩy lên tách khỏi branch của worktree.** Worktree cũ có thể còn giữ branch của PR, và git không cho hai worktree cùng một branch. Vì vậy session sửa có branch riêng, chỉ
   refspec lúc đẩy trỏ sang branch của PR.
-- **Commit nối tiếp (điều kiện 3).** Fetch branch của PR, rồi hỏi git commit app đẩy lần trước có phải tổ tiên của commit cuối không. Danh sách commit ở giữa cho ra số lượng và người viết.
+- **Commit nối tiếp (điều kiện 3).** Fetch branch của PR, rồi hỏi git commit app đẩy lần trước có phải tổ tiên của commit cuối không. Danh sách commit lấy bằng
+  `git rev-list <commit cuối> --not <commit của app> origin/<base>`, cho ra số lượng, người viết. File đổi lấy theo từng commit đó; commit gộp chỉ tính file khác với mọi cha,
+  nên "Update branch" không kéo file của base vào.
   Màn chọn gửi kèm commit cuối đã hiện; khác lúc giao thì `feedback_changed`.
 - **Khối trong mô tả PR.** `git.pr` lưu mã băm của khối vừa viết trong output. Lần sau chỉ thay khối có mã băm đúng như vậy, nên chữ người khác viết vào khối hay khối giả không bị app đè hay nhận là của mình.
 - **Biết session nào là session sửa.** `pr_feedback_given` luôn có ít nhất một dòng cho mỗi lần giao; "Dừng hết" và `fix_running` cùng dựa vào đó.

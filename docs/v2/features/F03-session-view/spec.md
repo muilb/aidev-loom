@@ -98,7 +98,7 @@ Nhìn một session là biết: đang ở bước nào, agent đang làm gì, c�
 
 - R14. Tab Hội thoại: mỗi step run agent có một dòng, gắn ở lượt đầu của step run (memory chọn một lần cho mỗi step run, F15 R54; mục agent tự đọc ở các lượt sau cũng gộp vào dòng này), "Memory: N mục · ≈ T token (mức, chiến lược)", mở ra danh sách mục theo cấp kèm điểm và lý do (engine / Jev / mặc định / cắt vì trần); chiến lược shadow chọn khác thì thêm "<chiến lược>: +a / −b mục"; mục agent tự mở đọc có dấu riêng (F15 R31, §5).
 - R16. **Màn chọn góp ý**: mở từ "Xem góp ý"; mỗi góp ý một ô chọn, có ô ghi thêm và phần "Agent sẽ nhận" (F10 R13, R14).
-  - Hai lựa chọn nơi sửa: "Sửa tiếp trong PR này" (mặc định khi được) và "Mở PR mới". Không sửa tiếp được → lựa chọn đó khoá, kèm lý do. PR có commit không do app đẩy → ghi số commit và người viết (F10 R8b).
+  - Hai lựa chọn nơi sửa: "Sửa tiếp trong PR này" (mặc định khi được) và "Mở PR mới". Không sửa tiếp được → lựa chọn đó khoá, kèm lý do. PR có commit không do app đẩy → ghi số commit, người viết và các file chúng đổi, đánh dấu file cần xem kỹ (F10 R8b).
   - PR thuộc thẻ đang "Chờ review" mà phải mở PR mới → nút "Giao sửa" khoá, ghi "Nhờ một thành viên khác bấm 'Cần sửa' trên thẻ" kèm link tới thẻ (F10 R14).
   - Chữ của góp ý hiện như chữ thường, không tải gì từ ngoài (F10 R11).
   - Có số ký tự đã dùng trên trần. Nút "Giao sửa" khoá khi chưa chọn góp ý nào và ô ghi thêm trống, hoặc khi vượt trần; lý do nằm cạnh nút.
