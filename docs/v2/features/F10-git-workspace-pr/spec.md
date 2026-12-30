@@ -84,7 +84,7 @@ Mỗi session làm việc trong worktree riêng; commit có kiểm soát; push �
   - Exit khác 0 hoặc không chạy được (`command_failed`), exit 0 mà không có URL (`command_no_url`), quá giờ (`command_timeout`) → sang cách 3 của R6, kèm phần cuối stderr (§6).
   - Đăng nhập là việc của công cụ đó. Label, người review, bản nháp… do lệnh của project tự đặt.
 - R7. Chỉ push lên `refs/heads/aidev/<user>/…` của **chính dev** (kiểm trong adapter, test riêng); không bao giờ push lên `main`/`master`/`develop`, branch ngoài namespace của mình, hay force push.
-- R8. **Fork**: session mới (cùng workflow hoặc workflow khác) với base = commit cuối của session nguồn; nguồn phải ở trạng thái cuối.
+- R8. **Fork**: session mới (cùng workflow hoặc workflow khác) với base = commit cuối của session nguồn; nguồn phải ở trạng thái cuối. Giữ nguyên yêu cầu thì chép cả file đính kèm (F18 R20, R21).
 - R8b. **Sửa tiếp trong PR đang review.** Session tách ra để sửa một PR (R14, F17 R23) đẩy tiếp vào branch của PR đó khi đủ **bốn điều kiện**:
   1. PR còn mở;
   2. branch của PR thuộc namespace của chính dev (R7) và nằm trong repo này, không phải fork;

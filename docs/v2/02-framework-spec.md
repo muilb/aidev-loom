@@ -292,6 +292,7 @@ interface AgentRunInput {
   model: string; effort?: 'low' | 'medium' | 'high'; // model luôn có — đã resolve và snapshot (§7.2), provider không tự chọn
   profile: ToolProfile;                             // §7.1: 'read-only' | 'workspace-write' | 'none' — engine đổi 'chat' thành 'read-only' hoặc 'none' trước khi gọi
   outputSchema?: JSONSchema;                        // structured output
+  attachments?: { kind: 'image'; path: string; mediaType: string }[]; // ảnh đính kèm (F18 R15); file chữ đã nằm trong prompt
   resumeSessionId?: string;
   persistSession?: boolean;                         // false → không giữ lịch sử phiên trên đĩa nếu provider làm được (F06 R17)
   toolGuard?: ToolGuard;                            // chuỗi kiểm tra §7.3 của engine; provider readScope 'none' bỏ qua
@@ -474,6 +475,7 @@ Provider phải ánh xạ profile sang cơ chế riêng; provider không ánh x�
   - năng lực của cả hai tầng đủ cho vai trò (`implementer` cần `write`; `reviewer` cần `structuredOutput`);
   - `readScope` của project cho phép;
   - `diversity` (chỉ cho reviewer, so với implementer đã resolve trong cùng session; mặc định `model` = khác `family`).
+- **Bước `review`** (F07, Phase 3): mỗi reviewer được chọn agent riêng, sau mọi vai trò khác, lưu snapshot theo khoá `<bước>#<thứ tự>` (`review#1`). `with.diversity` ghi trong bước thì thay mức của vai trò. Các reviewer trong **cùng một bước** luôn phải khác model với nhau (không trùng cả provider lẫn model), ở mọi mức `diversity`; cùng `family` thì được. `agentErrors` của reviewer cũng theo khoá này. Dự phòng lúc chạy giữ cả luật này.
 - Thứ tự resolve trong một session: vai trò của **bước ghi file đầu tiên** (base `implementer`, có thể là vai trò tuỳ chỉnh như `tester`) trước, rồi tới các vai trò khác, để `diversity` có giá trị để so. Workflow có nhiều vai trò base `implementer` → reviewer phải khác **tất cả** các agent đã resolve của chúng.
 - Không mục nào dùng được → `session.create` trả `validation_failed` với `agentErrors[role] = [{ref, reason}]`. Không tạo session.
 - Kết quả (mục chọn + lý do bỏ qua từng mục trước nó + phần còn lại của chuỗi, cho dự phòng lúc chạy) được snapshot (§3.10) và hiển thị nguyên văn trên UI — UI **không** tự tính lại.
@@ -483,7 +485,7 @@ Provider phải ánh xạ profile sang cơ chế riêng; provider không ánh x�
   - `diversity` giữ cho **cả hai phía**, theo mức của reviewer đã snapshot (`none` → không xét; không biết `family` của model → coi như trùng):
     - reviewer phải khác **mọi** agent mà các vai trò base `implementer` đã dùng trong session, kể cả agent trước khi chuyển;
     - implementer KHÔNG ĐƯỢC chuyển sang agent trùng với agent hiện tại của một reviewer trong session, dù reviewer đó chưa chạy;
-  - ghi event `agent_fallback {role, from, to, reason}`.
+  - ghi event `agent_fallback {role, from, to, reason, reviewer?}` (`reviewer` = khoá của reviewer trong bước `review`, chỉ reviewer đó đổi agent).
 
   Mặc định `fail`.
 
@@ -620,7 +622,8 @@ memory_commits(sha PK, session_id FK, approval_id FK, content_hash, entry_ids_js
 personal_memory(id PK, project_id FK?, title, summary, body, tags_json, paths_json, created_at, updated_at)
 memory_eval_runs(id PK, project_id FK, strategies_json, dataset_hash, metrics_json, created_at)
 leases(session_id PK FK, executor_id, acquired_at)
-board_link, board_accept, board_outbox, board_cache, board_plan   -- Phase 3 (F17 §6): thẻ ↔ session, nội dung đã nhận (mã băm), hàng chờ gửi trạm, bản sao bảng việc (tải lại được), kế hoạch sprint đang soạn và mã của lần đưa đi (migration 012); cột chốt ở plan F17. Bảng của trạm nằm trong DB riêng của trạm, không ở đây
+board_link, board_accept, board_outbox, board_cache, board_plan   -- Phase 3 (F17 §6): thẻ ↔ session, nội dung đã nhận (mã băm), hàng chờ gửi trạm, bản sao bảng việc (tải lại được), kế hoạch sprint đang soạn và mã của lần đưa đi (migration 012); cột chốt ở plan F17. Thẻ nháp (F17 R42) không có bảng riêng: thẻ nháp nào đã thành thẻ nào đọc từ event `board_drafts_sent`, `board_draft_created`. Bảng của trạm nằm trong DB riêng của trạm, không ở đây
+session_inputs   -- Phase 3 (F18 §6): ảnh và file chữ đính kèm, theo yêu cầu của session hoặc theo một tin chat; nội dung ở <AIDEV_HOME>/sessions/<id>/inputs/
 pr_watch(pr_url PK, project_id FK, session_id FK, state, snapshot_json, head_sha, changed_at, approved, changes_requested, new_count, read_at, next_read_at, error)   -- Phase 3 (F10 R11, R12), migration 011: lần đọc gần nhất của PR do máy này tạo
              -- session_id: session đẩy gần nhất lên PR; state: open | merged | closed | unknown; snapshot_json: góp ý đã che secret, mỗi lần đọc thay bản cũ; error: mã lý do, không có thông điệp của `gh`
 pr_feedback_given(session_id FK, pr_url, remote_id, content_hash, PRIMARY KEY(session_id, remote_id))   -- Phase 3 (F10 R13), migration 011: góp ý nào đã giao cho session nào, ở bản nào (`remote_id` rỗng = chỉ giao ý ghi thêm); không có chữ của góp ý
@@ -694,6 +697,7 @@ Khai báo trong `contracts/api.ts`, mỗi mục có schema input/output (zod). `
 | command | `session.create / cancel / pause / resume / fork / rename / pin / archive`, `session.cancelTurn` (dừng lượt chat) | F02, F03, F04 |
 | query | `approvals.pending({cursor, limit})` (cũ nhất trước), `approval.get({approvalId})` | F09, F16 |
 | command | `approval.decide`, `input.submit({sessionId, text} \| {approvalId, values})` (một lệnh, hai dạng `.strict()`: chat F04, bước `input` F09), `finding.dismiss({findingId, reason})`, `finding.reopen({findingId})` | F04, F09 |
+| command | `attachment.add`, `attachment.remove` (Phase 3; `session.create` và `input.submit` nhận `attachments?`); query `attachment.get` | F18 §6 |
 | query | `workflow.schema()`, `workflow.source({id, source, projectId?})`, `workflow.promptFile({path})` (chỉ từ UI), `workflow.validate({yaml, prompts?, source?, projectId?})`, `workflow.dryRun({yaml, prompts?, source?, scenario})` (không ghi gì; Phase 3) | F05 |
 | command | `workflow.save({yaml, prompts, expectedHash, opened?})`, `workflow.delete({id, expectedHash})`, `workflow.export({id, source, projectId?, targetDir})` (chỉ từ UI, INV-10; Phase 3) | F05 |
 | topic | `workflows` → `{ids}` (thư mục workflow của người dùng vừa đổi; phải đăng ký, không có push ban đầu; Phase 3) | F05 |
@@ -723,8 +727,8 @@ Khai báo trong `contracts/api.ts`, mỗi mục có schema input/output (zod). `
 | command | `memory.eval.run` | F15 |
 | command | `memory.proposal.decide`, `memory.restoreHidden`, `memory.createPr`, `memory.personal.save / remove` | F15 |
 | command | `project.trust({projectId, configSha, commandsHash})` (tin cậy / tin cậy lại; hai hash phải khớp bản người dùng đã xem trong `project.trustInfo`, lệch → `conflict`) | F12 |
-| query | `board.get({projectId})`, `board.card({cardId})`, `board.status()`, `board.plan.get({projectId})` (Phase 3) | F17 |
-| command | `board.join / confirmCert / leave / linkProject`, `board.card.save / move / accept / start / release / review`, `board.sprint.open / close`, `board.plan.save / discard / send / resume`, `board.pause / resume / stopAll` (Phase 3; chỉ từ UI, INV-10; danh sách và schema chốt ở plan F17) | F17 |
+| query | `board.get({projectId})`, `board.card({cardId})`, `board.status()`, `board.plan.get({projectId})`, `board.drafts.get({projectId, source})` (Phase 3) | F17 |
+| command | `board.join / confirmCert / leave / linkProject`, `board.card.save / move / accept / start / release / review`, `board.sprint.open / close`, `board.plan.save / discard / send / resume`, `board.drafts.create`, `board.pause / resume / stopAll` (Phase 3; chỉ từ UI, INV-10; danh sách và schema chốt ở plan F17) | F17 |
 | query | `pr.feedback({sessionId})` → PR, góp ý đã đọc, số người duyệt / yêu cầu sửa, giờ đọc cuối, lỗi, sửa tiếp được không và vì sao, commit cuối, các commit không do app đẩy và file chúng đổi; `pr.fixSummary({sessionId})` → câu trả lời cuối của lần sửa, đã bị cắt bớt chưa, và commit đã đẩy (F10 R16); `pr.feedbackSummary({projectId})` → số góp ý mới và session đang sửa theo từng PR (Phase 3) | F10, F03, F17 |
 | command | `pr.feedback.refresh({sessionId})`, `pr.feedback.start({sessionId, headSha, items: [{id, contentHash}], note?, frameId, newPr?})` → `{session}` (Phase 3; chỉ từ UI, INV-10). `session.resume` nhận thêm `newPr?: true` (F10 R8b) | F10, F03 |
 | query | `ping()` → `{pong, apiVersion}` (kiểm kết nối và phiên bản API, 01 §4) | |
@@ -798,7 +802,7 @@ Mã lỗi API: `invalid_input`, `not_found`, `conflict` (trạng thái không ch
 
 Lệnh `pr.feedback.*` (F10 R14, Phase 3) dùng lại các mã trên, kèm `reason`: `conflict` với `feedback_changed`, `stopped_all` (bấm "Dừng hết" trong lúc đang giao, F17 R17), `fix_running` (kèm mã session), `pr_not_open`, `pr_not_own_branch`, `pr_history_rewritten`, `pr_config_changed` (commit của người khác chạm `.aidev/`), `pr_commit_missing`, `pr_unreadable`, `card_in_review` (phải dùng "Cần sửa" trên thẻ). Bước `git.pr` đẩy tiếp vào PR cũ mà không đủ điều kiện → `workspace_error` với `pr_not_open` / `pr_head_moved` / `pr_unreadable`, session chạy tiếp được.
 
-Lệnh `board.*` (F17, Phase 3) dùng lại các mã trên, kèm `reason`: `conflict` với `card_claimed` (máy khác đang giữ thẻ), `card_changed` (số bản cũ), `claim_expired` (mã giữ hết hiệu lực), `transition_not_allowed` (trái bảng F17 R9, gồm người phụ trách tự xác nhận xong), `station_offline`, `plan_changed` (kế hoạch đã đổi sau lần màn hình đọc), `plan_not_ready` (còn thẻ chưa đi được), `plan_sending` (đang đưa đi); `unsupported` với `station_version` (app và trạm lệch phiên bản kết nối).
+Lệnh `board.*` (F17, Phase 3) dùng lại các mã trên, kèm `reason`: `conflict` với `card_claimed` (máy khác đang giữ thẻ), `card_changed` (số bản cũ), `claim_expired` (mã giữ hết hiệu lực), `transition_not_allowed` (trái bảng F17 R9, gồm người phụ trách tự xác nhận xong), `station_offline`, `plan_changed` (kế hoạch đã đổi sau lần màn hình đọc), `plan_not_ready` (còn thẻ chưa đi được), `plan_sending` (đang đưa đi), `draft_same_title` (bảng đã có thẻ cùng tiêu đề, phải hỏi người dùng), `drafts_sending` (đang tạo thẻ từ chính danh sách nháp này); `unsupported` với `station_version` (app và trạm lệch phiên bản kết nối).
 
 Lệnh soạn workflow (F05, Phase 3) dùng lại các mã trên, kèm `reason`: `conflict` với `workflow_changed` (bản trên đĩa khác bản đã mở), `workflow_exists` (tạo mới mà `id` đã có, hay file prompt đã có với nội dung khác), `export_file_exists`, `prompt_in_use` (sửa file prompt mà workflow khác đang dùng); `validation_failed` với `workflow_invalid`, `prompts_mismatch` (thiếu hay thừa file prompt so với workflow; `details` nêu tên file).
 
