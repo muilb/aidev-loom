@@ -2,7 +2,7 @@
 // Không import Node builtin ở đây: dependency-cruiser cấm `apps/ui` dùng Node (renderer sandboxed).
 import react from '@vitejs/plugin-react';
 import { defineConfig, type Plugin } from 'vite';
-import { packLocales, pureModules, readOnlyGfm } from './vite-bundle.ts';
+import { dropUnusedParts, packLocales, pureContracts, pureModules, readOnlyGfm } from './vite-bundle.ts';
 
 /**
  * CSP cho `vite dev` (trình duyệt, engine giả): HMR cần `ws://localhost:5173` và style nội tuyến. Chỉ chèn khi chạy dev
@@ -44,7 +44,7 @@ export function devCsp(): Plugin {
 }
 
 export default defineConfig({
-  plugins: [react(), devCsp(), packLocales(), readOnlyGfm()],
+  plugins: [react(), devCsp(), packLocales(), readOnlyGfm(), pureContracts(), dropUnusedParts()],
   // Electron nạp `index.html` qua file:// / custom protocol → đường dẫn tương đối.
   base: './',
   build: {
