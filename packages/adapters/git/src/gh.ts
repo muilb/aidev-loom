@@ -1,6 +1,6 @@
 // Gọi `gh` (GitHub CLI): execFile qua ProcessRunner, đường dẫn tuyệt đối đã resolve, env allowlist (F10 R3, R6).
-// Chỉ dùng `gh api user`, `gh label list`, `gh pr create` (plan F10 §6); lỗi → caller dùng phương án dự phòng.
-import type { ProcessResult, ProcessRunner } from '@aidev/contracts';
+// Chỉ dùng `gh api user`, `gh label list`, `gh pr create` (plan F10 §6), và truy vấn đọc PR của `pr-read.ts`; lỗi → caller dùng phương án dự phòng.
+import type { AbortSignalLike, ProcessResult, ProcessRunner } from '@aidev/contracts';
 import { LOCAL_TIMEOUT_MS } from './git.ts';
 
 /** Biến xác thực của `gh` (mặc định của `passEnv`). */
@@ -16,7 +16,7 @@ export interface GhClientOptions {
 
 export interface GhClient {
   /** Chạy `gh <args>` trong `cwd`; không ném lỗi theo exit code — caller tự xem `exitCode`. */
-  run(cwd: string, args: readonly string[], opts?: { stdin?: string; timeoutMs?: number }): Promise<ProcessResult>;
+  run(cwd: string, args: readonly string[], opts?: { stdin?: string; timeoutMs?: number; signal?: AbortSignalLike }): Promise<ProcessResult>;
 }
 
 export function createGhClient(o: GhClientOptions): GhClient {
@@ -28,6 +28,7 @@ export function createGhClient(o: GhClientOptions): GhClient {
         cwd,
         timeoutMs: opts.timeoutMs ?? LOCAL_TIMEOUT_MS,
         ...(opts.stdin !== undefined ? { stdin: opts.stdin } : {}),
+        ...(opts.signal ? { signal: opts.signal } : {}),
         passEnv: o.passEnv ?? GH_AUTH_ENV,
       }),
   };
