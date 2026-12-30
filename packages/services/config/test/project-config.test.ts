@@ -141,11 +141,11 @@ describe('service-config — project.config (Q3 của plan F12, AC-12-13 engine;
     expect(out.roles.errors).toEqual([expect.objectContaining({ file: '.aidev/roles.yaml', path: expect.stringMatching(/^\/roles\/empty\/label/) })]);
   });
 
-  it('registerConfigHandlers: không có cổng → không đăng ký; có cổng → project.config, project.checks', () => {
+  it('registerConfigHandlers: không có cổng → không đăng ký; có cổng → project.config', () => {
     const router = { services: {}, handle: vi.fn(), publish: vi.fn() } as unknown as KernelRouter;
     registerConfigHandlers(router);
     expect(router.handle).not.toHaveBeenCalled();
     registerConfigHandlers(router, { git: fakeGit({}), project: () => undefined });
-    expect(vi.mocked(router.handle).mock.calls.map((c) => c[0])).toEqual(['project.config', 'project.checks']);
+    expect(vi.mocked(router.handle).mock.calls.map((c) => c[0])).toEqual(['project.config']);
   });
 });
