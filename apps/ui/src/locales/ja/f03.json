@@ -2,7 +2,7 @@
   "transcript": {
     "label": "会話",
     "you": "あなた",
-    "draftTag": "カードを下書き",
+    "draftTag": "タスクを下書き",
     "draftExtra": "アプリが追加した内容",
     "draftImplied": "ここまでの会話から",
     "codeBlock": "コードブロック",
