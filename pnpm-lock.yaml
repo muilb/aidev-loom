@@ -674,6 +674,15 @@ importers:
         specifier: workspace:*
         version: link:../../contracts
 
+  packages/services/pr-feedback:
+    dependencies:
+      '@aidev/contracts':
+        specifier: workspace:*
+        version: link:../../contracts
+      '@aidev/kernel':
+        specifier: workspace:*
+        version: link:../../kernel
+
   packages/services/project:
     dependencies:
       '@aidev/contracts':
