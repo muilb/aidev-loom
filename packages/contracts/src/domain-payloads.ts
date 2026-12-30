@@ -29,7 +29,11 @@ const shortText = z.string().min(1).max(500);
 const role = z.string().regex(/^[a-z][a-z0-9_-]{0,63}$/);
 
 export const DOMAIN_EVENT_PAYLOAD_SCHEMAS = {
-  agent_fallback: z.strictObject({ role, from: AgentChoiceSchema, to: AgentChoiceSchema, reason: shortText }),
+  agent_fallback: z.strictObject({
+    role, from: AgentChoiceSchema, to: AgentChoiceSchema, reason: shortText,
+    /** Reviewer của bước `review`, khoá `<bước>#<thứ tự>` (`reviewerKey`): chỉ reviewer đó đổi agent. Vắng = đổi cho cả vai trò. */
+    reviewer: z.string().regex(/^[a-z][a-z0-9-]{0,39}#[1-9]$/).optional(),
+  }),
   loop_iteration: z.strictObject({
     iteration: count, cause: z.string().min(1).max(64), fromStep: StepIdSchema, toStep: StepIdSchema, count, max: count,
   }),
