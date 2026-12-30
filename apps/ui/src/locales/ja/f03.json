@@ -205,7 +205,8 @@
     "workspace_error": "ワークスペースエラー",
     "config_error": "設定エラー",
     "interrupted": "中断",
-    "internal_error": "内部エラー"
+    "internal_error": "内部エラー",
+    "stuck": "行き詰まり: レビュアーが前回と同じ指摘を繰り返しました"
   },
   "view": {
     "loadFailed": "セッションを読み込めませんでした（{{code}}）。"
