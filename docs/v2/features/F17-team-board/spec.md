@@ -146,7 +146,7 @@ Từ dùng trong spec này:
   - Khối sai khuôn hoặc viết dở → không tạo nửa danh sách; app nói sai ở đâu, có nút "Nhờ AI sửa lỗi". Chỉ khối mới nhất tạo được thẻ; khối cũ vẫn xem được.
   - App chỉ đọc khối trong câu trả lời của đúng lượt "Soạn thẻ" (tin của "Nhờ AI sửa lỗi" cũng là một lượt như vậy). Một câu trả lời có từ hai khối trở lên là sai khuôn; app không tự lấy khối nào.
 - R44. **Màn thẻ nháp.** Hiện trọn từng thẻ, sửa được, bỏ chọn được. Ký tự không nhìn thấy hiện thành dấu có mã và thẻ đó mặc định không chọn (như R10b). Chuỗi giống khoá bí mật hiện ở dạng đã che, đúng bản sẽ gửi.
-  - Tiêu đề trùng với bất kỳ thẻ nào trên bảng, sau khi bỏ hoa thường, dấu câu và khoảng trắng → nhãn "Giống WS-12", mặc định không chọn. Người dùng tự chọn lại thẻ đang mang nhãn này là đã đồng ý trùng, nên lúc gửi app không hỏi lần nữa.
+  - Tiêu đề trùng với bất kỳ thẻ nào trên bảng, sau khi bỏ hoa thường, dấu câu và khoảng trắng (chữ rộng và chữ hẹp tiếng Nhật coi là một) → nhãn "Giống WS-12", mặc định không chọn. Người dùng tự chọn lại thẻ đang mang nhãn này là đã đồng ý trùng, nên lúc gửi app không hỏi lần nữa.
   - Thẻ còn lỗi mà vẫn được chọn → nút tạo tắt. Thiếu người, cỡ hay điều kiện xong không phải lỗi ở bước này: Backlog cho phép, thẻ chỉ mang nhãn "thiếu …".
   - Chưa nối trạm, chưa ghép project, mất kết nối hoặc trạm lệch phiên bản → vẫn soạn và xem được, nút tạo tắt kèm lý do. App không xếp hàng tạo ngầm. Có nút chép ra Markdown.
 - R45. **"Đưa … thẻ vào Backlog"** gửi lần lượt theo thứ tự, xếp vào cuối Backlog, mỗi thẻ một mã riêng tính từ nguồn, vị trí và nội dung thẻ. Trên cùng một máy, bấm lại, mất câu trả lời hay mở lại app không tạo thẻ trùng.
