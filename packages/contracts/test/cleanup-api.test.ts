@@ -49,6 +49,11 @@ describe('API dọn dẹp (F10 R9, Q-F10-2)', () => {
     // T-10-44: thư mục tạo dở, và thứ lạ làm app không gỡ.
     const one = (o: object) => ProjectCleanupWorktreesOutputSchema.safeParse({ dryRun: false, items: [{ ...item, removed: false, ...o }], truncated: false }).success;
     expect([one({ unfinished: 'session_gone' }), one({ unfinished: 'session_ended', foreign: { reason: 'file', path: 'a.md' } }), one({ foreign: { reason: 'commit' } })]).toEqual([true, true, true]);
+    // Lần gỡ gửi kèm đúng các mục đã xem.
+    const { sizeBytes: _size, removed: _removed, ...seen } = item;
+    const input = (expected: unknown) => ProjectCleanupWorktreesInputSchema.safeParse({ projectId: PID, olderThanDays: 30, dryRun: false, expected }).success;
+    expect([input([]), input([seen, { ...seen, unfinished: 'session_gone' }]), one({ changed: true })]).toEqual([true, true, true]);
+    expect([input([{ ...seen, removed: false }]), input([{ path: seen.path }]), input(Array(501).fill(seen)), one({ changed: false })]).toEqual([false, false, false, false]);
     expect([one({ unfinished: true }), one({ foreign: 'a.md' }), one({ foreign: { reason: 'khác' } })]).toEqual([false, false, false]);
   });
 
