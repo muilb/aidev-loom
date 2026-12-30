@@ -16,7 +16,7 @@ const maxItems = PR_FEEDBACK_LIMITS.perKind * PR_FEEDBACK_KINDS.length;
 
 /** `reason` của lệnh `pr.feedback.*` (02 §13), đều đi với `conflict`. `fix_running` kèm session đang sửa ở `pr.feedback`. */
 export const PR_FEEDBACK_ERROR_REASONS = [
-  'feedback_changed', 'fix_running', 'pr_not_open', 'pr_not_own_branch', 'pr_history_rewritten', 'pr_config_changed', 'pr_commit_missing', 'pr_unreadable',
+  'feedback_changed', 'stopped_all', 'fix_running', 'pr_not_open', 'pr_not_own_branch', 'pr_history_rewritten', 'pr_config_changed', 'pr_commit_missing', 'pr_unreadable',
   'card_in_review',
 ] as const;
 

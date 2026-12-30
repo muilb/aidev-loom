@@ -1,6 +1,6 @@
 // T-17-65: thẻ bị trả lại thì phải nhận lại, máy ở mức 1 không tự lấy lại (F17 R11, R26; AC-17-40), trạm thật và agent giả.
-import { expect } from 'vitest';
-import { NEWS, SLOW, team, withAgent } from './agents.ts';
+import { expect, it } from 'vitest';
+import { NEWS, NO_AGENT, SLOW, team } from './agents.ts';
 
 const MINUTE = 60_000;
 
@@ -37,7 +37,7 @@ async function mustAcceptAgain({ a, b, id, ready }: Awaited<ReturnType<typeof wo
   await expect.poll(() => b.sessions(), NEWS).toBe(3);
 }
 
-withAgent('AC-17-40: mức 1, Bình bấm "Trả lại" thẻ máy mình đang giữ → thẻ về "Sẵn sàng", máy không tự lấy lại; bấm nhận thì máy chạy', async () => {
+it.skipIf(NO_AGENT)('AC-17-40: mức 1, Bình bấm "Trả lại" thẻ máy mình đang giữ → thẻ về "Sẵn sàng", máy không tự lấy lại; bấm nhận thì máy chạy', async () => {
   const t = await working();
   const { station, b, id } = t;
   await b.run('card.release', { cardId: id, expectedRev: await b.rev(id), reason: 'Bận việc khác' });
@@ -45,7 +45,7 @@ withAgent('AC-17-40: mức 1, Bình bấm "Trả lại" thẻ máy mình đang g
   expect([...station.errors, ...b.app.errors]).toEqual([]);
 }, 2 * SLOW);
 
-withAgent('AC-17-40: mức 1, máy của Bình mất liên lạc, An trả lại thẻ, máy đó nối lại → cũng không tự lấy lại; bấm nhận thì máy chạy', async () => {
+it.skipIf(NO_AGENT)('AC-17-40: mức 1, máy của Bình mất liên lạc, An trả lại thẻ, máy đó nối lại → cũng không tự lấy lại; bấm nhận thì máy chạy', async () => {
   const t = await working();
   const { station, a, b, id } = t;
   b.app.close();

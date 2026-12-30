@@ -23,7 +23,7 @@ async function setup(over: Partial<Card> = {}, { accept = true, auto = false, ca
   /** Các session nguồn mà bản workflow được tra theo. */
   const sources = new Set<string | null>();
   const sessions = {
-    tokenCap: () => cap,
+    tokenCap: () => cap, fixes: { ids: () => [], stopStarting: () => undefined },
     hasPlanApproval: vi.fn((_project: string, _workflow: string, _forkFrom: string | null) => Promise.resolve(plan)),
     cancel: () => Promise.resolve(),
     create: vi.fn((input: NewSession, _forkFrom: string | null) => (made.push(input), Promise.resolve(SESSION))),

@@ -119,7 +119,7 @@ function Actions({ id, blocked, roles, isChat, serverError, budgetCap, declared,
       {onOpenChecks && isChecksMissing(serverError) && (
         <button type="button" className="sh-btn" onClick={onOpenChecks}>{t('error.openChecks')}</button>
       )}
-      {onOpenWorkflowTrust && (blocked === 'workflowUntrusted' || needsWorkflowTrust(serverError)) && (
+      {onOpenWorkflowTrust && (blocked === 'workflowUntrusted' || blocked === 'workflowUnconfirmed' || needsWorkflowTrust(serverError)) && (
         <button type="button" className="sh-btn" onClick={onOpenWorkflowTrust}>{t('blocked.openWorkflowTrust')}</button>
       )}
       <button type="button" className="sh-btn" onClick={onCancel}>
@@ -243,7 +243,7 @@ function NewSessionForm({ projectId: projectProp, projectLocked, workflowId: wor
         onOpenSecurity={onOpenSecurity && (() => (onClose(), onOpenSecurity()))}
         onOpenTrust={onOpenTrust && d.projectId !== null ? () => (onClose(), onOpenTrust(d.projectId as string)) : undefined}
         onOpenChecks={onOpenChecks && d.projectId !== null ? () => (onClose(), onOpenChecks(d.projectId as string)) : undefined}
-        onOpenWorkflowTrust={wf && d.projectId !== null ? () => (clearError(), onOpenWorkflowTrust({ projectId: d.projectId as string, id: wf.id, base: base?.choice.applied })) : undefined}
+        onOpenWorkflowTrust={wf && (d.projectId !== null || wf.source === 'user') ? () => (clearError(), onOpenWorkflowTrust({ source: wf.source === 'user' ? 'user' : undefined, projectId: d.projectId ?? undefined, id: wf.id, base: base?.choice.applied })) : undefined}
       />
     </form>
   );

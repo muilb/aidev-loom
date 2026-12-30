@@ -81,6 +81,16 @@ describe('service-workflow-library: workflow.validate (T-05-20)', () => {
     expect(await brief(yaml('prompts/a.md'), [{ path: 'prompts/a.md', text: 'x'.repeat(64 * 1024 + 1) }])).toEqual([[11, 'error', 'prompt_too_large']]);
   });
 
+  it('T-07-02: criteria_file của bước review kiểm như prompt_file, lỗi ở đúng dòng của nó', async () => {
+    const yaml = (f: string) => `${HEAD}steps:\n${AGENT}  - id: soat\n    uses: review\n    with:\n      criteria_file: ${f}\n`;
+    // Loại bước `review` chưa đăng ký nên còn lỗi `unknown_step_type`; ở đây chỉ xét lỗi về file.
+    const fileErrors = async (f: string, prompts?: Draft['prompts']) => (await run(yaml(f), prompts)).issues.filter((i) => i.path?.at(-1) === 'criteria_file');
+    expect(await fileErrors('prompts/khong-co.md')).toMatchObject([{ line: 15, severity: 'error', code: 'prompt_not_found', path: ['steps', 1, 'with', 'criteria_file'] }]);
+    expect(await fileErrors('prompts/lon.md')).toMatchObject([{ line: 15, code: 'prompt_too_large' }]);
+    expect(await fileErrors('prompts/a.md')).toEqual([]);
+    expect(await fileErrors('prompts/moi.md', [{ path: 'prompts/moi.md', text: 'x' }])).toEqual([]);
+  });
+
   it('các file prompt cộng lại quá trần → lỗi ở bước làm vượt', async () => {
     const step = (i: number) => `  - id: b${i}\n    uses: agent\n    with: { role: reviewer, profile: read-only, prompt_file: p${i}.md }\n`;
     const n = [1, 2, 3, 4, 5];

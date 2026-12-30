@@ -136,7 +136,7 @@ export function createLayeredCatalog(base: WorkflowCatalog, deps: LayeredCatalog
   const userInSessions = deps.userInSessions === true;
   /** Bản ở máy này mà session dùng khi project không có: của người dùng (khi đã bật), không thì built-in. */
   const local = async (id: string): Promise<CatalogEntry | undefined> =>
-    (userInSessions ? (await user()).entries.find((x) => x.workflow.id === id) : undefined) ?? base.list().find((x) => x.workflow.id === id);
+    (userInSessions && id !== CHAT_WORKFLOW_ID ? (await user()).entries.find((x) => x.workflow.id === id) : undefined) ?? base.list().find((x) => x.workflow.id === id);
   const find: LayeredCatalog['find'] = async (id, { projectId, source, at }) => {
     if (source === 'user' || (source !== 'built-in' && projectId !== undefined)) {
       const p = source === 'user' ? await user() : await project(projectId ?? '', at);
