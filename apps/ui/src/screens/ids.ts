@@ -2,7 +2,7 @@
 // Khung (`shell/context.tsx`, `shell/layout-state.ts`, …) chỉ import từ đây; `registry.ts` (nạp lười
 // component của màn) import file này. Màn dùng `useShell` / `useScreenLocation` vì thế không tạo vòng import.
 
-export const SCREEN_IDS = ['sessions', 'workflows', 'projects', 'memory', 'audit', 'needsYou', 'settings'] as const;
+export const SCREEN_IDS = ['sessions', 'workflows', 'projects', 'memory', 'audit', 'board', 'needsYou', 'settings'] as const;
 export type ScreenId = (typeof SCREEN_IDS)[number];
 
 /** Màn mặc định khi chưa có bố cục đã lưu (F16 R2: Sessions). */

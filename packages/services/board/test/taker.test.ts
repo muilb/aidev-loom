@@ -28,7 +28,7 @@ async function setup(boards: Record<string, BoardCard[]>, saved: Partial<BoardSe
   cleanups.push(() => env.close());
   env.setNow(NOON);
   env.db.exec(`CREATE TABLE board_link (claim_token TEXT PRIMARY KEY, session_id TEXT, project_id TEXT, card_id TEXT, attempt INTEGER, created_at INTEGER, closed_at INTEGER);
-    CREATE TABLE board_accept (card_id TEXT PRIMARY KEY, project_id TEXT, content_hash TEXT, workflow_source TEXT, workflow_hash TEXT, mode TEXT, accepted_at INTEGER);
+    CREATE TABLE board_accept (card_id TEXT PRIMARY KEY, project_id TEXT, content_hash TEXT, workflow_source TEXT, workflow_hash TEXT, mode TEXT, accepted_at INTEGER, station_epoch TEXT, station_seq INTEGER);
     CREATE TABLE approvals (id TEXT PRIMARY KEY, session_id TEXT, step_run_id TEXT, kind TEXT, state TEXT, payload_json TEXT);
     INSERT INTO workflow_snapshots (hash, workflow_json, created_at) VALUES ('h', '{}', 0)`);
   let settings: BoardSettings = { ...DEFAULT_BOARD_SETTINGS, joined: JOINED, ...saved };

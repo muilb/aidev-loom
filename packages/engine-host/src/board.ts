@@ -1,14 +1,18 @@
 // Nối cổng của engine vào `service-board` (F17, plan §3): cài đặt trạm và khoá máy do main cất.
+import { withRefView } from '@aidev/adapter-git';
 import { API_VERSION, ApiFailure, type ApiName, apiError, type ApiOutput, DEFAULT_BOARD_SETTINGS, type ExpectedWorkflow, type Workflow } from '@aidev/contracts';
 import type { HandlerRegistrar } from '@aidev/kernel';
 import { type BoardDeps, registerBoardHandlers, type SessionPort } from '@aidev/service-board';
 import { createProjectStore } from '@aidev/service-project';
 import { createSettingsStore } from '@aidev/service-settings';
+import { askShared } from './ask-shared.ts';
 import type { RouterHost } from './router.ts';
 import type { StationKeyPort } from './station-key.ts';
 
 type Preview = ApiOutput<'workflow.preview'>;
 
+/** Một lần tra workflow lâu hơn chừng này thì coi như không đọc được: bảng việc không đứng chờ một lệnh git bị treo. */
+const LOOK_MS = 30_000;
 const UNREADABLE = { version: null, blocked: 'workflow_invalid', agentReady: false } as const;
 
 type Trust = Preview['trust'];
@@ -27,6 +31,13 @@ function caller(dispatch: RouterHost['dispatch'] | undefined) {
     return res.output as ApiOutput<N>;
   };
 }
+/** Kết quả của `work`, hoặc `late` khi quá hạn. */
+async function within<T, L>(ms: number, work: Promise<T>, late: L): Promise<T | L> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const limit = new Promise<L>((resolve) => (timer = setTimeout(resolve, ms, late)));
+  return Promise.race([work, limit]).finally(() => clearTimeout(timer));
+}
+
 type Call = ReturnType<typeof caller>;
 const reasonOf = (err: unknown): string | undefined => (err instanceof ApiFailure ? err.error.reason : undefined);
 
@@ -60,7 +71,7 @@ export function workflowPort(dispatch: RouterHost['dispatch'] | undefined): Boar
     const { workflow, trust, steps, agents } = await call('query', 'workflow.preview', { id, projectId });
     return workflow ? { source: workflow.source, hash: workflow.hash, trust, steps, agentReady: selected(agents) } : null;
   }
-  return async (projectId, id, forkFrom) => {
+  const look: BoardDeps['workflow'] = async (projectId, id, forkFrom) => {
     try {
       const flow = await (forkFrom === null ? previewed(projectId, id) : forkedWorkflow(call, projectId, id, forkFrom).then(async (f) => ({ ...f, agentReady: await forkAgents(projectId, id) })));
       if (!flow) return UNREADABLE;
@@ -73,6 +84,9 @@ export function workflowPort(dispatch: RouterHost['dispatch'] | undefined): Boar
       return { ...UNREADABLE, blocked: reason === 'workflow_not_found' ? 'workflow_missing' : reason === 'state' ? 'not_ready' : 'workflow_invalid' };
     }
   };
+  // Một lần tra hỏi cùng một ref gần chục lần, mỗi lần ba tiến trình git: bảng, màn nhận việc và máy tự lấy thẻ đều tra ở mỗi lần đọc.
+  // Lệnh git trong đó cũng nhận hạn này, vì danh mục workflow dùng chung lần đọc đang chạy: lệnh treo còn sống thì hỏi lại vẫn chờ nó.
+  return askShared((...asked) => within(LOOK_MS, withRefView(() => look(...asked), LOOK_MS), UNREADABLE));
 }
 
 /** Tạo session qua router như từ màn hình: cùng cổng tin cậy, hàng đợi, ngân sách và bước duyệt (R16). */

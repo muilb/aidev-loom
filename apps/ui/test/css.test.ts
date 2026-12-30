@@ -42,7 +42,7 @@ describe('T-16-50: nền chung cho mọi màn', () => {
   it('F16 R31: biến bề rộng đúng số trong spec', () => {
     const base = read('theme/base.css');
     const widths = Object.fromEntries([...base.matchAll(/--(w-[a-z-]+):\s*([^;]+);/g)].map((m) => [m[1], m[2]]));
-    expect(widths).toEqual({ 'w-content': '1000px', 'w-prose': '760px', 'w-two-col': '1600px', 'w-row': '640px', 'w-steps': '720px', 'w-number': '150px' });
+    expect(widths).toEqual({ 'w-content': '1000px', 'w-prose': '760px', 'w-review': '1100px', 'w-two-col': '1600px', 'w-row': '640px', 'w-steps': '720px', 'w-number': '150px', 'w-panel': '380px', 'w-panel-wide': '480px', 'w-panel-compare': '640px' });
   });
 
   it('F16 R31: khung chính là vùng đo tên `main`; khung hai cột chỉ chia cột từ 1 200 px', () => {
@@ -141,4 +141,11 @@ describe('T-16-49: bề rộng Cần bạn, Workflows, Memory', () => {
     expect(wide).toContain('.mm-cols:has(> .mm-content) { grid-template-columns: minmax(0, 1fr) max(300px, 28%); }');
     expect(rule(read('screens/memory/memory.css'), '.mm-cols').join()).toMatch(/grid-template-columns:\s*minmax\(0, 1fr\);/);
   });
+});
+
+it('AC-01-15 (T-03-36): nút lọc ở sidebar Sessions không cắt chữ, thiếu chỗ thì xuống dòng cùng nút "⋯"', () => {
+  const css = read('screens/sessions/tree/tree.css');
+  expect(rule(css, '.ss-filters').join()).toMatch(/flex-wrap:\s*wrap/);
+  expect(rule(css, '.ss-filter-row').join()).toMatch(/display:\s*contents/);
+  expect(rule(css, '.ss-filter').join()).not.toMatch(/overflow|text-overflow|min-width/);
 });

@@ -4,6 +4,7 @@ import { CHAT_LIST_MAX, CHAT_WORKFLOW_ID, type ChatListItem, type Id } from '@ai
 import { useInfiniteQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 import { useEngine } from '../../../engine/EngineProvider.tsx';
+import { reread } from '../../../engine/reread.ts';
 import type { EngineTransport } from '../../../engine/transport.ts';
 
 /** Chờ người dùng ngừng gõ trước khi hỏi engine (ms). */
@@ -56,7 +57,7 @@ export function useChatList(rawQuery: string, onlyProject?: Id) {
     const off = engine.subscribe('sessions', (events) => {
       if (!events.some((e) => e.node.workflowId === CHAT_WORKFLOW_ID)) return;
       clearTimeout(timer);
-      timer = setTimeout(() => void qc.invalidateQueries({ queryKey: CHAT_LIST_KEY }), CHAT_REFETCH_DEBOUNCE_MS);
+      timer = setTimeout(() => void reread(qc, CHAT_LIST_KEY), CHAT_REFETCH_DEBOUNCE_MS);
     });
     return () => {
       clearTimeout(timer);

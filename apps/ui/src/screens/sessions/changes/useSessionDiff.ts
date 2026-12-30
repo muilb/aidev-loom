@@ -4,6 +4,7 @@ import type { DiffFileView, DomainEventType, Id } from '@aidev/contracts';
 import { useQuery, useQueryClient, type QueryKey } from '@tanstack/react-query';
 import { useEffect } from 'react';
 import { useEngine } from '../../../engine/EngineProvider.tsx';
+import { reread } from '../../../engine/reread.ts';
 
 export const DIFF_REFRESH_EVENTS: ReadonlySet<DomainEventType> = new Set(['agent_turn', 'step_finished', 'workspace_created']);
 
@@ -28,7 +29,7 @@ export function useSessionDiff(sessionId: Id, enabled: boolean) {
     if (!enabled) return undefined;
     return engine.subscribe(`session:${sessionId}`, (events) => {
       if (events.some((e) => e.type === 'event' && DIFF_REFRESH_EVENTS.has(e.event.type))) {
-        void qc.invalidateQueries({ predicate: (q) => ofSession(sessionId)(q.queryKey) });
+        void reread(qc, { predicate: (q) => ofSession(sessionId)(q.queryKey) });
       }
     });
   }, [engine, qc, sessionId, enabled]);

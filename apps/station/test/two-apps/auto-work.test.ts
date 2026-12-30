@@ -93,6 +93,8 @@ it.skipIf(NO_AGENT)('AC-17-09, AC-17-38 một phần: "Dừng hết" → session
   const [first = '', second = ''] = await cards(2);
   await b.accept();
   await a.sees(second, { state: 'doing' });
+  // Trạm cho giữ thẻ trước, session có sau: chờ đủ hai session từ thẻ, không thì session "không từ thẻ" có thể được tạo trước.
+  await expect.poll(() => sessions(b).length, { timeout: SLOW }).toBe(2);
   const { session: plain } = await b.app.command<{ session: { id: string } }>('session.create', { workflowId: 'implement', projectId: b.projectId, request: 'Không từ thẻ' });
   const state = (id = '') => sessions(b).find((s) => s.id === id)?.state;
   const [waits, runs] = sessions(b).map((s) => s.id);

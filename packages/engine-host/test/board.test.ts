@@ -1,8 +1,10 @@
 // T-17-16, T-17-54: bảng việc nối vào engine thật (F17 R2b, R3, R31): DB thật, cài đặt thật, khoá do main cất.
 import { TEST_KEYRING } from '@aidev/kernel/testing';
+import { commitOf, createGitClient, type GitClient } from '@aidev/adapter-git';
 import type { StationKeyRequest } from '@aidev/contracts';
 import { createServer } from 'node:net';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { createLayeredCatalog, createWorkflowCatalog } from '@aidev/service-workflow-catalog';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { type Engine, startEngine, stationKeyChannel } from '../src/index.ts';
 import { HELLO, fakeStation, json } from '../../services/station-link/test/station.ts';
 import { sessionPort, workflowPort } from '../src/board.ts';
@@ -56,6 +58,98 @@ it.each([
   expect(await port('p', 'fix', null)).toEqual({ version: workflow, blocked, agentReady: true });
   login = false;
   expect(await port('p', 'fix', null)).toEqual({ version: workflow, blocked, agentReady: false });
+});
+
+it('R11: nhiều chỗ hỏi cùng lúc → dùng chung lần tra, mỗi ref đọc một lần; workflow đổi giữa chừng thì ai hỏi sau đó cũng thấy bản mới', async () => {
+  let hash = 'a'.repeat(64);
+  let reads = 0;
+  const looks: (() => void)[] = [];
+  const git = { run: () => (reads++, Promise.resolve({ exitCode: 0, stdout: 'c'.repeat(40) })) } as unknown as GitClient;
+  const port = workflowPort(async (raw) => {
+    const { id, name } = raw as { id: string; name: string };
+    await commitOf(git, 'r', 'HEAD');
+    const output = name === 'projects.list' ? { items: [] } : { workflow: { source: 'project', hash, configSha: null }, trust: 'trusted', steps: [], agents: [] };
+    if (name === 'workflow.preview') await new Promise<void>((go) => looks.push(go));
+    return { apiVersion: 1, id, ok: true, output } as never;
+  });
+  const first = port('p', 'fix', null);
+  await vi.waitFor(() => expect(looks).toHaveLength(1));
+  hash = 'b'.repeat(64);
+  const later = [port('p', 'fix', null), port('p', 'fix', null), port('p', 'fix', null)];
+  looks[0]?.();
+  expect(await first).toMatchObject({ version: { hash: 'a'.repeat(64) } });
+  await vi.waitFor(() => expect(looks).toHaveLength(2));
+  looks[1]?.();
+  for (const answer of await Promise.all(later)) expect(answer).toMatchObject({ version: { hash: 'b'.repeat(64) } });
+  expect([looks.length, reads]).toEqual([2, 2]);
+
+  hash = 'c'.repeat(64);
+  const last = port('p', 'fix', null);
+  await vi.waitFor(() => expect(looks).toHaveLength(3));
+  looks[2]?.();
+  expect(await last).toMatchObject({ version: { hash: 'c'.repeat(64) } });
+});
+
+/** Tra workflow qua danh mục thật và git giả: mỗi lần đọc chạy `commands` lệnh nối nhau, mỗi lệnh lâu `takes.ms`. */
+function slowGitPort(takes: { ms: number }, commands: number) {
+  const ran = { reads: 0 };
+  const git = createGitClient({
+    gitPath: 'git', emptyHooksDir: 'hooks',
+    runner: {
+      // Như runner thật: lệnh đứng thì bị dừng khi hết hạn của chính nó.
+      run: async (req) => {
+        const late = takes.ms > req.timeoutMs;
+        if (takes.ms > 0) await new Promise((ok) => setTimeout(ok, Math.min(takes.ms, req.timeoutMs)));
+        return { outcome: late ? 'timeout' : 'exited', exitCode: late ? null : 0, stdout: '', stderr: '' } as never;
+      },
+      runShell: () => Promise.reject(new Error('không dùng')),
+    },
+  });
+  const read = async () => {
+    ran.reads++;
+    for (let i = 0; i < commands; i++) await git.run('r', ['cat-file', '--batch']);
+    return { files: [], skipped: [] };
+  };
+  const catalog = createLayeredCatalog(createWorkflowCatalog({ source: { builtIns: () => [] } }), {
+    projectInSessions: true, project: { configSha: () => Promise.resolve('c'.repeat(40)), read },
+  });
+  const port = workflowPort(async (raw) => {
+    const { id, name } = raw as { id: string; name: string };
+    if (name === 'workflow.preview') await catalog.view('p');
+    const output = name === 'projects.list' ? { items: [] } : { workflow: { source: 'built-in', hash: 'a'.repeat(64), configSha: null }, trust: 'not_required', steps: [], agents: [] };
+    return { apiVersion: 1, id, ok: true, output } as never;
+  });
+  return { port, ran };
+}
+
+describe('T-17-70: một lần tra workflow quá 30 giây', () => {
+  beforeEach(() => void vi.useFakeTimers());
+  afterEach(() => void vi.useRealTimers());
+  const unreadable = { version: null, blocked: 'workflow_invalid', agentReady: false };
+
+  it('một lệnh git đứng → báo không đọc được; hỏi lại thì tra lại từ đầu, không chờ lệnh cũ', async () => {
+    const takes = { ms: 3_600_000 };
+    const { port, ran } = slowGitPort(takes, 1);
+    let first: unknown;
+    void port('p', 'fix', null).then((v) => (first = v));
+    await vi.advanceTimersByTimeAsync(29_000);
+    expect([first, ran.reads]).toEqual([undefined, 1]);
+    await vi.advanceTimersByTimeAsync(1100);
+    expect(first).toEqual(unreadable);
+    takes.ms = 0;
+    expect(await port('p', 'fix', null)).toMatchObject({ version: { source: 'built-in' } });
+    expect([ran.reads, vi.getTimerCount()]).toEqual([2, 0]);
+  });
+
+  it('hai lệnh git, mỗi lệnh 20 giây, không lệnh nào quá hạn → vẫn báo không đọc được ở giây 30, không chờ tới giây 40', async () => {
+    const { port } = slowGitPort({ ms: 20_000 }, 2);
+    let first: unknown;
+    void port('p', 'fix', null).then((v) => (first = v));
+    await vi.advanceTimersByTimeAsync(29_900);
+    expect(first).toBeUndefined();
+    await vi.advanceTimersByTimeAsync(200);
+    expect(first).toEqual(unreadable);
+  });
 });
 
 it('bản workflow lấy từ engine thật giống bản `workflow.preview` trả; workflow không có thì báo thiếu', async () => {

@@ -13,6 +13,7 @@ const SCREEN_SHORTCUTS: Readonly<Record<string, ScreenId>> = {
   'screen.projects': 'projects',
   'screen.memory': 'memory',
   'screen.audit': 'audit',
+  'screen.board': 'board',
   'screen.settings': 'settings',
   'screen.needsYou': 'needsYou',
 };

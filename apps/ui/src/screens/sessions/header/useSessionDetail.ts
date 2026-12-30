@@ -4,6 +4,7 @@ import type { Id, SessionDetail } from '@aidev/contracts';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect } from 'react';
 import { useEngine } from '../../../engine/EngineProvider.tsx';
+import { reread } from '../../../engine/reread.ts';
 
 export const sessionKey = (sessionId: Id) => ['session.get', sessionId] as const;
 
@@ -14,7 +15,12 @@ export function useSessionDetail(sessionId: Id) {
   useEffect(
     () =>
       engine.subscribe(`session:${sessionId}`, (events) => {
-        for (const e of events) if (e.type === 'session' && e.session.id === sessionId) qc.setQueryData(sessionKey(sessionId), e.session);
+        const key = sessionKey(sessionId);
+        const session = events.findLast((e) => e.type === 'session' && e.session.id === sessionId);
+        if (session?.type !== 'session') return;
+        // Đang đọc: bản đọc về có thể cũ hơn event và sẽ ghi đè lên nó → đọc thêm một lần sau đó, thay vì áp event.
+        if ((qc.getQueryState(key)?.fetchStatus ?? 'idle') === 'idle') qc.setQueryData(key, session.session);
+        else void reread(qc, key);
       }),
     [engine, qc, sessionId],
   );

@@ -2,7 +2,7 @@
 // `registerRecoverHandlers` chạy `recover()` ngay lúc đăng ký). Kernel chỉ biết interface (01 §3.1).
 // Nối: provider (`createProviders`), project (RepoInspector + `gitIgnored`, chung `git`), workflow (danh mục nhiều nguồn
 // `engineCatalog`, dùng chung với `workflow.*`), `resolveAgent` của `service-agents`, `service-settings` (ADR-013),
-// vòng đời finding của `service-review` (`FindingsPort`, T-06-12).
+// vòng đời finding của `service-findings` (`FindingsPort`, T-06-12).
 import { randomUUID } from 'node:crypto';
 import path from 'node:path';
 import { AGENT_ROLES, ApiFailure, type AgentRef, type AppSettings, type TreeKillMethod } from '@aidev/contracts';
@@ -16,7 +16,7 @@ import type { SessionGitPort } from '@aidev/kernel';
 import { enabledAppGuards } from './guards.ts';
 import { type ImplementerAgent, loadProjectLayer, type ProjectAgentConfig, resolveRole, type ResolveResult, roleBase, roleDefinition } from '@aidev/service-agents';
 import { createProjectService } from '@aidev/service-project';
-import { createFindingsPort } from '@aidev/service-review';
+import { createFindingsPort } from '@aidev/service-findings';
 import { createSettingsStore, decisionsSettings, providerMaxConcurrent, type SettingsStore } from '@aidev/service-settings';
 import { type LayeredCatalog, stepChain, type WorkflowSourcePort } from '@aidev/service-workflow-catalog';
 import { BUILTIN_STEP_TYPES } from '@aidev/steps';

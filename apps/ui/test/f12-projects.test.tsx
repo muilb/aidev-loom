@@ -158,13 +158,13 @@ describe('Projects (T-12-06)', () => {
     expect(screen.getByText('claude / claude-opus-5-5')).toBeTruthy();
   });
 
-  it('F12 R23: đầu trang có tên, nhãn tin cậy, đường dẫn; tab Tổng quan chia thẻ Git, Cài đặt, Gỡ khỏi app', async () => {
+  it('F12 R23: đầu trang có tên, nhãn tin cậy, đường dẫn; tab Tổng quan chia thẻ Git, Cài đặt, Bảng việc của nhóm, Gỡ khỏi app', async () => {
     await setup({ projectId: FAKE_PROJECT_IDS.webShop, tab: 'overview' });
     const head = (await screen.findByRole('heading', { name: 'web-shop', level: 2 })).closest('header') as HTMLElement;
     expect(within(head).getByText('Đã tin cậy').dataset.tone).toBe('ok');
     expect(head.querySelector('code')?.textContent).toBe('D:\\repos\\web shop');
     const panel = within(screen.getByRole('tabpanel'));
-    expect(panel.getAllByRole('heading', { level: 3 }).map((h) => h.textContent)).toEqual(['Git', 'Cài đặt', 'Gỡ khỏi app']);
+    expect(panel.getAllByRole('heading', { level: 3 }).map((h) => h.textContent)).toEqual(['Git', 'Cài đặt', 'Bảng việc của nhóm', 'Gỡ khỏi app']);
     expect(panel.getByRole('region', { name: 'Gỡ khỏi app' }).textContent).toContain('Repo và worktree không bị xoá');
   });
 

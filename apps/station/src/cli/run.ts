@@ -64,9 +64,7 @@ async function start(dir: string, home: StationHome, io: CliIo): Promise<number>
   if (!io.stop.aborted) await new Promise((stopped) => io.stop.addEventListener('abort', stopped, { once: true }));
   stopBackup();
   streams.close();
-  const closed = new Promise((done) => server.close(done));
-  server.closeAllConnections();
-  await closed;
+  await server.shutdown();
   return 0;
 }
 

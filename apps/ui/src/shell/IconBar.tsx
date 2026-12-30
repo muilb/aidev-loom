@@ -1,4 +1,4 @@
-// Thanh icon (F16 R2): 5 màn trên, Cần bạn + Settings dưới đáy; tooltip VI/JA; dấu màn đang mở (`aria-current` +
+// Thanh icon (F16 R2): 6 màn trên, Cần bạn + Settings dưới đáy; tooltip VI/JA; dấu màn đang mở (`aria-current` +
 // vạch bên trái — không chỉ dựa vào màu, NFR-09). Bấm icon màn đang mở = ẩn / hiện sidebar của màn đó (R3, R15).
 // Badge số việc Cần bạn trên icon (R6, AC-16-04) từ topic `approvals`, gộp như thanh trạng thái (≤ 1 s).
 import type { ApprovalsTopicEvent } from '@aidev/contracts';

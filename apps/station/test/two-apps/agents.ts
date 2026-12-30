@@ -36,7 +36,10 @@ function makeRepo(files: Record<string, string>, remote: boolean): string {
   git(repo, 'init', '-q', '-b', 'main');
   for (const [key, value] of [['user.name', 'Dev'], ['user.email', 'dev@example.invalid']]) git(repo, 'config', String(key), String(value));
   fs.writeFileSync(path.join(repo, '.aidev', 'checks.yaml'), 'schema: aidev/checks@1\nchecks:\n  unit: { run: "git --version", timeout: 60 }\n');
-  for (const [name, text] of Object.entries(files)) fs.writeFileSync(path.join(repo, name), text);
+  for (const [name, text] of Object.entries(files)) {
+    fs.mkdirSync(path.dirname(path.join(repo, name)), { recursive: true });
+    fs.writeFileSync(path.join(repo, name), text);
+  }
   git(repo, 'add', '-A');
   git(repo, 'commit', '-q', '-m', 'một');
   if (!remote) return repo;

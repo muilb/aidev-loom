@@ -49,7 +49,7 @@ describe('Dải bước (F03 R2, T-03-16)', () => {
     expect(step('plan').textContent).toBe('✓qua: plan agent1:35');
     expect(step('code').textContent).toContain('lần thử 2');
     expect(step('code').textContent).toContain('↺ 2/3vòng 2/3');
-    expect(step('test').textContent).toContain('✕trượt: test');
+    expect(step('test').textContent).toContain('✕lỗi: test');
     expect(step('review').textContent).toContain('▶đang chạy: review');
     // AC-03-28: step type và "tự động" chỉ ở title và chữ cho trình đọc màn hình; bước bỏ qua ở cuối, sau nhãn.
     const hidden = (id: string) => [...step(id).querySelectorAll('.visually-hidden')].map((e) => e.textContent);
@@ -61,6 +61,31 @@ describe('Dải bước (F03 R2, T-03-16)', () => {
     // Bước bỏ qua: gạch ngang + không bấm được (chưa có step run).
     expect(step('docs').classList.contains('step-skipped')).toBe(true);
     expect(step('docs').disabled).toBe(true);
+  });
+
+  it('T-03-36: tiêu đề có số bước đã xong, không tính bước bỏ qua; mũi tên chỉ nằm giữa các bước và ẩn với trình đọc màn hình', async () => {
+    setup();
+    await screen.findByRole('navigation', { name: 'Dải bước' });
+    expect(strip().querySelector('.ss-head-line')?.textContent).toBe('Các bước2/6 xong');
+    const arrows = within(strip()).getAllByRole('listitem').map((li) => li.querySelector('.ss-arrow')?.getAttribute('aria-hidden') ?? null);
+    expect(arrows).toEqual(['true', 'true', 'true', 'true', 'true', null, null]);
+  });
+
+  it('T-03-36: bước đang chạy có chữ và đồng hồ; session chờ duyệt → "chờ bạn duyệt", không đồng hồ, trình đọc màn hình nghe đúng một lần', async () => {
+    const { engine } = setup();
+    await screen.findByRole('navigation', { name: 'Dải bước' });
+    const read = () => [...step('review').childNodes].filter((n) => (n as Element).getAttribute('aria-hidden') !== 'true').map((n) => n.textContent).join('');
+    expect(step('review').querySelector('.ss-now')?.textContent).toBe('đang chạy');
+    expect(step('review').querySelector('.lv-time')).not.toBeNull();
+    expect(read()).toMatch(/^đang chạy: review agentĐã được /);
+    act(() => engine.emit(`session:${S.id}`, [{ type: 'session', session: { ...S, state: 'waiting', waitingFor: 'approval', currentStepId: 'review' } }]));
+    await waitFor(() => expect(step('review').querySelector('.ss-now')?.textContent).toBe('chờ bạn duyệt'));
+    expect(read()).toBe('chờ bạn duyệt: review agent');
+    expect(step('review').querySelector('.ss-symbol')?.textContent).toBe('●');
+    expect(step('review').classList.contains('step-approval')).toBe(true);
+    expect([...strip().querySelectorAll('.ss-now')].map((e) => e.textContent)).toEqual(['lỗi', 'chờ bạn duyệt']);
+    act(() => engine.emit(`session:${S.id}`, [{ type: 'session', session: { ...S, state: 'waiting', waitingFor: 'children', currentStepId: 'review' } }]));
+    await waitFor(() => expect(step('review').querySelector('.ss-now')?.textContent).toBe('đang chạy'));
   });
 
   it('AC-03-15: thang xám — mọi trạng thái bước có ký hiệu riêng + tên trạng thái cho trình đọc màn hình', async () => {

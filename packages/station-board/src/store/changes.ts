@@ -60,19 +60,23 @@ export function staleCommentExists(db: Db, c: Pick<CardLog['comments'][number], 
 type CommentRow = Omit<CardLog['comments'][number], 'fromStaleClaim'> & { stale: number };
 type HistoryRow = Omit<CardLog['history'][number], 'fields' | 'moved'> & { fieldsJson: string; movedFrom: CardState | null; movedTo: CardState | null };
 
-/** Bình luận và lịch sử mới nhất của một thẻ, xếp cũ trước mới sau. */
-export function readCardLog(db: Db, cardId: string): CardLog {
-  const comments = db
+/**
+ * Bình luận và lịch sử mới nhất của một thẻ, xếp cũ trước mới sau. Có `historyAfter`: không kèm bình luận, lịch sử là các dòng ngay sau
+ * số đó, để app đọc tiếp từng trang mà không hổng dòng nào.
+ */
+export function readCardLog(db: Db, cardId: string, historyAfter?: number): CardLog {
+  const paged = historyAfter !== undefined;
+  const comments = paged ? [] : db
     .prepare(`SELECT id, card_id AS cardId, member_id AS memberId, at, text, from_stale_claim AS stale FROM comments
               WHERE card_id = ? ORDER BY rowid DESC LIMIT ?`)
     .all<CommentRow>(cardId, STATION_LIMITS.cardLog);
   const history = db
     .prepare(`SELECT seq, at, member_id AS memberId, device_id AS deviceId, action, fields_json AS fieldsJson, moved_from AS movedFrom,
-                moved_to AS movedTo, reason FROM changes WHERE card_id = ? ORDER BY seq DESC LIMIT ?`)
-    .all<HistoryRow>(cardId, STATION_LIMITS.cardLog);
+                moved_to AS movedTo, reason FROM changes WHERE card_id = ? AND seq > ? ORDER BY seq ${paged ? 'ASC' : 'DESC'} LIMIT ?`)
+    .all<HistoryRow>(cardId, historyAfter ?? -1, STATION_LIMITS.cardLog);
   return {
     comments: comments.reverse().map(({ stale, ...c }) => ({ ...c, fromStaleClaim: stale === 1 })),
-    history: history.reverse().map(({ fieldsJson, movedFrom, movedTo, ...h }) => ({
+    history: (paged ? history : history.reverse()).map(({ fieldsJson, movedFrom, movedTo, ...h }) => ({
       ...h, fields: JSON.parse(fieldsJson) as string[], moved: movedFrom !== null && movedTo !== null ? { from: movedFrom, to: movedTo } : null,
     })),
   };
