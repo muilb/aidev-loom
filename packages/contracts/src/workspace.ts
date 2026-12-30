@@ -216,6 +216,13 @@ export const GitPrOutputSchema = z
   .refine((o) => (o.continued ? o.kind === 'pr' && o.via === undefined : o.bodyUpdated === undefined), { message: 'continued_only', path: ['continued'] });
 export type GitPrOutput = z.infer<typeof GitPrOutputSchema>;
 
+/** Vì sao không đẩy tiếp được vào PR cũ, khi người dùng có thể chọn "Mở PR mới" (F10 R8b, AC-10-30). Chưa đọc được PR thì không thuộc loại này. */
+export const PR_PUSH_BLOCKS = ['pr_not_open', 'pr_head_moved', 'pr_branch_mismatch'] as const;
+export type PrPushBlock = (typeof PR_PUSH_BLOCKS)[number];
+/** Output của lần chạy `git.pr` bị `failed` vì một trong các lý do trên; lần chạy lỗi vì lý do khác không có output này. */
+export const GitPrBlockedOutputSchema = z.strictObject({ pushBlocked: z.enum(PR_PUSH_BLOCKS) });
+export type GitPrBlockedOutput = z.infer<typeof GitPrBlockedOutputSchema>;
+
 // ───────────────────────── Payload event (F13 R1) ─────────────────────────
 
 export const WorkspaceCreatedPayloadSchema = WorkspaceInfoSchema.pick({
