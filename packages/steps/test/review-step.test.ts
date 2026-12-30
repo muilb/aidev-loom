@@ -51,7 +51,7 @@ function setup(o: Opts = {}) {
     },
     signal: new AbortController().signal, sleep: (ms: number) => (waits.push(ms), Promise.resolve()), ...o.ctx,
   } as unknown as StepContext<ReturnType<typeof reviewStep.parseConfig>>;
-  return { run: () => reviewStep.run(ctx), calls, merged, diffs, waits, fallbacks };
+  return { ctx, run: () => reviewStep.run(ctx), calls, merged, diffs, waits, fallbacks };
 }
 
 describe('bước review (T-07-09)', () => {
@@ -111,7 +111,32 @@ describe('bước review (T-07-09)', () => {
     const many = setup({ config, review: files(Array.from({ length: 30 }, (_, i) => `config/${i}.pem`)) });
     await many.run();
     expect(many.calls[0]?.notes).toHaveLength(20);
-    expect(many.calls[0]?.notes?.at(-1)).toBe('… và 11 cảnh báo khác');
+    expect(many.calls[0]?.notes?.at(-1)).toBe('context: … và 11 cảnh báo khác');
+  });
+
+  it('R1b, INV-12: khoá trong chữ của ngữ cảnh đã che trước khi vào prompt, kể cả khoá nằm ngay chỗ bị cắt', async () => {
+    const key = `ghp_${'a1B2'.repeat(9)}`;
+    const t = setup({ config: { context: [{ text: `dùng ${key} để thử` }] } });
+    await t.run();
+    expect(t.calls[0]?.prompt).toContain('dùng [REDACTED] để thử');
+    const edge = setup({ config: { context: [{ text: `${'x '.repeat(REVIEW_LIMITS.context / 2 - 10)}${key} hết` }] } });
+    await edge.run();
+    expect(edge.calls[0]?.prompt).not.toMatch(/ghp_/);
+  });
+
+  it('R5: finding còn mở chốt ở đầu vòng: reviewer chạy sau không thấy finding reviewer trước vừa báo', async () => {
+    const open: Finding[] = [{ id: 'F1', source: 'review', file: 'src/a.ts', line: 3, severity: 'major', message: 'lỗi cũ' }];
+    const t = setup({ config: { reviewers: [{}, {}] }, results: [ok({ verdict: 'fail', findings: [{ ...BUG, message: 'lỗi vừa báo' }] }), ok(PASS)], review: { open: () => [...open] } });
+    const agents = (t.ctx as unknown as { agents: { run: (r: AgentTurnRequest) => Promise<AgentTurnResult> } }).agents;
+    const run = agents.run;
+    agents.run = (req) => {
+      const res = run(req);
+      open.push({ ...open[0], id: 'F2', message: 'lỗi vừa báo' } as Finding);
+      return res;
+    };
+    await t.run();
+    expect(t.calls).toHaveLength(2);
+    for (const c of t.calls) expect([c.prompt.includes('lỗi cũ'), c.prompt.includes('lỗi vừa báo')]).toEqual([true, false]);
   });
 
   it('R1: vòng sau có finding còn mở và diff của vòng; tiêu chí vào prompt; snapshot thiếu file tiêu chí → config_error', async () => {

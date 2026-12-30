@@ -1,7 +1,7 @@
 // Step type `review` (F07, T-07-09): từng reviewer một lượt chỉ đọc có schema, gộp finding, so ngưỡng. Đọc git và finding qua `ctx.review`;
 // vòng đời finding do lõi ghi cùng kết quả bước (02 §10.3).
 import {
-  REVIEW_LIMITS, REVIEWER_REPLY_JSON_SCHEMA, ReviewerReplySchema, ReviewStepWithSchema, reviewerKey, TURN_NOTES,
+  REVIEW_LIMITS, REVIEWER_REPLY_JSON_SCHEMA, ReviewerReplySchema, ReviewStepWithSchema, reviewerKey,
   type AgentChoice, type JSONSchema, type ReviewerReply, type ReviewStepOutput, type ReviewStepWith, type StepRunReason,
 } from '@aidev/contracts';
 import type { AgentTurnRequest, StepContext, StepResult, StepType } from '@aidev/kernel';
@@ -21,10 +21,6 @@ const REPLY_SCHEMA = REVIEWER_REPLY_JSON_SCHEMA as unknown as JSONSchema;
 const failed = (reason: StepRunReason, message: string): Failed => ({ status: 'failed', reason, findings: [], message });
 const errMessage = (err: unknown): string => (err instanceof Error ? err.message : String(err));
 
-/** Quá số dòng cho phép thì dòng cuối ghi còn bao nhiêu. */
-const clipNotes = (all: readonly string[]): string[] =>
-  all.length <= TURN_NOTES.count ? [...all] : [...all.slice(0, TURN_NOTES.count - 1), `… và ${all.length - TURN_NOTES.count + 1} cảnh báo khác`];
-
 /** Memory của bước: một khối cho mọi reviewer (cổng giữ nguyên khối theo step run), trần theo model của reviewer đầu. */
 async function memoryBlock(ctx: Ctx): Promise<string | null> {
   const model = ctx.project === null ? null : await ctx.agents.model?.(reviewerKey(ctx.step.id, 0));
@@ -34,7 +30,7 @@ async function memoryBlock(ctx: Ctx): Promise<string | null> {
 }
 
 /** Prompt dùng chung cho mọi reviewer của lần chạy, kèm lời báo cho người xem. */
-async function prepare(ctx: Ctx): Promise<{ checkedSha: string; prompt: string; context: ReviewStepOutput['context']; notes: string[] }> {
+async function prepare(ctx: Ctx): Promise<{ checkedSha: string; prompt: string; context: ReviewStepOutput['context']; notes: readonly string[] }> {
   const { checkedSha, baseSha, round } = await ctx.review.target();
   const context = await reviewContext(ctx.review, checkedSha, ctx.config.context, ctx.signal);
   const diff = await ctx.review.diff(baseSha, checkedSha, REVIEW_LIMITS.diff, ctx.signal);
@@ -44,7 +40,7 @@ async function prepare(ctx: Ctx): Promise<{ checkedSha: string; prompt: string; 
     session: { title, request, params }, context: context.blocks, memoryBlock: await memoryBlock(ctx), open: ctx.review.open(), diff, roundDiff,
     ...(ctx.criteria === undefined ? {} : { criteria: ctx.criteria }),
   });
-  return { checkedSha, prompt, context: context.entries, notes: clipNotes(context.warnings) };
+  return { checkedSha, prompt, context: context.entries, notes: context.warnings };
 }
 
 /**
@@ -81,7 +77,7 @@ export async function runReviewStep(ctx: Ctx): Promise<StepResult<ReviewStepOutp
     const reporter = reviewerKey(ctx.step.id, i);
     const r = await askReviewer(ctx, {
       role: reporter, profile: PROFILE, prompt, systemAppend: systemAppendFor(role, PROFILE), maxTurns: AGENT_DEFAULTS.maxTurns,
-      timeoutMin: ctx.step.timeout ?? AGENT_DEFAULTS.timeoutMin, continueSession: false, outputSchema: REPLY_SCHEMA, ...(i === 0 && notes.length ? { notes } : {}),
+      timeoutMin: ctx.step.timeout ?? AGENT_DEFAULTS.timeoutMin, continueSession: false, outputSchema: REPLY_SCHEMA, ...(i === 0 && notes.length ? { notes: [...notes] } : {}),
     });
     // Một reviewer không xong thì cả bước không có kết quả: finding cũ giữ nguyên trạng thái (02 §10.3).
     if ('status' in r) return r;
