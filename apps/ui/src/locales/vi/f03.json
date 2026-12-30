@@ -244,8 +244,8 @@
   },
   "checks": {
     "loadFailed": "Không tải được kết quả kiểm tra ({{code}}).",
-    "empty": "Chưa có lần chạy check / policy nào.",
-    "emptyStep": "Bước này không có kết quả check / policy.",
+    "empty": "Chưa có lần chạy check / policy / review nào.",
+    "emptyStep": "Bước này không có kết quả check / policy / review.",
     "loadMore": "Tải thêm",
     "run": "{{step}} · lần thử {{attempt}}",
     "checkedSha": "commit {{sha}}",
@@ -264,6 +264,27 @@
     "file": "File",
     "detail": "Chi tiết",
     "heuristic": "có thể sai",
+    "review": {
+      "reviewer": "Reviewer {{n}}: {{provider}} / {{model}}",
+      "verdict": { "pass": "đạt", "fail": "không đạt" },
+      "noFindings": "Không có finding.",
+      "requirement": "Yêu cầu",
+      "openDiff": "Mở diff tại {{where}}",
+      "filter": "Mức độ",
+      "all": "tất cả",
+      "stopped": "Dừng trước khi có kết quả: {{reason}}.",
+      "invalid": "reviewer trả kết quả sai khuôn hai lần",
+      "state": { "open": "đang mở", "reopened": "mở lại", "marked_resolved": "Jev: đã xử lý", "resolved": "đã xử lý", "dismissed": "đã bỏ qua", "merged_into": "đã gộp" },
+      "context": {
+        "line": "Ngữ cảnh: {{parts}}",
+        "request": "yêu cầu",
+        "text": "{{count}} đoạn text",
+        "files": "{{count}} file ({{inlined}} đưa vào prompt, {{paths}} chỉ đường dẫn)",
+        "textItem": "đoạn text",
+        "chars": "{{chars}} ký tự",
+        "pathOnly": "chỉ đường dẫn, {{chars}} ký tự"
+      }
+    },
     "status": {
       "passed": "đạt",
       "failed": "không đạt",

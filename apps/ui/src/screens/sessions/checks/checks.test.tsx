@@ -103,7 +103,7 @@ describe('Tab Kiểm tra (F03 R6, T-03-19)', () => {
     cleanup();
     const r = setup({ runs: [] });
     await r.user.click(await screen.findByRole('tab', { name: 'Kiểm tra' }));
-    expect(screen.getByText('Chưa có lần chạy check / policy nào.')).toBeTruthy();
+    expect(screen.getByText('Chưa có lần chạy check / policy / review nào.')).toBeTruthy();
   });
 
   it('bấm bước ở dải bước → chỉ lần chạy của bước đó; bước không phải check → câu báo; dòng lọc vẫn hiện', async () => {
@@ -117,13 +117,13 @@ describe('Tab Kiểm tra (F03 R6, T-03-19)', () => {
     expect(screen.getByRole('tab', { name: 'Kiểm tra' }).getAttribute('aria-selected')).toBe('true');
     expect(screen.getByText('Đang lọc theo bước test.')).toBeTruthy();
     await user.click(stepButton(strip, 'plan'));
-    expect(await screen.findByText('Bước này không có kết quả check / policy.')).toBeTruthy();
+    expect(await screen.findByText('Bước này không có kết quả check / policy / review.')).toBeTruthy();
     await user.click(screen.getByRole('button', { name: 'Bỏ lọc' }));
     await waitFor(() => expect(screen.getAllByRole('region')).toHaveLength(3));
   });
 
   it('phân trang 20 lần chạy mỗi trang, "Tải thêm" lấy trang sau', async () => {
-    const runs = Array.from({ length: 25 }, (_, i) => fakeCheckRun('test', 100 + i, [fakeCheckResult('unit')], { attempt: 25 - i }));
+    const runs = Array.from({ length: 25 }, (_, i) => fakeCheckRun('test', 124 - i, [fakeCheckResult('unit')], { attempt: 25 - i }));
     const { user } = setup({ runs });
     await user.click(await screen.findByRole('tab', { name: 'Kiểm tra' }));
     expect(screen.getAllByRole('region')).toHaveLength(20);

@@ -244,8 +244,8 @@
   },
   "checks": {
     "loadFailed": "チェック結果を読み込めませんでした（{{code}}）。",
-    "empty": "チェック / ポリシーの実行はまだありません。",
-    "emptyStep": "このステップにはチェック / ポリシーの結果がありません。",
+    "empty": "チェック / ポリシー / レビューの実行はまだありません。",
+    "emptyStep": "このステップにはチェック / ポリシー / レビューの結果がありません。",
     "loadMore": "さらに読み込む",
     "run": "{{step}} · 試行 {{attempt}}",
     "checkedSha": "コミット {{sha}}",
@@ -264,6 +264,27 @@
     "file": "ファイル",
     "detail": "詳細",
     "heuristic": "誤検知の可能性",
+    "review": {
+      "reviewer": "レビュアー{{n}}：{{provider}} / {{model}}",
+      "verdict": { "pass": "合格", "fail": "不合格" },
+      "noFindings": "指摘はありません。",
+      "requirement": "要件",
+      "openDiff": "{{where}} の差分を開く",
+      "filter": "重要度",
+      "all": "すべて",
+      "stopped": "結果が出る前に停止しました：{{reason}}。",
+      "invalid": "レビュアーの結果が2回とも正しい形式ではありませんでした",
+      "state": { "open": "未対応", "reopened": "再オープン", "marked_resolved": "Jev：対応済み", "resolved": "対応済み", "dismissed": "無視済み", "merged_into": "統合済み" },
+      "context": {
+        "line": "コンテキスト：{{parts}}",
+        "request": "依頼内容",
+        "text": "テキスト {{count}} 件",
+        "files": "ファイル {{count}} 件（プロンプトに含めた {{inlined}} 件、パスのみ {{paths}} 件）",
+        "textItem": "テキスト",
+        "chars": "{{chars}} 文字",
+        "pathOnly": "パスのみ、{{chars}} 文字"
+      }
+    },
     "status": {
       "passed": "成功",
       "failed": "失敗",

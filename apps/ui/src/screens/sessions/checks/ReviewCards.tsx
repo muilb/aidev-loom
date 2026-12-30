@@ -1,0 +1,150 @@
+// Một lần chạy bước `review` ở tab Kiểm tra (F07 §5, T-07-13): dòng "Ngữ cảnh" và mỗi reviewer một thẻ: agent, kết luận, bảng finding lọc
+// theo mức. Bấm vị trí → mở diff tại dòng đó. Tên file, lời finding là chữ của repo hay agent: hiện như dữ liệu.
+import { SessionFailReasonSchema, type FindingSeverity, type ReviewerView, type ReviewFindingView, type ReviewRunView } from '@aidev/contracts';
+import { useId, useState } from 'react';
+import { useTranslation } from 'react-i18next';
+import { intlLocale, isLanguage } from '../../../i18n/i18n.ts';
+import { visibleCode, visibleName } from '../common/visibleText.ts';
+import { requirementFirst, severitiesOf } from './model.ts';
+
+export interface DiffTarget {
+  path: string;
+  line: number | null;
+}
+
+export interface OpenDiff {
+  /** File có trong diff của session; file khác thì vị trí chỉ là chữ. */
+  has(path: string): boolean;
+  open(target: DiffTarget): void;
+}
+
+function Location({ f, diff }: { f: ReviewFindingView; diff: OpenDiff }) {
+  const { t } = useTranslation('f03');
+  if (f.file === null) return <span className="ck-tag">{t('checks.review.requirement')}</span>;
+  const { file: path, line } = f;
+  const where = visibleName(line === null ? path : `${path}:${line}`);
+  const code = <code><bdi>{where}</bdi></code>;
+  if (!diff.has(path)) return code;
+  return (
+    <button type="button" className="ck-open" aria-label={t('checks.review.openDiff', { where })} onClick={() => diff.open({ path, line })}>
+      {code}
+    </button>
+  );
+}
+
+function FindingRow({ f, diff }: { f: ReviewFindingView; diff: OpenDiff }) {
+  const { t } = useTranslation('f03');
+  const message = visibleCode(f.message);
+  return (
+    <tr>
+      <td className={`ck-sev ck-sev-${f.severity}`}>{t(`checks.severity.${f.severity}`)}</td>
+      <td className="ck-loc"><Location f={f} diff={diff} /></td>
+      <td className="ck-msg">{f.state === 'dismissed' ? <s>{message}</s> : message}</td>
+      <td>{t(`checks.review.state.${f.state}`)}</td>
+    </tr>
+  );
+}
+
+function Findings({ findings, diff }: { findings: readonly ReviewFindingView[]; diff: OpenDiff }) {
+  const { t } = useTranslation('f03');
+  const id = useId();
+  const [picked, setPicked] = useState<FindingSeverity | ''>('');
+  const severities = severitiesOf(findings);
+  // Mức đang lọc không còn trong danh sách mới đọc lại → coi như không lọc.
+  const only = picked !== '' && severities.includes(picked) ? picked : '';
+  const shown = requirementFirst(findings).filter((f) => only === '' || f.severity === only);
+  if (findings.length === 0) return <p className="ck-note">{t('checks.review.noFindings')}</p>;
+  return (
+    <>
+      {severities.length > 1 && (
+        <p className="ck-filter">
+          <label htmlFor={id}>{t('checks.review.filter')}</label>{' '}
+          <select id={id} value={only} onChange={(e) => setPicked(e.target.value as FindingSeverity | '')}>
+            <option value="">{t('checks.review.all')}</option>
+            {severities.map((s) => (
+              <option key={s} value={s}>
+                {t(`checks.severity.${s}`)}
+              </option>
+            ))}
+          </select>
+        </p>
+      )}
+      <table className="ck-table">
+        <caption className="visually-hidden">{t('checks.findings', { count: shown.length })}</caption>
+        <thead>
+          <tr>
+            {(['severity', 'location', 'message', 'stateHead'] as const).map((c) => (
+              <th key={c} scope="col">
+                {t(`f09:findings.${c}`)}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {shown.map((f) => (
+            <FindingRow key={f.id} f={f} diff={diff} />
+          ))}
+        </tbody>
+      </table>
+    </>
+  );
+}
+
+function ReviewerCard({ r, n, diff }: { r: ReviewerView; n: number; diff: OpenDiff }) {
+  const { t } = useTranslation('f03');
+  const title = useId();
+  return (
+    <section className="ck-reviewer" aria-labelledby={title}>
+      <h4 id={title}>
+        {t('checks.review.reviewer', { n, provider: r.provider, model: r.model })} <span className={`ck-verdict-${r.verdict}`}>{t(`checks.review.verdict.${r.verdict}`)}</span>
+      </h4>
+      <Findings findings={r.findings} diff={diff} />
+    </section>
+  );
+}
+
+function Context({ items }: { items: NonNullable<ReviewRunView['output']>['context'] }) {
+  const { t, i18n } = useTranslation('f03');
+  const nf = new Intl.NumberFormat(intlLocale(isLanguage(i18n.language) ? i18n.language : 'vi'));
+  const files = items.filter((c) => c.kind === 'file');
+  const inlined = files.filter((c) => c.inlined).length;
+  const parts = [
+    t('checks.review.context.request'),
+    ...(items.length > files.length ? [t('checks.review.context.text', { count: items.length - files.length })] : []),
+    ...(files.length > 0 ? [t('checks.review.context.files', { count: files.length, inlined, paths: files.length - inlined })] : []),
+  ].join(' + ');
+  const line = t('checks.review.context.line', { parts });
+  if (items.length === 0) return <p className="ck-note">{line}</p>;
+  return (
+    <details className="ck-context">
+      <summary>{line}</summary>
+      <ul>
+        {items.map((c, i) => (
+          <li key={i}>
+            {c.kind === 'file' ? <code><bdi>{visibleName(c.path ?? '')}</bdi></code> : t('checks.review.context.textItem')}{' '}
+            <span className="ck-meta">{t(c.inlined ? 'checks.review.context.chars' : 'checks.review.context.pathOnly', { chars: nf.format(c.chars) })}</span>
+          </li>
+        ))}
+      </ul>
+    </details>
+  );
+}
+
+export function ReviewBody({ run, diff }: { run: ReviewRunView; diff: OpenDiff }) {
+  const { t } = useTranslation('f03');
+  if (run.output === null) {
+    if (run.reason === null) return <p className="ck-note">{t('checks.noOutput')}</p>;
+    // Lý do riêng của bước mà chưa có câu chữ thì hiện mã, để không lần dừng nào im lặng.
+    const known = SessionFailReasonSchema.safeParse(run.reason);
+    const reason = known.success ? t(`failReason.${known.data}`) : run.reason === 'review_invalid' ? t('checks.review.invalid') : run.reason;
+    return <p className="ck-note">{t('checks.review.stopped', { reason })}</p>;
+  }
+  return (
+    <>
+      <Context items={run.output.context} />
+      {run.output.reviewers.map((r, i) => (
+        <ReviewerCard key={r.reporter} r={r} n={i + 1} diff={diff} />
+      ))}
+    </>
+  );
+}

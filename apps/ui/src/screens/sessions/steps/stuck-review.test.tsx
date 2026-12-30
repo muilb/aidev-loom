@@ -34,7 +34,7 @@ async function show(r: ReviewRunView, over: Partial<SessionDetail> = {}, steps: 
   registerFakeTranscript(engine, new Map([[s.id, []]]));
   renderWithEngine(<SessionView sessionId={s.id} />, { engine });
   await screen.findByRole('navigation', { name: 'Dải bước' });
-  return { engine, asked: () => engine.calls.filter((c) => c.name === 'session.reviews').map((c) => c.input), session: s };
+  return { engine, asked: () => engine.calls.filter((c) => c.name === 'session.reviews' && 'stepRunId' in (c.input as object)).map((c) => c.input), session: s };
 }
 const NAME = 'Bước "soat" bị kẹt: hai lần review liên tiếp báo cùng các vấn đề';
 const items = (el: HTMLElement) => within(el).getAllByRole('listitem').map((x) => x.textContent);
@@ -69,7 +69,7 @@ it.each<[string, Partial<SessionDetail>, StepView[]]>([
   ['dừng ở bước khác', { currentStepId: 'code' }, [fakeStep('code', { run: 3, state: 'failed', attempts: 3 }), STEPS[1] as StepView]],
   ['đã chạy tiếp', { state: 'running', stateReason: null }, STEPS],
   ['dừng vì hết budget', { stateReason: 'budget_exceeded' }, STEPS],
-])('%s → không hỏi session.reviews', async (_, over, steps) => {
+])('%s → không hỏi lần chạy nào có kẹt không', async (_, over, steps) => {
   const { asked } = await show(run([[finding(1, 'x')]]), over, steps);
   expect(asked()).toEqual([]);
 });

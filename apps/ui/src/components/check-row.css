@@ -29,4 +29,12 @@
 .ck-table td { text-align: start; padding: 2px var(--space-2); border-bottom: 1px solid var(--border); vertical-align: top; }
 .ck-note { margin: 0; color: var(--fg-muted); }
 .ck-error { margin: 0; padding: var(--space-1) var(--space-2); color: var(--danger); }
+.ck-reviewer { margin-top: var(--space-2); }
+.ck-reviewer h4 { margin: 0; font-size: 1em; }
+.ck-verdict-pass { color: var(--success); }
+.ck-verdict-fail { color: var(--danger); }
+.ck-open { border: 0; padding: 0; background: transparent; color: var(--accent); font: inherit; text-align: start; text-decoration: underline; cursor: pointer; }
+.ck-filter { margin: var(--space-1) 0 0; }
+.ck-context summary { cursor: pointer; color: var(--fg-muted); }
+.ck-context ul { margin: var(--space-1) 0 0; padding-left: var(--space-4); }
 .ck-more { align-self: center; }
