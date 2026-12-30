@@ -26,6 +26,7 @@ export { MAX_SUBMODULE_DEPTH, assertSubmodulesSafe } from './submodule-links.ts'
 export { cleanTree, inSparseCone, initializedSubmodules, worktreeGitDir, type CleanTreeRequest } from './clean.ts';
 export { commitsBetween, filePatch, isAncestorOf, parseNumstat, parseRaw, rangePatch, readDiff, showFile, type DiffStatus, type FilePatch, type RawDiffEntry } from './diff.ts';
 export { createGitWorkspace, type GitWorkspace, type GitWorkspaceOptions } from './workspace.ts';
+export { filesAt, readTextsAt, type SizedFile } from './files-at.ts';
 export { checkIgnored } from './ignore.ts';
 export {
   GitConfigChangedError, GitConfigLimitError, captureGitConfig, describeGitConfigChanges, diffGitConfig, enforceGitConfig, isRiskyConfigKey, isSecretConfigKey,
@@ -53,6 +54,7 @@ export type { AdoptWorktreeRequest, SessionWorktree, SessionWorktreeRequest } fr
 export { dirSize, dirUsage, type DirUsage, type DirUsageOptions } from './dir-usage.ts';
 export { createRepoInspector, stripCredentials } from './inspect.ts';
 export type { GitIdentityInfo, RepoInspectionResult, RepoInspectorImpl, RepoInspectorOptions } from './inspect.ts';
+export { clearCreating, type HalfRecord, markCreating, markedIn } from './creating-mark.ts';
 export { branchName, namespaceTaken, resolveNamespace, sessionSlug } from './branch.ts';
 export type { BranchNameRequest, NamespaceRequest, NamespaceSource } from './branch.ts';
 export { GH_AUTH_ENV, createGhClient, ghLogin, ghOk } from './gh.ts';
@@ -76,7 +78,8 @@ export { baseStatus, type BaseStatusRequest } from './base-status.ts';
 
 /** Biến xác thực git cần khi push / fetch (F10 R5), chỉ truyền cho lệnh ra mạng: không có biến `GIT_*` chuyển hướng repo. */
 export const GIT_AUTH_ENV: readonly string[] = ['SSH_AUTH_SOCK', 'GIT_ASKPASS', 'SSH_ASKPASS'];
-export { AIDEV_LABEL, compareUrl, createPr, webUrlOf, type CreatePrRequest } from './pr.ts';
+export { createPr, type CreatePrRequest, type CreatePrResult } from './pr.ts';
+export { AIDEV_LABEL } from './pr-gh.ts';
 export { type GhRate, type PrReadRequest, type PrReadResult, readPr } from './pr-read.ts';
 export type { PrWatchRequest, PrWatchResult } from './pr-watch.ts';
 export { type PrForeignRequest, type PrForeignResult, readForeignCommits } from './pr-foreign.ts';

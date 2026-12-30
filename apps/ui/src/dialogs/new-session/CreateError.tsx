@@ -5,6 +5,7 @@ import { WORKFLOW_CHANGED, type ApiError, type SessionCreateBlockReason, type Wo
 import { useTranslation } from 'react-i18next';
 import { intlLocale, isLanguage } from '../../i18n/i18n.ts';
 import { tKey } from '../../i18n/keys.ts';
+import { visibleName } from '../../screens/sessions/common/visibleText.ts';
 import { serverBlock } from './model.ts';
 
 /** Lý do chặn chỉ biết khi tạo (tiền kiểm workspace, file ràng buộc); lý do khác dùng câu của nút Bắt đầu. */
@@ -26,6 +27,13 @@ export interface CreateErrorProps {
   budgetCap: WorkflowPreview['budgetCap'] | undefined;
 }
 
+/** Câu của lý do chặn; hai lý do có thêm câu riêng theo `details`. */
+function reasonText({ reason, details }: ApiError) {
+  if (details?.['remote'] === true) return tKey('f02:error.reason.namespace_taken_remote');
+  if (details?.['brokenWorktree'] === undefined) return REASON_TEXT[reason as SessionCreateBlockReason];
+  return details['brokenRecent'] === true ? tKey('f02:error.reason.worktree_recent') : tKey('f02:error.reason.worktree_broken');
+}
+
 export function CreateError({ error, declared, budgetCap }: CreateErrorProps) {
   const { t, i18n } = useTranslation('f02');
   const nf = new Intl.NumberFormat(intlLocale(isLanguage(i18n.language) ? i18n.language : 'vi'));
@@ -43,10 +51,11 @@ export function CreateError({ error, declared, budgetCap }: CreateErrorProps) {
     if (fields[`budget.${f}`] === 'over_cap' && typeof cap === 'number') lines.push(t('budget.serverOver', { field: t(BUDGET_LABEL[f]), cap: nf.format(cap) }));
   }
   const block = serverBlock(error);
-  const reasonKey = error.details?.['remote'] === true ? tKey('f02:error.reason.namespace_taken_remote') : REASON_TEXT[error.reason as SessionCreateBlockReason];
+  const reasonKey = reasonText(error);
   // AC-05-18: bản ở base khác bản đã xem; Xem trước đọc lại bản mới (hooks.ts).
   const changed = error.code === 'conflict' && error.reason === WORKFLOW_CHANGED ? t('error.workflowChanged') : undefined;
-  const general = block ? t(`blocked.${block}`) : (changed ?? (reasonKey ? t(reasonKey, { branch: String(error.details?.['branch'] ?? 'aidev/…') }) : t('error.create', { code: error.code })));
+  const names = { branch: String(error.details?.['branch'] ?? 'aidev/…'), dir: visibleName(String(error.details?.['brokenWorktree'])) };
+  const general = block ? t(`blocked.${block}`) : (changed ?? (reasonKey ? t(reasonKey, names) : t('error.create', { code: error.code })));
   if (lines.length === 0 && atField) return null;
   return (
     <p className="ns-error ns-blocked" role="alert">

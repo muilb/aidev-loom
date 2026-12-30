@@ -11,6 +11,8 @@
 /packages/services/project-cleanup/   @muilb
 # ADR-029: phần của tab Checks tách từ `project` và `config`.
 /packages/services/project-checks/    @muilb
+# ADR-029: bộ dò của đề xuất `checks.yaml`.
+/packages/services/checks-detect/     @muilb
 /packages/services/agents/            @muilb
 /packages/services/workflow-catalog/  @muilb
 /packages/services/diagnostics/       @muilb
@@ -18,6 +20,8 @@
 /packages/services/decisions/         @muilb
 /packages/services/audit/             @muilb
 /packages/services/review/            @muilb
+# ADR-028: workflow của người dùng (F05, T-05-19).
+/packages/services/workflow-library/  @muilb
 /packages/services/config/            @muilb
 # ADR-027: phần finding tách từ `review`.
 /packages/services/findings/          @muilb
@@ -33,6 +37,11 @@
 /packages/services/board-take/        @muilb
 # ADR-026: phần giữ thẻ và báo trạm tách từ `board`.
 /packages/services/board-claims/      @muilb
+# ADR-031: lập sprint.
+/packages/services/board-plan/        @muilb
+# ADR-030: góp ý trên PR GitHub.
+/packages/services/pr-feedback/       @muilb
+/packages/services/pr-fix/            @muilb
 /apps/station/                        @muilb
 # ADR-025: phần bảng việc tách từ `apps/station`.
 /packages/station-board/              @muilb

@@ -12,6 +12,8 @@
   },
   "dependencies": {
     "@aidev/contracts": "workspace:*",
-    "@aidev/service-config": "workspace:*"
+    "@aidev/service-checks-detect": "workspace:*",
+    "@aidev/service-config": "workspace:*",
+    "yaml": "2.8.1"
   }
 }

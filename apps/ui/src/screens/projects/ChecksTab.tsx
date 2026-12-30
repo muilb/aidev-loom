@@ -3,22 +3,21 @@
 // `cache_dirs`, nút Self-test chạy mọi check (hoặc một check) trên HEAD của repo trong worktree tạm (`project.selfTestChecks`).
 // Chỉ xem: muốn đổi check thì sửa file trong repo (app không ghi vào repo). Engine chưa có Self-test (T-08-09) → báo "chưa
 // có ở bản này", không báo lỗi; lệnh ở HEAD chưa tin cậy (`trust_required`) → chỉ tới tab Tổng quan để tin cậy lại.
-import type { ApiOutput, CheckDef, CheckRunResult, Project } from '@aidev/contracts';
+import type { CheckDef, Project } from '@aidev/contracts';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { useRef, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useEngine } from '../../engine/EngineProvider.tsx';
 import { toApiError } from '../../engine/transport.ts';
-import { CheckRow } from '../sessions/checks/ChecksTab.tsx';
-import { visibleCode, visibleName } from '../sessions/common/visibleText.ts';
+import { visibleCode } from '../sessions/common/visibleText.ts';
 import { Card } from './Card.tsx';
+import { ChecksDraft } from './checks-draft/ChecksDraft.tsx';
+import { CacheSettings, CheckOptions } from './checks-draft/CheckSettings.tsx';
+import { RunResults, StopRun } from './checks-draft/RunParts.tsx';
 import type { ProjectTab } from './model.ts';
 
 const CHECKS_FILE = '.aidev/checks.yaml';
 const short = (sha: string) => sha.slice(0, 7);
-
-/** Kết quả Self-test hiện bằng dòng kết quả của tab Kiểm tra (F03 R6): không có đuôi output, chỉ đường dẫn file log. */
-const asView = ({ outputPath: _path, ...r }: CheckRunResult) => ({ ...r, outputTail: null, outputTruncated: false });
 
 function CheckTable({ checks }: { checks: readonly CheckDef[] }) {
   const { t } = useTranslation('f12');
@@ -50,67 +49,12 @@ function CheckTable({ checks }: { checks: readonly CheckDef[] }) {
               </div>
             </td>
             <td>
-              <ul className="pj-ck-list">
-                <li>{t('projects.checks.timeout', { sec: c.timeoutSec })}</li>
-                {c.continueOnFail && <li>{t('projects.checks.continueOnFail')}</li>}
-                {c.retryOnFlaky > 0 && <li>{t('projects.checks.retryOnFlaky', { count: c.retryOnFlaky })}</li>}
-                {c.exclusive !== undefined && <li>{t('projects.checks.exclusive', { group: c.exclusive })}</li>}
-              </ul>
+              <CheckOptions def={c} />
             </td>
           </tr>
         ))}
       </tbody>
     </table>
-  );
-}
-
-function CacheRow({ label, hint, none, items }: { label: string; hint: string; none: string; items: readonly { key: string; node: ReactNode }[] }) {
-  return (
-    <div className="pj-field">
-      <dt>{label}</dt>
-      <dd>
-        {items.length === 0 ? (
-          none
-        ) : (
-          <>
-            <ul className="pj-ck-list" aria-label={label}>
-              {items.map((x) => (
-                <li key={x.key}>{x.node}</li>
-              ))}
-            </ul>
-            <p className="sh-hint">{hint}</p>
-          </>
-        )}
-      </dd>
-    </div>
-  );
-}
-
-function CacheCard({ data }: { data: ApiOutput<'project.checks'> }) {
-  const { t } = useTranslation('f12');
-  const shared = Object.entries(data.sharedCache).map(([env, dir]) => ({
-    key: env,
-    node: (
-      <>
-        <code>{env}</code> → <code>{t('projects.checks.cachePath', { dir })}</code>
-      </>
-    ),
-  }));
-  const dirs = data.cacheDirs.map((d) => ({
-    key: d,
-    node: (
-      <code>
-        <bdi>{visibleName(d)}</bdi>
-      </code>
-    ),
-  }));
-  return (
-    <Card title={t('projects.checks.cacheTitle')}>
-      <dl className="pj-rows">
-        <CacheRow label={t('projects.checks.sharedCache')} hint={t('projects.checks.sharedCacheHint')} none={t('projects.checks.noSharedCache')} items={shared} />
-        <CacheRow label={t('projects.checks.cacheDirs')} hint={t('projects.checks.cacheDirsHint')} none={t('projects.checks.noCacheDirs')} items={dirs} />
-      </dl>
-    </Card>
   );
 }
 
@@ -160,7 +104,7 @@ function SelfTestCard({ project, checks, configSha, onTabChange, children }: Sel
       <p className="sh-hint">{t('projects.checks.selfTestHint', { file: CHECKS_FILE })}</p>
       <div ref={status} tabIndex={-1} aria-live="polite">
         {run.isPending ? (
-          <p role="status">{t('projects.checks.running')}</p>
+          <p><span role="status">{t('projects.checks.running')}</span> <StopRun projectId={project.id} /></p>
         ) : err?.code === 'unsupported' ? (
           <p className="pj-hint">{t('projects.checks.selfTestUnavailable')}</p>
         ) : err?.code === 'trust_required' ? (
@@ -183,11 +127,7 @@ function SelfTestCard({ project, checks, configSha, onTabChange, children }: Sel
             {run.data.results.length === 0 ? (
               <p>{t('projects.checks.noResults')}</p>
             ) : (
-              <ul className="ck-list">
-                {run.data.results.map((r) => (
-                  <CheckRow key={r.name} r={asView(r)} />
-                ))}
-              </ul>
+              <RunResults results={run.data.results} />
             )}
           </section>
         ) : null}
@@ -238,7 +178,8 @@ export function ChecksTab({ project, onTabChange }: { project: Project; onTabCha
           {t('projects.checks.configCommit')} <code>{data.configSha === null ? t('projects.checks.noCommit') : short(data.configSha)}</code>
         </p>
       </SelfTestCard>
-      {data.problem === null && <CacheCard data={data} />}
+      <ChecksDraft projectId={project.id} configSha={data.configSha} canPropose={data.problem === 'missing' && data.configSha !== null && data.inWorkdir !== true} />
+      {data.problem === null && <Card title={t('projects.checks.cacheTitle')}><CacheSettings file={data} /></Card>}
     </div>
   );
 }

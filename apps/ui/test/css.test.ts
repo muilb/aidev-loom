@@ -149,3 +149,13 @@ it('AC-01-15 (T-03-36): nút lọc ở sidebar Sessions không cắt chữ, thi�
   expect(rule(css, '.ss-filter-row').join()).toMatch(/display:\s*contents/);
   expect(rule(css, '.ss-filter').join()).not.toMatch(/overflow|text-overflow|min-width/);
 });
+
+it('Thẻ duyệt: dòng cần chú ý có màu cảnh báo, câu "check cũ" chữ phụ; kiểu nút liên kết chỉ khai một chỗ, ở controls.css', () => {
+  const css = read('components/approval/approval.css');
+  // Khối có nhiều selector: tìm theo từng selector.
+  const of = (selector: string) => css.split('}').map((b) => b.split('{')).filter((b) => (b[0] ?? '').split(',').some((s) => s.trim() === selector)).map((b) => (b[1] ?? '').trim());
+  for (const s of ['.ap-jev-drift', '.ap-concerns', '.ap-concerns .ap-link']) expect([s, of(s)]).toEqual([s, ['color: var(--warning);']]);
+  expect(of('.ap-stale')).toEqual([expect.stringMatching(/^display: block;\s+color: var\(--fg-muted\);$/)]);
+  expect(of('.ap-link')).toEqual([]);
+  expect(rule(read('theme/controls.css'), '.ap-link')).toEqual([expect.stringMatching(/background: none;[^]*color: var\(--accent\);[^]*text-decoration: underline;/)]);
+});

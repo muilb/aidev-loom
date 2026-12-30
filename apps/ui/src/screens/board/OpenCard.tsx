@@ -1,5 +1,5 @@
 // Khung bên phải của bảng (F17 §5; T-17-20): form thẻ mới, hoặc thẻ đang mở để xem hay sửa. Còn chữ chưa lưu thì mở lại ở form.
-import type { ApiOutput, BoardCard, BoardSnapshot } from '@aidev/contracts';
+import type { ApiOutput, BoardCard, BoardSnapshot, Card, CardDraft } from '@aidev/contracts';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { UnsavedMark } from '../../components/UnsavedMark.tsx';
@@ -20,13 +20,15 @@ interface PaneProps {
   board: BoardSnapshot;
   readOnly: boolean;
   onClose(): void;
+  /** Thẻ mở từ màn Lập sprint. */
+  plan?: { planned: boolean; startEditing: boolean; onSaved(before: Card, sent: CardDraft): void };
 }
 
-function ExistingCard({ projectId, row, local, board, readOnly, onClose }: PaneProps & { row: BoardCard; local: Locals[number] | undefined }) {
+function ExistingCard({ projectId, row, local, board, readOnly, onClose, plan }: PaneProps & { row: BoardCard; local: Locals[number] | undefined }) {
   const { t } = useTranslation('f17');
   const draftKey = cardDraftKey(projectId, row.card.id);
   const drafts = useDraftStore();
-  const [editing, setEditing] = useState(() => drafts.count(draftKey) > 0);
+  const [editing, setEditing] = useState(() => plan?.startEditing === true || drafts.count(draftKey) > 0);
   const { card } = row;
   const code = `${board.project.key}-${card.number}`;
   return (
@@ -40,7 +42,7 @@ function ExistingCard({ projectId, row, local, board, readOnly, onClose }: PaneP
         </div>
       )}
       {editing ? (
-        <CardFormView projectId={projectId} card={card} code={code} board={board} readOnly={readOnly} onSaved={() => setEditing(false)} />
+        <CardFormView projectId={projectId} card={card} code={code} board={board} readOnly={readOnly} planned={plan?.planned === true} onSaved={(_, sent) => (setEditing(false), plan?.onSaved(card, sent))} />
       ) : (
         <>
           <CardActions projectId={projectId} row={row} code={code} local={local} hasOpenSprint={board.sprints.some((s) => s.state === 'open')} readOnly={readOnly} />

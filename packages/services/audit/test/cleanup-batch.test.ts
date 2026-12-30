@@ -44,6 +44,17 @@ function deletable(sizes: Record<string, number>, hangAt = Infinity) {
 }
 
 describe('service-audit — data.cleanup ghi event theo lô (T-13-22)', () => {
+  it('xoá thân transcript → báo dịch vụ khác dọn dữ liệu của đúng session đó; chỉ nén thì không (T-10-37)', async () => {
+    const s = setup();
+    s.retention(30);
+    const old = s.add({ endedDaysAgo: 100, turns: [{ file: 'cũ' }] });
+    s.add({ endedDaysAgo: 10, turns: [{ file: 'nén' }] });
+    const forgotten: string[] = [];
+    const t = start(s, { forget: (id) => void forgotten.push(id) });
+    await t.finish(await t.begin());
+    expect(forgotten).toEqual([old]);
+  });
+
   it('F13 R9: đủ mục → mỗi lô một event, tổng items / bytes các event khớp số đã xoá; nén vẫn một event', async () => {
     const s = setup();
     s.retention(30);

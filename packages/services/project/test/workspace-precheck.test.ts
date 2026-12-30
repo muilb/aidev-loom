@@ -66,6 +66,7 @@ function fakeWorkspace() {
     fetchFails: false,
     user: 'le-ba-mui' as string | null,
     taken: null as NamespaceTaken | null,
+    broken: null as { dir: string; recent: boolean } | null,
     lfs: false,
     lfsAvailable: false,
     submodules: false,
@@ -92,6 +93,7 @@ function fakeWorkspace() {
       return state.fetchFails ? { baseSha: sha, baseRef: `origin/${baseBranch}`, stale: true } : { baseSha: sha, baseRef: `origin/${baseBranch}`, fetchedAt: 5_000, stale: false };
     },
     namespaceTaken: async () => state.taken,
+    brokenRecord: async () => state.broken,
     async baseFeatures({ sha }) {
       state.calls.push(`features ${sha.slice(0, 1)}`);
       return { lfs: state.lfs, submodules: state.submodules };
@@ -262,19 +264,31 @@ describe('service-project — tiền kiểm workspace khi tạo session (T-10-08
     expect(await gate.prepare({ projectId: id, workflow: wf(AGENT), writes: false })).toMatchObject({ blocked: null });
   });
 
-  it('T-10-47: hỏi branch chiếm chỗ cùng lúc với chốt base, không đợi base xong; lỗi khi hỏi chỉ báo ở `workspace`', async () => {
+  it('T-10-47: hỏi branch chiếm chỗ cùng lúc với chốt base, không đợi base xong, và chỉ hỏi một lần; lỗi khi hỏi chỉ báo ở `workspace`', async () => {
     const { gate, ws, id } = await setup();
     let asked = () => {};
+    let times = 0;
     const both = new Promise<void>((done) => (asked = done));
     const { resolveBase, namespaceTaken } = ws.port;
-    ws.port.namespaceTaken = async (req) => (asked(), namespaceTaken(req));
+    ws.port.namespaceTaken = async (req) => (times++, asked(), namespaceTaken(req));
     // Chỉ chốt base khi đã có câu hỏi kia: chạy nối tiếp thì đứng mãi.
     ws.port.resolveBase = async (req) => (await both, resolveBase(req));
     expect(await gate.prepare({ projectId: id, workflow: wf(AGENT), writes: false })).toMatchObject({ blocked: null });
+    expect([times, ws.state.calls.filter((x) => x.startsWith('namespace'))]).toEqual([1, ['namespace -']]);
     ws.port.namespace = async () => Promise.reject(new Error('hỏng'));
     const r = await gate.real.pin({ projectId: id });
     if (r.blocked || !r.pin) throw new Error('bị chặn');
     await expect(gate.real.workspace({ projectId: id, pin: r.pin })).rejects.toThrow('hỏng');
+  });
+
+  it('F10 R1b, T-10-49: bản ghi worktree hỏng không phải của app → base_unavailable kèm tên thư mục, dù chốt được base hay không', async () => {
+    const { gate, ws, id } = await setup();
+    const prepare = async () => blockedOf(await gate.prepare({ projectId: id, workflow: wf(AGENT), writes: false }));
+    ws.state.broken = { dir: '/r/.git/worktrees/x', recent: true };
+    const want = { code: 'validation_failed', reason: 'base_unavailable', details: { baseBranch: 'main', brokenWorktree: '/r/.git/worktrees/x', brokenRecent: true } };
+    expect(await prepare()).toMatchObject(want);
+    ws.state.remote.clear();
+    expect(await prepare()).toMatchObject(want);
   });
 
   it('F10 R1e: commit base dùng LFS mà máy không có git lfs → lfs_missing; có git lfs → qua, pin ghi lfs / submodules / sparse', async () => {
