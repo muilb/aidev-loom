@@ -1,14 +1,17 @@
 // Các thẻ trong kế hoạch, theo thứ tự đưa đi (F17 R36; T-17-79): gán nhiều thẻ một lần, xếp thứ tự bằng kéo thả hoặc menu.
 import type { BoardSnapshot } from '@aidev/contracts';
-import { useId, useState, type DragEvent } from 'react';
+import { useId } from 'react';
 import { useTranslation } from 'react-i18next';
 import { stepsIn } from '../model.ts';
 import { AssignBar } from './AssignBar.tsx';
 import type { PlanRowData } from './plan-model.ts';
-import { PlanRow } from './PlanRow.tsx';
+import { PlanRow, type RowActions } from './PlanRow.tsx';
 import { SelectAll } from './SelectAll.tsx';
+import { useDropTarget } from './useDropTarget.ts';
 import type { PlanEdits } from './usePlanEdits.ts';
+import type { PlanNotes } from './usePlanNotes.tsx';
 import { useSelection } from './useSelection.ts';
+import { useStableActions } from './useStableActions.ts';
 
 export interface PlanListProps {
   rows: readonly PlanRowData[];
@@ -17,30 +20,31 @@ export interface PlanListProps {
   openId: string | null;
   edits: PlanEdits;
   onOpen(cardId: string, editing?: boolean): void;
+  notes: Pick<PlanNotes, 'half' | 'view' | 'remove'>;
 }
 
-export function PlanList({ rows, codeOf, members, openId, edits, onOpen }: PlanListProps) {
+export function PlanList({ rows, codeOf, members, openId, edits, onOpen, notes }: PlanListProps) {
   const { t } = useTranslation('f17');
   const id = useId();
   const ids = rows.map((r) => r.item.cardId);
   const selection = useSelection(ids);
   const steps = stepsIn(ids);
-  /** Dòng đang có thẻ kéo ở trên; `''` = chỗ trống cuối danh sách. */
-  const [over, setOver] = useState<string | null>(null);
-  const dragging = edits.dragged !== null;
-  const hover = (e: DragEvent, target: string) => {
-    if (!dragging) return;
-    e.preventDefault();
-    e.stopPropagation();
-    setOver(target);
-  };
-  const drop = (e: DragEvent, target: string | null) => {
-    if (!dragging) return;
-    e.preventDefault();
-    e.stopPropagation();
-    setOver(null);
-    edits.drop(target);
-  };
+  const { over, dragging, hover, drop, leave } = useDropTarget(edits);
+  const act = useStableActions<RowActions>({
+    check: selection.toggle,
+    assign: (cardId, patch) => edits.assign([cardId], patch),
+    open: onOpen,
+    view: notes.view,
+    reorder: edits.move,
+    remove: (cardId) => notes.remove([cardId]),
+    dragStart: (e, cardId) => {
+      e.dataTransfer.effectAllowed = 'move';
+      edits.drag(cardId);
+    },
+    dragEnd: () => edits.drag(null),
+    dragOver: hover,
+    drop,
+  });
   return (
     <section
       ref={edits.list}
@@ -48,7 +52,7 @@ export function PlanList({ rows, codeOf, members, openId, edits, onOpen }: PlanL
       aria-labelledby={`${id}-title`}
       data-over={(dragging && over === '') || undefined}
       onDragOver={(e) => hover(e, '')}
-      onDragLeave={(e) => !e.currentTarget.contains(e.relatedTarget as Node | null) && setOver(null)}
+      onDragLeave={leave}
       onDrop={(e) => drop(e, null)}
     >
       <h3 id={`${id}-title`} tabIndex={-1}>
@@ -60,7 +64,7 @@ export function PlanList({ rows, codeOf, members, openId, edits, onOpen }: PlanL
           count={selection.chosen.length}
           members={members}
           onAssign={(patch) => (edits.assign(selection.chosen, patch), selection.setAll(false))}
-          onRemove={() => edits.remove(selection.chosen)}
+          onRemove={() => notes.remove(selection.chosen)}
         />
       </div>
       {rows.length === 0 && <p className="sh-hint">{t('plan.empty')}</p>}
@@ -77,11 +81,11 @@ export function PlanList({ rows, codeOf, members, openId, edits, onOpen }: PlanL
               checked={selection.has(cardId)}
               opened={openId === cardId}
               over={dragging && over === cardId}
-              menu={{ steps: steps.get(cardId) ?? { up: undefined, down: undefined }, lastId: ids.at(-1) ?? null, onReorder: (afterId) => edits.move(cardId, afterId), onRemove: () => edits.remove([cardId]) }}
-              drag={{ onDragStart: (e) => ((e.dataTransfer.effectAllowed = 'move'), edits.drag(cardId)), onDragEnd: () => edits.drag(null), onDragOver: (e) => hover(e, cardId), onDrop: (e) => drop(e, cardId) }}
-              onCheck={(on) => selection.toggle(cardId, on)}
-              onAssign={(patch) => edits.assign([cardId], patch)}
-              onOpen={(editing) => onOpen(cardId, editing)}
+              half={notes.half.has(cardId)}
+              up={steps.get(cardId)?.up}
+              down={steps.get(cardId)?.down}
+              lastId={ids.at(-1) ?? null}
+              act={act}
             />
           );
         })}

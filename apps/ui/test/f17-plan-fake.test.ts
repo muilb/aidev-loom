@@ -80,6 +80,28 @@ describe('engine giả của kế hoạch sprint', () => {
     expect(board.sprints.filter((s) => s.name === 'Sprint 4')).toHaveLength(1);
   });
 
+  it('F17 R41: đang dừng mà ngắt rồi nối lại trạm thì lý do thành `not_joined`, tới khi đưa tiếp; đưa tiếp thì chỉ riêng thẻ vừa đổi ở lại', async () => {
+    const { engine, fake, plan, now, states, done } = setup();
+    await engine.call('board.plan.save', { projectId, planRev: 0, plan });
+    await engine.call('board.plan.send', { ...send, planRev: 1 });
+    await vi.waitFor(() => expect(states()[0]).toBe('ready'), { interval: 1 });
+    fake.setStatus({ connection: 'offline' });
+    await done('stopped');
+    fake.setStatus({ connection: 'online' });
+    expect((await now())?.send?.reason).toBe('station_offline');
+    fake.setStatus({ connection: 'not_joined' });
+    fake.setStatus({ connection: 'online' });
+    const stopped = await now();
+    expect(stopped?.send).toMatchObject({ state: 'stopped', reason: 'not_joined' });
+    fake.editElsewhere(projectId, id(33), { title: 'Đổi' });
+    const sending = await engine.call('board.plan.resume', { projectId, planRev: stopped?.rev ?? 0, confirmed: true });
+    expect(sending.send?.reason).toBeUndefined();
+    await done('finished');
+    expect(states()).toEqual(['ready', 'ready', 'backlog']);
+    expect((await now())?.send?.items[2]).toMatchObject({ step: 'refused', reason: 'card_changed' });
+    await expect(engine.call('board.plan.resume', { projectId, planRev: (await now())?.rev ?? 0, confirmed: true })).rejects.toMatchObject(reason('plan_changed'));
+  });
+
   it('F17 R41: trạm từ chối riêng một thẻ thì các thẻ khác vẫn đi, thẻ đó ở lại kế hoạch kèm lý do', async () => {
     const { engine, fake, plan, now, states, done } = setup();
     await engine.call('board.plan.save', { projectId, planRev: 0, plan });

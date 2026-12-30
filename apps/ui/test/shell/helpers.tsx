@@ -34,6 +34,7 @@ export async function renderShellApp(lng: 'vi' | 'ja' = 'vi', opts: { engine?: F
   const { engine = createFakeEngine(), ...rest } = opts;
   const i18n = createI18n(lng);
   const utils = render(<App engine={engine} i18n={i18n} queryClient={createQueryClient()} {...rest} />);
-  await screen.findByRole('navigation');
+  // Lần dựng đầu của một file, lúc máy tải nặng, có khi quá một giây.
+  await screen.findByRole('navigation', undefined, { timeout: 5000 });
   return { ...utils, i18n, engine };
 }

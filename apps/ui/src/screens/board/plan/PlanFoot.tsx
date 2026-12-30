@@ -1,4 +1,4 @@
-// Cuối màn Lập sprint (F17 R39, §5; T-17-79): khối lượng từng người và phần còn thiếu của cả kế hoạch. Nút đưa đi (T-17-80) đặt ở `children`.
+// Cuối màn Lập sprint (F17 R39, §5; T-17-79): khối lượng từng người và phần còn thiếu của cả kế hoạch. Phần đưa đi đặt ở `children`.
 import type { BoardSnapshot, SprintPlan } from '@aidev/contracts';
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -14,12 +14,17 @@ export interface PlanFootProps {
   me: string | null;
   /** Trần token của một session trên máy này (F12 R9). */
   sessionCap: number;
+  /** Đang đưa đi hoặc vừa đưa hết: phần đưa đi đã nói đủ. */
+  quiet: boolean;
   children?: ReactNode;
 }
 
+/** Dòng nói kế hoạch còn thiếu gì; nút đưa đi trỏ tới để nói vì sao nó tắt. */
+export const PLAN_STATE_ID = 'bd-plan-state';
+
 const COLUMNS = ['S', 'M', 'L', 'none'] as const;
 
-function Workloads({ rows, board, me, sessionCap }: Omit<PlanFootProps, 'plan' | 'children'>) {
+function Workloads({ rows, board, me, sessionCap }: Omit<PlanFootProps, 'plan' | 'quiet' | 'children'>) {
   const { t, i18n } = useTranslation('f17');
   const number = new Intl.NumberFormat(intlLocale(isLanguage(i18n.language) ? i18n.language : 'vi'));
   const names = new Map(board.members.map((m) => [m.id, visibleName(m.name)]));
@@ -54,18 +59,17 @@ function Workloads({ rows, board, me, sessionCap }: Omit<PlanFootProps, 'plan' |
   );
 }
 
-export function PlanFoot({ plan, children, ...load }: PlanFootProps) {
+export function PlanFoot({ plan, quiet, children, ...load }: PlanFootProps) {
   const { t } = useTranslation('f17');
   const { rows, board } = load;
   const sole = soleAssignee(rows);
   const soleName = board.members.find((m) => m.id === sole)?.name;
-  // "Vừa đổi" có câu và nút xác nhận riêng ở T-17-80.
-  const blocks = planBlocks(plan, rows).filter((b) => b.kind !== 'changed');
+  const blocks = planBlocks(plan, rows);
   return (
     <div className="bd-plan-foot">
       <Workloads {...load} />
       {sole !== null && <p className="sh-warn-line" role="note">{t('plan.sole', { name: visibleName(soleName ?? t('log.formerMember')) })}</p>}
-      <p className="sh-hint">{blocks.length === 0 ? t('plan.complete') : blocks.map((b) => t(`plan.block.${b.kind}`, 'count' in b ? { count: b.count } : {})).join(' ')}</p>
+      {!quiet && <p id={PLAN_STATE_ID} className="sh-hint">{blocks.length === 0 ? t('plan.complete') : blocks.map((b) => t(`plan.block.${b.kind}`, 'count' in b ? { count: b.count } : {})).join(' ')}</p>}
       {children}
     </div>
   );
