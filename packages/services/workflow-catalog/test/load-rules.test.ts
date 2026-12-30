@@ -31,7 +31,7 @@ const names = (skipped: readonly WorkflowSkipped[]) => skipped.map((s) => [s.fil
 
 describe.each<WorkflowSource>(['built-in', 'project'])('T-05-10 quy tắc 02 §3.8 lúc nạp, nguồn %s', (source) => {
   it.each<[string, Obj, Record<string, string>]>([
-    ['2: step type chưa có', wf([{ id: 'r', uses: 'review' }]), { 'steps.0.uses': 'unknown_step_type' }],
+    ['2: step type chưa có', wf([{ id: 'r', uses: 'chua-co' }]), { 'steps.0.uses': 'unknown_step_type' }],
     ['2: uses trùng tên thuộc tính của object', wf([{ id: 'r', uses: 'constructor' }]), { 'steps.0.uses': 'unknown_step_type' }],
     ['2: with có trường lạ', wf([agent('a'), { ...check, with: { checks: ['unit'], khac: 1 } }]), { 'steps.1.with': 'invalid_with' }],
     ['2: with thiếu', wf([{ id: 'test', uses: 'check' }]), { 'steps.0.with.checks': 'invalid_with' }],
