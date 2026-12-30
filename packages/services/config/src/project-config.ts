@@ -5,7 +5,7 @@
 // tạo session (02 §3.9b: không âm thầm bỏ một ràng buộc mình không hiểu).
 import {
   ApiFailure, apiError, type ConfigFileError, GuardDefSchema, type GuardDef, type ProjectConfigOutput, type RoleDefinition,
-  RolesYamlSchema, checkSchemaVersion, rolesFromYaml,
+  type PrConfig, RolesYamlSchema, checkSchemaVersion, resolvePrHost, rolesFromYaml,
 } from '@aidev/contracts';
 import type { ConfigDoc, ConfigGitPort } from './git-port.ts';
 import { type TeamConfigProblem, type TeamProjectRef, readTeamConstraints, readTeamDoc } from './team.ts';
@@ -141,6 +141,13 @@ async function configFiles(git: ConfigGitPort, project: TeamProjectRef): Promise
   return paths.slice(0, MAX_FILES).map((path) => ({ path, uncommitted: dirty.has(path) }));
 }
 
+/** Cách tạo PR sẽ thử trước (F10 R6), cho tab Tổng quan. */
+function prView({ host, create }: PrConfig, remote: string | null): NonNullable<ProjectConfigOutput['pr']> {
+  const resolvedHost = remote === null ? null : resolvePrHost(host, remote);
+  const method = create ? 'command' : resolvedHost === 'github' ? 'gh' : 'link';
+  return { host: host ?? 'auto', resolvedHost, method, ...(create ? { create } : {}) };
+}
+
 export interface ProjectConfigDeps {
   git: ConfigGitPort;
   project: (id: string) => TeamProjectRef | undefined;
@@ -161,6 +168,7 @@ export async function projectConfig(deps: ProjectConfigDeps, projectId: string):
   const roles = parseRoles(rolesDoc, roleIssues);
   return {
     teamConstraints: team.constraints,
+    ...(team.pr ? { pr: prView(team.pr, p.remote) } : {}),
     guards: { items: guards.items, errors: guards.issues.errors.slice(0, MAX_ERRORS) },
     roles: { items: roles, errors: roleIssues.errors.slice(0, MAX_ERRORS) },
     files,

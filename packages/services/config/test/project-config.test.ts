@@ -1,6 +1,6 @@
 import type { KernelRouter } from '@aidev/kernel';
 import { describe, expect, it, vi } from 'vitest';
-import { type ConfigDoc, type ConfigGitPort, projectConfig, readProjectGuards, registerConfigHandlers } from '../src/index.ts';
+import { type ConfigDoc, type ConfigGitPort, type TeamProjectRef, projectConfig, readProjectGuards, registerConfigHandlers } from '../src/index.ts';
 
 const TEAM = 'a'.repeat(40);
 const LOCAL = 'b'.repeat(40);
@@ -147,5 +147,33 @@ describe('service-config — project.config (Q3 của plan F12, AC-12-13 engine;
     expect(router.handle).not.toHaveBeenCalled();
     registerConfigHandlers(router, { git: fakeGit({}), project: () => undefined });
     expect(vi.mocked(router.handle).mock.calls.map((c) => c[0])).toEqual(['project.config']);
+  });
+});
+
+describe('service-config — `pr` của project.config (F10 R6b, R6e, §6; T-10-25)', () => {
+  const at = (pr: unknown, extra: object = {}) => ({ '.aidev/project.yaml': { schema: 'aidev/project@1', pr, ...extra } });
+  const prOf = async (docs: Record<string, unknown>, over: Partial<TeamProjectRef> = {}, team: Record<string, unknown> = {}) =>
+    (await projectConfig({ git: fakeGit({ 'origin/main': { sha: TEAM, docs: team }, main: { sha: LOCAL, docs } }), project: () => ({ ...project, ...over }) }, 'p')).pr;
+
+  it('AC-10-22, 27: không khai báo → đoán host theo remote; GitHub thử gh, host khác mở link', async () => {
+    expect(await prOf({})).toEqual({ host: 'auto', resolvedHost: 'github', method: 'gh' });
+    expect(await prOf(at(undefined), { remote: 'git@bitbucket.org:team/app.git' })).toEqual({ host: 'auto', resolvedHost: 'bitbucket', method: 'link' });
+    expect(await prOf({}, { remote: null })).toEqual({ host: 'auto', resolvedHost: null, method: 'link' });
+  });
+
+  it('AC-10-26: có pr.create → cách tạo là lệnh, trả đúng như khai báo', async () => {
+    const create = ['glab', 'mr', 'create', '--title={title}'];
+    expect(await prOf(at({ host: 'gitlab', create }))).toEqual({ host: 'gitlab', resolvedHost: 'gitlab', method: 'command', create });
+  });
+
+  it('không phải ràng buộc: lấy nguyên khối ở commit cấu hình, không hợp với bản nhóm', async () => {
+    expect(await prOf(at({ host: 'other' }), {}, at({ host: 'gitlab', create: ['glab'] }))).toEqual({ host: 'other', resolvedHost: 'other', method: 'link' });
+    expect((await prOf({}, {}, at({ host: 'gitlab' })))?.host).toBe('auto');
+    // Commit cấu hình chính là bản nhóm.
+    expect((await prOf({}, { lastFetchAt: 1 }, at({ host: 'gitlab' })))?.host).toBe('gitlab');
+  });
+
+  it('AC-10-28: project.yaml sai schema → không có pr, vì session không tạo được', async () => {
+    expect(await prOf(at({ create: ['glab', '{title}'] }))).toBeUndefined();
   });
 });
