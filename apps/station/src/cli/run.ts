@@ -15,6 +15,7 @@ import { stationRoutes } from '../http/routes.ts';
 import { createStationServer } from '../http/server.ts';
 import { localAddresses, stationUrl } from '../setup/address.ts';
 import { SetupError, type StationConfig, type StationHome, assertOutsideProgram, createHome, openHome, readBackupDir, renewCert } from '../setup/home.ts';
+import type { Launch } from '../setup/last-launch.ts';
 import { NotPrivateError } from '../setup/private-path.ts';
 import { TEXT } from './text.ts';
 
@@ -27,6 +28,8 @@ export interface CliIo {
   printError(line: string): void;
   /** Dừng `start`. */
   stop: AbortSignal;
+  /** Lần gần nhất Windows tự gọi trạm; vắng hoặc null = không biết. */
+  lastLaunch?(): Launch | null;
 }
 
 const messageOf = (e: unknown): string => (e instanceof Error ? e.message : String(e));
@@ -104,7 +107,10 @@ function devices({ db }: StationHome, io: CliIo): number {
 
 async function status(home: StationHome, io: CliIo): Promise<number> {
   const active = listDevices(home.db).filter((d) => d.revokedAt === null);
-  io.print(TEXT.running(home.config.name, await isRunning(home)));
+  const running = await isRunning(home);
+  io.print(TEXT.running(home.config.name, running));
+  const launch = running ? null : (io.lastLaunch?.() ?? null);
+  if (launch) io.print(launch.failedCode === null ? TEXT.launched(when(launch.at)) : TEXT.launchFailed(when(launch.at), launch.failedCode));
   identity(home).forEach((line) => io.print(line));
   io.print(TEXT.lastBackup(listBackups(home.backupDir)[0], home.backupDir));
   io.print(TEXT.counts(new Set(active.map((d) => d.memberId)).size, active.length));
