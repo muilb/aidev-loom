@@ -53,6 +53,7 @@ export async function station(cert?: TestCert, port?: number) {
     if (r.path.endsWith('/board')) return s.board ? json(res, s.board) : json(res, { ok: false, error: { code: 'not_found' } }, 404);
     const log = /\/log(?:\?historyAfter=(\d+))?$/.exec(r.path);
     if (log) return void s.logHeld.then(() => (s.history ? json(res, { comments: [], history: historyPage(s.history, s.ignoresAfter ? undefined : log[1]) }) : json(res, { ok: false, error: { code: 'internal' } }, 500)));
+    if (r.path.includes('/changes') && s.mutesChanges) return;
     if (r.path.includes('/changes')) {
       if (!r.path.includes(`epoch=${s.board?.epoch}&`)) return json(res, { ok: false, error: { code: 'epoch_changed' } }, 409);
       res.writeHead(200).write(': nối\n\n');
@@ -62,7 +63,7 @@ export async function station(cert?: TestCert, port?: number) {
     if (r.path === '/v1/commands' && s.dropAfter-- <= 0 && s.dropReplies > 0) return void (s.dropReplies--, res.destroy());
     json(res, r.path === '/v1/commands' ? { ok: true, seq: 1, createdId: ID, ...changedCard(s.board, r.body), claimToken: `01J00000000000000000000T${String(s.claims++).padStart(2, '0')}` } : s.projects);
   }, cert, '127.0.0.1', port), {
-    hello: HELLO, /** Người mà mã mời nối vào. */ memberId: ID, claims: 0, refuse: null as string | null, refuseCommand: null as string | null, dropReplies: 0, /** Số lệnh được trả lời trước khi `dropReplies` có tác dụng. */ dropAfter: 0, onCommand: (): unknown => undefined, refusal: 'not_ready', projects: [] as StationProject[], board: null as BoardSnapshot | null, /** `null` = trạm không trả được lịch sử thẻ. */ history: [] as CardLog['history'] | null, /** Trạm bản cũ: bỏ qua `historyAfter`. */ ignoresAfter: false, /** Trạm chỉ trả lịch sử khi hứa hẹn này xong. */ logHeld: Promise.resolve(), streams: [] as { write(s: string): unknown; end(): unknown; destroyed: boolean }[],
+    hello: HELLO, /** Người mà mã mời nối vào. */ memberId: ID, claims: 0, refuse: null as string | null, refuseCommand: null as string | null, dropReplies: 0, /** Số lệnh được trả lời trước khi `dropReplies` có tác dụng. */ dropAfter: 0, onCommand: (): unknown => undefined, refusal: 'not_ready', projects: [] as StationProject[], board: null as BoardSnapshot | null, /** `null` = trạm không trả được lịch sử thẻ. */ history: [] as CardLog['history'] | null, /** Trạm bản cũ: bỏ qua `historyAfter`. */ ignoresAfter: false, /** Trạm không trả lời lần xin nghe thay đổi nào. */ mutesChanges: false, /** Trạm chỉ trả lịch sử khi hứa hẹn này xong. */ logHeld: Promise.resolve(), streams: [] as { write(s: string): unknown; end(): unknown; destroyed: boolean }[],
     push: (c: StationChange) => s.streams.forEach((r) => r.write(`data: ${JSON.stringify(c)}\n\n`)),
   });
   cleanups.push(s.close);

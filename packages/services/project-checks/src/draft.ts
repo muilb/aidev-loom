@@ -1,10 +1,11 @@
 // Query `project.checkDraft` (F08 R14; T-08-28): kiểm chữ `checks.yaml` người dùng đang sửa, lỗi ghi đúng dòng. Không chạy gì.
 import { createHash } from 'node:crypto';
 import {
-  ApiFailure, type ApiOutput, apiError, CHECKS_DRAFT_LIMITS, type CheckDef, checkDefs, type ChecksFile, ChecksFileSchema, checkSchemaVersion,
+  ApiFailure, type ApiOutput, apiError, CHECKS_DRAFT_LIMITS, type CheckDef, type ChecksFile, ChecksFileSchema, checkSchemaVersion,
 } from '@aidev/contracts';
 import { type ConfigGitPort, readChecks, type TeamProjectRef } from '@aidev/service-config';
 import { type Document, isAlias, isMap, isScalar, isSeq, LineCounter, type Node, parseDocument, visit } from 'yaml';
+import { fileView } from './file-view.ts';
 import { labelsOf } from './labels.ts';
 import type { RepoRootPort } from './propose.ts';
 
@@ -98,12 +99,13 @@ const commandsOf = (defs: readonly CheckDef[]) =>
     ...(setup === undefined ? [] : [{ check: name, field: 'setup' as const, command: setup }]), { check: name, field: 'run' as const, command: run },
   ]);
 
-/** Bảng lệnh của R14, kèm nhãn của R15 đọc ở commit cấu hình. */
+/** Bảng lệnh của R14, kèm nhãn đọc ở commit cấu hình và mọi thiết lập sẽ chạy (R15). */
 export async function checkDraft(port: RepoRootPort, config: ConfigGitPort, project: TeamProjectRef, yaml: string): Promise<ApiOutput<'project.checkDraft'>> {
   const { draftHash, file, errors } = readDraft(yaml);
   if (!file) return { commands: [], draftHash, errors };
   const { configSha } = await readChecks(config, project);
   if (configSha === null) throw new ApiFailure(apiError('invalid_input', 'Repo chưa có commit nào ở nhánh cấu hình', { reason: 'no_commits' }));
   const label = await labelsOf(port, project.path, configSha);
-  return { commands: commandsOf(checkDefs(file)).map((c) => ({ ...c, ...label(c.command) })), draftHash, errors };
+  const view = fileView(file);
+  return { commands: commandsOf(view.checks).map((c) => ({ ...c, ...label(c.command) })), draftHash, errors, file: view };
 }
