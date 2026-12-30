@@ -32,7 +32,7 @@ import { workspacePrecheckPort } from './workspace-precheck.ts';
 import { attachMemory } from './memory-tree.ts';
 import { engineCatalog } from './project-workflows.ts';
 import { userWorkflowTrust } from './user-workflow-trust.ts';
-import { userWorkflows } from './user-workflows.ts';
+import { watchedUserWorkflows } from './user-workflows-watch.ts';
 import { withPrCommand } from './pr-command.ts';
 import { originUrl, sessionGitPort } from './session-git.ts';
 import { type CheckedWorkflowFiles, checkedWorkflowFiles } from './workflow-trust.ts';
@@ -142,18 +142,19 @@ function forwardSessionEvents(router: KernelRouter, events: readonly DomainEvent
 }
 
 /** Một danh mục và một cổng đọc file cho `workflow.*`, tin cậy workflow và session: bản xem trước, bản đã tin cậy, bản chạy là một. */
-function workflowPorts(opts: EngineOptions, services: KernelServices, git: EngineGit | null, onError: (err: unknown) => void) {
+function workflowPorts(opts: EngineOptions, host: RouterHost, git: EngineGit | null, onError: (err: unknown) => void) {
+  const { services } = host.router;
   const { db } = services;
   const dir = opts.workflowsDir === undefined ? builtInWorkflowsDir({ isPackaged: false, resourcesPath: '' }) : opts.workflowsDir;
   const workflows = dir ? yamlWorkflowSource(dir, onError, opts.hiddenWorkflows) : undefined;
-  const userFiles = userWorkflows(opts.aidevHome);
+  const { files: userFiles, stopWatch } = watchedUserWorkflows(opts.aidevHome, host, onError);
   const catalog = engineCatalog({ db, git, workflows, projectInSessions: opts.projectInSessions ?? true, user: userFiles, onError });
   const workflowFiles = git ? checkedWorkflowFiles({ git, db, catalog, onError }) : undefined;
   const userTrust = userWorkflowTrust({ services, catalog, files: userFiles, git, onError });
   /** Chữ và file lệnh của session: đúng bản cổng vừa kiểm, theo nguồn của workflow. */
   const promptFile = promptSource(workflows, workflowFiles?.promptFile, userTrust);
   const assertCommands: CheckedWorkflowFiles['assertCommands'] = (entry, ...rest) => (entry.source === 'user' ? userTrust : workflowFiles)?.assertCommands(entry, ...rest);
-  return { catalog, workflowFiles, userFiles, userTrust, promptFile, assertCommands, ...(workflows ? { workflows } : {}) };
+  return { catalog, workflowFiles, userFiles, userTrust, promptFile, assertCommands, stopWatch, ...(workflows ? { workflows } : {}) };
 }
 
 /** Tạo thư mục của engine; dọn nền (không chặn khởi động) repo tạm mà lần đọc diff dở của engine trước bị dừng để lại (T-08-16). */
@@ -190,7 +191,7 @@ export function startEngine(opts: EngineOptions): Engine {
     const host = createRouter(services, { onError, ...(opts.timers ? { timers: opts.timers } : {}) });
     const git = opts.git ?? null;
     const systemLocales = opts.systemLanguages;
-    const workflow = workflowPorts(opts, services, git, onError);
+    const workflow = workflowPorts(opts, host, git, onError);
     const ghLogin = git?.gh ? createGhLoginReader(git.gh) : undefined;
     const ports = { git, ghLogin, ...workflow, ...(systemLocales ? { systemLocales } : {}) };
     const diagnostics = diagnosticsOptions(opts.aidevHome, opts.appVersion, providers);
@@ -218,7 +219,7 @@ export function startEngine(opts: EngineOptions): Engine {
     if (config) runtime.agents = withProjectRoleCheck(runtime.agents, services, projectRolesReader(services, { config }));
     attachRuntime(services, runtime);
     // Việc cần dừng khi tắt engine (job nền của service-audit, F13 R4: job dở bị bỏ).
-    const closers: (() => void)[] = [];
+    const closers: (() => void)[] = [workflow.stopWatch];
     for (const register of opts.registrars ?? handlerRegistrars({ ...ports, beforeGit: worktrees?.beforeGit, diagnostics, decisions: decisions.register, selfTest: checks && git?.workspace ? selfTestPort({ git: git.git, mutex: git.mutex, workspace: git.workspace, aidevHome: opts.aidevHome, checks }) : undefined, guardTest: (r) => registerGuardTestHandler(r, runtime, wired?.guardTest), stationKey: opts.stationKey, onError, dispatch: host.dispatch, onClose: (stop) => closers.push(stop) })) register(host.router);
     closers.push(decisions.start());
     // Push ban đầu `slots` lấy số liệu thật của scheduler (A) khi bộ máy session đã bật (02 §11).

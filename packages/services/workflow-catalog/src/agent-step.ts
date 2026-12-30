@@ -4,7 +4,7 @@
 import {
   type AgentRef, type AgentResolution, type AgentStep, ApiFailure, PREVIEW_NOTICE_LIMITS, type PreviewNotice, apiError, checkStrictJsonSchema, decideLabelWarnings, isAgentStep, parseWhen, slashCommandOf, type Workflow, type WorkflowStep, workflowSlashCalls,
 } from '@aidev/contracts';
-import { type ProviderRegistry, sensitiveName } from '@aidev/kernel';
+import { type ProviderRegistry, sensitiveRepoPath } from '@aidev/kernel';
 
 /** Lệnh gọi được của repo ở commit cấu hình, và các chỗ bị làm sạch lúc tạo snapshot. */
 export interface WorkflowPlugin {
@@ -42,13 +42,12 @@ export function roleAgentConflicts(w: Pick<Workflow, 'steps'>): { at: string; co
   });
 }
 
-/** Mục tĩnh của `context.files` có tên nhạy cảm (quy tắc 9). Mẫu `*` hay có `{{…}}` thì chỉ biết lúc chạy: bước tự bỏ file đó (F07 R1b). */
+/** Mục tĩnh của `context.files` là file nhạy cảm (quy tắc 9). Mẫu `*` hay có `{{…}}` thì chỉ biết lúc chạy: bước tự bỏ file đó (F07 R1b). */
 function sensitiveContext(context: unknown): string[] {
   const list = (v: unknown): unknown[] => (Array.isArray(v) ? v : []);
   return list(context).flatMap((c, j) => list((c as { files?: unknown } | null)?.files).flatMap((p, k) => {
     if (typeof p !== 'string') return [];
-    const name = p.split(/[\\/]/).filter((s) => s !== '').at(-1) ?? '';
-    return !/[*?[\]{}]/.test(p) && sensitiveName(name) !== null ? [`${j}.files.${k}`] : [];
+    return !/[*?[\]{}]/.test(p) && sensitiveRepoPath(p) !== null ? [`${j}.files.${k}`] : [];
   }));
 }
 

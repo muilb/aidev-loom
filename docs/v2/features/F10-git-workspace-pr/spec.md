@@ -84,7 +84,7 @@ Mỗi session làm việc trong worktree riêng; commit có kiểm soát; push �
   - Exit khác 0 hoặc không chạy được (`command_failed`), exit 0 mà không có URL (`command_no_url`), quá giờ (`command_timeout`) → sang cách 3 của R6, kèm phần cuối stderr (§6).
   - Đăng nhập là việc của công cụ đó. Label, người review, bản nháp… do lệnh của project tự đặt.
 - R7. Chỉ push lên `refs/heads/aidev/<user>/…` của **chính dev** (kiểm trong adapter, test riêng); không bao giờ push lên `main`/`master`/`develop`, branch ngoài namespace của mình, hay force push.
-- R8. **Fork**: session mới (cùng workflow hoặc workflow khác) với base = commit cuối của session nguồn; nguồn phải ở trạng thái cuối.
+- R8. **Fork**: session mới (cùng workflow hoặc workflow khác) với base = commit cuối của session nguồn; nguồn phải ở trạng thái cuối. Giữ nguyên yêu cầu thì chép cả file đính kèm (F18 R20, R21).
 - R8b. **Sửa tiếp trong PR đang review.** Session tách ra để sửa một PR (R14, F17 R23) đẩy tiếp vào branch của PR đó khi đủ **bốn điều kiện**:
   1. PR còn mở;
   2. branch của PR thuộc namespace của chính dev (R7) và nằm trong repo này, không phải fork;
@@ -156,6 +156,7 @@ Mỗi session làm việc trong worktree riêng; commit có kiểm soát; push �
 - **Góp ý trên PR** (R8b, R11–R16; 02 §10.1, §11):
   - `workspace_pin_json` thêm `continues? = {prUrl, branch, sha}`. Vắng = đẩy lên branch riêng của session như trước.
   - Output `git.pr` thêm `bodyBlockHash?` (SHA-256 của khối app vừa viết, để lần sau biết khối còn nguyên), và `continued?: true`, `bodyUpdated?: boolean` chỉ có khi đẩy tiếp vào PR cũ. `url` là link PR cũ.
+  - Bước `git.pr` `failed` vì `pr_not_open`, `pr_head_moved` hoặc `pr_branch_mismatch` (R8b) → output của lần chạy đó là `{pushBlocked: <lý do>}`. Query `pr.pushBlocked({sessionId})` → `{prUrl, reason} | null` đọc lại từ đó để màn hình hiện lý do và nút "Mở PR mới"; `null` khi session dừng vì lý do khác hoặc đã chạy tiếp.
   - Hai bảng `pr_watch` (lần đọc gần nhất của từng PR) và `pr_feedback_given` (góp ý nào đã giao cho session nào, ở bản nào; chỉ giao ý ghi thêm thì có một dòng `remote_id` rỗng, để luôn biết session nào là session sửa theo góp ý). Chữ của góp ý chỉ nằm trong lần đọc gần nhất và trong yêu cầu của session đã giao.
   - Event: đẩy tiếp thì ghi `pushed` với branch của PR rồi `pr_updated {url, branch, sha, bodyUpdated}` thay cho `pr_created`; giao góp ý thì ghi `pr_feedback_given {prUrl, sessionId, count, newPr}` với `actor = user`. Không có chữ của góp ý hay tên người viết.
   - Hàm soạn yêu cầu (R14) là hàm thuần trong `contracts`: màn chọn và engine dùng chung, nên chữ đã xem trùng chữ agent nhận.

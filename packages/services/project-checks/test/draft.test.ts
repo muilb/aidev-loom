@@ -77,6 +77,24 @@ describe('project.checkDraft: lỗi đúng dòng', () => {
   });
 });
 
+describe('AC-08-15: `file` để hộp xác nhận hiện đủ thiết lập', () => {
+  it('đủ thiết lập của từng check, cache dùng chung và thư mục cache; thiếu mục nào thì là giá trị mặc định sẽ chạy', async () => {
+    const out = await check(`${HEAD}  unit:\n    run: npm test\n    setup: npm ci\n    timeout: 120\n    exclusive: db\n    continue_on_fail: true\n    retry_on_flaky: 2\n  lint: { run: eslint ., timeout: 60 }\nshared_cache: { npm_config_cache: npm }\ncache_dirs: [node_modules]\n`);
+    expect(out.file).toEqual({
+      checks: [
+        { name: 'unit', run: 'npm test', setup: 'npm ci', timeoutSec: 120, exclusive: 'db', continueOnFail: true, retryOnFlaky: 2 },
+        { name: 'lint', run: 'eslint .', timeoutSec: 60, continueOnFail: false, retryOnFlaky: 0 },
+      ],
+      sharedCache: { npm_config_cache: 'npm' }, cacheDirs: ['node_modules'],
+    });
+    expect((await check(unit('x'))).file).toMatchObject({ sharedCache: {}, cacheDirs: [] });
+  });
+
+  it.each([['có lỗi', unit('x').replace('60', '"abc"')], ['chưa có check nào', 'schema: aidev/checks@1\n']])('bản nháp %s → không có `file`', async (_name, yaml) => {
+    expect(await check(yaml)).not.toHaveProperty('file');
+  });
+});
+
 describe('nhãn của lệnh (F08 R15)', () => {
   const files = {
     'package.json': JSON.stringify({ scripts: { test: 'vitest run', lint: 'eslint .', 'e2e:ci': 'playwright test' } }),
