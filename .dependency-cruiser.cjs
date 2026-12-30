@@ -11,14 +11,14 @@ const SERVICE_DEPS = {
   project: ['config', 'project-cleanup'],
   'project-cleanup': [],
   agents: ['settings'],
-  'workflow-catalog': ['agents', 'settings'],
+  'workflow-catalog': ['agents'],
   diagnostics: ['settings'],
   views: ['project'],
   decisions: [],
   audit: ['views', 'settings', 'diagnostics'],
   review: [],
-  // ADR-028: workflow của người dùng; danh mục không import ngược lại.
-  'workflow-library': ['workflow-catalog'],
+  // ADR-028: workflow của người dùng, và Xem trước (T-05-34, cần cài đặt và tầng agent của project); danh mục không import ngược lại.
+  'workflow-library': ['workflow-catalog', 'agents', 'settings'],
   config: ['settings'],
   // Q1-F15-1 (plan F15 §7), ADR-018 §2: service-memory chỉ import phần truy xuất (project / cấu hình đọc qua cổng của lõi).
   memory: ['memory-retrieval'],

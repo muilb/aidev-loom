@@ -4,8 +4,8 @@
 import { ApiFailure, apiError, type ApiParsedInput, type TrustRequired, type WorkflowTrustFile } from '@aidev/contracts';
 import type { KernelRuntime, KernelServices, SnapshotSources, WorkflowEntry } from '@aidev/kernel';
 import { grantWorkflowTrust, workflowFileTrust } from '@aidev/service-project';
-import { checkWorkflow, type LayeredCatalog, type PreviewPorts, workflowContent, type WorkflowPromptPort } from '@aidev/service-workflow-catalog';
-import { acceptedFiles, acceptedTrust, acceptWorkflow, parseWorkflowText } from '@aidev/service-workflow-library';
+import { checkWorkflow, type LayeredCatalog, workflowContent, type WorkflowPromptPort } from '@aidev/service-workflow-catalog';
+import { acceptedFiles, acceptedTrust, acceptWorkflow, parseWorkflowText, type PreviewPorts } from '@aidev/service-workflow-library';
 import { assertCheckedCommands, type CheckedCommands } from './command-files.ts';
 import type { PluginSlotDeps } from './plugin-snapshot.ts';
 import type { EngineGit } from './runtime.ts';

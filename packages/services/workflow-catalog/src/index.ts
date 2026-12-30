@@ -1,19 +1,12 @@
-// @aidev/service-workflow-catalog — nạp workflow built-in, `workflow.list / get / preview` (F02 R3, R6; 02 §3.9, §3.10; Q8).
+// @aidev/service-workflow-catalog — nạp workflow built-in, `workflow.list / get` (F02 R3; 02 §3.9, §3.10; Q8).
 // Nguồn `built-in` và `project` (T-05-02) do engine-host đọc YAML và đưa vào qua cổng (kernel không parse YAML — 01 §3.1).
 import {
-  ApiFailure, PREVIEW_NOTICE_LIMITS, agentSteps, apiError, effectiveDecisionsMode, evalWhen, isAgentStep, parseWhen, previewOnFail, requestMode,
-  validateSessionInput,
-  type AgentResolution, type AgentStep, type ApiOutput, type ApiParsedInput, type AppSettings, type Budget, type Params,
-  type PreviewBase, type PreviewStep, type PreviewWarning, type ProjectDecisionsSettings, type SessionBase, type TeamRestrict,
-  type Workflow, type WorkflowStep, type WorkflowSummary,
+  ApiFailure, agentSteps, apiError, isAgentStep, requestMode,
+  type AgentResolution, type AgentStep, type ApiParsedInput, type AppSettings, type Budget, type SessionBase, type Workflow, type WorkflowSummary,
 } from '@aidev/contracts';
-import { type KernelRouter, type ProviderRegistry, withPolicySteps } from '@aidev/kernel';
-import {
-  type AgentServices, loadProjectLayer, type ProjectAgentConfig, type ProjectAgentLayer, requireProviders, resolveRole, type ResolvedAgent,
-  roleDefinition,
-} from '@aidev/service-agents';
-import { createSettingsStore } from '@aidev/service-settings';
-import { checkPreviewPlugin, maxTurnsNotices, noticeText, onceWarner, staticNotices, stepChain, workflowNeedsPlugin, type WorkflowPlugin } from './agent-step.ts';
+import type { KernelRouter, ProviderRegistry } from '@aidev/kernel';
+import { type ProjectAgentLayer, resolveRole, type ResolvedAgent, roleDefinition } from '@aidev/service-agents';
+import { stepChain } from './agent-step.ts';
 import { type BuiltInCatalogDeps, type CatalogEntry, createWorkflowCatalog, isBaseRole, profileMismatch } from './catalog.ts';
 import { createLayeredCatalog, type LayeredCatalog, type LayeredCatalogDeps, noConfigCommit } from './project-source.ts';
 
@@ -31,43 +24,8 @@ export { type CommandBlob, type PromptBlob, workflowContent, type WorkflowConten
 export interface WorkflowCatalogDeps extends BuiltInCatalogDeps, LayeredCatalogDeps {
   /** Danh mục dùng chung với `session.create` (engine-host, T-05-12); vắng → dựng từ `source`, `project`, `projectInSessions`. */
   catalog?: LayeredCatalog | undefined;
-  /** Phần project của Xem trước Phase 2 (T-02-07); vắng → `base` / `teamRestrictions` null, không cảnh báo, Jev tắt. */
-  preview?: PreviewPorts;
-  /**
-   * Cấu hình agent của project (T-12-20; engine-host `projectAgentConfig`, cùng port với resolver của `session.create`) →
-   * Xem trước resolve theo tầng project (AC-02-06). Vắng = theo cài đặt app.
-   */
-  agents?: ProjectAgentConfig | undefined;
-}
-
-/** Phần của Xem trước đọc từ project (git cục bộ, không fetch — Q2-F02-4). */
-export interface PreviewProjectInfo {
-  /** null khi `workspace` sai, hoặc `origin/<base>` chưa có ở máy (chưa fetch lần nào: session sẽ fetch lúc tạo). */
-  base: PreviewBase | null;
-  warnings: PreviewWarning[];
-  teamRestrictions: TeamRestrict | null;
-}
-
-/**
- * Cổng Xem trước (plan F02 §2) do engine-host nối: catalog không phụ thuộc `service-project`, `service-config` hay `adapters`
- * (ADR-013 §3, ADR-014 §2). `workspace`: workflow có worktree → có `base` / cảnh báo `.aidev/`; ràng buộc nhóm đọc ở commit
- * cấu hình (= base đã chọn khi có `base` hay có workspace, 02 §3.9).
- */
-export interface PreviewPorts {
-  project?(req: { projectId: string; workspace: boolean; base?: SessionBase }): Promise<PreviewProjectInfo>;
   /** Commit của base người chọn ở máy này (không fetch); null = chưa có ở máy. */
-  baseSha?(projectId: string, base: SessionBase): Promise<string | null>;
-  /** Bản workflow của project đọc ở `sha` đã được tin cậy đúng nội dung chưa, cùng phép kiểm với cổng tạo session; vắng → chưa. */
-  trusted?(req: { projectId: string | undefined; entry: CatalogEntry; sha: string | undefined }): Promise<boolean>;
-  /**
-   * Lệnh của repo ở commit cấu hình (T-06-33): `sha` = base đã chọn, vắng = commit cấu hình mặc định; null = không đọc được commit.
-   * Chỉ gọi khi workflow dùng `.claude/` hoặc CLAUDE.md.
-   */
-  plugin?(req: { projectId: string; sha?: string }): Promise<WorkflowPlugin | null>;
-  /** Nội dung `prompt_file` của `entry`, để biết prompt gọi lệnh nào; null = không đọc được. `sha` như `plugin`. */
-  promptText?(req: { projectId: string; sha?: string; entry: CatalogEntry; file: string }): Promise<string | null>;
-  /** Cài đặt Jev của project (F14); vắng = chưa có Jev → `off` (T-14-11 nối cài đặt thật). */
-  decisions?(projectId: string): ProjectDecisionsSettings;
+  baseSha?: ((projectId: string, base: SessionBase) => Promise<string | null>) | undefined;
 }
 
 /** `workspace` thực tế (02 §3.2): vắng → `worktree` nếu có bước ghi file, không thì `none`. */
@@ -159,151 +117,35 @@ export async function resolveWorkflowAgents(
   return steps.map((s) => ({ step: s.id, ...(byStep.get(s.id) as { resolution: AgentResolution; agent: ResolvedAgent | null }) }));
 }
 
-/**
- * Tham số đang nhập như `session.create` nhận (ép kiểu, mặc định; F02 R4): kiểm từng tham số riêng để một ô sai (đang gõ
- * dở) không làm mất giá trị các ô khác. Ô sai / trống không mặc định → vắng.
- */
-export function previewParams(w: Pick<Workflow, 'params'>, raw: Params): Params {
-  const out: Params = {};
-  for (const [name, decl] of Object.entries(w.params ?? {})) {
-    const r = validateSessionInput({ params: { [name]: decl } }, { request: null, params: Object.hasOwn(raw, name) ? { [name]: raw[name] } : {} });
-    const v = r.ok ? r.value.params[name] : undefined;
-    if (v !== undefined) out[name] = v;
+/** `projectId` lạ → `not_found`; vắng → không kiểm. */
+export function checkProject({ db }: Pick<KernelRouter['services'], 'db'>, projectId: string | undefined): void {
+  if (projectId !== undefined && !db.prepare('SELECT 1 AS x FROM projects WHERE id = ?').get(projectId)) {
+    throw new ApiFailure(apiError('not_found', 'Không có project', { reason: 'project_not_found' }));
   }
-  return out;
 }
 
-/**
- * Bước `skipped` ở Xem trước (F02 R6): chỉ `when` tra `params.*` mới biết trước được (cùng hàm `when` với runner, T-06-10);
- * `when` theo output / trạng thái bước trước chỉ biết lúc chạy → không gạch.
- */
-export function previewSkipped(s: Pick<WorkflowStep, 'when'>, params: Params): boolean {
-  const expr = s.when === undefined ? null : parseWhen(s.when);
-  if (expr === null || !(expr.path === 'params' || expr.path.startsWith('params.'))) return false;
-  return !evalWhen(expr, { params });
+/** `source` vắng = dòng `session.create` sẽ chạy; có `source` = đúng dòng của nguồn đó, kể cả dòng bị che (F05 R1, R5). */
+export function findEntry(catalog: LayeredCatalog, { id, projectId, source }: ApiParsedInput<'workflow.get'>, at?: string): Promise<CatalogEntry> {
+  return source === undefined ? catalog.effective(id, { projectId, at }) : catalog.find(id, { source, projectId, at });
 }
 
-/** Bước ở Xem trước: cùng hàm chèn `policy` trước `git.pr` với snapshot (02 §3.8 quy tắc 6, INV-08) → `auto: true`. */
-export function previewSteps(w: Workflow, params: Params): PreviewStep[] {
-  return withPolicySteps(w).steps.map((s) => ({
-    id: s.id, uses: s.uses, skipped: previewSkipped(s, params), auto: s.uses === 'policy', when: s.when ?? null, onFail: previewOnFail(s.on_fail),
-  }));
-}
-
-interface PreviewRequest {
-  params: Params;
-  projectId?: string | undefined;
-  base?: SessionBase | undefined;
-}
-
-/**
- * Dòng cần xem và phần đọc từ project, cùng thứ tự với `session.create` (AC-02-06): có chọn base mà bản có thể khác theo commit
- * (`baseFirst`) thì biết base trước rồi tra ở đó; không thì tra ở commit cấu hình mặc định, có worktree thì tra lại ở base bất kể ra
- * nguồn nào, không có worktree thì bỏ qua base.
- */
-async function lookup(find: (at?: string) => Promise<CatalogEntry>, baseFirst: boolean, { projectId, base }: PreviewRequest, ports: PreviewPorts | undefined): Promise<{ e: CatalogEntry; info: PreviewProjectInfo }> {
-  const read = async (workspace: boolean, chosen?: SessionBase): Promise<PreviewProjectInfo> =>
-    projectId === undefined || !ports?.project ? { base: null, warnings: [], teamRestrictions: null } : ports.project({ projectId, workspace, ...(chosen ? { base: chosen } : {}) });
-  if (base && baseFirst) {
-    const info = await read(true, base);
-    return { e: await find(info.base?.sha), info };
-  }
-  const e = await find();
-  const workspace = workspaceOf(e.workflow) === 'worktree';
-  const info = await read(workspace, workspace ? base : undefined);
-  return { e: info.base && info.base.sha !== e.configSha ? await find(info.base.sha) : e, info };
-}
-
-/** Bản đã đọc và tin cậy của nó (F12 R2d); `session.create` nhận lại `source` + `hash` ở `expectedWorkflow`. */
-async function versionOf(e: CatalogEntry, projectId: string | undefined, at: string | undefined, ports: PreviewPorts): Promise<Pick<ApiOutput<'workflow.preview'>, 'workflow' | 'trust'>> {
-  const workflow = { source: e.source, hash: e.hash, configSha: at ?? null };
-  if (e.source === 'built-in') return { workflow, trust: 'not_required' };
-  const ok = (await ports.trusted?.({ projectId, entry: e, sha: at })) === true;
-  return { workflow, trust: ok ? 'trusted' : 'untrusted' };
-}
-
-async function preview(
-  services: AgentServices, e: CatalogEntry, info: PreviewProjectInfo, req: PreviewRequest, deps: Pick<WorkflowCatalogDeps, 'preview' | 'agents'>,
-  warn: (message: string) => void,
-): Promise<ApiOutput<'workflow.preview'>> {
-  const { preview: ports = {}, agents: agentConfig } = deps;
-  const settings = createSettingsStore(services).get();
-  const { projectId } = req;
-  // Commit cấu hình như session sẽ dùng: base, không thì commit đã tra workflow (vắng = mặc định của từng nguồn).
-  const at = info.base?.sha ?? e.configSha;
-  const registry = requireProviders(services);
-  const project = projectId !== undefined && agentConfig ? await loadProjectLayer(agentConfig, { settings, registry }, projectId, at) : undefined;
-  const workspace = workspaceOf(e.workflow) === 'worktree';
-  const jev = projectId !== undefined && ports.decisions ? ports.decisions(projectId) : null;
-  const agents = await resolveWorkflowAgents(e.workflow, { registry, settings, project });
-  // Lưu ý không chặn (T-06-33): hiện ở Xem trước và ghi log; nhãn `decide` đã ghi log lúc nạp. Có worktree mà chưa biết base
-  // (chưa fetch lần nào) → chưa biết lệnh; `session.create` kiểm sau khi fetch.
-  const commit = at === undefined ? {} : { sha: at };
-  const files = projectId !== undefined && ports.promptText && (!workspace || info.base) ? new Set(agentSteps(e.workflow).flatMap((s) => s.with.prompt_file ?? [])) : [];
-  const texts = new Map<string, string | null | undefined>();
-  for (const file of files) texts.set(file, await ports.promptText?.({ projectId: projectId ?? '', ...commit, entry: e, file }));
-  const textOf = (file: string) => texts.get(file) ?? undefined;
-  const ask = projectId !== undefined && workflowNeedsPlugin(e.workflow, textOf) && (!workspace || info.base) ? ports.plugin : undefined;
-  const cleaned = ask && projectId !== undefined ? checkPreviewPlugin(e.workflow, await ask({ projectId, ...commit }), textOf) : null;
-  const logged = [...maxTurnsNotices(e.workflow, agents, registry), ...(cleaned ? [cleaned] : [])];
-  logged.forEach((n) => warn(noticeText(n)));
-  // Một vai trò dùng ở nhiều bước có cùng kết quả khi không ghi đè `agent` — gộp để hiện một dòng.
-  const seen = new Set<string>();
-  const roles = agents.map((a) => a.resolution).filter((r) => {
-    const key = JSON.stringify(r);
-    return seen.has(key) ? false : (seen.add(key), true);
-  });
-  return {
-    steps: previewSteps(e.workflow, previewParams(e.workflow, req.params)),
-    agents: roles,
-    budget: workflowBudget(e.workflow, settings),
-    // Trần app đọc mỗi lần (F12 R9: Settings `budget.session`), cùng trần ô budget của R6b.
-    budgetCap: { ...settings.budget.session },
-    isolationLevel: 'A',
-    // Ràng buộc nhóm `decisions: deny` thắng cài đặt project (02 §12.1).
-    decisions: jev ? effectiveDecisionsMode(jev, info.teamRestrictions?.decisions === 'deny') : 'off',
-    base: workspace ? info.base : null,
-    warnings: workspace ? [...new Set(info.warnings)] : [],
-    notices: [...logged, ...staticNotices(e.workflow)].slice(0, PREVIEW_NOTICE_LIMITS.notices),
-    teamRestrictions: info.teamRestrictions,
-    ...(await versionOf(e, projectId, at, ports)),
-  };
-}
-
-/** Đăng ký `workflow.list / get / preview` (README §5). `deps.catalog` (hoặc `source`, `project`) do engine-host nối. */
+/** Đăng ký `workflow.list / get` (README §5). `deps.catalog` (hoặc `source`, `project`) do engine-host nối; Xem trước ở `workflow-library`. */
 export function registerWorkflowCatalogHandlers(router: KernelRouter, deps: WorkflowCatalogDeps = {}): void {
   const catalog = deps.catalog ?? createLayeredCatalog(createWorkflowCatalog(deps), deps);
-  const services = router.services as AgentServices;
-  const warnOnce = onceWarner(deps.onWarning);
-  const checkProject = (projectId: string | undefined) => {
-    if (projectId !== undefined && !services.db.prepare('SELECT 1 AS x FROM projects WHERE id = ?').get(projectId)) {
-      throw new ApiFailure(apiError('not_found', 'Không có project', { reason: 'project_not_found' }));
-    }
-  };
   router.handle('workflow.list', async ({ projectId, includeShadowed, base }) => {
-    checkProject(projectId);
+    checkProject(router.services, projectId);
     const all = includeShadowed === true;
     const scope = all || catalog.projectInSessions ? projectId : undefined;
-    const at = scope !== undefined && base ? await deps.preview?.baseSha?.(scope, base) : undefined;
+    const at = scope !== undefined && base ? await deps.baseSha?.(scope, base) : undefined;
     if (at === null) throw noConfigCommit();
     const { entries, skipped } = await catalog.view(scope, at, !all);
     const items = entries.filter((e) => all || e.effective).slice(0, 500).map(summaryOf);
     // File bị bỏ qua chỉ cho màn Workflows (F05 R1, 02 §3.9b); hộp thoại Session mới không hiện.
     return all ? { items, skipped: [...skipped] } : { items };
   });
-  // `source` vắng = dòng `session.create` sẽ chạy; có `source` = đúng dòng của nguồn đó, kể cả dòng bị che (F05 R1, R5).
-  const entryOf = ({ id, projectId, source }: ApiParsedInput<'workflow.get'>, at?: string) =>
-    source === undefined ? catalog.effective(id, { projectId, at }) : catalog.find(id, { source, projectId, at });
   router.handle('workflow.get', async (input) => {
-    checkProject(input.projectId);
-    const e = await entryOf(input);
+    checkProject(router.services, input.projectId);
+    const e = await findEntry(catalog, input);
     return { workflow: e.workflow, source: e.source, hash: e.hash };
-  });
-  router.handle('workflow.preview', async ({ id, projectId, source, params, base }) => {
-    checkProject(projectId);
-    const req: PreviewRequest = { params, projectId, base };
-    const { e, info } = await lookup((at) => entryOf({ id, projectId, source }, at), source === undefined ? catalog.byCommit(id) : source === 'project', req, deps.preview);
-    const { file } = e;
-    return preview(services, e, info, req, deps, (message) => warnOnce(projectId ?? '', file, message));
   });
 }

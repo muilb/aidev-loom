@@ -15,7 +15,7 @@ import { registerReviewHandlers } from '@aidev/service-review';
 import { registerSettingsHandlers } from '@aidev/service-settings';
 import { memoryTotals, registerChatListHandlers, registerTreeViewHandlers, registerApprovalViewHandlers } from '@aidev/service-views';
 import { type LayeredCatalog, registerWorkflowCatalogHandlers, type WorkflowSourcePort } from '@aidev/service-workflow-catalog';
-import { registerWorkflowLibraryHandlers } from '@aidev/service-workflow-library';
+import { type PreviewPorts, registerWorkflowLibraryHandlers, registerWorkflowPreviewHandler } from '@aidev/service-workflow-library';
 import { anchorFileReader } from './audit.ts';
 import { boardRegistrar } from './board.ts';
 import type { StationKeyPort } from './station-key.ts';
@@ -145,21 +145,21 @@ export function handlerRegistrars(deps: RegistrarDeps): readonly HandlerRegistra
   // F15: cổng đọc `.aidev/memory/` và danh sách file ở commit cấu hình (T-15-03, T-15-13), DB cho `episodes` / `personal` (T-15-04);
   // `memory.eval.run` (T-15-15).
   const memory: HandlerRegistrar = (r) => registerMemoryWithEval(r, { db: r.services.db, totals: (projectId, from) => memoryTotals(r.services, { projectId, from }), ...(onError ? { onError } : {}), ...(git ? gitMemoryPorts(git.git, r.services.db, onError) : {}) }, git?.git);
-  const catalog: HandlerRegistrar = (r) =>
-    registerWorkflowCatalogHandlers(r, {
-      catalog: deps.catalog ?? engineCatalog({ db: r.services.db, git, workflows, onError }),
-      // Xem trước resolve theo tầng project như `session.create` (T-12-20, AC-02-06).
+  const catalog: HandlerRegistrar = (r) => {
+    const shared = deps.catalog ?? engineCatalog({ db: r.services.db, git, workflows, onError });
+    // Xem trước Phase 2 (T-02-07): base / cảnh báo `.aidev/` / ràng buộc nhóm qua git cục bộ, Jev của project. `agents`: theo tầng project như `session.create` (AC-02-06).
+    const preview: PreviewPorts = git ? previewPorts({
+      git: git.git, config: gitConfigReader(git, onError ?? (() => {})), db: r.services.db, workflowFiles: deps.workflowFiles,
+      promptText: previewPromptText({ git, db: r.services.db, onError }, promptSource(workflows, undefined, deps.userFiles)),
+      appVersion, ghLogin: deps.ghLogin, userTrusted: deps.userTrust?.trusted,
+    }) : { trusted: async (req) => (await deps.userTrust?.trusted(req)) === true };
+    registerWorkflowCatalogHandlers(r, { catalog: shared, baseSha: preview.baseSha?.bind(preview) });
+    registerWorkflowPreviewHandler(r, {
+      catalog: shared, preview,
       agents: agentConfig(r),
-      // Xem trước Phase 2 (T-02-07): base / cảnh báo `.aidev/` / ràng buộc nhóm qua git cục bộ, Jev của project.
-      preview: {
-        ...(git ? previewPorts({
-          git: git.git, config: gitConfigReader(git, onError ?? (() => {})), db: r.services.db, workflowFiles: deps.workflowFiles,
-          promptText: previewPromptText({ git, db: r.services.db, onError }, promptSource(workflows, undefined, deps.userFiles)),
-          appVersion, ghLogin: deps.ghLogin, userTrusted: deps.userTrust?.trusted,
-        }) : { trusted: async (req) => (await deps.userTrust?.trusted(req)) === true }),
-      },
       ...(onError ? { onWarning: (file: string, message: string) => onError(new Error(`engine-host: workflow ${file}, cảnh báo: ${message}`)) } : {}),
     });
+  };
   // Tin cậy workflow theo nội dung (F12 R2d, T-05-11; F05 R2b, T-05-25): nguồn project cần git.
   const workflowTrust: HandlerRegistrar[] = git || deps.userTrust
     ? [(r) => registerWorkflowTrustHandlers(r, { project: git ? projectTrust(r.services, { git, db: r.services.db, catalog: deps.catalog, onError }) : undefined, user: deps.userTrust })] : [];

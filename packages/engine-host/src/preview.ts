@@ -5,7 +5,7 @@ import { aidevDiffers, commitOf, type GhLoginReader, type GitClient, uncommitted
 import { ApiFailure, apiError, type Db, DEFAULT_PROJECT_DECISIONS_SETTINGS, type PreviewBase } from '@aidev/contracts';
 import { type ConfigGitPort, isBranchName, readTeamConstraints, remoteRef } from '@aidev/service-config';
 import { createProjectStore, type WorkflowFilesPort, workflowTrustGate } from '@aidev/service-project';
-import type { PreviewPorts, PreviewProjectInfo } from '@aidev/service-workflow-catalog';
+import type { PreviewPorts, PreviewProjectInfo } from '@aidev/service-workflow-library';
 import { pluginPreview } from './plugin-snapshot.ts';
 
 export interface PreviewWiringDeps {

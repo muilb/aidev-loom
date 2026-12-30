@@ -736,9 +736,6 @@ importers:
       '@aidev/service-agents':
         specifier: workspace:*
         version: link:../agents
-      '@aidev/service-settings':
-        specifier: workspace:*
-        version: link:../settings
 
   packages/services/workflow-library:
     dependencies:
@@ -748,6 +745,12 @@ importers:
       '@aidev/kernel':
         specifier: workspace:*
         version: link:../../kernel
+      '@aidev/service-agents':
+        specifier: workspace:*
+        version: link:../agents
+      '@aidev/service-settings':
+        specifier: workspace:*
+        version: link:../settings
       '@aidev/service-workflow-catalog':
         specifier: workspace:*
         version: link:../workflow-catalog
