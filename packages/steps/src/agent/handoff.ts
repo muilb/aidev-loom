@@ -89,7 +89,8 @@ export async function sessionRequest(ctx: Ctx, parts: FirstMessageParts | null, 
   if ('error' in full) return full;
   const reason = handoffReason(prev);
   if (reason) return keep({ ...full, handoff: { fromSdkSession: prev.sdkSessionId, reason } });
-  return keep({ ...full, ...(await plain(parts)), resumeSessionId: prev.sdkSessionId, freshPrompt: full.prompt });
+  // Phiên cũ đã có đính kèm của yêu cầu: `prompt` là bản không kèm, `freshPrompt` mang đủ (F18 R16).
+  return keep({ ...full, ...(await plain({ ...parts, prompt })), resumeSessionId: prev.sdkSessionId, freshPrompt: full.prompt });
 }
 
 const keep = <T extends object>(r: T): T | (T & { persistSession: true }) => ('error' in r ? r : { ...r, persistSession: true });

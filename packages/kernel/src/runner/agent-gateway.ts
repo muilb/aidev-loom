@@ -158,7 +158,8 @@ function runInput(d: GatewayDeps, t: TurnRun, signal: AbortSignal): AgentRunInpu
   return {
     cwd,
     prompt: t.prompt,
-    ...(req.attachments?.length ? { attachments: req.attachments } : {}),
+    // Tiếp phiên cũ của bước: hãng đã có ảnh (F18 R16). Chat thì ảnh là của đúng tin đang gửi.
+    ...(req.attachments?.length && (!t.resume || req.continueSession) ? { attachments: req.attachments } : {}),
     ...(req.systemAppend ? { systemAppend: req.systemAppend } : {}),
     model: t.agent.model,
     ...(req.effort ? { effort: req.effort } : {}),

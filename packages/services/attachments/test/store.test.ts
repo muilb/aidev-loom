@@ -173,3 +173,36 @@ describe('AC-18-16: chép sang session khác', () => {
     expect(t.store.read(sent as never)).toBeNull();
   });
 });
+
+describe('đưa cho lượt gửi (R15)', () => {
+  const at = { sessionId: S1, messageNo: null };
+  it('chữ đã giải mã, ảnh là đường dẫn tới đúng file đã cất; chỉ của chỗ được hỏi', () => {
+    const t = open();
+    t.send([t.drafts.add({ name: 'lỗi.txt', data: bytes('dòng 1') }).id, t.image()]);
+    t.send([t.image('tin.png', 8)], 1);
+    const image = t.store.list(S1)[1];
+    expect(t.store.files(at)).toEqual([
+      { kind: 'text', name: 'lỗi.txt', text: 'dòng 1' },
+      { kind: 'image', image: { kind: 'image', path: path.join(home, 'sessions', S1, 'inputs', image?.hash ?? ''), mediaType: 'image/png' } },
+    ]);
+    expect([t.store.files({ sessionId: S1, messageNo: 1 }).length, t.store.files({ sessionId: S1, messageNo: 2 })]).toEqual([1, []]);
+  });
+
+  it.each([
+    ['đã dọn', () => env.db.exec("UPDATE session_inputs SET state = 'cleaned'")],
+    ['quá trần', (file: string) => fs.truncateSync(file, ATTACHMENT_LIMITS.imageBytes + 1)],
+    ['nội dung khác', (file: string) => fs.writeFileSync(file, 'khác')],
+    ['mã băm lạ trỏ ra ngoài', () => env.db.exec("UPDATE session_inputs SET hash = '../../../x'")],
+    // Nối thư mục (junction) không cần quyền riêng trên Windows.
+    ['thư mục là liên kết trỏ đi nơi khác', (file: string) => {
+      const dir = path.dirname(file);
+      fs.renameSync(dir, path.join(home, 'nơi khác'));
+      fs.symlinkSync(path.join(home, 'nơi khác'), dir, 'junction');
+    }],
+  ])('%s → ném, không gửi thiếu; câu lỗi không có tên file hay đường dẫn', (_, spoil) => {
+    const t = open();
+    t.send([t.text(3), t.image('bí mật.png')]);
+    spoil(path.join(home, 'sessions', S1, 'inputs', t.store.list(S1)[1]?.hash ?? ''));
+    expect(() => t.store.files(at)).toThrow(/^đính kèm thứ [12] không còn hoặc đã bị sửa$/);
+  });
+});

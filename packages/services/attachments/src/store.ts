@@ -2,8 +2,8 @@
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import { type Attachment, type AttachmentRef, attachmentLimitProblem, type Id } from '@aidev/contracts';
-import type { KernelServices } from '@aidev/kernel';
+import { type Attachment, type AttachmentRef, ATTACHMENT_LIMITS, attachmentLimitProblem, type Id } from '@aidev/contracts';
+import type { AttachmentFile, AttachmentPlace, KernelServices } from '@aidev/kernel';
 import type { Draft, Drafts } from './drafts.ts';
 import { refuse } from './intake.ts';
 
@@ -27,6 +27,8 @@ export interface SentStore {
   list(sessionId: Id): SentAttachment[];
   /** Nội dung đang giữ. `null` = đã dọn, hoặc file trên đĩa mất hay không còn đúng bản đã gửi. */
   read(sent: SentAttachment): Uint8Array | null;
+  /** File để gửi cho AI (R15). Một file không còn → ném. */
+  files(at: AttachmentPlace): AttachmentFile[];
   /** Chép thành bản nháp mới (R21). `gone`: tên các file không còn. */
   copy(ids: readonly Id[]): { attachments: Attachment[]; gone: string[] };
 }
@@ -46,10 +48,23 @@ function sentOf({ sessionId, messageNo, hash, state, chars, width, height, encod
 
 const hashOf = (data: Uint8Array): string => createHash('sha256').update(data).digest('hex');
 
-/** File thường, không phải liên kết, và đúng nội dung có mã `hash`. */
+/** Trần cỡ của bản đang giữ; file chữ đổi sang UTF-8 thì dài nhất gấp ba. */
+const KEPT_MAX = Math.max(ATTACHMENT_LIMITS.imageBytes, ATTACHMENT_LIMITS.requestChars * 3);
+
+/** `target` nằm đúng chỗ của nó dưới `home`: không thư mục nào ở giữa là liên kết trỏ đi nơi khác. */
+function inPlace(home: string, target: string): boolean {
+  try {
+    return path.relative(home, target) === path.relative(fs.realpathSync.native(home), fs.realpathSync.native(target));
+  } catch {
+    return false;
+  }
+}
+
+/** File thường, không phải liên kết, không quá cỡ, và đúng nội dung có mã `hash`. */
 function readKept(file: string, hash: string): Uint8Array | null {
   try {
-    if (!fs.lstatSync(file).isFile()) return null;
+    const stat = fs.lstatSync(file);
+    if (!stat.isFile() || stat.size > KEPT_MAX) return null;
     const data = new Uint8Array(fs.readFileSync(file));
     return hashOf(data) === hash ? data : null;
   } catch {
@@ -61,6 +76,22 @@ export interface SentStoreDeps extends Pick<KernelServices, 'db' | 'now'> {
   /** `<AIDEV_HOME>`. */
   home: string;
   drafts: Drafts;
+}
+
+/** Chép qua tên tạm rồi đổi tên: app tắt giữa chừng thì không có file dở mang tên thật. Trả `false` khi file đúng nội dung đã có sẵn. */
+function place(draft: Draft, target: string): boolean {
+  if (readKept(target, draft.hash)) return false;
+  const data = readKept(draft.file, draft.hash) ?? refuse('unknown_attachment');
+  fs.mkdirSync(path.dirname(target), { recursive: true });
+  const partial = `${target}.tmp`;
+  try {
+    fs.writeFileSync(partial, data);
+    fs.renameSync(partial, target);
+  } catch (err) {
+    fs.rmSync(partial, { force: true });
+    throw err;
+  }
+  return true;
 }
 
 function insert({ db, now }: SentStoreDeps, found: readonly Draft[], { sessionId, messageNo }: Pick<SentAttachment, 'sessionId' | 'messageNo'>): void {
@@ -90,23 +121,20 @@ export function createSentStore(deps: SentStoreDeps): SentStore {
     return found;
   }
 
-  /** Chép qua tên tạm rồi đổi tên: app tắt giữa chừng thì không có file dở mang tên thật. Trả `false` khi file đúng nội dung đã có sẵn. */
-  function place(draft: Draft, target: string): boolean {
-    if (readKept(target, draft.hash)) return false;
-    const data = readKept(draft.file, draft.hash) ?? refuse('unknown_attachment');
-    fs.mkdirSync(path.dirname(target), { recursive: true });
-    const partial = `${target}.tmp`;
-    try {
-      fs.writeFileSync(partial, data);
-      fs.renameSync(partial, target);
-    } catch (err) {
-      fs.rmSync(partial, { force: true });
-      throw err;
-    }
-    return true;
-  }
+  const read = ({ sessionId, hash, state }: SentAttachment): Uint8Array | null => {
+    const file = fileOf(sessionId, hash);
+    return state === 'cleaned' || !inPlace(home, file) ? null : readKept(file, hash);
+  };
 
-  const read = ({ sessionId, hash, state }: SentAttachment): Uint8Array | null => (state === 'cleaned' ? null : readKept(fileOf(sessionId, hash), hash));
+  const list = (sessionId: Id): SentAttachment[] => db.prepare(`${SELECT} WHERE session_id = ? ORDER BY COALESCE(message_no, 0), position`).all<Row>(sessionId).map(sentOf);
+  /** Đọc lại ngay trước khi gửi: `read` kiểm file thường, đúng thư mục, đúng cỡ, đúng nội dung. Câu lỗi không có tên file. */
+  function fileToSend(sent: SentAttachment, i: number): AttachmentFile {
+    const data = read(sent);
+    if (!data) throw new Error(`đính kèm thứ ${i + 1} không còn hoặc đã bị sửa`);
+    const { attachment: a } = sent;
+    if (a.kind === 'text') return { kind: 'text', name: a.name, text: new TextDecoder().decode(data) };
+    return { kind: 'image', image: { kind: 'image', path: fileOf(sent.sessionId, sent.hash), mediaType: a.mediaType } };
+  }
 
   return {
     send(ids, to, write) {
@@ -132,7 +160,8 @@ export function createSentStore(deps: SentStoreDeps): SentStore {
       }
     },
     get,
-    list: (sessionId) => db.prepare(`${SELECT} WHERE session_id = ? ORDER BY COALESCE(message_no, 0), position`).all<Row>(sessionId).map(sentOf),
+    files: ({ sessionId, messageNo }) => list(sessionId).filter((s) => s.messageNo === messageNo).map(fileToSend),
+    list,
     read,
     copy(ids) {
       const found = ids.map((id) => get(id) ?? refuse('unknown_attachment'));

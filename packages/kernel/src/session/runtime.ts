@@ -8,6 +8,7 @@ import type {
 } from '@aidev/contracts';
 import type { GuardHost, GuardScriptHost, GuardTrust, ShellInspector, SnapshotGuard } from '../guard/index.ts';
 import type { ProviderRegistry } from '../provider-registry.ts';
+import type { AttachmentPort } from '../runner/attachment-port.ts';
 import type { FindingsPort } from '../runner/findings.ts';
 import type { ReviewPort } from '../human/port.ts';
 import type { SessionGitPort } from '../runner/git-port.ts';
@@ -226,6 +227,8 @@ export interface KernelRuntime {
   stepWaits?: StepWaits;
   /** `usage.memory` của session (F15 R47), đọc từ DB mỗi lần dựng `SessionDetail`; bỏ trống → `usage` không có `memory`. */
   memoryUsage?(sessionId: string): MemoryUsageTotals;
+  /** Đính kèm của người dùng (F18, `service-attachments`); bỏ trống → tạo session kèm đính kèm bị từ chối. */
+  attachments?: AttachmentPort;
   /** Đăng ký việc dọn khi engine đóng (dừng lượt đang chạy). */
   onClose(fn: () => void): void;
   onError?(err: unknown): void;

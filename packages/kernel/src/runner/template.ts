@@ -35,10 +35,19 @@ export function frameData(path: string, value: string): string {
   return `<data source="${path}">\n${escapeFrameText(value)}\n</data>`;
 }
 
-/** `frame(path)` = giá trị ở `path` do agent viết → đặt trong khung dữ liệu. */
-export function renderTemplate(text: string, root: Record<string, unknown>, frame?: (path: string) => boolean): string {
+/**
+ * `frame(path)` = giá trị ở `path` do agent viết → đặt trong khung dữ liệu. `afterRequest`: khối đính kèm, đặt một lần ngay sau yêu cầu của
+ * người dùng (F18 R15).
+ */
+export function renderTemplate(text: string, root: Record<string, unknown>, frame?: (path: string) => boolean, afterRequest = ''): string {
+  let after = afterRequest === '' ? '' : `\n\n${afterRequest}\n`;
   return text.replace(TAG, (_, path: string) => {
     const v = show(lookup(root, path));
+    if (path === 'session.request') {
+      const once = after;
+      after = '';
+      return v + once;
+    }
     return frame?.(path) ? frameData(path, v) : v;
   });
 }

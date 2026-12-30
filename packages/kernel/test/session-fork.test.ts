@@ -254,3 +254,19 @@ describe('kernel — session.fork (T-10-12)', () => {
     expect(count()).toBe(1);
   });
 });
+
+it('F18 R20, R21: giữ nguyên yêu cầu thì đính kèm được chép sang; đổi yêu cầu thì không', async () => {
+  const { h: c } = setup([{ id: 'c', uses: 'git.commit' }], [C1]);
+  const sent: { sessionId: string; ids: readonly string[] }[] = [];
+  const copied: string[] = [];
+  c.rt.attachments = {
+    send: (ids, { sessionId }, write) => write(() => void sent.push({ sessionId, ids })),
+    files: () => [], copy: (id) => (copied.push(id), ['01JF000000000000000000000A']),
+  };
+  const src = await create(c);
+  await c.settle();
+  const kept = await fork(c, src.id);
+  await forkWith(c, src.id, { request: 'Việc khác' });
+  expect(copied).toEqual([src.id]);
+  expect(sent).toEqual([{ sessionId: kept.id, ids: ['01JF000000000000000000000A'] }]);
+});

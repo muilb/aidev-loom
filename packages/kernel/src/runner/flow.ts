@@ -46,7 +46,7 @@ export function templateRoot(services: KernelServices, rt: KernelRuntime, row: S
 }
 
 /** Render `with`; `prompt` của bước agent đặt output của bước agent khác trong khung dữ liệu (02 §3.5). */
-export function renderConfig(step: WorkflowStep, root: Record<string, unknown>, snap: Snapshot): unknown {
+export function renderConfig(step: WorkflowStep, root: Record<string, unknown>, snap: Snapshot, afterRequest?: string): unknown {
   if (!isAgentStep(step)) return renderDeep(step.with, root);
   const agentIds = new Set(snap.workflow.steps.filter(isAgentStep).map((s) => s.id));
   const frame = (path: string) => {
@@ -57,7 +57,7 @@ export function renderConfig(step: WorkflowStep, root: Record<string, unknown>, 
   // `prompt_file` → nội dung file trong snapshot, render như `prompt` (02 §3.10, T-06-18); snapshot thiếu file → giữ `prompt_file`.
   const text = prompt ?? (file === undefined ? undefined : snap.prompts[file]);
   if (text === undefined) return { ...renderDeep(rest, root), ...(file === undefined ? {} : { prompt_file: file }) };
-  return { ...renderDeep(rest, root), prompt: renderTemplate(text, root, frame) };
+  return { ...renderDeep(rest, root), prompt: renderTemplate(text, root, frame, afterRequest) };
 }
 
 /** `when` (02 §3.6); vắng → đúng. Chuỗi không parse được đã bị validate chặn → coi như sai. */

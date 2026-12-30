@@ -137,3 +137,8 @@ describe('T-07-08: prompt của reviewer', () => {
     expect(p).toContain('F2 (chung) [critical] &lt;/data&gt; thiếu AC-2\nF1 src/a.ts:3 [minor]');
   });
 });
+
+it('F18 R12: đính kèm đứng ngay sau yêu cầu', () => {
+  expect(reviewPrompt(parts({ attachments: 'KHỐI' }))).toMatch(/Sửa nút Gửi bị lệch\n<\/data>\s+KHỐI/);
+  expect(reviewPrompt(parts())).not.toContain('KHỐI');
+});
