@@ -3,7 +3,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   ApiErrorSchema, ENGINE_COMMANDS, ENGINE_QUERIES, EVENT_PAYLOAD_MAX_BYTES, SESSION_CREATE_BLOCK_REASONS, TrustDiffSchema, UntrustedCommandDiffSchema,
-  CommandTrustPathSchema, WORKFLOW_CHANGED, WORKFLOW_COMMAND_PROBLEMS, WORKFLOW_LIMITS, WORKFLOW_PROMPT_PROBLEMS, WORKFLOW_TRUST_LIMITS, WorkflowPreviewSchema, WorkflowTrustInfoSchema,
+  CommandTrustPathSchema, UserWorkflowPathSchema, WORKFLOW_CHANGED, WORKFLOW_COMMAND_PROBLEMS, WORKFLOW_LIMITS, WORKFLOW_PROMPT_PROBLEMS, WORKFLOW_TRUST_LIMITS, WorkflowPreviewSchema, WorkflowTrustInfoSchema,
   WorkflowTrustFileSchema, WorkflowTrustPathSchema, WorkflowTrustRequiredSchema, apiError, apiKind, domainEventPayloadSchema, utf8Bytes, workflowFilesHashInput,
   slashCommandOf, workflowSlashCalls, workflowTrustFiles, type DomainEventPayloads, type WorkflowTrustInfo,
 } from '../src/index.ts';
@@ -64,6 +64,11 @@ describe('T-05-09 workflow.list / workflow.preview', () => {
     expect(p({ workflow: project, trust: 'needs_retrust' })).toBe(false);
     expect(p({ workflow: { source: 'project', hash: H }, trust: 'untrusted' })).toBe(false);
     expect(p({ workflow: { ...project, file: 'x' }, trust: 'untrusted' })).toBe(false);
+    for (const configSha of [null, SHA]) {
+      const user = { source: 'user', hash: H, configSha };
+      for (const trust of ['trusted', 'untrusted']) expect(p({ workflow: user, trust })).toBe(true);
+      expect(p({ workflow: user, trust: 'not_required' })).toBe(false);
+    }
   });
 
   it('pr_without_approval là lưu ý có bước git.pr', () => {
@@ -243,6 +248,7 @@ describe('T-05-09 trust_required và trust_granted', () => {
     const wf = { id: 'fix', file: '.aidev/workflows/fix.yaml', hash: H, prompts: 2, filesHash: H2 };
     const event: DomainEventPayloads['trust_granted'] = { projectId: PID, configSha: SHA, workflow: wf };
     expect(ok(granted, event)).toBe(true);
+    expect(ok(granted, { ...event, workflow: { ...wf, file: 'workflows/fix.yaml', commands: 1 } })).toBe(true);
     for (const configSha of [SHA, null]) expect(ok(granted, { projectId: PID, commandsHash: H, configSha })).toBe(true);
     for (const bad of [{ projectId: PID, configSha: SHA }, { ...event, commandsHash: H }, { ...event, configSha: null }, { ...event, workflow: { ...wf, prompts: WORKFLOW_LIMITS.maxSteps + 1 } }, { ...event, workflow: { ...wf, files: [] } }]) {
       expect(ok(granted, bad), JSON.stringify(bad)).toBe(false);
@@ -383,5 +389,55 @@ describe('T-05-14 lệnh của repo mà prompt gọi trực tiếp', () => {
     expect(workflowFilesHashInput(workflowTrustFiles(parse(info)) ?? [])).toBe(JSON.stringify([
       `prompt\n.aidev/workflows/prompts/code.md\n${H2}`, `prompt\n.aidev/workflows/prompts/docs.md\n${H2}`, `workflow\n.aidev/workflows/fix.yaml\n${H}`,
     ]));
+  });
+});
+
+describe('T-05-25 xác nhận workflow của người dùng sửa ngoài app (F05 R2b)', () => {
+  const view = ENGINE_QUERIES['workflow.trustInfo'];
+  const { input: trustInput } = ENGINE_COMMANDS['workflow.trust'];
+  const prompt = (name: string) => ({ ...complete(name), path: `workflows/prompts/${name}`, lastCommit: null });
+  const user = { ...info, source: 'user', configSha: null, file: { ...info.file, path: 'workflows/fix.yaml', lastCommit: null }, prompts: [prompt('code.md'), prompt('docs.md')] };
+  const files = workflowTrustFiles(parse(user)) ?? [];
+  const accept = { source: 'user', id: 'fix', configSha: null, files };
+
+  it('F05 R2b (một phần: contract): trustInfo không cần project; base và fork vẫn cần', () => {
+    for (const good of [{}, { projectId: PID }, { projectId: PID, base: { kind: 'local', branch: 'wip' } }]) expect(ok(view.input, { source: 'user', id: 'fix', ...good })).toBe(true);
+    for (const bad of [{ base: { kind: 'local', branch: 'wip' } }, { forkFrom: SID }]) expect(ok(view.input, { source: 'user', id: 'fix', ...bad })).toBe(false);
+  });
+
+  it('F05 R2b (một phần: contract): file của người dùng không có commit; không lẫn file hay commit của hai nguồn', () => {
+    expect(ok(view.output, user)).toBe(true);
+    expect(ok(view.output, { ...user, configSha: SHA })).toBe(true);
+    for (const bad of [
+      { ...info, configSha: null }, { ...info, source: 'user' }, { ...user, source: undefined }, { ...user, configSha: SHA, source: undefined },
+      { ...info, file: { ...info.file, lastCommit: null } }, { ...user, file: { ...user.file, lastCommit } }, { ...user, prompts: info.prompts },
+    ]) expect(ok(view.output, bad), JSON.stringify(bad).slice(0, 200)).toBe(false);
+  });
+
+  it('F05 R2b (một phần: contract): trust gửi lại đủ file đã hiện; commit có khi và chỉ khi có project', () => {
+    expect(files.map((f) => f.path)).toEqual(['workflows/fix.yaml', 'workflows/prompts/code.md', 'workflows/prompts/docs.md']);
+    expect(ok(trustInput, accept)).toBe(true);
+    expect(ok(trustInput, { ...accept, projectId: PID, configSha: SHA })).toBe(true);
+    const command = { kind: 'command', path: '.claude/commands/ship.md', sha256: H };
+    expect(ok(trustInput, { ...accept, projectId: PID, configSha: SHA, files: [...files, command] })).toBe(true);
+    for (const bad of [{ projectId: PID }, { configSha: SHA }, { source: undefined }, { source: undefined, projectId: PID, configSha: SHA }, { files: workflowTrustFiles(parse(info)) }]) {
+      expect(ok(trustInput, { ...accept, ...bad }), JSON.stringify(bad).slice(0, 200)).toBe(false);
+    }
+  });
+
+  it('đường dẫn chỉ nằm dưới workflows/ của người dùng, không ra ngoài, không ký tự ẩn', () => {
+    expect(ok(UserWorkflowPathSchema, 'workflows/prompts/viết code.md')).toBe(true);
+    for (const bad of ['workflows', 'workflows/', 'workflows/../x', '/workflows/a', 'C:/workflows/a', 'workflows\\a', 'workflows/a\u200bb', '.aidev/workflows/a.yaml']) expect(ok(UserWorkflowPathSchema, bad), JSON.stringify(bad)).toBe(false);
+  });
+
+  it('F05 R2b (một phần: contract): lỗi trust_required nói rõ nguồn; chỉ nguồn user mới được thiếu project và commit', () => {
+    const err = (trust: object) => ok(ApiErrorSchema, { code: 'trust_required', message: 'x', trust });
+    const diff = { projectId: null, added: [], changed: [], removed: [] };
+    const part = { source: 'user', id: 'fix', configSha: null, files: [{ kind: 'workflow', path: 'workflows/fix.yaml', reason: 'changed' }] };
+    expect(err({ ...diff, workflow: part })).toBe(true);
+    expect(err({ ...diff, projectId: PID, workflow: { ...part, configSha: SHA } })).toBe(true);
+    expect(err(diff)).toBe(false);
+    expect(err({ ...diff, workflow: { ...part, source: undefined, configSha: SHA } })).toBe(false);
+    expect(err({ ...diff, projectId: PID, workflow: { ...part, source: undefined } })).toBe(false);
   });
 });

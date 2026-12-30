@@ -40,6 +40,26 @@ describe('workflow.validate', () => {
   });
 });
 
+describe('source, params và labels của bản đang soạn (T-05-37)', () => {
+  it('source không bắt buộc; vắng thì đầu vào đọc ra y như trước, không tự thêm trường; lưu không nhận source', () => {
+    for (const [name, i] of [['workflow.validate', { yaml: YAML }], ['workflow.dryRun', { yaml: YAML, scenario: { params: {}, fail: {}, labels: {} } }]] as const) {
+      expect(apiEndpoint(name)?.input.parse(i)).toEqual(i);
+      expect(['built-in', 'user', 'project', 'khac'].map((source) => input(name, { ...i, source }))).toEqual([true, true, true, false]);
+    }
+    expect(input('workflow.save', { yaml: YAML, prompts: [], expectedHash: null, source: 'built-in' })).toBe(false);
+  });
+
+  it('params và labels không bắt buộc, chỉ đi kèm khi đọc được các bước; nhãn đúng dạng và đủ chỗ cho 50 phương án cùng `other`', () => {
+    const params = { nhanh: { type: 'boolean', default: false } };
+    const labels = { classify: ['docs', 'code', 'other'] };
+    const issues = [{ severity: 'error', code: 'x', path: [], line: 1, column: 1, message: 'x' }];
+    expect(output('workflow.validate', { issues: [], steps: [], params, labels })).toBe(true);
+    expect([{ params }, { labels }].map((o) => output('workflow.validate', { issues, steps: null, ...o }))).toEqual([false, false]);
+    const many = (n: number) => ({ classify: Array.from({ length: n }, (_, i) => `n${i}`) });
+    expect([many(0), many(51), many(52), { classify: ['Có dấu'] }].map((l) => output('workflow.validate', { issues: [], steps: [], labels: l }))).toEqual([false, true, false, false]);
+  });
+});
+
 describe('file prompt', () => {
   it('chỉ nhận đường dẫn tương đối nằm trong thư mục, không ký tự ẩn hay ký tự Windows cấm', () => {
     const good = ['prompts/lint.md', 'lint.md', 'prompts/日本語 của tôi.md', '.ghi-chu/..a.md'];

@@ -47,7 +47,7 @@ describe('size-check', () => {
     expect(r.warnings).toEqual([]);
   });
 
-  it('bảng trần theo ADR-014 §4, lõi theo ADR-017, bundle renderer theo ADR-021, memory theo ADR-016, ADR-018, trạm theo ADR-025', () => {
+  it('bảng trần theo ADR-014 §4, lõi theo ADR-017, bundle renderer theo ADR-028, memory theo ADR-016, ADR-018, trạm theo ADR-025', () => {
     expect(PACKAGE_LOC_BUDGETS).toEqual({
       'packages/kernel': 9000,
       'packages/services/project': 1600,
@@ -73,7 +73,7 @@ describe('size-check', () => {
       'packages/station-board': 1200,
       'apps/station': 1600,
     });
-    expect(RENDERER_BUNDLE_BUDGET).toBe(1_835_008);
+    expect(RENDERER_BUNDLE_BUDGET).toBe(2_359_296);
   });
 
   it('vượt trần một package là lỗi, thông báo trỏ tới ADR-014', () => {
@@ -108,7 +108,7 @@ describe('size-check', () => {
     expect(r.warnings[0]).toContain('packages/services/agents 900 / 1000');
   });
 
-  it('bundle renderer: đếm JS + CSS trong apps/ui/dist, vượt 1,75 MiB là lỗi (01 §3.2)', () => {
+  it('bundle renderer: đếm JS + CSS trong apps/ui/dist, vượt 2,25 MiB là lỗi (01 §3.2)', () => {
     const r0 = path.join(tmp, 'ui-budget');
     expect(measure(r0).rendererBundleBytes).toBeNull();
     expect(hasRendererBuild(r0)).toBe(false);
