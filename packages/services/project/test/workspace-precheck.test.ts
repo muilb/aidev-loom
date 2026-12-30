@@ -65,7 +65,7 @@ function fakeWorkspace() {
     local: new Map<string, string>([['main', OLD]]),
     fetchFails: false,
     user: 'le-ba-mui' as string | null,
-    taken: null as string | null,
+    taken: null as { branch: string; remote: boolean } | null,
     lfs: false,
     lfsAvailable: false,
     submodules: false,
@@ -252,10 +252,12 @@ describe('service-project — tiền kiểm workspace khi tạo session (T-10-08
 
   it('F10 R1, T-10-47: repo có branch chiếm chỗ aidev/<user>/… → namespace_taken kèm tên branch; đổi tên xong thì qua', async () => {
     const { gate, ws, id } = await setup();
-    ws.state.taken = 'aidev/le-ba-mui';
+    ws.state.taken = { branch: 'aidev/le-ba-mui', remote: false };
     expect(blockedOf(await gate.prepare({ projectId: id, workflow: wf(AGENT), writes: false }))).toMatchObject({
-      code: 'validation_failed', reason: 'namespace_taken', details: { branch: 'aidev/le-ba-mui' }, message: expect.stringContaining('Đổi tên branch'),
+      code: 'validation_failed', reason: 'namespace_taken', details: { branch: 'aidev/le-ba-mui', remote: false }, message: expect.stringContaining('không tạo được'),
     });
+    ws.state.taken = { branch: 'aidev', remote: true };
+    expect(blockedOf(await gate.prepare({ projectId: id, workflow: wf(AGENT), writes: false }))).toMatchObject({ details: { branch: 'aidev', remote: true }, message: expect.stringContaining('không đẩy được') });
     ws.state.taken = null;
     expect(await gate.prepare({ projectId: id, workflow: wf(AGENT), writes: false })).toMatchObject({ blocked: null });
   });

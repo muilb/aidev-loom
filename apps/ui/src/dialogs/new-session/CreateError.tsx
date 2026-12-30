@@ -43,7 +43,7 @@ export function CreateError({ error, declared, budgetCap }: CreateErrorProps) {
     if (fields[`budget.${f}`] === 'over_cap' && typeof cap === 'number') lines.push(t('budget.serverOver', { field: t(BUDGET_LABEL[f]), cap: nf.format(cap) }));
   }
   const block = serverBlock(error);
-  const reasonKey = REASON_TEXT[error.reason as SessionCreateBlockReason];
+  const reasonKey = error.details?.['remote'] === true ? tKey('f02:error.reason.namespace_taken_remote') : REASON_TEXT[error.reason as SessionCreateBlockReason];
   // AC-05-18: bản ở base khác bản đã xem; Xem trước đọc lại bản mới (hooks.ts).
   const changed = error.code === 'conflict' && error.reason === WORKFLOW_CHANGED ? t('error.workflowChanged') : undefined;
   const general = block ? t(`blocked.${block}`) : (changed ?? (reasonKey ? t(reasonKey, { branch: String(error.details?.['branch'] ?? 'aidev/…') }) : t('error.create', { code: error.code })));

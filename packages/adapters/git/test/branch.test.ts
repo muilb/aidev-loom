@@ -75,10 +75,17 @@ describe('branchName (F10 R1)', { timeout: 60_000 }, () => {
     await git.run(repo, ['branch', '-D', 'aidev/mui/7-x']);
     await git.run(repo, ['branch', 'aidev/mui']);
     await expect(git.run(repo, ['branch', 'aidev/mui/8-y'])).rejects.toThrow();
-    expect(await namespaceTaken(git, repo, 'mui')).toBe('aidev/mui');
+    expect(await namespaceTaken(git, repo, 'mui')).toEqual({ branch: 'aidev/mui', remote: false });
     await git.run(repo, ['branch', '-D', 'aidev/mui', 'aidev/mui-2']);
     await git.run(repo, ['branch', 'aidev']);
-    expect(await namespaceTaken(git, repo, 'mui')).toBe('aidev');
+    expect(await namespaceTaken(git, repo, 'mui')).toEqual({ branch: 'aidev', remote: false });
+    // Chỉ có trên remote: tạo được ở local nhưng không đẩy được.
+    await git.run(repo, ['push', '-q', 'origin', 'HEAD:refs/heads/aidev/mui', 'HEAD:refs/heads/x/aidev']);
+    await git.run(repo, ['branch', '-D', 'aidev']);
+    expect(await namespaceTaken(git, repo, 'mui')).toEqual({ branch: 'aidev/mui', remote: true });
+    expect(await namespaceTaken(git, repo, 'khac')).toBeNull();
+    await git.run(repo, ['remote', 'set-url', 'origin', path.join(tmp(), 'khong-co.git')]);
+    expect(await namespaceTaken(git, repo, 'mui')).toBeNull();
   });
 
   it('INV-19, T-10-47: tên còn file `.lock` (git bị ngắt, hoặc đang chạy) → lấy hậu tố kế tiếp, tạo được branch, không xoá file; branch khác không bị ảnh hưởng', async () => {
