@@ -1,5 +1,5 @@
 # Workflow built-in `implement-review` (02 §3.1, F07): như `implement.yaml`, thêm bước `review` giữa `test` và `approve`: một model
-# khác họ với bên viết code đọc lại thay đổi. Còn finding critical hoặc major thì quay lại `code`, tối đa 3 lần (F07 R6).
+# khác họ với bên viết code đọc lại thay đổi. Reviewer theo vai trò `reviewer` của project hoặc Settings (02 §7.2). Còn finding critical hoặc major thì quay lại `code`, tối đa 3 lần (F07 R6).
 # Sửa `implement.yaml` thì sửa cả ở đây: test giữ hai file giống nhau ngoài những chỗ ghi ở 02 §3.1.
 schema: aidev/workflow@1
 id: implement-review
@@ -38,8 +38,6 @@ steps:
   - id: review
     uses: review
     with:
-      reviewers:
-        - agent: [codex, claude/opus, claude/sonnet] # thử lần lượt; mục cùng họ model với bên viết code thì bỏ qua
       context:
         - text: "{{steps.plan.output.finalText}}"
       criteria_file: prompts/review-criteria.md

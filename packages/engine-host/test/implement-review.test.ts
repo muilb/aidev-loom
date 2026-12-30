@@ -2,7 +2,7 @@
 // T-07-19 (F07 R1, F15 R14, R27): reviewer nhận khối memory của project, giữ nguyên từng byte ở các vòng.
 import fs from 'node:fs';
 import path from 'node:path';
-import type { ModelInfo } from '@aidev/contracts';
+import { DEFAULT_ROLE_ASSIGNMENTS, type ModelInfo } from '@aidev/contracts';
 import { describe, expect, it } from 'vitest';
 import { parse } from 'yaml';
 import { builtInWorkflowsDir } from '../src/index.ts';
@@ -28,7 +28,7 @@ describe('workflows/implement-review.yaml (T-07-15, 02 §3.1)', () => {
     expect(mine).toEqual({ ...base, ...own, steps: base.steps.flatMap((s) => (s.id === 'approve' ? [mine.steps[at], s] : [s])) });
     expect(mine.steps[at]).toEqual({
       id: 'review', uses: 'review', on_fail: { goto: 'code', max_attempts: 3, feedback: 'findings' },
-      with: { reviewers: [{ agent: ['codex', 'claude/opus', 'claude/sonnet'] }], context: [{ text: '{{steps.plan.output.finalText}}' }], criteria_file: 'prompts/review-criteria.md' },
+      with: { context: [{ text: '{{steps.plan.output.finalText}}' }], criteria_file: 'prompts/review-criteria.md' },
     });
   });
 
@@ -39,7 +39,8 @@ describe('workflows/implement-review.yaml (T-07-15, 02 §3.1)', () => {
       agent: (t) => (t.step === 'code' ? { 'a.ts': `export const a = ${t.attempt + 1};\n` } : undefined), ...o,
     });
     const chain = { chain: [{ provider: 'claude', model: coder }] };
-    await s.call('command', 'settings.update', { agents: { roles: { planner: chain, implementer: chain } } });
+    // Reviewer theo chuỗi mặc định của app: codex → opus → sonnet.
+    await s.call('command', 'settings.update', { agents: { roles: { planner: chain, implementer: chain, reviewer: DEFAULT_ROLE_ASSIGNMENTS.reviewer } } });
     return s;
   };
 
@@ -69,6 +70,12 @@ describe('workflows/implement-review.yaml (T-07-15, 02 §3.1)', () => {
     const x = await s.create('implement-review');
     expect(await x.settled(), s.errors.join('; ')).toBe('waiting');
     expect(s.turns.filter((t) => t.step === 'review').map((t) => t.model)).toEqual(['claude-opus']);
+
+    // Đổi reviewer trong Settings thì workflow này theo.
+    await s.call('command', 'settings.update', { agents: { roles: { reviewer: { chain: [{ provider: 'fake', model: 'fake-large' }] } } } });
+    const y = await s.create('implement-review');
+    expect(await y.settled(), s.errors.join('; ')).toBe('waiting');
+    expect(s.turns.filter((t) => t.step === 'review').at(-1)?.model).toBe('fake-large');
 
     const one = await world('opus', {}, ['opus']);
     const r = await one.send('command', 'session.create', one.input('implement-review'));

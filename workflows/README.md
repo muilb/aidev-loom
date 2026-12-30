@@ -10,7 +10,7 @@ Như `implement`, thêm một model khác đọc lại thay đổi sau khi check
 
 **Khi nào chọn:** máy có ít nhất hai họ model dùng được, ví dụ Codex và Claude, hoặc Claude Opus và Claude Sonnet. Chỉ có một thì dùng `implement`: app báo lý do lúc tạo session chứ không tự bỏ bước review.
 
-**Reviewer là ai:** app thử lần lượt `codex`, `claude/opus`, `claude/sonnet`, và bỏ qua mục cùng họ model với bên viết code.
+**Reviewer là ai:** theo vai trò `reviewer` bạn đặt ở project hoặc Settings; chưa đặt thì thử lần lượt `codex`, `claude/opus`, `claude/sonnet`. Mục cùng họ model với bên viết code bị bỏ qua.
 
 **Kết quả:**
 
@@ -18,10 +18,11 @@ Như `implement`, thêm một model khác đọc lại thay đổi sau khi check
 |---|---|
 | Không có lỗi `critical` hay `major` | Sang bước chờ bạn duyệt; lỗi nhẹ hơn vẫn hiện ở tab Kết quả |
 | Có lỗi `critical` hoặc `major` | Quay lại viết code kèm danh sách lỗi, tối đa 3 lần, mỗi lần chạy lại check |
-| Hết lượt mà vẫn còn | Session dừng ở lỗi, không tạo PR |
+| Hết lượt mà vẫn còn | Session dừng ở lỗi, không tạo PR. Bạn sửa tay, bỏ qua lỗi đó, hoặc tách session mới |
 
-**Muốn đổi:** sao workflow này về project (`.aidev/workflows/`, kèm ba file trong `prompts/`) rồi sửa:
+**Muốn đổi reviewer:** đổi vai trò `reviewer` ở Settings hoặc ở project.
 
-- reviewer: dòng `agent:` của bước `review`;
+**Muốn đổi phần khác:** sao workflow này về project (`.aidev/workflows/`, kèm ba file trong `prompts/`) rồi sửa:
+
 - điều cần soi: `prompts/review-criteria.md`, phần này thêm vào chỉ dẫn có sẵn của app chứ không thay;
 - mức chặn: thêm `threshold`, ví dụ `threshold: { max_critical: 0, max_major: 2 }`.
