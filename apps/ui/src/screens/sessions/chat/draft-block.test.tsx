@@ -5,13 +5,12 @@ import { cleanup, fireEvent, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { createFakeEngine } from '../../../dev/fake-engine.ts';
 import { DraftActionsContext, type OpenedDrafts } from '../../board/drafts/draft-actions.ts';
-import { DraftBlockRow } from '../../board/drafts/DraftBlockRow.tsx';
+import { draftBlocks, draftReader } from '../../board/drafts/draft-reader.tsx';
 import { fakeSession } from '../fake/sessions.ts';
 import { fakeId, registerFakeTranscript } from '../fake/transcript.ts';
-import { CardsRowContext } from '../transcript/cards-row.ts';
 import { ConversationTab } from '../transcript/ConversationTab.tsx';
-import { withDraftRows } from '../transcript/draft-rows.ts';
 import { buildRows } from '../transcript/model.ts';
+import { replyText, type ReplyReader, ReplyReadersContext, withReplyBlocks, writingBlock } from '../transcript/reply-blocks.ts';
 import { installFakeLayout, renderWithEngine } from '../test-utils.tsx';
 import { ChatPane } from './ChatView.tsx';
 
@@ -33,7 +32,12 @@ function talk(...turns: { user: string; reply: string[]; run?: number; turn?: nu
     })),
   );
 }
-const cardsRows = (entries: TranscriptEntry[]) => withDraftRows(buildRows(entries), entries).filter((r) => r.kind === 'cards');
+/** Các khối đọc được, qua đúng đường hội thoại dùng để chọn câu trả lời. */
+function cardsRows(entries: TranscriptEntry[]) {
+  let found: ReturnType<typeof draftBlocks> = [];
+  withReplyBlocks([], entries, [{ ...draftReader, read: (replies) => ((found = draftBlocks(replies)), []) }]);
+  return found;
+}
 
 function setup(entries: TranscriptEntry[], projectId: string | null = PROJECT) {
   const engine = createFakeEngine();
@@ -61,6 +65,35 @@ describe('đọc khối thẻ trong hội thoại (T-17-87)', () => {
       { stepRunId: fakeId(1, '01S'), turn: 1, latest: false, read: { cards: [{ title: 'A' }] } },
       { stepRunId: fakeId(2, '01S'), turn: 1, latest: true, read: { cards: [{ title: 'B' }] } },
     ]);
+  });
+});
+
+describe('nhiều bộ đọc khối trong hội thoại (T-17-87)', () => {
+  const NOTE = 'aidev-note';
+  const note = '```aidev-note\nchào\n```';
+  // Như gợi ý sprint: tin thường gửi tiếp theo vẫn thuộc loại này, tới khi có tin của loại khác.
+  const notes: ReplyReader = {
+    fence: NOTE,
+    writing: null,
+    asked: (m, before) => m === 'ghi chú' || (before && splitDraftMessage(m) === null),
+    read: (replies) => replies.flat().filter((e) => replyText(e).includes(NOTE)).map((e) => ({ after: e.id, view: 'thẻ ghi chú', hideFence: true })),
+  };
+  const kinds = (entries: TranscriptEntry[], readers = [draftReader, notes]) =>
+    withReplyBlocks(buildRows(entries), entries, readers).flatMap((r) => (r.kind === 'block' ? [r.key.split(':').at(-1)] : r.kind === 'text' ? [`chữ ${r.hideFence ?? 'nguyên'}`] : []));
+
+  it('mỗi bộ chỉ đọc câu trả lời của loại tin mình, kể cả khi câu đó có khối của loại kia', () => {
+    expect(kinds(talk({ user: ask, reply: [block([card('A')]), note] }, { user: 'ghi chú', reply: [note, block([card('B')])] }, { user: 'sửa lại', reply: [note] }))).toEqual([
+      `chữ ${DRAFT_FENCE}`, DRAFT_FENCE, 'chữ nguyên',
+      `chữ ${NOTE}`, NOTE, 'chữ nguyên',
+      `chữ ${NOTE}`, NOTE,
+    ]);
+  });
+
+  it('không có bộ đọc thì mọi khối chỉ là chữ; đang viết thì chỉ rút gọn khối của loại đang chờ', () => {
+    const said = talk({ user: ask, reply: [block([card('A')])] });
+    expect(kinds(said, [])).toEqual(['chữ nguyên']);
+    const waiting = (user: string) => writingBlock(talk({ user, reply: [] }), [draftReader, notes])?.fence;
+    expect([waiting(ask), waiting('ghi chú'), waiting('chào')]).toEqual([DRAFT_FENCE, NOTE, undefined]);
   });
 });
 
@@ -104,9 +137,9 @@ describe('dòng khối thẻ (T-17-87)', () => {
     const open = vi.fn<(d: OpenedDrafts) => void>();
     renderWithEngine(
       <DraftActionsContext value={{ sessionId: session.id, canSend: true, ask: () => Promise.resolve(), open }}>
-        <CardsRowContext value={(row) => <DraftBlockRow stepRunId={row.stepRunId} turn={row.turn} read={row.read} latest={row.latest} />}>
+        <ReplyReadersContext value={[draftReader]}>
           <ConversationTab sessionId={session.id} />
-        </CardsRowContext>
+        </ReplyReadersContext>
       </DraftActionsContext>,
       { engine },
     );

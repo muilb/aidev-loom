@@ -9,12 +9,11 @@ import { toApiError } from '../../../engine/transport.ts';
 import { STATE_SYMBOL, displayState } from '../common/status.ts';
 import { DraftActionsContext, type DraftActions } from '../../board/drafts/draft-actions.ts';
 import { useDraftMessage, type DraftComposer } from '../../board/drafts/useDraftMessage.ts';
-import { DraftBlockRow } from '../../board/drafts/DraftBlockRow.tsx';
+import { draftReader } from '../../board/drafts/draft-reader.tsx';
 import { SessionHeader } from '../header/SessionHeader.tsx';
 import { useSessionDetail } from '../header/useSessionDetail.ts';
-import { CardsRowContext } from '../transcript/cards-row.ts';
 import { ConversationTab } from '../transcript/ConversationTab.tsx';
-import type { CardsRow } from '../transcript/model.ts';
+import { ReplyReadersContext } from '../transcript/reply-blocks.ts';
 import { AgentPicker } from './AgentPicker.tsx';
 import { needsBudgetAnswer } from './budget.ts';
 import { BudgetPrompt } from './BudgetPrompt.tsx';
@@ -78,7 +77,9 @@ export function ChatView({ session }: { session: SessionDetail }) {
   return session.projectId === null ? <ChatBody session={session} /> : <ProjectChat session={session} projectId={session.projectId} />;
 }
 
-const draftBlock = ({ stepRunId, turn, read, latest }: CardsRow) => <DraftBlockRow stepRunId={stepRunId} turn={turn} read={read} latest={latest} />;
+/** Khối app đọc được trong câu trả lời, chỉ ở chat có project. Thêm loại khối mới thì thêm bộ đọc vào đây. */
+const PROJECT_READERS = [draftReader];
+const NO_READERS: never[] = [];
 
 function ChatBody({ session, draft }: { session: SessionDetail; draft?: DraftComposer }) {
   const agentSwitch = useAgentSwitch(session.id);
@@ -91,9 +92,9 @@ function ChatBody({ session, draft }: { session: SessionDetail; draft?: DraftCom
       <TurnStatus session={session} sending={outgoing?.sending === true} />
       <div className="ch-transcript">
         <DraftActionsContext value={actions}>
-          <CardsRowContext value={actions && draftBlock}>
+          <ReplyReadersContext value={actions ? PROJECT_READERS : NO_READERS}>
             <ConversationTab sessionId={session.id} session={session} outgoing={outgoing} />
-          </CardsRowContext>
+          </ReplyReadersContext>
         </DraftActionsContext>
       </div>
       {needsBudgetAnswer(session) && <BudgetPrompt session={session} />}

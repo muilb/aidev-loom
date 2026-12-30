@@ -1,7 +1,8 @@
 // Mô hình hiển thị transcript (F03 R4): gộp các mục `TranscriptEntry` của engine thành dòng hiển thị.
 // Thuần (không React) để test và dùng lại cho khung chat (F04, T-04-20). UI không tự tính lại dữ liệu engine:
 // chỉ ghép cặp tool_call ↔ tool_result / tool_blocked theo `id` và ẩn mục không hiển thị (`usage`, `done`).
-import type { AgentChoice, AgentErrorCode, DraftBlockRead, TranscriptEntry } from '@aidev/contracts';
+import type { AgentChoice, AgentErrorCode, TranscriptEntry } from '@aidev/contracts';
+import type { ReactNode } from 'react';
 
 export type ToolStatus = 'pending' | 'ok' | 'failed' | 'blocked';
 
@@ -29,23 +30,14 @@ export interface TurnRow {
   unscoped?: true;
 }
 
-/** Khối thẻ nháp của một lượt "Soạn thẻ" (F04 R11); chỉ khối mới nhất (`latest`) tạo được thẻ. */
-export interface CardsRow {
-  kind: 'cards';
-  key: string;
-  stepRunId: string;
-  turn: number;
-  read: Exclude<DraftBlockRead, { state: 'none' }>;
-  latest: boolean;
-}
-
 export type TranscriptRow =
   /** `unsent`: tin vừa gửi, mục thật của engine chưa tới (F04 R4b). */
   | { kind: 'user'; key: string; text: string; unsent?: true }
   | TurnRow
-  /** `cards`: chữ có khối thẻ nháp đã hiện ở dòng `cards` ngay sau, nên không hiện lại. */
-  | { kind: 'text'; key: string; text: string; cards?: true }
-  | CardsRow
+  /** `hideFence`: khối mã tên này đã hiện ở dòng `block` ngay sau, nên bỏ khỏi chữ. */
+  | { kind: 'text'; key: string; text: string; hideFence?: string }
+  /** Phần hiển thị của một khối trong câu trả lời (`reply-blocks.ts`). */
+  | { kind: 'block'; key: string; view: ReactNode }
   | ToolRow
   | { kind: 'compacted'; key: string }
   | { kind: 'error'; key: string; code: AgentErrorCode }
