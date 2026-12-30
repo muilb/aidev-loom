@@ -39,6 +39,8 @@ interface Snapshot {
   /** Chiều cao khung: dòng "đang làm gì", ô nhập hiện ra làm khung thấp đi. */
   height: number;
   tail: ReactNode;
+  /** Tổng chiều cao các dòng: dòng cuối cao lên sau khi hiện (phần vẽ nạp sau, dữ liệu về muộn). */
+  size: number;
 }
 
 /** Một dòng; memo theo dòng để đợt chữ dở chỉ vẽ lại phần chữ dở, không vẽ lại các dòng khác (AC-03-20). */
@@ -50,7 +52,9 @@ export function TranscriptView({ rows, hasOlder, loadingOlder, onLoadOlder, labe
   const { t } = useTranslation('f03');
   const scrollRef = useRef<HTMLDivElement>(null);
   const atBottom = useRef(true);
-  const prev = useRef<Snapshot>({ first: undefined, last: undefined, scrollHeight: 0, scrollTop: 0, height: 0, tail: undefined });
+  /** Đã bấm hay gõ phím trong hội thoại từ khi có dòng cuối này: dòng cao lên vì người dùng mở nó ra thì không cuộn theo. */
+  const touched = useRef(false);
+  const prev = useRef<Snapshot>({ first: undefined, last: undefined, scrollHeight: 0, scrollTop: 0, height: 0, tail: undefined, size: 0 });
 
   const virtualizer = useVirtualizer({
     count: rows.length,
@@ -61,6 +65,7 @@ export function TranscriptView({ rows, hasOlder, loadingOlder, onLoadOlder, labe
   });
 
   const height = virtualizer.scrollRect?.height ?? 0;
+  const size = virtualizer.getTotalSize();
   // Sau mỗi lần đổi dòng: chèn đầu → giữ chỗ đang đọc; thêm cuối (dòng hay chữ dở) khi đang ở cuối → cuộn theo. Dòng cuối
   // là dòng cuối của danh sách ảo; cuộn tới nó với `align: 'end'` là cuộn hết khung, gồm cả `tail`.
   useLayoutEffect(() => {
@@ -69,13 +74,15 @@ export function TranscriptView({ rows, hasOlder, loadingOlder, onLoadOlder, labe
     const end = rows[rows.length - 1];
     const last = end?.key;
     const p = prev.current;
+    if (last !== p.last) touched.current = false;
     if (el && p.first !== undefined && first !== p.first && rows.some((r) => r.key === p.first)) {
       el.scrollTop = p.scrollTop + (el.scrollHeight - p.scrollHeight);
-    } else if (last !== p.last ? atBottom.current || (end?.kind === 'user' && end.unsent) : (height !== p.height || tail !== p.tail) && atBottom.current) {
+    } else if (last !== p.last ? atBottom.current || (end?.kind === 'user' && end.unsent) : (height !== p.height || tail !== p.tail || (size !== p.size && !touched.current)) && atBottom.current) {
       virtualizer.scrollToIndex(rows.length - 1, { align: 'end' });
     }
-    prev.current = { first, last, scrollHeight: el?.scrollHeight ?? 0, scrollTop: el?.scrollTop ?? 0, height, tail };
-  }, [rows, virtualizer, height, tail]);
+    prev.current = { first, last, scrollHeight: el?.scrollHeight ?? 0, scrollTop: el?.scrollTop ?? 0, height, tail, size };
+  }, [rows, virtualizer, height, tail, size]);
+  const onTouch = () => void (touched.current = true);
 
   const onScroll = useCallback(() => {
     const el = scrollRef.current;
@@ -87,7 +94,7 @@ export function TranscriptView({ rows, hasOlder, loadingOlder, onLoadOlder, labe
 
   const items = virtualizer.getVirtualItems();
   return (
-    <div ref={scrollRef} className="tr-scroll vscroll" role="region" aria-label={label} tabIndex={0} onScroll={onScroll}>
+    <div ref={scrollRef} className="tr-scroll vscroll" role="region" aria-label={label} tabIndex={0} onScroll={onScroll} onPointerDownCapture={onTouch} onKeyDownCapture={onTouch}>
       {(hasOlder || loadingOlder) && (
         <div className="tr-older">
           {loadingOlder ? (
@@ -99,7 +106,7 @@ export function TranscriptView({ rows, hasOlder, loadingOlder, onLoadOlder, labe
           )}
         </div>
       )}
-      <div className="tr-canvas" role="log" aria-label={label} style={{ height: virtualizer.getTotalSize() }}>
+      <div className="tr-canvas" role="log" aria-label={label} style={{ height: size }}>
         <div className="tr-window" style={{ transform: `translateY(${items[0]?.start ?? 0}px)` }}>
           {items.map((v) => {
             const row = rows[v.index];
