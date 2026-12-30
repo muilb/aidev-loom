@@ -195,6 +195,7 @@ interface ModelInfo {                  // provider trả qua listModels(); có d
   capabilities: {
     structuredOutput: boolean;         // cần cho reviewer
     image?: boolean;                   // nhận ảnh đính kèm (F18 R11); thiếu = chưa biết, vẫn cho gửi
+    imageTokens?: { patch: number; maxEdge: number; maxTokens: number }; // cách hãng tính token của ảnh (F18 R10); thiếu = chưa đo, UI không hiện số
     effort: ('low' | 'medium' | 'high')[];
     contextTokens?: number;            // có thể thiếu ở listModels() (Claude không trả); cập nhật sau lượt đầu (modelUsage.contextWindow)
   };

@@ -1,6 +1,7 @@
 /** @aidev/contracts — Schema zod + type + hàm thuần dùng chung (UI và engine). 01 §3. */
 export const PACKAGE_NAME = '@aidev/contracts';
 export * from './agent.ts';
+export * from './attachment.ts';
 export * from './json-schema-strict.ts';
 export * from './event-payloads.ts';
 export * from './guard.ts';
@@ -74,6 +75,14 @@ export * from './board/plan.ts';
 export * from './board/draft.ts';
 export * from './board/draft-read.ts';
 export * from './board/draft-check.ts';
+export * from './board/table.ts';
+export * from './board/table-read.ts';
+export * from './board/table-columns.ts';
+export * from './board/table-cards.ts';
+export * from './board/draft-message.ts';
+export { type AttachedMessage, plainMessage, splitDraftMessage } from './board/attached.ts';
+export * from './board/suggest.ts';
+export * from './board/suggest-message.ts';
 export * from './board/station-view.ts';
 export * from './board/station-api.ts';
 export * from './board/settings.ts';
@@ -85,3 +94,4 @@ export * from './pr-feedback.ts';
 export * from './pr-feedback-request.ts';
 export * from './board/rework.ts';
 export * from './api/pr-feedback.ts';
+export * from './api/attachment.ts';

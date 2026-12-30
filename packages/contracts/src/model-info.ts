@@ -1,5 +1,6 @@
 // Thông tin model và cách đọc danh sách model của một provider (01 §3.3, 02 §5, F12 R6).
 import { z } from 'zod';
+import { IMAGE_CAPABILITIES } from './attachment.ts';
 
 export const EffortSchema = z.enum(['low', 'medium', 'high']);
 export type Effort = z.infer<typeof EffortSchema>;
@@ -17,6 +18,7 @@ export const ModelInfoSchema = z.object({
     effort: z.array(EffortSchema),
     /** Có thể thiếu ở `listModels()` (Claude không trả); cập nhật sau lượt đầu (`modelUsage.contextWindow`). */
     contextTokens: z.number().int().positive().optional(),
+    ...IMAGE_CAPABILITIES,
   }),
   costTier: z.enum(['low', 'mid', 'high']),
 });
