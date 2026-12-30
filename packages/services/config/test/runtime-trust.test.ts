@@ -121,6 +121,9 @@ describe('service-config — phần snapshot của session (02 §3.10, INV-04; T
     const e1 = await s.team.constraints('p1').catch((e: unknown) => e);
     expect(e1).toBeInstanceOf(ApiFailure);
     expect((e1 as ApiFailure).error).toMatchObject({ code: 'validation_failed', reason: 'requires_unmet' });
+    const next = fakeGit({ 'origin/main': { sha: TEAM, docs: { '.aidev/project.yaml': { schema: 'aidev/project@1', requires: '>=99.0', bogus: 1 } } } });
+    const e3 = await sessionConfigSources({ git: next, project: () => project, trustedCommands: () => [], appVersion: '2.1.0' }).team.constraints('p1').catch((e: unknown) => e);
+    expect((e3 as ApiFailure).error).toMatchObject({ code: 'validation_failed', reason: 'requires_unmet' });
     const e2 = await s.policySlot.build({ projectId: 'p1', entry: {} as never }).catch((e: unknown) => e);
     expect((e2 as ApiFailure).error.code).toBe('validation_failed');
     await expect(src.team.constraints('nope')).rejects.toMatchObject({ error: { code: 'not_found' } });

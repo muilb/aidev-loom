@@ -14,7 +14,8 @@ export class NotPrivateError extends Error {
   }
 }
 
-function system32(program: string, args: readonly string[]): string {
+/** Chạy một chương trình có sẵn của Windows, trả chữ nó in ra. */
+export function system32(program: string, args: readonly string[]): string {
   const file = path.join(process.env['SystemRoot'] ?? 'C:\\Windows', 'System32', program);
   return execFileSync(file, args, { encoding: 'utf8', windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] });
 }

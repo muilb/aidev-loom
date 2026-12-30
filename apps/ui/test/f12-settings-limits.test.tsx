@@ -8,6 +8,7 @@ import type { FakeHandlers } from '../src/dev/fake-engine.ts';
 import { createFakeAgents, fakeProvider } from '../src/screens/settings/fake-agents.ts';
 import { createFakeUsage } from '../src/screens/settings/fake-usage.ts';
 import { checkBudgetSettings, checkSlots, type BudgetDraft } from '../src/screens/settings/limits-model.ts';
+import { STATUS_FLUSH_MS } from '../src/shell/status/useCoalescedTopic.ts';
 import { renderInShell, seededSettings } from './f12-shell-harness.tsx';
 
 afterEach(cleanup);
@@ -82,6 +83,25 @@ describe('Settings › Giới hạn › Chạy song song (T-12-36)', () => {
     expect(await form.findByText('Đang chạy 2 · Đang chờ 2 · Bị giới hạn tốc độ (429) 3 lần trong 24 giờ qua')).toBeTruthy();
     limited = 4;
     push(Date.now() + 5_000);
+    expect(await form.findByText(/\(429\) 4 lần/)).toBeTruthy();
+  });
+
+  it('T-03-38: provider bị giới hạn khi lần đọc đầu còn dở → số lần 429 vẫn là số mới', async () => {
+    let limited = 3;
+    const held: (() => void)[] = [];
+    const env = await setup('vi', {
+      'providers.status': () => {
+        const answer = { items: [{ ...claude, rateLimited24h: limited }] };
+        return limited === 3 ? new Promise((ok) => held.push(() => ok(answer))) : answer;
+      },
+    } as FakeHandlers);
+    const form = await parallel();
+    await waitFor(() => expect(held.length).toBeGreaterThan(0));
+    limited = 4;
+    act(() => env.engine.emit('slots', [{ type: 'slots', running: 1, maxParallel: 4, queued: 0, providers: [{ provider: 'claude', running: 1, waiting: 0, max: 2, rateLimitedUntil: Date.now() + 5_000 }] }]));
+    // Số lượt gộp mỗi STATUS_FLUSH_MS rồi mới tới màn.
+    await act(() => new Promise((ok) => setTimeout(ok, STATUS_FLUSH_MS + 50)));
+    await act(async () => held.forEach((go) => go()));
     expect(await form.findByText(/\(429\) 4 lần/)).toBeTruthy();
   });
 
