@@ -89,6 +89,9 @@ export function serverBlock(e: Pick<ApiError, 'code' | 'reason' | 'trust'>): Blo
 /** Engine báo workflow của project chưa tin cậy (kể cả khi lệnh cũng cần tin cậy lại): có nút mở màn tin cậy workflow. */
 export const needsWorkflowTrust = (e: Pick<ApiError, 'code' | 'trust'> | null): boolean => e?.code === 'trust_required' && e.trust?.workflow !== undefined;
 
+/** Workflow có bước `check` mà repo chưa có `.aidev/checks.yaml` (F08 R6): có nút mở tab Checks (F02 R7). */
+export const isChecksMissing = (e: Pick<ApiError, 'fieldErrors'> | null): boolean => Object.values(e?.fieldErrors ?? {}).includes('checks_missing');
+
 /** Lý do xử lý được ở màn tin cậy của project (R7: có link mở). */
 export const isTrustBlock = (r: BlockReason | null | undefined): boolean => r === 'trustRequired' || r === 'untrusted';
 

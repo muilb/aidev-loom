@@ -91,18 +91,21 @@ export function fakeSelfTest({ checks, draft }: ApiParsedInput<'project.selfTest
 }
 
 export function createFakeChecks(seed: FakeChecksSeed = {}) {
+  const written = new Set<string>();
   return {
     handlers: {
       'project.checks': ({ projectId }: ApiParsedInput<'project.checks'>): ApiOutput<'project.checks'> => {
         if (seed.checksFail) throw new ApiFailure(apiError(seed.checksFail, 'fake project.checks'));
         // Project `api` chưa có file, để xem phần đề xuất khi chạy `vite dev`.
-        return seed.checks?.(projectId) ?? (projectId === FAKE_PROJECT_IDS.api ? FAKE_CHECKS_MISSING : FAKE_CHECKS);
+        const out = seed.checks?.(projectId) ?? (projectId === FAKE_PROJECT_IDS.api ? FAKE_CHECKS_MISSING : FAKE_CHECKS);
+        return written.has(projectId) ? { ...out, inWorkdir: true } : out;
       },
       'project.proposeChecks': () => {
         if (typeof seed.propose === 'string') throw new ApiFailure(apiError(seed.propose, 'fake project.proposeChecks'));
         return seed.propose?.() ?? FAKE_PROPOSAL;
       },
       'project.checkDraft': ({ yaml }: ApiParsedInput<'project.checkDraft'>) => fakeCheckDraft(yaml),
+      'project.writeChecksDraft': ({ projectId }: ApiParsedInput<'project.writeChecksDraft'>): ApiOutput<'project.writeChecksDraft'> => (written.add(projectId), { path: '.aidev/checks.yaml' }),
       'project.cancelSelfTest': () => ({ cancelled: true }),
       'project.selfTestChecks': (input: ApiParsedInput<'project.selfTestChecks'>) => {
         const s = seed.selfTest;
