@@ -178,8 +178,8 @@ export const WorkflowPreviewSchema = z.strictObject({
   trust: WorkflowTrustStateSchema.optional(),
 })
   .refine((p) => (p.workflow === undefined) === (p.trust === undefined), { message: 'workflow_with_trust', path: ['trust'] })
-  .refine((p) => p.workflow === undefined || (p.workflow.source === 'project') === (p.trust !== 'not_required'), {
-    message: 'trust_only_for_project',
+  .refine((p) => p.workflow === undefined || (p.workflow.source !== 'built-in') === (p.trust !== 'not_required'), {
+    message: 'trust_not_for_built_in',
     path: ['trust'],
   });
 export type WorkflowPreview = z.infer<typeof WorkflowPreviewSchema>;

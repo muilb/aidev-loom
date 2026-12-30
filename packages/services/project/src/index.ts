@@ -146,6 +146,8 @@ export function registerProjectHandlers(router: KernelRouter, deps: ProjectDeps 
     deleteRemoteBranches(services, requireCleanup(deps), requireActive(store, input.projectId), input),
   );
   router.handle('project.selfTestChecks', (input) => {
+    // Chạy thử bản nháp làm ở T-08-29; tới lúc đó phải từ chối, không chạy Self-test thường thay vào (F08 R15).
+    if (input.draft) throw projectFail('unsupported', 'Chưa chạy thử được bản nháp ở bản này', { reason: 'not_implemented' });
     if (!deps.selfTest || !deps.config) throw projectFail('unsupported', 'Engine chưa nối Self-test', { reason: 'not_configured' });
     const { id, path, meta } = requireActive(store, input.projectId);
     return selfTestChecks(deps.selfTest, deps.config, { id, path, trusted: meta.trustedCommands }, input);

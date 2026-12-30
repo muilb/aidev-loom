@@ -2,7 +2,7 @@
 // `git.pr` tạo; ở đây kiểm thêm host của link trùng host của `origin`. Chữ đọc về đi qua bộ che secret trước khi trả (INV-12).
 import { createHash } from 'node:crypto';
 import {
-  type AbortSignalLike, PR_FEEDBACK_LIMITS, type PrFeedbackItem, type PrReadError, type PrReading, PrReadingSchema, type ProcessResult, prFeedbackHashInput,
+  type AbortSignalLike, PR_FEEDBACK_LIMITS, type PrFeedbackItem, PrFeedbackItemSchema, type PrReadError, type PrReading, PrReadingSchema, type ProcessResult, prFeedbackHashInput,
   redactSecrets, webUrlOf,
 } from '@aidev/contracts';
 import { type GhClient, ghOk } from './gh.ts';
@@ -35,14 +35,13 @@ interface PullRequest {
 
 /** Số lượt gọi GitHub còn lại của tài khoản (R12); null = máy chủ không tính lượt. */
 export interface GhRate { cost: number; remaining: number; limit: number; resetAt: number }
-export type PrReadResult = { ok: true; reading: PrReading; rate: GhRate | null } | { ok: false; error: PrReadError };
+/** `skipped`: số mục GitHub trả mà app không đọc được khuôn, đã bỏ riêng từng mục. */
+export type PrReadResult = { ok: true; reading: PrReading; skipped: number; rate: GhRate | null } | { ok: false; error: PrReadError };
 
-/** Mục rỗng thì bỏ; giữ 100 mục mới nhất, cũ trước. */
-function newest(items: readonly PrFeedbackItem[]): PrFeedbackItem[] {
-  return items.filter((i) => i.body.trim() !== '').sort((a, b) => a.createdAt - b.createdAt).slice(-PAGE);
-}
+/** Giữ 100 mục mới nhất, cũ trước. */
+const newest = (items: readonly PrFeedbackItem[]): PrFeedbackItem[] => [...items].sort((a, b) => a.createdAt - b.createdAt).slice(-PAGE);
 
-function readingOf(pr: PullRequest): PrReading {
+function readingOf(pr: PullRequest): { reading: PrReading; skipped: number } {
   type Extra = Pick<PrFeedbackItem, 'kind' | 'resolved'> & Partial<Pick<PrFeedbackItem, 'at' | 'reviewState'>>;
   const item = (p: Post, extra: Extra): PrFeedbackItem => {
     const body = redactSecrets(p.body).slice(0, PR_FEEDBACK_LIMITS.body);
@@ -65,14 +64,22 @@ function readingOf(pr: PullRequest): PrReading {
     },
   })));
   const votes = (state: string): number => pr.latestOpinionatedReviews?.nodes.filter((r) => r.state === state).length ?? 0;
-  const kinds = [reviews, comments, lines].map(newest);
+  let skipped = 0;
+  // Mục rỗng thì bỏ. Mục sai khuôn (đường dẫn quá dài, trạng thái lạ) cũng bỏ, không làm hỏng cả lần đọc.
+  const readable = [reviews, comments, lines].map((items) => items.filter((i) => {
+    if (i.body.trim() === '') return false;
+    const ok = PrFeedbackItemSchema.safeParse(i).success;
+    if (!ok) skipped += 1;
+    return ok;
+  }));
   const older = [pr.reviews, pr.comments, pr.reviewThreads, ...pr.reviewThreads.nodes.map((t) => t.comments)].some((p) => p.pageInfo.hasPreviousPage);
-  return PrReadingSchema.parse({
+  const reading = PrReadingSchema.parse({
     state: pr.state.toLowerCase(), branch: pr.headRefName, headSha: pr.headRefOid, fork: pr.isCrossRepository, changedAt: Date.parse(pr.updatedAt),
     approved: votes('APPROVED'), changesRequested: votes('CHANGES_REQUESTED'),
-    items: kinds.flat().sort((a, b) => a.createdAt - b.createdAt),
-    hasOlder: older || lines.filter((l) => l.body.trim() !== '').length > PAGE,
+    items: readable.flatMap(newest).sort((a, b) => a.createdAt - b.createdAt),
+    hasOlder: older || readable.some((items) => items.length > PAGE),
   });
+  return { reading, skipped };
 }
 
 /** Lý do từ câu báo lỗi của `gh`. Hết lượt xét trước vì GitHub cũng trả 403. */
@@ -111,7 +118,7 @@ export async function readPr(gh: GhClient | undefined, { repo, prUrl, remoteUrl,
     const { data } = JSON.parse(r.stdout) as { data: { rateLimit: (Omit<GhRate, 'resetAt'> & { resetAt: string }) | null; repository: { pullRequest: PullRequest | null } | null } };
     const pr = data.repository?.pullRequest;
     if (!pr) return fail('no_access');
-    return { ok: true, reading: readingOf(pr), rate: data.rateLimit && { ...data.rateLimit, resetAt: Date.parse(data.rateLimit.resetAt) } };
+    return { ok: true, ...readingOf(pr), rate: data.rateLimit && { ...data.rateLimit, resetAt: Date.parse(data.rateLimit.resetAt) } };
   } catch {
     return fail('failed');
   }

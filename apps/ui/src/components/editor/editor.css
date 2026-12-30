@@ -1,0 +1,14 @@
+/* Khung của ô soạn. Bên trong là shadow root: kiểu của CodeMirror ở theme.ts. Nơi gọi đặt chiều cao. */
+.code-editor {
+  min-width: 0;
+  height: 100%;
+  min-height: 0;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+
+.code-editor:focus-within {
+  outline: 2px solid var(--focus);
+  outline-offset: -1px;
+}

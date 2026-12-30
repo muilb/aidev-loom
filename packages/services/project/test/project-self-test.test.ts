@@ -102,6 +102,17 @@ describe('service-project — project.selfTestChecks (F08 R7; T-08-09)', () => {
     ]);
   });
 
+  it('AC-08-15, INV-21: gửi bản nháp khi engine chưa có phần chạy thử (T-08-29) → unsupported, không chạy Self-test thường thay vào', async () => {
+    const { cfg, st, projectId, trust } = await setup();
+    cfg.trustAt({ unit: { run: 'pnpm test' } });
+    await trust();
+    cfg.headChecks({ unit: { run: 'pnpm test' } });
+    const draft = { yaml: 'schema: aidev/checks@1\n', confirmedHash: 'c'.repeat(64), configSha: CONFIG_SHA };
+    await expect(env.call('project.selfTestChecks', { projectId, draft })).rejects.toMatchObject({ error: { code: 'unsupported', reason: 'not_implemented' } });
+    expect(st.opened).toEqual([]);
+    expect(st.calls).toEqual([]);
+  });
+
   it('chỉ các check được chọn, theo thứ tự gửi lên; tên không có ở HEAD → invalid_input check_unknown, không tạo worktree', async () => {
     const { cfg, st, projectId, trust } = await setup();
     const checks = { unit: { run: 'pnpm test' }, lint: { run: 'pnpm lint' } };
