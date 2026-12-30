@@ -31,14 +31,17 @@ function wholeText(blob: PromptBlob): string | null {
 }
 
 /** Lỗi đường dẫn thành lỗi của lệnh; câu lỗi không có đường dẫn. */
-function guarded<T>(fn: () => T): T {
+function guarded<T>(where: string, fn: () => T): T {
   try {
     return fn();
   } catch (err) {
-    if (err instanceof UnsafePathError) throw new ApiFailure(apiError('unsupported', `Không ghi được vào thư mục workflows: ${err.message}`));
+    if (err instanceof UnsafePathError) throw new ApiFailure(apiError('unsupported', `Không ghi được vào ${where}: ${err.message}`));
     throw err;
   }
 }
+
+const dataOf = ({ path: p, text }: { path: string; text: string }) => ({ path: p, data: Buffer.from(text, 'utf8') });
+const OWN = 'thư mục workflows';
 
 export function workflowTextPort({ db, git, workflows, userFiles, onError }: WorkflowTextDeps): WorkflowTextPort {
   const store = createProjectStore(db);
@@ -60,10 +63,11 @@ export function workflowTextPort({ db, git, workflows, userFiles, onError }: Wor
       const text = entry.source === 'project' && projectId !== undefined ? await inRepo?.({ projectId, sha: entry.configSha, entry, file }) : await builtIn(scope, file);
       return text != null && Buffer.byteLength(text, 'utf8') <= WORKFLOW_TRUST_LIMITS.promptBytes ? text : null;
     },
-    write: (files) => guarded(() => {
+    write: (files) => guarded(OWN, () => {
       if (!fs.existsSync(userFiles.dir)) fs.mkdirSync(path.normalize(userFiles.dir));
-      return writeFiles(root(), files.map(({ path: p, text, replace }) => ({ path: p, replace, data: Buffer.from(text, 'utf8') })));
+      return writeFiles(root(), files.map((f) => ({ ...dataOf(f), replace: f.replace })));
     }),
-    remove: (file) => guarded(() => removeFile(root(), file)),
+    remove: (file) => guarded(OWN, () => removeFile(root(), file)),
+    export: (targetDir, files) => guarded('thư mục đã chọn', () => writeFiles(localDir(targetDir), files.map((f) => ({ ...dataOf(f), replace: false })), { fresh: true })),
   };
 }

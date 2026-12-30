@@ -168,4 +168,34 @@ describe('engine-host: lưu và xoá workflow của người dùng (T-05-22)', (
     const { hash } = await e.save(flow('mot', 'Một'));
     expect(hash).toBe(createHash('sha256').update(workflowDraftHashInput({ yaml: flow('mot', 'Một'), prompts: A })).digest('hex'));
   });
+
+  it('AC-05-07 (T-05-24): xuất YAML kèm prompt đúng chữ vào thư mục đã chọn; đã có một file → không ghi gì', async () => {
+    const e = await boot();
+    await e.save(flow('mot', 'Một'));
+    const out = tempHome();
+    const run = (targetDir: string, id = 'mot', source = 'user') => e.send('command', 'workflow.export', { id, source, targetDir });
+    expect(await run(out)).toMatchObject({ ok: true, output: { files: ['prompts/a.md', 'mot.yaml'] } });
+    expect([fs.readFileSync(path.join(out, 'mot.yaml'), 'utf8'), fs.readFileSync(path.join(out, 'prompts', 'a.md'), 'utf8')]).toEqual([flow('mot', 'Một'), A[0]?.text]);
+    // Giống hệt cũng là đã có.
+    fs.rmSync(path.join(out, 'mot.yaml'));
+    expect((await run(out)).error).toMatchObject({ code: 'conflict', reason: 'export_file_exists', details: { file: 'prompts/a.md' } });
+    expect(fs.existsSync(path.join(out, 'mot.yaml'))).toBe(false);
+    const other = tempHome();
+    expect(await run(other, 'demo', 'built-in')).toMatchObject({ ok: true });
+    expect(fs.readFileSync(path.join(other, 'demo.yaml'), 'utf8')).toBe(flow('demo', 'Gốc'));
+  });
+
+  it('AC-05-07 (T-05-24): thư mục không có, không đầy đủ, hay có liên kết ở chỗ prompt → không ghi; thiếu prompt → không xuất nửa chừng', async () => {
+    const e = await boot();
+    await e.save(flow('mot', 'Một'));
+    const run = async (targetDir: string) => (await e.send('command', 'workflow.export', { id: 'mot', source: 'user', targetDir })).error;
+    for (const bad of ['xuat', path.join(tempHome(), 'chua-co'), '//may-khong-co.invalid/chung']) expect(await run(bad), bad).toMatchObject({ code: 'unsupported' });
+    const [out, other] = [tempHome(), tempHome()];
+    fs.symlinkSync(other, path.join(out, 'prompts'), 'junction');
+    expect(await run(out)).toMatchObject({ code: 'unsupported' });
+    expect([fs.readdirSync(other), fs.readdirSync(out)]).toEqual([[], ['prompts']]);
+    fs.rmSync(path.join(e.dir, 'prompts', 'a.md'));
+    expect(await run(other)).toMatchObject({ code: 'validation_failed', reason: 'prompts_mismatch' });
+    expect(fs.readdirSync(other)).toEqual([]);
+  });
 });

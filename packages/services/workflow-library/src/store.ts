@@ -28,6 +28,8 @@ export interface WorkflowTextPort {
   /** Ghi cả nhóm theo thứ tự, hoặc không ghi gì: trả tên file đã có mà không được thay. */
   write(files: readonly WorkflowWrite[]): { exists: string } | null;
   remove(path: string): void;
+  /** Tạo cả nhóm file trong thư mục người dùng chọn, hoặc không tạo gì. */
+  export(targetDir: string, files: readonly Omit<WorkflowWrite, 'replace'>[]): { exists: string } | null;
 }
 
 export interface WorkflowStoreDeps {
@@ -92,16 +94,27 @@ async function filesOf(w: Workflow, file: string, prompts: readonly WorkflowProm
   return files.flatMap(({ kind, path, sha256 }) => (kind === 'command' || sha256 === null ? [] : [{ kind, path, sha256 }]));
 }
 
-export function workflowStore({ services, catalog, texts, onError }: WorkflowStoreDeps) {
-  const open = async (entry: CatalogEntry, projectId?: string): Promise<WorkflowDraft> => {
+/** Đọc bản gốc của một nguồn: chữ, prompt và workflow của cùng một lần đọc. */
+function draftReader({ services, catalog, texts }: Pick<WorkflowStoreDeps, 'services' | 'catalog' | 'texts'>) {
+  const open = async (entry: CatalogEntry, projectId?: string): Promise<WorkflowDraft & { workflow: Workflow }> => {
     const yaml = await texts.yaml(entry, projectId);
     if (yaml === null) throw changed();
     // Chữ vừa đọc có thể mới hơn danh mục: prompt phải theo đúng chữ này.
     const w = entry.source === 'user' ? parsed(yaml) : entry.workflow;
     if (w?.id !== entry.workflow.id) throw changed();
-    return { yaml, prompts: await promptsOf(w, (file) => texts.prompt(entry, projectId, file)) };
+    return { workflow: w, yaml, prompts: await promptsOf(w, (file) => texts.prompt(entry, projectId, file)) };
   };
 
+  const opened = async (id: string, source: CatalogEntry['source'], projectId: string | undefined) => {
+    if (source === 'project') checkProject(services, projectId);
+    return open(await catalog.find(id, { source, projectId }), projectId);
+  };
+  return { open, opened };
+}
+
+export function workflowStore(deps: WorkflowStoreDeps) {
+  const { services, catalog, texts, onError } = deps;
+  const { open, opened } = draftReader(deps);
   /** Bản đang có của người dùng; phải đúng là bản đã mở. */
   const current = async (id: string, expectedHash: string) => {
     const entry = await catalog.find(id, { source: 'user' });
@@ -120,9 +133,19 @@ export function workflowStore({ services, catalog, texts, onError }: WorkflowSto
 
   return {
     async source({ id, source, projectId }: ApiInput<'workflow.source'>): Promise<ApiOutput<'workflow.source'>> {
-      if (source === 'project') checkProject(services, projectId);
-      const draft = await open(await catalog.find(id, { source, projectId }), projectId);
+      const draft = await opened(id, source, projectId);
       return { yaml: draft.yaml, hash: draftHash(draft), prompts: [...draft.prompts] };
+    },
+
+    /** AC-05-07: chữ gốc và prompt, cùng chỗ so với nhau, để chép thẳng vào `.aidev/workflows/`. */
+    async exportTo({ id, source, projectId, targetDir }: ApiInput<'workflow.export'>): Promise<ApiOutput<'workflow.export'>> {
+      const { yaml, prompts, workflow } = await opened(id, source, projectId);
+      const { missing } = workflowPromptGaps(workflow, prompts);
+      if (missing.length > 0) throw new ApiFailure(apiError('validation_failed', 'Có file prompt không đọc được, chưa xuất', { reason: 'prompts_mismatch', details: { missing: missing.join('\n') } }));
+      const files = [...prompts, { path: `${id}.yaml`, text: yaml }];
+      const clash = texts.export(targetDir, files);
+      if (clash) throw new ApiFailure(apiError('conflict', `Thư mục đã có file ${clash.exists}`, { reason: 'export_file_exists', details: { file: clash.exists } }));
+      return { files: files.map((f) => f.path) };
     },
 
     async save(input: ApiInput<'workflow.save'>): Promise<ApiOutput<'workflow.save'>> {

@@ -17,10 +17,11 @@ export function registerWorkflowLibraryHandlers(router: KernelRouter, ports: Dra
   router.handle('workflow.validate', ({ yaml, prompts }) => validateDraft({ yaml, prompts }, ports));
 }
 
-/** Mở, lưu, xoá (T-05-22). */
+/** Mở, lưu, xoá (T-05-22), xuất (T-05-24). */
 export function registerWorkflowStoreHandlers(router: KernelRouter, deps: Omit<WorkflowStoreDeps, 'services'>): void {
   const store = workflowStore({ ...deps, services: router.services });
   router.handle('workflow.source', store.source);
   router.handle('workflow.save', store.save);
   router.handle('workflow.delete', store.remove);
+  router.handle('workflow.export', store.exportTo);
 }

@@ -10,9 +10,10 @@ export class UnsafePathError extends Error {}
 
 const isLocal = (dir: string): boolean => (process.platform === 'win32' ? /^[a-z]:[\\/]/i.test(dir) : path.posix.isAbsolute(dir) && !dir.startsWith('//'));
 
-/** Đường dẫn thật của `dir`: tuyệt đối, ở ổ máy, là thư mục. Khác đi → `UnsafePathError`; chưa có → lỗi `ENOENT` của Node. */
+/** Đường dẫn thật của `dir`: tuyệt đối, ở ổ máy, là thư mục. Khác đi hay chưa có → `UnsafePathError`. */
 export function localDir(dir: string): string {
   if (!isLocal(dir)) throw new UnsafePathError('Cần đường dẫn đầy đủ tới thư mục trên ổ máy');
+  if (!fs.existsSync(dir)) throw new UnsafePathError('Không có thư mục này');
   const real = fs.realpathSync.native(dir);
   if (!isLocal(real) || !fs.statSync(real).isDirectory()) throw new UnsafePathError('Không phải thư mục trên ổ máy');
   return real;
@@ -42,6 +43,11 @@ export interface FileWrite {
   replace: boolean;
 }
 
+export interface WriteOptions {
+  /** File đã có mà giống hệt cũng tính là đã có. */
+  fresh?: boolean;
+}
+
 /** Tạo `dest` từ `tmp`, không bao giờ đè; ổ không có hard link thì chép. */
 function placeNew(tmp: string, dest: string): void {
   try {
@@ -63,12 +69,12 @@ const quiet = (fn: () => void): void => {
 /**
  * Ghi theo thứ tự của `items`. File đã có, khác nội dung và không được thay → trả tên file đó, không ghi gì; giống hệt thì bỏ qua.
  */
-export function writeFiles(root: string, items: readonly FileWrite[]): { exists: string } | null {
+export function writeFiles(root: string, items: readonly FileWrite[], { fresh = false }: WriteOptions = {}): { exists: string } | null {
   const todo: (FileWrite & { dest: string; old: Buffer | null })[] = [];
   for (const item of items) {
     const dest = pathInside(root, item.path);
     const s = statOf(dest);
-    if (s && !s.isFile()) return { exists: item.path };
+    if (s && (fresh || !s.isFile())) return { exists: item.path };
     const old = s ? fs.readFileSync(dest) : null;
     if (old?.equals(item.data)) continue;
     if (old && !item.replace) return { exists: item.path };
