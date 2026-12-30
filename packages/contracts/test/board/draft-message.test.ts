@@ -1,7 +1,7 @@
 // T-17-84: ghép và tách tin "Soạn thẻ" (F04 R11, AC-04-17; F17 R43).
 import { expect, it } from 'vitest';
 import {
-  DRAFT_LIMITS, draftDivider, draftMessage, InputSubmitChatSchema, MAX_REQUEST_CHARS, plainMessage, readDraftBlock, redactSecrets, splitDraftMessage,
+  CARD_LIMITS, DRAFT_LIMITS, draftDivider, draftMessage, InputSubmitChatSchema, MAX_REQUEST_CHARS, plainMessage, readDraftBlock, redactSecrets, splitDraftMessage,
 } from '../../src/index.ts';
 
 const base = { text: 'Chia việc xuất CSV', workflows: [{ id: 'implement', title: 'Làm việc' }], openCards: [{ number: 7, title: 'Cũ' }, { number: 12, title: 'Mới' }], projectKey: 'WS' };
@@ -22,6 +22,7 @@ it('R43: phần kèm có khuôn, workflow có thật, số và tiêu đề thẻ
   expect(extra).toContain('```aidev-cards');
   expect(extra).toContain('<data source="workflows">\nimplement: Làm việc\n</data>');
   expect(extra).toContain('<data source="open-cards">\nWS-12: Mới\nWS-7: Cũ\n</data>');
+  for (const limit of [CARD_LIMITS.title, CARD_LIMITS.criteria, CARD_LIMITS.criterion, DRAFT_LIMITS.note, DRAFT_LIMITS.chat]) expect(extra).toMatch(new RegExp(`\\b${limit}\\b`));
   // Mẫu trong phần kèm phải đọc được bằng đúng hàm đọc câu trả lời.
   expect(readDraftBlock(extra)).toMatchObject({ state: 'ready', cards: [{ workflow: 'implement' }] });
 });
