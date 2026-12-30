@@ -474,6 +474,7 @@ Provider phải ánh xạ profile sang cơ chế riêng; provider không ánh x�
   - năng lực của cả hai tầng đủ cho vai trò (`implementer` cần `write`; `reviewer` cần `structuredOutput`);
   - `readScope` của project cho phép;
   - `diversity` (chỉ cho reviewer, so với implementer đã resolve trong cùng session; mặc định `model` = khác `family`).
+- **Bước `review`** (F07, Phase 3): mỗi reviewer được chọn agent riêng, sau mọi vai trò khác, lưu snapshot theo khoá `<bước>#<thứ tự>` (`review#1`). `with.diversity` ghi trong bước thì thay mức của vai trò. Các reviewer trong **cùng một bước** luôn phải khác model với nhau (không trùng cả provider lẫn model), ở mọi mức `diversity`; cùng `family` thì được. `agentErrors` của reviewer cũng theo khoá này. Dự phòng lúc chạy giữ cả luật này.
 - Thứ tự resolve trong một session: vai trò của **bước ghi file đầu tiên** (base `implementer`, có thể là vai trò tuỳ chỉnh như `tester`) trước, rồi tới các vai trò khác, để `diversity` có giá trị để so. Workflow có nhiều vai trò base `implementer` → reviewer phải khác **tất cả** các agent đã resolve của chúng.
 - Không mục nào dùng được → `session.create` trả `validation_failed` với `agentErrors[role] = [{ref, reason}]`. Không tạo session.
 - Kết quả (mục chọn + lý do bỏ qua từng mục trước nó + phần còn lại của chuỗi, cho dự phòng lúc chạy) được snapshot (§3.10) và hiển thị nguyên văn trên UI — UI **không** tự tính lại.
@@ -483,7 +484,7 @@ Provider phải ánh xạ profile sang cơ chế riêng; provider không ánh x�
   - `diversity` giữ cho **cả hai phía**, theo mức của reviewer đã snapshot (`none` → không xét; không biết `family` của model → coi như trùng):
     - reviewer phải khác **mọi** agent mà các vai trò base `implementer` đã dùng trong session, kể cả agent trước khi chuyển;
     - implementer KHÔNG ĐƯỢC chuyển sang agent trùng với agent hiện tại của một reviewer trong session, dù reviewer đó chưa chạy;
-  - ghi event `agent_fallback {role, from, to, reason}`.
+  - ghi event `agent_fallback {role, from, to, reason, reviewer?}` (`reviewer` = khoá của reviewer trong bước `review`, chỉ reviewer đó đổi agent).
 
   Mặc định `fail`.
 
