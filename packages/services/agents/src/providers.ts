@@ -70,7 +70,7 @@ type ModelFields = Pick<ProviderStatus, 'models' | 'modelsError' | 'modelsReadAt
 /** Provider có bản nhớ → trả ngay, không chờ (F12 R6); không có → đọc qua `listModels()`. */
 async function modelFields(registry: ProviderRegistry, id: string, envKeys: readonly string[]): Promise<ModelFields> {
   const view = registry.modelList(id);
-  if (view) return { models: view.models.slice(0, 500), modelsError: null, modelsReadAt: view.readAt, ...(view.pending ? { modelsPending: true } : {}) };
+  if (view) return { models: view.models.slice(0, 500), modelsError: view.error === null ? null : scrub(view.error, envKeys).slice(0, 2000), modelsReadAt: view.readAt, ...(view.pending ? { modelsPending: true } : {}) };
   try {
     return { models: (await (registry.get(id)?.listModels() ?? Promise.resolve([]))).slice(0, 500), modelsError: null };
   } catch (err) {

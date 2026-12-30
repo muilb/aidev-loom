@@ -81,8 +81,11 @@ describe('Settings › Agent (T-12-08)', () => {
     expect(within(box).getByText('Đang đọc danh sách model…')).toBeTruthy();
     env.engine.handle('providers.status', () => ({ items: [{ ...CLAUDE, modelsPending: true, modelsReadAt: 1 }, CODEX] }));
     expect(await within(claude).findByText('Đang đọc lại danh sách model…', undefined, { timeout: 3000 })).toBeTruthy();
-    env.engine.handle('providers.status', () => ({ items: [{ ...CLAUDE, modelsReadAt: Date.UTC(2026, 11, 30, 3, 0) }, CODEX] }));
-    expect(await within(claude).findByText(/^Danh sách model đọc lúc .*2026/, undefined, { timeout: 3000 })).toBeTruthy();
+    env.engine.handle('providers.status', () => ({ items: [{ ...CLAUDE, modelsReadAt: Date.UTC(2026, 11, 29, 3, 0), modelsError: 'offline' }, CODEX] }));
+    expect(await within(claude).findByText(/^Chưa đọc lại được danh sách model, đang hiện bản cũ/, undefined, { timeout: 3000 })).toBeTruthy();
+    expect(within(claude).getByText(/^Danh sách model đọc lúc .*2026/)).toBeTruthy();
+    expect(within(claude).queryByText(/^Không đọc được/)).toBeNull();
+    expect(within(box).getByText(/^Chưa đọc lại được danh sách model/)).toBeTruthy();
     expect(within(box).queryByText(/^Đang đọc/)).toBeNull();
   });
 

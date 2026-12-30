@@ -68,6 +68,7 @@ export function createCodexProvider(opts: CodexProviderOptions = {}): AgentProvi
     readModels,
     fallbackModels: CODEX_STATIC_MODELS,
     accountMark: () => codexAccountMark(env, opts.homeDir ?? os.homedir()),
+    accountMarkCanDrift: envKey(env) === undefined,
     authStatus: () => Promise.resolve(auth()),
     run: (input) => runCodex(input, opts, env),
     // F06 R17, F13 R9: dọn rollout của các thread aidev đã ghi (T-06-43).

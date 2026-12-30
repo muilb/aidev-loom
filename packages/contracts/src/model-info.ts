@@ -33,4 +33,9 @@ export interface ProviderModelSource {
   readonly fallbackModels: readonly ModelInfo[];
   /** Dấu để biết đã đổi tài khoản; null = chưa đăng nhập. Mã băm, không dùng email; chỉ dùng trong engine, không ghi log hay đưa ra API. */
   accountMark(): string | null;
+  /**
+   * `true`: dấu có thể đổi dù vẫn tài khoản cũ (Codex tự làm mới đăng nhập), nên bản cũ được giữ để hiện trong lúc đọc lại. Vắng = dấu đổi là
+   * đổi tài khoản, bản cũ bị bỏ.
+   */
+  readonly accountMarkCanDrift?: boolean;
 }

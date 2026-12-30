@@ -226,6 +226,9 @@ describe('provider-codex — riêng', () => {
     expect(mark()).not.toBe(first);
     expect(mark({ OPENAI_API_KEY: 'mot' })).not.toBe(mark({ OPENAI_API_KEY: 'hai' }));
     expect(mark({ OPENAI_API_KEY: 'mot' })).not.toContain('mot');
+    // Dấu lấy từ file đăng nhập có thể tự đổi; dấu lấy từ khoá thì không.
+    const drifts = (env: Record<string, string>) => createCodexProvider({ env, homeDir }).accountMarkCanDrift;
+    expect([drifts({}), drifts({ OPENAI_API_KEY: 'mot' })]).toEqual([true, false]);
     fs.rmSync(login);
     expect(mark()).toBeNull();
     const empty = createCodexProvider({ env: {}, homeDir, catalog: () => Promise.resolve([]) });

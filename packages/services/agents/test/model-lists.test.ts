@@ -9,10 +9,11 @@ const ids = (list: readonly ModelInfo[]) => list.map((m) => m.id);
 const flush = () => new Promise((r) => setTimeout(r, 0));
 
 /** Provider mà lần đọc chỉ xong khi test cho phép. */
-function slow(account: string | null = 'an') {
+function slow(account: string | null = 'an', accountMarkCanDrift = false) {
   const reads: { done(...models: string[]): void; fail(): void }[] = [];
   const p = Object.assign(claudeLike(), {
     account,
+    accountMarkCanDrift,
     fallbackModels: [model('du-phong')],
     accountMark: () => p.account,
     readModels: () => new Promise<ModelInfo[]>((ok, no) => reads.push({ done: (...m) => ok(m.map(model)), fail: () => no(new Error('offline')) })),
@@ -25,9 +26,9 @@ function memory(first?: { account: string; value: KnownModels }) {
   const store: ModelStore = {
     load(id, account) {
       const s = saved.get(id);
-      if (account === null) saved.delete(id);
-      return s && account !== null ? { ...s.value, mine: s.account === account } : undefined;
+      return s && { ...s.value, mine: s.account === account };
     },
+    drop: (id) => void saved.delete(id),
     save: (id, account, value) => void saved.set(id, { account, value }),
   };
   return { store, saved };
@@ -54,7 +55,7 @@ describe('nhớ danh sách model (F12 R6, T-16-62)', () => {
   it('chưa có bản nào → view không chờ và báo đang đọc; models chờ lần đọc đầu', async () => {
     const { p, reads } = slow();
     const lists = createModelLists();
-    expect(lists.view(p)).toEqual({ models: [], readAt: null, pending: true });
+    expect(lists.view(p)).toEqual({ models: [], readAt: null, pending: true, error: null });
     const wait = lists.models(p);
     reads[0]?.done('a');
     expect(ids(await wait)).toEqual(['a']);
@@ -87,35 +88,90 @@ describe('nhớ danh sách model (F12 R6, T-16-62)', () => {
   });
 
   it('dấu tài khoản đổi (Codex tự làm mới đăng nhập) → màn vẫn hiện bản cũ và báo đang đọc; chọn agent chờ bản mới', async () => {
-    const { p, reads } = slow('an-moi');
+    const { p, reads } = slow('an-moi', true);
     const { store, saved } = memory(known);
     const lists = createModelLists({ store });
-    expect(lists.view(p)).toEqual({ models: [model('cu')], readAt: 5, pending: true });
+    expect(lists.view(p)).toEqual({ models: [model('cu')], readAt: 5, pending: true, error: null });
     const wait = lists.models(p);
     reads[0]?.done('moi');
     expect(ids(await wait)).toEqual(['moi']);
     expect(lists.view(p).pending).toBe(false);
     expect(saved.get('claude')?.account).toBe('an-moi');
-    // Đổi trong lúc app đang mở; đọc lại bị lỗi thì vẫn giữ bản cũ.
+    // Đổi trong lúc app đang mở; đọc lại bị lỗi thì vẫn giữ bản cũ, nhưng nói rõ là chưa đọc lại được.
     p.account = 'an-moi-nua';
     expect(lists.view(p)).toMatchObject({ models: [{ id: 'moi' }], pending: true });
     reads[1]?.fail();
     await flush();
     expect(ids(await lists.models(p))).toEqual(['moi']);
+    expect(lists.view(p)).toMatchObject({ models: [{ id: 'moi' }], pending: false, error: 'offline' });
+    expect(saved.get('claude')?.account).toBe('an-moi');
+  });
+
+  it('đọc lại được sau lần lỗi → hết báo lỗi; bản dự phòng không được coi là bản cũ', async () => {
+    const { p, reads } = slow('an', true);
+    let t = 0;
+    const lists = createModelLists({ now: () => t });
+    lists.view(p);
+    reads[0]?.fail();
+    await flush();
+    p.account = 'an-2';
+    expect(lists.view(p)).toEqual({ models: [], readAt: null, pending: true, error: null });
+    reads[1]?.done('a');
+    await flush();
+    p.account = 'an-3';
+    lists.view(p);
+    reads[2]?.fail();
+    await flush();
+    expect(lists.view(p).error).toBe('offline');
+    t = RETRY_MS;
+    expect(lists.view(p)).toMatchObject({ pending: true, error: null });
+    reads[3]?.done('b');
+    await flush();
+    expect(lists.view(p)).toMatchObject({ models: [{ id: 'b' }], pending: false, error: null });
+  });
+
+  it.each([['có nơi cất', true], ['chỉ trong bộ nhớ', false]])('dấu đổi là đổi tài khoản (Claude) → bỏ hẳn bản của người trước, %s', async (_name, kept) => {
+    const { p, reads } = slow();
+    const { store, saved } = memory(kept ? known : undefined);
+    const lists = createModelLists(kept ? { store } : {});
+    lists.view(p);
+    reads[0]?.done('cua-an');
+    await flush();
+    p.account = 'binh';
+    expect(lists.view(p)).toEqual({ models: [], readAt: null, pending: true, error: null });
+    expect(saved.size).toBe(0);
+    reads[1]?.fail();
+    await flush();
+    expect(ids(await lists.models(p))).toEqual(['du-phong']);
+  });
+
+  it.each([true, false])('đăng xuất trong lúc app mở → bản trong bộ nhớ cũng mất (dấu có thể tự đổi: %s)', async (drift) => {
+    const { p, reads } = slow('an', drift);
+    const lists = createModelLists();
+    lists.view(p);
+    reads[0]?.done('cua-an');
+    await flush();
+    p.account = null;
+    expect(lists.view(p)).toEqual({ models: [], readAt: null, pending: true, error: null });
+    reads[1]?.fail();
+    await flush();
+    expect(ids(await lists.models(p))).toEqual(['du-phong']);
+    p.account = 'an';
+    expect(lists.view(p).models).toEqual([]);
   });
 
   it('đăng xuất → bỏ hẳn bản cũ, kể cả ở nơi cất; chưa đăng nhập thì không cất', async () => {
     const { p, reads } = slow(null);
     const { store, saved } = memory(known);
     const lists = createModelLists({ store });
-    expect(lists.view(p)).toEqual({ models: [], readAt: null, pending: true });
+    expect(lists.view(p)).toEqual({ models: [], readAt: null, pending: true, error: null });
     expect(saved.size).toBe(0);
     reads[0]?.done('khach');
     await flush();
     expect(ids(lists.view(p).models)).toEqual(['khach']);
     expect(saved.size).toBe(0);
     p.account = 'an';
-    expect(lists.view(p)).toEqual({ models: [], readAt: null, pending: true });
+    expect(lists.view(p)).toEqual({ models: [], readAt: null, pending: true, error: null });
   });
 
   it('đổi tài khoản giữa lúc đọc → bỏ kết quả, không cất, không trả cho người đang chờ', async () => {

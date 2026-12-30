@@ -33,6 +33,7 @@ function parse(text: string): Saved {
 
 export function createModelStore(aidevHome: string, onError: (err: unknown) => void = () => {}): ModelStore {
   const file = path.join(aidevHome, MODEL_LISTS_FILE);
+  const tmp = `${file}.tmp`;
   let saved: Saved | undefined;
 
   function all(): Saved {
@@ -49,8 +50,10 @@ export function createModelStore(aidevHome: string, onError: (err: unknown) => v
   function write(items: Saved['items']): void {
     saved = { ...all(), items };
     try {
-      fs.writeFileSync(`${file}.tmp`, JSON.stringify(saved));
-      fs.renameSync(`${file}.tmp`, file);
+      // File tạm sót lại của lần trước thì bỏ; chỉ ghi vào file vừa tạo.
+      fs.rmSync(tmp, { force: true });
+      fs.writeFileSync(tmp, JSON.stringify(saved), { flag: 'wx' });
+      fs.renameSync(tmp, file);
     } catch (err) {
       onError(err);
     }
@@ -60,11 +63,12 @@ export function createModelStore(aidevHome: string, onError: (err: unknown) => v
 
   return {
     load(id, account) {
+      const item = all().items[id];
+      return item && { models: item.models, readAt: item.readAt, mine: item.account === sealed(account) };
+    },
+    drop(id) {
       const { [id]: item, ...rest } = all().items;
-      if (!item) return undefined;
-      if (account !== null) return { models: item.models, readAt: item.readAt, mine: item.account === sealed(account) };
-      write(rest);
-      return undefined;
+      if (item) write(rest);
     },
     save: (id, account, value) => write({ ...all().items, [id]: { ...value, account: sealed(account) } }),
   };

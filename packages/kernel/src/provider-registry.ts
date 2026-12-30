@@ -27,11 +27,13 @@ export type CapabilityCheck =
 
 export type ListedProvider = AgentProvider & ProviderModelSource;
 
-/** Danh sách model đang có để hiện ngay; `readAt` null = bản dự phòng, `pending` = chưa có bản của tài khoản này, đang đọc. */
+/** Danh sách model đang có để hiện ngay; `readAt` null = bản dự phòng, `pending` = chưa có bản của tài khoản này, đang đọc;
+ * `error` = dấu tài khoản đã đổi mà đọc lại bị lỗi, `models` là bản trước đó. */
 export interface ModelListView {
   models: readonly ModelInfo[];
   readAt: number | null;
   pending: boolean;
+  error: string | null;
 }
 
 /** Nơi nhớ danh sách model qua các lần mở app (F12 R6); cài ở service-agents, engine-host nối. */

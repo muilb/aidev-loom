@@ -286,6 +286,7 @@ interface AgentProvider {
   readModels?(): Promise<ModelInfo[]>;             // đọc thẳng, không qua bản đã nhớ; không đọc được → ném lỗi
   fallbackModels?: ModelInfo[];                     // danh sách dự phòng khi chưa đọc được lần nào
   accountMark?(): string | null;                   // mã băm để biết đã đổi tài khoản, null = chưa đăng nhập; không chứa khoá, token, email
+  accountMarkCanDrift?: boolean;                    // dấu có thể đổi dù vẫn tài khoản cũ: giữ bản cũ để hiện trong lúc đọc lại (F12 R6)
   authStatus(): Promise<AuthStatus>;               // không tốn token
   run(input: AgentRunInput): AsyncIterable<AgentEvent>;
 }

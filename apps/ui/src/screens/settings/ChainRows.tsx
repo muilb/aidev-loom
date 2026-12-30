@@ -4,7 +4,7 @@
 import { EffortSchema, type AgentRef, type AgentRole, type ProviderStatus } from '@aidev/contracts';
 import { useId, type Ref } from 'react';
 import { useTranslation } from 'react-i18next';
-import { chainProblem, eligibleModels, eligibleProviders, move, rowStatus, type ReadScope, type RowStatus } from './agent-model.ts';
+import { chainProblem, eligibleModels, eligibleProviders, modelsHint, move, rowStatus, type ReadScope, type RowStatus } from './agent-model.ts';
 import { useProviderText } from './ProviderList.tsx';
 import { TestModelButton } from './TestModelButton.tsx';
 
@@ -24,6 +24,7 @@ function Row({ role, index, row, count, providers, allowed, readScope, onChange,
   const provider = providers.find((p) => p.manifest.id === row.provider);
   const models = eligibleModels(role, provider);
   const status = rowStatus(row, providers, allowed, readScope);
+  const hint = modelsHint(provider);
   const n = index + 1;
   return (
     <li className="st-chain-row">
@@ -51,7 +52,7 @@ function Row({ role, index, row, count, providers, allowed, readScope, onChange,
         ))}
       </select>
       <StatusBadge status={status} />
-      {provider?.modelsPending && <span className="st-hint">{t(models.length ? 'agentSettings.modelsRereading' : 'agentSettings.modelsReading')}</span>}
+      {hint && <span className="st-hint">{t(hint)}</span>}
       <button type="button" className="sh-btn" aria-label={t('agentSettings.moveUp', { n })} disabled={index === 0} onClick={() => onMove(index - 1)}>
         {t('agentSettings.up')}
       </button>

@@ -1,5 +1,5 @@
 // Nhớ danh sách model của từng provider qua các lần mở app (F12 R6, T-16-62). Đọc danh sách có khi mất nhiều giây (phải mở CLI), nên trả
-// ngay bản đã biết và đọc lại ở phía sau. Bản nhớ gắn với tài khoản: dấu tài khoản đổi thì đọc lại ngay, đăng xuất thì bỏ.
+// ngay bản đã biết và đọc lại ở phía sau. Bản nhớ gắn với tài khoản: dấu tài khoản đổi thì bỏ bản cũ và đọc lại ngay, đăng xuất thì bỏ.
 import type { ModelInfo } from '@aidev/contracts';
 import type { ListedProvider, ModelLists } from '@aidev/kernel';
 
@@ -10,8 +10,9 @@ export interface KnownModels {
 
 /** Chỗ cất bản nhớ (engine-host: `model-lists.json`). Không được ném lỗi: mất bản nhớ chỉ là phải đọc lại. */
 export interface ModelStore {
-  /** Bản nhớ, kèm có đúng dấu tài khoản này không. `account` null = chưa đăng nhập: xoá bản nhớ. */
-  load(provider: string, account: string | null): (KnownModels & { mine: boolean }) | undefined;
+  /** Bản nhớ, kèm có đúng dấu tài khoản này không. */
+  load(provider: string, account: string): (KnownModels & { mine: boolean }) | undefined;
+  drop(provider: string): void;
   save(provider: string, account: string, value: KnownModels): void;
 }
 
@@ -28,10 +29,12 @@ interface Entry {
   account: string | null;
   known?: Listed;
   /**
-   * Bản đọc trước khi dấu tài khoản đổi. Dấu đổi chưa chắc là đổi tài khoản (Codex tự làm mới đăng nhập), nên màn vẫn hiện bản này trong lúc
-   * đọc lại; chọn agent để chạy thì chờ bản mới.
+   * Bản đọc trước khi dấu đổi, chỉ giữ khi dấu đổi chưa chắc là đổi tài khoản (`accountMarkCanDrift`). Màn hiện bản này trong lúc đọc lại;
+   * chọn agent để chạy thì chờ bản mới. Không bao giờ thành `known`: đọc lại bị lỗi thì vẫn là bản chưa chắc đúng.
    */
   before?: Listed;
+  /** Lần đọc gần nhất bị lỗi trong lúc chỉ có `before`. */
+  error?: string;
   reading?: Promise<void>;
   /** Trước mốc này không đọc lại. */
   nextRead: number;
@@ -59,13 +62,13 @@ export function createModelLists({ store, now = Date.now, waitMs = WAIT_MS, onEr
     const current = entries.get(id);
     if (current && current.account === account) return current;
     const next: Entry = { account, nextRead: 0 };
-    const saved = store?.load(id, account);
-    if (saved) next[saved.mine ? 'known' : 'before'] = { models: saved.models, readAt: saved.readAt };
-    else if (current && account !== null && current.account !== null) {
-      const before = current.known ?? current.before;
-      if (before) next.before = before;
-    }
     entries.set(id, next);
+    const saved = account === null ? undefined : store?.load(id, account);
+    if (saved?.mine) next.known = { models: saved.models, readAt: saved.readAt };
+    else if (account !== null && p.accountMarkCanDrift) {
+      const before = saved ?? (current?.account == null ? undefined : (current.known ?? current.before));
+      if (before && before.readAt !== null) next.before = { models: before.models, readAt: before.readAt };
+    } else store?.drop(id);
     return next;
   }
 
@@ -76,10 +79,13 @@ export function createModelLists({ store, now = Date.now, waitMs = WAIT_MS, onEr
       if (p.accountMark() !== e.account) return;
       const known = { models, readAt: now() };
       e.known = known;
+      delete e.before;
+      delete e.error;
       e.nextRead = now() + REREAD_MS;
       if (e.account !== null) store?.save(p.manifest.id, e.account, known);
     } catch (err) {
-      e.known ??= e.before ?? { models: p.fallbackModels, readAt: null };
+      if (e.before) e.error = err instanceof Error ? err.message : String(err);
+      else e.known ??= { models: p.fallbackModels, readAt: null };
       e.nextRead = now() + RETRY_MS;
       onError(err);
     }
@@ -104,9 +110,10 @@ export function createModelLists({ store, now = Date.now, waitMs = WAIT_MS, onEr
     latest,
     models: async (p) => touch(p).known?.models ?? latest(p),
     view(p) {
-      const { known, before } = touch(p);
+      const { known, before, reading, error } = touch(p);
       const shown = known ?? before;
-      return { models: shown?.models ?? [], readAt: shown?.readAt ?? null, pending: !known };
+      const pending = !known && reading !== undefined;
+      return { models: shown?.models ?? [], readAt: shown?.readAt ?? null, pending, error: pending ? null : (error ?? null) };
     },
   };
 }

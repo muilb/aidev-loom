@@ -25,18 +25,19 @@ describe('engine-host — model-lists.json (F12 R6, T-16-62)', () => {
     expect(JSON.parse(fs.readFileSync(file(), 'utf8')).items.claude.account).not.toBe(first.items.claude.account);
   });
 
-  it('dấu tài khoản khác → trả kèm `mine: false`; đã đăng xuất → xoá khỏi file, giữ provider khác', () => {
+  it('dấu tài khoản khác → trả kèm `mine: false`; `drop` → xoá khỏi file, giữ provider khác', () => {
     const store = createModelStore(home);
     store.save('claude', 'an', { readAt: 7, models: [MODEL] });
     store.save('codex', 'an', { readAt: 8, models: [MODEL] });
     expect(store.load('claude', 'binh')).toMatchObject({ readAt: 7, mine: false });
-    expect(store.load('claude', null)).toBeUndefined();
+    store.drop('claude');
+    expect(store.load('claude', 'an')).toBeUndefined();
     expect(Object.keys(JSON.parse(fs.readFileSync(file(), 'utf8')).items)).toEqual(['codex']);
-    expect(store.load('codex', null)).toBeUndefined();
+    store.drop('codex');
     expect(createModelStore(home).load('codex', 'an')).toBeUndefined();
   });
 
-  it.each([['hỏng', '{"salt":'], ['null', 'null'], ['khác khuôn', '{"claude":{"models":[]}}'], ['mục sai', '{"salt":"0123456789abcdef","items":{"claude":{"account":1},"x":null}}']])(
+  it.each([['hỏng', '{"salt":'], ['null', 'null'], ['khác khuôn', '{"claude":{"models":[]}}'], ['chuỗi ngẫu nhiên quá ngắn', '{"salt":"ngan","items":{}}'], ['mục sai', '{"salt":"0123456789abcdef","items":{"claude":{"account":1},"x":null}}']])(
     'file %s → coi như chưa có, không lỗi, ghi lại được', (_name, text) => {
       fs.writeFileSync(file(), text);
       const store = createModelStore(home);
@@ -46,6 +47,16 @@ describe('engine-host — model-lists.json (F12 R6, T-16-62)', () => {
       expect(JSON.parse(fs.readFileSync(file(), 'utf8')).salt.length).toBeGreaterThanOrEqual(16);
     },
   );
+
+  it('file tạm sót lại → bỏ đi rồi ghi file mới, không ghi vào file có sẵn', () => {
+    const other = path.join(home, 'file-khac');
+    fs.writeFileSync(other, 'giu nguyen');
+    fs.linkSync(other, `${file()}.tmp`);
+    createModelStore(home).save('claude', 'an', { readAt: 7, models: [MODEL] });
+    expect(createModelStore(home).load('claude', 'an')?.readAt).toBe(7);
+    expect(fs.readFileSync(other, 'utf8')).toBe('giu nguyen');
+    expect(fs.readdirSync(home).sort()).toEqual(['file-khac', MODEL_LISTS_FILE]);
+  });
 
   it('không ghi được → báo lỗi ra ngoài, bản nhớ trong lần mở này vẫn dùng được', () => {
     const errors: unknown[] = [];

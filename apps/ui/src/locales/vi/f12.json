@@ -612,6 +612,7 @@
     "loginHint": "Cách đăng nhập:",
     "modelsReading": "Đang đọc danh sách model…",
     "modelsRereading": "Đang đọc lại danh sách model…",
+    "modelsNotReread": "Chưa đọc lại được danh sách model, đang hiện bản cũ. Model không còn dùng được thì lúc chạy sẽ báo lỗi.",
     "modelsFallback": "Chưa đọc được danh sách model của tài khoản, đang dùng danh sách có sẵn. Vẫn nhập tay được.",
     "modelsReadAt": "Danh sách model đọc lúc {{time}}.",
     "modelsError": "Không đọc được danh sách model; vẫn nhập tay được.",
