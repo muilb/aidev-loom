@@ -130,7 +130,7 @@ it('F13 R1: các event audit có trong danh sách đóng và không nhận nội
     board_card_released: { ...c, sessionId: id(20), cause: 'session_not_created' },
     board_station_changed: { change: 'cert_confirmed', fingerprint: HASH },
     board_drafts_sent: { projectId: c.projectId, source: { kind: 'file', hash: HASH }, items: [[0, id(30)]] },
-    board_draft_created: { ...c, source: { kind: 'chat', sessionId: id(20), turn: 2 }, index: 0, commandId: id(30), number: 21 },
+    board_draft_created: { ...c, source: { kind: 'chat', sessionId: id(20), stepRunId: id(21), turn: 2 }, index: 0, commandId: id(30), number: 21 },
   };
   expect(Object.keys(BOARD_EVENT_PAYLOAD_SCHEMAS).sort()).toEqual(Object.keys(valid).sort());
   expect(domainEventPayloadSchema('board_card_released')?.safeParse({ ...valid.board_card_released, cause: 'lý do tự gõ' }).success).toBe(false);
