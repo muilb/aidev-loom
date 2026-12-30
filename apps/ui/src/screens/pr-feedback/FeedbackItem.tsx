@@ -2,8 +2,8 @@
 import { isNewFeedback, type PrFeedbackEntry } from '@aidev/contracts';
 import { useTranslation } from 'react-i18next';
 import { Body, HiddenText } from '../../components/HiddenText.tsx';
+import { PrLink } from '../../components/PrLink.tsx';
 import { dateTimeFormat } from '../../i18n/day.ts';
-import { PrLink } from '../board/PrLink.tsx';
 
 /** Đoạn code dài hơn thì thu gọn sẵn. */
 const OPEN_LINES = 12;
@@ -22,7 +22,7 @@ export function FeedbackItem({ entry, code, late, onPick }: FeedbackItemProps) {
   const { item, given } = entry;
   const { at } = item;
   const review = item.reviewState === 'commented' ? undefined : item.reviewState;
-  const tags = [late && 'late', isNewFeedback(entry) && 'new', item.bot && 'bot', item.prAuthor && 'prAuthor', review, given && (given.changed ? 'givenChanged' : 'given'), item.resolved && 'resolved', at?.outdated && 'outdated'];
+  const tags = [late && 'late', given === null && isNewFeedback(entry) && 'new', item.bot && 'bot', item.prAuthor && 'prAuthor', review, given && (given.changed ? 'givenChanged' : 'given'), item.resolved && 'resolved', at?.outdated && 'outdated'];
   return (
     <li className="sh-card">
       <label className="sh-line">

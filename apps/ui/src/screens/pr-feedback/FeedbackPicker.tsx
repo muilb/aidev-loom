@@ -7,10 +7,10 @@ import { useTranslation } from 'react-i18next';
 import { DialogField } from '../../components/DialogField.tsx';
 import { DialogShell } from '../../components/DialogFrame.tsx';
 import { Body } from '../../components/HiddenText.tsx';
+import { PrLink } from '../../components/PrLink.tsx';
 import { useEngine } from '../../engine/EngineProvider.tsx';
 import { toApiError } from '../../engine/transport.ts';
 import { useShell } from '../../shell/context.tsx';
-import { PrLink } from '../board/PrLink.tsx';
 import { FeedbackItem } from './FeedbackItem.tsx';
 import { ForeignCommits } from './ForeignCommits.tsx';
 import { entryKey, isPicked, type usePicks } from './picks.ts';
@@ -27,7 +27,7 @@ export interface FeedbackPickerProps {
   onClose(): void;
 }
 
-function PickerForm({ session, view, feedback, picker: { picks, patch, pick, reset }, onClose }: FeedbackPickerProps) {
+function PickerForm({ session, view, feedback, picker: { picks, patch, pick, reset, renewFrame }, onClose }: FeedbackPickerProps) {
   const { t, i18n } = useTranslation('f10');
   const engine = useEngine();
   const { navigate } = useShell();
@@ -37,7 +37,7 @@ function PickerForm({ session, view, feedback, picker: { picks, patch, pick, res
   const num = (n: number) => n.toLocaleString(i18n.language);
   const chosen = entries.filter((e) => isPicked(picks, e)).map((e) => e.item);
   const selected = new Set(chosen.map((i) => i.id));
-  const { text, problems } = prFeedbackRequest({ request: view.request, note: picks.note, items: entries.map((e) => e.item), selected });
+  const { text, problems } = prFeedbackRequest({ request: view.request, note: picks.note, items: entries.map((e) => e.item), selected, frameId: picks.frameId });
   const newPr = target.newPrReason !== null || picks.newPr;
   // Chưa đọc được PR thì chỉ giao được khi mở PR mới (R15).
   const block = newPr ? target.blockNewPr : (target.blockContinue ?? (reading === null ? { reason: 'pr_unreadable' as const } : null));
@@ -48,11 +48,11 @@ function PickerForm({ session, view, feedback, picker: { picks, patch, pick, res
   })];
   const give = useMutation({
     mutationFn: () => engine.call('pr.feedback.start', {
-      sessionId: session.id, headSha: reading?.headSha ?? null, items: chosen.map(({ id: item, contentHash }) => ({ id: item, contentHash })),
+      sessionId: session.id, frameId: picks.frameId, headSha: reading?.headSha ?? null, items: chosen.map(({ id: item, contentHash }) => ({ id: item, contentHash })),
       ...(picks.note.trim() !== '' && { note: picks.note }), ...(newPr && { newPr: true as const }),
     }),
     onSuccess: ({ session: next }) => (reset(), onClose(), feedback.reload(), openSession(next.id)),
-    onError: (err) => toApiError(err).code === 'conflict' && feedback.reload(),
+    onError: (err) => (renewFrame(), toApiError(err).code === 'conflict' && feedback.reload()),
   });
   const failed = give.error && toApiError(give.error);
   const blocked = reasons.length > 0 || give.isPending;
@@ -88,6 +88,7 @@ function PickerForm({ session, view, feedback, picker: { picks, patch, pick, res
         </div>
         <section aria-label={t('picker.preview')}>
           <strong>{t('picker.preview')}</strong> <span className="sh-hint">{t('picker.length', { used: num(text.length), max: num(MAX_REQUEST_CHARS) })}</span>
+          {chosen.length > 0 && <p className="sh-hint">{t('picker.escaped')}</p>}
           <Body text={text} />
         </section>
       </div>

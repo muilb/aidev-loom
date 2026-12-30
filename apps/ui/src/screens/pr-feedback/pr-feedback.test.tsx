@@ -36,6 +36,8 @@ async function open(patch: Partial<PrFeedbackView> = {}) {
 }
 type Ui = Awaited<ReturnType<typeof open>>['ui'];
 const checked = (ui: Ui) => ui.getAllByRole<HTMLInputElement>('checkbox').map((c) => c.checked);
+const HEX = /^[0-9a-f]{16}$/;
+const frameOf = (ui: Ui) => /<feedback-([0-9a-f]{16}) /.exec(preview(ui) ?? '')?.[1] ?? '';
 const preview = (ui: Ui) => ui.getByRole('region', { name: 'Agent sẽ nhận' }).querySelector('pre')?.textContent;
 
 describe('dòng góp ý ở header', () => {
@@ -45,7 +47,7 @@ describe('dòng góp ý ở header', () => {
     await waitFor(() => expect(engine.calls.filter((c) => c.name === 'pr.feedback.refresh')).toHaveLength(1));
   });
 
-  it('AC-03-29: không có gì mới → không có dòng này; PR đã gộp → chỉ ghi như vậy', async () => {
+  it('AC-03-29: không có góp ý nào → không có dòng này; PR đã gộp → chỉ ghi như vậy', async () => {
     const { engine, set } = setup({ entries: [] });
     await waitFor(() => expect(engine.calls.some((c) => c.name === 'pr.feedback.refresh')).toBe(true));
     expect(screen.queryByRole('button', { name: 'Xem góp ý' })).toBeNull();
@@ -54,6 +56,19 @@ describe('dòng góp ý ở header', () => {
     engine.emit('pr', [{ type: 'pr_feedback', prUrl: FAKE_PR, projectId: OTHER, sessionId: S.id }]);
     expect(await screen.findByText('PR đã gộp')).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Xem góp ý' })).toBeNull();
+  });
+
+  it('AC-03-29: chỉ còn góp ý đã giao hoặc của bot → còn nút, không ghi số mới', async () => {
+    setup({ entries: VIEW.entries.slice(3) });
+    expect((await screen.findByRole('button', { name: 'Xem góp ý' })).parentElement?.textContent).toBe('1 người yêu cầu sửaXem góp ý');
+  });
+
+  it('AC-03-29: góp ý bị sửa sau khi giao → tính là mới, có nhãn đã đổi, không chọn sẵn', async () => {
+    const { ui } = await open({ entries: [fakeEntry(1, {}, { sessionId: S.id, changed: true })] });
+    expect(screen.getByText('1 góp ý mới')).toBeTruthy();
+    expect(ui.getByText('Đã giao, đã đổi từ lúc giao')).toBeTruthy();
+    expect(ui.queryByText('Mới')).toBeNull();
+    expect(checked(ui)).toEqual([false]);
   });
 
   it('R1e: session cũ của PR chỉ có link tới session đẩy gần nhất, không đọc PR', async () => {
@@ -78,11 +93,33 @@ describe('màn chọn góp ý', () => {
     ui.getByRole('textbox', { name: 'Ghi thêm cho agent' }).focus();
     await user.keyboard('Giữ API cũ');
     const items = VIEW.entries.map((e) => e.item);
-    expect(preview(ui)).toBe(prFeedbackRequest({ request: VIEW.request, note: 'Giữ API cũ', items, selected: new Set(['C_2', 'C_3']) }).text);
+    const frameId = frameOf(ui);
+    expect(frameId).toMatch(HEX);
+    expect(ui.getByText(/^Dấu ngoặc nhọn trong góp ý hiện thành mã \(ví dụ &lt;\)/)).toBeTruthy();
+    expect(preview(ui)).toBe(prFeedbackRequest({ request: VIEW.request, note: 'Giữ API cũ', items, selected: new Set(['C_2', 'C_3']), frameId }).text);
     ui.getByRole('button', { name: 'Giao sửa' }).focus();
     await user.keyboard('{Enter}');
     await waitFor(() => expect(navigate).toHaveBeenCalledWith('sessions', S.id));
-    expect(started()).toEqual([{ sessionId: S.id, headSha: READING?.headSha, note: 'Giữ API cũ', items: items.slice(1, 3).map(({ id, contentHash }) => ({ id, contentHash })) }]);
+    expect(started()).toEqual([{ sessionId: S.id, frameId, headSha: READING?.headSha, note: 'Giữ API cũ', items: items.slice(1, 3).map(({ id, contentHash }) => ({ id, contentHash })) }]);
+  });
+
+  it('R14: đóng rồi mở lại → mã khung khác', async () => {
+    const { ui, user } = await open();
+    const frameId = frameOf(ui);
+    await user.click(ui.getByRole('button', { name: 'Đóng' }));
+    await user.click(await screen.findByRole('button', { name: 'Xem góp ý' }));
+    const again = frameOf(within(await screen.findByRole('dialog')));
+    expect(again).toMatch(HEX);
+    expect(again).not.toBe(frameId);
+  });
+
+  it('R13, R14: tên người viết cạnh từng góp ý; bỏ chọn mục đầu → mã trên ô trùng mã trong chữ agent nhận', async () => {
+    const { ui, user } = await open();
+    const rows = () => within(ui.getByRole('list', { name: 'Các góp ý' })).getAllByRole('listitem');
+    expect(rows().map((li) => li.querySelector('strong')?.textContent)).toEqual(VIEW.entries.map((e) => e.item.author));
+    await user.click(ui.getAllByRole('checkbox')[0] as HTMLElement);
+    expect(rows().map((li) => /G\d/.exec(li.querySelector('label')?.textContent ?? '')?.[0])).toEqual([undefined, 'G1', 'G2', undefined, undefined]);
+    expect([...(preview(ui) ?? '').matchAll(/ id="(G\d)" author="(\w+)"/g)].map((m) => [m[1], m[2]])).toEqual([['G1', 'binh'], ['G2', 'chi']]);
   });
 
   it('AC-03-30: ảnh và HTML trong góp ý chỉ là chữ; không sửa tiếp được thì khoá kèm lý do, "Mở PR mới" được chọn', async () => {
@@ -123,8 +160,11 @@ describe('màn chọn góp ý', () => {
       set({ entries: first ? [{ ...first, item: { ...first.item, body: 'Đã sửa lời', contentHash: 'f'.repeat(64) } }, ...rest] : rest });
       throw new ApiFailure(apiError('conflict', 'changed', { reason: 'feedback_changed' }));
     });
+    const frameId = frameOf(ui);
     await user.click(give());
     expect(await ui.findByText('Đã sửa lời')).toBeTruthy();
+    expect(frameOf(ui)).toMatch(HEX);
+    expect(frameOf(ui)).not.toBe(frameId);
     expect(ui.getByRole('alert').textContent).toContain('vừa đổi nên chưa giao');
     expect(checked(ui)).toEqual([false, true, true, false, false]);
     expect(ui.getByText('Vừa đổi hoặc vừa thêm')).toBeTruthy();
@@ -141,12 +181,21 @@ describe('màn chọn góp ý', () => {
     expect(give().disabled).toBe(true);
   });
 
+  it('AC-10-37: chưa đọc được PR lần nào → khoá "Sửa tiếp" kèm lý do dù engine chưa chặn; mở PR mới thì giao được', async () => {
+    const { ui, user, give } = await open({ error: 'offline', reading: null, readAt: null, entries: [] });
+    await user.type(ui.getByRole('textbox'), 'Sửa lỗi A');
+    expect(ui.getByText('Cần đọc lại được PR trước khi giao.')).toBeTruthy();
+    expect(give().disabled).toBe(true);
+    await user.click(ui.getByRole('radio', { name: 'Mở PR mới' }));
+    expect(give().disabled).toBe(false);
+  });
+
   it('R15: chưa có `gh` → chỉ có link PR và ô ghi thêm, giao thì mở PR mới', async () => {
     const { ui, user, give, started } = await open({ error: 'gh_missing', reading: null, readAt: null, entries: [], ...target({ newPrReason: 'gh_missing' }) });
     expect(ui.queryByRole('checkbox')).toBeNull();
     await user.type(ui.getByRole('textbox'), 'Sửa lỗi A');
     await user.click(give());
-    expect(started()).toEqual([{ sessionId: S.id, headSha: null, items: [], note: 'Sửa lỗi A', newPr: true }]);
+    expect(started()).toEqual([{ sessionId: S.id, frameId: expect.stringMatching(HEX), headSha: null, items: [], note: 'Sửa lỗi A', newPr: true }]);
   });
 
   it('AC-10-44: commit không do app đẩy → số commit, người viết, đủ file; chỉ đánh dấu file cần xem kỹ', async () => {
@@ -157,5 +206,12 @@ describe('màn chọn góp ý', () => {
     expect(box.getByText('binh')).toBeTruthy();
     expect(box.getByText('Bước kiểm tra sẽ chạy cả code này trên máy bạn.')).toBeTruthy();
     expect(box.getByText(/Còn 4 file khác/)).toBeTruthy();
+  });
+
+  it('AC-10-44: commit lạ đổi .aidev/ → không ghi câu bước kiểm tra chạy code này, vì PR mới tách từ trước chúng', async () => {
+    const foreign = { count: 1, authors: [{ name: 'binh', bot: false }], files: [{ path: '.aidev/checks.yaml', flagged: true }], moreFiles: 0 };
+    const { ui } = await open({ foreign, ...target({ newPrReason: 'pr_config_changed' }) });
+    expect(ui.getByText('.aidev/checks.yaml')).toBeTruthy();
+    expect(ui.queryByText(/^Bước kiểm tra sẽ chạy cả code này/)).toBeNull();
   });
 });

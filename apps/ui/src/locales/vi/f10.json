@@ -26,6 +26,7 @@
     "code": "Đoạn code",
     "note": "Ghi thêm cho agent",
     "preview": "Agent sẽ nhận",
+    "escaped": "Dấu ngoặc nhọn trong góp ý hiện thành mã (ví dụ &lt;) để agent không nhầm góp ý với phần khung.",
     "length": "{{used}} / {{max}} ký tự",
     "close": "Đóng",
     "give": "Giao sửa",
