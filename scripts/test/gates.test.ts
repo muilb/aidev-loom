@@ -52,6 +52,7 @@ describe('size-check', () => {
       'packages/kernel': 9000,
       'packages/services/project': 1600,
       'packages/services/project-cleanup': 300,
+      'packages/services/project-checks': 800,
       'packages/services/views': 1400,
       'packages/services/agents': 1000,
       'packages/services/workflow-catalog': 1000,
