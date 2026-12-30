@@ -2,12 +2,11 @@
 // parse YAML (01 §3.1). Nguồn `project` và gộp nguồn ở `project-source.ts`.
 import { createHash } from 'node:crypto';
 import {
-  AGENT_ROLES, ApiFailure, agentSteps, apiError, checkSchemaVersion, validateWorkflow, WORKFLOW_LIMITS,
+  AGENT_ROLES, ApiFailure, agentSteps, apiError, checkSchemaVersion, validateWorkflow, WORKFLOW_LIMITS, workflowStepConfig,
   type AgentRole, type AgentStep, type Workflow, type WorkflowSkipped, type WorkflowSource,
 } from '@aidev/contracts';
 import { policyIssues } from '@aidev/kernel';
 import { labelNotices, noticeText, roleAgentConflicts, workflowAgentIssues } from './agent-step.ts';
-import { stepConfig } from './step-config.ts';
 
 /** Một file workflow đã parse (YAML → object) — engine-host đọc `<resources>/workflows/*.yaml`. */
 export interface WorkflowFile {
@@ -155,7 +154,7 @@ function checkFile(f: WorkflowFile, source: WorkflowSource): Checked<{ workflow:
   if (!jsonOnly(f.data)) return invalidFile(null, [{ at: '', code: 'not_json', text: 'có giá trị không phải kiểu JSON (tag YAML, ngày, .inf)' }]);
   const version = checkSchemaVersion(f.data, 'workflow');
   if (!version.ok && version.reason === 'unsupported_major') return { message: `Cần aidev hỗ trợ workflow@${version.major}`, invalid: { cause: { reason: 'unsupported_major', major: version.major } } };
-  const r = validateWorkflow(f.data, { stepConfig, ...(f.bytes === undefined ? {} : { fileBytes: f.bytes }) });
+  const r = validateWorkflow(f.data, { stepConfig: workflowStepConfig, ...(f.bytes === undefined ? {} : { fileBytes: f.bytes }) });
   if (!r.ok) {
     const parsed = r.issues.every((i) => i.code !== 'schema' && i.code !== 'limit');
     return invalidFile(parsed ? (f.data as Workflow).id : null, r.issues.map((i) => ({ at: i.path.join('.'), code: i.code, text: i.message })));

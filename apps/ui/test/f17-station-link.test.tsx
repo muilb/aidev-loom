@@ -83,6 +83,30 @@ describe('Tổng quan: ghép project với trạm', () => {
     expect(sent()).toEqual([]);
   });
 
+  it('quay lại Projects lúc lần đọc trước chưa xong → lần đó vẫn hiện ra, rồi đọc thêm một lần để thấy project vừa tạo', async () => {
+    const { engine, card, user } = await open({ listed: [] });
+    const names = () => [...card.getByLabelText<HTMLSelectElement>('Project trên trạm').options].map((o) => o.textContent?.split(' ')[0]);
+    await card.findByLabelText('Project trên trạm', undefined, SLOW);
+    const finish: (() => void)[] = [];
+    engine.handle('board.projects', () => {
+      const name = `lan-${finish.length + 1}`;
+      return new Promise((resolve) => finish.push(() => resolve({ items: [{ id: fakeId('P', 9), key: 'WS', name, repoUrl: null }], linkedId: null, suggestedId: null })));
+    });
+    const goBack = async () => {
+      await user.click(screen.getByRole('button', { name: 'Bảng việc' }));
+      await user.click(screen.getByRole('button', { name: 'Projects' }));
+    };
+    await goBack();
+    await waitFor(() => expect(finish).toHaveLength(1));
+    await goBack();
+    expect(finish).toHaveLength(1);
+    finish[0]?.();
+    await waitFor(() => expect(names()).toContain('lan-1'));
+    await waitFor(() => expect(finish).toHaveLength(2));
+    finish[1]?.();
+    await waitFor(() => expect(names()).toContain('lan-2'));
+  });
+
   it('không có gợi ý → không chọn thay, nút Ghép tắt', async () => {
     const { card } = await open({ items: [] });
     const select = await card.findByLabelText<HTMLSelectElement>('Project trên trạm', undefined, SLOW);
