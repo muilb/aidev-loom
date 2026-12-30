@@ -8,8 +8,9 @@
 import { ApiFailure, apiError, type Workflow } from '@aidev/contracts';
 import type { KernelServices, ProjectGate } from '@aidev/kernel';
 import {
-  type TeamConfigProblem, readChecks, readPolicy, readProjectGuards, readTeamConstraints, workflowChecksErrors,
+  type TeamConfigProblem, readChecks, readPolicy, readProjectGuards, readTeamConstraints,
 } from '@aidev/service-config';
+import { workflowChecksErrors } from '@aidev/service-project-checks';
 import { freshIdentity } from './manage.ts';
 import type { RepoInspector } from './repo-port.ts';
 import { type ProjectRow, createProjectStore, reviewMeta, teamRefOf, trustOf } from './store.ts';
