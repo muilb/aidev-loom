@@ -1,0 +1,63 @@
+// `project.config` đọc mỗi ref một lần trong một lời gọi (T-12-62). Trên Windows mỗi tiến trình git mất vài chục ms.
+import { execFileSync } from 'node:child_process';
+import fs from 'node:fs';
+import path from 'node:path';
+import type { GitClient } from '@aidev/adapter-git';
+import { projectConfig } from '@aidev/service-config';
+import { describe, expect, it } from 'vitest';
+import { defaultEngineGit, gitConfigReader } from '../src/index.ts';
+import { tempHome } from './helpers.ts';
+
+function setup() {
+  const fail = (err: unknown) => {
+    throw err;
+  };
+  const engineGit = defaultEngineGit(tempHome(), fail);
+  if (!engineGit) throw new Error('không có git');
+  const calls: string[] = [];
+  const { git } = engineGit;
+  const counted: GitClient = { ...git, run: (repo, args, opts) => (calls.push(args.find((a) => !a.startsWith('-')) ?? ''), git.run(repo, args, opts)) };
+  const repo = tempHome('aidev đọc cấu hình ');
+  const sh = (...args: string[]) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.invalid', ...args], { cwd: repo, encoding: 'utf8' }).trim();
+  const commit = (label: string) => {
+    fs.writeFileSync(path.join(repo, '.aidev/roles.yaml'), `schema: aidev/roles@1\nroles: {}\n# ${label}\n`);
+    sh('add', '-A');
+    sh('commit', '-q', '-m', label);
+    const sha = sh('rev-parse', 'HEAD');
+    sh('update-ref', 'refs/remotes/origin/main', sha);
+    return sha;
+  };
+  sh('init', '-q', '-b', 'main');
+  fs.mkdirSync(path.join(repo, '.aidev'));
+  const project = { path: repo, remote: 'https://example.invalid/r.git', baseBranch: 'main', lastFetchAt: 1 };
+  const deps = { git: gitConfigReader({ ...engineGit, git: counted }, fail), project: () => project };
+  const read = async () => {
+    calls.length = 0;
+    const out = await projectConfig(deps, 'p');
+    return { out, calls: [...calls] };
+  };
+  return { repo, commit, read };
+}
+
+describe('project.config đọc git gọn (T-12-62)', () => {
+  it('một lời gọi: mỗi ref đọc một lần, không quá 6 lệnh git khi object đã kiểm', async () => {
+    const { commit, read } = setup();
+    commit('một');
+    await read();
+    const { calls } = await read();
+    for (const name of ['symbolic-ref', 'show-ref', 'rev-parse']) expect(calls.filter((c) => c === name), name).toHaveLength(1);
+    expect(calls.length, calls.join(', ')).toBeLessThanOrEqual(6);
+  }, 60_000);
+
+  it('ref đổi ngoài app giữa hai lời gọi → lời gọi sau thấy commit mới', async () => {
+    const { commit, read, repo } = setup();
+    const first = commit('một');
+    expect(JSON.stringify((await read()).out)).toContain(first);
+    fs.writeFileSync(path.join(repo, '.aidev/guards.yaml'), 'schema: aidev/guards@1\nguards: []\n');
+    const second = commit('hai');
+    const { out } = await read();
+    expect(JSON.stringify(out)).toContain(second);
+    expect(JSON.stringify(out)).not.toContain(first);
+    expect(out.files.map((f) => f.path)).toContain('.aidev/guards.yaml');
+  }, 60_000);
+});

@@ -1,9 +1,9 @@
-// Link PR của thẻ (F17 R19): mở bằng trình duyệt mặc định qua bridge như `GitLine`, vì cửa sổ app chặn mọi điều hướng ra ngoài.
+// Link PR (thẻ: F17 R19; góp ý: F10 R13): mở bằng trình duyệt mặc định qua bridge như `GitLine`, vì cửa sổ app chặn mọi điều hướng ra ngoài.
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { viaShell } from '../../engine/shell-bridge.ts';
-import { toApiError } from '../../engine/transport.ts';
-import { visibleName } from '../sessions/common/visibleText.ts';
+import { viaShell } from '../engine/shell-bridge.ts';
+import { toApiError } from '../engine/transport.ts';
+import { visibleName } from '../screens/sessions/common/visibleText.ts';
 
 const REASONS = new Set(['no_shell', 'url_not_allowed', 'open_failed']);
 
