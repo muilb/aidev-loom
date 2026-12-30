@@ -1,7 +1,7 @@
-// Đọc lại dữ liệu khi engine báo đổi hay khi quay lại màn (F17 R24). Một lần đọc có thể mất vài giây (`board.get` phải tra workflow), còn
-// tin tới dồn dập lúc session chạy: bỏ lần đọc dở để đọc lại từ đầu thì màn đứng mãi ở bản cũ. Vì vậy không đặt hạn chờ ở đây: máy đọc
-// chậm hơn hạn thì lần nào cũng bị bỏ. Một lệnh git đứng thì engine tự dừng.
-import type { Query, QueryClient, QueryKey } from '@tanstack/react-query';
+// Đọc lại dữ liệu khi engine báo đổi hay khi quay lại màn (F17 R24, F03 R2). `invalidateQueries` không đủ khi đang đọc dở: lần đọc đầu tiên
+// thì nó bỏ qua tin; các lần sau thì nó bỏ lần đọc dở để đọc lại từ đầu, mà một lần đọc có thể mất vài giây, nên tin tới dồn dập làm màn
+// đứng mãi ở bản cũ. Không đặt hạn chờ ở đây: máy đọc chậm hơn hạn thì lần nào cũng bị bỏ. Một lệnh git đứng thì engine tự dừng.
+import type { Query, QueryClient, QueryFilters, QueryKey } from '@tanstack/react-query';
 
 /** Lần đọc thêm đang chờ lần đọc hiện tại xong. */
 const following = new WeakMap<Query, Promise<void>>();
@@ -28,5 +28,5 @@ function rereadOne(qc: QueryClient, query: Query): Promise<void> {
 }
 
 /** Đang đọc thì để đọc xong và hiện ra, rồi đọc thêm đúng một lần. Xong khi đã có bản đọc sau lúc gọi. */
-export const reread = (qc: QueryClient, queryKey: QueryKey): Promise<unknown> =>
-  Promise.all(qc.getQueryCache().findAll({ queryKey }).map((query) => rereadOne(qc, query)));
+export const reread = (qc: QueryClient, which: QueryKey | Pick<QueryFilters, 'predicate'>): Promise<unknown> =>
+  Promise.all(qc.getQueryCache().findAll('predicate' in which ? which : { queryKey: which as QueryKey }).map((query) => rereadOne(qc, query)));
