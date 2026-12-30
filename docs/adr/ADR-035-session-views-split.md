@@ -1,7 +1,9 @@
 # ADR-035 — Tách phần đọc của màn session khỏi `service-views`
 Trạng thái: proposed (Owner duyệt khi gộp PR này)      Ngày: 2026-12-30
 
-Liên quan: ADR-013 (tách lõi, §2 và §5 về `service-views`), ADR-014 §4 (bảng trần). Đổi một hàng và thêm một hàng ở bảng trần.
+**Sửa ADR-013 §5:** ADR đó chỉ cho `service-views` ở mức rủi ro 1, mọi package dịch vụ khác ở mức 2. ADR này cho thêm `service-session-views` ở mức 1.
+
+Liên quan: ADR-013 §2 (phạm vi của `service-views`), ADR-014 §4 (bảng trần: đổi một hàng, thêm một hàng).
 
 ## Bối cảnh
 - `service-views` có 1 393 / 1 400 dòng. Thêm bất kỳ read model nào cũng vượt trần, và luật là tách gói chứ không nâng trần.
@@ -16,12 +18,13 @@ Liên quan: ADR-013 (tách lõi, §2 và §5 về `service-views`), ADR-014 §4 
 1. Gói mới `packages/services/session-views`, tên npm `@aidev/service-session-views`, trần **800** dòng. Chỉ import `contracts` và API công khai của `kernel`.
 2. Trần `service-views` hạ từ 1 400 xuống **1 000**.
 3. Hai gói không import nhau. `engine-host` gọi thêm `registerSessionViewHandlers`; trước đây `registerTreeViewHandlers` đăng ký hộ.
-4. **Gói mới ở mức rủi ro 1**, như `service-views` (ADR-013 §5). Lý do:
+4. **Gói mới ở mức rủi ro 1**, sửa ADR-013 §5. Lý do:
    - Code dời nguyên văn từ một gói đang ở mức 1.
    - Gói chỉ trả lời câu hỏi: không ghi file, không ghi bảng nào, không ghi event, không xoá dữ liệu.
-   - Diff và đuôi output của check đọc qua cổng do `engine-host` nối (mức 2); chữ đã che khoá trước khi ghi. Phần che và cắt của lý do dừng vì cấu hình git nằm ở `contracts` (mức 2).
+   - Diff và đuôi output của check đọc qua cổng do `engine-host` nối (mức 2). Đuôi output đã che khoá từ lúc ghi. Phần che và cắt của lý do dừng vì cấu hình git nằm ở `contracts` (mức 2).
    - Các luật chung vẫn nâng lên mức 2: đường dẫn có `guard` hoặc `policy`, migration, diff trên 400 dòng, xoá hay skip test.
-5. Thêm vào gói này việc ghi, xoá, tự đọc file hoặc tự che khoá thì phải chuyển phần đó sang gói mức 2, như điều kiện của `service-views`.
+5. **Có test giữ điều kiện chỉ đọc** (`test/read-only.test.ts`): gói có câu ghi bảng, giao dịch, ghi event, đẩy tin, đọc file, gọi mạng, hoặc import ngoài `contracts` và `kernel` thì CI đỏ. Test quét chữ trong code nên chỉ chặn sơ suất, không thay cho review.
+6. Thêm vào gói này việc ghi, xoá, tự đọc file hoặc tự che khoá thì phải chuyển phần đó sang gói mức 2, như điều kiện của `service-views`.
 
 ## Hệ quả
 - API, dữ liệu trả về và hành vi không đổi. Không có migration.
