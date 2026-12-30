@@ -6,7 +6,8 @@
 //
 // Lệnh chỉ đọc của Engine API chạy trong `withSharedReads` (T-16-61): như trên, và nhiều lệnh cùng lúc dùng chung lần đọc còn đang chạy, vì một tab
 // gọi năm sáu lệnh một lượt. Lần đọc xong là bỏ khỏi chỗ chung, nên mở lại màn thì luôn đọc git mới. Chỗ ghi và chỗ quyết định tin cậy là lệnh
-// ghi, không vào phạm vi này: luôn tự đọc.
+// ghi, không vào phạm vi này: luôn tự đọc. Ref đổi từ ngoài app (dev gõ git) thì `refsMoved` không biết: lệnh chỉ đọc bắt đầu đúng lúc một lần đọc
+// còn đang chạy có thể nhận kết quả từ trước khi đổi; lần hỏi sau đó thấy bản mới.
 import { AsyncLocalStorage } from 'node:async_hooks';
 
 interface RefView {
