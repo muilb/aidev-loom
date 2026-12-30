@@ -1,5 +1,5 @@
 // T-05-35 (F05 R7, AC-05-05; F07 R6): bước `review` giả trong chạy thử. Bước `review` chưa đăng ký (T-07-09), nên ở đây bảng loại bước
-// được thêm schema thật của nó; runner và vòng đời finding là của thật. Ca dừng ở vòng hai vì kẹt chờ luật của lõi (T-07-11).
+// được thêm schema thật của nó; runner và vòng đời finding là của thật.
 import { randomBytes } from 'node:crypto';
 import type * as Contracts from '@aidev/contracts';
 import { createProviderRegistry } from '@aidev/kernel';
@@ -37,6 +37,10 @@ async function run(yaml: string, fail: Record<string, number>) {
 const DONE = { state: 'succeeded', reason: null };
 
 describe('engine-host: chạy thử bước review (T-05-35)', () => {
+  it('AC-05-05, F07 R6: review trượt hai vòng liền → dừng ở vòng hai với lý do `stuck`, dù còn lần sửa', async () => {
+    expect(await run(flow(review('soat')), { soat: 5 })).toEqual({ path: 'code✓ soat✕ code✓ soat✕', end: { state: 'failed', reason: 'stuck' } });
+  });
+
   it('AC-05-05: review trượt một lần rồi đạt → quay về code rồi đi tiếp, không tính là kẹt', async () => {
     expect(await run(flow(review('soat')), { soat: 1 })).toEqual({ path: 'code✓ soat✕ code✓ soat✓', end: DONE });
   });
