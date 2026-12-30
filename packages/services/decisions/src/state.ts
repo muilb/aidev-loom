@@ -1,7 +1,7 @@
 // Dựng state gửi decision provider (F14 R10, 02 §5b bước 2): ghép phần dữ liệu engine đã có, che secret (INV-12),
 // ước token theo chữ viết và cắt theo giới hạn chặt hơn (≤ 28 000 token ước tính, ≤ `maxStateChars`), đánh dấu `[đã cắt]`.
 import { createHash } from 'node:crypto';
-import { DECISION_STATE_CHARS, redactSecrets, type DecisionStatePart } from '@aidev/contracts';
+import { DECISION_STATE_CHARS, escapeFrameText, redactSecrets, type DecisionStatePart } from '@aidev/contracts';
 
 /** Trần token ước tính của state: context Jev ≈ 32 768, chừa chỗ cho câu hỏi (spike S10, E3). */
 export const STATE_TOKEN_LIMIT = 28_000;
@@ -56,8 +56,8 @@ function cut(s: string, n: number): string {
  */
 export function buildState(parts: readonly DecisionStatePart[], maxStateChars: number = DECISION_STATE_CHARS.default): BuiltState {
   const safe = parts.map((p) => ({ ...p, title: redactSecrets(p.title).replace(/\s+/g, ' '), text: redactSecrets(p.text) }));
-  // Khung không tin cậy: không để dữ liệu tự đóng khung.
-  const bodies = safe.map((p) => (p.untrusted ? p.text.replace(/<\/?data>/gi, (m) => m.replace('<', '&lt;')) : p.text));
+  // Khung không tin cậy: mọi dấu ngoặc nhọn đổi bằng hàm chung của các khung prompt (02 §3.5), nên dữ liệu không tự đóng khung được.
+  const bodies = safe.map((p) => (p.untrusted ? escapeFrameText(p.text) : p.text));
   const full = assemble(safe, bodies);
   const within = (s: string): boolean => s.length <= maxStateChars && estimateTokens(s) <= STATE_TOKEN_LIMIT;
   if (within(full)) return { text: full, hash: sha256Hex(full), truncated: false, estimatedTokens: estimateTokens(full) };

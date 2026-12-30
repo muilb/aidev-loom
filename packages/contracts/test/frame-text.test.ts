@@ -7,6 +7,10 @@ it('thân khung: ngoặc nhọn và dấu trông giống thành mã, chữ khác
   expect(escapeFrameText('「x」 [x] "y"\nđ → é')).toBe('「x」 [x] "y"\nđ → é');
 });
 
+it('các dấu ngoặc trông giống khác cũng thành mã', () => {
+  expect(escapeFrameText('\u276C\u276D \u2770\u2771 \u29FC\u29FD')).toBe('&#x276C;&#x276D; &#x2770;&#x2771; &#x29FC;&#x29FD;');
+});
+
 it('thuộc tính: đổi cả dấu nháy, luôn nằm trên một dòng', () => {
   expect(escapeFrameAttr('a".ts\r\n\u2028\u203A')).toBe('a&quot;.ts   &#x203A;');
 });
