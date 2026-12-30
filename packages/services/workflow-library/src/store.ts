@@ -1,7 +1,7 @@
 // Mở, lưu và xoá workflow của người dùng (F05 R8, R9; T-05-22; AC-05-01, 04, 12). Chữ người dùng gõ giữ nguyên. Mọi luật ở đây; đọc và
 // ghi đĩa qua `WorkflowTextPort` (engine-host).
 import {
-  agentSteps, ApiFailure, apiError, type ApiInput, type ApiOutput, type Workflow, WORKFLOW_CHANGED, type WorkflowDraft, workflowPromptGaps, WorkflowPromptPathSchema, type WorkflowPromptDraft, type WorkflowTrustFile,
+  ApiFailure, apiError, type ApiInput, type ApiOutput, stepTextFiles, type Workflow, WORKFLOW_CHANGED, type WorkflowDraft, workflowPromptGaps, WorkflowPromptPathSchema, type WorkflowPromptDraft, type WorkflowTrustFile,
 } from '@aidev/contracts';
 import type { KernelServices } from '@aidev/kernel';
 import { type CatalogEntry, checkProject, checkWorkflow, type LayeredCatalog, workflowContent } from '@aidev/service-workflow-catalog';
@@ -18,15 +18,20 @@ export interface WorkflowWrite {
   text: string;
   /** Được thay bản đang có; không thì chỉ tạo mới. */
   replace: boolean;
+  /** Chữ của bản đã mở; trên đĩa không còn đúng bản này thì không ghi. */
+  opened?: string | undefined;
 }
+
+/** Không ghi gì: `exists` = file đã có mà không được thay, `changed` = file khác bản đã mở. */
+export type WriteClash = { exists: string } | { changed: string };
 
 export interface WorkflowTextPort {
   /** Chữ gốc của file workflow; không còn đọc được → null. */
   yaml(entry: CatalogEntry, projectId: string | undefined): Promise<string | null>;
-  /** Chữ của `prompt_file`; không đọc được đủ → null. */
+  /** Chữ của `prompt_file`, `criteria_file`; không đọc được đủ → null. */
   prompt(entry: CatalogEntry, projectId: string | undefined, file: string): Promise<string | null>;
-  /** Ghi cả nhóm theo thứ tự, hoặc không ghi gì: trả tên file đã có mà không được thay. */
-  write(files: readonly WorkflowWrite[]): { exists: string } | null;
+  /** Ghi cả nhóm theo thứ tự, hoặc không ghi gì và trả lý do. */
+  write(files: readonly WorkflowWrite[]): WriteClash | null;
   remove(path: string): void;
 }
 
@@ -49,7 +54,7 @@ const codeOf = (err: unknown) => (err instanceof ApiFailure ? err.error.code : u
 
 /** Prompt theo cách viết trong YAML, mỗi file một mục: mở, lưu và xoá phải ra cùng một mã băm. */
 async function promptsOf(w: Workflow, read: (file: string) => Promise<string | null>): Promise<WorkflowPromptDraft[]> {
-  const files = new Map(agentSteps(w).flatMap((s) => (s.with.prompt_file === undefined ? [] : [[key(s.with.prompt_file), s.with.prompt_file] as const])));
+  const files = new Map(stepTextFiles(w).map((f) => [key(f.path), f.path] as const));
   const all = await Promise.all([...files.values()].map(async (file) => ({ path: slash(file), text: await read(file) })));
   return all.flatMap(({ path, text }) => (text !== null && WorkflowPromptPathSchema.safeParse(path).success ? [{ path, text }] : []));
 }
@@ -138,9 +143,9 @@ export function workflowStore({ services, catalog, texts, onError }: WorkflowSto
       const files = await filesOf(w, USER_DIR + file, prompts);
 
       // Prompt trước, workflow sau: dừng giữa chừng không để lại workflow thiếu prompt. Prompt chưa thuộc bản đã mở thì không được đè.
-      const mine = new Set(old?.draft.prompts.map((p) => key(p.path)));
-      const clash = texts.write([...prompts.map((p) => ({ ...p, replace: mine.has(key(p.path)) })), { path: file, text: yaml, replace: old !== null }]);
-      if (clash) throw exists(clash.exists);
+      const mine = new Map(old?.draft.prompts.map((p) => [key(p.path), p.text]));
+      const clash = texts.write([...prompts.map((p) => ({ ...p, replace: mine.has(key(p.path)), opened: mine.get(key(p.path)) })), { path: file, text: yaml, replace: old !== null, opened: old?.draft.yaml }]);
+      if (clash) throw 'exists' in clash ? exists(clash.exists) : changed();
       acceptWorkflow(services, { id, draft, cause: 'editor', files });
       return { id, hash: draftHash(draft) };
     },
@@ -152,7 +157,7 @@ export function workflowStore({ services, catalog, texts, onError }: WorkflowSto
       const rest = await catalog.view();
       // Có file không đọc được thì không biết nó dùng prompt nào: giữ lại hết.
       if (rest.skipped.some((s) => s.source === 'user')) return { ok: true };
-      const used = new Set(rest.entries.filter((e) => e.source === 'user').flatMap((e) => agentSteps(e.workflow).map((s) => key(s.with.prompt_file ?? ''))));
+      const used = new Set(rest.entries.filter((e) => e.source === 'user').flatMap((e) => stepTextFiles(e.workflow).map((f) => key(f.path))));
       for (const { path } of draft.prompts.filter((p) => !used.has(key(p.path)) && !/\.ya?ml$/i.test(p.path))) {
         try {
           texts.remove(path);

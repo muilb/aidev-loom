@@ -7,7 +7,7 @@ import { type DraftPorts, validateDraft } from './validate.ts';
 export { acceptedFiles, acceptedTrust, acceptWorkflow } from './accepted.ts';
 export { parseWorkflowText } from './parse.ts';
 export { type PreviewPorts, type PreviewProjectInfo, previewParams, previewSteps, registerWorkflowPreviewHandler, type WorkflowPreviewDeps } from './preview.ts';
-export { type WorkflowStoreDeps, type WorkflowTextPort, type WorkflowWrite } from './store.ts';
+export { type WorkflowStoreDeps, type WorkflowTextPort, type WorkflowWrite, type WriteClash } from './store.ts';
 export { type UserWorkflowDir, type UserWorkflowText, userWorkflowSource } from './user-source.ts';
 export { type Draft, type DraftPorts, validateDraft } from './validate.ts';
 

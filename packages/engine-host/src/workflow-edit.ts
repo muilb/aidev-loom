@@ -62,7 +62,7 @@ export function workflowTextPort({ db, git, workflows, userFiles, onError }: Wor
     },
     write: (files) => guarded(() => {
       if (!fs.existsSync(userFiles.dir)) fs.mkdirSync(path.normalize(userFiles.dir));
-      return writeFiles(root(), files.map(({ path: p, text, replace }) => ({ path: p, replace, data: Buffer.from(text, 'utf8') })));
+      return writeFiles(root(), files.map(({ path: p, text, replace, opened }) => ({ path: p, replace, opened, data: Buffer.from(text, 'utf8') })));
     }),
     remove: (file) => guarded(() => removeFile(root(), file)),
   };
