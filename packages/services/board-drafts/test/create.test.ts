@@ -6,7 +6,7 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { createDraftSender, type DraftPort } from '../src/index.ts';
 
 const P = '01J0000000000000000000000P';
-const CHAT: DraftSource = { kind: 'chat', sessionId: '01J0000000000000000000000S', turn: 3 };
+const CHAT: DraftSource = { kind: 'chat', sessionId: '01J0000000000000000000000S', stepRunId: '01J0000000000000000000000R', turn: 3 };
 const FILE: DraftSource = { kind: 'file', hash: 'a'.repeat(64) };
 const DAY = 86_400_000;
 const closes: (() => void)[] = [];
@@ -243,4 +243,14 @@ it('chat không thuộc project này → từ chối; chuỗi giống khoá đư
   await t.send([{ index: 0, draft: draft(`Đổi ${secret}`) }]);
   expect(JSON.stringify(t.s.cards)).not.toContain(secret);
   expect(t.view()?.state).toBe('finished');
+});
+
+it('chat chạy lại bằng một lần chạy bước mới thì `turn` đếm lại từ 1 → khối thẻ mới không nhận "Đã tạo" của khối cũ', async () => {
+  const t = setup();
+  await t.send();
+  const again: DraftSource = { ...CHAT, stepRunId: '01J0000000000000000000000Q' };
+  expect(t.sender.get(P, again)).toBeNull();
+  await t.sender.create({ projectId: P, source: again, cards: [{ index: 0, draft: draft('Việc mới') }] });
+  await vi.waitFor(() => expect(t.sender.get(P, again)?.state).toBe('finished'));
+  expect([t.titles().at(-1), new Set(t.s.asked).size]).toEqual(['Việc mới', 8]);
 });
