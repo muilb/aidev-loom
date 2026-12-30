@@ -8,6 +8,7 @@
 // `finding_dismissed` (F07) thêm vào map khi PR contract của F07 vào `main`.
 import { z } from 'zod';
 import { AuditFilterSchema, CleanupKindSchema } from './api/audit.ts';
+import { ChecksDraftTestedPayloadSchema } from './api/checks-draft.ts';
 import { AgentChoiceSchema, ProviderIdSchema } from './api/endpoint.ts';
 import { BudgetSchema, type DomainEventType } from './api/session-views.ts';
 import { CommitShaSchema, TrustDiffSchema, WorkflowTrustPathSchema } from './api/trust.ts';
@@ -34,6 +35,7 @@ export const DOMAIN_EVENT_PAYLOAD_SCHEMAS = {
   }),
   check_result: CheckResultPayloadSchema,
   policy_result: PolicyResultPayloadSchema,
+  checks_draft_tested: ChecksDraftTestedPayloadSchema,
   decision_made: DecisionMadePayloadSchema,
   decision_escalated: DecisionEscalatedPayloadSchema,
   tool_blocked: ToolBlockedPayloadSchema,
@@ -83,6 +85,9 @@ export const DOMAIN_EVENT_PAYLOAD_SCHEMAS = {
     projectId: IdSchema,
     changes: z.record(z.string().min(1).max(64), z.strictObject({ before: z.string().nullable(), after: z.string() })),
   }),
+  /** `hash` băm chữ gốc và các prompt (`workflowDraftHashInput`). `confirmed` = người dùng xác nhận bản sửa ngoài app (T-05-25). */
+  workflow_saved: z.strictObject({ id: WorkflowIdSchema, hash: hex64, cause: z.enum(['editor', 'confirmed']) }),
+  workflow_deleted: z.strictObject({ id: WorkflowIdSchema, hash: hex64 }),
   audit_exported: z.strictObject({ filter: AuditFilterSchema, count, includeTranscripts: z.boolean() }),
   ...BOARD_EVENT_PAYLOAD_SCHEMAS,
 } as const satisfies Partial<Record<DomainEventType, z.ZodType>>;

@@ -1,0 +1,76 @@
+# F07 — Bước `review` (review chéo): tasks Phase 3 (draft, chờ Owner duyệt)
+
+Plan: [plan.md](plan.md). Mỗi task một PR dưới 400 dòng, tiêu đề `T-07-xx: …`. Chưa làm code cho tới khi Owner duyệt plan.
+
+- **Môi trường:** `cloud` là làm được trên máy cloud, phần Windows do CI chạy; `local` là cần máy Windows đã đăng nhập Claude và Codex.
+- **Dòng:** ước cả code và test. Task nào vượt 400 thì tách trước khi mở PR.
+- **Đích:** `int/p3-board` hoặc nhánh Duet chỉ định lúc giao việc. Riêng phần sửa đặc tả (T-07-15, T-07-17, T-07-18) là PR riêng vào `main`. Không task nào sửa cột Trạng thái trong PR code.
+
+## 1. Thứ tự
+
+```
+01 ─► 02 ─┬─► 05 ─┐
+          └─► 08 ─┤
+01 ─► 06 ─────────┼─► 09 ─┬─► 10 = M1 ─► 17 ─► 18 · 19 · 21
+03 ─► 04 ─┬─► 07 ─┘       └─► 15, 20
+          └─► 11 ─────────────► 10
+07 ─► 12 ─► 13 ─┐
+05, 11 ─► 14 ───┼─► 16 = M2 ─► 22 (cần cả 20)
+15 ─────────────┘
+```
+
+Sau T-07-01, ba nhánh làm song song được: 02 → 05, 08 · 03 → 04 → 07, 11 · 06.
+
+## 2. Bảng task
+
+### M1 — bước `review` chạy từ đầu tới cuối
+
+| Task | Mô tả | AC / R | Phụ thuộc | File chính | Dòng | Môi trường | Mức | Trạng thái |
+|---|---|---|---|---|---|---|---|---|
+| T-07-01 | **Khai báo bước `review`**: schema `with` (reviewer 1 đến 3 theo Q-F07-5, `diversity`, `context`, `criteria_file`, `memory`, `threshold`; `parallel: true` báo lỗi tới T-07-21), schema reviewer trả về theo tập strict, output của bước, cổng `ReviewGateway` | R1b, R2, §6; ADR-003 | Owner duyệt, Q-F07-5, T-05-18 (dời bảng loại bước sang `contracts`) | `contracts/src/review.ts`, `review-api.ts`, `step.ts` | 300 | cloud | 2 | todo |
+| T-07-02 | **Mọi nơi tìm vai trò và prompt file thấy cả bước `review`**: hàm chung trong `contracts` thay các chỗ gọi `agentSteps()` cho việc này; validate vai trò gốc phải là `reviewer`; mục tĩnh nhạy cảm trong `context.files` là lỗi; đổi `criteria_file` của repo thì phải tin cậy lại | 02 §3.8 quy tắc 8, 9; AC-07-16 (phần validate), AC-12-22 | 01 | `contracts/src/workflow*.ts`, `api/workflow-trust.ts`, `kernel/src/runner/snapshot.ts`, `engine-host/src/plugin-snapshot.ts`, `roles.ts`, `service-workflow-catalog/src/trust-content.ts` | 350 | cloud | 2 | todo |
+| T-07-03 | **Tách phần finding thành `service-findings`** (ADR-027, trần 800; `service-review` hạ xuống 400). Chỉ di chuyển code và test, cùng API, cùng mã lỗi | ADR-013 §4 | Owner duyệt, Q-F07-1 | `packages/services/findings/`, `review/src/index.ts`, `size-check.ts`, `.dependency-cruiser.cjs`, CODEOWNERS, 01 §3 | 390 | cloud | 2 | todo |
+| T-07-04 | **Mỗi reviewer một lần báo**: migration 012; giữ mức cao nhất trong một bước; báo lại finding đã gộp thì tính cho finding được giữ | R5, AC-07-04 (phần ghi), AC-07-12 | 03 | `adapters/store/src/migrations/012_review.ts`, `findings/src/lifecycle.ts` | 260 | cloud | 2 | todo |
+| T-07-05 | **Chọn agent cho từng reviewer lúc tạo session**: chuỗi `agent` hoặc vai trò; khác model với implementer và với nhau; lưu snapshot theo khoá `<bước>#<thứ tự>`; dự phòng lúc chạy dùng cùng khoá | AC-07-10 (phần chọn), AC-07-11 | 02 | `kernel/src/session/create.ts`, `runner/snapshot.ts`, `runner/agent-fallback.ts` | 330 | cloud | 2 | todo |
+| T-07-06 | **Đọc diff và tài liệu ở đúng commit**: diff cả session, diff vòng này, file theo mẫu; bỏ file nhạy cảm và báo lại; đúng phạm vi đọc của project; test với worktree có thay đổi chưa commit | R1, R1b; AC-07-14, AC-07-16 (phần chạy) | 01 | `adapters/git/src/files-at.ts`, `engine-host/src/review-source.ts` | 380 | cloud | 2 | todo |
+| T-07-07 | **Gộp kết quả và so ngưỡng**: bỏ `ref` sai, gộp theo `ref` rồi fingerprint, không tính finding đã bỏ qua, thêm finding khi "fail không nêu lý do", liệt kê cặp chưa chắc | R2, R4, R5; AC-07-04, AC-07-13, AC-07-20 | 01, 04 | `findings/src/merge.ts` | 330 | cloud | 2 | todo |
+| T-07-08 | **Dựng prompt cho reviewer**: chỉ dẫn có sẵn, tiêu chí, yêu cầu của session, `context` trong khung dữ liệu với trần 60 000, finding đang mở, hai diff; phần cố định đứng trước | R1, R1c; AC-07-14, AC-07-17 | 02 | `steps/src/review/prompt.ts`, `context.ts` | 340 | cloud | 1 | todo |
+| T-07-09 | **Chạy bước `review`**: từng reviewer một, lượt chỉ đọc có schema, thử lại một lần, trả finding và output; đăng ký bước; thêm một dòng khai báo ở bảng loại bước | R2, R3, R8; AC-07-01, AC-07-02, AC-07-03, AC-07-18 | 05, 06, 07, 08 | `steps/src/review/index.ts`, `steps/src/index.ts`, `engine-host/src/step-gateways.ts`, bảng loại bước ở `contracts` (chỗ mới của T-05-18) | 380 | cloud | 2 | todo |
+| T-07-10 | **Kịch bản không giao diện với engine thật**: workflow `code → commit → check → review`, trượt rồi quay về sửa, thiếu yêu cầu không gắn file, hai reviewer; provider giả và git thật | AC-07-03, AC-07-04, AC-07-13, AC-07-15 (phần engine) | 09, 11 | `apps/cli/test/`, `engine-host/test/` | 350 | cloud | 0 | todo |
+| T-07-11 | **Dừng khi kẹt**: hai lần review trượt liên tiếp cùng tập finding còn mở → `failed: stuck`, không quay về nữa; chạy tiếp được sau khi bỏ qua finding hoặc từ `code` kèm ghi chú. F05 dùng luật này cho chạy thử, ca kiểm bên F05 chờ task này | R6; AC-07-05 (phần engine) | 04 | `findings/src/stuck.ts`, `kernel/src/runner/findings.ts`, `flow.ts` | 260 | cloud | 2 | todo |
+
+### M2 — giao diện và workflow có sẵn
+
+| Task | Mô tả | AC / R | Phụ thuộc | File chính | Dòng | Môi trường | Mức | Trạng thái |
+|---|---|---|---|---|---|---|---|---|
+| T-07-12 | **Query `session.reviews`**: từng lần chạy, từng reviewer, finding của reviewer đó, danh sách ngữ cảnh; phân trang | §5, §6; INV-11 | 07 | `contracts/src/api/`, `findings/src/reviews.ts` | 260 | cloud | 2 | todo |
+| T-07-13 | **Thẻ reviewer ở tab Kiểm tra**: hãng và model, verdict, bảng finding lọc theo mức, bấm vị trí mở diff, nhãn "Yêu cầu" cho finding không có file, dòng "Ngữ cảnh"; chữ vi và ja | §5; AC-07-15 (phần giao diện) | 12 | `apps/ui/src/screens/sessions/checks/` | 390 | cloud | 1 | todo |
+| T-07-14 | **Hiện reviewer ở Xem trước, ở màn Workflows, và báo khi kẹt**: mỗi reviewer một dòng kèm lý do bỏ qua; hàng `review` trong bảng bước của màn Workflows; lỗi tạo session chỉ rõ reviewer; thông báo kẹt liệt kê finding lặp | AC-07-05, AC-07-10, AC-07-11 (phần giao diện) | 05, 11 | `apps/ui/src/screens/workflows/`, `new-session/`, `service-workflow-catalog/src/agent-step.ts` (đổi hàm, không thêm dòng) | 330 | cloud | 2 | todo |
+| T-07-15 | **Workflow có sẵn** theo Q-F07-2, kèm tiêu chí review và trang hướng dẫn ngắn. Hai PR: sửa 02 §3.1 vào `main`, code vào `int/p3-board` | — | 09, Q-F07-2 | `workflows/`, `docs/v2/02-framework-spec.md` §3.1 | 180 | cloud | 1 | todo |
+| T-07-16 | **E2E bản đóng gói**: chạy workflow có review, xem thẻ reviewer, bỏ qua finding rồi chạy tiếp | AC-07-05, AC-07-15 | 13, 14, 15 | `apps/desktop/e2e/` | 280 | cloud | 0 | todo |
+
+### M3 — Jev, memory, song song, chạy thật
+
+| Task | Mô tả | AC / R | Phụ thuộc | File chính | Dòng | Môi trường | Mức | Trạng thái |
+|---|---|---|---|---|---|---|---|---|
+| T-07-17 | **Hỏi Jev finding đã xử lý chưa** trước vòng sau; tối đa 10 lần mỗi vòng tính chung với T-07-18; hết hạn 50 lần mỗi session thì như Jev tắt, có ghi lý do; `shadow` chỉ ghi lại; `active` thì bỏ khỏi prompt và để reviewer chốt; sửa spec R9 theo Q-F07-3, Q-F07-4 | R9; AC-07-08, AC-07-09 | 10, Q-F07-3, Q-F07-4 | `steps/src/review/resolved.ts`, `findings/src/lifecycle.ts` | 340 | cloud | 2 | todo |
+| T-07-18 | **Hỏi Jev hai finding có trùng không** cho cặp chưa chắc; `active` đủ ngưỡng thì gộp bằng `merged_into`; sửa spec R5 theo Q-F07-3 | R5; AC-07-07, AC-07-09 | 17 | `steps/src/review/same.ts`, `findings/src/merge.ts` | 300 | cloud | 2 | todo |
+| T-07-19 | **Memory cho reviewer**: `with.memory` dùng cổng memory sẵn có, khối memory nằm trong khung dữ liệu | R1, F15 | 10 | `steps/src/review/prompt.ts`, `steps/src/agent/memory.ts` | 160 | cloud | 1 | todo |
+| T-07-20 | **Codex: phân biệt schema bị từ chối và mất kết nối**: 400 `invalid_json_schema` → `config_error`, không thử lại; mất kết nối giữa lượt có schema → thử lại một lần; test reviewer Codex cố ghi file bị chặn | R3, R7, R8; AC-07-06, AC-07-19 | 09 | `providers/provider-codex/src/`, `steps/src/agent/errors.ts` | 260 | cloud | 1 | todo |
+| T-07-21 | **Nhiều reviewer cùng lúc** (`parallel: true`): số thứ tự lượt cấp lúc mở lượt, ngân sách tính cả lượt đang chạy, một reviewer lỗi thì dừng các reviewer còn lại | R5 | 10 | `kernel/src/runner/agent-gateway.ts`, `turn-record.ts`, `steps/src/review/index.ts` | 330 | cloud | 2 | todo |
+| T-07-22 | **Chạy thật trên Windows**: Claude sửa, Codex review; và Claude sửa, model Claude khác review; ghi chi phí, thời gian, số vòng | AC-07-06, AC-07-10 | 16, 20 | `docs/plans/phase3/` | 100 | local | 0 | todo |
+
+## 3. AC nào ở task nào
+
+| AC | Task | AC | Task |
+|---|---|---|---|
+| AC-07-01 | 09 | AC-07-11 | 05, 14 |
+| AC-07-02 | 09 | AC-07-12 | 04 |
+| AC-07-03 | 09, 10 | AC-07-13 | 07, 10 |
+| AC-07-04 | 04, 07, 10 | AC-07-14 | 06, 08 |
+| AC-07-05 | 11, 14, 16 | AC-07-15 | 10, 13, 16 |
+| AC-07-06 | 20, 22 | AC-07-16 | 02, 06 |
+| AC-07-07 | 18 | AC-07-17 | 08 |
+| AC-07-08 | 17 | AC-07-18 | 09 |
+| AC-07-09 | 17, 18 | AC-07-19 | 20 |
+| AC-07-10 | 05, 14, 22 | AC-07-20 | 07 |
