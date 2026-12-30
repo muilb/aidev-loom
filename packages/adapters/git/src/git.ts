@@ -27,13 +27,19 @@ export function assertFullSha(sha: string, what = 'sha'): void {
   if (!isFullSha(sha)) throw new WorkspaceError('git_failed', `${what} không phải sha đầy đủ: ${sha}`);
 }
 
+/** Bản ghi worktree mà git ghi dở làm hỏng lệnh của cả repo (T-10-49); app không chắc là của mình nên không tự xoá. */
+const brokenRecord = (stderr: string): string => {
+  const dir = /failed to read (.+[\\/]worktrees[\\/][^\\/]+)[\\/]commondir/.exec(stderr)?.[1];
+  return dir === undefined ? '' : ` Thư mục "${dir}" do một lần tạo worktree bị ngắt để lại. Tắt các chương trình git đang chạy, xoá đúng thư mục đó rồi thử lại.`;
+};
+
 /** Lệnh git trả exit ≠ 0 (hoặc bị kill). */
 export class GitCommandError extends Error {
   readonly args: readonly string[];
   readonly result: ProcessResult;
   constructor(args: readonly string[], result: ProcessResult) {
     const what = result.outcome === 'exited' ? `exit ${result.exitCode}` : result.outcome;
-    super(`git ${args.slice(0, 3).join(' ')} … thất bại (${what}): ${(result.stderr || result.error || '').trim().slice(0, 500)}`);
+    super(`git ${args.slice(0, 3).join(' ')} … thất bại (${what}): ${(result.stderr || result.error || '').trim().slice(0, 500)}${brokenRecord(result.stderr)}`);
     this.name = 'GitCommandError';
     this.args = args;
     this.result = result;

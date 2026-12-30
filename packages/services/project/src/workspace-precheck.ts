@@ -32,6 +32,8 @@ export interface WorkspacePrecheckPort {
   namespace(req: { repo: string; configured: string | null }): Promise<string | null>;
   /** Fetch (gộp 60 s) rồi chốt base; `local` hoặc repo không có `origin` → HEAD của branch local (R1); fork → commit nguồn (R8). */
   resolveBase(req: { repo: string; baseBranch: string; mode: BaseMode }): Promise<PinnedBase | BaseUnavailable>;
+  /** Thư mục bản ghi worktree bị ghi dở mà app không tự gỡ được; còn nó thì git lỗi với cả repo (R1b). null = không có. */
+  brokenRecord(repo: string): Promise<string | null>;
   /** Commit base có `filter=lfs` trong `.gitattributes` / có `.gitmodules` (R1e). */
   baseFeatures(req: { repo: string; sha: string }): Promise<{ lfs: boolean; submodules: boolean }>;
   /** `git lfs` có trên máy. */
@@ -61,7 +63,8 @@ export async function pinBase(
   const mode: BaseMode = forkSha !== undefined ? { forkSha } : (base?.kind ?? 'remote');
   const resolved = await port.resolveBase({ repo: row.path, baseBranch, mode });
   if ('error' in resolved) {
-    return { blocked: block('base_unavailable', resolved.message, { baseBranch }) };
+    const brokenWorktree = await port.brokenRecord(row.path);
+    return { blocked: block('base_unavailable', resolved.message, { baseBranch, ...(brokenWorktree === null ? {} : { brokenWorktree }) }) };
   }
   // Base mặc định của project, theo remote: ghi kết quả fetch như `project.fetch` (badge "base có thể cũ", commit cấu hình
   // ngoài session). Chỉ ghi khoá fetch trên dòng đọc lại trong transaction, giữ thay đổi xen giữa.
@@ -83,6 +86,10 @@ export async function checkWorkspace(port: WorkspacePrecheckPort, row: ProjectRo
   const user = await port.namespace({ repo: row.path, configured: namespace });
   if (user === null) {
     return { blocked: block('namespace_missing', 'Không xác định được namespace cho tên branch (đặt ở Projects › Tổng quan)') };
+  }
+  const brokenWorktree = await port.brokenRecord(row.path);
+  if (brokenWorktree !== null) {
+    return { blocked: block('base_unavailable', `Git không tạo được worktree vì thư mục "${brokenWorktree}" bị ghi dở`, { baseBranch: pin.baseBranch, brokenWorktree }) };
   }
   const features = await port.baseFeatures({ repo: row.path, sha: pin.baseSha });
   if (features.lfs && !(await port.lfsAvailable(row.path))) {

@@ -131,7 +131,8 @@ describe('worktree tạo dở lúc engine dừng (T-10-21)', { timeout: 120_000 
   ])('T-10-49: `commondir` rỗng mà %s → không gỡ', async (_name, change) => {
     const w = await halfMade(cut('commondir', 'rỗng'));
     change(w.dir, w.repo);
-    await expect(w.make('ses_khac', 'aidev/dev/2-khac').create()).rejects.toThrow(/commondir/);
+    await expect(w.make('ses_khac', 'aidev/dev/2-khac').create()).rejects.toThrow(/Thư mục ".*ses_do" do một lần tạo worktree bị ngắt/);
+    expect(await w.ws.dropHalfRecords(w.repo)).toEqual([adminOf(w.repo, w.dir)]);
     expect(fs.existsSync(adminOf(w.repo, w.dir))).toBe(true);
   });
 
@@ -144,18 +145,22 @@ describe('worktree tạo dở lúc engine dừng (T-10-21)', { timeout: 120_000 
   it('T-10-49: huỷ đúng lúc git đang ghi bản ghi → lần đó tự dọn, repo dùng tiếp được, không còn dấu', async () => {
     const { git, repo, make, startSha, branches } = await setup();
     const w = make('ses_huy');
+    const stop = new AbortController();
     const stopped: GitClient = {
       ...git,
       run: async (cwd, args, opts) => {
         const out = await git.run(cwd, args, opts);
         if (args[0] === 'worktree' && args[1] === 'add') {
           cut('commondir', 'rỗng')(w.dir, { repo });
+          stop.abort();
           throw new Error('đã huỷ');
         }
         return out;
       },
     };
-    await expect(w.create(createGitWorkspace({ git: stopped }))).rejects.toThrow('đã huỷ');
+    const ws = createGitWorkspace({ git: stopped });
+    // Tín hiệu huỷ của session đã bật lúc dọn: bước dọn vẫn phải chạy hết.
+    await expect(w.create({ ...ws, addWorktree: (req) => ws.addWorktree({ ...req, signal: stop.signal }) })).rejects.toThrow('đã huỷ');
     expect([fs.existsSync(w.dir), fs.existsSync(`${w.dir}.creating`), fs.existsSync(adminOf(repo, w.dir)), await branches()]).toEqual([false, false, false, '']);
     expect((await w.create()).headSha).toBe(startSha);
   });

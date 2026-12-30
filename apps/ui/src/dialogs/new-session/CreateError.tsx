@@ -42,10 +42,11 @@ export function CreateError({ error, declared, budgetCap }: CreateErrorProps) {
     if (fields[`budget.${f}`] === 'over_cap' && typeof cap === 'number') lines.push(t('budget.serverOver', { field: t(BUDGET_LABEL[f]), cap: nf.format(cap) }));
   }
   const block = serverBlock(error);
-  const reasonKey = REASON_TEXT[error.reason as SessionCreateBlockReason];
+  const dir = error.details?.['brokenWorktree'];
+  const reasonKey = dir === undefined ? REASON_TEXT[error.reason as SessionCreateBlockReason] : tKey('f02:error.reason.worktree_broken');
   // AC-05-18: bản ở base khác bản đã xem; Xem trước đọc lại bản mới (hooks.ts).
   const changed = error.code === 'conflict' && error.reason === WORKFLOW_CHANGED ? t('error.workflowChanged') : undefined;
-  const general = block ? t(`blocked.${block}`) : (changed ?? (reasonKey ? t(reasonKey) : t('error.create', { code: error.code })));
+  const general = block ? t(`blocked.${block}`) : (changed ?? (reasonKey ? t(reasonKey, { dir: String(dir) }) : t('error.create', { code: error.code })));
   if (lines.length === 0 && atField) return null;
   return (
     <p className="ns-error ns-blocked" role="alert">

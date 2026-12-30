@@ -63,12 +63,9 @@ function commonDirOf(repo: string): string {
   return fs.realpathSync.native(path.resolve(gitDir, readAdmin(path.join(gitDir, 'commondir')) || '.'));
 }
 
-/** Bản ghi có `commondir` rỗng, và là của một lần tạo còn dấu trong đúng repo này. */
-function isOurHalfRecord(common: string, record: string): boolean {
-  if (readAdmin(path.join(record, 'commondir')) !== '') return false;
-  // Git ghi `gitdir` trước `commondir`. Không đọc ra đường dẫn thì không biết của ai: để nguyên.
-  const link = readAdmin(path.join(record, 'gitdir'));
-  if (!link || !path.isAbsolute(link) || path.basename(link) !== '.git') return false;
+/** Bản ghi `commondir` rỗng có phải của một lần tạo còn dấu trong đúng repo này không. */
+function isOurs(common: string, link: string): boolean {
+  if (!path.isAbsolute(link) || path.basename(link) !== '.git') return false;
   const mark = markAt(path.dirname(link));
   return mark !== null && pathKey(commonDirOf(mark.repo)) === pathKey(fs.realpathSync.native(common));
 }
@@ -76,21 +73,25 @@ function isOurHalfRecord(common: string, record: string): boolean {
 /**
  * Git bị ngắt lúc đang ghi `commondir` thì từ đó `fetch`, `worktree list/add/remove` lỗi với cả repo, và `worktree prune` không gỡ giúp.
  * Gỡ các bản ghi đó trong `<common>/worktrees`, không đụng thư mục làm việc. Chỉ gọi khi đang giữ khoá của repo, nên không có lần tạo
- * nào của app đang chạy. Lỗi thì để nguyên cho lần sau.
+ * nào của app đang chạy. Trả các bản ghi hỏng còn lại, vì không chắc là của app hoặc không xoá được.
  */
-export function dropHalfRecords(common: string): void {
+export function dropHalfRecords(common: string): string[] {
   let names: string[];
   try {
     names = fs.readdirSync(path.join(common, 'worktrees'));
   } catch {
-    return;
+    return [];
   }
-  for (const name of names) {
-    const record = path.join(common, 'worktrees', name);
+  return names.map((n) => path.join(common, 'worktrees', n)).filter((record) => {
+    // Git ghi `gitdir` trước `commondir`; `gitdir` cũng rỗng thì git tự bỏ qua bản ghi, không hỏng gì.
+    const link = readAdmin(path.join(record, 'gitdir'));
+    if (readAdmin(path.join(record, 'commondir')) !== '' || !link) return false;
     try {
-      if (isOurHalfRecord(common, record)) fs.rmSync(record, { recursive: true, force: true, maxRetries: 3, retryDelay: 100 });
+      if (!isOurs(common, link)) return true;
+      fs.rmSync(record, { recursive: true, force: true, maxRetries: 3, retryDelay: 100 });
+      return false;
     } catch {
-      // Bản ghi khác vẫn phải kiểm.
+      return true;
     }
-  }
+  });
 }

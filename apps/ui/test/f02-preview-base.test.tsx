@@ -282,6 +282,13 @@ describe('Lỗi session.create ở cổng tạo session (F02 R7)', () => {
     await waitFor(() => expect(env.calls('projects.health').length).toBeGreaterThan(before));
   });
 
+  it('T-10-49: bản ghi worktree bị ghi dở → nêu tên thư mục cần xoá', async () => {
+    const env = await open({ createError: apiError('validation_failed', 'fake', { reason: 'base_unavailable', details: { brokenWorktree: 'D:/web/.git/worktrees/x' } }) });
+    await enabled();
+    await env.user.click(start());
+    expect((await screen.findByRole('alert')).textContent).toContain('thư mục “D:/web/.git/worktrees/x” do một lần tạo worktree bị ngắt để lại');
+  });
+
   it('AC-02-13 (UI): engine báo trust_required (lệnh đổi ở commit vừa fetch) → câu cần tin cậy lại + link', async () => {
     const env = await open({ createError: { code: 'trust_required', message: 'fake', trust } });
     await enabled();
