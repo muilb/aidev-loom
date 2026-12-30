@@ -4,7 +4,7 @@ import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import type { ProcessResult, ProcessRunRequest, ProcessRunner } from '@aidev/contracts';
 import { AIDEV_BRANCH_RE, slugify } from '@aidev/contracts';
-import { WorkspaceError, createGhClient, ghLogin, resolveNamespace, sessionSlug } from '../src/index.ts';
+import { WorkspaceError, createGhClient, ghLogin, namespaceTaken, resolveNamespace, sessionSlug } from '../src/index.ts';
 import { initRepo, makeKit, repoWithRemote, tmp } from './helpers.ts';
 
 const result = (exitCode: number, stdout = ''): ProcessResult => ({
@@ -64,6 +64,21 @@ describe('branchName (F10 R1)', { timeout: 60_000 }, () => {
     expect(await ws.branchName(req)).toBe('aidev/mui/7-sua-dang-nhap-3');
     // Branch khác seq / khác slug không tính là trùng.
     expect(await ws.branchName({ ...req, seq: 70 })).toBe('aidev/mui/70-sua-dang-nhap');
+  });
+
+  it('T-10-47: branch tên đúng `aidev/<user>` hoặc `aidev` chặn mọi branch bên dưới → trả tên branch đó; branch cùng tiền tố thì không', async () => {
+    const { git } = makeKit();
+    const { repo } = await repoWithRemote(git);
+    await git.run(repo, ['branch', 'aidev/mui-2']);
+    await git.run(repo, ['branch', 'aidev/mui/7-x']);
+    expect(await namespaceTaken(git, repo, 'mui')).toBeNull();
+    await git.run(repo, ['branch', '-D', 'aidev/mui/7-x']);
+    await git.run(repo, ['branch', 'aidev/mui']);
+    await expect(git.run(repo, ['branch', 'aidev/mui/8-y'])).rejects.toThrow();
+    expect(await namespaceTaken(git, repo, 'mui')).toBe('aidev/mui');
+    await git.run(repo, ['branch', '-D', 'aidev/mui', 'aidev/mui-2']);
+    await git.run(repo, ['branch', 'aidev']);
+    expect(await namespaceTaken(git, repo, 'mui')).toBe('aidev');
   });
 
   it('INV-19, T-10-47: tên còn file `.lock` (git bị ngắt, hoặc đang chạy) → lấy hậu tố kế tiếp, tạo được branch, không xoá file; branch khác không bị ảnh hưởng', async () => {

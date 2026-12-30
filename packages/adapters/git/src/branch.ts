@@ -76,6 +76,16 @@ async function remoteTaken(git: GitClient, repo: string, base: string): Promise<
   }
 }
 
+/**
+ * Branch local tên đúng `aidev` hoặc `aidev/<user>`; git không cho tạo branch nào bên dưới nó, nên hậu tố không giúp được. `null` = không có.
+ */
+export async function namespaceTaken(git: GitClient, repo: string, user: string): Promise<string | null> {
+  for (const name of ['aidev', `aidev/${user}`]) {
+    if ((await git.run(repo, ['show-ref', '--verify', '--quiet', `refs/heads/${name}`], { okCodes: [0, 1] })).exitCode === 0) return name;
+  }
+  return null;
+}
+
 /** `aidev/<user>/<seq>-<slug>`; trùng ở local hoặc trên `origin`, hoặc đang bị khoá → hậu tố `-2`, `-3`… (R1, AC-10-13). */
 export async function branchName(git: GitClient, req: BranchNameRequest): Promise<string> {
   if (!BranchUserSchema.safeParse(req.user).success) {

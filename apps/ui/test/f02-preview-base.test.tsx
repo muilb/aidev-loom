@@ -273,8 +273,9 @@ describe('Lỗi session.create ở cổng tạo session (F02 R7)', () => {
     ['project_required', 'Workflow này cần một project.'],
     ['base_unavailable', 'Không xác định được commit base. Kiểm tra branch base của project, kết nối tới remote, hoặc chọn branch local.'],
     ['lfs_missing', 'Repo dùng Git LFS nhưng máy chưa cài git lfs.'],
-  ])('%s → câu giải thích thay cho mã lỗi, đọc lại sức khoẻ project', async (reason, text) => {
-    const env = await open({ createError: apiError('validation_failed', 'fake', { reason }) });
+    ['namespace_taken', 'Repo có sẵn branch tên “aidev/mui” nên git không tạo được branch cho session. Đổi tên branch đó rồi thử lại.', { branch: 'aidev/mui' }],
+  ])('%s → câu giải thích thay cho mã lỗi, đọc lại sức khoẻ project', async (reason, text, details: Record<string, string> = {}) => {
+    const env = await open({ createError: apiError('validation_failed', 'fake', { reason, details }) });
     await enabled();
     const before = env.calls('projects.health').length;
     await env.user.click(start());

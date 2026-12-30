@@ -65,6 +65,7 @@ function fakeWorkspace() {
     local: new Map<string, string>([['main', OLD]]),
     fetchFails: false,
     user: 'le-ba-mui' as string | null,
+    taken: null as string | null,
     lfs: false,
     lfsAvailable: false,
     submodules: false,
@@ -90,6 +91,7 @@ function fakeWorkspace() {
       if (!sha) return { error: 'base_unavailable', message: `Chưa fetch được origin/${baseBranch}` };
       return state.fetchFails ? { baseSha: sha, baseRef: `origin/${baseBranch}`, stale: true } : { baseSha: sha, baseRef: `origin/${baseBranch}`, fetchedAt: 5_000, stale: false };
     },
+    namespaceTaken: async () => state.taken,
     async baseFeatures({ sha }) {
       state.calls.push(`features ${sha.slice(0, 1)}`);
       return { lfs: state.lfs, submodules: state.submodules };
@@ -246,6 +248,16 @@ describe('service-project — tiền kiểm workspace khi tạo session (T-10-08
     await env.call('project.update', { projectId: id, settings: { namespace: 'mui' } });
     expect(await gate.prepare({ projectId: id, workflow: wf(AGENT), writes: false })).toMatchObject({ blocked: null, pin: { user: 'mui' } });
     expect(ws.state.calls).toContain('namespace mui');
+  });
+
+  it('F10 R1, T-10-47: repo có branch chiếm chỗ aidev/<user>/… → namespace_taken kèm tên branch; đổi tên xong thì qua', async () => {
+    const { gate, ws, id } = await setup();
+    ws.state.taken = 'aidev/le-ba-mui';
+    expect(blockedOf(await gate.prepare({ projectId: id, workflow: wf(AGENT), writes: false }))).toMatchObject({
+      code: 'validation_failed', reason: 'namespace_taken', details: { branch: 'aidev/le-ba-mui' }, message: expect.stringContaining('Đổi tên branch'),
+    });
+    ws.state.taken = null;
+    expect(await gate.prepare({ projectId: id, workflow: wf(AGENT), writes: false })).toMatchObject({ blocked: null });
   });
 
   it('F10 R1e: commit base dùng LFS mà máy không có git lfs → lfs_missing; có git lfs → qua, pin ghi lfs / submodules / sparse', async () => {

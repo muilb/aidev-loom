@@ -126,7 +126,7 @@ describe('service-project — tin cậy workflow theo nội dung (T-05-11)', () 
     const gate = createProjectGate(env.services, {
       workflows: { read: async (r) => (t.state.asked.push(r.sha), FIX) },
       workspace: {
-        namespace: async () => 'dev', resolveBase: async () => ({ baseSha: pinned, baseRef: 'main', stale: false }), baseFeatures: async () => ({ lfs: false, submodules: false }), lfsAvailable: async () => true,
+        namespace: async () => 'dev', namespaceTaken: async () => null, resolveBase: async () => ({ baseSha: pinned, baseRef: 'main', stale: false }), baseFeatures: async () => ({ lfs: false, submodules: false }), lfsAvailable: async () => true,
       },
     });
     const { projectId } = t;

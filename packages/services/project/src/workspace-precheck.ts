@@ -30,6 +30,8 @@ export interface BaseUnavailable {
 export interface WorkspacePrecheckPort {
   /** Namespace `<user>` (R1): `configured` (F12 R3c) → login `gh` → phần trước `@` của `user.email`; null = không xác định. */
   namespace(req: { repo: string; configured: string | null }): Promise<string | null>;
+  /** Branch local chiếm chỗ của `aidev/<user>/…` (R1); null = không có. */
+  namespaceTaken(req: { repo: string; user: string }): Promise<string | null>;
   /** Fetch (gộp 60 s) rồi chốt base; `local` hoặc repo không có `origin` → HEAD của branch local (R1); fork → commit nguồn (R8). */
   resolveBase(req: { repo: string; baseBranch: string; mode: BaseMode }): Promise<PinnedBase | BaseUnavailable>;
   /** Commit base có `filter=lfs` trong `.gitattributes` / có `.gitmodules` (R1e). */
@@ -39,7 +41,7 @@ export interface WorkspacePrecheckPort {
 }
 
 /** Lý do chặn của tiền kiểm (`SESSION_CREATE_BLOCK_REASONS`, #275): đứng trước `trust_required`. */
-type WorkspaceBlockReason = Extract<SessionCreateBlockReason, 'namespace_missing' | 'lfs_missing' | 'base_unavailable'>;
+type WorkspaceBlockReason = Extract<SessionCreateBlockReason, 'namespace_missing' | 'namespace_taken' | 'lfs_missing' | 'base_unavailable'>;
 
 const block = (reason: WorkspaceBlockReason, message: string, details: Record<string, string | null> = {}) =>
   new ApiFailure(apiError('validation_failed', message, { reason, details }));
@@ -83,6 +85,10 @@ export async function checkWorkspace(port: WorkspacePrecheckPort, row: ProjectRo
   const user = await port.namespace({ repo: row.path, configured: namespace });
   if (user === null) {
     return { blocked: block('namespace_missing', 'Không xác định được namespace cho tên branch (đặt ở Projects › Tổng quan)') };
+  }
+  const branch = await port.namespaceTaken({ repo: row.path, user });
+  if (branch !== null) {
+    return { blocked: block('namespace_taken', `Repo có branch tên "${branch}" nên git không tạo được branch aidev/${user}/… Đổi tên branch đó rồi thử lại.`, { branch }) };
   }
   const features = await port.baseFeatures({ repo: row.path, sha: pin.baseSha });
   if (features.lfs && !(await port.lfsAvailable(row.path))) {
