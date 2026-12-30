@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { ApiFailure, ATTACHMENT_LIMITS, AttachmentSchema, type ApiError } from '@aidev/contracts';
+import { type ApiError, type ApiFailure, ATTACHMENT_LIMITS, AttachmentSchema } from '@aidev/contracts';
 import { createDrafts } from '../src/index.ts';
 import { bytes, jpeg, png } from './helpers.ts';
 
