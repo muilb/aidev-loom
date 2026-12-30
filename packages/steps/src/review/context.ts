@@ -1,0 +1,67 @@
+// Ngữ cảnh để đối chiếu của bước `review` (F07 R1b, T-07-08): chữ khai trong workflow và file của repo đọc ở đúng commit được review.
+// Đọc một lần cho cả bước, mọi reviewer dùng chung.
+import { type AbortSignalLike, REVIEW_LIMITS, type ReviewContext, type ReviewGateway, type ReviewStepOutput } from '@aidev/contracts';
+import { escapeData, framedRaw } from '../agent/prompt.ts';
+import { policyGlob } from '../policy/rules.ts';
+
+/** Số đường dẫn tối đa liệt kê trong prompt; phần còn lại chỉ ghi số lượng. */
+const LISTED = 200;
+/** Trần của `ReviewStepOutputSchema.context`. */
+const ENTRIES = 1000;
+const PATH_CHARS = 1024;
+
+/** Mẫu của `context.files`: tính từ gốc repo, nhận cả `./` và `\\`. */
+export const contextGlob = (pattern: string): ((path: string) => boolean) => policyGlob([pattern.replace(/\\/g, '/').replace(/^(?:\.?\/)+/, '')]);
+
+export interface ReviewContextResult {
+  /** Các khối đã đóng khung, theo thứ tự: chữ rồi file; rỗng = không có gì. */
+  blocks: readonly string[];
+  /** Ghi vào `output_json.context`; `inlined: false` = không vào trọn trong prompt. */
+  entries: ReviewStepOutput['context'];
+  /** Dòng cảnh báo cho người dùng (R1b): file nhạy cảm bị bỏ, mẫu không khớp file nào, chữ bị cắt. */
+  warnings: readonly string[];
+}
+
+/** Tên file do repo đặt: không để xuống dòng hay đóng thẻ sớm. */
+const safePath = (path: string): string => escapeData(path).replace(/"/g, '&quot;').replace(/\p{Cc}/gu, '?');
+
+/** Cắt mà không để lại nửa ký tự ngoài BMP. */
+const clip = (s: string, max: number): string => s.slice(0, /[\ud800-\udbff]/.test(s[max - 1] ?? '') ? max - 1 : max);
+
+/**
+ * Chữ được giữ chỗ trước vì reviewer không tự đọc lại được; file vào sau, hết chỗ thì chỉ có đường dẫn để reviewer mở bằng tool. Tổng
+ * nội dung đưa thẳng ≤ `REVIEW_LIMITS.context`.
+ */
+export async function reviewContext(review: Pick<ReviewGateway, 'files'>, sha: string, items: readonly ReviewContext[], signal?: AbortSignalLike): Promise<ReviewContextResult> {
+  const blocks: string[] = [];
+  const entries: ReviewStepOutput['context'] = [];
+  const warnings: string[] = [];
+  let room: number = REVIEW_LIMITS.context;
+  for (const item of items) {
+    if (!('text' in item) || item.text.trim() === '') continue;
+    const text = clip(item.text, room);
+    const cut = item.text.length - text.length;
+    room -= text.length;
+    entries.push({ kind: 'text', chars: item.text.length, inlined: cut === 0 });
+    if (text !== '') blocks.push(framedRaw('context', escapeData(text)) + (cut > 0 ? `\n(${cut} more characters did not fit)` : ''));
+    if (cut > 0) warnings.push(`context: chữ dài quá trần ${REVIEW_LIMITS.context} ký tự, ${cut} ký tự cuối không gửi cho reviewer`);
+  }
+  const patterns = items.flatMap((i) => ('files' in i ? i.files : []));
+  if (patterns.length === 0) return { blocks, entries, warnings };
+
+  const { files, dropped } = await review.files(sha, patterns, room, signal);
+  const later: string[] = [];
+  for (const f of files) {
+    entries.push({ kind: 'file', path: f.path.slice(0, PATH_CHARS), chars: f.chars, inlined: f.text !== null });
+    if (f.text === null) later.push(safePath(f.path));
+    else blocks.push(framedRaw(`file ${safePath(f.path)}`, escapeData(f.text)));
+  }
+  if (later.length) {
+    const more = later.length > LISTED ? [`… +${later.length - LISTED} files`] : [];
+    blocks.push(`These files are part of the context too but are not included here. Read them yourself when they matter:\n${framedRaw('context-files', [...later.slice(0, LISTED), ...more].join('\n'))}`);
+  }
+  const found = [...files.map((f) => f.path), ...dropped];
+  for (const p of new Set(patterns)) if (!found.some(contextGlob(p))) warnings.push(`context: ${p} không khớp file nào ở commit được review`);
+  for (const p of dropped) warnings.push(`context: bỏ ${p} vì là file nhạy cảm`);
+  return { blocks, entries: entries.slice(0, ENTRIES), warnings };
+}
