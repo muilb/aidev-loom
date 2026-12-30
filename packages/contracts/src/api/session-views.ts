@@ -231,7 +231,7 @@ export const DOMAIN_EVENT_TYPES = [
   'base_conflict', 'memory_proposed', 'memory_proposal_decided', 'memory_committed', 'memory_consolidate_skipped',
   'trust_required', 'trust_granted', 'chat_context_reset', 'chat_agent_changed', 'agent_compacted', 'agent_handoff', 'data_cleanup', 'key_rotated',
   'key_reset', 'budget_changed', 'project_updated', 'project_removed', 'workflow_deleted', 'audit_exported',
-  'board_card_accepted', 'board_card_claimed', 'board_card_released', 'board_station_changed',
+  'board_card_accepted', 'board_card_claimed', 'board_card_released', 'board_station_changed', 'pr_updated', 'pr_feedback_given',
 ] as const;
 export type DomainEventType = (typeof DOMAIN_EVENT_TYPES)[number];
 
