@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { parse } from 'yaml';
-import { moveRuntimeLicenses, RUNTIME_LICENSES } from '../build/licenses.ts';
+import { moveRuntimeLicenses, RIPGREP_EXE_REL, RIPGREP_LICENSE, RUNTIME_LICENSES } from '../build/licenses.ts';
 import { NATIVE_MODULES_REL } from '../build/native.ts';
 import { CODEX_VENDOR_REL } from '../build/vendor.ts';
 import { checkPackagedCodex, checkPackagedKoffi, checkPackagedLicenses, checkPackagedWorkflows, PROMPT_FILE } from '../scripts/package-check.ts';
@@ -155,6 +155,16 @@ describe('T-16-59 — giấy phép thư viện trong gói', () => {
     fs.rmSync(path.join(resources, 'licenses', 'chromium.html'));
     expect(checkPackagedLicenses(staged, resources)).toEqual(['thiếu chromium.html', 'khác nội dung: koffi.txt', 'thiếu zod.txt']);
     expect(checkPackagedLicenses(tmp(), resources)).toHaveLength(1);
+  });
+
+  it('T-16-59: có rg.exe của Codex mà thiếu giấy phép ripgrep → báo lỗi, kể cả khi lần build cũng không ghi', () => {
+    const { staged, resources } = packed();
+    write(path.join(resources, 'app.asar.unpacked', RIPGREP_EXE_REL), 'exe');
+    expect(checkPackagedLicenses(staged, resources)).toEqual(['thiếu ripgrep.txt']);
+    for (const dir of [staged, path.join(resources, 'licenses')]) write(path.join(dir, RIPGREP_LICENSE), 'MIT');
+    expect(checkPackagedLicenses(staged, resources)).toEqual([]);
+    fs.rmSync(path.join(resources, 'licenses', RIPGREP_LICENSE));
+    expect(checkPackagedLicenses(staged, resources)).toEqual(['thiếu ripgrep.txt']);
   });
 
   it('T-16-59: Electron đổi tên file giấy phép → đóng gói dừng', () => {
