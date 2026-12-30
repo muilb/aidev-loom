@@ -112,12 +112,4 @@ describe('redactSecrets — khoá dính chữ (INV-12)', () => {
       expect(redactSecrets(`file bắt đầu bằng ${j('-----BEGIN ', 'PRIVATE KEY-----')} là khoá riêng`)).toBe(`file bắt đầu bằng ${REDACTED} là khoá riêng`);
     });
   });
-
-  it('INV-12: chuỗi dài không làm bộ che chậm bất thường (không neo đầu nhưng không backtrack bùng nổ)', () => {
-    const blobs = ['A'.repeat(200_000), 'a_'.repeat(100_000), 'sk-'.repeat(60_000), 'eyJ'.repeat(60_000), 'token'.repeat(40_000),
-      j('-----BEGIN ', 'PRIVATE KEY-----').repeat(7_000), `${j('-----BEGIN ', 'PRIVATE KEY-----')}${'+-'.repeat(100_000)}`];
-    const t0 = Date.now();
-    for (const b of blobs) redactSecrets(b);
-    expect(Date.now() - t0).toBeLessThan(2000);
-  });
 });

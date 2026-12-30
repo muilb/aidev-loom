@@ -25,7 +25,7 @@ with:
     - text: "{{steps.plan.output.finalText}}"      # ví dụ: plan của bước trước
     - files: [docs/specs/**/spec.md]                # spec / AC / tài liệu trong repo
   criteria_file: prompts/review-criteria.md        # render template như prompt_file (02 §3.5)
-  memory: { k: 6, types: [convention, pitfall, decision] }   # tuỳ chọn (F15)
+  memory: { level: lean }       # tuỳ chọn, cùng dạng với bước agent (F15 R46); `off` = không dùng
   threshold: { max_critical: 0, max_major: 0 }     # mặc định
 on_fail: { goto: code, max_attempts: 3, feedback: findings }
 ```
@@ -85,7 +85,7 @@ on_fail: { goto: code, max_attempts: 3, feedback: findings }
 Tab Kiểm tra (F03): mỗi reviewer một thẻ: provider/model, verdict, bảng findings (lọc theo mức độ, bấm file:line mở diff tại dòng; finding không có file hiện ở đầu bảng với nhãn "Yêu cầu"). Thẻ có dòng "Ngữ cảnh: yêu cầu + 1 đoạn text + 3 file (2 đưa vào prompt, 1 chỉ đường dẫn)", bấm mở danh sách.
 
 ## 6. Dữ liệu và API
-- `step_runs.output_json = {reviews: [{provider, model, verdict, findingIds}], verdict, context: [{kind, path?, chars, inlined}]}`. Nội dung finding nằm ở bảng `findings` + `finding_occurrences` (02 §10.1), không lặp trong JSON.
+- `step_runs.output_json = {checkedSha, reviews: [{reporter, provider, model, verdict}], verdict, context: [{kind, path?, chars, inlined}]}`. Nội dung finding nằm ở bảng `findings` + `finding_occurrences` (02 §10.1), không lặp trong JSON; finding của một reviewer là các dòng có cùng `reporter`.
 - `step_runs.checked_sha` = commit reviewer đã xem.
 
 ## 7. Tiêu chí chấp nhận

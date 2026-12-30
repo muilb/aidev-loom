@@ -5,7 +5,7 @@ import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { visibleCode, visibleName } from '../sessions/common/visibleText.ts';
 import { soleReviewer } from './model.ts';
-import { PrLink } from './PrLink.tsx';
+import { PrLink } from '../../components/PrLink.tsx';
 import { useGapsText } from './useGapsText.ts';
 
 function Part({ title, children }: { title: string; children: ReactNode }) {
