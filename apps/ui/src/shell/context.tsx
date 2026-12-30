@@ -24,7 +24,8 @@ import type { ExtraScreen, ScreenExtraMap, ScreenExtras, ShellState } from './la
  * Dùng một lần: không lưu `ui.*`, không vào lịch sử lùi / tiến (R9).
  */
 export interface ScreenTarget {
-  kind: 'approval' | 'provider' | 'event';
+  /** `plan`: màn Lập sprint của project có id này. */
+  kind: 'approval' | 'provider' | 'event' | 'plan';
   id: string;
 }
 

@@ -5,7 +5,7 @@ import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 import { ScreenHead } from '../../components/ScreenHead.tsx';
 import { toApiError } from '../../engine/transport.ts';
-import { useShell } from '../../shell/context.tsx';
+import { useScreenTarget, useShell } from '../../shell/context.tsx';
 import { NoProjectGate } from '../../shell/screen-project/NoProjectGate.tsx';
 import { useScreenProject } from '../../shell/screen-project/useScreenProject.ts';
 import { useSettings } from '../settings/hooks.ts';
@@ -61,6 +61,7 @@ function BoardView({ projectId, data: { board, local }, connected }: { projectId
   const me = useSettings().data?.board?.joined?.memberId ?? null;
   const [filter, setFilter] = useBoardFilter(board);
   const { page, open: openPage, close: closePage, buttons } = useBoardPage();
+  useScreenTarget('plan', projectId, () => openPage('plan'));
   return (
     <>
       <BoardSidebar board={{ sprints: board.sprints, filter, onChange: setFilter, sprintButton: <SprintButton projectId={projectId} board={board} readOnly={!connected} /> }} />

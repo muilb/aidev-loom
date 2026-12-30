@@ -52,7 +52,7 @@ function ToolCall({ row }: { row: ToolRow }) {
   );
 }
 
-/** `extra`: phần gắn dưới dòng mở lượt (dòng Memory của tab Hội thoại, F03 R14); khung chat không dùng. */
+/** `extra`: phần gắn dưới dòng mở lượt (dòng Memory của tab Hội thoại, F03 R14), hoặc phần thay cho dòng chữ của agent (`replyView`). */
 export const TranscriptRowView = memo(function TranscriptRowView({ row, extra }: { row: TranscriptRow; extra?: ReactNode }) {
   const { t } = useTranslation('f03');
   switch (row.kind) {
@@ -74,7 +74,7 @@ export const TranscriptRowView = memo(function TranscriptRowView({ row, extra }:
         </>
       );
     case 'text':
-      return <SafeMarkdown text={row.text} />;
+      return extra ?? <SafeMarkdown text={row.text} />;
     case 'tool':
       return <ToolCall row={row} />;
     case 'compacted':

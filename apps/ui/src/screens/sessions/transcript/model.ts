@@ -29,11 +29,17 @@ export interface TurnRow {
   unscoped?: true;
 }
 
+export interface TextRow {
+  kind: 'text';
+  key: string;
+  text: string;
+}
+
 export type TranscriptRow =
   /** `unsent`: tin vừa gửi, mục thật của engine chưa tới (F04 R4b). */
   | { kind: 'user'; key: string; text: string; unsent?: true }
   | TurnRow
-  | { kind: 'text'; key: string; text: string }
+  | TextRow
   | ToolRow
   | { kind: 'compacted'; key: string }
   | { kind: 'error'; key: string; code: AgentErrorCode }

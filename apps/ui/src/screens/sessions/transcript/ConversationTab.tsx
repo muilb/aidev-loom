@@ -5,6 +5,7 @@
 import type { Id, SessionDetail, StepView, TranscriptEntry } from '@aidev/contracts';
 import { useCallback, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
+import { useSuggestionReplies } from '../../board/suggest/useSuggestionReplies.tsx';
 import { useEngineConnection } from '../../../engine/connection.tsx';
 import { LiveStatus } from '../live/LiveStatus.tsx';
 import { liveOf } from '../live/model.ts';
@@ -66,6 +67,8 @@ export function ConversationTab({ sessionId, stepRunId, session, steps, outgoing
     [firsts, done, sessionId],
   );
 
+  const replyView = useSuggestionReplies(rows, session?.projectId ?? null);
+
   if (!tr.loaded) return <p role="status">{t('common:status.loading')}</p>;
   // Đang lọc theo bước khác bước đang chạy → không có mục của bước đang chạy, chỉ báo tới mức bước.
   const seen = stepRunId === undefined || steps?.find((s) => s.state === 'running')?.lastStepRunId === stepRunId;
@@ -87,6 +90,7 @@ export function ConversationTab({ sessionId, stepRunId, session, steps, outgoing
           onLoadOlder={tr.loadOlder}
           label={t('transcript.label')}
           turnExtra={turnExtra}
+          replyView={replyView}
           tail={partial.open && <PartialRow key={partial.open.key} text={partial.open.text} />}
         />
       )}

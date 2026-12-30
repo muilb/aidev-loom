@@ -222,6 +222,46 @@
     "discardSubmit": "Bỏ kế hoạch",
     "discardChanged": "Kế hoạch vừa được đổi ở cửa sổ khác. Đóng hộp này để xem bản mới, hoặc bấm lại để bỏ."
   },
+  "suggest": {
+    "open": "Nhờ AI gợi ý",
+    "ask": "Nhờ AI gợi ý sprint",
+    "askHint": "App mở một chat mới và gửi kèm danh sách thẻ Backlog. Gợi ý chỉ vào kế hoạch khi bạn bấm nhận.",
+    "askSubmit": "Mở chat",
+    "askFailed": "Không mở được chat ({{code}}). Mở \"Session mới\", chọn Chat để xem lý do.",
+    "wish": "Bạn muốn sprint này đạt được gì?",
+    "wishHint": "Được để trống.",
+    "wishOver": "Dài quá {{count}} ký tự.",
+    "chatTitle": "Gợi ý sprint {{project}}",
+    "title": "Gợi ý sprint",
+    "cards": "Nên làm, theo thứ tự ({{count}})",
+    "noCards": "Không còn thẻ nào trong gợi ý đang ở Backlog.",
+    "split": "Nên tách nhỏ trước khi làm",
+    "criteria": "Điều kiện xong nên thêm",
+    "new": "đề xuất",
+    "criteriaAccept": "Thêm {{count}} điều kiện vào {{card}}",
+    "criteriaAdded": "Đã thêm {{count}} điều kiện vào {{card}}.",
+    "criteriaOver": "Thẻ đã đủ số điều kiện cho phép nên bỏ {{count}} đề xuất.",
+    "criteriaOffline": "Đang mất kết nối nên chưa thêm được điều kiện xong vào thẻ.",
+    "dropped": {
+      "unknown": "Bỏ qua {{cards}}: không có trên bảng.",
+      "not_backlog": "Bỏ qua {{cards}}: không ở Backlog."
+    },
+    "noBoard": "Chưa đọc được bảng việc của project này nên chưa dùng được gợi ý.",
+    "older": "Chat này đã có gợi ý mới hơn ở dưới.",
+    "fill": "Đưa {{count}} thẻ vào kế hoạch",
+    "filled": "Kế hoạch đang đúng theo gợi ý này. Nhóm chưa thấy kế hoạch.",
+    "replaceTitle": "Thay kế hoạch đang soạn?",
+    "replaceText": "Danh sách thẻ, thứ tự và mục tiêu được thay bằng gợi ý này. Tên sprint, ngày, và người phụ trách, cỡ của thẻ có ở cả hai bên được giữ.",
+    "replaceLeft": "{{count}} thẻ không có trong gợi ý sẽ ra khỏi kế hoạch.",
+    "replaceSubmit": "Thay kế hoạch",
+    "broken": {
+      "title": "Không đọc được khối gợi ý trong câu trả lời này. Hãy nhờ agent gửi lại cả khối.",
+      "unclosed": "Khối bị dừng giữa chừng.",
+      "several": "Có nhiều hơn một khối.",
+      "not_json": "Khối không đúng dạng JSON.",
+      "field": "Sai ở {{field}}."
+    }
+  },
   "send": {
     "area": "Đưa kế hoạch đi",
     "open": "Đưa {{count}} thẻ sang \"Sẵn sàng\"…",
