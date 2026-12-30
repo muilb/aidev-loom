@@ -11,7 +11,8 @@ Trạng thái: phân tích, 2026-12-30. Chưa đổi đặc tả, chưa có code
 - **Bản đầu:** ảnh và file chữ, ở chat và hộp Session mới. **Bản sau:** bước `input`, Word, Excel, PDF.
 - **Thẻ trên Bảng việc: không nhận file**, vì trạm sẽ phải giữ file của cả nhóm.
 - **Khối lượng:** bản đầu 10 task, khoảng 2 000 dòng chưa kể test (ước lượng). Thêm một gói và một migration.
-- **Cần Owner chọn 5 câu**, ở mục 9.
+- **Một đường duy nhất đưa file vào prompt**, dùng chung với #849 (mục 3.5).
+- **Cần Owner chọn 6 câu**, ở mục 9.
 
 ## 1. Hiện trạng
 
@@ -34,7 +35,7 @@ Trạng thái: phân tích, 2026-12-30. Chưa đổi đặc tả, chưa có code
 │ Nút Gửi bị lệch so với thiết kế, sửa giúp tôi                 │
 │ [▣ man-hinh.png 1920×1080 · ~2 700 token ×] [≡ loi.txt 3 KB ×]│
 │ App không đọc được chữ trong ảnh. Hãy tự kiểm không có khoá, │
-│ mật khẩu hay thông tin khách hàng. File sẽ gửi cho Claude.    │
+│ mật khẩu hay thông tin khách hàng. Gửi cho: Claude, Codex.   │
 │ [Đính kèm]                           [claude · sonnet ▾][Gửi] │
 └──────────────────────────────────────────────────────────────┘
 ```
@@ -48,12 +49,13 @@ Trạng thái: phân tích, 2026-12-30. Chưa đổi đặc tả, chưa có code
 | Gửi lỗi | Chữ và file cùng trở lại ô nhập, như F04 R4b và F02 R8 |
 
 - Vẫn phải có chữ mới gửi được. Tên chat và ô yêu cầu đang dựa vào chữ (F04 R8, F02 R9).
+- **Dòng nhắc nêu đủ các hãng sẽ nhận file**, tính từ workflow đang chọn: mọi bước nhận yêu cầu, mọi reviewer, và cả model dự phòng. Đổi workflow hay model thì dòng này đổi theo.
 - `@` giữ nguyên: file **trong** project thì dùng `@`, file **ngoài** project và ảnh thì đính kèm.
 
 | Nơi dùng | Bản đầu | Ghi chú |
 |---|---|---|
 | Chat | Có | Chat không có project cũng dùng được, vì AI không phải mở file |
-| Hộp Session mới | Có | File đi theo **yêu cầu**: bước `agent` nào có `{{session.request}}` trong prompt thì nhận. Với `implement` là `plan` và `code`, tức là tính token hai lần, và thêm mỗi lần `code` phải làm lại |
+| Hộp Session mới | Có | File đi theo **yêu cầu** của session (mục 3.5, câu 6) |
 | Bước `input` | Bản sau (câu 2) | Phải thêm kiểu trường `file` vào định dạng workflow, luật kiểm và cách bước sau nhận file |
 | Yêu cầu của thẻ trên Bảng việc | **Không** (câu 4) | Xem dưới |
 
@@ -73,7 +75,7 @@ Trong lúc chờ: đưa ảnh vào repo rồi ghi đường dẫn vào yêu cầ
 | PDF | Có khối `document` với `Base64PDFSource` | **Không có** kiểu tương đương |
 | App phải sửa | Nhỏ: `promptInput` (`provider-claude/src/provider.ts:212`) đã gửi dạng khối, chỉ thêm khối ảnh | Nhỏ: `provider-codex/src/provider.ts:225` đang truyền chuỗi, đổi thành mảng |
 
-Ảnh Claude nằm ngay trong tin. Ảnh Codex là đường dẫn, nên file phải còn trên đĩa lúc lượt chạy.
+Ảnh Claude nằm ngay trong tin. Ảnh Codex vẫn là **đường dẫn**: CLI tự đọc file, kể cả khi chạy tiếp phiên. Vì vậy file phải còn trên đĩa chừng nào chat hoặc session còn chạy tiếp được (mục 5, câu 5).
 
 ### 3.2 Gửi thẳng hay để agent tự mở
 
@@ -92,7 +94,7 @@ File chữ đặt trong khung dữ liệu như các nguồn khác. Ảnh không 
 ### 3.3 Model nào không nhận ảnh
 
 - **Codex:** lệnh `codex debug models` của bản đang khoá, chạy khi chưa đăng nhập, trả 14 model (3 model ẩn); cả 14 đều có `input_modalities: ["text","image"]`. Danh sách theo tài khoản thật thì chưa đo.
-- **Claude:** [tài liệu về ảnh](https://platform.claude.com/docs/en/build-with-claude/vision) liệt kê 20 model, từ Opus 4.5 và Haiku 4.5 tới các bản mới nhất. `ModelInfo` của SDK **không có** trường báo điều này.
+- **Claude:** [tài liệu về ảnh](https://platform.claude.com/docs/en/build-with-claude/vision) ghi mọi model đang có đều nhận ảnh, với hai mức độ phân giải. `ModelInfo` của SDK **không có** trường báo điều này.
 - **Đề xuất:** thêm `image?: boolean` vào năng lực của model. Codex lấy từ `input_modalities`, Claude để trống. `false` thì khoá nút Gửi và nói lý do, trống thì cho gửi. Session có nhiều vai trò thì xét mọi vai trò nhận yêu cầu, và cả model dự phòng: model dự phòng không nhận ảnh thì bỏ qua nó, **không** lặng lẽ bỏ ảnh.
 
 ### 3.4 Tốn bao nhiêu token
@@ -105,7 +107,18 @@ Ví dụ (đời 4.7 trở lên / cũ hơn): 1000×1000 là 1 296 / 1 296; 1920�
 
 **Ảnh hưởng tới giới hạn.** App tính 10 % cho phần đọc lại từ cache (02 §14.2). Ví dụ 5 ảnh 4K gửi ở tin đầu, chat 40 lượt, mỗi lượt gọi model một lần và cache luôn trúng: 23 920 + 39 × 2 392 ≈ 117 000 token, khoảng 39 % trần 300 000 của chat. Cache hết hạn giữa hai lượt thì tốn hơn. Vì vậy giới hạn số ảnh ở mục 4.
 
-### 3.5 Các bước đo bằng tài khoản thật
+### 3.5 Một đường duy nhất đưa file vào prompt
+
+Hiện có hai cách trên giấy: #849 cho chữ của file đi qua kết quả của bước `facts`, còn tài liệu này gắn file theo yêu cầu. Giữ cả hai thì có hai luật về bước nào nhận file. **Đề xuất chọn đường gắn theo yêu cầu**, cho mọi workflow:
+
+1. File thuộc về **yêu cầu của session**, nằm ở bảng `session_inputs`.
+2. Bước nào được engine đưa yêu cầu vào prompt thì nhận file cùng lúc: bước `agent` có `{{session.request}}`, và bước `review` (F07 R1 luôn đưa yêu cầu). File chữ nằm trong khung dữ liệu, ảnh đi thành khối ảnh.
+3. Lượt **chạy tiếp phiên cũ** của hãng thì không gửi lại, vì phiên đã có. Phiên mới, đổi hãng, hoặc đổi sang model dự phòng thì gửi lại.
+4. Không có cú pháp mới trong prompt, và workflow không tự chọn từng file.
+
+**#849 đổi theo:** bước `facts` chỉ còn trả mục lục của repo và các loại bước, **không** trả chữ của file ngoài repo. Bước `draft` có `{{session.request}}` nên tự nhận file. Chọn sheet Excel vẫn làm ở hộp Session mới, trước khi lưu. Câu 3 (che khoá) áp cho cả #849: chỗ ở đó ghi "giữ nguyên chữ" sửa theo câu trả lời.
+
+### 3.6 Các bước đo bằng tài khoản thật
 
 Chuẩn bị: ba ảnh PNG tự vẽ 1000×1000, 1920×1080, 3840×2160, mỗi ảnh ghi một mã ngẫu nhiên cỡ chữ 14 px ở góc. Không dùng ảnh chụp thật. Chạy CLI đi kèm SDK, không dùng bản cài riêng trên máy. Mỗi lần đo chạy 3 lượt, mỗi lượt một phiên mới.
 
@@ -140,17 +153,20 @@ Theo [tài liệu PDF của Claude](https://platform.claude.com/docs/en/build-wi
 | Giới hạn đề xuất | Mức | Vì sao |
 |---|---|---|
 | Ảnh mỗi tin | 5 | Token ở mục 3.4 |
-| Ảnh mỗi session | 20 | Claude siết cỡ ảnh khi một lần gọi có hơn 20 ảnh, tính cả ảnh các lượt trước |
+| Ảnh mỗi session | 20 | Token (mục 3.4): 20 ảnh 4K đã gần 96 000 token ngay lần gửi đầu, chưa kể phần đọc lại ở các lượt sau |
 | Ảnh gốc | 20 MB, 50 triệu điểm ảnh | Để máy không treo lúc vẽ lại |
 | Ảnh sau khi vẽ lại | 3,5 MB | Mức thấp nhất trong tài liệu Claude là 5 MB sau khi mã hoá base64 (Bedrock) |
 | File chữ | 5 file, mỗi file 10 MB | Như #849 |
 | Tổng chữ | Chat 60 000 ký tự mỗi tin; session 120 000 | Session như #849. Chat thấp hơn vì trần token thấp hơn |
+
+**Engine tự kiểm, không dựa vào cửa sổ.** Loại file (theo nội dung), cỡ, và số điểm ảnh đọc từ phần đầu của ảnh **trước khi giải nén**. Phần kiểm ở cửa sổ chỉ để báo sớm cho người dùng. File Word, Excel ở bản sau cũng vậy: kiểm tổng cỡ sau giải nén trước khi mở.
 
 Vượt thì báo và để người dùng bỏ bớt, không tự cắt. Phần ước lượng chiếm hơn 20 % token còn lại của session thì nhắc.
 
 **Dùng chung với #849.** Việc nào làm trước thì dựng phần chung, việc sau dùng lại:
 - **Chung:** gói mới `service-attachments` (đọc file thành chữ, đoán bảng mã, giới hạn cỡ); **một** bảng `session_inputs`, thêm cột loại, nguồn và cỡ so với bản #849; một thành phần giao diện chọn file và xem trước.
 - **Riêng của #849:** mục lục lệnh trong repo, quét skill, bảng đối chiếu bước, chọn sheet.
+- **Đường đưa vào prompt:** một luật chung, ở mục 3.5.
 - Task 12 và một phần task 11, 16 của #849 không phải làm lại. Danh sách task ở đó cần sửa theo khi việc này được duyệt.
 
 ## 5. File nằm ở đâu, sống bao lâu
@@ -168,7 +184,8 @@ Vượt thì báo và để người dùng bỏ bớt, không tự cắt. Phần
 | Session kết thúc quá 30 ngày (câu 5) | Vào danh sách dọn; có xem trước và xác nhận như các loại khác. Dọn xong, hội thoại còn tên, cỡ và ghi "file đã dọn" |
 | Chat | Chat để rảnh thì chưa "kết thúc", nên không bị dọn. Lưu trữ chat thì chat kết thúc và tính ngày từ đó |
 | Đã ghim, hoặc còn chạy tiếp được | Giữ, đúng luật F13 R9 |
-| File phiên của SDK | Có thể chứa một bản sao ảnh (chưa đo, bước 8). Phải dọn **cùng lúc**, nếu không thì ảnh chưa thật sự mất |
+| File phiên của SDK | Dọn **cùng lúc** với file đính kèm, vì có thể chứa một bản sao ảnh (chưa đo, bước 8). Không dọn được file phiên thì báo là chưa dọn xong |
+| Chat hoặc session Codex còn chạy tiếp được | Luôn giữ, vì CLI đọc lại file theo đường dẫn |
 
 | Thao tác | File có đi theo không |
 |---|---|
@@ -183,7 +200,7 @@ Vượt thì báo và để người dùng bỏ bớt, không tự cắt. Phần
 - **Hội thoại:** mục "Bạn" có thêm hàng ảnh nhỏ và tên file dưới phần chữ, bấm vào thì xem. Luật nội dung của cửa sổ đang cho `data:` (`apps/desktop/src/main/renderer-protocol.ts:16`) nên không phải nới. Transcript chỉ ghi mã, tên, loại, cỡ; không ghi nội dung.
 - **Audit:** một loại event mới, ghi số file, loại, cỡ, mã băm, hãng nhận. **Không** ghi tên file, vì tên hay có tên khách hàng. Danh sách event là danh sách đóng (F13 R1), nên cần ADR; dùng chung ADR của gói mới.
 
-**Che khoá.** "Như hiện nay" cần nói rõ hơn: hiện app che khoá khi **ghi** transcript, còn chữ người dùng gõ thì gửi **nguyên văn** cho hãng AI (`packages/kernel/src/runner/agent-gateway.ts:143`, `:160`). Với file, đề xuất chặt hơn: che ngay lúc nhận, rồi lưu và gửi cùng một bản đã che. Người dùng xem trước đúng bản đó, có ghi "đã che 2 chỗ" (câu 3).
+**Che khoá.** "Như hiện nay" cần nói rõ hơn: hiện app che khoá khi **ghi** transcript, còn chữ người dùng gõ thì gửi **nguyên văn** cho hãng AI (`packages/kernel/src/runner/agent-gateway.ts:143`, `:160`). Với file, đề xuất chặt hơn: che ngay lúc nhận, rồi lưu và gửi cùng một bản đã che. Người dùng xem trước đúng bản đó, có ghi "đã che 2 chỗ" (câu 3). Như vậy file đính kèm được che chặt hơn chữ gõ tay.
 
 **Ảnh thì không che được.** Dòng nhắc ở mục 2 luôn hiện khi có ảnh, nêu tên hãng sẽ nhận. Không thêm hộp xác nhận, vì bấm nhiều thành quen tay.
 
@@ -193,15 +210,15 @@ Dòng là ước lượng, chưa kể test. "Cloud" là làm được trên môi
 
 | # | Việc | Nơi | Dòng | Môi trường | Chờ |
 |---|---|---|---|---|---|
-| 1 | Đo bước 1, 2, 4, 6, 7, 8 ở mục 3.5 | tài liệu | 80 | local | — |
+| 1 | Đo bước 1, 2, 4, 6, 7, 8 ở mục 3.6 | tài liệu | 80 | local | — |
 | 2 | Đặc tả (bảng dưới), khai báo kiểu và lệnh, ADR gói mới và event | `docs`, `contracts` | 300 | cloud | Owner chọn |
-| 3 | Gói mới: nhận file, nhận dạng, đọc chữ, che khoá, thư mục tạm | `service-attachments` | 300 | cloud | 2 |
+| 3 | Gói mới: nhận file, engine tự kiểm loại, cỡ, số điểm ảnh; đọc chữ, che khoá, thư mục tạm | `service-attachments` | 300 | cloud | 2 |
 | 4 | Bảng `session_inputs`, migration, gắn file vào session, chép khi tách | `adapters/store`, gói mới | 180 | cloud | 3 |
-| 5 | Lõi: file đi cùng tạo session, gửi tin, chạy tiếp; transcript và event | `kernel`, `engine-host`, `steps` | 220 | cloud | 4 |
+| 5 | Lõi: file đi cùng tạo session, gửi tin, chạy tiếp, theo luật ở mục 3.5; transcript và event. Phần nối vào lượt đặt ở **file riêng**, `agent-gateway.ts` chỉ gọi sang | `kernel`, `engine-host`, `steps` | 220 | cloud | 4 |
 | 6 | Hai adapter gửi ảnh, năng lực `image`, adapter giả và bộ kiểm chung | `providers/*` | 120 | cloud | 1, 2 |
 | 7 | Giao diện dùng chung: dán, thả, chọn, vẽ lại ảnh, xem trước, dòng nhắc | `apps/ui` | 300 | cloud | 2 |
 | 8 | Nối vào chat và hộp Session mới; hội thoại; chạy lại, tách, báo ảnh cũ | `apps/ui` | 250 | cloud | 5, 7 |
-| 9 | Dọn dữ liệu: loại mới, xem trước, dọn cùng file phiên | gói mới, `service-audit`, `apps/ui` | 120 | cloud | 4 |
+| 9 | Dọn dữ liệu: loại mới, xem trước, dọn cùng file phiên của SDK | gói mới, `service-audit`, `apps/ui` | 120 | cloud | 4 |
 | 10 | E2E bản đóng gói; đo các bước còn lại; thử dán và kéo thả trên Windows | `apps/desktop`, tài liệu | 150 | cloud và local | 6, 8, 9 |
 
 **Bản sau:** kiểu trường `file` ở bước `input` (khoảng 250 dòng, 2 task); nối Word và Excel sau #849 đợt 2 (1 task); PDF (phân tích riêng, cần chọn thư viện); cho agent tự mở file dài (1–2 task, sửa 02 §7.3 và phải có ADR).
@@ -215,8 +232,8 @@ Dòng là ước lượng, chưa kể test. "Cloud" là làm được trên môi
 | `kernel` | 7 867 / 9 000 | Thêm khoảng 150 |
 | `service-attachments` (mới) | 0 / đề xuất 700 | Ước lượng 450–550 |
 
-Các gói khác đang từ 90 % trần (`service-config`, `service-workflow-catalog`, `service-decisions`, `service-board-take`) không đụng tới. Trần 400 dòng mỗi file cũng gần chạm: `contracts/src/agent.ts` đang 398, `kernel/src/runner/agent-gateway.ts` đang 380. Kiểu mới phải đặt ở file riêng.
-Số migration và số ADR lấy lúc làm: các PR đang mở đã dùng tới migration 012 và ADR-031.
+Các gói khác đang từ 90 % trần (`service-config`, `service-workflow-catalog`, `service-decisions`, `service-board-take`) không đụng tới. Trần 400 dòng mỗi file cũng gần chạm: `contracts/src/agent.ts` đang 398, `kernel/src/runner/agent-gateway.ts` đang 380. Vì vậy kiểu mới và phần nối vào lượt đều đặt ở file riêng.
+Số migration và số ADR: lấy số kế tiếp lúc gộp.
 
 **Đặc tả phải sửa** ở task 2:
 
@@ -239,18 +256,18 @@ Số migration và số ADR lấy lúc làm: các PR đang mở đã dùng tới
 
 ## 9. Cần Owner chọn
 
-Cả năm câu là **đề xuất, chờ Owner chọn**.
+Cả sáu câu là **đề xuất, chờ Owner chọn**.
 
 **Câu 1. AI nhận file bằng cách nào?**
-- **A (đề xuất): app gửi thẳng.** Chắc chắn AI thấy, dùng được cả khi chat không có project, không phải nới luật chặn đọc.
+- **A (đề xuất): app gửi thẳng.** Chắc chắn AI thấy, dùng được cả khi chat không có project, không phải nới luật chặn đọc. Với Codex, ảnh vẫn đi bằng đường dẫn do CLI tự đọc, nên file phải còn khi chat còn chạy tiếp được.
 - B: để file cho AI tự mở. Nhẹ hơn với file dài, nhưng phải mở ngoại lệ ở luật chặn đọc và chat không có project thì không dùng được.
 
 **Câu 2. Bước `input` có nhận file ngay ở bản đầu không?**
 - **A (đề xuất): để bản sau.** Phần dùng chung làm sẵn từ đầu, nên nối vào sau không phải làm lại.
 - B: làm luôn. Thêm khoảng 2 task và phải đổi định dạng workflow, đụng vào F05 đang làm.
 
-**Câu 3. File chữ có chuỗi giống khoá thì gửi bản nào cho AI?**
-- **A (đề xuất): bản đã che.** Người dùng thấy trước chỗ nào bị che. Đôi khi che nhầm chữ bình thường.
+**Câu 3. File chữ có chuỗi giống khoá thì gửi bản nào cho AI?** Câu trả lời áp cho cả file của #849.
+- **A (đề xuất): bản đã che.** Người dùng thấy trước chỗ nào bị che. Đôi khi che nhầm chữ bình thường. File sẽ bị che chặt hơn chữ gõ tay, vốn đang gửi nguyên văn; muốn che cả chữ gõ tay thì là một thay đổi riêng, Owner nói thêm nếu cần.
 - B: gửi nguyên văn, chỉ che ở phần lưu, đúng như chữ gõ tay hiện nay. AI đọc đủ, nhưng khoá rời khỏi máy.
 
 **Câu 4. Yêu cầu của thẻ trên Bảng việc có nhận file không?**
@@ -258,5 +275,11 @@ Cả năm câu là **đề xuất, chờ Owner chọn**.
 - B: có. Trạm phải giữ, sao lưu và phân quyền file, đổi giao thức và INV-23. Cần một bản phân tích riêng.
 
 **Câu 5. File đính kèm giữ bao lâu?**
-- **A (đề xuất): 30 ngày sau khi session kết thúc** thì vào danh sách dọn, có xem trước và xác nhận. Đổi được số ngày ở Settings.
-- B: giữ tới khi người dùng tự bấm xoá. Không mất gì ngoài ý muốn, nhưng ảnh nhạy cảm nằm lại lâu.
+- **A (đề xuất): 30 ngày sau khi session kết thúc** thì vào danh sách dọn, có xem trước và xác nhận. Đổi được số ngày ở Settings. Chat còn chạy tiếp được thì chưa tính là kết thúc.
+- B: giữ tới khi người dùng tự bấm xoá. Không mất gì ngoài ý muốn, nhưng ảnh nhạy cảm nằm lại lâu, và phải thêm một nút xoá mới vì app chưa có.
+
+Cả hai cách đều dọn cùng file phiên của SDK.
+
+**Câu 6. Trong một workflow nhiều bước, bước nào nhận file?**
+- **A (đề xuất): mọi bước có đọc yêu cầu.** Với `implement` là `plan` và `code`. Bước nào cũng thấy đúng ảnh người dùng gửi. Đổi lại, token của file tính một lần cho mỗi bước và mỗi phiên mới; lượt chạy tiếp phiên cũ thì không gửi lại. Workflow có bước dùng hãng khác thì hãng đó cũng nhận file; dòng nhắc nêu đủ tên các hãng.
+- B: chỉ bước đầu, các bước sau đọc kế hoạch của bước đó. Rẻ hơn và ít hãng nhận hơn, nhưng bước viết code không thấy ảnh, dễ làm sai chi tiết giao diện.
