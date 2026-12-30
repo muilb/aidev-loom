@@ -25,6 +25,7 @@ import { diffFileCount } from '../changes/model.ts';
 import { useSessionDiff } from '../changes/useSessionDiff.ts';
 import { EventsTab } from '../events/EventsTab.tsx';
 import { useSessionEvents } from '../events/useSessionEvents.ts';
+import { ChangesLimit } from '../steps/ChangesLimit.tsx';
 import { StepStrip, type StepFilter } from '../steps/StepStrip.tsx';
 import { ConversationTab } from '../transcript/ConversationTab.tsx';
 import { LiveStatus } from '../live/LiveStatus.tsx';
@@ -104,6 +105,7 @@ function WorkflowSessionView({ session, onOpenInNewWindow, onOpenSession, eventT
       <SessionHeader session={session} steps={steps} onOpenInNewWindow={onOpenInNewWindow} onOpenApproval={() => focusApproval.current?.()} />
       <StepStrip sessionId={session.id} q={stepsQuery} waiting={session} selected={filter} onSelect={setFilter} />
       <GitConfigFailure session={session} />
+      <ChangesLimit session={session} steps={steps} />
       <div className="sv-main">
         <NeedYou session={session} onOpen={openFromCard} onOpenSession={onOpenSession} focusRef={focusApproval} />
         <div className="sv-content">

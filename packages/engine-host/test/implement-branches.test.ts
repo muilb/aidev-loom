@@ -136,14 +136,15 @@ function start(w: World, plan: Script) {
   const runs = (id: string, step: string) => db.prepare('SELECT attempt, state, reason FROM step_runs WHERE session_id = ? AND step_id = ? ORDER BY rowid')
     .all<{ attempt: number; state: string; reason: string | null }>(id, step).map((r) => `${r.attempt}:${r.state}${r.reason ? `:${r.reason}` : ''}`);
   const cards = (id: string) => db.prepare('SELECT kind, state FROM approvals WHERE session_id = ? ORDER BY rowid').all<{ kind: string; state: string }>(id).map((c) => `${c.kind}:${c.state}`);
-  /** Như UI: duyệt thẻ đang chờ rồi chờ bước kế tiếp dừng. */
-  const approve = async (id: string) => {
+  /** Như UI: quyết định thẻ đang chờ rồi chờ bước kế tiếp dừng. */
+  const decide = async (id: string, decision: 'approve' | 'request_changes', comment: string) => {
     const card = pending(id) ?? '';
-    await call('command', 'approval.decide', { approvalId: card, decision: 'approve', comment: 'ok' });
+    await call('command', 'approval.decide', { approvalId: card, decision, comment });
     return settled(id, card);
   };
+  const approve = (id: string) => decide(id, 'approve', 'ok');
   const events = (id: string, type: string) => db.prepare('SELECT payload_json AS p FROM events WHERE session_id = ? AND type = ? ORDER BY id').all<{ p: string }>(id, type).map((e) => JSON.parse(e.p) as Record<string, unknown>);
-  return { engine, errors, turns, prCreates, call, session, settled, runs, cards, approve, events, of: (step: string) => turns.filter((t) => t.step === step) };
+  return { engine, errors, turns, prCreates, call, session, settled, runs, cards, approve, decide, events, of: (step: string) => turns.filter((t) => t.step === step) };
 }
 type Run = ReturnType<typeof start>;
 
@@ -333,5 +334,71 @@ describe('implement — agent giả đi mọi nhánh phần agent (T-06-39)', ()
     expect(code[2]?.prompt).toContain('<data source="handoff">');
     expect(e.events(id, 'agent_handoff').map((x) => x['reason'])).toEqual(['session_not_found']);
     expect(e.runs(id, 'test')).toEqual(['1:failed:step_failed', '2:passed']);
+  });
+
+  /** Mỗi lượt code ghi một bản khác, để lần sửa nào cũng có commit. */
+  const nth = byCode((n) => ({ files: { 'ok.txt': `bản ${n}\n` } }));
+
+  it('T-09-19: yêu cầu sửa thay đổi 3 lần → mỗi lần agent nhận đúng nhận xét, commit và check chạy lại; duyệt → một PR ở commit cuối', { timeout: T }, async () => {
+    const w = world();
+    const e = start(w, nth);
+    const id = await begin(w, e);
+    expect(await e.settled(id)).toBe('waiting');
+    for (const n of [1, 2, 3]) {
+      expect(await e.decide(id, 'request_changes', `NHẬN XÉT ${n}`)).toBe('waiting');
+      const prompts = e.of('code').map((t) => t.prompt);
+      expect([prompts.length, prompts.at(-1)?.includes(`NHẬN XÉT ${n}`), prompts.at(-1)?.includes(`NHẬN XÉT ${n - 1}`)]).toEqual([n + 1, true, false]);
+    }
+    expect(e.prCreates).toEqual([]);
+    expect(await e.approve(id)).toBe('succeeded');
+    for (const s of ['code', 'commit', 'test']) expect(e.runs(id, s), s).toEqual([1, 2, 3, 4].map((n) => `${n}:passed`));
+    expect([e.runs(id, 'plan'), e.runs(id, 'pr'), e.prCreates.length]).toEqual([['1:passed'], ['1:passed'], 1]);
+    const branch = git(w.bare, 'for-each-ref', '--format=%(refname)', 'refs/heads').split('\n').find((r) => r !== 'refs/heads/main') ?? '';
+    expect(git(w.bare, 'show', `${branch}:ok.txt`)).toBe('bản 4');
+  });
+
+  it('T-09-19: yêu cầu sửa lần thứ 4 → session dừng, chạy tiếp được: từ `code` kèm ghi chú, hoặc từ bước duyệt để duyệt bản hiện tại', { timeout: T }, async () => {
+    const w = world();
+    const e = start(w, nth);
+    const id = await begin(w, e);
+    await e.settled(id);
+    for (const n of [1, 2, 3]) await e.decide(id, 'request_changes', `NHẬN XÉT ${n}`);
+    expect(await e.decide(id, 'request_changes', 'NHẬN XÉT 4')).toBe('failed:step_failed');
+    expect([e.of('code').length, e.prCreates.length]).toEqual([4, 0]);
+    // Đúng những gì màn session dựa vào để báo "hết lượt yêu cầu sửa".
+    const stop = async () => {
+      const s = await e.call<{ currentStepId: string; resumable: boolean }>('query', 'session.get', { sessionId: id });
+      const { items } = await e.call<{ items: { stepId: string; uses: string; state: string }[] }>('query', 'session.steps', { sessionId: id });
+      return [s.currentStepId, s.resumable, items.find((i) => i.stepId === 'approve')];
+    };
+    expect(await stop()).toEqual(['approve', true, expect.objectContaining({ uses: 'approval', state: 'failed' })]);
+    await e.call('command', 'session.resume', { sessionId: id, fromStepId: 'code', note: 'GHI CHÚ SỬA TIẾP' });
+    expect(await e.settled(id)).toBe('waiting');
+    expect(e.of('code').at(-1)?.prompt).toContain('GHI CHÚ SỬA TIẾP');
+    // Lượt yêu cầu sửa không được tính lại từ đầu.
+    expect(await e.decide(id, 'request_changes', 'NHẬN XÉT 5')).toBe('failed:step_failed');
+    await e.call('command', 'session.resume', { sessionId: id });
+    expect(await e.settled(id)).toBe('waiting');
+    expect([await e.approve(id), e.of('code').length, e.prCreates.length]).toEqual(['succeeded', 5, 1]);
+  });
+
+  it('T-09-19 (INV-04): session tạo bằng `implement` bản cũ vẫn chạy bản cũ sau khi app có bản mới; bản mới có mã khác nên thẻ đã nhận phải nhận lại', { timeout: T }, async () => {
+    const w = world();
+    const file = path.join(w.wf, 'implement.yaml');
+    const now = fs.readFileSync(file, 'utf8');
+    fs.writeFileSync(file, now.replace(', on_changes: code }', ' }'));
+    const preview = async (e: Run) => (await e.call<{ workflow: { hash: string } }>('query', 'workflow.preview', { id: 'implement' })).workflow.hash;
+    const first = start(w, nth);
+    const id = await begin(w, first);
+    expect(await first.settled(id)).toBe('waiting');
+    const old = await preview(first);
+    engines.splice(engines.indexOf(first.engine), 1);
+    first.engine.close();
+    fs.writeFileSync(file, now);
+    const second = start(w, nth);
+    expect(await preview(second)).not.toBe(old);
+    const card = second.engine.services.db.prepare('SELECT payload_json AS p FROM approvals WHERE session_id = ?').get<{ p: string }>(id)?.p ?? '{}';
+    expect(JSON.parse(card)).toMatchObject({ onChanges: null });
+    expect([await second.approve(id), second.prCreates.length]).toEqual(['succeeded', 1]);
   });
 });
