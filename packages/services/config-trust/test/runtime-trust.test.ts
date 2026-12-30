@@ -1,14 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import {
-  ApiFailure, type CheckRunRequest, type CheckRunResult, DEFAULT_POLICY, PrConfigSchema, type TrustCommand, UNTRUSTED_COMMAND, UntrustedCommandSchema, isUntrustedCommand,
+  type CheckRunRequest, type CheckRunResult, PrConfigSchema, type TrustCommand, UNTRUSTED_COMMAND, UntrustedCommandSchema, isUntrustedCommand,
 } from '@aidev/contracts';
 import {
-  type ConfigDoc, type ConfigGitPort, UntrustedCommandError, argvText, checkCommands, commandsHash, createRuntimeTrust, extractCommands, guardCommand, prCommand,
-  sessionConfigSources, trustDiff, trustedChecksRunner,
+  UntrustedCommandError, argvText, checkCommands, commandsHash, createRuntimeTrust, extractCommands, guardCommand, prCommand,
+  trustDiff, trustedChecksRunner,
 } from '../src/index.ts';
 
 const H = 'h'.repeat(64);
-const TEAM = 'a'.repeat(40);
 
 /** Tập đã tin cậy trích đúng như lúc dev bấm Tin cậy (`extractCommands` của T-12-15). */
 const trusted = extractCommands([
@@ -18,7 +17,7 @@ const trusted = extractCommands([
 
 const trust = (list: readonly TrustCommand[] | null = trusted) => createRuntimeTrust((h) => (h === H ? list : null));
 
-describe('service-config — INV-21 lúc chạy (F08 R1c; T-08-12)', () => {
+describe('service-config-trust — INV-21 lúc chạy (F08 R1c; T-08-12)', () => {
   it('INV-21: lệnh đúng nội dung đã tin cậy → chạy; `run` khác một ký tự → không', () => {
     const t = trust();
     expect(t.untrusted(H, 'p1', checkCommands({ name: 'unit', run: 'npm test', setup: 'npm ci' }))).toBeNull();
@@ -74,61 +73,6 @@ describe('service-config — INV-21 lúc chạy (F08 R1c; T-08-12)', () => {
     expect(err.code).toBe(UNTRUSTED_COMMAND);
     expect(isUntrustedCommand(err)).toBe(true);
     expect(UntrustedCommandSchema.parse({ code: err.code, diff: err.diff })).toEqual({ code: UNTRUSTED_COMMAND, diff: err.diff });
-  });
-});
-
-function fakeGit(refs: Record<string, { sha: string; docs: Record<string, unknown> }>): ConfigGitPort {
-  const key = (ref: string) => (ref.startsWith('refs/remotes/') ? ref.slice(13) : ref.startsWith('refs/heads/') ? ref.slice(11) : ref);
-  return {
-    read: async () => null,
-    lastCommit: async () => null,
-    uncommitted: async () => [],
-    teamConfigDiffers: async () => true,
-    async readDoc(_root, ref, file): Promise<ConfigDoc | null> {
-      const r = refs[key(ref)];
-      if (!r) return null;
-      return file in r.docs ? { sha: r.sha, present: true, data: r.docs[file] } : { sha: r.sha, present: false };
-    },
-  };
-}
-
-describe('service-config — phần snapshot của session (02 §3.10, INV-04; T-08-12)', () => {
-  const project = { path: '/r', remote: 'https://example.invalid/r.git', baseBranch: 'main', lastFetchAt: 1 };
-  const git = fakeGit({
-    'origin/main': {
-      sha: TEAM,
-      docs: {
-        '.aidev/project.yaml': { schema: 'aidev/project@1', restrict: { decisions: 'deny' } },
-        '.aidev/policy.yaml': { schema: 'aidev/policy@1', protected_paths: ['infra/**'] },
-      },
-    },
-  });
-  const src = sessionConfigSources({ git, project: (id) => (id === 'p1' ? project : undefined), trustedCommands: (id) => (id === 'p1' ? trusted : null) });
-
-  it('INV-04, AC-12-26: ràng buộc nhóm đã áp + teamConfigSha, policy đã hợp, tập lệnh đã tin cậy', async () => {
-    expect(await src.team.constraints('p1')).toEqual({
-      requires: null, restrict: { decisions: 'deny' }, source: { decisions: 'team' }, teamConfigSha: TEAM,
-    });
-    const policy = (await src.policySlot.build({ projectId: 'p1', entry: {} as never })) as { protected_paths: string[] };
-    expect(policy.protected_paths).toEqual([...DEFAULT_POLICY.protected_paths, 'infra/**']);
-    expect(await src.policySlot.build({ projectId: null, entry: {} as never })).toEqual(DEFAULT_POLICY);
-    expect(await src.trustedCommands('p1')).toBe(trusted);
-  });
-
-  it('02 §3.9b: file ràng buộc major lạ / sai schema → ném ApiFailure (không tạo session), project không có → not_found', async () => {
-    const bad = fakeGit({ 'origin/main': { sha: TEAM, docs: { '.aidev/project.yaml': { schema: 'aidev/project@9' }, '.aidev/policy.yaml': { schema: 'aidev/policy@1', x: 1 } } } });
-    const s = sessionConfigSources({ git: bad, project: () => project, trustedCommands: () => [] });
-    const e1 = await s.team.constraints('p1').catch((e: unknown) => e);
-    expect(e1).toBeInstanceOf(ApiFailure);
-    expect((e1 as ApiFailure).error).toMatchObject({ code: 'validation_failed', reason: 'requires_unmet' });
-    const next = fakeGit({ 'origin/main': { sha: TEAM, docs: { '.aidev/project.yaml': { schema: 'aidev/project@1', requires: '>=99.0', bogus: 1 } } } });
-    const e3 = await sessionConfigSources({ git: next, project: () => project, trustedCommands: () => [], appVersion: '2.1.0' }).team.constraints('p1').catch((e: unknown) => e);
-    expect((e3 as ApiFailure).error).toMatchObject({ code: 'validation_failed', reason: 'requires_unmet' });
-    const e2 = await s.policySlot.build({ projectId: 'p1', entry: {} as never }).catch((e: unknown) => e);
-    expect((e2 as ApiFailure).error.code).toBe('validation_failed');
-    await expect(src.team.constraints('nope')).rejects.toMatchObject({ error: { code: 'not_found' } });
-    await expect(src.trustedCommands('nope')).rejects.toMatchObject({ error: { code: 'not_found' } });
-    await expect(src.policySlot.build({ projectId: 'nope', entry: {} as never })).rejects.toMatchObject({ error: { code: 'not_found' } });
   });
 });
 

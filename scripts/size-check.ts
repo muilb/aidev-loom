@@ -44,6 +44,8 @@ export const PACKAGE_LOC_BUDGETS: Readonly<Record<string, number>> = {
   'packages/services/workflow-library': 1000,
   'packages/services/workflow-dry-run': 300,
   'packages/services/config': 1200,
+  // ADR-034: phần tin cậy lệnh (INV-21) tách từ `config`.
+  'packages/services/config-trust': 600,
   // Plan F17 §3: phần nối trạm trong engine và trạm tin, khung do T-17-05 tạo.
   'packages/services/board': 1600,
   // ADR-023: phần gọi trạm tách từ `board`.

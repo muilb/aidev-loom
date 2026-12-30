@@ -694,9 +694,18 @@ importers:
       '@aidev/kernel':
         specifier: workspace:*
         version: link:../../kernel
+      '@aidev/service-config-trust':
+        specifier: workspace:*
+        version: link:../config-trust
       '@aidev/service-settings':
         specifier: workspace:*
         version: link:../settings
+
+  packages/services/config-trust:
+    dependencies:
+      '@aidev/contracts':
+        specifier: workspace:*
+        version: link:../../contracts
 
   packages/services/decisions:
     dependencies:
