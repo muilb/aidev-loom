@@ -1,0 +1,27 @@
+// Loại và số điểm ảnh từ phần đầu file (F18 R6, AC-18-04; T-18-03).
+import { expect, it } from 'vitest';
+import { readImageHead } from '../src/image-head.ts';
+import { bytes, jpeg, png } from './helpers.ts';
+
+it('PNG, JPEG: đọc đúng loại, rộng, cao; mọi kiểu nén của JPEG', () => {
+  expect(readImageHead(png(1920, 1080))).toEqual({ mediaType: 'image/png', width: 1920, height: 1080 });
+  expect(readImageHead(png(4_000_000_000, 1))?.width).toBe(4_000_000_000);
+  for (const sof of [0xc0, 0xc1, 0xc2]) expect(readImageHead(jpeg(640, 480, sof))).toEqual({ mediaType: 'image/jpeg', width: 640, height: 480 });
+});
+
+it('byte nằm giữa một vùng nhớ lớn hơn vẫn đọc đúng chỗ', () => {
+  const big = new Uint8Array(100);
+  big.set(png(7, 9), 13);
+  expect(readImageHead(big.subarray(13, 53))).toMatchObject({ width: 7, height: 9 });
+});
+
+it('không phải ảnh, loại khác, phần đầu hỏng hay bị cắt → null, không treo', () => {
+  const gif = bytes('GIF89a........................');
+  const badIhdr = png(5, 5);
+  badIhdr[12] = 0x58;
+  const zeroLength = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0, 0, 0xff, 0xe0, 0, 0]);
+  const early = new Uint8Array([0xff, 0xd8, 0xff, 0xda, 0, 4, 1, 2, 0xff, 0xc0, 0, 11, 8, 0, 9, 0, 9]);
+  for (const d of [bytes('<svg xmlns="http://www.w3.org/2000/svg"/>'), bytes('MZ....'), gif, badIhdr, png(0, 5), jpeg(0, 5), jpeg(5, 5, 0xc4), zeroLength, early, new Uint8Array(0)]) expect(readImageHead(d)).toBeNull();
+  for (let n = 0; n < 24; n++) expect(readImageHead(png(5, 5).subarray(0, n))).toBeNull();
+  for (let n = 0; n < 24; n++) expect(readImageHead(jpeg(5, 5).subarray(0, n))).toBeNull();
+});

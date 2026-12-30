@@ -76,6 +76,7 @@ describe('size-check', () => {
       'packages/services/board-drafts': 400,
       'packages/services/pr-feedback': 600,
       'packages/services/pr-fix': 400,
+      'packages/services/attachments': 700,
       'packages/station-board': 1200,
       'apps/station': 1600,
     });

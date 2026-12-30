@@ -45,6 +45,8 @@
 # ADR-030: góp ý trên PR GitHub.
 /packages/services/pr-feedback/       @muilb
 /packages/services/pr-fix/            @muilb
+# ADR-032: ảnh và file đính kèm.
+/packages/services/attachments/       @muilb
 /apps/station/                        @muilb
 # ADR-025: phần bảng việc tách từ `apps/station`.
 /packages/station-board/              @muilb

@@ -70,6 +70,8 @@ describe('risk-level — 03 §11.2', () => {
       'packages/services/findings/src/a.ts',
       // ADR-028: workflow của người dùng (T-05-19).
       'packages/services/workflow-library/src/a.ts',
+      // ADR-032: ảnh và file đính kèm (T-18-03).
+      'packages/services/attachments/src/a.ts',
     ]) {
       expect(classifyPath(p, 'M').level, p).toBe(2);
     }

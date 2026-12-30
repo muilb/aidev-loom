@@ -25,6 +25,7 @@
     "@aidev/provider-codex": "workspace:*",
     "@aidev/provider-fake": "workspace:*",
     "@aidev/service-agents": "workspace:*",
+    "@aidev/service-attachments": "workspace:*",
     "@aidev/service-audit": "workspace:*",
     "@aidev/service-board": "workspace:*",
     "@aidev/service-config": "workspace:*",

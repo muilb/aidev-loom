@@ -58,6 +58,8 @@ export const PACKAGE_LOC_BUDGETS: Readonly<Record<string, number>> = {
   'packages/services/board-drafts': 400,
   'packages/services/pr-feedback': 600,
   'packages/services/pr-fix': 400,
+  // ADR-032: ảnh và file người dùng đính kèm.
+  'packages/services/attachments': 700,
   // ADR-025: phần bảng việc tách từ `apps/station`; trần của trạm hạ từ 2 200.
   'packages/station-board': 1200,
   'apps/station': 1600,

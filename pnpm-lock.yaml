@@ -428,6 +428,9 @@ importers:
       '@aidev/service-agents':
         specifier: workspace:*
         version: link:../services/agents
+      '@aidev/service-attachments':
+        specifier: workspace:*
+        version: link:../services/attachments
       '@aidev/service-audit':
         specifier: workspace:*
         version: link:../services/audit
@@ -586,6 +589,15 @@ importers:
       '@aidev/service-settings':
         specifier: workspace:*
         version: link:../settings
+
+  packages/services/attachments:
+    dependencies:
+      '@aidev/contracts':
+        specifier: workspace:*
+        version: link:../../contracts
+      '@aidev/kernel':
+        specifier: workspace:*
+        version: link:../../kernel
 
   packages/services/audit:
     dependencies:
