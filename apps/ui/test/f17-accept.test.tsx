@@ -99,9 +99,22 @@ describe('màn nhận việc', () => {
     expect(describedBy(/WS-30/)).toContain('Chưa đọc được PR');
     await user.click(rowOf(/WS-30/).getByRole('radio', { name: 'Mở PR mới' }));
     expect(pick(/WS-30/)).toMatchObject({ checked: true, disabled: false });
+    expect(rowOf(/WS-30/).queryByText(/Chưa đọc được PR/)).toBeNull();
+    expect(describedBy(/WS-30/)).toBe('');
     engine.handle('board.card.accept', (() => ({ accepted: [], changed: [fakeId('C', 30)] })) as never);
     await user.click(button('Nhận 2 việc'));
     expect(sent('board.card.accept')).toEqual([{ projectId: WEB, items: [expect.anything(), expect.objectContaining({ pr: { target: 'new_pr', headSha: null } })] }]);
+  });
+
+  it('AC-17-42: PR có commit mới trong lúc đang mở màn → đọc lại, bỏ chọn và ghi commit của ai', async () => {
+    const over: Partial<Item> = { pr: PR };
+    const { engine } = await openAccept([{}], over);
+    expect(pick(/WS-30/).checked).toBe(true);
+    over.pr = { ...PR, headSha: 'd'.repeat(40), foreign: { count: 1, authors: [{ name: 'Chi', bot: false }], files: [{ path: 'src/a.ts', flagged: false }], moreFiles: 0 } };
+    act(() => engine.emit('pr', [{ type: 'pr_feedback', prUrl: PR.prUrl, projectId: WEB, sessionId: fakeId('T', 1) }]));
+    expect(await rowOf(/WS-30/).findByRole('region', { name: '1 commit không do app đẩy' })).toBeTruthy();
+    expect(pick(/WS-30/).checked).toBe(false);
+    expect(rowOf(/WS-30/).getByText(/vừa đổi hoặc vừa thêm/)).toBeTruthy();
   });
 
   it('AC-17-03: nhận xong chưa chạy gì; mở thẻ thấy nút Bắt đầu', async () => {

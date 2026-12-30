@@ -39,7 +39,7 @@ async function setup({ pr: over = {}, reads = true }: { pr?: Partial<PlacedPr>; 
     return (await env.call('board.card.accept', { projectId: LOCAL, items: [{ cardId, contentHash, fromBase, workflow: V1, pr } satisfies Sent] })).accepted.length === 1;
   };
   return {
-    placed, remote, refresh, create, item, accept, s,
+    db: env.db, placed, remote, refresh, create, item, accept, s,
     local: async () => (await env.call('board.get', { projectId: LOCAL })).local[0],
     start: () => env.call('board.card.start', { projectId: LOCAL, cardId: CARD, expectedRev: 3 }),
     refused: () => env.callError('board.card.start', { projectId: LOCAL, cardId: CARD, expectedRev: 3 }),
@@ -89,6 +89,15 @@ describe('AC-17-42: PR đổi giữa lúc nhận và lúc bắt đầu', () => {
     expect([t.create.mock.calls.length, t.commands()]).toEqual([0, 0]);
     expect(await t.local()).toMatchObject({ accept: 'stale', prChanged: true });
     expect((await t.item()).pr).toMatchObject({ foreign: next.foreign ?? null, newPrReason: next.newPrReason ?? null });
+  });
+
+  it('nhận từ bản app trước, chưa ghi nơi sửa → phải nhận lại, không nói là PR đã đổi', async () => {
+    const t = await setup();
+    await t.accept(CONTINUE);
+    t.db.exec('UPDATE board_accept SET pr_target = NULL, pr_head = NULL');
+    const local = await t.local();
+    expect(local).toMatchObject({ accept: 'stale', placeMissing: true });
+    expect(local).not.toHaveProperty('prChanged');
   });
 
   it('commit mới đều do app đẩy (lần sửa theo góp ý vừa xong) → vẫn chạy, tách từ commit mới nhất', async () => {

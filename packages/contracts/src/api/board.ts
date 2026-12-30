@@ -71,6 +71,8 @@ export const CardLocalSchema = z.strictObject({
   accept: z.enum(['none', 'accepted', 'stale']),
   /** Lần nhận hết hiệu lực vì PR đang review đã khác lúc nhận (R23): commit của người khác, hoặc không còn sửa tiếp được. */
   prChanged: z.literal(true).optional(),
+  /** Phải nhận lại vì lần nhận từ bản app trước chưa ghi nơi sửa; PR không đổi. */
+  placeMissing: z.literal(true).optional(),
   /** Session của thẻ trên máy này; `null` thì không có nút "Mở session". */
   sessionId: IdSchema.nullable(),
   /** Máy không tự tạo được PR: nhắc dán link (R19). */

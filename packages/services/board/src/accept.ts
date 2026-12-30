@@ -22,7 +22,7 @@ export interface AcceptedWork {
   /** Chưa bắt đầu được vì PR (R23, R23c). */
   prBlock: ReturnType<typeof blockOf>;
 }
-export type AcceptState = Pick<ApiOutput<'board.get'>['local'][number], 'accept' | 'prChanged'>;
+export type AcceptState = Pick<ApiOutput<'board.get'>['local'][number], 'accept' | 'prChanged' | 'placeMissing'>;
 interface AcceptRow extends Chosen {
   contentHash: string;
   source: ExpectedWorkflow['source'];
@@ -89,6 +89,9 @@ const ACCEPTED_SQL = 'SELECT content_hash AS contentHash, workflow_source AS sou
 const SAVE_SQL = `INSERT OR REPLACE INTO board_accept (card_id, project_id, content_hash, workflow_source, workflow_hash, mode, accepted_at, station_epoch, station_seq, pr_target, pr_head)
   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`;
 
+/** Lần nhận từ bản app trước chưa ghi nơi sửa, hay PR đã khác lúc nhận. */
+const whyPlace = ({ prTarget }: AcceptRow): Pick<AcceptState, 'prChanged' | 'placeMissing'> => (prTarget === null ? { placeMissing: true } : { prChanged: true });
+
 /** Vì sao máy chưa tự bắt đầu được một thẻ, do PR. PR đọc hỏng mà lịch nền đã thôi đọc thì thử lại ở đây. */
 function waitingPr(deps: BoardDeps, row: AcceptRow | undefined, plan: Plan | undefined): AcceptedWork['prBlock'] {
   const block = row && plan ? blockOf(row, plan.pr) : null;
@@ -134,7 +137,7 @@ export function createAccept({ db, events, now }: BoardServices, deps: BoardDeps
       if (card.state !== 'ready') return { accept: 'accepted' };
       const plan = planFor(card);
       if (!plan || (row.mode === 'from_base') !== plan.fromBase || !sameWorkflow(plan.version, row)) return { accept: 'stale' };
-      return stillChosen(row, plan.pr) ? { accept: 'accepted' } : { accept: 'stale', prChanged: true };
+      return stillChosen(row, plan.pr) ? { accept: 'accepted' } : { accept: 'stale', ...whyPlace(row) };
     };
     return new Map(accepted.map((a) => [a.card.id, stateOf(a)]));
   }
