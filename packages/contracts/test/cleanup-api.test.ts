@@ -46,6 +46,10 @@ describe('API dọn dẹp (F10 R9, Q-F10-2)', () => {
     expect(ProjectCleanupWorktreesOutputSchema.safeParse({ dryRun: true, items: [item] }).success).toBe(false);
     expect(ProjectCleanupWorktreesOutputSchema.safeParse({ dryRun: false, items: [{ ...item, removed: false, error: 'lock_busy' }], truncated: true }).success).toBe(true);
     expect(ProjectCleanupWorktreesOutputSchema.safeParse({ dryRun: true, items: [{ ...item, branch: 'main' }], truncated: false }).success).toBe(false);
+    // T-10-44: thư mục tạo dở, và thứ lạ làm app không gỡ.
+    const one = (o: object) => ProjectCleanupWorktreesOutputSchema.safeParse({ dryRun: false, items: [{ ...item, removed: false, ...o }], truncated: false }).success;
+    expect([one({ unfinished: 'session_gone' }), one({ unfinished: 'session_ended', foreign: { reason: 'file', path: 'a.md' } }), one({ foreign: { reason: 'commit' } })]).toEqual([true, true, true]);
+    expect([one({ unfinished: true }), one({ foreign: 'a.md' }), one({ foreign: { reason: 'khác' } })]).toEqual([false, false, false]);
   });
 
   it('project.remoteBranches / deleteRemoteBranches: chỉ branch dạng aidev/<user>/…', () => {
