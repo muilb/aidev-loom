@@ -37,8 +37,8 @@ Chuỗi VI / JA (267 832 B), React và `zod` không cắt được nếu không 
 2. Kiểm lỗi nằm ở engine (`workflow.validate`, cùng hàm `validateWorkflow` lúc nạp). Giao diện không mang thư viện `yaml` (97 465 B) và không có bản kiểm riêng.
 3. Bundle renderer ≤ **2,25 MiB** (2 359 296 B). Cách đo giữ nguyên. Nâng tiếp cần ADR mới có số đo của cách cắt gói.
 4. Package mới `packages/services/workflow-library`, tên npm `@aidev/service-workflow-library`, trần **1 000** dòng: danh sách của người dùng, kiểm lỗi có số
-   dòng, lưu, xoá, xuất, và phần Xem trước chuyển từ catalog (T-05-34). Import `contracts`, `kernel`, `service-workflow-catalog`; catalog
-   không import ngược lại.
+   dòng, lưu, xoá, xuất, và phần Xem trước chuyển từ catalog (T-05-34). Import `contracts`, `kernel`, `service-workflow-catalog`,
+   `service-agents`, `service-settings` (hai gói sau cho Xem trước); catalog không import ngược lại.
 5. Phần chạy thử (kịch bản, bước giả, cách đọc kết quả) tách ra `packages/services/workflow-dry-run`, tên npm `@aidev/service-workflow-dry-run`, trần **300**
    dòng (T-05-26). Lý do: để chung thì `workflow-library` lên 1 013 dòng, quá trần, mà còn phần của T-05-38. Import `contracts`, `kernel`,
    `service-workflow-library`; gói đó không import ngược lại. Runner thật do `engine-host` chạy qua cổng.

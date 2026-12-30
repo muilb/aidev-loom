@@ -66,7 +66,8 @@ async function drive(services: KernelServices, rt: KernelRuntime, job: DryRunJob
     // Dừng ở ranh giới bước như lúc tắt engine: session còn `running` là dấu bị cắt.
     if (finished >= WORKFLOW_EDIT_LIMITS.runs) runner.abort(id, 'shutdown');
   });
-  for (;;) {
+  // Lần chạy tiếp nào cũng xong ít nhất một bước: quá trần là yêu cầu chờ mà người duyệt giả không trả lời được.
+  for (let turns = 0; turns <= WORKFLOW_EDIT_LIMITS.runs; turns++) {
     transition(services, id, 'running', { from: ['queued'] });
     runner.start(id);
     await runner.idle();
@@ -76,6 +77,7 @@ async function drive(services: KernelServices, rt: KernelRuntime, job: DryRunJob
     if (row.state !== 'waiting' || chat) return row;
     transition(services, id, 'queued', { from: ['waiting'] });
   }
+  throw new Error('Chạy thử: bước chờ người không có câu trả lời');
 }
 
 /** `DryRunPort`: một lần chạy thử. Lỗi của chính bộ máy thì ném, không trả thành kết quả của workflow. */

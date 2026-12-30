@@ -2,10 +2,11 @@
 import { randomBytes } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import type { AuditKeyring, DryRunOutput } from '@aidev/contracts';
-import { createProviderRegistry } from '@aidev/kernel';
+import { type AuditKeyring, type DryRunOutput, WorkflowSchema } from '@aidev/contracts';
+import { createProviderRegistry, type ReviewPort, type StepContext } from '@aidev/kernel';
 import { createFakeProvider } from '@aidev/provider-fake';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { runDry } from '../src/dry-run.ts';
 import { echoScript, type Engine, startEngine } from '../src/index.ts';
 import { tempHome } from './helpers.ts';
 
@@ -119,6 +120,14 @@ describe('engine-host: chạy thử workflow (T-05-26)', () => {
     const r = await boot().run(yaml, { fail: Object.fromEntries(ids.map((id) => [id, 20])) });
     expect(r.runs).toHaveLength(500);
     expect(r.end).toEqual({ state: 'truncated', reason: null });
+  });
+
+  it('bước chờ mà không ai trả lời → báo lỗi, không quay mãi', async () => {
+    const run = (ctx: StepContext) => Promise.resolve(ctx.human.requestInput({ question: 'gì?', schema: {} }));
+    const step = { id: 'input', run, defaults: { timeoutMin: 1, resumable: false, writes: false }, parseConfig: (raw: unknown) => raw };
+    const workflow = WorkflowSchema.parse({ schema: 'aidev/workflow@1', id: 'cho', title: 'Chờ', steps: [{ id: 'hoi', uses: 'input', with: { question: 'gì?', schema: { ten: { type: 'string' } } } }] });
+    const review: ReviewPort = { newApproval: (at) => ({ approvalId: at.stepRunId, write: () => 'ok' }), outcome: () => null, pending: () => 0 };
+    await expect(runDry({ workflow, request: null, params: {}, prompts: new Map(), steps: { get: () => step }, review })).rejects.toThrow('không có câu trả lời');
   });
 
   it('bước hội thoại (`loop: input`) và bước input không treo', async () => {
