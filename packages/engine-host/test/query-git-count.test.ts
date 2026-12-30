@@ -30,6 +30,15 @@ describe('số lần gọi git của lệnh chỉ đọc (T-16-61)', () => {
     }
   }, 90_000);
 
+  it('`roles.list` ở Settings: không vai trò cấp app thì không hỏi git; có thì một lần mỗi project', async () => {
+    const { e, ask } = await setup();
+    expect((await ask(['roles.list', {}])).ran).toEqual([]);
+    await e.ok('command', 'role.save', { id: 'tester', base: 'planner', label: 'Tester' });
+    await ask(['roles.list', {}]); // Object đã kiểm một lần.
+    const { ran } = await ask(['roles.list', {}]);
+    expect(ran, ran.join(', ')).toHaveLength(1);
+  }, 90_000);
+
   it('đổi commit của nhóm và đổi file cấu hình ngoài app: lần mở sau thấy bản mới', async () => {
     const { e, ask, config } = await setup();
     const sha = commit(e.repo, { '.aidev/guards.yaml': 'schema: aidev/guards@1\nguards: []\n' });
