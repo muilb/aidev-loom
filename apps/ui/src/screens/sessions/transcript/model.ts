@@ -2,6 +2,7 @@
 // Thuần (không React) để test và dùng lại cho khung chat (F04, T-04-20). UI không tự tính lại dữ liệu engine:
 // chỉ ghép cặp tool_call ↔ tool_result / tool_blocked theo `id` và ẩn mục không hiển thị (`usage`, `done`).
 import type { AgentChoice, AgentErrorCode, TranscriptEntry } from '@aidev/contracts';
+import type { ReactNode } from 'react';
 
 export type ToolStatus = 'pending' | 'ok' | 'failed' | 'blocked';
 
@@ -33,7 +34,10 @@ export type TranscriptRow =
   /** `unsent`: tin vừa gửi, mục thật của engine chưa tới (F04 R4b). */
   | { kind: 'user'; key: string; text: string; unsent?: true }
   | TurnRow
-  | { kind: 'text'; key: string; text: string }
+  /** `hideFences`: tên các khối mã đã hiện ở dòng `block` ngay sau, nên bỏ khỏi chữ; cách nhau bằng dấu cách. */
+  | { kind: 'text'; key: string; text: string; hideFences?: string }
+  /** Phần hiển thị của một khối trong câu trả lời (`reply-blocks.ts`). */
+  | { kind: 'block'; key: string; view: ReactNode }
   | ToolRow
   | { kind: 'compacted'; key: string }
   | { kind: 'error'; key: string; code: AgentErrorCode }

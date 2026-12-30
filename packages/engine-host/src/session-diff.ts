@@ -4,7 +4,7 @@
 import path from 'node:path';
 import { type GitClient, filePatch, pinGit, readDiff, worktreeGitDir } from '@aidev/adapter-git';
 import type { Db } from '@aidev/contracts';
-import type { DiffPort, DiffViewDeps, DiffWorktree } from '@aidev/service-views';
+import type { DiffPort, DiffViewDeps, DiffWorktree } from '@aidev/service-session-views';
 import { policyGlob } from '@aidev/steps';
 
 const SHA = /^[0-9a-f]{40}([0-9a-f]{24})?$/;
@@ -61,7 +61,7 @@ export function sessionDiffPort(d: SessionDiffDeps): DiffPort {
   };
 }
 
-/** Phần `diff` của `registerTreeViewHandlers`: port git + glob so cùng cách bước `policy` (`policyGlob` của `steps`). */
+/** Phần `diff` của `registerSessionViewHandlers`: port git + glob so cùng cách bước `policy` (`policyGlob` của `steps`). */
 export function sessionDiffDeps(d: SessionDiffDeps): DiffViewDeps {
   return { port: sessionDiffPort(d), globs: policyGlob };
 }

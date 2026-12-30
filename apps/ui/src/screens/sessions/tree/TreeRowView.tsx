@@ -101,7 +101,7 @@ function ProjectLabel({ row, actions, active }: { row: ProjectRow; actions: Tree
         {row.project.name}
       </span>
       {issues.length > 0 && <HealthBadge row={row} actions={actions} active={active} reasons={issues.map((k) => t(HEALTH_LABEL[k]))} />}
-      <span className="st-actions">
+      <span className="st-row-actions">
         <IconButton
           icon="gear"
           tabIndex={-1}

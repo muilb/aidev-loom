@@ -62,6 +62,15 @@ function setupProject(providers: ProviderStatus[], settings: Partial<ProjectSett
 const comboName = { name: 'Provider và model của chat' };
 
 describe('chọn provider + model của chat (T-04-21)', () => {
+  it('T-16-62: chưa có danh sách model nào → khung chat vẫn dùng được, ô chọn báo đang đọc, đọc xong thì tự có đủ', async () => {
+    const reading: ProviderStatus = { ...fakeProvider('claude', { models: [] }), modelsPending: true, modelsReadAt: null };
+    const { engine } = setup([reading]);
+    const select = await screen.findByRole('combobox', { name: 'Provider và model của chat' });
+    expect(await within(select).findByRole('option', { name: 'Đang đọc danh sách model…' })).toHaveProperty('disabled', true);
+    engine.handle('providers.status', () => ({ items: [fakeProvider('claude')] }));
+    await waitFor(() => expect(within(select).queryByRole('option', { name: 'Đang đọc danh sách model…' })).toBeNull(), { timeout: 3000 });
+  });
+
   it('F04 R6, §5 (T-04-39): ô chọn ở trong khung ô nhập, ngay trước nút Gửi; header không còn ô chọn; đổi agent không gửi tin đang gõ', async () => {
     const { engine, user } = setup([fakeProvider('claude')]);
     const select = (await screen.findByRole('combobox', comboName)) as HTMLSelectElement;

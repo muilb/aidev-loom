@@ -1,6 +1,7 @@
 // Dữ liệu session trả qua Engine API (02 §2.1, F01 §6, F03 §6, F04 §6). Chỉ đọc: UI hiển thị nguyên văn, không tự tính lại.
 import { z } from 'zod';
 import { AgentEventSchema, IsolationLevelSchema } from '../agent.ts';
+import { ATTACHMENT_LIMITS, AttachmentRefSchema, ATTACHMENTS_PER_INPUT } from '../attachment.ts';
 import { IdSchema, TimestampSchema } from '../common.ts';
 import { DecisionBudgetSchema, DecisionUsageTotalsSchema } from '../decide.ts';
 import { MemoryUsageTotalsSchema } from '../memory.ts';
@@ -145,6 +146,8 @@ export const SessionDetailSchema = z.strictObject({
   pausePending: z.boolean().optional(),
   /** Approval `pending` mà session đang chờ (F03 R3), đọc bằng `approval.get`; null = không có. Vắng = chưa biết. */
   pendingApprovalId: IdSchema.nullable().optional(),
+  /** Đính kèm của yêu cầu; với chat là của mọi tin, mới nhất trước (F18 §6, R20). Vắng = không có. */
+  attachments: z.array(AttachmentRefSchema).min(1).max(ATTACHMENT_LIMITS.listed).optional(),
 }).refine((s) => s.agentUnscoped === undefined || s.agent !== null, { message: 'unscoped_needs_agent', path: ['agentUnscoped'] });
 export type SessionDetail = z.infer<typeof SessionDetailSchema>;
 
@@ -211,8 +214,13 @@ export const TURN_NOTES = { count: 20, chars: 1200 } as const;
  * không phải lời của agent. Vắng = không có gì.
  */
 export const TranscriptItemSchema = z.union([
-  z.strictObject({ type: z.literal('user'), text: z.string() }),
-  z.strictObject({ type: z.literal('turn'), agent: AgentChoiceSchema, unscoped: z.literal(true).optional(), notes: z.array(z.string().min(1).max(TURN_NOTES.chars)).min(1).max(TURN_NOTES.count).optional() }),
+  z.strictObject({ type: z.literal('user'), text: z.string(), attachments: z.array(AttachmentRefSchema).min(1).max(ATTACHMENTS_PER_INPUT).optional() }),
+  z.strictObject({
+    type: z.literal('turn'), agent: AgentChoiceSchema, unscoped: z.literal(true).optional(),
+    notes: z.array(z.string().min(1).max(TURN_NOTES.chars)).min(1).max(TURN_NOTES.count).optional(),
+    /** Đính kèm của các tin trước mà phiên mới của hãng chưa thấy (F18 R16), để báo và cho đính kèm lại. */
+    unseen: z.array(AttachmentRefSchema).min(1).max(ATTACHMENT_LIMITS.listed).optional(),
+  }),
   AgentEventSchema,
 ]);
 export const TranscriptEntrySchema = z.strictObject({
@@ -235,7 +243,7 @@ export const DOMAIN_EVENT_TYPES = [
   'trust_required', 'trust_granted', 'chat_context_reset', 'chat_agent_changed', 'agent_compacted', 'agent_handoff', 'data_cleanup', 'key_rotated',
   'key_reset', 'budget_changed', 'project_updated', 'project_removed', 'workflow_deleted', 'audit_exported',
   'checks_draft_tested',
-  'board_card_accepted', 'board_card_claimed', 'board_card_released', 'board_station_changed', 'board_drafts_sent', 'board_draft_created', 'pr_updated', 'pr_feedback_given',
+  'board_card_accepted', 'board_card_claimed', 'board_card_released', 'board_station_changed', 'board_drafts_sent', 'board_draft_created', 'pr_updated', 'pr_feedback_given', 'attachments_sent',
 ] as const;
 export type DomainEventType = (typeof DOMAIN_EVENT_TYPES)[number];
 

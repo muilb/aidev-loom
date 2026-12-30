@@ -6,9 +6,8 @@ import {
   type PrConfig, type ProjectSettingsV2, type ProjectYaml, ProjectYamlSchema, RequiresRangeSchema, type TeamConstraints, type TeamRestrict, type TeamSource, mergeTeamRestrict,
   teamRestrictFromYaml,
 } from '@aidev/contracts';
-import type { ConfigDoc, ConfigGitPort } from './git-port.ts';
+import { type ConfigDoc, type ConfigGitPort, type ConfigRefInput, configRef, remoteRef } from '@aidev/service-config-trust';
 import { satisfiesRange, validRange } from './requires.ts';
-import { type ConfigRefInput, configRef, remoteRef } from './trust-commands.ts';
 
 export const PROJECT_YAML = '.aidev/project.yaml';
 const SCHEMA_RE = /^aidev\/project@(\d+)$/;
