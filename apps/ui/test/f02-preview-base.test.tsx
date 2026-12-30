@@ -284,7 +284,7 @@ describe('Lỗi session.create ở cổng tạo session (F02 R7)', () => {
 
   it.each([
     ['cũ → nêu thư mục cần xoá, ký tự ẩn hiện ra', { brokenRecent: false }, 'thư mục “D:/web/.git/worktrees/x⟨U+202E⟩” do một lần tạo worktree bị ngắt để lại'],
-    ['vừa ghi → chờ rồi thử lại', { brokenRecent: true }, 'Chờ một phút rồi thử lại.'],
+    ['vừa ghi → chờ rồi thử lại', { brokenRecent: true }, 'ở thư mục “D:/web/.git/worktrees/x⟨U+202E⟩”. Chờ một phút rồi thử lại.'],
   ])('T-10-49: bản ghi worktree ghi dở, %s', async (_name, more, text) => {
     const env = await open({ createError: apiError('validation_failed', 'fake', { reason: 'base_unavailable', details: { brokenWorktree: 'D:/web/.git/worktrees/x\u202e', ...more } }) });
     await enabled();
