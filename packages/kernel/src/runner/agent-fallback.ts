@@ -3,7 +3,7 @@
 // chuyển: mọi bước sau của vai trò đó trong session dùng agent mới, kể cả sau khi engine mở lại. Tham số `role` ở file này là KHOÁ trong
 // `snapshot.agents`: tên vai trò, hoặc `<bước>#<thứ tự>` của reviewer trong bước `review` (T-07-05), khi đó chỉ reviewer đó đổi agent.
 import {
-  AGENT_ROLES, WorkspacePinSchema, type AgentChoice, type AgentRole, type Db, type DomainEventPayloads, type RoleAssignment,
+  AGENT_ROLES, REVIEWER_KEY, WorkspacePinSchema, type AgentChoice, type AgentRole, type Db, type DomainEventPayloads, type RoleAssignment,
 } from '@aidev/contracts';
 import type { KernelServices } from '../services.ts';
 import { requireSessionRow } from '../session/repo.ts';
@@ -66,9 +66,11 @@ function baseOf(d: FallbackDeps, key: string): AgentRole | null {
   return AGENT_ROLES.find((r) => r === role) ?? d.snapshot.roles.find((r) => r.id === role)?.base ?? null;
 }
 
+/** Bước `review` của một khoá reviewer; khoá là tên vai trò → null. Chiều ngược của `reviewerKey`, nơi duy nhất tách khoá này. */
+const reviewStepOf = (key: string): string | null => (REVIEWER_KEY.test(key) ? key.slice(0, key.lastIndexOf('#')) : null);
+
 /** Hai khoá là hai reviewer của cùng một bước `review`. */
-const peers = (d: FallbackDeps, a: string, b: string): boolean =>
-  a !== b && [a, b].every((k) => d.snapshot.agents[k]?.role !== undefined) && a.split('#')[0] === b.split('#')[0];
+const peers = (a: string, b: string): boolean => a !== b && reviewStepOf(a) !== null && reviewStepOf(a) === reviewStepOf(b);
 
 /**
  * Mục này có giữ được `diversity` của session không. Reviewer: khác MỌI agent mà các vai trò implementer đã dùng (cả agent trước khi
@@ -82,7 +84,7 @@ async function keepsDiversity(d: FallbackDeps, role: string, to: AgentChoice): P
   const family = async (a: AgentChoice): Promise<string | undefined> => (await d.rt.providers.findModel(a.provider, a.model))?.family;
   const toFamily = await family(to);
   for (const [other, r] of Object.entries(d.snapshot.agents)) {
-    const peer = peers(d, role, other);
+    const peer = peers(role, other);
     if (!peer && baseOf(d, other) !== (base === 'reviewer' ? 'implementer' : 'reviewer')) continue;
     const mode = peer ? 'model' : ((base === 'reviewer' ? d.snapshot.agents[role] : r)?.diversity ?? 'model');
     if (mode === 'none') continue;
