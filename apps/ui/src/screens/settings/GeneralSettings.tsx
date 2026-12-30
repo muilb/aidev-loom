@@ -8,6 +8,7 @@ import { toApiError } from '../../engine/transport.ts';
 import { THEME_MODES } from '../../theme/tokens.ts';
 import { Columns } from './Columns.tsx';
 import { DataCleanupSection } from './DataCleanupSection.tsx';
+import { LicensesSection } from './LicensesSection.tsx';
 import { applyGeneralSettings, applyThemeMode } from './apply.ts';
 import { useUpdateSettings } from './hooks.ts';
 
@@ -104,7 +105,12 @@ export function GeneralSettings({ general, retention }: Pick<AppSettings, 'gener
           </p>
         </>
       }
-      right={<DataCleanupSection retention={retention ?? DEFAULT_RETENTION_SETTINGS} />}
+      right={
+        <>
+          <DataCleanupSection retention={retention ?? DEFAULT_RETENTION_SETTINGS} />
+          <LicensesSection />
+        </>
+      }
     />
   );
 }

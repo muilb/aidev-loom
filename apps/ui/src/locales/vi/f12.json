@@ -1017,6 +1017,12 @@
     "saving": "Đang lưu…",
     "saveError": "Không lưu được (mã {{code}}).",
     "loadError": "Không đọc được cài đặt (mã {{code}}).",
+    "licenses": {
+      "title": "Giấy phép thư viện",
+      "hint": "Giấy phép của các thư viện và phần mềm đi kèm app.",
+      "open": "Mở thư mục giấy phép",
+      "error": "Không mở được thư mục ({{code}})."
+    },
     "general": {
       "display": "Hiển thị",
       "language": "Ngôn ngữ giao diện",
