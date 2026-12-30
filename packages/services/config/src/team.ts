@@ -3,7 +3,7 @@
 // nhóm, AC-12-26). File sai schema / major lạ → ghi vào `problems`; cổng tạo session (T-12-18) chặn project đó (02 §3.9b:
 // không bao giờ âm thầm bỏ một ràng buộc mình không hiểu). `requires` (semver) kiểm theo phiên bản app (T-12-44).
 import {
-  type ProjectSettingsV2, type ProjectYaml, ProjectYamlSchema, RequiresRangeSchema, type TeamConstraints, type TeamRestrict, type TeamSource, mergeTeamRestrict,
+  type PrConfig, type ProjectSettingsV2, type ProjectYaml, ProjectYamlSchema, RequiresRangeSchema, type TeamConstraints, type TeamRestrict, type TeamSource, mergeTeamRestrict,
   teamRestrictFromYaml,
 } from '@aidev/contracts';
 import type { ConfigDoc, ConfigGitPort } from './git-port.ts';
@@ -38,6 +38,8 @@ export interface TeamConstraintsRead {
   problems: TeamConfigProblem[];
   /** `.aidev/` ở commit cấu hình khác bản nhóm (badge ⓘ `teamConfigDiffers`, F12 R22; 02 §3.9). */
   localDiffers: boolean;
+  /** Khối `pr` ở commit cấu hình (F10 R6b): không phải ràng buộc nên không hợp, đọc ở đây để không gọi git lần nữa. null = file sai. */
+  pr: PrConfig | null;
 }
 
 /** Một bản của `project.yaml`: `file` null = vắng hoặc không đọc được; `requires` vẫn có khi chỉ phần khác của file sai. */
@@ -151,7 +153,10 @@ export async function readTeamConstraints(
   const [teamDoc, localDoc] = await Promise.all([readTeamDoc(git, project, PROJECT_YAML, problems), git.readDoc(project.path, configRef(project), PROJECT_YAML)]);
   const team = parseSide(teamDoc, 'team', appVersion, problems);
   // Commit cấu hình chính là bản nhóm → một nguồn (không tính "cả hai").
-  const local = localDoc !== null && localDoc.sha === teamDoc?.sha ? { file: null } : parseSide(localDoc, 'local', appVersion, problems);
+  const same = localDoc !== null && localDoc.sha === teamDoc?.sha;
+  const local: Side = same ? { file: null } : parseSide(localDoc, 'local', appVersion, problems);
+  const own = same ? team.file : local.file;
+  const pr = localDoc?.present && own === null ? null : own?.pr ?? {};
   const { restrict, source } = mergeTeamRestrict(team.file ? teamRestrictFromYaml(team.file) : {}, local.file ? teamRestrictFromYaml(local.file) : {});
   const req = requiresOf(team, local, appVersion);
   const constraints = { requires: req.requires, restrict, source: { ...req.source, ...source }, teamConfigSha: teamDoc?.sha ?? null };
@@ -160,7 +165,7 @@ export async function readTeamConstraints(
   const localDiffers = opts.compareLocal !== false && teamDoc !== null && localDoc !== null && teamDoc.sha !== localDoc.sha
     ? await git.teamConfigDiffers(project.path, teamDoc.sha, localDoc.sha)
     : false;
-  return { constraints, problems, localDiffers };
+  return { constraints, problems, localDiffers, pr };
 }
 
 /** Phần sức khoẻ project do `service-config` tính (F12 R22; `service-project` gộp vào `projects.health`). */
