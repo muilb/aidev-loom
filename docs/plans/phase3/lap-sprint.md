@@ -9,7 +9,7 @@ Trạng thái: phân tích, 2026-12-30. Chưa đổi đặc tả, chưa có code
 - **Danh sách việc từ đâu cũng được:** nhờ AI soạn (#870), lấy từ file, hoặc đã có trong Backlog. Cả ba đều về Backlog trước, rồi đi chung một màn lập sprint.
 - **File Excel dùng được ngay ở bản đầu** bằng cách chép ô rồi dán vào app, hoặc lưu thành CSV. Không phải đợi phần đọc `.xlsx` của #849.
 - **Màn lập sprint chạy được không cần AI.** AI gợi ý nhóm và thứ tự là phần thêm, làm sau cùng.
-- **Không đổi trạm.** Bản kế hoạch đang soạn nằm trên máy PMO, người khác chưa thấy.
+- **Không đổi trạm.** Bản kế hoạch đang soạn nằm ở engine trên máy PMO, người khác chưa thấy. App thêm một migration nhỏ để giữ bản đó.
 - **Khối lượng:** 9 task, cộng 7 task của #870. Màn lập sprint (4 task) làm trước được, không chờ #870 hay #849.
 - **Cần Owner chọn 4 câu**, ở mục 9.
 
@@ -87,7 +87,7 @@ App đoán theo tên cột (Việt, Nhật, Anh), PMO xem và sửa lại. Có d
 ```
 
 - Chọn nhiều thẻ rồi gán người, đặt cỡ **một lần**. Thứ tự đổi bằng kéo thả hoặc bàn phím.
-- **Phần còn thiếu do app tính**, bằng đúng hàm F17 R5 đang dùng: yêu cầu, điều kiện xong, người phụ trách, cỡ, quá dài. Bấm vào thì mở thẻ để điền.
+- **Phần còn thiếu do app tính**, bằng đúng một hàm (`readyGaps` của F17 R5) dùng chung cho thẻ trên bảng, màn này, thẻ nháp của #870 và lúc engine gửi: yêu cầu, điều kiện xong, người phụ trách, cỡ, quá dài. Bấm vào thì mở thẻ để điền.
 - **Khối lượng chỉ là số đếm** của sprint này: số thẻ theo cỡ, thẻ dở mang sang, trần token cộng lại. Không quy ra ngày công, không vẽ biểu đồ, không xếp hạng. F17 §2 đang loại điểm số và biểu đồ, việc này không đổi.
 - App nhắc khi sprint chỉ có một thành viên, vì "Chờ review" cần người khác xác nhận (R21).
 
@@ -100,7 +100,7 @@ App đoán theo tên cột (Việt, Nhật, Anh), PMO xem và sửa lại. Có d
 | Hai người cùng lập | Ai bấm trước được trước. Bản của người kia báo thẻ nào đã được đưa đi | Nhìn thấy nhau |
 | Thêm khối lượng | 0 | khoảng 3–4 task |
 
-Bản nháp chỉ giữ **lựa chọn của kế hoạch**: thẻ nào, thứ tự, người, cỡ, tên và ngày sprint. Sửa yêu cầu hay điều kiện xong thì lưu thẳng vào thẻ ở Backlog, để cả nhóm thấy ngay. Đóng màn hay tắt app, mở lại vẫn còn. Muốn bàn trước với nhóm thì có nút "Chép" ra Markdown.
+Bản nháp chỉ giữ **lựa chọn của kế hoạch**: thẻ nào, thứ tự, người, cỡ, tên và ngày sprint. Sửa yêu cầu hay điều kiện xong thì lưu thẳng vào thẻ ở Backlog, để cả nhóm thấy ngay. Bản nháp do **engine giữ trong DB của app** (một bảng mới, một migration), nên đóng màn hay tắt app, mở lại vẫn còn và gửi tiếp được. Muốn bàn trước với nhóm thì có nút "Chép" ra Markdown.
 
 ### 3.2 Đang có sprint mở
 
@@ -110,13 +110,17 @@ Mỗi project chỉ có một sprint mở (R8), nên vẫn soạn trước đư�
 
 ### 3.3 Đưa cả nhóm đi
 
-Một lần bấm, một lệnh của app. Engine gửi lần lượt: mở sprint nếu chưa có, rồi với từng thẻ thì ghi người và cỡ, chuyển sang "Sẵn sàng". Gửi theo thứ tự đã xếp nên cột "Sẵn sàng" đúng thứ tự đó.
+Một lần bấm, một lệnh của app. Engine gửi lần lượt: mở sprint nếu chưa có, rồi với từng thẻ thì ghi người và cỡ (lệnh 1), chuyển sang "Sẵn sàng" (lệnh 2). Gửi theo thứ tự đã xếp nên cột "Sẵn sàng" đúng thứ tự đó.
+
+**Mã gửi cố định, như #870.** Lúc bấm, engine sinh một mã cho **mỗi lệnh** (mở sprint, và hai lệnh của từng thẻ) rồi lưu cùng bản nháp **trước khi gửi lệnh đầu tiên**. Gửi lại luôn dùng đúng mã cũ, kể cả sau khi tắt mở app. Trạm nhớ mã đã nhận trong
+30 ngày và trả lại kết quả cũ, nên không có sprint mở hai lần hay thẻ bị chuyển hai lần. PMO sửa bản nháp của thẻ chưa đi thì thẻ đó nhận mã mới, vì nội dung lệnh đã khác.
 
 | Chuyện gì xảy ra | Xử lý |
 |---|---|
 | Có người sửa thẻ trong lúc PMO soạn | Dòng đó hiện "vừa đổi", PMO xem lại. Thẻ đã rời Backlog hoặc bị huỷ thì ra khỏi kế hoạch và app nói rõ |
 | Có người sửa đúng lúc đang gửi | Trạm từ chối riêng thẻ đó (R28). Các thẻ khác vẫn đi. Cuối cùng app liệt kê thẻ chưa đi và lý do |
-| Đứt mạng giữa chừng | Dừng ngay, ghi "Đã đưa 5/9". Nối lại, bấm "Đưa tiếp 4 thẻ". Thẻ đã sang rồi thì app nhận ra từ bảng, không làm lại |
+| Đứt mạng giữa chừng | Dừng ngay, ghi "Đã đưa 5/9". Nối lại, bấm "Đưa tiếp 4 thẻ": gửi lại đúng mã cũ, lệnh nào trạm đã làm thì trả kết quả cũ |
+| Đứt giữa hai lệnh của **cùng một thẻ** | Thẻ còn ở Backlog nhưng đã có người phụ trách và cỡ mới, ai cũng thấy. Chưa máy nào chạy vì thẻ chưa "Sẵn sàng". Dòng đó ở màn lập sprint ghi "Đã giao cho Bình, chưa sang Sẵn sàng"; bấm "Đưa tiếp" thì chỉ còn lệnh chuyển. PMO bỏ thẻ ra khỏi kế hoạch thì app hỏi có trả lại người phụ trách cũ không |
 | Còn thẻ thiếu mục | Khoá nút. PMO điền nốt hoặc bỏ thẻ đó ra |
 
 **Một điều phải nói trước khi bấm:** theo bảng R9, thẻ đã "Sẵn sàng" **không kéo lẻ về Backlog được**, chỉ huỷ hoặc đợi lúc đóng sprint. Hộp xác nhận ghi rõ câu này.
@@ -127,6 +131,7 @@ Một lần bấm, một lệnh của app. Engine gửi lần lượt: mở spri
 
 Nút "Nhờ AI gợi ý" mở chat của #870 với danh sách thẻ Backlog kèm theo. AI trả một khối gồm: mục tiêu sprint, nhóm thẻ, thứ tự kèm lý do, thẻ nào phải sau thẻ nào, thẻ nào nên tách.
 - App chỉ nhận số thẻ có thật và đang ở Backlog. Kết quả đổ vào **bản nháp** ở 3.1; PMO xem, sửa rồi mới bấm.
+- Thẻ nên tách thì AI **chỉ nói bằng chữ** nên tách thế nào. App không tự tách, không tự tạo thẻ. PMO muốn tách thì tự tạo thẻ mới, hoặc nhờ chat soạn thẻ nháp như #870 rồi tự bấm tạo.
 - Điều kiện xong còn thiếu thì AI viết đề xuất cho từng thẻ, hiện cạnh chữ cũ, PMO bấm nhận từng thẻ.
 - AI **không** đề xuất người làm (mục 4).
 - Phần kèm tối đa 8 000 ký tự như #870, nên gửi số việc, tiêu đề, cỡ của khoảng 80 đến 100 thẻ. Yêu cầu đầy đủ chỉ gửi cho thẻ PMO chọn.
@@ -168,27 +173,27 @@ Hiện nay **mọi thành viên** đều sửa Backlog, mở và đóng sprint �
 
 | # | Việc | Nơi | Cỡ | Chờ |
 |---|---|---|---|---|
-| 1 | Đặc tả F17 và khai báo: bản kế hoạch, lệnh đưa cả nhóm, tiêu chí chấp nhận; ADR gói mới | `docs`, `contracts` | M | — |
-| 2 | Engine: đưa cả nhóm sang "Sẵn sàng", dừng và đi tiếp, báo từng thẻ | gói mới | M | 1 |
+| 1 | Đặc tả F17 và khai báo: bản kế hoạch, lệnh đưa cả nhóm, bảng giữ nháp và migration, tiêu chí chấp nhận; ADR gói mới | `docs`, `contracts`, `adapters/store` | M | — |
+| 2 | Engine: giữ bản nháp và mã gửi; **phần gửi theo loạt** (mã cố định, dừng, đi tiếp, báo từng mục) mà #870 dùng lại; đưa cả nhóm sang "Sẵn sàng" | gói mới | M | 1 |
 | 3 | Màn lập sprint: chọn thẻ, gán nhiều thẻ, còn thiếu gì, khối lượng | `apps/ui` | M | 1 |
-| 4 | Giữ nháp trên máy, thẻ đổi giữa chừng, đóng và mở sprint, gửi và gửi tiếp; E2E | `apps/ui`, `apps/desktop` | M | 2, 3 |
+| 4 | Mở lại bản nháp, thẻ đổi giữa chừng, đóng và mở sprint, gửi và gửi tiếp; E2E | `apps/ui`, `apps/desktop` | M | 2, 3 |
 | 5 | Đọc chữ dán, CSV, Markdown thành bảng; ghép cột thành thẻ nháp; hàm thuần, bộ file mẫu tiếng Việt và Nhật | `contracts` | M | #870 task 1, 2 |
 | 6 | Màn ghép cột, "chưa dùng tới", hỏi tên lạ; nối vào màn thẻ nháp | `apps/ui` | M | 5, #870 task 4, 6, 7 |
 | 7 | Tin "Gợi ý sprint" và đọc khối trả lời | `contracts` | S | #870 task 3 |
 | 8 | Đổ gợi ý vào bản kế hoạch, điều kiện xong đề xuất | `apps/ui` | M | 4, 7 |
-| 9 | Thử với Claude và Codex thật trên bảng 30 thẻ | tài liệu | S | 7 |
+| 9 | Thử với Claude và Codex thật trên bảng 30 thẻ, **chạy trên máy Owner** vì cần tài khoản thật | tài liệu | S | 7 |
 
 **Xếp hàng đề xuất:** #854 → task 1–4 (lập sprint) → #870 → task 5, 6 (file) → task 7–9 (AI gợi ý). #849 đi riêng.
 - Lập sprint đứng trước vì dùng được ngay với Backlog đang có, không phụ thuộc AI trả lời đúng khuôn hay không.
 - File đứng sau #870 vì dùng chung màn thẻ nháp. Chỉ có 2 task là riêng của file.
 - Muốn có file sớm hơn thì làm phần không AI của #870 trước (task 1, 2, 4 và màn thẻ nháp), chat để sau.
 
-**Gói mới.** `service-board` đang 1 262/1 600 dòng. Còn phải thêm vòng review (~70), tạo nhiều thẻ của #870 (100–150) và đưa cả nhóm ở đây (~130), nên sẽ sát hoặc vượt trần. Đề xuất gói `service-board-plan`, trần 500, chứa **cả hai** lệnh hàng loạt, kèm một ADR.
+**Gói mới.** `service-board` đang 1 262/1 600 dòng. Còn phải thêm vòng review (~70), tạo nhiều thẻ của #870 (100–150) và đưa cả nhóm ở đây (~130), nên sẽ sát hoặc vượt trần. Đề xuất gói `service-board-plan`, trần 500, chứa phần gửi theo loạt dùng chung và **cả hai** lệnh hàng loạt, kèm một ADR.
 Vì vậy câu "không gói mới" ở mục 6 của #870 đổi theo khi hai việc cùng được duyệt.
 
-Không có migration, không đổi giao thức trạm, lõi `kernel` không đổi.
+Một migration ở app (bản nháp và mã gửi), lấy số còn trống kế tiếp. Trạm không có migration, giao thức trạm và lõi `kernel` không đổi.
 
-**Đặc tả phải sửa:** F17 §2 (phần Trong thêm "lập sprint" và "đổi danh sách từ file"; phần Ngoài giữ nguyên), F17 thêm một mục luật và tiêu chí chấp nhận, F17 §5 thêm màn. INV-10 không đổi chữ.
+**Đặc tả phải sửa:** F17 §2 (phần Trong thêm "lập sprint" và "đổi danh sách từ file"; phần Ngoài giữ câu "agent tạo hay chia thẻ" và thêm: "agent **gợi ý bằng chữ** nên chọn, xếp hay tách thẻ nào thì nằm trong phạm vi; app không tự tách hay tạo thẻ, chỉ thao tác của người dùng mới ghi vào bảng"), F17 thêm một mục luật và tiêu chí chấp nhận, F17 §5 thêm màn. INV-10 không đổi chữ.
 
 ## 8. Rủi ro
 
@@ -217,4 +222,4 @@ Không có migration, không đổi giao thức trạm, lõi `kernel` không đ�
 
 **Câu 4. Ai được lập sprint?**
 - **A (đề xuất): mọi thành viên**, như hiện nay. Bảng ghi lại ai đã làm.
-- B: chỉ người được giao quyền. Thêm khoảng 3 task, app và trạm phải cập nhật cùng lúc.
+- B: chỉ người được giao quyền. **Đây là mở rộng phạm vi:** F17 §2 đang để "phân quyền theo vai trò" ở phần Ngoài. Thêm khoảng 3 task, app và trạm phải cập nhật cùng lúc.
