@@ -35,11 +35,16 @@ export function taskName(dataDir: string): string {
   }
 }
 
-export function lastLaunch(dataDir: string): Launch | null {
-  if (process.platform !== 'win32') return null;
-  const query = `*[System[(EventID=100 or EventID=${FAILED})]] and *[EventData[Data[@Name='TaskName']="\\${taskName(dataDir)}"]]`;
+/** Câu hỏi cho `wevtutil`: các lần Windows gọi lịch tên `task`. Tên phải đã qua `taskName`, vì nó nằm trong dấu nháy kép. */
+export function launchQuery(task: string): string {
+  return `*[System[(EventID=100 or EventID=${FAILED})]] and *[EventData[Data[@Name='TaskName']="\\${task}"]]`;
+}
+
+/** `ask` chạy `wevtutil`; test thay bằng hàm giả. */
+export function lastLaunch(dataDir: string, ask: ((args: string[]) => string) | null = process.platform === 'win32' ? (args) => system32('wevtutil.exe', args) : null): Launch | null {
+  if (ask === null) return null;
   try {
-    return parseLaunch(system32('wevtutil.exe', ['qe', LOG, `/q:${query}`, '/c:1', '/rd:true', '/f:xml']));
+    return parseLaunch(ask(['qe', LOG, `/q:${launchQuery(taskName(dataDir))}`, '/c:1', '/rd:true', '/f:xml']));
   } catch {
     // Nhật ký bị tắt hoặc không được đọc: đây chỉ là phần giải thích thêm.
     return null;
