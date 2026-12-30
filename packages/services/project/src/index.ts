@@ -3,7 +3,7 @@
 import type { ApiOutput, Project, ProjectSettingsPatch, TrustInfo } from '@aidev/contracts';
 import type { KernelRouter, KernelServices } from '@aidev/kernel';
 import { type CleanupPort, cleanupWorktrees, deleteRemoteBranches, remoteBranches } from '@aidev/service-project-cleanup';
-import { type SelfTestPort, projectChecks, selfTestChecks } from '@aidev/service-project-checks';
+import { type RepoRootPort, type SelfTestPort, projectChecks, proposeChecks, selfTestChecks } from '@aidev/service-project-checks';
 import { assertBaseBranch, listProjects, projectsHealth, removeProject, requireActive, updateProject } from './manage.ts';
 import { projectFail, registerProject } from './register.ts';
 import type { RepoInspector } from './repo-port.ts';
@@ -20,7 +20,7 @@ export { createProjectGate } from './gate.ts';
 export { grantWorkflowTrust, workflowFileTrust, workflowTrustGate, type WorkflowFileRead, type WorkflowFilesPort } from './workflow-trust.ts';
 export { createProjectReadScope, type ReadScopeDeps } from './read-scope.ts';
 export { type CleanupPort, type SessionWs, sessionWorkspaces } from '@aidev/service-project-cleanup';
-export type { SelfTestPort } from '@aidev/service-project-checks';
+export type { RepoRootPort, SelfTestPort } from '@aidev/service-project-checks';
 export type { ProjectGateDeps } from './gate.ts';
 export type { BaseUnavailable, PinnedBase, WorkspacePrecheckPort } from './workspace-precheck.ts';
 export { commandsHash, sortCommands } from '@aidev/service-config';
@@ -40,6 +40,8 @@ export interface ProjectDeps {
   /** Kiểm ghi đè chuỗi agent trước khi ghi (AC-06-11, T-06-32; `implementerChainCheck`): ném → không ghi gì. Vắng = không kiểm. */
   /** Self-test check (F08 R7, T-08-09): worktree tạm + runner; vắng (hoặc vắng `config`) → `unsupported` reason `not_configured`. */
   selfTest?: SelfTestPort | undefined;
+  /** Đọc file ở gốc repo để đề xuất `checks.yaml` (F08 R13, T-08-26); vắng → `unsupported` reason `not_configured`. */
+  repoRoot?: RepoRootPort | undefined;
   checkRoles?: ((roles: NonNullable<NonNullable<ProjectSettingsPatch['agents']>['roles']>, field: string, projectId: string) => Promise<void>) | undefined;
 }
 
@@ -151,6 +153,10 @@ export function registerProjectHandlers(router: KernelRouter, deps: ProjectDeps 
     if (!deps.selfTest || !deps.config) throw projectFail('unsupported', 'Engine chưa nối Self-test', { reason: 'not_configured' });
     const { id, path, meta } = requireActive(store, input.projectId);
     return selfTestChecks(deps.selfTest, deps.config, { id, path, trusted: meta.trustedCommands }, input);
+  });
+  router.handle('project.proposeChecks', ({ projectId }) => {
+    if (!deps.repoRoot || !deps.config) throw projectFail('unsupported', 'Engine chưa nối đọc file của repo', { reason: 'not_configured' });
+    return proposeChecks(deps.repoRoot, deps.config, teamRefOf(requireActive(store, projectId)));
   });
   // `project.config` thuộc `service-config` (T-12-17), `project.checks` thuộc `service-project-checks` (ADR-029); nối ở đây vì chỉ
   // `service-project` biết project.
