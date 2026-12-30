@@ -7,13 +7,14 @@ import { useTranslation } from 'react-i18next';
 import { useEngine } from '../../../engine/EngineProvider.tsx';
 import { toApiError } from '../../../engine/transport.ts';
 import { STATE_SYMBOL, displayState } from '../common/status.ts';
+import { useDraftMessage } from '../../board/drafts/useDraftMessage.ts';
 import { SessionHeader } from '../header/SessionHeader.tsx';
 import { useSessionDetail } from '../header/useSessionDetail.ts';
 import { ConversationTab } from '../transcript/ConversationTab.tsx';
 import { AgentPicker } from './AgentPicker.tsx';
 import { needsBudgetAnswer } from './budget.ts';
 import { BudgetPrompt } from './BudgetPrompt.tsx';
-import { Composer } from './Composer.tsx';
+import { Composer, type ComposerProps } from './Composer.tsx';
 import { needsResume, ResumePrompt } from './ResumePrompt.tsx';
 import { useOutgoing } from './useOutgoing.ts';
 import { useAgentSwitch } from './useAgentSwitch.ts';
@@ -64,9 +65,16 @@ function TurnStatus({ session, sending }: { session: SessionDetail; sending: boo
   );
 }
 
+type SendProps = Omit<ComposerProps, 'draft' | 'projectId'>;
+/** Chat có project: thêm nút "Soạn thẻ" (R11). */
+function ProjectComposer({ projectId, ...props }: SendProps & { projectId: Id }) {
+  return <Composer {...props} projectId={projectId} draft={useDraftMessage(projectId)} />;
+}
+
 export function ChatView({ session }: { session: SessionDetail }) {
   const agentSwitch = useAgentSwitch(session.id);
   const { outgoing, send } = useOutgoing(session.id, agentSwitch.settled);
+  const composer: SendProps = { send, canSend: chatCanSend(session), agent: <AgentPicker session={session} agentSwitch={agentSwitch} /> };
   return (
     <div className="ch">
       <SessionHeader session={session} extra={<RunWorkflowButton session={session} />} />
@@ -76,7 +84,7 @@ export function ChatView({ session }: { session: SessionDetail }) {
       </div>
       {needsBudgetAnswer(session) && <BudgetPrompt session={session} />}
       {needsResume(session) && <ResumePrompt session={session} ready={agentSwitch.settled} />}
-      <Composer send={send} canSend={chatCanSend(session)} projectId={session.projectId} agent={<AgentPicker session={session} agentSwitch={agentSwitch} />} />
+      {session.projectId === null ? <Composer {...composer} /> : <ProjectComposer {...composer} projectId={session.projectId} />}
     </div>
   );
 }
