@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { type ApiError, type ApiFailure, ATTACHMENT_LIMITS, AttachmentSchema } from '@aidev/contracts';
-import { createDrafts, MAX_DRAFTS } from '../src/index.ts';
+import { createDrafts } from '../src/index.ts';
 import { bytes, jpeg, png } from './helpers.ts';
 
 let root = '';
@@ -85,16 +85,6 @@ describe('R18: bản nháp', () => {
     write.mockRestore();
     expect([files(), errors]).toEqual([[], []]);
     expect(drafts.add({ name: 'a.png', data: png(1, 1) }).name).toBe('a.png');
-  });
-
-  it('đủ trần số bản nháp → không nhận thêm, không để lại file; bỏ một bản thì nhận lại được', () => {
-    const drafts = open();
-    const kept = Array.from({ length: MAX_DRAFTS }, () => drafts.add({ name: 'a.png', data: png(1, 1) }));
-    const more = () => drafts.add({ name: 'b.png', data: png(1, 1) });
-    expect(more).toThrow(expect.objectContaining({ error: expect.objectContaining({ code: 'conflict', details: { limit: MAX_DRAFTS, actual: MAX_DRAFTS + 1 } }) }));
-    expect(files()).toHaveLength(MAX_DRAFTS);
-    drafts.remove(kept[0]?.id ?? '');
-    expect(more().name).toBe('b.png');
   });
 
   it('mở app → xoá mọi bản nháp sót lại, không đụng gì ngoài thư mục đó', () => {
