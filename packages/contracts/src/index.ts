@@ -82,6 +82,7 @@ export * from './board/events.ts';
 export * from './api/board.ts';
 // Góp ý trên PR (F10 R8b, R11–R16; T-10-34).
 export * from './pr-feedback.ts';
+export * from './frame-text.ts';
 export * from './pr-feedback-request.ts';
 export * from './board/rework.ts';
 export * from './api/pr-feedback.ts';

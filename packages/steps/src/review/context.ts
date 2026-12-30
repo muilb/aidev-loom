@@ -1,7 +1,7 @@
 // Ngữ cảnh để đối chiếu của bước `review` (F07 R1b, T-07-08): chữ khai trong workflow và file của repo đọc ở đúng commit được review.
 // Đọc một lần cho cả bước, mọi reviewer dùng chung.
-import { type AbortSignalLike, REVIEW_LIMITS, type ReviewContext, type ReviewGateway, type ReviewStepOutput } from '@aidev/contracts';
-import { escapeData, framedRaw } from '../agent/prompt.ts';
+import { type AbortSignalLike, escapeFrameAttr, escapeFrameText, REVIEW_LIMITS, type ReviewContext, type ReviewGateway, type ReviewStepOutput } from '@aidev/contracts';
+import { framedRaw } from '../agent/prompt.ts';
 import { policyGlob } from '../policy/rules.ts';
 
 /** Số đường dẫn tối đa liệt kê trong prompt; phần còn lại chỉ ghi số lượng. */
@@ -24,8 +24,8 @@ export interface ReviewContextResult {
   warnings: readonly string[];
 }
 
-/** Tên file do repo đặt: không để xuống dòng hay đóng thẻ sớm. */
-const safePath = (path: string): string => escapeData(path).replace(/"/g, '&quot;').replace(/\p{Cc}/gu, '?');
+/** Tên file do repo đặt: không để xuống dòng hay đóng thẻ sớm. Ký tự điều khiển thành `?` để còn thấy là tên có ký tự lạ. */
+const safePath = (path: string): string => escapeFrameAttr(path.replace(/[\p{Cc}\u2028\u2029]/gu, '?'));
 
 /** Quá số dòng cho phép thì dòng cuối ghi còn bao nhiêu. */
 const fold = (all: readonly string[]): string[] =>
@@ -49,7 +49,7 @@ export async function reviewContext(review: Pick<ReviewGateway, 'files'>, sha: s
     const cut = item.text.length - text.length;
     room -= text.length;
     entries.push({ kind: 'text', chars: item.text.length, inlined: cut === 0 });
-    if (text !== '') blocks.push(framedRaw('context', escapeData(text)) + (cut > 0 ? `\n(${cut} more characters did not fit)` : ''));
+    if (text !== '') blocks.push(framedRaw('context', escapeFrameText(text)) + (cut > 0 ? `\n(${cut} more characters did not fit)` : ''));
     if (cut > 0) warnings.push(`context: chữ dài quá trần ${REVIEW_LIMITS.context} ký tự, ${cut} ký tự cuối không gửi cho reviewer`);
   }
   const patterns = items.flatMap((i) => ('files' in i ? i.files : []));
@@ -60,7 +60,7 @@ export async function reviewContext(review: Pick<ReviewGateway, 'files'>, sha: s
   for (const f of files) {
     entries.push({ kind: 'file', path: f.path.slice(0, PATH_CHARS), chars: f.chars, inlined: f.text !== null });
     if (f.text === null) later.push(safePath(f.path));
-    else blocks.push(framedRaw(`file ${safePath(f.path)}`, escapeData(f.text)));
+    else blocks.push(framedRaw(`file ${safePath(f.path)}`, escapeFrameText(f.text)));
   }
   if (later.length) {
     const more = later.length > LISTED ? [`… +${later.length - LISTED} files`] : [];
