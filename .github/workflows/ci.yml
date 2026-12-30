@@ -122,21 +122,22 @@ jobs:
           overwrite: true
           retention-days: 1
 
-  # Check bắt buộc của nhánh. Cổng tĩnh (kiểu, lint, kiến trúc…) nằm ở `gates-light`: kết quả không phụ thuộc hệ điều hành.
+  # Check bắt buộc của nhánh, xanh nghĩa là mọi cổng đều xanh. Cổng tĩnh (kiểu, lint, kiến trúc…) nằm ở `gates-light`: kết quả không
+  # phụ thuộc hệ điều hành.
   gates:
     name: gates (windows-latest)
-    needs: [scope, gates-test]
-    # `always()`: job bỏ qua được GitHub tính là đạt, nên phần test đỏ, bị huỷ hay hết giờ thì job này phải chạy để báo đỏ.
+    needs: [scope, gates-light, gates-test]
+    # `always()`: job bỏ qua được GitHub tính là đạt, nên cổng nào đỏ, bị huỷ hay hết giờ thì job này phải chạy để báo đỏ.
     if: ${{ always() && needs.scope.outputs.gates_windows != 'false' }}
     # Cùng hệ với `gates-test`: báo cáo ghi đường dẫn tuyệt đối của file.
     runs-on: windows-latest
     timeout-minutes: 15
     steps:
-      - name: Cả hai phần test phải xanh
-        if: ${{ needs.gates-test.result != 'success' }}
+      - name: Cổng tĩnh và cả hai phần test phải xanh
+        if: ${{ needs.gates-light.result != 'success' || needs.gates-test.result != 'success' }}
         shell: bash
         run: |
-          echo "::error::gates-test: ${{ needs.gates-test.result }}"
+          echo "::error::gates-light: ${{ needs.gates-light.result }}, gates-test: ${{ needs.gates-test.result }}"
           exit 1
       - uses: actions/checkout@v4
         with:

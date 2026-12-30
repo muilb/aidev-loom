@@ -34,7 +34,7 @@ describe('báo cáo gộp', () => {
 
 describe('hai job trong ci.yml', () => {
   interface Step { name?: string; if?: string; run?: string; uses?: string; with?: Record<string, unknown>; 'continue-on-error'?: unknown }
-  interface Job { name: string; if: string; needs: unknown; steps: Step[]; strategy?: { matrix: { shard: number[] } }; 'continue-on-error'?: unknown }
+  interface Job { name: string; 'runs-on': string; if: string; needs: unknown; steps: Step[]; strategy?: { matrix: { shard: number[] } }; 'continue-on-error'?: unknown }
   const { jobs } = parse(fs.readFileSync(path.join(ROOT, '.github/workflows/ci.yml'), 'utf8')) as { jobs: Record<string, Job> };
   const test = jobs['gates-test'];
   const gates = jobs['gates'];
@@ -46,9 +46,9 @@ describe('hai job trong ci.yml', () => {
     expect(runs.map((s) => s.run)).toEqual(['pnpm test:coverage --shard=${{ matrix.shard }}/2 --reporter=default --reporter=blob --outputFile.blob=blob-reports/${{ matrix.shard }}.json']);
   });
 
-  it('`gates` giữ tên check bắt buộc, luôn chạy khi phải test, và đỏ khi một phần đỏ, bị huỷ hay bị bỏ qua', () => {
-    expect(gates).toMatchObject({ name: 'gates (windows-latest)', needs: ['scope', 'gates-test'], if: "${{ always() && needs.scope.outputs.gates_windows != 'false' }}" });
-    expect(gates?.steps[0]).toMatchObject({ if: "${{ needs.gates-test.result != 'success' }}", run: expect.stringMatching(/\nexit 1\n$/) });
+  it('`gates` giữ tên check bắt buộc, luôn chạy khi phải test, và đỏ khi cổng tĩnh hay một phần test đỏ, bị huỷ hay bị bỏ qua', () => {
+    expect(gates).toMatchObject({ name: 'gates (windows-latest)', needs: ['scope', 'gates-light', 'gates-test'], if: "${{ always() && needs.scope.outputs.gates_windows != 'false' }}" });
+    expect(gates?.steps[0]).toMatchObject({ if: "${{ needs.gates-light.result != 'success' || needs.gates-test.result != 'success' }}", run: expect.stringMatching(/\nexit 1\n$/) });
     // Hai job xét cùng một điều kiện: không có trường hợp phần test bị bỏ qua mà `gates` vẫn cần chạy.
     expect(test?.if).toBe(gates?.if.replace('always()', '!cancelled()'));
   });
@@ -62,7 +62,14 @@ describe('hai job trong ci.yml', () => {
     for (const s of gates?.steps.filter((x) => x.run?.startsWith('pnpm test')) ?? []) expect(s).not.toHaveProperty('if');
   });
 
+  it('bản cài trạm được đóng gói rồi chạy thử trên Windows đúng một lần mỗi lượt', () => {
+    const pack = Object.entries(jobs).filter(([, j]) => String(j['runs-on']).startsWith('windows'))
+      .flatMap(([name, j]) => j.steps.filter((s) => s.run?.includes('@aidev/station run package')).map((s) => ({ name, if: s.if, parts: j.strategy?.matrix })));
+    expect(pack).toEqual([{ name: 'gates', if: undefined, parts: undefined }]);
+  });
+
   it('các cổng tĩnh đã bỏ khỏi Windows đều còn ở `gates-light`', () => {
+    expect(jobs['gates-light']).not.toHaveProperty('if');
     const light = jobs['gates-light']?.steps.filter((s) => !s.if && !('continue-on-error' in s)).map((s) => s.run) ?? [];
     expect(light).toEqual(expect.arrayContaining(['typecheck', 'lint', 'deps', 'size', 'i18n', 'trace', 'trace:feature', 'secrets', 'audit:prod'].map((n) => `pnpm ${n}`)));
   });

@@ -133,8 +133,8 @@ Phạm vi do `.github/actions/ci-scope` tính từ nhánh đích và diff; khôn
 `gates-light` là cổng tĩnh chạy nhanh trên ubuntu: typecheck, lint, kiến trúc, kích thước, i18n, truy vết, quét secret, `pnpm audit`.
 Các cổng này không chạy lại trên Windows: chúng đọc file trong repo nên hai hệ cho cùng kết quả.
 
-`gates-test` chạy cả bộ unit trên Windows, chia hai phần song song bằng `--shard` của Vitest. `gates` chờ cả hai, gộp số đo coverage
-rồi mới xét ngưỡng 85 %, và kiểm mọi file test đã chạy (`scripts/merged-check.ts`). `gates` là check bắt buộc: một phần đỏ, bị huỷ, hết
+`gates-test` chạy cả bộ unit trên Windows, chia hai phần song song bằng `--shard` của Vitest. `gates` chờ cả hai và `gates-light`, gộp số đo coverage
+rồi mới xét ngưỡng 85 %, và kiểm mọi file test đã chạy (`scripts/merged-check.ts`). `gates` là check bắt buộc: `gates-light` hay một phần test đỏ, bị huỷ, hết
 giờ hay bị bỏ qua thì `gates` đỏ. Muốn chia nhiều hơn hai phần thì sửa cả `matrix` lẫn mẫu số trong `ci.yml`.
 
 Unit + coverage chỉ chạy trong `gates-test` Windows, vì app chỉ cho Windows và nhiều test gọi `git`, đường dẫn kiểu Windows
