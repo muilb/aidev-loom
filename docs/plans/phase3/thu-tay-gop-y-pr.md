@@ -79,7 +79,7 @@ Thử với `gh` thật và repo thử trên GitHub. Phần tự động đã ch
 
 21. Không dùng repo thử nữa: Owner xoá repo trên GitHub.
     Còn dùng thì trên GitHub: đóng các PR thử, xoá nhánh của chúng (nút **Delete branch** ở cuối mỗi PR), và gỡ tài khoản thứ hai ở **Settings › Collaborators** nếu đã làm phần D.
-22. Trong app, ở phần cài đặt của project `aidev-thu`, bấm **Dọn worktree…** và chọn các session đã thử, kể cả session đã dừng ở bước 18. App giữ lại thư mục còn thay đổi chưa commit; còn thư mục nào thì ghi lại, không tự xoá tay. Sau đó gỡ project khỏi app.
+22. Hôm sau, vì app chỉ dọn session đã kết thúc quá một ngày: vào **Projects** › `aidev-thu` › **Repo lớn** › **Dọn dẹp**, đặt **Session đã kết thúc quá (ngày)** là `1`, bấm **Dọn worktree…** và chọn các session đã thử. App giữ lại thư mục còn thay đổi chưa commit; còn thư mục nào thì ghi lại, không tự xoá tay. Xong thì gỡ project khỏi app.
 
 ## Kết quả
 
