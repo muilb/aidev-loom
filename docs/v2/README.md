@@ -152,7 +152,7 @@ Thêm workflow mới = thêm một file YAML. Thêm loại bước mới = thêm
 - Workflow song song phức tạp ngoài `fanout` (không có DAG tùy ý, không có `join` nhiều nhánh khác workflow).
 - Memory: tìm theo nghĩa bằng embedding, tool `memory_search` qua MCP, memory dùng chung nhiều repo, aidev ghi vào `CLAUDE.md` / `AGENTS.md`.
 - Plugin của bên thứ ba nạp động (step type chỉ là component nội bộ trong v1).
-- Auto-update, ký code (phase 5).
+- Auto-update, ký code (phase 5; ghi chú trước: [auto-update](../plans/phase5/auto-update.md)).
 
 ## 5. Lộ trình
 
