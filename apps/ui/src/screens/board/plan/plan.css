@@ -1,0 +1,145 @@
+/* Màn Lập sprint (F17 §5; T-17-79). Hai cột dùng kiểu cột và thẻ của bảng. Cửa sổ thấp thì cả màn cuộn, hai cột giữ chiều cao tối thiểu. */
+.bd-plan {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  height: 100%;
+  overflow-y: auto;
+  container: plan / inline-size;
+}
+
+.bd-plan > * {
+  flex: none;
+}
+
+.bd-plan :is(h2, h3, p),
+.bd-plan-load :is(h2, p) {
+  margin: 0;
+  font-size: inherit;
+}
+
+.bd-plan :is(h2, h3):focus,
+.bd-plan-load > h2:focus {
+  outline: none;
+}
+
+.bd-plan-load {
+  display: flex;
+  flex-direction: column;
+  align-items: start;
+  gap: var(--space-3);
+}
+
+/* Thẻ đang mở nằm đè bên phải: thu nội dung lại để kế hoạch không bị che. */
+.bd-body-open > .bd-plan {
+  padding-inline-end: calc(min(var(--bd-panel), 50%) + var(--space-3));
+}
+
+.bd-plan-head,
+.bd-plan-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.bd-plan-head .bd-actions {
+  align-items: center;
+}
+
+.bd-plan-sprint {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr));
+  gap: var(--space-3);
+}
+
+.bd-plan-sprint textarea {
+  resize: vertical;
+}
+
+/* Hai ngày cạnh nhau trong một ô, để phần đầu màn chỉ cao một hàng. */
+.bd-plan-sprint > .sh-dialog-pair {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.bd-plan > .bd-plan-cols {
+  display: grid;
+  flex: 1 0 auto;
+  gap: var(--space-3);
+}
+
+.bd-plan-cols > .bd-column {
+  height: 340px;
+}
+
+@container plan (min-width: 620px) {
+  .bd-plan > .bd-plan-cols {
+    flex: 1 0 300px;
+    grid-template-rows: minmax(0, 1fr);
+    grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+    min-height: 0;
+  }
+
+  .bd-plan-cols > .bd-column {
+    height: auto;
+    min-height: 0;
+  }
+}
+
+.bd-plan-cols :is(ul, ol) {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+
+/* Ô chọn bên trái, nội dung bên phải. */
+.bd-plan-card {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: start;
+  gap: var(--space-2);
+}
+
+.bd-plan-card > * + * {
+  margin-block: 0;
+}
+
+/* Thẻ thả vào sẽ đứng ngay trên dòng này. */
+.bd-plan-card[data-over] {
+  box-shadow: 0 -3px 0 var(--accent);
+}
+
+.bd-plan-set,
+.bd-plan-gaps {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-2);
+  margin-top: var(--space-1);
+}
+
+.bd-plan-bar .sh-input,
+.bd-plan-set .sh-input {
+  max-width: 180px;
+}
+
+.bd-plan-foot {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.bd-plan-load-table caption {
+  text-align: start;
+}
+
+.bd-plan-load-table td {
+  font-variant-numeric: tabular-nums;
+}

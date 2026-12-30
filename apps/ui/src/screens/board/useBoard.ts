@@ -66,7 +66,10 @@ function listen(engine: EngineTransport, qc: QueryClient): () => void {
       seen = now;
       if (!same) return void refreshBoard(qc);
     }
-    for (const e of events) if (e.type === 'changed') void refreshBoard(qc, e.projectId, e.cardId);
+    for (const e of events) {
+      if (e.type === 'changed') void refreshBoard(qc, e.projectId, e.cardId);
+      if (e.type === 'plan') void reread(qc, ['board.plan.get', { projectId: e.projectId }]);
+    }
   });
 }
 
