@@ -92,6 +92,17 @@ describe('service-memory — nguồn episodes (T-15-04, F15 R3)', () => {
     expect([source.id, source.tier]).toEqual(['episodes', 'episodic']);
   });
 
+  it('F10 R8b: bước tạo PR lỗi sau một lần đã đẩy → tóm tắt vẫn ghi PR đã đẩy; chưa đẩy lần nào thì không ghi PR', async () => {
+    const { add, load } = setup();
+    const blocked = { step: 'pr', state: 'failed', output: { pushBlocked: 'pr_not_open' } };
+    add('S1', { runs: [{ step: 'pr', output: { kind: 'pr', url: 'https://git.example/o/r/pull/7', pushedSha: SHA } }, blocked] });
+    add('S2', { runs: [blocked] });
+    const [s2, s1] = await load();
+    expect(s1?.provenance).toMatchObject({ sources: [{ session: 'S1', pr: 7 }] });
+    expect(s1?.body).toContain('PR: https://git.example/o/r/pull/7');
+    expect(s2?.body).not.toContain('PR:');
+  });
+
   it('chỉ session đã kết thúc của đúng project: chat không project, project khác, session đang chạy / chờ / tạm dừng không lọt', async () => {
     const { add, load, source } = setup();
     for (const state of ['queued', 'running', 'waiting', 'paused']) add(`A-${state}`, { state });

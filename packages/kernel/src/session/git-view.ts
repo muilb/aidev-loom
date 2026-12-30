@@ -3,8 +3,10 @@
 // `git.pr` mới nhất. Dữ liệu hỏng → `null`, không làm lỗi cả câu trả lời.
 import { AidevBranchSchema, GitPrOutputSchema, SESSION_GIT_CONFLICTS_SHOWN, WorkspaceInfoSchema, type GitPrOutput, type SessionGitView } from '@aidev/contracts';
 
+/** Lần chạy `git.pr` có địa chỉ PR dùng được: chỉ lần đạt; lần lỗi cũng có output (`pushBlocked`) nhưng không phải PR. */
+export const PR_RUN_DONE = "state = 'passed' AND output_json IS NOT NULL";
 /** Biểu thức SQL trên bảng `sessions` (không alias): output của lần chạy `git.pr` đạt mới nhất, nhận ra qua `uses` của step trong snapshot. Lần chạy lỗi không tính, để không che mất PR đã đẩy trước đó. */
-export const PR_OUTPUT_SQL = `(SELECT sr.output_json FROM step_runs sr WHERE sr.session_id = sessions.id AND sr.state = 'passed' AND sr.output_json IS NOT NULL
+export const PR_OUTPUT_SQL = `(SELECT sr.output_json FROM step_runs sr WHERE sr.session_id = sessions.id AND ${PR_RUN_DONE}
   AND sr.step_id IN (SELECT json_extract(st.value, '$.id') FROM workflow_snapshots w, json_each(w.workflow_json, '$.workflow.steps') st
                       WHERE w.hash = sessions.workflow_snapshot AND json_extract(st.value, '$.uses') = 'git.pr')
   ORDER BY sr.rowid DESC LIMIT 1)`;

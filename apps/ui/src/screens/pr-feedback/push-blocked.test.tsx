@@ -53,6 +53,19 @@ it('AC-10-30: bấm "Mở PR mới" bằng bàn phím → chạy tiếp với ne
   expect(calls('session.resume')).toEqual([{ sessionId: session.id, newPr: true }]);
 });
 
+it('bấm hai lần trong lúc đang gửi → chỉ một lệnh; nút tắt tới khi có kết quả', async () => {
+  const { engine, calls, session, user } = setup({ prUrl: FAKE_PR, reason: 'pr_not_open' });
+  let done = () => {};
+  engine.handle('session.resume', () => new Promise((resolve) => (done = () => resolve({ session: { ...session, state: 'queued', stateReason: null, updatedAt: session.updatedAt + 1 } }))));
+  await user.click(await button());
+  const busy = await screen.findByRole<HTMLButtonElement>('button', { name: 'Đang mở PR mới…' });
+  expect(busy.disabled).toBe(true);
+  await user.click(busy);
+  expect(calls('session.resume')).toHaveLength(1);
+  done();
+  await waitFor(() => expect(title()).toBeNull());
+});
+
 it('mở lại app khi session vẫn dừng → khung và nút vẫn còn', async () => {
   const { open } = setup({ prUrl: FAKE_PR, reason: 'pr_not_open' });
   await button();
