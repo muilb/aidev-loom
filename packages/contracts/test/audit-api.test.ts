@@ -17,6 +17,7 @@ import {
   EVENT_PAYLOAD_MAX_BYTES,
   POLICY_RULES,
   PolicyResultPayloadSchema,
+  RetentionSettingsSchema,
   SettingsPatchSchema,
   ToolBlockedPayloadSchema,
   TopicSchema,
@@ -92,7 +93,7 @@ describe('API Audit F13 (plan F13 §4)', () => {
   });
 
   it('AC-12-34 (contract): xem trước "Dọn ngay" theo loại, dọn theo planId; ba loại của F13 R9', () => {
-    expect(CLEANUP_KINDS).toEqual(['transcript_gzip', 'transcript_purge', 'sdk_session']);
+    expect(CLEANUP_KINDS).toEqual(['transcript_gzip', 'transcript_purge', 'sdk_session', 'attachments']);
     const preview = { planId: ID, expiresAt: 5, kinds: [{ kind: 'transcript_purge', items: 3, bytes: 900 }] };
     expect(ENGINE_QUERIES['data.cleanupPreview'].output.safeParse(preview).success).toBe(true);
     expect(ENGINE_COMMANDS['data.cleanup'].input.safeParse({ planId: ID }).success).toBe(true);
@@ -199,9 +200,15 @@ describe('payload theo loại event (F13 R1)', () => {
 
 describe('khoá settings retention.purgeTranscripts (F13 R9)', () => {
   it('mặc định tắt, 90 ngày; patch gửi cả hai khoá; days ≥ 7', () => {
-    expect(DEFAULT_RETENTION_SETTINGS).toEqual({ purgeTranscripts: { enabled: false, days: 90 } });
+    expect(DEFAULT_RETENTION_SETTINGS).toEqual({ purgeTranscripts: { enabled: false, days: 90 }, attachments: { days: 30 } });
     expect(SettingsPatchSchema.safeParse({ retention: { purgeTranscripts: { enabled: true, days: 30 } } }).success).toBe(true);
     expect(SettingsPatchSchema.safeParse({ retention: { purgeTranscripts: { enabled: true } } }).success).toBe(false);
     expect(SettingsPatchSchema.safeParse({ retention: { purgeTranscripts: { enabled: true, days: 3 } } }).success).toBe(false);
+  });
+
+  it('F18 R19: số ngày giữ đính kèm gửi riêng được, từ 1 ngày; cài đặt lưu trước F18 không có mục này vẫn đọc được', () => {
+    const ok = (days: number) => SettingsPatchSchema.safeParse({ retention: { attachments: { days } } }).success;
+    expect([ok(1), ok(3650), ok(0), ok(3651)]).toEqual([true, true, false, false]);
+    expect(RetentionSettingsSchema.safeParse({ purgeTranscripts: { enabled: false, days: 90 } }).success).toBe(true);
   });
 });

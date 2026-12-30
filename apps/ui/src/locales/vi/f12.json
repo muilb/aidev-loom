@@ -1049,6 +1049,8 @@
     "cleanup": {
       "title": "Dọn dữ liệu",
       "hint": "Transcript của session đã kết thúc quá 7 ngày được nén lại, vẫn xem và xuất được. App tự nén khi rảnh. Session đã ghim và session lỗi còn chạy tiếp được luôn được giữ nguyên. Nhật ký audit không bao giờ bị xoá.",
+      "keepDays": "Giữ ảnh và file đính kèm sau khi session kết thúc (ngày)",
+      "saveKeepDays": "Lưu số ngày giữ đính kèm",
       "purge": "Cho phép xoá nội dung transcript cũ",
       "purgeHint": "App không tự xoá. Nội dung chỉ bị xoá khi bạn bấm \"Dọn ngay\" và xác nhận.",
       "days": "Xoá khi session đã kết thúc quá (ngày)",
@@ -1070,7 +1072,8 @@
       "kind": {
         "transcript_gzip": "Nén transcript cũ",
         "transcript_purge": "Xoá nội dung transcript quá {{days}} ngày",
-        "sdk_session": "Xoá file phiên Claude / Codex không còn dùng"
+        "sdk_session": "Xoá file phiên Claude / Codex không còn dùng",
+        "attachments": "Xoá ảnh và file đính kèm của session đã kết thúc quá {{days}} ngày"
       },
       "gzipSize": "Dung lượng của phần nén là cỡ trước khi nén.",
       "irreversible": "Phần bị xoá không khôi phục được.",
@@ -1080,9 +1083,11 @@
       "done": {
         "transcript_gzip": "Đã nén {{n}} tệp transcript ({{size}} trước khi nén).",
         "transcript_purge": "Đã xoá nội dung {{n}} tệp transcript ({{size}}).",
-        "sdk_session": "Đã xoá file của {{n}} phiên Claude / Codex ({{size}})."
+        "sdk_session": "Đã xoá file của {{n}} phiên Claude / Codex ({{size}}).",
+        "attachments": "Đã xoá đính kèm của {{n}} session ({{size}})."
       },
       "doneNothing": "Không có mục nào được dọn.",
+      "unfinished": "Chưa dọn xong đính kèm của {{n}} session vì có file không xoá được. Đóng app đang mở các file đó rồi bấm \"Dọn ngay\" lần nữa.",
       "skipped": "Số mục bỏ qua vì đã thay đổi sau khi xem trước hoặc không xoá được: {{n}}.",
       "expired": "Bản xem trước đã hết hạn nên chưa dọn gì. Bấm \"Dọn ngay\" để xem lại.",
       "noKey": "Không dọn được vì app không dùng được khoá audit. Xem Settings › Bảo mật.",

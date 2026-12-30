@@ -12,13 +12,15 @@ import { renderInShell, seededSettings } from './f12-shell-harness.tsx';
 afterEach(cleanup);
 
 const P1 = '01JK0000000000000000000001';
+const PURGE_DAYS = 'Xoá khi session đã kết thúc quá (ngày)';
 const J1 = '01JJ0000000000000000000001';
 const J2 = '01JJ0000000000000000000002';
 const MB = 1024 * 1024;
-const kinds = (gzip: number, purge: number, sdk: number): CleanupPlan['kinds'] => [
+const kinds = (gzip: number, purge: number, sdk: number, attachments = 0): CleanupPlan['kinds'] => [
   { kind: 'transcript_gzip', items: gzip, bytes: gzip * MB },
   { kind: 'transcript_purge', items: purge, bytes: purge * MB },
   { kind: 'sdk_session', items: sdk, bytes: sdk * MB },
+  { kind: 'attachments', items: attachments, bytes: attachments * MB },
 ];
 const plan = (k = kinds(1200, 0, 3), planId = P1): CleanupPlan => ({ planId, expiresAt: Date.now() + 600_000, kinds: k });
 const result = (k: CleanupPlan['kinds'], skipped = 0): { kinds: CleanupKindResult[] } => ({ kinds: k.map((x, i) => ({ ...x, skipped: i === 0 ? skipped : 0 })) });
@@ -65,6 +67,7 @@ describe('Settings › Chung › Dọn dữ liệu (T-12-41)', () => {
       ['Nén transcript cũ', '1.200', '1,2 GB'],
       ['Xoá nội dung transcript quá 90 ngày', '0', '0 byte'],
       ['Xoá file phiên Claude / Codex không còn dùng', '3', '3 MB'],
+      ['Xoá ảnh và file đính kèm của session đã kết thúc quá 30 ngày', '0', '0 byte'],
     ]);
     expect(d.textContent).toContain('Phần bị xoá không khôi phục được.');
     expect(t.calls('data.cleanup')).toEqual([]);
@@ -181,10 +184,10 @@ describe('Settings › Chung › Dọn dữ liệu: tuỳ chọn xoá nội dung
   it('F13 R9: mặc định tắt; bật thì lưu ngay với 90 ngày và không dọn gì', async () => {
     const t = await setup();
     expect(box(t).checked).toBe(false);
-    expect(within(t.section).queryByRole('textbox')).toBeNull();
+    expect(within(t.section).queryByRole('textbox', { name: PURGE_DAYS })).toBeNull();
     await t.user.click(box(t));
     await waitFor(() => expect(purge(t)).toEqual({ enabled: true, days: 90 }));
-    expect((await within(t.section).findByRole<HTMLInputElement>('textbox', { name: 'Xoá khi session đã kết thúc quá (ngày)' })).value).toBe('90');
+    expect((await within(t.section).findByRole<HTMLInputElement>('textbox', { name: PURGE_DAYS })).value).toBe('90');
     expect(t.calls('data.cleanup')).toEqual([]);
     await t.user.click(box(t));
     await waitFor(() => expect(purge(t)).toEqual({ enabled: false, days: 90 }));
@@ -193,7 +196,7 @@ describe('Settings › Chung › Dọn dữ liệu: tuỳ chọn xoá nội dung
   it('F12 R14b: số ngày ngoài 7–3650 báo tại ô, không lưu; đang gõ chưa lưu thì chưa dọn được; lưu xong bản xem trước ghi số mới', async () => {
     const t = await setup({ 'data.cleanupPreview': () => plan(kinds(0, 4, 0)) });
     await t.user.click(box(t));
-    const days = await within(t.section).findByRole<HTMLInputElement>('textbox');
+    const days = await within(t.section).findByRole<HTMLInputElement>('textbox', { name: PURGE_DAYS });
     const save = within(t.section).getByRole<HTMLButtonElement>('button', { name: 'Lưu số ngày' });
     for (const bad of ['6', '3651', '7.5', 'abc']) {
       await t.user.clear(days);
@@ -227,15 +230,48 @@ describe('Settings › Chung › Dọn dữ liệu: tuỳ chọn xoá nội dung
 
   it('F12 R13: tiếng Nhật đủ chuỗi; engine giả của bản dev chạy trọn xem trước → dọn → không còn gì', async () => {
     const t = await setup({}, 'ja');
-    registerFakeAuditJobs(t.engine, { steps: 2, stepMs: 5, cleanup: kinds(2, 1, 1) });
+    registerFakeAuditJobs(t.engine, { steps: 2, stepMs: 5, cleanup: kinds(2, 1, 1, 1) });
     const open = async () => {
       await t.user.click(within(t.section).getByRole('button', { name: '今すぐ整理…' }));
       return screen.findByRole('alertdialog', { name: '古いデータを整理しますか？' });
     };
-    await t.user.click(await within(await open()).findByRole('button', { name: '4 件を整理' }));
+    await t.user.click(await within(await open()).findByRole('button', { name: '5 件を整理' }));
     expect(await within(t.section).findByText(/トランスクリプト 2 件を圧縮しました/)).toBeTruthy();
     expect(t.section.textContent).toContain('トランスクリプト 1 件の内容を削除しました');
+    expect(t.section.textContent).toContain('セッション 1 件の添付ファイルを削除しました');
     expect(await within(await open()).findByText('整理するデータはありません。')).toBeTruthy();
     expect(document.body.textContent).not.toMatch(/settings\.cleanup|cleanup\./);
+  });
+});
+
+describe('Settings › Chung › Dọn dữ liệu: đính kèm (F18 R19, T-18-12)', () => {
+  it('AC-18-15: mặc định 30 ngày; đổi số ngày thì chưa lưu chưa dọn được, lưu xong không đụng tuỳ chọn transcript, bản xem trước ghi số mới', async () => {
+    const t = await setup({ 'data.cleanupPreview': () => plan(kinds(0, 0, 0, 2)) });
+    const days = within(t.section).getByRole<HTMLInputElement>('textbox', { name: 'Giữ ảnh và file đính kèm sau khi session kết thúc (ngày)' });
+    const save = within(t.section).getByRole<HTMLButtonElement>('button', { name: 'Lưu số ngày giữ đính kèm' });
+    expect([days.value, save.disabled]).toEqual(['30', true]);
+    await t.user.clear(days);
+    await t.user.type(days, '0');
+    expect([days.getAttribute('aria-invalid'), save.disabled]).toEqual(['true', true]);
+    await t.user.clear(days);
+    await t.user.type(days, '45');
+    expect(t.action().getAttribute('aria-disabled')).toBe('true');
+    await t.user.click(save);
+    await waitFor(() => expect(t.settings.current().retention).toEqual({ purgeTranscripts: { enabled: false, days: 90 }, attachments: { days: 45 } }));
+    await waitFor(() => expect(t.action().getAttribute('aria-disabled')).toBe('false'));
+    const d = await t.dialog();
+    await within(d).findByRole('table');
+    expect(rows(d)[3]).toEqual(['Xoá ảnh và file đính kèm của session đã kết thúc quá 45 ngày', '2', '2 MB']);
+    expect(d.textContent).toContain('Phần bị xoá không khôi phục được.');
+  });
+
+  it('AC-18-15: có session chưa xoá hết file → nói chưa dọn xong, tách khỏi số mục bị bỏ qua', async () => {
+    const t = await setup();
+    await t.start();
+    await t.emit('done', 1203, { result: { kinds: [{ kind: 'attachments', items: 1, bytes: MB, skipped: 3, failed: 2 }] } });
+    const text = t.section.textContent?.replace(/\u00a0/g, ' ');
+    expect(text).toContain('Đã xoá đính kèm của 1 session (1 MB).');
+    expect(text).toContain('Chưa dọn xong đính kèm của 2 session');
+    expect(text).toContain('không xoá được: 1.');
   });
 });

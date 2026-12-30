@@ -30,6 +30,7 @@ const CLEANUP: CleanupPlan['kinds'] = [
   { kind: 'transcript_gzip', items: 128, bytes: 96_400_000 },
   { kind: 'transcript_purge', items: 0, bytes: 0 },
   { kind: 'sdk_session', items: 17, bytes: 41_200_000 },
+  { kind: 'attachments', items: 4, bytes: 8_600_000 },
 ];
 type Kind = 'verify' | 'export' | 'cleanup';
 type Result = NonNullable<AuditJobEvent['result']>;

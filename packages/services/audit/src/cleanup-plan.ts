@@ -1,11 +1,11 @@
 // `data.cleanupPreview` (F13 R9, F12 R14b, T-13-10; AC-12-34 phần xem trước): quét xem dọn được gì, không đổi gì trên đĩa
-// hay trong DB. Ba loại: nén transcript > 7 ngày, xoá thân transcript > N ngày (khi bật `retention.purgeTranscripts`), xoá
-// file phiên SDK. Session đã ghim và session `failed` còn chạy tiếp được không bao giờ vào danh sách (Owner chốt 2026-12-24).
+// hay trong DB. Bốn loại: nén transcript > 7 ngày, xoá thân transcript > N ngày (khi bật `retention.purgeTranscripts`), xoá
+// file phiên SDK, xoá đính kèm của session (F18 R19). Session đã ghim và session `failed` còn chạy tiếp được không bao giờ vào danh sách (Owner chốt 2026-12-24).
 // Các mục của bản xem trước giữ trong bộ nhớ theo `planId` để `data.cleanup` (`cleanup.ts`, T-13-11) làm đúng các mục đó.
 import fs from 'node:fs';
 import path from 'node:path';
 import {
-  ApiFailure, apiError, CLEANUP_KINDS, type CleanupKind, type CleanupPlan, DEFAULT_RETENTION_SETTINGS, MAX_PAGE_LIMIT,
+  ApiFailure, apiError, ATTACHMENT_KEEP_DAYS, CHAT_WORKFLOW_ID, CLEANUP_KINDS, type CleanupKind, type CleanupPlan, DEFAULT_RETENTION_SETTINGS, MAX_PAGE_LIMIT,
   type ProviderSessionFiles, TERMINAL_STATES,
 } from '@aidev/contracts';
 import { type KernelServices, listTurnFiles, newId, transcriptDir, type TurnFile } from '@aidev/kernel';
@@ -42,7 +42,14 @@ export interface SdkSessionItem {
   sessionIds: string[];
 }
 
+/** Đính kèm của cả một session (F18 R19). */
+export interface AttachmentsItem {
+  sessionId: string;
+  bytes: number;
+}
+
 export interface CleanupItems {
+  attachments: AttachmentsItem[];
   transcripts: TranscriptItem[];
   sdkSessions: SdkSessionItem[];
 }
@@ -52,6 +59,8 @@ export interface CleanupPorts {
   home?: string | undefined;
   /** Provider theo id; provider không có cổng file phiên thì không có gì để dọn. */
   providers?: { get(id: string): Partial<ProviderSessionFiles> | undefined } | undefined;
+  /** File đính kèm (`service-attachments`): `clean` xoá hết của một session, chưa xoá hết thì ném lỗi. Vắng → không có gì để dọn. */
+  attachments?: { kept(): AttachmentsItem[]; clean(sessionId: string): void } | undefined;
   /** Thân transcript của session vừa bị xoá: dịch vụ khác xoá phần dữ liệu của nó (F10 plan P4.3). Có thể gọi nhiều lần cho một session. */
   forget?: ((sessionId: string) => void) | undefined;
   /** Một thư mục / một provider không đọc được → báo ở đây, phần còn lại vẫn quét. */
@@ -66,6 +75,16 @@ const SESSIONS_SQL = `SELECT s.id, s.ended_at AS endedAt FROM sessions s WHERE s
 const SDK_SQL = `SELECT t.id, t.provider, t.sdk_session_id AS sdk, r.session_id AS sessionId, ${DONE_SQL} AS done
   FROM agent_turns t JOIN step_runs r ON r.id = t.step_run_id JOIN sessions s ON s.id = r.session_id
   WHERE t.id > ? AND t.sdk_session_id IS NOT NULL ORDER BY t.id LIMIT ?`;
+
+// Chat chưa lưu trữ thì giữ. Lưu trữ một chat đang mở là kết thúc nó, nên `ended_at` cũng là lúc lưu trữ.
+const ATTACHMENTS_SQL = `SELECT 1 AS n FROM sessions s JOIN workflow_snapshots w ON w.hash = s.workflow_snapshot
+  WHERE s.id = ? AND ${DONE_SQL} AND s.ended_at < ? AND (s.archived = 1 OR json_extract(w.workflow_json, '$.workflow.id') IS NOT ?)`;
+
+/** Session đến hạn dọn đính kèm theo cài đặt lúc này. */
+export function attachmentsDue(services: CleanupServices): (sessionId: string) => boolean {
+  const { days } = createSettingsStore(services).get().retention?.attachments ?? { days: ATTACHMENT_KEEP_DAYS.default };
+  return (id) => services.db.prepare(ATTACHMENTS_SQL).get(id, services.now() - days * DAY_MS, CHAT_WORKFLOW_ID) !== undefined;
+}
 
 /** File thường; thiếu file, symlink, thư mục → null. */
 export function regularFile(file: string): fs.Stats | null {
@@ -193,7 +212,7 @@ async function withFiles(items: readonly SdkSessionItem[], sizeOf: ProviderSessi
   return { found, bytes: total };
 }
 
-/** Quét một lượt, trả các mục và số liệu theo loại (đủ ba loại, loại không có gì = 0). Chỉ đọc. */
+/** Quét một lượt, trả các mục và số liệu theo loại (đủ các loại, loại không có gì = 0). Chỉ đọc. */
 export async function scanCleanup(services: CleanupServices, ports: CleanupPorts): Promise<{ items: CleanupItems; kinds: CleanupPlan['kinds'] }> {
   const { home, providers } = ports;
   if (!home) throw new ApiFailure(apiError('unsupported', 'Engine chưa biết thư mục dữ liệu', { reason: 'not_configured' }));
@@ -212,12 +231,14 @@ export async function scanCleanup(services: CleanupServices, ports: CleanupPorts
       onError(err);
     }
   }
+  const due = attachmentsDue(services);
+  const attachments = (ports.attachments?.kept() ?? []).filter((a) => due(a.sessionId));
   const totals = (kind: CleanupKind) => {
     if (kind === 'sdk_session') return { kind, items: sdkSessions.length, bytes: sdkBytes };
-    const of = transcripts.filter((t) => t.kind === kind);
+    const of = kind === 'attachments' ? attachments : transcripts.filter((t) => t.kind === kind);
     return { kind, items: of.length, bytes: of.reduce((n, t) => n + t.bytes, 0) };
   };
-  return { items: { transcripts, sdkSessions }, kinds: CLEANUP_KINDS.map(totals) };
+  return { items: { transcripts, sdkSessions, attachments }, kinds: CLEANUP_KINDS.map(totals) };
 }
 
 export interface CleanupPlans {

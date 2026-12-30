@@ -1,14 +1,17 @@
 // Hộp "Dọn ngay" (F12 R14b, F13 R9; T-12-41, AC-12-34): mở ra thì gọi `data.cleanupPreview`, hiện số mục và dung lượng theo loại;
 // chỉ khi bấm xác nhận mới trả `planId` cho màn gọi `data.cleanup`. Nút Huỷ nhận focus sẵn, Enter / Esc không dọn gì.
-import type { CleanupPlan } from '@aidev/contracts';
+import type { CleanupKind, CleanupPlan } from '@aidev/contracts';
 import { AlertDialog } from 'radix-ui';
 import { useTranslation } from 'react-i18next';
 import { DialogFrame } from '../../components/DialogFrame.tsx';
 import { useCleanupFormats } from '../projects/cleanup-format.ts';
 import { useUsageFormats } from '../audit/useUsageFormats.ts';
 
-/** Bảng ba loại: luôn đủ ba dòng để thấy cả loại không có gì. */
-function PlanTable({ plan, days }: { plan: CleanupPlan; days: number }) {
+/** Số ngày đang lưu của các loại dọn có đổi được số ngày. */
+type KindDays = Partial<Record<CleanupKind, number>>;
+
+/** Bảng luôn đủ mọi loại, để thấy cả loại không có gì. */
+function PlanTable({ plan, days }: { plan: CleanupPlan; days: KindDays }) {
   const { t } = useTranslation('f12');
   const { size } = useCleanupFormats();
   const { count } = useUsageFormats();
@@ -25,7 +28,7 @@ function PlanTable({ plan, days }: { plan: CleanupPlan; days: number }) {
         <tbody>
           {plan.kinds.map((k) => (
             <tr key={k.kind}>
-              <th scope="row">{t(`settings.cleanup.kind.${k.kind}`, { days })}</th>
+              <th scope="row">{t(`settings.cleanup.kind.${k.kind}`, { days: days[k.kind] })}</th>
               <td>{count(k.items)}</td>
               <td>{size(k.bytes)}</td>
             </tr>
@@ -42,8 +45,7 @@ export interface DataCleanupDialogProps {
   plan: CleanupPlan | null;
   /** Mã lỗi khi không xem trước được. */
   error: string | null;
-  /** Số ngày xoá thân transcript đang lưu. */
-  days: number;
+  days: KindDays;
   onClose(): void;
   onConfirm(planId: string): void;
   /** Đóng hộp → trả focus về nút "Dọn ngay". */

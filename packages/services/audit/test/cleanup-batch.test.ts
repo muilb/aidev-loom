@@ -64,7 +64,7 @@ describe('service-audit — data.cleanup ghi event theo lô (T-13-22)', () => {
     const t = start(s, { providers: providers({ claude }) });
     const r = (await t.finish(await t.begin())).result;
     const total = (N * (N + 1)) / 2;
-    expect(r).toMatchObject({ kinds: [{ kind: 'transcript_gzip', items: N }, { kind: 'transcript_purge', items: N, bytes: total }, { kind: 'sdk_session', items: N, bytes: total }] });
+    expect(r).toMatchObject({ kinds: [{ kind: 'transcript_gzip', items: N }, { kind: 'transcript_purge', items: N, bytes: total }, { kind: 'sdk_session', items: N, bytes: total }, { kind: 'attachments', items: 0 }] });
     const kinds = t.recorded().map((p) => [p.kind, p.items]);
     expect(kinds).toEqual([
       ['transcript_gzip', N],

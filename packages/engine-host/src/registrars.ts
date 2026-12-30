@@ -19,6 +19,7 @@ import { memoryTotals, registerChatListHandlers, registerTreeViewHandlers, regis
 import { type LayeredCatalog, registerWorkflowCatalogHandlers, type WorkflowSourcePort } from '@aidev/service-workflow-catalog';
 import { registerWorkflowDryRunHandlers } from '@aidev/service-workflow-dry-run';
 import { type PreviewPorts, registerWorkflowLibraryHandlers, registerWorkflowPreviewHandler, registerWorkflowStoreHandlers } from '@aidev/service-workflow-library';
+import { attachmentCleanup } from '@aidev/service-attachments';
 import { registerAttachments } from './attachments.ts';
 import { anchorFileReader } from './audit.ts';
 import type { ReworkPort } from '@aidev/service-board';
@@ -123,7 +124,8 @@ function auditRegistrar({ diagnostics, onError, onClose }: RegistrarDeps): Handl
     // `data.cleanupPreview`, `data.cleanup` (T-13-10, T-13-11): file phiên SDK đo và xoá qua cổng của provider (F06 R17), không tự
     // duyệt thư mục của SDK. Nén nền khi rảnh chỉ bật khi có chỗ đăng ký việc dừng.
     const { providers } = r.services as AgentServices;
-    const jobs = registerAuditHandlers(r, { ...(onError ? { onError } : {}), ...anchors, ...exportPorts, providers, every: onClose && repeat, forget: createPrStore(r.services).forget });
+    const attachments = homeRoot ? attachmentCleanup({ db: r.services.db, home: homeRoot, onError: onError ?? (() => {}) }) : undefined;
+    const jobs = registerAuditHandlers(r, { attachments, ...(onError ? { onError } : {}), ...anchors, ...exportPorts, providers, every: onClose && repeat, forget: createPrStore(r.services).forget });
     onClose?.(() => jobs.close());
   };
 }
@@ -173,7 +175,7 @@ export function handlerRegistrars(deps: RegistrarDeps): readonly HandlerRegistra
   const homeRoot = diagnostics?.home?.root;
   const tree = treeRegistrar(git, dispatch, homeRoot);
   // `project.diskUsage` (F12 R3d, T-12-32): đo nền dưới `<AIDEV_HOME>`; vắng → không đăng ký (`unsupported`).
-  const attachments: HandlerRegistrar[] = homeRoot ? [(r) => registerAttachments(r, { home: homeRoot, onError: onError ?? (() => {}) })] : [];
+  const attachments: HandlerRegistrar[] = homeRoot ? [(r) => registerAttachments(r, { home: homeRoot, onError: onError ?? (() => {}), onClose: deps.onClose })] : [];
   const diskUsage: HandlerRegistrar[] = homeRoot ? [(r) => registerDiskUsageHandler(r, { home: homeRoot, onError, onClose: deps.onClose })] : [];
   let boardEdited = (): void => undefined;
   const settings: HandlerRegistrar = (r) => registerSettingsHandlers(r, { onBoardEdited: () => boardEdited(), checkRoles: implementerChainCheck(r.services), ...(systemLocales ? { systemLocales } : {}) });

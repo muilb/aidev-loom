@@ -60,6 +60,7 @@ describe('engine-host — data.cleanupPreview (T-13-10)', () => {
       { kind: 'transcript_gzip', items: 2, bytes: 18 },
       { kind: 'transcript_purge', items: 0, bytes: 0 },
       { kind: 'sdk_session', items: 2, bytes: 120 },
+      { kind: 'attachments', items: 0, bytes: 0 },
     ]);
     expect(plan.expiresAt).toBeGreaterThan(NOW);
     expect([files(home), files(codexHome)]).toEqual(before);
@@ -67,6 +68,6 @@ describe('engine-host — data.cleanupPreview (T-13-10)', () => {
 
     // Bật xoá thân transcript 7 ngày: cùng các tệp đó chuyển sang loại xoá.
     await client.call('settings.update', { retention: { purgeTranscripts: { enabled: true, days: 7 } } });
-    expect((await client.call('data.cleanupPreview', {})).kinds.map((k) => k.items)).toEqual([0, 2, 2]);
+    expect((await client.call('data.cleanupPreview', {})).kinds.map((k) => k.items)).toEqual([0, 2, 2, 0]);
   });
 });

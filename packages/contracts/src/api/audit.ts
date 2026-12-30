@@ -147,8 +147,8 @@ export type ExportResult = z.infer<typeof ExportResultSchema>;
 
 // ───────────────────────── data.cleanup ─────────────────────────
 
-/** Loại dọn (R9, Q4 của plan F13): nén transcript, xoá thân transcript (tuỳ chọn), xoá file phiên SDK (F06 R17). */
-export const CLEANUP_KINDS = ['transcript_gzip', 'transcript_purge', 'sdk_session'] as const;
+/** Loại dọn (R9, Q4 của plan F13): nén transcript, xoá thân transcript (tuỳ chọn), xoá file phiên SDK (F06 R17), xoá đính kèm theo session (F18 R19). */
+export const CLEANUP_KINDS = ['transcript_gzip', 'transcript_purge', 'sdk_session', 'attachments'] as const;
 export const CleanupKindSchema = z.enum(CLEANUP_KINDS);
 export type CleanupKind = z.infer<typeof CleanupKindSchema>;
 
@@ -160,8 +160,8 @@ export const CleanupPlanSchema = z.strictObject({
 });
 export type CleanupPlan = z.infer<typeof CleanupPlanSchema>;
 
-/** Kết quả từng loại: `skipped` = mục bị bỏ (đã ghim, đang chạy, không còn file). */
-export const CleanupKindResultSchema = z.strictObject({ kind: CleanupKindSchema, items: count, bytes: count, skipped: count });
+/** Kết quả từng loại: `skipped` = mục bị bỏ (đã ghim, đang chạy, không còn file). `failed`: phần của `skipped` chưa dọn xong vì xoá lỗi, chỉ có ở `attachments`. */
+export const CleanupKindResultSchema = z.strictObject({ kind: CleanupKindSchema, items: count, bytes: count, skipped: count, failed: count.optional() });
 export type CleanupKindResult = z.infer<typeof CleanupKindResultSchema>;
 
 // ───────────────────────── job nền ─────────────────────────

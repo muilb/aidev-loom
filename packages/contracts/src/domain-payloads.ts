@@ -84,8 +84,7 @@ export const DOMAIN_EVENT_PAYLOAD_SCHEMAS = {
     stepRunId: IdSchema, trigger: z.enum(['auto', 'manual']), preTokens: count, postTokens: count.nullable(), durationMs: count.nullable(),
   }),
   attachments_sent: AttachmentsSentPayloadSchema,
-  /** `attachments`: file đính kèm (F18 R19). T-18-12 thêm loại này vào `CLEANUP_KINDS` cùng lúc với phần dọn. */
-  data_cleanup: z.strictObject({ kind: z.enum([...CLEANUP_KINDS, 'attachments']), items: count, bytes: count }),
+  data_cleanup: z.strictObject({ kind: z.enum(CLEANUP_KINDS), items: count, bytes: count }),
   key_rotated: z.strictObject({ fromKeyId: AuditKeyIdSchema, toKeyId: AuditKeyIdSchema, proof: hex64 }),
   key_reset: z.strictObject({ lostKeyId: AuditKeyIdSchema, toKeyId: AuditKeyIdSchema, reason: z.string().min(1).max(500) }),
   budget_changed: z.strictObject({ from: BudgetSchema, to: BudgetSchema, reason: z.enum(['ask', 'resume']) }),

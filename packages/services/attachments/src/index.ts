@@ -5,6 +5,7 @@ import type { KernelRouter } from '@aidev/kernel';
 import type { Drafts } from './drafts.ts';
 import type { SentStore } from './store.ts';
 
+export { type AttachmentCleanup, attachmentCleanup } from './cleanup.ts';
 export { createDrafts, type Draft, type Drafts, type DraftsDeps } from './drafts.ts';
 export { createSentStore, type SentAttachment, type SentStore, type SentStoreDeps } from './store.ts';
 
