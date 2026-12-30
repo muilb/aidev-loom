@@ -93,5 +93,5 @@ it('F08 R12, R14: engine không đề xuất được, hoặc không kiểm đư
 it('NFR-10 (JA): phần đề xuất hiện bằng tiếng Nhật', async () => {
   const { user } = await open({}, 'ja');
   await user.click(await button('リポジトリから提案'));
-  await screen.findByRole('table', { name: '実行されるコマンド' });
+  await screen.findByRole('table', { name: '実行するコマンド' });
 });

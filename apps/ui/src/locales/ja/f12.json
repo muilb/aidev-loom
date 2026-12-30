@@ -351,9 +351,9 @@
         "errors": "下書きに {{count}} 件のエラーがあります。",
         "line": "{{line}} 行目: {{message}}",
         "noChecks": "下書きにチェックがありません。",
-        "commands": "実行されるコマンド",
-        "source": "取得元",
-        "edited": "ユーザーが編集",
+        "commands": "実行するコマンド",
+        "source": "検出元",
+        "edited": "手動編集",
         "notes": "補足",
         "note": {
           "no_test_script": "リポジトリにテストコマンドがありません。",
