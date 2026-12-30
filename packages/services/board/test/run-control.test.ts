@@ -1,5 +1,5 @@
 // T-17-38: "Tạm dừng nhận việc", "Nhận tiếp", "Dừng hết" (F17 R13, R17; AC-17-08, AC-17-09). Với engine và DB thật: `engine-host/test/board.test.ts`.
-import { ApiFailure, apiError, type Card } from '@aidev/contracts';
+import { ApiFailure, apiError, type Card, type WaitingFor } from '@aidev/contracts';
 import { kernelEnv } from '@aidev/kernel/testing';
 import { expect, it, vi } from 'vitest';
 import type { NewSession, WorkflowVersion } from '../src/index.ts';
@@ -65,7 +65,7 @@ it('AC-17-09: "Dừng hết" → tạm dừng và huỷ đúng session từ th�
 it('AC-17-38: một đang chạy, ba đang chờ duyệt, chờ nhập, chờ session con → bảng nói ba session được giữ; "Dừng hết" chỉ huỷ session đang chạy', async () => {
   const t = await setup();
   const running = t.session('running');
-  for (const waitingFor of ['approval', 'input', 'child']) t.env.db.prepare('UPDATE sessions SET waiting_for = ? WHERE id = ?').run(waitingFor, t.session('waiting'));
+  for (const waitingFor of ['approval', 'input', 'children'] satisfies WaitingFor[]) t.env.db.prepare('UPDATE sessions SET waiting_for = ? WHERE id = ?').run(waitingFor, t.session('waiting'));
   t.session('waiting', false);
   expect((await t.status()).waitingSessions).toBe(3);
   await expect(t.stopAll()).resolves.toEqual({ cancelled: 1 });
