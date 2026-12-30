@@ -54,9 +54,12 @@ export type DraftCard = z.infer<typeof DraftCardSchema>;
 export const DraftBlockSchema = z.strictObject({ cards: z.array(DraftCardSchema).min(1).max(DRAFT_LIMITS.chat) });
 export type DraftBlock = z.infer<typeof DraftBlockSchema>;
 
-/** Danh sách nháp đến từ đâu: lượt chat có khối thẻ, hoặc mã băm của chữ trong file hay bảng dán. Là một phần của mã gửi (plan F17 §12.2). */
+/**
+ * Danh sách nháp đến từ đâu: lượt chat có khối thẻ, hoặc mã băm của chữ trong file hay bảng dán. Là một phần của mã gửi (plan F17 §12.2).
+ * `turn` đếm lại từ 1 ở mỗi lần chạy bước (chat hỏng rồi "Tiếp tục chat", F04 R9b), nên phải kèm `stepRunId`.
+ */
 export const DraftSourceSchema = z.discriminatedUnion('kind', [
-  z.strictObject({ kind: z.literal('chat'), sessionId: IdSchema, turn: z.number().int().positive() }),
+  z.strictObject({ kind: z.literal('chat'), sessionId: IdSchema, stepRunId: IdSchema, turn: z.number().int().positive() }),
   z.strictObject({ kind: z.literal('file'), hash: Sha256Schema }),
 ]);
 export type DraftSource = z.infer<typeof DraftSourceSchema>;

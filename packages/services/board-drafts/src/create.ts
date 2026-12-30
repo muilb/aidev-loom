@@ -102,6 +102,10 @@ function madeCard({ card }: Accepted): { cardId: string; number: number } {
   return { cardId: card.id, number: card.number };
 }
 
+/** Lần chạy bước thuộc đúng cuộc chat, và cuộc chat thuộc đúng project. */
+const fromProject = (db: KernelRouter['services']['db'], projectId: string, { sessionId, stepRunId }: Extract<DraftSource, { kind: 'chat' }>): boolean =>
+  db.prepare('SELECT 1 FROM step_runs r JOIN sessions s ON s.id = r.session_id WHERE r.id = ? AND s.id = ? AND s.project_id = ?').get(stepRunId, sessionId, projectId) !== undefined;
+
 export function createDraftSender(services: Pick<KernelRouter['services'], 'db' | 'events' | 'now'>, port: DraftPort) {
   const lives = new Map<string, Live>();
   let closed = false;
@@ -130,7 +134,7 @@ export function createDraftSender(services: Pick<KernelRouter['services'], 'db' 
 
   async function create({ projectId, source, cards }: Pick<Input, 'projectId' | 'source'> & { cards: readonly DraftItem[] }): Promise<DraftSend> {
     const live: Live = lives.get(keyOf(projectId, source)) ?? { sending: false, steps: [], asked: [], ask: null, refused: new Set(), shown: new Set() };
-    if (source.kind === 'chat' && !services.db.prepare('SELECT 1 FROM sessions WHERE id = ? AND project_id = ?').get(source.sessionId, projectId)) {
+    if (source.kind === 'chat' && !fromProject(services.db, projectId, source)) {
       throw new ApiFailure(apiError('not_found', 'Không có cuộc chat này trong project'));
     }
     const left = () => {

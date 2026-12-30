@@ -4,7 +4,7 @@
 import { type GitClient, rangePatch, type RawDiffEntry, readDiff } from '@aidev/adapter-git';
 import { type AbortSignalLike, type Db, DECISION_STATE_CHARS, REDACTED } from '@aidev/contracts';
 import { sensitiveRepoPath } from '@aidev/kernel';
-import type { ScopeDiffPort } from '@aidev/steps';
+import { hideLfsPointers, type ScopeDiffPort } from '@aidev/steps';
 import { pinnedSession } from './policy.ts';
 
 /** Đọc diff quá lâu → bỏ gợi ý, thẻ duyệt không chờ thêm. */
@@ -41,7 +41,7 @@ const cap = (s: string, max: number): string => (s.length <= max ? s : s.slice(0
 
 /**
  * Văn bản diff `from..to`: danh sách file rồi patch; rỗng = không có gì đổi. `truncated`: có nội dung đáng lẽ hiện mà không vừa (file bị
- * giấu và file nhị phân thì không tính). Chưa che khoá theo mẫu (`redactSecrets`).
+ * giấu và file nhị phân thì không tính). File ở LFS chỉ có câu báo (T-07-24). Chưa che khoá theo mẫu (`redactSecrets`).
  */
 export async function diffText(git: GitClient, dir: string, from: string, to: string, o: { maxChars: number; signal?: AbortSignalLike }): Promise<{ text: string; truncated: boolean }> {
   const read = o.signal ? { signal: o.signal } : {};
@@ -64,7 +64,7 @@ export async function diffText(git: GitClient, dir: string, from: string, to: st
     show.push(...paths);
   }
   const patch = show.length > 0 ? await rangePatch(git, dir, { from, to }, { show, hide }, read) : '';
-  const text = dropKeys(patch ? `${list}\n\n${patch}` : list);
+  const text = dropKeys(patch ? `${list}\n\n${hideLfsPointers(patch)}` : list);
   return { text: cap(text, o.maxChars), truncated: truncated || patch === null || text.length > o.maxChars };
 }
 

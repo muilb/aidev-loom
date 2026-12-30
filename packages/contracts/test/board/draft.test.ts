@@ -9,7 +9,7 @@ const card = (over: object = {}): object => ({
   title: 'Xuất CSV', request: 'Thêm nút xuất CSV', criteria: ['Có nút'], size: 'S', sizeReason: 'Một màn', workflow: 'implement', from: 'src/orders.ts', ...over,
 });
 const block = (...cards: object[]): boolean => DraftBlockSchema.safeParse({ cards }).success;
-const chat = { kind: 'chat', sessionId: id(5), turn: 3 };
+const chat = { kind: 'chat', sessionId: id(5), stepRunId: id(6), turn: 3 };
 const file = { kind: 'file', hash: 'a'.repeat(64) };
 
 it('R43: mỗi thẻ có điều kiện xong, cỡ S hoặc M kèm lý do, dòng "Từ đâu"; không có người phụ trách hay sprint', () => {
