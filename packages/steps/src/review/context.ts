@@ -9,6 +9,8 @@ const LISTED = 200;
 /** Trần của `ReviewStepOutputSchema.context`. */
 const ENTRIES = 1000;
 const PATH_CHARS = 1024;
+/** Số dòng cảnh báo tối đa: một lượt chỉ ghi được chừng này (`turn.notes`). */
+const WARNINGS = 20;
 
 /** Mẫu của `context.files`: tính từ gốc repo, nhận cả `./` và `\\`. */
 export const contextGlob = (pattern: string): ((path: string) => boolean) => policyGlob([pattern.replace(/\\/g, '/').replace(/^(?:\.?\/)+/, '')]);
@@ -18,12 +20,16 @@ export interface ReviewContextResult {
   blocks: readonly string[];
   /** Ghi vào `output_json.context`; `inlined: false` = không vào trọn trong prompt. */
   entries: ReviewStepOutput['context'];
-  /** Dòng cảnh báo cho người dùng (R1b): file nhạy cảm bị bỏ, mẫu không khớp file nào, chữ bị cắt. */
+  /** Dòng cảnh báo cho người dùng (R1b), tối đa 20 dòng: chữ bị cắt, mẫu không khớp file nào, file nhạy cảm bị bỏ. */
   warnings: readonly string[];
 }
 
 /** Tên file do repo đặt: không để xuống dòng hay đóng thẻ sớm. */
 const safePath = (path: string): string => escapeData(path).replace(/"/g, '&quot;').replace(/\p{Cc}/gu, '?');
+
+/** Quá số dòng cho phép thì dòng cuối ghi còn bao nhiêu. */
+const fold = (all: readonly string[]): string[] =>
+  all.length <= WARNINGS ? [...all] : [...all.slice(0, WARNINGS - 1), `context: … và ${all.length - WARNINGS + 1} cảnh báo khác`];
 
 /** Cắt mà không để lại nửa ký tự ngoài BMP. */
 const clip = (s: string, max: number): string => s.slice(0, /[\ud800-\udbff]/.test(s[max - 1] ?? '') ? max - 1 : max);
@@ -47,7 +53,7 @@ export async function reviewContext(review: Pick<ReviewGateway, 'files'>, sha: s
     if (cut > 0) warnings.push(`context: chữ dài quá trần ${REVIEW_LIMITS.context} ký tự, ${cut} ký tự cuối không gửi cho reviewer`);
   }
   const patterns = items.flatMap((i) => ('files' in i ? i.files : []));
-  if (patterns.length === 0) return { blocks, entries, warnings };
+  if (patterns.length === 0) return { blocks, entries, warnings: fold(warnings) };
 
   const { files, dropped } = await review.files(sha, patterns, room, signal);
   const later: string[] = [];
@@ -63,5 +69,5 @@ export async function reviewContext(review: Pick<ReviewGateway, 'files'>, sha: s
   const found = [...files.map((f) => f.path), ...dropped];
   for (const p of new Set(patterns)) if (!found.some(contextGlob(p))) warnings.push(`context: ${p} không khớp file nào ở commit được review`);
   for (const p of dropped) warnings.push(`context: bỏ ${p} vì là file nhạy cảm`);
-  return { blocks, entries: entries.slice(0, ENTRIES), warnings };
+  return { blocks, entries: entries.slice(0, ENTRIES), warnings: fold(warnings) };
 }
