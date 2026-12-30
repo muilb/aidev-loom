@@ -53,6 +53,13 @@ describe('thanh nút chạy', () => {
     expect([sent('board.pause'), sent('board.resume')]).toEqual([[{}], [{}]]);
   });
 
+  it('góp ý trên PR đọc chậm → các nút không phải chờ, bấm tiếp được ngay', async () => {
+    const { user, engine } = await openBoard();
+    engine.handle('pr.feedbackSummary', (() => new Promise(() => {})) as never);
+    await user.click(button('Tạm dừng nhận việc'));
+    await waitFor(() => expect(button('Nhận tiếp').disabled).toBe(false));
+  });
+
   it('AC-17-38, AC-17-45: câu hỏi "Dừng hết" nói số session sẽ dừng và số được giữ, đổi theo trạng thái mới; không có thì nói không có', async () => {
     const { user, fake } = await openBoard();
     act(() => fake.setStatus({ runningSessions: 2, waitingSessions: 3 }));
