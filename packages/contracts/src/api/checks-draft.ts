@@ -30,9 +30,6 @@ export const ChecksDraftYamlSchema = z
   .max(CHECKS_DRAFT_LIMITS.maxBytes)
   .refine((y) => utf8Bytes(y) <= CHECKS_DRAFT_LIMITS.maxBytes, { message: 'draft_too_large' });
 
-/** Lưu bản nháp (R16): `draftHash` = mã của bản màn hình đang hiện (`project.checkDraft`); `yaml` khác bản đó → `conflict`, không ghi. */
-export const ChecksDraftWriteInputSchema = ChecksDraftInputSchema.extend({ draftHash: hex64 });
-
 /** Bản nháp để chạy thử (R15): `confirmedHash` = `draftHash`, `configSha` = commit, đều là thứ hộp xác nhận đã hiện. */
 export const ChecksDraftRunSchema = z.strictObject({ yaml: ChecksDraftYamlSchema, confirmedHash: hex64, configSha: CommitShaSchema });
 
@@ -46,6 +43,8 @@ export const ProjectProposeChecksOutputSchema = z.strictObject({
 });
 
 const ChecksDraftInputSchema = z.strictObject({ projectId: IdSchema, yaml: ChecksDraftYamlSchema });
+/** Lưu bản nháp (R16): `draftHash` = mã của bản màn hình đang hiện (`project.checkDraft`); `yaml` khác bản đó → `conflict`, không ghi. */
+export const ChecksDraftWriteInputSchema = ChecksDraftInputSchema.extend({ draftHash: hex64 });
 
 export const ChecksDraftCommandSchema = z.strictObject({
   check: CheckNameSchema,
