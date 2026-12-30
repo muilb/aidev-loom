@@ -1,9 +1,21 @@
 // Chữ lưu trong `board_plan` ↔ kiểu của `contracts`. Chỉ file này biết hình dạng của kế hoạch và lần đưa đi (T-17-77).
-import { type BoardPlan, PlanSendSchema, SprintPlanSchema } from '@aidev/contracts';
+import { type ApiInput, type BoardPlan, type PlanItem, type PlanSend, PlanSendSchema, type StationCommandInput, SprintPlanSchema } from '@aidev/contracts';
+import type { BatchStep } from './batch.ts';
 
-/** Lần đưa đi: `view` là phần màn hình thấy. T-17-78 lưu thêm mã và nội dung các lệnh cạnh `view`. */
-interface StoredSend {
-  view?: unknown;
+/** Các lệnh một lần đưa đi dùng; `input` đã qua cửa gửi (che secret). */
+export type PlanCommand = { [N in 'sprint.open' | 'sprint.close' | 'card.update' | 'card.move']: { name: N; input: StationCommandInput<N> } }['sprint.open' | 'sprint.close' | 'card.update' | 'card.move'];
+export type PlanStep = BatchStep<PlanCommand>;
+export type Into = ApiInput<'board.plan.send'>['into'];
+
+/** Lần đưa đi: `view` là phần màn hình thấy, còn lại để gửi tiếp đúng mã cũ sau khi mở lại app (R41). */
+export interface StoredSend {
+  view: PlanSend;
+  /** Sprint mở xong thì đổi thành `open` với đúng sprint đó. */
+  into: Into;
+  /** Lệnh chưa có kết quả, theo thứ tự gửi. Xong lệnh nào thì bỏ lệnh đó, nên nội dung thẻ không nằm lại trên đĩa. */
+  steps: PlanStep[];
+  /** Dòng kế hoạch mà các lệnh trên được làm từ đó. `written`: `rev` này do chính lần đưa đi tạo ra. */
+  planned: (PlanItem & { written: boolean })[];
 }
 
 function parsed(json: string | null): unknown {
@@ -16,4 +28,15 @@ function parsed(json: string | null): unknown {
 
 /** Không đọc được (hỏng, hoặc của app bản khác) → `null`. */
 export const planOf = (json: string | null): BoardPlan['plan'] | null => SprintPlanSchema.safeParse(parsed(json)).data ?? null;
-export const sendOf = (json: string | null): BoardPlan['send'] => PlanSendSchema.safeParse((parsed(json) as StoredSend | null)?.view).data ?? null;
+export const sendOf = (json: string | null): BoardPlan['send'] => PlanSendSchema.safeParse((parsed(json) as Partial<StoredSend> | null)?.view).data ?? null;
+/** Như `sendOf`, kèm các lệnh. Nội dung lệnh được kiểm lại ở cửa gửi. */
+export function storedSend(json: string | null): StoredSend | null {
+  const view = sendOf(json);
+  const { into, steps, planned } = (parsed(json) ?? {}) as Partial<StoredSend>;
+  return view && into && Array.isArray(steps) && Array.isArray(planned) ? { view, into, steps, planned } : null;
+}
+/** Lần đang gửi dở → đang dừng; `null` = không phải lần đang gửi. */
+export function halted(json: string | null): string | null {
+  const view = sendOf(json);
+  return view?.state === 'sending' ? JSON.stringify({ ...(parsed(json) as object), view: { ...view, state: 'stopped' } }) : null;
+}

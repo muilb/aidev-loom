@@ -2,12 +2,19 @@
 import type { BoardPlan } from '@aidev/contracts';
 import type { KernelRouter } from '@aidev/kernel';
 import { boardFail } from '@aidev/service-station-link';
-import { planOf, sendOf } from './stored.ts';
+import { halted, planOf, sendOf, type StoredSend, storedSend } from './stored.ts';
 
 interface Row {
   rev: number;
   plan: string | null;
   send: string | null;
+}
+
+/** Như `BoardPlan`, kèm mã và nội dung các lệnh; chỉ dùng trong gói này. */
+export interface PlanFull {
+  rev: number;
+  plan: BoardPlan['plan'];
+  sent: StoredSend | null;
 }
 
 export function createPlanStore({ db, now }: Pick<KernelRouter['services'], 'db' | 'now'>) {
@@ -32,9 +39,27 @@ export function createPlanStore({ db, now }: Pick<KernelRouter['services'], 'db'
   }
 
   return {
-    forget,
+    forget, editable,
     /** `null` = chưa soạn. */
     get: (projectId: string): BoardPlan | null => shown(rowOf(projectId)),
+    full(projectId: string): PlanFull | null {
+      const row = rowOf(projectId);
+      const plan = row && planOf(row.plan);
+      return row && plan ? { rev: row.rev, plan, sent: storedSend(row.send) } : null;
+    },
+    /** Chỉ cho lần đưa đi. Dòng đã bị xoá thì không tạo lại. */
+    write(projectId: string, next: PlanFull): PlanFull {
+      db.prepare('UPDATE board_plan SET rev = ?, plan_json = ?, send_json = ?, updated_at = ? WHERE project_id = ?')
+        .run(next.rev, JSON.stringify(next.plan), JSON.stringify(next.sent), now(), projectId);
+      return next;
+    },
+    /** App vừa mở: không lần đưa đi nào còn chạy (R41). */
+    haltAll(): void {
+      for (const { id, send } of db.prepare('SELECT project_id AS id, send_json AS send FROM board_plan').all<{ id: string; send: string | null }>()) {
+        const json = halted(send);
+        if (json !== null) db.prepare('UPDATE board_plan SET send_json = ? WHERE project_id = ?').run(json, id);
+      }
+    },
     /** Lần đưa đi đang dừng thì giữ nguyên, để "Đưa tiếp" còn mã cũ (R41). */
     save: (projectId: string, planRev: number, plan: BoardPlan['plan']): BoardPlan =>
       db.tx(() => {

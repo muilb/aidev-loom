@@ -1,8 +1,8 @@
 // Lập sprint (F17 R36, R37; AC-17-46 phần engine; T-17-77): bản nháp ở máy này, không gửi gì tới trạm.
 import type { SprintPlan } from '@aidev/contracts';
 import { kernelEnv } from '@aidev/kernel/testing';
-import { expect, it } from 'vitest';
-import { ID, JOINED, KEY, LOCAL, engine, reason, station } from './setup.ts';
+import { expect, it, vi } from 'vitest';
+import { ID, JOINED, KEY, LOCAL, board, card, engine, reason, station } from './setup.ts';
 
 const OTHER = '01J0000000000000000000000C';
 const items = Array.from({ length: 9 }, (_, n) => ({ cardId: `01J0000000000000000000010${n}`, rev: 1, assigneeId: n < 5 ? ID : null, size: null })).reverse();
@@ -57,4 +57,57 @@ it('ngắt trạm → bản nháp còn: chưa có gì được gửi, và nối 
   await t.save();
   await t.env.call('board.leave', { confirmed: true });
   expect((await t.current())?.plan).toEqual(plan);
+});
+
+/** Hai thẻ đủ mục trên trạm, kế hoạch giao cả hai cho An. */
+async function twoCards() {
+  const t = await setup();
+  const cards = [1, 2].map((n) => card(n, { request: 'Làm', criteria: ['Xong'] }));
+  t.s.board = board(cards, { members: [{ id: ID, name: 'An', devices: [] }] });
+  await t.env.call('board.plan.save', {
+    projectId: LOCAL, planRev: 0,
+    plan: { sprint: { ...plan.sprint, endsOn: '2027-01-15' }, items: cards.map((c) => ({ cardId: c.card.id, rev: 1, assigneeId: ID, size: 'S' as const })) },
+  });
+  const commands = () => t.s.seen.filter((r) => r.path === '/v1/commands').map((r) => r.body as { commandId: string; name: string; input: { expectedRev?: number } });
+  const settled = (state: string) => vi.waitFor(async () => expect((await t.current())?.send?.state).toBe(state), { timeout: 10_000 });
+  const topics = () => t.env.published.filter((p) => p.topic === 'board').flatMap((p) => p.events as { type: string }[]).filter((e) => e.type === 'plan').length;
+  return { ...t, cards, commands, settled, topics };
+}
+const NEW = { sprint: 'new', close: null } as const;
+
+it('AC-17-49: board.plan.send → trả về ngay, gửi đúng thứ tự lệnh với số bản trạm trả về, báo tiến độ qua tin "plan"', async () => {
+  const t = await twoCards();
+  const first = await t.env.call('board.plan.send', { projectId: LOCAL, planRev: 1, confirmed: true, into: NEW });
+  expect(first.send?.state).toBe('sending');
+  await t.settled('finished');
+  expect(t.commands().map((c) => [c.name, c.input.expectedRev])).toEqual([['sprint.open', undefined], ['card.update', 1], ['card.move', 2], ['card.update', 1], ['card.move', 2]]);
+  expect(t.topics()).toBe(5);
+});
+
+it('AC-17-51: mất câu trả lời của lệnh đầu của một thẻ → dừng; "Đưa tiếp" gửi lại đúng mã đó rồi đi hết', async () => {
+  const t = await twoCards();
+  // Cửa gửi tự gửi lại một lần, nên phải mất hai câu trả lời thì mới dừng.
+  t.s.dropAfter = 1;
+  t.s.dropReplies = 2;
+  await t.env.call('board.plan.send', { projectId: LOCAL, planRev: 1, confirmed: true, into: NEW });
+  await t.settled('stopped');
+  expect((await t.current())?.send?.reason).toBe('station_offline');
+  t.s.board = { ...board(t.cards), sprints: [{ name: 'Sprint 3', goal: '', startsOn: '2027-01-04', endsOn: '2027-01-15', id: ID, projectId: ID, state: 'open' }] };
+  await t.env.call('board.plan.resume', { projectId: LOCAL, planRev: (await t.current())?.rev ?? 0, confirmed: true });
+  await t.settled('finished');
+  const ids = t.commands().map((c) => c.commandId);
+  expect([new Set(ids).size, new Set(ids.slice(1, 4)).size]).toEqual([5, 1]);
+});
+
+it('AC-17-48, R37: chưa sẵn sàng thì trạm không nhận lệnh nào; bỏ ghép giữa lúc gửi thì dừng', async () => {
+  const t = await twoCards();
+  t.s.board = board([]);
+  expect(await reason(t.e, 'board.plan.send', { projectId: LOCAL, planRev: 1, confirmed: true, into: NEW })).toBe('plan_not_ready');
+  expect(t.commands()).toEqual([]);
+  const u = await twoCards();
+  u.s.onCommand = () => u.link(null);
+  await u.env.call('board.plan.send', { projectId: LOCAL, planRev: 1, confirmed: true, into: NEW });
+  await vi.waitFor(async () => expect(await u.current()).toBeNull());
+  await new Promise((later) => setTimeout(later, 50));
+  expect(u.commands()).toHaveLength(1);
 });
