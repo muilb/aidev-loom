@@ -87,13 +87,18 @@ describe('worktree tạo dở lúc engine dừng (T-10-21)', { timeout: 120_000 
   });
 
   const adminOf = (repo: string, dir: string) => path.join(repo, '.git', 'worktrees', path.basename(dir));
+  /** Lùi giờ ghi: bản ghi vừa ghi thì app chưa gỡ. */
+  const age = (file: string) => fs.utimesSync(file, new Date(Date.now() - 120_000), new Date(Date.now() - 120_000));
   /** Git bị ngắt lúc đang ghi bản ghi worktree: còn khoá của lần tạo, chưa có file nào của repo. */
   const cut = (file: string, how: 'thiếu' | 'rỗng') => (dir: string, { repo }: { repo: string }) => {
     fs.writeFileSync(path.join(adminOf(repo, dir), 'locked'), 'initializing');
     for (const f of fs.readdirSync(dir)) if (f !== '.git') fs.rmSync(path.join(dir, f), { recursive: true });
     const at = path.join(adminOf(repo, dir), file);
     if (how === 'thiếu') fs.rmSync(at);
-    else fs.writeFileSync(at, '');
+    else {
+      fs.writeFileSync(at, '');
+      age(at);
+    }
   };
 
   it.each((['commondir', 'gitdir', 'HEAD'] as const).flatMap((f) => (['thiếu', 'rỗng'] as const).map((how) => [f, how] as const)))(
@@ -127,13 +132,25 @@ describe('worktree tạo dở lúc engine dừng (T-10-21)', { timeout: 120_000 
     ['không có dấu của app', (dir) => fs.rmSync(`${dir}.creating`)],
     ['dấu ghi repo khác', (dir) => fs.writeFileSync(`${dir}.creating`, JSON.stringify({ ...JSON.parse(fs.readFileSync(`${dir}.creating`, 'utf8')) as object, repo: tmp() }))],
     ['dấu ghi thư mục khác', (dir) => fs.writeFileSync(`${dir}.creating`, JSON.stringify({ ...JSON.parse(fs.readFileSync(`${dir}.creating`, 'utf8')) as object, path: `${dir}x` }))],
+    ['worktree đang bị `git worktree lock`', (dir, repo) => fs.writeFileSync(path.join(adminOf(repo, dir), 'locked'), 'đang giữ\n')],
+    ['`git worktree lock` không ghi lý do', (dir, repo) => fs.writeFileSync(path.join(adminOf(repo, dir), 'locked'), '')],
     ['`gitdir` không trỏ tới file `.git`', (dir, repo) => fs.writeFileSync(path.join(adminOf(repo, dir), 'gitdir'), `${dir}\n`)],
   ])('T-10-49: `commondir` rỗng mà %s → không gỡ', async (_name, change) => {
     const w = await halfMade(cut('commondir', 'rỗng'));
     change(w.dir, w.repo);
-    await expect(w.make('ses_khac', 'aidev/dev/2-khac').create()).rejects.toThrow(/Thư mục ".*ses_do" do một lần tạo worktree bị ngắt/);
-    expect(await w.ws.dropHalfRecords(w.repo)).toEqual([adminOf(w.repo, w.dir)]);
+    await expect(w.make('ses_khac', 'aidev/dev/2-khac').create()).rejects.toThrow(`Thư mục "${adminOf(w.repo, w.dir)}" do một lần tạo worktree chưa xong`);
+    expect(await w.ws.dropHalfRecords(w.repo)).toEqual([{ dir: adminOf(w.repo, w.dir), recent: false }]);
     expect(fs.existsSync(adminOf(w.repo, w.dir))).toBe(true);
+  });
+
+  it('T-10-49: bản ghi vừa ghi dưới 60 giây → chưa gỡ giúp session khác; chạy lại chính session đó thì gỡ ngay', async () => {
+    const w = await halfMade(cut('commondir', 'rỗng'));
+    const file = path.join(adminOf(w.repo, w.dir), 'commondir');
+    fs.utimesSync(file, new Date(), new Date());
+    await expect(w.make('ses_khac', 'aidev/dev/2-khac').create()).rejects.toThrow('Chờ một phút');
+    expect(await w.ws.dropHalfRecords(w.repo)).toEqual([{ dir: path.dirname(file), recent: true }]);
+    expect(await w.resume()).toBeNull();
+    expect((await w.create()).headSha).toBe(w.startSha);
   });
 
   it('T-10-49: có dấu của app nhưng bản ghi đủ → không gỡ', async () => {

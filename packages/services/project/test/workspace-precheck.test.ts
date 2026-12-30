@@ -65,7 +65,7 @@ function fakeWorkspace() {
     local: new Map<string, string>([['main', OLD]]),
     fetchFails: false,
     user: 'le-ba-mui' as string | null,
-    broken: null as string | null,
+    broken: null as { dir: string; recent: boolean } | null,
     lfs: false,
     lfsAvailable: false,
     submodules: false,
@@ -253,8 +253,8 @@ describe('service-project — tiền kiểm workspace khi tạo session (T-10-08
   it('F10 R1b, T-10-49: bản ghi worktree hỏng không phải của app → base_unavailable kèm tên thư mục, dù chốt được base hay không', async () => {
     const { gate, ws, id } = await setup();
     const prepare = async () => blockedOf(await gate.prepare({ projectId: id, workflow: wf(AGENT), writes: false }));
-    ws.state.broken = '/r/.git/worktrees/x';
-    const want = { code: 'validation_failed', reason: 'base_unavailable', details: { baseBranch: 'main', brokenWorktree: '/r/.git/worktrees/x' } };
+    ws.state.broken = { dir: '/r/.git/worktrees/x', recent: true };
+    const want = { code: 'validation_failed', reason: 'base_unavailable', details: { baseBranch: 'main', brokenWorktree: '/r/.git/worktrees/x', brokenRecent: true } };
     expect(await prepare()).toMatchObject(want);
     ws.state.remote.clear();
     expect(await prepare()).toMatchObject(want);

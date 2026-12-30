@@ -32,8 +32,8 @@ export interface WorkspacePrecheckPort {
   namespace(req: { repo: string; configured: string | null }): Promise<string | null>;
   /** Fetch (gộp 60 s) rồi chốt base; `local` hoặc repo không có `origin` → HEAD của branch local (R1); fork → commit nguồn (R8). */
   resolveBase(req: { repo: string; baseBranch: string; mode: BaseMode }): Promise<PinnedBase | BaseUnavailable>;
-  /** Thư mục bản ghi worktree bị ghi dở mà app không tự gỡ được; còn nó thì git lỗi với cả repo (R1b). null = không có. */
-  brokenRecord(repo: string): Promise<string | null>;
+  /** Bản ghi worktree bị ghi dở mà app không tự gỡ được; còn nó thì git lỗi với cả repo (R1b). `recent`: có thể git khác đang tạo. null = không có. */
+  brokenRecord(repo: string): Promise<{ dir: string; recent: boolean } | null>;
   /** Commit base có `filter=lfs` trong `.gitattributes` / có `.gitmodules` (R1e). */
   baseFeatures(req: { repo: string; sha: string }): Promise<{ lfs: boolean; submodules: boolean }>;
   /** `git lfs` có trên máy. */
@@ -43,8 +43,10 @@ export interface WorkspacePrecheckPort {
 /** Lý do chặn của tiền kiểm (`SESSION_CREATE_BLOCK_REASONS`, #275): đứng trước `trust_required`. */
 type WorkspaceBlockReason = Extract<SessionCreateBlockReason, 'namespace_missing' | 'lfs_missing' | 'base_unavailable'>;
 
-const block = (reason: WorkspaceBlockReason, message: string, details: Record<string, string | null> = {}) =>
+const block = (reason: WorkspaceBlockReason, message: string, details: Record<string, string | boolean | null> = {}) =>
   new ApiFailure(apiError('validation_failed', message, { reason, details }));
+
+const brokenDetails = (r: { dir: string; recent: boolean } | null): Record<string, string | boolean> => (r === null ? {} : { brokenWorktree: r.dir, brokenRecent: r.recent });
 
 /** Chốt commit base của session sắp tạo (không có base thì không đọc được cấu hình nào). Chỉ đọc git và ghi khoá fetch của project. */
 export async function pinBase(
@@ -63,8 +65,7 @@ export async function pinBase(
   const mode: BaseMode = forkSha !== undefined ? { forkSha } : (base?.kind ?? 'remote');
   const resolved = await port.resolveBase({ repo: row.path, baseBranch, mode });
   if ('error' in resolved) {
-    const brokenWorktree = await port.brokenRecord(row.path);
-    return { blocked: block('base_unavailable', resolved.message, { baseBranch, ...(brokenWorktree === null ? {} : { brokenWorktree }) }) };
+    return { blocked: block('base_unavailable', resolved.message, { baseBranch, ...brokenDetails(await port.brokenRecord(row.path)) }) };
   }
   // Base mặc định của project, theo remote: ghi kết quả fetch như `project.fetch` (badge "base có thể cũ", commit cấu hình
   // ngoài session). Chỉ ghi khoá fetch trên dòng đọc lại trong transaction, giữ thay đổi xen giữa.
@@ -87,9 +88,9 @@ export async function checkWorkspace(port: WorkspacePrecheckPort, row: ProjectRo
   if (user === null) {
     return { blocked: block('namespace_missing', 'Không xác định được namespace cho tên branch (đặt ở Projects › Tổng quan)') };
   }
-  const brokenWorktree = await port.brokenRecord(row.path);
-  if (brokenWorktree !== null) {
-    return { blocked: block('base_unavailable', `Git không tạo được worktree vì thư mục "${brokenWorktree}" bị ghi dở`, { baseBranch: pin.baseBranch, brokenWorktree }) };
+  const broken = await port.brokenRecord(row.path);
+  if (broken !== null) {
+    return { blocked: block('base_unavailable', 'Git không tạo được worktree vì trong repo có bản ghi worktree ghi dở', { baseBranch: pin.baseBranch, ...brokenDetails(broken) }) };
   }
   const features = await port.baseFeatures({ repo: row.path, sha: pin.baseSha });
   if (features.lfs && !(await port.lfsAvailable(row.path))) {

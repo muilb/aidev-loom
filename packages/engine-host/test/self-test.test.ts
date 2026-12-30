@@ -115,7 +115,9 @@ describe('engine-host Self-test (F08 R7; T-08-09)', () => {
     const head = (await port.head(dir)) ?? '';
     const wt = path.join(home, 'worktrees', `${SELF_TEST_PREFIX}do`);
     git(dir, 'worktree', 'add', '-q', '--detach', wt, head);
-    fs.writeFileSync(path.join(dir, '.git', 'worktrees', path.basename(wt), 'commondir'), '');
+    const file = path.join(dir, '.git', 'worktrees', path.basename(wt), 'commondir');
+    fs.writeFileSync(file, '');
+    fs.utimesSync(file, new Date(0), new Date(0));
     fs.writeFileSync(`${wt}.creating`, JSON.stringify({ repo: dir, path: wt, sessionId: path.basename(wt), branch: '', startSha: head }));
     await port.withWorktree({ repo: dir, projectId: 'P1', sha: head }, async () => {});
     expect(fs.readdirSync(path.join(home, 'worktrees'))).toEqual([]);

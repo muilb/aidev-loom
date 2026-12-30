@@ -207,7 +207,8 @@ export async function resumeSessionWorktree(
   const target = sessionWorktreePath(req.aidevHome, req.sessionId);
   const half: HalfWorktree | null = readCreating({ repo: req.repo, path: target, sessionId: req.sessionId, startSha: req.startSha });
   if (half === null || !isBranchOf(req.branchBase, half.branch)) return adoptSessionWorktree(git, ws, req);
-  await ws.dropHalfRecords(req.repo, req.signal);
+  // Mỗi session chỉ do một engine chạy, nên lần tạo của chính nó chắc chắn đã dừng.
+  await ws.dropHalfRecords(req.repo, target, req.signal);
   const foreign = await foreignIn(git, half, req.signal);
   if (foreign !== null) throw cannotReuse(target, `có thứ không phải do lần tạo đó: ${foreign}`);
   try {

@@ -70,28 +70,48 @@ function isOurs(common: string, link: string): boolean {
   return mark !== null && pathKey(commonDirOf(mark.repo)) === pathKey(fs.realpathSync.native(common));
 }
 
+/** Bản ghi mới hơn chừng này có thể là của một git ở tiến trình khác đang ghi. */
+const RECENT_MS = 60_000;
+
+/** Bản ghi `commondir` rỗng còn lại trong repo. */
+export interface HalfRecord {
+  /** Thư mục bản ghi, đường dẫn đủ. */
+  dir: string;
+  /** Vừa ghi xong: có thể git khác đang tạo worktree, chờ một lát là hết. */
+  recent: boolean;
+}
+
+/** Khoá do `git worktree lock` đặt; lúc tạo worktree git tự đặt khoá có chữ này rồi bỏ khi xong. */
+const lockedByUser = (record: string): boolean => ![null, 'initializing'].includes(readAdmin(path.join(record, 'locked')));
+
 /**
  * Git bị ngắt lúc đang ghi `commondir` thì từ đó `fetch`, `worktree list/add/remove` lỗi với cả repo, và `worktree prune` không gỡ giúp.
  * Gỡ các bản ghi đó trong `<common>/worktrees`, không đụng thư mục làm việc. Chỉ gọi khi đang giữ khoá của repo, nên không có lần tạo
- * nào của app đang chạy. Trả các bản ghi hỏng còn lại, vì không chắc là của app hoặc không xoá được.
+ * nào của app đang chạy. `own` = worktree mà bên gọi biết chắc không còn ai tạo: gỡ ngay, không chờ hết {@link RECENT_MS}. Trả các bản
+ * ghi hỏng còn lại.
  */
-export function dropHalfRecords(common: string): string[] {
+export function dropHalfRecords(common: string, own?: string): HalfRecord[] {
   let names: string[];
   try {
     names = fs.readdirSync(path.join(common, 'worktrees'));
   } catch {
     return [];
   }
-  return names.map((n) => path.join(common, 'worktrees', n)).filter((record) => {
+  return names.flatMap((name): HalfRecord[] => {
+    const dir = path.join(common, 'worktrees', name);
+    const file = path.join(dir, 'commondir');
+    if (readAdmin(file) !== '') return [];
     // Git ghi `gitdir` trước `commondir`; `gitdir` cũng rỗng thì git tự bỏ qua bản ghi, không hỏng gì.
-    const link = readAdmin(path.join(record, 'gitdir'));
-    if (readAdmin(path.join(record, 'commondir')) !== '' || !link) return false;
+    const link = readAdmin(path.join(dir, 'gitdir'));
+    if (!link) return [];
     try {
-      if (!isOurs(common, link)) return true;
-      fs.rmSync(record, { recursive: true, force: true, maxRetries: 3, retryDelay: 100 });
-      return false;
+      const isOwn = own !== undefined && samePath(path.dirname(link), own);
+      const recent = !isOwn && Date.now() - fs.statSync(file).mtimeMs < RECENT_MS;
+      if (recent || (!isOwn && lockedByUser(dir)) || !isOurs(common, link)) return [{ dir, recent }];
+      fs.rmSync(dir, { recursive: true, force: true, maxRetries: 3, retryDelay: 100 });
+      return [];
     } catch {
-      return true;
+      return [{ dir, recent: false }];
     }
   });
 }

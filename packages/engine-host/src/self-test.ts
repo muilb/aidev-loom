@@ -99,7 +99,7 @@ export function selfTestPort(d: SelfTestDeps): SelfTestPort {
       } finally {
         release?.();
         if (key !== undefined) {
-          await quiet(() => d.workspace.dropHalfRecords(repo));
+          await quiet(() => d.workspace.dropHalfRecords(repo, wt));
           await d.mutex.run(key, async () => {
             await removeWorktree(repo, wt);
             await quiet(() => d.git.run(repo, ['worktree', 'prune']));

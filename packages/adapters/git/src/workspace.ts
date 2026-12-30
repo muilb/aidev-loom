@@ -11,7 +11,7 @@ import { commitSession, type SessionCommitRequest } from './commit.ts';
 import type { GhClient } from './gh.ts';
 import { NETWORK_TIMEOUT_MS, WorkspaceError, type GitClient, type GitRunOptions } from './git.ts';
 import { RepoMutex, withLockRetry } from './lock.ts';
-import { dropHalfRecords, type HalfWorktree } from './creating-mark.ts';
+import { dropHalfRecords, type HalfRecord, type HalfWorktree } from './creating-mark.ts';
 import { discardHalfWorktree } from './half-worktree.ts';
 import { createPr } from './pr.ts';
 import { type PrWatchRequest, type PrWatchResult, watchPr } from './pr-watch.ts';
@@ -51,8 +51,8 @@ export interface GitWorkspace
   addWorktree(req: WorktreeAddRequest): Promise<{ path: string; headSha: string; durationMs: number; gitDir: string }>;
   /** Đọc góp ý và commit không do app đẩy của một PR (F10 R8b, R11); lỗi thì trả về, không ném. */
   watchPr(req: PrWatchRequest): Promise<PrWatchResult>;
-  /** Lấy khoá repo một lần, chỉ để gỡ bản ghi worktree tạo dở, để các lệnh `git worktree` sau đó chạy được. Trả bản ghi hỏng còn lại. */
-  dropHalfRecords(repo: string, signal?: AbortSignalLike): Promise<string[]>;
+  /** Lấy khoá repo một lần, chỉ để gỡ bản ghi worktree tạo dở, để các lệnh `git worktree` sau đó chạy được. `own`: worktree không còn ai tạo. Trả bản ghi hỏng còn lại. */
+  dropHalfRecords(repo: string, own?: string, signal?: AbortSignalLike): Promise<HalfRecord[]>;
   /** Gỡ worktree mà một lần tạo trước bỏ dở (`resumeSessionWorktree` đã kiểm). */
   discardHalfWorktree(half: HalfWorktree, signal?: AbortSignalLike): Promise<void>;
   /** Cần `gitDir` từ `addWorktree`; thiếu → `dirty_tree` (không tin file `.git` trong cây). */
@@ -125,7 +125,7 @@ export function createGitWorkspace(o: GitWorkspaceOptions): GitWorkspace {
       return { path: canonicalPath(req.path), headSha, durationMs: Date.now() - started, gitDir };
     },
 
-    dropHalfRecords: (repo, signal) => locked(repo, signal, async () => dropHalfRecords(await commonDir(repo))),
+    dropHalfRecords: (repo, own, signal) => locked(repo, signal, async () => dropHalfRecords(await commonDir(repo), own)),
     discardHalfWorktree: (half, signal) => discardHalfWorktree(fetchCtx, half, signal),
     commitAll: (req) => commitAll(fetchCtx, req),
     pushChecked: (req) => pushChecked(fetchCtx, req),
@@ -191,7 +191,7 @@ async function undoWorktree(
   if (!had.pathExisted) {
     await quiet(() => write(req.repo, ['worktree', 'remove', '--force', '--force', req.path], { okCodes: [0, 128] }));
     // Bản ghi ghi dở làm lệnh trên lỗi, và mọi lệnh sau của repo cũng vậy.
-    dropHalfRecords(had.common);
+    dropHalfRecords(had.common, req.path);
     // Process git bị dừng giữa `worktree add` có thể để lại thư mục chưa đăng ký; thư mục này do lần gọi này tạo.
     if (fs.existsSync(req.path)) await quiet(() => fs.promises.rm(req.path, { recursive: true, force: true }));
     await quiet(() => write(req.repo, ['worktree', 'prune']));
