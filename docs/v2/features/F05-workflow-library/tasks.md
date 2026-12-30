@@ -39,7 +39,7 @@ Trạng thái: **draft, chờ Owner duyệt**. Plan: [§12](plan.md#12-phase-3-s
 | Task | Mô tả | File chạm chính | AC / INV | Phụ thuộc | Điểm | Đích | Mức | Trạng thái |
 |---|---|---|---|---|---|---|---|---|
 | T-05-17 | **Khai báo lệnh soạn workflow**: các lệnh và topic ở plan §12.4, mã lỗi, hai event; sửa đặc tả ở §12.6; ADR-028 | `contracts/src/api/workflow-edit.ts`, `docs/v2`, `docs/adr` | AC-05-06 (khai báo) | — | 1–9 | main | 2 | todo |
-| T-05-18 | **Dời bảng loại bước sang `contracts`** để editor và engine dùng chung; không đổi hành vi, không sửa test | `contracts/src/workflow-steps.ts`, `workflow-catalog/src/step-config.ts` | AC-05-06 (một phần) | — | — | int | 2 | todo |
+| T-05-18 | **Dời bảng loại bước sang `contracts`** để editor và engine dùng chung; không đổi hành vi, không sửa test. **Làm đầu tiên khi được duyệt: F07 (T-07-01) chờ task này** | `contracts/src/workflow-steps.ts`, `workflow-catalog/src/step-config.ts` | AC-05-06 (một phần) | — | — | int | 2 | todo |
 | T-05-19 | **Gói `service-workflow-library` và nguồn `user`**: trần dòng, luật phụ thuộc, CODEOWNERS; đọc thư mục, prompt, file hỏng thì bỏ qua kèm lý do; catalog gộp ba tầng; session chạy được bản `user` | `workflow-library/`, `workflow-catalog/src/project-source.ts`, `engine-host/src/user-workflows.ts` | AC-05-08, INV-04 | T-05-17, T-05-18 | 3, 5 | int | 2 | todo |
 | T-05-20 | **Kiểm lỗi có số dòng**: `workflow.validate`, `workflow.schema`; gợi ý tên gần đúng; `prompt_file` không tồn tại | `workflow-library/src/validate.ts` | AC-05-02, AC-05-03, AC-05-06, AC-05-10 (engine) | T-05-19 | — | int | 2 | todo |
 | T-05-21 | **Kiểm theo project**: vai trò, tên check, `restrict.providers`, `requires`; chưa chọn project thì chỉ cảnh báo | `workflow-library/src/project-check.ts`, `engine-host` | AC-05-14 (engine) | T-05-20 | — | int | 2 | todo |
@@ -56,5 +56,5 @@ Trạng thái: **draft, chờ Owner duyệt**. Plan: [§12](plan.md#12-phase-3-s
 | T-05-32 | **Khung chạy thử**: chọn bước trượt mấy lần, nhãn của `decide`, hiện trình tự bước | `screens/workflows/dry-run/` | AC-05-05, AC-05-11 | T-05-26, T-05-28 | — | int | 1 | todo |
 | T-05-33 | **E2E bản đóng gói** `workflows-edit.e2e.ts` và ảnh chuẩn VI / JA | `apps/desktop/e2e/` | AC-05-01, AC-05-07, AC-05-13 | T-05-29 đến T-05-32 | — | int | 1 | todo |
 
-**Thứ tự.** T-05-17 và T-05-18 đi đầu, chạy song song được. T-05-27 chỉ chờ điểm 1 và 2 nên làm sớm để biết editor chạy được trên bản đóng gói. Sau T-05-20, các task
+**Thứ tự.** T-05-18 làm đầu tiên vì T-07-01 của F07 chờ; T-05-17 chạy song song được. T-05-27 chỉ chờ điểm 1 và 2 nên làm sớm để biết editor chạy được trên bản đóng gói. Sau T-05-20, các task
 T-05-21, 22, 23 và 26 làm song song. Phần giao diện từ T-05-28 trở đi xếp theo thứ tự, vì cùng sửa một màn.

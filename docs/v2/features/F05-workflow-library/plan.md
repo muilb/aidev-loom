@@ -473,7 +473,7 @@ AC-05-01 đến AC-05-08 và AC-05-10 đến AC-05-14. AC-05-09 và AC-05-15 đ�
 | `apps/desktop/e2e/` | 1 | `workflows-edit.e2e.ts` |
 
 **Ranh giới với F07.** Cloud 1 giữ khai báo bước `review`: schema, step type, và dòng của `review` trong bảng loại bước. F05 chỉ đọc bảng này. T-05-18 dời
-bảng sang file mới, nên phải vào **trước** khi F07 thêm dòng `review`; F07 vào trước thì T-05-18 dời nguyên cả dòng đó. Chạy thử không cần biết riêng về
+bảng sang file mới và phải vào **trước** T-07-01, để F07 thêm dòng `review` vào chỗ mới một lần (Duet chốt 2026-12-30). Chạy thử không cần biết riêng về
 `review`: bước nào cũng thay bằng một bước giả.
 
 ### 12.3 Vì sao cần gói mới
