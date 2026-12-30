@@ -50,7 +50,7 @@ async function typeRequest(user: ReturnType<typeof userEvent.setup>) {
 describe('budget trong Xem trước (F02 R6b, T-02-10)', () => {
   it('AC-02-14 (UI): trần 2M, đặt 1M → session.create gửi budget 1M, snapshot session có budget 1M', async () => {
     const env = await open('chat');
-    expect(env.tokens).toHaveProperty('value', String(DEFAULT_CHAT_BUDGET.tokens));
+    expect(env.tokens).toHaveProperty('value', DEFAULT_CHAT_BUDGET.tokens.toLocaleString('vi'));
     await env.user.clear(env.tokens);
     await env.user.type(env.tokens, '1000000');
     await typeRequest(env.user);
@@ -132,7 +132,7 @@ describe('workflow khai budget cao hơn trần đang đặt (F02 R6b, T-12-36)',
 
   it('AC-12-07 (UI): token / phút của workflow vượt trần → mở hộp thoại là thấy lỗi ở ô, chưa sửa gì đã khoá Bắt đầu; hạ xuống trần → gửi giá trị đã hạ', async () => {
     const env = await open('chat', { budget: { tokens: 2_000_000, turns: 50, minutes: 240 }, budgetCap: cap });
-    expect(env.tokens).toHaveProperty('value', '2000000');
+    expect(env.tokens).toHaveProperty('value', '2.000.000');
     expect(env.tokens.getAttribute('aria-invalid')).toBe('true');
     expect(screen.getByText('Vượt trần 1.000.000.')).toBeTruthy();
     expect(screen.getByText('Vượt trần 60.')).toBeTruthy();

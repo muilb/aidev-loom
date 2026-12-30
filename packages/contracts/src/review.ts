@@ -5,6 +5,7 @@ import type { AbortSignalLike } from './common.ts';
 import { agentRefFromYaml, YamlAgentRefSchema } from './roles.ts';
 import { type Finding, FINDING_SEVERITIES, FindingSeveritySchema, REVIEWER_KEY } from './finding.ts';
 import { StepMemorySchema } from './workflow.ts';
+import { isInsidePath } from './workflow-refs.ts';
 
 /** Số reviewer tối đa trong một bước (Q-F07-5, Owner chốt 2026-12-30). */
 export const REVIEWERS_MAX = 3;
@@ -22,15 +23,15 @@ export const ReviewerSpecSchema = z.strictObject({
 });
 export type ReviewerSpec = z.infer<typeof ReviewerSpecSchema>;
 
+const InsidePathSchema = z.string().min(1).max(260).refine(isInsidePath, { message: 'path_outside_repo' });
+
 /**
  * Ngữ cảnh để đối chiếu (R1b): chữ, hoặc file / mẫu đường dẫn tính từ gốc repo. `text` không đặt trần hay cấm rỗng ở đây vì bước
  * đọc lại config sau khi thay template; trần của cả phần này là `REVIEW_LIMITS.context`.
  */
 export const ReviewContextSchema = z.union([
   z.strictObject({ text: z.string() }),
-  z.strictObject({
-    files: z.array(z.string().min(1).max(260).refine((p) => !/^([\\/]|[A-Za-z]:)/.test(p) && !p.split(/[\\/]/).includes('..'), { message: 'path_outside_repo' })).min(1).max(50),
-  }),
+  z.strictObject({ files: z.array(InsidePathSchema).min(1).max(50) }),
 ]);
 export type ReviewContext = z.infer<typeof ReviewContextSchema>;
 
@@ -48,7 +49,8 @@ export const ReviewStepWithSchema = z.strictObject({
   parallel: z.literal(false, { error: 'parallel_unsupported' }).default(false),
   diversity: RoleAssignmentSchema.shape.diversity.unwrap().default('model'),
   context: z.array(ReviewContextSchema).max(20).default([]),
-  criteria_file: z.string().min(1).max(260).optional(),
+  /** File tiêu chí đi kèm prompt, tính từ thư mục workflow như `prompt_file`. */
+  criteria_file: InsidePathSchema.optional(),
   memory: StepMemorySchema.optional(),
   threshold: ReviewThresholdSchema.default({ max_critical: 0, max_major: 0 }),
 });

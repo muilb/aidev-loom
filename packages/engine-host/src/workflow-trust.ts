@@ -1,14 +1,15 @@
 // Tin cậy workflow của project (F12 R2d, INV-21, INV-10; T-05-11): nối danh mục (`service-workflow-catalog`), git
 // (`adapters/git`) và tập đã tin cậy (`service-project`) cho `workflow.trustInfo`, `workflow.trust` và cổng tạo session.
 // Mọi thứ đọc ở một commit từ object git: không fetch, không đọc working tree.
-import { AIDEV_DIR, lastCommitOf, readPathsAt } from '@aidev/adapter-git';
+import { AIDEV_DIR, commitOf, lastCommitOf, readPathsAt } from '@aidev/adapter-git';
 import {
   ApiFailure, apiError, PREVIEW_NOTICE_LIMITS, TERMINAL_STATES, WORKFLOW_CHANGED, WORKFLOW_TRUST_LIMITS, WorkflowTrustPathSchema, WorkspacePinSchema,
-  type ApiParsedInput, type Db, type WorkflowTrustInfo,
+  type ApiParsedInput, type Db, type WorkflowTrustFile, type WorkflowTrustInfo,
 } from '@aidev/contracts';
 import { forkBase, type KernelRouter, type KernelServices, requireSessionRow, type SnapshotSources, type WorkflowEntry } from '@aidev/kernel';
 import { createProjectStore, grantWorkflowTrust, workflowFileTrust, type WorkflowFilesPort } from '@aidev/service-project';
-import { type LayeredCatalog, type PreviewPorts, type PromptBlob, staticNotices, workflowContent, type WorkflowPromptPort } from '@aidev/service-workflow-catalog';
+import { type LayeredCatalog, type PromptBlob, staticNotices, type WorkflowContent, workflowContent, type WorkflowPromptPort } from '@aidev/service-workflow-catalog';
+import type { PreviewPorts } from '@aidev/service-workflow-library';
 import { assertCheckedCommands, type CheckedCommands, commandBlob } from './command-files.ts';
 import { type PluginSlotDeps, readPlugin } from './plugin-snapshot.ts';
 import { previewBase } from './preview.ts';
@@ -107,14 +108,7 @@ export function previewPromptText(d: WorkflowTrustDeps, builtIn: NonNullable<Sna
   };
 }
 
-type At = Pick<ApiParsedInput<'workflow.trustInfo'>, 'id' | 'base' | 'forkFrom'> & { projectId: string };
-
-/** Workflow của project; nguồn `user` (F05 R2b) do phần engine của T-05-25 nối, tới lúc đó là `unsupported`. */
-function ofProject<T extends Pick<ApiParsedInput<'workflow.trustInfo'>, 'source' | 'projectId'>>(input: T): T & { projectId: string } {
-  const { source, projectId } = input;
-  if (source === 'user' || projectId === undefined) throw new ApiFailure(apiError('unsupported', 'Chưa xác nhận được workflow của người dùng'));
-  return { ...input, projectId };
-}
+export type TrustAt = Pick<ApiParsedInput<'workflow.trustInfo'>, 'id' | 'base' | 'forkFrom'> & { projectId: string };
 
 /** Commit fork của session nguồn, cùng điều kiện với `session.fork` (F10 R8). */
 function forkCommit(db: Db, projectId: string, sessionId: string): string {
@@ -128,70 +122,124 @@ function forkCommit(db: Db, projectId: string, sessionId: string): string {
 /** Workflow, branch hay commit đã xem không còn (khác với lỗi đọc git, vốn ném lỗi khác). */
 const gone = (err: unknown): boolean => err instanceof ApiFailure && (err.error.code === 'not_found' || err.error.reason === 'workflow_invalid');
 
-/** `workflow.trustInfo` (query), `workflow.trust` (command, chỉ UI gọi: INV-10). */
-export function registerWorkflowTrustHandlers(router: KernelRouter, d: Omit<WorkflowTrustDeps, 'db'>): void {
-  const services: Pick<KernelServices, 'db' | 'events'> = router.services;
-  const { db } = services;
+/** `workflow.trustInfo` và `workflow.trust` của một nguồn. */
+export interface TrustHandlers<P = string> {
+  info(input: ApiParsedInput<'workflow.trustInfo'> & { projectId: P }): Promise<WorkflowTrustInfo>;
+  trust(input: ApiParsedInput<'workflow.trust'> & { projectId: P }): Promise<void>;
+}
+
+export const workflowChanged = () => new ApiFailure(apiError('conflict', 'Workflow đã đổi từ lúc xem, xem lại trước khi tin cậy', { reason: WORKFLOW_CHANGED }));
+
+/** Đúng các file vừa đọc, không thiếu không thừa; file không đọc được đủ thì không bao giờ khớp. */
+export const sameFiles = (now: WorkflowContent['files'], sent: readonly WorkflowTrustFile[]): boolean =>
+  now.length === sent.length && now.every((n) => sent.some((f) => f.kind === n.kind && f.path === n.path && f.sha256 === n.sha256));
+
+/** Lỗi vì thứ đã xem không còn → `false`; lỗi khác ném tiếp. */
+export const goneIsFalse = (err: unknown): false => {
+  if (gone(err)) return false;
+  throw err;
+};
+
+/** Project đang dùng, commit cấu hình mà session sẽ đọc, và commit gần nhất đổi một file. */
+export function projectCommits(d: WorkflowTrustDeps) {
+  const { db, git } = d;
   const store = createProjectStore(db);
-  const { source, catalog, prompts } = reader({ ...d, db });
+  const source = projectWorkflowSource(d);
   const active = (projectId: string) => {
     const row = store.getActive(projectId);
     if (!row) throw new ApiFailure(apiError('not_found', 'Không có project', { reason: 'project_not_found' }));
     return row;
   };
-  const commitAt = async ({ projectId, base, forkFrom }: At): Promise<string> => {
-    const row = active(projectId);
-    const sha = forkFrom !== undefined ? forkCommit(db, projectId, forkFrom)
-      : base !== undefined ? ((await previewBase(d.git.git, row, base))?.sha ?? null) : await source.configSha(projectId);
-    if (sha === null) throw new ApiFailure(apiError('not_found', 'Không đọc được commit cấu hình của project (02 §3.9)', { reason: 'config_commit_not_found' }));
+  /** Worktree bị xoá thì commit thường vẫn còn trong repo; mất cả commit thì `session.fork` cũng từ chối với mã này. */
+  const forkAt = async (projectId: string, root: string, forkFrom: string): Promise<string> => {
+    const sha = forkCommit(db, projectId, forkFrom);
+    if ((await commitOf(git.git, root, sha)) === null) throw new ApiFailure(apiError('validation_failed', 'Commit cuối của session nguồn không còn trong repo', { reason: 'base_unavailable' }));
     return sha;
   };
-  const contentAt = async ({ projectId, id }: At, sha: string) => {
+  return {
+    active,
+    async commitAt({ projectId, base, forkFrom }: TrustAt): Promise<string> {
+      const row = active(projectId);
+      const sha = forkFrom !== undefined ? await forkAt(projectId, row.path, forkFrom)
+        : base !== undefined ? ((await previewBase(git.git, row, base))?.sha ?? null) : await source.configSha(projectId);
+      if (sha === null) throw new ApiFailure(apiError('not_found', 'Không đọc được commit cấu hình của project (02 §3.9)', { reason: 'config_commit_not_found' }));
+      return sha;
+    },
+    /** Không đọc được `git log` → tác giả rỗng. */
+    async lastCommits(projectId: string, sha: string, files: readonly string[]): Promise<(file: string) => { sha: string; author: string }> {
+      const root = active(projectId).path;
+      const last = new Map(await Promise.all(files.map(async (f) => [f, await lastCommitOf(git.git, root, sha, f).catch(() => null)] as const)));
+      return (file) => last.get(file) ?? { sha, author: '' };
+    },
+  };
+}
+
+type TrustKind = WorkflowTrustFile['kind'];
+
+/** Phần của `trustInfo` không phụ thuộc nguồn: mỗi file kèm trạng thái và commit gần nhất đổi nó. */
+export function reviewedInfo(
+  c: WorkflowContent & Pick<WorkflowTrustInfo, 'workflow'>, trustOf: (f: WorkflowContent['files'][number]) => 'trusted' | 'changed' | 'new' | 'unreadable',
+  lastCommit: (kind: TrustKind, path: string) => WorkflowTrustInfo['file']['lastCommit'],
+): Omit<WorkflowTrustInfo, 'source' | 'configSha'> {
+  const review = (kind: TrustKind, { path, sha256 }: { path: string; sha256: string }) => {
+    const trust = trustOf({ kind, path, sha256 });
+    return { trust: trust === 'unreadable' ? ('new' as const) : trust, lastCommit: lastCommit(kind, path) };
+  };
+  return {
+    state: c.files.every((f) => trustOf(f) === 'trusted') ? 'trusted' : 'untrusted',
+    file: { ...c.file, ...review('workflow', c.file) },
+    workflow: c.workflow,
+    prompts: c.prompts.map((p) => (p.status === 'complete' ? { ...p, ...review('prompt', p) } : p)),
+    ...(c.commands.length > 0 ? { commands: c.commands.map((x) => (x.status === 'complete' ? { ...x, ...review('command', x) } : x)) } : {}),
+    notices: staticNotices(c.workflow).slice(0, PREVIEW_NOTICE_LIMITS.notices),
+  };
+}
+
+/** Workflow của project (F12 R2d). */
+export function projectTrust(services: Pick<KernelServices, 'db' | 'events'>, d: WorkflowTrustDeps): TrustHandlers {
+  const { catalog, prompts } = reader(d);
+  const { active, commitAt, lastCommits } = projectCommits(d);
+  const contentAt = async ({ projectId, id }: TrustAt, sha: string) => {
     const { workflow, file } = await catalog.find(id, { projectId, source: 'project', at: sha });
     return { workflow, ...(await workflowContent(prompts, { projectId, sha, file }, workflow)) };
   };
 
-  router.handle('workflow.trustInfo', async (raw): Promise<WorkflowTrustInfo> => {
-    const input = ofProject(raw);
-    const root = active(input.projectId).path;
-    const configSha = await commitAt(input);
-    const c = await contentAt(input, configSha);
-    const lastOf = async (file: string) => (await lastCommitOf(d.git.git, root, configSha, file).catch(() => null)) ?? { sha: configSha, author: '' };
-    const last = new Map(await Promise.all(c.files.flatMap((f) => (f.sha256 === null ? [] : [lastOf(f.path).then((l) => [f.path, l] as const)]))));
-    // Tập tin cậy đọc sau cùng, một lần cho mọi file.
-    const { meta } = active(input.projectId);
-    const review = (kind: 'workflow' | 'prompt' | 'command', f: { path: string; sha256: string }) => {
-      const trust = workflowFileTrust(meta, { kind, path: f.path, sha256: f.sha256 });
-      return { trust: trust === 'unreadable' ? ('new' as const) : trust, lastCommit: last.get(f.path) ?? { sha: configSha, author: '' } };
-    };
-    return {
-      state: c.files.every((f) => workflowFileTrust(meta, f) === 'trusted') ? 'trusted' : 'untrusted',
-      configSha,
-      file: { ...c.file, ...review('workflow', c.file) },
-      workflow: c.workflow,
-      prompts: c.prompts.map((p) => (p.status === 'complete' ? { ...p, ...review('prompt', p) } : p)),
-      ...(c.commands.length > 0 ? { commands: c.commands.map((x) => (x.status === 'complete' ? { ...x, ...review('command', x) } : x)) } : {}),
-      notices: staticNotices(c.workflow).slice(0, PREVIEW_NOTICE_LIMITS.notices),
-    };
-  });
+  return {
+    async info(input) {
+      const configSha = await commitAt(input);
+      const c = await contentAt(input, configSha);
+      const last = await lastCommits(input.projectId, configSha, c.files.flatMap((f) => (f.sha256 === null ? [] : [f.path])));
+      // Tập tin cậy đọc sau cùng, một lần cho mọi file.
+      const { meta } = active(input.projectId);
+      return { configSha, ...reviewedInfo(c, (f) => workflowFileTrust(meta, f), (_kind, path) => last(path)) };
+    },
+    async trust(input) {
+      const { projectId, id, configSha, files } = input;
+      const root = active(projectId).path;
+      const same = async (sha: string) => (await commitAt(input)) === sha && sameFiles((await contentAt(input, sha)).files, files);
+      const ok = configSha !== null && (await same(configSha).catch(goneIsFalse));
+      // Project gỡ giữa chừng thì báo đúng như vậy, không báo workflow đã đổi.
+      active(projectId);
+      if (!ok) throw workflowChanged();
+      grantWorkflowTrust(services, { projectId, root, id, configSha, files });
+    },
+  };
+}
 
-  router.handle('workflow.trust', async (raw) => {
-    const input = ofProject(raw);
-    const { projectId, id, configSha, files } = input;
-    const root = active(projectId).path;
-    const same = async (sha: string): Promise<boolean> => {
-      if ((await commitAt(input)) !== sha) return false;
-      const now = (await contentAt(input, sha)).files;
-      return now.length === files.length && now.every((n) => files.some((f) => f.kind === n.kind && f.path === n.path && f.sha256 === n.sha256));
-    };
-    const ok = configSha !== null && await same(configSha).catch((err: unknown) => {
-      if (gone(err)) return false;
-      throw err;
-    });
-    // Project gỡ giữa chừng thì báo đúng như vậy, không báo workflow đã đổi.
-    active(projectId);
-    if (!ok) throw new ApiFailure(apiError('conflict', 'Workflow đã đổi từ lúc xem, xem lại trước khi tin cậy', { reason: WORKFLOW_CHANGED }));
-    grantWorkflowTrust(services, { projectId, root, id, configSha, files });
+/** `workflow.trustInfo` (query), `workflow.trust` (command, chỉ UI gọi: INV-10), theo nguồn của workflow. */
+export function registerWorkflowTrustHandlers(router: KernelRouter, by: { project?: TrustHandlers | undefined; user?: TrustHandlers<string | undefined> | undefined }): void {
+  const none = () => new ApiFailure(apiError('unsupported', 'Engine chưa nối nguồn workflow này', { reason: 'not_configured' }));
+  router.handle('workflow.trustInfo', async (input) => {
+    const { source, projectId } = input;
+    if (source === 'user' && by.user) return by.user.info({ ...input, projectId });
+    if (source === 'user' || projectId === undefined || !by.project) throw none();
+    return by.project.info({ ...input, projectId });
+  });
+  router.handle('workflow.trust', async (input) => {
+    const { source, projectId } = input;
+    if (source === 'user' && by.user) await by.user.trust({ ...input, projectId });
+    else if (source === 'user' || projectId === undefined || !by.project) throw none();
+    else await by.project.trust({ ...input, projectId });
     return { ok: true as const };
   });
 }

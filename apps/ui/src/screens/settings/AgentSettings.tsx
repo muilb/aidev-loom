@@ -37,7 +37,7 @@ function ResolveSection() {
       <div className="st-head">
         <h3 id={`${id}-title`}>{t('agentSettings.resolveTitle')}</h3>
         <label htmlFor={`${id}-project`}>{t('agentSettings.resolveProject')}</label>{' '}
-        <select id={`${id}-project`} value={projectId} onChange={(e) => setProjectId(e.target.value)}>
+        <select className="sh-input" id={`${id}-project`} value={projectId} onChange={(e) => setProjectId(e.target.value)}>
           <option value="">{t('agentSettings.noProject')}</option>
           {(projects.data?.items ?? []).map(({ project: p }) => (
             <option key={p.id} value={p.id}>

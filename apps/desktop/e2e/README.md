@@ -55,6 +55,28 @@ Khoá `partial` của kịch bản `aidev/fake-script@1` là danh sách mẩu ch
 Đo bằng DOM, không so ảnh (AC-16-28): mỗi màn của bảng F16 R31 ở cửa sổ 1 280, 1 920, 2 560 px; các nhóm của Settings ở khung
 chính 1 200 và 1 199 px, VI và JA. Thêm màn mới vào bảng R31 thì thêm một lần đo ở đây.
 
+## Bảng việc nhóm, mức 0 — T-17-33 (`team-board.e2e.ts`)
+
+Trạm thật chạy bằng dòng lệnh của người giữ trạm, ở một tiến trình riêng (`station.ts`): không import `apps/station` (01 §3.1). Cổng do
+hệ điều hành chọn, chỉ nghe ở 127.0.0.1, dữ liệu trong thư mục tạm. App cất khoá máy bằng `safeStorage` thật.
+
+Một ca đi hết đường của người dùng: `Ctrl+6` khi chưa nối, đọc và xác nhận dấu, mã mời, ghép project, mở sprint, thêm và nhận thẻ, mở lại
+app, "Bắt đầu", duyệt, "Chờ review" kèm link PR.
+
+Các bước dùng chung (nối trạm, ghép project, mở sprint, thêm và nhận thẻ) ở `board-app.ts`.
+
+## Bảng việc nhóm, mức 1 — T-17-43 (`team-board-auto.e2e.ts`)
+
+Máy tự lấy thẻ đã nhận (AC-17-02, 08, 09). Bước `code` của agent giả chờ một file cổng (`wait` trong kịch bản), nên test biết chắc session
+nào đang chạy mà không phải canh giờ: ba thẻ chạy lần lượt tới bước duyệt, tạm dừng còn sau khi mở lại app, "Dừng hết" trong 10 giây.
+
+Ảnh chuẩn của màn Bảng việc và Settings › Trạm ở `team-board-shots.e2e.ts`: VI và JA, cửa sổ 1280×800 và 1920×1080.
+
+## Lập sprint — T-17-81 (`sprint-plan.e2e.ts`)
+
+Từ soạn kế hoạch tới "Sẵn sàng" (AC-17-46, 49, 50): chọn tám thẻ, gán người và cỡ một lần, đổi thứ tự, mở lại app thì còn nguyên, đưa đi mở
+một sprint, thẻ thứ chín thêm vào sprint đang mở. Mất mạng và hai người cùng lập thì ở `apps/station/test/two-apps/plan*.test.ts`.
+
 ## Ảnh chụp 6 màn VI/JA — AC-16-10 (`phase1-exit.e2e.ts`, T-16-14)
 
 6 màn Phase 1 (F16 §3, R2): Sessions · Workflows · Projects · Memory · Audit · Settings, mỗi màn ở VI và JA,
@@ -74,7 +96,7 @@ Mỗi lần chạy, test:
 
 Ngưỡng (`playwright.config.ts`): `threshold: 0.2` (độ lệch màu mỗi điểm ảnh, bỏ qua antialias) và
 `maxDiffPixelRatio: 0.001` (≤ ~1 000 điểm ảnh khác trên 1 024 000). Vùng đổi theo lần chạy được che: phần tử `<time>`
-và phần tử có thuộc tính `data-volatile`.
+và phần tử có thuộc tính `data-volatile`. Riêng giờ fetch ở thanh trạng thái thì `shot` ẩn hẳn, vì chữ dài ngắn khác nhau theo lúc chụp.
 
 ### Ảnh chuẩn của màn / hộp thoại khác (`shots.ts`)
 

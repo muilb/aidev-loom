@@ -1,0 +1,41 @@
+/* Nút icon: khung 30 px, icon 18 px. Có chữ thì là nút chính của vùng: cao 32 px, màu nhấn. */
+.icon-btn {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--bg);
+  color: var(--fg-muted);
+  cursor: pointer;
+}
+
+.icon-btn:hover {
+  border-color: var(--accent);
+  color: var(--fg);
+}
+
+.icon-btn-main {
+  width: auto;
+  min-width: 32px;
+  height: 32px;
+  padding: 0 6px;
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 10%, var(--bg));
+  color: var(--accent);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.icon-btn-main:hover {
+  background: color-mix(in srgb, var(--accent) 18%, var(--bg));
+}
+
+.icon-btn-text {
+  padding-inline-end: 4px;
+}

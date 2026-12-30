@@ -9,6 +9,8 @@ import { readyConnection } from './fake-connection.ts';
 const A = '01J0000000000000000000000A';
 const B = '01J0000000000000000000000B';
 const S = '01J0000000000000000000000S';
+/** Id webContents của cửa sổ chính trong `setup`; cửa sổ project là 2, 3… */
+const MAIN = 1;
 
 class FakeWin implements WorkWindow {
   shown = true;
@@ -53,6 +55,8 @@ function setup(opts: { saved?: Record<string, { open: boolean }>; projects?: Rec
   const patches: unknown[] = [];
   const made: FakeWin[] = [];
   const drafts = new Map<FakeWin, number>();
+  /** Phần theo id project trong số đó. */
+  const partial = new Map<FakeWin, Record<string, number>>();
   const ask = vi.fn((_w: FakeWin): Promise<boolean> => Promise.resolve(false));
   const state = { quitting: false, lastClose: 0, raised: 0, errors: [] as unknown[] };
   const call = async (name: string, input: unknown): Promise<unknown> => {
@@ -72,6 +76,8 @@ function setup(opts: { saved?: Record<string, { open: boolean }>; projects?: Rec
     onLastClose: () => (state.lastClose++, state.quitting),
     onRaised: () => void state.raised++,
     drafts: (w) => drafts.get(w) ?? 0,
+    projectDrafts: (w, id) => partial.get(w)?.[id] ?? 0,
+    idOf: (w) => (w === main ? MAIN : made.indexOf(w) + 2),
     confirmDiscard: ask,
     navigateChannel: IPC.navigate,
     onError: (e) => void state.errors.push(e),
@@ -83,7 +89,7 @@ function setup(opts: { saved?: Record<string, { open: boolean }>; projects?: Rec
     await vi.waitFor(() => expect(made.some((w) => w.url.includes(A) && !w.dead)).toBe(true));
     return made.findLast((w) => w.url.includes(A)) as FakeWin;
   };
-  return { ww, main, made, patches, projects, state, openA, drafts, ask };
+  return { ww, main, made, patches, projects, state, openA, drafts, partial, ask };
 }
 
 afterEach(() => vi.restoreAllMocks());
@@ -264,18 +270,31 @@ describe('T-16-48 — đóng cửa sổ project còn bản nháp (F12 R25)', () 
     expect([win.shown, t.ww.current(), t.made.length]).toEqual([true, win, 1]);
   });
 
-  it('hộp gỡ project hỏi số bản nháp ở cửa sổ riêng: kể cả đang ẩn; không có cửa sổ hoặc id sai dạng → 0', async () => {
+  it('hộp gỡ project ở cửa sổ chính hỏi số bản nháp ở cửa sổ riêng: kể cả đang ẩn; không có cửa sổ hoặc id sai dạng → 0', async () => {
     const t = setup();
-    expect(t.ww.draftsOf(A)).toBe(0);
+    expect(t.ww.draftsOf(A, MAIN)).toBe(0);
     const win = await t.openA();
     t.drafts.set(win, 2).set(t.main, 5);
-    expect([t.ww.draftsOf(A), t.ww.draftsOf(B), t.ww.draftsOf('../x'), t.ww.draftsOf(undefined)]).toEqual([2, 0, 0, 0]);
+    t.partial.set(t.main, { [A]: 3 });
+    expect([A, B, '../x', undefined].map((id) => t.ww.draftsOf(id, MAIN))).toEqual([2, 0, 0, 0]);
     t.main.close();
     win.close();
     t.ww.hideLast();
-    expect([win.shown, t.ww.draftsOf(A)]).toEqual([false, 2]);
+    expect([win.shown, t.ww.draftsOf(A, MAIN)]).toEqual([false, 2]);
     win.destroy();
-    expect(t.ww.draftsOf(A)).toBe(0);
+    expect(t.ww.draftsOf(A, MAIN)).toBe(0);
+  });
+
+  it('T-12-57: hộp gỡ ở cửa sổ riêng → chỉ tính phần của project đó ở cửa sổ chính, kể cả khi đang ẩn', async () => {
+    const t = setup();
+    const win = await t.openA();
+    const own = 2;
+    t.drafts.set(win, 4).set(t.main, 5);
+    expect(t.ww.draftsOf(A, own)).toBe(0);
+    t.partial.set(t.main, { [A]: 1, [B]: 2 });
+    expect([t.ww.draftsOf(A, own), t.ww.draftsOf(B, own)]).toEqual([1, 2]);
+    t.main.close();
+    expect([t.main.shown, t.ww.draftsOf(A, own)]).toEqual([false, 1]);
   });
 });
 
@@ -326,7 +345,7 @@ describe('T-16-40 — báo cửa sổ khác (F16 R25)', () => {
       pickFolder: async () => null,
       audit: { state: vi.fn(), rotateKey: vi.fn(), resetKey: vi.fn() },
       openSession: () => true, openProject, projectDrafts: () => 0, focusMain: () => true, onCommand,
-      shell: { openExternal: vi.fn(), openSessionFolder: vi.fn() },
+      shell: { openExternal: vi.fn(), openSessionFolder: vi.fn(), openLicenses: vi.fn() },
       connection: readyConnection, broadcast: () => undefined,
       log: vi.fn(),
     });

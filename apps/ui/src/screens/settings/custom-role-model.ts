@@ -1,5 +1,5 @@
 // Logic thuần của vai trò tuỳ chỉnh ở Settings › Agent (F12 R6c, 01 §3.3; T-12-35) trên `roles.list({})` và `role.save`.
-import { AGENT_ROLES, agentSteps, CustomRoleIdSchema, type AgentRef, type AgentRole, type ApiError, type RoleDefinition, type RoleLabel, type RoleListItem, type Workflow } from '@aidev/contracts';
+import { AGENT_ROLES, stepRoleUses, CustomRoleIdSchema, type AgentRef, type AgentRole, type ApiError, type RoleDefinition, type RoleLabel, type RoleListItem, type Workflow } from '@aidev/contracts';
 
 /** Lỗi ô id: sai dạng `[a-z][a-z0-9-]{1,30}`, trùng vai trò gốc, trùng vai trò tuỳ chỉnh cấp app đã có. */
 export type RoleIdProblem = 'format' | 'builtin' | 'taken';
@@ -91,5 +91,5 @@ export function definitionOf(item: RoleListItem, patch: { chain?: AgentRef[] | n
 /** Vai trò tuỳ chỉnh cấp app có vai trò gốc `base` (hiện lồng dưới vai trò gốc đó). */
 export const customRolesOf = (base: AgentRole, items: readonly RoleListItem[]) => items.filter((i) => i.source === 'app' && i.base === base);
 
-/** Workflow có bước `agent` dùng vai trò `id` (cùng cách đếm `workflowsUsing` của engine, T-12-19). */
-export const usesRole = (workflow: Pick<Workflow, 'steps'>, id: string) => agentSteps(workflow).some((s) => s.with.role === id);
+/** Workflow có bước dùng vai trò `id` (cùng cách đếm `workflowsUsing` của engine, T-12-19). */
+export const usesRole = (workflow: Pick<Workflow, 'steps'>, id: string) => stepRoleUses(workflow).some((r) => r.role === id);

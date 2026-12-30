@@ -34,13 +34,17 @@ export function devClaudeExe(fromPackageJson: string): string {
   return createRequire(sdkEntry).resolve('@anthropic-ai/claude-agent-sdk-win32-x64/claude.exe');
 }
 
+/** `@openai/codex-sdk` chỉ export `import` nên không `require.resolve` được → đi theo symlink pnpm của nó. */
+export function codexSdkDir(fromPackageJson: string): string {
+  return fs.realpathSync(path.join(path.dirname(fromPackageJson), 'node_modules', '@openai', 'codex-sdk'));
+}
+
 /**
- * Thư mục `vendor/<triple>` của gói native Codex, đi từ package khai báo SDK như SDK tự tìm (S1): `@openai/codex-sdk` chỉ
- * export `import` nên không `require.resolve` được → đi theo symlink pnpm của nó, rồi `@openai/codex` → gói native.
+ * Thư mục `vendor/<triple>` của gói native Codex, đi từ package khai báo SDK như SDK tự tìm (S1): SDK → `@openai/codex` → gói
+ * native.
  */
 export function devCodexVendorDir(fromPackageJson: string): string {
-  const sdkDir = fs.realpathSync(path.join(path.dirname(fromPackageJson), 'node_modules', '@openai', 'codex-sdk'));
-  const codexPkg = createRequire(path.join(sdkDir, 'package.json')).resolve('@openai/codex/package.json');
+  const codexPkg = createRequire(path.join(codexSdkDir(fromPackageJson), 'package.json')).resolve('@openai/codex/package.json');
   const nativePkg = createRequire(codexPkg).resolve(`${CODEX_NATIVE_PKG}/package.json`);
   return path.join(path.dirname(nativePkg), 'vendor', CODEX_TRIPLE);
 }

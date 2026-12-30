@@ -4,7 +4,7 @@ import { listWorkflowFilesAt, readConfigTree } from '../src/index.ts';
 import { initRepo, makeKit, tmp, write } from './helpers.ts';
 
 describe('adapters/git — đọc .aidev/ ở commit cấu hình (F12 R2, 02 §3.9)', () => {
-  it('F12 R2: đọc checks.yaml / guards.yaml ở commit chỉ định, không đọc working tree; ref lạ → null', async () => {
+  it('F12 R2: đọc checks.yaml / guards.yaml / project.yaml ở commit chỉ định, không đọc working tree; ref lạ → null', async () => {
     const { git } = makeKit();
     const root = path.join(tmp(), 'repo cấu hình');
     const first = await initRepo(git, root, {
@@ -12,7 +12,7 @@ describe('adapters/git — đọc .aidev/ ở commit cấu hình (F12 R2, 02 §3
       '.aidev/policy.yaml': 'x: 1\n',
       'README.md': '# r\n',
     });
-    write(root, { '.aidev/checks.yaml': 'checks:\n  unit:\n    run: pnpm test:all\n', '.aidev/guards.yaml': 'guards: []\n' });
+    write(root, { '.aidev/checks.yaml': 'checks:\n  unit:\n    run: pnpm test:all\n', '.aidev/guards.yaml': 'guards: []\n', '.aidev/project.yaml': 'pr: {}\n' });
     await git.run(root, ['add', '-A']);
     await git.run(root, ['commit', '-q', '-m', 'đổi lệnh']);
     write(root, { '.aidev/checks.yaml': 'checks: {}\n' }); // chưa commit — không được đọc
@@ -26,8 +26,8 @@ describe('adapters/git — đọc .aidev/ ở commit cấu hình (F12 R2, 02 §3
       tooLarge: [],
     });
     const atHead = await readConfigTree(git, root, 'main');
-    expect(atHead?.files).toEqual(['.aidev/checks.yaml', '.aidev/guards.yaml', '.aidev/policy.yaml']);
-    expect(atHead?.texts.map((t) => t.text)).toEqual(['checks:\n  unit:\n    run: pnpm test:all\n', 'guards: []\n']);
+    expect(atHead?.files).toEqual(['.aidev/checks.yaml', '.aidev/guards.yaml', '.aidev/policy.yaml', '.aidev/project.yaml']);
+    expect(atHead?.texts.map((t) => t.text)).toEqual(['checks:\n  unit:\n    run: pnpm test:all\n', 'guards: []\n', 'pr: {}\n']);
 
     expect(await readConfigTree(git, root, 'origin/main')).toBeNull();
     expect(await readConfigTree(git, root, '--output=x')).toBeNull();
