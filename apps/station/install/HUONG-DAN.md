@@ -94,7 +94,7 @@ Lệnh nào cũng thêm `--data <thư mục dữ liệu>`. Gõ `station` để x
 
 1. Dừng hẳn trạm (Windows: hai lệnh ở mục [Windows](#windows); Linux: `sudo systemctl stop aidev-station`).
 2. `station restore` để xem danh sách, rồi `station restore <tên bản>`. Chép bản sao lưu từ máy khác sang thì ghi đường dẫn tới file.
-3. Chạy lại trạm. App của mọi người tự tải lại bảng. Máy nào vào trạm sau lúc chụp thì lệnh in tên ra để mời lại.
+3. **Bật lại lịch rồi chạy lại trạm.** Windows: `Enable-ScheduledTask "AIDev Station"`, rồi `Start-ScheduledTask "AIDev Station"`; thiếu lệnh đầu thì trạm chạy ngay bây giờ nhưng không tự lên ở lần bật máy sau. Linux: `sudo systemctl start aidev-station`. App của mọi người tự tải lại bảng. Máy nào vào trạm sau lúc chụp thì lệnh in tên ra để mời lại.
 
 **Chuyển sang máy mới:** cài như trên, `init`, rồi `restore`. Bản sao lưu không có khoá riêng của chứng chỉ, nên từng người phải xác nhận dấu nhận dạng mới ở Settings › Trạm.
 

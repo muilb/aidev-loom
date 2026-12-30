@@ -91,3 +91,16 @@ it.runIf(process.platform === 'win32')('lệnh xoá trong hướng dẫn chỉ x
   remove();
   expect([fs.existsSync(dir), fs.existsSync(kept)]).toEqual([false, true]);
 });
+
+it('mục Khôi phục có dừng trạm thì phải bật lại lịch trước khi chạy: thiếu thì lần bật máy sau trạm không tự lên', () => {
+  const restore = GUIDE.split('\n## ').find((x) => x.startsWith('Khôi phục')) ?? '';
+  const at = ['Dừng hẳn trạm', 'Enable-ScheduledTask "AIDev Station"', 'Start-ScheduledTask "AIDev Station"'].map((x) => restore.indexOf(x));
+  expect(at.every((i) => i >= 0)).toBe(true);
+  expect(at).toEqual([...at].sort((a, b) => a - b));
+});
+
+it('mỗi lần tắt lịch đều có bước bật lại hoặc đăng ký lại lịch ở sau', () => {
+  const after = GUIDE.split('Disable-ScheduledTask "AIDev Station"').slice(1);
+  expect(after.length).toBeGreaterThan(0);
+  for (const rest of after) expect(rest).toMatch(/Enable-ScheduledTask "AIDev Station"|install-task\.ps1 -Data/);
+});
