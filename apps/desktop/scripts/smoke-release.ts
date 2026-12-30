@@ -1,13 +1,14 @@
 // Smoke test BẢN PHÁT HÀNH (fuse đầy đủ, không Playwright — ADR-008): khởi động exe với AIDEV_HOME tạm
-// (đường dẫn có khoảng trắng), kiểm <resources>/workflows, vendor Codex (T-06-31) và koffi (T-16-37) có trong gói, đợi log JSON của main có `engine:pong`, rồi tắt cây process.
+// (đường dẫn có khoảng trắng), kiểm <resources>/workflows, vendor Codex (T-06-31), koffi (T-16-37) và giấy phép (T-16-59) có trong gói, đợi log JSON của main có `engine:pong`, rồi tắt cây process.
 // `node scripts/smoke-release.ts [--exe <path>]` — mặc định release/prod/win-unpacked/aidev.exe (chạy pack:dir trước).
 import { spawn, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { LICENSES_DIR } from '../build/licenses.ts';
 import { devCodexVendorDir, providerCodexPackageJson } from '../build/vendor.ts';
-import { checkPackagedCodex, checkPackagedKoffi, checkPackagedWorkflows } from './package-check.ts';
+import { checkPackagedCodex, checkPackagedKoffi, checkPackagedLicenses, checkPackagedWorkflows } from './package-check.ts';
 import { findMainLog, readLogEvents, verdict } from './smoke-log.ts';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -44,6 +45,13 @@ if (koffi.length > 0) {
   process.exit(1);
 }
 console.log('koffi trong gói: có prebuild win32-x64');
+
+const licenses = checkPackagedLicenses(LICENSES_DIR, path.join(path.dirname(exe), 'resources'));
+if (licenses.length > 0) {
+  console.error(`smoke bản phát hành: FAIL — giấy phép trong gói: ${licenses.join('; ')}`);
+  process.exit(1);
+}
+console.log('giấy phép trong gói: đủ');
 
 const home = fs.mkdtempSync(path.join(os.tmpdir(), 'aidev smoke '));
 const t0 = performance.now();

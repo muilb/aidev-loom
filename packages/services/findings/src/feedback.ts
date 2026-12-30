@@ -9,7 +9,10 @@ export const FEEDBACK_MAX = 100;
 const MSG_MAX = 4000;
 const FILE_MAX = 1024;
 
-const SEVERITY_ORDER = `CASE f.severity ${FINDING_SEVERITIES.map((s, i) => `WHEN '${s}' THEN ${i}`).join(' ')} ELSE ${FINDING_SEVERITIES.length} END`;
+/** Biểu thức SQL xếp mức: 0 = nặng nhất. */
+export const severityRank = (column: string): string =>
+  `CASE ${column} ${FINDING_SEVERITIES.map((s, i) => `WHEN '${s}' THEN ${i}`).join(' ')} ELSE ${FINDING_SEVERITIES.length} END`;
+const SEVERITY_ORDER = severityRank('f.severity');
 
 interface Row {
   id: string;
@@ -26,8 +29,8 @@ export function feedbackWrite(from: StepRunRow, stepRunId: string): ReviewWrite 
   return (db) => {
     db.prepare(
       `INSERT OR IGNORE INTO step_run_feedback (step_run_id, finding_id)
-       SELECT ?, f.id FROM findings f JOIN finding_occurrences o ON o.finding_id = f.id
-        WHERE o.step_run_id = ? AND f.state IN ('open', 'reopened')
+       SELECT ?, f.id FROM findings f
+        WHERE f.id IN (SELECT finding_id FROM finding_occurrences WHERE step_run_id = ?) AND f.state IN ('open', 'reopened')
         ORDER BY ${SEVERITY_ORDER}, f.id LIMIT ${FEEDBACK_MAX}`,
     ).run(stepRunId, from.id);
     return 'ok';

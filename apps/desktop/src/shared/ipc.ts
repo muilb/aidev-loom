@@ -36,6 +36,8 @@ export const IPC = {
   openExternal: 'aidev:shell.openExternal',
   /** invoke(sessionId) → BridgeResult<void>: main tự suy đường dẫn worktree. */
   openSessionFolder: 'aidev:shell.openSessionFolder',
+  /** invoke() → BridgeResult<void>: thư mục giấy phép thư viện của bản cài (T-16-59). */
+  openLicenses: 'aidev:shell.openLicenses',
   /** main → MỌI renderer: `EngineConnection` mỗi lần kết nối engine đổi (01 §4, F16 R29, T-04-35). */
   engineState: 'aidev:engine.state',
   /** invoke() → BridgeResult<EngineConnection>. */
