@@ -21,7 +21,7 @@ const C = 'packages/contracts/src';
 const K = 'packages/kernel/src';
 
 /** Contracts chỉ có dữ liệu và hàm thuần về quyết định: được dùng cả file (`file#*`). */
-const DECISION_DATA = [`${C}/decide.ts#*`, `${C}/decision.ts#*`, `${C}/api/decisions.ts#*`, `${C}/common.ts#*`, `${C}/redact.ts#*`];
+const DECISION_DATA = [`${C}/decide.ts#*`, `${C}/decision.ts#*`, `${C}/api/decisions.ts#*`, `${C}/common.ts#*`, `${C}/redact.ts#*`, `${C}/frame-text.ts#*`];
 const READ_DB = [`${C}/store.ts#Db`, `${C}/store.ts#Db.prepare`, `${C}/store.ts#DbStatement.get`, `${C}/store.ts#DbStatement.all`];
 
 interface Group {

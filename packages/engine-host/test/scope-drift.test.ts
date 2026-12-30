@@ -190,7 +190,7 @@ describe('approval.scope_drift trong engine (T-14-10)', () => {
       },
     });
     const [state = ''] = e.sent;
-    for (const line of ['A .env (+1 -0) [content not shown]', 'A conf/.npmrc (+1 -0) [content not shown]', 'R secret.pem -> thường.txt (+1 -0) [content not shown]', 'A src/cấu hình.ts (+1 -0)\n']) expect(state).toContain(line);
+    for (const line of ['A .env (+1 -0) [content not shown]', 'A conf/.npmrc (+1 -0) [content not shown]', 'R secret.pem -&gt; thường.txt (+1 -0) [content not shown]', 'A src/cấu hình.ts (+1 -0)\n']) expect(state).toContain(line);
     for (const secret of ['MAT_ENV', 'MAT_NPM', 'MAT_PEM', 'cũ', token, body.slice(8)]) expect(state, secret).not.toContain(secret);
     expect(state).toContain('[REDACTED]');
     expect(state.match(/<\/data>/g)).toHaveLength(1);
