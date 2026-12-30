@@ -14,6 +14,7 @@ const SHA = 'a'.repeat(40);
 const url = (n: number): string => `https://github.com/acme/web/pull/${n}`;
 const TARGET: PrFeedbackTarget = { newPrReason: null, blockContinue: null, blockNewPr: null };
 
+const hashOf = (i: PrFeedbackItem): string => createHash('sha256').update(prFeedbackHashInput(i)).digest('hex');
 const item = (n: string, over: Partial<PrFeedbackItem> = {}): PrFeedbackItem => ({
   id: n, contentHash: 'f'.repeat(64), kind: 'comment', author: 'lan', bot: false, prAuthor: false, body: `góp ý ${n}`, createdAt: 1, url: `${url(1)}#${n}`, resolved: false, ...over,
 });
@@ -143,7 +144,7 @@ it('AC-10-34 (INV-12): khoá trong góp ý, đoạn code, tên người viết v
   const got = (await t.feedback(a))?.entries[0]?.item;
   if (!got) throw new Error('thiếu góp ý');
   expect(got.body).toBe('dùng [REDACTED] đi');
-  expect(got.contentHash).toBe(createHash('sha256').update(prFeedbackHashInput(got)).digest('hex'));
+  expect(got.contentHash).toBe(hashOf(got));
 });
 
 describe('pr.feedbackSummary', () => {
@@ -156,7 +157,7 @@ describe('pr.feedbackSummary', () => {
     const busy = t.session('E', null, { parent: fix, state: 'awaiting_approval' });
     const review = (n: string, reviewState: 'dismissed' | 'changes_requested') => item(n, { kind: 'review', reviewState });
     t.store.saveReading(t.ref(fix), { reading: reading([item('1'), item('2'), item('3', { bot: true }), item('4', { resolved: true }), review('5', 'dismissed'), review('6', 'changes_requested')]), foreign: null, newPrReason: null }, null);
-    t.store.give(busy, url(1), [{ id: '1', contentHash: 'x' }]);
+    t.store.give(busy, url(1), [{ id: '1', contentHash: hashOf(item('1')) }]);
     t.store.saveReading(t.ref(b, 2), { reading: reading([item('7')], { state: 'merged', changedAt: 500 }), foreign: null, newPrReason: null }, null);
     expect(await t.summary()).toEqual([
       { prUrl: url(3), latestSessionId: c, state: null, newCount: 0, approved: 0, changesRequested: 0, runningSessionId: null },
@@ -170,7 +171,7 @@ describe('pr.feedbackSummary', () => {
     const a = t.session('A', 1);
     const fix = t.session('D', null, { parent: a });
     t.store.saveReading(t.ref(a), { reading: reading([item('1'), item('2')]), foreign: null, newPrReason: null }, null);
-    t.store.give(fix, url(1), [{ id: '1', contentHash: 'x' }]);
+    t.store.give(fix, url(1), [{ id: '1', contentHash: hashOf(item('1')) }]);
     const parse = vi.spyOn(JSON, 'parse');
     expect((await t.summary())[0]?.newCount).toBe(1);
     expect(parse.mock.calls.filter(([text]) => text.includes('góp ý 1'))).toEqual([]);
@@ -209,7 +210,7 @@ it('dọn một session: mất lần đọc và góp ý đã giao của đúng s
   const b = t.session('B', 2);
   for (const [s, n] of [[a, 1], [b, 2]] as const) {
     t.store.saveReading(t.ref(s, n), { reading: reading([item('1')]), foreign: null, newPrReason: null }, null);
-    t.store.give(s, url(n), [{ id: '1', contentHash: 'x' }]);
+    t.store.give(s, url(n), [{ id: '1', contentHash: hashOf(item('1')) }]);
   }
   t.store.forget(a);
   expect([t.store.get(url(1)), t.store.given(url(1)).size, t.store.fixSessions(url(1))]).toEqual([null, 0, []]);
