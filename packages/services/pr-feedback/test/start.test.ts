@@ -1,0 +1,167 @@
+// Giao agent sửa theo góp ý (F10 R8b, R14, INV-10; T-10-39): bốn điều kiện, góp ý đã đổi, một session sửa mỗi PR.
+import { type ApiInput, type ApiOutput, prFeedbackRequest, type PrFeedbackItem, prFeedbackHashInput, type PrReading } from '@aidev/contracts';
+import { readSnapshotBrief, requireSessionRow, toDetail } from '@aidev/kernel';
+import { type Harness, harness } from '@aidev/kernel/testing';
+import { createHash } from 'node:crypto';
+import { afterEach, describe, expect, it } from 'vitest';
+import { createPrTarget, type PrFixInput, type PrRead, registerPrFeedbackHandlers } from '../src/index.ts';
+
+let env: Harness;
+afterEach(() => env.db.close());
+
+const id = (c: string): string => `01J${c.padStart(23, '0')}`;
+const [P, A, CARD] = [id('P'), id('A'), id('C')];
+const PR = 'https://github.com/acme/web/pull/1';
+const [HEAD, NEWER] = ['a'.repeat(40), 'c'.repeat(40)];
+const WF = 'd'.repeat(64);
+const FRAME = '0123456789abcdef';
+const item = (n: string, body = `góp ý ${n}`): PrFeedbackItem => ({
+  id: n, body, contentHash: createHash('sha256').update(prFeedbackHashInput({ body })).digest('hex'), kind: 'comment', author: 'binh', bot: false, prAuthor: false, createdAt: 1, url: PR, resolved: false,
+});
+const pick = (...items: PrFeedbackItem[]) => items.map(({ id: i, contentHash }) => ({ id: i, contentHash }));
+type Read = Extract<PrRead, { reading: unknown }>;
+type Start = ApiInput<'pr.feedback.start'>;
+
+function setup({ card = null as string | null } = {}) {
+  env = harness();
+  const { db, services } = env;
+  db.exec(`INSERT INTO projects (id, name, path, created_at) VALUES ('${P}', 'p', 'p', 1);
+    INSERT INTO workflow_snapshots (hash, workflow_json, created_at) VALUES ('${WF}', '{"source":"built-in","workflow":{"schema":"aidev/workflow@1","id":"wf","title":"W","steps":[{"id":"pr","uses":"git.pr"}]}}', 1)`);
+  let seq = 0;
+  const session = (sid: string, parent: string | null, request: string, state: string): string => {
+    db.prepare(`INSERT INTO sessions (id, seq, project_id, parent_id, workflow_snapshot, title, request, params_json, budget_json, state, workspace_pin_json, created_at, updated_at)
+      VALUES (?, ?, ?, ?, '${WF}', 't', ?, '{}', ?, ?, ?, 1, 1)`).run(sid, ++seq, P, parent, request, JSON.stringify({ tokens: 500_000, turns: 40, minutes: 60, decisions: { calls: 5, memoryCalls: 1 } }), state,
+      JSON.stringify({ user: 'an', baseSha: 'b'.repeat(40), baseBranch: 'main', baseRef: 'origin/main', lfs: false, submodules: false, projectBase: true }));
+    return sid;
+  };
+  /** Session `sid` đã đẩy lên PR. */
+  const pushed = (sid: string): void => {
+    db.prepare("INSERT INTO step_runs (id, session_id, step_id, attempt, iteration, state, output_json) VALUES (?, ?, 'pr', 1, 1, 'passed', ?)").run(`r${sid}`, sid, JSON.stringify({ kind: 'pr', url: PR, pushedSha: HEAD }));
+  };
+  pushed(session(A, null, 'Làm trang đăng nhập.', 'succeeded'));
+  const reading = (over: Partial<PrReading> = {}): PrReading => ({ state: 'open', branch: 'aidev/an/1-dang-nhap', headSha: HEAD, fork: false, changedAt: 1, approved: 0, changesRequested: 1, items: [item('1'), item('2')], hasOlder: false, ...over });
+  const remote: { next: PrRead } = { next: { reading: reading(), foreign: null, newPrReason: null, rate: null } };
+  const forks: PrFixInput[] = [];
+  registerPrFeedbackHandlers(env.router, {
+    read: () => Promise.resolve(remote.next), target: createPrTarget({ db, cardInReview: () => card }),
+    fork: (input, onCreated) => {
+      forks.push(input);
+      const sid = id(`F${forks.length}`);
+      services.events.transact((emit) => {
+        session(sid, input.sessionId, input.request, 'running');
+        onCreated(sid, emit);
+      });
+      return Promise.resolve(toDetail(requireSessionRow(db, sid), readSnapshotBrief(db, WF)));
+    },
+  });
+  const start = (over: Partial<Start> = {}) => env.call('pr.feedback.start', { sessionId: A, headSha: HEAD, items: pick(item('1')), frameId: FRAME, ...over });
+  const refused = (over: Partial<Start> = {}) => start(over).then(() => 'đã giao', (e: { error: { code: string; reason?: string } }) => [e.error.code, e.error.reason]);
+  return {
+    db, forks, start, refused, pushed, reading,
+    remote: (over: Partial<PrReading>, more: Partial<Read> = {}) => void (remote.next = { reading: reading(over), foreign: null, newPrReason: null, rate: null, ...more }),
+    fail: (error: 'offline' | 'gh_missing') => void (remote.next = { error, rate: null }),
+    end: (sid: string) => db.prepare("UPDATE sessions SET state = 'succeeded' WHERE id = ?").run(sid),
+    view: () => env.call<ApiOutput<'pr.feedback'>>('pr.feedback.refresh', { sessionId: A }),
+  };
+}
+
+it('AC-10-29, AC-10-38: đủ điều kiện → tách từ commit cuối, đẩy tiếp vào PR cũ; chữ agent nhận trùng chữ màn chọn soạn', async () => {
+  const t = setup();
+  const view = await t.view();
+  await t.start({ note: 'Ưu tiên G1.' });
+  const text = prFeedbackRequest({ request: view?.request ?? '', note: 'Ưu tiên G1.', items: view?.entries.map((e) => e.item) ?? [], selected: new Set(['1']), frameId: FRAME }).text;
+  expect(t.forks).toEqual([{ sessionId: A, request: text, budget: { tokens: 500_000, turns: 40, minutes: 60 }, sha: HEAD, continues: { prUrl: PR, branch: 'aidev/an/1-dang-nhap', sha: HEAD } }]);
+  const events = t.db.prepare("SELECT actor, session_id AS s, payload_json AS p FROM events WHERE type = 'pr_feedback_given'").all<{ actor: string; s: string; p: string }>();
+  expect(events.map((e) => [e.actor, e.s, JSON.parse(e.p) as unknown])).toEqual([['user', id('F1'), { prUrl: PR, sessionId: id('F1'), count: 1, newPr: false }]]);
+  expect((await t.view())?.entries.map((e) => e.given)).toEqual([{ sessionId: id('F1'), changed: false }, null]);
+});
+
+describe('AC-10-29: thiếu một điều kiện → chỉ mở được PR mới, từ commit của app', () => {
+  it.each<[string, Partial<PrReading>, Partial<Read>]>([
+    ['pr_not_open', { state: 'merged' }, {}], ['pr_not_open', { state: 'closed' }, {}],
+    ['pr_not_own_branch', { fork: true }, {}], ['pr_not_own_branch', { branch: 'aidev/binh/1-dang-nhap' }, {}], ['pr_not_own_branch', { branch: 'feature/x' }, {}],
+    ['pr_history_rewritten', {}, { newPrReason: 'pr_history_rewritten' }], ['pr_commit_missing', {}, { newPrReason: 'pr_commit_missing' }], ['pr_config_changed', {}, { newPrReason: 'pr_config_changed' }],
+  ])('%s %j', async (reason, over, more) => {
+    const t = setup();
+    t.remote(over, more);
+    expect((await t.view())?.target).toEqual({ newPrReason: reason, blockContinue: null, blockNewPr: null });
+    expect(await t.refused()).toEqual(['conflict', reason]);
+    expect(t.forks).toEqual([]);
+    await t.start({ newPr: true });
+    expect(t.forks).toMatchObject([{ sha: null, continues: null }]);
+  });
+});
+
+it('R14: đủ điều kiện mà người dùng chọn "Mở PR mới" → tách từ commit cuối của PR, không đẩy vào PR cũ', async () => {
+  const t = setup();
+  await t.start({ newPr: true });
+  expect(t.forks).toMatchObject([{ sha: HEAD, continues: null }]);
+});
+
+it('AC-10-40, AC-10-43: góp ý hoặc commit cuối đổi giữa lúc xem và lúc giao → feedback_changed, không tạo session', async () => {
+  const t = setup();
+  t.remote({ headSha: NEWER });
+  expect(await t.refused()).toEqual(['conflict', 'feedback_changed']);
+  t.remote({ items: [item('1', 'đã sửa lời'), item('2')] });
+  expect(await t.refused()).toEqual(['conflict', 'feedback_changed']);
+  expect(await t.refused({ items: pick(item('9')) })).toEqual(['conflict', 'feedback_changed']);
+  expect(t.forks).toEqual([]);
+  t.remote({ headSha: NEWER });
+  await t.start({ headSha: NEWER });
+  expect(t.forks).toMatchObject([{ sha: NEWER }]);
+});
+
+it('AC-10-40: PR đang có session sửa, hoặc bấm giao hai lần liền → fix_running, chỉ một session', async () => {
+  const t = setup();
+  const both = await Promise.all([t.refused(), t.refused()]);
+  expect(both).toEqual(['đã giao', ['conflict', 'fix_running']]);
+  expect(await t.refused({ newPr: true })).toEqual(['conflict', 'fix_running']);
+  expect((await t.view())?.target.blockContinue).toEqual({ reason: 'fix_running', sessionId: id('F1') });
+  expect(t.forks).toHaveLength(1);
+});
+
+it('AC-10-41: vòng hai tách từ session của vòng một và dùng yêu cầu gốc, không lặp góp ý cũ', async () => {
+  const t = setup();
+  await t.start();
+  t.end(id('F1'));
+  t.pushed(id('F1'));
+  t.remote({ headSha: NEWER });
+  await t.start({ headSha: NEWER, items: pick(item('2')) });
+  expect(t.forks[1]).toMatchObject({ sessionId: id('F1'), sha: NEWER });
+  expect(t.forks[1]?.request.startsWith('Làm trang đăng nhập.\n\n')).toBe(true);
+  expect(t.forks[1]?.request).not.toContain('góp ý 1');
+});
+
+it('AC-10-37: mất mạng → pr_unreadable cả hai cách, không tự chuyển sang PR mới; đọc lại được thì giao được', async () => {
+  const t = setup();
+  await t.view();
+  t.fail('offline');
+  expect([await t.refused(), await t.refused({ newPr: true })]).toEqual([['conflict', 'pr_unreadable'], ['conflict', 'pr_unreadable']]);
+  t.remote({});
+  await t.start();
+  expect(t.forks).toHaveLength(1);
+});
+
+it('R15: máy không có `gh` → chỉ giao ý ghi thêm và mở PR mới', async () => {
+  const t = setup();
+  t.fail('gh_missing');
+  expect((await t.view())?.target).toEqual({ newPrReason: 'gh_missing', blockContinue: null, blockNewPr: null });
+  await t.start({ headSha: null, items: [], note: 'Sửa lỗi font.', newPr: true });
+  expect(t.forks).toMatchObject([{ request: 'Làm trang đăng nhập.\n\nAdditional request from the user:\nSửa lỗi font.', sha: null, continues: null }]);
+});
+
+it('R14: PR của thẻ đang "Chờ review" → sửa tiếp được, không mở được PR mới từ đây', async () => {
+  const t = setup({ card: CARD });
+  expect((await t.view())?.target).toEqual({ newPrReason: null, blockContinue: null, blockNewPr: { reason: 'card_in_review', cardId: CARD } });
+  expect(await t.refused({ newPr: true })).toEqual(['conflict', 'card_in_review']);
+  await t.start();
+  expect(t.forks).toHaveLength(1);
+});
+
+it('AC-10-39: góp ý 4 001 ký tự → không giao được, không tạo session', async () => {
+  const t = setup();
+  const long = item('1', 'x'.repeat(4001));
+  t.remote({ items: [long] });
+  expect(await t.refused({ items: pick(long) })).toEqual(['validation_failed', undefined]);
+  expect(t.forks).toEqual([]);
+});

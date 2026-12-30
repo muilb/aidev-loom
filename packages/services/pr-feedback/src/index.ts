@@ -3,25 +3,30 @@
 import { ApiFailure, apiError } from '@aidev/contracts';
 import type { KernelRouter } from '@aidev/kernel';
 import { createPrSchedule, PR_POLL, type ReadPrPort } from './schedule.ts';
+import { createPrStart, type PrFixPort } from './start.ts';
 import { createPrStore, type PrRef } from './store.ts';
 import { createPrViews, type PrTargetPort } from './view.ts';
 
 export const PACKAGE_NAME = '@aidev/service-pr-feedback';
 export { createPrSchedule, PR_POLL, type PrRate, type PrRead, type PrSchedule, type ReadPrPort } from './schedule.ts';
 export { createPrStore, type PrGiven, type PrRef, type PrSnapshot, type PrStore, type PrWatch } from './store.ts';
+export type { PrFixInput, PrFixPort } from './start.ts';
+export { createPrTarget, type PrTargetDeps } from './target.ts';
 export { createPrViews, type PrTargetPort, type PrViews } from './view.ts';
 
 export interface PrFeedbackDeps {
   read: ReadPrPort;
   /** Nơi phần sửa sẽ được đẩy lên nếu giao bây giờ (R8b). */
   target: PrTargetPort;
+  /** Tạo session sửa; vắng → `pr.feedback.start` trả `unsupported`. */
+  fork?: PrFixPort | undefined;
   /** Hẹn lặp, trả hàm dừng; vắng → không đọc nền. */
   every?: ((fn: () => void, ms: number) => () => void) | undefined;
   onError?: ((err: unknown) => void) | undefined;
 }
 
-/** Trả hàm dừng; gọi khi tắt engine. Giao sửa nối ở T-10-39. */
-export function registerPrFeedbackHandlers(router: KernelRouter, { read, target, every, onError = () => {} }: PrFeedbackDeps): { stop(): void } {
+/** Trả hàm dừng; gọi khi tắt engine.  */
+export function registerPrFeedbackHandlers(router: KernelRouter, { read, target, fork, every, onError = () => {} }: PrFeedbackDeps): { stop(): void } {
   const { services } = router;
   const store = createPrStore(services);
   const views = createPrViews(services.db, { store, target });
@@ -37,6 +42,11 @@ export function registerPrFeedbackHandlers(router: KernelRouter, { read, target,
     if (!view) throw new ApiFailure(apiError('not_found', 'Session này không có PR do máy này tạo', { reason: 'no_pr' }));
     return view;
   });
+
+  if (fork) {
+    const start = createPrStart({ store, views, target, refresh: schedule.refresh, fork });
+    router.handle('pr.feedback.start', async (input) => ({ session: await start(input) }));
+  }
 
   // Session đang sửa đổi trạng thái: màn của PR đó đổi dòng "Đang sửa theo góp ý".
   const stopListening = services.bus.subscribe((events) => {
