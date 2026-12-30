@@ -17,7 +17,10 @@ export const DRAFT_LIMITS = {
   attachment: 8000,
 } as const;
 
-/** Tên của khối thẻ nháp trong câu trả lời: khối mã Markdown mở bằng ba dấu huyền và tên này, bên trong là JSON theo `DraftBlockSchema`. */
+/**
+ * Tên của khối thẻ nháp trong câu trả lời: khối mã Markdown mở bằng ba dấu huyền và tên này, bên trong là JSON theo `DraftBlockSchema`. Chỉ đọc ở
+ * câu trả lời của lượt "Soạn thẻ"; từ hai khối trở lên là sai khuôn (R43).
+ */
 export const DRAFT_FENCE = 'aidev-cards';
 
 /**
