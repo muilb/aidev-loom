@@ -8,6 +8,7 @@
 // `finding_dismissed` (F07) thêm vào map khi PR contract của F07 vào `main`.
 import { z } from 'zod';
 import { AuditFilterSchema, CleanupKindSchema } from './api/audit.ts';
+import { ChecksDraftTestedPayloadSchema } from './api/checks-draft.ts';
 import { AgentChoiceSchema, ProviderIdSchema } from './api/endpoint.ts';
 import { BudgetSchema, type DomainEventType } from './api/session-views.ts';
 import { CommitShaSchema, TrustDiffSchema, UserWorkflowPathSchema, WorkflowTrustPathSchema } from './api/trust.ts';
@@ -34,6 +35,7 @@ export const DOMAIN_EVENT_PAYLOAD_SCHEMAS = {
   }),
   check_result: CheckResultPayloadSchema,
   policy_result: PolicyResultPayloadSchema,
+  checks_draft_tested: ChecksDraftTestedPayloadSchema,
   decision_made: DecisionMadePayloadSchema,
   decision_escalated: DecisionEscalatedPayloadSchema,
   tool_blocked: ToolBlockedPayloadSchema,
