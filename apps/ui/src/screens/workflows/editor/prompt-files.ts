@@ -75,9 +75,9 @@ export function withoutTyped(draft: MyDraft, disk: MyDraft | null, key: string):
   };
 }
 
-/** File prompt mà một lỗi của `workflow.validate` nói tới: file ở dòng `prompt_file` của lỗi đó. Không chắc là file nào → undefined. */
+/** File prompt mà một lỗi của `workflow.validate` nói tới: file ở dòng `prompt_file` hay `criteria_file` của lỗi đó. Không chắc là file nào → undefined. */
 export function promptOfIssue(yaml: string, { path, line }: Pick<WorkflowDraftIssue, 'path' | 'line'>): string | undefined {
-  if (path.at(-1) !== 'prompt_file') return undefined;
+  if (path.at(-1) !== 'prompt_file' && path.at(-1) !== 'criteria_file') return undefined;
   const refs = promptRefs(yaml.split(/\r?\n/)[line - 1] ?? '');
   return refs.length === 1 ? refs[0] : undefined;
 }
