@@ -4,7 +4,7 @@ import { ApiFailure, apiError, type ApiErrorCode, type ApiOutput } from '@aidev/
 import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
 import { afterEach, expect, it, vi } from 'vitest';
-import { FAKE_CHECKS_MISSING, FAKE_PROPOSAL, createFakeChecks, type FakeChecksSeed } from '../src/screens/projects/fake-checks.ts';
+import { FAKE_CHECKS_MISSING, FAKE_PROPOSAL, createFakeChecks, fakeCheckDraft, type FakeChecksSeed } from '../src/screens/projects/fake-checks.ts';
 import { FAKE_PROJECT_IDS, createFakeProjects } from '../src/screens/projects/fake.ts';
 import { renderInShell, seededSettings } from './f12-shell-harness.tsx';
 
@@ -39,7 +39,7 @@ it('AC-08-17: lưu đúng chữ đang ở ô sửa → ba việc còn lại, h�
   await user.click(await button(SAVE));
   const steps = await screen.findByRole('list', { name: 'Ba việc còn lại' });
   expect(within(steps).getAllByRole('listitem')).toHaveLength(3);
-  expect(save.mock.calls).toEqual([[{ projectId: WEB, yaml }]]);
+  expect(save.mock.calls).toEqual([[{ projectId: WEB, yaml, draftHash: fakeCheckDraft(yaml).draftHash }]]);
   await waitFor(() => expect(screen.queryByRole('textbox', { name: 'Nội dung checks.yaml' })).toBeNull());
   expect(screen.queryByRole('button', { name: 'Đề xuất từ repo' })).toBeNull();
   expect(screen.getByRole('tab', { name: 'Checks' })).toBeTruthy();
@@ -77,6 +77,7 @@ it.each<[ApiErrorCode, string | undefined, RegExp]>([
   ['conflict', 'checks_exists', /^Chưa ghi gì: thư mục repo đã có \.aidev\/checks\.yaml\. File đó vẫn nguyên\.$/],
   ['conflict', 'checks_dir_linked', /^Chưa ghi gì: \.aidev trong thư mục repo là liên kết hoặc là một file/],
   ['invalid_input', 'draft_invalid', /^Chưa ghi gì: bản nháp có lỗi hoặc chưa có check nào\.$/],
+  ['conflict', 'draft_changed', /^Chưa ghi gì: bản nháp vừa đổi\. Xem lại rồi lưu\.$/],
   ['conflict', undefined, /^Không lưu được \(mã conflict\)/],
   ['internal', undefined, /^Không lưu được \(mã internal\)/],
 ])('AC-08-17: bị từ chối (%s, %s) → nêu đúng lý do, bản đang sửa còn nguyên', async (code, reason, text) => {

@@ -46,7 +46,7 @@ export function DraftEditor({ projectId, value, configSha: current, onChange, on
       </div>
       {ready && !file && <p className="pj-warn">{t('projects.checks.trial.noSettings')}</p>}
       <TrialRun projectId={projectId} yaml={value.yaml} draft={ready && file ? { yaml: value.yaml, confirmedHash: draftHash, configSha: current, commands, file } : null} />
-      <SaveDraft projectId={projectId} yaml={ready ? value.yaml : null} onSaved={onSaved} />
+      <SaveDraft projectId={projectId} draft={ready ? { yaml: value.yaml, draftHash } : null} onSaved={onSaved} />
     </>
   );
 }

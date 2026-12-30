@@ -374,6 +374,7 @@
         "hint": "App tạo file .aidev/checks.yaml trong thư mục repo, không ghi đè và không commit.",
         "saving": "Đang lưu…",
         "refused": {
+          "draft_changed": "Chưa ghi gì: bản nháp vừa đổi. Xem lại rồi lưu.",
           "checks_exists": "Chưa ghi gì: thư mục repo đã có .aidev/checks.yaml. File đó vẫn nguyên.",
           "checks_dir_linked": "Chưa ghi gì: .aidev trong thư mục repo là liên kết hoặc là một file, không phải thư mục thường. Đổi lại thành thư mục thường rồi lưu.",
           "draft_invalid": "Chưa ghi gì: bản nháp có lỗi hoặc chưa có check nào."

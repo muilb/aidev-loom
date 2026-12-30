@@ -68,7 +68,7 @@ export function fakeCheckDraft(yaml: string): ApiOutput<'project.checkDraft'> {
     else if (key === undefined && /^ {2}\w/.test(text)) fail('YAML syntax error');
   });
   const ok = errors.length === 0 && commands.length > 0;
-  return { commands: ok ? commands : [], draftHash: 'e'.repeat(64), errors, ...(ok && { file }) };
+  return { commands: ok ? commands : [], draftHash: yaml.length.toString(16).padStart(64, 'e'), errors, ...(ok && { file }) };
 }
 
 const RESULTS: Record<string, CheckRunResult> = {

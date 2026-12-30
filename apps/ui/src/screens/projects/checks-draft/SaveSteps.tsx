@@ -1,5 +1,6 @@
 // Đưa bản nháp vào repo (F08 R16, AC-08-17; T-08-33): nút lưu vào thư mục repo, rồi ba việc còn lại của người dùng.
 // App chỉ tạo một file khi được bấm; không ghi đè, không commit, không push.
+import { CHECKS_SAVE_CONFLICTS } from '@aidev/contracts';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -9,10 +10,10 @@ import { Card } from '../Card.tsx';
 import { useTrialRun } from './useTrialRun.ts';
 
 /** Engine nêu rõ vì sao không ghi (T-08-30); lý do khác thì hiện mã lỗi. */
-const REFUSED = ['checks_exists', 'checks_dir_linked', 'draft_invalid'] as const;
+const REFUSED = [...CHECKS_SAVE_CONFLICTS, 'draft_invalid'] as const;
 
-/** `yaml`: bản nháp đã kiểm xong và dùng được; `null` = chưa. `onSaved` chạy khi tab đã đọc lại và thấy file. */
-export function SaveDraft({ projectId, yaml, onSaved }: { projectId: string; yaml: string | null; onSaved(): void }) {
+/** `draft`: bản nháp đã kiểm xong và dùng được, kèm mã của đúng bản đó; `null` = chưa. `onSaved` chạy khi tab đã đọc lại và thấy file. */
+export function SaveDraft({ projectId, draft, onSaved }: { projectId: string; draft: { yaml: string; draftHash: string } | null; onSaved(): void }) {
   const { t } = useTranslation('f12');
   const engine = useEngine();
   const qc = useQueryClient();
@@ -20,15 +21,19 @@ export function SaveDraft({ projectId, yaml, onSaved }: { projectId: string; yam
   const { running } = useTrialRun(projectId);
   const reread = () => qc.invalidateQueries({ queryKey: ['project.checks', { projectId }] });
   const save = useMutation({
-    mutationFn: (text: string) => engine.call('project.writeChecksDraft', { projectId, yaml: text }),
+    mutationFn: (shown: { yaml: string; draftHash: string }) => engine.call('project.writeChecksDraft', { projectId, ...shown }),
     onSuccess: () => reread().then(onSaved),
-    onError: (e) => void (toApiError(e).code === 'conflict' && reread()),
+    onError: (e) => {
+      if (toApiError(e).code !== 'conflict') return;
+      void reread();
+      void qc.invalidateQueries({ queryKey: ['project.checkDraft'] });
+    },
   });
   const error = save.isError ? toApiError(save.error) : null;
   const refused = REFUSED.find((r) => r === error?.reason);
   return (
     <div className="pj-trial">
-      <button type="button" className="sh-btn sh-btn-primary" disabled={yaml === null || running || save.isPending} onClick={() => yaml !== null && save.mutate(yaml)}>
+      <button type="button" className="sh-btn sh-btn-primary" disabled={draft === null || running || save.isPending} onClick={() => draft && save.mutate(draft)}>
         {t('projects.checks.save.button')}
       </button>
       <p role={error ? 'alert' : 'status'} className={error ? 'pj-error' : 'sh-hint'}>
