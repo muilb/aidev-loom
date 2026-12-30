@@ -5,8 +5,8 @@ Ba lần thử, làm theo thứ tự A → B → C. Người thử không cần 
 | Phần | Task | Thử gì | Cần có | Trạng thái |
 |---|---|---|---|---|
 | [A](#phần-a) | T-17-25 | Một máy, hai người, việc **tự làm**, không dùng agent | Một máy Windows có repo này | **đã chạy 29/12, đạt M1**, có ba lỗi nhỏ (A.9) |
-| [B](#phần-b) | T-17-34 | Claude thật làm một thẻ cỡ S và một thẻ cỡ M, tới PR thật | Tài khoản Claude, tài khoản GitHub, một repo thử | chưa chạy, chờ Owner chọn lúc |
-| [C](#phần-c) | T-17-44 | Hai người, hai máy Windows, trạm từ bản cài | Hai máy cùng mạng, một tài khoản GitHub, một tài khoản Claude | chưa chạy, chờ Owner chọn lúc |
+| [B](#phần-b) | T-17-34 | Claude thật làm một thẻ cỡ S và một thẻ cỡ M, tới PR thật | Tài khoản Claude, tài khoản GitHub, một repo thử | **đã chạy 30/12, đạt M2**; còn nợ B15 "Yêu cầu sửa" ở bước duyệt plan, thử ở bản app sau (B.5) |
+| [C](#phần-c) | T-17-44 | Hai người, hai máy Windows, trạm từ bản cài | Hai máy cùng mạng, một tài khoản GitHub, một tài khoản Claude | **đã chạy 30/12, đạt M4**; C7 đạt ở lần hai (C.4) |
 
 **Cách đọc:** mỗi bước ghi việc phải làm, sau dấu → là điều phải thấy. Chữ **đậm** là chữ trên nút hoặc trên màn hình, theo bản tiếng Việt.
 
