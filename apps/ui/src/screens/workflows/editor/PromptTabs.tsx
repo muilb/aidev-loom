@@ -3,6 +3,7 @@ import { Tabs } from 'radix-ui';
 import { useRef, type ReactNode, type Ref } from 'react';
 import { useTranslation } from 'react-i18next';
 import { visibleName } from '../../sessions/common/visibleText.ts';
+import { tabOf, WORKFLOW } from './file-tab.ts';
 import { withMovedText } from './opened-prompts.ts';
 import { withoutTyped, withPrompt, type PromptFile } from './prompt-files.ts';
 import { PromptPanel } from './PromptPanel.tsx';
@@ -11,10 +12,6 @@ import type { OpenPrompts } from './useOpenPrompts.ts';
 import type { RefusedPrompt } from './useSaveWorkflow.ts';
 import type { WorkflowDraftState } from './useWorkflowDraft.ts';
 import { fileKey } from './yaml-text.ts';
-
-export const WORKFLOW = 'workflow';
-/** Giá trị của tab thành `id` trong trang nên không được có khoảng trắng. */
-export const tabOf = (f: Pick<PromptFile, 'key'>) => `file-${encodeURIComponent(f.key)}`;
 
 /** Các file làm nút Lưu tắt: hiện dưới ô soạn, thấy được từ mọi tab. */
 export function BlockedPrompts({ files }: { files: readonly PromptFile[] }) {

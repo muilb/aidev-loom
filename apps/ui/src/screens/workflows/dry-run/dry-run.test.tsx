@@ -295,6 +295,22 @@ describe('Kết quả cũ và câu trả lời về muộn (F05 R7)', () => {
     expect(screen.getByText(/Kết quả của lần chạy trước/)).toBeTruthy();
   });
 
+  it('AC-05-05: sửa chữ trong lúc chờ → câu trả lời hay lỗi về muộn không hiện, kể cả khi trả chữ lại như cũ', async () => {
+    const h = held();
+    const t = await open({ over: { 'workflow.dryRun': h.handler } });
+    for (const [i, late] of [() => h.answer(0, 'loai'), () => act(async () => h.waiting[1]?.reject(new ApiFailure(apiError('internal', 'x'))))].entries()) {
+      await t.user.click(await runButton());
+      await waitFor(() => expect(h.waiting).toHaveLength(i + 1));
+      await type((now) => `${now}# sửa\n`);
+      await ended(/kết quả đó đã bị bỏ/);
+      await late();
+      await type((now) => now.replace('# sửa\n', ''));
+      await waitFor(() => expect(t.runs()[i]?.yaml).toBe(TWO_WAYS));
+      expect(screen.queryByRole('table', { name: 'Các bước đã đi qua' })).toBeNull();
+      expect(within(panel()).queryByRole('alert')).toBeNull();
+    }
+  });
+
   it('AC-05-05: vòng dài bị cắt ở 500 lượt → nói rõ chưa kết thúc; trình tự cuộn được bằng bàn phím', async () => {
     const ids = Array.from({ length: 10 }, (_, i) => `t${i}`);
     const checks = ids.map((id) => `  - id: ${id}\n    uses: check\n    with: { checks: [unit] }\n    on_fail: { goto: code, max_attempts: 20, feedback: findings }\n`).join('');

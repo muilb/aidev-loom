@@ -2,8 +2,8 @@
 import { useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 import { visibleName } from '../../sessions/common/visibleText.ts';
+import { tabOf } from './file-tab.ts';
 import type { PromptFile } from './prompt-files.ts';
-import { tabOf } from './PromptTabs.tsx';
 import type { WorkflowDraftState } from './useWorkflowDraft.ts';
 
 export interface CopiedPromptsProps {
