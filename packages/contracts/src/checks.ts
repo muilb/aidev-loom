@@ -66,6 +66,7 @@ export const KNOWN_LOCKFILES = [
   'Pipfile.lock',
   'Cargo.lock',
   'go.sum',
+  'bun.lock', 'bun.lockb', 'composer.lock', // thêm ở cuối để repo không có chúng giữ nguyên hash
 ] as const;
 
 /** Định nghĩa một check đã chuẩn hoá cho `CheckRunner` (plan F08 §2). */
