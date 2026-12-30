@@ -1,0 +1,120 @@
+// Kho góp ý trên PR (F10 R11–R13; 02 §10.1; T-10-36): `pr_watch` giữ lần đọc gần nhất của từng PR, `pr_feedback_given` giữ góp ý đã
+// giao. Mọi chữ lấy từ GitHub được che secret ở đây, ngay trước khi ghi, dù bộ đọc đã che hay chưa (INV-12).
+import { createHash } from 'node:crypto';
+import {
+  type Db, PR_FEEDBACK_LIMITS, PR_READ_ERRORS, type PrFeedbackItem, prFeedbackHashInput, type PrForeignCommits, PrForeignCommitsSchema, type PrReadError, type PrReading,
+  PrReadingSchema, redactSecrets,
+} from '@aidev/contracts';
+
+/** PR do bước `git.pr` của session trên máy này tạo; `sessionId`: session đẩy gần nhất. */
+export interface PrRef {
+  prUrl: string;
+  projectId: string;
+  sessionId: string;
+}
+export interface PrWatch extends PrRef {
+  /** null = chưa đọc được lần nào. */
+  reading: PrReading | null;
+  foreign: PrForeignCommits | null;
+  readAt: number | null;
+  nextReadAt: number | null;
+  /** Lý do lần đọc gần nhất không được; bản đã đọc vẫn còn. */
+  error: PrReadError | null;
+}
+/** Lần giao gần nhất của một góp ý. */
+export interface PrGiven {
+  sessionId: string;
+  contentHash: string;
+}
+
+const hashOf = (i: Pick<PrFeedbackItem, 'body' | 'at'>): string => createHash('sha256').update(prFeedbackHashInput(i), 'utf8').digest('hex');
+/** Chữ thay secret có thể dài hơn chữ gốc vài ký tự. */
+const clean = (text: string, max: number): string => redactSecrets(text).slice(0, max);
+
+function cleanItem(i: PrFeedbackItem): PrFeedbackItem {
+  const at = i.at && { ...i.at, path: clean(i.at.path, 4096), diffHunk: clean(i.at.diffHunk, PR_FEEDBACK_LIMITS.diffHunk) };
+  const item = { ...i, author: clean(i.author, 200), body: clean(i.body, PR_FEEDBACK_LIMITS.body), ...(at && { at }) };
+  return { ...item, contentHash: hashOf(item) };
+}
+const cleanForeign = (f: PrForeignCommits): PrForeignCommits => ({
+  ...f,
+  authors: f.authors.map((a) => ({ ...a, name: clean(a.name, 200) })),
+  files: f.files.map((x) => ({ ...x, path: clean(x.path, 4096) })),
+});
+
+interface Row {
+  prUrl: string;
+  projectId: string;
+  sessionId: string;
+  snapshot: string | null;
+  readAt: number | null;
+  nextReadAt: number | null;
+  error: string | null;
+}
+const FIELDS = `pr_url AS prUrl, project_id AS projectId, session_id AS sessionId, snapshot_json AS snapshot, read_at AS readAt, next_read_at AS nextReadAt, error`;
+
+/** Bản ghi hỏng, hoặc do bản app khác ghi: coi như chưa đọc, lần đọc sau ghi lại. */
+function snapshotOf(json: string | null): Pick<PrWatch, 'reading' | 'foreign'> {
+  try {
+    const raw = JSON.parse(json ?? 'null') as { reading?: unknown; foreign?: unknown } | null;
+    const reading = PrReadingSchema.safeParse(raw?.reading).data;
+    return reading ? { reading, foreign: PrForeignCommitsSchema.safeParse(raw?.foreign).data ?? null } : { reading: null, foreign: null };
+  } catch {
+    return { reading: null, foreign: null };
+  }
+}
+
+function toWatch({ snapshot, error, ...row }: Row): PrWatch {
+  const read = snapshotOf(snapshot);
+  return { ...row, ...read, readAt: read.reading ? row.readAt : null, error: PR_READ_ERRORS.find((e) => e === error) ?? null };
+}
+
+export function createPrStore({ db, now }: { db: Db; now: () => number }) {
+  return {
+    get(prUrl: string): PrWatch | null {
+      const row = db.prepare(`SELECT ${FIELDS} FROM pr_watch WHERE pr_url = ?`).get<Row>(prUrl);
+      return row ? toWatch(row) : null;
+    },
+    /** Đọc được: thay cả lần đọc trước. `foreign` null = không có commit của người khác. */
+    saveReading(ref: PrRef, read: { reading: PrReading; foreign: PrForeignCommits | null }, nextReadAt: number | null): void {
+      const reading: PrReading = { ...read.reading, branch: clean(read.reading.branch, 255), items: read.reading.items.map(cleanItem) };
+      const snapshot = JSON.stringify({ reading, foreign: read.foreign && cleanForeign(read.foreign) });
+      db.prepare(`INSERT INTO pr_watch (pr_url, project_id, session_id, state, snapshot_json, head_sha, changed_at, read_at, next_read_at, error)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, NULL)
+        ON CONFLICT (pr_url) DO UPDATE SET project_id = excluded.project_id, session_id = excluded.session_id, state = excluded.state, snapshot_json = excluded.snapshot_json,
+          head_sha = excluded.head_sha, changed_at = excluded.changed_at, read_at = excluded.read_at, next_read_at = excluded.next_read_at, error = NULL`)
+        .run(ref.prUrl, ref.projectId, ref.sessionId, reading.state, snapshot, reading.headSha, reading.changedAt, now(), nextReadAt);
+    },
+    /** Không đọc được: giữ bản đã đọc và giờ của nó, chỉ ghi lý do và giờ thử lại (R12). */
+    saveError(ref: PrRef, error: PrReadError, nextReadAt: number | null): void {
+      db.prepare(`INSERT INTO pr_watch (pr_url, project_id, session_id, next_read_at, error) VALUES (?, ?, ?, ?, ?)
+        ON CONFLICT (pr_url) DO UPDATE SET project_id = excluded.project_id, session_id = excluded.session_id, next_read_at = excluded.next_read_at, error = excluded.error`)
+        .run(ref.prUrl, ref.projectId, ref.sessionId, nextReadAt, error);
+    },
+    /**
+     * Ghi góp ý đã giao cho `sessionId`; không có góp ý nào thì vẫn ghi một dòng để biết đó là session sửa theo góp ý. Gọi trong
+     * transaction của bên gọi.
+     */
+    give(sessionId: string, prUrl: string, items: readonly Pick<PrFeedbackItem, 'id' | 'contentHash'>[]): void {
+      const add = db.prepare('INSERT INTO pr_feedback_given (session_id, pr_url, remote_id, content_hash) VALUES (?, ?, ?, ?)');
+      for (const i of items.length > 0 ? items : [{ id: '', contentHash: '' }]) add.run(sessionId, prUrl, i.id, i.contentHash);
+    },
+    /** Theo mã góp ý, lần giao sau thay lần trước. */
+    given(prUrl: string): Map<string, PrGiven> {
+      const rows = db.prepare("SELECT remote_id AS id, session_id AS sessionId, content_hash AS contentHash FROM pr_feedback_given WHERE pr_url = ? AND remote_id <> '' ORDER BY rowid")
+        .all<PrGiven & { id: string }>(prUrl);
+      return new Map(rows.map(({ id, ...g }) => [id, g]));
+    },
+    /** Các session đã giao để sửa theo góp ý của PR này, giao sau đứng trước. */
+    fixSessions: (prUrl: string): string[] =>
+      db.prepare('SELECT session_id AS id FROM pr_feedback_given WHERE pr_url = ? GROUP BY session_id ORDER BY max(rowid) DESC').all<{ id: string }>(prUrl).map((r) => r.id),
+    /** `sessionId` có phải session sửa theo góp ý không. */
+    isFix: (sessionId: string): boolean => db.prepare('SELECT 1 FROM pr_feedback_given WHERE session_id = ?').get(sessionId) !== undefined,
+    /** Dọn dữ liệu của một session (F13 R9). */
+    forget(sessionId: string): void {
+      db.prepare('DELETE FROM pr_watch WHERE session_id = ?').run(sessionId);
+      db.prepare('DELETE FROM pr_feedback_given WHERE session_id = ?').run(sessionId);
+    },
+  };
+}
+export type PrStore = ReturnType<typeof createPrStore>;
