@@ -29,13 +29,14 @@ function kept(db: Db, row: Row | undefined): Row | undefined {
 }
 
 /**
- * Finding báo lại có `id` (ref, F07 R2) → dùng nếu thuộc session, sau khi đi tới finding được giữ. Nơi đó đã `dismissed`
- * (hoặc chuỗi gộp hỏng) thì bỏ ref, tìm theo fingerprint (AC-07-20).
+ * Finding báo lại có `id` (ref, F07 R2) → dùng nếu thuộc session và chưa ở trạng thái cuối; ref trỏ tới finding
+ * `dismissed` / `merged_into` thì bỏ ref, tìm theo fingerprint (AC-07-20), rồi đi tới finding được giữ.
  */
 function existing(db: Db, sessionId: string, f: Finding, fp: string): Row | undefined {
-  const byId = f.id ? kept(db, db.prepare('SELECT id, state FROM findings WHERE id = ? AND session_id = ?').get<Row>(f.id, sessionId)) : undefined;
-  if (byId && byId.state !== 'dismissed' && byId.state !== 'merged_into') return byId;
-  return kept(db, db.prepare('SELECT id, state FROM findings WHERE session_id = ? AND fingerprint = ?').get<Row>(sessionId, fp));
+  const byId = f.id
+    ? db.prepare("SELECT id, state FROM findings WHERE id = ? AND session_id = ? AND state NOT IN ('dismissed', 'merged_into')").get<Row>(f.id, sessionId)
+    : undefined;
+  return byId ?? kept(db, db.prepare('SELECT id, state FROM findings WHERE session_id = ? AND fingerprint = ?').get<Row>(sessionId, fp));
 }
 
 /** Ghi một lần báo. `top`: mức nặng nhất đã thấy của từng finding trong step run này; dòng và mức của finding theo lần báo nặng nhất. */

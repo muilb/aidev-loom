@@ -186,7 +186,7 @@ describe('service-findings — nhiều reviewer trong một bước (T-07-04, F0
     return { kept, merged };
   }
 
-  it('báo lại finding đã gộp (theo nội dung hoặc theo ref) → tính cho finding được giữ: còn mở, có lần báo, vào feedback', () => {
+  it('báo lại finding đã gộp → tính cho finding được giữ: còn mở, có lần báo, vào feedback', () => {
     const { kept, merged } = mergedPair();
     const r2 = report('review', [by('review#1', b)]);
     expect(finding(kept)).toMatchObject({ state: 'open', last: r2.id });
@@ -196,9 +196,12 @@ describe('service-findings — nhiều reviewer trong một bước (T-07-04, F0
     port.selectFeedback(r2, target.id)(db, noEmit);
     expect(port.feedback(target.id).map((f) => f.id)).toEqual([kept]);
 
-    const r3 = report('review', [by('review#1', { ...b, id: merged, message: 'viết lại bằng câu khác hẳn' })]);
+    // ref trỏ tới finding đã gộp bị bỏ (R2): cùng nội dung vẫn về finding được giữ, nội dung khác là finding mới.
+    const r3 = report('review', [{ ...b, id: merged }]);
     expect(rows()).toHaveLength(2);
     expect(finding(kept)).toMatchObject({ state: 'open', last: r3.id });
+    report('review', [{ ...b, id: merged, message: 'một lỗi khác' }]);
+    expect(states().at(-1)).toEqual(['một lỗi khác', 'open']);
   });
 
   it('finding được giữ đã xử lý xong mà finding gộp vào nó bị báo lại → mở lại finding được giữ', () => {
@@ -209,14 +212,12 @@ describe('service-findings — nhiều reviewer trong một bước (T-07-04, F0
     expect(finding(kept)?.state).toBe('reopened');
   });
 
-  it('finding được giữ đã bị người bỏ qua: báo lại nội dung cũ của finding gộp → vẫn bỏ qua; ref kèm nội dung khác → finding mới', () => {
+  it('finding được giữ đã bị người bỏ qua: báo lại nội dung của finding gộp → vẫn bỏ qua', () => {
     const { kept, merged } = mergedPair();
     db.prepare("UPDATE findings SET state = 'dismissed' WHERE id = ?").run(kept);
     report('review', [{ ...b, id: merged }]);
     expect(finding(kept)?.state).toBe('dismissed');
     expect(rows()).toHaveLength(2);
-    report('review', [{ ...b, id: merged, message: 'một lỗi khác' }]);
-    expect(states().at(-1)).toEqual(['một lỗi khác', 'open']);
   });
 
   it('gộp nhiều tầng → đi tới finding cuối; dữ liệu trỏ vòng → không treo, tính cho chính finding đó', () => {
