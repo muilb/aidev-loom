@@ -76,6 +76,8 @@ export const PrFeedbackSummaryRowSchema = z.strictObject({
 export const PR_FIX_ANSWER_MAX = 60_000;
 export const PrFixSummarySchema = z.strictObject({
   answer: z.string().min(1).max(PR_FIX_ANSWER_MAX),
+  /** Phần đầu của câu trả lời đã bị cắt vì dài quá trần; màn hình báo cho người chép biết. */
+  cut: z.boolean(),
   /** Commit app đã đẩy; null = lần sửa không đẩy gì lên. */
   commit: CommitShaSchema.nullable(),
 });
