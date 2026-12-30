@@ -146,6 +146,26 @@ it('chụp khi trạm đang chạy, khôi phục khi trạm đã dừng; trạm 
   expect((await run('backup')).code).toBe(2);
 });
 
+it.each([
+  ['không gọi được', { at: Date.UTC(2026, 0, 5, 3), failedCode: '2147942487' }, /không gọi được trạm, mã lỗi 2147942487.*Trạm không tự chạy/],
+  ['gọi được rồi dừng', { at: Date.UTC(2026, 0, 5, 3), failedCode: null }, /đã gọi được trạm.*station\.log/],
+  ['không biết', null, null],
+])('T-17-72: trạm không chạy, lần tự chạy gần nhất %s → `status` nói đúng lý do', async (_, launch, expected) => {
+  const dir = tempPath();
+  const lines: string[] = [];
+  const print = (line: string) => void lines.push(line);
+  const asked: string[] = [];
+  const io = { env: { AIDEV_STATION_DIR: dir }, print, printError: print, stop: new AbortController().signal, lastLaunch: (from: string) => (asked.push(from), launch) };
+  // Cổng 1 không có gì nghe.
+  await runCli(['init', '--host', '127.0.0.1', '--port', '1'], io);
+  lines.length = 0;
+  expect(await runCli(['status'], io)).toBe(0);
+  expect(lines[0]).toContain('không chạy');
+  expect(asked).toEqual([dir]);
+  if (expected) expect(lines[1]).toMatch(expected);
+  else expect(lines.join()).not.toContain('Lần tự chạy');
+});
+
 it('`start --log` ghi mọi dòng vào file; `status` nói bản sao lưu mới nhất', async () => {
   const dir = tempPath();
   const { run } = cli(dir);
