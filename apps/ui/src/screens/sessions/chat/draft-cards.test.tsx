@@ -1,10 +1,11 @@
 // @vitest-environment jsdom
 // Nút "Soạn thẻ" và tin gập phần kèm (F04 R11, F17 R43; T-17-87).
-import { DRAFT_LIMITS, draftMessage, splitDraftMessage, type SessionDetail, type TranscriptEntry } from '@aidev/contracts';
+import { type ApiOutput, DRAFT_LIMITS, draftMessage, splitDraftMessage, type SessionDetail, type TranscriptEntry } from '@aidev/contracts';
 import { cleanup, fireEvent, screen, waitFor } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { createFakeEngine } from '../../../dev/fake-engine.ts';
+import { defaultFakeBoard, fakeCard } from '../../board/fake-data.ts';
 import { fakeSession } from '../fake/sessions.ts';
 import { fakeTurn, registerFakeTranscript } from '../fake/transcript.ts';
 import { installFakeLayout, renderWithEngine } from '../test-utils.tsx';
@@ -67,11 +68,25 @@ describe('nút "Soạn thẻ" (T-17-87)', () => {
   it('F17 R43: báo số ký tự còn lại; quá trần thì khoá "Soạn thẻ", vẫn gửi thường được', async () => {
     setup(chat(PROJECT));
     fireEvent.change(await box(), { target: { value: 'ngắn' } });
-    expect(screen.getByText(/^Soạn thẻ: còn [\d.]+ ký tự$/)).toBeTruthy();
+    expect(await screen.findByText(/^Soạn thẻ: còn [\d.]+ ký tự$/)).toBeTruthy();
     fireEvent.change(await box(), { target: { value: 'a'.repeat(20_000 - DRAFT_LIMITS.attachment / 4) } });
     expect(screen.getByText(/^Quá [\d.]+ ký tự/)).toBeTruthy();
     expect(((await button()) as HTMLButtonElement).disabled).toBe(true);
     expect((screen.getByRole('button', { name: 'Gửi' }) as HTMLButtonElement).disabled).toBe(false);
+  });
+
+  it('F17 R43: số ký tự còn lại tính cả thẻ chưa xong; chưa đọc xong bảng thì chưa hiện số', async () => {
+    const env = setup(chat(PROJECT));
+    let answer = (_: ApiOutput<'board.get'>): void => undefined;
+    env.engine.handle('board.get', () => new Promise((r) => (answer = r)));
+    await userEvent.setup().type(await box(), 'ngắn');
+    await waitFor(() => expect(env.engine.calls.some((c) => c.name === 'board.get')).toBe(true));
+    expect(screen.queryByText(/^Soạn thẻ: còn/)).toBeNull();
+    const titles = Array.from({ length: 40 }, (_, i) => ({ number: i + 1, title: `Thẻ đang mở số ${i + 1}` }));
+    answer({ board: { ...defaultFakeBoard(), cards: titles.map((c) => fakeCard(c.number, { title: c.title, state: 'backlog' })) }, local: [], syncedAt: null });
+    const line = await screen.findByText(/^Soạn thẻ: còn/);
+    const left = draftMessage({ text: 'ngắn', workflows: [], openCards: titles, projectKey: 'WS' }).left;
+    expect(Number(line.textContent?.replace(/\D/g, ''))).toBe(left);
   });
 
   it('F04 R4b: gửi lỗi thì trả đúng câu đã gõ về ô, không trả phần kèm', async () => {
