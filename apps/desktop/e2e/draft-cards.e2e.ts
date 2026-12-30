@@ -14,12 +14,14 @@ const block = JSON.stringify({
 const SCRIPT = ['schema: aidev/fake-script@1', 'steps:', '  chat:', '    text: |', '      Đây là các thẻ.', '', '      ```aidev-cards', `      ${block}`, '      ```', ''].join('\n');
 
 type Snapshot = { board: { cards: { card: { number: number; title: string; state: string } }[] } };
+/** Nút cạnh ô nhập. Tin đã gửi cũng có nhãn gập tên "Soạn thẻ", nên không tìm theo tên. */
+const draftButton = (win: Page) => win.locator('button.ch-draft');
 /** Mở chat `REQUEST` từ danh sách Chats. */
 async function openChat(win: Page): Promise<void> {
   await win.keyboard.press('Control+1');
   await win.locator('.shell-sidebar').getByRole('treeitem', { name: /^Chats\s*1$/ }).click();
   await win.getByRole('list', { name: 'Chats' }).getByRole('button', { name: new RegExp(REQUEST) }).click();
-  await expect(win.getByRole('button', { name: 'Soạn thẻ' })).toBeVisible();
+  await expect(draftButton(win)).toBeVisible();
 }
 
 test.describe.configure({ timeout: 300_000 });
@@ -47,7 +49,7 @@ test('AC-17-53, AC-17-56: "Soạn thẻ" → ba thẻ nháp, trạm chưa nhận
       await expect.poll(async () => (await call<{ waitingFor: string | null }>(win, 'session.get', { sessionId: session.id })).waitingFor, { timeout: 60_000 }).toBe('input');
       await openChat(win);
       await expect(win.getByText('3 thẻ nháp')).toHaveCount(0);
-      await win.getByRole('button', { name: 'Soạn thẻ' }).click();
+      await draftButton(win).click();
       await expect(win.getByText('3 thẻ nháp')).toBeVisible({ timeout: 60_000 });
       expect(await titles()).toEqual(['Trang trống']);
     });

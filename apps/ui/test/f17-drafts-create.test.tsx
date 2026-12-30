@@ -8,6 +8,7 @@ import { createFakeEngine } from '../src/dev/fake-engine.ts';
 import type { DraftCards } from '../src/screens/board/drafts/draft-send-model.ts';
 import { DraftCreateBar } from '../src/screens/board/drafts/DraftCreateBar.tsx';
 import { DraftCreated } from '../src/screens/board/drafts/DraftCreated.tsx';
+import { StationFix } from '../src/screens/board/drafts/StationFix.tsx';
 import { defaultFakeBoard, fakeId } from '../src/screens/board/fake-data.ts';
 import { createFakeBoard } from '../src/screens/board/fake.ts';
 import { FAKE_PROJECT_IDS } from '../src/screens/projects/fake.ts';
@@ -41,7 +42,7 @@ function mount(list: DraftCards, { projectId = WEB, blocked, status, onEvent }: 
   const shell = { windowKind: 'main', windowProjectId: null, navigate } as unknown as ShellApi;
   const ui = (c: DraftCards) => (
     <ShellContext.Provider value={shell}>
-      <DraftCreateBar projectId={projectId} source={source} cards={c} blocked={blocked ?? null} />
+      <DraftCreateBar projectId={projectId} source={source} cards={c} blocked={blocked ?? null} fixButton={(fix) => <StationFix fix={fix} projectId={projectId} />} />
     </ShellContext.Provider>
   );
   const view = renderWithEngine(ui(list), { engine });
@@ -97,6 +98,15 @@ describe('F17 R45: tạo và tạo tiếp', () => {
     expect(screen.queryByRole('button', { name: 'Vẫn tạo và đi tiếp' })).toBeNull();
     await env.user.click(await enabled('Tạo tiếp 1 thẻ'));
     await area('Đã tạo 2 thẻ.');
+  });
+
+  it('trạm từ chối một thẻ vì lý do khác → nói số và tiêu đề của thẻ đó', async () => {
+    const env = mount(cards('Một', 'Hai', 'Ba'));
+    env.engine.handle('board.drafts.get', () => ({
+      send: { state: 'stopped', reason: 'other', items: [{ index: 0, step: 'created', cardId: fakeId('C', 21), number: 21 }, { index: 1, step: 'sent' }, { index: 2, step: 'waiting' }] },
+    }));
+    act(() => env.engine.emit('board', [{ type: 'drafts', projectId: WEB, source }]));
+    await area('Đã tạo 1/3 thẻ. Dừng ở thẻ nháp thứ 2, "Hai".');
   });
 
   it('nhãn thẻ đã tạo mang mã của project trên trạm', async () => {

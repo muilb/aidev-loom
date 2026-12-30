@@ -3,6 +3,7 @@ import { DraftCreateBar } from './DraftCreateBar.tsx';
 import { DraftCreated } from './DraftCreated.tsx';
 import { isCreated } from './draft-send-model.ts';
 import { DraftsView, type DraftsViewProps } from './DraftsView.tsx';
+import { StationFix } from './StationFix.tsx';
 import { useDraftSend } from './useDraftSend.ts';
 
 export function CreateDraftsView(props: Omit<DraftsViewProps, 'create'>) {
@@ -13,7 +14,15 @@ export function CreateDraftsView(props: Omit<DraftsViewProps, 'create'>) {
       {...props}
       create={{
         send,
-        bar: ({ cards, blocked }) => <DraftCreateBar projectId={projectId} source={source} cards={[...cards]} blocked={blocked} />,
+        bar: ({ cards, blocked }) => (
+          <DraftCreateBar
+            projectId={projectId}
+            source={source}
+            cards={[...cards]}
+            blocked={blocked}
+            fixButton={(fix) => <StationFix fix={fix} projectId={projectId} />}
+          />
+        ),
         created: (item) => isCreated(item) && <DraftCreated projectId={projectId} item={item} />,
       }}
     />

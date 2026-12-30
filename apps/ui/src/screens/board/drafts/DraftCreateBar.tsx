@@ -1,11 +1,11 @@
 // Thanh cuối màn thẻ nháp (F17 R44, R45; T-17-88): đưa thẻ đang chọn vào Backlog, tiến độ, "Tạo tiếp", hỏi khi trùng tiêu đề, chép ra Markdown.
 import type { DraftSend, DraftSource } from '@aidev/contracts';
-import { useId, useRef, useState } from 'react';
+import { type ReactNode, useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { CopyMarkdown } from '../CopyMarkdown.tsx';
-import { useShell } from '../../../shell/context.tsx';
+import { visibleName } from '../../sessions/common/visibleText.ts';
 import { spokenCount } from '../plan/plan-send-model.ts';
-import { askedAbout, createdCount, type DraftCards, leftToCreate } from './draft-send-model.ts';
+import { askedAbout, createdCount, type DraftCards, leftToCreate, refusedCard } from './draft-send-model.ts';
 import { SameTitleAsk } from './SameTitleAsk.tsx';
 import { useDraftsMarkdown } from './useDraftsMarkdown.ts';
 import { useDraftSend } from './useDraftSend.ts';
@@ -20,32 +20,22 @@ export interface DraftCreateBarProps {
   cards: DraftCards;
   /** Vì sao màn thẻ nháp chưa cho tạo (thẻ còn lỗi); `null` = được. */
   blocked: string | null;
-}
-
-function BlockedLine({ id, reason, fix, projectId }: Pick<StationBlock, 'reason' | 'fix'> & { id: string; projectId: string }) {
-  const { t } = useTranslation('f17');
-  const { navigate } = useShell();
-  return (
-    <p id={id} className="sh-hint">
-      {reason}{' '}
-      {fix !== null && (
-        <button type="button" className="sh-btn" onClick={() => (fix === 'station' ? navigate('settings', 'station') : navigate('projects', projectId))}>
-          {t(fix === 'station' ? 'guide.openSettings' : 'unlinked.open')}
-        </button>
-      )}
-    </p>
-  );
+  /** Nút đưa tới nơi tự gỡ được, đứng cạnh lý do. */
+  fixButton(fix: NonNullable<StationBlock['fix']>): ReactNode;
 }
 
 /** Đã tạo bao nhiêu và vì sao dừng. Trình đọc màn hình nghe tiến độ thưa hơn, còn dừng và xong thì nghe ngay. */
-function Progress({ send, count, online }: { send: DraftSend | null; count: { done: number; total: number }; online: boolean }) {
+function Progress({ send, cards, online }: { send: DraftSend | null; cards: DraftCards; online: boolean }) {
   const { t } = useTranslation('f17');
   const stopText = useStopText(online);
+  const count = createdCount(cards, send);
+  const refused = refusedCard(cards, send);
+  const at = refused && (refused.title === null ? t('draftSend.refusedUnchosen', { at: refused.index + 1 }) : t('draftSend.refused', { at: refused.index + 1, title: visibleName(refused.title) }));
   // Các thẻ chưa tạo đều đã bỏ chọn thì không còn gì đang dừng.
   const stopped = send?.state === 'stopped' && count.done < count.total;
   const text = (done: number) => {
     if (send === null || (count.done === 0 && send.state !== 'sending' && !stopped)) return '';
-    if (stopped) return `${t('draftSend.progress', { ...count, done })} ${stopText(send.reason)}`;
+    if (stopped) return [t('draftSend.progress', { ...count, done }), at, stopText(send.reason)].filter(Boolean).join(' ');
     return send.state === 'sending' || count.done < count.total ? t('draftSend.progress', { ...count, done }) : t('draftSend.finished', { count: done });
   };
   return (
@@ -62,7 +52,7 @@ function Progress({ send, count, online }: { send: DraftSend | null; count: { do
   );
 }
 
-export function DraftCreateBar({ projectId, source, cards, blocked }: DraftCreateBarProps) {
+export function DraftCreateBar({ projectId, source, cards, blocked, fixButton }: DraftCreateBarProps) {
   const { t } = useTranslation('f17');
   const why = useId();
   const area = useRef<HTMLElement>(null);
@@ -91,10 +81,10 @@ export function DraftCreateBar({ projectId, source, cards, blocked }: DraftCreat
   const started = send !== null && send.items.some((i) => i.step !== 'waiting');
   return (
     <section ref={area} className="bd-draft-bar" tabIndex={-1} aria-label={t('draftSend.area')}>
-      <Progress send={send} count={createdCount(cards, send)} online={station.online} />
+      <Progress send={send} cards={cards} online={station.online} />
       {asked && !busy && <SameTitleAsk asked={asked} board={station.board} disabled={disabled} onCreate={createAnyway} />}
       {error && !busy && <p className="sh-error-line" role="alert">{stopText(error.reason ?? error.code)}</p>}
-      {reason !== null && !busy && <BlockedLine id={why} reason={reason} fix={station.fix} projectId={projectId} />}
+      {reason !== null && !busy && <p id={why} className="sh-hint">{reason} {station.fix !== null && fixButton(station.fix)}</p>}
       <div className="bd-actions">
         <CopyMarkdown text={markdown} disabled={cards.length === 0} />
         {!busy && (left.length > 0 || !started) && (

@@ -278,6 +278,8 @@
     "ask": "Bảng đã có thẻ cùng tiêu đề \"{{title}}\":",
     "askHint": "Bỏ chọn thẻ nháp này để bỏ qua nó, hoặc tạo thêm một thẻ trùng tiêu đề.",
     "createAnyway": "Vẫn tạo và đi tiếp",
+    "refused": "Dừng ở thẻ nháp thứ {{at}}, \"{{title}}\".",
+    "refusedUnchosen": "Dừng ở thẻ nháp thứ {{at}}, nay đã bỏ chọn.",
     "skipped": "Thẻ nháp thứ {{at}} đã được bỏ chọn vì bảng có thẻ cùng tiêu đề:",
     "skippedHint": "Muốn vẫn tạo thì chọn lại thẻ nháp đó rồi bấm tạo.",
     "reason": {

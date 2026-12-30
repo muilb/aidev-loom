@@ -37,3 +37,15 @@ export function askedAbout(cards: DraftCards, send: DraftSend | null): SameTitle
   }
   return null;
 }
+
+/** Dừng vì kết nối, vì cả bảng, hoặc đang hỏi về trùng tiêu đề: không phải trạm từ chối một thẻ. */
+const NOT_ABOUT_A_CARD: ReadonlySet<string> = new Set([
+  'station_offline', 'station_version', 'not_joined', 'cert_changed', 'cert_not_confirmed', 'board_too_large', 'project_not_linked', 'limit_reached', 'drafts_sending', 'draft_same_title',
+]);
+/** Thẻ bị trạm từ chối làm lần tạo dừng lại; `title` là `null` khi thẻ đã được bỏ chọn. */
+export function refusedCard(cards: DraftCards, send: DraftSend | null): Pick<SameTitle, 'index' | 'title'> | null {
+  // Không có lý do = app bị tắt giữa chừng.
+  if (send?.state !== 'stopped' || send.reason === undefined || NOT_ABOUT_A_CARD.has(send.reason)) return null;
+  const at = send.items.find((i) => i.step !== 'created');
+  return at ? { index: at.index, title: cards.find((c) => c.index === at.index)?.draft.title ?? null } : null;
+}

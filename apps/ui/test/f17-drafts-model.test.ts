@@ -1,7 +1,7 @@
 // Phần thuần của việc tạo thẻ từ danh sách nháp (F17 R44, R45; T-17-88): đếm, thẻ đang hỏi, chữ Markdown.
 import type { DraftSend } from '@aidev/contracts';
 import { describe, expect, it } from 'vitest';
-import { askedAbout, createdCount, leftToCreate, type DraftCards } from '../src/screens/board/drafts/draft-send-model.ts';
+import { askedAbout, createdCount, leftToCreate, refusedCard, type DraftCards } from '../src/screens/board/drafts/draft-send-model.ts';
 import { draftsMarkdown } from '../src/screens/board/drafts/drafts-markdown.ts';
 import { fakeId } from '../src/screens/board/fake-data.ts';
 
@@ -30,6 +30,17 @@ describe('F17 R45: đếm thẻ đã tạo', () => {
     expect(askedAbout([], send)).toEqual({ index: 1, title: null, cardIds: same });
     expect(askedAbout(cards(1), { ...send, reason: 'station_offline' })).toBeNull();
     expect(askedAbout(cards(1), null)).toBeNull();
+  });
+});
+
+describe('F17 R45: thẻ bị trạm từ chối', () => {
+  const send = (reason?: DraftSend['reason']): DraftSend => ({ state: 'stopped', ...(reason && { reason }), items: [made(0), { index: 1, step: 'sent' }, { index: 2, step: 'waiting' }] });
+  it('nêu thẻ đầu tiên chưa tạo; đã bỏ chọn thì chỉ còn số thứ tự', () => {
+    expect(refusedCard(cards(1, 2), send('other'))).toEqual({ index: 1, title: 'Thẻ 1' });
+    expect(refusedCard(cards(2), send('other'))).toEqual({ index: 1, title: null });
+  });
+  it('mất kết nối, trùng tiêu đề, app bị tắt → không đổ cho thẻ nào', () => {
+    for (const reason of ['station_offline', 'draft_same_title', 'limit_reached', undefined] as const) expect(refusedCard(cards(1, 2), send(reason))).toBeNull();
   });
 });
 
