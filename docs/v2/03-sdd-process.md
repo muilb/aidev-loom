@@ -10,6 +10,7 @@
 > **Sửa đổi 2026-12-29:** §5.1 (test của trạm tin chạy thêm trên ubuntu), §11.2 (`apps/station` mức 2) theo ADR-019 và F17. Sửa đổi có hiệu lực khi Owner merge PR này.
 > **Sửa đổi 2026-12-29 (2):** §5 (trần bundle renderer 1,75 MiB theo ADR-021), Owner chọn 2026-12-29 (báo qua #748). Sửa đổi có hiệu lực khi Owner merge PR này.
 > **Sửa đổi 2026-12-29 (3):** §5.1, §11.2 thêm `station-board` cạnh `apps/station` theo ADR-025. Sửa đổi có hiệu lực khi Owner merge PR này.
+> **Sửa đổi 2026-12-29 (4):** §2 (INV-22 … INV-24 áp dụng cho Phase 3; cổng truy vết theo tính năng; danh sách tiêu chí thử tay; T-17-45). Cổng theo phase của CI vẫn ở Phase 2. Sửa đổi có hiệu lực khi Owner merge PR này.
 > Mục tiêu: mọi dòng code truy được về một tiêu chí chấp nhận (AC) đã được duyệt; kiến trúc không mục nát dần như PoC.
 > Phạm vi: quy trình **xây dựng chính aidev v2** (repo aidev). Không phải hành vi của sản phẩm: bước `approval` trong workflow của aidev vẫn chỉ do người quyết (02 INV-10, INV-15).
 
@@ -44,8 +45,11 @@ Quy tắc: tài liệu cấp dưới **không được** mâu thuẫn cấp trê
 - Commit / PR: tiêu đề bắt đầu bằng task ID: `T-06-02: map tool_result của Claude`.
 - CI chạy `scripts/trace-check`: mọi test có ID phải trỏ tới AC/INV tồn tại (luôn bắt buộc).
   - **Strict theo phase**: mọi AC thuộc các phase đã làm (dòng "Theo phase" ở §7 của feature, hoặc §4 với F06) và mọi INV áp dụng cho phase đó phải có ≥ 1 test. Strict của một phase bật ở cuối phase (trước khi thoát phase); AC "một phần" có test phần của phase đó.
-  - INV áp dụng theo phase: Phase 1 = INV-01…05, INV-09 (chỉ budget chat), INV-10…13. Phase 2 = INV-01…21 (đủ, gồm INV-09 cho mọi loại budget; kế hoạch Phase 2 §3 tiêu chí 3). Phase sau ghi thêm vào đây khi duyệt kế hoạch phase.
+  - INV áp dụng theo phase: Phase 1 = INV-01…05, INV-09 (chỉ budget chat), INV-10…13. Phase 2 = INV-01…21 (đủ, gồm INV-09 cho mọi loại budget; kế hoạch Phase 2 §3 tiêu chí 3). Phase 3 = thêm INV-22…24 (F17; các phần khác của Phase 3 ghi thêm khi duyệt plan). Phase sau ghi thêm vào đây khi duyệt kế hoạch phase.
   - Feature không có dòng "Theo phase" mà đầu spec ghi đúng một phase (ví dụ `Phase: 2`: F08, F09, F10) → mọi AC của feature thuộc phase đó.
+  - **Strict theo tính năng** (`trace-check --feature F17`, nhận nhiều mã cách nhau bằng dấu phẩy): mọi AC của tính năng và mọi INV mà AC của nó nhắc tới phải có ≥ 1 test. CI chạy cổng này cho các tính năng đã đóng trước khi hết phase, danh sách ở lệnh `trace:feature` trong `package.json`.
+  - Tiêu chí **thêm sau khi tính năng đã đóng** mà chưa tới lượt làm: ghi mã vào `--later` của lệnh đó, và phải có task nhận tiêu chí đó. Làm xong thì bỏ mã khỏi danh sách.
+  - **Tiêu chí chỉ thử tay được**: ghi một dòng ở [`manual-tests.md`](manual-tests.md) gồm mã tiêu chí, link biên bản trong repo, ngày thử và phiên bản đã thử, thì tính như có test. Dòng thiếu mục hoặc trỏ biên bản không có → cổng đỏ.
   - Khi mọi feature `done`: strict toàn bộ — mọi AC `approved` và mọi INV trong 02 §15 phải có ≥ 1 test.
 
 ## 3. Vòng đời một feature
@@ -106,8 +110,8 @@ Quy tắc ADR (bài học 188 quyết định cộng dồn của PoC):
 | Kiến trúc | dependency-cruiser | Quy tắc 01 §3.1 |
 | Unit + contract + kịch bản | Vitest | 100 % pass, coverage `kernel` ≥ 85 % dòng và các package `packages/services/*` (tính gộp) ≥ 85 % dòng |
 | E2E | Playwright `_electron` trên bản đóng gói `--dir` (fuse inspect bật) + smoke test bản phát hành (ADR-008) | Pass trên Windows (runner `windows-latest`) |
-| Truy vết | `trace-check` | AC `approved` đều có test |
-| Kích thước | script | LOC từng package ≤ ngân sách (01 §3.2, ADR-013); bundle renderer ≤ 1,75 MiB (ADR-021) |
+| Truy vết | `trace-check` | AC `approved` đều có test, hoặc biên bản thử tay (§2) |
+| Kích thước | script | LOC từng package ≤ ngân sách (01 §3.2, ADR-013); bundle renderer ≤ 2,25 MiB (ADR-028) |
 | Bảo mật | `pnpm audit --prod` (mức high), quét secret | 0 |
 | Mức rủi ro | `scripts/risk-level` (§11.2) | Gắn nhãn `risk:0/1/2` cho PR; PR mức 2 không merge được khi thiếu duyệt của Owner (branch protection + CODEOWNERS) |
 

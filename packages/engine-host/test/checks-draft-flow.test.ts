@@ -5,7 +5,7 @@ import net from 'node:net';
 import path from 'node:path';
 import type { ApiOutput, TrustInfo } from '@aidev/contracts';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { builtInWorkflowsDir } from '../src/index.ts';
+import { builtInWorkflowsDir, echoScript } from '../src/index.ts';
 import { boot, commit, git, put } from './project-engine.ts';
 
 /** File chạy của mọi tiến trình engine mở. */
@@ -22,8 +22,14 @@ const YAML = 'schema: aidev/checks@1\r\nchecks:\n  unit: { run: git --version, t
 const WORKFLOWS = builtInWorkflowsDir({ isPackaged: false, resourcesPath: '' }) as string;
 const IMPLEMENT = Object.fromEntries(['implement.yaml', 'prompts/plan.md', 'prompts/implement.md'].map((f) => [f, fs.readFileSync(path.join(WORKFLOWS, f), 'utf8')]));
 
+/** Agent giả: bước sửa code ghi một file, bước chỉ đọc thì không. */
+const codes: typeof echoScript = (input) => {
+  if (input.profile === 'workspace-write') put(input.cwd, { 'b.txt': 'sửa\n' });
+  return echoScript(input);
+};
+
 async function open(files: Record<string, string>) {
-  const e = await boot(files, { workflows: IMPLEMENT });
+  const e = await boot(files, { workflows: IMPLEMENT, script: codes });
   const at = { projectId: e.projectId };
   const checks = () => e.ok<ApiOutput<'project.checks'>>('query', 'project.checks', at);
   const trustInfo = () => e.ok<TrustInfo>('query', 'project.trustInfo', at);
@@ -99,7 +105,7 @@ describe('đề xuất checks.yaml trên engine thật (T-08-34)', () => {
 
     const id = await e.create('implement', { request: 'sửa' });
     const run = () => e.engine().services.db.prepare("SELECT state, output_json AS out FROM step_runs WHERE session_id = ? AND step_id = 'test'").get<{ state: string; out: string | null }>(id);
-    await vi.waitFor(() => expect([run()?.state, e.state(id), e.errors]).toEqual(['succeeded', 'waiting', []]), { timeout: 60_000, interval: 50 });
+    await vi.waitFor(() => expect([run()?.state, e.state(id), e.errors]).toEqual(['passed', 'waiting', []]), { timeout: 60_000, interval: 50 });
     expect(JSON.parse(run()?.out ?? '{}')).toMatchObject({ results: [{ name: 'unit', status: 'passed' }] });
   }, TIMEOUT);
 });

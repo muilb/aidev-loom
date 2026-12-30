@@ -1,5 +1,5 @@
 // `project.writeChecksDraft` (F08 R16; T-08-30): lưu bản nháp vào thư mục repo khi người dùng bấm lưu. Không ghi đè, không commit, không stage.
-import { ApiFailure, type ApiOutput, apiError, CHECKS_DRAFT_PATH } from '@aidev/contracts';
+import { ApiFailure, type ApiOutput, apiError, CHECKS_DRAFT_PATH, type ChecksSaveConflict } from '@aidev/contracts';
 import { readDraft } from './draft.ts';
 
 /** Đúng một file, `.aidev/checks.yaml` ở gốc `repo`; `engine-host` nối. Lỗi khác (không có quyền, hết chỗ) → ném, không để lại file nào. */
@@ -10,7 +10,7 @@ export interface ChecksFilePort {
   create(repo: string, text: string): 'created' | 'exists' | 'unsafe_dir';
 }
 
-const conflict = (reason: string, message: string) => new ApiFailure(apiError('conflict', message, { reason }));
+const conflict = (reason: ChecksSaveConflict, message: string) => new ApiFailure(apiError('conflict', message, { reason }));
 
 export function writeChecksDraft(port: ChecksFilePort, repo: string, { yaml, draftHash }: { yaml: string; draftHash: string }): ApiOutput<'project.writeChecksDraft'> {
   const draft = readDraft(yaml);

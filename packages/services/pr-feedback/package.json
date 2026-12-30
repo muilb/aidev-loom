@@ -1,0 +1,17 @@
+{
+  "name": "@aidev/service-pr-feedback",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "F10 R11–R14 góp ý trên PR GitHub: lưu lần đọc gần nhất, góp ý nào đã giao cho session nào (ADR-030).",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "dependencies": {
+    "@aidev/contracts": "workspace:*",
+    "@aidev/kernel": "workspace:*"
+  }
+}

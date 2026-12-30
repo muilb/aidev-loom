@@ -5,7 +5,7 @@
 import { randomUUID } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import { type GitClient, type GitWorkspace, type RepoMutex, worktreeGitDir } from '@aidev/adapter-git';
+import { type GitClient, type GitWorkspace, type RepoMutex, clearCreating, markCreating, markedIn, worktreeGitDir } from '@aidev/adapter-git';
 import { pathKey } from '@aidev/adapter-process';
 import type { SelfTestPort } from '@aidev/service-project';
 import type { ChecksWiring } from './checks.ts';
@@ -19,7 +19,7 @@ export interface SelfTestDeps {
   git: GitClient;
   /** Khoá repo dùng chung với workspace của engine. */
   mutex: RepoMutex;
-  workspace: Pick<GitWorkspace, 'repoKey'>;
+  workspace: Pick<GitWorkspace, 'repoKey' | 'dropHalfRecords'>;
   aidevHome: string;
   checks: Pick<ChecksWiring, 'selfTest'>;
 }
@@ -39,12 +39,16 @@ export function selfTestPort(d: SelfTestDeps): SelfTestPort {
   const removeWorktree = async (repo: string, wt: string): Promise<void> => {
     await quiet(() => d.git.run(repo, ['worktree', 'remove', '--force', '--force', wt], { okCodes: [0, 128] }));
     if (fs.existsSync(wt)) await quiet(() => fs.promises.rm(wt, { recursive: true, force: true }));
+    // Còn thư mục thì giữ dấu để lần sau gỡ nốt.
+    if (!fs.existsSync(wt)) await quiet(() => clearCreating(wt));
   };
   /** Worktree tạm của repo này còn sót (engine dừng giữa chừng): đường dẫn đúng dạng của Self-test và không đang chạy. */
   const stale = async (repo: string): Promise<string[]> => {
     const list = await d.git.out(repo, ['worktree', 'list', '--porcelain']);
     const parent = pathKey(worktreesDir);
-    return list.split('\n').filter((l) => l.startsWith('worktree ')).map((l) => l.slice('worktree '.length))
+    const known = list.split('\n').filter((l) => l.startsWith('worktree ')).map((l) => l.slice('worktree '.length));
+    // Lần tạo dở mà git không còn bản ghi thì chỉ còn dấu.
+    return [...known, ...markedIn(worktreesDir, repo)]
       .filter((p) => path.basename(p).startsWith(SELF_TEST_PREFIX) && pathKey(path.dirname(p)) === parent && !running.has(pathKey(p)));
   };
   /** Chỉ giữ output của lần mới nhất (và các lần đang chạy) của project. */
@@ -75,10 +79,13 @@ export function selfTestPort(d: SelfTestDeps): SelfTestPort {
       try {
         fs.mkdirSync(worktreesDir, { recursive: true });
         key = await d.workspace.repoKey(repo);
+        await d.workspace.dropHalfRecords(repo);
         const gitDir = await d.mutex.run(key, async () => {
           for (const old of await stale(repo)) await removeWorktree(repo, old);
           await quiet(() => d.git.run(repo, ['worktree', 'prune']));
+          await markCreating({ repo, path: wt, sessionId: path.basename(wt), branch: '', startSha: sha });
           await d.git.run(repo, ['worktree', 'add', '--detach', wt, sha]);
+          await clearCreating(wt);
           if (fs.existsSync(path.join(wt, '.gitmodules'))) {
             await d.git.run(wt, ['submodule', 'update', '--init', '--recursive'], { timeoutMs: SUBMODULE_TIMEOUT_MS });
           }
@@ -92,6 +99,7 @@ export function selfTestPort(d: SelfTestDeps): SelfTestPort {
       } finally {
         release?.();
         if (key !== undefined) {
+          await quiet(() => d.workspace.dropHalfRecords(repo, wt));
           await d.mutex.run(key, async () => {
             await removeWorktree(repo, wt);
             await quiet(() => d.git.run(repo, ['worktree', 'prune']));

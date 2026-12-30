@@ -192,6 +192,12 @@ describe('service-memory — nguồn episodes (T-15-04, F15 R3)', () => {
     expect(s2?.summary).toHaveLength(EPISODE_LIMITS.summaryChars);
   });
 
+  it('AC-10-22: đã đẩy mà không suy được trang web của host → không ghi "không có remote"', async () => {
+    const { add, load } = setup();
+    add('S1', { runs: [{ step: 'pr', output: { kind: 'compare', via: 'link', pushedSha: SHA } }] });
+    expect(lines((await load())[0]).find((l) => l.startsWith('PR:'))).toBe('PR: chưa tạo, branch đã đẩy');
+  });
+
   it('dữ liệu hỏng ở một session không làm hỏng cả nguồn; bước không phải `check` không thành check; bước bỏ qua không che lần chạy trước', async () => {
     const { add, load, db } = setup();
     add('S1', { runs: [{ step: 'code', output: '{hỏng' }, { step: 'pr', output: '{hỏng' }, { step: 'kiem', output: '{hỏng' }] });

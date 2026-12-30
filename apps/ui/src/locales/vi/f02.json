@@ -94,6 +94,7 @@
     "identityMissing": "Thiếu danh tính git cho workflow có bước ghi file. Đặt bằng git config user.name / user.email.",
     "openTrust": "Mở màn tin cậy",
     "workflowUntrusted": "Workflow của project chưa được tin cậy đúng nội dung này. Xem và tin cậy trước khi chạy.",
+    "workflowUnconfirmed": "Workflow của bạn khác bản app lưu hay bạn xác nhận gần nhất. Xem và tin cậy trước khi chạy.",
     "openWorkflowTrust": "Xem và tin cậy workflow"
   },
   "actions": {
@@ -109,6 +110,8 @@
     "reason": {
       "base_unavailable": "Không xác định được commit base. Kiểm tra branch base của project, kết nối tới remote, hoặc chọn branch local.",
       "namespace_missing": "Không xác định được tên người dùng cho branch aidev/<user>/. Đăng nhập gh, đặt git config user.email hoặc namespace của project.",
+      "worktree_broken": "Git không dùng được repo này vì thư mục “{{dir}}” do một lần tạo worktree bị ngắt để lại. Tắt các chương trình git đang chạy, xoá đúng thư mục đó rồi thử lại.",
+      "worktree_recent": "Có lần tạo worktree chưa xong trong repo này. Chờ một phút rồi thử lại.",
       "lfs_missing": "Repo dùng Git LFS nhưng máy chưa cài git lfs.",
       "constraints_invalid": "File ràng buộc nhóm trong .aidev/ không hợp lệ. Sửa file, commit rồi thử lại."
     },
