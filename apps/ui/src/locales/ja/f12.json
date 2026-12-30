@@ -69,7 +69,8 @@
       "kind": {
         "check.run": "チェック {{name}}：",
         "check.setup": "チェック {{name}}（セットアップ）：",
-        "guard.run": "ガード {{name}}："
+        "guard.run": "ガード {{name}}：",
+        "pr.create": "PR 作成コマンド："
       },
       "source": {
         "team": "参照元：origin のチーム版",

@@ -26,6 +26,7 @@ export { MAX_SUBMODULE_DEPTH, assertSubmodulesSafe } from './submodule-links.ts'
 export { cleanTree, inSparseCone, initializedSubmodules, worktreeGitDir, type CleanTreeRequest } from './clean.ts';
 export { commitsBetween, filePatch, isAncestorOf, parseNumstat, parseRaw, rangePatch, readDiff, showFile, type DiffStatus, type FilePatch, type RawDiffEntry } from './diff.ts';
 export { createGitWorkspace, type GitWorkspace, type GitWorkspaceOptions } from './workspace.ts';
+export { filesAt, readTextsAt, type SizedFile } from './files-at.ts';
 export { checkIgnored } from './ignore.ts';
 export {
   GitConfigChangedError, GitConfigLimitError, captureGitConfig, describeGitConfigChanges, diffGitConfig, enforceGitConfig, isRiskyConfigKey, isSecretConfigKey,
