@@ -6,9 +6,9 @@ import type { Id, SessionDetail, StepView, TranscriptEntry } from '@aidev/contra
 import { useCallback, useContext, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useEngineConnection } from '../../../engine/connection.tsx';
-import { DraftActionsContext } from '../../board/drafts/draft-actions.ts';
 import { LiveStatus } from '../live/LiveStatus.tsx';
 import { liveOf } from '../live/model.ts';
+import { CardsRowContext } from './cards-row.ts';
 import { isDrafting, withDraftRows } from './draft-rows.ts';
 import { MemoryLine } from './MemoryLine.tsx';
 import { buildRows, type TranscriptRow, type TurnRow } from './model.ts';
@@ -59,7 +59,7 @@ export function ConversationTab({ sessionId, stepRunId, session, steps, outgoing
   const tr = useTranscript(sessionId, stepRunId, { onPush: feed, onLive: (live) => seed(live.partial) });
   const unsent = useUnsentRows(session, outgoing, tr);
   // Chat có project: khối thẻ nháp thành dòng riêng (F04 R11).
-  const withCards = useContext(DraftActionsContext) !== null;
+  const withCards = useContext(CardsRowContext) !== null;
   const engineRows = useMemo(() => (withCards ? withDraftRows(buildRows(tr.entries), tr.entries) : buildRows(tr.entries)), [tr.entries, withCards]);
   const rows = useMemo(() => [...withInterrupted(engineRows, tr.entries, partial.interrupted), ...unsent], [engineRows, tr.entries, partial.interrupted, unsent]);
   const firsts = useMemo(() => firstTurnKeys(engineRows), [engineRows]);
