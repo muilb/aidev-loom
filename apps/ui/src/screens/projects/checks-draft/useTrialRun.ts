@@ -1,5 +1,5 @@
 // Lần chạy thử gần nhất của một project (F08 R15; T-08-32). Đọc từ kho mutation nên đổi tab rồi quay lại vẫn còn nút Dừng và kết quả.
-import type { ApiOutput } from '@aidev/contracts';
+import type { ApiOutput, ChecksFileView } from '@aidev/contracts';
 import { useMutation, useMutationState, useQueryClient } from '@tanstack/react-query';
 import { useEngine } from '../../../engine/EngineProvider.tsx';
 import { toApiError } from '../../../engine/transport.ts';
@@ -10,6 +10,7 @@ export interface TrialInput {
   confirmedHash: string;
   configSha: string;
   commands: ApiOutput<'project.checkDraft'>['commands'];
+  file: ChecksFileView;
 }
 
 export function useTrialRun(projectId: string) {

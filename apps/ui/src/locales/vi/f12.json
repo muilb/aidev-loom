@@ -370,6 +370,8 @@
       "stopping": "Đang dừng…",
       "stopError": "Không dừng được (mã {{code}}).",
       "trial": {
+        "options": "Tuỳ chọn của {{command}}",
+        "noSettings": "Bản aidev này chưa cho xem đủ thiết lập của lệnh nên chưa chạy thử được.",
         "run": "Chạy thử",
         "title": "Chạy thử bản nháp?",
         "warn": "Các lệnh này sẽ chạy trên máy bạn, trong một worktree tạm. App chỉ chạy lần này và không ghi nhớ là đã tin cậy.",
