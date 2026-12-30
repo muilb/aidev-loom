@@ -1,0 +1,68 @@
+// Tin chat có phần kèm do app viết (F04 R11, F17 R43, R49): câu người dùng gõ, dòng ngăn, rồi phần kèm. Dùng chung cho "Soạn thẻ" và "Nhờ AI
+// gợi ý". Màn chat gọi khi gửi và khi hiện lại.
+import { redactSecrets } from '../redact.ts';
+import { MAX_REQUEST_CHARS } from '../workflow.ts';
+import { attachDivider, type AttachedKind } from './draft.ts';
+
+export interface AttachedMessage {
+  text: string;
+  /** Số ký tự người dùng còn gõ thêm được; âm = quá trần, không gửi được. */
+  left: number;
+}
+
+/** Che chuỗi giống khoá. Chữ hết ở `password:` thì thêm dấu chấm, để lần che sau (lúc lưu lịch sử) không nuốt sang dòng dưới (INV-12). */
+export function redactPart(s: string): string {
+  const out = redactSecrets(s);
+  const next = `${out}\nxxxxxxxx`;
+  return redactSecrets(next) === next ? out : `${out} .`;
+}
+
+/** Một dòng trong khung dữ liệu: chữ người khác viết không xuống dòng và không đóng được khung. */
+export const dataLine = (s: string): string =>
+  redactPart(s.replace(/[\p{Cc}\p{Zl}\p{Zp}\s]+/gu, ' ').trim()).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+
+/** Khung có các dòng đầu tiên còn vừa `room` ký tự; thiếu thì nói rõ với agent là thiếu bao nhiêu. */
+export function dataList(source: string, lines: readonly string[], room: number): string {
+  const wrap = (body: readonly string[], left: number): string =>
+    [`<data source="${source}">`, ...body, '</data>', ...(left > 0 ? [`(${left} more not shown)`] : [])].join('\n');
+  let kept = lines.length;
+  let size = wrap(lines, 0).length;
+  const note = wrap([], lines.length).length - wrap([], 0).length;
+  while (kept > 0 && size + (kept < lines.length ? note : 0) > room) size -= (lines[--kept]?.length ?? 0) + 1;
+  return wrap(lines.slice(0, kept), lines.length - kept);
+}
+
+const GAP = '\n\n';
+
+/**
+ * Ghép tin sẽ gửi. Chuỗi giống khoá được che trước, vì lịch sử chỉ giữ bản đã che (INV-12) mà dòng ngăn mang độ dài của từng phần. Cắt khoảng
+ * trắng hai đầu như lệnh gửi tin.
+ */
+export function attachTo(kind: AttachedKind, typed: string, extra: string): AttachedMessage {
+  const own = redactPart(typed.trim());
+  const text = `${own}${own === '' ? '' : GAP}${attachDivider(kind, own.length, extra.length)}\n${extra}`;
+  // Tính dòng ngăn ở độ dài lớn nhất, để gõ thêm đúng số này thì vẫn vừa trần.
+  const around = GAP.length + attachDivider(kind, MAX_REQUEST_CHARS, extra.length).length + 1 + extra.length;
+  return { text, left: MAX_REQUEST_CHARS - around - own.length };
+}
+
+const DIVIDER = /<!-- aidev:(draft-cards|sprint-suggestion)\/1 (\d{1,5}) (\d{1,5}) -->\n/g;
+
+/** Tách tin của người dùng đọc từ lịch sử; `null` = tin thường, hiện nguyên chữ. `kind` cho biết câu trả lời phải đọc theo khuôn nào. */
+export function splitDraftMessage(message: string): { kind: AttachedKind; text: string; attachment: string } | null {
+  for (const m of message.matchAll(DIVIDER)) {
+    const own = Number(m[2]);
+    const start = m.index + m[0].length;
+    if (m.index !== (own === 0 ? 0 : own + GAP.length) || message.length - start !== Number(m[3])) continue;
+    return { kind: m[1] as AttachedKind, text: message.slice(0, own), attachment: message.slice(start) };
+  }
+  return null;
+}
+
+/**
+ * Chữ gửi bằng nút "Gửi" thường. Người dùng dán nguyên một tin có phần kèm cũ thì thêm một dấu cách vào dòng ngăn, để tin vẫn hiện trọn dạng chữ
+ * và câu trả lời không thành thẻ nháp hay gợi ý (AC-04-17). Mọi chữ khác giữ nguyên.
+ */
+export function plainMessage(text: string): string {
+  return splitDraftMessage(text.trim()) === null ? text : text.replace(DIVIDER, (d) => d.replace(' -->', '  -->'));
+}
