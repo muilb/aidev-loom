@@ -56,7 +56,7 @@ describe('adapters/git — watchPr (T-10-35)', () => {
     expect(k.seen).toEqual([k.signal, k.signal]);
   }, 60_000);
 
-  it('PR đã đóng → không hỏi commit; không lấy được commit về → lỗi trả ra, không ném', async () => {
+  it('PR đã đóng → không hỏi commit; không lấy được commit về → vẫn trả góp ý, chỉ khoá "Sửa tiếp"', async () => {
     const k = await kit();
     k.pr.headRefOid = 'b'.repeat(40);
     k.pr.state = 'CLOSED';
@@ -64,6 +64,6 @@ describe('adapters/git — watchPr (T-10-35)', () => {
     k.pr.state = 'OPEN';
     expect(await k.read()).toMatchObject({ reading: { state: 'open' }, newPrReason: 'pr_commit_missing' });
     k.pr.headRefName = 'aidev/an/khong-co';
-    expect(await k.read()).toEqual({ error: 'failed', rate: expect.objectContaining({ remaining: 10 }) });
+    expect(await k.read()).toMatchObject({ reading: { state: 'open', headSha: 'b'.repeat(40) }, foreign: null, newPrReason: 'pr_commit_missing', rate: { remaining: 10 } });
   }, 60_000);
 });
