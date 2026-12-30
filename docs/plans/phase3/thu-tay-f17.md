@@ -648,17 +648,25 @@ C17. Một người mở **Lịch sử** của thẻ.
 | Mục | Ghi |
 |---|---|
 | Ngày, người thử | 30/12/2026, Owner thao tác ở cả hai máy |
-| Commit của app và của trạm | app máy 2: `6f447cd6`; trạm: Máy mạnh điền |
-| Windows máy 1, máy 2 | máy 1: Máy mạnh điền; máy 2: Windows 10 Pro, 10.0.19045 |
+| Commit của app và của trạm | app cả hai máy: `6f447cd6`; trạm: `6f447cd6` từ C5 tới C17, `b77f2198` (T-17-72, #853) ở C7 lần hai |
+| Windows máy 1, máy 2 | máy 1: Windows 11 Pro, 10.0.26300, tài khoản miền công ty; máy 2: Windows 10 Pro, 10.0.19045 |
 | Số phút từ lúc máy Bình bắt đầu làm tới lúc có PR | 2 phút 19 giây (09:40:11 tới 09:42:30): 39 giây tới bước duyệt, 1 phút 24 giây chờ người duyệt, 16 giây tạo PR |
 | Token đã dùng / trần | 28 537 / 500 000 |
 
 | Bước | Tiêu chí | Kết quả |
 |---|---|---|
-| C1 – C4 | Chuẩn bị, cài app | đạt ở máy 2; máy 1: Máy mạnh điền |
-| C5 – C8 | Trạm từ bản cài, tự chạy sau khi bật máy | Máy mạnh điền; C7 chờ thử lại với T-17-72 |
+| C1 – C4 | Chuẩn bị, cài app | đạt ở cả hai máy; mạng của máy 1 kiểu miền công ty |
+| C5 – C8 | Trạm từ bản cài, tự chạy sau khi bật máy | đạt; C7 đạt ở lần hai, sau khi sửa ở T-17-72 |
 | C9 – C10 | Hai máy nối và ghép | đạt |
 | C11 – C17 | **AC-17-01** | đạt |
+
+**C7, tự chạy sau khi bật máy (máy 1):**
+
+- **Lần một, bản `6f447cd6`: không đạt.** Windows gọi trạm 8 giây sau khi bật máy, lúc chưa liên lạc được máy chủ miền, và không gọi lại. Phải bật trạm bằng tay để làm tiếp C8 – C17.
+- **Lần hai, bản `b77f2198`: đạt.** Trạm tự chạy **1 phút 10 giây** sau khi bật máy, ngay lần gọi đầu. Thành viên, máy, thẻ và lịch sử còn đủ như trước khi khởi động lại; máy 2 tự nối lại.
+- Lên bản mới bằng mục "Lên bản mới" của `HUONG-DAN.md`: dữ liệu còn đủ, dấu nhận dạng không đổi, app hai máy tự nối lại.
+- Dừng trạm bằng hai lệnh trong hướng dẫn rồi chờ hơn 6 phút: trạm không tự bật lại.
+- Máy 1 chỉ có ổ C nên bản sao lưu đặt cùng ổ với dữ liệu, chỉ dùng cho lần thử.
 
 **Ghi nhận ở máy 2:**
 
