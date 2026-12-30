@@ -13,11 +13,11 @@ const ok = (name: CommandName, input: unknown): boolean => ENGINE_COMMANDS[name]
 const names = (o: object): string[] => Object.keys(o).filter((k) => k.startsWith('board.')).sort();
 
 it('đủ lệnh và query của plan F17 §5.3', () => {
-  expect(names(ENGINE_QUERIES)).toEqual(['board.acceptPreview', 'board.card', 'board.get', 'board.projects', 'board.status']);
+  expect(names(ENGINE_QUERIES)).toEqual(['board.acceptPreview', 'board.card', 'board.get', 'board.plan.get', 'board.projects', 'board.status']);
   expect(names(ENGINE_COMMANDS)).toEqual([
     'board.card.accept', 'board.card.comment', 'board.card.move', 'board.card.release', 'board.card.review', 'board.card.save',
     'board.card.setPrLink', 'board.card.start', 'board.confirmCert', 'board.join', 'board.leave', 'board.linkProject', 'board.pause',
-    'board.probe', 'board.resume', 'board.sprint.close', 'board.sprint.open', 'board.stopAll',
+    'board.plan.discard', 'board.plan.resume', 'board.plan.save', 'board.plan.send', 'board.probe', 'board.resume', 'board.sprint.close', 'board.sprint.open', 'board.stopAll',
   ]);
 });
 
