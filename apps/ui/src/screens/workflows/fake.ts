@@ -8,7 +8,8 @@ import { FAKE_CHAT_WORKFLOW, FAKE_FIX_TICKET_WORKFLOW, FAKE_IMPLEMENT_WORKFLOW, 
 import { FAKE_PROJECT_IDS } from '../projects/fake.ts';
 import { fakeDryRun } from './dry-run/fake.ts';
 import { createFakeExport } from './fake-export.ts';
-import { createFakeMine, fakeHash, yamlOf, type FakeMine } from './fake-mine.ts';
+import { fakeHash } from './fake-hash.ts';
+import { createFakeMine, yamlOf, type FakeMine } from './fake-mine.ts';
 import { fakeValidate } from './fake-validate.ts';
 import { SOURCE_ORDER, workflowKey } from './model.ts';
 
@@ -17,6 +18,8 @@ export interface FakeWorkflowsOptions {
   user?: WorkflowSummary[];
   /** Workflow của người dùng viết sẵn chữ gốc. */
   mine?: FakeMine[];
+  /** File prompt có trên đĩa mà chưa workflow nào dùng; null = không đọc được đủ. */
+  files?: Record<string, string | null>;
   /** File hỏng của người dùng. */
   userSkipped?: WorkflowSkipped[];
   /** Workflow `.aidev/workflows/` theo project; vắng = project không có workflow riêng. */
@@ -86,6 +89,7 @@ export function createFakeWorkflows(opts: FakeWorkflowsOptions = {}) {
     rows: (opts.user ?? []).map((row) => ({ row, steps: stepsFor(row, opts.steps) })),
     texts: opts.mine ?? [],
     broken: userSkipped.map((s) => s.file.replace(/^workflows\//, '')),
+    files: opts.files,
   });
   const rowsOf = (projectId: string | undefined) => {
     if (projectId !== undefined && opts.failing?.has(projectId)) throw new ApiFailure(apiError('internal', `fake: không đọc được .aidev/ của ${projectId}`));
@@ -95,7 +99,7 @@ export function createFakeWorkflows(opts: FakeWorkflowsOptions = {}) {
   const onlyMine = (source: string | undefined) => {
     if (source !== 'user') throw new ApiFailure(apiError('unsupported', 'fake: chỉ có xác nhận workflow của người dùng', { reason: 'fake_not_implemented' }));
   };
-  const rules = { checks: opts.checks ?? (() => ['lint', 'unit']), hasPrompt: mine.hasPrompt };
+  const rules = { checks: opts.checks ?? (() => ['lint', 'unit']), hasPrompt: (path: string) => typeof mine.files.text(path) === 'string' };
   const source = ({ id, source: from, projectId }: ApiParsedInput<'workflow.source'>): ApiOutput<'workflow.source'> => {
     if (from === 'user') return mine.source(id);
     const row = rowsOf(projectId).find((w) => w.id === id && w.source === from);
@@ -121,6 +125,7 @@ export function createFakeWorkflows(opts: FakeWorkflowsOptions = {}) {
         return fakePreview(row, input, { untrusted: () => untrusted, ...(steps ? { steps: { [row.id]: steps } } : {}) });
       },
       'workflow.source': source,
+      'workflow.promptFile': mine.files.promptFile,
       'workflow.export': exporting.export,
       'workflow.schema': (): ApiOutput<'workflow.schema'> => workflowJsonSchemas(),
       'workflow.validate': (input: ApiParsedInput<'workflow.validate'>): ApiOutput<'workflow.validate'> => fakeValidate(input, rules),

@@ -1,14 +1,21 @@
 // Bản nháp của workflow "của tôi" (F05 R8; T-05-28), ở kho bản nháp của cửa sổ: đổi workflow hay đổi màn không mất, và main hỏi trước khi
 // đóng cửa sổ như mọi bản nháp khác (F12 R25). Khoá theo `id` của dòng trong danh sách, không theo `id` đang gõ trong YAML.
+import type { ApiOutput } from '@aidev/contracts';
 import { useMemo, useSyncExternalStore } from 'react';
 import { useDraftStore, type DraftStore } from '../../../shell/drafts.ts';
 import { readField, type WorkflowText } from './yaml-text.ts';
+
+/** File prompt đang có trên đĩa, mở vào bản nháp khi bản đã lưu chưa dùng nó (T-05-38). `text`, `hash`, `usedBy`: lúc mở. */
+export interface OpenedPrompt extends ApiOutput<'workflow.promptFile'> {
+  path: string;
+}
 
 export interface MyDraft extends WorkflowText {
   /** `hash` của bản trên đĩa mà bản nháp này sửa từ đó; null = chưa lưu lần nào. */
   hash: string | null;
   /** `fileKey` của các prompt người dùng đã gõ vào ở bản nháp này (T-05-30): bỏ chữ của chúng thì phải hỏi. */
   touched?: readonly string[] | undefined;
+  opened?: readonly OpenedPrompt[] | undefined;
 }
 
 const PREFIX = 'workflows/mine';

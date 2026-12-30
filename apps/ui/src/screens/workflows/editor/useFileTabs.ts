@@ -4,12 +4,14 @@ import { flushSync } from 'react-dom';
 import type { IssuePlace } from '../../../components/editor/index.tsx';
 import type { PromptFile } from './prompt-files.ts';
 import { tabOf, WORKFLOW } from './PromptTabs.tsx';
-import { existingPrompt } from './useSaveWorkflow.ts';
+import { refusedPrompt } from './useSaveWorkflow.ts';
 import { fileKey } from './yaml-text.ts';
 
 export interface FileTabs {
   chosen: string;
   onChoose(tab: string): void;
+  /** Làm `apply` rồi mở tab của file `path` và đưa focus vào đó. */
+  openFile(path: string, apply: () => void): void;
   /** Khung chứa các tab. */
   ref: RefObject<HTMLDivElement | null>;
   /** Chỗ của danh sách lỗi. */
@@ -24,14 +26,21 @@ export function useFileTabs(files: readonly PromptFile[], saveError: unknown): F
   const [seen, setSeen] = useState<unknown>(null);
   if (saveError !== seen) {
     setSeen(saveError);
-    const prompt = existingPrompt(saveError);
-    if (prompt !== null) setChosen(tabOf({ key: fileKey(prompt) }));
+    const prompt = refusedPrompt(saveError);
+    if (prompt !== null) setChosen(tabOf({ key: fileKey(prompt.path) }));
   }
   const root = useRef<HTMLDivElement>(null);
   const focusPanel = () => root.current?.querySelector<HTMLElement>('[role=tabpanel]:not([hidden])')?.focus();
   return {
     chosen,
     onChoose: setChosen,
+    openFile(path, apply) {
+      flushSync(() => {
+        apply();
+        setChosen(tabOf({ key: fileKey(path) }));
+      });
+      focusPanel();
+    },
     ref: root,
     issuesRef: setHost,
     issuePlace: {

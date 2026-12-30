@@ -7,6 +7,7 @@ import { useEngine } from '../../../engine/EngineProvider.tsx';
 import { toApiError, type EngineTransport } from '../../../engine/transport.ts';
 import { useDraftStore, type DraftStore } from '../../../shell/drafts.ts';
 import { myDraftKey, type MyDraft } from './my-drafts.ts';
+import { openedToSend } from './opened-prompts.ts';
 import { promptFiles, sentPrompts } from './prompt-files.ts';
 import { refreshWorkflows, sourceKey } from './queries.ts';
 import type { WorkflowDraftState } from './useWorkflowDraft.ts';
@@ -17,12 +18,21 @@ export const fileLines = (names: unknown): string[] => (typeof names === 'string
 
 const keysIn = (names: unknown): Set<string> => new Set(fileLines(names).map(fileKey));
 
-/** File prompt làm lần lưu bị từ chối vì đã có trên đĩa mà không phải của workflow này; lỗi khác → null. */
-export function existingPrompt(error: unknown): string | null {
+const REFUSED: Record<string, RefusedPrompt['why']> = { workflow_exists: 'exists', [WORKFLOW_CHANGED]: 'changed', prompt_in_use: 'inUse' };
+
+export interface RefusedPrompt {
+  path: string;
+  /** `exists`: đã có trên đĩa mà chưa mở; `changed`: khác bản đã mở; `inUse`: workflow khác đang dùng. */
+  why: 'exists' | 'changed' | 'inUse';
+}
+
+/** File prompt làm lần lưu bị từ chối; lỗi khác, hay lỗi về file workflow → null. */
+export function refusedPrompt(error: unknown): RefusedPrompt | null {
   if (error === null) return null;
   const { reason, details } = toApiError(error);
-  const [file] = reason === 'workflow_exists' ? fileLines(details?.['file']) : [];
-  return file === undefined || /\.ya?ml$/i.test(file) ? null : file;
+  const why = REFUSED[reason ?? ''];
+  const [path] = fileLines(details?.['file']);
+  return why === undefined || path === undefined || /\.ya?ml$/i.test(path) ? null : { path, why };
 }
 
 /** Lưu thì mất chữ người dùng đã gõ trong các file này, vì workflow không còn trỏ tới: phải hỏi trước. */
@@ -52,7 +62,8 @@ async function send(engine: EngineTransport, { draft, disk, drop }: SaveInput): 
   const wanted = new Set(sentPrompts(draft, disk, dropped).map((p) => fileKey(p.path)));
   const save = async (keep: (key: string) => boolean) => {
     const sent = { yaml: draft.yaml, hash: draft.hash, prompts: draft.prompts.filter((p) => keep(fileKey(p.path))) };
-    return { out: await engine.call('workflow.save', { yaml: sent.yaml, prompts: sent.prompts, expectedHash: sent.hash }), sent };
+    const opened = openedToSend(draft, disk, sent.prompts);
+    return { out: await engine.call('workflow.save', { yaml: sent.yaml, prompts: sent.prompts, expectedHash: sent.hash, ...(opened.length > 0 ? { opened } : {}) }), sent };
   };
   try {
     return await save((key) => wanted.has(key));
@@ -80,7 +91,9 @@ function settle(store: DraftStore, id: string, saved: { id: string; hash: string
   const keep = new Set([...sent.prompts.map((p) => p.path), ...promptRefs(now.yaml)].map(fileKey));
   const prompts = now.prompts.filter((p) => keep.has(fileKey(p.path)) || !before.prompts.some((b) => b.path === p.path && b.text === p.text));
   store.clear(myDraftKey(id));
-  store.set(myDraftKey(saved.id), { ...now, prompts, hash: saved.hash });
+  // File đã mở giờ thuộc bản vừa lưu.
+  const opened = now.opened?.filter((o) => !sent.prompts.some((p) => fileKey(p.path) === fileKey(o.path)));
+  store.set(myDraftKey(saved.id), { ...now, prompts, opened, hash: saved.hash });
 }
 
 interface SaveDeps {

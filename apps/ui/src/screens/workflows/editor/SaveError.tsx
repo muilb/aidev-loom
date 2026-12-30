@@ -3,7 +3,7 @@ import { WORKFLOW_CHANGED } from '@aidev/contracts';
 import { useTranslation } from 'react-i18next';
 import { toApiError } from '../../../engine/transport.ts';
 import { visibleCode, visibleName } from '../../sessions/common/visibleText.ts';
-import { existingPrompt, fileLines } from './useSaveWorkflow.ts';
+import { fileLines, refusedPrompt } from './useSaveWorkflow.ts';
 
 function Files({ names }: { names: readonly string[] }) {
   return (
@@ -24,7 +24,14 @@ export function SaveError({ error }: { error: unknown }) {
   const { code, reason, message, details, fieldErrors } = toApiError(error);
   const [missing, extra] = [fileLines(details?.['missing']), fileLines(details?.['extra'])];
   const [file] = fileLines(details?.['file']);
-  const prompt = existingPrompt(error);
+  const prompt = refusedPrompt(error);
+  if (prompt !== null) {
+    return (
+      <p>
+        <bdi>{t(`save.prompt.${prompt.why}`, { file: visibleName(prompt.path) })}</bdi>
+      </p>
+    );
+  }
   switch (reason) {
     case 'workflow_invalid':
       if (fieldErrors?.['id'] === 'reserved_id') return <p>{t('save.reservedId')}</p>;
@@ -46,13 +53,6 @@ export function SaveError({ error }: { error: unknown }) {
         </>
       );
     case 'workflow_exists':
-      if (prompt !== null) {
-        return (
-          <p>
-            <bdi>{t('save.existsPrompt', { file: visibleName(prompt) })}</bdi>
-          </p>
-        );
-      }
       return (
         <>
           <p>{t('save.existsWorkflow')}</p>

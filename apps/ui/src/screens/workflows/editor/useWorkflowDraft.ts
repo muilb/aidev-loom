@@ -6,11 +6,14 @@ import { useEffect, useSyncExternalStore } from 'react';
 import { useEngine } from '../../../engine/EngineProvider.tsx';
 import { useDraftStore } from '../../../shell/drafts.ts';
 import { myDraftKey, type MyDraft } from './my-drafts.ts';
+import { pruned } from './opened-prompts.ts';
 import { sourceInput, sourceKey } from './queries.ts';
 import { readField, type WorkflowText } from './yaml-text.ts';
 
 /** Không kể thứ tự prompt: tạo file mới thì nó đứng cuối, còn engine trả theo thứ tự trong YAML. */
 const same = (a: WorkflowText, b: WorkflowText) => workflowDraftHashInput(a) === workflowDraftHashInput(b);
+
+type DraftPatch = Partial<Omit<MyDraft, 'hash'>>;
 
 export interface WorkflowDraftState {
   id: string;
@@ -29,7 +32,8 @@ export interface WorkflowDraftState {
   idChanged: boolean;
   error: unknown;
   retry(): void;
-  edit(patch: Partial<Omit<MyDraft, 'hash'>>): void;
+  /** Hàm thì nhận bản mới nhất, dùng khi vừa chờ engine; trả null = không đổi gì. */
+  edit(patch: DraftPatch | ((now: MyDraft) => DraftPatch | null)): void;
   /** Bỏ bản nháp, về bản trên đĩa. */
   reset(): void;
 }
@@ -59,7 +63,9 @@ export function useWorkflowDraft(id: string, onDisk: boolean): WorkflowDraftStat
     edit(patch) {
       const now = (store.get(key) as MyDraft | undefined) ?? disk;
       if (now === null) return;
-      const next = { ...now, ...patch };
+      const change = typeof patch === 'function' ? patch(now) : patch;
+      if (change === null) return;
+      const next = pruned({ ...now, ...change }, disk);
       if (disk !== null && same(next, disk)) store.clear(key);
       else store.set(key, next);
     },

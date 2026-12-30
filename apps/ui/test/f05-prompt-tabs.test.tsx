@@ -3,7 +3,7 @@
 import { cleanup, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { promptFiles, withoutTyped, withPrompt } from '../src/screens/workflows/editor/prompt-files.ts';
-import { button, editor, fail, openEditor, replace, saveError, stubEditorDom, tab, text, TWO } from './f05-editor-fixture.tsx';
+import { button, createFile, editor, fail, openEditor, replace, saveError, stubEditorDom, tab, text, TWO } from './f05-editor-fixture.tsx';
 
 beforeAll(stubEditorDom);
 afterEach(cleanup);
@@ -68,7 +68,7 @@ describe('Tab file prompt', () => {
     await t.user.click(button('Lưu'));
     await waitFor(() => expect(saveError()).toContain('prompts/moi.md'));
     await t.user.click(tab(/moi\.md/));
-    await t.user.click(button('Tạo file prompt'));
+    await createFile(t.user);
     expect(document.activeElement).toBe(screen.getByRole('tabpanel'));
     await editor().then((v) => v.dispatch({ changes: { from: 0, insert: 'Prompt mới' } }));
     await t.user.click(button('Lưu'));

@@ -10,7 +10,8 @@ import { BlockedPrompts, PromptTabs } from './PromptTabs.tsx';
 import { SaveError } from './SaveError.tsx';
 import { useFileTabs } from './useFileTabs.ts';
 import { UnusedPromptsDialog } from './UnusedPromptsDialog.tsx';
-import type { SaveWorkflow } from './useSaveWorkflow.ts';
+import { useOpenPrompts } from './useOpenPrompts.ts';
+import { refusedPrompt, type SaveWorkflow } from './useSaveWorkflow.ts';
 import type { WorkflowDraftState } from './useWorkflowDraft.ts';
 
 const NO_ISSUES: readonly EditorIssue[] = [];
@@ -39,11 +40,12 @@ export function EditorPane({ state, save, justSaved, onDiscarded, issues = NO_IS
   const files = state.text === null ? [] : promptFiles(state.text, state.disk);
   const blocked = blockedFiles(files);
   const { issuesRef, issuePlace, ...tabs } = useFileTabs(files, save.error);
+  const prompts = useOpenPrompts(state, files, save);
   const saved = save.saved || (justSaved && !state.dirty && save.error === null);
   return (
     <div className="wf-editor-pane">
       <DiskChangeBox state={state} save={save} onResolved={() => bar.current?.focus()} />
-      <PromptTabs state={state} files={files} {...tabs}>
+      <PromptTabs state={state} files={files} prompts={prompts} refused={refusedPrompt(save.error)} {...tabs}>
         <LazyCodeEditor label={t('mine.yaml')} text={state.text?.yaml ?? ''} issues={issues} completions={completions} onChange={(yaml) => state.edit({ yaml })} issuePlace={issuePlace} />
       </PromptTabs>
       <div ref={issuesRef} className="wf-issues" />

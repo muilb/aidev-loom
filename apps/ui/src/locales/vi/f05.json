@@ -35,7 +35,12 @@
     "autoHint": "Bước tự chèn do app thêm khi chạy, không tính vào số bước của workflow."
   },
   "step": {
-    "col": { "no": "Số thứ tự", "name": "Tên", "uses": "Loại", "notes": "Ghi chú" },
+    "col": {
+      "no": "Số thứ tự",
+      "name": "Tên",
+      "uses": "Loại",
+      "notes": "Ghi chú"
+    },
     "auto": "tự chèn",
     "when": "Chỉ chạy khi",
     "goto": "trượt thì quay lại {{step}} · tối đa {{max}} lần",
@@ -77,7 +82,11 @@
     "missing": "Chưa lưu được: chưa có nội dung cho file prompt mà workflow trỏ tới. Kiểm tra lại dòng prompt_file.",
     "extra": "File prompt không còn dùng trong workflow:",
     "existsWorkflow": "Chưa lưu được: đã có file này trong thư mục workflows của bạn. Hãy đổi dòng id rồi lưu lại.",
-    "existsPrompt": "Chưa lưu được: file {{file}} đã có trên đĩa. App không ghi đè file đó. Hãy đổi tên file ở dòng prompt_file rồi lưu lại.",
+    "prompt": {
+      "exists": "Chưa lưu được: file {{file}} đã có trên đĩa. App không ghi đè file đó. Hãy đổi tên file ở dòng prompt_file rồi lưu lại.",
+      "changed": "Chưa lưu được: file {{file}} đã đổi trên đĩa sau khi bạn mở nó. Phần bạn đang soạn vẫn còn; hãy chọn cách xử lý ở tab của file đó.",
+      "inUse": "Chưa lưu được: workflow khác có thể đang dùng file {{file}} nên app không ghi đè. Phần bạn đang soạn vẫn còn; hãy lưu thành file tên khác ở tab của file đó."
+    },
     "changed": "Chưa lưu được: workflow vừa đổi ngoài màn soạn này. Phần bạn đang soạn vẫn còn đây; hãy chọn cách xử lý ở thông báo phía trên.",
     "failed": "Chưa lưu được (mã {{code}}). Phần bạn đang soạn vẫn còn đây."
   },
@@ -106,7 +115,13 @@
     "about": "Đây chỉ là chạy thử: không gọi agent, không tốn token, không đụng tới repo. Mọi bước đều đạt, trừ những gì bạn chọn khác ở dưới.",
     "unsaved": "Chạy thử theo nội dung đang soạn, kể cả phần chưa lưu.",
     "steps": "Kết quả giả định của từng bước",
-    "col": { "step": "Bước", "choice": "Khi chạy thử", "no": "Số thứ tự", "attempt": "Lần chạy", "result": "Kết quả" },
+    "col": {
+      "step": "Bước",
+      "choice": "Khi chạy thử",
+      "no": "Số thứ tự",
+      "attempt": "Lần chạy",
+      "result": "Kết quả"
+    },
     "failOf": "Bước {{step}} trượt mấy lần",
     "failNever": "không trượt",
     "failTimes": "trượt {{count}} lần đầu",
@@ -125,7 +140,11 @@
     "old": "Kết quả của lần chạy trước, chưa theo phần bạn vừa sửa. Bấm Chạy để cập nhật.",
     "runs": "Các bước đã đi qua",
     "attempt": "lần {{count}}",
-    "result": { "passed": "đạt", "failed": "trượt", "skipped": "bỏ qua" },
+    "result": {
+      "passed": "đạt",
+      "failed": "trượt",
+      "skipped": "bỏ qua"
+    },
     "depends": "Phụ thuộc kết quả thật: khi chạy thật có thể khác.",
     "end": {
       "succeeded": "Chạy tới hết workflow, qua {{count}} lượt bước.",
@@ -248,7 +267,26 @@
     },
     "dropTitle": "Lưu mà bỏ phần đã sửa trong prompt?",
     "dropAbout": "Workflow không còn dòng nào trỏ tới các file này. Nếu lưu, phần bạn đã sửa trong đó sẽ mất:",
-    "dropSubmit": "Lưu và bỏ phần đó"
+    "dropSubmit": "Lưu và bỏ phần đó",
+    "checking": "Đang xem file này đã có trên đĩa chưa…",
+    "unreadable": "Đã có file này trên đĩa nhưng app không mở được: file quá lớn hoặc không phải chữ UTF-8. App không ghi đè file đó. Hãy đổi tên file ở dòng prompt_file.",
+    "checkFailed": "Chưa xem được file trên đĩa (mã {{code}}).",
+    "take": "Lấy chữ từ {{file}}",
+    "opened": "File này đang có trên đĩa. Nếu bạn sửa, Lưu sẽ ghi đè nó.",
+    "changedTitle": "File prompt đã đổi trên đĩa",
+    "changed": "File này đã đổi trên đĩa sau khi bạn mở nó.",
+    "changedAbout": "Mở lại bản trên đĩa thì phần bạn đã sửa trong file này sẽ mất. Giữ chữ của tôi thì lần Lưu tới sẽ ghi đè bản trên đĩa.",
+    "reload": "Mở lại bản trên đĩa",
+    "keep": "Giữ chữ của tôi",
+    "reopenGone": "File này không còn trên đĩa. Chữ của bạn vẫn ở đây; Lưu sẽ tạo lại file.",
+    "sharedTitle": "File prompt đang được dùng ở workflow khác",
+    "shared": "Workflow khác cũng đang dùng file này:",
+    "sharedUnknown": "Chưa biết chắc có workflow nào khác đang dùng file này không.",
+    "sharedAbout": "Vì vậy không sửa thẳng ở đây được. Để nguyên nội dung thì vẫn lưu được workflow; muốn sửa thì lưu thành file tên khác.",
+    "newName": "Tên file mới",
+    "rename": "Lưu thành file tên khác",
+    "renameAbout": "App đổi dòng prompt_file sang tên này và mang chữ theo. File mới được ghi khi bạn bấm Lưu.",
+    "taken": "Đã có file tên này. Hãy chọn tên khác."
   },
   "export": {
     "action": "Xuất YAML",
@@ -283,7 +321,10 @@
     "again": "Bản trên đĩa vừa đổi thêm lần nữa. Phần so sánh đã theo bản mới nhất.",
     "same": "Hai bản có cùng nội dung.",
     "newlineOnly": "Chỉ khác cách xuống dòng.",
-    "only": { "disk": "File này chỉ có ở bản trên đĩa.", "mine": "File này chỉ có ở bản bạn đang sửa." },
+    "only": {
+      "disk": "File này chỉ có ở bản trên đĩa.",
+      "mine": "File này chỉ có ở bản bạn đang sửa."
+    },
     "truncated": "Chỉ hiện {{count}} dòng đầu.",
     "close": "Đóng"
   }

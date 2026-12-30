@@ -116,6 +116,28 @@
   min-height: 0;
 }
 
+/* Đặt tên khác cho file prompt đang có trên đĩa (T-05-38). */
+.wf-rename {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-2);
+}
+
+.wf-rename .sh-input {
+  flex: 1 1 16rem;
+  min-width: 0;
+}
+
+.wf-rename p {
+  flex-basis: 100%;
+  margin: 0;
+}
+
+.wf-rename p:empty {
+  display: none;
+}
+
 .wf-prompt-new {
   flex: 1;
   padding: var(--space-3);

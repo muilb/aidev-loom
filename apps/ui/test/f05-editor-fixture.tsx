@@ -43,6 +43,8 @@ export async function openEditor({ workflows = { mine: [TWO] }, chosen = MINE, l
 }
 
 export const button = (name: string | RegExp) => screen.getByRole<HTMLButtonElement>('button', { name });
+/** Đợi app xem xong là chưa có file đó rồi mới tạo. */
+export const createFile = async (user: { click(el: Element): Promise<void> }) => user.click(await screen.findByRole('button', { name: 'Tạo file prompt' }));
 export const tab = (name: string | RegExp) => screen.getByRole('tab', { name });
 export const fail = (code: Parameters<typeof apiError>[0], rest: Parameters<typeof apiError>[2] = {}) => (): never => {
   throw new ApiFailure(apiError(code, 'câu của engine', rest));

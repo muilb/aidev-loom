@@ -1,31 +1,20 @@
 // Tab của file workflow và của từng file prompt (F05 R6, AC-05-10; T-05-30). Mọi tab sửa chung một bản nháp nên Lưu một lần cho cả nhóm.
-import { WORKFLOW_TRUST_LIMITS } from '@aidev/contracts';
 import { Tabs } from 'radix-ui';
 import { useRef, type ReactNode, type Ref } from 'react';
 import { useTranslation } from 'react-i18next';
-import { LazyCodeEditor, type Completions, type EditorIssue } from '../../../components/editor/index.tsx';
 import { visibleName } from '../../sessions/common/visibleText.ts';
-import { withoutTyped, withPrompt, type PromptFile, type PromptProblem } from './prompt-files.ts';
+import { withMovedText } from './opened-prompts.ts';
+import { withoutTyped, withPrompt, type PromptFile } from './prompt-files.ts';
+import { PromptPanel } from './PromptPanel.tsx';
+import { Path, useProblemText } from './PromptText.tsx';
+import type { OpenPrompts } from './useOpenPrompts.ts';
+import type { RefusedPrompt } from './useSaveWorkflow.ts';
 import type { WorkflowDraftState } from './useWorkflowDraft.ts';
+import { fileKey } from './yaml-text.ts';
 
-const NO_ISSUES: readonly EditorIssue[] = [];
-const NO_COMPLETIONS: Completions = () => [];
 export const WORKFLOW = 'workflow';
 /** Giá trị của tab thành `id` trong trang nên không được có khoảng trắng. */
 export const tabOf = (f: Pick<PromptFile, 'key'>) => `file-${encodeURIComponent(f.key)}`;
-
-function Path({ path }: { path: string }) {
-  return (
-    <code>
-      <bdi>{visibleName(path)}</bdi>
-    </code>
-  );
-}
-
-function useProblemText() {
-  const { t } = useTranslation('f05');
-  return (problem: PromptProblem) => t(`prompts.problem.${problem}`, { kb: WORKFLOW_TRUST_LIMITS.promptBytes / 1024, total: WORKFLOW_TRUST_LIMITS.promptTotalBytes / 1024 });
-}
 
 /** Các file làm nút Lưu tắt: hiện dưới ô soạn, thấy được từ mọi tab. */
 export function BlockedPrompts({ files }: { files: readonly PromptFile[] }) {
@@ -40,62 +29,6 @@ export function BlockedPrompts({ files }: { files: readonly PromptFile[] }) {
         </p>
       ))}
     </div>
-  );
-}
-
-interface FileProps {
-  file: PromptFile;
-  onCreate(): void;
-  onDiscard(): void;
-  onChange(text: string): void;
-}
-
-function PromptPanel({ file, onCreate, onDiscard, onChange }: FileProps) {
-  const { t } = useTranslation('f05');
-  const problemText = useProblemText();
-  if (file.text === null) {
-    return (
-      <div className="wf-prompt-new">
-        <p>
-          <Path path={file.path} />
-        </p>
-        {file.problem ? (
-          <p className="wf-error">{problemText(file.problem)}</p>
-        ) : (
-          <>
-            <p>{t('prompts.absent')}</p>
-            <button
-              type="button"
-              className="sh-btn"
-              onClick={(e) => {
-                // Nút này sẽ biến mất: focus về khung của tab, ô soạn ở ngay sau.
-                const panel = e.currentTarget.closest<HTMLElement>('[role=tabpanel]');
-                onCreate();
-                panel?.focus();
-              }}
-            >
-              {t('prompts.create')}
-            </button>
-          </>
-        )}
-      </div>
-    );
-  }
-  return (
-    <>
-      <div className="wf-prompt-head">
-        <Path path={file.path} />
-        {!file.used && <span className="sh-warn-line">⚠ {t(file.typed ? 'prompts.unusedTyped' : 'prompts.unused')}</span>}
-        {!file.used && file.typed && (
-          <button type="button" className="sh-btn" onClick={onDiscard}>
-            {t('prompts.discard')}
-          </button>
-        )}
-      </div>
-      <div className="wf-prompt-box">
-        <LazyCodeEditor language="text" label={t('prompts.text', { path: visibleName(file.path) })} text={file.text} issues={NO_ISSUES} completions={NO_COMPLETIONS} onChange={onChange} />
-      </div>
-    </>
   );
 }
 
@@ -123,12 +56,15 @@ export interface PromptTabsProps {
   /** Giá trị của tab đang chọn. */
   chosen: string;
   onChoose(tab: string): void;
+  openFile(path: string, apply: () => void): void;
+  prompts: OpenPrompts;
+  refused: RefusedPrompt | null;
   ref?: Ref<HTMLDivElement>;
   /** Ô soạn YAML. */
   children: ReactNode;
 }
 
-export function PromptTabs({ state, files, chosen, onChoose, ref, children }: PromptTabsProps) {
+export function PromptTabs({ state, files, chosen, onChoose, openFile, prompts, refused, ref, children }: PromptTabsProps) {
   const { t } = useTranslation('f05');
   const first = useRef<HTMLButtonElement>(null);
   // File của tab đang mở không còn (đổi đường dẫn, hoàn tác): về tab workflow.
@@ -156,11 +92,18 @@ export function PromptTabs({ state, files, chosen, onChoose, ref, children }: Pr
           <Tabs.Content key={f.key} className="wf-tab-panel" value={tabOf(f)} tabIndex={-1}>
             <PromptPanel
               file={f}
+              files={files}
+              prompts={prompts}
+              refused={refused && fileKey(refused.path) === f.key ? refused.why : null}
+              own={draft.hash === null ? null : state.id}
               onCreate={() => state.edit({ prompts: withPrompt(draft, f, '').prompts })}
               onDiscard={() => {
                 state.edit(withoutTyped(draft, state.disk, f.key));
-                first.current?.focus();
+                // File còn dùng thì tab này còn.
+                if (!f.used) first.current?.focus();
               }}
+              onTake={(from) => state.edit((now) => withMovedText(now, state.disk, from.key, f))}
+              onRenamed={openFile}
               onChange={(text) => state.edit(withPrompt(draft, f, text))}
             />
           </Tabs.Content>

@@ -90,10 +90,8 @@ function sharedDir(paths: readonly string[]): string {
   return first.slice(0, n).map((part) => `${part}/`).join('');
 }
 
-/** Dời mọi prompt sang `dir`, sửa các dòng trỏ tới theo. Prompt mà không thấy dòng trỏ tới thì để yên cả hai bên. */
-export function movePrompts({ yaml, prompts }: WorkflowText, dir: string): WorkflowText {
-  const shared = sharedDir(prompts.map((p) => p.path));
-  const next = new Map(prompts.map((p) => [fileKey(p.path), `${dir}/${p.path.slice(shared.length)}`]));
+/** Sửa các dòng `prompt_file`, `criteria_file` có tên trong `next` (`fileKey` → đường dẫn mới); giữ kiểu ngoặc đang viết. */
+function rewriteRefs(yaml: string, next: ReadonlyMap<string, string>): { yaml: string; moved: ReadonlySet<string> } {
   const moved = new Set<string>();
   const text = yaml.replace(PROMPT_FILE, (whole: string, head: string, raw: string, at: number) => {
     const quote = /^["']/.exec(raw)?.[0];
@@ -101,7 +99,19 @@ export function movePrompts({ yaml, prompts }: WorkflowText, dir: string): Workf
     const to = next.get(key);
     if (to === undefined || inComment(yaml, at)) return whole;
     moved.add(key);
-    return head + (quote === '"' ? JSON.stringify(to) : quote === "'" ? `'${to.replaceAll("'", "''")}'` : to);
+    // Viết trần thì chỉ tên file có toàn ký tự YAML chắc chắn đọc lại thành đúng chuỗi đó.
+    const plain = /^\p{L}[\p{L}\p{M}\p{N} _-]*[./][\p{L}\p{M}\p{N} ._/-]*$/u.test(to) ? to : JSON.stringify(to);
+    return head + (quote === '"' ? JSON.stringify(to) : quote === "'" ? `'${to.replaceAll("'", "''")}'` : plain);
   });
+  return { yaml: text, moved };
+}
+
+export const withPromptPath = (yaml: string, key: string, to: string): string => rewriteRefs(yaml, new Map([[key, to]])).yaml;
+
+/** Dời mọi prompt sang `dir`, sửa các dòng trỏ tới theo. Prompt mà không thấy dòng trỏ tới thì để yên cả hai bên. */
+export function movePrompts({ yaml, prompts }: WorkflowText, dir: string): WorkflowText {
+  const shared = sharedDir(prompts.map((p) => p.path));
+  const next = new Map(prompts.map((p) => [fileKey(p.path), `${dir}/${p.path.slice(shared.length)}`]));
+  const { yaml: text, moved } = rewriteRefs(yaml, next);
   return { yaml: text, prompts: prompts.map((p) => (moved.has(fileKey(p.path)) ? { ...p, path: next.get(fileKey(p.path)) ?? p.path } : p)) };
 }

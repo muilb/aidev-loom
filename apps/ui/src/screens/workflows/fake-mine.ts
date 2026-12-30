@@ -5,20 +5,12 @@ import {
   ApiFailure, apiError, WORKFLOW_CHANGED, workflowDraftHashInput, type ApiOutput, type ApiParsedInput, type WorkflowPromptDraft, type WorkflowSummary, type WorkflowTrustInfo,
 } from '@aidev/contracts';
 import type { FakeStep } from '../../dialogs/new-session/fake.ts';
+import { fakeHash } from './fake-hash.ts';
+import { createFakePrompts, type FakeFiles } from './fake-prompts.ts';
 import { fileKey, promptRefs, readField, type WorkflowText } from './editor/yaml-text.ts';
 
 const USES = new Set(['agent', 'approval', 'check', 'command', 'decide', 'git.commit', 'git.pr', 'input', 'review']);
 
-/** 64 chữ hex đổi theo nội dung; không phải SHA-256 thật. */
-export function fakeHash(text: string): string {
-  let out = '';
-  for (let seed = 0; out.length < 64; seed++) {
-    let h = 0x811c9dc5 ^ seed;
-    for (let i = 0; i < text.length; i++) h = Math.imul(h ^ text.charCodeAt(i), 0x01000193);
-    out += (h >>> 0).toString(16).padStart(8, '0');
-  }
-  return out;
-}
 const hashOf = (t: WorkflowText) => fakeHash(workflowDraftHashInput(t));
 
 /** `params:` viết mỗi tham số một dòng, khai báo ở dạng JSON (cũng là YAML). */
@@ -112,12 +104,12 @@ export interface FakeMineOptions {
   texts: readonly FakeMine[];
   /** File hỏng của người dùng: chiếm tên, và khi xoá thì không biết prompt nào còn dùng. */
   broken: readonly string[];
+  files?: FakeFiles | undefined;
 }
 
-export function createFakeMine({ rows, texts, broken }: FakeMineOptions) {
+export function createFakeMine({ rows, texts, broken, files: loose = {} }: FakeMineOptions) {
   const disk = new Map<string, Entry>();
-  /** Prompt còn lại trên đĩa mà không workflow nào dùng. */
-  const orphans = new Map<string, string>();
+  const files = createFakePrompts(() => [...disk], broken.length > 0, loose);
   const accepted = (t: WorkflowText, trusted = true) => (trusted ? hashOf(t) : null);
   for (const { row, steps } of rows) {
     const text = yamlOf(row, steps);
@@ -144,7 +136,7 @@ export function createFakeMine({ rows, texts, broken }: FakeMineOptions) {
     },
     drop: (id: string) => void disk.delete(id),
     text: (id: string): WorkflowText | undefined => disk.get(id),
-    hasPrompt: (path: string) => [...disk.values()].some((e) => e.prompts.some((p) => fileKey(p.path) === fileKey(path))),
+    files,
     source(id: string): ApiOutput<'workflow.source'> {
       const e = get(id);
       return { yaml: e.yaml, prompts: [...e.prompts], hash: hashOf(e) };
@@ -154,7 +146,7 @@ export function createFakeMine({ rows, texts, broken }: FakeMineOptions) {
       const e = get(id);
       e.accepted = hashOf(e);
     },
-    save({ yaml, prompts, expectedHash }: ApiParsedInput<'workflow.save'>): ApiOutput<'workflow.save'> {
+    save({ yaml, prompts, expectedHash, opened = [] }: ApiParsedInput<'workflow.save'>): ApiOutput<'workflow.save'> {
       const id = readField(yaml, 'id');
       if (id === null || readField(yaml, 'title') === null) throw invalid(1, 'thiếu id hoặc title');
       if (id === 'chat') throw invalid(1, 'id "chat" dành riêng cho workflow có sẵn');
@@ -164,12 +156,13 @@ export function createFakeMine({ rows, texts, broken }: FakeMineOptions) {
       const old = disk.get(id);
       if (expectedHash === null && (old || broken.includes(`${id}.yaml`))) throw exists(`${id}.yaml`);
       if (expectedHash !== null && (!old || hashOf(old) !== expectedHash)) throw changed();
-      const mine = new Set(old?.prompts.map((p) => fileKey(p.path)));
-      const others = new Map([...orphans, ...[...disk.values()].flatMap((e) => e.prompts.map((p) => [fileKey(p.path), p.text] as const))]);
+      const own = (old?.prompts ?? []).map((p) => fileKey(p.path));
+      const mine = new Set([...own, ...files.replaceable(id, prompts, opened.filter((o) => !own.includes(fileKey(o.path))))]);
       // File đang có mà giống hệt thì không tính là đè.
-      const clash = prompts.find((p) => (others.get(fileKey(p.path)) ?? p.text) !== p.text && !mine.has(fileKey(p.path)));
+      const clash = prompts.find((p) => files.text(p.path) !== undefined && files.text(p.path) !== p.text && !mine.has(fileKey(p.path)));
       if (clash) throw exists(clash.path);
-      for (const p of old?.prompts ?? []) if (!prompts.some((n) => fileKey(n.path) === fileKey(p.path))) orphans.set(fileKey(p.path), p.text);
+      for (const p of old?.prompts ?? []) if (!prompts.some((n) => fileKey(n.path) === fileKey(p.path))) files.put(p.path, p.text);
+      for (const p of prompts) files.put(p.path, undefined);
       const text = { yaml, prompts };
       disk.set(id, { ...text, base: old?.base && { ...old.base, stepCount: steps.length }, accepted: hashOf(text) });
       return { id, hash: hashOf(text) };
@@ -178,7 +171,7 @@ export function createFakeMine({ rows, texts, broken }: FakeMineOptions) {
       const e = get(id);
       if (hashOf(e) !== expectedHash) throw changed();
       disk.delete(id);
-      if (broken.length > 0) for (const p of e.prompts) orphans.set(fileKey(p.path), p.text);
+      if (broken.length > 0) for (const p of e.prompts) files.put(p.path, p.text);
       return { ok: true };
     },
   };
