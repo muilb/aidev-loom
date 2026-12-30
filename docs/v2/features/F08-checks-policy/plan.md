@@ -190,7 +190,7 @@ Thư mục `packages/services/project-checks`, trần **800** dòng, ghi ở **A
 
 ## P3.4 Cách làm
 
-- **Dò (R13).** Mỗi hệ một file `detect/<hệ>.ts`, hàm thuần nhận danh sách tên file ở gốc và nội dung đã đọc, trả check, `setup`, `cache_dirs`,
+- **Dò (R13).** Mỗi hệ một file `<hệ>.ts` ở package riêng `services/checks-detect` (trần 400, ADR-029, T-08-27), hàm thuần nhận danh sách tên file ở gốc và nội dung đã đọc, trả check, `setup`, `cache_dirs`,
   nguồn và mã ghi chú. Một chỗ gộp lo tiền tố tên khi có nhiều hệ. Lệnh chỉ lấy từ bảng viết sẵn, không ghép chữ của repo.
 - **`pyproject.toml`:** chỉ tìm dòng tiêu đề bảng (`[tool.pytest.ini_options]`, `[tool.ruff]`), như policy đang làm, không thêm thư viện TOML.
 - **Ai đọc YAML.** `service-project-checks` tự đọc bản nháp, thêm phụ thuộc `yaml` 2.8.1 (repo đã có, `service-memory` đang dùng như vậy): báo lỗi theo dòng cần

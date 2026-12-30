@@ -5,6 +5,7 @@ import { spawnSync } from 'node:child_process';
 import path from 'node:path';
 import { BrowserWindow, app, dialog, ipcMain, protocol, safeStorage, session, shell } from 'electron';
 import { openAuditKeys } from './audit.ts';
+import { openStationKey } from './station-key.ts';
 import { installBridge } from './bridge.ts';
 import { e2eCipher, e2eFirstKey, e2eShellOpener, installE2eHooks } from './e2e-hooks.ts';
 import { type ShellControls, installShellControls } from './shell-controls.ts';
@@ -64,13 +65,11 @@ async function onReady(instance: SingleInstance): Promise<void> {
 
   // Keyring HMAC (ADR-007 Quyết định 2): mở / tạo bằng safeStorage TRƯỚC khi fork engine, gửi kèm init.
   const firstKey = __AIDEV_E2E__ ? e2eFirstKey(process.env) : undefined;
-  const auditKeys = await openAuditKeys({
-    home: home.aidevHome,
-    cipher: __AIDEV_E2E__ ? e2eCipher(safeStorage, process.env) : safeStorage,
-    log,
-    ...(firstKey ? { firstKey } : {}),
-  });
-  // Engine thoát giữa chừng → main mở engine mới với keyring hiện tại (01 §2 ý 2, F16 R29).
+  const cipher = __AIDEV_E2E__ ? e2eCipher(safeStorage, process.env) : safeStorage;
+  const keyOpts = { home: home.aidevHome, cipher, log };
+  const auditKeys = await openAuditKeys({ ...keyOpts, ...(firstKey ? { firstKey } : {}) });
+  const stationKey = await openStationKey(keyOpts);
+  // Engine thoát giữa chừng → main mở engine mới với keyring và khoá trạm hiện tại (01 §2 ý 2, F16 R29).
   const engine = superviseEngine({
     spawn: () =>
       startEngine({
@@ -79,6 +78,8 @@ async function onReady(instance: SingleInstance): Promise<void> {
         isPackaged: app.isPackaged,
         resourcesPath: process.resourcesPath,
         keyring: auditKeys.currentKeyring(),
+        stationKey: stationKey.current(),
+        saveStationKey: stationKey.save,
         // Gói chẩn đoán ghi đúng phiên bản app thay cho `unknown` (01 §11).
         appVersion: app.getVersion(),
         log,
@@ -97,9 +98,9 @@ async function onReady(instance: SingleInstance): Promise<void> {
     pickFolder,
     audit: auditKeys,
     // Bản E2E chỉ ghi lại, không mở trình duyệt / Explorer thật.
-    shell: createShellBridge({ engine, aidevHome: home.aidevHome, opener: __AIDEV_E2E__ ? e2eShellOpener : shell }),
+    shell: createShellBridge({ engine, aidevHome: home.aidevHome, licensesDir: path.join(app.isPackaged ? process.resourcesPath : OUT_DIR, 'licenses'), opener: __AIDEV_E2E__ ? e2eShellOpener : shell }),
     openSession: (id) => sessionWindows.open(id),
-    openProject: (id) => work.windows.openProject(id), projectDrafts: (id) => work.windows.draftsOf(id),
+    openProject: (id) => work.windows.openProject(id), projectDrafts: (id, sender) => work.windows.draftsOf(id, sender),
     // Cửa sổ khác → cửa sổ của project nếu đang mở, không thì cửa sổ chính (F16 R7, R8, R26).
     focusMain: (target) => work.windows.navigate(target),
     onCommand: work.commandDone,

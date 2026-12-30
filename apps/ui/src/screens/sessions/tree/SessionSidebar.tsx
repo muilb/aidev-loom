@@ -1,8 +1,9 @@
-// Sidebar màn Sessions (F01 R1, R7, R10, R11): tiêu đề "Sessions" + nút lọc + nút `+`, ô tìm (engine lọc), cây.
+// Sidebar màn Sessions (F01 R1, R7, R10, R11): tiêu đề "Sessions" + nút lọc + nút "Session mới", ô tìm (engine lọc), cây.
 // Màn Sessions (index.tsx) đặt component này vào sidebar của khung (`<ScreenSidebar>`) và truyền hành động điều hướng.
 import type { Id, ProjectHealth, SessionNode, TreeFilter } from '@aidev/contracts';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { IconButton } from '../../../components/IconButton.tsx';
 import { useNewSessionDialog } from '../../../dialogs/new-session/index.ts';
 import { SessionFilter } from './SessionFilter.tsx';
 import { SessionTreeView } from './SessionTreeView.tsx';
@@ -57,12 +58,10 @@ export function SessionSidebar(props: SessionSidebarProps) {
   const { open: openNewSession } = useNewSessionDialog();
 
   return (
-    // Dòng tiêu đề "Sessions" do khung vẽ (F16 R2); ở đây chỉ còn nhãn vùng + nút `+` (F01 R1).
+    // Dòng tiêu đề "Sessions" do khung vẽ (F16 R2); ở đây chỉ còn nhãn vùng + nút "Session mới" (F01 R1).
     <section className="ss" aria-label={t('sidebar.title')}>
       <div className="ss-head">
-        <button type="button" className="sh-icon-btn" aria-label={t('sidebar.new')} title={t('sidebar.new')} onClick={() => props.onNewSession(null)}>
-          <span aria-hidden="true">+</span>
-        </button>
+        <IconButton icon="plus" label={t('sidebar.new')} text={t('sidebar.new')} onClick={() => props.onNewSession(null)} />
       </div>
       <SessionFilter value={filter} onChange={setFilter} />
       <input

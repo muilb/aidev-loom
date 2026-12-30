@@ -1,28 +1,58 @@
-/* Dải bước (F03 R2). Ký hiệu mang trạng thái; màu chỉ bổ trợ (NFR-09). */
-.ss-bar { border-bottom: 1px solid var(--border); padding: var(--space-1) var(--space-2); }
-.ss-list { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1); list-style: none; margin: 0; padding: 0; }
-.ss-list > li { white-space: nowrap; }
+/* Dải bước (F03 R2). Ký hiệu, chữ và kiểu viền mang trạng thái; màu chỉ bổ trợ (NFR-09). */
+.ss-bar {
+  margin: 10px var(--space-2);
+  padding: var(--space-2) var(--space-3) var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+.ss-head-line { display: flex; justify-content: space-between; gap: var(--space-2); margin: 0 0 var(--space-2); color: var(--fg-muted); }
+.ss-title { color: var(--fg); font-weight: 600; }
+/* Khoảng cách đủ cho viền kép của bước đang chọn. */
+.ss-list { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 8px; list-style: none; margin: 0; padding: 0; }
+.ss-list > li { display: inline-flex; align-items: center; gap: 8px; max-width: 100%; white-space: nowrap; }
+.ss-arrow { color: var(--fg-muted); }
 .ss-step {
   display: inline-flex;
-  align-items: baseline;
-  gap: var(--space-1);
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  min-height: 34px;
   white-space: nowrap;
   border: 1px solid var(--border);
   border-radius: var(--radius);
-  background: transparent;
-  color: inherit;
-  padding: 2px var(--space-2);
+  background: var(--bg);
+  color: var(--fg);
+  padding: 0 10px;
   font: inherit;
+  font-size: 14px;
+  cursor: pointer;
 }
-.ss-step[aria-pressed='true'] { border-color: var(--accent); outline: 1px solid var(--accent); }
-.ss-step:disabled { cursor: default; opacity: 0.8; }
+.ss-step:disabled { cursor: default; }
+.ss-name { overflow: hidden; text-overflow: ellipsis; font-weight: 500; }
 .ss-symbol { font-weight: 600; }
-.ss-meta { color: var(--fg-muted); font-size: 0.85em; }
+.ss-now { font-weight: 500; }
+.ss-meta { color: var(--fg-muted); font-size: 12px; }
 .ss-decision { font-variant-numeric: tabular-nums; }
-.ss-wait { color: var(--warning); font-size: 0.85em; }
+.ss-wait { color: var(--warning); font-size: 12px; }
 .step-skipped .ss-name { text-decoration: line-through; }
+.step-skipped, .step-cancelled { color: var(--fg-muted); }
+.step-not_started, .step-pending { border-style: dashed; color: var(--fg-muted); }
 .step-passed .ss-symbol { color: var(--success); }
+.step-approval .ss-symbol { color: var(--warning); }
 .step-failed .ss-symbol { color: var(--danger); }
-.step-running .ss-symbol { color: var(--accent); }
+.step-running { border: 2px solid var(--accent); background: color-mix(in srgb, var(--accent) 12%, var(--bg)); }
+.step-approval { border: 2px solid var(--warning); background: color-mix(in srgb, var(--warning) 12%, var(--bg)); }
+.step-failed { border: 2px solid var(--danger); background: color-mix(in srgb, var(--danger) 12%, var(--bg)); }
+.step-running .ss-meta, .step-approval .ss-meta, .step-failed .ss-meta { color: var(--fg); }
+/* Đang chọn: vòng ngoài tách khỏi viền, nên thấy được cả khi bước đó cũng đang chạy. */
+.ss-step[aria-pressed='true'] { box-shadow: 0 0 0 2px var(--surface), 0 0 0 4px var(--fg); }
+.ss-step[aria-pressed='true']:focus-visible { outline-offset: 5px; }
 .ss-error { margin: 0; padding: var(--space-1) var(--space-2); color: var(--danger); }
 .sv-filter { display: flex; align-items: center; gap: var(--space-2); padding: var(--space-1) var(--space-2); color: var(--fg-muted); }
+
+/* Khung báo hết lượt yêu cầu sửa (T-09-19). */
+.st-limit { flex: none; padding: var(--space-2) var(--space-3); border-bottom: 1px solid var(--border); overflow-wrap: anywhere; }
+.st-limit h3 { margin: 0 0 var(--space-1); font-size: inherit; }
+.st-limit p { margin: 0; }
+.st-limit ul { margin: var(--space-1) 0 0; padding-left: var(--space-4); }

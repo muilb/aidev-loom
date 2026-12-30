@@ -65,6 +65,7 @@ function fakeWorkspace() {
     local: new Map<string, string>([['main', OLD]]),
     fetchFails: false,
     user: 'le-ba-mui' as string | null,
+    broken: null as { dir: string; recent: boolean } | null,
     lfs: false,
     lfsAvailable: false,
     submodules: false,
@@ -90,6 +91,7 @@ function fakeWorkspace() {
       if (!sha) return { error: 'base_unavailable', message: `Chưa fetch được origin/${baseBranch}` };
       return state.fetchFails ? { baseSha: sha, baseRef: `origin/${baseBranch}`, stale: true } : { baseSha: sha, baseRef: `origin/${baseBranch}`, fetchedAt: 5_000, stale: false };
     },
+    brokenRecord: async () => state.broken,
     async baseFeatures({ sha }) {
       state.calls.push(`features ${sha.slice(0, 1)}`);
       return { lfs: state.lfs, submodules: state.submodules };
@@ -246,6 +248,16 @@ describe('service-project — tiền kiểm workspace khi tạo session (T-10-08
     await env.call('project.update', { projectId: id, settings: { namespace: 'mui' } });
     expect(await gate.prepare({ projectId: id, workflow: wf(AGENT), writes: false })).toMatchObject({ blocked: null, pin: { user: 'mui' } });
     expect(ws.state.calls).toContain('namespace mui');
+  });
+
+  it('F10 R1b, T-10-49: bản ghi worktree hỏng không phải của app → base_unavailable kèm tên thư mục, dù chốt được base hay không', async () => {
+    const { gate, ws, id } = await setup();
+    const prepare = async () => blockedOf(await gate.prepare({ projectId: id, workflow: wf(AGENT), writes: false }));
+    ws.state.broken = { dir: '/r/.git/worktrees/x', recent: true };
+    const want = { code: 'validation_failed', reason: 'base_unavailable', details: { baseBranch: 'main', brokenWorktree: '/r/.git/worktrees/x', brokenRecent: true } };
+    expect(await prepare()).toMatchObject(want);
+    ws.state.remote.clear();
+    expect(await prepare()).toMatchObject(want);
   });
 
   it('F10 R1e: commit base dùng LFS mà máy không có git lfs → lfs_missing; có git lfs → qua, pin ghi lfs / submodules / sparse', async () => {

@@ -3,7 +3,7 @@
 // nhóm, AC-12-26). File sai schema / major lạ → ghi vào `problems`; cổng tạo session (T-12-18) chặn project đó (02 §3.9b:
 // không bao giờ âm thầm bỏ một ràng buộc mình không hiểu). `requires` (semver) kiểm theo phiên bản app (T-12-44).
 import {
-  type ProjectSettingsV2, type ProjectYaml, ProjectYamlSchema, type TeamConstraints, type TeamRestrict, type TeamSource, mergeTeamRestrict,
+  type PrConfig, type ProjectSettingsV2, type ProjectYaml, ProjectYamlSchema, RequiresRangeSchema, type TeamConstraints, type TeamRestrict, type TeamSource, mergeTeamRestrict,
   teamRestrictFromYaml,
 } from '@aidev/contracts';
 import type { ConfigDoc, ConfigGitPort } from './git-port.ts';
@@ -38,13 +38,24 @@ export interface TeamConstraintsRead {
   problems: TeamConfigProblem[];
   /** `.aidev/` ở commit cấu hình khác bản nhóm (badge ⓘ `teamConfigDiffers`, F12 R22; 02 §3.9). */
   localDiffers: boolean;
+  /** Khối `pr` ở commit cấu hình (F10 R6b): không phải ràng buộc nên không hợp, đọc ở đây để không gọi git lần nữa. null = file sai. */
+  pr: PrConfig | null;
 }
 
-function parseSide(doc: ConfigDoc | null, source: TeamConfigProblem['source'], problems: TeamConfigProblem[]): ProjectYaml | null {
-  if (!doc?.present) return null;
-  const fail = (reason: TeamConfigProblem['reason'], message: string): null => {
+/** Một bản của `project.yaml`: `file` null = vắng hoặc không đọc được; `requires` vẫn có khi chỉ phần khác của file sai. */
+interface Side { file: ProjectYaml | null; requires?: string | undefined }
+
+/** `requires` của file sai schema (T-10-33): file `@1` có dải hiểu được. Khoá lạ thường là của bản app mới hơn (02 §12.1). */
+function requiresOfInvalid(data: unknown, major: string | undefined): string | undefined {
+  const range = RequiresRangeSchema.safeParse((data as Record<string, unknown> | null | undefined)?.requires);
+  return major === '1' && range.success && validRange(range.data) ? range.data : undefined;
+}
+
+function parseSide(doc: ConfigDoc | null, source: TeamConfigProblem['source'], appVersion: string | undefined, problems: TeamConfigProblem[]): Side {
+  if (!doc?.present) return { file: null };
+  const fail = (reason: TeamConfigProblem['reason'], message: string): Side => {
     problems.push({ source, file: PROJECT_YAML, reason, message: message.slice(0, 1000) });
-    return null;
+    return { file: null };
   };
   const data = doc.data;
   const schema = typeof data === 'object' && data !== null ? (data as Record<string, unknown>).schema : undefined;
@@ -52,11 +63,13 @@ function parseSide(doc: ConfigDoc | null, source: TeamConfigProblem['source'], p
   if (major !== undefined && major !== '1') return fail('unsupported_major', `Cần aidev hỗ trợ project@${major}`);
   const parsed = ProjectYamlSchema.safeParse(data);
   if (!parsed.success) {
+    const requires = requiresOfInvalid(data, major);
+    if (requires !== undefined && !satisfiesRange(appVersion, requires)) return { ...fail('invalid', `Cần aidev ${requires}`), requires };
     const issue = parsed.error.issues[0];
     return fail('invalid', data === undefined ? 'YAML không đọc được' : `${issue?.path.join('.') ?? ''}: ${issue?.message ?? 'sai schema'}`);
   }
   if (parsed.data.requires !== undefined && !validRange(parsed.data.requires)) fail('invalid', `requires: dải phiên bản không hiểu "${parsed.data.requires}"`);
-  return parsed.data;
+  return { file: parsed.data, requires: parsed.data.requires };
 }
 
 /**
@@ -80,8 +93,8 @@ function bothRanges(ranges: string[]): string {
   return product.length <= RANGE_MAX ? product : ranges.map((r) => r.trim()).join('; ');
 }
 
-function requiresOf(team: ProjectYaml | null, local: ProjectYaml | null, appVersion: string | undefined): Pick<TeamConstraints, 'requires' | 'source'> {
-  const sides = [team?.requires, local?.requires];
+function requiresOf(team: Side, local: Side, appVersion: string | undefined): Pick<TeamConstraints, 'requires' | 'source'> {
+  const sides = [team.requires, local.requires];
   const present = sides.filter((r): r is string => r !== undefined);
   if (present.length === 0) return { requires: null, source: {} };
   const source: TeamSource = present.length === 2 ? 'both' : sides[0] !== undefined ? 'team' : 'local';
@@ -138,10 +151,13 @@ export async function readTeamConstraints(
 ): Promise<TeamConstraintsRead> {
   const problems: TeamConfigProblem[] = [];
   const [teamDoc, localDoc] = await Promise.all([readTeamDoc(git, project, PROJECT_YAML, problems), git.readDoc(project.path, configRef(project), PROJECT_YAML)]);
-  const team = parseSide(teamDoc, 'team', problems);
+  const team = parseSide(teamDoc, 'team', appVersion, problems);
   // Commit cấu hình chính là bản nhóm → một nguồn (không tính "cả hai").
-  const local = localDoc !== null && localDoc.sha === teamDoc?.sha ? null : parseSide(localDoc, 'local', problems);
-  const { restrict, source } = mergeTeamRestrict(team ? teamRestrictFromYaml(team) : {}, local ? teamRestrictFromYaml(local) : {});
+  const same = localDoc !== null && localDoc.sha === teamDoc?.sha;
+  const local: Side = same ? { file: null } : parseSide(localDoc, 'local', appVersion, problems);
+  const own = same ? team.file : local.file;
+  const pr = localDoc?.present && own === null ? null : own?.pr ?? {};
+  const { restrict, source } = mergeTeamRestrict(team.file ? teamRestrictFromYaml(team.file) : {}, local.file ? teamRestrictFromYaml(local.file) : {});
   const req = requiresOf(team, local, appVersion);
   const constraints = { requires: req.requires, restrict, source: { ...req.source, ...source }, teamConfigSha: teamDoc?.sha ?? null };
   // Hai commit khác nhau → so cả `.aidev/` (không chỉ `project.yaml`), cùng cách với workspace của session (F10). So với
@@ -149,7 +165,7 @@ export async function readTeamConstraints(
   const localDiffers = opts.compareLocal !== false && teamDoc !== null && localDoc !== null && teamDoc.sha !== localDoc.sha
     ? await git.teamConfigDiffers(project.path, teamDoc.sha, localDoc.sha)
     : false;
-  return { constraints, problems, localDiffers };
+  return { constraints, problems, localDiffers, pr };
 }
 
 /** Phần sức khoẻ project do `service-config` tính (F12 R22; `service-project` gộp vào `projects.health`). */

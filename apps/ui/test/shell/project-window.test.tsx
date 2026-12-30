@@ -10,6 +10,7 @@ import { createFakeEngine, type FakeEngine } from '../../src/dev/fake-engine.ts'
 import { createFakeNewSession } from '../../src/dialogs/new-session/fake.ts';
 import { createQueryClient } from '../../src/engine/query-client.ts';
 import { createI18n } from '../../src/i18n/i18n.ts';
+import { createFakeBoard } from '../../src/screens/board/fake.ts';
 import { FAKE_PROJECT_IDS, createFakeProjects } from '../../src/screens/projects/fake.ts';
 import { fakeChat, registerFakeChatList } from '../../src/screens/sessions/fake/chats.ts';
 import { fakeNode, fakeTree } from '../../src/screens/sessions/fake/tree.ts';
@@ -146,6 +147,17 @@ describe('AC-16-19: cửa sổ project chỉ có project của nó', () => {
     expect(screen.queryByRole('button', { name: 'Mở project trong cửa sổ mới' })).toBeNull();
   });
 
+  it('F17 T-17-39: Bảng việc chỉ đọc bảng của project này, không có ô đổi project', async () => {
+    const env = makeEngine();
+    for (const [name, handler] of Object.entries(createFakeBoard().handlers)) env.engine.handle(name as 'board.get', handler as never);
+    const { user } = await open(env, project(WEB));
+    await user.click(icon('Bảng việc'));
+    expect(await screen.findByText('Xuất CSV')).toBeTruthy();
+    expect(screen.queryByRole('combobox', { name: 'Project' })).toBeNull();
+    const read = env.engine.calls.filter((c) => c.name === 'board.get').map((c) => (c.input as { projectId: string }).projectId);
+    expect([...new Set(read)]).toEqual([WEB]);
+  });
+
   it('Session mới: chọn sẵn project của cửa sổ, không đổi được', async () => {
     const { user } = await open(makeEngine(), project(API));
     await user.keyboard('{Control>}n{/Control}');
@@ -233,6 +245,18 @@ describe('AC-16-25, R27: Settings và "Cửa sổ chính"', () => {
     expect(focusMain).toHaveBeenLastCalledWith();
   });
 
+  it('T-16-55: điểm ngắt ẩn chỉ có ở nhãn dưới icon, không có ở tên đọc và tooltip', async () => {
+    const env = makeEngine();
+    const { user } = await open(env, project(WEB));
+    env.settings.handlers['settings.update']?.({ general: { language: 'ja', iconLabels: true } });
+    act(() => onChanged.forEach((cb) => cb('settings')));
+    const button = await screen.findByRole('button', { name: 'メインウィンドウ' });
+    expect(button.getAttribute('aria-label')).toBe('メインウィンドウ');
+    await waitFor(() => expect(button.querySelector('.shell-iconbar-label')?.textContent).toBe('メイン\u200bウィンドウ'));
+    await user.hover(button);
+    expect((await screen.findByRole('tooltip')).textContent).toBe('メインウィンドウ');
+  });
+
   it('cửa sổ chính không có icon "Cửa sổ chính"', async () => {
     await open(makeEngine(), { kind: 'main' });
     expect(screen.queryByRole('button', { name: 'Cửa sổ chính' })).toBeNull();
@@ -279,7 +303,7 @@ describe('AC-16-23, R25: cửa sổ khác đổi cài đặt / project', () => {
     env.settings.handlers['settings.update']?.({ general: { language: 'ja', iconLabels: true } });
     act(() => onChanged.forEach((cb) => cb('settings')));
     await waitFor(() => expect(i18n.language).toBe('ja'), { timeout: 1000 });
-    await waitFor(() => expect(screen.getByText('メインウィンドウ', { selector: '.shell-iconbar-label' })).toBeTruthy());
+    await waitFor(() => expect(icon('メインウィンドウ').querySelector('.shell-iconbar-label')).toBeTruthy());
     unmount();
     expect(onChanged).toHaveLength(0);
   });

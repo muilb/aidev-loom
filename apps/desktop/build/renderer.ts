@@ -1,25 +1,25 @@
 // Renderer thật của desktop = bản build `apps/ui` (Vite, `apps/ui/dist`), phục vụ qua `aidev://app/…`
 // (renderer-protocol.ts, CSP chặt 01 §6.4). Thay trang giữ chỗ `static/renderer` của T-16-01.
-// Chạy vite bằng node của tiến trình hiện tại (không qua shell / pnpm), giống scripts/size-check.ts.
-import { execFileSync } from 'node:child_process';
+// Gọi hàm `build` của Vite ngay trong tiến trình này để biết giao diện gộp những file nào (giấy phép, T-16-59).
 import fs from 'node:fs';
 import { createRequire } from 'node:module';
 import path from 'node:path';
+import { pathToFileURL } from 'node:url';
 
 export const UI_DIR = path.join('apps', 'ui');
 
-/** `vite build` trong `apps/ui`; trả thư mục `dist`. */
-export function buildUi(repoRoot: string): string {
-  const uiDir = path.join(repoRoot, UI_DIR);
-  const req = createRequire(path.join(uiDir, 'package.json'));
-  const pkgJson = req.resolve('vite/package.json');
-  const bin = (JSON.parse(fs.readFileSync(pkgJson, 'utf8')) as { bin: Record<string, string> }).bin['vite'];
-  if (!bin) throw new Error('vite/package.json không có bin "vite"');
-  execFileSync(process.execPath, [path.join(path.dirname(pkgJson), bin), 'build', '--logLevel', 'warn'], {
-    cwd: uiDir,
-    stdio: 'inherit',
-  });
-  return path.join(uiDir, 'dist');
+/** Phần API của Vite dùng ở đây (apps/desktop không khai báo Vite). */
+interface Vite {
+  build(config: { root: string; logLevel: 'warn'; plugins: { name: string; buildEnd(this: { getModuleIds(): Iterable<string> }): void }[] }): Promise<unknown>;
+}
+
+/** `vite build` trong `apps/ui`; trả thư mục `dist` và mọi file Vite đã đọc. */
+export async function buildUi(repoRoot: string): Promise<{ dist: string; inputs: string[] }> {
+  const root = path.join(repoRoot, UI_DIR);
+  const vite = (await import(pathToFileURL(createRequire(path.join(root, 'package.json')).resolve('vite')).href)) as Vite;
+  const inputs: string[] = [];
+  await vite.build({ root, logLevel: 'warn', plugins: [{ name: 'aidev-inputs', buildEnd() { inputs.push(...this.getModuleIds()); } }] });
+  return { dist: path.join(root, 'dist'), inputs };
 }
 
 /**
