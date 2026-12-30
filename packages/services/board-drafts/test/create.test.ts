@@ -7,6 +7,9 @@ import { createDraftSender, type DraftPort } from '../src/index.ts';
 
 const P = '01J0000000000000000000000P';
 const CHAT: DraftSource = { kind: 'chat', sessionId: '01J0000000000000000000000S', stepRunId: '01J0000000000000000000000R', turn: 3 };
+/** Lần chạy bước sau của cùng cuộc chat, và của một cuộc chat khác. */
+const NEXT_RUN = '01J0000000000000000000000Q';
+const OTHER_RUN = '01J0000000000000000000000X';
 const FILE: DraftSource = { kind: 'file', hash: 'a'.repeat(64) };
 const DAY = 86_400_000;
 const closes: (() => void)[] = [];
@@ -62,8 +65,14 @@ function setup(source: DraftSource = CHAT) {
   closes.push(() => env.close());
   env.db.prepare("INSERT INTO projects (id, name, path, created_at) VALUES (?, 'web', 'x', 1)").run(P);
   env.db.prepare("INSERT INTO workflow_snapshots (hash, workflow_json, created_at) VALUES ('w', '{}', 1)").run();
-  env.db.prepare(`INSERT INTO sessions (id, seq, project_id, workflow_snapshot, title, params_json, state, created_at, updated_at)
-    VALUES ('01J0000000000000000000000S', 1, ?, 'w', 't', '{}', 'waiting_human', 1, 1)`).run(P);
+  const [chat, other] = ['01J0000000000000000000000S', '01J0000000000000000000000T'] as const;
+  for (const [seq, id] of [chat, other].entries()) {
+    env.db.prepare(`INSERT INTO sessions (id, seq, project_id, workflow_snapshot, title, params_json, state, created_at, updated_at)
+      VALUES (?, ?, ?, 'w', 't', '{}', 'waiting_human', 1, 1)`).run(id, seq + 1, P);
+  }
+  for (const [id, session] of [['01J0000000000000000000000R', chat], [NEXT_RUN, chat], [OTHER_RUN, other]] as const) {
+    env.db.prepare("INSERT INTO step_runs (id, session_id, step_id, attempt, iteration, state) VALUES (?, ?, 'chat', 1, 1, 'succeeded')").run(id, session);
+  }
   const s = fakeStation();
   const clock = { now: 1_000 };
   const told: DraftSource[] = [];
@@ -236,6 +245,14 @@ it('nguồn là file: event không gắn session; đưa lại đúng file đó s
   expect(t.sender.get(P, CHAT)).toBeNull();
 });
 
+it('lần chạy bước không thuộc cuộc chat này → từ chối, chưa hỏi trạm', async () => {
+  const t = setup();
+  for (const stepRunId of [OTHER_RUN, P]) {
+    expect(await reason(t.sender.create({ projectId: P, source: { ...CHAT, stepRunId }, cards: seven }))).toBe('not_found');
+  }
+  expect([t.s.boards, t.events('board_drafts_sent')]).toEqual([0, []]);
+});
+
 it('chat không thuộc project này → từ chối; chuỗi giống khoá được che trước khi băm và gửi', async () => {
   const t = setup();
   expect(await reason(t.sender.create({ projectId: P, source: { ...CHAT, sessionId: P }, cards: seven }))).toBe('not_found');
@@ -248,7 +265,7 @@ it('chat không thuộc project này → từ chối; chuỗi giống khoá đư
 it('chat chạy lại bằng một lần chạy bước mới thì `turn` đếm lại từ 1 → khối thẻ mới không nhận "Đã tạo" của khối cũ', async () => {
   const t = setup();
   await t.send();
-  const again: DraftSource = { ...CHAT, stepRunId: '01J0000000000000000000000Q' };
+  const again: DraftSource = { ...CHAT, stepRunId: NEXT_RUN };
   expect(t.sender.get(P, again)).toBeNull();
   await t.sender.create({ projectId: P, source: again, cards: [{ index: 0, draft: draft('Việc mới') }] });
   await vi.waitFor(() => expect(t.sender.get(P, again)?.state).toBe('finished'));
