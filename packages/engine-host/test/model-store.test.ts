@@ -43,6 +43,7 @@ describe('engine-host — model-lists.json (F12 R6, T-16-62)', () => {
       expect(store.load('claude', 'an')).toBeUndefined();
       store.save('claude', 'an', { readAt: 7, models: [MODEL] });
       expect(createModelStore(home).load('claude', 'an')?.readAt).toBe(7);
+      expect(JSON.parse(fs.readFileSync(file(), 'utf8')).salt.length).toBeGreaterThanOrEqual(16);
     },
   );
 
