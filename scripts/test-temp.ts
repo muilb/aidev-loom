@@ -5,8 +5,9 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
-export const TEST_TEMP_PREFIX = 'aidev-test-';
-const OWNER = new RegExp(`^${TEST_TEMP_PREFIX}(\\d+)-`);
+/** `at-<pid>`: ngắn hết mức, vì vài test git trên Windows đã sát giới hạn 260 ký tự của đường dẫn. */
+export const TEST_TEMP_PREFIX = 'at-';
+const OWNER = new RegExp(`^${TEST_TEMP_PREFIX}(\\d+)$`);
 /** Windows đọc `TEMP`, `TMP`; hệ khác đọc `TMPDIR`. */
 const TEMP_VARS = ['TEMP', 'TMP', 'TMPDIR'] as const;
 
@@ -29,7 +30,7 @@ export function deadTestTemps(dir: string): string[] {
 }
 
 /** Vài lần thử: tiến trình con vừa tắt có thể còn giữ file một lát. Trả `false` khi vẫn không xoá được. */
-function remove(dir: string): boolean {
+export function removeTestTemp(dir: string): boolean {
   try {
     fs.rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
     return true;
@@ -42,8 +43,11 @@ function remove(dir: string): boolean {
 export default function setup(): (() => void) | undefined {
   const base = os.tmpdir();
   if (OWNER.test(path.basename(base))) return undefined;
-  deadTestTemps(base).forEach(remove);
-  const root = fs.mkdtempSync(path.join(base, `${TEST_TEMP_PREFIX}${process.pid}-`));
+  deadTestTemps(base).forEach(removeTestTemp);
+  const root = path.join(base, `${TEST_TEMP_PREFIX}${process.pid}`);
+  // Có sẵn = lượt cũ bị tắt ngang mà hệ điều hành vừa dùng lại đúng số tiến trình đó.
+  removeTestTemp(root);
+  fs.mkdirSync(root, { recursive: true });
   const before = TEMP_VARS.map((k) => [k, process.env[k]] as const);
   for (const k of TEMP_VARS) process.env[k] = root;
   return () => {
@@ -51,6 +55,6 @@ export default function setup(): (() => void) | undefined {
       if (v === undefined) Reflect.deleteProperty(process.env, k);
       else process.env[k] = v;
     }
-    if (!remove(root)) console.error(`✘ test-temp: không xoá được ${root}; có tiến trình do test mở còn giữ file`);
+    if (!removeTestTemp(root)) console.error(`✘ test-temp: không xoá được ${root}; có tiến trình do test mở còn giữ file`);
   };
 }

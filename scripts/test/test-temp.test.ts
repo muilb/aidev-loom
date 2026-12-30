@@ -24,7 +24,7 @@ function run(code: string): { pid: number; out: string } {
 
 describe('test-temp', () => {
   it('lượt test đang chạy: thư mục tạm của test và của tiến trình con đều nằm trong thư mục của lượt', () => {
-    expect(path.basename(os.tmpdir())).toMatch(new RegExp(`^${TEST_TEMP_PREFIX}\\d+-`));
+    expect(path.basename(os.tmpdir())).toMatch(new RegExp(`^${TEST_TEMP_PREFIX}\\d+$`));
     expect(spawnSync(process.execPath, ['-p', 'os.tmpdir()'], { encoding: 'utf8' }).stdout.trim()).toBe(os.tmpdir());
   });
 
@@ -41,8 +41,8 @@ describe('test-temp', () => {
 
   it('lượt trước bị tắt ngang: lượt sau dọn hộ; không đụng lượt đang chạy và thư mục khác', () => {
     const { pid } = run('setup(); process.exit(0);');
-    expect(fs.readdirSync(base)).toEqual([expect.stringMatching(new RegExp(`^${TEST_TEMP_PREFIX}${pid}-`))]);
-    const kept = [`${TEST_TEMP_PREFIX}${process.pid}-abc`, 'aidev home cũ', `${TEST_TEMP_PREFIX}khac`];
+    expect(fs.readdirSync(base)).toEqual([`${TEST_TEMP_PREFIX}${pid}`]);
+    const kept = [`${TEST_TEMP_PREFIX}${process.pid}`, 'aidev home cũ', `${TEST_TEMP_PREFIX}khac`];
     for (const d of kept) fs.mkdirSync(path.join(base, d));
     expect(deadTestTemps(base)).toHaveLength(1);
     run('setup()();');

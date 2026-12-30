@@ -9,7 +9,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { argValue } from './lib/files.ts';
-import { TEST_TEMP_PREFIX } from './test-temp.ts';
+import { deadTestTemps, removeTestTemp } from './test-temp.ts';
 
 /** Không duyệt vào: thư viện và kho git, vừa lớn vừa không phải nơi test ghi. */
 const SKIPPED = new Set(['node_modules', '.git']);
@@ -36,10 +36,12 @@ export function addedEntries(before: readonly string[], after: readonly string[]
   return after.filter((e) => !known.has(e));
 }
 
-/** Thư mục tạm của test còn sót: mỗi mục trong đó là một thư mục mà tiến trình do test mở còn giữ. */
-export function leftTestTemps(tmp: string): string[] {
-  return fs.readdirSync(tmp).filter((n) => n.startsWith(TEST_TEMP_PREFIX)).flatMap((n) => {
-    const root = path.join(tmp, n);
+/**
+ * Thư mục tạm của test còn sót sau khi thử xoá lại một lần (tiến trình con có thể tắt chậm hơn lượt test): mỗi mục trong đó là một
+ * thư mục mà tiến trình do test mở còn giữ. Bỏ qua lượt test đang chạy.
+ */
+export function leftTestTemps(tmp: string, remove: (dir: string) => boolean = removeTestTemp): string[] {
+  return deadTestTemps(tmp).filter((dir) => !remove(dir)).flatMap((root) => {
     const inside = fs.readdirSync(root);
     return inside.length === 0 ? [root] : inside.map((e) => path.join(root, e));
   });
