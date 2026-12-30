@@ -692,8 +692,8 @@ Khai báo trong `contracts/api.ts`, mỗi mục có schema input/output (zod). `
 | command | `session.create / cancel / pause / resume / fork / rename / pin / archive`, `session.cancelTurn` (dừng lượt chat) | F02, F03, F04 |
 | query | `approvals.pending({cursor, limit})` (cũ nhất trước), `approval.get({approvalId})` | F09, F16 |
 | command | `approval.decide`, `input.submit({sessionId, text} \| {approvalId, values})` (một lệnh, hai dạng `.strict()`: chat F04, bước `input` F09), `finding.dismiss({findingId, reason})`, `finding.reopen({findingId})` | F04, F09 |
-| query | `workflow.schema()`, `workflow.source({id, source, projectId?})`, `workflow.validate({yaml, prompts?, source?, projectId?})`, `workflow.dryRun({yaml, prompts?, source?, scenario})` (không ghi gì; Phase 3) | F05 |
-| command | `workflow.save({yaml, prompts, expectedHash})`, `workflow.delete({id, expectedHash})`, `workflow.export({id, source, projectId?, targetDir})` (chỉ từ UI, INV-10; Phase 3) | F05 |
+| query | `workflow.schema()`, `workflow.source({id, source, projectId?})`, `workflow.promptFile({path})` (chỉ từ UI), `workflow.validate({yaml, prompts?, source?, projectId?})`, `workflow.dryRun({yaml, prompts?, source?, scenario})` (không ghi gì; Phase 3) | F05 |
+| command | `workflow.save({yaml, prompts, expectedHash, opened?})`, `workflow.delete({id, expectedHash})`, `workflow.export({id, source, projectId?, targetDir})` (chỉ từ UI, INV-10; Phase 3) | F05 |
 | topic | `workflows` → `{ids}` (thư mục workflow của người dùng vừa đổi; phải đăng ký, không có push ban đầu; Phase 3) | F05 |
 | command | `settings.update`, `role.save / remove`, `agent.testModel({provider, model})` (tốn token, có xác nhận) | F12 |
 | query | `settings.get` (kèm `agentDefaults` chỉ đọc + `agentRoleSources: Record<role, 'default' \| 'custom'>`) | F12 |
@@ -798,7 +798,7 @@ Lệnh `pr.feedback.*` (F10 R14, Phase 3) dùng lại các mã trên, kèm `reas
 
 Lệnh `board.*` (F17, Phase 3) dùng lại các mã trên, kèm `reason`: `conflict` với `card_claimed` (máy khác đang giữ thẻ), `card_changed` (số bản cũ), `claim_expired` (mã giữ hết hiệu lực), `transition_not_allowed` (trái bảng F17 R9, gồm người phụ trách tự xác nhận xong), `station_offline`; `unsupported` với `station_version` (app và trạm lệch phiên bản kết nối).
 
-Lệnh soạn workflow (F05, Phase 3) dùng lại các mã trên, kèm `reason`: `conflict` với `workflow_changed` (bản trên đĩa khác bản đã mở), `workflow_exists` (tạo mới mà `id` đã có), `export_file_exists`; `validation_failed` với `workflow_invalid`, `prompts_mismatch` (thiếu hay thừa file prompt so với workflow; `details` nêu tên file).
+Lệnh soạn workflow (F05, Phase 3) dùng lại các mã trên, kèm `reason`: `conflict` với `workflow_changed` (bản trên đĩa khác bản đã mở), `workflow_exists` (tạo mới mà `id` đã có, hay file prompt đã có với nội dung khác), `export_file_exists`, `prompt_in_use` (sửa file prompt mà workflow khác đang dùng); `validation_failed` với `workflow_invalid`, `prompts_mismatch` (thiếu hay thừa file prompt so với workflow; `details` nêu tên file).
 
 Lỗi lúc chạy `untrusted_command` (không phải mã lỗi API): lệnh `.aidev/` (check `run` / `setup`, guard `run`) sắp chạy mà chưa có trong tập đã tin cậy của snapshot session (INV-21, §6.3, §7.3). Mang diff cùng dạng với `trust_required` (chỉ `added` / `changed`); bước gặp lỗi → `failed: config_error`, diff ở `step_runs.output_json` khoá `untrustedCommand`. `trust_required` chỉ chặn ở cổng tạo session; tin cậy lại giữa chừng không đổi session đang chạy (INV-04). Ngoại lệ: lệnh tạo PR `pr.create` chưa tin cậy thì không chạy và bước `git.pr` vẫn `passed` với link tạo PR (`fallbackReason: untrusted_command`, F10 R6e), vì branch đã ở trên remote.
 
