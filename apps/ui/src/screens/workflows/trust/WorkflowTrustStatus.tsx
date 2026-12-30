@@ -16,10 +16,12 @@ export interface WorkflowTrustStatusProps {
   /** Chỉ vắng được với nguồn `user`. */
   projectId?: string | undefined;
   id: string;
+  /** Đang sửa dở: nói rõ trạng thái là của bản đã lưu (T-05-28). */
+  editing?: boolean;
   onOpen(target: WorkflowTrustTarget): void;
 }
 
-export function WorkflowTrustStatus({ source, projectId, id, onOpen }: WorkflowTrustStatusProps) {
+export function WorkflowTrustStatus({ source, projectId, id, editing = false, onOpen }: WorkflowTrustStatusProps) {
   const { t } = useTranslation('f12');
   const engine = useEngine();
   const own = source === 'user';
@@ -33,9 +35,9 @@ export function WorkflowTrustStatus({ source, projectId, id, onOpen }: WorkflowT
       ) : info.isError ? (
         <span className="wt-error">{t('workflowTrust.entry.loadError', { code: toApiError(info.error).code })}</span>
       ) : state === 'trusted' ? (
-        <span>✓ {t(own ? 'workflowTrust.entry.trustedUser' : 'workflowTrust.entry.trusted')}</span>
+        <span>✓ {t(own ? (editing ? 'workflowTrust.entry.trustedSaved' : 'workflowTrust.entry.trustedUser') : 'workflowTrust.entry.trusted')}</span>
       ) : (
-        <span className="wt-warn">⚠ {t(own ? 'workflowTrust.entry.untrustedUser' : 'workflowTrust.entry.untrusted')}</span>
+        <span className="wt-warn">⚠ {t(own ? (editing ? 'workflowTrust.entry.untrustedSaved' : 'workflowTrust.entry.untrustedUser') : 'workflowTrust.entry.untrusted')}</span>
       )}{' '}
       {/* Bản của người dùng đã dùng được thì nội dung ở ngay ô soạn, không cần mở màn tin cậy. */}
       {!(own && state === 'trusted') && (

@@ -92,7 +92,7 @@ export function MyWorkflow({ id, row, projectId, arrival, onOpen, onGone }: MyWo
         <WorkflowTrustPanel target={trust.target} onDone={trust.done} onBack={trust.back} />
       ) : (
         <>
-          {row && <WorkflowTrustStatus source="user" projectId={projectId ?? undefined} id={id} onOpen={trust.open} />}
+          {row && <WorkflowTrustStatus source="user" projectId={projectId ?? undefined} id={id} editing={state.dirty} onOpen={trust.open} />}
           {!row && <p className="wf-hint">{t(state.text?.hash === null ? 'mine.newHint' : 'mine.fileGone')}</p>}
           {state.error !== null && !state.dirty ? (
             <LoadError state={state} />
