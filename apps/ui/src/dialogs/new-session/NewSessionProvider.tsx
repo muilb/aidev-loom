@@ -4,9 +4,10 @@
 //   <NewSessionDialogProvider onCreated={(s) => openSession(s.id)}> … </NewSessionDialogProvider>
 //   const { open } = useNewSessionDialog();  open({ projectId, workflowId: 'chat', request: 'điền sẵn' });
 //   "Chạy lại" (F01 R8, F03 R1): open(rerunOptions(await engine.call('session.get', { sessionId })));
-import type { ApiError, Params, SessionDetail } from '@aidev/contracts';
+import type { ApiError, AttachmentRef, Params, SessionDetail } from '@aidev/contracts';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { Draft } from './draft.ts';
+import { CHAT_WORKFLOW_ID } from './model.ts';
 import { NewSessionDialog } from './NewSessionDialog.tsx';
 import { PendingSessionsContext, pendingId, pendingSession, type BackgroundCreate, type PendingSession } from './pending.ts';
 
@@ -19,14 +20,22 @@ export interface OpenNewSessionOptions {
   request?: string;
   /** Điền sẵn form tham số của `workflowId` ("Chạy lại"); tham số workflow không còn khai báo thì bỏ. */
   params?: Params;
+  /** Đính kèm chép sẵn vào ô yêu cầu ("Chạy lại", F18 R20). */
+  attachments?: readonly AttachmentRef[];
+  /** File của chat để chọn, mặc định chưa chọn ("Chạy workflow từ chat", F18 R20). */
+  chatFiles?: readonly AttachmentRef[];
 }
 
-/** "Chạy lại" (F01 R8, F03 R1): cùng project, workflow, yêu cầu, tham số của session đã có. */
-export function rerunOptions(s: Pick<SessionDetail, 'projectId' | 'workflow' | 'request' | 'params'>): OpenNewSessionOptions {
-  return { projectId: s.projectId, workflowId: s.workflow.id, request: s.request ?? '', params: s.params };
+/**
+ * "Chạy lại" (F01 R8, F03 R1): cùng project, workflow, yêu cầu, tham số, đính kèm của session đã có. Chat thì đính kèm thuộc từng tin,
+ * không thuộc yêu cầu, nên chỉ đưa ra để chọn.
+ */
+export function rerunOptions(s: Pick<SessionDetail, 'projectId' | 'workflow' | 'request' | 'params' | 'attachments'>): OpenNewSessionOptions {
+  const files = s.attachments && (s.workflow.id === CHAT_WORKFLOW_ID ? { chatFiles: s.attachments } : { attachments: s.attachments });
+  return { projectId: s.projectId, workflowId: s.workflow.id, request: s.request ?? '', params: s.params, ...files };
 }
 
-const isPrefilled = (o: OpenNewSessionOptions): boolean => o.workflowId !== undefined || o.request !== undefined || o.params !== undefined;
+const isPrefilled = (o: OpenNewSessionOptions): boolean => o.workflowId !== undefined || o.request !== undefined || o.params !== undefined || o.chatFiles !== undefined;
 
 export interface NewSessionDialogApi {
   open(opts?: OpenNewSessionOptions): void;
@@ -138,6 +147,8 @@ export function NewSessionDialogProvider({ children, onCreated, onPending, onPen
         {...(state.opts.workflowId === undefined ? {} : { workflowId: state.opts.workflowId })}
         {...(state.opts.request === undefined ? {} : { request: state.opts.request })}
         {...(state.opts.params === undefined ? {} : { params: state.opts.params })}
+        {...(state.opts.attachments === undefined ? {} : { attachments: state.opts.attachments })}
+        {...(state.opts.chatFiles === undefined ? {} : { chatFiles: state.opts.chatFiles })}
         {...dialogProps(state.n, state)}
         {...(state.error === undefined ? {} : { initialError: state.error })}
         {...(onOpenSecurity ? { onOpenSecurity: () => (park(), onOpenSecurity()) } : {})}

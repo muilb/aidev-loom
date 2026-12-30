@@ -95,7 +95,10 @@
     "openTrust": "信頼の確認画面を開く",
     "workflowUntrusted": "プロジェクトのワークフローがこの内容で信頼されていません。実行する前に確認して信頼してください。",
     "workflowUnconfirmed": "このマイワークフローは、アプリで最後に保存または確認した内容と異なります。実行する前に確認して信頼してください。",
-    "openWorkflowTrust": "ワークフローを確認して信頼"
+    "openWorkflowTrust": "ワークフローを確認して信頼",
+    "attachmentsReading": "添付ファイルを読み込んでいます。",
+    "attachments": "送信できない添付ファイルがあります（ファイル欄を確認してください）。",
+    "imageUnsupported": "役割「{{role}}」のモデル {{model}} は画像に対応していません。画像を外すか、モデルを変更してください。"
   },
   "actions": {
     "cancel": "キャンセル",

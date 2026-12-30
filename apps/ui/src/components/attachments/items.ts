@@ -1,0 +1,28 @@
+// Một ô đính kèm và trạng thái chung của các ô ở một ô nhập (F18 R2, §5).
+import type { Attachment, AttachmentLimitProblem, AttachmentRef } from '@aidev/contracts';
+import type { AttachmentProblemReason } from './problem.ts';
+
+/** Lấy từ đâu: file người dùng đưa vào (giữ lại để đọc bằng bảng mã khác), hay đính kèm đã gửi của session khác. */
+export type AttachmentSource = { file: File; folder?: boolean } | { from: AttachmentRef };
+/** `gone`: file nguồn đã dọn. Ô chỉ để báo tên, không gửi và không chặn gửi (R21). */
+export type AttachmentResult = { status: 'ready'; attachment: Attachment } | { status: 'failed'; reason: AttachmentProblemReason } | { status: 'gone' };
+export type AttachmentItem = { key: number; name: string; source?: AttachmentSource } & ({ status: 'working' } | AttachmentResult);
+
+/** `blocked`: có ô không nhận được hoặc vượt trần. Chưa bỏ ra thì chưa gửi, để không gửi thiếu so với những gì đang thấy. */
+export type AttachmentsState = 'empty' | 'working' | 'blocked' | 'ready';
+
+export const readyOnes = (items: readonly AttachmentItem[]): Attachment[] => items.flatMap((i) => (i.status === 'ready' ? [i.attachment] : []));
+
+export function stateOf(items: readonly AttachmentItem[], limit: AttachmentLimitProblem | null): AttachmentsState {
+  if (items.some((i) => i.status === 'working')) return 'working';
+  if (limit || items.some((i) => i.status === 'failed')) return 'blocked';
+  return readyOnes(items).length > 0 ? 'ready' : 'empty';
+}
+
+/** Ô cho đính kèm đã gửi ở session khác: chép thành bản nháp mới (R21); đã dọn thì khỏi hỏi engine. */
+export function copiedItem(key: number, ref: AttachmentRef): AttachmentItem {
+  return { key, name: ref.name, source: { from: ref }, status: ref.state === 'cleaned' ? 'gone' : 'working' };
+}
+
+export const copiedFrom = (item: AttachmentItem): string | undefined => (item.source && 'from' in item.source ? item.source.from.id : undefined);
+export const fileOf = (item: AttachmentItem): File | undefined => (item.source && 'file' in item.source ? item.source.file : undefined);

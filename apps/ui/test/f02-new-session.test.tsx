@@ -128,6 +128,8 @@ describe('NewSessionDialog (T-02-03)', () => {
     await env.user.keyboard('Giải thích module auth');
     // Tab tới ô lọc rồi danh sách workflow (radio group): mũi tên xuống chọn workflow kế tiếp.
     await env.user.tab();
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Đính kèm ảnh hoặc file chữ' }));
+    await env.user.tab();
     expect(document.activeElement).toBe(screen.getByRole('searchbox', { name: 'Lọc workflow' }));
     await env.user.tab();
     expect(document.activeElement).toBe(screen.getByRole('radio', { name: /Chat/ }));

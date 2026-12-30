@@ -254,3 +254,33 @@ section:first-child > .ns-workflow-group {
   color: var(--fg-muted);
   font-size: 0.9em;
 }
+
+/* Khung bao ô yêu cầu và phần đính kèm (F18 §5): thả file vào bất kỳ đâu trong khung. */
+.ns-attach {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-1);
+}
+
+.ns-attach > .ns-field,
+.ns-chat-files {
+  align-self: stretch;
+}
+
+.ns-attach[data-dragging='true'] .ns-request {
+  border-color: var(--accent);
+}
+
+/* Chat có thể có tới cả trăm file: cuộn trong khung, không đẩy phần chọn workflow đi xa. */
+.ns-chat-files {
+  overflow: auto;
+  max-height: 9rem;
+  margin: 0;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+
+.ns-chat-files > label {
+  display: block;
+}

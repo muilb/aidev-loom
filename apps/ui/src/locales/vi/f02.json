@@ -95,7 +95,10 @@
     "openTrust": "Mở màn tin cậy",
     "workflowUntrusted": "Workflow của project chưa được tin cậy đúng nội dung này. Xem và tin cậy trước khi chạy.",
     "workflowUnconfirmed": "Workflow của bạn khác bản app lưu hay bạn xác nhận gần nhất. Xem và tin cậy trước khi chạy.",
-    "openWorkflowTrust": "Xem và tin cậy workflow"
+    "openWorkflowTrust": "Xem và tin cậy workflow",
+    "attachmentsReading": "Đang đọc file đính kèm.",
+    "attachments": "Có file đính kèm chưa gửi được (xem ở ô file).",
+    "imageUnsupported": "Model {{model}} của vai trò {{role}} không nhận ảnh. Hãy bỏ ảnh ra hoặc đổi model."
   },
   "actions": {
     "cancel": "Huỷ",

@@ -42,5 +42,11 @@
     "sessionImages": "Session này sẽ có {{actual}} ảnh, tối đa {{limit}}. Hãy bỏ bớt {{over}} ảnh.",
     "text": "Chữ trong file đính kèm dài {{actual}} ký tự, tối đa {{limit}}. Hãy bỏ bớt {{over}} ký tự.",
     "once": "Mỗi lần chỉ thêm được {{limit}} file. Chưa file nào được thêm."
-  }
+  },
+  "gone": "file đã dọn",
+  "chatFiles": "File của chat, chọn file cần gửi kèm",
+  "preview": {
+    "images": "Ảnh đính kèm"
+  },
+  "createFailed": "Không gửi được file đính kèm. Hãy bỏ ra, đính kèm lại rồi bấm Bắt đầu."
 }

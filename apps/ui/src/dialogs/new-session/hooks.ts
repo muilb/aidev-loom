@@ -152,6 +152,7 @@ export function useCreateSession({ onDone, background, initialError }: UseCreate
         ...projectInput(a.projectId),
         ...(a.request === null ? {} : { request: a.request }),
         params: a.params,
+        ...(!a.attachments?.length ? {} : { attachments: [...a.attachments] }),
         ...(a.title.trim() === '' ? {} : { title: a.title.trim() }),
         ...(a.budget === undefined ? {} : { budget: a.budget }),
         ...(a.base === undefined ? {} : { base: a.base }),

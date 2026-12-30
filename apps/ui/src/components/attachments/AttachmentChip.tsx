@@ -6,8 +6,8 @@ import { ButtonIcon } from '../../shell/icons.tsx';
 import { formatBytes } from '../bytes.ts';
 import { IconButton } from '../IconButton.tsx';
 import { EncodingSelect } from './EncodingSelect.tsx';
+import { fileOf, type AttachmentItem } from './items.ts';
 import { problemText } from './problem-text.ts';
-import type { AttachmentItem } from './useAttachments.ts';
 
 export interface AttachmentChipProps {
   item: AttachmentItem;
@@ -45,13 +45,14 @@ export function AttachmentChip({ item, tokens, onOpen, onRemove, onEncoding }: A
         <span className="att-open">
           <bdi className="att-name">{item.name}</bdi>
           {item.status === 'working' && <span className="att-facts">{t('reading')}</span>}
+          {item.status === 'gone' && <span className="att-facts">{t('gone')}</span>}
         </span>
       )}
       <IconButton icon="close" label={t('remove', { name: item.name })} onClick={onRemove} />
       {item.status === 'failed' && (
         <p className="att-problem" role="alert">
           {problemText(t, item.reason, locale)}
-          {item.reason === 'unreadable_text' && item.file && <EncodingSelect value={null} onChange={onEncoding} />}
+          {item.reason === 'unreadable_text' && fileOf(item) && <EncodingSelect value={null} onChange={onEncoding} />}
         </p>
       )}
     </li>

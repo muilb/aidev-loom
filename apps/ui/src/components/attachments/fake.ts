@@ -24,6 +24,15 @@ export function registerFakeAttachments(engine: FakeEngine, refuse: Partial<Reco
     drafts.set(id, { kind: 'text', attachment, text });
     return { attachment };
   });
+  engine.handle('attachment.copy', ({ ids }) => {
+    const found = ids.flatMap((id) => drafts.get(id) ?? []);
+    const attachments = found.map((sent) => {
+      const attachment = { ...sent.attachment, id: `01J00000000000000000ATT${String(++n).padStart(3, '0')}` };
+      drafts.set(attachment.id, { ...sent, attachment } as ApiOutput<'attachment.get'>);
+      return attachment;
+    });
+    return { attachments, gone: found.length === ids.length ? [] : ['đã dọn'] };
+  });
   engine.handle('attachment.get', ({ id }) => {
     const draft = drafts.get(id);
     if (!draft) throw new ApiFailure(apiError('not_found', 'attachment'));

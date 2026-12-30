@@ -184,3 +184,14 @@ export function WorkflowPicker({ name, workflows, selected, missing, onSelect, p
     </fieldset>
   );
 }
+
+/** Tiêu đề session (R9); để trống thì dùng tiêu đề mặc định đang hiện mờ. */
+export function TitleField({ id, value, placeholder, onChange }: { id: string; value: string; placeholder: string; onChange(v: string): void }) {
+  const { t } = useTranslation('f02');
+  return (
+    <div className="ns-field">
+      <label htmlFor={id}>{t('title.label')}</label>
+      <input id={id} className="sh-input" type="text" value={value} maxLength={200} placeholder={placeholder} onChange={(e) => onChange(e.target.value)} />
+    </div>
+  );
+}
