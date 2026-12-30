@@ -141,26 +141,26 @@ export function RoleChainEditor({ title, text, children, saving, ...source }: Ro
       <ChainBody source={source} text={text} label={name} rows={rows} untouched={untouched} list={list} edit={edit} />
       <div className="st-actions">
         {untouched && defaultChain.length > 0 ? (
-          <button type="button" onClick={fromButton(() => edit(defaultChain))}>
+          <button type="button" className="sh-btn" onClick={fromButton(() => edit(defaultChain))}>
             {text.start}
           </button>
         ) : (
           <>
-            <button type="button" disabled={!canAdd} onClick={add}>
+            <button type="button" className="sh-btn" disabled={!canAdd} onClick={add}>
               {t('agentSettings.addRow')}
             </button>
             {chain === null && (
-              <button type="button" disabled={saving} onClick={fromButton(() => edit([]))}>
+              <button type="button" className="sh-btn" disabled={saving} onClick={fromButton(() => edit([]))}>
                 {t('agentSettings.cancel')}
               </button>
             )}
-            <button type="button" className="st-primary" disabled={saving || !valid} onClick={save}>
+            <button type="button" className="sh-btn sh-btn-primary" disabled={saving || !valid} onClick={save}>
               {t('agentSettings.save')}
             </button>
           </>
         )}
         {chain !== null && (
-          <button type="button" disabled={saving} onClick={fromButton(reset)}>
+          <button type="button" className="sh-btn" disabled={saving} onClick={fromButton(reset)}>
             {text.reset}
           </button>
         )}

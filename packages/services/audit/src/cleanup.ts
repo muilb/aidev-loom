@@ -167,6 +167,7 @@ export function createCleaner(services: CleanupServices, ports: CleanupPorts): C
     if (!same()) return null;
     if (i.kind === 'transcript_gzip') return (await gzipTurn(i.file, same, signal)) ? i.bytes : null;
     purgeTurn(i.file);
+    ports.forget?.(i.sessionId);
     return i.bytes;
   };
   const sdkJobs = (items: readonly SdkSessionItem[], signal: AbortSignal) => {

@@ -20,6 +20,7 @@ import { fileURLToPath } from 'node:url';
 import { _electron as electron, expect, test } from '@playwright/test';
 import type { ElectronApplication, Locator, Page } from '@playwright/test';
 import { useWideLayout } from './packaged.ts';
+import { withBanner } from './shots.ts';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const EXE = process.env['AIDEV_E2E_EXE'] ?? path.join(ROOT, 'release', 'e2e', 'win-unpacked', 'aidev.exe');
@@ -90,7 +91,10 @@ async function pickFolderAnswers(app: ElectronApplication, dir: string): Promise
 async function setLanguage(win: Page, radio: string): Promise<void> {
   await win.keyboard.press('Control+Comma');
   await win.getByRole('button', { name: /^(Chung|一般)$/ }).click();
-  await win.getByRole('radio', { name: radio }).check();
+  // Ô chọn chỉ đổi khi engine đã lưu xong, nên không dùng `check()` (nó đòi trạng thái đổi ngay sau khi bấm).
+  const choice = win.getByRole('radio', { name: radio });
+  await choice.click();
+  await expect(choice).toBeChecked();
   await expect(win.locator('html')).toHaveAttribute('lang', radio === '日本語' ? 'ja' : 'vi');
 }
 
@@ -250,6 +254,8 @@ test('AC-16-10: tiêu chí thoát Phase 1 (project → chat → khởi động l
         const file = path.join(SHOTS_DIR, lang.id, `${SCREENS.indexOf(screen) + 1}-${screen.id}.png`);
         await win.screenshot({ path: file, animations: 'disabled', caret: 'hide' });
         test.info().attachments.push({ name, contentType: 'image/png', path: file });
+        // Projects và Settings › Chung (bản JA, lúc còn dòng "保存しました") dài hơn cửa sổ 800 px nên trang vẫn cuộn; các màn khác thì không.
+        await withBanner(win, screen.id, { fits: screen.id !== 'projects' && screen.id !== 'settings' });
         for (const p of await clippedText(win)) problems.push(`${lang.id}/${screen.id}: ${p}`);
         if (COMPARE) {
           await expect.soft(win, `ảnh ${name} khác ảnh chuẩn`).toHaveScreenshot(name, {

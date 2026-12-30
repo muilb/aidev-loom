@@ -1,6 +1,6 @@
 // Port git của `ctx.git` (T-10-09): lõi khai, engine-host cài bằng `adapters/git`. File lá (chỉ type contracts) để
 // `session/runtime.ts` import không tạo vòng phụ thuộc.
-import type { BaseStatus, GitIdentity, GitTrailer, PrKind } from '@aidev/contracts';
+import type { BaseStatus, GitIdentity, GitTrailer, PrContinues, PrKind } from '@aidev/contracts';
 
 /** Worktree đã ghim (`workspace_json.path` + `gitDir`). */
 export interface PinnedWorktree {
@@ -18,5 +18,7 @@ export interface SessionGitPort {
   baseStatus(r: PinnedWorktree & { baseRef: string; baseSha: string; sha: string; signal: AbortSignal }): Promise<BaseStatus | null>;
   /** Có remote → push đúng `checkedSha` lên branch của dev (R5, R7), trả `true`; không có remote → `false`, không push. */
   push(r: PinnedWorktree & { branch: string; user: string; checkedSha: string; lfs: boolean; signal: AbortSignal }): Promise<boolean>;
+  /** Đẩy `checkedSha` vào branch của PR đang review (R8b), sau khi kiểm lại PR còn mở và branch chưa đổi; không đẩy được → ném lỗi. */
+  pushContinued(r: PinnedWorktree & { continues: PrContinues; user: string; checkedSha: string; lfs: boolean; signal: AbortSignal }): Promise<void>;
   createPr(r: PinnedWorktree & { branch: string; user: string; baseBranch: string; title: string; body: string; signal: AbortSignal }): Promise<{ kind: PrKind; url?: string }>;
 }

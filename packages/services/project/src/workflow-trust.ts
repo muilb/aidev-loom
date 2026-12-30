@@ -2,7 +2,7 @@
 // phần kiểm ở cổng tạo session. File đọc qua cổng do engine-host nối; không đọc được đủ thì chặn.
 import { createHash } from 'node:crypto';
 import {
-  ApiFailure, apiError, WORKFLOW_CHANGED, workflowFilesHashInput, type WorkflowTrustFile, type WorkflowTrustRequired,
+  ApiFailure, apiError, UserWorkflowPathSchema, WORKFLOW_CHANGED, workflowFilesHashInput, type WorkflowTrustFile, type WorkflowTrustRequired,
 } from '@aidev/contracts';
 import type { KernelServices, WorkflowEntry } from '@aidev/kernel';
 import { createProjectStore, type ProjectMeta, type ProjectRow, type ProjectStore } from './store.ts';
@@ -62,7 +62,9 @@ export function grantWorkflowTrust(
     const main = files.find((f) => f.kind === 'workflow');
     if (row.path !== req.root || !main) throw new ApiFailure(apiError('conflict', 'Project đã đổi từ lúc xem workflow', { reason: WORKFLOW_CHANGED }));
     const kept = row.meta.trustedWorkflowFiles.filter((t) => !files.some((f) => f.kind === t.kind && f.path === t.path && f.sha256 === t.sha256));
-    store.patch(projectId, () => ({ trustedWorkflowFiles: [...kept, ...files].slice(-MAX_FILES) }));
+    // Workflow của người dùng (F05 R2b): project chỉ giữ file lệnh của repo, phần còn lại app nhớ riêng.
+    const own = files.filter((f) => f.kind === 'command' || !UserWorkflowPathSchema.safeParse(f.path).success);
+    store.patch(projectId, () => ({ trustedWorkflowFiles: [...kept, ...own].slice(-MAX_FILES) }));
     const count = (kind: WorkflowTrustFile['kind']) => files.filter((f) => f.kind === kind).length;
     const commands = count('command');
     const filesHash = createHash('sha256').update(workflowFilesHashInput(files)).digest('hex');

@@ -132,7 +132,8 @@ Số rule giữ nguyên (không đánh lại) vì F01, F10, F16 tham chiếu t�
 ### 4.5 Settings › Chung
 - R13. Ngôn ngữ giao diện: **Tiếng Việt / 日本語** (mặc định theo ngôn ngữ Windows; khác hai ngôn ngữ này → Tiếng Việt), đổi có hiệu lực ngay không cần khởi động lại. Giao diện sáng/tối/theo hệ thống, thông báo OS, "Hiện nhãn dưới icon" của thanh icon (F16 R2, mặc định tắt), "Khi đóng cửa sổ: thu xuống khay / thoát app" (F16 R17, mặc định thu xuống khay).
 - R14. Ngôn ngữ giao diện không đổi ngôn ngữ agent trả lời; prompt của workflow tự quyết định (có thể dùng `{{app.locale}}` trong template nếu muốn agent trả lời theo ngôn ngữ giao diện).
-- R14b. **Dọn dữ liệu**: dung lượng theo loại (transcript, file phiên SDK, worktree, cache check); số ngày nén / xoá (F13 R9); nút "Dọn ngay" có xem trước.
+- R14b. **Dọn dữ liệu**: dung lượng theo loại (transcript, file phiên SDK, file đính kèm (F18 R19), worktree, cache check); số ngày nén / xoá (F13 R9); nút "Dọn ngay" có xem trước.
+- R14c. Settings › Chung có nút mở thư mục giấy phép của các thư viện đi kèm app.
 
 ### 4.6 Settings › Trạm (bảng việc nhóm, F17)
 - R26. Nối và ngắt trạm: địa chỉ, mã mời, dấu nhận dạng chứng chỉ (F17 R1, R2, R2b), trạng thái nối và phiên bản. Khi đã nối: mức nhận việc 0 / 1, giờ chạy, số việc cùng lúc, trần token trong ngày (F17 R12, R13). Đều là giá trị của máy này; trạm và người khác không đổi được. Khoá của máy không bao giờ hiện. Ghép project với trạm làm ở màn Projects › Tổng quan (R23), vì là giá trị theo project.

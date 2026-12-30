@@ -7,6 +7,7 @@ import { AsyncLocalStorage } from 'node:async_hooks';
 
 interface RefView {
   open: boolean;
+  localTimeoutMs: number | undefined;
   /** Theo client git (đối tượng), rồi theo khoá. */
   reads: Map<object, Map<string, Promise<unknown>>>;
 }
@@ -19,9 +20,12 @@ export function refsMoved(): void {
   moves++;
 }
 
-/** Chạy `fn` trong một phạm vi đọc mới. `fn` xong (hay ném) thì phạm vi đóng, kể cả với việc `fn` khởi động mà không chờ. */
-export async function withRefView<T>(fn: () => Promise<T>): Promise<T> {
-  const view: RefView = { open: true, reads: new Map() };
+/** Hạn của một lệnh git tại máy trong phạm vi đang chạy, kể cả khi phạm vi đã đóng mà lệnh còn chạy tiếp. */
+export const viewTimeoutMs = (): number | undefined => views.getStore()?.localTimeoutMs;
+
+/** Chạy `fn` trong một phạm vi đọc mới; `localTimeoutMs`: hạn của mỗi lệnh git tại máy trong đó, vắng thì theo client. `fn` xong (hay ném) thì phạm vi đóng, kể cả với việc `fn` khởi động mà không chờ. */
+export async function withRefView<T>(fn: () => Promise<T>, localTimeoutMs?: number): Promise<T> {
+  const view: RefView = { open: true, localTimeoutMs, reads: new Map() };
   try {
     return await views.run(view, fn);
   } finally {

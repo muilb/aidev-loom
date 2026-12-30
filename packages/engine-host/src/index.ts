@@ -10,6 +10,8 @@ export { CODEX_EXE_PACKAGED } from './providers.ts';
 export { EMPTY_HOOKS_DIR, createEngineRuntime, defaultEngineGit } from './runtime.ts';
 export type { EngineGit, EngineRuntime, EngineRuntimeOptions } from './runtime.ts';
 export { HIDDEN_BUILTIN_WORKFLOWS, WORKFLOWS_DIR, builtInWorkflowsDir, yamlWorkflowSource } from './workflows.ts';
+export { repoRootPort } from './checks-draft.ts';
+export { checksFilePort } from './checks-file.ts';
 export { gitConfigReader } from './config.ts';
 export { gitMemoryPorts, gitMemoryTree } from './memory-tree.ts';
 export { lintMemoryAt, type MemoryLintAt, MemoryHistoryError, MemoryLintError, type MemoryVerify, verifyMemoryAt } from './memory-lint.ts';
@@ -45,4 +47,5 @@ export type { FakeScriptSpec, FakeScriptTurn, FakeStepRef } from './fake-script.
 export { electronPortTransport, stdioTransport } from './transports.ts';
 export type { ElectronPortLike, StdioTransport } from './transports.ts';
 export { runUtilityProcess } from './utility.ts';
+export { STATION_KEY_TIMEOUT_MS, stationKeyChannel, type StationKeyPort } from './station-key.ts';
 export type { ParentPortLike, UtilityOptions } from './utility.ts';

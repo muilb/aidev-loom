@@ -1,0 +1,16 @@
+{
+  "name": "@aidev/service-checks-detect",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Bộ dò của đề xuất checks.yaml: mỗi hệ một hàm thuần, nhận file ở gốc repo, trả lệnh viết sẵn (F08 R13; ADR-029). Tách từ service-project-checks.",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "dependencies": {
+    "@aidev/contracts": "workspace:*"
+  }
+}

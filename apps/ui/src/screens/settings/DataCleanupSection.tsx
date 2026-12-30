@@ -58,7 +58,7 @@ function RetentionForm({ purge, days: edits }: { purge: Purge; days: Draft<strin
               edits.set(v === String(purge.days) ? null : v);
             }}
           />
-          <button type="submit" disabled={draft === null || !valid || update.isPending}>
+          <button type="submit" className="sh-btn" disabled={draft === null || !valid || update.isPending}>
             {t('settings.cleanup.saveDays')}
           </button>
         </>

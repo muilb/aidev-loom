@@ -26,7 +26,7 @@ function Row({ role, index, row, count, providers, allowed, readScope, onChange,
   const n = index + 1;
   return (
     <li className="st-chain-row">
-      <select aria-label={t('agentSettings.provider', { n })} value={row.provider} onChange={(e) => onChange({ ...row, provider: e.target.value })}>
+      <select className="sh-input" aria-label={t('agentSettings.provider', { n })} value={row.provider} onChange={(e) => onChange({ ...row, provider: e.target.value })}>
         {/* Provider đã lưu mà nay không chọn được: hiện đúng tên, không để ô chọn hiện nhầm provider đầu danh sách. */}
         {!eligible.some((p) => p.manifest.id === row.provider) && <option value={row.provider}>{row.provider}</option>}
         {eligible.map((p) => (
@@ -35,13 +35,13 @@ function Row({ role, index, row, count, providers, allowed, readScope, onChange,
           </option>
         ))}
       </select>
-      <input aria-label={t('agentSettings.model', { n })} list={`${id}-models`} value={row.model} onChange={(e) => onChange({ ...row, model: e.target.value })} />
+      <input className="sh-input" aria-label={t('agentSettings.model', { n })} list={`${id}-models`} value={row.model} onChange={(e) => onChange({ ...row, model: e.target.value })} />
       <datalist id={`${id}-models`}>
         {models.map((m) => (
           <option key={m.id} value={m.id} label={m.alias} />
         ))}
       </datalist>
-      <select aria-label={t('agentSettings.effort', { n })} value={row.effort ?? ''} onChange={(e) => onChange({ provider: row.provider, model: row.model, ...(e.target.value ? { effort: EffortSchema.parse(e.target.value) } : {}) })}>
+      <select className="sh-input" aria-label={t('agentSettings.effort', { n })} value={row.effort ?? ''} onChange={(e) => onChange({ provider: row.provider, model: row.model, ...(e.target.value ? { effort: EffortSchema.parse(e.target.value) } : {}) })}>
         <option value="">{t('agentSettings.effortDefault')}</option>
         {EffortSchema.options.map((e) => (
           <option key={e} value={e}>
@@ -50,13 +50,13 @@ function Row({ role, index, row, count, providers, allowed, readScope, onChange,
         ))}
       </select>
       <StatusBadge status={status} />
-      <button type="button" aria-label={t('agentSettings.moveUp', { n })} disabled={index === 0} onClick={() => onMove(index - 1)}>
+      <button type="button" className="sh-btn" aria-label={t('agentSettings.moveUp', { n })} disabled={index === 0} onClick={() => onMove(index - 1)}>
         {t('agentSettings.up')}
       </button>
-      <button type="button" aria-label={t('agentSettings.moveDown', { n })} disabled={index === count - 1} onClick={() => onMove(index + 1)}>
+      <button type="button" className="sh-btn" aria-label={t('agentSettings.moveDown', { n })} disabled={index === count - 1} onClick={() => onMove(index + 1)}>
         {t('agentSettings.down')}
       </button>
-      <button type="button" aria-label={t('agentSettings.removeRow', { n })} onClick={onRemove}>
+      <button type="button" className="sh-btn" aria-label={t('agentSettings.removeRow', { n })} onClick={onRemove}>
         {t('agentSettings.remove')}
       </button>
       <TestModelButton provider={row.provider} model={row.model} />

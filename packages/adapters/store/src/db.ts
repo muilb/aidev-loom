@@ -7,7 +7,7 @@ import type { Db, DbStatement } from '@aidev/contracts';
 
 export type { Db, DbStatement } from '@aidev/contracts';
 
-/** DB trong bộ nhớ (không WAL) — chỉ dùng cho test nhanh, không dùng ở app. */
+/** DB trong bộ nhớ (không WAL): cho test nhanh và chạy thử workflow (F05 R7). Không giữ dữ liệu của app. */
 export const MEMORY_DB = ':memory:';
 
 /** Chờ khoá ghi của connection khác tối đa 5 s (ADR-005 §3). */

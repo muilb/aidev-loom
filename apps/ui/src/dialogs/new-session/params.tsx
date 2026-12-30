@@ -1,7 +1,7 @@
 // Form tham số của hộp thoại Session mới (F02 R4, T-02-08): tự sinh theo `params` của workflow — string (+ `pattern`),
 // integer, boolean (công tắc), enum, list (dán `A, B, C` hoặc mỗi dòng một giá trị, tách bằng `splitList`).
 // Form chỉ giữ giá trị thô; đổi kiểu + lỗi do `validateSessionInput` (cùng hàm với engine, AC-02-08).
-import type { ParamDecl, Params, SessionFieldError, WorkflowSummary } from '@aidev/contracts';
+import { validateSessionInput, type ParamDecl, type Params, type SessionFieldError, type WorkflowSummary } from '@aidev/contracts';
 import { useTranslation } from 'react-i18next';
 import { useDraftState, type Draft } from './draft.ts';
 
@@ -57,6 +57,12 @@ export function useParamValues(wf: WorkflowSummary | undefined, draft: Draft, pr
   };
 }
 
+/** Tham số đã có kiểu cho Xem trước (F02 R6), không xét ô yêu cầu: còn trống yêu cầu vẫn thấy đúng bước. Tham số sai → `undefined`. */
+export function validParams(wf: WorkflowSummary | undefined, values: RawParams): Params | undefined {
+  const r = wf && validateSessionInput({ params: wf.params, input: { request: 'none' } }, { params: values });
+  return r?.ok ? r.value.params : undefined;
+}
+
 /** Khoá i18n cho lỗi của một tham số; `required` / sai kiểu số nguyên có câu riêng (câu `field.*` là của ô yêu cầu). */
 export function paramErrorKey(decl: ParamDecl, code: SessionFieldError): string {
   if (code === 'required') return 'param.required';
@@ -109,7 +115,7 @@ function ParamField({ id, name, decl, value, onChange, error }: ParamFieldProps)
     </>
   );
   return (
-    <div className={`ns-field ns-param ns-param-${decl.type}`}>
+    <div className="ns-field">
       {decl.type === 'boolean' ? (
         <label className="ns-switch">
           <input type="checkbox" role="switch" {...a11y} checked={value === true} aria-checked={value === true} onChange={(e) => onChange(e.target.checked)} />
@@ -119,7 +125,7 @@ function ParamField({ id, name, decl, value, onChange, error }: ParamFieldProps)
         <label htmlFor={id}>{label}</label>
       )}
       {decl.type === 'enum' && (
-        <select {...a11y} value={text} onChange={(e) => onChange(e.target.value)}>
+        <select {...a11y} className="sh-input" value={text} onChange={(e) => onChange(e.target.value)}>
           {decl.default === undefined && <option value="">{t('param.choose')}</option>}
           {decl.values.map((v) => (
             <option key={v} value={v}>
@@ -128,8 +134,8 @@ function ParamField({ id, name, decl, value, onChange, error }: ParamFieldProps)
           ))}
         </select>
       )}
-      {decl.type === 'list' && <textarea {...a11y} className="ns-request" rows={3} value={text} onChange={(e) => onChange(e.target.value)} />}
-      {(decl.type === 'string' || decl.type === 'integer') && <input {...a11y} type="text" inputMode={decl.type === 'integer' ? 'numeric' : undefined} value={text} onChange={(e) => onChange(e.target.value)} />}
+      {decl.type === 'list' && <textarea {...a11y} className="sh-input ns-request" rows={3} value={text} onChange={(e) => onChange(e.target.value)} />}
+      {(decl.type === 'string' || decl.type === 'integer') && <input {...a11y} className="sh-input" type="text" inputMode={decl.type === 'integer' ? 'numeric' : undefined} value={text} onChange={(e) => onChange(e.target.value)} />}
       {hints.length > 0 && (
         <p id={`${id}-hint`} className="ns-hint">
           {hints.join(' · ')}
