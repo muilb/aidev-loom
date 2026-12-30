@@ -3,9 +3,9 @@ import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { type ApiError, type ApiFailure, ATTACHMENT_LIMITS, AttachmentSchema } from '@aidev/contracts';
-import { createDrafts } from '../src/index.ts';
+import { createDrafts, MAX_DRAFTS } from '../src/index.ts';
 import { bytes, jpeg, png } from './helpers.ts';
 
 let root = '';
@@ -72,6 +72,29 @@ describe('R18: bản nháp', () => {
     drafts.remove(a.id);
     drafts.remove('01JF9999999999999999999999');
     expect([files(), drafts.get(a.id), drafts.get(b.id)?.attachment, errors]).toEqual([[b.id], undefined, b, []]);
+  });
+
+  it('ghi hỏng giữa chừng → báo lỗi, không để lại file dở, không giữ bản nháp', () => {
+    const drafts = open();
+    const real = fs.writeFileSync;
+    const write = vi.spyOn(fs, 'writeFileSync').mockImplementationOnce((file, data, opts) => {
+      real(file, (data as Uint8Array).subarray(0, 5), opts);
+      throw new Error('ENOSPC');
+    });
+    expect(() => drafts.add({ name: 'a.png', data: png(1, 1) })).toThrow('ENOSPC');
+    write.mockRestore();
+    expect([files(), errors]).toEqual([[], []]);
+    expect(drafts.add({ name: 'a.png', data: png(1, 1) }).name).toBe('a.png');
+  });
+
+  it('đủ trần số bản nháp → không nhận thêm, không để lại file; bỏ một bản thì nhận lại được', () => {
+    const drafts = open();
+    const kept = Array.from({ length: MAX_DRAFTS }, () => drafts.add({ name: 'a.png', data: png(1, 1) }));
+    const more = () => drafts.add({ name: 'b.png', data: png(1, 1) });
+    expect(more).toThrow(expect.objectContaining({ error: expect.objectContaining({ code: 'conflict', details: { limit: MAX_DRAFTS, actual: MAX_DRAFTS + 1 } }) }));
+    expect(files()).toHaveLength(MAX_DRAFTS);
+    drafts.remove(kept[0]?.id ?? '');
+    expect(more().name).toBe('b.png');
   });
 
   it('mở app → xoá mọi bản nháp sót lại, không đụng gì ngoài thư mục đó', () => {

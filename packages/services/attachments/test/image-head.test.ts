@@ -15,6 +15,15 @@ it('byte nằm giữa một vùng nhớ lớn hơn vẫn đọc đúng chỗ', (
   expect(readImageHead(big.subarray(13, 53))).toMatchObject({ width: 7, height: 9 });
 });
 
+it('JPEG còn khối EXIF hay XMP, trước hay sau khối cỡ → không nhận; sau chỗ bắt đầu dữ liệu ảnh thì không phải khối', () => {
+  const app1 = [0xff, 0xe1, 0, 8, 0x45, 0x78, 0x69, 0x66, 0, 0];
+  const [plain, scan] = [[...jpeg(5, 5)], [0xff, 0xda, 0, 2]];
+  const at = (...parts: number[][]) => readImageHead(new Uint8Array(parts.flat()));
+  expect([at(plain.slice(0, 2), app1, plain.slice(2)), at(plain, app1, scan)]).toEqual([null, null]);
+  expect(at(plain, scan, app1)).toMatchObject({ width: 5, height: 5 });
+  expect(at(plain, plain.slice(2))).toBeNull(); // hai khối cỡ: không biết tin khối nào
+});
+
 it('không phải ảnh, loại khác, phần đầu hỏng hay bị cắt → null, không treo', () => {
   const gif = bytes('GIF89a........................');
   const badIhdr = png(5, 5);
