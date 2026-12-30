@@ -9,6 +9,8 @@ const MESSAGES: Partial<Record<Reason, string>> = {
   card_claimed: 'Đã có máy giữ thẻ này', not_accepted: 'Cần nhận lại việc trước khi chạy',
   not_joined: 'Máy này chưa nối trạm, hoặc khoá không còn dùng được', cert_not_confirmed: 'Chưa xác nhận chứng chỉ của trạm',
   invite_invalid: 'Mã mời sai, đã dùng hoặc hết hạn', board_too_large: 'Bảng trạm gửi quá dài', key_storage_unavailable: 'Máy không cất được khoá an toàn',
+  plan_changed: 'Bản kế hoạch vừa đổi ở cửa sổ khác', plan_sending: 'Đang đưa kế hoạch đi nên chưa sửa được',
+  plan_not_ready: 'Kế hoạch chưa đưa đi được: còn mục thiếu, hoặc thẻ vừa đổi', sprint_already_open: 'Sprint đang mở không phải sprint đã chọn',
 };
 
 export function boardFail(code: ApiErrorCode, reason: Reason, details?: Record<string, string>): ApiFailure {
