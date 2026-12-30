@@ -5,8 +5,8 @@ Trạng thái: approved (Owner duyệt 2026-12-09; §7 chia AC theo phase, R3 tr
 Hỏi đáp tự do với agent (có hoặc không có project) — là walking skeleton của phase 1 và là lối vào nhẹ nhất cho người mới.
 
 ## 2. Phạm vi
-- Trong: workflow built-in `chat`, nhiều lượt hội thoại, tiếp tục phiên SDK, chọn provider + model, đính kèm đường dẫn file trong project, memory dự án (phase 3), soạn thẻ nháp cho Bảng việc (phase 3).
-- Ngoài: chat ghi file (muốn sửa code → chạy workflow), hình ảnh, giọng nói.
+- Trong: workflow built-in `chat`, nhiều lượt hội thoại, tiếp tục phiên SDK, chọn provider + model, đính kèm đường dẫn file trong project, ảnh và file chữ (F18, phase 3), memory dự án (phase 3), soạn thẻ nháp cho Bảng việc (phase 3).
+- Ngoài: chat ghi file (muốn sửa code → chạy workflow), giọng nói.
 
 ## 3. User story
 - Là người dùng, tôi muốn hỏi Claude về code của project mà không lo nó sửa gì.
@@ -23,16 +23,16 @@ Hỏi đáp tự do với agent (có hoặc không có project) — là walking 
   - không gửi thông báo OS;
   - không giữ app ở khay khi đóng cửa sổ (F16 R17 chỉ tính `running` / `queued`).
   Khi agent đang trả lời, chat là `running` (`▶`) như mọi session.
-- R3. Mỗi tin nhắn người dùng = một lượt agent mới, tiếp tục phiên SDK (`resumeSessionId`). Phiên SDK không còn (provider trả lỗi `session_not_found`, 02 §5) → mở phiên mới, đưa **trích đoạn 20 lượt gần nhất** vào prompt, ghi event `chat_context_reset`. Trích đoạn ghép tất định, **không gọi model**: mỗi lượt gồm tin nhắn người dùng + câu trả lời cuối của agent, mỗi lượt cắt ≤ 2 000 ký tự, tổng ≤ 30 000 ký tự (bỏ lượt cũ nhất trước), đặt trong khung dữ liệu.
-- R4. Ô nhập: `Enter` gửi, `Shift+Enter` xuống dòng, `@` gợi ý đường dẫn file trong project (chỉ chèn đường dẫn, agent tự đọc).
-- R4b. Bấm gửi: ô nhập trống ngay và tin hiện ngay ở cuối hội thoại, không đợi engine; mục thật của engine tới thì thay chỗ, không hiện hai lần. Không gửi được → tin rời hội thoại, nội dung về lại ô nhập (đứng trước phần đã gõ thêm) kèm mã lỗi. Chat mới tạo hiện tin đầu ngay khi mở.
+- R3. Mỗi tin nhắn người dùng = một lượt agent mới, tiếp tục phiên SDK (`resumeSessionId`). Phiên SDK không còn (provider trả lỗi `session_not_found`, 02 §5) → mở phiên mới, đưa **trích đoạn 20 lượt gần nhất** vào prompt, ghi event `chat_context_reset`. Trích đoạn ghép tất định, **không gọi model**: mỗi lượt gồm tin nhắn người dùng + câu trả lời cuối của agent, mỗi lượt cắt ≤ 2 000 ký tự, tổng ≤ 30 000 ký tự (bỏ lượt cũ nhất trước), đặt trong khung dữ liệu. File đính kèm của lượt cũ chỉ còn tên trong trích đoạn (F18 R16).
+- R4. Ô nhập: `Enter` gửi, `Shift+Enter` xuống dòng, `@` gợi ý đường dẫn file trong project (chỉ chèn đường dẫn, agent tự đọc). Ảnh và file ngoài project: dán, kéo thả hoặc nút Đính kèm (F18 R1).
+- R4b. Bấm gửi: ô nhập trống ngay và tin hiện ngay ở cuối hội thoại, không đợi engine; mục thật của engine tới thì thay chỗ, không hiện hai lần. Không gửi được → tin rời hội thoại, nội dung và file đính kèm về lại ô nhập (đứng trước phần đã gõ thêm) kèm mã lỗi. Chat mới tạo hiện tin đầu ngay khi mở.
 - R5b. Từ lúc bấm gửi tới khi trả lời xong, cuối hội thoại có dòng "đang làm gì" như F03 R4b (không có tên bước). Chat rảnh, đã dừng hoặc lỗi thì không có. Engine không chạy → như F03 R4b ("Engine đã dừng", F16 R29).
 - R5. Đang trả lời: nút **Dừng lượt** (`cancelTurn`; abort lượt, session quay về `waiting(input)`). Header của chat chỉ có nút này: giữa hai lượt không có tiến trình nào chạy nên không có gì để dừng. Muốn cất chat thì lưu trữ từ danh sách Chats (R8).
 - R6. Chọn provider + model ở trong khung ô nhập, cạnh nút Gửi (danh sách theo kết quả resolve, 02 §7.2; phase 1 chỉ có Claude, Codex có từ phase 2). Đổi giữa cuộc chat áp dụng từ lượt sau, ghi event `chat_agent_changed`:
   - cùng provider, khác model → tiếp tục phiên SDK đang có;
   - khác provider (Claude ↔ Codex) → mở phiên mới của provider mới, đưa trích đoạn 20 lượt gần nhất vào prompt (như R3), ghi thêm `chat_context_reset`.
   Provider bị ràng buộc nhóm loại (`team_restricted`) hoặc chưa đăng nhập → không chọn được, có lý do.
-- R7. "Chạy workflow từ chat": mở hộp thoại Session mới (F02) với project của chat, ô yêu cầu điền sẵn tin nhắn cuối của agent (sửa được), người dùng chọn workflow.
+- R7. "Chạy workflow từ chat": mở hộp thoại Session mới (F02) với project của chat, ô yêu cầu điền sẵn tin nhắn cuối của agent (sửa được), người dùng chọn workflow. File đính kèm của chat hiện ở đó, mặc định chưa chọn (F18 R20).
 - R8. Danh sách chat (mục **Chats** ở F01 R2): tìm theo tiêu đề/nội dung tin nhắn đầu, tiêu đề mặc định = 60 ký tự đầu của tin nhắn đầu.
   - Đây là **chỗ duy nhất** liệt kê chat; chat không nằm trong cây session, kể cả chat gắn project (F01 R2). Mỗi mục ghi
     tên project của chat (nếu có).
@@ -46,7 +46,7 @@ Hỏi đáp tự do với agent (có hoặc không có project) — là walking 
 - R11. **Soạn thẻ** (phase 3, F17 R43): chat có project có thêm nút "Soạn thẻ" cạnh "Gửi". Chat không có project → không có nút.
   - Tin gồm câu người dùng gõ, rồi tới **phần kèm** do app viết (khuôn trả lời và danh sách có thật), ngăn nhau bằng dấu cố định. Hội thoại hiện câu người dùng kèm nhãn "Soạn thẻ"; bấm nhãn thì xem trọn phần kèm. Lịch sử giữ đúng nguyên văn đã gửi. Ô nhập trống → hiểu là "từ những gì vừa nói".
   - Phần kèm tối đa 8 000 ký tự, nằm trong trần của một tin; ô nhập báo số ký tự còn lại. Tin gửi thường không kèm gì.
-  - Khối thẻ trong câu trả lời hiện thành "8 thẻ nháp · [Xem và tạo]". Chữ người dùng dán có sẵn dấu ngăn hay khuôn khối thì vẫn chỉ là chữ: app chỉ đọc khối trong câu trả lời của agent.
+  - Khối thẻ trong câu trả lời hiện thành "8 thẻ nháp · [Xem và tạo]". Chữ người dùng dán có sẵn dấu ngăn hay khuôn khối thì vẫn chỉ là chữ: app chỉ đọc khối trong câu trả lời của agent ở lượt "Soạn thẻ".
 
 ## 5. Giao diện
 Dùng khung F03 không có dải bước:
