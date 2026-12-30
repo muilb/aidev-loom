@@ -2,8 +2,7 @@
 // trước khi giao, rồi so với bản người dùng đã xem: khác thì không tạo gì.
 import { ApiFailure, type ApiParsedInput, apiError, BudgetSchema, prFeedbackRequest, type PrFeedbackTarget, type PrContinues, type SessionDetail } from '@aidev/contracts';
 import type { Emit, SessionRow } from '@aidev/kernel';
-import { type PrRef, type PrStore, savedJson } from './store.ts';
-import type { PrTargetPort, PrViews } from './view.ts';
+import { type FeedbackPort, type FixPr, type FixTargetPort, savedJson } from './ports.ts';
 
 export interface PrFixInput {
   /** Session nguồn: session đẩy gần nhất lên PR. */
@@ -26,23 +25,21 @@ const conflict = (reason: string): never => {
 const reasonOf = (r: NonNullable<PrFeedbackTarget['newPrReason']>): string => (r === 'gh_missing' || r === 'host_unsupported' ? 'pr_unreadable' : r);
 
 export interface PrStartDeps {
-  store: PrStore;
-  views: Pick<PrViews, 'prOf' | 'running' | 'origin'>;
-  target: PrTargetPort;
-  refresh(pr: PrRef): Promise<void>;
+  feedback: FeedbackPort;
+  target: FixTargetPort;
   fork: PrFixPort;
 }
 
-export function createPrStart({ store, views, target, refresh, fork }: PrStartDeps) {
+export function createPrStart({ feedback, target, fork }: PrStartDeps) {
   /** PR đang trong lúc giao: hai lần bấm liền nhau không tạo hai session. */
   const starting = new Set<string>();
 
-  async function give(pr: PrRef, input: ApiParsedInput<'pr.feedback.start'>): Promise<SessionDetail> {
+  async function give(pr: FixPr, input: ApiParsedInput<'pr.feedback.start'>): Promise<SessionDetail> {
     const { headSha, items, note = '', frameId } = input;
     const newPr = input.newPr === true;
-    await refresh(pr);
-    const watch = store.get(pr.prUrl);
-    const to = await target({ ...pr, watch, runningSessionId: views.running(pr.prUrl) });
+    await feedback.refresh(pr);
+    const watch = feedback.latest(pr.prUrl);
+    const to = await target({ ...pr, watch, runningSessionId: feedback.running(pr.prUrl) });
     const block = newPr ? to.blockNewPr : to.blockContinue;
     if (block) conflict(block.reason);
     const reading = watch?.reading ?? null;
@@ -50,7 +47,7 @@ export function createPrStart({ store, views, target, refresh, fork }: PrStartDe
     if ((reading?.headSha ?? null) !== headSha || items.some((i) => now.get(i.id) !== i.contentHash)) conflict('feedback_changed');
     if (!newPr && to.newPrReason) conflict(reasonOf(to.newPrReason));
 
-    const origin: SessionRow = views.origin(pr.sessionId);
+    const origin: SessionRow = feedback.origin(pr.sessionId);
     const { text, problems } = prFeedbackRequest({ request: origin.request ?? '', note, items: reading?.items ?? [], selected: new Set(items.map((i) => i.id)), frameId });
     if (problems.length > 0) throw new ApiFailure(apiError('validation_failed', 'Yêu cầu vượt giới hạn', { fieldErrors: { request: problems[0]?.reason ?? 'empty' } }));
     const limits = BudgetSchema.safeParse(savedJson(origin.budgetJson)).data;
@@ -59,13 +56,13 @@ export function createPrStart({ store, views, target, refresh, fork }: PrStartDe
     const sha = to.newPrReason === null ? headSha : null;
     const continues = newPr || !reading ? null : { prUrl: pr.prUrl, branch: reading.branch, sha: reading.headSha };
     return fork({ sessionId: pr.sessionId, request: text, budget, sha, continues }, (sessionId, emit) => {
-      store.give(sessionId, pr.prUrl, items);
+      feedback.give(sessionId, pr.prUrl, items);
       emit({ type: 'pr_feedback_given', actor: 'user', sessionId, payload: { prUrl: pr.prUrl, sessionId, count: items.length, newPr } });
     });
   }
 
   return async (input: ApiParsedInput<'pr.feedback.start'>): Promise<SessionDetail> => {
-    const pr = views.prOf(input.sessionId);
+    const pr = feedback.prOf(input.sessionId);
     if (!pr) throw new ApiFailure(apiError('not_found', 'Session này không có PR do máy này tạo', { reason: 'no_pr' }));
     if (starting.has(pr.prUrl)) conflict('fix_running');
     starting.add(pr.prUrl);

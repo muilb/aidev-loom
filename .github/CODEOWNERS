@@ -37,6 +37,7 @@
 /packages/services/board-claims/      @muilb
 # ADR-030: góp ý trên PR GitHub.
 /packages/services/pr-feedback/       @muilb
+/packages/services/pr-fix/            @muilb
 /apps/station/                        @muilb
 # ADR-025: phần bảng việc tách từ `apps/station`.
 /packages/station-board/              @muilb

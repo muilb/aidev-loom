@@ -1,8 +1,10 @@
-// Nối góp ý trên PR (F10 R11, R12; ADR-030; T-10-37, T-10-39): lịch đọc của `service-pr-feedback` với bộ đọc PR của `adapters/git`, lệnh giao sửa với `forkSession` của lõi.
+// Nối góp ý trên PR (F10 R11, R12; ADR-030; T-10-37, T-10-39): lịch đọc của `service-pr-feedback` với bộ đọc PR của `adapters/git`,
+// `service-pr-fix` với góp ý đã lưu và `forkSession` của lõi.
 import type { GitWorkspace } from '@aidev/adapter-git';
 import { type Db, WorkspacePinSchema } from '@aidev/contracts';
 import { forkBase, forkSession, type HandlerRegistrar, readSessionRow, runtimeOf } from '@aidev/kernel';
-import { createPrTarget, type PrFeedbackDeps, type PrFixPort, type PrTargetDeps, type ReadPrPort, registerPrFeedbackHandlers } from '@aidev/service-pr-feedback';
+import { type PrFeedbackDeps, type ReadPrPort, registerPrFeedbackHandlers } from '@aidev/service-pr-feedback';
+import { createPrTarget, type PrFixPort, type PrTargetDeps, registerPrFixHandlers } from '@aidev/service-pr-fix';
 import { createProjectStore } from '@aidev/service-project';
 
 /** Đọc một PR do bước `git.pr` tạo; commit app đẩy lần gần nhất và branch base lấy từ session đẩy gần nhất. */
@@ -22,6 +24,14 @@ function fixPort(r: Parameters<HandlerRegistrar>[0]): PrFixPort | undefined {
   return rt && (({ sha, continues, ...input }, onCreated) => forkSession(r.services, rt, r.publish.bind(r), input, { sha, continues, onCreated }));
 }
 
+/** Nối hai gói với nhau: màn góp ý hỏi `service-pr-fix` có giao được không, lệnh giao dùng góp ý đã lưu. Trả hàm dừng. */
+export function connectPrFeedback(r: Parameters<HandlerRegistrar>[0], { cardInReview, fork, ...deps }: Omit<PrFeedbackDeps, 'target'> & Pick<PrTargetDeps, 'cardInReview'> & { fork: PrFixPort | undefined }): () => void {
+  const target = createPrTarget({ db: r.services.db, cardInReview });
+  const { stop, source } = registerPrFeedbackHandlers(r, { ...deps, target });
+  registerPrFixHandlers(r, { feedback: source, target, fork });
+  return stop;
+}
+
 export interface PrFeedbackWiring extends Pick<PrFeedbackDeps, 'every' | 'onError'> {
   workspace: Pick<GitWorkspace, 'watchPr'>;
   cardInReview: PrTargetDeps['cardInReview'];
@@ -30,8 +40,7 @@ export interface PrFeedbackWiring extends Pick<PrFeedbackDeps, 'every' | 'onErro
 
 export function prFeedbackRegistrar({ workspace, cardInReview, every, onError, onClose }: PrFeedbackWiring): HandlerRegistrar {
   return (r) => {
-    const { db } = r.services;
-    const wired = registerPrFeedbackHandlers(r, { read: prReader({ workspace, db }), target: createPrTarget({ db, cardInReview }), fork: fixPort(r), every, onError });
-    onClose?.(wired.stop);
+    const stop = connectPrFeedback(r, { read: prReader({ workspace, db: r.services.db }), cardInReview, fork: fixPort(r), every, onError });
+    onClose?.(stop);
   };
 }

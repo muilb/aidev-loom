@@ -1,8 +1,7 @@
 // Nơi phần sửa được đẩy lên nếu giao bây giờ (F10 R8b, R14; T-10-39): bốn điều kiện để sửa tiếp trong PR, và lý do chưa giao được.
 import { type Db, isOwnBranch, type PrFeedbackTarget, type PrReadError, WorkspacePinSchema } from '@aidev/contracts';
 import { readSessionRow } from '@aidev/kernel';
-import { type PrRef, type PrWatch, savedJson } from './store.ts';
-import type { PrTargetPort } from './view.ts';
+import { type FixPr, type FixReading, type FixTargetPort, savedJson } from './ports.ts';
 
 type Reason = PrFeedbackTarget['newPrReason'];
 /** Máy này không bao giờ đọc được PR đó (R15): không cần đọc lại, luôn mở PR mới. */
@@ -12,11 +11,11 @@ export const neverReadable = (error: PrReadError | null): (typeof NEVER_READ)[nu
 export interface PrTargetDeps {
   db: Db;
   /** Thẻ đang "Chờ review" với PR này; null = không có, hoặc máy không nối bảng việc. */
-  cardInReview(pr: PrRef): Promise<string | null>;
+  cardInReview(pr: FixPr): Promise<string | null>;
 }
 
 /** Điều kiện đầu tiên không đạt, xét theo thứ tự ở R8b. */
-function missing(db: Db, { sessionId, watch }: PrRef & { watch: PrWatch | null }): Reason {
+function missing(db: Db, { sessionId, watch }: FixPr & { watch: FixReading | null }): Reason {
   const never = neverReadable(watch?.error ?? null);
   if (never || !watch?.reading) return never;
   const { state, fork, branch } = watch.reading;
@@ -26,7 +25,7 @@ function missing(db: Db, { sessionId, watch }: PrRef & { watch: PrWatch | null }
   return watch.newPrReason;
 }
 
-export function createPrTarget({ db, cardInReview }: PrTargetDeps): PrTargetPort {
+export function createPrTarget({ db, cardInReview }: PrTargetDeps): FixTargetPort {
   return async ({ runningSessionId, ...pr }) => {
     const newPrReason = missing(db, pr);
     if (runningSessionId !== null) {

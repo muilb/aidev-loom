@@ -83,8 +83,7 @@ interface Row {
 const FIELDS = `pr_url AS prUrl, project_id AS projectId, session_id AS sessionId, snapshot_json AS snapshot, read_at AS readAt, next_read_at AS nextReadAt, error`;
 
 const UNREAD = { reading: null, foreign: null, newPrReason: null } as const;
-/** Chuỗi JSON đã lưu; hỏng thì coi như không có. Nơi gọi kiểm dạng bằng schema trước khi dùng. */
-export function savedJson(json: string | null | undefined): unknown {
+function savedJson(json: string | null): unknown {
   try {
     return JSON.parse(json ?? 'null');
   } catch {
