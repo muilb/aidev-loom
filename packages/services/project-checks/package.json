@@ -1,0 +1,17 @@
+{
+  "name": "@aidev/service-project-checks",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Tab Checks của project: xem check, kiểm tên check của workflow, Self-test (F08 R6, R7; ADR-029). Tách từ service-config và service-project.",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "dependencies": {
+    "@aidev/contracts": "workspace:*",
+    "@aidev/service-config": "workspace:*"
+  }
+}
