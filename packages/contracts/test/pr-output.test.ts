@@ -38,6 +38,17 @@ describe('output git.pr (F10 §6)', () => {
     expect([cmd(), cmd('gh_failed'), cmd('untrusted_command'), cmd('khac')]).toEqual([false, false, false, false]);
     expect(cmd('command_failed', 'x'.repeat(PR_CONTENT_LIMITS.stderrTail + 1))).toBe(false);
   });
+
+  it('trần đếm theo byte UTF-8, không theo ký tự', () => {
+    // `ế` là 3 byte.
+    const fit = (max: number, over: number) => 'ế'.repeat(Math.floor(max / 3) + over);
+    const c = (extra: object) => ok({ kind: 'compare', url, ...extra });
+    for (const over of [0, 1]) {
+      expect(c({ title: fit(PR_CONTENT_LIMITS.title, over) }), `title ${over}`).toBe(over === 0);
+      expect(c({ body: fit(PR_CONTENT_LIMITS.body, over) }), `body ${over}`).toBe(over === 0);
+      expect(c({ fallbackReason: 'command_failed', commandStderrTail: fit(PR_CONTENT_LIMITS.stderrTail, over) }), `stderr ${over}`).toBe(over === 0);
+    }
+  });
 });
 
 describe('event pr_created và query session.prContent', () => {

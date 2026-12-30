@@ -4,6 +4,7 @@
 import { z } from 'zod';
 import { CommitShaSchema } from './api/trust.ts';
 import type { AbortSignalLike } from './common.ts';
+import { utf8Bytes } from './memory.ts';
 import type { Workspace } from './process.ts';
 import { GitConfigSnapshotSchema, GitDirSchema } from './git-config-snapshot.ts';
 
@@ -163,13 +164,14 @@ export type PrKind = z.infer<typeof PrKindSchema>;
 export const PR_VIAS = ['gh', 'command', 'link'] as const;
 /** Đã thử `gh` hoặc lệnh của project mà không ra PR; không có `gh` thì không phải lỗi, không ghi. */
 export const PR_FALLBACK_REASONS = ['gh_failed', 'command_failed', 'command_no_url', 'command_timeout', 'untrusted_command'] as const;
-/** `body` rộng hơn trần của host (64 KB ở GitHub): output không được làm hỏng bước sau khi đã push. */
-export const PR_CONTENT_LIMITS = { title: 1000, body: 256 * 1024, stderrTail: 2048 } as const;
+/** Đếm theo byte UTF-8. Rộng hơn trần của host (64 KB nội dung ở GitHub): output không được làm hỏng bước sau khi đã push. */
+export const PR_CONTENT_LIMITS = { title: 4096, body: 256 * 1024, stderrTail: 2048 } as const;
+const utf8Max = (max: number) => z.string().max(max).refine((s) => utf8Bytes(s) <= max, { message: 'too_many_bytes' });
 const prVia = z.enum(PR_VIAS);
 const prFallbackReason = z.enum(PR_FALLBACK_REASONS);
 
 /** Nội dung PR để người dùng dán vào trang của host (F10 R6d), đã che secret (INV-12). */
-export const PrContentSchema = z.strictObject({ title: z.string().max(PR_CONTENT_LIMITS.title), body: z.string().max(PR_CONTENT_LIMITS.body) });
+export const PrContentSchema = z.strictObject({ title: utf8Max(PR_CONTENT_LIMITS.title), body: utf8Max(PR_CONTENT_LIMITS.body) });
 export type PrContent = z.infer<typeof PrContentSchema>;
 
 /** Output `git.pr` = `step_runs.output_json` (F10 §6). `pushedSha` = `checkedSha` (INV-06); `local` = sha của branch local. */
@@ -185,7 +187,7 @@ export const GitPrOutputSchema = z
     ...PrContentSchema.partial().shape,
     fallbackReason: prFallbackReason.optional(),
     /** 2 KB cuối của stderr, đã che secret; chỉ khi lệnh của project đã chạy mà lỗi. */
-    commandStderrTail: z.string().max(PR_CONTENT_LIMITS.stderrTail).optional(),
+    commandStderrTail: utf8Max(PR_CONTENT_LIMITS.stderrTail).optional(),
   })
   // `compare` được vắng `url`: đã push mà không suy được trang web của host (R6c).
   .refine((o) => (o.kind === 'pr' ? o.url !== undefined : o.kind === 'compare' || o.url === undefined), { message: 'url_for_kind', path: ['url'] })
