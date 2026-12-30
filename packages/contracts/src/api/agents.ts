@@ -2,6 +2,7 @@
 import { z } from 'zod';
 import { AgentErrorCodeSchema, AgentRoleSchema, IsolationLevelSchema, ModelInfoSchema, ProviderManifestSchema } from '../agent.ts';
 import { IdSchema, TimestampSchema } from '../common.ts';
+import { REVIEWER_KEY } from '../finding.ts';
 import type { TreeKillMethod } from '../process.ts';
 import { AgentChoiceSchema, EmptyInputSchema, ModelIdSchema, ProviderIdSchema, endpoint } from './endpoint.ts';
 import { ResolveSkipReasonSchema } from './envelope.ts';
@@ -38,6 +39,8 @@ export const AgentResolutionSchema = z
     /** Vai trò gốc hoặc vai trò tuỳ chỉnh. */
     role: z.string().regex(/^[a-z][a-z0-9-]{1,30}$/),
     base: AgentRoleSchema,
+    /** Reviewer của bước `review`, khoá `<bước>#<thứ tự>` (`reviewerKey`); chỉ có ở Xem trước. Vắng = kết quả chung của vai trò. */
+    reviewer: z.string().regex(REVIEWER_KEY).optional(),
     /** null = không mục nào dùng được. */
     selected: AgentChoiceSchema.nullable(),
     /** Các mục đứng trước mục được chọn (hoặc cả chuỗi khi không chọn được) và lý do bỏ qua. */
