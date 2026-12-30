@@ -1,7 +1,7 @@
 // Step type `review` (F07, T-07-09): từng reviewer một lượt chỉ đọc có schema, gộp finding, so ngưỡng. Đọc git và finding qua `ctx.review`;
 // vòng đời finding do lõi ghi cùng kết quả bước (02 §10.3).
 import {
-  REVIEW_LIMITS, REVIEWER_REPLY_JSON_SCHEMA, ReviewerReplySchema, ReviewStepWithSchema, reviewerKey,
+  redactSecrets, REVIEW_LIMITS, REVIEWER_REPLY_JSON_SCHEMA, ReviewerReplySchema, ReviewStepWithSchema, reviewerKey,
   type AgentChoice, type JSONSchema, type ReviewerReply, type ReviewStepOutput, type ReviewStepWith, type StepRunReason,
 } from '@aidev/contracts';
 import type { AgentTurnRequest, StepContext, StepResult, StepType } from '@aidev/kernel';
@@ -19,6 +19,9 @@ const PROFILE = 'read-only';
 const REPLY_SCHEMA = REVIEWER_REPLY_JSON_SCHEMA as unknown as JSONSchema;
 
 const failed = (reason: StepRunReason, message: string): Failed => ({ status: 'failed', reason, findings: [], message });
+/** Trần của `file` và `message` trong finding: chữ thay vào có thể dài hơn chữ gốc. */
+const FILE_MAX = 1024;
+const MESSAGE_MAX = 4000;
 const errMessage = (err: unknown): string => (err instanceof Error ? err.message : String(err));
 
 /** Memory của bước: một khối cho mọi reviewer (cổng giữ nguyên khối theo step run), trần theo model của reviewer đầu. */
@@ -28,6 +31,10 @@ async function memoryBlock(ctx: Ctx): Promise<string | null> {
   if (!model || role === undefined) return null;
   return (await ctx.memory.select({ stepRunId: ctx.stepRunId, stepId: ctx.step.id, role, profile: PROFILE, model, config: ctx.config.memory })).block;
 }
+
+/** Chữ reviewer viết đi vào DB và màn hình: qua cùng bộ che với gói bàn giao (`handoff.ts`), trước khi gộp để hai lần báo vẫn trùng nhau. */
+const clean = (findings: ReviewerReply['findings']): ReviewerReply['findings'] =>
+  findings.map((f) => ({ ...f, file: f.file === null ? null : redactSecrets(f.file).slice(0, FILE_MAX), message: redactSecrets(f.message).slice(0, MESSAGE_MAX) }));
 
 /** Prompt dùng chung cho mọi reviewer của lần chạy, kèm lời báo cho người xem. */
 async function prepare(ctx: Ctx): Promise<{ checkedSha: string; prompt: string; context: ReviewStepOutput['context']; notes: readonly string[] }> {
@@ -81,7 +88,7 @@ export async function runReviewStep(ctx: Ctx): Promise<StepResult<ReviewStepOutp
     });
     // Một reviewer không xong thì cả bước không có kết quả: finding cũ giữ nguyên trạng thái (02 §10.3).
     if ('status' in r) return r;
-    reports.push({ reporter, ...r.reply });
+    reports.push({ reporter, verdict: r.reply.verdict, findings: clean(r.reply.findings) });
     reviews.push({ reporter, provider: r.agent.provider, model: r.agent.model, verdict: r.reply.verdict });
   }
   const { findings, verdict } = ctx.review.merge(reports, threshold);
