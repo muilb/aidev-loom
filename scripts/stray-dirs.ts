@@ -9,7 +9,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { argValue } from './lib/files.ts';
-import { deadTestTemps, removeTestTemp } from './test-temp.ts';
+import { deadTestTemps, removeTestTemp, TEST_TEMP_MARK } from './test-temp.ts';
 
 /** Không duyệt vào: thư viện và kho git, vừa lớn vừa không phải nơi test ghi. */
 const SKIPPED = new Set(['node_modules', '.git']);
@@ -42,7 +42,7 @@ export function addedEntries(before: readonly string[], after: readonly string[]
  */
 export function leftTestTemps(tmp: string, remove: (dir: string) => boolean = removeTestTemp): string[] {
   return deadTestTemps(tmp).filter((dir) => !remove(dir)).flatMap((root) => {
-    const inside = fs.readdirSync(root);
+    const inside = fs.readdirSync(root).filter((e) => e !== TEST_TEMP_MARK);
     return inside.length === 0 ? [root] : inside.map((e) => path.join(root, e));
   });
 }

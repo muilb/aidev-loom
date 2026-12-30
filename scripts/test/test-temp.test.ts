@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { deadTestTemps, TEST_TEMP_PREFIX } from '../test-temp.ts';
+import { deadTestTemps, TEST_TEMP_MARK, TEST_TEMP_PREFIX } from '../test-temp.ts';
 
 const FILE = pathToFileURL(fileURLToPath(new URL('../test-temp.ts', import.meta.url))).href;
 let base = '';
@@ -44,8 +44,26 @@ describe('test-temp', () => {
     expect(fs.readdirSync(base)).toEqual([`${TEST_TEMP_PREFIX}${pid}`]);
     const kept = [`${TEST_TEMP_PREFIX}${process.pid}`, 'aidev home cũ', `${TEST_TEMP_PREFIX}khac`];
     for (const d of kept) fs.mkdirSync(path.join(base, d));
+    fs.writeFileSync(path.join(base, kept[0] ?? '', TEST_TEMP_MARK), '');
     expect(deadTestTemps(base)).toHaveLength(1);
     run('setup()();');
     expect(fs.readdirSync(base).sort()).toEqual([...kept].sort());
+  });
+
+  it('trùng tên mà không có file đánh dấu → của chương trình khác, giữ nguyên kể cả khi trùng số tiến trình', () => {
+    const dead = path.join(base, `${TEST_TEMP_PREFIX}${spawnSync(process.execPath, ['-e', '']).pid}`);
+    fs.mkdirSync(dead);
+    fs.writeFileSync(path.join(dead, 'dữ liệu'), 'x');
+    expect(deadTestTemps(base)).toEqual([]);
+    const { out } = run(`
+      const same = path.join(os.tmpdir(), '${TEST_TEMP_PREFIX}' + process.pid);
+      fs.mkdirSync(same); fs.writeFileSync(path.join(same, 'a'), 'x');
+      let refused = false; try { setup(); } catch { refused = true; }
+      const kept = fs.readdirSync(same);
+      fs.writeFileSync(path.join(same, '${TEST_TEMP_MARK}'), '');
+      const done = setup(); const fresh = fs.readdirSync(same); done();
+      console.log(JSON.stringify([refused, kept, fresh, fs.existsSync(same)]));`);
+    expect(JSON.parse(out)).toEqual([true, ['a'], [TEST_TEMP_MARK], false]);
+    expect(fs.readdirSync(dead)).toEqual(['dữ liệu']);
   });
 });

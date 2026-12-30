@@ -8,6 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { parse } from 'yaml';
 import { addedEntries, driveNamedEntries, driveRootEntries, leftTestTemps } from '../stray-dirs.ts';
+import { TEST_TEMP_MARK } from '../test-temp.ts';
 
 const repo = fileURLToPath(new URL('../../', import.meta.url));
 const win = process.platform === 'win32';
@@ -71,10 +72,8 @@ describe('thư mục tạm của test (T-16-64)', () => {
     expect(check('--save-roots').status).toBe(0);
     expect(check('--roots').status).toBe(0);
     const [a, b] = [deadPid(), deadPid()];
-    const make = () => {
-      for (const d of [`aidt-${a}/engine a`, `aidt-${a}/repo b`, `aidt-${b}`, `aidt-${process.pid}/đang chạy`]) fs.mkdirSync(path.join(tmp, d), { recursive: true });
-    };
-    make();
+    for (const d of [`aidt-${a}/engine a`, `aidt-${a}/repo b`, `aidt-${b}`, `aidt-${process.pid}/đang chạy`]) fs.mkdirSync(path.join(tmp, d), { recursive: true });
+    for (const pid of [a, b, process.pid]) fs.writeFileSync(path.join(tmp, `aidt-${pid}`, TEST_TEMP_MARK), '');
     // Xoá không được → kể từng mục; lượt đang chạy thì không đụng.
     expect(leftTestTemps(tmp, () => false).map((p) => path.relative(tmp, p).replaceAll('\\', '/')).sort()).toEqual([`aidt-${a}/engine a`, `aidt-${a}/repo b`, `aidt-${b}`].sort());
     expect(check('--roots').status).toBe(0);
@@ -87,6 +86,7 @@ describe('thư mục tạm bị giữ (T-16-64)', () => {
   it.runIf(win)('tiến trình do test mở còn chạy → CI đỏ, nói còn mấy mục', async () => {
     const held = path.join(tmp, `aidt-${deadPid()}`, 'engine');
     fs.mkdirSync(held, { recursive: true });
+    fs.writeFileSync(path.join(held, '..', TEST_TEMP_MARK), '');
     const saved = path.join(tmp, 'roots.json');
     fs.writeFileSync(saved, JSON.stringify(driveRootEntries()));
     const child = spawn(process.execPath, ['-e', 'console.log(1); setInterval(() => {}, 1000)'], { cwd: held, stdio: ['ignore', 'pipe', 'ignore'] });
