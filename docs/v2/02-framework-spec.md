@@ -619,7 +619,7 @@ personal_memory(id PK, project_id FK?, title, summary, body, tags_json, paths_js
 memory_eval_runs(id PK, project_id FK, strategies_json, dataset_hash, metrics_json, created_at)
 leases(session_id PK FK, executor_id, acquired_at)
 board_link, board_accept, board_outbox, board_cache   -- Phase 3 (F17 §6): thẻ ↔ session, nội dung đã nhận (mã băm), hàng chờ gửi trạm, bản sao bảng việc (tải lại được); cột chốt ở plan F17. Bảng của trạm nằm trong DB riêng của trạm, không ở đây
-pr_watch(pr_url PK, project_id FK, session_id FK, state, snapshot_json, head_sha, changed_at, read_at, next_read_at, error)   -- Phase 3 (F10 R11, R12), migration 011: lần đọc gần nhất của PR do máy này tạo
+pr_watch(pr_url PK, project_id FK, session_id FK, state, snapshot_json, head_sha, changed_at, approved, changes_requested, new_count, read_at, next_read_at, error)   -- Phase 3 (F10 R11, R12), migration 011: lần đọc gần nhất của PR do máy này tạo
              -- session_id: session đẩy gần nhất lên PR; state: open | merged | closed | unknown; snapshot_json: góp ý đã che secret, mỗi lần đọc thay bản cũ; error: mã lý do, không có thông điệp của `gh`
 pr_feedback_given(session_id FK, pr_url, remote_id, content_hash, PRIMARY KEY(session_id, remote_id))   -- Phase 3 (F10 R13), migration 011: góp ý nào đã giao cho session nào, ở bản nào (`remote_id` rỗng = chỉ giao ý ghi thêm); không có chữ của góp ý
 settings(key PK, value_json)
