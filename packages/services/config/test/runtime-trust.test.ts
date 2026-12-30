@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import {
-  ApiFailure, type CheckRunRequest, type CheckRunResult, DEFAULT_POLICY, type TrustCommand, UNTRUSTED_COMMAND, UntrustedCommandSchema, isUntrustedCommand,
+  ApiFailure, type CheckRunRequest, type CheckRunResult, DEFAULT_POLICY, PrConfigSchema, type TrustCommand, UNTRUSTED_COMMAND, UntrustedCommandSchema, isUntrustedCommand,
 } from '@aidev/contracts';
 import {
-  type ConfigDoc, type ConfigGitPort, UntrustedCommandError, checkCommands, createRuntimeTrust, extractCommands, guardCommand, sessionConfigSources,
-  trustedChecksRunner,
+  type ConfigDoc, type ConfigGitPort, UntrustedCommandError, argvText, checkCommands, commandsHash, createRuntimeTrust, extractCommands, guardCommand, prCommand,
+  sessionConfigSources, trustDiff, trustedChecksRunner,
 } from '../src/index.ts';
 
 const H = 'h'.repeat(64);
@@ -129,5 +129,34 @@ describe('service-config — phần snapshot của session (02 §3.10, INV-04; T
     await expect(src.team.constraints('nope')).rejects.toMatchObject({ error: { code: 'not_found' } });
     await expect(src.trustedCommands('nope')).rejects.toMatchObject({ error: { code: 'not_found' } });
     await expect(src.policySlot.build({ projectId: 'nope', entry: {} as never })).rejects.toMatchObject({ error: { code: 'not_found' } });
+  });
+});
+
+describe('pr.create trong tập lệnh phải tin cậy (F10 R6e; T-10-25)', () => {
+  const create = ['glab', 'mr', 'create', '--title={title}', '--label=cần xem'];
+  const doc = (pr: unknown) => [{ path: '.aidev/project.yaml', data: { schema: 'aidev/project@1', pr } }];
+
+  it('AC-10-26 (INV-21): hiện đúng như khai báo, chưa thế giá trị; cùng dạng với lệnh so lúc chạy', () => {
+    const [command, ...rest] = extractCommands(doc({ host: 'gitlab', create }));
+    expect(rest).toEqual([]);
+    expect(command).toEqual({ kind: 'pr.create', name: 'pr.create', run: 'glab mr create --title={title} "--label=cần xem"', file: '.aidev/project.yaml' });
+    expect(prCommand(create)).toEqual(command);
+  });
+
+  it('không có pr.create, hoặc sai dạng → tập lệnh và commandsHash không đổi', () => {
+    for (const pr of [undefined, {}, { host: 'gitlab' }, { create: 'glab mr create' }, { create: [] }, { create: ['glab', 1] }]) expect(extractCommands(doc(pr))).toEqual([]);
+  });
+
+  it('AC-10-26: đổi một đối số → "cần tin cậy lại", có lệnh cũ và mới', () => {
+    const [before, after] = [extractCommands(doc({ create })), extractCommands(doc({ create: [...create, '--yes'] }))];
+    expect(commandsHash(after)).not.toBe(commandsHash(before));
+    expect(trustDiff('p', before, after)).toEqual({ projectId: 'p', added: [], changed: [{ before: before[0], after: after[0] }], removed: [] });
+  });
+
+  it('AC-10-28: lệnh dài nhất schema cho phép vẫn vào tập lệnh nguyên vẹn, không bị cắt', () => {
+    const long = ['glab', `--a=${'"'.repeat(1900)}`, `--b= ${'x'.repeat(4080)}`];
+    expect(PrConfigSchema.safeParse({ create: long }).success).toBe(true);
+    expect(extractCommands(doc({ create: long }))[0]?.run).toBe(argvText(long));
+    expect(argvText(long)?.length).toBeGreaterThan(7800);
   });
 });

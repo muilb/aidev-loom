@@ -3,7 +3,7 @@
 import type { ApiOutput, Project, ProjectSettingsPatch, TrustInfo } from '@aidev/contracts';
 import type { KernelRouter, KernelServices } from '@aidev/kernel';
 import { type CleanupPort, cleanupWorktrees, deleteRemoteBranches, remoteBranches } from '@aidev/service-project-cleanup';
-import { type SelfTestPort, projectChecks, selfTestChecks } from '@aidev/service-project-checks';
+import { type ChecksFilePort, type RepoRootPort, type SelfTestPort, type TrialDeps, checkDraft, createCheckRuns, projectChecks, proposeChecks, selfTestChecks, trialChecks, writeChecksDraft } from '@aidev/service-project-checks';
 import { assertBaseBranch, listProjects, projectsHealth, removeProject, requireActive, updateProject } from './manage.ts';
 import { projectFail, registerProject } from './register.ts';
 import type { RepoInspector } from './repo-port.ts';
@@ -20,7 +20,7 @@ export { createProjectGate } from './gate.ts';
 export { grantWorkflowTrust, workflowFileTrust, workflowTrustGate, type WorkflowFileRead, type WorkflowFilesPort } from './workflow-trust.ts';
 export { createProjectReadScope, type ReadScopeDeps } from './read-scope.ts';
 export { type CleanupPort, type SessionWs, sessionWorkspaces } from '@aidev/service-project-cleanup';
-export type { SelfTestPort } from '@aidev/service-project-checks';
+export type { ChecksFilePort, RepoRootPort, SelfTestPort } from '@aidev/service-project-checks';
 export type { ProjectGateDeps } from './gate.ts';
 export type { BaseUnavailable, PinnedBase, WorkspacePrecheckPort } from './workspace-precheck.ts';
 export { commandsHash, sortCommands } from '@aidev/service-config';
@@ -40,6 +40,10 @@ export interface ProjectDeps {
   /** Kiểm ghi đè chuỗi agent trước khi ghi (AC-06-11, T-06-32; `implementerChainCheck`): ném → không ghi gì. Vắng = không kiểm. */
   /** Self-test check (F08 R7, T-08-09): worktree tạm + runner; vắng (hoặc vắng `config`) → `unsupported` reason `not_configured`. */
   selfTest?: SelfTestPort | undefined;
+  /** Đọc file ở gốc repo để đề xuất `checks.yaml` (F08 R13, T-08-26); vắng → `unsupported` reason `not_configured`. */
+  repoRoot?: RepoRootPort | undefined;
+  /** Ghi `.aidev/checks.yaml` vào thư mục repo (F08 R16, T-08-30). */
+  checksFile?: ChecksFilePort | undefined;
   checkRoles?: ((roles: NonNullable<NonNullable<ProjectSettingsPatch['agents']>['roles']>, field: string, projectId: string) => Promise<void>) | undefined;
 }
 
@@ -145,12 +149,30 @@ export function registerProjectHandlers(router: KernelRouter, deps: ProjectDeps 
   router.handle('project.deleteRemoteBranches', (input) =>
     deleteRemoteBranches(services, requireCleanup(deps), requireActive(store, input.projectId), input),
   );
+  const checkRuns = createCheckRuns();
   router.handle('project.selfTestChecks', (input) => {
-    // Chạy thử bản nháp làm ở T-08-29; tới lúc đó phải từ chối, không chạy Self-test thường thay vào (F08 R15).
-    if (input.draft) throw projectFail('unsupported', 'Chưa chạy thử được bản nháp ở bản này', { reason: 'not_implemented' });
-    if (!deps.selfTest || !deps.config) throw projectFail('unsupported', 'Engine chưa nối Self-test', { reason: 'not_configured' });
-    const { id, path, meta } = requireActive(store, input.projectId);
-    return selfTestChecks(deps.selfTest, deps.config, { id, path, trusted: meta.trustedCommands }, input);
+    const { selfTest: port, config: git } = deps;
+    if (!port || !git) throw projectFail('unsupported', 'Engine chưa nối Self-test', { reason: 'not_configured' });
+    const row = requireActive(store, input.projectId);
+    const { id, path, meta } = row;
+    const { draft } = input;
+    const record: TrialDeps['record'] = (payload) => services.events.transact((emit) => void emit({ type: 'checks_draft_tested', actor: 'user', payload }));
+    return checkRuns.run(id, (signal) => draft
+      ? trialChecks({ port, config: git, record }, { ...teamRefOf(row), id }, draft, signal)
+      : selfTestChecks(port, git, { id, path, trusted: meta.trustedCommands }, input, signal));
+  });
+  router.handle('project.cancelSelfTest', ({ projectId }) => ({ cancelled: checkRuns.cancel(projectId) }));
+  router.handle('project.proposeChecks', ({ projectId }) => {
+    if (!deps.repoRoot || !deps.config) throw projectFail('unsupported', 'Engine chưa nối đọc file của repo', { reason: 'not_configured' });
+    return proposeChecks(deps.repoRoot, deps.config, teamRefOf(requireActive(store, projectId)));
+  });
+  router.handle('project.checkDraft', ({ projectId, yaml }) => {
+    if (!deps.repoRoot || !deps.config) throw projectFail('unsupported', 'Engine chưa nối đọc file của repo', { reason: 'not_configured' });
+    return checkDraft(deps.repoRoot, deps.config, teamRefOf(requireActive(store, projectId)), yaml);
+  });
+  router.handle('project.writeChecksDraft', ({ projectId, yaml, draftHash }) => {
+    if (!deps.checksFile) throw projectFail('unsupported', 'Engine chưa nối ghi file vào repo', { reason: 'not_configured' });
+    return writeChecksDraft(deps.checksFile, requireActive(store, projectId).path, { yaml, draftHash });
   });
   // `project.config` thuộc `service-config` (T-12-17), `project.checks` thuộc `service-project-checks` (ADR-029); nối ở đây vì chỉ
   // `service-project` biết project.
@@ -161,6 +183,6 @@ export function registerProjectHandlers(router: KernelRouter, deps: ProjectDeps 
       return row && teamRefOf(row);
     };
     registerConfigHandlers(router, { git: config, appVersion: deps.appVersion, project });
-    router.handle('project.checks', ({ projectId }) => projectChecks({ git: config, project }, projectId));
+    router.handle('project.checks', ({ projectId }) => projectChecks({ git: config, project, file: deps.checksFile }, projectId));
   }
 }

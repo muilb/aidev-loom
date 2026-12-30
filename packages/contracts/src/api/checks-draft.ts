@@ -4,6 +4,7 @@ import { z } from 'zod';
 import { CHECK_LIMITS, CHECK_RESULT_STATUSES, CheckNameSchema } from '../checks.ts';
 import { IdSchema } from '../common.ts';
 import { utf8Bytes } from '../memory.ts';
+import { ChecksFileViewSchema } from './checks-view.ts';
 import { endpoint, ProjectRefSchema } from './endpoint.ts';
 import { CommitShaSchema } from './trust.ts';
 
@@ -43,6 +44,15 @@ export const ProjectProposeChecksOutputSchema = z.strictObject({
 });
 
 const ChecksDraftInputSchema = z.strictObject({ projectId: IdSchema, yaml: ChecksDraftYamlSchema });
+/**
+ * `reason` của `conflict` khi lưu (R16); trường hợp nào cũng không ghi gì: `yaml` khác bản đang hiện; thư mục repo đã có file; `.aidev` là
+ * symlink, junction hoặc một file.
+ */
+export const CHECKS_SAVE_CONFLICTS = ['draft_changed', 'checks_exists', 'checks_dir_linked'] as const;
+export type ChecksSaveConflict = (typeof CHECKS_SAVE_CONFLICTS)[number];
+
+/** Lưu bản nháp (R16): `draftHash` = mã của bản màn hình đang hiện (`project.checkDraft`). */
+export const ChecksDraftWriteInputSchema = ChecksDraftInputSchema.extend({ draftHash: hex64 });
 
 export const ChecksDraftCommandSchema = z.strictObject({
   check: CheckNameSchema,
@@ -62,8 +72,14 @@ export const ProjectCheckDraftOutputSchema = z
     /** SHA-256 của `yaml` (UTF-8). */
     draftHash: hex64,
     errors: z.array(z.strictObject({ line: z.number().int().positive(), message: z.string().min(1).max(1000) })).max(CHECKS_DRAFT_LIMITS.maxErrors),
+    /**
+     * Mọi thiết lập sẽ có hiệu lực khi chạy thử, để hộp xác nhận hiện cạnh từng lệnh (R15). Chỉ có khi `commands` có lệnh. Có lệnh mà
+     * vắng trường này = engine bản cũ: màn hình không cho chạy thử, vì chưa hiện đủ thứ sẽ chạy.
+     */
+    file: ChecksFileViewSchema.optional(),
   })
-  .refine((o) => o.errors.length === 0 || o.commands.length === 0, { message: 'commands_with_errors' });
+  .refine((o) => o.errors.length === 0 || o.commands.length === 0, { message: 'commands_with_errors' })
+  .refine((o) => o.commands.length > 0 || o.file === undefined, { message: 'file_without_commands', path: ['file'] });
 
 /**
  * Payload event `checks_draft_tested` (F13 R1, ADR-020): một event mỗi lần chạy thử, không có lệnh hay output. `results`
@@ -78,7 +94,7 @@ export const ChecksDraftTestedPayloadSchema = z.strictObject({
 
 export const checksDraftCommands = {
   /** R16: tạo `.aidev/checks.yaml` trong thư mục repo, không ghi đè. File đã có, `.aidev` là symlink / junction → `conflict`. */
-  'project.writeChecksDraft': endpoint(ChecksDraftInputSchema, z.strictObject({ path: z.literal(CHECKS_DRAFT_PATH) })),
+  'project.writeChecksDraft': endpoint(ChecksDraftWriteInputSchema, z.strictObject({ path: z.literal(CHECKS_DRAFT_PATH) })),
   /** Nút Dừng của Self-test và Chạy thử (R7, R15): dừng cả cây tiến trình. Không có gì đang chạy → `cancelled: false`. */
   'project.cancelSelfTest': endpoint(ProjectRefSchema, z.strictObject({ cancelled: z.boolean() })),
 } as const;

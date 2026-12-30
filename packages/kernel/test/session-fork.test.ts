@@ -5,7 +5,7 @@ import { ApiFailure, WorkflowSchema, type SessionDetail, type Workflow, type Wor
 import { afterEach, describe, expect, it } from 'vitest';
 import { decisionLedger } from '../src/decider/index.ts';
 import type { StepType } from '../src/runner/index.ts';
-import type { ProjectGatePinRequest, SessionWorktreePort } from '../src/session/index.ts';
+import { type ForkTarget, forkSession, type ProjectGatePinRequest, runtimeOf, type SessionWorktreePort } from '../src/session/index.ts';
 import { type ChatHarness, chatHarness } from './helpers/chat-harness.ts';
 import { CHAT_WORKFLOW, PROJECT_ID, testHash } from './helpers/runtime-stub.ts';
 
@@ -211,5 +211,46 @@ describe('kernel — session.fork (T-10-12)', () => {
       expect(c.db.prepare('SELECT COUNT(*) AS n FROM sessions WHERE parent_id IS NOT NULL').get<{ n: number }>()?.n).toBe(0);
       expect((await forkWith(c, src, seen(testHash(REWORK)))).workflow.id).toBe('rework');
     });
+  });
+
+  const PR = { prUrl: 'https://github.com/team/app/pull/7', branch: 'aidev/le-ba-mui/1-x', sha: '7'.repeat(40) };
+  const forkFor = (c: ChatHarness, sessionId: string, target: ForkTarget) => {
+    const rt = runtimeOf(c.services);
+    if (!rt) throw new Error('chưa gắn runtime');
+    return forkSession(c.services, rt, c.router.publish.bind(c.router), { sessionId, request: 'Sửa theo góp ý' }, target);
+  };
+  it('AC-10-29 (tách): đẩy tiếp vào PR → tách từ commit cuối của PR, lưu `continues`; `onCreated` ghi cùng transaction', async () => {
+    const { h: c, gate } = setup([{ id: 'c1', uses: 'git.commit' }, { id: 'ck', uses: 'check' }, { id: 'pr', uses: 'git.pr' }], [C1]);
+    const src = await create(c);
+    await c.settle();
+    const seen: unknown[] = [];
+    const s = await forkFor(c, src.id, { sha: PR.sha, continues: PR, onCreated: (id) => seen.push(id, rowOf(c, id)?.parentId) });
+    expect(seen).toEqual([s.id, src.id]);
+    expect(gate.at(-1)).toMatchObject({ forkSha: PR.sha });
+    expect(pinOf(c, s.id)).toMatchObject({ baseSha: PR.sha, continues: PR });
+    expect(rowOf(c, s.id)?.request).toBe('Sửa theo góp ý');
+    // Mở PR mới từ commit app đẩy lần gần nhất.
+    const fresh = await forkFor(c, src.id, { sha: null, continues: null });
+    expect(pinOf(c, fresh.id)).toEqual({ ...PIN, baseSha: PUSHED, projectBase: false });
+  });
+
+  it('INV-06, R8b: commit lưu để đẩy tiếp khác commit đã tách, hoặc tách từ commit mặc định → không có session nào', async () => {
+    const { h: c } = setup([{ id: 'c1', uses: 'git.commit' }, { id: 'ck', uses: 'check' }, { id: 'pr', uses: 'git.pr' }], [C1]);
+    const src = await create(c);
+    await c.settle();
+    const other = { ...PR, sha: '9'.repeat(40) };
+    await expect(forkFor(c, src.id, { sha: PR.sha, continues: other })).rejects.toBeTruthy();
+    await expect(forkFor(c, src.id, { sha: null, continues: other })).rejects.toBeTruthy();
+    expect(c.db.prepare('SELECT count(*) AS n FROM sessions').get<{ n: number }>()?.n).toBe(1);
+  });
+
+  it('R7, R8b: branch của PR không phải của chính dev, hoặc `onCreated` lỗi → không có session nào', async () => {
+    const { h: c } = setup([{ id: 'c1', uses: 'git.commit' }, { id: 'ck', uses: 'check' }, { id: 'pr', uses: 'git.pr' }], [C1]);
+    const src = await create(c);
+    await c.settle();
+    const count = () => c.db.prepare('SELECT count(*) AS n FROM sessions').get<{ n: number }>()?.n;
+    expect(await failure(forkFor(c, src.id, { sha: PR.sha, continues: { ...PR, branch: 'aidev/nguoi-khac/1-x' } }))).toMatchObject({ code: 'conflict', reason: 'pr_not_own_branch' });
+    await expect(forkFor(c, src.id, { sha: null, continues: null, onCreated: () => { throw new Error('ghi góp ý lỗi'); } })).rejects.toThrow('ghi góp ý lỗi');
+    expect(count()).toBe(1);
   });
 });

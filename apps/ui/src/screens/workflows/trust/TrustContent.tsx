@@ -10,7 +10,7 @@ import { Rest, WorkflowSettings } from './WorkflowSettings.tsx';
 
 type Reviewed = WorkflowTrustInfo['file'];
 
-/** Trạng thái tin cậy và commit gần nhất đổi file; engine không đọc được `git log` thì tác giả rỗng. */
+/** Trạng thái tin cậy và commit gần nhất đổi file (null = file của người dùng); engine không đọc được `git log` thì tác giả rỗng. */
 function Review({ r }: { r: Pick<Reviewed, 'trust' | 'lastCommit'> }) {
   const { t } = useTranslation('f12');
   return (
@@ -18,7 +18,7 @@ function Review({ r }: { r: Pick<Reviewed, 'trust' | 'lastCommit'> }) {
       <span className="wt-badge" data-trust={r.trust}>
         {t(`workflowTrust.fileTrust.${r.trust}`)}
       </span>{' '}
-      {r.lastCommit.author === '' ? (
+      {r.lastCommit === null ? null : r.lastCommit.author === '' ? (
         <span className="wt-warn">{t('projects.review.lastCommitUnknown')}</span>
       ) : (
         <>
@@ -82,14 +82,16 @@ export function TrustContent({ info }: { info: WorkflowTrustInfo }) {
   const w = info.workflow;
   return (
     <div className="wt-content">
-      <p className="wt-warn">{t('workflowTrust.intro')}</p>
+      <p className="wt-warn">{t(info.source === 'user' ? 'workflowTrust.introUser' : 'workflowTrust.intro')}</p>
       <h4>
         <HiddenText text={w.title} /> <code className="wt-path"><HiddenText text={info.file.path} /></code>
       </h4>
       {w.description !== undefined && <p className="wt-hint"><HiddenText text={w.description} /></p>}
-      <p className="wt-meta">
-        {t('workflowTrust.commit')} <code title={info.configSha}>{info.configSha.slice(0, 12)}</code>
-      </p>
+      {info.configSha !== null && (
+        <p className="wt-meta">
+          {t('workflowTrust.commit')} <code title={info.configSha}>{info.configSha.slice(0, 12)}</code>
+        </p>
+      )}
       <Review r={info.file} />
       {info.notices.map((n, i) => (
         <div key={i} className="wt-warn" role="note">

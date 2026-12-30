@@ -1,5 +1,5 @@
 // Bản nháp và lệnh lưu của form thẻ (F17 R28; T-17-20). Nháp nằm ở kho của cửa sổ nên đóng khung hay đổi màn không mất chữ.
-import type { ApiInput, BoardSnapshot, Card } from '@aidev/contracts';
+import type { ApiInput, BoardSnapshot, Card, CardDraft } from '@aidev/contracts';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useEngine } from '../../engine/EngineProvider.tsx';
 import { useDraft } from '../../shell/drafts.ts';
@@ -8,7 +8,7 @@ import { changedFields, checkCard, clashes, editCard, formGaps, formOf, keepMine
 const NO_EDITS: CardEdits = {};
 export const cardDraftKey = (projectId: string, cardId: string | null) => `board/${projectId}/${cardId ?? 'new'}`;
 
-export function useCardForm(projectId: string, card: Card | null, board: BoardSnapshot, onSaved: (cardId: string) => void) {
+export function useCardForm(projectId: string, card: Card | null, board: BoardSnapshot, onSaved: (cardId: string, sent: CardDraft) => void) {
   const engine = useEngine();
   const qc = useQueryClient();
   const stored = useDraft<CardEdits>(cardDraftKey(projectId, card?.id ?? null), NO_EDITS);
@@ -41,7 +41,7 @@ export function useCardForm(projectId: string, card: Card | null, board: BoardSn
       save.mutateAsync(input).then(
         ({ id }) => {
           stored.saved(edits);
-          onSaved(id);
+          onSaved(id, draft);
         },
         () => undefined,
       );
