@@ -19,6 +19,8 @@ const SERVICE_DEPS = {
   decisions: [],
   audit: ['views', 'settings', 'diagnostics'],
   review: [],
+  // ADR-027: phần finding tách từ `review`; hai phần không gọi nhau.
+  findings: [],
   config: ['settings'],
   // Q1-F15-1 (plan F15 §7), ADR-018 §2: service-memory chỉ import phần truy xuất (project / cấu hình đọc qua cổng của lõi).
   memory: ['memory-retrieval'],

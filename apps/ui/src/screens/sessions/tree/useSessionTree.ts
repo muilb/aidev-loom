@@ -3,7 +3,7 @@
 // Realtime qua topic `sessions` (F01 R12, AC-01-11). Không có topic mang danh sách / `health` của project (F01 Q3): lệnh
 // `project.*` thành công và lỗi `trust_required` khi tạo session invalidate khoá `session.tree` của TanStack Query →
 // cây đọc lại, kể cả khi màn Sessions đang ẩn (B4 của chạy thử Phase 1).
-import type { ApiError, Id, SessionTree, TreeFilter } from '@aidev/contracts';
+import type { ApiError, Id, SessionTree, SessionsTopicEvent, TreeFilter } from '@aidev/contracts';
 import { useQuery } from '@tanstack/react-query';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useEngine } from '../../../engine/EngineProvider.tsx';
@@ -15,6 +15,10 @@ import { applyUpsert } from './upsert.ts';
 export const SEARCH_DEBOUNCE_MS = 150;
 /** Gộp event `sessions` trước khi gọi lại `session.tree` (ms). */
 export const REFETCH_DEBOUNCE_MS = 200;
+
+/** Áp lần lượt; `null` = có event không áp tại chỗ được, phải gọi lại `session.tree`. */
+const applyAll = (tree: SessionTree, events: readonly SessionsTopicEvent[]): SessionTree | null =>
+  events.reduce<SessionTree | null>((t, ev) => t && applyUpsert(t, ev), tree);
 
 export interface SessionTreeData {
   tree: SessionTree | null;
@@ -52,6 +56,45 @@ export function useTreeReloadSignal(onReload: () => void): void {
   }, [data, onReload]);
 }
 
+/**
+ * Lần đọc đang dở (T-03-38): `events` tới trong lúc đó được áp lên bản đọc về, vì bản đó có thể cũ hơn; `again` = đọc xong thì đọc
+ * thêm một lần. Không bỏ lần đọc dở để đọc lại từ đầu: tin tới dồn dập thì cây đứng mãi ở bản cũ (như `engine/reread.ts`).
+ */
+interface Reading {
+  events: SessionsTopicEvent[];
+  again: boolean;
+}
+
+interface Listener {
+  /** "Tất cả" không từ khoá → áp event tại chỗ; bộ lọc khác thì chỉ engine biết session còn khớp không. */
+  inPlace: boolean;
+  onlyProject: Id | undefined;
+  reload(): void;
+  onEvents(events: readonly SessionsTopicEvent[], refetch: () => void): void;
+}
+
+/** Realtime (F01 R12, không poll). Event không áp tại chỗ được → gọi lại `session.tree`, gộp nhiều event thành một lần. */
+function useSessionsTopic({ inPlace, onlyProject, reload, onEvents }: Listener): void {
+  const engine = useEngine();
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const refetch = () => {
+      clearTimeout(timer);
+      timer = setTimeout(reload, REFETCH_DEBOUNCE_MS);
+    };
+    const off = engine.subscribe('sessions', (all) => {
+      const events = onlyProject ? all.filter((e) => e.projectId === onlyProject) : all;
+      if (events.length === 0) return;
+      if (inPlace) onEvents(events, refetch);
+      else refetch();
+    });
+    return () => {
+      clearTimeout(timer);
+      off();
+    };
+  }, [engine, inPlace, onlyProject, reload, onEvents]);
+}
+
 /** `onlyProject`: chỉ thư mục project đó (cửa sổ project, F16 R24); mục Chats khi đó đếm chat của project. */
 export function useSessionTree(filter: TreeFilter, rawQuery: string, onlyProject?: Id): SessionTreeData {
   const engine = useEngine();
@@ -62,18 +105,31 @@ export function useSessionTree(filter: TreeFilter, rawQuery: string, onlyProject
   // Mỗi lần đổi bộ lọc là một "thế hệ": kết quả của thế hệ cũ bị bỏ.
   const gen = useRef(0);
   const busy = useRef(new Set<string>());
+  const reading = useRef<Reading | null>(null);
   const args = useCallback((extra: object = {}) => ({ filter, ...(query ? { query } : {}), ...(onlyProject ? { projectId: onlyProject } : {}), ...extra }), [filter, query, onlyProject]);
 
   useEffect(() => {
     const my = ++gen.current;
     busy.current.clear();
+    const mine: Reading = { events: [], again: false };
+    reading.current = mine;
+    const finish = (stale: boolean) => {
+      reading.current = null;
+      if (stale || mine.again) setReloadTick((n) => n + 1);
+    };
     engine.call('session.tree', args()).then(
       (t) => {
         if (gen.current !== my) return;
-        setTree(t);
+        const next = applyAll(t, mine.events);
+        setTree(next ?? t);
         setError(null);
+        finish(next === null);
       },
-      (err: unknown) => gen.current === my && setError(toApiError(err)),
+      (err: unknown) => {
+        if (gen.current !== my) return;
+        setError(toApiError(err));
+        finish(false);
+      },
     );
   }, [engine, args, reloadTick]);
 
@@ -98,34 +154,22 @@ export function useSessionTree(filter: TreeFilter, rawQuery: string, onlyProject
     [engine, args, tree],
   );
 
-  const reload = useCallback(() => setReloadTick((n) => n + 1), []);
+  const reload = useCallback(() => {
+    if (reading.current) reading.current.again = true;
+    else setReloadTick((n) => n + 1);
+  }, []);
   useTreeReloadSignal(reload);
 
-  // Realtime (F01 R12, không poll): "Tất cả" không từ khoá → áp event tại chỗ; bộ lọc khác (engine mới biết session còn
-  // khớp không) hoặc event không áp được → gọi lại `session.tree`, gộp nhiều event thành một lần.
-  useEffect(() => {
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    const refetch = () => {
-      clearTimeout(timer);
-      timer = setTimeout(() => setReloadTick((n) => n + 1), REFETCH_DEBOUNCE_MS);
-    };
-    const off = engine.subscribe('sessions', (all) => {
-      const events = onlyProject ? all.filter((e) => e.projectId === onlyProject) : all;
-      if (events.length === 0) return;
-      if (filter !== 'all' || query !== '') return refetch();
-      setTree((t) => {
-        if (!t) return t;
-        let next: SessionTree | null = t;
-        for (const ev of events) next = next && applyUpsert(next, ev);
-        if (next === null) refetch();
-        return next ?? t;
-      });
+  const onEvents = useCallback((events: readonly SessionsTopicEvent[], refetch: () => void) => {
+    reading.current?.events.push(...events);
+    setTree((t) => {
+      if (!t) return t;
+      const next = applyAll(t, events);
+      if (next === null) refetch();
+      return next ?? t;
     });
-    return () => {
-      clearTimeout(timer);
-      off();
-    };
-  }, [engine, filter, query, onlyProject]);
+  }, []);
+  useSessionsTopic({ inPlace: filter === 'all' && query === '', onlyProject, reload, onEvents });
 
   return { tree, error, loadMore, reload };
 }
