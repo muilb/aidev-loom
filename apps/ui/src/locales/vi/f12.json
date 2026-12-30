@@ -17,6 +17,11 @@
       "identityMissing": "Thiếu danh tính git",
       "teamConfigDiffers": "Cấu hình khác bản nhóm"
     },
+    "healthRead": {
+      "reading": "Đang đọc lại tình trạng…",
+      "failed": "Chưa đọc lại được tình trạng (mã {{code}}).",
+      "at": "Đang hiện bản đọc lúc"
+    },
     "note": {
       "requiresUpdate": "Cấu hình nhóm (.aidev/) yêu cầu phiên bản aidev khác bản đang chạy. Chưa tạo được session cho project này tới khi cập nhật aidev.",
       "fetchStale": "Base có thể cũ: chưa fetch được branch base này hoặc lần fetch gần nhất lỗi. Lệnh và cấu hình đang đọc có thể không phải bản mới nhất của nhóm.",
@@ -1094,6 +1099,8 @@
     "connection": {
       "title": "Kết nối",
       "checking": "Đang kiểm tra khoá…",
+      "checkedAt": "Kiểm lúc",
+      "rechecking": "Đang kiểm tra lại…",
       "recheck": "Kiểm tra lại",
       "free": "Kiểm tra khoá không tốn token.",
       "loadError": "Không đọc được trạng thái Jev (mã {{code}})."

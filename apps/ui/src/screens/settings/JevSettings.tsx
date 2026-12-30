@@ -12,7 +12,7 @@ import { SecurityConfirm } from '../projects/SecurityConfirm.tsx';
 import { JevStatus } from './JevStatus.tsx';
 import { More } from './MoreCard.tsx';
 import { NumberField } from './NumberField.tsx';
-import { useUpdateSettings } from './hooks.ts';
+import { recheckJev, useUpdateSettings } from './hooks.ts';
 import { PINNED_MODELS, TIMEOUT_SECONDS, checkJev, isKeyEnvName, keyEnvReason, looksLikeKey, usesOtherKeyEnv, withProfile, type JevDraft, type JevField, type KeyEnvReason } from './jev-model.ts';
 
 interface TextFieldProps {
@@ -77,7 +77,7 @@ function useJevForm(saved: DecisionsAppSettings) {
     setKeyError(null);
     const done = () => {
       edits.saved(draft);
-      void qc.invalidateQueries({ queryKey: ['decisions.status'] });
+      recheckJev(qc);
     };
     const failed = (err: unknown) => {
       const reason = keyEnvReason(toApiError(err).reason);

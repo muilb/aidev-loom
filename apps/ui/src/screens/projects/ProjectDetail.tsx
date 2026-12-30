@@ -8,12 +8,13 @@ import { useId } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ScreenHead } from '../../components/ScreenHead.tsx';
 import { UnsavedMark } from '../../components/UnsavedMark.tsx';
+import { dateTimeFormat } from '../../i18n/day.ts';
 import { useShell } from '../../shell/context.tsx';
 import { useDraftsIn } from '../../shell/drafts.ts';
 import { openProjectWindowFn } from '../../shell/window-bridge.ts';
 import { AgentTab } from './AgentTab.tsx';
 import { ChecksTab } from './ChecksTab.tsx';
-import { useFreshProject } from './hooks.ts';
+import { type HealthRead, useFreshProject } from './hooks.ts';
 import { PHASE1_TABS, healthInfos, type ProjectTab } from './model.ts';
 import { LargeRepoTab } from './LargeRepoTab.tsx';
 import { MemoryTab } from './MemoryTab.tsx';
@@ -39,6 +40,22 @@ function HealthNotes({ project: { health } }: { project: Project }) {
         </p>
       ))}
     </>
+  );
+}
+
+/** Badge và lời nhắc đang hiện là bản cũ: đang đọc lại, hay đọc lại không được. Đọc xong thì không cần nói gì. */
+function HealthReading({ reading, readAt, errorCode }: HealthRead) {
+  const { t, i18n } = useTranslation('f12');
+  return (
+    <span>
+      {reading ? t('projects.healthRead.reading') : errorCode && <span role="alert">{t('projects.healthRead.failed', { code: errorCode })}</span>}
+      {(reading || errorCode) && readAt !== null && (
+        <>
+          {' '}
+          {t('projects.healthRead.at')} <time dateTime={new Date(readAt).toISOString()}>{dateTimeFormat(i18n.language).format(readAt)}</time>.
+        </>
+      )}
+    </span>
   );
 }
 
@@ -86,7 +103,7 @@ export interface ProjectDetailProps {
 
 export function ProjectDetail({ project: listed, tab, pickFolder, onTabChange, onRemoved }: ProjectDetailProps) {
   const { t } = useTranslation('f12');
-  const project = useFreshProject(listed);
+  const { project, health } = useFreshProject(listed);
   const trust = project.trust.state;
   const shell = useShell();
   const openWindow = openProjectWindowFn(shell);
@@ -102,7 +119,11 @@ export function ProjectDetail({ project: listed, tab, pickFolder, onTabChange, o
             {t(trust === 'needs_retrust' ? 'projects.health.needsRetrust' : `projects.overview.trustState.${trust}`)}
           </span>
         }
-        sub={<code>{project.path}</code>}
+        sub={
+          <>
+            <code>{project.path}</code> <HealthReading {...health} />
+          </>
+        }
         actions={
           openWindow && (
             <button type="button" className="sh-btn" onClick={() => openWindow(project.id)}>

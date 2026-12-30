@@ -17,6 +17,11 @@
       "identityMissing": "git の ID がありません",
       "teamConfigDiffers": "設定がチーム版と異なります"
     },
+    "healthRead": {
+      "reading": "状態を読み直しています…",
+      "failed": "状態を読み直せませんでした（コード {{code}}）。",
+      "at": "表示中の状態の取得日時:"
+    },
     "note": {
       "requiresUpdate": "チームの設定（.aidev/）が要求する aidev のバージョンが、実行中のものと異なります。aidev を更新するまで、このプロジェクトではセッションを作成できません。",
       "fetchStale": "ベースが古い可能性があります。このベースブランチをまだ fetch できていないか、前回の fetch が失敗しています。読み込んだコマンドと設定がチームの最新版ではない場合があります。",
@@ -1094,6 +1099,8 @@
     "connection": {
       "title": "接続",
       "checking": "キーを確認しています…",
+      "checkedAt": "確認日時:",
+      "rechecking": "再確認しています…",
       "recheck": "再確認",
       "free": "キーの確認ではトークンを消費しません。",
       "loadError": "Jev の状態を読み込めません（コード {{code}}）。"

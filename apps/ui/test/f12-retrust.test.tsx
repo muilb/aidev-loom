@@ -199,6 +199,32 @@ describe('Màn tin cậy lại (T-12-27)', () => {
     expect(await screen.findByRole('button', { name: 'api: Cần tin cậy lại — mở để xử lý' })).toBeTruthy();
   });
 
+  it('T-16-65: đang đọc lại tình trạng → màn hiện ngay bản đang có và nói rõ; đọc lỗi → báo mã kèm giờ của bản đang hiện; đọc xong thì thôi', async () => {
+    let gate: Promise<void> | null = null;
+    let release = () => {};
+    let fail = false;
+    const env = await setup([], [], (s) => ({
+      'projects.health': async (i) => {
+        await gate;
+        if (fail) throw new ApiFailure(apiError('internal', 'x'));
+        return s.handlers['projects.health'](i);
+      },
+    }));
+    const head = () => document.querySelector('.pj-detail')?.textContent ?? '';
+    const reads = () => env.engine.calls.filter((c) => c.name === 'projects.health').length;
+    await waitFor(() => expect(head()).not.toContain('Đang đọc lại tình trạng'));
+    expect(head()).not.toContain('bản đọc lúc');
+    const before = reads();
+    gate = new Promise((r) => (release = r));
+    fail = true;
+    void env.queryClient.invalidateQueries({ queryKey: ['projects.health'] });
+    await waitFor(() => expect(head()).toMatch(/Đang đọc lại tình trạng… Đang hiện bản đọc lúc \d\d\/\d\d\/\d{4} \d\d:\d\d\./));
+    expect(screen.getByRole('region', { name: 'Git' })).toBeTruthy();
+    release();
+    await waitFor(() => expect(head()).toMatch(/Chưa đọc lại được tình trạng \(mã internal\)\. Đang hiện bản đọc lúc \d\d/));
+    expect(reads()).toBe(before + 1);
+  });
+
   it('trust-model: changeParts ghép lại đủ nguyên văn; diffProblem, trùng, chạm trần', () => {
     for (const [a, b] of [['aXa', 'aa'], ['', 'x'], ['ab', 'ab'], ['a😀b', 'a😁b'], ['aaa', 'aa']] as const) {
       const p = changeParts(a, b);

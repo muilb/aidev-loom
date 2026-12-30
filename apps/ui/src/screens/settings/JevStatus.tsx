@@ -2,15 +2,17 @@
 // trạng thái khoá. "Gửi câu hỏi thử" gọi `decision.test`: request thật, tốn lượt gọi → chỉ chạy sau khi người dùng xác nhận.
 // Dưới lượng dùng: "Thử câu hỏi" và danh sách điểm built-in (F12 R20, R21; T-12-40), dùng chung kết quả `decisions.status`.
 import type { ApiOutput, DecisionsAppSettings, DecisionsStatus } from '@aidev/contracts';
-import { useMutation, useQuery } from '@tanstack/react-query';
+import { useMutation } from '@tanstack/react-query';
 import { AlertDialog } from 'radix-ui';
 import { useId, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { DialogFrame } from '../../components/DialogFrame.tsx';
 import { useEngine } from '../../engine/EngineProvider.tsx';
 import { toApiError } from '../../engine/transport.ts';
+import { dateTimeFormat } from '../../i18n/day.ts';
 import { intlLocale, isLanguage } from '../../i18n/i18n.ts';
 import { Columns } from './Columns.tsx';
+import { useJevConnection } from './hooks.ts';
 import { JevPlayground } from './JevPlayground.tsx';
 import { JevPoints } from './JevPoints.tsx';
 import { PROBE } from './jev-model.ts';
@@ -123,10 +125,9 @@ function Usage({ status }: { status: DecisionsStatus }) {
 /** `settings` = cài đặt đang lưu; đổi cài đặt thì kết quả thử cũ bị bỏ (`key`). */
 /** Hai cột của nhóm Jev; `children` là form cài đặt, nằm dưới thẻ kết nối. */
 export function JevStatus({ settings, unsaved, children }: { settings: DecisionsAppSettings; unsaved: boolean; children: ReactNode }) {
-  const { t } = useTranslation('f12');
+  const { t, i18n } = useTranslation('f12');
   const id = useId();
-  const engine = useEngine();
-  const q = useQuery({ queryKey: ['decisions.status', {}], queryFn: () => engine.call('decisions.status', {}), refetchOnMount: 'always' });
+  const { q, shown } = useJevConnection();
   const disabled = unsaved ? 'unsaved' : q.data?.key === 'missing' ? 'noKey' : null;
   return (
     <Columns
@@ -135,8 +136,15 @@ export function JevStatus({ settings, unsaved, children }: { settings: Decisions
           <section className="st-group" aria-labelledby={id}>
             <h3 id={id}>{t('jev.connection.title')}</h3>
             <div role="status">
-              {/* Đang đọc lại thì trạng thái cũ có thể thuộc cài đặt trước → không hiện. */}
-              {q.isFetching ? <p>{t('jev.connection.checking')}</p> : q.isSuccess && <KeyState status={q.data} />}
+              {shown && <KeyState status={shown} />}
+              {shown ? (
+                <p className="st-hint">
+                  {t('jev.connection.checkedAt')} <time dateTime={new Date(q.dataUpdatedAt).toISOString()}>{dateTimeFormat(i18n.language).format(q.dataUpdatedAt)}</time>.
+                  {q.isFetching && ` ${t('jev.connection.rechecking')}`}
+                </p>
+              ) : (
+                q.isFetching && <p>{t('jev.connection.checking')}</p>
+              )}
             </div>
             {q.isError && !q.isFetching && (
               <p className="st-error" role="alert">

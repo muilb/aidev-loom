@@ -65,12 +65,19 @@ export function useRefreshBadges(): () => void {
   }, [qc]);
 }
 
+export interface HealthRead {
+  reading: boolean;
+  readAt: number | null;
+  errorCode: ApiErrorCode | null;
+}
+
 /**
  * Project với sức khoẻ và trạng thái tin cậy đọc lại mỗi lần mở chi tiết (R22): engine đọc lại danh tính git, `requires`,
  * bản nhóm. Danh sách trong bộ nhớ có thể cũ, ví dụ `session.create` vừa phát hiện lệnh đổi (`trust_required`) rồi người
- * dùng bấm "Mở màn tin cậy". Khác danh sách → làm mới badge. Đọc lỗi / chưa có → bản trong danh sách.
+ * dùng bấm "Mở màn tin cậy". Khác danh sách → làm mới badge. Đang đọc, đọc lỗi → bản đang có, và `reading` / `errorCode` để màn nói rõ;
+ * `readAt` = giờ đọc của bản đó, `null` khi mới chỉ có bản trong danh sách.
  */
-export function useFreshProject(project: Project): Project {
+export function useFreshProject(project: Project): { project: Project; health: HealthRead } {
   const engine = useEngine();
   const qc = useQueryClient();
   const input = { projectId: project.id };
@@ -81,7 +88,10 @@ export function useFreshProject(project: Project): Project {
     if (!same) for (const k of ['projects.list', 'session.tree']) void qc.invalidateQueries({ queryKey: [k] });
     // Một lần cho mỗi lần đọc sức khoẻ, không lặp theo danh sách.
   }, [q.dataUpdatedAt]);
-  return item === undefined ? project : { ...project, health: item.health, trust: item.trust };
+  return {
+    project: item === undefined ? project : { ...project, health: item.health, trust: item.trust },
+    health: { reading: q.isFetching, readAt: item === undefined ? null : q.dataUpdatedAt, errorCode: q.isError ? toApiError(q.error).code : null },
+  };
 }
 
 /**
