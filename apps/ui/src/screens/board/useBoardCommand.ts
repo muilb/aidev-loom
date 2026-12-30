@@ -12,7 +12,7 @@ type CommandName =
   | 'board.card.start' | 'board.card.release' | 'board.card.setPrLink' | 'board.card.review' | 'board.card.comment' | 'board.card.accept'
   | 'board.pause' | 'board.resume' | 'board.stopAll';
 
-const KNOWN = ['card_changed', 'card_claimed', 'claim_expired', 'transition_not_allowed', 'station_offline', 'sprint_already_open', 'sprint_cards', 'not_implemented'] as const;
+const KNOWN = ['card_changed', 'card_claimed', 'claim_expired', 'transition_not_allowed', 'station_offline', 'sprint_already_open', 'sprint_cards', 'not_implemented', 'fix_running', 'pr_unreadable'] as const;
 
 /** `projectId` vắng = lệnh cho cả máy, không riêng project nào. */
 export function useBoardCommand<K extends CommandName>(name: K, projectId: string | undefined, onDone?: (sent: ApiInput<K>, result: ApiOutput<K>) => void) {

@@ -6,6 +6,7 @@ import { WorkflowSchema, type BaseStatus, type GitPrOutput, type GitTrailer, typ
 import { afterEach, describe, expect, it } from 'vitest';
 import { GitGatewayError, type SessionGitPort, type StepContext, type StepType } from '../src/runner/index.ts';
 import type { SessionWorktreePort } from '../src/session/index.ts';
+import { prContent } from '../src/session/git-view.ts';
 import { type ChatHarness, chatHarness } from './helpers/chat-harness.ts';
 import { TEST_AGENT_STEP } from './helpers/fake-agent.ts';
 import { PROJECT_ID } from './helpers/runtime-stub.ts';
@@ -238,6 +239,39 @@ describe('kernel — ctx.git (T-10-09)', () => {
     expect(sent['body']).toMatch(/thấy .+ trong log/);
     expect(JSON.stringify(sent)).not.toContain(secret);
     expect(await contentOf(c, s.id)).toEqual({ title: sent['title'], body: sent['body'] });
+  });
+
+  const stderrShown = async (commandStderrTail: string) => {
+    const { h: c, seen } = setup(PR_STEPS, { made: { kind: 'compare', via: 'link', fallbackReason: 'command_failed', commandStderrTail } });
+    const s = await create(c);
+    await c.settle();
+    expect(seen.errors).toEqual([]);
+    expect(JSON.stringify(c.committed.find((e) => e.type === 'pr_created')?.payload)).not.toContain('commandStderrTail');
+    return (await contentOf(c, s.id) as { commandStderrTail?: string }).commandStderrTail;
+  };
+
+  it('F10 §5, INV-12: phần cuối stderr đi qua cùng bước che như nội dung PR rồi mới tới session.prContent', async () => {
+    const secret = `gh${'p_'}${'a1B2'.repeat(9)}`;
+    const shown = await stderrShown(`lỗi 401 với ${secret} khi gọi host`);
+    expect(shown).toMatch(/^lỗi 401 với .+ khi gọi host$/);
+    expect(shown).not.toContain(secret);
+  });
+
+  it('F10 §5, INV-12: bản đã lưu mà còn khoá (luật che cũ) → che lúc đọc ra, vẫn trong trần 2 KB', async () => {
+    const secret = `gh${'p_'}${'a1B2'.repeat(9)}`;
+    const stored = (tail: string) => prContent(JSON.stringify({ kind: 'compare', via: 'link', fallbackReason: 'command_failed', title: 'Sửa', body: 'x', pushedSha: C1, commandStderrTail: tail }))?.commandStderrTail ?? '';
+    expect(stored(`lỗi với ${secret} hết`)).toMatch(/^lỗi với (?!ghp_).+ hết$/);
+    // Che làm chữ dài ra: vẫn giữ phần cuối trong trần.
+    const long = stored(`${'token=a '.repeat(250)}hết`);
+    expect(Buffer.byteLength(long)).toBeLessThanOrEqual(2048);
+    expect(long).toMatch(/hết$/);
+  });
+
+  it('F10 §6: stderr quá trần 2 KB → giữ phần cuối, không cắt giữa một chữ, bước vẫn đạt', async () => {
+    const shown = await stderrShown(`${'ấ'.repeat(1_000)} hết`) ?? '';
+    expect(Buffer.byteLength(shown)).toBeLessThanOrEqual(2048);
+    expect(Buffer.byteLength(shown)).toBeGreaterThan(2040);
+    expect(shown).toMatch(/^ấ+ hết$/);
   });
 
   it('AC-10-23: kết quả `pr` hoặc `local` → session.prContent trả null; tiêu đề quá trần → bỏ nội dung, bước vẫn đạt', async () => {

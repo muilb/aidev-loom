@@ -3,9 +3,9 @@
 // (target đã kiểm) CHỈ tới renderer của cửa sổ chính; renderer nghe bằng `window.aidev.window.onNavigate(cb)` và gọi
 // `navigate(screen, location, target)` (thông báo OS dùng chung đường này, T-16-33). Không import electron.
 
-/** Chỗ cần tới trong màn (`ScreenTarget` của khung UI): thẻ approval, provider ở Settings › Agent. */
+/** Chỗ cần tới trong màn (`ScreenTarget` của khung UI): thẻ approval, provider ở Settings › Agent, thẻ ở Bảng việc. */
 export interface NavigateCard {
-  kind: 'approval' | 'provider';
+  kind: 'approval' | 'provider' | 'card';
   id: string;
 }
 
@@ -54,7 +54,7 @@ function isToken(v: unknown): v is string {
 function parseCard(raw: unknown): NavigateCard | null {
   if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) return null;
   const { kind, id, ...rest } = raw as Record<string, unknown>;
-  if (Object.keys(rest).length > 0 || (kind !== 'approval' && kind !== 'provider') || !isToken(id)) return null;
+  if (Object.keys(rest).length > 0 || (kind !== 'approval' && kind !== 'provider' && kind !== 'card') || !isToken(id)) return null;
   return { kind, id };
 }
 

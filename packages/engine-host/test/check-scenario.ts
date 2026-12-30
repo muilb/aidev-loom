@@ -5,6 +5,7 @@ import { randomBytes } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import type { AgentEvent, AgentRunInput, ApiError, AuditKeyring, CheckStepOutput, DecisionProvider, ProcessResult } from '@aidev/contracts';
+import { createGitWorkspace } from '@aidev/adapter-git';
 import { createProviderRegistry } from '@aidev/kernel';
 import { createFakeProvider, type FakeStep } from '@aidev/provider-fake';
 import { afterEach, expect } from 'vitest';
@@ -67,6 +68,8 @@ export interface ScenarioOptions {
   decisionProvider?: DecisionProvider;
   /** Khoá trạm của bảng việc (F17). */
   stationKey?: StationKeyPort;
+  /** Trả lời của `gh` cho lệnh này; `undefined` = như mặc định. */
+  gh?: (args: readonly string[]) => string | undefined;
 }
 
 interface CheckRow { attempt: number; state: string; reason: string | null; out: CheckStepOutput | null }
@@ -124,10 +127,12 @@ export async function scenario(o: ScenarioOptions) {
   const gh = { run(_cwd: string, args: readonly string[]) {
     const create = args[0] === 'pr' && args[1] === 'create';
     if (create) prCreates.push(args);
-    return Promise.resolve(ok(args[0] === 'api' ? 'dev-a\n' : create ? `${PR_URL}\n` : ''));
+    return Promise.resolve(ok(o.gh?.(args) ?? (args[0] === 'api' ? 'dev-a\n' : create ? `${PR_URL}\n` : '')));
   } };
+  // Bộ đọc PR nằm trong `workspace`: dựng lại với `gh` giả, nếu không nó gọi `gh` thật của máy.
+  const workspace = createGitWorkspace({ git: real.git, mutex: real.mutex, gh });
   const engine = startEngine({
-    aidevHome: home, keyring: RING, dbFile: ':memory:', providers, git: { ...real, gh }, hiddenWorkflows: [], onError,
+    aidevHome: home, keyring: RING, dbFile: ':memory:', providers, git: { ...real, gh, workspace }, hiddenWorkflows: [], onError,
     ...(o.workflows ? { workflowsDir: wfDir } : {}), ...(o.decisionProvider ? { decisionProvider: o.decisionProvider } : {}),
     ...(o.stationKey ? { stationKey: o.stationKey } : {}),
   });

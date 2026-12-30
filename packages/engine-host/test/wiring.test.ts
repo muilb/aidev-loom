@@ -114,6 +114,14 @@ describe('engine-host nối dây đợt 2 (T-04-07)', () => {
     expect(errors).toEqual([]);
   });
 
+  it('T-07-12: session.reviews được đăng ký: session không có bước review → trang rỗng', async () => {
+    const { call } = boot();
+    await call('command', 'settings.update', FAKE_CHAIN);
+    const created = await call('command', 'session.create', { workflowId: 'chat', request: 'xin chào' });
+    const sessionId = (created.output as unknown as { session: { id: string } }).session.id;
+    await expect(call('query', 'session.reviews', { sessionId })).resolves.toMatchObject({ ok: true, output: { items: [], nextCursor: null } });
+  });
+
   it('T-09-15: session.findings của service-review được đăng ký: session thật → trang rỗng, session lạ → not_found', async () => {
     const { call, errors } = boot();
     await call('command', 'settings.update', FAKE_CHAIN);

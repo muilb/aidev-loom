@@ -1,7 +1,8 @@
 // Branch / PR của session (F03 R1c, F01 R8, F10 §6; T-03-08): MỘT cách đọc cho `session.get` (khối `git`), node của topic
 // `sessions` và node của `session.tree` (`service-views` import từ đây). Nguồn: `sessions.workspace_json` và output bước
 // `git.pr` mới nhất. Dữ liệu hỏng → `null`, không làm lỗi cả câu trả lời.
-import { AidevBranchSchema, GitPrOutputSchema, SESSION_GIT_CONFLICTS_SHOWN, WorkspaceInfoSchema, type GitPrOutput, type PrContent, type SessionGitView } from '@aidev/contracts';
+import { AidevBranchSchema, GitPrOutputSchema, SESSION_GIT_CONFLICTS_SHOWN, WorkspaceInfoSchema, type GitPrOutput, type PrContentView, type SessionGitView } from '@aidev/contracts';
+import { shownStderr } from './stderr-tail.ts';
 
 /** Biểu thức SQL trên bảng `sessions` (không alias): kết quả `git.pr` mới nhất, nhận ra qua `uses` của step trong snapshot; lần chạy bị dừng không đẩy thì không tính. */
 export const PR_OUTPUT_SQL = `(SELECT sr.output_json FROM step_runs sr WHERE sr.session_id = sessions.id AND sr.output_json IS NOT NULL AND CASE WHEN json_valid(sr.output_json) THEN json_extract(sr.output_json, '$.pushBlocked') END IS NULL
@@ -30,10 +31,10 @@ function httpsPr(out: GitPrOutput | undefined): string | null {
 
 const prOutput = (json: string | null): GitPrOutput | undefined => GitPrOutputSchema.safeParse(parse(json)).data;
 
-/** Nội dung PR để sao chép (F10 R6d); không phải `compare`, hoặc dữ liệu cũ không lưu nội dung → `null`. */
-export function prContent(json: string | null): PrContent | null {
-  const { title, body } = prOutput(json) ?? {};
-  return title === undefined || body === undefined ? null : { title, body };
+/** Nội dung PR để sao chép (F10 R6d), kèm phần cuối stderr của lệnh tạo PR nếu lệnh lỗi (§5); không phải `compare`, hoặc dữ liệu cũ không lưu nội dung → `null`. */
+export function prContent(json: string | null): PrContentView | null {
+  const { title, body, commandStderrTail } = prOutput(json) ?? {};
+  return title === undefined || body === undefined ? null : { title, body, ...(commandStderrTail === undefined ? {} : { commandStderrTail: shownStderr(commandStderrTail) }) };
 }
 
 /** `branch` / `prUrl` của node cây. */

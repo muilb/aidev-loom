@@ -97,7 +97,7 @@ it('R10, R24: engine chưa trả giờ cập nhật, cỡ hay workflow thì vẫ
   expect([get({}), get({ syncedAt: null }), get({ syncedAt: 1 })]).toEqual([null, null, 1]);
   const item = { cardId: id(10), contentHash: HASH, agentRequest: 'x', workflow: null, fromBase: false, blocked: null };
   const preview = (o: object) => ENGINE_QUERIES['board.acceptPreview'].output.parse({ items: [{ ...item, ...o }] }).items[0];
-  expect(preview({})).toEqual({ ...item, size: null, workflowId: null });
+  expect(preview({})).toEqual({ ...item, size: null, workflowId: null, pr: null });
   expect(preview({ size: 'S', workflowId: 'implement' })).toMatchObject({ size: 'S', workflowId: 'implement' });
 });
 

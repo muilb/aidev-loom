@@ -348,6 +348,8 @@
     "transition_not_allowed": "Trạm không cho chuyển thẻ này. Thẻ có thể vừa đổi ở nơi khác.",
     "station_offline": "Đang mất kết nối tới trạm, chưa gửi được.",
     "not_implemented": "Bản app này chưa có chức năng này.",
+    "fix_running": "PR của thẻ đang được sửa theo góp ý. Session đó xong thì bắt đầu được.",
+    "pr_unreadable": "Chưa đọc lại được PR đang review nên chưa bắt đầu. Kiểm tra kết nối tới GitHub rồi thử lại.",
     "other": "Không thực hiện được ({{code}})."
   },
   "action": {
@@ -410,6 +412,11 @@
     "submit": "Nhận {{count}} việc",
     "back": "Quay lại bảng",
     "changed": "Thẻ này vừa đổi hoặc vừa thêm sau khi bạn mở màn. Đọc lại rồi chọn nếu muốn nhận.",
+    "place": {
+      "willNew": "Sẽ mở PR mới: {{reason}}",
+      "unreadable": "Chưa đọc được PR nên chưa sửa tiếp được. Không muốn chờ thì chọn \"Mở PR mới\".",
+      "running": "PR này đang có một session sửa. Nhận rồi thì thẻ chạy sau khi session đó xong."
+    },
     "fromBase": {
       "no_session": "Máy này không có lần làm trước: sẽ làm lại từ branch base.",
       "commit_lost": "Lần làm trước không còn commit trong repo, hoặc không chạy trong worktree: sẽ làm lại từ branch base."
@@ -430,6 +437,8 @@
   },
   "progress": {
     "stale": "Thẻ hoặc workflow đã đổi sau khi bạn nhận nên chưa chạy. Mở \"Nhận các việc của tôi\" để đọc và nhận lại.",
+    "prChanged": "PR đang review đã đổi sau khi bạn nhận nên chưa chạy. Mở \"Nhận các việc của tôi\" để xem lại nơi sửa rồi nhận lại.",
+    "placeMissing": "Cách tính nơi sửa đã đổi, cần nhận lại. Mở \"Nhận các việc của tôi\" để chọn nơi sửa rồi nhận.",
     "branch": "Nhánh",
     "checks": {
       "passed": "Check đạt",
@@ -473,6 +482,8 @@
     "project_untrusted": "project chưa được tin cậy",
     "workflow_untrusted": "workflow chưa được tin cậy",
     "agent_not_ready": "agent chưa đăng nhập",
+    "fix_running": "đang sửa PR này theo góp ý",
+    "pr_unreadable": "chưa đọc lại được PR đang review",
     "sessions_full": "đã chạy đủ số việc cùng lúc",
     "approvals_full": "nhiều việc đang đợi duyệt",
     "failed_streak": "nhiều việc lỗi liên tiếp, bấm \"Nhận tiếp\" khi đã xem",

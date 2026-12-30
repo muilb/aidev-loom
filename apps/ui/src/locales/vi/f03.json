@@ -136,6 +136,20 @@
       "pushedNoPr": "Đã đẩy branch lên remote:",
       "pushedAt": "(commit {{sha}}).",
       "noPr": "Không có PR: remote không phải GitHub nên app không tạo PR.",
+      "openHostPage": "Branch đã push, hãy mở trang tạo PR của host.",
+      "copyTitle": "Sao chép tiêu đề",
+      "copyBody": "Sao chép nội dung",
+      "copiedTitle": "Đã sao chép tiêu đề PR.",
+      "copiedBody": "Đã sao chép nội dung PR.",
+      "copyContentFailed": "Không sao chép được.",
+      "stderr": "Xem lỗi lệnh in ra",
+      "fallback": {
+        "gh_failed": "App đã thử tạo PR bằng gh nhưng không được.",
+        "command_failed": "Lệnh tạo PR của project chạy lỗi.",
+        "command_no_url": "Lệnh tạo PR của project đã chạy nhưng không trả về link PR dùng được.",
+        "command_timeout": "Lệnh tạo PR của project chạy quá giờ nên đã bị dừng.",
+        "untrusted_command": "Lệnh tạo PR của project chưa được tin cậy nên app không chạy."
+      },
       "openFolder": "Mở thư mục",
       "error": {
         "no_shell": "Chỉ mở được trong ứng dụng desktop.",

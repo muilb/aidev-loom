@@ -62,6 +62,9 @@ function BoardView({ projectId, data: { board, local }, connected }: { projectId
   const [filter, setFilter] = useBoardFilter(board);
   const { page, open: openPage, close: closePage, buttons } = useBoardPage();
   useScreenTarget('plan', projectId, () => openPage('plan'));
+  const { target } = useShell();
+  const wanted = target?.kind === 'card' ? target.id : '';
+  useScreenTarget('card', wanted, () => (closePage(), open(wanted)));
   return (
     <>
       <BoardSidebar board={{ sprints: board.sprints, filter, onChange: setFilter, sprintButton: <SprintButton projectId={projectId} board={board} readOnly={!connected} /> }} />

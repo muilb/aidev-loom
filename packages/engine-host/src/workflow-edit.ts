@@ -8,7 +8,7 @@ import type { PromptBlob, WorkflowSourcePort } from '@aidev/service-workflow-cat
 import type { WorkflowTextPort } from '@aidev/service-workflow-library';
 import { type PromptFileSource, promptSource } from './prompt-files.ts';
 import type { EngineGit } from './runtime.ts';
-import { localDir, removeFile, UnsafePathError, writeFiles } from './safe-files.ts';
+import { localDir, pathInside, removeFile, UnsafePathError, writeFiles } from './safe-files.ts';
 import type { UserWorkflows } from './user-workflows.ts';
 import { previewPromptText } from './workflow-trust.ts';
 
@@ -31,17 +31,23 @@ function wholeText(blob: PromptBlob): string | null {
 }
 
 /** Lỗi đường dẫn thành lỗi của lệnh; câu lỗi không có đường dẫn. */
-function guarded<T>(where: string, fn: () => T): T {
+function guarded<T>(where: string, fn: () => T, verb = 'ghi được vào'): T {
   try {
     return fn();
   } catch (err) {
-    if (err instanceof UnsafePathError) throw new ApiFailure(apiError('unsupported', `Không ghi được vào ${where}: ${err.message}`));
+    if (err instanceof UnsafePathError) throw new ApiFailure(apiError('unsupported', `Không ${verb} ${where}: ${err.message}`));
     throw err;
   }
 }
 
 const dataOf = ({ path: p, text }: { path: string; text: string }) => ({ path: p, data: Buffer.from(text, 'utf8') });
 const OWN = 'thư mục workflows';
+
+/** File prompt đang có trong thư mục của người dùng, đúng tên thật trên đĩa; không có → null, có mà không đọc được đủ → `text` null. */
+export const userPromptReader = (userFiles: UserWorkflows) => (file: string): { text: string | null } | null => guarded(OWN, () => {
+  const at = fs.existsSync(userFiles.dir) ? fs.lstatSync(pathInside(localDir(userFiles.dir), file), { throwIfNoEntry: false }) : undefined;
+  return at ? { text: at.isFile() ? wholeText(userFiles.promptBlob(file)) : null } : null;
+}, 'đọc được từ');
 
 export function workflowTextPort({ db, git, workflows, userFiles, onError }: WorkflowTextDeps): WorkflowTextPort {
   const store = createProjectStore(db);
