@@ -1,5 +1,5 @@
 // Form tạo và sửa thẻ (F17 R5, R28; T-17-20). Ô mà nơi khác vừa đổi cùng lúc thì hiện bản mới cạnh chữ đang viết; chọn xong mới lưu.
-import { CARD_LIMITS, CARD_TOKENS, MAX_REQUEST_CHARS, STATION_LIMITS, type BoardSnapshot, type Card } from '@aidev/contracts';
+import { CARD_LIMITS, CARD_TOKENS, MAX_REQUEST_CHARS, STATION_LIMITS, type BoardSnapshot, type Card, type CardDraft, type ReadyGap } from '@aidev/contracts';
 import { useQuery } from '@tanstack/react-query';
 import { useId, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -13,6 +13,7 @@ import { intlLocale, isLanguage } from '../../i18n/i18n.ts';
 import { visibleCode, visibleName } from '../sessions/common/visibleText.ts';
 import type { CardField, CardForm } from './card-form.ts';
 import { useCardForm, type CardFormState } from './useCardForm.ts';
+import { useCardOptions } from './useCardOptions.ts';
 import { useGapsText } from './useGapsText.ts';
 
 interface FieldProps {
@@ -92,17 +93,25 @@ export interface CardFormViewProps {
   code: string;
   board: BoardSnapshot;
   readOnly: boolean;
-  onSaved(cardId: string): void;
+  /** Thẻ đang ở kế hoạch sprint: người và cỡ đặt ở kế hoạch, nên form không hỏi lại hai ô đó (R37). */
+  planned?: boolean;
+  onSaved(cardId: string, sent: CardDraft): void;
 }
 
-export function CardFormView({ projectId, card, code, board, readOnly, onSaved }: CardFormViewProps) {
+/** Mục mà kế hoạch sprint tự lo. */
+const PLAN_GAPS: readonly ReadyGap[] = ['assignee', 'size', 'size_too_large', 'sprint'];
+
+export function CardFormView({ projectId, card, code, board, readOnly, planned = false, onSaved }: CardFormViewProps) {
   const { t, i18n } = useTranslation('f17');
   const gapsText = useGapsText();
   const f = useCardForm(projectId, card, board, onSaved);
   const workflows = useWorkflowOptions(projectId, f.form.workflow);
   const number = new Intl.NumberFormat(intlLocale(isLanguage(i18n.language) ? i18n.language : 'vi'));
   const lengthId = useId();
-  const none = ['', t('form.choose')] as const;
+  const options = useCardOptions(board.members);
+  // Còn chữ chưa lưu ở hai ô này thì vẫn hiện, để không lưu thứ người dùng không thấy.
+  const asks = (name: 'assigneeId' | 'size') => !planned || f.form[name] !== f.now[name];
+  const gaps = planned ? f.gaps.filter((g) => !PLAN_GAPS.includes(g)) : f.gaps;
   const failed = useSaveError(f.save.error);
   const state = f.clash.length > 0 ? t('form.pick') : (failed ?? (readOnly ? t('form.offline') : undefined));
   return (
@@ -128,16 +137,12 @@ export function CardFormView({ projectId, card, code, board, readOnly, onSaved }
           {t('form.length', { used: number.format(f.length), max: number.format(MAX_REQUEST_CHARS) })}
         </p>
       )}
-      <Choice
-        f={f}
-        name="assigneeId"
-        options={[none, ...board.members.map((m) => [m.id, visibleName(m.name)] as const)]}
-        disabled={card !== null && card.state !== 'backlog' && card.state !== 'ready'}
-      />
-      <Choice f={f} name="size" options={[none, ['S', 'S'], ['M', 'M'], ['L', 'L']]} hint={t('form.sizeHint', { s: number.format(CARD_TOKENS.S), m: number.format(CARD_TOKENS.M) })} />
+      {planned && <p className="sh-hint">{t('plan.formHint')}</p>}
+      {asks('assigneeId') && <Choice f={f} name="assigneeId" options={options.assigneeId} disabled={card !== null && card.state !== 'backlog' && card.state !== 'ready'} />}
+      {asks('size') && <Choice f={f} name="size" options={options.size} hint={t('form.sizeHint', { s: number.format(CARD_TOKENS.S), m: number.format(CARD_TOKENS.M) })} />}
       <Choice f={f} name="mode" options={[['agent', t('mode.agent')], ['self', t('mode.self')]]} />
       {f.form.mode === 'agent' && <Choice f={f} name="workflow" options={workflows} />}
-      {f.gaps.length > 0 && <p className="sh-hint">{gapsText(code, f.gaps)}</p>}
+      {gaps.length > 0 && <p className="sh-hint">{gapsText(code, gaps)}</p>}
       <SaveBar changes={f.changes} saving={f.save.isPending} valid={f.invalid.size === 0 && f.clash.length === 0 && !readOnly} onUndo={f.undo}>
         {state !== undefined && <span className={readOnly && failed === undefined ? 'sh-hint' : 'sh-error-line'}>{state}</span>}
       </SaveBar>
