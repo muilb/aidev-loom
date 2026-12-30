@@ -1,5 +1,6 @@
-// Đọc lại khi engine báo đổi (F17 R24, F03 R2). `invalidateQueries` không đủ khi đang đọc dở: lần đọc đầu tiên thì nó bỏ qua tin, nên màn
-// đứng ở bản cũ; các lần sau thì nó đọc lại từ đầu, nên tin tới dồn dập làm màn không bao giờ có bản mới.
+// Đọc lại dữ liệu khi engine báo đổi hay khi quay lại màn (F17 R24, F03 R2). `invalidateQueries` không đủ khi đang đọc dở: lần đọc đầu tiên
+// thì nó bỏ qua tin; các lần sau thì nó bỏ lần đọc dở để đọc lại từ đầu, mà một lần đọc có thể mất vài giây, nên tin tới dồn dập làm màn
+// đứng mãi ở bản cũ. Không đặt hạn chờ ở đây: máy đọc chậm hơn hạn thì lần nào cũng bị bỏ. Một lệnh git đứng thì engine tự dừng.
 import type { Query, QueryClient, QueryFilters, QueryKey } from '@tanstack/react-query';
 
 /** Lần đọc thêm đang chờ lần đọc hiện tại xong. */
