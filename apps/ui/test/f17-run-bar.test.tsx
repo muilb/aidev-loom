@@ -37,7 +37,7 @@ describe('thanh nút chạy', () => {
   it('AC-17-36: trạm khác phiên bản → dòng "Chờ:" ghi đúng lý do đó, không ghi mất kết nối', async () => {
     const { fake } = await openBoard();
     act(() => fake.setStatus({ connection: 'version_mismatch', outdated: 'station', waiting: [{ reason: 'version_mismatch' }] }));
-    await waitFor(() => expect(document.querySelector('.bd-wait[role="status"]')?.textContent).toBe('Chờ: trạm khác phiên bản.'));
+    expect(await screen.findByText('Chờ: trạm khác phiên bản.')).toBeTruthy();
     expect(document.body.textContent).not.toMatch(/mất kết nối/i);
   });
 

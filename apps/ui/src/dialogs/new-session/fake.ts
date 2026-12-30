@@ -157,7 +157,7 @@ export function fakePreview(wf: WorkflowSummary, { params = {}, projectId, base 
     ...(opts.notices ? { notices: opts.notices } : {}),
     teamRestrictions: projectId === undefined ? null : (opts.teamRestrictions ?? {}),
     workflow: { source: wf.source, hash: opts.hash?.(wf) ?? HASH, configSha: projectId === undefined && wf.source !== 'project' ? null : FAKE_BASE_SHA[base?.kind ?? 'remote'] },
-    trust: wf.source !== 'project' ? 'not_required' : opts.untrusted?.(wf) ? 'untrusted' : 'trusted',
+    trust: wf.source === 'built-in' ? 'not_required' : opts.untrusted?.(wf) ? 'untrusted' : 'trusted',
   };
 }
 
@@ -166,6 +166,10 @@ function fakeGate(wf: WorkflowSummary, input: ApiParsedInput<'session.create'>, 
   const hash = opts.hash?.(wf) ?? HASH;
   const seen = input.expectedWorkflow;
   if (seen && (seen.hash !== hash || seen.source !== wf.source)) throw new ApiFailure(apiError('conflict', 'fake: workflow đã đổi', { reason: WORKFLOW_CHANGED }));
+  if (wf.source === 'user' && opts.untrusted?.(wf)) {
+    const workflow = { source: 'user' as const, id: wf.id, configSha: null, files: [{ kind: 'workflow' as const, path: `workflows/${wf.id}.yaml`, reason: 'changed' as const }] };
+    throw new ApiFailure(apiError('trust_required', 'fake: workflow của người dùng chưa xác nhận', { trust: { projectId: input.projectId ?? null, added: [], changed: [], removed: [], workflow } }));
+  }
   if (input.projectId !== undefined && wf.source === 'project' && opts.untrusted?.(wf)) {
     const workflow = { id: wf.id, configSha: FAKE_BASE_SHA.remote, files: [{ kind: 'workflow' as const, path: `.aidev/workflows/${wf.id}.yaml`, reason: 'new' as const }] };
     throw new ApiFailure(apiError('trust_required', 'fake: workflow chưa tin cậy', { trust: { projectId: input.projectId, added: [], changed: [], removed: [], workflow } }));

@@ -4,7 +4,7 @@ import { createProviderRegistry } from '@aidev/kernel';
 import { claudeLike, codexLike, kernelEnv, type KernelEnv } from '@aidev/kernel/testing';
 import { registerSettingsHandlers } from '@aidev/service-settings';
 import { afterEach, describe, expect, it } from 'vitest';
-import { loadCatalog, type PreviewPorts, registerWorkflowCatalogHandlers, workflowCommandIssues, workflowNeedsPlugin } from '../src/index.ts';
+import { loadCatalog, type PreviewPorts, registerWorkflowCatalogHandlers, workflowCommandIssues, workflowNeedsPlugin } from './catalog-handlers.ts';
 
 const PID = '01JF0000000000000000000001';
 const SCHEMA = { type: 'object', properties: { ok: { type: 'boolean' } }, required: ['ok'], additionalProperties: false };

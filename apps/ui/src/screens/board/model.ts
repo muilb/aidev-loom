@@ -46,8 +46,10 @@ export function moveTargets(card: Card, hasOpenSprint: boolean, me: string | nul
 /**
  * `afterId` để thẻ đứng ngay trước `targetId` (`null` = cuối cột), tính trên cả cột nên thẻ đang bị lọc ẩn vẫn giữ chỗ. `undefined` = thẻ
  * đích vừa rời cột: không còn chỗ để tính, thẻ đang kéo ở yên. */
-export function afterIdBefore(column: readonly BoardCard[], cardId: string, targetId: string | null): string | null | undefined {
-  const ids = column.map((c) => c.card.id).filter((id) => id !== cardId);
+export const afterIdBefore = (column: readonly BoardCard[], cardId: string, targetId: string | null) => afterIdIn(column.map((c) => c.card.id), cardId, targetId);
+/** Như trên, cho một danh sách id bất kỳ. */
+export function afterIdIn(all: readonly string[], cardId: string, targetId: string | null): string | null | undefined {
+  const ids = all.filter((id) => id !== cardId);
   const at = targetId === null ? ids.length : ids.indexOf(targetId);
   return at < 0 ? undefined : (ids[at - 1] ?? null);
 }
@@ -59,10 +61,10 @@ export interface Steps {
 }
 
 /** `Steps` của mọi thẻ đang thấy trong một cột. Tính một lượt cho cả cột: dò riêng từng thẻ thì cột 5 000 thẻ mất hơn nửa giây. */
-export function columnSteps(column: readonly BoardCard[], shown: readonly BoardCard[]): Map<string, Steps> {
-  const ids = column.map((c) => c.card.id);
+export const columnSteps = (column: readonly BoardCard[], shown: readonly BoardCard[]) => stepsIn(column.map((c) => c.card.id), shown.map((c) => c.card.id));
+/** Như trên, cho một danh sách id bất kỳ. */
+export function stepsIn(ids: readonly string[], seen: readonly string[] = ids): Map<string, Steps> {
   const at = new Map(ids.map((id, i) => [id, i]));
-  const seen = shown.map((c) => c.card.id);
   return new Map(
     seen.map((id, i) => {
       const above = seen[i - 1];

@@ -21,7 +21,7 @@ import { createSettingsStore, decisionsSettings, providerMaxConcurrent, type Set
 import { type LayeredCatalog, stepChain, type WorkflowSourcePort } from '@aidev/service-workflow-catalog';
 import { BUILTIN_STEP_TYPES } from '@aidev/steps';
 import { unsupportedStepGateways } from './step-gateways.ts';
-import { type PromptFileSource, promptSource } from './prompt-files.ts';
+import { promptSource } from './prompt-files.ts';
 import { engineShellInspector } from './shell-inspector.ts';
 
 /** git dùng chung trong engine: một `GitClient` + một `RepoMutex` cho mọi repo (INV-19). */
@@ -75,10 +75,10 @@ export interface EngineRuntimeOptions {
   workflows?: WorkflowSourcePort;
   /** Danh mục nhiều nguồn trên `workflows` (`engineCatalog`), chung với `workflow.*`. */
   catalog: LayeredCatalog;
-  /** `prompt_file` của workflow người dùng (`userWorkflows`). */
-  userFiles?: PromptFileSource | undefined;
-  /** Prompt của workflow project: đúng nội dung cổng tạo session đã kiểm (`checkedWorkflowFiles`). */
-  workflowFiles?: Required<Pick<SnapshotSources, 'promptFile'>> | undefined;
+  /** Cổng của workflow người dùng (`userWorkflowTrust`, T-05-25); vắng → session không chạy được nguồn đó. */
+  userTrust?: { gate: NonNullable<KernelRuntime['userWorkflowGate']> } | undefined;
+  /** `prompt_file` theo nguồn của workflow (`promptSource`); vắng → chỉ built-in. */
+  promptFile?: SnapshotSources['promptFile'];
   /** Ngôn ngữ ưu tiên của hệ thống (init `systemLanguages`) → ngôn ngữ mặc định của settings (F12 R13). */
   systemLocales?: readonly string[];
   /** Cổng tạo session theo project (T-12-18; `service-project` `createProjectGate`), engine.ts dựng khi có git. */
@@ -213,7 +213,8 @@ export function createEngineRuntime(o: EngineRuntimeOptions): EngineRuntime {
     providers: o.providers,
     steps: stepRegistry(BUILTIN_STEP_TYPES),
     stepGateways: o.sessionConfig?.stepGateways ?? unsupportedStepGateways,
-    snapshotSources: { ...o.sessionConfig?.snapshotSources, promptFile: promptSource(o.workflows, o.workflowFiles?.promptFile, o.userFiles), customRoles: customRolesSource(o.providers, settings, o.projectAgents) },
+    snapshotSources: { ...o.sessionConfig?.snapshotSources, promptFile: o.promptFile ?? promptSource(o.workflows, undefined), customRoles: customRolesSource(o.providers, settings, o.projectAgents) },
+    ...(o.userTrust ? { userWorkflowGate: o.userTrust.gate } : {}),
     ...(o.sessionConfig?.snapshotSlots ? { snapshotSlots: o.sessionConfig.snapshotSlots } : {}),
     ...(o.sessionConfig?.openPlugin ? { openPlugin: o.sessionConfig.openPlugin } : {}),
     findings: createFindingsPort({ db: o.services.db, now: o.services.now }),
