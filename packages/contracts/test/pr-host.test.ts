@@ -44,6 +44,11 @@ describe('prLinkOf', () => {
     expect(prLinkOf(other)).toBeUndefined();
   });
 
+  it('AC-10-21: thế một lượt; tên nhánh có chữ `{branch}`, `{base}` hay `{web}` không bị thế tiếp', () => {
+    const odd = { host: 'other' as const, remoteUrl: 'https://git.example.test/team/app.git', baseBranch: '{branch}', branch: 'a/{base}-{web}' };
+    expect(prLinkOf({ ...odd, newUrl: '{web}/new?b={base}&h={branch}' })).toBe('https://git.example.test/team/app/new?b=%7Bbranch%7D&h=a%2F%7Bbase%7D-%7Bweb%7D');
+  });
+
   it('không suy được trang web → không có link, trừ mẫu other có địa chỉ đầy đủ', () => {
     const bare = { remoteUrl: '/srv/app.git', ...at };
     for (const host of ['github', 'gitlab', 'bitbucket'] as const) expect(prLinkOf({ host, ...bare })).toBeUndefined();
