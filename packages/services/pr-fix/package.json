@@ -1,0 +1,17 @@
+{
+  "name": "@aidev/service-pr-fix",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "F10 R8b, R14 giao agent sửa theo góp ý trên PR: điều kiện, tạo session sửa, tóm tắt lần sửa (ADR-030).",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "dependencies": {
+    "@aidev/contracts": "workspace:*",
+    "@aidev/kernel": "workspace:*"
+  }
+}

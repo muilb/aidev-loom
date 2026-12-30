@@ -1,5 +1,5 @@
 // Khung chung của các bộ dò (F08 R13): mỗi hệ một hàm thuần, nhận file ở gốc repo, trả phần của hệ đó. Bộ dò không biết các hệ khác;
-// tên check, gộp và ghi chú trùng do `propose.ts` lo. Lệnh lấy từ câu viết sẵn trong bộ dò, không ghép chữ đọc từ repo.
+// tên check, gộp và ghi chú trùng do `propose.ts` của `service-project-checks` lo. Lệnh lấy từ câu viết sẵn trong bộ dò, không ghép chữ đọc từ repo.
 import type { ApiOutput } from '@aidev/contracts';
 
 type Proposal = ApiOutput<'project.proposeChecks'>;

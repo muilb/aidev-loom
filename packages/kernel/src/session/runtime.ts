@@ -246,6 +246,11 @@ export interface KernelRuntime {
   /** Cổng tạo session theo project (T-12-18); bỏ trống = không chặn gì ngoài `project_required`. */
   projectGate?: ProjectGate;
   /**
+   * Cổng của workflow người dùng (F05 R2b, T-05-25): bản khác lần app lưu hay xác nhận gần nhất → `trust_required`. Có cả khi session
+   * không có project. Bỏ trống → không session nào chạy được workflow nguồn `user`.
+   */
+  userWorkflowGate?(req: { projectId: string | null; entry: WorkflowEntry; configAt?: string }): Promise<ApiFailure | null>;
+  /**
    * Worktree của session (F10 R1, T-10-08): engine-host nối `adapters/git` (khoá repo dùng chung, thư mục worktrees).
    * Bỏ trống → session có base đã chốt không tạo được worktree (`workspace_error` khi chạy lần đầu).
    */

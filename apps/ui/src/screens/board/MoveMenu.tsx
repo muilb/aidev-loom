@@ -3,19 +3,17 @@ import type { Card } from '@aidev/contracts';
 import { DropdownMenu } from 'radix-ui';
 import { useTranslation } from 'react-i18next';
 import { moveTargets, type MoveTarget } from './model.ts';
+import { OrderItems, type OrderItemsProps } from './OrderItems.tsx';
 import { useGapsText } from './useGapsText.ts';
 
-export interface MoveMenuProps {
+export interface MoveMenuProps extends OrderItemsProps {
   card: Card;
   /** Số việc, ví dụ `WS-12`. */
   code: string;
   hasOpenSprint: boolean;
   me: string | null;
-  /** `undefined` = đã ở đầu hoặc cuối cột. */
-  steps: { up: string | null | undefined; down: string | null | undefined };
   disabled: boolean;
   onMove(to: MoveTarget): void;
-  onReorder(afterId: string | null): void;
 }
 
 export function MoveMenu({ card, code, hasOpenSprint, me, steps, disabled, onMove, onReorder }: MoveMenuProps) {
@@ -37,16 +35,7 @@ export function MoveMenu({ card, code, hasOpenSprint, me, steps, disabled, onMov
               {!result.ok && <div className="sh-hint">{gapsText(code, result.gaps)}</div>}
             </DropdownMenu.Item>
           ))}
-          {(['up', 'down'] as const).map((step) => {
-            const afterId = steps[step];
-            return (
-              afterId !== undefined && (
-                <DropdownMenu.Item key={step} onSelect={() => onReorder(afterId)}>
-                  {t(`move.${step}`)}
-                </DropdownMenu.Item>
-              )
-            );
-          })}
+          <OrderItems steps={steps} onReorder={onReorder} />
         </DropdownMenu.Content>
       </DropdownMenu.Portal>
     </DropdownMenu.Root>

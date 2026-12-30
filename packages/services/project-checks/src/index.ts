@@ -12,3 +12,4 @@ export { type CheckRuns, createCheckRuns } from './runs.ts';
 export { selfTestChecks } from './self-test.ts';
 export type { SelfTestPort, SelfTestProject } from './self-test.ts';
 export { trialChecks, type TrialDeps } from './trial.ts'; // R15 (T-08-29)
+export { type ChecksFilePort, writeChecksDraft } from './write.ts'; // R16 (T-08-30)

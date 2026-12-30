@@ -37,6 +37,8 @@ export function sessionGitPort(d: SessionGitDeps): SessionGitPort {
       await ws({ path: worktree, gitDir }).pushChecked({ worktree, remote: 'origin', checkedSha, branch, lfs, user, signal });
       return true;
     },
+    pushContinued: ({ path: worktree, gitDir, continues, user, checkedSha, lfs, signal }) =>
+      ws({ path: worktree, gitDir }).pushContinued({ worktree, continues, user, checkedSha, lfs, signal }),
     createPr: ({ path: worktree, gitDir, branch, user, baseBranch, title, body, signal }) =>
       ws({ path: worktree, gitDir }).createPr({ worktree, branch, user, baseBranch, title, body, signal }),
   };

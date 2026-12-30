@@ -5,7 +5,7 @@ import { createProviderRegistry, withPolicySteps } from '@aidev/kernel';
 import { claudeLike, kernelEnv, type KernelEnv } from '@aidev/kernel/testing';
 import { registerSettingsHandlers } from '@aidev/service-settings';
 import type { ProjectDecisionsSettings } from '@aidev/contracts';
-import { loadCatalog, type PreviewPorts, type PreviewProjectInfo, previewParams, registerWorkflowCatalogHandlers } from '../src/index.ts';
+import { loadCatalog, type PreviewPorts, type PreviewProjectInfo, previewParams, registerWorkflowCatalogHandlers } from './catalog-handlers.ts';
 
 const PID = '01JF0000000000000000000001';
 const agent = (id: string, extra: Record<string, unknown> = {}) => ({ id, uses: 'agent', with: { role: 'reviewer', profile: 'read-only', prompt: id }, ...extra });

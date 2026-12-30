@@ -1,6 +1,7 @@
 // Ghép project trên máy này với project trên trạm (F17 R3, AC-17-24). Xem danh sách không gửi gì về project; chỉ tạo mới mới gửi
 // ký hiệu, tên và địa chỉ repo.
 import { ApiFailure, type ApiInput, type ApiOutput, apiError, redactSecrets, repoKey, stationRepoUrl } from '@aidev/contracts';
+import type { PlanStore } from '@aidev/service-board-plan';
 import type { Connection } from '@aidev/service-station-link';
 import type { BoardCache } from './cache.ts';
 import { created, type Send } from './edits.ts';
@@ -9,7 +10,7 @@ import { stationRecorder } from './record.ts';
 
 const notFound = (reason: string): ApiFailure => new ApiFailure(apiError('not_found', 'Không có project', { reason }));
 
-export function createProjectLinks({ events }: BoardServices, deps: BoardDeps, connection: Connection, send: Send, cache: BoardCache) {
+export function createProjectLinks({ events }: BoardServices, deps: BoardDeps, connection: Connection, send: Send, { cache, plans }: { cache: BoardCache; plans: PlanStore }) {
   const record = stationRecorder(events);
 
   function local(projectId: string): LocalProject {
@@ -51,9 +52,12 @@ export function createProjectLinks({ events }: BoardServices, deps: BoardDeps, c
       const next = target === null ? null : await resolve(target, remote);
       const payload = next === null ? { change: 'project_unlinked' as const, projectId } : { change: 'project_linked' as const, projectId, stationProjectId: next };
       record(payload, () => {
+        const before = deps.projects.get(projectId)?.linkedId ?? null;
         // Gỡ project trong lúc chờ trạm: bỏ cả dòng audit.
         if (!deps.projects.link(projectId, next)) throw notFound('project_not_found');
         cache.forget(projectId);
+        // Bản nháp nói về thẻ của project cũ trên trạm (R37). Ghép lại đúng project đó thì giữ.
+        if (before !== next) plans.forget(projectId);
       });
     },
   };
