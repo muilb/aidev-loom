@@ -2,11 +2,12 @@
 import type { BoardStatus, DomainEventPayloads } from '@aidev/contracts';
 import type { KernelRouter } from '@aidev/kernel';
 import { createClaims, createLinks, createOutbox, createTrack } from '@aidev/service-board-claims';
+import { createPlanStore, type PlanStore } from '@aidev/service-board-plan';
 import { createRunControl, createTaker, type RunControl, type Taker } from '@aidev/service-board-take';
 import { type Connection, createConnection } from '@aidev/service-station-link';
 import { createAccept } from './accept.ts';
 import { createCache } from './cache.ts';
-import { claimed, createEdits, createSend } from './edits.ts';
+import { claimed, createEdits, createSend, linkedStation } from './edits.ts';
 import { createMembership } from './join.ts';
 import { createHeld } from './held.ts';
 import { createMirror } from './mirror.ts';
@@ -34,6 +35,15 @@ function registerCardHandlers(router: KernelRouter, edits: ReturnType<typeof cre
   router.handle('board.sprint.close', async (input) => (await edits.closeSprint(input), OK));
 }
 
+/** Lập sprint (R36, R37): bản nháp chỉ ở máy này. Project phải đang ghép, nếu không thì không có thẻ nào để chọn. */
+function registerPlanHandlers(router: KernelRouter, deps: BoardDeps): PlanStore {
+  const plans = createPlanStore(router.services);
+  router.handle('board.plan.get', ({ projectId }) => ({ current: plans.get(projectId) }));
+  router.handle('board.plan.save', ({ projectId, planRev, plan }) => (linkedStation(deps, projectId), plans.save(projectId, planRev, plan)));
+  router.handle('board.plan.discard', ({ projectId, planRev }) => (plans.discard(projectId, planRev), OK));
+  return plans;
+}
+
 /** `changed`: trạng thái tạm dừng vừa đổi. */
 function registerRunHandlers(router: KernelRouter, control: RunControl, taker: Taker, changed: () => void): void {
   router.handle('board.pause', () => (control.pause(), changed(), OK));
@@ -56,6 +66,7 @@ function watchReleased({ bus }: KernelRouter['services'], changed: (projectId: s
 export function registerBoardHandlers(router: KernelRouter, deps: BoardDeps): () => void {
   const { services } = router;
   const cache = createCache(services);
+  const plans = registerPlanHandlers(router, deps);
   const links = createLinks(services, forgetAccept(services));
   const held = createHeld(deps, cache, links);
   const status = (): BoardStatus => ({
@@ -96,7 +107,7 @@ export function registerBoardHandlers(router: KernelRouter, deps: BoardDeps): ()
   });
   const track = createTrack(services, links, outbox, publishChanged);
   const claims = createClaims(services, links, outbox, async (input, id) => claimed(await send('card.claim', input, id)), track.follow);
-  const projects = createProjectLinks(services, deps, connection, send, cache);
+  const projects = createProjectLinks(services, deps, connection, send, { cache, plans });
   const mirror = createMirror(cache, deps, connection, { now: () => services.now(), changed: (id, cardId) => (publishChanged(id, cardId), held.doubtful(id).forEach(track.recheck)) });
   const accept = createAccept(services, deps, mirror);
   const view = createBoardView(services, deps, { mirror, connection, accept, track, skipped: (card) => taker.skipped(card) });
@@ -126,10 +137,9 @@ export function registerBoardHandlers(router: KernelRouter, deps: BoardDeps): ()
 
   // Lần ngắt trước chưa xoá được tệp khoá ở main thì xoá nốt.
   if (deps.settings.get().joined === null && deps.key.current() !== null) void deps.key.clear();
-  const offs = [dropRemovedProjects(services, deps, cache, mirror), watchReleased(services, publishChanged)];
-  const unwatch = control.watch(publishStatus);
+  const offs = [dropRemovedProjects(services, deps, { cache, plans, mirror }), watchReleased(services, publishChanged), control.watch(publishStatus)];
   deps.settings.onEdited(() => (connection.refresh(), taker.kick()));
   track.resume();
   connection.restart();
-  return () => [...offs, unwatch, taker.close, mirror.stop, track.stop, outbox.close, connection.close, cache.flush].forEach((stop) => stop());
+  return () => [...offs, taker.close, mirror.stop, track.stop, outbox.close, connection.close, cache.flush].forEach((stop) => stop());
 }
