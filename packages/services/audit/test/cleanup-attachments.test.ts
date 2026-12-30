@@ -9,6 +9,7 @@ function make(sizes: Record<string, number> = {}) {
   const t = setup();
   const kept = new Map<string, number>();
   const broken = new Set<string>();
+  const onDelete = { run: () => {} };
   const log: string[] = [];
   const errors: unknown[] = [];
   const provider = {
@@ -17,6 +18,7 @@ function make(sizes: Record<string, number> = {}) {
       log.push(`xoá phiên ${sdk}`);
       if (broken.has(sdk)) return Promise.reject(new Error('EBUSY'));
       sizes[sdk] = 0;
+      onDelete.run();
       return Promise.resolve({ deleted: 1 });
     },
   };
@@ -39,7 +41,7 @@ function make(sizes: Record<string, number> = {}) {
     return kind(await createCleaner(t.e.services, ports).run(items, 'user', CTX()) as never, 'attachments');
   };
   const events = () => t.e.db.prepare("SELECT payload_json AS p FROM events WHERE type = 'data_cleanup'").all<{ p: string }>().map((r) => JSON.parse(r.p) as { kind: string });
-  return { ...t, add, due, run, scan, kept, broken, log, errors, events };
+  return { ...t, add, due, run, scan, kept, broken, onDelete, log, errors, events };
 }
 
 describe('danh sách dọn', () => {
@@ -84,6 +86,14 @@ describe('dọn', () => {
     expect(t.log).toContain(`xoá đính kèm ${ok}`);
     t.broken.clear();
     expect(await t.run()).toMatchObject({ items: 1, skipped: 0 });
+  });
+
+  it('session được ghim trong lúc đang xoá file phiên → giữ đính kèm', async () => {
+    const t = make({ u1: 50 });
+    const s = t.add({ turns: [{ sdk: 'u1' }] });
+    t.onDelete.run = () => void t.e.db.prepare('UPDATE sessions SET pinned = 1 WHERE id = ?').run(s);
+    expect(await t.run()).toEqual({ kind: 'attachments', items: 0, bytes: 0, skipped: 1 });
+    expect(t.log).toEqual(['xoá phiên u1']);
   });
 
   it('phiên SDK còn một session khác đang cần → chưa xong, không xoá phiên đó', async () => {

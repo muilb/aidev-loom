@@ -137,10 +137,10 @@ describe('Settings: giữ bản nháp khi đổi danh mục (T-12-52)', () => {
     const env = await open('general');
     const section = () => screen.findByRole('group', { name: 'Dọn dữ liệu' });
     await env.user.click(within(await section()).getByRole('checkbox'));
-    type(await within(await section()).findByRole('textbox'), '30');
+    type(await within(await section()).findByRole('textbox', { name: 'Xoá khi session đã kết thúc quá (ngày)' }), '30');
     await env.go('Bảo mật');
     await env.go('Chung chưa lưu');
-    expect(within(await section()).getByRole('textbox')).toHaveProperty('value', '30');
+    expect(within(await section()).getByRole('textbox', { name: 'Xoá khi session đã kết thúc quá (ngày)' })).toHaveProperty('value', '30');
     expect(within(await section()).getByRole('button', { name: 'Dọn ngay…' }).getAttribute('aria-disabled')).toBe('true');
     await env.press(await section(), 'Lưu số ngày');
     await waitFor(() => expect(env.marked('Chung')).toBe(false));
