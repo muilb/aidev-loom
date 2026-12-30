@@ -10,6 +10,9 @@ it('trạm giả đóng xong ngay cả khi có kết nối chưa bắt tay TLS x
   app.removeAllListeners('connect');
   try {
     await vi.waitFor(async () => expect(await s.sockets()).toBe(1), { timeout: 2000 });
+    // Bắt tay mà xong thì phía app không tin chứng chỉ tự ký và ngắt ngay: còn nối là chưa bắt tay xong.
+    await new Promise((ok) => setTimeout(ok, 300));
+    expect(await s.sockets()).toBe(1);
     await s.close();
     expect(await s.sockets()).toBe(0);
   } finally {

@@ -1,12 +1,12 @@
 # F10 — Workspace git, commit, PR
-Trạng thái: approved (Owner duyệt 2026-12-09, gồm G2 theo ADR-006; §6 thêm `sessions.workspace_pin_json` (base chốt lúc tạo session, R1), `workspace_json` chỉ ghi khi worktree đã tạo (T-10-08), Owner chốt 2026-12-18, duyệt khi merge PR #275; R2b (chặn agent đổi cấu hình git dùng chung, trần 512 khoá fail-closed, `step_runs.output_json.gitConfig`), R1 nhận lại worktree đã tạo khi engine dừng trước khi ghi `workspace_json`, §6 `workspace_json.gitConfig`, Owner chốt 2026-12-18 (review #245); §6 `gitConfigError` trỏ tới schema contracts `GitConfigErrorSchema` / `GitConfigFailureOutputSchema`, Owner chốt 2026-12-18, duyệt khi merge PR #290; R6 viết lại, thêm R6b–R6e, §5, §6, AC-10-20 đến AC-10-28 và dòng Theo phase (tạo PR cho host ngoài GitHub, Phase 3), Owner chốt phase 2026-12-25, chốt chỗ khai báo và chỗ chạy lệnh 2026-12-29 (chat Claude Duet), chờ Owner duyệt câu chữ khi merge PR)   Phase: 2, 3 (xem dòng Theo phase ở §7)   Liên quan: INV-06, INV-19, INV-21, 02 §3.9, §12.1, §13, §14.1, F12, F13, 01 §6.2 (L4), spike S6
+Trạng thái: approved (Owner duyệt 2026-12-09, gồm G2 theo ADR-006; §6 thêm `sessions.workspace_pin_json` (base chốt lúc tạo session, R1), `workspace_json` chỉ ghi khi worktree đã tạo (T-10-08), Owner chốt 2026-12-18, duyệt khi merge PR #275; R2b (chặn agent đổi cấu hình git dùng chung, trần 512 khoá fail-closed, `step_runs.output_json.gitConfig`), R1 nhận lại worktree đã tạo khi engine dừng trước khi ghi `workspace_json`, §6 `workspace_json.gitConfig`, Owner chốt 2026-12-18 (review #245); §6 `gitConfigError` trỏ tới schema contracts `GitConfigErrorSchema` / `GitConfigFailureOutputSchema`, Owner chốt 2026-12-18, duyệt khi merge PR #290; R6 viết lại, thêm R6b–R6e, §5, §6, AC-10-20 đến AC-10-28 và dòng Theo phase (tạo PR cho host ngoài GitHub, Phase 3), Owner chốt phase 2026-12-25, chốt chỗ khai báo và chỗ chạy lệnh 2026-12-29 (chat Claude Duet), chờ Owner duyệt câu chữ khi merge PR; R1, R9 thêm worktree tạo dở (T-10-21), đề xuất 2026-12-30, chờ Owner duyệt câu chữ; R8b, R11–R16, AC-10-29 đến AC-10-44 (đọc góp ý trên PR và sửa tiếp, ADR-030, Phase 3), Owner chốt ba lựa chọn 2026-12-30, chờ Owner duyệt câu chữ khi merge PR)   Phase: 2, 3 (xem dòng Theo phase ở §7)   Liên quan: INV-06, INV-19, INV-21, 02 §3.9, §12.1, §13, §14.1, F12, F13, 01 §6.2 (L4), spike S6
 
 ## 1. Mục tiêu
 Mỗi session làm việc trong worktree riêng; commit có kiểm soát; push đúng commit đã kiểm, không chạy hook do agent cài; tạo PR.
 
 ## 2. Phạm vi
-- Trong: tạo/dọn worktree, step `git.commit`, step `git.pr`, fork session từ commit, mở thư mục worktree.
-- Ngoài: merge PR, theo dõi trạng thái PR, rebase tự động lên base mới; app tự gọi API của GitLab, Bitbucket, Backlog… (host ngoài GitHub tạo PR bằng lệnh của project, R6e), app giữ khoá đăng nhập của host.
+- Trong: tạo/dọn worktree, step `git.commit`, step `git.pr`, fork session từ commit, mở thư mục worktree, đọc góp ý trên PR GitHub do máy này tạo rồi giao agent sửa (R11–R16, ADR-030).
+- Ngoài: merge PR, đăng bình luận hay đổi trạng thái review trên PR, đọc góp ý ở host ngoài GitHub, rebase tự động lên base mới; app tự gọi API của GitLab, Bitbucket, Backlog… (host ngoài GitHub tạo PR bằng lệnh của project, R6e), app giữ khoá đăng nhập của host.
 
 ## 3. User story
 - Là người dùng, tôi muốn branch `aidev/<user>/<seq>-<tiêu đề>` có commit rõ ràng và PR trỏ đúng base.
@@ -16,13 +16,13 @@ Mỗi session làm việc trong worktree riêng; commit có kiểm soát; push �
 - Là nhóm để code ở GitLab tự dựng (hoặc host khác GitHub), tôi muốn session vẫn kết thúc bằng một PR / merge request có đủ tiêu đề và mục nguồn gốc, không phải viết lại bằng tay.
 
 ## 4. Hành vi
-- R1. **Tạo worktree**: lúc tạo session, fetch (gộp 60 s, R1c) và chốt `baseSha`, `baseBranch`, `baseRef`, `fetchedAt`, cùng lúc băm snapshot (02 §3.9, §3.10); khi session chuyển `running` lần đầu, tạo worktree `<AIDEV_HOME>/worktrees/<sessionId>` từ đúng `baseSha` đã chốt, branch `aidev/<user>/<seq>-<slug>`. Engine dừng sau khi tạo worktree mà trước khi ghi `workspace_json` → lần chạy lại nhận lại worktree đã có khi khớp hết (worktree đã đăng ký của repo, branch của session, HEAD đúng `baseSha` đã chốt, cây sạch, submodule đủ); không khớp → `workspace_error` nêu lý do, không tạo trùng.
+- R1. **Tạo worktree**: lúc tạo session, fetch (gộp 60 s, R1c) và chốt `baseSha`, `baseBranch`, `baseRef`, `fetchedAt`, cùng lúc băm snapshot (02 §3.9, §3.10); khi session chuyển `running` lần đầu, tạo worktree `<AIDEV_HOME>/worktrees/<sessionId>` từ đúng `baseSha` đã chốt, branch `aidev/<user>/<seq>-<slug>`. Engine dừng sau khi tạo worktree mà trước khi ghi `workspace_json` → lần chạy lại nhận lại worktree đã có khi khớp hết (worktree đã đăng ký của repo, branch của session, HEAD đúng `baseSha` đã chốt, cây sạch, submodule đủ); không khớp → `workspace_error` nêu lý do, không tạo trùng. Engine dừng khi đang tạo worktree → lần chạy lại gỡ phần dở rồi tạo mới; có thứ không phải do lần tạo đó sinh ra thì `workspace_error`, không gỡ.
   - **Base**: mặc định `origin/<baseBranch>` ngay sau khi fetch (R1c), **không** lấy HEAD local — `main` local của dev thường cũ hơn của nhóm. `baseBranch` lấy từ tham số `base` của session, không có thì từ branch base mặc định của project (F12 R3).
   - Dev chọn "base local" trong hộp thoại Session mới (F02 R7) hoặc repo không có remote → HEAD của branch base local.
   - Commit base cũng là **commit cấu hình** của session (02 §3.9).
   - `<user>`: namespace của dev, lấy theo thứ tự: login `gh` (nếu đã đăng nhập) → phần trước `@` của `user.email` của repo. Slug hoá như `slug` bên dưới, tối đa 20 ký tự. Hiện và đổi được ở màn Projects › Tổng quan (F12 R3c). Không xác định được → lỗi cấu hình khi tạo session.
   - `slug` lấy từ tiêu đề session: bỏ dấu tiếng Việt (`đ` → `d`), chữ thường, ký tự ngoài `[a-z0-9]` thành `-`, gộp `-` liền nhau, tối đa 40 ký tự. Tiêu đề không còn ký tự nào (ví dụ toàn tiếng Nhật) → dùng `id` của workflow.
-  - `seq` chỉ duy nhất **trên máy này**. Trước khi tạo branch: kiểm tra trùng ở local **và** trên remote (`git ls-remote --heads origin <branch>`, gộp với fetch R1c). Trùng (DB bị xoá, cùng người dùng hai máy) → thêm hậu tố `-2`, `-3`…
+  - `seq` chỉ duy nhất **trên máy này**. Trước khi tạo branch: kiểm tra trùng ở local **và** trên remote (`git ls-remote --heads origin <branch>`, gộp với fetch R1c). Trùng (DB bị xoá, cùng người dùng hai máy) → thêm hậu tố `-2`, `-3`… Tên còn file `refs/heads/<branch>.lock` cũng tính là đã dùng (T-10-47): git bị ngắt giữa lúc tạo branch để lại file đó, app không phân biệt được với git đang chạy nên không xoá. File cũ chỉ khoá đúng một tên branch; người dùng tự xoá được khi đã tắt app và mọi chương trình đang dùng git ở repo đó.
 - R1c. **Fetch**: chỉ branch base, `git fetch --no-tags origin +refs/heads/<baseBranch>:refs/remotes/origin/<baseBranch>`, timeout 120 s, trong khoá repo (02 §14.1).
   - **Gộp fetch**: các session cùng repo + cùng `baseBranch` bắt đầu trong vòng 60 s dùng chung một lần fetch.
   - Fetch lỗi (mất mạng, hết thời gian) → dùng `origin/<baseBranch>` đã có, session vẫn chạy, header F03 và thẻ duyệt hiện "base có thể cũ (fetch lần cuối lúc …)". Chưa từng fetch được → lỗi `workspace_error`, gợi ý chọn base local.
@@ -85,9 +85,50 @@ Mỗi session làm việc trong worktree riêng; commit có kiểm soát; push �
   - Đăng nhập là việc của công cụ đó. Label, người review, bản nháp… do lệnh của project tự đặt.
 - R7. Chỉ push lên `refs/heads/aidev/<user>/…` của **chính dev** (kiểm trong adapter, test riêng); không bao giờ push lên `main`/`master`/`develop`, branch ngoài namespace của mình, hay force push.
 - R8. **Fork**: session mới (cùng workflow hoặc workflow khác) với base = commit cuối của session nguồn; nguồn phải ở trạng thái cuối.
-- R9. **Dọn dẹp**: session kết thúc giữ worktree; màn Projects › Repo lớn có "Dọn worktree của session đã kết thúc > N ngày" (F12 R3d) (hỏi xác nhận, không xoá branch đã push).
+- R8b. **Sửa tiếp trong PR đang review.** Session tách ra để sửa một PR (R14, F17 R23) đẩy tiếp vào branch của PR đó khi đủ **bốn điều kiện**:
+  1. PR còn mở;
+  2. branch của PR thuộc namespace của chính dev (R7) và nằm trong repo này, không phải fork;
+  3. commit cuối của branch trên remote là commit app đẩy lần gần nhất, hoặc **nối tiếp** nó (ví dụ người review bấm "Commit suggestion"); lịch sử bị viết lại thì không đủ;
+  4. repo trên máy có commit cuối đó, sau khi đã fetch.
+  - Điều kiện 3 cho phép "nối tiếp" là điều **Owner chọn ngày 2026-12-30** (bản chốt trước đó ở #847 chỉ nhận đúng commit của app). Các check chạy lại trên cây có commit đó trước khi đẩy.
+    - **Commit không do app đẩy** = commit có ở commit cuối mà không có ở commit app đẩy lần gần nhất và không có ở `origin/<base>`. Vì vậy bấm "Update branch" trên GitHub chỉ tính một commit gộp, không tính các commit của base.
+    - Màn chọn và màn nhận ghi số commit đó, ai viết (nhãn "Bot" như R13), **danh sách file chúng đổi**, và câu "bước kiểm tra sẽ chạy cả code này trên máy bạn". Đánh dấu riêng file khai báo gói (`package.json`, `composer.json`…), file cấu hình viết bằng code (`*.config.js`, `.ts`, `.mjs`, `.cjs`), file script (`*.cmd`, `*.bat`, `*.ps1`, `*.sh`), `.github/` và `.husky/`. Quá 300 file thì ghi số file còn lại; file được đánh dấu luôn hiện đủ.
+    - Có commit như vậy **chạm `.aidev/`** → không cho "Sửa tiếp", chỉ "Mở PR mới" tách từ commit app đẩy lần gần nhất, kèm lý do. Commit nguồn cũng là commit cấu hình của session (02 §3.9), nên nếu không chặn thì vai trò và memory do người khác đổi sẽ được dùng mà chưa ai xem.
+  - Đủ → session tách từ commit cuối trên remote, `workspace_pin_json.continues = {prUrl, branch, sha}` (`sha` = commit đó) ghi lúc tạo session. Worktree vẫn có branch riêng theo R1; chỉ nơi đẩy lên đổi.
+  - Không đủ → chỉ mở được PR mới, app ghi rõ điều kiện nào thiếu. **Không đọc được** PR (mất mạng, chưa đăng nhập `gh`) khác với không đủ: báo lỗi và cho thử lại, không tự chuyển sang PR mới.
+  - PR ở host ngoài GitHub: app không biết PR còn mở hay không nên luôn mở PR mới.
+  - **Ở bước `git.pr`**, engine kiểm lại ngay trước khi đẩy: PR còn mở, là PR của đúng branch sẽ đẩy tới ở chính repo này (khác → `pr_branch_mismatch`), và commit cuối trên remote đúng bằng `continues.sha`. Branch trên remote đã bằng `checkedSha` (chạy lại bước) thì coi là đã đẩy. PR đã đóng, đã gộp hoặc branch có commit mới hơn, dù là nối tiếp → không đẩy, vì phần kiểm tra chưa chạy với commit đó, bước `failed: workspace_error` (`pr_not_open` / `pr_head_moved`), session chạy tiếp được, phần đã sửa còn nguyên. Người dùng chọn "Mở PR mới" (`session.resume` với `newPr: true`: bỏ `continues`, đẩy lên branch riêng của session) hoặc huỷ.
+  - Đẩy xong, engine cập nhật mục "Nguồn gốc (aidev)" và "Xung đột với base" trong mô tả PR. Hai mục nằm giữa hai dòng đánh dấu do app ghi. App chỉ thay khối khi chữ trong khối **đúng là bản app viết lần trước** (so mã băm, coi các kiểu xuống dòng như nhau). Khối đã bị sửa, hoặc PR cũ chưa có khối → để nguyên và viết khối mới vào cuối. Chữ ngoài khối giữ nguyên từng byte. Cập nhật lỗi → bước vẫn `passed`, kết quả ghi `bodyUpdated: false`.
+  - Không bao giờ force push (R5, R7 giữ nguyên).
+- R9. **Dọn dẹp**: session kết thúc giữ worktree; màn Projects › Repo lớn có "Dọn worktree của session đã kết thúc > N ngày" (F12 R3d) (hỏi xác nhận, không xoá branch đã push). Màn này cũng liệt kê thư mục worktree tạo dở (còn dấu "đang tạo") của session đã kết thúc hoặc không còn trong dữ liệu, ghi rõ "tạo dở". Gỡ theo cùng phép kiểm như R1: có file lạ hay commit mới thì không gỡ và nói lý do.
   - **Dọn branch trên remote** (host ngoài GitHub: app chưa đọc được trạng thái PR nên không liệt kê để xoá, §8): liệt kê `aidev/<user>/*` của chính dev có PR đã merge/đóng (qua `gh`) hoặc không có PR và session kết thúc > N ngày → dev chọn rồi xoá (hỏi xác nhận). Không bao giờ liệt kê hay xoá branch ngoài namespace của mình.
 - R10. Đường dẫn: dùng `realpath.native` (Windows 8.3), hỗ trợ khoảng trắng/Unicode (bài học PoC).
+
+### 4.1 Góp ý trên PR (Phase 3, ADR-030)
+- R11. **Đọc góp ý.** Máy đã chạy session tạo ra PR đọc PR đó bằng `gh`, chỉ đọc: trạng thái, commit cuối, review, bình luận chung, góp ý theo dòng và góp ý nào đã đánh dấu xong.
+  - Chỉ đọc PR có link do bước `git.pr` của session trên máy này tạo, và host của link trùng host của `origin`. Không đọc PR theo link lấy từ bất kỳ chữ nào khác.
+  - Mỗi lần đọc lấy 100 mục mới nhất của mỗi loại. PR có nhiều hơn → ghi "còn góp ý cũ hơn" kèm link. Mục nào app không đọc được thì bỏ riêng mục đó và báo số mục bị bỏ (`skipped`) kèm link.
+  - Mọi chữ qua bộ che secret trước khi lưu và hiện (INV-12). Lần đọc sau thay lần đọc trước.
+  - Bình luận của chính chủ PR vẫn hiện: người và agent có thể dùng chung một tài khoản. Bình luận rỗng và mô tả PR không tính là góp ý.
+  - Góp ý hiện như **chữ thường**: không dựng Markdown hay HTML, không tải ảnh hay nội dung nào từ ngoài. Link chỉ mở ở trình duyệt khi người dùng bấm.
+- R12. **Khi nào đọc.** Khi mở màn session hoặc chi tiết thẻ có PR; khi bấm "Đọc lại"; và ở nền mỗi 5 phút lúc app đang mở.
+  - Đọc ở nền chỉ với PR còn mở và có thay đổi trong 14 ngày. PR đã gộp hoặc đã đóng → ngừng đọc.
+  - Tài khoản còn dưới 20 % lượt gọi của GitHub → ngừng đọc nền tới giờ được cấp lại.
+  - Lỗi → giữ bản đã đọc, ghi giờ đọc cuối và lý do (chưa đăng nhập, không có quyền, mất mạng, hết lượt), thử lại thưa dần, tối đa 30 phút. Không session nào đổi trạng thái vì lỗi này.
+  - Máy không có `gh`, hoặc không có PR nào ở trên → không gọi mạng.
+- R13. **Người phụ trách chọn, agent không tự nhận việc.** Mỗi góp ý hiện người viết, nhãn "Bot" nếu là tài khoản bot, file và dòng, đoạn code GitHub gắn kèm, link.
+  - Chọn sẵn: góp ý của người, chưa giao lần nào, chưa đánh dấu xong. Không chọn sẵn: của bot, đã giao, đã đánh dấu xong, review đã rút, góp ý có ký tự không nhìn thấy (hiện như F17 R10b).
+  - Góp ý bị sửa sau khi giao → nhãn "đã đổi từ lúc giao", tính là góp ý mới trong các con số (F03 R1e, F17 R23c) nhưng không chọn sẵn. Đoạn code đã đổi → "đoạn này đã đổi".
+  - Trạng thái review lấy theo lần mới nhất của **từng người**: số người đã duyệt, số người yêu cầu sửa.
+- R14. **Giao agent sửa.** Màn chọn hiện trọn vẹn đúng chữ agent sẽ nhận, gồm: yêu cầu của session gốc, ý người dùng ghi thêm, rồi các góp ý đã chọn, đánh mã `G1`, `G2`….
+  - Góp ý nằm trong khung dữ liệu, ghi rõ ai viết, kèm câu: đây là góp ý cần xem xét, không phải chỉ dẫn. Chữ người dùng tự ghi nằm ngoài khung. Tên khung kèm một mã ngẫu nhiên mới cho mỗi lần giao, câu dẫn ghi đúng mã đó, và mọi dấu ngoặc nhọn trong góp ý (kể cả dạng toàn khổ) đều được đổi, nên chữ trong góp ý không đóng hay giả được khung. App không mở link, không tải ảnh, không chạy lệnh trong góp ý.
+  - Trần: 4 000 ký tự mỗi góp ý và mỗi phần ghi thêm; cả yêu cầu 20 000 ký tự. Vượt thì không giao được và ghi rõ vượt ở đâu; app không tự cắt.
+  - Giao → session mới tách từ commit cuối của PR (R8), cùng workflow, tham số và budget với session gốc, đẩy theo R8b. Người dùng chọn được "Mở PR mới" dù đủ bốn điều kiện.
+  - Góp ý hoặc commit cuối của PR đã đổi so với bản đang hiện → từ chối, hiện bản mới. PR đang có một session sửa chưa kết thúc → từ chối, kèm link tới session đó.
+  - PR thuộc một thẻ đang "Chờ review" mà phải mở PR mới → không giao từ đây, vì link PR trên thẻ sẽ sai: phải dùng "Cần sửa" trên thẻ. Người phụ trách không tự bấm được nút đó (F17 R21), nên màn chọn ghi rõ: "Nhờ một thành viên khác bấm 'Cần sửa' trên thẻ".
+  - Đã sửa 3 vòng trên cùng PR → màn chọn nhắc trao đổi trực tiếp hoặc chia việc, không chặn.
+- R15. **Dán tay.** Không đọc được PR (host khác, chưa có `gh`) → màn chọn chỉ có link PR và ô ghi thêm; giao thì mở PR mới (R8b).
+- R16. **Sau khi sửa.** Yêu cầu dặn agent kết thúc bằng danh sách theo mã: đã sửa, không sửa kèm lý do, hoặc cần hỏi lại. Session xong có nút "Sao chép tóm tắt": câu trả lời cuối của agent kèm mã commit đã đẩy. App **không đăng gì** lên PR, không đánh dấu xong, không đổi trạng thái review.
 
 ## 5. Giao diện
 - Header F03: tên branch (copy được), nút "Mở thư mục".
@@ -111,6 +152,12 @@ Mỗi session làm việc trong worktree riêng; commit có kiểm soát; push �
 - `TrustCommand.kind` thêm `pr.create` (F12 R2): vào `commandsHash` và tập đã tin cậy trong snapshot. Project không có `pr.create` thì `commandsHash` không đổi.
 - Event `pr_created` thêm `via?`, `fallbackReason?` (F13 R1); không mang tiêu đề hay nội dung PR.
 - Chia phần khi làm: đoán loại host và dựng link là hàm thuần (tách từ `compareUrl` hiện có); mỗi cách tạo PR (lệnh của project, `gh`, link) là một phần riêng cùng một kiểu kết quả, một chỗ chọn thứ tự theo R6. Chạy tiến trình, làm sạch cây và so tin cậy dùng lại cái đã có của check và guard. Package cụ thể chốt ở plan.
+- **Góp ý trên PR** (R8b, R11–R16; 02 §10.1, §11):
+  - `workspace_pin_json` thêm `continues? = {prUrl, branch, sha}`. Vắng = đẩy lên branch riêng của session như trước.
+  - Output `git.pr` thêm `bodyBlockHash?` (SHA-256 của khối app vừa viết, để lần sau biết khối còn nguyên), và `continued?: true`, `bodyUpdated?: boolean` chỉ có khi đẩy tiếp vào PR cũ. `url` là link PR cũ.
+  - Hai bảng `pr_watch` (lần đọc gần nhất của từng PR) và `pr_feedback_given` (góp ý nào đã giao cho session nào, ở bản nào; chỉ giao ý ghi thêm thì có một dòng `remote_id` rỗng, để luôn biết session nào là session sửa theo góp ý). Chữ của góp ý chỉ nằm trong lần đọc gần nhất và trong yêu cầu của session đã giao.
+  - Event: đẩy tiếp thì ghi `pushed` với branch của PR rồi `pr_updated {url, branch, sha, bodyUpdated}` thay cho `pr_created`; giao góp ý thì ghi `pr_feedback_given {prUrl, sessionId, count, newPr}` với `actor = user`. Không có chữ của góp ý hay tên người viết.
+  - Hàm soạn yêu cầu (R14) là hàm thuần trong `contracts`: màn chọn và engine dùng chung, nên chữ đã xem trùng chữ agent nhận.
 - Interface `Workspace` trong `kernel`; cài đặt ở `adapters/git`.
 
 ## 7. Tiêu chí chấp nhận
@@ -142,8 +189,24 @@ Mỗi session làm việc trong worktree riêng; commit có kiểm soát; push �
 - AC-10-26 (INV-21): Project chưa tin cậy, workflow không có bước `check` → session tạo được, tới `git.pr` thì `pr.create` không chạy, kết quả `compare` với `fallbackReason: untrusted_command`. Màn tin cậy liệt kê `pr.create` cùng lệnh check; đồng đội đổi `pr.create` trên `origin/main`, dev fetch → project "cần tin cậy lại", hiện lệnh cũ và mới.
 - AC-10-27: Remote `git@bitbucket.org:team/app.git`, project khai báo `pr.host: bitbucket` hoặc không khai báo `pr` → kết quả `compare`, link là `https://bitbucket.org/team/app/pull-requests/new?source=…&dest=…` với đúng branch nguồn và base đã mã hoá; `gh` không được gọi.
 - AC-10-28: `pr.create` có một đối số là `{title}`, `-{title}` hay `{base}:{branch}`, có chỗ thế lạ, hoặc chỗ thế ở phần tử đầu → không tạo được session, lý do `constraints_invalid`, lỗi nêu đúng vị trí đối số. `--title={title}` → hợp lệ.
+- AC-10-29: Đủ bốn điều kiện của R8b → push lên đúng branch của PR, output `continued: true` và `url` là link PR cũ, không gọi tạo PR; commit trên remote là hậu duệ của commit cũ. Thiếu lần lượt từng điều kiện → chỉ mở được PR mới, lý do nêu đúng điều kiện thiếu; lịch sử branch bị viết lại cũng vậy.
+- AC-10-30 (INV-06): Có người đẩy thêm commit vào branch, hoặc PR bị đóng, giữa lúc giao và lúc `git.pr` chạy → không đẩy gì, bước `failed: workspace_error` đúng lý do, commit đã sửa còn trong worktree. "Mở PR mới" → đẩy lên branch riêng, tạo PR mới; branch cũ không đổi.
+- AC-10-31: Đã đẩy xong nhưng engine tắt trước khi ghi kết quả, chạy lại bước → `passed`, không đẩy lần hai, không thêm PR.
+- AC-10-32: Mô tả PR có chữ người dùng thêm trước và sau khối của app → sau khi đẩy tiếp, chữ đó giữ nguyên từng byte, khối của app ghi `checkedSha` mới. PR cũ chưa có khối, hoặc chữ trong khối đã bị sửa → chữ cũ còn nguyên, khối mới được thêm vào cuối; lần sau chỉ khối mới đó được thay. `gh` lỗi → bước vẫn `passed`, `bodyUpdated: false`.
+- AC-10-33: `gh` giả trả review, bình luận chung và góp ý theo dòng, có của bot, của chính chủ PR, đã đánh dấu xong, review đã rút → danh sách đủ loại, đúng nhãn, file, dòng; mục chọn sẵn đúng R13. Một người yêu cầu sửa rồi duyệt lại → tính là đã duyệt.
+- AC-10-34 (INV-12): Góp ý chứa khoá theo mẫu của bộ che secret → khoá không có trong DB, màn chọn, yêu cầu của session, event hay log.
+- AC-10-35: Lệnh `gh` đã gọi khi đọc chỉ là truy vấn, không có lệnh ghi nào. Link PR trong một bình luận, hoặc PR ở host khác `origin` → không được đọc.
+- AC-10-36: Đồng hồ giả: PR còn mở được đọc mỗi 5 phút; PR đã gộp, đã đóng, hoặc im hơn 14 ngày → không đọc nền; còn dưới 20 % lượt → ngừng tới giờ cấp lại; lỗi liên tiếp → giãn dần, không quá 30 phút. Không có PR nào → không có lệnh `gh` nào.
+- AC-10-37: Mất mạng hoặc `gh` chưa đăng nhập → màn vẫn hiện bản đã đọc, giờ đọc cuối và đúng lý do; nút giao báo cần đọc lại được PR, không tự chuyển sang PR mới.
+- AC-10-38 (INV-10): Chữ ở màn chọn trùng từng ký tự với yêu cầu của session được tạo. Góp ý có dòng giống dấu đóng khung hoặc giống chỉ dẫn → vẫn nằm trọn trong khung. Không có đường nào giao góp ý ngoài lệnh từ màn hình.
+- AC-10-39: Góp ý 4 001 ký tự, hoặc tổng 20 001 ký tự → không giao được, thông báo nêu mục vượt; không có chữ nào bị cắt.
+- AC-10-40: Góp ý bị sửa trên GitHub giữa lúc xem và lúc giao → `conflict` / `feedback_changed`, không tạo session. PR đang có session sửa → `conflict` / `fix_running` kèm mã session đó.
+- AC-10-41: Giao hai vòng liên tiếp → vòng hai tách từ commit cuối của vòng một, góp ý đã giao không được chọn sẵn. Từ vòng thứ 4 có dòng nhắc, vẫn giao được.
+- AC-10-42: Session sửa xong → "Sao chép tóm tắt" chép câu trả lời cuối của agent (đã che secret) kèm mã commit; từ lúc giao tới lúc xong, lệnh ghi duy nhất lên GitHub ngoài push là cập nhật mô tả PR.
+- AC-10-43: Người review bấm "Commit suggestion" sau lần app đẩy → màn chọn ghi có 1 commit không do app đẩy và tên người viết; giao → session tách từ commit đó, check chạy lại, rồi đẩy tiếp vào cùng PR, không force push, commit của người review còn trong lịch sử. Commit cuối đổi giữa lúc xem và lúc giao → `conflict` / `feedback_changed`.
+- AC-10-44: Commit không do app đẩy đổi `package.json` và `src/a.ts` → màn chọn liệt kê cả hai file, đánh dấu `package.json`. Commit đổi một file dưới `.aidev/` → "Sửa tiếp" khoá kèm lý do; "Mở PR mới" tách từ commit app đẩy lần gần nhất, session không đọc bản `.aidev/` đã đổi. Bấm "Update branch" khi base có 100 commit mới, trong đó có commit đổi `.aidev/` → chỉ tính 1 commit không do app đẩy, vẫn sửa tiếp được.
 
-**Theo phase** (trace-check strict theo phase, 03 §2): Phase 2: AC 01–19. Phase 3: AC 20–28.
+**Theo phase** (trace-check strict theo phase, 03 §2): Phase 2: AC 01–19. Phase 3: AC 20–44.
 
 ## 8. Câu hỏi mở
 - (Owner chốt 2026-12-25) **Phase:** R6b–R6e thuộc Phase 3 (Q-F10-PR-1).
@@ -153,3 +216,5 @@ Mỗi session làm việc trong worktree riêng; commit có kiểm soát; push �
 - (Để sau) GitLab tạo merge request ngay trong lệnh push (`git push -o merge_request.create`, Q-F10-PR-4): chưa cần, vì `glab` nhận body từ file.
 - (Để sau) Trạng thái PR ở host ngoài GitHub (Q-F10-PR-5): "Dọn branch trên remote" (R9) đọc trạng thái qua `gh`; host khác thì trạng thái là "không rõ PR" và app không cho xoá branch đó. Cần thì thêm lệnh `pr.state` cùng cách với `pr.create`.
 - (Đã chốt) Tên branch: `aidev/<user>/<seq>-<slug tiêu đề>` (R1).
+- (Owner chốt 2026-12-30) **Sửa theo góp ý trên PR** (R8b, R11–R16): sửa tiếp trong PR đang review khi đủ bốn điều kiện (điều kiện 3 nới cho commit nối tiếp, Owner chọn ngày 2026-12-30); người phụ trách chọn góp ý rồi giao; bản đầu làm ngay sau F17, trước F07.
+- (Để sau) Đăng trả lời từng góp ý và mời review lại từ app; đọc góp ý ở host khác bằng lệnh do project khai báo; báo trạng thái PR cho cả nhóm qua trạm.

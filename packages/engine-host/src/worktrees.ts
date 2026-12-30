@@ -2,7 +2,7 @@
 // trùng local + remote), worktree `<AIDEV_HOME>/worktrees/<sessionId>` từ đúng `baseSha` đã chốt (khoá repo dùng chung của
 // workspace, INV-19; sparse, submodule, LFS). HEAD và file đổi so với `baseSha` (commit + chưa commit) đọc bằng git ghim
 // vào `gitDir` lấy lúc tạo (`pinGit`). Engine dừng sau khi tạo worktree mà trước khi lõi ghi `workspace_json` → lần chạy
-// lại nhận lại worktree đã có khi kiểm kỹ khớp (`adoptSessionWorktree`). Chụp / so cấu hình git quanh lượt agent
+// lại nhận lại worktree đã có khi kiểm kỹ khớp, hoặc gỡ phần tạo dở rồi tạo lại (`resumeSessionWorktree`). Chụp / so cấu hình git quanh lượt agent
 // (`captureConfig` / `enforceConfig` của workspace, contracts `PinnedGitWorkspacePort`); lượt của nhiều session cùng repo
 // chồng nhau dùng chung ảnh chụp gốc theo repo (T-10-18, `git-config-repo.ts`).
 import { createHash } from 'node:crypto';
@@ -10,8 +10,8 @@ import { createReadStream, realpathSync } from 'node:fs';
 import { lstat } from 'node:fs/promises';
 import path from 'node:path';
 import {
-  type GitClient, type GitWorkspace, adoptSessionWorktree, assertSubmodulesSafe, captureConfigFile, captureGitDirGroups, createSessionWorktree, enforceGitDirFiles,
-  commitListing, filesWithoutGitDir, gitDirGroups, isPacked, markApplied, pinGit, sessionSlug, uncommittedFiles,
+  type GitClient, type GitWorkspace, assertSubmodulesSafe, captureConfigFile, captureGitDirGroups, createSessionWorktree, enforceGitDirFiles,
+  commitListing, filesWithoutGitDir, gitDirGroups, isPacked, markApplied, pinGit, resumeSessionWorktree, sessionSlug, uncommittedFiles,
 } from '@aidev/adapter-git';
 import type { SessionWorktreePort } from '@aidev/kernel';
 import { repoConfigCoordinator } from './git-config-repo.ts';
@@ -22,7 +22,7 @@ export interface WorktreePortDeps {
   /** Workspace dùng chung của engine (cùng `RepoMutex`, cùng bộ gộp fetch với tiền kiểm). */
   workspace: Pick<
     GitWorkspace,
-    'branchName' | 'addWorktree' | 'commitAll' | 'pushChecked' | 'cleanTree' | 'headSha' | 'captureConfig' | 'enforceConfig'
+    'branchName' | 'addWorktree' | 'discardHalfWorktree' | 'commitAll' | 'pushChecked' | 'cleanTree' | 'headSha' | 'captureConfig' | 'enforceConfig'
   >;
   aidevHome: string;
   /** Ảnh chụp cấu hình git còn chờ trong DB; vắng (test) → không có. */
@@ -76,7 +76,7 @@ export function sessionWorktreePort(d: WorktreePortDeps): EngineWorktreePort {
     async create({ repo, sessionId, seq, title, workflowId, pin, signal }) {
       await gate.ready;
       const sparse = pin.sparse ? { sparse: pin.sparse } : {};
-      const adopted = await adoptSessionWorktree(d.git, d.workspace, {
+      const adopted = await resumeSessionWorktree(d.git, d.workspace, {
         repo, aidevHome: d.aidevHome, sessionId, branchBase: `aidev/${pin.user}/${seq}-${sessionSlug(title, workflowId)}`, startSha: pin.baseSha,
         signal, ...sparse,
       });

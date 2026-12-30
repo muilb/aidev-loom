@@ -27,8 +27,7 @@ export async function live() {
   const { port } = server.address() as AddressInfo;
   closing.push(async () => {
     streams.close();
-    server.closeAllConnections();
-    await new Promise((done) => server.close(done));
+    await server.shutdown();
     db.close();
   });
   /** Một máy đã vào trạm. */

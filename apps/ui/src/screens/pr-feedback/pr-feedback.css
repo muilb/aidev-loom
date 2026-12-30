@@ -1,0 +1,30 @@
+/* Màn chọn góp ý trên PR (T-10-40): phần còn lại dùng kiểu chung ở `theme/controls.css`. */
+/* Danh sách dài thì chỉ thân cuộn, câu giải thích không bị ép lại. */
+.pf-dialog > .sh-dialog-about {
+  flex: none;
+}
+
+.pf-list,
+.pf-files {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  overflow-wrap: anywhere;
+}
+
+/* Có thể tới hàng nghìn file. */
+.pf-files {
+  gap: 2px;
+  max-height: 180px;
+  overflow-y: auto;
+}
+
+.pf-where {
+  align-self: start;
+}
+
+.pf-why {
+  flex: 1;
+}

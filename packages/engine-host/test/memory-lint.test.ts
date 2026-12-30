@@ -1,6 +1,5 @@
 // T-15-13 trên git thật (F15 R21; 02 §3.9): query `memory.lint` qua router của engine đọc commit cấu hình (`origin/main` lần fetch
 // gần nhất), và `lintMemoryAt` (không DB) dùng cho `aidev-cli memory lint` / `verify`.
-import { execFileSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -9,35 +8,9 @@ import { type ApiOutput, type AuditKeyring, MemoryLintOutputSchema } from '@aide
 import { afterEach, describe, expect, it } from 'vitest';
 import { defaultEngineGit, type Engine, lintMemoryAt, startEngine } from '../src/index.ts';
 import { tempHome } from './helpers.ts';
+import { commit, DIR, git, md, put, repo } from './memory-lint-repo.ts';
 
 const RING: AuditKeyring = { activeKeyId: 'k1', keys: [{ id: 'k1', keyHex: randomBytes(32).toString('hex') }] };
-const DIR = '.aidev/memory/';
-const md = (id: string, o: { type?: string; body?: string; paths?: string; sources?: boolean } = {}) =>
-  `---\nid: ${id}\ntitle: T ${id}\nsummary: s\ntype: ${o.type ?? 'pitfall'}\npaths: [${o.paths ?? ''}]\n${o.sources === false ? '' : 'sources: [{ pr: 1 }]\n'}---\n${o.body ?? ''}\n`;
-
-const git = (cwd: string, ...args: string[]) =>
-  execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.invalid', '-c', 'commit.gpgsign=false', '-c', 'core.autocrlf=false', ...args], { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
-
-function put(root: string, files: Record<string, string>): void {
-  for (const [f, body] of Object.entries(files)) {
-    fs.mkdirSync(path.dirname(path.join(root, f)), { recursive: true });
-    fs.writeFileSync(path.join(root, f), body);
-  }
-}
-
-function commit(root: string, files: Record<string, string>): string {
-  put(root, files);
-  git(root, 'add', '-A');
-  git(root, 'commit', '-q', '-m', 'c');
-  return git(root, 'rev-parse', 'HEAD');
-}
-
-function repo(files: Record<string, string>): { root: string; sha: string } {
-  const root = path.join(tempHome('aidev lint '), 'dự án');
-  fs.mkdirSync(root);
-  git(root, 'init', '-q', '-b', 'main');
-  return { root, sha: commit(root, { 'src/a.ts': '1\n', ...files }) };
-}
 
 /** Xoá một object khỏi kho git. */
 function drop(root: string, rev: string): void {
@@ -133,15 +106,4 @@ describe('engine-host: lintMemoryAt, không DB (T-15-13)', () => {
     await expect(lintMemoryAt(work, 'HEAD')).rejects.toThrow();
     expect(missing()).toBe(true);
   }, 60_000);
-
-  it('F15 R21: kho 1 000 mục trên git thật', async () => {
-    const files: Record<string, string> = {};
-    for (let i = 0; i < 1000; i++) files[`${DIR}nhom-${i % 20}/muc-${i}.md`] = md(`muc-${i}`, { paths: 'src/**, "**/a.ts"', body: `Nội dung ${'x'.repeat(800)} [[muc-${(i + 1) % 1000}]]` });
-    const r = repo(files);
-    const start = performance.now();
-    expect(await lintMemoryAt(r.root, 'HEAD')).toMatchObject({ units: 1000, issues: [] });
-    const ms = performance.now() - start;
-    console.log(`lintMemoryAt 1 000 mục: ${ms.toFixed(0)} ms`);
-    expect(ms).toBeLessThan(10_000);
-  }, 90_000);
 });

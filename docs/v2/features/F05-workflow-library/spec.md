@@ -1,11 +1,11 @@
 # F05 — Thư viện và editor workflow
-Trạng thái: approved (Owner duyệt 2026-12-09; phần xem chỉ đọc dời trọn sang Phase 2 — Phase 1 màn Workflows chỉ là placeholder — theo quyết định của Owner khi duyệt kế hoạch Phase 2, 2026-12-15; §7 thêm dòng Theo phase theo kế hoạch Phase 2 (G3), chờ Owner duyệt trong PR #147; §6, §7 thêm AC-05-16 đến AC-05-19 (session chạy workflow của project, plan §11), Owner chốt hướng 2026-12-22, duyệt khi merge PR của T-05-09; AC-05-20 (file lệnh của repo mà prompt gọi, plan §11.9), Owner chốt 2026-12-23; R5, §5, AC-05-09 khung xem trước là bảng bước, Owner chốt 2026-12-28 (issue #447, #690), chờ Owner duyệt câu chữ khi merge PR)   Phase: 2 (xem, chỉ đọc), 3 (sửa) — xem đầu §4   Liên quan: 02 §3, §4, F02, F03, F16
+Trạng thái: approved (Owner duyệt 2026-12-09; phần xem chỉ đọc dời trọn sang Phase 2 — Phase 1 màn Workflows chỉ là placeholder — theo quyết định của Owner khi duyệt kế hoạch Phase 2, 2026-12-15; §7 thêm dòng Theo phase theo kế hoạch Phase 2 (G3), chờ Owner duyệt trong PR #147; §6, §7 thêm AC-05-16 đến AC-05-19 (session chạy workflow của project, plan §11), Owner chốt hướng 2026-12-22, duyệt khi merge PR của T-05-09; AC-05-20 (file lệnh của repo mà prompt gọi, plan §11.9), Owner chốt 2026-12-23; R5, §5, AC-05-09 khung xem trước là bảng bước, Owner chốt 2026-12-28 (issue #447, #690), chờ Owner duyệt câu chữ khi merge PR; R2, R2b, R4, R7, R8, §6, AC-05-06, AC-05-07, AC-05-15 theo plan Phase 3 §12, Owner duyệt plan 2026-12-30 (báo qua #748), câu chữ duyệt khi merge PR T-05-17; §6 thêm `source`, `params`, `labels` (T-05-37), chờ Owner duyệt khi merge PR)   Phase: 2 (xem, chỉ đọc), 3 (sửa) — xem đầu §4   Liên quan: 02 §3, §4, F02, F03, F16
 
 ## 1. Mục tiêu
 Thêm hoặc tuỳ biến workflow **không cần sửa code**: xem, nhân bản, sửa YAML có gợi ý + kiểm tra lỗi tức thì, chạy thử với agent giả.
 
 ## 2. Phạm vi
-- Trong: danh sách workflow theo nguồn, editor YAML (Monaco + schema), xem trước dạng danh sách bước, nhân bản, lưu (user), xuất file để commit vào project, chạy thử khô (dry-run) với agent giả, quản lý file prompt.
+- Trong: danh sách workflow theo nguồn, editor YAML (CodeMirror + JSON Schema), xem trước dạng danh sách bước, nhân bản, lưu (user), xuất file để commit vào project, chạy thử khô (dry-run) với agent giả, quản lý file prompt.
 - Ngoài: editor kéo-thả đồ hoạ, ghi trực tiếp vào repo của project, chia sẻ qua mạng.
 
 ## 3. User story
@@ -20,14 +20,18 @@ Thêm hoặc tuỳ biến workflow **không cần sửa code**: xem, nhân bản
 
 - R1. Danh sách: nhóm theo nguồn (built-in / user / project:<tên>), mỗi dòng: tiêu đề, id, mô tả, số bước, nhãn "ghi đè" nếu bị nguồn sau che.
 - R2. Built-in và project: **chỉ đọc** trong app. Nút "Nhân bản" → tạo bản user để sửa.
-- R3. Workflow project nằm trong repo (`.aidev/workflows/`), đọc từ commit cấu hình (02 §3.9). App không ghi vào repo; nút "Xuất YAML" lưu file để người dùng tự commit.
-- R4. Editor: Monaco + JSON Schema của `aidev/workflow@1` (gợi ý trường, `uses`, `with` theo `configSchema` của step type, `role` gợi ý từ vai trò gốc + vai trò tuỳ chỉnh đã khai báo, kèm `base`). Lỗi validate 02 §3.8 hiện tại dòng, cập nhật khi gõ (debounce 300 ms).
+- R2b. **Xác nhận bản sửa ngoài app** (nguồn user). Bản lưu từ editor của app thì chạy được ngay. Bản khác với lần app lưu gần nhất, tính cả file workflow lẫn mọi file prompt của nó, thì phải xem và xác nhận một lần ở màn tin cậy workflow (F12 R2d) trước khi tạo session, kể cả khi máy tự lấy thẻ của Bảng việc. Sửa tiếp ngoài app thì hỏi lại. File workflow so theo nội dung đã đọc, nên chỉ đổi chú thích hay khoảng trắng thì không phải xác nhận lại; file prompt so từng byte.
+  - App nhớ mã băm của lần lưu hoặc xác nhận gần nhất. Chỉ `workflow.save` và `workflow.trust` ghi được giá trị này; `settings.update` từ chối.
+  - Prompt gọi `/lệnh` của repo thì file lệnh vẫn phải được tin cậy (AC-05-20).
+- R3. Workflow project nằm trong repo (`.aidev/workflows/`), đọc từ commit cấu hình (02 §3.9). App không ghi vào repo; nút "Xuất YAML" tạo file workflow và các file prompt của nó trong thư mục người dùng chọn, để người dùng tự commit. File đã có thì báo, không ghi đè.
+- R4. Editor: CodeMirror 6 (ADR-028) + JSON Schema của `aidev/workflow@1` (gợi ý trường, `uses`, `with` theo `configSchema` của step type, `role` gợi ý từ vai trò gốc + vai trò tuỳ chỉnh đã khai báo, kèm `base`). Lỗi validate 02 §3.8 hiện tại dòng, cập nhật khi gõ (debounce 300 ms); engine kiểm (`workflow.validate`), giao diện chỉ hiện kết quả. Không đổi được `id` của workflow đã lưu: muốn tên khác thì Nhân bản.
 - R5. Khung xem trước là bảng bước: số thứ tự, tên, loại, ghi chú. Nhánh on_fail ghi bằng chữ ("trượt thì quay lại code · tối đa 5 lần"), không vẽ mũi tên. Bước `when` hiện điều kiện, bước `policy` tự chèn hiện mờ.
 - R6. File prompt: workflow tham chiếu `prompt_file: prompts/x.md` (tương đối với thư mục workflow); editor mở được file prompt ở tab bên cạnh.
-- R7. Dry-run: chạy workflow với `provider-fake` (kịch bản: tất cả pass / bước X fail N lần), check giả, không worktree, không token. Hiện trình tự bước sẽ đi qua.
-  - Bước `decide` dùng `decision-fake`. Người dùng chọn nhãn cho từng bước `decide`, hoặc "không chắc" để xem nhánh `on_uncertain`.
+- R7. Dry-run: chạy workflow bằng runner thật, mọi loại bước thay bằng bước giả theo kịch bản (tất cả pass / bước X fail N lần). Không gọi provider, không worktree, không token, không ghi DB của app. Hiện trình tự bước sẽ đi qua và lý do dừng, kể cả luật dừng khi kẹt (F07 R6).
+  - Bước có `when` đọc kết quả của bước khác bước `decide` → ghi rõ "phụ thuộc kết quả thật".
+  - Người dùng chọn nhãn cho từng bước `decide`, hoặc "không chắc" để xem nhánh `on_uncertain`.
   - Preview đánh dấu các bước có `when` phụ thuộc nhãn đó.
-- R8. Lưu: validate lại phía engine; lỗi → không lưu. Lưu thành công → có hiệu lực cho session **mới**; session đang chạy không đổi (INV-04).
+- R8. Lưu: validate lại phía engine; lỗi → không lưu. Bản trên đĩa khác bản đã mở → không ghi đè, hỏi như R10. Lưu thành công → có hiệu lực cho session **mới**; session đang chạy không đổi (INV-04).
 - R9. Xoá workflow user: hỏi xác nhận; session cũ vẫn xem được (snapshot).
 - R10. Thư mục user `<AIDEV_HOME>/workflows/` (02 §3) mở được bằng trình quản lý file; sửa file ngoài app → app nhận thay đổi (watch) và validate lại. File đó đang mở trong editor với thay đổi chưa lưu → hỏi "Tải bản trên đĩa / Giữ bản đang sửa / So sánh"; không tự ghi đè bên nào.
 - R11. **Validate theo project**: tham chiếu phụ thuộc project (vai trò tuỳ chỉnh, tên check trong `.aidev/checks.yaml`, `restrict.providers`, `requires`) chỉ kiểm được khi biết project. Editor có ô "Kiểm tra theo project: …"; chưa chọn project → các tham chiếu này hiện **cảnh báo** (không phải lỗi, không chặn lưu). Khi tạo session, F02 validate lại theo project thật.
@@ -51,8 +55,11 @@ Thêm hoặc tuỳ biến workflow **không cần sửa code**: xem, nhân bản
 ```
 
 ## 6. Dữ liệu và API
-- Query `workflow.list({projectId?, includeShadowed?, base?})`, `workflow.get`, `workflow.schema()` (JSON Schema + configSchema của mọi step type).
-- Command `workflow.validate({yaml})` → `{issues: [{path, line, message}]}`, `workflow.save`, `workflow.delete`, `workflow.dryRun({yaml, scenario})`.
+- Query `workflow.list({projectId?, includeShadowed?, base?})`, `workflow.get`.
+- Phase 3, query (không ghi gì): `workflow.schema()` → `{schema, steps}` (JSON Schema của workflow và của `with` từng step type); `workflow.source({id, source, projectId?})` → `{yaml, hash, prompts}` (chữ gốc); `workflow.validate({yaml, prompts?, source?, projectId?})` → `{issues: [{severity, code, path, line, column, end?, message, suggestion?}], steps, params?, labels?}`; `workflow.dryRun({yaml, prompts?, source?, scenario})` → `{runs, end}`. `source` chọn luật kiểm của nguồn đó, vắng = `user` (ví dụ `id: chat` chỉ bản có sẵn được dùng). `params` và `labels` là tham số và nhãn của từng bước `decide` trong bản đang soạn, để chọn khi chạy thử.
+- Phase 3, command, chỉ từ UI (INV-10), CLI không có: `workflow.save({yaml, prompts, expectedHash})` → `{id, hash}`, `workflow.delete({id, expectedHash})`, `workflow.export({id, source, projectId?, targetDir})` → `{files}`. `hash` ở đây băm chữ gốc và các prompt (`save` phải gửi đủ và đúng các file prompt mà workflow dùng, thiếu hay thừa thì báo tên file và không ghi gì), khác `hash` của `workflow.get` (băm workflow đã parse).
+- Topic `workflows`: thư mục của người dùng vừa đổi, `{ids}` (R10).
+- Event `workflow_saved`, `workflow_deleted` (F13 R1). Không có bảng hay migration mới.
 - Chạy workflow của project trong session: `session.create` nhận `expectedWorkflow?: {source, hash}`, `workflow.preview` trả `workflow: {source, hash, configSha}` và `trust` (F02 §6; 02 §3.9). Tin cậy: `workflow.trustInfo`, `workflow.trust` (F12 R2d).
 
 ## 7. Tiêu chí chấp nhận
@@ -63,8 +70,8 @@ Thêm hoặc tuỳ biến workflow **không cần sửa code**: xem, nhân bản
 - AC-05-03: `goto` trỏ tới bước đứng sau → lỗi validate.
 - AC-05-04: Sửa workflow khi có session đang chạy theo nó → session đó tiếp tục theo snapshot cũ.
 - AC-05-05: Dry-run kịch bản "test fail 2 lần" → hiển thị code→commit→test✕→code→…→test✓→approve→policy→pr, không tốn token.
-- AC-05-06: Validate ở UI và ở engine cho cùng kết quả (dùng chung hàm trong `contracts`).
-- AC-05-07: Workflow project không bị app ghi; "Xuất YAML" tạo file người dùng chọn.
+- AC-05-06: Validate khi gõ, khi lưu và khi nạp cho cùng kết quả: cùng một hàm trong `contracts`, giao diện gọi hàm đó qua engine (`workflow.validate`), không chạy bản riêng.
+- AC-05-07: Workflow project không bị app ghi; "Xuất YAML" tạo file trong thư mục người dùng chọn, không ghi đè file đã có.
 - AC-05-08: Workflow user trùng `id` với built-in → cả hai dòng có nhãn "ghi đè", kèm cảnh báo (R1).
 - AC-05-09: Xem trước của `implement` ghi chữ "trượt thì quay lại code" ở dòng `test`; bước `policy` tự chèn hiện mờ (R5).
 - AC-05-10: `prompt_file` trỏ tới file không tồn tại → lỗi đúng dòng; file có thật → mở được ở tab bên cạnh (R6).
@@ -72,7 +79,7 @@ Thêm hoặc tuỳ biến workflow **không cần sửa code**: xem, nhân bản
 - AC-05-12: Xoá workflow user → hỏi xác nhận; session đã chạy theo nó vẫn mở được (R9).
 - AC-05-13: Sửa file workflow bằng editor ngoài → app validate lại trong ≤ 2 s; nếu editor đang có thay đổi chưa lưu → hiện hộp hỏi, không ghi đè (R10).
 - AC-05-14: Cùng một workflow có bước check `lint`: chọn project A (có `lint` trong `checks.yaml`) → hợp lệ; project B (không có) → lỗi; không chọn project → chỉ cảnh báo, vẫn lưu được (R11).
-- AC-05-15: Phase 2: màn Workflows hiện danh sách và xem trước của workflow built-in và workflow project; không có nút Lưu, Nhân bản, Dry-run.
+- AC-05-15 (chỉ áp cho bản Phase 2; hết hiệu lực khi màn soạn của Phase 3 vào): màn Workflows hiện danh sách và xem trước của workflow built-in và workflow project; không có nút Lưu, Nhân bản, Dry-run.
 - AC-05-16: `origin/main` có `.aidev/workflows/x.yaml` và prompt đã tin cậy, working tree có bản khác → session chạy đúng bản ở base đã chốt, snapshot ghi `source: project`. Sửa file rồi khởi động lại app → session vẫn theo snapshot (INV-04).
 - AC-05-17 (INV-21): Workflow project hoặc một `prompt_file` của nó chưa tin cậy đúng nội dung (project chưa tin cậy, đồng đội vừa đổi, base local, fork) → `trust_required`, không có session, worktree hay lượt agent. Tin cậy xong → tạo được. Session dùng workflow khác không bị chặn.
 - AC-05-18: Bản ở base vừa fetch khác bản đã xem trước → `conflict` / `workflow_changed`, không tạo session; hộp thoại hiện bản mới, giữ nội dung đã nhập.

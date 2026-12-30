@@ -4,7 +4,8 @@ import { IdSchema, TimestampSchema } from '../common.ts';
 import { EmptyInputSchema, OkOutputSchema, ProjectRefSchema, endpoint } from './endpoint.ts';
 import { GuardTestInputSchema, GuardTestOutputSchema, ProjectConfigOutputSchema, ProjectSettingsPatchSchema, ProjectSettingsV2Schema } from './project-config.ts';
 import { ProjectHealthSchema } from './session-views.ts';
-import { CheckDefViewSchema, CheckNameSchema, CheckRunResultSchema, CHECK_LIMITS } from '../checks.ts';
+import { CheckNameSchema, CheckRunResultSchema, CHECK_LIMITS } from '../checks.ts';
+import { ChecksFileViewSchema } from './checks-view.ts';
 import { ChecksDraftRunSchema, checksDraftCommands, checksDraftQueries } from './checks-draft.ts';
 import { CommitShaSchema, TrustCommandSchema, TrustInfoSchema, TrustStateSchema } from './trust.ts';
 import { AidevBranchSchema, BranchUserSchema, REMOTE_BRANCH_PR_STATES } from '../workspace.ts';
@@ -108,10 +109,7 @@ export const ProjectChecksOutputSchema = z.strictObject({
    * (T-08-13). Tuỳ chọn để engine chưa trả trường này vẫn hợp lệ.
    */
   message: z.string().max(1000).nullable().optional(),
-  checks: z.array(CheckDefViewSchema).max(CHECK_LIMITS.maxChecks),
-  /** Tên biến env → tên thư mục cache dùng chung (F08 R1b). */
-  sharedCache: z.record(z.string().max(100), z.string().max(40)),
-  cacheDirs: z.array(z.string().max(260)).max(50),
+  ...ChecksFileViewSchema.shape,
   /** Thư mục repo đã có `.aidev/checks.yaml` (F08 R12). Tuỳ chọn như `message`. */
   inWorkdir: z.boolean().optional(),
 });
