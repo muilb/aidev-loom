@@ -27,7 +27,8 @@ function fakeConfig() {
     async readDoc(_root, ref, file) {
       docReads.push(`${ref}:${file}`);
       const data = docs.get(`${ref}:${file}`);
-      return data === undefined ? { sha: ref, present: false } : { sha: ref, present: true, data };
+      const sha = ref === HEAD ? HEAD : CONFIG_SHA;
+      return data === undefined ? { sha, present: false } : { sha, present: true, data };
     },
     teamConfigDiffers: async () => false,
     uncommitted: async () => [],
@@ -152,6 +153,12 @@ describe('service-project — project.selfTestChecks (F08 R7; T-08-09)', () => {
   it('engine chưa nối Self-test → unsupported not_configured (tab Checks hiện "chưa có ở bản này")', async () => {
     const { projectId } = await setup({ port: false });
     await expect(env.call('project.selfTestChecks', { projectId })).rejects.toMatchObject({ error: { code: 'unsupported', reason: 'not_configured' } });
+  });
+
+  it('project.checks nối cùng cổng cấu hình với Self-test (ADR-029); project không có → not_found', async () => {
+    const { projectId } = await setup();
+    expect(await env.call('project.checks', { projectId })).toMatchObject({ problem: 'missing', checks: [] });
+    await expect(env.call('project.checks', { projectId: '01JF0000000000000000000000' })).rejects.toMatchObject({ error: { code: 'not_found', reason: 'project_not_found' } });
   });
 
   it('runner lỗi giữa chừng → lỗi ra ngoài, worktree tạm vẫn được gỡ', async () => {
