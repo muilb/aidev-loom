@@ -42,6 +42,10 @@ function setup({ card = null as string | null } = {}) {
   const reading = (over: Partial<PrReading> = {}): PrReading => ({ state: 'open', branch: 'aidev/an/1-dang-nhap', headSha: HEAD, fork: false, changedAt: 1, approved: 0, changesRequested: 1, items: [item('1'), item('2')], hasOlder: false, ...over });
   const remote: { next: PrRead } = { next: { reading: reading(), foreign: null, newPrReason: null, rate: null } };
   const forks: PrFixInput[] = [];
+  const givenTo = (sid: string) => db.prepare('SELECT remote_id AS item FROM pr_feedback_given WHERE session_id = ?').all<{ item: string }>(sid).map((r) => r.item);
+  /** Góp ý đã ghi, nhìn từ trong transaction tạo session. */
+  const givenInside: string[][] = [];
+  const crash = { afterCreated: false };
   registerPrFeedbackHandlers(env.router, {
     read: () => Promise.resolve(remote.next), target: createPrTarget({ db, cardInReview: () => Promise.resolve(card) }),
     fork: (input, onCreated) => {
@@ -50,6 +54,8 @@ function setup({ card = null as string | null } = {}) {
       services.events.transact((emit) => {
         session(sid, input.sessionId, input.request, 'running');
         onCreated(sid, emit);
+        givenInside.push(givenTo(sid));
+        if (crash.afterCreated) throw new Error('hỏng giữa chừng');
       });
       return Promise.resolve(toDetail(requireSessionRow(db, sid), readSnapshotBrief(db, WF)));
     },
@@ -57,7 +63,7 @@ function setup({ card = null as string | null } = {}) {
   const start = (over: Partial<Start> = {}) => env.call('pr.feedback.start', { sessionId: A, headSha: HEAD, items: pick(item('1')), frameId: FRAME, ...over });
   const refused = (over: Partial<Start> = {}) => start(over).then(() => 'đã giao', (e: { error: { code: string; reason?: string } }) => [e.error.code, e.error.reason]);
   return {
-    db, forks, start, refused, pushed, reading,
+    db, forks, givenTo, givenInside, crash, start, refused, pushed, reading,
     remote: (over: Partial<PrReading>, more: Partial<Read> = {}) => void (remote.next = { reading: reading(over), foreign: null, newPrReason: null, rate: null, ...more }),
     fail: (error: 'offline' | 'gh_missing') => void (remote.next = { error, rate: null }),
     end: (sid: string) => db.prepare("UPDATE sessions SET state = 'succeeded' WHERE id = ?").run(sid),
@@ -150,6 +156,26 @@ it('AC-10-42: tóm tắt lần sửa = lời kể cuối của agent đã che se
   const long = await t.summary(fix);
   expect([long?.cut, long?.answer.length, long?.answer.startsWith('đầu'), long?.answer.endsWith('G2: không sửa')]).toEqual([true, PR_FIX_ANSWER_MAX, false, true]);
   expect(await t.summary(A)).toBeNull();
+});
+
+it('R14: ghi góp ý đã giao cùng transaction với việc tạo session: hỏng giữa chừng thì không còn gì, giao lại được', async () => {
+  const t = setup();
+  t.crash.afterCreated = true;
+  await expect(t.start()).rejects.toThrow('hỏng giữa chừng');
+  expect(t.givenInside).toEqual([['1']]);
+  expect(t.givenTo(id('F1'))).toEqual([]);
+  expect(t.db.prepare('SELECT id FROM sessions').all()).toEqual([{ id: A }]);
+  t.crash.afterCreated = false;
+  await t.start();
+  expect(t.givenTo(id('F2'))).toEqual(['1']);
+});
+
+it.each(['{hỏng', '[]', '{"tokens":"x"}'])('dữ liệu cũ hỏng (%s): budget thì theo mặc định, danh tính lúc tạo session thì chỉ mở PR mới; không báo lỗi internal', async (raw) => {
+  const t = setup();
+  t.db.prepare('UPDATE sessions SET budget_json = ?, workspace_pin_json = ? WHERE id = ?').run(raw, raw, A);
+  expect((await t.view())?.target.newPrReason).toBe('pr_not_own_branch');
+  await t.start({ newPr: true });
+  expect(t.forks[0]).toMatchObject({ budget: undefined, continues: null });
 });
 
 it('AC-10-37: mất mạng → pr_unreadable cả hai cách, không tự chuyển sang PR mới; đọc lại được thì giao được', async () => {

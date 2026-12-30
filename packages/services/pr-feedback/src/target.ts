@@ -1,7 +1,7 @@
 // Nơi phần sửa được đẩy lên nếu giao bây giờ (F10 R8b, R14; T-10-39): bốn điều kiện để sửa tiếp trong PR, và lý do chưa giao được.
 import { type Db, isOwnBranch, type PrFeedbackTarget, type PrReadError, WorkspacePinSchema } from '@aidev/contracts';
 import { readSessionRow } from '@aidev/kernel';
-import type { PrRef, PrWatch } from './store.ts';
+import { type PrRef, type PrWatch, savedJson } from './store.ts';
 import type { PrTargetPort } from './view.ts';
 
 type Reason = PrFeedbackTarget['newPrReason'];
@@ -21,7 +21,7 @@ function missing(db: Db, { sessionId, watch }: PrRef & { watch: PrWatch | null }
   if (never || !watch?.reading) return never;
   const { state, fork, branch } = watch.reading;
   if (state !== 'open') return 'pr_not_open';
-  const pin = WorkspacePinSchema.safeParse(JSON.parse(readSessionRow(db, sessionId)?.workspacePinJson ?? 'null')).data;
+  const pin = WorkspacePinSchema.safeParse(savedJson(readSessionRow(db, sessionId)?.workspacePinJson)).data;
   if (fork || !pin || !isOwnBranch(branch, pin.user)) return 'pr_not_own_branch';
   return watch.newPrReason;
 }

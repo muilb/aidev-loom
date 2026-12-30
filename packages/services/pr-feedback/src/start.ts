@@ -1,8 +1,8 @@
 // Giao agent sửa theo góp ý đã chọn (F10 R14, INV-10; T-10-39). Chỉ chạy từ lệnh `pr.feedback.start` của màn hình. Đọc lại PR ngay
 // trước khi giao, rồi so với bản người dùng đã xem: khác thì không tạo gì.
-import { ApiFailure, type ApiParsedInput, apiError, type Budget, prFeedbackRequest, type PrFeedbackTarget, type PrContinues, type SessionDetail } from '@aidev/contracts';
+import { ApiFailure, type ApiParsedInput, apiError, BudgetSchema, prFeedbackRequest, type PrFeedbackTarget, type PrContinues, type SessionDetail } from '@aidev/contracts';
 import type { Emit, SessionRow } from '@aidev/kernel';
-import type { PrRef, PrStore } from './store.ts';
+import { type PrRef, type PrStore, savedJson } from './store.ts';
 import type { PrTargetPort, PrViews } from './view.ts';
 
 export interface PrFixInput {
@@ -53,7 +53,7 @@ export function createPrStart({ store, views, target, refresh, fork }: PrStartDe
     const origin: SessionRow = views.origin(pr.sessionId);
     const { text, problems } = prFeedbackRequest({ request: origin.request ?? '', note, items: reading?.items ?? [], selected: new Set(items.map((i) => i.id)), frameId });
     if (problems.length > 0) throw new ApiFailure(apiError('validation_failed', 'Yêu cầu vượt giới hạn', { fieldErrors: { request: problems[0]?.reason ?? 'empty' } }));
-    const limits = origin.budgetJson === null ? null : (JSON.parse(origin.budgetJson) as Budget);
+    const limits = BudgetSchema.safeParse(savedJson(origin.budgetJson)).data;
     const budget = limits ? { tokens: limits.tokens, turns: limits.turns, ...(limits.minutes === null ? {} : { minutes: limits.minutes }) } : undefined;
     // Không sửa tiếp được thì tách từ commit của app: commit cuối của PR có thể không có ở máy, hoặc mang `.aidev/` chưa ai xem.
     const sha = to.newPrReason === null ? headSha : null;

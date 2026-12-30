@@ -83,17 +83,19 @@ interface Row {
 const FIELDS = `pr_url AS prUrl, project_id AS projectId, session_id AS sessionId, snapshot_json AS snapshot, read_at AS readAt, next_read_at AS nextReadAt, error`;
 
 const UNREAD = { reading: null, foreign: null, newPrReason: null } as const;
+/** Chuỗi JSON đã lưu; hỏng thì coi như không có. Nơi gọi kiểm dạng bằng schema trước khi dùng. */
+export function savedJson(json: string | null | undefined): unknown {
+  try {
+    return JSON.parse(json ?? 'null');
+  } catch {
+    return null;
+  }
+}
 /** Bản ghi hỏng, hoặc do bản app khác ghi: coi như chưa đọc, lần đọc sau ghi lại. */
 function snapshotOf(json: string | null): Pick<PrWatch, keyof PrSnapshot> {
-  try {
-    const raw = JSON.parse(json ?? 'null') as Partial<Record<keyof PrSnapshot, unknown>> | null;
-    const reading = PrReadingSchema.safeParse(raw?.reading).data;
-    return reading
-      ? { reading, foreign: PrForeignCommitsSchema.safeParse(raw?.foreign).data ?? null, newPrReason: PR_NEW_REASONS.find((r) => r === raw?.newPrReason) ?? null }
-      : UNREAD;
-  } catch {
-    return UNREAD;
-  }
+  const raw = savedJson(json) as Partial<Record<keyof PrSnapshot, unknown>> | null;
+  const reading = PrReadingSchema.safeParse(raw?.reading).data;
+  return reading === undefined ? UNREAD : { reading, foreign: PrForeignCommitsSchema.safeParse(raw?.foreign).data ?? null, newPrReason: PR_NEW_REASONS.find((r) => r === raw?.newPrReason) ?? null };
 }
 
 function toWatch({ snapshot, error, ...row }: Row): PrWatch {
