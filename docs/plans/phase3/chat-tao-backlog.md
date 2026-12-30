@@ -4,7 +4,7 @@ Trạng thái: phân tích, 2026-12-30. Chưa đổi đặc tả, chưa có code
 
 ## Tóm tắt
 
-- **Trả lời câu hỏi:** hôm nay chưa được. Chat trả lời được danh sách việc bằng chữ, nhưng người dùng phải tự chép từng thẻ sang Bảng việc. Làm thêm thì được, không phải sửa lõi.
+- **Trả lời câu hỏi:** hôm nay chưa được. Chat trả lời được danh sách việc bằng chữ, nhưng người dùng phải tự chép từng thẻ sang Bảng việc. Làm thêm thì được. Theo cách đề xuất ở mục 2.1 thì không phải sửa lõi.
 - **Người dùng thấy gì:** đang chat trong một project, bấm **"Soạn thẻ"**. AI trả về các **thẻ nháp**. Người dùng xem trọn từng thẻ, sửa hay bỏ bớt, bảo AI sửa tiếp bằng lời, rồi bấm **"Đưa vào Backlog"**.
 - **An toàn:** AI chỉ viết chữ. Chỉ nút bấm của người dùng mới tạo thẻ. Thẻ mới nằm ở Backlog, chưa máy nào chạy.
 - **Đường đi:** làm ngay trong chat. Bảng việc có thêm nút "Nhờ AI soạn", mở đúng luồng này.
@@ -20,7 +20,9 @@ Trạng thái: phân tích, 2026-12-30. Chưa đổi đặc tả, chưa có code
 | Form "Thêm việc" tạo **một** thẻ (F17 §5) | Chưa tạo được nhiều thẻ một lần |
 | Bấm gửi lại sau khi rớt mạng không tạo thẻ trùng, trong 10 phút và khi app chưa tắt | Chưa giữ được qua lần mở lại app |
 
-**Giữ INV-10.** Agent không có công cụ nào để tạo thẻ, và vẫn sẽ không có. Khối thẻ trong câu trả lời chỉ là dữ liệu để hiện. Lệnh tạo thẻ chỉ gọi được từ màn hình, và gửi đúng nội dung đang hiện.
+**Căn cứ chính là F17 §2:** "agent tạo hay chia thẻ" nằm **ngoài** phạm vi, và R9 ghi agent không có công cụ hay đường nào để tạo, nhận hoặc chuyển thẻ. Việc này giữ nguyên hai luật đó, và cùng tinh thần với INV-10:
+- Khối thẻ trong câu trả lời chỉ là chữ để hiện. Không có công cụ nào cho agent.
+- Lệnh tạo thẻ chỉ gọi được từ màn hình, do người bấm, và gửi đúng nội dung đang hiện.
 
 **Đặc tả phải sửa**, một PR vào `main`:
 
@@ -48,13 +50,29 @@ Chỗ yếu của (a): chat không ép được AI trả đúng khuôn, khác v�
 
 **Cách chạy**
 1. Người dùng gõ như thường rồi bấm "Soạn thẻ" thay cho "Gửi". Ô nhập trống thì hiểu là "từ những gì vừa nói".
-2. Engine gửi tin đó kèm khuôn trả lời và danh sách có thật (mục 3). Trong hội thoại chỉ hiện câu người dùng gõ và nhãn "Soạn thẻ", bấm vào nhãn thì xem được phần kèm theo.
+2. Tin gửi đi gồm câu người dùng gõ, rồi tới phần kèm: khuôn trả lời và danh sách có thật (mục 3). Hội thoại hiện câu người dùng gõ và nhãn "Soạn thẻ", bấm vào nhãn thì xem được phần kèm (cách làm ở 2.1).
 3. AI trả lời, trong đó có một khối thẻ nháp. App đọc khối này và hiện "8 thẻ nháp · [Xem và tạo]".
 4. Bảo sửa bằng lời thì AI trả lại **cả danh sách** mới. Chỉ khối mới nhất tạo được thẻ, các khối cũ vẫn xem được.
 
 Các lượt chat thường không kèm khuôn, nên không tốn thêm token.
 
-**Dùng chung với #849**
+### 2.1 Gửi kèm khuôn bằng cách nào
+
+Hiện lệnh gửi tin chỉ nhận **một** đoạn chữ. Đoạn đó vừa được đưa cho AI, vừa là chữ hiện trong lịch sử. Muốn hai bên khác nhau thì phải chọn một trong hai cách:
+
+| | (1) Phần kèm nằm trong tin, giao diện gập lại | (2) Lõi giữ riêng hai phần |
+|---|---|---|
+| Cách làm | Giao diện ghép câu người dùng và phần kèm thành một tin, có dấu ngăn cố định. Lúc hiện thì gập phần kèm sau nhãn | Lệnh gửi tin có thêm cờ. Lõi nhớ cờ tới lúc chạy lượt, bước `agent` ghép phần kèm lấy từ một cổng mới |
+| Sửa lõi `kernel` | **Không** | **Có**, mức 2: Owner duyệt plan và PR |
+| Lịch sử | Lưu đúng nguyên văn đã gửi cho AI | Chỉ lưu câu người gõ, phải ghi thêm phần kèm ở chỗ khác |
+| Bất tiện | Phần kèm ăn vào trần 20 000 ký tự của một tin. Bản xuất, hay app bản cũ, hiện cả phần kèm | Không ăn vào trần |
+| Khối lượng | 7 task | 8 task |
+
+**Đề xuất (1).** Không đụng lõi, và lịch sử không giấu gì. Phần kèm tối đa 8 000 ký tự, người dùng còn 12 000; ô nhập báo số ký tự còn lại. Câu người dùng luôn đứng trước, nên tiêu đề chat, tìm kiếm và phần trích khi
+mở phiên mới vẫn lấy đúng câu đó. Task 5 cho thấy 8 000 không đủ thì mới chuyển sang (2).
+
+### 2.2 Dùng chung với #849
+
 
 | Phần | Cách dùng chung |
 |---|---|
@@ -89,7 +107,7 @@ Hai việc bổ sung nhau: #849 tạo **cách làm**, việc này tạo **danh s
 Việc lớn hơn thì AI trả 20 thẻ đầu và nêu phần còn lại bằng chữ.
 
 **Tránh trùng**
-- Engine đưa cho AI số và tiêu đề các thẻ chưa xong, tối đa 200 thẻ mới nhất. Nhiều hơn thì nói rõ là danh sách bị thiếu.
+- Phần kèm có số và tiêu đề các thẻ chưa xong, thẻ mới nhất trước, lấy cho tới khi hết chỗ (khoảng 80 đến 100 thẻ). Còn thẻ chưa đưa vào thì nói rõ với AI là danh sách bị thiếu.
 - App tự so tiêu đề (bỏ hoa thường, dấu câu, khoảng trắng) với **mọi** thẻ trên bảng, kể cả thẻ đã xong. Trùng thì thẻ nháp mang nhãn "Giống WS-12" và mặc định bỏ chọn.
 - Trùng ý mà khác chữ thì app không biết chắc. Người dùng là người quyết.
 
@@ -120,9 +138,15 @@ Việc lớn hơn thì AI trả 20 thẻ đầu và nêu phần còn lại bằn
 **Tạo nhiều thẻ, đứt mạng giữa chừng**
 
 - Màn hình gọi **một lệnh mới** của app. Engine gửi lần lượt từng thẻ lên trạm bằng lệnh tạo thẻ đang có, nên **trạm không phải đổi**, trạm bản cũ vẫn dùng được.
-- Mỗi thẻ nháp có một mã gửi **cố định**, tính từ session, lượt và số thứ tự. Trạm nhớ mã đã nhận trong 30 ngày và trả lại kết quả cũ. Nhờ vậy bấm lại, mất câu trả lời hay mở lại app đều không tạo thẻ trùng.
+- Mỗi thẻ nháp có một mã gửi **cố định**. Trạm chỉ nhận mã dạng ULID (26 ký tự), nên app băm session, lượt và số thứ tự rồi viết kết quả đúng dạng đó. Trạm nhớ mã đã nhận trong 30 ngày và trả lại kết quả cũ. Nhờ
+  vậy bấm lại, mất câu trả lời hay mở lại app **trên cùng máy** đều không tạo thẻ trùng.
+- **Trạm nhớ mã theo từng máy.** Cùng mã mà gửi từ máy khác thì trạm coi là lệnh mới và **tạo thẻ trùng**. Chat chỉ nằm trên một máy, nên việc này chỉ xảy ra khi chép dữ liệu app sang máy khác, hoặc khi máy rời trạm rồi
+  vào lại. Cách xử:
+  - Thẻ nào đã có ghi nhận "Đã tạo" trong lịch sử chat thì không gửi lại nữa. Ghi nhận này đi theo dữ liệu app.
+  - Ngay trước khi gửi, app tải bảng mới nhất và so tiêu đề một lần nữa. Đã có thẻ cùng tiêu đề thì dừng và hỏi, không tự tạo.
+  - Còn sót một trường hợp: mất câu trả lời, đổi máy, và thẻ trên bảng đã bị đổi tên. Rất hiếm, người dùng huỷ thẻ thừa.
 - Đứt ở thẻ 4 thì dừng ngay, không bỏ qua để làm thẻ 5, để giữ thứ tự. Màn hình ghi "Đã tạo 3/7", ba thẻ đầu có số việc; nút đổi thành "Tạo tiếp 4 thẻ". Không tự xoá thẻ đã tạo.
-- Engine ghi vào lịch sử session thẻ nháp nào đã thành thẻ nào, nên mở lại chat vẫn thấy "Đã tạo WS-21". Dùng bảng event đang có, không cần migration.
+- Engine ghi vào lịch sử session thẻ nháp nào đã thành thẻ nào, nên mở lại chat vẫn thấy "Đã tạo WS-21". Dùng bảng event đang có, không cần migration. Thẻ nháp đã tạo thì khoá, muốn sửa thì sửa trên bảng.
 - **Trần 5 000 thẻ mỗi project** của trạm: kiểm chỗ còn lại trước khi gửi, thiếu thì báo và không tạo thẻ nào. Người khác vừa thêm làm đầy giữa chừng thì xử như đứt mạng, kèm đúng lý do.
 
 ## 5. Ai dùng được
@@ -142,17 +166,17 @@ Chưa có trạm mà vẫn muốn mang danh sách đi thì có nút "Chép" (ch�
 
 | # | Việc | Nơi | Cỡ |
 |---|---|---|---|
-| 1 | Đặc tả F17, F04 và khai báo: khuôn thẻ nháp, lệnh tạo nhiều thẻ, event "đã tạo", cờ "Soạn thẻ" của lệnh gửi tin | `docs`, `contracts` | M |
+| 1 | Đặc tả F17, F04 và khai báo: khuôn thẻ nháp, lệnh tạo nhiều thẻ, event "đã tạo", dấu ngăn phần kèm | `docs`, `contracts` | M |
 | 2 | Đọc khối thẻ nháp từ câu trả lời và kiểm từng thẻ; hàm thuần, engine và giao diện dùng chung | `contracts` | S |
-| 3 | Engine: ghép khuôn và danh sách có thật (workflow, thẻ đang mở) vào lượt "Soạn thẻ" | `engine-host` | M |
-| 4 | Engine: lệnh tạo nhiều thẻ, mã gửi cố định, dừng giữa chừng, ghi event | `service-board` | M |
+| 3 | Ghép tin "Soạn thẻ": khuôn, workflow có thật, thẻ đang mở, giới hạn 8 000 ký tự; hàm thuần, giao diện gọi | `contracts` | S |
+| 4 | Engine: lệnh tạo nhiều thẻ, mã gửi cố định dạng ULID, so tiêu đề ngay trước khi gửi, dừng giữa chừng, ghi event | `service-board` | M |
 | 5 | Thử với Claude và Codex thật trên 3 repo: bao nhiêu lần đúng khuôn, tốn bao nhiêu token, thẻ có dùng được không | tài liệu | S |
-| 6 | Giao diện: nút "Soạn thẻ", khối trong hội thoại, màn xem trước, "Nhờ AI sửa lỗi" | `apps/ui` | M |
+| 6 | Giao diện: nút "Soạn thẻ", gập phần kèm, khối thẻ trong hội thoại, màn xem trước, "Nhờ AI sửa lỗi" | `apps/ui` | M |
 | 7 | Giao diện: tạo, tạo tiếp phần dở, nút "Nhờ AI soạn" ở Bảng việc, "Chép"; E2E bản đóng gói | `apps/ui`, `apps/desktop` | M |
 
 - **Phụ thuộc:** 1 → 2 → 3 → 5 → 6 → 7; task 4 làm song song với 3 và phải xong trước 7. Tất cả dựa trên F17 đã gộp, không dựa trên F05, F07, F08 hay #849.
 - **Xếp hàng:** sau vòng review và sửa trên PR (#854). Task 5 làm ngay sau 3: AI trả sai khuôn nhiều thì chuyển sang đường (b) trước khi làm giao diện.
-- **Lõi `kernel` không đổi, không migration, không gói mới.** `service-board` đang 1 262/1 600 dòng, task 4 thêm khoảng 100–150 (ước lượng).
+- **Không migration, không gói mới.** Lõi `kernel` không đổi khi theo cách (1) ở mục 2.1. Theo cách (2) thì lõi đổi, thêm một task mức 2, thành 8 task. `service-board` đang 1 262/1 600 dòng, task 4 thêm khoảng 100–150 (ước lượng).
 - Trần chat đang là 300 000 token và 40 lượt. Cần đo ở task 5 xem đủ không; bản đầu không đổi trần.
 
 ## 7. Rủi ro
