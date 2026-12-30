@@ -88,6 +88,20 @@ const harness: ContractHarness = {
       code: 'schema',
       input: { outputSchema: { type: 'object' } },
     },
+    // Dữ liệu giả theo hình dạng lỗi đã đo (S3): câu lỗi chép tên trường 'quota' của schema, không được hiểu là hết hạn mức.
+    { label: 'AC-07-19: schema bị từ chối (400)', provider: codex(loadFixture('schema-rejected', CWD)).provider, code: 'internal', input: { outputSchema: { type: 'object' } } },
+    {
+      label: 'AC-07-19: schema bị từ chối, process thoát trước turn.failed',
+      provider: codex(loadFixture('schema-rejected', CWD).slice(0, 3), { throwAfter: new Error('Codex Exec exited with code 1: ') }).provider,
+      code: 'internal',
+      input: { outputSchema: { type: 'object' } },
+    },
+    {
+      label: 'F07 R3: mất kết nối giữa lượt có schema',
+      provider: codex([started, failed('stream disconnected before completion')]).provider,
+      code: 'transient',
+      input: { outputSchema: { type: 'object' } },
+    },
     { label: 'profile workspace-write không hỗ trợ', provider: codex([]).provider, code: 'internal', input: { profile: 'workspace-write' } },
     { label: 'hết stream mà không có turn.completed', provider: codex([started]).provider, code: 'internal' },
   ],
@@ -140,6 +154,23 @@ describe('provider-codex — riêng', () => {
     const bad = await runTurn(codex([started, failed('boom')]).provider, harness.input());
     expect(bad.events.filter((e) => e.type === 'usage')).toEqual([{ type: 'usage', scope: 'call', input: 0, output: 0, cacheRead: 0, cacheWrite: 0 }]);
     expect(totalUsage(bad.events)).toEqual({ input: 0, output: 0, cacheRead: 0, cacheWrite: 0 });
+  });
+
+  it('AC-07-06: reviewer có schema cố ghi file → sandbox chỉ đọc, lệnh ghi thất bại, sửa file bị chặn', async () => {
+    const review = { profile: 'read-only' as const, outputSchema: { type: 'object' } };
+    const shell = codex(loadFixture('write-probe', CWD));
+    const byShell = await runTurn(shell.provider, harness.input(review));
+    expect(shell.spy.threadOptions()).toMatchObject({ sandboxMode: 'read-only', approvalPolicy: 'never' });
+    expect(shell.spy.clientOptions()?.config).toMatchObject({ sandbox_mode: 'read-only', approval_policy: 'never' });
+    expect(byShell.events.filter((e) => e.type === 'tool_result')).toEqual([expect.objectContaining({ ok: false })]);
+    const patch = (type: string, status: string) => ev({ type, item: { id: 'p', type: 'file_change', changes: [{ path: 'a.ts', kind: 'update' }], status } });
+    const done = [ev({ type: 'item.completed', item: { id: 'm', type: 'agent_message', text: '{}' } }), ev({ type: 'turn.completed', usage: { input_tokens: 1, output_tokens: 1 } })];
+    const byPatch = await runTurn(codex([started, patch('item.completed', 'failed'), ...done]).provider, harness.input(review));
+    expect(byPatch.events.filter((e) => e.type.startsWith('tool_'))).toEqual([
+      { type: 'tool_call', id: 'p', name: 'apply_patch', input: { changes: [{ path: 'a.ts', kind: 'update' }] } },
+      { type: 'tool_blocked', id: 'p', name: 'apply_patch', rule: 'profile', reason: 'codex: chỉ đọc, không sửa được file' },
+    ]);
+    expect(byPatch.events.at(-1)).toMatchObject({ type: 'done', structured: {} });
   });
 
   it('profile none: read-only trong thư mục trống riêng, xoá sau lượt (02 §7.1)', async () => {
