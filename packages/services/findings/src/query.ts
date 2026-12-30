@@ -6,6 +6,7 @@
 // mất…) là lỗi dữ liệu → `internal` reason `finding_invalid`, không trả mục sai.
 import { ApiFailure, apiError, type ApiParsedInput, type Db, type FindingView, FindingViewSchema } from '@aidev/contracts';
 import type { KernelRouter } from '@aidev/kernel';
+import { shown } from './shown.ts';
 
 type Input = ApiParsedInput<'session.findings'>;
 export interface FindingsPage {
@@ -60,7 +61,7 @@ function toView(r: Row): FindingView {
     updatedAt: r.updatedAt,
   };
   const parsed = FindingViewSchema.safeParse(view);
-  if (parsed.success) return parsed.data;
+  if (parsed.success) return { ...parsed.data, ...shown(parsed.data) };
   const fields = [...new Set(parsed.error.issues.map((i) => i.path.join('.') || '$'))].join(', ');
   throw new ApiFailure(apiError('internal', `finding ${r.id} (${r.state}) thiếu hoặc sai dữ liệu: ${fields}`, { reason: 'finding_invalid' }));
 }
