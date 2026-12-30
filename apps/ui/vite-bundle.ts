@@ -19,6 +19,7 @@ export const pureModules = [{ test: CONTRACTS, sideEffects: false }];
 /**
  * Cùng lý do với `pureModules`, áp cho từng khai báo: bundler không biết `z.strictObject({…}).refine(…)` là thuần nên giữ mọi schema của
  * một module chỉ vì giao diện dùng một hằng trong đó. Gói phần khởi tạo vào hàm có dấu `@__PURE__` thì khai báo không ai dùng bị bỏ.
+ * Quy ước đi kèm: khai báo ở contracts không có tác dụng phụ (ghi ở đầu `packages/contracts/src/index.ts`).
  */
 export function pureContracts(): Plugin {
   return {
