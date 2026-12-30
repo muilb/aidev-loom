@@ -75,19 +75,13 @@ async function remoteHeads(git: GitClient, repo: string, patterns: readonly stri
 }
 
 /** Hỏi thêm một lần lúc tạo session nên chờ ngắn; mạng chậm thì bỏ qua. */
-const TAKEN_TIMEOUT_MS = 15_000;
-
-export interface NamespaceTaken {
-  branch: string;
-  /** Chỉ có trên `origin`: tạo branch được nhưng không đẩy được. */
-  remote: boolean;
-}
+const TAKEN_TIMEOUT_MS = 5_000;
 
 /**
  * Branch tên đúng `aidev` hoặc `aidev/<user>`, ở local hoặc trên `origin`; git không cho có branch nào bên dưới nó, nên hậu tố không giúp
- * được. `null` = không có, hoặc không đọc được `origin`.
+ * được. `remote` = chỉ có trên `origin`: tạo branch được nhưng không đẩy được. `null` = không có, hoặc không đọc kịp `origin`.
  */
-export async function namespaceTaken(git: GitClient, repo: string, user: string): Promise<NamespaceTaken | null> {
+export async function namespaceTaken(git: GitClient, repo: string, user: string) {
   const names = ['aidev', `aidev/${user}`];
   for (const branch of names) {
     if ((await git.run(repo, ['show-ref', '--verify', '--quiet', `refs/heads/${branch}`], { okCodes: [0, 1] })).exitCode === 0) return { branch, remote: false };
