@@ -33,6 +33,7 @@ Chuỗi VI / JA (267 832 B), React và `zod` không cắt được nếu không 
 
 ## Quyết định
 1. Editor workflow dùng **CodeMirror 6**, là một component riêng nhận `{text, issues, completions, onChange}`, để ở file riêng và chỉ tải khi mở màn soạn.
+   Kèm `@lezer/highlight` ^1.2.5 (giấy phép MIT), gói mà CodeMirror đã dùng sẵn: màn soạn gọi thẳng để gán màu cho từng loại chữ YAML.
 2. Kiểm lỗi nằm ở engine (`workflow.validate`, cùng hàm `validateWorkflow` lúc nạp). Giao diện không mang thư viện `yaml` (97 465 B) và không có bản kiểm riêng.
 3. Bundle renderer ≤ **2,25 MiB** (2 359 296 B). Cách đo giữ nguyên. Nâng tiếp cần ADR mới có số đo của cách cắt gói.
 4. Package mới `packages/services/workflow-library`, tên npm `@aidev/service-workflow-library`, trần **1 000** dòng: danh sách của người dùng, kiểm lỗi có số

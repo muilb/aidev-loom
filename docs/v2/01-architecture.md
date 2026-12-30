@@ -145,7 +145,7 @@ contracts  ◀── kernel (lõi) ◀── services/* ◀── engine-host �
 | `apps/station` | 1 600 dòng (ADR-025) |
 | Một step type | 300 dòng |
 | Component React | 250 dòng |
-| Bundle renderer (JS + CSS trong `apps/ui/dist`) | 1,75 MiB (ADR-021) |
+| Bundle renderer (JS + CSS trong `apps/ui/dist`) | 2,25 MiB (ADR-028) |
 
 Ngân sách package (ADR-013 §4, bảng trần theo ADR-014 §4, trần lõi theo ADR-017): `scripts/size-check.ts` đếm từng package theo bảng `PACKAGE_LOC_BUDGETS`; vượt trần → fail. Thư mục dưới `packages/services/` không có trong bảng → fail (package mới thêm trần trong cùng PR tạo nó). Đạt 90 % trần → cảnh báo, không fail. Không nâng trần nào khi chưa có ADR. Mỗi `plan.md` chạm lõi ghi số dòng dự kiến thêm vào lõi; nếu tổng dự kiến của lõi vượt 8 100 (mức cảnh báo 90 %), plan đó đề xuất tách tiếp hoặc ADR nâng trần, quyết ở bước plan (ADR-017).
 

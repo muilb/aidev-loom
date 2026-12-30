@@ -68,5 +68,6 @@ Mọi AC Phase 3 của F10 (AC-10-20 … AC-10-28) có ít nhất một task ở
 | T-10-42 | Cả vòng với git thật và `gh` giả trên CI Windows; một lần thử `gh` thật với repo thử, ghi biên bản; hướng dẫn người dùng | `engine-host/test/pr-feedback*.test.ts`, `docs/**` | AC-10-29 … 44 | T-10-37, 41, 43, 45 | 350 | 1 | todo |
 | T-10-43 | Khối trong mô tả PR: mã băm trong output `git.pr`, thay khi còn nguyên, viết khối mới khi đã bị sửa | `adapters/git/src/pr-body.ts` (mới), `kernel/src/runner/git-gateway.ts` | AC-10-32 | T-10-38 | 220 | 2 | todo |
 | T-10-45 | Màn nhận: nơi sửa, commit của người khác, nút "Mở PR mới"; "Dừng hết" huỷ và đếm session sửa theo góp ý. `board-take` sát trần: đo lại trước khi làm, thiếu chỗ thì tách gói | `apps/ui/src/screens/board/**`, `services/board-take/src/run-control.ts`, `engine-host/src/pr-feedback.ts` | AC-17-42 (giao diện), 45 | T-10-41 | 320 | 2 | todo |
+| T-10-46 | Gom hàm đổi dấu ngoặc nhọn về một chỗ: khung góp ý (`contracts/src/pr-feedback-request.ts`) và khung dữ liệu của lõi (`kernel/src/runner/{template,excerpt}.ts`) dùng chung, kể cả danh sách dấu trông giống | `packages/contracts`, `packages/kernel` | R14, 02 §3.5 | T-10-39 | 60 | 2 | todo |
 
 Mọi AC mới (AC-10-29 … 44, AC-03-29 … 31, AC-17-42 … 45) có ít nhất một task ở bảng trên. T-10-44 dùng cho việc khác (dọn worktree tạo dở, R9).
