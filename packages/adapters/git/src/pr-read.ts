@@ -2,7 +2,7 @@
 // `git.pr` tạo; ở đây kiểm thêm host của link trùng host của `origin`. Chữ đọc về đi qua bộ che secret trước khi trả (INV-12).
 import { createHash } from 'node:crypto';
 import {
-  PR_FEEDBACK_LIMITS, type PrFeedbackItem, type PrReadError, type PrReading, PrReadingSchema, type ProcessResult, prFeedbackHashInput,
+  type AbortSignalLike, PR_FEEDBACK_LIMITS, type PrFeedbackItem, type PrReadError, type PrReading, PrReadingSchema, type ProcessResult, prFeedbackHashInput,
   redactSecrets, webUrlOf,
 } from '@aidev/contracts';
 import { type GhClient, ghOk } from './gh.ts';
@@ -94,9 +94,10 @@ export interface PrReadRequest {
   prUrl: string;
   /** URL của remote `origin`. */
   remoteUrl: string;
+  signal?: AbortSignalLike;
 }
 
-export async function readPr(gh: GhClient | undefined, { repo, prUrl, remoteUrl }: PrReadRequest): Promise<PrReadResult> {
+export async function readPr(gh: GhClient | undefined, { repo, prUrl, remoteUrl, signal }: PrReadRequest): Promise<PrReadResult> {
   const fail = (error: PrReadError): PrReadResult => ({ ok: false, error });
   const [, host, owner, name, number] = /^https:\/\/([^/?#@]+)\/([\w.-]+)\/([\w.-]+)\/pull\/(\d{1,9})\/?$/.exec(prUrl) ?? [];
   const origin = webUrlOf(remoteUrl);
@@ -105,7 +106,7 @@ export async function readPr(gh: GhClient | undefined, { repo, prUrl, remoteUrl 
   try {
     // Truy vấn đi qua stdin: có xuống dòng và dấu nháy, không an toàn trên dòng lệnh khi `gh` là file `.cmd`.
     const stdin = JSON.stringify({ query: PR_QUERY, variables: { owner, name, number: Number(number) } });
-    const r = await gh.run(repo, ['api', 'graphql', `--hostname=${host}`, '--input=-'], { stdin, timeoutMs: NETWORK_TIMEOUT_MS });
+    const r = await gh.run(repo, ['api', 'graphql', `--hostname=${host}`, '--input=-'], { stdin, timeoutMs: NETWORK_TIMEOUT_MS, ...(signal && { signal }) });
     if (!ghOk(r)) return fail(errorOf(r));
     const { data } = JSON.parse(r.stdout) as { data: { rateLimit: (Omit<GhRate, 'resetAt'> & { resetAt: string }) | null; repository: { pullRequest: PullRequest | null } | null } };
     const pr = data.repository?.pullRequest;
