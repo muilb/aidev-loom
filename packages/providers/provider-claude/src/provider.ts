@@ -291,9 +291,8 @@ async function* runClaude(
   let doneBeforeStop = false;
   let prompt: ReturnType<typeof promptInput> | undefined;
   try {
-    const content = await userContent(input.prompt, input.attachments);
+    prompt = promptInput(await userContent(input.prompt, input.attachments));
     if (!ctl.reason()) {
-      prompt = promptInput(content);
       const dirs = claudeDirs(env, opts);
       const options = buildClaudeOptions(input, {
         abortController: ctl.controller,
@@ -338,8 +337,7 @@ async function* runClaude(
       safeClose(handle, ctl.controller);
     }
   }
-  yield* partial.after(blockedQueue.flush());
-  yield* partial.after(finalUsageEvents(st));
+  yield* partial.after([...blockedQueue.flush(), ...finalUsageEvents(st)]);
   const why = doneBeforeStop ? undefined : ctl.reason();
   if (why) yield agentError(why, why === 'timeout' ? `claude: hết ${input.limits.timeoutMin} phút` : 'claude: aborted');
   else if (failure !== undefined) yield classified(failure, st);

@@ -485,7 +485,7 @@ Provider phải ánh xạ profile sang cơ chế riêng; provider không ánh x�
   - `diversity` giữ cho **cả hai phía**, theo mức của reviewer đã snapshot (`none` → không xét; không biết `family` của model → coi như trùng):
     - reviewer phải khác **mọi** agent mà các vai trò base `implementer` đã dùng trong session, kể cả agent trước khi chuyển;
     - implementer KHÔNG ĐƯỢC chuyển sang agent trùng với agent hiện tại của một reviewer trong session, dù reviewer đó chưa chạy;
-  - ghi event `agent_fallback {role, from, to, reason, reviewer?}` (`reviewer` = khoá của reviewer trong bước `review`, chỉ reviewer đó đổi agent).
+  - ghi event `agent_fallback {role, from, to, reason, reviewer?, skipped?}` (`reviewer` = khoá của reviewer trong bước `review`, chỉ reviewer đó đổi agent; `skipped` = các mục bị bỏ qua vì lượt có ảnh mà model không nhận ảnh, F18 R11).
 
   Mặc định `fail`.
 
