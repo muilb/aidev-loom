@@ -44,14 +44,15 @@ export const WorkflowSummarySchema = z.strictObject({
 export type WorkflowSummary = z.infer<typeof WorkflowSummarySchema>;
 
 /**
- * File workflow của project bị bỏ qua khi nạp (F05 R1, 02 §3.9b): `invalid` = YAML hoặc schema sai, `unsupported_major` =
+ * File workflow của người dùng hoặc project bị bỏ qua khi nạp (F05 R1, 02 §3.9b): `invalid` = YAML hoặc schema sai, `unsupported_major` =
  * major app chưa hỗ trợ, `duplicate_id` = trùng `id` với file khác cùng nguồn, `too_large` = quá 02 §3.8 quy tắc 7.
  * `major`: major file khai, chỉ có (và luôn có) với `unsupported_major`, để UI tự dựng câu "cần aidev hỗ trợ
  * workflow@<major>" theo ngôn ngữ của app. `message`: câu lý do ngắn của engine, một ngôn ngữ, dùng làm chi tiết. `file` và
  * `message` có chữ của repo: UI hiện như dữ liệu, không như markup.
  */
 export const WORKFLOW_SKIP_REASONS = ['invalid', 'unsupported_major', 'duplicate_id', 'too_large'] as const;
-const skippedBase = { file: z.string().min(1).max(1024), message: z.string().max(1000) };
+/** `source`: file của người dùng (T-05-19); vắng = file của project. */
+const skippedBase = { file: z.string().min(1).max(1024), message: z.string().max(1000), source: z.literal('user').optional() };
 export const WorkflowSkippedSchema = z.discriminatedUnion('reason', [
   z.strictObject({ ...skippedBase, reason: z.enum(WORKFLOW_SKIP_REASONS).exclude(['unsupported_major']) }),
   z.strictObject({ ...skippedBase, reason: z.literal('unsupported_major'), major: z.number().int().min(0).max(9999) }),
@@ -195,7 +196,7 @@ export const workflowQueries = {
       .refine((i) => i.base === undefined || i.projectId !== undefined, { message: 'base_needs_project', path: ['base'] }),
     z.strictObject({
       items: z.array(WorkflowSummarySchema).max(500),
-      /** File workflow của project bị bỏ qua, để màn Workflows cảnh báo; `[]` = không có, vắng = engine chưa điền. */
+      /** File workflow của người dùng và của project bị bỏ qua, để màn Workflows cảnh báo; `[]` = không có, vắng = engine chưa điền. */
       skipped: z.array(WorkflowSkippedSchema).max(500).optional(),
     }),
   ),
