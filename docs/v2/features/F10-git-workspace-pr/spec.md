@@ -155,6 +155,7 @@ Mỗi session làm việc trong worktree riêng; commit có kiểm soát; push �
 - **Góp ý trên PR** (R8b, R11–R16; 02 §10.1, §11):
   - `workspace_pin_json` thêm `continues? = {prUrl, branch, sha}`. Vắng = đẩy lên branch riêng của session như trước.
   - Output `git.pr` thêm `bodyBlockHash?` (SHA-256 của khối app vừa viết, để lần sau biết khối còn nguyên), và `continued?: true`, `bodyUpdated?: boolean` chỉ có khi đẩy tiếp vào PR cũ. `url` là link PR cũ.
+  - Bước `git.pr` `failed` vì `pr_not_open`, `pr_head_moved` hoặc `pr_branch_mismatch` (R8b) → output của lần chạy đó là `{pushBlocked: <lý do>}`. Query `pr.pushBlocked({sessionId})` → `{prUrl, reason} | null` đọc lại từ đó để màn hình hiện lý do và nút "Mở PR mới"; `null` khi session dừng vì lý do khác hoặc đã chạy tiếp.
   - Hai bảng `pr_watch` (lần đọc gần nhất của từng PR) và `pr_feedback_given` (góp ý nào đã giao cho session nào, ở bản nào; chỉ giao ý ghi thêm thì có một dòng `remote_id` rỗng, để luôn biết session nào là session sửa theo góp ý). Chữ của góp ý chỉ nằm trong lần đọc gần nhất và trong yêu cầu của session đã giao.
   - Event: đẩy tiếp thì ghi `pushed` với branch của PR rồi `pr_updated {url, branch, sha, bodyUpdated}` thay cho `pr_created`; giao góp ý thì ghi `pr_feedback_given {prUrl, sessionId, count, newPr}` với `actor = user`. Không có chữ của góp ý hay tên người viết.
   - Hàm soạn yêu cầu (R14) là hàm thuần trong `contracts`: màn chọn và engine dùng chung, nên chữ đã xem trùng chữ agent nhận.
