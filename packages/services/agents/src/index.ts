@@ -18,6 +18,8 @@ export { loadProjectLayer, type ProjectAgentConfig } from './project.ts';
 // Kiểm chuỗi sắp lưu ở `settings.update` / `project.update` (AC-06-11; T-06-32).
 export { implementerChainCheck } from './chain-check.ts';
 
+export { createModelLists, type ModelStore, type StoredModels } from './model-lists.ts';
+
 // Vai trò tuỳ chỉnh (F12 R6c; T-12-19).
 export { appCustomRoles, checkProjectRoles, listRoles, removeRole, saveRole, withProjectRoleCheck, type ProjectRolesRead, type RolesPorts } from './roles.ts';
 

@@ -1,5 +1,6 @@
 // Agent provider Codex trên `@openai/codex-sdk` (Codex → Thread.runStreamed), chỉ đọc ở v1 (02 §5, 02 §7.1).
 import { execFile } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import { createRequire } from 'node:module';
 import os from 'node:os';
@@ -47,6 +48,11 @@ export interface CodexProviderOptions {
 export function createCodexProvider(opts: CodexProviderOptions = {}): AgentProvider {
   const env = opts.env ?? process.env;
   const auth = (): AuthStatus => codexAuthStatus(env, opts.homeDir ?? os.homedir());
+  const readModels = async (): Promise<ModelInfo[]> => {
+    const list = codexModels(await (opts.catalog ?? (() => codexCatalog(env, undefined, opts.codexPathOverride)))());
+    if (!list.length) throw new Error('catalog của Codex rỗng');
+    return list;
+  };
   let models: Promise<ModelInfo[]> | undefined;
   let modelsFor: AuthStatus['state'] | undefined;
   return {
@@ -56,12 +62,12 @@ export function createCodexProvider(opts: CodexProviderOptions = {}): AgentProvi
       const { state } = auth();
       if (state !== modelsFor) models = undefined;
       modelsFor = state;
-      models ??= (opts.catalog ?? (() => codexCatalog(env, undefined, opts.codexPathOverride)))()
-        .then(codexModels)
-        .then((list) => (list.length ? list : CODEX_STATIC_MODELS))
-        .catch(() => CODEX_STATIC_MODELS);
+      models ??= readModels().catch(() => CODEX_STATIC_MODELS);
       return models;
     },
+    readModels,
+    fallbackModels: CODEX_STATIC_MODELS,
+    accountMark: () => codexAccountMark(env, opts.homeDir ?? os.homedir()),
     authStatus: () => Promise.resolve(auth()),
     run: (input) => runCodex(input, opts, env),
     // F06 R17, F13 R9: dọn rollout của các thread aidev đã ghi (T-06-43).
@@ -80,11 +86,24 @@ export function createCodexProvider(opts: CodexProviderOptions = {}): AgentProvi
  * (nguyên văn); hướng dẫn đăng nhập do UI dịch từ `manifest.auth.loginHintKey` kèm `loginCommand` (NFR-10, AC-12-41).
  */
 export function codexAuthStatus(env: Readonly<Record<string, string | undefined>>, home: string): AuthStatus {
-  const key = ['OPENAI_API_KEY', 'CODEX_API_KEY'].find((k) => (env[k] ?? '').trim() !== '');
+  const key = envKey(env);
   if (key) return { state: 'ok', method: 'env-key', detail: key };
-  const dir = env['CODEX_HOME']?.trim() || path.join(home, '.codex');
-  if (fs.existsSync(path.join(dir, 'auth.json'))) return { state: 'ok', method: 'cli-login' };
+  if (fs.existsSync(loginFile(env, home))) return { state: 'ok', method: 'cli-login' };
   return { state: 'missing' };
+}
+
+const envKey = (env: Readonly<Record<string, string | undefined>>) => ['OPENAI_API_KEY', 'CODEX_API_KEY'].find((k) => (env[k] ?? '').trim() !== '');
+const loginFile = (env: Readonly<Record<string, string | undefined>>, home: string) => path.join(env['CODEX_HOME']?.trim() || path.join(home, '.codex'), 'auth.json');
+
+/**
+ * Dấu nhận tài khoản (F12 R6). `auth.json` chứa khoá đăng nhập nên không mở ra đọc, chỉ xem lúc ghi và cỡ: CLI tự làm mới đăng nhập thì dấu
+ * cũng đổi, khi đó đọc lại danh sách một lần.
+ */
+export function codexAccountMark(env: Readonly<Record<string, string | undefined>>, home: string): string | null {
+  const key = envKey(env);
+  const file = key ? undefined : fs.statSync(loginFile(env, home), { throwIfNoEntry: false });
+  if (!key && !file) return null;
+  return createHash('sha256').update(key ? `${key}:${env[key]}` : `login:${file?.mtimeMs}/${file?.size}`).digest('hex').slice(0, 16);
 }
 
 /** Gói native của Codex theo nền tảng, như `@openai/codex-sdk` tìm (`findCodexPath`). */
