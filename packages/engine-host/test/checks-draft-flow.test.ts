@@ -1,5 +1,6 @@
 // T-08-34: đề xuất `checks.yaml` đi trọn vòng trên engine thật + git thật (F08 §4.3; AC-08-12, 13, 15, 17, 18): dò → sửa → chạy thử →
 // lưu → đưa vào base → Fetch → tin cậy lại → session `implement` chạy check.
+import type * as childProcess from 'node:child_process';
 import fs from 'node:fs';
 import net from 'node:net';
 import path from 'node:path';
@@ -11,7 +12,7 @@ import { boot, commit, git, put } from './project-engine.ts';
 /** File chạy của mọi tiến trình engine mở. */
 const spawned = vi.hoisted(() => [] as string[]);
 vi.mock('node:child_process', async (load) => {
-  const real = await load<typeof import('node:child_process')>();
+  const real = await load<typeof childProcess>();
   const spawn = (...args: Parameters<typeof real.spawn>) => (spawned.push(args[0]), real.spawn(...args));
   return { ...real, spawn, default: { ...real, spawn } };
 });
