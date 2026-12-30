@@ -2,7 +2,7 @@
 // `▶ đang trả lời` + "Dừng lượt" (F04 R5), transcript (component T-03-02), hỏi tăng / kết thúc budget (R9), nút
 // "Tiếp tục chat" khi dừng vì lỗi khác (R9b), ô nhập.
 import { type ApiError, type Id, type SessionDetail } from '@aidev/contracts';
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useEngine } from '../../../engine/EngineProvider.tsx';
 import { toApiError } from '../../../engine/transport.ts';
@@ -10,10 +10,11 @@ import { STATE_SYMBOL, displayState } from '../common/status.ts';
 import { DraftActionsContext, type DraftActions } from '../../board/drafts/draft-actions.ts';
 import { useDraftMessage, type DraftComposer } from '../../board/drafts/useDraftMessage.ts';
 import { draftReader } from '../../board/drafts/draft-reader.tsx';
+import { suggestReader } from '../../board/suggest/suggest-reader.tsx';
 import { SessionHeader } from '../header/SessionHeader.tsx';
 import { useSessionDetail } from '../header/useSessionDetail.ts';
 import { ConversationTab } from '../transcript/ConversationTab.tsx';
-import { ReplyReadersContext } from '../transcript/reply-blocks.ts';
+import { type ReplyReader, ReplyReadersContext } from '../transcript/reply-blocks.ts';
 import { AgentPicker } from './AgentPicker.tsx';
 import { needsBudgetAnswer } from './budget.ts';
 import { BudgetPrompt } from './BudgetPrompt.tsx';
@@ -68,20 +69,19 @@ function TurnStatus({ session, sending }: { session: SessionDetail; sending: boo
   );
 }
 
-/** Chat có project: thêm nút "Soạn thẻ" và khối thẻ trong hội thoại (R11). */
+/** Chat có project: thêm nút "Soạn thẻ" (R11) và các khối app đọc được trong câu trả lời. Thêm loại khối mới thì thêm bộ đọc vào đây. */
 function ProjectChat({ session, projectId }: { session: SessionDetail; projectId: Id }) {
-  return <ChatBody session={session} draft={useDraftMessage(projectId)} />;
+  const readers = useMemo(() => [draftReader, suggestReader(projectId)], [projectId]);
+  return <ChatBody session={session} draft={useDraftMessage(projectId)} readers={readers} />;
 }
 
 export function ChatView({ session }: { session: SessionDetail }) {
   return session.projectId === null ? <ChatBody session={session} /> : <ProjectChat session={session} projectId={session.projectId} />;
 }
 
-/** Khối app đọc được trong câu trả lời, chỉ ở chat có project. Thêm loại khối mới thì thêm bộ đọc vào đây. */
-const PROJECT_READERS = [draftReader];
-const NO_READERS: never[] = [];
+const NO_READERS: readonly ReplyReader[] = [];
 
-function ChatBody({ session, draft }: { session: SessionDetail; draft?: DraftComposer }) {
+function ChatBody({ session, draft, readers = NO_READERS }: { session: SessionDetail; draft?: DraftComposer; readers?: readonly ReplyReader[] }) {
   const agentSwitch = useAgentSwitch(session.id);
   const { outgoing, send } = useOutgoing(session.id, agentSwitch.settled);
   const canSend = chatCanSend(session);
@@ -92,7 +92,7 @@ function ChatBody({ session, draft }: { session: SessionDetail; draft?: DraftCom
       <TurnStatus session={session} sending={outgoing?.sending === true} />
       <div className="ch-transcript">
         <DraftActionsContext value={actions}>
-          <ReplyReadersContext value={actions ? PROJECT_READERS : NO_READERS}>
+          <ReplyReadersContext value={readers}>
             <ConversationTab sessionId={session.id} session={session} outgoing={outgoing} />
           </ReplyReadersContext>
         </DraftActionsContext>

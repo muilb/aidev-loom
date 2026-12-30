@@ -1,11 +1,11 @@
 // Ghép tin "Soạn thẻ" của chat có project (F04 R11, F17 R43; T-17-87): workflow có thật và thẻ chưa xong lấy từ engine lúc bấm.
-import { type ApiOutput, draftMessage, type DraftMessage } from '@aidev/contracts';
+import { type ApiOutput, type AttachedMessage, draftMessage } from '@aidev/contracts';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { engineQuery } from '../../../dialogs/new-session/hooks.ts';
 import { CHAT_WORKFLOW_ID } from '../../../dialogs/new-session/model.ts';
 import { useEngine } from '../../../engine/EngineProvider.tsx';
 
-const message = (text: string, workflows: ApiOutput<'workflow.list'> | undefined, onBoard: ApiOutput<'board.get'> | null | undefined): DraftMessage =>
+const message = (text: string, workflows: ApiOutput<'workflow.list'> | undefined, onBoard: ApiOutput<'board.get'> | null | undefined): AttachedMessage =>
   draftMessage({
     text,
     workflows: workflows?.items.filter((w) => w.id !== CHAT_WORKFLOW_ID) ?? [],

@@ -223,6 +223,7 @@
     "discardChanged": "Kế hoạch vừa được đổi ở cửa sổ khác. Đóng hộp này để xem bản mới, hoặc bấm lại để bỏ."
   },
   "suggest": {
+    "writing": "Đang viết gợi ý sprint…",
     "open": "Nhờ AI gợi ý",
     "ask": "Nhờ AI gợi ý sprint",
     "askHint": "App mở một chat mới và gửi kèm danh sách thẻ Backlog. Gợi ý chỉ vào kế hoạch khi bạn bấm nhận.",

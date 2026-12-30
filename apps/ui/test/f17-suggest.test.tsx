@@ -30,9 +30,9 @@ async function setup(texts: string[] = [reply(SUGGESTION)], first = suggestMessa
   const board = boardWith(CARDS);
   const env = await openBoard({ board });
   const chat = fakeSession({ chat: true, state: 'waiting', waitingFor: 'input', projectId: WEB });
-  const at = { stepRunId: entryId(1, '01R'), turn: 1, ts: 1 };
-  const items = [{ type: 'user', text: first }, ...texts.map((text) => ({ type: 'text', text }))];
-  registerFakeTranscript(env.engine, new Map([[chat.id, items.map((item, i) => ({ ...at, id: entryId(i + 1), item }) as never)]]));
+  const at = { stepRunId: entryId(1, '01R'), ts: 1 };
+  const items = texts.flatMap((text, i) => [{ turn: i + 1, item: { type: 'user', text: i === 0 ? first : 'sửa lại' } }, { turn: i + 1, item: { type: 'text', text } }]);
+  registerFakeTranscript(env.engine, new Map([[chat.id, items.map((e, i) => ({ ...at, ...e, id: entryId(i + 1) }) as never)]]));
   const created: ApiInput<'session.create'>[] = [];
   env.engine.handle('session.create', (input) => (created.push(input), { session: chat }));
   env.engine.handle('session.get', () => chat);

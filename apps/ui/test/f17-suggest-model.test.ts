@@ -1,28 +1,54 @@
 // Gợi ý sprint của AI, phần hàm của màn hình (F17 R49, AC-17-61; T-17-90).
-import { CARD_LIMITS, checkSuggestion, type SprintPlan, suggestMessage } from '@aidev/contracts';
+import { CARD_LIMITS, checkSuggestion, DRAFT_FENCE, draftMessage, type SprintPlan, SUGGEST_FENCE, suggestMessage, type TranscriptEntry } from '@aidev/contracts';
 import { describe, expect, it } from 'vitest';
 import { fakeCard } from '../src/screens/board/fake-data.ts';
-import { fillPlan, fitCriteria, hasWork, isFilled, suggestReplies, withCriteria } from '../src/screens/board/suggest/suggest-model.ts';
+import { draftReader } from '../src/screens/board/drafts/draft-reader.tsx';
+import { fillPlan, fitCriteria, hasWork, isFilled, withCriteria } from '../src/screens/board/suggest/suggest-model.ts';
+import { suggestionBlocks, suggestReader } from '../src/screens/board/suggest/suggest-reader.tsx';
+import { buildRows } from '../src/screens/sessions/transcript/model.ts';
+import { withReplyBlocks, writingBlock } from '../src/screens/sessions/transcript/reply-blocks.ts';
 
 const card = (n: number, over = {}) => fakeCard(n, { title: `Thẻ ${n}`, ...over }).card;
 const plan = (items: SprintPlan['items'] = [], goal = ''): SprintPlan => ({ sprint: { name: 'Sprint 4', goal, startsOn: null, endsOn: null }, items });
 const block = (over = {}) => `\`\`\`aidev-sprint\n${JSON.stringify({ goal: 'G', cards: [{ number: 21, reason: 'r' }], ...over })}\n\`\`\``;
-const asked = { kind: 'user', key: 'u', text: suggestMessage({ text: 'xuất dữ liệu', backlog: [], projectKey: 'WS' }).text };
-const said = (key: string, text: string) => ({ kind: 'text', key, text });
+const ASK = suggestMessage({ text: 'xuất dữ liệu', backlog: [], projectKey: 'WS' }).text;
+const DRAFT = draftMessage({ text: 'soạn', workflows: [], openCards: [], projectKey: 'WS' }).text;
 
-describe('tìm khối gợi ý trong hội thoại', () => {
+/** Mỗi phần tử là một mục: `u:` là tin người dùng, còn lại là chữ của agent. Mỗi tin mở một lượt mới. */
+function talk(...items: string[]): TranscriptEntry[] {
+  let turn = 0;
+  return items.map((s, i) => {
+    const user = s.startsWith('u:');
+    if (user) turn += 1;
+    return { id: `e${i}`, stepRunId: 'r', turn, ts: 1, item: user ? { type: 'user', text: s.slice(2) } : { type: 'text', text: s } } as unknown as TranscriptEntry;
+  });
+}
+const READERS = [draftReader, suggestReader('p')];
+/** Các khối gợi ý tìm được, và dòng chữ nào bỏ khối. */
+function look(...items: string[]) {
+  const entries = talk(...items);
+  let found: ReturnType<typeof suggestionBlocks> = [];
+  withReplyBlocks([], entries, [{ ...suggestReader('p'), read: (r) => ((found = suggestionBlocks(r)), []) }]);
+  const rows = withReplyBlocks(buildRows(entries), entries, READERS);
+  return { found, hidden: rows.flatMap((r) => (r.kind === 'text' ? [r.hideFence ?? null] : [])), writing: writingBlock(entries, READERS)?.fence };
+}
+
+describe('bộ đọc khối gợi ý trong hội thoại', () => {
   it('chỉ đọc sau tin "Nhờ AI gợi ý"; nhắn tiếp để sửa vẫn đọc, và chỉ khối mới nhất dùng được', () => {
-    expect(suggestReplies([{ kind: 'user', key: 'u', text: 'chào' }, said('a', block())]).size).toBe(0);
-    const found = suggestReplies([asked, said('a', `Mở đầu.\n\n${block()}\n\nKết.`), { kind: 'tool', key: 't' }, { kind: 'user', key: 'v', text: 'bỏ thẻ 21' }, said('b', 'Đây.'), said('c', block({ goal: 'H' }))]);
-    expect([...found].map(([k, r]) => [k, r.latest, r.rest])).toEqual([['a', false, 'Mở đầu.\n\n\n\nKết.'], ['c', true, '']]);
+    expect(look('u:chào', block())).toMatchObject({ found: [], hidden: [null], writing: undefined });
+    const { found, hidden } = look(`u:${ASK}`, `Mở đầu.\n\n${block()}\n\nKết.`, 'u:bỏ thẻ 21', 'Đây.', block({ goal: 'H' }));
+    expect(found.map((f) => [f.after, f.latest])).toEqual([['e1', false], ['e4', true]]);
+    expect(hidden).toEqual([SUGGEST_FENCE, null, SUGGEST_FENCE]);
   });
 
-  it('khối hỏng: báo chỗ sai, không có phần chữ đã bỏ khối; khối ví dụ nằm trong khối khác không bị cắt nhầm', () => {
-    const [bad] = suggestReplies([asked, said('a', block({ cards: [] }))]).values();
-    expect(bad).toEqual({ read: { state: 'broken', problems: [{ reason: 'field', field: 'cards' }] }, latest: true });
-    const nested = `~~~~md\n${block({ goal: 'ví dụ' })}\n~~~~\n\n${block()}`;
-    const [r] = suggestReplies([asked, said('a', nested)]).values();
-    expect(r).toMatchObject({ read: { suggestion: { goal: 'G' } }, rest: nested });
+  it('tin "Soạn thẻ" và tin "Nhờ AI gợi ý" đi riêng: mỗi bộ chỉ đọc câu trả lời của tin mình', () => {
+    expect([look(`u:${ASK}`).writing, look(`u:${DRAFT}`).writing]).toEqual([SUGGEST_FENCE, DRAFT_FENCE]);
+    expect(look(`u:${ASK}`, block(), `u:${DRAFT}`, block({ goal: 'H' }), 'u:tiếp', block()).found.map((f) => f.after)).toEqual(['e1']);
+  });
+
+  it('khối hỏng, hay hai khối trong một câu trả lời: báo chỗ sai và giữ nguyên chữ', () => {
+    expect(look(`u:${ASK}`, block({ cards: [] }))).toMatchObject({ found: [{ read: { state: 'broken', problems: [{ reason: 'field', field: 'cards' }] }, latest: true }], hidden: [null] });
+    expect(look(`u:${ASK}`, block(), block())).toMatchObject({ found: [{ after: 'e2', read: { state: 'broken' } }], hidden: [null, null] });
   });
 });
 

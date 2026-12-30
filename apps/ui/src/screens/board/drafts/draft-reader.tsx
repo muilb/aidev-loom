@@ -24,6 +24,6 @@ function Writing() {
 export const draftReader: ReplyReader = {
   fence: DRAFT_FENCE,
   writing: <Writing />,
-  asked: (message) => splitDraftMessage(message) !== null,
+  asked: (message) => splitDraftMessage(message)?.kind === 'draft-cards',
   read: (replies) => draftBlocks(replies).map(({ after, ...row }) => ({ after, view: <DraftBlockRow {...row} />, hideFence: row.read.state === 'ready' })),
 };
