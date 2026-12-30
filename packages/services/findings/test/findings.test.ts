@@ -234,6 +234,88 @@ describe('service-findings — nhiều reviewer trong một bước (T-07-04, F0
   });
 });
 
+describe('service-findings — phát hiện kẹt (T-07-11, F07 R6)', () => {
+  /** Một lần review vừa trượt: ghi finding, hỏi kẹt trước khi step run kết thúc như lõi, rồi kết thúc nó. */
+  function round(findings: ReportedFinding[], o: { state?: string; reason?: string | null; scope?: FindingScope } = {}): boolean {
+    const sr = report('review', findings, o.scope);
+    const stuck = port.stuck(sr);
+    const reason = o.reason === undefined ? 'step_failed' : o.reason;
+    db.prepare('UPDATE step_runs SET state = ?, reason = ?, ended_at = ? WHERE id = ?').run(o.state ?? 'failed', reason, ++clock, sr.id);
+    return stuck;
+  }
+  const human = (id: string, type: 'finding_dismissed' | 'finding_reopened') => {
+    db.prepare('UPDATE findings SET state = ? WHERE id = ?').run(type === 'finding_dismissed' ? 'dismissed' : 'reopened', id);
+    db.prepare("INSERT INTO events (ts, session_id, type, actor, payload_json, key_id, hash_prev, hash, mac) VALUES (?, ?, ?, 'user', ?, 'k', '', '', '')")
+      .run(++clock, S, type, JSON.stringify({ findingId: id }));
+  };
+  const idOf = (f: Finding) => rows().find((r) => r.message === f.message)?.id ?? '';
+
+  it('AC-07-05: hai lần trượt liên tiếp cùng tập finding (dòng và mức có đổi) → kẹt', () => {
+    expect(round([a, b])).toBe(false);
+    expect(round([{ ...b, severity: 'major' }, { ...a, line: 40 }])).toBe(true);
+  });
+
+  it.each([['bớt một finding', [a]], ['thêm một finding', [a, b, { ...a, message: 'lỗi mới' }]], ['đổi một finding', [a, { ...b, message: 'lỗi khác' }]]])('%s → chưa kẹt', (_n, second) => {
+    round([a, b]);
+    expect(round(second)).toBe(false);
+  });
+
+  it('nhiều reviewer: tập finding như nhau dù reviewer khác báo → kẹt', () => {
+    round([by('review#1', a), by('review#2', a), by('review#2', b)]);
+    expect(round([by('review#1', b), by('review#2', a)])).toBe(true);
+  });
+
+  it('giữa hai lần có một lần đạt → chưa kẹt; lần giữa không cho ra kết quả hoặc bị huỷ → so với lần trước nữa', () => {
+    round([a]);
+    round([], { state: 'passed', reason: null });
+    expect(round([a])).toBe(false);
+    round([], { reason: 'review_invalid', scope: 'partial' });
+    round([], { state: 'cancelled', reason: null, scope: 'partial' });
+    expect(round([a])).toBe(true);
+  });
+
+  it('chạy tiếp sau khi kẹt mà vẫn đúng tập đó → lại kẹt', () => {
+    round([a]);
+    round([a], { reason: 'stuck' });
+    expect(round([a])).toBe(true);
+  });
+
+  it('người dùng bỏ qua một finding rồi chạy lại review → chưa kẹt, dù reviewer vẫn báo cả hai; lần sau nữa thì kẹt', () => {
+    round([a, b]);
+    round([a, b], { reason: 'stuck' });
+    human(idOf(b), 'finding_dismissed');
+    expect(round([a, b])).toBe(false);
+    expect(round([a, b])).toBe(true);
+    // Finding đã bỏ qua từ trước, có lần báo có lần không: không làm tập đổi.
+    expect(round([a])).toBe(true);
+  });
+
+  it('người dùng mở lại một finding → chưa kẹt; bỏ qua finding của bước khác → không ảnh hưởng', () => {
+    report('check', [lint]);
+    round([a, b]);
+    human(idOf(b), 'finding_dismissed');
+    round([a, b]);
+    human(idOf(b), 'finding_reopened');
+    expect(round([a, b])).toBe(false);
+    human(idOf(lint), 'finding_dismissed');
+    expect(round([a, b])).toBe(true);
+  });
+
+  it('chỉ còn finding đã bỏ qua, hoặc không có finding nào → không phải kẹt', () => {
+    round([a]);
+    human(idOf(a), 'finding_dismissed');
+    round([a]);
+    expect(round([a])).toBe(false);
+    round([]);
+    expect(round([])).toBe(false);
+  });
+
+  it('bước review khác trong cùng session không bị so lẫn', () => {
+    round([a]);
+    expect(port.stuck(report('review-2', [a]))).toBe(false);
+  });
+});
+
 describe('service-findings — feedback (02 §3.7, INV-18)', () => {
   it('nhiều reviewer báo cùng finding → không chiếm mất chỗ của finding khác trong trần feedback', () => {
     const many = Array.from({ length: 60 }, (_, i): Finding => ({ ...a, message: `lỗi thứ ${'abcdefghij'[Math.floor(i / 10)]}${'abcdefghij'[i % 10]}` }));

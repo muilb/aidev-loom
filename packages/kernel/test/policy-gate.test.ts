@@ -79,7 +79,7 @@ function findingsPort(seen: { stepId: string; reported: readonly Finding[]; scop
   return {
     applyFindings: (sr, reported, scope) => (seen.push({ stepId: sr.stepId, reported, scope }), () => 'ok'),
     selectFeedback: () => () => 'ok',
-    feedback: () => [],
+    stuck: () => false, feedback: () => [],
   };
 }
 
