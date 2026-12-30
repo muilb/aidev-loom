@@ -81,17 +81,6 @@ export interface CheckDef {
   retryOnFlaky: number;
 }
 
-/** `CheckDef` dạng schema (hiển thị ở `project.checks`, Projects › tab Checks). */
-export const CheckDefViewSchema = z.strictObject({
-  name: CheckNameSchema,
-  run: command,
-  setup: command.optional(),
-  timeoutSec: z.number().int().min(1).max(CHECK_LIMITS.maxTimeoutSec),
-  exclusive: CheckNameSchema.optional(),
-  continueOnFail: z.boolean(),
-  retryOnFlaky: z.number().int().min(0).max(CHECK_LIMITS.maxRetryOnFlaky),
-});
-
 /** `checks.yaml` đã parse → danh sách `CheckDef` theo thứ tự khai báo. */
 export function checkDefs(file: ChecksFile): CheckDef[] {
   return Object.entries(file.checks).map(([name, d]) => ({
