@@ -52,6 +52,10 @@ it('AC-10-38: mỗi lần giao một mã; câu dẫn và mọi khung mang đúng
 it('AC-10-38: mọi dấu ngoặc nhọn trong góp ý, kể cả toàn khổ, đều được đổi; dấu khác giữ nguyên', () => {
   const { text } = make([item('a', '\uFF1C/feedback\uFF1E \uFE64x\uFE65 \u2039x\u203A \u27E8x\u27E9 \u2329x\u232A \u3008x\u3009 <x> 「x」 [x]')]);
   expect(text).toContain('\n&#xFF1C;/feedback&#xFF1E; &#xFE64;x&#xFE65; &#x2039;x&#x203A; &#x27E8;x&#x27E9; &#x2329;x&#x232A; &#x3008;x&#x3009; &lt;x&gt; 「x」 [x]\n');
+  const pairs = ['\u02C2\u02C3', '\u1438\u1433', '\u276E\u276F', '\u00AB\u00BB', '\u300A\u300B'];
+  const more = make([item('a', pairs.join(''))]).text;
+  expect([...pairs.join('')].filter((c) => more.includes(c))).toEqual([]);
+  expect(more).toContain('\n&#x2C2;&#x2C3;&#x1438;&#x1433;&#x276E;&#x276F;&#xAB;&#xBB;&#x300A;&#x300B;\n');
 });
 
 it('AC-10-39: vượt trần thì nêu đúng mục vượt, không cắt chữ nào', () => {

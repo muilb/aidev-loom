@@ -26,8 +26,8 @@ export interface PrFeedbackRequest {
   problems: PrFeedbackRequestProblem[];
 }
 
-/** Dấu ngoặc nhọn dạng khác (toàn khổ, cỡ nhỏ, đơn): agent có thể đọc như `<`, `>`. */
-const LOOKALIKE = /[\uFF1C\uFF1E\uFE64\uFE65\u2039\u203A\u27E8\u27E9\u2329\u232A\u3008\u3009]/g;
+/** Dấu ngoặc nhọn dạng khác (toàn khổ, cỡ nhỏ, đơn, kép, và chữ trông giống): agent có thể đọc như `<`, `>`. */
+const LOOKALIKE = /[\uFF1C\uFF1E\uFE64\uFE65\u2039\u203A\u27E8\u27E9\u2329\u232A\u3008\u3009\u02C2\u02C3\u1438\u1433\u276E\u276F\u00AB\u00BB\u300A\u300B]/g;
 const escape = (s: string): string =>
   s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(LOOKALIKE, (c) => `&#x${c.charCodeAt(0).toString(16).toUpperCase()};`);
 /** Thuộc tính luôn nằm trên một dòng: tên file trong git có thể chứa dấu nháy hay xuống dòng. */
