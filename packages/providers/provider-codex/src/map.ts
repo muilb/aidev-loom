@@ -70,6 +70,11 @@ function onItem(item: ThreadItem, completed: boolean, st: CodexTurnState): Agent
     st.announced.add(item.id);
     out.push({ type: 'tool_call', id: item.id, ...tool });
   }
+  if (completed && item.type === 'file_change' && item.status === 'failed') {
+    // Codex luôn chạy chỉ đọc nên sửa file không áp được là bị chặn (F07 R8). Ghi bằng shell thì sandbox của máy chặn, thấy ở kết quả lệnh.
+    out.push({ type: 'tool_blocked', id: item.id, name: 'apply_patch', rule: 'profile', reason: 'codex: chỉ đọc, không sửa được file' });
+    return out;
+  }
   const res = completed ? resultOf(item) : undefined;
   if (res) out.push({ type: 'tool_result', id: item.id, ...res });
   return out;
@@ -126,9 +131,12 @@ export function codexTurnUsage(st: CodexTurnState): UsageEvent {
   return st.usage ? { type: 'usage', scope: 'session_total', ...st.usage } : { type: 'usage', scope: 'call', ...ZERO_USAGE };
 }
 
-/** Lỗi từ văn bản (Codex không có mã lỗi có cấu trúc). */
+/** API từ chối `outputSchema` (400). Câu lỗi chép tên trường của schema, nên phải nhận ra trước khi phân loại theo chữ. */
+const SCHEMA_REJECTED = /\binvalid_json_schema\b/;
+
+/** Lỗi từ văn bản (Codex không có mã lỗi có cấu trúc). Schema bị từ chối → `internal`: không thử lại, bước báo `config_error` (02 §5, F07 R3). */
 export function codexError(text: string): AgentEventOf<'error'> {
-  return agentError(classifyErrorText(text), text);
+  return agentError(SCHEMA_REJECTED.test(text) ? 'internal' : classifyErrorText(text), text);
 }
 
 /**

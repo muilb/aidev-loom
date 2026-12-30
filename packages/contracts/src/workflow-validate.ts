@@ -3,6 +3,7 @@
 // F09…) do service-workflow-catalog / task của feature chủ thêm sau khung này.
 import type { ZodType } from 'zod';
 import { deepStrings, parseWhen, templatePaths } from './workflow-expr.ts';
+import { workflowFault, type WorkflowFault } from './workflow-fault.ts';
 import { WORKFLOW_LIMITS, WorkflowSchema, type Workflow, type WorkflowStep } from './workflow.ts';
 
 /** Loại file `.aidev/*` (02 §3.9, §3.9b): chức năng → bỏ qua file khi không hỗ trợ; ràng buộc → không tạo session. */
@@ -47,6 +48,8 @@ export interface WorkflowIssue {
   code: string;
   path: (string | number)[];
   message: string;
+  /** Chỉ có ở `schema` và `invalid_with`. */
+  fault?: WorkflowFault | undefined;
 }
 
 export interface ValidateWorkflowOptions {
@@ -107,8 +110,11 @@ function stepIssues(s: WorkflowStep, i: number, w: Workflow, before: ReadonlySet
   const schema = o.stepConfig(s.uses);
   if (!schema) add(2, 'unknown_step_type', [...at, 'uses'], `bước ${s.id}: step type "${s.uses}" chưa đăng ký`);
   else {
-    const r = schema.safeParse(s.with ?? {});
-    for (const e of r.success ? [] : r.error.issues) add(2, 'invalid_with', [...at, 'with', ...e.path.map((p) => (typeof p === 'symbol' ? String(p) : p))], `bước ${s.id}: ${e.message}`);
+    const config = s.with ?? {};
+    const r = schema.safeParse(config);
+    for (const e of r.success ? [] : r.error.issues) {
+      out.push({ rule: 2, code: 'invalid_with', path: [...at, 'with', ...e.path.map((p) => (typeof p === 'symbol' ? String(p) : p))], message: `bước ${s.id}: ${e.message}`, fault: workflowFault(e, config) });
+    }
   }
   if (s.uses === 'policy') add(6, 'policy_manual', [...at, 'uses'], `bước ${s.id}: bước policy do kernel tự chèn trước git.pr, không khai báo tay`);
   if (s.uses === 'fanout' && o.inFanout) add(7, 'nested_fanout', [...at, 'uses'], `bước ${s.id}: workflow trong fanout không chứa fanout`);
@@ -141,7 +147,7 @@ export function validateWorkflow(raw: unknown, o: ValidateWorkflowOptions): { ok
   if (!parsed.success) {
     for (const e of parsed.error.issues) {
       const limit = e.message === 'too_many_params' || (e.path[0] === 'steps' && e.path.length === 1 && e.code === 'too_big');
-      issues.push({ rule: limit ? 7 : 1, code: limit ? 'limit' : 'schema', path: e.path.map((p) => (typeof p === 'symbol' ? String(p) : p)), message: e.message });
+      issues.push({ rule: limit ? 7 : 1, code: limit ? 'limit' : 'schema', path: e.path.map((p) => (typeof p === 'symbol' ? String(p) : p)), message: e.message, ...(limit ? {} : { fault: workflowFault(e, raw) }) });
     }
     return { ok: false, issues };
   }

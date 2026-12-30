@@ -96,6 +96,20 @@ describe('steps/agent — output_schema (T-06-20, F06 R7)', () => {
     expect(await onRetry.result).toMatchObject({ status: 'failed', reason: 'max_turns' });
   });
 
+  it('F07 R3: đứt stream trong lượt có schema → thử lại một lần; lỗi tạm khác vẫn thử lại hai lần', async () => {
+    const lost: AgentTurnResult = { ok: false, code: 'transient', message: 'codex: stream disconnected before completion', agent: AGENT };
+    const good = ok({ verdict: 'pass', score: 1 });
+    const once = run([lost, good]);
+    expect(await once.result).toMatchObject({ status: 'passed' });
+    const twice = run([lost, lost, good]);
+    expect(await twice.result).toMatchObject({ status: 'failed', reason: 'step_failed' });
+    expect(twice.calls).toHaveLength(2);
+    const busy = run([err('transient'), lost, good]);
+    expect(await busy.result).toMatchObject({ status: 'passed' });
+    const busyTwice = run([err('transient'), err('transient'), good]);
+    expect(await busyTwice.result).toMatchObject({ status: 'passed' });
+  });
+
   it(`lỗi validate đưa vào lượt thử lại tối đa ${MAX_OUTPUT_ISSUES}`, async () => {
     const wide = {
       type: 'object',

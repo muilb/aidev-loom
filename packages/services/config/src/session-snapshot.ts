@@ -6,7 +6,7 @@
 import { ApiFailure, DEFAULT_POLICY, type TrustCommand, apiError } from '@aidev/contracts';
 import type { SnapshotSlot, TeamConstraintsPort } from '@aidev/kernel';
 import { readPolicy } from './checks-policy.ts';
-import { type TeamConfigProblem, type TeamConstraintsDeps, type TeamProjectRef, createTeamConstraints } from './team.ts';
+import { type TeamConfigProblem, type TeamConstraintsDeps, type TeamConstraintsRead, type TeamProjectRef, createTeamConstraints } from './team.ts';
 
 export interface SessionConfigDeps extends TeamConstraintsDeps {
   /** Tập lệnh dev đã tin cậy của project (`service-project` lưu); project không có → null. */
@@ -18,6 +18,8 @@ export interface SessionConfigSources {
   trustedCommands(projectId: string): Promise<readonly TrustCommand[]>;
   /** Khe `policy`: `PolicyFile` đã hợp (mặc định ∪ bản nhóm ∪ commit cấu hình); session không project → mặc định. */
   policySlot: SnapshotSlot;
+  /** Khe `pr`: khối `pr` ở commit cấu hình (F10 R6b); project không khai → khe trống. */
+  prSlot: SnapshotSlot;
 }
 
 const notFound = () => new ApiFailure(apiError('not_found', 'Không có project', { reason: 'project_not_found' }));
@@ -32,15 +34,20 @@ function unreadable(problems: readonly TeamConfigProblem[], unmet = false): ApiF
 const at = <P extends TeamProjectRef | undefined>(p: P, configAt: string | undefined): P => (p === undefined || configAt === undefined ? p : { ...p, configAt });
 
 export function sessionConfigSources(deps: SessionConfigDeps): SessionConfigSources {
+  const readProject = async (projectId: string, configAt: string | undefined): Promise<TeamConstraintsRead> => {
+    // Cùng commit mà cổng tạo session đã kiểm (`ProjectGate.prepare` đọc ở `configAt`), không đọc lại ref hiện tại.
+    const read = await createTeamConstraints({ ...deps, project: (id) => at(deps.project(id), configAt) }).teamConstraints(projectId);
+    if (!read) throw notFound();
+    if (read.problems.length > 0) throw unreadable(read.problems, read.constraints.requires?.satisfied === false);
+    return read;
+  };
   return {
-    team: {
-      async constraints(projectId, configAt) {
-        // Cùng commit mà cổng tạo session đã kiểm (`ProjectGate.prepare` đọc ở `configAt`), không đọc lại ref hiện tại.
-        const service = createTeamConstraints({ ...deps, project: (id) => at(deps.project(id), configAt) });
-        const read = await service.teamConstraints(projectId);
-        if (!read) throw notFound();
-        if (read.problems.length > 0) throw unreadable(read.problems, read.constraints.requires?.satisfied === false);
-        return read.constraints;
+    team: { constraints: async (projectId, configAt) => (await readProject(projectId, configAt)).constraints },
+    prSlot: {
+      key: 'pr',
+      async build({ projectId, configAt }) {
+        const pr = projectId === null ? null : (await readProject(projectId, configAt)).pr;
+        return pr && Object.keys(pr).length > 0 ? pr : null;
       },
     },
     async trustedCommands(projectId) {
