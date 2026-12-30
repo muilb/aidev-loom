@@ -1,9 +1,9 @@
 // Dọn đính kèm theo session (F18 R19, F13 R9; AC-18-15; T-18-12). File và dòng của đính kèm do cổng giả giữ.
 import { describe, expect, it } from 'vitest';
-import { type CleanupPorts, createCleaner, scanCleanup } from '../src/index.ts';
+import { type CleanupItems, type CleanupPorts, createCleaner, scanCleanup } from '../src/index.ts';
 import { kind, type SessionSeed, setup } from './helpers/cleanup.ts';
 
-const CTX = () => ({ signal: new AbortController().signal, progress: () => {} });
+const CTX = () => ({ jobId: 'job', signal: new AbortController().signal, progress: () => {} });
 
 function make(sizes: Record<string, number> = {}) {
   const t = setup();
@@ -35,10 +35,11 @@ function make(sizes: Record<string, number> = {}) {
   };
   const scan = () => scanCleanup(t.e.services, ports);
   const due = async () => (await scan()).items.attachments.map((a) => a.sessionId);
-  const run = async (between = () => {}) => {
+  // Loại `sdk_session` chạy trước; `only: { sdkSessions: [] }` để file phiên chỉ bị xoá ở bước dọn đính kèm.
+  const run = async (between = () => {}, only: Partial<CleanupItems> = {}) => {
     const { items } = await scan();
     between();
-    return kind(await createCleaner(t.e.services, ports).run(items, 'user', CTX()) as never, 'attachments');
+    return kind(await createCleaner(t.e.services, ports).run({ ...items, ...only }, 'user', CTX()) as never, 'attachments');
   };
   const events = () => t.e.db.prepare("SELECT payload_json AS p FROM events WHERE type = 'data_cleanup'").all<{ p: string }>().map((r) => JSON.parse(r.p) as { kind: string });
   return { ...t, add, due, run, scan, kept, broken, onDelete, log, errors, events };
@@ -92,7 +93,7 @@ describe('dọn', () => {
     const t = make({ u1: 50 });
     const s = t.add({ turns: [{ sdk: 'u1' }] });
     t.onDelete.run = () => void t.e.db.prepare('UPDATE sessions SET pinned = 1 WHERE id = ?').run(s);
-    expect(await t.run()).toEqual({ kind: 'attachments', items: 0, bytes: 0, skipped: 1 });
+    expect(await t.run(() => {}, { sdkSessions: [] })).toEqual({ kind: 'attachments', items: 0, bytes: 0, skipped: 1 });
     expect(t.log).toEqual(['xoá phiên u1']);
   });
 
