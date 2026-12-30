@@ -122,7 +122,7 @@ Từ dùng trong spec này:
   - Bỏ ghép project hoặc gỡ project khỏi app → bản nháp mất.
 - R38. Thẻ đổi trên bảng trong lúc soạn → dòng đó hiện "vừa đổi" và chưa đưa đi được; người lập xem bản mới rồi xác nhận. Thẻ đã rời Backlog, bị huỷ → dòng đó báo rõ, người lập bỏ ra.
 - R39. Màn hiện với mỗi thẻ **còn thiếu mục nào**, theo đúng luật của R5, và với mỗi người **khối lượng**: số thẻ theo cỡ, số thẻ đang làm dở, trần token cộng lại (R6). Đây là số đếm, không phải ước lượng thời gian, và màn ghi rõ như vậy; không xếp hạng, không so người với người. Sprint chỉ có một người phụ trách → nhắc rằng cần người khác xác nhận xong (R21).
-- R40. **"Đưa … thẻ sang Sẵn sàng"** bật khi kế hoạch có thẻ, tên và ngày của sprint đúng, và mọi thẻ đều đủ mục, không "vừa đổi". Trước khi gửi, app hỏi xác nhận và nói rõ: thẻ đã "Sẵn sàng" không kéo lẻ về Backlog được, chỉ huỷ hoặc đợi lúc đóng sprint (R9).
+- R40. **"Đưa … thẻ sang Sẵn sàng"** bật khi kế hoạch có thẻ, tên và ngày của sprint đúng, và mọi thẻ đều đủ mục, không "vừa đổi". Trước khi gửi, app hỏi xác nhận và nói rõ: thẻ đã "Sẵn sàng" không kéo lẻ về Backlog được (R9). Muốn bỏ một thẻ thì chỉ có hai đường: **huỷ thẻ** (không dùng lại được, muốn làm lại thì tạo thẻ mới), hoặc **giữ tới lúc đóng sprint** rồi đưa về Backlog (R8).
   - Chưa có sprint mở → mở sprint theo kế hoạch. Đang có sprint mở → người lập chọn: đóng sprint đó rồi mở sprint mới (chọn chỗ cho từng thẻ chưa xong như R8), hoặc thêm thẻ vào sprint đang mở.
   - App gửi lần lượt theo thứ tự đã xếp, nên cột "Sẵn sàng" đúng thứ tự đó. Trong lúc gửi, kế hoạch không sửa được.
   - Đưa đi chưa làm máy nào chạy: từng người phụ trách vẫn phải đọc và nhận trên máy mình (R10, R10b, INV-22). Gửi xong, màn hiện đang chờ ai nhận và bao nhiêu thẻ.
@@ -130,6 +130,7 @@ Từ dùng trong spec này:
   - Mất kết nối, trạm lệch phiên bản, hoặc không mở được sprint → dừng ngay, ghi "Đã đưa 5/9" và lý do. "Đưa tiếp" gửi phần còn lại vào đúng sprint đó. App không tự gửi tiếp.
   - Trạm từ chối riêng một thẻ (ví dụ vừa có người sửa) → các thẻ khác vẫn đi; cuối cùng liệt kê thẻ chưa đi và lý do. Thẻ đó ở lại kế hoạch.
   - Thẻ đã có người và cỡ mới mà chưa sang "Sẵn sàng" → dòng đó ghi rõ. Bỏ thẻ này ra khỏi kế hoạch thì app hỏi có trả lại người phụ trách và cỡ cũ không.
+  - Chính lần đưa đi cũng làm thẻ có số bản mới. Trạm trả lời xong mỗi lệnh thì app ghi ngay số bản đó vào kế hoạch, nên "Đưa tiếp" không coi thẻ là "vừa đổi" (R38) vì thay đổi của chính mình. Người khác sửa thẻ sau đó thì vẫn là "vừa đổi".
   - Người lập sửa thẻ chưa đi rồi mới đưa tiếp → thẻ đó dùng mã mới, vì nội dung lệnh đã khác.
 
 **Về các con số** (R1, R6, R13, R18, R26, R32, R36): là giá trị bắt đầu, chỉnh lại sau sprint thử đầu tiên bằng PR sửa spec này. Số việc cùng lúc, giờ chạy và trần token trong ngày đổi được ở Settings › Trạm.
@@ -227,8 +228,8 @@ AC-17-01 thử trên hai máy thật. Các tiêu chí còn lại chạy tự đ�
 - AC-17-47 (R38): Có người sửa yêu cầu của một thẻ trong kế hoạch → dòng đó "vừa đổi", nút đưa đi tắt; người lập xem và xác nhận → nút bật lại. Có người huỷ một thẻ khác → dòng đó báo đã huỷ và không được gửi.
 - AC-17-48 (R39, R40): Kế hoạch có thẻ thiếu người phụ trách, thẻ thiếu điều kiện xong và thẻ cỡ L → màn ghi đúng từng mục như khi chuyển lẻ thẻ đó (R5), nút đưa đi tắt; gọi thẳng lệnh cũng bị từ chối và trạm không nhận gì.
 - AC-17-49 (R40, INV-22): Chưa có sprint mở, đưa 9 thẻ đi → một sprint được mở, 9 thẻ ở "Sẵn sàng" đúng thứ tự, đúng người và cỡ; không máy nào chạy thẻ nào khi người phụ trách chưa nhận.
-- AC-17-50 (R40, R8): Đang có sprint mở với 3 thẻ chưa xong → chọn đóng và mở sprint mới, 1 thẻ về Backlog, 2 thẻ sang sprint sau: từng thẻ ở đúng chỗ và các thẻ trong kế hoạch vào sprint mới. Chọn thêm vào sprint đang mở → không sprint nào đóng hay mở.
-- AC-17-51 (R41): Mất kết nối sau thẻ thứ 5, và một lần khác sau khi trạm đã làm lệnh nhưng trả lời bị mất → màn ghi "Đã đưa 5/9"; tắt mở app rồi bấm "Đưa tiếp" → đủ 9 thẻ, chỉ một sprint, lịch sử mỗi thẻ không có dòng nào lặp.
+- AC-17-50 (R40, R8): Đang có sprint mở với 3 thẻ chưa xong → hộp xác nhận nêu cả hai đường bỏ một thẻ đã "Sẵn sàng" (huỷ thẻ, hoặc giữ tới lúc đóng sprint); chọn đóng và mở sprint mới, 1 thẻ về Backlog, 2 thẻ sang sprint sau: từng thẻ ở đúng chỗ và các thẻ trong kế hoạch vào sprint mới. Chọn thêm vào sprint đang mở → không sprint nào đóng hay mở.
+- AC-17-51 (R41): Mất kết nối sau thẻ thứ 5, và một lần khác sau khi trạm đã làm lệnh nhưng trả lời bị mất → màn ghi "Đã đưa 5/9"; tắt mở app rồi bấm "Đưa tiếp" → đủ 9 thẻ, chỉ một sprint, lịch sử mỗi thẻ không có dòng nào lặp. Mất kết nối đúng giữa hai lệnh của một thẻ, kể cả khi câu trả lời của lệnh đầu bị mất → "Đưa tiếp" vẫn đưa thẻ đó đi, không hiện "vừa đổi"; có người khác sửa thẻ trong lúc dừng → hiện "vừa đổi" và thẻ đó không đi.
 - AC-17-52 (R41): Trạm từ chối thẻ thứ 3 vì vừa có người sửa → 8 thẻ kia vẫn đi, thẻ thứ 3 ở lại kế hoạch kèm lý do. Thẻ dừng ở giữa hai lệnh → ghi đã có người mới mà chưa "Sẵn sàng"; bỏ ra và chọn trả lại → người và cỡ về như cũ.
 
 ## 8. Câu hỏi mở

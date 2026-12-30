@@ -10,7 +10,7 @@ export const PLAN_MAX = 100;
 
 export const PlanItemSchema = z.strictObject({
   cardId: IdSchema,
-  /** Bản thẻ người lập đã xem; bảng có bản khác thì dòng này "vừa đổi" (R38). */
+  /** Bản thẻ người lập đã xem, hoặc bản do chính lần đưa đi vừa tạo ra (R41); bảng có bản khác thì dòng này "vừa đổi" (R38). */
   rev: z.number().int().positive(),
   assigneeId: IdSchema.nullable(),
   size: CardSizeSchema.nullable(),
