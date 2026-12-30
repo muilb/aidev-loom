@@ -139,7 +139,8 @@ export const CLEANUP_LIMITS = { maxDays: 3650, maxItems: 500, maxDeleteBranches:
 
 /**
  * `project.cleanupWorktrees` (R9): worktree của session đã kết thúc quá `olderThanDays` ngày. `dryRun: true` chỉ liệt
- * kê (UI hỏi xác nhận), `false` → `worktree remove` trong khoá repo; không bao giờ xoá branch đã push.
+ * kê (UI hỏi xác nhận), `false` → `worktree remove` trong khoá repo; không bao giờ xoá branch đã push. Kèm mọi thư mục tạo dở
+ * (`unfinished`), không tính số ngày.
  */
 export const ProjectCleanupWorktreesInputSchema = z.strictObject({
   projectId: IdSchema,
@@ -150,7 +151,12 @@ export const CleanupWorktreeItemSchema = z.strictObject({
   sessionId: IdSchema,
   path: PathSchema,
   branch: AidevBranchSchema,
+  /** Lúc session kết thúc; `unfinished: 'session_gone'` thì là lúc bắt đầu tạo thư mục. */
   endedAt: TimestampSchema,
+  /** Thư mục tạo dở vì app dừng khi `git` đang tạo, agent chưa chạy trong đó: session đã kết thúc, hoặc không còn trong dữ liệu. */
+  unfinished: z.enum(['session_ended', 'session_gone']).optional(),
+  /** Mục `unfinished` không gỡ vì có thứ này (file, commit, repo bên trong), không phải do lần tạo đó sinh ra. */
+  foreign: z.string().min(1).max(2000).optional(),
   /** Dung lượng đo được lúc liệt kê; null = không đo được (thư mục đã mất). */
   sizeBytes: count.nullable(),
   /** `dryRun` → luôn false; ngược lại true khi đã gỡ, false kèm `error` khi gỡ lỗi. */
