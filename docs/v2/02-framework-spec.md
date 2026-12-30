@@ -127,7 +127,7 @@ steps:
     on_fail: { goto: code, max_attempts: 3, feedback: findings }
   - id: approve
     uses: approval
-    with: { title: "Duyệt thay đổi", show: [diff, checks, memory] }
+    with: { title: "Duyệt thay đổi", show: [diff, checks, memory], on_changes: code }   # "Yêu cầu sửa" → chạy lại code kèm nhận xét, tối đa 3 lần
   - id: pr
     uses: git.pr
 ```
