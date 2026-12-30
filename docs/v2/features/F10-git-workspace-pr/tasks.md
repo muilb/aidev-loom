@@ -30,7 +30,7 @@ với test tên chứa ID.
 
 # Tasks Phase 3: tạo PR ở GitLab và host khác (R6b–R6e)
 
-> Trạng thái: draft — chờ Owner duyệt [plan Phase 3](plan.md#plan-phase-3-tạo-pr-ở-gitlab-và-host-khác-r6br6e). Cột "Dòng" là ước lượng, gồm cả test. T-10-21 đã dùng cho việc khác.
+> Trạng thái: **approved** (Owner duyệt 2026-12-30 [plan Phase 3](plan.md#plan-phase-3-tạo-pr-ở-gitlab-và-host-khác-r6br6e)). Cột "Dòng" là ước lượng, gồm cả test. T-10-21 đã dùng cho việc khác.
 
 | Task | Mô tả | File chính | AC / INV | Phụ thuộc | Dòng | Mức | Trạng thái |
 |---|---|---|---|---|---|---|---|

@@ -1,7 +1,7 @@
-# F07 — Bước `review` (review chéo): plan Phase 3 (draft, chờ Owner duyệt)
+# F07 — Bước `review` (review chéo): plan Phase 3 (approved, Owner duyệt 2026-12-30)
 
 Liên quan: [spec F07](spec.md), [tasks](tasks.md), [ADR-003](../../../adr/ADR-003-reviewer-structured-output.md), 02 §3.5, §3.8, §4, §5b, §10.3.
-Chạm `contracts`, lõi và package dịch vụ mức 2 → Owner duyệt trước khi viết code (03 §3). Số đo lấy ngày 2026-12-30 trên
+Chạm `contracts`, lõi và package dịch vụ mức 2 → Owner duyệt 2026-12-30 (03 §3). Số đo lấy ngày 2026-12-30 trên
 `int/p3-board` @ `6f447cd6`.
 
 ## 1. Tóm tắt
@@ -150,14 +150,16 @@ Không cột nào khác đổi: `merged_into`, `resolved_by`, `checked_sha` đã
 | Máy chỉ đăng nhập một hãng, không có reviewer khác model | báo rõ lúc tạo session (AC-07-11); Xem trước ghi lý do từng mục bị bỏ (AC-07-10) |
 | Ngưỡng Jev không đúng với dữ liệu thật | hai điểm giữ `shadow`; đổi sang `active` cần ADR kèm báo cáo eval (F14 R20) |
 
-## 9. Cần Owner chọn
+## 9. Owner đã chọn (2026-12-30)
+
+Cả năm câu chọn **A**.
 
 | Câu | Hỏi | Các cách | Đề xuất và lý do | Chặn |
 |---|---|---|---|---|
-| **Q-F07-1** | `service-review` còn 2 dòng trống. Lấy chỗ ở đâu? | **A.** Tách phần finding thành `service-findings` (trần 800), hạ trần `service-review` từ 600 xuống 400. **B.** Tách phần duyệt ra, giữ finding ở lại | **A.** Hai phần hiện không gọi nhau. F07 chỉ thêm vào phần finding, nên phần duyệt không bị đụng tới | T-07-03 trở đi |
-| **Q-F07-2** | Workflow có sẵn nào dùng bước `review`? | **A.** Thêm `implement-review`, giữ nguyên `implement`. **B.** Thêm bước `review` vào `implement`. **C.** Không có sẵn, dev tự khai trong project | **A.** `implement` đang chạy tốt với một model; B làm mọi session tốn thêm token, và máy chỉ có một model sẽ không tạo được session | T-07-15 |
-| **Q-F07-3** | Hỏi Jev từng finding hay gộp một lần gửi? Spec R5, R9 ghi "một request" | **A.** Mỗi finding hoặc mỗi cặp một lần hỏi, tối đa 10 lần mỗi vòng review tính chung cả hai loại câu; sửa spec. **B.** Gộp một lần gửi như spec, thêm khoảng 60 dòng vào `service-decisions` | **A.** Ngưỡng 0,85 và 0,9 đo trên từng câu riêng, gộp lại thì phải đo lại. A không sửa `service-decisions` (845 / 900). Đổi lại, tốn nhiều lần gọi hơn trong hạn 50 lần mỗi session | T-07-17, T-07-18 |
-| **Q-F07-4** | Khi Jev được phép tự đánh dấu "có vẻ đã xử lý", nhãn hiện lúc nào? | **A.** Ghi cùng kết quả của bước; nhãn thấy sau khi review xong. **B.** Ghi ngay trước khi reviewer chạy; nhãn thấy trong lúc chờ | **A.** Giữ quy tắc mọi kết quả bước ghi trong một transaction. Hiện Jev chỉ ghi lại để đo, chưa đánh dấu gì, nên chưa ai thấy khác biệt | T-07-17 |
-| **Q-F07-5** | Một bước tối đa mấy reviewer? Spec không ghi | **A.** 3. **B.** 5 | **A.** Mỗi reviewer phải khác model nhau, thêm một reviewer là thêm một lượt đọc cả diff. Nâng sau dễ hơn hạ | T-07-01 |
+| **Q-F07-1** | `service-review` còn 2 dòng trống. Lấy chỗ ở đâu? | **A.** Tách phần finding thành `service-findings` (trần 800), hạ trần `service-review` từ 600 xuống 400. **B.** Tách phần duyệt ra, giữ finding ở lại | **Owner chọn 2026-12-30:** **A.** Hai phần hiện không gọi nhau. F07 chỉ thêm vào phần finding, nên phần duyệt không bị đụng tới | T-07-03 trở đi |
+| **Q-F07-2** | Workflow có sẵn nào dùng bước `review`? | **A.** Thêm `implement-review`, giữ nguyên `implement`. **B.** Thêm bước `review` vào `implement`. **C.** Không có sẵn, dev tự khai trong project | **Owner chọn 2026-12-30:** **A.** `implement` đang chạy tốt với một model; B làm mọi session tốn thêm token, và máy chỉ có một model sẽ không tạo được session | T-07-15 |
+| **Q-F07-3** | Hỏi Jev từng finding hay gộp một lần gửi? Spec R5, R9 ghi "một request" | **A.** Mỗi finding hoặc mỗi cặp một lần hỏi, tối đa 10 lần mỗi vòng review tính chung cả hai loại câu; sửa spec. **B.** Gộp một lần gửi như spec, thêm khoảng 60 dòng vào `service-decisions` | **Owner chọn 2026-12-30:** **A.** Ngưỡng 0,85 và 0,9 đo trên từng câu riêng, gộp lại thì phải đo lại. A không sửa `service-decisions` (845 / 900). Đổi lại, tốn nhiều lần gọi hơn trong hạn 50 lần mỗi session | T-07-17, T-07-18 |
+| **Q-F07-4** | Khi Jev được phép tự đánh dấu "có vẻ đã xử lý", nhãn hiện lúc nào? | **A.** Ghi cùng kết quả của bước; nhãn thấy sau khi review xong. **B.** Ghi ngay trước khi reviewer chạy; nhãn thấy trong lúc chờ | **Owner chọn 2026-12-30:** **A.** Giữ quy tắc mọi kết quả bước ghi trong một transaction. Hiện Jev chỉ ghi lại để đo, chưa đánh dấu gì, nên chưa ai thấy khác biệt | T-07-17 |
+| **Q-F07-5** | Một bước tối đa mấy reviewer? Spec không ghi | **A.** 3. **B.** 5 | **Owner chọn 2026-12-30:** **A.** Mỗi reviewer phải khác model nhau, thêm một reviewer là thêm một lượt đọc cả diff. Nâng sau dễ hơn hạ | T-07-01 |
 
-Ngoài năm câu trên, xin Owner đồng ý cho **T-07-22 chạy thật** hai session trên Windows với tài khoản Claude và Codex (tốn token), sau khi M2 xong.
+**T-07-22 chạy thật** hai session trên Windows với tài khoản Claude và Codex (tốn token), sau khi M2 xong: **Chưa chọn, hỏi khi tới lúc thử.**
