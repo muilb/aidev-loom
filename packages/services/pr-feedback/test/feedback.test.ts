@@ -38,7 +38,7 @@ function setup() {
   let now = 1000;
   const store = createPrStore({ db, now: () => now });
   const asked: unknown[] = [];
-  registerPrFeedbackHandlers(env.router, { store, target: (pr) => (asked.push(pr), TARGET) });
+  registerPrFeedbackHandlers(env.router, { read: () => Promise.reject(new Error('không được đọc')), target: (pr) => (asked.push(pr), TARGET) });
   return {
     db, store, session, asked, at: (t: number) => void (now = t),
     ref: (sessionId: string, n = 1) => ({ prUrl: url(n), projectId: P, sessionId }),

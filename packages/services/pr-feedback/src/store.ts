@@ -75,6 +75,14 @@ export function createPrStore({ db, now }: { db: Db; now: () => number }) {
       const row = db.prepare(`SELECT ${FIELDS} FROM pr_watch WHERE pr_url = ?`).get<Row>(prUrl);
       return row ? toWatch(row) : null;
     },
+    /** Đưa PR vào lịch, đọc từ `at`; PR đã có thì chỉ dời giờ đọc và đổi session đẩy gần nhất. */
+    track(ref: PrRef, at: number): void {
+      db.prepare(`INSERT INTO pr_watch (pr_url, project_id, session_id, next_read_at) VALUES (?, ?, ?, ?)
+        ON CONFLICT (pr_url) DO UPDATE SET session_id = excluded.session_id, next_read_at = excluded.next_read_at`).run(ref.prUrl, ref.projectId, ref.sessionId, at);
+    },
+    /** PR tới giờ đọc, chờ lâu nhất đứng trước. */
+    due: (at: number): PrRef[] =>
+      db.prepare('SELECT pr_url AS prUrl, project_id AS projectId, session_id AS sessionId FROM pr_watch WHERE next_read_at <= ? ORDER BY next_read_at').all<PrRef>(at),
     /** Đọc được: thay cả lần đọc trước. `foreign` null = không có commit của người khác. */
     saveReading(ref: PrRef, read: { reading: PrReading; foreign: PrForeignCommits | null }, nextReadAt: number | null): void {
       const reading: PrReading = { ...read.reading, branch: clean(read.reading.branch, 255), items: read.reading.items.map(cleanItem) };
@@ -108,6 +116,9 @@ export function createPrStore({ db, now }: { db: Db; now: () => number }) {
     /** Các session đã giao để sửa theo góp ý của PR này, giao sau đứng trước. */
     fixSessions: (prUrl: string): string[] =>
       db.prepare('SELECT session_id AS id FROM pr_feedback_given WHERE pr_url = ? GROUP BY session_id ORDER BY max(rowid) DESC').all<{ id: string }>(prUrl).map((r) => r.id),
+    /** PR mà session này được giao để sửa; null = không phải session sửa theo góp ý. */
+    fixOf: (sessionId: string): string | null =>
+      db.prepare('SELECT pr_url AS url FROM pr_feedback_given WHERE session_id = ? LIMIT 1').get<{ url: string }>(sessionId)?.url ?? null,
     /** `sessionId` có phải session sửa theo góp ý không. */
     isFix: (sessionId: string): boolean => db.prepare('SELECT 1 FROM pr_feedback_given WHERE session_id = ?').get(sessionId) !== undefined,
     /** Dọn dữ liệu của một session (F13 R9). */
