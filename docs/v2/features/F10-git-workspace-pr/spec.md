@@ -107,7 +107,7 @@ Mỗi session làm việc trong worktree riêng; commit có kiểm soát; push �
 ### 4.1 Góp ý trên PR (Phase 3, ADR-030)
 - R11. **Đọc góp ý.** Máy đã chạy session tạo ra PR đọc PR đó bằng `gh`, chỉ đọc: trạng thái, commit cuối, review, bình luận chung, góp ý theo dòng và góp ý nào đã đánh dấu xong.
   - Chỉ đọc PR có link do bước `git.pr` của session trên máy này tạo, và host của link trùng host của `origin`. Không đọc PR theo link lấy từ bất kỳ chữ nào khác.
-  - Mỗi lần đọc lấy 100 mục mới nhất của mỗi loại. PR có nhiều hơn → ghi "còn góp ý cũ hơn" kèm link.
+  - Mỗi lần đọc lấy 100 mục mới nhất của mỗi loại. PR có nhiều hơn → ghi "còn góp ý cũ hơn" kèm link. Mục nào app không đọc được thì bỏ riêng mục đó và báo số mục bị bỏ (`skipped`) kèm link.
   - Mọi chữ qua bộ che secret trước khi lưu và hiện (INV-12). Lần đọc sau thay lần đọc trước.
   - Bình luận của chính chủ PR vẫn hiện: người và agent có thể dùng chung một tài khoản. Bình luận rỗng và mô tả PR không tính là góp ý.
   - Góp ý hiện như **chữ thường**: không dựng Markdown hay HTML, không tải ảnh hay nội dung nào từ ngoài. Link chỉ mở ở trình duyệt khi người dùng bấm.

@@ -1,7 +1,7 @@
 // Khai báo góp ý trên PR (F10 R8b, R11–R14, 02 §11; T-10-34).
 import { describe, expect, it } from 'vitest';
 import {
-  apiKind, domainEventPayloadSchema, GitPrOutputSchema, isNewFeedback, PrFeedbackItemSchema, PrFeedbackStartInputSchema, prFeedbackHashInput, SessionResumeInputSchema,
+  apiKind, domainEventPayloadSchema, GitPrOutputSchema, isNewFeedback, PrFeedbackItemSchema, PrFeedbackStartInputSchema, prFeedbackHashInput, PrReadingSchema, SessionResumeInputSchema,
   TopicSchema, topicEventSchema, WorkspacePinSchema, type PrFeedbackItem,
 } from '../src/index.ts';
 
@@ -31,6 +31,14 @@ describe('một góp ý', () => {
     const isNew = (extra: Partial<PrFeedbackItem>, given: { sessionId: string; changed: boolean } | null = null) => isNewFeedback({ item: item(extra), given });
     expect([isNew({}), isNew({ prAuthor: true })]).toEqual([true, true]);
     expect([isNew({ bot: true }), isNew({ resolved: true }), isNew({ kind: 'review', reviewState: 'dismissed' }), isNew({}, { sessionId: id, changed: true })]).toEqual(Array(4).fill(false));
+  });
+});
+
+describe('bản đọc PR', () => {
+  it('R11: số góp ý bị bỏ qua là số đếm; bản đọc cũ chưa có trường này vẫn đọc được', () => {
+    const ok = (extra: object) =>
+      PrReadingSchema.safeParse({ state: 'open', branch: 'aidev/an/7-sua', headSha: sha, fork: false, changedAt: 1, approved: 0, changesRequested: 0, items: [], hasOlder: false, ...extra }).success;
+    expect([ok({}), ok({ skipped: 0 }), ok({ skipped: 3 }), ok({ skipped: -1 })]).toEqual([true, true, true, false]);
   });
 });
 

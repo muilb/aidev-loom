@@ -84,6 +84,8 @@ export const PrReadingSchema = z.strictObject({
   items: z.array(PrFeedbackItemSchema).max(PR_FEEDBACK_LIMITS.perKind * PR_FEEDBACK_KINDS.length),
   /** Còn góp ý cũ hơn chưa đọc. */
   hasOlder: z.boolean(),
+  /** Số góp ý bị bỏ qua vì app không đọc được; màn hình báo số này kèm link sang PR. Vắng = bản đọc lưu trước khi có trường này. */
+  skipped: count.optional(),
 });
 export type PrReading = z.infer<typeof PrReadingSchema>;
 
