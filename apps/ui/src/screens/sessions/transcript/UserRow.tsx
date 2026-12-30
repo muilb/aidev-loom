@@ -14,7 +14,7 @@ export function UserRow({ text }: { text: string }) {
       {draft?.text === '' ? <p className="tr-user-text tr-user-implied">{t('transcript.draftImplied')}</p> : <p className="tr-user-text">{draft?.text ?? text}</p>}
       {draft && (
         <>
-          <button type="button" className="tr-draft-tag" aria-expanded={open} aria-controls={id} onClick={() => setOpen(!open)}>
+          <button type="button" className="tr-draft-tag" aria-label={`${t('transcript.draftTag')}: ${t('transcript.draftExtra')}`} aria-expanded={open} aria-controls={id} onClick={() => setOpen(!open)}>
             <span aria-hidden="true">{open ? '▾' : '▸'}</span> {t('transcript.draftTag')}
           </button>
           {open && (

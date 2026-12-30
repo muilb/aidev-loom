@@ -97,7 +97,9 @@ describe('tin "Soạn thẻ" trong hội thoại (T-17-87)', () => {
     setup(chat(PROJECT), { user: text });
     expect((await screen.findByText('chia việc đăng nhập')).className).toBe('tr-user-text');
     expect(screen.queryByRole('group', { name: 'Phần app gửi kèm' })).toBeNull();
-    fireEvent.click(document.querySelector('.tr-draft-tag') as HTMLElement);
+    // Tên khác nút "Soạn thẻ" cạnh ô nhập, để trình đọc màn hình phân biệt được hai nút.
+    expect(screen.getAllByRole('button', { name: 'Soạn thẻ' })).toHaveLength(1);
+    fireEvent.click(screen.getByRole('button', { name: 'Soạn thẻ: Phần app gửi kèm' }));
     expect(screen.getByRole('group', { name: 'Phần app gửi kèm' }).textContent).toBe(splitDraftMessage(text)?.attachment);
   });
 

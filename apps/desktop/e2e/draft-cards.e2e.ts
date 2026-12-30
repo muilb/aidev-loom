@@ -14,8 +14,8 @@ const block = JSON.stringify({
 const SCRIPT = ['schema: aidev/fake-script@1', 'steps:', '  chat:', '    text: |', '      Đây là các thẻ.', '', '      ```aidev-cards', `      ${block}`, '      ```', ''].join('\n');
 
 type Snapshot = { board: { cards: { card: { number: number; title: string; state: string } }[] } };
-/** Nút cạnh ô nhập. Tin đã gửi cũng có nhãn gập tên "Soạn thẻ", nên không tìm theo tên. */
-const draftButton = (win: Page) => win.locator('button.ch-draft');
+/** Nút cạnh ô nhập. Nhãn gập của tin đã gửi có tên dài hơn ("Soạn thẻ: Phần app gửi kèm"). */
+const draftButton = (win: Page) => win.getByRole('button', { name: 'Soạn thẻ', exact: true });
 /** Mở chat `REQUEST` từ danh sách Chats. */
 async function openChat(win: Page): Promise<void> {
   await win.keyboard.press('Control+1');
