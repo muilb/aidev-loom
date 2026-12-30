@@ -1,6 +1,7 @@
 // Bundle apps/desktop → out/, build apps/ui (Vite) → out/renderer, chép better-sqlite3 (ADR-005) và koffi (ADR-006, T-16-37) vào
 // out/node_modules, và với --vendor chép claude.exe + vendor Codex (T-06-31) vào out/vendor (ADR-001).
-// `node build/build.ts [--e2e] [--vendor]` — --e2e bật hằng số `__AIDEV_E2E__` (README Phase 1 §8 Q6).
+// `node build/build.ts [--e2e] [--vendor] [--maps]` — --e2e bật hằng số `__AIDEV_E2E__` (README Phase 1 §8 Q6);
+// --maps ghi source map vào release/maps (ngoài out/, không vào bản cài) để tra stack trace đã rút gọn.
 import fs from 'node:fs';
 import path from 'node:path';
 import { build } from 'esbuild';
@@ -15,6 +16,16 @@ const e2e = process.argv.includes('--e2e');
 const t0 = performance.now();
 fs.rmSync(OUT_DIR, { recursive: true, force: true });
 await Promise.all(TARGETS.map((t) => build(bundleOptions(t, { e2e }))));
+if (process.argv.includes('--maps')) {
+  const dir = path.join(DESKTOP_ROOT, 'release', 'maps');
+  await Promise.all(TARGETS.map(async (t) => {
+    const o = bundleOptions(t, { e2e });
+    const outfile = path.join(dir, path.basename(o.outfile ?? t));
+    await build({ ...o, outfile, sourcemap: 'external' });
+    fs.rmSync(outfile); // giống hệt bản trong out/; để lại thì `pnpm deps` quét phải
+  }));
+  console.log(`source map: ${path.relative(DESKTOP_ROOT, dir)}`);
+}
 const renderer = stageRenderer(buildUi(REPO_ROOT), path.join(OUT_DIR, 'renderer'));
 const native = stageBetterSqlite(REPO_ROOT, DESKTOP_ROOT);
 const koffi = stageKoffi(REPO_ROOT, DESKTOP_ROOT, process.argv.includes('--vendor'));

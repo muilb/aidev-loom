@@ -29,16 +29,24 @@ describe('Q6 — hằng số build __AIDEV_E2E__', () => {
     expect(text).not.toContain('__AIDEV_E2E__');
   });
 
+  it.each(TARGETS)('bundle phát hành %s đã rút gọn: không còn đường dẫn file nguồn, tên khai báo và source map', async (target) => {
+    const text = await bundleText(target, { e2e: false });
+    expect(text).not.toMatch(/^\s*\/\/ .*\.ts$/m);
+    expect(text).not.toContain('sourceMappingURL=');
+    expect(text).not.toMatch(/(function|class) (createProviderRegistry|EngineSupervisor|selfCheck|TemplateError)\b/);
+    expect(text.length / text.split('\n').length).toBeGreaterThan(500);
+  });
+
   it('ADR-005: engine.mjs là entry engine-host, better-sqlite3 để external (không bundle phần JS của gói)', async () => {
     const text = await bundleText('engine', { e2e: false });
-    expect(text).toMatch(/from ["']better-sqlite3["']/);
-    expect(text).not.toContain('function Database(filenameGiven');
+    expect(text).toMatch(/from\s*["']better-sqlite3["']/);
+    expect(text).not.toContain('Cannot open database because the directory does not exist');
     expect(text).toContain('process.parentPort');
   });
 
   it('T-16-37: koffi KHÔNG bundle — engine.mjs nạp nó lúc chạy từ out/node_modules (build/native.ts stageKoffi)', async () => {
     const text = await bundleText('engine', { e2e: false });
-    expect(text).toMatch(/createRequire\(import\.meta\.url\)\(["']koffi["']\)/);
+    expect(text).toMatch(/[\w$]+\(import\.meta\.url\)\(["']koffi["']\)/);
   });
 
   it('T-16-02: preload không kéo contracts / zod vào (chỉ chuyển tiếp IPC)', async () => {
