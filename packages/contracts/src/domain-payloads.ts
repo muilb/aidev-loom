@@ -8,6 +8,7 @@
 // `finding_dismissed` (F07) thêm vào map khi PR contract của F07 vào `main`.
 import { z } from 'zod';
 import { AuditFilterSchema, CleanupKindSchema } from './api/audit.ts';
+import { ChecksDraftTestedPayloadSchema } from './api/checks-draft.ts';
 import { AgentChoiceSchema, ProviderIdSchema } from './api/endpoint.ts';
 import { BudgetSchema, type DomainEventType } from './api/session-views.ts';
 import { CommitShaSchema, TrustDiffSchema, WorkflowTrustPathSchema } from './api/trust.ts';
@@ -19,7 +20,7 @@ import { DecisionEscalatedPayloadSchema, DecisionMadePayloadSchema } from './dec
 import { AgentHandoffPayloadSchema, ToolBlockedPayloadSchema } from './event-payloads.ts';
 import { SettingsChangedPayloadSchema } from './settings.ts';
 import { StepIdSchema, WORKFLOW_LIMITS, WorkflowIdSchema } from './workflow.ts';
-import { BaseConflictPayloadSchema } from './workspace.ts';
+import { BaseConflictPayloadSchema, PrFeedbackGivenPayloadSchema, PrUpdatedPayloadSchema } from './workspace.ts';
 
 const count = z.number().int().nonnegative();
 const hex64 = z.string().regex(/^[0-9a-f]{64}$/);
@@ -34,6 +35,7 @@ export const DOMAIN_EVENT_PAYLOAD_SCHEMAS = {
   }),
   check_result: CheckResultPayloadSchema,
   policy_result: PolicyResultPayloadSchema,
+  checks_draft_tested: ChecksDraftTestedPayloadSchema,
   decision_made: DecisionMadePayloadSchema,
   decision_escalated: DecisionEscalatedPayloadSchema,
   tool_blocked: ToolBlockedPayloadSchema,
@@ -87,6 +89,8 @@ export const DOMAIN_EVENT_PAYLOAD_SCHEMAS = {
   workflow_saved: z.strictObject({ id: WorkflowIdSchema, hash: hex64, cause: z.enum(['editor', 'confirmed']) }),
   workflow_deleted: z.strictObject({ id: WorkflowIdSchema, hash: hex64 }),
   audit_exported: z.strictObject({ filter: AuditFilterSchema, count, includeTranscripts: z.boolean() }),
+  pr_updated: PrUpdatedPayloadSchema,
+  pr_feedback_given: PrFeedbackGivenPayloadSchema,
   ...BOARD_EVENT_PAYLOAD_SCHEMAS,
 } as const satisfies Partial<Record<DomainEventType, z.ZodType>>;
 

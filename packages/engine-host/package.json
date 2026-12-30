@@ -30,6 +30,7 @@
     "@aidev/service-config": "workspace:*",
     "@aidev/service-decisions": "workspace:*",
     "@aidev/service-diagnostics": "workspace:*",
+    "@aidev/service-findings": "workspace:*",
     "@aidev/service-memory": "workspace:*",
     "@aidev/service-memory-retrieval": "workspace:*",
     "@aidev/service-project": "workspace:*",

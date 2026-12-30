@@ -65,7 +65,14 @@ $action = New-ScheduledTaskAction -Execute (Join-Path $PSScriptRoot 'node.exe') 
 $user = [Security.Principal.WindowsIdentity]::GetCurrent().Name
 # S4U: chay khi chua ai dang nhap ma khong phai luu mat khau.
 $principal = New-ScheduledTaskPrincipal -UserId $user -LogonType S4U -RunLevel Limited
-$settings = New-ScheduledTaskSettingsSet -ExecutionTimeLimit ([TimeSpan]::Zero) -RestartCount 99 -RestartInterval (New-TimeSpan -Minutes 1) -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries
-Register-ScheduledTask -TaskName $TaskName -Action $action -Trigger (New-ScheduledTaskTrigger -AtStartup) -Principal $principal -Settings $settings -Force | Out-Null
+$settings = New-ScheduledTaskSettingsSet -ExecutionTimeLimit ([TimeSpan]::Zero) -RestartCount 99 -RestartInterval (New-TimeSpan -Minutes 1) -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -MultipleInstances IgnoreNew
+# Tai khoan mien: luc may vua bat, Windows chua lien lac duoc may chu mien nen khong dang nhap ho duoc, va RestartCount khong cuu loi do.
+# Nen cho mot phut, roi cu 5 phut goi lai; tram dang chay thi IgnoreNew bo qua.
+$trigger = New-ScheduledTaskTrigger -AtStartup
+$trigger.Delay = 'PT1M'
+$trigger.Repetition = (New-ScheduledTaskTrigger -Once -At (Get-Date) -RepetitionInterval (New-TimeSpan -Minutes 5)).Repetition
+# `station status` tim lich theo ten nay. Khong BOM.
+[IO.File]::WriteAllText((Join-Path $dir 'task-name.txt'), $TaskName)
+Register-ScheduledTask -TaskName $TaskName -Action $action -Trigger $trigger -Principal $principal -Settings $settings -Force | Out-Null
 Start-ScheduledTask -TaskName $TaskName
 Write-Output "Da dang ky va chay `"$TaskName`". Xem $log neu tram khong len."

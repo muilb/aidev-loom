@@ -44,7 +44,7 @@ export function station() {
     /** Thẻ mới ở Backlog, An tạo. */
     newCard: (over: Partial<CardDraft> = {}): Card => ok(AN, 'card.create', { projectId, draft: draft(over) }).card as Card,
     card: (cardId: string): Card => readCard(db, cardId) as Card,
-    log: (cardId: string): CardLog => readCardLog(db, cardId),
+    log: (cardId: string, historyAfter?: number): CardLog => readCardLog(db, cardId, historyAfter),
     openSprint: (): string => ok(AN, 'sprint.open', { projectId, sprint: sprint() }).createdId as string,
     /** Đặt thẳng trạng thái mà các lệnh ở đây chưa đi tới được. */
     force: (cardId: string, state: Card['state']) => void db.prepare('UPDATE cards SET state = ? WHERE id = ?').run(state, cardId),

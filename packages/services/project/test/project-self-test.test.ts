@@ -27,7 +27,8 @@ function fakeConfig() {
     async readDoc(_root, ref, file) {
       docReads.push(`${ref}:${file}`);
       const data = docs.get(`${ref}:${file}`);
-      return data === undefined ? { sha: ref, present: false } : { sha: ref, present: true, data };
+      const sha = ref === HEAD ? HEAD : CONFIG_SHA;
+      return data === undefined ? { sha, present: false } : { sha, present: true, data };
     },
     teamConfigDiffers: async () => false,
     uncommitted: async () => [],
@@ -101,6 +102,17 @@ describe('service-project — project.selfTestChecks (F08 R7; T-08-09)', () => {
     ]);
   });
 
+  it('AC-08-15, INV-21: gửi bản nháp khi engine chưa có phần chạy thử (T-08-29) → unsupported, không chạy Self-test thường thay vào', async () => {
+    const { cfg, st, projectId, trust } = await setup();
+    cfg.trustAt({ unit: { run: 'pnpm test' } });
+    await trust();
+    cfg.headChecks({ unit: { run: 'pnpm test' } });
+    const draft = { yaml: 'schema: aidev/checks@1\n', confirmedHash: 'c'.repeat(64), configSha: CONFIG_SHA };
+    await expect(env.call('project.selfTestChecks', { projectId, draft })).rejects.toMatchObject({ error: { code: 'unsupported', reason: 'not_implemented' } });
+    expect(st.opened).toEqual([]);
+    expect(st.calls).toEqual([]);
+  });
+
   it('chỉ các check được chọn, theo thứ tự gửi lên; tên không có ở HEAD → invalid_input check_unknown, không tạo worktree', async () => {
     const { cfg, st, projectId, trust } = await setup();
     const checks = { unit: { run: 'pnpm test' }, lint: { run: 'pnpm lint' } };
@@ -152,6 +164,12 @@ describe('service-project — project.selfTestChecks (F08 R7; T-08-09)', () => {
   it('engine chưa nối Self-test → unsupported not_configured (tab Checks hiện "chưa có ở bản này")', async () => {
     const { projectId } = await setup({ port: false });
     await expect(env.call('project.selfTestChecks', { projectId })).rejects.toMatchObject({ error: { code: 'unsupported', reason: 'not_configured' } });
+  });
+
+  it('project.checks nối cùng cổng cấu hình với Self-test (ADR-029); project không có → not_found', async () => {
+    const { projectId } = await setup();
+    expect(await env.call('project.checks', { projectId })).toMatchObject({ problem: 'missing', checks: [] });
+    await expect(env.call('project.checks', { projectId: '01JF0000000000000000000000' })).rejects.toMatchObject({ error: { code: 'not_found', reason: 'project_not_found' } });
   });
 
   it('runner lỗi giữa chừng → lỗi ra ngoài, worktree tạm vẫn được gỡ', async () => {

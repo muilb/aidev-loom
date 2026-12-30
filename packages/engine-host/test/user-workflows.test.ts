@@ -106,6 +106,40 @@ describe('engine-host: workflow của người dùng (T-05-19)', () => {
     expect(Object.keys((await e.ok<{ steps: object }>('query', 'workflow.schema', {})).steps)).toContain('check');
   });
 
+  it('F05 R1, R6: thư mục là liên kết trỏ ra ngoài → không đọc workflow hay prompt nằm sau nó', async () => {
+    const outside = tempHome('aidev ngoài ');
+    put(outside, { 'an.yaml': yaml('an', 'bi-mat'), 'a.md': 'bi-mat' });
+    const e = boot({ 'workflows/tot.yaml': yaml('tot', 'Tốt') });
+    const dir = path.join(e.home, 'workflows');
+    for (const link of ['prompts', 'lien-ket.yaml']) fs.symlinkSync(outside, path.join(dir, link), 'junction');
+    const { items, skipped } = await e.list();
+    expect([items.map((i) => i.id), skipped]).toEqual([['demo', 'tot'], [expect.objectContaining({ file: 'workflows/lien-ket.yaml', reason: 'invalid' })]]);
+    expect(JSON.stringify(skipped)).not.toMatch(/bi-mat|aidev ngoài/);
+    const user = { projectId: null, entry: { source: 'user' } } as unknown as Parameters<ReturnType<typeof userWorkflows>['promptFile']>[0];
+    expect(await userWorkflows(e.home).promptFile(user, 'prompts/a.md')).toBeNull();
+  });
+
+  it('F05 R1, R6: file là liên kết trỏ ra ngoài → bỏ qua kèm lý do; trỏ tới file khác trong thư mục thì đọc được', async (ctx) => {
+    const outside = tempHome('aidev ngoài ');
+    put(outside, { 'an.yaml': yaml('an', 'bi-mat'), 'a.md': 'bi-mat' });
+    const e = boot({ 'workflows/khac/trong.txt': yaml('trong', 'Trong'), 'workflows/prompts/con.txt': '' });
+    const dir = path.join(e.home, 'workflows');
+    try {
+      fs.symlinkSync(path.join(outside, 'an.yaml'), path.join(dir, 'an.yaml'), 'file');
+      fs.symlinkSync(path.join(outside, 'a.md'), path.join(dir, 'prompts', 'a.md'), 'file');
+      fs.symlinkSync(path.join(dir, 'khac', 'trong.txt'), path.join(dir, 'trong.yaml'), 'file');
+    } catch (err) {
+      // Windows chỉ cho tạo liên kết file khi có quyền hoặc bật Developer Mode.
+      if ((err as NodeJS.ErrnoException).code === 'EPERM') return ctx.skip();
+      throw err;
+    }
+    const { items, skipped } = await e.list();
+    expect([items.map((i) => i.id), skipped]).toEqual([['demo', 'trong'], [expect.objectContaining({ file: 'workflows/an.yaml', reason: 'invalid' })]]);
+    expect(JSON.stringify(skipped)).not.toMatch(/bi-mat|aidev ngoài/);
+    const user = { projectId: null, entry: { source: 'user' } } as unknown as Parameters<ReturnType<typeof userWorkflows>['promptFile']>[0];
+    expect(await userWorkflows(e.home).promptFile(user, 'prompts/a.md')).toBeNull();
+  });
+
   it('INV-04: session giữ bản lúc tạo; sửa workflow và prompt sau đó không đổi session, bản đã xem mà đổi thì phải xem lại', async () => {
     const e = boot({ 'workflows/rieng.yaml': yaml('rieng', 'Bản 1', 'prompt_file: prompts/a.md'), 'workflows/prompts/a.md': 'prompt bản 1' }, true);
     const CHAIN = { chain: [{ provider: 'fake', model: 'fake-large' }], diversity: 'none' };
