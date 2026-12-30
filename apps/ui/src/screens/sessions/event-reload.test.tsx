@@ -7,7 +7,9 @@ import { createFakeEngine, type FakeEngine } from '../../dev/fake-engine.ts';
 import { useFileHunks, useSessionDiff } from './changes/useSessionDiff.ts';
 import { useSessionChecks } from './checks/useSessionChecks.ts';
 import { useStepDecisions } from './decisions/useDecisions.ts';
+import { fakeSession } from './fake/sessions.ts';
 import { PrText } from './header/PrText.tsx';
+import { useSessionDetail } from './header/useSessionDetail.ts';
 import { useSessionSteps } from './steps/useSessionSteps.ts';
 import { renderWithEngine } from './test-utils.tsx';
 
@@ -48,4 +50,31 @@ it.each<[string, () => React.ReactNode, ApiName, DomainEventType, (v: string) =>
   act(() => held.forEach((answer) => answer()));
   await waitFor(() => expect(document.body.textContent).toContain('ban-moi'));
   expect(document.body.textContent).not.toContain('ban-cu');
+});
+
+it('phần đầu màn: tin "đã huỷ" tới khi lần đọc đầu còn dở → không bị bản "đang chạy" ghi đè, và không nhảy qua lại', async () => {
+  const running = fakeSession({ state: 'running' });
+  const cancelled = { ...running, state: 'cancelled' as const, updatedAt: running.updatedAt + 1 };
+  let now: typeof running | typeof cancelled = running;
+  const held: (() => void)[] = [];
+  const engine = Object.assign(createFakeEngine(), {
+    call: ((): Promise<unknown> => {
+      const answer = now;
+      return answer === running ? new Promise((ok) => held.push(() => ok(answer))) : Promise.resolve(answer);
+    }) as FakeEngine['call'],
+  });
+  const seen: (string | undefined)[] = [];
+  const Header = () => {
+    const state = useSessionDetail(running.id).data?.state;
+    if (seen.at(-1) !== state) seen.push(state);
+    return show(state);
+  };
+  renderWithEngine(<Header />, { engine });
+  await waitFor(() => expect(held).toHaveLength(1));
+  now = cancelled;
+  act(() => engine.emit(`session:${running.id}`, [{ type: 'session', session: cancelled }]));
+  act(() => held.forEach((answer) => answer()));
+  await waitFor(() => expect(document.body.textContent).toContain('cancelled'));
+  await new Promise((r) => setTimeout(r, 50));
+  expect(seen.slice(seen.indexOf('cancelled'))).toEqual(['cancelled']);
 });
