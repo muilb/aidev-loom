@@ -3,6 +3,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { type GitClient, NETWORK_TIMEOUT_MS } from './git.ts';
+import { dropHalfRecords } from './creating-mark.ts';
 import { RepoMutex } from './lock.ts';
 
 export interface GitIdentityInfo {
@@ -122,11 +123,11 @@ export function createRepoInspector(o: RepoInspectorOptions) {
     if (!SAFE_BRANCH.test(branch)) return { ok: false };
     try {
       const common = await git.out(root, ['rev-parse', '--git-common-dir']);
-      const key = real(path.resolve(root, common)).toLowerCase();
-      await mutex.run(key, () =>
-        git.run(root, ['fetch', '--no-tags', '--recurse-submodules=no', '--quiet', 'origin', `+refs/heads/${branch}:refs/remotes/origin/${branch}`], {
+      const dir = real(path.resolve(root, common));
+      await mutex.run(dir.toLowerCase(), () =>
+        (dropHalfRecords(dir), git.run(root, ['fetch', '--no-tags', '--recurse-submodules=no', '--quiet', 'origin', `+refs/heads/${branch}:refs/remotes/origin/${branch}`], {
           timeoutMs: NETWORK_TIMEOUT_MS,
-        }),
+        })),
       );
       return { ok: true };
     } catch {

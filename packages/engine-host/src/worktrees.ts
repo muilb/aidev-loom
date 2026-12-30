@@ -22,7 +22,7 @@ export interface WorktreePortDeps {
   /** Workspace dùng chung của engine (cùng `RepoMutex`, cùng bộ gộp fetch với tiền kiểm). */
   workspace: Pick<
     GitWorkspace,
-    'branchName' | 'addWorktree' | 'discardHalfWorktree' | 'commitAll' | 'pushChecked' | 'cleanTree' | 'headSha' | 'captureConfig' | 'enforceConfig'
+    'branchName' | 'addWorktree' | 'discardHalfWorktree' | 'dropHalfRecords' | 'commitAll' | 'pushChecked' | 'cleanTree' | 'headSha' | 'captureConfig' | 'enforceConfig'
   >;
   aidevHome: string;
   /** Ảnh chụp cấu hình git còn chờ trong DB; vắng (test) → không có. */
