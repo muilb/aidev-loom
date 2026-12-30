@@ -46,5 +46,6 @@ với test tên chứa ID.
 | T-10-31 | Kịch bản engine với git thật và chương trình giả, chạy ở CI Windows: ký tự đặc biệt trong tiêu đề, quá giờ, exit lỗi, chưa tin cậy; ví dụ `glab` trong hướng dẫn, kèm cách khai `GITLAB_TOKEN` vào biến project cho phép (F12 R3) khi đăng nhập bằng biến môi trường | `engine-host/test/pr-command*.test.ts`, hướng dẫn `project.yaml` | AC-10-20, 22, 24, 25, 26 | T-10-28, 29 | 350 | 1 | todo |
 | T-10-33 | Làm sớm: đọc `schema` và `requires` của `project.yaml` trước khi kiểm phần còn lại; bản app không thoả → báo cần cập nhật app thay vì "sai schema". Cả bản nhóm lẫn commit cấu hình; vẫn chặn tạo session | `services/config/src/team.ts` | AC-12-27, 02 §12.1 | T-08-23 (chỗ trống ở `service-config`) | 120 | 2 | todo |
 | T-10-32 | Thử tay với một project GitLab thật (Q-F10-4) | `docs/v2/features/F10-git-workspace-pr/**` | — | T-10-31 | — | 0 | todo |
+| T-10-44 | Màn "Dọn worktree" liệt kê thư mục worktree tạo dở, ghi rõ "tạo dở"; gỡ bằng đúng phép kiểm của R1, có file lạ hay commit mới thì không gỡ và nói lý do; chuỗi VI / JA | `services/project-cleanup/src/**`, `adapters/git/src/worktree*.ts`, `apps/ui/src/screens/projects/**` | R9 | T-10-21 | 300 | 2 | todo |
 
 Mọi AC Phase 3 của F10 (AC-10-20 … AC-10-28) có ít nhất một task ở bảng trên.
