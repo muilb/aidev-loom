@@ -54,7 +54,7 @@ describe('pr.feedback.start', () => {
 
 describe('phần thêm vào khai báo cũ', () => {
   it('lệnh, query, topic pr', () => {
-    expect(['pr.feedback.refresh', 'pr.feedback.start', 'pr.feedback', 'pr.feedbackSummary'].map(apiKind)).toEqual(['command', 'command', 'query', 'query']);
+    expect(['pr.feedback.refresh', 'pr.feedback.start', 'pr.feedback', 'pr.feedbackSummary', 'pr.fixSummary'].map(apiKind)).toEqual(['command', 'command', 'query', 'query', 'query']);
     expect(TopicSchema.safeParse('pr').success).toBe(true);
     const event = { type: 'pr_feedback', prUrl, projectId: id, sessionId: id };
     expect([topicEventSchema('pr').safeParse(event).success, topicEventSchema('pr').safeParse({ ...event, body: 'x' }).success]).toEqual([true, false]);
