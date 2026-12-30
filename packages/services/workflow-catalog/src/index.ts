@@ -19,8 +19,8 @@ import { createLayeredCatalog, type LayeredCatalog, type LayeredCatalogDeps, noC
 
 export * from './agent-step.ts';
 export {
-  canonicalJson, createWorkflowCatalog, loadCatalog, workflowHash,
-  type CatalogEntry, type InvalidFile, type RejectedWorkflow, type SkipCause, type WorkflowCatalog, type WorkflowFile, type WorkflowSourcePort,
+  canonicalJson, checkWorkflow, clean, createWorkflowCatalog, loadCatalog, workflowHash,
+  type CatalogEntry, type InvalidFile, type RejectedWorkflow, type SkipCause, type WorkflowCatalog, type WorkflowCheck, type WorkflowFile, type WorkflowProblem, type WorkflowSourcePort,
 } from './catalog.ts';
 export {
   createLayeredCatalog, mergeLayers, type CatalogView, type LayeredCatalog, type LayeredCatalogDeps, type ProjectWorkflowSource, type SourceFiles, type UserWorkflowSource,

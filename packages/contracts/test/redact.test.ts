@@ -112,4 +112,60 @@ describe('redactSecrets — khoá dính chữ (INV-12)', () => {
       expect(redactSecrets(`file bắt đầu bằng ${j('-----BEGIN ', 'PRIVATE KEY-----')} là khoá riêng`)).toBe(`file bắt đầu bằng ${REDACTED} là khoá riêng`);
     });
   });
+
+  describe('địa chỉ có thông tin đăng nhập', () => {
+    const tok = j('0123456789', 'abcdef'.repeat(5));
+    const R = REDACTED;
+    it.each([
+      ['git clone https://alice:Hunter2pass@example.test/r.git', `git clone https://${R}@example.test/r.git`],
+      [`https://${tok}@example.test/o/r`, `https://${R}@example.test/o/r`],
+      ['token 16 ký tự: https://abcd1234efgh5678@example.test/x', `token 16 ký tự: https://${R}@example.test/x`],
+      ['https://alice@example.test/org/repo', `https://${R}@example.test/org/repo`],
+      ['ssh://deploy@example.test/r.git', `ssh://${R}@example.test/r.git`],
+      ['https://x-access-token:abc123def456@example.test/o/r.git', `https://${R}@example.test/o/r.git`],
+      ['postgres://app:s3cr%40t%3Ax@db.example.test:5432/main?ssl=1', `postgres://${R}@db.example.test:5432/main?ssl=1`],
+      ['https://bob:pa:ss@word@example.test/p@x', `https://${R}@example.test/p@x`],
+      [String.raw`https://u:pa'ss]{x\y:z@example.test/r`, `https://${R}@example.test/r`],
+      ['"url":"https://u:pw12@[::1]:8080/a"', `"url":"https://${R}@[::1]:8080/a"`],
+      ['remote=git+https://u:pw12@example.test/r', `remote=git+https://${R}@example.test/r`],
+      ['(xem https://u:pw12@example.test)', `(xem https://${R}@example.test)`],
+      ['https://a.test,https://u:pw12@b.test', `https://a.test,https://${R}@b.test`],
+      ['1https://u:pw12@example.test/r', `1https://${R}@example.test/r`],
+      ['x_9https://u:pw12@example.test/r', `x_9https://${R}@example.test/r`],
+    ])('INV-12: %s → che phần giữa :// và @, giữ máy và đường dẫn', (input, expected) => {
+      expect(redactSecrets(input)).toBe(expected);
+      expect(redactSecrets(expected)).toBe(expected);
+    });
+
+    it('INV-12: dạng JSON đã thoát ký tự (`:\\/\\/`, `\\u002f`, mật khẩu có `\\\\` hay `\\"`) → che, giữ phần sau', () => {
+      const cases: [unknown, string][] = [
+        [{ url: 'https://u:pw12@example.test/r' }, `{"url":"https://${R}@example.test/r"}`],
+        [{ url: String.raw`https://u:p\w"12@example.test/r` }, `{"url":"https://${R}@example.test/r"}`],
+      ];
+      for (const [value, expected] of cases) expect(redactSecrets(JSON.stringify(value))).toBe(expected);
+      const escaped = [
+        [String.raw`{"url":"https:\/\/u:pw12@example.test\/r"}`, String.raw`{"url":"https:\/\/${R}@example.test\/r"}`],
+        [String.raw`{"url":"https:\u002f\u002fu:pw12@example.test\u002fr"}`, String.raw`{"url":"https:\u002f\u002f${R}@example.test\u002fr"}`],
+        [String.raw`{"url":"https:\u002F\u002Fu:p\\w\"12@example.test"}`, String.raw`{"url":"https:\u002F\u002F${R}@example.test"}`],
+        [String.raw`{"a":"https:\/\/example.test\/x","b":"y@z.test"}`, String.raw`{"a":"https:\/\/example.test\/x","b":"y@z.test"}`],
+        [String.raw`{"a":"xem https:\/\/example.test\nbob@z.test"}`, String.raw`{"a":"xem https:\/\/example.test\nbob@z.test"}`],
+      ];
+      for (const [input, expected] of escaped) {
+        expect(redactSecrets(input ?? '')).toBe(expected);
+        expect(redactSecrets(expected ?? '')).toBe(expected);
+      }
+    });
+
+    it.each([
+      'gửi tới alice@example.test hoặc bob.smith+tag@mail.example.test',
+      'git@example.test:org/repo.git và ssh://git@example.test/org/repo.git và https://git@example.test/r',
+      'npm i @scope/pkg@1.2.3 rồi mở node_modules/@scope/pkg/index.js',
+      'https://example.test/users/@alice/posts và https://example.test/p?mail=a@b.test#x@y',
+      'https://example.test:8080/path và http://localhost:3000/users/@alice',
+      'docs/@internal/readme.md',
+      '{"a":"https://example.test","b":"y@z.test"}',
+    ])('INV-12: không che: %s', (text) => {
+      expect(redactSecrets(text)).toBe(text);
+    });
+  });
 });

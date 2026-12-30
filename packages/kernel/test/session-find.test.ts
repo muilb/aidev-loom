@@ -1,6 +1,6 @@
 // T-17-36: tìm session cho bên ngoài lõi (F17 R15, R23).
 import { expect, it } from 'vitest';
-import { sessionsSince, sessionsWithPr } from '../src/index.ts';
+import { prSessions, sessionsSince, sessionsWithPr } from '../src/index.ts';
 import { kernelEnv } from './helpers/index.ts';
 
 function setup() {
@@ -43,4 +43,6 @@ it('sessionsWithPr: chỉ trong `ids`, có worktree và đã xong bước tạo 
   const ids = ['có PR', 'không tạo được', 'chưa tới bước', 'không worktree', 'lạ'];
   expect(sessionsWithPr(db, ids)).toEqual([{ id: 'không tạo được', prUrl: null }, { id: 'có PR', prUrl: url }]);
   expect(sessionsWithPr(db, [])).toEqual([]);
+  add('project khác', { project: 'Q', pr: { kind: 'pr', url, pushedSha } });
+  expect(prSessions(db, 'P').map((s) => s.id)).toEqual(['ngoài danh sách', 'không tạo được', 'có PR']);
 });
