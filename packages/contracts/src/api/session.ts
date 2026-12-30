@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { CursorSchema, IdSchema, limitSchema, pageSchema } from '../common.ts';
 import { InputSubmitApprovalSchema } from '../human.ts';
 import { MAX_REQUEST_CHARS, ParamsSchema, StepIdSchema, WorkflowIdSchema, WorkflowSourceSchema } from '../workflow.ts';
+import { PrContentSchema } from '../workspace.ts';
 import { SessionRefSchema, endpoint } from './endpoint.ts';
 import { SessionLiveSchema } from './session-live.ts';
 import {
@@ -203,4 +204,6 @@ export const sessionQueries = {
   'session.tree': endpoint(SessionTreeInputSchema, SessionTreeOutputSchema),
   'session.transcript': endpoint(SessionTranscriptInputSchema, SessionTranscriptOutputSchema),
   'session.events': endpoint(SessionEventsInputSchema, pageSchema(DomainEventViewSchema)),
+  /** F10 R6d: nội dung PR ở bước `git.pr` gần nhất; null = kết quả không phải `compare`, hoặc dữ liệu cũ. */
+  'session.prContent': endpoint(SessionRefSchema, PrContentSchema.nullable()),
 } as const;

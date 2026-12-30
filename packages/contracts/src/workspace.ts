@@ -159,6 +159,19 @@ export type GitPrWith = z.infer<typeof GitPrWithSchema>;
 export const PR_KINDS = ['pr', 'compare', 'local'] as const;
 export const PrKindSchema = z.enum(PR_KINDS);
 export type PrKind = z.infer<typeof PrKindSchema>;
+/** Cách đã cho ra kết quả (F10 R6): `gh`, lệnh của project, hoặc link mở trang tạo PR. */
+export const PR_VIAS = ['gh', 'command', 'link'] as const;
+/** Đã thử `gh` hoặc lệnh của project mà không ra PR; không có `gh` thì không phải lỗi, không ghi. */
+export const PR_FALLBACK_REASONS = ['gh_failed', 'command_failed', 'command_no_url', 'command_timeout', 'untrusted_command'] as const;
+/** `body` rộng hơn trần của host (64 KB ở GitHub): output không được làm hỏng bước sau khi đã push. */
+export const PR_CONTENT_LIMITS = { title: 1000, body: 256 * 1024, stderrTail: 2048 } as const;
+const prVia = z.enum(PR_VIAS);
+const prFallbackReason = z.enum(PR_FALLBACK_REASONS);
+
+/** Nội dung PR để người dùng dán vào trang của host (F10 R6d), đã che secret (INV-12). */
+export const PrContentSchema = z.strictObject({ title: z.string().max(PR_CONTENT_LIMITS.title), body: z.string().max(PR_CONTENT_LIMITS.body) });
+export type PrContent = z.infer<typeof PrContentSchema>;
+
 /** Output `git.pr` = `step_runs.output_json` (F10 §6). `pushedSha` = `checkedSha` (INV-06); `local` = sha của branch local. */
 export const GitPrOutputSchema = z
   .strictObject({
@@ -166,8 +179,21 @@ export const GitPrOutputSchema = z
     url: z.string().url().max(2000).optional(),
     pushedSha: CommitShaSchema,
     baseStatus: BaseStatusSchema.optional(),
+    // Từ đây là khoá thêm ở Phase 3 (T-10-23); dữ liệu cũ không có vẫn đọc được.
+    via: prVia.optional(),
+    /** `title`, `body`, `fallbackReason`, `commandStderrTail` chỉ có khi `compare`. */
+    ...PrContentSchema.partial().shape,
+    fallbackReason: prFallbackReason.optional(),
+    /** 2 KB cuối của stderr, đã che secret; chỉ khi lệnh của project đã chạy mà lỗi. */
+    commandStderrTail: z.string().max(PR_CONTENT_LIMITS.stderrTail).optional(),
   })
-  .refine((o) => (o.kind === 'local') === (o.url === undefined), { message: 'url_iff_remote', path: ['url'] });
+  // `compare` được vắng `url`: đã push mà không suy được trang web của host (R6c).
+  .refine((o) => (o.kind === 'pr' ? o.url !== undefined : o.kind === 'compare' || o.url === undefined), { message: 'url_for_kind', path: ['url'] })
+  .refine((o) => o.via === undefined || (o.kind !== 'local' && (o.kind === 'compare') === (o.via === 'link')), { message: 'via_for_kind', path: ['via'] })
+  .refine((o) => o.kind === 'compare' || (o.title ?? o.body ?? o.fallbackReason ?? o.commandStderrTail) === undefined, { message: 'compare_only', path: ['kind'] })
+  .refine((o) => o.commandStderrTail === undefined || ['command_failed', 'command_no_url', 'command_timeout'].includes(o.fallbackReason ?? ''), {
+    message: 'stderr_without_command', path: ['commandStderrTail'],
+  });
 export type GitPrOutput = z.infer<typeof GitPrOutputSchema>;
 
 // ───────────────────────── Payload event (F13 R1) ─────────────────────────
@@ -189,6 +215,8 @@ export const PrCreatedPayloadSchema = z.strictObject({
   url: z.string().url().max(2000).optional(),
   branch: AidevBranchSchema,
   baseBranch: BaseBranchSchema,
+  via: prVia.optional(),
+  fallbackReason: prFallbackReason.optional(),
 });
 export type PrCreatedPayload = z.infer<typeof PrCreatedPayloadSchema>;
 /** `base_conflict {aheadBy, files}` (R5b, F13 R1); `files` là 500 file đầu do adapter cắt ({@link BASE_CONFLICT_FILES_MAX}). */
