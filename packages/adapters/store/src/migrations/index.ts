@@ -12,13 +12,10 @@ import { migration007 } from './007_step_files_before.ts';
 import { migration008 } from './008_board.ts';
 import { migration009 } from './009_board_asking.ts';
 import { migration010 } from './010_board_accept_seq.ts';
-import { migration013 } from './013_board_plan.ts';
-
-// CHƯA GỘP ĐƯỢC khi còn hai dòng này: 011 thuộc F10 (T-10-36), 012 thuộc F07 (T-07-04). DB đã lên 13 bằng bản giữ chỗ sẽ không bao giờ có
-// bảng của hai migration đó. `schema013.test.ts` đỏ tới khi thay bằng bản thật.
-const reserved = (version: number): Migration => ({ version, name: `giữ chỗ ${version}`, sql: '' });
+import { migration011 } from './011_pr_feedback.ts';
+import { migration012 } from './012_board_plan.ts';
 
 export const MIGRATIONS: readonly Migration[] = [
   migration001, migration002, migration003, migration004, migration005, migration006, migration007, migration008, migration009, migration010,
-  reserved(11), reserved(12), migration013,
+  migration011, migration012,
 ];

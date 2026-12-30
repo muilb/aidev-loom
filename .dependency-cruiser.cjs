@@ -33,6 +33,8 @@ const SERVICE_DEPS = {
   'board-claims': ['station-link'],
   // ADR-031: bản nháp kế hoạch sprint và lần đưa đi; bảng và cửa gửi đi qua cổng.
   'board-plan': ['station-link'],
+  // ADR-030: đọc GitHub và hỏi git đi qua cổng do engine-host nối.
+  'pr-feedback': [],
   // ADR-023: phần gọi trạm tách từ `board`.
   'station-link': [],
 };

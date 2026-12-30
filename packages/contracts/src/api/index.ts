@@ -11,6 +11,7 @@ import { humanCommands, humanQueries } from './human.ts';
 import type { Endpoint } from './endpoint.ts';
 import type { Topic } from './envelope.ts';
 import { memoryCommands, memoryQueries } from './memory.ts';
+import { prFeedbackCommands, prFeedbackQueries } from './pr-feedback.ts';
 import { projectCommands, projectQueries } from './project.ts';
 import { roleCommands, roleQueries } from './roles.ts';
 import { sessionCommands, sessionQueries } from './session.ts';
@@ -36,6 +37,7 @@ export const ENGINE_COMMANDS = {
   ...workflowTrustCommands,
   ...workflowEditCommands,
   ...boardCommands,
+  ...prFeedbackCommands,
 } as const;
 
 /** Query: chỉ đọc. Mọi danh sách có `limit` ≤ 500 (INV-11). */
@@ -55,6 +57,7 @@ export const ENGINE_QUERIES = {
   ...auditQueries,
   ...roleQueries,
   ...boardQueries,
+  ...prFeedbackQueries,
 } as const;
 
 export type CommandName = keyof typeof ENGINE_COMMANDS;
