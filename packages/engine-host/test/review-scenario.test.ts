@@ -10,7 +10,7 @@ const REVIEW = {
 };
 const finding = (o: object) => ({ ref: null, file: 'a.ts', line: 1, severity: 'major', message: 'thiếu kiểm số âm', ...o });
 
-it('AC-07-01, AC-07-03, AC-07-14, AC-07-16: review trượt → quay về code kèm finding → vòng sau đạt, finding đóng; prompt lấy đúng commit được review', T, async () => {
+it('AC-07-01, AC-07-03, AC-07-14, AC-07-15, AC-07-16: review trượt → quay về code kèm finding → vòng sau đạt, finding đóng; prompt lấy đúng commit được review', T, async () => {
   const s = await scenario({
     files: () => ({ 'docs/plan.md': 'Kế hoạch: kiểm số âm\n', 'docs/key.pem': 'khoá riêng\n' }),
     workflows: { soat: [agentStep(), commitStep(), REVIEW] },
