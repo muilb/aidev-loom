@@ -27,7 +27,7 @@ async function setup() {
   const sessions = {
     tokenCap: () => 1, hasPlanApproval: () => Promise.resolve(false),
     create: vi.fn((_: NewSession) => Promise.resolve(session('queued', false))),
-    fixes: vi.fn((): string[] => []),
+    fixes: { ids: vi.fn((): string[] => []), stopStarting: vi.fn() },
     cancel: vi.fn((id: string) => Promise.resolve(end(id, 'cancelled'))),
   };
   const e = engine({ address: s.address, cert: s.cert, joined: JOINED, level: 0 }, KEY, env, { linked: () => [LOCAL], get: () => ({ remote: null, linkedId: ID }) }, () => Promise.resolve(FLOW), [], sessions);
@@ -77,11 +77,13 @@ it('AC-17-45: session sửa theo góp ý trên PR cũng được đếm và bị
   const t = await setup();
   const mine = [t.session('running'), t.session('running', false)];
   const fixes = [mine[1] ?? '', t.session('waiting', false), t.session('succeeded', false)];
-  t.sessions.fixes.mockReturnValue(fixes);
+  t.sessions.fixes.ids.mockReturnValue(fixes);
   t.session('running', false);
   expect(await t.status()).toMatchObject({ runningSessions: 2, waitingSessions: 1 });
   await expect(t.stopAll()).resolves.toEqual({ cancelled: 2 });
   expect(t.cancelled()).toEqual(mine);
+  // Báo cho phần giao sửa đang chạy dở trước khi huỷ, để không có session nào sinh ra sau lần huỷ.
+  expect(t.sessions.fixes.stopStarting.mock.invocationCallOrder[0]).toBeLessThan(t.sessions.cancel.mock.invocationCallOrder[0] ?? 0);
   expect(await t.status()).toMatchObject({ runningSessions: 0, waitingSessions: 1 });
 });
 

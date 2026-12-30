@@ -167,7 +167,7 @@ it('AC-17-22: cổng tạo session đọc tham số duyệt plan từ `implement
   const P = '01J0000000000000000000000P';
   engine = startEngine({ aidevHome: joinedHome(), keyring: TEST_KEYRING });
   engine.services.db.prepare('INSERT INTO projects (id, name, path, created_at) VALUES (?, ?, ?, 0)').run(P, 'p', '/p');
-  const port = sessionPort(engine.dispatch, () => 1, () => []);
+  const port = sessionPort(engine.dispatch, () => 1, { ids: () => [], stopStarting: () => undefined });
   expect([await port.hasPlanApproval(P, 'implement', null), await port.hasPlanApproval(P, 'chat', null)]).toEqual([true, false]);
   await expect(port.hasPlanApproval(P, 'khong-co', null)).rejects.toMatchObject({ error: { reason: 'workflow_not_found' } });
   const expectedWorkflow = { source: 'built-in' as const, hash: '0'.repeat(64) };
@@ -224,7 +224,7 @@ it('R23: lần sửa → xem bản workflow ở commit của session trước v�
     return Promise.resolve({ apiVersion: 1, id, ok: true, output: replies[name] } as never);
   };
   expect(await workflowPort(dispatch)('p', 'implement', 'S1')).toEqual({ version: { source: 'project', hash: 'f'.repeat(64) }, blocked: 'workflow_untrusted', agentReady: false });
-  const port = sessionPort(dispatch, () => 1, () => []);
+  const port = sessionPort(dispatch, () => 1, { ids: () => [], stopStarting: () => undefined });
   expect(await port.hasPlanApproval('p', 'implement', 'S1')).toBe(true);
   const input = { workflowId: 'implement', title: 'Việc', request: 'x', params: {}, budget: { tokens: 5 }, expectedWorkflow: { source: 'project' as const, hash: 'f'.repeat(64) } };
   expect(await port.create({ projectId: 'p', ...input }, 'S1')).toBe('S2');

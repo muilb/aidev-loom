@@ -61,7 +61,7 @@ export async function station(cert?: TestCert, port?: number) {
   return s;
 }
 
-export function engine(saved: Partial<BoardSettings> = {}, key: string | null = null, env: KernelEnv = kernelEnv(), projects: Pick<BoardDeps['projects'], 'get'> & Partial<BoardDeps['projects']> = { get: () => undefined }, workflow: BoardDeps['workflow'] = () => Promise.resolve({ version: null, blocked: 'workflow_missing', agentReady: false }), queued: string[] = [], sessions: BoardDeps['sessions'] = { tokenCap: () => 2_000_000, hasPlanApproval: () => Promise.resolve(true), create: () => Promise.reject(new Error('chưa đặt')), cancel: () => Promise.reject(new Error('chưa đặt')), fixes: () => [] }) {
+export function engine(saved: Partial<BoardSettings> = {}, key: string | null = null, env: KernelEnv = kernelEnv(), projects: Pick<BoardDeps['projects'], 'get'> & Partial<BoardDeps['projects']> = { get: () => undefined }, workflow: BoardDeps['workflow'] = () => Promise.resolve({ version: null, blocked: 'workflow_missing', agentReady: false }), queued: string[] = [], sessions: BoardDeps['sessions'] = { tokenCap: () => 2_000_000, hasPlanApproval: () => Promise.resolve(true), create: () => Promise.reject(new Error('chưa đặt')), cancel: () => Promise.reject(new Error('chưa đặt')), fixes: { ids: () => [], stopStarting: () => undefined } }) {
   let settings = { ...DEFAULT_BOARD_SETTINGS, ...saved };
   let reads = 0;
   let edited = (): void => undefined;

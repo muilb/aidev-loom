@@ -10,7 +10,7 @@ export function createRunControl({ db, now, bus }: TakeServices, deps: Pick<Take
   /** Thẻ đang bắt đầu dở: trạm đã cho giữ hoặc sắp cho, session chưa có. */
   const starting = new Set<Promise<unknown>>();
   /** Session mà "Dừng hết" xét tới; số việc cùng lúc và trần token (R13) thì chỉ tính session từ thẻ. */
-  const ours = (): string[] => [...linkedSessions({ db }), ...deps.sessions.fixes()];
+  const ours = (): string[] => [...linkedSessions({ db }), ...deps.sessions.fixes.ids()];
   const running = (): string[] => sessionsInState(db, ours(), ['queued', 'running']);
 
   /** Session chờ duyệt, chờ người dùng nhập, hoặc chờ session con: "Dừng hết" giữ lại. */
@@ -56,6 +56,7 @@ export function createRunControl({ db, now, bus }: TakeServices, deps: Pick<Take
     resume: (): void => deps.settings.write({ paused: false, resumedAt: now() }),
     async stopAll(): Promise<{ cancelled: number }> {
       deps.settings.write({ paused: true });
+      deps.sessions.fixes.stopStarting();
       const pending = [...starting];
       // Huỷ ngay việc đang chạy, không đợi trạm trả lời cho thẻ đang bắt đầu dở (NFR-05).
       const first = await cancelRunning();

@@ -124,18 +124,20 @@ export interface BoardWiring {
   key: StationKeyPort;
   dispatch: RouterHost['dispatch'] | undefined;
   onEdited(listener: () => void): void;
+  /** "Dừng hết" vừa được bấm: phần giao sửa theo góp ý đang chạy dở phải dừng (F17 R17). */
+  onStopAll(): void;
   onClose: ((stop: () => void) => void) | undefined;
   onError: ((err: unknown) => void) | undefined;
 }
 
-export function boardRegistrar({ key, dispatch, onEdited, onClose, onError }: BoardWiring): HandlerRegistrar {
+export function boardRegistrar({ key, dispatch, onEdited, onStopAll, onClose, onError }: BoardWiring): HandlerRegistrar {
   return (r) => {
     const settings = createSettingsStore(r.services);
     const projects = createProjectStore(r.services.db);
     const feedback = createPrStore(r.services);
     const stop = registerBoardHandlers(r, {
       key, settings: { get: () => settings.get().board ?? DEFAULT_BOARD_SETTINGS, write: (patch) => settings.writeBoard(patch), onEdited },
-      workflow: workflowPort(dispatch), sessions: sessionPort(dispatch, () => settings.get().budget.session.tokens, () => feedback.fixSessions()), onError,
+      workflow: workflowPort(dispatch), sessions: sessionPort(dispatch, () => settings.get().budget.session.tokens, { ids: () => feedback.fixSessions(), stopStarting: onStopAll }), onError,
       projects: {
         linked: () => projects.active().filter((p) => p.meta.settings.board).map((p) => p.id),
         link: (id, stationProjectId) => projects.linkStation(id, stationProjectId),

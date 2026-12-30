@@ -21,7 +21,7 @@ export interface SessionPort {
   create(input: NewSession, forkFrom: string | null): Promise<string>;
   cancel(sessionId: string): Promise<void>;
   /** Session sửa theo góp ý trên PR (F10 R14), để "Dừng hết" dừng và đếm cả chúng (R17). */
-  fixes(): string[];
+  fixes: { ids(): string[]; stopStarting(): void };
 }
 
 export interface BoardDeps {
