@@ -54,7 +54,7 @@
     "length": "{{used}} / {{max}} ký tự",
     "close": "Đóng",
     "give": "Giao sửa",
-    "openBoard": "Mở Bảng việc",
+    "openCard": "Mở thẻ",
     "failed": "Chưa giao được ({{code}})."
   },
   "tag": {

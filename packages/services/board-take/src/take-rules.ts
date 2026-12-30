@@ -1,6 +1,6 @@
 // Máy có được tự lấy thẻ lúc này không, lấy thẻ nào, và nếu không thì vì sao (F17 R12, R13, R14). Hàm thuần: bên gọi (`taker.ts`,
 // T-17-37 phần 2) chụp trạng thái rồi đưa vào, nên mọi giới hạn thử được mà không cần session hay trạm.
-import { type BoardSettings, type BoardStatus, WAIT_REASONS } from '@aidev/contracts';
+import { type BoardSettings, type BoardStatus, type ReworkPr, WAIT_REASONS } from '@aidev/contracts';
 
 type Waiting = BoardStatus['waiting'][number];
 type Reason = Waiting['reason'];
@@ -40,6 +40,8 @@ export interface TakeCard {
   workflowTrusted: boolean;
   /** Agent mà workflow dùng đã đăng nhập. */
   agentReady: boolean;
+  /** PR của lần sửa đang có session khác sửa, hoặc chưa đọc được. */
+  pr: ReworkPr['block'];
 }
 
 /** `cardId: null` = chưa lấy gì; `waiting` rỗng khi đó là không có việc để lấy, hoặc mức 0. */
@@ -73,6 +75,7 @@ function cardReasons(card: TakeCard): Reason[] {
   if (!card.projectTrusted) reasons.push('project_untrusted');
   if (!card.workflowTrusted) reasons.push('workflow_untrusted');
   if (!card.agentReady) reasons.push('agent_not_ready');
+  if (card.pr !== null) reasons.push(card.pr);
   return reasons;
 }
 

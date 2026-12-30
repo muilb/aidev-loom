@@ -19,12 +19,12 @@ import type { LayoutMode } from './layout-mode.ts';
 import type { ExtraScreen, ScreenExtraMap, ScreenExtras, ShellState } from './layout-state.ts';
 
 /**
- * Đích tạm trong một màn khi điều hướng: thẻ approval (`id` = approval), provider ở Settings › Agent (`id` = provider),
+ * Đích tạm trong một màn khi điều hướng: thẻ approval (`id` = approval), provider ở Settings › Agent (`id` = provider), thẻ ở Bảng việc,
  * event trong tab Sự kiện của session (`id` = id event; chỉ trong cùng cửa sổ, main chưa nhận loại này).
  * Dùng một lần: không lưu `ui.*`, không vào lịch sử lùi / tiến (R9).
  */
 export interface ScreenTarget {
-  kind: 'approval' | 'provider' | 'event';
+  kind: 'approval' | 'provider' | 'card' | 'event';
   id: string;
 }
 

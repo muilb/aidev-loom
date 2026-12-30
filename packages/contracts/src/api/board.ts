@@ -4,6 +4,7 @@ import { z } from 'zod';
 import { CardDraftSchema, CardReasonSchema, CardSizeSchema, PrUrlInputSchema, SprintDraftSchema } from '../board/card.ts';
 import { DRAFT_LIMITS, DraftIndexSchema, DraftSourceSchema } from '../board/draft.ts';
 import { PLAN_MAX, SprintPlanSchema } from '../board/plan.ts';
+import { REWORK_BLOCKS, ReworkChoiceSchema, ReworkPrSchema } from '../board/rework.ts';
 import { CertFingerprintSchema, Sha256Schema, StationAddressSchema } from '../board/settings.ts';
 import { InviteCodeSchema } from '../board/station-api.ts';
 import {
@@ -30,7 +31,7 @@ export const BOARD_ERROR_REASONS = [
   'card_claimed', 'card_changed', 'claim_expired', 'transition_not_allowed', 'station_version', 'station_offline',
   'not_joined', 'project_not_linked', 'cert_not_confirmed', 'cert_changed', 'invite_invalid', 'too_many_attempts', 'key_storage_unavailable',
   'not_accepted', 'sprint_already_open', 'sprint_cards', 'project_exists', 'limit_reached', 'board_too_large',
-  'plan_changed', 'plan_not_ready', 'plan_sending', 'draft_same_title', 'drafts_sending',
+  'plan_changed', 'plan_not_ready', 'plan_sending', 'draft_same_title', 'drafts_sending', ...REWORK_BLOCKS,
 ] as const;
 
 export const STATION_CONNECTIONS = ['not_joined', 'connecting', 'online', 'offline', 'version_mismatch', 'cert_changed', 'revoked'] as const;
@@ -41,7 +42,7 @@ export const STATION_CONNECTIONS = ['not_joined', 'connecting', 'online', 'offli
  */
 export const WAIT_REASONS = [
   'offline', 'version_mismatch', 'board_unavailable', 'paused', 'outside_hours', 'needs_accept', 'card_refused', 'project_untrusted', 'workflow_untrusted',
-  'agent_not_ready', 'sessions_full', 'approvals_full', 'failed_streak', 'daily_tokens',
+  'agent_not_ready', ...REWORK_BLOCKS, 'sessions_full', 'approvals_full', 'failed_streak', 'daily_tokens',
 ] as const;
 export const BoardStatusSchema = z.strictObject({
   connection: z.enum(STATION_CONNECTIONS),
@@ -70,6 +71,10 @@ export const CardLocalSchema = z.strictObject({
   cardId: IdSchema,
   /** `stale` = "Cần nhận lại" (R11). */
   accept: z.enum(['none', 'accepted', 'stale']),
+  /** Lần nhận hết hiệu lực vì PR đang review đã khác lúc nhận (R23): commit của người khác, hoặc không còn sửa tiếp được. */
+  prChanged: z.literal(true).optional(),
+  /** Phải nhận lại vì lần nhận từ bản app trước chưa ghi nơi sửa; PR không đổi. */
+  placeMissing: z.literal(true).optional(),
   /** Session của thẻ trên máy này; `null` thì không có nút "Mở session". */
   sessionId: IdSchema.nullable(),
   /** Máy không tự tạo được PR: nhắc dán link (R19). */
@@ -109,13 +114,19 @@ export const AcceptPreviewItemSchema = z.strictObject({
   fromBase: z.boolean(),
   /** Chỉ có khi `fromBase`; vắng = engine chưa nói lý do. Không phải phần người dùng gửi lại lúc nhận. */
   fromBaseReason: z.enum(FROM_BASE_REASONS).optional(),
+  /** PR đang review mà lần sửa này nối tiếp; `null` = không phải lần sửa, hoặc làm lại từ branch base (R23). */
+  pr: ReworkPrSchema.nullable().default(null),
   blocked: z.enum(ACCEPT_BLOCKS).nullable(),
   /** Cỡ và workflow của đúng bản thẻ đang hiện; `null` = engine chưa trả. */
   size: CardSizeSchema.nullable().default(null),
   workflowId: WorkflowIdSchema.nullable().default(null),
 });
 /** Gửi lại đúng những gì đã hiện; khác bản hiện tại thì thẻ đó vào `changed`, không được nhận (INV-22). */
-export const AcceptItemSchema = AcceptPreviewItemSchema.pick({ cardId: true, contentHash: true, fromBase: true }).extend({ workflow: ExpectedWorkflowSchema });
+export const AcceptItemSchema = AcceptPreviewItemSchema.pick({ cardId: true, contentHash: true, fromBase: true }).extend({
+  workflow: ExpectedWorkflowSchema,
+  /** Bắt buộc có khi mục đã hiện có `pr`. */
+  pr: ReworkChoiceSchema.nullable().default(null),
+});
 const cardIds = z.array(IdSchema).max(ACCEPT_MAX);
 
 const IdOutputSchema = z.strictObject({ id: IdSchema });
