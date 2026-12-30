@@ -8,7 +8,8 @@ import {
 } from '@aidev/contracts';
 import { forkBase, type KernelRouter, type KernelServices, requireSessionRow, type SnapshotSources, type WorkflowEntry } from '@aidev/kernel';
 import { createProjectStore, grantWorkflowTrust, workflowFileTrust, type WorkflowFilesPort } from '@aidev/service-project';
-import { type LayeredCatalog, type PreviewPorts, type PromptBlob, staticNotices, type WorkflowContent, workflowContent, type WorkflowPromptPort } from '@aidev/service-workflow-catalog';
+import { type LayeredCatalog, type PromptBlob, staticNotices, type WorkflowContent, workflowContent, type WorkflowPromptPort } from '@aidev/service-workflow-catalog';
+import type { PreviewPorts } from '@aidev/service-workflow-library';
 import { assertCheckedCommands, type CheckedCommands, commandBlob } from './command-files.ts';
 import { type PluginSlotDeps, readPlugin } from './plugin-snapshot.ts';
 import { previewBase } from './preview.ts';

@@ -5,7 +5,7 @@ import { claudeLike, kernelEnv, type KernelEnv } from '@aidev/kernel/testing';
 import {
   canonicalJson, loadCatalog, registerWorkflowCatalogHandlers, resolveWorkflowAgents, stepChain, workflowBudget, workflowHash, workflowRoleIssues,
   type WorkflowFile,
-} from '../src/index.ts';
+} from './catalog-handlers.ts';
 import { DECIDE_LIMITS, type Workflow } from '@aidev/contracts';
 import { registerRolesHandlers } from '@aidev/service-agents';
 

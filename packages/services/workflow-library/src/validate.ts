@@ -2,8 +2,9 @@
 // ở đây chỉ đổi đường dẫn thành chỗ trong file, thêm gợi ý và kiểm file prompt. Tham chiếu theo project (R11): T-05-21.
 import { type ApiOutput, isAgentStep, WORKFLOW_EDIT_LIMITS, WORKFLOW_LIMITS, WorkflowSchema, type Workflow, type WorkflowDraftIssue, type WorkflowPromptDraft } from '@aidev/contracts';
 import { PROMPT_FILE_MAX_BYTES, PROMPT_FILES_TOTAL_MAX_BYTES } from '@aidev/kernel';
-import { checkWorkflow, clean, noticeText, previewParams, previewSteps, staticNotices, type WorkflowProblem } from '@aidev/service-workflow-catalog';
+import { checkWorkflow, clean, noticeText, staticNotices, type WorkflowProblem } from '@aidev/service-workflow-catalog';
 import { readYaml, type TextPos } from './parse.ts';
+import { previewParams, previewSteps } from './preview.ts';
 import { suggestionFor, unknownKeys } from './suggest.ts';
 
 export interface DraftPorts {
