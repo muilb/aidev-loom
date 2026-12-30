@@ -25,7 +25,11 @@ export interface AcceptedCards {
 /** Phần của cổng `engine-host` đã nối cho `service-board` mà gói này dùng tới. */
 export interface TakeDeps {
   settings: { get(): BoardSettings; write(patch: Partial<BoardSettings>): void };
-  sessions: { cancel(sessionId: string): Promise<void> };
+  sessions: {
+    cancel(sessionId: string): Promise<void>;
+    /** Session sửa theo góp ý trên PR (F10 R14): không gắn với thẻ nào, nhưng "Dừng hết" cũng dừng (R17). */
+    fixes(): string[];
+  };
   projects: { linked(): string[]; get(projectId: string): { linkedId: string | null } | undefined };
   onError?: ((err: unknown) => void) | undefined;
 }

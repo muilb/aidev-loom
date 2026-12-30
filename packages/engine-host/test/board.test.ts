@@ -167,14 +167,14 @@ it('AC-17-22: cổng tạo session đọc tham số duyệt plan từ `implement
   const P = '01J0000000000000000000000P';
   engine = startEngine({ aidevHome: joinedHome(), keyring: TEST_KEYRING });
   engine.services.db.prepare('INSERT INTO projects (id, name, path, created_at) VALUES (?, ?, ?, 0)').run(P, 'p', '/p');
-  const port = sessionPort(engine.dispatch, () => 1);
+  const port = sessionPort(engine.dispatch, () => 1, () => []);
   expect([await port.hasPlanApproval(P, 'implement', null), await port.hasPlanApproval(P, 'chat', null)]).toEqual([true, false]);
   await expect(port.hasPlanApproval(P, 'khong-co', null)).rejects.toMatchObject({ error: { reason: 'workflow_not_found' } });
   const expectedWorkflow = { source: 'built-in' as const, hash: '0'.repeat(64) };
   await expect(port.create({ workflowId: 'chat', projectId: P, title: 'Việc', request: 'x', expectedWorkflow }, null)).rejects.toMatchObject({ error: { code: 'conflict', reason: 'workflow_changed' } });
 });
 
-it('AC-17-09: "Dừng hết" trên engine thật huỷ session từ thẻ đang chạy và đang xếp hàng, giữ session chờ duyệt và session khác', async () => {
+it('AC-17-09, AC-17-45: "Dừng hết" trên engine thật huỷ session từ thẻ và session sửa theo góp ý đang chạy, đang xếp hàng; giữ session chờ duyệt và session khác', async () => {
   engine = startEngine({ aidevHome: joinedHome(), keyring: TEST_KEYRING, stationKey: stationKeyChannel(KEY, () => undefined) });
   const P = '01J0000000000000000000000P';
   const hash = 'a'.repeat(64);
@@ -182,14 +182,17 @@ it('AC-17-09: "Dừng hết" trên engine thật huỷ session từ thẻ đang 
   db.prepare('INSERT INTO projects (id, name, path, created_at) VALUES (?, ?, ?, 0)').run(P, 'p', '/p');
   const call = (name: string, input: object) => engine?.dispatch({ apiVersion: 1, id: 'x', kind: 'command', name, input } as never);
   db.prepare("INSERT INTO workflow_snapshots (hash, workflow_json, created_at) VALUES (?, ?, 0)").run(hash, JSON.stringify({ workflow: { version: 1, id: 'thu', title: 'Thử', steps: [{ id: 'a', title: 'A', uses: 'check', with: { commands: [] } }] }, source: 'built-in' }));
-  const ids = ['running', 'queued', 'waiting', 'running'].map((state, i) => {
+  const ids = ['running', 'queued', 'waiting', 'running', 'running', 'waiting'].map((state, i) => {
     const id = `01J000000000000000000000S${i}`;
     db.prepare("INSERT INTO sessions (id, seq, workflow_snapshot, title, params_json, state, created_at, updated_at) VALUES (?, ?, ?, 'Việc', '{}', ?, 1, 1)").run(id, i + 1, hash, state);
     if (i < 3) db.prepare('INSERT INTO board_link (claim_token, session_id, project_id, card_id, attempt, created_at) VALUES (?, ?, ?, ?, 1, 0)').run(id, id, P, id);
     return id;
   });
-  expect(await call('board.stopAll', { confirmed: true })).toMatchObject({ ok: true, output: { cancelled: 2 } });
-  expect(ids.map((id) => db.prepare('SELECT state FROM sessions WHERE id = ?').get<{ state: string }>(id)?.state)).toEqual(['cancelled', 'cancelled', 'waiting', 'running']);
+  for (const id of ids.slice(4)) db.prepare("INSERT INTO pr_feedback_given (session_id, pr_url, remote_id, content_hash) VALUES (?, 'https://github.com/acme/web/pull/1', '', '')").run(id);
+  const status = await engine.dispatch({ apiVersion: 1, id: 'x', kind: 'query', name: 'board.status', input: {} });
+  expect(status).toMatchObject({ output: { runningSessions: 3, waitingSessions: 2 } });
+  expect(await call('board.stopAll', { confirmed: true })).toMatchObject({ ok: true, output: { cancelled: 3 } });
+  expect(ids.map((id) => db.prepare('SELECT state FROM sessions WHERE id = ?').get<{ state: string }>(id)?.state)).toEqual(['cancelled', 'cancelled', 'waiting', 'running', 'cancelled', 'waiting']);
 });
 
 it('AC-17-08: tạm dừng còn sau khi mở lại app; "Nhận tiếp" thì hết', async () => {

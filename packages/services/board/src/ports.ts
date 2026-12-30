@@ -20,6 +20,8 @@ export interface SessionPort {
   /** Trả mã session; lỗi giữ nguyên mã của `session.create`. `forkFrom`: tách ra từ commit cuối của session đó (F10 R8). */
   create(input: NewSession, forkFrom: string | null): Promise<string>;
   cancel(sessionId: string): Promise<void>;
+  /** Session sửa theo góp ý trên PR (F10 R14), để "Dừng hết" dừng và đếm cả chúng (R17). */
+  fixes(): string[];
 }
 
 export interface BoardDeps {

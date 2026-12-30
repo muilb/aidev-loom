@@ -27,6 +27,7 @@ async function setup() {
   const sessions = {
     tokenCap: () => 1, hasPlanApproval: () => Promise.resolve(false),
     create: vi.fn((_: NewSession) => Promise.resolve(session('queued', false))),
+    fixes: vi.fn((): string[] => []),
     cancel: vi.fn((id: string) => Promise.resolve(end(id, 'cancelled'))),
   };
   const e = engine({ address: s.address, cert: s.cert, joined: JOINED, level: 0 }, KEY, env, { linked: () => [LOCAL], get: () => ({ remote: null, linkedId: ID }) }, () => Promise.resolve(FLOW), [], sessions);
@@ -72,17 +73,30 @@ it('AC-17-38: một đang chạy, ba đang chờ duyệt, chờ nhập, chờ se
   expect([t.cancelled(), (await t.status()).waitingSessions]).toEqual([[running], 3]);
 });
 
-it('số session đang chờ đổi → màn hình được báo ngay, không đổi thì không báo thêm', async () => {
+it('AC-17-45: session sửa theo góp ý trên PR cũng được đếm và bị huỷ; đang chờ duyệt thì được giữ', async () => {
+  const t = await setup();
+  const mine = [t.session('running'), t.session('running', false)];
+  const fixes = [mine[1] ?? '', t.session('waiting', false), t.session('succeeded', false)];
+  t.sessions.fixes.mockReturnValue(fixes);
+  t.session('running', false);
+  expect(await t.status()).toMatchObject({ runningSessions: 2, waitingSessions: 1 });
+  await expect(t.stopAll()).resolves.toEqual({ cancelled: 2 });
+  expect(t.cancelled()).toEqual(mine);
+  expect(await t.status()).toMatchObject({ runningSessions: 0, waitingSessions: 1 });
+});
+
+it('số session đang chờ hoặc đang chạy đổi → màn hình được báo ngay, không đổi thì không báo thêm', async () => {
   const t = await setup();
   const one = t.session('running');
   const move = (to: string): void => {
     t.end(one, to);
     t.env.services.events.transact((emit) => emit({ type: 'session_state', actor: 'system', sessionId: one, payload: { from: 'running', to } } as never));
   };
-  const told = () => t.env.published.flatMap((p) => p.events as { type: string; status?: { waitingSessions: number } }[]).filter((e) => e.type === 'status').map((e) => e.status?.waitingSessions);
+  const told = () => t.env.published.flatMap((p) => p.events as { type: string; status?: { waitingSessions: number; runningSessions: number } }[]).filter((e) => e.type === 'status').map((e) => [e.status?.runningSessions, e.status?.waitingSessions]);
   const before = told().length;
   for (const to of ['queued', 'waiting', 'waiting', 'running']) move(to);
-  expect(told().slice(before)).toEqual([1, 0]);
+  // Từ lúc bảng mở (0, 0): xếp hàng cũng tính là đang chạy, chờ hai lần chỉ báo một.
+  expect(told().slice(before)).toEqual([[1, 0], [0, 1], [1, 0]]);
 });
 
 it('thẻ đang bắt đầu dở lúc bấm "Dừng hết" → việc đang chạy dừng ngay, session vừa sinh ra cũng bị huỷ', async () => {

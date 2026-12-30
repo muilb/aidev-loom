@@ -176,9 +176,9 @@ export function createPrStore({ db, now }: { db: Db; now: () => number }) {
       for (const i of items.length > 0 ? items : [{ id: '', contentHash: '' }]) add.run(sessionId, prUrl, i.id, i.contentHash);
       recount(prUrl);
     },
-    /** Các session đã giao để sửa theo góp ý của PR này, giao sau đứng trước. */
-    fixSessions: (prUrl: string): string[] =>
-      db.prepare('SELECT session_id AS id FROM pr_feedback_given WHERE pr_url = ? GROUP BY session_id ORDER BY max(rowid) DESC').all<{ id: string }>(prUrl).map((r) => r.id),
+    /** Các session đã giao để sửa theo góp ý của PR này (vắng = của mọi PR), giao sau đứng trước. */
+    fixSessions: (prUrl: string | null = null): string[] =>
+      db.prepare('SELECT session_id AS id FROM pr_feedback_given WHERE pr_url = coalesce(?, pr_url) GROUP BY session_id ORDER BY max(rowid) DESC').all<{ id: string }>(prUrl).map((r) => r.id),
     /** PR mà session này được giao để sửa; null = không phải session sửa theo góp ý. */
     fixOf: (sessionId: string): string | null =>
       db.prepare('SELECT pr_url AS url FROM pr_feedback_given WHERE session_id = ? LIMIT 1').get<{ url: string }>(sessionId)?.url ?? null,
