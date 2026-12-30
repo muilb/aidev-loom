@@ -1,6 +1,6 @@
 # Chạy app sau proxy công ty: phân tích (T-12-63)
 
-Ngày 2026-12-30. Mới phân tích, **chưa sửa code, chưa có quyết định**. Số dòng và tên hàm đọc ở `int/p3-board`.
+Ngày 2026-12-30. Mới phân tích, **chưa sửa code**; Owner đã chọn hướng, xem mục 4. Số dòng và tên hàm đọc ở `int/p3-board`.
 
 ## Tóm tắt
 
@@ -105,14 +105,14 @@ Cách bật đã có trong đặc tả: F12 R3 cho mỗi project khai **tên** b
 
 Phải đổi cách engine gọi mạng. Khoảng 1 task, làm sau A. Thư viện hay tuỳ chọn nào của Node dùng được trong Electron thì chưa kiểm.
 
-## 4. Cần Owner chọn
+## 4. Owner đã chọn (2026-12-30)
 
-| | Câu hỏi | Đề xuất |
+| | Câu hỏi | Đã chọn, theo đúng đề xuất |
 |---|---|---|
 | 1 | Làm cách nào trước? | A |
 | 2 | Check và guard có nhận biến proxy không? | Không; project tự khai khi cần |
 | 3 | Cho dùng `ANTHROPIC_BASE_URL` không? | Có, nhưng ở task riêng, luôn hiện trên màn hình |
-| 4 | Có cần chạy trên máy chỉ khai proxy trong Windows không? | Chờ người dùng đầu tiên gặp |
+| 4 | Có cần chạy trên máy chỉ khai proxy trong Windows không? | Để sau, chờ người dùng đầu tiên gặp |
 
 ## 5. Chưa kiểm
 
