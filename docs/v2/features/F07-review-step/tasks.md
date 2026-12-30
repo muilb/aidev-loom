@@ -1,6 +1,6 @@
-# F07 — Bước `review` (review chéo): tasks Phase 3 (draft, chờ Owner duyệt)
+# F07 — Bước `review` (review chéo): tasks Phase 3 (approved, Owner duyệt khi gộp plan, 2026-12-30)
 
-Plan: [plan.md](plan.md). Mỗi task một PR dưới 400 dòng, tiêu đề `T-07-xx: …`. Chưa làm code cho tới khi Owner duyệt plan.
+Plan: [plan.md](plan.md). Mỗi task một PR dưới 400 dòng, tiêu đề `T-07-xx: …`. Owner đã duyệt plan khi gộp, 2026-12-30.
 
 - **Môi trường:** `cloud` là làm được trên máy cloud, phần Windows do CI chạy; `local` là cần máy Windows đã đăng nhập Claude và Codex.
 - **Dòng:** ước cả code và test. Task nào vượt 400 thì tách trước khi mở PR.
