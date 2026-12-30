@@ -1,7 +1,7 @@
 // `pr.feedback`, `pr.feedbackSummary` (F10 R11–R14; T-10-36): ghép lần đọc đã lưu, góp ý đã giao và các session đã đẩy lên PR. Không
 // gọi mạng. PR lấy từ kết quả bước `git.pr`, không lấy từ chữ nào khác (R11).
 import {
-  type ApiOutput, type Db, isNewFeedback, type PrFeedbackEntry, type PrFeedbackTarget, type PrFeedbackView, PrUrlInputSchema, TERMINAL_STATES,
+  type ApiOutput, type Db, type PrFeedbackTarget, type PrFeedbackView, PrUrlInputSchema, TERMINAL_STATES,
 } from '@aidev/contracts';
 import { prSessions, readSessionRow, requireSessionRow, sessionsWithPr } from '@aidev/kernel';
 import type { PrRef, PrStore, PrWatch } from './store.ts';
@@ -39,15 +39,6 @@ export function createPrViews(db: Db, { store, target }: { store: PrStore; targe
     return s.request ?? '';
   }
 
-  function entries(watch: PrWatch | null): PrFeedbackEntry[] {
-    if (!watch?.reading) return [];
-    const given = store.given(watch.prUrl);
-    return watch.reading.items.map((item) => {
-      const g = given.get(item.id);
-      return { item, given: g ? { sessionId: g.sessionId, changed: g.contentHash !== item.contentHash } : null };
-    });
-  }
-
   return {
     prOf,
     async feedback(sessionId: string): Promise<PrFeedbackView | null> {
@@ -58,7 +49,7 @@ export function createPrViews(db: Db, { store, target }: { store: PrStore; targe
       const { items: _items, ...reading } = watch?.reading ?? { items: [] };
       return {
         prUrl: pr.prUrl, latestSessionId: pr.sessionId, request: originalRequest(pr.sessionId),
-        reading: 'state' in reading ? reading : null, entries: entries(watch), readAt: watch?.readAt ?? null, error: watch?.error ?? null, foreign: watch?.foreign ?? null,
+        reading: 'state' in reading ? reading : null, entries: store.entries(pr.prUrl, watch?.reading ?? null), readAt: watch?.readAt ?? null, error: watch?.error ?? null, foreign: watch?.foreign ?? null,
         target: await target({ ...pr, watch, runningSessionId }), runningSessionId, rounds: store.fixSessions(pr.prUrl).length,
       };
     },
@@ -70,17 +61,8 @@ export function createPrViews(db: Db, { store, target }: { store: PrStore; targe
         if (url !== undefined && !latest.has(url)) latest.set(url, id);
       }
       return [...latest].slice(0, MAX_ROWS).map(([prUrl, latestSessionId]) => {
-        const watch = store.get(prUrl);
-        const r = watch?.reading;
-        return {
-          at: r?.changedAt ?? Infinity,
-          row: {
-            prUrl, latestSessionId, state: r?.state ?? null,
-            // PR đã gộp hay đã đóng thì không còn gì để giao.
-            newCount: r?.state === 'open' ? entries(watch).filter(isNewFeedback).length : 0,
-            approved: r?.approved ?? 0, changesRequested: r?.changesRequested ?? 0, runningSessionId: running(prUrl),
-          },
-        };
+        const { changedAt = null, ...brief } = store.brief(prUrl) ?? { state: null, newCount: 0, approved: 0, changesRequested: 0 };
+        return { at: changedAt ?? Infinity, row: { prUrl, latestSessionId, ...brief, runningSessionId: running(prUrl) } };
       }).sort((a, b) => (a.at === b.at ? 0 : b.at - a.at)).map((x) => x.row);
     },
   };
