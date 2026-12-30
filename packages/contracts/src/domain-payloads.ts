@@ -11,7 +11,7 @@ import { AuditFilterSchema, CleanupKindSchema } from './api/audit.ts';
 import { ChecksDraftTestedPayloadSchema } from './api/checks-draft.ts';
 import { AgentChoiceSchema, ProviderIdSchema } from './api/endpoint.ts';
 import { BudgetSchema, type DomainEventType } from './api/session-views.ts';
-import { CommitShaSchema, TrustDiffSchema, WorkflowTrustPathSchema } from './api/trust.ts';
+import { CommitShaSchema, TrustDiffSchema, UserWorkflowPathSchema, WorkflowTrustPathSchema } from './api/trust.ts';
 import { AuditKeyIdSchema } from './audit.ts';
 import { BOARD_EVENT_PAYLOAD_SCHEMAS } from './board/events.ts';
 import { CheckResultPayloadSchema, PolicyResultPayloadSchema } from './checks.ts';
@@ -55,7 +55,8 @@ export const DOMAIN_EVENT_PAYLOAD_SCHEMAS = {
   /**
    * `project.trust` ghi `commandsHash`; `workflow.trust` ghi `workflow` (T-05-09). Mỗi event đúng một phần, để tin cậy một
    * workflow không bị đọc thành đã tin cậy lệnh. Danh sách prompt có thể quá 8 KB (R2) nên chỉ ghi số file và `filesHash`
-   * (`workflowFilesHashInput`); nội dung xem lại được ở `configSha`. `commands`: số file lệnh, vắng = không có (T-05-14).
+   * (`workflowFilesHashInput`); nội dung xem lại được ở `configSha`. Workflow của người dùng chỉ ghi ở đây khi có file lệnh của repo
+   * được tin cậy cùng lúc (`file` dưới `workflows/`), luôn kèm `workflow_saved`. `commands`: số file lệnh, vắng = không có (T-05-14).
    */
   trust_granted: z.union([
     z.strictObject({ projectId: IdSchema, commandsHash: hex64, configSha: CommitShaSchema.nullable() }),
@@ -63,7 +64,7 @@ export const DOMAIN_EVENT_PAYLOAD_SCHEMAS = {
       projectId: IdSchema,
       configSha: CommitShaSchema,
       workflow: z.strictObject({
-        id: WorkflowIdSchema, file: WorkflowTrustPathSchema, hash: hex64, prompts: count.max(WORKFLOW_LIMITS.maxSteps),
+        id: WorkflowIdSchema, file: z.union([WorkflowTrustPathSchema, UserWorkflowPathSchema]), hash: hex64, prompts: count.max(WORKFLOW_LIMITS.maxSteps),
         commands: count.max(WORKFLOW_LIMITS.maxSteps).optional(), filesHash: hex64,
       }),
     }),
