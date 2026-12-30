@@ -56,7 +56,7 @@ function readCard(raw: unknown, number: number): { card: DraftCard } | { fields:
   return { fields: [...new Set(fields)] };
 }
 
-/** Chỉ gọi với câu trả lời của agent, không gọi với tin của người dùng (AC-04-17). */
+/** Chỉ gọi với câu trả lời của agent ở lượt "Soạn thẻ" (R43), không gọi với tin của người dùng (AC-04-17). */
 export function readDraftBlock(reply: string): DraftBlockRead {
   const [block, ...rest] = draftBlocks(reply);
   if (!block) return { state: 'none' };
