@@ -111,9 +111,13 @@ describe('engine-host/review-source (T-07-06)', () => {
     await expect(t.source().files(head, ['docs/**'], 60, AbortSignal.abort())).rejects.toThrow();
   });
 
-  it.runIf(process.platform !== 'win32')('symlink trong repo không được đi theo', async () => {
-    fs.symlinkSync('../config/key.pem', path.join(t.wt, 'docs', 'lien-ket.md'));
-    const sha = commit(t.wt, {}, 'liên kết');
-    expect((await t.source().files(sha, ['docs/lien-ket.md'], 1000)).files).toEqual([]);
+  it('symlink trong repo không được đi theo', async () => {
+    // Ghi thẳng vào commit (mode 120000): Windows không cần quyền tạo symlink trên đĩa.
+    const target = execFileSync('git', ['hash-object', '-w', '--stdin'], { cwd: t.wt, encoding: 'utf8', input: '../config/key.pem' }).trim();
+    git(t.wt, 'update-index', '--add', '--cacheinfo', `120000,${target},docs/lien-ket.md`);
+    git(t.wt, 'commit', '-q', '-m', 'liên kết');
+    const sha = git(t.wt, 'rev-parse', 'HEAD');
+    expect(git(t.wt, 'ls-tree', sha, 'docs/lien-ket.md')).toMatch(/^120000 /);
+    expect((await t.source().files(sha, ['docs/lien-ket.md', 'docs/plan.md'], 1000)).files).toMatchObject([{ path: 'docs/plan.md', text: 'bản đã commit\n' }]);
   });
 });
