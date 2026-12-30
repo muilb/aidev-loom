@@ -1,5 +1,6 @@
-// Đọc lại dữ liệu bảng khi engine báo đổi (F17 R24). `board.get` có thể mất vài giây vì phải tra workflow, còn tin tới dồn dập lúc session
-// chạy: bỏ lần đọc dở để đọc lại từ đầu thì màn đứng mãi ở bản cũ.
+// Đọc lại dữ liệu khi engine báo đổi hay khi quay lại màn (F17 R24). Một lần đọc có thể mất vài giây (`board.get` phải tra workflow), còn
+// tin tới dồn dập lúc session chạy: bỏ lần đọc dở để đọc lại từ đầu thì màn đứng mãi ở bản cũ. Vì vậy không đặt hạn chờ ở đây: máy đọc
+// chậm hơn hạn thì lần nào cũng bị bỏ. Một lệnh git đứng thì engine tự dừng.
 import type { Query, QueryClient, QueryKey } from '@tanstack/react-query';
 
 /** Lần đọc thêm đang chờ lần đọc hiện tại xong. */
