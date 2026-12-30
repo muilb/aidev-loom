@@ -74,12 +74,18 @@ describe('đề xuất checks.yaml trên engine thật (T-08-34)', () => {
 
   it('AC-08-17, AC-08-18: lưu → đưa vào base → Fetch → cần tin cậy lại đúng các lệnh đó → tin cậy → session `implement` chạy check của file', async () => {
     const e = await open({});
+    const confirm = async () => {
+      const { configSha, commandsHash } = await e.trustInfo();
+      return e.ok('command', 'project.trust', { ...e.at, configSha, commandsHash });
+    };
+    await confirm();
     expect(await e.checks()).toMatchObject({ problem: 'missing', inWorkdir: false });
-    expect(await e.ok('command', 'project.writeChecksDraft', { ...e.at, yaml: YAML })).toEqual({ path: '.aidev/checks.yaml' });
+    const save = { ...e.at, yaml: YAML, draftHash: (await e.check(YAML)).draftHash };
+    expect(await e.ok('command', 'project.writeChecksDraft', save)).toEqual({ path: '.aidev/checks.yaml' });
     expect(fs.readFileSync(path.join(e.repo, '.aidev', 'checks.yaml'), 'utf8')).toBe(YAML);
     expect(git(e.repo, 'status', '--porcelain', '-uall')).toBe('?? .aidev/checks.yaml');
     expect(await e.checks()).toMatchObject({ problem: 'missing', inWorkdir: true });
-    expect(await e.send('command', 'project.writeChecksDraft', { ...e.at, yaml: YAML })).toMatchObject({ ok: false, error: { code: 'conflict', reason: 'checks_exists' } });
+    expect(await e.send('command', 'project.writeChecksDraft', save)).toMatchObject({ ok: false, error: { code: 'conflict', reason: 'checks_exists' } });
 
     const sha = commit(e.repo, {});
     git(e.repo, 'push', '-q', 'origin', 'main');
@@ -89,7 +95,7 @@ describe('đề xuất checks.yaml trên engine thật (T-08-34)', () => {
     expect(info).toMatchObject({ configSha: sha });
     expect(JSON.stringify(info)).toContain('git --version');
     expect((await e.blocked('implement', { request: 'sửa' }))?.code).toBe('trust_required');
-    await e.ok('command', 'project.trust', { ...e.at, configSha: info.configSha, commandsHash: info.commandsHash });
+    await confirm();
 
     const id = await e.create('implement', { request: 'sửa' });
     const run = () => e.engine().services.db.prepare("SELECT state, output_json AS out FROM step_runs WHERE session_id = ? AND step_id = 'test'").get<{ state: string; out: string | null }>(id);
