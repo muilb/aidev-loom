@@ -19,7 +19,7 @@ afterEach(async () => {
 });
 
 async function station() {
-  const state = { card: CARD, seq: 1, claims: 0 };
+  const state = { card: CARD, seq: 1, commands: 0, claims: 0 };
   const streams = new Set<{ write(text: string): unknown }>();
   const snapshot = (): BoardSnapshot => ({
     epoch: ID, seq: state.seq, project: { id: ID, key: 'WS', name: 'web-shop', repoUrl: null }, members: [], cards: [{ card: state.card, claim: null }],
@@ -38,7 +38,9 @@ async function station() {
     }
     if (r.path === '/v1/projects') return json(res, []);
     // Mỗi lệnh một mã giữ, luôn đủ 26 ký tự: máy chậm gửi nhiều tin tiến độ hơn nên số lệnh không cố định.
-    json(res, { ok: true, seq: 1, createdId: ID, claimToken: `01J0000000000000000T${String(state.claims++).padStart(6, '0')}` });
+    // `claims` chỉ đếm lần giữ thẻ: tiến độ và kết quả của lần chạy trước được gửi giãn cách, có thể tới muộn vài giây.
+    if ((r.body as { name: string }).name === 'card.claim') state.claims++;
+    json(res, { ok: true, seq: 1, createdId: ID, claimToken: `01J0000000000000000T${String(state.commands++).padStart(6, '0')}` });
   });
   cleanups.push(s.close);
   const change = (over: Partial<Card>) => {
