@@ -25,5 +25,5 @@ export function registerPrFixHandlers(router: KernelRouter, { feedback, target, 
   router.handle('pr.pushBlocked', ({ sessionId }) => pushBlocked(router.services.db, sessionId));
   if (!fork) return;
   const start = createPrStart({ feedback, target, fork, stops });
-  router.handle('pr.feedback.start', async (input) => ({ session: await start(input) }));
+  router.handle('pr.feedback.start', start);
 }

@@ -65,7 +65,7 @@ function setup({ card = null as string | null } = {}) {
         givenInside.push(givenTo(sid));
         if (crash.afterCreated) throw new Error('hỏng giữa chừng');
       });
-      return Promise.resolve(toDetail(requireSessionRow(db, sid), readSnapshotBrief(db, WF)));
+      return Promise.resolve({ session: toDetail(requireSessionRow(db, sid), readSnapshotBrief(db, WF)), gone: ['cũ.png'] });
     },
   });
   const start = (over: Partial<Start> = {}) => env.call('pr.feedback.start', { sessionId: A, headSha: HEAD, items: pick(item('1')), frameId: FRAME, ...over });
@@ -91,7 +91,7 @@ function setup({ card = null as string | null } = {}) {
 it('AC-10-29, AC-10-38: đủ điều kiện → tách từ commit cuối, đẩy tiếp vào PR cũ; chữ agent nhận trùng chữ màn chọn soạn', async () => {
   const t = setup();
   const view = await t.view();
-  await t.start({ note: 'Ưu tiên G1.' });
+  expect(await t.start({ note: 'Ưu tiên G1.' })).toMatchObject({ gone: ['cũ.png'] });
   const text = prFeedbackRequest({ request: view?.request ?? '', note: 'Ưu tiên G1.', items: view?.entries.map((e) => e.item) ?? [], selected: new Set(['1']), frameId: FRAME }).text;
   expect(t.forks).toEqual([{ sessionId: A, request: text, budget: { tokens: 500_000, turns: 40, minutes: 60 }, sha: HEAD, continues: { prUrl: PR, branch: 'aidev/an/1-dang-nhap', sha: HEAD } }]);
   const events = t.db.prepare("SELECT actor, session_id AS s, payload_json AS p FROM events WHERE type = 'pr_feedback_given'").all<{ actor: string; s: string; p: string }>();

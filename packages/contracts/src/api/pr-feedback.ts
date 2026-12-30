@@ -9,7 +9,7 @@ import {
 import { MAX_REQUEST_CHARS } from '../workflow.ts';
 import { PR_PUSH_BLOCKS } from '../workspace.ts';
 import { ProjectRefSchema, SessionRefSchema, endpoint } from './endpoint.ts';
-import { SessionOutputSchema } from './session.ts';
+import { SessionForkOutputSchema } from './session.ts';
 import { CommitShaSchema } from './trust.ts';
 
 const count = z.number().int().nonnegative();
@@ -91,7 +91,8 @@ export type PrPushBlocked = z.infer<typeof PrPushBlockedSchema>;
 export const prFeedbackCommands = {
   /** Đọc lại PR ngay; lỗi mạng hay đăng nhập nằm ở `error`, không ném. */
   'pr.feedback.refresh': endpoint(SessionRefSchema, PrFeedbackViewSchema),
-  'pr.feedback.start': endpoint(PrFeedbackStartInputSchema, SessionOutputSchema),
+  /** Yêu cầu gốc được giữ nên đính kèm của nó đi theo (F18 R20). */
+  'pr.feedback.start': endpoint(PrFeedbackStartInputSchema, SessionForkOutputSchema),
 } as const;
 
 export const prFeedbackQueries = {

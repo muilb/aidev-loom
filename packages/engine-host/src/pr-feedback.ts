@@ -23,7 +23,7 @@ export function prReader({ workspace, db }: { workspace: Pick<GitWorkspace, 'wat
 
 function fixPort(r: Parameters<HandlerRegistrar>[0]): PrFixPort | undefined {
   const rt = runtimeOf(r.services);
-  return rt && (async ({ sha, continues, ...input }, onCreated) => (await forkSession(r.services, rt, r.publish.bind(r), input, { sha, continues, onCreated })).session);
+  return rt && (({ sha, continues, ...input }, onCreated) => forkSession(r.services, rt, r.publish.bind(r), input, { sha, continues, onCreated, keepsRequest: true }));
 }
 
 /** Nối hai gói với nhau: màn góp ý hỏi `service-pr-fix` có giao được không, lệnh giao dùng góp ý đã lưu. Trả hàm dừng. */

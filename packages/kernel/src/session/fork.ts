@@ -55,6 +55,8 @@ export interface ForkTarget extends Pick<SessionFork, 'onCreated'> {
    * kiểm `newPrReason === null`: không có commit lạ chạm `.aidev/`, danh sách file đổi đọc đủ, đã bỏ qua commit của base (R8b).
    */
   continues: PrContinues | null;
+  /** `request` mới vẫn chứa nguyên yêu cầu của nguồn, chỉ thêm phần sau: đính kèm đi theo (F18 R20). */
+  keepsRequest?: boolean;
 }
 
 export async function forkSession(services: KernelServices, rt: KernelRuntime, publish: Publish, input: ForkInput, target?: ForkTarget): Promise<ForkResult> {
@@ -75,7 +77,7 @@ export async function forkSession(services: KernelServices, rt: KernelRuntime, p
   const request = input.request ?? src.request;
   const title = input.title ?? (same ? src.title : undefined);
   // Giữ nguyên yêu cầu thì đính kèm đi theo, chép riêng để dọn session nguồn không ảnh hưởng (F18 R20, R21).
-  const copied = input.request === undefined ? rt.attachments?.copy(src.id) : undefined;
+  const copied = input.request === undefined || target?.keepsRequest ? rt.attachments?.copy(src.id) : undefined;
   const session = await createSession(
     services, rt, publish,
     {

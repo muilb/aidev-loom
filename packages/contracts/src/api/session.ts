@@ -19,6 +19,8 @@ import {
 
 /** Output chung của command đổi một session: trạng thái mới đã commit. */
 export const SessionOutputSchema = z.strictObject({ session: SessionDetailSchema });
+/** `gone`: tên các đính kèm của session nguồn không còn nên không đi theo (F18 R21); vắng = không thiếu file nào. */
+export const SessionForkOutputSchema = SessionOutputSchema.extend({ gone: z.array(AttachmentNameSchema).min(1).max(ATTACHMENTS_PER_INPUT).optional() });
 
 const positive = z.number().int().positive();
 /** Budget người đặt (`session.create`, `session.resume`): mỗi trường tuỳ chọn; giới hạn trần do engine kiểm. */
@@ -207,8 +209,7 @@ export const sessionCommands = {
   'session.rename': endpoint(z.strictObject({ sessionId: IdSchema, title: SessionTitleSchema }), SessionOutputSchema),
   'session.pin': endpoint(z.strictObject({ sessionId: IdSchema, pinned: z.boolean() }), SessionOutputSchema),
   'session.archive': endpoint(z.strictObject({ sessionId: IdSchema, archived: z.boolean() }), SessionOutputSchema),
-  /** `gone`: tên các đính kèm của session nguồn không còn nên không đi theo (F18 R21); vắng = không thiếu file nào. */
-  'session.fork': endpoint(SessionForkInputSchema, SessionOutputSchema.extend({ gone: z.array(AttachmentNameSchema).min(1).max(ATTACHMENTS_PER_INPUT).optional() })),
+  'session.fork': endpoint(SessionForkInputSchema, SessionForkOutputSchema),
   'input.submit': endpoint(InputSubmitSchema, SessionOutputSchema),
 } as const;
 

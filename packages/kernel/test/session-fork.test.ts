@@ -271,6 +271,11 @@ it('F18 R20, R21: giữ nguyên yêu cầu thì đính kèm được chép sang;
   expect([gone, dropped]).toEqual([['cũ.png'], []]);
   expect(copied).toEqual([src.id]);
   expect(sent).toEqual([{ sessionId: kept.id, ids: ['01JF000000000000000000000A'] }]);
+  // Sửa theo góp ý PR: yêu cầu mới chứa nguyên yêu cầu cũ → đính kèm đi theo. Làm tiếp từ thẻ thì không.
+  const onto = (keepsRequest: boolean) => forkSession(c.services, c.rt, c.router.publish.bind(c.router), { sessionId: src.id, request: `${src.request ?? ''} thêm` }, { sha: null, continues: null, keepsRequest });
+  expect(await onto(true)).toMatchObject({ gone: ['cũ.png'] });
+  expect(await onto(false)).not.toHaveProperty('gone');
+  expect([copied.length, sent.length]).toEqual([2, 2]);
   // Không tạo được session → bỏ bản vừa chép.
   c.rt.attachments.send = () => { throw new Error('kho'); };
   await expect(c.call('session.fork', { sessionId: src.id })).rejects.toThrow('kho');

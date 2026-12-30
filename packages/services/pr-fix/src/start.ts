@@ -1,7 +1,7 @@
 // Giao agent sửa theo góp ý đã chọn (F10 R14, INV-10; T-10-39). Chỉ chạy từ lệnh `pr.feedback.start` của màn hình. Đọc lại PR ngay
 // trước khi giao, rồi so với bản người dùng đã xem: khác thì không tạo gì.
-import { ApiFailure, type ApiParsedInput, apiError, BudgetSchema, prFeedbackRequest, type PrFeedbackTarget, type PrContinues, type SessionDetail } from '@aidev/contracts';
-import type { Emit, SessionRow } from '@aidev/kernel';
+import { ApiFailure, type ApiParsedInput, apiError, BudgetSchema, prFeedbackRequest, type PrFeedbackTarget, type PrContinues } from '@aidev/contracts';
+import type { Emit, ForkResult, SessionRow } from '@aidev/kernel';
 import { type FeedbackPort, type FixPr, type FixTargetPort, savedJson, type StopsPort } from './ports.ts';
 
 export interface PrFixInput {
@@ -16,7 +16,7 @@ export interface PrFixInput {
   continues: PrContinues | null;
 }
 /** Tách session như `session.fork`. `onCreated` chạy trong cùng transaction với việc ghi session. */
-export type PrFixPort = (input: PrFixInput, onCreated: (sessionId: string, emit: Emit) => void) => Promise<SessionDetail>;
+export type PrFixPort = (input: PrFixInput, onCreated: (sessionId: string, emit: Emit) => void) => Promise<ForkResult>;
 
 const conflict = (reason: string): never => {
   throw new ApiFailure(apiError('conflict', 'Chưa giao được góp ý', { reason }));
@@ -35,7 +35,7 @@ export function createPrStart({ feedback, target, fork, stops }: PrStartDeps) {
   /** PR đang trong lúc giao: hai lần bấm liền nhau không tạo hai session. */
   const starting = new Set<string>();
 
-  async function give(pr: FixPr, input: ApiParsedInput<'pr.feedback.start'>): Promise<SessionDetail> {
+  async function give(pr: FixPr, input: ApiParsedInput<'pr.feedback.start'>): Promise<ForkResult> {
     const { headSha, items, note = '', frameId } = input;
     const newPr = input.newPr === true;
     const stopsBefore = stops();
@@ -65,7 +65,7 @@ export function createPrStart({ feedback, target, fork, stops }: PrStartDeps) {
     });
   }
 
-  return async (input: ApiParsedInput<'pr.feedback.start'>): Promise<SessionDetail> => {
+  return async (input: ApiParsedInput<'pr.feedback.start'>): Promise<ForkResult> => {
     const pr = feedback.prOf(input.sessionId);
     if (!pr) throw new ApiFailure(apiError('not_found', 'Session này không có PR do máy này tạo', { reason: 'no_pr' }));
     if (starting.has(pr.prUrl)) conflict('fix_running');
