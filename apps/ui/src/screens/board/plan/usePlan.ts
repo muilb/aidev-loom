@@ -38,7 +38,7 @@ export function usePlan(projectId: string, suggest: () => SprintPlan) {
     save: { ...state, waiting: pending !== undefined, invalid: pending !== undefined && !isSavable(pending.plan) },
     edit,
     retry: () => void saver.flush(),
-    restoreMine: () => state.replaced && edit(() => state.replaced as SprintPlan),
+    restoreMine: saver.restoreMine,
     acceptOther: saver.acceptOther,
     discard: saver.discard,
   };

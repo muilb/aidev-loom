@@ -80,7 +80,7 @@ export function PlanList({ rows, codeOf, members, openId, edits, onOpen }: PlanL
               menu={{ steps: steps.get(cardId) ?? { up: undefined, down: undefined }, lastId: ids.at(-1) ?? null, onReorder: (afterId) => edits.move(cardId, afterId), onRemove: () => edits.remove([cardId]) }}
               drag={{ onDragStart: (e) => ((e.dataTransfer.effectAllowed = 'move'), edits.drag(cardId)), onDragEnd: () => edits.drag(null), onDragOver: (e) => hover(e, cardId), onDrop: (e) => drop(e, cardId) }}
               onCheck={(on) => selection.toggle(cardId, on)}
-              onAssign={(patch) => edits.assign([cardId], patch)}
+              onAssign={(patch) => edits.assignOne(cardId, patch)}
               onOpen={(editing) => onOpen(cardId, editing)}
             />
           );

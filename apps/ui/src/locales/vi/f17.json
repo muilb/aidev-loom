@@ -178,6 +178,7 @@
     "selectAll": "Chọn tất cả",
     "select": "Chọn {{card}}",
     "add": "Thêm {{count}} thẻ",
+    "full": "Kế hoạch đã đủ {{max}} thẻ, chưa thêm thẻ vừa kéo. Bỏ bớt thẻ rồi kéo lại.",
     "tooMany": "Một kế hoạch có tối đa {{max}} thẻ. Còn chỗ cho {{room}} thẻ, bạn đang chọn {{count}}.",
     "bulk": "Đặt cho các thẻ đang chọn",
     "keepAssignee": "Giữ người phụ trách",

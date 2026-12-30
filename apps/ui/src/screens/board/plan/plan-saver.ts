@@ -17,7 +17,7 @@ export interface PendingPlan {
 export interface SaverState {
   saving: boolean;
   error: ApiError | null;
-  /** Chữ của cửa sổ này đã bị bản ở cửa sổ khác thay; người dùng lấy lại được. */
+  /** Chữ của cửa sổ này đã bị bản ở cửa sổ khác thay; giữ tới khi người dùng chọn lấy lại hay dùng bản kia, kể cả khi đã gõ tiếp. */
   replaced: SprintPlan | null;
 }
 const IDLE: SaverState = { saving: false, error: null, replaced: null };
@@ -52,21 +52,25 @@ function saverState() {
   };
 }
 
-function createPlanSaver(engine: EngineTransport, qc: QueryClient, drafts: DraftStore, projectId: string) {
-  const key = planDraftKey(projectId);
-  const { state, subscribe, set } = saverState();
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  let running: Promise<void> | null = null;
-  const pending = () => drafts.get(key) as PendingPlan | undefined;
-  const { current, keep } = savedPlan(qc, projectId);
-  const reload = async () => keep((await engine.call('board.plan.get', { projectId })).current);
+interface DrainParts extends Pick<ReturnType<typeof saverState>, 'state' | 'set'> {
+  engine: EngineTransport;
+  drafts: DraftStore;
+  projectId: string;
+  key: string;
+  saved: ReturnType<typeof savedPlan>;
+  pending(): PendingPlan | undefined;
+}
 
-  /** Cửa sổ khác vừa lưu: hiện bản đó, giữ bản của mình để lấy lại. Hai bản giống nhau (câu trả lời lần trước bị mất) thì coi như đã lưu. */
+/** Gửi phần chưa lưu tới khi hết, mỗi lúc một lần lưu. */
+function planDrain({ engine, drafts, projectId, key, saved: { current, keep }, pending, state, set }: DrainParts) {
+  const reload = async () => keep((await engine.call('board.plan.get', { projectId })).current);
+  /** Cửa sổ khác vừa lưu: hiện bản đó, giữ bản của mình để lấy lại. Hai bản giống nhau (câu trả lời lần trước bị mất) thì coi như đã lưu.
+   * Đang có bản chờ lấy lại thì vẫn giữ bản đó: nút trên màn nói về nó. */
   const giveWay = async () => {
     await reload();
     const mine = pending();
     drafts.clear(key);
-    if (mine && !same(mine.plan, current()?.plan)) set({ replaced: mine.plan });
+    if (mine && !same(mine.plan, current()?.plan)) set({ replaced: state().replaced ?? mine.plan });
   };
   const drain = async () => {
     for (let sent = pending(); sent && isSavable(sent.plan); sent = pending()) {
@@ -82,6 +86,18 @@ function createPlanSaver(engine: EngineTransport, qc: QueryClient, drafts: Draft
       }
     }
   };
+  return { drain, giveWay };
+}
+
+function createPlanSaver(engine: EngineTransport, qc: QueryClient, drafts: DraftStore, projectId: string) {
+  const key = planDraftKey(projectId);
+  const { state, subscribe, set } = saverState();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let running: Promise<void> | null = null;
+  const pending = () => drafts.get(key) as PendingPlan | undefined;
+  const saved = savedPlan(qc, projectId);
+  const { current, keep } = saved;
+  const { drain, giveWay } = planDrain({ engine, drafts, projectId, key, saved, pending, state, set });
   /** Lưu ngay phần đang chờ. */
   const flush = (): Promise<void> => {
     clearTimeout(timer);
@@ -96,19 +112,25 @@ function createPlanSaver(engine: EngineTransport, qc: QueryClient, drafts: Draft
       });
     return running;
   };
+  /** `fallback`: bản để bắt đầu khi chưa soạn lần nào. */
+  const edit = (change: (plan: SprintPlan) => SprintPlan, fallback: SprintPlan) => {
+    const now = pending();
+    const from = now?.plan ?? current()?.plan ?? fallback;
+    const plan = change(from);
+    if (plan === from) return;
+    drafts.set(key, { plan, rev: now?.rev ?? current()?.rev ?? 0 });
+    clearTimeout(timer);
+    timer = setTimeout(() => void flush(), SAVE_DELAY_MS);
+  };
   return {
     state, subscribe,
-    flush,
-    /** `fallback`: bản để bắt đầu khi chưa soạn lần nào. */
-    edit(change: (plan: SprintPlan) => SprintPlan, fallback: SprintPlan) {
-      const now = pending();
-      const from = now?.plan ?? current()?.plan ?? fallback;
-      const plan = change(from);
-      if (plan === from) return;
-      drafts.set(key, { plan, rev: now?.rev ?? current()?.rev ?? 0 });
-      if (state().replaced) set({ replaced: null });
-      clearTimeout(timer);
-      timer = setTimeout(() => void flush(), SAVE_DELAY_MS);
+    flush, edit,
+    /** Lấy lại bản đã bị thay. */
+    restoreMine() {
+      const mine = state().replaced;
+      if (!mine) return;
+      set({ replaced: null });
+      edit(() => mine, mine);
     },
     /** Đã xem bản của cửa sổ khác và dùng bản đó. */
     acceptOther: () => set({ replaced: null }),
@@ -116,9 +138,9 @@ function createPlanSaver(engine: EngineTransport, qc: QueryClient, drafts: Draft
     async discard(): Promise<ApiError | null> {
       clearTimeout(timer);
       await running;
-      const saved = current();
+      const now = current();
       try {
-        if (saved) await engine.call('board.plan.discard', { projectId, planRev: saved.rev, confirmed: true });
+        if (now) await engine.call('board.plan.discard', { projectId, planRev: now.rev, confirmed: true });
       } catch (e) {
         const error = toApiError(e);
         if (error.reason === 'plan_changed') await giveWay().catch(() => undefined);
