@@ -6,6 +6,7 @@ import { WorkflowSchema, type BaseStatus, type GitPrOutput, type GitTrailer, typ
 import { afterEach, describe, expect, it } from 'vitest';
 import { GitGatewayError, type SessionGitPort, type StepContext, type StepType } from '../src/runner/index.ts';
 import type { SessionWorktreePort } from '../src/session/index.ts';
+import { prContent } from '../src/session/git-view.ts';
 import { type ChatHarness, chatHarness } from './helpers/chat-harness.ts';
 import { TEST_AGENT_STEP } from './helpers/fake-agent.ts';
 import { PROJECT_ID } from './helpers/runtime-stub.ts';
@@ -254,6 +255,16 @@ describe('kernel — ctx.git (T-10-09)', () => {
     const shown = await stderrShown(`lỗi 401 với ${secret} khi gọi host`);
     expect(shown).toMatch(/^lỗi 401 với .+ khi gọi host$/);
     expect(shown).not.toContain(secret);
+  });
+
+  it('F10 §5, INV-12: bản đã lưu mà còn khoá (luật che cũ) → che lúc đọc ra, vẫn trong trần 2 KB', async () => {
+    const secret = `gh${'p_'}${'a1B2'.repeat(9)}`;
+    const stored = (tail: string) => prContent(JSON.stringify({ kind: 'compare', via: 'link', fallbackReason: 'command_failed', title: 'Sửa', body: 'x', pushedSha: C1, commandStderrTail: tail }))?.commandStderrTail ?? '';
+    expect(stored(`lỗi với ${secret} hết`)).toMatch(/^lỗi với (?!ghp_).+ hết$/);
+    // Che làm chữ dài ra: vẫn giữ phần cuối trong trần.
+    const long = stored(`${'token=a '.repeat(250)}hết`);
+    expect(Buffer.byteLength(long)).toBeLessThanOrEqual(2048);
+    expect(long).toMatch(/hết$/);
   });
 
   it('F10 §6: stderr quá trần 2 KB → giữ phần cuối, không cắt giữa một chữ, bước vẫn đạt', async () => {

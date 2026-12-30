@@ -55,6 +55,11 @@ Khoá `partial` của kịch bản `aidev/fake-script@1` là danh sách mẩu ch
 Đo bằng DOM, không so ảnh (AC-16-28): mỗi màn của bảng F16 R31 ở cửa sổ 1 280, 1 920, 2 560 px; các nhóm của Settings ở khung
 chính 1 200 và 1 199 px, VI và JA. Thêm màn mới vào bảng R31 thì thêm một lần đo ở đây.
 
+## Kết quả PR khi app không tạo được PR — T-10-29 (`pr-compare.e2e.ts`)
+
+Lệnh tạo PR của project (`.aidev/project.yaml`) chạy lỗi: branch vẫn lên remote, "Chi tiết" có link, hai nút sao chép, lý do và phần cuối stderr
+(AC-10-21). Ảnh sáng và tối, VI / JA chỉ để xem ở artifact `e2e-screens`.
+
 ## Bảng việc nhóm, mức 0 — T-17-33 (`team-board.e2e.ts`)
 
 Trạm thật chạy bằng dòng lệnh của người giữ trạm, ở một tiến trình riêng (`station.ts`): không import `apps/station` (01 §3.1). Cổng do
