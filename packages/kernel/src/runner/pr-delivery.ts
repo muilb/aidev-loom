@@ -7,6 +7,7 @@ import {
 import type { Emit } from '../events/index.ts';
 import type { KernelServices } from '../services.ts';
 import type { SessionRow } from '../session/repo.ts';
+import { shownStderr } from '../session/stderr-tail.ts';
 import type { PinnedWorktree, PrMade, SessionGitPort } from './git-port.ts';
 import { prBody, readProvenance } from './git-provenance.ts';
 import { lastBlockHash, prBlock, withBlock, type PrBlock } from './pr-block.ts';
@@ -72,7 +73,7 @@ export function createPrDelivery(d: PrDeliveryDeps) {
     const result: PrMade = pushed ? await d.git.createPr({ ...at, session, branch, user, baseBranch, ...content, pr, signal: d.signal }) : { kind: 'local' };
     const { commandStderrTail: stderr, ...made } = result;
     return {
-      output: { ...made, ...(stderr === undefined ? {} : { commandStderrTail: stderr }), ...(made.kind === 'pr' ? { bodyBlockHash: block.hash } : made.kind === 'compare' ? pasteable(content) : {}) },
+      output: { ...made, ...(stderr === undefined ? {} : { commandStderrTail: shownStderr(stderr) }), ...(made.kind === 'pr' ? { bodyBlockHash: block.hash } : made.kind === 'compare' ? pasteable(content) : {}) },
       pushedTo: pushed ? branch : null,
       // Event không mang tiêu đề, nội dung PR hay chữ lệnh in ra (F13 R1).
       announce: (emit) => emit({ type: 'pr_created', actor: 'system', sessionId: row.id, payload: PrCreatedPayloadSchema.parse({ ...made, branch, baseBranch }) }),
