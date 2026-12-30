@@ -41,8 +41,8 @@ export const WORKFLOW_TRUST_LIMITS = {
 } as const;
 
 /**
- * Tin cậy của workflow sẽ chạy: `not_required` = built-in hoặc của user (không phải dữ liệu của repo); `untrusted` = workflow
- * project mà file workflow, một `prompt_file` hoặc một file lệnh nó gọi chưa được tin cậy đúng nội dung, kể cả khi không đọc được.
+ * Tin cậy của workflow sẽ chạy: `not_required` = built-in; `untrusted` = file workflow, một `prompt_file` hoặc một file lệnh nó gọi
+ * chưa được tin cậy đúng nội dung (project), hoặc khác lần app lưu hay xác nhận gần nhất (user, F05 R2b), kể cả khi không đọc được.
  */
 export const WORKFLOW_TRUST_STATES = ['not_required', 'trusted', 'untrusted'] as const;
 export const WorkflowTrustStateSchema = z.enum(WORKFLOW_TRUST_STATES);
@@ -54,6 +54,12 @@ export const WorkflowTrustPathSchema = z
   .max(WORKFLOW_TRUST_LIMITS.path)
   .regex(/^\.aidev\/workflows(?:\/(?!\.{1,2}(?:\/|$))[^/\\\p{Cc}\p{Cf}\u2028\u2029]+)+$/u);
 
+/** File của workflow người dùng (F05 R2b): `workflows/…` trong thư mục dữ liệu của app, không lộ đường dẫn tuyệt đối. Cùng luật ký tự. */
+export const UserWorkflowPathSchema = z
+  .string()
+  .max(WORKFLOW_TRUST_LIMITS.path)
+  .regex(/^workflows(?:\/(?!\.{1,2}(?:\/|$))[^/\\\p{Cc}\p{Cf}\u2028\u2029]+)+$/u);
+
 /** File lệnh của repo (T-05-14): `.md` dưới `.claude/commands/`, cùng luật ký tự. Không nhận chỗ khác của `.claude/`. */
 export const CommandTrustPathSchema = z
   .string()
@@ -62,12 +68,12 @@ export const CommandTrustPathSchema = z
 
 /**
  * Một mục của tập đã tin cậy: file + mã nội dung. `sha256` của `workflow` = `hash` của workflow đã parse (như `workflow.get`),
- * của `prompt` = SHA-256 các byte của file ở commit, của `command` = SHA-256 bản đã làm sạch (F06 R2b), đúng bản đưa cho provider.
+ * của `prompt` = SHA-256 các byte của file ở commit (user: trên đĩa), của `command` = SHA-256 bản đã làm sạch (F06 R2b), đúng bản đưa cho provider.
  */
 export const WorkflowTrustFileSchema = z
   .strictObject({
     kind: z.enum(['workflow', 'prompt', 'command']),
-    path: z.union([WorkflowTrustPathSchema, CommandTrustPathSchema]),
+    path: z.union([WorkflowTrustPathSchema, UserWorkflowPathSchema, CommandTrustPathSchema]),
     sha256: z.string().regex(/^[0-9a-f]{64}$/),
   })
   .refine((f) => (f.kind === 'command') === CommandTrustPathSchema.safeParse(f.path).success, { message: 'path_not_for_kind', path: ['path'] });
@@ -77,11 +83,13 @@ export type WorkflowTrustFile = z.infer<typeof WorkflowTrustFileSchema>;
  * Phần file workflow của lỗi `trust_required`: các file chưa tin cậy được của đúng workflow mà session định chạy, đọc ở
  * `configSha`. `new` = chưa từng tin cậy file này, `changed` = đã tin cậy nội dung khác, `unreadable` = không đọc được đủ
  * (thiếu, quá lớn, không phải file thường). `path` có chữ của repo: chỉ là dữ liệu; `prompt_file` khai sai, hay lệnh không ra được
- * đúng một file, thì là nguyên văn.
+ * đúng một file, thì là nguyên văn. `source`: `user` = bản của người dùng phải xác nhận (F05 R2b), vắng = của project. `configSha` null
+ * chỉ khi `source` là `user` mà không cần đọc repo (session không có project).
  */
 export const WorkflowTrustRequiredSchema = z.strictObject({
   id: WorkflowIdSchema,
-  configSha: z.string().regex(/^[0-9a-f]{40,64}$/),
+  source: z.literal('user').optional(),
+  configSha: z.string().regex(/^[0-9a-f]{40,64}$/).nullable(),
   files: z
     .array(
       z.strictObject({
@@ -92,14 +100,15 @@ export const WorkflowTrustRequiredSchema = z.strictObject({
     )
     .min(1)
     .max(WORKFLOW_TRUST_LIMITS.files),
-});
+}).refine((w) => w.configSha !== null || w.source === 'user', { message: 'config_sha_required', path: ['configSha'] });
 export type WorkflowTrustRequired = z.infer<typeof WorkflowTrustRequiredSchema>;
 
 /**
- * Dữ liệu của lỗi API `trust_required` (02 §13): diff lệnh, và `workflow` khi cổng chặn vì workflow của project (khi đó diff
- * lệnh có thể rỗng). Event `trust_required` và `untrusted_command` chỉ nói về lệnh nên vẫn dùng `TrustDiffSchema`.
+ * Dữ liệu của lỗi API `trust_required` (02 §13): diff lệnh, và `workflow` khi cổng chặn vì workflow (khi đó diff lệnh có thể rỗng).
+ * `projectId` null = workflow của người dùng chạy không có project. Event `trust_required` và `untrusted_command` chỉ nói về lệnh nên vẫn dùng `TrustDiffSchema`.
  */
-export const TrustRequiredSchema = TrustDiffSchema.extend({ workflow: WorkflowTrustRequiredSchema.optional() });
+export const TrustRequiredSchema = TrustDiffSchema.extend({ projectId: IdSchema.nullable(), workflow: WorkflowTrustRequiredSchema.optional() })
+  .refine((t) => t.projectId !== null || t.workflow?.source === 'user', { message: 'project_required', path: ['projectId'] });
 export type TrustRequired = z.infer<typeof TrustRequiredSchema>;
 
 /** Mã lỗi lúc chạy của lệnh `.aidev/` chưa tin cậy (INV-21 phía engine; 02 §6.3, §7.3, §13). Không phải mã lỗi API. */

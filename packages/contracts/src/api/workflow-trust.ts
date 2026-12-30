@@ -1,5 +1,6 @@
 // Tin cậy workflow của project theo nội dung (F12 R2d, INV-21; F05 AC-05-17; T-05-09): màn tin cậy đọc `workflow.trustInfo`, nút
 // Tin cậy gửi `workflow.trust`. Tập đã tin cậy là các cặp (file, mã nội dung), riêng với `commandsHash` của `project.trust`.
+// Cùng hai lệnh dùng để xác nhận workflow của người dùng sửa ngoài app (`source: user`, F05 R2b; T-05-25): file đọc trên đĩa, không có commit.
 import { z } from 'zod';
 import { IdSchema } from '../common.ts';
 import { utf8Bytes } from '../memory.ts';
@@ -8,16 +9,18 @@ import { slashCommandOf, type SlashCall } from '../slash-command.ts';
 import { endpoint, OkOutputSchema } from './endpoint.ts';
 import { SessionBaseSchema } from './session.ts';
 import {
-  CommandTrustPathSchema, CommitShaSchema, TrustLastCommitSchema, WORKFLOW_TRUST_LIMITS, WorkflowTrustFileSchema, WorkflowTrustPathSchema, WorkflowTrustStateSchema,
+  CommandTrustPathSchema, CommitShaSchema, UserWorkflowPathSchema, TrustLastCommitSchema, WORKFLOW_TRUST_LIMITS, WorkflowTrustFileSchema, WorkflowTrustPathSchema, WorkflowTrustStateSchema,
   type WorkflowTrustFile,
 } from './trust.ts';
 import { PREVIEW_NOTICE_LIMITS, PreviewNoticeSchema } from './workflow.ts';
 
 const sha256 = WorkflowTrustFileSchema.shape.sha256;
 
-/** Nội dung này so với tập đã tin cậy: `changed` = file đã được tin cậy với nội dung khác, `new` = chưa từng. */
+/** Nội dung này so với tập đã tin cậy (user: lần app lưu hoặc xác nhận gần nhất): `changed` = nội dung khác, `new` = chưa từng. */
 export const WORKFLOW_FILE_TRUST = ['trusted', 'changed', 'new'] as const;
-const reviewed = { trust: z.enum(WORKFLOW_FILE_TRUST), lastCommit: TrustLastCommitSchema };
+const reviewed = { trust: z.enum(WORKFLOW_FILE_TRUST), lastCommit: TrustLastCommitSchema.nullable() };
+/** `lastCommit` null = file của người dùng, không nằm trong git. */
+const path = z.union([WorkflowTrustPathSchema, UserWorkflowPathSchema]);
 
 /**
  * Vì sao không có nội dung `prompt_file`: đường dẫn khai sai, không có ở commit, không phải file thường, không phải UTF-8, tổng các
@@ -36,7 +39,7 @@ const declared = { promptFile: z.string().min(1).max(260) };
 export const WorkflowTrustPromptSchema = z.discriminatedUnion('status', [
   z
     .strictObject({
-      ...declared, status: z.literal('complete'), path: WorkflowTrustPathSchema, sha256,
+      ...declared, status: z.literal('complete'), path, sha256,
       text: z.string().max(WORKFLOW_TRUST_LIMITS.promptBytes),
       bytes: z.number().int().nonnegative().max(WORKFLOW_TRUST_LIMITS.promptBytes), ...reviewed,
     })
@@ -102,6 +105,7 @@ function commandsMatch(i: { workflow: Workflow; prompts: WorkflowTrustPrompt[]; 
     && have.every((c) => want.get(c.command) === (c.status === 'unreadable' && c.problem === 'dynamic_name'));
 }
 
+const isUserPath = (p: string) => UserWorkflowPathSchema.safeParse(p).success;
 const promptFilesOf = (w: Workflow): Set<string> => new Set(agentSteps(w).flatMap((s) => s.with.prompt_file ?? []));
 
 /**
@@ -109,12 +113,16 @@ const promptFilesOf = (w: Workflow): Set<string> => new Set(agentSteps(w).flatMa
  * `workflow` là bản đã parse mà `file.sha256` tính trên đó: các bước, profile, `prompt` viết thẳng trong bước. `prompts` có đúng
  * một mục cho mỗi `prompt_file` khác nhau, `commands` cho mỗi lệnh của repo mà prompt gọi trực tiếp (vắng = không gọi lệnh nào).
  * `state` `trusted` khi và chỉ khi mọi file đã được tin cậy đúng nội dung.
+ *
+ * `source` `user`: `file` và `prompts` đọc trong thư mục của người dùng (`lastCommit` null); `commands` vẫn là file của repo, đọc ở
+ * `configSha`. `configSha` null = không có project.
  */
 export const WorkflowTrustInfoSchema = z
   .strictObject({
+    source: z.literal('user').optional(),
     state: WorkflowTrustStateSchema.exclude(['not_required']),
-    configSha: CommitShaSchema,
-    file: z.strictObject({ path: WorkflowTrustPathSchema, sha256, ...reviewed }),
+    configSha: CommitShaSchema.nullable(),
+    file: z.strictObject({ path, sha256, ...reviewed }),
     workflow: WorkflowSchema,
     prompts: z.array(WorkflowTrustPromptSchema).max(WORKFLOW_LIMITS.maxSteps),
     commands: z.array(WorkflowTrustCommandSchema).max(WORKFLOW_LIMITS.maxSteps).optional(),
@@ -128,6 +136,9 @@ export const WorkflowTrustInfoSchema = z
     },
     { message: 'prompts_must_match_workflow', path: ['prompts'] },
   )
+  .refine((i) => i.configSha !== null || i.source === 'user', { message: 'config_sha_required', path: ['configSha'] })
+  .refine((i) => [i.file, ...i.prompts].every((f) => !('path' in f) || [isUserPath(f.path), f.lastCommit === null].every((user) => user === (i.source === 'user'))), { message: 'path_not_for_source', path: ['file'] })
+  .refine((i) => (i.commands ?? []).every((c) => c.status !== 'complete' || c.lastCommit !== null), { message: 'command_needs_commit', path: ['commands'] })
   .refine(commandsMatch, { message: 'commands_must_match_workflow', path: ['commands'] })
   .refine((i) => [...i.prompts, ...(i.commands ?? [])].reduce((n, p) => n + (p.status === 'complete' ? p.bytes : 0), 0) <= WORKFLOW_TRUST_LIMITS.promptTotalBytes, {
     message: 'prompts_too_large',
@@ -161,13 +172,17 @@ export function workflowFilesHashInput(files: readonly WorkflowTrustFile[]): str
 
 /**
  * Workflow project `id` ở commit nào: `base` như `session.create`; `forkFrom` = session nguồn, commit như `session.fork` (F10 R8);
- * vắng cả hai = commit cấu hình mặc định. Engine tự tìm commit, không nhận sha tuỳ ý.
+ * vắng cả hai = commit cấu hình mặc định. Engine tự tìm commit, không nhận sha tuỳ ý. `source` `user`: `projectId` là project sẽ chạy,
+ * để đọc file lệnh của repo mà prompt gọi; vắng = session không có project.
  */
-const at = { projectId: IdSchema, id: WorkflowIdSchema, base: SessionBaseSchema.optional(), forkFrom: IdSchema.optional() };
+const at = { source: z.literal('user').optional(), projectId: IdSchema.optional(), id: WorkflowIdSchema, base: SessionBaseSchema.optional(), forkFrom: IdSchema.optional() };
 const oneCommit = (i: { base?: unknown; forkFrom?: unknown }) => i.base === undefined || i.forkFrom === undefined;
 const oneCommitError = { message: 'base_xor_fork', path: ['forkFrom'] };
 
-export const WorkflowTrustInfoInputSchema = z.strictObject(at).refine(oneCommit, oneCommitError);
+const withProject = (i: { source?: unknown; projectId?: unknown; base?: unknown; forkFrom?: unknown }) => i.projectId !== undefined || (i.source === 'user' && i.base === undefined && i.forkFrom === undefined);
+const withProjectError = { message: 'project_required', path: ['projectId'] };
+
+export const WorkflowTrustInfoInputSchema = z.strictObject(at).refine(oneCommit, oneCommitError).refine(withProject, withProjectError);
 
 /**
  * `workflow.trust`: gửi lại `configSha` và đủ `files` đã hiện (`workflowTrustFiles`), cùng `base` / `forkFrom`. Engine đọc lại;
@@ -175,8 +190,11 @@ export const WorkflowTrustInfoInputSchema = z.strictObject(at).refine(oneCommit,
  * không bao giờ khớp. Chỉ tới từ UI như `project.trust` (INV-10): CLI không có lệnh này, process agent không có đường gọi.
  */
 export const WorkflowTrustInputSchema = z
-  .strictObject({ ...at, configSha: CommitShaSchema, files: z.array(WorkflowTrustFileSchema).min(1).max(WORKFLOW_TRUST_LIMITS.files) })
+  .strictObject({ ...at, configSha: CommitShaSchema.nullable(), files: z.array(WorkflowTrustFileSchema).min(1).max(WORKFLOW_TRUST_LIMITS.files) })
   .refine(oneCommit, oneCommitError)
+  .refine(withProject, withProjectError)
+  .refine((i) => (i.configSha === null) === (i.projectId === undefined), { message: 'config_sha_required', path: ['configSha'] })
+  .refine((i) => i.files.every((f) => f.kind === 'command' || isUserPath(f.path) === (i.source === 'user')), { message: 'path_not_for_source', path: ['files'] })
   .refine((i) => i.files.filter((f) => f.kind === 'workflow').length === 1, { message: 'one_workflow_file', path: ['files'] })
   .refine((i) => (['prompt', 'command'] as const).every((k) => i.files.filter((f) => f.kind === k).length <= WORKFLOW_LIMITS.maxSteps), { message: 'too_many_files', path: ['files'] })
   .refine((i) => new Set(i.files.map((f) => `${f.kind}:${f.path}`)).size === i.files.length, { message: 'duplicate_file', path: ['files'] });
@@ -186,6 +204,6 @@ export const workflowTrustCommands = {
 } as const;
 
 export const workflowTrustQueries = {
-  /** Không có workflow project `id` ở commit đó → `not_found`; chỉ gọi khi mở màn tin cậy. */
+  /** Không có workflow `id` của nguồn đó (project: ở commit đó) → `not_found`; chỉ gọi khi mở màn tin cậy. */
   'workflow.trustInfo': endpoint(WorkflowTrustInfoInputSchema, WorkflowTrustInfoSchema),
 } as const;

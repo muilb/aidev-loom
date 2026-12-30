@@ -107,7 +107,14 @@ export function previewPromptText(d: WorkflowTrustDeps, builtIn: NonNullable<Sna
   };
 }
 
-type At = Pick<ApiParsedInput<'workflow.trustInfo'>, 'projectId' | 'id' | 'base' | 'forkFrom'>;
+type At = Pick<ApiParsedInput<'workflow.trustInfo'>, 'id' | 'base' | 'forkFrom'> & { projectId: string };
+
+/** Workflow của project; nguồn `user` (F05 R2b) do phần engine của T-05-25 nối, tới lúc đó là `unsupported`. */
+function ofProject<T extends Pick<ApiParsedInput<'workflow.trustInfo'>, 'source' | 'projectId'>>(input: T): T & { projectId: string } {
+  const { source, projectId } = input;
+  if (source === 'user' || projectId === undefined) throw new ApiFailure(apiError('unsupported', 'Chưa xác nhận được workflow của người dùng'));
+  return { ...input, projectId };
+}
 
 /** Commit fork của session nguồn, cùng điều kiện với `session.fork` (F10 R8). */
 function forkCommit(db: Db, projectId: string, sessionId: string): string {
@@ -144,7 +151,8 @@ export function registerWorkflowTrustHandlers(router: KernelRouter, d: Omit<Work
     return { workflow, ...(await workflowContent(prompts, { projectId, sha, file }, workflow)) };
   };
 
-  router.handle('workflow.trustInfo', async (input): Promise<WorkflowTrustInfo> => {
+  router.handle('workflow.trustInfo', async (raw): Promise<WorkflowTrustInfo> => {
+    const input = ofProject(raw);
     const root = active(input.projectId).path;
     const configSha = await commitAt(input);
     const c = await contentAt(input, configSha);
@@ -167,15 +175,16 @@ export function registerWorkflowTrustHandlers(router: KernelRouter, d: Omit<Work
     };
   });
 
-  router.handle('workflow.trust', async (input) => {
+  router.handle('workflow.trust', async (raw) => {
+    const input = ofProject(raw);
     const { projectId, id, configSha, files } = input;
     const root = active(projectId).path;
-    const same = async (): Promise<boolean> => {
-      if ((await commitAt(input)) !== configSha) return false;
-      const now = (await contentAt(input, configSha)).files;
+    const same = async (sha: string): Promise<boolean> => {
+      if ((await commitAt(input)) !== sha) return false;
+      const now = (await contentAt(input, sha)).files;
       return now.length === files.length && now.every((n) => files.some((f) => f.kind === n.kind && f.path === n.path && f.sha256 === n.sha256));
     };
-    const ok = await same().catch((err: unknown) => {
+    const ok = configSha !== null && await same(configSha).catch((err: unknown) => {
       if (gone(err)) return false;
       throw err;
     });
