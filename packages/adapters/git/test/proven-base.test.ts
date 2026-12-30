@@ -133,7 +133,7 @@ describe('commitOf: file ref hỏng', { timeout: 60_000 }, () => {
     expect(await commitOf(late, t.repo, ref)).toBe(t.sha);
     const never: typeof t.git = { ...t.git, run: async (cwd, args, o) => {
       const res = await t.git.run(cwd, args, o);
-      return args.includes('--hash') ? { ...res, exitCode: 1, stdout: '' } : res;
+      return args.includes('--hash') || args[0] === 'for-each-ref' ? { ...res, exitCode: 1, stdout: '' } : res;
     } };
     await expect(commitOf(never, t.repo, ref)).rejects.toBeInstanceOf(RepoObjectError);
   });

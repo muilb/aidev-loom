@@ -40,13 +40,14 @@ function setup() {
 }
 
 describe('project.config đọc git gọn (T-12-62)', () => {
-  it('một lời gọi: mỗi ref đọc một lần, không quá 6 lệnh git khi object đã kiểm', async () => {
+  it('một lời gọi: mỗi ref đọc một lần, không quá 4 lệnh git khi object đã kiểm', async () => {
     const { commit, read } = setup();
     commit('một');
     await read();
     const { calls } = await read();
-    for (const name of ['symbolic-ref', 'show-ref', 'rev-parse']) expect(calls.filter((c) => c === name), name).toHaveLength(1);
-    expect(calls.length, calls.join(', ')).toBeLessThanOrEqual(6);
+    expect(calls.filter((c) => c === 'for-each-ref')).toHaveLength(1);
+    for (const name of ['symbolic-ref', 'show-ref', 'rev-parse']) expect(calls, name).not.toContain(name);
+    expect(calls.length, calls.join(', ')).toBeLessThanOrEqual(4);
   }, 60_000);
 
   it('ref đổi ngoài app giữa hai lời gọi → lời gọi sau thấy commit mới', async () => {

@@ -22,6 +22,7 @@
     "none": "未選択",
     "option": "{{provider}} · {{model}}",
     "optionDisabled": "{{provider}} · {{model}} — {{reason}}",
+    "reading": "モデル一覧を読み込んでいます…",
     "switching": "エージェントを切り替えています…",
     "nextTurn": "次のターンから適用されます。",
     "failed": "モデルを変更できませんでした（{{code}}）。",

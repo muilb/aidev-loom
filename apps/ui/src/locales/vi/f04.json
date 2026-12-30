@@ -22,6 +22,7 @@
     "none": "Chưa chọn",
     "option": "{{provider}} · {{model}}",
     "optionDisabled": "{{provider}} · {{model}} — {{reason}}",
+    "reading": "Đang đọc danh sách model…",
     "switching": "Đang đổi agent…",
     "nextTurn": "Áp dụng từ lượt sau.",
     "failed": "Không đổi được model ({{code}}).",

@@ -1,4 +1,4 @@
-// @aidev/service-views (steps) — `session.steps` (F03 R2, plan F03 Phase 2 §2): dải bước của màn session.
+// @aidev/service-session-views (steps) — `session.steps` (F03 R2, plan F03 Phase 2 §2): dải bước của màn session.
 // Chỉ đọc: snapshot (qua `readSnapshot` của API công khai lõi, INV-04), step run mới nhất của mỗi bước, `loop_counters`,
 // bản ghi `decisions` của bước `decide` (giá trị lưu, không tính lại, AC-03-09). Mỗi truy vấn ≤ số bước (INV-11).
 import {

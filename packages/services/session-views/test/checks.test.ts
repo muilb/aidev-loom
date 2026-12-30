@@ -4,7 +4,7 @@ import { ApiFailure, CHECK_OUTPUT_TAIL_MAX_BYTES, CheckRunViewSchema, pageSchema
 import { harness, type Harness } from '@aidev/kernel/testing';
 import { afterEach, describe, expect, it } from 'vitest';
 import type { CheckOutputPort } from '../src/checks.ts';
-import { registerTreeViewHandlers } from '../src/tree.ts';
+import { registerSessionViewHandlers } from '../src/index.ts';
 
 const SESSION = '01JF0000000000000000000C01';
 const OTHER = '01JF0000000000000000000C02';
@@ -28,7 +28,7 @@ type Calls = [string, string, number][];
 let snapSeq = 0;
 function seed(port?: CheckOutputPort): Harness {
   h = harness();
-  registerTreeViewHandlers(h.router, port ? { checkOutput: port } : {});
+  registerSessionViewHandlers(h.router, port ? { checkOutput: port } : {});
   const hash = `snap-checks-${++snapSeq}`;
   const wf = { schema: 'aidev/workflow@1', id: 'flow', title: 'Flow', steps: STEPS };
   h.db.prepare('INSERT INTO workflow_snapshots (hash, workflow_json, created_at) VALUES (?, ?, 1)')
@@ -79,7 +79,7 @@ const failure = (p: Promise<unknown>) => p.then(() => { throw new Error('phải 
 });
 const checkResults = (v: CheckRunView | undefined) => (v?.uses === 'check' ? v.output?.results ?? [] : []);
 
-describe('service-views/checks — session.checks (T-03-10, F03 R6)', () => {
+describe('service-session-views/checks — session.checks (T-03-10, F03 R6)', () => {
   it('F03 R6: chỉ step run của bước check / policy, mới nhất trước; policy `auto`; output F08 §6 bỏ outputPath, thêm đuôi qua port', async () => {
     const { port, calls } = fakePort({ [OUT('unit')]: { text: 'ok 3 tests\n', truncated: false }, [OUT('lint')]: { text: '…\n0 problems', truncated: true } });
     const x = seed(port);

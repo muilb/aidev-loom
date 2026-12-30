@@ -53,6 +53,16 @@ describe('thanh nút chạy', () => {
     expect([sent('board.pause'), sent('board.resume')]).toEqual([[{}], [{}]]);
   });
 
+  it('mỗi lệnh xong thì góp ý trên PR được đọc lại', async () => {
+    const { user, sent } = await openBoard();
+    for (const [name, next] of [['Tạm dừng nhận việc', 'Nhận tiếp'], ['Nhận tiếp', 'Tạm dừng nhận việc']] as const) {
+      const before = sent('pr.feedbackSummary').length;
+      await user.click(button(name));
+      await waitFor(() => expect(sent('pr.feedbackSummary').length).toBeGreaterThan(before));
+      await waitFor(() => expect(button(next).disabled).toBe(false));
+    }
+  });
+
   it('góp ý trên PR đọc chậm → các nút không phải chờ, bấm tiếp được ngay', async () => {
     const { user, engine } = await openBoard();
     engine.handle('pr.feedbackSummary', (() => new Promise(() => {})) as never);

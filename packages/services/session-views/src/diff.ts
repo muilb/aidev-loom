@@ -1,4 +1,4 @@
-// @aidev/service-views (diff) — `session.diff` (F03 R5, plan F03 Phase 2 §2, T-03-11): tab Thay đổi của màn session.
+// @aidev/service-session-views (diff) — `session.diff` (F03 R5, plan F03 Phase 2 §2, T-03-11): tab Thay đổi của màn session.
 // Chỉ đọc: worktree + `baseSha` từ `sessions.workspace_json` (F10 §6), policy từ snapshot (INV-04), diff qua `DiffPort`
 // (engine-host nối `adapters/git`, T-03-12). Danh sách ≤ `DIFF_FILES_MAX` file (INV-11), một file ≤ `DIFF_FILE_MAX_BYTES`.
 import {
@@ -155,7 +155,7 @@ export async function sessionDiff(services: KernelServices, deps: DiffViewDeps, 
   return { file: { path: hit.path, hunks: hunks.text, truncated: d.truncated || hunks.cut, binary: d.binary } };
 }
 
-/** Đăng ký query `session.diff` (F03 R5). engine-host nối qua `registerTreeViewHandlers(router, { diff })` (T-03-12). */
+/** Đăng ký query `session.diff` (F03 R5). engine-host nối qua `registerSessionViewHandlers(router, { diff })` (T-03-12). */
 export function registerDiffViewHandlers(router: KernelRouter, deps: DiffViewDeps): void {
   router.handle('session.diff', (input) => sessionDiff(router.services, deps, input));
 }

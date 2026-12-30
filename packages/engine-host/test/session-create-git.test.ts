@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest';
 import { boot, commit, git } from './project-engine.ts';
 
 const NEED = { '.aidev/project.yaml': 'schema: aidev/project@1\nrequires: ">=99.0.0"\n' };
-const refReads = (ran: readonly string[]) => ran.filter((c) => c.startsWith('show-ref --verify --hash'));
+const refReads = (ran: readonly string[]) => ran.filter((c) => c.startsWith('for-each-ref --format=%(refname)%00'));
 
 describe('session.create: số lệnh git (T-10-19)', () => {
   it('chat đọc ref một lần; workflow có worktree đọc một lần trước và một lần sau fetch; không lệnh nào lặp ngoài hai lần đó', async () => {

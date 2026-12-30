@@ -1,4 +1,4 @@
-// Cổng đọc git của `service-config` (ADR-014 §2: package dịch vụ không import `adapters`). `engine-host` nối bằng
+// Cổng đọc git của `service-config` và gói này (ADR-014 §2: package dịch vụ không import `adapters`). `engine-host` nối bằng
 // `adapters/git` (T-10-03: `readConfigTree`; `lastCommitOf`) + parse YAML. Chỉ đọc commit, không đọc working tree.
 import type { TrustInfo } from '@aidev/contracts';
 

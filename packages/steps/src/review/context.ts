@@ -3,6 +3,7 @@
 import { type AbortSignalLike, escapeFrameAttr, escapeFrameText, REVIEW_LIMITS, type ReviewContext, type ReviewGateway, type ReviewStepOutput } from '@aidev/contracts';
 import { framedRaw } from '../agent/prompt.ts';
 import { policyGlob } from '../policy/rules.ts';
+import { lfsPointerSize } from './lfs.ts';
 
 /** Số đường dẫn tối đa liệt kê trong prompt; phần còn lại chỉ ghi số lượng. */
 const LISTED = 200;
@@ -20,7 +21,7 @@ export interface ReviewContextResult {
   blocks: readonly string[];
   /** Ghi vào `output_json.context`; `inlined: false` = không vào trọn trong prompt. */
   entries: ReviewStepOutput['context'];
-  /** Dòng cảnh báo cho người dùng (R1b), tối đa 20 dòng: chữ bị cắt, mẫu không khớp file nào, file nhạy cảm bị bỏ. */
+  /** Dòng cảnh báo cho người dùng (R1b), tối đa 20 dòng: chữ bị cắt, mẫu không khớp file nào, file ở LFS, file nhạy cảm bị bỏ. */
   warnings: readonly string[];
 }
 
@@ -57,17 +58,20 @@ export async function reviewContext(review: Pick<ReviewGateway, 'files'>, sha: s
 
   const { files, dropped } = await review.files(sha, patterns, room, signal);
   const later: string[] = [];
+  const lfs: string[] = [];
   for (const f of files) {
-    entries.push({ kind: 'file', path: f.path.slice(0, PATH_CHARS), chars: f.chars, inlined: f.text !== null });
-    if (f.text === null) later.push(safePath(f.path));
+    const stored = f.text === null ? null : lfsPointerSize(f.text);
+    entries.push({ kind: 'file', path: f.path.slice(0, PATH_CHARS), chars: stored ?? f.chars, inlined: f.text !== null && stored === null });
+    if (stored !== null) lfs.push(f.path);
+    else if (f.text === null) later.push(safePath(f.path));
     else blocks.push(framedRaw(`file ${safePath(f.path)}`, escapeFrameText(f.text)));
   }
-  if (later.length) {
-    const more = later.length > LISTED ? [`… +${later.length - LISTED} files`] : [];
-    blocks.push(`These files are part of the context too but are not included here. Read them yourself when they matter:\n${framedRaw('context-files', [...later.slice(0, LISTED), ...more].join('\n'))}`);
-  }
+  const listed = (names: readonly string[]): string => [...names.slice(0, LISTED), ...(names.length > LISTED ? [`… +${names.length - LISTED} files`] : [])].join('\n');
+  if (later.length) blocks.push(`These files are part of the context too but are not included here. Read them yourself when they matter:\n${framedRaw('context-files', listed(later))}`);
+  if (lfs.length) blocks.push(`These files are part of the context but are stored in Git LFS, so their content is not available:\n${framedRaw('context-lfs', listed(lfs.map(safePath)))}`);
   const found = [...files.map((f) => f.path), ...dropped];
   for (const p of new Set(patterns)) if (!found.some(contextGlob(p))) warnings.push(`context: ${p} không khớp file nào ở commit được review`);
+  for (const p of lfs) warnings.push(`context: ${p} ở Git LFS, reviewer không có nội dung`);
   for (const p of dropped) warnings.push(`context: bỏ ${p} vì là file nhạy cảm`);
   return { blocks, entries: entries.slice(0, ENTRIES), warnings: fold(warnings) };
 }

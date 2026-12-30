@@ -59,6 +59,10 @@ function providerReason(p: ProviderStatus, limits: ChatLimits): ResolveSkipReaso
   return null;
 }
 
+/** Provider dùng được cho chat đang đọc danh sách model lần đầu: ô chọn còn thiếu mục. */
+export const readingModels = (providers: readonly ProviderStatus[]) =>
+  providers.some((p) => p.modelsPending && p.auth.state !== 'missing' && p.manifest.roles.includes('assistant'));
+
 export function agentOptions(
   resolution: AgentResolution | undefined,
   providers: readonly ProviderStatus[],
