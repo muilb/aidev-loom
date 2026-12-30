@@ -81,6 +81,19 @@ Chưa làm code cho tới khi Owner duyệt plan và giao từng làn.
 | T-17-45 | **Đóng F17**: INV của Phase 3 vào 03 §2 và `PHASE_INVS`; bảng AC → test; đề xuất chỉnh các con số sau sprint thử đầu tiên bằng PR sửa spec | F17 §4 "Về các con số", INV-22 … INV-24 | T-17-44 | D | cloud | main | 2 | todo |
 | T-17-68 | **Lịch sử thẻ tải theo trang**: khai báo `historyAfter` vào `main` trước; rồi trạm đọc tham số bằng `CardLogQuerySchema`, sai thì trả `invalid_input`; app đọc từng trang từ số lúc nhận khi xét thẻ bị trả lại. Test: hơn 500 dòng thì đọc đủ, không hổng; gặp trạm cũ (nhận lại đúng 500 dòng cũ) thì dừng, không đọc lặp, và khi không chắc thấy đủ thì coi như bị trả lại, như trước | R11, R33, R34 | — | B | cloud | main (khai báo), int | 2 | todo |
 
+### Đợt 5 — lập sprint
+
+Thứ tự và cách làm ở [plan §11](plan.md#11-lập-sprint-r36r41).
+
+| Task | Mô tả | AC / INV | Phụ thuộc | Làn | Môi trường | Đích | Mức | Trạng thái |
+|---|---|---|---|---|---|---|---|---|
+| T-17-76 | **Đặc tả và khai báo lập sprint**: R36–R41, plan §11, ADR-031, `contracts/src/board/plan.ts`, lệnh `board.plan.*`, tin `plan` | R36–R41 | — | D | cloud | main | 2 | doing |
+| T-17-77 | **Engine giữ bản nháp**: gói `service-board-plan` (ADR-031), migration 013 `board_plan`, `board.plan.get`, `save`, `discard`; dọn khi bỏ ghép hoặc gỡ project | R37, R38; AC-17-46 (phần engine) | T-17-76 | B | cloud | int | 2 | todo |
+| T-17-78 | **Đưa cả nhóm sang "Sẵn sàng"**: `batch.ts` gửi theo loạt có mã cố định, `send.ts`, `board.plan.send`, `resume`; mở, đóng rồi mở, hoặc thêm vào sprint; tin `plan` | R40, R41; AC-17-48 (phần lệnh), AC-17-49 đến AC-17-52 (phần engine) | T-17-77 | B | cloud | int | 2 | todo |
+| T-17-79 | **Màn Lập sprint**: chọn thẻ, gán nhiều thẻ, xếp thứ tự bằng kéo thả và bàn phím, mục còn thiếu, khối lượng, chép Markdown; engine giả cho `board.plan.*` | R36, R39; AC-17-46, AC-17-48 (phần màn hình) | T-17-76 | C | cloud | int | 1 | todo |
+| T-17-80 | **Thẻ vừa đổi, đưa đi và đưa tiếp**: xác nhận bản mới, chọn đóng hay thêm vào sprint, hộp xác nhận, tiến độ, thẻ bị từ chối, trả lại người cũ, đang chờ ai nhận | R38, R40, R41; AC-17-47, AC-17-50 đến AC-17-52 (phần màn hình) | T-17-79 | C | cloud | int | 1 | todo |
+| T-17-81 | **Thử chung**: hai app với trạm thật (mất mạng ở từng chỗ, mất câu trả lời, hai người cùng lập, tắt mở app) và E2E bản đóng gói từ soạn tới "Sẵn sàng" | AC-17-46 đến AC-17-52 | T-17-78, T-17-80 | D | cloud | int | 2 | todo |
+
 ## 2. Ghi chú
 
 - **Ready** (03 §9): plan được duyệt, phụ thuộc đã xong. T-17-07 và T-17-19 chờ câu 1, T-17-18 chờ PR #745 vào `main`.
@@ -134,3 +147,10 @@ Task in đậm là nơi AC được kiểm trọn; các task khác làm và ki�
 | AC-17-33 | T-17-12, **T-17-41** |
 | AC-17-34 | T-17-22, **T-17-33** |
 | AC-17-35 | T-17-18, **T-17-33** |
+| AC-17-46 | T-17-77, T-17-79, **T-17-81** |
+| AC-17-47 | T-17-80, **T-17-81** |
+| AC-17-48 | T-17-78, T-17-79, **T-17-81** |
+| AC-17-49 | T-17-78, **T-17-81** |
+| AC-17-50 | T-17-78, T-17-80, **T-17-81** |
+| AC-17-51 | T-17-78, T-17-80, **T-17-81** |
+| AC-17-52 | T-17-78, T-17-80, **T-17-81** |

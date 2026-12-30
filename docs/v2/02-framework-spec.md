@@ -618,7 +618,7 @@ memory_commits(sha PK, session_id FK, approval_id FK, content_hash, entry_ids_js
 personal_memory(id PK, project_id FK?, title, summary, body, tags_json, paths_json, created_at, updated_at)
 memory_eval_runs(id PK, project_id FK, strategies_json, dataset_hash, metrics_json, created_at)
 leases(session_id PK FK, executor_id, acquired_at)
-board_link, board_accept, board_outbox, board_cache   -- Phase 3 (F17 §6): thẻ ↔ session, nội dung đã nhận (mã băm), hàng chờ gửi trạm, bản sao bảng việc (tải lại được); cột chốt ở plan F17. Bảng của trạm nằm trong DB riêng của trạm, không ở đây
+board_link, board_accept, board_outbox, board_cache, board_plan   -- Phase 3 (F17 §6): thẻ ↔ session, nội dung đã nhận (mã băm), hàng chờ gửi trạm, bản sao bảng việc (tải lại được), kế hoạch sprint đang soạn và mã của lần đưa đi (migration 013); cột chốt ở plan F17. Bảng của trạm nằm trong DB riêng của trạm, không ở đây
 pr_watch(pr_url PK, project_id FK, session_id FK, state, snapshot_json, head_sha, changed_at, read_at, next_read_at, error)   -- Phase 3 (F10 R11, R12), migration 011: lần đọc gần nhất của PR do máy này tạo
              -- session_id: session đẩy gần nhất lên PR; state: open | merged | closed | unknown; snapshot_json: góp ý đã che secret, mỗi lần đọc thay bản cũ; error: mã lý do, không có thông điệp của `gh`
 pr_feedback_given(session_id FK, pr_url, remote_id, content_hash, PRIMARY KEY(session_id, remote_id))   -- Phase 3 (F10 R13), migration 011: góp ý nào đã giao cho session nào, ở bản nào (`remote_id` rỗng = chỉ giao ý ghi thêm); không có chữ của góp ý
@@ -718,8 +718,8 @@ Khai báo trong `contracts/api.ts`, mỗi mục có schema input/output (zod). `
 | command | `memory.eval.run` | F15 |
 | command | `memory.proposal.decide`, `memory.restoreHidden`, `memory.createPr`, `memory.personal.save / remove` | F15 |
 | command | `project.trust({projectId, configSha, commandsHash})` (tin cậy / tin cậy lại; hai hash phải khớp bản người dùng đã xem trong `project.trustInfo`, lệch → `conflict`) | F12 |
-| query | `board.get({projectId})`, `board.card({cardId})`, `board.status()` (Phase 3) | F17 |
-| command | `board.join / confirmCert / leave / linkProject`, `board.card.save / move / accept / start / release / review`, `board.sprint.open / close`, `board.pause / resume / stopAll` (Phase 3; chỉ từ UI, INV-10; danh sách và schema chốt ở plan F17) | F17 |
+| query | `board.get({projectId})`, `board.card({cardId})`, `board.status()`, `board.plan.get({projectId})` (Phase 3) | F17 |
+| command | `board.join / confirmCert / leave / linkProject`, `board.card.save / move / accept / start / release / review`, `board.sprint.open / close`, `board.plan.save / discard / send / resume`, `board.pause / resume / stopAll` (Phase 3; chỉ từ UI, INV-10; danh sách và schema chốt ở plan F17) | F17 |
 | query | `pr.feedback({sessionId})` → PR, góp ý đã đọc, số người duyệt / yêu cầu sửa, giờ đọc cuối, lỗi, sửa tiếp được không và vì sao, commit cuối, các commit không do app đẩy và file chúng đổi; `pr.feedbackSummary({projectId})` → số góp ý mới và session đang sửa theo từng PR (Phase 3) | F10, F03, F17 |
 | command | `pr.feedback.refresh({sessionId})`, `pr.feedback.start({sessionId, headSha, items: [{id, contentHash}], note?, newPr?})` → `{session}` (Phase 3; chỉ từ UI, INV-10). `session.resume` nhận thêm `newPr?: true` (F10 R8b) | F10, F03 |
 | query | `ping()` → `{pong, apiVersion}` (kiểm kết nối và phiên bản API, 01 §4) | |
@@ -793,7 +793,7 @@ Mã lỗi API: `invalid_input`, `not_found`, `conflict` (trạng thái không ch
 
 Lệnh `pr.feedback.*` (F10 R14, Phase 3) dùng lại các mã trên, kèm `reason`: `conflict` với `feedback_changed`, `fix_running` (kèm mã session), `pr_not_open`, `pr_not_own_branch`, `pr_history_rewritten`, `pr_config_changed` (commit của người khác chạm `.aidev/`), `pr_commit_missing`, `pr_unreadable`, `card_in_review` (phải dùng "Cần sửa" trên thẻ). Bước `git.pr` đẩy tiếp vào PR cũ mà không đủ điều kiện → `workspace_error` với `pr_not_open` / `pr_head_moved` / `pr_unreadable`, session chạy tiếp được.
 
-Lệnh `board.*` (F17, Phase 3) dùng lại các mã trên, kèm `reason`: `conflict` với `card_claimed` (máy khác đang giữ thẻ), `card_changed` (số bản cũ), `claim_expired` (mã giữ hết hiệu lực), `transition_not_allowed` (trái bảng F17 R9, gồm người phụ trách tự xác nhận xong), `station_offline`; `unsupported` với `station_version` (app và trạm lệch phiên bản kết nối).
+Lệnh `board.*` (F17, Phase 3) dùng lại các mã trên, kèm `reason`: `conflict` với `card_claimed` (máy khác đang giữ thẻ), `card_changed` (số bản cũ), `claim_expired` (mã giữ hết hiệu lực), `transition_not_allowed` (trái bảng F17 R9, gồm người phụ trách tự xác nhận xong), `station_offline`, `plan_changed` (kế hoạch đã đổi sau lần màn hình đọc), `plan_not_ready` (còn thẻ chưa đi được), `plan_sending` (đang đưa đi); `unsupported` với `station_version` (app và trạm lệch phiên bản kết nối).
 
 Lỗi lúc chạy `untrusted_command` (không phải mã lỗi API): lệnh `.aidev/` (check `run` / `setup`, guard `run`) sắp chạy mà chưa có trong tập đã tin cậy của snapshot session (INV-21, §6.3, §7.3). Mang diff cùng dạng với `trust_required` (chỉ `added` / `changed`); bước gặp lỗi → `failed: config_error`, diff ở `step_runs.output_json` khoá `untrustedCommand`. `trust_required` chỉ chặn ở cổng tạo session; tin cậy lại giữa chừng không đổi session đang chạy (INV-04). Ngoại lệ: lệnh tạo PR `pr.create` chưa tin cậy thì không chạy và bước `git.pr` vẫn `passed` với link tạo PR (`fallbackReason: untrusted_command`, F10 R6e), vì branch đã ở trên remote.
 
