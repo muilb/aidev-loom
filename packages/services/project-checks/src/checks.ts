@@ -1,5 +1,5 @@
 // Query `project.checks` và F08 R6 (workflow có bước `check` mà thiếu `checks.yaml` / thiếu tên). Đọc file qua `service-config`.
-import { ApiFailure, type ApiOutput, CheckWithSchema, apiError, checkDefs } from '@aidev/contracts';
+import { ApiFailure, type ApiOutput, type ChecksFile, type ChecksFileView, CheckWithSchema, apiError, checkDefs } from '@aidev/contracts';
 import { type ChecksRead, type ConfigGitPort, type TeamProjectRef, readChecks } from '@aidev/service-config';
 
 /** Lỗi R6 theo đường dẫn trong workflow (`steps.<i>.with.checks[.<j>]`), cùng dạng `fieldErrors` của `validation_failed`. */
@@ -28,6 +28,9 @@ export function workflowChecksErrors(read: ChecksRead, steps: readonly { uses: s
   return out;
 }
 
+/** Mọi thiết lập của một `checks.yaml`, cho cả bản ở commit và bản nháp (R14, R15). */
+export const fileView = (file: ChecksFile): ChecksFileView => ({ checks: checkDefs(file), sharedCache: file.shared_cache ?? {}, cacheDirs: file.cache_dirs ?? [] });
+
 export interface ProjectChecksDeps {
   git: ConfigGitPort;
   project: (id: string) => TeamProjectRef | undefined;
@@ -42,8 +45,6 @@ export async function projectChecks(deps: ProjectChecksDeps, projectId: string):
     configSha: read.configSha,
     problem: read.problem,
     message: read.message,
-    checks: read.file ? checkDefs(read.file) : [],
-    sharedCache: read.file?.shared_cache ?? {},
-    cacheDirs: read.file?.cache_dirs ?? [],
+    ...(read.file ? fileView(read.file) : { checks: [], sharedCache: {}, cacheDirs: [] }),
   };
 }
