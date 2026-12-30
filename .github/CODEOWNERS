@@ -20,6 +20,8 @@
 /packages/services/decisions/         @muilb
 /packages/services/audit/             @muilb
 /packages/services/review/            @muilb
+# ADR-028: workflow của người dùng (F05, T-05-19).
+/packages/services/workflow-library/  @muilb
 /packages/services/config/            @muilb
 # ADR-027: phần finding tách từ `review`.
 /packages/services/findings/          @muilb
@@ -35,6 +37,8 @@
 /packages/services/board-take/        @muilb
 # ADR-026: phần giữ thẻ và báo trạm tách từ `board`.
 /packages/services/board-claims/      @muilb
+# ADR-030: góp ý trên PR GitHub.
+/packages/services/pr-feedback/       @muilb
 /apps/station/                        @muilb
 # ADR-025: phần bảng việc tách từ `apps/station`.
 /packages/station-board/              @muilb

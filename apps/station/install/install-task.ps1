@@ -71,6 +71,8 @@ $settings = New-ScheduledTaskSettingsSet -ExecutionTimeLimit ([TimeSpan]::Zero) 
 $trigger = New-ScheduledTaskTrigger -AtStartup
 $trigger.Delay = 'PT1M'
 $trigger.Repetition = (New-ScheduledTaskTrigger -Once -At (Get-Date) -RepetitionInterval (New-TimeSpan -Minutes 5)).Repetition
+# `station status` tim lich theo ten nay. Khong BOM.
+[IO.File]::WriteAllText((Join-Path $dir 'task-name.txt'), $TaskName)
 Register-ScheduledTask -TaskName $TaskName -Action $action -Trigger $trigger -Principal $principal -Settings $settings -Force | Out-Null
 Start-ScheduledTask -TaskName $TaskName
 Write-Output "Da dang ky va chay `"$TaskName`". Xem $log neu tram khong len."

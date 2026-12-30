@@ -1,4 +1,6 @@
 // Tên branch của session (F10 R1): `aidev/<user>/<seq>-<slug>`, namespace của dev, chống trùng local + remote.
+import fs from 'node:fs/promises';
+import path from 'node:path';
 import { BRANCH_LIMITS, BranchUserSchema, slugify } from '@aidev/contracts';
 import { NETWORK_TIMEOUT_MS, WorkspaceError, type GitClient } from './git.ts';
 
@@ -43,6 +45,19 @@ export interface BranchNameRequest {
   workflowId: string;
 }
 
+/**
+ * Tên còn file `.lock` dưới `<user>/`: git khác đang ghi branch đó, hoặc git bị ngắt giữa lúc tạo nên file còn lại mãi (T-10-47). Không phân
+ * biệt được hai trường hợp nên không xoá file (INV-19), chỉ coi tên là đã dùng.
+ */
+async function lockedNames(git: GitClient, repo: string, user: string): Promise<string[]> {
+  const common = path.resolve(repo, await git.out(repo, ['rev-parse', '--git-common-dir']));
+  const names = await fs.readdir(path.join(common, 'refs', 'heads', 'aidev', user)).catch((e: NodeJS.ErrnoException) => {
+    if (e.code === 'ENOENT') return [];
+    throw e;
+  });
+  return names.filter((n) => n.endsWith('.lock')).map((n) => `aidev/${user}/${n.slice(0, -'.lock'.length)}`);
+}
+
 /** Branch đã có trên `origin` khớp `<base>` hoặc `<base>-*`; không có remote / không đọc được → rỗng (push sẽ không bao giờ force, R5). */
 async function remoteTaken(git: GitClient, repo: string, base: string): Promise<string[]> {
   const url = await git.run(repo, ['config', '--get', 'remote.origin.url'], { okCodes: [0, 1] });
@@ -61,7 +76,7 @@ async function remoteTaken(git: GitClient, repo: string, base: string): Promise<
   }
 }
 
-/** `aidev/<user>/<seq>-<slug>`; trùng ở local hoặc trên `origin` → hậu tố `-2`, `-3`… (R1, AC-10-13). */
+/** `aidev/<user>/<seq>-<slug>`; trùng ở local hoặc trên `origin`, hoặc đang bị khoá → hậu tố `-2`, `-3`… (R1, AC-10-13). */
 export async function branchName(git: GitClient, req: BranchNameRequest): Promise<string> {
   if (!BranchUserSchema.safeParse(req.user).success) {
     throw new WorkspaceError('namespace_violation', `Namespace không hợp lệ: ${req.user}`);
@@ -69,7 +84,7 @@ export async function branchName(git: GitClient, req: BranchNameRequest): Promis
   if (!Number.isSafeInteger(req.seq) || req.seq < 1) throw new WorkspaceError('git_failed', `seq không hợp lệ: ${req.seq}`);
   const base = `aidev/${req.user}/${req.seq}-${sessionSlug(req.title, req.workflowId)}`;
   const local = await git.out(req.repo, ['for-each-ref', '--format=%(refname:strip=2)', `refs/heads/${base}`, `refs/heads/${base}-*`]);
-  const taken = new Set([...local.split('\n'), ...(await remoteTaken(git, req.repo, base))]);
+  const taken = new Set([...local.split('\n'), ...(await lockedNames(git, req.repo, req.user)), ...(await remoteTaken(git, req.repo, base))]);
   if (!taken.has(base)) return base;
   let n = 2;
   while (taken.has(`${base}-${n}`)) n++;

@@ -1,6 +1,6 @@
 # F08 — Step `check` và `policy`: tasks Phase 2
 
-> Trạng thái: draft — chờ Owner duyệt (plan chạm kernel / contracts, 03 §3 bước 3).
+> Trạng thái: **approved** (Owner duyệt khi merge PR #148, 2026-12-15; plan chạm kernel / contracts, 03 §3 bước 3).
 
 | Task | Mô tả | AC / INV | Phụ thuộc | Luồng | Môi trường | Mức | Trạng thái |
 |---|---|---|---|---|---|---|---|
@@ -32,17 +32,17 @@ có task với test tên chứa ID.
 
 # Tasks Phase 3: đề xuất `checks.yaml` (§4.3)
 
-> Trạng thái: draft — chờ Owner duyệt [plan Phase 3](plan.md#plan-phase-3-đề-xuất-checksyaml-từ-repo-43). Cột "Dòng" là ước lượng, gồm cả test.
+> Trạng thái: **approved** (Owner duyệt khi gộp plan, 2026-12-30 [plan Phase 3](plan.md#plan-phase-3-đề-xuất-checksyaml-từ-repo-43)). Cột "Dòng" là ước lượng, gồm cả test.
 
 | Task | Mô tả | File chính | AC / INV | Phụ thuộc | Dòng | Mức | Trạng thái |
 |---|---|---|---|---|---|---|---|
 | T-08-23 | Package `@aidev/service-project-checks` và ADR-029: chuyển `project.checks`, kiểm tên check của workflow (R6) và Self-test sang. Không đổi hành vi, không sửa kỳ vọng của test cũ | `packages/services/project-checks/**`, `services/config/src/checks-policy.ts`, `services/project/src/{self-test,index,gate}.ts`, `.dependency-cruiser.cjs`, `scripts/size-check.ts`, CODEOWNERS, 01 §3 | — (giữ AC-08-11, INV-21) | duyệt plan | 250 | 2 | todo |
-| T-08-24 | `contracts` (PR vào `main`): ba lệnh / query mới, `inWorkdir`, `draft` của `project.selfTestChecks`, event `checks_draft_tested`; `draft` có `configSha` (sửa spec §6 cùng PR); theo lựa chọn ở Q-F08-5 | `contracts/src/api/checks-draft.ts` (mới), `api/project.ts`, `api/session-views.ts`, `domain-payloads.ts` | AC-08-15, 16 (một phần) | duyệt plan | 250 | 2 | todo |
+| T-08-24 | `contracts` (PR vào `main`): ba lệnh / query mới, `inWorkdir`, `draft` của `project.selfTestChecks`, event `checks_draft_tested`; `draft` có `configSha` (sửa spec §6 cùng PR); theo Q-F08-5: thêm `project.cancelSelfTest` | `contracts/src/api/checks-draft.ts` (mới), `api/project.ts`, `api/session-views.ts`, `domain-payloads.ts` | AC-08-15, 16 (một phần) | duyệt plan | 250 | 2 | todo |
 | T-08-25 | `adapters/git`: liệt kê file ở gốc của một commit (`rootFilesAt`). Đọc nội dung có trần cỡ dùng `readFileAt` sẵn có; cổng ở `engine-host` nối cùng T-08-26 | `adapters/git/src/tree-read.ts` | AC-08-13 (một phần) | làm trước được, gộp sau khi duyệt plan | 50 | 1 | todo |
 | T-08-26 | Dò Node (pnpm, yarn, npm) và phần chung: gộp nhiều hệ, tiền tố tên, ghi chú, dựng YAML, bản mẫu; query `project.proposeChecks` | `project-checks/src/{propose,render}.ts`, `src/detect/node.ts` | AC-08-12, 13, 14 (một phần) | T-08-23, 24, 25 | 380 | 2 | todo |
 | T-08-27 | Dò PHP, Java, .NET, Python, Go, Rust; Node thêm `packageManager` và Bun | package mới `services/checks-detect` (ADR-029), `project-checks/src/propose.ts` | AC-08-12, 14 | T-08-26 | 320 | 2 | todo |
 | T-08-28 | Kiểm bản nháp: lỗi cú pháp và sai schema theo đúng dòng, bảng lệnh, nhãn "chạy file của repo" / "chạy script của repo", `draftHash`; không có check nào thì tắt cả Chạy thử và Lưu; thêm phụ thuộc `yaml`; query `project.checkDraft` | `project-checks/src/{draft,labels}.ts` | AC-08-19, AC-08-14 (không có check), AC-08-15 (nhãn) | T-08-23, 24, 25 | 350 | 2 | todo |
-| T-08-29 | Chạy thử bản nháp theo ADR-020, event, commit cấu hình khác lúc xác nhận → `conflict`; nút Dừng nếu chọn Q-F08-5 A | `project-checks/src/{trial,self-test}.ts`, `services/project/src/index.ts`, `engine-host/src/self-test.ts` | AC-08-15, 16, INV-21, INV-10 | T-08-28 | 350 | 2 | todo |
+| T-08-29 | Chạy thử bản nháp theo ADR-020, event, commit cấu hình khác lúc xác nhận → `conflict`; nút Dừng (Q-F08-5, Owner chọn A) | `project-checks/src/{trial,self-test}.ts`, `services/project/src/index.ts`, `engine-host/src/self-test.ts` | AC-08-15, 16, INV-21, INV-10 | T-08-28 | 350 | 2 | todo |
 | T-08-30 | Ghi `.aidev/checks.yaml` chỉ khi chưa có; `inWorkdir` ở `project.checks`; từ chối symlink, junction. Ca kiểm: lưu không được (file đã có, junction, lỗi ghi giữa chừng) thì không còn file nào do app tạo ở đích | `project-checks/src/write.ts`, `engine-host/src/checks-draft.ts` | AC-08-17 | T-08-28 | 260 | 2 | todo |
 | T-08-31 | Giao diện 1: nút "Đề xuất từ repo", ô sửa YAML, bảng lệnh và nguồn, lỗi theo dòng, ghi chú, Sao chép; chuỗi VI / JA; engine giả | `apps/ui/src/screens/projects/checks-draft/**`, `ChecksTab.tsx`, `fake-checks.ts` | AC-08-14, 19 | T-08-26, 28 | 390 | 1 | todo |
 | T-08-32 | Giao diện 2: hộp xác nhận đủ từng lệnh với nhãn, chạy, kết quả, lỗi máy tách khỏi lỗi bản nháp | `checks-draft/{TrialConfirm,TrialResult}.tsx` | AC-08-15, 16 | T-08-29, 31 | 330 | 1 | todo |

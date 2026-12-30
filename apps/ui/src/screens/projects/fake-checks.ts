@@ -2,6 +2,7 @@
 // T-08-06, T-08-13) và `project.selfTestChecks` (engine thật: T-08-09, chưa có → `selfTest: 'unsupported'` mô phỏng
 // router trả `unsupported` / `not_implemented`).
 import { ApiFailure, apiError, type ApiErrorCode, type ApiOutput, type ApiParsedInput, type CheckRunResult } from '@aidev/contracts';
+import { FAKE_PROJECT_IDS } from './fake.ts';
 
 export const FAKE_CHECKS_CONFIG_SHA = 'b'.repeat(40);
 export const FAKE_HEAD_SHA = 'd'.repeat(40);
@@ -17,6 +18,38 @@ export const FAKE_CHECKS: ApiOutput<'project.checks'> = {
   sharedCache: { npm_config_cache: 'npm' },
   cacheDirs: ['node_modules'],
 };
+
+/** Commit cấu hình chưa có `checks.yaml` (F08 R12). */
+export const FAKE_CHECKS_MISSING: ApiOutput<'project.checks'> = { ...FAKE_CHECKS, problem: 'missing', checks: [], sharedCache: {}, cacheDirs: [], inWorkdir: false };
+
+const INSTALL = 'setup: pnpm install --frozen-lockfile';
+/** Đề xuất của một repo Node dùng pnpm (F08 R13). */
+export const FAKE_PROPOSAL: ApiOutput<'project.proposeChecks'> = {
+  configSha: FAKE_CHECKS_CONFIG_SHA,
+  yaml: `schema: aidev/checks@1\nchecks:\n  unit:\n    ${INSTALL}\n    run: pnpm test\n    timeout: 900\n  lint:\n    ${INSTALL}\n    run: pnpm run lint\n    timeout: 900\ncache_dirs: [node_modules]\n`,
+  sources: ['unit', 'lint'].flatMap((check) => [
+    { check, field: 'setup' as const, file: 'pnpm-lock.yaml' },
+    { check, field: 'run' as const, file: 'package.json', key: check === 'unit' ? 'scripts.test' : 'scripts.lint' },
+  ]),
+  notes: [], recognized: ['node'],
+};
+
+/** Kiểm bản nháp giả: chỉ hiểu YAML dạng khối như `FAKE_PROPOSAL`, đủ để thử lỗi theo dòng. */
+export function fakeCheckDraft(yaml: string): ApiOutput<'project.checkDraft'> {
+  const errors: { line: number; message: string }[] = [];
+  const commands: ApiOutput<'project.checkDraft'>['commands'] = [];
+  let check = 'unit';
+  yaml.split('\n').forEach((text, i) => {
+    const fail = (message: string) => errors.push({ line: i + 1, message });
+    const [, key, value = ''] = /^ {4}(\w+): (.+)$/.exec(text) ?? [];
+    if (key === 'run' || key === 'setup') commands.push({ check, field: key, command: value });
+    else if (key === 'timeout' && !/^\d+$/.test(value)) fail(`checks.${check}.timeout: expected number`);
+    else if (key !== undefined && !/^(timeout|exclusive|continue_on_fail|retry_on_flaky)$/.test(key)) fail(`checks.${check}: unrecognized key "${key}"`);
+    else if (/^ {2}[\w-]+:$/.test(text)) check = text.trim().slice(0, -1);
+    else if (key === undefined && /^ {2}\w/.test(text)) fail('YAML syntax error');
+  });
+  return { commands: errors.length > 0 ? [] : commands, draftHash: 'e'.repeat(64), errors };
+}
 
 const RESULTS: Record<string, CheckRunResult> = {
   lint: { name: 'lint', status: 'passed', exitCode: 0, durationMs: 4200, summary: null, findings: [], outputPath: 'self-test/lint.log', cached: false, flaky: false },
@@ -40,6 +73,8 @@ export interface FakeChecksSeed {
   checksFail?: ApiErrorCode;
   /** `unsupported` = engine chưa có Self-test (T-08-09); mã khác = ném lỗi mã đó; hàm = tự trả (Promise cho ca đang chạy). */
   selfTest?: ApiErrorCode | ((input: ApiParsedInput<'project.selfTestChecks'>) => ApiOutput<'project.selfTestChecks'> | Promise<ApiOutput<'project.selfTestChecks'>>);
+  /** `project.proposeChecks`: mã lỗi, hoặc hàm tự trả; không có → `FAKE_PROPOSAL`. */
+  propose?: ApiErrorCode | (() => ApiOutput<'project.proposeChecks'> | Promise<ApiOutput<'project.proposeChecks'>>);
 }
 
 /** Self-test giả: chạy các check đã khai (hoặc đúng các tên được chọn), lint đạt, unit không đạt. */
@@ -53,8 +88,14 @@ export function createFakeChecks(seed: FakeChecksSeed = {}) {
     handlers: {
       'project.checks': ({ projectId }: ApiParsedInput<'project.checks'>): ApiOutput<'project.checks'> => {
         if (seed.checksFail) throw new ApiFailure(apiError(seed.checksFail, 'fake project.checks'));
-        return seed.checks?.(projectId) ?? FAKE_CHECKS;
+        // Project `api` chưa có file, để xem phần đề xuất khi chạy `vite dev`.
+        return seed.checks?.(projectId) ?? (projectId === FAKE_PROJECT_IDS.api ? FAKE_CHECKS_MISSING : FAKE_CHECKS);
       },
+      'project.proposeChecks': () => {
+        if (typeof seed.propose === 'string') throw new ApiFailure(apiError(seed.propose, 'fake project.proposeChecks'));
+        return seed.propose?.() ?? FAKE_PROPOSAL;
+      },
+      'project.checkDraft': ({ yaml }: ApiParsedInput<'project.checkDraft'>) => fakeCheckDraft(yaml),
       'project.selfTestChecks': (input: ApiParsedInput<'project.selfTestChecks'>) => {
         const s = seed.selfTest;
         if (typeof s === 'function') return s(input);

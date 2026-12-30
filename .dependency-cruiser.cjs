@@ -21,6 +21,8 @@ const SERVICE_DEPS = {
   decisions: [],
   audit: ['views', 'settings', 'diagnostics'],
   review: [],
+  // ADR-028: workflow của người dùng; danh mục không import ngược lại.
+  'workflow-library': ['workflow-catalog'],
   // ADR-027: phần finding tách từ `review`; hai phần không gọi nhau.
   findings: [],
   config: ['settings'],
@@ -33,6 +35,8 @@ const SERVICE_DEPS = {
   'board-take': ['station-link'],
   // ADR-026: phần giữ thẻ và báo trạm tách từ `board`; bảng việc và lần nhận đi qua cổng.
   'board-claims': ['station-link'],
+  // ADR-030: đọc GitHub và hỏi git đi qua cổng do engine-host nối.
+  'pr-feedback': [],
   // ADR-023: phần gọi trạm tách từ `board`.
   'station-link': [],
 };
