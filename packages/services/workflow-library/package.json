@@ -1,0 +1,18 @@
+{
+  "name": "@aidev/service-workflow-library",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Workflow của người dùng: nguồn `user`, đọc YAML, về sau kiểm lỗi, lưu, chạy thử (F05, ADR-028).",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "dependencies": {
+    "@aidev/contracts": "workspace:*",
+    "@aidev/service-workflow-catalog": "workspace:*",
+    "yaml": "2.8.1"
+  }
+}

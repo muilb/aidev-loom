@@ -31,6 +31,7 @@ import { builtInWorkflowsDir, yamlWorkflowSource } from './workflows.ts';
 import { workspacePrecheckPort } from './workspace-precheck.ts';
 import { attachMemory } from './memory-tree.ts';
 import { engineCatalog } from './project-workflows.ts';
+import { userWorkflows } from './user-workflows.ts';
 import { sessionGitPort } from './session-git.ts';
 import { checkedWorkflowFiles } from './workflow-trust.ts';
 import { pendingConfigStore } from './pending-config.ts';
@@ -78,6 +79,8 @@ export interface EngineOptions {
   hiddenWorkflows?: readonly string[];
   /** Session chạy được workflow của project (`LayeredCatalogDeps.projectInSessions`); vắng = bật (T-05-13), `false` = chỉ built-in. */
   projectInSessions?: boolean;
+  /** Session chạy được workflow của người dùng (`LayeredCatalogDeps.userInSessions`); vắng = tắt cho tới khi có bước xác nhận (T-05-25). */
+  userInSessions?: boolean;
   /** Ngôn ngữ ưu tiên của hệ thống (init `systemLanguages`); vắng = ICU của tiến trình. */
   systemLanguages?: readonly string[];
   /** Phiên bản app (init `appVersion`, `app.getVersion()` của main); vắng = `unknown`. Đi vào gói chẩn đoán. */
@@ -142,9 +145,10 @@ function forwardSessionEvents(router: KernelRouter, events: readonly DomainEvent
 function workflowPorts(opts: EngineOptions, db: KernelServices['db'], git: EngineGit | null, onError: (err: unknown) => void) {
   const dir = opts.workflowsDir === undefined ? builtInWorkflowsDir({ isPackaged: false, resourcesPath: '' }) : opts.workflowsDir;
   const workflows = dir ? yamlWorkflowSource(dir, onError, opts.hiddenWorkflows) : undefined;
-  const catalog = engineCatalog({ db, git, workflows, projectInSessions: opts.projectInSessions ?? true, onError });
+  const userFiles = userWorkflows(opts.aidevHome);
+  const catalog = engineCatalog({ db, git, workflows, projectInSessions: opts.projectInSessions ?? true, user: userFiles, userInSessions: opts.userInSessions, onError });
   const workflowFiles = git ? checkedWorkflowFiles({ git, db, catalog, onError }) : undefined;
-  return { catalog, workflowFiles, ...(workflows ? { workflows } : {}) };
+  return { catalog, workflowFiles, userFiles, ...(workflows ? { workflows } : {}) };
 }
 
 /** Tạo thư mục của engine; dọn nền (không chặn khởi động) repo tạm mà lần đọc diff dở của engine trước bị dừng để lại (T-08-16). */
@@ -198,7 +202,7 @@ export function startEngine(opts: EngineOptions): Engine {
     // Snapshot ràng buộc nhóm / policy / lệnh đã tin cậy và `ctx.checks` kiểm tin cậy lúc chạy (T-08-12, INV-21).
     // `ctx.checks` thật (T-08-05): runner check + làm sạch cây ghim gitDir của worktree, bọc kiểm tin cậy, `prepare` ngoài cùng.
     const checks = config && git?.workspace && worktrees ? checksWiring({ services, aidevHome: opts.aidevHome, config, workspace: git.workspace, worktrees, git: git.git }) : undefined;
-    const wired = config ? sessionConfigWiring(services, config, appVersion, checks?.base, git ? { git: git.git, store: createPluginStore(opts.aidevHome), onError, promptFile: promptSource(workflow.workflows, workflow.workflowFiles?.promptFile), assertCommands: workflow.workflowFiles?.assertCommands } : undefined) : undefined;
+    const wired = config ? sessionConfigWiring(services, config, appVersion, checks?.base, git ? { git: git.git, store: createPluginStore(opts.aidevHome), onError, promptFile: promptSource(workflow.workflows, workflow.workflowFiles?.promptFile, workflow.userFiles), assertCommands: workflow.workflowFiles?.assertCommands } : undefined) : undefined;
     const sessionConfig = wired && checks ? checks.withPrepare(wired) : wired;
     const projectAgents = projectAgentConfig(services, { config, appVersion, onError });
     const runtime = withWorkflowRoleCheck(createEngineRuntime({ services, home: opts.aidevHome, providers, onError, projectGate, worktrees, sessionGit, sessionConfig, projectAgents, readScope: effectiveReadScope(services, config), ...ports }), services, projectAgents);
