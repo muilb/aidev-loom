@@ -1,7 +1,7 @@
 // Cổng `ConfigGitPort` của service-config (F12 R2, R2b; INV-21; T-12-15): adapter-git `readConfigTree` đọc `.aidev/` ở
 // commit cấu hình (không đọc working tree), engine-host parse YAML; `lastCommitOf` (`git log -1`) cho diff tin cậy lại.
 // Parse lỗi → `data: undefined` (bỏ qua tài liệu).
-import { aidevDiffers, configCommitOf, lastCommitOf, readConfigTree, readFileAt, uncommittedFiles } from '@aidev/adapter-git';
+import { aidevDiffers, configCommitOf, lastCommitOf, readConfigTree, readFileAt, uncommittedFiles, withRefView } from '@aidev/adapter-git';
 import type { ConfigGitPort } from '@aidev/service-project';
 import { parse } from 'yaml';
 import type { EngineGit } from './runtime.ts';
@@ -44,5 +44,6 @@ export function gitConfigReader(git: EngineGit, onError: (err: unknown) => void)
     teamConfigDiffers: (root, teamSha, configSha) => aidevDiffers(git.git, root, teamSha, configSha),
     // Cờ "chưa commit" theo file của `project.config` (AC-12-13, T-12-17).
     uncommitted: (root, sha, dir) => uncommittedFiles(git.git, root, sha, dir),
+    refView: (fn) => withRefView(fn),
   };
 }

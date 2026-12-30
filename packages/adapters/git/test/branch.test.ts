@@ -1,4 +1,5 @@
 // F10 R1: tên branch `aidev/<user>/<seq>-<slug>`, namespace của dev, chống trùng local + remote (T-10-02).
+import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import type { ProcessResult, ProcessRunRequest, ProcessRunner } from '@aidev/contracts';
@@ -63,6 +64,21 @@ describe('branchName (F10 R1)', { timeout: 60_000 }, () => {
     expect(await ws.branchName(req)).toBe('aidev/mui/7-sua-dang-nhap-3');
     // Branch khác seq / khác slug không tính là trùng.
     expect(await ws.branchName({ ...req, seq: 70 })).toBe('aidev/mui/70-sua-dang-nhap');
+  });
+
+  it('INV-19, T-10-47: tên còn file `.lock` (git bị ngắt, hoặc đang chạy) → lấy hậu tố kế tiếp, tạo được branch, không xoá file; branch khác không bị ảnh hưởng', async () => {
+    const { git, ws } = makeKit();
+    const { repo } = await repoWithRemote(git);
+    const req = { repo, user: 'mui', seq: 7, title: 'Sửa đăng nhập', workflowId: 'implement' };
+    const lock = path.join(repo, '.git', 'refs', 'heads', 'aidev', 'mui', '7-sua-dang-nhap.lock');
+    fs.mkdirSync(path.dirname(lock), { recursive: true });
+    fs.writeFileSync(lock, '');
+    const name = await ws.branchName(req);
+    expect(name).toBe('aidev/mui/7-sua-dang-nhap-2');
+    await git.run(repo, ['branch', name]);
+    expect(await ws.branchName(req)).toBe('aidev/mui/7-sua-dang-nhap-3');
+    expect(fs.existsSync(lock)).toBe(true);
+    expect(await ws.branchName({ ...req, seq: 8 })).toBe('aidev/mui/8-sua-dang-nhap');
   });
 
   it('AC-10-14 (tên branch): dev A, B khác user.email, cùng seq 7, cùng tiêu đề → aidev/a/7-…, aidev/b/7-…', async () => {
