@@ -19,6 +19,8 @@ const SERVICE_DEPS = {
   decisions: [],
   audit: ['views', 'settings', 'diagnostics'],
   review: [],
+  // ADR-028: workflow của người dùng; danh mục không import ngược lại.
+  'workflow-library': ['workflow-catalog'],
   // ADR-027: phần finding tách từ `review`; hai phần không gọi nhau.
   findings: [],
   config: ['settings'],
