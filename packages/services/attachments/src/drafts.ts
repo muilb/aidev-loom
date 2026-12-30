@@ -2,11 +2,8 @@
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import { ApiFailure, apiError, type Attachment, type Id } from '@aidev/contracts';
+import type { Attachment, Id } from '@aidev/contracts';
 import { accept, type Accepted, type DraftInput } from './intake.ts';
-
-/** Trần số bản nháp giữ cùng lúc, cho cả app (**tạm**): đủ cho nhiều ô nhập đang soạn dở, chặn ổ đĩa đầy khi cửa sổ gửi mãi mà không bỏ. */
-export const MAX_DRAFTS = 100;
 
 export interface Draft {
   attachment: Attachment;
@@ -43,7 +40,6 @@ export function createDrafts({ dir, newId, onError }: DraftsDeps): Drafts {
   };
   drop(dir, true);
   const hold = ({ attachment, data }: Accepted): Attachment => {
-    if (drafts.size >= MAX_DRAFTS) throw new ApiFailure(apiError('conflict', 'đang giữ quá nhiều đính kèm chưa gửi', { details: { limit: MAX_DRAFTS, actual: drafts.size + 1 } }));
     fs.mkdirSync(dir, { recursive: true });
     const file = path.join(dir, attachment.id);
     try {

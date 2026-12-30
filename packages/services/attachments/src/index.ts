@@ -3,7 +3,7 @@ import { ApiFailure, apiError } from '@aidev/contracts';
 import type { KernelRouter } from '@aidev/kernel';
 import type { Drafts } from './drafts.ts';
 
-export { createDrafts, MAX_DRAFTS, type Draft, type Drafts, type DraftsDeps } from './drafts.ts';
+export { createDrafts, type Draft, type Drafts, type DraftsDeps } from './drafts.ts';
 
 /** Lệnh của bản nháp. `attachment.get` của đính kèm đã gửi và `attachment.copy` đến cùng bảng `session_inputs` (T-18-05). */
 export function registerAttachmentHandlers(router: KernelRouter, { drafts }: { drafts: Drafts }): void {

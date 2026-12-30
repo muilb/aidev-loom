@@ -14,14 +14,26 @@ const IHDR = [0, 0, 0, 13, 0x49, 0x48, 0x44, 0x52];
 const startsWith = (d: Uint8Array, bytes: readonly number[], at = 0): boolean => bytes.every((b, i) => d[at + i] === b);
 const sized = (mediaType: ImageMediaType, width: number, height: number): ImageHead | null => (width > 0 && height > 0 ? { mediaType, width, height } : null);
 
-/** `null`: không phải PNG, JPEG, phần đầu hỏng, hoặc JPEG còn mang thông tin ẩn. */
+/** `null`: không phải PNG, JPEG, phần đầu hỏng, hoặc ảnh còn mang thông tin ẩn. */
 export function readImageHead(data: Uint8Array): ImageHead | null {
   const view = new DataView(data.buffer, data.byteOffset, data.byteLength);
   if (startsWith(data, PNG)) {
     if (!startsWith(data, IHDR, PNG.length) || data.length < 24) return null;
-    return sized('image/png', view.getUint32(16), view.getUint32(20));
+    return pngHasHidden(data, view) ? null : sized('image/png', view.getUint32(16), view.getUint32(20));
   }
   return data[0] === 0xff && data[1] === 0xd8 ? readJpeg(data, view) : null;
+}
+
+/** Khối `eXIf` và ba loại khối chữ, nơi EXIF hay XMP có thể nằm. Ảnh cửa sổ đã vẽ lại không có khối nào trong số này (R6). */
+const PNG_HIDDEN = new Set(['eXIf', 'tEXt', 'zTXt', 'iTXt']);
+/** Các khối này nằm trước hay sau dữ liệu ảnh đều được, nên đi hết file; không đọc phần thân. */
+function pngHasHidden(data: Uint8Array, view: DataView): boolean {
+  for (let at = PNG.length; at + 8 <= data.length; at += 12 + view.getUint32(at)) {
+    const type = String.fromCharCode(...data.subarray(at + 4, at + 8));
+    if (PNG_HIDDEN.has(type)) return true;
+    if (type === 'IEND') return false;
+  }
+  return false;
 }
 
 /**
