@@ -103,10 +103,10 @@ Plan: [plan.md](plan.md). Mỗi task một PR dưới 400 dòng, tiêu đề `T-
 | T-17-69 | **Quay lại Projects thì giữ lần đọc đang chạy** rồi đọc thêm một lần; sửa hai test phụ thuộc thời điểm | R24; AC-17-24 | T-17-22 | B | cloud | int | 2 | done (#836) |
 | T-17-70 | **Hạn 30 giây cho một lần tra workflow**, quá hạn thì báo không đọc được, lần hỏi sau tra lại từ đầu; repo nhiều file thì tra nhanh hơn | R11, R24 | T-17-27 | B | cloud | int | 2 | done (#839) |
 | T-17-71 | **Bù test cho AC-17-36 và AC-17-38**, chỉ có test: màn hình ghi đúng "trạm khác phiên bản"; "Dừng hết" với trạm thật giữ session chờ duyệt, chờ nhập và chờ session con | AC-17-36, AC-17-38 | T-17-40 | D | cloud | int | 0 | done (#851) |
-| T-17-72 | **Trạm tự chạy sau khi bật máy, cả với tài khoản miền**: lịch gọi lại mỗi 5 phút; `station status` in lần tự chạy gần nhất và mã lỗi. Tìm ra ở phần C, bước C7 | NFR-07, plan §7 | T-17-42 | A | local | int | 2 | chờ gộp (#853); đã đạt trên máy thật ở C7 lần hai |
+| T-17-72 | **Trạm tự chạy sau khi bật máy, cả với tài khoản miền**: lịch gọi lại mỗi 5 phút; `station status` in lần tự chạy gần nhất và mã lỗi. Tìm ra ở phần C, bước C7 | NFR-07, plan §7 | T-17-42 | A | local | int | 2 | done (#853); đã đạt trên máy thật ở C7 lần hai |
 | T-17-73 | **Giới hạn số trang khi tải lịch sử thẻ**: trạm trả mãi trang đầy thì app dừng ở một số trang chốt trước, coi như không đọc hết | R11 | T-17-68 | B | cloud | int | 2 | để sau |
-| T-17-74 | **Thẻ "Chờ review" và "Xong" không ghi bước đang chạy**; chỉ thẻ "Đang làm" mới ghi. Tìm ra ở phần C | R18 | T-17-31 | C | local | int | 1 | chờ gộp (#862) |
-| T-17-75 | **`station status` tìm đúng lịch khi đặt tên khác**, và giới hạn cỡ `station.log` | NFR-07, plan §7 | T-17-72 | A | local | int | 2 | chờ gộp (#882) |
+| T-17-74 | **Thẻ "Chờ review" và "Xong" không ghi bước đang chạy**; chỉ thẻ "Đang làm" mới ghi. Tìm ra ở phần C | R18 | T-17-31 | C | local | int | 1 | done (#862) |
+| T-17-75 | **`station status` tìm đúng lịch khi đặt tên khác**, và giới hạn cỡ `station.log` | NFR-07, plan §7 | T-17-72 | A | local | int | 2 | done (#882) |
 
 T-17-56 đến T-17-70: cột AC, Phụ thuộc và Làn suy từ commit và tin giao việc, không có trong plan ban đầu.
 

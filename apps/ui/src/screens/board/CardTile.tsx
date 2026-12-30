@@ -4,7 +4,7 @@ import type { BoardCard } from '@aidev/contracts';
 import type { DragEvent, ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { visibleName } from '../sessions/common/visibleText.ts';
-import type { CardLocal } from './card-model.ts';
+import { type CardLocal, runningStep } from './card-model.ts';
 import { useBlockedText } from './useBlockedText.ts';
 import { useSkippedText } from './useSkippedText.ts';
 
@@ -23,8 +23,10 @@ export interface CardTileProps {
   drag?: { onDragStart(e: DragEvent): void; onDragEnd(): void; onDrop(e: DragEvent): void };
 }
 
-export function CardTile({ row: { card, claim }, code, assignee, reviewer, local, menu, opened, onOpen, drag }: CardTileProps) {
+export function CardTile({ row, code, assignee, reviewer, local, menu, opened, onOpen, drag }: CardTileProps) {
   const { t } = useTranslation('f17');
+  const { card, claim } = row;
+  const step = runningStep(row);
   const blockedText = useBlockedText();
   const skipped = useSkippedText(card, local);
   const accept = card.state === 'ready' && card.mode === 'agent' ? local?.accept : undefined;
@@ -33,7 +35,7 @@ export function CardTile({ row: { card, claim }, code, assignee, reviewer, local
     card.size === 'L' && t('card.split'),
     assignee === null ? t('card.noAssignee') : t('card.assignee', { name: visibleName(assignee) }),
     accept === 'accepted' && t('card.accepted'),
-    claim?.step && t('card.step', { step: visibleName(claim.step) }),
+    step && t('card.step', { step: visibleName(step) }),
     claim?.waitingApproval && t('card.waitingApproval'),
     card.prUrl !== null && 'PR',
     reviewer !== null && t('card.waitingReviewer', { name: visibleName(reviewer) }),

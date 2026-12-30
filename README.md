@@ -36,6 +36,7 @@ Package nội bộ xuất thẳng mã nguồn TS (`exports: ./src/index.ts`); im
 | `pnpm deps` | dependency-cruiser, quy tắc 01 §3.1 (`.dependency-cruiser.cjs`) |
 | `pnpm size` | LOC lõi `kernel` ≤ 9 000 (ADR-017) và từng package dịch vụ ≤ trần ADR-014 (01 §3.2), bundle renderer ≤ 1,75 MiB (ADR-021), chỉ số sức khỏe |
 | `pnpm test:coverage` | Vitest; coverage `kernel` và `packages/services/*` ≥ 85 % dòng |
+| `pnpm test --project perf` | Riêng các ca đo thời gian (`*.perf.test.ts`); `pnpm test` tự chạy chúng sau cùng, từng file một |
 | `pnpm i18n` | `apps/ui/src/locales/{vi,ja}.json` đủ khoá |
 | `pnpm trace` | `trace-check --phase 2`: strict cho AC / INV tới hết Phase 2 (03 §2, T-16-15, T-06-42); spec ở `docs/v2` hoặc `AIDEV_SPEC_DIR` |
 | `pnpm trace:feature` | `trace-check --feature F17`: đủ test hoặc biên bản thử tay (`docs/v2/manual-tests.md`) cho mọi AC của tính năng đã đóng (03 §2) |

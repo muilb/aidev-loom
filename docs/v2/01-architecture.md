@@ -70,6 +70,7 @@ packages/
     settings/         cài đặt app (Phase 2: policy, budget, Jev)
     project/          project, kiểm repo, sức khoẻ (Phase 2: cổng tạo session dùng tin cậy và ràng buộc nhóm của `service-config`)
     project-cleanup/  dọn worktree và branch remote của project (F10 R9), tách từ `project` (ADR-022)
+    project-checks/   tab Checks: xem check, tên check trong workflow, Self-test (F08 R6, R7), tách từ `project` và `config` (ADR-029)
     agents/           resolve agent theo vai trò (§3.3)
     workflow-catalog/ danh mục workflow built-in / project
     diagnostics/      gói chẩn đoán, che secret (§11)
@@ -122,7 +123,7 @@ contracts  ◀── kernel (lõi) ◀── services/* ◀── engine-host �
 - `contracts` không phụ thuộc gì (ngoài zod).
 - `kernel` không import adapter / provider cụ thể; chỉ biết interface (`AgentProvider`, `DecisionProvider`, `Workspace`, `ProcessRunner`, `IsolationProvider`, `MemorySource`, `MemoryIndex`, `RetrievalStrategy`, `Consolidator`) khai báo trong `contracts`/`kernel`. Interface memory khai báo ở đây; bản cài đặt nằm ở `services/memory` và `services/memory-retrieval` (ADR-013 §2, ADR-018).
 - `kernel` không import `services/*` (cả test). Lõi gọi tới phần dịch vụ chỉ qua port do `engine-host` nối lúc khởi động.
-- `services/*` chỉ import API công khai `@aidev/kernel` (không import sâu vào file nội bộ của lõi), `contracts` và package dịch vụ được phép: `service-agents` → `service-settings`; `service-workflow-catalog` → `service-agents`, `service-settings`; `service-diagnostics` → `service-settings`; `service-views` → `service-project`; `service-memory` → `service-memory-retrieval`; `service-memory-retrieval` không phụ thuộc lõi hay package dịch vụ nào (ADR-018); `service-project` → `service-config`, `service-project-cleanup`; `service-project-cleanup` không phụ thuộc package dịch vụ nào (ADR-022); `service-audit` → `service-views`, `service-settings`, `service-diagnostics`; `service-config` → `service-settings` (đọc git qua port do `engine-host` nối); `service-decisions`, `service-review` không phụ thuộc package dịch vụ nào (ADR-014 §2); `service-findings` cũng vậy (ADR-027); `service-board` → `service-station-link`, `service-board-claims`, `service-board-take`; `service-board-take` → `service-station-link` (ADR-024); `service-board-claims` → `service-station-link` (ADR-026); `service-station-link` không phụ thuộc package dịch vụ nào (ADR-019 §2, ADR-023). Không import `steps`, `engine-host`, `adapters`, `providers`, `apps`.
+- `services/*` chỉ import API công khai `@aidev/kernel` (không import sâu vào file nội bộ của lõi), `contracts` và package dịch vụ được phép: `service-agents` → `service-settings`; `service-workflow-catalog` → `service-agents`, `service-settings`; `service-diagnostics` → `service-settings`; `service-views` → `service-project`; `service-memory` → `service-memory-retrieval`; `service-memory-retrieval` không phụ thuộc lõi hay package dịch vụ nào (ADR-018); `service-project` → `service-config`, `service-project-checks`, `service-project-cleanup`; `service-project-checks` → `service-config` (ADR-029); `service-project-cleanup` không phụ thuộc package dịch vụ nào (ADR-022); `service-audit` → `service-views`, `service-settings`, `service-diagnostics`; `service-config` → `service-settings` (đọc git qua port do `engine-host` nối); `service-decisions`, `service-review` không phụ thuộc package dịch vụ nào (ADR-014 §2); `service-findings` cũng vậy (ADR-027); `service-board` → `service-station-link`, `service-board-claims`, `service-board-take`; `service-board-take` → `service-station-link` (ADR-024); `service-board-claims` → `service-station-link` (ADR-026); `service-station-link` không phụ thuộc package dịch vụ nào (ADR-019 §2, ADR-023). Không import `steps`, `engine-host`, `adapters`, `providers`, `apps`.
 - Entry `@aidev/kernel/testing` (helper test dùng chung của lõi) chỉ file test được import (quy tắc `kernel-testing-only-in-tests`); test của `services/*` được dùng entry này (ADR-013 §3, bước 5).
 - `steps`, `adapters/*`, `providers/*` chỉ biết lõi, không import `services/*`.
 - `apps/station` **chỉ** import `contracts`, `adapters/store` và `station-board`; không lõi, package dịch vụ, provider hay SDK AI. Không phần nào khác import `apps/station` (ADR-019 §2).
@@ -139,7 +140,7 @@ contracts  ◀── kernel (lõi) ◀── services/* ◀── engine-host �
 | Một file `.ts/.tsx` | 400 dòng (không tính test) |
 | Một hàm | 80 dòng |
 | Package `kernel` (lõi) | 9 000 dòng, không gắn với phase (ADR-017) |
-| Package dịch vụ `services/*` | `project` 1 600, `project-cleanup` 300 (ADR-022), `views` 1 400, `agents` 1 000, `workflow-catalog` 1 000, `diagnostics` 600, `settings` 500, `memory` 3 000 (ADR-016), `memory-retrieval` 2 400 (ADR-018), `decisions` 900, `audit` 1 000, `review` 400 và `findings` 800 (ADR-027), `config` 1 200 (ADR-014 §4); `board` 1 600 (ADR-026), `station-link` 1 000 (ADR-023), `board-take` 500 (ADR-024), `board-claims` 600 (ADR-026) |
+| Package dịch vụ `services/*` | `project` 1 600, `project-cleanup` 300 (ADR-022), `project-checks` 800 (ADR-029), `views` 1 400, `agents` 1 000, `workflow-catalog` 1 000, `diagnostics` 600, `settings` 500, `memory` 3 000 (ADR-016), `memory-retrieval` 2 400 (ADR-018), `decisions` 900, `audit` 1 000, `review` 400 và `findings` 800 (ADR-027), `config` 1 200 (ADR-014 §4); `board` 1 600 (ADR-026), `station-link` 1 000 (ADR-023), `board-take` 500 (ADR-024), `board-claims` 600 (ADR-026) |
 | `station-board` | 1 200 dòng (ADR-025) |
 | `apps/station` | 1 600 dòng (ADR-025) |
 | Một step type | 300 dòng |
@@ -477,7 +478,7 @@ Quy tắc trên chỉ đúng khi engine cũ đã chết, nên mỗi `AIDEV_HOME`
 | Vỏ desktop | **Electron** | SDK Claude/Codex là package Node và spawn CLI → cần Node; Electron có sẵn Node trong main/utilityProcess | Tauri: phải kèm Node sidecar → 2 runtime, đóng gói phức tạp hơn |
 | Ngôn ngữ | TypeScript strict | Một ngôn ngữ cho UI + engine | — |
 | UI | React + Vite; TanStack Query (cache, invalidate theo event); Radix primitives (a11y) | Đơn giản, phổ biến | — |
-| Editor workflow | Monaco + monaco-yaml với JSON Schema sinh từ zod | Gợi ý, validate tức thì → custom workflow dễ | Form editor (phase sau) |
+| Editor workflow | CodeMirror 6 với JSON Schema sinh từ zod; engine kiểm lỗi *(ADR-028)* | Gợi ý, validate tức thì → custom workflow dễ; nhẹ hơn Monaco nhiều lần | Monaco + monaco-yaml; form editor (phase sau) |
 | DB | SQLite WAL qua **`better-sqlite3` 13.x** (prebuild N-API, một file `.node` chạy được ở Node lẫn Electron, không rebuild; chỉ adapter store import) | Một file, transaction thật; cùng bản SQLite ở app, CLI và test *(ADR-005)* | `node:sqlite` khi toolchain ≥ Node 24.15 và module lên Stable (ADR mới) |
 | Schema | zod → JSON Schema | Một nguồn cho validate UI, engine, YAML | — |
 | Test | Vitest; Playwright `_electron` cho E2E | Chạy được trên runner Windows của CI | — |
