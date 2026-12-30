@@ -42,6 +42,9 @@ export const PrFeedbackViewSchema = z.strictObject({
 });
 export type PrFeedbackView = z.infer<typeof PrFeedbackViewSchema>;
 
+/** Mã trong tên khung của `prFeedbackRequest`: màn chọn sinh mới cho mỗi lần giao bằng bộ sinh ngẫu nhiên an toàn (64 bit). */
+export const PrFrameIdSchema = z.string().regex(/^[0-9a-f]{16}$/);
+
 /** Góp ý chọn gửi kèm bản đã xem; `headSha` là commit cuối đã hiện, null khi chưa đọc được PR (R15). Khác bản hiện có → `feedback_changed`. */
 export const PrFeedbackStartInputSchema = z
   .strictObject({
@@ -49,6 +52,8 @@ export const PrFeedbackStartInputSchema = z
     headSha: CommitShaSchema.nullable(),
     items: z.array(z.strictObject({ id: PrFeedbackItemSchema.shape.id, contentHash: PrFeedbackItemSchema.shape.contentHash })).max(maxItems),
     note: z.string().max(PR_FEEDBACK_LIMITS.given).optional(),
+    /** Mã khung của chữ người dùng đã xem, để engine soạn ra đúng chữ đó. */
+    frameId: PrFrameIdSchema,
     /** Người dùng chọn "Mở PR mới". */
     newPr: z.literal(true).optional(),
   })

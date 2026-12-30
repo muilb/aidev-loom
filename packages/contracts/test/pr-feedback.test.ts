@@ -35,11 +35,15 @@ describe('một góp ý', () => {
 });
 
 describe('pr.feedback.start', () => {
-  const ok = (extra: object) => PrFeedbackStartInputSchema.safeParse({ sessionId: id, headSha: sha, items: [], ...extra }).success;
+  const ok = (extra: object) => PrFeedbackStartInputSchema.safeParse({ sessionId: id, headSha: sha, items: [], frameId: '0123456789abcdef', ...extra }).success;
   const one = { id: 'IC_1', contentHash: hash };
   it('phải có góp ý hoặc ý ghi thêm, không chọn trùng; ghi thêm tối đa 4 000 ký tự', () => {
     expect([ok({ items: [one] }), ok({ note: 'sửa nhé' }), ok({ note: 'x'.repeat(4000) })]).toEqual([true, true, true]);
     expect([ok({}), ok({ note: ' \n' }), ok({ items: [one, one] }), ok({ note: 'x'.repeat(4001) })]).toEqual([false, false, false, false]);
+  });
+
+  it('R14: bắt buộc có mã khung đúng 16 chữ số hex', () => {
+    expect(['', '0123456789ABCDEF', '0123456789abcde', 'x"> 456789abcdef', undefined].map((frameId) => ok({ items: [one], frameId }))).toEqual([false, false, false, false, false]);
   });
 
   it('R15: chưa đọc được PR → chỉ giao ý ghi thêm và phải chọn mở PR mới', () => {
