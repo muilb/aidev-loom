@@ -6,6 +6,7 @@
 import { ApiFailure, apiError, workflowDraftHashInput, workflowJsonSchemas, type ApiOutput, type ApiParsedInput, type WorkflowSkipped, type WorkflowSummary } from '@aidev/contracts';
 import { FAKE_CHAT_WORKFLOW, FAKE_FIX_TICKET_WORKFLOW, FAKE_IMPLEMENT_WORKFLOW, fakePreview, type FakeStep } from '../../dialogs/new-session/fake.ts';
 import { FAKE_PROJECT_IDS } from '../projects/fake.ts';
+import { createFakeDryRun } from './dry-run/fake.ts';
 import { createFakeMine, fakeHash, yamlOf, type FakeMine } from './fake-mine.ts';
 import { fakeValidate } from './fake-validate.ts';
 import { SOURCE_ORDER, workflowKey } from './model.ts';
@@ -92,9 +93,16 @@ export function createFakeWorkflows(opts: FakeWorkflowsOptions = {}) {
   const onlyMine = (source: string | undefined) => {
     if (source !== 'user') throw new ApiFailure(apiError('unsupported', 'fake: chỉ có xác nhận workflow của người dùng', { reason: 'fake_not_implemented' }));
   };
+  const rowText = ({ id, source, projectId }: Pick<ApiParsedInput<'workflow.get'>, 'id' | 'source' | 'projectId'>) => {
+    const row = rowsOf(projectId).find((w) => w.id === id && (source === undefined ? w.effective : w.source === source));
+    if (!row) throw notFound(source, id);
+    return { ...(row.source === 'user' ? mine.source(id) : yamlOf(row, stepsFor(row, opts.steps))), source: row.source };
+  };
+  const rules = { checks: opts.checks ?? (() => ['lint', 'unit']), hasPrompt: mine.hasPrompt };
   return {
     mine,
     handlers: {
+      ...createFakeDryRun({ source: rowText, ...rules }),
       'workflow.list': (input: ApiParsedInput<'workflow.list'>): ApiOutput<'workflow.list'> => {
         const items = rowsOf(input.projectId);
         if (!input.includeShadowed) return { items: items.filter((w) => w.effective) };
@@ -109,14 +117,11 @@ export function createFakeWorkflows(opts: FakeWorkflowsOptions = {}) {
       },
       'workflow.source': ({ id, source, projectId }: ApiParsedInput<'workflow.source'>): ApiOutput<'workflow.source'> => {
         if (source === 'user') return mine.source(id);
-        const row = rowsOf(projectId).find((w) => w.id === id && w.source === source);
-        if (!row) throw notFound(source, id);
-        const text = yamlOf(row, stepsFor(row, opts.steps));
+        const text = rowText({ id, source, projectId });
         return { yaml: text.yaml, prompts: [...text.prompts], hash: fakeHash(workflowDraftHashInput(text)) };
       },
       'workflow.schema': (): ApiOutput<'workflow.schema'> => workflowJsonSchemas(),
-      'workflow.validate': (input: ApiParsedInput<'workflow.validate'>): ApiOutput<'workflow.validate'> =>
-        fakeValidate(input, { checks: opts.checks ?? (() => ['lint', 'unit']), hasPrompt: mine.hasPrompt }),
+      'workflow.validate': (input: ApiParsedInput<'workflow.validate'>): ApiOutput<'workflow.validate'> => fakeValidate(input, rules),
       'workflow.save': mine.save,
       'workflow.delete': mine.remove,
       'workflow.trustInfo': (input: ApiParsedInput<'workflow.trustInfo'>): ApiOutput<'workflow.trustInfo'> => {
@@ -140,10 +145,39 @@ export const FAKE_SKIPPED: WorkflowSkipped[] = [
   { file: '.aidev/workflows/tat-ca.yaml', reason: 'too_large', message: 'File lớn hơn 64 KB' },
 ];
 
+/** Có tham số, bước `decide` và vòng quay lại, để xem khung chạy thử. */
+const DEV_DECIDE = `schema: aidev/workflow@1
+id: phan-loai-yeu-cau
+title: Phân loại yêu cầu rồi làm
+params:
+  nhanh: {"type":"boolean","default":false,"label":"Bỏ qua bước duyệt"}
+steps:
+  - id: loai
+    uses: decide
+    with: { state: x, question: { type: choice, instructions: Loại gì?, options: { docs: tài liệu, code: mã nguồn } }, on_uncertain: human }
+  - id: viet
+    uses: agent
+    when: steps.loai.output.label == docs
+    with: { role: implementer, profile: workspace-write, prompt: Viết tài liệu }
+  - id: sua
+    uses: agent
+    when: steps.loai.output.label == code
+    with: { role: implementer, profile: workspace-write, prompt: Sửa code }
+  - id: test
+    uses: check
+    with: { checks: [unit] }
+    on_fail: { goto: loai, max_attempts: 5, feedback: findings }
+  - id: duyet
+    uses: approval
+    when: not params.nhanh
+    with: { title: Duyệt, show: [diff] }
+`;
+
 /** Bản của tôi thay `implement` có sẵn, và một bản vừa bị sửa ngoài app. */
 const DEV_MINE: FakeMine[] = [
   yamlOf({ ...FAKE_BUILT_IN_IMPLEMENT, title: 'Thực hiện, thêm bước lint' }, [...(FAKE_STEPS['built-in:implement'] ?? []).slice(0, 4), { id: 'lint', uses: 'check' }, { id: 'pr', uses: 'git.pr' }]),
   { ...yamlOf({ ...FAKE_CHAT_WORKFLOW, id: 'soat-tai-lieu', title: 'Soát tài liệu', description: 'Tìm chỗ tài liệu lệch với code' }, [{ id: 'soat' }]), trusted: false },
+  { yaml: DEV_DECIDE, prompts: [] },
 ];
 
 /** Dữ liệu cho `vite dev`: mọi project có `fix-ticket` và bản nhóm của `implement`; `web-shop` có thêm file bị bỏ qua. */

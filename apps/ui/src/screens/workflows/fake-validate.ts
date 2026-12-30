@@ -1,7 +1,11 @@
 // `workflow.validate` ở engine giả (F05 R4, R11; T-05-29). Không parse YAML: chỉ đọc các dòng viết theo kiểu của `yamlOf`, đủ để có vài
 // lỗi thường gặp với đúng mã, mức và dòng của `workflow-library/src/validate.ts`, `project-check.ts`. Gợi ý lấy tên gần nhất theo chữ chung.
-import { ApiFailure, apiError, WORKFLOW_STEP_TYPES, type ApiOutput, type ApiParsedInput, type PreviewStep, type WorkflowDraftIssue } from '@aidev/contracts';
-import { fileKey } from './editor/yaml-text.ts';
+import {
+  ApiFailure, apiError, evalWhen, parseWhen, validateSessionInput, WORKFLOW_STEP_TYPES, type ApiOutput, type ApiParsedInput, type PreviewStep, type WorkflowDraftIssue,
+} from '@aidev/contracts';
+import { parseSteps } from './dry-run/fake-yaml.ts';
+import { fileKey, readField } from './editor/yaml-text.ts';
+import { paramsOf } from './fake-mine.ts';
 
 type Issue = WorkflowDraftIssue;
 type Output = ApiOutput<'workflow.validate'>;
@@ -54,10 +58,11 @@ function stepIssues(block: readonly FakeLine[], i: number, before: readonly stri
   if (goto && !before.includes(goto.raw)) add('error', 'goto_not_before', ['on_fail', 'goto'], goto, `goto "${goto.raw}" không phải bước đứng trước`, near(goto.raw, before));
   if (file && !d.prompts?.some((p) => fileKey(p.path) === fileKey(file.raw)) && !o.hasPrompt(file.raw)) add('error', 'prompt_not_found', ['with', 'prompt_file'], file, `không có file prompt "${file.raw}"`);
   if (uses?.raw !== 'check') return out;
-  if (!checks) add('error', 'invalid_with', ['with', 'checks'], uses, 'Invalid input: expected array, received undefined');
-  if (!checks) return out;
-  if (d.projectId === undefined) add('warning', 'checks_need_project', ['with', 'checks'], checks, 'chọn project để kiểm tên check');
-  else {
+  // Thiếu khoá: engine chỉ vào khoá cha gần nhất, tức là đầu bước.
+  const start = { raw: '', at: { line: block[0]?.no ?? 1, column: 1, end: { line: block[0]?.no ?? 1, column: 1 } } };
+  if (!checks) add('error', 'invalid_with', ['with', 'checks'], start, 'Invalid input: expected array, received undefined');
+  if (d.projectId === undefined) add('warning', 'checks_need_project', ['with', 'checks'], checks ?? start, 'chọn project để kiểm tên check');
+  else if (checks) {
     const names = o.checks(d.projectId) ?? null;
     if (names === null) add('error', 'checks_missing', ['with', 'checks'], checks, 'không dùng được .aidev/checks.yaml: không có file');
     else for (const n of checks.raw.replace(/[[\]]/g, '').split(/, */)) if (!names.includes(n)) add('error', 'check_unknown', ['with', 'checks', '0'], checks, `check "${n}" không có trong .aidev/checks.yaml`, near(n, names));
@@ -65,15 +70,16 @@ function stepIssues(block: readonly FakeLine[], i: number, before: readonly stri
   return out;
 }
 
-/** Như engine: bước `policy` tự chèn trước `git.pr`, cùng điều kiện. */
-const previewOf = (block: readonly FakeLine[], id: string, policy: string): PreviewStep[] => {
-  const goto = valueOf(block, 'goto')?.raw;
-  const step: PreviewStep = {
-    id, uses: valueOf(block, 'uses')?.raw ?? '', skipped: false, auto: false, when: valueOf(block, 'when')?.raw ?? null,
-    onFail: goto === undefined ? 'stop' : { goto, maxAttempts: Number(valueOf(block, 'max_attempts')?.raw ?? 1), feedback: 'findings' },
+/** Như engine: `when` tính với tham số mặc định; đọc kết quả của bước khác thì chưa biết nên không tính là bỏ qua. */
+function previewOf(yaml: string): PreviewStep[] {
+  const defaults = validateSessionInput({ params: paramsOf(yaml), input: { request: 'none' } }, {});
+  const params = defaults.ok ? defaults.value.params : {};
+  const skipped = (when: string | null) => {
+    const e = when === null ? null : parseWhen(when);
+    return e !== null && !e.path.startsWith('steps.') && !evalWhen(e, { params });
   };
-  return step.uses === 'git.pr' ? [{ ...step, id: policy, uses: 'policy', auto: true, onFail: 'stop' }, step] : [step];
-};
+  return parseSteps(yaml).map(({ id, uses, auto, when, onFail }) => ({ id, uses, auto, when, onFail, skipped: skipped(when) }));
+}
 
 const whole = (line: number, code: string, message: string, path: string[] = []): Output => ({ issues: [{ severity: 'error', code, path, line, column: 1, message }], steps: null });
 
@@ -89,11 +95,8 @@ export function fakeValidate(d: ApiParsedInput<'workflow.validate'>, o: FakeVali
   const bad = ids.findIndex((id) => !/^[a-z][a-z0-9-]{0,39}$/.test(id));
   if (bad >= 0) return whole(steps[bad]?.[0]?.no ?? 1, 'schema', 'Invalid input: expected string, received undefined', ['id']);
   const issues = steps.flatMap((b, i) => stepIssues(b, i, ids.slice(0, i), d, o));
+  const id = lines.find(({ text }) => /^id:/.test(text));
+  if (readField(d.yaml, 'id') === 'chat') issues.push({ severity: 'error', code: 'reserved_id', path: ['id'], line: id?.no ?? 1, column: 1, message: 'id "chat" dành riêng cho chat của app, hãy đặt id khác' });
   const rank = (i: Issue) => (i.severity === 'error' ? 0 : 1);
-  const isPr = (b: readonly FakeLine[]) => valueOf(b, 'uses')?.raw === 'git.pr';
-  const policy = (i: number) => {
-    const n = steps.slice(0, i).filter(isPr).length + 1;
-    return n === 1 ? 'policy' : `policy-${n}`;
-  };
-  return { issues: issues.sort((a, b) => rank(a) - rank(b) || a.line - b.line), steps: steps.flatMap((b, i) => previewOf(b, ids[i] ?? '', policy(i))) };
+  return { issues: issues.sort((a, b) => rank(a) - rank(b) || a.line - b.line), steps: previewOf(d.yaml) };
 }

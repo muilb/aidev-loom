@@ -1,11 +1,12 @@
 // Khung chính khi mở một workflow "của tôi" (F05 R2, R8, R9, §5; T-05-28): đầu trang, trạng thái xác nhận bản sửa ngoài app (R2b), ô soạn
 // và xem trước. Trạng thái ở `useWorkflowDraft`, `useSaveWorkflow`; ở đây chỉ ghép các phần, phần mới của T-05-29 đến T-05-32 thêm vào đây.
 import type { WorkflowSummary } from '@aidev/contracts';
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { UnsavedMark } from '../../../components/UnsavedMark.tsx';
 import { toApiError } from '../../../engine/transport.ts';
 import { visibleCode } from '../../sessions/common/visibleText.ts';
+import { DryRunButton, MyDryRun } from '../dry-run/DryRun.tsx';
 import { WorkflowTrustPanel } from '../trust/WorkflowTrustPanel.tsx';
 import { WorkflowTrustStatus, useWorkflowTrustEntry } from '../trust/WorkflowTrustStatus.tsx';
 import { WorkflowHead } from '../WorkflowHead.tsx';
@@ -52,6 +53,7 @@ export function MyWorkflow({ id, row, projectId, arrival, onOpen, onGone }: MyWo
   const article = useRef<HTMLElement>(null);
   const trust = useWorkflowTrustEntry(() => article.current?.focus());
   const state = useWorkflowDraft(id, row !== undefined);
+  const [trying, setTrying] = useState(false);
   const check = useDraftCheck(state.text, projectId);
   const save = useSaveWorkflow(state, (saved) => {
     if (saved !== id) onOpen(saved, 'saved');
@@ -71,13 +73,19 @@ export function MyWorkflow({ id, row, projectId, arrival, onOpen, onGone }: MyWo
         badge={<UnsavedMark prefix={myDraftKey(id)} />}
         copy={{ id, source: 'user', title, projectId, text: state.dirty ? (state.text ?? undefined) : undefined }}
         onCopied={(to) => onOpen(to, 'copied')}
-        actions={row && state.text?.hash != null && <DeleteWorkflow id={id} title={title} hash={state.text.hash} dirty={state.dirty} onDeleted={() => onGone(t('delete.done', { title }))} />}
+        actions={
+          <>
+            {state.text && <DryRunButton open={trying} onToggle={setTrying} />}
+            {row && state.text?.hash != null && <DeleteWorkflow id={id} title={title} hash={state.text.hash} dirty={state.dirty} onDeleted={() => onGone(t('delete.done', { title }))} />}
+          </>
+        }
       />
       {row?.description && (
         <p>
           <bdi>{visibleCode(row.description)}</bdi>
         </p>
       )}
+      {trying && <MyDryRun state={state} check={check} row={row} />}
       {trust.target ? (
         <WorkflowTrustPanel target={trust.target} onDone={trust.done} onBack={trust.back} />
       ) : (

@@ -7,7 +7,7 @@ import {
 import type { FakeStep } from '../../dialogs/new-session/fake.ts';
 import { fileKey, promptRefs, readField, type WorkflowText } from './editor/yaml-text.ts';
 
-const USES = new Set(['agent', 'approval', 'check', 'command', 'decide', 'git.commit', 'git.pr', 'review']);
+const USES = new Set(['agent', 'approval', 'check', 'command', 'decide', 'git.commit', 'git.pr', 'input', 'review']);
 
 /** 64 chữ hex đổi theo nội dung; không phải SHA-256 thật. */
 export function fakeHash(text: string): string {
@@ -21,6 +21,12 @@ export function fakeHash(text: string): string {
 }
 const hashOf = (t: WorkflowText) => fakeHash(workflowDraftHashInput(t));
 
+/** `params:` viết mỗi tham số một dòng, khai báo ở dạng JSON (cũng là YAML). */
+export function paramsOf(yaml: string): WorkflowSummary['params'] {
+  const block = /^params:\r?\n((?: {2}\w+: \{.*\}\r?\n)+)/m.exec(yaml)?.[1] ?? '';
+  return Object.fromEntries([...block.matchAll(/^ {2}(\w+): (\{.*\})\r?$/gm)].map((m) => [m[1] ?? '', JSON.parse(m[2] ?? '{}') as WorkflowSummary['params'][string]]));
+}
+
 /** Chữ gốc giả của một dòng: có chú thích, mỗi bước `agent` một file prompt. */
 export function yamlOf(w: WorkflowSummary, steps: readonly FakeStep[]): WorkflowText {
   const own = steps.filter((s) => !s.auto);
@@ -31,10 +37,11 @@ export function yamlOf(w: WorkflowSummary, steps: readonly FakeStep[]): Workflow
     ...(s.when === undefined ? [] : [`    when: ${s.when}`]),
     ...(agent(s) ? [`    with: { role: assistant, profile: read-only, prompt_file: prompts/${s.id}.md }`] : []),
     ...(s.uses === 'check' ? ['    with: { checks: [lint] }'] : []),
-    ...(typeof s.onFail === 'object' ? [`    on_fail: { goto: ${s.onFail.goto}, max_attempts: ${s.onFail.maxAttempts} }`] : []),
+    ...(typeof s.onFail === 'object' ? [`    on_fail: { goto: ${s.onFail.goto}, max_attempts: ${s.onFail.maxAttempts} }`] : s.onFail === 'continue' ? ['    on_fail: continue'] : []),
   ]);
+  const params = Object.entries(w.params).map(([name, decl]) => `  ${name}: ${JSON.stringify(decl)}`);
   return {
-    yaml: ['# Chú thích của người viết', 'schema: aidev/workflow@1', `id: ${w.id}  # tên trong máy`, `title: ${w.title}`, ...(w.description === null ? [] : [`description: ${w.description}`]), 'steps:', ...lines, ''].join('\n'),
+    yaml: ['# Chú thích của người viết', 'schema: aidev/workflow@1', `id: ${w.id}  # tên trong máy`, `title: ${w.title}`, ...(w.description === null ? [] : [`description: ${w.description}`]), ...(params.length > 0 ? ['params:', ...params] : []), 'steps:', ...lines, ''].join('\n'),
     prompts: own.filter(agent).map((s) => ({ path: `prompts/${s.id}.md`, text: `Prompt của bước ${s.id}\n` })),
   };
 }
@@ -124,8 +131,8 @@ export function createFakeMine({ rows, texts, broken }: FakeMineOptions) {
     return e;
   };
   const summary = ([id, e]: [string, Entry]): WorkflowSummary => ({
-    input: { request: 'optional' }, params: {}, workspace: 'none', ...e.base,
-    id, source: 'user', title: readField(e.yaml, 'title') ?? id, description: readField(e.yaml, 'description'), stepCount: stepsOf(e.yaml).length, overridden: false, effective: true,
+    input: { request: 'optional' }, workspace: 'none', ...e.base,
+    params: paramsOf(e.yaml), id, source: 'user', title: readField(e.yaml, 'title') ?? id, description: readField(e.yaml, 'description'), stepCount: stepsOf(e.yaml).length, overridden: false, effective: true,
   });
 
   return {

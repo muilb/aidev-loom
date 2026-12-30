@@ -330,8 +330,8 @@ describe('Khung xem trước (F05 R5)', () => {
     for (const [g, row, first] of [['built-in', /^Chat/, 'chat'], ['project:web-shop', /fix-ticket/, 'main'], ['project:web-shop', /bản nhóm/, 'code']] as const) {
       const a = await article(g, row);
       expect(stepIds(within(a).getByRole('table', { name: 'Các bước' }))[0]).toBe(first);
-      // Nút trong khung: Nhân bản, và lối vào màn tin cậy, chỉ với workflow của project (T-05-15).
-      expect(within(a).queryAllByRole('button').map((b) => b.textContent)).toEqual(g === 'built-in' ? ['Nhân bản'] : ['Nhân bản', 'Xem và tin cậy']);
+      // Nút trong khung: Nhân bản, Chạy thử (T-05-32), và lối vào màn tin cậy, chỉ với workflow của project (T-05-15).
+      expect(within(a).queryAllByRole('button').map((b) => b.textContent)).toEqual(g === 'built-in' ? ['Nhân bản', 'Chạy thử'] : ['Nhân bản', 'Chạy thử', 'Xem và tin cậy']);
       for (const name of [/Lưu/, /Xoá/, /Dry-run/]) expect(screen.queryByRole('button', { name })).toBeNull();
     }
     // `on_fail: continue` ghi bằng chữ, không vẽ mũi tên; không có bước tự chèn thì không có dòng giải thích.
