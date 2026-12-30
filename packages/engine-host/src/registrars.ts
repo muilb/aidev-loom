@@ -12,6 +12,7 @@ import { registerAuditHandlers } from '@aidev/service-audit';
 import { type DiagnosticsOptions, registerDiagnosticsHandlers } from '@aidev/service-diagnostics';
 import { registerProjectHandlers, type SelfTestPort } from '@aidev/service-project';
 import { registerFindingsHandlers } from '@aidev/service-findings';
+import { createPrStore } from '@aidev/service-pr-feedback';
 import { registerReviewHandlers } from '@aidev/service-review';
 import { registerSettingsHandlers } from '@aidev/service-settings';
 import { memoryTotals, registerChatListHandlers, registerTreeViewHandlers, registerApprovalViewHandlers } from '@aidev/service-views';
@@ -35,6 +36,7 @@ import { previewPorts } from './preview.ts';
 import { gitMemoryPorts } from './memory-tree.ts';
 import { registerMemoryWithEval } from './memory-eval.ts';
 import { engineCatalog } from './project-workflows.ts';
+import { prFeedbackRegistrar } from './pr-feedback.ts';
 import { sessionDiffDeps } from './session-diff.ts';
 import { type CheckedWorkflowFiles, previewPromptText, registerWorkflowTrustHandlers } from './workflow-trust.ts';
 
@@ -99,6 +101,22 @@ function repeat(fn: () => void, ms: number): () => void {
   return () => clearInterval(t);
 }
 
+/** Job nền F13 (T-13-01): topic `audit`, `audit.cancel`; tắt engine → job dở bị bỏ. */
+function auditRegistrar({ diagnostics, onError, onClose }: RegistrarDeps): HandlerRegistrar {
+  const homeRoot = diagnostics?.home?.root;
+  return (r) => {
+    // `audit.verify` (T-13-03): neo đọc từ `<AIDEV_HOME>/logs/audit-anchors.log` (gốc lấy từ tuỳ chọn chẩn đoán).
+    const anchors = homeRoot ? { anchors: anchorFileReader(path.join(homeRoot, ANCHORS_FILE)) } : {};
+    // `audit.export` (T-13-06): transcript dưới `<AIDEV_HOME>`, che khoá env của provider như gói chẩn đoán.
+    const exportPorts = { home: homeRoot, secretEnvKeys: () => diagnostics?.secretEnvKeys ?? [] };
+    // `data.cleanupPreview`, `data.cleanup` (T-13-10, T-13-11): file phiên SDK đo và xoá qua cổng của provider (F06 R17), không tự
+    // duyệt thư mục của SDK. Nén nền khi rảnh chỉ bật khi có chỗ đăng ký việc dừng.
+    const { providers } = r.services as AgentServices;
+    const jobs = registerAuditHandlers(r, { ...(onError ? { onError } : {}), ...anchors, ...exportPorts, providers, every: onClose && repeat, forget: createPrStore(r.services).forget });
+    onClose?.(() => jobs.close());
+  };
+}
+
 /** Soạn workflow của người dùng (F05, T-05-20); vắng thư mục của người dùng → `unsupported`. */
 function libraryRegistrars({ userFiles }: RegistrarDeps): HandlerRegistrar[] {
   return userFiles ? [(r) => registerWorkflowLibraryHandlers(r, { promptText: (file) => Promise.resolve(userFiles.promptText(file)) })] : [];
@@ -130,18 +148,10 @@ export function handlerRegistrars(deps: RegistrarDeps): readonly HandlerRegistra
   let boardEdited = (): void => undefined;
   const settings: HandlerRegistrar = (r) => registerSettingsHandlers(r, { onBoardEdited: () => boardEdited(), checkRoles: implementerChainCheck(r.services), ...(systemLocales ? { systemLocales } : {}) });
   const diag: HandlerRegistrar = (r) => registerDiagnosticsHandlers(r, diagnostics ?? {});
-  // Job nền F13 (T-13-01): topic `audit`, `audit.cancel`; tắt engine → job dở bị bỏ.
-  const audit: HandlerRegistrar = (r) => {
-    // `audit.verify` (T-13-03): neo đọc từ `<AIDEV_HOME>/logs/audit-anchors.log` (gốc lấy từ tuỳ chọn chẩn đoán).
-    const anchors = homeRoot ? { anchors: anchorFileReader(path.join(homeRoot, ANCHORS_FILE)) } : {};
-    // `audit.export` (T-13-06): transcript dưới `<AIDEV_HOME>`, che khoá env của provider như gói chẩn đoán.
-    const exportPorts = { home: homeRoot, secretEnvKeys: () => diagnostics?.secretEnvKeys ?? [] };
-    // `data.cleanupPreview`, `data.cleanup` (T-13-10, T-13-11): file phiên SDK đo và xoá qua cổng của provider (F06 R17), không tự
-    // duyệt thư mục của SDK. Nén nền khi rảnh chỉ bật khi có chỗ đăng ký việc dừng.
-    const { providers } = r.services as AgentServices;
-    const jobs = registerAuditHandlers(r, { ...(onError ? { onError } : {}), ...anchors, ...exportPorts, providers, every: deps.onClose && repeat });
-    deps.onClose?.(() => jobs.close());
-  };
+  // Góp ý trên PR (F10 R12, T-10-37): cần workspace git dùng chung; chỉ đọc nền khi có chỗ đăng ký việc dừng.
+  const prFeedback: HandlerRegistrar[] = git?.workspace
+    ? [prFeedbackRegistrar({ workspace: git.workspace, every: deps.onClose && repeat, onError, onClose: deps.onClose })]
+    : [];
   // F15: cổng đọc `.aidev/memory/` và danh sách file ở commit cấu hình (T-15-03, T-15-13), DB cho `episodes` / `personal` (T-15-04);
   // `memory.eval.run` (T-15-15).
   const memory: HandlerRegistrar = (r) => registerMemoryWithEval(r, { db: r.services.db, totals: (projectId, from) => memoryTotals(r.services, { projectId, from }), ...(onError ? { onError } : {}), ...(git ? gitMemoryPorts(git.git, r.services.db, onError) : {}) }, git?.git);
@@ -181,8 +191,9 @@ export function handlerRegistrars(deps: RegistrarDeps): readonly HandlerRegistra
     ...(deps.decisions ? [deps.decisions] : []),
     ...(deps.guardTest ? [deps.guardTest] : []),
     ...(deps.stationKey ? [boardRegistrar({ key: deps.stationKey, dispatch, onEdited: (f) => (boardEdited = f), onClose: deps.onClose, onError })] : []),
+    ...prFeedback,
     // audit đứng cuối (test audit-wiring lấy registrar cuối).
-    audit,
+    auditRegistrar(deps),
   ];
 }
 

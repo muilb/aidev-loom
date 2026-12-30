@@ -452,6 +452,9 @@ importers:
       '@aidev/service-memory-retrieval':
         specifier: workspace:*
         version: link:../services/memory-retrieval
+      '@aidev/service-pr-feedback':
+        specifier: workspace:*
+        version: link:../services/pr-feedback
       '@aidev/service-project':
         specifier: workspace:*
         version: link:../services/project
