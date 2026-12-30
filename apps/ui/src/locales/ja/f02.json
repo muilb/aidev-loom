@@ -54,6 +54,7 @@
     "agents": "エージェント",
     "agent": "{{role}}：{{provider}} / {{model}}",
     "agentNone": "{{role}}：使用できるエージェントがありません",
+    "reviewer": "ステップ「{{step}}」のレビュアー{{n}}（{{role}}）",
     "skipped": "{{provider}} / {{model}} をスキップ：{{reason}}",
     "budget": "予算",
     "isolation": "分離",
@@ -106,6 +107,9 @@
   "error": {
     "load": "データを読み込めませんでした（コード {{code}}）。",
     "create": "セッションを作成できませんでした（コード {{code}}）。",
+    "agents": "使用できるエージェントがないため、セッションを作成できませんでした：",
+    "reviewer": "ステップ「{{step}}」のレビュアー{{n}}",
+    "role": "役割 {{role}}",
     "checksMissing": "このワークフローにはチェックのステップがありますが、リポジトリの設定コミットに .aidev/checks.yaml がありません。",
     "openChecks": "「チェック」タブを開く",
     "openSecurity": "設定 › セキュリティを開く",

@@ -36,7 +36,8 @@
     "auto": "自動挿入",
     "when": "実行条件",
     "goto": "失敗したら {{step}} に戻る · 最大 {{max}} 回",
-    "continue": "失敗しても続行"
+    "continue": "失敗しても続行",
+    "reviewer": "レビュアー{{n}}（{{role}}）"
   },
   "editor": {
     "completions": "候補",

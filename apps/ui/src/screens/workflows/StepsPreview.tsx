@@ -2,11 +2,13 @@
 // `on_fail` ghi bằng chữ kèm số lần tối đa, điều kiện `when`, bước tự chèn (`auto`) hiện mờ kèm chữ "tự chèn" (NFR-09).
 // Đọc đúng dòng đang chọn (`source`, kể cả dòng bị che). Màn này không nhập tham số nên không gạch bước theo `skipped` (đó
 // là theo tham số đang nhập, F02 R6): chỉ hiện điều kiện. Tên, loại bước, `when` là chữ của repo: hiện như dữ liệu.
-import type { PreviewOnFail, PreviewStep, WorkflowSummary } from '@aidev/contracts';
+import type { AgentResolution, PreviewOnFail, PreviewStep, WorkflowSummary } from '@aidev/contracts';
 import { useQuery } from '@tanstack/react-query';
 import { useId, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { engineQuery } from '../../dialogs/new-session/hooks.ts';
+import { reviewerOf } from '../../dialogs/new-session/model.ts';
+import { AgentLine } from '../../dialogs/new-session/PreviewPanel.tsx';
 import { useEngine } from '../../engine/EngineProvider.tsx';
 import { toApiError } from '../../engine/transport.ts';
 import { visibleName } from '../sessions/common/visibleText.ts';
@@ -18,7 +20,24 @@ export function OnFail({ onFail }: { onFail: PreviewOnFail }) {
   return <span className="wf-step-fail">{onFail === 'continue' ? t('step.continue') : t('step.goto', { step: visibleName(onFail.goto), max: onFail.maxAttempts })}</span>;
 }
 
-function Step({ s, index }: { s: PreviewStep; index: number }) {
+/** Reviewer của bước `review` (F07 R5): mỗi reviewer một dòng, agent được chọn và lý do bỏ qua như Xem trước của Session mới. */
+function Reviewers({ step, agents }: { step: string; agents: readonly AgentResolution[] }) {
+  const { t } = useTranslation('f05');
+  const mine = agents.flatMap((a) => {
+    const r = a.reviewer === undefined ? null : reviewerOf(a.reviewer);
+    return r?.step === step ? [{ a, name: t('step.reviewer', { n: r.n, role: a.role }) }] : [];
+  });
+  if (mine.length === 0) return null;
+  return (
+    <ul className="wf-step-reviewers">
+      {mine.map(({ a, name }) => (
+        <AgentLine key={a.reviewer} a={a} name={name} />
+      ))}
+    </ul>
+  );
+}
+
+function Step({ s, index, agents }: { s: PreviewStep; index: number; agents: readonly AgentResolution[] }) {
   const { t } = useTranslation('f05');
   return (
     <tr className="wf-step" data-step={s.id} data-auto={s.auto ? 'true' : undefined}>
@@ -39,6 +58,7 @@ function Step({ s, index }: { s: PreviewStep; index: number }) {
             </code>
           </div>
         )}
+        <Reviewers step={s.id} agents={agents} />
       </td>
     </tr>
   );
@@ -89,7 +109,7 @@ export function StepsPreview({ workflow: { id, source }, projectId }: StepsPrevi
             </thead>
             <tbody>
               {q.data.steps.map((s, i) => (
-                <Step key={s.id} s={s} index={i + 1} />
+                <Step key={s.id} s={s} index={i + 1} agents={q.data.agents} />
               ))}
             </tbody>
           </table>

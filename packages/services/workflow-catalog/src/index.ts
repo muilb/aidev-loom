@@ -1,11 +1,11 @@
 // @aidev/service-workflow-catalog — nạp workflow built-in, `workflow.list / get` (F02 R3; 02 §3.9, §3.10; Q8).
 // Nguồn `built-in` và `project` (T-05-02) do engine-host đọc YAML và đưa vào qua cổng (kernel không parse YAML — 01 §3.1).
 import {
-  ApiFailure, agentSteps, apiError, isAgentStep, requestMode, stepRoleUses,
+  ApiFailure, agentSteps, apiError, isAgentStep, requestMode, reviewerKey, stepRoleUses,
   type AgentResolution, type AgentStep, type ApiParsedInput, type AppSettings, type Budget, type SessionBase, type Workflow, type WorkflowSummary,
 } from '@aidev/contracts';
-import type { KernelRouter, ProviderRegistry } from '@aidev/kernel';
-import { type ProjectAgentLayer, resolveRole, type ResolvedAgent, roleDefinition } from '@aidev/service-agents';
+import { type KernelRouter, type ProviderRegistry, reviewSteps } from '@aidev/kernel';
+import { type ProjectAgentLayer, type ResolveContext, resolveRole, type ResolvedAgent, roleDefinition } from '@aidev/service-agents';
 import { stepChain } from './agent-step.ts';
 import { type BuiltInCatalogDeps, type CatalogEntry, createWorkflowCatalog, isBaseRole, roleMismatch } from './catalog.ts';
 import { createLayeredCatalog, type LayeredCatalog, type LayeredCatalogDeps, noConfigCommit } from './project-source.ts';
@@ -91,7 +91,8 @@ export function workflowBudget(w: Workflow, settings: AppSettings): Budget {
 
 /**
  * Resolve agent cho mọi bước của workflow theo thứ tự 02 §7.2: bước base `implementer` (gồm vai trò tuỳ chỉnh có base đó)
- * trước để reviewer có giá trị so `diversity`, rồi các bước khác theo thứ tự khai báo. Dùng chung cho Xem trước và
+ * trước để reviewer có giá trị so `diversity`, rồi các bước khác theo thứ tự khai báo, sau cùng là từng reviewer của bước `review`
+ * (F07 R5; `resolution.reviewer`), khác cả reviewer đứng trước trong cùng bước. Dùng chung cho Xem trước và
  * `session.create` (AC-02-06); tầng project (T-12-20) qua `project`. Vai trò sai quy tắc 8 → `assertWorkflowRoles` ném.
  */
 export async function resolveWorkflowAgents(
@@ -106,14 +107,28 @@ export async function resolveWorkflowAgents(
   const { project, ...rest } = ctx;
   const implementers: ResolvedAgent[] = [];
   const byStep = new Map<string, { resolution: AgentResolution; agent: ResolvedAgent | null }>();
+  // Vai trò đã qua quy tắc 8 nên luôn có định nghĩa.
+  const resolve = async (role: string, agent: AgentStep['with']['agent'], more: Pick<ResolveContext, 'peers' | 'diversity'> = {}) => {
+    const chain = stepChain(agent);
+    const r = await resolveRole(role, { ...rest, ...(project ? { project } : {}), ...(chain ? { chain } : {}), implementers, ...more });
+    if (!r) throw new Error(`workflow-catalog: vai trò ${role} đã qua quy tắc 8 mà không resolve được`);
+    return r;
+  };
   for (const s of order) {
-    const chain = stepChain(s.with.agent);
-    const r = await resolveRole(s.with.role, { ...rest, ...(project ? { project } : {}), ...(chain ? { chain } : {}), implementers });
-    if (!r) throw new Error(`workflow-catalog: vai trò ${s.with.role} đã qua quy tắc 8 mà không resolve được`);
+    const r = await resolve(s.with.role, s.with.agent);
     if (isImpl(s) && r.agent) implementers.push(r.agent);
     byStep.set(s.id, r);
   }
-  return steps.map((s) => ({ step: s.id, ...(byStep.get(s.id) as { resolution: AgentResolution; agent: ResolvedAgent | null }) }));
+  const reviews: { step: string; resolution: AgentResolution; agent: ResolvedAgent | null }[] = [];
+  for (const { stepId, reviewers, diversity } of reviewSteps(w)) {
+    const peers: ResolvedAgent[] = [];
+    for (const [i, { role, agent }] of reviewers.entries()) {
+      const r = await resolve(role, agent, { peers, ...(diversity ? { diversity } : {}) });
+      if (r.agent) peers.push(r.agent);
+      reviews.push({ step: stepId, agent: r.agent, resolution: { ...r.resolution, reviewer: reviewerKey(stepId, i) } });
+    }
+  }
+  return [...steps.map((s) => ({ step: s.id, ...(byStep.get(s.id) as { resolution: AgentResolution; agent: ResolvedAgent | null }) })), ...reviews];
 }
 
 /** `projectId` lạ → `not_found`; vắng → không kiểm. */

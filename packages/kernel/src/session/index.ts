@@ -5,6 +5,7 @@ import { forkSession } from './fork.ts';
 import { runtimeOf } from './runtime.ts';
 
 export { newId } from './ids.ts';
+export { reviewSteps } from './agents.ts';
 export { createSession, sessionBudget } from './create.ts';
 export type { SessionFork } from './create.ts';
 export { forkBase, forkSession, type ForkTarget } from './fork.ts';

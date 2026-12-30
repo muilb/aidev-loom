@@ -77,6 +77,12 @@ export function blockReason(s: BlockInput): BlockReason | null {
   return rules.find(([, on]) => on)?.[0] ?? null;
 }
 
+/** Khoá reviewer `<bước>#<thứ tự>` (F07 R5) → bước và số thứ tự; null = khoá là vai trò. */
+export function reviewerOf(key: string): { step: string; n: string } | null {
+  const [step = '', n] = key.split('#');
+  return n === undefined ? null : { step, n };
+}
+
 /** Lý do chặn tương ứng với lỗi `session.create` (cùng câu chữ); undefined = lỗi khác. */
 export function serverBlock(e: Pick<ApiError, 'code' | 'reason' | 'trust'>): BlockReason | undefined {
   // Cổng chặn chỉ vì workflow (diff lệnh rỗng) → màn tin cậy workflow, không phải màn tin cậy lệnh của project.

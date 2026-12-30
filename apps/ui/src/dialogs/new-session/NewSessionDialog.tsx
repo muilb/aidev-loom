@@ -21,7 +21,7 @@ import { useCreateSession, useNewSessionData, usePreview, useProjectState, useRe
 import { CHAT_WORKFLOW_ID, blockReason, isExplained, isChecksMissing, isTrustBlock, needsWorkflowTrust, serverBlock, type BlockReason } from './model.ts';
 import type { BackgroundCreate } from './pending.ts';
 import { ParamsForm, rawParams, useParamValues, validParams, visibleParamErrors } from './params.tsx';
-import { PreviewPanel } from './PreviewPanel.tsx';
+import { agentName, PreviewPanel } from './PreviewPanel.tsx';
 import { WorkflowTrustPanel, type WorkflowTrustTarget } from '../../screens/workflows/trust/WorkflowTrustPanel.tsx';
 import './new-session.css';
 
@@ -234,7 +234,7 @@ function NewSessionForm({ projectId: projectProp, projectLocked, workflowId: wor
       <Actions
         id={`${ids}-blocked`}
         blocked={blocked}
-        roles={unresolved.map((a) => a.role).join(', ')}
+        roles={unresolved.map((a) => agentName(t, a)).join(', ')}
         isChat={wf?.id === CHAT_WORKFLOW_ID}
         serverError={error?.fieldErrors?.['request'] ? null : error}
         budgetCap={preview.data?.budgetCap}

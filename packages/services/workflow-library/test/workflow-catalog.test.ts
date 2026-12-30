@@ -226,6 +226,22 @@ describe('service-workflow-catalog — workflow.preview (F02 R6)', () => {
     });
   });
 
+  it('AC-07-10, AC-07-11 (Xem trước): mỗi reviewer một mục, khoá <bước>#<thứ tự>, khác implementer và khác reviewer trước; bước đứng trước vẫn chọn sau implementer', async () => {
+    const chain = [{ provider: 'codex', model: 'default' }, { provider: 'claude', model: 'opus' }, { provider: 'claude', model: 'sonnet' }];
+    const review = (w: object) => ({ ...FIX, id: 'soat', steps: [{ id: 'soat', uses: 'review', with: { reviewers: [{ agent: chain }, { agent: chain }], ...w } }, FIX.steps[1]] });
+    const registry = setup();
+    const settings = await env.call('settings.get', {});
+    const brief = async (w: object) => (await resolveWorkflowAgents(w as unknown as Workflow, { registry, settings }))
+      .map(({ step, resolution: a }) => [step, a.reviewer, a.selected?.model, a.skipped.map((s) => [s.ref.model, s.reason])]);
+    expect(await brief(review({}))).toEqual([
+      ['code', undefined, 'claude-opus-x', []],
+      ['soat', 'soat#1', 'claude-sonnet-x', [['default', 'unknown_provider'], ['opus', 'diversity']]],
+      ['soat', 'soat#2', undefined, [['default', 'unknown_provider'], ['opus', 'diversity'], ['sonnet', 'diversity']]],
+    ]);
+    // `diversity: none` ghi trong bước chỉ bỏ so với implementer, không bỏ so giữa các reviewer.
+    expect((await brief(review({ diversity: 'none' }))).map((x) => x[2])).toEqual(['claude-opus-x', 'claude-opus-x', 'claude-sonnet-x']);
+  });
+
   it('AC-05-09 (engine, một phần): bước ở Xem trước mang when và on_fail (camelCase), vắng on_fail → stop', async () => {
     const loop = {
       ...FIX, id: 'loop',

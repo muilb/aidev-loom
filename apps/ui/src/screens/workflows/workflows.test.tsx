@@ -313,6 +313,16 @@ describe('Khung xem trước (F05 R5)', () => {
     expect(within(list).getAllByText(/Chỉ chạy khi/)).toHaveLength(1);
   });
 
+  it('AC-07-10 (UI): hàng `review` liệt kê từng reviewer với agent được chọn và lý do bỏ qua; bước khác không có danh sách', async () => {
+    const r = (role: string, model: string | null) => ({ role, base: 'reviewer' as const, selected: model === null ? null : { provider: 'claude', model }, remaining: [], skipped: [{ ref: { provider: 'codex', model: 'default' }, reason: 'not_logged_in' as const }] });
+    await openOn('built-in', 'implement', { workflows: { steps: { 'built-in:implement': [{ id: 'code' }, { id: 'soat', uses: 'review', reviewers: [r('reviewer', 'sonnet'), r('sec', null)] }] } } });
+    const list = await stepList();
+    expect(within(stepOf(list, 'soat')).getAllByRole('listitem').map((x) => x.textContent)).toEqual([
+      'Reviewer 1 (reviewer): claude / sonnetbỏ qua codex / default: chưa đăng nhập', 'Reviewer 2 (sec): không có agent dùng đượcbỏ qua codex / default: chưa đăng nhập',
+    ]);
+    expect(within(stepOf(list, 'code')).queryByRole('list')).toBeNull();
+  });
+
   it('AC-05-09 (UI): bước tự chèn mờ bằng màu đạt AA (`--fg-muted`), không giảm opacity', () => {
     const css = readFileSync(resolve(fileURLToPath(import.meta.url), '../workflows.css'), 'utf8').replace(/\/\*[^]*?\*\//g, '');
     expect(css).toMatch(/\.wf-step\[data-auto='true'\] \{[^}]*color: var\(--fg-muted\)/);

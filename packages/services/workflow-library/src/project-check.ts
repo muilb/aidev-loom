@@ -66,12 +66,17 @@ async function providerProblems(w: Workflow, scope: Scope, skip: ReadonlySet<num
   const allowed = scope.project?.restrictProviders;
   if (!allowed) return [];
   const agents = await resolveWorkflowAgents({ ...w, steps: w.steps.filter((_, i) => !skip.has(i)) }, scope);
-  return agents.flatMap(({ step, resolution: { selected, skipped } }) => {
+  return agents.flatMap(({ step, resolution: { selected, skipped, reviewer } }): Found[] => {
     if (selected !== null || !skipped.every((x) => x.reason === 'team_restricted')) return [];
     const i = w.steps.findIndex((s) => s.id === step);
     const s = w.steps[i];
+    const text = `ràng buộc nhóm chỉ cho provider ${allowed.join(', ')}`;
+    if (reviewer !== undefined) {
+      const n = Number(reviewer.split('#')[1]);
+      return [{ path: ['steps', i, 'with', 'reviewers', n - 1], code: 'team_restricted', text: `bước ${step}, reviewer ${n}: ${text}` }];
+    }
     const own = s !== undefined && isAgentStep(s) && s.with.agent !== undefined;
-    return [{ path: ['steps', i, 'with', own ? 'agent' : 'role'], code: 'team_restricted', text: `bước ${step}: ràng buộc nhóm chỉ cho provider ${allowed.join(', ')}` }];
+    return [{ path: ['steps', i, 'with', own ? 'agent' : 'role'], code: 'team_restricted', text: `bước ${step}: ${text}` }];
   });
 }
 

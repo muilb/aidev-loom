@@ -147,6 +147,12 @@ section:first-child > .ns-workflow-group {
   display: block;
 }
 
+.ns-agent-errors {
+  margin: var(--space-1) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
 .ns-actions {
   flex: none;
   max-height: 40vh;

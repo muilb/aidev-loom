@@ -356,6 +356,13 @@
     "approve": "Duyệt bản hiện tại: giữ bước đang dở, thẻ duyệt sẽ hiện lại.",
     "fix": "Cho agent sửa tiếp: chọn bước agent phía trước và viết nhận xét vào ô \"{{note}}\"."
   },
+  "stuck": {
+    "title": "Bước \"{{step}}\" bị kẹt: hai lần review liên tiếp báo cùng các vấn đề",
+    "stopped": "Session đã dừng để bạn quyết. Các vấn đề còn lặp lại:",
+    "allDismissed": "Session đã dừng. Mọi vấn đề lặp lại đều đã được bỏ qua.",
+    "fix": "Cho agent sửa tiếp: chọn bước agent phía trước và viết cách sửa vào ô \"{{note}}\".",
+    "manual": "Tự sửa: sửa và commit trong worktree của session, rồi chạy tiếp từ bước {{step}}."
+  },
   "resume": {
     "title": "Chạy tiếp session",
     "description": "Session \"{{title}}\" chạy tiếp trên worktree hiện có và xếp hàng chờ slot như mọi session.",

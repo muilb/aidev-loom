@@ -54,6 +54,7 @@
     "agents": "Agent",
     "agent": "{{role}}: {{provider}} / {{model}}",
     "agentNone": "{{role}}: không có agent dùng được",
+    "reviewer": "reviewer {{n}} của bước {{step}} ({{role}})",
     "skipped": "bỏ qua {{provider}} / {{model}}: {{reason}}",
     "budget": "Budget",
     "isolation": "Cô lập",
@@ -106,6 +107,9 @@
   "error": {
     "load": "Không tải được dữ liệu (mã {{code}}).",
     "create": "Không tạo được session (mã {{code}}).",
+    "agents": "Không tạo được session vì không có agent dùng được cho:",
+    "reviewer": "reviewer {{n}} của bước {{step}}",
+    "role": "vai trò {{role}}",
     "checksMissing": "Workflow này có bước kiểm tra, nhưng commit cấu hình của repo chưa có .aidev/checks.yaml.",
     "openChecks": "Mở tab Checks",
     "openSecurity": "Mở Settings › Bảo mật",

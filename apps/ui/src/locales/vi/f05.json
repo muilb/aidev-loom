@@ -36,7 +36,8 @@
     "auto": "tự chèn",
     "when": "Chỉ chạy khi",
     "goto": "trượt thì quay lại {{step}} · tối đa {{max}} lần",
-    "continue": "trượt vẫn chạy tiếp"
+    "continue": "trượt vẫn chạy tiếp",
+    "reviewer": "Reviewer {{n}} ({{role}})"
   },
   "editor": {
     "completions": "Gợi ý",

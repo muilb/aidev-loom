@@ -1,0 +1,75 @@
+// @vitest-environment jsdom
+// T-07-14: review kẹt (F07 R6, AC-07-05) thì màn session liệt kê đúng các finding lặp lại và cách đi tiếp.
+import type { ReviewFindingView, ReviewRunView, SessionDetail, StepView } from '@aidev/contracts';
+import { cleanup, screen, waitFor, within } from '@testing-library/react';
+import { afterEach, beforeAll, expect, it } from 'vitest';
+import { createFakeEngine } from '../../../dev/fake-engine.ts';
+import { fakeSession } from '../fake/sessions.ts';
+import { fakeStep, registerFakeSteps } from '../fake/steps.ts';
+import { fakeId, registerFakeTranscript } from '../fake/transcript.ts';
+import { installFakeLayout, renderWithEngine } from '../test-utils.tsx';
+import { SessionView } from '../view/SessionView.tsx';
+
+beforeAll(() => installFakeLayout());
+afterEach(cleanup);
+
+const STEPS = [fakeStep('code', { run: 1, state: 'passed', attempts: 2 }), fakeStep('soat', { run: 2, uses: 'review', state: 'failed', attempts: 2 })];
+const finding = (n: number, message: string, over: Partial<ReviewFindingView> = {}): ReviewFindingView =>
+  ({ id: fakeId(n, '01F'), severity: 'major', file: 'src/a.ts', line: n, message, state: 'open', ...over });
+const reviewer = (n: number, findings: ReviewFindingView[]) => ({ reporter: `soat#${n}`, provider: 'claude', model: 'sonnet', verdict: 'fail' as const, findings });
+
+function run(findings: ReviewFindingView[][], reason = 'stuck'): ReviewRunView {
+  return {
+    stepRunId: fakeId(2, '01R'), stepId: 'soat', attempt: 2, iteration: 2, state: 'failed', reason, startedAt: null, endedAt: null,
+    output: { checkedSha: 'a'.repeat(40), verdict: 'fail', reviewers: findings.map((f, i) => reviewer(i + 1, f)), context: [] },
+  };
+}
+
+async function show(r: ReviewRunView, over: Partial<SessionDetail> = {}, steps: StepView[] = STEPS) {
+  const s: SessionDetail = { ...fakeSession({ n: 1, state: 'failed' }), stateReason: 'step_failed', resumable: true, currentStepId: 'soat', ...over };
+  const engine = createFakeEngine();
+  engine.handle('session.get', () => s);
+  engine.handle('session.reviews', () => ({ items: [r], nextCursor: null }));
+  registerFakeSteps(engine, new Map([[s.id, steps]]));
+  registerFakeTranscript(engine, new Map([[s.id, []]]));
+  renderWithEngine(<SessionView sessionId={s.id} />, { engine });
+  await screen.findByRole('navigation', { name: 'Dải bước' });
+  return { engine, asked: () => engine.calls.filter((c) => c.name === 'session.reviews').map((c) => c.input), session: s };
+}
+const NAME = 'Bước "soat" bị kẹt: hai lần review liên tiếp báo cùng các vấn đề';
+const items = (el: HTMLElement) => within(el).getAllByRole('listitem').map((x) => x.textContent);
+
+it('AC-07-05 (UI): liệt kê đúng finding lặp, mỗi finding một dòng dù hai reviewer cùng báo, bỏ finding đã bỏ qua; hai cách đi tiếp', async () => {
+  const a = finding(1, 'Thiếu kiểm null');
+  const { asked, session } = await show(run([[a, finding(2, 'Đã bỏ qua', { state: 'dismissed' })], [a, finding(3, 'Thiếu\u202e test', { file: null, line: null, severity: 'critical' })]]));
+  const p = await screen.findByRole('region', { name: NAME });
+  expect(items(p)).toEqual([
+    'lớn src/a.ts:1: Thiếu kiểm null',
+    'nghiêm trọng: Thiếu⟨U+202E⟩ test',
+    'Cho agent sửa tiếp: chọn bước agent phía trước và viết cách sửa vào ô "Ghi chú".',
+    'Tự sửa: sửa và commit trong worktree của session, rồi chạy tiếp từ bước soat.',
+  ]);
+  expect(asked()[0]).toMatchObject({ sessionId: session.id, stepRunId: fakeId(2, '01R') });
+});
+
+it('không chạy tiếp được → chỉ liệt kê finding; đã bỏ qua hết → nói rõ, không hiện danh sách trống', async () => {
+  await show(run([[finding(1, 'x', { state: 'dismissed' })]]), { resumable: false });
+  const p = await screen.findByRole('region', { name: NAME });
+  within(p).getByText('Session đã dừng. Mọi vấn đề lặp lại đều đã được bỏ qua.');
+  expect(within(p).queryAllByRole('listitem')).toEqual([]);
+});
+
+it('review trượt vì hết lượt sửa → không nói là kẹt', async () => {
+  const { asked } = await show(run([[finding(1, 'x')]], 'step_failed'));
+  await waitFor(() => expect(asked()).toHaveLength(1));
+  expect(screen.queryByRole('region', { name: NAME })).toBeNull();
+});
+
+it.each<[string, Partial<SessionDetail>, StepView[]]>([
+  ['dừng ở bước khác', { currentStepId: 'code' }, [fakeStep('code', { run: 3, state: 'failed', attempts: 3 }), STEPS[1] as StepView]],
+  ['đã chạy tiếp', { state: 'running', stateReason: null }, STEPS],
+  ['dừng vì hết budget', { stateReason: 'budget_exceeded' }, STEPS],
+])('%s → không hỏi session.reviews', async (_, over, steps) => {
+  const { asked } = await show(run([[finding(1, 'x')]]), over, steps);
+  expect(asked()).toEqual([]);
+});
