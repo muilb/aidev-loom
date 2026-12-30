@@ -6,7 +6,7 @@ import type { ProjectGatePinned } from '@aidev/kernel';
 import { kernelEnv, type KernelEnv } from '@aidev/kernel/testing';
 import { afterEach, describe, expect, it } from 'vitest';
 import {
-  type ConfigGitPort, type PinnedBase, type BaseUnavailable, type WorkspacePrecheckPort, createProjectGate, createProjectStore, healthOf,
+  type ConfigGitPort, type NamespaceTaken, type PinnedBase, type BaseUnavailable, type WorkspacePrecheckPort, createProjectGate, createProjectStore, healthOf,
   registerProjectHandlers,
 } from '../src/index.ts';
 import { fakeRepo } from './helpers/fake-repo.ts';
@@ -65,6 +65,7 @@ function fakeWorkspace() {
     local: new Map<string, string>([['main', OLD]]),
     fetchFails: false,
     user: 'le-ba-mui' as string | null,
+    taken: null as NamespaceTaken | null,
     broken: null as { dir: string; recent: boolean } | null,
     lfs: false,
     lfsAvailable: false,
@@ -91,6 +92,7 @@ function fakeWorkspace() {
       if (!sha) return { error: 'base_unavailable', message: `Chưa fetch được origin/${baseBranch}` };
       return state.fetchFails ? { baseSha: sha, baseRef: `origin/${baseBranch}`, stale: true } : { baseSha: sha, baseRef: `origin/${baseBranch}`, fetchedAt: 5_000, stale: false };
     },
+    namespaceTaken: async () => state.taken,
     brokenRecord: async () => state.broken,
     async baseFeatures({ sha }) {
       state.calls.push(`features ${sha.slice(0, 1)}`);
@@ -250,6 +252,35 @@ describe('service-project — tiền kiểm workspace khi tạo session (T-10-08
     expect(ws.state.calls).toContain('namespace mui');
   });
 
+  it('F10 R1, T-10-47: repo có branch chiếm chỗ aidev/<user>/… → namespace_taken kèm tên branch; đổi tên xong thì qua', async () => {
+    const { gate, ws, id } = await setup();
+    ws.state.taken = { branch: 'aidev/le-ba-mui', remote: false };
+    expect(blockedOf(await gate.prepare({ projectId: id, workflow: wf(AGENT), writes: false }))).toMatchObject({
+      code: 'validation_failed', reason: 'namespace_taken', details: { branch: 'aidev/le-ba-mui', remote: false }, message: expect.stringContaining('không tạo được'),
+    });
+    ws.state.taken = { branch: 'aidev', remote: true };
+    expect(blockedOf(await gate.prepare({ projectId: id, workflow: wf(AGENT), writes: false }))).toMatchObject({ details: { branch: 'aidev', remote: true }, message: expect.stringContaining('không đẩy được') });
+    ws.state.taken = null;
+    expect(await gate.prepare({ projectId: id, workflow: wf(AGENT), writes: false })).toMatchObject({ blocked: null });
+  });
+
+  it('T-10-47: hỏi branch chiếm chỗ cùng lúc với chốt base, không đợi base xong, và chỉ hỏi một lần; lỗi khi hỏi chỉ báo ở `workspace`', async () => {
+    const { gate, ws, id } = await setup();
+    let asked = () => {};
+    let times = 0;
+    const both = new Promise<void>((done) => (asked = done));
+    const { resolveBase, namespaceTaken } = ws.port;
+    ws.port.namespaceTaken = async (req) => (times++, asked(), namespaceTaken(req));
+    // Chỉ chốt base khi đã có câu hỏi kia: chạy nối tiếp thì đứng mãi.
+    ws.port.resolveBase = async (req) => (await both, resolveBase(req));
+    expect(await gate.prepare({ projectId: id, workflow: wf(AGENT), writes: false })).toMatchObject({ blocked: null });
+    expect([times, ws.state.calls.filter((x) => x.startsWith('namespace'))]).toEqual([1, ['namespace -']]);
+    ws.port.namespace = async () => Promise.reject(new Error('hỏng'));
+    const r = await gate.real.pin({ projectId: id });
+    if (r.blocked || !r.pin) throw new Error('bị chặn');
+    await expect(gate.real.workspace({ projectId: id, pin: r.pin })).rejects.toThrow('hỏng');
+  });
+
   it('F10 R1b, T-10-49: bản ghi worktree hỏng không phải của app → base_unavailable kèm tên thư mục, dù chốt được base hay không', async () => {
     const { gate, ws, id } = await setup();
     const prepare = async () => blockedOf(await gate.prepare({ projectId: id, workflow: wf(AGENT), writes: false }));
@@ -301,12 +332,12 @@ describe('service-project — tiền kiểm workspace khi tạo session (T-10-08
     expect(cfg.reads.filter((x) => x.startsWith('read '))).toHaveLength(1);
   });
 
-  it('chốt commit base không kiểm namespace, git lfs (chỉ worktree cần); hai kiểm đó ở `workspace`, trên đúng commit đã chốt', async () => {
+  it('chốt commit base không chặn vì namespace, git lfs (chỉ worktree cần); hai kiểm đó ở `workspace`, trên đúng commit đã chốt', async () => {
     const { gate, ws, id } = await setup();
     Object.assign(ws.state, { user: null, lfs: true });
     const r = await gate.real.pin({ projectId: id });
     expect(r).toEqual({ blocked: null, pin: { baseSha: OLD, baseBranch: 'main', baseRef: 'origin/main', fetchedAt: 5_000, projectBase: true } });
-    expect(ws.state.calls).toEqual(['resolve remote main']);
+    expect(ws.state.calls).toEqual(['namespace -', 'resolve remote main']);
     if (r.blocked || !r.pin) throw new Error('bị chặn');
     const pin = r.pin;
     expect(blockedOf(await gate.real.workspace({ projectId: id, pin }))).toMatchObject({ reason: 'namespace_missing' });
