@@ -31,6 +31,6 @@ export interface ProviderModelSource {
   readModels(): Promise<ModelInfo[]>;
   /** Danh sách dự phòng khi chưa đọc được lần nào. */
   readonly fallbackModels: readonly ModelInfo[];
-  /** Dấu để biết đã đổi tài khoản; null = chưa đăng nhập. Mã băm: không bao giờ chứa khoá, token hay email. */
+  /** Dấu để biết đã đổi tài khoản; null = chưa đăng nhập. Mã băm, không dùng email; chỉ dùng trong engine, không ghi log hay đưa ra API. */
   accountMark(): string | null;
 }
