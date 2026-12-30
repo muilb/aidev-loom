@@ -25,6 +25,8 @@ export const PACKAGE_LOC_BUDGETS: Readonly<Record<string, number>> = {
   'packages/services/project-cleanup': 300,
   // ADR-029: phần của tab Checks tách từ `project` và `config`.
   'packages/services/project-checks': 800,
+  // ADR-029: bộ dò của đề xuất `checks.yaml`.
+  'packages/services/checks-detect': 400,
   'packages/services/views': 1400,
   'packages/services/agents': 1000,
   'packages/services/workflow-catalog': 1000,

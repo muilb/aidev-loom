@@ -1,4 +1,5 @@
 // Node (F08 R13): `package.json` + lockfile → pnpm, yarn hoặc npm.
+import { isRecord, manifestOf } from './json.ts';
 import type { Detected, Detector, ProposalNote, ProposedCommand, RootFiles } from './types.ts';
 
 const MANIFEST = 'package.json';
@@ -19,17 +20,6 @@ const CHECKS = [
   { name: 'typecheck', script: 'typecheck', args: 'run typecheck' },
   { name: 'build', script: 'build', args: 'run build' },
 ] as const;
-
-const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
-
-function manifestOf(text: string | undefined): Record<string, unknown> | null {
-  try {
-    const data: unknown = JSON.parse((text ?? '').replace(/^\uFEFF/, ''));
-    return isRecord(data) ? data : null;
-  } catch {
-    return null;
-  }
-}
 
 function installOf(files: RootFiles): { manager: string; setup: ProposedCommand; notes: ProposalNote[] } {
   const found = MANAGERS.flatMap((m) => {

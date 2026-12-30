@@ -1,9 +1,8 @@
 // Query `project.proposeChecks` (F08 R13): đọc file ở gốc repo tại commit cấu hình, chạy các bộ dò, gộp thành một bản `checks.yaml`.
 // Không chạy lệnh nào của repo, không gọi agent, không mạng.
 import { ApiFailure, type ApiOutput, CHECKS_PROPOSAL_NOTES, apiError } from '@aidev/contracts';
+import { DETECTORS, type Detected, type Detector, type Ecosystem, type ProposalNote, type RootFiles } from '@aidev/service-checks-detect';
 import { type ConfigGitPort, type TeamProjectRef, readChecks } from '@aidev/service-config';
-import { node } from './detect/node.ts';
-import type { Detected, Detector, Ecosystem, ProposalNote, RootFiles } from './detect/types.ts';
 import { type ProposedFile, renderChecks } from './render.ts';
 
 /** Đọc file ở gốc repo tại một commit; `engine-host` nối bằng adapters/git. */
@@ -20,8 +19,6 @@ interface Found {
   part: Detected;
 }
 
-/** Thứ tự ghi vào file đề xuất. */
-const DETECTORS: readonly Detector[] = [node];
 const MAX_READ_BYTES = 256 * 1024;
 /** Tính cả `setup`; người dùng hạ xuống sau khi thấy thời lượng thật. */
 const TIMEOUT_SEC = 900;
