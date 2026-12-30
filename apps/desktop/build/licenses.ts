@@ -1,0 +1,34 @@
+// Thư mục `licenses/` của bản cài (T-16-59): thư viện trong bundle (main, preload, engine, giao diện), gói chép riêng, Electron và
+// Chromium. electron-builder chép `out/licenses` sang `<resources>/licenses`; giấy phép của Electron và Chromium do after-pack.ts dời vào.
+import fs from 'node:fs';
+import path from 'node:path';
+import { bundledPackages, copyLicenses, type LicenseSource } from '../../../scripts/lib/licenses.ts';
+import { OUT_DIR } from './bundle.ts';
+import { betterSqliteDir, koffiDir, storePackageJson } from './native.ts';
+import { codexSdkDir, devClaudeExe, providerClaudePackageJson, providerCodexPackageJson } from './vendor.ts';
+
+export const LICENSES_DIR = path.join(OUT_DIR, 'licenses');
+/** File electron-builder để cạnh `aidev.exe` → tên trong `licenses/`. */
+export const RUNTIME_LICENSES = { 'LICENSE.electron.txt': 'electron.txt', 'LICENSES.chromium.html': 'chromium.html' } as const;
+
+/** Gói không nằm trong bundle mà được chép riêng (native.ts, vendor.ts). `vendor`: bản đóng gói, có thêm `claude.exe` và Codex. */
+function stagedPackages(repoRoot: string, vendor: boolean): LicenseSource[] {
+  const native = [{ dir: betterSqliteDir(storePackageJson(repoRoot)) }, { dir: koffiDir(repoRoot) }];
+  if (!vendor) return native;
+  return [
+    ...native,
+    { dir: path.dirname(devClaudeExe(providerClaudePackageJson(repoRoot))) },
+    // Gói `@openai/codex` không kèm file giấy phép; SDK cùng kho mã nguồn, cùng giấy phép Apache-2.0 thì có.
+    { dir: codexSdkDir(providerCodexPackageJson(repoRoot)), name: '@openai/codex' },
+  ];
+}
+
+/** `inputs`: file mà esbuild và Vite đã đọc. Thư viện nào thiếu giấy phép thì dừng build. */
+export function stageLicenses(repoRoot: string, inputs: readonly string[], vendor: boolean): string[] {
+  return copyLicenses([...bundledPackages(inputs, repoRoot), ...stagedPackages(repoRoot, vendor)], LICENSES_DIR);
+}
+
+/** Dời giấy phép của Electron và Chromium vào `<resources>/licenses`, để người dùng thấy đủ ở một chỗ. */
+export function moveRuntimeLicenses(appOutDir: string): void {
+  for (const [from, to] of Object.entries(RUNTIME_LICENSES)) fs.renameSync(path.join(appOutDir, from), path.join(appOutDir, 'resources', 'licenses', to));
+}
