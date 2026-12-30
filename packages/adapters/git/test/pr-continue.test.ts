@@ -75,12 +75,12 @@ describe('adapters/git — pushContinued (T-10-38)', () => {
     expect(await k.refs()).toBe(`${k.old.sha} ${BRANCH}`);
   }, 120_000);
 
-  it('AC-10-30: link là PR của branch khác, hoặc PR đến từ repo khác → pr_head_moved, không đẩy gì', async () => {
+  it('AC-10-30: link là PR của branch khác, hoặc PR đến từ repo khác → pr_branch_mismatch, không đẩy gì', async () => {
     const k = await setup();
     k.pr.headRefName = 'aidev/dev/9-khac';
-    expect(await k.refused(k.push())).toBe('pr_head_moved');
+    expect(await k.refused(k.push())).toBe('pr_branch_mismatch');
     Object.assign(k.pr, { headRefName: BRANCH, isCrossRepository: true });
-    expect(await k.refused(k.push())).toBe('pr_head_moved');
+    expect(await k.refused(k.push())).toBe('pr_branch_mismatch');
     expect(await k.refs()).toBe(`${k.old.sha} ${BRANCH}`);
   }, 120_000);
 
