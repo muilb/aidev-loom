@@ -44,7 +44,18 @@
   "editor": {
     "completions": "候補",
     "issues": "エラーと警告",
-    "suggest": "もしかして: {{name}}"
+    "suggest": "もしかして: {{name}}",
+    "count": {
+      "errors": "エラー {{errors}} 件",
+      "warnings": "警告 {{warnings}} 件",
+      "both": "エラー {{errors}} 件、警告 {{warnings}} 件",
+      "none": "エラーと警告はなくなりました。"
+    },
+    "where": {
+      "error": "{{line}} 行目のエラー:",
+      "warning": "{{line}} 行目の警告:"
+    },
+    "jumpHint": "項目を選ぶとその行に移動します。エディター内では F8 で次、Shift+F8 で前のエラーに移動できます。"
   },
   "mine": {
     "duplicate": "複製",

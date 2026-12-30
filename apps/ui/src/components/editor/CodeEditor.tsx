@@ -1,13 +1,14 @@
 // Ô soạn YAML (F05 R4, ADR-028). Nơi gọi chỉ biết bốn thứ `text`, `issues`, `completions`, `onChange`, nên đổi thư viện không đụng màn.
 // CodeMirror tự chèn thẻ `<style>`, thứ CSP của app chặn (01 §6.4). Trong shadow root nó dùng `adoptedStyleSheets` nên không vướng.
 // Đổi sang file khác thì đặt `key` khác: lịch sử hoàn tác không được lẫn giữa hai file.
-import { setDiagnostics } from '@codemirror/lint';
 import { EditorState } from '@codemirror/state';
 import { EditorView } from '@codemirror/view';
-import { useEffect, useLayoutEffect, useRef } from 'react';
+import { useLayoutEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
-import { editorExtensions, toDiagnostics, type Completions } from './setup.ts';
+import { IssuePanel } from './IssuePanel.tsx';
+import { editorExtensions, type Completions } from './setup.ts';
 import { eolOf, toLf, withEol, type EditorIssue } from './text.ts';
+import { useDiagnostics } from './useDiagnostics.ts';
 import './editor.css';
 
 export interface CodeEditorProps {
@@ -71,10 +72,11 @@ export function CodeEditor(props: CodeEditorProps) {
     }
   }, [text]);
 
-  useEffect(() => {
-    const v = view.current;
-    if (v !== null) v.dispatch(setDiagnostics(v.state, toDiagnostics(v.state.doc, issues, (name) => t('editor.suggest', { name }))));
-  }, [issues, label, t, i18n.language]);
-
-  return <div ref={host} className="code-editor" />;
+  const goTo = useDiagnostics(view, issues, label);
+  return (
+    <div className="code-editor-frame">
+      <div ref={host} className="code-editor" />
+      <IssuePanel issues={issues} text={text} onPick={goTo} onEmpty={() => view.current?.focus()} />
+    </div>
+  );
 }

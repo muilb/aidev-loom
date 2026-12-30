@@ -44,7 +44,18 @@
   "editor": {
     "completions": "Gợi ý",
     "issues": "Lỗi và cảnh báo",
-    "suggest": "Có phải bạn muốn viết: {{name}}"
+    "suggest": "Có phải bạn muốn viết: {{name}}",
+    "count": {
+      "errors": "{{errors}} lỗi",
+      "warnings": "{{warnings}} cảnh báo",
+      "both": "{{errors}} lỗi, {{warnings}} cảnh báo",
+      "none": "Không còn lỗi hay cảnh báo."
+    },
+    "where": {
+      "error": "Lỗi ở dòng {{line}}:",
+      "warning": "Cảnh báo ở dòng {{line}}:"
+    },
+    "jumpHint": "Chọn một mục để tới dòng đó. Trong ô soạn, F8 tới lỗi kế, Shift+F8 về lỗi trước."
   },
   "mine": {
     "duplicate": "Nhân bản",
