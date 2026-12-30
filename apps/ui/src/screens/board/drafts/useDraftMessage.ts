@@ -14,8 +14,8 @@ const message = (text: string, workflows: ApiOutput<'workflow.list'> | undefined
   });
 
 export interface DraftComposer {
-  /** Số ký tự còn gõ thêm được nếu gửi bằng "Soạn thẻ"; âm = quá trần. */
-  left(text: string): number;
+  /** Số ký tự còn gõ thêm được nếu gửi bằng "Soạn thẻ"; âm = quá trần. `null` = chưa đọc xong phần kèm nên chưa tính được. */
+  left(text: string): number | null;
   /** Tin đầy đủ để gửi. Không đọc được bảng việc thì vẫn soạn, chỉ thiếu danh sách thẻ chưa xong (R44). */
   build(text: string): Promise<string>;
 }
@@ -25,9 +25,10 @@ export function useDraftMessage(projectId: string): DraftComposer {
   const qc = useQueryClient();
   const flows = engineQuery(engine, 'workflow.list', { projectId });
   const board = engineQuery(engine, 'board.get', { projectId });
-  const known = useQuery(flows).data;
+  const known = useQuery(flows);
+  const onBoard = useQuery(board);
   return {
-    left: (text) => message(text, known, qc.getQueryData<ApiOutput<'board.get'>>(board.queryKey)).left,
+    left: (text) => (known.isPending || onBoard.isPending ? null : message(text, known.data, onBoard.data).left),
     async build(text) {
       const [workflows, cards] = await Promise.all([qc.fetchQuery({ ...flows, staleTime: 0 }), qc.fetchQuery({ ...board, staleTime: 0 }).catch(() => null)]);
       return message(text, workflows, cards).text;
