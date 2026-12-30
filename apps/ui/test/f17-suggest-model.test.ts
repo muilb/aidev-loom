@@ -30,7 +30,7 @@ function look(...items: string[]) {
   let found: ReturnType<typeof suggestionBlocks> = [];
   withReplyBlocks([], entries, [{ ...suggestReader('p'), read: (r) => ((found = suggestionBlocks(r)), []) }]);
   const rows = withReplyBlocks(buildRows(entries), entries, READERS);
-  return { found, hidden: rows.flatMap((r) => (r.kind === 'text' ? [r.hideFence ?? null] : [])), writing: writingBlock(entries, READERS)?.fence };
+  return { found, hidden: rows.flatMap((r) => (r.kind === 'text' ? [r.hideFences ?? null] : [])), writing: writingBlock(entries, READERS)?.fence };
 }
 
 describe('bộ đọc khối gợi ý trong hội thoại', () => {
@@ -44,6 +44,15 @@ describe('bộ đọc khối gợi ý trong hội thoại', () => {
   it('tin "Soạn thẻ" và tin "Nhờ AI gợi ý" đi riêng: mỗi bộ chỉ đọc câu trả lời của tin mình', () => {
     expect([look(`u:${ASK}`).writing, look(`u:${DRAFT}`).writing]).toEqual([SUGGEST_FENCE, DRAFT_FENCE]);
     expect(look(`u:${ASK}`, block(), `u:${DRAFT}`, block({ goal: 'H' }), 'u:tiếp', block()).found.map((f) => f.after)).toEqual(['e1']);
+  });
+
+  it('câu trả lời gợi ý sprint có khối thẻ nháp thì khối đó chỉ là chữ, và ngược lại', () => {
+    const cards = `\`\`\`${DRAFT_FENCE}\n{"cards":[{"title":"Thẻ","request":"r"}]}\n\`\`\``;
+    const kinds = (ask: string) => {
+      const entries = talk(`u:${ask}`, `${block()}\n\n${cards}`);
+      return withReplyBlocks(buildRows(entries), entries, READERS).flatMap((r) => (r.kind === 'block' ? [r.key] : []));
+    };
+    expect([kinds(ASK), kinds(DRAFT)]).toEqual([[`e1:${SUGGEST_FENCE}`], [`e1:${DRAFT_FENCE}`]]);
   });
 
   it('khối hỏng, hay hai khối trong một câu trả lời: báo chỗ sai và giữ nguyên chữ', () => {

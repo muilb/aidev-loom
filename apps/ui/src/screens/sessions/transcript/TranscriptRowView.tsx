@@ -70,7 +70,7 @@ export const TranscriptRowView = memo(function TranscriptRowView({ row, extra }:
         </>
       );
     case 'text':
-      return <SafeMarkdown text={row.text} hideFence={row.hideFence} />;
+      return <SafeMarkdown text={row.text} hideFences={row.hideFences} />;
     case 'block':
       return row.view;
     case 'tool':

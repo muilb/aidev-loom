@@ -59,6 +59,8 @@ export function ConversationTab({ sessionId, stepRunId, session, steps, outgoing
   const unsent = useUnsentRows(session, outgoing, tr);
   const readers = useContext(ReplyReadersContext);
   const engineRows = useMemo(() => withReplyBlocks(buildRows(tr.entries), tr.entries, readers), [tr.entries, readers]);
+  // Đọc cả hội thoại nên chỉ tính khi có mục mới, không theo từng khúc chữ đang viết.
+  const writing = useMemo(() => writingBlock(tr.entries, readers), [tr.entries, readers]);
   const rows = useMemo(() => [...withInterrupted(engineRows, tr.entries, partial.interrupted), ...unsent], [engineRows, tr.entries, partial.interrupted, unsent]);
   const firsts = useMemo(() => firstTurnKeys(engineRows), [engineRows]);
   const done = useMemo(() => doneCounts(tr.entries), [tr.entries]);
@@ -89,7 +91,7 @@ export function ConversationTab({ sessionId, stepRunId, session, steps, outgoing
           onLoadOlder={tr.loadOlder}
           label={t('transcript.label')}
           turnExtra={turnExtra}
-          tail={partial.open && <PartialRow key={partial.open.key} text={partial.open.text} writing={writingBlock(tr.entries, readers)} />}
+          tail={partial.open && <PartialRow key={partial.open.key} text={partial.open.text} writing={writing} />}
         />
       )}
       <LiveStatus live={live} />
