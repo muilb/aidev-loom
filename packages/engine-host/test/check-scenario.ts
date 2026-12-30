@@ -58,6 +58,9 @@ export interface Turn { step: string; attempt: number; prompt: string; cwd: stri
 /** Lượt agent: ghi file vào worktree. */
 export type Agent = (t: Turn) => Files | undefined;
 
+/** `hang`: lượt đứng yên sau các lần gọi tool, tới khi bị dừng. */
+export interface Reply { text: string; tools?: AgentEvent[]; structured?: unknown; hang?: boolean }
+
 export interface ScenarioOptions {
   /** `root` = thư mục ngoài repo, nơi test đặt script và log. */
   files: (root: string) => Files;
@@ -67,18 +70,21 @@ export interface ScenarioOptions {
   prompts?: Files;
   agent: Agent;
   /** Lời agent (mặc định `xong`) và các lần gọi tool phát trước lời đó. */
-  say?: (t: Turn) => { text: string; tools?: AgentEvent[]; structured?: unknown } | undefined;
+  say?: (t: Turn) => Reply | undefined;
   remote?: boolean;
   decisionProvider?: DecisionProvider;
   /** Khoá trạm của bảng việc (F17). */
   stationKey?: StationKeyPort;
+  /** DB trong file, để `reopen` mở lại được. */
+  dbOnDisk?: boolean;
 }
 
 interface CheckRow { attempt: number; state: string; reason: string | null; out: CheckStepOutput | null }
 
 const ok = (stdout: string): ProcessResult => ({ outcome: 'exited', exitCode: 0, stdout, stderr: '', truncated: false, durationMs: 1, treeKill: 'job-object' });
 
-function turnEvents(input: AgentRunInput, { text, tools = [], structured }: { text: string; tools?: AgentEvent[]; structured?: unknown } = { text: 'xong' }): FakeStep[] {
+function turnEvents(input: AgentRunInput, { text, tools = [], structured, hang }: Reply = { text: 'xong' }): FakeStep[] {
+  if (hang) return [...tools.map((event): FakeStep => ({ kind: 'event', event })), { kind: 'hang' }];
   const events: AgentEvent[] = [
     ...tools,
     { type: 'text', text },
@@ -132,17 +138,25 @@ export async function scenario(o: ScenarioOptions) {
     if (create) prCreates.push(args);
     return Promise.resolve(ok(args[0] === 'api' ? 'dev-a\n' : create ? `${PR_URL}\n` : ''));
   } };
-  const engine = startEngine({
-    aidevHome: home, keyring: RING, dbFile: ':memory:', providers, git: { ...real, gh }, hiddenWorkflows: [], onError,
+  const boot = (): Engine => startEngine({
+    aidevHome: home, keyring: RING, providers, ...(o.dbOnDisk ? {} : { dbFile: ':memory:' }), git: { ...real, gh }, hiddenWorkflows: [], onError,
     ...(o.workflows ? { workflowsDir: wfDir } : {}), ...(o.decisionProvider ? { decisionProvider: o.decisionProvider } : {}),
     ...(o.stationKey ? { stationKey: o.stationKey } : {}),
   });
+  const engine = boot();
   ref.engine = engine;
   engines.push(engine);
+  /** App đóng ngay, không chờ lượt đang chạy, rồi mở lại trên cùng dữ liệu; `call` sau đó đi vào engine mới. */
+  const reopen = (id: string) => {
+    ref.engine?.close();
+    ref.engine = boot();
+    engines.push(ref.engine);
+    return view(ref.engine, errors, id);
+  };
 
   let seq = 0;
   const send = (kind: 'query' | 'command', name: string, input: unknown) =>
-    engine.dispatch({ apiVersion: 1, id: `c${seq++}`, kind, name, input } as never) as Promise<{ ok: boolean; output?: never; error?: ApiError }>;
+    (ref.engine ?? engine).dispatch({ apiVersion: 1, id: `c${seq++}`, kind, name, input } as never) as Promise<{ ok: boolean; output?: never; error?: ApiError }>;
   const call = async <R = Record<string, unknown>>(kind: 'query' | 'command', name: string, input: unknown): Promise<R> => {
     const r = await send(kind, name, input);
     if (!r.ok) throw new Error(`${name}: ${JSON.stringify(r.error)}`);
@@ -161,7 +175,7 @@ export async function scenario(o: ScenarioOptions) {
   const create = async (workflowId: string, extra: object = {}) =>
     view(engine, errors, (await call<{ session: { id: string } }>('command', 'session.create', input(workflowId, extra))).session.id);
   const remoteRef = (branch: string) => git(root, 'ls-remote', bare, `refs/heads/${branch}`).split(/\s+/)[0] ?? '';
-  return { root, repo, home, engine, view: (id: string) => view(engine, errors, id), db: engine.services.db, errors, turns, prCreates, projectId, send, call, trust, input, create, remoteRef };
+  return { root, repo, home, engine, view: (id: string) => view(engine, errors, id), db: engine.services.db, errors, turns, prCreates, projectId, reopen, send, call, trust, input, create, remoteRef };
 }
 
 /** Đọc một session: chờ dừng, step run, finding, event. */

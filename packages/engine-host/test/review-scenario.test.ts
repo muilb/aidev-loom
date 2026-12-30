@@ -1,7 +1,7 @@
 // T-07-09, T-07-10: bước `review` trên engine thật + git thật, provider giả.
 import type { TranscriptEntry } from '@aidev/contracts';
 import { expect, it } from 'vitest';
-import { agentStep, commitStep, git, scenario } from './check-scenario.ts';
+import { agentStep, commitStep, git, scenario, type Turn } from './check-scenario.ts';
 
 const T = { timeout: 180_000 };
 const REVIEW = {
@@ -92,4 +92,45 @@ it('AC-07-18: reviewer xong mà không có kết quả đúng khuôn → thử l
   expect(asked).toHaveLength(2);
   expect(asked[1]).toContain('không có structured output');
   expect([x.states('code'), x.findings()]).toEqual([['1:passed'], []]);
+});
+
+const two = (hangAt: string, times = 1) => {
+  let left = times;
+  return {
+    files: () => ({}), workflows: flow({ reviewers: [{}, {}] }), agent: code,
+    say: (t: Turn) => (t.step !== 'soat' ? undefined : t.model === hangAt && left-- > 0 ? { text: '', hang: true } : fail(finding({ severity: 'minor' }))),
+  };
+};
+const reviewers = (s: { turns: Turn[] }) => s.turns.filter((t) => t.step === 'soat').map((t) => t.model);
+
+it.each([
+  ['reviewer đầu đang chạy → reviewer sau không chạy', 'fake-b', ['fake-b']],
+  ['reviewer đầu đã báo, reviewer sau đang chạy', 'fake-c', ['fake-b', 'fake-c']],
+])('T-07-10: huỷ session khi %s → bước dừng, không ghi finding nào, worktree còn nguyên commit', T, async (_name, hangAt, ran) => {
+  const s = await scenario(two(hangAt));
+  const x = await s.create('soat');
+  await expect.poll(() => reviewers(s), { timeout: 90_000 }).toEqual(ran);
+  await s.call('command', 'session.cancel', { sessionId: x.id });
+  await expect.poll(() => x.states('soat').join(), { timeout: 30_000 }).toMatch(/^1:(?!running)/);
+  expect([x.session()?.state, x.states('soat')], s.errors.join('; ')).toEqual(['cancelled', ['1:cancelled']]);
+  expect([reviewers(s), x.findings(), x.states('code')]).toEqual([ran, [], ['1:passed']]);
+  expect(git(x.workspace().path, 'show', 'HEAD:a.ts')).toBe('export const a = 2;');
+});
+
+it('T-07-10, NFR-06: app đóng khi reviewer sau đang chạy → mở lại, session chạy tiếp được; review lại cả hai reviewer trên cùng commit, kết quả dở không để lại finding', T, async () => {
+  const s = await scenario({ ...two('fake-c'), dbOnDisk: true });
+  const { id } = await s.create('soat');
+  await expect.poll(() => reviewers(s), { timeout: 90_000 }).toEqual(['fake-b', 'fake-c']);
+  const x = s.reopen(id);
+  expect(x.session()).toEqual({ state: 'failed', reason: 'interrupted', resumable: 1 });
+  expect([x.states('soat'), x.findings()]).toEqual([['1:failed:interrupted'], []]);
+
+  await s.call('command', 'session.resume', { sessionId: id });
+  await expect.poll(() => x.session()?.state, { timeout: 90_000 }).toBe('succeeded');
+  expect([x.states('code'), x.states('soat')], s.errors.join('; ')).toEqual([['1:passed'], ['1:failed:interrupted', '2:passed']]);
+  expect(reviewers(s)).toEqual(['fake-b', 'fake-c', 'fake-b', 'fake-c']);
+  const [, , again, last] = s.turns.filter((t) => t.step === 'soat').map((t) => t.prompt);
+  expect(again).toContain('+export const a = 2;');
+  expect(last).toBe(again);
+  expect(x.findings().map((f) => [f.message, f.state])).toEqual([['thiếu kiểm số âm', 'open']]);
 });
