@@ -1,8 +1,8 @@
 // Khung chat (F04 §5, T-04-20): dùng khung F03 không có dải bước — header, dòng trạng thái `○ rảnh` /
 // `▶ đang trả lời` + "Dừng lượt" (F04 R5), transcript (component T-03-02), hỏi tăng / kết thúc budget (R9), nút
 // "Tiếp tục chat" khi dừng vì lỗi khác (R9b), ô nhập.
-import { type ApiError, type Id, type SessionDetail } from '@aidev/contracts';
-import { useState } from 'react';
+import { type ApiError, type DraftSource, type Id, type SessionDetail } from '@aidev/contracts';
+import { useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useEngine } from '../../../engine/EngineProvider.tsx';
 import { toApiError } from '../../../engine/transport.ts';
@@ -10,12 +10,11 @@ import { STATE_SYMBOL, displayState } from '../common/status.ts';
 import { DraftActionsContext, type DraftActions, type OpenedDrafts } from '../../board/drafts/draft-actions.ts';
 import { CreateDraftsView } from '../../board/drafts/CreateDraftsView.tsx';
 import { useDraftMessage, type DraftComposer } from '../../board/drafts/useDraftMessage.ts';
-import { DraftBlockRow } from '../../board/drafts/DraftBlockRow.tsx';
+import { draftReader } from '../../board/drafts/draft-reader.tsx';
 import { SessionHeader } from '../header/SessionHeader.tsx';
 import { useSessionDetail } from '../header/useSessionDetail.ts';
-import { CardsRowContext } from '../transcript/cards-row.ts';
 import { ConversationTab } from '../transcript/ConversationTab.tsx';
-import type { CardsRow } from '../transcript/model.ts';
+import { ReplyReadersContext } from '../transcript/reply-blocks.ts';
 import { AgentPicker } from './AgentPicker.tsx';
 import { needsBudgetAnswer } from './budget.ts';
 import { BudgetPrompt } from './BudgetPrompt.tsx';
@@ -79,27 +78,34 @@ export function ChatView({ session }: { session: SessionDetail }) {
   return session.projectId === null ? <ChatBody session={session} /> : <ProjectChat session={session} projectId={session.projectId} />;
 }
 
-const draftBlock = ({ stepRunId, turn, read, latest }: CardsRow) => <DraftBlockRow stepRunId={stepRunId} turn={turn} read={read} latest={latest} />;
+/** Khối app đọc được trong câu trả lời, chỉ ở chat có project. Thêm loại khối mới thì thêm bộ đọc vào đây. */
+const PROJECT_READERS = [draftReader];
+const NO_READERS: never[] = [];
 
 function ChatBody({ session, draft }: { session: SessionDetail; draft?: DraftComposer }) {
   const agentSwitch = useAgentSwitch(session.id);
   const { outgoing, send } = useOutgoing(session.id, agentSwitch.settled);
   const canSend = chatCanSend(session);
   const [opened, setOpened] = useState<OpenedDrafts | null>(null);
+  const returnTo = useRef<DraftSource | null>(null);
+  const closeDrafts = () => {
+    returnTo.current = opened?.source ?? null;
+    setOpened(null);
+  };
   const answering = session.state === 'running' || session.state === 'queued';
-  const actions: DraftActions | null = draft ? { sessionId: session.id, canSend, ask: (text) => send(() => draft.build(text)), open: setOpened, answering } : null;
+  const actions: DraftActions | null = draft ? { sessionId: session.id, canSend, ask: (text) => send(() => draft.build(text)), open: setOpened, returnTo, answering } : null;
   return (
     <div className="ch">
       <SessionHeader session={session} extra={<RunWorkflowButton session={session} />} />
-      {opened && session.projectId !== null && <CreateDraftsView projectId={session.projectId} drafts={opened} onClose={() => setOpened(null)} />}
+      {opened && session.projectId !== null && <CreateDraftsView projectId={session.projectId} drafts={opened} onClose={closeDrafts} />}
       {/* Ẩn chứ không gỡ: chữ đang gõ và chỗ đang đọc còn nguyên khi quay lại. */}
       <div className="ch-main" hidden={opened !== null}>
         <TurnStatus session={session} sending={outgoing?.sending === true} />
         <div className="ch-transcript">
           <DraftActionsContext value={actions}>
-            <CardsRowContext value={actions && draftBlock}>
+            <ReplyReadersContext value={actions ? PROJECT_READERS : NO_READERS}>
               <ConversationTab sessionId={session.id} session={session} outgoing={outgoing} />
-            </CardsRowContext>
+            </ReplyReadersContext>
           </DraftActionsContext>
         </div>
         {needsBudgetAnswer(session) && <BudgetPrompt session={session} />}

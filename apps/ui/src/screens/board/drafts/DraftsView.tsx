@@ -1,7 +1,7 @@
 // Màn thẻ nháp (F17 R44; T-17-87): xem trọn, sửa, bỏ chọn từng thẻ. Phần gửi lên trạm và tiến độ do `create` đưa vào (R45, T-17-88).
 import { CARD_LIMITS, MAX_REQUEST_CHARS, type Card, type DraftProblem, type DraftSend, type DraftSource } from '@aidev/contracts';
 import { useQuery } from '@tanstack/react-query';
-import { useEffect, useRef, type ReactNode } from 'react';
+import { useEffect, useRef, type KeyboardEvent, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { engineQuery } from '../../../dialogs/new-session/hooks.ts';
 import { CHAT_WORKFLOW_ID } from '../../../dialogs/new-session/model.ts';
@@ -29,7 +29,8 @@ export interface DraftsViewProps {
 }
 
 const NO_EDITS: DraftEdits = {};
-const editsKey = (s: DraftSource) => (s.kind === 'chat' ? `card-drafts/${s.sessionId}/${s.stepRunId}/${s.turn}` : `card-drafts/${s.hash}`);
+/** Nằm dưới `projects/<id>/` để tính vào số bản nháp của project và mất theo khi gỡ project (F12 R25). */
+const editsKey = (projectId: string, s: DraftSource) => `projects/${projectId}/card-drafts/${s.kind === 'chat' ? `${s.sessionId}/${s.stepRunId}/${s.turn}` : s.hash}`;
 
 function useProblemTexts(): (p: DraftProblem) => string {
   const { t, i18n } = useTranslation('f17');
@@ -60,7 +61,7 @@ export function DraftsView({ projectId, drafts: { source, cards, latest }, creat
   const title = useRef<HTMLHeadingElement>(null);
   useEffect(() => title.current?.focus({ preventScroll: true }), []);
   const facts = useDraftFacts(projectId);
-  const stored = useDraft<DraftEdits>(editsKey(source), NO_EDITS);
+  const stored = useDraft<DraftEdits>(editsKey(projectId, source), NO_EDITS);
   const problemText = useProblemTexts();
   const rows = draftRows({
     cards, edits: stored.value, locale: isLanguage(i18n.language) ? i18n.language : 'vi', board: facts.cards,
@@ -68,8 +69,12 @@ export function DraftsView({ projectId, drafts: { source, cards, latest }, creat
   });
   const broken = brokenChosen(rows);
   const blocked = facts.loading ? t('common:status.loading') : facts.failed ? t('drafts.noWorkflows') : broken > 0 ? t('drafts.brokenChosen', { count: broken }) : null;
+  // Phím Esc lúc đang chọn chữ của bộ gõ là để bỏ chữ đó, không phải đóng màn.
+  const onKeyDown = (e: KeyboardEvent) => {
+    if (e.key === 'Escape' && !e.defaultPrevented && !e.nativeEvent.isComposing) onClose();
+  };
   return (
-    <section className="dr-view" aria-labelledby="dr-title">
+    <section className="dr-view" aria-labelledby="dr-title" onKeyDown={onKeyDown}>
       <h2 id="dr-title" ref={title} tabIndex={-1}>
         {t('drafts.count', { count: cards.length })}
       </h2>
