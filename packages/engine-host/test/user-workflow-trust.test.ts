@@ -7,7 +7,8 @@ import path from 'node:path';
 import { type ApiError, type AuditKeyring, workflowDraftHashInput, type WorkflowTrustInfo, workflowTrustFiles } from '@aidev/contracts';
 import { createProviderRegistry } from '@aidev/kernel';
 import { createFakeProvider } from '@aidev/provider-fake';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { workflowPort } from '../src/board.ts';
 import { defaultEngineGit, echoScript, type Engine, startEngine } from '../src/index.ts';
 import { tempHome } from './helpers.ts';
 
@@ -35,7 +36,8 @@ async function boot(files: Record<string, string> = FIX, repo?: Record<string, s
   const workflowsDir = tempHome('aidev wf ');
   put(workflowsDir, { 'demo.yaml': flow('demo', 'Gốc', 'prompt: xem'), 'chat.yaml': flow('chat', 'Chat gốc', 'prompt: xem') });
   const providers = createProviderRegistry();
-  providers.register(createFakeProvider({ script: echoScript }));
+  const prompts: string[] = [];
+  providers.register(createFakeProvider({ script: (input) => (prompts.push(input.prompt), echoScript(input)) }));
   const errors: string[] = [];
   const onError = (e: unknown) => void errors.push(String(e));
   const engine = startEngine({ aidevHome: home, keyring: RING, dbFile: ':memory:', providers, git: repo ? defaultEngineGit(tempHome(), onError) : null, workflowsDir, onError });
@@ -76,7 +78,7 @@ async function boot(files: Record<string, string> = FIX, repo?: Record<string, s
   const create = (workflowId = 'sua') => send('command', 'session.create', { workflowId, ...at });
   const preview = async (id = 'sua') => (await ok<{ trust: string }>('query', 'workflow.preview', { id, params: {}, ...at })).trust;
   const saved = () => engine.services.db.prepare("SELECT payload_json AS p FROM events WHERE type = 'workflow_saved' ORDER BY id").all<{ p: string }>().map((r) => JSON.parse(r.p) as object);
-  return { home, engine, errors, projectId, send, ok, commit, info, trust, create, preview, saved };
+  return { home, engine, errors, prompts, projectId, send, ok, commit, info, trust, create, preview, saved };
 }
 const blocked = (r: { error?: ApiError }) => [r.error?.code, r.error?.trust?.workflow?.source, r.error?.trust?.workflow?.files.map((f) => [f.kind, f.path, f.reason])];
 const CHANGED = { ok: false, error: { code: 'conflict', reason: 'workflow_changed' } };
@@ -102,6 +104,30 @@ describe('T-05-25 xác nhận workflow của người dùng sửa ngoài app', (
     put(e.home, FIX);
     expect(blocked(await e.create())[2]).toEqual([['prompt', 'workflows/prompts/a.md', 'changed']]);
     expect(e.errors).toEqual([]);
+  });
+
+  it('F05 R2b (Bảng việc): thẻ dùng workflow chưa xác nhận, hoặc prompt vừa bị sửa ngoài app → máy tự lấy thẻ bỏ qua vì `workflow_untrusted`', async () => {
+    const e = await boot(FIX, { 'a.txt': '1' });
+    // Máy tự lấy thẻ hỏi đúng cổng này; `taker.test.ts` thử phần `workflow_untrusted` → không lấy.
+    const look = () => workflowPort(e.engine.dispatch.bind(e.engine))(e.projectId ?? '', 'sua', null);
+    expect(await look()).toMatchObject({ version: { source: 'user' }, blocked: 'workflow_untrusted' });
+    expect(await e.trust(await e.info())).toMatchObject({ ok: true });
+    expect(await look()).toMatchObject({ version: { source: 'user' }, blocked: null });
+    put(e.home, { 'workflows/prompts/a.md': 'nội dung B' });
+    expect(await look()).toMatchObject({ blocked: 'workflow_untrusted' });
+  });
+
+  it('INV-04: sửa prompt trên đĩa sau khi tạo session → bước chạy sau đó vẫn dùng chữ lúc tạo', async () => {
+    const wait = '  - { id: cho, uses: approval, with: { title: xem, show: [memory] } }\n';
+    const e = await boot({ ...FIX, 'workflows/sua.yaml': flow('sua', 'Sửa').replace('steps:\n', `steps:\n${wait}`) });
+    expect(await e.trust(await e.info())).toMatchObject({ ok: true });
+    const { session: { id } } = (await e.create()).output as unknown as { session: { id: string } };
+    const get = () => e.ok<{ state: string; pendingApprovalId: string | null }>('query', 'session.get', { sessionId: id });
+    await vi.waitFor(async () => expect((await get()).pendingApprovalId).toBeTruthy(), { timeout: 10_000 });
+    put(e.home, { 'workflows/prompts/a.md': 'nội dung B' });
+    await e.ok('command', 'approval.decide', { approvalId: (await get()).pendingApprovalId, decision: 'approve' });
+    await vi.waitFor(async () => expect((await get()).state).toBe('succeeded'), { timeout: 10_000 });
+    expect([e.prompts.length, e.prompts.join().includes('nội dung A'), e.prompts.join().includes('nội dung B')]).toEqual([1, true, false]);
   });
 
   it('INV-21: đổi giữa lúc xem và lúc xác nhận, thiếu hay thừa file → conflict, không ghi gì', async () => {
