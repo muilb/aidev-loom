@@ -33,7 +33,7 @@ export function PlanSaveState({ state }: { state: PlanState }) {
       {state.save.replaced && (
         <div className="bd-band" role="alert">
           <span>{t('plan.replaced')}</span>
-          <button type="button" className="sh-btn" onClick={thenTitle(state.restoreMine)}>
+          <button type="button" className="sh-btn" disabled={state.locked} onClick={thenTitle(state.restoreMine)}>
             {t('plan.useMine')}
           </button>
           <button type="button" className="sh-btn" onClick={thenTitle(state.acceptOther)}>

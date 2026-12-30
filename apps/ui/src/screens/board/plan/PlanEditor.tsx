@@ -9,13 +9,16 @@ import { SprintFields } from '../SprintFields.tsx';
 import { useOpenCard } from '../useOpenCard.ts';
 import { CopyPlan } from './CopyPlan.tsx';
 import { DiscardPlan } from './DiscardPlan.tsx';
+import { sentAhead, settleRows } from './plan-send-model.ts';
 import { backlogLeft, cardSaved, planRows, roomIn, toPlanSprint, toSprintDraft } from './plan-model.ts';
 import { PlanBacklog } from './PlanBacklog.tsx';
 import { PlanFoot } from './PlanFoot.tsx';
 import { PlanList } from './PlanList.tsx';
 import { PlanSaveState } from './PlanSaveState.tsx';
+import { PlanSend } from './PlanSend.tsx';
 import type { PlanState } from './usePlan.ts';
 import { usePlanEdits } from './usePlanEdits.ts';
+import { usePlanNotes } from './usePlanNotes.tsx';
 
 export interface PlanViewProps {
   projectId: string;
@@ -30,18 +33,19 @@ export interface PlanViewProps {
 
 export function PlanEditor({ projectId, board, local, me, offline, onClose, state, heading }: PlanViewProps & { state: PlanState; heading: ReactNode }) {
   const { t } = useTranslation('f17');
-  const { plan, edit } = state;
+  const { plan, edit, send, locked } = state;
   const { openId, open, close, onKeyDown } = useOpenCard('#bd-plan-title');
   /** `times`: mỗi lần bấm một mục còn thiếu là một lần mở form, kể cả khi thẻ đó đang mở ở chế độ xem. */
   const [form, setForm] = useState({ editing: false, times: 0 });
   const show = useCallback((cardId: string, editing = false) => (setForm(({ times }) => ({ editing, times: editing ? times + 1 : times })), open(cardId)), [open]);
-  const rows = useMemo(() => planRows(plan.items, board.cards), [plan.items, board.cards]);
-  const backlog = useMemo(() => backlogLeft(board.cards, plan.items), [plan.items, board.cards]);
+  const rows = useMemo(() => settleRows(planRows(plan.items, board.cards), send), [plan.items, board.cards, send]);
+  const backlog = useMemo(() => backlogLeft(board.cards, plan.items, sentAhead(send, board)), [plan.items, board, send]);
   const codeOf = (cardId: string) => {
     const card = board.cards.find((c) => c.card.id === cardId)?.card;
     return card ? `${board.project.key}-${card.number}` : t('plan.unknownCard');
   };
   const edits = usePlanEdits(state, codeOf);
+  const notes = usePlanNotes({ projectId, send, rows, edits, members: board.members, offline, codeOf });
   const cap = useSettings().data?.budget.session.tokens ?? Infinity;
   return (
     <div className={openId === null ? 'bd-body' : 'bd-body bd-body-open'} onKeyDown={onKeyDown}>
@@ -50,7 +54,7 @@ export function PlanEditor({ projectId, board, local, me, offline, onClose, stat
           {heading}
           <div className="bd-actions">
             <CopyPlan plan={plan} rows={rows} board={board} />
-            <DiscardPlan disabled={!state.exists} onDiscard={state.discard} />
+            <DiscardPlan disabled={!state.exists || locked} halfSent={notes.half.size} onDiscard={state.discard} />
             <button type="button" className="sh-btn" onClick={onClose}>
               {t('accept.back')}
             </button>
@@ -58,15 +62,18 @@ export function PlanEditor({ projectId, board, local, me, offline, onClose, stat
         </div>
         <PlanSaveState state={state} />
         {offline && <p className="sh-hint">{t('plan.offline')}</p>}
-        <div className="bd-plan-sprint">
+        <fieldset className="bd-plan-sprint" disabled={locked}>
           <SprintFields value={toSprintDraft(plan.sprint)} onChange={(sprint) => edit((p) => ({ ...p, sprint: toPlanSprint(sprint) }))} />
-        </div>
+        </fieldset>
         <p role="status" className={edits.full ? 'sh-warn-line' : 'visually-hidden'}>{edits.notice}</p>
-        <div className="bd-plan-cols">
+        <fieldset className="bd-plan-cols" disabled={locked}>
           <PlanBacklog cards={backlog} projectKey={board.project.key} members={board.members} room={roomIn(plan.items)} openId={openId} onAdd={edits.add} onOpen={show} onDrag={edits.drag} />
-          <PlanList rows={rows} codeOf={codeOf} members={board.members} openId={openId} edits={edits} onOpen={show} />
-        </div>
-        <PlanFoot plan={plan} rows={rows} board={board} me={me} sessionCap={cap} />
+          <PlanList rows={rows} codeOf={codeOf} members={board.members} openId={openId} edits={edits} onOpen={show} notes={notes} />
+        </fieldset>
+        <PlanFoot plan={plan} rows={rows} board={board} me={me} sessionCap={cap} quiet={locked || (send !== null && plan.items.length === 0)}>
+          <PlanSend state={state} rows={rows} board={board} local={local} offline={offline} codeOf={codeOf} />
+        </PlanFoot>
+        {notes.dialog}
       </section>
       {openId !== null && (
         <OpenCard
@@ -75,7 +82,7 @@ export function PlanEditor({ projectId, board, local, me, offline, onClose, stat
           openId={openId}
           local={local}
           board={board}
-          readOnly={offline}
+          readOnly={offline || locked}
           onOpen={open}
           onClose={close}
           plan={{ planned: plan.items.some((i) => i.cardId === openId), startEditing: form.editing, onSaved: (before, sent) => edit((p) => cardSaved(p, before, sent)) }}

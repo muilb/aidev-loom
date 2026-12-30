@@ -5,21 +5,23 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react
 import { useTranslation } from 'react-i18next';
 import { afterIdIn } from '../model.ts';
 import { addCards, assignItems, moveItem, removeItems, roomIn, type Assignment } from './plan-model.ts';
+import { confirmItem } from './plan-send-model.ts';
 import type { PlanState } from './usePlan.ts';
 
 /** Dữ kiện chứ không phải câu chữ, để đổi tiếng là câu báo đổi theo. */
-type Notice = { kind: 'added' | 'assigned' | 'removed'; count: number } | { kind: 'moved'; id: string; at: number; total: number } | { kind: 'full' };
+type Notice = { kind: 'added' | 'assigned' | 'removed'; count: number } | { kind: 'confirmed'; id: string } | { kind: 'moved'; id: string; at: number; total: number } | { kind: 'full' };
 
 function useNoticeText(codeOf: (cardId: string) => string) {
   const { t } = useTranslation('f17');
   return (n: Notice | null) => {
     if (n === null) return null;
     if (n.kind === 'full') return t('plan.full', { max: PLAN_MAX });
+    if (n.kind === 'confirmed') return t('changed.confirmed', { card: codeOf(n.id) });
     return n.kind === 'moved' ? t('plan.moved', { card: codeOf(n.id), at: n.at, total: n.total }) : t(`plan.${n.kind}`, { count: n.count });
   };
 }
 
-export function usePlanEdits({ plan, edit }: Pick<PlanState, 'plan' | 'edit'>, codeOf: (cardId: string) => string) {
+export function usePlanEdits({ plan, edit, locked }: Pick<PlanState, 'plan' | 'edit' | 'locked'>, codeOf: (cardId: string) => string) {
   const text = useNoticeText(codeOf);
   const [notice, setNotice] = useState<Notice | null>(null);
   const [dragged, setDragged] = useState<Card | string | null>(null);
@@ -56,7 +58,9 @@ export function usePlanEdits({ plan, edit }: Pick<PlanState, 'plan' | 'edit'>, c
   };
   const assign = (ids: readonly string[], patch: Assignment, focus: string | null) => change((p) => assignItems(p, new Set(ids), patch), { kind: 'assigned', count: ids.length }, focus);
   return {
-    list, dragged,
+    list,
+    /** Đang đưa đi thì thả thẻ không có tác dụng. */
+    dragged: locked ? null : dragged,
     notice: text(notice),
     /** Kéo thẻ vào kế hoạch đã đủ chỗ: câu này phải thấy được, không chỉ được đọc. */
     full: notice?.kind === 'full',
@@ -67,6 +71,8 @@ export function usePlanEdits({ plan, edit }: Pick<PlanState, 'plan' | 'edit'>, c
     assignOne: (id: string, patch: Assignment) => assign([id], patch, null),
     /** Đặt cho các thẻ đang chọn: xong thì nút tắt, nên focus về tiêu đề danh sách. */
     assign: (ids: readonly string[], patch: Assignment) => assign(ids, patch, ''),
+    /** Dùng bản `rev` của thẻ mà người lập vừa đọc (R38). */
+    confirm: (id: string, rev: number) => change((p) => confirmItem(p, id, rev), { kind: 'confirmed', id }),
     /** Bỏ một thẻ thì focus sang thẻ bên cạnh, bỏ nhiều thẻ thì về tiêu đề danh sách. */
     remove: (ids: readonly string[]) => {
       const at = plan.items.findIndex((i) => i.cardId === ids[0]);
