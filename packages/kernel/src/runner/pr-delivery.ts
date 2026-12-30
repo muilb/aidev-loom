@@ -7,7 +7,8 @@ import {
 import type { Emit } from '../events/index.ts';
 import type { KernelServices } from '../services.ts';
 import type { SessionRow } from '../session/repo.ts';
-import type { PinnedWorktree, SessionGitPort } from './git-port.ts';
+import { shownStderr } from '../session/stderr-tail.ts';
+import type { PinnedWorktree, PrMade, SessionGitPort } from './git-port.ts';
 import { prBody, readProvenance } from './git-provenance.ts';
 import { lastBlockHash, prBlock, withBlock, type PrBlock } from './pr-block.ts';
 import type { Snapshot } from './snapshot.ts';
@@ -68,11 +69,13 @@ export function createPrDelivery(d: PrDeliveryDeps) {
     const pushed = await d.git.push({ ...at, branch, user, checkedSha, lfs: ws.lfs, signal: d.signal });
     const content = { title: redactSecrets(row.title), body: block.text };
     const pr = PrConfigSchema.optional().parse(d.snap.slots.pr);
-    const made = pushed ? await d.git.createPr({ ...at, branch, user, baseBranch, ...content, pr, signal: d.signal }) : { kind: 'local' as const };
+    const session = { id: row.id, snapshotHash: d.snap.hash };
+    const result: PrMade = pushed ? await d.git.createPr({ ...at, session, branch, user, baseBranch, ...content, pr, signal: d.signal }) : { kind: 'local' };
+    const { commandStderrTail: stderr, ...made } = result;
     return {
-      output: { ...made, ...(made.kind === 'pr' ? { bodyBlockHash: block.hash } : made.kind === 'compare' ? pasteable(content) : {}) },
+      output: { ...made, ...(stderr === undefined ? {} : { commandStderrTail: shownStderr(stderr) }), ...(made.kind === 'pr' ? { bodyBlockHash: block.hash } : made.kind === 'compare' ? pasteable(content) : {}) },
       pushedTo: pushed ? branch : null,
-      // Event không mang tiêu đề hay nội dung PR (F13 R1).
+      // Event không mang tiêu đề, nội dung PR hay chữ lệnh in ra (F13 R1).
       announce: (emit) => emit({ type: 'pr_created', actor: 'system', sessionId: row.id, payload: PrCreatedPayloadSchema.parse({ ...made, branch, baseBranch }) }),
     };
   };

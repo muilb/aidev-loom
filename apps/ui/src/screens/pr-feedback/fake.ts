@@ -1,5 +1,5 @@
 // Góp ý PR giả đúng schema `PrFeedbackView` (engine giả, dev + test; T-10-40); engine thật: `service-pr-feedback` (T-10-36).
-import type { ApiOutput, ApiParsedInput, PrFeedbackEntry, PrFeedbackItem, PrFeedbackView, SessionDetail } from '@aidev/contracts';
+import { type ApiOutput, type ApiParsedInput, isNewFeedback, type PrFeedbackEntry, type PrFeedbackItem, type PrFeedbackView, type SessionDetail } from '@aidev/contracts';
 
 export const FAKE_PR = 'https://github.example/acme/web/pull/7';
 const T0 = Date.UTC(2026, 11, 29, 2);
@@ -28,7 +28,7 @@ export function fakePrFeedback(latestSessionId: string, patch: Partial<PrFeedbac
 }
 
 export interface PrFeedbackHandlerHost {
-  handle<N extends 'pr.feedback' | 'pr.feedback.refresh' | 'pr.feedback.start'>(name: N, fn: (input: ApiParsedInput<N>) => ApiOutput<N>): void;
+  handle<N extends 'pr.feedback' | 'pr.feedbackSummary' | 'pr.feedback.refresh' | 'pr.feedback.start'>(name: N, fn: (input: ApiParsedInput<N>) => ApiOutput<N>): void;
 }
 
 /** Giao xong thì PR có một session đang sửa, như engine thật. Trả hàm đổi dữ liệu cho test. */
@@ -36,6 +36,10 @@ export function registerFakePrFeedback(engine: PrFeedbackHandlerHost, session: S
   let view = fakePrFeedback(session.id, patch);
   const set = (p: Partial<PrFeedbackView>) => void (view = { ...view, ...p });
   engine.handle('pr.feedback', ({ sessionId }) => (sessionId === session.id ? view : null));
+  engine.handle('pr.feedbackSummary', () => {
+    const { prUrl, latestSessionId, reading, entries, runningSessionId } = view;
+    return { items: [{ prUrl, latestSessionId, state: reading?.state ?? null, newCount: entries.filter(isNewFeedback).length, approved: reading?.approved ?? 0, changesRequested: reading?.changesRequested ?? 0, runningSessionId }] };
+  });
   engine.handle('pr.feedback.refresh', () => view);
   engine.handle('pr.feedback.start', () => (set({ runningSessionId: session.id, rounds: view.rounds + 1 }), { session }));
   return set;

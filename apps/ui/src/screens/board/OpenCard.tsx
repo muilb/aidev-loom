@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { UnsavedMark } from '../../components/UnsavedMark.tsx';
 import { useDraftStore } from '../../shell/drafts.ts';
+import { PrFeedbackLine } from '../pr-feedback/PrFeedbackLine.tsx';
 import { visibleName } from '../sessions/common/visibleText.ts';
 import { CardActions } from './CardActions.tsx';
 import { CardDetail } from './CardDetail.tsx';
@@ -12,6 +13,7 @@ import { CardLog } from './CardLog.tsx';
 import { CardPanel } from './CardPanel.tsx';
 import { CardProgress } from './CardProgress.tsx';
 import { cardDraftKey } from './useCardForm.ts';
+import { useCardFeedback } from './useCardFeedback.ts';
 import { NEW_CARD } from './useOpenCard.ts';
 
 type Locals = ApiOutput<'board.get'>['local'];
@@ -30,6 +32,7 @@ function ExistingCard({ projectId, row, local, board, readOnly, onClose, plan }:
   const drafts = useDraftStore();
   const [editing, setEditing] = useState(() => plan?.startEditing === true || drafts.count(draftKey) > 0);
   const { card } = row;
+  const feedback = useCardFeedback(projectId)(card.prUrl);
   const code = `${board.project.key}-${card.number}`;
   return (
     <CardPanel key={String(editing)} title={`${code} ${visibleName(card.title)}`} badge={t(`column.${card.state}`)} onClose={onClose}>
@@ -47,6 +50,7 @@ function ExistingCard({ projectId, row, local, board, readOnly, onClose, plan }:
         <>
           <CardActions projectId={projectId} row={row} code={code} local={local} hasOpenSprint={board.sprints.some((s) => s.state === 'open')} readOnly={readOnly} />
           <CardProgress row={row} board={board} local={local} />
+          {card.state === 'review' && feedback && <PrFeedbackLine key={feedback.latestSessionId} session={{ id: feedback.latestSessionId, projectId }} />}
           <CardDetail card={card} code={code} board={board} />
           <CardLog projectId={projectId} cardId={card.id} board={board} readOnly={readOnly} />
         </>

@@ -64,7 +64,7 @@ export function sameTitleFinder<C extends Pick<Card, 'title' | 'state'>>(cards: 
 
 /** Chuỗi để băm thành mã gửi của một thẻ (R45, plan §12.2): cùng nguồn, vị trí và nội dung thì cùng mã. Đổi dạng chuỗi thì tăng số ở đầu. */
 export function draftCodeInput(source: DraftSource, index: number, d: CardDraft): string {
-  const from = source.kind === 'chat' ? ['chat', source.sessionId, source.turn] : ['file', source.hash];
+  const from = source.kind === 'chat' ? ['chat', source.sessionId, source.stepRunId, source.turn] : ['file', source.hash];
   return JSON.stringify(['aidev-draft', 1, from, index, [d.title, d.request, d.criteria, d.workflow, d.size, d.mode, d.assigneeId]]);
 }
 

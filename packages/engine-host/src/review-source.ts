@@ -3,7 +3,7 @@
 import { filesAt, type GitClient, readTextsAt, type SizedFile } from '@aidev/adapter-git';
 import { type AbortSignalLike, type Db, redactSecrets, type ReviewGateway, WorkspaceInfoSchema } from '@aidev/contracts';
 import { sensitiveRepoPath } from '@aidev/kernel';
-import { policyGlob } from '@aidev/steps';
+import { contextGlob } from '@aidev/steps';
 import { pinnedSession } from './policy.ts';
 import { diffText, dropKeys } from './scope-diff.ts';
 
@@ -21,7 +21,7 @@ type Files = Awaited<ReturnType<ReviewGateway['files']>>;
  * chỉ có tên (không cắt giữa file) và nhường chỗ cho file nhỏ hơn phía sau. `chars` của file không đọc = số byte.
  */
 export async function reviewFiles(git: GitClient, dir: string, sha: string, patterns: readonly string[], maxChars: number, signal?: AbortSignalLike): Promise<Files> {
-  const globs = patterns.map((p) => policyGlob([p.replace(/\\/g, '/').replace(/^(?:\.?\/)+/, '')]));
+  const globs = patterns.map(contextGlob);
   const rank = (path: string): number => globs.findIndex((g) => g(path));
   const read = signal ? { signal } : {};
   const found = (await filesAt(git, dir, sha, (p) => rank(p) >= 0, read)).map((f) => ({ f, at: rank(f.path) })).sort((a, b) => a.at - b.at).map((x) => x.f);

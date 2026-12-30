@@ -10,7 +10,7 @@ export type { SessionFork } from './create.ts';
 export { forkBase, forkSession, type ForkTarget } from './fork.ts';
 export { prSessions, sessionsSince, sessionsWithPr } from './find.ts';
 export { countAwaitingApproval, failedStreak, sessionsInState, tokensUsedSince } from './work.ts';
-export { branchOf, nodeLinks, PR_OUTPUT_SQL } from './git-view.ts';
+export { branchOf, nodeLinks, PR_OUTPUT_SQL, PR_RUN_DONE } from './git-view.ts';
 export { type CheckRunView, readSessionProgress, type SessionProgressView } from './progress-view.ts';
 export { snapshotHash } from '../runner/snapshot.ts';
 export {

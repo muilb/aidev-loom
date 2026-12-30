@@ -17,7 +17,7 @@ export interface DraftHistory {
   /** Các thẻ của lần gửi gần nhất. */
   last: number[];
 }
-export const draftSourceKey = (s: DraftSource): string => (s.kind === 'chat' ? `chat ${s.sessionId} ${s.turn}` : `file ${s.hash}`);
+export const draftSourceKey = (s: DraftSource): string => (s.kind === 'chat' ? `chat ${s.sessionId} ${s.stepRunId} ${s.turn}` : `file ${s.hash}`);
 
 const SQL = `SELECT type, ts, payload_json AS payload FROM events
   WHERE type IN ('board_drafts_sent', 'board_draft_created', 'board_station_changed')

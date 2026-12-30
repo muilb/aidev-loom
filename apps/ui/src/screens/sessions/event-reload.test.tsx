@@ -22,7 +22,7 @@ const Checks = () => show(useSessionChecks(S).data);
 const Decisions = () => show(useStepDecisions(S, 'triage', S).data);
 const Diff = () => show(useSessionDiff(S, true).data);
 const Hunks = () => (useSessionDiff(S, true), show(useFileHunks(S, 'a.ts').data));
-const pushed = (v: string) => ({ id: 1, ts: 1, sessionId: S, type: 'pr_created', actor: 'system', payload: { kind: 'compare', url: `https://example.invalid/${v}`, branch: 'aidev/dev/1-x', baseBranch: 'main' } });
+const pushed = (v: string) => ({ id: 1, ts: 1, sessionId: S, type: 'pr_created', actor: 'system', payload: { kind: 'pr', url: `https://example.invalid/${v}`, branch: 'aidev/dev/1-x', baseBranch: 'main' } });
 
 it.each<[string, () => React.ReactNode, ApiName, DomainEventType, (v: string) => unknown]>([
   ['dải bước', Steps, 'session.steps', 'step_finished', (v) => ({ items: [v] })],

@@ -1,6 +1,6 @@
 // Dòng git khi không có link PR `https://` (F03 R1c, F10 §5–R6; T-03-14, T-03-29): đọc `pr_created` mới nhất và `pushed`
-// đi cùng nó. Không có `url` thì hoặc đã đẩy branch mà không suy được trang web của host (`compare`; dữ liệu Phase 2 ghi `local`),
-// hoặc repo không có remote nên chưa đẩy: phân biệt bằng event `pushed`. Làm mới theo event `pushed` / `pr_created` của topic `session:<id>`, không poll.
+// đi cùng nó. `compare` hiện ở `PrCompare.tsx`. `local` là repo không có remote nên chưa đẩy; dữ liệu Phase 2 cũng ghi `local` khi đã
+// đẩy mà không suy được trang web của host: phân biệt bằng event `pushed`. Làm mới theo event `pushed` / `pr_created` của topic `session:<id>`, không poll.
 import { PrCreatedPayloadSchema, PushedPayloadSchema, type DomainEventView, type Id, type PrCreatedPayload, type PushedPayload } from '@aidev/contracts';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect } from 'react';
@@ -8,6 +8,7 @@ import { useTranslation } from 'react-i18next';
 import { useEngine } from '../../../engine/EngineProvider.tsx';
 import { reread } from '../../../engine/reread.ts';
 import { visibleCode, visibleName } from '../common/visibleText.ts';
+import { PrCompare } from './PrCompare.tsx';
 
 /** Số event mới nhất đọc để tìm `pr_created` (bước `git.pr` là một trong các bước cuối). */
 export const PR_EVENT_SCAN = 200;
@@ -15,6 +16,8 @@ const PR_REFRESH_EVENTS = new Set(['pushed', 'pr_created']);
 const prKey = (sessionId: Id) => ['session.events', sessionId, 'pr_created'] as const;
 
 export interface PrState {
+  /** Id của event `pr_created`. */
+  id: number;
   pr: PrCreatedPayload;
   /** `pushed` của cùng lượt `git.pr` (ghi ngay trước `pr_created` trong một transaction); null = chưa đẩy. */
   pushed: PushedPayload | null;
@@ -23,8 +26,9 @@ export interface PrState {
 /** Từ event xếp mới → cũ: `pr_created` mới nhất và `pushed` đứng sau nó (cũ hơn) trước `pr_created` kế tiếp. */
 export function latestPr(items: readonly DomainEventView[]): PrState | null {
   const at = items.findIndex((e) => e.type === 'pr_created');
-  const pr = at < 0 ? null : PrCreatedPayloadSchema.safeParse(items[at]?.payload);
-  if (!pr?.success) return null;
+  const created = items[at];
+  const pr = PrCreatedPayloadSchema.safeParse(created?.payload);
+  if (!created || !pr.success) return null;
   let pushed: PushedPayload | null = null;
   for (const e of items.slice(at + 1)) {
     if (e.type === 'pr_created') break;
@@ -33,7 +37,7 @@ export function latestPr(items: readonly DomainEventView[]): PrState | null {
     if (p.success && p.data.branch === pr.data.branch) pushed = p.data;
     break;
   }
-  return { pr: pr.data, pushed };
+  return { id: created.id, pr: pr.data, pushed };
 }
 
 function usePrState(sessionId: Id) {
@@ -59,7 +63,8 @@ export function PrText({ sessionId }: { sessionId: Id }) {
   const { t } = useTranslation('f03');
   const q = usePrState(sessionId);
   if (!q.data) return null;
-  const { pr, pushed } = q.data;
+  const { id, pr, pushed } = q.data;
+  if (pr.kind === 'compare') return <PrCompare sessionId={sessionId} eventId={id} pr={pr} />;
   if (pr.url !== undefined) {
     return (
       <span className="sh-meta">
