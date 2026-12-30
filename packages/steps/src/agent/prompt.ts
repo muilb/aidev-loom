@@ -1,6 +1,6 @@
 // Message đầu của bước (F06 R1) và `systemAppend` cố định theo vai trò + profile (F06 R13).
 // Mọi khối động (memory, feedback, yêu cầu sửa, ghi chú resume) chỉ nằm ở message đầu, không ở `systemAppend` (AC-06-23).
-import type { Finding, FindingSeverity, ToolProfile } from '@aidev/contracts';
+import { escapeFrameText, type Finding, type FindingSeverity, type ToolProfile } from '@aidev/contracts';
 import { frameData } from '@aidev/kernel';
 
 /**
@@ -55,14 +55,14 @@ export function findingLine(f: Finding): string {
  * lấy lần lượt tới khi chạm trần; phần bị bỏ ghi số lượng ở dòng cuối. Mức nặng hơn không bao giờ bị bỏ khi mức nhẹ
  * hơn được giữ.
  */
-export function feedbackLines(findings: readonly Finding[], max = FEEDBACK_MAX_BYTES): string[] {
+export function feedbackLines(findings: readonly Finding[], max = FEEDBACK_MAX_BYTES, show: (f: Finding) => string = findingLine): string[] {
   const sorted = findings.map((f, i) => ({ f, i })).sort((a, b) => SEVERITY_RANK[a.f.severity] - SEVERITY_RANK[b.f.severity] || a.i - b.i);
   const lines: string[] = [];
   const note = (n: number) => `(còn ${n} finding nhẹ hơn bị bỏ vì khối feedback vượt ${max} byte)`;
   // Chừa chỗ cho dòng ghi chú (số lớn nhất có thể) để tổng luôn ≤ trần.
   let left = max - bytes(note(findings.length)) - 1;
   for (const { f } of sorted) {
-    const line = clipBytes(escapeData(findingLine(f)), FINDING_LINE_MAX_BYTES);
+    const line = clipBytes(escapeFrameText(show(f)), FINDING_LINE_MAX_BYTES);
     const b = bytes(line) + (lines.length ? 1 : 0);
     if (b > left) break;
     lines.push(line);
@@ -73,7 +73,6 @@ export function feedbackLines(findings: readonly Finding[], max = FEEDBACK_MAX_B
 }
 
 /** Như `frameData` của lõi nhưng nội dung đã thoát sẵn (để đo byte trước khi đóng khung). */
-export const escapeData = (s: string): string => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 export const framedRaw = (source: string, escaped: string): string => `<data source="${source}">\n${escaped}\n</data>`;
 
 export interface FirstMessageParts {

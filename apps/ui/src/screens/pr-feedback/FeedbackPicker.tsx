@@ -11,6 +11,7 @@ import { PrLink } from '../../components/PrLink.tsx';
 import { useEngine } from '../../engine/EngineProvider.tsx';
 import { toApiError } from '../../engine/transport.ts';
 import { useShell } from '../../shell/context.tsx';
+import { openBoardCard } from '../../shell/open-card.ts';
 import { FeedbackItem } from './FeedbackItem.tsx';
 import { ForeignCommits } from './ForeignCommits.tsx';
 import { entryKey, isPicked, type usePicks } from './picks.ts';
@@ -20,7 +21,7 @@ import type { usePrFeedback } from './usePrFeedback.ts';
 import './pr-feedback.css';
 
 export interface FeedbackPickerProps {
-  session: SessionDetail;
+  session: Pick<SessionDetail, 'id' | 'projectId'>;
   view: PrFeedbackView;
   feedback: ReturnType<typeof usePrFeedback>;
   picker: ReturnType<typeof usePicks>;
@@ -30,7 +31,7 @@ export interface FeedbackPickerProps {
 function PickerForm({ session, view, feedback, picker: { picks, patch, pick, reset, renewFrame }, onClose }: FeedbackPickerProps) {
   const { t, i18n } = useTranslation('f10');
   const engine = useEngine();
-  const { navigate } = useShell();
+  const shell = useShell();
   const openSession = useOpenSession();
   const id = useId();
   const { entries, reading, target } = view;
@@ -95,7 +96,7 @@ function PickerForm({ session, view, feedback, picker: { picks, patch, pick, res
       <div className="dlg-actions">
         <div className="pf-why" id={`${id}-blocked`} role="status">{reasons.map((r) => <p key={r} className="sh-warn-line">{r}</p>)}</div>
         {block?.reason === 'fix_running' && <button type="button" className="sh-btn" onClick={() => (onClose(), openSession(block.sessionId))}>{t('line.openRunning')}</button>}
-        {block?.reason === 'card_in_review' && <button type="button" className="sh-btn" onClick={() => (onClose(), navigate('board'))}>{t('picker.openBoard')}</button>}
+        {block?.reason === 'card_in_review' && <button type="button" className="sh-btn" onClick={() => (onClose(), openBoardCard(shell, block.cardId, session.projectId))}>{t('picker.openCard')}</button>}
         {failed && <p className="sh-error-line" role="alert">{failed.code === 'conflict' && failed.reason && i18n.exists(`f10:reason.${failed.reason}`) ? t(`reason.${failed.reason}`) : t('picker.failed', { code: failed.code })}</p>}
         <Dialog.Close asChild><button type="button" className="sh-btn">{t('picker.close')}</button></Dialog.Close>
         <button type="submit" className="sh-btn sh-btn-primary" disabled={blocked} aria-describedby={`${id}-blocked`}>{t('picker.give')}</button>
