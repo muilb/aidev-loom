@@ -34,7 +34,7 @@ Chạm `contracts`, lõi và package dịch vụ mức 2 → Owner duyệt khi g
 ## 3. Chỗ hở so với spec
 
 1. **Hai reviewer báo cùng một lỗi thì mất một lần báo.** Khoá của `finding_occurrences` là (finding, step run), nên dòng thứ hai bị bỏ;
-   R5 cần mỗi reviewer một dòng. Sửa bằng migration 011 (mục 6).
+   R5 cần mỗi reviewer một dòng. Sửa bằng migration 012 (mục 6).
 2. **Mức nặng nhẹ bị ghi đè bởi lần báo sau.** AC-07-04 cần giữ mức cao hơn trong cùng một bước.
 3. **Báo lại một finding đã gộp thì chỉ cộng vào bản đã gộp.** Phải đi theo `merged_into` tới finding được giữ.
 4. **`agentSteps()` chỉ nhìn bước `agent`.** Khoảng 20 nơi dùng hàm này để tìm vai trò, `prompt_file`, nội dung cần tin cậy. Bước `review` phải có mặt
@@ -84,7 +84,7 @@ Output của bước theo spec §6. Chi tiết `with`, output và `ReviewMerge` 
 | Module | Việc | Dòng thêm (ước) |
 |---|---|---|
 | `packages/contracts` | schema `with` và output của `review`; `ReviewGateway`; hàm liệt kê vai trò và prompt file cho cả `agent` và `review`; query `session.reviews` | 450 |
-| `packages/adapters/store` | migration 011 | 40 |
+| `packages/adapters/store` | migration 012 | 40 |
 | `packages/adapters/git` | đọc nhiều file theo mẫu ở một commit | 120 |
 | `packages/services/findings` (**mới**, câu 1) | phần finding chuyển từ `service-review`; gộp, ngưỡng, xét kẹt, `session.reviews` | 283 chuyển + 405 |
 | `packages/kernel` | chọn agent cho từng reviewer; dừng khi kẹt; số thứ tự lượt khi chạy song song | 170 |
@@ -119,7 +119,7 @@ T-05-18 vào trước T-07-01 (Duet chốt ở #748), nên dòng `review` chỉ 
 
 ## 6. Dữ liệu
 
-**Migration 011** (`011_review.ts`): dựng lại `finding_occurrences`, thêm cột `reporter TEXT NOT NULL DEFAULT ''`, khoá mới
+**Migration 012** (`012_review.ts`; 011 thuộc F10, làm trước): dựng lại `finding_occurrences`, thêm cột `reporter TEXT NOT NULL DEFAULT ''`, khoá mới
 `(finding_id, step_run_id, reporter)`. `reporter` là khoá của reviewer trong bước; check và policy để rỗng. Dữ liệu cũ chép nguyên.
 Không cột nào khác đổi: `merged_into`, `resolved_by`, `checked_sha` đã có từ migration 003.
 
