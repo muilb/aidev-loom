@@ -17,7 +17,7 @@ import { call, callError, cleanupTmp, git, launch, prepare, repoWithRemote, sess
 import { SHOTS_TAG, SHOT_ARGS, setLanguage, shot } from './shots.ts';
 
 const REQUEST = 'Thêm validate email';
-const IMPLEMENT = /^Thực hiện một thay đổi/;
+const IMPLEMENT = /^Thực hiện một thay đổi(?!,)/;
 const FIX_TICKET = `schema: aidev/workflow@1
 id: fix-ticket
 title: Sửa theo ticket

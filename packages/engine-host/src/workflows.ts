@@ -23,6 +23,12 @@ function findRepoWorkflows(starts: readonly string[]): string | null {
   return null;
 }
 
+/** Theo tên bỏ đuôi, để `implement` đứng trước `implement-review` trong danh sách. */
+const byStem = (a: string, b: string): number => {
+  const [x, y] = [path.parse(a).name, path.parse(b).name];
+  return x < y ? -1 : x > y ? 1 : 0;
+};
+
 /** Thư mục workflow built-in; dev không tìm thấy gốc repo → `null` (catalog trả `not_configured`). */
 export function builtInWorkflowsDir(o: { isPackaged: boolean; resourcesPath: string }): string | null {
   if (o.isPackaged) return path.join(o.resourcesPath, WORKFLOWS_DIR);
@@ -47,7 +53,7 @@ export function yamlWorkflowSource(
     builtIns() {
       let names: string[];
       try {
-        names = fs.readdirSync(dir).filter((n) => /\.ya?ml$/i.test(n) && !hidden.includes(n)).sort();
+        names = fs.readdirSync(dir).filter((n) => /\.ya?ml$/i.test(n) && !hidden.includes(n)).sort(byStem);
       } catch (err) {
         onError(err);
         return [];

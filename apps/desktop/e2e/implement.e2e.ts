@@ -49,7 +49,7 @@ test('T-06-41, M2: implement từ UI với provider giả → check pass → duy
     await win.keyboard.press('Control+N');
     const dlg = win.getByRole('dialog', { name: 'Session mới' });
     await dlg.getByRole('combobox', { name: 'Project' }).selectOption(projectId);
-    await dlg.getByRole('radio', { name: /^Thực hiện một thay đổi/ }).check();
+    await dlg.getByRole('radio', { name: /^Thực hiện một thay đổi(?!,)/ }).check();
     await dlg.getByRole('textbox', { name: 'Yêu cầu' }).fill(REQUEST);
     const start = dlg.getByRole('button', { name: 'Bắt đầu' });
     await expect(start).toHaveAttribute('aria-disabled', 'false');

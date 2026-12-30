@@ -55,7 +55,7 @@ test('AC-12-25, INV-21: đồng đội đổi lệnh check trên remote → Fetc
     await win.keyboard.press('Control+N');
     const dlg = win.getByRole('dialog', { name: 'Session mới' });
     await dlg.getByRole('combobox', { name: 'Project' }).selectOption(projectId);
-    await dlg.getByRole('radio', { name: /^Thực hiện một thay đổi/ }).check();
+    await dlg.getByRole('radio', { name: /^Thực hiện một thay đổi(?!,)/ }).check();
     await dlg.getByRole('textbox', { name: 'Yêu cầu' }).fill('E2E tin cậy lại');
     await expect(dlg.getByRole('button', { name: 'Bắt đầu' })).toHaveAttribute('aria-disabled', 'true');
     await expect(dlg.getByText('Project cần tin cậy lại trước khi chạy.')).toBeVisible();
@@ -86,7 +86,7 @@ test('AC-12-25, INV-21: đồng đội đổi lệnh check trên remote → Fetc
     // Tin cậy xong → tạo được từ UI.
     await win.keyboard.press('Control+N');
     await dlg.getByRole('combobox', { name: 'Project' }).selectOption(projectId);
-    await dlg.getByRole('radio', { name: /^Thực hiện một thay đổi/ }).check();
+    await dlg.getByRole('radio', { name: /^Thực hiện một thay đổi(?!,)/ }).check();
     await dlg.getByRole('textbox', { name: 'Yêu cầu' }).fill('E2E tin cậy lại');
     const start = dlg.getByRole('button', { name: 'Bắt đầu' });
     await expect(start).toHaveAttribute('aria-disabled', 'false');
