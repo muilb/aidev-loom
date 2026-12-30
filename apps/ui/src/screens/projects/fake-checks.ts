@@ -34,21 +34,41 @@ export const FAKE_PROPOSAL: ApiOutput<'project.proposeChecks'> = {
   notes: [], recognized: ['node'],
 };
 
+/** Nhãn "chạy file / script của repo" giả, đủ cho hai lệnh mẫu (F08 R15). */
+const repoLabel = (command: string) => {
+  if (command.startsWith('.\\')) return { repoFile: command.slice(2).split(' ')[0] ?? '' };
+  return command === 'pnpm test' ? { repoScript: { file: 'package.json', name: 'test', text: 'vitest run' } } : {};
+};
+
 /** Kiểm bản nháp giả: chỉ hiểu YAML dạng khối như `FAKE_PROPOSAL`, đủ để thử lỗi theo dòng. */
 export function fakeCheckDraft(yaml: string): ApiOutput<'project.checkDraft'> {
   const errors: { line: number; message: string }[] = [];
   const commands: ApiOutput<'project.checkDraft'>['commands'] = [];
+  const file: NonNullable<ApiOutput<'project.checkDraft'>['file']> = { checks: [], sharedCache: {}, cacheDirs: [] };
   let check = 'unit';
+  const flow = (key: string, open: string) => yaml.split(`\n${key}: ${open}`)[1]?.split(/[}\]]/)[0]?.split(',').map((x) => x.trim()) ?? [];
+  file.cacheDirs = flow('cache_dirs', '[');
+  file.sharedCache = Object.fromEntries(flow('shared_cache', '{').map((x) => x.split(': ')));
   yaml.split('\n').forEach((text, i) => {
     const fail = (message: string) => errors.push({ line: i + 1, message });
     const [, key, value = ''] = /^ {4}(\w+): (.+)$/.exec(text) ?? [];
-    if (key === 'run' || key === 'setup') commands.push({ check, field: key, command: value });
+    const def = file.checks.at(-1);
+    if (def && key === 'timeout') def.timeoutSec = Number(value);
+    if (def && key === 'exclusive') def.exclusive = value;
+    if (def && key === 'continue_on_fail') def.continueOnFail = value === 'true';
+    if (def && key === 'retry_on_flaky') def.retryOnFlaky = Number(value);
+    if (def && (key === 'run' || key === 'setup')) def[key] = value;
+    if (key === 'run' || key === 'setup') commands.push({ check, field: key, command: value, ...repoLabel(value) });
     else if (key === 'timeout' && !/^\d+$/.test(value)) fail(`checks.${check}.timeout: expected number`);
     else if (key !== undefined && !/^(timeout|exclusive|continue_on_fail|retry_on_flaky)$/.test(key)) fail(`checks.${check}: unrecognized key "${key}"`);
-    else if (/^ {2}[\w-]+:$/.test(text)) check = text.trim().slice(0, -1);
+    else if (/^ {2}[\w-]+:$/.test(text)) {
+      check = text.trim().slice(0, -1);
+      file.checks.push({ name: check, run: '', timeoutSec: 600, continueOnFail: false, retryOnFlaky: 0 });
+    }
     else if (key === undefined && /^ {2}\w/.test(text)) fail('YAML syntax error');
   });
-  return { commands: errors.length > 0 ? [] : commands, draftHash: 'e'.repeat(64), errors };
+  const ok = errors.length === 0 && commands.length > 0;
+  return { commands: ok ? commands : [], draftHash: 'e'.repeat(64), errors, ...(ok && { file }) };
 }
 
 const RESULTS: Record<string, CheckRunResult> = {
@@ -78,7 +98,8 @@ export interface FakeChecksSeed {
 }
 
 /** Self-test giả: chạy các check đã khai (hoặc đúng các tên được chọn), lint đạt, unit không đạt. */
-export function fakeSelfTest({ checks }: ApiParsedInput<'project.selfTestChecks'>): ApiOutput<'project.selfTestChecks'> {
+export function fakeSelfTest({ checks, draft }: ApiParsedInput<'project.selfTestChecks'>): ApiOutput<'project.selfTestChecks'> {
+  if (draft) return { headSha: draft.configSha, results: ['unit', 'lint'].flatMap((n) => (RESULTS[n] ? [RESULTS[n]] : [])) };
   const names = checks ?? FAKE_CHECKS.checks.map((c) => c.name);
   return { headSha: FAKE_HEAD_SHA, results: names.flatMap((n) => (RESULTS[n] ? [RESULTS[n]] : [])) };
 }
@@ -96,6 +117,7 @@ export function createFakeChecks(seed: FakeChecksSeed = {}) {
         return seed.propose?.() ?? FAKE_PROPOSAL;
       },
       'project.checkDraft': ({ yaml }: ApiParsedInput<'project.checkDraft'>) => fakeCheckDraft(yaml),
+      'project.cancelSelfTest': () => ({ cancelled: true }),
       'project.selfTestChecks': (input: ApiParsedInput<'project.selfTestChecks'>) => {
         const s = seed.selfTest;
         if (typeof s === 'function') return s(input);
