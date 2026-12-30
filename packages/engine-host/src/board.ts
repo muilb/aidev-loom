@@ -3,6 +3,7 @@ import { withRefView } from '@aidev/adapter-git';
 import { API_VERSION, ApiFailure, type ApiName, apiError, type ApiOutput, DEFAULT_BOARD_SETTINGS, type ExpectedWorkflow, type Workflow } from '@aidev/contracts';
 import type { HandlerRegistrar } from '@aidev/kernel';
 import { type BoardDeps, registerBoardHandlers, type SessionPort } from '@aidev/service-board';
+import { createPrStore } from '@aidev/service-pr-feedback';
 import { createProjectStore } from '@aidev/service-project';
 import { createSettingsStore } from '@aidev/service-settings';
 import { askShared } from './ask-shared.ts';
@@ -90,10 +91,10 @@ export function workflowPort(dispatch: RouterHost['dispatch'] | undefined): Boar
 }
 
 /** Tạo session qua router như từ màn hình: cùng cổng tin cậy, hàng đợi, ngân sách và bước duyệt (R16). */
-export function sessionPort(dispatch: RouterHost['dispatch'] | undefined, tokenCap: () => number): SessionPort {
+export function sessionPort(dispatch: RouterHost['dispatch'] | undefined, tokenCap: () => number, fixes: SessionPort['fixes']): SessionPort {
   const call = caller(dispatch);
   return {
-    tokenCap,
+    tokenCap, fixes,
     async hasPlanApproval(projectId, id, forkFrom) {
       const { workflow } = await (forkFrom === null ? call('query', 'workflow.get', { id, projectId }) : forkedWorkflow(call, projectId, id, forkFrom));
       return workflow.params?.['approvePlan']?.type === 'boolean';
@@ -123,17 +124,20 @@ export interface BoardWiring {
   key: StationKeyPort;
   dispatch: RouterHost['dispatch'] | undefined;
   onEdited(listener: () => void): void;
+  /** "Dừng hết" vừa được bấm: phần giao sửa theo góp ý đang chạy dở phải dừng (F17 R17). */
+  onStopAll(): void;
   onClose: ((stop: () => void) => void) | undefined;
   onError: ((err: unknown) => void) | undefined;
 }
 
-export function boardRegistrar({ key, dispatch, onEdited, onClose, onError }: BoardWiring): HandlerRegistrar {
+export function boardRegistrar({ key, dispatch, onEdited, onStopAll, onClose, onError }: BoardWiring): HandlerRegistrar {
   return (r) => {
     const settings = createSettingsStore(r.services);
     const projects = createProjectStore(r.services.db);
+    const feedback = createPrStore(r.services);
     const stop = registerBoardHandlers(r, {
       key, settings: { get: () => settings.get().board ?? DEFAULT_BOARD_SETTINGS, write: (patch) => settings.writeBoard(patch), onEdited },
-      workflow: workflowPort(dispatch), sessions: sessionPort(dispatch, () => settings.get().budget.session.tokens), onError,
+      workflow: workflowPort(dispatch), sessions: sessionPort(dispatch, () => settings.get().budget.session.tokens, { ids: () => feedback.fixSessions(), stopStarting: onStopAll }), onError,
       projects: {
         linked: () => projects.active().filter((p) => p.meta.settings.board).map((p) => p.id),
         link: (id, stationProjectId) => projects.linkStation(id, stationProjectId),

@@ -35,6 +35,9 @@ export interface FeedbackPort {
 /** Nơi phần sửa sẽ được đẩy lên nếu giao bây giờ (R8b). */
 export type FixTargetPort = (pr: FixPr & { watch: FixReading | null; runningSessionId: string | null }) => PrFeedbackTarget | Promise<PrFeedbackTarget>;
 
+/** Số lần "Dừng hết" đã được bấm từ khi mở app (F17 R17). */
+export type StopsPort = () => number;
+
 /** Chuỗi JSON đã lưu; hỏng thì coi như không có. Nơi gọi kiểm dạng bằng schema trước khi dùng. */
 export function savedJson(json: string | null | undefined): unknown {
   try {

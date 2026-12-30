@@ -2,7 +2,7 @@
 // trước khi giao, rồi so với bản người dùng đã xem: khác thì không tạo gì.
 import { ApiFailure, type ApiParsedInput, apiError, BudgetSchema, prFeedbackRequest, type PrFeedbackTarget, type PrContinues, type SessionDetail } from '@aidev/contracts';
 import type { Emit, SessionRow } from '@aidev/kernel';
-import { type FeedbackPort, type FixPr, type FixTargetPort, savedJson } from './ports.ts';
+import { type FeedbackPort, type FixPr, type FixTargetPort, savedJson, type StopsPort } from './ports.ts';
 
 export interface PrFixInput {
   /** Session nguồn: session đẩy gần nhất lên PR. */
@@ -28,15 +28,17 @@ export interface PrStartDeps {
   feedback: FeedbackPort;
   target: FixTargetPort;
   fork: PrFixPort;
+  stops: StopsPort;
 }
 
-export function createPrStart({ feedback, target, fork }: PrStartDeps) {
+export function createPrStart({ feedback, target, fork, stops }: PrStartDeps) {
   /** PR đang trong lúc giao: hai lần bấm liền nhau không tạo hai session. */
   const starting = new Set<string>();
 
   async function give(pr: FixPr, input: ApiParsedInput<'pr.feedback.start'>): Promise<SessionDetail> {
     const { headSha, items, note = '', frameId } = input;
     const newPr = input.newPr === true;
+    const stopsBefore = stops();
     await feedback.refresh(pr);
     const watch = feedback.latest(pr.prUrl);
     const to = await target({ ...pr, watch, runningSessionId: feedback.running(pr.prUrl) });
@@ -56,6 +58,8 @@ export function createPrStart({ feedback, target, fork }: PrStartDeps) {
     const sha = to.newPrReason === null ? headSha : null;
     const continues = newPr || !reading ? null : { prUrl: pr.prUrl, branch: reading.branch, sha: reading.headSha };
     return fork({ sessionId: pr.sessionId, request: text, budget, sha, continues }, (sessionId, emit) => {
+      // Ném lỗi ở đây thì cả session vừa ghi cũng bị huỷ. Bấm "Dừng hết" sau chỗ này thì đã thấy session để huỷ.
+      if (stops() !== stopsBefore) conflict('stopped_all');
       feedback.give(sessionId, pr.prUrl, items);
       emit({ type: 'pr_feedback_given', actor: 'user', sessionId, payload: { prUrl: pr.prUrl, sessionId, count: items.length, newPr } });
     });

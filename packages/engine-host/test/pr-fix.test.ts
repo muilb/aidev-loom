@@ -48,10 +48,13 @@ function setup({ card = null as string | null } = {}) {
   /** Góp ý đã ghi, nhìn từ trong transaction tạo session. */
   const givenInside: string[][] = [];
   const crash = { afterCreated: false };
+  /** `before` chạy ngay trước khi lõi ghi session. */
+  const stop = { count: 0, before: () => {} };
   connectPrFeedback(env.router, {
-    read: () => Promise.resolve(remote.next), cardInReview: () => Promise.resolve(card),
+    read: () => Promise.resolve(remote.next), cardInReview: () => Promise.resolve(card), stops: () => stop.count,
     fork: (input, onCreated) => {
       forks.push(input);
+      stop.before();
       const sid = id(`F${forks.length}`);
       services.events.transact((emit) => {
         session(sid, input.sessionId, input.request, 'running');
@@ -65,7 +68,7 @@ function setup({ card = null as string | null } = {}) {
   const start = (over: Partial<Start> = {}) => env.call('pr.feedback.start', { sessionId: A, headSha: HEAD, items: pick(item('1')), frameId: FRAME, ...over });
   const refused = (over: Partial<Start> = {}) => start(over).then(() => 'đã giao', (e: { error: { code: string; reason?: string } }) => [e.error.code, e.error.reason]);
   return {
-    db, forks, givenTo, givenInside, crash, start, refused, pushed, reading,
+    db, forks, givenTo, givenInside, crash, stop, start, refused, pushed, reading,
     remote: (over: Partial<PrReading>, more: Partial<Read> = {}) => void (remote.next = { reading: reading(over), foreign: null, newPrReason: null, rate: null, ...more }),
     fail: (error: 'offline' | 'gh_missing') => void (remote.next = { error, rate: null }),
     end: (sid: string) => db.prepare("UPDATE sessions SET state = 'succeeded' WHERE id = ?").run(sid),
@@ -168,6 +171,18 @@ it('R14: ghi góp ý đã giao cùng transaction với việc tạo session: h�
   expect(t.givenTo(id('F1'))).toEqual([]);
   expect(t.db.prepare('SELECT id FROM sessions').all()).toEqual([{ id: A }]);
   t.crash.afterCreated = false;
+  await t.start();
+  expect(t.givenTo(id('F2'))).toEqual(['1']);
+});
+
+it('F17 R17: bấm "Dừng hết" trong lúc đang giao → stopped_all, không còn session hay góp ý đã giao; bấm từ trước đó thì không cản', async () => {
+  const t = setup();
+  t.stop.count = 1;
+  t.stop.before = () => void t.stop.count++;
+  expect(await t.refused()).toEqual(['conflict', 'stopped_all']);
+  expect(t.db.prepare('SELECT id FROM sessions').all()).toEqual([{ id: A }]);
+  expect(t.givenTo(id('F1'))).toEqual([]);
+  t.stop.before = () => {};
   await t.start();
   expect(t.givenTo(id('F2'))).toEqual(['1']);
 });

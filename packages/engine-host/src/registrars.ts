@@ -142,8 +142,9 @@ export function handlerRegistrars(deps: RegistrarDeps): readonly HandlerRegistra
   const settings: HandlerRegistrar = (r) => registerSettingsHandlers(r, { onBoardEdited: () => boardEdited(), checkRoles: implementerChainCheck(r.services), ...(systemLocales ? { systemLocales } : {}) });
   const diag: HandlerRegistrar = (r) => registerDiagnosticsHandlers(r, diagnostics ?? {});
   // Góp ý trên PR (F10 R12, T-10-37): cần workspace git dùng chung; chỉ đọc nền khi có chỗ đăng ký việc dừng.
+  let stops = 0;
   const prFeedback: HandlerRegistrar[] = git?.workspace
-    ? [prFeedbackRegistrar({ workspace: git.workspace, cardInReview: cardInReview(dispatch), every: deps.onClose && repeat, onError, onClose: deps.onClose })]
+    ? [prFeedbackRegistrar({ workspace: git.workspace, cardInReview: cardInReview(dispatch), stops: () => stops, every: deps.onClose && repeat, onError, onClose: deps.onClose })]
     : [];
   // F15: cổng đọc `.aidev/memory/` và danh sách file ở commit cấu hình (T-15-03, T-15-13), DB cho `episodes` / `personal` (T-15-04);
   // `memory.eval.run` (T-15-15).
@@ -183,7 +184,7 @@ export function handlerRegistrars(deps: RegistrarDeps): readonly HandlerRegistra
     roles,
     ...(deps.decisions ? [deps.decisions] : []),
     ...(deps.guardTest ? [deps.guardTest] : []),
-    ...(deps.stationKey ? [boardRegistrar({ key: deps.stationKey, dispatch, onEdited: (f) => (boardEdited = f), onClose: deps.onClose, onError })] : []),
+    ...(deps.stationKey ? [boardRegistrar({ key: deps.stationKey, dispatch, onEdited: (f) => (boardEdited = f), onStopAll: () => void stops++, onClose: deps.onClose, onError })] : []),
     ...prFeedback,
     // audit đứng cuối (test audit-wiring lấy registrar cuối).
     auditRegistrar(deps),

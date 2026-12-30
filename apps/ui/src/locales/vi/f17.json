@@ -273,11 +273,13 @@
     "stopAll": "Dừng hết",
     "keep": "Để chạy tiếp",
     "stopTitle": "Dừng hết việc trên máy này?",
-    "stopHint": "Mọi session từ thẻ đang chạy hoặc đang xếp hàng trên máy này sẽ dừng, ở tất cả project. Máy cũng tạm dừng nhận việc.",
-    "stopKeeps": "Session đang chờ bạn duyệt hoặc nhập, session đang chờ session con và session không từ thẻ giữ nguyên.",
-    "stopWaiting": "{{count}} session từ thẻ đang chờ bạn duyệt, chờ bạn nhập hoặc chờ session con sẽ được giữ.",
-    "stopWaitingNone": "Hiện không có session nào từ thẻ đang chờ để giữ lại.",
-    "stopOther": "Session không từ thẻ cũng giữ nguyên.",
+    "stopHint": "Mọi session từ thẻ và session sửa theo góp ý trên PR đang chạy hoặc đang xếp hàng trên máy này sẽ dừng, ở tất cả project. Máy cũng tạm dừng nhận việc.",
+    "stopRunning": "{{count}} session sẽ dừng.",
+    "stopRunningNone": "Hiện không có session nào để dừng.",
+    "stopKeeps": "Session đang chờ bạn duyệt hoặc nhập, session đang chờ session con và các session khác giữ nguyên.",
+    "stopWaiting": "{{count}} session đang chờ bạn duyệt, chờ bạn nhập hoặc chờ session con sẽ được giữ.",
+    "stopWaitingNone": "Không có session nào đang chờ để giữ lại.",
+    "stopOther": "Các session khác cũng giữ nguyên.",
     "stopped": "Đã dừng {{count}} session."
   },
   "skipped": {
