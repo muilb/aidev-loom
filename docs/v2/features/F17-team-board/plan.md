@@ -335,7 +335,7 @@ Lần đưa đi (`send.ts`) đổi kế hoạch thành các bước:
 |---|---|
 | Khuôn thẻ nháp, đọc khối, kiểm từng thẻ, so tiêu đề, mã gửi | `contracts/src/board/draft*.ts`, hàm thuần; màn hình và engine cùng gọi |
 | Ghép tin "Soạn thẻ" và "Nhờ AI gợi ý", tách phần kèm lúc hiện | `contracts/src/board/draft-message.ts` |
-| Tạo nhiều thẻ | `service-board-plan` (ADR-031), dùng `batch.ts` của T-17-78 |
+| Tạo nhiều thẻ | gói mới `service-board-drafts` (ADR-033), dùng `batch.ts` của T-17-78 |
 | Đọc bảng dán, CSV, Markdown; ghép cột | `contracts/src/board/table*.ts`, hàm thuần, không đọc file |
 | Màn thẻ nháp, bước ghép cột | `apps/ui/src/screens/board/drafts/` |
 | Nút và khối trong chat | màn chat, gọi component của `drafts/` |

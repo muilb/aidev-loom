@@ -15,6 +15,8 @@ export interface Watch {
   opened: number;
   /** Màn hình có hỏi bảng này từ lần tải cuối, tức là đang xem. */
   viewed: boolean;
+  /** Số lần đã tải xong và dùng bản tải được. */
+  loads: number;
   /** Lúc bắt đầu tải gần nhất. */
   askedAt: number;
   /** Trước lúc này thì lần hỏi của màn hình là do app vừa báo có bản mới, không phải người dùng mở bảng. */
@@ -47,7 +49,7 @@ export function createWatches() {
       const old = all.get(projectId);
       if (old?.stationId === stationId) return old;
       close(projectId);
-      const w: Watch = { stationId, loading: null, stop: null, stream: 'waiting', gone: false, opened: 0, viewed: false, askedAt: 0, answeredUntil: 0, bad: null };
+      const w: Watch = { stationId, loading: null, stop: null, stream: 'waiting', gone: false, opened: 0, viewed: false, loads: 0, askedAt: 0, answeredUntil: 0, bad: null };
       all.set(projectId, w);
       return w;
     },

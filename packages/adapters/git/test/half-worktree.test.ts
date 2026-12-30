@@ -153,6 +153,24 @@ describe('worktree tạo dở lúc engine dừng (T-10-21)', { timeout: 120_000 
     expect((await w.create()).headSha).toBe(w.startSha);
   });
 
+  it('T-10-49: giờ ghi ở tương lai (đồng hồ máy bị lùi) → coi là bản ghi cũ, gỡ được', async () => {
+    const w = await halfMade(cut('commondir', 'rỗng'));
+    const later = new Date(Date.now() + 3_600_000);
+    fs.utimesSync(path.join(adminOf(w.repo, w.dir), 'commondir'), later, later);
+    expect(await w.ws.dropHalfRecords(w.repo)).toEqual([]);
+  });
+
+  it('T-10-49: người dùng đã khoá worktree → chính session đó chạy lại cũng không gỡ', async () => {
+    const w = await halfMade(cut('commondir', 'rỗng'));
+    const admin = adminOf(w.repo, w.dir);
+    fs.writeFileSync(path.join(admin, 'locked'), 'đang giữ\n');
+    await expect(w.resume()).rejects.toThrow(admin);
+    expect(fs.existsSync(w.dir)).toBe(true);
+    // Khoá do chính git đặt lúc đang tạo thì không phải của người dùng.
+    fs.writeFileSync(path.join(admin, 'locked'), 'initializing');
+    expect(await w.resume()).toBeNull();
+  });
+
   it('T-10-49: có dấu của app nhưng bản ghi đủ → không gỡ', async () => {
     const w = await halfMade(() => undefined);
     await w.make('ses_khac', 'aidev/dev/2-khac').create();
