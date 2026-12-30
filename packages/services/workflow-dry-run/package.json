@@ -1,0 +1,18 @@
+{
+  "name": "@aidev/service-workflow-dry-run",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Chạy thử workflow (F05 R7): kịch bản, bước giả và cách đọc kết quả; runner do engine-host chạy qua cổng (ADR-028).",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "dependencies": {
+    "@aidev/contracts": "workspace:*",
+    "@aidev/kernel": "workspace:*",
+    "@aidev/service-workflow-library": "workspace:*"
+  }
+}

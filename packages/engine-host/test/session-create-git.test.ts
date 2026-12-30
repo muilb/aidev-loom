@@ -24,6 +24,9 @@ describe('session.create: số lệnh git (T-10-19)', () => {
     e.hook.skew += 61_000;
     const tree = await count('demo');
     expect(tree.filter((c) => c.startsWith('fetch '))).toHaveLength(1);
+    // T-10-47: hỏi remote về branch chiếm chỗ đúng một lần; chat không cần nên không hỏi.
+    const asked = (ran: readonly string[]) => ran.filter((c) => c.startsWith('ls-remote --heads origin refs/heads/aidev '));
+    expect([asked(chat).length, asked(tree).length]).toEqual([0, 1]);
     expect(refReads(tree)).toHaveLength(2);
     // Trước T-10-19: khoảng 60.
     expect(tree.length).toBeLessThanOrEqual(20);

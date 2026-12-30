@@ -5,7 +5,7 @@
 // có ở bản này", không báo lỗi; lệnh ở HEAD chưa tin cậy (`trust_required`) → chỉ tới tab Tổng quan để tin cậy lại.
 import type { CheckDef, Project } from '@aidev/contracts';
 import { useMutation, useQuery } from '@tanstack/react-query';
-import { useRef, type ReactNode } from 'react';
+import { useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useEngine } from '../../engine/EngineProvider.tsx';
 import { toApiError } from '../../engine/transport.ts';
@@ -14,6 +14,7 @@ import { Card } from './Card.tsx';
 import { ChecksDraft } from './checks-draft/ChecksDraft.tsx';
 import { CacheSettings, CheckOptions } from './checks-draft/CheckSettings.tsx';
 import { RunResults, StopRun } from './checks-draft/RunParts.tsx';
+import { NextSteps } from './checks-draft/SaveSteps.tsx';
 import type { ProjectTab } from './model.ts';
 
 const CHECKS_FILE = '.aidev/checks.yaml';
@@ -141,6 +142,7 @@ export function ChecksTab({ project, onTabChange }: { project: Project; onTabCha
   const { t } = useTranslation('f12');
   const engine = useEngine();
   const input = { projectId: project.id };
+  const [saved, setSaved] = useState(false);
   // `checks.yaml` đổi ngoài app (commit mới, Fetch lại) → đọc lại mỗi lần mở tab.
   const q = useQuery({ queryKey: ['project.checks', input], queryFn: () => engine.call('project.checks', input), staleTime: 0 });
   if (q.isPending) return <p role="status">{t('common:status.loading')}</p>;
@@ -178,7 +180,8 @@ export function ChecksTab({ project, onTabChange }: { project: Project; onTabCha
           {t('projects.checks.configCommit')} <code>{data.configSha === null ? t('projects.checks.noCommit') : short(data.configSha)}</code>
         </p>
       </SelfTestCard>
-      <ChecksDraft projectId={project.id} configSha={data.configSha} canPropose={data.problem === 'missing' && data.configSha !== null && data.inWorkdir !== true} />
+      {data.problem === 'missing' && data.inWorkdir === true && <NextSteps focus={saved} onOpenOverview={() => onTabChange('overview')} />}
+      <ChecksDraft projectId={project.id} configSha={data.configSha} canPropose={data.problem === 'missing' && data.configSha !== null && data.inWorkdir !== true} onSaved={() => setSaved(true)} />
       {data.problem === null && <Card title={t('projects.checks.cacheTitle')}><CacheSettings file={data} /></Card>}
     </div>
   );

@@ -56,6 +56,8 @@ interface ProjectOpts {
   root?: string;
   /** Check `unit` chạy file này (`node long.mjs`, commit cùng project) thay cho `git --version`. */
   checkScript?: string;
+  /** Khối `pr` của `.aidev/project.yaml` (một dòng). */
+  pr?: string;
 }
 
 /** Project (clone của remote bare khi `remote`) có `checks.yaml` với check `unit` chạy `git --version`. */
@@ -63,7 +65,7 @@ function project(remote: boolean, o: ProjectOpts = {}): { repo: string; bare: st
   const { root: own, ...content } = o;
   const build = (home: string): void => buildProject(home, remote, content);
   // Thư mục gốc do ca chọn (đường dẫn đặc biệt): dựng thẳng ở đó.
-  const root = own ?? fixture('aidev pr ', [remote, content.lfs === true, content.checkScript ?? null], build);
+  const root = own ?? fixture('aidev pr ', [remote, content.lfs === true, content.checkScript ?? null, content.pr ?? null], build);
   if (own !== undefined) build(own);
   return { repo: path.join(root, 'dự án'), bare: remote ? path.join(root, 'remote.git') : null, root };
 }
@@ -76,6 +78,7 @@ function buildProject(root: string, remote: boolean, o: Omit<ProjectOpts, 'root'
   git(repo, 'config', 'user.email', 'dev@example.invalid');
   if (o.checkScript) fs.writeFileSync(path.join(repo, 'long.mjs'), o.checkScript);
   fs.writeFileSync(path.join(repo, '.aidev', 'checks.yaml'), `schema: aidev/checks@1\nchecks:\n  unit: { run: "${o.checkScript ? 'node long.mjs' : 'git --version'}", timeout: 60 }\n`);
+  if (o.pr) fs.writeFileSync(path.join(repo, '.aidev', 'project.yaml'), `schema: aidev/project@1\npr: ${o.pr}\n`);
   fs.writeFileSync(path.join(repo, 'a.ts'), 'export const a = 1;\n');
   if (o.lfs) {
     git(repo, 'lfs', 'install', '--local');
@@ -250,7 +253,7 @@ describe('engine-host — git.pr sau commit → check → policy (T-10-11, F10 R
     expect(s.run('policy')).toMatchObject({ state: 'passed', sha: head });
     const pr = s.run('pr');
     expect(pr?.state).toBe('passed');
-    expect(JSON.parse(pr?.out ?? '{}')).toEqual({ kind: 'pr', url: PR_URL, pushedSha: head, baseStatus: { aheadBy: 1, conflicts: ['a.ts'] } });
+    expect(JSON.parse(pr?.out ?? '{}')).toEqual({ kind: 'pr', url: PR_URL, via: 'gh', bodyBlockHash: expect.stringMatching(/^[0-9a-f]{64}$/), pushedSha: head, baseStatus: { aheadBy: 1, conflicts: ['a.ts'] } });
     // AC-10-03: remote ref == pushedSha.
     expect(s.remoteRef(s.ws().branch)).toBe(head);
     // AC-10-12: event base_conflict, body PR có mục xung đột; worktree không đổi (không merge / rebase).
@@ -328,6 +331,22 @@ fs.writeFileSync(file, zlib.deflateSync(Buffer.concat([Buffer.from('tree ' + bod
     expect(s.run('policy')).toMatchObject({ state: 'failed', reason: 'workspace_error' });
     expect([s.run('pr'), s.remoteRef(s.ws().branch), s.events('pushed')]).toEqual([undefined, '', []]);
   }, 120_000);
+
+  it('AC-10-23, INV-04: `pr.host` lấy từ snapshot (agent sửa project.yaml không đổi) → không gọi gh, session.prContent trả tiêu đề và nội dung đã dựng', async () => {
+    const s = await boot((cwd) => {
+      fs.writeFileSync(path.join(cwd, 'a.ts'), 'export const a = 2;\n');
+      fs.writeFileSync(path.join(cwd, '.aidev', 'project.yaml'), 'schema: aidev/project@1\npr: { host: github }\n');
+    }, { remote: true, pr: '{ host: gitlab }' });
+    // Sửa `.aidev/` thì policy dừng chờ người duyệt.
+    expect(await s.waitState(['succeeded', 'failed', 'waiting'])).toMatchObject({ state: 'waiting' });
+    const card = s.db.prepare("SELECT id FROM approvals WHERE session_id = ? AND kind = 'policy_override'").get<{ id: string }>(s.sessionId);
+    expect(await s.call('command', 'approval.decide', { approvalId: card?.id, decision: 'override', comment: 'chấp nhận sửa cấu hình' })).toMatchObject({ ok: true });
+    expect(await s.waitState(['succeeded', 'failed'])).toMatchObject({ state: 'succeeded' });
+    expect(s.gh.some((c) => c.args[0] === 'pr')).toBe(false);
+    expect(s.events('pr_created')).toEqual([{ kind: 'compare', via: 'link', branch: s.ws().branch, baseBranch: 'main' }]);
+    const content = await s.call('query', 'session.prContent', { sessionId: s.sessionId });
+    expect(content).toMatchObject({ ok: true, output: { title: 'sửa a', body: expect.stringContaining('Nguồn gốc (aidev)') } });
+  }, 60_000);
 
   it('AC-10-06: project không có remote → git.pr passed, kind local, không push, không gọi gh pr create', async () => {
     const s = await boot((cwd) => fs.writeFileSync(path.join(cwd, 'a.ts'), 'export const a = 2;\n'), { remote: false });
@@ -421,7 +440,7 @@ describe('engine-host — kịch bản git.pr trên remote bare + gh giả (T-10
     expect(s2.remoteRef('main')).toBe(pr1.pushedSha);
     const head2 = git(s2.ws().path, 'rev-parse', 'HEAD');
     expect(s2.ws().branch).not.toBe(branch1);
-    expect(JSON.parse(s2.run('pr')?.out ?? '{}')).toEqual({ kind: 'pr', url: PR_URL, pushedSha: head2, baseStatus: { aheadBy: 1, conflicts: ['a.ts'] } });
+    expect(JSON.parse(s2.run('pr')?.out ?? '{}')).toEqual({ kind: 'pr', url: PR_URL, via: 'gh', bodyBlockHash: expect.stringMatching(/^[0-9a-f]{64}$/), pushedSha: head2, baseStatus: { aheadBy: 1, conflicts: ['a.ts'] } });
     expect(s2.remoteRef(s2.ws().branch)).toBe(head2);
     expect(s1.events('base_conflict')).toEqual([]);
     expect(s2.events('base_conflict')).toEqual([{ aheadBy: 1, files: ['a.ts'] }]);
