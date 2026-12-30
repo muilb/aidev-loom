@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { TeamConstraintsSchema } from '@aidev/contracts';
 import {
-  type ConfigDoc, type ConfigGitPort, configHealthOf, createTeamConstraints, readTeamConstraints, satisfiesRange, settingsConflicts,
+  type ConfigDoc, type ConfigGitPort, configHealthOf, createTeamConstraints, PROJECT_YAML, readTeamConstraints, satisfiesRange, settingsConflicts,
 } from '../src/index.ts';
 
 const TEAM = 'a'.repeat(40);
@@ -206,6 +206,32 @@ describe('service-config — requires và sức khoẻ (F12 R22, AC-12-27 engine
     const badRange = await readTeamConstraints(both({ schema: 'aidev/project@1', requires: '>=abc' }, undefined), unfetched, '2.1.0');
     expect(badRange.problems[0]).toMatchObject({ reason: 'invalid', source: 'team' });
     expect(badRange.constraints.requires).toEqual({ range: '>=abc', satisfied: false });
+  });
+
+  it('AC-12-27, 02 §12.1 (T-10-33): file có khoá bản app này chưa biết và `requires` không thoả → báo cần cập nhật app, vẫn chặn', async () => {
+    const next = { schema: 'aidev/project@1', requires: '>=3.0', bogus: { a: 1 } };
+    const v1 = { schema: 'aidev/project@1' };
+    for (const [git, source] of [[both(next, v1), 'team'], [both(v1, next), 'local']] as const) {
+      const read = await readTeamConstraints(git, unfetched, '2.1.0');
+      expect(read.constraints.requires).toEqual({ range: '>=3.0', satisfied: false });
+      expect(read.constraints.source.requires).toBe(source);
+      expect(read.problems).toEqual([{ source, file: PROJECT_YAML, reason: 'invalid', message: 'Cần aidev >=3.0' }]);
+      expect(configHealthOf(read).requiresUpdate).toBe(true);
+    }
+    // Bản kia khai dải thoả được thì vẫn phải thoả cả hai.
+    const two = await readTeamConstraints(both(next, { schema: 'aidev/project@1', requires: '>=2.0' }), unfetched, '2.1.0');
+    expect(two.constraints.requires).toEqual({ range: '>=3.0 >=2.0', satisfied: false });
+  });
+
+  it('T-10-33: `requires` thoả, dải không hiểu, sai kiểu hoặc thiếu `schema` → vẫn là lỗi của file, không bảo cập nhật app', async () => {
+    const S = 'aidev/project@1';
+    const docs = [{ schema: S, requires: '>=2.0', bogus: 1 }, { schema: S, requires: '>=abc', bogus: 1 }, { schema: S, requires: 3 }, { requires: '>=3.0' }];
+    for (const d of docs) {
+      const read = await readTeamConstraints(both(d, undefined), unfetched, '2.1.0');
+      expect(read.problems[0]?.reason, JSON.stringify(d)).toBe('invalid');
+      expect(read.problems[0]?.message, JSON.stringify(d)).not.toContain('Cần aidev');
+      expect(configHealthOf(read).requiresUpdate, JSON.stringify(d)).toBe(false);
+    }
   });
 
   it('teamConfigDiffers: hai commit khác nhau → so cả .aidev/ với commit bản nhóm (tree hash); cùng commit / không remote → không so', async () => {
