@@ -419,6 +419,9 @@ importers:
       '@aidev/service-diagnostics':
         specifier: workspace:*
         version: link:../services/diagnostics
+      '@aidev/service-findings':
+        specifier: workspace:*
+        version: link:../services/findings
       '@aidev/service-memory':
         specifier: workspace:*
         version: link:../services/memory
@@ -646,6 +649,15 @@ importers:
       '@aidev/service-settings':
         specifier: workspace:*
         version: link:../settings
+
+  packages/services/findings:
+    dependencies:
+      '@aidev/contracts':
+        specifier: workspace:*
+        version: link:../../contracts
+      '@aidev/kernel':
+        specifier: workspace:*
+        version: link:../../kernel
 
   packages/services/memory:
     dependencies:

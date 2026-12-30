@@ -115,7 +115,6 @@ describe('POST /v1/join', () => {
     expect(await send(code)).toBe('too_many_attempts');
     now = 15 * MINUTE;
     expect(await send(code.toLowerCase())).toBe('An');
-    live.closeAllConnections();
-    await new Promise((done) => live.close(done));
+    await live.shutdown();
   });
 });

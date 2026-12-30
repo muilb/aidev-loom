@@ -148,7 +148,7 @@ it('T-17-66: người dùng nhận lại đúng lúc app đang tra lịch sử �
   let answer = (): void => undefined;
   t.s.logHeld = new Promise((r) => (answer = r));
   const refused = t.env.callError('board.card.start', { ...C, expectedRev: 3 });
-  await vi.waitFor(() => expect(t.s.seen.some((r) => r.path.endsWith('/log'))).toBe(true), { timeout: 10_000 });
+  await vi.waitFor(() => expect(t.s.seen.some((r) => r.path.includes('/log'))).toBe(true), { timeout: 10_000 });
   await t.push(7, { rev: 5 }, null);
   expect((await t.env.call('board.card.accept', { projectId: LOCAL, items })).accepted).toEqual([C.cardId]);
   answer();
@@ -165,15 +165,39 @@ it.each([
   await (await heard(history)).taken(1);
 }, 20_000);
 
-it('T-17-66: lịch sử dài quá phần trạm trả về nên không thấy hết từ lúc nhận → phải nhận lại', async () => {
-  const t = await heard(Array.from({ length: STATION_LIMITS.cardLog }, (_, i) => entry(6 + i, 'card.progress')));
+/** `n` dòng báo tiến độ từ số 6. */
+const progress = (n: number) => Array.from({ length: n }, (_, i) => entry(6 + i, 'card.progress'));
+const asked = (t: Env) => t.s.seen.flatMap((r) => (r.path.includes('/log') ? [Number(r.path.split('historyAfter=')[1])] : []));
+
+it('T-17-68: lịch sử dài hơn một trang → đọc tiếp từ số lúc nhận tới hết; không ai trả lại thì vẫn chạy', async () => {
+  const t = await heard(progress(2 * STATION_LIMITS.cardLog + 1));
+  await t.taken(1);
+  expect(asked(t).slice(0, 3)).toEqual([5, 505, 1005]);
+}, 20_000);
+
+it('T-17-68: lần trả lại nằm ở trang sau, có hơn 500 dòng mới hơn → vẫn thấy, phải nhận lại', async () => {
+  const history = progress(3 * STATION_LIMITS.cardLog);
+  history[700] = entry(706, 'card.release');
+  const t = await heard(history);
   await vi.waitFor(async () => expect(await t.local()).toBe('none'), { timeout: 5000 });
-  expect(t.claims()).toBe(0);
+  expect([t.claims(), asked(t).slice(0, 2)]).toEqual([0, [5, 505]]);
+}, 20_000);
+
+it.each([
+  ['không thấy hết từ lúc nhận → dừng ở lần đọc lặp, phải nhận lại', progress(STATION_LIMITS.cardLog + 200), 0, [5, 705]],
+  ['thấy cả dòng trước lúc nhận → biết đủ, vẫn chạy', [...Array.from({ length: 5 }, (_, i) => entry(i + 1, 'card.update')), ...progress(STATION_LIMITS.cardLog - 5)], 1, [5]],
+])('T-17-68: trạm bản cũ bỏ qua `historyAfter`, %s', async (_, history, claims, pages) => {
+  const t = await setup(0);
+  t.s.ignoresAfter = true;
+  await t.accept();
+  t.s.history = history;
+  expect(await t.env.call('board.card.start', { ...C, expectedRev: 3 }).then(() => 1, () => 0)).toBe(claims);
+  expect([t.claims(), asked(t)]).toEqual([claims, pages]);
 }, 20_000);
 
 it('T-17-66: không tải được lịch sử → không chạy, lần nhận còn nguyên; tải được thì chạy', async () => {
   const t = await heard(null);
-  await vi.waitFor(() => expect(t.s.seen.some((r) => r.path.endsWith('/log'))).toBe(true), { timeout: 5000 });
+  await vi.waitFor(() => expect(t.s.seen.some((r) => r.path.includes('/log'))).toBe(true), { timeout: 5000 });
   await new Promise((r) => setTimeout(r, TURNS_MS));
   expect([t.claims(), await t.local()]).toEqual([0, 'accepted']);
   t.s.history = [];

@@ -46,6 +46,7 @@ export {
   hasSubmodulesAt,
   lfsAvailable,
   lfsRequiredAt,
+  resumeSessionWorktree,
   sessionWorktreePath,
 } from './worktree.ts';
 export type { AdoptWorktreeRequest, SessionWorktree, SessionWorktreeRequest } from './worktree.ts';

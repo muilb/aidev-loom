@@ -11,6 +11,8 @@ import type { StationKeyPort } from './station-key.ts';
 
 type Preview = ApiOutput<'workflow.preview'>;
 
+/** Một lần tra workflow lâu hơn chừng này thì coi như không đọc được: bảng việc không đứng chờ một lệnh git bị treo. */
+const LOOK_MS = 30_000;
 const UNREADABLE = { version: null, blocked: 'workflow_invalid', agentReady: false } as const;
 
 type Trust = Preview['trust'];
@@ -29,6 +31,13 @@ function caller(dispatch: RouterHost['dispatch'] | undefined) {
     return res.output as ApiOutput<N>;
   };
 }
+/** Kết quả của `work`, hoặc `late` khi quá hạn. */
+async function within<T, L>(ms: number, work: Promise<T>, late: L): Promise<T | L> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const limit = new Promise<L>((resolve) => (timer = setTimeout(resolve, ms, late)));
+  return Promise.race([work, limit]).finally(() => clearTimeout(timer));
+}
+
 type Call = ReturnType<typeof caller>;
 const reasonOf = (err: unknown): string | undefined => (err instanceof ApiFailure ? err.error.reason : undefined);
 
@@ -76,7 +85,8 @@ export function workflowPort(dispatch: RouterHost['dispatch'] | undefined): Boar
     }
   };
   // Một lần tra hỏi cùng một ref gần chục lần, mỗi lần ba tiến trình git: bảng, màn nhận việc và máy tự lấy thẻ đều tra ở mỗi lần đọc.
-  return askShared((projectId, id, forkFrom) => withRefView(() => look(projectId, id, forkFrom)));
+  // Lệnh git trong đó cũng nhận hạn này, vì danh mục workflow dùng chung lần đọc đang chạy: lệnh treo còn sống thì hỏi lại vẫn chờ nó.
+  return askShared((...asked) => within(LOOK_MS, withRefView(() => look(...asked), LOOK_MS), UNREADABLE));
 }
 
 /** Tạo session qua router như từ màn hình: cùng cổng tin cậy, hàng đợi, ngân sách và bước duyệt (R16). */
