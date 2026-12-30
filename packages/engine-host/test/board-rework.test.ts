@@ -29,7 +29,7 @@ async function station() {
     if (r.path === '/v1/hello') return json(res, HELLO);
     if (r.path === '/v1/join') return json(res, { member: { id: ID, name: 'An' }, deviceId: ID, deviceKey: `aidst_${'ab'.repeat(32)}` });
     if (r.path.endsWith('/board')) return json(res, snapshot());
-    if (r.path.endsWith('/log')) return json(res, { comments: [], history: [] });
+    if (/\/log(\?|$)/.test(r.path)) return json(res, { comments: [], history: [] });
     if (r.path.includes('/changes')) {
       streams.add(res.writeHead(200));
       // Như trạm thật: app nối lại sau khi thẻ đổi thì nhận bù, không mất tin.

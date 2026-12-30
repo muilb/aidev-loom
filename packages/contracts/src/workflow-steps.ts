@@ -1,8 +1,12 @@
-// Schema `with` của step type cho `validateWorkflow` lúc nạp (02 §3.8 quy tắc 2; F14 R17): chính schema mà bước dùng lúc chạy.
-import {
-  AgentStepWithSchema, ApprovalWithSchema, CheckWithSchema, DecideWithSchema, GitCommitWithSchema, GitPrWithSchema, InputWithSchema,
-  PolicyWithSchema, templatePaths, type ValidateWorkflowOptions,
-} from '@aidev/contracts';
+// Bảng loại bước: schema `with` của từng step type, dùng chung cho lúc nạp workflow và màn soạn (02 §3.8 quy tắc 2; F05 R4; F14 R17).
+// Đúng schema mà bước dùng lúc chạy. Thêm loại bước thì thêm một dòng ở `STEP_WITH`.
+import { CheckWithSchema, PolicyWithSchema } from './checks.ts';
+import { DecideWithSchema } from './decide.ts';
+import { ApprovalWithSchema, InputWithSchema } from './human.ts';
+import { templatePaths } from './workflow-expr.ts';
+import { AgentStepWithSchema } from './workflow.ts';
+import type { ValidateWorkflowOptions } from './workflow-validate.ts';
+import { GitCommitWithSchema, GitPrWithSchema } from './workspace.ts';
 
 type StepSchema = NonNullable<ReturnType<ValidateWorkflowOptions['stepConfig']>>;
 
@@ -12,7 +16,7 @@ const valueAt = (root: unknown, path: readonly PropertyKey[]): unknown =>
 /**
  * Chuỗi có `{{…}}` chưa render thì chưa biết giá trị → để bước kiểm lúc chạy. Riêng trường cần số / boolean / object vẫn là
  * lỗi: render luôn ra chuỗi (02 §3.5). `templateMax`: trường có trần độ dài tính trên chính template nên kiểm luôn lúc nạp, lúc
- * chạy không kiểm lại (F14 R10). `validateWorkflow` chỉ gọi `safeParse` nên bọc đúng hàm đó (package này không có zod).
+ * chạy không kiểm lại (F14 R10). `validateWorkflow` chỉ gọi `safeParse` nên bọc đúng hàm đó.
  */
 function beforeRender(schema: StepSchema, templateMax?: string): StepSchema {
   const safeParse = (raw: unknown) => {
@@ -34,4 +38,5 @@ const STEP_WITH: ReadonlyMap<string, StepSchema> = new Map(Object.entries<StepSc
 /** Step type danh mục nhận; phải trùng với step type engine đăng ký (`BUILTIN_STEP_TYPES`). */
 export const WORKFLOW_STEP_TYPES: readonly string[] = [...STEP_WITH.keys()];
 
-export const stepConfig: ValidateWorkflowOptions['stepConfig'] = (uses) => STEP_WITH.get(uses);
+/** `stepConfig` của `validateWorkflow`; `undefined` = không có loại bước này. */
+export const workflowStepConfig: ValidateWorkflowOptions['stepConfig'] = (uses) => STEP_WITH.get(uses);

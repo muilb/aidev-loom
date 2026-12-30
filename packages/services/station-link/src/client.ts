@@ -103,8 +103,8 @@ export class StationClient {
     return this.checkedJson({ path: STATION_PATHS.board(projectId) }, BoardSnapshotSchema);
   }
 
-  cardLog(cardId: string): Promise<CardLog> {
-    return this.checkedJson({ path: STATION_PATHS.cardLog(cardId) }, CardLogSchema);
+  cardLog(cardId: string, historyAfter?: number): Promise<CardLog> {
+    return this.checkedJson({ path: STATION_PATHS.cardLog(cardId, historyAfter) }, CardLogSchema);
   }
 
   /** Gửi lại cùng `commandId` thì trạm trả kết quả cũ (R25). Trạm từ chối → ném `refused`. */

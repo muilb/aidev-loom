@@ -11,6 +11,8 @@
 /packages/services/project-cleanup/   @muilb
 # ADR-029: phần của tab Checks tách từ `project` và `config`.
 /packages/services/project-checks/    @muilb
+# ADR-029: bộ dò của đề xuất `checks.yaml`.
+/packages/services/checks-detect/     @muilb
 /packages/services/agents/            @muilb
 /packages/services/workflow-catalog/  @muilb
 /packages/services/diagnostics/       @muilb
@@ -19,6 +21,8 @@
 /packages/services/audit/             @muilb
 /packages/services/review/            @muilb
 /packages/services/config/            @muilb
+# ADR-027: phần finding tách từ `review`.
+/packages/services/findings/          @muilb
 # ADR-013 §2: package dịch vụ memory (T-15-02, F15).
 /packages/services/memory/            @muilb
 # ADR-018 §4: phần truy xuất memory (T-15-26).

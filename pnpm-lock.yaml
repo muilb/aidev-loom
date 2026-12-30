@@ -419,6 +419,9 @@ importers:
       '@aidev/service-diagnostics':
         specifier: workspace:*
         version: link:../services/diagnostics
+      '@aidev/service-findings':
+        specifier: workspace:*
+        version: link:../services/findings
       '@aidev/service-memory':
         specifier: workspace:*
         version: link:../services/memory
@@ -608,6 +611,12 @@ importers:
         specifier: workspace:*
         version: link:../station-link
 
+  packages/services/checks-detect:
+    dependencies:
+      '@aidev/contracts':
+        specifier: workspace:*
+        version: link:../../contracts
+
   packages/services/config:
     dependencies:
       '@aidev/contracts':
@@ -640,6 +649,15 @@ importers:
       '@aidev/service-settings':
         specifier: workspace:*
         version: link:../settings
+
+  packages/services/findings:
+    dependencies:
+      '@aidev/contracts':
+        specifier: workspace:*
+        version: link:../../contracts
+      '@aidev/kernel':
+        specifier: workspace:*
+        version: link:../../kernel
 
   packages/services/memory:
     dependencies:
@@ -685,6 +703,9 @@ importers:
       '@aidev/contracts':
         specifier: workspace:*
         version: link:../../contracts
+      '@aidev/service-checks-detect':
+        specifier: workspace:*
+        version: link:../checks-detect
       '@aidev/service-config':
         specifier: workspace:*
         version: link:../config
