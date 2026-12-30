@@ -17,17 +17,6 @@
   width: 65%;
 }
 
-/* Số dòng của lỗi: bấm để tới đúng dòng trong ô sửa (T-08-32). */
-.pj-draft-line {
-  all: unset;
-  text-decoration: underline;
-  cursor: pointer;
-}
-
-.pj-draft-line:focus-visible {
-  outline: 2px solid var(--focus);
-}
-
 .pj-trial {
   margin-top: var(--space-3);
 }
