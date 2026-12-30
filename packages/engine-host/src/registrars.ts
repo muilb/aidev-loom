@@ -16,9 +16,11 @@ import { registerReviewHandlers } from '@aidev/service-review';
 import { registerSettingsHandlers } from '@aidev/service-settings';
 import { memoryTotals, registerChatListHandlers, registerTreeViewHandlers, registerApprovalViewHandlers } from '@aidev/service-views';
 import { type LayeredCatalog, registerWorkflowCatalogHandlers, type WorkflowSourcePort } from '@aidev/service-workflow-catalog';
+import { registerWorkflowDryRunHandlers } from '@aidev/service-workflow-dry-run';
 import { type PreviewPorts, registerWorkflowLibraryHandlers, registerWorkflowPreviewHandler, registerWorkflowStoreHandlers } from '@aidev/service-workflow-library';
 import { anchorFileReader } from './audit.ts';
 import { boardRegistrar } from './board.ts';
+import { runDry } from './dry-run.ts';
 import type { StationKeyPort } from './station-key.ts';
 import { repoRootPort } from './checks-draft.ts';
 import { gitConfigReader } from './config.ts';
@@ -109,7 +111,9 @@ function libraryRegistrars({ userFiles, catalog, workflows, git, onError = () =>
   if (!userFiles) return [];
   return [(r) => {
     const { db } = r.services;
-    registerWorkflowLibraryHandlers(r, { promptText: (file) => Promise.resolve(userFiles.promptText(file)) }, {
+    const ports = { promptText: (file: string) => Promise.resolve(userFiles.promptText(file)) };
+    registerWorkflowDryRunHandlers(r, { ...ports, dryRun: runDry });
+    registerWorkflowLibraryHandlers(r, ports, {
       ...(git ? { config: projectConfigCheck({ git, db, appVersion, onError }), agents: agents(r) } : {}), onError,
     });
     if (catalog) registerWorkflowStoreHandlers(r, { catalog, onError, texts: workflowTextPort({ db, git, workflows, userFiles, onError }) });

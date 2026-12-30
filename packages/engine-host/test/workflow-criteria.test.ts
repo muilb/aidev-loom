@@ -98,3 +98,11 @@ it('T-07-02, F05 R11: vai trò của reviewer chưa khai báo → đúng dòng, 
   await e.send('command', 'role.save', { id: 'viet', base: 'assistant', label: 'Viết' });
   expect(await issues('viet')).toMatchObject([{ code: 'role_needs_reviewer', message: expect.stringContaining('base reviewer') as string }]);
 });
+
+it('T-07-02, F05 R7: chạy thử workflow có criteria_file và vai trò reviewer tuỳ chỉnh', async () => {
+  const e = boot();
+  await e.send('command', 'role.save', { id: 'soat-ky', base: 'reviewer', label: 'Soát kỹ' });
+  const yaml = flow('soat', '{ id: r, uses: review, with: { reviewers: [{ role: soat-ky }], criteria_file: prompts/chung.md } }');
+  const out = await e.send<{ runs: object[]; end: object }>('query', 'workflow.dryRun', { yaml, prompts: [FILE], scenario: {} });
+  expect(out).toMatchObject({ runs: [{ stepId: 'r', result: 'passed' }], end: { state: 'succeeded' } });
+});
