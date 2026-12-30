@@ -218,6 +218,10 @@ export function createCheckRunners(o: CheckRunnersOptions): CheckRunners {
             await o.cleanTree?.({ worktree: req.worktree, keepDirs: req.cacheDirs, ...(signal ? { signal } : {}) });
             c.env = cacheEnv(o.aidevHome, req);
             return result(c, outputDir, started, now, await setupAndRun(c));
+          } catch (e) {
+            // Bị dừng lúc đang làm sạch cây: lệnh chưa chạy, kết quả là đã huỷ, không phải lỗi.
+            if (!signal?.aborted) throw e;
+            return result(c, outputDir, started, now, null);
           } finally {
             release?.();
           }
