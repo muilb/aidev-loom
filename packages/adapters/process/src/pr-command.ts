@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import {
   type AbortSignalLike, PR_CONTENT_LIMITS, PR_CREATE_PLACEHOLDERS, type PR_FALLBACK_REASONS, PrConfigSchema, type ProcessResult, type ProcessRunner,
-  PrUrlInputSchema, redactSecrets,
+  PrUrlInputSchema, REDACTED, redactSecrets,
 } from '@aidev/contracts';
 import { tailUtf8 } from './check-output.ts';
 import { canonicalPath } from './paths.ts';
@@ -59,7 +59,15 @@ function urlOf(stdout: string): string | null {
   return !/[\s\p{C}]/u.test(line) && PrUrlInputSchema.safeParse(line).success ? line : null;
 }
 
-function resultOf(r: ProcessResult): PrCommandResult {
+/** Giá trị ngắn hơn chừng này (`1`, `true`) không phải khoá; che thì hỏng câu chữ. */
+const SECRET_MIN = 6;
+/** Lệnh có thể in lại đúng giá trị biến được truyền thêm, không kèm tên biến nên bộ che chung không nhận ra. */
+function hideEnv(text: string, names: readonly string[]): string {
+  const values = names.map((n) => process.env[n]?.trim() ?? '').filter((v) => v.length >= SECRET_MIN).sort((a, b) => b.length - a.length);
+  return values.reduce((out, v) => out.replaceAll(v, REDACTED), text);
+}
+
+function resultOf(r: ProcessResult, passEnv: readonly string[]): PrCommandResult {
   if (r.outcome === 'aborted') return { status: 'aborted' };
   // Không chạy được: không có stderr của lệnh. `r.error` có thể mang nguyên đối số nên không đưa ra ngoài.
   if (r.outcome === 'spawn_error') return { status: 'failed', reason: 'command_failed' };
@@ -67,7 +75,7 @@ function resultOf(r: ProcessResult): PrCommandResult {
   const url = ok ? urlOf(r.stdout) : null;
   if (url !== null) return { status: 'created', url };
   // Che trước rồi mới cắt: cắt trước thì khoá bị xẻ đôi, bộ che không nhận ra.
-  const stderrTail = tailUtf8(redactSecrets(r.stderr).trim(), PR_CONTENT_LIMITS.stderrTail);
+  const stderrTail = tailUtf8(redactSecrets(hideEnv(r.stderr, passEnv)).trim(), PR_CONTENT_LIMITS.stderrTail);
   const reason = r.outcome === 'timeout' ? 'command_timeout' : ok ? 'command_no_url' : 'command_failed';
   return { status: 'failed', reason, ...(stderrTail === '' ? {} : { stderrTail }) };
 }
@@ -95,7 +103,7 @@ export async function runPrCommand(runner: ProcessRunner, req: PrCommandRequest)
       ...(req.neverPassEnv ? { neverPassEnv: req.neverPassEnv } : {}),
       ...(req.signal ? { signal: req.signal } : {}),
     });
-    return resultOf(result);
+    return resultOf(result, req.passEnv ?? []);
   } catch {
     // Không ghi được file tạm (đĩa đầy, TEMP không ghi được): lệnh chưa chạy.
     return { status: 'failed', reason: 'command_failed' };

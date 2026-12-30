@@ -12,6 +12,7 @@ const KEYS: Record<string, string> = {
   gho: j('gh', 'o_', 'A1b2C3d4'.repeat(5)),
   ghs: j('gh', 's_', 'A1b2C3d4'.repeat(5)),
   github_pat: j('github', '_pat_', 'A1b2C3d4_'.repeat(4)),
+  glpat: j('gl', 'pat-', 'A1b2C3d4_-'.repeat(3)),
   xoxb: j('xo', 'xb-', '1234567890-abcdefghij'),
   AKIA: j('AK', 'IA', 'ABCDEFGH12345678'),
   aidst: j('aid', 'st_', '0a1b2c3d'.repeat(8)),

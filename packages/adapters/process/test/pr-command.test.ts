@@ -150,6 +150,17 @@ describe('runPrCommand: stderr (INV-12)', () => {
     expect(r).toEqual({ status: 'failed', reason: 'command_no_url', stderrTail: `GITLAB_TOKEN=${REDACTED} https://${REDACTED}@host/x ${REDACTED}` });
   });
 
+  it('lệnh in lại giá trị biến được truyền thêm, không kèm tên biến → vẫn bị che; giá trị quá ngắn thì giữ câu chữ', async () => {
+    Object.assign(process.env, { AIDEV_T1027_KEY: 'giatri-rieng-123', AIDEV_T1027_FLAG: '1' });
+    try {
+      const r = await make(print('', 'từ chối giatri-rieng-123 ở lần 1', 1), [], { passEnv: ['AIDEV_T1027_KEY', 'AIDEV_T1027_FLAG'] }).run();
+      expect(r).toEqual({ status: 'failed', reason: 'command_failed', stderrTail: `từ chối ${REDACTED} ở lần 1` });
+    } finally {
+      delete process.env['AIDEV_T1027_KEY'];
+      delete process.env['AIDEV_T1027_FLAG'];
+    }
+  });
+
   it('stderr dài → chỉ giữ phần cuối, không quá 2 KB theo byte UTF-8; stdout dài vẫn đọc được URL cuối', async () => {
     const long = await make(print('', `đầu${'語'.repeat(5000)}cuối`, 1)).run();
     const tail = long.status === 'failed' ? (long.stderrTail ?? '') : '';
