@@ -46,6 +46,7 @@ describe('service-config — ràng buộc nhóm .aidev/project.yaml (F12 R2c, 02
       constraints: { requires: null, restrict: { decisions: 'deny' }, source: { decisions: 'team' }, teamConfigSha: TEAM },
       problems: [],
       localDiffers: true,
+      pr: {},
     });
     expect(git.reads.sort()).toEqual(['main:.aidev/project.yaml', 'origin/main:.aidev/project.yaml']);
   });
@@ -136,6 +137,7 @@ describe('service-config — ràng buộc nhóm .aidev/project.yaml (F12 R2c, 02
       constraints: { requires: null, restrict: {}, source: {}, teamConfigSha: TEAM },
       problems: [],
       localDiffers: false,
+      pr: {},
     });
   });
 
