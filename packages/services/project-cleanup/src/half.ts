@@ -7,7 +7,7 @@ type Db = Pick<KernelServices, 'db'>;
 type Repo = Readonly<{ id: string; path: string }>;
 
 export interface HalfWorktreePort {
-  /** Thư mục còn dấu "đang tạo" của repo này. */
+  /** Lần tạo dở còn dấu của repo này: còn thư mục, hoặc thư mục đã mất mà git vẫn giữ branch hay bản ghi worktree của nó. */
   listHalfWorktrees(req: { repo: string }): Promise<{ sessionId: string; path: string; branch: string; startedAt: number }[]>;
   /** Kiểm như lúc chạy lại session (R1) rồi mới gỡ. `idle` được gọi sau khi đã giữ khoá repo. */
   removeHalfWorktree(req: { repo: string; path: string; idle: () => boolean }): Promise<{ state: 'removed' | 'busy' } | { state: 'foreign'; foreign: HalfWorktreeForeign }>;
@@ -27,7 +27,6 @@ export async function halfWorktrees(services: Db, port: HalfWorktreePort & { wor
     const of = owner(services, row.id, h.sessionId);
     if (of === 'busy' || !IdSchema.safeParse(h.sessionId).success || !AidevBranchSchema.safeParse(h.branch).success) continue;
     const size = await port.worktreeSize(h.path);
-    if (!size.exists) continue;
     const { sessionId, path, branch, startedAt } = h;
     const [unfinished, endedAt] = of === 'gone' ? (['session_gone', startedAt] as const) : (['session_ended', of.endedAt] as const);
     items.push({ sessionId, path, branch, endedAt, unfinished, sizeBytes: size.sizeBytes, removed: false });

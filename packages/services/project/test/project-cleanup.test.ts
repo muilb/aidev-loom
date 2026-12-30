@@ -14,6 +14,7 @@ afterEach(() => {
 });
 
 const A = path.resolve('D:/repos/web-shop');
+const B = path.resolve('D:/repos/khac');
 const DAY = 24 * 60 * 60 * 1000;
 const NOW = 1_700_000_000_000;
 const SHA1 = '1'.repeat(40);
@@ -62,6 +63,7 @@ async function setup(withCleanup = true) {
   env.db.exec('ALTER TABLE sessions ADD COLUMN workspace_json TEXT');
   const repo = fakeRepo();
   repo.add(A);
+  repo.add(B);
   const c = fakeCleanup();
   registerProjectHandlers(env.router, withCleanup ? { repo, cleanup: c.port } : { repo });
   const project = (await env.call('project.register', { path: A })).project;
@@ -116,11 +118,14 @@ describe('service-project — project.cleanupWorktrees (F10 R9)', () => {
     const both = half(2, addSession(2, t.project.id, 'aidev/dev/2-a', 40)); // đủ N ngày: chỉ một dòng
     half(3, addSession(3, t.project.id, 'aidev/dev/3-a', null)); // đang chạy
     const gone = half(4);
-    t.state.missing.add(half(5)); // chỉ còn dấu
+    const other = (await env.call('project.register', { path: B })).project;
+    half(5, addSession(5, other.id, 'aidev/dev/5-a', 40)); // của project khác
+    const wiped = half(6);
+    t.state.missing.add(wiped); // thư mục đã xoá, git còn branch
     const list = async (dryRun: boolean) => (await env.call('project.cleanupWorktrees', { projectId: t.project.id, olderThanDays: 30, dryRun })).items;
 
     expect((await list(true)).map((i) => [i.path, i.unfinished, i.endedAt])).toEqual([
-      [recent, 'session_ended', NOW - DAY], [both, 'session_ended', NOW - 40 * DAY], [gone, 'session_gone', NOW - 5],
+      [recent, 'session_ended', NOW - DAY], [both, 'session_ended', NOW - 40 * DAY], [gone, 'session_gone', NOW - 5], [wiped, 'session_gone', NOW - 5],
     ]);
     expect(t.state.calls).toEqual([]);
 
@@ -128,9 +133,26 @@ describe('service-project — project.cleanupWorktrees (F10 R9)', () => {
     // Session 1 được chạy lại ngay sau khi liệt kê.
     t.state.beforeRemoveHalf = () => env.db.prepare('UPDATE sessions SET ended_at = NULL WHERE id = ?').run(sid(1));
     expect((await list(false)).map((i) => [i.path, i.removed, i.error, i.foreign])).toEqual([
-      [recent, false, 'session_active', undefined], [both, false, undefined, { reason: 'file', path: 'ghi chú.md' }], [gone, true, undefined, undefined],
+      [recent, false, 'session_active', undefined], [both, false, undefined, { reason: 'file', path: 'ghi chú.md' }], [gone, true, undefined, undefined], [wiped, true, undefined, undefined],
     ]);
-    expect(t.state.calls).toEqual([`half ${gone}`]);
+    expect(t.state.calls).toEqual([`half ${gone}`, `half ${wiped}`]);
+  });
+
+  it('T-10-44: gửi kèm danh sách đã xem → chỉ gỡ đúng các mục đó; mục đã đổi hoặc không còn thì báo, không gỡ', async () => {
+    const t = await setup();
+    const a = addSession(1, t.project.id, 'aidev/dev/1-a', 40);
+    addSession(2, t.project.id, 'aidev/dev/2-a', 40);
+    const c = addSession(3, t.project.id, 'aidev/dev/3-a', 40);
+    const run = (dryRun: boolean, expected?: object[]) =>
+      env.call('project.cleanupWorktrees', { projectId: t.project.id, olderThanDays: 30, dryRun, ...(expected && { expected }) } as never) as Promise<{ items: { sessionId: string; path: string; branch: string; endedAt: number; removed: boolean; changed?: true }[] }>;
+    const seen = (await run(true)).items.map(({ sessionId, path: p, branch, endedAt }) => ({ sessionId, path: p, branch, endedAt }));
+    expect(seen).toHaveLength(3);
+    addSession(4, t.project.id, 'aidev/dev/4-a', 40); // đủ điều kiện sau lúc xem
+    env.db.prepare('UPDATE sessions SET ended_at = ? WHERE id = ?').run(NOW - 35 * DAY, sid(2)); // chạy lại rồi kết thúc
+    t.state.missing.add(c); // người dùng tự xoá thư mục
+    expect((await run(false, seen)).items.map((i) => [i.sessionId, i.removed, i.changed])).toEqual([[sid(1), true, undefined], [sid(2), false, true], [sid(3), false, true]]);
+    expect(t.state.calls).toEqual([`remove ${a}`]);
+    expect((await run(false, [])).items).toEqual([]);
   });
 
   it('chưa nối cổng dọn dẹp → unsupported; project không có → not_found', async () => {

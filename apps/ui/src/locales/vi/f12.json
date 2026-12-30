@@ -548,6 +548,7 @@
       "unfinished": "tạo dở",
       "sessionGone": "bắt đầu tạo {{at}}, session không còn trong dữ liệu",
       "kept": "không gỡ: {{reason}}",
+      "changed": "không gỡ: mục này đã đổi từ lúc bạn xem danh sách. Bấm dọn lại để xem bản mới.",
       "keptReason": {
         "file": "có file không phải do lần tạo này: {{path}}",
         "commit": "branch đã có commit mới",

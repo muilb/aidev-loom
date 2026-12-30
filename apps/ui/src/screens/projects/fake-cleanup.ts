@@ -38,17 +38,24 @@ export function createFakeCleanup(seed: FakeCleanupSeed = {}) {
     }
     : {};
   return {
+    /** Session chạy lại rồi kết thúc sau khi đã liệt kê. */
+    touchWorktree(sessionId: string, endedAt: number) {
+      worktrees = worktrees.map((w) => (w.sessionId === sessionId ? { ...w, endedAt } : w));
+    },
     moveBranch(branch: string, sha: string) {
       const b = branches.find((x) => x.branch === branch);
       if (b) b.sha = sha;
     },
     handlers: {
       ...diskUsage,
-      'project.cleanupWorktrees': ({ dryRun }: ApiParsedInput<'project.cleanupWorktrees'>): ApiOutput<'project.cleanupWorktrees'> => {
+      'project.cleanupWorktrees': ({ dryRun, expected }: ApiParsedInput<'project.cleanupWorktrees'>): ApiOutput<'project.cleanupWorktrees'> => {
         // Mục có `foreign`: engine chỉ biết khi gỡ, và để nguyên.
-        const items = worktrees.map(({ foreign, ...w }) => ({ ...w, removed: !dryRun && foreign === undefined, ...(!dryRun && foreign !== undefined && { foreign }) }));
-        if (!dryRun) worktrees = worktrees.filter((w) => w.foreign !== undefined);
-        return { dryRun, items, truncated: false };
+        const same = (e: NonNullable<typeof expected>[number]) => worktrees.find((w) => w.sessionId === e.sessionId && w.endedAt === e.endedAt);
+        const listed = expected ? expected.flatMap((e) => same(e) ?? []) : worktrees;
+        const changed = (expected ?? []).filter((e) => !same(e)).map((e) => ({ ...e, sizeBytes: null, removed: false, changed: true as const }));
+        const items = listed.map(({ foreign, ...w }) => ({ ...w, removed: !dryRun && foreign === undefined, ...(!dryRun && foreign !== undefined && { foreign }) }));
+        if (!dryRun) worktrees = worktrees.filter((w) => w.foreign !== undefined || !listed.includes(w));
+        return { dryRun, items: [...items, ...changed], truncated: false };
       },
       'audit.list': ({ filter }: ApiParsedInput<'audit.list'>): ApiOutput<'audit.list'> => {
         if (seed.auditFail) throw new ApiFailure(apiError(seed.auditFail, 'fake audit.list'));

@@ -2,7 +2,7 @@
 // `project.deleteRemoteBranches`. Lõi chọn mục theo R9; việc git (gỡ worktree, `ls-remote`, `gh`, push xoá) qua cổng
 // `CleanupPort` do engine-host nối bằng `adapters/git`. Không bao giờ liệt kê / xoá ngoài namespace `aidev/<user>/*`.
 import {
-  apiError, type ApiErrorCode, ApiFailure, type ApiInput, type ApiOutput, CLEANUP_DEFAULT_DAYS, CLEANUP_LIMITS, isOwnBranch, type RemoteBranch, type RemoteBranchDeleteError,
+  apiError, type ApiErrorCode, ApiFailure, type ApiInput, type ApiOutput, CLEANUP_DEFAULT_DAYS, CLEANUP_LIMITS, type CleanupExpectedItem, isOwnBranch, type RemoteBranch, type RemoteBranchDeleteError,
   type RemoteBranchDeleteResult, WorkspaceInfoSchema,
 } from '@aidev/contracts';
 import type { KernelServices } from '@aidev/kernel';
@@ -63,6 +63,10 @@ export function sessionWorkspaces(services: Pick<KernelServices, 'db'>, projectI
   return out;
 }
 
+type Item = ApiOutput<'project.cleanupWorktrees'>['items'][number];
+/** Mục người dùng đã xem và mục vừa liệt kê là một khi mọi phần này giống nhau: session chạy lại rồi kết thúc thì `endedAt` đã khác. */
+const itemKey = (i: CleanupExpectedItem): string => JSON.stringify([i.sessionId, i.path, i.branch, i.endedAt, i.unfinished ?? null]);
+
 const errorText = (err: unknown): string => {
   const reason = (err as { reason?: unknown } | null)?.reason;
   const message = err instanceof Error ? err.message : String(err);
@@ -80,6 +84,7 @@ async function requireUser(port: CleanupPort, row: CleanupProject): Promise<stri
 /**
  * R9: worktree của session đã kết thúc quá N ngày, thư mục còn trên đĩa. Bỏ session `failed` còn `resumable` (tiếp tục
  * được thì cần worktree). `dryRun: false` gỡ đúng các mục trả về, từng mục một; lỗi của mục ghi vào `error`.
+ * Có `expected` thì chỉ xét các mục đó, theo đúng thứ tự gửi lên; mục nào không còn như lúc xem thì trả `changed`, không gỡ.
  */
 export async function cleanupWorktrees(
   services: Pick<KernelServices, 'db' | 'now'>,
@@ -88,12 +93,16 @@ export async function cleanupWorktrees(
   input: ApiInput<'project.cleanupWorktrees'>,
 ): Promise<ApiOutput<'project.cleanupWorktrees'>> {
   const cutoff = services.now() - input.olderThanDays * DAY_MS;
+  const wanted = input.expected && new Set(input.expected.map(itemKey));
+  const isWanted = (i: CleanupExpectedItem): boolean => wanted?.has(itemKey(i)) ?? true;
   const unfinished = await halfWorktrees(services, port, row);
-  const items = unfinished.slice(0, CLEANUP_LIMITS.maxItems);
-  let truncated = unfinished.length > items.length;
   const half = new Set(unfinished.map((i) => i.sessionId));
+  const halves = unfinished.filter(isWanted);
+  let items = halves.slice(0, CLEANUP_LIMITS.maxItems);
+  let truncated = halves.length > items.length;
   for (const s of sessionWorkspaces(services, row.id)) {
     if (s.endedAt === null || s.endedAt >= cutoff || s.resumable || half.has(s.sessionId)) continue;
+    if (!isWanted({ sessionId: s.sessionId, path: s.path, branch: s.branch, endedAt: s.endedAt })) continue;
     const size = await port.worktreeSize(s.path);
     if (!size.exists) continue;
     if (items.length >= CLEANUP_LIMITS.maxItems) {
@@ -102,8 +111,13 @@ export async function cleanupWorktrees(
     }
     items.push({ sessionId: s.sessionId, path: s.path, branch: s.branch, endedAt: s.endedAt, sizeBytes: size.sizeBytes, removed: false });
   }
+  if (input.expected) {
+    const now = new Map(items.map((i) => [itemKey(i), i]));
+    items = input.expected.map((e): Item => now.get(itemKey(e)) ?? { ...e, sizeBytes: null, removed: false, changed: true });
+  }
   if (!input.dryRun) {
     for (const item of items) {
+      if (item.changed) continue;
       try {
         if (item.unfinished) Object.assign(item, await removeHalf(services, port, row, item));
         else {

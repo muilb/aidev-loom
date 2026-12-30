@@ -1,7 +1,7 @@
 // Cổng dọn dẹp của `service-project` (F10 R9, T-10-13) nối bằng `adapters/git`: namespace như tiền kiểm (R1), đo dung
 // lượng worktree, gỡ worktree / liệt kê / xoá branch remote qua workspace dùng chung (cùng `RepoMutex`, INV-19).
 import fs from 'node:fs';
-import { type GhClient, type GitClient, type GitWorkspace, dirSize, ghLogin, halfWorktreesIn, resolveNamespace } from '@aidev/adapter-git';
+import { type GhClient, type GitClient, type GitWorkspace, dirSize, ghLogin, halfWorktreesIn, isForgotten, resolveNamespace } from '@aidev/adapter-git';
 import type { CleanupPort } from '@aidev/service-project';
 
 export interface CleanupDeps {
@@ -34,7 +34,12 @@ export function cleanupPort(d: CleanupDeps): CleanupPort {
       await d.beforeGit?.(req.path);
       await d.workspace.removeWorktree(req);
     },
-    listHalfWorktrees: async ({ repo }) => halves(repo),
+    // Lần gỡ trước xoá xong thư mục rồi lỗi ở bước git thì vẫn liệt kê, để còn gỡ nốt được.
+    async listHalfWorktrees({ repo }) {
+      const all = halves(repo);
+      const over = await Promise.all(all.map(async (h) => !fs.existsSync(h.path) && (await isForgotten(d.git, h))));
+      return all.filter((_, i) => !over[i]);
+    },
     async removeHalfWorktree({ repo, path, idle }) {
       const half = halves(repo).find((h) => h.path === path);
       // Vừa có lần chạy lại dọn xong hoặc nhận lại thư mục này.

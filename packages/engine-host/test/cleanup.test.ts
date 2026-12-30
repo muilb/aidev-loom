@@ -174,6 +174,20 @@ describe('engine-host dọn dẹp (T-10-13, git thật + remote bare + gh giả)
     expect(await run(true)).toMatchObject({ ok: true, output: { items: [] } });
   }, 120_000);
 
+  it('T-10-44: thư mục đã xoá mà git còn giữ branch → vẫn trong danh sách và gỡ nốt được; chỉ còn dấu thì không liệt kê', async () => {
+    const s = await setup();
+    const [sessionId, branch] = ['01JF0000000000000000000045', 'aidev/dev/45-do'];
+    const wt = path.join(s.home, 'worktrees', sessionId);
+    fs.mkdirSync(path.dirname(wt), { recursive: true });
+    await markCreating({ repo: s.repo, path: wt, sessionId, branch, startSha: s.base });
+    const run = (dryRun: boolean) => s.call('command', 'project.cleanupWorktrees', { projectId: s.projectId, olderThanDays: 30, dryRun });
+    expect(await run(true)).toMatchObject({ ok: true, output: { items: [] } });
+    git(s.repo, 'branch', branch, s.base);
+    expect(await run(true)).toMatchObject({ ok: true, output: { items: [{ path: wt, branch, sizeBytes: null, unfinished: 'session_gone' }] } });
+    expect(await run(false)).toMatchObject({ ok: true, output: { items: [{ removed: true }] } });
+    expect([fs.existsSync(`${wt}.creating`), git(s.repo, 'branch', '--list', branch)]).toEqual([false, '']);
+  }, 120_000);
+
   it('review #250: cổng xoá theo sha mong đợi — branch đã tiến sau khi liệt kê không bị xoá (branch_moved)', async () => {
     const s = await setup();
     const port = cleanupPort({ git: s.client, workspace: s.workspace, gh: null });

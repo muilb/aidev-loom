@@ -156,7 +156,19 @@ describe('Tab Repo lớn (T-12-32, F12 R3d)', () => {
     await env.user.click(within(dlg).getByRole('button', { name: 'Gỡ worktree' }));
     const result = await screen.findByRole('status', { name: 'Kết quả dọn' });
     expect(within(result).getByText(/đã gỡ/)).toBeTruthy();
-    expect(env.engine.calls.filter((c) => c.name === 'project.cleanupWorktrees').at(-1)?.input).toMatchObject({ dryRun: false });
+    expect(env.engine.calls.filter((c) => c.name === 'project.cleanupWorktrees').at(-1)?.input).toEqual({
+      projectId: FAKE_PROJECT_IDS.webShop, olderThanDays: CLEANUP_DEFAULT_DAYS, dryRun: false,
+      expected: [{ sessionId: '01JF0000000000000000000009', path: 'D:\\aidev\\worktrees\\s9', branch: 'aidev/dev/9-s9', endedAt: ENDED }],
+    });
+  });
+
+  it('T-10-44: mục đổi sau khi đã hiện → không gỡ, nói rõ để xem lại', async () => {
+    const env = await setup({ worktrees: [{ sessionId: '01JF0000000000000000000009', path: 'D:\\w\\s9', branch: 'aidev/dev/9-s9', endedAt: ENDED, sizeBytes: null }] });
+    await env.user.click(screen.getByRole('button', { name: 'Dọn worktree…' }));
+    const dlg = await screen.findByRole('group', { name: 'Gỡ 1 worktree?' });
+    env.fake.touchWorktree('01JF0000000000000000000009', ENDED + 1);
+    await env.user.click(within(dlg).getByRole('button', { name: 'Gỡ worktree' }));
+    expect(within(await screen.findByRole('status', { name: 'Kết quả dọn' })).getByText(/không gỡ: mục này đã đổi từ lúc bạn xem danh sách/)).toBeTruthy();
   });
 
   it('F10 R9: Huỷ ở hộp xác nhận → không gọi dryRun false', async () => {
