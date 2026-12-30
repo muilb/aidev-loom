@@ -184,6 +184,7 @@ Chi tiết:
 | command: trạm | `board.probe` (đọc dấu nhận dạng), `board.confirmCert`, `board.join`, `board.leave`, `board.linkProject` |
 | command: thẻ | `board.card.save`, `move`, `comment`, `accept`, `start`, `release`, `setPrLink`, `review` |
 | command: sprint | `board.sprint.open`, `board.sprint.close` |
+| lập sprint (§11) | query `board.plan.get`; command `board.plan.save`, `discard`, `send`, `resume` |
 | command: chạy | `board.pause`, `board.resume`, `board.stopAll` |
 
 Năm lệnh `probe`, `comment`, `setPrLink`, `acceptPreview`, `projects` là phần thêm so với danh sách dự kiến ở 02 §11 (chỗ đó ghi "danh sách chốt ở plan F17"). Mọi lệnh chỉ từ màn hình (INV-10).
@@ -273,3 +274,87 @@ Phải quyết trước T-17-19: xem câu hỏi 1 ở §10. T-17-18 nhỏ, vẫn
 2. **Merge PR mức 2 vào `int/p3-board`:** đề xuất giữ cách của Phase 2: review đạt và CI xanh thì phiên được Owner chỉ định merge vào nhánh tích hợp; PR vào `main` vẫn hỏi Owner từng cái.
 3. **Phiên nào làm làn nào:** đề xuất ba làn A (trạm), B (engine), C (giao diện, sau #745), và làn D (test tích hợp) mở ở cuối đợt 1. Owner chọn phiên.
 4. **Trần hai package mới** (§3): duyệt plan này là duyệt 2 200 và 1 800 dòng.
+
+## 11. Lập sprint (R36–R41)
+
+**Thứ tự:** T-17-76 (tài liệu này và khai báo) → T-17-77 → T-17-78 ở engine, song song với T-17-79 → T-17-80 ở giao diện (dùng engine giả) → T-17-81 thử chung. Chat soạn thẻ, đưa file vào và AI gợi ý làm sau, có đặc tả riêng.
+
+### 11.1 Phần nào nằm ở đâu
+
+| Phần | Nơi đặt |
+|---|---|
+| Hình dạng kế hoạch, `plannedCard`, `planItemState` (thẻ đi được chưa, còn thiếu gì) | `contracts/src/board/plan.ts`: màn hình và engine cùng gọi, bên trong là `readyGaps` của R5 |
+| Lệnh `board.plan.*`, tiến độ lần đưa đi | `contracts/src/api/board.ts` |
+| Bảng `board_plan`: `project_id` khoá chính, `rev`, `plan_json`, `send_json`, `updated_at`, `member_id` (người đã nối trạm lúc lưu; lúc nối lại, dòng của người khác bị xoá) | `adapters/store`, migration **012** |
+| Giữ bản nháp; gửi theo loạt | gói mới `packages/services/board-plan` (ADR-031) |
+| Nối lệnh, cổng gửi tới trạm và bảng đang có | `service-board/src/handlers.ts` |
+| Màn hình | `apps/ui/src/screens/board/plan/` |
+
+### 11.2 Gửi theo loạt
+
+`batch.ts` không biết gì về sprint hay thẻ: nhận danh sách bước đã có mã, gửi lần lượt qua cổng `send`, lưu kết quả sau **mỗi** bước, dừng ở lỗi kết nối, bỏ qua mục bị từ chối. Chat soạn thẻ dùng lại phần này để tạo nhiều thẻ.
+
+Lần đưa đi (`send.ts`) đổi kế hoạch thành các bước:
+
+1. `sprint.open`; hoặc `sprint.close` kèm `next` khi người lập chọn đóng sprint đang mở, trong cùng một lệnh của trạm nên không có lúc nào thiếu sprint; hoặc không có bước này khi thêm vào sprint đang mở. Hỏng ở bước này → dừng, chưa thẻ nào đi.
+2. Với từng thẻ, theo thứ tự:
+   - `card.update` với đúng bản người lập đã xem (`expectedRev` = `rev` của kế hoạch), chỉ khi người hoặc cỡ khác bản trên bảng.
+   - `card.move` sang `ready`, `expectedRev` là số bản trạm trả về ở bước trên, hoặc `rev` của kế hoạch khi không có bước trên.
+
+- **Mã và nội dung của mọi lệnh được ghi vào `send_json` trước khi gửi lệnh đầu tiên**, để gửi lại đúng mã với đúng nội dung. Nội dung đi qua cửa gửi duy nhất (che secret) như mọi lệnh khác.
+- **Số bản mới sau `card.update`**: trạm trả lời thì engine ghi `rev` trả về vào dòng của thẻ trong `plan_json`, cùng một transaction với `step: 'assigned'`, trước khi gửi `card.move`. Mất câu trả lời thì kế hoạch còn `rev` cũ mà bảng đã có bản mới, nên "Đưa tiếp" gửi lại lệnh cũ với mã cũ **trước** khi so bản: trạm trả đúng kết quả lần trước, kèm số bản. Chỉ thẻ không còn lệnh nào chờ trả lời mới đem so.
+- Mở app khi `send_json` còn `sending` → đổi thành `stopped`, chờ người dùng bấm "Đưa tiếp". App không tự gửi.
+- Nối lại trạm khi còn lệnh chưa có kết quả → `reason` của lần đưa đi thành `not_joined`. Màn hình thấy `stopped`, `not_joined` trong lúc trạm đang nối thì hiện câu nhắc ở R41.
+- Thêm vào sprint đang mở: thẻ sang `ready` thì trạm tự gắn sprint đang mở, nên engine kiểm ngay trước **mỗi lần bắt đầu và đưa tiếp** rằng sprint đang mở đúng là sprint đã chọn. Sprint khác → `stopped`, lý do `sprint_already_open`.
+- Kế hoạch đổi trong lúc `stopped` → thẻ nào còn nguyên `rev`, người, cỡ thì giữ mã cũ; thẻ khác có mã mới. Thẻ đã `assigned` thì chỉ còn lệnh chuyển.
+- Thẻ đã `ready` ra khỏi `plan` ngay khi trạm trả lời; `send` vẫn giữ để đếm "5/9".
+
+### 11.3 Giao diện
+
+- `plan/model.ts` là hàm thuần: ghép kế hoạch với bảng, đếm khối lượng, chữ Markdown để chép. Trần token dùng `cardTokens`, chỉ tính thẻ giao cho agent.
+- Dùng lại: form thẻ để điền mục thiếu, phần chọn chỗ cho thẻ chưa xong của `SprintDialog`, hàm xếp thứ tự của bảng.
+- Lưu bản nháp sau mỗi thay đổi, gộp trong nửa giây. `plan_changed` (cửa sổ khác vừa lưu) → tải lại và nói rõ.
+- Engine phát tin `plan` sau khi lưu và sau khi bỏ bản nháp, không chỉ lúc đưa đi, để cửa sổ khác của app tự cập nhật. Tin chỉ chở `projectId`; màn hình gọi `board.plan.get` rồi so `rev`: trùng `rev` đang giữ thì bỏ qua, khác thì tải lại. Còn thay đổi chưa lưu thì không ghi đè, xử như `plan_changed`.
+
+### 11.4 Rủi ro
+
+| Rủi ro | Cách giảm |
+|---|---|
+| Người lập tưởng bấm xong là máy chạy | Màn sau khi đưa đi ghi đang chờ ai nhận (R40) |
+| Đưa nhầm cả loạt | Hộp xác nhận nói trước, gồm hai đường bỏ một thẻ đã "Sẵn sàng"; đóng sprint đưa được mọi thẻ về Backlog một lần |
+| Hai người cùng lập | Ai đưa trước được trước; bản của người kia báo thẻ nào đã rời Backlog (R38) |
+| `service-board` sát trần | Gói riêng, `service-board` chỉ thêm phần nối |
+
+## 12. Thẻ nháp và AI gợi ý (R42–R49)
+
+**Thứ tự:** sau phần lập sprint (§11). Chat trước: T-17-82 → 83 → 84 → **86 (thử AI thật)** → 87 → 88, còn T-17-85 làm song song từ T-17-83. Rồi AI gợi ý: T-17-89 → 90 → 91. File làm sau cùng: T-17-92 → 93. T-17-86 mà cho thấy agent hay trả sai khuôn thì dừng lại, báo Owner trước khi làm giao diện.
+
+### 12.1 Phần nào nằm ở đâu
+
+| Phần | Nơi đặt |
+|---|---|
+| Khuôn thẻ nháp, đọc khối, kiểm từng thẻ, so tiêu đề, mã gửi | `contracts/src/board/draft*.ts`, hàm thuần; màn hình và engine cùng gọi |
+| Ghép tin "Soạn thẻ" và "Nhờ AI gợi ý", tách phần kèm lúc hiện | `contracts/src/board/draft-message.ts` |
+| Tạo nhiều thẻ | `service-board-plan` (ADR-031), dùng `batch.ts` của T-17-78 |
+| Đọc bảng dán, CSV, Markdown; ghép cột | `contracts/src/board/table*.ts`, hàm thuần, không đọc file |
+| Màn thẻ nháp, bước ghép cột | `apps/ui/src/screens/board/drafts/` |
+| Nút và khối trong chat | màn chat, gọi component của `drafts/` |
+
+Lõi, trạm và giao thức không đổi. Không có migration mới.
+
+### 12.2 Tạo nhiều thẻ
+
+- Trạm nhận mã dạng ULID và nhớ theo từng máy trong 30 ngày. Mã của một thẻ = băm (nguồn, vị trí, nội dung thẻ) viết lại thành dạng đó. Nguồn là session và lượt chat, hoặc mã băm của file. Nội dung nằm trong mã vì trạm trả kết quả cũ cho mã cũ: sửa thẻ mà giữ mã thì chữ mới bị mất.
+- Engine ghi một event **trước khi gửi** (những thẻ nào, mã nào) và một event sau mỗi thẻ tạo xong. Với chat, event gắn session nên còn sau khi mở lại app. Từ file thì không có session: mở lại app thì đưa file vào lại, mã vẫn như cũ.
+- Thẻ có mã đã ghi mà chưa có kết quả: gửi lại nguyên lệnh cũ trước khi so tiêu đề. So trước thì thấy chính thẻ vừa tạo và báo nhầm là trùng. Màn hình khoá phần sửa của thẻ đó cho tới khi biết kết quả.
+- `batch.ts` có hai cách gặp từ chối: lập sprint thì bỏ qua thẻ đó và đi tiếp (R41), tạo thẻ thì dừng (R45).
+
+### 12.3 Rủi ro
+
+| Rủi ro | Cách giảm |
+|---|---|
+| Agent trả sai khuôn nhiều lần | T-17-86 đo trên ba repo, với Claude và Codex, trước khi làm giao diện |
+| File trong repo xúi agent viết thẻ xấu | Người dùng xem trọn thẻ lúc tạo, người phụ trách xem lại lúc nhận; agent không có đường tạo thẻ |
+| Đổi máy hoặc vào lại trạm làm mã cũ mất tác dụng | So tiêu đề ngay trước khi gửi, trùng thì hỏi |
+| Tạo hàng loạt làm rác bảng | 20 thẻ mỗi lần soạn, 200 dòng mỗi lần đưa file, chỉ vào Backlog |
+| Thẻ sau chạy khi thẻ trước chưa gộp | Nhắc ở màn và trong yêu cầu (R46); máy tự chặn để sau, vì phải đổi trạm |

@@ -35,7 +35,7 @@ async function assertPr(gh: GhClient | undefined, cwd: string, { prUrl, branch }
   const pr = await readPr(gh, cwd, prUrl);
   if (!pr) throw new WorkspaceError('pr_unreadable', `Chưa đọc được trạng thái của ${prUrl} nên chưa đẩy. Kiểm tra mạng và đăng nhập gh rồi chạy tiếp.`);
   if (pr.state !== 'OPEN') throw new WorkspaceError('pr_not_open', `${prUrl} đã đóng hoặc đã gộp nên không đẩy tiếp vào đó.`);
-  if (pr.isCrossRepository || pr.headRefName !== branch) throw new WorkspaceError('pr_head_moved', `${prUrl} không phải PR của branch ${branch} ở repo này nên không đẩy.`);
+  if (pr.isCrossRepository || pr.headRefName !== branch) throw new WorkspaceError('pr_branch_mismatch', `${prUrl} không phải PR của branch ${branch} ở repo này nên không đẩy.`);
 }
 
 export async function pushContinued(c: PushCtx, gh: GhClient | undefined, req: PushContinuedRequest): Promise<void> {

@@ -16,8 +16,7 @@ async function changedFiles(git: GitClient, root: string, sha: string, dir: stri
     return res.exitCode === 0 ? res.stdout.split('\0') : null;
   };
   if (dir === '.') return names(sha);
-  const staged = await names('--cached', sha);
-  const edited = staged && (await names());
+  const [staged, edited] = await Promise.all([names('--cached', sha), names()]);
   if (!staged || !edited) return null;
   const twice = new Set(edited.filter((p) => p !== ''));
   return staged.some((p) => twice.has(p)) ? names(sha) : [...staged, ...edited];
@@ -26,10 +25,11 @@ async function changedFiles(git: GitClient, root: string, sha: string, dir: stri
 /** Đường dẫn `/` từ gốc repo, sắp xếp, tối đa 500. `sha` lạ / không phải repo → null. */
 export async function uncommittedFiles(git: GitClient, root: string, sha: string, dir: string): Promise<string[] | null> {
   if (sha.startsWith('-') || dir.startsWith('-')) return null;
-  const changed = await changedFiles(git, root, sha, dir);
-  if (changed === null) return null;
-  const others = await git.run(root, ['ls-files', '--others', '--exclude-standard', '-z', '--', dir], { okCodes: [0, 128] });
-  if (others.exitCode !== 0) return null;
+  const [changed, others] = await Promise.all([
+    changedFiles(git, root, sha, dir),
+    git.run(root, ['ls-files', '--others', '--exclude-standard', '-z', '--', dir], { okCodes: [0, 128] }),
+  ]);
+  if (changed === null || others.exitCode !== 0) return null;
   const all = new Set([...changed, ...others.stdout.split('\0')].filter((p) => p !== ''));
   return [...all].sort().slice(0, MAX_FILES);
 }

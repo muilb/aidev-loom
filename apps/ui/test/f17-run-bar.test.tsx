@@ -37,7 +37,7 @@ describe('thanh nút chạy', () => {
   it('AC-17-36: trạm khác phiên bản → dòng "Chờ:" ghi đúng lý do đó, không ghi mất kết nối', async () => {
     const { fake } = await openBoard();
     act(() => fake.setStatus({ connection: 'version_mismatch', outdated: 'station', waiting: [{ reason: 'version_mismatch' }] }));
-    await waitFor(() => expect(document.querySelector('.bd-wait[role="status"]')?.textContent).toBe('Chờ: trạm khác phiên bản.'));
+    expect(await screen.findByText('Chờ: trạm khác phiên bản.')).toBeTruthy();
     expect(document.body.textContent).not.toMatch(/mất kết nối/i);
   });
 
@@ -51,15 +51,18 @@ describe('thanh nút chạy', () => {
     expect([sent('board.pause'), sent('board.resume')]).toEqual([[{}], [{}]]);
   });
 
-  it('AC-17-38: câu hỏi "Dừng hết" nói số session được giữ, đổi theo trạng thái mới; không có thì nói không có', async () => {
+  it('AC-17-38, AC-17-45: câu hỏi "Dừng hết" nói số session sẽ dừng và số được giữ, đổi theo trạng thái mới; không có thì nói không có', async () => {
     const { user, fake } = await openBoard();
-    act(() => fake.setStatus({ waitingSessions: 3 }));
+    act(() => fake.setStatus({ runningSessions: 2, waitingSessions: 3 }));
     await user.click(button('Dừng hết'));
     const box = within(screen.getByRole('dialog'));
-    expect(await box.findByText(/^3 session từ thẻ đang chờ bạn duyệt, chờ bạn nhập hoặc chờ session con/)).toBeTruthy();
-    act(() => fake.setStatus({ waitingSessions: 0 }));
-    expect(await box.findByText(/không có session nào từ thẻ đang chờ/)).toBeTruthy();
-    expect(box.getByText('Session không từ thẻ cũng giữ nguyên.')).toBeTruthy();
+    expect(await box.findByText('2 session sẽ dừng.')).toBeTruthy();
+    expect(box.getByText(/session sửa theo góp ý trên PR/)).toBeTruthy();
+    expect(box.getByText(/^3 session đang chờ bạn duyệt, chờ bạn nhập hoặc chờ session con/)).toBeTruthy();
+    act(() => fake.setStatus({ runningSessions: 0, waitingSessions: 0 }));
+    expect(await box.findByText('Không có session nào đang chờ để giữ lại.')).toBeTruthy();
+    expect(box.getByText('Hiện không có session nào để dừng.')).toBeTruthy();
+    expect(box.getByText('Các session khác cũng giữ nguyên.')).toBeTruthy();
   });
 
   it('AC-17-09: Dừng hết hỏi trước, nói rõ phần giữ nguyên; xong thì báo số session và máy tạm dừng', async () => {
@@ -67,7 +70,7 @@ describe('thanh nút chạy', () => {
     engine.handle('board.stopAll', (() => ({ ...fake.handlers['board.stopAll'](), cancelled: 2 })) as never);
     await user.click(button('Dừng hết'));
     const box = screen.getByRole('dialog');
-    expect(within(box).getByText(/đang chờ session con và session không từ thẻ giữ nguyên/)).toBeTruthy();
+    expect(within(box).getByText(/đang chờ session con và các session khác giữ nguyên/)).toBeTruthy();
     await user.click(button('Để chạy tiếp', box));
     expect(sent('board.stopAll')).toEqual([]);
     await user.click(button('Dừng hết'));

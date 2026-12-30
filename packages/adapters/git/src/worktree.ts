@@ -8,7 +8,8 @@ import { canonicalPath } from '@aidev/adapter-process';
 import { worktreeGitDir, type CleanTreeRequest } from './clean.ts';
 import { WorkspaceError, assertFullSha, listAll, pinGit, type GitClient } from './git.ts';
 import { dirSize } from './dir-usage.ts';
-import { cannotReuse, clearCreating, foreignIn, hasBranch, isForgotten, markCreating, nestedRepoIn, readCreating, worktreeEntry, type HalfWorktree } from './half-worktree.ts';
+import { clearCreating, markCreating, readCreating, type HalfWorktree } from './creating-mark.ts';
+import { cannotReuse, foreignIn, hasBranch, isForgotten, nestedRepoIn, worktreeEntry } from './half-worktree.ts';
 import { commitListing } from './head-diff.ts';
 import { blobSizes, entryAt, readBlobs } from './proven-objects.ts';
 import type { GitWorkspace } from './workspace.ts';
@@ -201,11 +202,13 @@ export async function adoptSessionWorktree(
  * và trả `null` để bên gọi tạo mới. Có file lạ, commit mới, hay repo bên trong thì không gỡ gì, lỗi như khi không nhận lại được.
  */
 export async function resumeSessionWorktree(
-  git: GitClient, ws: Pick<GitWorkspace, 'cleanTree' | 'discardHalfWorktree'>, req: AdoptWorktreeRequest,
+  git: GitClient, ws: Pick<GitWorkspace, 'cleanTree' | 'discardHalfWorktree' | 'dropHalfRecords'>, req: AdoptWorktreeRequest,
 ): Promise<(SessionWorktree & { branch: string }) | null> {
   const target = sessionWorktreePath(req.aidevHome, req.sessionId);
   const half: HalfWorktree | null = readCreating({ repo: req.repo, path: target, sessionId: req.sessionId, startSha: req.startSha });
   if (half === null || !isBranchOf(req.branchBase, half.branch)) return adoptSessionWorktree(git, ws, req);
+  // Mỗi session chỉ do một engine chạy, nên lần tạo của chính nó chắc chắn đã dừng.
+  await ws.dropHalfRecords(req.repo, target, req.signal);
   const foreign = await foreignIn(git, half, req.signal);
   if (foreign !== null) throw cannotReuse(target, `có thứ không phải do lần tạo đó: ${foreign}`);
   try {

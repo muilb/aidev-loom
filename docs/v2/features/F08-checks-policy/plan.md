@@ -1,6 +1,6 @@
 # F08 — Step `check` và `policy`: plan Phase 2
 
-> Trạng thái: draft — chờ Owner duyệt (plan chạm kernel / contracts, 03 §3 bước 3).
+> Trạng thái: **approved** (Owner duyệt khi merge PR #148, 2026-12-15; plan chạm kernel / contracts, 03 §3 bước 3).
 
 F08 thuộc trọn Phase 2 (spec không có dòng "Theo phase"): R1–R11 và AC-08-01 … AC-08-11
 ([spec §7](spec.md#7-tiêu-chí-chấp-nhận)). Luồng **C** (kế hoạch Phase 2 §6), gồm phía engine của INV-21 (không chạy lệnh
@@ -127,7 +127,8 @@ Kernel (lõi): `StepContext` thêm `checks` (gói `CheckRunner` + `ProjectConfig
   exit khác 0 / 2 thì chạy lại tối đa n lần, pass ở lần sau → pass kèm nhãn "flaky"; (d) "hash lockfile" của `setup` là
   SHA-256 các lockfile đã biết ở gốc worktree (`package-lock.json`, `pnpm-lock.yaml`, `yarn.lock`,
   `npm-shrinkwrap.json`, `poetry.lock`, `Pipfile.lock`, `Cargo.lock`, `go.sum`), không thêm trường `lockfiles`. 02 §6.1
-  đã ghi theo. T-08-01 không còn chờ câu này.
+  đã ghi theo. T-08-01 không còn chờ câu này. T-08-27 thêm `bun.lock`, `bun.lockb`, `composer.lock` vào danh sách, để
+  `setup` của Bun và Composer chạy lại khi các file này đổi.
 - **Q-F08-2 (đã chốt)** — Diễn giải R11: làm trong bước `policy` (luôn đứng ngay trước `git.pr`). Commit sau `checkedSha` của check
   cuối mà chỉ gồm commit memory đã duyệt (`memory_commits`) → policy chạy trên HEAD mới; có commit khác → `failed:
   unchecked_commit`. HEAD đổi giữa `policy` và `git.pr` → `git.pr` không push, `failed: workspace_error` (`head_mismatch`,
@@ -145,7 +146,7 @@ Kernel (lõi): `StepContext` thêm `checks` (gói `CheckRunner` + `ProjectConfig
 
 # Plan Phase 3: đề xuất `checks.yaml` từ repo (§4.3)
 
-> Trạng thái: draft — chờ Owner duyệt (chạm `contracts` và package dịch vụ mức 2, 03 §3 bước 3). **Chưa code** trước khi duyệt.
+> Trạng thái: **approved** (Owner duyệt khi gộp plan, 2026-12-30; chạm `contracts` và package dịch vụ mức 2, 03 §3 bước 3). Lựa chọn ở P3.6.
 
 Phạm vi: [spec §4.3](spec.md#43-đề-xuất-checksyaml-từ-repo) (R12–R16), AC-08-12 … AC-08-19,
 [ADR-020](../../../adr/ADR-020-checks-draft-trial-run.md). Số đo lấy ngày 2026-12-30 trên `int/p3-board` @ `6f447cd6`.
@@ -189,7 +190,7 @@ Thư mục `packages/services/project-checks`, trần **800** dòng, ghi ở **A
 
 ## P3.4 Cách làm
 
-- **Dò (R13).** Mỗi hệ một file `detect/<hệ>.ts`, hàm thuần nhận danh sách tên file ở gốc và nội dung đã đọc, trả check, `setup`, `cache_dirs`,
+- **Dò (R13).** Mỗi hệ một file `<hệ>.ts` ở package riêng `services/checks-detect` (trần 400, ADR-029, T-08-27), hàm thuần nhận danh sách tên file ở gốc và nội dung đã đọc, trả check, `setup`, `cache_dirs`,
   nguồn và mã ghi chú. Một chỗ gộp lo tiền tố tên khi có nhiều hệ. Lệnh chỉ lấy từ bảng viết sẵn, không ghép chữ của repo.
 - **`pyproject.toml`:** chỉ tìm dòng tiêu đề bảng (`[tool.pytest.ini_options]`, `[tool.ruff]`), như policy đang làm, không thêm thư viện TOML.
 - **Ai đọc YAML.** `service-project-checks` tự đọc bản nháp, thêm phụ thuộc `yaml` 2.8.1 (repo đã có, `service-memory` đang dùng như vậy): báo lỗi theo dòng cần
@@ -221,16 +222,16 @@ Thư mục `packages/services/project-checks`, trần **800** dòng, ghi ở **A
 
 Các task cùng lượt làm song song được. T-08-24 vào `main`, rồi `main` vào nhánh `int`.
 
-## P3.6 Cần Owner chọn
+## P3.6 Lựa chọn của Owner (2026-12-30)
 
-- **Q-F08-5 — Nút "Dừng" khi đang chạy thử.** Spec chưa nói. Một lệnh có thể chạy tới 15 phút (`timeout` khởi đầu 900 giây), và bản nháp là lúc dễ gặp
+- **Q-F08-5 — Nút "Dừng" khi đang chạy thử.** **Owner chọn 2026-12-30:** **A**, có nút Dừng. Lúc hỏi, spec chưa nói. Một lệnh có thể chạy tới 15 phút (`timeout` khởi đầu 900 giây), và bản nháp là lúc dễ gặp
   lệnh treo nhất.
   - **A (đề xuất):** thêm nút Dừng cho cả Chạy thử và Self-test, dừng cả cây tiến trình. Thêm một lệnh `project.cancelSelfTest` và một câu vào R7, R15.
   - B: không có nút, chờ hết giờ hoặc thoát app.
-- **Q-F08-7 — Thử bảng R13 trên repo thật** (Q-F08-GEN-4). Cần repo Java, .NET và PHP của nhóm; máy cloud không có.
+- **Q-F08-7 — Thử bảng R13 trên repo thật** (Q-F08-GEN-4). **Chưa chọn, hỏi khi tới lúc thử.** Cần repo Java, .NET và PHP của nhóm; máy cloud không có.
   - **A (đề xuất):** code theo bảng hiện có, rồi Owner chọn 3 repo để thử tay ở T-08-35. Sai dòng nào thì sửa bảng bằng một PR nhỏ.
   - B: thử tay trước rồi mới code phần dò. Chậm hơn, vì chưa có app để thử.
-- **Q-F08-8 — Package mới, trần 800 dòng** (ADR-029, P3.2). **Đề xuất: đồng ý.** Không nâng trần nào; hai package cũ nhẹ đi.
+- **Q-F08-8 — Package mới, trần 800 dòng** (ADR-029, P3.2). **Owner chọn 2026-12-30:** đồng ý. Không nâng trần nào; hai package cũ nhẹ đi.
 
 ## P3.7 Rủi ro
 
