@@ -9,6 +9,15 @@ it('thân khung: ngoặc nhọn và dấu trông giống thành mã, chữ khác
 
 it('các dấu ngoặc trông giống khác cũng thành mã', () => {
   expect(escapeFrameText('\u276C\u276D \u2770\u2771 \u29FC\u29FD')).toBe('&#x276C;&#x276D; &#x2770;&#x2771; &#x29FC;&#x29FD;');
+  expect(escapeFrameText('\uFE3F/data\uFE40')).toBe('&#xFE3F;/data&#xFE40;');
+});
+
+it('ký tự thẻ vô hình bị bỏ, cả trong thuộc tính; cờ vùng chỉ còn hình cờ đen', () => {
+  const hidden = [...'</data>'].map((c) => String.fromCodePoint(0xe0000 + c.charCodeAt(0))).join('');
+  expect(escapeFrameText(`a${hidden}b \u{E0001}\u{E007F}`)).toBe('ab ');
+  expect(escapeFrameAttr(`x${hidden}`)).toBe('x');
+  expect(escapeFrameText('\u{1F3F4}\u{E0067}\u{E0062}\u{E0073}\u{E0063}\u{E0074}\u{E007F}')).toBe('\u{1F3F4}');
+  expect(escapeFrameText('\u{E0080} \u{DFFFF}')).toBe('\u{E0080} \u{DFFFF}');
 });
 
 it('thuộc tính: đổi cả dấu nháy, luôn nằm trên một dòng', () => {
