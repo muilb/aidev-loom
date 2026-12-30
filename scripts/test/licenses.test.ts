@@ -46,3 +46,14 @@ it('T-16-59: thiếu file giấy phép hoặc file rỗng → ném lỗi nêu đ
   expect(() => copyLicenses(sources, out())).toThrow('thư viện không có file giấy phép: thieu 1.0.0, @r/rong 1.0.0');
   expect(fs.existsSync(out())).toBe(false);
 });
+
+it('T-16-59: thư viện không kèm file dùng giấy phép của gói cùng tác giả, cùng loại; khác tác giả thì vẫn là thiếu', () => {
+  const pkg = (name: string, author: string) => ({ 'package.json': JSON.stringify({ name, author, license: 'MIT' }) });
+  const bar = lib('bar', 'x-bar', pkg('x-bar', 'An'));
+  const x = lib('x', 'x', { ...pkg('x', 'An'), LICENSE: '© An' });
+  expect(copyLicenses([bar, x], out(), { 'x-bar': 'x' })).toEqual(['x-bar.txt', 'x.txt']);
+  expect(read('x-bar.txt')).toBe('© An\n');
+  const other = lib('khac', 'x', { ...pkg('x', 'Bình'), LICENSE: '© Bình' });
+  expect(() => copyLicenses([bar, other], out(), { 'x-bar': 'x' })).toThrow('x-bar');
+  expect(() => copyLicenses([bar, x], out())).toThrow('x-bar');
+});

@@ -11,6 +11,9 @@ export const LICENSES_DIR = path.join(OUT_DIR, 'licenses');
 /** File electron-builder để cạnh `aidev.exe` → tên trong `licenses/`. */
 export const RUNTIME_LICENSES = { 'LICENSE.electron.txt': 'electron.txt', 'LICENSES.chromium.html': 'chromium.html' } as const;
 
+/** Thư viện khai giấy phép trong package.json nhưng không kèm file → gói cùng tác giả có file. */
+const SIBLINGS = { 'react-remove-scroll-bar': 'react-remove-scroll' } as const;
+
 /** Gói không nằm trong bundle mà được chép riêng (native.ts, vendor.ts). `vendor`: bản đóng gói, có thêm `claude.exe` và Codex. */
 function stagedPackages(repoRoot: string, vendor: boolean): LicenseSource[] {
   const native = [{ dir: betterSqliteDir(storePackageJson(repoRoot)) }, { dir: koffiDir(repoRoot) }];
@@ -25,7 +28,7 @@ function stagedPackages(repoRoot: string, vendor: boolean): LicenseSource[] {
 
 /** `inputs`: file mà esbuild và Vite đã đọc. Thư viện nào thiếu giấy phép thì dừng build. */
 export function stageLicenses(repoRoot: string, inputs: readonly string[], vendor: boolean): string[] {
-  return copyLicenses([...bundledPackages(inputs, repoRoot), ...stagedPackages(repoRoot, vendor)], LICENSES_DIR);
+  return copyLicenses([...bundledPackages(inputs, repoRoot), ...stagedPackages(repoRoot, vendor)], LICENSES_DIR, SIBLINGS);
 }
 
 /** Dời giấy phép của Electron và Chromium vào `<resources>/licenses`, để người dùng thấy đủ ở một chỗ. */
