@@ -6,7 +6,7 @@ import {
 import { type PreviewPorts, registerWorkflowPreviewHandler, type WorkflowPreviewDeps } from '../src/index.ts';
 
 export {
-  canonicalJson, createLayeredCatalog, createWorkflowCatalog, loadCatalog, type ProjectWorkflowSource, resolveWorkflowAgents, stepChain, workflowBudget,
+  canonicalJson, createLayeredCatalog, createWorkflowCatalog, loadCatalog, type ProjectWorkflowSource, resolveWorkflowAgents, stepChain, workflowAgentIssues, workflowBudget,
   workflowCommandIssues, type WorkflowFile, workflowHash, workflowNeedsPlugin, workflowRoleIssues,
 } from '@aidev/service-workflow-catalog';
 export { type PreviewPorts, type PreviewProjectInfo, previewParams } from '../src/index.ts';

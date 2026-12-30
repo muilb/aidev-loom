@@ -1,0 +1,60 @@
+// `criteria_file` của bước `review` (T-07-02) đi cùng `prompt_file` khi mở, lưu, xoá workflow của người dùng (F05 R8, R9; T-05-22).
+// Loại bước `review` chưa đăng ký tới T-07-09 nên ở đây khai schema của nó cho danh mục.
+import { randomBytes } from 'node:crypto';
+import fs from 'node:fs';
+import path from 'node:path';
+import type { ApiError, AuditKeyring } from '@aidev/contracts';
+import { afterEach, expect, it, vi } from 'vitest';
+import { type Engine, startEngine } from '../src/index.ts';
+import { tempHome } from './helpers.ts';
+
+vi.mock('@aidev/contracts', async (original) => {
+  const real = await original<typeof import('@aidev/contracts')>();
+  return { ...real, workflowStepConfig: (uses: string) => (uses === 'review' ? real.ReviewStepWithSchema : real.workflowStepConfig(uses)) };
+});
+
+const RING: AuditKeyring = { activeKeyId: 'k1', keys: [{ id: 'k1', keyHex: randomBytes(32).toString('hex') }] };
+const flow = (id: string, step: string) => `schema: aidev/workflow@1\nid: ${id}\ntitle: ${id}\nworkspace: none\nsteps:\n  - ${step}\n`;
+const AGENT = flow('viet', '{ id: s, uses: agent, with: { role: reviewer, profile: read-only, prompt_file: prompts/chung.md } }');
+const REVIEW = flow('soat', '{ id: r, uses: review, with: { criteria_file: prompts/Chung.md } }');
+const FILE = { path: 'prompts/chung.md', text: 'tiêu chí' };
+
+const engines: Engine[] = [];
+afterEach(() => engines.splice(0).forEach((e) => e.close()));
+
+function boot() {
+  const home = tempHome();
+  const engine = startEngine({ aidevHome: home, keyring: RING, dbFile: ':memory:', git: null, workflowsDir: tempHome('aidev wf '), onError: () => {} });
+  engines.push(engine);
+  let seq = 0;
+  const send = async <T>(kind: 'query' | 'command', name: string, input: unknown): Promise<T> => {
+    const r = (await engine.dispatch({ apiVersion: 1, id: `c${seq++}`, kind, name, input } as never)) as { ok: boolean; output?: T; error?: ApiError };
+    if (!r.ok) throw new Error(`${name}: ${JSON.stringify(r.error)}`);
+    return r.output as T;
+  };
+  return {
+    save: (yaml: string, prompts: object[], expectedHash: string | null = null) => send<{ hash: string }>('command', 'workflow.save', { yaml, prompts, expectedHash }),
+    source: (id: string) => send<{ yaml: string; hash: string; prompts: object[] }>('query', 'workflow.source', { id, source: 'user' }),
+    remove: (id: string, expectedHash: string) => send('command', 'workflow.delete', { id, expectedHash }),
+    prompts: () => fs.readdirSync(path.join(home, 'workflows', 'prompts')),
+  };
+}
+
+it('T-07-02, F05 R8: workflow có criteria_file mở ra có đủ file đó, lưu lại được', async () => {
+  const e = boot();
+  await e.save(REVIEW, [{ path: 'prompts/Chung.md', text: 'tiêu chí' }]);
+  const opened = await e.source('soat');
+  expect(opened.prompts).toEqual([{ path: 'prompts/Chung.md', text: 'tiêu chí' }]);
+  const again = await e.save(opened.yaml, [{ path: 'prompts/Chung.md', text: 'tiêu chí mới' }], opened.hash);
+  expect(await e.source('soat')).toMatchObject({ hash: again.hash, prompts: [{ text: 'tiêu chí mới' }] });
+});
+
+it('T-07-02, F05 R9: xoá workflow → giữ file mà workflow khác đang dùng làm criteria_file; không ai dùng nữa thì xoá', async () => {
+  const e = boot();
+  const { hash } = await e.save(AGENT, [FILE]);
+  const review = await e.save(REVIEW, [{ ...FILE, path: 'prompts/Chung.md' }]);
+  await e.remove('viet', hash);
+  expect(e.prompts()).toEqual(['chung.md']);
+  await e.remove('soat', review.hash);
+  expect(e.prompts()).toEqual([]);
+});

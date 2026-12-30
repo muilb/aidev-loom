@@ -37,6 +37,21 @@ describe('engine-host: safe-files (T-05-22)', () => {
     expect([read(root, 'prompts/a.md'), read(root, 'w.yaml')]).toEqual(['A', 'W2']);
   });
 
+  it('F05 R8: file đổi hay mất sau khi so mã băm → không ghi file nào', () => {
+    const root = localDir(tempHome());
+    writeFiles(root, [{ path: 'a.md', data: data('A'), replace: false }, { path: 'w.yaml', data: data('W'), replace: false }]);
+    const next = [{ path: 'a.md', data: data('A2'), replace: true, opened: 'A' }, { path: 'w.yaml', data: data('W2'), replace: true, opened: 'W' }];
+    fs.writeFileSync(path.join(root, 'w.yaml'), 'sửa ngoài app');
+    expect(writeFiles(root, next)).toEqual({ changed: 'w.yaml' });
+    expect([read(root, 'a.md'), read(root, 'w.yaml')]).toEqual(['A', 'sửa ngoài app']);
+    fs.rmSync(path.join(root, 'w.yaml'));
+    expect(writeFiles(root, next)).toEqual({ changed: 'w.yaml' });
+    expect(all(root)).toEqual(['a.md']);
+    fs.writeFileSync(path.join(root, 'w.yaml'), 'W');
+    expect(writeFiles(root, next)).toBeNull();
+    expect([read(root, 'a.md'), read(root, 'w.yaml')]).toEqual(['A2', 'W2']);
+  });
+
   it('F05 R8: không ghi, không xoá qua liên kết thư mục', () => {
     const root = localDir(tempHome());
     const other = tempHome();

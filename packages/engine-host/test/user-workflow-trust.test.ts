@@ -4,12 +4,16 @@ import { execFileSync } from 'node:child_process';
 import { createHash, randomBytes } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import { type ApiError, type AuditKeyring, workflowDraftHashInput, type WorkflowTrustInfo, workflowTrustFiles } from '@aidev/contracts';
+import { type ApiError, type AuditKeyring, type Workflow, workflowDraftHashInput, type WorkflowTrustInfo, workflowTrustFiles } from '@aidev/contracts';
 import { createProviderRegistry } from '@aidev/kernel';
 import { createFakeProvider } from '@aidev/provider-fake';
+import { type LayeredCatalog, workflowHash } from '@aidev/service-workflow-catalog';
+import { acceptWorkflow } from '@aidev/service-workflow-library';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { workflowPort } from '../src/board.ts';
 import { defaultEngineGit, echoScript, type Engine, startEngine } from '../src/index.ts';
+import { userWorkflowTrust } from '../src/user-workflow-trust.ts';
+import { userWorkflows } from '../src/user-workflows.ts';
 import { tempHome } from './helpers.ts';
 
 const RING: AuditKeyring = { activeKeyId: 'k1', keys: [{ id: 'k1', keyHex: randomBytes(32).toString('hex') }] };
@@ -104,6 +108,23 @@ describe('T-05-25 xác nhận workflow của người dùng sửa ngoài app', (
     put(e.home, FIX);
     expect(blocked(await e.create())[2]).toEqual([['prompt', 'workflows/prompts/a.md', 'changed']]);
     expect(e.errors).toEqual([]);
+  });
+
+  it('T-07-02, INV-21: criteria_file của bước review sửa ngoài app → phải xác nhận lại, như file prompt', async () => {
+    const { home, engine } = await boot({ 'workflows/prompts/tc.md': 'tiêu chí A' });
+    // Loại bước `review` chưa đăng ký nên danh mục chưa nạp được workflow này: thử thẳng cổng tạo session, file vẫn đọc trên đĩa.
+    const workflow = { schema: 'aidev/workflow@1', id: 'soat', title: 'Soát', steps: [{ id: 'r', uses: 'review', with: { criteria_file: 'prompts/tc.md' } }] } as unknown as Workflow;
+    const file = 'workflows/soat.yaml';
+    const catalog = { find: () => Promise.resolve({ file }) } as unknown as LayeredCatalog;
+    const { gate } = userWorkflowTrust({ services: engine.services, catalog, files: userWorkflows(home), git: null, onError: (e) => { throw e; } });
+    const blockedFiles = async () => (await gate({ projectId: null, entry: { workflow } } as unknown as Parameters<typeof gate>[0]))?.error.trust?.workflow?.files ?? null;
+    const criteria = 'workflows/prompts/tc.md';
+    expect(await blockedFiles()).toMatchObject([{ path: file, reason: 'new' }, { kind: 'prompt', path: criteria, reason: 'new' }]);
+    const files = [{ kind: 'workflow' as const, path: file, sha256: workflowHash(workflow) }, { kind: 'prompt' as const, path: criteria, sha256: createHash('sha256').update('tiêu chí A').digest('hex') }];
+    acceptWorkflow(engine.services, { id: 'soat', files, cause: 'confirmed', draft: { yaml: 'x', prompts: [] } });
+    expect(await blockedFiles()).toBeNull();
+    put(home, { [criteria]: 'tiêu chí B' });
+    expect(await blockedFiles()).toEqual([{ kind: 'prompt', path: criteria, reason: 'changed' }]);
   });
 
   it('F05 R2b (Bảng việc): thẻ dùng workflow chưa xác nhận, hoặc prompt vừa bị sửa ngoài app → máy tự lấy thẻ bỏ qua vì `workflow_untrusted`', async () => {
