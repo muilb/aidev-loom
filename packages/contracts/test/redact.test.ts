@@ -112,4 +112,34 @@ describe('redactSecrets — khoá dính chữ (INV-12)', () => {
       expect(redactSecrets(`file bắt đầu bằng ${j('-----BEGIN ', 'PRIVATE KEY-----')} là khoá riêng`)).toBe(`file bắt đầu bằng ${REDACTED} là khoá riêng`);
     });
   });
+
+  describe('địa chỉ có thông tin đăng nhập', () => {
+    const tok = j('0123456789', 'abcdef'.repeat(5));
+    it.each([
+      ['git clone https://alice:Hunter2pass@example.test/r.git', `git clone https://${REDACTED}@example.test/r.git`],
+      [`https://${tok}@example.test/o/r`, `https://${REDACTED}@example.test/o/r`],
+      ['https://x-access-token:abc123def456@example.test/o/r.git', `https://${REDACTED}@example.test/o/r.git`],
+      ['postgres://app:s3cr%40t%3Ax@db.example.test:5432/main?ssl=1', `postgres://${REDACTED}@db.example.test:5432/main?ssl=1`],
+      ['https://bob:pa:ss@word@example.test/p@x', `https://${REDACTED}@example.test/p@x`],
+      ['"url":"https://u:pw12@[::1]:8080/a"', `"url":"https://${REDACTED}@[::1]:8080/a"`],
+      ['remote=git+https://u:pw12@example.test/r', `remote=git+https://${REDACTED}@example.test/r`],
+      ['(xem https://u:pw12@example.test)', `(xem https://${REDACTED}@example.test)`],
+      ['https://a.test,https://u:pw12@b.test', `https://a.test,https://${REDACTED}@b.test`],
+    ])('INV-12: %s → che phần giữa :// và @, giữ máy và đường dẫn', (input, expected) => {
+      expect(redactSecrets(input)).toBe(expected);
+      expect(redactSecrets(expected)).toBe(expected);
+    });
+
+    it.each([
+      'gửi tới alice@example.test hoặc bob.smith+tag@mail.example.test',
+      'git@example.test:org/repo.git và ssh://git@example.test/org/repo.git',
+      'https://alice@example.test/org/repo',
+      'npm i @scope/pkg@1.2.3 rồi mở node_modules/@scope/pkg/index.js',
+      'https://example.test/users/@alice/posts và https://example.test/p?mail=a@b.test#x@y',
+      'https://example.test:8080/path và http://localhost:3000/',
+      'docs/@internal/readme.md',
+    ])('INV-12: không che: %s', (text) => {
+      expect(redactSecrets(text)).toBe(text);
+    });
+  });
 });

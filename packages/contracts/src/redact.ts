@@ -35,11 +35,21 @@ const BEARER_PATTERN = /(?<![A-Za-z])(Bearer|Basic)\s+[A-Za-z0-9._~+/=-]{8,}/gi;
 const ASSIGNMENT_PATTERN =
   /((?:api[_-]?key|access[_-]?token|refresh[_-]?token|auth[_-]?token|token|secret(?:[_-]?key)?|password|passwd)["']?\s*[:=]\s*["']?)[^\s"',;]{4,}/gi;
 
+/**
+ * Thông tin đăng nhập trong địa chỉ `scheme://tên:mật-khẩu@máy` hay `scheme://token@máy`: che phần giữa `://` và `@`, giữ
+ * scheme, máy và đường dẫn. Phần này dừng ở `/`, `?`, `#` và khoảng trắng, nên `@` trong đường dẫn hay sau dấu `/` đầu tiên
+ * không bị tính; mật khẩu chứa `@` hay `:` lạ thì lấy tới `@` cuối cùng trước máy. Không có `://` (email, `git@máy:repo`,
+ * gói `@scope/tên`) thì không đụng. Giới hạn độ dài để chuỗi dài không làm chậm.
+ */
+const URL_USERINFO_PATTERN = /(?<![A-Za-z0-9+.-])([A-Za-z][A-Za-z0-9+.-]{0,31}:\/\/)([^\s/?#"'<>`\\[\]{}|]{1,4096})@/g;
+/** Chỉ có tên, không mật khẩu, ngắn và trông như tên người dùng (`ssh://git@máy`) → giữ; dài hơn coi là token. */
+const PLAIN_USER = /^[A-Za-z][A-Za-z0-9._-]{0,19}$/;
+
 export const REDACTED = '[REDACTED]';
 
 /** Thay mọi thứ trông như khoá / token bằng `[REDACTED]`. Hàm thuần, idempotent. */
 export function redactSecrets(text: string): string {
-  let out = text;
+  let out = text.replace(URL_USERINFO_PATTERN, (m, scheme: string, user: string) => (PLAIN_USER.test(user) ? m : `${scheme}${REDACTED}@`));
   for (const re of PEM_PATTERNS) out = out.replace(re, REDACTED);
   for (const re of SECRET_TOKEN_PATTERNS) out = out.replace(re, REDACTED);
   out = out.replace(BEARER_PATTERN, (_m, kind: string) => `${kind} ${REDACTED}`);
