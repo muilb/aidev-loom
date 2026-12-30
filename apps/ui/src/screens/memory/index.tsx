@@ -4,11 +4,11 @@
 // xuất", tab Chất lượng & chi phí (R56–R58) làm ở task sau.
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { useDebounced } from '../../components/useDebounced.ts';
 import { ScreenSidebar } from '../../shell/context.tsx';
 import { NoProjectGate } from '../../shell/screen-project/NoProjectGate.tsx';
 import { ScreenProjectSwitcher } from '../../shell/screen-project/ScreenProjectSwitcher.tsx';
 import { useScreenProject } from '../../shell/screen-project/useScreenProject.ts';
-import { useDebounced } from '../sessions/tree/useSessionTree.ts';
 import { EMPTY_DRAFT, toMemoryFilter, type MemoryDraft } from './filter.ts';
 import { LintIssues } from './LintIssues.tsx';
 import { MemoryDetail } from './MemoryDetail.tsx';

@@ -1,8 +1,8 @@
-// Nút "Sao chép" của phần chi tiết đang mở ở tab Sự kiện (F03 R7): chép đúng chữ đang hiện.
+// Nút "Sao chép" một đoạn chữ đang hiện: chi tiết ở tab Sự kiện (F03 R7), YAML ở tab Checks của project.
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
-export function CopyJson({ text }: { text: string }) {
+export function CopyText({ text }: { text: string }) {
   const { t } = useTranslation('f03');
   const [result, setResult] = useState<'copied' | 'copyFailed' | null>(null);
   const copy = async () => {

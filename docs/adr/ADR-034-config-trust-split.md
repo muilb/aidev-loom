@@ -20,6 +20,6 @@ Liên quan: ADR-014 (các gói dịch vụ, trần), ADR-029 (lần tách trư�
 5. Trần `service-config` giữ 1 200.
 
 ## Hệ quả
-- `service-config` còn khoảng 830 dòng.
+- `service-config` còn khoảng 820 dòng.
 - Cái mất đi: thêm một gói và một cạnh phụ thuộc.
 - PR tách sửa cùng lúc: `.dependency-cruiser.cjs`, `scripts/size-check.ts`, `scripts/test/gates.test.ts`, `scripts/test/risk-level.test.ts`, CODEOWNERS, và 01 §3, §3.1, §3.2.

@@ -41,6 +41,8 @@
 /packages/services/board-claims/      @muilb
 # ADR-031: lập sprint.
 /packages/services/board-plan/        @muilb
+# ADR-033: tạo thẻ từ danh sách nháp.
+/packages/services/board-drafts/      @muilb
 # ADR-030: góp ý trên PR GitHub.
 /packages/services/pr-feedback/       @muilb
 /packages/services/pr-fix/            @muilb
