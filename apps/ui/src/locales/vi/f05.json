@@ -78,7 +78,7 @@
     "extra": "File prompt không còn dùng trong workflow:",
     "existsWorkflow": "Chưa lưu được: đã có file này trong thư mục workflows của bạn. Hãy đổi dòng id rồi lưu lại.",
     "existsPrompt": "Chưa lưu được: file {{file}} đã có trên đĩa. App không ghi đè file đó. Hãy đổi tên file ở dòng prompt_file rồi lưu lại.",
-    "changed": "Chưa lưu được: workflow vừa đổi ngoài màn soạn này. Phần bạn đang soạn vẫn còn đây; chép lại phần cần giữ, bấm Hoàn tác để mở bản mới rồi sửa tiếp.",
+    "changed": "Chưa lưu được: workflow vừa đổi ngoài màn soạn này. Phần bạn đang soạn vẫn còn đây; hãy chọn cách xử lý ở thông báo phía trên.",
     "failed": "Chưa lưu được (mã {{code}}). Phần bạn đang soạn vẫn còn đây."
   },
   "delete": {
@@ -265,5 +265,26 @@
     "gone": "Chưa xuất gì: file của workflow này không còn.",
     "invalid": "Chưa xuất gì: file workflow đã lưu đang có lỗi. Hãy sửa rồi xuất lại.",
     "failed": "Không xuất được (mã {{code}})."
+  },
+  "disk": {
+    "title": "File đã đổi ngoài màn soạn",
+    "changed": "File của workflow này vừa đổi ngoài màn soạn, trong lúc bạn đang sửa dở.",
+    "about": "Tải bản trên đĩa thì phần bạn đang sửa sẽ mất. Giữ bản đang sửa thì lần Lưu tới sẽ ghi đè bản trên đĩa.",
+    "load": "Tải bản trên đĩa",
+    "keep": "Giữ bản đang sửa",
+    "compare": "So sánh",
+    "reloaded": "File vừa đổi ngoài màn soạn. Đã nạp bản mới.",
+    "loaded": "Đã tải bản trên đĩa.",
+    "kept": "Đang giữ bản của bạn. Bấm Lưu để ghi đè bản trên đĩa.",
+    "broken": "File của workflow này vừa bị sửa ngoài app và đang có lỗi nên app không mở được. Phần bạn đang soạn vẫn còn đây. Hãy sửa hoặc xoá file đó trong thư mục workflows rồi bấm Lưu.",
+    "compareTitle": "So sánh hai bản",
+    "legend": "Dòng có dấu − là của bản trên đĩa, dòng có dấu + là của bản bạn đang sửa.",
+    "differences": "Các chỗ khác nhau",
+    "again": "Bản trên đĩa vừa đổi thêm lần nữa. Phần so sánh đã theo bản mới nhất.",
+    "same": "Hai bản có cùng nội dung.",
+    "newlineOnly": "Chỉ khác cách xuống dòng.",
+    "only": { "disk": "File này chỉ có ở bản trên đĩa.", "mine": "File này chỉ có ở bản bạn đang sửa." },
+    "truncated": "Chỉ hiện {{count}} dòng đầu.",
+    "close": "Đóng"
   }
 }

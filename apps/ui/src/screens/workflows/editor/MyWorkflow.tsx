@@ -12,6 +12,7 @@ import { WorkflowTrustStatus, useWorkflowTrustEntry } from '../trust/WorkflowTru
 import { WorkflowHead } from '../WorkflowHead.tsx';
 import { CheckPane } from './CheckPane.tsx';
 import { DeleteWorkflow } from './DeleteWorkflow.tsx';
+import { FileGone } from './disk/FileGone.tsx';
 import { EditorPane } from './EditorPane.tsx';
 import { myDraftKey } from './my-drafts.ts';
 import { useDraftCheck } from './useDraftCheck.ts';
@@ -92,7 +93,7 @@ export function MyWorkflow({ id, row, projectId, arrival, onOpen, onGone }: MyWo
       ) : (
         <>
           {row && <WorkflowTrustStatus source="user" projectId={projectId ?? undefined} id={id} editing={state.dirty} onOpen={trust.open} />}
-          {!row && <p className="wf-hint">{t(state.text?.hash === null ? 'mine.newHint' : 'mine.fileGone')}</p>}
+          {!row && (state.text?.hash === null ? <p className="wf-hint">{t('mine.newHint')}</p> : <FileGone id={id} projectId={projectId} />)}
           {state.error !== null && !state.dirty ? (
             <LoadError state={state} />
           ) : state.text === null ? (

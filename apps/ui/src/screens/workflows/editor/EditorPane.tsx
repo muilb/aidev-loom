@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { LazyCodeEditor, type Completions, type EditorIssue } from '../../../components/editor/index.tsx';
 import { SaveBar } from '../../../components/SaveBar.tsx';
 import { DiscardDialog } from './DiscardDialog.tsx';
+import { DiskChangeBox } from './disk/DiskChangeBox.tsx';
 import { blockedFiles, promptFiles } from './prompt-files.ts';
 import { BlockedPrompts, PromptTabs } from './PromptTabs.tsx';
 import { SaveError } from './SaveError.tsx';
@@ -41,6 +42,7 @@ export function EditorPane({ state, save, justSaved, onDiscarded, issues = NO_IS
   const saved = save.saved || (justSaved && !state.dirty && save.error === null);
   return (
     <div className="wf-editor-pane">
+      <DiskChangeBox state={state} save={save} onResolved={() => bar.current?.focus()} />
       <PromptTabs state={state} files={files} {...tabs}>
         <LazyCodeEditor label={t('mine.yaml')} text={state.text?.yaml ?? ''} issues={issues} completions={completions} onChange={(yaml) => state.edit({ yaml })} issuePlace={issuePlace} />
       </PromptTabs>

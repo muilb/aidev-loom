@@ -50,6 +50,11 @@
   font-size: 0.9em;
 }
 
+/* Vùng báo đang trống thì không chiếm khoảng cách. */
+.wf-editor-pane > :empty {
+  margin-top: calc(-1 * var(--space-2));
+}
+
 /* Tab file workflow và file prompt (T-05-30). */
 .wf-files {
   display: flex;
@@ -132,4 +137,43 @@
 
 .wf-blocked p {
   margin: 0;
+}
+
+/* Khung hỏi khi file đổi ngoài màn soạn, và hộp so sánh (T-05-31). */
+.wf-disk {
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--warning);
+  border-radius: var(--radius);
+}
+
+.wf-disk p {
+  margin: 0 0 var(--space-1);
+}
+
+.wf-disk-notice p {
+  margin: 0;
+}
+
+.wf-main .wf-gone {
+  margin-top: var(--space-2);
+}
+
+.wf-disk-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.wf-compare {
+  width: min(var(--w-review), calc(100vw - 32px));
+}
+
+.wf-compare h4 {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.wf-compare .wf-compare-lines {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }

@@ -15,6 +15,8 @@ import { installDomStubs, renderShellApp } from './shell/helpers.tsx';
 
 export function stubEditorDom() {
   installDomStubs();
+  // Trong shadow root, ô soạn đang có focus dùng lệnh này để hỏi vùng chọn; jsdom không có.
+  document.execCommand = () => false;
   Range.prototype.getClientRects = () => [] as unknown as DOMRectList;
 }
 

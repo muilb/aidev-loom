@@ -8,6 +8,7 @@ import { toApiError } from '../../engine/transport.ts';
 import { ScreenSidebar, useScreenExtra } from '../../shell/context.tsx';
 import { ScreenProjectSwitcher } from '../../shell/screen-project/ScreenProjectSwitcher.tsx';
 import { useProjectList, useScreenProject } from '../../shell/screen-project/useScreenProject.ts';
+import { useFreshWorkflows } from './editor/disk/useFreshWorkflows.ts';
 import { MyWorkflow, type Arrival } from './editor/MyWorkflow.tsx';
 import { useMyDraftRows } from './editor/my-drafts.ts';
 import { useWorkflowsTopic } from './editor/queries.ts';
@@ -58,6 +59,7 @@ export default function WorkflowsScreen() {
   const drafts = useMyDraftRows();
   const open = useOpened();
   useWorkflowsTopic();
+  useFreshWorkflows();
   const projectName = projects?.find((p) => p.id === projectId)?.name ?? null;
   // Project đọc lỗi → danh sách đã đọc lại không kèm project; xem trước theo cùng cách để built-in vẫn xem được.
   const previewProjectId = catalog.projectError ? null : projectId;
