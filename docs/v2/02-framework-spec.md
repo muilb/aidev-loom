@@ -701,7 +701,7 @@ Khai báo trong `contracts/api.ts`, mỗi mục có schema input/output (zod). `
 | query | `settings.get` (kèm `agentDefaults` chỉ đọc + `agentRoleSources: Record<role, 'default' \| 'custom'>`) | F12 |
 | query | `projects.list`, `projects.health({projectId?})` (cả hai kèm `trust.state`), `project.trustInfo({projectId})` | F12 |
 | query | `project.proposeChecks({projectId})`, `project.checkDraft({projectId, yaml})` (đề xuất và kiểm bản nháp `checks.yaml`, không chạy gì; Phase 3) | F08 |
-| command | `project.writeChecksDraft({projectId, yaml})` (ghi `.aidev/checks.yaml` mới vào thư mục repo, không ghi đè; Phase 3), `project.cancelSelfTest({projectId})` (dừng Self-test hoặc chạy thử; Phase 3) | F08 |
+| command | `project.writeChecksDraft({projectId, yaml, draftHash})` (ghi `.aidev/checks.yaml` mới vào thư mục repo, không ghi đè; Phase 3), `project.cancelSelfTest({projectId})` (dừng Self-test hoặc chạy thử; Phase 3) | F08 |
 | query | `project.config({projectId})` (cấu hình `.aidev/` đã hợp với bản nhóm; Phase 3 thêm `pr`, F10 §6), `project.checks({projectId})`, `project.remoteBranches({projectId})`, `project.diskUsage({projectId, refresh?})` (dung lượng worktree / cache dùng chung, đo nền) | F08, F10, F12 |
 | command | `project.fetch({projectId})`, `project.selfTestChecks` (Phase 3 thêm `draft?`: chạy thử bản nháp, F08 R15), `project.cleanupWorktrees`, `project.deleteRemoteBranches`, `guard.test` (chạy lệnh guard, không ghi event) | F08, F10, F12 |
 | query | `providers.status()`, `isolation.status()` | F12, F16 |
