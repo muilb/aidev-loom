@@ -29,7 +29,7 @@ import { gitConfigReader } from './config.ts';
 import { projectAgentConfig, rolesPorts } from './roles.ts';
 import { promptSource } from './prompt-files.ts';
 import type { UserWorkflowTrust } from './user-workflow-trust.ts';
-import { workflowTextPort } from './workflow-edit.ts';
+import { userPromptReader, workflowTextPort } from './workflow-edit.ts';
 import type { UserWorkflows } from './user-workflows.ts';
 import { createSessionPort } from './session-port.ts';
 import type { RouterHost } from './router.ts';
@@ -43,6 +43,7 @@ import { registerMemoryWithEval } from './memory-eval.ts';
 import { engineCatalog } from './project-workflows.ts';
 import { prFeedbackRegistrar } from './pr-feedback.ts';
 import { sessionDiffDeps } from './session-diff.ts';
+import { openedPrompts } from './workflow-opened.ts';
 import { projectConfigCheck } from './workflow-project-check.ts';
 import { type CheckedWorkflowFiles, previewPromptText, projectTrust, registerWorkflowTrustHandlers } from './workflow-trust.ts';
 
@@ -135,7 +136,10 @@ function libraryRegistrars({ userFiles, catalog, workflows, git, onError = () =>
     registerWorkflowLibraryHandlers(r, ports, {
       ...(git ? { config: projectConfigCheck({ git, db, appVersion, onError }), agents: agents(r) } : {}), onError,
     });
-    if (catalog) registerWorkflowStoreHandlers(r, { catalog, onError, texts: workflowTextPort({ db, git, workflows, userFiles, onError }) });
+    if (!catalog) return;
+    const { promptFile, replaceable } = openedPrompts(catalog, userPromptReader(userFiles));
+    r.handle('workflow.promptFile', promptFile);
+    registerWorkflowStoreHandlers(r, { catalog, replaceable, onError, texts: workflowTextPort({ db, git, workflows, userFiles, onError }) });
   }];
 }
 
