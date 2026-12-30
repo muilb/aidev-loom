@@ -61,7 +61,7 @@ lõi, trong transaction kết quả: ghi finding ─► xét kẹt ─► goto h
   model với implementer và với reviewer trước.
 
 ```ts
-// contracts/src/step.ts — thêm một cổng vào StepGateways; engine-host nối
+// contracts/src/review.ts — thêm một cổng vào StepGateways (step.ts); engine-host nối
 export interface ReviewGateway {
   /** Commit được review (HEAD lúc bước bắt đầu) và commit gốc của session. */
   target(): Promise<{ checkedSha: string; baseSha: string; round: { from: string; to: string } | null }>;
@@ -77,7 +77,7 @@ export interface ReviewGateway {
 }
 ```
 
-Output của bước theo spec §6. Chi tiết `with`, output và `ReviewMerge` chốt ở T-07-01.
+Output của bước theo spec §6. Chi tiết `with`, output và `ReviewMerge`: `contracts/src/review.ts` (T-07-01).
 
 ## 5. Module chạm tới và ai sửa file nào
 

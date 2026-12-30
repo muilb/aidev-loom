@@ -127,6 +127,7 @@ async function runByTaskScheduler(): Promise<void> {
     await untilRunning(true, 'Task Scheduler chạy trạm');
     const plan = execFileSync(shell, ['-NoProfile', '-Command', `$t = Get-ScheduledTask '${name}'; $b = $t.Triggers[0]; "$($b.CimClass.CimClassName) $($b.Delay) $($b.Repetition.Interval) [$($b.Repetition.Duration)] $($t.Settings.MultipleInstances)"`], { encoding: 'utf8', env: { ...process.env, PSModulePath: undefined } });
     check(plan.trim() === 'MSFT_TaskBootTrigger PT1M PT5M [] IgnoreNew', 'chờ một phút sau khi bật máy, 5 phút gọi lại một lần, đang chạy thì bỏ qua', plan);
+    check(fs.readFileSync(path.join(data, 'task-name.txt'), 'utf8') === name, 'ghi tên lịch để `status` tìm đúng');
     task('-Remove');
     registered = false;
     await untilRunning(false, 'gỡ khỏi Task Scheduler');
