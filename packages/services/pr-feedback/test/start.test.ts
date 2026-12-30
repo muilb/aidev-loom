@@ -1,5 +1,5 @@
 // Giao agent sửa theo góp ý (F10 R8b, R14, INV-10; T-10-39): bốn điều kiện, góp ý đã đổi, một session sửa mỗi PR.
-import { type ApiInput, type ApiOutput, prFeedbackRequest, type PrFeedbackItem, prFeedbackHashInput, type PrReading } from '@aidev/contracts';
+import { type ApiInput, type ApiOutput, PR_FIX_ANSWER_MAX, prFeedbackRequest, type PrFeedbackItem, prFeedbackHashInput, type PrReading } from '@aidev/contracts';
 import { readSnapshotBrief, requireSessionRow, toDetail } from '@aidev/kernel';
 import { type Harness, harness } from '@aidev/kernel/testing';
 import { createHash } from 'node:crypto';
@@ -143,9 +143,12 @@ it('AC-10-42: tóm tắt lần sửa = lời kể cuối của agent đã che se
   t.ran(fix, 3, { finalText: 'đạt', structured: { verdict: 'pass' } });
   expect(await t.summary(fix)).toBeNull();
   t.end(fix);
-  expect(await t.summary(fix)).toEqual({ answer: 'G1: đã sửa [REDACTED]', commit: null });
+  expect(await t.summary(fix)).toEqual({ answer: 'G1: đã sửa [REDACTED]', cut: false, commit: null });
   t.pushed(fix);
   expect((await t.summary(fix))?.commit).toBe(HEAD);
+  t.ran(fix, 4, { finalText: `đầu ${'x'.repeat(PR_FIX_ANSWER_MAX)} G2: không sửa` });
+  const long = await t.summary(fix);
+  expect([long?.cut, long?.answer.length, long?.answer.startsWith('đầu'), long?.answer.endsWith('G2: không sửa')]).toEqual([true, PR_FIX_ANSWER_MAX, false, true]);
   expect(await t.summary(A)).toBeNull();
 });
 

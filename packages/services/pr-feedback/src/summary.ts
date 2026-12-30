@@ -14,5 +14,6 @@ export function fixSummary(db: Db, store: Pick<PrStore, 'isFix'>, sessionId: str
   const answer = db.prepare(LAST_ANSWER).get<{ answer: string }>(sessionId)?.answer;
   if (answer === undefined) return null;
   const pr = GitPrOutputSchema.safeParse(JSON.parse(session.prOutputJson ?? 'null')).data;
-  return { answer: redactSecrets(answer).trim().slice(-PR_FIX_ANSWER_MAX), commit: pr && pr.kind !== 'local' ? pr.pushedSha : null };
+  const text = redactSecrets(answer).trim();
+  return { answer: text.slice(-PR_FIX_ANSWER_MAX), cut: text.length > PR_FIX_ANSWER_MAX, commit: pr && pr.kind !== 'local' ? pr.pushedSha : null };
 }
