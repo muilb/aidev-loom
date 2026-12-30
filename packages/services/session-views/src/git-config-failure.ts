@@ -1,4 +1,4 @@
-// @aidev/service-views (git-config-failure) — `session.gitConfigFailure` (F10 R2b, T-10-17): vì sao bước dừng vì cấu hình
+// @aidev/service-session-views (git-config-failure) — `session.gitConfigFailure` (F10 R2b, T-10-17): vì sao bước dừng vì cấu hình
 // git, đọc từ `step_runs.output_json` do lõi ghi (`git-config-guard.ts`). Che secret và cắt về trần bằng
 // `gitConfigFailureView` của contracts; đường dẫn worktree không đưa ra UI (thay bằng `<worktree>`).
 import {

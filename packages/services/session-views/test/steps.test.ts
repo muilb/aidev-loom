@@ -4,7 +4,7 @@ import { chatHarness, harness, PROJECT_ID, TEST_AGENT_STEP, type ChatHarness, ty
 import type { StepType } from '@aidev/kernel';
 import { afterEach, describe, expect, it } from 'vitest';
 import { registerStepsViewHandlers } from '../src/steps.ts';
-import { registerTreeViewHandlers } from '../src/tree.ts';
+import { registerSessionViewHandlers } from '../src/index.ts';
 
 let ch: ChatHarness | undefined;
 let h: Harness | undefined;
@@ -54,7 +54,7 @@ const LOOP = [
   { id: 'after', uses: 'test.script' },
 ];
 
-describe('service-views/steps — session.steps qua runner thật (T-03-09, F03 R2)', () => {
+describe('service-session-views/steps — session.steps qua runner thật (T-03-09, F03 R2)', () => {
   it('thứ tự snapshot; when sai → skipped (có step run); goto → attempts của step run mới nhất, ↺ n/max ở bước đích', async () => {
     const { id, items } = await runFlow(workflow(LOOP), { test: [failed()] });
     expect(ch?.row(id).state).toBe('succeeded');
@@ -119,7 +119,7 @@ function addDecision(x: Harness, stepRunId: string, label: string | null, probab
     VALUES (?, ?, ?, 'triage', 'q', '{}', ?, ?, ?, 1)`).run(`01JF00000000000000000D${String(runSeq).padStart(4, '0')}`, SESSION, stepRunId, label, probability, source);
 }
 
-describe('service-views/steps — dữ liệu ghi tay (T-03-09)', () => {
+describe('service-session-views/steps — dữ liệu ghi tay (T-03-09)', () => {
   it('AC-03-09: bước decide hiện nhãn + xác suất đúng bản ghi decisions của step run mới nhất (không tính lại)', async () => {
     const x = seed(workflow([
       { id: 'triage', uses: 'decide', with: {} },
@@ -199,9 +199,9 @@ describe('service-views/steps — dữ liệu ghi tay (T-03-09)', () => {
     expect(items.every((s) => s.state === 'passed' && s.attempts === 20 && s.lastStepRunId === last.get(s.stepId))).toBe(true);
   });
 
-  it('engine-host nối qua registerTreeViewHandlers: session.steps có handler (cả khi chưa nối module session)', async () => {
+  it('engine-host nối qua registerSessionViewHandlers: session.steps có handler (cả khi chưa nối module session)', async () => {
     h = harness();
-    registerTreeViewHandlers(h.router);
+    registerSessionViewHandlers(h.router);
     expect(h.handlers.has('session.steps')).toBe(true);
   });
 

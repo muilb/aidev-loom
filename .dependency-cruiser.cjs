@@ -18,6 +18,8 @@ const SERVICE_DEPS = {
   'workflow-catalog': ['agents'],
   diagnostics: ['settings'],
   views: ['project'],
+  // ADR-035: phần của màn session tách từ `views`; hai phần không gọi nhau.
+  'session-views': [],
   decisions: [],
   audit: ['views', 'settings', 'diagnostics'],
   review: [],

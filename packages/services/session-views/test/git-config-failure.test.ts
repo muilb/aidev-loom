@@ -47,7 +47,7 @@ function seed(state = 'failed', reason: string | null = 'workspace_error', workt
   return { run, get };
 }
 
-describe('service-views/git-config-failure (T-10-17, F10 R2b)', () => {
+describe('service-session-views/git-config-failure (T-10-17, F10 R2b)', () => {
   it('trả kết quả của lần chạy mới nhất, hoặc của stepRunId; khoá khác trong output bị bỏ', async () => {
     const { run, get } = seed();
     run(1, { text: 'x', ...stop([change()]) });

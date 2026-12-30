@@ -1,7 +1,7 @@
 // Cổng kích thước (03 §5) + chỉ số sức khỏe (03 §6).
 // - LOC từng package (không tính test) ≤ trần trong `PACKAGE_LOC_BUDGETS` (quy tắc ADR-013 §4, bảng trần ADR-014 §4:
 //   lõi `kernel` 9 000 theo ADR-017, `service-memory` 3 000 theo ADR-016, `service-memory-retrieval` 2 400 theo ADR-018,
-//   `service-board` 1 600 và `service-board-claims` 600 theo ADR-026, `service-station-link` 1 000 theo ADR-023, `service-board-take` 500 theo ADR-024, `service-board-plan` 500 theo ADR-031, `service-board-drafts` 400 theo ADR-033, `service-pr-feedback` 600 và `service-pr-fix` 400 theo ADR-030, `service-review` 400 và `service-findings` 800 theo ADR-027, `station-board` 1 200 và `apps/station` 1 600 theo ADR-025). Thư mục dưới `packages/services/` chưa có trần → fail; đạt 90 % trần → cảnh báo (không fail).
+//   `service-board` 1 600 và `service-board-claims` 600 theo ADR-026, `service-station-link` 1 000 theo ADR-023, `service-board-take` 500 theo ADR-024, `service-board-plan` 500 theo ADR-031, `service-board-drafts` 400 theo ADR-033, `service-pr-feedback` 600 và `service-pr-fix` 400 theo ADR-030, `service-review` 400 và `service-findings` 800 theo ADR-027, `service-views` 1 000 và `service-session-views` 800 theo ADR-035, `station-board` 1 200 và `apps/station` 1 600 theo ADR-025). Thư mục dưới `packages/services/` chưa có trần → fail; đạt 90 % trần → cảnh báo (không fail).
 // - Bundle renderer (JS + CSS trong `apps/ui/dist`) ≤ 2,25 MiB (01 §3.2, ADR-028). Khi `apps/ui` có `vite.config.ts`,
 //   cổng tự chạy `vite build` trước khi đo (T-16-03) để CI luôn đo bản mới; `--no-build` đo bản đã có.
 // Giới hạn từng file / hàm / step / component do ESLint `max-lines` ép.
@@ -27,7 +27,9 @@ export const PACKAGE_LOC_BUDGETS: Readonly<Record<string, number>> = {
   'packages/services/project-checks': 800,
   // ADR-029: bộ dò của đề xuất `checks.yaml`.
   'packages/services/checks-detect': 400,
-  'packages/services/views': 1400,
+  'packages/services/views': 1000,
+  // ADR-035: phần của màn session tách từ `views`, kèm hạ trần `views` từ 1 400.
+  'packages/services/session-views': 800,
   'packages/services/agents': 1000,
   'packages/services/workflow-catalog': 1000,
   'packages/services/diagnostics': 600,
