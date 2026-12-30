@@ -1,6 +1,6 @@
 # F10 — Workspace git, commit, PR: tasks Phase 2
 
-> Trạng thái: draft — chờ Owner duyệt (plan chạm kernel / contracts, 03 §3 bước 3).
+> Trạng thái: **approved** (Owner duyệt khi merge PR #148, 2026-12-15; plan chạm kernel / contracts, 03 §3 bước 3).
 
 | Task | Mô tả | AC / INV | Phụ thuộc | Luồng | Môi trường | Mức | Trạng thái |
 |---|---|---|---|---|---|---|---|
@@ -30,7 +30,7 @@ với test tên chứa ID.
 
 # Tasks Phase 3: tạo PR ở GitLab và host khác (R6b–R6e)
 
-> Trạng thái: draft — chờ Owner duyệt [plan Phase 3](plan.md#plan-phase-3-tạo-pr-ở-gitlab-và-host-khác-r6br6e). Cột "Dòng" là ước lượng, gồm cả test. T-10-21 đã dùng cho việc khác.
+> Trạng thái: **approved** (Owner duyệt khi gộp plan, 2026-12-30 [plan Phase 3](plan.md#plan-phase-3-tạo-pr-ở-gitlab-và-host-khác-r6br6e)). Cột "Dòng" là ước lượng, gồm cả test. T-10-21 đã dùng cho việc khác.
 
 | Task | Mô tả | File chính | AC / INV | Phụ thuộc | Dòng | Mức | Trạng thái |
 |---|---|---|---|---|---|---|---|
@@ -52,7 +52,7 @@ Mọi AC Phase 3 của F10 (AC-10-20 … AC-10-28) có ít nhất một task ở
 
 # Tasks Phase 3: review rồi sửa trên PR (R8b, R11–R16)
 
-> Trạng thái: draft — chờ Owner duyệt [plan](plan.md#plan-phase-3-review-rồi-sửa-trên-pr-r8b-r11r16) và ADR-030. Cột "Dòng" là ước lượng, gồm cả test.
+> Trạng thái: [plan](plan.md#plan-phase-3-review-rồi-sửa-trên-pr-r8b-r11r16) và ADR-030 đã duyệt (Owner, 2026-12-30, PR #854). Cột "Dòng" là ước lượng, gồm cả test.
 
 | Task | Mô tả | File chính | AC / INV | Phụ thuộc | Dòng | Mức | Trạng thái |
 |---|---|---|---|---|---|---|---|
