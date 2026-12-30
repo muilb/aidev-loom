@@ -1,0 +1,18 @@
+{
+  "name": "@aidev/station-board",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Bảng việc của trạm tin (F17, ADR-025): kho dữ liệu, luật ghi thẻ, thành viên và máy. Tách từ `apps/station`.",
+  "exports": {
+    ".": "./src/index.ts",
+    "./testing": "./test/testing.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "dependencies": {
+    "@aidev/adapter-store": "workspace:*",
+    "@aidev/contracts": "workspace:*"
+  }
+}

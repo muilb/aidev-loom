@@ -1,38 +1,13 @@
 /* Hộp thoại Session mới (F02 §5). Màu chỉ từ CSS variables (theme/tokens.ts). */
-.ns-overlay {
-  position: fixed;
-  inset: 0;
-  background: color-mix(in srgb, var(--bg) 60%, transparent);
-}
-
+/* Khung chung `DialogShell`, neo phía trên để hộp không nhảy khi Xem trước đổi độ cao. */
 .ns-dialog {
-  position: fixed;
-  top: 8vh;
-  left: 50%;
-  transform: translateX(-50%);
-  display: flex;
-  flex-direction: column;
   width: min(1080px, calc(100vw - 32px));
   max-height: 84vh;
+  margin-top: 8vh;
+  margin-bottom: auto;
   /* Màn tin cậy workflow cuộn cả hộp; form thì chỉ `.ns-body` cuộn, hàng nút đứng yên. */
   overflow: auto;
   container-type: inline-size;
-  padding: var(--space-4);
-  background: var(--surface-raised);
-  color: var(--fg);
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-}
-
-.ns-title {
-  margin: 0 0 var(--space-3);
-  font-size: 1.15em;
-}
-
-.ns-form {
-  display: flex;
-  flex-direction: column;
-  min-height: 0;
 }
 
 .ns-body {
@@ -66,16 +41,8 @@
   gap: var(--space-1);
 }
 
-.ns-project {
-  flex-direction: row;
-  align-items: center;
-  gap: var(--space-2);
-}
-
 .ns-request {
-  width: 100%;
   resize: vertical;
-  font: inherit;
 }
 
 .ns-required {
@@ -198,14 +165,6 @@ section:first-child > .ns-workflow-group {
   text-align: end;
 }
 
-.ns-start {
-  background: var(--accent);
-  color: var(--accent-fg);
-  border: 0;
-  border-radius: var(--radius);
-  padding: var(--space-1) var(--space-3);
-}
-
 .ns-start[aria-disabled='true'] {
   opacity: 0.6;
   cursor: not-allowed;
@@ -214,11 +173,6 @@ section:first-child > .ns-workflow-group {
 .ns-start kbd {
   font-family: var(--font-mono);
   font-size: 0.85em;
-}
-
-.ns-dialog :focus-visible {
-  outline: 2px solid var(--focus);
-  outline-offset: 2px;
 }
 
 .ns-params {

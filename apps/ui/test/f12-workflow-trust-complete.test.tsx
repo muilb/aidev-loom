@@ -134,6 +134,6 @@ describe('Màn tin cậy workflow hiện đủ mọi trường (F12 R2d, INV-21)
 
   it('ký tự ẩn trong tham số mặc định và hướng dẫn cũng hiện thành ⟨U+XXXX⟩', () => {
     const root = show({ ...FULL, params: { p: { type: 'string', default: 'an\u202etoàn' } }, input: { help: 'xem\u200bkỹ' } });
-    expect([...root.querySelectorAll('.wt-hidden')].map((m) => m.textContent)).toEqual(['⟨U+200B⟩', '⟨U+202E⟩']);
+    expect([...root.querySelectorAll('.sh-hidden')].map((m) => m.textContent)).toEqual(['⟨U+200B⟩', '⟨U+202E⟩']);
   });
 });

@@ -62,6 +62,32 @@ describe('cleanTree: HEAD thật của từng cây (02 §6.4)', { timeout: 60_00
     await expect(ws.commitAll({ worktree: wt, message: 'x', gitDir })).rejects.toMatchObject({ reason: 'dirty_tree' });
   });
 
+  it('T-08-22: các lệnh đọc chạy cùng lúc; một lệnh lỗi thì chờ các lệnh kia xong rồi mới báo, HEAD hỏng vẫn báo trước', async () => {
+    const { wt, gitDir } = await setup();
+    let running = 0;
+    let most = 0;
+    const slow: GitClient = {
+      ...git,
+      run: async (dir, args, opts) => {
+        most = Math.max(most, ++running);
+        try {
+          // Lệnh đọc index lỗi ngay, trong khi các lệnh khác còn chạy.
+          if (args.includes('ls-files') && args.includes('--stage')) throw new Error('index hỏng');
+          return await git.run(dir, args, opts);
+        } finally {
+          running--;
+        }
+      },
+    };
+    const clean = (): Promise<unknown> => cleanTree(slow, { worktree: wt, gitDir, keepDirs: [] }).then(() => 'sạch', (e: unknown) => [(e as Error).message, running]);
+    write(wt, { 'x.tmp': 'x' });
+    expect(await clean()).toEqual(['index hỏng', 0]);
+    expect(most).toBeGreaterThanOrEqual(3);
+    fs.writeFileSync(path.join(gitDir, 'HEAD'), 'ref: refs/heads/không-có\n');
+    expect(await clean()).toEqual([expect.stringContaining('HEAD của worktree không trỏ tới commit nào'), 0]);
+    expect(fs.existsSync(path.join(wt, 'x.tmp'))).toBe(true);
+  });
+
   it('INV-07: submodule ở commit khác commit repo cha ghim, config bảo git bỏ qua submodule → từ chối', async () => {
     const { repo, wt, gitDir, sub } = await setup();
     await commitOther(sub, 'lib.ts');

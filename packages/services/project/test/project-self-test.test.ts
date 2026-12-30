@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import path from 'node:path';
 import type { CheckRunRequest, CheckRunResult, ChecksRunner } from '@aidev/contracts';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -27,7 +28,8 @@ function fakeConfig() {
     async readDoc(_root, ref, file) {
       docReads.push(`${ref}:${file}`);
       const data = docs.get(`${ref}:${file}`);
-      return data === undefined ? { sha: ref, present: false } : { sha: ref, present: true, data };
+      const sha = ref === HEAD ? HEAD : CONFIG_SHA;
+      return data === undefined ? { sha, present: false } : { sha, present: true, data };
     },
     teamConfigDiffers: async () => false,
     uncommitted: async () => [],
@@ -64,7 +66,7 @@ function fakePort(head: string | null = HEAD) {
       }
     },
   };
-  return { port, calls, opened, get closed() { return closed; } };
+  return { port, runner, calls, opened, get closed() { return closed; } };
 }
 
 async function setup(opts: { head?: string | null; port?: boolean } = {}) {
@@ -99,17 +101,6 @@ describe('service-project — project.selfTestChecks (F08 R7; T-08-09)', () => {
       ['unit', '/wt/self-test-1', projectId, 'pnpm i'],
       ['lint', '/wt/self-test-1', projectId, null],
     ]);
-  });
-
-  it('AC-08-15, INV-21: gửi bản nháp khi engine chưa có phần chạy thử (T-08-29) → unsupported, không chạy Self-test thường thay vào', async () => {
-    const { cfg, st, projectId, trust } = await setup();
-    cfg.trustAt({ unit: { run: 'pnpm test' } });
-    await trust();
-    cfg.headChecks({ unit: { run: 'pnpm test' } });
-    const draft = { yaml: 'schema: aidev/checks@1\n', confirmedHash: 'c'.repeat(64), configSha: CONFIG_SHA };
-    await expect(env.call('project.selfTestChecks', { projectId, draft })).rejects.toMatchObject({ error: { code: 'unsupported', reason: 'not_implemented' } });
-    expect(st.opened).toEqual([]);
-    expect(st.calls).toEqual([]);
   });
 
   it('chỉ các check được chọn, theo thứ tự gửi lên; tên không có ở HEAD → invalid_input check_unknown, không tạo worktree', async () => {
@@ -165,6 +156,12 @@ describe('service-project — project.selfTestChecks (F08 R7; T-08-09)', () => {
     await expect(env.call('project.selfTestChecks', { projectId })).rejects.toMatchObject({ error: { code: 'unsupported', reason: 'not_configured' } });
   });
 
+  it('project.checks nối cùng cổng cấu hình với Self-test (ADR-029); project không có → not_found', async () => {
+    const { projectId } = await setup();
+    expect(await env.call('project.checks', { projectId })).toMatchObject({ problem: 'missing', checks: [] });
+    await expect(env.call('project.checks', { projectId: '01JF0000000000000000000000' })).rejects.toMatchObject({ error: { code: 'not_found', reason: 'project_not_found' } });
+  });
+
   it('runner lỗi giữa chừng → lỗi ra ngoài, worktree tạm vẫn được gỡ', async () => {
     const { cfg, st, projectId, trust } = await setup();
     cfg.trustAt({ unit: { run: 'pnpm test' } });
@@ -179,5 +176,75 @@ describe('service-project — project.selfTestChecks (F08 R7; T-08-09)', () => {
     };
     await expect(env.call('project.selfTestChecks', { projectId })).rejects.toBeTruthy();
     expect(st.opened).toEqual(['closed']);
+  });
+});
+
+describe('service-project — chạy thử bản nháp và nút Dừng (F08 R7, R15, ADR-020; T-08-29)', () => {
+  const YAML = 'schema: aidev/checks@1\nchecks:\n  unit:\n    setup: pnpm i\n    run: pnpm test\n    timeout: 60\n  lint:\n    run: pnpm lint\n    timeout: 60\n';
+  const draftOf = (yaml = YAML, over: object = {}) => ({ yaml, confirmedHash: createHash('sha256').update(yaml).digest('hex'), configSha: CONFIG_SHA, ...over });
+  const events = () => env.services.db.prepare("SELECT type, actor, payload_json AS p FROM events WHERE type IN ('checks_draft_tested', 'trust_granted') ORDER BY id").all<{ type: string; actor: string; p: string }>()
+    .map((e) => ({ type: e.type, actor: e.actor, payload: JSON.parse(e.p) as unknown }));
+  const run = (projectId: string, draft: object) => env.call('project.selfTestChecks', { projectId, draft: draft as never });
+
+  it('AC-08-15, INV-21: chạy đủ check của bản nháp ở commit cấu hình, ghi event; tin cậy của project không đổi', async () => {
+    const { st, projectId } = await setup();
+    const before = await env.call('project.trustInfo', { projectId });
+    const out = await run(projectId, draftOf());
+    expect([out.headSha, st.opened, st.closed]).toEqual([CONFIG_SHA, [CONFIG_SHA], 1]);
+    expect(st.calls.map((c) => [c.def.name, c.def.setup ?? null, c.def.run])).toEqual([['unit', 'pnpm i', 'pnpm test'], ['lint', null, 'pnpm lint']]);
+    expect(events()).toEqual([{
+      type: 'checks_draft_tested', actor: 'user',
+      payload: { projectId, configSha: CONFIG_SHA, draftHash: draftOf().confirmedHash, results: [{ name: 'unit', status: 'passed' }, { name: 'lint', status: 'failed' }] },
+    }]);
+    expect(await env.call('project.trustInfo', { projectId })).toEqual(before);
+    // Chạy thử không cho phép gì về sau: Self-test thường với đúng các lệnh đó vẫn bị từ chối.
+    st.port.head = async () => HEAD;
+    await expect(env.call('project.selfTestChecks', { projectId })).rejects.toBeTruthy();
+    expect(st.calls).toHaveLength(2);
+  });
+
+  it('AC-08-16, INV-21: bản nháp hay commit khác lúc xác nhận, commit đã có checks.yaml, bản nháp lỗi hoặc chưa có check → không chạy gì, không event', async () => {
+    const { cfg, st, projectId } = await setup();
+    const why = (d: object) => run(projectId, d).then(() => null, (e: { error: { code: string; reason?: string } }) => [e.error.code, e.error.reason]);
+    expect(await why(draftOf(YAML.replace('timeout: 60', 'timeout: 61'), { confirmedHash: draftOf().confirmedHash }))).toEqual(['conflict', 'draft_changed']);
+    expect(await why(draftOf(YAML, { configSha: HEAD }))).toEqual(['conflict', 'config_moved']);
+    expect(await why(draftOf('schema: aidev/checks@1\nchecks:\n  unit:\n    run: x\n'))).toEqual(['invalid_input', 'draft_invalid']);
+    expect(await why(draftOf('schema: aidev/checks@1\nchecks: {}\n'))).toEqual(['invalid_input', 'draft_invalid']);
+    const readDoc = cfg.port.readDoc;
+    cfg.port.readDoc = async (root, ref, file) => ({ ...(await readDoc(root, ref, file)), sha: CONFIG_SHA, present: true, data: { schema: 'aidev/checks@1', checks: {} } });
+    expect(await why(draftOf())).toEqual(['conflict', 'checks_exists']);
+    expect([st.opened, st.calls, events()]).toEqual([[], [], []]);
+  });
+
+  it('R7, R15: Dừng → check đang chạy nhận tín hiệu và ghi "đã huỷ", check sau không chạy; không có gì đang chạy → cancelled false', async () => {
+    const { st, projectId } = await setup();
+    const cancel = () => env.call('project.cancelSelfTest', { projectId });
+    expect(await cancel()).toEqual({ cancelled: false });
+    let started = (): void => undefined;
+    const running = new Promise<void>((resolve) => (started = resolve));
+    st.runner.run = (req, signal) => {
+      st.calls.push(req);
+      return new Promise((resolve) => {
+        signal?.addEventListener('abort', () => resolve({
+          name: req.def.name, status: 'cancelled', exitCode: null, durationMs: 5, summary: null, findings: [], outputPath: '/out/x.log', cached: false, flaky: false,
+        }), { once: true });
+        started();
+      });
+    };
+    const out = run(projectId, draftOf());
+    await running;
+    expect(await cancel()).toEqual({ cancelled: true });
+    expect((await out).results.map((r) => [r.name, r.status])).toEqual([['unit', 'cancelled']]);
+    expect(st.calls.map((c) => c.def.name)).toEqual(['unit']);
+    expect(events()).toMatchObject([{ payload: { results: [{ name: 'unit', status: 'cancelled' }] } }]);
+    expect(await cancel()).toEqual({ cancelled: false });
+  });
+
+  it('ADR-020: máy lỗi giữa chừng → lỗi ra ngoài, event vẫn ghi phần đã chạy', async () => {
+    const { st, projectId } = await setup();
+    const first = st.runner.run;
+    st.runner.run = (req, signal) => (req.def.name === 'lint' ? Promise.reject(new Error('dirty_tree')) : first(req, signal));
+    await expect(run(projectId, draftOf())).rejects.toBeTruthy();
+    expect(events()).toMatchObject([{ payload: { results: [{ name: 'unit', status: 'passed' }] } }]);
   });
 });

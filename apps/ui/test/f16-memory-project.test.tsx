@@ -60,7 +60,7 @@ describe('Memory theo project của session (T-16-30)', () => {
     expect(await t.titles()).toEqual(WEB_TITLES);
     expect(t.lists().map((i) => i.projectId)).toEqual([WEB]);
     const combo = screen.getByRole<HTMLSelectElement>('combobox', { name: 'Project của màn này' });
-    expect(combo.selectedOptions[0]?.text).toBe('Theo project đang chọn (web-shop)');
+    expect(combo.selectedOptions[0]?.text).toBe('Theo app (web-shop)');
 
     await t.user.selectOptions(combo, await within(combo).findByRole('option', { name: 'api' }));
     await waitFor(async () => expect(await t.titles()).toEqual(['API giới hạn 100 request/phút']));

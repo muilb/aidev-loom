@@ -5,6 +5,7 @@ import { useMutation } from '@tanstack/react-query';
 import { AlertDialog } from 'radix-ui';
 import { useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { DialogFrame } from '../../components/DialogFrame.tsx';
 import { useEngine } from '../../engine/EngineProvider.tsx';
 import { toApiError } from '../../engine/transport.ts';
 import { intlLocale, isLanguage } from '../../i18n/i18n.ts';
@@ -34,23 +35,14 @@ function TranscriptToggle({ checked, onChange }: { checked: boolean; onChange(v:
         <label htmlFor={id}>{t('security.diagnostics.transcripts')}</label>
       </p>
       <AlertDialog.Root open={asking} onOpenChange={setAsking}>
-        <AlertDialog.Portal>
-          <AlertDialog.Overlay className="st-overlay" />
-          <AlertDialog.Content className="st-dialog">
-            <AlertDialog.Title>{t('security.diagnostics.confirm.title')}</AlertDialog.Title>
-            <AlertDialog.Description>{t('security.diagnostics.confirm.body')}</AlertDialog.Description>
-            <div className="st-actions">
-              <AlertDialog.Cancel asChild>
-                <button type="button">{t('security.auditKey.cancel')}</button>
-              </AlertDialog.Cancel>
-              <AlertDialog.Action asChild>
-                <button type="button" className="st-primary" onClick={() => onChange(true)}>
-                  {t('security.diagnostics.confirm.yes')}
-                </button>
-              </AlertDialog.Action>
-            </div>
-          </AlertDialog.Content>
-        </AlertDialog.Portal>
+        <DialogFrame
+          confirm
+          title={t('security.diagnostics.confirm.title')}
+          description={t('security.diagnostics.confirm.body')}
+          cancel={t('security.auditKey.cancel')}
+          submit={t('security.diagnostics.confirm.yes')}
+          onSubmit={() => onChange(true)}
+        />
       </AlertDialog.Root>
     </>
   );
@@ -99,10 +91,10 @@ export function DiagnosticsSection({ pickFolder = defaultPicker() }: { pickFolde
       {!pickFolder && (
         <p>
           <label htmlFor={`${id}-dir`}>{t('security.diagnostics.dirLabel')}</label>{' '}
-          <input id={`${id}-dir`} type="text" value={typed} onChange={(e) => setTyped(e.target.value)} />
+          <input className="sh-input" id={`${id}-dir`} type="text" value={typed} onChange={(e) => setTyped(e.target.value)} />
         </p>
       )}
-      <button type="button" className="st-primary" disabled={op.isPending || (!pickFolder && !typed.trim())} onClick={() => void run()}>
+      <button type="button" className="sh-btn sh-btn-primary" disabled={op.isPending || (!pickFolder && !typed.trim())} onClick={() => void run()}>
         {t('security.diagnostics.action')}
       </button>
       <ExportResult op={op} />

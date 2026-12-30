@@ -2,11 +2,13 @@
 // snapshot `workflow_snapshots` (INV-04), session `queued` + event `session_created` trong CÙNG transaction (INV-03).
 // Workflow có worktree (F10 R1, T-10-08): cổng project chốt base lúc tạo, lõi lưu ở `workspace_pin_json` cùng transaction.
 import {
-  ApiFailure, CHAT_WORKFLOW_ID, DEFAULT_DECISION_BUDGET, agentSteps, apiError, assertTransition, defaultSessionTitle,
-  validateSessionInput, type AgentRef, type AgentStep, type ApiError, type ApiParsedInput, type Budget, type BudgetInput, type BudgetSettings, type SessionDetail,
+  ApiFailure, CHAT_WORKFLOW_ID, DEFAULT_DECISION_BUDGET, agentSteps, apiError, assertTransition, defaultSessionTitle, isOwnBranch,
+  validateSessionInput, type AgentRef, type AgentStep, type ApiError, type ApiParsedInput, type Budget, type BudgetInput, type BudgetSettings, type PrContinues,
+  type SessionDetail,
   type Workflow,
 } from '@aidev/contracts';
 import { budgetInvalid, budgetSettings, overCap } from '../budget/index.ts';
+import type { Emit } from '../events/index.ts';
 import { usesWorktree } from '../scheduler/index.ts';
 import { buildSnapshot, insertSnapshot } from '../runner/snapshot.ts';
 import { policyIssues } from '../runner/policy-gate.ts';
@@ -75,6 +77,17 @@ async function resolveAgents(rt: KernelRuntime, workflow: Workflow, at: { projec
 export interface SessionFork {
   parentId: string;
   forkSha: string;
+  /** Đẩy tiếp vào PR đang review thay cho branch riêng (R8b), lưu trong `workspace_pin_json`. */
+  continues?: PrContinues;
+  /** Chạy trong transaction ghi session: ném lỗi thì không có session nào được tạo. */
+  onCreated?: (sessionId: string, emit: Emit) => void;
+}
+
+/** R8b: chỉ đẩy tiếp vào branch của chính dev, từ đúng commit mà session tách ra. */
+function assertContinues({ continues, forkSha }: SessionFork, user: string): void {
+  if (!continues) return;
+  if (!isOwnBranch(continues.branch, user)) fail('conflict', `Branch ${continues.branch} của PR không thuộc aidev/${user}/`, { reason: 'pr_not_own_branch' });
+  if (continues.sha !== forkSha) throw new Error(`kernel: continues.sha ${continues.sha} khác commit tách ${forkSha}`);
 }
 
 /** Phần đọc và kiểm của một lần tạo: chốt workflow, base, agent, dựng snapshot. Chưa ghi session. */
@@ -93,10 +106,16 @@ async function prepareSession(rt: KernelRuntime, input: CreateInput, fork: Sessi
   // Fork chỉ có nghĩa khi session mới có worktree trên đúng commit nguồn (F10 R8).
   if (fork && pin === null) fail('validation_failed', 'Fork cần workflow có worktree', { reason: 'fork_needs_worktree' });
   if (fork && pin?.baseSha !== fork.forkSha) throw new Error(`kernel: cổng project chốt base ${pin?.baseSha ?? '-'}, không phải commit fork ${fork.forkSha}`);
+  if (fork && pin) assertContinues(fork, pin.user);
   if (projectId !== null && rt.projectGate) {
     // Bước ghi file (commit) cần danh tính git (F02 R7): theo `defaults.writes` của step type đã đăng ký.
     const writes = workflow.steps.some((s) => rt.steps.get(s.uses)?.defaults.writes === true);
     const blocked = await rt.projectGate.check({ projectId, entry, writes, pin: base });
+    if (blocked) throw blocked;
+  }
+  if (entry.source === 'user') {
+    if (!rt.userWorkflowGate) throw new Error('kernel: chưa nối cổng của workflow người dùng');
+    const blocked = await rt.userWorkflowGate({ projectId, entry, ...at });
     if (blocked) throw blocked;
   }
 
@@ -142,12 +161,13 @@ export async function createSession(
       )
       .run(
         id, seq, projectId, fork?.parentId ?? null, hash, title, request, JSON.stringify(params), JSON.stringify(budget), JSON.stringify(ZERO_SESSION_USAGE), now, now,
-        pin === null ? null : JSON.stringify(pin),
+        pin === null ? null : JSON.stringify({ ...pin, ...(fork?.continues ? { continues: fork.continues } : {}) }),
       );
     emit({
       type: 'session_created', actor: 'user', sessionId: id,
       payload: { seq, workflowId: workflow.id, workflowHash: hash, projectId, state: 'queued', budget },
     });
+    fork?.onCreated?.(id, emit);
   });
   const row = readSessionRow(services.db, id);
   if (!row) throw new Error('kernel: session vừa tạo không đọc lại được');

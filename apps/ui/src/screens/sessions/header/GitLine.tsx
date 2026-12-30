@@ -4,27 +4,16 @@
 // duyệt mặc định qua bridge), nút Mở thư mục (T-01-12). Chỉ hiện khi `SessionDetail.git` có giá trị (session có worktree).
 // `prUrl` null (compare / PR có URL không phải `https://`, branch đã đẩy mà remote không phải GitHub, hoặc chỉ có branch
 // local) → text từ event `pr_created` / `pushed` (`PrText.tsx`, T-03-29).
-import { ApiFailure, apiError, type ApiError, type SessionDetail, type SessionGitView } from '@aidev/contracts';
+import { type ApiError, type SessionDetail, type SessionGitView } from '@aidev/contracts';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { toApiError, type AidevBridge } from '../../../engine/transport.ts';
+import { shellBridge, viaShell } from '../../../engine/shell-bridge.ts';
+import { toApiError } from '../../../engine/transport.ts';
 import { intlLocale, isLanguage } from '../../../i18n/i18n.ts';
 import { PrText } from './PrText.tsx';
 
 /** Lỗi của bridge có câu riêng; lý do khác hiện theo mã. */
 const SHELL_REASONS = new Set(['no_shell', 'no_worktree', 'worktree_missing', 'worktree_invalid', 'url_not_allowed', 'open_failed']);
-
-function shellBridge(): Pick<AidevBridge, 'shell'>['shell'] | undefined {
-  return (globalThis as { aidev?: Partial<Pick<AidevBridge, 'shell'>> }).aidev?.shell;
-}
-
-async function viaShell(fn: (shell: Pick<AidevBridge, 'shell'>['shell']) => ReturnType<AidevBridge['shell']['openExternal']>): Promise<void> {
-  const shell = shellBridge();
-  if (!shell) throw new ApiFailure(apiError('unsupported', 'Không có bridge desktop', { reason: 'no_shell' }));
-  // Bridge trả lỗi dạng dữ liệu, không ném (transport.ts).
-  const res = await fn(shell);
-  if (!res.ok) throw new ApiFailure(res.error);
-}
 
 export function GitBranch({ branch }: { branch: string }) {
   const { t } = useTranslation('f03');

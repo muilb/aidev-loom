@@ -18,5 +18,13 @@
     "changes": "{{count}} thay đổi chưa lưu",
     "undo": "Hoàn tác",
     "save": "Lưu"
-  }
+  },
+  "hidden": {
+    "bidi": "Ký tự đổi hướng chữ",
+    "zeroWidth": "Ký tự không độ rộng",
+    "cr": "Ký tự CR đứng riêng (xuống dòng với agent)",
+    "control": "Ký tự điều khiển",
+    "other": "Ký tự định dạng hoặc ký tự vô hình"
+  },
+  "hiddenCount": "Có {{count}} ký tự ẩn hoặc ký tự đảo chiều, hiện thành ⟨U+…⟩ có màu."
 }

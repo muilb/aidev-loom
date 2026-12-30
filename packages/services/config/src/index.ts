@@ -2,12 +2,11 @@
 // Khung do T-06-44 tạo (ADR-014 §2, §4: trần `size-check` 1 200 dòng, mức rủi ro 2). Task sau chỉ thêm code vào package này,
 // không tạo lại khung; `engine-host` chỉ đăng ký handler khi task của feature chủ cần.
 import type { KernelRouter } from '@aidev/kernel';
-import { projectChecks } from './checks-policy.ts';
 import { type ProjectConfigDeps, projectConfig } from './project-config.ts';
 
 // Tin cậy lệnh + tin cậy lại (F12 R2, R2b; INV-21; T-12-15). `service-project` lưu trạng thái, gọi các hàm này.
 export type { ConfigDoc, ConfigGitPort, ConfigReader, ConfigSnapshot, TrustLastCommit } from './git-port.ts';
-export { argvText, configRef, extractCommands, remoteRef, reviewOf, trustDiff } from './trust-commands.ts';
+export { argvText, configRef, extractCommands, prCommand, remoteRef, reviewOf, trustDiff } from './trust-commands.ts';
 // Tên branch base hợp lệ (review #261: tên như `main~1` là biểu thức git, đọc ra commit khác).
 export { InvalidBranchNameError, assertBranchName, isBranchName } from './branch-name.ts';
 export type { ConfigRefInput, TrustReview } from './trust-commands.ts';
@@ -36,11 +35,9 @@ export {
 } from './project-config.ts';
 export type { ProjectConfigDeps } from './project-config.ts';
 
-// checks.yaml, policy.yaml, R6 và query `project.checks` (F08; T-08-06).
-export {
-  CHECKS_YAML, POLICY_YAML, parseChecks, projectChecks, readChecks, readPolicy, workflowChecksErrors,
-} from './checks-policy.ts';
-export type { ChecksRead, PolicyRead, ProjectChecksDeps, WorkflowChecksErrors } from './checks-policy.ts';
+// checks.yaml, policy.yaml (F08; T-08-06).
+export { CHECKS_YAML, POLICY_YAML, parseChecks, readChecks, readPolicy } from './checks-policy.ts';
+export type { ChecksRead, PolicyRead } from './checks-policy.ts';
 
 /**
  * Đăng ký handler của `service-config` lên router. Không có cổng (`engine-host` chưa nối git) → không đăng ký gì
@@ -49,5 +46,4 @@ export type { ChecksRead, PolicyRead, ProjectChecksDeps, WorkflowChecksErrors } 
 export function registerConfigHandlers(router: KernelRouter, deps?: ProjectConfigDeps): void {
   if (!deps) return;
   router.handle('project.config', ({ projectId }) => projectConfig(deps, projectId));
-  router.handle('project.checks', ({ projectId }) => projectChecks(deps, projectId));
 }

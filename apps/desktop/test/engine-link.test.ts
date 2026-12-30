@@ -3,12 +3,14 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { type EngineInit, type Topic, API_VERSION } from '@aidev/contracts';
-import { type Engine, type ParentPortLike, runUtilityProcess } from '@aidev/engine-host';
+import { type EngineInit, type StationKeyOutcome, type Topic, API_VERSION } from '@aidev/contracts';
+import { type Engine, type ParentPortLike, runUtilityProcess, type StationKeyPort } from '@aidev/engine-host';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createSubscriptionHub } from '../src/main/bridge.ts';
 import { ENGINE_UNAVAILABLE } from '@aidev/contracts';
 import { type EngineChildLike, type MainPortLike, linkEngine } from '../src/main/engine-link.ts';
+
+const STATION_KEY = `aidst_${'ab'.repeat(32)}`;
 
 type PortEvent = { data: unknown };
 
@@ -69,7 +71,7 @@ afterEach(() => {
   for (const h of homes.splice(0)) fs.rmSync(h, { recursive: true, force: true });
 });
 
-function start(opts: { init?: Partial<EngineInit> | 'bad'; } = {}) {
+function start(opts: { init?: Partial<EngineInit> | 'bad'; saveStationKey?: (key: string | null) => Promise<StationKeyOutcome> } = {}) {
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'aidev link '));
   homes.push(home);
   const sent: unknown[] = [];
@@ -77,13 +79,16 @@ function start(opts: { init?: Partial<EngineInit> | 'bad'; } = {}) {
   const proc = processPair();
   const events: [string, Record<string, unknown>][] = [];
   const log = (event: string, data: Record<string, unknown> = {}) => void events.push([event, data]);
-  const link = linkEngine(proc.child, ports.main, log);
-  const current = runUtilityProcess(proc.parent, { engine: { dbFile: ':memory:' }, exit: (code) => proc.child.exit(code) });
+  const link = linkEngine(proc.child, ports.main, log, { saveStationKey: opts.saveStationKey });
+  let stationKey: StationKeyPort | undefined;
+  const current = runUtilityProcess(proc.parent, {
+    engine: { dbFile: ':memory:' }, exit: (code) => proc.child.exit(code), onStationKey: (p) => (stationKey = p),
+  });
   const init: EngineInit = {
     type: 'init', aidevHome: path.join(home, 'dữ liệu'), isPackaged: false, resourcesPath: home, forkedAt: Date.now(), keyring: null,
   };
   proc.parent.deliver(opts.init === 'bad' ? { type: 'init' } : { ...init, ...opts.init }, [ports.engine]);
-  return { link, events, sent, proc, engine: current as () => Engine | null };
+  return { link, events, sent, proc, stationKey: () => stationKey as StationKeyPort, engine: current as () => Engine | null };
 }
 
 describe('T-16-02 — main ⇄ engine-host (contracts/engine-wire.ts)', () => {
@@ -193,5 +198,22 @@ describe('T-16-02 — main ⇄ engine-host (contracts/engine-wire.ts)', () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it('AC-17-16: khoá trạm đi qua main; chỉ dùng khi main báo đã cất, ngừng dùng ngay khi xoá', async () => {
+    let answer: StationKeyOutcome = { ok: false, reason: 'no_safe_storage' };
+    const asked: (string | null)[] = [];
+    const a = start({ saveStationKey: async (k) => (asked.push(k), answer) });
+    await a.link.ready;
+    const port = a.stationKey();
+    await expect(port.save(STATION_KEY)).resolves.toEqual(answer);
+    expect(port.current()).toBeNull();
+    answer = { ok: true };
+    await expect(port.save(STATION_KEY)).resolves.toEqual(answer);
+    expect(port.current()).toBe(STATION_KEY);
+    await port.clear();
+    expect(port.current()).toBeNull();
+    expect(asked).toEqual([STATION_KEY, STATION_KEY, null]);
+    await a.link.stop();
   });
 });

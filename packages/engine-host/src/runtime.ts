@@ -2,7 +2,7 @@
 // `registerRecoverHandlers` chạy `recover()` ngay lúc đăng ký). Kernel chỉ biết interface (01 §3.1).
 // Nối: provider (`createProviders`), project (RepoInspector + `gitIgnored`, chung `git`), workflow (danh mục nhiều nguồn
 // `engineCatalog`, dùng chung với `workflow.*`), `resolveAgent` của `service-agents`, `service-settings` (ADR-013),
-// vòng đời finding của `service-review` (`FindingsPort`, T-06-12).
+// vòng đời finding của `service-findings` (`FindingsPort`, T-06-12).
 import { randomUUID } from 'node:crypto';
 import path from 'node:path';
 import { AGENT_ROLES, ApiFailure, type AgentRef, type AppSettings, type TreeKillMethod } from '@aidev/contracts';
@@ -16,7 +16,7 @@ import type { SessionGitPort } from '@aidev/kernel';
 import { enabledAppGuards } from './guards.ts';
 import { type ImplementerAgent, loadProjectLayer, type ProjectAgentConfig, resolveRole, type ResolveResult, roleBase, roleDefinition } from '@aidev/service-agents';
 import { createProjectService } from '@aidev/service-project';
-import { createFindingsPort } from '@aidev/service-review';
+import { createFindingsPort } from '@aidev/service-findings';
 import { createSettingsStore, decisionsSettings, providerMaxConcurrent, type SettingsStore } from '@aidev/service-settings';
 import { type LayeredCatalog, stepChain, type WorkflowSourcePort } from '@aidev/service-workflow-catalog';
 import { BUILTIN_STEP_TYPES } from '@aidev/steps';
@@ -75,8 +75,10 @@ export interface EngineRuntimeOptions {
   workflows?: WorkflowSourcePort;
   /** Danh mục nhiều nguồn trên `workflows` (`engineCatalog`), chung với `workflow.*`. */
   catalog: LayeredCatalog;
-  /** Prompt của workflow project: đúng nội dung cổng tạo session đã kiểm (`checkedWorkflowFiles`). */
-  workflowFiles?: Required<Pick<SnapshotSources, 'promptFile'>> | undefined;
+  /** Cổng của workflow người dùng (`userWorkflowTrust`, T-05-25); vắng → session không chạy được nguồn đó. */
+  userTrust?: { gate: NonNullable<KernelRuntime['userWorkflowGate']> } | undefined;
+  /** `prompt_file` theo nguồn của workflow (`promptSource`); vắng → chỉ built-in. */
+  promptFile?: SnapshotSources['promptFile'];
   /** Ngôn ngữ ưu tiên của hệ thống (init `systemLanguages`) → ngôn ngữ mặc định của settings (F12 R13). */
   systemLocales?: readonly string[];
   /** Cổng tạo session theo project (T-12-18; `service-project` `createProjectGate`), engine.ts dựng khi có git. */
@@ -211,7 +213,8 @@ export function createEngineRuntime(o: EngineRuntimeOptions): EngineRuntime {
     providers: o.providers,
     steps: stepRegistry(BUILTIN_STEP_TYPES),
     stepGateways: o.sessionConfig?.stepGateways ?? unsupportedStepGateways,
-    snapshotSources: { ...o.sessionConfig?.snapshotSources, promptFile: promptSource(o.workflows, o.workflowFiles?.promptFile), customRoles: customRolesSource(o.providers, settings, o.projectAgents) },
+    snapshotSources: { ...o.sessionConfig?.snapshotSources, promptFile: o.promptFile ?? promptSource(o.workflows, undefined), customRoles: customRolesSource(o.providers, settings, o.projectAgents) },
+    ...(o.userTrust ? { userWorkflowGate: o.userTrust.gate } : {}),
     ...(o.sessionConfig?.snapshotSlots ? { snapshotSlots: o.sessionConfig.snapshotSlots } : {}),
     ...(o.sessionConfig?.openPlugin ? { openPlugin: o.sessionConfig.openPlugin } : {}),
     findings: createFindingsPort({ db: o.services.db, now: o.services.now }),

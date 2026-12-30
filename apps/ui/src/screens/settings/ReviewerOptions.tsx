@@ -7,6 +7,7 @@ import type { RoleAssignment } from '@aidev/contracts';
 import { AlertDialog } from 'radix-ui';
 import { useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { DialogFrame } from '../../components/DialogFrame.tsx';
 
 type Diversity = NonNullable<RoleAssignment['diversity']>;
 type OnUnavailable = NonNullable<RoleAssignment['onUnavailable']>;
@@ -28,7 +29,7 @@ export function ReviewerOptions({ assignment, saving, onSave, showDiversity = tr
         <>
           <p>
             <label htmlFor={`${id}-diversity`}>{t('agentSettings.reviewer.diversity')}</label>{' '}
-            <select id={`${id}-diversity`} value={diversity} disabled={saving} onChange={(e) => pickDiversity(e.target.value as Diversity)}>
+            <select className="sh-input" id={`${id}-diversity`} value={diversity} disabled={saving} onChange={(e) => pickDiversity(e.target.value as Diversity)}>
               {DIVERSITY.map((d) => (
                 <option key={d} value={d}>
                   {t(`agentSettings.reviewer.diversityValue.${d}`)}
@@ -41,7 +42,7 @@ export function ReviewerOptions({ assignment, saving, onSave, showDiversity = tr
       )}
       <p>
         <label htmlFor={`${id}-unavailable`}>{t('agentSettings.reviewer.onUnavailable')}</label>{' '}
-        <select id={`${id}-unavailable`} value={onUnavailable} disabled={saving} onChange={(e) => onSave({ onUnavailable: e.target.value as OnUnavailable })}>
+        <select className="sh-input" id={`${id}-unavailable`} value={onUnavailable} disabled={saving} onChange={(e) => onSave({ onUnavailable: e.target.value as OnUnavailable })}>
           {ON_UNAVAILABLE.map((o) => (
             <option key={o} value={o}>
               {t(`agentSettings.reviewer.onUnavailableValue.${o}`)}
@@ -50,23 +51,14 @@ export function ReviewerOptions({ assignment, saving, onSave, showDiversity = tr
         </select>
       </p>
       <AlertDialog.Root open={confirming} onOpenChange={setConfirming}>
-        <AlertDialog.Portal>
-          <AlertDialog.Overlay className="st-overlay" />
-          <AlertDialog.Content className="st-dialog">
-            <AlertDialog.Title>{t('agentSettings.reviewer.noneTitle')}</AlertDialog.Title>
-            <AlertDialog.Description>{t('agentSettings.reviewer.noneWarning')}</AlertDialog.Description>
-            <div className="st-actions">
-              <AlertDialog.Cancel asChild>
-                <button type="button">{t('agentSettings.cancel')}</button>
-              </AlertDialog.Cancel>
-              <AlertDialog.Action asChild>
-                <button type="button" className="st-primary" onClick={() => onSave({ diversity: 'none' })}>
-                  {t('agentSettings.reviewer.noneConfirm')}
-                </button>
-              </AlertDialog.Action>
-            </div>
-          </AlertDialog.Content>
-        </AlertDialog.Portal>
+        <DialogFrame
+          confirm
+          title={t('agentSettings.reviewer.noneTitle')}
+          description={t('agentSettings.reviewer.noneWarning')}
+          cancel={t('agentSettings.cancel')}
+          submit={t('agentSettings.reviewer.noneConfirm')}
+          onSubmit={() => onSave({ diversity: 'none' })}
+        />
       </AlertDialog.Root>
     </div>
   );

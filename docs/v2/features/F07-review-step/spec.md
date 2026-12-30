@@ -33,7 +33,7 @@ on_fail: { goto: code, max_attempts: 3, feedback: findings }
 ### 4.1 Đầu vào
 - R1. Đầu vào reviewer, theo thứ tự trong prompt (phần cố định trước để dùng chung cache, F06 R13):
   - chỉ dẫn reviewer built-in (R1c) + tiêu chí từ `criteria_file` (đã render template);
-  - **yêu cầu của session**: tiêu đề, `session.request`, tham số — luôn có, không tắt được;
+  - **yêu cầu của session**: tiêu đề, `session.request`, tham số, file đính kèm theo yêu cầu (F18 R12) — luôn có, không tắt được;
   - ngữ cảnh khai báo trong `context` (R1b);
   - memory nếu bật (F15);
   - danh sách finding `open`/`reopened` của session (02 §10.3), có id. Không gồm `dismissed` và `marked_resolved` (R9);

@@ -12,7 +12,7 @@
 | [01-architecture.md](01-architecture.md) | Kiến trúc: process, component, dữ liệu, bảo mật, công nghệ |
 | [02-framework-spec.md](02-framework-spec.md) | Spec khung: session, workflow DSL, contract của step / agent / check / policy, store, API, bất biến |
 | [03-sdd-process.md](03-sdd-process.md) | Quy trình SDD, ID, template, cổng chất lượng, vai trò |
-| [features/](features/) | Spec từng chức năng F01–F17 (bảng dưới) |
+| [features/](features/) | Spec từng chức năng F01–F18 (bảng dưới) |
 
 | ID | Chức năng | Phase |
 |---|---|---|
@@ -33,6 +33,7 @@
 | [F15](features/F15-project-memory/spec.md) | **Memory dự án**: kiến trúc mở theo tầng, chiến lược truy xuất / ghi vào thay được và so sánh bằng `shadow` + eval, trần theo % context, đề xuất → người duyệt | 2–3 |
 | [F16](features/F16-app-shell/spec.md) | Khung ứng dụng: thanh icon, 6 màn + hàng Cần bạn, thanh trạng thái, project đang chọn, phím tắt toàn cục | 1 |
 | [F17](features/F17-team-board/spec.md) | **Bảng việc nhóm**: trạm tin nhóm tự chạy, bảng năm cột, nhận việc một lần cho sprint, máy từng người tự chạy (ADR-019) | 3 |
+| [F18](features/F18-attachments/spec.md) | **Ảnh và file ở ô nhập**: dán, kéo thả, chọn ảnh và file chữ ở chat và hộp Session mới | 3 |
 
 ---
 

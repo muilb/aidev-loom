@@ -7,6 +7,8 @@ export interface EngineInitOptions {
   resourcesPath: string;
   /** `null` = `safeStorage` không khả dụng / chưa có keyring → engine không ghi event (F13 R4b). */
   keyring: AuditKeyring | null;
+  /** Khoá máy để nối trạm (F17 R31); `null` = chưa nối. */
+  stationKey: string | null;
   /** `app.getVersion()`: engine ghi vào gói chẩn đoán (`diagnostics.export`, manifest `versions.app`). */
   appVersion?: string;
 }
@@ -23,6 +25,7 @@ export function engineInit(o: EngineInitOptions, forkedAt: number): EngineInit {
     resourcesPath: o.resourcesPath,
     forkedAt,
     keyring: o.keyring,
+    stationKey: o.stationKey,
     ...(v && v.length <= APP_VERSION_MAX ? { appVersion: v } : {}),
   };
 }

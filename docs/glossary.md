@@ -353,6 +353,8 @@ Tab Checks của màn Projects (F12 R23, F08 R1b, R7; T-12-31). Chuỗi JA theo 
 | not run together (exclusive group) | không chạy cùng lúc với check khác trong nhóm | グループの他のチェックと同時に実行しない | `exclusive` |
 | repo has no checks.yaml | Repo chưa có checks.yaml | リポジトリに checks.yaml がありません | F08 R12, Phase 3 |
 | propose from repo | Đề xuất từ repo | リポジトリから提案 | F08 R12 |
+| draft (`checks.yaml`) | bản nháp | 下書き | nội dung app soạn, chưa lưu vào repo (F08 R14) |
+| notes (proposal) | Ghi chú | 補足 | điều app thấy khi đọc repo, ví dụ thiếu lockfile (F08 R12) |
 | commands to run / source | Lệnh sẽ chạy / Nguồn | 実行するコマンド / 検出元 | bảng cạnh YAML (F08 R14); nguồn của lệnh tự sửa: "bạn sửa" / 手動編集 |
 | trial run | Chạy thử | 試し実行 | chạy bản nháp sau khi xác nhận (F08 R15); khác Self-test |
 | these commands will run on your machine | Các lệnh này sẽ chạy trên máy bạn | これらのコマンドはこのマシンで実行されます | hộp xác nhận của Chạy thử |
@@ -455,6 +457,10 @@ Workflow của project ở hộp thoại Session mới và màn tin cậy workfl
 | Reject | Từ chối | 却下 |
 | Override (vi phạm policy) | Override | オーバーライド |
 | Comment (ô nhận xét) | Nhận xét | コメント |
+| Team board, station (F17) | Bảng việc, Trạm | タスクボード, ステーション |
+| Board columns: ready, doing, in review, done | Sẵn sàng, Đang làm, Chờ review, Xong | 準備完了, 作業中, レビュー待ち, 完了 |
+| PR review feedback (F10 R11) | góp ý trên PR | PR へのコメント | khác finding 指摘 của bước review trong app (F07) |
+| continue in the same PR, open a new PR (F10 R8b) | Sửa tiếp trong PR này, Mở PR mới | この PR で続けて修正, 新しい PR を作成 | |
 
 ## 5. Settings (F12 R13)
 

@@ -52,12 +52,13 @@ describe('contracts/review — `with` của bước review (T-07-01)', () => {
     expect(r.error?.issues).toMatchObject([{ path: ['parallel'], message: 'parallel_unsupported' }]);
   });
 
-  it.each(['../secret.md', 'docs/../../x', 'docs\\..\\..\\x', '/etc/hosts', '\\\\may\\chung', 'C:\\x.md', 'c:x.md'])('R1b: context.files %s ngoài repo → lỗi', (p) => {
+  it.each(['../secret.md', 'docs/../../x', 'docs\\..\\..\\x', '/etc/hosts', '\\\\may\\chung', 'C:\\x.md', 'c:x.md'])('R1b: context.files, criteria_file %s ngoài repo → lỗi', (p) => {
     expect(ReviewStepWithSchema.safeParse({ context: [{ files: [p] }] }).success).toBe(false);
+    expect(ReviewStepWithSchema.safeParse({ criteria_file: p }).success).toBe(false);
   });
 
   it('R1b: tên file có hai dấu chấm vẫn dùng được', () => {
-    expect(ReviewStepWithSchema.safeParse({ context: [{ files: ['docs/a..b.md', '.aidev/x.md'] }] }).success).toBe(true);
+    expect(ReviewStepWithSchema.safeParse({ context: [{ files: ['docs/a..b.md', '.aidev/x.md'] }], criteria_file: 'prompts/tieu..chi.md' }).success).toBe(true);
   });
 });
 
