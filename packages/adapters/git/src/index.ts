@@ -77,6 +77,8 @@ export { baseStatus, type BaseStatusRequest } from './base-status.ts';
 /** Biến xác thực git cần khi push / fetch (F10 R5), chỉ truyền cho lệnh ra mạng: không có biến `GIT_*` chuyển hướng repo. */
 export const GIT_AUTH_ENV: readonly string[] = ['SSH_AUTH_SOCK', 'GIT_ASKPASS', 'SSH_ASKPASS'];
 export { AIDEV_LABEL, compareUrl, createPr, webUrlOf, type CreatePrRequest } from './pr.ts';
+export { type GhRate, type PrReadRequest, type PrReadResult, readPr } from './pr-read.ts';
+export { type PrForeignRequest, type PrForeignResult, readForeignCommits } from './pr-foreign.ts';
 export { assertOwnBranch, pushChecked, type PushCtx } from './push.ts';
 export { BRANCH_MOVED, deleteRemoteBranches, type DeleteRemoteBranchesRequest, listRemoteBranches, PR_LIST_LIMIT, removeWorktree } from './cleanup.ts';
 
