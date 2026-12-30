@@ -10,7 +10,9 @@ const SERVICE_DEPS = {
   // ADR-022: phần dọn worktree / branch tách thành package riêng, không import package dịch vụ nào.
   project: ['config', 'project-checks', 'project-cleanup'],
   // ADR-029: phần của tab Checks tách từ `project` và `config`; bản ghi project đi qua tham số.
-  'project-checks': ['config'],
+  'project-checks': ['checks-detect', 'config'],
+  // ADR-029: bộ dò của đề xuất `checks.yaml`, hàm thuần.
+  'checks-detect': [],
   'project-cleanup': [],
   agents: ['settings'],
   'workflow-catalog': ['agents'],
@@ -30,13 +32,17 @@ const SERVICE_DEPS = {
   memory: ['memory-retrieval'],
   'memory-retrieval': [],
   // ADR-019 §2: cổng tạo session, tin cậy, provider đi qua port do engine-host nối.
-  board: ['station-link', 'board-claims', 'board-take'],
+  board: ['station-link', 'board-claims', 'board-take', 'board-plan'],
   // ADR-024: phần máy tự lấy thẻ tách từ `board`; chỉ đọc trạng thái nối và cách phân loại lỗi.
   'board-take': ['station-link'],
   // ADR-026: phần giữ thẻ và báo trạm tách từ `board`; bảng việc và lần nhận đi qua cổng.
   'board-claims': ['station-link'],
+  // ADR-031: bản nháp kế hoạch sprint và lần đưa đi; bảng và cửa gửi đi qua cổng.
+  'board-plan': ['station-link'],
   // ADR-030: đọc GitHub và hỏi git đi qua cổng do engine-host nối.
   'pr-feedback': [],
+  // ADR-030: phần giao sửa tách từ `pr-feedback`; hai phần không gọi nhau.
+  'pr-fix': [],
   // ADR-023: phần gọi trạm tách từ `board`.
   'station-link': [],
 };

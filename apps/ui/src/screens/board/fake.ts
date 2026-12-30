@@ -3,13 +3,17 @@
 import type { Card } from '@aidev/contracts';
 import { cardHandlers, createWriter, sprintHandlers } from './fake-commands.ts';
 import { FAKE_MEMBERS } from './fake-data.ts';
+import { planHandlers } from './fake-plan.ts';
 import { createStore, queryHandlers, stationHandlers, type FakeBoardOptions } from './fake-store.ts';
 
 export function createFakeBoard(opts: FakeBoardOptions = {}) {
   const s = createStore(opts);
   const w = createWriter(s);
+  const cards = cardHandlers(s, w);
+  const sprints = sprintHandlers(s, w);
+  const plans = planHandlers(s, { ...cards, ...sprints, write: w.write }, (projectId) => opts.emit?.([{ type: 'plan', projectId }]), opts.planStepMs ?? 0);
   return {
-    handlers: { ...queryHandlers(s), ...stationHandlers(s), ...cardHandlers(s, w), ...sprintHandlers(s, w) },
+    handlers: { ...queryHandlers(s), ...stationHandlers(s), ...cards, ...sprints, ...plans },
     setStatus: s.setStatus,
     /** Thành viên khác vừa sửa thẻ ở trạm: tăng số bản và báo màn hình (AC-17-29). */
     editElsewhere: (projectId: string, cardId: string, patch: Partial<Card>) => void w.write(projectId, cardId, null, 'card.update', patch, { memberId: FAKE_MEMBERS.binh }),

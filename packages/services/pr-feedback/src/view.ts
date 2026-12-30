@@ -3,7 +3,7 @@
 import {
   type ApiOutput, type Db, type PrFeedbackTarget, type PrFeedbackView, PrUrlInputSchema, TERMINAL_STATES,
 } from '@aidev/contracts';
-import { prSessions, readSessionRow, requireSessionRow, sessionsWithPr } from '@aidev/kernel';
+import { prSessions, readSessionRow, requireSessionRow, type SessionRow, sessionsWithPr } from '@aidev/kernel';
 import type { PrRef, PrStore, PrWatch } from './store.ts';
 
 /** `watch` null = chưa đọc PR này lần nào. */
@@ -28,19 +28,19 @@ export function createPrViews(db: Db, { store, target }: { store: PrStore; targe
     return { prUrl, projectId, sessionId: prSessions(db, projectId).find((s) => s.prUrl === prUrl)?.id ?? sessionId };
   }
 
-  /** Yêu cầu của session gốc: yêu cầu của session sửa đã gồm góp ý lần trước, dùng lại thì góp ý cũ lặp mãi. */
-  function originalRequest(sessionId: string): string {
+  /** Session gốc của các lần sửa: yêu cầu của session sửa đã gồm góp ý lần trước, dùng lại thì góp ý cũ lặp mãi. */
+  function origin(sessionId: string): SessionRow {
     let s = requireSessionRow(db, sessionId);
     while (s.parentId !== null && store.isFix(s.id)) {
       const parent = readSessionRow(db, s.parentId);
       if (!parent) break;
       s = parent;
     }
-    return s.request ?? '';
+    return s;
   }
 
   return {
-    prOf,
+    prOf, origin, running,
     async feedback(sessionId: string): Promise<PrFeedbackView | null> {
       const pr = prOf(sessionId);
       if (!pr) return null;
@@ -48,7 +48,7 @@ export function createPrViews(db: Db, { store, target }: { store: PrStore; targe
       const runningSessionId = running(pr.prUrl);
       const { items: _items, ...reading } = watch?.reading ?? { items: [] };
       return {
-        prUrl: pr.prUrl, latestSessionId: pr.sessionId, request: originalRequest(pr.sessionId),
+        prUrl: pr.prUrl, latestSessionId: pr.sessionId, request: origin(pr.sessionId).request ?? '',
         reading: 'state' in reading ? reading : null, entries: store.entries(pr.prUrl, watch?.reading ?? null), readAt: watch?.readAt ?? null, error: watch?.error ?? null, foreign: watch?.foreign ?? null,
         target: await target({ ...pr, watch, runningSessionId }), runningSessionId, rounds: store.fixSessions(pr.prUrl).length,
       };

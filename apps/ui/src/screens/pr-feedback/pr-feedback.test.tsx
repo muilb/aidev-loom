@@ -1,10 +1,11 @@
 // @vitest-environment jsdom
 // Dòng góp ý ở header và màn chọn góp ý trên PR (T-10-40): F03 R1e, R16; F10 R11–R15.
-import { ApiFailure, apiError, prFeedbackRequest, type PrFeedbackView } from '@aidev/contracts';
+import { ApiFailure, apiError, PR_FEEDBACK_ERROR_REASONS, prFeedbackRequest, type PrFeedbackView } from '@aidev/contracts';
 import { cleanup, screen, waitFor, within } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createFakeEngine } from '../../dev/fake-engine.ts';
+import { createI18n } from '../../i18n/i18n.ts';
 import { ShellContext, type ShellApi } from '../../shell/context.tsx';
 import { fakeGit } from '../sessions/fake/diff.ts';
 import { fakeSession } from '../sessions/fake/sessions.ts';
@@ -214,4 +215,10 @@ describe('màn chọn góp ý', () => {
     expect(ui.getByText('.aidev/checks.yaml')).toBeTruthy();
     expect(ui.queryByText(/^Bước kiểm tra sẽ chạy cả code này/)).toBeNull();
   });
+});
+
+it.each(['vi', 'ja'] as const)('%s: mã từ chối nào của lệnh giao sửa và của lần đẩy tiếp vào PR cũng có câu riêng', (lng) => {
+  const i18n = createI18n(lng);
+  const missing = [...PR_FEEDBACK_ERROR_REASONS, 'pr_head_moved', 'pr_branch_mismatch'].filter((r) => !i18n.exists(`f10:reason.${r}`, { fallbackLng: [] }));
+  expect(missing).toEqual([]);
 });

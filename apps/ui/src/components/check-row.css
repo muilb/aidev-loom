@@ -1,4 +1,4 @@
-/* Tab Kiểm tra (F03 R6). Ký hiệu ✓ / ✕ / ⟳ + chữ mang nghĩa; màu chỉ bổ trợ (NFR-09). */
+/* Tab Kiểm tra (F03 R6) và dòng kết quả check dùng chung (`CheckRow`). Ký hiệu ✓ / ✕ / ⟳ + chữ mang nghĩa; màu chỉ bổ trợ (NFR-09). */
 .ck { overflow: auto; min-height: 0; flex: 1; padding: var(--space-2); display: flex; flex-direction: column; gap: var(--space-2); }
 .ck-run { border: 1px solid var(--border); border-radius: var(--radius); padding: var(--space-2); }
 .ck-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-2); margin: 0 0 var(--space-1); font-size: 1em; }

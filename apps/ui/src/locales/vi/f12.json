@@ -350,7 +350,7 @@
         "yaml": "Nội dung checks.yaml",
         "checkError": "Không kiểm được bản nháp (mã {{code}}).",
         "errors": "Bản nháp có {{count}} lỗi.",
-        "line": "Dòng {{line}}: {{message}}",
+        "line": "Dòng {{line}}",
         "noChecks": "Bản nháp chưa có check nào.",
         "commands": "Lệnh sẽ chạy",
         "source": "Nguồn",
@@ -364,7 +364,29 @@
           "multiple_solutions": "Repo có nhiều file .sln hoặc .slnx nên app không đề xuất lệnh .NET. Bạn tự thêm nếu cần.",
           "file_skipped": "App bỏ qua một số file quá lớn hoặc không đọc được.",
           "unrecognized": "App chưa nhận ra loại repo này."
-        }
+        },
+        "tooLarge": "Bản nháp lớn hơn {{kb}} KB nên app không kiểm được. Rút ngắn rồi thử lại."
+      },
+      "stop": "Dừng",
+      "stopping": "Đang dừng…",
+      "stopError": "Không dừng được (mã {{code}}).",
+      "trial": {
+        "options": "Tuỳ chọn của {{command}}",
+        "noSettings": "Bản aidev này chưa cho xem đủ thiết lập của lệnh nên chưa chạy thử được.",
+        "run": "Chạy thử",
+        "title": "Chạy thử bản nháp?",
+        "warn": "Các lệnh này sẽ chạy trên máy bạn, trong một worktree tạm. App chỉ chạy lần này và không ghi nhớ là đã tin cậy.",
+        "repoFile": "Chạy file của repo:",
+        "repoScript": "Chạy script của repo:",
+        "repoCode": "Kiểm tra nào cũng chạy code của repo ở commit {{sha}}.",
+        "running": "Đang chạy thử…",
+        "conflict": "Bản nháp hoặc commit cấu hình vừa đổi nên chưa chạy lệnh nào. Xem lại rồi bấm Chạy thử.",
+        "error": "Không chạy thử được (mã {{code}}).",
+        "result": "Kết quả chạy thử",
+        "resultAt": "Kết quả chạy thử ở commit {{sha}}.",
+        "stale": "Bản nháp đã sửa sau lần chạy này.",
+        "envError": "{{names}}: lỗi của máy (thiếu chương trình hoặc môi trường hỏng), không phải lỗi của bản nháp.",
+        "notRun": "Chưa chạy: {{names}}."
       }
     },
     "team": {

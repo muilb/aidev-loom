@@ -1,9 +1,9 @@
 // Đề xuất `checks.yaml` từ repo (F08 R13; T-08-26): phần chung và Node.
 import { ChecksFileSchema, ProjectProposeChecksOutputSchema } from '@aidev/contracts';
+import { DETECTORS, type Detector, type RootFiles } from '@aidev/service-checks-detect';
 import type { ConfigDoc, ConfigGitPort } from '@aidev/service-config';
 import { describe, expect, it } from 'vitest';
 import { parse } from 'yaml';
-import type { Detector, RootFiles } from '../src/detect/types.ts';
 import { proposeChecks, type RepoRootPort } from '../src/index.ts';
 import { proposeFrom } from '../src/propose.ts';
 
@@ -78,14 +78,32 @@ describe('phần chung', () => {
     detect: (f) => (f.has('pom.xml') ? { checks: [{ name: 'unit', run: '.\\mvnw.cmd -B test', file: 'pom.xml' }], cacheDirs: ['node_modules', 'target'] } : null),
   };
 
-  it('AC-08-14: nhiều hệ → tên có tiền tố, mỗi hệ giữ setup riêng, cache_dirs không trùng', async () => {
-    const { node } = await import('../src/detect/node.ts');
-    const out = propose({ 'package.json': pkg({ test: 'a' }), 'yarn.lock': '', 'pom.xml': '' }, [node, other]);
+  it('AC-08-14: nhiều hệ → tên có tiền tố, mỗi hệ giữ setup riêng, cache_dirs không trùng', () => {
+    const node = DETECTORS.filter((d) => d.ecosystem === 'node');
+    const out = propose({ 'package.json': pkg({ test: 'a' }), 'yarn.lock': '', 'pom.xml': '' }, [...node, other]);
     expect(Object.entries(out.file.checks).map(([n, c]) => [n, c.run, c.setup])).toEqual([
       ['node-unit', 'yarn test', 'yarn install --frozen-lockfile'], ['java-unit', '.\\mvnw.cmd -B test', undefined],
     ]);
     expect(out.file.cache_dirs).toEqual(['node_modules', 'target']);
     expect(out.recognized).toEqual(['node', 'java']);
+  });
+
+  it('AC-08-14: pom.xml cùng package.json → node-unit, java-unit với bộ dò thật; mọi hệ cùng lúc vẫn đúng schema', () => {
+    const node = { 'package.json': pkg({ test: 'a' }), 'package-lock.json': '' };
+    expect(Object.entries(propose({ ...node, 'pom.xml': '', 'gradlew.bat': '' }).file.checks).map(([n, c]) => [n, c.run, c.timeout])).toEqual([
+      ['node-unit', 'npm test', 900], ['java-unit', 'mvn -B test', 900],
+    ]);
+    const all = propose({
+      ...node, 'composer.json': pkg({ test: 'a' }), 'gradlew.bat': '', 'a.sln': '', 'pyproject.toml': '[tool.ruff]', 'poetry.lock': '', 'go.mod': '', 'Cargo.toml': '',
+    });
+    expect(Object.keys(all.file.checks)).toEqual(['node-unit', 'php-unit', 'java-unit', 'dotnet-build', 'dotnet-unit', 'python-lint', 'go-unit', 'go-lint', 'rust-unit']);
+    expect(all.file.checks['java-unit']?.run).toBe('.\\gradlew.bat test');
+    expect(all.file.cache_dirs).toEqual(['node_modules', 'vendor']);
+  });
+
+  it('nhiều solution và không có hệ khác → không có check, chỉ có ghi chú', () => {
+    const out = proposeFrom(rootOf({ 'a.sln': '', 'b.sln': '' }));
+    expect([parse(out.yaml), out.sources, out.notes, out.recognized]).toEqual([{ schema: 'aidev/checks@1' }, [], ['multiple_solutions'], ['dotnet']]);
   });
 
   it('AC-08-14: không nhận ra gì → bản mẫu chỉ có schema; bỏ dấu chú thích là dùng được', () => {

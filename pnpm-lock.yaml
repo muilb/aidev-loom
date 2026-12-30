@@ -452,6 +452,12 @@ importers:
       '@aidev/service-memory-retrieval':
         specifier: workspace:*
         version: link:../services/memory-retrieval
+      '@aidev/service-pr-feedback':
+        specifier: workspace:*
+        version: link:../services/pr-feedback
+      '@aidev/service-pr-fix':
+        specifier: workspace:*
+        version: link:../services/pr-fix
       '@aidev/service-project':
         specifier: workspace:*
         version: link:../services/project
@@ -610,6 +616,9 @@ importers:
       '@aidev/service-board-claims':
         specifier: workspace:*
         version: link:../board-claims
+      '@aidev/service-board-plan':
+        specifier: workspace:*
+        version: link:../board-plan
       '@aidev/service-board-take':
         specifier: workspace:*
         version: link:../board-take
@@ -618,6 +627,18 @@ importers:
         version: link:../station-link
 
   packages/services/board-claims:
+    dependencies:
+      '@aidev/contracts':
+        specifier: workspace:*
+        version: link:../../contracts
+      '@aidev/kernel':
+        specifier: workspace:*
+        version: link:../../kernel
+      '@aidev/service-station-link':
+        specifier: workspace:*
+        version: link:../station-link
+
+  packages/services/board-plan:
     dependencies:
       '@aidev/contracts':
         specifier: workspace:*
@@ -640,6 +661,12 @@ importers:
       '@aidev/service-station-link':
         specifier: workspace:*
         version: link:../station-link
+
+  packages/services/checks-detect:
+    dependencies:
+      '@aidev/contracts':
+        specifier: workspace:*
+        version: link:../../contracts
 
   packages/services/config:
     dependencies:
@@ -713,6 +740,15 @@ importers:
         specifier: workspace:*
         version: link:../../kernel
 
+  packages/services/pr-fix:
+    dependencies:
+      '@aidev/contracts':
+        specifier: workspace:*
+        version: link:../../contracts
+      '@aidev/kernel':
+        specifier: workspace:*
+        version: link:../../kernel
+
   packages/services/project:
     dependencies:
       '@aidev/contracts':
@@ -736,6 +772,9 @@ importers:
       '@aidev/contracts':
         specifier: workspace:*
         version: link:../../contracts
+      '@aidev/service-checks-detect':
+        specifier: workspace:*
+        version: link:../checks-detect
       '@aidev/service-config':
         specifier: workspace:*
         version: link:../config
