@@ -5,6 +5,7 @@
     "draftTag": "カードを下書き",
     "draftExtra": "アプリが追加した内容",
     "draftImplied": "ここまでの会話から",
+    "draftWriting": "カードの下書きを作成中…",
     "codeBlock": "コードブロック",
     "turn": "{{provider}} · {{model}} · ターン {{turn}}",
     "empty": "まだ内容がありません。",

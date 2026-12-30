@@ -7,14 +7,15 @@ import { useTranslation } from 'react-i18next';
 import { useEngine } from '../../../engine/EngineProvider.tsx';
 import { toApiError } from '../../../engine/transport.ts';
 import { STATE_SYMBOL, displayState } from '../common/status.ts';
-import { useDraftMessage } from '../../board/drafts/useDraftMessage.ts';
+import { DraftActionsContext, type DraftActions } from '../../board/drafts/draft-actions.ts';
+import { useDraftMessage, type DraftComposer } from '../../board/drafts/useDraftMessage.ts';
 import { SessionHeader } from '../header/SessionHeader.tsx';
 import { useSessionDetail } from '../header/useSessionDetail.ts';
 import { ConversationTab } from '../transcript/ConversationTab.tsx';
 import { AgentPicker } from './AgentPicker.tsx';
 import { needsBudgetAnswer } from './budget.ts';
 import { BudgetPrompt } from './BudgetPrompt.tsx';
-import { Composer, type ComposerProps } from './Composer.tsx';
+import { Composer } from './Composer.tsx';
 import { needsResume, ResumePrompt } from './ResumePrompt.tsx';
 import { useOutgoing } from './useOutgoing.ts';
 import { useAgentSwitch } from './useAgentSwitch.ts';
@@ -65,26 +66,32 @@ function TurnStatus({ session, sending }: { session: SessionDetail; sending: boo
   );
 }
 
-type SendProps = Omit<ComposerProps, 'draft' | 'projectId'>;
-/** Chat có project: thêm nút "Soạn thẻ" (R11). */
-function ProjectComposer({ projectId, ...props }: SendProps & { projectId: Id }) {
-  return <Composer {...props} projectId={projectId} draft={useDraftMessage(projectId)} />;
+/** Chat có project: thêm nút "Soạn thẻ" và khối thẻ trong hội thoại (R11). */
+function ProjectChat({ session, projectId }: { session: SessionDetail; projectId: Id }) {
+  return <ChatBody session={session} draft={useDraftMessage(projectId)} />;
 }
 
 export function ChatView({ session }: { session: SessionDetail }) {
+  return session.projectId === null ? <ChatBody session={session} /> : <ProjectChat session={session} projectId={session.projectId} />;
+}
+
+function ChatBody({ session, draft }: { session: SessionDetail; draft?: DraftComposer }) {
   const agentSwitch = useAgentSwitch(session.id);
   const { outgoing, send } = useOutgoing(session.id, agentSwitch.settled);
-  const composer: SendProps = { send, canSend: chatCanSend(session), agent: <AgentPicker session={session} agentSwitch={agentSwitch} /> };
+  const canSend = chatCanSend(session);
+  const actions: DraftActions | null = draft ? { sessionId: session.id, canSend, ask: (text) => send(() => draft.build(text)) } : null;
   return (
     <div className="ch">
       <SessionHeader session={session} extra={<RunWorkflowButton session={session} />} />
       <TurnStatus session={session} sending={outgoing?.sending === true} />
       <div className="ch-transcript">
-        <ConversationTab sessionId={session.id} session={session} outgoing={outgoing} />
+        <DraftActionsContext value={actions}>
+          <ConversationTab sessionId={session.id} session={session} outgoing={outgoing} />
+        </DraftActionsContext>
       </div>
       {needsBudgetAnswer(session) && <BudgetPrompt session={session} />}
       {needsResume(session) && <ResumePrompt session={session} ready={agentSwitch.settled} />}
-      {session.projectId === null ? <Composer {...composer} /> : <ProjectComposer {...composer} projectId={session.projectId} />}
+      <Composer send={send} canSend={canSend} projectId={session.projectId} {...(draft ? { draft } : {})} agent={<AgentPicker session={session} agentSwitch={agentSwitch} />} />
     </div>
   );
 }

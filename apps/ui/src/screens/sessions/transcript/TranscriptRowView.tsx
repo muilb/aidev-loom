@@ -4,6 +4,7 @@ import { memo, useId, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { UnscopedBadge } from '../../../components/UnscopedBadge.tsx';
 import { tKey } from '../../../i18n/keys.ts';
+import { DraftBlockRow } from '../../board/drafts/DraftBlockRow.tsx';
 import { formatToolInput, type ToolRow, type ToolStatus, type TranscriptRow } from './model.ts';
 import { PartialRow } from './PartialRow.tsx';
 import { SafeMarkdown } from './SafeMarkdown.tsx';
@@ -70,7 +71,9 @@ export const TranscriptRowView = memo(function TranscriptRowView({ row, extra }:
         </>
       );
     case 'text':
-      return <SafeMarkdown text={row.text} />;
+      return <SafeMarkdown text={row.text} cards={row.cards ? 'hidden' : undefined} />;
+    case 'cards':
+      return <DraftBlockRow stepRunId={row.stepRunId} turn={row.turn} read={row.read} latest={row.latest} />;
     case 'tool':
       return <ToolCall row={row} />;
     case 'compacted':
