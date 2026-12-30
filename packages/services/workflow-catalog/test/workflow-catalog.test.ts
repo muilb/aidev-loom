@@ -3,7 +3,7 @@ import { createProviderRegistry } from '@aidev/kernel';
 import { defaultSettings, registerSettingsHandlers } from '@aidev/service-settings';
 import { claudeLike, kernelEnv, type KernelEnv } from '@aidev/kernel/testing';
 import {
-  canonicalJson, loadCatalog, registerWorkflowCatalogHandlers, resolveWorkflowAgents, stepChain, workflowBudget, workflowHash, workflowRoleIssues,
+  canonicalJson, loadCatalog, registerWorkflowCatalogHandlers, resolveWorkflowAgents, stepChain, workflowAgentIssues, workflowBudget, workflowHash, workflowRoleIssues,
   type WorkflowFile,
 } from '../src/index.ts';
 import { DECIDE_LIMITS, type Workflow } from '@aidev/contracts';
@@ -74,6 +74,27 @@ describe('service-workflow-catalog — nạp built-in (02 §3.9)', () => {
     expect(workflowRoleIssues(wf('tester', 'chat'), { settings })).toEqual({ 'steps.1.with.role': 'role_needs_assistant' });
     expect(workflowRoleIssues(wf('docs', 'workspace-write'), { settings, project })).toEqual({ 'steps.1.with.role': 'role_needs_implementer' });
     expect(workflowRoleIssues(wf('reviewer', 'workspace-write'), { settings })).toEqual({ 'steps.1.with.role': 'role_needs_implementer' });
+  });
+
+  it('AC-12-22, quy tắc 8: bước review chỉ nhận vai trò base reviewer; lỗi chỉ đúng reviewer', () => {
+    const wf = (...roles: (string | undefined)[]) =>
+      ({ ...FIX, steps: [{ id: 'r', uses: 'review', with: { reviewers: roles.map((role) => (role ? { role } : {})) } }] }) as unknown as Workflow;
+    const role = (id: string, base: 'implementer' | 'reviewer') => ({ id, base, label: id });
+    const settings = { ...defaultSettings(['vi-VN']), agents: { ...defaultSettings(['vi-VN']).agents, customRoles: [role('tester', 'implementer'), role('security-reviewer', 'reviewer')] } };
+    expect(workflowRoleIssues(wf(undefined, 'reviewer', 'security-reviewer'), { settings })).toEqual({});
+    expect(workflowRoleIssues(wf(undefined, 'tester', 'khong-co'), { settings })).toEqual({
+      'steps.0.with.reviewers.1.role': 'role_needs_reviewer', 'steps.0.with.reviewers.2.role': 'role_undeclared',
+    });
+    expect(workflowRoleIssues(wf('planner'), { settings })).toEqual({ 'steps.0.with.reviewers.0.role': 'role_needs_reviewer' });
+  });
+
+  it('AC-07-16, quy tắc 9: file nhạy cảm ghi thẳng trong context.files của review → lỗi; mẫu * và template để lúc chạy', () => {
+    const issues = (...context: unknown[]) => workflowAgentIssues({ steps: [{ id: 'r', uses: 'review', with: { context } }] });
+    expect(issues({ text: '.env' }, { files: ['docs/a.md', '.env', 'config\\Key.PEM', '.env.example'] }, { files: ['a/.env.local/'] })).toEqual({
+      'steps.0.with.context.1.files.1': 'sensitive_path', 'steps.0.with.context.1.files.2': 'sensitive_path', 'steps.0.with.context.2.files.0': 'sensitive_path',
+    });
+    expect(issues({ files: ['config/**', '**/*.pem', '{{params.f}}.env'] })).toEqual({});
+    for (const bad of [null, 'x', { files: '.env' }, { files: [1] }]) expect(issues(bad)).toEqual({});
   });
 
   it('hash = SHA-256 của JSON chuẩn hoá, không phụ thuộc thứ tự khoá', () => {

@@ -2,8 +2,8 @@
 // parse YAML (01 §3.1). Nguồn `project` và gộp nguồn ở `project-source.ts`.
 import { createHash } from 'node:crypto';
 import {
-  AGENT_ROLES, ApiFailure, agentSteps, apiError, checkSchemaVersion, validateWorkflow, WORKFLOW_LIMITS, workflowStepConfig,
-  type AgentRole, type AgentStep, type Workflow, type WorkflowSkipped, type WorkflowSource,
+  AGENT_ROLES, ApiFailure, apiError, checkSchemaVersion, isAgentStep, stepRoleUses, validateWorkflow, WORKFLOW_LIMITS, workflowStepConfig,
+  type AgentRole, type StepRoleUse, type Workflow, type WorkflowStep, type WorkflowSkipped, type WorkflowSource,
 } from '@aidev/contracts';
 import { policyIssues } from '@aidev/kernel';
 import { labelNotices, noticeText, roleAgentConflicts, workflowAgentIssues } from './agent-step.ts';
@@ -50,8 +50,10 @@ export function workflowHash(w: Workflow): string {
 
 export const isBaseRole = (id: string): id is AgentRole => (AGENT_ROLES as readonly string[]).includes(id);
 
-/** Vai trò gốc phải hợp với profile của bước (02 §3.8 quy tắc 8); null = hợp. */
-export function profileMismatch(step: AgentStep, base: AgentRole): 'role_needs_implementer' | 'role_needs_assistant' | null {
+/** Vai trò gốc phải hợp với bước (02 §3.8 quy tắc 8): bước `review`, hoặc profile của bước `agent`; null = hợp. */
+export function roleMismatch(step: WorkflowStep, base: AgentRole): 'role_needs_implementer' | 'role_needs_assistant' | 'role_needs_reviewer' | null {
+  if (step.uses === 'review') return base === 'reviewer' ? null : 'role_needs_reviewer';
+  if (!isAgentStep(step)) return null;
   if (step.with.profile === 'workspace-write' && base !== 'implementer') return 'role_needs_implementer';
   if (step.with.profile === 'chat' && base !== 'assistant') return 'role_needs_assistant';
   return null;
@@ -61,10 +63,9 @@ export function profileMismatch(step: AgentStep, base: AgentRole): 'role_needs_i
  * Quy tắc 8 lúc nạp: vai trò gốc phải hợp profile. Vai trò tuỳ chỉnh chỉ biết đã khai báo hay chưa (và `base` của nó) khi có
  * cài đặt app / project → kiểm ở `workflowRoleIssues` lúc Xem trước và `session.create` (T-12-20).
  */
-function roleProblem(step: AgentStep): string | null {
-  const role = step.with.role;
-  const bad = isBaseRole(role) ? profileMismatch(step, role) : null;
-  return bad ? `bước ${step.id}: ${step.with.profile} không dùng được vai trò ${role} (${bad})` : null;
+function roleProblem({ step, role }: StepRoleUse): string | null {
+  const bad = isBaseRole(role) ? roleMismatch(step, role) : null;
+  return bad ? `bước ${step.id}: ${isAgentStep(step) ? step.with.profile : step.uses} không dùng được vai trò ${role} (${bad})` : null;
 }
 
 /** Workflow đúng schema nhưng sai quy tắc khác của 02 §3.8 biết được từ file: `fieldErrors` là đường dẫn → mã; Xem trước / `session.create` chỉ đúng chỗ (AC-14-09). */
@@ -116,6 +117,7 @@ function invalidFile(id: string | null, problems: readonly Problem[]): { message
 const PROBLEM_TEXT: Readonly<Record<string, string>> = {
   reserved_id: 'id "chat" dành riêng cho chat của app, hãy đặt id khác',
   policy_unsupported: 'chưa hỗ trợ policy cấp workflow, hãy bỏ trường này',
+  sensitive_path: 'không đưa file nhạy cảm vào ngữ cảnh review',
   pr_without_check: 'git.pr cần ít nhất một bước check hoặc review đứng trước',
 };
 
@@ -160,7 +162,7 @@ function checkFile(f: WorkflowFile, source: WorkflowSource): Checked<{ workflow:
     return invalidFile(parsed ? (f.data as Workflow).id : null, r.issues.map((i) => ({ at: i.path.join('.'), code: i.code, text: i.message })));
   }
   const w = r.workflow;
-  const role = agentSteps(w).map(roleProblem).find((p) => p !== null);
+  const role = stepRoleUses(w).map(roleProblem).find((p) => p !== null);
   if (role) return { message: role, invalid: { cause: INVALID } };
   const issues = Object.entries({ ...(source === 'project' ? projectIssues(w) : {}), ...policyIssues(w), ...workflowAgentIssues(w) });
   const problems: Problem[] = [...issues.map(([at, code]) => ({ at, code, text: PROBLEM_TEXT[code] })), ...roleAgentConflicts(w)];

@@ -1,7 +1,7 @@
 // @aidev/service-workflow-catalog — nạp workflow built-in, `workflow.list / get / preview` (F02 R3, R6; 02 §3.9, §3.10; Q8).
 // Nguồn `built-in` và `project` (T-05-02) do engine-host đọc YAML và đưa vào qua cổng (kernel không parse YAML — 01 §3.1).
 import {
-  ApiFailure, PREVIEW_NOTICE_LIMITS, agentSteps, apiError, effectiveDecisionsMode, evalWhen, isAgentStep, parseWhen, previewOnFail, requestMode,
+  ApiFailure, PREVIEW_NOTICE_LIMITS, agentSteps, apiError, effectiveDecisionsMode, evalWhen, isAgentStep, parseWhen, previewOnFail, requestMode, stepRoleUses,
   validateSessionInput,
   type AgentResolution, type AgentStep, type ApiOutput, type ApiParsedInput, type AppSettings, type Budget, type Params,
   type PreviewBase, type PreviewStep, type PreviewWarning, type ProjectDecisionsSettings, type SessionBase, type TeamRestrict,
@@ -14,7 +14,7 @@ import {
 } from '@aidev/service-agents';
 import { createSettingsStore } from '@aidev/service-settings';
 import { checkPreviewPlugin, maxTurnsNotices, noticeText, onceWarner, staticNotices, stepChain, workflowNeedsPlugin, type WorkflowPlugin } from './agent-step.ts';
-import { type BuiltInCatalogDeps, type CatalogEntry, createWorkflowCatalog, isBaseRole, profileMismatch } from './catalog.ts';
+import { type BuiltInCatalogDeps, type CatalogEntry, createWorkflowCatalog, isBaseRole, roleMismatch } from './catalog.ts';
 import { createLayeredCatalog, type LayeredCatalog, type LayeredCatalogDeps, noConfigCommit } from './project-source.ts';
 
 export * from './agent-step.ts';
@@ -77,20 +77,19 @@ export function workspaceOf(w: Workflow): 'worktree' | 'none' {
 
 /**
  * Quy tắc 8 (02 §3.8) đủ ngữ cảnh: vai trò gốc hoặc vai trò tuỳ chỉnh đã khai báo (app, hoặc `.aidev/roles.yaml` của
- * project), `base` hợp profile của bước. Trả `fieldErrors` (`steps.<i>.with.role`, `.agent`); rỗng = hợp lệ.
+ * project), `base` hợp với bước. Trả `fieldErrors` (`steps.<i>.with.role`, `.agent`, `.reviewers.<j>.role`); rỗng = hợp lệ.
  */
 export function workflowRoleIssues(w: Workflow, ctx: { settings: AppSettings; project?: ProjectAgentLayer | undefined; registry?: ProviderRegistry | undefined }): Record<string, string> {
   const out: Record<string, string> = {};
-  w.steps.forEach((s, i) => {
-    if (!isAgentStep(s)) return;
-    const role = s.with.role;
+  for (const { step: s, role, at } of stepRoleUses(w)) {
     const base = isBaseRole(role) ? role : (roleDefinition(role, ctx.settings, ctx.project)?.base ?? null);
-    const bad = base === null ? (ctx.project?.rejected?.includes(role) ? 'role_capability' : 'role_undeclared') : profileMismatch(s, base);
-    if (bad) out[`steps.${i}.with.role`] = bad;
+    const bad = base === null ? (ctx.project?.rejected?.includes(role) ? 'role_capability' : 'role_undeclared') : roleMismatch(s, base);
+    if (bad) out[at] = bad;
+    if (!isAgentStep(s)) continue;
     // AC-06-11: chuỗi riêng của bước chỉ gồm provider không ghi được file (Codex) thì vai trò `implementer` không có ai làm.
     const chain = stepChain(s.with.agent);
-    if (base === 'implementer' && chain?.every((a) => ctx.registry?.get(a.provider)?.manifest.capabilities.write === false)) out[`steps.${i}.with.agent`] = 'provider_cannot_write';
-  });
+    if (base === 'implementer' && chain?.every((a) => ctx.registry?.get(a.provider)?.manifest.capabilities.write === false)) out[at.replace(/role$/, 'agent')] = 'provider_cannot_write';
+  }
   return out;
 }
 
