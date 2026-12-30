@@ -1,5 +1,5 @@
 // Nút Chạy thử và khung của nó (F05 R7; T-05-32). Bản của tôi thử đúng chữ đang gõ; built-in và project thử chữ gốc (`workflow.source`).
-import type { WorkflowSummary } from '@aidev/contracts';
+import type { WorkflowSource, WorkflowSummary } from '@aidev/contracts';
 import { useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { engineQuery } from '../../../dialogs/new-session/hooks.ts';
@@ -21,19 +21,19 @@ export function DryRunButton({ open, onToggle }: { open: boolean; onToggle(open:
   );
 }
 
-export function MyDryRun({ state, check, row }: { state: WorkflowDraftState; check: DraftCheck; row: WorkflowSummary | undefined }) {
+export function MyDryRun({ state, check }: { state: WorkflowDraftState; check: DraftCheck }) {
   if (state.text === null) return null;
-  return <DryRunPanel of={{ id: state.id, source: 'user' }} text={state.text} draft={stepsOfCheck(check)} hash={state.disk?.hash ?? null} saved={state.disk !== null && !state.dirty} params={row?.params} editable />;
+  return <DryRunPanel source="user" text={state.text} draft={stepsOfCheck(check)} saved={state.disk !== null && !state.dirty} editable />;
 }
 
 /** Các bước của chữ chỉ xem; có lỗi thì cũng không sửa được ở đây nên lỗi nào cũng chặn. */
-function useSourceSteps(text: WorkflowText | undefined): DraftSteps {
+function useSourceSteps(source: WorkflowSource, text: WorkflowText | undefined): DraftSteps {
   const { i18n } = useTranslation('f05');
   const engine = useEngine();
-  const input = { yaml: text?.yaml ?? '', prompts: [...(text?.prompts ?? [])] };
+  const input = { source, yaml: text?.yaml ?? '', prompts: [...(text?.prompts ?? [])] };
   const q = useQuery({ ...engineQuery(engine, 'workflow.validate', input), enabled: text !== undefined, staleTime: 0 });
   return {
-    steps: q.data?.steps ?? null, blocking: q.data?.issues.filter((i) => i.severity === 'error').map((i) => toEditorIssue(i18n, i)) ?? [],
+    steps: q.data?.steps ?? null, params: q.data?.params ?? {}, labels: q.data?.labels ?? {}, blocking: q.data?.issues.filter((i) => i.severity === 'error').map((i) => toEditorIssue(i18n, i)) ?? [],
     error: q.isError && !q.isFetching ? q.error : null, retry: () => void q.refetch(),
   };
 }
@@ -43,8 +43,8 @@ export function ReadOnlyDryRun({ w, projectId }: { w: WorkflowSummary; projectId
   const engine = useEngine();
   const of = { id: w.id, source: w.source, ...(projectId === null ? {} : { projectId }) };
   const q = useQuery({ ...engineQuery(engine, 'workflow.source', of), staleTime: 0 });
-  const draft = useSourceSteps(q.data);
-  if (q.data) return <DryRunPanel of={of} text={q.data} draft={draft} hash={q.data.hash} saved params={w.params} editable={false} />;
+  const draft = useSourceSteps(w.source, q.data);
+  if (q.data) return <DryRunPanel source={w.source} text={q.data} draft={draft} saved editable={false} />;
   return (
     <section id={DRY_RUN_PANEL_ID} className="sh-card wf-dry" aria-label={t('dryRun.title')}>
       {q.isError && !q.isFetching ? (

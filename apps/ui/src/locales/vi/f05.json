@@ -114,11 +114,8 @@
     "label": "Nhãn",
     "labelOf": "Nhãn của bước {{step}}",
     "labelFirst": "phương án đầu tiên (mặc định)",
+    "labelDefault": "{{label}} (phương án đầu, mặc định)",
     "labelUnsure": "chưa quyết được",
-    "labelTyped": "nhãn khác…",
-    "labelTypedOf": "Gõ nhãn của bước {{step}}",
-    "paramsSaved": "Các tham số này theo bản đã lưu, hoặc do engine báo thiếu. Ô bạn không sửa sẽ lấy giá trị mặc định trong nội dung đang soạn.",
-    "paramsUnknown": "Chưa biết tham số của bản chưa lưu. Bấm Chạy, tham số bắt buộc còn thiếu sẽ hiện ra để nhập; tham số khác lấy giá trị mặc định.",
     "run": "Chạy",
     "reset": "Đặt lại",
     "outcome": "Trình tự các bước",
@@ -144,12 +141,10 @@
     "stepsFailed": "Không đọc được các bước của workflow ({{code}}).",
     "failedInvalid": "Chưa chạy thử được: workflow còn lỗi.",
     "failedFields": "Chưa chạy thử được, có lựa chọn chưa đúng: {{fields}}.",
-    "failedBlank": "Chưa chạy thử được: còn nhãn để trống.",
     "failed": "Không chạy thử được (mã {{code}}). Bấm Chạy để thử lại.",
     "error": {
       "unknown": "Workflow không có bước này, hoặc bước này không phải bước quyết định.",
       "enum": "Bước này không có nhãn đó.",
-      "required": "Cần gõ nhãn.",
       "other": "Lựa chọn không hợp lệ ({{code}})."
     }
   },

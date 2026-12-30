@@ -3,7 +3,7 @@
 import {
   ApiFailure, apiError, evalWhen, parseWhen, validateSessionInput, WORKFLOW_STEP_TYPES, type ApiOutput, type ApiParsedInput, type PreviewStep, type WorkflowDraftIssue,
 } from '@aidev/contracts';
-import { parseSteps } from './dry-run/fake-yaml.ts';
+import { labelsOf, parseSteps } from './dry-run/fake-yaml.ts';
 import { fileKey, readField } from './editor/yaml-text.ts';
 import { paramsOf } from './fake-mine.ts';
 
@@ -96,7 +96,12 @@ export function fakeValidate(d: ApiParsedInput<'workflow.validate'>, o: FakeVali
   if (bad >= 0) return whole(steps[bad]?.[0]?.no ?? 1, 'schema', 'Invalid input: expected string, received undefined', ['id']);
   const issues = steps.flatMap((b, i) => stepIssues(b, i, ids.slice(0, i), d, o));
   const id = lines.find(({ text }) => /^id:/.test(text));
-  if (readField(d.yaml, 'id') === 'chat') issues.push({ severity: 'error', code: 'reserved_id', path: ['id'], line: id?.no ?? 1, column: 1, message: 'id "chat" dành riêng cho chat của app, hãy đặt id khác' });
+  if (d.source !== 'built-in' && readField(d.yaml, 'id') === 'chat') issues.push({ severity: 'error', code: 'reserved_id', path: ['id'], line: id?.no ?? 1, column: 1, message: 'id "chat" dành riêng cho chat của app, hãy đặt id khác' });
   const rank = (i: Issue) => (i.severity === 'error' ? 0 : 1);
-  return { issues: issues.sort((a, b) => rank(a) - rank(b) || a.line - b.line), steps: previewOf(d.yaml) };
+  if (d.source !== 'built-in' && lines.some(({ text }) => /^policy:/.test(text))) {
+    issues.push({ severity: 'error', code: 'policy_unsupported', path: ['policy'], line: lines.find(({ text }) => /^policy:/.test(text))?.no ?? 1, column: 1, message: 'chưa hỗ trợ policy cấp workflow, hãy bỏ trường này' });
+  }
+  return {
+    issues: issues.sort((a, b) => rank(a) - rank(b) || a.line - b.line), steps: previewOf(d.yaml), params: paramsOf(d.yaml), labels: Object.fromEntries(parseSteps(d.yaml).flatMap((s) => (s.decide ? [[s.id, labelsOf(s)]] : []))),
+  };
 }

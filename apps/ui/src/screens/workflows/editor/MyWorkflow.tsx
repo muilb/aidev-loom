@@ -85,7 +85,7 @@ export function MyWorkflow({ id, row, projectId, arrival, onOpen, onGone }: MyWo
           <bdi>{visibleCode(row.description)}</bdi>
         </p>
       )}
-      {trying && <MyDryRun state={state} check={check} row={row} />}
+      {trying && <MyDryRun state={state} check={check} />}
       {trust.target ? (
         <WorkflowTrustPanel target={trust.target} onDone={trust.done} onBack={trust.back} />
       ) : (

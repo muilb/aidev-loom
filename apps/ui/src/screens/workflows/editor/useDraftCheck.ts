@@ -23,7 +23,10 @@ const NO_COMPLETIONS: Completions = () => [];
 interface Checked {
   issues: Output['issues'];
   steps: Steps | null;
-  /** `steps` là của bản trước, vì bản vừa kiểm không đọc được các bước. */
+  /** Tham số và nhãn của các bước `decide`, cùng bản với `steps`. */
+  params: NonNullable<Output['params']>;
+  labels: NonNullable<Output['labels']>;
+  /** `steps`, `params`, `labels` là của bản trước, vì bản vừa kiểm không đọc được các bước. */
   old: boolean;
   error: unknown;
 }
@@ -31,7 +34,7 @@ interface Checked {
 /** Hỏi lại khi chữ, prompt hay project đổi, khi thư mục workflow đổi và khi quay lại cửa sổ (file của project có thể vừa sửa). */
 function useValidate(text: WorkflowText | null, projectId: string | null): Checked & { retry(): void } {
   const engine = useEngine();
-  const [state, setState] = useState<Checked>({ issues: NONE, steps: null, old: false, error: null });
+  const [state, setState] = useState<Checked>({ issues: NONE, steps: null, params: {}, labels: {}, old: false, error: null });
   const [round, setRound] = useState(0);
   const again = useCallback(() => setRound((n) => n + 1), []);
   useEffect(() => engine.subscribe('workflows', again), [engine, again]);
@@ -48,8 +51,8 @@ function useValidate(text: WorkflowText | null, projectId: string | null): Check
     let current = true;
     const ask = async () => {
       try {
-        const { issues, steps } = await engine.call('workflow.validate', { yaml, prompts: [...prompts], ...(projectId === null ? {} : { projectId }) });
-        if (current) setState((was) => ({ issues, steps: steps ?? was.steps, old: steps === null, error: null }));
+        const { issues, steps, params = {}, labels = {} } = await engine.call('workflow.validate', { yaml, prompts: [...prompts], ...(projectId === null ? {} : { projectId }) });
+        if (current) setState((was) => (steps === null ? { ...was, issues, old: true, error: null } : { issues, steps, params, labels, old: false, error: null }));
       } catch (error) {
         if (current) setState((was) => ({ ...was, error }));
       }

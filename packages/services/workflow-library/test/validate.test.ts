@@ -118,6 +118,33 @@ describe('service-workflow-library: workflow.validate (T-05-20)', () => {
   });
 });
 
+describe('kiểm theo nguồn, tham số và nhãn (T-05-37)', () => {
+  const DECIDE = (id: string, question: string) => `  - id: ${id}\n    uses: decide\n    with: { state: x, question: ${question}, on_uncertain: human }\n`;
+  const ports = { promptText: () => Promise.resolve(null) };
+
+  it('F05 §6: source vắng → y như `user`; `built-in` chỉ bỏ hai luật riêng của file người dùng, lỗi khác vẫn báo; `project` như `user`', async () => {
+    const chat = `schema: aidev/workflow@1\nid: chat\ntitle: C\npolicy: nghiem\nsteps:\n${AGENT}`;
+    const codes = async (yaml: string, source?: Draft['source']) => (await validateDraft({ yaml, source }, ports)).issues.map((i) => i.code);
+    expect(await codes(chat)).toEqual(['reserved_id', 'policy_unsupported']);
+    expect([await codes(chat, 'built-in'), await codes(chat, 'project')]).toEqual([[], ['reserved_id', 'policy_unsupported']]);
+    expect(await codes(chat.replace('uses: agent', 'uses: agnt'), 'built-in')).toEqual(['unknown_step_type']);
+    for (const yaml of [chat, `${HEAD}steps:\n${AGENT}${CHECK}`, `${HEAD}titel: x\nsteps:\n${AGENT}`, 'a: [', '']) {
+      expect(await validateDraft({ yaml }, ports)).toEqual(await validateDraft({ yaml, source: 'user' }, ports));
+    }
+  });
+
+  it('F05 §6: trả tham số và nhãn theo thứ tự tác giả viết, kể cả khi còn lỗi khác; bước decide sai thì không có mục đó', async () => {
+    const choice = '{ type: choice, instructions: "x", options: { sau: a, dau: b } }';
+    const yaml = `${HEAD}params: { nhanh: { type: boolean, default: true } }\nsteps:\n${DECIDE('loai', choice)}${DECIDE('co', '{ type: noul, instructions: "x" }')}${DECIDE('hong', '{ type: choice, instructions: "x", options: { mot: a } }')}`;
+    const out = await run(yaml);
+    expect(out.issues.some((i) => i.severity === 'error')).toBe(true);
+    expect(out.params).toEqual({ nhanh: { type: 'boolean', default: true } });
+    expect(out.labels).toEqual({ loai: ['sau', 'dau', 'other'], co: ['yes', 'no'] });
+    expect(await run(`${HEAD}steps:\n${AGENT}`)).toMatchObject({ params: {}, labels: {} });
+    expect(Object.keys(await run('a: ['))).toEqual(['issues', 'steps']);
+  });
+});
+
 describe('gợi ý tên và JSON Schema (T-05-20)', () => {
   it('nearest: gõ nhầm, đảo chữ, khác hoa thường; xa quá hoặc dài quá thì không gợi ý', () => {
     const names = ['check', 'approval', 'git.pr', 'agent'];

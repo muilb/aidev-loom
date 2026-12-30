@@ -2,15 +2,13 @@
 // `fieldErrors` của engine về đúng ô. Hàm thuần. Dùng Map vì `constructor` cũng là tên bước hợp lệ.
 import type { DryRunScenario, PreviewStep } from '@aidev/contracts';
 
-/** Nhãn đã chọn cho một bước `decide`; bước không có trong Map = để engine lấy phương án đầu. */
-export type LabelChoice = { kind: 'unsure' } | { kind: 'known' | 'typed'; label: string };
-
 export interface Scenario {
   /** Chỉ những ô người dùng đã sửa: ô khác theo giá trị mặc định của chính bản đang thử. */
   params: ReadonlyMap<string, string | boolean>;
   /** Bước → số lần trượt đầu tiên, từ 1. */
   fail: ReadonlyMap<string, number>;
-  labels: ReadonlyMap<string, LabelChoice>;
+  /** Bước `decide` → nhãn, null = chưa quyết được; bước không có ở đây = để engine lấy phương án đầu. */
+  labels: ReadonlyMap<string, string | null>;
 }
 
 export const EMPTY_SCENARIO: Scenario = { params: new Map(), fail: new Map(), labels: new Map() };
@@ -30,17 +28,12 @@ export function toScenario(s: Scenario, steps: readonly PreviewStep[]): DryRunSc
   return {
     params: Object.fromEntries([...s.params].filter(([, v]) => typeof v === 'boolean' || v.trim() !== '')),
     fail: Object.fromEntries([...s.fail].filter(([id]) => ids.has(id))),
-    labels: Object.fromEntries([...s.labels].filter(([id]) => decides.has(id)).map(([id, c]) => [id, c.kind === 'unsure' ? null : c.label.trim()])),
+    labels: Object.fromEntries([...s.labels].filter(([id]) => decides.has(id))),
   };
 }
 
 /** Lỗi theo ô, cùng dạng khoá với `fieldErrors` của engine: `params.<tên>`, `fail.<bước>`, `labels.<bước>`. */
 export type FieldErrors = ReadonlyMap<string, string>;
-
-/** Nhãn tự gõ còn trống. */
-export function blankLabels(s: DryRunScenario): FieldErrors {
-  return new Map(Object.entries(s.labels).flatMap(([id, label]) => (label === '' ? [[`labels.${id}`, 'required'] as const] : [])));
-}
 
 function valueAt(s: DryRunScenario, key: string): unknown {
   const dot = key.indexOf('.');

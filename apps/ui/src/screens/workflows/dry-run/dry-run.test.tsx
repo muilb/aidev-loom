@@ -98,12 +98,22 @@ describe('Chạy thử workflow có sẵn và của project (F05 R7)', () => {
     await ended('Dừng ở bước main: bước thất bại.');
   });
 
-  it('F05 R7: workflow engine không nhận (chat) → nói rõ câu của engine, không để khung trống, không gọi chạy', async () => {
-    const t = await open({ chosen: { source: 'built-in', id: 'chat' } });
+  it('F05 R7, T-05-37: `chat` có sẵn và workflow có sẵn khai `policy` chạy thử được, vì kiểm theo luật của đúng nguồn', async () => {
+    const real = createFakeWorkflows().handlers['workflow.source'];
+    const t = await open({ chosen: { source: 'built-in', id: 'chat' }, over: { 'workflow.source': (i) => { const o = real(i); return { ...o, yaml: o.yaml.replace('steps:', 'policy: nghiem\nsteps:') }; } } });
+    await t.user.click(await runButton());
+    await ended('Chạy tới hết workflow, qua 1 lượt bước.');
+    const asked = t.engine.calls.filter((c) => c.name === 'workflow.validate').map((c) => (c.input as ApiInput<'workflow.validate'>).source);
+    expect([...asked, t.runs()[0]?.source]).toEqual(['built-in', 'built-in']);
+    expect(t.runs()[0]?.yaml).toContain('policy: nghiem');
+  });
+
+  it('F05 R7: workflow chỉ xem mà engine báo lỗi → nói rõ lỗi, không bày ô chọn hay nút Chạy', async () => {
+    const issue = { severity: 'error' as const, code: 'reserved_id', path: ['id'], line: 3, column: 1, message: 'x' };
+    await open({ chosen: { source: 'built-in', id: 'implement' }, over: { 'workflow.validate': () => ({ issues: [issue], steps: [] }) } });
     await ended('Không chạy thử được workflow này.');
-    expect(panel().textContent).toContain('Id “chat” dành riêng');
+    expect(panel().textContent).toContain('Dòng 3: Id “chat” dành riêng');
     expect(within(panel()).queryAllByRole('button')).toEqual([]);
-    expect(t.runs()).toEqual([]);
   });
 
   it('F05 R7: không đọc được chữ gốc → báo lỗi và thử lại được', async () => {
@@ -125,8 +135,8 @@ describe('Bước decide (AC-05-11)', () => {
   it('AC-05-11: mặc định ghi rõ là phương án đầu; chọn nhãn khác thì đi nhánh khác; "chưa quyết được" đi theo on_uncertain', async () => {
     const t = await open();
     const label = await screen.findByRole<HTMLSelectElement>('combobox', { name: 'Nhãn của bước loai' });
-    expect(label.selectedOptions[0]?.textContent).toBe('phương án đầu tiên (mặc định)');
-    await waitFor(() => expect([...label.options].map((o) => o.textContent)).toEqual(['phương án đầu tiên (mặc định)', 'docs', 'code', 'other', 'chưa quyết được']));
+    expect(label.selectedOptions[0]?.textContent).toBe('docs (phương án đầu, mặc định)');
+    expect([...label.options].map((o) => o.textContent)).toEqual(['docs (phương án đầu, mặc định)', 'code', 'other', 'chưa quyết được']);
     await t.user.click(await runButton());
     await ended(/Chạy tới hết/);
     expect(path()).toBe('loai✓ viet✓ sua–');
@@ -142,28 +152,24 @@ describe('Bước decide (AC-05-11)', () => {
     expect(within(screen.getByRole('table', { name: 'Các bước đã đi qua' })).getByText(/Nhãn: chưa quyết được/)).toBeTruthy();
   });
 
-  it('AC-05-11: bản đang gõ chưa biết đủ nhãn → gõ nhãn được; nhãn sai engine báo ngay ở ô đó, sửa ô thì hết lỗi', async () => {
+  it('AC-05-11, T-05-37: nhãn theo chữ đang gõ, chưa cần lưu; nhãn đã chọn mà vừa bị xoá thì engine báo ở đúng ô, chọn lại là hết', async () => {
     const t = await open();
     await runButton();
     await type((now) => now.replace('code: b', 'code: b, khac: c').replace('label == code', 'label == khac'));
-    await waitFor(() => expect(screen.getByRole('option', { name: 'nhãn khác…' })).toBeTruthy());
-    await choose(t.user, 'Nhãn của bước loai', 'nhãn khác…');
-    await t.user.click(await runButton());
-    const box = screen.getByRole('textbox', { name: 'Gõ nhãn của bước loai' });
-    expect(box.getAttribute('aria-invalid')).toBe('true');
-    expect(panel().textContent).toContain('Cần gõ nhãn.');
-    expect(t.runs()).toEqual([]);
-
-    await t.user.type(box, 'la');
-    await t.user.click(await runButton());
-    await screen.findByText('Bước này không có nhãn đó.');
-    expect(document.getElementById(box.getAttribute('aria-describedby') ?? '')?.textContent).toBe('Bước này không có nhãn đó.');
-    await t.user.clear(box);
-    await t.user.type(box, 'khac');
-    expect(screen.queryByText('Bước này không có nhãn đó.')).toBeNull();
+    await screen.findByRole('option', { name: 'khac' });
+    await choose(t.user, 'Nhãn của bước loai', 'khac');
     await t.user.click(await runButton());
     await ended(/Chạy tới hết/);
     expect(path()).toBe('loai✓ viet– sua✓');
+
+    await type((now) => now.replace(', khac: c', '').replace('label == khac', 'label == code'));
+    await waitFor(() => expect(t.engine.calls.filter((c) => c.name === 'workflow.validate').length).toBeGreaterThan(2));
+    await t.user.click(await runButton());
+    const box = await screen.findByRole<HTMLSelectElement>('combobox', { name: 'Nhãn của bước loai' });
+    await waitFor(() => expect(box.getAttribute('aria-invalid')).toBe('true'));
+    expect(document.getElementById(box.getAttribute('aria-describedby') ?? '')?.textContent).toBe('Bước này không có nhãn đó.');
+    await t.user.selectOptions(box, 'code');
+    expect(screen.queryByText('Bước này không có nhãn đó.')).toBeNull();
   });
 });
 
@@ -183,20 +189,32 @@ describe('Bản của tôi (F05 R7)', () => {
     expect(t.engine.calls.some((c) => c.name === 'workflow.save')).toBe(false);
   });
 
-  it('F05 R7: tham số bắt buộc của bản đang gõ mà giao diện chưa biết → engine báo thiếu, ô hiện ra với lỗi, nhập là chạy', async () => {
+  it('F05 R7, T-05-37: tham số theo chữ đang gõ, đúng kiểu; giá trị sai engine báo ở đúng ô, nhập lại là chạy', async () => {
     const t = await open();
     await runButton();
-    await type(() => yamlOf(agent('viet'), 'params:\n  ma: {"type":"integer","required":true}\n'));
-    await waitFor(() => expect(screen.queryByRole('combobox', { name: 'Nhãn của bước loai' })).toBeNull());
-    await t.user.click(await runButton());
+    await type(() => yamlOf(agent('viet'), 'params:\n  ma: {"type":"integer","required":true}\n  kieu: {"type":"enum","values":["a","b"],"default":"a"}\n'));
     const box = await screen.findByRole('textbox', { name: /^ma/ });
+    expect(screen.getByRole<HTMLSelectElement>('combobox', { name: 'kieu' }).value).toBe('a');
+    expect(screen.queryByRole('switch', { name: 'Làm nhanh' })).toBeNull();
+    await t.user.click(await runButton());
+    await ended('Chưa chạy thử được, có lựa chọn chưa đúng: ma.');
     expect(box.getAttribute('aria-invalid')).toBe('true');
-    expect(panel().textContent).toContain('Chưa chạy thử được, có lựa chọn chưa đúng: ma.');
     await t.user.type(box, '12');
     expect(box.getAttribute('aria-invalid')).toBe('false');
     await t.user.click(await runButton());
     await ended(/Chạy tới hết/);
     expect(t.runs().at(-1)?.scenario?.params).toEqual({ ma: '12' });
+  });
+
+  it('F05 R7, R11: lỗi do kiểm theo project không chặn chạy thử; khung không hỏi engine thêm lần nào cho cùng chữ', async () => {
+    const t = await open({ yaml: yamlOf('  - id: test\n    uses: check\n    with: { checks: [khong-co] }\n') });
+    await screen.findByRole('button', { name: '1 lỗi' });
+    const asked = t.engine.calls.filter((c) => c.name === 'workflow.validate').length;
+    await t.user.click(await runButton());
+    await ended(/Chạy tới hết/);
+    expect(path()).toBe('test✓');
+    expect(t.engine.calls.filter((c) => c.name === 'workflow.validate')).toHaveLength(asked);
+    expect(t.engine.calls.filter((c) => c.name === 'workflow.validate').every((c) => (c.input as ApiInput<'workflow.validate'>).projectId === FAKE_PROJECT_IDS.webShop)).toBe(true);
   });
 
   it('F05 R7: workflow còn lỗi → nói rõ dòng và lỗi, giữ các ô đang chọn; sửa xong chạy được', async () => {

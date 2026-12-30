@@ -1,12 +1,10 @@
-// Engine giả của khung chạy thử (F05 R7; T-05-32): `workflow.get` và `workflow.dryRun`. Luồng điều khiển theo đúng
+// `workflow.dryRun` ở engine giả (F05 R7; T-05-32). Luồng điều khiển theo đúng
 // `engine-host/src/dry-run.ts` và `workflow-library/src/scenario.ts`: quay lại, số lần tối đa, `on_changes`, nhãn, cắt ở 500 lượt.
 import {
-  apiError, ApiFailure, evalWhen, parseWhen, validateSessionInput, WORKFLOW_EDIT_LIMITS, WORKFLOW_SCHEMA, type ApiOutput, type ApiParsedInput, type DryRunOutput, type DryRunScenario, type Params,
-  type Workflow,
+  apiError, ApiFailure, evalWhen, parseWhen, validateSessionInput, WORKFLOW_EDIT_LIMITS, type ApiOutput, type ApiParsedInput, type DryRunOutput, type DryRunScenario, type Params,
 } from '@aidev/contracts';
-import { fakeHash, paramsOf } from '../fake-mine.ts';
+import { paramsOf } from '../fake-mine.ts';
 import { fakeValidate, type FakeValidateOptions } from '../fake-validate.ts';
-import { readField, type WorkflowText } from '../editor/yaml-text.ts';
 import { labelsOf, parseSteps, type ParsedStep } from './fake-yaml.ts';
 
 /** Yêu cầu sửa của người duyệt, như lõi. */
@@ -90,31 +88,12 @@ function walk(steps: readonly ParsedStep[], scenario: DryRunScenario, params: Pa
   return { runs, end: { state: 'succeeded', reason: null } };
 }
 
-const withOf = (s: ParsedStep): Record<string, unknown> | undefined => (s.uses === 'agent' ? { role: 'assistant', profile: 'read-only', prompt: 'x' } : s.decide ? { ...s.decide } : undefined);
-
-export interface FakeDryRunSources extends FakeValidateOptions {
-  /** Chữ gốc của một dòng, cùng nguồn với `workflow.source`; không có thì ném. */
-  source(input: ApiParsedInput<'workflow.get'>): WorkflowText & { source: ApiOutput<'workflow.get'>['source'] };
-}
-
-export function createFakeDryRun({ source, ...options }: FakeDryRunSources) {
-  return {
-    'workflow.get': (input: ApiParsedInput<'workflow.get'>): ApiOutput<'workflow.get'> => {
-      const text = source(input);
-      const workflow = {
-        schema: WORKFLOW_SCHEMA, id: input.id, title: readField(text.yaml, 'title') ?? input.id, params: paramsOf(text.yaml),
-        steps: parseSteps(text.yaml).filter((s) => !s.auto).map((s) => ({ id: s.id, uses: s.uses, ...(s.when === null ? {} : { when: s.when }), with: withOf(s) })),
-      } as Workflow;
-      return { workflow, source: text.source, hash: fakeHash(text.yaml) };
-    },
-    'workflow.dryRun': ({ scenario, ...draft }: ApiParsedInput<'workflow.dryRun'>): ApiOutput<'workflow.dryRun'> => {
-      const first = fakeValidate(draft, options).issues.find((i) => i.severity === 'error');
-      if (first) throw new ApiFailure(apiError('validation_failed', `Workflow còn lỗi (dòng ${first.line}): ${first.message}`, { reason: 'workflow_invalid' }));
-      const steps = parseSteps(draft.yaml);
-      checkScenario(steps, scenario);
-      const r = validateSessionInput({ params: paramsOf(draft.yaml), input: { request: 'none' } }, { params: scenario.params });
-      if (!r.ok) throw new ApiFailure(apiError(r.code, 'fake: tham số', { fieldErrors: r.fieldErrors }));
-      return walk(steps, scenario, r.value.params);
-    },
-  };
+export function fakeDryRun({ scenario, ...draft }: ApiParsedInput<'workflow.dryRun'>, options: FakeValidateOptions): ApiOutput<'workflow.dryRun'> {
+  const first = fakeValidate(draft, options).issues.find((i) => i.severity === 'error');
+  if (first) throw new ApiFailure(apiError('validation_failed', `Workflow còn lỗi (dòng ${first.line}): ${first.message}`, { reason: 'workflow_invalid' }));
+  const steps = parseSteps(draft.yaml);
+  checkScenario(steps, scenario);
+  const r = validateSessionInput({ params: paramsOf(draft.yaml), input: { request: 'none' } }, { params: scenario.params });
+  if (!r.ok) throw new ApiFailure(apiError(r.code, 'fake: tham số', { fieldErrors: r.fieldErrors }));
+  return walk(steps, scenario, r.value.params);
 }

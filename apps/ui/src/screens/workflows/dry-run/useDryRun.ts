@@ -1,5 +1,5 @@
 // Một lần chạy thử (F05 R7; T-05-32): gọi `workflow.dryRun`, bỏ câu trả lời về muộn, và nhớ kết quả đang hiện là của kịch bản nào.
-import type { DryRunOutput, DryRunScenario } from '@aidev/contracts';
+import type { DryRunOutput, DryRunScenario, WorkflowSource } from '@aidev/contracts';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useEngine } from '../../../engine/EngineProvider.tsx';
 import { toApiError } from '../../../engine/transport.ts';
@@ -28,8 +28,8 @@ export interface DryRunState {
 
 const NONE: FieldErrors = new Map();
 
-/** `onFieldErrors` nhận lỗi theo ô ngay khi engine trả về. */
-export function useDryRun(text: WorkflowText, scenario: DryRunScenario, onFieldErrors: (errors: FieldErrors) => void): DryRunState {
+/** `source`: kiểm theo luật của nguồn nào; `text` là chữ được chạy. */
+export function useDryRun(source: WorkflowSource, text: WorkflowText, scenario: DryRunScenario): DryRunState {
   const engine = useEngine();
   const { yaml, prompts } = text;
   const textKey = useMemo(() => JSON.stringify([yaml, prompts]), [yaml, prompts]);
@@ -54,14 +54,12 @@ export function useDryRun(text: WorkflowText, scenario: DryRunScenario, onFieldE
       setRun(late ? { sent, waiting: false } : null);
       if (!late) apply();
     };
-    engine.call('workflow.dryRun', { yaml, prompts: [...prompts], scenario }).then(
+    engine.call('workflow.dryRun', { yaml, prompts: [...prompts], source, scenario }).then(
       (output) => settle(() => setDone({ sent, output })),
       (error: unknown) =>
         settle(() => {
-          const fields = new Map(Object.entries(toApiError(error).fieldErrors ?? {}));
           setDone(null);
-          setFailed({ sent, error, fields });
-          onFieldErrors(fields);
+          setFailed({ sent, error, fields: new Map(Object.entries(toApiError(error).fieldErrors ?? {})) });
         }),
     );
   }
