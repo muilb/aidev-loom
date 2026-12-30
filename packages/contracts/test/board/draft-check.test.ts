@@ -5,18 +5,26 @@ import {
 } from '../../src/index.ts';
 
 const from: DraftCard = { title: ' Xuất CSV ', request: 'Thêm nút', criteria: ['Có nút'], size: 'S', sizeReason: 'Một màn', workflow: 'implement', after: [], from: 'src/a.ts' };
-const base = toCardDraft(from, [from]);
+const base = toCardDraft(from, [from], 'vi');
 const problems = (over: Partial<CardDraft>): unknown => draftProblems({ ...base, ...over }, new Set(['implement', 'fix']));
 
-it('R43, R46: thẻ sẽ gửi không có người phụ trách; thẻ phải làm sau có thêm dòng nhắc với tiêu đề thẻ trước', () => {
+it('R43, R46: thẻ sẽ gửi không có người phụ trách; không phải làm sau thẻ nào thì không có dòng nhắc', () => {
   expect(base).toEqual({ title: 'Xuất CSV', request: 'Thêm nút', criteria: ['Có nút'], workflow: 'implement', size: 'S', mode: 'agent', assigneeId: null });
-  expect(toCardDraft({ ...from, after: [1] }, [from]).request).toBe('Thêm nút\n\nLàm sau: Xuất CSV. Nếu chưa thấy phần đó trong code thì dừng và báo.');
+});
+
+it.each([
+  ['vi', 'Làm sau: Xuất CSV; Nhập CSV. Nếu chưa thấy phần đó trong code thì dừng và báo.'],
+  ['ja', '先に必要なタスク: Xuất CSV、Nhập CSV。その部分がコードに見当たらない場合は、作業を止めて報告してください。'],
+] as const)('AC-17-58: dòng nhắc viết theo ngôn ngữ của người tạo thẻ (%s)', (locale, line) => {
+  const all = [from, { ...from, title: 'Nhập CSV' }];
+  expect(toCardDraft({ ...from, after: [1, 2] }, all, locale).request).toBe(`Thêm nút\n\n${line}`);
+  expect(toCardDraft(from, all, locale)).toEqual(base);
 });
 
 it('AC-17-55: đổi thẻ nháp thành thẻ sẽ gửi thì che luôn chuỗi giống khoá, kể cả tiêu đề của thẻ phải làm trước', () => {
   const key = 'password=hunter2hunter2';
   const first = { ...from, title: key };
-  const sent = JSON.stringify([toCardDraft(first, [first]), toCardDraft({ ...from, request: key, criteria: [key], after: [1] }, [first])]);
+  const sent = JSON.stringify([toCardDraft(first, [first], 'vi'), toCardDraft({ ...from, request: key, criteria: [key], after: [1] }, [first], 'vi')]);
   expect(sent).not.toContain('hunter2');
   expect(sent.match(/\[REDACTED\]/g)).toHaveLength(4);
 });
@@ -60,9 +68,9 @@ it('AC-17-55: trùng tiêu đề bỏ qua hoa thường, dấu câu, khoảng tr
 it('R45: mã gửi là ULID hợp lệ, đổi nguồn, vị trí hay nội dung thì chuỗi băm đổi theo', () => {
   expect([hashAsUlid('0'.repeat(64)), hashAsUlid('f'.repeat(64)), hashAsUlid(`${'0'.repeat(30)}20${'a'.repeat(32)}`)]).toEqual(['0'.repeat(26), `7${'Z'.repeat(25)}`, `${'0'.repeat(24)}10`]);
   expect(IdSchema.safeParse(hashAsUlid('f'.repeat(64))).success).toBe(true);
-  const chat = { kind: 'chat', sessionId: '0'.repeat(26), turn: 1 } as const;
+  const chat = { kind: 'chat', sessionId: '0'.repeat(26), stepRunId: '1'.repeat(26), turn: 1 } as const;
   const inputs = [
-    draftCodeInput(chat, 0, base), draftCodeInput({ ...chat, turn: 2 }, 0, base), draftCodeInput({ kind: 'file', hash: 'a'.repeat(64) }, 0, base),
+    draftCodeInput(chat, 0, base), draftCodeInput({ ...chat, turn: 2 }, 0, base), draftCodeInput({ ...chat, stepRunId: '2'.repeat(26) }, 0, base), draftCodeInput({ kind: 'file', hash: 'a'.repeat(64) }, 0, base),
     draftCodeInput(chat, 1, base), draftCodeInput(chat, 0, { ...base, criteria: [] }), draftCodeInput(chat, 0, { ...base, size: 'M' }),
   ];
   expect(new Set(inputs).size).toBe(inputs.length);

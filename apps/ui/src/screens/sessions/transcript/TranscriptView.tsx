@@ -9,7 +9,7 @@
 import { useVirtualizer } from '@tanstack/react-virtual';
 import { memo, useCallback, useLayoutEffect, useRef, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import type { TextRow, TranscriptRow, TurnRow } from './model.ts';
+import type { TranscriptRow, TurnRow } from './model.ts';
 import { TranscriptRowView } from './TranscriptRowView.tsx';
 
 /** Cách đáy ≤ ngưỡng này (px) coi như "đang ở cuối". */
@@ -27,8 +27,6 @@ export interface TranscriptViewProps {
   label: string;
   /** Phần gắn dưới dòng mở lượt (dòng Memory, F03 R14); nên ổn định (`useCallback`). */
   turnExtra?: ((row: TurnRow) => ReactNode) | undefined;
-  /** Phần thay cho một dòng chữ của agent, ví dụ câu trả lời có khối app đọc được; `undefined` = hiện như thường. Nên ổn định. */
-  replyView?: ((row: TextRow) => ReactNode) | undefined;
   /** Phần sau dòng cuối, ngoài vùng `log`: chữ dở đang viết (R4c). */
   tail?: ReactNode;
 }
@@ -44,11 +42,11 @@ interface Snapshot {
 }
 
 /** Một dòng; memo theo dòng để đợt chữ dở chỉ vẽ lại phần chữ dở, không vẽ lại các dòng khác (AC-03-20). */
-const RowItem = memo(function RowItem({ row, turnExtra, replyView }: { row: TranscriptRow } & Pick<TranscriptViewProps, 'turnExtra' | 'replyView'>) {
-  return <TranscriptRowView row={row} extra={row.kind === 'turn' ? turnExtra?.(row) : row.kind === 'text' ? replyView?.(row) : undefined} />;
+const RowItem = memo(function RowItem({ row, turnExtra }: { row: TranscriptRow; turnExtra: TranscriptViewProps['turnExtra'] }) {
+  return <TranscriptRowView row={row} extra={row.kind === 'turn' ? turnExtra?.(row) : undefined} />;
 });
 
-export function TranscriptView({ rows, hasOlder, loadingOlder, onLoadOlder, label, turnExtra, replyView, tail }: TranscriptViewProps) {
+export function TranscriptView({ rows, hasOlder, loadingOlder, onLoadOlder, label, turnExtra, tail }: TranscriptViewProps) {
   const { t } = useTranslation('f03');
   const scrollRef = useRef<HTMLDivElement>(null);
   const atBottom = useRef(true);
@@ -107,7 +105,7 @@ export function TranscriptView({ rows, hasOlder, loadingOlder, onLoadOlder, labe
             const row = rows[v.index];
             return row ? (
               <div key={v.key} ref={virtualizer.measureElement} data-index={v.index} className="tr-row">
-                <RowItem row={row} turnExtra={turnExtra} replyView={replyView} />
+                <RowItem row={row} turnExtra={turnExtra} />
               </div>
             ) : null;
           })}

@@ -1,7 +1,7 @@
 // Bước `git.pr` (T-10-11, F10 R5, R5b, R6; 02 §4, F10 §6) + bộ test contract step type (02 §4: abort ≤ 5 s, output đúng
 // schema, không ghi ngoài workspace — bước chỉ gọi `ctx.git`). `ctx.git` là gateway giả; gateway thật ở
 // `kernel/test/runner-git-gateway.test.ts`, engine thật + git thật + remote bare ở `engine-host/test/git-pr-flow.test.ts`.
-import { type GitPrOutput, GitPrOutputSchema, type GitPrWith } from '@aidev/contracts';
+import { type GitPrOutput, GitPrOutputSchema, type GitPrWith, PR_PUSH_BLOCKS } from '@aidev/contracts';
 import { GitGatewayError, type SessionWorkspace, type StepContext } from '@aidev/kernel';
 import { describe, expect, it } from 'vitest';
 import { NO_GATEWAYS } from './helpers/gateways.ts';
@@ -101,6 +101,16 @@ describe('steps/git-pr (T-10-11)', () => {
     expect(await gitPrStep.run(b.c)).toMatchObject({ status: 'failed', reason: 'workspace_error', message: '[push_rejected] non-fast-forward' });
     const p = setup(() => Promise.reject(new GitGatewayError('workspace_error', 'pin_missing', 'Session thiếu workspace_pin_json')));
     expect(await gitPrStep.run(p.c)).toMatchObject({ status: 'failed', reason: 'workspace_error', message: '[pin_missing] Session thiếu workspace_pin_json' });
+  });
+
+  it('AC-10-30: PR cũ không đẩy tiếp được → giữ mã lý do ở output; lỗi git khác, kể cả chưa đọc được PR, thì không có', async () => {
+    const output = async (err: Error) => {
+      const r = await gitPrStep.run(setup(() => Promise.reject(err)).c);
+      expect(r.status).toBe('failed');
+      return 'output' in r ? r.output : undefined;
+    };
+    for (const pushBlocked of PR_PUSH_BLOCKS) expect(await output(new FakeWorkspaceError(pushBlocked, 'x'))).toEqual({ pushBlocked });
+    for (const err of [new FakeWorkspaceError('pr_unreadable', 'x'), new FakeWorkspaceError('lock_busy', '[pr_not_open] x'), new Error('pr_not_open')]) expect(await output(err)).toBeUndefined();
   });
 
   it('config_error của gateway → failed: config_error; lỗi lạ → internal_error; output sai dạng → internal_error', async () => {

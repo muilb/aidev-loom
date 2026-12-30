@@ -7,9 +7,13 @@ import { useTranslation } from 'react-i18next';
 import { useEngine } from '../../../engine/EngineProvider.tsx';
 import { toApiError } from '../../../engine/transport.ts';
 import { STATE_SYMBOL, displayState } from '../common/status.ts';
+import { DraftActionsContext, type DraftActions } from '../../board/drafts/draft-actions.ts';
+import { useDraftMessage, type DraftComposer } from '../../board/drafts/useDraftMessage.ts';
+import { draftReader } from '../../board/drafts/draft-reader.tsx';
 import { SessionHeader } from '../header/SessionHeader.tsx';
 import { useSessionDetail } from '../header/useSessionDetail.ts';
 import { ConversationTab } from '../transcript/ConversationTab.tsx';
+import { ReplyReadersContext } from '../transcript/reply-blocks.ts';
 import { AgentPicker } from './AgentPicker.tsx';
 import { needsBudgetAnswer } from './budget.ts';
 import { BudgetPrompt } from './BudgetPrompt.tsx';
@@ -64,19 +68,38 @@ function TurnStatus({ session, sending }: { session: SessionDetail; sending: boo
   );
 }
 
+/** Chat có project: thêm nút "Soạn thẻ" và khối thẻ trong hội thoại (R11). */
+function ProjectChat({ session, projectId }: { session: SessionDetail; projectId: Id }) {
+  return <ChatBody session={session} draft={useDraftMessage(projectId)} />;
+}
+
 export function ChatView({ session }: { session: SessionDetail }) {
+  return session.projectId === null ? <ChatBody session={session} /> : <ProjectChat session={session} projectId={session.projectId} />;
+}
+
+/** Khối app đọc được trong câu trả lời, chỉ ở chat có project. Thêm loại khối mới thì thêm bộ đọc vào đây. */
+const PROJECT_READERS = [draftReader];
+const NO_READERS: never[] = [];
+
+function ChatBody({ session, draft }: { session: SessionDetail; draft?: DraftComposer }) {
   const agentSwitch = useAgentSwitch(session.id);
   const { outgoing, send } = useOutgoing(session.id, agentSwitch.settled);
+  const canSend = chatCanSend(session);
+  const actions: DraftActions | null = draft ? { sessionId: session.id, canSend, ask: (text) => send(() => draft.build(text)) } : null;
   return (
     <div className="ch">
       <SessionHeader session={session} extra={<RunWorkflowButton session={session} />} />
       <TurnStatus session={session} sending={outgoing?.sending === true} />
       <div className="ch-transcript">
-        <ConversationTab sessionId={session.id} session={session} outgoing={outgoing} />
+        <DraftActionsContext value={actions}>
+          <ReplyReadersContext value={actions ? PROJECT_READERS : NO_READERS}>
+            <ConversationTab sessionId={session.id} session={session} outgoing={outgoing} />
+          </ReplyReadersContext>
+        </DraftActionsContext>
       </div>
       {needsBudgetAnswer(session) && <BudgetPrompt session={session} />}
       {needsResume(session) && <ResumePrompt session={session} ready={agentSwitch.settled} />}
-      <Composer send={send} canSend={chatCanSend(session)} projectId={session.projectId} agent={<AgentPicker session={session} agentSwitch={agentSwitch} />} />
+      <Composer send={send} canSend={canSend} projectId={session.projectId} {...(draft ? { draft } : {})} agent={<AgentPicker session={session} agentSwitch={agentSwitch} />} />
     </div>
   );
 }

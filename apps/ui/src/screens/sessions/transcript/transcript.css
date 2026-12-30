@@ -94,6 +94,30 @@
   overflow-wrap: anywhere;
 }
 
+.tr-user-implied {
+  color: var(--fg-muted);
+}
+
+.tr-draft-tag {
+  margin-top: var(--space-1);
+  padding: 0 var(--space-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--bg);
+  color: var(--fg-muted);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.tr-draft-extra {
+  max-height: 40vh;
+  overflow: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-size: 12px;
+}
+
 .tr-turn,
 .tr-note {
   margin: var(--space-2) 0 0;

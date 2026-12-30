@@ -7,7 +7,7 @@ import { type Board, planSend, SPRINT } from './steps.ts';
 import type { PlanFull, PlanStore } from './store.ts';
 import type { Into, PlanCommand, PlanStep, StoredSend } from './stored.ts';
 
-type Accepted = Extract<StationReply, { ok: true }>;
+export type Accepted = Extract<StationReply, { ok: true }>;
 export interface SendPort {
   /** Hỏi thẳng trạm. */
   board(projectId: string): Promise<Board>;
@@ -19,7 +19,7 @@ export interface SendPort {
 }
 type Reason = NonNullable<PlanSend['reason']>;
 
-const reasonOf = (err: unknown): Reason => BOARD_ERROR_REASONS.find((r) => err instanceof ApiFailure && err.error.reason === r) ?? 'other';
+export const reasonOf = (err: unknown): Reason => BOARD_ERROR_REASONS.find((r) => err instanceof ApiFailure && err.error.reason === r) ?? 'other';
 
 type Sending = PlanFull & { sent: StoredSend };
 

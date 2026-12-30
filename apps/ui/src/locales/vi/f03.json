@@ -2,6 +2,10 @@
   "transcript": {
     "label": "Hội thoại",
     "you": "Bạn",
+    "draftTag": "Soạn thẻ",
+    "draftExtra": "Phần app gửi kèm",
+    "draftImplied": "Từ những gì vừa nói",
+    "draftWriting": "Đang viết thẻ nháp…",
     "codeBlock": "Khối code",
     "turn": "{{provider}} · {{model}} · lượt {{turn}}",
     "empty": "Chưa có nội dung.",

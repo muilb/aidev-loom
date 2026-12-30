@@ -1,0 +1,23 @@
+/* Thẻ nháp trong chat (F17 §5; T-17-87). Màu chỉ từ CSS variables. */
+.dr-block {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  margin-block: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+
+.dr-block-broken {
+  flex-direction: column;
+  align-items: flex-start;
+}
+
+.dr-block-broken > p,
+.dr-block-broken > ul {
+  margin: 0;
+  overflow-wrap: anywhere;
+}

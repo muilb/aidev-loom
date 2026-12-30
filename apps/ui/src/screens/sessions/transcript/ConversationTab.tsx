@@ -3,9 +3,8 @@
 // "đang làm gì" (R4b, `live/`). Engine bị ngắt (F16 R29): khối đang viết thành bị ngắt, dòng "đang làm gì" báo engine đã dừng. Khối chữ dở bị ngắt nằm trong hội thoại, trước dòng dừng / lỗi của lượt (`withInterrupted`).
 // Dòng mở lượt đầu tiên của mỗi step run (trong phần đã tải) có dòng Memory (R14, `MemoryLine`).
 import type { Id, SessionDetail, StepView, TranscriptEntry } from '@aidev/contracts';
-import { useCallback, useMemo } from 'react';
+import { useCallback, useContext, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
-import { useSuggestionReplies } from '../../board/suggest/useSuggestionReplies.tsx';
 import { useEngineConnection } from '../../../engine/connection.tsx';
 import { LiveStatus } from '../live/LiveStatus.tsx';
 import { liveOf } from '../live/model.ts';
@@ -13,6 +12,7 @@ import { MemoryLine } from './MemoryLine.tsx';
 import { buildRows, type TranscriptRow, type TurnRow } from './model.ts';
 import { withInterrupted } from './partial.ts';
 import { PartialRow } from './PartialRow.tsx';
+import { ReplyReadersContext, withReplyBlocks, writingBlock } from './reply-blocks.ts';
 import { TranscriptView } from './TranscriptView.tsx';
 import { type Outgoing, outgoingLive, useUnsentRows } from './outgoing.ts';
 import { usePartialText } from './usePartialText.ts';
@@ -57,7 +57,8 @@ export function ConversationTab({ sessionId, stepRunId, session, steps, outgoing
   const { partial, feed, seed } = usePartialText(sessionId, stepRunId, session && session.state === 'running' && up);
   const tr = useTranscript(sessionId, stepRunId, { onPush: feed, onLive: (live) => seed(live.partial) });
   const unsent = useUnsentRows(session, outgoing, tr);
-  const engineRows = useMemo(() => buildRows(tr.entries), [tr.entries]);
+  const readers = useContext(ReplyReadersContext);
+  const engineRows = useMemo(() => withReplyBlocks(buildRows(tr.entries), tr.entries, readers), [tr.entries, readers]);
   const rows = useMemo(() => [...withInterrupted(engineRows, tr.entries, partial.interrupted), ...unsent], [engineRows, tr.entries, partial.interrupted, unsent]);
   const firsts = useMemo(() => firstTurnKeys(engineRows), [engineRows]);
   const done = useMemo(() => doneCounts(tr.entries), [tr.entries]);
@@ -66,8 +67,6 @@ export function ConversationTab({ sessionId, stepRunId, session, steps, outgoing
       firsts.has(row.key) ? <MemoryLine sessionId={sessionId} stepRunId={row.stepRunId} version={done.get(row.stepRunId) ?? 0} /> : null,
     [firsts, done, sessionId],
   );
-
-  const replyView = useSuggestionReplies(rows, session?.projectId ?? null);
 
   if (!tr.loaded) return <p role="status">{t('common:status.loading')}</p>;
   // Đang lọc theo bước khác bước đang chạy → không có mục của bước đang chạy, chỉ báo tới mức bước.
@@ -90,8 +89,7 @@ export function ConversationTab({ sessionId, stepRunId, session, steps, outgoing
           onLoadOlder={tr.loadOlder}
           label={t('transcript.label')}
           turnExtra={turnExtra}
-          replyView={replyView}
-          tail={partial.open && <PartialRow key={partial.open.key} text={partial.open.text} />}
+          tail={partial.open && <PartialRow key={partial.open.key} text={partial.open.text} writing={writingBlock(tr.entries, readers)} />}
         />
       )}
       <LiveStatus live={live} />

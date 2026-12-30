@@ -1,7 +1,7 @@
 // Markdown an toàn cho text của agent (F03 R4, AC-03-08). `react-markdown` không bật HTML thô (không dùng
 // rehype-raw): `<script>`, `<img onerror>` hiện dạng chữ. Link chỉ giữ `https:` (bỏ `javascript:`, `data:`, `file:`…),
 // mở ngoài app; ảnh không tải (tránh gọi mạng từ nội dung agent) mà hiện chữ thay thế.
-import { memo, type ComponentProps } from 'react';
+import { isValidElement, memo, useMemo, type ComponentProps, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import Markdown, { type Components } from 'react-markdown';
 import remarkGfm from 'remark-gfm';
@@ -38,13 +38,36 @@ function CodeBlock({ children }: ComponentProps<'pre'>) {
   );
 }
 
+/** Khối mã tên `fence` thay bằng `instead`; khối khác hiện như thường. */
+const replaceFence = (fence: string, instead: ReactNode): Components => ({
+  ...components,
+  pre: (p) => (isValidElement<{ className?: string }>(p.children) && p.children.props.className === `language-${fence}` ? instead : <CodeBlock {...p} />),
+});
+
 const components: Components = { a: SafeLink, img: NoImage, pre: CodeBlock };
 const plugins = [remarkGfm];
 
-export const SafeMarkdown = memo(function SafeMarkdown({ text }: { text: string }) {
+export interface WritingBlock {
+  fence: string;
+  writing: ReactNode;
+}
+
+export interface SafeMarkdownProps {
+  text: string;
+  /** Khối mã tên này đã hiện ở chỗ khác nên bỏ khỏi chữ. */
+  hideFence?: string | undefined;
+  /** Khối đang viết dở: hiện `writing` thay cho chữ thô. */
+  writing?: WritingBlock | undefined;
+}
+
+export const SafeMarkdown = memo(function SafeMarkdown({ text, hideFence, writing }: SafeMarkdownProps) {
+  const parts = useMemo(() => {
+    if (hideFence !== undefined) return replaceFence(hideFence, null);
+    return writing === undefined ? components : replaceFence(writing.fence, writing.writing);
+  }, [hideFence, writing]);
   return (
     <div className="md">
-      <Markdown remarkPlugins={plugins} components={components} urlTransform={safeUrl} skipHtml={false}>
+      <Markdown remarkPlugins={plugins} components={parts} urlTransform={safeUrl} skipHtml={false}>
         {text}
       </Markdown>
     </div>
