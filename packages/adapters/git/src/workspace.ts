@@ -12,7 +12,7 @@ import type { GhClient } from './gh.ts';
 import { NETWORK_TIMEOUT_MS, WorkspaceError, type GitClient, type GitRunOptions } from './git.ts';
 import { RepoMutex, withLockRetry } from './lock.ts';
 import { discardHalfWorktree, type HalfWorktree } from './half-worktree.ts';
-import { createPr } from './pr.ts';
+import { createPr, type CreatePrRequest, type CreatePrResult } from './pr.ts';
 import { readOnce } from './ref-view.ts';
 import { pushChecked, type PushCtx } from './push.ts';
 import { assertCommitSafe, cleanTree, worktreeGitDir, type CleanTreeRequest } from './clean.ts';
@@ -47,6 +47,8 @@ export interface GitWorkspace
   repoKey(dir: string): Promise<string>;
   /** Như contract, kèm `gitDir`: gitdir của worktree đọc từ repo chính lúc tạo; bên gọi giữ để ghim các lệnh sau. */
   addWorktree(req: WorktreeAddRequest): Promise<{ path: string; headSha: string; durationMs: number; gitDir: string }>;
+  /** Như contract, kèm khối `pr` của project, cách đã dùng (`via`) và lý do không ra PR. */
+  createPr(req: CreatePrRequest): Promise<CreatePrResult>;
   /** Gỡ worktree mà một lần tạo trước bỏ dở (`resumeSessionWorktree` đã kiểm). */
   discardHalfWorktree(half: HalfWorktree, signal?: AbortSignalLike): Promise<void>;
   /** Cần `gitDir` từ `addWorktree`; thiếu → `dirty_tree` (không tin file `.git` trong cây). */
