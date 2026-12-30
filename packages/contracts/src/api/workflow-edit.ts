@@ -1,0 +1,155 @@
+// Soạn workflow của người dùng (F05 R2–R11, plan F05 §12.4; Phase 3): kiểm lỗi, lưu, xoá, xuất, chạy thử và topic `workflows`.
+// Giao diện không tự kiểm YAML: engine chạy `validateWorkflow` cho cả lúc gõ, lúc lưu và lúc nạp (AC-05-06). `save`, `delete`,
+// `export` chỉ gọi được từ giao diện (INV-10). `trustInfo` / `trust` cho nguồn `user`: `workflow-trust.ts` (T-05-25).
+import { z } from 'zod';
+import { IdSchema } from '../common.ts';
+import { utf8Bytes } from '../memory.ts';
+import { ParamsSchema, StepIdSchema, WORKFLOW_LIMITS, WorkflowIdSchema, WorkflowSourceSchema } from '../workflow.ts';
+import { EmptyInputSchema, OkOutputSchema, endpoint } from './endpoint.ts';
+import { WORKFLOW_TRUST_LIMITS } from './trust.ts';
+import { PreviewStepSchema } from './workflow.ts';
+
+/**
+ * `text`: số ký tự nhận khi đang soạn, rộng hơn trần của file (`WORKFLOW_LIMITS.maxFileBytes`) để engine trả lỗi có số dòng thay vì
+ * `invalid_input`. `runs`: số lượt bước của một lần chạy thử; quá thì dừng với `end.state` là `truncated`.
+ */
+export const WORKFLOW_EDIT_LIMITS = { text: WORKFLOW_TRUST_LIMITS.promptTotalBytes, issues: 200, runs: 500, failTimes: 20 } as const;
+
+/** `reason` của lỗi lệnh soạn (02 §13), ngoài `workflow_changed`: `validation_failed` với mã đầu, `conflict` với hai mã sau. */
+export const WORKFLOW_EDIT_ERROR_REASONS = ['workflow_invalid', 'workflow_exists', 'export_file_exists'] as const;
+
+const sha256 = z.string().regex(/^[0-9a-f]{64}$/);
+
+/**
+ * Đường dẫn file prompt so với thư mục của workflow, dấu `/`. Không có `.` / `..`, ổ đĩa, ký tự điều khiển, ký tự ẩn hay ký tự Windows
+ * cấm. Engine vẫn kiểm lại trên đĩa (tên thiết bị, symlink) như `prompt_file` lúc chạy.
+ */
+export const WorkflowPromptPathSchema = z
+  .string()
+  .max(260)
+  .regex(/^(?!\.{1,2}(?:\/|$))[^/\\:*?"<>|\p{Cc}\p{Cf}\u2028\u2029]+(?:\/(?!\.{1,2}(?:\/|$))[^/\\:*?"<>|\p{Cc}\p{Cf}\u2028\u2029]+)*$/u);
+
+export const WorkflowPromptDraftSchema = z.strictObject({ path: WorkflowPromptPathSchema, text: z.string().max(WORKFLOW_EDIT_LIMITS.text) });
+export type WorkflowPromptDraft = z.infer<typeof WorkflowPromptDraftSchema>;
+
+/** Windows không phân biệt hoa thường: hai đường dẫn chỉ khác hoa thường là cùng một file. */
+const promptsSchema = z
+  .array(WorkflowPromptDraftSchema)
+  .max(WORKFLOW_LIMITS.maxSteps)
+  .refine((ps) => new Set(ps.map((p) => p.path.toLowerCase())).size === ps.length, { message: 'duplicate_prompt' });
+const yaml = z.string().max(WORKFLOW_EDIT_LIMITS.text);
+/** Bản đang soạn. `prompts` vắng một file → engine đọc bản trên đĩa của người dùng, không có thì là lỗi ở dòng `prompt_file`. */
+const draft = { yaml, prompts: promptsSchema.optional() };
+
+export interface WorkflowDraft {
+  yaml: string;
+  prompts: readonly WorkflowPromptDraft[];
+}
+
+/**
+ * Chuỗi để băm SHA-256 thành `hash` của các lệnh soạn: chữ gốc của file và mọi prompt, không phụ thuộc thứ tự prompt. **Khác** `hash` của
+ * `workflow.get` và `expectedWorkflow` (băm workflow đã parse): sửa chú thích hay prompt cũng đổi mã này.
+ */
+export function workflowDraftHashInput(d: WorkflowDraft): string {
+  return JSON.stringify([d.yaml, d.prompts.map((p) => JSON.stringify([p.path, p.text])).sort()]);
+}
+
+export const WORKFLOW_ISSUE_SEVERITIES = ['error', 'warning'] as const;
+/** Một lỗi hay cảnh báo của bản đang soạn. `warning` không chặn lưu: tham chiếu theo project khi chưa chọn project (F05 R11). */
+export const WorkflowDraftIssueSchema = z.strictObject({
+  severity: z.enum(WORKFLOW_ISSUE_SEVERITIES),
+  /** Khoá i18n; cùng mã với `WorkflowIssue.code`. */
+  code: z.string().regex(/^[a-z][a-z0-9_]{0,63}$/),
+  path: z.array(z.union([z.string().max(1000), z.number().int().nonnegative()])).max(50),
+  /** Dòng trong YAML, từ 1. Lỗi của cả file ở dòng 1. */
+  line: z.number().int().positive(),
+  message: z.string().max(1000),
+  /** Tên gần đúng nhất, ví dụ `check` cho `chek` (AC-05-02). */
+  suggestion: z.string().min(1).max(200).optional(),
+});
+export type WorkflowDraftIssue = z.infer<typeof WorkflowDraftIssueSchema>;
+
+export const WorkflowValidateOutputSchema = z
+  .strictObject({
+    issues: z.array(WorkflowDraftIssueSchema).max(WORKFLOW_EDIT_LIMITS.issues),
+    /** Bảng bước như `workflow.preview`, `when` tính với tham số mặc định; null = chưa đọc được các bước. */
+    steps: z.array(PreviewStepSchema).max(2 * WORKFLOW_LIMITS.maxSteps).nullable(),
+  })
+  .refine((o) => o.steps !== null || o.issues.some((i) => i.severity === 'error'), { message: 'no_steps_needs_error', path: ['issues'] });
+export type WorkflowValidateOutput = z.infer<typeof WorkflowValidateOutputSchema>;
+
+/** Kịch bản chạy thử (F05 R7). Bước không nhắc tới thì đạt ngay. */
+export const DryRunScenarioSchema = z.strictObject({
+  params: ParamsSchema.default({}),
+  /** Bước → số lần trượt liên tiếp trước khi đạt. */
+  fail: z.record(StepIdSchema, z.number().int().positive().max(WORKFLOW_EDIT_LIMITS.failTimes)).default({}),
+  /** Bước `decide` → nhãn; null = "không chắc" (AC-05-11). */
+  labels: z.record(StepIdSchema, z.string().min(1).max(200).nullable()).default({}),
+});
+export type DryRunScenario = z.infer<typeof DryRunScenarioSchema>;
+
+export const DryRunStepSchema = z.strictObject({
+  stepId: StepIdSchema,
+  /** Lần chạy thứ mấy của bước này, từ 1. */
+  attempt: z.number().int().positive(),
+  result: z.enum(['passed', 'failed', 'skipped']),
+  /** Chỉ bước `decide`; null = "không chắc". */
+  label: z.string().min(1).max(200).nullable().optional(),
+  /** `when` đọc kết quả của bước khác bước `decide`: lúc chạy thật có thể đi khác. */
+  dependsOnResult: z.literal(true).optional(),
+});
+export const DryRunOutputSchema = z.strictObject({
+  /** Theo đúng thứ tự runner đi qua. */
+  runs: z.array(DryRunStepSchema).max(WORKFLOW_EDIT_LIMITS.runs),
+  end: z.strictObject({
+    state: z.enum(['succeeded', 'failed', 'truncated']),
+    /** Mã của runner (02 §13), ví dụ `stuck`; null = không có. */
+    reason: z.string().regex(/^[a-z][a-z0-9_]{0,63}$/).nullable(),
+  }),
+});
+export type DryRunOutput = z.infer<typeof DryRunOutputSchema>;
+
+const projectSource = { message: 'source_needs_project', path: ['projectId'] };
+const hasProject = (i: { source: string; projectId?: string | undefined }) => i.source !== 'project' || i.projectId !== undefined;
+/** Đúng dòng của một nguồn, kể cả dòng bị che. Nguồn `project` đọc ở commit cấu hình mặc định. */
+const one = { id: WorkflowIdSchema, source: WorkflowSourceSchema, projectId: IdSchema.optional() };
+const jsonSchema = z.record(z.string(), z.unknown());
+
+export const WorkflowSaveInputSchema = z
+  .strictObject({ yaml, prompts: promptsSchema, expectedHash: sha256.nullable() })
+  .refine((i) => i.prompts.every((p) => !/\.ya?ml$/i.test(p.path)), { message: 'prompt_is_workflow_file', path: ['prompts'] })
+  .refine((i) => i.prompts.every((p) => utf8Bytes(p.text) <= WORKFLOW_TRUST_LIMITS.promptBytes), { message: 'prompt_too_large', path: ['prompts'] })
+  .refine((i) => i.prompts.reduce((n, p) => n + utf8Bytes(p.text), 0) <= WORKFLOW_TRUST_LIMITS.promptTotalBytes, {
+    message: 'prompts_too_large',
+    path: ['prompts'],
+  });
+
+export const workflowEditQueries = {
+  /** JSON Schema của `aidev/workflow@1` và của `with` từng loại bước (khoá = `uses`), để gợi ý khi gõ. */
+  'workflow.schema': endpoint(EmptyInputSchema, z.strictObject({ schema: jsonSchema, steps: z.record(z.string().min(1).max(40), jsonSchema) })),
+  /** Chữ gốc để mở và nhân bản. Prompt không đọc được thì không có trong `prompts`; `workflow.validate` báo lỗi đúng dòng. */
+  'workflow.source': endpoint(z.strictObject(one).refine(hasProject, projectSource), z.strictObject({ yaml, hash: sha256, prompts: promptsSchema })),
+  /** Không ghi gì. `projectId` = "Kiểm tra theo project" (F05 R11). */
+  'workflow.validate': endpoint(z.strictObject({ ...draft, projectId: IdSchema.optional() }), WorkflowValidateOutputSchema),
+  /** Không gọi agent, không worktree, không ghi DB của app. Bản đang soạn có lỗi → `validation_failed` / `workflow_invalid`. */
+  'workflow.dryRun': endpoint(z.strictObject({ ...draft, scenario: DryRunScenarioSchema }), DryRunOutputSchema),
+} as const;
+
+export const workflowEditCommands = {
+  /**
+   * Ghi vào thư mục của người dùng. `expectedHash`: `hash` lúc mở, null = tạo mới (đã có file → `conflict` / `workflow_exists`). Khác bản
+   * trên đĩa, hay `id` trong YAML đã đổi → `conflict` / `workflow_changed`. Còn lỗi → `validation_failed` / `workflow_invalid`.
+   */
+  'workflow.save': endpoint(WorkflowSaveInputSchema, z.strictObject({ id: WorkflowIdSchema, hash: sha256 })),
+  /** Xoá hẳn workflow của người dùng, kèm prompt không workflow nào khác dùng. Khác bản trên đĩa → `conflict` / `workflow_changed`. */
+  'workflow.delete': endpoint(z.strictObject({ id: WorkflowIdSchema, expectedHash: sha256 }), OkOutputSchema),
+  /** Tạo file trong `targetDir`; `files` là đường dẫn so với thư mục đó. Đã có một file → `conflict` / `export_file_exists`, không ghi gì. */
+  'workflow.export': endpoint(
+    z.strictObject({ ...one, targetDir: z.string().min(1).max(4096) }).refine(hasProject, projectSource),
+    z.strictObject({ files: z.array(z.string().min(1).max(260)).min(1).max(WORKFLOW_LIMITS.maxSteps + 1) }),
+  ),
+} as const;
+
+/** `workflows`: thư mục của người dùng vừa đổi. `ids` rỗng = có đổi nhưng không rõ workflow nào (file hỏng): đọc lại cả danh sách. */
+export const WorkflowsTopicEventSchema = z.strictObject({ type: z.literal('workflows_changed'), ids: z.array(WorkflowIdSchema).max(500) });
+export type WorkflowsTopicEvent = z.infer<typeof WorkflowsTopicEventSchema>;
