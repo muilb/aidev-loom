@@ -304,6 +304,7 @@ Lần đưa đi (`send.ts`) đổi kế hoạch thành các bước:
 - **Mã và nội dung của mọi lệnh được ghi vào `send_json` trước khi gửi lệnh đầu tiên**, để gửi lại đúng mã với đúng nội dung. Nội dung đi qua cửa gửi duy nhất (che secret) như mọi lệnh khác.
 - **Số bản mới sau `card.update`**: trạm trả lời thì engine ghi `rev` trả về vào dòng của thẻ trong `plan_json`, cùng một transaction với `step: 'assigned'`, trước khi gửi `card.move`. Mất câu trả lời thì kế hoạch còn `rev` cũ mà bảng đã có bản mới, nên "Đưa tiếp" gửi lại lệnh cũ với mã cũ **trước** khi so bản: trạm trả đúng kết quả lần trước, kèm số bản. Chỉ thẻ không còn lệnh nào chờ trả lời mới đem so.
 - Mở app khi `send_json` còn `sending` → đổi thành `stopped`, chờ người dùng bấm "Đưa tiếp". App không tự gửi.
+- Nối lại trạm khi còn lệnh chưa có kết quả → `reason` của lần đưa đi thành `not_joined`. Màn hình thấy `stopped`, `not_joined` trong lúc trạm đang nối thì hiện câu nhắc ở R41.
 - Thêm vào sprint đang mở: thẻ sang `ready` thì trạm tự gắn sprint đang mở, nên engine kiểm ngay trước **mỗi lần bắt đầu và đưa tiếp** rằng sprint đang mở đúng là sprint đã chọn. Sprint khác → `stopped`, lý do `sprint_already_open`.
 - Kế hoạch đổi trong lúc `stopped` → thẻ nào còn nguyên `rev`, người, cỡ thì giữ mã cũ; thẻ khác có mã mới. Thẻ đã `assigned` thì chỉ còn lệnh chuyển.
 - Thẻ đã `ready` ra khỏi `plan` ngay khi trạm trả lời; `send` vẫn giữ để đếm "5/9".
