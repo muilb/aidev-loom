@@ -58,6 +58,8 @@ interface ProjectOpts {
   checkScript?: string;
   /** Khối `pr` của `.aidev/project.yaml` (một dòng). */
   pr?: string;
+  /** File `pr.mjs` commit cùng project, làm công cụ tạo PR giả. */
+  prScript?: string;
 }
 
 /** Project (clone của remote bare khi `remote`) có `checks.yaml` với check `unit` chạy `git --version`. */
@@ -65,7 +67,7 @@ function project(remote: boolean, o: ProjectOpts = {}): { repo: string; bare: st
   const { root: own, ...content } = o;
   const build = (home: string): void => buildProject(home, remote, content);
   // Thư mục gốc do ca chọn (đường dẫn đặc biệt): dựng thẳng ở đó.
-  const root = own ?? fixture('aidev pr ', [remote, content.lfs === true, content.checkScript ?? null, content.pr ?? null], build);
+  const root = own ?? fixture('aidev pr ', [remote, content.lfs === true, content.checkScript ?? null, content.pr ?? null, content.prScript ?? null], build);
   if (own !== undefined) build(own);
   return { repo: path.join(root, 'dự án'), bare: remote ? path.join(root, 'remote.git') : null, root };
 }
@@ -78,6 +80,7 @@ function buildProject(root: string, remote: boolean, o: Omit<ProjectOpts, 'root'
   git(repo, 'config', 'user.email', 'dev@example.invalid');
   if (o.checkScript) fs.writeFileSync(path.join(repo, 'long.mjs'), o.checkScript);
   fs.writeFileSync(path.join(repo, '.aidev', 'checks.yaml'), `schema: aidev/checks@1\nchecks:\n  unit: { run: "${o.checkScript ? 'node long.mjs' : 'git --version'}", timeout: 60 }\n`);
+  if (o.prScript) fs.writeFileSync(path.join(repo, 'pr.mjs'), o.prScript);
   if (o.pr) fs.writeFileSync(path.join(repo, '.aidev', 'project.yaml'), `schema: aidev/project@1\npr: ${o.pr}\n`);
   fs.writeFileSync(path.join(repo, 'a.ts'), 'export const a = 1;\n');
   if (o.lfs) {
@@ -346,6 +349,32 @@ fs.writeFileSync(file, zlib.deflateSync(Buffer.concat([Buffer.from('tree ' + bod
     expect(s.events('pr_created')).toEqual([{ kind: 'compare', via: 'link', branch: s.ws().branch, baseBranch: 'main' }]);
     const content = await s.call('query', 'session.prContent', { sessionId: s.sessionId });
     expect(content).toMatchObject({ ok: true, output: { title: 'sửa a', body: expect.stringContaining('Nguồn gốc (aidev)') } });
+  }, 60_000);
+
+  it('AC-10-24, INV-21: `pr.create` đã tin cậy → chạy trong worktree đã làm sạch, đủ đối số, body ở file tạm đã xoá; không gọi gh', async () => {
+    const prScript = `import fs from 'node:fs';
+const args = process.argv.slice(2);
+const file = args.find((a) => a.startsWith('--description-file=')).slice(19);
+fs.writeFileSync('pr-log.json', JSON.stringify({ args, file, body: fs.readFileSync(file, 'utf8'), left: fs.existsSync('rac/x') }));
+console.log('đang tạo');
+console.log('https://git.example.test/team/app/-/merge_requests/12');
+`;
+    const pr = '{ host: gitlab, create: [node, pr.mjs, "--source-branch={branch}", "--target-branch={base}", "--title={title}", "--description-file={body_file}"] }';
+    const title = 'a" & echo x %PATH% !y!';
+    const s = await (await bootEngine({ remote: true, pr, prScript })).start((cwd) => {
+      write(cwd, '.gitignore', 'rac/\n');
+      write(cwd, 'rac/x', 'agent để lại');
+    }, title);
+    expect(await s.waitState(SUCCEEDED_OR_END)).toMatchObject({ state: 'succeeded' });
+    const url = 'https://git.example.test/team/app/-/merge_requests/12';
+    expect(JSON.parse(s.run('pr')?.out ?? '{}')).toMatchObject({ kind: 'pr', url, via: 'command', pushedSha: git(s.ws().path, 'rev-parse', 'HEAD') });
+    expect(s.events('pr_created')).toEqual([{ kind: 'pr', url, via: 'command', branch: s.ws().branch, baseBranch: 'main' }]);
+    const log = JSON.parse(fs.readFileSync(path.join(s.ws().path, 'pr-log.json'), 'utf8')) as { args: string[]; file: string; body: string; left: boolean };
+    expect(log.args).toEqual([`--source-branch=${s.ws().branch}`, '--target-branch=main', `--title=${title}`, `--description-file=${log.file}`]);
+    expect(log.body).toContain('Nguồn gốc (aidev)');
+    expect(log.left).toBe(false);
+    expect(fs.existsSync(log.file)).toBe(false);
+    expect(s.gh.some((c) => c.args[0] === 'pr')).toBe(false);
   }, 60_000);
 
   it('AC-10-06: project không có remote → git.pr passed, kind local, không push, không gọi gh pr create', async () => {
