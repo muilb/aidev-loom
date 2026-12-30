@@ -20,7 +20,7 @@ import { DecisionEscalatedPayloadSchema, DecisionMadePayloadSchema } from './dec
 import { AgentHandoffPayloadSchema, ToolBlockedPayloadSchema } from './event-payloads.ts';
 import { SettingsChangedPayloadSchema } from './settings.ts';
 import { StepIdSchema, WORKFLOW_LIMITS, WorkflowIdSchema } from './workflow.ts';
-import { BaseConflictPayloadSchema } from './workspace.ts';
+import { BaseConflictPayloadSchema, PrFeedbackGivenPayloadSchema, PrUpdatedPayloadSchema } from './workspace.ts';
 
 const count = z.number().int().nonnegative();
 const hex64 = z.string().regex(/^[0-9a-f]{64}$/);
@@ -85,7 +85,12 @@ export const DOMAIN_EVENT_PAYLOAD_SCHEMAS = {
     projectId: IdSchema,
     changes: z.record(z.string().min(1).max(64), z.strictObject({ before: z.string().nullable(), after: z.string() })),
   }),
+  /** `hash` băm chữ gốc và các prompt (`workflowDraftHashInput`). `confirmed` = người dùng xác nhận bản sửa ngoài app (T-05-25). */
+  workflow_saved: z.strictObject({ id: WorkflowIdSchema, hash: hex64, cause: z.enum(['editor', 'confirmed']) }),
+  workflow_deleted: z.strictObject({ id: WorkflowIdSchema, hash: hex64 }),
   audit_exported: z.strictObject({ filter: AuditFilterSchema, count, includeTranscripts: z.boolean() }),
+  pr_updated: PrUpdatedPayloadSchema,
+  pr_feedback_given: PrFeedbackGivenPayloadSchema,
   ...BOARD_EVENT_PAYLOAD_SCHEMAS,
 } as const satisfies Partial<Record<DomainEventType, z.ZodType>>;
 

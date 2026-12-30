@@ -3,6 +3,7 @@
 import type { ApiOutput, Project, ProjectSettingsPatch, TrustInfo } from '@aidev/contracts';
 import type { KernelRouter, KernelServices } from '@aidev/kernel';
 import { type CleanupPort, cleanupWorktrees, deleteRemoteBranches, remoteBranches } from '@aidev/service-project-cleanup';
+import { type SelfTestPort, projectChecks, selfTestChecks } from '@aidev/service-project-checks';
 import { assertBaseBranch, listProjects, projectsHealth, removeProject, requireActive, updateProject } from './manage.ts';
 import { projectFail, registerProject } from './register.ts';
 import type { RepoInspector } from './repo-port.ts';
@@ -10,7 +11,6 @@ import { createProjectStore, type ProjectRow, teamRefOf, toProject, withBaseBran
 import type { ConfigGitPort } from './trust-config.ts';
 import { type TeamLock, readTeamLock } from './team-lock.ts';
 import { grantTrust, refreshTrust, trustInfo } from './trust-flow.ts';
-import { type SelfTestPort, selfTestChecks } from './self-test.ts';
 
 export type { GitIdentity, RepoInspection, RepoInspector } from './repo-port.ts';
 export type { ConfigGitPort, ConfigReader, ConfigSnapshot, TrustReview } from './trust-config.ts';
@@ -20,7 +20,7 @@ export { createProjectGate } from './gate.ts';
 export { grantWorkflowTrust, workflowFileTrust, workflowTrustGate, type WorkflowFileRead, type WorkflowFilesPort } from './workflow-trust.ts';
 export { createProjectReadScope, type ReadScopeDeps } from './read-scope.ts';
 export { type CleanupPort, type SessionWs, sessionWorkspaces } from '@aidev/service-project-cleanup';
-export type { SelfTestPort } from './self-test.ts';
+export type { SelfTestPort } from '@aidev/service-project-checks';
 export type { ProjectGateDeps } from './gate.ts';
 export type { BaseUnavailable, PinnedBase, WorkspacePrecheckPort } from './workspace-precheck.ts';
 export { commandsHash, sortCommands } from '@aidev/service-config';
@@ -149,18 +149,18 @@ export function registerProjectHandlers(router: KernelRouter, deps: ProjectDeps 
     // Chạy thử bản nháp làm ở T-08-29; tới lúc đó phải từ chối, không chạy Self-test thường thay vào (F08 R15).
     if (input.draft) throw projectFail('unsupported', 'Chưa chạy thử được bản nháp ở bản này', { reason: 'not_implemented' });
     if (!deps.selfTest || !deps.config) throw projectFail('unsupported', 'Engine chưa nối Self-test', { reason: 'not_configured' });
-    return selfTestChecks(deps.selfTest, deps.config, requireActive(store, input.projectId), input);
+    const { id, path, meta } = requireActive(store, input.projectId);
+    return selfTestChecks(deps.selfTest, deps.config, { id, path, trusted: meta.trustedCommands }, input);
   });
-  // `project.config` thuộc `service-config` (T-12-17); nối ở đây vì chỉ `service-project` biết project (cạnh project → config).
+  // `project.config` thuộc `service-config` (T-12-17), `project.checks` thuộc `service-project-checks` (ADR-029); nối ở đây vì chỉ
+  // `service-project` biết project.
   const config = deps.config;
   if (config) {
-    registerConfigHandlers(router, {
-      git: config,
-      appVersion: deps.appVersion,
-      project: (id) => {
-        const row = store.getActive(id);
-        return row && teamRefOf(row);
-      },
-    });
+    const project = (id: string) => {
+      const row = store.getActive(id);
+      return row && teamRefOf(row);
+    };
+    registerConfigHandlers(router, { git: config, appVersion: deps.appVersion, project });
+    router.handle('project.checks', ({ projectId }) => projectChecks({ git: config, project }, projectId));
   }
 }

@@ -1,7 +1,7 @@
 // Cổng kích thước (03 §5) + chỉ số sức khỏe (03 §6).
 // - LOC từng package (không tính test) ≤ trần trong `PACKAGE_LOC_BUDGETS` (quy tắc ADR-013 §4, bảng trần ADR-014 §4:
 //   lõi `kernel` 9 000 theo ADR-017, `service-memory` 3 000 theo ADR-016, `service-memory-retrieval` 2 400 theo ADR-018,
-//   `service-board` 1 600 và `service-board-claims` 600 theo ADR-026, `service-station-link` 1 000 theo ADR-023, `service-board-take` 500 theo ADR-024, `station-board` 1 200 và `apps/station` 1 600 theo ADR-025). Thư mục dưới `packages/services/` chưa có trần → fail; đạt 90 % trần → cảnh báo (không fail).
+//   `service-board` 1 600 và `service-board-claims` 600 theo ADR-026, `service-station-link` 1 000 theo ADR-023, `service-board-take` 500 theo ADR-024, `service-review` 400 và `service-findings` 800 theo ADR-027, `station-board` 1 200 và `apps/station` 1 600 theo ADR-025). Thư mục dưới `packages/services/` chưa có trần → fail; đạt 90 % trần → cảnh báo (không fail).
 // - Bundle renderer (JS + CSS trong `apps/ui/dist`) ≤ 1,75 MiB (01 §3.2, ADR-021). Khi `apps/ui` có `vite.config.ts`,
 //   cổng tự chạy `vite build` trước khi đo (T-16-03) để CI luôn đo bản mới; `--no-build` đo bản đã có.
 // Giới hạn từng file / hàm / step / component do ESLint `max-lines` ép.
@@ -23,6 +23,8 @@ export const PACKAGE_LOC_BUDGETS: Readonly<Record<string, number>> = {
   'packages/services/project': 1600,
   // Tách từ `service-project` (ADR-022).
   'packages/services/project-cleanup': 300,
+  // ADR-029: phần của tab Checks tách từ `project` và `config`.
+  'packages/services/project-checks': 800,
   'packages/services/views': 1400,
   'packages/services/agents': 1000,
   'packages/services/workflow-catalog': 1000,
@@ -34,7 +36,8 @@ export const PACKAGE_LOC_BUDGETS: Readonly<Record<string, number>> = {
   // ADR-014 §2, §4: bốn package dịch vụ mới, khung do T-06-44 tạo.
   'packages/services/decisions': 900,
   'packages/services/audit': 1000,
-  'packages/services/review': 600,
+  'packages/services/review': 400,
+  'packages/services/findings': 800,
   'packages/services/config': 1200,
   // Plan F17 §3: phần nối trạm trong engine và trạm tin, khung do T-17-05 tạo.
   'packages/services/board': 1600,
