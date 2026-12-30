@@ -72,20 +72,20 @@ describe('thư mục tạm của test (T-16-64)', () => {
     expect(check('--roots').status).toBe(0);
     const [a, b] = [deadPid(), deadPid()];
     const make = () => {
-      for (const d of [`at-${a}/engine a`, `at-${a}/repo b`, `at-${b}`, `at-${process.pid}/đang chạy`]) fs.mkdirSync(path.join(tmp, d), { recursive: true });
+      for (const d of [`aidt-${a}/engine a`, `aidt-${a}/repo b`, `aidt-${b}`, `aidt-${process.pid}/đang chạy`]) fs.mkdirSync(path.join(tmp, d), { recursive: true });
     };
     make();
     // Xoá không được → kể từng mục; lượt đang chạy thì không đụng.
-    expect(leftTestTemps(tmp, () => false).map((p) => path.relative(tmp, p).replaceAll('\\', '/')).sort()).toEqual([`at-${a}/engine a`, `at-${a}/repo b`, `at-${b}`].sort());
+    expect(leftTestTemps(tmp, () => false).map((p) => path.relative(tmp, p).replaceAll('\\', '/')).sort()).toEqual([`aidt-${a}/engine a`, `aidt-${a}/repo b`, `aidt-${b}`].sort());
     expect(check('--roots').status).toBe(0);
-    expect(fs.readdirSync(tmp).filter((n) => n.startsWith('at-'))).toEqual([`at-${process.pid}`]);
+    expect(fs.readdirSync(tmp).filter((n) => n.startsWith('aidt-'))).toEqual([`aidt-${process.pid}`]);
   });
 });
 
 describe('thư mục tạm bị giữ (T-16-64)', () => {
   // Chỉ Windows không cho xoá thư mục mà một tiến trình đang đứng trong đó.
   it.runIf(win)('tiến trình do test mở còn chạy → CI đỏ, nói còn mấy mục', async () => {
-    const held = path.join(tmp, `at-${deadPid()}`, 'engine');
+    const held = path.join(tmp, `aidt-${deadPid()}`, 'engine');
     fs.mkdirSync(held, { recursive: true });
     const saved = path.join(tmp, 'roots.json');
     fs.writeFileSync(saved, JSON.stringify(driveRootEntries()));

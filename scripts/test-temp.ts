@@ -5,8 +5,8 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
-/** `at-<pid>`: ngắn hết mức, vì vài test git trên Windows đã sát giới hạn 260 ký tự của đường dẫn. */
-export const TEST_TEMP_PREFIX = 'at-';
+/** `aidt-<pid>`: ngắn, vì vài test git trên Windows đã sát giới hạn 260 ký tự của đường dẫn. */
+export const TEST_TEMP_PREFIX = 'aidt-';
 const OWNER = new RegExp(`^${TEST_TEMP_PREFIX}(\\d+)$`);
 /** Windows đọc `TEMP`, `TMP`; hệ khác đọc `TMPDIR`. */
 const TEMP_VARS = ['TEMP', 'TMP', 'TMPDIR'] as const;
