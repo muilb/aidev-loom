@@ -205,15 +205,19 @@ export type ProjectHealth = z.infer<typeof ProjectHealthSchema>;
 export const ProjectBriefSchema = z.strictObject({ id: IdSchema, name: z.string().min(1).max(200), path: z.string().min(1).max(4096) });
 export type ProjectBrief = z.infer<typeof ProjectBriefSchema>;
 
+export const TURN_NOTES = { count: 20, chars: 1200 } as const;
 /**
  * Một mục transcript (F03 R4). `agent` = event provider đã che secret (INV-12); `user` = tin nhắn người dùng; `turn` = mở lượt
  * (thẻ lượt, F06 §5). `turn.unscoped`: lượt này chạy không bị giới hạn đọc nhờ `allowUnscopedProviders` (cùng nghĩa
  * `AgentResolution.unscoped`, AC-06-18), tính lúc mở lượt; vắng = không cần nhãn (transcript cũ không có trường này).
+ * `turn.notes`: điều app cần báo cho người xem về đầu vào của lượt, như file nhạy cảm bị bỏ khỏi `context` của bước `review` (F07 R1b);
+ * không phải lời của agent. Vắng = không có gì.
  */
 export const TranscriptItemSchema = z.union([
   z.strictObject({ type: z.literal('user'), text: z.string(), attachments: z.array(AttachmentRefSchema).min(1).max(ATTACHMENTS_PER_INPUT).optional() }),
   z.strictObject({
     type: z.literal('turn'), agent: AgentChoiceSchema, unscoped: z.literal(true).optional(),
+    notes: z.array(z.string().min(1).max(TURN_NOTES.chars)).min(1).max(TURN_NOTES.count).optional(),
     /** Đính kèm của các tin trước mà phiên mới của hãng chưa thấy (F18 R16), để báo và cho đính kèm lại. */
     unseen: z.array(AttachmentRefSchema).min(1).max(ATTACHMENT_LIMITS.listed).optional(),
   }),
