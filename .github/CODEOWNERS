@@ -37,6 +37,8 @@
 /packages/services/board-take/        @muilb
 # ADR-026: phần giữ thẻ và báo trạm tách từ `board`.
 /packages/services/board-claims/      @muilb
+# ADR-031: lập sprint.
+/packages/services/board-plan/        @muilb
 # ADR-030: góp ý trên PR GitHub.
 /packages/services/pr-feedback/       @muilb
 /apps/station/                        @muilb

@@ -285,7 +285,7 @@ Phải quyết trước T-17-19: xem câu hỏi 1 ở §10. T-17-18 nhỏ, vẫn
 |---|---|
 | Hình dạng kế hoạch, `plannedCard`, `planItemState` (thẻ đi được chưa, còn thiếu gì) | `contracts/src/board/plan.ts`: màn hình và engine cùng gọi, bên trong là `readyGaps` của R5 |
 | Lệnh `board.plan.*`, tiến độ lần đưa đi | `contracts/src/api/board.ts` |
-| Bảng `board_plan`: `project_id` khoá chính, `rev`, `plan_json`, `send_json`, `updated_at` | `adapters/store`, migration **013** |
+| Bảng `board_plan`: `project_id` khoá chính, `rev`, `plan_json`, `send_json`, `updated_at`, `member_id` (người đã nối trạm lúc lưu; lúc nối lại, dòng của người khác bị xoá) | `adapters/store`, migration **012** |
 | Giữ bản nháp; gửi theo loạt | gói mới `packages/services/board-plan` (ADR-031) |
 | Nối lệnh, cổng gửi tới trạm và bảng đang có | `service-board/src/handlers.ts` |
 | Màn hình | `apps/ui/src/screens/board/plan/` |
