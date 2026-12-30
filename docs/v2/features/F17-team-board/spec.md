@@ -1,21 +1,23 @@
 # F17 — Bảng việc nhóm
-Trạng thái: approved (Owner chọn hướng 2026-12-27: nhóm tự chạy trạm tin, nhận việc một lần cho cả sprint, làm ở đầu Phase 3; duyệt bản này và giữ hai điểm R13, R23b ngày 2026-12-29 trong chat Claude Duet, PR #746; R10b, R32b, AC-17-24 … AC-17-35 thêm khi viết plan, chờ Owner duyệt khi merge PR; R32 năm ý về sao lưu và khôi phục, Owner chốt 2026-12-29; §5 cách hiện bảng, chi tiết thẻ và mục Trạm, AC-17-34 bốn giá trị, Owner chốt sáu điểm 2026-12-29 sau khi xem ảnh; R12, R14, R17, R24, đóng chi tiết thẻ bằng `Esc` (§5), `actor` của event audit (§6), AC-17-36 … AC-17-39, Owner duyệt khi merge PR #814; R20 lý do không gửi được, R24 chọn 8 bảng nghe trực tiếp, R23b và AC-17-23 không còn commit của lần trước, §5 nhớ project đang chọn, Owner duyệt khi merge PR #817; R11 thẻ bị trả lại phải nhận lại, AC-17-40, Owner chốt 2026-12-29; R14 không tải được bảng, chờ Owner duyệt khi merge PR; §5 ẩn và hiện cột, AC-17-41, Owner chốt 2026-12-29 sau khi xem ảnh)   Phase: 3   Owner: Lê Bá Mùi   Liên quan: ADR-019, INV-10, INV-12, INV-21, INV-22, INV-23, INV-24, NFR-07, NFR-09, NFR-10, F02, F03, F09, F10, F12, F13, F16
+Trạng thái: approved (Owner chọn hướng 2026-12-27: nhóm tự chạy trạm tin, nhận việc một lần cho cả sprint, làm ở đầu Phase 3; duyệt bản này và giữ hai điểm R13, R23b ngày 2026-12-29 trong chat Claude Duet, PR #746; R10b, R32b, AC-17-24 … AC-17-35 thêm khi viết plan, chờ Owner duyệt khi merge PR; R32 năm ý về sao lưu và khôi phục, Owner chốt 2026-12-29; §5 cách hiện bảng, chi tiết thẻ và mục Trạm, AC-17-34 bốn giá trị, Owner chốt sáu điểm 2026-12-29 sau khi xem ảnh; R12, R14, R17, R24, đóng chi tiết thẻ bằng `Esc` (§5), `actor` của event audit (§6), AC-17-36 … AC-17-39, Owner duyệt khi merge PR #814; R20 lý do không gửi được, R24 chọn 8 bảng nghe trực tiếp, R23b và AC-17-23 không còn commit của lần trước, §5 nhớ project đang chọn, Owner duyệt khi merge PR #817; R11 thẻ bị trả lại phải nhận lại, AC-17-40, Owner chốt 2026-12-29; R14 không tải được bảng, chờ Owner duyệt khi merge PR; §5 ẩn và hiện cột, AC-17-41, Owner chốt 2026-12-29 sau khi xem ảnh; R23 sửa tiếp trong PR đang review, R23c, AC-17-13, AC-17-42 đến AC-17-45, Owner chốt hướng 2026-12-30, chờ Owner duyệt câu chữ khi merge PR; R17 huỷ cả session sửa theo góp ý, Owner chọn ngày 2026-12-30; R13 đếm cả session chờ trả lời, đúng như đang chạy, chờ Owner duyệt khi merge PR; §2 lập sprint, §4.7 R36 đến R41, AC-17-46 đến AC-17-52, theo đề xuất, Owner duyệt khi gộp PR này)   Phase: 3   Owner: Lê Bá Mùi   Liên quan: ADR-019, INV-10, INV-12, INV-21, INV-22, INV-23, INV-24, NFR-07, NFR-09, NFR-10, F02, F03, F09, F10, F12, F13, F16
 
 ## 1. Mục tiêu
 Nhóm 2 tới 5 người làm chung một sprint trên một bảng việc. Mỗi người nhận việc một lần, máy của họ tự chạy lần lượt và dừng chờ duyệt trước khi tạo PR.
 
 ## 2. Phạm vi
-- Trong: trạm tin (dịch vụ nhỏ nhóm tự chạy trên một máy luôn bật, ADR-019), bảng năm cột, một sprint đang mở cho mỗi project, nhận việc mức 0 và mức 1, người khác xác nhận xong, xem bảng khi mất mạng, sao lưu trạm.
+- Trong: trạm tin (dịch vụ nhỏ nhóm tự chạy trên một máy luôn bật, ADR-019), bảng năm cột, một sprint đang mở cho mỗi project, lập sprint (chọn thẻ, gán người, đưa cả nhóm sang "Sẵn sàng"), nhận việc mức 0 và mức 1, người khác xác nhận xong, xem bảng khi mất mạng, sao lưu trạm.
 - Ngoài: tự nhận việc theo điều kiện, máy chung chạy việc cho cả nhóm, agent tạo hay chia thẻ, tổng kết do agent viết, bước giao việc trong workflow, nhiều sprint song song, điểm số và biểu đồ, phân quyền theo vai trò, đồng bộ GitHub Projects hay Jira, tự biết PR đã merge, dùng trên điện thoại hay trình duyệt, báo tin sang Teams hay Slack, chứng chỉ HTTPS do công ty cấp.
 
 Từ dùng trong spec này:
 - **Trạm**: dịch vụ giữ bảng việc. **Người giữ trạm**: thành viên cài trạm, gửi mã mời, thu hồi máy, xem sao lưu.
 - **Thẻ**: một việc trên bảng. **Người phụ trách**: thành viên chịu trách nhiệm thẻ đó; không bao giờ là agent.
+- **Kế hoạch**: bản sprint đang soạn, chỉ nằm trên máy người lập. **Đưa đi**: chuyển các thẻ trong kế hoạch sang "Sẵn sàng".
 - **Nhận**: người phụ trách đồng ý cho máy mình làm đúng nội dung thẻ đang thấy. **Giữ thẻ**: trạm ghi nhận một máy đang làm thẻ; mỗi lần giữ có một **mã giữ**.
 
 ## 3. User story
 - Là thành viên, tôi muốn nhận các việc của mình một lần, để máy tự làm trong lúc tôi làm việc khác.
 - Là người review, tôi muốn thấy việc nào đã có PR, để xem và xác nhận xong.
+- Là người lập sprint, tôi muốn chọn thẻ và giao người cho cả sprint ở một màn, để không phải mở từng thẻ.
 - Là cả nhóm, chúng tôi muốn biết ai đang làm gì, để không làm trùng.
 
 ## 4. Hành vi
@@ -62,14 +64,14 @@ Từ dùng trong spec này:
   - trong giờ chạy đã đặt (mặc định cả ngày);
   - project `trusted`, workflow đã tin cậy trên máy này (INV-21), agent đã đăng nhập;
   - số session từ thẻ đang chạy hoặc đang xếp hàng dưới mức cho phép (mặc định 1);
-  - dưới 3 session từ thẻ đang chờ người duyệt;
+  - dưới 3 session từ thẻ đang chờ người duyệt hoặc trả lời;
   - chưa có 2 việc lỗi liên tiếp. Đếm lại từ 0 khi một việc tới được bước duyệt thay đổi, hoặc khi người dùng bấm "Nhận tiếp";
   - chưa chạm trần token trong ngày của các session từ thẻ (mặc định 10 000 000, tính theo 02 §14.2, theo ngày của máy).
 - R14. Không lấy được việc → bảng ghi rõ lý do, ví dụ "Chờ: 3 việc đang đợi duyệt". Trạm khác phiên bản, hay đang nối mà không tải được bảng nào, thì ghi đúng như vậy, không ghi là mất kết nối.
   - Trạm từ chối khi máy tự bắt đầu một thẻ → thử lại, mỗi lần cách 30 giây. Bị từ chối ba lần liên tiếp thì thẻ hiện lý do, máy bỏ qua thẻ đó và xét thẻ kế tiếp. Thẻ được xét lại khi có người đổi thẻ hoặc người dùng bấm "Nhận tiếp".
 - R15. Trước khi tạo session, app xin trạm giữ thẻ. Trạm chỉ cho một máy giữ và cấp một mã giữ (INV-24). Tạo session lỗi → app trả thẻ lại kèm lý do.
 - R16. Yêu cầu đưa cho agent gồm yêu cầu và điều kiện xong trên thẻ, theo mẫu cố định. Bình luận không tự đi vào. Session vẫn qua cổng tạo session, hàng đợi, ngân sách và bước duyệt như session thường (F02, 02 §14).
-- R17. "Tạm dừng nhận việc" có tác dụng ngay và còn sau khi mở lại app. "Dừng hết" còn huỷ các session từ thẻ đang chạy hoặc đang xếp hàng trên máy này, sau khi hỏi xác nhận. Session đang chờ người dùng (duyệt hoặc nhập) và session đang chờ session con thì giữ nguyên; câu hỏi xác nhận nói rõ có bao nhiêu session được giữ.
+- R17. "Tạm dừng nhận việc" có tác dụng ngay và còn sau khi mở lại app. "Dừng hết" còn huỷ các session từ thẻ đang chạy hoặc đang xếp hàng trên máy này, sau khi hỏi xác nhận. Session đang chờ người dùng (duyệt hoặc nhập) và session đang chờ session con thì giữ nguyên; câu hỏi xác nhận nói rõ có bao nhiêu session được giữ. Session sửa theo góp ý trên GitHub (R23c) cũng bị huỷ hoặc được giữ theo cùng luật, và được đếm trong câu hỏi xác nhận (Owner chọn ngày 2026-12-30).
 
 ### 4.4 Tiến độ, review và xong
 - R18. App tự báo lên thẻ: bước hiện tại, đang chờ duyệt, lỗi. Tối đa một lần mỗi 5 giây cho mỗi thẻ.
@@ -78,8 +80,16 @@ Từ dùng trong spec này:
 - R20. Session lỗi hoặc bị từ chối → thẻ ở lại "Đang làm" với cờ "bị chặn" kèm lý do. App không tự chạy lại. Tiến độ hay kết quả không gửi được vì sai dạng trạm nhận → cờ ghi đúng lý do đó, không ghi là lỗi của session.
 - R21. Chỉ thành viên khác người phụ trách mới bấm được "Xác nhận xong" hoặc "Cần sửa". Trạm kiểm, không chỉ ẩn nút. Đây là trạng thái của thẻ, không thay bước `approval` của session (F09) hay review PR trên GitHub.
 - R22. "Cần sửa" bắt buộc ghi lý do. Lý do được thêm vào yêu cầu, thẻ về "Sẵn sàng" và phải nhận lại (R11).
-- R23. **Lần sửa là session mới và PR mới**, không đẩy tiếp vào PR cũ: session tách ra từ commit cuối của session trước (F10 R8), yêu cầu gồm cả lý do cần sửa. PR mới tạo xong → thẻ ghi PR cũ đã được thay. App không tự đóng PR cũ.
+- R23. **Lần sửa là session mới, sửa tiếp trong PR đang review.** Session tách ra từ commit cuối của PR (F10 R8), yêu cầu gồm cả lý do cần sửa, và đẩy tiếp vào PR đó khi đủ bốn điều kiện của F10 R8b. Không đủ → PR mới; tạo xong thì thẻ ghi PR cũ đã được thay. App không tự đóng PR cũ.
+  - Màn nhận ghi rõ một trong hai: "Sửa tiếp trong PR này", hoặc "Sẽ mở PR mới" kèm lý do. PR có commit không do app đẩy thì ghi số commit, người viết và các file chúng đổi, theo cùng luật với F10 R8b. Lúc bắt đầu mà kết quả hoặc commit cuối của PR khác điều đã nhận → không tạo session, lần nhận hết hiệu lực, thẻ ghi lý do.
+  - Lúc nhận hay lúc bắt đầu mà không đọc được PR → chưa bắt đầu, báo lý do và thử lại (R14); không tự chuyển sang PR mới.
+  - Màn nhận luôn cho người dùng **chọn tay "Mở PR mới"**, kể cả khi không vào được GitHub: session tách từ commit cuối của lần trước mà máy này có, và lúc bắt đầu không cần đọc PR cũ.
+  - PR đã được sửa theo góp ý trên GitHub (R23c) → tách từ commit cuối của lần sửa đó.
 - R23b. Máy sẽ chạy lần sửa không có session trước (ví dụ đã đổi người phụ trách) → không tách được. Màn nhận ghi rõ "Máy này không có lần làm trước: sẽ làm lại từ branch base". Máy có lần làm trước nhưng commit cuối của lần đó không còn trong repo, hoặc lần đó không chạy trong worktree → cũng làm lại từ base, và màn nhận ghi đúng lý do này. Worktree bị xoá mà commit còn thì vẫn tách như thường. Khi phải làm lại từ base: người phụ trách đồng ý thì session bắt đầu từ base như thẻ mới, yêu cầu có thêm link PR cũ. App không tự chuyển sang cách này khi chưa hỏi.
+- R23c. **Góp ý trên GitHub** (F10 R11–R16). Thẻ ở "Chờ review" có PR do máy này tạo → thẻ và chi tiết thẻ hiện "3 góp ý mới"; chi tiết thẻ có "Xem góp ý" để người phụ trách chọn và giao. Không cần ai bấm "Cần sửa".
+  - Thẻ vẫn ở "Chờ review". Dòng "Đang sửa theo góp ý" chỉ hiện trên máy này; chưa gửi gì về việc này tới trạm (INV-23).
+  - Màn chọn của F10 R14 là lần xem và đồng ý với nội dung của session sửa. Session này không gắn với lần giữ thẻ nào, nên không tính vào số việc cùng lúc và trần token của R13; khác với session từ nút "Bắt đầu", vốn có tính. "Dừng hết" vẫn huỷ nó (R17).
+  - Thẻ bị "Cần sửa" trong lúc máy này đang sửa theo góp ý → không bắt đầu thẻ đó tới khi session sửa kết thúc; bảng ghi lý do chờ.
 
 ### 4.5 Mất mạng và xung đột
 - R24. Mất kết nối tới trạm → bảng chỉ xem, ghi giờ cập nhật cuối. Không lấy việc mới. Session đang chạy và session không từ thẻ không bị ảnh hưởng.
@@ -101,10 +111,29 @@ Từ dùng trong spec này:
   - Mất file dữ liệu → trạm báo lỗi và không khởi động, không tự tạo bảng trống.
 - R32b. **Ai đọc được dữ liệu trạm:** thư mục dữ liệu, khoá riêng của chứng chỉ và thư mục sao lưu chỉ cho tài khoản chạy trạm và quản trị viên của máy đó đọc. Trạm đặt quyền này khi tạo thư mục và kiểm lại lúc khởi động, trước mỗi lần sao lưu. Thư mục dữ liệu rộng quyền hơn → trạm không khởi động và nói cách sửa. Thư mục sao lưu rộng quyền hơn, hoặc không kiểm được quyền (ví dụ ổ mạng) → trạm không ghi bản mới vào đó và báo lỗi. Bản sao lưu không chứa khoá riêng của chứng chỉ: khôi phục sang máy khác thì tạo chứng chỉ mới và từng người xác nhận lại (R2b).
 - R33. App và trạm lệch phiên bản kết nối → chỉ cho xem, và nói rõ bên nào cần cập nhật.
-- R34. Mọi thay đổi trên trạm có lịch sử: ai, máy nào, lúc nào, đổi gì. Lịch sử không sửa được.
+- R34. Mọi thay đổi trên trạm có lịch sử: ai, máy nào, lúc nào, đổi gì. Lịch sử không sửa được. App đọc được phần lịch sử của một thẻ sau một số thứ tự, theo từng đợt, không hổng dòng nào.
 - R35. Trạm chạy trong mạng nội bộ hoặc mạng riêng ảo của nhóm, không mở ra internet. Không nối trạm thì app không tạo kết nối nào tới trạm và mọi tính năng khác như cũ.
 
-**Về các con số** (R1, R6, R13, R18, R26, R32): là giá trị bắt đầu, chỉnh lại sau sprint thử đầu tiên bằng PR sửa spec này. Số việc cùng lúc, giờ chạy và trần token trong ngày đổi được ở Settings › Trạm.
+### 4.7 Lập sprint
+- R36. Màn Bảng việc có nút **"Lập sprint"**. Thành viên nào cũng lập được, như R9. Người lập chọn thẻ từ Backlog, xếp thứ tự, đặt người phụ trách và cỡ cho nhiều thẻ một lần, đặt tên, mục tiêu và ngày của sprint. Tối đa 100 thẻ một kế hoạch.
+  - App không gợi ý ai làm thẻ nào: người lập tự chọn.
+  - Đang có sprint mở vẫn soạn trước được sprint sau.
+- R37. Kế hoạch là **bản nháp trên máy người lập**, mỗi project một bản, còn sau khi mở lại app. Người khác chưa thấy, chưa có gì được gửi tới trạm. Kế hoạch chỉ giữ: thẻ nào, thứ tự, người, cỡ, tên, mục tiêu và ngày của sprint. Sửa yêu cầu hay điều kiện xong thì lưu thẳng vào thẻ như R5. Có nút chép kế hoạch ra Markdown để bàn với nhóm.
+  - Bỏ ghép project hoặc gỡ project khỏi app → bản nháp mất.
+- R38. Thẻ đổi trên bảng trong lúc soạn → dòng đó hiện "vừa đổi" và chưa đưa đi được; người lập xem bản mới rồi xác nhận. Thẻ đã rời Backlog, bị huỷ → dòng đó báo rõ, người lập bỏ ra.
+- R39. Màn hiện với mỗi thẻ **còn thiếu mục nào**, theo đúng luật của R5, và với mỗi người **khối lượng**: số thẻ theo cỡ, số thẻ đang làm dở, trần token cộng lại (R6). Đây là số đếm, không phải ước lượng thời gian, và màn ghi rõ như vậy; không xếp hạng, không so người với người. Sprint chỉ có một người phụ trách → nhắc rằng cần người khác xác nhận xong (R21).
+- R40. **"Đưa … thẻ sang Sẵn sàng"** bật khi kế hoạch có thẻ, tên và ngày của sprint đúng, và mọi thẻ đều đủ mục, không "vừa đổi". Trước khi gửi, app hỏi xác nhận và nói rõ: thẻ đã "Sẵn sàng" không kéo lẻ về Backlog được (R9). Muốn bỏ một thẻ thì chỉ có hai đường: **huỷ thẻ** (không dùng lại được, muốn làm lại thì tạo thẻ mới), hoặc **giữ tới lúc đóng sprint** rồi đưa về Backlog (R8).
+  - Chưa có sprint mở → mở sprint theo kế hoạch. Đang có sprint mở → người lập chọn: đóng sprint đó rồi mở sprint mới (chọn chỗ cho từng thẻ chưa xong như R8), hoặc thêm thẻ vào sprint đang mở.
+  - App gửi lần lượt theo thứ tự đã xếp, nên cột "Sẵn sàng" đúng thứ tự đó. Trong lúc gửi, kế hoạch không sửa được.
+  - Đưa đi chưa làm máy nào chạy: từng người phụ trách vẫn phải đọc và nhận trên máy mình (R10, R10b, INV-22). Gửi xong, màn hiện đang chờ ai nhận và bao nhiêu thẻ.
+- R41. **Dừng giữa chừng thì đi tiếp được, không làm hai lần.** Trước khi gửi lệnh đầu tiên, app lưu một mã riêng cho mỗi lệnh; gửi lại dùng đúng mã cũ, kể cả sau khi mở lại app (R25).
+  - Mất kết nối, trạm lệch phiên bản, hoặc không mở được sprint → dừng ngay, ghi "Đã đưa 5/9" và lý do. "Đưa tiếp" gửi phần còn lại vào đúng sprint đó. App không tự gửi tiếp.
+  - Trạm từ chối riêng một thẻ (ví dụ vừa có người sửa) → các thẻ khác vẫn đi; cuối cùng liệt kê thẻ chưa đi và lý do. Thẻ đó ở lại kế hoạch.
+  - Thẻ đã có người và cỡ mới mà chưa sang "Sẵn sàng" → dòng đó ghi rõ. Bỏ thẻ này ra khỏi kế hoạch thì app hỏi có trả lại người phụ trách và cỡ cũ không.
+  - Chính lần đưa đi cũng làm thẻ có số bản mới. Trạm trả lời xong mỗi lệnh thì app ghi ngay số bản đó vào kế hoạch, nên "Đưa tiếp" không coi thẻ là "vừa đổi" (R38) vì thay đổi của chính mình. Người khác sửa thẻ sau đó thì vẫn là "vừa đổi".
+  - Người lập sửa thẻ chưa đi rồi mới đưa tiếp → thẻ đó dùng mã mới, vì nội dung lệnh đã khác.
+
+**Về các con số** (R1, R6, R13, R18, R26, R32, R36): là giá trị bắt đầu, chỉnh lại sau sprint thử đầu tiên bằng PR sửa spec này. Số việc cùng lúc, giờ chạy và trần token trong ngày đổi được ở Settings › Trạm.
 
 ## 5. Giao diện
 ```
@@ -122,6 +151,7 @@ Từ dùng trong spec này:
 - Chữ trên thẻ nói đủ nghĩa: "Cỡ S", "Đang ở bước test", "Chờ An review".
 - Kéo thẻ được. Mọi thao tác kéo đều có mục "Chuyển sang" dùng bằng bàn phím (NFR-09).
 - Settings › Trạm (F12 R26): địa chỉ, dấu nhận dạng chứng chỉ, mức nhận việc, giờ chạy, số việc cùng lúc, trần token trong ngày. Địa chỉ chỉ ở một chỗ, sửa ngay tại phần "Trạm nhóm". Chưa nối trạm → màn Bảng việc hiện hướng dẫn nối.
+- **Lập sprint** chiếm trọn vùng bảng như màn nhận việc, không phải hộp thoại. Trên cùng là tên, ngày, mục tiêu; bên trái là Backlog, bên phải là thẻ trong kế hoạch theo thứ tự; dưới cùng là khối lượng từng người, phần còn thiếu và nút đưa đi. Xếp thứ tự bằng kéo thả hoặc bàn phím (NFR-09). Bấm vào mục còn thiếu thì mở thẻ để điền.
 - Cửa sổ project (F16 R24) chỉ hiện bảng của project đó.
 - Chữ có đủ tiếng Việt và tiếng Nhật (NFR-10).
 
@@ -138,9 +168,9 @@ Tên cột, tên lệnh và schema chính thức chốt ở `plan.md` và `contr
 | `claims` | Thẻ, máy đang giữ, mã giữ, bước hiện tại, lần báo cuối, nhánh, commit, link PR, kết quả check (đạt / trượt) |
 | `comments`, `changes` | Bình luận; lịch sử có số thứ tự tăng dần |
 
-**Ở app** (`aidev.db`, 02 §10.1): `board_link` (thẻ nối với session nào), `board_accept` (đã nhận nội dung nào), `board_outbox` (hàng chờ gửi), `board_cache` (bản sao để xem; tải lại được, không phải nguồn sự thật).
+**Ở app** (`aidev.db`, 02 §10.1): `board_link` (thẻ nối với session nào), `board_accept` (đã nhận nội dung nào), `board_outbox` (hàng chờ gửi), `board_cache` (bản sao để xem; tải lại được, không phải nguồn sự thật), `board_plan` (kế hoạch đang soạn và mã của lần đưa đi, R37, R41).
 
-**Lệnh của app** (02 §11): nối và ngắt trạm, xác nhận chứng chỉ, ghép project, lưu thẻ, chuyển thẻ, nhận, bắt đầu, trả lại, review, mở và đóng sprint, tạm dừng, dừng hết. Tất cả chỉ từ màn hình (INV-10), trừ phần engine tự báo tiến độ và tự lấy thẻ đã nhận (R13).
+**Lệnh của app** (02 §11): nối và ngắt trạm, xác nhận chứng chỉ, ghép project, lưu thẻ, chuyển thẻ, nhận, bắt đầu, trả lại, review, mở và đóng sprint, soạn, bỏ, đưa đi và đưa tiếp kế hoạch, tạm dừng, dừng hết. Tất cả chỉ từ màn hình (INV-10), trừ phần engine tự báo tiến độ và tự lấy thẻ đã nhận (R13).
 
 **Tách session để sửa (R23):** `session.fork` hiện giữ nguyên yêu cầu và tham số của session nguồn. Cần nhận thêm yêu cầu, tham số và budget cho lần sửa. Commit cấu hình của lần sửa là commit nguồn (02 §3.9), nên màn nhận hiện đúng bản workflow ở commit đó.
 
@@ -161,7 +191,7 @@ AC-17-01 thử trên hai máy thật. Các tiêu chí còn lại chạy tự đ�
 - AC-17-10: Ngắt kết nối trạm giữa lúc chạy, tắt và mở lại app, rồi nối lại → bảng đúng, không tin nào mất hay bị ghi hai lần.
 - AC-17-11 (INV-24): Trả lại thẻ của máy mất liên lạc, rồi máy đó quay lại → kết quả cũ thành bình luận, trạng thái không đổi.
 - AC-17-12: Người phụ trách gọi thẳng lệnh "Xác nhận xong" → trạm từ chối.
-- AC-17-13: "Cần sửa" rồi nhận lại và chạy trên máy có session trước → session mới bắt đầu từ commit cuối cũ, yêu cầu có lý do, PR mới được tạo, PR cũ không có commit nào thêm, thẻ ghi PR mới thay PR cũ.
+- AC-17-13: "Cần sửa" rồi nhận lại và chạy trên máy có session trước → session mới bắt đầu từ commit cuối cũ, yêu cầu có lý do, đủ bốn điều kiện của F10 R8b thì commit mới nằm trong PR cũ và thẻ giữ nguyên link; không đủ thì PR mới được tạo, PR cũ không có commit nào thêm, thẻ ghi PR mới thay PR cũ.
 - AC-17-14 (INV-23): Đặt khoá mẫu vào yêu cầu, bình luận và lỗi session → dữ liệu trạm không chứa khoá đó.
 - AC-17-15 (INV-23): Chạy một thẻ rồi quét dữ liệu trạm → không có mã nguồn, nội dung thay đổi hay hội thoại.
 - AC-17-16: Agent giả in toàn bộ môi trường của nó → không có khoá trạm.
@@ -190,10 +220,23 @@ AC-17-01 thử trên hai máy thật. Các tiêu chí còn lại chạy tự đ�
 - AC-17-39 (R24): Máy ghép 9 project → bảng nào cũng cập nhật; bảng của project không được nghe trực tiếp hiện bản không cũ quá 60 giây khi đang mở, và máy không tự lấy việc theo bản cũ hơn thế.
 - AC-17-40 (R11, R26): Ở mức 1 và không tạm dừng, bấm "Trả lại" thẻ máy này đang giữ → thẻ về "Sẵn sàng", máy không tự chạy lại thẻ đó, thẻ hiện lại nút nhận; bấm nhận → thẻ lại được chạy. Thành viên khác trả lại thẻ của máy mất liên lạc, rồi máy đó nối lại → cũng vậy.
 - AC-17-41 (§5): Ẩn "Backlog" và "Xong" ở project A → còn hai dải hẹp có tên và số thẻ, ba cột còn lại rộng bằng nhau; mở lại app → vẫn vậy, còn project B vẫn đủ năm cột. Thả thẻ đang ở "Chờ review" lên dải "Xong" → kiểm và hỏi như khi thả vào cột mở (R9, R21); được chuyển → số thẻ của dải tăng, cột vẫn ẩn, có dòng báo; không được chuyển → thẻ về chỗ cũ và có lý do. Ẩn dần tới khi còn một cột mở → cột đó không có nút ẩn. Ẩn và hiện được chỉ bằng bàn phím, tên nút đọc rõ cột nào và bao nhiêu thẻ (NFR-09).
+- AC-17-42: Lúc nhận đủ điều kiện sửa tiếp, trước khi bắt đầu có người đẩy commit nối tiếp vào PR → không có session nào được tạo, lần nhận hết hiệu lực, màn nhận ghi commit đó của ai; lịch sử bị viết lại → ghi "Sẽ mở PR mới" kèm lý do. Lúc bắt đầu mà mất mạng tới GitHub → chưa bắt đầu, lần nhận còn, bảng ghi lý do; người dùng chọn "Mở PR mới" ở màn nhận → thẻ chạy được, không đọc PR cũ.
+- AC-17-43: Thẻ "Chờ review", PR có 3 góp ý mới → thẻ hiện "3 góp ý mới" ở máy đã tạo PR, máy khác không hiện. Giao sửa → thẻ vẫn ở "Chờ review", không lệnh nào được gửi tới trạm; sửa xong, "Cần sửa" lần sau tách từ commit của lần sửa đó.
+- AC-17-44: Đang sửa theo góp ý thì thẻ bị "Cần sửa" và được nhận lại → máy không tự bắt đầu thẻ đó, bảng ghi "Chờ: đang sửa PR này theo góp ý"; session sửa xong thì thẻ chạy, tách từ commit mới nhất.
+- AC-17-45 (R17, R23c): Có một session từ thẻ và một session sửa theo góp ý đang chạy → số việc cùng lúc của R13 chỉ tính một; bấm "Dừng hết" thì câu xác nhận đếm hai session sẽ bị huỷ, xác nhận → cả hai dừng. Session sửa đang chờ duyệt → được giữ và được đếm vào số giữ lại.
+- AC-17-46 (R36, R37): Soạn kế hoạch 9 thẻ, gán một người cho 5 thẻ cùng lúc, đổi thứ tự, đóng màn rồi mở lại app → kế hoạch còn nguyên; trạm chưa nhận lệnh nào và máy khác không thấy gì đổi.
+- AC-17-47 (R38): Có người sửa yêu cầu của một thẻ trong kế hoạch → dòng đó "vừa đổi", nút đưa đi tắt; người lập xem và xác nhận → nút bật lại. Có người huỷ một thẻ khác → dòng đó báo đã huỷ và không được gửi.
+- AC-17-48 (R39, R40): Kế hoạch có thẻ thiếu người phụ trách, thẻ thiếu điều kiện xong và thẻ cỡ L → màn ghi đúng từng mục như khi chuyển lẻ thẻ đó (R5), nút đưa đi tắt; gọi thẳng lệnh cũng bị từ chối và trạm không nhận gì.
+- AC-17-49 (R40, INV-22): Chưa có sprint mở, đưa 9 thẻ đi → một sprint được mở, 9 thẻ ở "Sẵn sàng" đúng thứ tự, đúng người và cỡ; không máy nào chạy thẻ nào khi người phụ trách chưa nhận.
+- AC-17-50 (R40, R8): Đang có sprint mở với 3 thẻ chưa xong → hộp xác nhận nêu cả hai đường bỏ một thẻ đã "Sẵn sàng" (huỷ thẻ, hoặc giữ tới lúc đóng sprint); chọn đóng và mở sprint mới, 1 thẻ về Backlog, 2 thẻ sang sprint sau: từng thẻ ở đúng chỗ và các thẻ trong kế hoạch vào sprint mới. Chọn thêm vào sprint đang mở → không sprint nào đóng hay mở.
+- AC-17-51 (R41): Mất kết nối sau thẻ thứ 5, và một lần khác sau khi trạm đã làm lệnh nhưng trả lời bị mất → màn ghi "Đã đưa 5/9"; tắt mở app rồi bấm "Đưa tiếp" → đủ 9 thẻ, chỉ một sprint, lịch sử mỗi thẻ không có dòng nào lặp. Mất kết nối đúng giữa hai lệnh của một thẻ, kể cả khi câu trả lời của lệnh đầu bị mất → "Đưa tiếp" vẫn đưa thẻ đó đi, không hiện "vừa đổi"; có người khác sửa thẻ trong lúc dừng → hiện "vừa đổi" và thẻ đó không đi.
+- AC-17-52 (R41): Trạm từ chối thẻ thứ 3 vì vừa có người sửa → 8 thẻ kia vẫn đi, thẻ thứ 3 ở lại kế hoạch kèm lý do. Thẻ dừng ở giữa hai lệnh → ghi đã có người mới mà chưa "Sẵn sàng"; bỏ ra và chọn trả lại → người và cỡ về như cũ.
 
 ## 8. Câu hỏi mở
+- (Theo đề xuất, Owner duyệt khi gộp PR này) **Lập sprint:** thành viên nào cũng lập được; app không gợi ý người làm; kế hoạch nằm trên máy người lập, không thêm trạng thái chung ở trạm.
+- (Để sau) Chat soạn thẻ nháp, đưa danh sách từ file hoặc bảng dán vào, AI gợi ý sprint: đặc tả riêng sau phần này.
 - (Owner chốt 2026-12-29) **Giới hạn:** dùng các con số ở trên, chỉnh lại sau sprint thử đầu tiên.
-- (Owner chốt 2026-12-29) **Sửa sau review:** tạo PR mới, không sửa tiếp trên PR cũ (R23).
+- (Owner chốt 2026-12-30, thay lựa chọn ngày 2026-12-29) **Sửa sau review:** sửa tiếp trong PR đang review khi đủ bốn điều kiện, không đủ thì tạo PR mới (R23, F10 R8b, ADR-030).
 - (Owner chốt 2026-12-29) **Chứng chỉ HTTPS:** trạm tự tạo, mỗi người xác nhận một lần (R2).
 - (Owner chốt 2026-12-29) **Trần token trong ngày** 10 000 000 cho việc từ bảng (R13), và **làm lại từ branch base** khi máy không có session trước (R23b): giữ cả hai.
 - (Đóng ở [plan §4](plan.md#4-chứng-chỉ-của-trạm)) Cách trạm tạo chứng chỉ (ADR-019, Hệ quả).
