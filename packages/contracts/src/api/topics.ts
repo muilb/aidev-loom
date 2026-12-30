@@ -67,9 +67,9 @@ export const TOPIC_EVENT_SCHEMAS = {
   audit: AuditJobEventSchema,
   /** `board`: bảng việc và trạng thái nối trạm (F17); phải đăng ký, không có push ban đầu. */
   board: BoardTopicEventSchema,
+  pr: PrTopicEventSchema,
   /** `workflows`: thư mục workflow của người dùng vừa đổi (F05 R10); phải đăng ký, không có push ban đầu. */
   workflows: WorkflowsTopicEventSchema,
-  pr: PrTopicEventSchema,
 } as const;
 
 export type SessionsTopicEvent = z.infer<typeof SessionsTopicEventSchema>;
@@ -88,10 +88,10 @@ export type TopicEvent<T extends Topic> = T extends 'sessions'
         ? AuditJobEvent
         : T extends 'board'
           ? BoardTopicEvent
-          : T extends 'workflows'
-            ? WorkflowsTopicEvent
           : T extends 'pr'
             ? PrTopicEvent
+          : T extends 'workflows'
+            ? WorkflowsTopicEvent
             : SessionTopicEvent;
 
 /** Schema event của một topic cụ thể (router validate trước khi đẩy, client validate khi nhận). */

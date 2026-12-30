@@ -55,6 +55,8 @@ function useInto(board: BoardSnapshot, sprint: Sprint | undefined, next: string)
 export function SendPlanDialog({ state, rows, board, offline, onClose, onReturnFocus }: SendPlanDialogProps) {
   const { t, i18n } = useTranslation('f17');
   const { plan, locked, start } = state;
+  /** Lệnh đang chờ engine trả lời: chưa huỷ được nữa, nên hộp ở lại để báo kết quả. */
+  const pending = state.save.starting;
   const [failed, setFailed] = useState<ApiError | null>(null);
   const reasonText = useSendReason();
   const name = visibleName(plan.sprint.name.trim());
@@ -70,13 +72,14 @@ export function SendPlanDialog({ state, rows, board, offline, onClose, onReturnF
   };
   const reason = failed ? (failed.reason ?? failed.code) : offline ? 'station_offline' : ready || locked ? null : 'plan_not_ready';
   return (
-    <Dialog.Root open onOpenChange={(open) => !open && onClose()}>
+    <Dialog.Root open onOpenChange={(open) => !open && !pending && onClose()}>
       <DialogFrame
         title={t('send.title', { count: plan.items.length })}
         description={t('send.text')}
         cancel={t('sprint.cancel')}
         submit={t('send.submit', { count: plan.items.length })}
         blocked={locked || offline || !ready || into === null}
+        locked={pending}
         error={reason === null ? undefined : reasonText(reason)}
         onSubmit={() => void submit()}
         onReturnFocus={onReturnFocus}

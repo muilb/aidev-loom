@@ -2,7 +2,7 @@
 import type { BoardPlan } from '@aidev/contracts';
 import type { KernelRouter } from '@aidev/kernel';
 import { boardFail } from '@aidev/service-station-link';
-import { halted, planOf, sendOf, type StoredSend, storedSend } from './stored.ts';
+import { halted, planOf, rejoined, sendOf, type StoredSend, storedSend } from './stored.ts';
 
 interface Row {
   rev: number;
@@ -39,6 +39,13 @@ export function createPlanStore({ db, now, member }: Pick<KernelRouter['services
     db.prepare('DELETE FROM board_plan WHERE project_id = ?').run(projectId);
   }
 
+  function rewrite(change: (json: string | null) => string | null): void {
+    for (const { id, send } of db.prepare('SELECT project_id AS id, send_json AS send FROM board_plan').all<{ id: string; send: string | null }>()) {
+      const json = change(send);
+      if (json !== null) db.prepare('UPDATE board_plan SET send_json = ? WHERE project_id = ?').run(json, id);
+    }
+  }
+
   return {
     forget, editable,
     /** `null` = chưa soạn. */
@@ -55,12 +62,7 @@ export function createPlanStore({ db, now, member }: Pick<KernelRouter['services
       return next;
     },
     /** App vừa mở: không lần đưa đi nào còn chạy (R41). */
-    haltAll(): void {
-      for (const { id, send } of db.prepare('SELECT project_id AS id, send_json AS send FROM board_plan').all<{ id: string; send: string | null }>()) {
-        const json = halted(send);
-        if (json !== null) db.prepare('UPDATE board_plan SET send_json = ? WHERE project_id = ?').run(json, id);
-      }
-    },
+    haltAll: (): void => rewrite(halted),
     /** Lần đưa đi đang dừng thì giữ nguyên, để "Đưa tiếp" còn mã cũ (R41). */
     save: (projectId: string, planRev: number, plan: BoardPlan['plan']): BoardPlan =>
       db.tx(() => {
@@ -79,6 +81,7 @@ export function createPlanStore({ db, now, member }: Pick<KernelRouter['services
     /** Vừa nối trạm: bỏ bản nháp của lần nối trước nếu đó là người khác hoặc trạm khác (R37). */
     keepOf(memberId: string): void {
       db.prepare('DELETE FROM board_plan WHERE member_id IS NOT ?').run(memberId);
+      rewrite(rejoined);
     },
     /** Bỏ bản nháp của các project không còn trong app. */
     prune(inApp: (projectId: string) => boolean): void {

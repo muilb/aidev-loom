@@ -95,6 +95,37 @@ describe('AC-17-47, F17 R38: thẻ vừa đổi trên bảng', () => {
 });
 
 describe('F17 R40: đưa đi', () => {
+  it('lệnh đang chờ thì Esc và nút "Để sau" không đóng hộp; bị từ chối thì lỗi hiện ngay trong hộp', async () => {
+    const env = await openNine();
+    let refuse = () => {};
+    env.engine.handle('board.plan.send', () => new Promise((_, reject) => {
+      refuse = () => reject(new ApiFailure(apiError('conflict', 'fake', { reason: 'station_offline' })));
+    }));
+    await send(env, 9);
+    await waitFor(() => expect(calls(env, 'board.plan.send')).toHaveLength(1));
+    const dialog = within(screen.getByRole('dialog'));
+    expect(dialog.getByRole<HTMLButtonElement>('button', { name: 'Để sau' }).disabled).toBe(true);
+    await env.user.keyboard('{Escape}');
+    expect(screen.queryByRole('dialog')).toBeTruthy();
+    act(() => refuse());
+    expect((await dialog.findByRole('alert')).textContent).not.toBe('');
+    await env.user.click(dialog.getByRole('button', { name: 'Để sau' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  });
+
+  it('F17 R41: trạm tắt giữa lúc đưa, tin mất kết nối và tin kế hoạch tới cùng đợt: màn hiện phần đã dừng, không kẹt ở tiến độ', async () => {
+    const env = await openNine();
+    await freeze(env, {}, 5);
+    await inArea('Đã đưa 5/9 thẻ.');
+    const { current } = await env.engine.call('board.plan.get', { projectId: WEB });
+    const stopped = { ...(current as BoardPlan), send: { ...(current?.send as PlanSend), state: 'stopped' as const, reason: 'station_offline' as const } };
+    env.engine.handle('board.plan.get', () => ({ current: stopped }));
+    const status = await env.engine.call('board.status', {});
+    act(() => env.engine.emit('board', [{ type: 'status', status: { ...status, connection: 'offline' } }, { type: 'plan', projectId: WEB }]));
+    await inArea('Đã dừng, mới đưa 5/9 thẻ.');
+    expect(button('Đưa tiếp')).toBeTruthy();
+  });
+
   it('AC-17-49: chưa có sprint mở: lưu nốt chữ vừa gõ rồi mới gửi, bấm hai lần vẫn là một lần; xong thì nói đang chờ ai', async () => {
     const env = await openNine();
     fireEvent.change(field('Mục tiêu'), { target: { value: 'Vừa gõ' } });

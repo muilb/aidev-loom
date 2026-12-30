@@ -38,16 +38,21 @@ function registerCardHandlers(router: KernelRouter, edits: ReturnType<typeof cre
 /** Lập sprint (R36, R37, R40, R41): bản nháp chỉ ở máy này cho tới lúc đưa đi. Project phải đang ghép, nếu không thì không có thẻ nào để chọn. */
 function registerPlanHandlers(router: KernelRouter, deps: BoardDeps, connection: Connection, send: Send): PlanStore & { close(): void } {
   const plans = createPlanStore({ ...router.services, member: () => deps.settings.get().joined?.memberId ?? null });
+  const changed = (projectId: string): void => router.publish('board', [{ type: 'plan', projectId }]);
   router.handle('board.plan.get', ({ projectId }) => ({ current: plans.get(projectId) }));
-  router.handle('board.plan.save', ({ projectId, planRev, plan }) => (linkedStation(deps, projectId), plans.save(projectId, planRev, plan)));
-  router.handle('board.plan.discard', ({ projectId, planRev }) => (plans.discard(projectId, planRev), OK));
+  router.handle('board.plan.save', ({ projectId, planRev, plan }) => {
+    linkedStation(deps, projectId);
+    const saved = plans.save(projectId, planRev, plan);
+    return changed(projectId), saved;
+  });
+  router.handle('board.plan.discard', ({ projectId, planRev }) => (plans.discard(projectId, planRev), changed(projectId), OK));
   const sender = createPlanSender(router.services, plans, {
     async board(projectId) {
       const stationId = linkedStation(deps, projectId);
       return { stationId, board: await connection.use((c) => c.board(stationId)) };
     },
     send,
-    changed: (projectId) => router.publish('board', [{ type: 'plan', projectId }]),
+    changed,
     onError: (err) => deps.onError?.(err),
   });
   router.handle('board.plan.send', ({ projectId, planRev, into }) => sender.send(projectId, planRev, into));

@@ -35,8 +35,17 @@ export function storedSend(json: string | null): StoredSend | null {
   const { into, steps, planned } = (parsed(json) ?? {}) as Partial<StoredSend>;
   return view && into && Array.isArray(steps) && Array.isArray(planned) ? { view, into, steps, planned } : null;
 }
+const withView = (json: string | null, view: PlanSend): string => JSON.stringify({ ...(parsed(json) as object), view });
 /** Lần đang gửi dở → đang dừng; `null` = không phải lần đang gửi. */
 export function halted(json: string | null): string | null {
   const view = sendOf(json);
-  return view?.state === 'sending' ? JSON.stringify({ ...(parsed(json) as object), view: { ...view, state: 'stopped' } }) : null;
+  return view?.state === 'sending' ? withView(json, { ...view, state: 'stopped' }) : null;
+}
+/**
+ * Vừa nối lại trạm mà lần đưa đi còn dở: máy này nay có mã mới, nên trạm không nhận ra lệnh cũ từng mất câu trả lời (R41). Ghi lý do để
+ * màn hình nhắc xem lại thẻ; `null` = không có gì dở.
+ */
+export function rejoined(json: string | null): string | null {
+  const view = sendOf(json);
+  return view?.state === 'stopped' && storedSend(json)?.steps.length ? withView(json, { ...view, reason: 'not_joined' }) : null;
 }
