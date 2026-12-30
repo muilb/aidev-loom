@@ -79,13 +79,17 @@ export interface SentStoreDeps extends Pick<KernelServices, 'db' | 'now'> {
 }
 
 /** Chép qua tên tạm rồi đổi tên: app tắt giữa chừng thì không có file dở mang tên thật. Trả `false` khi file đúng nội dung đã có sẵn. */
-function place(draft: Draft, target: string): boolean {
+function place(home: string, draft: Draft, target: string): boolean {
   if (readKept(target, draft.hash)) return false;
   const data = readKept(draft.file, draft.hash) ?? refuse('unknown_attachment');
-  fs.mkdirSync(path.dirname(target), { recursive: true });
+  const dir = path.dirname(target);
+  fs.mkdirSync(dir, { recursive: true });
+  if (!inPlace(home, dir)) throw new Error('attachments: thư mục `inputs` không phải thư mục thật của session');
   const partial = `${target}.tmp`;
+  // Bản dở của lần app tắt giữa chừng. Gỡ cả khi nó là liên kết: chỉ gỡ liên kết, không chạm nơi nó trỏ tới.
+  fs.rmSync(partial, { recursive: true, force: true });
   try {
-    fs.writeFileSync(partial, data);
+    fs.writeFileSync(partial, data, { flag: 'wx' });
     fs.renameSync(partial, target);
   } catch (err) {
     fs.rmSync(partial, { force: true });
@@ -144,7 +148,7 @@ export function createSentStore(deps: SentStoreDeps): SentStore {
       try {
         for (const draft of found) {
           const target = fileOf(to.sessionId, draft.hash);
-          if (place(draft, target)) placed.push(target);
+          if (place(home, draft, target)) placed.push(target);
         }
         const result = write(() => {
           insert(deps, found, to);
@@ -167,10 +171,16 @@ export function createSentStore(deps: SentStoreDeps): SentStore {
       const found = ids.map((id) => get(id) ?? refuse('unknown_attachment'));
       const attachments: Attachment[] = [];
       const gone: string[] = [];
-      for (const sent of found) {
-        const data = read(sent);
-        if (data) attachments.push(drafts.keep(sent.attachment, data));
-        else gone.push(sent.attachment.name);
+      try {
+        for (const sent of found) {
+          const data = read(sent);
+          if (data) attachments.push(drafts.keep(sent.attachment, data));
+          else gone.push(sent.attachment.name);
+        }
+      } catch (err) {
+        // Hết chỗ hay đĩa lỗi giữa chừng: người gọi không biết mã của phần đã chép nên không bỏ ra được.
+        for (const a of attachments) drafts.remove(a.id);
+        throw err;
       }
       return { attachments, gone };
     },
