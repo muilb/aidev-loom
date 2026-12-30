@@ -49,6 +49,22 @@ describe('tiến độ trên thẻ', () => {
     expect(screen.queryByText('Mất liên lạc')).toBeNull();
   });
 
+  // Trạm giữ lại bước cuối (`pr`) sau khi có PR (T-17-74).
+  it.each(['review', 'done'] as const)('thẻ ở "%s" → không ghi bước đang chạy, vẫn ghi máy và nhánh', async (state) => {
+    await openCard({ state }, fakeClaim({ step: 'pr', branch: 'aidev/ws-30' }));
+    expect(panel().getByText('PC-AN')).toBeTruthy();
+    expect(panel().getByText('aidev/ws-30')).toBeTruthy();
+    const tile = document.querySelector<HTMLElement>(`[data-card="${ID}"]`) as HTMLElement;
+    expect(tile.textContent).toContain('Thẻ thử');
+    expect(document.body.textContent).not.toContain('đang ở bước pr');
+  });
+
+  it('thẻ "Đang làm" ở bước pr → ghi bước đó ở cả ô thẻ và chi tiết', async () => {
+    await openCard({}, fakeClaim({ step: 'pr' }));
+    expect(panel().getByText('PC-AN · đang ở bước pr')).toBeTruthy();
+    expect(document.querySelector(`[data-card="${ID}"]`)?.textContent).toContain('đang ở bước pr');
+  });
+
   it('session ở máy khác → không có nút "Mở session"', async () => {
     await openCard({}, fakeClaim({ step: 'implement' }));
     expect(panel().getByText('PC-AN · đang ở bước implement')).toBeTruthy();

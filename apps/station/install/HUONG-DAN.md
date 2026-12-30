@@ -7,6 +7,7 @@ Bản cài có sẵn mọi thứ cần để chạy, máy không phải cài Nod
 
 - **Dữ liệu** đặt trên ổ của chính máy đó, không đặt trên ổ mạng hay thư mục đồng bộ. Trên Windows, chọn một thư mục chưa có để trạm tự tạo.
 - **Bản sao lưu nên ở ổ đĩa khác.** Không chọn thì trạm đặt cạnh thư mục dữ liệu, và hỏng ổ sẽ mất cả hai. Chọn một thư mục chưa có, trạm tự tạo và chỉ cho tài khoản của bạn đọc.
+- **Máy chỉ có một ổ đĩa** vẫn dùng được: đặt bản sao lưu ở thư mục khác trên cùng ổ, ví dụ `C:\aidev-station-backup`. Cách này cứu được khi xoá nhầm hay hỏng dữ liệu, không cứu được khi hỏng ổ. Vì vậy mỗi tuần nên chép file sao lưu mới nhất sang một máy khác hay ổ USB, và giữ file đó kín như dữ liệu của trạm.
 - **Không đặt hai thư mục này bên trong thư mục chương trình:** lên bản mới là xoá cả thư mục chương trình. Trạm từ chối nếu thấy đặt như vậy.
 
 ## Windows
@@ -24,6 +25,8 @@ Bản cài có sẵn mọi thứ cần để chạy, máy không phải cài Nod
    .\station init --name "Trạm của nhóm" --data C:\aidev-station-data --backup-dir D:\aidev-station-backup
    ```
 
+   Máy không có ổ `D:` thì thay bằng `--backup-dir C:\aidev-station-backup`.
+
 3. Cho trạm tự chạy khi máy bật, kể cả khi chưa ai đăng nhập:
 
    ```powershell
@@ -38,7 +41,21 @@ Bản cài có sẵn mọi thứ cần để chạy, máy không phải cài Nod
    New-NetFirewallRule -DisplayName "AIDev Station" -Direction Inbound -Program "$env:ProgramFiles\aidev-station-win32-x64\node.exe" -Protocol TCP -LocalPort 7443 -Profile Private,Domain -Action Allow
    ```
 
-Trạm không lên thì xem `C:\aidev-station-data\station.log`. Dừng, chạy lại: `Stop-ScheduledTask "AIDev Station"`, `Start-ScheduledTask "AIDev Station"`. Gỡ: chạy `install-task.ps1 -Remove`; dữ liệu còn nguyên.
+Sau khi máy bật, chờ khoảng hai phút rồi hãy xem trạm: trạm chờ một phút cho mạng lên. Chưa chạy được thì cứ 5 phút Windows gọi lại một lần.
+
+- **Dừng hẳn:** `Disable-ScheduledTask "AIDev Station"`, rồi `Stop-ScheduledTask "AIDev Station"`. Thiếu lệnh đầu thì trong vòng 5 phút trạm tự chạy lại.
+- **Chạy lại:** `Enable-ScheduledTask "AIDev Station"`, rồi `Start-ScheduledTask "AIDev Station"`.
+
+Gỡ: chạy `install-task.ps1 -Remove`; dữ liệu còn nguyên.
+
+### Trạm không tự chạy
+
+1. Chạy `.\station status --data C:\aidev-station-data`. Trạm không chạy thì lệnh in thêm lần tự chạy gần nhất và mã lỗi, nếu Windows có ghi lại.
+2. **Windows đã gọi được trạm:** xem các dòng cuối của `C:\aidev-station-data\station.log`.
+3. **Windows không gọi được trạm:** `station.log` không có dòng nào mới. Hay gặp ở máy dùng tài khoản miền công ty: Windows phải hỏi máy chủ miền rồi mới chạy trạm. Chờ 5 phút để Windows gọi lại, hoặc chạy ngay bằng `Start-ScheduledTask "AIDev Station"`.
+4. **Không thấy dòng nào về lần tự chạy:** Windows đang tắt nhật ký này. Mở **Event Viewer** › Applications and Services Logs › Microsoft › Windows › TaskScheduler › Operational, chọn **Enable Log**, rồi xem lại sau lần bật máy kế tiếp.
+
+**Máy lúc bật không liên lạc được máy chủ miền** (mang về nhà, phải bật mạng riêng ảo sau khi đăng nhập) thì trạm chỉ lên sau khi nối được mạng công ty, chậm nhất 5 phút sau đó. Không bao giờ nối được thì đừng đặt trạm trên máy đó bằng tài khoản miền; hãy đặt ở máy khác, hoặc làm cả bốn bước trên bằng một tài khoản riêng của máy.
 
 ## Linux
 
@@ -52,7 +69,7 @@ sudo cp /opt/aidev-station/aidev-station.service /etc/systemd/system/
 sudo systemctl enable --now aidev-station
 ```
 
-Thay `/mnt/o-khac` bằng ổ khác trên máy đó. Trạm không lên thì xem `journalctl -u aidev-station`. Máy có tường lửa thì mở cổng TCP 7443 cho mạng nội bộ. Các lệnh dưới đây chạy bằng `sudo -u aidev-station /opt/aidev-station/station …`.
+Thay `/mnt/o-khac` bằng ổ khác trên máy đó. Máy chỉ có một ổ thì dùng `/var/backups/aidev-station` ở cả hai lệnh có `/mnt/o-khac`. Trạm không lên thì xem `journalctl -u aidev-station`. Máy có tường lửa thì mở cổng TCP 7443 cho mạng nội bộ. Các lệnh dưới đây chạy bằng `sudo -u aidev-station /opt/aidev-station/station …`.
 
 Gỡ trạm; dữ liệu và bản sao lưu còn nguyên:
 
@@ -78,9 +95,9 @@ Lệnh nào cũng thêm `--data <thư mục dữ liệu>`. Gõ `station` để x
 
 ## Khôi phục
 
-1. Dừng trạm (Linux: `sudo systemctl stop aidev-station`).
+1. Dừng hẳn trạm (Windows: hai lệnh ở mục [Windows](#windows); Linux: `sudo systemctl stop aidev-station`).
 2. `station restore` để xem danh sách, rồi `station restore <tên bản>`. Chép bản sao lưu từ máy khác sang thì ghi đường dẫn tới file.
-3. Chạy lại trạm. App của mọi người tự tải lại bảng. Máy nào vào trạm sau lúc chụp thì lệnh in tên ra để mời lại.
+3. **Bật lại lịch rồi chạy lại trạm.** Windows: `Enable-ScheduledTask "AIDev Station"`, rồi `Start-ScheduledTask "AIDev Station"`; thiếu lệnh đầu thì trạm chạy ngay bây giờ nhưng không tự lên ở lần bật máy sau. Linux: `sudo systemctl start aidev-station`. App của mọi người tự tải lại bảng. Máy nào vào trạm sau lúc chụp thì lệnh in tên ra để mời lại.
 
 **Chuyển sang máy mới:** cài như trên, `init`, rồi `restore`. Bản sao lưu không có khoá riêng của chứng chỉ, nên từng người phải xác nhận dấu nhận dạng mới ở Settings › Trạm.
 
@@ -93,11 +110,15 @@ Windows, trong PowerShell mở bằng **Run as administrator**, sau khi tải fi
 ```powershell
 cd $HOME
 & "$env:ProgramFiles\aidev-station-win32-x64\station" backup now --data C:\aidev-station-data
+Disable-ScheduledTask "AIDev Station"
 Stop-ScheduledTask "AIDev Station"
 cmd /c rmdir /s /q "$env:ProgramFiles\aidev-station-win32-x64"
 Expand-Archive "$HOME\Downloads\aidev-station-win32-x64.zip" -DestinationPath $env:ProgramFiles -Force
-Start-ScheduledTask "AIDev Station"
+cd "$env:ProgramFiles\aidev-station-win32-x64"
+powershell -NoProfile -ExecutionPolicy Bypass -File .\install-task.ps1 -Data C:\aidev-station-data
 ```
+
+Lệnh cuối đăng ký lại lịch tự chạy theo bản mới rồi chạy trạm.
 
 Lệnh xoá báo file đang được dùng thì đợi vài giây cho trạm dừng hẳn rồi chạy lại lệnh đó.
 

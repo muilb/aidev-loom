@@ -11,7 +11,7 @@ import { newId } from '@aidev/station-board/testing';
 import { afterEach, expect } from 'vitest';
 import { ChangeStreams } from '../../src/http/change-streams.ts';
 import { stationRoutes } from '../../src/http/routes.ts';
-import { createStationServer } from '../../src/http/server.ts';
+import { type StationServer, createStationServer } from '../../src/http/server.ts';
 import { type StationHome, createHome, openHome, renewCert } from '../../src/setup/home.ts';
 import { tempPath } from '../setup/temp.ts';
 
@@ -57,7 +57,7 @@ export async function openStation() {
   const clock = { skewMs: 0 };
   const now = (): number => Date.now() + clock.skewMs;
   let port = 0;
-  let running: { home: StationHome; server: Server; streams: ChangeStreams } | undefined;
+  let running: { home: StationHome; server: StationServer; streams: ChangeStreams } | undefined;
 
   async function start(): Promise<void> {
     const home = openHome(dir, now());
@@ -73,8 +73,7 @@ export async function openStation() {
     const { home, server, streams } = running;
     running = undefined;
     streams.close();
-    server.closeAllConnections();
-    await new Promise((done) => server.close(done));
+    await server.shutdown();
     home.db.close();
   }
   const up = () => {
