@@ -47,6 +47,10 @@ export interface ResolveContext {
   chain?: readonly AgentRef[];
   /** Agent đã resolve của các vai trò base `implementer` trong cùng session (cho `diversity`). */
   implementers?: readonly ImplementerAgent[];
+  /** Agent của các reviewer đứng trước trong cùng bước `review`: luôn phải khác `family`, ở mọi mức `diversity` (F07 R5). */
+  peers?: readonly ImplementerAgent[];
+  /** Mức ghi trong bước `review`, thay mức của vai trò. */
+  diversity?: RoleAssignment['diversity'];
   /** Tầng project (T-12-20); vắng = không có project. */
   project?: ProjectAgentLayer;
 }
@@ -99,7 +103,7 @@ function effective(role: string, ctx: ResolveContext): Effective | null {
   return {
     base,
     chain,
-    diversity: own?.diversity ?? def?.diversity ?? baseA.diversity,
+    diversity: ctx.diversity ?? own?.diversity ?? def?.diversity ?? baseA.diversity,
     onUnavailable: own?.onUnavailable ?? def?.onUnavailable ?? baseA.onUnavailable ?? 'fail',
   };
 }
@@ -150,7 +154,8 @@ async function checkEntry(base: AgentRole, ref: AgentRef, ctx: ResolveContext, d
   if (refused) return { reason: 'read_scope', detail: refused };
   if (base === 'reviewer') {
     const v = diversityViolation(diversity ?? 'model', cap.model, ref.provider, ctx.implementers ?? []);
-    if (v) return v;
+    const p = v ?? diversityViolation('model', cap.model, ref.provider, ctx.peers ?? []);
+    if (p) return p;
   }
   return { model: cap.model, unscoped: runsUnscoped(scope, cap.provider) };
 }
