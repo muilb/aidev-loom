@@ -2,7 +2,7 @@
 import type { SprintPlan } from '@aidev/contracts';
 import { kernelEnv } from '@aidev/kernel/testing';
 import { expect, it, vi } from 'vitest';
-import { ID, JOINED, KEY, LOCAL, board, card, engine, reason, station } from './setup.ts';
+import { CODE, ID, JOINED, KEY, LOCAL, board, card, engine, reason, station } from './setup.ts';
 
 const OTHER = '01J0000000000000000000000C';
 const items = Array.from({ length: 9 }, (_, n) => ({ cardId: `01J0000000000000000000010${n}`, rev: 1, assigneeId: n < 5 ? ID : null, size: null })).reverse();
@@ -52,13 +52,51 @@ it('R37: ghép lại đúng project đó → còn bản nháp; bỏ ghép hoặc
   expect(await t.current()).toBeNull();
 });
 
-it('ngắt trạm → bản nháp còn: chưa có gì được gửi, và nối lại cùng project thì soạn tiếp', async () => {
+/** Ngắt nối, hoặc trạm thu hồi khoá. */
+const drop = {
+  'ngắt nối': (t: Awaited<ReturnType<typeof setup>>) => t.env.call('board.leave', { confirmed: true }),
+  async 'khoá bị thu hồi'(t: Awaited<ReturnType<typeof setup>>) {
+    t.s.refuse = 'revoked';
+    await t.env.callError('board.projects', { projectId: LOCAL });
+    await t.e.until('revoked');
+    t.s.refuse = null;
+  },
+};
+const rejoin = async (t: Awaited<ReturnType<typeof setup>>, s: Awaited<ReturnType<typeof station>>) => {
+  const { fingerprint } = await t.env.call('board.probe', { address: s.address });
+  await t.env.call('board.confirmCert', { address: s.address, fingerprint });
+  await t.env.call('board.join', { code: CODE, deviceName: 'Máy A' });
+};
+
+it.each(['ngắt nối', 'khoá bị thu hồi'] as const)('R37: %s → bản nháp còn; nối lại đúng người, đúng trạm → vẫn còn, soạn tiếp được', async (how) => {
   const t = await setup();
   await t.save();
-  await t.env.call('board.leave', { confirmed: true });
+  await drop[how](t);
   expect((await t.current())?.plan).toEqual(plan);
+  await rejoin(t, t.s);
+  expect(await t.current()).toEqual({ rev: 1, plan, send: null });
+  expect((await t.env.call('board.plan.save', { projectId: LOCAL, planRev: 1, plan })).rev).toBe(2);
 });
 
+it.each([['người khác', 'ngắt nối'], ['người khác', 'khoá bị thu hồi'], ['trạm khác', 'ngắt nối'], ['trạm khác', 'khoá bị thu hồi']] as const)(
+  'R37: nối lại với %s sau khi %s → bản nháp của lần nối trước mất, project vẫn ghép', async (who, how) => {
+    const t = await setup();
+    await t.save();
+    await drop[how](t);
+    const next = who === 'trạm khác' ? await station() : t.s;
+    // Trạm nào cũng tự đặt mã thành viên, nên trạm khác thì mã khác.
+    next.memberId = OTHER;
+    next.projects = t.s.projects;
+    await rejoin(t, next);
+    expect(await t.current()).toBeNull();
+    expect((await t.env.call('board.projects', { projectId: LOCAL })).linkedId).toBe(ID);
+    // Bản nháp soạn sau khi nối thuộc về người mới.
+    await t.save();
+    await drop['ngắt nối'](t);
+    await rejoin(t, next);
+    expect((await t.current())?.plan).toEqual(plan);
+  },
+);
 /** Hai thẻ đủ mục trên trạm, kế hoạch giao cả hai cho An. */
 async function twoCards() {
   const t = await setup();

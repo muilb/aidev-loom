@@ -66,9 +66,9 @@ function fakeStation(count: number) {
 function setup(count = 9) {
   const env = kernelEnv();
   closes.push(() => env.close());
-  env.db.exec('CREATE TABLE board_plan (project_id TEXT PRIMARY KEY, rev INTEGER NOT NULL, plan_json TEXT, send_json TEXT, updated_at INTEGER NOT NULL)');
+  env.db.exec('CREATE TABLE board_plan (project_id TEXT PRIMARY KEY, rev INTEGER NOT NULL, plan_json TEXT, send_json TEXT, updated_at INTEGER NOT NULL, member_id TEXT)');
   const s = fakeStation(count);
-  const store = createPlanStore({ db: env.db, now: () => 7 });
+  const store = createPlanStore({ db: env.db, now: () => 7, member: () => AN });
   const told: string[] = [];
   const port: SendPort = {
     board: () => Promise.resolve({

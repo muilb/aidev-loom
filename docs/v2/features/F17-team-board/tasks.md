@@ -113,7 +113,7 @@ Thứ tự và cách làm ở [plan §11](plan.md#11-lập-sprint-r36r41).
 | Task | Mô tả | AC / INV | Phụ thuộc | Làn | Môi trường | Đích | Mức | Trạng thái |
 |---|---|---|---|---|---|---|---|---|
 | T-17-76 | **Đặc tả và khai báo lập sprint**: R36–R41, plan §11, ADR-031, `contracts/src/board/plan.ts`, lệnh `board.plan.*`, tin `plan` | R36–R41 | — | D | cloud | main | 2 | doing |
-| T-17-77 | **Engine giữ bản nháp**: gói `service-board-plan` (ADR-031), migration 013 `board_plan`, `board.plan.get`, `save`, `discard`; dọn khi bỏ ghép hoặc gỡ project | R37, R38; AC-17-46 (phần engine) | T-17-76 | B | cloud | int | 2 | doing |
+| T-17-77 | **Engine giữ bản nháp**: gói `service-board-plan` (ADR-031), migration 012 `board_plan`, `board.plan.get`, `save`, `discard`; dọn khi bỏ ghép, gỡ project, hoặc nối lại với người hay trạm khác | R37, R38; AC-17-46 (phần engine) | T-17-76 | B | cloud | int | 2 | doing |
 | T-17-78 | **Đưa cả nhóm sang "Sẵn sàng"**: `batch.ts` gửi theo loạt có mã cố định, `send.ts`, `board.plan.send`, `resume`; mở, đóng rồi mở, hoặc thêm vào sprint; tin `plan` | R40, R41; AC-17-48 (phần lệnh), AC-17-49 đến AC-17-52 (phần engine) | T-17-77 | B | cloud | int | 2 | doing |
 | T-17-79 | **Màn Lập sprint**: chọn thẻ, gán nhiều thẻ, xếp thứ tự bằng kéo thả và bàn phím, mục còn thiếu, khối lượng, chép Markdown; engine giả cho `board.plan.*` | R36, R39; AC-17-46, AC-17-48 (phần màn hình) | T-17-76 | C | cloud | int | 1 | todo |
 | T-17-80 | **Thẻ vừa đổi, đưa đi và đưa tiếp**: xác nhận bản mới, chọn đóng hay thêm vào sprint, hộp xác nhận, tiến độ, thẻ bị từ chối, trả lại người cũ, đang chờ ai nhận | R38, R40, R41; AC-17-47, AC-17-50 đến AC-17-52 (phần màn hình) | T-17-79 | C | cloud | int | 1 | todo |
