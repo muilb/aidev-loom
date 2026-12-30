@@ -44,6 +44,19 @@ describe('trace-check --feature', () => {
     expect(run('--feature', 'F90,F91')).toMatchObject({ status: 1, out: expect.stringContaining('1 ID (AC-91-01)') });
   });
 
+  it('--later: tiêu chí chưa tới lượt chỉ báo; mã đã có test hoặc không có trong spec thì nhắc bỏ', () => {
+    tests('AC-90-02');
+    expect(run('--feature', 'F90')).toMatchObject({ status: 1 });
+    const out = run('--feature', 'F90', '--later', 'AC-90-01,AC-90-02,AC-90-09');
+    expect(out.status).toBe(0);
+    expect(out.out).toContain('AC-90-02 đã có test');
+    expect(out.out).toContain('AC-90-09 không có trong spec');
+    expect(out.out).toContain('Ngoài feature F90, chưa có test: 4 ID');
+    for (const args of [['--phase', '3', '--later', 'AC-90-01'], ['--feature', 'F90', '--later', 'x'], ['--feature', 'F90', '--later']]) {
+      expect(run(...args)).toMatchObject({ status: 1, out: expect.stringContaining('--later chỉ đi cùng --feature') });
+    }
+  });
+
   it('tính năng không có spec, hoặc spec không đọc được AC → đỏ', () => {
     write('docs/v2/features/F92-c/spec.md', 'Trạng thái: approved   Phase: 3\n');
     expect(run('--feature', 'F99')).toMatchObject({ status: 1, out: expect.stringContaining('không có spec của F99') });

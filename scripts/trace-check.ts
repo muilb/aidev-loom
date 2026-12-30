@@ -9,7 +9,8 @@
 //   phase thì mọi AC thuộc phase đó) và INV áp dụng (PHASE_INVS, sao từ 03 §2) thiếu test → FAIL; dòng "Theo phase" hoặc
 //   đầu spec không phân tích được, hay trỏ AC không có → FAIL. ID ngoài tập: chỉ BÁO.
 // `--feature F17[,F18]` (cổng đóng tính năng; `pnpm trace:feature`): mọi AC của các feature đó và mọi INV mà AC của chúng nhắc tới
-//   thiếu test → FAIL.
+//   thiếu test → FAIL. `--later AC-17-42[,…]`: tiêu chí thêm sau khi tính năng đã đóng, chưa tới lượt làm → chỉ BÁO; mã đã có test
+//   hay không có trong spec thì in ⚠ để bỏ khỏi danh sách.
 // Tiêu chí chỉ thử tay được: có dòng đúng trong `manual-tests.md` của thư mục spec thì tính là đã kiểm; dòng sai luôn FAIL
 //   (`lib/manual-tests.ts`).
 // `--strict`: strict toàn bộ (mọi AC approved + mọi INV) — bật khi mọi feature `done`.
@@ -130,8 +131,8 @@ export function phaseRequiredIds(spec: SpecIds, phase: number): RequiredSet {
   return { ids, errors };
 }
 
-/** Tập ID bắt buộc có test khi `--feature`: mọi AC của feature và mọi INV ghi trong ngoặc sau mã AC. */
-export function featureRequiredIds(spec: SpecIds, features: readonly string[]): RequiredSet {
+/** Tập ID bắt buộc có test khi `--feature`: mọi AC của feature (trừ `later`) và mọi INV ghi trong ngoặc sau mã AC. */
+export function featureRequiredIds(spec: SpecIds, features: readonly string[], later: readonly string[] = []): RequiredSet {
   const ids = new Set<string>();
   const errors: string[] = [];
   for (const feature of features) {
@@ -140,6 +141,7 @@ export function featureRequiredIds(spec: SpecIds, features: readonly string[]): 
     if (text === undefined) errors.push(`--feature: không có spec của ${feature}`);
     else if (!defs.length) errors.push(`${feature}: không đọc được AC nào trong spec`);
     for (const [line, ac] of defs) {
+      if (later.includes(ac as string)) continue;
       ids.add(ac as string);
       for (const [inv] of line.matchAll(/INV-\d{2}/g)) {
         if (spec.invs.has(inv)) ids.add(inv);
@@ -155,6 +157,16 @@ function parseFeatureArg(argv: string[]): string[] | null {
   const v = argValue(argv, '--feature') ?? '';
   if (!/^F\d{2}(,F\d{2})*$/.test(v) || argv.includes('--phase') || argv.includes('--strict')) {
     console.error(`✘ trace-check: --feature cần mã dạng F17 hoặc F17,F18, và không đi cùng --phase hay --strict (nhận "${v}")`);
+    process.exit(1);
+  }
+  return v.split(',');
+}
+
+function parseLaterArg(argv: string[], features: string[] | null): string[] {
+  if (!argv.includes('--later')) return [];
+  const v = argValue(argv, '--later') ?? '';
+  if (!features || !/^AC-\d{2}-\d{2}(,AC-\d{2}-\d{2})*$/.test(v)) {
+    console.error(`✘ trace-check: --later chỉ đi cùng --feature và cần mã dạng AC-17-42,AC-17-43 (nhận "${v}")`);
     process.exit(1);
   }
   return v.split(',');
@@ -193,6 +205,7 @@ function main(argv: string[]): void {
   const strict = argv.includes('--strict');
   const phase = parsePhaseArg(argv);
   const features = parseFeatureArg(argv);
+  const later = parseLaterArg(argv, features);
   const specDir = path.resolve(root, argValue(argv, '--spec-dir') ?? process.env.AIDEV_SPEC_DIR ?? 'docs/v2');
   if (!fs.existsSync(specDir)) {
     console.error(`✘ trace-check: không thấy thư mục spec ${specDir} (spec phải nằm trong repo, mặc định docs/v2).`);
@@ -209,11 +222,12 @@ function main(argv: string[]): void {
   if (r.conditionalOnly.length) console.log(`⚠ Chỉ có test chạy có điều kiện: ${r.conditionalOnly.length} ID (${r.conditionalOnly.join(', ')})`);
   for (const e of manual.errors) console.error(`✘ ${e}`);
   if (manual.ids.size) console.log(`Thử tay: ${manual.ids.size} ID (${[...manual.ids].join(', ')})`);
+  for (const id of later) if (checked.has(id) || !spec.allAcs.has(id)) console.log(`⚠ --later: ${id} ${checked.has(id) ? 'đã có test' : 'không có trong spec'}, bỏ khỏi danh sách`);
   const missing = [...r.missingAc, ...r.missingInv].filter((id) => !checked.has(id));
   const scope = features ? `feature ${features.join(', ')}` : phase !== null && !strict ? `Phase ≤ ${phase}` : null;
   let scopeFail = false;
   if (scope !== null) {
-    const req = features ? featureRequiredIds(spec, features) : phaseRequiredIds(spec, phase as number);
+    const req = features ? featureRequiredIds(spec, features, later) : phaseRequiredIds(spec, phase as number);
     scopeFail = reportScope(req, features ? `--feature ${features.join(',')}` : `--phase ${phase}`, features ? scope : `Phase ${phase}`, checked);
     const outside = missing.filter((id) => !req.ids.has(id));
     if (outside.length) console.log(`⚠ Ngoài ${scope}, chưa có test: ${outside.length} ID (chỉ báo)`);

@@ -286,7 +286,7 @@ describe('cổng truy vết trong CI', () => {
 
   it('`pnpm trace:feature` gọi cổng theo tính năng', () => {
     const { scripts } = JSON.parse(read('package.json')) as { scripts: Record<string, string> };
-    expect(scripts['trace:feature']).toMatch(/^node scripts\/trace-check\.ts --feature F\d{2}(,F\d{2})*$/);
+    expect(scripts['trace:feature']).toMatch(/^node scripts\/trace-check\.ts --feature F\d{2}(,F\d{2})*( --later AC-\d{2}-\d{2}(,AC-\d{2}-\d{2})*)?$/);
   });
 
   it.each(['gates-light', 'gates'].flatMap((job) => ['pnpm trace', 'pnpm trace:feature'].map((run) => [job, run])))('job %s gọi `%s`, không bỏ qua khi đỏ', (job = '', run) => {
