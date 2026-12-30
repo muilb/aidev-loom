@@ -3,7 +3,7 @@
 import { ApiFailure, SESSION_MEMORY_RECORDS_MAX, SessionMemoryUsageGroupSchema, pageSchema, type SessionMemoryUsageGroup } from '@aidev/contracts';
 import { harness, type Harness } from '@aidev/kernel/testing';
 import { afterEach, describe, expect, it } from 'vitest';
-import { registerTreeViewHandlers } from '../src/tree.ts';
+import { registerSessionViewHandlers } from '../src/index.ts';
 
 const SESSION = '01JF0000000000000000000M01';
 const OTHER = '01JF0000000000000000000M02';
@@ -22,7 +22,7 @@ const STEPS = [
 let snapSeq = 0;
 function seed(memoryConfig: unknown = { level: 'deep' }): Harness {
   h = harness();
-  registerTreeViewHandlers(h.router);
+  registerSessionViewHandlers(h.router);
   const hash = `snap-mem-${++snapSeq}`;
   const wf = { schema: 'aidev/workflow@1', id: 'flow', title: 'Flow', steps: STEPS };
   h.db.prepare('INSERT INTO workflow_snapshots (hash, workflow_json, memory_config_json, created_at) VALUES (?, ?, ?, 1)')
@@ -60,7 +60,7 @@ async function page(input: Record<string, unknown> = {}): Promise<{ items: Sessi
   return Page.parse(await h?.call('session.memoryUsage', { sessionId: SESSION, ...input }));
 }
 
-describe('service-views/memory-usage — session.memoryUsage (T-03-26, F03 R14)', () => {
+describe('service-session-views/memory-usage — session.memoryUsage (T-03-26, F03 R14)', () => {
   it('AC-03-13: nhóm theo step run, mới nhất trước; bản ghi nguyên văn (chèn, shadow, cắt vì trần, agent tự đọc)', async () => {
     const x = seed();
     const a = run(x, 'plan');

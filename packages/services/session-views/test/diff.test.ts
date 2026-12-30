@@ -6,7 +6,7 @@ import {
 import { harness, type Harness } from '@aidev/kernel/testing';
 import { afterEach, describe, expect, it } from 'vitest';
 import { snapshotPolicy, type DiffFile, type DiffPort, type FileDiff, type GlobCompiler } from '../src/diff.ts';
-import { registerTreeViewHandlers } from '../src/tree.ts';
+import { registerSessionViewHandlers } from '../src/index.ts';
 
 const SESSION = '01JF0000000000000000000D01';
 const BASE = 'a'.repeat(40);
@@ -19,7 +19,7 @@ afterEach(() => {
   h = undefined;
 });
 
-/** Glob tối giản cho test (service-views không có picomatch): `**` / `*` / `?`, không phân biệt hoa thường như bước policy. */
+/** Glob tối giản cho test (service-session-views không có picomatch): `**` / `*` / `?`, không phân biệt hoa thường như bước policy. */
 const testGlobs: GlobCompiler = (globs) => {
   const tok = (t: string) => ({ '**/': '(?:.*/)?', '**': '.*', '*': '[^/]*', '?': '[^/]' })[t] ?? t.replace(/[.+^${}()|[\]\\]/g, '\\$&');
   const res = globs.map((g) => new RegExp(`^${g.replace(/\*\*\/|\*\*|\*|\?|[^*?]+/g, tok)}$`, 'i'));
@@ -44,7 +44,7 @@ let snapSeq = 0;
 function seed(o: { files: DiffFile[]; patch?: FileDiff; policy?: unknown; workspace?: unknown; rawWorkspace?: string }) {
   h = harness();
   const fake = fakePort(o.files, o.patch);
-  registerTreeViewHandlers(h.router, { diff: { port: fake.port, globs: fake.globs } });
+  registerSessionViewHandlers(h.router, { diff: { port: fake.port, globs: fake.globs } });
   const hash = `snap-diff-${++snapSeq}`;
   const wf = { schema: 'aidev/workflow@1', id: 'flow', title: 'Flow', steps: [{ id: 'a', uses: 'check', with: {} }] };
   h.db.prepare('INSERT INTO workflow_snapshots (hash, workflow_json, policy_json, created_at) VALUES (?, ?, ?, 1)')
@@ -69,7 +69,7 @@ const failure = (p: Promise<unknown>) => p.then(() => { throw new Error('phải 
   return (e as ApiFailure).error;
 });
 
-describe('service-views/diff — session.diff danh sách file (T-03-11, F03 R5)', () => {
+describe('service-session-views/diff — session.diff danh sách file (T-03-11, F03 R5)', () => {
   it('F03 R5: base..HEAD của worktree (baseSha từ workspace_json, HEAD qua port); trạng thái git → trạng thái contract', async () => {
     const fake = seed({
       files: [
@@ -195,7 +195,7 @@ describe('service-views/diff — session.diff danh sách file (T-03-11, F03 R5)'
   });
 });
 
-describe('service-views/diff — gitdir đã ghim, đường dẫn quá trần (review #257)', () => {
+describe('service-session-views/diff — gitdir đã ghim, đường dẫn quá trần (review #257)', () => {
   it('F10 R2: port nhận gitdir đã ghim từ workspace_json (không theo file `.git` trong cây)', async () => {
     const gitDir = '/repo/.git/worktrees/1-x';
     const fake = seed({
@@ -217,7 +217,7 @@ describe('service-views/diff — gitdir đã ghim, đường dẫn quá trần (
   });
 });
 
-describe('service-views/diff — session.diff một file (T-03-11, F03 R5)', () => {
+describe('service-session-views/diff — session.diff một file (T-03-11, F03 R5)', () => {
   it('F03 R5: một file → hunk của đúng file, trần 256 KB; đổi tên → port nhận cả oldPath', async () => {
     const fake = seed({ files: [entry('src/a.ts'), entry('src/b.ts', { status: 'R', oldPath: 'src/old.ts' })] });
     expect(await one('src/a.ts')).toEqual({ path: 'src/a.ts', hunks: '@@ -1 +1 @@\n-a\n+b\n', truncated: false, binary: false });
@@ -253,7 +253,7 @@ describe('service-views/diff — session.diff một file (T-03-11, F03 R5)', () 
 
   it('chưa nối port diff → session.diff không đăng ký (engine-host nối ở T-03-12)', () => {
     h = harness();
-    registerTreeViewHandlers(h.router);
+    registerSessionViewHandlers(h.router);
     expect(h.handlers.has('session.diff')).toBe(false);
     expect(h.handlers.has('session.steps')).toBe(true);
   });

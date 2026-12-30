@@ -1,4 +1,4 @@
-// @aidev/service-views (memory usage) — `session.memoryUsage` (F03 R14, F15 R31, T-03-26): dòng Memory mỗi lượt agent.
+// @aidev/service-session-views (memory usage) — `session.memoryUsage` (F03 R14, F15 R31, T-03-26): dòng Memory mỗi lượt agent.
 // Chỉ đọc `memory_usage` theo step run của session (index `memory_usage_step_run`), nhóm theo step run, mới nhất trước.
 // `level` = mức memory hiệu lực của bước (F15 R46): `memory:` của bước trong snapshot, vắng → cấu hình memory đã đóng
 // băng trong snapshot (INV-04). Mỗi trang ≤ 50 step run, mỗi step run ≤ 500 bản ghi (INV-11).

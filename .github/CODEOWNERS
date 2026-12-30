@@ -5,7 +5,7 @@
 
 /packages/contracts/                  @muilb
 /packages/kernel/                     @muilb
-# ADR-013 §5: mọi package dịch vụ trừ /packages/services/views/ (mức 1).
+# ADR-013 §5, ADR-035: mọi package dịch vụ trừ /packages/services/views/ và /packages/services/session-views/ (mức 1).
 /packages/services/settings/          @muilb
 /packages/services/project/           @muilb
 /packages/services/project-cleanup/   @muilb

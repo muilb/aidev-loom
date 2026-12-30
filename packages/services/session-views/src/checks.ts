@@ -1,4 +1,4 @@
-// @aidev/service-views (checks) — `session.checks` (F03 R6, F08 §6, T-03-10): tab Kiểm tra / thẻ duyệt của màn session.
+// @aidev/service-session-views (checks) — `session.checks` (F03 R6, F08 §6, T-03-10): tab Kiểm tra / thẻ duyệt của màn session.
 // Chỉ đọc: step run của bước `check` / `policy` trong snapshot (INV-04), `step_runs.output_json` (F08 §6), mới nhất trước,
 // ≤ 50 mỗi trang (INV-11). Đuôi output ≤ 16 KB qua `CheckOutputPort` (engine-host nối, T-03-12; file đã che secret khi ghi,
 // INV-12). Chưa nối port → `outputTail: null` (contract: chưa có / không đọc được file).

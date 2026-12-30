@@ -79,6 +79,13 @@ describe('risk-level — 03 §11.2', () => {
     expect(classifyPath('packages/services/views/test/tree.test.ts', 'A').level).toBe(0);
   });
 
+  it('ADR-035: services/session-views là mức 1 như services/views, quy tắc chung vẫn nâng lên mức 2', () => {
+    expect(classifyPath('packages/services/session-views/src/diff.ts', 'M')).toMatchObject({ level: 1, rule: expect.stringContaining('ADR-035') });
+    for (const p of ['packages/services/session-views/src/guard.ts', 'packages/services/session-views/migrations/001.sql', 'packages/services/session-viewsx/src/a.ts']) {
+      expect(classifyPath(p, 'M').level, p).toBe(2);
+    }
+  });
+
   it('ADR-019 §2: trạm tin và service-board là mức 2, kể cả khi chỉ thêm test', () => {
     for (const p of ['apps/station/src/index.ts', 'apps/station/test/store.test.ts', 'packages/services/board/src/index.ts', 'packages/services/station-link/src/pin.ts', 'packages/services/board-take/src/taker.ts', 'packages/services/board-claims/src/claim.ts', 'packages/station-board/src/store/schema.ts']) {
       expect(classifyPath(p, 'A').level, p).toBe(2);
