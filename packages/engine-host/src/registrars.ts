@@ -7,7 +7,7 @@ import {
   type HandlerRegistrar, type KernelRouter, registerBudgetHandlers, registerChatHandlers, registerGuardHandlers,
   registerRecoverHandlers, registerRunnerHandlers, registerSchedulerHandlers, registerSessionHandlers,
 } from '@aidev/kernel';
-import { type AgentServices, implementerChainCheck, registerAgentsHandlers, registerRolesHandlers } from '@aidev/service-agents';
+import { type AgentServices, implementerChainCheck, type ProjectAgentConfig, registerAgentsHandlers, registerRolesHandlers } from '@aidev/service-agents';
 import { registerAuditHandlers } from '@aidev/service-audit';
 import { type DiagnosticsOptions, registerDiagnosticsHandlers } from '@aidev/service-diagnostics';
 import { registerProjectHandlers, type SelfTestPort } from '@aidev/service-project';
@@ -38,6 +38,7 @@ import { gitMemoryPorts } from './memory-tree.ts';
 import { registerMemoryWithEval } from './memory-eval.ts';
 import { engineCatalog } from './project-workflows.ts';
 import { sessionDiffDeps } from './session-diff.ts';
+import { projectConfigCheck } from './workflow-project-check.ts';
 import { type CheckedWorkflowFiles, previewPromptText, projectTrust, registerWorkflowTrustHandlers } from './workflow-trust.ts';
 
 export const ANCHORS_FILE = path.join('logs', 'audit-anchors.log');
@@ -104,11 +105,14 @@ function repeat(fn: () => void, ms: number): () => void {
 }
 
 /** Soạn workflow của người dùng (F05, T-05-20); vắng thư mục của người dùng → `unsupported`. */
-function libraryRegistrars({ userFiles, catalog, workflows, git, onError = () => {} }: RegistrarDeps): HandlerRegistrar[] {
+function libraryRegistrars({ userFiles, catalog, workflows, git, onError = () => {} }: RegistrarDeps, agents: (r: KernelRouter) => ProjectAgentConfig, appVersion: string | undefined): HandlerRegistrar[] {
   if (!userFiles) return [];
   return [(r) => {
-    registerWorkflowLibraryHandlers(r, { promptText: (file) => Promise.resolve(userFiles.promptText(file)) });
-    if (catalog) registerWorkflowStoreHandlers(r, { catalog, onError, texts: workflowTextPort({ db: r.services.db, git, workflows, userFiles, onError }) });
+    const { db } = r.services;
+    registerWorkflowLibraryHandlers(r, { promptText: (file) => Promise.resolve(userFiles.promptText(file)) }, {
+      ...(git ? { config: projectConfigCheck({ git, db, appVersion, onError }), agents: agents(r) } : {}), onError,
+    });
+    if (catalog) registerWorkflowStoreHandlers(r, { catalog, onError, texts: workflowTextPort({ db, git, workflows, userFiles, onError }) });
   }];
 }
 
@@ -184,7 +188,7 @@ export function handlerRegistrars(deps: RegistrarDeps): readonly HandlerRegistra
     registerSessionHandlers, registerSchedulerHandlers, registerRunnerHandlers, registerBudgetHandlers,
     registerRecoverHandlers, registerGuardHandlers, registerChatHandlers, registerChatListHandlers,
     project, ...diskUsage, settings, agents, diag,
-    tree, catalog, ...libraryRegistrars(deps), ...trustRegistrars(deps), registerFindingsHandlers, registerReviewHandlers,
+    tree, catalog, ...libraryRegistrars(deps, agentConfig, appVersion), ...trustRegistrars(deps), registerFindingsHandlers, registerReviewHandlers,
     // Hàng / thẻ "Cần bạn" (T-09-07, T-09-13): chỉ đọc DB. `session.steps` / `memoryUsage` / `audit.list` / `usage.report` /
     // `session.checks` đăng ký cùng `tree`; `session.diff` cũng vậy khi có git.
     registerApprovalViewHandlers,
