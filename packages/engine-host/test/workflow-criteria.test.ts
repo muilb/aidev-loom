@@ -1,4 +1,5 @@
-// `criteria_file` của bước `review` (T-07-02) đi cùng `prompt_file` khi mở, lưu, xoá workflow của người dùng (F05 R8, R9; T-05-22).
+// `criteria_file` của bước `review` (T-07-02) đi cùng `prompt_file` khi mở, lưu, xoá, theo dõi workflow của người dùng (F05 R8–R10; T-05-22,
+// T-05-23).
 // Loại bước `review` chưa đăng ký tới T-07-09 nên ở đây khai schema của nó cho danh mục.
 import { randomBytes } from 'node:crypto';
 import fs from 'node:fs';
@@ -6,7 +7,9 @@ import path from 'node:path';
 import type { ApiError, AuditKeyring } from '@aidev/contracts';
 import { afterEach, expect, it, vi } from 'vitest';
 import { type Engine, startEngine } from '../src/index.ts';
-import { tempHome } from './helpers.ts';
+import { userWorkflows } from '../src/user-workflows.ts';
+import { WATCH_DELAY_MS, watchUserWorkflows } from '../src/user-workflows-watch.ts';
+import { manualTimers, tempHome } from './helpers.ts';
 
 vi.mock('@aidev/contracts', async (original) => {
   const real = await original<typeof import('@aidev/contracts')>();
@@ -57,4 +60,30 @@ it('T-07-02, F05 R9: xoá workflow → giữ file mà workflow khác đang dùng
   expect(e.prompts()).toEqual(['chung.md']);
   await e.remove('soat', review.hash);
   expect(e.prompts()).toEqual([]);
+});
+
+it('T-07-02, F05 R10: sửa criteria_file ngoài app → phát đúng id, kể cả file nằm ngoài prompts/', () => {
+  const home = tempHome();
+  const dir = path.join(home, 'workflows');
+  const put = (file: string, text: string) => (fs.mkdirSync(path.dirname(path.join(dir, file)), { recursive: true }), fs.writeFileSync(path.join(dir, file), text));
+  put('soat.yaml', REVIEW);
+  put('ngoai.yaml', flow('ngoai', '{ id: r, uses: review, with: { criteria_file: tieu-chi.md } }'));
+  put('prompts/Chung.md', 'A');
+  put('tieu-chi.md', 'A');
+  const events: string[][] = [];
+  const timers = manualTimers();
+  let signal = () => {};
+  const watcher = watchUserWorkflows({
+    home, files: userWorkflows(home), timers, publish: (e) => void events.push(e.ids), onError: (e) => { throw e; },
+    watch: (_dir, recursive, event) => {
+      if (recursive) signal = () => (event('change', null), timers.advance(WATCH_DELAY_MS));
+      return () => {};
+    },
+  });
+  watcher.start();
+  put('prompts/Chung.md', 'B');
+  signal();
+  put('tieu-chi.md', 'B');
+  signal();
+  expect(events).toEqual([['soat'], ['ngoai']]);
 });

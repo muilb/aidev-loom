@@ -4,7 +4,7 @@
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import { agentSteps, WorkflowIdSchema, type WorkflowsTopicEvent } from '@aidev/contracts';
+import { stepTextFiles, WorkflowIdSchema, type WorkflowsTopicEvent } from '@aidev/contracts';
 import { checkWorkflow } from '@aidev/service-workflow-catalog';
 import { parseWorkflowText } from '@aidev/service-workflow-library';
 import { type PushTimers, REAL_TIMERS } from './push.ts';
@@ -30,7 +30,7 @@ const fsWatch: WatchDir = (dir, recursive, onEvent, onError) => {
   return () => w.close();
 };
 
-/** Một file của thư mục. `ids`: workflow bị ảnh hưởng khi file đổi, rỗng = không rõ. `refs`: các `prompt_file` của workflow. */
+/** Một file của thư mục. `ids`: workflow bị ảnh hưởng khi file đổi, rỗng = không rõ. `refs`: các `prompt_file`, `criteria_file` của workflow. */
 interface Entry { hash: string; ids: readonly string[]; refs: readonly string[] }
 type Snapshot = ReadonlyMap<string, Entry>;
 
@@ -46,7 +46,7 @@ function describeWorkflow(file: string, text: string): Pick<Entry, 'ids' | 'refs
   if (!('data' in parsed)) return { ids: [], refs: [] };
   const id = WorkflowIdSchema.safeParse((parsed.data as { id?: unknown } | null)?.id);
   const checked = checkWorkflow(parsed.data, 'user');
-  const refs = 'workflow' in checked ? agentSteps(checked.workflow).flatMap((s) => s.with.prompt_file ?? []) : [];
+  const refs = 'workflow' in checked ? stepTextFiles(checked.workflow).map((f) => f.path) : [];
   return { ids: id.success ? [id.data] : [], refs: [...new Set(refs)] };
 }
 
