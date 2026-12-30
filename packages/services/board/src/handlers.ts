@@ -37,7 +37,7 @@ function registerCardHandlers(router: KernelRouter, edits: ReturnType<typeof cre
 
 /** Lập sprint (R36, R37): bản nháp chỉ ở máy này. Project phải đang ghép, nếu không thì không có thẻ nào để chọn. */
 function registerPlanHandlers(router: KernelRouter, deps: BoardDeps): PlanStore {
-  const plans = createPlanStore(router.services);
+  const plans = createPlanStore({ ...router.services, member: () => deps.settings.get().joined?.memberId ?? null });
   router.handle('board.plan.get', ({ projectId }) => ({ current: plans.get(projectId) }));
   router.handle('board.plan.save', ({ projectId, planRev, plan }) => (linkedStation(deps, projectId), plans.save(projectId, planRev, plan)));
   router.handle('board.plan.discard', ({ projectId, planRev }) => (plans.discard(projectId, planRev), OK));
@@ -96,7 +96,7 @@ export function registerBoardHandlers(router: KernelRouter, deps: BoardDeps): ()
       router.publish('board', [{ type: 'notice', notice: 'key_revoked', projectId: null, cardId: null }]);
     },
   });
-  const membership = createMembership(services, deps, connection, cache);
+  const membership = createMembership(services, deps, connection, cache, plans);
   const send = createSend(connection, () => services.now());
   const outbox = createOutbox(services, links, {
     send: (id, command) => connection.use((c) => c.command(id, command)),

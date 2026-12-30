@@ -15,11 +15,12 @@ afterEach(() => closes.splice(0).forEach((c) => c()));
 function setup() {
   const env = kernelEnv();
   closes.push(() => env.close());
-  // Như migration 013; package dịch vụ không import adapters/store.
-  env.db.exec('CREATE TABLE board_plan (project_id TEXT PRIMARY KEY, rev INTEGER NOT NULL, plan_json TEXT, send_json TEXT, updated_at INTEGER NOT NULL)');
-  const store = createPlanStore({ db: env.db, now: () => 7 });
+  // Như migration 012; package dịch vụ không import adapters/store.
+  env.db.exec('CREATE TABLE board_plan (project_id TEXT PRIMARY KEY, rev INTEGER NOT NULL, plan_json TEXT, send_json TEXT, updated_at INTEGER NOT NULL, member_id TEXT)');
+  const who = { member: A as string | null };
+  const store = createPlanStore({ db: env.db, now: () => 7, member: () => who.member });
   const send = (projectId: string, view: PlanSend) => env.db.prepare('UPDATE board_plan SET send_json = ? WHERE project_id = ?').run(JSON.stringify({ view, commands: [] }), projectId);
-  return { env, store, send };
+  return { env, store, send, who };
 }
 const reason = (run: () => unknown): string | undefined => {
   try {
@@ -73,7 +74,7 @@ it('đang đưa đi → không sửa, không bỏ được; đang dừng thì s�
 it('bản lưu không đọc được → coi như chưa soạn, soạn mới được', () => {
   const { env, store } = setup();
   for (const broken of ['{}', '{hỏng']) {
-    env.db.prepare('INSERT OR REPLACE INTO board_plan VALUES (?, 4, ?, NULL, 1)').run(P, broken);
+    env.db.prepare('INSERT OR REPLACE INTO board_plan VALUES (?, 4, ?, NULL, 1, NULL)').run(P, broken);
     expect(store.get(P)).toBeNull();
     expect(store.save(P, 0, plan(A)).rev).toBe(5);
   }
@@ -87,4 +88,17 @@ it('quên một project, hoặc mọi project không còn trong app', () => {
   expect([store.get(P), store.get(Q)?.rev]).toEqual([null, 1]);
   store.prune((id) => id !== Q);
   expect(store.get(Q)).toBeNull();
+});
+
+it('nối lại: chỉ giữ bản nháp của đúng người đó; sửa lúc đang ngắt nối thì vẫn là của người cũ', () => {
+  const { store, who } = setup();
+  store.save(P, 0, plan(A));
+  who.member = null;
+  store.save(P, 1, plan(B));
+  who.member = B;
+  store.save(Q, 0, plan(B));
+  store.keepOf(A);
+  expect([store.get(P)?.plan, store.get(Q)]).toEqual([plan(B), null]);
+  store.keepOf(B);
+  expect(store.get(P)).toBeNull();
 });

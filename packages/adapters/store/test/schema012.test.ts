@@ -20,5 +20,5 @@ it('nâng cấp DB version 11: dữ liệu cũ còn nguyên; mỗi project một
   add('p1');
   expect(() => add('p1')).toThrow(/UNIQUE/);
   expect(() => add('p2')).toThrow(/FOREIGN KEY/);
-  expect(db.prepare('SELECT p.name, b.rev, b.send_json AS send FROM board_plan b JOIN projects p ON p.id = b.project_id').all()).toEqual([{ name: 'web-shop', rev: 1, send: null }]);
+  expect(db.prepare('SELECT p.name, b.rev, b.send_json AS send, b.member_id AS member FROM board_plan b JOIN projects p ON p.id = b.project_id').all()).toEqual([{ name: 'web-shop', rev: 1, send: null, member: null }]);
 });

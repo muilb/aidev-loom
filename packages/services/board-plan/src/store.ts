@@ -10,7 +10,8 @@ interface Row {
   send: string | null;
 }
 
-export function createPlanStore({ db, now }: Pick<KernelRouter['services'], 'db' | 'now'>) {
+/** `member`: mã của người đang nối trạm, `null` = chưa nối. Trạm tự đặt mã này nên khác trạm thì khác mã. */
+export function createPlanStore({ db, now, member }: Pick<KernelRouter['services'], 'db' | 'now'> & { member(): string | null }) {
   const rowOf = (projectId: string): Row | undefined =>
     db.prepare('SELECT rev, plan_json AS plan, send_json AS send FROM board_plan WHERE project_id = ?').get<Row>(projectId);
 
@@ -39,8 +40,9 @@ export function createPlanStore({ db, now }: Pick<KernelRouter['services'], 'db'
     save: (projectId: string, planRev: number, plan: BoardPlan['plan']): BoardPlan =>
       db.tx(() => {
         const rev = editable(projectId, planRev) + 1;
-        db.prepare(`INSERT INTO board_plan (project_id, rev, plan_json, updated_at) VALUES (?, ?, ?, ?)
-          ON CONFLICT (project_id) DO UPDATE SET rev = excluded.rev, plan_json = excluded.plan_json, updated_at = excluded.updated_at`).run(projectId, rev, JSON.stringify(plan), now());
+        db.prepare(`INSERT INTO board_plan (project_id, rev, plan_json, updated_at, member_id) VALUES (?, ?, ?, ?, ?)
+          ON CONFLICT (project_id) DO UPDATE SET rev = excluded.rev, plan_json = excluded.plan_json, updated_at = excluded.updated_at,
+            member_id = coalesce(excluded.member_id, member_id)`).run(projectId, rev, JSON.stringify(plan), now(), member());
         return { rev, plan, send: sendOf(rowOf(projectId)?.send ?? null) };
       }),
     /** Xoá nội dung nhưng giữ số bản: bản soạn lại không trùng số với bản cũ, nên cửa sổ còn mở bản cũ không ghi đè được. */
@@ -49,6 +51,10 @@ export function createPlanStore({ db, now }: Pick<KernelRouter['services'], 'db'
         editable(projectId, planRev);
         db.prepare('UPDATE board_plan SET rev = rev + 1, plan_json = NULL, send_json = NULL, updated_at = ? WHERE project_id = ?').run(now(), projectId);
       }),
+    /** Vừa nối trạm: bỏ bản nháp của lần nối trước nếu đó là người khác hoặc trạm khác (R37). */
+    keepOf(memberId: string): void {
+      db.prepare('DELETE FROM board_plan WHERE member_id IS NOT ?').run(memberId);
+    },
     /** Bỏ bản nháp của các project không còn trong app. */
     prune(inApp: (projectId: string) => boolean): void {
       for (const { id } of db.prepare('SELECT project_id AS id FROM board_plan').all<{ id: string }>()) if (!inApp(id)) forget(id);
