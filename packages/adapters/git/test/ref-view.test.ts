@@ -2,7 +2,7 @@
 import { createHash } from 'node:crypto';
 import type { ProcessResult } from '@aidev/contracts';
 import { describe, expect, it } from 'vitest';
-import { commitOf, createGitClient, type GitClient, withRefView, withSharedReads } from '../src/index.ts';
+import { commitOf, createGitClient, type GitClient, RepoObjectError, withRefView, withSharedReads } from '../src/index.ts';
 
 const REF = 'refs/remotes/origin/main';
 /** Hai commit có mã băm đúng: engine băm lại nội dung trước khi tin. */
@@ -15,13 +15,17 @@ const [A = '', B = ''] = commits.keys();
 /** Client thật trên runner giả: `refs` là kho ref (theo thư mục), `ran` là lệnh đã chạy; `hold` chặn lệnh đang chạy. */
 function kit(refs: Record<string, string> = { r1: A }) {
   const ran: string[] = [];
-  const ctl: { hold?: (cmd: string) => Promise<void> | undefined; fail?: boolean } = {};
+  const ctl: { hold?: (cmd: string) => Promise<void> | undefined; fail?: boolean; body?: (real: string) => string } = {};
   const answer = (cwd: string, args: readonly string[], stdin: string): [number, string] => {
     if (ctl.fail) return [3, ''];
     if (args[0] === 'for-each-ref') return [0, refs[cwd] === undefined ? '' : `${String(args.at(-1))}\0\0commit\0${refs[cwd]}\0${refs[cwd]}\n`];
     if (args[0] === 'show-ref') return [1, ''];
     if (args[0] === 'cat-file') {
-      return [0, stdin.trim().split('\n').map((oid) => (commits.has(oid) ? `${oid} commit ${commits.get(oid)?.length}\n${commits.get(oid)}\n` : `${oid} missing\n`)).join('')];
+      return [0, stdin.trim().split('\n').map((oid) => {
+        const real = commits.get(oid);
+        const body = real === undefined ? undefined : (ctl.body?.(real) ?? real);
+        return body === undefined ? `${oid} missing\n` : `${oid} commit ${body.length}\n${body}\n`;
+      }).join('')];
     }
     if (args[0] === 'rev-parse' && args[1] === '--git-path') return [0, 'khong-co'];
     if (args[0] === 'rev-parse') return [0, String(args.at(-1)).replace('^{commit}', '')];
@@ -147,6 +151,25 @@ describe('withRefView (T-10-19)', () => {
   });
 });
 
+describe('commitOf: một lệnh cho mỗi ref (T-16-61)', () => {
+  it('INV-21: git vẫn liệt kê ref bình thường mà nội dung commit không đúng mã băm → ném, không trả sha; sửa kho xong thì đọc lại được', async () => {
+    const { git, ctl, ran } = kit();
+    ctl.body = (real) => real.replace('author T', 'author X');
+    await expect(commitOf(git, 'r1', REF)).rejects.toBeInstanceOf(RepoObjectError);
+    expect(ran).toEqual(['for-each-ref', 'cat-file']);
+    delete ctl.body;
+    expect(await commitOf(git, 'r1', REF)).toBe(A);
+  });
+
+  it('commit đã kiểm thì lần sau chỉ còn một lần gọi git', async () => {
+    const { git, ran } = kit();
+    await commitOf(git, 'r1', REF);
+    ran.length = 0;
+    expect(await commitOf(git, 'r1', REF)).toBe(A);
+    expect(ran).toEqual(['for-each-ref']);
+  });
+});
+
 describe('withSharedReads (T-16-61)', () => {
   const asked = (ran: readonly string[]) => ran.filter((c) => c === 'for-each-ref').length;
   const later = () => new Promise((r) => setTimeout(r, 5));
@@ -192,7 +215,7 @@ describe('withSharedReads (T-16-61)', () => {
     expect(asked(ran)).toBe(3);
   });
 
-  it('engine vừa fetch thì lệnh chỉ đọc sau đó không dùng lần đọc đang chạy từ trước', async () => {
+  it.each(['fetch', 'push', 'commit', 'update-ref', 'worktree', 'checkout', 'branch'])('engine vừa chạy `git %s` thì lệnh chỉ đọc sau đó không dùng lần đọc đang chạy từ trước', async (cmd) => {
     const { git, refs, ctl } = kit();
     let release = (): void => {};
     ctl.hold = () => new Promise<void>((r) => (release = r));
@@ -200,7 +223,7 @@ describe('withSharedReads (T-16-61)', () => {
     await later();
     delete ctl.hold;
     refs['r1'] = B;
-    await git.run('r1', ['fetch', 'origin']);
+    await git.run('r1', [cmd]);
     expect(await withSharedReads(() => commitOf(git, 'r1', REF))).toBe(B);
     release();
     expect(await before).toBe(A);
