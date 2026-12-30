@@ -23,7 +23,7 @@ export {
   type CatalogEntry, type InvalidFile, type RejectedWorkflow, type SkipCause, type WorkflowCatalog, type WorkflowFile, type WorkflowSourcePort,
 } from './catalog.ts';
 export {
-  createLayeredCatalog, mergeLayers, type CatalogView, type LayeredCatalog, type LayeredCatalogDeps, type ProjectWorkflowSource,
+  createLayeredCatalog, mergeLayers, type CatalogView, type LayeredCatalog, type LayeredCatalogDeps, type ProjectWorkflowSource, type SourceFiles, type UserWorkflowSource,
 } from './project-source.ts';
 export { WORKFLOW_STEP_TYPES } from '@aidev/contracts';
 export { type CommandBlob, type PromptBlob, workflowContent, type WorkflowContent, type WorkflowPromptPort } from './trust-content.ts';
@@ -286,7 +286,7 @@ export function registerWorkflowCatalogHandlers(router: KernelRouter, deps: Work
     const scope = all || catalog.projectInSessions ? projectId : undefined;
     const at = scope !== undefined && base ? await deps.preview?.baseSha?.(scope, base) : undefined;
     if (at === null) throw noConfigCommit();
-    const { entries, skipped } = await catalog.view(scope, at);
+    const { entries, skipped } = await catalog.view(scope, at, !all);
     const items = entries.filter((e) => all || e.effective).slice(0, 500).map(summaryOf);
     // File bị bỏ qua chỉ cho màn Workflows (F05 R1, 02 §3.9b); hộp thoại Session mới không hiện.
     return all ? { items, skipped: [...skipped] } : { items };

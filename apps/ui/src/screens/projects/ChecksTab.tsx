@@ -12,6 +12,7 @@ import { toApiError } from '../../engine/transport.ts';
 import { CheckRow } from '../sessions/checks/ChecksTab.tsx';
 import { visibleCode, visibleName } from '../sessions/common/visibleText.ts';
 import { Card } from './Card.tsx';
+import { ChecksDraft } from './checks-draft/ChecksDraft.tsx';
 import type { ProjectTab } from './model.ts';
 
 const CHECKS_FILE = '.aidev/checks.yaml';
@@ -238,6 +239,7 @@ export function ChecksTab({ project, onTabChange }: { project: Project; onTabCha
           {t('projects.checks.configCommit')} <code>{data.configSha === null ? t('projects.checks.noCommit') : short(data.configSha)}</code>
         </p>
       </SelfTestCard>
+      <ChecksDraft projectId={project.id} configSha={data.configSha} canPropose={data.problem === 'missing' && data.configSha !== null && data.inWorkdir !== true} />
       {data.problem === null && <CacheCard data={data} />}
     </div>
   );

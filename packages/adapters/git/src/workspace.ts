@@ -11,7 +11,8 @@ import { commitSession, type SessionCommitRequest } from './commit.ts';
 import type { GhClient } from './gh.ts';
 import { NETWORK_TIMEOUT_MS, WorkspaceError, type GitClient, type GitRunOptions } from './git.ts';
 import { RepoMutex, withLockRetry } from './lock.ts';
-import { discardHalfWorktree, type HalfWorktree } from './half-worktree.ts';
+import { dropHalfRecords, type HalfRecord, type HalfWorktree } from './creating-mark.ts';
+import { discardHalfWorktree } from './half-worktree.ts';
 import { createPr, type CreatePrRequest, type CreatePrResult } from './pr.ts';
 import { type PrWatchRequest, type PrWatchResult, watchPr } from './pr-watch.ts';
 import { readOnce } from './ref-view.ts';
@@ -52,6 +53,8 @@ export interface GitWorkspace
   createPr(req: CreatePrRequest): Promise<CreatePrResult>;
   /** Đọc góp ý và commit không do app đẩy của một PR (F10 R8b, R11); lỗi thì trả về, không ném. */
   watchPr(req: PrWatchRequest): Promise<PrWatchResult>;
+  /** Lấy khoá repo một lần, chỉ để gỡ bản ghi worktree tạo dở, để các lệnh `git worktree` sau đó chạy được. `own`: worktree không còn ai tạo. Trả bản ghi hỏng còn lại. */
+  dropHalfRecords(repo: string, own?: string, signal?: AbortSignalLike): Promise<HalfRecord[]>;
   /** Gỡ worktree mà một lần tạo trước bỏ dở (`resumeSessionWorktree` đã kiểm). */
   discardHalfWorktree(half: HalfWorktree, signal?: AbortSignalLike): Promise<void>;
   /** Cần `gitDir` từ `addWorktree`; thiếu → `dirty_tree` (không tin file `.git` trong cây). */
@@ -74,14 +77,14 @@ export function createGitWorkspace(o: GitWorkspaceOptions): GitWorkspace {
   const mutex = o.mutex ?? new RepoMutex();
   const delays = o.lockRetryDelaysMs;
 
-  const repoKey = async (dir: string): Promise<string> => {
-    const common = await readOnce(git, `common\0${dir}`, () => git.out(dir, ['rev-parse', '--git-common-dir']));
-    return pathKey(path.resolve(dir, common));
-  };
-  /** Nhóm lệnh ghi vào phần dùng chung của repo: giữ mutex của repo suốt nhóm (INV-19). */
+  const commonDir = async (dir: string): Promise<string> =>
+    path.resolve(dir, await readOnce(git, `common\0${dir}`, () => git.out(dir, ['rev-parse', '--git-common-dir'])));
+  const repoKey = async (dir: string): Promise<string> => pathKey(await commonDir(dir));
+  /** Nhóm lệnh ghi vào phần dùng chung của repo: giữ mutex của repo suốt nhóm (INV-19). Tới lượt thì gỡ bản ghi worktree tạo dở trước (T-10-49). */
   const locked = async <T>(dir: string, signal: AbortSignalLike | undefined, fn: () => Promise<T>): Promise<T> => {
-    const key = await repoKey(dir);
-    return mutex.run(key, fn, { signal, onWait: (ms) => o.onLockWait?.(key, ms) });
+    const common = await commonDir(dir);
+    const key = pathKey(common);
+    return mutex.run(key, () => (dropHalfRecords(common), fn()), { signal, onWait: (ms) => o.onLockWait?.(key, ms) });
   };
   /** Một lệnh ghi: thử lại riêng lệnh đó khi gặp `.lock` của process ngoài (không lặp lại cả nhóm). */
   const write = (cwd: string, args: readonly string[], opts: GitRunOptions = {}): Promise<ProcessResult> =>
@@ -115,7 +118,7 @@ export function createGitWorkspace(o: GitWorkspaceOptions): GitWorkspace {
             await write(req.path, ['submodule', 'update', '--init', '--recursive'], { ...sig, timeoutMs: NETWORK_TIMEOUT_MS });
           }
         } catch (e) {
-          await undoWorktree(write, req, { branchExisted, pathExisted });
+          await undoWorktree(write, req, { branchExisted, pathExisted, common: await commonDir(req.repo) });
           throw e;
         }
       });
@@ -124,6 +127,7 @@ export function createGitWorkspace(o: GitWorkspaceOptions): GitWorkspace {
       return { path: canonicalPath(req.path), headSha, durationMs: Date.now() - started, gitDir };
     },
 
+    dropHalfRecords: (repo, own, signal) => locked(repo, signal, async () => dropHalfRecords(await commonDir(repo), own)),
     discardHalfWorktree: (half, signal) => discardHalfWorktree(fetchCtx, half, signal),
     commitAll: (req) => commitAll(fetchCtx, req),
     pushChecked: (req) => pushChecked(fetchCtx, req),
@@ -177,7 +181,7 @@ function isEmptyDir(dir: string): boolean {
 async function undoWorktree(
   write: (cwd: string, args: readonly string[], opts?: GitRunOptions) => Promise<ProcessResult>,
   req: WorktreeAddRequest,
-  had: { branchExisted: boolean; pathExisted: boolean },
+  had: { branchExisted: boolean; pathExisted: boolean; common: string },
 ): Promise<void> {
   const quiet = async (fn: () => Promise<unknown>): Promise<void> => {
     try {
@@ -188,6 +192,8 @@ async function undoWorktree(
   };
   if (!had.pathExisted) {
     await quiet(() => write(req.repo, ['worktree', 'remove', '--force', '--force', req.path], { okCodes: [0, 128] }));
+    // Bản ghi ghi dở làm lệnh trên lỗi, và mọi lệnh sau của repo cũng vậy.
+    dropHalfRecords(had.common, req.path);
     // Process git bị dừng giữa `worktree add` có thể để lại thư mục chưa đăng ký; thư mục này do lần gọi này tạo.
     if (fs.existsSync(req.path)) await quiet(() => fs.promises.rm(req.path, { recursive: true, force: true }));
     await quiet(() => write(req.repo, ['worktree', 'prune']));
