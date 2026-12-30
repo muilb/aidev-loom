@@ -7,14 +7,19 @@ import { reread } from '../../engine/reread.ts';
 
 const STATUS_KEY = ['board.status', {}] as const;
 
-/** Đọc lại mọi thứ dựng từ bảng; vắng `projectId` = mọi project. Có `cardId` thì bình luận và lịch sử chỉ đọc lại của thẻ đó. */
-export const refreshBoard = (qc: QueryClient, projectId?: string, cardId: string | null = null) =>
-  Promise.all(
-    ['board.get', 'board.card', 'board.acceptPreview', 'pr.feedbackSummary'].map((name) => {
+/**
+ * Đọc lại mọi thứ dựng từ bảng; vắng `projectId` = mọi project. Có `cardId` thì bình luận và lịch sử chỉ đọc lại của thẻ đó. Nút của lệnh
+ * vừa gửi khoá tới khi xong, nên góp ý trên PR đọc lại mà không chờ.
+ */
+export const refreshBoard = (qc: QueryClient, projectId?: string, cardId: string | null = null) => {
+  void reread(qc, projectId === undefined ? ['pr.feedbackSummary'] : ['pr.feedbackSummary', { projectId }]);
+  return Promise.all(
+    ['board.get', 'board.card', 'board.acceptPreview'].map((name) => {
       const input = name === 'board.card' && cardId !== null ? { projectId, cardId } : { projectId };
       return reread(qc, projectId === undefined ? [name] : [name, input]);
     }),
   );
+};
 
 export function useBoardStatus() {
   const engine = useEngine();

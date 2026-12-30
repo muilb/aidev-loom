@@ -5,18 +5,21 @@ import type { AgentErrorCode } from './agent.ts';
 // Phân loại lỗi từ văn bản (PoC: tiền tố quota:/auth:/model:) → AgentErrorCode. Provider dùng khi SDK không có mã.
 
 const HTTP = String.raw`\b(?:status|http|error|code)[ :=]{1,3}`;
-const RULES: readonly { code: AgentErrorCode; re: RegExp }[] = [
+const AUTH = new RegExp(
+  String.raw`\bnot logged in\b|\blog ?in required\b|\bplease (?:run )?\/?login\b|\bunauthori[sz]ed\b|\bauthentication(?:_failed| failed| error)\b|\binvalid (?:x-)?api[ -]?key\b|${HTTP}401\b|\bnot authenticated\b|\btoken (?:has )?expired\b`,
+  'i',
+);
+const RULES: readonly { code: AgentErrorCode; re: RegExp; unless?: RegExp }[] = [
   {
     code: 'quota',
-    re: /\bquota\b|\busage limit|\bhit your (?:usage )?limit|\binsufficient_quota\b|\bcredit balance\b|\bout of credits\b|\bbilling[ _]error\b/i,
+    re: /\busage limit|\bhit your (?:usage )?limit|\binsufficient_quota\b|\bcredit balance\b|\bout of credits\b|\bbilling[ _]error\b/i,
   },
+  // Chỉ có chữ "quota" thì chưa chắc là hết hạn mức: lỗi đăng nhập cũng nhắc tới nó (T-07-25).
+  { code: 'quota', re: /\bquota\b/i, unless: AUTH },
   { code: 'rate_limited', re: new RegExp(String.raw`\brate[ _-]?limit|\btoo many requests\b|${HTTP}429\b|\b429 too many\b`, 'i') },
   {
     code: 'auth',
-    re: new RegExp(
-      String.raw`\bnot logged in\b|\blog ?in required\b|\bplease (?:run )?\/?login\b|\bunauthori[sz]ed\b|\bauthentication(?:_failed| failed| error)\b|\binvalid (?:x-)?api[ -]?key\b|${HTTP}401\b|\bnot authenticated\b|\btoken (?:has )?expired\b`,
-      'i',
-    ),
+    re: AUTH,
   },
   {
     code: 'model_unavailable',
@@ -33,7 +36,7 @@ const RULES: readonly { code: AgentErrorCode; re: RegExp }[] = [
 
 /** Phân loại một message lỗi tự do. Không khớp gì → `internal` (bước fail, không thử lại). */
 export function classifyErrorText(message: string): AgentErrorCode {
-  for (const r of RULES) if (r.re.test(message)) return r.code;
+  for (const r of RULES) if (r.re.test(message) && !r.unless?.test(message)) return r.code;
   return 'internal';
 }
 

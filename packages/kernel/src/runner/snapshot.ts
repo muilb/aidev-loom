@@ -14,6 +14,8 @@ import { withPolicySteps } from './policy-gate.ts';
 import type { ReadScopeInfo, ResolveSkip, SnapshotScope, SnapshotSlot, SnapshotSlotKey, SnapshotSources } from '../session/runtime.ts';
 
 export interface ResolvedRole {
+  /** Vai trò thật khi khoá không phải tên vai trò: reviewer của bước `review` (`<bước>#<thứ tự>`, T-07-05). */
+  role?: string;
   ref: AgentRef;
   skipped: ResolveSkip[];
   rest: AgentRef[];
@@ -29,6 +31,7 @@ export interface ResolvedRole {
 const SLOT_COLUMN: Record<SnapshotSlotKey, 'workflow' | 'policy' | 'memory_versions_json' | 'memory_config_json'> = {
   plugin: 'workflow',
   decisions: 'workflow',
+  pr: 'workflow',
   policy: 'policy',
   memoryVersions: 'memory_versions_json',
   memoryConfig: 'memory_config_json',

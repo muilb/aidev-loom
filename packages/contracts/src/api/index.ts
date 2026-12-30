@@ -13,6 +13,7 @@ import type { Topic } from './envelope.ts';
 import { memoryCommands, memoryQueries } from './memory.ts';
 import { prFeedbackCommands, prFeedbackQueries } from './pr-feedback.ts';
 import { projectCommands, projectQueries } from './project.ts';
+import { reviewQueries } from './review.ts';
 import { roleCommands, roleQueries } from './roles.ts';
 import { sessionCommands, sessionQueries } from './session.ts';
 import { sessionRunCommands, sessionRunQueries } from './session-run.ts';
@@ -45,6 +46,7 @@ export const ENGINE_QUERIES = {
   ...sessionQueries,
   ...sessionRunQueries,
   ...humanQueries,
+  ...reviewQueries,
   ...chatQueries,
   ...projectQueries,
   ...agentQueries,

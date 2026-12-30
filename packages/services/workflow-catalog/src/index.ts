@@ -19,7 +19,7 @@ export {
   createLayeredCatalog, mergeLayers, type CatalogView, type LayeredCatalog, type LayeredCatalogDeps, type ProjectWorkflowSource, type SourceFiles, type UserWorkflowSource,
 } from './project-source.ts';
 export { WORKFLOW_STEP_TYPES } from '@aidev/contracts';
-export { type CommandBlob, type PromptBlob, workflowContent, type WorkflowContent, type WorkflowPromptPort } from './trust-content.ts';
+export { type CommandBlob, type PromptBlob, userTrustFiles, workflowContent, type WorkflowContent, type WorkflowPromptPort } from './trust-content.ts';
 
 export interface WorkflowCatalogDeps extends BuiltInCatalogDeps, LayeredCatalogDeps {
   /** Danh mục dùng chung với `session.create` (engine-host, T-05-12); vắng → dựng từ `source`, `project`, `projectInSessions`. */

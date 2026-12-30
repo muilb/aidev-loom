@@ -3,7 +3,7 @@ import { createProviderRegistry } from '@aidev/kernel';
 import { claudeLike, codexLike, kernelEnv, type KernelEnv } from '@aidev/kernel/testing';
 import { defaultSettings, registerSettingsHandlers } from '@aidev/service-settings';
 import { registerAgentsHandlers } from '../src/index.ts';
-import { DEFAULT_ROLE_ASSIGNMENTS, resolveAgent, resolveAllRoles } from '../src/resolve.ts';
+import { DEFAULT_ROLE_ASSIGNMENTS, type ImplementerAgent, resolveAgent, resolveAllRoles } from '../src/resolve.ts';
 import { testModel } from '../src/test-model.ts';
 
 let env: KernelEnv;
@@ -80,6 +80,37 @@ describe('service-agents — resolveAgent (02 §7.2, 01 §3.3)', () => {
     });
     expect(div.resolution.skipped[0]).toMatchObject({ reason: 'diversity' });
     expect(div.resolution.selected).toEqual({ provider: 'codex', model: 'gpt-x' });
+  });
+
+  it('F07 R5, 02 §7.2 (T-07-05): reviewer sau khác model với reviewer trước ở mọi mức; diversity ghi trong bước thay mức của vai trò', async () => {
+    const { r } = registry();
+    const s = { ...defaultSettings(['vi-VN']), security: { readScope: 'unrestricted' as const, guards: [] } };
+    const opus = { provider: 'claude', model: 'claude-opus-x', family: 'claude-opus' };
+    const chain = [{ provider: 'claude', model: 'opus' }, { provider: 'claude', model: 'sonnet' }, { provider: 'codex', model: 'default' }];
+    const pick = async (o: object) => (await resolveAgent('reviewer', { registry: r, settings: s, chain, ...o })).agent?.model;
+    expect(await pick({ implementers: [opus] })).toBe('claude-sonnet-x');
+    expect(await pick({ implementers: [opus], peers: [{ provider: 'claude', model: 'claude-sonnet-x', family: 'claude-sonnet' }] })).toBe('gpt-x');
+    expect(await pick({ implementers: [opus], diversity: 'provider' })).toBe('gpt-x');
+    expect(await pick({ implementers: [opus], diversity: 'none' })).toBe('claude-opus-x');
+    expect(await pick({ diversity: 'none', peers: [opus] })).toBe('claude-sonnet-x');
+  });
+
+  it('F07 R5 (T-07-05): máy chỉ có Claude, implementer opus → đủ ba reviewer khi có đủ model, cùng family với nhau cũng được; hết model → lý do từng mục', async () => {
+    const { r, claude } = registry({ codex: false });
+    const [opus, sonnet] = await claude.listModels();
+    const model = (id: string, family: string) => ({ ...sonnet, id, family, alias: id }) as typeof sonnet & object;
+    claude.listModels = () => Promise.resolve([opus as never, model('sonnet-1', 'sonnet'), model('sonnet-2', 'sonnet'), model('haiku-1', 'haiku')]);
+    const chain = ['claude-opus-x', 'sonnet-1', 'sonnet-2', 'haiku-1'].map((m) => ({ provider: 'claude', model: m }));
+    const ctx = { registry: r, settings: defaultSettings(['vi-VN']), chain, implementers: [{ provider: 'claude', model: 'claude-opus-x', family: (opus as { family: string }).family }] };
+    const peers: ImplementerAgent[] = [];
+    for (let i = 0; i < 3; i++) peers.push((await resolveAgent('reviewer', { ...ctx, peers })).agent as ImplementerAgent);
+    expect(peers.map((p) => p.model)).toEqual(['sonnet-1', 'sonnet-2', 'haiku-1']);
+    const none = await resolveAgent('reviewer', { ...ctx, peers });
+    expect(none.agent).toBeNull();
+    expect(none.resolution.skipped.map((s) => [s.ref.model, s.reason, s.detail])).toEqual([
+      ['claude-opus-x', 'diversity', 'cùng model với claude/claude-opus-x'],
+      ...['sonnet-1', 'sonnet-2', 'haiku-1'].map((m) => [m, 'diversity', `claude/${m} đã dùng cho reviewer khác trong cùng bước`]),
+    ]);
   });
 
   it('chuỗi từ Settings thay hẳn chuỗi built-in; chuỗi mặc định theo bảng 01 §3.3', async () => {

@@ -259,6 +259,7 @@
       "plan_changed": "Kế hoạch vừa được đổi ở cửa sổ khác. Xem lại rồi đưa đi.",
       "plan_not_ready": "Chưa gửi thẻ nào: kế hoạch có thẻ vừa đổi hoặc còn thiếu mục. Xem lại từng dòng.",
       "plan_sending": "Kế hoạch này đang được đưa đi ở cửa sổ khác.",
+      "sprint_already_open": "Sprint đang mở của project vừa đổi ở nơi khác. Chọn lại nơi đưa các thẻ vào.",
       "other": "Có lỗi chưa rõ. Thử lại; vẫn lỗi thì hỏi người giữ trạm."
     }
   },
