@@ -255,7 +255,7 @@ export const boardCommands = {
   'board.plan.resume': endpoint(z.strictObject({ ...plan, ...confirmed }), BoardPlanSchema),
   /**
    * Tạo thẻ ở cuối Backlog theo thứ tự của `cards` (R45), cho cả "Tạo tiếp". Trả về ngay khi đã ghi mã của từng lệnh, tiến độ báo qua tin `drafts`.
-   * `allowSameTitle`: người dùng đã thấy thẻ cùng tiêu đề và vẫn muốn tạo. Không đủ chỗ trong trần của project → `limit_reached`, không tạo thẻ nào.
+   * `allowSameTitle`: người dùng đã thấy thẻ cùng tiêu đề và vẫn muốn tạo, kể cả khi tự chọn lại thẻ mang nhãn "Giống …" từ trước (R44). Không đủ chỗ trong trần của project → `limit_reached`, không tạo thẻ nào.
    */
   'board.drafts.create': endpoint(
     z.strictObject({
