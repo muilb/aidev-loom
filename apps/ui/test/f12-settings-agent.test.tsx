@@ -14,9 +14,9 @@ const CLAUDE = fakeProvider('claude');
 /** Provider giả `write: false`, chưa đăng nhập (AC-12-10, R5). */
 const CODEX = fakeProvider('codex', { auth: { state: 'missing', detail: 'không có khoá' } }, false);
 
-async function setup() {
+async function setup(claude = CLAUDE) {
   const settings = seededSettings({ lastScreen: 'settings', settings: { category: 'agent' } });
-  const agents = createFakeAgents({ providers: [CLAUDE, CODEX], resolutions: [fakeResolution('implementer'), fakeResolution('reviewer')] });
+  const agents = createFakeAgents({ providers: [claude, CODEX], resolutions: [fakeResolution('implementer'), fakeResolution('reviewer')] });
   const { engine, i18n } = await renderInShell({ ...settings.handlers, ...agents.handlers, ...createFakeProjects().handlers });
   return { settings, agents, engine, i18n, user: userEvent.setup() };
 }
@@ -70,6 +70,23 @@ describe('Settings › Agent (T-12-08)', () => {
     expect(screen.getByText('codex login')).toBeTruthy();
     expect(screen.getByRole('button', { name: 'コマンド codex login をコピー' })).toBeTruthy();
     expect(screen.getAllByText('Codex').length).toBeGreaterThan(0);
+  });
+
+  it('T-16-62: danh sách model đang đọc lần đầu → màn vẫn mở, sửa vai trò được, ô model báo đang đọc; đọc xong thì ghi lúc đọc', async () => {
+    const env = await setup({ ...CLAUDE, models: [], modelsPending: true, modelsReadAt: null });
+    const claude = await screen.findByRole('listitem', { name: 'Claude' });
+    expect(await within(claude).findByText('Đang đọc danh sách model…')).toBeTruthy();
+    const box = await group('Implementer (viết code)');
+    await env.user.click(within(box).getByRole('button', { name: 'Thêm dòng' }));
+    expect(within(box).getByText('Đang đọc danh sách model…')).toBeTruthy();
+    env.engine.handle('providers.status', () => ({ items: [{ ...CLAUDE, modelsPending: true, modelsReadAt: 1 }, CODEX] }));
+    expect(await within(claude).findByText('Đang đọc lại danh sách model…', undefined, { timeout: 3000 })).toBeTruthy();
+    env.engine.handle('providers.status', () => ({ items: [{ ...CLAUDE, modelsReadAt: Date.UTC(2026, 11, 29, 3, 0), modelsError: 'offline' }, CODEX] }));
+    expect(await within(claude).findByText(/^Chưa đọc lại được danh sách model, đang hiện bản cũ/, undefined, { timeout: 3000 })).toBeTruthy();
+    expect(within(claude).getByText(/^Danh sách model đọc lúc .*2026/)).toBeTruthy();
+    expect(within(claude).queryByText(/^Không đọc được/)).toBeNull();
+    expect(within(box).getByText(/^Chưa đọc lại được danh sách model/)).toBeTruthy();
+    expect(within(box).queryByText(/^Đang đọc/)).toBeNull();
   });
 
   it('AC-12-10 (UI): ô chọn provider của implementer không có Codex, của reviewer có', async () => {

@@ -1,5 +1,6 @@
 // Command / query phía session (02 §11; F01 §6, F02 §6, F03 §6, F04 §6). Tên = khoá của object.
 import { z } from 'zod';
+import { AttachmentIdsSchema } from '../attachment.ts';
 import { CursorSchema, IdSchema, limitSchema, pageSchema } from '../common.ts';
 import { InputSubmitApprovalSchema } from '../human.ts';
 import { MAX_REQUEST_CHARS, ParamsSchema, StepIdSchema, WorkflowIdSchema, WorkflowSourceSchema } from '../workflow.ts';
@@ -84,11 +85,18 @@ export const SessionCreateInputSchema = z.strictObject({
   budget: BudgetInputSchema.optional(),
   /** Bản đã xem trước; bản ở base đã chốt khác → `conflict` reason `workflow_changed`. Vắng = không so (tin cậy vẫn kiểm). */
   expectedWorkflow: ExpectedWorkflowSchema.optional(),
+  /** Bản nháp gắn vào yêu cầu; workflow `chat` thì gắn vào tin đầu (F18 §4.3). Sai → `ATTACHMENT_ERROR_REASONS`, không tạo session. */
+  attachments: AttachmentIdsSchema.optional(),
 }).refine((i) => i.base === undefined || i.projectId !== undefined, { message: 'base_needs_project', path: ['base'] });
 export type SessionCreateInput = z.input<typeof SessionCreateInputSchema>;
 
 /** Tin nhắn chat (F04 R3). */
-export const InputSubmitChatSchema = z.strictObject({ sessionId: IdSchema, text: z.string().trim().min(1).max(MAX_REQUEST_CHARS) });
+export const InputSubmitChatSchema = z.strictObject({
+  sessionId: IdSchema,
+  text: z.string().trim().min(1).max(MAX_REQUEST_CHARS),
+  /** Bản nháp gắn vào đúng tin này (F18 R13). Sai → `ATTACHMENT_ERROR_REASONS`, không gửi tin. */
+  attachments: AttachmentIdsSchema.optional(),
+});
 /** `input.submit` (Q-F09-2): dạng chat `{sessionId, text}` hoặc dạng approval `{approvalId, values}` (F09 R3), hai dạng `.strict()`. */
 export const InputSubmitSchema = z.union([InputSubmitChatSchema, InputSubmitApprovalSchema]);
 
