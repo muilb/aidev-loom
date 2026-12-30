@@ -161,6 +161,10 @@ describe('trace-phase: INV theo phase và tập bắt buộc', () => {
     expect(invsForPhase(2)).toEqual(Array.from({ length: 21 }, (_, i) => `INV-${String(i + 1).padStart(2, '0')}`));
   });
 
+  it('Phase 3 = thêm INV-22…24 (03 §2)', () => {
+    expect(invsForPhase(3)).toEqual([...invsForPhase(2), 'INV-22', 'INV-23', 'INV-24']);
+  });
+
   const spec = (features: Record<string, string>, acs: string[], invs: string[]): SpecIds => ({
     approvedAcs: new Set(acs),
     allAcs: new Set(acs),
@@ -220,13 +224,14 @@ describe('trace-phase: INV theo phase và tập bắt buộc', () => {
   });
 
   it('phase chưa khai báo INV → lỗi, không lặng lẽ dùng INV của phase trước', () => {
-    expect(phaseRequiredIds(spec({}, [], allInvs), 3).errors).toEqual([expect.stringMatching(/^Phase 3: chưa khai báo INV/)]);
+    expect(phaseRequiredIds(spec({}, [], invsForPhase(4)), 4).errors).toEqual([expect.stringMatching(/^Phase 4: chưa khai báo INV/)]);
   });
 
-  it('spec thật trong docs/v2: đọc được cho Phase 1 và Phase 2', () => {
+  it('spec thật trong docs/v2: đọc được cho Phase 1, 2 và 3', () => {
     const real = loadSpec(path.join(repo, 'docs/v2'));
     expect(phaseRequiredIds(real, 1).errors).toEqual([]);
     expect(phaseRequiredIds(real, 2).errors).toEqual([]);
+    expect(phaseRequiredIds(real, 3).errors).toEqual([]);
   });
 });
 
@@ -279,9 +284,14 @@ describe('cổng truy vết trong CI', () => {
     expect(Number(phase)).toBeGreaterThanOrEqual(2);
   });
 
-  it.each(['gates-light', 'gates'])('job %s gọi `pnpm trace`, không bỏ qua khi đỏ', (job) => {
+  it('`pnpm trace:feature` gọi cổng theo tính năng', () => {
+    const { scripts } = JSON.parse(read('package.json')) as { scripts: Record<string, string> };
+    expect(scripts['trace:feature']).toMatch(/^node scripts\/trace-check\.ts --feature F\d{2}(,F\d{2})*( --later AC-\d{2}-\d{2}(,AC-\d{2}-\d{2})*)?$/);
+  });
+
+  it.each(['gates-light', 'gates'].flatMap((job) => ['pnpm trace', 'pnpm trace:feature'].map((run) => [job, run])))('job %s gọi `%s`, không bỏ qua khi đỏ', (job = '', run) => {
     const ci = parse(read('.github/workflows/ci.yml')) as { jobs: Record<string, { steps: Record<string, unknown>[] }> };
-    const step = ci.jobs[job]?.steps.find((s) => s.run === 'pnpm trace');
+    const step = ci.jobs[job]?.steps.find((s) => s.run === run);
     expect(step).toBeDefined();
     expect(step).not.toHaveProperty('if');
     expect(step).not.toHaveProperty('continue-on-error');

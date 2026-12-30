@@ -1,8 +1,8 @@
 // Cổng kích thước (03 §5) + chỉ số sức khỏe (03 §6).
 // - LOC từng package (không tính test) ≤ trần trong `PACKAGE_LOC_BUDGETS` (quy tắc ADR-013 §4, bảng trần ADR-014 §4:
 //   lõi `kernel` 9 000 theo ADR-017, `service-memory` 3 000 theo ADR-016, `service-memory-retrieval` 2 400 theo ADR-018,
-//   `service-board` 1 600 và `service-board-claims` 600 theo ADR-026, `service-station-link` 1 000 theo ADR-023, `service-board-take` 500 theo ADR-024, `service-review` 400 và `service-findings` 800 theo ADR-027, `service-pr-feedback` 600 theo ADR-030, `station-board` 1 200 và `apps/station` 1 600 theo ADR-025). Thư mục dưới `packages/services/` chưa có trần → fail; đạt 90 % trần → cảnh báo (không fail).
-// - Bundle renderer (JS + CSS trong `apps/ui/dist`) ≤ 1,75 MiB (01 §3.2, ADR-021). Khi `apps/ui` có `vite.config.ts`,
+//   `service-board` 1 600 và `service-board-claims` 600 theo ADR-026, `service-station-link` 1 000 theo ADR-023, `service-board-take` 500 theo ADR-024, `service-board-plan` 500 theo ADR-031, `service-pr-feedback` 600 và `service-pr-fix` 400 theo ADR-030, `service-review` 400 và `service-findings` 800 theo ADR-027, `station-board` 1 200 và `apps/station` 1 600 theo ADR-025). Thư mục dưới `packages/services/` chưa có trần → fail; đạt 90 % trần → cảnh báo (không fail).
+// - Bundle renderer (JS + CSS trong `apps/ui/dist`) ≤ 2,25 MiB (01 §3.2, ADR-028). Khi `apps/ui` có `vite.config.ts`,
 //   cổng tự chạy `vite build` trước khi đo (T-16-03) để CI luôn đo bản mới; `--no-build` đo bản đã có.
 // Giới hạn từng file / hàm / step / component do ESLint `max-lines` ép.
 import { execFileSync } from 'node:child_process';
@@ -25,6 +25,8 @@ export const PACKAGE_LOC_BUDGETS: Readonly<Record<string, number>> = {
   'packages/services/project-cleanup': 300,
   // ADR-029: phần của tab Checks tách từ `project` và `config`.
   'packages/services/project-checks': 800,
+  // ADR-029: bộ dò của đề xuất `checks.yaml`.
+  'packages/services/checks-detect': 400,
   'packages/services/views': 1400,
   'packages/services/agents': 1000,
   'packages/services/workflow-catalog': 1000,
@@ -38,6 +40,8 @@ export const PACKAGE_LOC_BUDGETS: Readonly<Record<string, number>> = {
   'packages/services/audit': 1000,
   'packages/services/review': 400,
   'packages/services/findings': 800,
+  // ADR-028: workflow của người dùng (F05).
+  'packages/services/workflow-library': 1000,
   'packages/services/config': 1200,
   // Plan F17 §3: phần nối trạm trong engine và trạm tin, khung do T-17-05 tạo.
   'packages/services/board': 1600,
@@ -47,7 +51,10 @@ export const PACKAGE_LOC_BUDGETS: Readonly<Record<string, number>> = {
   'packages/services/board-take': 500,
   // ADR-026: phần giữ thẻ và báo trạm tách từ `board`, kèm hạ trần `board` từ 1 800.
   'packages/services/board-claims': 600,
+  // ADR-031: bản nháp kế hoạch sprint và lần đưa đi.
+  'packages/services/board-plan': 500,
   'packages/services/pr-feedback': 600,
+  'packages/services/pr-fix': 400,
   // ADR-025: phần bảng việc tách từ `apps/station`; trần của trạm hạ từ 2 200.
   'packages/station-board': 1200,
   'apps/station': 1600,
@@ -55,8 +62,8 @@ export const PACKAGE_LOC_BUDGETS: Readonly<Record<string, number>> = {
 export const SERVICES_DIR = 'packages/services';
 /** Đạt tỉ lệ này của trần → cảnh báo để phiên điều phối đưa vào plan kế tiếp (ADR-013 §4; lõi: 8 100, ADR-017). */
 export const LOC_WARN_PERCENT = 90;
-/** ADR-021. Không nâng khi chưa có ADR. */
-export const RENDERER_BUNDLE_BUDGET = 1.75 * 1024 * 1024;
+/** ADR-028. Không nâng khi chưa có ADR. */
+export const RENDERER_BUNDLE_BUDGET = 2.25 * 1024 * 1024;
 const CODE = /\.(ts|tsx)$/;
 
 export interface PackageLoc {

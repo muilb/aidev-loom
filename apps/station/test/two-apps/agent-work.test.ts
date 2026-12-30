@@ -1,9 +1,9 @@
 // T-17-32: mức 0 với trạm thật và agent giả (F17 R7, R10, R11, R15, R16; INV-22, INV-24): nhận, bấm "Bắt đầu", duyệt; nội dung đổi sau khi
 // nhận; hai máy cùng xin một thẻ; việc lỗi hoặc bị từ chối (R20).
-import { expect } from 'vitest';
-import { NEWS, PR_URL, SLOW, stationBytes, team, withAgent } from './agents.ts';
+import { expect, it } from 'vitest';
+import { NEWS, NO_AGENT, PR_URL, SLOW, stationBytes, team } from './agents.ts';
 
-withAgent('AC-17-03, AC-17-22: đã nhận thì chưa chạy, kể cả mở lại app; bấm "Bắt đầu" → agent nhận đúng chữ đã hiện, qua hai lần duyệt thì có PR và thẻ sang "Chờ review"', async () => {
+it.skipIf(NO_AGENT)('AC-17-03, AC-17-22: đã nhận thì chưa chạy, kể cả mở lại app; bấm "Bắt đầu" → agent nhận đúng chữ đã hiện, qua hai lần duyệt thì có PR và thẻ sang "Chờ review"', async () => {
   const { station, a, desk, ready } = await team();
   const b = await desk();
   const id = await ready([b], { size: 'M' });
@@ -27,7 +27,7 @@ withAgent('AC-17-03, AC-17-22: đã nhận thì chưa chạy, kể cả mở l�
   expect([...station.errors, ...a.app.errors, ...b.app.errors]).toEqual([]);
 }, SLOW);
 
-withAgent('AC-17-05: An sửa yêu cầu sau khi Bình nhận → "Cần nhận lại", không chạy và không giữ thẻ; nhận lại thì agent nhận chữ mới', async () => {
+it.skipIf(NO_AGENT)('AC-17-05: An sửa yêu cầu sau khi Bình nhận → "Cần nhận lại", không chạy và không giữ thẻ; nhận lại thì agent nhận chữ mới', async () => {
   const { a, desk, ready } = await team();
   const b = await desk();
   const id = await ready([b]);
@@ -48,7 +48,7 @@ withAgent('AC-17-05: An sửa yêu cầu sau khi Bình nhận → "Cần nhận 
   expect(b.turns.map((t) => [t.prompt.includes('Thêm nút nhập'), t.prompt.includes('Thêm nút xuất')])).toEqual([[true, false], [true, false]]);
 }, SLOW);
 
-withAgent('AC-17-04: hai máy của Bình cùng bấm "Bắt đầu" → một máy được; máy kia báo đã có người giữ và không tạo session', async () => {
+it.skipIf(NO_AGENT)('AC-17-04: hai máy của Bình cùng bấm "Bắt đầu" → một máy được; máy kia báo đã có người giữ và không tạo session', async () => {
   const { station, a, desk, ready } = await team();
   const desks = [await desk(), await desk()];
   const id = await ready(desks);
@@ -67,7 +67,7 @@ withAgent('AC-17-04: hai máy của Bình cùng bấm "Bắt đầu" → một m
   expect(station.db().prepare("SELECT count(*) AS n FROM changes WHERE card_id = ? AND action = 'card.claim'").get(id)).toEqual({ n: 1 });
 }, SLOW);
 
-withAgent.each([
+it.skipIf(NO_AGENT).each([
   ['agent lỗi', () => ({ fail: 'MOC-CHI-TIET-LOI' }), 'internal_error'], ['Bình từ chối ở bước duyệt', () => ({}), 'approval_rejected'],
 ] as const)('AC-17-27: %s → thẻ ở lại "Đang làm" với cờ "bị chặn" cho cả nhóm, không session mới, kể cả sau khi mở lại app', async (_, agent, reason) => {
   const { station, a, desk, ready } = await team();
@@ -92,7 +92,7 @@ withAgent.each([
   expect(stationBytes(station).includes('MOC-')).toBe(false);
 }, SLOW);
 
-withAgent('R15: giữ được thẻ nhưng không tạo được session → thẻ về "Sẵn sàng" kèm lý do cho cả nhóm, không còn ai giữ', async () => {
+it.skipIf(NO_AGENT)('R15: giữ được thẻ nhưng không tạo được session → thẻ về "Sẵn sàng" kèm lý do cho cả nhóm, không còn ai giữ', async () => {
   const { a, desk, ready } = await team();
   const b = await desk();
   const id = await ready([b]);
@@ -105,7 +105,7 @@ withAgent('R15: giữ được thẻ nhưng không tạo được session → th
   expect([(await a.card(id))?.claim, b.sessions()]).toEqual([null, 0]);
 }, SLOW);
 
-withAgent('AC-17-32: yêu cầu gần chạm trần, có ký tự đổi hướng chữ → agent nhận đúng từng ký tự như màn nhận đã hiện', async () => {
+it.skipIf(NO_AGENT)('AC-17-32: yêu cầu gần chạm trần, có ký tự đổi hướng chữ → agent nhận đúng từng ký tự như màn nhận đã hiện', async () => {
   const { desk, ready } = await team();
   const b = await desk();
   const request = `${'a'.repeat(19_000)}\u202E${'b'.repeat(899)}`;
@@ -116,7 +116,7 @@ withAgent('AC-17-32: yêu cầu gần chạm trần, có ký tự đổi hướn
   expect(b.turns.map((t) => [t.step, t.prompt.includes(shown?.agentRequest ?? '?')])).toEqual([['plan', true], ['code', true]]);
 }, SLOW);
 
-withAgent('AC-17-26: repo không có remote nên máy không tự tạo được PR → thẻ ở lại "Đang làm" và nhắc dán link; dán link → "Chờ review"', async () => {
+it.skipIf(NO_AGENT)('AC-17-26: repo không có remote nên máy không tự tạo được PR → thẻ ở lại "Đang làm" và nhắc dán link; dán link → "Chờ review"', async () => {
   const { a, desk, ready } = await team();
   const b = await desk({ remote: false });
   const id = await ready([b]);

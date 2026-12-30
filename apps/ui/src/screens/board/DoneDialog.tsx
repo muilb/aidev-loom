@@ -4,7 +4,7 @@ import { Dialog } from 'radix-ui';
 import { useTranslation } from 'react-i18next';
 import { DialogFrame } from '../../components/DialogFrame.tsx';
 import { visibleName } from '../sessions/common/visibleText.ts';
-import { PrLink } from './PrLink.tsx';
+import { PrLink } from '../../components/PrLink.tsx';
 
 export interface DoneDialogProps {
   card: Card;

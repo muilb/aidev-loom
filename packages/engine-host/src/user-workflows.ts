@@ -1,0 +1,62 @@
+// Workflow của người dùng (F05 R1, R3; T-05-19): `<AIDEV_HOME>/workflows/*.yaml` và file prompt dưới thư mục đó. Đọc lại mỗi lần hỏi, vì
+// người dùng sửa được file ngoài app (F05 R10); `service-workflow-library` giữ kết quả khi nội dung chưa đổi. Không tạo thư mục.
+import fs from 'node:fs';
+import path from 'node:path';
+import { UserWorkflowPathSchema, WORKFLOW_LIMITS, WORKFLOW_TRUST_LIMITS } from '@aidev/contracts';
+import type { PromptBlob, UserWorkflowSource } from '@aidev/service-workflow-catalog';
+import { type UserWorkflowText, userWorkflowSource } from '@aidev/service-workflow-library';
+import { badSegment, dirPromptFile, type PromptFileSource, promptText, readInside } from './prompt-files.ts';
+import { WORKFLOWS_DIR } from './workflows.ts';
+
+/** Nhiều hơn số dòng `workflow.list` trả được. */
+const MAX_FILES = 500;
+
+function readFile(dir: string, name: string): UserWorkflowText {
+  const file = `${WORKFLOWS_DIR}/${name}`;
+  const data = readInside(dir, name, WORKFLOW_LIMITS.maxFileBytes);
+  if (data === null) return { file, reason: 'invalid', message: 'Không đọc được file, hoặc file trỏ ra ngoài thư mục workflows' };
+  if (data.length > WORKFLOW_LIMITS.maxFileBytes) return { file, reason: 'too_large', message: `File lớn hơn ${WORKFLOW_LIMITS.maxFileBytes / 1024} KB` };
+  return { file, text: data.toString('utf8') };
+}
+
+/** Chưa có thư mục → rỗng; thư mục không đọc được → một dòng bị bỏ qua, danh mục vẫn có built-in và project. */
+function readAll(dir: string): UserWorkflowText[] {
+  try {
+    const names = fs.readdirSync(dir).filter((n) => /\.ya?ml$/i.test(n)).sort();
+    return names.slice(0, MAX_FILES).map((n) => readFile(dir, n));
+  } catch (err) {
+    return (err as NodeJS.ErrnoException).code === 'ENOENT' ? [] : [{ file: `${WORKFLOWS_DIR}/`, reason: 'invalid', message: 'Không đọc được thư mục workflows' }];
+  }
+}
+
+export interface UserWorkflows extends UserWorkflowSource, PromptFileSource {
+  /** File prompt trong thư mục của người dùng, cho bản đang soạn; không có, hay trỏ ra ngoài → null. */
+  promptText(file: string): string | null;
+  /** Như `promptText` nhưng kèm lý do khi không đọc được, và đường dẫn hiện ở màn xác nhận (`workflows/…`). */
+  promptBlob(file: string): PromptBlob;
+  /** Chữ gốc của file workflow `workflows/<tên>` như `read` vừa trả; không còn đọc được → null. */
+  yamlText(file: string): string | null;
+}
+
+function promptBlob(dir: string, file: string): PromptBlob {
+  const segments = file.split(/[\\/]/);
+  const shown = `${WORKFLOWS_DIR}/${segments.join('/')}`;
+  if (segments.some(badSegment) || !UserWorkflowPathSchema.safeParse(shown).success) return { path: null, problem: 'invalid_path' };
+  // Quá trần thì `data` dài hơn trần một byte: đủ để biết là file quá lớn.
+  const data = readInside(dir, file, WORKFLOW_TRUST_LIMITS.promptBytes);
+  return data === null ? { path: shown, problem: 'missing' } : { path: shown, bytes: data.length, data };
+}
+
+export function userWorkflows(home: string): UserWorkflows {
+  const dir = path.join(home, WORKFLOWS_DIR);
+  return {
+    ...userWorkflowSource({ read: () => readAll(dir) }),
+    promptFile: dirPromptFile(dir, 'user'),
+    promptText: (file) => promptText(dir, file),
+    promptBlob: (file) => promptBlob(dir, file),
+    yamlText(file) {
+      const f = readFile(dir, file.slice(WORKFLOWS_DIR.length + 1));
+      return 'text' in f ? f.text : null;
+    },
+  };
+}

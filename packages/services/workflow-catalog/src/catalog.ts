@@ -2,8 +2,8 @@
 // parse YAML (01 §3.1). Nguồn `project` và gộp nguồn ở `project-source.ts`.
 import { createHash } from 'node:crypto';
 import {
-  AGENT_ROLES, ApiFailure, agentSteps, apiError, checkSchemaVersion, validateWorkflow, WORKFLOW_LIMITS, workflowStepConfig,
-  type AgentRole, type AgentStep, type Workflow, type WorkflowSkipped, type WorkflowSource,
+  AGENT_ROLES, ApiFailure, apiError, checkSchemaVersion, isAgentStep, stepRoleUses, validateWorkflow, WORKFLOW_LIMITS, workflowStepConfig,
+  type AgentRole, type Workflow, type WorkflowStep, type WorkflowSkipped, type WorkflowSource,
 } from '@aidev/contracts';
 import { policyIssues } from '@aidev/kernel';
 import { labelNotices, noticeText, roleAgentConflicts, workflowAgentIssues } from './agent-step.ts';
@@ -50,8 +50,10 @@ export function workflowHash(w: Workflow): string {
 
 export const isBaseRole = (id: string): id is AgentRole => (AGENT_ROLES as readonly string[]).includes(id);
 
-/** Vai trò gốc phải hợp với profile của bước (02 §3.8 quy tắc 8); null = hợp. */
-export function profileMismatch(step: AgentStep, base: AgentRole): 'role_needs_implementer' | 'role_needs_assistant' | null {
+/** Vai trò gốc phải hợp với bước (02 §3.8 quy tắc 8): bước `review`, hoặc profile của bước `agent`; null = hợp. */
+export function roleMismatch(step: WorkflowStep, base: AgentRole): 'role_needs_implementer' | 'role_needs_assistant' | 'role_needs_reviewer' | null {
+  if (step.uses === 'review') return base === 'reviewer' ? null : 'role_needs_reviewer';
+  if (!isAgentStep(step)) return null;
   if (step.with.profile === 'workspace-write' && base !== 'implementer') return 'role_needs_implementer';
   if (step.with.profile === 'chat' && base !== 'assistant') return 'role_needs_assistant';
   return null;
@@ -61,10 +63,11 @@ export function profileMismatch(step: AgentStep, base: AgentRole): 'role_needs_i
  * Quy tắc 8 lúc nạp: vai trò gốc phải hợp profile. Vai trò tuỳ chỉnh chỉ biết đã khai báo hay chưa (và `base` của nó) khi có
  * cài đặt app / project → kiểm ở `workflowRoleIssues` lúc Xem trước và `session.create` (T-12-20).
  */
-function roleProblem(step: AgentStep): string | null {
-  const role = step.with.role;
-  const bad = isBaseRole(role) ? profileMismatch(step, role) : null;
-  return bad ? `bước ${step.id}: ${step.with.profile} không dùng được vai trò ${role} (${bad})` : null;
+function roleProblems(w: Workflow): WorkflowProblem[] {
+  return stepRoleUses(w).flatMap(({ step, role, at }) => {
+    const code = isBaseRole(role) ? roleMismatch(step, role) : null;
+    return code ? [{ path: pathOf(at), code, text: `bước ${step.id}: ${isAgentStep(step) ? step.with.profile : step.uses} không dùng được vai trò ${role} (${code})` }] : [];
+  });
 }
 
 /** Workflow đúng schema nhưng sai quy tắc khác của 02 §3.8 biết được từ file: `fieldErrors` là đường dẫn → mã; Xem trước / `session.create` chỉ đúng chỗ (AC-14-09). */
@@ -85,45 +88,45 @@ export interface InvalidFile {
   rejected?: RejectedWorkflow;
 }
 
-type Checked<T> = T | { message: string; invalid: InvalidFile };
-
 /** Chữ của repo đưa ra ngoài: bỏ ký tự điều khiển, cắt ở `max`. */
 export function clean(s: string, max: number): string {
   const text = s.slice(0, max + 1).replace(/[\p{Cc}\p{Cf}\u2028\u2029]/gu, ' ');
   return text.length > max ? `${text.slice(0, max - 1)}…` : text;
 }
 
-interface Problem {
-  at: string;
+/** Một lỗi của file. `text`: câu cho người viết workflow; vắng → mã. */
+export interface WorkflowProblem {
+  path: readonly (string | number)[];
   code: string;
-  /** Câu cho người viết workflow; vắng → mã. */
   text?: string | undefined;
 }
+/** `id` null = chưa qua schema, không biết là workflow nào; `cause` vắng = `invalid`. */
+export type WorkflowCheck = { workflow: Workflow } | { problems: readonly WorkflowProblem[]; id: string | null; cause?: SkipCause };
 /** Mỗi lỗi chỉ trích ngắn (zod và `validateWorkflow` chép tên khoá, đường dẫn template của file vào câu). */
 const PROBLEM_LIMITS = { count: 20, text: 160 } as const;
 
-/** `id` null = chưa qua schema, không biết là workflow nào. */
-function invalidFile(id: string | null, problems: readonly Problem[]): { message: string; invalid: InvalidFile } {
-  const shown = problems.slice(0, PROBLEM_LIMITS.count).map((p) => ({ code: p.code, at: clean(p.at, PROBLEM_LIMITS.text), text: clean(p.text ?? p.code, PROBLEM_LIMITS.text) }));
+function invalidFile({ id, problems, cause = INVALID }: Extract<WorkflowCheck, { id: unknown }>): { message: string; invalid: InvalidFile } {
+  const shown = problems.slice(0, PROBLEM_LIMITS.count).map((p) => ({ code: p.code, at: clean(p.path.join('.'), PROBLEM_LIMITS.text), text: clean(p.text ?? p.code, PROBLEM_LIMITS.text) }));
   const lines = shown.map((p) => (p.at ? `${p.at}: ${p.text}` : p.text));
   const message = lines.join('; ');
-  if (id === null) return { message, invalid: { cause: INVALID } };
+  if (id === null) return { message, invalid: { cause } };
   const fieldErrors: Record<string, string> = {};
   for (const p of shown) fieldErrors[p.at || 'file'] ??= p.code;
-  return { message, invalid: { cause: INVALID, rejected: { id, fieldErrors, detail: lines.slice(0, 5).join('; ') } } };
+  return { message, invalid: { cause, rejected: { id, fieldErrors, detail: lines.slice(0, 5).join('; ') } } };
 }
 
 const PROBLEM_TEXT: Readonly<Record<string, string>> = {
   reserved_id: 'id "chat" dành riêng cho chat của app, hãy đặt id khác',
   policy_unsupported: 'chưa hỗ trợ policy cấp workflow, hãy bỏ trường này',
+  sensitive_path: 'không đưa file nhạy cảm vào ngữ cảnh review',
   pr_without_check: 'git.pr cần ít nhất một bước check hoặc review đứng trước',
 };
 
 /**
- * Luật riêng của file project (plan F05 §11.4 S5, S6): `chat` luôn là built-in vì luồng, budget và giao diện chat nhận theo
+ * Luật riêng của file người dùng và project (plan F05 §11.4 S5, S6): `chat` luôn là built-in vì luồng, budget và giao diện chat nhận theo
  * `id` này; `policy:` chưa có chỗ áp nên từ chối thay vì bỏ qua im lặng.
  */
-function projectIssues(w: Workflow): Record<string, string> {
+function ownedIssues(w: Workflow): Record<string, string> {
   return { ...(w.id === 'chat' ? { id: 'reserved_id' } : {}), ...(w.policy !== undefined ? { policy: 'policy_unsupported' } : {}) };
 }
 
@@ -148,33 +151,42 @@ function jsonOnly(v: unknown): boolean {
   return (Array.isArray(v) || Object.prototype.toString.call(v) === '[object Object]') && Object.values(v).every(jsonOnly);
 }
 
-/** Kiểm một file: workflow dùng được, hoặc lý do bỏ qua. Quy tắc 1–4, 6, 7 ở `validateWorkflow`; 5, 9 và phần còn lại của 6, 8 ở đây. */
-function checkFile(f: WorkflowFile, source: WorkflowSource): Checked<{ workflow: Workflow }> {
-  if (budgetLeft(f.data, MAX_EXPANDED) < 0) return invalidFile(null, [{ at: '', code: 'too_big', text: 'nội dung quá lớn sau khi mở alias YAML' }]);
-  if (!jsonOnly(f.data)) return invalidFile(null, [{ at: '', code: 'not_json', text: 'có giá trị không phải kiểu JSON (tag YAML, ngày, .inf)' }]);
-  const version = checkSchemaVersion(f.data, 'workflow');
-  if (!version.ok && version.reason === 'unsupported_major') return { message: `Cần aidev hỗ trợ workflow@${version.major}`, invalid: { cause: { reason: 'unsupported_major', major: version.major } } };
-  const r = validateWorkflow(f.data, { stepConfig: workflowStepConfig, ...(f.bytes === undefined ? {} : { fileBytes: f.bytes }) });
+const wholeFile = (code: string, text: string, cause?: SkipCause): WorkflowCheck => ({ id: null, problems: [{ path: [], code, text }], ...(cause ? { cause } : {}) });
+/** `steps.0.with` → đường dẫn từng khoá. */
+const pathOf = (at: string) => at.split('.').map((k) => (/^\d+$/.test(k) ? Number(k) : k));
+
+function check(data: unknown, source: WorkflowSource, bytes?: number): WorkflowCheck {
+  if (budgetLeft(data, MAX_EXPANDED) < 0) return wholeFile('too_big', 'nội dung quá lớn sau khi mở alias YAML');
+  if (!jsonOnly(data)) return wholeFile('not_json', 'có giá trị không phải kiểu JSON (tag YAML, ngày, .inf)');
+  const version = checkSchemaVersion(data, 'workflow');
+  if (!version.ok && version.reason === 'unsupported_major') return wholeFile('unsupported_major', `Cần aidev hỗ trợ workflow@${version.major}`, { reason: 'unsupported_major', major: version.major });
+  const r = validateWorkflow(data, { stepConfig: workflowStepConfig, ...(bytes === undefined ? {} : { fileBytes: bytes }) });
   if (!r.ok) {
     const parsed = r.issues.every((i) => i.code !== 'schema' && i.code !== 'limit');
-    return invalidFile(parsed ? (f.data as Workflow).id : null, r.issues.map((i) => ({ at: i.path.join('.'), code: i.code, text: i.message })));
+    return { id: parsed ? (data as Workflow).id : null, problems: r.issues.map((i) => ({ path: i.path, code: i.code, text: i.message })) };
   }
   const w = r.workflow;
-  const role = agentSteps(w).map(roleProblem).find((p) => p !== null);
-  if (role) return { message: role, invalid: { cause: INVALID } };
-  const issues = Object.entries({ ...(source === 'project' ? projectIssues(w) : {}), ...policyIssues(w), ...workflowAgentIssues(w) });
-  const problems: Problem[] = [...issues.map(([at, code]) => ({ at, code, text: PROBLEM_TEXT[code] })), ...roleAgentConflicts(w)];
-  return problems.length > 0 ? invalidFile(w.id, problems) : { workflow: w };
+  const roles = roleProblems(w);
+  const issues = Object.entries({ ...(source !== 'built-in' ? ownedIssues(w) : {}), ...policyIssues(w), ...workflowAgentIssues(w) });
+  const problems = [
+    ...roles, ...issues.map(([at, code]) => ({ path: pathOf(at), code, text: PROBLEM_TEXT[code] })),
+    ...roleAgentConflicts(w).map((p) => ({ ...p, path: pathOf(p.at) })),
+  ];
+  return problems.length > 0 ? { id: roles.length > 0 ? null : w.id, problems } : { workflow: w };
 }
 
-/** Như `checkFile` kèm hash; YAML alias vòng / lồng quá sâu làm tràn stack → bỏ file đó, không hỏng cả danh mục. */
-function checkedFile(f: WorkflowFile, source: WorkflowSource): Checked<{ workflow: Workflow; hash: string }> {
+/**
+ * Kiểm một workflow đã parse: dùng được, hoặc mọi lỗi. **Một hàm cho lúc nạp, lúc gõ và lúc lưu** (AC-05-06). Quy tắc 1–4, 6, 7 ở
+ * `validateWorkflow`; 5, 9 và phần còn lại của 6, 8 ở `check`. YAML alias vòng / lồng quá sâu làm tràn stack → một lỗi của cả file.
+ */
+export function checkWorkflow(data: unknown, source: WorkflowSource, bytes?: number): WorkflowCheck {
   try {
-    const r = checkFile(f, source);
-    return 'invalid' in r ? r : { workflow: r.workflow, hash: workflowHash(r.workflow) };
+    const r = check(data, source, bytes);
+    if ('workflow' in r) workflowHash(r.workflow);
+    return r;
   } catch (err) {
     if (!(err instanceof RangeError)) throw err;
-    return { message: 'cấu trúc lồng quá sâu hoặc lặp vòng', invalid: { cause: INVALID } };
+    return wholeFile('too_deep', 'cấu trúc lồng quá sâu hoặc lặp vòng');
   }
 }
 
@@ -185,9 +197,10 @@ export function loadCatalog(
 ): Map<string, CatalogEntry> {
   const out = new Map<string, CatalogEntry>();
   for (const f of files) {
-    const r = checkedFile(f, source);
-    if ('invalid' in r) {
-      onInvalid(f.file, r.message, r.invalid);
+    const r = checkWorkflow(f.data, source, f.bytes);
+    if ('problems' in r) {
+      const { message, invalid } = invalidFile(r);
+      onInvalid(f.file, message, invalid);
       continue;
     }
     const w = r.workflow;
@@ -196,7 +209,7 @@ export function loadCatalog(
       continue;
     }
     for (const n of labelNotices(w)) onWarning(f.file, noticeText(n));
-    out.set(w.id, { workflow: w, source, hash: r.hash, file: f.file, overridden: false, effective: true });
+    out.set(w.id, { workflow: w, source, hash: workflowHash(w), file: f.file, overridden: false, effective: true });
   }
   return out;
 }

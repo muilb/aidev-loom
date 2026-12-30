@@ -43,7 +43,7 @@ function guidance(e: ApiError): string | null {
   const commands = e.trust ? e.trust.added.length + e.trust.changed.length + e.trust.removed.length : 0;
   const lines: string[] = [];
   if (commands > 0 || !wf) lines.push('project cần tin cậy lệnh của .aidev/ trước');
-  if (wf) lines.push(`workflow ${JSON.stringify(wf.id)} của project chưa được tin cậy đúng nội dung ở commit ${wf.configSha.slice(0, 12)}: ${wf.files.map((f) => `${f.kind} ${JSON.stringify(f.path)} (${f.reason})`).join(', ')}`);
+  if (wf) lines.push(`workflow ${JSON.stringify(wf.id)} ${wf.source === 'user' ? 'của bạn khác lần app lưu gần nhất' : `của project chưa được tin cậy đúng nội dung ở commit ${wf.configSha?.slice(0, 12)}`}: ${wf.files.map((f) => `${f.kind} ${JSON.stringify(f.path)} (${f.reason})`).join(', ')}`);
   return `${lines.join('; ')}. CLI không có lệnh tin cậy (INV-10): hãy thêm project và chạy workflow này trong app aidev để xem và tin cậy`;
 }
 

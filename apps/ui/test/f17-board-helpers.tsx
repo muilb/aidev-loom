@@ -21,7 +21,8 @@ export async function openBoard({ board = defaultFakeBoard(), lng = 'vi', ui = {
   const settings = await engine.call('settings.get', {});
   engine.handle('settings.get', () => ({ ...settings, board: { ...DEFAULT_BOARD_SETTINGS, ...settings.board, paused } }));
   const { i18n } = await renderShellApp(lng, { engine });
-  const user = userEvent.setup();
+  // `delay: null`: không chờ một nhịp đồng hồ giữa hai phím, trên Windows mỗi nhịp có khi tới 15 ms.
+  const user = userEvent.setup({ delay: null });
   await user.keyboard('{Control>}6{/Control}');
   await screen.findByText('Xuất CSV', undefined, { timeout: 5000 });
   const sent = (name: ApiName) => engine.calls.filter((c) => c.name === name).map((c) => c.input);

@@ -9,7 +9,7 @@ import { defaultFakeBoard, FAKE_DEVICES, FAKE_JOINED, FAKE_MEMBERS, fakeBoardSta
 
 type Name = keyof typeof boardCommands | keyof typeof boardQueries;
 export type Handlers = { [N in Name]: (i: ApiParsedInput<N>) => ApiOutput<N> };
-type Reason = 'card_changed' | 'transition_not_allowed' | 'project_not_linked' | 'station_offline' | 'not_joined' | 'cert_not_confirmed' | 'cert_changed' | 'sprint_already_open' | 'sprint_cards' | 'project_exists' | 'card_claimed' | 'claim_expired' | 'not_accepted';
+type Reason = 'card_changed' | 'transition_not_allowed' | 'project_not_linked' | 'station_offline' | 'not_joined' | 'cert_not_confirmed' | 'cert_changed' | 'sprint_already_open' | 'sprint_cards' | 'project_exists' | 'card_claimed' | 'claim_expired' | 'not_accepted' | 'plan_changed' | 'plan_not_ready' | 'plan_sending';
 
 export interface FakeBoardOptions {
   status?: Partial<BoardStatus>;
@@ -19,6 +19,8 @@ export interface FakeBoardOptions {
   stationProjects?: StationProject[];
   /** Nơi nhận event của topic `board`. */
   emit?: (events: BoardTopicEvent[]) => void;
+  /** Chờ trước mỗi thẻ khi đưa kế hoạch sprint đi. */
+  planStepMs?: number;
   /** Danh tính trạm cấp, để engine giả của Settings ghi `settings.board.joined`; `null` = đã ngắt. */
   onJoined?: (joined: BoardSettings['joined']) => void;
   /** Như trên, cho `settings.board.paused`. */
@@ -48,7 +50,10 @@ export function createStore(opts: FakeBoardOptions) {
   const logs = new Map<string, CardLog>();
   const sessions = new Map<string, string>();
 
+  /** Chạy khi nối lại trạm sau khi đã ngắt. */
+  const rejoined: (() => void)[] = [];
   const setStatus = (over: Partial<BoardStatus>) => {
+    if (status.connection === 'not_joined' && over.connection === 'online') rejoined.forEach((f) => f());
     status = { ...status, ...over };
     opts.emit?.([{ type: 'status', status }]);
   };
@@ -69,7 +74,7 @@ export function createStore(opts: FakeBoardOptions) {
   /** Mọi lệnh ghi cần đang nối trạm (R24). */
   const writable = () => void (status.connection === 'online' || fail(status.connection === 'not_joined' ? 'not_joined' : 'station_offline'));
   return {
-    accepted, acceptOf, boardOf, boards, cardOf, changed, contentHash, local, logOf, newId, others, sessions, setStatus, writable,
+    accepted, acceptOf, boardOf, boards, cardOf, changed, contentHash, local, logOf, newId, others, rejoined, sessions, setStatus, writable,
     status: () => status,
     certOk: () => certOk,
     confirmCert: (address: string) => {

@@ -40,6 +40,18 @@ export function trustInfo(over: Partial<WorkflowTrustInfo> = {}): WorkflowTrustI
   };
 }
 
+/** Workflow của người dùng (F05 R2b): file trên đĩa, không có commit, không có project. */
+export function ownTrustInfo(): WorkflowTrustInfo {
+  const { commands: _commands, prompts, ...info } = trustInfo();
+  const own = <T extends { path: string }>(f: T) => ({ ...f, path: f.path.replace('.aidev/', ''), lastCommit: null });
+  const [plan, ...rest] = info.workflow.steps;
+  if (plan?.uses !== 'agent') throw new Error('fixture: bước đầu phải là agent');
+  return {
+    ...info, source: 'user', configSha: null, file: own(info.file), prompts: prompts.map((p) => (p.status === 'complete' ? own(p) : p)),
+    workflow: { ...info.workflow, steps: [{ ...plan, with: { ...plan.with, prompt: 'lập kế hoạch' } }, ...rest] },
+  };
+}
+
 /** Tin cậy xong → mọi file `trusted`; `onTrusted` để test nối với Xem trước của hộp thoại. */
 export function trustedInfo(info: WorkflowTrustInfo): WorkflowTrustInfo {
   const done = <T extends { status: string }>(f: T): T => (f.status === 'complete' ? { ...f, trust: 'trusted' } : f);
