@@ -346,7 +346,7 @@
         "hint": "App đọc các file ở gốc repo tại commit cấu hình rồi soạn sẵn nội dung file. Không chạy lệnh nào, không ghi vào repo.",
         "reading": "Đang đọc repo…",
         "proposeError": "Không đề xuất được (mã {{code}}).",
-        "next": "Soạn từ commit {{sha}}. Xem và sửa, rồi sao chép vào .aidev/checks.yaml trong repo và commit.",
+        "next": "Soạn từ commit {{sha}}. Xem và sửa, rồi lưu vào thư mục repo hoặc sao chép nội dung.",
         "yaml": "Nội dung checks.yaml",
         "checkError": "Không kiểm được bản nháp (mã {{code}}).",
         "errors": "Bản nháp có {{count}} lỗi.",
@@ -370,6 +370,27 @@
       "stop": "Dừng",
       "stopping": "Đang dừng…",
       "stopError": "Không dừng được (mã {{code}}).",
+      "save": {
+        "button": "Lưu vào thư mục repo",
+        "hint": "App tạo file .aidev/checks.yaml trong thư mục repo, không ghi đè và không commit.",
+        "saving": "Đang lưu…",
+        "refused": {
+          "draft_changed": "Chưa ghi gì: bản nháp vừa đổi. Xem lại rồi lưu.",
+          "checks_exists": "Chưa ghi gì: thư mục repo đã có .aidev/checks.yaml. File đó vẫn nguyên.",
+          "checks_dir_linked": "Chưa ghi gì: .aidev trong thư mục repo là liên kết hoặc là một file, không phải thư mục thường. Đổi lại thành thư mục thường rồi lưu.",
+          "draft_invalid": "Chưa ghi gì: bản nháp có lỗi hoặc chưa có check nào."
+        },
+        "error": "Không lưu được (mã {{code}})."
+      },
+      "steps": {
+        "title": "Ba việc còn lại",
+        "intro": "Thư mục repo đã có .aidev/checks.yaml, nhưng commit cấu hình chưa có. Session chỉ dùng file này sau khi bạn làm xong:",
+        "commit": "Commit file .aidev/checks.yaml.",
+        "base": "Đưa commit đó vào branch base của nhóm (thường qua PR).",
+        "fetch": "Bấm Fetch lại ở tab Tổng quan.",
+        "trust": "Sau đó project cần tin cậy lại, vì có lệnh mới.",
+        "local": "Muốn thử trước khi vào branch base: commit vào một branch local, rồi tạo session với base là branch đó."
+      },
       "trial": {
         "options": "Tuỳ chọn của {{command}}",
         "noSettings": "Bản aidev này chưa cho xem đủ thiết lập của lệnh nên chưa chạy thử được.",
@@ -996,6 +1017,12 @@
     "saving": "Đang lưu…",
     "saveError": "Không lưu được (mã {{code}}).",
     "loadError": "Không đọc được cài đặt (mã {{code}}).",
+    "licenses": {
+      "title": "Giấy phép thư viện",
+      "hint": "Giấy phép của các thư viện và phần mềm đi kèm app.",
+      "open": "Mở thư mục giấy phép",
+      "error": "Không mở được thư mục ({{code}})."
+    },
     "general": {
       "display": "Hiển thị",
       "language": "Ngôn ngữ giao diện",

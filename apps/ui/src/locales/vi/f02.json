@@ -107,6 +107,8 @@
   "error": {
     "load": "Không tải được dữ liệu (mã {{code}}).",
     "create": "Không tạo được session (mã {{code}}).",
+    "checksMissing": "Workflow này có bước kiểm tra, nhưng commit cấu hình của repo chưa có .aidev/checks.yaml.",
+    "openChecks": "Mở tab Checks",
     "openSecurity": "Mở Settings › Bảo mật",
     "reason": {
       "base_unavailable": "Không xác định được commit base. Kiểm tra branch base của project, kết nối tới remote, hoặc chọn branch local.",

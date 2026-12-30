@@ -14,11 +14,14 @@ export interface ShellOpener {
 export interface ShellBridge {
   openExternal(url: unknown): Promise<void>;
   openSessionFolder(sessionId: unknown): Promise<void>;
+  /** Thư mục giấy phép thư viện của bản cài (T-16-59). */
+  openLicenses(): Promise<void>;
 }
 
 export interface ShellBridgeOptions {
   engine: Pick<EngineApi, 'call'>;
   aidevHome: string;
+  licensesDir: string;
   opener: ShellOpener;
 }
 
@@ -59,6 +62,9 @@ async function worktreeDir(aidevHome: string, sessionId: string): Promise<string
 }
 
 export function createShellBridge(opts: ShellBridgeOptions): ShellBridge {
+  const openFolder = async (dir: string): Promise<void> => {
+    if ((await opts.opener.openPath(dir)) !== '') throw new ApiFailure(apiError('internal', 'Hệ điều hành không mở được thư mục', { reason: 'open_failed' }));
+  };
   return {
     async openExternal(raw) {
       const url = externalUrl(raw);
@@ -74,9 +80,8 @@ export function createShellBridge(opts: ShellBridgeOptions): ShellBridge {
       if (!id.success) throw new ApiFailure(apiError('invalid_input', 'sessionId không hợp lệ', { reason: 'session_id' }));
       const { git } = await opts.engine.call('session.get', { sessionId: id.data });
       if (!git) throw new ApiFailure(apiError('not_found', 'Session không có worktree', { reason: 'no_worktree' }));
-      const dir = await worktreeDir(opts.aidevHome, id.data);
-      const failed = await opts.opener.openPath(dir);
-      if (failed !== '') throw new ApiFailure(apiError('internal', 'Hệ điều hành không mở được thư mục', { reason: 'open_failed' }));
+      await openFolder(await worktreeDir(opts.aidevHome, id.data));
     },
+    openLicenses: () => openFolder(opts.licensesDir),
   };
 }
