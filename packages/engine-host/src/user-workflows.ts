@@ -5,7 +5,7 @@ import path from 'node:path';
 import { WORKFLOW_LIMITS } from '@aidev/contracts';
 import type { UserWorkflowSource } from '@aidev/service-workflow-catalog';
 import { type UserWorkflowText, userWorkflowSource } from '@aidev/service-workflow-library';
-import { dirPromptFile, type PromptFileSource, readInside } from './prompt-files.ts';
+import { dirPromptFile, type PromptFileSource, promptText, readInside } from './prompt-files.ts';
 import { WORKFLOWS_DIR } from './workflows.ts';
 
 /** Nhiều hơn số dòng `workflow.list` trả được. */
@@ -29,7 +29,12 @@ function readAll(dir: string): UserWorkflowText[] {
   }
 }
 
-export function userWorkflows(home: string): UserWorkflowSource & PromptFileSource {
+export interface UserWorkflows extends UserWorkflowSource, PromptFileSource {
+  /** File prompt trong thư mục của người dùng, cho bản đang soạn; không có, hay trỏ ra ngoài → null. */
+  promptText(file: string): string | null;
+}
+
+export function userWorkflows(home: string): UserWorkflows {
   const dir = path.join(home, WORKFLOWS_DIR);
-  return { ...userWorkflowSource({ read: () => readAll(dir) }), promptFile: dirPromptFile(dir, 'user') };
+  return { ...userWorkflowSource({ read: () => readAll(dir) }), promptFile: dirPromptFile(dir, 'user'), promptText: (file) => promptText(dir, file) };
 }
