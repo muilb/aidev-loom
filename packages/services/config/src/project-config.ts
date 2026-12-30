@@ -158,12 +158,13 @@ export interface ProjectConfigDeps {
 export async function projectConfig(deps: ProjectConfigDeps, projectId: string): Promise<ProjectConfigOutput> {
   const p = deps.project(projectId);
   if (!p) throw new ApiFailure(apiError('not_found', 'Không có project', { reason: 'project_not_found' }));
-  const [team, guards, rolesDoc, files] = await Promise.all([
+  const read = () => Promise.all([
     readTeamConstraints(deps.git, p, deps.appVersion),
     readProjectGuards(deps.git, p),
     deps.git.readDoc(p.path, configRef(p), ROLES_YAML),
     configFiles(deps.git, p),
   ]);
+  const [team, guards, rolesDoc, files] = await (deps.git.refView?.(read) ?? read());
   const roleIssues = new ConfigIssues();
   const roles = parseRoles(rolesDoc, roleIssues);
   return {

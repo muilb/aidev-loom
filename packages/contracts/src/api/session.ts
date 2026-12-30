@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { CursorSchema, IdSchema, limitSchema, pageSchema } from '../common.ts';
 import { InputSubmitApprovalSchema } from '../human.ts';
 import { MAX_REQUEST_CHARS, ParamsSchema, StepIdSchema, WorkflowIdSchema, WorkflowSourceSchema } from '../workflow.ts';
+import { PrContentSchema } from '../workspace.ts';
 import { SessionRefSchema, endpoint } from './endpoint.ts';
 import { SessionLiveSchema } from './session-live.ts';
 import {
@@ -98,6 +99,8 @@ export const SessionResumeInputSchema = z.strictObject({
   fromStepId: StepIdSchema.optional(),
   note: z.string().max(4000).optional(),
   budget: BudgetInputSchema.optional(),
+  /** "Mở PR mới" sau khi bước `git.pr` không đẩy tiếp được vào PR cũ (F10 R8b): bỏ `continues`, đẩy lên branch riêng của session. */
+  newPr: z.literal(true).optional(),
 });
 
 /** Bộ lọc cây (F01 R7). */
@@ -203,4 +206,6 @@ export const sessionQueries = {
   'session.tree': endpoint(SessionTreeInputSchema, SessionTreeOutputSchema),
   'session.transcript': endpoint(SessionTranscriptInputSchema, SessionTranscriptOutputSchema),
   'session.events': endpoint(SessionEventsInputSchema, pageSchema(DomainEventViewSchema)),
+  /** F10 R6d: nội dung PR ở bước `git.pr` gần nhất; null = kết quả không phải `compare`, hoặc dữ liệu cũ. */
+  'session.prContent': endpoint(SessionRefSchema, PrContentSchema.nullable()),
 } as const;

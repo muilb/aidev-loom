@@ -106,6 +106,14 @@ export async function listPathsAt(git: GitClient, root: string, sha: string): Pr
   });
 }
 
+/** Tên các file thường ngay ở gốc repo tại commit `sha` (F08 R13), thứ tự như git; bỏ thư mục, symlink, submodule. Chỉ đọc cây gốc, nên repo lớn vẫn nhanh. */
+export async function rootFilesAt(git: GitClient, root: string, sha: string): Promise<string[]> {
+  assertFullSha(sha);
+  const { tree } = await provenCommit(git, root, sha);
+  const [entries = []] = await treeEntries(git, root, [tree]);
+  return entries.filter(isRegular).map((e) => decodeUtf8(e.name));
+}
+
 /** Một đường dẫn khác nhau giữa hai commit; mode 6 chữ số, `000000` = không có, `120000` = symlink, `160000` = submodule. */
 export interface TreeChange {
   status: 'A' | 'M' | 'D' | 'T';

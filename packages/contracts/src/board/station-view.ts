@@ -99,6 +99,8 @@ export const CardLogSchema = z.strictObject({
   history: z.array(HistoryEntrySchema).max(STATION_LIMITS.cardLog),
 });
 export type CardLog = z.infer<typeof CardLogSchema>;
+/** Tham số của `GET /v1/cards/:id/log`, đọc từ chữ trong đường dẫn. Sai dạng, kể cả rỗng → trạm trả `invalid_input`. */
+export const CardLogQuerySchema = z.object({ historyAfter: z.string().regex(/^\d+$/).transform(Number).pipe(SeqSchema).optional() });
 
 /** Một thay đổi trạm đẩy xuống. Mỗi dòng mang trọn bản mới, nên áp lại hai lần vẫn đúng. */
 export const StationChangeSchema = z.strictObject({

@@ -142,9 +142,9 @@ describe('Dòng git (F03 R1c, T-03-14)', () => {
     expect(within(line).getByText('http://git.internal/acme/web/compare/main...x').closest('bdi')).not.toBeNull();
   });
 
-  it('T-03-29: pr_created kind local sau pushed → nói rõ branch đã lên remote (tên branch, commit) và không có PR', async () => {
+  it.each(['local', 'compare'] as const)('T-03-29, AC-10-22: pr_created kind %s không có link, sau pushed → nói rõ branch đã lên remote (tên branch, commit) và không có PR', async (kind) => {
     const { engine } = setup({}, {
-      events: [prEvent({ kind: 'local', branch: BRANCH, baseBranch: 'main' }), pushedEvent({ branch: BRANCH, sha: 'e'.repeat(40), lfs: false })],
+      events: [prEvent({ kind, branch: BRANCH, baseBranch: 'main' }), pushedEvent({ branch: BRANCH, sha: 'e'.repeat(40), lfs: false })],
     });
     const line = await gitLine();
     await waitFor(() =>
