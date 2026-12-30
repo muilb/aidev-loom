@@ -292,6 +292,7 @@ interface AgentRunInput {
   model: string; effort?: 'low' | 'medium' | 'high'; // model luôn có — đã resolve và snapshot (§7.2), provider không tự chọn
   profile: ToolProfile;                             // §7.1: 'read-only' | 'workspace-write' | 'none' — engine đổi 'chat' thành 'read-only' hoặc 'none' trước khi gọi
   outputSchema?: JSONSchema;                        // structured output
+  attachments?: { kind: 'image'; path: string; mediaType: string }[]; // ảnh đính kèm (F18 R15); file chữ đã nằm trong prompt
   resumeSessionId?: string;
   persistSession?: boolean;                         // false → không giữ lịch sử phiên trên đĩa nếu provider làm được (F06 R17)
   toolGuard?: ToolGuard;                            // chuỗi kiểm tra §7.3 của engine; provider readScope 'none' bỏ qua
@@ -621,6 +622,7 @@ personal_memory(id PK, project_id FK?, title, summary, body, tags_json, paths_js
 memory_eval_runs(id PK, project_id FK, strategies_json, dataset_hash, metrics_json, created_at)
 leases(session_id PK FK, executor_id, acquired_at)
 board_link, board_accept, board_outbox, board_cache, board_plan   -- Phase 3 (F17 §6): thẻ ↔ session, nội dung đã nhận (mã băm), hàng chờ gửi trạm, bản sao bảng việc (tải lại được), kế hoạch sprint đang soạn và mã của lần đưa đi (migration 013); cột chốt ở plan F17. Bảng của trạm nằm trong DB riêng của trạm, không ở đây
+session_inputs   -- Phase 3 (F18 §6): ảnh và file chữ đính kèm, theo yêu cầu của session hoặc theo một tin chat; nội dung ở <AIDEV_HOME>/sessions/<id>/inputs/
 pr_watch(pr_url PK, project_id FK, session_id FK, state, snapshot_json, head_sha, changed_at, read_at, next_read_at, error)   -- Phase 3 (F10 R11, R12), migration 011: lần đọc gần nhất của PR do máy này tạo
              -- session_id: session đẩy gần nhất lên PR; state: open | merged | closed | unknown; snapshot_json: góp ý đã che secret, mỗi lần đọc thay bản cũ; error: mã lý do, không có thông điệp của `gh`
 pr_feedback_given(session_id FK, pr_url, remote_id, content_hash, PRIMARY KEY(session_id, remote_id))   -- Phase 3 (F10 R13), migration 011: góp ý nào đã giao cho session nào, ở bản nào (`remote_id` rỗng = chỉ giao ý ghi thêm); không có chữ của góp ý
@@ -694,6 +696,7 @@ Khai báo trong `contracts/api.ts`, mỗi mục có schema input/output (zod). `
 | command | `session.create / cancel / pause / resume / fork / rename / pin / archive`, `session.cancelTurn` (dừng lượt chat) | F02, F03, F04 |
 | query | `approvals.pending({cursor, limit})` (cũ nhất trước), `approval.get({approvalId})` | F09, F16 |
 | command | `approval.decide`, `input.submit({sessionId, text} \| {approvalId, values})` (một lệnh, hai dạng `.strict()`: chat F04, bước `input` F09), `finding.dismiss({findingId, reason})`, `finding.reopen({findingId})` | F04, F09 |
+| command | `attachment.add`, `attachment.remove` (Phase 3; `session.create` và `input.submit` nhận `attachments?`); query `attachment.get` | F18 §6 |
 | query | `workflow.schema()`, `workflow.source({id, source, projectId?})`, `workflow.promptFile({path})` (chỉ từ UI), `workflow.validate({yaml, prompts?, source?, projectId?})`, `workflow.dryRun({yaml, prompts?, source?, scenario})` (không ghi gì; Phase 3) | F05 |
 | command | `workflow.save({yaml, prompts, expectedHash, opened?})`, `workflow.delete({id, expectedHash})`, `workflow.export({id, source, projectId?, targetDir})` (chỉ từ UI, INV-10; Phase 3) | F05 |
 | topic | `workflows` → `{ids}` (thư mục workflow của người dùng vừa đổi; phải đăng ký, không có push ban đầu; Phase 3) | F05 |

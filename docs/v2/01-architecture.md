@@ -179,6 +179,7 @@ interface ModelInfo {                  // provider trả qua listModels(); có d
   family: string;                      // nhóm để so "khác model" (ví dụ 'claude-opus', 'claude-sonnet', 'gpt')
   capabilities: {
     structuredOutput: boolean;         // cần cho reviewer
+    image?: boolean;                   // nhận ảnh đính kèm (F18 R11); thiếu = chưa biết, vẫn cho gửi
     effort: ('low' | 'medium' | 'high')[];
     contextTokens?: number;            // có thể thiếu ở listModels() (Claude không trả); cập nhật sau lượt đầu (modelUsage.contextWindow)
   };
