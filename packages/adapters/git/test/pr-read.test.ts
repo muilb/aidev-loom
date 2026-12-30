@@ -80,6 +80,14 @@ describe('adapters/git — readPr (T-10-35)', () => {
     }
   });
 
+  it('một mục sai khuôn → chỉ bỏ mục đó và đếm lại, các mục khác vẫn có', async () => {
+    const r = await fakeGh(answer({
+      ...PR, reviews: page([review('la', 1, user('binh'), 'TRANG_THAI_MOI'), review('tot', 2, user('binh'), 'COMMENTED'), review('rong', 3, user('binh'), 'TRANG_THAI_MOI', '')]),
+      reviewThreads: page([thread('t', [line('dai', 3, user('binh'))], { path: 'a/'.repeat(3000) })]),
+    })).read();
+    expect(r).toMatchObject({ ok: true, skipped: 2, reading: { items: [{ id: 'tot' }], hasOlder: false } });
+  });
+
   it('INV-12: chữ và đoạn code đã che secret; mã băm tính trên chữ đã che', async () => {
     const key = `ghp_${'A1b2'.repeat(9)}`;
     const plain = await reading({ comments: page([post('c', 1, user('binh'), 'khoá [REDACTED] nhé')]) });

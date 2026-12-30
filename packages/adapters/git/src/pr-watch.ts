@@ -16,9 +16,10 @@ export interface PrWatchRequest {
   baseBranch: string;
   signal?: AbortSignalLike;
 }
-export type PrWatchResult = ({ reading: PrReading; rate: GhRate | null } & PrForeignResult) | { error: PrReadError; rate: GhRate | null };
+export type PrWatchResult = ({ reading: PrReading; skipped: number; rate: GhRate | null } & PrForeignResult) | { error: PrReadError; rate: GhRate | null };
 
 const NONE: PrForeignResult = { newPrReason: null, foreign: null };
+const MISSING: PrForeignResult = { newPrReason: 'pr_commit_missing', foreign: null };
 
 /** Kho chưa có commit cuối → lấy về cùng lúc branch của PR và base: "Update branch" cần cả hai mới biết commit nào là của base. */
 async function commitsOf(c: FetchCtx, { repo, pushedSha, baseBranch, signal }: PrWatchRequest, { branch, headSha }: PrReading): Promise<PrForeignResult> {
@@ -38,8 +39,10 @@ export async function watchPr(c: FetchCtx, gh: GhClient | undefined, req: PrWatc
     if (!read.ok) return { error: read.error, rate };
     ({ rate } = read);
     // PR đã đóng, hoặc nằm ở fork, thì chỉ mở được PR mới: không cần biết commit nào của ai.
-    const commits = read.reading.state === 'open' && !read.reading.fork ? await commitsOf(c, req, read.reading) : NONE;
-    return { reading: read.reading, rate, ...commits };
+    // Không lấy được commit về (mất mạng, kho đang bận) thì góp ý vẫn dùng được, chỉ chưa sửa tiếp được; lần đọc sau thử lại.
+    const commits = read.reading.state === 'open' && !read.reading.fork ? await commitsOf(c, req, read.reading).catch(() => MISSING) : NONE;
+    if (req.signal?.aborted) return { error: 'failed', rate };
+    return { reading: read.reading, skipped: read.skipped, rate, ...commits };
   } catch {
     return { error: 'failed', rate };
   }
