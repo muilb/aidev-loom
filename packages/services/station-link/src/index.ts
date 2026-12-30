@@ -6,4 +6,4 @@ export { StationClient, StationFailure, type StationClientOptions, type StationP
 export { type Connection, createConnection } from './connection.ts';
 export { outgoing, type OutgoingCommand, outgoingJoin, storedCommand, storedName } from './outgoing.ts';
 export { readStationCert, type PinnedCert } from './pin.ts';
-export { boardFail, disconnected, refusedMove, toApiFailure, undelivered } from './problems.ts';
+export { boardFail, disconnected, refusedInput, refusedMove, toApiFailure, undelivered } from './problems.ts';

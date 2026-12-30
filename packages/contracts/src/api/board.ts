@@ -1,7 +1,7 @@
 // Lệnh, query và topic của bảng việc trong app (F17 §6, plan F17 §5.3, 02 §11). Chỉ màn hình gọi được (INV-10). `projectId` là
 // project trên máy này, không phải mã project trên trạm.
 import { z } from 'zod';
-import { CardDraftSchema, CardReasonSchema, CardSizeSchema, PrUrlInputSchema, SprintDraftSchema } from '../board/card.ts';
+import { CardDraftSchema, CardReasonSchema, CardSizeSchema, PrUrlInputSchema, SprintDraftSchema, SuggestedCriteriaSchema } from '../board/card.ts';
 import { DRAFT_LIMITS, DraftIndexSchema, DraftSourceSchema } from '../board/draft.ts';
 import { PLAN_MAX, SprintPlanSchema } from '../board/plan.ts';
 import { REWORK_BLOCKS, ReworkChoiceSchema, ReworkPrSchema } from '../board/rework.ts';
@@ -212,8 +212,9 @@ export const boardCommands = {
     }),
     OkOutputSchema,
   ),
+  /** `suggested`: các dòng điều kiện xong vừa nhận từ gợi ý của AI (R49), để trạm ghi vào lịch sử. Trạm cũ không nhận thì thẻ vẫn lưu, chỉ thiếu dấu này. */
   'board.card.save': endpoint(
-    z.union([z.strictObject({ projectId: IdSchema, draft: CardDraftSchema }), z.strictObject({ ...card, ...rev, draft: CardDraftSchema })]),
+    z.union([z.strictObject({ projectId: IdSchema, draft: CardDraftSchema }), z.strictObject({ ...card, ...rev, draft: CardDraftSchema, suggested: SuggestedCriteriaSchema.optional() })]),
     IdOutputSchema,
   ),
   /** Sang "Sẵn sàng", huỷ, hoặc đổi thứ tự trong cột (`afterId: null` = lên đầu). Các chuyển khác của R9 có lệnh riêng. */

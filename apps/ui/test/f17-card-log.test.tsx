@@ -56,7 +56,7 @@ describe('bình luận và lịch sử', () => {
 
   it('lịch sử: mới nhất trước, đủ ai, máy nào, đổi gì; tên lệnh lạ hiện nguyên; ký tự ẩn hiện ra', async () => {
     const history = [
-      entry(1, { action: 'card.update', fields: ['request', 'size', 'position'] }),
+      entry(1, { action: 'card.update', fields: ['request', 'size', 'position', 'criteria.suggested'] }),
       entry(2, { action: 'card.release', moved: { from: 'doing', to: 'ready' }, reason: 'Bận\u200B' }),
       entry(3, { action: 'card.lost' }), entry(4, { action: 'card.found', memberId: fakeId('M', 9) }), entry(5, { action: 'card.split' }),
     ];
@@ -70,7 +70,7 @@ describe('bình luận và lịch sử', () => {
     expect(rows[1]).toMatch(/^Thành viên cũ.*Máy đang làm đã liên lạc lại/);
     expect(rows[2]).toMatch(/^Bình \(PC-BINH\).*Mất liên lạc với máy đang làm/);
     expect(rows[3]).toContain('Trả lại thẻĐang làm → Sẵn sàngBận⟨U+200B⟩');
-    expect(rows[4]).toContain('Sửa thẻ: Yêu cầu, Cỡ');
+    expect(rows[4]).toMatch(/Sửa thẻ: Yêu cầu, CỡĐiều kiện xong do AI đề xuất, \S+ nhận$/);
   });
 
   it('thẻ khác đổi → không tải lại bình luận của thẻ đang mở; chính thẻ này đổi thì tải lại', async () => {

@@ -33,7 +33,7 @@ const PROGRESS = ['branch', 'checks', 'commit', 'step', 'waitingApproval'];
 const SENT: Record<keyof typeof STATION_COMMANDS, string[]> = {
   'project.create': ['key', 'name', 'repoUrl'],
   'card.create': ['projectId', 'draft', ...DRAFT],
-  'card.update': ['cardId', 'expectedRev', 'draft', ...DRAFT],
+  'card.update': ['cardId', 'expectedRev', 'suggested', 'draft', ...DRAFT],
   'card.order': ['cardId', 'afterId'],
   'card.comment': ['cardId', 'text'],
   'card.move': ['cardId', 'expectedRev', 'to'],

@@ -37,6 +37,9 @@ const REFUSALS: Partial<Record<StationError['code'], [ApiErrorCode, Reason]>> = 
   limit_reached: ['conflict', 'limit_reached'],
 };
 
+/** Trạm nói nội dung lệnh sai dạng. App đã kiểm bằng schema của mình trước khi gửi, nên đây là trường hoặc giá trị mà riêng trạm không nhận. */
+export const refusedInput = (err: unknown): boolean => err instanceof ApiFailure && err.error.details?.['station'] === 'invalid_input';
+
 export function toApiFailure(err: unknown): unknown {
   if (!(err instanceof StationFailure)) return err;
   const p = err.problem;
@@ -47,5 +50,7 @@ export function toApiFailure(err: unknown): unknown {
   if (p.kind === 'refused' && p.error.code === 'not_found') return new ApiFailure(apiError('not_found', 'Trạm không có mục này', { reason: 'station_not_found' }));
   const known = p.kind === 'refused' ? REFUSALS[p.error.code] : undefined;
   if (p.kind === 'refused' && p.error.refusal) return refusedMove(p.error.refusal);
-  return known ? boardFail(...known) : new ApiFailure(apiError('internal', 'Trạm trả lời sai dạng', { reason: 'station_reply' }));
+  if (known) return boardFail(...known);
+  const details = p.kind === 'refused' ? { details: { station: p.error.code } } : {};
+  return new ApiFailure(apiError('internal', 'Trạm trả lời sai dạng', { reason: 'station_reply', ...details }));
 }

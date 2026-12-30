@@ -2,7 +2,7 @@
 // trên màn hình đổi khi trạm đẩy thay đổi xuống, không đoán trước.
 import { ApiFailure, type ApiInput, type StationCommandInput, type StationCommandName, type StationReply, apiError } from '@aidev/contracts';
 import { newId } from '@aidev/kernel';
-import { boardFail, type Connection, outgoing } from '@aidev/service-station-link';
+import { boardFail, type Connection, outgoing, refusedInput } from '@aidev/service-station-link';
 import type { BoardDeps } from './ports.ts';
 
 type Accepted = Extract<StationReply, { ok: true }>;
@@ -57,8 +57,11 @@ export function createEdits(deps: BoardDeps, send: Send) {
     async saveCard(input: ApiInput<'board.card.save'>): Promise<{ id: string }> {
       const projectId = linkedStation(deps, input.projectId);
       if (!('cardId' in input)) return { id: created(await send('card.create', { projectId, draft: input.draft })) };
-      const { cardId, expectedRev, draft } = input;
-      await send('card.update', { cardId, expectedRev, draft });
+      const { cardId, expectedRev, draft, suggested } = input;
+      const plain = { cardId, expectedRev, draft };
+      if (!suggested) return (await send('card.update', plain), { id: cardId });
+      // Trạm cũ chưa biết `suggested` thì từ chối cả lệnh và không đổi gì: lưu lại không kèm, lịch sử chỉ thiếu dấu "AI đề xuất" (R49).
+      await send('card.update', { ...plain, suggested }).catch((err: unknown) => (refusedInput(err) ? send('card.update', plain) : Promise.reject(err as Error)));
       return { id: cardId };
     },
     async moveCard(input: ApiInput<'board.card.move'>): Promise<void> {

@@ -1,5 +1,5 @@
 // AC-17-31, R34: lịch sử của trạm.
-import { CardLogSchema, STATION_LIMITS } from '@aidev/contracts';
+import { CardLogSchema, STATION_LIMITS, SUGGESTED_CRITERIA_FIELD } from '@aidev/contracts';
 import { expect, it } from 'vitest';
 import { AN, BINH, draft, station } from './station.ts';
 
@@ -42,4 +42,21 @@ it('lệnh hỏng giữa chừng → không để lại phần nào', () => {
   s.db.exec("CREATE TRIGGER hong BEFORE INSERT ON changes BEGIN SELECT RAISE(ABORT, 'hỏng'); END");
   expect(() => s.send(AN, 'card.comment', { cardId: id, text: 'Chưa ghi được' })).toThrow('hỏng');
   expect(s.log(id).comments).toEqual([]);
+});
+
+it('T-17-94 (R49): nhận điều kiện xong từ gợi ý → lịch sử có dấu AI đề xuất; dòng không có trong thẻ → từ chối, không đổi gì', () => {
+  const s = station();
+  const { id } = s.newCard();
+  const criteria = ['Lọc được theo ngày', 'Nhớ lựa chọn'];
+  const save = (expectedRev: number, over: object, suggested?: string[]) => ({ cardId: id, expectedRev, draft: draft({ criteria, ...over }), ...(suggested && { suggested }) });
+  expect(s.refused(BINH, 'card.update', save(1, {}, ['Nhớ lựa chọn', 'Dòng lạ']))).toEqual({ code: 'invalid_input' });
+  expect(s.card(id)).toMatchObject({ rev: 1, criteria: ['Lọc được theo ngày'] });
+  s.ok(BINH, 'card.update', save(1, {}, ['Nhớ lựa chọn']));
+  // Dòng đã có sẵn trên thẻ, hay sửa tay: không có dấu.
+  s.ok(AN, 'card.update', save(2, { title: 'B' }, ['Nhớ lựa chọn']));
+  s.ok(AN, 'card.update', save(3, { title: 'B', criteria: ['Tự viết'] }));
+  const log = CardLogSchema.parse(s.log(id)).history.slice(1);
+  expect(log.map((h) => [h.memberId, h.fields])).toEqual([
+    [BINH.memberId, ['criteria', SUGGESTED_CRITERIA_FIELD]], [AN.memberId, ['title']], [AN.memberId, ['criteria']],
+  ]);
 });

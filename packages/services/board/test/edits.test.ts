@@ -2,7 +2,7 @@
 import type { ApiInput } from '@aidev/contracts';
 import { kernelEnv } from '@aidev/kernel/testing';
 import { outgoing } from '@aidev/service-station-link';
-import { expect, it, vi } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { EPOCH, ID, JOINED, KEY, LOCAL, board, card, engine, station } from './setup.ts';
 import { HELLO } from '@aidev/service-station-link/testing';
 
@@ -136,4 +136,41 @@ it('trạm đã làm nhưng mất câu trả lời → gửi lại bằng cùng 
   s.refuse = 'card_changed';
   await expect(say('e')).rejects.toMatchObject({ error: { reason: 'card_changed' } });
   expect(ids()).toHaveLength(14);
+});
+
+describe('T-17-94 (R49): dấu "AI đề xuất" khi nhận điều kiện xong', () => {
+  const save = { ...AT, draft: draft(), suggested: ['Có ô chọn ngày'] };
+  const at = { cardId: C.cardId, expectedRev: 3, draft: draft() };
+
+  it('trạm biết dấu này → gửi một lần, kèm các dòng', async () => {
+    const { env, sent } = await setup();
+    await env.call('board.card.save', save);
+    expect(sent().map((c) => c.input)).toEqual([{ ...at, suggested: save.suggested }]);
+  });
+
+  it('trạm cũ từ chối vì trường lạ → gửi lại không kèm, mã lệnh mới; thẻ vẫn lưu', async () => {
+    const { s, env, sent } = await setup();
+    s.refuseCommand = 'invalid_input';
+    // Như trạm cũ: schema kín không có `suggested`, nên chỉ bản không kèm mới qua.
+    s.unknownField = 'suggested';
+    await expect(env.call('board.card.save', save)).resolves.toEqual({ id: C.cardId });
+    expect(sent().map((c) => c.input)).toEqual([{ ...at, suggested: save.suggested }, at]);
+    expect(new Set(sent().map((c) => c.commandId)).size).toBe(2);
+  });
+
+  it.each(['card_changed', 'not_found', 'internal', 'revoked'])('trạm từ chối vì lý do khác (%s) → báo lỗi, không gửi lại', async (code) => {
+    const { s, env, sent } = await setup();
+    s.refuseCommand = code;
+    await env.callError('board.card.save', save);
+    expect(sent()).toHaveLength(1);
+  });
+
+  it('gửi lại mà vẫn bị từ chối, hoặc lệnh không có dấu → báo lỗi, không lặp', async () => {
+    const { s, env, sent } = await setup();
+    s.refuseCommand = 'invalid_input';
+    expect(await env.callError('board.card.save', save)).toMatchObject({ reason: 'station_reply' });
+    expect(sent()).toHaveLength(2);
+    await env.callError('board.card.save', { ...AT, draft: draft() });
+    expect(sent()).toHaveLength(3);
+  });
 });
