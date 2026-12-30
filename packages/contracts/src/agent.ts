@@ -297,6 +297,19 @@ export interface ProviderSessionFiles {
   deleteSessionFiles(sdkSessionIds: readonly string[]): Promise<{ deleted: number }>;
 }
 
+/**
+ * Đọc danh sách model của tài khoản mà không qua bản đã nhớ (F12 R6): engine giữ bản đã biết và quyết định lúc nào đọc lại. Provider khai
+ * đủ cả ba; vắng (provider giả) → engine chỉ dùng `listModels()`.
+ */
+export interface ProviderModelSource {
+  /** Mỗi lần gọi là một lần đọc thật, không tốn token. Không đọc được → ném lỗi, không trả danh sách dự phòng. */
+  readModels(): Promise<ModelInfo[]>;
+  /** Danh sách dự phòng khi chưa đọc được lần nào. */
+  readonly fallbackModels: readonly ModelInfo[];
+  /** Dấu để biết đã đổi tài khoản; null = chưa đăng nhập. Mã băm: không bao giờ chứa khoá, token hay email. */
+  accountMark(): string | null;
+}
+
 /** Bốn trường token của usage (không gồm `costUsd`). */
 export type Usage4 = Pick<UsageEvent, 'input' | 'output' | 'cacheRead' | 'cacheWrite'>;
 export const ZERO_USAGE: Readonly<Usage4> = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 };
@@ -375,9 +388,10 @@ export function budgetTokens(u: Usage4): number {
 
 /**
  * Contract agent provider (02 §5). Mọi khác biệt giữa provider nằm trong `manifest` và package provider.
- * Provider giữ file phiên trên đĩa cài thêm `ProviderSessionFiles` (vắng = không có file phiên để dọn).
+ * Provider giữ file phiên trên đĩa cài thêm `ProviderSessionFiles` (vắng = không có file phiên để dọn); provider đọc danh sách
+ * model lâu cài thêm `ProviderModelSource`.
  */
-export interface AgentProvider extends Partial<ProviderSessionFiles> {
+export interface AgentProvider extends Partial<ProviderSessionFiles>, Partial<ProviderModelSource> {
   readonly manifest: ProviderManifest;
   /** Không tốn token, có cache. */
   listModels(): Promise<ModelInfo[]>;
