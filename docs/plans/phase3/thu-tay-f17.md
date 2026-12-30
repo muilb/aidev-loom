@@ -647,16 +647,23 @@ C17. Một người mở **Lịch sử** của thẻ.
 
 | Mục | Ghi |
 |---|---|
-| Ngày | |
-| Commit của app và của trạm | |
-| Windows máy 1, máy 2 | |
-| Số phút từ lúc Bình nhận tới lúc có PR | |
+| Ngày, người thử | 30/12/2026, Owner thao tác ở cả hai máy |
+| Commit của app và của trạm | app máy 2: `6f447cd6`; trạm: Máy mạnh điền |
+| Windows máy 1, máy 2 | máy 1: Máy mạnh điền; máy 2: Windows 10 Pro, 10.0.19045 |
+| Số phút từ lúc máy Bình bắt đầu làm tới lúc có PR | 2 phút 19 giây (09:40:11 tới 09:42:30): 39 giây tới bước duyệt, 1 phút 24 giây chờ người duyệt, 16 giây tạo PR |
+| Token đã dùng / trần | 28 537 / 500 000 |
 
 | Bước | Tiêu chí | Kết quả |
 |---|---|---|
-| C1 – C4 | Chuẩn bị, cài app | chưa thử |
-| C5 – C8 | Trạm từ bản cài, tự chạy sau khi bật máy | chưa thử |
-| C9 – C10 | Hai máy nối và ghép | chưa thử |
-| C11 – C17 | **AC-17-01** | chưa thử |
+| C1 – C4 | Chuẩn bị, cài app | đạt ở máy 2; máy 1: Máy mạnh điền |
+| C5 – C8 | Trạm từ bản cài, tự chạy sau khi bật máy | Máy mạnh điền; C7 chờ thử lại với T-17-72 |
+| C9 – C10 | Hai máy nối và ghép | đạt |
+| C11 – C17 | **AC-17-01** | đạt |
+
+**Ghi nhận ở máy 2:**
+
+- App cài đè lên dữ liệu cũ từ giữa tháng 12: dữ liệu được nâng lên bản mới, hai project cũ vẫn còn.
+- PR chỉ sửa `gia.js` và `test.js`, đúng yêu cầu của thẻ.
+- Thẻ ở "Chờ review" vẫn ghi "đang ở bước pr". Sửa ở T-17-74.
 
 **Đạt M4** khi C11 – C17 đạt trọn, không phải sửa dữ liệu bằng tay hay khởi động lại.
