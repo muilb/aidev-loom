@@ -43,7 +43,14 @@ export const ProjectProposeChecksOutputSchema = z.strictObject({
 });
 
 const ChecksDraftInputSchema = z.strictObject({ projectId: IdSchema, yaml: ChecksDraftYamlSchema });
-/** Lưu bản nháp (R16): `draftHash` = mã của bản màn hình đang hiện (`project.checkDraft`); `yaml` khác bản đó → `conflict`, không ghi. */
+/**
+ * `reason` của `conflict` khi lưu (R16); trường hợp nào cũng không ghi gì: `yaml` khác bản đang hiện; thư mục repo đã có file; `.aidev` là
+ * symlink, junction hoặc một file.
+ */
+export const CHECKS_SAVE_CONFLICTS = ['draft_changed', 'checks_exists', 'checks_dir_linked'] as const;
+export type ChecksSaveConflict = (typeof CHECKS_SAVE_CONFLICTS)[number];
+
+/** Lưu bản nháp (R16): `draftHash` = mã của bản màn hình đang hiện (`project.checkDraft`). */
 export const ChecksDraftWriteInputSchema = ChecksDraftInputSchema.extend({ draftHash: hex64 });
 
 export const ChecksDraftCommandSchema = z.strictObject({
