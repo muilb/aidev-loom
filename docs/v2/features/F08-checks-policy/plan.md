@@ -154,7 +154,7 @@ Phạm vi: [spec §4.3](spec.md#43-đề-xuất-checksyaml-từ-repo) (R12–R16
 
 - **13 task**, mỗi task một PR dưới 400 dòng. Không thêm thư viện, không migration, không chạm lõi `kernel`.
 - **Tách một package mới** thay vì nâng trần: `service-config` đang ở 1 199 / 1 200 dòng, không thêm được gì.
-- Engine đọc YAML, dò và kiểm lỗi. Giao diện chỉ gửi chữ và hiện kết quả, nên bundle không phải mang thư viện YAML.
+- Package mới đọc YAML, dò và kiểm lỗi, chạy trong engine. Giao diện chỉ gửi chữ và hiện kết quả, nên bundle không phải mang thư viện YAML.
 - Mốc thử được đầu tiên: sau T-08-31, bấm "Đề xuất từ repo", sửa, sao chép được. Chạy thử và lưu file tới ở hai task sau.
 
 ## P3.2 Package mới `@aidev/service-project-checks`
@@ -192,12 +192,18 @@ Thư mục `packages/services/project-checks`, trần **800** dòng, ghi ở **A
 - **Dò (R13).** Mỗi hệ một file `detect/<hệ>.ts`, hàm thuần nhận danh sách tên file ở gốc và nội dung đã đọc, trả check, `setup`, `cache_dirs`,
   nguồn và mã ghi chú. Một chỗ gộp lo tiền tố tên khi có nhiều hệ. Lệnh chỉ lấy từ bảng viết sẵn, không ghép chữ của repo.
 - **`pyproject.toml`:** chỉ tìm dòng tiêu đề bảng (`[tool.pytest.ini_options]`, `[tool.ruff]`), như policy đang làm, không thêm thư viện TOML.
+- **Ai đọc YAML.** `service-project-checks` tự đọc bản nháp, thêm phụ thuộc `yaml` 2.8.1 (repo đã có, `service-memory` đang dùng như vậy): báo lỗi theo dòng cần
+  chữ gốc, cổng của engine chỉ trả dữ liệu đã đọc nên mất số dòng. File ở commit vẫn đọc qua cổng như hiện nay, cùng thư viện.
+- **Bản nháp không có check nào** (bản mẫu của AC-08-14): `commands` rỗng thì Chạy thử và Lưu đều tắt, dù schema có nhận hay không; engine cũng từ chối hai
+  lệnh đó với `invalid_input`.
 - **Kiểm bản nháp (R14).** Dùng `parseDocument` và `LineCounter` của `yaml` để có số dòng, rồi kiểm bằng đúng schema `aidev/checks@1`. Khoá lạ báo ở
   dòng của khoá đó. Bản nháp tối đa 64 KB, bằng trần khi app đọc file thật ở commit. Chạy thử dùng đúng kết quả của lần kiểm này, không đọc theo cách thứ hai.
-- **Chạy thử (R15).** Engine kiểm lại đủ các điều kiện của ADR-020 trước khi tạo worktree: commit cấu hình vẫn chưa có file, bản nháp hợp lệ, hash khớp.
-  Rồi dùng `withWorktree` và bộ chạy của Self-test. Chạy cả bản nháp; gửi `draft` cùng `checks` → `invalid_input`.
+- **Chạy thử (R15).** Engine kiểm lại đủ các điều kiện của ADR-020 trước khi tạo worktree: commit cấu hình vẫn chưa có file, bản nháp hợp lệ, hash khớp,
+  và commit cấu hình vẫn là commit hộp xác nhận đã hiện: `draft` mang thêm `configSha`, khác thì `conflict` và hỏi lại. R15 chỉ cho chạy đúng thứ người dùng đã
+  xem; spec §6 thêm trường này trong PR của T-08-24. Rồi dùng `withWorktree` và bộ chạy của Self-test. Chạy cả bản nháp; gửi `draft` cùng `checks` → `invalid_input`.
 - **Ghi file (R16).** Cổng `create(repo, text)` nhận chữ, không nhận đường dẫn. Kiểm `.aidev` không phải symlink hay junction, tạo file bằng cờ
-  "chỉ khi chưa có", rồi kiểm lại đường dẫn thật.
+  "chỉ khi chưa có", rồi kiểm lại đường dẫn thật. Lưu không xong ở bước nào cũng phải xoá phần chính lần này vừa tạo (file viết dở, thư mục `.aidev/` còn rỗng),
+  không đụng tới thứ có sẵn.
 - **Giao diện.** Bản nháp đang sửa giữ bằng kho bản nháp có sẵn (`shell/drafts.ts`), nên đổi tab không mất và tab có dấu "chưa lưu". Ô sửa là `textarea`
   thường, có số dòng khi báo lỗi. Hàng kết quả dùng lại `CheckRow`.
 - **AC-08-13** (không chạy gì ngoài `git`): test đếm tiến trình qua `ProcessRunner` giả, và luật phụ thuộc hiện có đã cấm package dịch vụ gọi mạng.
@@ -206,7 +212,8 @@ Thư mục `packages/services/project-checks`, trần **800** dòng, ghi ở **A
 
 | Lượt | Task | Chờ |
 |---|---|---|
-| 1 | T-08-23 tách package · T-08-24 `contracts` · T-08-25 đọc git | duyệt plan |
+| 1 | T-08-23 tách package · T-08-24 `contracts` | duyệt plan |
+| 1 | T-08-25 đọc git (mức 1, không chạm `contracts`) | làm trước được (#842, nháp), gộp sau khi plan được duyệt |
 | 2 | T-08-26 dò Node · T-08-28 kiểm bản nháp | lượt 1 |
 | 3 | T-08-27 dò hệ khác · T-08-29 chạy thử · T-08-30 ghi file · T-08-31 giao diện đề xuất | lượt 2 |
 | 4 | T-08-32 giao diện chạy thử · T-08-33 giao diện lưu · T-08-34 kịch bản | lượt 3 |
@@ -220,9 +227,6 @@ Các task cùng lượt làm song song được. T-08-24 vào `main`, rồi `mai
   lệnh treo nhất.
   - **A (đề xuất):** thêm nút Dừng cho cả Chạy thử và Self-test, dừng cả cây tiến trình. Thêm một lệnh `project.cancelSelfTest` và một câu vào R7, R15.
   - B: không có nút, chờ hết giờ hoặc thoát app.
-- **Q-F08-6 — Commit cấu hình đổi trong lúc hộp xác nhận đang mở.** Hộp ghi commit `<sha>` và nội dung script ở commit đó. Hash hiện chỉ tính theo bản nháp.
-  - **A (đề xuất):** gửi kèm `configSha` đã hiện; khác commit cấu hình lúc chạy → `conflict`, hỏi lại. Thêm một trường vào `draft` ở spec §6.
-  - B: chạy ở commit mới, không hỏi lại.
 - **Q-F08-7 — Thử bảng R13 trên repo thật** (Q-F08-GEN-4). Cần repo Java, .NET và PHP của nhóm; máy cloud không có.
   - **A (đề xuất):** code theo bảng hiện có, rồi Owner chọn 3 repo để thử tay ở T-08-35. Sai dòng nào thì sửa bảng bằng một PR nhỏ.
   - B: thử tay trước rồi mới code phần dò. Chậm hơn, vì chưa có app để thử.
