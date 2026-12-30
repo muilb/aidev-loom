@@ -14,6 +14,7 @@ import { RepoMutex, withLockRetry } from './lock.ts';
 import { discardHalfWorktree, type HalfWorktree } from './half-worktree.ts';
 import { createPr } from './pr.ts';
 import { type PrWatchRequest, type PrWatchResult, watchPr } from './pr-watch.ts';
+import { pushContinued, type PushContinuedRequest } from './pr-continue.ts';
 import { readOnce } from './ref-view.ts';
 import { pushChecked, type PushCtx } from './push.ts';
 import { assertCommitSafe, cleanTree, worktreeGitDir, type CleanTreeRequest } from './clean.ts';
@@ -50,6 +51,8 @@ export interface GitWorkspace
   addWorktree(req: WorktreeAddRequest): Promise<{ path: string; headSha: string; durationMs: number; gitDir: string }>;
   /** Đọc góp ý và commit không do app đẩy của một PR (F10 R8b, R11); lỗi thì trả về, không ném. */
   watchPr(req: PrWatchRequest): Promise<PrWatchResult>;
+  /** Đẩy tiếp vào PR đang review (R8b); PR đã đóng, branch đã đổi, không đọc được PR → ném lỗi, không đẩy. */
+  pushContinued(req: PushContinuedRequest): Promise<void>;
   /** Gỡ worktree mà một lần tạo trước bỏ dở (`resumeSessionWorktree` đã kiểm). */
   discardHalfWorktree(half: HalfWorktree, signal?: AbortSignalLike): Promise<void>;
   /** Cần `gitDir` từ `addWorktree`; thiếu → `dirty_tree` (không tin file `.git` trong cây). */
@@ -125,6 +128,7 @@ export function createGitWorkspace(o: GitWorkspaceOptions): GitWorkspace {
     discardHalfWorktree: (half, signal) => discardHalfWorktree(fetchCtx, half, signal),
     commitAll: (req) => commitAll(fetchCtx, req),
     pushChecked: (req) => pushChecked(fetchCtx, req),
+    pushContinued: (req) => pushContinued(fetchCtx, o.gh, req),
     cleanTree: (req) => cleanTree(git, req),
     captureConfig: (req) => captureGitConfig(git, req),
     enforceConfig: (req) => enforceGitConfig(git, req),
