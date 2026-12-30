@@ -4,7 +4,7 @@
 import type { ApiInput, ApiOutput } from '@aidev/contracts';
 import { act, cleanup, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
-import { button, editor, openEditor, replace, stubEditorDom, tab, text, TWO, type OpenOpts } from './f05-editor-fixture.tsx';
+import { button, editor, openEditor, replace, saveError, stubEditorDom, tab, text, TWO, type OpenOpts } from './f05-editor-fixture.tsx';
 
 beforeAll(stubEditorDom);
 afterEach(cleanup);
@@ -97,6 +97,39 @@ describe('Kiểm, chạy thử và Lưu gửi cùng một bộ prompt (F05 R6)',
     expect(paths(inputs(t, 'workflow.validate').at(-1))).toEqual(['prompts/soat.md', 'prompts/sua.md']);
     await t.user.click(button('Lưu'));
     await waitFor(() => expect(paths(t.calls('workflow.save')[0])).toEqual(['prompts/soat.md', 'prompts/sua.md']));
+  });
+});
+
+describe('File prompt đã có trên đĩa (F05 R6, R8)', () => {
+  const OTHER = { yaml: TWO.yaml.replace('id: cua-toi', 'id: khac').replace('Bản của tôi', 'Bản khác').replaceAll('prompts/', 'prompts/khac/'), prompts: [{ path: 'prompts/khac/soat.md', text: 'Của bản khác\n' }, { path: 'prompts/khac/sua.md', text: 'x' }] };
+
+  it('Lưu bị từ chối → nêu tên file và cách gỡ, mở tab của file đó, giữ focus, không ghi đè; đổi tên file thì lưu được', async () => {
+    const t = await openEditor({ workflows: { mine: [TWO, OTHER] } });
+    await editor();
+    await replace('prompts/sua.md', 'prompts/khac/soat.md');
+    await t.user.click(tab(/khac\/soat\.md/));
+    await t.user.click(button('Tạo file prompt'));
+    await replace(/^/, 'Của tôi');
+    await t.user.click(tab('Workflow'));
+    await t.user.click(button('Lưu'));
+    await waitFor(() => expect(saveError()).toContain('file prompts/khac/soat.md đã có trên đĩa'));
+    expect(saveError()).toContain('Hãy đổi tên file ở dòng prompt_file');
+    expect(selected()).toContain('soat.md');
+    expect(await text()).toBe('Của tôi');
+    expect(panel()?.contains(document.activeElement)).toBe(false);
+    expect(t.fake.mine.text('khac')?.prompts[0]?.text).toBe('Của bản khác\n');
+
+    // Người dùng sang tab khác thì ở nguyên đó, không bị kéo về.
+    await t.user.click(tab('Workflow'));
+    expect(selected()).toBe('Workflow');
+    await replace('prompts/khac/soat.md', 'prompts/moi.md');
+    await t.user.click(tab(/moi\.md/));
+    await t.user.click(button('Tạo file prompt'));
+    await t.user.click(tab(/khac\/soat\.md/));
+    await t.user.click(button('Bỏ phần đã sửa'));
+    await t.user.click(button('Lưu'));
+    await screen.findByText('Đã lưu.');
+    expect(t.fake.mine.text('khac')?.prompts[0]?.text).toBe('Của bản khác\n');
   });
 });
 

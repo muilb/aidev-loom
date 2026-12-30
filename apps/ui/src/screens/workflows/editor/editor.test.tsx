@@ -316,7 +316,7 @@ describe('Soạn và Lưu (F05 R8)', () => {
     ['reserved_id', fail('validation_failed', { reason: 'workflow_invalid', fieldErrors: { id: 'reserved_id' } }), ['Windows không cho đặt tên file theo id này']],
     ['prompts_mismatch', fail('validation_failed', { reason: 'prompts_mismatch', details: { missing: 'prompts/a.md\nprompts/b.md', extra: 'prompts/c.md' } }), ['chưa có nội dung cho file prompt', 'prompts/a.md', 'prompts/b.md', 'File prompt không còn dùng', 'prompts/c.md']],
     ['workflow_exists (workflow)', fail('conflict', { reason: 'workflow_exists', details: { file: 'cua-toi.yaml' } }), ['Hãy đổi dòng id', 'cua-toi.yaml']],
-    ['workflow_exists (prompt)', fail('conflict', { reason: 'workflow_exists', details: { file: 'prompts/a.md' } }), ['đã có file prompt này', 'prompts/a.md']],
+    ['workflow_exists (prompt)', fail('conflict', { reason: 'workflow_exists', details: { file: 'prompts/a.md' } }), ['file prompts/a.md đã có trên đĩa', 'đổi tên file ở dòng prompt_file']],
     ['workflow_changed', fail('conflict', { reason: WORKFLOW_CHANGED }), ['workflow vừa đổi ngoài màn soạn này', 'bấm Hoàn tác']],
     ['lỗi khác', fail('internal', {}), ['Chưa lưu được (mã internal).']],
   ])('F05 R8: lưu lỗi %s → câu dễ hiểu, chữ đang soạn còn nguyên, lưu lại được', async (_name, handler, parts) => {

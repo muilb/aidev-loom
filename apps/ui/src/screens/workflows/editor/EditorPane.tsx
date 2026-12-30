@@ -37,7 +37,7 @@ export function EditorPane({ state, save, justSaved, onDiscarded, issues = NO_IS
   };
   const files = state.text === null ? [] : promptFiles(state.text, state.disk);
   const blocked = blockedFiles(files);
-  const { issuesRef, issuePlace, ...tabs } = useFileTabs(files);
+  const { issuesRef, issuePlace, ...tabs } = useFileTabs(files, save.error);
   const saved = save.saved || (justSaved && !state.dirty && save.error === null);
   return (
     <div className="wf-editor-pane">

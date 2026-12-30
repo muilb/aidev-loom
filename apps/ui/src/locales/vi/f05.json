@@ -77,7 +77,7 @@
     "missing": "Chưa lưu được: chưa có nội dung cho file prompt mà workflow trỏ tới. Kiểm tra lại dòng prompt_file.",
     "extra": "File prompt không còn dùng trong workflow:",
     "existsWorkflow": "Chưa lưu được: đã có file này trong thư mục workflows của bạn. Hãy đổi dòng id rồi lưu lại.",
-    "existsPrompt": "Chưa lưu được: đã có file prompt này trong thư mục workflows của bạn. Hãy đổi tên hoặc xoá file đó rồi lưu lại.",
+    "existsPrompt": "Chưa lưu được: file {{file}} đã có trên đĩa. App không ghi đè file đó. Hãy đổi tên file ở dòng prompt_file rồi lưu lại.",
     "changed": "Chưa lưu được: workflow vừa đổi ngoài màn soạn này. Phần bạn đang soạn vẫn còn đây; chép lại phần cần giữ, bấm Hoàn tác để mở bản mới rồi sửa tiếp.",
     "failed": "Chưa lưu được (mã {{code}}). Phần bạn đang soạn vẫn còn đây."
   },

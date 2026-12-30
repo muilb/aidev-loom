@@ -4,6 +4,7 @@ import { flushSync } from 'react-dom';
 import type { IssuePlace } from '../../../components/editor/index.tsx';
 import type { PromptFile } from './prompt-files.ts';
 import { tabOf, WORKFLOW } from './PromptTabs.tsx';
+import { existingPrompt } from './useSaveWorkflow.ts';
 import { fileKey } from './yaml-text.ts';
 
 export interface FileTabs {
@@ -16,9 +17,16 @@ export interface FileTabs {
   issuePlace: IssuePlace;
 }
 
-export function useFileTabs(files: readonly PromptFile[]): FileTabs {
+/** `saveError`: lần lưu bị từ chối vì một file prompt thì mở tab của file đó; focus ở nguyên chỗ người dùng bấm. */
+export function useFileTabs(files: readonly PromptFile[], saveError: unknown): FileTabs {
   const [chosen, setChosen] = useState(WORKFLOW);
   const [host, setHost] = useState<HTMLElement | null>(null);
+  const [seen, setSeen] = useState<unknown>(null);
+  if (saveError !== seen) {
+    setSeen(saveError);
+    const prompt = existingPrompt(saveError);
+    if (prompt !== null) setChosen(tabOf({ key: fileKey(prompt) }));
+  }
   const root = useRef<HTMLDivElement>(null);
   const focusPanel = () => root.current?.querySelector<HTMLElement>('[role=tabpanel]:not([hidden])')?.focus();
   return {

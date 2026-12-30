@@ -17,6 +17,14 @@ export const fileLines = (names: unknown): string[] => (typeof names === 'string
 
 const keysIn = (names: unknown): Set<string> => new Set(fileLines(names).map(fileKey));
 
+/** File prompt làm lần lưu bị từ chối vì đã có trên đĩa mà không phải của workflow này; lỗi khác → null. */
+export function existingPrompt(error: unknown): string | null {
+  if (error === null) return null;
+  const { reason, details } = toApiError(error);
+  const [file] = reason === 'workflow_exists' ? fileLines(details?.['file']) : [];
+  return file === undefined || /\.ya?ml$/i.test(file) ? null : file;
+}
+
 /** Lưu thì mất chữ người dùng đã gõ trong các file này, vì workflow không còn trỏ tới: phải hỏi trước. */
 export class UnusedPromptsError extends Error {
   readonly paths: readonly string[];
