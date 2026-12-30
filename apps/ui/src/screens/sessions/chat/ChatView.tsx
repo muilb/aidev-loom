@@ -8,7 +8,7 @@ import { useEngine } from '../../../engine/EngineProvider.tsx';
 import { toApiError } from '../../../engine/transport.ts';
 import { STATE_SYMBOL, displayState } from '../common/status.ts';
 import { DraftActionsContext, type DraftActions, type OpenedDrafts } from '../../board/drafts/draft-actions.ts';
-import { DraftsView } from '../../board/drafts/DraftsView.tsx';
+import { CreateDraftsView } from '../../board/drafts/CreateDraftsView.tsx';
 import { useDraftMessage, type DraftComposer } from '../../board/drafts/useDraftMessage.ts';
 import { DraftBlockRow } from '../../board/drafts/DraftBlockRow.tsx';
 import { SessionHeader } from '../header/SessionHeader.tsx';
@@ -91,7 +91,7 @@ function ChatBody({ session, draft }: { session: SessionDetail; draft?: DraftCom
   return (
     <div className="ch">
       <SessionHeader session={session} extra={<RunWorkflowButton session={session} />} />
-      {opened && session.projectId !== null && <DraftsView projectId={session.projectId} drafts={opened} onClose={() => setOpened(null)} />}
+      {opened && session.projectId !== null && <CreateDraftsView projectId={session.projectId} drafts={opened} onClose={() => setOpened(null)} />}
       {/* Ẩn chứ không gỡ: chữ đang gõ và chỗ đang đọc còn nguyên khi quay lại. */}
       <div className="ch-main" hidden={opened !== null}>
         <TurnStatus session={session} sending={outgoing?.sending === true} />
