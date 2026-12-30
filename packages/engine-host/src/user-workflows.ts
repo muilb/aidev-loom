@@ -20,7 +20,7 @@ function readFile(dir: string, name: string): UserWorkflowText {
 }
 
 /** Chưa có thư mục → rỗng; thư mục không đọc được → một dòng bị bỏ qua, danh mục vẫn có built-in và project. */
-function readAll(dir: string): UserWorkflowText[] {
+export function readUserWorkflowTexts(dir: string): UserWorkflowText[] {
   try {
     const names = fs.readdirSync(dir).filter((n) => /\.ya?ml$/i.test(n)).sort();
     return names.slice(0, MAX_FILES).map((n) => readFile(dir, n));
@@ -53,7 +53,7 @@ export function userWorkflows(home: string): UserWorkflows {
   const dir = path.join(home, WORKFLOWS_DIR);
   return {
     dir,
-    ...userWorkflowSource({ read: () => readAll(dir) }),
+    ...userWorkflowSource({ read: () => readUserWorkflowTexts(dir) }),
     promptFile: dirPromptFile(dir, 'user'),
     promptText: (file) => promptText(dir, file),
     promptBlob: (file) => promptBlob(dir, file),
