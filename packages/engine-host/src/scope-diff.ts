@@ -2,7 +2,8 @@
 // `adapters/git` với `gitDir` đã ghim. File nhạy cảm (02 §7.3) chỉ có tên, không có nội dung. Che secret theo mẫu, khung dữ liệu
 // và trần `maxStateChars` do `service-decisions` làm sau; ở đây chỉ chặn trước những gì bộ che đó không nhận ra (khoá PEM).
 import { type GitClient, rangePatch, type RawDiffEntry, readDiff } from '@aidev/adapter-git';
-import { type AbortSignalLike, BUILTIN_SENSITIVE_PATTERNS, type Db, DECISION_STATE_CHARS, REDACTED } from '@aidev/contracts';
+import { type AbortSignalLike, type Db, DECISION_STATE_CHARS, REDACTED } from '@aidev/contracts';
+import { sensitiveRepoPath } from '@aidev/kernel';
 import { hideLfsPointers, type ScopeDiffPort } from '@aidev/steps';
 import { pinnedSession } from './policy.ts';
 
@@ -16,14 +17,9 @@ const MAX_ARG_CHARS = 20_000;
 /** Trần thật áp ở `buildState`; đây chỉ để không chuyển nhiều MB. */
 const MAX_CHARS = 2 * DECISION_STATE_CHARS.max;
 
-const escapeRe = (s: string): string => s.replace(/[.+?^${}()|[\]\\]/g, '\\$&');
-/** `~/.ssh/**`, `~/.npmrc`, `**\/.env*`… → mẫu khớp ở mọi độ sâu trong repo (chặt hơn guard: guard chỉ xét ở home). */
-const SENSITIVE = BUILTIN_SENSITIVE_PATTERNS.filter((p) => !p.startsWith('<')).flatMap((p) => p.replace(/^[^/]+\//, '').split('|')).map((p) => {
-  const tree = p.endsWith('/**');
-  const body = escapeRe(tree ? p.slice(0, -3) : p).replace(/\*/g, '[^/]*');
-  return new RegExp(`(?:^|/)${body}(?:/|$)`, 'i');
-});
-export const isSensitivePath = (path: string): boolean => SENSITIVE.some((re) => re.test(path));
+/** File mẫu không có khoá thật, nhưng diff không cần nội dung của chúng nên vẫn chỉ ghi tên. */
+const SAMPLE = /(?:^|\/)\.env\.(?:example|sample|template)$/i;
+export const isSensitivePath = (path: string): boolean => SAMPLE.test(path) || sensitiveRepoPath(path) !== null;
 
 /** Khoá PEM: `redactSecrets` không có mẫu này. Hunk có thể không chứa dòng BEGIN nên dòng base64 dài cũng bị che. */
 export const dropKeys = (s: string): string =>

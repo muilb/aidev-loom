@@ -1,11 +1,11 @@
 // Workflow của người dùng (F05 R1, R3; T-05-19): `<AIDEV_HOME>/workflows/*.yaml` và file prompt dưới thư mục đó. Đọc lại mỗi lần hỏi, vì
-// người dùng sửa được file ngoài app (F05 R10); `service-workflow-library` giữ kết quả khi nội dung chưa đổi. Không tạo thư mục.
+// người dùng sửa được file ngoài app (F05 R10); `user-source.ts` giữ kết quả khi nội dung chưa đổi. Không tạo thư mục.
 import fs from 'node:fs';
 import path from 'node:path';
 import { UserWorkflowPathSchema, WORKFLOW_LIMITS, WORKFLOW_TRUST_LIMITS } from '@aidev/contracts';
 import type { PromptBlob, UserWorkflowSource } from '@aidev/service-workflow-catalog';
-import { type UserWorkflowText, userWorkflowSource } from '@aidev/service-workflow-library';
 import { badSegment, dirPromptFile, type PromptFileSource, promptText, readInside } from './prompt-files.ts';
+import { type UserWorkflowText, userWorkflowSource } from './user-source.ts';
 import { WORKFLOWS_DIR } from './workflows.ts';
 
 /** Nhiều hơn số dòng `workflow.list` trả được. */
@@ -20,7 +20,7 @@ function readFile(dir: string, name: string): UserWorkflowText {
 }
 
 /** Chưa có thư mục → rỗng; thư mục không đọc được → một dòng bị bỏ qua, danh mục vẫn có built-in và project. */
-function readAll(dir: string): UserWorkflowText[] {
+export function readUserWorkflowTexts(dir: string): UserWorkflowText[] {
   try {
     const names = fs.readdirSync(dir).filter((n) => /\.ya?ml$/i.test(n)).sort();
     return names.slice(0, MAX_FILES).map((n) => readFile(dir, n));
@@ -30,6 +30,8 @@ function readAll(dir: string): UserWorkflowText[] {
 }
 
 export interface UserWorkflows extends UserWorkflowSource, PromptFileSource {
+  /** Thư mục `<AIDEV_HOME>/workflows`; có thể chưa có. */
+  dir: string;
   /** File prompt trong thư mục của người dùng, cho bản đang soạn; không có, hay trỏ ra ngoài → null. */
   promptText(file: string): string | null;
   /** Như `promptText` nhưng kèm lý do khi không đọc được, và đường dẫn hiện ở màn xác nhận (`workflows/…`). */
@@ -50,7 +52,8 @@ function promptBlob(dir: string, file: string): PromptBlob {
 export function userWorkflows(home: string): UserWorkflows {
   const dir = path.join(home, WORKFLOWS_DIR);
   return {
-    ...userWorkflowSource({ read: () => readAll(dir) }),
+    dir,
+    ...userWorkflowSource({ read: () => readUserWorkflowTexts(dir) }),
     promptFile: dirPromptFile(dir, 'user'),
     promptText: (file) => promptText(dir, file),
     promptBlob: (file) => promptBlob(dir, file),

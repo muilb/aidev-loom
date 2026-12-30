@@ -3,6 +3,7 @@ import type { Db } from '@aidev/contracts';
 import type { FindingsPort } from '@aidev/kernel';
 import { feedbackWrite, readFeedback } from './feedback.ts';
 import { findingsWrite } from './lifecycle.ts';
+import { isStuck } from './stuck.ts';
 
 export interface FindingsDeps {
   db: Db;
@@ -14,6 +15,7 @@ export function createFindingsPort(d: FindingsDeps): FindingsPort {
   return {
     applyFindings: (sr, reported, scope) => findingsWrite(sr, reported, scope, now),
     selectFeedback: (from, stepRunId) => feedbackWrite(from, stepRunId),
+    stuck: (sr) => isStuck(d.db, sr),
     feedback: (stepRunId) => readFeedback(d.db, stepRunId),
   };
 }

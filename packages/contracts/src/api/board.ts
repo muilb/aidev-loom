@@ -2,7 +2,9 @@
 // project trên máy này, không phải mã project trên trạm.
 import { z } from 'zod';
 import { CardDraftSchema, CardReasonSchema, CardSizeSchema, PrUrlInputSchema, SprintDraftSchema } from '../board/card.ts';
+import { DRAFT_LIMITS, DraftIndexSchema, DraftSourceSchema } from '../board/draft.ts';
 import { PLAN_MAX, SprintPlanSchema } from '../board/plan.ts';
+import { REWORK_BLOCKS, ReworkChoiceSchema, ReworkPrSchema } from '../board/rework.ts';
 import { CertFingerprintSchema, Sha256Schema, StationAddressSchema } from '../board/settings.ts';
 import { InviteCodeSchema } from '../board/station-api.ts';
 import {
@@ -22,13 +24,14 @@ const rev = { expectedRev: z.number().int().positive() };
 /**
  * `reason` của lỗi lệnh `board.*` (02 §13): bốn mã đầu đi với `conflict`, `station_version` với `unsupported`.
  * `board_too_large`: bảng trạm gửi dài hơn mức app đọc. `plan_changed`: bản kế hoạch đã đổi sau lần màn hình đọc; `plan_not_ready`: còn thẻ
- * thiếu mục, vừa đổi hoặc đã rời Backlog; `plan_sending`: đang đưa đi nên chưa sửa được (R40).
+ * thiếu mục, vừa đổi hoặc đã rời Backlog; `plan_sending`: đang đưa đi nên chưa sửa được (R40). `draft_same_title`: bảng đã có thẻ cùng tiêu đề,
+ * phải hỏi người dùng (R45); `drafts_sending`: đang tạo thẻ từ chính danh sách nháp này.
  */
 export const BOARD_ERROR_REASONS = [
   'card_claimed', 'card_changed', 'claim_expired', 'transition_not_allowed', 'station_version', 'station_offline',
   'not_joined', 'project_not_linked', 'cert_not_confirmed', 'cert_changed', 'invite_invalid', 'too_many_attempts', 'key_storage_unavailable',
   'not_accepted', 'sprint_already_open', 'sprint_cards', 'project_exists', 'limit_reached', 'board_too_large',
-  'plan_changed', 'plan_not_ready', 'plan_sending',
+  'plan_changed', 'plan_not_ready', 'plan_sending', 'draft_same_title', 'drafts_sending', ...REWORK_BLOCKS,
 ] as const;
 
 export const STATION_CONNECTIONS = ['not_joined', 'connecting', 'online', 'offline', 'version_mismatch', 'cert_changed', 'revoked'] as const;
@@ -39,7 +42,7 @@ export const STATION_CONNECTIONS = ['not_joined', 'connecting', 'online', 'offli
  */
 export const WAIT_REASONS = [
   'offline', 'version_mismatch', 'board_unavailable', 'paused', 'outside_hours', 'needs_accept', 'card_refused', 'project_untrusted', 'workflow_untrusted',
-  'agent_not_ready', 'sessions_full', 'approvals_full', 'failed_streak', 'daily_tokens',
+  'agent_not_ready', ...REWORK_BLOCKS, 'sessions_full', 'approvals_full', 'failed_streak', 'daily_tokens',
 ] as const;
 export const BoardStatusSchema = z.strictObject({
   connection: z.enum(STATION_CONNECTIONS),
@@ -68,6 +71,10 @@ export const CardLocalSchema = z.strictObject({
   cardId: IdSchema,
   /** `stale` = "Cần nhận lại" (R11). */
   accept: z.enum(['none', 'accepted', 'stale']),
+  /** Lần nhận hết hiệu lực vì PR đang review đã khác lúc nhận (R23): commit của người khác, hoặc không còn sửa tiếp được. */
+  prChanged: z.literal(true).optional(),
+  /** Phải nhận lại vì lần nhận từ bản app trước chưa ghi nơi sửa; PR không đổi. */
+  placeMissing: z.literal(true).optional(),
   /** Session của thẻ trên máy này; `null` thì không có nút "Mở session". */
   sessionId: IdSchema.nullable(),
   /** Máy không tự tạo được PR: nhắc dán link (R19). */
@@ -107,13 +114,19 @@ export const AcceptPreviewItemSchema = z.strictObject({
   fromBase: z.boolean(),
   /** Chỉ có khi `fromBase`; vắng = engine chưa nói lý do. Không phải phần người dùng gửi lại lúc nhận. */
   fromBaseReason: z.enum(FROM_BASE_REASONS).optional(),
+  /** PR đang review mà lần sửa này nối tiếp; `null` = không phải lần sửa, hoặc làm lại từ branch base (R23). */
+  pr: ReworkPrSchema.nullable().default(null),
   blocked: z.enum(ACCEPT_BLOCKS).nullable(),
   /** Cỡ và workflow của đúng bản thẻ đang hiện; `null` = engine chưa trả. */
   size: CardSizeSchema.nullable().default(null),
   workflowId: WorkflowIdSchema.nullable().default(null),
 });
 /** Gửi lại đúng những gì đã hiện; khác bản hiện tại thì thẻ đó vào `changed`, không được nhận (INV-22). */
-export const AcceptItemSchema = AcceptPreviewItemSchema.pick({ cardId: true, contentHash: true, fromBase: true }).extend({ workflow: ExpectedWorkflowSchema });
+export const AcceptItemSchema = AcceptPreviewItemSchema.pick({ cardId: true, contentHash: true, fromBase: true }).extend({
+  workflow: ExpectedWorkflowSchema,
+  /** Bắt buộc có khi mục đã hiện có `pr`. */
+  pr: ReworkChoiceSchema.nullable().default(null),
+});
 const cardIds = z.array(IdSchema).max(ACCEPT_MAX);
 
 const IdOutputSchema = z.strictObject({ id: IdSchema });
@@ -144,6 +157,23 @@ export type PlanSend = z.infer<typeof PlanSendSchema>;
 export const BoardPlanSchema = z.strictObject({ rev: count, plan: SprintPlanSchema, send: PlanSendSchema.nullable() });
 export type BoardPlan = z.infer<typeof BoardPlanSchema>;
 const plan = { projectId: IdSchema, planRev: count };
+
+/**
+ * Một thẻ nháp trong lần tạo. `sent`: đã gửi mà chưa rõ kết quả, nên màn hình khoá phần sửa và "Tạo tiếp" gửi lại đúng bản đó trước khi so tiêu
+ * đề. `same`: các thẻ cùng tiêu đề đang có trên bảng, khi lần tạo dừng ở thẻ này vì `draft_same_title`.
+ */
+export const DraftSendItemSchema = z.discriminatedUnion('step', [
+  z.strictObject({ index: DraftIndexSchema, step: z.enum(['waiting', 'sent']), same: z.array(IdSchema).min(1).max(STATION_LIMITS.cards).optional() }),
+  z.strictObject({ index: DraftIndexSchema, step: z.literal('created'), cardId: IdSchema, number: z.number().int().positive() }),
+]);
+/** Kết quả tạo thẻ từ một danh sách nháp, gộp mọi lần bấm. `stopped`: dừng ở thẻ đầu tiên chưa `created` vì `reason`; thẻ đã tạo giữ nguyên. */
+export const DraftSendSchema = z.strictObject({
+  state: z.enum(['sending', 'stopped', 'finished']),
+  reason: boardReason.optional(),
+  items: z.array(DraftSendItemSchema).max(DRAFT_LIMITS.file),
+});
+export type DraftSend = z.infer<typeof DraftSendSchema>;
+const drafts = { projectId: IdSchema, source: DraftSourceSchema };
 /** Phần của `sprint.close` người lập chọn cho sprint đang mở; tên và ngày của sprint sau lấy từ kế hoạch. */
 const closing = z.strictObject({ sprintId: IdSchema, toBacklog: z.array(IdSchema).max(STATION_LIMITS.cards), toNext: z.array(IdSchema).max(STATION_LIMITS.cards) });
 
@@ -160,6 +190,8 @@ export const boardQueries = {
   'board.acceptPreview': endpoint(ProjectRefSchema, z.strictObject({ items: z.array(AcceptPreviewItemSchema).max(ACCEPT_MAX) })),
   /** Bản kế hoạch sprint đang soạn trên máy này (R36); `null` = chưa soạn. */
   'board.plan.get': endpoint(ProjectRefSchema, z.strictObject({ current: BoardPlanSchema.nullable() })),
+  /** Thẻ nháp nào đã thành thẻ nào, còn sau khi mở lại app khi nguồn là chat (R45); `null` = chưa tạo lần nào. */
+  'board.drafts.get': endpoint(z.strictObject(drafts), z.strictObject({ send: DraftSendSchema.nullable() })),
 } as const;
 
 export const boardCommands = {
@@ -236,6 +268,18 @@ export const boardCommands = {
   ),
   /** Gửi tiếp lần đang `stopped` bằng đúng mã cũ; thẻ người lập đã sửa hoặc thêm từ lúc dừng thì có mã mới (R41). */
   'board.plan.resume': endpoint(z.strictObject({ ...plan, ...confirmed }), BoardPlanSchema),
+  /**
+   * Tạo thẻ ở cuối Backlog theo thứ tự của `cards` (R45), cho cả "Tạo tiếp". Trả về ngay khi đã ghi mã của từng lệnh, tiến độ báo qua tin `drafts`.
+   * `allowSameTitle`: người dùng đã thấy thẻ cùng tiêu đề và vẫn muốn tạo, kể cả khi tự chọn lại thẻ mang nhãn "Giống …" từ trước (R44). Không đủ chỗ trong trần của project → `limit_reached`, không tạo thẻ nào.
+   */
+  'board.drafts.create': endpoint(
+    z.strictObject({
+      ...drafts, ...confirmed,
+      cards: z.array(z.strictObject({ index: DraftIndexSchema, draft: CardDraftSchema, allowSameTitle: z.boolean().default(false) })).min(1).max(DRAFT_LIMITS.file)
+        .refine((cards) => cards.every((c, i) => i === 0 || c.index > (cards[i - 1]?.index ?? -1)), { message: 'index_order' }),
+    }).refine((c) => c.source.kind === 'file' || c.cards.every((x) => x.index < DRAFT_LIMITS.chat), { message: 'too_many_cards', path: ['cards'] }),
+    DraftSendSchema,
+  ),
   'board.pause': endpoint(EmptyInputSchema, OkOutputSchema),
   /** Cũng đưa số việc lỗi liên tiếp về 0 (R13). */
   'board.resume': endpoint(EmptyInputSchema, OkOutputSchema),
@@ -251,6 +295,8 @@ export const BoardTopicEventSchema = z.discriminatedUnion('type', [
   z.strictObject({ type: z.literal('status'), status: BoardStatusSchema }),
   /** Lần đưa kế hoạch đi có tiến độ mới; màn hình gọi lại `board.plan.get`. */
   z.strictObject({ type: z.literal('plan'), projectId: IdSchema }),
+  /** Lần tạo thẻ từ danh sách nháp này có tiến độ mới; màn hình gọi lại `board.drafts.get`. */
+  z.strictObject({ type: z.literal('drafts'), ...drafts }),
   z.strictObject({ type: z.literal('notice'), notice: z.enum(BOARD_NOTICES), projectId: IdSchema.nullable(), cardId: IdSchema.nullable() }),
 ]);
 export type BoardTopicEvent = z.infer<typeof BoardTopicEventSchema>;

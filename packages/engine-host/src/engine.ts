@@ -32,8 +32,9 @@ import { workspacePrecheckPort } from './workspace-precheck.ts';
 import { attachMemory } from './memory-tree.ts';
 import { engineCatalog } from './project-workflows.ts';
 import { userWorkflowTrust } from './user-workflow-trust.ts';
-import { userWorkflows } from './user-workflows.ts';
-import { sessionGitPort } from './session-git.ts';
+import { watchedUserWorkflows } from './user-workflows-watch.ts';
+import { withPrCommand } from './pr-command.ts';
+import { originUrl, sessionGitPort } from './session-git.ts';
 import { type CheckedWorkflowFiles, checkedWorkflowFiles } from './workflow-trust.ts';
 import { pendingConfigStore } from './pending-config.ts';
 import { sessionWorktreePort } from './worktrees.ts';
@@ -141,18 +142,19 @@ function forwardSessionEvents(router: KernelRouter, events: readonly DomainEvent
 }
 
 /** Một danh mục và một cổng đọc file cho `workflow.*`, tin cậy workflow và session: bản xem trước, bản đã tin cậy, bản chạy là một. */
-function workflowPorts(opts: EngineOptions, services: KernelServices, git: EngineGit | null, onError: (err: unknown) => void) {
+function workflowPorts(opts: EngineOptions, host: RouterHost, git: EngineGit | null, onError: (err: unknown) => void) {
+  const { services } = host.router;
   const { db } = services;
   const dir = opts.workflowsDir === undefined ? builtInWorkflowsDir({ isPackaged: false, resourcesPath: '' }) : opts.workflowsDir;
   const workflows = dir ? yamlWorkflowSource(dir, onError, opts.hiddenWorkflows) : undefined;
-  const userFiles = userWorkflows(opts.aidevHome);
+  const { files: userFiles, stopWatch } = watchedUserWorkflows(opts.aidevHome, host, onError);
   const catalog = engineCatalog({ db, git, workflows, projectInSessions: opts.projectInSessions ?? true, user: userFiles, onError });
   const workflowFiles = git ? checkedWorkflowFiles({ git, db, catalog, onError }) : undefined;
   const userTrust = userWorkflowTrust({ services, catalog, files: userFiles, git, onError });
   /** Chữ và file lệnh của session: đúng bản cổng vừa kiểm, theo nguồn của workflow. */
   const promptFile = promptSource(workflows, workflowFiles?.promptFile, userTrust);
   const assertCommands: CheckedWorkflowFiles['assertCommands'] = (entry, ...rest) => (entry.source === 'user' ? userTrust : workflowFiles)?.assertCommands(entry, ...rest);
-  return { catalog, workflowFiles, userFiles, userTrust, promptFile, assertCommands, ...(workflows ? { workflows } : {}) };
+  return { catalog, workflowFiles, userFiles, userTrust, promptFile, assertCommands, stopWatch, ...(workflows ? { workflows } : {}) };
 }
 
 /** Tạo thư mục của engine; dọn nền (không chặn khởi động) repo tạm mà lần đọc diff dở của engine trước bị dừng để lại (T-08-16). */
@@ -189,7 +191,7 @@ export function startEngine(opts: EngineOptions): Engine {
     const host = createRouter(services, { onError, ...(opts.timers ? { timers: opts.timers } : {}) });
     const git = opts.git ?? null;
     const systemLocales = opts.systemLanguages;
-    const workflow = workflowPorts(opts, services, git, onError);
+    const workflow = workflowPorts(opts, host, git, onError);
     const ghLogin = git?.gh ? createGhLoginReader(git.gh) : undefined;
     const ports = { git, ghLogin, ...workflow, ...(systemLocales ? { systemLocales } : {}) };
     const diagnostics = diagnosticsOptions(opts.aidevHome, opts.appVersion, providers);
@@ -201,12 +203,12 @@ export function startEngine(opts: EngineOptions): Engine {
     // Tiền kiểm workspace (F10 R1, T-10-08): chốt base, namespace, `git lfs`; worktree tạo khi session chạy lần đầu.
     const workspace = git?.workspace ? workspacePrecheckPort({ git: git.git, workspace: git.workspace, ghLogin }) : undefined;
     const worktrees = git?.workspace ? sessionWorktreePort({ git: git.git, workspace: git.workspace, aidevHome: opts.aidevHome, pending: pendingConfigStore(services), onError }) : undefined;
-    const sessionGit = git?.workspace ? sessionGitPort({ git: git.git, mutex: git.mutex, gh: git.gh, appVersion }) : undefined;
     const projectGate = config && git ? createProjectGate(services, { config, appVersion, workspace, workflows: workflow.workflowFiles, repo: createRepoInspector({ git: git.git, mutex: git.mutex }) }) : undefined;
     // Snapshot ràng buộc nhóm / policy / lệnh đã tin cậy và `ctx.checks` kiểm tin cậy lúc chạy (T-08-12, INV-21).
     // `ctx.checks` thật (T-08-05): runner check + làm sạch cây ghim gitDir của worktree, bọc kiểm tin cậy, `prepare` ngoài cùng.
     const checks = config && git?.workspace && worktrees ? checksWiring({ services, aidevHome: opts.aidevHome, config, workspace: git.workspace, worktrees, git: git.git }) : undefined;
     const wired = config ? sessionConfigWiring(services, config, appVersion, checks?.base, git ? { git: git.git, store: createPluginStore(opts.aidevHome), onError, promptFile: workflow.promptFile, assertCommands: workflow.assertCommands } : undefined) : undefined;
+    const sessionGit = git?.workspace && wired && checks ? withPrCommand(sessionGitPort({ git: git.git, mutex: git.mutex, gh: git.gh, appVersion }), { trust: wired.trust, cleanSession: checks.cleanSession, remoteUrl: (at) => originUrl(git.git, at) }) : undefined;
     const sessionConfig = wired && checks ? checks.withPrepare(wired) : wired;
     const projectAgents = projectAgentConfig(services, { config, appVersion, onError });
     const runtime = withWorkflowRoleCheck(createEngineRuntime({ services, home: opts.aidevHome, providers, onError, projectGate, worktrees, sessionGit, sessionConfig, projectAgents, readScope: effectiveReadScope(services, config), ...ports }), services, projectAgents);
@@ -217,7 +219,7 @@ export function startEngine(opts: EngineOptions): Engine {
     if (config) runtime.agents = withProjectRoleCheck(runtime.agents, services, projectRolesReader(services, { config }));
     attachRuntime(services, runtime);
     // Việc cần dừng khi tắt engine (job nền của service-audit, F13 R4: job dở bị bỏ).
-    const closers: (() => void)[] = [];
+    const closers: (() => void)[] = [workflow.stopWatch];
     for (const register of opts.registrars ?? handlerRegistrars({ ...ports, beforeGit: worktrees?.beforeGit, diagnostics, decisions: decisions.register, selfTest: checks && git?.workspace ? selfTestPort({ git: git.git, mutex: git.mutex, workspace: git.workspace, aidevHome: opts.aidevHome, checks }) : undefined, guardTest: (r) => registerGuardTestHandler(r, runtime, wired?.guardTest), stationKey: opts.stationKey, onError, dispatch: host.dispatch, onClose: (stop) => closers.push(stop) })) register(host.router);
     closers.push(decisions.start());
     // Push ban đầu `slots` lấy số liệu thật của scheduler (A) khi bộ máy session đã bật (02 §11).

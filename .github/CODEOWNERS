@@ -22,6 +22,7 @@
 /packages/services/review/            @muilb
 # ADR-028: workflow của người dùng (F05, T-05-19).
 /packages/services/workflow-library/  @muilb
+/packages/services/workflow-dry-run/  @muilb
 /packages/services/config/            @muilb
 # ADR-027: phần finding tách từ `review`.
 /packages/services/findings/          @muilb
@@ -39,6 +40,8 @@
 /packages/services/board-claims/      @muilb
 # ADR-031: lập sprint.
 /packages/services/board-plan/        @muilb
+# ADR-033: tạo thẻ từ danh sách nháp.
+/packages/services/board-drafts/      @muilb
 # ADR-030: góp ý trên PR GitHub.
 /packages/services/pr-feedback/       @muilb
 /packages/services/pr-fix/            @muilb

@@ -124,6 +124,7 @@ const engine = Object.freeze({
 const shell = Object.freeze({
   openExternal: (url: string): Promise<unknown> => ipcRenderer.invoke(IPC.openExternal, url),
   openSessionFolder: (sessionId: string): Promise<unknown> => ipcRenderer.invoke(IPC.openSessionFolder, sessionId),
+  openLicenses: (): Promise<unknown> => ipcRenderer.invoke(IPC.openLicenses),
 });
 
 contextBridge.exposeInMainWorld(

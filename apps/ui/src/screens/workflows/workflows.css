@@ -217,3 +217,20 @@
 .wf-step-fail {
   color: var(--warning);
 }
+
+/* Kết quả Xuất YAML (T-05-30). */
+.wf-export {
+  overflow-wrap: anywhere;
+}
+
+.wf-export p {
+  margin: var(--space-1) 0 0;
+}
+
+.wf-export-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  margin-top: var(--space-2);
+}

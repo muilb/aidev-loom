@@ -41,6 +41,9 @@ describe('agent contract — classifyErrorText', () => {
   it.each([
     ['You have hit your usage limit', 'quota'],
     ['insufficient_quota', 'quota'],
+    ['You exceeded your current quota', 'quota'],
+    ['Unauthorized: cannot read quota for this account', 'auth'],
+    ["You've hit your usage limit. Please run /login to switch account", 'quota'],
     ['HTTP 429 Too Many Requests', 'rate_limited'],
     ['rate_limit_error', 'rate_limited'],
     ['Not logged in · Please run /login', 'auth'],
