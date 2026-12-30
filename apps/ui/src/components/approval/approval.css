@@ -68,11 +68,7 @@
 
 .ap-jev-drift,
 .ap-concerns,
-.ap-concerns .ap-link {
-  color: var(--warning);
-}
-
-.ap-stale {
+.ap-concerns .ap-stale {
   display: block;
   color: var(--fg-muted);
 }

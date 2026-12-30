@@ -46,7 +46,7 @@ export function DraftResult({ check: { commands, errors, busy, errorCode, tooLar
         <ul className="pj-ck-list pj-error" aria-label={state}>
           {errors.map((e, i) => (
             <li key={i}>
-              <button type="button" className="pj-draft-line" onClick={() => onLine(e.line)}>{t('projects.checks.draft.line', { line: e.line })}</button>: {visibleCode(e.message)}
+              <button type="button" className="ap-link" onClick={() => onLine(e.line)}>{t('projects.checks.draft.line', { line: e.line })}</button>: {visibleCode(e.message)}
             </li>
           ))}
         </ul>
