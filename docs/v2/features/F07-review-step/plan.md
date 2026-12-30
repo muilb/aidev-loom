@@ -89,7 +89,7 @@ Output của bước theo spec §6. Chi tiết `with`, output và `ReviewMerge` 
 | `packages/services/findings` (**mới**, câu 1) | phần finding chuyển từ `service-review`; gộp, ngưỡng, xét kẹt, `session.reviews` | 283 chuyển + 330 |
 | `packages/kernel` | chọn agent cho từng reviewer; dừng khi kẹt; số thứ tự lượt khi chạy song song | 170 |
 | `packages/steps/src/review` (mới) | bước `review`: prompt, chạy, thử lại | 420 |
-| `packages/services/workflow-catalog` | một dòng khai báo `review` trong `step-config.ts` | 6 |
+| `packages/services/workflow-catalog` | thay hàm tìm vai trò và prompt file bằng hàm chung của `contracts` | 0 |
 | `packages/engine-host` | `review-source.ts` nối cổng | 180 |
 | `packages/providers/provider-codex` | phân biệt lỗi schema bị từ chối | 40 |
 | `apps/ui` | thẻ reviewer, chữ vi và ja | 350 |
@@ -102,7 +102,7 @@ Output của bước theo spec §6. Chi tiết `with`, output và `ReviewMerge` 
 | `service-review` | 598 / 600 | ~320 / **400** (hạ trần) | tách phần finding ra (câu 1) |
 | `service-findings` | — | ~610 / 700 | package mới, ADR-027 |
 | `kernel` | 7 867 / 9 000 | ~8 040 | còn chỗ |
-| `service-workflow-catalog` | 990 / 1 000 | 996 | luật kiểm mới đặt ở `contracts`, catalog chỉ thêm khai báo |
+| `service-workflow-catalog` | 990 / 1 000 | không tăng | luật kiểm mới và khai báo `review` đều ở `contracts` |
 | `service-decisions` | 845 / 900 | 845 | không sửa, nếu Owner chọn A ở câu 3 |
 | `service-views` | 1 393 / 1 400 | 1 393 | `session.reviews` đặt ở `service-findings`, không mở rộng `session.checks` |
 
@@ -110,12 +110,12 @@ Output của bước theo spec §6. Chi tiết `with`, output và `ReviewMerge` 
 
 | File | Ai sửa |
 |---|---|
-| `service-workflow-catalog/src/step-config.ts`, phần khai báo `review` | F07 (T-07-09) |
+| Bảng loại bước, dòng khai báo `review` | F07 (T-07-09), thêm vào chỗ mới ở `contracts` sau khi T-05-18 dời bảng |
 | `contracts/src/review*.ts` (schema `with` của `review`) | F07 (T-07-01) |
 | Phần còn lại của `service-workflow-catalog`, kể cả tách package nếu F05 cần | F05 |
 | Form sửa bước `review` trong editor | F05, chỉ đọc schema của T-07-01 |
 
-Nếu F05 tách `service-workflow-catalog` trước, T-07-09 thêm khai báo vào nơi mới của `step-config.ts`.
+T-05-18 vào trước T-07-01 (Duet chốt ở #748), nên dòng `review` chỉ thêm một lần.
 
 ## 6. Dữ liệu
 
