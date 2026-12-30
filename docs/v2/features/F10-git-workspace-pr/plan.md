@@ -131,11 +131,12 @@ Phạm vi: [spec R6, R6b–R6e](spec.md#4-hành-vi), AC-10-20 … AC-10-28. Số
 
 ## P3.1 Tóm tắt
 
-- **11 task**, mỗi task một PR dưới 400 dòng. Không thêm thư viện, không migration, không ADR, không nâng trần.
+- **12 task**, mỗi task một PR dưới 400 dòng. Không thêm thư viện, không migration, không ADR, không nâng trần.
 - Lõi thêm khoảng 40 dòng (7 867 / 9 000 hiện nay).
 - Chia hai nửa dùng được riêng. **Nửa đầu** (T-10-22 … T-10-26, T-10-29): khai báo loại host, link đúng, sao chép nội dung PR. **Nửa sau** (T-10-27, T-10-28,
   T-10-30 … T-10-32): project tự khai báo lệnh tạo PR, ví dụ `glab`.
-- Phụ thuộc F08: T-08-23 dọn chỗ ở `service-config` (đang 1 199 / 1 200) trước khi T-10-25 thêm phần tin cậy.
+- **Phụ thuộc F08, nên hai plan duyệt cùng nhau.** `service-config` đang 1 199 / 1 200. T-08-23 (package `service-project-checks`, Q-F08-8) lấy ra khoảng 55 dòng;
+  T-10-25 (~40 dòng) và T-10-33 (~8 dòng) dùng chỗ đó. Q-F08-8 không được duyệt thì hai task này chưa làm được.
 
 ## P3.2 Module chạm tới
 
@@ -160,6 +161,8 @@ Phạm vi: [spec R6, R6b–R6e](spec.md#4-hành-vi), AC-10-20 … AC-10-28. Số
   `gh` chưa đăng nhập không phải lỗi, nên không ghi lý do.
 - **Lệnh của project (R6e).** Đọc từ snapshot, so tin cậy, làm sạch cây như bước check, thế bốn chỗ thế, chạy qua `ProcessRunner`. Mỗi lỗi có một mã riêng và
   rơi về link; bước không hỏng vì branch đã ở trên remote. File body nằm ngoài worktree và luôn được xoá.
+- **App cũ gặp khoá mới** (02 §12.1). Hôm nay file được kiểm schema trước khi đọc `requires`, nên app cũ báo "sai schema". T-10-33 đọc `schema` và `requires` trước:
+  bản app không thoả thì báo cần cập nhật. Bản đã cài trước đó không đổi được, nên làm task này sớm.
 - **Dữ liệu cũ.** Output `local` đã lưu vẫn đọc được. Schema mới chỉ nới: `compare` được vắng `url`.
 
 ## P3.4 Thứ tự
@@ -167,6 +170,7 @@ Phạm vi: [spec R6, R6b–R6e](spec.md#4-hành-vi), AC-10-20 … AC-10-28. Số
 | Lượt | Task | Chờ |
 |---|---|---|
 | 1 | T-10-22, T-10-23 `contracts` | duyệt plan |
+| 1 | T-10-33 `requires` đọc trước schema | T-08-23 |
 | 2 | T-10-24 host, link, thứ tự · T-10-25 tin cậy · T-10-27 chạy lệnh | lượt 1; T-10-25 thêm T-08-23 |
 | 3 | T-10-26 lõi · T-10-30 giao diện tin cậy, tổng quan | T-10-24; T-10-25 |
 | 4 | T-10-28 nối engine · T-10-29 giao diện kết quả | lượt 2, 3 |
@@ -177,10 +181,6 @@ Phạm vi: [spec R6, R6b–R6e](spec.md#4-hành-vi), AC-10-20 … AC-10-28. Số
 - **Q-F10-4 — Thử trên GitLab thật.** Test tự động dùng chương trình giả, không cần mạng. Muốn chắc `glab` chạy đúng thì cần một project GitLab thử.
   - **A (đề xuất):** Owner chọn một project thử, máy Windows đã đăng nhập `glab`, chạy tay một lần ở T-10-32. Các task khác không chờ việc này.
   - B: bỏ bước thử tay, chỉ dựa vào test tự động, ghi rõ là chưa thử với `glab` thật.
-- **Q-F10-5 — Máy dùng bản app cũ.** Bản cũ không hiểu khối `pr`, nên project có khối này sẽ không tạo được session trên máy đó, và lý do hiện ra là "sai schema", không phải "cần cập nhật app".
-  - **A (đề xuất):** giữ như vậy, vì app không được lặng lẽ bỏ qua điều nó không hiểu (02 §3.9b). Tài liệu hướng dẫn nhóm ghi `requires` trong
-    `project.yaml` và cập nhật app trước khi thêm khối `pr`.
-  - B: đặt cấu hình này ở file riêng, bản cũ bỏ qua được. Phải sửa spec đã chốt ngày 2026-12-29 (Q-F10-PR-2).
 - **Q-F10-6 — Làm nửa đầu trước rồi dừng xem?** **Đề xuất: làm liền cả hai nửa**, nửa đầu vào `int` trước. Nửa đầu đã đủ để dùng với GitLab: link đúng và
   sao chép nội dung; nửa sau bớt cho người dùng bước mở trang và dán.
 

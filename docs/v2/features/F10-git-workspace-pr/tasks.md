@@ -43,7 +43,8 @@ với test tên chứa ID.
 | T-10-28 | `engine-host`: so tin cậy với snapshot, làm sạch cây, chạy lệnh, nối vào thứ tự R6 | `engine-host/src/{pr-command,session-git}.ts` | AC-10-24, 25, 26, INV-21 | T-10-25, 26, 27 | 280 | 2 | todo |
 | T-10-29 | Giao diện kết quả PR: hai nút sao chép, dòng khi không có link, lý do và phần cuối stderr; chuỗi VI / JA | `apps/ui/src/screens/sessions/header/**` | AC-10-21, 23 | T-10-26 | 320 | 1 | todo |
 | T-10-30 | Giao diện: nhãn "Lệnh tạo PR" ở màn tin cậy, dòng "Tạo PR" ở tab Tổng quan | `apps/ui/src/screens/projects/{TrustCommands,OverviewTab}.tsx` | AC-10-26 | T-10-25 | 220 | 1 | todo |
-| T-10-31 | Kịch bản engine với git thật và chương trình giả, chạy ở CI Windows: ký tự đặc biệt trong tiêu đề, quá giờ, exit lỗi, chưa tin cậy; ví dụ `glab` trong hướng dẫn | `engine-host/test/pr-command*.test.ts`, hướng dẫn `project.yaml` | AC-10-20, 22, 24, 25, 26 | T-10-28, 29 | 350 | 1 | todo |
+| T-10-31 | Kịch bản engine với git thật và chương trình giả, chạy ở CI Windows: ký tự đặc biệt trong tiêu đề, quá giờ, exit lỗi, chưa tin cậy; ví dụ `glab` trong hướng dẫn, kèm cách khai `GITLAB_TOKEN` vào biến project cho phép (F12 R3) khi đăng nhập bằng biến môi trường | `engine-host/test/pr-command*.test.ts`, hướng dẫn `project.yaml` | AC-10-20, 22, 24, 25, 26 | T-10-28, 29 | 350 | 1 | todo |
+| T-10-33 | Làm sớm: đọc `schema` và `requires` của `project.yaml` trước khi kiểm phần còn lại; bản app không thoả → báo cần cập nhật app thay vì "sai schema". Cả bản nhóm lẫn commit cấu hình; vẫn chặn tạo session | `services/config/src/team.ts` | AC-12-27, 02 §12.1 | T-08-23 (chỗ trống ở `service-config`) | 120 | 2 | todo |
 | T-10-32 | Thử tay với một project GitLab thật (Q-F10-4) | `docs/v2/features/F10-git-workspace-pr/**` | — | T-10-31 | — | 0 | todo |
 
 Mọi AC Phase 3 của F10 (AC-10-20 … AC-10-28) có ít nhất một task ở bảng trên.
