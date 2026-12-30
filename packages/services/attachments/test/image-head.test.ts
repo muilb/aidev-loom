@@ -24,6 +24,14 @@ it('JPEG còn khối EXIF hay XMP, trước hay sau khối cỡ → không nhậ
   expect(at(plain, plain.slice(2))).toBeNull(); // hai khối cỡ: không biết tin khối nào
 });
 
+it('PNG còn khối EXIF hay khối chữ, trước hay sau dữ liệu ảnh → không nhận; chữ đó nằm trong dữ liệu ảnh hay sau khối kết thúc thì không tính', () => {
+  const chunk = (type: string, body: number[] = []) => [0, 0, 0, body.length, ...bytes(type), ...body, 0, 0, 0, 0];
+  const at = (...parts: number[][]) => readImageHead(new Uint8Array([...png(5, 5, 33), ...parts.flat()]));
+  const [data, end] = [chunk('IDAT', [...bytes('eXIf')]), chunk('IEND')];
+  for (const type of ['eXIf', 'tEXt', 'zTXt', 'iTXt']) expect([at(chunk(type, [1, 2]), data, end), at(data, chunk(type), end)], type).toEqual([null, null]);
+  expect(at(chunk('sRGB', [0]), data, end, chunk('eXIf'))).toEqual({ mediaType: 'image/png', width: 5, height: 5 });
+});
+
 it('không phải ảnh, loại khác, phần đầu hỏng hay bị cắt → null, không treo', () => {
   const gif = bytes('GIF89a........................');
   const badIhdr = png(5, 5);
