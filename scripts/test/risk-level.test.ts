@@ -66,6 +66,8 @@ describe('risk-level — 03 §11.2', () => {
       'packages/services/config/src/a.ts',
       // ADR-018 §4: phần truy xuất memory (T-15-26).
       'packages/services/memory-retrieval/src/a.ts',
+      // ADR-028: workflow của người dùng (T-05-19).
+      'packages/services/workflow-library/src/a.ts',
     ]) {
       expect(classifyPath(p, 'M').level, p).toBe(2);
     }

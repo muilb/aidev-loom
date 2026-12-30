@@ -35,6 +35,8 @@ export const PACKAGE_LOC_BUDGETS: Readonly<Record<string, number>> = {
   'packages/services/decisions': 900,
   'packages/services/audit': 1000,
   'packages/services/review': 600,
+  // ADR-028: workflow của người dùng (F05).
+  'packages/services/workflow-library': 1000,
   'packages/services/config': 1200,
   // Plan F17 §3: phần nối trạm trong engine và trạm tin, khung do T-17-05 tạo.
   'packages/services/board': 1600,

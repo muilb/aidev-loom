@@ -1,0 +1,116 @@
+// T-05-19 trên engine thật (F05 R1, INV-04): `<AIDEV_HOME>/workflows/` là nguồn `user`; session chưa chạy được bản này cho tới T-05-25.
+import { randomBytes } from 'node:crypto';
+import fs from 'node:fs';
+import path from 'node:path';
+import type { AuditKeyring } from '@aidev/contracts';
+import { createProviderRegistry } from '@aidev/kernel';
+import { createFakeProvider } from '@aidev/provider-fake';
+import { afterEach, describe, expect, it } from 'vitest';
+import { echoScript, type Engine, startEngine } from '../src/index.ts';
+import { userWorkflows } from '../src/user-workflows.ts';
+import { tempHome } from './helpers.ts';
+
+const RING: AuditKeyring = { activeKeyId: 'k1', keys: [{ id: 'k1', keyHex: randomBytes(32).toString('hex') }] };
+const yaml = (id: string, title: string, prompt = 'prompt: "xem"') =>
+  `# chú thích\nschema: aidev/workflow@1\nid: ${id}\ntitle: ${title}\nworkspace: none\nsteps:\n  - id: s\n    uses: agent\n    with: { role: reviewer, profile: read-only, ${prompt} }\n`;
+
+function put(root: string, files: Record<string, string>): void {
+  for (const [f, body] of Object.entries(files)) {
+    fs.mkdirSync(path.dirname(path.join(root, f)), { recursive: true });
+    fs.writeFileSync(path.join(root, f), body);
+  }
+}
+
+const engines: Engine[] = [];
+afterEach(() => engines.splice(0).forEach((e) => e.close()));
+
+function boot(files: Record<string, string>, userInSessions?: boolean) {
+  const home = tempHome();
+  put(home, files);
+  const workflowsDir = tempHome('aidev wf ');
+  put(workflowsDir, { 'demo.yaml': yaml('demo', 'Gốc') });
+  const providers = createProviderRegistry();
+  providers.register(createFakeProvider({ script: echoScript }));
+  const errors: string[] = [];
+  const engine = startEngine({ aidevHome: home, keyring: RING, dbFile: ':memory:', providers, git: null, workflowsDir, userInSessions, onError: (e) => void errors.push(String(e)) });
+  engines.push(engine);
+  let seq = 0;
+  const send = (kind: 'query' | 'command', name: string, input: unknown) =>
+    engine.dispatch({ apiVersion: 1, id: `c${seq++}`, kind, name, input } as never) as Promise<{ ok: boolean; output?: never; error?: { code: string; reason?: string } }>;
+  const ok = async <T>(kind: 'query' | 'command', name: string, input: unknown): Promise<T> => {
+    const r = await send(kind, name, input);
+    if (!r.ok) throw new Error(`${name}: ${JSON.stringify(r.error)}`);
+    return r.output as T;
+  };
+  const list = (input: object = { includeShadowed: true }) =>
+    ok<{ items: { source: string; id: string; title: string; overridden: boolean; effective: boolean }[]; skipped?: unknown[] }>('query', 'workflow.list', input);
+  const rows = async (input?: object) => (await list(input)).items.map((i) => [i.source, i.id, i.title, i.overridden, i.effective]);
+  return { home, engine, errors, send, ok, list, rows };
+}
+
+describe('engine-host: workflow của người dùng (T-05-19)', () => {
+  it('F05 R1, AC-05-08: đọc thư mục của người dùng, sửa ngoài app thì lần hỏi sau thấy ngay; hộp thoại và session chưa dùng', async () => {
+    const e = boot({ 'workflows/demo.yaml': yaml('demo', 'Của tôi'), 'workflows/rieng.yml': yaml('rieng', 'Riêng'), 'workflows/ghi-chu.txt': 'x' });
+    expect(await e.rows()).toEqual([['built-in', 'demo', 'Gốc', true, false], ['user', 'demo', 'Của tôi', true, true], ['user', 'rieng', 'Riêng', false, true]]);
+    expect(await e.rows({})).toEqual([['built-in', 'demo', 'Gốc', false, true]]);
+    expect(await e.ok('query', 'workflow.get', { id: 'demo' })).toMatchObject({ source: 'built-in' });
+    expect(await e.ok('query', 'workflow.get', { id: 'demo', source: 'user' })).toMatchObject({ source: 'user', workflow: { title: 'Của tôi' } });
+    expect(await e.send('command', 'session.create', { workflowId: 'rieng' })).toMatchObject({ ok: false, error: { code: 'not_found' } });
+
+    // Thẻ của Bảng việc trỏ tới bản này: `reason` dưới đây là thứ bảng dịch thành `workflow_missing`.
+    expect(await e.send('query', 'workflow.preview', { id: 'rieng', params: {} })).toMatchObject({ ok: false, error: { reason: 'workflow_not_found' } });
+
+    put(e.home, { 'workflows/rieng.yml': yaml('rieng', 'Đã sửa') });
+    expect((await e.rows()).at(-1)).toEqual(['user', 'rieng', 'Đã sửa', false, true]);
+    expect(e.errors).toEqual([]);
+  });
+
+  it('chưa có thư mục → không có dòng user, không tự tạo thư mục', async () => {
+    const e = boot({});
+    expect(await e.list()).toMatchObject({ items: [{ source: 'built-in' }], skipped: [] });
+    expect(fs.existsSync(path.join(e.home, 'workflows'))).toBe(false);
+  });
+
+  it('F05 R1 (02 §3.9b): file lỗi, quá lớn, không phải file thường → bỏ qua kèm lý do, không lộ đường dẫn hay nội dung; file tốt vẫn hiện', async () => {
+    const e = boot({
+      'workflows/hong.yaml': 'id: x\ntitle: [bi-mat\n', 'workflows/lon.yaml': `${yaml('lon', 'Lớn')}# ${'x'.repeat(64 * 1024)}\n`,
+      'workflows/thu-muc.yaml/a.txt': 'x', 'workflows/tot.yaml': yaml('tot', 'Tốt'),
+    });
+    const { items, skipped } = await e.list();
+    expect(items.map((i) => i.id)).toEqual(['demo', 'tot']);
+    expect(skipped).toEqual([
+      { file: 'workflows/hong.yaml', reason: 'invalid', source: 'user', message: expect.stringMatching(/dòng \d+/) as string },
+      { file: 'workflows/lon.yaml', reason: 'too_large', source: 'user', message: 'File lớn hơn 64 KB' },
+      { file: 'workflows/thu-muc.yaml', reason: 'invalid', source: 'user', message: expect.stringContaining('Không đọc được file') as string },
+    ]);
+    expect(JSON.stringify(skipped) + e.errors.join()).not.toMatch(/bi-mat|aidev home/);
+  });
+
+  it('F05 R6: prompt_file chỉ đọc trong thư mục của người dùng và chỉ cho nguồn user', async () => {
+    const home = tempHome();
+    put(home, { 'workflows/prompts/a.md': 'nội dung', 'ngoai.md': 'x' });
+    const { promptFile } = userWorkflows(home);
+    const scope = (source: string) => ({ projectId: null, entry: { source } }) as unknown as Parameters<typeof promptFile>[0];
+    expect(await promptFile(scope('user'), 'prompts/a.md')).toBe('nội dung');
+    for (const bad of ['../ngoai.md', path.join(home, 'ngoai.md'), 'prompts', 'prompts/con.md', 'prompts/khong-co.md']) expect(await promptFile(scope('user'), bad), bad).toBeNull();
+    expect(await promptFile(scope('built-in'), 'prompts/a.md')).toBeNull();
+  });
+
+  it('INV-04: session giữ bản lúc tạo; sửa workflow và prompt sau đó không đổi session, bản đã xem mà đổi thì phải xem lại', async () => {
+    const e = boot({ 'workflows/rieng.yaml': yaml('rieng', 'Bản 1', 'prompt_file: prompts/a.md'), 'workflows/prompts/a.md': 'prompt bản 1' }, true);
+    const CHAIN = { chain: [{ provider: 'fake', model: 'fake-large' }], diversity: 'none' };
+    await e.ok('command', 'settings.update', { agents: { roles: { reviewer: CHAIN } } });
+    const seen = await e.ok<{ source: string; hash: string }>('query', 'workflow.get', { id: 'rieng' });
+    expect(seen.source).toBe('user');
+    const expectedWorkflow = { source: seen.source, hash: seen.hash };
+    await e.ok('command', 'session.create', { workflowId: 'rieng', expectedWorkflow });
+    const snapshot = () => JSON.stringify(e.engine.services.db.prepare('SELECT * FROM workflow_snapshots').all());
+    const before = snapshot();
+    expect(before).toContain('Bản 1');
+    expect(before).toContain('prompt bản 1');
+
+    put(e.home, { 'workflows/rieng.yaml': yaml('rieng', 'Bản 2', 'prompt_file: prompts/a.md'), 'workflows/prompts/a.md': 'prompt bản 2' });
+    expect(snapshot()).toBe(before);
+    expect(await e.send('command', 'session.create', { workflowId: 'rieng', expectedWorkflow })).toMatchObject({ ok: false, error: { code: 'conflict', reason: 'workflow_changed' } });
+  });
+});

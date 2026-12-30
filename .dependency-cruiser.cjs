@@ -17,6 +17,8 @@ const SERVICE_DEPS = {
   decisions: [],
   audit: ['views', 'settings', 'diagnostics'],
   review: [],
+  // ADR-028: workflow của người dùng; danh mục không import ngược lại.
+  'workflow-library': ['workflow-catalog'],
   config: ['settings'],
   // Q1-F15-1 (plan F15 §7), ADR-018 §2: service-memory chỉ import phần truy xuất (project / cấu hình đọc qua cổng của lõi).
   memory: ['memory-retrieval'],

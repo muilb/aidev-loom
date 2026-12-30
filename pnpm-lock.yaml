@@ -440,6 +440,9 @@ importers:
       '@aidev/service-workflow-catalog':
         specifier: workspace:*
         version: link:../services/workflow-catalog
+      '@aidev/service-workflow-library':
+        specifier: workspace:*
+        version: link:../services/workflow-library
       '@aidev/steps':
         specifier: workspace:*
         version: link:../steps
@@ -736,6 +739,18 @@ importers:
       '@aidev/service-settings':
         specifier: workspace:*
         version: link:../settings
+
+  packages/services/workflow-library:
+    dependencies:
+      '@aidev/contracts':
+        specifier: workspace:*
+        version: link:../../contracts
+      '@aidev/service-workflow-catalog':
+        specifier: workspace:*
+        version: link:../workflow-catalog
+      yaml:
+        specifier: 2.8.1
+        version: 2.8.1
 
   packages/station-board:
     dependencies:
