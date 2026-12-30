@@ -470,7 +470,7 @@ Quy tắc trên chỉ đúng khi engine cũ đã chết, nên mỗi `AIDEV_HOME`
 | Vỏ desktop | **Electron** | SDK Claude/Codex là package Node và spawn CLI → cần Node; Electron có sẵn Node trong main/utilityProcess | Tauri: phải kèm Node sidecar → 2 runtime, đóng gói phức tạp hơn |
 | Ngôn ngữ | TypeScript strict | Một ngôn ngữ cho UI + engine | — |
 | UI | React + Vite; TanStack Query (cache, invalidate theo event); Radix primitives (a11y) | Đơn giản, phổ biến | — |
-| Editor workflow | Monaco + monaco-yaml với JSON Schema sinh từ zod | Gợi ý, validate tức thì → custom workflow dễ | Form editor (phase sau) |
+| Editor workflow | CodeMirror 6 với JSON Schema sinh từ zod; engine kiểm lỗi *(ADR-028)* | Gợi ý, validate tức thì → custom workflow dễ; nhẹ hơn Monaco nhiều lần | Monaco + monaco-yaml; form editor (phase sau) |
 | DB | SQLite WAL qua **`better-sqlite3` 13.x** (prebuild N-API, một file `.node` chạy được ở Node lẫn Electron, không rebuild; chỉ adapter store import) | Một file, transaction thật; cùng bản SQLite ở app, CLI và test *(ADR-005)* | `node:sqlite` khi toolchain ≥ Node 24.15 và module lên Stable (ADR mới) |
 | Schema | zod → JSON Schema | Một nguồn cho validate UI, engine, YAML | — |
 | Test | Vitest; Playwright `_electron` cho E2E | Chạy được trên runner Windows của CI | — |

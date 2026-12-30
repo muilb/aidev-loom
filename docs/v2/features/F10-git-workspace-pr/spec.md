@@ -90,7 +90,7 @@ Mỗi session làm việc trong worktree riêng; commit có kiểm soát; push �
   2. branch của PR thuộc namespace của chính dev (R7) và nằm trong repo này, không phải fork;
   3. commit cuối của branch trên remote là commit app đẩy lần gần nhất, hoặc **nối tiếp** nó (ví dụ người review bấm "Commit suggestion"); lịch sử bị viết lại thì không đủ;
   4. repo trên máy có commit cuối đó, sau khi đã fetch.
-  - Điều kiện 3 cho phép "nối tiếp" là **đề xuất, chờ Owner chọn** (bản chốt ở #847 chỉ nhận đúng commit của app). Các check chạy lại trên cây có commit đó trước khi đẩy.
+  - Điều kiện 3 cho phép "nối tiếp" là điều **Owner chọn ngày 2026-12-30** (bản chốt trước đó ở #847 chỉ nhận đúng commit của app). Các check chạy lại trên cây có commit đó trước khi đẩy.
     - **Commit không do app đẩy** = commit có ở commit cuối mà không có ở commit app đẩy lần gần nhất và không có ở `origin/<base>`. Vì vậy bấm "Update branch" trên GitHub chỉ tính một commit gộp, không tính các commit của base.
     - Màn chọn và màn nhận ghi số commit đó, ai viết (nhãn "Bot" như R13), **danh sách file chúng đổi**, và câu "bước kiểm tra sẽ chạy cả code này trên máy bạn". Đánh dấu riêng file khai báo gói (`package.json`, `composer.json`…), file script (`*.cmd`, `*.bat`, `*.ps1`, `*.sh`) và `.github/`. Quá 300 file thì ghi số file còn lại; file được đánh dấu luôn hiện đủ.
     - Có commit như vậy **chạm `.aidev/`** → không cho "Sửa tiếp", chỉ "Mở PR mới" tách từ commit app đẩy lần gần nhất, kèm lý do. Commit nguồn cũng là commit cấu hình của session (02 §3.9), nên nếu không chặn thì vai trò và memory do người khác đổi sẽ được dùng mà chưa ai xem.
@@ -216,5 +216,5 @@ Mỗi session làm việc trong worktree riêng; commit có kiểm soát; push �
 - (Để sau) GitLab tạo merge request ngay trong lệnh push (`git push -o merge_request.create`, Q-F10-PR-4): chưa cần, vì `glab` nhận body từ file.
 - (Để sau) Trạng thái PR ở host ngoài GitHub (Q-F10-PR-5): "Dọn branch trên remote" (R9) đọc trạng thái qua `gh`; host khác thì trạng thái là "không rõ PR" và app không cho xoá branch đó. Cần thì thêm lệnh `pr.state` cùng cách với `pr.create`.
 - (Đã chốt) Tên branch: `aidev/<user>/<seq>-<slug tiêu đề>` (R1).
-- (Owner chốt 2026-12-30) **Sửa theo góp ý trên PR** (R8b, R11–R16): sửa tiếp trong PR đang review khi đủ bốn điều kiện (điều kiện 3 nới cho commit nối tiếp là đề xuất, chờ Owner chọn); người phụ trách chọn góp ý rồi giao; bản đầu làm ngay sau F17, trước F07.
+- (Owner chốt 2026-12-30) **Sửa theo góp ý trên PR** (R8b, R11–R16): sửa tiếp trong PR đang review khi đủ bốn điều kiện (điều kiện 3 nới cho commit nối tiếp, Owner chọn ngày 2026-12-30); người phụ trách chọn góp ý rồi giao; bản đầu làm ngay sau F17, trước F07.
 - (Để sau) Đăng trả lời từng góp ý và mời review lại từ app; đọc góp ý ở host khác bằng lệnh do project khai báo; báo trạng thái PR cho cả nhóm qua trạm.
