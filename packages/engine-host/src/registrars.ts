@@ -16,7 +16,7 @@ import { registerReviewHandlers } from '@aidev/service-review';
 import { registerSettingsHandlers } from '@aidev/service-settings';
 import { memoryTotals, registerChatListHandlers, registerTreeViewHandlers, registerApprovalViewHandlers } from '@aidev/service-views';
 import { type LayeredCatalog, registerWorkflowCatalogHandlers, type WorkflowSourcePort } from '@aidev/service-workflow-catalog';
-import { type PreviewPorts, registerWorkflowLibraryHandlers, registerWorkflowPreviewHandler } from '@aidev/service-workflow-library';
+import { type PreviewPorts, registerWorkflowLibraryHandlers, registerWorkflowPreviewHandler, registerWorkflowStoreHandlers } from '@aidev/service-workflow-library';
 import { anchorFileReader } from './audit.ts';
 import { boardRegistrar } from './board.ts';
 import type { StationKeyPort } from './station-key.ts';
@@ -25,6 +25,7 @@ import { gitConfigReader } from './config.ts';
 import { projectAgentConfig, rolesPorts } from './roles.ts';
 import { promptSource } from './prompt-files.ts';
 import type { UserWorkflowTrust } from './user-workflow-trust.ts';
+import { workflowTextPort } from './workflow-edit.ts';
 import type { UserWorkflows } from './user-workflows.ts';
 import { createSessionPort } from './session-port.ts';
 import type { RouterHost } from './router.ts';
@@ -103,8 +104,12 @@ function repeat(fn: () => void, ms: number): () => void {
 }
 
 /** Soạn workflow của người dùng (F05, T-05-20); vắng thư mục của người dùng → `unsupported`. */
-function libraryRegistrars({ userFiles }: RegistrarDeps): HandlerRegistrar[] {
-  return userFiles ? [(r) => registerWorkflowLibraryHandlers(r, { promptText: (file) => Promise.resolve(userFiles.promptText(file)) })] : [];
+function libraryRegistrars({ userFiles, catalog, workflows, git, onError = () => {} }: RegistrarDeps): HandlerRegistrar[] {
+  if (!userFiles) return [];
+  return [(r) => {
+    registerWorkflowLibraryHandlers(r, { promptText: (file) => Promise.resolve(userFiles.promptText(file)) });
+    if (catalog) registerWorkflowStoreHandlers(r, { catalog, onError, texts: workflowTextPort({ db: r.services.db, git, workflows, userFiles, onError }) });
+  }];
 }
 
 /** Tin cậy workflow theo nội dung (F12 R2d, T-05-11; F05 R2b, T-05-25): nguồn project cần git; vắng cả hai nguồn → `unsupported`. */

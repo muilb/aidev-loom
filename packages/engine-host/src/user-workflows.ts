@@ -30,6 +30,8 @@ function readAll(dir: string): UserWorkflowText[] {
 }
 
 export interface UserWorkflows extends UserWorkflowSource, PromptFileSource {
+  /** Thư mục `<AIDEV_HOME>/workflows`; có thể chưa có. */
+  dir: string;
   /** File prompt trong thư mục của người dùng, cho bản đang soạn; không có, hay trỏ ra ngoài → null. */
   promptText(file: string): string | null;
   /** Như `promptText` nhưng kèm lý do khi không đọc được, và đường dẫn hiện ở màn xác nhận (`workflows/…`). */
@@ -50,6 +52,7 @@ function promptBlob(dir: string, file: string): PromptBlob {
 export function userWorkflows(home: string): UserWorkflows {
   const dir = path.join(home, WORKFLOWS_DIR);
   return {
+    dir,
     ...userWorkflowSource({ read: () => readAll(dir) }),
     promptFile: dirPromptFile(dir, 'user'),
     promptText: (file) => promptText(dir, file),
