@@ -26,6 +26,8 @@ export interface PlanSendProps {
 /** Đưa tiếp thì vẫn vào sprint đã chọn; hai lý do này chỉ hết khi chọn lại. */
 const NEEDS_SPRINT = ['sprint_already_open', 'sprint_cards'];
 
+const OFFLINE_ID = 'bd-plan-send-offline';
+
 /** Câu cho trình đọc màn hình: tiến độ đọc thưa, dừng và xong thì đọc ngay. */
 function useSpoken(send: PlanState['send'], count: { done: number; total: number }, reconnected: boolean, offline: boolean) {
   const { t } = useTranslation('f17');
@@ -63,8 +65,10 @@ export function PlanSend({ state, rows, board, local, offline, codeOf }: PlanSen
     setError(await state.discard());
     document.querySelector<HTMLElement>('#bd-plan-title')?.focus();
   };
+  /** Lý do nút bị tắt. */
+  const why = offline ? `${PLAN_STATE_ID} ${OFFLINE_ID}` : PLAN_STATE_ID;
   const ask = (label: string, primary: boolean) => (
-    <button ref={opener} type="button" className={`sh-btn ${primary ? 'sh-btn-primary' : ''}`} disabled={blocked} aria-describedby={PLAN_STATE_ID} onClick={() => (setError(null), setAsking(true))}>
+    <button ref={opener} type="button" className={`sh-btn ${primary ? 'sh-btn-primary' : ''}`} disabled={blocked} aria-describedby={why} onClick={() => (setError(null), setAsking(true))}>
       {label}
     </button>
   );
@@ -92,7 +96,7 @@ export function PlanSend({ state, rows, board, local, offline, codeOf }: PlanSen
             </button>
           ) : stopped ? (
             <>
-              <button type="button" className="sh-btn sh-btn-primary" disabled={cannotResume} aria-describedby={PLAN_STATE_ID} onClick={() => void resume()}>
+              <button type="button" className="sh-btn sh-btn-primary" disabled={cannotResume} aria-describedby={why} onClick={() => void resume()}>
                 {t('send.resume')}
               </button>
               {NEEDS_SPRINT.includes(send.reason ?? '') && ask(t('send.chooseAgain'), false)}
@@ -100,7 +104,7 @@ export function PlanSend({ state, rows, board, local, offline, codeOf }: PlanSen
           ) : (
             ask(t('send.open', { count: plan.items.length }), true)
           )}
-          {offline && <span className="sh-hint">{t('send.offline')}</span>}
+          {offline && <span id={OFFLINE_ID} className="sh-hint">{t('send.offline')}</span>}
         </div>
       )}
       {asking && <SendPlanDialog state={state} rows={rows} board={board} offline={offline} onClose={() => setAsking(false)} onReturnFocus={() => (opener.current ?? area.current)?.focus()} />}
