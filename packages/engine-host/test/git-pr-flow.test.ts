@@ -250,7 +250,7 @@ describe('engine-host — git.pr sau commit → check → policy (T-10-11, F10 R
     expect(s.run('policy')).toMatchObject({ state: 'passed', sha: head });
     const pr = s.run('pr');
     expect(pr?.state).toBe('passed');
-    expect(JSON.parse(pr?.out ?? '{}')).toEqual({ kind: 'pr', url: PR_URL, pushedSha: head, baseStatus: { aheadBy: 1, conflicts: ['a.ts'] } });
+    expect(JSON.parse(pr?.out ?? '{}')).toEqual({ kind: 'pr', url: PR_URL, bodyBlockHash: expect.stringMatching(/^[0-9a-f]{64}$/), pushedSha: head, baseStatus: { aheadBy: 1, conflicts: ['a.ts'] } });
     // AC-10-03: remote ref == pushedSha.
     expect(s.remoteRef(s.ws().branch)).toBe(head);
     // AC-10-12: event base_conflict, body PR có mục xung đột; worktree không đổi (không merge / rebase).
@@ -421,7 +421,7 @@ describe('engine-host — kịch bản git.pr trên remote bare + gh giả (T-10
     expect(s2.remoteRef('main')).toBe(pr1.pushedSha);
     const head2 = git(s2.ws().path, 'rev-parse', 'HEAD');
     expect(s2.ws().branch).not.toBe(branch1);
-    expect(JSON.parse(s2.run('pr')?.out ?? '{}')).toEqual({ kind: 'pr', url: PR_URL, pushedSha: head2, baseStatus: { aheadBy: 1, conflicts: ['a.ts'] } });
+    expect(JSON.parse(s2.run('pr')?.out ?? '{}')).toEqual({ kind: 'pr', url: PR_URL, bodyBlockHash: expect.stringMatching(/^[0-9a-f]{64}$/), pushedSha: head2, baseStatus: { aheadBy: 1, conflicts: ['a.ts'] } });
     expect(s2.remoteRef(s2.ws().branch)).toBe(head2);
     expect(s1.events('base_conflict')).toEqual([]);
     expect(s2.events('base_conflict')).toEqual([{ aheadBy: 1, files: ['a.ts'] }]);
