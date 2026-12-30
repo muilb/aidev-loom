@@ -224,7 +224,7 @@ it('R23: lần sửa → xem bản workflow ở commit của session trước v�
     return Promise.resolve({ apiVersion: 1, id, ok: true, output: replies[name] } as never);
   };
   expect(await workflowPort(dispatch)('p', 'implement', 'S1')).toEqual({ version: { source: 'project', hash: 'f'.repeat(64) }, blocked: 'workflow_untrusted', agentReady: false });
-  const port = sessionPort(dispatch, () => 1);
+  const port = sessionPort(dispatch, () => 1, () => []);
   expect(await port.hasPlanApproval('p', 'implement', 'S1')).toBe(true);
   const input = { workflowId: 'implement', title: 'Việc', request: 'x', params: {}, budget: { tokens: 5 }, expectedWorkflow: { source: 'project' as const, hash: 'f'.repeat(64) } };
   expect(await port.create({ projectId: 'p', ...input }, 'S1')).toBe('S2');
