@@ -1,7 +1,7 @@
 // Đưa commit đã kiểm tới PR (F10 R6, R8b): mở PR từ branch riêng của session, hoặc đẩy tiếp vào PR đang review khi session có
 // `workspace_pin_json.continues`. Mọi điều kiện (INV-06, INV-08) đã kiểm ở `git-gateway.ts` trước khi vào đây.
 import {
-  PrConfigSchema, PrContentSchema, PrCreatedPayloadSchema, PrUpdatedPayloadSchema, redactSecrets,
+  PR_CONTENT_LIMITS, PrConfigSchema, PrContentSchema, PrCreatedPayloadSchema, PrUpdatedPayloadSchema, redactSecrets,
   type BaseStatus, type GitPrOutput, type PrContent, type PrContinues, type WorkspaceInfo,
 } from '@aidev/contracts';
 import type { Emit } from '../events/index.ts';
@@ -31,6 +31,14 @@ interface Delivered {
 
 /** Nội dung để người dùng dán vào trang của host (R6d). Quá trần thì bỏ: branch đã đẩy xong, output không được làm hỏng bước. */
 const pasteable = (content: PrContent): Partial<PrContent> => PrContentSchema.safeParse(content).data ?? {};
+
+/** Phần cuối stderr của lệnh tạo PR: che như nội dung PR (INV-12) rồi mới cắt, vì che có thể làm chữ dài ra. */
+function shownStderr(text: string): string {
+  const bytes = Buffer.from(redactSecrets(text));
+  let at = Math.max(0, bytes.length - PR_CONTENT_LIMITS.stderrTail);
+  while (((bytes[at] ?? 0) & 0xc0) === 0x80) at += 1;
+  return bytes.subarray(at).toString();
+}
 
 export function createPrDelivery(d: PrDeliveryDeps) {
   const { services, ws, row } = d;
@@ -72,7 +80,7 @@ export function createPrDelivery(d: PrDeliveryDeps) {
     const result: PrMade = pushed ? await d.git.createPr({ ...at, session, branch, user, baseBranch, ...content, pr, signal: d.signal }) : { kind: 'local' };
     const { commandStderrTail: stderr, ...made } = result;
     return {
-      output: { ...made, ...(stderr === undefined ? {} : { commandStderrTail: stderr }), ...(made.kind === 'pr' ? { bodyBlockHash: block.hash } : made.kind === 'compare' ? pasteable(content) : {}) },
+      output: { ...made, ...(stderr === undefined ? {} : { commandStderrTail: shownStderr(stderr) }), ...(made.kind === 'pr' ? { bodyBlockHash: block.hash } : made.kind === 'compare' ? pasteable(content) : {}) },
       pushedTo: pushed ? branch : null,
       // Event không mang tiêu đề, nội dung PR hay chữ lệnh in ra (F13 R1).
       announce: (emit) => emit({ type: 'pr_created', actor: 'system', sessionId: row.id, payload: PrCreatedPayloadSchema.parse({ ...made, branch, baseBranch }) }),

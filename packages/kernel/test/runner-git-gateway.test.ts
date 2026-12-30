@@ -240,6 +240,29 @@ describe('kernel — ctx.git (T-10-09)', () => {
     expect(await contentOf(c, s.id)).toEqual({ title: sent['title'], body: sent['body'] });
   });
 
+  const stderrShown = async (commandStderrTail: string) => {
+    const { h: c, seen } = setup(PR_STEPS, { made: { kind: 'compare', via: 'link', fallbackReason: 'command_failed', commandStderrTail } });
+    const s = await create(c);
+    await c.settle();
+    expect(seen.errors).toEqual([]);
+    expect(JSON.stringify(c.committed.find((e) => e.type === 'pr_created')?.payload)).not.toContain('commandStderrTail');
+    return (await contentOf(c, s.id) as { commandStderrTail?: string }).commandStderrTail;
+  };
+
+  it('F10 §5, INV-12: phần cuối stderr đi qua cùng bước che như nội dung PR rồi mới tới session.prContent', async () => {
+    const secret = `gh${'p_'}${'a1B2'.repeat(9)}`;
+    const shown = await stderrShown(`lỗi 401 với ${secret} khi gọi host`);
+    expect(shown).toMatch(/^lỗi 401 với .+ khi gọi host$/);
+    expect(shown).not.toContain(secret);
+  });
+
+  it('F10 §6: stderr quá trần 2 KB → giữ phần cuối, không cắt giữa một chữ, bước vẫn đạt', async () => {
+    const shown = await stderrShown(`${'ấ'.repeat(1_000)} hết`) ?? '';
+    expect(Buffer.byteLength(shown)).toBeLessThanOrEqual(2048);
+    expect(Buffer.byteLength(shown)).toBeGreaterThan(2040);
+    expect(shown).toMatch(/^ấ+ hết$/);
+  });
+
   it('AC-10-23: kết quả `pr` hoặc `local` → session.prContent trả null; tiêu đề quá trần → bỏ nội dung, bước vẫn đạt', async () => {
     for (const o of [{}, { remote: false }]) {
       const { h: c } = setup(PR_STEPS, o);
