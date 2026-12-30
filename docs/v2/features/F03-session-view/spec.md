@@ -98,7 +98,9 @@ Nhìn một session là biết: đang ở bước nào, agent đang làm gì, c�
 
 - R14. Tab Hội thoại: mỗi step run agent có một dòng, gắn ở lượt đầu của step run (memory chọn một lần cho mỗi step run, F15 R54; mục agent tự đọc ở các lượt sau cũng gộp vào dòng này), "Memory: N mục · ≈ T token (mức, chiến lược)", mở ra danh sách mục theo cấp kèm điểm và lý do (engine / Jev / mặc định / cắt vì trần); chiến lược shadow chọn khác thì thêm "<chiến lược>: +a / −b mục"; mục agent tự mở đọc có dấu riêng (F15 R31, §5).
 - R16. **Màn chọn góp ý**: mở từ "Xem góp ý"; mỗi góp ý một ô chọn, có ô ghi thêm và phần "Agent sẽ nhận" (F10 R13, R14).
-  - Hai lựa chọn nơi sửa: "Sửa tiếp trong PR này" (mặc định khi được) và "Mở PR mới". Không sửa tiếp được → lựa chọn đó khoá, kèm lý do.
+  - Hai lựa chọn nơi sửa: "Sửa tiếp trong PR này" (mặc định khi được) và "Mở PR mới". Không sửa tiếp được → lựa chọn đó khoá, kèm lý do. PR có commit không do app đẩy → ghi số commit và người viết (F10 R8b).
+  - PR thuộc thẻ đang "Chờ review" mà phải mở PR mới → nút "Giao sửa" khoá, ghi "Nhờ một thành viên khác bấm 'Cần sửa' trên thẻ" kèm link tới thẻ (F10 R14).
+  - Chữ của góp ý hiện như chữ thường, không tải gì từ ngoài (F10 R11).
   - Có số ký tự đã dùng trên trần. Nút "Giao sửa" khoá khi chưa chọn góp ý nào và ô ghi thêm trống, hoặc khi vượt trần; lý do nằm cạnh nút.
   - Giao xong → mở session mới. Bị từ chối vì góp ý đã đổi → danh sách nạp lại, giữ các mục còn đúng và chữ đã ghi thêm.
   - Dùng được trọn bằng bàn phím (NFR-09), đủ tiếng Việt và tiếng Nhật (NFR-10).
@@ -172,7 +174,7 @@ Khi `queued`, dòng trạng thái là: `◌ queued · Chờ slot (2/2 đang ch�
 - AC-03-27: Khung chính 1 592 px → khung hội thoại 1 000 px ở giữa, đoạn văn ≤ 760 px, mép phải tin người dùng trùng mép phải đoạn văn; cùng bề rộng đó khi có cột duyệt → khung hội thoại vẫn 1 000 px, ở giữa phần bên trái cột, không bị cột che; khung chính 800 px → khung hội thoại co theo, trang không cuộn ngang.
 - AC-03-28: Header không có cảnh báo git → đúng hai dòng; sau bước `git.pr` mà base đã tiến → có dòng thứ ba. Bước bị bỏ qua vẫn có tên, ở cuối dải bước sau nhãn "bỏ qua:"; step type đọc được bằng trình đọc màn hình. Chỉ dùng bàn phím mở "Chi tiết" → thấy branch đầy đủ và step type của từng bước.
 - AC-03-29: PR có 3 góp ý mới, 1 người yêu cầu sửa → header hiện đúng hai số và "Xem góp ý"; không có gì mới → không có dòng này. PR đã gộp → "PR đã gộp", không có nút giao.
-- AC-03-30: Màn chọn: không sửa tiếp được trong PR → lựa chọn đó khoá và nêu đúng lý do, "Mở PR mới" được chọn; vượt trần → nút giao khoá và nêu số ký tự vượt. Chọn, ghi thêm và giao được chỉ bằng bàn phím.
+- AC-03-30: Màn chọn: không sửa tiếp được trong PR → lựa chọn đó khoá và nêu đúng lý do, "Mở PR mới" được chọn; vượt trần → nút giao khoá và nêu số ký tự vượt. Thẻ đang "Chờ review" mà không sửa tiếp được → nút giao khoá, ghi phải nhờ thành viên khác bấm "Cần sửa". Góp ý có ảnh và HTML → hiện đúng chữ, không có lượt tải nào. Chọn, ghi thêm và giao được chỉ bằng bàn phím.
 - AC-03-31: Bị từ chối vì góp ý đã đổi → danh sách mới hiện ra, các mục không đổi vẫn được chọn, chữ đã ghi thêm còn nguyên, chưa có session nào được tạo.
 - AC-03-15: Chế độ thang xám → chip trạng thái và dải bước vẫn phân biệt được mọi trạng thái bằng ký hiệu (NFR-09).
 - AC-03-16: Session `implement` đang ở bước `code` rồi `test`: dòng "đang làm gì" nói đúng bước đang chạy, việc đang làm và thời gian, kể cả khi đang lọc theo bước `plan` hoặc mở tab khác; tới bước duyệt thì nói đang chờ bạn và không có vòng quay; xong thì mất.

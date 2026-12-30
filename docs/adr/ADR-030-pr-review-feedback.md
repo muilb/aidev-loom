@@ -25,20 +25,23 @@ Hành vi chi tiết ở [F10](../v2/features/F10-git-workspace-pr/spec.md) R8b, 
 
 ## Quyết định
 1. **Chỉ đọc.** Đọc bằng một truy vấn `gh api graphql` cho mỗi PR: API thường không cho biết góp ý nào đã đánh dấu xong. Lệnh ghi duy nhất lên PR là cập nhật khối
-   do app viết trong mô tả PR. App không bình luận, không đánh dấu xong, không đổi trạng thái review.
+   do app viết trong mô tả PR, và chỉ khi khối đó còn đúng là bản app viết lần trước; khác thì viết khối mới. App không bình luận, không đánh dấu xong, không đổi trạng thái review.
 2. **Chỉ PR của mình.** Chỉ đọc PR do bước `git.pr` trên máy này tạo, và host của link trùng host của `origin`. Không bao giờ đi theo link nằm trong góp ý.
-3. **Góp ý là dữ liệu, không phải lệnh.** Che secret trước khi lưu. Nằm trong khung dữ liệu có tên người viết. Người dùng xem đúng chữ agent sẽ nhận rồi mới giao; hàm soạn
+3. **Góp ý là dữ liệu, không phải lệnh.** Che secret trước khi lưu. Hiện như chữ thường, không tải gì từ ngoài. Nằm trong khung dữ liệu có tên người viết. Người dùng xem đúng chữ agent sẽ nhận rồi mới giao; hàm soạn
    dùng chung cho màn hình và engine. Vượt trần thì từ chối, không cắt.
 4. **Lịch đọc có giới hạn.** 5 phút một lần, chỉ PR còn mở và có thay đổi trong 14 ngày, ngừng khi còn dưới 20 % lượt, lỗi thì giãn tới 30 phút.
-5. **Đẩy tiếp vào PR cũ** chỉ khi: PR còn mở; branch của chính dev, trong repo này; commit cuối trên remote đúng là commit app đẩy lần gần nhất; máy còn commit đó. Kiểm lúc giao
-   và ngay trước khi đẩy. Không đủ lúc đẩy thì dừng, giữ phần đã sửa và để người dùng chọn. Không force push trong mọi trường hợp.
+5. **Đẩy tiếp vào PR cũ** chỉ khi: PR còn mở; branch của chính dev, trong repo này; commit cuối trên remote là commit app đẩy lần gần nhất hoặc nối tiếp nó; máy có commit đó.
+   Nhận cả commit nối tiếp là **đề xuất, chờ Owner chọn**: chỉ cần người review bấm "Commit suggestion" là bản chặt hơn đã phải mở PR mới. Session tách từ commit cuối trên remote,
+   màn chọn ghi có commit của ai, check chạy lại. Ngay trước khi đẩy, commit cuối phải đúng là commit đã tách. Không đủ lúc đẩy thì dừng, giữ phần đã sửa và để người dùng chọn. Không force push trong mọi trường hợp.
 6. **Package mới** `packages/services/pr-feedback` (`@aidev/service-pr-feedback`), trần **600** dòng, chỉ import `contracts` và `kernel`; không package dịch vụ nào khác bị nó import.
    Giữ hai bảng `pr_watch`, `pr_feedback_given` (migration 011). Phần gọi `gh` ở `adapters/git`. `service-board` hỏi qua cổng do `engine-host` nối.
-7. **Trạm không đổi** ở bản đầu: không gửi góp ý, số góp ý hay trạng thái PR (INV-23).
+7. **"Dừng hết" ở bảng việc huỷ cả session sửa theo góp ý** (đề xuất, chờ Owner chọn), dù session này nằm ngoài giới hạn tự lấy việc vì không gắn thẻ.
+8. **Trạm không đổi** ở bản đầu: không gửi góp ý, số góp ý hay trạng thái PR (INV-23).
 
 ## Hệ quả
 - Danh sách event audit (F13 R1) thêm `pr_updated`, `pr_feedback_given`.
 - Dùng chung hạn mức lượt gọi GitHub với công cụ khác của người dùng. Số lượt tốn cho mỗi PR phải đo ở task đọc PR, trước khi làm lịch.
 - Agent vẫn có thể bị góp ý viết khéo dẫn sai hướng. Còn ba lớp chặn: người dùng xem trước khi giao; giới hạn đọc, ghi và lệnh của session (02 §7); duyệt thay đổi trước khi đẩy.
+- Sửa tiếp trên commit của người khác nghĩa là bước kiểm tra chạy code của họ trên máy này, như khi mở branch của họ để chạy thử. Màn chọn nói rõ trước khi giao.
 - Người khác trong nhóm chưa thấy máy này đang sửa theo góp ý. Bản sau báo qua trạm.
 - Cùng PR tạo package: `.dependency-cruiser.cjs`, `scripts/size-check.ts`, CODEOWNERS, 01 §3 và §3.2.
