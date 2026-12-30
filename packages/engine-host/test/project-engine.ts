@@ -72,12 +72,18 @@ export function engineGit(home: string, ctl: Ctl) {
   return { ...createDefaultGit({ runner, mutex, emptyHooksDir: path.join(home, 'hooks'), now: () => Date.now() + ctl.skew }), mutex };
 }
 
-function start(home: string, on: boolean | undefined, hook: Ctl, errors: string[]) {
+/** Workflow built-in thêm vào, và việc agent giả làm ở mỗi lượt (mặc định chỉ trả lời). */
+interface AgentRun {
+  workflows?: Files;
+  script?: typeof echoScript;
+}
+
+function start(home: string, on: boolean | undefined, hook: Ctl, errors: string[], { workflows = {}, script = echoScript }: AgentRun) {
   const onError = (e: unknown) => void errors.push(e instanceof Error ? e.message : String(e));
   const workflowsDir = path.join(home, 'wf');
-  put(workflowsDir, { 'demo.yaml': flow('demo', 'Gốc'), 'xem.yaml': flow('xem', 'Gốc xem', { none: true }), 'chat.yaml': 'schema: aidev/workflow@1\nid: chat\ntitle: Chat\nsteps:\n  - { id: chat, uses: agent, loop: input, with: { role: assistant, profile: chat, prompt: x } }\n' });
+  put(workflowsDir, { 'demo.yaml': flow('demo', 'Gốc'), 'xem.yaml': flow('xem', 'Gốc xem', { none: true }), 'chat.yaml': 'schema: aidev/workflow@1\nid: chat\ntitle: Chat\nsteps:\n  - { id: chat, uses: agent, loop: input, with: { role: assistant, profile: chat, prompt: x } }\n', ...workflows });
   const providers = createProviderRegistry();
-  providers.register(createFakeProvider({ script: echoScript }));
+  providers.register(createFakeProvider({ script }));
   const engine = startEngine({
     aidevHome: home, keyring: RING, providers, git: { ...engineGit(home, hook), gh: hook.gh ?? null }, workflowsDir, onError, ...(on === undefined ? {} : { projectInSessions: on }),
   });
@@ -86,7 +92,7 @@ function start(home: string, on: boolean | undefined, hook: Ctl, errors: string[
 }
 
 /** `remote: false`: repo không có remote. `on`: cờ `projectInSessions` (mặc định để engine tự chọn, tức bật; false = tắt). `gh`: `gh` giả. */
-export async function boot(files: Files = FIX, o: { remote?: false; on?: false; gh?: GhClient } = {}) {
+export async function boot(files: Files = FIX, o: AgentRun & { remote?: false; on?: false; gh?: GhClient } = {}) {
   const root = tempHome('aidev ps ');
   const repo = path.join(root, 'dự án');
   fs.mkdirSync(repo);
@@ -113,7 +119,7 @@ export async function boot(files: Files = FIX, o: { remote?: false; on?: false; 
     return sha;
   };
   const home = tempHome();
-  let engine = start(home, o.on, hook, errors);
+  let engine = start(home, o.on, hook, errors, o);
   let seq = 0;
   const send = (kind: 'query' | 'command', name: string, input: unknown) => engine.dispatch({ apiVersion: 1, id: `c${seq++}`, kind, name, input } as never) as Promise<Reply>;
   const ok = async <T>(kind: 'query' | 'command', name: string, input: unknown): Promise<T> => {
@@ -121,7 +127,7 @@ export async function boot(files: Files = FIX, o: { remote?: false; on?: false; 
     if (!r.ok) throw new Error(`${name}: ${JSON.stringify(r.error)}`);
     return r.output as T;
   };
-  await ok('command', 'settings.update', { agents: { roles: Object.fromEntries(['assistant', 'planner'].map((r) => [r, CHAIN])) } });
+  await ok('command', 'settings.update', { agents: { roles: Object.fromEntries(['assistant', 'planner', ...(o.workflows ? ['implementer'] : [])].map((r) => [r, CHAIN])) } });
   const projectId = (await ok<{ project: { id: string } }>('command', 'project.register', { path: repo })).project.id;
   const db = () => engine.services.db;
   const rows = () => db().prepare("SELECT (SELECT COUNT(*) FROM sessions) AS s, (SELECT COUNT(*) FROM workflow_snapshots) AS w, (SELECT COUNT(*) FROM events WHERE type = 'session_created') AS e").get();
@@ -152,7 +158,7 @@ export async function boot(files: Files = FIX, o: { remote?: false; on?: false; 
   };
   const restart = () => {
     engine.close();
-    engine = start(home, o.on, hook, errors);
+    engine = start(home, o.on, hook, errors, o);
   };
   const cancel = (sessionId: string) => ok('command', 'session.cancel', { sessionId });
   /** Lỗi của phần chọn workflow (lượt chạy trong worktree không thuộc test này). */
