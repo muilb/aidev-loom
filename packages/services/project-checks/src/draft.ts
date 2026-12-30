@@ -5,7 +5,7 @@ import {
 } from '@aidev/contracts';
 import { type ConfigGitPort, readChecks, type TeamProjectRef } from '@aidev/service-config';
 import { type Document, isAlias, isMap, isScalar, isSeq, LineCounter, type Node, parseDocument, visit } from 'yaml';
-import { fileView } from './checks.ts';
+import { fileView } from './file-view.ts';
 import { labelsOf } from './labels.ts';
 import type { RepoRootPort } from './propose.ts';
 

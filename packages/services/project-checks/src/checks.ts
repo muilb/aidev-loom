@@ -1,6 +1,7 @@
 // Query `project.checks` và F08 R6 (workflow có bước `check` mà thiếu `checks.yaml` / thiếu tên). Đọc file qua `service-config`.
-import { ApiFailure, type ApiOutput, type ChecksFile, type ChecksFileView, CheckWithSchema, apiError, checkDefs } from '@aidev/contracts';
+import { ApiFailure, type ApiOutput, CheckWithSchema, apiError } from '@aidev/contracts';
 import { type ChecksRead, type ConfigGitPort, type TeamProjectRef, readChecks } from '@aidev/service-config';
+import { fileView } from './file-view.ts';
 import type { ChecksFilePort } from './write.ts';
 
 /** Lỗi R6 theo đường dẫn trong workflow (`steps.<i>.with.checks[.<j>]`), cùng dạng `fieldErrors` của `validation_failed`. */
@@ -28,9 +29,6 @@ export function workflowChecksErrors(read: ChecksRead, steps: readonly { uses: s
   });
   return out;
 }
-
-/** Mọi thiết lập của một `checks.yaml`, cho cả bản ở commit và bản nháp (R14, R15). */
-export const fileView = (file: ChecksFile): ChecksFileView => ({ checks: checkDefs(file), sharedCache: file.shared_cache ?? {}, cacheDirs: file.cache_dirs ?? [] });
 
 export interface ProjectChecksDeps {
   git: ConfigGitPort;
