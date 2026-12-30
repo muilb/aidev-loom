@@ -345,7 +345,7 @@ describe('T-16-40 — báo cửa sổ khác (F16 R25)', () => {
       pickFolder: async () => null,
       audit: { state: vi.fn(), rotateKey: vi.fn(), resetKey: vi.fn() },
       openSession: () => true, openProject, projectDrafts: () => 0, focusMain: () => true, onCommand,
-      shell: { openExternal: vi.fn(), openSessionFolder: vi.fn() },
+      shell: { openExternal: vi.fn(), openSessionFolder: vi.fn(), openLicenses: vi.fn() },
       connection: readyConnection, broadcast: () => undefined,
       log: vi.fn(),
     });

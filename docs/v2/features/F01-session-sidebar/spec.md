@@ -51,7 +51,7 @@ Một chỗ duy nhất để thấy mọi session, nhóm theo project, cha–con
   - `running` mà bước check đang chờ khoá `exclusive`: tooltip hiện "Chờ check `<tên>` của session #<seq>", Self-test của project đang giữ khoá thì "của lần Self-test" (02 §6.1, F08 R2b; T-08-17). Được khoá hoặc bị huỷ → hết lý do.
   - Trình đọc màn hình đọc tên trạng thái, không đọc ký hiệu.
 - R7. Bộ lọc nằm trên một dòng: Tất cả, Cần tôi, Đang chạy; Lỗi và Đã lưu trữ ở nút "⋯". Cột hẹp không đủ chỗ cho chữ thì xuống dòng, không cắt chữ. Đang lọc theo mục trong "⋯" thì nút đó hiện tên mục. Ô tìm theo tiêu đề / yêu cầu / tên workflow (lọc phía engine, `session.tree({filter})`).
-- R8. Menu chuột phải: Đổi tên, Ghim, Lưu trữ, Huỷ (khi chạy — `session.cancel`, hộp xác nhận như F03 R8), Chạy lại (mở hộp thoại Session mới điền sẵn cùng workflow + yêu cầu + tham số), Mở trong cửa sổ mới (F16 R12), Mở thư mục worktree, **Mở PR** (khi đã có PR), **Sao chép tên branch** (`aidev/<user>/…`, F10 R1), Sao chép yêu cầu. Thao tác huỷ/lưu trữ có xác nhận nếu session đang chạy.
+- R8. Menu chuột phải: Đổi tên, Ghim, Lưu trữ, Huỷ (khi chạy — `session.cancel`, hộp xác nhận như F03 R8), Chạy lại (mở hộp thoại Session mới điền sẵn cùng workflow + yêu cầu + tham số; có file đính kèm thì theo F18 R20), Mở trong cửa sổ mới (F16 R12), Mở thư mục worktree, **Mở PR** (khi đã có PR), **Sao chép tên branch** (`aidev/<user>/…`, F10 R1), Sao chép yêu cầu. Thao tác huỷ/lưu trữ có xác nhận nếu session đang chạy.
 - R9. Session ghim: hiện đầu thư mục của nó.
 - R10. Nút **Session mới** ở đầu cột: mở hộp thoại Session mới (F02) với project đang chọn. Cột hẹp thì nút chỉ còn icon, vẫn có tên cho trình đọc màn hình.
 - R11. Cây phân trang: mỗi thư mục tải tối đa 50 session gốc, "Xem thêm" ở cuối.

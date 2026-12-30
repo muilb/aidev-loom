@@ -6,6 +6,8 @@ import { registerFindingsQuery } from './query.ts';
 
 export { createFindingsPort, type FindingsDeps } from './port.ts';
 export { fingerprint, normalizeMessage } from './fingerprint.ts';
+export type { ReportedFinding } from './lifecycle.ts';
+export { FAIL_WITHOUT_REASON, mergeReviews, openReviewFindings } from './merge.ts';
 export { FEEDBACK_MAX } from './feedback.ts';
 export { sessionFindings, type FindingsPage } from './query.ts';
 

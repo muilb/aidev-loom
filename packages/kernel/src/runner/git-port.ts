@@ -1,11 +1,21 @@
 // Port git của `ctx.git` (T-10-09): lõi khai, engine-host cài bằng `adapters/git`. File lá (chỉ type contracts) để
 // `session/runtime.ts` import không tạo vòng phụ thuộc.
-import type { BaseStatus, GitIdentity, GitTrailer, PrContinues, PrKind } from '@aidev/contracts';
+import type { BaseStatus, GitIdentity, GitPrOutput, GitTrailer, PrConfig, PrContinues } from '@aidev/contracts';
 
 /** Worktree đã ghim (`workspace_json.path` + `gitDir`). */
 export interface PinnedWorktree {
   path: string;
   gitDir: string;
+}
+
+interface CreatePrPortRequest {
+  branch: string;
+  user: string;
+  baseBranch: string;
+  title: string;
+  body: string;
+  pr?: PrConfig | undefined;
+  signal: AbortSignal;
 }
 
 /** Port git của `ctx.git` (engine-host nối `adapters/git`); lỗi của adapter (`WorkspaceError`…) ném nguyên. */
@@ -20,5 +30,9 @@ export interface SessionGitPort {
   push(r: PinnedWorktree & { branch: string; user: string; checkedSha: string; lfs: boolean; signal: AbortSignal }): Promise<boolean>;
   /** Đẩy `checkedSha` vào branch của PR đang review (R8b), sau khi kiểm lại PR còn mở và branch chưa đổi; không đẩy được → ném lỗi. */
   pushContinued(r: PinnedWorktree & { continues: PrContinues; user: string; checkedSha: string; lfs: boolean; signal: AbortSignal }): Promise<void>;
-  createPr(r: PinnedWorktree & { branch: string; user: string; baseBranch: string; title: string; body: string; signal: AbortSignal }): Promise<{ kind: PrKind; url?: string }>;
+  /** Mô tả của PR (R8b); không đọc / ghi được → ném lỗi, bên gọi coi là chưa cập nhật. */
+  readPrBody(r: PinnedWorktree & { prUrl: string }): Promise<string>;
+  writePrBody(r: PinnedWorktree & { prUrl: string; body: string }): Promise<void>;
+  /** `pr` = khối của project trong snapshot (R6b); vắng = đoán loại host theo remote. */
+  createPr(r: PinnedWorktree & CreatePrPortRequest): Promise<Pick<GitPrOutput, 'kind' | 'url' | 'via' | 'fallbackReason'>>;
 }
