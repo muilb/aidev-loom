@@ -140,3 +140,104 @@ Kernel (lõi): `StepContext` thêm `checks` (gói `CheckRunner` + `ProjectConfig
   người review. Việc kèm theo, không thuộc T-08-01: cảnh báo (không chặn) khi mục `allow` là `**/*` hoặc trùng nguyên một
   mục `deny_new`, hiện ở tab Policy của project và ở `aidev-cli verify`. Phương án C (ngoại lệ project không thắng mục cấm
   của tầng nhóm) để lại tới khi có nhu cầu.
+
+---
+
+# Plan Phase 3: đề xuất `checks.yaml` từ repo (§4.3)
+
+> Trạng thái: draft — chờ Owner duyệt (chạm `contracts` và package dịch vụ mức 2, 03 §3 bước 3). **Chưa code** trước khi duyệt.
+
+Phạm vi: [spec §4.3](spec.md#43-đề-xuất-checksyaml-từ-repo) (R12–R16), AC-08-12 … AC-08-19,
+[ADR-020](../../../adr/ADR-020-checks-draft-trial-run.md). Số đo lấy ngày 2026-12-30 trên `int/p3-board` @ `6f447cd6`.
+
+## P3.1 Tóm tắt
+
+- **13 task**, mỗi task một PR dưới 400 dòng. Không thêm thư viện, không migration, không chạm lõi `kernel`.
+- **Tách một package mới** thay vì nâng trần: `service-config` đang ở 1 199 / 1 200 dòng, không thêm được gì.
+- Package mới đọc YAML, dò và kiểm lỗi, chạy trong engine. Giao diện chỉ gửi chữ và hiện kết quả, nên bundle không phải mang thư viện YAML.
+- Mốc thử được đầu tiên: sau T-08-31, bấm "Đề xuất từ repo", sửa, sao chép được. Chạy thử và lưu file tới ở hai task sau.
+
+## P3.2 Package mới `@aidev/service-project-checks`
+
+Thư mục `packages/services/project-checks`, trần **800** dòng, ghi ở **ADR-029** (cùng PR T-08-23). Một nhiệm vụ: mọi thứ của tab Checks.
+
+| | Dòng |
+|---|---|
+| Chuyển từ `service-config`: `project.checks`, kiểm tên check của workflow (R6) | ~55 |
+| Chuyển từ `service-project`: Self-test (R7) | ~45 |
+| Mới: các bộ dò và dựng YAML (R13) | ~260 |
+| Mới: kiểm bản nháp, bảng lệnh, nhãn (R14, R15) | ~150 |
+| Mới: chạy thử, lưu file, nối lệnh | ~130 |
+| **Tổng dự kiến** | **~640 / 800** |
+
+- Chiều phụ thuộc: `service-project` → `service-project-checks` → `service-config`. Không có vòng. `service-project` vẫn là nơi nối lệnh, vì
+  chỉ nó biết bản ghi project.
+- Sau khi chuyển: `service-config` ~1 145 / 1 200, `service-project` ~1 390 / 1 600. Chỗ trống ở `service-config` là phần F10 R6b, R6e cần.
+- Đã cân nhắc: để phần mới trong `service-project` (còn 191 dòng, không đủ); tách riêng phần bản nháp mà giữ `project.checks` ở
+  `service-config` (không thêm được `inWorkdir` vào `project.checks`, vì chỉ còn 1 dòng).
+
+## P3.3 Module chạm tới
+
+| Module | Việc | Mức |
+|---|---|---|
+| `contracts` | file mới `api/checks-draft.ts`: `project.proposeChecks`, `project.checkDraft`, `project.writeChecksDraft`; `project.checks` thêm `inWorkdir`; `project.selfTestChecks` thêm `draft`; event `checks_draft_tested` | 2 |
+| `adapters/git` | liệt kê file ở gốc của một commit; đọc một file văn bản ở commit, có trần cỡ | 1 |
+| `services/project-checks` | mới, xem P3.2 | 2 |
+| `services/config`, `services/project` | bớt phần đã chuyển; `service-project` nối bốn lệnh | 2 |
+| `engine-host` | file mới `checks-draft.ts`: nối cổng đọc git và cổng ghi file | 2 |
+| `apps/ui` | thư mục mới `screens/projects/checks-draft/`; `ChecksTab.tsx` (244 dòng) chỉ thêm chỗ gắn; hộp thoại Session mới thêm liên kết | 1 |
+
+## P3.4 Cách làm
+
+- **Dò (R13).** Mỗi hệ một file `detect/<hệ>.ts`, hàm thuần nhận danh sách tên file ở gốc và nội dung đã đọc, trả check, `setup`, `cache_dirs`,
+  nguồn và mã ghi chú. Một chỗ gộp lo tiền tố tên khi có nhiều hệ. Lệnh chỉ lấy từ bảng viết sẵn, không ghép chữ của repo.
+- **`pyproject.toml`:** chỉ tìm dòng tiêu đề bảng (`[tool.pytest.ini_options]`, `[tool.ruff]`), như policy đang làm, không thêm thư viện TOML.
+- **Ai đọc YAML.** `service-project-checks` tự đọc bản nháp, thêm phụ thuộc `yaml` 2.8.1 (repo đã có, `service-memory` đang dùng như vậy): báo lỗi theo dòng cần
+  chữ gốc, cổng của engine chỉ trả dữ liệu đã đọc nên mất số dòng. File ở commit vẫn đọc qua cổng như hiện nay, cùng thư viện.
+- **Bản nháp không có check nào** (bản mẫu của AC-08-14): `commands` rỗng thì Chạy thử và Lưu đều tắt, dù schema có nhận hay không; engine cũng từ chối hai
+  lệnh đó với `invalid_input`.
+- **Kiểm bản nháp (R14).** Dùng `parseDocument` và `LineCounter` của `yaml` để có số dòng, rồi kiểm bằng đúng schema `aidev/checks@1`. Khoá lạ báo ở
+  dòng của khoá đó. Bản nháp tối đa 64 KB, bằng trần khi app đọc file thật ở commit. Chạy thử dùng đúng kết quả của lần kiểm này, không đọc theo cách thứ hai.
+- **Chạy thử (R15).** Engine kiểm lại đủ các điều kiện của ADR-020 trước khi tạo worktree: commit cấu hình vẫn chưa có file, bản nháp hợp lệ, hash khớp,
+  và commit cấu hình vẫn là commit hộp xác nhận đã hiện: `draft` mang thêm `configSha`, khác thì `conflict` và hỏi lại. R15 chỉ cho chạy đúng thứ người dùng đã
+  xem; spec §6 thêm trường này trong PR của T-08-24. Rồi dùng `withWorktree` và bộ chạy của Self-test. Chạy cả bản nháp; gửi `draft` cùng `checks` → `invalid_input`.
+- **Ghi file (R16).** Cổng `create(repo, text)` nhận chữ, không nhận đường dẫn. Kiểm `.aidev` không phải symlink hay junction, tạo file bằng cờ
+  "chỉ khi chưa có", rồi kiểm lại đường dẫn thật. Lưu không xong ở bước nào cũng phải xoá phần chính lần này vừa tạo (file viết dở, thư mục `.aidev/` còn rỗng),
+  không đụng tới thứ có sẵn.
+- **Giao diện.** Bản nháp đang sửa giữ bằng kho bản nháp có sẵn (`shell/drafts.ts`), nên đổi tab không mất và tab có dấu "chưa lưu". Ô sửa là `textarea`
+  thường, có số dòng khi báo lỗi. Hàng kết quả dùng lại `CheckRow`.
+- **AC-08-13** (không chạy gì ngoài `git`): test đếm tiến trình qua `ProcessRunner` giả, và luật phụ thuộc hiện có đã cấm package dịch vụ gọi mạng.
+
+## P3.5 Thứ tự
+
+| Lượt | Task | Chờ |
+|---|---|---|
+| 1 | T-08-23 tách package · T-08-24 `contracts` | duyệt plan |
+| 1 | T-08-25 đọc git (mức 1, không chạm `contracts`) | làm trước được (#842, nháp), gộp sau khi plan được duyệt |
+| 2 | T-08-26 dò Node · T-08-28 kiểm bản nháp | lượt 1 |
+| 3 | T-08-27 dò hệ khác · T-08-29 chạy thử · T-08-30 ghi file · T-08-31 giao diện đề xuất | lượt 2 |
+| 4 | T-08-32 giao diện chạy thử · T-08-33 giao diện lưu · T-08-34 kịch bản | lượt 3 |
+| 5 | T-08-35 thử repo thật | T-08-33 |
+
+Các task cùng lượt làm song song được. T-08-24 vào `main`, rồi `main` vào nhánh `int`.
+
+## P3.6 Cần Owner chọn
+
+- **Q-F08-5 — Nút "Dừng" khi đang chạy thử.** Spec chưa nói. Một lệnh có thể chạy tới 15 phút (`timeout` khởi đầu 900 giây), và bản nháp là lúc dễ gặp
+  lệnh treo nhất.
+  - **A (đề xuất):** thêm nút Dừng cho cả Chạy thử và Self-test, dừng cả cây tiến trình. Thêm một lệnh `project.cancelSelfTest` và một câu vào R7, R15.
+  - B: không có nút, chờ hết giờ hoặc thoát app.
+- **Q-F08-7 — Thử bảng R13 trên repo thật** (Q-F08-GEN-4). Cần repo Java, .NET và PHP của nhóm; máy cloud không có.
+  - **A (đề xuất):** code theo bảng hiện có, rồi Owner chọn 3 repo để thử tay ở T-08-35. Sai dòng nào thì sửa bảng bằng một PR nhỏ.
+  - B: thử tay trước rồi mới code phần dò. Chậm hơn, vì chưa có app để thử.
+- **Q-F08-8 — Package mới, trần 800 dòng** (ADR-029, P3.2). **Đề xuất: đồng ý.** Không nâng trần nào; hai package cũ nhẹ đi.
+
+## P3.7 Rủi ro
+
+| Rủi ro | Giảm thiểu |
+|---|---|
+| Lệnh ngoài tập đã tin cậy chạy được từ đường khác | Chỉ một hàm trong engine nhận bản nháp; test mang tên INV-21 cho từng điều kiện của ADR-020; test là trạng thái tin cậy không đổi sau khi chạy |
+| Số dòng lỗi lệch với thứ người dùng thấy (xuống dòng CRLF, tab, chữ nhiều byte) | Test riêng ba trường hợp; số dòng tính trên đúng chuỗi trong ô sửa |
+| Repo lớn hoặc file cấu hình lớn làm bước dò chậm | Chỉ liệt kê gốc repo; mỗi file đọc tối đa 256 KB, quá thì bỏ qua kèm ghi chú |
+| Junction trên Windows khó tạo trong test Linux | Ca junction chạy ở CI Windows, ca symlink chạy ở cả hai |
+| Đổi chỗ code làm hỏng cổng tạo session (R6) | T-08-23 chỉ chuyển code; bộ test hiện có của `service-project` và `service-config` phải xanh mà không sửa kỳ vọng |
