@@ -442,7 +442,7 @@ bắt đầu bằng `/`; một test chạy Claude Code thật khoá các kết q
 
 ## 12. Phase 3: soạn, nhân bản và chạy thử workflow
 
-Trạng thái: **draft, chờ Owner duyệt** (2026-12-30). Số dòng code đo ở `int/p3-board` @ `6f447cd6`. Task: T-05-17 đến T-05-33 ([tasks §3](tasks.md#3-task-phase-3)).
+Trạng thái: **draft, chờ Owner duyệt** (2026-12-30). Số dòng code đo ở `int/p3-board` @ `6f447cd6`. Task: T-05-17 đến T-05-35 ([tasks §3](tasks.md#3-task-phase-3)).
 Chưa có code. Phần chạm `contracts` và các gói mức 2 chỉ làm sau khi Owner duyệt.
 
 **Tóm tắt.** App thêm nguồn workflow thứ ba là thư mục `<AIDEV_HOME>/workflows/` của người dùng. Màn Workflows có editor YAML, báo lỗi đúng dòng,
@@ -473,17 +473,32 @@ AC-05-01 đến AC-05-08 và AC-05-10 đến AC-05-14. AC-05-09 và AC-05-15 đ�
 | `apps/desktop/e2e/` | 1 | `workflows-edit.e2e.ts` |
 
 **Ranh giới với F07.** Cloud 1 giữ khai báo bước `review`: schema, step type, và dòng của `review` trong bảng loại bước. F05 chỉ đọc bảng này. T-05-18 dời
-bảng sang file mới và phải vào **trước** T-07-01, để F07 thêm dòng `review` vào chỗ mới một lần (Duet chốt 2026-12-30). Chạy thử không cần biết riêng về
-`review`: bước nào cũng thay bằng một bước giả.
+bảng sang file mới và phải vào **trước** T-07-01, để F07 thêm dòng `review` vào chỗ mới một lần (Duet chốt 2026-12-30). Hàng `review`
+trong bảng bước của màn Workflows do F07 làm (T-07-14); F05 dùng lại bảng đó.
 
 ### 12.3 Vì sao cần gói mới
 
 `service-workflow-catalog` đang **990 / 1 000** dòng. Phase 3 thêm khoảng 550–650 dòng phía dịch vụ, nên không để ở đó được, và không nâng trần.
 
-- **`service-workflow-library`**: trần đề xuất **800**. Import `contracts`, `kernel`, `service-workflow-catalog`; catalog không import ngược lại.
-- Dời bảng loại bước (37 dòng) ra khỏi catalog bù cho phần nối tầng `user` (khoảng 35 dòng), nên catalog vẫn dưới trần.
+- **`service-workflow-library`**: trần đề xuất **1 000**, bằng trần của catalog. Import `contracts`, `kernel`, `service-workflow-catalog`; catalog không import ngược lại.
 - Thư viện `yaml` đã có trong `engine-host` và `service-memory`, không phải thêm.
 - Ghi ở **ADR-028**, cùng PR tạo gói.
+
+Số dòng catalog khi tính cả F07 (các bước sau là ước lượng):
+
+| Bước | Thay đổi | Còn |
+|---|---|---|
+| Hiện nay | | 990 |
+| T-05-18 đưa bảng loại bước sang `contracts` | −37 | 953 |
+| T-05-19 nối tầng `user` | +35 | 988 |
+| F07: dòng `review` nằm ở `contracts` sau T-05-18 | 0 | 988 |
+| **T-05-34 đưa phần Xem trước sang `service-workflow-library`** | −150 | **838** |
+
+T-05-34 dời handler `workflow.preview` và các hàm chỉ nó dùng (`previewParams`, `previewSkipped`, `previewSteps`, `lookup`, `versionOf`, `preview`, `PreviewPorts`).
+`workflow.validate` cũng cần `previewSteps`, nên hai phần ở cùng gói là hợp lý. Gói mới khi đó khoảng 700–800 dòng, vì vậy trần 800 ghi ở bản plan đầu không còn đủ.
+
+**`service-audit` (939 / 1 000): thêm 0 dòng.** Gói này không liệt kê loại event. Hai event mới khai trong `contracts` (khoảng 10 dòng) và được ghi từ
+`service-workflow-library`. Bốn event `board_*` của F17 (T-17-03) cũng thêm theo cách đó, không chạm `service-audit`.
 
 ### 12.4 Lệnh mới
 
@@ -500,6 +515,7 @@ bảng sang file mới và phải vào **trước** T-07-01, để F07 thêm dò
 
 - Đặc tả đang xếp `workflow.validate` vào command. Lệnh này không ghi gì, đề xuất đổi thành query.
 - `save`, `delete`, `export` chỉ gọi được từ giao diện, như `workflow.trust`. `aidev-cli` không có.
+- `workflow.trustInfo` và `workflow.trust` nhận thêm nguồn `user`, để xác nhận theo §12.7 điểm 5.
 - **Không có bảng hay migration mới.** Số 012 trả lại.
 
 ### 12.5 Cách làm từng phần
@@ -515,7 +531,8 @@ trước, workflow sau, để hỏng giữa chừng không để lại workflow 
 không workflow nào khác dùng. Session đang chạy và session cũ đọc bản chụp của mình nên không đổi (INV-04).
 
 **Nguồn `user` trong session.** `effective` của catalog trả bản `user` khi project không có bản cùng `id`. `id: chat` vẫn dành riêng. `expectedWorkflow` giữ nguyên:
-file đổi giữa lúc xem trước và lúc tạo thì báo `workflow_changed`. Thẻ của Bảng việc đã nhận mà workflow đổi thì phải nhận lại (F17 R11), vì so theo mã băm.
+file đổi giữa lúc xem trước và lúc tạo thì báo `workflow_changed`. Khi bản `user` thay một workflow có sẵn cùng `id`, hộp Session mới ghi rõ "Đang dùng bản của bạn,
+thay cho bản có sẵn". Thẻ của Bảng việc đã nhận mà workflow đổi thì phải nhận lại (F17 R11), vì so theo mã băm.
 
 **Theo dõi thư mục (AC-05-13).** `fs.watch` báo có thay đổi, chờ 200 ms rồi đọc lại và so mã băm; mở màn hoặc cửa sổ được chọn lại thì cũng đọc lại, phòng khi Windows
 bỏ sót tin. File đang mở mà chưa sửa gì thì nạp bản mới; đang sửa dở thì hỏi "Tải bản trên đĩa / Giữ bản đang sửa / So sánh".
@@ -525,11 +542,18 @@ bỏ sót tin. File đang mở mà chưa sửa gì thì nạp bản mới; đang
 chèn và số lần tối đa vì vậy luôn giống lúc chạy thật. `when` đọc output của bước khác bước `decide` thì chưa biết trước: khung chạy thử ghi rõ bước đó "phụ thuộc
 kết quả thật".
 
+**Chạy thử và luật "kẹt" của F07.** T-07-11 cho runner dừng `failed: stuck` khi hai lần review trượt liên tiếp có cùng tập finding. Bước `review` giả khi trượt luôn
+trả **cùng một finding**, nên chạy thử cũng dừng ở vòng hai như chạy thật. Ca kiểm ở T-05-35, làm sau T-07-11.
+
 **Editor (R4).** Xem §12.7 điểm 1. Dù chọn cách nào, editor là một component riêng nhận `{text, issues, completions, onChange}`; đổi thư viện sau này không đụng màn.
 
 ### 12.6 Sửa đặc tả đi kèm (PR của T-05-17)
 
 - F05 R4 và bảng công nghệ ở 01: tên thư viện editor theo điểm 1.
+- F05 AC-05-06: giữ ý "cùng một hàm trong `contracts`", ghi rõ giao diện gọi hàm đó **qua engine** (`workflow.validate`), không chạy bản riêng.
+- F05 AC-05-07: "tạo file người dùng chọn" thành "tạo file trong thư mục người dùng chọn, không ghi đè file đã có" (điểm 8).
+- F05 R7: "với `provider-fake`, check giả" thành "mọi loại bước thay bằng bước giả theo kịch bản"; thêm luật dừng khi kẹt.
+- F05 R2, F12 R2d và 02 §3.9: hai luật xác nhận ở §12.7 điểm 5.
 - F05 AC-05-15: thêm "chỉ áp cho bản Phase 2"; test của nó đổi khi T-05-28 vào, vì màn sẽ có nút Lưu và Nhân bản.
 - F05 §6 và 02 §11: danh sách lệnh ở §12.4.
 - F13 R1: hai event ở điểm 7, nếu Owner đồng ý.
@@ -548,19 +572,39 @@ CodeMirror tự chèn thẻ `<style>`, mà app đang cấm. Đọc code thấy �
 đóng gói trước khi làm tiếp.
 
 **2. Trần gói giao diện.** Chỉ cần khi chọn CodeMirror. Đề xuất **2,25 MiB** (2 359 296 B). Sau F05 ước tính khoảng 2 135 000 B, chừa chỗ cho giao diện của F07, F08 và F10. App
-đọc gói từ ổ đĩa nên không tải qua mạng. Ghi trong ADR-028.
+đọc gói từ ổ đĩa nên không tải qua mạng.
 
-**3. Gói mới `service-workflow-library`, trần 800 dòng.** Đề xuất đồng ý. Cách khác là nâng trần `workflow-catalog` lên khoảng 1 700, trái luật không nâng trần.
+ADR-021 đòi có số đo của cách cắt gói trước khi nâng. F05 cần thêm khoảng 447 000 B (editor 386 936 B, màn soạn khoảng 60 000 B), chỗ còn lại là 146 793 B, nên muốn giữ
+trần cũ phải cắt khoảng **300 000 B**. Đo bằng source map của bản build ở `6f447cd6`:
+
+| Phần có thể cắt | Kích thước | Phải làm gì |
+|---|---|---|
+| Thư viện hiện Markdown ở hội thoại | 139 201 B | Tự viết phần đọc và hiện Markdown |
+| Radix và Floating UI (menu, hộp thoại, chú thích) | 107 023 B | Tự viết lại, kể cả phần bàn phím và trình đọc màn hình |
+| **Cả hai** | **246 224 B** | Vẫn thiếu khoảng 54 000 B, chưa tính code viết thay |
+
+- Chuỗi VI / JA (267 832 B), React và `zod` không cắt được nếu không bỏ tính năng hoặc đổi nền.
+- Editor vẫn để ở file riêng, **chỉ tải khi mở màn soạn**, nên lúc mở app không nặng thêm. Cách đo của `size-check` cộng mọi file, nên số đo không giảm nhờ việc này.
+- Cách khác nếu Owner muốn giữ 1,75 MiB cho lúc mở app: đổi cách đo thành hai trần, 1,75 MiB cho phần tải lúc mở và 2,25 MiB cho tổng.
+
+Phần này chép vào ADR-028.
+
+**3. Gói mới `service-workflow-library`, trần 1 000 dòng.** Đề xuất đồng ý. Cách khác là nâng trần `workflow-catalog` lên khoảng 1 700, trái luật không nâng trần.
 
 **4. Chạy thử bằng runner thật hay bằng hàm mô phỏng?** Đề xuất **runner thật với bước giả**: kết quả không bao giờ lệch lúc chạy thật. Hàm mô phỏng riêng ngắn hơn một chút nhưng
 phải viết lại luật vòng lặp ở nơi thứ hai.
 
-**5. Workflow của người dùng có phải tin cậy trước khi chạy không?** Đề xuất **không hỏi**, vì chính người dùng viết nó trên máy mình. Ngoại lệ: prompt gọi `/lệnh` của repo thì file lệnh
-đó vẫn phải được tin cậy như AC-05-20 (T-05-25).
+**5. Xác nhận workflow của người dùng: đã chốt, không hỏi Owner** (Duet, 2026-12-30). Hai luật:
+
+- Bản lưu từ editor của app thì chạy được ngay.
+- Bản khác với lần app lưu gần nhất thì phải xem và **xác nhận một lần** trước khi dùng. Tính cả file workflow lẫn file prompt của nó.
+
+App nhớ mã băm của lần lưu hoặc xác nhận gần nhất trong bảng `settings` đang có. Chỉ `workflow.save` và `workflow.trust` ghi được giá trị này; `settings.update` từ chối, như chứng chỉ
+trạm của F17. Màn xác nhận dùng lại màn tin cậy workflow. Prompt gọi `/lệnh` của repo thì file lệnh vẫn phải được tin cậy như AC-05-20. Task: T-05-25.
 
 **6. Đổi `id` của workflow đã lưu.** Đề xuất **không cho đổi trong editor**; muốn tên khác thì Nhân bản. Đổi `id` làm thẻ, session và bản ghi đè cũ trỏ vào tên không còn.
 
-**7. Ghi việc lưu và xoá workflow vào lịch sử kiểm tra (Audit)?** Đề xuất **có**: `workflow_saved`, `workflow_deleted`, chỉ gồm `id` và mã băm, không có nội dung.
+**7. Ghi việc lưu và xoá workflow vào lịch sử kiểm tra (Audit)?** Đề xuất **có**: `workflow_saved` (từ editor hay do xác nhận), `workflow_deleted`, chỉ gồm `id` và mã băm, không có nội dung.
 
 **8. "Xuất YAML" chọn thư mục hay chọn tên file?** Đề xuất **chọn thư mục**: xuất được cả file prompt, dùng lại hộp chọn thư mục có sẵn. File đã có thì báo và không ghi đè.
 
@@ -572,6 +616,8 @@ phải viết lại luật vòng lặp ở nơi thứ hai.
   kết quả ở `validate`, `save` và lúc nạp (AC-05-06).
 - **Lưu**: lệch mã băm, hỏng giữa chừng, tên file thiết bị của Windows, prompt trỏ ra ngoài thư mục, hai workflow chung một prompt rồi xoá một.
 - **Chạy thử**: so trình tự với runner trên cùng kịch bản của `implement`; sau khi chạy, DB của app không có thêm dòng nào và provider không bị gọi.
+- **Xác nhận**: lưu trong app rồi chạy thì không hỏi; sửa workflow hoặc prompt ngoài app thì `session.create` bị chặn, xác nhận xong thì chạy, sửa tiếp thì hỏi lại; máy tự
+  lấy thẻ của Bảng việc cũng bị chặn như vậy.
 - **Component**: bàn phím, tiếng Việt và tiếng Nhật, câu trả lời kiểm lỗi về sai thứ tự, hộp hỏi khi file đổi ngoài app.
 - **E2E bản đóng gói**: nhân bản `implement`, thêm bước `lint`, lưu, chọn ở hộp thoại Session mới và chạy với agent giả (AC-05-01); sửa file bằng chương trình khác (AC-05-13).
 
@@ -579,8 +625,9 @@ phải viết lại luật vòng lặp ở nơi thứ hai.
 
 | Rủi ro | Giảm thiểu |
 |---|---|
-| Luật nạp style của app chặn editor | T-05-27 thử trên bản đóng gói trước; không được thì quay lại hỏi Owner, không tự nới luật |
+| Luật nạp style của app chặn editor | T-05-27 thử trên bản đóng gói trước: shadow root, rồi tới `EditorView.cspNonce`. Cả hai không được thì quay lại hỏi Owner, không tự nới luật |
 | Thẻ của nhóm dùng workflow chỉ có trên một máy | Máy kia không tìm thấy workflow thì thẻ không chạy và hiện lý do. T-05-19 thêm ca test; ô chọn workflow của thẻ ghi nguồn "của tôi" |
 | `fs.watch` bỏ sót tin trên Windows | Đọc lại khi mở màn và khi cửa sổ được chọn lại |
 | Gói giao diện vượt ước tính | Mỗi PR giao diện ghi số byte tăng, như F17 |
+| T-05-34 và T-07-14 cùng chạm phần Xem trước | Task nào mở PR trước thì vào trước, task sau dựng trên đó; T-05-34 chỉ dời code, không đổi hành vi |
 | T-05-18 và F07 cùng sửa bảng loại bước | Thứ tự ở §12.2; hai plan ghi cùng một câu |
