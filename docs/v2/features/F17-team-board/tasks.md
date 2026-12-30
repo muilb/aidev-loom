@@ -141,6 +141,7 @@ Làm theo thứ tự trong bảng, sau Đợt 5; cách làm ở [plan §12](plan
 | T-17-91 | **Thử gợi ý với Claude và Codex thật** trên bảng 30 thẻ | R49 | T-17-90 | D | Windows, tài khoản thật | main | 0 | todo |
 | T-17-92 | **Đọc bảng dán, CSV, Markdown**: dấu ngăn, ô nhiều dòng, UTF-8 và Shift-JIS, đoán cột, ghép cột thành thẻ nháp; bộ file mẫu tiếng Việt và Nhật; hàm thuần | R47, R48; AC-17-59 (phần hàm) | T-17-83 | A | cloud | main | 2 | todo |
 | T-17-93 | **Bước ghép cột**: ví dụ dưới mỗi cột, phần chưa dùng tới, hỏi tên lạ, chọn lại cách đọc, nối vào màn thẻ nháp; E2E | R47, R48; AC-17-59, AC-17-60 | T-17-88, T-17-92 | C | cloud | int | 1 | todo |
+| T-17-94 | **Ghi rõ điều kiện xong do AI đề xuất**: nhận điều kiện xong từ gợi ý sprint thì lịch sử thẻ ghi "AI đề xuất, <người> nhận"; app gửi dấu này kèm lần lưu thẻ, trạm chỉ ghi vào lịch sử, không đổi quyền hay luật chuyển cột | R49 | T-17-90 | C | cloud | main (khai báo), int | 2 | todo |
 
 ## 2. Ghi chú
 
