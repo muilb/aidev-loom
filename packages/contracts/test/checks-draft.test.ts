@@ -43,6 +43,18 @@ describe('API đề xuất checks.yaml', () => {
     expect(ok('project.checkDraft', 'output', { commands: [], draftHash: HASH, errors: [{ line: 0, message: 'x' }] })).toBe(false);
   });
 
+  it('AC-08-15 (hình dạng): bản nháp có lệnh thì kèm được mọi thiết lập, cùng dạng với project.checks', () => {
+    const file = {
+      checks: [{ name: 'unit', run: 'pnpm test', setup: 'pnpm i', timeoutSec: 60, exclusive: 'db', continueOnFail: true, retryOnFlaky: 1 }],
+      sharedCache: { npm_config_cache: 'npm' }, cacheDirs: ['node_modules'],
+    };
+    const commands = [{ check: 'unit', field: 'run', command: 'pnpm test' }];
+    expect(ok('project.checkDraft', 'output', { commands, draftHash: HASH, errors: [], file })).toBe(true);
+    expect(ok('project.checks', 'output', { configSha: SHA, problem: null, ...file })).toBe(true);
+    expect(ok('project.checkDraft', 'output', { commands: [], draftHash: HASH, errors: [], file })).toBe(false);
+    expect(ok('project.checkDraft', 'output', { commands, draftHash: HASH, errors: [], file: { ...file, env: {} } })).toBe(false);
+  });
+
   it('project.proposeChecks: nguồn, ghi chú và hệ theo danh sách đóng', () => {
     const out = {
       configSha: SHA, yaml: 'schema: aidev/checks@1\n', notes: ['no_lockfile'], recognized: ['node'],

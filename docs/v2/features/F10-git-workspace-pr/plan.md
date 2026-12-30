@@ -1,6 +1,6 @@
 # F10 — Workspace git, commit, PR: plan Phase 2
 
-> Trạng thái: draft — chờ Owner duyệt (plan chạm kernel / contracts, 03 §3 bước 3).
+> Trạng thái: **approved** (Owner duyệt khi merge PR #148, 2026-12-15; plan chạm kernel / contracts, 03 §3 bước 3).
 
 F10 thuộc trọn Phase 2 (spec không có dòng "Theo phase"): R1–R10 và AC-10-01 … AC-10-19
 ([spec §7](spec.md#7-tiêu-chí-chấp-nhận)). Luồng **B** (kế hoạch Phase 2 §6): worktree, fetch `origin/<base>`, namespace
@@ -125,7 +125,7 @@ interface GitGateway {
 
 # Plan Phase 3: tạo PR ở GitLab và host khác (R6b–R6e)
 
-> Trạng thái: draft — chờ Owner duyệt (chạm `contracts`, lõi và package dịch vụ mức 2, 03 §3 bước 3). **Chưa code** trước khi duyệt.
+> Trạng thái: **approved** (Owner duyệt khi gộp plan, 2026-12-30; chạm `contracts`, lõi và package dịch vụ mức 2, 03 §3 bước 3). Lựa chọn ở P3.5.
 
 Phạm vi: [spec R6, R6b–R6e](spec.md#4-hành-vi), AC-10-20 … AC-10-28. Số đo lấy ngày 2026-12-30 trên `int/p3-board` @ `6f447cd6`.
 
@@ -135,8 +135,8 @@ Phạm vi: [spec R6, R6b–R6e](spec.md#4-hành-vi), AC-10-20 … AC-10-28. Số
 - Lõi thêm khoảng 40 dòng (7 867 / 9 000 hiện nay).
 - Chia hai nửa dùng được riêng. **Nửa đầu** (T-10-22 … T-10-26, T-10-29): khai báo loại host, link đúng, sao chép nội dung PR. **Nửa sau** (T-10-27, T-10-28,
   T-10-30 … T-10-32): project tự khai báo lệnh tạo PR, ví dụ `glab`.
-- **Phụ thuộc F08, nên hai plan duyệt cùng nhau.** `service-config` đang 1 199 / 1 200. T-08-23 (package `service-project-checks`, Q-F08-8) lấy ra khoảng 55 dòng;
-  T-10-25 (~40 dòng) và T-10-33 (~8 dòng) dùng chỗ đó. Q-F08-8 không được duyệt thì hai task này chưa làm được.
+- **Phụ thuộc F08.** `service-config` đang 1 199 / 1 200. T-08-23 (package `service-project-checks`, Q-F08-8) lấy ra khoảng 55 dòng;
+  T-10-25 (~40 dòng) và T-10-33 (~8 dòng) dùng chỗ đó. Owner đã chọn Q-F08-8 cùng ngày.
 
 ## P3.2 Module chạm tới
 
@@ -159,7 +159,8 @@ Phạm vi: [spec R6, R6b–R6e](spec.md#4-hành-vi), AC-10-20 … AC-10-28. Số
 - **Snapshot.** Khoá `pr` chỉ có khi project khai báo, nên session của project không khai báo giữ nguyên hash như hôm nay. `commandsHash` cũng vậy.
 - **Thứ tự tạo PR (R6).** Mỗi cách là một hàm trả `{url}` hoặc lý do không ra được PR. Một chỗ duy nhất chọn thứ tự và ghi `via`, `fallbackReason`.
   `gh` chưa đăng nhập không phải lỗi, nên không ghi lý do.
-- **Lệnh của project (R6e).** Đọc từ snapshot, so tin cậy, làm sạch cây như bước check, thế bốn chỗ thế, chạy qua `ProcessRunner`. Mỗi lỗi có một mã riêng và
+- **Lệnh của project (R6e).** Đọc từ snapshot, so tin cậy, làm sạch cây như bước check, thế bốn chỗ thế, chạy qua `ProcessRunner`. Thế giá trị
+  **chỉ một lượt** trên mẫu gốc: chữ trông như chỗ thế nằm trong giá trị vừa thế (tiêu đề có `{body_file}`) giữ nguyên; T-10-27 có ca kiểm cho việc này. Mỗi lỗi có một mã riêng và
   rơi về link; bước không hỏng vì branch đã ở trên remote. File body nằm ngoài worktree và luôn được xoá.
 - **App cũ gặp khoá mới** (02 §12.1). Hôm nay file được kiểm schema trước khi đọc `requires`, nên app cũ báo "sai schema". T-10-33 đọc `schema` và `requires` trước:
   bản app không thoả thì báo cần cập nhật. Bản đã cài trước đó không đổi được, nên làm task này sớm.
@@ -171,17 +172,17 @@ Phạm vi: [spec R6, R6b–R6e](spec.md#4-hành-vi), AC-10-20 … AC-10-28. Số
 |---|---|---|
 | 1 | T-10-22, T-10-23 `contracts` | duyệt plan |
 | 1 | T-10-33 `requires` đọc trước schema | T-08-23 |
-| 2 | T-10-24 host, link, thứ tự · T-10-25 tin cậy · T-10-27 chạy lệnh | lượt 1; T-10-25 thêm T-08-23 |
+| 2 | T-10-24 host, link, thứ tự · T-10-25 tin cậy · T-10-27 chạy lệnh | lượt 1; T-10-25 làm sau T-10-33, vì `service-config` sát trần |
 | 3 | T-10-26 lõi · T-10-30 giao diện tin cậy, tổng quan | T-10-24; T-10-25 |
 | 4 | T-10-28 nối engine · T-10-29 giao diện kết quả | lượt 2, 3 |
 | 5 | T-10-31 kịch bản, rồi T-10-32 thử GitLab thật | lượt 4 |
 
-## P3.5 Cần Owner chọn
+## P3.5 Các câu đã chốt
 
-- **Q-F10-4 — Thử trên GitLab thật.** Test tự động dùng chương trình giả, không cần mạng. Muốn chắc `glab` chạy đúng thì cần một project GitLab thử.
+- **Q-F10-4 — Thử trên GitLab thật.** **Chưa chọn, hỏi khi tới lúc thử.** Test tự động dùng chương trình giả, không cần mạng. Muốn chắc `glab` chạy đúng thì cần một project GitLab thử.
   - **A (đề xuất):** Owner chọn một project thử, máy Windows đã đăng nhập `glab`, chạy tay một lần ở T-10-32. Các task khác không chờ việc này.
   - B: bỏ bước thử tay, chỉ dựa vào test tự động, ghi rõ là chưa thử với `glab` thật.
-- **Q-F10-6 — Làm nửa đầu trước rồi dừng xem?** **Đề xuất: làm liền cả hai nửa**, nửa đầu vào `int` trước. Nửa đầu đã đủ để dùng với GitLab: link đúng và
+- **Q-F10-6 — Làm nửa đầu trước rồi dừng xem?** **Theo đề xuất của plan, Owner duyệt khi gộp plan, không hỏi riêng:** **làm liền cả hai nửa**, nửa đầu vào `int` trước. Nửa đầu đã đủ để dùng với GitLab: link đúng và
   sao chép nội dung; nửa sau bớt cho người dùng bước mở trang và dán.
 
 ## P3.6 Rủi ro
@@ -192,3 +193,59 @@ Phạm vi: [spec R6, R6b–R6e](spec.md#4-hành-vi), AC-10-20 … AC-10-28. Số
 | Nhiều test đang chờ `local` khi remote là thư mục | Sửa trong T-10-24 theo danh sách ở spec §6; PR liệt kê từng test đổi kỳ vọng |
 | Chạy lại bước tạo hai PR | `gh` đã có kiểm PR đang mở; lệnh của project phải tự trả URL cũ (R6e), hướng dẫn có ví dụ cho `glab` |
 | Trùng file với F08 ở `service-config` | T-10-25 chờ T-08-23; cùng một máy giữ cả hai |
+
+# Plan Phase 3: review rồi sửa trên PR (R8b, R11–R16)
+
+> Trạng thái: đã duyệt cùng đặc tả và [ADR-030](../../../adr/ADR-030-pr-review-feedback.md) (Owner, 2026-12-30, PR #854).
+
+Phạm vi: F10 R8b, R11–R16 (AC-10-29 … 44); F03 R1e, R16 (AC-03-29 … 31); F17 R17, R23, R23c (AC-17-13, 42 … 45). Đo ngày 2026-12-30 trên `int/p3-board` @ `6f447cd6`.
+
+## P4.1 Tóm tắt
+
+- **11 task**, mỗi task một PR dưới 400 dòng. Một package mới, một migration (**011**), không thêm thư viện, không nâng trần nào. Trạm không đổi.
+- Làm ngay sau F17, trước F07. F07 dùng migration **012**.
+- Thứ tự: T-10-34 trước. Sau đó ba nhánh song song: đọc PR (35 → 36 → 37), đẩy vào PR cũ (38, rồi 43), và khung màn hình (40, dùng dữ liệu giả). T-10-39 nối chúng lại,
+  rồi 41, 45 và 42.
+
+## P4.2 Module chạm tới
+
+| Module | Việc | Dòng | Mức |
+|---|---|---|---|
+| `contracts` | `pr-feedback.ts` (kiểu góp ý, lệnh, topic), `pr-feedback-request.ts` (soạn yêu cầu, hàm thuần), `continues`, output `git.pr`, hai event, `session.resume.newPr` | ~230 | 2 |
+| `adapters/git` | `pr-read.ts` (truy vấn, đọc kết quả), `pr-body.ts` (thay khối của app khi còn nguyên), `push.ts` nhận branch đích và commit mong đợi, hỏi commit nối tiếp và người viết | ~270 | 2 |
+| `adapters/store` | migration 011: `pr_watch`, `pr_feedback_given`, cột `board_accept.pr_target` | ~40 | 2 |
+| `services/pr-feedback` (mới) | lưu lần đọc, lịch đọc, điều kiện sửa tiếp, chọn và giao | ~420 / 600 | 2 |
+| `kernel` | `continues` lúc tách session; `git-gateway` đẩy tiếp; `session.resume` bỏ `continues` | ~70 (7 867 / 9 000) | 2 |
+| `engine-host` | nối cổng đọc PR, đồng hồ, cổng cho `service-board` | ~80 | 2 |
+| `services/board` | nơi sửa ở màn nhận, session trước lấy theo PR, lý do chờ | ~70 (1 268 / 1 600) | 2 |
+| `services/board-take` (sát trần: đo lại trước T-10-45, thiếu chỗ thì tách gói, không nâng trần) | một lý do chờ mới; "Dừng hết" hỏi thêm session sửa theo góp ý qua cổng do `engine-host` nối | ~25 (461 / 500) | 2 |
+| `apps/ui` | dòng ở header, màn chọn, dòng trên thẻ, màn nhận | ~450 | 1 |
+
+`service-views` (1 393 / 1 400) và `service-review` (598 / 600) không đổi: màn hình hỏi thẳng `pr.feedback`.
+
+## P4.3 Điểm thiết kế
+
+- **Nơi đẩy lên tách khỏi branch của worktree.** Worktree cũ có thể còn giữ branch của PR, và git không cho hai worktree cùng một branch. Vì vậy session sửa có branch riêng, chỉ
+  refspec lúc đẩy trỏ sang branch của PR.
+- **Commit nối tiếp (điều kiện 3).** Fetch branch của PR, rồi hỏi git commit app đẩy lần trước có phải tổ tiên của commit cuối không. Danh sách commit lấy bằng
+  `git rev-list <commit cuối> --not <commit của app> origin/<base>`, cho ra số lượng, người viết. File đổi lấy theo từng commit đó; commit gộp chỉ tính file khác với mọi cha,
+  nên "Update branch" không kéo file của base vào.
+  Màn chọn gửi kèm commit cuối đã hiện; khác lúc giao thì `feedback_changed`.
+- **Khối trong mô tả PR.** `git.pr` lưu mã băm của khối vừa viết trong output. Lần sau chỉ thay khối có mã băm đúng như vậy, nên chữ người khác viết vào khối hay khối giả không bị app đè hay nhận là của mình.
+- **Biết session nào là session sửa.** `pr_feedback_given` luôn có ít nhất một dòng cho mỗi lần giao; "Dừng hết" và `fix_running` cùng dựa vào đó.
+- **Kiểm trước khi đẩy không dùng force.** Đọc commit cuối trên remote, bằng `continues.sha` mới đẩy; bằng `checkedSha` thì coi là đã đẩy. Có người chen vào giữa hai lệnh thì git tự
+  từ chối vì non-fast-forward.
+- **Session trước của thẻ tìm theo link PR, không theo `board_link`.** Session sửa theo góp ý không giữ thẻ nên không có dòng ở `board_link`. `previousSession` lấy session mới nhất đã đẩy
+  lên đúng PR đó, miễn là chuỗi tách session bắt đầu từ một session của thẻ.
+- **Góp ý lưu một chỗ.** `pr_watch.snapshot_json` là cả lần đọc; không tách bảng từng góp ý vì mỗi lần đọc thay toàn bộ và luôn hiện cùng nhau.
+- **Dọn dữ liệu session** (F13 R9) xoá luôn dòng của session ở hai bảng mới.
+
+## P4.4 Rủi ro
+
+| Rủi ro | Cách giảm |
+|---|---|
+| Lượt gọi GitHub tốn hơn ước tính | T-10-35 đo trên PR thật và ghi số vào PR; T-10-37 chỉ làm sau khi có số |
+| `gh` trên Windows đổi định dạng hay nằm ở file `.cmd` | Dùng lại client `gh` đang có; T-10-42 thử `gh` thật trên Windows |
+| Hai lần sửa chồng lên một PR | Một PR chỉ có một session sửa chưa kết thúc (`fix_running`); thẻ chờ theo R23c |
+| Người dùng sửa mô tả PR trong lúc app cập nhật | Đọc ngay trước khi ghi, chỉ thay khối của app; khoảng hở vài giây còn lại chấp nhận |
+| `gh` không có quyền sửa mô tả | Bước vẫn đạt, màn session ghi "mô tả PR chưa cập nhật" |
