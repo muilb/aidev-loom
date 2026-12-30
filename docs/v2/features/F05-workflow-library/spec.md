@@ -20,7 +20,7 @@ Thêm hoặc tuỳ biến workflow **không cần sửa code**: xem, nhân bản
 
 - R1. Danh sách: nhóm theo nguồn (built-in / user / project:<tên>), mỗi dòng: tiêu đề, id, mô tả, số bước, nhãn "ghi đè" nếu bị nguồn sau che.
 - R2. Built-in và project: **chỉ đọc** trong app. Nút "Nhân bản" → tạo bản user để sửa.
-- R2b. **Xác nhận bản sửa ngoài app** (nguồn user). Bản lưu từ editor của app thì chạy được ngay. Bản khác với lần app lưu gần nhất, tính cả file workflow lẫn mọi file prompt của nó, thì phải xem và xác nhận một lần ở màn tin cậy workflow (F12 R2d) trước khi tạo session, kể cả khi máy tự lấy thẻ của Bảng việc. Sửa tiếp ngoài app thì hỏi lại.
+- R2b. **Xác nhận bản sửa ngoài app** (nguồn user). Bản lưu từ editor của app thì chạy được ngay. Bản khác với lần app lưu gần nhất, tính cả file workflow lẫn mọi file prompt của nó, thì phải xem và xác nhận một lần ở màn tin cậy workflow (F12 R2d) trước khi tạo session, kể cả khi máy tự lấy thẻ của Bảng việc. Sửa tiếp ngoài app thì hỏi lại. File workflow so theo nội dung đã đọc, nên chỉ đổi chú thích hay khoảng trắng thì không phải xác nhận lại; file prompt so từng byte.
   - App nhớ mã băm của lần lưu hoặc xác nhận gần nhất. Chỉ `workflow.save` và `workflow.trust` ghi được giá trị này; `settings.update` từ chối.
   - Prompt gọi `/lệnh` của repo thì file lệnh vẫn phải được tin cậy (AC-05-20).
 - R3. Workflow project nằm trong repo (`.aidev/workflows/`), đọc từ commit cấu hình (02 §3.9). App không ghi vào repo; nút "Xuất YAML" tạo file workflow và các file prompt của nó trong thư mục người dùng chọn, để người dùng tự commit. File đã có thì báo, không ghi đè.
