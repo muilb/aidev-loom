@@ -45,7 +45,9 @@ describe('thanh nút chạy', () => {
     const { user, fake, sent } = await openBoard();
     act(() => fake.setStatus({ connection: 'offline' }));
     await user.click(button('Tạm dừng nhận việc'));
-    await user.click(await screen.findByRole('button', { name: 'Nhận tiếp' }));
+    // Nút hiện ngay khi cài đặt đổi nhưng còn khoá tới khi đọc lại bảng xong; bấm lúc còn khoá thì không có gì xảy ra.
+    await waitFor(() => expect(button('Nhận tiếp').disabled).toBe(false));
+    await user.click(button('Nhận tiếp'));
     await waitFor(() => expect(button('Tạm dừng nhận việc')).toBeTruthy());
     expect(screen.queryByText(/^Chờ:/)).toBeNull();
     expect([sent('board.pause'), sent('board.resume')]).toEqual([[{}], [{}]]);
