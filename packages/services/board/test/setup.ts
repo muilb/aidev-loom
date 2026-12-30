@@ -34,13 +34,20 @@ afterEach(async () => {
 const historyPage = (all: CardLog['history'], after: string | undefined): CardLog['history'] =>
   after === undefined ? all.slice(-STATION_LIMITS.cardLog) : all.filter((h) => h.seq > Number(after)).slice(0, STATION_LIMITS.cardLog);
 
+/** Như trạm thật: lệnh trên thẻ trả về thẻ với số bản mới. */
+function changedCard(from: BoardSnapshot | null, body: unknown): { card?: Card } {
+  const { cardId, expectedRev } = ((body as { input?: unknown }).input ?? {}) as { cardId?: string; expectedRev?: number };
+  const card = from?.cards.find((c) => c.card.id === cardId && c.card.rev === expectedRev)?.card;
+  return card ? { card: { ...card, rev: card.rev + 1 } } : {};
+}
+
 /** Trạm nhận mọi mã mời; `refuse` giả khoá bị thu hồi; `push` đẩy một thay đổi tới app đang nghe. */
 export async function station(cert?: TestCert, port?: number) {
   const s = Object.assign(await fakeStation((r, res) => {
     // Không giữ kết nối, nên một lần đứt là một lần đứt: gửi lại trên kết nối cũ có test riêng ở `client-resend.test.ts`.
     res.setHeader('connection', 'close');
     if (r.path === '/v1/hello') return json(res, s.hello);
-    if (r.path === '/v1/join') return json(res, { member: { id: ID, name: 'An' }, deviceId: ID, deviceKey: KEY });
+    if (r.path === '/v1/join') return json(res, { member: { id: s.memberId, name: 'An' }, deviceId: ID, deviceKey: KEY });
     if (r.path === '/v1/commands' && s.refuseCommand) return json(res, { ok: false, error: { code: s.refuseCommand } }, 409);
     if (s.refuse) return json(res, { ok: false, error: { code: s.refuse, ...(s.refuse === 'move_refused' && { refusal: s.refusal }) } }, 401);
     if (r.path.endsWith('/board')) return s.board ? json(res, s.board) : json(res, { ok: false, error: { code: 'not_found' } }, 404);
@@ -51,17 +58,18 @@ export async function station(cert?: TestCert, port?: number) {
       res.writeHead(200).write(': nối\n\n');
       return void s.streams.push(res);
     }
-    if (r.path === '/v1/commands' && s.dropReplies > 0) return void (s.dropReplies--, res.destroy());
-    json(res, r.path === '/v1/commands' ? { ok: true, seq: 1, createdId: ID, claimToken: `01J00000000000000000000T${String(s.claims++).padStart(2, '0')}` } : s.projects);
+    if (r.path === '/v1/commands') s.onCommand();
+    if (r.path === '/v1/commands' && s.dropAfter-- <= 0 && s.dropReplies > 0) return void (s.dropReplies--, res.destroy());
+    json(res, r.path === '/v1/commands' ? { ok: true, seq: 1, createdId: ID, ...changedCard(s.board, r.body), claimToken: `01J00000000000000000000T${String(s.claims++).padStart(2, '0')}` } : s.projects);
   }, cert, '127.0.0.1', port), {
-    hello: HELLO, claims: 0, refuse: null as string | null, refuseCommand: null as string | null, dropReplies: 0, refusal: 'not_ready', projects: [] as StationProject[], board: null as BoardSnapshot | null, /** `null` = trạm không trả được lịch sử thẻ. */ history: [] as CardLog['history'] | null, /** Trạm bản cũ: bỏ qua `historyAfter`. */ ignoresAfter: false, /** Trạm chỉ trả lịch sử khi hứa hẹn này xong. */ logHeld: Promise.resolve(), streams: [] as { write(s: string): unknown; end(): unknown; destroyed: boolean }[],
+    hello: HELLO, /** Người mà mã mời nối vào. */ memberId: ID, claims: 0, refuse: null as string | null, refuseCommand: null as string | null, dropReplies: 0, /** Số lệnh được trả lời trước khi `dropReplies` có tác dụng. */ dropAfter: 0, onCommand: (): unknown => undefined, refusal: 'not_ready', projects: [] as StationProject[], board: null as BoardSnapshot | null, /** `null` = trạm không trả được lịch sử thẻ. */ history: [] as CardLog['history'] | null, /** Trạm bản cũ: bỏ qua `historyAfter`. */ ignoresAfter: false, /** Trạm chỉ trả lịch sử khi hứa hẹn này xong. */ logHeld: Promise.resolve(), streams: [] as { write(s: string): unknown; end(): unknown; destroyed: boolean }[],
     push: (c: StationChange) => s.streams.forEach((r) => r.write(`data: ${JSON.stringify(c)}\n\n`)),
   });
   cleanups.push(s.close);
   return s;
 }
 
-export function engine(saved: Partial<BoardSettings> = {}, key: string | null = null, env: KernelEnv = kernelEnv(), projects: Pick<BoardDeps['projects'], 'get'> & Partial<BoardDeps['projects']> = { get: () => undefined }, workflow: BoardDeps['workflow'] = () => Promise.resolve({ version: null, blocked: 'workflow_missing', agentReady: false }), queued: string[] = [], sessions: BoardDeps['sessions'] = { tokenCap: () => 2_000_000, hasPlanApproval: () => Promise.resolve(true), create: () => Promise.reject(new Error('chưa đặt')), cancel: () => Promise.reject(new Error('chưa đặt')) }) {
+export function engine(saved: Partial<BoardSettings> = {}, key: string | null = null, env: KernelEnv = kernelEnv(), projects: Pick<BoardDeps['projects'], 'get'> & Partial<BoardDeps['projects']> = { get: () => undefined }, workflow: BoardDeps['workflow'] = () => Promise.resolve({ version: null, blocked: 'workflow_missing', agentReady: false }), queued: string[] = [], sessions: BoardDeps['sessions'] = { tokenCap: () => 2_000_000, hasPlanApproval: () => Promise.resolve(true), create: () => Promise.reject(new Error('chưa đặt')), cancel: () => Promise.reject(new Error('chưa đặt')), fixes: { ids: () => [], stopStarting: () => undefined } }) {
   let settings = { ...DEFAULT_BOARD_SETTINGS, ...saved };
   let reads = 0;
   let edited = (): void => undefined;
@@ -72,11 +80,12 @@ export function engine(saved: Partial<BoardSettings> = {}, key: string | null = 
     save: (k: string): Promise<StationKeyOutcome> => Promise.resolve(((key = k), { ok: true })),
     clear: (): Promise<StationKeyOutcome> => Promise.resolve(((key = null), { ok: true })),
   };
-  // Như migration 008 tới 010; package dịch vụ không import adapters/store. `engine-host` test với DB thật.
+  // Như migration 008 tới 010 và 012; package dịch vụ không import adapters/store. `engine-host` test với DB thật.
   env.db.exec(`ALTER TABLE sessions ADD COLUMN workspace_json TEXT;
     CREATE TABLE board_cache (project_id TEXT PRIMARY KEY, epoch TEXT, last_seq INTEGER, board_json TEXT, fetched_at INTEGER);
     CREATE TABLE board_link (claim_token TEXT PRIMARY KEY, session_id TEXT, project_id TEXT, card_id TEXT, attempt INTEGER CHECK (attempt >= 1), created_at INTEGER, closed_at INTEGER, asking_mark TEXT);
     CREATE TABLE board_outbox (seq INTEGER PRIMARY KEY, command_id TEXT, card_id TEXT, body_json TEXT, created_at INTEGER, tries INTEGER NOT NULL DEFAULT 0, last_error TEXT);
+    CREATE TABLE board_plan (project_id TEXT PRIMARY KEY, rev INTEGER NOT NULL, plan_json TEXT, send_json TEXT, updated_at INTEGER NOT NULL, member_id TEXT);
     CREATE TABLE board_accept (card_id TEXT PRIMARY KEY, project_id TEXT, content_hash TEXT, workflow_source TEXT, workflow_hash TEXT, mode TEXT, accepted_at INTEGER, station_epoch TEXT, station_seq INTEGER);
     ALTER TABLE sessions ADD COLUMN workspace_pin_json TEXT;`);
   for (const body of queued) env.db.prepare('INSERT INTO board_outbox (command_id, card_id, body_json, created_at) VALUES (?, ?, ?, 1)').run(newId(), ID, body);

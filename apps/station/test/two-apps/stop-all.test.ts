@@ -1,7 +1,7 @@
 // T-17-71: "Dừng hết" giữ cả ba loại session đang chờ (F17 R17, AC-17-38), với trạm thật và agent giả.
 import { type BoardStatus, workflowTrustFiles, type WorkflowTrustInfo } from '@aidev/contracts';
-import { expect } from 'vitest';
-import { type Seat, SLOW, team, withAgent } from './agents.ts';
+import { expect, it } from 'vitest';
+import { NO_AGENT, type Seat, SLOW, team } from './agents.ts';
 
 const ASK = JSON.stringify({
   schema: 'aidev/workflow@1', id: 'hoi', title: 'Hỏi', input: { request: 'required' }, workspace: 'worktree',
@@ -14,7 +14,7 @@ const session = (b: Seat, title: string) => db(b).prepare('SELECT id, state, wai
 const now = (b: Seat, ...titles: string[]) => titles.map((title) => [session(b, title)?.state, session(b, title)?.waitingFor]);
 const kept = async (b: Seat) => (await b.app.query<BoardStatus>('board.status')).waitingSessions;
 
-withAgent('AC-17-38: một đang chạy, ba đang chờ duyệt, chờ nhập, chờ session con → bảng nói ba session được giữ; "Dừng hết" chỉ huỷ session đang chạy, session được giữ làm tiếp được', async () => {
+it.skipIf(NO_AGENT)('AC-17-38: một đang chạy, ba đang chờ duyệt, chờ nhập, chờ session con → bảng nói ba session được giữ; "Dừng hết" chỉ huỷ session đang chạy, session được giữ làm tiếp được', async () => {
   const { a, desk, ready } = await team();
   const b = await desk({
     files: { '.aidev/workflows/hoi.yaml': ASK }, board: { level: 1, maxSessions: 1 },

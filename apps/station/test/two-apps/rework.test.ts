@@ -1,7 +1,7 @@
 // T-17-40, phần sửa sau review: "Cần sửa" với trạm thật và agent giả (F17 R22, R23, R23b): session mới, PR mới; máy khác thì làm lại từ base.
 import { listDevices } from '@aidev/station-board';
-import { expect } from 'vitest';
-import { type Answer, git, PR_URL, type Seat, SLOW, team, type Turn, withAgent } from './agents.ts';
+import { expect, it } from 'vitest';
+import { type Answer, git, NO_AGENT, PR_URL, type Seat, SLOW, team, type Turn } from './agents.ts';
 
 const REASON = 'Nút sai màu';
 const PR2 = PR_URL.replace(/1$/, '2');
@@ -30,7 +30,7 @@ async function sentBack() {
   return { ...t, b, id };
 }
 
-withAgent('AC-17-13: "Cần sửa" → phải nhận lại; session mới tách từ commit cuối của lần trước, agent nhận lý do; có PR mới, PR cũ không thêm commit, thẻ ghi PR mới', async () => {
+it.skipIf(NO_AGENT)('AC-17-13: "Cần sửa" → phải nhận lại; session mới tách từ commit cuối của lần trước, agent nhận lý do; có PR mới, PR cũ không thêm commit, thẻ ghi PR mới', async () => {
   const { a, b, id } = await sentBack();
   const [[oldBranch, oldTip] = ['', '']] = [...pushed(b)];
   expect([oldTip.length, pushed(b).size]).toEqual([40, 1]);
@@ -52,7 +52,7 @@ withAgent('AC-17-13: "Cần sửa" → phải nhận lại; session mới tách 
   expect(git(repoOf(b), 'diff', '--name-only', oldTip, newTip).trim()).toBe('hai.txt');
 }, 2 * SLOW);
 
-withAgent('AC-17-23: "Cần sửa" rồi đổi người phụ trách sang máy không có lần làm trước → màn nhận ghi làm lại từ base; chưa đồng ý thì không có session; đồng ý thì làm từ base, có link PR cũ', async () => {
+it.skipIf(NO_AGENT)('AC-17-23: "Cần sửa" rồi đổi người phụ trách sang máy không có lần làm trước → màn nhận ghi làm lại từ base; chưa đồng ý thì không có session; đồng ý thì làm từ base, có link PR cũ', async () => {
   const { station, a, b, id, desk } = await sentBack();
   const chi = await desk({ name: 'Chi', agent });
   const assigneeId = listDevices(station.db()).find((d) => d.memberName === 'Chi')?.memberId;
