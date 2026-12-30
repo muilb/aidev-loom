@@ -112,7 +112,7 @@ Từ dùng trong spec này:
   - Mất file dữ liệu → trạm báo lỗi và không khởi động, không tự tạo bảng trống.
 - R32b. **Ai đọc được dữ liệu trạm:** thư mục dữ liệu, khoá riêng của chứng chỉ và thư mục sao lưu chỉ cho tài khoản chạy trạm và quản trị viên của máy đó đọc. Trạm đặt quyền này khi tạo thư mục và kiểm lại lúc khởi động, trước mỗi lần sao lưu. Thư mục dữ liệu rộng quyền hơn → trạm không khởi động và nói cách sửa. Thư mục sao lưu rộng quyền hơn, hoặc không kiểm được quyền (ví dụ ổ mạng) → trạm không ghi bản mới vào đó và báo lỗi. Bản sao lưu không chứa khoá riêng của chứng chỉ: khôi phục sang máy khác thì tạo chứng chỉ mới và từng người xác nhận lại (R2b).
 - R33. App và trạm lệch phiên bản kết nối → chỉ cho xem, và nói rõ bên nào cần cập nhật.
-- R34. Mọi thay đổi trên trạm có lịch sử: ai, máy nào, lúc nào, đổi gì. Lịch sử không sửa được.
+- R34. Mọi thay đổi trên trạm có lịch sử: ai, máy nào, lúc nào, đổi gì. Lịch sử không sửa được. App đọc được phần lịch sử của một thẻ sau một số thứ tự, theo từng đợt, không hổng dòng nào.
 - R35. Trạm chạy trong mạng nội bộ hoặc mạng riêng ảo của nhóm, không mở ra internet. Cổng mặc định là 7443, người giữ trạm đổi được. Không nối trạm thì app không tạo kết nối nào tới trạm và mọi tính năng khác như cũ.
 
 **Về các con số** (R1, R5, R6, R13, R18, R26, R32): là giá trị bắt đầu, chỉnh lại sau sprint thử đầu tiên bằng PR sửa spec này. Số việc cùng lúc, giờ chạy và trần token trong ngày đổi được ở Settings › Trạm.
