@@ -8,7 +8,7 @@
 import { ApiFailure, apiError, type Workflow } from '@aidev/contracts';
 import type { KernelServices, ProjectGate, SessionBasePin } from '@aidev/kernel';
 import {
-  type TeamConfigProblem, readChecks, readPolicy, readProjectGuards, readTeamConstraints,
+  type ChecksRead, type TeamConfigProblem, readChecks, readPolicy, readProjectGuards, readTeamConstraints,
 } from '@aidev/service-config';
 import { workflowChecksErrors } from '@aidev/service-project-checks';
 import { freshIdentity } from './manage.ts';
@@ -48,9 +48,11 @@ function trustGate(row: ProjectRow, workflow: Workflow): ApiFailure | null {
   return failure('trust_required', message, { trust: trustDiff(row.id, row.meta.trustedCommands, row.meta.currentCommands) });
 }
 
-async function configGate(config: ConfigGitPort, row: ProjectRow, workflow: Workflow, appVersion: string | undefined, at: string | undefined): Promise<{
+/** Phần `.aidev/` của cổng; `workflow.validate` gọi cùng hàm (F05 R11). `checksRead`: `checks.yaml` đã đọc; null = không có bước `check`. */
+export async function configGate(config: ConfigGitPort, row: ProjectRow, workflow: Workflow, appVersion: string | undefined, at: string | undefined): Promise<{
   constraints: ApiFailure | null;
   checks: ApiFailure | null;
+  checksRead: ChecksRead | null;
 }> {
   // Base đã chốt = commit cấu hình của session (02 §3.9): mọi file `.aidev/` đọc ở đó; bản nhóm vẫn là `origin/<base>`.
   const ref = at !== undefined ? { ...teamRefOf(row), configAt: at } : teamRefOf(row);
@@ -71,7 +73,7 @@ async function configGate(config: ConfigGitPort, row: ProjectRow, workflow: Work
   }
   const fieldErrors = checks ? workflowChecksErrors(checks, workflow.steps) : {};
   const checkFail = Object.keys(fieldErrors).length > 0 ? failure('validation_failed', 'Bước check không có trong .aidev/checks.yaml', { fieldErrors }) : null;
-  return { constraints, checks: checkFail };
+  return { constraints, checks: checkFail, checksRead: checks };
 }
 
 /**

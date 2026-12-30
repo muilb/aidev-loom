@@ -6,7 +6,7 @@ import { useTranslation } from 'react-i18next';
 import { intlLocale, isLanguage } from '../../i18n/i18n.ts';
 import { tKey } from '../../i18n/keys.ts';
 import { visibleName } from '../../screens/sessions/common/visibleText.ts';
-import { serverBlock } from './model.ts';
+import { isChecksMissing, serverBlock } from './model.ts';
 
 /** Lý do chặn chỉ biết khi tạo (tiền kiểm workspace, file ràng buộc); lý do khác dùng câu của nút Bắt đầu. */
 const REASON_TEXT: Partial<Record<SessionCreateBlockReason, string>> = {
@@ -28,7 +28,9 @@ export interface CreateErrorProps {
 }
 
 /** Câu của lý do chặn; hai lý do có thêm câu riêng theo `details`. */
-function reasonText({ reason, details }: ApiError) {
+function reasonText(error: ApiError) {
+  if (isChecksMissing(error)) return tKey('f02:error.checksMissing');
+  const { reason, details } = error;
   if (details?.['remote'] === true) return tKey('f02:error.reason.namespace_taken_remote');
   if (details?.['brokenWorktree'] === undefined) return REASON_TEXT[reason as SessionCreateBlockReason];
   return details['brokenRecent'] === true ? tKey('f02:error.reason.worktree_recent') : tKey('f02:error.reason.worktree_broken');

@@ -72,6 +72,11 @@ nào đang chạy mà không phải canh giờ: ba thẻ chạy lần lượt t�
 
 Ảnh chuẩn của màn Bảng việc và Settings › Trạm ở `team-board-shots.e2e.ts`: VI và JA, cửa sổ 1280×800 và 1920×1080.
 
+## Lập sprint — T-17-81 (`sprint-plan.e2e.ts`)
+
+Từ soạn kế hoạch tới "Sẵn sàng" (AC-17-46, 49, 50): chọn tám thẻ, gán người và cỡ một lần, đổi thứ tự, mở lại app thì còn nguyên, đưa đi mở
+một sprint, thẻ thứ chín thêm vào sprint đang mở. Mất mạng và hai người cùng lập thì ở `apps/station/test/two-apps/plan*.test.ts`.
+
 ## Ảnh chụp 6 màn VI/JA — AC-16-10 (`phase1-exit.e2e.ts`, T-16-14)
 
 6 màn Phase 1 (F16 §3, R2): Sessions · Workflows · Projects · Memory · Audit · Settings, mỗi màn ở VI và JA,

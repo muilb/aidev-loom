@@ -16,7 +16,7 @@ export type { GitIdentity, RepoInspection, RepoInspector } from './repo-port.ts'
 export type { ConfigGitPort, ConfigReader, ConfigSnapshot, TrustReview } from './trust-config.ts';
 export { extractCommands, trustDiff } from './trust-config.ts';
 export { assertTrusted } from './trust-flow.ts';
-export { createProjectGate } from './gate.ts';
+export { configGate, createProjectGate } from './gate.ts';
 export { grantWorkflowTrust, workflowFileTrust, workflowTrustGate, type WorkflowFileRead, type WorkflowFilesPort } from './workflow-trust.ts';
 export { createProjectReadScope, type ReadScopeDeps } from './read-scope.ts';
 export { type CleanupPort, type SessionWs, sessionWorkspaces } from '@aidev/service-project-cleanup';

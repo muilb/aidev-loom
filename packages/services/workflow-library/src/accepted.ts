@@ -22,6 +22,12 @@ function readAll(db: Db): Map<string, readonly WorkflowTrustFile[]> {
 
 export const acceptedFiles = (db: Db, id: string): readonly WorkflowTrustFile[] => readAll(db).get(id) ?? [];
 
+/** Mã băm của các lệnh soạn. */
+export const draftHash = (d: WorkflowDraft): string => createHash('sha256').update(workflowDraftHashInput(d)).digest('hex');
+
+const writeAll = (db: Db, all: Map<string, readonly WorkflowTrustFile[]>) =>
+  db.prepare('INSERT INTO settings (key, value_json) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value_json = excluded.value_json').run(KEY, JSON.stringify(Object.fromEntries(all)));
+
 /** Như tập tin cậy của project: `changed` = file đã chấp nhận với nội dung khác, `new` = chưa từng, `unreadable` = không đọc được đủ. */
 export function acceptedTrust(known: readonly WorkflowTrustFile[], f: Omit<WorkflowTrustFile, 'sha256'> & { sha256: string | null }): 'trusted' | 'changed' | 'new' | 'unreadable' {
   if (f.sha256 === null) return 'unreadable';
@@ -37,10 +43,18 @@ export function acceptedTrust(known: readonly WorkflowTrustFile[], f: Omit<Workf
 export function acceptWorkflow(
   services: Pick<KernelServices, 'db' | 'events'>, req: { id: string; files: readonly WorkflowTrustFile[]; draft: WorkflowDraft; cause: 'editor' | 'confirmed' },
 ): void {
-  const hash = createHash('sha256').update(workflowDraftHashInput(req.draft)).digest('hex');
   services.events.transact((emit) => {
-    const all = readAll(services.db).set(req.id, req.files);
-    services.db.prepare('INSERT INTO settings (key, value_json) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value_json = excluded.value_json').run(KEY, JSON.stringify(Object.fromEntries(all)));
-    emit({ type: 'workflow_saved', actor: 'user', payload: { id: req.id, hash, cause: req.cause } });
+    writeAll(services.db, readAll(services.db).set(req.id, req.files));
+    emit({ type: 'workflow_saved', actor: 'user', payload: { id: req.id, hash: draftHash(req.draft), cause: req.cause } });
+  });
+}
+
+/** App vừa xoá workflow: file cùng tên xuất hiện lại thì phải xác nhận như file mới. */
+export function forgetWorkflow(services: Pick<KernelServices, 'db' | 'events'>, req: { id: string; hash: string }): void {
+  services.events.transact((emit) => {
+    const all = readAll(services.db);
+    all.delete(req.id);
+    writeAll(services.db, all);
+    emit({ type: 'workflow_deleted', actor: 'user', payload: req });
   });
 }
