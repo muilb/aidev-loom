@@ -1,6 +1,6 @@
 // T-17-92: đọc bảng dán, CSV, Markdown (F17 R47, AC-17-59).
 import { describe, expect, it } from 'vitest';
-import { columnUseOf, guessColumns, guessTableEncoding, readTable, type TableFormat } from '../../src/index.ts';
+import { columnUseOf, guessColumns, guessTableEncoding, readTable, TABLE_LIMITS, type TableFormat } from '../../src/index.ts';
 import { CSV_VI, EXCEL_VI, MARKDOWN_LIST, MARKDOWN_TABLES, SJIS_CSV } from './table-samples.ts';
 
 // `contracts` chỉ dùng lib ES; Node và trình duyệt đều có sẵn lớp này.
@@ -90,4 +90,39 @@ it('R48: tên cột khớp khi khác hoa thường, dấu, chữ rộng hẹp, c
     .toEqual(['title', 'title', 'title', 'size', 'assignee', 'criteria', null, null, null]);
   expect(guessColumns({ format: { kind: 'cells', delimiter: '\t' }, headerAt: 1, columns: ['Việc', 'Tiêu đề', 'Mô tả'] })).toEqual(['title', null, 'request']);
   expect(guessColumns(readTable('Sửa a\nSửa b'))).toEqual(['title']);
+});
+
+it('bảng mã: khớp đúng luật UTF-8 của trình giải mã chuẩn ở mọi cặp byte đầu', () => {
+  const strict = (b: number[]): string => {
+    try {
+      decodeURIComponent(b.map((x) => `%${x.toString(16).padStart(2, '0')}`).join(''));
+      return 'utf-8';
+    } catch {
+      return 'shift_jis';
+    }
+  };
+  const wrong: number[][] = [];
+  for (let a = 0x7f; a < 256; a++) {
+    for (const b of [0x41, 0x7f, 0x80, 0x8f, 0x90, 0x9f, 0xa0, 0xbf, 0xc0]) {
+      for (const tail of [[], [0x80], [0x80, 0xbf], [0x80, 0x41], [0xc0]]) if (guessTableEncoding(Uint8Array.from([a, b, ...tail])) !== strict([a, b, ...tail])) wrong.push([a, b, ...tail]);
+    }
+  }
+  expect(wrong).toEqual([]);
+});
+
+it('file "Unicode Text" của Excel (UTF-16) được nói riêng, khác file không phải chữ', () => {
+  const bytes = (...b: number[]) => guessTableEncoding(Uint8Array.from(b));
+  expect([bytes(0xff, 0xfe, 0x41, 0), bytes(0xfe, 0xff, 0, 0x41), bytes(0x50, 0x4b, 3, 4, 0), bytes()]).toEqual(['utf-16', 'utf-16', null, 'utf-8']);
+});
+
+it('dữ liệu rất dài: mục có 200 000 dòng con vẫn đọc được; quá trần cột hay trần chữ thì nói rõ và không dựng bảng', () => {
+  expect(readTable(`- A\n${'  b\n'.repeat(200_000)}`).rows).toHaveLength(1);
+  const small = 'B,S\n'.repeat(3000);
+  expect(readTable(`Việc,Cỡ\n${'a,'.repeat(20_000)}\n${small}`)).toMatchObject({ tooLarge: 'columns', columns: [], rows: [], skipped: [] });
+  expect(readTable('x'.repeat(TABLE_LIMITS.chars + 1))).toMatchObject({ tooLarge: 'chars', rows: [] });
+  // Cột trống bên phải không phải là bảng quá rộng.
+  const blank = readTable(`Việc,Cỡ${','.repeat(20_000)}\n${small}`);
+  expect([blank.tooLarge, blank.columns, blank.rows.length]).toEqual([undefined, ['Việc', 'Cỡ'], 3000]);
+  const edge = (n: number) => readTable(`${Array.from({ length: n }, (_v, i) => `c${i}`).join('\t')}\nA\tB`).tooLarge;
+  expect([edge(TABLE_LIMITS.columns), edge(TABLE_LIMITS.columns + 1)]).toEqual([undefined, 'columns']);
 });

@@ -67,3 +67,9 @@ it('R47: 200 thẻ thì được, 201 thì không lấy thẻ nào và nói có 
   expect(cardsOf(rows(DRAFT_LIMITS.file)).cards).toHaveLength(200);
   expect(cardsOf(rows(201))).toMatchObject({ cards: [], tooMany: 201 });
 });
+
+it('R48: chữ rộng kiểu Nhật ở ô cỡ và tên vẫn khớp', () => {
+  const people = [{ id: 'M1', name: '田中 太郎' }];
+  const { cards, unknownNames } = cardsOf('タスク\tサイズ\t担当\nA\tＭ\t田中\u3000太郎', { members: people });
+  expect([cards[0]?.draft.size, cards[0]?.sizeText, cards[0]?.draft.assigneeId, unknownNames]).toEqual(['M', undefined, 'M1', []]);
+});

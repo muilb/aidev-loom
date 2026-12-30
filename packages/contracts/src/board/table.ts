@@ -6,6 +6,8 @@ export type TableEncoding = (typeof TABLE_ENCODINGS)[number];
 /** Dấu ngăn cột: tab là ô chép từ Excel. */
 export const TABLE_DELIMITERS = ['\t', ',', ';'] as const;
 export type TableDelimiter = (typeof TABLE_DELIMITERS)[number];
+/** Trần để màn hình không treo; quá trần thì không đọc tiếp và nói rõ. `chars`: số ký tự của cả bảng, `columns`: số cột có chữ. */
+export const TABLE_LIMITS = { chars: 2_000_000, columns: 200 } as const;
 /** Cách đọc; người dùng chọn lại được khi app đoán sai (R47). */
 export type TableFormat = { kind: 'cells'; delimiter: TableDelimiter } | { kind: 'markdown_table' } | { kind: 'markdown_list' };
 
@@ -30,6 +32,8 @@ export interface TableRead {
   columns: string[];
   rows: TableRow[];
   skipped: SkippedRow[];
+  /** Vượt trần nào của `TABLE_LIMITS`; khi đó không có hàng, cột nào. */
+  tooLarge?: keyof typeof TABLE_LIMITS;
 }
 
 /**

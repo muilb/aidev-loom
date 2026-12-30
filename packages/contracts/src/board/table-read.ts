@@ -1,16 +1,38 @@
 // Đọc bảng dán, CSV và Markdown thành hàng và cột (F17 R47, R48, AC-17-59). Chữ nào không vào hàng thì nằm trong `skipped`, không mất im lặng.
-import { type SkippedRow, TABLE_DELIMITERS, type TableDelimiter, type TableEncoding, type TableFormat, type TableRead, type TableRow } from './table.ts';
+import { type SkippedRow, TABLE_DELIMITERS, TABLE_LIMITS, type TableDelimiter, type TableEncoding, type TableFormat, type TableRead, type TableRow } from './table.ts';
 import { columnUseOf } from './table-columns.ts';
 
-/** Bảng mã của file: đúng luật UTF-8 thì là UTF-8, còn lại coi là Shift-JIS. `null`: có byte 0, không phải file chữ (ví dụ `.xlsx`). */
-export function guessTableEncoding(bytes: Uint8Array): TableEncoding | null {
-  if (bytes.includes(0)) return null;
-  try {
-    decodeURIComponent(Array.from(bytes, (b) => `%${b.toString(16).padStart(2, '0')}`).join(''));
-    return 'utf-8';
-  } catch {
-    return 'shift_jis';
+/** Số byte nối tiếp sau byte đầu `b`, và khoảng hợp lệ của byte nối đầu tiên (bỏ cách viết dài thừa, nửa ký tự và số quá lớn); `null` = sai luật. */
+function utf8Tail(b: number): readonly [length: number, low: number, high: number] | null {
+  if (b < 0x80) return [0, 0, 0];
+  if (b >= 0xc2 && b <= 0xdf) return [1, 0x80, 0xbf];
+  if (b >= 0xe0 && b <= 0xef) return [2, b === 0xe0 ? 0xa0 : 0x80, b === 0xed ? 0x9f : 0xbf];
+  if (b >= 0xf0 && b <= 0xf4) return [3, b === 0xf0 ? 0x90 : 0x80, b === 0xf4 ? 0x8f : 0xbf];
+  return null;
+}
+
+function isUtf8(bytes: Uint8Array): boolean {
+  for (let i = 0; i < bytes.length; ) {
+    const tail = utf8Tail(bytes[i++] ?? 0);
+    if (tail === null) return false;
+    let [left, low, high] = tail;
+    for (; left > 0; left--, [low, high] = [0x80, 0xbf]) {
+      const next = bytes[i++] ?? 0;
+      if (next < low || next > high) return false;
+    }
   }
+  return true;
+}
+
+/**
+ * Bảng mã của file: đúng luật UTF-8 thì là UTF-8, còn lại coi là Shift-JIS. `utf-16`: kiểu "Unicode Text" của Excel, app không đọc; người dùng lưu
+ * lại thành CSV UTF-8. `null`: có byte 0, không phải file chữ (ví dụ `.xlsx`).
+ */
+export function guessTableEncoding(bytes: Uint8Array): TableEncoding | 'utf-16' | null {
+  const mark = ((bytes[0] ?? 0) << 8) | (bytes[1] ?? 0);
+  if (mark === 0xfffe || mark === 0xfeff) return 'utf-16';
+  if (bytes.includes(0)) return null;
+  return isUtf8(bytes) ? 'utf-8' : 'shift_jis';
 }
 
 const filled = (cells: readonly string[]): number => cells.filter((c) => c.trim() !== '').length;
@@ -56,9 +78,13 @@ function headerIndex(rows: readonly TableRow[]): number {
   });
 }
 
+const tooLarge = (format: TableFormat, limit: keyof typeof TABLE_LIMITS): TableRead => ({ format, headerAt: null, columns: [], rows: [], skipped: [], tooLarge: limit });
+
 function tableOf(format: TableFormat, all: TableRow[], header: number, outside: SkippedRow[] = []): TableRead {
-  const width = all.reduce((n, r) => Math.max(n, r.cells.length), 0);
-  const pad = (cells: string[]): string[] => [...cells, ...Array<string>(width - cells.length).fill('')];
+  // Ô trống ở cuối hàng không tính: Excel hay lưu cả các cột trống bên phải.
+  const width = all.reduce((n, r) => Math.max(n, r.cells.findLastIndex((c) => c.trim() !== '') + 1), 0);
+  if (width > TABLE_LIMITS.columns) return tooLarge(format, 'columns');
+  const pad = (cells: string[]): string[] => Array.from({ length: width }, (_v, i) => cells[i] ?? '');
   const above = all.slice(0, Math.max(header, 0)).map((r): SkippedRow => ({ at: r.at, reason: 'above_header', text: rowText(r.cells) }));
   return {
     format, headerAt: all[header]?.at ?? null, columns: pad((all[header]?.cells ?? []).map((c) => c.replace(/\s+/g, ' ').trim())),
@@ -127,7 +153,7 @@ function markdownList(text: string): TableRead {
     }
   });
   const rows = items.map(({ at, title, body }) => {
-    const cut = Math.min(...body.filter((l) => l !== '').map(indentOf));
+    const cut = body.reduce((n, l) => (l === '' ? n : Math.min(n, indentOf(l))), Infinity);
     return { at, cells: [title, body.map((l) => l.slice(cut)).join('\n').trim()] };
   });
   return tableOf({ kind: 'markdown_list' }, rows, -1, outside);
@@ -159,6 +185,7 @@ export interface TableReadOptions {
 }
 
 export function readTable(source: string, o: TableReadOptions = {}): TableRead {
+  if (source.length > TABLE_LIMITS.chars) return tooLarge(o.format ?? { kind: 'cells', delimiter: '\t' }, 'chars');
   const text = source.replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n');
   const format = o.format ?? guessFormat(text);
   if (format.kind === 'markdown_table') return markdownTable(text);
