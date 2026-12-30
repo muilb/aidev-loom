@@ -11,7 +11,7 @@ const LINK = { kind: 'compare', via: 'link', url: 'https://git.example.test/new'
 const exited = (over: Partial<ProcessResult> = {}): ProcessResult =>
   ({ outcome: 'exited', exitCode: 0, stdout: `${URL}\n`, stderr: '', truncated: false, durationMs: 1, treeKill: 'job-object', ...over });
 
-function setup(o: { trusted?: string[] | null; clean?: () => Promise<void>; result?: ProcessResult; onRun?: () => void } = {}) {
+function setup(o: { trusted?: string[] | null; clean?: () => Promise<void>; result?: ProcessResult; remote?: string; onRun?: () => void } = {}) {
   const steps: string[] = [];
   const ran: ProcessRunRequest[] = [];
   const linked: Parameters<SessionGitPort['createPr']>[0][] = [];
@@ -20,6 +20,7 @@ function setup(o: { trusted?: string[] | null; clean?: () => Promise<void>; resu
   const port = withPrCommand(base, {
     trust: createRuntimeTrust((hash) => (hash === 'H' && trusted ? [prCommand(trusted)] : null)),
     cleanSession: (id) => (steps.push(`clean ${id}`), o.clean?.() ?? Promise.resolve()),
+    remoteUrl: () => Promise.resolve(o.remote ?? 'git@git.example.test:team/app.git'),
     runner: {
       run: (req) => (steps.push('run'), ran.push(req), o.onRun?.(), Promise.resolve(o.result ?? exited())),
       runShell: () => Promise.reject(new Error('không dùng')),
@@ -67,6 +68,16 @@ describe('engine-host — lệnh tạo PR của project (T-10-28)', () => {
     expect(await t.create()).toEqual({ ...LINK, ...why });
     expect(t.steps).toEqual(['clean S1', 'run', 'link']);
     expect(t.linked[0]?.linkOnly).toBe(true);
+  });
+
+  it.each<[string, string, boolean]>([
+    ['cùng máy chủ, remote https có cổng', 'https://dev@git.example.test:8443/team/app.git', true],
+    ['cùng máy chủ, khác hoa thường', 'ssh://git@GIT.example.test:22/team/app.git', true],
+    ['máy chủ khác', 'https://git.khac.test/team/app.git', false],
+    ['tên máy chủ chỉ giống phần đuôi', 'https://example.test/team/app.git', false],
+    ['remote là thư mục', 'D:/kho/app.git', false],
+  ])('R6e: link PR chỉ nhận khi cùng máy chủ với remote: %s', async (_name, remote, ok) => {
+    expect(await setup({ remote }).create()).toEqual(ok ? { kind: 'pr', url: URL, via: 'command' } : { ...LINK, fallbackReason: 'command_no_url' });
   });
 
   it('R6e: không làm sạch được cây → không chạy lệnh, `command_failed`', async () => {

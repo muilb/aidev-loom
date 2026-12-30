@@ -34,7 +34,7 @@ import { engineCatalog } from './project-workflows.ts';
 import { userWorkflowTrust } from './user-workflow-trust.ts';
 import { userWorkflows } from './user-workflows.ts';
 import { withPrCommand } from './pr-command.ts';
-import { sessionGitPort } from './session-git.ts';
+import { originUrl, sessionGitPort } from './session-git.ts';
 import { type CheckedWorkflowFiles, checkedWorkflowFiles } from './workflow-trust.ts';
 import { pendingConfigStore } from './pending-config.ts';
 import { sessionWorktreePort } from './worktrees.ts';
@@ -207,7 +207,7 @@ export function startEngine(opts: EngineOptions): Engine {
     // `ctx.checks` thật (T-08-05): runner check + làm sạch cây ghim gitDir của worktree, bọc kiểm tin cậy, `prepare` ngoài cùng.
     const checks = config && git?.workspace && worktrees ? checksWiring({ services, aidevHome: opts.aidevHome, config, workspace: git.workspace, worktrees, git: git.git }) : undefined;
     const wired = config ? sessionConfigWiring(services, config, appVersion, checks?.base, git ? { git: git.git, store: createPluginStore(opts.aidevHome), onError, promptFile: workflow.promptFile, assertCommands: workflow.assertCommands } : undefined) : undefined;
-    const sessionGit = git?.workspace && wired && checks ? withPrCommand(sessionGitPort({ git: git.git, mutex: git.mutex, gh: git.gh, appVersion }), { trust: wired.trust, cleanSession: checks.cleanSession }) : undefined;
+    const sessionGit = git?.workspace && wired && checks ? withPrCommand(sessionGitPort({ git: git.git, mutex: git.mutex, gh: git.gh, appVersion }), { trust: wired.trust, cleanSession: checks.cleanSession, remoteUrl: (at) => originUrl(git.git, at) }) : undefined;
     const sessionConfig = wired && checks ? checks.withPrepare(wired) : wired;
     const projectAgents = projectAgentConfig(services, { config, appVersion, onError });
     const runtime = withWorkflowRoleCheck(createEngineRuntime({ services, home: opts.aidevHome, providers, onError, projectGate, worktrees, sessionGit, sessionConfig, projectAgents, readScope: effectiveReadScope(services, config), ...ports }), services, projectAgents);
