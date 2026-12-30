@@ -7,7 +7,7 @@ import { type Card, CARD_LIMITS } from './card.ts';
 import { DRAFT_LIMITS } from './draft.ts';
 import { PLAN_MAX } from './plan.ts';
 
-/** Tên của khối; bên trong là JSON theo `SuggestionSchema`. Chỉ đọc ở câu trả lời của lượt "Nhờ AI gợi ý". */
+/** Tên của khối; bên trong là JSON theo `SuggestionSchema`. Đọc ở mọi câu trả lời kể từ lượt "Nhờ AI gợi ý" trong cùng chat; chỉ khối mới nhất dùng được, khối cũ hiện là đã có bản mới hơn. */
 export const SUGGEST_FENCE = 'aidev-sprint';
 
 const text = (max: number) => z.string().transform((s) => redactSecrets(s.trim())).pipe(z.string().min(1).max(max));
