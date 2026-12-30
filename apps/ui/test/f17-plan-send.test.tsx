@@ -259,7 +259,8 @@ describe('F17 R41: đang gửi, dừng và đưa tiếp', () => {
     await inArea('Đã dừng');
     act(() => env.fake.setStatus({ connection: 'online' }));
     await waitFor(() => expect(button('Đưa tiếp').disabled).toBe(false));
-    // Bảng trên màn chưa kịp có thay đổi này.
+    // Thẻ đã sửa trong kế hoạch thì có lệnh mới, nên engine kiểm lại; bảng trên màn chưa kịp có thay đổi này.
+    await env.user.selectOptions(field('Cỡ của WS-27'), 'S');
     Object.assign(cardOf(env, 27), { criteria: [] });
     await env.user.click(button('Đưa tiếp'));
     expect((await within(area()).findByRole('alert')).textContent).toBe('Chưa gửi thẻ nào: kế hoạch có thẻ vừa đổi hoặc còn thiếu mục. Xem lại từng dòng.');
@@ -333,18 +334,36 @@ describe('F17 R41: đang gửi, dừng và đưa tiếp', () => {
     expect(button('Đưa tiếp').disabled).toBe(false);
   });
 
-  it('F17 R40: sprint khác vừa được mở thì dừng, chưa thẻ nào đi, chọn lại sprint được', async () => {
+  it('F17 R40: sprint khác vừa được mở thì chưa gửi gì, hộp nói lý do và cho chọn lại', async () => {
     const env = await openNine();
     await env.user.click(openButton(9));
     // Người khác mở sprint ngay sau lúc bấm, bảng trên màn chưa kịp đọc lại.
     env.board.sprints.push(fakeSprint(4, { name: 'Sprint khác', state: 'open' }));
     await env.user.click(button('Đưa 9 thẻ đi'));
-    await inArea('Đã dừng, mới đưa 0/9 thẻ. Project này vừa có sprint khác được mở.');
+    expect((await within(screen.getByRole('dialog')).findByRole('alert')).textContent).toBe('Sprint đang mở của project vừa đổi ở nơi khác. Chọn lại nơi đưa các thẻ vào.');
+    expect((await env.stored())?.send).toBeNull();
     act(() => env.engine.emit('board', [{ type: 'changed', projectId: WEB, cardId: null }]));
-    await env.user.click(button('Chọn lại sprint…'));
     await env.user.click(await screen.findByRole('radio', { name: 'Thêm vào Sprint khác' }));
     await env.user.click(button('Đưa 9 thẻ đi'));
     await inArea('Đã đưa xong 9/9 thẻ.');
+  });
+
+  it('F17 R41: đang dừng mà sprint đó đã đóng, sprint khác được mở → "Đưa tiếp" không gửi gì, chọn lại sprint rồi đưa nốt', async () => {
+    const env = await openNine({ onSend: cutAfter(5) });
+    await send(env, 9);
+    await inArea('Đã dừng, mới đưa 5/9 thẻ.');
+    act(() => env.fake.setStatus({ connection: 'online' }));
+    for (const s of env.board.sprints) s.state = 'closed';
+    env.board.sprints.push(fakeSprint(4, { name: 'Sprint khác', state: 'open' }));
+    await waitFor(() => expect(button('Đưa tiếp').disabled).toBe(false));
+    await env.user.click(button('Đưa tiếp'));
+    await inArea('Đã dừng, mới đưa 5/9 thẻ. Sprint đang mở của project vừa đổi ở nơi khác.');
+    expect(cardOf(env, 26).state).toBe('backlog');
+    act(() => env.engine.emit('board', [{ type: 'changed', projectId: WEB, cardId: null }]));
+    await env.user.click(button('Chọn lại sprint…'));
+    await env.user.click(await screen.findByRole('radio', { name: 'Thêm vào Sprint khác' }));
+    await env.user.click(button('Đưa 4 thẻ đi'));
+    await inArea('Đã đưa xong 4/4 thẻ.');
   });
 
   it('AC-17-52: trạm từ chối thẻ thứ 3: các thẻ kia vẫn đi, thẻ đó ở lại kèm lý do, xem lại rồi đưa đi tiếp được', async () => {
