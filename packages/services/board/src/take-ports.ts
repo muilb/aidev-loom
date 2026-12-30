@@ -14,7 +14,7 @@ export function takePorts(mirror: Mirror, accept: Accept): { read: ReadBoard; ac
         const state = await accept.states(projectId, cards.map((card) => ({ card, claim: null })), planFor);
         return (card) => {
           const plan = planFor(card);
-          return { accepted: state.get(card.id) === 'accepted', blocked: plan?.blocked ?? null, agentReady: plan?.agentReady === true };
+          return { accepted: state.get(card.id)?.accept === 'accepted', blocked: plan?.blocked ?? null, agentReady: plan?.agentReady === true, pr: accept.prBlock(card, plan) };
         };
       },
     },

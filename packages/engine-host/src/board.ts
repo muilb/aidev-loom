@@ -1,8 +1,8 @@
 // Nối cổng của engine vào `service-board` (F17, plan §3): cài đặt trạm và khoá máy do main cất.
 import { withRefView } from '@aidev/adapter-git';
-import { API_VERSION, ApiFailure, type ApiName, apiError, type ApiOutput, DEFAULT_BOARD_SETTINGS, type ExpectedWorkflow, type Workflow } from '@aidev/contracts';
-import type { HandlerRegistrar } from '@aidev/kernel';
-import { type BoardDeps, registerBoardHandlers, type SessionPort } from '@aidev/service-board';
+import { API_VERSION, ApiFailure, type ApiName, apiError, type ApiOutput, type ApiParsedInput, type PrContinues, DEFAULT_BOARD_SETTINGS, type ExpectedWorkflow, type Workflow } from '@aidev/contracts';
+import { forkSession, type HandlerRegistrar, runtimeOf } from '@aidev/kernel';
+import { type BoardDeps, registerBoardHandlers, type ReworkPort, type SessionPort } from '@aidev/service-board';
 import { createPrStore } from '@aidev/service-pr-feedback';
 import { createProjectStore } from '@aidev/service-project';
 import { createSettingsStore } from '@aidev/service-settings';
@@ -90,8 +90,11 @@ export function workflowPort(dispatch: RouterHost['dispatch'] | undefined): Boar
   return askShared((...asked) => within(LOOK_MS, withRefView(() => look(...asked), LOOK_MS), UNREADABLE));
 }
 
+/** Tách session rồi đẩy tiếp vào PR đang review (F10 R8b): lệnh `session.fork` của màn hình không có phần này. Trả mã session. */
+export type ContinuePort = (input: ApiParsedInput<'session.fork'>, continues: PrContinues) => Promise<string>;
+
 /** Tạo session qua router như từ màn hình: cùng cổng tin cậy, hàng đợi, ngân sách và bước duyệt (R16). */
-export function sessionPort(dispatch: RouterHost['dispatch'] | undefined, tokenCap: () => number, fixes: SessionPort['fixes']): SessionPort {
+export function sessionPort(dispatch: RouterHost['dispatch'] | undefined, tokenCap: () => number, fixes: SessionPort['fixes'], continuePr?: ContinuePort): SessionPort {
   const call = caller(dispatch);
   return {
     tokenCap, fixes,
@@ -99,7 +102,11 @@ export function sessionPort(dispatch: RouterHost['dispatch'] | undefined, tokenC
       const { workflow } = await (forkFrom === null ? call('query', 'workflow.get', { id, projectId }) : forkedWorkflow(call, projectId, id, forkFrom));
       return workflow.params?.['approvePlan']?.type === 'boolean';
     },
-    async create({ projectId, ...input }, forkFrom) {
+    async create({ projectId, ...input }, forkFrom, continues) {
+      if (forkFrom !== null && continues !== null) {
+        if (!continuePr) throw new ApiFailure(apiError('unsupported', 'Máy này chưa sửa tiếp trong PR được', { reason: 'not_configured' }));
+        return continuePr({ sessionId: forkFrom, ...input }, continues);
+      }
       const made = forkFrom === null ? call('command', 'session.create', { projectId, ...input }) : call('command', 'session.fork', { sessionId: forkFrom, ...input });
       return (await made).session.id;
     },
@@ -126,18 +133,23 @@ export interface BoardWiring {
   onEdited(listener: () => void): void;
   /** "Dừng hết" vừa được bấm: phần giao sửa theo góp ý đang chạy dở phải dừng (F17 R17). */
   onStopAll(): void;
+  /** PR của lần sửa; hỏi lúc dùng vì phần góp ý đăng ký sau. `null` = máy không đọc được PR nào. */
+  rework(): ReworkPort | null;
   onClose: ((stop: () => void) => void) | undefined;
   onError: ((err: unknown) => void) | undefined;
 }
 
-export function boardRegistrar({ key, dispatch, onEdited, onStopAll, onClose, onError }: BoardWiring): HandlerRegistrar {
+export function boardRegistrar({ key, dispatch, onEdited, onStopAll, rework, onClose, onError }: BoardWiring): HandlerRegistrar {
   return (r) => {
     const settings = createSettingsStore(r.services);
     const projects = createProjectStore(r.services.db);
     const feedback = createPrStore(r.services);
+    const rt = runtimeOf(r.services);
+    const continuePr: ContinuePort | undefined = rt && (async (input, continues) => (await forkSession(r.services, rt, r.publish.bind(r), input, { sha: continues.sha, continues })).id);
     const stop = registerBoardHandlers(r, {
+      pr: { look: async (id) => (await rework()?.look(id)) ?? null, refresh: async (id, maxAgeMs) => rework()?.refresh(id, maxAgeMs) },
       key, settings: { get: () => settings.get().board ?? DEFAULT_BOARD_SETTINGS, write: (patch) => settings.writeBoard(patch), onEdited },
-      workflow: workflowPort(dispatch), sessions: sessionPort(dispatch, () => settings.get().budget.session.tokens, { ids: () => feedback.fixSessions(), stopStarting: onStopAll }), onError,
+      workflow: workflowPort(dispatch), sessions: sessionPort(dispatch, () => settings.get().budget.session.tokens, { ids: () => feedback.fixSessions(), stopStarting: onStopAll }, continuePr), onError,
       projects: {
         linked: () => projects.active().filter((p) => p.meta.settings.board).map((p) => p.id),
         link: (id, stationProjectId) => projects.linkStation(id, stationProjectId),

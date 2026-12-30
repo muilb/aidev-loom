@@ -306,6 +306,8 @@
     "transition_not_allowed": "Trạm không cho chuyển thẻ này. Thẻ có thể vừa đổi ở nơi khác.",
     "station_offline": "Đang mất kết nối tới trạm, chưa gửi được.",
     "not_implemented": "Bản app này chưa có chức năng này.",
+    "fix_running": "PR của thẻ đang được sửa theo góp ý. Session đó xong thì bắt đầu được.",
+    "pr_unreadable": "Chưa đọc lại được PR đang review nên chưa bắt đầu. Kiểm tra kết nối tới GitHub rồi thử lại.",
     "other": "Không thực hiện được ({{code}})."
   },
   "action": {
@@ -431,6 +433,8 @@
     "project_untrusted": "project chưa được tin cậy",
     "workflow_untrusted": "workflow chưa được tin cậy",
     "agent_not_ready": "agent chưa đăng nhập",
+    "fix_running": "đang sửa PR này theo góp ý",
+    "pr_unreadable": "chưa đọc lại được PR đang review",
     "sessions_full": "đã chạy đủ số việc cùng lúc",
     "approvals_full": "nhiều việc đang đợi duyệt",
     "failed_streak": "nhiều việc lỗi liên tiếp, bấm \"Nhận tiếp\" khi đã xem",

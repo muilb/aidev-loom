@@ -306,6 +306,8 @@
     "transition_not_allowed": "ステーションがこの移動を許可しませんでした。別の場所で変更された可能性があります。",
     "station_offline": "ステーションとの接続が切れているため、送信できません。",
     "not_implemented": "このバージョンのアプリには、この機能がまだありません。",
+    "fix_running": "このタスクの PR はコメントに沿って修正中です。そのセッションが終わると開始できます。",
+    "pr_unreadable": "レビュー中の PR を読み込み直せないため、開始していません。GitHub への接続を確認してやり直してください。",
     "other": "実行できませんでした（{{code}}）。"
   },
   "action": {
@@ -431,6 +433,8 @@
     "project_untrusted": "プロジェクトが信頼されていません",
     "workflow_untrusted": "workflow が信頼されていません",
     "agent_not_ready": "エージェントがログインしていません",
+    "fix_running": "この PR をコメントに沿って修正中です",
+    "pr_unreadable": "レビュー中の PR を読み込み直せていません",
     "sessions_full": "同時に実行できる数に達しています",
     "approvals_full": "承認待ちのタスクが多くあります",
     "failed_streak": "失敗が続いています。確認後に「引き受けを再開」を押してください",

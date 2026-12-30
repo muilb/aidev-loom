@@ -19,7 +19,17 @@ export const shownWork = (item: AcceptPreview, card: Card) =>
   item.workflowId === null ? { size: item.size ?? card.size, workflow: card.workflow } : { size: item.size, workflow: item.workflowId };
 
 /** Một bản nội dung đã hiện; đổi bất cứ phần nào thì là bản khác. */
-export const versionKey = (i: AcceptPreview) => JSON.stringify([i.cardId, i.contentHash, i.workflow?.source, i.workflow?.hash, i.fromBase, i.size, i.workflowId]);
+export const versionKey = (i: AcceptPreview) => JSON.stringify([i.cardId, i.contentHash, i.workflow?.source, i.workflow?.hash, i.fromBase, i.size, i.workflowId, i.pr]);
+
+/**
+ * Nơi sửa gửi lại khi nhận (R23): sửa tiếp khi đủ điều kiện, không thì PR mới. `null` = không phải lần sửa trong PR; `undefined` = chưa đọc
+ * được PR nên chưa nhận được, không tự chuyển sang PR mới.
+ */
+export function placeOf({ pr }: AcceptPreview): AcceptItem['pr'] {
+  if (pr === null) return null;
+  if (pr.newPrReason !== null) return { target: 'new_pr', headSha: null };
+  return pr.block === 'pr_unreadable' ? undefined : { target: 'continue', headSha: pr.headSha };
+}
 
 export interface AcceptRow {
   item: AcceptPreview;
@@ -39,7 +49,8 @@ export function acceptRows(items: readonly AcceptPreview[], opened: ReadonlySet<
   return items.map((item) => {
     const key = versionKey(item);
     const { cardId, contentHash, fromBase, workflow, blocked } = item;
-    const sent = blocked === null && workflow !== null ? { cardId, contentHash, fromBase, workflow } : null;
+    const pr = placeOf(item);
+    const sent = blocked === null && workflow !== null && pr !== undefined ? { cardId, contentHash, fromBase, workflow, pr } : null;
     const changed = !opened.has(key);
     return { item, key, sent, changed, checked: sent !== null && (choices.get(key) ?? (!changed && hiddenCount(item.agentRequest) === 0)) };
   });

@@ -1,10 +1,11 @@
 // T-17-36: lần sửa sau review trên engine thật, git thật, remote bare và trạm giả qua HTTPS (F17 R23; AC-17-13, AC-17-23). Lần đầu và lần sửa
 // đều bấm "Bắt đầu" ở bảng việc, nên test đi hết: nhận việc, giữ thẻ, tìm session trước, tách từ commit cuối của nó.
-import { type BoardSnapshot, type Card, type StationKeyRequest, workflowTrustFiles, type WorkflowTrustInfo } from '@aidev/contracts';
+import { type ApiInput, type ApiOutput, type BoardSnapshot, type Card, type StationKeyRequest, workflowTrustFiles, type WorkflowTrustInfo } from '@aidev/contracts';
 import { fakeStation, HELLO, json } from '@aidev/service-station-link/testing';
+import path from 'node:path';
 import { afterEach, expect, it, vi } from 'vitest';
 import { stationKeyChannel } from '../src/index.ts';
-import { agentStep, checksYaml, checkStep, commitStep, git, PR_STEP, PR_URL, scenario } from './check-scenario.ts';
+import { agentStep, checksYaml, checkStep, commitStep, git, PR_STEP, PR_URL, put, scenario, type ScenarioOptions } from './check-scenario.ts';
 
 const ID = '01J0000000000000000000000A';
 const CARD: Card = {
@@ -47,11 +48,15 @@ async function station() {
   return { ...s, state, change };
 }
 
-it('AC-17-13, AC-17-23: PR bị yêu cầu sửa → session mới tách từ commit cuối của lần trước, có code của lần đó, ra branch và PR mới; mất commit thì phải nhận làm lại từ base', { timeout: 180_000 }, async () => {
+type Shown = ApiOutput<'board.acceptPreview'>['items'][number];
+type Target = NonNullable<ApiInput<'board.card.accept'>['items'][number]['pr']>['target'];
+
+/** Engine thật nối trạm giả, một thẻ đã giao; mỗi lượt agent ghi một file. */
+async function setup(gh?: ScenarioOptions['gh'], prUrl = PR_URL) {
   const key = stationKeyChannel(null, (m: StationKeyRequest) => queueMicrotask(() => key.onResult({ type: 'station_key', requestId: m.requestId, ok: true })));
   const writes: Record<string, string>[] = [{ 'a.ts': 'export const a = 2;\n' }, { 'b.ts': 'export const b = 1;\n' }, { 'c.ts': 'export const c = 1;\n' }];
   const s = await scenario({
-    files: () => ({ ...checksYaml({ unit: { run: 'git --version', timeout: 60 } }), '.aidev/workflows/sua.yaml': JSON.stringify(FLOW) }), agent: () => writes.shift(), remote: true, stationKey: key,
+    files: () => ({ ...checksYaml({ unit: { run: 'git --version', timeout: 60 } }), '.aidev/workflows/sua.yaml': JSON.stringify(FLOW) }), agent: () => writes.shift(), remote: true, stationKey: key, ...(gh && { gh }),
   });
   const { projectId } = s;
   const info = await s.call<WorkflowTrustInfo>('query', 'workflow.trustInfo', { projectId, id: 'sua' });
@@ -67,29 +72,37 @@ it('AC-17-13, AC-17-23: PR bị yêu cầu sửa → session mới tách từ co
 
   /** Trạm báo PR bị yêu cầu sửa; chờ app thấy. */
   const reworked = async (rev: number, ...reasons: string[]) => {
-    t.change({ rev, prUrl: PR_URL, rework: reasons.map((reason) => ({ reason, prUrl: PR_URL })) });
+    t.change({ rev, state: 'ready', prUrl, rework: reasons.map((reason) => ({ reason, prUrl })) });
     await vi.waitFor(async () => expect((await s.call<{ board: BoardSnapshot }>('query', 'board.get', { projectId })).board.seq).toBe(t.state.seq), { timeout: 20_000 });
   };
   /** Nhận việc rồi bấm "Bắt đầu"; chờ session chạy xong. */
   const preview = async () => {
-    const { items } = await s.call<{ items: { cardId: string; contentHash: string; fromBase: boolean; workflow: unknown; blocked: unknown }[] }>('query', 'board.acceptPreview', { projectId });
+    const { items } = await s.call<{ items: Shown[] }>('query', 'board.acceptPreview', { projectId });
     return items;
   };
-  const start = async (fromBase = false) => {
+  const accept = async (fromBase = false, target: Target = 'new_pr') => {
     const items = await preview();
     expect(items).toMatchObject([{ fromBase, blocked: null }]);
-    await s.call('command', 'board.card.accept', { projectId, items: items.map(({ cardId, contentHash, fromBase, workflow }) => ({ cardId, contentHash, fromBase, workflow })) });
+    await s.call('command', 'board.card.accept', { projectId, items: items.map(({ cardId, contentHash, fromBase, workflow, pr }) => ({ cardId, contentHash, fromBase, workflow, pr: pr && { target, headSha: pr.headSha } })) });
+  };
+  const start = async () => {
     const { sessionId } = await s.call<{ sessionId: string }>('command', 'board.card.start', { projectId, cardId: CARD.id, expectedRev: t.state.card.rev });
     const x = s.view(sessionId);
     expect(await x.settled()).toBe('succeeded');
     return x;
   };
+  return { s, t, reworked, preview, accept, start, run: async (...how: Parameters<typeof accept>) => (await accept(...how), start()) };
+}
 
-  const first = await start();
+it('AC-17-13, AC-17-23: PR bị yêu cầu sửa, chọn mở PR mới → session mới tách từ commit cuối của lần trước, có code của lần đó, ra branch và PR mới; mất commit thì phải nhận làm lại từ base', { timeout: 180_000 }, async () => {
+  const { s, reworked, preview, run } = await setup();
+  const first = await run();
   const done = git(first.workspace().path, 'rev-parse', 'HEAD');
   await reworked(5, 'Thiếu b');
 
-  const second = await start();
+  // Trang này không phải GitHub nên máy không đọc được PR (F10 R15).
+  expect(await preview()).toMatchObject([{ pr: { newPrReason: 'host_unsupported', block: null } }]);
+  const second = await run();
   const at = second.workspace();
   expect(at.branch).not.toBe(first.workspace().branch);
   expect(git(at.path, 'rev-parse', 'HEAD~1')).toBe(done);
@@ -111,6 +124,45 @@ it('AC-17-13, AC-17-23: PR bị yêu cầu sửa → session mới tách từ co
   git(s.repo, 'reflog', 'expire', '--expire=now', '--all');
   git(s.repo, 'gc', '--prune=now', '-q');
   expect(await preview()).toMatchObject([{ fromBaseReason: 'commit_lost' }]);
-  const third = await start(true);
+  const third = await run(true);
   expect(git(third.workspace().path, 'rev-parse', 'HEAD~1')).toBe(git(s.repo, 'rev-parse', 'main'));
+});
+
+it('AC-17-13, AC-17-42: sửa tiếp trong PR đang review → commit mới nằm trong branch cũ, không mở PR nào; người khác đẩy commit thì phải nhận lại', { timeout: 180_000 }, async () => {
+  const url = 'https://github.com/team/app/pull/8';
+  const page = { pageInfo: { hasPreviousPage: false }, nodes: [] };
+  const pr = { state: 'OPEN', isCrossRepository: false, headRefName: '', headRefOid: '', updatedAt: '2026-12-30T01:00:00Z', author: null, latestOpinionatedReviews: null, reviews: page, comments: page, reviewThreads: page };
+  const graphql = () => JSON.stringify({ data: { rateLimit: { cost: 1, remaining: 4000, limit: 5000, resetAt: '2026-12-30T02:00:00Z' }, repository: { pullRequest: pr } } });
+  const { s, t, reworked, preview, accept, start, run } = await setup((args) => (args.includes('graphql') ? graphql() : args[1] === 'create' ? `${url}\n` : args[1] === 'view' ? JSON.stringify(pr) : undefined), url);
+  // `origin` phải là địa chỉ GitHub thì mới đọc PR; git vẫn ra repo bare ở máy.
+  const bare = git(s.repo, 'config', 'remote.origin.url').replaceAll('\\', '/');
+  git(s.repo, 'config', `url.${bare}.insteadOf`, 'https://github.com/team/app.git');
+  git(s.repo, 'config', 'remote.origin.url', 'https://github.com/team/app.git');
+
+  const { branch } = (await run()).workspace();
+  const pushed = s.remoteRef(branch);
+  Object.assign(pr, { headRefName: branch, headRefOid: pushed });
+  await reworked(5, 'Thiếu b');
+  expect(await preview()).toMatchObject([{ pr: { prUrl: url, headSha: pushed, newPrReason: null, foreign: null, block: null } }]);
+  await run(false, 'continue');
+  const fixed = s.remoteRef(branch);
+  expect(git(bare, 'rev-parse', `${fixed}~1`)).toBe(pushed);
+  expect(git(bare, 'diff', '--name-only', pushed, fixed)).toBe('b.ts');
+  expect(s.prCreates).toHaveLength(1);
+
+  // Đã nhận xong thì có người đẩy thêm một commit vào PR.
+  pr.headRefOid = fixed;
+  await reworked(6, 'Thiếu b', 'Thiếu c');
+  await accept(false, 'continue');
+  const other = path.join(s.root, 'máy người review');
+  git(s.root, 'clone', '-q', '-b', branch, bare, other);
+  put(other, { 'd.ts': 'export const d = 1;\n' });
+  git(other, 'add', '-A');
+  git(other, 'commit', '-q', '-m', 'gợi ý');
+  git(other, 'push', '-q', 'origin', branch);
+  pr.headRefOid = git(other, 'rev-parse', 'HEAD');
+  const claims = t.state.claims;
+  await expect(start()).rejects.toThrow(/not_accepted/);
+  expect(t.state.claims).toBe(claims);
+  expect(await preview()).toMatchObject([{ pr: { newPrReason: null, foreign: { count: 1, authors: [{ name: 'T', bot: false }], files: [{ path: 'd.ts' }] } } }]);
 });

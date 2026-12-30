@@ -6,6 +6,7 @@ import { createHash } from 'node:crypto';
 import { afterEach, describe, expect, it } from 'vitest';
 import type { PrRead } from '@aidev/service-pr-feedback';
 import type { PrFixInput } from '@aidev/service-pr-fix';
+import type { ReworkPort } from '@aidev/service-board';
 import { connectPrFeedback } from '../src/pr-feedback.ts';
 
 let env: Harness;
@@ -50,7 +51,9 @@ function setup({ card = null as string | null } = {}) {
   const crash = { afterCreated: false };
   /** `before` chạy ngay trước khi lõi ghi session. */
   const stop = { count: 0, before: () => {} };
+  const rework: { port?: ReworkPort } = {};
   connectPrFeedback(env.router, {
+    onRework: (port) => (rework.port = port),
     read: () => Promise.resolve(remote.next), cardInReview: () => Promise.resolve(card), stops: () => stop.count,
     fork: (input, onCreated) => {
       forks.push(input);
@@ -68,6 +71,7 @@ function setup({ card = null as string | null } = {}) {
   const start = (over: Partial<Start> = {}) => env.call('pr.feedback.start', { sessionId: A, headSha: HEAD, items: pick(item('1')), frameId: FRAME, ...over });
   const refused = (over: Partial<Start> = {}) => start(over).then(() => 'đã giao', (e: { error: { code: string; reason?: string } }) => [e.error.code, e.error.reason]);
   return {
+    rework: () => rework.port?.look(A), refreshRework: (ms: number) => rework.port?.refresh(A, ms),
     db, forks, givenTo, givenInside, crash, stop, start, refused, pushed, reading,
     remote: (over: Partial<PrReading>, more: Partial<Read> = {}) => void (remote.next = { reading: reading(over), foreign: null, newPrReason: null, rate: null, ...more }),
     fail: (error: 'offline' | 'gh_missing') => void (remote.next = { error, rate: null }),
@@ -131,6 +135,24 @@ it('AC-10-40: PR đang có session sửa, hoặc bấm giao hai lần liền →
   expect(await t.refused({ newPr: true })).toEqual(['conflict', 'fix_running']);
   expect((await t.view())?.target.blockContinue).toEqual({ reason: 'fix_running', sessionId: id('F1') });
   expect(t.forks).toHaveLength(1);
+});
+
+it('AC-17-42, AC-17-44: lần sửa của thẻ hỏi cùng kho góp ý và cùng điều kiện; không tra lại bảng; đọc hỏng thì báo chưa đọc được', async () => {
+  const t = setup({ card: CARD });
+  expect(await t.rework()).toMatchObject({ prUrl: PR, headSha: null, block: 'pr_unreadable' });
+  await t.refreshRework(0);
+  expect(await t.rework()).toEqual({ prUrl: PR, headSha: HEAD, branch: 'aidev/an/1-dang-nhap', newPrReason: null, foreign: null, block: null });
+  t.fail('offline');
+  await t.refreshRework(60_000);
+  expect((await t.rework())?.block).toBeNull();
+  await t.refreshRework(0);
+  expect(await t.rework()).toMatchObject({ headSha: HEAD, block: 'pr_unreadable' });
+  t.remote({ state: 'merged' });
+  await t.refreshRework(0);
+  expect(await t.rework()).toMatchObject({ newPrReason: 'pr_not_open', block: null });
+  t.remote({});
+  await t.start();
+  expect(await t.rework()).toMatchObject({ block: 'fix_running' });
 });
 
 it('AC-10-41: vòng hai tách từ session của vòng một và dùng yêu cầu gốc, không lặp góp ý cũ', async () => {

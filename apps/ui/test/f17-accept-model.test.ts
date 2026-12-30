@@ -4,7 +4,7 @@ import { acceptRows, shownWork, versionKey, waitingForMe, type AcceptPreview } f
 import { FAKE_MEMBERS, fakeCard, fakeClaim, fakeId } from '../src/screens/board/fake-data.ts';
 
 const item = (over: Partial<AcceptPreview> = {}): AcceptPreview => ({
-  cardId: fakeId('C', 1), contentHash: 'a'.repeat(64), agentRequest: 'x', workflow: { source: 'built-in', hash: 'b'.repeat(64) }, fromBase: false, blocked: null, size: 'S', workflowId: 'implement', ...over,
+  cardId: fakeId('C', 1), contentHash: 'a'.repeat(64), agentRequest: 'x', workflow: { source: 'built-in', hash: 'b'.repeat(64) }, fromBase: false, blocked: null, pr: null, size: 'S', workflowId: 'implement', ...over,
 });
 
 describe('accept-model', () => {
@@ -22,6 +22,17 @@ describe('accept-model', () => {
     expect(checked(item({ blocked: 'project_untrusted' }))).toBe(false);
     expect(checked(item({ workflow: null }))).toBe(false);
     expect(checked(item(), new Set())).toBe(false);
+  });
+
+  it('R23: gửi lại đúng nơi sửa đã hiện; chưa đọc được PR thì không tự chuyển sang PR mới; commit cuối đổi là bản khác', () => {
+    const pr = { prUrl: 'https://github.com/a/b/pull/1', headSha: 'a'.repeat(40), newPrReason: null, foreign: null, block: null };
+    const sent = (over: Partial<NonNullable<AcceptPreview['pr']>>) => acceptRows([item({ pr: { ...pr, ...over } })], new Set(), new Map())[0]?.sent?.pr;
+    expect(sent({})).toEqual({ target: 'continue', headSha: pr.headSha });
+    expect(sent({ newPrReason: 'pr_not_open' })).toEqual({ target: 'new_pr', headSha: null });
+    expect(sent({ block: 'pr_unreadable' })).toBeUndefined();
+    expect(sent({ block: 'fix_running' })).toEqual({ target: 'continue', headSha: pr.headSha });
+    expect(acceptRows([item()], new Set(), new Map())[0]?.sent?.pr).toBeNull();
+    expect(versionKey(item({ pr }))).not.toBe(versionKey(item({ pr: { ...pr, headSha: 'b'.repeat(40) } })));
   });
 
   it('lựa chọn gắn với đúng bản đã hiện: đổi nội dung, workflow hay cách làm thì phải chọn lại', () => {
