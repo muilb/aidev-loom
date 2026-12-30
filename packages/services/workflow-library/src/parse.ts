@@ -4,14 +4,20 @@ import type { WorkflowSkipped } from '@aidev/contracts';
 import type { WorkflowFile } from '@aidev/service-workflow-catalog';
 import { type Document, isAlias, isMap, isScalar, isSeq, LineCounter, type Node, parseDocument, type YAMLError } from 'yaml';
 
+/** Dòng và cột từ 1, cột tính theo ký tự UTF-16. */
+export interface TextPos {
+  line: number;
+  column: number;
+}
+
 export interface YamlText {
   data: unknown;
-  /** Dòng (từ 1) của khoá hay phần tử ở `path`; không có thì của khoá cha gần nhất. */
-  lineAt(path: readonly (string | number)[]): number;
+  /** Chỗ bắt đầu của khoá hay phần tử ở `path`; không có thì của khoá cha gần nhất. */
+  posAt(path: readonly (string | number)[]): TextPos;
 }
 
 export interface YamlFailure {
-  errors: { line: number | undefined; message: string }[];
+  errors: { at: TextPos | undefined; message: string }[];
 }
 
 const startOf = (n: unknown): number | undefined => (n as Node | null | undefined)?.range?.[0];
@@ -39,16 +45,19 @@ function offsetAt(doc: Document, path: readonly (string | number)[]): number {
 /** Câu của thư viện `yaml`, bỏ đoạn trích file ở dưới câu đầu. */
 const firstLine = (e: YAMLError) => (e.message.split('\n', 1)[0] ?? '').replace(/ at line \d+, column \d+:?$/, '');
 
+/** `LineCounter` trả 0 khi chưa đọc dòng nào (file rỗng). */
+const toPos = (p: { line: number; col: number }): TextPos => ({ line: Math.max(1, p.line), column: Math.max(1, p.col) });
+
 /** `logLevel: 'error'`: cảnh báo YAML không in ra tiến trình. */
 export function readYaml(text: string): YamlText | YamlFailure {
   const lines = new LineCounter();
   const doc = parseDocument(text, { logLevel: 'error', lineCounter: lines });
-  if (doc.errors.length > 0) return { errors: doc.errors.map((e) => ({ line: e.linePos?.[0].line, message: firstLine(e) })) };
+  if (doc.errors.length > 0) return { errors: doc.errors.map((e) => ({ at: e.linePos && toPos(e.linePos[0]), message: firstLine(e) })) };
   try {
-    return { data: doc.toJS() as unknown, lineAt: (path) => Math.max(1, lines.linePos(offsetAt(doc, path)).line) };
+    return { data: doc.toJS() as unknown, posAt: (path) => toPos(lines.linePos(offsetAt(doc, path))) };
   } catch {
     // Alias không có đích, hoặc quá nhiều alias.
-    return { errors: [{ line: undefined, message: 'YAML dùng alias không hợp lệ' }] };
+    return { errors: [{ at: undefined, message: 'YAML dùng alias không hợp lệ' }] };
   }
 }
 
@@ -56,6 +65,6 @@ export function readYaml(text: string): YamlText | YamlFailure {
 export function parseWorkflowText(file: string, text: string): WorkflowFile | WorkflowSkipped {
   const r = readYaml(text);
   if ('data' in r) return { file, data: r.data };
-  const line = r.errors[0]?.line;
+  const line = r.errors[0]?.at?.line;
   return { file, reason: 'invalid', message: line === undefined ? 'YAML không đọc được' : `YAML không đọc được (dòng ${line})` };
 }

@@ -11,6 +11,7 @@ import { type AgentServices, implementerChainCheck, registerAgentsHandlers, regi
 import { registerAuditHandlers } from '@aidev/service-audit';
 import { type DiagnosticsOptions, registerDiagnosticsHandlers } from '@aidev/service-diagnostics';
 import { registerProjectHandlers, type SelfTestPort } from '@aidev/service-project';
+import { registerFindingsHandlers } from '@aidev/service-findings';
 import { registerReviewHandlers } from '@aidev/service-review';
 import { registerSettingsHandlers } from '@aidev/service-settings';
 import { memoryTotals, registerChatListHandlers, registerTreeViewHandlers, registerApprovalViewHandlers } from '@aidev/service-views';
@@ -19,6 +20,7 @@ import { type PreviewPorts, registerWorkflowLibraryHandlers, registerWorkflowPre
 import { anchorFileReader } from './audit.ts';
 import { boardRegistrar } from './board.ts';
 import type { StationKeyPort } from './station-key.ts';
+import { repoRootPort } from './checks-draft.ts';
 import { gitConfigReader } from './config.ts';
 import { projectAgentConfig, rolesPorts } from './roles.ts';
 import { promptSource } from './prompt-files.ts';
@@ -121,6 +123,7 @@ export function handlerRegistrars(deps: RegistrarDeps): readonly HandlerRegistra
       // Dọn worktree / branch remote (F10 R9, T-10-13): cần workspace git dùng chung.
       cleanup: git.workspace ? cleanupPort({ git: git.git, workspace: git.workspace, gh: git.gh ?? null, beforeGit: deps.beforeGit }) : undefined,
       selfTest: deps.selfTest,
+      repoRoot: repoRootPort(git.git),
     })
     : (r) => registerProjectHandlers(r, { checkRoles: implementerChainCheck(r.services) });
   const homeRoot = diagnostics?.home?.root;
@@ -173,7 +176,7 @@ export function handlerRegistrars(deps: RegistrarDeps): readonly HandlerRegistra
     registerSessionHandlers, registerSchedulerHandlers, registerRunnerHandlers, registerBudgetHandlers,
     registerRecoverHandlers, registerGuardHandlers, registerChatHandlers, registerChatListHandlers,
     project, ...diskUsage, settings, agents, diag,
-    tree, catalog, ...libraryRegistrars(deps), ...workflowTrust, registerReviewHandlers,
+    tree, catalog, ...libraryRegistrars(deps), ...workflowTrust, registerFindingsHandlers, registerReviewHandlers,
     // Hàng / thẻ "Cần bạn" (T-09-07, T-09-13): chỉ đọc DB. `session.steps` / `memoryUsage` / `audit.list` / `usage.report` /
     // `session.checks` đăng ký cùng `tree`; `session.diff` cũng vậy khi có git.
     registerApprovalViewHandlers,

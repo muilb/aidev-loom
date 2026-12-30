@@ -26,7 +26,7 @@ describe('service-workflow-library: workflow.validate (T-05-20)', () => {
 
   it('AC-05-02: `uses: chek` → lỗi đúng dòng kèm gợi ý `check`; các bước vẫn xem được', async () => {
     const out = await run(`${HEAD}steps:\n${AGENT}\n  # kiểm\n  - id: test\n    uses: chek\n`);
-    expect(out.issues).toEqual([{ severity: 'error', code: 'unknown_step_type', path: ['steps', 1, 'uses'], line: 15, message: expect.stringContaining('chek') as string, suggestion: 'check' }]);
+    expect(out.issues).toEqual([{ severity: 'error', code: 'unknown_step_type', path: ['steps', 1, 'uses'], line: 15, column: 5, message: expect.stringContaining('chek') as string, suggestion: 'check' }]);
     expect(out.steps).toHaveLength(2);
     // Bước tự chèn không được đem ra gợi ý.
     expect((await run(`${HEAD}steps:\n${AGENT}  - id: p\n    uses: polici\n`)).issues[0]?.suggestion).toBeUndefined();
@@ -51,6 +51,14 @@ describe('service-workflow-library: workflow.validate (T-05-20)', () => {
     expect((await brief(yaml))[0]).toEqual([6, 'error', 'schema']);
     const refs = `${HEAD}params:\n  mucTieu: { type: string }\nsteps:\n${AGENT}  - id: sua\n    uses: agent\n    when: steps.xen.status == passed\n    with:\n      role: reviewer\n      profile: read-only\n      prompt: |\n        dòng một\n        {{params.mucTeu}}\n`;
     expect(await brief(refs)).toEqual([[16, 'error', 'step_not_before', 'steps.xem.status'], [20, 'error', 'unknown_param', 'params.mucTieu']]);
+  });
+
+  it('F05 R4: lỗi có cột của khoá, tính từ 1 theo ký tự UTF-16; hai lỗi cùng dòng xếp theo cột', async () => {
+    const at = async (yaml: string) => (await run(yaml)).issues.map((i) => [i.line, i.column, i.code]);
+    expect(await at(`${HEAD}steps:\n  - { id: test, uses: check, with: { "đ🙂": 1, checks: [lint], chekcs: 1 } }\n`)).toEqual([[6, 38, 'unknown_key'], [6, 64, 'unknown_key']]);
+    expect(await at(`${HEAD}steps:\r\n  - id: a\r\n   uses: b\r\n`)).toMatchObject([[7, expect.any(Number), 'yaml_syntax']]);
+    expect(await at('')).toEqual([[1, 1, 'schema']]);
+    expect(await at('a: *khong-co\n')).toEqual([[1, 1, 'yaml_syntax']]);
   });
 
   it('YAML hỏng → lỗi đúng dòng, không có bảng bước; alias, quá lớn, trống đều ra lỗi chứ không ném', async () => {
