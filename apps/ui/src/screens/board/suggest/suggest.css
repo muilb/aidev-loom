@@ -1,0 +1,8 @@
+/* Gợi ý sprint trong chat (F17 R49; T-17-90). */
+.bd-suggest { display: grid; gap: 8px; padding: 12px; }
+.bd-suggest h3, .bd-suggest h4, .bd-suggest p { margin: 0; }
+.bd-suggest-part { display: grid; gap: 4px; }
+.bd-suggest-part ol, .bd-suggest-part ul { margin: 0; padding-inline-start: 24px; display: grid; gap: 6px; }
+.bd-suggest-criteria ins { text-decoration: none; }
+.bd-suggest-foot { display: grid; gap: 8px; }
+.bd-suggest bdi { overflow-wrap: anywhere; }

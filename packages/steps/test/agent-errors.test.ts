@@ -67,6 +67,13 @@ describe('steps/agent — lỗi lượt (T-06-03)', () => {
     expect(t.calls).toHaveLength(3);
   });
 
+  it('đứt stream trong lượt không có schema → vẫn thử lại hai lần', async () => {
+    const lost: AgentTurnResult = { ok: false, code: 'transient', message: 'stream disconnected before completion', agent: AGENT };
+    const t = ctx(PLAN_STEP, [lost, lost, OK]);
+    expect((await agentStep.run(t.c)).status).toBe('passed');
+    expect(t.calls).toHaveLength(3);
+  });
+
   it('chat: thử lại không ghi lại tin người dùng vào transcript (userText chỉ ở lần đầu)', async () => {
     const t = ctx(CHAT_STEP, [err('transient'), OK]);
     await agentStep.run(t.c);

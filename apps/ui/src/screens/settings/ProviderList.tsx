@@ -7,7 +7,7 @@ import type { ProviderStatus } from '@aidev/contracts';
 import { useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useScreenTarget } from '../../shell/context.tsx';
-import { scopeBlocks, type ReadScope } from './agent-model.ts';
+import { modelsHint, scopeBlocks, type ReadScope } from './agent-model.ts';
 
 /**
  * Chuỗi do provider khai báo (`displayName`, `loginHintKey`) là khoá i18n nguyên văn kiểu `provider.claude.loginHint`:
@@ -55,6 +55,21 @@ function LoginHelp({ auth }: { auth: ProviderStatus['manifest']['auth'] }) {
   );
 }
 
+/** Danh sách model đọc lúc nào (F12 R6). Chưa đăng nhập thì đã có hướng dẫn đăng nhập, không nói thêm. */
+function ModelsRead({ p }: { p: ProviderStatus }) {
+  const { t, i18n } = useTranslation('f12');
+  if (p.auth.state === 'missing' || p.modelsReadAt === undefined) return null;
+  const hint = modelsHint(p);
+  const time = p.modelsReadAt === null ? null : new Intl.DateTimeFormat(i18n.language, { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(p.modelsReadAt));
+  const read = time === null ? t('agentSettings.modelsFallback') : t('agentSettings.modelsReadAt', { time });
+  return (
+    <>
+      {hint && <p className="st-hint" role="status">{t(hint)}</p>}
+      {!p.modelsPending && <p className="st-hint">{read}</p>}
+    </>
+  );
+}
+
 function ProviderItem({ p, readScope }: { p: ProviderStatus; readScope: ReadScope }) {
   const { t } = useTranslation('f12');
   const text = useProviderText();
@@ -77,7 +92,8 @@ function ProviderItem({ p, readScope }: { p: ProviderStatus; readScope: ReadScop
       </div>
       {p.auth.state !== 'ok' && <LoginHelp auth={p.manifest.auth} />}
       {p.auth.state === 'ok' && scopeBlocks(p, readScope) && <p className="st-warn">{t('agentSettings.scopeBlocked')}</p>}
-      {p.modelsError !== null && <p className="st-hint">{t('agentSettings.modelsError')}</p>}
+      <ModelsRead p={p} />
+      {p.modelsError !== null && p.models.length === 0 && <p className="st-hint">{t('agentSettings.modelsError')}</p>}
     </li>
   );
 }

@@ -6,12 +6,41 @@ import { buildResources, type LocaleModules, packResources } from './src/i18n/re
 const BUNDLED_MODULE = /[\\/]src[\\/]i18n[\\/]bundled\.ts$/;
 const REMARK_GFM = /[\\/]remark-gfm[\\/]lib[\\/]index\.js$/;
 const GFM_STRINGIFY = 'gfmToMarkdown(settings)';
+const CONTRACTS = /[\\/]packages[\\/]contracts[\\/]src[\\/]/;
+const ZOD_JSON_SCHEMA = /[\\/]zod[\\/]v4[\\/]core[\\/](?:json-schema-processors|to-json-schema)\.js$/;
+const SVG_NAMES = /[\\/]property-information[\\/]lib[\\/]svg\.js$/;
 
 /**
  * Module của `@aidev/contracts` chỉ khai báo schema, hằng và hàm thuần: nạp module không gây tác dụng phụ, nên module mà
  * giao diện không dùng gì thì bỏ được. Package không khai `sideEffects`, nên nói ở đây cho riêng bản build này.
  */
-export const pureModules = [{ test: /[\\/]packages[\\/]contracts[\\/]src[\\/]/, sideEffects: false }];
+export const pureModules = [{ test: CONTRACTS, sideEffects: false }];
+
+/**
+ * Cùng lý do với `pureModules`, áp cho từng khai báo: bundler không biết `z.strictObject({…}).refine(…)` là thuần nên giữ mọi schema của
+ * một module chỉ vì giao diện dùng một hằng trong đó. Gói phần khởi tạo vào hàm có dấu `@__PURE__` thì khai báo không ai dùng bị bỏ.
+ */
+export function pureContracts(): Plugin {
+  return {
+    name: 'aidev-pure-contracts',
+    apply: 'build',
+    transform(code, id) {
+      if (!CONTRACTS.test(id)) return null;
+      let out = '';
+      let at = 0;
+      for (const node of this.parse(code).body) {
+        const declared = node.type === 'ExportNamedDeclaration' ? node.declaration : node;
+        if (declared?.type !== 'VariableDeclaration') continue;
+        for (const { init } of declared.declarations) {
+          if (!init || init.type === 'Literal' || init.type === 'ArrowFunctionExpression') continue;
+          out += `${code.slice(at, init.start)}/* @__PURE__ */ (() => (${code.slice(init.start, init.end)}))()`;
+          at = init.end;
+        }
+      }
+      return { code: out + code.slice(at), map: null };
+    },
+  };
+}
 
 /** Thay `src/i18n/bundled.ts` bằng cây khoá dùng chung cho mọi ngôn ngữ (`packResources`) thay vì mỗi ngôn ngữ một bản khoá. */
 export function packLocales(): Plugin {
@@ -35,6 +64,39 @@ export function packLocales(): Plugin {
         "import { unpackResources } from './resources.ts';",
         `export const bundledResources = unpackResources(${JSON.stringify(packResources(buildResources(modules)))});`,
       ].join('\n');
+    },
+  };
+}
+
+/**
+ * Hai phần thư viện mà giao diện không gọi nhưng bundler không tự bỏ được:
+ * - sinh JSON Schema của zod: mỗi schema gắn sẵn hàm này; chỉ engine dùng (`workflow.schema`). Gọi trong bản build thì ném lỗi, và mã của
+ *   app có gọi thì build dừng;
+ * - bảng thuộc tính SVG của phần hiện Markdown: `SafeMarkdown` không nhận HTML thô nên không có thẻ `svg`.
+ * Thư viện đổi cách viết thì build dừng để người nâng phiên bản xem lại.
+ */
+export function dropUnusedParts(): Plugin {
+  return {
+    name: 'aidev-drop-unused-parts',
+    apply: 'build',
+    transform(code, id) {
+      if (SVG_NAMES.test(id)) {
+        if (!/export const svg = create\(/.test(code)) this.error('property-information đổi lib/svg.js: xem lại dropUnusedParts trong apps/ui/vite-bundle.ts');
+        return { code: "import { create } from './util/create.js';\nexport const svg = create({ properties: {}, space: 'svg' });", map: null };
+      }
+      if (!ZOD_JSON_SCHEMA.test(id)) return null;
+      const names = [...code.matchAll(/^export (?:const|function) (\w+)/gm)].map((m) => m[1] ?? '');
+      if (!names.some((n) => n === 'toJSONSchema' || n === 'createToJSONSchemaMethod')) this.error('zod đổi phần sinh JSON Schema: xem lại dropUnusedParts trong apps/ui/vite-bundle.ts');
+      const stub = (n: string): string => `export const ${n} = ${n.startsWith('create') ? '() => unused' : 'unused'};`;
+      return { code: ["const unused = () => { throw new Error('JSON Schema is not in the UI bundle'); };", ...names.map(stub)].join('\n'), map: null };
+    },
+    generateBundle(_, bundle) {
+      for (const chunk of Object.values(bundle)) {
+        if (chunk.type !== 'chunk') continue;
+        for (const [id, { code }] of Object.entries(chunk.modules)) {
+          if (!id.includes('node_modules') && code?.includes('toJSONSchema(')) this.error(`${id} gọi toJSONSchema, phần này không có trong gói giao diện (dropUnusedParts)`);
+        }
+      }
     },
   };
 }

@@ -1,0 +1,19 @@
+{
+  "name": "@aidev/service-board-drafts",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "F17 thẻ nháp: tạo nhiều thẻ một lần, đi tiếp được sau khi dừng (ADR-033).",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "dependencies": {
+    "@aidev/contracts": "workspace:*",
+    "@aidev/kernel": "workspace:*",
+    "@aidev/service-board-plan": "workspace:*",
+    "@aidev/service-station-link": "workspace:*"
+  }
+}

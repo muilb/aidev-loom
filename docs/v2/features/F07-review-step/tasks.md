@@ -61,8 +61,9 @@ Sau T-07-01, ba nhánh làm song song được: 02 → 05, 08 · 03 → 04 → 0
 | T-07-22 | **Chạy thật trên Windows**: Claude sửa, Codex review; và Claude sửa, model Claude khác review; ghi chi phí, thời gian, số vòng | AC-07-06, AC-07-10 | 16, 20 | `docs/plans/phase3/` | 100 | local | 0 | todo |
 | T-07-23 | **Gom chỗ đọc file cho bước review**: `files-at.ts` và `tree-read.ts` dùng chung một hàm xét "file thường" ở một commit; phần kiểm lúc lưu workflow (`sensitiveName` của kernel) và phần đọc (`isSensitivePath`) dùng chung một danh sách file nhạy cảm, lấy theo bản chặt hơn. Không đổi hành vi nào khác | R1b; AC-07-14, AC-07-16 | 02, 06 | `adapters/git/src/files-at.ts`, `tree-read.ts`, `engine-host/src/scope-diff.ts`, `kernel` | 200 | cloud | 2 | todo |
 | T-07-24 | **Báo cho reviewer khi file nằm ở LFS** (Git Large File Storage, kho file lớn của git): diff và `context.files` chỉ thấy file trỏ, nên ghi rõ "file ở LFS, không có nội dung" thay vì đưa chữ của file trỏ | R1, R1b | 06, 08 | `engine-host/src/review-source.ts`, `scope-diff.ts`, `steps/src/review/context.ts` | 160 | cloud | 1 | todo |
+| T-07-25 | **Lỗi đăng nhập có nhắc chữ "quota" không bị báo nhầm là hết hạn mức**: chỉ có chữ "quota" thì xét lỗi đăng nhập trước | R7 | 20 | `contracts/src/agent-text.ts` | 40 | local | 1 | todo |
 
-T-07-23 và T-07-24 thêm sau review của T-07-06 (#916), không nằm trong 22 task của plan Owner đã duyệt. Cả hai là việc nhỏ làm sau, không chặn mốc nào.
+T-07-23 và T-07-24 thêm sau review của T-07-06 (#916), T-07-25 thêm sau review của T-07-20 (#946), không nằm trong 22 task của plan Owner đã duyệt. Cả ba là việc nhỏ làm sau, không chặn mốc nào.
 
 ## 3. AC nào ở task nào
 

@@ -335,7 +335,7 @@ Lần đưa đi (`send.ts`) đổi kế hoạch thành các bước:
 |---|---|
 | Khuôn thẻ nháp, đọc khối, kiểm từng thẻ, so tiêu đề, mã gửi | `contracts/src/board/draft*.ts`, hàm thuần; màn hình và engine cùng gọi |
 | Ghép tin "Soạn thẻ" và "Nhờ AI gợi ý", tách phần kèm lúc hiện | `contracts/src/board/draft-message.ts` |
-| Tạo nhiều thẻ | `service-board-plan` (ADR-031), dùng `batch.ts` của T-17-78 |
+| Tạo nhiều thẻ | gói mới `service-board-drafts` (ADR-033), dùng `batch.ts` của T-17-78 |
 | Đọc bảng dán, CSV, Markdown; ghép cột | `contracts/src/board/table*.ts`, hàm thuần, không đọc file |
 | Màn thẻ nháp, bước ghép cột | `apps/ui/src/screens/board/drafts/` |
 | Nút và khối trong chat | màn chat, gọi component của `drafts/` |
@@ -344,7 +344,7 @@ Lõi, trạm và giao thức không đổi. Không có migration mới.
 
 ### 12.2 Tạo nhiều thẻ
 
-- Trạm nhận mã dạng ULID và nhớ theo từng máy trong 30 ngày. Mã của một thẻ = băm (nguồn, vị trí, nội dung thẻ) viết lại thành dạng đó. Nguồn là session và lượt chat, hoặc mã băm của file. Nội dung nằm trong mã vì trạm trả kết quả cũ cho mã cũ: sửa thẻ mà giữ mã thì chữ mới bị mất.
+- Trạm nhận mã dạng ULID và nhớ theo từng máy trong 30 ngày. Mã của một thẻ = băm (nguồn, vị trí, nội dung thẻ) viết lại thành dạng đó. Nguồn là session, lần chạy bước và lượt chat (số lượt đếm lại từ 1 khi tiếp tục một chat đã hỏng), hoặc mã băm của file. Nội dung nằm trong mã vì trạm trả kết quả cũ cho mã cũ: sửa thẻ mà giữ mã thì chữ mới bị mất.
 - Engine ghi một event **trước khi gửi** (những thẻ nào, mã nào) và một event sau mỗi thẻ tạo xong. Với chat, event gắn session nên còn sau khi mở lại app. Từ file thì không có session: mở lại app thì đưa file vào lại, mã vẫn như cũ.
 - Thẻ có mã đã ghi mà chưa có kết quả: gửi lại nguyên lệnh cũ trước khi so tiêu đề. So trước thì thấy chính thẻ vừa tạo và báo nhầm là trùng. Màn hình khoá phần sửa của thẻ đó cho tới khi biết kết quả.
 - `batch.ts` có hai cách gặp từ chối: lập sprint thì bỏ qua thẻ đó và đi tiếp (R41), tạo thẻ thì dừng (R45).

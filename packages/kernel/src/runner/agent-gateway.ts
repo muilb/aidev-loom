@@ -283,7 +283,7 @@ function record(d: GatewayDeps, t: TurnRun, result: AgentTurnResult, usage: Turn
   const { services, stepRun } = d;
   services.events.transact((emit) => {
     recordTurn(services, emit, {
-      sessionId: d.sessionId, stepRunId: stepRun.id, turn: t.turn, role: t.req.role, agent: t.agent, usage, compactions,
+      sessionId: d.sessionId, stepRunId: stepRun.id, turn: t.turn, role: d.snapshot.agents[t.req.role]?.role ?? t.req.role, agent: t.agent, usage, compactions,
       sdkSessionId: result.ok ? result.sdkSessionId : (t.resume?.sessionId ?? null), transcriptPath: path.relative(d.rt.home, t.writer.file),
       startedAt: t.startedAt, endedAt: services.now(), errorCode: result.ok ? null : result.code,
     });

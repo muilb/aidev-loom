@@ -5,7 +5,8 @@
 
 /packages/contracts/                  @muilb
 /packages/kernel/                     @muilb
-# ADR-013 §5: mọi package dịch vụ trừ /packages/services/views/ (mức 1).
+# ADR-013 §5, ADR-035: mọi package dịch vụ trừ /packages/services/views/ và /packages/services/session-views/ (mức 1); file chọn trường được che thì mức 2.
+/packages/services/session-views/src/git-config-failure.ts  @muilb
 /packages/services/settings/          @muilb
 /packages/services/project/           @muilb
 /packages/services/project-cleanup/   @muilb
@@ -24,6 +25,7 @@
 /packages/services/workflow-library/  @muilb
 /packages/services/workflow-dry-run/  @muilb
 /packages/services/config/            @muilb
+/packages/services/config-trust/      @muilb
 # ADR-027: phần finding tách từ `review`.
 /packages/services/findings/          @muilb
 # ADR-013 §2: package dịch vụ memory (T-15-02, F15).
@@ -40,6 +42,8 @@
 /packages/services/board-claims/      @muilb
 # ADR-031: lập sprint.
 /packages/services/board-plan/        @muilb
+# ADR-033: tạo thẻ từ danh sách nháp.
+/packages/services/board-drafts/      @muilb
 # ADR-030: góp ý trên PR GitHub.
 /packages/services/pr-feedback/       @muilb
 /packages/services/pr-fix/            @muilb
