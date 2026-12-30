@@ -39,6 +39,8 @@ const SERVICE_DEPS = {
   'board-plan': ['station-link'],
   // ADR-030: đọc GitHub và hỏi git đi qua cổng do engine-host nối.
   'pr-feedback': [],
+  // ADR-030: phần giao sửa tách từ `pr-feedback`; hai phần không gọi nhau.
+  'pr-fix': [],
   // ADR-023: phần gọi trạm tách từ `board`.
   'station-link': [],
 };

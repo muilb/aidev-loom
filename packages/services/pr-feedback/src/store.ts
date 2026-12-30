@@ -83,17 +83,18 @@ interface Row {
 const FIELDS = `pr_url AS prUrl, project_id AS projectId, session_id AS sessionId, snapshot_json AS snapshot, read_at AS readAt, next_read_at AS nextReadAt, error`;
 
 const UNREAD = { reading: null, foreign: null, newPrReason: null } as const;
+function savedJson(json: string | null): unknown {
+  try {
+    return JSON.parse(json ?? 'null');
+  } catch {
+    return null;
+  }
+}
 /** Bản ghi hỏng, hoặc do bản app khác ghi: coi như chưa đọc, lần đọc sau ghi lại. */
 function snapshotOf(json: string | null): Pick<PrWatch, keyof PrSnapshot> {
-  try {
-    const raw = JSON.parse(json ?? 'null') as Partial<Record<keyof PrSnapshot, unknown>> | null;
-    const reading = PrReadingSchema.safeParse(raw?.reading).data;
-    return reading
-      ? { reading, foreign: PrForeignCommitsSchema.safeParse(raw?.foreign).data ?? null, newPrReason: PR_NEW_REASONS.find((r) => r === raw?.newPrReason) ?? null }
-      : UNREAD;
-  } catch {
-    return UNREAD;
-  }
+  const raw = savedJson(json) as Partial<Record<keyof PrSnapshot, unknown>> | null;
+  const reading = PrReadingSchema.safeParse(raw?.reading).data;
+  return reading === undefined ? UNREAD : { reading, foreign: PrForeignCommitsSchema.safeParse(raw?.foreign).data ?? null, newPrReason: PR_NEW_REASONS.find((r) => r === raw?.newPrReason) ?? null };
 }
 
 function toWatch({ snapshot, error, ...row }: Row): PrWatch {
@@ -174,9 +175,9 @@ export function createPrStore({ db, now }: { db: Db; now: () => number }) {
       for (const i of items.length > 0 ? items : [{ id: '', contentHash: '' }]) add.run(sessionId, prUrl, i.id, i.contentHash);
       recount(prUrl);
     },
-    /** Các session đã giao để sửa theo góp ý của PR này, giao sau đứng trước. */
-    fixSessions: (prUrl: string): string[] =>
-      db.prepare('SELECT session_id AS id FROM pr_feedback_given WHERE pr_url = ? GROUP BY session_id ORDER BY max(rowid) DESC').all<{ id: string }>(prUrl).map((r) => r.id),
+    /** Các session đã giao để sửa theo góp ý của PR này (vắng = của mọi PR), giao sau đứng trước. */
+    fixSessions: (prUrl: string | null = null): string[] =>
+      db.prepare('SELECT session_id AS id FROM pr_feedback_given WHERE pr_url = coalesce(?, pr_url) GROUP BY session_id ORDER BY max(rowid) DESC').all<{ id: string }>(prUrl).map((r) => r.id),
     /** PR mà session này được giao để sửa; null = không phải session sửa theo góp ý. */
     fixOf: (sessionId: string): string | null =>
       db.prepare('SELECT pr_url AS url FROM pr_feedback_given WHERE session_id = ? LIMIT 1').get<{ url: string }>(sessionId)?.url ?? null,

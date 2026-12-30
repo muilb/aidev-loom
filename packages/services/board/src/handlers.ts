@@ -89,7 +89,7 @@ export function registerBoardHandlers(router: KernelRouter, deps: BoardDeps): ()
     syncedAt: Math.max(connection.view().syncedAt ?? 0, cache.syncedAt() ?? 0) || null,
     unsent: outbox.count(),
     waiting: taker.waiting(),
-    waitingSessions: control.waiting(),
+    ...control.counts(),
     held: links.opened().length,
   });
   let shownHeld = 0;

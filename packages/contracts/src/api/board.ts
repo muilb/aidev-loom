@@ -52,8 +52,12 @@ export const BoardStatusSchema = z.strictObject({
   unsent: count,
   /** Số thẻ máy này đang giữ ở mọi project đã ghép, để hộp ngắt trạm cảnh báo (R4); vắng = engine chưa đếm được. */
   held: count.optional(),
-  /** Số session từ thẻ đang chờ người dùng hoặc chờ session con: "Dừng hết" giữ lại, không huỷ (R17); vắng = engine chưa đếm được. */
+  /**
+   * Hai số "Dừng hết" hỏi xác nhận (R17), gồm session từ thẻ và session sửa theo góp ý trên PR: đang chờ người dùng hoặc chờ session con
+   * thì giữ lại, đang chạy hoặc xếp hàng thì huỷ. Vắng = engine chưa đếm được.
+   */
   waitingSessions: count.optional(),
+  runningSessions: count.optional(),
   /** Vì sao chưa lấy việc; `value` là con số đi kèm, ví dụ 3 việc đang đợi duyệt. */
   waiting: z.array(z.strictObject({ reason: z.enum(WAIT_REASONS), value: count.optional() })).max(WAIT_REASONS.length),
 });
@@ -235,7 +239,7 @@ export const boardCommands = {
   'board.pause': endpoint(EmptyInputSchema, OkOutputSchema),
   /** Cũng đưa số việc lỗi liên tiếp về 0 (R13). */
   'board.resume': endpoint(EmptyInputSchema, OkOutputSchema),
-  /** Tạm dừng và huỷ các session từ thẻ đang chạy hoặc xếp hàng; session đang chờ giữ nguyên, số này ở `board.status.waitingSessions` (R17). */
+  /** Tạm dừng và huỷ các session từ thẻ, session sửa theo góp ý đang chạy hoặc xếp hàng; session đang chờ giữ nguyên. Hai số ở `board.status` (R17). */
   'board.stopAll': endpoint(z.strictObject(confirmed), z.strictObject({ cancelled: count })),
 } as const;
 

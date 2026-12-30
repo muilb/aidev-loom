@@ -1,10 +1,10 @@
-// @aidev/service-pr-feedback — góp ý trên PR GitHub do máy này tạo (F10 R8b, R11–R16; ADR-030). Nơi duy nhất ghi `pr_watch` và
-// `pr_feedback_given`. Không gọi mạng, không gọi git: phần đọc GitHub và phần hỏi git đi qua cổng do `engine-host` nối.
+// @aidev/service-pr-feedback — góp ý trên PR GitHub do máy này tạo (F10 R11–R16; ADR-030): lưu, đọc theo lịch, hiện. Nơi duy nhất ghi
+// `pr_watch` và `pr_feedback_given`; phần giao sửa ở `service-pr-fix`, dùng `source` dưới đây. Không gọi mạng, không gọi git: phần đọc GitHub và phần hỏi git đi qua cổng do `engine-host` nối.
 import { ApiFailure, apiError } from '@aidev/contracts';
 import type { KernelRouter } from '@aidev/kernel';
-import { createPrSchedule, PR_POLL, type ReadPrPort } from './schedule.ts';
-import { createPrStore, type PrRef } from './store.ts';
-import { createPrViews, type PrTargetPort } from './view.ts';
+import { createPrSchedule, PR_POLL, type PrSchedule, type ReadPrPort } from './schedule.ts';
+import { createPrStore, type PrRef, type PrStore } from './store.ts';
+import { createPrViews, type PrTargetPort, type PrViews } from './view.ts';
 
 export const PACKAGE_NAME = '@aidev/service-pr-feedback';
 export { createPrSchedule, PR_POLL, type PrRate, type PrRead, type PrSchedule, type ReadPrPort } from './schedule.ts';
@@ -20,8 +20,14 @@ export interface PrFeedbackDeps {
   onError?: ((err: unknown) => void) | undefined;
 }
 
-/** Trả hàm dừng; gọi khi tắt engine. Giao sửa nối ở T-10-39. */
-export function registerPrFeedbackHandlers(router: KernelRouter, { read, target, every, onError = () => {} }: PrFeedbackDeps): { stop(): void } {
+export interface PrFeedbackWired {
+  /** Gọi khi tắt engine. */
+  stop(): void;
+  /** Phần đã lưu mà việc giao sửa cần. */
+  source: Pick<PrViews, 'prOf' | 'running' | 'origin'> & Pick<PrStore, 'give' | 'isFix'> & Pick<PrSchedule, 'refresh'> & { latest: PrStore['get'] };
+}
+
+export function registerPrFeedbackHandlers(router: KernelRouter, { read, target, every, onError = () => {} }: PrFeedbackDeps): PrFeedbackWired {
   const { services } = router;
   const store = createPrStore(services);
   const views = createPrViews(services.db, { store, target });
@@ -50,6 +56,7 @@ export function registerPrFeedbackHandlers(router: KernelRouter, { read, target,
   if (every) guarded(schedule.trackAll);
   const stopTimer = every?.(() => guarded(schedule.tick), PR_POLL.tick);
   return {
+    source: { prOf: views.prOf, running: views.running, origin: views.origin, latest: store.get, refresh: schedule.refresh, give: store.give, isFix: store.isFix },
     stop(): void {
       stopTimer?.();
       stopListening();
