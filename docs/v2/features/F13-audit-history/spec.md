@@ -41,7 +41,7 @@ Biết ai (người / agent / hệ thống) đã làm gì, khi nào, trong sessi
   - Transcript của session đã kết thúc > 7 ngày → nén gzip (vẫn xem và xuất được).
   - Tuỳ chọn (mặc định tắt; bật thì N mặc định 90): xoá thân transcript của session kết thúc > N ngày; giữ event, `agent_turns`, chuỗi audit.
   - File phiên SDK (F06 R17) của session đã kết thúc và không còn chạy tiếp được → xoá; chỉ xoá `sdkSessionId` do aidev ghi.
-  - File đính kèm (F18 R19) của session kết thúc quá 30 ngày (đổi được) → xoá cùng file phiên SDK của session đó, vì có thể chứa bản sao ảnh.
+  - File đính kèm (F18 R19) của session kết thúc quá 30 ngày (đổi được) → xoá cùng file phiên SDK của session đó, vì có thể chứa bản sao ảnh. Giữ lại khi: session đã ghim; session còn chạy tiếp được; chat chưa lưu trữ. Chat đã lưu trữ thì tính ngày từ lúc lưu trữ.
   - Session đã ghim: không nén, không xoá.
   - Session `failed` còn chạy tiếp được (`resumable`, 02 §2.5): giữ nguyên transcript và file phiên SDK, không nén, không xoá, dù đã quá số ngày ở trên. Chỉ dọn sau khi session được chạy tiếp rồi kết thúc và không còn chạy tiếp được. *(Owner chốt 2026-12-24.)*
   - Xoá luôn có xem trước (số mục, dung lượng), xác nhận, và ghi event `data_cleanup`; không bao giờ xoá event.

@@ -24,7 +24,7 @@ Từ dùng trong spec này: **đính kèm** là một ảnh hoặc một file ch
   - **Kéo thả** vào ô nhập. Thả ra ngoài ô thì không làm gì; cửa sổ không bao giờ mở file đó.
   - Nút **Đính kèm**, dùng được bằng bàn phím.
 - R2. Mỗi đính kèm là một ô nhỏ dưới chữ đang gõ: tên, cỡ, ước lượng token (R10), nút bỏ ra. Bấm vào thì xem: ảnh phóng to; file chữ hiện **đúng chữ sẽ gửi**, kèm "đã che N chỗ" nếu có (R8).
-- R3. **Dòng nhắc** hiện khi có ít nhất một đính kèm, nêu **đủ** tên các hãng sẽ nhận: tính theo mọi bước nhận yêu cầu (R12), mọi reviewer, và cả model dự phòng. Đổi workflow hay model thì dòng này đổi theo. Có ảnh thì thêm câu "App không đọc được chữ trong ảnh. Hãy tự kiểm không có khoá, mật khẩu hay thông tin khách hàng." Không có hộp xác nhận.
+- R3. **Dòng nhắc** hiện khi có ít nhất một đính kèm, nêu **đủ** các hãng sẽ nhận, kèm tên công ty: "Claude (Anthropic)", "Codex (OpenAI)". Danh sách tính theo mọi bước nhận yêu cầu (R12), mọi reviewer, và cả model dự phòng. Đổi workflow hay model thì dòng này đổi theo. Có ảnh thì thêm câu "App không đọc được chữ trong ảnh. Hãy tự kiểm không có khoá, mật khẩu hay thông tin khách hàng." Không có hộp xác nhận.
 - R4. Vẫn phải có chữ mới gửi được; tiêu đề lấy từ chữ như F02 R9, F04 R8. Gửi lỗi → chữ và đính kèm cùng trở lại ô nhập, như F02 R8 và F04 R4b.
 - R5. `@` giữ nguyên: file **trong** project thì dùng `@`; file ngoài project và ảnh thì đính kèm. Workflow có `input.request: none` thì không có chỗ đính kèm.
 
@@ -112,7 +112,8 @@ Có **hai trường hợp**, và mỗi đính kèm chỉ thuộc đúng một tr
 │ Nút Gửi bị lệch so với thiết kế, sửa giúp tôi                 │
 │ [▣ man-hinh.png 1920×1080 · ~2 700 token ×] [≡ loi.txt 3 KB ×]│
 │ App không đọc được chữ trong ảnh. Hãy tự kiểm không có khoá, │
-│ mật khẩu hay thông tin khách hàng. Gửi cho: Claude, Codex.   │
+│ mật khẩu hay thông tin khách hàng. Gửi cho:                  │
+│ Claude (Anthropic), Codex (OpenAI).                          │
 │ [Đính kèm]                           [claude · sonnet ▾][Gửi] │
 └──────────────────────────────────────────────────────────────┘
 ```
@@ -143,7 +144,7 @@ Nội dung file hiện như chữ thường, không bao giờ hiện như HTML. 
 **Theo phase** (trace-check strict theo phase, 03 §2): Phase 3: AC 01–18.
 
 - AC-18-01 (R1): Dán một ảnh vào ô nhập → có một ô ảnh, chữ đang gõ không đổi. Dán từ Excel → chỉ có chữ và nút "Đính kèm cả ảnh". Thả file ra ngoài ô nhập → không có gì xảy ra, cửa sổ vẫn ở màn cũ.
-- AC-18-02 (R3): Workflow có bước Claude và reviewer Codex → dòng nhắc nêu cả Claude và Codex; đổi sang workflow chỉ có Claude → chỉ còn Claude.
+- AC-18-02 (R3): Workflow có bước Claude và reviewer Codex → dòng nhắc có đúng chữ "Claude (Anthropic)" và "Codex (OpenAI)"; đổi sang workflow chỉ có Claude → chỉ còn "Claude (Anthropic)".
 - AC-18-03 (R4): `session.create` hoặc `input.submit` lỗi → chữ và đủ đính kèm trở lại ô nhập, gửi lại được ngay.
 - AC-18-04 (R6): File `anh.png` thật ra là SVG hay file chạy → engine từ chối, dù cửa sổ đã cho qua. Ảnh khai số điểm ảnh vượt trần ở phần đầu file → bị từ chối mà không giải nén.
 - AC-18-05 (R6): `ghi-chu.txt` mã Shift-JIS và `data.csv` mã UTF-16 → đọc đúng chữ. `.env` → không nhận.
