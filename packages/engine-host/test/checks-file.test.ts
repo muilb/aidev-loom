@@ -59,6 +59,22 @@ describe('checksFilePort (F08 R16)', () => {
     expect(fs.readFileSync(aidev, 'utf8')).toBe('x');
   });
 
+  it('đường dẫn trỏ sang file khác ngay sau khi mở → từ chối, chưa ghi chữ nào, file lạ còn nguyên', () => {
+    const { dir, file } = repo();
+    const away = path.join(tempHome('aidev ngoài repo '), 'x.yaml');
+    const open = fs.openSync;
+    vi.spyOn(fs, 'openSync').mockImplementationOnce((...args) => {
+      const fd = open(...args);
+      fs.linkSync(file, away);
+      fs.rmSync(file, { force: true });
+      fs.writeFileSync(file, 'của người khác');
+      return fd;
+    });
+    expect(port.create(dir, YAML)).toBe('unsafe_dir');
+    expect(fs.readFileSync(file, 'utf8')).toBe('của người khác');
+    expect(fs.readFileSync(away, 'utf8')).toBe('');
+  });
+
   it('lỗi ghi giữa chừng → ném lỗi, không còn file hay thư mục nào do app tạo; thư mục có sẵn thì giữ', () => {
     const { dir, aidev } = repo();
     const full = () => vi.spyOn(fs, 'fsyncSync').mockImplementationOnce(() => { throw Object.assign(new Error('hết chỗ'), { code: 'ENOSPC' }); });

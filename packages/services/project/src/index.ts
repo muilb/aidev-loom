@@ -164,9 +164,9 @@ export function registerProjectHandlers(router: KernelRouter, deps: ProjectDeps 
     if (!deps.repoRoot || !deps.config) throw projectFail('unsupported', 'Engine chưa nối đọc file của repo', { reason: 'not_configured' });
     return checkDraft(deps.repoRoot, deps.config, teamRefOf(requireActive(store, projectId)), yaml);
   });
-  router.handle('project.writeChecksDraft', ({ projectId, yaml }) => {
+  router.handle('project.writeChecksDraft', ({ projectId, yaml, draftHash }) => {
     if (!deps.checksFile) throw projectFail('unsupported', 'Engine chưa nối ghi file vào repo', { reason: 'not_configured' });
-    return writeChecksDraft(deps.checksFile, requireActive(store, projectId).path, yaml);
+    return writeChecksDraft(deps.checksFile, requireActive(store, projectId).path, { yaml, draftHash });
   });
   // `project.config` thuộc `service-config` (T-12-17), `project.checks` thuộc `service-project-checks` (ADR-029); nối ở đây vì chỉ
   // `service-project` biết project.
