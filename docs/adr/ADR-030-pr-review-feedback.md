@@ -35,6 +35,8 @@ Hành vi chi tiết ở [F10](../v2/features/F10-git-workspace-pr/spec.md) R8b, 
    màn chọn ghi có commit của ai và đổi file nào, check chạy lại. Commit đó chạm `.aidev/` thì chỉ mở được PR mới. Commit đã có ở base không tính là của người khác. Ngay trước khi đẩy, commit cuối phải đúng là commit đã tách. Không đủ lúc đẩy thì dừng, giữ phần đã sửa và để người dùng chọn. Không force push trong mọi trường hợp.
 6. **Package mới** `packages/services/pr-feedback` (`@aidev/service-pr-feedback`), trần **600** dòng, chỉ import `contracts` và `kernel`; không package dịch vụ nào khác bị nó import.
    Giữ hai bảng `pr_watch`, `pr_feedback_given` (migration 011). Phần gọi `gh` ở `adapters/git`. `service-board` hỏi qua cổng do `engine-host` nối.
+   Phần giao sửa (điều kiện để giao, tạo session sửa, tóm tắt lần sửa) tách ra `packages/services/pr-fix` (`@aidev/service-pr-fix`), trần **400** dòng, vì gói đầu đã chạm trần trước khi xong F10.
+   Hai gói không import nhau: `engine-host` đưa góp ý đã lưu cho `pr-fix` qua cổng.
 7. **"Dừng hết" ở bảng việc huỷ cả session sửa theo góp ý** (đề xuất, chờ Owner chọn), dù session này nằm ngoài giới hạn tự lấy việc vì không gắn thẻ.
 8. **Trạm không đổi** ở bản đầu: không gửi góp ý, số góp ý hay trạng thái PR (INV-23).
 

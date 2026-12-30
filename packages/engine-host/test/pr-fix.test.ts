@@ -4,7 +4,9 @@ import { readSnapshotBrief, requireSessionRow, toDetail } from '@aidev/kernel';
 import { type Harness, harness } from '@aidev/kernel/testing';
 import { createHash } from 'node:crypto';
 import { afterEach, describe, expect, it } from 'vitest';
-import { createPrTarget, type PrFixInput, type PrRead, registerPrFeedbackHandlers } from '../src/index.ts';
+import type { PrRead } from '@aidev/service-pr-feedback';
+import type { PrFixInput } from '@aidev/service-pr-fix';
+import { connectPrFeedback } from '../src/pr-feedback.ts';
 
 let env: Harness;
 afterEach(() => env.db.close());
@@ -46,8 +48,8 @@ function setup({ card = null as string | null } = {}) {
   /** Góp ý đã ghi, nhìn từ trong transaction tạo session. */
   const givenInside: string[][] = [];
   const crash = { afterCreated: false };
-  registerPrFeedbackHandlers(env.router, {
-    read: () => Promise.resolve(remote.next), target: createPrTarget({ db, cardInReview: () => Promise.resolve(card) }),
+  connectPrFeedback(env.router, {
+    read: () => Promise.resolve(remote.next), cardInReview: () => Promise.resolve(card),
     fork: (input, onCreated) => {
       forks.push(input);
       const sid = id(`F${forks.length}`);

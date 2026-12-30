@@ -431,6 +431,9 @@ importers:
       '@aidev/service-pr-feedback':
         specifier: workspace:*
         version: link:../services/pr-feedback
+      '@aidev/service-pr-fix':
+        specifier: workspace:*
+        version: link:../services/pr-fix
       '@aidev/service-project':
         specifier: workspace:*
         version: link:../services/project
@@ -678,6 +681,15 @@ importers:
         version: link:../../contracts
 
   packages/services/pr-feedback:
+    dependencies:
+      '@aidev/contracts':
+        specifier: workspace:*
+        version: link:../../contracts
+      '@aidev/kernel':
+        specifier: workspace:*
+        version: link:../../kernel
+
+  packages/services/pr-fix:
     dependencies:
       '@aidev/contracts':
         specifier: workspace:*
