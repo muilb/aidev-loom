@@ -10,7 +10,8 @@ const raised = { backgroundColor: 'var(--surface-raised)', color: 'var(--fg)', b
 export const editorTheme: Extension = [
   EditorView.theme({
     '&': { height: '100%', color: 'var(--fg)', backgroundColor: 'var(--bg)', fontSize: 'var(--font-size)' },
-    '&.cm-focused': { outline: '2px solid var(--focus)', outlineOffset: '-2px' },
+    // Viền focus vẽ ở khung ngoài (editor.css): vẽ ở đây thì cột số dòng che mất cạnh trái.
+    '&.cm-focused': { outline: 'none' },
     '.cm-scroller': { fontFamily: 'var(--font-mono)', lineHeight: 'var(--line-height)' },
     '.cm-content': { caretColor: 'var(--fg)' },
     '.cm-gutters': { backgroundColor: 'var(--surface)', color: 'var(--fg-muted)', borderRight: '1px solid var(--border)' },
