@@ -75,7 +75,7 @@ function prOf(json: string | undefined): { text: string; number?: number } | nul
   }
   const out = GitPrOutputSchema.safeParse(raw).data;
   if (!out) return null;
-  if (out.url === undefined) return { text: 'không có remote, chưa đẩy' };
+  if (out.url === undefined) return { text: out.kind === 'local' ? 'không có remote, chưa đẩy' : 'chưa tạo, branch đã đẩy' };
   const { origin, pathname } = new URL(out.url);
   const url = safeLine(origin + pathname, L.lineChars);
   if (out.kind === 'compare') return { text: `chưa tạo, link so sánh ${url}` };

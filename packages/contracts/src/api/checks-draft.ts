@@ -4,6 +4,7 @@ import { z } from 'zod';
 import { CHECK_LIMITS, CHECK_RESULT_STATUSES, CheckNameSchema } from '../checks.ts';
 import { IdSchema } from '../common.ts';
 import { utf8Bytes } from '../memory.ts';
+import { ChecksFileViewSchema } from './checks-view.ts';
 import { endpoint, ProjectRefSchema } from './endpoint.ts';
 import { CommitShaSchema } from './trust.ts';
 
@@ -71,8 +72,14 @@ export const ProjectCheckDraftOutputSchema = z
     /** SHA-256 của `yaml` (UTF-8). */
     draftHash: hex64,
     errors: z.array(z.strictObject({ line: z.number().int().positive(), message: z.string().min(1).max(1000) })).max(CHECKS_DRAFT_LIMITS.maxErrors),
+    /**
+     * Mọi thiết lập sẽ có hiệu lực khi chạy thử, để hộp xác nhận hiện cạnh từng lệnh (R15). Chỉ có khi `commands` có lệnh. Có lệnh mà
+     * vắng trường này = engine bản cũ: màn hình không cho chạy thử, vì chưa hiện đủ thứ sẽ chạy.
+     */
+    file: ChecksFileViewSchema.optional(),
   })
-  .refine((o) => o.errors.length === 0 || o.commands.length === 0, { message: 'commands_with_errors' });
+  .refine((o) => o.errors.length === 0 || o.commands.length === 0, { message: 'commands_with_errors' })
+  .refine((o) => o.commands.length > 0 || o.file === undefined, { message: 'file_without_commands', path: ['file'] });
 
 /**
  * Payload event `checks_draft_tested` (F13 R1, ADR-020): một event mỗi lần chạy thử, không có lệnh hay output. `results`

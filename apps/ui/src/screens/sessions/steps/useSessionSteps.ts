@@ -4,6 +4,7 @@ import type { Id, StepView } from '@aidev/contracts';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect } from 'react';
 import { useEngine } from '../../../engine/EngineProvider.tsx';
+import { reread } from '../../../engine/reread.ts';
 import { STEP_REFRESH_EVENTS } from './model.ts';
 
 export const stepsKey = (sessionId: Id) => ['session.steps', sessionId] as const;
@@ -15,7 +16,7 @@ export function useSessionSteps(sessionId: Id) {
   useEffect(
     () =>
       engine.subscribe(`session:${sessionId}`, (events) => {
-        if (events.some((e) => e.type === 'event' && STEP_REFRESH_EVENTS.has(e.event.type))) void qc.invalidateQueries({ queryKey: stepsKey(sessionId) });
+        if (events.some((e) => e.type === 'event' && STEP_REFRESH_EVENTS.has(e.event.type))) void reread(qc, stepsKey(sessionId));
       }),
     [engine, qc, sessionId],
   );

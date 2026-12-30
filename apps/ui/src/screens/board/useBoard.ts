@@ -3,7 +3,7 @@ import { useQuery, useQueryClient, type QueryClient } from '@tanstack/react-quer
 import { useEffect, useRef } from 'react';
 import { useEngine } from '../../engine/EngineProvider.tsx';
 import type { EngineTransport } from '../../engine/transport.ts';
-import { reread } from './reread.ts';
+import { reread } from '../../engine/reread.ts';
 
 const STATUS_KEY = ['board.status', {}] as const;
 

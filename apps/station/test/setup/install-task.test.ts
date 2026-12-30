@@ -66,6 +66,13 @@ it('hướng dẫn: mỗi lệnh xoá hay gọi PowerShell chỉ có một cách
   expect(GUIDE.match(/^ *powershell .+$/gm)?.every((line) => line.includes(' -NoProfile '))).toBe(true);
 });
 
+it('T-17-72: hướng dẫn luôn tắt lịch gọi lại trước khi dừng trạm, không thì trạm tự chạy giữa lúc khôi phục hay lên bản mới', () => {
+  const stops = GUIDE.split('Stop-ScheduledTask').slice(0, -1);
+  expect(stops.length).toBeGreaterThan(1);
+  for (const before of stops) expect(before.slice(-60)).toContain('Disable-ScheduledTask "AIDev Station"');
+  expect(/## Khôi phục\s+1\. (.*)/.exec(GUIDE)?.[1]).toContain('[Windows](#windows)');
+});
+
 it.runIf(process.platform === 'win32')('lệnh xoá trong hướng dẫn chỉ xoá đúng thư mục chương trình', { timeout: 60_000 }, () => {
   const command = /^ *(cmd \/c rmdir .+)$/m.exec(GUIDE)?.[1] ?? '';
   const programs = tempPath('Program Files');
@@ -83,4 +90,17 @@ it.runIf(process.platform === 'win32')('lệnh xoá trong hướng dẫn chỉ x
   fs.symlinkSync(elsewhere, dir, 'junction');
   remove();
   expect([fs.existsSync(dir), fs.existsSync(kept)]).toEqual([false, true]);
+});
+
+it('mục Khôi phục có dừng trạm thì phải bật lại lịch trước khi chạy: thiếu thì lần bật máy sau trạm không tự lên', () => {
+  const restore = GUIDE.split('\n## ').find((x) => x.startsWith('Khôi phục')) ?? '';
+  const at = ['Dừng hẳn trạm', 'Enable-ScheduledTask "AIDev Station"', 'Start-ScheduledTask "AIDev Station"'].map((x) => restore.indexOf(x));
+  expect(at.every((i) => i >= 0)).toBe(true);
+  expect(at).toEqual([...at].sort((a, b) => a - b));
+});
+
+it('mỗi lần tắt lịch đều có bước bật lại hoặc đăng ký lại lịch ở sau', () => {
+  const after = GUIDE.split('Disable-ScheduledTask "AIDev Station"').slice(1);
+  expect(after.length).toBeGreaterThan(0);
+  for (const rest of after) expect(rest).toMatch(/Enable-ScheduledTask "AIDev Station"|install-task\.ps1 -Data/);
 });
