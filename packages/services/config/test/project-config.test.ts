@@ -164,6 +164,8 @@ describe('service-config — `pr` của project.config (F10 R6b, R6e, §6; T-10-
   it('AC-10-26: có pr.create → cách tạo là lệnh, trả đúng như khai báo', async () => {
     const create = ['glab', 'mr', 'create', '--title={title}'];
     expect(await prOf(at({ host: 'gitlab', create }))).toEqual({ host: 'gitlab', resolvedHost: 'gitlab', method: 'command', create });
+    // R6: lệnh của project đứng trước `gh`, kể cả khi remote là GitHub.
+    expect(await prOf(at({ create }))).toEqual({ host: 'auto', resolvedHost: 'github', method: 'command', create });
   });
 
   it('không phải ràng buộc: lấy nguyên khối ở commit cấu hình, không hợp với bản nhóm', async () => {
