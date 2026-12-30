@@ -103,6 +103,54 @@ describe('gửi', () => {
   });
 });
 
+describe('chỗ cất file', () => {
+  it('còn file tạm của lần app tắt giữa chừng, kể cả là liên kết → gỡ rồi ghi mới, không ghi qua liên kết', () => {
+    const t = open();
+    const draft = t.image();
+    const dir = path.join(home, 'sessions', S1, 'inputs');
+    const partial = path.join(dir, `${t.drafts.get(draft)?.hash ?? ''}.tmp`);
+    const outside = path.join(home, 'nơi khác');
+    fs.mkdirSync(outside);
+    fs.writeFileSync(path.join(outside, 'giữ'), 'x');
+    fs.mkdirSync(dir, { recursive: true });
+    fs.symlinkSync(outside, partial, 'junction');
+    t.send([draft], 1);
+    expect([kept().length, fs.readdirSync(outside)]).toEqual([1, ['giữ']]);
+    const next = t.image('b.png', 9);
+    fs.writeFileSync(path.join(dir, `${t.drafts.get(next)?.hash ?? ''}.tmp`), 'dở');
+    t.send([next], 2);
+    expect(t.store.list(S1).every((s) => t.store.read(s) !== null)).toBe(true);
+    expect(kept()).toHaveLength(2);
+  });
+
+  it.each(['inputs', ''])('thư mục của session là liên kết (%s) → không ghi gì ra ngoài, bản nháp còn nguyên', (part) => {
+    const t = open();
+    const outside = path.join(home, 'nơi khác');
+    fs.mkdirSync(path.join(outside, 'inputs'), { recursive: true });
+    fs.mkdirSync(path.join(home, 'sessions', part && S1), { recursive: true });
+    fs.symlinkSync(part ? path.join(outside, 'inputs') : outside, path.join(home, 'sessions', S1, part), 'junction');
+    const draft = t.image();
+    expect(() => t.send([draft])).toThrow(/không phải thư mục thật/);
+    expect([fs.readdirSync(path.join(outside, 'inputs')), t.store.list(S1), t.drafts.get(draft)?.attachment.id]).toEqual([[], [], draft]);
+  });
+});
+
+describe('trần số bản nháp', () => {
+  it('đủ trần → từ chối, không bỏ bản nào; bỏ một bản thì thêm được; chép giữa chừng hết chỗ → không để lại bản chép dở', () => {
+    const t = open();
+    t.send([t.image('1.png'), t.image('2.png', 9)]);
+    const sent = t.store.list(S1).map((s) => s.attachment.id);
+    const ids = Array.from({ length: ATTACHMENT_LIMITS.drafts - 1 }, (_, i) => t.text(1, `${i}.txt`));
+    expect(refused(() => t.store.copy(sent))).toEqual({ code: 'validation_failed', reason: 'too_many_drafts', details: { limit: ATTACHMENT_LIMITS.drafts } });
+    expect(draftFiles()).toHaveLength(ids.length);
+    ids.push(t.image());
+    expect(refused(() => t.image())).toMatchObject({ reason: 'too_many_drafts' });
+    expect(ids.every((x) => t.drafts.get(x))).toBe(true);
+    t.drafts.remove(ids[0] ?? '');
+    t.image();
+  });
+});
+
 describe('AC-18-06: trần của một tin, một yêu cầu, một session', () => {
   it('ảnh thứ 6 của một tin, ảnh thứ 21 của session → nói đúng trần nào, không gửi gì', () => {
     const t = open();

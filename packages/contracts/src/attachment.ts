@@ -25,6 +25,8 @@ export const ATTACHMENT_LIMITS = {
   tokenWarnRatio: 0.2,
   /** Số ngày giữ file sau khi session kết thúc (R19). */
   keepDays: 30,
+  /** Bản nháp chưa gửi mà engine giữ cùng lúc, tính cả app. */
+  drafts: 40,
   /** Số mục tối đa ở `SessionDetail.attachments`. */
   listed: 100,
 } as const;
@@ -91,12 +93,12 @@ export type AttachmentLimitReason = (typeof ATTACHMENT_LIMIT_REASONS)[number];
  * `reason` của `validation_failed` (02 §13).
  * - `attachment.add`: `unsupported_type` (theo nội dung, không theo đuôi file), `sensitive_name`, `empty_file`, `image_too_large`,
  *   `text_too_large`, `unreadable_text` (không bảng mã nào đọc được → cho người dùng chọn; đã chọn thì nhận, kể cả có chữ lỗi, vì
- *   người dùng xem đúng chữ sẽ gửi).
+ *   người dùng xem đúng chữ sẽ gửi), `too_many_drafts` (đang giữ quá `ATTACHMENT_LIMITS.drafts` bản nháp chưa gửi).
  * - `session.create`, `input.submit`: `unknown_attachment` (mã lạ hoặc bản nháp đã gửi), `request_not_used` (workflow có
  *   `input.request: none`, R5), và các lý do vượt trần.
  */
 export const ATTACHMENT_ERROR_REASONS = [
-  'unsupported_type', 'sensitive_name', 'empty_file', 'image_too_large', 'text_too_large', 'unreadable_text', 'unknown_attachment', 'request_not_used',
+  'unsupported_type', 'sensitive_name', 'empty_file', 'image_too_large', 'text_too_large', 'unreadable_text', 'unknown_attachment', 'request_not_used', 'too_many_drafts',
   ...ATTACHMENT_LIMIT_REASONS,
 ] as const;
 export type AttachmentErrorReason = (typeof ATTACHMENT_ERROR_REASONS)[number];
