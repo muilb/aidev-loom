@@ -1,0 +1,43 @@
+/* Màn soạn workflow (F05 §5; T-05-28). Hai cột theo `.sh-two-col`: ô soạn và xem trước; khung hẹp thì một cột. */
+.wf-editor {
+  margin-top: var(--space-3);
+}
+
+.wf-editor-pane {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.wf-editor-box {
+  height: clamp(280px, 60vh, 900px);
+}
+
+.wf-editor .wf-preview {
+  margin-top: 0;
+}
+
+/* Dấu "chưa lưu" trong dòng danh sách: chữ thường, như nhãn "ghi đè". */
+.wf-item-title .sh-nav-note {
+  font-weight: 400;
+}
+
+.wf-save-error {
+  color: var(--danger);
+  overflow-wrap: anywhere;
+}
+
+.wf-save-error p {
+  margin: 0;
+}
+
+.wf-error-files {
+  margin: 0;
+  padding-inline-start: var(--space-4);
+}
+
+.wf-error-detail {
+  color: var(--fg-muted);
+  font-size: 0.9em;
+}

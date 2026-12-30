@@ -11,15 +11,20 @@ import type { WorkflowTrustTarget } from './WorkflowTrustPanel.tsx';
 import './workflow-trust.css';
 
 export interface WorkflowTrustStatusProps {
-  projectId: string;
+  /** `user` = workflow của người dùng, sửa ngoài app thì phải xác nhận (F05 R2b; T-05-28); vắng = của project. */
+  source?: 'user';
+  /** Chỉ vắng được với nguồn `user`. */
+  projectId?: string | undefined;
   id: string;
   onOpen(target: WorkflowTrustTarget): void;
 }
 
-export function WorkflowTrustStatus({ projectId, id, onOpen }: WorkflowTrustStatusProps) {
+export function WorkflowTrustStatus({ source, projectId, id, onOpen }: WorkflowTrustStatusProps) {
   const { t } = useTranslation('f12');
   const engine = useEngine();
-  const info = useQuery({ ...engineQuery(engine, 'workflow.trustInfo', { projectId, id }), staleTime: 0 });
+  const own = source === 'user';
+  const target = { ...(own ? { source } : {}), ...(projectId === undefined ? {} : { projectId }), id };
+  const info = useQuery({ ...engineQuery(engine, 'workflow.trustInfo', target), staleTime: 0 });
   const state = info.data?.state;
   return (
     <p className="wt-status" data-trust={state}>
@@ -28,13 +33,16 @@ export function WorkflowTrustStatus({ projectId, id, onOpen }: WorkflowTrustStat
       ) : info.isError ? (
         <span className="wt-error">{t('workflowTrust.entry.loadError', { code: toApiError(info.error).code })}</span>
       ) : state === 'trusted' ? (
-        <span>✓ {t('workflowTrust.entry.trusted')}</span>
+        <span>✓ {t(own ? 'workflowTrust.entry.trustedUser' : 'workflowTrust.entry.trusted')}</span>
       ) : (
-        <span className="wt-warn">⚠ {t('workflowTrust.entry.untrusted')}</span>
+        <span className="wt-warn">⚠ {t(own ? 'workflowTrust.entry.untrustedUser' : 'workflowTrust.entry.untrusted')}</span>
       )}{' '}
-      <button type="button" onClick={() => onOpen({ projectId, id })}>
-        {t(state === 'trusted' ? 'workflowTrust.entry.review' : 'workflowTrust.entry.open')}
-      </button>
+      {/* Bản của người dùng đã dùng được thì nội dung ở ngay ô soạn, không cần mở màn tin cậy. */}
+      {!(own && state === 'trusted') && (
+        <button type="button" className="sh-btn" onClick={() => onOpen(target)}>
+          {t(state === 'trusted' ? 'workflowTrust.entry.review' : 'workflowTrust.entry.open')}
+        </button>
+      )}
     </p>
   );
 }

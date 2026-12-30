@@ -1463,6 +1463,8 @@
     "failed": "Không tin cậy được workflow (mã {{code}}).",
     "entry": {
       "trusted": "Đã tin cậy đúng nội dung ở commit cấu hình.",
+      "trustedUser": "Dùng được cho session mới.",
+      "untrustedUser": "File khác bản app lưu hay bạn xác nhận gần nhất, có thể do sửa ngoài app: session chưa chạy được workflow này.",
       "untrusted": "Chưa tin cậy, hoặc đã đổi từ lần tin cậy trước: session chưa chạy được workflow này.",
       "loadError": "Không đọc được trạng thái tin cậy (mã {{code}}).",
       "open": "Xem và tin cậy",

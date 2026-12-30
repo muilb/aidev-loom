@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
-// T-05-04, T-05-05: màn Workflows chỉ đọc (F05 R1, R5; AC-05-09, AC-05-15 phần UI) trong khung F16 thật với engine giả.
+// T-05-04, T-05-05: danh sách và xem trước của màn Workflows (F05 R1, R5; AC-05-09) trong khung F16 thật với engine giả. Phần soạn:
+// `editor/editor.test.tsx` (T-05-28).
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -49,7 +50,7 @@ const rows = (g: HTMLElement) => within(g).getAllByRole('button').map((b) => b.t
 const waitSave = () => act(() => new Promise((r) => setTimeout(r, SAVE_DEBOUNCE_MS + 50)));
 
 describe('Danh sách theo nguồn (F05 R1)', () => {
-  it('AC-05-15 (UI): nhóm built-in và project:<tên>; mỗi dòng tiêu đề, id, mô tả, số bước; đọc kèm dòng bị che', async () => {
+  it('F05 R1: nhóm built-in và project:<tên>; mỗi dòng tiêu đề, id, mô tả, số bước; đọc kèm dòng bị che', async () => {
     const t = await open();
     const builtIn = await group('built-in');
     const project = await group('project:web-shop');
@@ -61,8 +62,8 @@ describe('Danh sách theo nguồn (F05 R1)', () => {
     expect(team.textContent).toContain('implement · 6 bước');
     expect(within(project).getByRole('button', { name: /fix-ticket/ }).textContent).toContain('Workflow test có tham số');
     expect(t.calls()).toContainEqual({ projectId: WEB, includeShadowed: true });
-    // Chỉ đọc (AC-05-15): không có nút Lưu / Nhân bản / Dry-run.
-    for (const name of [/Lưu/, /Nhân bản/, /Dry-run/]) expect(screen.queryByRole('button', { name })).toBeNull();
+    // Chưa mở workflow nào thì chưa có nút của màn soạn.
+    for (const name of [/Lưu/, /Nhân bản/, /Xoá/]) expect(screen.queryByRole('button', { name })).toBeNull();
   });
 
   it('AC-05-08 (UI): cặp trùng id → cả hai dòng có nhãn "ghi đè" kèm cảnh báo nói session mới chạy bản nào', async () => {
@@ -319,7 +320,7 @@ describe('Khung xem trước (F05 R5)', () => {
     expect(css).not.toMatch(/opacity\s*:/);
   });
 
-  it('AC-05-15 (UI): xem trước cả built-in lẫn project, không có nút Lưu / Nhân bản / Dry-run', async () => {
+  it('F05 R2: xem trước cả built-in lẫn project, chỉ đọc: có nút Nhân bản, không có Lưu / Xoá', async () => {
     const t = await open();
     const article = async (g: string, row: RegExp) => {
       await t.user.click(within(await group(g)).getByRole('button', { name: row }));
@@ -329,9 +330,9 @@ describe('Khung xem trước (F05 R5)', () => {
     for (const [g, row, first] of [['built-in', /^Chat/, 'chat'], ['project:web-shop', /fix-ticket/, 'main'], ['project:web-shop', /bản nhóm/, 'code']] as const) {
       const a = await article(g, row);
       expect(stepIds(within(a).getByRole('table', { name: 'Các bước' }))[0]).toBe(first);
-      // Nút duy nhất trong khung: lối vào màn tin cậy, chỉ với workflow của project (T-05-15).
-      expect(within(a).queryAllByRole('button').map((b) => b.textContent)).toEqual(g === 'built-in' ? [] : ['Xem và tin cậy']);
-      for (const name of [/Lưu/, /Nhân bản/, /Dry-run/]) expect(screen.queryByRole('button', { name })).toBeNull();
+      // Nút trong khung: Nhân bản, và lối vào màn tin cậy, chỉ với workflow của project (T-05-15).
+      expect(within(a).queryAllByRole('button').map((b) => b.textContent)).toEqual(g === 'built-in' ? ['Nhân bản'] : ['Nhân bản', 'Xem và tin cậy']);
+      for (const name of [/Lưu/, /Xoá/, /Dry-run/]) expect(screen.queryByRole('button', { name })).toBeNull();
     }
     // `on_fail: continue` ghi bằng chữ, không vẽ mũi tên; không có bước tự chèn thì không có dòng giải thích.
     const lint = stepOf(await stepList(), 'lint');
@@ -340,7 +341,7 @@ describe('Khung xem trước (F05 R5)', () => {
     expect(screen.queryByText(/Bước tự chèn/)).toBeNull();
   });
 
-  it('AC-05-15 (UI): gọi `workflow.preview` đúng `source` (kể cả dòng bị che) và project của màn; chưa chọn → không gọi', async () => {
+  it('F05 R1, R5: gọi `workflow.preview` đúng `source` (kể cả dòng bị che) và project của màn; chưa chọn → không gọi', async () => {
     const t = await open();
     const shadowed = within(await group('built-in')).getByRole('button', { name: /Thực hiện một thay đổi/ });
     expect(t.previews()).toEqual([]);

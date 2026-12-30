@@ -18,6 +18,7 @@
     "empty": "Không có workflow khớp.",
     "steps": "{{count}} bước",
     "overridden": "ghi đè",
+    "replacesBuiltIn": "Đang dùng bản của bạn, thay cho bản có sẵn",
     "missing": "Không tìm thấy workflow {{id}}. Hãy chọn workflow khác."
   },
   "source": {

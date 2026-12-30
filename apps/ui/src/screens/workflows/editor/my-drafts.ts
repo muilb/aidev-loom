@@ -1,0 +1,36 @@
+// Bản nháp của workflow "của tôi" (F05 R8; T-05-28), ở kho bản nháp của cửa sổ: đổi workflow hay đổi màn không mất, và main hỏi trước khi
+// đóng cửa sổ như mọi bản nháp khác (F12 R25). Khoá theo `id` của dòng trong danh sách, không theo `id` đang gõ trong YAML.
+import { useMemo, useSyncExternalStore } from 'react';
+import { useDraftStore, type DraftStore } from '../../../shell/drafts.ts';
+import { readField, type WorkflowText } from './yaml-text.ts';
+
+export interface MyDraft extends WorkflowText {
+  /** `hash` của bản trên đĩa mà bản nháp này sửa từ đó; null = chưa lưu lần nào. */
+  hash: string | null;
+}
+
+const PREFIX = 'workflows/mine';
+export const myDraftKey = (id: string): string => `${PREFIX}/${id}`;
+
+/** Mọi bản nháp, theo thứ tự tạo. */
+export const myDrafts = (store: DraftStore): { id: string; draft: MyDraft }[] =>
+  store.keys(PREFIX).map((key) => ({ id: key.slice(PREFIX.length + 1), draft: store.get(key) as MyDraft }));
+
+export interface MyDraftRow {
+  /** Khoá của dòng. */
+  id: string;
+  /** `id` và tiêu đề đang gõ. */
+  typedId: string;
+  title: string;
+}
+
+export function useMyDraftRows(): MyDraftRow[] {
+  const store = useDraftStore();
+  const rows = useSyncExternalStore(store.subscribe, () =>
+    JSON.stringify(myDrafts(store).map(({ id, draft }): MyDraftRow => {
+      const typedId = readField(draft.yaml, 'id') ?? id;
+      return { id, typedId, title: readField(draft.yaml, 'title') ?? typedId };
+    })),
+  );
+  return useMemo(() => JSON.parse(rows) as MyDraftRow[], [rows]);
+}

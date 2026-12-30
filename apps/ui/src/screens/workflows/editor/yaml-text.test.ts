@@ -1,0 +1,68 @@
+// T-05-28: sửa đúng dòng của YAML khi nhân bản (F05 R2), không parse rồi ghi lại.
+import { describe, expect, it } from 'vitest';
+import { copyOf, nextId } from './copy.ts';
+import { movePrompts, promptRefs, readField, withField } from './yaml-text.ts';
+
+const YAML = '# đầu file\r\nschema: aidev/workflow@1\r\nid: implement   # tên\r\ntitle: "Thực hiện: một \\"thay đổi\\""\r\nsteps:\r\n  - id: plan\r\n    title: x\r\n    with: { role: a, prompt_file: prompts/plan.md }\r\n  # prompt_file: prompts/plan.md\r\n  - id: code\r\n    with:\r\n      prompt_file: \'prompts/sub/Code.md\' # sửa code\r\n';
+
+describe('Đọc và thay một trường ở cấp ngoài cùng', () => {
+  it('F05 R2: chỉ đổi giá trị; chú thích, CRLF và trường trùng tên ở bước giữ nguyên', () => {
+    expect([readField(YAML, 'id'), readField(YAML, 'title'), readField(YAML, 'description')]).toEqual(['implement', 'Thực hiện: một "thay đổi"', null]);
+    expect(withField(YAML, 'id', 'implement-2')).toBe(YAML.replace('id: implement ', 'id: implement-2 '));
+    expect(withField(YAML, 'title', 'Của tôi')).toBe(YAML.replace(/title: ".*"/, 'title: Của tôi'));
+    expect(withField(YAML, 'description', 'x')).toBeNull();
+  });
+
+  it('F05 R2: chữ mà YAML hiểu khác đi thì để trong ngoặc kép', () => {
+    for (const [value, out] of [['a: b', '"a: b"'], ['# x', '"# x"'], ['true', '"true"'], ['12', '"12"'], ['（マイ）', '"（マイ）"'], ['Bản (của tôi)', 'Bản (của tôi)']] as const) {
+      expect(withField('title: cũ\n', 'title', value)).toBe(`title: ${out}\n`);
+    }
+  });
+
+  it('giá trị nhiều dòng, khối `|`, khoá trong ngoặc, giá trị trống', () => {
+    expect(withField('title: >-\n  một\n\n  # hai\nid: a1\n', 'title', 'X')).toBe('title: X\nid: a1\n');
+    expect(withField('title: một\n  hai\n  # chú thích\nid: a1\n', 'title', 'X')).toBe('title: X\n  # chú thích\nid: a1\n');
+    expect(withField("'title': 'it''s'\n", 'title', 'X')).toBe("'title': X\n");
+    expect(withField('id:\ntitle: a\n', 'id', 'b1')).toBe('id: b1\ntitle: a\n');
+    expect(readField('title: |\n  a\n', 'title')).toBeNull();
+  });
+});
+
+describe('File prompt', () => {
+  it('đọc đường dẫn ở dạng khối và dạng { }, bỏ dòng chú thích', () => {
+    expect(promptRefs(YAML)).toEqual(['prompts/plan.md', 'prompts/sub/Code.md']);
+    expect(promptRefs('x: { prompt_file: "a b.md", role: y }\ny: {role: z, prompt_file: c.md}\nprompt_file: d.md')).toEqual(['a b.md', 'c.md', 'd.md']);
+  });
+
+  it('F05 R2: dời prompt sang thư mục riêng, YAML và danh sách prompt đi cùng nhau, giữ kiểu ngoặc và thư mục con', () => {
+    const prompts = [{ path: 'prompts/plan.md', text: 'P' }, { path: 'prompts/sub/code.md', text: 'C' }];
+    const out = movePrompts({ yaml: YAML, prompts }, 'prompts/moi');
+    expect(out.prompts).toEqual([{ path: 'prompts/moi/plan.md', text: 'P' }, { path: 'prompts/moi/sub/code.md', text: 'C' }]);
+    expect(out.yaml).toBe(YAML.replace('a, prompt_file: prompts/plan.md', 'a, prompt_file: prompts/moi/plan.md').replace("'prompts/sub/Code.md'", "'prompts/moi/sub/code.md'"));
+    // Không thấy dòng trỏ tới: để yên cả hai bên, không làm mất liên kết.
+    expect(movePrompts({ yaml: 'steps: []\n', prompts }, 'prompts/moi')).toEqual({ yaml: 'steps: []\n', prompts });
+  });
+});
+
+describe('Bản sao', () => {
+  const text = { yaml: 'id: implement\ntitle: Gốc\nprompt_file: prompts/implement/a.md\n', prompts: [{ path: 'prompts/implement/a.md', text: 'A' }] };
+  const copy = (over: Partial<Parameters<typeof copyOf>[0]> = {}) => copyOf({ text, id: 'implement', title: 'Mới', ids: new Set(['implement']), prompts: [], ...over });
+
+  it('F05 R2: id kế tiếp chưa ai dùng, không quá 40 ký tự', () => {
+    expect(nextId('implement', new Set(['implement']))).toBe('implement-2');
+    expect(nextId('implement-2', new Set(['implement-2', 'implement-3']))).toBe('implement-4');
+    expect(nextId('a'.repeat(40), new Set())).toBe(`${'a'.repeat(38)}-2`);
+  });
+
+  it('F05 R2: prompt không trùng file đã có của workflow khác; không có dòng id thì không sao được', () => {
+    expect(copy()).toEqual({ id: 'implement-2', yaml: 'id: implement-2\ntitle: Mới\nprompt_file: prompts/implement-2/a.md\n', prompts: [{ path: 'prompts/implement-2/a.md', text: 'A' }] });
+    expect(copy({ prompts: ['Prompts/Implement-2/x.md'] })?.prompts[0]?.path).toBe('prompts/implement-2-2/a.md');
+    expect(copy({ text: { ...text, yaml: '{ "id": "implement" }' } })).toBeNull();
+  });
+
+  it('F05 R4: đã tự đổi id sang tên chưa ai dùng thì giữ id và tiêu đề đó', () => {
+    const typed = { ...text, yaml: text.yaml.replace('id: implement', 'id: cua-toi') };
+    expect(copy({ text: typed })).toMatchObject({ id: 'cua-toi', yaml: expect.stringContaining('title: Gốc') });
+    expect(copy({ text: typed, ids: new Set(['cua-toi']) })?.id).toBe('implement-2');
+  });
+});

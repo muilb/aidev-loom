@@ -42,7 +42,7 @@ const waitSave = () => act(() => new Promise((r) => setTimeout(r, SAVE_DEBOUNCE_
 const failure = () => new ApiFailure(apiError('internal', 'x'));
 
 describe('Tab Workflows của project (T-12-48)', () => {
-  it('F12 R23, AC-05-15 (UI): chỉ hiện workflow nguồn project của đúng project này, kèm nhãn ghi đè; không có nút Lưu / Nhân bản / Dry-run', async () => {
+  it('F12 R23, F05 R3: chỉ hiện workflow nguồn project của đúng project này, kèm nhãn ghi đè; không có nút Lưu / Nhân bản / Dry-run', async () => {
     const env = await open();
     await row(env.panel, /fix-ticket/);
     const buttons = within(env.panel).getAllByRole('button').map((b) => b.textContent);
@@ -108,6 +108,12 @@ describe('Tab Workflows của project (T-12-48)', () => {
     const broken = await open({ workflows: { skipped: () => FAKE_SKIPPED.slice(0, 1) } });
     expect(await row(broken.panel, /1 file workflow bị bỏ qua/)).toBeTruthy();
     expect(within(broken.panel).queryByText(/chưa có workflow riêng|Muốn có workflow riêng/)).toBeNull();
+  });
+
+  it('F12 R23, F05 R1: file hỏng của người dùng không báo ở tab của project', async () => {
+    const env = await open({ workflows: { userSkipped: [{ source: 'user', file: 'workflows/hong.yaml', reason: 'invalid', message: 'x' }] } });
+    expect(await within(env.panel).findByText('Project này chưa có workflow riêng.')).toBeTruthy();
+    expect(within(env.panel).queryByText(/bị bỏ qua/)).toBeNull();
   });
 
   it('F12 R23: đang tải → "Đang tải…"; lỗi → báo kèm mã, không nói là rỗng; Thử lại bằng bàn phím → giữ focus trong tab, đọc lại', async () => {

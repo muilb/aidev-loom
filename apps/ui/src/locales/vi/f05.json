@@ -15,6 +15,8 @@
     "loadFailed": "Không đọc được danh sách workflow ({{code}}).",
     "projectFailed": "Không đọc được workflow của project ({{code}}).",
     "projectEmpty": "Project này chưa có workflow riêng.",
+    "mineEmpty": "Chưa có workflow của bạn. Chọn một workflow rồi bấm Nhân bản để tạo bản riêng.",
+    "neverSaved": "chưa lưu lần nào",
     "retry": "Thử lại"
   },
   "skipped": {
@@ -22,6 +24,7 @@
     "invalid": "Nội dung không hợp lệ.",
     "unsupported_major": "Cần aidev hỗ trợ workflow@{{major}}.",
     "duplicate_id": "Trùng id với một file khác của project; file kia được dùng.",
+    "duplicate_id_user": "Trùng id với một file khác của bạn; file kia được dùng.",
     "too_large": "File lớn hơn {{kb}} KB."
   },
   "main": {
@@ -42,5 +45,50 @@
     "completions": "Gợi ý",
     "issues": "Lỗi và cảnh báo",
     "suggest": "Có phải bạn muốn viết: {{name}}"
+  },
+  "mine": {
+    "duplicate": "Nhân bản",
+    "duplicateFailed": "Không nhân bản được (mã {{code}}).",
+    "duplicateNoId": "Không nhân bản được: không tìm thấy dòng id trong file này.",
+    "copyTitle": "{{title}} (bản của tôi)",
+    "yaml": "Nội dung YAML",
+    "loadFailed": "Không mở được nội dung workflow ({{code}}).",
+    "newHint": "Đây là bản nháp, chưa có file nào được tạo. Sửa rồi bấm Lưu để dùng.",
+    "fileGone": "File của workflow này không còn trong thư mục workflows của bạn. Bấm Lưu để tạo lại, hoặc bỏ bản nháp.",
+    "idLocked": "Không đổi được id của workflow đã lưu. Hãy trả lại id “{{id}}” để lưu, hoặc bấm Nhân bản để tạo bản khác từ nội dung đang soạn.",
+    "previewSaved": "Xem trước theo bản đã lưu, chưa gồm phần bạn đang sửa.",
+    "previewNew": "Lưu xong sẽ có xem trước.",
+    "discard": "Bỏ bản nháp"
+  },
+  "save": {
+    "saving": "Đang lưu…",
+    "saved": "Đã lưu.",
+    "invalid": "Chưa lưu được: workflow còn lỗi.",
+    "reservedId": "Chưa lưu được: Windows không cho đặt tên file theo id này. Hãy đổi dòng id.",
+    "missing": "Chưa lưu được: chưa có nội dung cho file prompt mà workflow trỏ tới. Kiểm tra lại dòng prompt_file.",
+    "extra": "File prompt không còn dùng trong workflow:",
+    "existsWorkflow": "Chưa lưu được: đã có file này trong thư mục workflows của bạn. Hãy đổi dòng id rồi lưu lại.",
+    "existsPrompt": "Chưa lưu được: đã có file prompt này trong thư mục workflows của bạn. Hãy đổi tên hoặc xoá file đó rồi lưu lại.",
+    "changed": "Chưa lưu được: workflow vừa đổi ngoài màn soạn này. Phần bạn đang soạn vẫn còn đây; chép lại phần cần giữ, bấm Hoàn tác để mở bản mới rồi sửa tiếp.",
+    "failed": "Chưa lưu được (mã {{code}}). Phần bạn đang soạn vẫn còn đây."
+  },
+  "delete": {
+    "action": "Xoá",
+    "title": "Xoá workflow này?",
+    "about": "File workflow sẽ bị xoá khỏi máy, kèm các file prompt chỉ mình nó dùng, và không khôi phục được.",
+    "sessions": "Session đã chạy theo workflow này vẫn xem được.",
+    "unsaved": "Thay đổi chưa lưu của workflow này cũng sẽ mất.",
+    "cancel": "Giữ lại",
+    "submit": "Xoá workflow",
+    "changed": "Workflow vừa đổi ngoài màn soạn này nên chưa xoá. Đóng hộp này, xem lại bản mới rồi xoá.",
+    "failed": "Không xoá được (mã {{code}}).",
+    "done": "Đã xoá workflow {{title}}."
+  },
+  "discard": {
+    "title": "Bỏ bản nháp này?",
+    "about": "Bản này chưa lưu lần nào nên bỏ là mất hẳn.",
+    "cancel": "Soạn tiếp",
+    "submit": "Bỏ bản nháp",
+    "done": "Đã bỏ bản nháp {{title}}."
   }
 }

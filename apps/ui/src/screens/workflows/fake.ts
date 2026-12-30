@@ -2,15 +2,20 @@
 // (T-05-02): trùng `id` → cả hai dòng `overridden`, dòng bị che `effective: false`; `includeShadowed` vắng thì chỉ trả
 // dòng có hiệu lực (hộp thoại Session mới, F02). `workflow.preview` (R5; T-05-05) trả bước của đúng dòng `source`, vắng thì
 // của dòng có hiệu lực; bước tự chèn viết sẵn trong dữ liệu (hàm chèn thật ở kernel, UI không import). Project trong
-// `failing` → lỗi đọc, như engine không đọc được commit cấu hình.
-import { ApiFailure, apiError, type ApiOutput, type ApiParsedInput, type WorkflowSkipped, type WorkflowSummary } from '@aidev/contracts';
+// `failing` → lỗi đọc, như engine không đọc được commit cấu hình. Workflow của người dùng (T-05-28) sửa được: `fake-mine.ts`.
+import { ApiFailure, apiError, workflowDraftHashInput, type ApiOutput, type ApiParsedInput, type WorkflowSkipped, type WorkflowSummary } from '@aidev/contracts';
 import { FAKE_CHAT_WORKFLOW, FAKE_FIX_TICKET_WORKFLOW, FAKE_IMPLEMENT_WORKFLOW, fakePreview, type FakeStep } from '../../dialogs/new-session/fake.ts';
 import { FAKE_PROJECT_IDS } from '../projects/fake.ts';
+import { createFakeMine, fakeHash, yamlOf, type FakeMine } from './fake-mine.ts';
 import { SOURCE_ORDER, workflowKey } from './model.ts';
 
 export interface FakeWorkflowsOptions {
   builtIn?: WorkflowSummary[];
   user?: WorkflowSummary[];
+  /** Workflow của người dùng viết sẵn chữ gốc. */
+  mine?: FakeMine[];
+  /** File hỏng của người dùng. */
+  userSkipped?: WorkflowSkipped[];
   /** Workflow `.aidev/workflows/` theo project; vắng = project không có workflow riêng. */
   project?: (projectId: string) => WorkflowSummary[];
   failing?: ReadonlySet<string>;
@@ -64,24 +69,58 @@ export function mergeFakeLayers(rows: readonly WorkflowSummary[]): WorkflowSumma
   });
 }
 
+/** Bước để dựng chữ gốc và Xem trước của một dòng. */
+const stepsFor = (w: WorkflowSummary, steps: FakeWorkflowsOptions['steps']): FakeStep[] =>
+  steps?.[workflowKey(w)] ?? FAKE_STEPS[workflowKey(w)] ?? Array.from({ length: w.stepCount }, (_, i) => ({ id: i === 0 ? 'main' : `step-${i + 1}` }));
+
 export function createFakeWorkflows(opts: FakeWorkflowsOptions = {}) {
   const builtIn = opts.builtIn ?? [FAKE_CHAT_WORKFLOW, FAKE_BUILT_IN_IMPLEMENT];
+  const userSkipped = opts.userSkipped ?? [];
+  const mine = createFakeMine({
+    rows: (opts.user ?? []).map((row) => ({ row, steps: stepsFor(row, opts.steps) })),
+    texts: opts.mine ?? [],
+    broken: userSkipped.map((s) => s.file.replace(/^workflows\//, '')),
+  });
   const rowsOf = (projectId: string | undefined) => {
     if (projectId !== undefined && opts.failing?.has(projectId)) throw new ApiFailure(apiError('internal', `fake: không đọc được .aidev/ của ${projectId}`));
-    return mergeFakeLayers([...builtIn, ...(opts.user ?? []), ...(projectId === undefined ? [] : (opts.project?.(projectId) ?? []))]);
+    return mergeFakeLayers([...builtIn, ...mine.rows(), ...(projectId === undefined ? [] : (opts.project?.(projectId) ?? []))]);
+  };
+  const notFound = (source: string | undefined, id: string) => new ApiFailure(apiError('not_found', `fake: workflow ${source ?? ''}:${id}`, { reason: 'workflow_not_found' }));
+  const onlyMine = (source: string | undefined) => {
+    if (source !== 'user') throw new ApiFailure(apiError('unsupported', 'fake: chỉ có xác nhận workflow của người dùng', { reason: 'fake_not_implemented' }));
   };
   return {
+    mine,
     handlers: {
       'workflow.list': (input: ApiParsedInput<'workflow.list'>): ApiOutput<'workflow.list'> => {
         const items = rowsOf(input.projectId);
         if (!input.includeShadowed) return { items: items.filter((w) => w.effective) };
-        return { items, skipped: input.projectId === undefined ? [] : (opts.skipped?.(input.projectId) ?? []) };
+        return { items, skipped: [...userSkipped, ...(input.projectId === undefined ? [] : (opts.skipped?.(input.projectId) ?? []))] };
       },
       'workflow.preview': (input: ApiParsedInput<'workflow.preview'>): ApiOutput<'workflow.preview'> => {
         const row = rowsOf(input.projectId).find((w) => w.id === input.id && (input.source === undefined ? w.effective : w.source === input.source));
-        if (!row) throw new ApiFailure(apiError('not_found', `fake: workflow ${input.source ?? ''}:${input.id}`, { reason: 'workflow_not_found' }));
-        const steps = opts.steps?.[workflowKey(row)] ?? FAKE_STEPS[workflowKey(row)];
-        return fakePreview(row, input, steps ? { steps: { [row.id]: steps } } : {});
+        if (!row) throw notFound(input.source, input.id);
+        const steps = opts.steps?.[workflowKey(row)] ?? FAKE_STEPS[workflowKey(row)] ?? (row.source === 'user' ? mine.steps(row.id) : undefined);
+        const untrusted = row.source === 'user' && mine.trustInfo(row.id).state !== 'trusted';
+        return fakePreview(row, input, { untrusted: () => untrusted, ...(steps ? { steps: { [row.id]: steps } } : {}) });
+      },
+      'workflow.source': ({ id, source, projectId }: ApiParsedInput<'workflow.source'>): ApiOutput<'workflow.source'> => {
+        if (source === 'user') return mine.source(id);
+        const row = rowsOf(projectId).find((w) => w.id === id && w.source === source);
+        if (!row) throw notFound(source, id);
+        const text = yamlOf(row, stepsFor(row, opts.steps));
+        return { yaml: text.yaml, prompts: [...text.prompts], hash: fakeHash(workflowDraftHashInput(text)) };
+      },
+      'workflow.save': mine.save,
+      'workflow.delete': mine.remove,
+      'workflow.trustInfo': (input: ApiParsedInput<'workflow.trustInfo'>): ApiOutput<'workflow.trustInfo'> => {
+        onlyMine(input.source);
+        return mine.trustInfo(input.id, input.projectId);
+      },
+      'workflow.trust': (input: ApiParsedInput<'workflow.trust'>): ApiOutput<'workflow.trust'> => {
+        onlyMine(input.source);
+        mine.trust(input.id);
+        return { ok: true };
       },
     },
   };
@@ -95,6 +134,17 @@ export const FAKE_SKIPPED: WorkflowSkipped[] = [
   { file: '.aidev/workflows/tat-ca.yaml', reason: 'too_large', message: 'File lớn hơn 64 KB' },
 ];
 
+/** Bản của tôi thay `implement` có sẵn, và một bản vừa bị sửa ngoài app. */
+const DEV_MINE: FakeMine[] = [
+  yamlOf({ ...FAKE_BUILT_IN_IMPLEMENT, title: 'Thực hiện, thêm bước lint' }, [...(FAKE_STEPS['built-in:implement'] ?? []).slice(0, 4), { id: 'lint', uses: 'check' }, { id: 'pr', uses: 'git.pr' }]),
+  { ...yamlOf({ ...FAKE_CHAT_WORKFLOW, id: 'soat-tai-lieu', title: 'Soát tài liệu', description: 'Tìm chỗ tài liệu lệch với code' }, [{ id: 'soat' }]), trusted: false },
+];
+
 /** Dữ liệu cho `vite dev`: mọi project có `fix-ticket` và bản nhóm của `implement`; `web-shop` có thêm file bị bỏ qua. */
 export const devFakeWorkflows = () =>
-  createFakeWorkflows({ project: () => [FAKE_FIX_TICKET_WORKFLOW, FAKE_TEAM_IMPLEMENT], skipped: (id) => (id === FAKE_PROJECT_IDS.webShop ? FAKE_SKIPPED : []) });
+  createFakeWorkflows({
+    mine: DEV_MINE,
+    userSkipped: [{ source: 'user', file: 'workflows/thu.yaml', reason: 'invalid', message: 'YAML không đọc được (dòng 4)' }],
+    project: () => [FAKE_FIX_TICKET_WORKFLOW, FAKE_TEAM_IMPLEMENT],
+    skipped: (id) => (id === FAKE_PROJECT_IDS.webShop ? FAKE_SKIPPED : []),
+  });
