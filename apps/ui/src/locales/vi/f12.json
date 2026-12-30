@@ -339,7 +339,33 @@
       "result": "Kết quả self-test",
       "resultAt": "Kết quả trên HEAD {{sha}}.",
       "headDiffers": "Commit cấu hình là {{sha}}: session mới vẫn dùng check ở commit cấu hình.",
-      "noResults": "Không có check nào để chạy ở HEAD."
+      "noResults": "Không có check nào để chạy ở HEAD.",
+      "draft": {
+        "title": "Đề xuất checks.yaml",
+        "propose": "Đề xuất từ repo",
+        "hint": "App đọc các file ở gốc repo tại commit cấu hình rồi soạn sẵn nội dung file. Không chạy lệnh nào, không ghi vào repo.",
+        "reading": "Đang đọc repo…",
+        "proposeError": "Không đề xuất được (mã {{code}}).",
+        "next": "Soạn từ commit {{sha}}. Xem và sửa, rồi sao chép vào .aidev/checks.yaml trong repo và commit.",
+        "yaml": "Nội dung checks.yaml",
+        "checkError": "Không kiểm được bản nháp (mã {{code}}).",
+        "errors": "Bản nháp có {{count}} lỗi.",
+        "line": "Dòng {{line}}: {{message}}",
+        "noChecks": "Bản nháp chưa có check nào.",
+        "commands": "Lệnh sẽ chạy",
+        "source": "Nguồn",
+        "edited": "bạn sửa",
+        "notes": "Ghi chú",
+        "note": {
+          "no_test_script": "Repo chưa có lệnh test.",
+          "no_lockfile": "Repo chưa có lockfile, kết quả cài có thể khác giữa các lần.",
+          "multiple_lockfiles": "Repo có nhiều lockfile. App chọn theo thứ tự pnpm, yarn, npm.",
+          "maven_over_gradle": "Repo có cả pom.xml và gradlew.bat. App chọn pom.xml.",
+          "multiple_solutions": "Repo có nhiều file .sln hoặc .slnx nên app không đề xuất lệnh .NET. Bạn tự thêm nếu cần.",
+          "file_skipped": "App bỏ qua một số file quá lớn hoặc không đọc được.",
+          "unrecognized": "App chưa nhận ra loại repo này."
+        }
+      }
     },
     "team": {
       "locked": "Nhóm quy định.",
