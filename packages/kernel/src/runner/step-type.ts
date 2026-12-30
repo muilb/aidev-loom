@@ -48,6 +48,8 @@ export interface AgentTurnRequest {
   continueSession: boolean;
   /** Tin nhắn người dùng của lượt (ghi transcript dạng `user`). */
   userText?: string;
+  /** Lời báo của app về đầu vào của lượt, ghi ở mục mở lượt của transcript (F07 R1b). */
+  notes?: readonly string[];
   /** JSON Schema tập con strict của `output_schema` (F06 R7, ADR-003) → provider trả `structured`. */
   outputSchema?: JSONSchema;
   /**
@@ -152,6 +154,8 @@ export interface StepContext<C = unknown> extends StepContextPorts {
   step: WorkflowStep;
   /** Nội dung gốc của `prompt_file` trong snapshot, trước khi thay template (`config.prompt` là bản đã thay); vắng = bước không dùng. */
   promptText?: string | undefined;
+  /** Nội dung `criteria_file` của bước `review` trong snapshot, đã thay template (F07 R1); vắng = bước không khai hoặc snapshot thiếu file. */
+  criteria?: string;
   session: StepSession;
   project: StepProject | null;
   stepRunId: string;

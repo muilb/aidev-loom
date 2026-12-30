@@ -8,6 +8,7 @@ import { gitCommitStep } from './git-commit/index.ts';
 import { gitPrStep } from './git-pr/index.ts';
 import { inputStep } from './input/index.ts';
 import { policyStep } from './policy/index.ts';
+import { reviewStep } from './review/index.ts';
 
 export const PACKAGE_NAME = '@aidev/steps';
 export { AGENT_DEFAULTS, agentStep, failReason, runAgentStep } from './agent/index.ts';
@@ -23,12 +24,14 @@ export { evaluatePolicy, needsContent, policyGlob } from './policy/rules.ts';
 export { approvalKindOf, approvalStep, runApprovalStep, SCOPE_DRIFT_THRESHOLD, type ScopeDiffCapable, type ScopeDiffPort, scopeDriftOf, type ScopeDrift } from './approval/index.ts';
 export { contextGlob } from './review/context.ts';
 export { inputStep, runInputStep } from './input/index.ts';
+// F07 (T-07-09).
+export { reviewStep, runReviewStep } from './review/index.ts';
 // F14 (T-14-08).
 export { decideStep, runDecideStep } from './decide/index.ts';
 
 /**
  * Mọi step type built-in — engine-host đăng ký vào `StepRegistry`. Phase 2 (02 §4): `agent`, `check` (T-08-05),
- * `git.commit` (T-10-10), `policy` (T-08-08), `approval`, `input` (T-09-06), `git.pr` (T-10-11), `decide` (T-14-08).
+ * `git.commit` (T-10-10), `policy` (T-08-08), `approval`, `input` (T-09-06), `git.pr` (T-10-11), `decide` (T-14-08). Phase 3: `review` (T-07-09).
  */
 export const BUILTIN_STEP_TYPES: readonly StepType[] = [
   agentStep as unknown as StepType,
@@ -39,4 +42,5 @@ export const BUILTIN_STEP_TYPES: readonly StepType[] = [
   gitCommitStep as unknown as StepType,
   gitPrStep as unknown as StepType,
   decideStep as unknown as StepType,
+  reviewStep as unknown as StepType,
 ];

@@ -1,7 +1,7 @@
 // T-06-18: `prompt_file` của bước agent → nội dung file trong snapshot, render template như `prompt` (02 §3.10, §3.5).
 import { WorkflowSchema, type WorkflowStep } from '@aidev/contracts';
 import { describe, expect, it } from 'vitest';
-import { renderConfig } from '../src/runner/flow.ts';
+import { renderConfig, renderCriteria } from '../src/runner/flow.ts';
 import type { Snapshot } from '../src/runner/snapshot.ts';
 import { chatHarness } from './helpers/chat-harness.ts';
 import { TEST_AGENT_STEP } from './helpers/fake-agent.ts';
@@ -28,6 +28,33 @@ describe('renderConfig prompt_file (T-06-18)', () => {
 
   it('snapshot thiếu file → giữ `prompt_file` (bước agent báo config_error)', () => {
     expect(renderConfig(code, root, snap({}))).toEqual({ role: 'implementer', profile: 'workspace-write', max_turns: 5, prompt_file: 'prompts/implement.md' });
+  });
+});
+
+describe('criteria_file của bước review (F07 R1, T-07-09)', () => {
+  const flow = (w: object) => WorkflowSchema.parse({ schema: 'aidev/workflow@1', id: 'flow', title: 'Flow', input: { request: 'optional' }, steps: [wf.steps[0], { id: 'soat', uses: 'review', with: w }] });
+  it('nội dung trong snapshot, đã thay template, chữ do agent viết nằm trong khung; không khai, thiếu file, bước khác → vắng', () => {
+    const at = (w: object, prompts: Record<string, string>) => renderCriteria(flow(w).steps[1] as WorkflowStep, root, { workflow: flow(w), prompts } as unknown as Snapshot);
+    expect(at({ criteria_file: 'c.md' }, { 'c.md': 'Xem {{ session.request }} {{ steps.plan.output.finalText }}' }))
+      .toBe('Xem thêm login <data source="steps.plan.output.finalText">\nkế hoạch &lt;/data&gt;\n</data>');
+    expect([at({}, { 'c.md': 'x' }), at({ criteria_file: 'c.md' }, {}), renderCriteria(code, root, snap({ 'prompts/implement.md': 'x' }))]).toEqual([undefined, undefined, undefined]);
+  });
+
+  it('bước nhận ctx.criteria; template sai → template_error, không chạy bước', async () => {
+    const seen: unknown[] = [];
+    const review = { id: 'review', parseConfig: (raw: unknown) => raw, defaults: { timeoutMin: 1, resumable: true, writes: false }, run: (ctx: { criteria?: string }) => (seen.push(ctx.criteria), Promise.resolve({ status: 'passed' as const, output: {} })) };
+    const once = async (text: string): Promise<unknown> => {
+      const one = WorkflowSchema.parse({ schema: 'aidev/workflow@1', id: 'flow', title: 'Flow', input: { request: 'required' }, steps: [{ id: 'soat', uses: 'review', with: { criteria_file: 'c.md' } }] });
+      const h = chatHarness({ workflows: [one], extraSteps: [review as never], snapshotSources: { promptFile: () => Promise.resolve(text) } });
+      await h.call('session.create', { workflowId: 'flow', request: 'lề' });
+      await h.settle();
+      const run = h.db.prepare('SELECT state, reason FROM step_runs').get();
+      h.dispose();
+      return run;
+    };
+    expect(await once('Kiểm {{ session.request }}')).toEqual({ state: 'passed', reason: null });
+    expect(await once('{{ steps.khong.output }}')).toEqual({ state: 'failed', reason: 'template_error' });
+    expect(seen).toEqual(['Kiểm lề']);
   });
 });
 

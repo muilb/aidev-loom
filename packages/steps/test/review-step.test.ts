@@ -1,0 +1,146 @@
+// T-07-09: bước `review` (F07 R2, R3, R5, R8). Phép gộp thật: service-findings/test/merge; đọc git thật: engine-host/test/review-source.
+import { REVIEW_LIMITS, REVIEWER_REPLY_JSON_SCHEMA, ReviewStepOutputSchema, type Finding, type ReviewGateway, type ReviewReport } from '@aidev/contracts';
+import type { AgentTurnRequest, AgentTurnResult, StepContext } from '@aidev/kernel';
+import { describe, expect, it } from 'vitest';
+import { reviewStep } from '../src/index.ts';
+import { NO_GATEWAYS } from './helpers/gateways.ts';
+
+const HEAD = 'b'.repeat(40);
+const BASE = 'a'.repeat(40);
+const PREV = 'c'.repeat(40);
+const PASS = { verdict: 'pass', findings: [] };
+const BUG = { ref: null, file: 'src/a.ts', line: 3, severity: 'major', message: 'thiếu kiểm null' } as const;
+const FAIL = { verdict: 'fail', findings: [BUG] };
+const ok = (structured: unknown, o: { sdk?: string; model?: string } = {}): AgentTurnResult =>
+  ({ ok: true, finalText: '', sdkSessionId: o.sdk ?? 'sdk-1', agent: { provider: 'claude', model: o.model ?? 'm' }, ...(structured === undefined ? {} : { structured }) });
+const err = (code: Extract<AgentTurnResult, { ok: false }>['code']): AgentTurnResult => ({ ok: false, code, message: `lỗi ${code}`, agent: null });
+
+interface Opts {
+  config?: object;
+  results?: AgentTurnResult[];
+  review?: Partial<ReviewGateway>;
+  ctx?: Partial<StepContext<never>>;
+}
+
+function setup(o: Opts = {}) {
+  const calls: AgentTurnRequest[] = [];
+  const merged: { reports: readonly ReviewReport[]; threshold: unknown }[] = [];
+  const diffs: unknown[][] = [];
+  const waits: number[] = [];
+  const fallbacks: string[] = [];
+  const results = [...(o.results ?? [ok(PASS)])];
+  const review: ReviewGateway = {
+    target: () => Promise.resolve({ checkedSha: HEAD, baseSha: BASE, round: null }),
+    diff: (from, to, max) => (diffs.push([from, to, max]), Promise.resolve({ text: `diff ${from[0]}..${to[0]}`, truncated: false })),
+    files: () => Promise.resolve({ files: [], dropped: [] }),
+    open: () => [],
+    merge(reports, threshold) {
+      merged.push({ reports, threshold });
+      const findings = reports.flatMap((r) => r.findings.map(({ ref: _ref, ...f }): Finding => ({ ...f, source: 'review', reporter: r.reporter })));
+      return { findings, verdict: findings.length ? 'fail' : 'pass', unsure: [] };
+    },
+    ...o.review,
+  };
+  const ctx = {
+    ...NO_GATEWAYS, review, config: reviewStep.parseConfig(o.config),
+    step: { id: 'soat', uses: 'review' }, session: { id: 'S', seq: 1, title: 'Nút Gửi', request: 'Sửa lề', params: {}, iteration: 1, projectId: 'P' },
+    project: { id: 'P', name: 'p', path: '/p' }, workspace: {}, stepRunId: 'R', attempt: 1, iteration: 1, cause: 'start', turn: { index: 1, input: null },
+    agents: {
+      run: (req: AgentTurnRequest) => (calls.push(req), Promise.resolve(results.shift() ?? ok(PASS))),
+      noteRateLimited: () => {}, fallback: (role: string) => (fallbacks.push(role), Promise.resolve({ provider: 'codex', model: 'x' })),
+    },
+    signal: new AbortController().signal, sleep: (ms: number) => (waits.push(ms), Promise.resolve()), ...o.ctx,
+  } as unknown as StepContext<ReturnType<typeof reviewStep.parseConfig>>;
+  return { run: () => reviewStep.run(ctx), calls, merged, diffs, waits, fallbacks };
+}
+
+describe('bước review (T-07-09)', () => {
+  it('AC-07-01: một reviewer đạt → passed, output đủ; lượt chỉ đọc có schema, phiên mới, prompt có yêu cầu và diff', async () => {
+    const t = setup();
+    const r = await t.run();
+    expect(r).toEqual({ status: 'passed', findings: [], output: { checkedSha: HEAD, verdict: 'pass', reviews: [{ reporter: 'soat#1', provider: 'claude', model: 'm', verdict: 'pass' }], context: [] } });
+    expect(ReviewStepOutputSchema.safeParse((r as { output: unknown }).output).success).toBe(true);
+    expect(t.calls).toEqual([expect.objectContaining({ role: 'soat#1', profile: 'read-only', continueSession: false, outputSchema: REVIEWER_REPLY_JSON_SCHEMA, timeoutMin: 60 })]);
+    expect(t.calls[0]?.systemAppend).toContain('Role: reviewer.');
+    expect(t.calls[0]?.prompt).toMatch(/Sửa lề[\s\S]*diff a\.\.b/);
+    expect(t.calls[0]).not.toHaveProperty('notes');
+    expect(t.diffs).toEqual([[BASE, HEAD, REVIEW_LIMITS.diff]]);
+  });
+
+  it('R5, R8: reviewer chạy lần lượt theo khoá, cùng prompt; mọi báo cáo và ngưỡng vào phép gộp; trượt ngưỡng → failed kèm finding và output', async () => {
+    const t = setup({ config: { reviewers: [{}, { role: 'sec' }], threshold: { max_major: 0, max_minor: 2 } }, results: [ok(PASS), ok(FAIL, { model: 'n' })] });
+    const r = await t.run();
+    expect(t.calls.map((c) => c.role)).toEqual(['soat#1', 'soat#2']);
+    expect(t.calls[1]?.prompt).toBe(t.calls[0]?.prompt);
+    expect(t.calls[1]?.systemAppend).toContain('Role: sec.');
+    expect(t.merged).toEqual([{ reports: [{ reporter: 'soat#1', ...PASS }, { reporter: 'soat#2', ...FAIL }], threshold: { max_critical: 0, max_major: 0, max_minor: 2 } }]);
+    expect(r).toMatchObject({ status: 'failed', reason: 'step_failed', findings: [{ reporter: 'soat#2', message: BUG.message }], output: { verdict: 'fail', reviews: [{ verdict: 'pass' }, { model: 'n', verdict: 'fail' }] } });
+  });
+
+  it('AC-07-02: sai khuôn → thử lại đúng một lần, tiếp phiên cũ kèm lỗi; vẫn sai → review_invalid, không gộp, không finding', async () => {
+    const bad = { verdict: 'maybe', findings: [] };
+    const good = setup({ results: [ok(bad, { sdk: 'sdk-A' }), ok(PASS)] });
+    expect(await good.run()).toMatchObject({ status: 'passed' });
+    expect(good.calls[1]).toMatchObject({ role: 'soat#1', resumeSessionId: 'sdk-A' });
+    expect(good.calls[1]?.prompt).toContain('verdict:');
+    for (const results of [[ok(bad), ok(undefined)], [err('schema'), err('schema')]]) {
+      const t = setup({ config: { reviewers: [{}, {}] }, results });
+      expect(await t.run()).toMatchObject({ status: 'failed', reason: 'review_invalid', findings: [], message: expect.stringContaining('soat#1') as string });
+      expect([t.calls.length, t.merged.length]).toEqual([2, 0]);
+    }
+  });
+
+  it('R3: vendor từ chối schema → config_error, không thử lại; lỗi thoáng qua thử lại một lần; hết hạn mức → dự phòng của đúng reviewer', async () => {
+    const refused = setup({ results: [err('internal')] });
+    expect(await refused.run()).toMatchObject({ reason: 'config_error' });
+    expect(refused.calls).toHaveLength(1);
+    const flaky = setup({ results: [err('transient'), err('transient'), ok(PASS)] });
+    expect(await flaky.run()).toMatchObject({ status: 'failed', reason: 'step_failed' });
+    expect([flaky.calls.length, flaky.waits]).toEqual([2, [30_000]]);
+    const quota = setup({ config: { reviewers: [{}, {}] }, results: [ok(PASS), err('quota'), ok(PASS)] });
+    expect(await quota.run()).toMatchObject({ status: 'passed' });
+    expect(quota.fallbacks).toEqual(['soat#2']);
+  });
+
+  it('AC-07-16: cảnh báo ngữ cảnh ghi ở lượt đầu của reviewer đầu, có trần; output ghi ngữ cảnh đã dùng', async () => {
+    const files = (dropped: string[]) => ({ files: () => Promise.resolve({ files: [{ path: 'config/a.yaml', text: 'a', chars: 1 }], dropped }) });
+    const config = { reviewers: [{}, {}], context: [{ files: ['config/**'] }] };
+    const t = setup({ config, review: files(['config/key.pem']), results: [err('transient'), ok(PASS), ok(PASS)] });
+    expect(await t.run()).toMatchObject({ output: { context: [{ kind: 'file', path: 'config/a.yaml', chars: 1, inlined: true }] } });
+    expect(t.calls.map((c) => c.notes)).toEqual([['context: bỏ config/key.pem vì là file nhạy cảm'], undefined, undefined]);
+    const many = setup({ config, review: files(Array.from({ length: 30 }, (_, i) => `config/${i}.pem`)) });
+    await many.run();
+    expect(many.calls[0]?.notes).toHaveLength(20);
+    expect(many.calls[0]?.notes?.at(-1)).toBe('… và 11 cảnh báo khác');
+  });
+
+  it('R1: vòng sau có finding còn mở và diff của vòng; tiêu chí vào prompt; snapshot thiếu file tiêu chí → config_error', async () => {
+    const t = setup({
+      config: { criteria_file: 'prompts/c.md' }, ctx: { criteria: 'Kiểm tên biến' },
+      review: { target: () => Promise.resolve({ checkedSha: HEAD, baseSha: BASE, round: { from: PREV, to: HEAD } }), open: () => [{ id: 'F1', source: 'review', file: 'src/a.ts', line: 3, severity: 'major', message: 'cũ' }] },
+    });
+    await t.run();
+    expect(t.calls[0]?.prompt).toMatch(/Kiểm tên biến[\s\S]*F1 src\/a\.ts:3[\s\S]*diff a\.\.b[\s\S]*diff c\.\.b/);
+    expect(t.diffs[1]).toEqual([PREV, HEAD, REVIEW_LIMITS.roundDiff]);
+    expect(await setup({ config: { criteria_file: 'prompts/c.md' } }).run()).toMatchObject({ reason: 'config_error', message: expect.stringContaining('prompts/c.md') as string });
+  });
+
+  it('không có worktree → config_error; không đọc được git → workspace_error; cả hai không gọi agent', async () => {
+    const none = setup({ ctx: { project: null } });
+    expect(await none.run()).toMatchObject({ reason: 'config_error' });
+    const broken = setup({ review: { target: () => Promise.reject(new Error('hỏng object')) } });
+    expect(await broken.run()).toMatchObject({ reason: 'workspace_error', message: expect.stringContaining('hỏng object') as string });
+    expect(none.calls.length + broken.calls.length).toBe(0);
+  });
+
+  it('F15 R14: memory của bước chọn một lần, theo vai trò và model của reviewer đầu', async () => {
+    const asked: unknown[] = [];
+    const seen: string[] = [];
+    const model = { id: 'm', family: 'm' };
+    const memory = { select: (r: unknown) => (asked.push(r), Promise.resolve({ block: '<project-memory>M</project-memory>', blockHash: 'h' })) };
+    const agents = { run: (req: AgentTurnRequest) => (seen.push(req.prompt), Promise.resolve(ok(PASS))), noteRateLimited: () => {}, model: (k: string) => Promise.resolve(k === 'soat#1' ? model : null) };
+    await setup({ config: { reviewers: [{ role: 'sec' }, {}], memory: 'off' }, ctx: { memory, agents } as never }).run();
+    expect(asked).toEqual([{ stepRunId: 'R', stepId: 'soat', role: 'sec', profile: 'read-only', model, config: 'off' }]);
+    expect(seen.map((p) => p.includes('<project-memory>M</project-memory>'))).toEqual([true, true]);
+  });
+});

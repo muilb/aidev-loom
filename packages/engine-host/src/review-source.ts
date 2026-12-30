@@ -2,6 +2,7 @@
 // theo mẫu. Đọc ở đúng commit với `gitDir` đã ghim, không đọc thư mục làm việc (AC-07-14); file nhạy cảm chỉ còn tên, khoá đã che.
 import { filesAt, type GitClient, readTextsAt, type SizedFile } from '@aidev/adapter-git';
 import { type AbortSignalLike, type Db, redactSecrets, type ReviewGateway, WorkspaceInfoSchema } from '@aidev/contracts';
+import { mergeReviews, openReviewFindings } from '@aidev/service-findings';
 import { contextGlob } from '@aidev/steps';
 import { pinnedSession } from './policy.ts';
 import { diffText, dropKeys, isSensitivePath } from './scope-diff.ts';
@@ -73,5 +74,14 @@ export function reviewSource(db: Db, git: GitClient, at: { sessionId: string; st
       const p = pinned();
       return reviewFiles(p.git, p.dir, sha, patterns, maxChars, signal);
     },
+  };
+}
+
+/** `ctx.review` của một step run (T-07-09): phần đọc git ở trên, finding còn mở và phép gộp của `service-findings`. */
+export function reviewGateway(db: Db, git: GitClient, at: { sessionId: string; stepRunId: string }): ReviewGateway {
+  return {
+    ...reviewSource(db, git, at),
+    open: () => openReviewFindings(db, at.sessionId, db.prepare('SELECT step_id AS id FROM step_runs WHERE id = ?').get<{ id: string }>(at.stepRunId)?.id ?? ''),
+    merge: (reports, threshold) => mergeReviews(db, at.sessionId, reports, threshold),
   };
 }

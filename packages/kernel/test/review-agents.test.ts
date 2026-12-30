@@ -1,6 +1,6 @@
 // T-07-05 (F07 R5, 02 §7.2): mỗi reviewer của bước `review` có agent riêng, khoá `<bước>#<thứ tự>` trong snapshot; dự phòng lúc chạy
 // chỉ đổi agent của reviewer đó. Luật `diversity` lúc chọn: service-agents/test/agents-resolve.
-import { ReviewStepWithSchema, WorkflowSchema, reviewerKey, type ModelInfo, type SessionDetail } from '@aidev/contracts';
+import { ReviewStepWithSchema, WorkflowSchema, reviewerKey, type ModelInfo, type SessionDetail, type TranscriptEntry } from '@aidev/contracts';
 import { afterEach, describe, expect, it } from 'vitest';
 import type { StepType } from '../src/runner/index.ts';
 import type { AgentResolution, KernelRuntime } from '../src/session/index.ts';
@@ -52,7 +52,7 @@ type Ctx = Parameters<KernelRuntime['agents']['resolve']>[1];
 type Picked = Partial<Extract<AgentResolution, { ok: true }>> | null;
 
 /** `picks`: kết quả lần lượt của mỗi lần chọn lúc tạo session, theo vai trò; null = không mục nào dùng được. */
-function setup(steps: object[], picks: Record<string, Picked[]>, quota: { aa?: number; bb?: number } = {}) {
+function setup(steps: object[], picks: Record<string, Picked[]>, quota: { aa?: number; bb?: number } = {}, step = REVIEW) {
   const asked: [string, Ctx][] = [];
   const a = Object.assign(scriptedProvider('aa'), { listModels: () => Promise.resolve([model('big'), model('mid'), model('small')]) });
   const b = Object.assign(scriptedProvider('bb'), { listModels: () => Promise.resolve([model('other'), model('twin', 'mid')]) });
@@ -60,7 +60,7 @@ function setup(steps: object[], picks: Record<string, Picked[]>, quota: { aa?: n
   b.push(...Array.from({ length: quota.bb ?? 0 }, () => fail('quota')));
   const c = chatHarness({
     workflows: [WorkflowSchema.parse({ schema: 'aidev/workflow@1', id: 'flow', title: 'Flow', input: { request: 'optional' }, workspace: 'none', steps })],
-    providers: [a, b], agentStep: AGENT, extraSteps: [REVIEW], bases: { sec: 'reviewer' },
+    providers: [a, b], agentStep: AGENT, extraSteps: [step], bases: { sec: 'reviewer' },
     snapshotSources: { customRoles: (_s, ids) => Promise.resolve(ids.includes('sec') ? [{ id: 'sec', base: 'reviewer', label: 'Sec' }] : []) },
     resolve(role, ctx) {
       asked.push([role, ctx]);
@@ -124,6 +124,19 @@ describe('T-07-05: dự phòng lúc chạy theo từng reviewer', () => {
     expect(t.turns()).toEqual(['aa/big', 'bb/other', 'aa/small', 'aa/mid']);
     expect(t.payloads('agent_fallback')).toEqual([{ role: 'reviewer', from: ref('bb', 'other'), to: ref('aa', 'small'), reason: 'quota', reviewer: 'soat#1' }]);
     expect(t.c.committed.filter((e) => e.type === 'agent_turn').map((e) => e.actor)).toEqual(['agent:implementer', 'agent:reviewer', 'agent:reviewer', 'agent:reviewer']);
+  });
+
+  it('F07 R1b (T-07-09): lời báo của app nằm ở mục mở lượt, có trần', async () => {
+    const said: StepType = { ...REVIEW, run: async (ctx) => {
+      await ctx.agents.run({ role: 'soat#1', profile: 'read-only', prompt: 'p', maxTurns: 1, timeoutMin: 1, continueSession: false, notes: ['bỏ a.pem', ...Array.from({ length: 25 }, () => 'x'.repeat(2000))] });
+      return { status: 'passed', output: {} };
+    } };
+    const t = setup([review('soat')], {}, {}, said);
+    const { session } = await t.create();
+    await t.c.settle();
+    const page = await t.c.call<{ items: TranscriptEntry[] }>('session.transcript', { sessionId: session.id });
+    const notes = page.items.flatMap((e) => (e.item.type === 'turn' ? (e.item.notes ?? []) : []));
+    expect([notes.length, notes[0], notes[1]?.length]).toEqual([20, 'bỏ a.pem', 1200]);
   });
 
   it('02 §7.2: diversity none bỏ so với implementer, không bỏ so với reviewer cùng bước', async () => {

@@ -40,7 +40,7 @@ function nextWait(res: Failed, st: RetryState): { waitMs: number } | { final: Fa
   return { waitMs: ms };
 }
 
-const newState = (): RetryState => ({ transient: 0, rateWaited: 0, rateBackoff: RATE_LIMIT_FIRST_MS });
+const newState = (transient: number): RetryState => ({ transient, rateWaited: 0, rateBackoff: RATE_LIMIT_FIRST_MS });
 
 /** File lượt này đã đổi trong worktree; vắng = bước không ghi file. */
 export type LeftFiles = () => Promise<readonly string[]>;
@@ -54,14 +54,18 @@ async function fallbackRequest(ctx: Ctx, req: AgentTurnRequest, res: Failed, lef
   if (req.continueSession || (res.code !== 'quota' && res.code !== 'model_unavailable')) return null;
   if (!(await ctx.agents.fallback?.(req.role, res.code))) return null;
   const files = (await left?.()) ?? [];
-  const { resumeSessionId: _old, freshPrompt, userText: _shown, handoff: _noted, ...rest } = req;
+  const { resumeSessionId: _old, freshPrompt, userText: _shown, notes: _said, handoff: _noted, ...rest } = req;
   const prompt = freshPrompt ?? req.prompt;
   return { ...rest, prompt: files.length ? `${prompt}\n\n${unfinishedBlock(files)}` : prompt };
 }
 
-/** Chạy một lượt agent kèm thử lại theo F06 R5 và dự phòng (R5b). Tin người dùng và event bàn giao (R15) chỉ ghi ở lần chạy đầu. */
-export async function runTurnWithRetry(ctx: Ctx, req: AgentTurnRequest, left?: LeftFiles): Promise<AgentTurnResult> {
-  let st = newState();
+/**
+ * Chạy một lượt agent kèm thử lại theo F06 R5 và dự phòng (R5b). Tin người dùng, lời báo và event bàn giao (R15) chỉ ghi ở lần chạy đầu.
+ * `once`: lỗi thoáng qua chỉ thử lại một lần (F07 R3), chờ khoảng dài.
+ */
+export async function runTurnWithRetry(ctx: Ctx, req: AgentTurnRequest, left?: LeftFiles, once = false): Promise<AgentTurnResult> {
+  const used = once ? TRANSIENT_BACKOFF_MS.length - 1 : 0;
+  let st = newState(used);
   let attemptReq = req;
   for (;;) {
     const res = await ctx.agents.run(attemptReq);
@@ -71,13 +75,13 @@ export async function runTurnWithRetry(ctx: Ctx, req: AgentTurnRequest, left?: L
       const other = await fallbackRequest(ctx, attemptReq, next.final, left);
       if (!other || ctx.signal.aborted) return next.final;
       attemptReq = other;
-      st = newState();
+      st = newState(used);
       continue;
     }
     if (res.code === 'rate_limited' && res.agent) ctx.agents.noteRateLimited(res.agent, next.waitMs);
     await ctx.sleep(next.waitMs, ctx.signal);
     if (ctx.signal.aborted) return res;
-    const { userText: _shown, handoff: _noted, ...rest } = attemptReq;
+    const { userText: _shown, notes: _said, handoff: _noted, ...rest } = attemptReq;
     attemptReq = rest;
   }
 }

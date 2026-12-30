@@ -13,7 +13,7 @@ import { createAgentGateway, realCwd } from './agent-gateway.ts';
 import { createGitConfigGuard, settleGitConfigFailure, type GitConfigFailure, type GitConfigGuard } from './git-config-guard.ts';
 import { createGitGateway } from './git-gateway.ts';
 import { headRecorder } from './heads.ts';
-import { openStepRun, renderConfig, sessionReason, settleStep, skipStep, templateRoot, whenHolds } from './flow.ts';
+import { openStepRun, renderConfig, renderCriteria, sessionReason, settleStep, skipStep, templateRoot, whenHolds } from './flow.ts';
 import { ReviewConflict } from './findings.ts';
 import { readSnapshot, type Snapshot } from './snapshot.ts';
 import { chatState, closeCancelledRuns, finishStepRun, gotoOrigin, latestStepRun, readStepRun, writeChatState, type StepRunRow } from './step-runs.ts';
@@ -206,8 +206,10 @@ async function runStep(d: RunnerDeps, row: SessionRow, snap: Snapshot, step: Wor
   const decided = rt.review && step.loop !== 'input' ? resumeHumanWait(services, rt.review, { row, snap, step, sr, type }) : null;
   if (decided !== null) return decided;
   let config: unknown;
+  let criteria: string | undefined;
   try {
     config = type.parseConfig(renderConfig(step, root, snap));
+    criteria = renderCriteria(step, root, snap);
   } catch (err) {
     services.events.transact((emit) => {
       finishStepRun(services, emit, sr, 'failed', { reason: err instanceof TemplateError ? 'template_error' : 'config_error' });
@@ -226,7 +228,7 @@ async function runStep(d: RunnerDeps, row: SessionRow, snap: Snapshot, step: Wor
   let result: StepResult;
   const closeDecisions = openDecisions(services, sr);
   try {
-    result = await type.run(buildContext(d, row, snap, step, sr, config, a, ws, guard));
+    result = await type.run({ ...buildContext(d, row, snap, step, sr, config, a, ws, guard), ...(criteria === undefined ? {} : { criteria }) });
   } catch (err) {
     d.onError?.(err);
     result = { status: 'failed', reason: 'internal_error', findings: [] };
