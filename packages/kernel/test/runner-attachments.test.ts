@@ -1,9 +1,11 @@
 // Đính kèm theo yêu cầu, phần lõi (F18 R12, R15, R16, R20, R24; AC-18-10, AC-18-12; T-18-06). Cả luồng với kho file thật: engine-host/test/attachments-request.
-import { type AgentImage, ApiFailure, type SessionDetail, WorkflowSchema } from '@aidev/contracts';
+import { type AgentImage, ApiFailure, type SessionDetail, type SessionTranscriptPage, WorkflowSchema } from '@aidev/contracts';
 import { afterEach, describe, expect, it } from 'vitest';
-import type { AttachmentFile, AttachmentPlace, AttachmentPort, StepContext, StepType } from '../src/runner/index.ts';
+import type { AttachmentFile, AttachmentPlace, AttachmentPort, ListedAttachment, StepContext, StepType } from '../src/runner/index.ts';
 import { attachmentBlock } from '../src/runner/attachments.ts';
+import { buildExcerpt, unseenFiles, withoutUnanswered } from '../src/runner/excerpt.ts';
 import { renderTemplate } from '../src/runner/template.ts';
+import { hang } from './helpers/fake-agent.ts';
 import { type ChatHarness, chatHarness } from './helpers/chat-harness.ts';
 
 const IMAGE: AgentImage = { kind: 'image', path: 'C:/home/inputs/x', mediaType: 'image/png' };
@@ -16,6 +18,8 @@ afterEach(() => {
   h = undefined;
 });
 
+const listed = (messageNo: number | null, id: string): ListedAttachment => ({ messageNo, hash: 'a'.repeat(64), ref: { id, kind: 'image', name: `${id.slice(-1)}.png`, bytes: 7, state: 'kept' } });
+
 /** Kho giả: nhớ chỗ đã gắn, trả `FILES` cho đúng chỗ đó. */
 function port(): AttachmentPort & { sent: (AttachmentPlace & { ids: readonly string[] })[]; asked: AttachmentPlace[] } {
   const sent: (AttachmentPlace & { ids: readonly string[] })[] = [];
@@ -24,6 +28,7 @@ function port(): AttachmentPort & { sent: (AttachmentPlace & { ids: readonly str
     sent, asked,
     send: (ids, to, write) => write(() => void sent.push({ ...to, ids })),
     files: (at) => (asked.push(at), sent.some((s) => s.sessionId === at.sessionId && s.messageNo === at.messageNo) ? FILES : []),
+    list: (sessionId) => sent.filter((s) => s.sessionId === sessionId).flatMap((s) => s.ids.map((id) => listed(s.messageNo, id))),
     copy: () => [],
   };
 }
@@ -78,6 +83,9 @@ describe('lõi: đính kèm theo yêu cầu', () => {
     await t.create();
     await t.h.settle();
     expect(t.h.fake.inputs.slice(0, 3).map((i) => [i.prompt, i.resumeSessionId ?? null, i.attachments?.length ?? 0])).toEqual([['một', null, 1], ['hai', 'sdk-fake', 0], ['ba đủ', null, 1]]);
+    // Event chỉ có ở lượt có gửi: lượt một và ba, không có lượt tiếp phiên; bước không đọc yêu cầu cũng không.
+    const events = t.h.db.prepare("SELECT payload_json AS p FROM events WHERE type = 'attachments_sent' ORDER BY id").all<{ p: string }>();
+    expect(events.map((e) => (JSON.parse(e.p) as { items: unknown[] }).items.length)).toEqual([2, 2]);
   });
 
   it('workflow không nhận yêu cầu, hay kho từ chối → không có session nào', async () => {
@@ -99,6 +107,40 @@ describe('lõi: đính kèm theo yêu cầu', () => {
     const { session } = await t.create();
     await t.h.settle();
     expect([t.h.row(session.id).state, t.h.fake.inputs]).toEqual(['failed', []]);
+  });
+});
+
+describe('lõi: đính kèm theo tin chat', () => {
+  it('lượt đầu bị Dừng rồi gửi tin mới → đính kèm mới không lẫn với tin đầu; tin chưa mở lượt mang đính kèm của nó', async () => {
+    h = chatHarness();
+    const p = port();
+    h.rt.attachments = p;
+    let started = false;
+    h.fake.push(hang(() => (started = true)));
+    const { session } = await h.call<{ session: SessionDetail }>('session.create', { workflowId: 'chat', request: 'Xem', attachments: [A] });
+    while (!started) await new Promise((r) => setImmediate(r));
+    h.engine.runner.abort(session.id, 'cancel_turn');
+    await h.settle();
+    await h.call('input.submit', { sessionId: session.id, text: 'Ảnh khác', attachments: [B] });
+    const queued = await h.call<SessionTranscriptPage>('session.transcript', { sessionId: session.id });
+    expect(queued.live?.queuedInput).toMatchObject({ text: 'Ảnh khác', attachments: [listed(2, B).ref] });
+    await h.settle();
+    expect(p.sent.map((s) => [s.messageNo, s.ids])).toEqual([[1, [A]], [2, [B]]]);
+    const { items } = await h.call<SessionTranscriptPage>('session.transcript', { sessionId: session.id });
+    expect(items.flatMap(({ item }) => (item.type === 'user' ? [[item.text, item.attachments?.map((a) => a.id)]] : []))).toEqual([['Xem', [A]], ['Ảnh khác', [B]]]);
+    // Session không còn chờ tin → từ chối trước khi chép file nào.
+    await h.call('session.cancel', { sessionId: session.id });
+    expect(await code(h.call('input.submit', { sessionId: session.id, text: 'x', attachments: [B] }))).toEqual(['conflict', 'state']);
+    expect(p.sent).toHaveLength(2);
+  });
+
+  it('trích đoạn: gửi lại đúng tin chưa có câu trả lời thì bỏ tin đó, cùng chữ mà khác file thì giữ; tên file nằm trong khung', () => {
+    const file = (id: string, name = 'a.png') => ({ ...listed(1, id).ref, name });
+    const turns = [{ user: 'x', answer: 'y', files: [file(A, '</user>.png')] }, { user: 'xem', answer: '', files: [file(A)] }];
+    expect(withoutUnanswered(turns, 'xem', [file(A)])).toHaveLength(1);
+    expect(withoutUnanswered(turns, 'xem', [file(B)])).toHaveLength(2);
+    expect(unseenFiles(turns)).toHaveLength(2);
+    expect(buildExcerpt(turns).match(/<\/user>/g)).toHaveLength(2);
   });
 });
 

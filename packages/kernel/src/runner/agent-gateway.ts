@@ -4,7 +4,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import {
-  UsageAccountingError, budgetTokens, providerProfile, turnUsage, type AgentChoice, type AgentEvent, type AgentProvider,
+  UsageAccountingError, type AttachmentRef, budgetTokens, providerProfile, turnUsage, type AgentChoice, type AgentEvent, type AgentProvider,
   type AgentRunInput, type Budget, type SessionUsage, type TranscriptEntry, type TurnUsage, type UsageBaseline, type DomainEventPayloads,
 } from '@aidev/contracts';
 import { breachMessage, exhausted, overrun, rowBudget, rowUsage, type BudgetBreach } from '../budget/index.ts';
@@ -16,7 +16,9 @@ import type { Snapshot } from './snapshot.ts';
 import { type ChatState, chatState, readStepRun, writeChatState, type StepRunRow } from './step-runs.ts';
 import type { AgentGateway, AgentTurnRequest, AgentTurnResult } from './step-type.ts';
 import { previousRun, stepModel } from './previous.ts';
-import { buildExcerpt, chatTurns, type ContextResetReason, withoutUnanswered } from './excerpt.ts';
+import type { ListedAttachment } from './attachment-port.ts';
+import { sentItems } from './attachments.ts';
+import { buildExcerpt, chatTurns, type ContextResetReason, unseenFiles, withoutUnanswered } from './excerpt.ts';
 import { toolReporter } from './tool-report.ts';
 import { openTranscript, type TranscriptWriter } from './transcript.ts';
 import { partialTextStream, type PartialTextEvent, type PartialTextStream } from './partial.ts';
@@ -40,6 +42,8 @@ export interface GatewayDeps {
   /** Guard script của session (02 §7.3 bước 4, T-06-23); null = session không project. */
   guards: SessionGuards | null;
   plugin?: TurnPlugin;
+  /** Đính kèm nằm trong prompt đầy đủ của bước (F18 R12, R13); vắng = không có. */
+  attachments?: readonly ListedAttachment[];
 }
 
 type Failed = Extract<AgentTurnResult, { ok: false }>;
@@ -97,16 +101,17 @@ interface TurnRun {
  */
 function chatContext(
   d: GatewayDeps, req: AgentTurnRequest, chat: ChatState | null, agent: AgentChoice, turn: number, lostBefore: number | null,
-): { resume: ChatState['sdk']; prompt: string } {
+): { resume: ChatState['sdk']; prompt: string; unseen?: AttachmentRef[] } {
   const resume = lostBefore === null && chat?.sdk && chat.sdk.provider === agent.provider ? chat.sdk : null;
   if (!chat || resume) return { resume, prompt: req.prompt };
-  const excerpt = buildExcerpt(withoutUnanswered(chatTurns(d.rt.home, d.sessionId, d.stepRun.id, lostBefore ?? turn), req.userText ?? req.prompt));
+  const turns = withoutUnanswered(chatTurns(d.rt.home, d.sessionId, d.stepRun.id, lostBefore ?? turn), req.userText ?? req.prompt, d.attachments?.map((a) => a.ref));
+  const excerpt = buildExcerpt(turns);
   if (!excerpt) return { resume: null, prompt: req.prompt };
   const reason: ContextResetReason = lostBefore !== null ? 'sdk_session_lost' : chat.sdk ? 'provider_changed' : 'no_sdk_session';
   d.services.events.transact((emit) =>
     emit({ type: 'chat_context_reset', actor: 'system', sessionId: d.sessionId, payload: { stepRunId: d.stepRun.id, reason } }),
   );
-  return { resume: null, prompt: `${excerpt}\n\n${req.prompt}` };
+  return { resume: null, prompt: `${excerpt}\n\n${req.prompt}`, unseen: unseenFiles(turns) };
 }
 
 /** Phiên SDK resume được (kèm mốc usage): các lượt trước của step run (F06 R7), phiên của lần chạy trước cùng bước (R15). */
@@ -139,11 +144,16 @@ function openTurn(d: GatewayDeps, req: AgentTurnRequest, known: KnownSessions, s
   const topic = `session:${d.sessionId}` as const;
   const push = (entries: TranscriptEntry[], lead: PartialTextEvent[] = []) => d.publish(topic, [...lead, { type: 'transcript', entries }]);
   const partial = partialTextStream({ stepRunId: d.stepRun.id, turn, publish: (events) => d.publish(topic, events), onError: (err) => d.rt.onError?.(err) });
-  const opening = [writer.append({ type: 'turn', agent, ...(runsUnscoped(scope, provider.manifest) ? { unscoped: true as const } : {}) }, startedAt)];
-  if (req.userText !== undefined) opening.push(writer.append({ type: 'user', text: req.userText }, startedAt));
+  const unscoped = runsUnscoped(scope, provider.manifest) ? { unscoped: true as const } : {};
+  const opening = [writer.append({ type: 'turn', agent, ...unscoped, ...(ctx.unseen?.length ? { unseen: ctx.unseen } : {}) }, startedAt)];
+  const attached = d.attachments?.length ? { attachments: d.attachments.map((a) => a.ref) } : {};
+  if (req.userText !== undefined) opening.push(writer.append({ type: 'user', text: req.userText, ...attached }, startedAt));
   push(opening);
   return { req, agent, provider, scope, chat, resume, prompt, turn, startedAt, budget, usage0, callTokens: 0, breach: null, writer, partial, push };
 }
+
+/** Lượt này có gửi đính kèm: tiếp phiên cũ của bước thì hãng đã có (F18 R16). Chat thì đính kèm là của đúng tin đang gửi. */
+const sendsAttachments = (t: TurnRun): boolean => !t.resume || t.req.continueSession;
 
 function runInput(d: GatewayDeps, t: TurnRun, signal: AbortSignal): AgentRunInput {
   const { req } = t;
@@ -158,8 +168,7 @@ function runInput(d: GatewayDeps, t: TurnRun, signal: AbortSignal): AgentRunInpu
   return {
     cwd,
     prompt: t.prompt,
-    // Tiếp phiên cũ của bước: hãng đã có ảnh (F18 R16). Chat thì ảnh là của đúng tin đang gửi.
-    ...(req.attachments?.length && (!t.resume || req.continueSession) ? { attachments: req.attachments } : {}),
+    ...(req.attachments?.length && sendsAttachments(t) ? { attachments: req.attachments } : {}),
     ...(req.systemAppend ? { systemAppend: req.systemAppend } : {}),
     model: t.agent.model,
     ...(req.effort ? { effort: req.effort } : {}),
@@ -320,7 +329,7 @@ function notFoundAsInternal(r: AgentTurnResult): AgentTurnResult {
 }
 
 export function createAgentGateway(d: GatewayDeps): AgentGateway {
-  const emitEvent = <T extends 'tool_blocked' | 'agent_compacted' | 'agent_rate_limited' | 'agent_handoff'>(type: T, payload: DomainEventPayloads[T]) =>
+  const emitEvent = <T extends 'tool_blocked' | 'agent_compacted' | 'agent_rate_limited' | 'agent_handoff' | 'attachments_sent'>(type: T, payload: DomainEventPayloads[T]) =>
     d.services.events.transact((emit) => emit({ type, actor: 'system', sessionId: d.sessionId, payload } as Parameters<typeof emit>[0]));
   const known: KnownSessions = new Map();
   let carried: string | null = null;
@@ -335,6 +344,7 @@ export function createAgentGateway(d: GatewayDeps): AgentGateway {
       const t = openTurn(d, req, known, await turnScope(d), lostBefore);
       if ('ok' in t) return t;
       if (req.handoff) emitEvent('agent_handoff', { stepRunId: d.stepRun.id, ...req.handoff });
+      if (d.attachments?.length && sendsAttachments(t)) emitEvent('attachments_sent', { stepRunId: d.stepRun.id, provider: t.agent.provider, model: t.agent.model, items: sentItems(d.attachments) });
       // Chữ dở và tin vừa mở lượt vào sổ `live` (F03 R4d): client mở lại session đọc được qua `session.transcript`.
       const events = await liveTurn(d.rt, d.sessionId, t.partial, req.userText !== undefined ? d.stepRun.id : null, () => stream({ ...d, plugin }, t, emitEvent));
       const { usage, ...concluded } = conclude(events, t.resume?.baseline, t.agent);

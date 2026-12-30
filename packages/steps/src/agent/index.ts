@@ -64,7 +64,7 @@ export async function runAgentStep(ctx: StepContext<AgentStepConfig>): Promise<S
       return workspaceFailed(err);
     }
   }
-  // Lượt người dùng của chat chỉ gửi tin nhắn; khối memory / feedback / ghi chú chỉ ở message đầu của bước (AC-06-23).
+  // Lượt người dùng của chat chỉ gửi tin nhắn (kèm file của đúng tin đó, F18 R13); khối memory / feedback / ghi chú chỉ ở message đầu của bước (AC-06-23).
   const message = await sessionRequest(ctx, userTurn ? null : {
     memoryBlock: await memoryBlock(ctx),
     prompt: ctx.attachments?.prompt ?? prompt,
@@ -72,7 +72,7 @@ export async function runAgentStep(ctx: StepContext<AgentStepConfig>): Promise<S
     ...(ctx.humanFeedback ? { humanFeedback: ctx.humanFeedback } : {}),
     ...(ctx.resumeNote ? { resumeNote: ctx.resumeNote } : {}),
     ...(before?.unfinished.length ? { unfinished: unfinishedBlock(before.unfinished) } : {}),
-  }, prompt);
+  }, userTurn ? (ctx.attachments?.prompt ?? prompt) : prompt);
   // Lõi chưa lưu `message` của bước fail: lý do vào output để còn xem lại được ở `step_runs.output_json`.
   if ('error' in message) return { status: 'failed', reason: 'config_error', findings: [], message: message.error, output: { pluginError: message.error } };
   const req: AgentTurnRequest = {

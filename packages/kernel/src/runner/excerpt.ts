@@ -1,7 +1,7 @@
 // Trích đoạn hội thoại khi phiên SDK của chat không dùng được (F04 R3, R6): ghép tất định từ transcript, KHÔNG gọi
 // model — tối đa 20 lượt gần nhất, mỗi lượt (tin người dùng + câu trả lời cuối của agent) ≤ 2 000 ký tự, tổng
 // ≤ 30 000 ký tự (bỏ lượt cũ nhất trước), đặt trong khung dữ liệu; mỗi câu trả lời ghi agent đã viết (T-04-32).
-import { escapeFrameAttr, escapeFrameText, redactSecrets } from '@aidev/contracts';
+import { ATTACHMENT_LIMITS, type AttachmentRef, escapeFrameAttr, escapeFrameText, redactSecrets } from '@aidev/contracts';
 import { listTurnFiles, readTurn } from './transcript.ts';
 
 export const EXCERPT_MAX_TURNS = 20;
@@ -13,6 +13,8 @@ export interface ExcerptTurn {
   answer: string;
   /** Agent đã viết `answer` (`provider/model`, mục `turn` đầu tệp lượt); transcript không có mục này → không ghi. */
   agent?: string | undefined;
+  /** Đính kèm của tin: trích đoạn chỉ ghi tên, không gửi lại (F18 R16). */
+  files?: readonly AttachmentRef[] | undefined;
 }
 
 /** Lý do mở phiên SDK mới cho chat (payload `chat_context_reset {reason}`, F13 R1). */
@@ -29,7 +31,7 @@ export function chatTurns(home: string, sessionId: string, stepRunId: string, be
     let agent: string | undefined;
     for (const { item } of readTurn(f)) {
       if (item.type === 'turn') agent = `${item.agent.provider}/${item.agent.model}`;
-      else if (item.type === 'user') out.push({ user: item.text, answer: '' });
+      else if (item.type === 'user') out.push({ user: item.text, answer: '', files: item.attachments });
       else if (item.type === 'done') {
         const cur = out.at(-1);
         if (cur) out[out.length - 1] = { ...cur, answer: item.finalText, agent };
@@ -44,11 +46,15 @@ export function chatTurns(home: string, sessionId: string, stepRunId: string, be
  * Bỏ các lượt cuối là chính tin `message` đang gửi lại mà chưa có câu trả lời (lượt bị ngắt khi engine chết, T-06-60): tin đó đã
  * nằm trong prompt. Transcript giữ bản đã che secret nên so với bản đã che.
  */
-export function withoutUnanswered(turns: readonly ExcerptTurn[], message: string): readonly ExcerptTurn[] {
+export function withoutUnanswered(turns: readonly ExcerptTurn[], message: string, files: readonly Pick<AttachmentRef, 'id'>[] = []): readonly ExcerptTurn[] {
   const sent = redactSecrets(message);
-  const last = turns.findLastIndex((t) => t.answer !== '' || t.user !== sent);
+  const ids = (of: readonly Pick<AttachmentRef, 'id'>[] = []): string => of.map((f) => f.id).join();
+  const last = turns.findLastIndex((t) => t.answer !== '' || t.user !== sent || ids(t.files) !== ids(files));
   return turns.slice(0, last + 1);
 }
+
+/** Đính kèm của các lượt mà phiên mới chưa thấy (F18 R16), mọi lượt chứ không chỉ các lượt vào trích đoạn. */
+export const unseenFiles = (turns: readonly ExcerptTurn[]): AttachmentRef[] => turns.flatMap((t) => t.files ?? []).slice(-ATTACHMENT_LIMITS.listed);
 
 function cut(s: string, max: number): string {
   if (max <= 0) return '';
@@ -60,8 +66,9 @@ export function buildExcerpt(turns: readonly ExcerptTurn[]): string {
   const blocks = turns.slice(-EXCERPT_MAX_TURNS).map((t) => {
     const user = cut(t.user, EXCERPT_TURN_CHARS);
     const answer = cut(t.answer, EXCERPT_TURN_CHARS - user.length);
+    const files = t.files?.length ? `\n[attached files, not included here: ${t.files.map((f) => f.name).join(', ')}]` : '';
     const by = t.agent ? ` agent="${escapeFrameAttr(t.agent)}"` : '';
-    return { size: user.length + answer.length, text: `<turn>\n<user>${escapeFrameText(user)}</user>\n<assistant${by}>${escapeFrameText(answer)}</assistant>\n</turn>` };
+    return { size: user.length + files.length + answer.length, text: `<turn>\n<user>${escapeFrameText(user + files)}</user>\n<assistant${by}>${escapeFrameText(answer)}</assistant>\n</turn>` };
   });
   let total = blocks.reduce((n, b) => n + b.size, 0);
   while (blocks.length > 0 && total > EXCERPT_TOTAL_CHARS) total -= blocks.shift()?.size ?? 0;

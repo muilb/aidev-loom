@@ -7,6 +7,7 @@ import { createDrafts, createSentStore, registerAttachmentHandlers, type SentSto
 export const attachmentPort = (sent: SentStore): AttachmentPort => ({
   send: (ids, to, write) => sent.send(ids, to, write),
   files: (at) => sent.files(at),
+  list: (sessionId) => sent.list(sessionId).map(({ attachment: { id, kind, name, bytes }, messageNo, hash, state }) => ({ messageNo, hash, ref: { id, kind, name, bytes, state } })),
   copy(sessionId) {
     const ids = sent.list(sessionId).filter((s) => s.messageNo === null).map((s) => s.attachment.id);
     return ids.length === 0 ? [] : sent.copy(ids).attachments.map((a) => a.id);

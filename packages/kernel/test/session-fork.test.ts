@@ -261,7 +261,7 @@ it('F18 R20, R21: giữ nguyên yêu cầu thì đính kèm được chép sang;
   const copied: string[] = [];
   c.rt.attachments = {
     send: (ids, { sessionId }, write) => write(() => void sent.push({ sessionId, ids })),
-    files: () => [], copy: (id) => (copied.push(id), ['01JF000000000000000000000A']),
+    files: () => [], list: () => [], copy: (id) => (copied.push(id), ['01JF000000000000000000000A']),
   };
   const src = await create(c);
   await c.settle();

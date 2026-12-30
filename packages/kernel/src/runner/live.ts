@@ -5,6 +5,7 @@ import { redactSecrets, type QueuedInput, type SessionLive } from '@aidev/contra
 import type { KernelServices } from '../services.ts';
 import type { SessionRow } from '../session/repo.ts';
 import type { KernelRuntime } from '../session/runtime.ts';
+import { messageRefs } from './attachments.ts';
 import type { PartialTextStream } from './partial.ts';
 import { chatState, latestStepRun } from './step-runs.ts';
 
@@ -55,9 +56,9 @@ function queuedInput(services: KernelServices, rt: KernelRuntime, row: SessionRo
   if ((row.state !== 'queued' && row.state !== 'running') || row.currentStepId === null) return null;
   const sr = latestStepRun(services.db, row.id, row.currentStepId);
   // `pendingInput` chỉ do `input.submit` ghi, và chỉ cho bước `loop: input`.
-  const pending = sr?.state === 'running' ? chatState(sr).pendingInput : null;
-  if (!sr || pending === null || bookOf(rt).get(row.id)?.inputOpened === sr.id) return null;
-  return { stepRunId: sr.id, text: redactSecrets(pending) };
+  const chat = sr?.state === 'running' ? chatState(sr) : null;
+  if (!sr || !chat || chat.pendingInput === null || bookOf(rt).get(row.id)?.inputOpened === sr.id) return null;
+  return { stepRunId: sr.id, text: redactSecrets(chat.pendingInput), ...messageRefs(rt, { sessionId: row.id, messageNo: chat.messageNo }) };
 }
 
 /** `live` của trang mới nhất (`session.transcript`), lọc theo `stepRunId` như các mục. */

@@ -31,7 +31,7 @@ export type {
   StepContext, StepContextPorts, StepGatewayAt, StepGateways, StepProject, StepRegistry, StepResult, StepRunCause, StepSession,
   StepType, SessionWorkspace, WorkspaceHandle, SessionPlugin,
 } from './step-type.ts';
-export type { AttachmentPlace, AttachmentPort, StepAttachments, AttachmentFile } from './attachment-port.ts';
+export type { AttachmentPlace, AttachmentPort, ListedAttachment, StepAttachments, AttachmentFile } from './attachment-port.ts';
 export { frameData, renderTemplate, TemplateError } from './template.ts';
 export { ensureWorkspace, workspaceHandle } from './workspace.ts';
 export { storeSnapshot as storeGitConfigSnapshot } from './git-config-guard.ts';

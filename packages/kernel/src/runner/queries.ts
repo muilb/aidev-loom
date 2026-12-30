@@ -6,6 +6,7 @@ import { toView } from '../events/event-log.ts';
 import type { KernelServices } from '../services.ts';
 import { requireSessionRow } from '../session/repo.ts';
 import type { KernelRuntime } from '../session/runtime.ts';
+import { withCurrentState } from './attachments.ts';
 import { sessionLive } from './live.ts';
 import { listTurnFiles, readTurn, type TurnFile } from './transcript.ts';
 
@@ -58,7 +59,7 @@ export function sessionTranscript(services: KernelServices, rt: KernelRuntime, i
     }
   }
   const first = picked[0];
-  const page = { items: picked, nextCursor: more && first ? first.id : null };
+  const page = { items: withCurrentState(rt, row.id, picked), nextCursor: more && first ? first.id : null };
   return c ? page : { ...page, live: sessionLive(services, rt, row, input.stepRunId) };
 }
 
