@@ -20,7 +20,7 @@ test.afterEach(stopStations);
 test.afterAll(cleanupTmp);
 
 test('AC-17-46, AC-17-49, AC-17-50: soạn kế hoạch, mở lại app vẫn còn, đưa đi → một sprint, thẻ "Sẵn sàng" đúng thứ tự, chưa máy nào chạy; thẻ cuối thêm vào sprint đang mở', async () => {
-  const { repo, env } = boardSetup('aidev lap sprint', 'schema: aidev/fake-script@1\nsteps: {}\n');
+  const { repo, env } = boardSetup('aidev lap sprint', 'schema: aidev/fake-script@1\nsteps:\n  plan:\n    - text: "Plan E2E"\n');
   const station = await startStation('Trạm E2E');
   let { app, win } = await launch(env);
   try {
