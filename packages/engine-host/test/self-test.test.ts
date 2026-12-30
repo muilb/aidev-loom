@@ -110,6 +110,20 @@ describe('engine-host Self-test (F08 R7; T-08-09)', () => {
     expect(worktreeList()).toHaveLength(2);
   });
 
+  it('T-10-49: engine dừng lúc git đang ghi bản ghi của worktree tạm → lần sau gỡ cả bản ghi, thư mục và dấu', async () => {
+    const { dir, home, port, worktreeList } = setup();
+    const head = (await port.head(dir)) ?? '';
+    const wt = path.join(home, 'worktrees', `${SELF_TEST_PREFIX}do`);
+    git(dir, 'worktree', 'add', '-q', '--detach', wt, head);
+    const file = path.join(dir, '.git', 'worktrees', path.basename(wt), 'commondir');
+    fs.writeFileSync(file, '');
+    fs.utimesSync(file, new Date(0), new Date(0));
+    fs.writeFileSync(`${wt}.creating`, JSON.stringify({ repo: dir, path: wt, sessionId: path.basename(wt), branch: '', startSha: head }));
+    await port.withWorktree({ repo: dir, projectId: 'P1', sha: head }, async () => {});
+    expect(fs.readdirSync(path.join(home, 'worktrees'))).toEqual([]);
+    expect(worktreeList()).toHaveLength(1);
+  });
+
   it('worktree tên self-test-… nằm ngoài <AIDEV_HOME>/worktrees (của dev) không bị coi là đồ sót, không bị xoá', async () => {
     const { dir, port, worktreeList } = setup();
     const head = (await port.head(dir)) ?? '';

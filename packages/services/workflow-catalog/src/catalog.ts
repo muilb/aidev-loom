@@ -120,10 +120,10 @@ const PROBLEM_TEXT: Readonly<Record<string, string>> = {
 };
 
 /**
- * Luật riêng của file project (plan F05 §11.4 S5, S6): `chat` luôn là built-in vì luồng, budget và giao diện chat nhận theo
+ * Luật riêng của file người dùng và project (plan F05 §11.4 S5, S6): `chat` luôn là built-in vì luồng, budget và giao diện chat nhận theo
  * `id` này; `policy:` chưa có chỗ áp nên từ chối thay vì bỏ qua im lặng.
  */
-function projectIssues(w: Workflow): Record<string, string> {
+function ownedIssues(w: Workflow): Record<string, string> {
   return { ...(w.id === 'chat' ? { id: 'reserved_id' } : {}), ...(w.policy !== undefined ? { policy: 'policy_unsupported' } : {}) };
 }
 
@@ -162,7 +162,7 @@ function checkFile(f: WorkflowFile, source: WorkflowSource): Checked<{ workflow:
   const w = r.workflow;
   const role = agentSteps(w).map(roleProblem).find((p) => p !== null);
   if (role) return { message: role, invalid: { cause: INVALID } };
-  const issues = Object.entries({ ...(source === 'project' ? projectIssues(w) : {}), ...policyIssues(w), ...workflowAgentIssues(w) });
+  const issues = Object.entries({ ...(source !== 'built-in' ? ownedIssues(w) : {}), ...policyIssues(w), ...workflowAgentIssues(w) });
   const problems: Problem[] = [...issues.map(([at, code]) => ({ at, code, text: PROBLEM_TEXT[code] })), ...roleAgentConflicts(w)];
   return problems.length > 0 ? invalidFile(w.id, problems) : { workflow: w };
 }
