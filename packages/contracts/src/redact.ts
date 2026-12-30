@@ -56,13 +56,114 @@ const KEEP_USER = 'git';
 
 export const REDACTED = '[REDACTED]';
 
+type Replacer = (match: string, ...groups: string[]) => string;
+/** Các lượt che, theo thứ tự: lượt sau chạy trên kết quả của lượt trước. */
+const PASSES: readonly (readonly [RegExp, Replacer])[] = [
+  [URL_USERINFO_PATTERN, (m, scheme = '', user = '') => (user === KEEP_USER ? m : `${scheme}${REDACTED}@`)],
+  ...[...PEM_PATTERNS, ...SECRET_TOKEN_PATTERNS].map((re) => [re, () => REDACTED] as const),
+  [BEARER_PATTERN, (_m, kind = '') => `${kind} ${REDACTED}`],
+  [ASSIGNMENT_PATTERN, (m, key = '') => (m.endsWith(REDACTED) ? m : `${key}${REDACTED}`)],
+];
+
+/**
+ * Ký tự định dạng không nhìn thấy: nhóm Cf của Unicode (U+200B, U+200D, U+2060, U+FEFF, dấu gạch mềm, ký tự đổi chiều, ký tự
+ * thẻ…), bộ chọn biến thể và U+034F. Chen giữa một khoá thì khoá vẫn đọc được nhưng mẫu không khớp, nên mẫu được dò trên bản đã
+ * bỏ các ký tự này. Phần không bị che giữ nguyên từng ký tự, kể cả U+200D của emoji ghép.
+ */
+const FORMAT = /[\p{Cf}\u034F\uFE00-\uFE0F\u{E0100}-\u{E01EF}]/u;
+const FORMAT_ALL = new RegExp(FORMAT.source, 'gu');
+
 /** Thay mọi thứ trông như khoá / token bằng `[REDACTED]`. Hàm thuần, idempotent. */
 export function redactSecrets(text: string): string {
-  let out = text.replace(URL_USERINFO_PATTERN, (m, scheme: string, user: string) => (user === KEEP_USER ? m : `${scheme}${REDACTED}@`));
-  for (const re of PEM_PATTERNS) out = out.replace(re, REDACTED);
-  for (const re of SECRET_TOKEN_PATTERNS) out = out.replace(re, REDACTED);
-  out = out.replace(BEARER_PATTERN, (_m, kind: string) => `${kind} ${REDACTED}`);
-  return out.replace(ASSIGNMENT_PATTERN, (m, key: string) => (m.endsWith(REDACTED) ? m : `${key}${REDACTED}`));
+  if (!FORMAT.test(text)) return PASSES.reduce((out, [re, f]) => out.replace(re, f), text);
+  return redactAround(text);
+}
+
+/** Chữ đang che và, với từng đơn vị UTF-16, vị trí của nó trong bản đã bỏ ký tự định dạng; -1 = chữ do lượt che viết vào. */
+interface Tracked { s: string; at: Int32Array }
+
+/** Một lượt che có ghi lại nguồn của từng đơn vị. Phần đầu giống nhau của chỗ khớp và chữ thay vào (`key: `, `Bearer `) giữ nguồn. */
+function trackedPass({ s, at }: Tracked, re: RegExp, f: Replacer): Tracked {
+  const spans: [start: number, end: number, rep: string][] = [];
+  const out = s.replace(re, (m: string, ...args: unknown[]) => {
+    const rep = f(m, ...(args.slice(0, -2) as string[]));
+    if (rep !== m) spans.push([args[args.length - 2] as number, (args[args.length - 2] as number) + m.length, rep]);
+    return rep;
+  });
+  if (spans.length === 0) return { s, at };
+  const next = new Int32Array(out.length);
+  let from = 0;
+  let to = 0;
+  for (const [start, end, rep] of spans) {
+    next.set(at.subarray(from, start), to);
+    to += start - from;
+    let same = 0;
+    while (same < rep.length && same < end - start && rep[same] === s[start + same]) same++;
+    next.set(at.subarray(start, start + same), to);
+    next.fill(-1, to + same, to + rep.length);
+    to += rep.length;
+    from = end;
+  }
+  next.set(at.subarray(from), to);
+  return { s: out, at: next };
+}
+
+/**
+ * Che trên bản đã bỏ ký tự định dạng rồi dựng lại từ bản gốc: chữ không bị che lấy từ bản gốc, kèm mọi ký tự định dạng nằm ngoài
+ * các chỗ bị che; ký tự định dạng nằm giữa hai chữ của một chỗ bị che thì mất theo chỗ đó.
+ */
+function redactAround(text: string): string {
+  const pos = new Int32Array(text.length);
+  const ids = new Int32Array(text.length);
+  let n = 0;
+  let from = 0;
+  const bare: string[] = [];
+  FORMAT_ALL.lastIndex = 0;
+  for (let m = FORMAT_ALL.exec(text); ; m = FORMAT_ALL.exec(text)) {
+    const stop = m ? m.index : text.length;
+    for (let i = from; i < stop; i++, n++) {
+      pos[n] = i;
+      ids[n] = n;
+    }
+    bare.push(text.slice(from, stop));
+    if (!m) break;
+    from = stop + m[0].length;
+  }
+  const done = PASSES.reduce<Tracked>((t, [re, f]) => trackedPass(t, re, f), { s: bare.join(''), at: ids.subarray(0, n) });
+  const place = (k: number): number => pos[k] ?? 0;
+  const parts: string[] = [];
+  let run = 0; // đoạn đang giữ của bản gốc: [run, end)
+  let end = 0;
+  let prev = -1; // vị trí (trong bản đã bỏ) của chữ giữ ngay trước; -2 = vừa qua chữ do lượt che viết
+  let added = -1; // đầu đoạn chữ do lượt che viết đang dở trong `done.s`; -1 = không có
+  for (let j = 0; j < done.s.length; j++) {
+    const k = done.at[j] ?? -1;
+    if (k < 0) {
+      if (added < 0) {
+        // Ký tự định dạng ngay trước chỗ che nằm ngoài khoá: giữ.
+        parts.push(text.slice(run, place(prev + 1)));
+        added = j;
+      }
+      prev = -2;
+      continue;
+    }
+    if (added >= 0) {
+      parts.push(done.s.slice(added, j));
+      added = -1;
+    }
+    // Liền chữ giữ trước (hay là chữ đầu tiên): kéo dài đoạn, lấy cả các ký tự định dạng ở giữa.
+    if (k !== prev + 1) {
+      if (prev !== -2) parts.push(text.slice(run, end));
+      // Ngay sau chỗ che: các ký tự định dạng giữa chữ cuối của khoá và chữ này nằm ngoài khoá, giữ.
+      run = prev === -2 ? place(k - 1) + 1 : place(k);
+    }
+    end = place(k) + 1;
+    prev = k;
+  }
+  // Ký tự định dạng sau chữ cuối cùng nằm ngoài mọi chỗ che: giữ.
+  if (added >= 0) parts.push(done.s.slice(added), text.slice(place(n - 1) + 1));
+  else parts.push(text.slice(run, prev === n - 1 ? text.length : end));
+  return parts.join('');
 }
 
 // ---------------------------------------------------------------------------------------------------------------

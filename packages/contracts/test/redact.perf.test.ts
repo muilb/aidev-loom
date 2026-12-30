@@ -15,3 +15,16 @@ describe('redactSecrets — thời gian (INV-12)', () => {
     expect(Date.now() - t0).toBeLessThan(2000);
   });
 });
+
+describe('redactSecrets — thời gian khi có ký tự định dạng (INV-12)', () => {
+  it('INV-12: 1 MB chữ có emoji ghép và khoá chen ký tự định dạng vẫn nhanh', () => {
+    const key = j('gh', 'p_', 'A1b2C3d4'.repeat(5));
+    let text = '';
+    while (text.length < 1_000_000) text += `Tiếng Việt 日本語 👨\u200D👩\u200D👧 ${key.slice(0, 6)}\u200B${key.slice(6)} `;
+    const t0 = Date.now();
+    const out = redactSecrets(text);
+    expect(Date.now() - t0).toBeLessThan(1000);
+    expect(out).not.toContain(key.slice(-10));
+    expect(out).toContain('👨\u200D👩\u200D👧');
+  });
+});
