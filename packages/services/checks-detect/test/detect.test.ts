@@ -1,4 +1,5 @@
-// Bộ dò của đề xuất `checks.yaml` (F08 R13; T-08-27): PHP, Java, .NET, Python, Go, Rust. Node kiểm ở `service-project-checks`.
+// Bộ dò của đề xuất `checks.yaml` (F08 R13; T-08-27): PHP, Java, .NET, Python, Go, Rust; Node: `packageManager` và Bun.
+// Phần còn lại của Node kiểm ở `service-project-checks`.
 import { CHECKS_ECOSYSTEMS } from '@aidev/contracts';
 import { describe, expect, it } from 'vitest';
 import { DETECTORS, type Detected, type Ecosystem } from '../src/index.ts';
@@ -13,6 +14,40 @@ const composer = (scripts?: unknown): string => JSON.stringify({ name: 'a/b', sc
 it('đủ mọi hệ của contract, đúng thứ tự; repo trống thì không hệ nào nhận', () => {
   expect(DETECTORS.map((d) => d.ecosystem)).toEqual([...CHECKS_ECOSYSTEMS]);
   expect(DETECTORS.map((d) => detect(d.ecosystem, { 'README.md': '' }))).toEqual(DETECTORS.map(() => null));
+});
+
+describe('Node: packageManager và Bun', () => {
+  const run = (packageManager: unknown, ...locks: string[]) => {
+    const out = detect('node', { 'package.json': JSON.stringify({ packageManager, scripts: { test: 'x', lint: 'y' } }), ...Object.fromEntries(locks.map((n) => [n, ''])) });
+    if (!out || out === 'unreadable') throw new Error('không nhận ra Node');
+    return [out.setup?.run, out.setup?.file, out.setup?.key, out.checks[0]?.run, out.notes];
+  };
+
+  it.each(['bun.lock', 'bun.lockb'])('%s → bun install giữ nguyên lockfile, script test chạy bằng bun run test', (lock) => {
+    expect(run(undefined, lock)).toEqual(['bun install --frozen-lockfile', lock, undefined, 'bun run test', []]);
+  });
+
+  it('có cả bun.lock và bun.lockb → một trình quản lý, nguồn là bun.lock', () => {
+    expect(run(undefined, 'bun.lockb', 'bun.lock')).toEqual(['bun install --frozen-lockfile', 'bun.lock', undefined, 'bun run test', []]);
+  });
+
+  it.each([
+    ['khớp lockfile', 'pnpm@9.1.0+sha512.abc', ['pnpm-lock.yaml'], ['pnpm install --frozen-lockfile', 'pnpm-lock.yaml', undefined, 'pnpm test', []]],
+    ['yarn 1', 'yarn@1.22.22', ['yarn.lock'], ['yarn install --frozen-lockfile', 'yarn.lock', undefined, 'yarn test', []]],
+    ['yarn 2 trở lên', 'yarn@4.5.0', ['yarn.lock'], ['yarn install --immutable', 'yarn.lock', undefined, 'yarn test', []]],
+    ['chọn giữa nhiều lockfile', 'npm@10.0.0', ['pnpm-lock.yaml', 'package-lock.json'], ['npm ci', 'package-lock.json', undefined, 'npm test', ['multiple_lockfiles']]],
+    ['lệch với lockfile duy nhất → theo lockfile', 'pnpm@9.1.0', ['yarn.lock'], ['yarn install --frozen-lockfile', 'yarn.lock', undefined, 'yarn test', []]],
+    ['lệch với mọi lockfile → theo thứ tự', 'bun@1.2.0', ['package-lock.json', 'yarn.lock'], ['yarn install --frozen-lockfile', 'yarn.lock', undefined, 'yarn test', ['multiple_lockfiles']]],
+    ['không có lockfile', 'pnpm@9.1.0', [], ['pnpm install', 'package.json', 'packageManager', 'pnpm test', ['no_lockfile']]],
+    ['yarn 2 trở lên, không có lockfile', 'yarn@4.5.0', [], ['yarn install', 'package.json', 'packageManager', 'yarn test', ['no_lockfile']]],
+  ])('packageManager: %s', (_name, value, locks, expected) => {
+    expect(run(value, ...locks)).toEqual(expected);
+  });
+
+  it.each([['pnpm'], ['pnpm@latest'], ['deno@2.0.0'], ['pnpm@9.1.0 && calc'], ['x\npnpm@9.1.0'], ['toString@1.0.0'], [{ name: 'pnpm' }], [1]])('giá trị lạ %j → bỏ qua', (value) => {
+    expect(run(value)).toEqual(['npm install', 'package.json', undefined, 'npm test', ['no_lockfile']]);
+    expect(run(value, 'yarn.lock')[0]).toBe('yarn install --frozen-lockfile');
+  });
 });
 
 describe('PHP', () => {
