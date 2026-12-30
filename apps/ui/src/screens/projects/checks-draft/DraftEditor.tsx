@@ -1,15 +1,29 @@
-// Ô sửa YAML, cạnh đó là kết quả kiểm của engine (F08 R14).
-import { useId } from 'react';
+// Ô sửa YAML, cạnh đó là kết quả kiểm của engine (F08 R14), dưới là Chạy thử (R15).
+import { useId, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { DraftResult } from './DraftResult.tsx';
+import { TrialRun } from './TrialRun.tsx';
 import { useDraftCheck, type ChecksDraftValue } from './useChecksDraft.ts';
 
-export function DraftEditor({ projectId, value, onChange }: { projectId: string; value: ChecksDraftValue; onChange(yaml: string): void }) {
+/** `configSha`: commit cấu hình đang dùng; `null` = repo không còn chạy thử được (đã có file, hoặc chưa đọc được commit). */
+export function DraftEditor({ projectId, value, configSha: current, onChange }: { projectId: string; value: ChecksDraftValue; configSha: string | null; onChange(yaml: string): void }) {
   const { t } = useTranslation('f12');
   const id = useId();
-  const check = useDraftCheck(projectId, value);
+  const text = useRef<HTMLTextAreaElement>(null);
   const { notes, configSha } = value.proposal;
-  const box = { rows: 16, wrap: 'off', spellCheck: false, 'aria-invalid': check.errors.length > 0, 'aria-describedby': `${id}-state` };
+  const check = useDraftCheck(projectId, value, current ?? configSha);
+  const { commands, draftHash } = check;
+  const ready = current !== null && !check.busy && check.errorCode === null && draftHash !== undefined && commands !== undefined && commands.length > 0;
+  const goTo = (line: number) => {
+    const el = text.current;
+    if (!el) return;
+    const lines = value.yaml.split('\n');
+    const start = lines.slice(0, line - 1).join('\n').length + (line > 1 ? 1 : 0);
+    el.focus();
+    el.setSelectionRange(start, start + (lines[line - 1]?.length ?? 0));
+    el.scrollTop = (el.scrollHeight / lines.length) * (line - 1) - el.clientHeight / 2;
+  };
+  const box = { rows: 16, wrap: 'off', spellCheck: false, 'aria-invalid': check.errors.length > 0 || check.tooLarge, 'aria-describedby': `${id}-state` };
   return (
     <>
       <p className="sh-hint">{t('projects.checks.draft.next', { sha: configSha.slice(0, 7) })}</p>
@@ -23,10 +37,11 @@ export function DraftEditor({ projectId, value, onChange }: { projectId: string;
       <div className="pj-draft">
         <div>
           <label htmlFor={id}>{t('projects.checks.draft.yaml')}</label>
-          <textarea id={id} className="sh-input" {...box} value={value.yaml} onChange={(e) => onChange(e.target.value)} />
+          <textarea ref={text} id={id} className="sh-input" {...box} value={value.yaml} onChange={(e) => onChange(e.target.value)} />
         </div>
-        <DraftResult check={check} stateId={`${id}-state`} />
+        <DraftResult check={check} stateId={`${id}-state`} onLine={goTo} />
       </div>
+      <TrialRun projectId={projectId} yaml={value.yaml} draft={ready ? { yaml: value.yaml, confirmedHash: draftHash, configSha: current, commands } : null} />
     </>
   );
 }

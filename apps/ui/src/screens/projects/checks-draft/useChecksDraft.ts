@@ -1,5 +1,5 @@
 // Dữ liệu của phần "Đề xuất từ repo" (F08 R12–R14; T-08-31): bản đề xuất, bản nháp đang sửa, lần kiểm bản nháp.
-import type { ApiOutput } from '@aidev/contracts';
+import { CHECKS_DRAFT_LIMITS, utf8Bytes, type ApiOutput } from '@aidev/contracts';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { useEngine } from '../../../engine/EngineProvider.tsx';
 import { toApiError } from '../../../engine/transport.ts';
@@ -33,18 +33,20 @@ export function useChecksDraft(projectId: string, configSha: string | null) {
 }
 
 /** Engine kiểm bản nháp sau khi ngừng gõ 300 ms; trong lúc chờ vẫn trả kết quả trước. */
-export function useDraftCheck(projectId: string, { proposal, yaml }: ChecksDraftValue) {
+export function useDraftCheck(projectId: string, { proposal, yaml }: ChecksDraftValue, configSha: string) {
   const engine = useEngine();
   const check = (text: string) => ({
-    queryKey: ['project.checkDraft', { projectId, yaml: text }, proposal.configSha],
+    queryKey: ['project.checkDraft', { projectId, yaml: text }, configSha],
     queryFn: () => engine.call('project.checkDraft', { projectId, yaml: text }),
   });
   const settled = useDebounced(yaml, 300);
-  const now = useQuery({ ...check(settled), placeholderData: keepPreviousData });
+  const tooLarge = utf8Bytes(settled) > CHECKS_DRAFT_LIMITS.maxBytes;
+  const now = useQuery({ ...check(settled), placeholderData: keepPreviousData, enabled: !tooLarge });
   const original = useQuery(check(proposal.yaml)).data?.commands;
-  const commands = now.data?.commands.map((c) => {
+  const data = tooLarge ? undefined : now.data;
+  const commands = data?.commands.map((c) => {
     const kept = original?.find((o) => same(o, c))?.command === c.command;
     return { ...c, edited: original !== undefined && !kept, source: kept ? proposal.sources.find((s) => same(s, c)) : undefined };
   });
-  return { commands, errors: now.data?.errors ?? [], busy: now.isFetching || settled !== yaml, errorCode: now.isError ? toApiError(now.error).code : null };
+  return { commands, draftHash: data?.draftHash, errors: data?.errors ?? [], tooLarge, busy: now.isFetching || settled !== yaml, retry: () => void now.refetch(), errorCode: now.isError ? toApiError(now.error).code : null };
 }

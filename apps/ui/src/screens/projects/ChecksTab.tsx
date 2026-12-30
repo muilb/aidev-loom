@@ -3,23 +3,20 @@
 // `cache_dirs`, nút Self-test chạy mọi check (hoặc một check) trên HEAD của repo trong worktree tạm (`project.selfTestChecks`).
 // Chỉ xem: muốn đổi check thì sửa file trong repo (app không ghi vào repo). Engine chưa có Self-test (T-08-09) → báo "chưa
 // có ở bản này", không báo lỗi; lệnh ở HEAD chưa tin cậy (`trust_required`) → chỉ tới tab Tổng quan để tin cậy lại.
-import type { ApiOutput, CheckDef, CheckRunResult, Project } from '@aidev/contracts';
+import type { ApiOutput, CheckDef, Project } from '@aidev/contracts';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { useRef, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useEngine } from '../../engine/EngineProvider.tsx';
 import { toApiError } from '../../engine/transport.ts';
-import { CheckRow } from '../sessions/checks/ChecksTab.tsx';
 import { visibleCode, visibleName } from '../sessions/common/visibleText.ts';
 import { Card } from './Card.tsx';
 import { ChecksDraft } from './checks-draft/ChecksDraft.tsx';
+import { RunResults, StopRun } from './checks-draft/RunParts.tsx';
 import type { ProjectTab } from './model.ts';
 
 const CHECKS_FILE = '.aidev/checks.yaml';
 const short = (sha: string) => sha.slice(0, 7);
-
-/** Kết quả Self-test hiện bằng dòng kết quả của tab Kiểm tra (F03 R6): không có đuôi output, chỉ đường dẫn file log. */
-const asView = ({ outputPath: _path, ...r }: CheckRunResult) => ({ ...r, outputTail: null, outputTruncated: false });
 
 function CheckTable({ checks }: { checks: readonly CheckDef[] }) {
   const { t } = useTranslation('f12');
@@ -161,7 +158,7 @@ function SelfTestCard({ project, checks, configSha, onTabChange, children }: Sel
       <p className="sh-hint">{t('projects.checks.selfTestHint', { file: CHECKS_FILE })}</p>
       <div ref={status} tabIndex={-1} aria-live="polite">
         {run.isPending ? (
-          <p role="status">{t('projects.checks.running')}</p>
+          <p><span role="status">{t('projects.checks.running')}</span> <StopRun projectId={project.id} /></p>
         ) : err?.code === 'unsupported' ? (
           <p className="pj-hint">{t('projects.checks.selfTestUnavailable')}</p>
         ) : err?.code === 'trust_required' ? (
@@ -184,11 +181,7 @@ function SelfTestCard({ project, checks, configSha, onTabChange, children }: Sel
             {run.data.results.length === 0 ? (
               <p>{t('projects.checks.noResults')}</p>
             ) : (
-              <ul className="ck-list">
-                {run.data.results.map((r) => (
-                  <CheckRow key={r.name} r={asView(r)} />
-                ))}
-              </ul>
+              <RunResults results={run.data.results} />
             )}
           </section>
         ) : null}
