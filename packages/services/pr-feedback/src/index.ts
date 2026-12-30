@@ -5,6 +5,7 @@ import type { KernelRouter } from '@aidev/kernel';
 import { createPrSchedule, PR_POLL, type ReadPrPort } from './schedule.ts';
 import { createPrStart, type PrFixPort } from './start.ts';
 import { createPrStore, type PrRef } from './store.ts';
+import { fixSummary } from './summary.ts';
 import { createPrViews, type PrTargetPort } from './view.ts';
 
 export const PACKAGE_NAME = '@aidev/service-pr-feedback';
@@ -43,6 +44,7 @@ export function registerPrFeedbackHandlers(router: KernelRouter, { read, target,
     return view;
   });
 
+  router.handle('pr.fixSummary', ({ sessionId }) => fixSummary(router.services.db, store, sessionId));
   if (fork) {
     const start = createPrStart({ store, views, target, refresh: schedule.refresh, fork });
     router.handle('pr.feedback.start', async (input) => ({ session: await start(input) }));

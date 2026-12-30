@@ -9,7 +9,8 @@ export interface PrFixInput {
   /** Session nguồn: session đẩy gần nhất lên PR. */
   sessionId: string;
   request: string;
-  budget: Pick<Budget, 'tokens' | 'turns' | 'minutes'>;
+  /** Như session gốc; vắng = theo mặc định, như `session.fork`. */
+  budget?: ApiParsedInput<'session.fork'>['budget'];
   /** Commit để tách; null = commit app đẩy lần gần nhất. */
   sha: string | null;
   /** Có = đẩy tiếp vào PR cũ (R8b). */
@@ -52,11 +53,12 @@ export function createPrStart({ store, views, target, refresh, fork }: PrStartDe
     const origin: SessionRow = views.origin(pr.sessionId);
     const { text, problems } = prFeedbackRequest({ request: origin.request ?? '', note, items: reading?.items ?? [], selected: new Set(items.map((i) => i.id)), frameId });
     if (problems.length > 0) throw new ApiFailure(apiError('validation_failed', 'Yêu cầu vượt giới hạn', { fieldErrors: { request: problems[0]?.reason ?? 'empty' } }));
-    const { tokens, turns, minutes } = JSON.parse(origin.budgetJson ?? '{}') as Budget;
+    const limits = origin.budgetJson === null ? null : (JSON.parse(origin.budgetJson) as Budget);
+    const budget = limits ? { tokens: limits.tokens, turns: limits.turns, ...(limits.minutes === null ? {} : { minutes: limits.minutes }) } : undefined;
     // Không sửa tiếp được thì tách từ commit của app: commit cuối của PR có thể không có ở máy, hoặc mang `.aidev/` chưa ai xem.
     const sha = to.newPrReason === null ? headSha : null;
     const continues = newPr || !reading ? null : { prUrl: pr.prUrl, branch: reading.branch, sha: reading.headSha };
-    return fork({ sessionId: pr.sessionId, request: text, budget: { tokens, turns, minutes }, sha, continues }, (sessionId, emit) => {
+    return fork({ sessionId: pr.sessionId, request: text, budget, sha, continues }, (sessionId, emit) => {
       store.give(sessionId, pr.prUrl, items);
       emit({ type: 'pr_feedback_given', actor: 'user', sessionId, payload: { prUrl: pr.prUrl, sessionId, count: items.length, newPr } });
     });

@@ -61,6 +61,8 @@ function setup({ card = null as string | null } = {}) {
     remote: (over: Partial<PrReading>, more: Partial<Read> = {}) => void (remote.next = { reading: reading(over), foreign: null, newPrReason: null, rate: null, ...more }),
     fail: (error: 'offline' | 'gh_missing') => void (remote.next = { error, rate: null }),
     end: (sid: string) => db.prepare("UPDATE sessions SET state = 'succeeded' WHERE id = ?").run(sid),
+    ran: (sid: string, n: number, output: object) => db.prepare("INSERT INTO step_runs (id, session_id, step_id, attempt, iteration, state, output_json) VALUES (?, ?, ?, 1, 1, 'passed', ?)").run(`a${n}${sid}`, sid, `s${n}`, JSON.stringify(output)),
+    summary: (sid: string) => env.call<ApiOutput<'pr.fixSummary'>>('pr.fixSummary', { sessionId: sid }),
     view: () => env.call<ApiOutput<'pr.feedback'>>('pr.feedback.refresh', { sessionId: A }),
   };
 }
@@ -130,6 +132,21 @@ it('AC-10-41: vòng hai tách từ session của vòng một và dùng yêu cầ
   expect(t.forks[1]).toMatchObject({ sessionId: id('F1'), sha: NEWER });
   expect(t.forks[1]?.request.startsWith('Làm trang đăng nhập.\n\n')).toBe(true);
   expect(t.forks[1]?.request).not.toContain('góp ý 1');
+});
+
+it('AC-10-42: tóm tắt lần sửa = lời kể cuối của agent đã che secret, không phải nhận xét của bước review, kèm commit đã đẩy; chưa xong hay không phải lần sửa → null', async () => {
+  const t = setup();
+  await t.start();
+  const fix = id('F1');
+  t.ran(fix, 1, { finalText: 'kế hoạch' });
+  t.ran(fix, 2, { finalText: `G1: đã sửa ghp_${'a1B2'.repeat(9)}` });
+  t.ran(fix, 3, { finalText: 'đạt', structured: { verdict: 'pass' } });
+  expect(await t.summary(fix)).toBeNull();
+  t.end(fix);
+  expect(await t.summary(fix)).toEqual({ answer: 'G1: đã sửa [REDACTED]', commit: null });
+  t.pushed(fix);
+  expect((await t.summary(fix))?.commit).toBe(HEAD);
+  expect(await t.summary(A)).toBeNull();
 });
 
 it('AC-10-37: mất mạng → pr_unreadable cả hai cách, không tự chuyển sang PR mới; đọc lại được thì giao được', async () => {
