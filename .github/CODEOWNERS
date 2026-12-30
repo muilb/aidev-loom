@@ -24,6 +24,7 @@
 /packages/services/workflow-library/  @muilb
 /packages/services/workflow-dry-run/  @muilb
 /packages/services/config/            @muilb
+/packages/services/config-trust/      @muilb
 # ADR-027: phần finding tách từ `review`.
 /packages/services/findings/          @muilb
 # ADR-013 §2: package dịch vụ memory (T-15-02, F15).

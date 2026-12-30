@@ -1,0 +1,16 @@
+{
+  "name": "@aidev/service-config-trust",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Tin cậy lệnh khai trong .aidev/ (INV-21): gom lệnh, so với tập đã tin cậy, chặn lúc chạy (ADR-034).",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "dependencies": {
+    "@aidev/contracts": "workspace:*"
+  }
+}

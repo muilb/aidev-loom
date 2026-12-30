@@ -3,8 +3,7 @@
 // tin cậy của T-12-15 (`trustDiff`). Tập trong snapshot chốt lúc tạo session → tin cậy lại giữa chừng không đổi session đang
 // chạy (INV-04). Không biết tập đã tin cậy (snapshot cũ, chưa nối) → coi như chưa tin cậy: không chạy (fail-closed).
 import { type CheckDef, type ChecksRunner, type GuardDef, type TrustCommand, type TrustDiff, UNTRUSTED_COMMAND, type UntrustedCommand } from '@aidev/contracts';
-import { CHECKS_YAML } from './checks-policy.ts';
-import { GUARDS_YAML } from './project-config.ts';
+import { CHECKS_YAML, GUARDS_YAML } from './files.ts';
 import { argvText, trustDiff } from './trust-commands.ts';
 
 /** Tập lệnh đã tin cậy của một snapshot; null = không biết (snapshot không ghi / không đọc được). */
@@ -13,7 +12,7 @@ export type TrustedOf = (snapshotHash: string) => readonly TrustCommand[] | null
 /**
  * Bước gặp lệnh chưa tin cậy: bước `check` (T-08-05) bắt lỗi này → `failed: config_error` kèm `diff` (không phải lỗi API
  * `trust_required`, lỗi đó chỉ ở cổng tạo session T-12-18). Dạng `UntrustedCommand` của contracts; bước nhận biết bằng
- * `isUntrustedCommand` (package `steps` không import service-config).
+ * `isUntrustedCommand` (package `steps` không import gói dịch vụ nào).
  */
 export class UntrustedCommandError extends Error implements UntrustedCommand {
   readonly code = UNTRUSTED_COMMAND;

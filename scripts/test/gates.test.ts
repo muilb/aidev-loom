@@ -68,6 +68,7 @@ describe('size-check', () => {
       'packages/services/workflow-library': 1000,
       'packages/services/workflow-dry-run': 300,
       'packages/services/config': 1200,
+      'packages/services/config-trust': 600,
       'packages/services/board': 1600,
       'packages/services/station-link': 1000,
       'packages/services/board-take': 500,

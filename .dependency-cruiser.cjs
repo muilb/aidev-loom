@@ -27,7 +27,9 @@ const SERVICE_DEPS = {
   'workflow-dry-run': ['workflow-library'],
   // ADR-027: phần finding tách từ `review`; hai phần không gọi nhau.
   findings: [],
-  config: ['settings'],
+  config: ['settings', 'config-trust'],
+  // ADR-034: phần tin cậy lệnh (INV-21) tách từ `config`.
+  'config-trust': [],
   // Q1-F15-1 (plan F15 §7), ADR-018 §2: service-memory chỉ import phần truy xuất (project / cấu hình đọc qua cổng của lõi).
   memory: ['memory-retrieval'],
   'memory-retrieval': [],
