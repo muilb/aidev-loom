@@ -13,6 +13,7 @@ import {
   redactStablePrefix,
   stableRedactCut,
 } from '../src/index.ts';
+import { rng } from './rng.ts';
 
 // Secret giả ghép lúc chạy để cổng secret-scan không bắt nhầm.
 const j = (...p: string[]): string => p.join('');
@@ -38,17 +39,6 @@ const SAMPLES: string[] = [
   `Clone bằng https://alice:Hunter2pass@example.test/r.git rồi ssh://git@example.test/r và https://${j('0123456789', 'abcdef'.repeat(5))}@example.test/x\nhết`,
   `Chứng chỉ không bị che:\n-----BEGIN CERTIFICATE-----\n${'A'.repeat(70)}\n-----END CERTIFICATE-----\nxong`,
 ];
-
-/** Bộ sinh số giả ngẫu nhiên có hạt giống (mulberry32) — test lặp lại được. */
-function rng(seed: number): () => number {
-  let a = seed;
-  return () => {
-    a = (a + 0x6d2b79f5) | 0;
-    let t = Math.imul(a ^ (a >>> 15), 1 | a);
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
 
 const PIECES = ['a', 'Z', '7', ' ', '\n', '-', '_', '.', ':', '=', '"', ',', 'sk-', 'ghp_', 'Bearer ', 'token=', 'password: ',
   'A1b2C3d4A1b2C3d4', '-----BEGIN ', 'RSA PRIVATE KEY-----', '-----END RSA PRIVATE KEY-----', 'eyJ', '🙂', 'https://', '@', 'alice:Hunter2pass', '/'];
@@ -89,6 +79,15 @@ describe('chữ dở — phần ổn định của bộ che secret (02 §5, F03 
     const head = `token cũ: ${key.slice(0, 6)}`;
     expect(redactStablePrefix(head)).toBe('token cũ:');
     expect(redactStablePrefix(`${head}${key.slice(6)} hết`)).toBe(`token cũ: ${REDACTED}`);
+  });
+
+  it('INV-12: khoá có ký tự định dạng chen giữa (U+FEFF, U+200B) bị cắt ở mọi chỗ → không mẩu nào của khoá hiện ra', () => {
+    const key = KEYS[2] ?? '';
+    for (const c of ['\uFEFF', '\u200B', '\u3164']) {
+      const hidden = `${key.slice(0, 6)}${c}${key.slice(6)}`;
+      for (let n = 0; n <= hidden.length; n++) expect(redactStablePrefix(`token cũ: ${hidden.slice(0, n)}`)).toBe('token cũ:');
+      expect(redactStablePrefix(`token cũ: ${hidden} hết`)).toBe(`token cũ: ${REDACTED}`);
+    }
   });
 
   it('INV-12: địa chỉ có mật khẩu bị cắt giữa hai mẩu → không mẩu nào của mật khẩu hiện ra', () => {

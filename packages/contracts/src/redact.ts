@@ -7,6 +7,7 @@
 // che. Ưu tiên che thừa hơn để lọt. Riêng `sk-` có tiền tố quá phổ biến (`task-`, `disk-`, `risk-`…) nên chỉ che khi đứng
 // riêng, hoặc khi dính chữ nhưng có dạng khoá thật (`sk-ant-` / `sk-proj-`… hay chuỗi ngẫu nhiên dài có số).
 
+const JWT_PATTERN = /eyJ[A-Za-z0-9_-]{10,1000}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{5,}/g;
 const SECRET_TOKEN_PATTERNS: readonly RegExp[] = [
   /(?<![A-Za-z0-9])sk-[A-Za-z0-9_-]{12,}/g,
   /sk-(?:ant|proj|svcacct|admin)-[A-Za-z0-9_-]{12,}/g,
@@ -17,7 +18,7 @@ const SECRET_TOKEN_PATTERNS: readonly RegExp[] = [
   /xox[abprs]-[A-Za-z0-9-]{10,}/g,
   /AKIA[0-9A-Z]{16}/g,
   /aidst_[0-9a-f]{20,}/gi,
-  /eyJ[A-Za-z0-9_-]{10,1000}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{5,}/g,
+  JWT_PATTERN,
 ];
 /**
  * Khoá riêng dạng PEM / PGP, xuống dòng thật hay viết `\n` trong JSON. Có dòng END → che cả khối (giới hạn độ dài để văn bản
@@ -57,40 +58,130 @@ const KEEP_USER = 'git';
 export const REDACTED = '[REDACTED]';
 
 type Replacer = (match: string, ...groups: string[]) => string;
+/** Một chỗ thay: `[đầu, cuối)` của chữ đang che thành `text`. */
+type Span = readonly [start: number, end: number, text: string];
+/** Một lượt che: các chỗ thay trong `s`, theo thứ tự, không chồng nhau. */
+type Pass = (s: string) => readonly Span[];
+
+/** Lượt che theo một mẫu: mỗi chỗ khớp thay bằng `f(...)`. */
+function patternPass(re: RegExp, f: Replacer): Pass {
+  return (s) => {
+    const spans: Span[] = [];
+    re.lastIndex = 0;
+    for (let m = re.exec(s); m; m = re.exec(s)) {
+      const rep = f(m[0], ...(m.slice(1) as string[]));
+      if (rep !== m[0]) spans.push([m.index, m.index + m[0].length, rep]);
+      if (m[0] === '') re.lastIndex++;
+    }
+    return spans;
+  };
+}
+
+/**
+ * Khoá dính liền (`ghp_…ghp_…`, hai JWT liền nhau): mỗi mẫu dò cả chuỗi riêng, nhưng chỗ khớp của khoá trước có thể ăn mất
+ * phần đầu của khoá sau cùng loại, tới ký tự đầu tiên mà mẫu không nhận (`_`, `.`). Vì vậy mỗi mẫu dò lại từ một khoảng trước
+ * cuối chỗ khớp, rồi các chỗ chồng nhau được gộp thành một. Phần bị ăn dài nhất là vài ký tự (`ghp`), riêng JWT là cả đoạn
+ * đầu (`eyJ` và tối đa 1 000 ký tự).
+ */
+const TOKEN_REACH = 16;
+const JWT_REACH = 1_024;
+
+function tokenPass(s: string): readonly Span[] {
+  const found: [number, number][] = [];
+  for (const re of SECRET_TOKEN_PATTERNS) {
+    re.lastIndex = 0;
+    for (let m = re.exec(s); m; m = re.exec(s)) {
+      const end = m.index + m[0].length;
+      found.push([m.index, end]);
+      re.lastIndex = Math.max(m.index + 1, end - (re === JWT_PATTERN ? JWT_REACH : TOKEN_REACH));
+    }
+  }
+  found.sort((x, y) => x[0] - y[0]);
+  const spans: Span[] = [];
+  for (const [start, end] of found) {
+    const last = spans.at(-1);
+    if (last && start < last[1]) spans[spans.length - 1] = [last[0], Math.max(last[1], end), REDACTED];
+    else spans.push([start, end, REDACTED]);
+  }
+  return spans;
+}
+
 /** Các lượt che, theo thứ tự: lượt sau chạy trên kết quả của lượt trước. */
-const PASSES: readonly (readonly [RegExp, Replacer])[] = [
-  [URL_USERINFO_PATTERN, (m, scheme = '', user = '') => (user === KEEP_USER ? m : `${scheme}${REDACTED}@`)],
-  ...[...PEM_PATTERNS, ...SECRET_TOKEN_PATTERNS].map((re) => [re, () => REDACTED] as const),
-  [BEARER_PATTERN, (_m, kind = '') => `${kind} ${REDACTED}`],
-  [ASSIGNMENT_PATTERN, (m, key = '') => (m.endsWith(REDACTED) ? m : `${key}${REDACTED}`)],
+const PASSES: readonly Pass[] = [
+  patternPass(URL_USERINFO_PATTERN, (m, scheme = '', user = '') => (user === KEEP_USER ? m : `${scheme}${REDACTED}@`)),
+  ...PEM_PATTERNS.map((re) => patternPass(re, () => REDACTED)),
+  tokenPass,
+  patternPass(BEARER_PATTERN, (_m, kind = '') => `${kind} ${REDACTED}`),
+  patternPass(ASSIGNMENT_PATTERN, (m, key = '') => (m.endsWith(REDACTED) ? m : `${key}${REDACTED}`)),
 ];
+
+function applySpans(s: string, spans: readonly Span[]): string {
+  if (spans.length === 0) return s;
+  const parts: string[] = [];
+  let from = 0;
+  for (const [start, end, text] of spans) {
+    parts.push(s.slice(from, start), text);
+    from = end;
+  }
+  parts.push(s.slice(from));
+  return parts.join('');
+}
 
 /**
  * Ký tự định dạng không nhìn thấy: nhóm Cf của Unicode (U+200B, U+200D, U+2060, U+FEFF, dấu gạch mềm, ký tự đổi chiều, ký tự
- * thẻ…), bộ chọn biến thể và U+034F. Mẫu được dò trên bản đã bỏ các ký tự này; phần không bị che giữ nguyên từng ký tự, kể cả
- * U+200D của emoji ghép.
+ * thẻ…), bộ chọn biến thể (cả của chữ Mông Cổ), U+034F và các ký tự lấp chỗ trống (U+115F, U+1160, U+3164, U+FFA0, U+2800).
+ * Mẫu được dò trên bản đã bỏ các ký tự này; phần không bị che giữ nguyên từng ký tự, kể cả U+200D của emoji ghép.
  */
-const FORMAT = /[\p{Cf}\u034F\uFE00-\uFE0F\u{E0100}-\u{E01EF}]/u;
-const FORMAT_ALL = new RegExp(FORMAT.source, 'gu');
+// Dấu nối (bộ chọn biến thể, U+1160) đứng riêng một nhánh để không bị đọc là ghép với ký tự trước nó trong cùng nhóm.
+const FORMAT = /[\p{Cf}\u115F\u2800\u3164\uFFA0]|[\u034F\u180B-\u180F\uFE00-\uFE0F\u{E0100}-\u{E01EF}]|\u1160/u;
+
+/** Bảng tra `FORMAT` cho các đơn vị trong BMP, dựng ở lần đầu cần; ngoài BMP thì nhớ theo điểm mã (có trần). */
+let bmpFormat: Uint8Array | undefined;
+const astralFormat = new Map<number, boolean>();
+const ASTRAL_CACHE_MAX = 4_096;
+
+/** Độ dài (đơn vị UTF-16) của ký tự định dạng bắt đầu ở `i`; 0 nếu không phải. */
+function formatAt(text: string, i: number): number {
+  const cp = text.codePointAt(i) ?? 0;
+  if (cp > 0xffff) {
+    let hit = astralFormat.get(cp);
+    if (hit === undefined) {
+      hit = FORMAT.test(String.fromCodePoint(cp));
+      if (astralFormat.size < ASTRAL_CACHE_MAX) astralFormat.set(cp, hit);
+    }
+    return hit ? 2 : 0;
+  }
+  if (!bmpFormat) {
+    bmpFormat = new Uint8Array(0x10000);
+    for (let c = 0; c < 0x10000; c++) bmpFormat[c] = FORMAT.test(String.fromCharCode(c)) ? 1 : 0;
+  }
+  return bmpFormat[cp] ?? 0;
+}
 
 /** Thay mọi thứ trông như khoá / token bằng `[REDACTED]`. Hàm thuần, idempotent. */
 export function redactSecrets(text: string): string {
-  if (!FORMAT.test(text)) return PASSES.reduce((out, [re, f]) => out.replace(re, f), text);
+  if (!FORMAT.test(text)) return PASSES.reduce((out, pass) => applySpans(out, pass(out)), text);
   return redactAround(text);
 }
 
-/** Chữ đang che và, với từng đơn vị UTF-16, vị trí của nó trong bản đã bỏ ký tự định dạng; -1 = chữ do lượt che viết vào. */
-interface Tracked { s: string; at: Int32Array }
+/**
+ * Chữ đang che và, với từng đơn vị UTF-16, vị trí của nó trong bản đã bỏ ký tự định dạng; -1 = chữ do lượt che viết vào.
+ * `null`: chưa lượt nào thay gì, mỗi đơn vị ở đúng vị trí của nó.
+ */
+interface Tracked { s: string; at: Int32Array | null }
+
+function identity(length: number): Int32Array {
+  const at = new Int32Array(length);
+  for (let i = 0; i < length; i++) at[i] = i;
+  return at;
+}
 
 /** Một lượt che có ghi lại nguồn của từng đơn vị. Phần đầu giống nhau của chỗ khớp và chữ thay vào (`key: `, `Bearer `) giữ nguồn. */
-function trackedPass({ s, at }: Tracked, re: RegExp, f: Replacer): Tracked {
-  const spans: [start: number, end: number, rep: string][] = [];
-  const out = s.replace(re, (m: string, ...args: unknown[]) => {
-    const rep = f(m, ...(args.slice(0, -2) as string[]));
-    if (rep !== m) spans.push([args[args.length - 2] as number, (args[args.length - 2] as number) + m.length, rep]);
-    return rep;
-  });
-  if (spans.length === 0) return { s, at };
+function trackedPass(t: Tracked, spans: readonly Span[]): Tracked {
+  if (spans.length === 0) return t;
+  const { s } = t;
+  const at = t.at ?? identity(s.length);
+  const out = applySpans(s, spans);
   const next = new Int32Array(out.length);
   let from = 0;
   let to = 0;
@@ -113,23 +204,24 @@ function trackedPass({ s, at }: Tracked, re: RegExp, f: Replacer): Tracked {
  * các chỗ bị che; ký tự định dạng nằm giữa hai chữ của một chỗ bị che thì mất theo chỗ đó.
  */
 function redactAround(text: string): string {
-  const pos = new Int32Array(text.length);
-  const ids = new Int32Array(text.length);
+  const pos = new Int32Array(text.length); // vị trí trong bản gốc của từng đơn vị của bản đã bỏ
   let n = 0;
   let from = 0;
   const bare: string[] = [];
-  FORMAT_ALL.lastIndex = 0;
-  for (let m = FORMAT_ALL.exec(text); ; m = FORMAT_ALL.exec(text)) {
-    const stop = m ? m.index : text.length;
-    for (let i = from; i < stop; i++, n++) {
-      pos[n] = i;
-      ids[n] = n;
+  for (let i = 0; i < text.length; ) {
+    const len = formatAt(text, i);
+    if (len === 0) {
+      pos[n++] = i++;
+      continue;
     }
-    bare.push(text.slice(from, stop));
-    if (!m) break;
-    from = stop + m[0].length;
+    bare.push(text.slice(from, i));
+    i += len;
+    from = i;
   }
-  const done = PASSES.reduce<Tracked>((t, [re, f]) => trackedPass(t, re, f), { s: bare.join(''), at: ids.subarray(0, n) });
+  bare.push(text.slice(from));
+  const done = PASSES.reduce<Tracked>((t, pass) => trackedPass(t, pass(t.s)), { s: bare.join(''), at: null });
+  if (!done.at) return text; // không có gì để che
+  const { at } = done;
   const place = (k: number): number => pos[k] ?? 0;
   const parts: string[] = [];
   let run = 0; // đoạn đang giữ của bản gốc: [run, end)
@@ -137,7 +229,7 @@ function redactAround(text: string): string {
   let prev = -1; // vị trí (trong bản đã bỏ) của chữ giữ ngay trước; -2 = vừa qua chữ do lượt che viết
   let added = -1; // đầu đoạn chữ do lượt che viết đang dở trong `done.s`; -1 = không có
   for (let j = 0; j < done.s.length; j++) {
-    const k = done.at[j] ?? -1;
+    const k = at[j] ?? -1;
     if (k < 0) {
       if (added < 0) {
         // Ký tự định dạng ngay trước chỗ che nằm ngoài khoá: giữ.
@@ -196,11 +288,14 @@ function pemSafeCut(raw: string, cut: number): number {
   return cut;
 }
 
+/** Khoảng trắng thật: `\s` của JS khớp cả U+FEFF, mà bộ che bỏ qua ký tự đó khi dò, nên không tính nó là chỗ ngắt chữ. */
+const SPACE = new RegExp(`(?!(?:${FORMAT.source}))\\s`, 'u');
+
 /** Lùi về đầu khoảng trắng cuối cùng trước `cut`: phần đầu kết thúc bằng chữ đã trọn (đã có khoảng trắng theo sau). */
 function wordCut(raw: string, cut: number): number {
   let i = cut;
-  while (i > 0 && !/\s/.test(raw[i - 1] ?? '')) i--;
-  while (i > 0 && /\s/.test(raw[i - 1] ?? '')) i--;
+  while (i > 0 && !SPACE.test(raw[i - 1] ?? '')) i--;
+  while (i > 0 && SPACE.test(raw[i - 1] ?? '')) i--;
   return i;
 }
 

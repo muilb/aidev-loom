@@ -1,7 +1,8 @@
 // Bộ che secret nhận cả chữ có ký tự định dạng không nhìn thấy chen giữa (INV-12): khoá vẫn bị che, phần còn lại giữ nguyên
 // từng ký tự, kể cả chữ tiếng Việt, tiếng Nhật và emoji ghép.
 import { describe, expect, it } from 'vitest';
-import { REDACTED, redactSecrets } from '../src/index.ts';
+import { REDACTED, redactSecrets, redactStablePrefix } from '../src/index.ts';
+import { rng } from './rng.ts';
 
 // Secret giả ghép lúc chạy để cổng secret-scan không bắt nhầm.
 const j = (...p: string[]): string => p.join('');
@@ -23,6 +24,13 @@ const HIDDEN: Record<string, string> = {
   'U+FE0F (bộ chọn biến thể)': '\uFE0F',
   'U+E0041 (ký tự thẻ)': '\u{E0041}',
   'U+E0100 (bộ chọn biến thể phụ)': '\u{E0100}',
+  'U+180B (bộ chọn biến thể chữ Mông Cổ)': '\u180B',
+  'U+180E': '\u180E',
+  'U+115F (chữ lấp chỗ trống tiếng Hàn)': '\u115F',
+  'U+1160': '\u1160',
+  'U+3164': '\u3164',
+  'U+FFA0': '\uFFA0',
+  'U+2800 (ô chữ nổi trống)': '\u2800',
   'hai ký tự liền nhau': '\u200B\u2060',
 };
 
@@ -62,6 +70,11 @@ describe('redactSecrets — chữ thường có ký tự định dạng không b
     'chữ Ả Rập có ký tự đổi chiều': 'abc \u202Bمرحبا\u202C def \u2067x\u2069',
     'BOM đầu và cuối': '\uFEFFdòng đầu\ndòng cuối\u200B',
     'chỉ có ký tự định dạng': '\u200B\u200D\uFEFF',
+    'tiếng Hàn': '비밀번호가 맞습니다. 토큰이 만료되었습니다.',
+    'tiếng Hàn tổ hợp (NFD)': '비밀번호가 맞습니다'.normalize('NFD'),
+    'tiếng Hàn có chữ lấp chỗ trống': '\u115F\u1161\u11A8 \u1100\u1160 이름\u3164없음 \uFFA0반각',
+    'chữ Mông Cổ có bộ chọn biến thể': '\u182E\u1823\u180B\u1829',
+    'chữ nổi có ô trống': '\u2813\u2811\u2807\u2800\u283A\u2815',
     'khoá ngắn quá nên không phải khoá': `ghp_\u200Babc`,
   };
   for (const [name, text] of Object.entries(TEXTS)) {
@@ -74,5 +87,46 @@ describe('redactSecrets — chữ thường có ký tự định dạng không b
     expect(redactSecrets(`Khoá: ${GHP}\u200Bđã lộ`)).toBe(`Khoá: ${REDACTED}\u200Bđã lộ`);
     expect(redactSecrets(`\uFEFF${split(GHP, '\u200B')}\u2060`)).toBe(`\uFEFF${REDACTED}\u2060`);
     expect(redactSecrets(`鍵\u200B${split(AKIA, '\u2060')}\u200Bです`)).toBe(`鍵\u200B${REDACTED}\u200Bです`);
+    expect(redactSecrets(`토큰\u3164${split(GHP, '\u3164')}\u3164만료`)).toBe(`토큰\u3164${REDACTED}\u3164만료`);
+  });
+});
+
+describe('redactSecrets — sinh ngẫu nhiên: bỏ ký tự định dạng rồi che giống che rồi bỏ (INV-12)', () => {
+  const FORMATS = ['\u200B', '\u200D', '\uFEFF', '\u00AD', '\u2060', '\uFE0F', '\u202E', '\u180B', '\u3164', '\u2800', '\u{E0041}'];
+  const PIECES = [...FORMATS, ...FORMATS, 'a', 'Z', '7', ' ', '\n', '-', '_', '.', ':', '=', '"', '@', '/', 'gh', 'p_', 'sk-', 'AK', 'IA',
+    'ABCDEFGH12345678', 'A1b2C3d4A1b2C3d4', 'ey', 'J', 'Bearer ', 'token=', 'password: ', 'https://', 'alice:Hunter2pass', 'Người dùng',
+    'パスワード', '비밀번호', '👨\u200D👩\u200D👧', '🙂'];
+  const strip = (t: string): string => t.replace(/[\p{Cf}\u115F\u2800\u3164\uFFA0]|[\u034F\u180B-\u180F\uFE00-\uFE0F\u{E0100}-\u{E01EF}]|\u1160/gu, '');
+  const cases = (seed: number): string[] => {
+    const next = rng(seed);
+    const piece = (): string => PIECES[Math.floor(next() * PIECES.length)] ?? '';
+    return Array.from({ length: 1500 }, () => Array.from({ length: Math.floor(next() * 40) }, piece).join(''));
+  };
+
+  it('INV-12: cùng hạt giống thì cùng dãy chữ và cùng kết quả che (chạy hai lần)', () => {
+    const [first, second] = [cases(20261230), cases(20261230)];
+    expect(second).toEqual(first);
+    expect(second.map(redactSecrets)).toEqual(first.map(redactSecrets));
+  });
+
+  it('INV-12: với mọi chữ sinh ra, bỏ ký tự định dạng khỏi bản che ra đúng bản che của chữ đã bỏ; che lần hai không đổi', () => {
+    for (const text of cases(20261230)) {
+      const out = redactSecrets(text);
+      expect(strip(out), JSON.stringify(text)).toBe(redactSecrets(strip(text)));
+      expect(redactSecrets(out), JSON.stringify(text)).toBe(out);
+    }
+  });
+
+  it('INV-12: chữ hiện dần có ký tự định dạng → phần đã hiện luôn là phần đầu của bản che cuối', () => {
+    const all = cases(20261231);
+    for (let i = 0; i + 1 < all.length; i += 2) {
+      const raw = all[i] ?? '';
+      const shown = redactStablePrefix(raw);
+      const later = redactSecrets(raw + (all[i + 1] ?? ''));
+      expect(later.startsWith(shown), `${JSON.stringify(raw)} → ${JSON.stringify(shown)} / ${JSON.stringify(later)}`).toBe(true);
+      for (let n = 0; n <= raw.length; n += 3) {
+        expect(redactSecrets(raw).startsWith(redactStablePrefix(raw.slice(0, n))), JSON.stringify(raw.slice(0, n))).toBe(true);
+      }
+    }
   });
 });

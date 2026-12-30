@@ -46,6 +46,20 @@ describe('redactSecrets — khoá dính chữ (INV-12)', () => {
     }
   }
 
+  it('INV-12: hai, ba khoá dính liền (mọi cặp loại khoá, kể cả cùng loại) → không còn đuôi khoá nào, idempotent', () => {
+    for (const a of Object.values(KEYS)) {
+      for (const b of Object.values(KEYS)) {
+        for (const text of [`${a}${b}`, `${a}${b}${a}`, `x ${a}${b}\u200B${b} y`]) {
+          const once = redactSecrets(text);
+          for (const k of [a, b]) expect(once, text).not.toContain(tail(k));
+          expect(redactSecrets(once)).toBe(once);
+        }
+      }
+    }
+    const ghp = KEYS['ghp'] ?? '';
+    expect(redactSecrets(`lỗi ${ghp}${ghp} hết`)).toBe(`lỗi ${REDACTED} hết`);
+  });
+
   it.each([
     ['GITHUB_ACCESS_TOKEN=abcd1234efgh', 'GITHUB_ACCESS_TOKEN=[REDACTED]'],
     ['DB_PASSWORD=hunter22', 'DB_PASSWORD=[REDACTED]'],
