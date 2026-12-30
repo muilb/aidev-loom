@@ -113,6 +113,6 @@ describe('tin "Soạn thẻ" trong hội thoại (T-17-87)', () => {
   it('NFR-08: nhãn tiếng Nhật', async () => {
     setup(chat(PROJECT), { user: draft('x'), lng: 'ja' });
     await screen.findByText('x');
-    expect(document.querySelector('.tr-draft-tag')?.textContent).toContain('カードを下書き');
+    expect(document.querySelector('.tr-draft-tag')?.textContent).toContain('タスクを下書き');
   });
 });
