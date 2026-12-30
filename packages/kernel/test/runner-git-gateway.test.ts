@@ -84,6 +84,10 @@ interface GitScript {
   remote?: boolean;
   /** Lý do không đẩy tiếp được vào PR cũ. */
   refuse?: () => string | undefined;
+  /** Mô tả PR trên GitHub; vắng = `gh` lỗi. */
+  prText?: { body: string };
+  /** Kết quả tạo PR; vắng = `gh` tạo được. */
+  made?: Awaited<ReturnType<SessionGitPort['createPr']>>;
 }
 function gitPort(o: GitScript = {}) {
   const calls: { op: string; req: Record<string, unknown> }[] = [];
@@ -95,7 +99,9 @@ function gitPort(o: GitScript = {}) {
     baseStatus: ({ signal: _s, ...req }) => (calls.push({ op: 'baseStatus', req }), Promise.resolve(o.base ?? null)),
     push: ({ signal: _s, ...req }) => (calls.push({ op: 'push', req }), Promise.resolve(o.remote ?? true)),
     pushContinued: ({ signal: _s, ...req }) => (calls.push({ op: 'pushContinued', req }), o.refuse?.() ? Promise.reject(Object.assign(new Error('PR đã đổi'), { code: 'workspace_error', reason: o.refuse() })) : Promise.resolve()),
-    createPr: ({ signal: _s, ...req }) => (calls.push({ op: 'createPr', req }), Promise.resolve({ kind: 'pr', url: 'https://example.invalid/pr/1' })),
+    readPrBody: () => (o.prText ? Promise.resolve(o.prText.body) : Promise.reject(new Error('gh lỗi'))),
+    writePrBody: ({ body }) => (o.prText ? ((o.prText.body = body), Promise.resolve()) : Promise.reject(new Error('gh lỗi'))),
+    createPr: ({ signal: _s, ...req }) => (calls.push({ op: 'createPr', req }), Promise.resolve(o.made ?? { kind: 'pr', url: 'https://example.invalid/pr/1' })),
   };
   return { port, calls };
 }
@@ -106,7 +112,7 @@ afterEach(() => {
   h = undefined;
 });
 
-function setup(steps: unknown[], o: GitScript & { head?: () => string; pin?: WorkspacePin } = {}) {
+function setup(steps: unknown[], o: GitScript & { head?: () => string; pin?: WorkspacePin; pr?: unknown } = {}) {
   const seen: Seen = { commits: [], base: [], pr: [], errors: [] };
   const git = gitPort(o);
   h = chatHarness({
@@ -114,6 +120,7 @@ function setup(steps: unknown[], o: GitScript & { head?: () => string; pin?: Wor
     projectGate: { check: () => Promise.resolve(null), pin: () => Promise.resolve({ blocked: null, pin: o.pin ?? PIN }) },
     worktrees: worktrees(o.head ?? (() => C1)),
     sessionGit: git.port,
+    ...(o.pr === undefined ? {} : { snapshotSlots: [{ key: 'pr' as const, build: () => Promise.resolve(o.pr) }] }),
     agentStep: AGENT,
     extraSteps: testSteps(seen),
     resolve: (role) => ({ ok: true, ref: { provider: 'fake', model: role === 'fixer' ? 'fake-small' : role === 'reader' ? 'fake-mini' : 'fake-large' }, skipped: [], rest: [] }),
@@ -176,7 +183,7 @@ describe('kernel — ctx.git (T-10-09)', () => {
     const s = await create(c);
     await c.settle();
     expect(seen.errors).toEqual([]);
-    expect(seen.pr).toEqual([{ kind: 'pr', url: 'https://example.invalid/pr/1', pushedSha: C1, baseStatus: base }]);
+    expect(seen.pr).toEqual([{ kind: 'pr', url: 'https://example.invalid/pr/1', bodyBlockHash: expect.stringMatching(/^[0-9a-f]{64}$/), pushedSha: C1, baseStatus: base }]);
     const push = git.calls.find((x) => x.op === 'push')?.req;
     expect(push).toEqual({ path: WT, gitDir: GIT_DIR, branch: `aidev/le-ba-mui/${s.seq}-them`, user: 'le-ba-mui', checkedSha: C1, lfs: true });
     const pr = git.calls.find((x) => x.op === 'createPr')?.req ?? {};
@@ -197,6 +204,60 @@ describe('kernel — ctx.git (T-10-09)', () => {
     ]);
   });
 
+  const PR_STEPS = [agent('code', 'builder'), { id: 'check', uses: 'check' }, { id: 'pr', uses: 'git.pr' }];
+  const contentOf = (c: ChatHarness, sessionId: string) => c.call('session.prContent', { sessionId });
+
+  it('AC-10-23, INV-04: khối `pr` của snapshot tới adapter; `compare` lưu nội dung trùng từng byte với bản đã đưa cho `gh`, event không mang nội dung', async () => {
+    const pr = { host: 'other', new_url: '{web}/pulls/new?from={branch}&to={base}' };
+    const made = { kind: 'compare', url: 'https://git.example.test/new', via: 'link', fallbackReason: 'gh_failed' } as const;
+    const { h: c, git, seen } = setup(PR_STEPS, { pr, made });
+    const s = await create(c);
+    await c.settle();
+    expect(seen.errors).toEqual([]);
+    const sent = git.calls.find((x) => x.op === 'createPr')?.req ?? {};
+    expect(sent['pr']).toEqual(pr);
+    const content = { title: sent['title'], body: sent['body'] };
+    expect(content.body).toContain('Nguồn gốc (aidev)');
+    expect(seen.pr).toEqual([{ ...made, ...content, pushedSha: C1 }]);
+    expect(await contentOf(c, s.id)).toEqual(content);
+    expect(c.committed.find((e) => e.type === 'pr_created')?.payload).toEqual({ ...made, branch: sent['branch'], baseBranch: 'main' });
+  });
+
+  it('INV-12: tiêu đề và mục nguồn gốc đi qua cùng một bước che trước khi đưa lên PR và trước khi lưu', async () => {
+    const secret = `gh${'p_'}${'a1B2'.repeat(9)}`;
+    const { h: c, git } = setup(PR_STEPS, { made: { kind: 'compare', via: 'link' } });
+    const s = (await c.call<{ session: SessionDetail }>('session.create', { workflowId: 'build', projectId: PROJECT_ID, request: 'x', title: `Đổi ${secret}` })).session;
+    // Mục nguồn gốc liệt kê finding người dùng bỏ qua, chữ của nó do agent viết.
+    c.db.prepare("INSERT INTO step_runs (id, session_id, step_id, attempt, iteration, state) VALUES ('R0', ?, 'xem', 1, 1, 'passed')").run(s.id);
+    c.db.prepare(`INSERT INTO findings (id, session_id, source, severity, message, fingerprint, state, resolution_note, first_seen_run, last_seen_run, created_at, updated_at)
+      VALUES ('F1', ?, 'review:x', 'minor', ?, 'fp', 'dismissed', ?, 'R0', 'R0', 1, 1)`).run(s.id, `thấy ${secret} trong log`, `bỏ qua ${secret}`);
+    await c.settle();
+    const sent = git.calls.find((x) => x.op === 'createPr')?.req ?? {};
+    expect(sent['title']).toMatch(/^Đổi /);
+    // Dòng đó có trong nội dung, chỉ phần khoá bị che.
+    expect(sent['body']).toMatch(/thấy .+ trong log/);
+    expect(JSON.stringify(sent)).not.toContain(secret);
+    expect(await contentOf(c, s.id)).toEqual({ title: sent['title'], body: sent['body'] });
+  });
+
+  it('AC-10-23: kết quả `pr` hoặc `local` → session.prContent trả null; tiêu đề quá trần → bỏ nội dung, bước vẫn đạt', async () => {
+    for (const o of [{}, { remote: false }]) {
+      const { h: c } = setup(PR_STEPS, o);
+      const s = await create(c);
+      expect(await contentOf(c, s.id)).toBeNull();
+      await c.settle();
+      expect(await contentOf(c, s.id)).toBeNull();
+      c.dispose();
+    }
+    const { h: c, seen } = setup(PR_STEPS, { made: { kind: 'compare', via: 'link' } });
+    const s = await create(c);
+    c.db.prepare('UPDATE sessions SET title = ? WHERE id = ?').run('ấ'.repeat(2_000), s.id);
+    await c.settle();
+    expect(seen.errors).toEqual([]);
+    expect(seen.pr).toEqual([{ kind: 'compare', via: 'link', pushedSha: C1 }]);
+    expect(await contentOf(c, s.id)).toBeNull();
+  });
+
   it('F13 R2, R5b: rất nhiều file xung đột → PR và output của bước vẫn đủ, event chỉ giữ phần đầu danh sách; phiên không hỏng', async () => {
     const files = Array.from({ length: 500 }, (_, i) => `src/thư mục dài/module-${i}/index.ts`);
     const base: BaseStatus = { aheadBy: 3, conflicts: files };
@@ -205,7 +266,7 @@ describe('kernel — ctx.git (T-10-09)', () => {
     await c.settle();
     expect(seen.errors).toEqual([]);
     expect(c.row(s.id).state).toBe('succeeded');
-    expect(seen.pr).toEqual([{ kind: 'pr', url: 'https://example.invalid/pr/1', pushedSha: C1, baseStatus: base }]);
+    expect(seen.pr).toEqual([{ kind: 'pr', url: 'https://example.invalid/pr/1', bodyBlockHash: expect.stringMatching(/^[0-9a-f]{64}$/), pushedSha: C1, baseStatus: base }]);
     const evs = c.committed.filter((e) => e.sessionId === s.id && ['base_conflict', 'pushed', 'pr_created'].includes(e.type));
     expect(evs.map((e) => e.type)).toEqual(['base_conflict', 'pushed', 'pr_created']);
     const logged = (evs[0]?.payload as { files: string[] }).files;
@@ -265,6 +326,38 @@ describe('kernel — ctx.git (T-10-09)', () => {
     expect(evs.map((e) => [e.type, e.payload])).toEqual([
       ['pushed', { branch: PR.branch, sha: C1, lfs: true }], ['pr_updated', { url: PR.prUrl, branch: PR.branch, sha: C1, bodyUpdated: false }],
     ]);
+  });
+
+  it('AC-10-32: đẩy tiếp nhiều lần → chữ người dùng giữ nguyên, chỉ khối app viết lần trước được thay; `gh` lỗi → bước vẫn passed', async () => {
+    const prText = { body: 'Tôi viết trước\r\n\r\n## Nguồn gốc (aidev)\r\nbản cũ' };
+    const script: GitScript & { pin: WorkspacePin } = { pin: { ...PIN, continues: PR }, prText };
+    const { h: c, seen } = setup(TO_PR, script);
+    const next = async () => {
+      const s = await create(c);
+      await c.settle();
+      expect(c.row(s.id).state).toBe('succeeded');
+      return snapshotOf(c, s.id);
+    };
+    const before = prText.body;
+    await next();
+    // PR cũ chưa có khối: chữ cũ còn nguyên, khối mới ở cuối.
+    expect(prText.body.startsWith(`${before}\n\n<!-- aidev:begin -->\n`)).toBe(true);
+    expect(prText.body).toContain(`checkedSha): \`${'1'.repeat(40)}\``);
+    prText.body += '\n\nTôi viết sau  \n';
+    await next();
+    expect(prText.body.match(/aidev:begin/g)).toHaveLength(1);
+    expect([prText.body.startsWith(before), prText.body.endsWith('<!-- aidev:end -->\n\nTôi viết sau  \n')]).toEqual([true, true]);
+    expect(seen.pr).toMatchObject([{ bodyUpdated: true }, { bodyUpdated: true }]);
+    // Người dùng sửa chữ trong khối: khối đó để nguyên, thêm khối mới; lần sau chỉ thay khối mới.
+    prText.body = prText.body.replace('Phiên bản aidev', 'Bản aidev');
+    const edited = prText.body;
+    await next();
+    await next();
+    expect(prText.body.startsWith(`${edited}\n\n`)).toBe(true);
+    expect(prText.body.match(/aidev:begin/g)).toHaveLength(2);
+    delete script.prText;
+    await next();
+    expect(seen.pr.at(-1)).toEqual({ kind: 'pr', url: PR.prUrl, continued: true, bodyUpdated: false, pushedSha: expect.any(String) });
   });
 
   it('AC-10-30: PR đã đổi → bước failed, chạy tiếp vẫn chặn; "Mở PR mới" → đẩy lên branch riêng, tạo PR mới', async () => {
