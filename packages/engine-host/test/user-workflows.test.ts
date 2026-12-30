@@ -96,6 +96,16 @@ describe('engine-host: workflow của người dùng (T-05-19)', () => {
     expect(await promptFile(scope('built-in'), 'prompts/a.md')).toBeNull();
   });
 
+  it('AC-05-10, T-05-20: workflow.validate đọc prompt trong thư mục của người dùng, không ghi gì; workflow.schema trả schema cho màn soạn', async () => {
+    const e = boot({ 'workflows/prompts/a.md': 'nội dung' });
+    const check = (file: string) => e.ok<{ issues: { line: number; code: string }[]; steps: unknown[] }>('query', 'workflow.validate', { yaml: yaml('moi', 'Mới', `prompt_file: ${file}`) });
+    expect(await check('prompts/a.md')).toMatchObject({ issues: [], steps: [{ id: 's' }] });
+    expect((await check('prompts/khong-co.md')).issues).toMatchObject([{ line: 9, code: 'prompt_not_found' }]);
+    expect((await check('../aidev.db')).issues).toMatchObject([{ code: 'prompt_not_found' }]);
+    expect(fs.readdirSync(path.join(e.home, 'workflows'))).toEqual(['prompts']);
+    expect(Object.keys((await e.ok<{ steps: object }>('query', 'workflow.schema', {})).steps)).toContain('check');
+  });
+
   it('INV-04: session giữ bản lúc tạo; sửa workflow và prompt sau đó không đổi session, bản đã xem mà đổi thì phải xem lại', async () => {
     const e = boot({ 'workflows/rieng.yaml': yaml('rieng', 'Bản 1', 'prompt_file: prompts/a.md'), 'workflows/prompts/a.md': 'prompt bản 1' }, true);
     const CHAIN = { chain: [{ provider: 'fake', model: 'fake-large' }], diversity: 'none' };
