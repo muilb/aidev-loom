@@ -13,7 +13,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { bundledResources } from '../src/i18n/bundled.ts';
 import { packResources, unpackResources } from '../src/i18n/resources.ts';
 import { SafeMarkdown } from '../src/screens/sessions/transcript/SafeMarkdown.tsx';
-import { dropUnusedParts, packLocales, pureContracts, pureModules, readOnlyGfm } from '../vite-bundle.ts';
+import { directReact, dropUnusedParts, packLocales, pureContracts, pureModules, readOnlyGfm } from '../vite-bundle.ts';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const CONTRACTS = resolve(ROOT, '../../packages/contracts/src');
@@ -60,7 +60,7 @@ describe('T-16-36: gói giao diện bỏ phần thừa', () => {
       root: ROOT,
       configFile: false,
       logLevel: 'error',
-      plugins: [testEntry, packLocales(), readOnlyGfm(), pureContracts(), dropUnusedParts()],
+      plugins: [testEntry, directReact(), packLocales(), readOnlyGfm(), pureContracts(), dropUnusedParts()],
       define: { 'process.env.NODE_ENV': '"production"' },
       oxc: { jsx: { runtime: 'automatic', development: false } },
       // IIFE để chạy ngay trong jsdom, không ghi tệp tạm.
@@ -112,6 +112,27 @@ describe('T-16-36: gói giao diện bỏ phần thừa', () => {
       (plugin.generateBundle as (this: unknown, o: unknown, b: unknown) => unknown).call(self, {}, { 'a.js': { type: 'chunk', modules: { [id]: { code: 'z.toJSONSchema(s)' } } } });
     expect(() => check('/r/packages/contracts/src/a.ts')).toThrow(/a\.ts gọi toJSONSchema/);
     expect(check('/r/node_modules/zod/x.js')).toBeUndefined();
+  });
+
+  it('T-05-41: mã của app gọi thẳng hàm của React; gói chỉ có một bản React', () => {
+    expect(code.match(/\(0,\s*[\w$]+\.(?:jsxs?|createElement|use[A-Z]\w*)\)/g) ?? []).toEqual([]);
+    // Câu lỗi của `setState`, chỉ có ở gói `react`.
+    expect(code.match(/takes an object of state variables/g)).toHaveLength(1);
+  });
+
+  it('T-05-41: React đổi cách viết, hoặc import một tên React không có → build dừng', async () => {
+    const plugin = directReact();
+    const load = (index: string, cjs: string): unknown => {
+      const self = { error: (m: string): never => { throw new Error(m); }, fs: { readFile: async (f: string) => (f.includes('cjs') ? cjs : index) } };
+      return (plugin.load as (this: unknown, id: string) => unknown).call(self, '\0aidev-direct-react:C:\\x\\react\\index.js');
+    };
+    const index = "module.exports = require('./cjs/react.production.js');";
+    expect(await load(index, 'exports.useState = 1;\nexports.lazy = 2;')).toContain('export const lazy =');
+    await expect(load(index, 'export const useState = 1;')).rejects.toThrow(/directReact/);
+    await expect(load('export default 1;', 'exports.useState = 1;')).rejects.toThrow(/directReact/);
+    const app: Plugin = { name: 'app', resolveId: (id) => (id.endsWith('aidev-test-entry') ? ENTRY : null), load: (id) => (id === ENTRY ? "import { useKhongCo } from 'react'; console.log(useKhongCo);" : null) };
+    const run = build({ root: ROOT, configFile: false, logLevel: 'silent', plugins: [app, directReact()], build: { write: false, lib: { entry: 'aidev-test-entry', formats: ['es'] } } });
+    await expect(run).rejects.toThrow(/useKhongCo/);
   });
 
   it('remark-gfm đổi dòng bị thay → build dừng', () => {

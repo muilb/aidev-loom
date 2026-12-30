@@ -117,3 +117,33 @@ export function readOnlyGfm(): Plugin {
     },
   };
 }
+
+const REACT_MODULES = ['react', 'react/jsx-runtime'];
+const DIRECT = '\0aidev-direct-react:';
+
+/**
+ * React là CommonJS, nên mỗi chỗ gọi trong bản build thành `(0,q.jsx)(…)`, gần sáu nghìn chỗ. Module trung gian này đưa từng hàm ra thành một
+ * `export`, để chỗ gọi chỉ còn một tên ngắn (T-05-41). Danh sách tên đọc từ chính bản React sẽ vào gói; React đổi cách viết, hoặc mã của app
+ * import một tên không có, thì build dừng. `require('react')` của thư viện CommonJS vẫn tới thẳng React; hai đường dùng chung một bản.
+ */
+export function directReact(): Plugin {
+  return {
+    name: 'aidev-direct-react',
+    apply: 'build',
+    enforce: 'pre',
+    async resolveId(source, importer, { kind }) {
+      if (!REACT_MODULES.includes(source) || kind === 'require-call' || importer?.startsWith(DIRECT)) return null;
+      const real = await this.resolve(source, importer, { skipSelf: true });
+      return real && { id: DIRECT + real.id, moduleSideEffects: false };
+    },
+    async load(id) {
+      if (!id.startsWith(DIRECT)) return null;
+      const file = id.slice(DIRECT.length);
+      const inner = /require\(['"]\.\/(cjs\/[\w.-]+\.production\.js)['"]\)/.exec(await this.fs.readFile(file, { encoding: 'utf8' }))?.[1];
+      const code = inner ? await this.fs.readFile(file.replace(/[^\\/]+$/, inner), { encoding: 'utf8' }) : '';
+      const names = [...code.matchAll(/^exports\.(\w+) =/gm)].map((m) => m[1] ?? '');
+      if (names.length === 0) this.error(`${file} đổi cách viết: xem lại directReact trong apps/ui/vite-bundle.ts`);
+      return [`import R from ${JSON.stringify(file)};`, 'export default R;', ...names.map((n) => `export const ${n} = /* @__PURE__ */ (() => R.${n})();`)].join('\n');
+    },
+  };
+}
