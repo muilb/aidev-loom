@@ -159,7 +159,8 @@ Phạm vi: [spec R6, R6b–R6e](spec.md#4-hành-vi), AC-10-20 … AC-10-28. Số
 - **Snapshot.** Khoá `pr` chỉ có khi project khai báo, nên session của project không khai báo giữ nguyên hash như hôm nay. `commandsHash` cũng vậy.
 - **Thứ tự tạo PR (R6).** Mỗi cách là một hàm trả `{url}` hoặc lý do không ra được PR. Một chỗ duy nhất chọn thứ tự và ghi `via`, `fallbackReason`.
   `gh` chưa đăng nhập không phải lỗi, nên không ghi lý do.
-- **Lệnh của project (R6e).** Đọc từ snapshot, so tin cậy, làm sạch cây như bước check, thế bốn chỗ thế, chạy qua `ProcessRunner`. Mỗi lỗi có một mã riêng và
+- **Lệnh của project (R6e).** Đọc từ snapshot, so tin cậy, làm sạch cây như bước check, thế bốn chỗ thế, chạy qua `ProcessRunner`. Thế giá trị
+  **chỉ một lượt** trên mẫu gốc: chữ trông như chỗ thế nằm trong giá trị vừa thế (tiêu đề có `{body_file}`) giữ nguyên; T-10-27 có ca kiểm cho việc này. Mỗi lỗi có một mã riêng và
   rơi về link; bước không hỏng vì branch đã ở trên remote. File body nằm ngoài worktree và luôn được xoá.
 - **App cũ gặp khoá mới** (02 §12.1). Hôm nay file được kiểm schema trước khi đọc `requires`, nên app cũ báo "sai schema". T-10-33 đọc `schema` và `requires` trước:
   bản app không thoả thì báo cần cập nhật. Bản đã cài trước đó không đổi được, nên làm task này sớm.
