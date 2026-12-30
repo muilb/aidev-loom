@@ -4,7 +4,11 @@ import { useTranslation } from 'react-i18next';
 import { LazyCodeEditor, type Completions, type EditorIssue } from '../../../components/editor/index.tsx';
 import { SaveBar } from '../../../components/SaveBar.tsx';
 import { DiscardDialog } from './DiscardDialog.tsx';
+import { blockedFiles, promptFiles } from './prompt-files.ts';
+import { BlockedPrompts, PromptTabs } from './PromptTabs.tsx';
 import { SaveError } from './SaveError.tsx';
+import { useFileTabs } from './useFileTabs.ts';
+import { UnusedPromptsDialog } from './UnusedPromptsDialog.tsx';
 import type { SaveWorkflow } from './useSaveWorkflow.ts';
 import type { WorkflowDraftState } from './useWorkflowDraft.ts';
 
@@ -31,19 +35,24 @@ export function EditorPane({ state, save, justSaved, onDiscarded, issues = NO_IS
     save.clear();
     state.reset();
   };
+  const files = state.text === null ? [] : promptFiles(state.text, state.disk);
+  const blocked = blockedFiles(files);
+  const { issuesRef, issuePlace, ...tabs } = useFileTabs(files);
   const saved = save.saved || (justSaved && !state.dirty && save.error === null);
   return (
     <div className="wf-editor-pane">
-      <div className="wf-editor-box">
-        <LazyCodeEditor label={t('mine.yaml')} text={state.text?.yaml ?? ''} issues={issues} completions={completions} onChange={(yaml) => state.edit({ yaml })} />
-      </div>
+      <PromptTabs state={state} files={files} {...tabs}>
+        <LazyCodeEditor label={t('mine.yaml')} text={state.text?.yaml ?? ''} issues={issues} completions={completions} onChange={(yaml) => state.edit({ yaml })} issuePlace={issuePlace} />
+      </PromptTabs>
+      <div ref={issuesRef} className="wf-issues" />
+      <BlockedPrompts files={blocked} />
       {state.idChanged && (
         <p className="sh-warn-line" role="status">
           ⚠ {t('mine.idLocked', { id: state.id })}
         </p>
       )}
       <div ref={bar} tabIndex={-1}>
-        <SaveBar changes={state.dirty ? 1 : 0} saving={save.saving} valid={!state.idChanged} onUndo={undo} undoLabel={state.neverSaved ? t('mine.discard') : undefined} onSave={save.save}>
+        <SaveBar changes={state.dirty ? 1 : 0} saving={save.saving} valid={!state.idChanged && blocked.length === 0} onUndo={undo} undoLabel={state.neverSaved ? t('mine.discard') : undefined} onSave={save.save}>
           {save.saving ? (
             t('save.saving')
           ) : save.error !== null ? (
@@ -55,6 +64,7 @@ export function EditorPane({ state, save, justSaved, onDiscarded, issues = NO_IS
           )}
         </SaveBar>
       </div>
+      <UnusedPromptsDialog paths={save.unused} onClose={save.clear} onConfirm={save.saveWithoutUnused} onReturnFocus={() => bar.current?.focus()} />
       <DiscardDialog
         open={asking}
         onClose={() => setAsking(false)}

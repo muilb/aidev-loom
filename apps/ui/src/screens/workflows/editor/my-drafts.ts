@@ -7,6 +7,8 @@ import { readField, type WorkflowText } from './yaml-text.ts';
 export interface MyDraft extends WorkflowText {
   /** `hash` của bản trên đĩa mà bản nháp này sửa từ đó; null = chưa lưu lần nào. */
   hash: string | null;
+  /** `fileKey` của các prompt người dùng đã gõ vào ở bản nháp này (T-05-30): bỏ chữ của chúng thì phải hỏi. */
+  touched?: readonly string[] | undefined;
 }
 
 const PREFIX = 'workflows/mine';

@@ -303,12 +303,12 @@ describe('Soạn và Lưu (F05 R8)', () => {
     expect(real.mine.text('cua-toi')?.yaml).toContain('Bản ba');
   });
 
-  it('F05 R8: xoá bước dùng prompt → gửi lại không có prompt thừa, người dùng không phải làm gì', async () => {
+  it('F05 R8: xoá bước dùng prompt → không gửi prompt thừa, người dùng không phải làm gì', async () => {
     const t = await openMine();
     await replace(/ {4}uses: agent\n.*\n/, '    uses: approval\n');
     await t.user.click(button('Lưu'));
     await screen.findByText('Đã lưu.');
-    expect(t.calls('workflow.save').map((c) => c.prompts.length)).toEqual([1, 0]);
+    expect(t.calls('workflow.save').map((c) => c.prompts.length)).toEqual([0]);
   });
 
   it.each([

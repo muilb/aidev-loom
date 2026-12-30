@@ -54,7 +54,7 @@ export function MyWorkflow({ id, row, projectId, arrival, onOpen, onGone }: MyWo
   const trust = useWorkflowTrustEntry(() => article.current?.focus());
   const state = useWorkflowDraft(id, row !== undefined);
   const [trying, setTrying] = useState(false);
-  const check = useDraftCheck(state.text, projectId);
+  const check = useDraftCheck(state, projectId);
   const save = useSaveWorkflow(state, (saved) => {
     if (saved !== id) onOpen(saved, 'saved');
   });
@@ -73,6 +73,7 @@ export function MyWorkflow({ id, row, projectId, arrival, onOpen, onGone }: MyWo
         badge={<UnsavedMark prefix={myDraftKey(id)} />}
         copy={{ id, source: 'user', title, projectId, text: state.dirty ? (state.text ?? undefined) : undefined }}
         onCopied={(to) => onOpen(to, 'copied')}
+        exportable={row !== undefined}
         actions={
           <>
             {state.text && <DryRunButton open={trying} onToggle={setTrying} />}

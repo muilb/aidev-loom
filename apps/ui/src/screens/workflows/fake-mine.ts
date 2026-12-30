@@ -76,14 +76,14 @@ interface Entry extends WorkflowText {
 const changed = () => new ApiFailure(apiError('conflict', 'Workflow trên đĩa khác bản đã mở', { reason: WORKFLOW_CHANGED }));
 const exists = (file: string) => new ApiFailure(apiError('conflict', `Đã có file ${file}`, { reason: 'workflow_exists', details: { file } }));
 
-function gapsOf(yaml: string, prompts: readonly WorkflowPromptDraft[]): void {
+export function gapsOf(yaml: string, prompts: readonly WorkflowPromptDraft[], message = 'Danh sách prompt không khớp với workflow'): void {
   const want = [...new Map(promptRefs(yaml).map((p) => [fileKey(p), p])).values()];
   const [has, needs] = [new Set(prompts.map((p) => fileKey(p.path))), new Set(want.map(fileKey))];
   const missing = want.filter((p) => !has.has(fileKey(p)));
   const extra = prompts.map((p) => p.path).filter((p) => !needs.has(fileKey(p)));
   if (missing.length + extra.length === 0) return;
   const details = { ...(missing.length > 0 ? { missing: missing.join('\n') } : {}), ...(extra.length > 0 ? { extra: extra.join('\n') } : {}) };
-  throw new ApiFailure(apiError('validation_failed', 'Danh sách prompt không khớp với workflow', { reason: 'prompts_mismatch', details }));
+  throw new ApiFailure(apiError('validation_failed', message, { reason: 'prompts_mismatch', details }));
 }
 
 function trustInfoOf(id: string, e: Entry, projectId: string | undefined): WorkflowTrustInfo {
@@ -117,7 +117,7 @@ export interface FakeMineOptions {
 export function createFakeMine({ rows, texts, broken }: FakeMineOptions) {
   const disk = new Map<string, Entry>();
   /** Prompt còn lại trên đĩa mà không workflow nào dùng. */
-  const orphans = new Set<string>();
+  const orphans = new Map<string, string>();
   const accepted = (t: WorkflowText, trusted = true) => (trusted ? hashOf(t) : null);
   for (const { row, steps } of rows) {
     const text = yamlOf(row, steps);
@@ -165,10 +165,11 @@ export function createFakeMine({ rows, texts, broken }: FakeMineOptions) {
       if (expectedHash === null && (old || broken.includes(`${id}.yaml`))) throw exists(`${id}.yaml`);
       if (expectedHash !== null && (!old || hashOf(old) !== expectedHash)) throw changed();
       const mine = new Set(old?.prompts.map((p) => fileKey(p.path)));
-      const others = new Set([...orphans, ...[...disk.values()].flatMap((e) => e.prompts.map((p) => fileKey(p.path)))]);
-      const clash = prompts.find((p) => others.has(fileKey(p.path)) && !mine.has(fileKey(p.path)));
+      const others = new Map([...orphans, ...[...disk.values()].flatMap((e) => e.prompts.map((p) => [fileKey(p.path), p.text] as const))]);
+      // File đang có mà giống hệt thì không tính là đè.
+      const clash = prompts.find((p) => (others.get(fileKey(p.path)) ?? p.text) !== p.text && !mine.has(fileKey(p.path)));
       if (clash) throw exists(clash.path);
-      for (const p of old?.prompts ?? []) if (!prompts.some((n) => fileKey(n.path) === fileKey(p.path))) orphans.add(fileKey(p.path));
+      for (const p of old?.prompts ?? []) if (!prompts.some((n) => fileKey(n.path) === fileKey(p.path))) orphans.set(fileKey(p.path), p.text);
       const text = { yaml, prompts };
       disk.set(id, { ...text, base: old?.base && { ...old.base, stepCount: steps.length }, accepted: hashOf(text) });
       return { id, hash: hashOf(text) };
@@ -177,7 +178,7 @@ export function createFakeMine({ rows, texts, broken }: FakeMineOptions) {
       const e = get(id);
       if (hashOf(e) !== expectedHash) throw changed();
       disk.delete(id);
-      if (broken.length > 0) for (const p of e.prompts) orphans.add(fileKey(p.path));
+      if (broken.length > 0) for (const p of e.prompts) orphans.set(fileKey(p.path), p.text);
       return { ok: true };
     },
   };

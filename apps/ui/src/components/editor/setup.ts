@@ -58,10 +58,10 @@ const notAppKey = (b: KeyBinding) => !APP_KEYS.has((b.win ?? b.key ?? '').replac
 /**
  * Tab không bị giữ lại: người dùng bàn phím vẫn ra khỏi ô được. Thụt dòng bằng Ctrl+] và Ctrl+[; F8 / Shift+F8 tới lỗi kế và lỗi trước.
  */
-export function editorExtensions(o: { label: string; phrases: Record<string, string>; completions: () => Completions; onChange(text: string): void }): Extension {
+export function editorExtensions(o: { label: string; language: 'yaml' | 'text'; phrases: Record<string, string>; completions: () => Completions; onChange(text: string): void }): Extension {
   return [
-    lineNumbers(), lintGutter(), highlightActiveLine(), highlightActiveLineGutter(),
-    history(), indentOnInput(), bracketMatching(), closeBrackets(), yaml(), editorTheme,
+    lineNumbers(), lintGutter(), highlightActiveLine(), highlightActiveLineGutter(), history(), editorTheme,
+    o.language === 'yaml' ? [indentOnInput(), bracketMatching(), closeBrackets(), yaml()] : EditorView.lineWrapping,
     autocompletion({ override: [completionSource(o.completions)], icons: false }),
     EditorView.contentAttributes.of({ 'aria-label': o.label }),
     EditorState.phrases.of(o.phrases),

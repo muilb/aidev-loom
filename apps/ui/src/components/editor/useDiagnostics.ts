@@ -6,8 +6,8 @@ import { useTranslation } from 'react-i18next';
 import { toDiagnostics } from './setup.ts';
 import { issueRange, type EditorIssue } from './text.ts';
 
-/** Trả hàm đưa con trỏ tới lỗi thứ `index` của `issues`. `label` đổi thì ô soạn dựng lại, nên gạch chân lại. */
-export function useDiagnostics(view: RefObject<EditorView | null>, issues: readonly EditorIssue[], label: string): (index: number) => void {
+/** Trả hàm đưa con trỏ tới lỗi thứ `index` của `issues`. `built` đổi là ô soạn vừa dựng lại, nên gạch chân lại. */
+export function useDiagnostics(view: RefObject<EditorView | null>, issues: readonly EditorIssue[], built: string): (index: number) => void {
   const { t, i18n } = useTranslation('f05');
   const shown = useRef<readonly Diagnostic[]>([]);
   useEffect(() => {
@@ -15,7 +15,7 @@ export function useDiagnostics(view: RefObject<EditorView | null>, issues: reado
     if (v === null) return;
     shown.current = toDiagnostics(v.state.doc, issues, (name) => t('editor.suggest', { name }));
     v.dispatch(setDiagnostics(v.state, shown.current));
-  }, [view, issues, label, t, i18n.language]);
+  }, [view, issues, built, t, i18n.language]);
 
   return useCallback(
     (index) => {

@@ -4,6 +4,7 @@
 import { EditorState } from '@codemirror/state';
 import { EditorView } from '@codemirror/view';
 import { useLayoutEffect, useRef } from 'react';
+import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 import { IssuePanel } from './IssuePanel.tsx';
 import { editorExtensions, type Completions } from './setup.ts';
@@ -17,12 +18,25 @@ export interface CodeEditorProps {
   text: string;
   issues: readonly EditorIssue[];
   completions: Completions;
+  /** `text`: chữ thường (file prompt), không tô màu, không tự đóng ngoặc, dòng dài tự xuống hàng. Vắng = YAML. */
+  language?: 'yaml' | 'text';
   /** Chữ mới, giữ kiểu xuống dòng của `text`. Không gọi khi `text` đổi từ ngoài. */
   onChange(text: string): void;
+  /** Đặt danh sách lỗi ở chỗ khác, khi ô này có thể đang bị giấu. Vắng = ngay dưới ô. */
+  issuePlace?: IssuePlace | undefined;
+}
+
+export interface IssuePlace {
+  /** null = chỗ đó chưa dựng xong. */
+  host: HTMLElement | null;
+  /** Người dùng chọn một lỗi; `jump` đưa con trỏ tới lỗi đó, chỉ gọi khi ô này đang hiện. */
+  onPick(issue: EditorIssue, jump: () => void): void;
+  /** Focus đang ở danh sách mà không còn lỗi nào. */
+  onEmpty(): void;
 }
 
 export function CodeEditor(props: CodeEditorProps) {
-  const { label, text, issues } = props;
+  const { label, text, issues, language = 'yaml', issuePlace } = props;
   const { t, i18n } = useTranslation('f05');
   const host = useRef<HTMLDivElement>(null);
   const view = useRef<EditorView | null>(null);
@@ -44,6 +58,7 @@ export function CodeEditor(props: CodeEditorProps) {
         doc: toLf(latest.current.text),
         extensions: editorExtensions({
           label,
+          language,
           phrases: { Completions: t('editor.completions'), Diagnostics: t('editor.issues') },
           completions: () => latest.current.completions,
           onChange: (next) => {
@@ -58,7 +73,7 @@ export function CodeEditor(props: CodeEditorProps) {
       v.destroy();
     };
     // Đổi ngôn ngữ hay tên ô thì dựng lại; chữ lấy từ `text` mới nhất.
-  }, [label, t, i18n.language]);
+  }, [label, language, t, i18n.language]);
 
   useLayoutEffect(() => {
     const v = view.current;
@@ -72,11 +87,17 @@ export function CodeEditor(props: CodeEditorProps) {
     }
   }, [text]);
 
-  const goTo = useDiagnostics(view, issues, label);
+  const goTo = useDiagnostics(view, issues, `${language} ${label}`);
+  const pick = (index: number) => {
+    const issue = issues[index];
+    if (issuePlace && issue) issuePlace.onPick(issue, () => goTo(index));
+    else goTo(index);
+  };
+  const panel = <IssuePanel issues={issues} text={text} onPick={pick} onEmpty={issuePlace ? issuePlace.onEmpty : () => view.current?.focus()} />;
   return (
     <div className="code-editor-frame">
       <div ref={host} className="code-editor" />
-      <IssuePanel issues={issues} text={text} onPick={goTo} onEmpty={() => view.current?.focus()} />
+      {issuePlace ? issuePlace.host && createPortal(panel, issuePlace.host) : panel}
     </div>
   );
 }

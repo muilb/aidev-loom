@@ -22,8 +22,8 @@ export function DryRunButton({ open, onToggle }: { open: boolean; onToggle(open:
 }
 
 export function MyDryRun({ state, check }: { state: WorkflowDraftState; check: DraftCheck }) {
-  if (state.text === null) return null;
-  return <DryRunPanel source="user" text={state.text} draft={stepsOfCheck(check)} saved={state.disk !== null && !state.dirty} editable />;
+  if (check.sent === null) return null;
+  return <DryRunPanel source="user" text={check.sent} draft={stepsOfCheck(check)} saved={state.disk !== null && !state.dirty} editable />;
 }
 
 /** Các bước của chữ chỉ xem; có lỗi thì cũng không sửa được ở đây nên lỗi nào cũng chặn. */

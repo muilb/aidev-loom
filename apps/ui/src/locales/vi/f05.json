@@ -226,5 +226,44 @@
       "constraints_invalid": "File ràng buộc trong .aidev/ của project đang có lỗi. Chi tiết: {{detail}}",
       "project_unreadable": "Không đọc được cấu hình của project."
     }
+  },
+  "prompts": {
+    "tabs": "File của workflow",
+    "workflow": "Workflow",
+    "text": "Nội dung prompt {{path}}",
+    "markAbsent": "chưa có",
+    "markUnused": "không dùng",
+    "markChanged": "có thay đổi chưa lưu",
+    "absent": "Workflow trỏ tới file prompt này nhưng app chưa có nội dung của nó. Tạo file để viết prompt ngay tại đây; file được ghi khi bạn bấm Lưu.",
+    "create": "Tạo file prompt",
+    "unused": "Không còn dòng nào trỏ tới file này nên Lưu sẽ bỏ qua nó.",
+    "unusedTyped": "Không còn dòng nào trỏ tới file này nên phần bạn đã sửa sẽ không được lưu.",
+    "discard": "Bỏ phần đã sửa",
+    "blocked": "Chưa lưu được vì file prompt:",
+    "problem": {
+      "name": "Tên file này không dùng được. Hãy viết dạng prompts/ten-file.md, không dùng .. hay ký tự đặc biệt.",
+      "workflowFile": "File prompt không được có đuôi .yaml hay .yml. Hãy dùng đuôi .md.",
+      "tooLarge": "Prompt dài quá {{kb}} KB. Hãy rút ngắn lại.",
+      "total": "Các file prompt cộng lại quá {{total}} KB. Hãy rút ngắn lại."
+    },
+    "dropTitle": "Lưu mà bỏ phần đã sửa trong prompt?",
+    "dropAbout": "Workflow không còn dòng nào trỏ tới các file này. Nếu lưu, phần bạn đã sửa trong đó sẽ mất:",
+    "dropSubmit": "Lưu và bỏ phần đó"
+  },
+  "export": {
+    "action": "Xuất YAML",
+    "actionSaved": "Xuất YAML (bản đã lưu)",
+    "folder": "Thư mục để xuất",
+    "submit": "Xuất",
+    "running": "Đang xuất…",
+    "done": "Đã tạo {{count}} file trong",
+    "savedOnly": "Đây là bản đã lưu, chưa gồm phần bạn đang sửa.",
+    "exists": "Chưa xuất gì: thư mục này đã có file cùng tên. Chọn thư mục khác, hoặc đổi tên file đó rồi xuất lại.",
+    "missing": "Chưa xuất gì: không đọc được các file prompt này của workflow.",
+    "changed": "Chưa xuất gì: workflow vừa đổi. Hãy xem lại rồi xuất lần nữa.",
+    "badFolder": "Chưa xuất gì: không dùng được thư mục này. Chọn một thư mục trên ổ đĩa của máy này.",
+    "gone": "Chưa xuất gì: file của workflow này không còn.",
+    "invalid": "Chưa xuất gì: file workflow đã lưu đang có lỗi. Hãy sửa rồi xuất lại.",
+    "failed": "Không xuất được (mã {{code}})."
   }
 }

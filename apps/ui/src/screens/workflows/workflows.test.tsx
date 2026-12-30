@@ -320,7 +320,7 @@ describe('Khung xem trước (F05 R5)', () => {
     expect(css).not.toMatch(/opacity\s*:/);
   });
 
-  it('F05 R2: xem trước cả built-in lẫn project, chỉ đọc: có nút Nhân bản, không có Lưu / Xoá', async () => {
+  it('F05 R2: xem trước cả built-in lẫn project, chỉ đọc: có nút Nhân bản, Xuất YAML, không có Lưu / Xoá', async () => {
     const t = await open();
     const article = async (g: string, row: RegExp) => {
       await t.user.click(within(await group(g)).getByRole('button', { name: row }));
@@ -330,8 +330,8 @@ describe('Khung xem trước (F05 R5)', () => {
     for (const [g, row, first] of [['built-in', /^Chat/, 'chat'], ['project:web-shop', /fix-ticket/, 'main'], ['project:web-shop', /bản nhóm/, 'code']] as const) {
       const a = await article(g, row);
       expect(stepIds(within(a).getByRole('table', { name: 'Các bước' }))[0]).toBe(first);
-      // Nút trong khung: Nhân bản, Chạy thử (T-05-32), và lối vào màn tin cậy, chỉ với workflow của project (T-05-15).
-      expect(within(a).queryAllByRole('button').map((b) => b.textContent)).toEqual(g === 'built-in' ? ['Nhân bản', 'Chạy thử'] : ['Nhân bản', 'Chạy thử', 'Xem và tin cậy']);
+      // Nút trong khung: Nhân bản, Xuất YAML, Chạy thử (T-05-32), và lối vào màn tin cậy, chỉ với workflow của project (T-05-15).
+      expect(within(a).queryAllByRole('button').map((b) => b.textContent)).toEqual(['Nhân bản', 'Xuất YAML', 'Chạy thử', ...(g === 'built-in' ? [] : ['Xem và tin cậy'])]);
       for (const name of [/Lưu/, /Xoá/, /Dry-run/]) expect(screen.queryByRole('button', { name })).toBeNull();
     }
     // `on_fail: continue` ghi bằng chữ, không vẽ mũi tên; không có bước tự chèn thì không có dòng giải thích.

@@ -10,10 +10,6 @@
   min-width: 0;
 }
 
-.wf-editor-box {
-  height: clamp(280px, 60vh, 900px);
-}
-
 .wf-check {
   min-width: 0;
 }
@@ -52,4 +48,88 @@
 .wf-error-detail {
   color: var(--fg-muted);
   font-size: 0.9em;
+}
+
+/* Tab file workflow và file prompt (T-05-30). */
+.wf-files {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  height: clamp(280px, 60vh, 900px);
+}
+
+.wf-tabs {
+  display: flex;
+  flex: none;
+  overflow-x: auto;
+}
+
+.wf-tabs [role='tab'] {
+  flex: none;
+  padding: var(--space-1) var(--space-2);
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: transparent;
+  color: var(--fg-muted);
+  font: inherit;
+  white-space: nowrap;
+}
+
+.wf-tabs [role='tab'][aria-selected='true'] {
+  border-bottom-color: var(--accent);
+  color: var(--fg);
+}
+
+.wf-tabs [role='tab']:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: -2px;
+}
+
+.wf-tab-panel {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-height: 0;
+}
+
+.wf-tab-panel[hidden] {
+  display: none;
+}
+
+.wf-prompt-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  padding-top: var(--space-1);
+  overflow-wrap: anywhere;
+}
+
+.wf-prompt-box {
+  flex: 1;
+  min-height: 0;
+}
+
+.wf-prompt-new {
+  flex: 1;
+  padding: var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  overflow: auto;
+  overflow-wrap: anywhere;
+}
+
+/* Danh sách lỗi nằm ngoài các tab: thấy được từ mọi tab. */
+.wf-issues .code-issues {
+  max-height: 30vh;
+}
+
+.wf-blocked {
+  color: var(--danger);
+  overflow-wrap: anywhere;
+}
+
+.wf-blocked p {
+  margin: 0;
 }

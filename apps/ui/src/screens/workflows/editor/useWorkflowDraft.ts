@@ -1,6 +1,7 @@
 // Trạng thái của một workflow đang soạn (F05 R2, R8; T-05-28), tách khỏi phần hiện. Kiểm lỗi khi gõ, tab file prompt, hộp hỏi khi file đổi
 // và chạy thử (T-05-29 đến T-05-32) đọc `text` và gọi `edit` / `reload` ở đây, không giữ bản riêng.
-import { hashKey, useQuery } from '@tanstack/react-query';
+import { workflowDraftHashInput } from '@aidev/contracts';
+import { useQuery } from '@tanstack/react-query';
 import { useEffect, useSyncExternalStore } from 'react';
 import { useEngine } from '../../../engine/EngineProvider.tsx';
 import { useDraftStore } from '../../../shell/drafts.ts';
@@ -8,7 +9,8 @@ import { myDraftKey, type MyDraft } from './my-drafts.ts';
 import { sourceInput, sourceKey } from './queries.ts';
 import { readField, type WorkflowText } from './yaml-text.ts';
 
-const same = (a: WorkflowText, b: WorkflowText) => a.yaml === b.yaml && hashKey([a.prompts]) === hashKey([b.prompts]);
+/** Không kể thứ tự prompt: tạo file mới thì nó đứng cuối, còn engine trả theo thứ tự trong YAML. */
+const same = (a: WorkflowText, b: WorkflowText) => workflowDraftHashInput(a) === workflowDraftHashInput(b);
 
 export interface WorkflowDraftState {
   id: string;
@@ -27,7 +29,7 @@ export interface WorkflowDraftState {
   idChanged: boolean;
   error: unknown;
   retry(): void;
-  edit(patch: Partial<WorkflowText>): void;
+  edit(patch: Partial<Omit<MyDraft, 'hash'>>): void;
   /** Bỏ bản nháp, về bản trên đĩa. */
   reset(): void;
 }

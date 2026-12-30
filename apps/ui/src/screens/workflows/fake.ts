@@ -7,6 +7,7 @@ import { ApiFailure, apiError, workflowDraftHashInput, workflowJsonSchemas, type
 import { FAKE_CHAT_WORKFLOW, FAKE_FIX_TICKET_WORKFLOW, FAKE_IMPLEMENT_WORKFLOW, fakePreview, type FakeStep } from '../../dialogs/new-session/fake.ts';
 import { FAKE_PROJECT_IDS } from '../projects/fake.ts';
 import { fakeDryRun } from './dry-run/fake.ts';
+import { createFakeExport } from './fake-export.ts';
 import { createFakeMine, fakeHash, yamlOf, type FakeMine } from './fake-mine.ts';
 import { fakeValidate } from './fake-validate.ts';
 import { SOURCE_ORDER, workflowKey } from './model.ts';
@@ -95,8 +96,17 @@ export function createFakeWorkflows(opts: FakeWorkflowsOptions = {}) {
     if (source !== 'user') throw new ApiFailure(apiError('unsupported', 'fake: chỉ có xác nhận workflow của người dùng', { reason: 'fake_not_implemented' }));
   };
   const rules = { checks: opts.checks ?? (() => ['lint', 'unit']), hasPrompt: mine.hasPrompt };
+  const source = ({ id, source: from, projectId }: ApiParsedInput<'workflow.source'>): ApiOutput<'workflow.source'> => {
+    if (from === 'user') return mine.source(id);
+    const row = rowsOf(projectId).find((w) => w.id === id && w.source === from);
+    if (!row) throw notFound(from, id);
+    const text = yamlOf(row, stepsFor(row, opts.steps));
+    return { yaml: text.yaml, prompts: [...text.prompts], hash: fakeHash(workflowDraftHashInput(text)) };
+  };
+  const exporting = createFakeExport(source);
   return {
     mine,
+    folders: exporting.folders,
     handlers: {
       'workflow.list': (input: ApiParsedInput<'workflow.list'>): ApiOutput<'workflow.list'> => {
         const items = rowsOf(input.projectId);
@@ -110,13 +120,8 @@ export function createFakeWorkflows(opts: FakeWorkflowsOptions = {}) {
         const untrusted = row.source === 'user' && mine.trustInfo(row.id).state !== 'trusted';
         return fakePreview(row, input, { untrusted: () => untrusted, ...(steps ? { steps: { [row.id]: steps } } : {}) });
       },
-      'workflow.source': ({ id, source, projectId }: ApiParsedInput<'workflow.source'>): ApiOutput<'workflow.source'> => {
-        if (source === 'user') return mine.source(id);
-        const row = rowsOf(projectId).find((w) => w.id === id && w.source === source);
-        if (!row) throw notFound(source, id);
-        const text = yamlOf(row, stepsFor(row, opts.steps));
-        return { yaml: text.yaml, prompts: [...text.prompts], hash: fakeHash(workflowDraftHashInput(text)) };
-      },
+      'workflow.source': source,
+      'workflow.export': exporting.export,
       'workflow.schema': (): ApiOutput<'workflow.schema'> => workflowJsonSchemas(),
       'workflow.validate': (input: ApiParsedInput<'workflow.validate'>): ApiOutput<'workflow.validate'> => fakeValidate(input, rules),
       'workflow.dryRun': (input: ApiParsedInput<'workflow.dryRun'>): ApiOutput<'workflow.dryRun'> => fakeDryRun(input, rules),
