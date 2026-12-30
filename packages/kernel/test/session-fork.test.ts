@@ -1,7 +1,7 @@
 // T-10-12 (F10 R8, AC-10-08; 02 §2.4): `session.fork` — nguồn phải ở trạng thái cuối, session mới cùng / khác workflow,
 // `parent_id` = nguồn, base = `pushedSha` (đã PR) hoặc commit cuối engine ghi nhận, chưa commit → base của nguồn. Cổng
 // project giả ghi lại yêu cầu (`forkSha`, `base`); tiền kiểm git thật với `{forkSha}` ở `services/project` + `adapters/git`.
-import { ApiFailure, WorkflowSchema, type SessionDetail, type Workflow, type WorkspacePin } from '@aidev/contracts';
+import { ApiFailure, type ApiOutput, WorkflowSchema, type SessionDetail, type Workflow, type WorkspacePin } from '@aidev/contracts';
 import { afterEach, describe, expect, it } from 'vitest';
 import { decisionLedger } from '../src/decider/index.ts';
 import type { StepType } from '../src/runner/index.ts';
@@ -214,10 +214,10 @@ describe('kernel — session.fork (T-10-12)', () => {
   });
 
   const PR = { prUrl: 'https://github.com/team/app/pull/7', branch: 'aidev/le-ba-mui/1-x', sha: '7'.repeat(40) };
-  const forkFor = (c: ChatHarness, sessionId: string, target: ForkTarget) => {
+  const forkFor = async (c: ChatHarness, sessionId: string, target: ForkTarget) => {
     const rt = runtimeOf(c.services);
     if (!rt) throw new Error('chưa gắn runtime');
-    return forkSession(c.services, rt, c.router.publish.bind(c.router), { sessionId, request: 'Sửa theo góp ý' }, target);
+    return (await forkSession(c.services, rt, c.router.publish.bind(c.router), { sessionId, request: 'Sửa theo góp ý' }, target)).session;
   };
   it('AC-10-29 (tách): đẩy tiếp vào PR → tách từ commit cuối của PR, lưu `continues`; `onCreated` ghi cùng transaction', async () => {
     const { h: c, gate } = setup([{ id: 'c1', uses: 'git.commit' }, { id: 'ck', uses: 'check' }, { id: 'pr', uses: 'git.pr' }], [C1]);
@@ -259,14 +259,20 @@ it('F18 R20, R21: giữ nguyên yêu cầu thì đính kèm được chép sang;
   const { h: c } = setup([{ id: 'c', uses: 'git.commit' }], [C1]);
   const sent: { sessionId: string; ids: readonly string[] }[] = [];
   const copied: string[] = [];
+  const dropped: string[] = [];
   c.rt.attachments = {
     send: (ids, { sessionId }, write) => write(() => void sent.push({ sessionId, ids })),
-    files: () => [], list: () => [], copy: (id) => (copied.push(id), ['01JF000000000000000000000A']),
+    files: () => [], list: () => [], copy: (id) => (copied.push(id), { ids: ['01JF000000000000000000000A'], gone: ['cũ.png'] }), drop: (ids) => void dropped.push(...ids),
   };
   const src = await create(c);
   await c.settle();
-  const kept = await fork(c, src.id);
-  await forkWith(c, src.id, { request: 'Việc khác' });
+  const { session: kept, gone } = await c.call<ApiOutput<'session.fork'>>('session.fork', { sessionId: src.id });
+  expect(await c.call('session.fork', { sessionId: src.id, request: 'Việc khác' })).not.toHaveProperty('gone');
+  expect([gone, dropped]).toEqual([['cũ.png'], []]);
   expect(copied).toEqual([src.id]);
   expect(sent).toEqual([{ sessionId: kept.id, ids: ['01JF000000000000000000000A'] }]);
+  // Không tạo được session → bỏ bản vừa chép.
+  c.rt.attachments.send = () => { throw new Error('kho'); };
+  await expect(c.call('session.fork', { sessionId: src.id })).rejects.toThrow('kho');
+  expect(dropped).toEqual(['01JF000000000000000000000A']);
 });

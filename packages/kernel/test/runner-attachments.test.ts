@@ -29,7 +29,8 @@ function port(): AttachmentPort & { sent: (AttachmentPlace & { ids: readonly str
     send: (ids, to, write) => write(() => void sent.push({ ...to, ids })),
     files: (at) => (asked.push(at), sent.some((s) => s.sessionId === at.sessionId && s.messageNo === at.messageNo) ? FILES : []),
     list: (sessionId) => sent.filter((s) => s.sessionId === sessionId).flatMap((s) => s.ids.map((id) => listed(s.messageNo, id))),
-    copy: () => [],
+    copy: () => ({ ids: [], gone: [] }),
+    drop: () => undefined,
   };
 }
 

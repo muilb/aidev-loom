@@ -7,7 +7,7 @@ import { runtimeOf } from './runtime.ts';
 export { newId } from './ids.ts';
 export { createSession, sessionBudget } from './create.ts';
 export type { SessionFork } from './create.ts';
-export { forkBase, forkSession, type ForkTarget } from './fork.ts';
+export { forkBase, forkSession, type ForkResult, type ForkTarget } from './fork.ts';
 export { prSessions, sessionsSince, sessionsWithPr } from './find.ts';
 export { countAwaitingApproval, failedStreak, sessionsInState, tokensUsedSince } from './work.ts';
 export { branchOf, nodeLinks, PR_OUTPUT_SQL, PR_RUN_DONE } from './git-view.ts';
@@ -33,5 +33,5 @@ export function registerSessionHandlers(router: KernelRouter): void {
   if (!rt) return;
   const publish = router.publish.bind(router);
   router.handle('session.create', async (input) => ({ session: await createSession(router.services, rt, publish, input) }));
-  router.handle('session.fork', async (input) => ({ session: await forkSession(router.services, rt, publish, input) }));
+  router.handle('session.fork', (input) => forkSession(router.services, rt, publish, input));
 }

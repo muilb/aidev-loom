@@ -4,7 +4,7 @@
 // qua `createSession` (cổng project + tiền kiểm workspace T-10-08 với base = commit nguồn, không fetch; commit cấu hình =
 // commit nguồn, 02 §3.9), nên session mới đi qua scheduler như mọi session.
 import {
-  ApiFailure, CommitShaSchema, TERMINAL_STATES, WorkspacePinSchema, apiError, type ApiParsedInput, type Db, type PrContinues, type SessionDetail,
+  ApiFailure, CommitShaSchema, TERMINAL_STATES, WorkspacePinSchema, apiError, type ApiOutput, type ApiParsedInput, type Db, type PrContinues,
 } from '@aidev/contracts';
 import { readSnapshot } from '../runner/snapshot.ts';
 import type { KernelServices } from '../services.ts';
@@ -13,6 +13,7 @@ import { type Publish, type SessionRow, requireSessionRow } from './repo.ts';
 import type { KernelRuntime } from './runtime.ts';
 
 type ForkInput = ApiParsedInput<'session.fork'>;
+export type ForkResult = ApiOutput<'session.fork'>;
 
 interface RunRow {
   stepId: string;
@@ -56,7 +57,7 @@ export interface ForkTarget extends Pick<SessionFork, 'onCreated'> {
   continues: PrContinues | null;
 }
 
-export async function forkSession(services: KernelServices, rt: KernelRuntime, publish: Publish, input: ForkInput, target?: ForkTarget): Promise<SessionDetail> {
+export async function forkSession(services: KernelServices, rt: KernelRuntime, publish: Publish, input: ForkInput, target?: ForkTarget): Promise<ForkResult> {
   const src = requireSessionRow(services.db, input.sessionId);
   if (!TERMINAL_STATES.includes(src.state)) {
     throw new ApiFailure(apiError('conflict', `session ${src.id} chưa kết thúc (đang ${src.state}), chưa fork được`, { reason: 'state' }));
@@ -74,13 +75,13 @@ export async function forkSession(services: KernelServices, rt: KernelRuntime, p
   const request = input.request ?? src.request;
   const title = input.title ?? (same ? src.title : undefined);
   // Giữ nguyên yêu cầu thì đính kèm đi theo, chép riêng để dọn session nguồn không ảnh hưởng (F18 R20, R21).
-  const attachments = input.request === undefined ? (rt.attachments?.copy(src.id) ?? []) : [];
-  return createSession(
+  const copied = input.request === undefined ? rt.attachments?.copy(src.id) : undefined;
+  const session = await createSession(
     services, rt, publish,
     {
       workflowId, projectId: src.projectId, params,
       ...(request !== null ? { request } : {}),
-      ...(attachments.length ? { attachments } : {}),
+      ...(copied?.ids.length ? { attachments: copied.ids } : {}),
       ...(title !== undefined ? { title } : {}),
       ...(input.budget ? { budget: input.budget } : {}),
       ...(input.expectedWorkflow ? { expectedWorkflow: input.expectedWorkflow } : {}),
@@ -88,5 +89,10 @@ export async function forkSession(services: KernelServices, rt: KernelRuntime, p
       base: { kind: pin.baseRef === pin.baseBranch ? 'local' : 'remote', branch: pin.baseBranch },
     } as ApiParsedInput<'session.create'>,
     { parentId: src.id, forkSha, ...(target?.continues ? { continues: target.continues } : {}), ...(target?.onCreated ? { onCreated: target.onCreated } : {}) },
-  );
+  ).catch((err: unknown) => {
+    // Không tạo được thì không ai biết mã của bản chép để bỏ ra.
+    rt.attachments?.drop(copied?.ids ?? []);
+    throw err;
+  });
+  return { session, ...(copied?.gone.length ? { gone: copied.gone } : {}) };
 }

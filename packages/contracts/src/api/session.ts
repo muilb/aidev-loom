@@ -1,6 +1,6 @@
 // Command / query phía session (02 §11; F01 §6, F02 §6, F03 §6, F04 §6). Tên = khoá của object.
 import { z } from 'zod';
-import { AttachmentIdsSchema } from '../attachment.ts';
+import { AttachmentIdsSchema, AttachmentNameSchema, ATTACHMENTS_PER_INPUT } from '../attachment.ts';
 import { CursorSchema, IdSchema, limitSchema, pageSchema } from '../common.ts';
 import { InputSubmitApprovalSchema } from '../human.ts';
 import { MAX_REQUEST_CHARS, ParamsSchema, StepIdSchema, WorkflowIdSchema, WorkflowSourceSchema } from '../workflow.ts';
@@ -207,7 +207,8 @@ export const sessionCommands = {
   'session.rename': endpoint(z.strictObject({ sessionId: IdSchema, title: SessionTitleSchema }), SessionOutputSchema),
   'session.pin': endpoint(z.strictObject({ sessionId: IdSchema, pinned: z.boolean() }), SessionOutputSchema),
   'session.archive': endpoint(z.strictObject({ sessionId: IdSchema, archived: z.boolean() }), SessionOutputSchema),
-  'session.fork': endpoint(SessionForkInputSchema, SessionOutputSchema),
+  /** `gone`: tên các đính kèm của session nguồn không còn nên không đi theo (F18 R21); vắng = không thiếu file nào. */
+  'session.fork': endpoint(SessionForkInputSchema, SessionOutputSchema.extend({ gone: z.array(AttachmentNameSchema).min(1).max(ATTACHMENTS_PER_INPUT).optional() })),
   'input.submit': endpoint(InputSubmitSchema, SessionOutputSchema),
 } as const;
 

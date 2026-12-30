@@ -145,7 +145,7 @@ export function boardRegistrar({ key, dispatch, onEdited, onStopAll, rework, onC
     const projects = createProjectStore(r.services.db);
     const feedback = createPrStore(r.services);
     const rt = runtimeOf(r.services);
-    const continuePr: ContinuePort | undefined = rt && (async (input, continues) => (await forkSession(r.services, rt, r.publish.bind(r), input, { sha: continues.sha, continues })).id);
+    const continuePr: ContinuePort | undefined = rt && (async (input, continues) => (await forkSession(r.services, rt, r.publish.bind(r), input, { sha: continues.sha, continues })).session.id);
     const stop = registerBoardHandlers(r, {
       pr: { look: async (id) => (await rework()?.look(id)) ?? null, refresh: async (id, maxAgeMs) => rework()?.refresh(id, maxAgeMs) },
       key, settings: { get: () => settings.get().board ?? DEFAULT_BOARD_SETTINGS, write: (patch) => settings.writeBoard(patch), onEdited },
