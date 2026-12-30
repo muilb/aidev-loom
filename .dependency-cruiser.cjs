@@ -10,7 +10,9 @@ const SERVICE_DEPS = {
   // ADR-022: phần dọn worktree / branch tách thành package riêng, không import package dịch vụ nào.
   project: ['config', 'project-checks', 'project-cleanup'],
   // ADR-029: phần của tab Checks tách từ `project` và `config`; bản ghi project đi qua tham số.
-  'project-checks': ['config'],
+  'project-checks': ['checks-detect', 'config'],
+  // ADR-029: bộ dò của đề xuất `checks.yaml`, hàm thuần.
+  'checks-detect': [],
   'project-cleanup': [],
   agents: ['settings'],
   'workflow-catalog': ['agents'],

@@ -641,6 +641,12 @@ importers:
         specifier: workspace:*
         version: link:../station-link
 
+  packages/services/checks-detect:
+    dependencies:
+      '@aidev/contracts':
+        specifier: workspace:*
+        version: link:../../contracts
+
   packages/services/config:
     dependencies:
       '@aidev/contracts':
@@ -736,6 +742,9 @@ importers:
       '@aidev/contracts':
         specifier: workspace:*
         version: link:../../contracts
+      '@aidev/service-checks-detect':
+        specifier: workspace:*
+        version: link:../checks-detect
       '@aidev/service-config':
         specifier: workspace:*
         version: link:../config
