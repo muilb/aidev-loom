@@ -19,7 +19,7 @@ async function setup(n = 3) {
   const make = (sessionId: string, branch = BRANCH) => {
     const at = { repo, aidevHome: path.join(root, 'home'), sessionId, startSha };
     const dir = sessionWorktreePath(at.aidevHome, sessionId);
-    const create = (w: GitWorkspace = ws) => createSessionWorktree(git, w, { ...at, branch });
+    const create = (w: GitWorkspace = ws, name = branch) => createSessionWorktree(git, w, { ...at, branch: name });
     return {
       dir, create,
       resume: (w: GitWorkspace = ws) => resumeSessionWorktree(git, w, { ...at, branchBase: branch }),
@@ -51,17 +51,22 @@ const first = path.join('thư mục 0', 'tệp 0.txt');
 
 describe('worktree tạo dở lúc engine dừng (T-10-21)', { timeout: 120_000 }, () => {
   it('ngắt git ở nhiều thời điểm → lần nào cũng chạy lại được, đúng commit, đúng tên branch, không còn dấu', async () => {
-    const { git, repo, make, startSha } = await setup(1000);
+    const { git, ws, repo, make, startSha } = await setup(1000);
     const left: number[] = [];
     for (const [i, ms] of [1, 5, 10, 20, 30, 45, 60, 80, 120, 200, 400, 800, 1500].entries()) {
       const branch = `aidev/dev/${i + 1}-the`;
       const w = make(`ses_${i}`, branch);
       await w.crash((args) => git.run(repo, args, { signal: AbortSignal.timeout(ms) }));
       left.push(fs.existsSync(w.dir) ? fs.readdirSync(w.dir).length : 0);
-      const again = (await w.resume()) ?? (await w.create());
+      // Như app thật: nhận lại hoặc gỡ phần dở, rồi mới tính tên branch cho lần tạo mới.
+      const adopted = await w.resume();
+      const name = adopted?.branch ?? (await ws.branchName({ repo, user: 'dev', seq: i + 1, title: 'the', workflowId: 'implement' }));
+      const again = adopted ?? (await w.create(ws, name));
+      // Đuôi `-2` chỉ khi git để lại file `.lock` của tên cũ.
+      expect(name, `${ms} ms`).toBe(fs.existsSync(path.join(repo, '.git', 'refs', 'heads', `${branch}.lock`)) ? `${branch}-2` : branch);
       expect(again.headSha, `${ms} ms`).toBe(startSha);
       expect(await git.out(w.dir, ['status', '--porcelain']), `${ms} ms`).toBe('');
-      expect(await git.out(w.dir, ['rev-parse', '--abbrev-ref', 'HEAD'])).toBe(branch);
+      expect(await git.out(w.dir, ['rev-parse', '--abbrev-ref', 'HEAD'])).toBe(name);
       expect(fs.readdirSync(path.dirname(w.dir)).filter((f) => f.endsWith('.creating'))).toEqual([]);
     }
     // Ít nhất một lần phải ngắt đúng lúc thư mục đã có mà chưa đủ, không thì test không kiểm được gì.

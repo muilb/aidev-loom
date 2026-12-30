@@ -49,7 +49,10 @@ export function forkBase(db: Db, row: SessionRow, pinBaseSha: string): string {
 export interface ForkTarget extends Pick<SessionFork, 'onCreated'> {
   /** Commit để tách; `null` = như `session.fork` ({@link forkBase}). */
   sha: string | null;
-  /** Đẩy tiếp vào PR này; `sha` của nó phải là commit để tách. `null` = mở PR mới. */
+  /**
+   * Đẩy tiếp vào PR này; `sha` của nó phải là commit để tách. `null` = mở PR mới. Lõi không đọc được PR, nên nơi gọi (T-10-39) phải đã
+   * kiểm `newPrReason === null`: không có commit lạ chạm `.aidev/`, danh sách file đổi đọc đủ, đã bỏ qua commit của base (R8b).
+   */
   continues: PrContinues | null;
 }
 
