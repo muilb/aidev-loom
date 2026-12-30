@@ -129,7 +129,7 @@ export const PrFeedbackEntrySchema = z.strictObject({ item: PrFeedbackItemSchema
 export type PrFeedbackEntry = z.infer<typeof PrFeedbackEntrySchema>;
 
 /**
- * Góp ý mới (con số ở header và trên thẻ; R13): của người, chưa giao, chưa đánh dấu xong, review chưa rút. Màn chọn chọn sẵn đúng
- * các mục này, trừ mục có ký tự không nhìn thấy.
+ * Góp ý mới (con số ở header và trên thẻ; R13): của người, chưa giao hoặc bị sửa sau khi giao, chưa đánh dấu xong, review
+ * chưa rút. Màn chọn chọn sẵn các mục này, trừ mục đã giao và mục có ký tự không nhìn thấy.
  */
-export const isNewFeedback = ({ item, given }: PrFeedbackEntry): boolean => !item.bot && given === null && !item.resolved && item.reviewState !== 'dismissed';
+export const isNewFeedback = ({ item, given }: PrFeedbackEntry): boolean => !item.bot && (given === null || given.changed) && !item.resolved && item.reviewState !== 'dismissed';
