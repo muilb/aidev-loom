@@ -228,6 +228,8 @@ test('T-03-23, AC-03-02, AC-03-05: Huỷ khi check đang chạy → cancelled �
     await expect.poll(async () => (await detail(win, x)).state, { timeout: CANCEL_MAX_MS }).toBe('cancelled');
     await expect.poll(() => pids.filter(alive), { timeout: Math.max(1_000, CANCEL_MAX_MS - (Date.now() - started)) }).toEqual([]);
     expect(Date.now() - started).toBeLessThanOrEqual(CANCEL_MAX_MS);
+    // Session `cancelled` trước, bước chỉ đóng sau khi check đã dừng hẳn (F03 R8): chờ tới đó, vẫn trong hạn 10 s.
+    await expect.poll(async () => (await stepStates(win, x))['test'], { timeout: Math.max(1_000, CANCEL_MAX_MS - (Date.now() - started)) }).toBe('cancelled');
     await expect(chip(win)).toHaveText(/^⊘\s*Đã huỷ$/);
     expect((await expectStrip(win, x))['test']).toBe('cancelled');
 
