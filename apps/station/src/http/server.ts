@@ -1,6 +1,7 @@
 // Cổng HTTPS của trạm (F17 R2, R33): chỉ TLS 1.3, trả lời `hello`, từ chối app khác phiên bản kết nối trước mọi việc khác.
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { createServer, type Server } from 'node:https';
+import type { Socket } from 'node:net';
 import { STATION_PATHS, STATION_PROTOCOL, STATION_PROTOCOL_HEADER, type StationHello } from '@aidev/contracts';
 import type { StationCert } from '../cert/index.ts';
 import { HttpRefusal, refuseUnread, sendError, sendJson } from './replies.ts';
@@ -65,8 +66,13 @@ function fail(options: StationServerOptions, req: IncomingMessage, res: ServerRe
   else refuseUnread(req, res, answered);
 }
 
+export interface StationServer extends Server {
+  /** Đóng cổng và mọi kết nối, xong ngay dù app đang nối dở. */
+  shutdown(): Promise<void>;
+}
+
 /** Tạo server, chưa nghe: địa chỉ và cổng do `start` chọn (R35). */
-export function createStationServer(options: StationServerOptions): Server {
+export function createStationServer(options: StationServerOptions): StationServer {
   const { headersMs, requestMs, connections } = { ...LIMITS, ...options.limits };
   const server = createServer(
     {
@@ -77,5 +83,13 @@ export function createStationServer(options: StationServerOptions): Server {
     (req, res) => void answer(options, req, res).catch((error: unknown) => fail(options, req, res, error)),
   );
   server.maxConnections = connections;
-  return server;
+  const sockets = new Set<Socket>();
+  server.on('connection', (socket: Socket) => (sockets.add(socket), socket.once('close', () => sockets.delete(socket))));
+  return Object.assign(server, {
+    shutdown: () => new Promise<void>((done) => {
+      server.close(() => done());
+      // Không dùng `closeAllConnections`: nó bỏ sót app đang bắt tay TLS, và app đó nghe tiếp thì cổng không đóng được.
+      sockets.forEach((socket) => socket.destroy());
+    }),
+  });
 }

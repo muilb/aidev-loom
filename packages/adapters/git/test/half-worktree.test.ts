@@ -1,0 +1,229 @@
+// T-10-21 (F10 R1): engine dừng khi git đang tạo worktree → lần chạy lại tự gỡ phần dở rồi tạo mới; có thứ của người khác thì để nguyên.
+import { spawn } from 'node:child_process';
+import { once } from 'node:events';
+import fs from 'node:fs';
+import path from 'node:path';
+import { describe, expect, it } from 'vitest';
+import { createGitWorkspace, createSessionWorktree, resumeSessionWorktree, sessionWorktreePath, type GitClient, type GitWorkspace } from '../src/index.ts';
+import { initRepo, makeKit, tmp, write } from './helpers.ts';
+
+const BRANCH = 'aidev/dev/1-the';
+const files = (n: number): Record<string, string> =>
+  Object.fromEntries(Array.from({ length: n }, (_, i) => [`thư mục ${i % 30}/tệp ${i}.txt`, `dòng ${i}\n`.repeat(100)]));
+
+async function setup(n = 3) {
+  const { git, ws } = makeKit();
+  const root = tmp();
+  const repo = path.join(root, 'repo');
+  const startSha = await initRepo(git, repo, { '.gitattributes': '*.txt text eol=crlf\n', ...files(n) });
+  const make = (sessionId: string, branch = BRANCH) => {
+    const at = { repo, aidevHome: path.join(root, 'home'), sessionId, startSha };
+    const dir = sessionWorktreePath(at.aidevHome, sessionId);
+    const create = (w: GitWorkspace = ws, name = branch) => createSessionWorktree(git, w, { ...at, branch: name });
+    return {
+      dir, create,
+      resume: (w: GitWorkspace = ws) => resumeSessionWorktree(git, w, { ...at, branchBase: branch }),
+      /** Engine dừng đột ngột ở `during`: lần tạo không bao giờ chạy tiếp, nên không bước dọn nào chạy và dấu còn lại. */
+      crash: (during: (args: string[]) => Promise<unknown>) =>
+        new Promise<void>((stopped) => {
+          const addWorktree = async () => {
+            await during(['worktree', 'add', '-b', branch, dir, startSha]).catch(() => undefined);
+            stopped();
+            return new Promise<never>(() => undefined);
+          };
+          void create({ ...ws, addWorktree });
+        }),
+    };
+  };
+  const branches = () => git.out(repo, ['for-each-ref', '--format=%(refname:short)', 'refs/heads/aidev/']);
+  return { git, ws, repo, startSha, make, branches };
+}
+
+/** Worktree đủ file nhưng còn dấu; `change` làm nó dở hay lạ. */
+async function halfMade(change: (dir: string, s: Awaited<ReturnType<typeof setup>>) => unknown) {
+  const s = await setup();
+  const w = s.make('ses_do');
+  await w.crash((args) => s.git.run(s.repo, args));
+  await change(w.dir, s);
+  return { ...s, ...w };
+}
+const first = path.join('thư mục 0', 'tệp 0.txt');
+
+describe('worktree tạo dở lúc engine dừng (T-10-21)', { timeout: 120_000 }, () => {
+  it('ngắt git ở nhiều thời điểm → lần nào cũng chạy lại được, đúng commit, đúng tên branch, không còn dấu', async () => {
+    const { git, ws, repo, make, startSha } = await setup(1000);
+    const left: number[] = [];
+    for (const [i, ms] of [1, 5, 10, 20, 30, 45, 60, 80, 120, 200, 400, 800, 1500].entries()) {
+      const branch = `aidev/dev/${i + 1}-the`;
+      const w = make(`ses_${i}`, branch);
+      await w.crash((args) => git.run(repo, args, { signal: AbortSignal.timeout(ms) }));
+      left.push(fs.existsSync(w.dir) ? fs.readdirSync(w.dir).length : 0);
+      // Như app thật: nhận lại hoặc gỡ phần dở, rồi mới tính tên branch cho lần tạo mới.
+      const adopted = await w.resume();
+      const name = adopted?.branch ?? (await ws.branchName({ repo, user: 'dev', seq: i + 1, title: 'the', workflowId: 'implement' }));
+      const again = adopted ?? (await w.create(ws, name));
+      // Đuôi `-2` chỉ khi git để lại file `.lock` của tên cũ.
+      expect(name, `${ms} ms`).toBe(fs.existsSync(path.join(repo, '.git', 'refs', 'heads', `${branch}.lock`)) ? `${branch}-2` : branch);
+      expect(again.headSha, `${ms} ms`).toBe(startSha);
+      expect(await git.out(w.dir, ['status', '--porcelain']), `${ms} ms`).toBe('');
+      expect(await git.out(w.dir, ['rev-parse', '--abbrev-ref', 'HEAD'])).toBe(name);
+      expect(fs.readdirSync(path.dirname(w.dir)).filter((f) => f.endsWith('.creating'))).toEqual([]);
+    }
+    // Ít nhất một lần phải ngắt đúng lúc thư mục đã có mà chưa đủ, không thì test không kiểm được gì.
+    expect(left.some((n) => n > 0 && n < 32), left.join(' ')).toBe(true);
+  });
+
+  it('thiếu file, file ghi cụt, còn khoá của git → gỡ sạch rồi tạo lại cùng tên branch', async () => {
+    const w = await halfMade(async (dir, { git }) => {
+      fs.rmSync(path.join(dir, 'thư mục 1'), { recursive: true });
+      const file = path.join(dir, first);
+      fs.writeFileSync(file, fs.readFileSync(file).subarray(0, 101));
+      fs.writeFileSync(path.join(await git.out(dir, ['rev-parse', '--absolute-git-dir']), 'index.lock'), '');
+    });
+    expect(await w.resume()).toBeNull();
+    expect([fs.existsSync(w.dir), await w.branches()]).toEqual([false, '']);
+    await w.create();
+    expect(await w.branches()).toBe(BRANCH);
+  });
+
+  it('git mới tạo branch, chưa tạo thư mục → bỏ branch đó, tạo lại cùng tên', async () => {
+    const { git, repo, startSha, make, branches } = await setup();
+    const w = make('ses_nhanh');
+    await w.crash(() => git.run(repo, ['branch', BRANCH, startSha]));
+    expect([fs.existsSync(w.dir), await branches()]).toEqual([false, BRANCH]);
+    expect(await w.resume()).toBeNull();
+    expect((await w.create()).headSha).toBe(startSha);
+    expect(await branches()).toBe(BRANCH);
+  });
+
+  it.each<[string, (s: Awaited<ReturnType<typeof setup>>) => Promise<unknown>]>([
+    ['đã có commit mới', async ({ git, repo, startSha }) => {
+      const sha = await git.out(repo, ['commit-tree', '-p', startSha, '-m', 'mới', `${startSha}^{tree}`]);
+      await git.run(repo, ['branch', BRANCH, sha]);
+    }],
+    ['đang được worktree khác dùng', ({ git, repo, startSha }) => git.run(repo, ['worktree', 'add', '-b', BRANCH, path.join(tmp(), 'khác'), startSha])],
+  ])('chưa có thư mục mà branch %s → từ chối, không xoá hay dời branch', async (_name, taken) => {
+    const s = await setup();
+    const w = s.make('ses_nhanh');
+    await w.crash(() => taken(s));
+    const sha = () => s.git.out(s.repo, ['rev-parse', `refs/heads/${BRANCH}`]);
+    const before = await sha();
+    await expect(w.resume()).rejects.toThrow(/không nhận lại được/);
+    expect(await sha()).toBe(before);
+  });
+
+  it.each<[string, string[]]>([
+    ['xoá branch', ['update-ref -d']],
+    ['gỡ bản ghi worktree', ['worktree remove', 'worktree prune']],
+  ])('tạo lỗi mà lệnh %s cũng lỗi → còn dấu, lần chạy lại gỡ nốt và tạo được', async (_name, broken) => {
+    const { git, repo, startSha, make, branches } = await setup();
+    const w = make('ses_loi');
+    const failing: GitClient = {
+      ...git,
+      run: async (cwd, args, opts) => {
+        const line = args.join(' ');
+        if (broken.some((b) => line.includes(b))) throw new Error('lệnh dọn lỗi');
+        const done = await git.run(cwd, args, opts);
+        if (line.includes('worktree add')) throw new Error('tạo lỗi');
+        return done;
+      },
+    };
+    await expect(w.create(createGitWorkspace({ git: failing }))).rejects.toThrow('tạo lỗi');
+    expect([fs.existsSync(w.dir), fs.existsSync(`${w.dir}.creating`)]).toEqual([false, true]);
+    expect(await w.resume()).toBeNull();
+    expect((await w.create()).headSha).toBe(startSha);
+    expect(await branches()).toBe(BRANCH);
+    expect(await git.out(repo, ['worktree', 'list', '--porcelain'])).not.toContain('prunable');
+  });
+
+  it('branch cùng tên có sẵn từ trước → tạo lỗi, không để dấu, lần chạy lại không xoá branch đó', async () => {
+    const { git, repo, startSha, make, branches } = await setup();
+    await git.run(repo, ['branch', BRANCH, startSha]);
+    const w = make('ses_san');
+    await expect(w.create()).rejects.toThrow(/already exists/);
+    expect(fs.existsSync(`${w.dir}.creating`)).toBe(false);
+    expect(await w.resume()).toBeNull();
+    expect(await branches()).toBe(BRANCH);
+  });
+
+  it.each<[string, string]>([
+    ['file lạ', 'ghi chú.md'],
+    ['repo bên trong', path.join('repo khác', '.git', 'HEAD')],
+  ])('%s xuất hiện trong lúc chờ khoá repo → không xoá gì, còn dấu', async (_name, rel) => {
+    const w = await halfMade((dir) => fs.rmSync(path.join(dir, first)));
+    const late: GitWorkspace = {
+      ...w.ws,
+      discardHalfWorktree: (h, signal) => {
+        write(w.dir, { [rel.replaceAll(path.sep, '/')]: 'x' });
+        return w.ws.discardHalfWorktree(h, signal);
+      },
+    };
+    await expect(w.resume(late)).rejects.toThrow(/không nhận lại được/);
+    expect([path.join(w.dir, rel), `${w.dir}.creating`].map((f) => fs.existsSync(f))).toEqual([true, true]);
+    expect(await w.branches()).toBe(BRANCH);
+  });
+
+  // Chỉ Windows không cho xoá thư mục mà tiến trình khác đang đứng trong đó.
+  it.runIf(process.platform === 'win32')('thư mục đang bị tiến trình khác giữ → còn dấu, thả ra thì lần sau gỡ nốt và tạo được', async () => {
+    const w = await halfMade((dir) => fs.rmSync(path.join(dir, first)));
+    const holder = spawn(process.execPath, ['-e', "console.log('ok'); setInterval(() => {}, 1000)"], {
+      cwd: path.join(w.dir, 'thư mục 1'), stdio: ['ignore', 'pipe', 'inherit'],
+    });
+    const gone = once(holder, 'exit');
+    try {
+      await once(holder.stdout, 'data');
+      await expect(w.resume()).rejects.toThrow(/EBUSY|EPERM|ENOTEMPTY/);
+      expect([w.dir, `${w.dir}.creating`].map((f) => fs.existsSync(f))).toEqual([true, true]);
+    } finally {
+      holder.kill();
+      await gone;
+    }
+    expect(await w.resume()).toBeNull();
+    expect((await w.create()).headSha).toBe(w.startSha);
+    expect(await w.branches()).toBe(BRANCH);
+  });
+
+  it('git tạo xong, engine dừng trước khi xoá dấu → nhận lại worktree và xoá dấu', async () => {
+    const w = await halfMade(() => undefined);
+    expect(await w.resume()).toMatchObject({ branch: BRANCH, headSha: w.startSha });
+    expect(fs.existsSync(`${w.dir}.creating`)).toBe(false);
+  });
+
+  it.each<[string, Parameters<typeof halfMade>[0]]>([
+    ['file lạ', (dir) => write(dir, { 'ghi chú.md': 'của tôi\n' })],
+    ['file lạ, các file khác còn thiếu', (dir) => (fs.rmSync(path.join(dir, 'thư mục 1'), { recursive: true }), write(dir, { 'thư mục 2/ghi chú.md': 'của tôi\n' }))],
+    ['file của repo bị sửa', (dir) => fs.appendFileSync(path.join(dir, first), 'thêm\n')],
+    ['commit mới', async (dir, { git }) => {
+      write(dir, { 'mới.txt': 'x\n' });
+      await git.run(dir, ['add', '-A']);
+      await git.run(dir, ['-c', 'user.name=T', '-c', 'user.email=t@example.invalid', 'commit', '-q', '-m', 'mới']);
+    }],
+    ['repo bên trong', (dir) => (fs.rmSync(path.join(dir, 'thư mục 1'), { recursive: true }), fs.mkdirSync(path.join(dir, 'thư mục 0', '.git')))],
+  ])('còn dấu nhưng có %s → từ chối, không xoá gì', async (_name, change) => {
+    const w = await halfMade(change);
+    const list = () => fs.readdirSync(w.dir, { recursive: true }).length;
+    const before = [list(), await w.branches()];
+    await expect(w.resume()).rejects.toThrow(/không nhận lại được/);
+    await expect(w.resume()).rejects.toThrow(/không nhận lại được/);
+    expect([list(), await w.branches()]).toEqual(before);
+  });
+
+  it('dấu của session khác, hay không có dấu → không gỡ', async () => {
+    const w = await halfMade((dir) => {
+      fs.rmSync(path.join(dir, 'thư mục 1'), { recursive: true });
+      const mark = `${dir}.creating`;
+      fs.writeFileSync(mark, fs.readFileSync(mark, 'utf8').replace('"ses_do"', '"ses_khac"'));
+    });
+    await expect(w.resume()).rejects.toThrow(/không nhận lại được/);
+    fs.rmSync(`${w.dir}.creating`);
+    await expect(w.resume()).rejects.toThrow(/không nhận lại được/);
+    expect(fs.existsSync(path.join(w.dir, first))).toBe(true);
+  });
+
+  it('thư mục worktree là link trỏ ra ngoài → không gỡ', async () => {
+    const outside = path.join(tmp(), 'ngoài');
+    const w = await halfMade((dir) => (fs.renameSync(dir, outside), fs.symlinkSync(outside, dir, 'junction')));
+    await expect(w.resume()).rejects.toThrow(/không nhận lại được/);
+    expect(fs.existsSync(path.join(outside, first))).toBe(true);
+  });
+});

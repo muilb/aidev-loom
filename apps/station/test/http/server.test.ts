@@ -1,5 +1,5 @@
 // AC-17-20 (phần trạm), F17 R33: nối TLS thật trên cổng tạm, đúng cách app sẽ nối (plan F17 §4).
-import { type Server, request } from 'node:https';
+import { request } from 'node:https';
 import type { AddressInfo } from 'node:net';
 import { type TLSSocket, connect } from 'node:tls';
 import { STATION_PROTOCOL, STATION_PROTOCOL_HEADER, StationHelloSchema } from '@aidev/contracts';
@@ -7,7 +7,7 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { certFingerprint, createStationCert } from '../../src/cert/index.ts';
 import { MAX_BODY_BYTES, readJson } from '../../src/http/body.ts';
 import { sendJson } from '../../src/http/replies.ts';
-import { createStationServer, type Route, type ServerLimits } from '../../src/http/server.ts';
+import { createStationServer, type Route, type ServerLimits, type StationServer } from '../../src/http/server.ts';
 import { type CallOptions, VERSION, callStation, errorCode } from './client.ts';
 
 const cert = createStationCert(Date.now());
@@ -31,12 +31,11 @@ const ROUTES: Route[] = [
   } },
 ];
 
-let server: Server | undefined;
+let server: StationServer | undefined;
 afterEach(async () => {
   handled.length = 0;
   onError.mockClear();
-  server?.closeAllConnections();
-  await new Promise((done) => server?.close(done));
+  await server?.shutdown();
 });
 
 async function start(limits: Partial<ServerLimits> = {}): Promise<number> {
