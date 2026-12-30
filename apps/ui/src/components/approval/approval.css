@@ -68,7 +68,11 @@
 
 .ap-jev-drift,
 .ap-concerns,
-.ap-concerns .ap-stale {
+.ap-concerns .ap-link {
+  color: var(--warning);
+}
+
+.ap-stale {
   display: block;
   color: var(--fg-muted);
 }
@@ -89,16 +93,6 @@
   padding: var(--space-1) var(--space-2);
   text-align: left;
   vertical-align: top;
-}
-
-.ap-link {
-  background: none;
-  border: 0;
-  padding: 0;
-  color: var(--accent);
-  font: inherit;
-  text-decoration: underline;
-  cursor: pointer;
 }
 
 .ap-form {
