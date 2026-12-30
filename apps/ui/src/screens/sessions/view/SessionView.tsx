@@ -142,7 +142,7 @@ function SessionPane({ sessionId, ...links }: { sessionId: Id } & SessionLinks) 
   const { t } = useTranslation('f03');
   const q = useSessionDetail(sessionId);
   const s = q.data;
-  if (s && s.id === sessionId) return s.workflow.id === CHAT_WORKFLOW_ID ? <ChatView session={s} /> : <WorkflowSessionView session={s} {...links} />;
+  if (s && s.id === sessionId) return s.workflow.id === CHAT_WORKFLOW_ID ? <ChatView key={s.id} session={s} /> : <WorkflowSessionView session={s} {...links} />;
   if (q.error) return <p role="alert">{t('view.loadFailed', { code: toApiError(q.error).code })}</p>;
   return <p role="status">{t('common:status.loading')}</p>;
 }

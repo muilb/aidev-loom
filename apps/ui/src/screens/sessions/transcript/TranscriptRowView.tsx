@@ -2,6 +2,7 @@
 // tool bị chặn (màu cảnh báo + quy tắc, AC-03-07), lượt đã dừng, lỗi agent, chữ dở bị ngắt (R4c). Trạng thái tool có chữ cho trình đọc màn hình (NFR-09).
 import { memo, useId, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
+import { SentAttachments } from '../../../components/attachments/index.ts';
 import { UnscopedBadge } from '../../../components/UnscopedBadge.tsx';
 import { tKey } from '../../../i18n/keys.ts';
 import { formatToolInput, type ToolRow, type ToolStatus, type TranscriptRow } from './model.ts';
@@ -61,6 +62,7 @@ export const TranscriptRowView = memo(function TranscriptRowView({ row, extra }:
         <div className="tr-user">
           <p className="tr-label">{t('transcript.you')}</p>
           <p className="tr-user-text">{row.text}</p>
+          {row.attachments && <SentAttachments files={row.attachments} />}
         </div>
       );
     case 'turn':

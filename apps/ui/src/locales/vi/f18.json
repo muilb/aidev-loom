@@ -48,5 +48,12 @@
   "preview": {
     "images": "Ảnh đính kèm"
   },
-  "createFailed": "Không gửi được file đính kèm. Hãy bỏ ra, đính kèm lại rồi bấm Bắt đầu."
+  "createFailed": "Không gửi được file đính kèm. Hãy bỏ ra, đính kèm lại rồi bấm Bắt đầu.",
+  "viewCleaned": "File này đã dọn, không xem lại được.",
+  "viewFailedSent": "Không mở được file đính kèm này.",
+  "unseen": "{{name}} chưa thấy {{count}} file đính kèm ở các tin trước.",
+  "reattach": "Đính kèm lại",
+  "reattachOne": "Đính kèm lại {{name}}",
+  "sendFailed": "Không gửi được file đính kèm. Hãy bỏ ra rồi đính kèm lại.",
+  "imageUnsupported": "Model {{model}} không nhận ảnh. Hãy bỏ ảnh ra hoặc đổi model."
 }

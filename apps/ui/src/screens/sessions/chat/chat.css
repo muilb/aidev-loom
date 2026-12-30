@@ -59,12 +59,22 @@
   outline: none;
 }
 
+/* Đang kéo file trên cửa sổ (F18 §5). */
+.ch-box[data-dragging='true'] {
+  border-color: var(--accent);
+}
+
 .ch-box-foot {
   display: flex;
   align-items: center;
   justify-content: flex-end;
   gap: var(--space-2);
   padding: 0 var(--space-2) var(--space-2);
+}
+
+/* Nút đính kèm đứng đầu dòng, cách xa nút Gửi. */
+.ch-box-foot > .icon-btn {
+  margin-inline-end: auto;
 }
 
 .ch-send {

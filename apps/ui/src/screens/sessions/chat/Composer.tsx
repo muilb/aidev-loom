@@ -1,17 +1,22 @@
 // Ô nhập chat (F04 R4): `Enter` gửi, `Shift+Enter` xuống dòng — phím lấy từ `contracts/shortcuts.ts` (vùng `composer`).
 // `@` gợi ý đường dẫn file trong project (`project.files`, xem useMention).
 // Chỉ gửi được khi chat đang rảnh (`waiting(input)`). Bấm gửi là ô trống ngay (R4b); lỗi hiện theo mã (không dùng
-// `message`) và nội dung trở lại ô, đứng trước phần người dùng đã gõ thêm.
-import { findShortcut, type ApiError, type Id } from '@aidev/contracts';
+// `message`), chữ và đính kèm trở lại ô, đứng trước phần người dùng đã thêm.
+import { findShortcut, type ApiError, type Attachment, type Id } from '@aidev/contracts';
 import { useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
+import { AttachButton, isAttachmentError } from '../../../components/attachments/index.ts';
 import { toApiError } from '../../../engine/transport.ts';
 import { MENTION_LIST_ID, MentionList, mentionOptionId } from './MentionList.tsx';
+import { ComposerFiles } from './ComposerFiles.tsx';
+import type { ChatAttachments } from './useChatAttachments.ts';
 import { useMention } from './useMention.ts';
 
 export interface ComposerProps {
   /** Gửi tin; ném lỗi engine khi không gửi được. */
-  send(text: string): Promise<void>;
+  send(text: string, attachments: readonly Attachment[]): Promise<void>;
+  /** Đính kèm của tin đang soạn (F18). */
+  files: ChatAttachments;
   /** Chat đang rảnh, nhận tin mới. */
   canSend: boolean;
   /** Project của chat; `null` → không có gợi ý `@` (chat không truy cập file, AC-04-05). */
@@ -20,24 +25,26 @@ export interface ComposerProps {
   agent?: ReactNode;
 }
 
-export function Composer({ send: submit, canSend, projectId = null, agent }: ComposerProps) {
+export function Composer({ send: submit, files, canSend, projectId = null, agent }: ComposerProps) {
   const { t } = useTranslation('f04');
   const [text, setText] = useState('');
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<ApiError | null>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const mention = useMention(projectId, text, setText, inputRef);
-  const ready = canSend && !sending && text.trim() !== '';
+  const ready = canSend && files.canSend && !sending && text.trim() !== '';
 
   const send = async () => {
     if (!ready) return;
     setSending(true);
     setError(null);
+    const sent = files.attachments.take();
     try {
       setText('');
-      await submit(text);
+      await submit(text, sent);
     } catch (err) {
       setText((cur) => (cur.trim() === '' ? text : `${text}\n${cur}`));
+      files.attachments.putBack(sent);
       setError(toApiError(err));
     } finally {
       setSending(false);
@@ -62,7 +69,7 @@ export function Composer({ send: submit, canSend, projectId = null, agent }: Com
       }}
     >
       <MentionList mention={mention} label={t('mention.label')} />
-      <div className="ch-box">
+      <div className="ch-box" data-dragging={files.input.dragging} {...files.input.bind}>
         <textarea
           ref={inputRef}
           className="ch-input"
@@ -80,7 +87,9 @@ export function Composer({ send: submit, canSend, projectId = null, agent }: Com
           onSelect={(e) => mention.track(e.currentTarget.value, e.currentTarget.selectionStart)}
           onKeyDown={onKeyDown}
         />
+        <ComposerFiles files={files} onRemoved={() => inputRef.current?.focus()} />
         <div className="ch-box-foot">
+          <AttachButton onFiles={files.attachments.add} />
           {agent}
           <button type="submit" className="ch-send" disabled={!ready}>
             {t('composer.send')}
@@ -89,7 +98,7 @@ export function Composer({ send: submit, canSend, projectId = null, agent }: Com
       </div>
       {error && (
         <p className="ch-error" role="alert">
-          {t('composer.failed', { code: error.code })}
+          {isAttachmentError(error) ? t('f18:sendFailed') : t('composer.failed', { code: error.code })}
         </p>
       )}
     </form>

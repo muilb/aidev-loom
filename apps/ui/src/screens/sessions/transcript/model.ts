@@ -1,7 +1,7 @@
 // Mô hình hiển thị transcript (F03 R4): gộp các mục `TranscriptEntry` của engine thành dòng hiển thị.
 // Thuần (không React) để test và dùng lại cho khung chat (F04, T-04-20). UI không tự tính lại dữ liệu engine:
 // chỉ ghép cặp tool_call ↔ tool_result / tool_blocked theo `id` và ẩn mục không hiển thị (`usage`, `done`).
-import type { AgentChoice, AgentErrorCode, TranscriptEntry } from '@aidev/contracts';
+import type { AgentChoice, AgentErrorCode, AttachmentRef, TranscriptEntry } from '@aidev/contracts';
 
 export type ToolStatus = 'pending' | 'ok' | 'failed' | 'blocked';
 
@@ -27,11 +27,13 @@ export interface TurnRow {
   stepRunId: string;
   /** Lượt chạy không bị giới hạn đọc nhờ `allowUnscopedProviders` (AC-06-18) → nhãn cảnh báo. */
   unscoped?: true;
+  /** Đính kèm của các tin trước mà phiên mới của hãng chưa thấy (F18 R16). */
+  unseen?: readonly AttachmentRef[];
 }
 
 export type TranscriptRow =
   /** `unsent`: tin vừa gửi, mục thật của engine chưa tới (F04 R4b). */
-  | { kind: 'user'; key: string; text: string; unsent?: true }
+  | { kind: 'user'; key: string; text: string; attachments?: readonly AttachmentRef[]; unsent?: true }
   | TurnRow
   | { kind: 'text'; key: string; text: string }
   | ToolRow
@@ -83,10 +85,10 @@ export function buildRows(entries: readonly TranscriptEntry[]): TranscriptRow[] 
     const it = e.item;
     switch (it.type) {
       case 'user':
-        rows.push({ kind: 'user', key: e.id, text: it.text });
+        rows.push({ kind: 'user', key: e.id, text: it.text, ...(it.attachments && { attachments: it.attachments }) });
         break;
       case 'turn':
-        rows.push({ kind: 'turn', key: e.id, agent: it.agent, turn: e.turn, stepRunId: e.stepRunId, ...(it.unscoped ? { unscoped: true } : {}) });
+        rows.push({ kind: 'turn', key: e.id, agent: it.agent, turn: e.turn, stepRunId: e.stepRunId, ...(it.unscoped ? { unscoped: true } : {}), ...(it.unseen && { unseen: it.unseen }) });
         break;
       case 'text':
         if (it.text.trim() !== '') rows.push({ kind: 'text', key: e.id, text: it.text });

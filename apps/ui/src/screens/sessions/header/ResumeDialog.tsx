@@ -7,7 +7,7 @@ import { Dialog } from 'radix-ui';
 import { useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { CountInput } from '../../../components/CountInput.tsx';
-import { useNewSessionDialog } from '../../../dialogs/new-session/index.ts';
+import { rerunOptions, useNewSessionDialog } from '../../../dialogs/new-session/index.ts';
 import { useEngine } from '../../../engine/EngineProvider.tsx';
 import { toApiError } from '../../../engine/transport.ts';
 import { STEP_STATE_LABEL, STEP_SYMBOL } from '../steps/model.ts';
@@ -73,7 +73,7 @@ function ResumeForm({ session, onDone, onClose }: { session: SessionDetail; onDo
   };
   const rerun = () => {
     onClose();
-    newSession.open({ projectId: session.projectId, workflowId: session.workflow.id, request: session.request ?? '', params: session.params });
+    newSession.open(rerunOptions(session));
   };
   const fieldHint = (f: ResumeBudgetField) => {
     const c = checks[f];

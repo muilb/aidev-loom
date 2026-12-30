@@ -1,8 +1,9 @@
 // Lỗi `session.create` cạnh nút Bắt đầu. Lỗi tham số đã khai báo hiện tại trường (`ParamsForm`); ở đây còn key lạ /
 // `params` sai kiểu, budget vượt trần đang đặt (`budget.<trường>`: `over_cap`, T-12-25) và lỗi không gắn trường nào của
 // hộp thoại (hiện mã lỗi, để không lần từ chối nào im lặng).
-import { ATTACHMENT_ERROR_REASONS, WORKFLOW_CHANGED, type ApiError, type SessionCreateBlockReason, type WorkflowPreview } from '@aidev/contracts';
+import { WORKFLOW_CHANGED, type ApiError, type SessionCreateBlockReason, type WorkflowPreview } from '@aidev/contracts';
 import { useTranslation } from 'react-i18next';
+import { isAttachmentError } from '../../components/attachments/index.ts';
 import { intlLocale, isLanguage } from '../../i18n/i18n.ts';
 import { tKey } from '../../i18n/keys.ts';
 import { visibleName } from '../../screens/sessions/common/visibleText.ts';
@@ -47,9 +48,7 @@ export function CreateError({ error, declared, budgetCap }: CreateErrorProps) {
   const reasonKey = dir === undefined ? REASON_TEXT[error.reason as SessionCreateBlockReason] : error.details?.['brokenRecent'] === true ? tKey('f02:error.reason.worktree_recent') : tKey('f02:error.reason.worktree_broken');
   // AC-05-18: bản ở base khác bản đã xem; Xem trước đọc lại bản mới (hooks.ts).
   const changed = error.code === 'conflict' && error.reason === WORKFLOW_CHANGED ? t('error.workflowChanged') : undefined;
-  // Màn đã kiểm trước khi gửi; engine vẫn từ chối thường là bản nháp không còn (app vừa mở lại).
-  const attachments = ATTACHMENT_ERROR_REASONS.some((r) => r === error.reason);
-  const general = attachments ? t('f18:createFailed') : block ? t(`blocked.${block}`) : (changed ?? (isChecksMissing(error) ? t('error.checksMissing') : reasonKey ? t(reasonKey, { dir: visibleName(String(dir)) }) : t('error.create', { code: error.code })));
+  const general = isAttachmentError(error) ? t('f18:createFailed') : block ? t(`blocked.${block}`) : (changed ?? (isChecksMissing(error) ? t('error.checksMissing') : reasonKey ? t(reasonKey, { dir: visibleName(String(dir)) }) : t('error.create', { code: error.code })));
   if (lines.length === 0 && atField) return null;
   return (
     <p className="ns-error ns-blocked" role="alert">

@@ -67,7 +67,7 @@ describe('chọn provider + model của chat (T-04-21)', () => {
     const select = (await screen.findByRole('combobox', comboName)) as HTMLSelectElement;
     const input = screen.getByRole('textbox', { name: 'Tin nhắn' });
     const box = input.parentElement as HTMLElement;
-    expect([...box.querySelectorAll('textarea, select, button')]).toEqual([input, select, screen.getByRole('button', { name: 'Gửi' })]);
+    expect([...box.querySelectorAll('textarea, select, button')]).toEqual([input, screen.getByRole('button', { name: 'Đính kèm ảnh hoặc file chữ' }), select, screen.getByRole('button', { name: 'Gửi' })]);
     expect(document.querySelector('header select')).toBeNull();
     await user.type(input, 'đang gõ dở');
     await waitFor(() => expect(within(select).getByRole('option', { name: 'claude · opus' })).toBeTruthy());

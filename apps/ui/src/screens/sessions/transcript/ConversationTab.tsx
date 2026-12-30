@@ -2,9 +2,10 @@
 // Cuối hội thoại: tin vừa gửi / còn xếp hàng mà engine chưa trả về (F04 R4b, F03 R4d), chữ dở đang viết (R4c, `usePartialText`), rồi dòng
 // "đang làm gì" (R4b, `live/`). Engine bị ngắt (F16 R29): khối đang viết thành bị ngắt, dòng "đang làm gì" báo engine đã dừng. Khối chữ dở bị ngắt nằm trong hội thoại, trước dòng dừng / lỗi của lượt (`withInterrupted`).
 // Dòng mở lượt đầu tiên của mỗi step run (trong phần đã tải) có dòng Memory (R14, `MemoryLine`).
-import type { Id, SessionDetail, StepView, TranscriptEntry } from '@aidev/contracts';
-import { useCallback, useMemo } from 'react';
+import type { AttachmentRef, Id, SessionDetail, StepView, TranscriptEntry } from '@aidev/contracts';
+import { useCallback, useMemo, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
+import { UnseenAttachments } from '../../../components/attachments/index.ts';
 import { useEngineConnection } from '../../../engine/connection.tsx';
 import { LiveStatus } from '../live/LiveStatus.tsx';
 import { liveOf } from '../live/model.ts';
@@ -47,9 +48,11 @@ export interface ConversationTabProps {
   steps?: readonly StepView[] | undefined;
   /** Tin chat vừa gửi (F04 R4b). */
   outgoing?: Outgoing | null;
+  /** Đính kèm lại vào tin đang soạn (F18 R16); vắng = màn không có ô nhập. */
+  onReattach?(files: readonly AttachmentRef[]): void;
 }
 
-export function ConversationTab({ sessionId, stepRunId, session, steps, outgoing = null }: ConversationTabProps) {
+export function ConversationTab({ sessionId, stepRunId, session, steps, outgoing = null, onReattach }: ConversationTabProps) {
   const { t } = useTranslation('f03');
   const { up } = useEngineConnection();
   // Engine bị ngắt → khối đang mở thành bị ngắt, như session rời `running` (F03 R4c).
@@ -60,10 +63,17 @@ export function ConversationTab({ sessionId, stepRunId, session, steps, outgoing
   const rows = useMemo(() => [...withInterrupted(engineRows, tr.entries, partial.interrupted), ...unsent], [engineRows, tr.entries, partial.interrupted, unsent]);
   const firsts = useMemo(() => firstTurnKeys(engineRows), [engineRows]);
   const done = useMemo(() => doneCounts(tr.entries), [tr.entries]);
+  const lastTurn = engineRows.findLast((r) => r.kind === 'turn')?.key;
+  const reattach = useRef(onReattach);
+  reattach.current = onReattach;
   const turnExtra = useCallback(
-    (row: TurnRow) =>
-      firsts.has(row.key) ? <MemoryLine sessionId={sessionId} stepRunId={row.stepRunId} version={done.get(row.stepRunId) ?? 0} /> : null,
-    [firsts, done, sessionId],
+    (row: TurnRow) => (
+      <>
+        {row.unseen && <UnseenAttachments provider={row.agent.provider} files={row.unseen} onReattach={row.key === lastTurn && reattach.current ? (files) => reattach.current?.(files) : undefined} />}
+        {firsts.has(row.key) && <MemoryLine sessionId={sessionId} stepRunId={row.stepRunId} version={done.get(row.stepRunId) ?? 0} />}
+      </>
+    ),
+    [firsts, done, sessionId, lastTurn],
   );
 
   if (!tr.loaded) return <p role="status">{t('common:status.loading')}</p>;

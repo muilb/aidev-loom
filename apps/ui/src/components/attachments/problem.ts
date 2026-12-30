@@ -1,5 +1,5 @@
 // Lý do một ô đính kèm không nhận được: lý do của engine, cộng các lý do cửa sổ tự thấy trước khi gửi.
-import { ATTACHMENT_ERROR_REASONS } from '@aidev/contracts';
+import { ATTACHMENT_ERROR_REASONS, type ApiError } from '@aidev/contracts';
 import { toApiError } from '../../engine/transport.ts';
 
 export const ATTACHMENT_PROBLEMS = [...ATTACHMENT_ERROR_REASONS, 'source_too_large', 'too_many_pixels', 'unreadable_image', 'folder', 'failed'] as const;
@@ -12,6 +12,9 @@ export class AttachmentProblem extends Error {
     this.reason = reason;
   }
 }
+
+/** Engine từ chối lệnh gửi vì đính kèm. Màn đã kiểm trước, nên thường là bản nháp không còn (app vừa mở lại). */
+export const isAttachmentError = (e: Pick<ApiError, 'reason'>): boolean => ATTACHMENT_ERROR_REASONS.some((r) => r === e.reason);
 
 /** Lỗi lạ thành `failed`: người dùng thử lại được, không hiện câu chữ của lỗi. */
 export function problemReason(e: unknown): AttachmentProblemReason {
