@@ -15,20 +15,24 @@ export interface PushContinuedRequest {
   signal?: AbortSignalLike;
 }
 
+type PrHead = { state: string; headRefName: string; isCrossRepository: boolean };
+
+/** `null` = không đọc được, vì bất kỳ lý do gì. */
+async function readPr(gh: GhClient | undefined, cwd: string, prUrl: string): Promise<PrHead | null> {
+  if (!gh || !/^https:\/\/[^/?#\s]+\/[\w.-]+\/[\w.-]+\/pull\/\d+\/?$/.test(prUrl)) return null;
+  try {
+    const r = await gh.run(cwd, ['pr', 'view', prUrl, '--json', 'state,headRefName,isCrossRepository'], { timeoutMs: NETWORK_TIMEOUT_MS });
+    const pr = (ghOk(r) ? JSON.parse(r.stdout) : null) as { [K in keyof PrHead]?: unknown } | null;
+    return typeof pr?.state === 'string' && typeof pr.headRefName === 'string' && typeof pr.isCrossRepository === 'boolean' ? (pr as PrHead) : null;
+  } catch {
+    return null;
+  }
+}
+
 /** PR còn mở, và đúng là PR của branch sẽ đẩy tới, ở chính repo này. */
 async function assertPr(gh: GhClient | undefined, cwd: string, { prUrl, branch }: PrContinues): Promise<void> {
-  let pr: { state?: unknown; headRefName?: unknown; isCrossRepository?: unknown } | null = null;
-  try {
-    if (gh && /^https:\/\/[^/?#\s]+\/[\w.-]+\/[\w.-]+\/pull\/\d+\/?$/.test(prUrl)) {
-      const r = await gh.run(cwd, ['pr', 'view', prUrl, '--json', 'state,headRefName,isCrossRepository'], { timeoutMs: NETWORK_TIMEOUT_MS });
-      if (ghOk(r)) pr = JSON.parse(r.stdout) as typeof pr;
-    }
-  } catch {
-    // Không đọc được: báo ở dưới.
-  }
-  if (typeof pr?.state !== 'string' || typeof pr.headRefName !== 'string' || typeof pr.isCrossRepository !== 'boolean') {
-    throw new WorkspaceError('pr_unreadable', `Chưa đọc được trạng thái của ${prUrl} nên chưa đẩy. Kiểm tra mạng và đăng nhập gh rồi chạy tiếp.`);
-  }
+  const pr = await readPr(gh, cwd, prUrl);
+  if (!pr) throw new WorkspaceError('pr_unreadable', `Chưa đọc được trạng thái của ${prUrl} nên chưa đẩy. Kiểm tra mạng và đăng nhập gh rồi chạy tiếp.`);
   if (pr.state !== 'OPEN') throw new WorkspaceError('pr_not_open', `${prUrl} đã đóng hoặc đã gộp nên không đẩy tiếp vào đó.`);
   if (pr.isCrossRepository || pr.headRefName !== branch) throw new WorkspaceError('pr_head_moved', `${prUrl} không phải PR của branch ${branch} ở repo này nên không đẩy.`);
 }
