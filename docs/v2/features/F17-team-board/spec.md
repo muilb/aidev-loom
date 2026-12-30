@@ -133,6 +133,7 @@ Từ dùng trong spec này:
   - App gửi lần lượt theo thứ tự đã xếp, nên cột "Sẵn sàng" đúng thứ tự đó. Trong lúc gửi, kế hoạch không sửa được.
   - Đưa đi chưa làm máy nào chạy: từng người phụ trách vẫn phải đọc và nhận trên máy mình (R10, R10b, INV-22). Gửi xong, màn hiện đang chờ ai nhận và bao nhiêu thẻ.
 - R41. **Dừng giữa chừng thì đi tiếp được, không làm hai lần.** Trước khi gửi lệnh đầu tiên, app lưu một mã riêng cho mỗi lệnh; gửi lại dùng đúng mã cũ, kể cả sau khi mở lại app (R25).
+  - **Giới hạn của bản đầu:** nối lại trạm khi đang đưa dở thì trạm coi máy này là máy mới. Lệnh từng mất câu trả lời bị từ chối và thẻ hiện "vừa đổi", dù chính lần đưa đi đã đổi nó; không lệnh nào làm hai lần. Màn nói rõ: "Vừa nối lại trạm. Xem lại các thẻ này trước khi đưa tiếp."
   - Mất kết nối, trạm lệch phiên bản, hoặc không mở được sprint → dừng ngay, ghi "Đã đưa 5/9" và lý do. "Đưa tiếp" gửi phần còn lại vào đúng sprint đó. App không tự gửi tiếp.
   - Trạm từ chối riêng một thẻ (ví dụ vừa có người sửa) → các thẻ khác vẫn đi; cuối cùng liệt kê thẻ chưa đi và lý do. Thẻ đó ở lại kế hoạch.
   - Thẻ đã có người và cỡ mới mà chưa sang "Sẵn sàng" → dòng đó ghi rõ. Bỏ thẻ này ra khỏi kế hoạch thì app hỏi có trả lại người phụ trách và cỡ cũ không.

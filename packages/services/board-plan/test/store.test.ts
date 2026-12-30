@@ -102,3 +102,15 @@ it('nối lại: chỉ giữ bản nháp của đúng người đó; sửa lúc 
   store.keepOf(B);
   expect(store.get(P)).toBeNull();
 });
+
+it('R41: nối lại đúng người khi lần đưa đi còn dở → lý do dừng là vừa nối lại, mã lệnh cũ còn nguyên; lần đã xong thì không đổi', () => {
+  const { env, store } = setup();
+  const sent = (state: PlanSend['state'], steps: unknown[]) => ({ view: { state, reason: 'station_offline', sprintId: null, items: [] }, into: { sprint: 'new' }, planned: [], steps });
+  const left = [{ id: 'ma-cu', item: A, command: { name: 'card.move' } }];
+  const put = (projectId: string, json: unknown) => (store.save(projectId, 0, plan(A)), env.db.prepare('UPDATE board_plan SET send_json = ? WHERE project_id = ?').run(JSON.stringify(json), projectId));
+  put(P, sent('stopped', left));
+  put(Q, sent('finished', []));
+  store.keepOf(A);
+  expect(store.full(P)?.sent).toEqual({ ...sent('stopped', left), view: { state: 'stopped', reason: 'not_joined', sprintId: null, items: [] } });
+  expect(store.get(Q)?.send?.reason).toBe('station_offline');
+});
