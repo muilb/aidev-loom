@@ -6,10 +6,7 @@ import { hiddenCount } from '../../components/hidden-chars.ts';
 /** Đúng một bản của một góp ý: bị sửa trên GitHub thì là bản khác, phải đọc và chọn lại. */
 export const entryKey = ({ item }: PrFeedbackEntry): string => `${item.contentHash} ${item.id}`;
 
-/** Đã giao rồi bị sửa trên GitHub thì tính như góp ý mới (AC-03-29). */
-export const needsLook = ({ item, given }: PrFeedbackEntry): boolean => isNewFeedback({ item, given: given?.changed ? null : given });
-
-/** Bản đã đổi từ lúc giao thì người dùng phải tự chọn lại. */
+/** `isNewFeedback` tính cả góp ý đã giao rồi bị sửa (AC-03-29); bản đó thì người dùng phải tự chọn lại. */
 export const isPreselected = (e: PrFeedbackEntry): boolean => e.given === null && isNewFeedback(e) && hiddenCount(`${e.item.author}${e.item.body}${e.item.at?.path ?? ''}`) === 0;
 
 export interface Picks {
