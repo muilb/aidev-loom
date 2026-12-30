@@ -10,7 +10,7 @@ const STATUS_KEY = ['board.status', {}] as const;
 /** Đọc lại mọi thứ dựng từ bảng; vắng `projectId` = mọi project. Có `cardId` thì bình luận và lịch sử chỉ đọc lại của thẻ đó. */
 export const refreshBoard = (qc: QueryClient, projectId?: string, cardId: string | null = null) =>
   Promise.all(
-    ['board.get', 'board.card', 'board.acceptPreview'].map((name) => {
+    ['board.get', 'board.card', 'board.acceptPreview', 'pr.feedbackSummary'].map((name) => {
       const input = name === 'board.card' && cardId !== null ? { projectId, cardId } : { projectId };
       return reread(qc, projectId === undefined ? [name] : [name, input]);
     }),
@@ -55,7 +55,10 @@ export function useBoard(projectId: string, active: boolean) {
  */
 function listen(engine: EngineTransport, qc: QueryClient): () => void {
   let seen = '';
-  return engine.subscribe('board', (events) => {
+  const offPr = engine.subscribe('pr', (events) => {
+    for (const projectId of new Set(events.map((e) => e.projectId))) void reread(qc, ['pr.feedbackSummary', { projectId }]);
+  });
+  const offBoard = engine.subscribe('board', (events) => {
     for (const e of events) if (e.type === 'plan') void reread(qc, ['board.plan.get', { projectId: e.projectId }]);
     const last = events.findLast((e) => e.type === 'status');
     if (last) {
@@ -69,6 +72,7 @@ function listen(engine: EngineTransport, qc: QueryClient): () => void {
     }
     for (const e of events) if (e.type === 'changed') void refreshBoard(qc, e.projectId, e.cardId);
   });
+  return () => (offPr(), offBoard());
 }
 
 /** Các màn đang nghe, theo bộ nhớ đọc của cửa sổ: nhiều màn cùng mở thì vẫn chỉ nghe một lần. */

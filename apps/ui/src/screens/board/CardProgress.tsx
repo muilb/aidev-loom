@@ -23,7 +23,7 @@ export function CardProgress({ row, board, local }: { row: BoardCard; board: Boa
   return (
     <section>
       <h3>{t('detail.progress')}</h3>
-      {stale && <p className="sh-warn-line">{t('progress.stale')}</p>}
+      {stale && <p className="sh-warn-line">{t(local.prChanged ? 'progress.prChanged' : 'progress.stale')}</p>}
       {skipped !== null && (
         <>
           <p className="sh-warn-line">{t('skipped.badge')}: {skipped}</p>

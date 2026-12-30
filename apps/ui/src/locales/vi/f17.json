@@ -390,6 +390,7 @@
   },
   "progress": {
     "stale": "Thẻ hoặc workflow đã đổi sau khi bạn nhận nên chưa chạy. Mở \"Nhận các việc của tôi\" để đọc và nhận lại.",
+    "prChanged": "PR đang review đã đổi sau khi bạn nhận nên chưa chạy. Mở \"Nhận các việc của tôi\" để xem lại nơi sửa rồi nhận lại.",
     "branch": "Nhánh",
     "checks": {
       "passed": "Check đạt",
