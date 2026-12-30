@@ -4,9 +4,9 @@ import { z } from 'zod';
 import { IdSchema } from '../common.ts';
 import { WORKFLOW_LIMITS, WorkflowIdSchema } from '../workflow.ts';
 
-/** Một lệnh sẽ chạy trên máy (check `run` / `setup`, guard `run`). */
+/** Một lệnh sẽ chạy trên máy (check `run` / `setup`, guard `run`, lệnh tạo PR `pr.create` của F10 R6e). */
 export const TrustCommandSchema = z.strictObject({
-  kind: z.enum(['check.run', 'check.setup', 'guard.run']),
+  kind: z.enum(['check.run', 'check.setup', 'guard.run', 'pr.create']),
   name: z.string().min(1).max(100),
   run: z.string().max(8000),
   file: z.string().max(260),
