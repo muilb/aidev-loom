@@ -154,7 +154,7 @@ Từ dùng trong spec này:
   - Thẻ đã gửi mà chưa có câu trả lời → "Tạo tiếp" gửi lại đúng mã cũ và nội dung cũ **trước**; chỉ sau đó mới so tiêu đề với bảng mới nhất. Trùng tiêu đề với thẻ khác → dừng và hỏi.
   - Không đủ chỗ trong trần số thẻ của project → báo trước, không tạo thẻ nào.
   - Chat ghi lại thẻ nháp nào đã thành thẻ nào; mở lại chat vẫn thấy "Đã tạo WS-21", thẻ nháp đó khoá lại.
-- R46. **Thẻ phải làm sau thẻ khác: bản đầu chỉ nhắc.** Màn thẻ nháp ghi "Làm sau thẻ 1" và thêm một dòng vào yêu cầu: "Làm sau: …. Nếu chưa thấy phần đó trong code thì dừng và báo." Người dùng thấy dòng này và xoá được. Máy không tự chặn.
+- R46. **Thẻ phải làm sau thẻ khác: bản đầu chỉ nhắc.** Màn thẻ nháp ghi "Làm sau thẻ 1" và thêm một dòng vào yêu cầu: "Làm sau: …. Nếu chưa thấy phần đó trong code thì dừng và báo." Dòng này viết theo ngôn ngữ app của người tạo thẻ, tiếng Việt hoặc tiếng Nhật. Người dùng thấy dòng này và xoá được. Máy không tự chặn.
 - R47. **Đổi bảng dán hoặc file thành thẻ nháp**, không qua agent, tối đa 200 dòng một lần. Nhận: ô chép từ Excel rồi dán, file CSV, Markdown (bảng, hoặc danh sách: mục cấp một là thẻ, mục con vào yêu cầu). CSV tự nhận dấu ngăn cột, UTF-8 hoặc Shift-JIS, và cho chọn lại cách đọc. Mở thẳng `.xlsx`, `.docx` không có ở bản đầu. File chỉ được đọc trên máy, không được lưu lại.
 - R48. **Cột nào vào ô nào.** App đoán theo tên cột tiếng Việt, Nhật và Anh; người dùng xem kèm dòng đầu tiên làm ví dụ, rồi sửa lại được.
   - Cỡ chỉ nhận đúng S, M, L; "3 ngày" thì để trống và hiện chữ gốc, app không tự quy đổi. Người phụ trách phải khớp đúng tên một thành viên; tên lạ thì hỏi một lần cho mỗi tên. Xuống dòng trong ô điều kiện xong thành từng điều kiện.
@@ -269,7 +269,7 @@ AC-17-01 thử trên hai máy thật. Các tiêu chí còn lại chạy tự đ�
 - AC-17-55 (R44): Trong 8 thẻ có một thẻ trùng tiêu đề với thẻ đã "Xong", một thẻ có ký tự đổi hướng chữ, một thẻ có chuỗi giống khoá → hai thẻ đầu mặc định không chọn kèm lý do, thẻ thứ ba hiện bản đã che; yêu cầu dài quá trần → nút tạo tắt cho tới khi sửa hoặc bỏ chọn.
 - AC-17-56 (R45): Mất kết nối sau thẻ thứ 3 trong 7, và một lần khác mất câu trả lời của thẻ thứ 4 dù trạm đã tạo → "Đã tạo 3/7"; tắt mở app rồi "Tạo tiếp" → bảng có đúng 7 thẻ, đúng thứ tự, không thẻ nào lặp, app không hỏi nhầm là trùng tiêu đề.
 - AC-17-57 (R44): Chưa nối trạm → vẫn soạn, sửa và chép được, nút tạo tắt kèm lý do; nối và ghép project xong, quay lại chat đó → tạo được.
-- AC-17-58 (R46): Thẻ 2 phụ thuộc thẻ 1 → màn ghi "Làm sau thẻ 1", yêu cầu của thẻ 2 có dòng nhắc; xoá dòng đó rồi tạo → thẻ trên bảng không có dòng nhắc.
+- AC-17-58 (R46): Thẻ 2 phụ thuộc thẻ 1 → màn ghi "Làm sau thẻ 1", yêu cầu của thẻ 2 có dòng nhắc theo ngôn ngữ app của người tạo; xoá dòng đó rồi tạo → thẻ trên bảng không có dòng nhắc.
 - AC-17-59 (R47, R48): Dán 30 dòng từ Excel có ô nhiều dòng, một dòng tiêu đề nhóm, cột "Hạn" và cỡ "3 ngày" → 29 thẻ nháp, dòng bị bỏ ghi số dòng và lý do, "Hạn" nằm ở phần chưa dùng, cỡ trống kèm chữ gốc. File CSV Shift-JIS tiếng Nhật → chữ đọc đúng.
 - AC-17-60 (R48): File có "Tanaka" ở 5 dòng, không phải tên thành viên → app hỏi đúng một lần, chọn người xong thì cả 5 thẻ có người đó. Đưa lại đúng file đó → không thẻ nào được tạo thêm.
 - AC-17-61 (R49): Khối gợi ý có một số thẻ không tồn tại, một thẻ đã "Xong" và một tên người → app chỉ nhận thẻ hợp lệ đang ở Backlog, nói rõ thẻ nào bị bỏ, không gán ai; bấm nhận → kế hoạch đổi, trạm chưa nhận lệnh nào.
