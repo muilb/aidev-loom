@@ -225,3 +225,21 @@ it.each([
   await t.accept();
   await vi.waitFor(() => expect([claims(), t.create.mock.calls.length]).toEqual([1, 1]), { timeout: 5000 });
 }, 30_000);
+
+/**
+ * Lần hỏi thăm trạm và luồng nghe tự nối lại theo hai nhịp riêng. Lần hỏi thăm về trước thì app đã "đang nối" mà chưa biết trạm đổi đợt
+ * dữ liệu: `mutesChanges` giữ đúng khoảng đó. Số bản của thẻ không đổi, nên trạm cũng không từ chối giúp.
+ */
+it.each(['máy tự lấy', 'người dùng bấm "Bắt đầu"'])('T-17-66: trạm vừa khôi phục bản cũ mà luồng nghe chưa nối lại, %s → đọc lại bảng trước, không chạy theo lần nhận cũ', async (who) => {
+  const t = await setup(0);
+  await t.accept();
+  await t.s.close();
+  await vi.waitFor(async () => expect((await t.env.call('board.status', {})).connection).toBe('offline'), { timeout: 8000 });
+  const back = await station(t.s.cert, t.s.port);
+  Object.assign(back, { board: board([card(1, READY)], { sprints, epoch: OTHER, seq: 2 }), mutesChanges: true });
+  if (who === 'máy tự lấy') t.e.edit({ level: 1 });
+  else expect(await t.env.callError('board.card.start', { ...C, expectedRev: 3 })).toMatchObject({ code: 'conflict', reason: 'not_accepted' });
+  await vi.waitFor(async () => expect(await t.local()).toBe('none'), { timeout: 8000 });
+  await new Promise((r) => setTimeout(r, TURNS_MS));
+  expect([back.seen.filter((r) => r.path === '/v1/commands').length, t.create.mock.calls.length]).toEqual([0, 0]);
+}, 30_000);

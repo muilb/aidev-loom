@@ -98,7 +98,7 @@ async function onReady(instance: SingleInstance): Promise<void> {
     pickFolder,
     audit: auditKeys,
     // Bản E2E chỉ ghi lại, không mở trình duyệt / Explorer thật.
-    shell: createShellBridge({ engine, aidevHome: home.aidevHome, opener: __AIDEV_E2E__ ? e2eShellOpener : shell }),
+    shell: createShellBridge({ engine, aidevHome: home.aidevHome, licensesDir: path.join(app.isPackaged ? process.resourcesPath : OUT_DIR, 'licenses'), opener: __AIDEV_E2E__ ? e2eShellOpener : shell }),
     openSession: (id) => sessionWindows.open(id),
     openProject: (id) => work.windows.openProject(id), projectDrafts: (id, sender) => work.windows.draftsOf(id, sender),
     // Cửa sổ khác → cửa sổ của project nếu đang mở, không thì cửa sổ chính (F16 R7, R8, R26).

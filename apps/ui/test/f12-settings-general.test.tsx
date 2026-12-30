@@ -2,10 +2,11 @@
 // T-12-07: Settings › Chung trên engine giả.
 import { cleanup, screen, waitFor, within } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { apiError } from '@aidev/contracts';
 import { renderInShell, seededSettings } from './f12-shell-harness.tsx';
 
-afterEach(cleanup);
+afterEach(() => (cleanup(), vi.unstubAllGlobals()));
 
 async function setup(lng: 'vi' | 'ja' = 'vi') {
   const settings = seededSettings({ lastScreen: 'settings', settings: { category: 'general' } }, lng);
@@ -57,6 +58,24 @@ describe('Settings › Chung (T-12-07)', () => {
     expect(picked('Ngôn ngữ giao diện')).toEqual(['Tiếng Việt']);
     expect(picked('Giao diện')).toEqual(['Theo hệ thống']);
     expect(picked('Khi đóng cửa sổ')).toEqual(['Thu xuống khay']);
+  });
+
+  it.each([['vi', 'Mở thư mục giấy phép', 'Không mở được thư mục (internal).'], ['ja', 'ライセンスのフォルダーを開く', 'フォルダーを開けませんでした（internal）。']] as const)('T-16-59 (%s): "Giấy phép thư viện" mở thư mục của bản cài; không mở được thì báo', async (lng, name, error) => {
+    const openLicenses = vi.fn(async (): Promise<unknown> => ({ ok: true }));
+    vi.stubGlobal('aidev', { shell: { openLicenses } });
+    const { user } = await setup(lng);
+    await user.click(await screen.findByRole('button', { name }));
+    await waitFor(() => expect(openLicenses.mock.calls).toEqual([[]]));
+    expect(screen.queryByRole('alert')).toBeNull();
+    openLicenses.mockResolvedValueOnce({ ok: false, error: apiError('internal', 'x', { reason: 'open_failed' }) });
+    await user.click(screen.getByRole('button', { name }));
+    expect((await screen.findByRole('alert')).textContent).toBe(error);
+  });
+
+  it('T-16-59: chạy ngoài app desktop → không có nút mở thư mục giấy phép', async () => {
+    await setup();
+    await screen.findByRole('radio', { name: '日本語' });
+    expect(screen.queryByText('Giấy phép thư viện')).toBeNull();
   });
 
   it('NFR-09: danh mục điều hướng bằng bàn phím, nhớ danh mục', async () => {

@@ -64,6 +64,8 @@ export interface AidevBridge extends EngineApi {
     openExternal(url: string): Promise<ShellResult>;
     /** Thư mục worktree của session; đường dẫn do main suy, renderer chỉ gửi id. */
     openSessionFolder(sessionId: string): Promise<ShellResult>;
+    /** Thư mục giấy phép thư viện của bản cài (T-16-59). */
+    openLicenses(): Promise<ShellResult>;
   };
   /** Kết nối tới engine (01 §4, F16 R29, T-04-35): main báo khi engine thoát và khi đã chạy lại. */
   engine: EngineConnectionBridge;
