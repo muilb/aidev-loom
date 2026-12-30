@@ -37,19 +37,27 @@ const ASSIGNMENT_PATTERN =
 
 /**
  * Thông tin đăng nhập trong địa chỉ `scheme://tên:mật-khẩu@máy` hay `scheme://token@máy`: che phần giữa `://` và `@`, giữ
- * scheme, máy và đường dẫn. Phần này dừng ở `/`, `?`, `#` và khoảng trắng, nên `@` trong đường dẫn hay sau dấu `/` đầu tiên
- * không bị tính; mật khẩu chứa `@` hay `:` lạ thì lấy tới `@` cuối cùng trước máy. Không có `://` (email, `git@máy:repo`,
- * gói `@scope/tên`) thì không đụng. Giới hạn độ dài để chuỗi dài không làm chậm.
+ * scheme, máy và đường dẫn. Nhận cả dạng JSON đã thoát ký tự (`:\/\/`, `:\u002f\u002f`). Phần đăng nhập lấy tới `@` cuối cùng
+ * trước máy, nên mật khẩu có `@`, `:`, `'`, `]`, `{`, `\` (cả `\\`, `\"` của JSON) vẫn che trọn cụm. Phần này dừng ở khoảng
+ * trắng, `"`, `/`, `?`, `#` (cả `\/`, `\u002f`, `\n`… của JSON), nên `@` trong đường dẫn, query hay sau dấu `/` đầu tiên không
+ * bị tính. Không có `://` (email, `git@máy:repo`, gói `@scope/tên`) thì không đụng.
+ *
+ * Giới hạn: mật khẩu có `/`, `?`, `#` chưa mã hoá thì không che. Theo cú pháp địa chỉ, các ký tự đó đã kết thúc phần máy, nên
+ * không phân biệt được với địa chỉ thường có `@` trong đường dẫn hay sau `#` (`http://máy:3000/users/@tên`).
+ *
+ * Mỗi lựa chọn trong nhóm lặp khớp một cách duy nhất (dấu `\` đứng một mình không được theo sau bởi ký tự mà nhánh khác nhận),
+ * và độ dài có trần, nên chuỗi dài không gây quay lui bùng nổ.
  */
-const URL_USERINFO_PATTERN = /(?<![A-Za-z0-9+.-])([A-Za-z][A-Za-z0-9+.-]{0,31}:\/\/)([^\s/?#"'<>`\\[\]{}|]{1,4096})@/g;
-/** Chỉ có tên, không mật khẩu, ngắn và trông như tên người dùng (`ssh://git@máy`) → giữ; dài hơn coi là token. */
-const PLAIN_USER = /^[A-Za-z][A-Za-z0-9._-]{0,19}$/;
+const URL_USERINFO_PATTERN =
+  /(?<![A-Za-z])([A-Za-z][A-Za-z0-9+.-]{0,31}:(?:\/\/|\\\/\\\/|\\u002[fF]\\u002[fF]))((?:\\["\\]|\\(?!["\\/nrt]|u002[fF])|[^\s/?#"<>`|\\]){1,4096})@/g;
+/** Tên `git` không kèm mật khẩu (`ssh://git@máy`) là tên chung, không bí mật → giữ. Mọi tên khác che, vì token ngắn trông như tên. */
+const KEEP_USER = 'git';
 
 export const REDACTED = '[REDACTED]';
 
 /** Thay mọi thứ trông như khoá / token bằng `[REDACTED]`. Hàm thuần, idempotent. */
 export function redactSecrets(text: string): string {
-  let out = text.replace(URL_USERINFO_PATTERN, (m, scheme: string, user: string) => (PLAIN_USER.test(user) ? m : `${scheme}${REDACTED}@`));
+  let out = text.replace(URL_USERINFO_PATTERN, (m, scheme: string, user: string) => (user === KEEP_USER ? m : `${scheme}${REDACTED}@`));
   for (const re of PEM_PATTERNS) out = out.replace(re, REDACTED);
   for (const re of SECRET_TOKEN_PATTERNS) out = out.replace(re, REDACTED);
   out = out.replace(BEARER_PATTERN, (_m, kind: string) => `${kind} ${REDACTED}`);
