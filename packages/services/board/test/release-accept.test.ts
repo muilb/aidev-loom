@@ -98,7 +98,7 @@ it('R15: app tự trả thẻ vì không tạo được session → lần nhận
 }, 20_000);
 
 it('trả lại thẻ do máy khác giữ → lần nhận cũ của thẻ đó trên máy này cũng mất', async () => {
-  const t = await setup();
+  const t = await setup(0);
   await t.push(6, {}, null);
   t.env.db.prepare("INSERT INTO board_accept VALUES (?, ?, 'x', 'project', 'x', 'normal', 1, NULL, NULL, NULL, NULL)").run(C.cardId, LOCAL);
   expect(await t.local()).toBe('stale');
