@@ -1,0 +1,33 @@
+// Người phụ trách đã chọn gì ở màn chọn góp ý (F10 R13, F03 R16; T-10-40). Giữ khi đóng rồi mở lại hộp.
+import { isNewFeedback, type PrFeedbackEntry } from '@aidev/contracts';
+import { useState } from 'react';
+import { hiddenCount } from '../../components/hidden-chars.ts';
+
+/** Đúng một bản của một góp ý: bị sửa trên GitHub thì là bản khác, phải đọc và chọn lại. */
+export const entryKey = ({ item }: PrFeedbackEntry): string => `${item.contentHash} ${item.id}`;
+
+export const isPreselected = (e: PrFeedbackEntry): boolean => isNewFeedback(e) && hiddenCount(`${e.item.author}${e.item.body}${e.item.at?.path ?? ''}`) === 0;
+
+export interface Picks {
+  /** Các bản đã có lúc mở màn. Góp ý tới sau không được chọn sẵn, vì người dùng có thể chưa đọc. */
+  seen: ReadonlySet<string>;
+  choices: ReadonlyMap<string, boolean>;
+  note: string;
+  newPr: boolean;
+}
+
+const NONE: Picks = { seen: new Set(), choices: new Map(), note: '', newPr: false };
+
+export const isPicked = ({ seen, choices }: Picks, e: PrFeedbackEntry): boolean => choices.get(entryKey(e)) ?? (seen.has(entryKey(e)) && isPreselected(e));
+
+export function usePicks() {
+  const [picks, setPicks] = useState(NONE);
+  const patch = (p: Partial<Picks>) => setPicks((old) => ({ ...old, ...p }));
+  return {
+    picks,
+    patch,
+    start: (entries: readonly PrFeedbackEntry[]) => patch({ seen: new Set(entries.map(entryKey)) }),
+    pick: (e: PrFeedbackEntry, on: boolean) => setPicks((old) => ({ ...old, choices: new Map(old.choices).set(entryKey(e), on) })),
+    reset: () => setPicks(NONE),
+  };
+}
