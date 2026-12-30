@@ -115,7 +115,7 @@ function Actions({ id, blocked, roles, isChat, serverError, budgetCap, declared,
           {t('blocked.openTrust')}
         </button>
       )}
-      {onOpenWorkflowTrust && (blocked === 'workflowUntrusted' || needsWorkflowTrust(serverError)) && (
+      {onOpenWorkflowTrust && (blocked === 'workflowUntrusted' || blocked === 'workflowUnconfirmed' || needsWorkflowTrust(serverError)) && (
         <button type="button" className="sh-btn" onClick={onOpenWorkflowTrust}>
           {t('blocked.openWorkflowTrust')}
         </button>
@@ -240,7 +240,7 @@ function NewSessionForm({ projectId: projectProp, projectLocked, workflowId: wor
         onCancel={onClose}
         onOpenSecurity={onOpenSecurity && (() => (onClose(), onOpenSecurity()))}
         onOpenTrust={onOpenTrust && d.projectId !== null ? () => (onClose(), onOpenTrust(d.projectId as string)) : undefined}
-        onOpenWorkflowTrust={wf && d.projectId !== null ? () => (clearError(), onOpenWorkflowTrust({ projectId: d.projectId as string, id: wf.id, base: base?.choice.applied })) : undefined}
+        onOpenWorkflowTrust={wf && (d.projectId !== null || wf.source === 'user') ? () => (clearError(), onOpenWorkflowTrust({ source: wf.source === 'user' ? 'user' : undefined, projectId: d.projectId ?? undefined, id: wf.id, base: base?.choice.applied })) : undefined}
       />
     </form>
   );

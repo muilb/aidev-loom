@@ -82,7 +82,7 @@ export function TrustContent({ info }: { info: WorkflowTrustInfo }) {
   const w = info.workflow;
   return (
     <div className="wt-content">
-      <p className="wt-warn">{t('workflowTrust.intro')}</p>
+      <p className="wt-warn">{t(info.source === 'user' ? 'workflowTrust.introUser' : 'workflowTrust.intro')}</p>
       <h4>
         <HiddenText text={w.title} /> <code className="wt-path"><HiddenText text={info.file.path} /></code>
       </h4>
