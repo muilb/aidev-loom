@@ -3,8 +3,9 @@
 // `export` chỉ gọi được từ giao diện (INV-10). `trustInfo` / `trust` cho nguồn `user`: `workflow-trust.ts` (T-05-25).
 import { z } from 'zod';
 import { IdSchema } from '../common.ts';
+import { DECIDE_LIMITS, DecisionLabelSchema } from '../decide.ts';
 import { utf8Bytes } from '../memory.ts';
-import { ParamsSchema, StepIdSchema, WORKFLOW_LIMITS, WorkflowIdSchema, WorkflowSourceSchema, agentSteps, type Workflow } from '../workflow.ts';
+import { ParamDeclSchema, ParamNameSchema, ParamsSchema, StepIdSchema, WORKFLOW_LIMITS, WorkflowIdSchema, WorkflowSourceSchema, agentSteps, type Workflow } from '../workflow.ts';
 import { EmptyInputSchema, OkOutputSchema, endpoint } from './endpoint.ts';
 import { WORKFLOW_TRUST_LIMITS } from './trust.ts';
 import { PreviewStepSchema } from './workflow.ts';
@@ -46,6 +47,11 @@ const promptsSchema = z
 const yaml = z.string().max(WORKFLOW_EDIT_LIMITS.text);
 /** Bản đang soạn. `prompts` vắng một file → engine đọc bản trên đĩa của người dùng, không có thì là lỗi ở dòng `prompt_file`. */
 const draft = { yaml, prompts: promptsSchema.optional() };
+/**
+ * Kiểm theo luật của nguồn nào, vắng = `user`. Chỉ đổi luật kiểm, ví dụ `id: chat` chỉ bản `built-in` được dùng; không đọc file của nguồn đó và
+ * không cho thêm quyền gì. `workflow.save` không có trường này: luôn theo luật `user`.
+ */
+const rulesOf = { source: WorkflowSourceSchema.optional() };
 
 export interface WorkflowDraft {
   yaml: string;
@@ -99,7 +105,12 @@ export const WorkflowValidateOutputSchema = z
     issues: z.array(WorkflowDraftIssueSchema).max(WORKFLOW_EDIT_LIMITS.issues),
     /** Bảng bước như `workflow.preview`, `when` tính với tham số mặc định; null = chưa đọc được các bước. */
     steps: z.array(PreviewStepSchema).max(2 * WORKFLOW_LIMITS.maxSteps).nullable(),
+    /** Tham số khai trong bản đang soạn, để chọn khi chạy thử. Chỉ có khi `steps` khác null. */
+    params: z.record(ParamNameSchema, ParamDeclSchema).optional(),
+    /** Bước `decide` → các nhãn, theo thứ tự của `decideLabels`; nhãn đầu là mặc định khi chạy thử. Bước chưa đọc được nhãn thì không có. */
+    labels: z.record(StepIdSchema, z.array(DecisionLabelSchema).min(1).max(DECIDE_LIMITS.maxOptions + 1)).optional(),
   })
+  .refine((o) => o.steps !== null || (o.params === undefined && o.labels === undefined), { message: 'no_steps_no_details', path: ['steps'] })
   .refine((o) => o.steps !== null || o.issues.some((i) => i.severity === 'error'), { message: 'no_steps_needs_error', path: ['issues'] });
 export type WorkflowValidateOutput = z.infer<typeof WorkflowValidateOutputSchema>;
 
@@ -155,9 +166,9 @@ export const workflowEditQueries = {
   /** Chữ gốc để mở và nhân bản. Prompt không đọc được thì không có trong `prompts`; `workflow.validate` báo lỗi đúng dòng. */
   'workflow.source': endpoint(z.strictObject(one).refine(hasProject, projectSource), z.strictObject({ yaml, hash: sha256, prompts: promptsSchema })),
   /** Không ghi gì. `projectId` = "Kiểm tra theo project" (F05 R11). */
-  'workflow.validate': endpoint(z.strictObject({ ...draft, projectId: IdSchema.optional() }), WorkflowValidateOutputSchema),
+  'workflow.validate': endpoint(z.strictObject({ ...draft, ...rulesOf, projectId: IdSchema.optional() }), WorkflowValidateOutputSchema),
   /** Không gọi agent, không worktree, không ghi DB của app. Bản đang soạn có lỗi → `validation_failed` / `workflow_invalid`. */
-  'workflow.dryRun': endpoint(z.strictObject({ ...draft, scenario: DryRunScenarioSchema }), DryRunOutputSchema),
+  'workflow.dryRun': endpoint(z.strictObject({ ...draft, ...rulesOf, scenario: DryRunScenarioSchema }), DryRunOutputSchema),
 } as const;
 
 export const workflowEditCommands = {
