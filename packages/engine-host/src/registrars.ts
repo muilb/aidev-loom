@@ -4,14 +4,13 @@ import path from 'node:path';
 import { createRepoInspector, type GhLoginReader } from '@aidev/adapter-git';
 import { API_VERSION } from '@aidev/contracts';
 import {
-  type HandlerRegistrar, type KernelRouter, newId, registerBudgetHandlers, registerChatHandlers, registerGuardHandlers,
+  type HandlerRegistrar, type KernelRouter, registerBudgetHandlers, registerChatHandlers, registerGuardHandlers,
   registerRecoverHandlers, registerRunnerHandlers, registerSchedulerHandlers, registerSessionHandlers,
 } from '@aidev/kernel';
 import { type AgentServices, implementerChainCheck, type ProjectAgentConfig, registerAgentsHandlers, registerRolesHandlers } from '@aidev/service-agents';
 import { registerAuditHandlers } from '@aidev/service-audit';
 import { type DiagnosticsOptions, registerDiagnosticsHandlers } from '@aidev/service-diagnostics';
 import { registerProjectHandlers, type SelfTestPort } from '@aidev/service-project';
-import { createDrafts, registerAttachmentHandlers } from '@aidev/service-attachments';
 import { registerFindingsHandlers } from '@aidev/service-findings';
 import { createPrStore } from '@aidev/service-pr-feedback';
 import { registerReviewHandlers } from '@aidev/service-review';
@@ -20,6 +19,7 @@ import { memoryTotals, registerChatListHandlers, registerTreeViewHandlers, regis
 import { type LayeredCatalog, registerWorkflowCatalogHandlers, type WorkflowSourcePort } from '@aidev/service-workflow-catalog';
 import { registerWorkflowDryRunHandlers } from '@aidev/service-workflow-dry-run';
 import { type PreviewPorts, registerWorkflowLibraryHandlers, registerWorkflowPreviewHandler, registerWorkflowStoreHandlers } from '@aidev/service-workflow-library';
+import { registerAttachments } from './attachments.ts';
 import { anchorFileReader } from './audit.ts';
 import type { ReworkPort } from '@aidev/service-board';
 import { boardRegistrar, cardInReview } from './board.ts';
@@ -173,8 +173,7 @@ export function handlerRegistrars(deps: RegistrarDeps): readonly HandlerRegistra
   const homeRoot = diagnostics?.home?.root;
   const tree = treeRegistrar(git, dispatch, homeRoot);
   // `project.diskUsage` (F12 R3d, T-12-32): đo nền dưới `<AIDEV_HOME>`; vắng → không đăng ký (`unsupported`).
-  // Đính kèm (F18): dựng sổ bản nháp là xoá luôn bản nháp sót lại của lần mở app trước (R18).
-  const attachments: HandlerRegistrar[] = homeRoot ? [(r) => registerAttachmentHandlers(r, { drafts: createDrafts({ dir: path.join(homeRoot, 'tmp', 'attachments'), newId: () => newId(r.services.now()), onError: onError ?? (() => {}) }) })] : [];
+  const attachments: HandlerRegistrar[] = homeRoot ? [(r) => registerAttachments(r, { home: homeRoot, onError: onError ?? (() => {}) })] : [];
   const diskUsage: HandlerRegistrar[] = homeRoot ? [(r) => registerDiskUsageHandler(r, { home: homeRoot, onError, onClose: deps.onClose })] : [];
   let boardEdited = (): void => undefined;
   const settings: HandlerRegistrar = (r) => registerSettingsHandlers(r, { onBoardEdited: () => boardEdited(), checkRoles: implementerChainCheck(r.services), ...(systemLocales ? { systemLocales } : {}) });

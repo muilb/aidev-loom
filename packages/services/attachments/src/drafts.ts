@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import type { Attachment, Id } from '@aidev/contracts';
-import { accept, type DraftInput } from './intake.ts';
+import { accept, type Accepted, type DraftInput } from './intake.ts';
 
 export interface Draft {
   attachment: Attachment;
@@ -15,6 +15,8 @@ export interface Draft {
 
 export interface Drafts {
   add(input: DraftInput): Attachment;
+  /** Bản nháp mới, mã mới, từ nội dung **đã qua kiểm và che** của một đính kèm đã gửi (R21). */
+  keep(from: Attachment, data: Uint8Array): Attachment;
   get(id: Id): Draft | undefined;
   /** Bỏ bản nháp và file của nó; không có thì thôi. */
   remove(id: Id): void;
@@ -37,16 +39,16 @@ export function createDrafts({ dir, newId, onError }: DraftsDeps): Drafts {
     }
   };
   drop(dir, true);
+  const hold = ({ attachment, data }: Accepted): Attachment => {
+    fs.mkdirSync(dir, { recursive: true });
+    const file = path.join(dir, attachment.id);
+    fs.writeFileSync(file, data, { flag: 'wx' });
+    drafts.set(attachment.id, { attachment, file, hash: createHash('sha256').update(data).digest('hex') });
+    return attachment;
+  };
   return {
-    add(input) {
-      const id = newId();
-      const { attachment, data } = accept(id, input);
-      fs.mkdirSync(dir, { recursive: true });
-      const file = path.join(dir, id);
-      fs.writeFileSync(file, data, { flag: 'wx' });
-      drafts.set(id, { attachment, file, hash: createHash('sha256').update(data).digest('hex') });
-      return attachment;
-    },
+    add: (input) => hold(accept(newId(), input)),
+    keep: (from, data) => hold({ attachment: { ...from, id: newId() }, data }),
     get: (id) => drafts.get(id),
     remove(id) {
       const draft = drafts.get(id);
