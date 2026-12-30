@@ -60,6 +60,7 @@ export * from './engine-wire.ts';
 export * from './board/card.ts';
 export * from './board/content.ts';
 export * from './board/moves.ts';
+export * from './board/plan.ts';
 export * from './board/station-view.ts';
 export * from './board/station-api.ts';
 export * from './board/settings.ts';

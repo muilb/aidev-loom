@@ -2,6 +2,7 @@
 // project trên máy này, không phải mã project trên trạm.
 import { z } from 'zod';
 import { CardDraftSchema, CardReasonSchema, CardSizeSchema, PrUrlInputSchema, SprintDraftSchema } from '../board/card.ts';
+import { PLAN_MAX, SprintPlanSchema } from '../board/plan.ts';
 import { CertFingerprintSchema, Sha256Schema, StationAddressSchema } from '../board/settings.ts';
 import { InviteCodeSchema } from '../board/station-api.ts';
 import {
@@ -20,12 +21,14 @@ const rev = { expectedRev: z.number().int().positive() };
 
 /**
  * `reason` của lỗi lệnh `board.*` (02 §13): bốn mã đầu đi với `conflict`, `station_version` với `unsupported`.
- * `board_too_large`: bảng trạm gửi dài hơn mức app đọc.
+ * `board_too_large`: bảng trạm gửi dài hơn mức app đọc. `plan_changed`: bản kế hoạch đã đổi sau lần màn hình đọc; `plan_not_ready`: còn thẻ
+ * thiếu mục, vừa đổi hoặc đã rời Backlog; `plan_sending`: đang đưa đi nên chưa sửa được (R40).
  */
 export const BOARD_ERROR_REASONS = [
   'card_claimed', 'card_changed', 'claim_expired', 'transition_not_allowed', 'station_version', 'station_offline',
   'not_joined', 'project_not_linked', 'cert_not_confirmed', 'cert_changed', 'invite_invalid', 'too_many_attempts', 'key_storage_unavailable',
   'not_accepted', 'sprint_already_open', 'sprint_cards', 'project_exists', 'limit_reached', 'board_too_large',
+  'plan_changed', 'plan_not_ready', 'plan_sending',
 ] as const;
 
 export const STATION_CONNECTIONS = ['not_joined', 'connecting', 'online', 'offline', 'version_mismatch', 'cert_changed', 'revoked'] as const;
@@ -111,6 +114,35 @@ const cardIds = z.array(IdSchema).max(ACCEPT_MAX);
 
 const IdOutputSchema = z.strictObject({ id: IdSchema });
 
+const boardReason = z.enum([...BOARD_ERROR_REASONS, 'other']);
+/**
+ * Một thẻ trong lần đưa đi. `assigned`: đã ghi người và cỡ, chưa sang "Sẵn sàng"; `ready`: đã sang; `refused`: trạm từ chối, `reason` nói vì sao.
+ * `before`: người và cỡ trước lần này, để trả lại khi người lập bỏ thẻ ra (R41).
+ */
+export const PlanSendItemSchema = z.strictObject({
+  cardId: IdSchema,
+  step: z.enum(['waiting', 'assigned', 'ready', 'refused']),
+  reason: boardReason.optional(),
+  before: z.strictObject({ assigneeId: IdSchema.nullable(), size: CardSizeSchema.nullable() }),
+});
+/**
+ * Lần đưa đi gần nhất, còn sau khi mở lại app (R41). `stopped`: dừng giữa chừng vì `reason`, "Đưa tiếp" được. `finished`: đã gửi hết, có thể
+ * có thẻ bị từ chối. `sprintId: null` = chưa mở được sprint, chưa thẻ nào đi.
+ */
+export const PlanSendSchema = z.strictObject({
+  state: z.enum(['sending', 'stopped', 'finished']),
+  reason: boardReason.optional(),
+  sprintId: IdSchema.nullable(),
+  items: z.array(PlanSendItemSchema).max(PLAN_MAX),
+});
+export type PlanSend = z.infer<typeof PlanSendSchema>;
+/** `rev`: số bản của kế hoạch, 0 = chưa lưu lần nào. Thẻ đã sang "Sẵn sàng" không còn trong `plan`, vẫn còn trong `send`. */
+export const BoardPlanSchema = z.strictObject({ rev: count, plan: SprintPlanSchema, send: PlanSendSchema.nullable() });
+export type BoardPlan = z.infer<typeof BoardPlanSchema>;
+const plan = { projectId: IdSchema, planRev: count };
+/** Phần của `sprint.close` người lập chọn cho sprint đang mở; tên và ngày của sprint sau lấy từ kế hoạch. */
+const closing = z.strictObject({ sprintId: IdSchema, toBacklog: z.array(IdSchema).max(STATION_LIMITS.cards), toNext: z.array(IdSchema).max(STATION_LIMITS.cards) });
+
 export const boardQueries = {
   'board.status': endpoint(EmptyInputSchema, BoardStatusSchema),
   'board.projects': endpoint(ProjectRefSchema, BoardProjectsOutputSchema),
@@ -122,6 +154,8 @@ export const boardQueries = {
   'board.card': endpoint(z.strictObject(card), BoardCardOutputSchema),
   /** Các thẻ của tôi đang chờ nhận hoặc cần nhận lại (R10). */
   'board.acceptPreview': endpoint(ProjectRefSchema, z.strictObject({ items: z.array(AcceptPreviewItemSchema).max(ACCEPT_MAX) })),
+  /** Bản kế hoạch sprint đang soạn trên máy này (R36); `null` = chưa soạn. */
+  'board.plan.get': endpoint(ProjectRefSchema, z.strictObject({ current: BoardPlanSchema.nullable() })),
 } as const;
 
 export const boardCommands = {
@@ -179,6 +213,25 @@ export const boardCommands = {
     }).refine((c) => c.toNext.length === 0 || c.next !== null, { message: 'next_required', path: ['next'] }),
     OkOutputSchema,
   ),
+  /** Thay cả bản đang soạn. `planRev` khác bản đang lưu → `plan_changed`. */
+  'board.plan.save': endpoint(z.strictObject({ ...plan, plan: SprintPlanSchema }), BoardPlanSchema),
+  /** Bỏ bản đang soạn; không đổi gì trên bảng. */
+  'board.plan.discard': endpoint(z.strictObject({ ...plan, ...confirmed }), OkOutputSchema),
+  /**
+   * Đưa cả nhóm sang "Sẵn sàng" (R40). Trả về ngay khi đã ghi mã của từng lệnh, tiến độ báo qua tin `plan`. `into`: mở sprint mới (kèm đóng
+   * sprint đang mở, nếu có), hoặc thêm vào sprint đang mở.
+   */
+  'board.plan.send': endpoint(
+    z.strictObject({
+      ...plan, ...confirmed,
+      into: z.discriminatedUnion('sprint', [
+        z.strictObject({ sprint: z.literal('new'), close: closing.nullable() }), z.strictObject({ sprint: z.literal('open'), sprintId: IdSchema }),
+      ]),
+    }),
+    BoardPlanSchema,
+  ),
+  /** Gửi tiếp lần đang `stopped` bằng đúng mã cũ; thẻ người lập đã sửa hoặc thêm từ lúc dừng thì có mã mới (R41). */
+  'board.plan.resume': endpoint(z.strictObject({ ...plan, ...confirmed }), BoardPlanSchema),
   'board.pause': endpoint(EmptyInputSchema, OkOutputSchema),
   /** Cũng đưa số việc lỗi liên tiếp về 0 (R13). */
   'board.resume': endpoint(EmptyInputSchema, OkOutputSchema),
@@ -192,6 +245,8 @@ export const BOARD_NOTICES = ['key_revoked', 'claim_expired', 'card_cancelled'] 
 export const BoardTopicEventSchema = z.discriminatedUnion('type', [
   z.strictObject({ type: z.literal('changed'), projectId: IdSchema, cardId: IdSchema.nullable().default(null) }),
   z.strictObject({ type: z.literal('status'), status: BoardStatusSchema }),
+  /** Lần đưa kế hoạch đi có tiến độ mới; màn hình gọi lại `board.plan.get`. */
+  z.strictObject({ type: z.literal('plan'), projectId: IdSchema }),
   z.strictObject({ type: z.literal('notice'), notice: z.enum(BOARD_NOTICES), projectId: IdSchema.nullable(), cardId: IdSchema.nullable() }),
 ]);
 export type BoardTopicEvent = z.infer<typeof BoardTopicEventSchema>;
