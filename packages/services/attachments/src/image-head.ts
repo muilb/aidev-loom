@@ -14,7 +14,7 @@ const IHDR = [0, 0, 0, 13, 0x49, 0x48, 0x44, 0x52];
 const startsWith = (d: Uint8Array, bytes: readonly number[], at = 0): boolean => bytes.every((b, i) => d[at + i] === b);
 const sized = (mediaType: ImageMediaType, width: number, height: number): ImageHead | null => (width > 0 && height > 0 ? { mediaType, width, height } : null);
 
-/** `null`: không phải PNG, JPEG, hoặc phần đầu hỏng. */
+/** `null`: không phải PNG, JPEG, phần đầu hỏng, hoặc JPEG còn mang thông tin ẩn. */
 export function readImageHead(data: Uint8Array): ImageHead | null {
   const view = new DataView(data.buffer, data.byteOffset, data.byteLength);
   if (startsWith(data, PNG)) {
@@ -24,22 +24,30 @@ export function readImageHead(data: Uint8Array): ImageHead | null {
   return data[0] === 0xff && data[1] === 0xd8 ? readJpeg(data, view) : null;
 }
 
-/** Đi qua từng khối tới khối `SOF` (C0–CF, trừ C4, C8, CC); gặp dữ liệu ảnh hay hết file mà chưa thấy thì thôi. */
+/**
+ * Đi qua từng khối tới dữ liệu ảnh, lấy cỡ ở khối `SOF` (C0–CF, trừ C4, C8, CC). Còn khối `APP1` (E1: EXIF, XMP, có thể có vị trí chụp) thì
+ * không nhận: cửa sổ đã vẽ lại thì không còn khối này (R6).
+ */
 function readJpeg(data: Uint8Array, view: DataView): ImageHead | null {
   let at = 2;
+  let head: ImageHead | null = null;
   while (at + 4 <= data.length) {
     if (data[at] !== 0xff) return null;
     const marker = data[at + 1] as number;
     if (marker === 0xff) at += 1; // byte đệm
     else if (marker === 0x01 || (marker >= 0xd0 && marker <= 0xd7)) at += 2; // không có phần thân
-    else if (marker === 0xd8 || marker === 0xd9 || marker === 0xda) return null;
-    else if (marker >= 0xc0 && marker <= 0xcf && marker !== 0xc4 && marker !== 0xc8 && marker !== 0xcc) {
-      return at + 9 <= data.length ? sized('image/jpeg', view.getUint16(at + 7), view.getUint16(at + 5)) : null;
-    } else {
+    else if (marker === 0xda) return head;
+    else if (marker === 0xd8 || marker === 0xd9 || marker === 0xe1) return null;
+    else {
+      if (marker >= 0xc0 && marker <= 0xcf && marker !== 0xc4 && marker !== 0xc8 && marker !== 0xcc) {
+        if (head || at + 9 > data.length) return null;
+        head = sized('image/jpeg', view.getUint16(at + 7), view.getUint16(at + 5));
+        if (!head) return null;
+      }
       const length = view.getUint16(at + 2);
       if (length < 2) return null;
       at += 2 + length;
     }
   }
-  return null;
+  return head;
 }

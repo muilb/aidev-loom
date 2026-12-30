@@ -2,8 +2,11 @@
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import type { Attachment, Id } from '@aidev/contracts';
-import { accept, type DraftInput } from './intake.ts';
+import { ApiFailure, apiError, type Attachment, type Id } from '@aidev/contracts';
+import { accept, type Accepted, type DraftInput } from './intake.ts';
+
+/** Trần số bản nháp giữ cùng lúc, cho cả app (**tạm**): đủ cho nhiều ô nhập đang soạn dở, chặn ổ đĩa đầy khi cửa sổ gửi mãi mà không bỏ. */
+export const MAX_DRAFTS = 100;
 
 export interface Draft {
   attachment: Attachment;
@@ -16,6 +19,8 @@ export interface Draft {
 export interface Drafts {
   add(input: DraftInput): Attachment;
   get(id: Id): Draft | undefined;
+  /** Nội dung đang giữ: đúng những byte sẽ gửi. */
+  read(id: Id): Uint8Array<ArrayBuffer> | undefined;
   /** Bỏ bản nháp và file của nó; không có thì thôi. */
   remove(id: Id): void;
 }
@@ -37,17 +42,26 @@ export function createDrafts({ dir, newId, onError }: DraftsDeps): Drafts {
     }
   };
   drop(dir, true);
-  return {
-    add(input) {
-      const id = newId();
-      const { attachment, data } = accept(id, input);
-      fs.mkdirSync(dir, { recursive: true });
-      const file = path.join(dir, id);
+  const hold = ({ attachment, data }: Accepted): Attachment => {
+    if (drafts.size >= MAX_DRAFTS) throw new ApiFailure(apiError('conflict', 'đang giữ quá nhiều đính kèm chưa gửi', { details: { limit: MAX_DRAFTS, actual: drafts.size + 1 } }));
+    fs.mkdirSync(dir, { recursive: true });
+    const file = path.join(dir, attachment.id);
+    try {
       fs.writeFileSync(file, data, { flag: 'wx' });
-      drafts.set(id, { attachment, file, hash: createHash('sha256').update(data).digest('hex') });
-      return attachment;
-    },
+    } catch (err) {
+      drop(file); // ổ đĩa đầy giữa chừng để lại file dở
+      throw err;
+    }
+    drafts.set(attachment.id, { attachment, file, hash: createHash('sha256').update(data).digest('hex') });
+    return attachment;
+  };
+  return {
+    add: (input) => hold(accept(newId(), input)),
     get: (id) => drafts.get(id),
+    read(id) {
+      const draft = drafts.get(id);
+      return draft && new Uint8Array(fs.readFileSync(draft.file));
+    },
     remove(id) {
       const draft = drafts.get(id);
       if (!draft) return;
