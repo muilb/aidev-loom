@@ -5,7 +5,7 @@ import path from 'node:path';
 import { createDefaultGit, type GhClient, RepoMutex } from '@aidev/adapter-git';
 import { ownBranchPrefix, type ProcessResult } from '@aidev/contracts';
 import { TEST_KEYRING } from '@aidev/kernel/testing';
-import { afterEach, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 import { type Engine, startEngine } from '../src/index.ts';
 import { tempHome } from './helpers.ts';
 
@@ -58,7 +58,26 @@ async function boot(origin: string, reply: () => Partial<ProcessResult>) {
     db.prepare("UPDATE sessions SET state = 'succeeded', budget_json = ? WHERE id = ?").run(JSON.stringify({ tokens: 400_000, turns: 30, minutes: null, decisions: { calls: 5, memoryCalls: 1 } }), S1);
   };
   const start = (input: object) => call('command', 'pr.feedback.start', { sessionId: S1, headSha: head, frameId: '0123456789abcdef', ...input });
-  return { db, errors, head, ready, start, refresh: () => call('command', 'pr.feedback.refresh', { sessionId: S1 }), graphql: () => calls.filter((a) => a[1] === 'graphql') };
+  /** Commit của người khác, nằm trên branch của PR hoặc trên base. */
+  const commit = (branch: 'pr' | 'base', files: Record<string, string>): string => {
+    git('checkout', '-q', '-B', branch, branch === 'pr' && git('branch', '--list', 'pr').toString() === '' ? head : branch === 'pr' ? 'pr' : 'refs/remotes/origin/main');
+    for (const [f, body] of Object.entries(files)) {
+      fs.mkdirSync(path.dirname(path.join(repo, f)), { recursive: true });
+      fs.writeFileSync(path.join(repo, f), body);
+    }
+    git('add', '-A');
+    git('-c', 'user.name=Bình', 'commit', '-q', '-m', 'c');
+    if (branch === 'base') git('update-ref', 'refs/remotes/origin/main', 'HEAD');
+    return git('rev-parse', 'HEAD').toString().trim();
+  };
+  git('update-ref', 'refs/remotes/origin/main', head);
+  /** "Update branch" trên GitHub: gộp base vào branch của PR. */
+  const updateBranch = (): string => {
+    git('checkout', '-q', 'pr');
+    git('-c', 'user.name=Bình', 'merge', '-q', '--no-edit', 'refs/remotes/origin/main');
+    return git('rev-parse', 'HEAD').toString().trim();
+  };
+  return { db, errors, head, ready, start, commit, updateBranch, refresh: () => call('command', 'pr.feedback.refresh', { sessionId: S1 }), graphql: () => calls.filter((a) => a[1] === 'graphql') };
 }
 
 it('R11, R12: "Đọc lại" → một truy vấn tới đúng PR, góp ý vào DB đã che secret, nơi sửa tính theo branch của PR', async () => {
@@ -100,4 +119,49 @@ it('AC-10-29 (engine): giao góp ý đã chọn → session tách từ commit cu
   expect(row?.request).toContain('Đổi tên hàm');
   expect(await s.start({ items })).toMatchObject({ ok: false, error: { code: 'conflict', reason: 'fix_running' } });
   expect(s.errors).toEqual([]);
+});
+
+describe('AC-10-43, AC-10-44: commit không do app đẩy trên PR (ba điều chặn của R8b, git thật)', () => {
+  type View = { output: { target: { newPrReason: string | null }; foreign: { count: number; authors: { name: string }[]; files: { path: string; flagged: boolean }[] } | null } };
+  async function reviewed() {
+    let head = '';
+    const s = await boot('https://github.com/acme/web.git', () => ({ stdout: answer(`${ownBranchPrefix('an')}1-sua-a`, head) }));
+    await s.ready();
+    const at = async (sha: string): Promise<View['output']> => ((head = sha), (await s.refresh() as unknown as View).output);
+    const give = async (input: object) => {
+      const r = await s.start({ headSha: head, items: [], note: 'sửa lỗi này', ...input }) as unknown as { ok: boolean; error?: { reason?: string }; output: { session: { id: string } } };
+      if (!r.ok) return r.error?.reason;
+      const pin = JSON.parse(s.db.prepare('SELECT workspace_pin_json AS pin FROM sessions WHERE id = ?').get<{ pin: string }>(r.output.session.id)?.pin ?? '') as { baseSha: string; continues?: { sha: string } };
+      return { from: pin.baseSha, continues: pin.continues?.sha ?? null };
+    };
+    return { ...s, at, give };
+  }
+
+  it.each(['.aidev/roles.yaml', '.aidev/memory/a.md', '.AIDEV/checks.yaml'])('chạm %s → không "Sửa tiếp" được, kể cả gọi thẳng lệnh; "Mở PR mới" tách từ commit của app', async (file) => {
+    const s = await reviewed();
+    const view = await s.at(s.commit('pr', { 'src/a.ts': '1', [file]: 'x' }));
+    expect([view.target.newPrReason, view.foreign?.count]).toEqual(['pr_config_changed', 1]);
+    expect(await s.give({})).toBe('pr_config_changed');
+    expect(s.db.prepare('SELECT count(*) AS n FROM sessions').get<{ n: number }>()?.n).toBe(1);
+    expect(await s.give({ newPr: true })).toEqual({ from: s.head, continues: null });
+  });
+
+  it('liệt kê đủ file các commit đó đổi, đánh dấu script, khai báo gói và `.github/`; "Sửa tiếp" tách từ commit của người review', async () => {
+    const s = await reviewed();
+    const sha = s.commit('pr', { 'src/a.ts': '1', 'package.json': '{}', 'cai.cmd': 'x', '.github/workflows/ci.yml': 'x' });
+    const view = await s.at(sha);
+    expect(view.foreign).toMatchObject({ count: 1, authors: [{ name: 'Bình' }], files: [{ path: '.github/workflows/ci.yml', flagged: true }, { path: 'cai.cmd', flagged: true }, { path: 'package.json', flagged: true }, { path: 'src/a.ts', flagged: false }] });
+    expect(await s.give({})).toEqual({ from: sha, continues: sha });
+  });
+
+  it('"Update branch": commit đã có ở base không tính, dù base đổi `.aidev/`', async () => {
+    const s = await reviewed();
+    s.commit('pr', { 'src/a.ts': '1' });
+    s.commit('base', { '.aidev/roles.yaml': 'x' });
+    s.commit('base', { 'package.json': '{}' });
+    const sha = s.updateBranch();
+    const view = await s.at(sha);
+    expect([view.target.newPrReason, view.foreign?.count, view.foreign?.files]).toEqual([null, 2, [{ path: 'src/a.ts', flagged: false }]]);
+    expect(await s.give({})).toEqual({ from: sha, continues: sha });
+  });
 });

@@ -165,7 +165,7 @@ describe('pr.feedbackSummary', () => {
     ]);
   });
 
-  it('không đọc lại bản đã lưu; dọn session đã giao thì góp ý lại là mới', async () => {
+  it('không đọc lại bản đã lưu; góp ý bị sửa sau khi giao, hoặc dọn session đã giao, thì góp ý lại là mới', async () => {
     const t = setup();
     const a = t.session('A', 1);
     const fix = t.session('D', null, { parent: a });
@@ -175,6 +175,8 @@ describe('pr.feedbackSummary', () => {
     expect((await t.summary())[0]?.newCount).toBe(1);
     expect(parse.mock.calls.filter(([text]) => text.includes('góp ý 1'))).toEqual([]);
     parse.mockRestore();
+    t.store.saveReading(t.ref(a), { reading: reading([item('1', { body: 'sửa sau khi giao' }), item('2')]), foreign: null, newPrReason: null }, null);
+    expect((await t.summary())[0]?.newCount).toBe(2);
     t.store.forget(fix);
     expect((await t.summary())[0]?.newCount).toBe(2);
   });
