@@ -67,8 +67,8 @@ const PASSES: readonly (readonly [RegExp, Replacer])[] = [
 
 /**
  * Ký tự định dạng không nhìn thấy: nhóm Cf của Unicode (U+200B, U+200D, U+2060, U+FEFF, dấu gạch mềm, ký tự đổi chiều, ký tự
- * thẻ…), bộ chọn biến thể và U+034F. Chen giữa một khoá thì khoá vẫn đọc được nhưng mẫu không khớp, nên mẫu được dò trên bản đã
- * bỏ các ký tự này. Phần không bị che giữ nguyên từng ký tự, kể cả U+200D của emoji ghép.
+ * thẻ…), bộ chọn biến thể và U+034F. Mẫu được dò trên bản đã bỏ các ký tự này; phần không bị che giữ nguyên từng ký tự, kể cả
+ * U+200D của emoji ghép.
  */
 const FORMAT = /[\p{Cf}\u034F\uFE00-\uFE0F\u{E0100}-\u{E01EF}]/u;
 const FORMAT_ALL = new RegExp(FORMAT.source, 'gu');
