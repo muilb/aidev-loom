@@ -2,6 +2,12 @@
   "transcript": {
     "label": "会話",
     "you": "あなた",
+    "draftTag": "タスクを下書き",
+    "draftExtra": "アプリが追加した内容",
+    "draftImplied": "ここまでの会話から",
+    "suggestTag": "AI に提案してもらう",
+    "suggestImplied": "次のスプリントの提案",
+    "draftWriting": "タスクの下書きを作成中…",
     "codeBlock": "コードブロック",
     "turn": "{{provider}} · {{model}} · ターン {{turn}}",
     "empty": "まだ内容がありません。",
