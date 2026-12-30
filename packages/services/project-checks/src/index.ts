@@ -10,3 +10,4 @@ export { proposeChecks } from './propose.ts'; // R13 (T-08-26)
 export type { RepoRootPort } from './propose.ts';
 export { selfTestChecks } from './self-test.ts';
 export type { SelfTestPort, SelfTestProject } from './self-test.ts';
+export { type ChecksFilePort, writeChecksDraft } from './write.ts'; // R16 (T-08-30)
