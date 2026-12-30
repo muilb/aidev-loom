@@ -9,6 +9,8 @@
 /packages/services/settings/          @muilb
 /packages/services/project/           @muilb
 /packages/services/project-cleanup/   @muilb
+# ADR-029: phần của tab Checks tách từ `project` và `config`.
+/packages/services/project-checks/    @muilb
 /packages/services/agents/            @muilb
 /packages/services/workflow-catalog/  @muilb
 /packages/services/diagnostics/       @muilb

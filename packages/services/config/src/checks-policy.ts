@@ -1,9 +1,7 @@
 // `.aidev/checks.yaml` (loại chức năng, chỉ commit cấu hình) và `.aidev/policy.yaml` (loại ràng buộc, hợp với bản nhóm)
-// + query `project.checks` + R6 (workflow có bước `check` mà thiếu `checks.yaml` / thiếu tên) — F08 R6, 02 §3.9b, §8.2;
-// T-08-06. Đọc git qua `ConfigGitPort` (engine-host nối bằng adapters/git); chỉ đọc commit, không đọc working tree.
+// — 02 §3.9b, §8.2; T-08-06. Query `project.checks` và R6 ở `service-project-checks` (ADR-029). Đọc git qua `ConfigGitPort` (engine-host nối bằng adapters/git); chỉ đọc commit, không đọc working tree.
 import {
-  ApiFailure, type ChecksFile, ChecksFileSchema, CheckWithSchema, DEFAULT_POLICY, type PolicyFile, PolicyFileSchema,
-  type ApiOutput, apiError, checkDefs, checkSchemaVersion, mergePolicy,
+  type ApiOutput, type ChecksFile, ChecksFileSchema, DEFAULT_POLICY, type PolicyFile, PolicyFileSchema, checkSchemaVersion, mergePolicy,
 } from '@aidev/contracts';
 import type { ConfigDoc, ConfigGitPort } from './git-port.ts';
 import { type TeamConfigProblem, type TeamProjectRef, readTeamDoc } from './team.ts';
@@ -70,50 +68,4 @@ export async function readPolicy(git: ConfigGitPort, project: TeamProjectRef): P
   const team = parsePolicySide(teamDoc, 'team', problems);
   const local = localDoc !== null && localDoc.sha === teamDoc?.sha ? null : parsePolicySide(localDoc, 'local', problems);
   return { policy: mergePolicy(DEFAULT_POLICY, ...[team, local].filter((p): p is PolicyFile => p !== null)), problems };
-}
-
-/** Lỗi R6 theo đường dẫn trong workflow (`steps.<i>.with.checks[.<j>]`), cùng dạng `fieldErrors` của `validation_failed`. */
-export type WorkflowChecksErrors = Record<string, string>;
-
-/**
- * F08 R6: workflow có bước `check` mà `checks.yaml` thiếu / không dùng được, hoặc tên check không có trong file → lỗi rõ
- * khi tạo session (không âm thầm bỏ qua). Không có bước `check` → `{}` (không cần `checks.yaml`).
- * `with` sai schema đã bị validate workflow bắt (quy tắc 2), ở đây bỏ qua.
- */
-export function workflowChecksErrors(read: ChecksRead, steps: readonly { uses: string; with?: Record<string, unknown> | undefined }[]): WorkflowChecksErrors {
-  const out: WorkflowChecksErrors = {};
-  const names = new Set(read.file ? Object.keys(read.file.checks) : []);
-  steps.forEach((s, i) => {
-    if (s.uses !== 'check') return;
-    const w = CheckWithSchema.safeParse(s.with);
-    if (!w.success) return;
-    if (!read.file) {
-      out[`steps.${i}.with.checks`] = read.problem === 'unsupported_major' ? `checks_unsupported_major: ${read.message ?? ''}` : `checks_${read.problem ?? 'missing'}`;
-      return;
-    }
-    w.data.checks.forEach((n, j) => {
-      if (!names.has(n)) out[`steps.${i}.with.checks.${j}`] = `check_unknown: ${n}`;
-    });
-  });
-  return out;
-}
-
-export interface ProjectChecksDeps {
-  git: ConfigGitPort;
-  project: (id: string) => TeamProjectRef | undefined;
-}
-
-/** `project.checks({projectId})` (F08 §6, F12 R23 tab Checks). */
-export async function projectChecks(deps: ProjectChecksDeps, projectId: string): Promise<ApiOutput<'project.checks'>> {
-  const p = deps.project(projectId);
-  if (!p) throw new ApiFailure(apiError('not_found', 'Không có project', { reason: 'project_not_found' }));
-  const read = await readChecks(deps.git, p);
-  return {
-    configSha: read.configSha,
-    problem: read.problem,
-    message: read.message,
-    checks: read.file ? checkDefs(read.file) : [],
-    sharedCache: read.file?.shared_cache ?? {},
-    cacheDirs: read.file?.cache_dirs ?? [],
-  };
 }
