@@ -203,7 +203,7 @@ Phạm vi: F10 R8b, R11–R16 (AC-10-29 … 44); F03 R1e, R16 (AC-03-29 … 31);
 ## P4.1 Tóm tắt
 
 - **11 task**, mỗi task một PR dưới 400 dòng. Một package mới, một migration (**011**), không thêm thư viện, không nâng trần nào. Trạm không đổi.
-- Làm ngay sau F17, trước F07. F07 dùng migration **012**.
+- Làm ngay sau F17, trước F07. F17 dùng migration **012**, F07 lấy số kế tiếp lúc gộp (dự kiến 013).
 - Thứ tự: T-10-34 trước. Sau đó ba nhánh song song: đọc PR (35 → 36 → 37), đẩy vào PR cũ (38, rồi 43), và khung màn hình (40, dùng dữ liệu giả). T-10-39 nối chúng lại,
   rồi 41, 45 và 42.
 

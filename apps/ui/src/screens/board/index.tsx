@@ -1,6 +1,6 @@
 // Màn Bảng việc (F17 §5, F16 R2; T-17-18): khung màn, sidebar, trang hướng dẫn nối trạm.
 import type { ApiOutput, BoardSnapshot, BoardStatus } from '@aidev/contracts';
-import { createContext, useContext, useEffect, useRef, useState } from 'react';
+import { createContext, useContext, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 import { ScreenHead } from '../../components/ScreenHead.tsx';
@@ -15,6 +15,7 @@ import { BoardColumns } from './BoardColumns.tsx';
 import { BoardSidebar } from './BoardSidebar.tsx';
 import { ConnectGuide } from './ConnectGuide.tsx';
 import { ConnectionBand } from './ConnectionBand.tsx';
+import { PlanView } from './plan/PlanView.tsx';
 import { RunButtons, WaitLine } from './RunBar.tsx';
 import { SprintButton } from './SprintButton.tsx';
 import { SprintLine } from './SprintLine.tsx';
@@ -22,6 +23,7 @@ import { OpenCard } from './OpenCard.tsx';
 import { NEW_CARD, useOpenCard } from './useOpenCard.ts';
 import { visibleCards, type BoardFilter } from './model.ts';
 import { useBoard, useBoardEvents, useBoardStatus } from './useBoard.ts';
+import { useBoardPage } from './useBoardPage.ts';
 import './board.css';
 
 function LoadError({ error }: { error: unknown }) {
@@ -51,32 +53,23 @@ function useBoardFilter(board: BoardSnapshot) {
   return [filter, setFilter] as const;
 }
 
-/** Màn nhận việc thay chỗ của bảng; đóng thì focus về nút đã mở nó. */
-function useAcceptView() {
-  const [accepting, setAccepting] = useState(false);
-  const acceptButton = useRef<HTMLButtonElement>(null);
-  const was = useRef(false);
-  useEffect(() => {
-    if (was.current && !accepting) acceptButton.current?.focus();
-    was.current = accepting;
-  }, [accepting]);
-  return { accepting, setAccepting, acceptButton };
-}
-
 function BoardView({ projectId, data: { board, local }, connected }: { projectId: string; data: Loaded; connected: boolean }) {
   const { t } = useTranslation('f17');
   const head = useContext(HeadSlot);
-  const { openId, open, close } = useOpenCard();
+  const { openId, open, close, onKeyDown } = useOpenCard();
   const isOpen = openId === NEW_CARD || board.cards.some((c) => c.card.id === openId);
   const me = useSettings().data?.board?.joined?.memberId ?? null;
   const [filter, setFilter] = useBoardFilter(board);
-  const { accepting, setAccepting, acceptButton } = useAcceptView();
+  const { page, open: openPage, close: closePage, buttons } = useBoardPage();
   return (
     <>
       <BoardSidebar board={{ sprints: board.sprints, filter, onChange: setFilter, sprintButton: <SprintButton projectId={projectId} board={board} readOnly={!connected} /> }} />
-      {head && !accepting && createPortal(
+      {head && page === null && createPortal(
         <div className="bd-actions">
-          <button ref={acceptButton} type="button" className="sh-btn" disabled={!connected} onClick={() => setAccepting(true)}>
+          <button ref={buttons.plan} type="button" className="sh-btn" onClick={() => openPage('plan')}>
+            {t('plan.open')}
+          </button>
+          <button ref={buttons.accept} type="button" className="sh-btn" disabled={!connected} onClick={() => openPage('accept')}>
             {t('accept.open', { count: waitingForMe(board.cards, local, me) })}
           </button>
           <button type="button" className="sh-btn sh-btn-primary bd-add" disabled={!connected} onClick={() => open(NEW_CARD)}>
@@ -85,16 +78,10 @@ function BoardView({ projectId, data: { board, local }, connected }: { projectId
         </div>,
         head,
       )}
-      {accepting ? <AcceptView projectId={projectId} board={board} readOnly={!connected} onClose={() => setAccepting(false)} /> : (
-      <div
-        className={isOpen ? 'bd-body bd-body-open' : 'bd-body'}
-        // Khung thẻ không chặn bảng, nên `Esc` đóng được khung cả khi con trỏ đang ở bảng.
-        onKeyDown={(e) => {
-          if (openId === null || e.key !== 'Escape' || e.defaultPrevented || e.nativeEvent.isComposing) return;
-          e.stopPropagation();
-          close();
-        }}
-      >
+      {page === 'accept' && <AcceptView projectId={projectId} board={board} readOnly={!connected} onClose={closePage} />}
+      {page === 'plan' && <PlanView projectId={projectId} board={board} local={local} me={me} offline={!connected} onClose={closePage} />}
+      {page === null && (
+      <div className={isOpen ? 'bd-body bd-body-open' : 'bd-body'} onKeyDown={onKeyDown}>
         <div className="bd-main">
           <SprintLine sprint={board.sprints.find((s) => s.id === filter.sprintId)} />
           <BoardColumns projectId={projectId} board={board} local={local} shown={visibleCards(board.cards, filter, me)} sprintId={filter.sprintId} me={me} readOnly={!connected} openId={openId} onOpen={open} />

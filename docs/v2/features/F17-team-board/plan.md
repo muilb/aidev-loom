@@ -285,7 +285,7 @@ Phải quyết trước T-17-19: xem câu hỏi 1 ở §10. T-17-18 nhỏ, vẫn
 |---|---|
 | Hình dạng kế hoạch, `plannedCard`, `planItemState` (thẻ đi được chưa, còn thiếu gì) | `contracts/src/board/plan.ts`: màn hình và engine cùng gọi, bên trong là `readyGaps` của R5 |
 | Lệnh `board.plan.*`, tiến độ lần đưa đi | `contracts/src/api/board.ts` |
-| Bảng `board_plan`: `project_id` khoá chính, `rev`, `plan_json`, `send_json`, `updated_at` | `adapters/store`, migration **013** |
+| Bảng `board_plan`: `project_id` khoá chính, `rev`, `plan_json`, `send_json`, `updated_at`, `member_id` (người đã nối trạm lúc lưu; lúc nối lại, dòng của người khác bị xoá) | `adapters/store`, migration **012** |
 | Giữ bản nháp; gửi theo loạt | gói mới `packages/services/board-plan` (ADR-031) |
 | Nối lệnh, cổng gửi tới trạm và bảng đang có | `service-board/src/handlers.ts` |
 | Màn hình | `apps/ui/src/screens/board/plan/` |
@@ -304,6 +304,7 @@ Lần đưa đi (`send.ts`) đổi kế hoạch thành các bước:
 - **Mã và nội dung của mọi lệnh được ghi vào `send_json` trước khi gửi lệnh đầu tiên**, để gửi lại đúng mã với đúng nội dung. Nội dung đi qua cửa gửi duy nhất (che secret) như mọi lệnh khác.
 - **Số bản mới sau `card.update`**: trạm trả lời thì engine ghi `rev` trả về vào dòng của thẻ trong `plan_json`, cùng một transaction với `step: 'assigned'`, trước khi gửi `card.move`. Mất câu trả lời thì kế hoạch còn `rev` cũ mà bảng đã có bản mới, nên "Đưa tiếp" gửi lại lệnh cũ với mã cũ **trước** khi so bản: trạm trả đúng kết quả lần trước, kèm số bản. Chỉ thẻ không còn lệnh nào chờ trả lời mới đem so.
 - Mở app khi `send_json` còn `sending` → đổi thành `stopped`, chờ người dùng bấm "Đưa tiếp". App không tự gửi.
+- Nối lại trạm khi còn lệnh chưa có kết quả → `reason` của lần đưa đi thành `not_joined`. Màn hình thấy `stopped`, `not_joined` trong lúc trạm đang nối thì hiện câu nhắc ở R41.
 - Thêm vào sprint đang mở: thẻ sang `ready` thì trạm tự gắn sprint đang mở, nên engine kiểm ngay trước **mỗi lần bắt đầu và đưa tiếp** rằng sprint đang mở đúng là sprint đã chọn. Sprint khác → `stopped`, lý do `sprint_already_open`.
 - Kế hoạch đổi trong lúc `stopped` → thẻ nào còn nguyên `rev`, người, cỡ thì giữ mã cũ; thẻ khác có mã mới. Thẻ đã `assigned` thì chỉ còn lệnh chuyển.
 - Thẻ đã `ready` ra khỏi `plan` ngay khi trạm trả lời; `send` vẫn giữ để đếm "5/9".
