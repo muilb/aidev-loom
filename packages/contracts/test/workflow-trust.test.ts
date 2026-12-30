@@ -248,6 +248,7 @@ describe('T-05-09 trust_required và trust_granted', () => {
     const wf = { id: 'fix', file: '.aidev/workflows/fix.yaml', hash: H, prompts: 2, filesHash: H2 };
     const event: DomainEventPayloads['trust_granted'] = { projectId: PID, configSha: SHA, workflow: wf };
     expect(ok(granted, event)).toBe(true);
+    expect(ok(granted, { ...event, workflow: { ...wf, file: 'workflows/fix.yaml', commands: 1 } })).toBe(true);
     for (const configSha of [SHA, null]) expect(ok(granted, { projectId: PID, commandsHash: H, configSha })).toBe(true);
     for (const bad of [{ projectId: PID, configSha: SHA }, { ...event, commandsHash: H }, { ...event, configSha: null }, { ...event, workflow: { ...wf, prompts: WORKFLOW_LIMITS.maxSteps + 1 } }, { ...event, workflow: { ...wf, files: [] } }]) {
       expect(ok(granted, bad), JSON.stringify(bad)).toBe(false);
@@ -399,12 +400,12 @@ describe('T-05-25 xác nhận workflow của người dùng sửa ngoài app (F0
   const files = workflowTrustFiles(parse(user)) ?? [];
   const accept = { source: 'user', id: 'fix', configSha: null, files };
 
-  it('AC-05-15 (một phần: contract): trustInfo không cần project; base và fork vẫn cần', () => {
+  it('F05 R2b (một phần: contract): trustInfo không cần project; base và fork vẫn cần', () => {
     for (const good of [{}, { projectId: PID }, { projectId: PID, base: { kind: 'local', branch: 'wip' } }]) expect(ok(view.input, { source: 'user', id: 'fix', ...good })).toBe(true);
     for (const bad of [{ base: { kind: 'local', branch: 'wip' } }, { forkFrom: SID }]) expect(ok(view.input, { source: 'user', id: 'fix', ...bad })).toBe(false);
   });
 
-  it('AC-05-15 (một phần: contract): file của người dùng không có commit; không lẫn file hay commit của hai nguồn', () => {
+  it('F05 R2b (một phần: contract): file của người dùng không có commit; không lẫn file hay commit của hai nguồn', () => {
     expect(ok(view.output, user)).toBe(true);
     expect(ok(view.output, { ...user, configSha: SHA })).toBe(true);
     for (const bad of [
@@ -413,7 +414,7 @@ describe('T-05-25 xác nhận workflow của người dùng sửa ngoài app (F0
     ]) expect(ok(view.output, bad), JSON.stringify(bad).slice(0, 200)).toBe(false);
   });
 
-  it('AC-05-15 (một phần: contract): trust gửi lại đủ file đã hiện; commit có khi và chỉ khi có project', () => {
+  it('F05 R2b (một phần: contract): trust gửi lại đủ file đã hiện; commit có khi và chỉ khi có project', () => {
     expect(files.map((f) => f.path)).toEqual(['workflows/fix.yaml', 'workflows/prompts/code.md', 'workflows/prompts/docs.md']);
     expect(ok(trustInput, accept)).toBe(true);
     expect(ok(trustInput, { ...accept, projectId: PID, configSha: SHA })).toBe(true);
@@ -429,7 +430,7 @@ describe('T-05-25 xác nhận workflow của người dùng sửa ngoài app (F0
     for (const bad of ['workflows', 'workflows/', 'workflows/../x', '/workflows/a', 'C:/workflows/a', 'workflows\\a', 'workflows/a\u200bb', '.aidev/workflows/a.yaml']) expect(ok(UserWorkflowPathSchema, bad), JSON.stringify(bad)).toBe(false);
   });
 
-  it('AC-05-15 (một phần: contract): lỗi trust_required nói rõ nguồn; chỉ nguồn user mới được thiếu project và commit', () => {
+  it('F05 R2b (một phần: contract): lỗi trust_required nói rõ nguồn; chỉ nguồn user mới được thiếu project và commit', () => {
     const err = (trust: object) => ok(ApiErrorSchema, { code: 'trust_required', message: 'x', trust });
     const diff = { projectId: null, added: [], changed: [], removed: [] };
     const part = { source: 'user', id: 'fix', configSha: null, files: [{ kind: 'workflow', path: 'workflows/fix.yaml', reason: 'changed' }] };
