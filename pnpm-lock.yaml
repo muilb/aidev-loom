@@ -467,6 +467,9 @@ importers:
       '@aidev/service-workflow-catalog':
         specifier: workspace:*
         version: link:../services/workflow-catalog
+      '@aidev/service-workflow-dry-run':
+        specifier: workspace:*
+        version: link:../services/workflow-dry-run
       '@aidev/service-workflow-library':
         specifier: workspace:*
         version: link:../services/workflow-library
@@ -796,6 +799,18 @@ importers:
       '@aidev/service-agents':
         specifier: workspace:*
         version: link:../agents
+
+  packages/services/workflow-dry-run:
+    dependencies:
+      '@aidev/contracts':
+        specifier: workspace:*
+        version: link:../../contracts
+      '@aidev/kernel':
+        specifier: workspace:*
+        version: link:../../kernel
+      '@aidev/service-workflow-library':
+        specifier: workspace:*
+        version: link:../workflow-library
 
   packages/services/workflow-library:
     dependencies:

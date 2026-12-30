@@ -20,6 +20,7 @@
 /packages/services/review/            @muilb
 # ADR-028: workflow của người dùng (F05, T-05-19).
 /packages/services/workflow-library/  @muilb
+/packages/services/workflow-dry-run/  @muilb
 /packages/services/config/            @muilb
 # ADR-027: phần finding tách từ `review`.
 /packages/services/findings/          @muilb

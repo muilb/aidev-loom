@@ -12,7 +12,7 @@ export { type PreviewPorts, type PreviewProjectInfo, previewParams, previewSteps
 export type { ProjectCheckPorts, ProjectConfigCheck } from './project-check.ts';
 export { type WorkflowStoreDeps, type WorkflowTextPort, type WorkflowWrite, type WriteClash } from './store.ts';
 export { type UserWorkflowDir, type UserWorkflowText, userWorkflowSource } from './user-source.ts';
-export { type Draft, type DraftPorts, validateDraft } from './validate.ts';
+export { type Draft, type DraftPorts, fileKey, validateDraft, validWorkflow } from './validate.ts';
 
 export function registerWorkflowLibraryHandlers(router: KernelRouter, ports: DraftPorts, project: ProjectCheckPorts = {}): void {
   router.handle('workflow.schema', () => workflowJsonSchemas());
