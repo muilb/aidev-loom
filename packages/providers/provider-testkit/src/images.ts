@@ -4,20 +4,35 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import type { AgentImage } from '@aidev/contracts';
-import type { ContractCase, ContractHarness, TurnSpec } from './contract.ts';
+import type { BaseHarness, ContractCase, TurnSpec } from './case.ts';
 import { assertTurnInvariants, runTurn, terminalOf } from './turn.ts';
 
+/**
+ * Provider có nhận ảnh không (F18 R11, R15):
+ * - hàm: có nhận; `sent()` = ảnh vendor nhận ở lượt cuối, theo thứ tự (`null` = lượt chưa mở);
+ * - `none`: không nhận; khi đó mọi model phải khai `image: false`, để lõi không gửi ảnh tới đây;
+ * - `unobservable`: chạy thật với vendor nên không xem được phần đã gửi; bản phát lại kiểm thay.
+ */
+export type ImageSupport = (() => TurnSpec & { sent(): readonly { mediaType?: string; bytes: Uint8Array }[] | null }) | 'none' | 'unobservable';
+
 export interface ImageHarness {
-  /**
-   * F18 R15: `sent()` = ảnh vendor nhận ở lượt cuối, theo thứ tự (`null` = lượt chưa mở). Provider thêm sau chưa khai thì bỏ qua case.
-   */
-  images?(): TurnSpec & { sent(): readonly { mediaType?: string; bytes: Uint8Array }[] | null };
+  /** Bắt buộc khai: thiếu thì ảnh có thể mất mà không test nào báo. */
+  images: ImageSupport;
 }
 
 /** F18 R15: ảnh tới vendor đủ, đúng thứ tự; ảnh không đọc được thì lượt báo lỗi, không chạy thiếu ảnh. */
-export function imageCases(h: ContractHarness): ContractCase[] {
-  const images = h.images?.bind(h);
-  if (!images) return [];
+export function imageCases(h: BaseHarness & ImageHarness): ContractCase[] {
+  const { images } = h;
+  if (images === 'unobservable') return [];
+  if (images === 'none') {
+    return [{
+      name: 'F18 R11: không nhận ảnh → mọi model khai `image: false`',
+      async run() {
+        const open = (await h.basic().provider.listModels()).filter((m) => m.capabilities.image !== false).map((m) => m.id);
+        assert.deepEqual(open, [], 'model không khai thì lõi vẫn gửi ảnh, và provider này sẽ bỏ mất');
+      },
+    }];
+  }
   const withFiles = async (run: (files: AgentImage[]) => Promise<void>): Promise<void> => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'aidev-anh-'));
     try {
@@ -45,7 +60,7 @@ export function imageCases(h: ContractHarness): ContractCase[] {
       }),
     },
     {
-      name: 'F18 R11, R15: một ảnh không đọc được → error internal, vendor không nhận lượt nào',
+      name: 'F18 R11, R15: một ảnh không đọc được → error internal nói ảnh thứ mấy, không lộ đường dẫn; vendor không nhận lượt nào',
       run: () => withFiles(async (files) => {
         const s = images();
         fs.rmSync(files[1]?.path ?? '');
@@ -53,6 +68,8 @@ export function imageCases(h: ContractHarness): ContractCase[] {
         assertTurnInvariants(events);
         const end = terminalOf(events);
         assert.ok(end?.type === 'error' && end.code === 'internal', JSON.stringify(end));
+        assert.match(end.message, /ảnh thứ 2/);
+        assert.ok(!end.message.includes(path.basename(path.dirname(files[1]?.path ?? ''))), end.message);
         assert.equal(s.sent(), null, 'lượt vẫn mở dù thiếu ảnh');
       }),
     },

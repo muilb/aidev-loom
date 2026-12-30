@@ -130,9 +130,9 @@ export interface AgentGateway {
   /**
    * Dự phòng lúc chạy (02 §7.2, F06 R5b): chuyển vai trò sang mục kế tiếp trong chuỗi đã snapshot, ghi `agent_fallback`; lượt sau của
    * vai trò dùng agent mới. Không bật `onUnavailable: next` hoặc không còn mục dùng được → null. `images`: lượt có gửi ảnh → bỏ qua
-   * model khai không nhận ảnh, ghi vào `skipped` của event (F18 R11).
+   * model khai không nhận ảnh, ghi vào `skipped` của event; chỉ còn những model như vậy → `no_image` (F18 R11).
    */
-  fallback?(role: string, reason: 'quota' | 'model_unavailable', images?: boolean): Promise<AgentChoice | null>;
+  fallback?(role: string, reason: 'quota' | 'model_unavailable', images?: boolean): Promise<AgentChoice | 'no_image' | null>;
   /** Ghi event `agent_rate_limited {provider, model, waitMs, retryAt}` (retryAt = epoch ms, `providers.status` đọc) (02 §5) trước khi bước chờ. */
   noteRateLimited(agent: AgentChoice, waitMs: number): void;
 }

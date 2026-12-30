@@ -22,6 +22,8 @@ const flow = (...steps: [string, string][]) => WorkflowSchema.parse({
 });
 
 let images: AgentImage[] | undefined;
+/** Kết quả từng lần gọi `fallback`. */
+let gave: unknown[] = [];
 /** Bước gọi `fallback` mỗi khi lượt báo hết hạn mức, như steps/agent. */
 const STEP: StepType = {
   ...TEST_AGENT_STEP,
@@ -31,7 +33,9 @@ const STEP: StepType = {
       const r = await ctx.agents.run({ role, profile: 'read-only', prompt, maxTurns: 5, timeoutMin: 1, continueSession: false, ...(images ? { attachments: images } : {}) });
       if (r.ok) return { status: 'passed', output: { finalText: r.finalText } };
       if (r.code !== 'quota' && r.code !== 'model_unavailable') return { status: 'failed', reason: 'step_failed', findings: [] };
-      if (!(await ctx.agents.fallback?.(role, r.code, images !== undefined))) return { status: 'failed', reason: 'agent_quota', findings: [] };
+      const to = await ctx.agents.fallback?.(role, r.code, images !== undefined);
+      gave.push(to ?? null);
+      if (!to || to === 'no_image') return { status: 'failed', reason: 'agent_quota', findings: [] };
     }
   },
 };
@@ -57,6 +61,7 @@ async function run(o: Setup, ...quota: number[]) {
   const errors: unknown[] = [];
   const checked: string[] = [];
   images = o.images;
+  gave = [];
   const own = (m: ModelInfo): ModelInfo =>
     ({ ...m, capabilities: { ...m.capabilities, ...(o.noImage?.includes(m.id) ? { image: false } : o.image?.includes(m.id) ? { image: true } : {}) } });
   const a = scriptedProvider('aa');
@@ -141,9 +146,13 @@ describe('kernel/runner — ctx.agents.fallback (T-06-57)', () => {
     expect(unknown.turns().at(-1)).toBe('s1:aa/mid');
   });
 
-  it('F18 R11: mọi model còn lại đều không nhận ảnh → không chuyển, không chạy thiếu ảnh', async () => {
+  it('F18 R11: mọi model còn lại đều không nhận ảnh → không chuyển, không chạy thiếu ảnh, nói rõ là do ảnh', async () => {
     const t = await run({ steps: [['s1', 'planner']], roles: { planner: { ...NEXT, rest: [ref('aa', 'mid')] } }, images: [IMAGE], noImage: ['mid'] }, 1);
-    expect([t.turns(), t.events(), t.state()]).toEqual([['s1:aa/big'], [], 'failed']);
+    expect([t.turns(), t.events(), t.state(), gave]).toEqual([['s1:aa/big'], [], 'failed', ['no_image']]);
+    h?.dispose();
+    // Hết chuỗi mà không mục nào bị bỏ vì ảnh thì không đổ cho ảnh.
+    await run({ steps: [['s1', 'planner']], roles: { planner: { ...NEXT, rest: [] } }, images: [IMAGE] }, 1);
+    expect(gave).toEqual([null]);
   });
 
   const PAIR: [string, string][] = [['code', 'implementer'], ['review', 'reviewer']];

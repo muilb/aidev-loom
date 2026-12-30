@@ -101,8 +101,9 @@ async function remaining(d: FallbackDeps, r: ResolvedRole, used: readonly AgentC
  * → null: bước `failed` như khi không có dự phòng. Đăng nhập, model, năng lực, phạm vi đọc và ràng buộc nhóm do `resolveAgent`
  * kiểm lại từng mục; `diversity` và ràng buộc provider lúc tạo session lấy theo snapshot. `images`: lượt có ảnh → mục khai không nhận
  * ảnh bị bỏ qua và ghi vào event; không rõ có nhận không thì vẫn dùng (F18 R11).
+ * Chỉ còn những mục như vậy → `no_image`, để bước báo đúng lý do.
  */
-export async function switchAgent(d: FallbackDeps, role: string, reason: FallbackReason, images = false): Promise<AgentChoice | null> {
+export async function switchAgent(d: FallbackDeps, role: string, reason: FallbackReason, images = false): Promise<AgentChoice | 'no_image' | null> {
   const r = d.snapshot.agents[role];
   if (r?.onUnavailable !== 'next') return null;
   const { db, events } = d.services;
@@ -130,6 +131,7 @@ export async function switchAgent(d: FallbackDeps, role: string, reason: Fallbac
   } catch (err) {
     // Không kiểm lại được điều kiện (vd. vai trò của project vừa đổi) → không chuyển.
     d.rt.onError?.(err);
+    return null;
   }
-  return null;
+  return skipped.length > 0 ? 'no_image' : null;
 }

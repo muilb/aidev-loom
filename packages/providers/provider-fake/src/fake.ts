@@ -156,10 +156,12 @@ export function createFakeProvider(opts: FakeProviderOptions): FakeProvider {
       calls.push(input);
       const got: FakeImage[] = [];
       images.push(got);
-      try {
-        for (const a of input.attachments ?? []) got.push({ mediaType: a.mediaType, bytes: fs.readFileSync(a.path) });
-      } catch (e) {
-        return runScript([{ kind: 'fail', message: `fake: ${e instanceof Error ? e.message : String(e)}`, code: 'internal' }], input);
+      for (const [i, a] of (input.attachments ?? []).entries()) {
+        try {
+          got.push({ mediaType: a.mediaType, bytes: fs.readFileSync(a.path) });
+        } catch {
+          return runScript([{ kind: 'fail', message: `fake: không đọc được ảnh thứ ${i + 1}`, code: 'internal' }], input);
+        }
       }
       return runScript(typeof opts.script === 'function' ? opts.script(input) : opts.script, input);
     },

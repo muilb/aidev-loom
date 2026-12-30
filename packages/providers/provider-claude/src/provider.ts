@@ -6,6 +6,7 @@ import { query as sdkQuery, type ModelInfo as SdkModelInfo, type Options, type S
 import {
   agentError,
   pickAgentEnv,
+  readImages,
   type AgentEvent,
   type AgentProvider,
   type AgentRunInput,
@@ -211,10 +212,10 @@ type UserContent = Exclude<SDKUserMessage['message']['content'], string>;
  * T-18-01 đo cả hai thứ tự, đổi thì chỉ đổi ở đây. Đọc lỗi thì ném: không gửi thiếu ảnh.
  */
 export async function userContent(text: string, images: AgentRunInput['attachments'] = []): Promise<UserContent> {
-  const blocks = images.map(async (a) => ({
+  const blocks = await readImages(images, async (a) => ({
     type: 'image' as const, source: { type: 'base64' as const, media_type: a.mediaType, data: await fs.promises.readFile(a.path, 'base64') },
   }));
-  return [{ type: 'text', text }, ...(await Promise.all(blocks))];
+  return [{ type: 'text', text }, ...blocks];
 }
 
 /**

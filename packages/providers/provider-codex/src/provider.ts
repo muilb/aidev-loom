@@ -9,6 +9,7 @@ import { Codex, type CodexOptions, type Input, type ThreadEvent, type ThreadOpti
 import {
   agentError,
   pickAgentEnv,
+  readImages,
   type AgentEvent,
   type AgentProvider,
   type AgentRunInput,
@@ -209,7 +210,7 @@ export function buildThreadOptions(input: AgentRunInput, cwd: string = input.cwd
 /** Prompt của lượt; có ảnh đính kèm (F18 R15) thì kèm đường dẫn. Kiểm trước là file đọc được: không gửi thiếu ảnh. */
 async function codexInput({ prompt, attachments = [] }: AgentRunInput): Promise<Input> {
   if (attachments.length === 0) return prompt;
-  await Promise.all(attachments.map((a) => fs.promises.access(a.path, fs.constants.R_OK)));
+  await readImages(attachments, (a) => fs.promises.access(a.path, fs.constants.R_OK));
   return [{ type: 'text', text: prompt }, ...attachments.map((a) => ({ type: 'local_image' as const, path: a.path }))];
 }
 
