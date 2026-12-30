@@ -34,7 +34,7 @@ export function cleanupPort(d: CleanupDeps): CleanupPort {
       await d.beforeGit?.(req.path);
       await d.workspace.removeWorktree(req);
     },
-    listHalfWorktrees: async ({ repo }) => halves(repo).map(({ sessionId, path, branch }) => ({ sessionId, path, branch })),
+    listHalfWorktrees: async ({ repo }) => halves(repo),
     async removeHalfWorktree({ repo, path, idle }) {
       const half = halves(repo).find((h) => h.path === path);
       // Vừa có lần chạy lại dọn xong hoặc nhận lại thư mục này.

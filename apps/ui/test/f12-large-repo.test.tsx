@@ -126,19 +126,19 @@ describe('Tab Repo lớn (T-12-32, F12 R3d)', () => {
   it('T-10-44: thư mục tạo dở có nhãn riêng và lời giải thích; có file lạ → nói tên file, không báo "gỡ lỗi"', async () => {
     const env = await setup({
       worktrees: [
-        { sessionId: '01JF0000000000000000000008', path: 'D:\\w\\s8', branch: 'aidev/dev/8-s8', endedAt: null, unfinished: true, foreign: 'ghi chú\u202e.md', sizeBytes: 10 },
+        { sessionId: '01JF0000000000000000000008', path: 'D:\\w\\s8', branch: 'aidev/dev/8-s8', endedAt: ENDED, unfinished: 'session_gone', foreign: { reason: 'file', path: 'ghi chú\u202e.md' }, sizeBytes: 10 },
         { sessionId: '01JF0000000000000000000009', path: 'D:\\w\\s9', branch: 'aidev/dev/9-s9', endedAt: ENDED, sizeBytes: 10 },
       ],
     });
     await env.user.click(screen.getByRole('button', { name: 'Dọn worktree…' }));
     const dlg = await screen.findByRole('group', { name: 'Gỡ 2 worktree?' });
     const rows = within(dlg).getAllByRole('listitem').map((li) => li.textContent ?? '');
-    expect(rows[0]).toMatch(/^tạo dở.*session không còn trong dữ liệu/);
+    expect(rows[0]).toMatch(/^tạo dở.*bắt đầu tạo .*session không còn trong dữ liệu/);
     expect(rows[1]).not.toMatch(/tạo dở/);
     expect(within(dlg).getByText(/agent chưa chạy trong đó/)).toBeTruthy();
     await env.user.click(within(dlg).getByRole('button', { name: 'Gỡ worktree' }));
     const result = await screen.findByRole('status', { name: 'Kết quả dọn' });
-    expect(within(result).getByText('không gỡ, có thứ không phải do lần tạo này: ghi chú⟨U+202E⟩.md')).toBeTruthy();
+    expect(within(result).getByText('không gỡ: có file không phải do lần tạo này: ghi chú⟨U+202E⟩.md')).toBeTruthy();
     expect(within(result).getByText('đã gỡ')).toBeTruthy();
   });
 

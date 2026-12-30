@@ -4,7 +4,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import type { AbortSignalLike } from '@aidev/contracts';
+import type { AbortSignalLike, HalfWorktreeForeign } from '@aidev/contracts';
 import { canonicalPath, pathKey } from '@aidev/adapter-process';
 import { clearCreating, type HalfWorktree } from './creating-mark.ts';
 import { WorkspaceError, listAll, pinGit, type GitClient } from './git.ts';
@@ -68,25 +68,25 @@ async function isCut(git: GitClient, h: HalfWorktree, rel: string, opts: { signa
 }
 
 /** Thứ đầu tiên trong thư mục dở không phải do lần tạo đó sinh ra; `null` = không có. */
-export async function foreignIn(git: GitClient, h: HalfWorktree, signal?: AbortSignalLike): Promise<string | null> {
-  const moved = async (): Promise<string | null> => {
+export async function foreignIn(git: GitClient, h: HalfWorktree, signal?: AbortSignalLike): Promise<HalfWorktreeForeign | null> {
+  const moved = async (): Promise<HalfWorktreeForeign | null> => {
     const ref = await git.run(h.repo, ['rev-parse', '--verify', '-q', `refs/heads/${h.branch}`], { signal, okCodes: [0, 1] });
-    if (ref.exitCode === 0 && ref.stdout.trim() !== h.startSha) return `branch ${h.branch} đã có commit khác`;
+    if (ref.exitCode === 0 && ref.stdout.trim() !== h.startSha) return { reason: 'commit' };
     const entries = await worktreeEntries(git, h.repo, signal);
     const here = isAt(h.path);
     const user = entries.find((e) => e.branch === `refs/heads/${h.branch}` && !here(e));
-    if (user) return `branch ${h.branch} đang được dùng ở ${user.path}`;
+    if (user) return { reason: 'branch_used', path: user.path };
     const head = entries.find(here)?.head;
     // Chưa ghi xong HEAD thì git báo toàn số 0.
-    return head === undefined || /^0+$/.test(head) || head === h.startSha ? null : `HEAD ở commit khác (${head})`;
+    return head === undefined || /^0+$/.test(head) || head === h.startSha ? null : { reason: 'commit' };
   };
   const why = await moved();
   const root = stat(h.path);
   if (why !== null || !root) return why;
   // Phải là thư mục thật nằm ngay trong thư mục worktree của app, không phải link trỏ ra ngoài.
   const real = path.join(fs.realpathSync.native(path.dirname(h.path)), path.basename(h.path));
-  if (!root.isDirectory() || pathKey(fs.realpathSync.native(h.path)) !== pathKey(real)) return 'không phải thư mục thật';
-  if (stat(path.join(h.path, '.git'))?.isDirectory()) return '.git';
+  if (!root.isDirectory() || pathKey(fs.realpathSync.native(h.path)) !== pathKey(real)) return { reason: 'not_folder' };
+  if (stat(path.join(h.path, '.git'))?.isDirectory()) return { reason: 'repo', path: '.git' };
 
   // So với commit bằng repo chính và index tạm: gitdir của worktree dở có thể thiếu file.
   const common = path.resolve(h.repo, await git.out(h.repo, ['rev-parse', '--git-common-dir'], { signal }));
@@ -96,12 +96,13 @@ export async function foreignIn(git: GitClient, h: HalfWorktree, signal?: AbortS
   try {
     await pinned.run(h.path, [...PLAIN_INDEX, 'read-tree', h.startSha], opts);
     const others = (await listAll(pinned, h.path, [...PLAIN_INDEX, 'ls-files', '--others', '-z'], opts)).stdout;
-    if (others !== '') return others.split('\0')[0] ?? '?';
+    if (others !== '') return { reason: 'file', path: others.split('\0')[0] ?? '?' };
     await listAll(pinned, h.path, [...PLAIN_INDEX, 'update-index', '-q', '--really-refresh'], { ...opts, okCodes: [0, 1] });
     const { stdout } = await listAll(pinned, h.path, [...PLAIN_INDEX, 'diff-files', '--name-only', '-z', '--diff-filter=d', '--ignore-submodules=all'], opts);
     const changed = stdout.split('\0').filter((f) => f !== '');
-    for (const rel of changed.slice(0, MAX_CUT_FILES)) if (!(await isCut(pinned, h, rel, opts))) return rel;
-    return changed[MAX_CUT_FILES] ?? null;
+    for (const rel of changed.slice(0, MAX_CUT_FILES)) if (!(await isCut(pinned, h, rel, opts))) return { reason: 'file', path: rel };
+    const more = changed[MAX_CUT_FILES];
+    return more === undefined ? null : { reason: 'file', path: more };
   } finally {
     fs.rmSync(tmp, { recursive: true, force: true, maxRetries: 3 });
   }
@@ -118,14 +119,16 @@ export async function nestedRepoIn(worktree: string): Promise<string | null> {
 export async function discardHalfWorktree(c: PushCtx, h: HalfWorktree, signal?: AbortSignalLike): Promise<void> {
   await c.locked(h.repo, signal, async () => {
     const late = await wipeUnlessForeign(c, h, signal);
-    if (late !== null) throw cannotReuse(h.path, `có thứ không phải do lần tạo đó: ${late}`);
+    if (late !== null) throw hasForeign(h.path, late);
   });
 }
 
-/** Chỉ gọi khi đang giữ khoá repo. Có thứ không phải do lần tạo đó thì trả tên của nó và không gỡ gì. */
-async function wipeUnlessForeign(c: PushCtx, h: HalfWorktree, signal?: AbortSignalLike): Promise<string | null> {
-  const foreign = (await foreignIn(c.git, h, signal)) ?? (await nestedRepoIn(h.path));
+/** Chỉ gọi khi đang giữ khoá repo. Có thứ không phải do lần tạo đó thì trả về nó và không gỡ gì. */
+async function wipeUnlessForeign(c: PushCtx, h: HalfWorktree, signal?: AbortSignalLike): Promise<HalfWorktreeForeign | null> {
+  const foreign = await foreignIn(c.git, h, signal);
   if (foreign !== null) return foreign;
+  const nested = await nestedRepoIn(h.path);
+  if (nested !== null) return { reason: 'repo', path: nested.replaceAll(path.sep, '/') };
   const entry = await worktreeEntry(c.git, h.repo, h.path, signal);
   // Node thử lại ở từng cấp thư mục nên thời gian chờ nhân lên theo độ sâu, mà khoá repo đang giữ: thử ít thôi, còn dấu cho lần sau.
   await fs.promises.rm(h.path, { recursive: true, force: true, maxRetries: 3, retryDelay: 100 });
@@ -137,7 +140,7 @@ async function wipeUnlessForeign(c: PushCtx, h: HalfWorktree, signal?: AbortSign
 }
 
 /** `busy`: session vừa chạy lại nên thư mục là của nó. `foreign`: có thứ không phải do lần tạo đó, không gỡ gì. */
-export type RemoveHalfResult = { state: 'removed' | 'busy' } | { state: 'foreign'; name: string };
+export type RemoveHalfResult = { state: 'removed' | 'busy' } | { state: 'foreign'; foreign: HalfWorktreeForeign };
 
 /**
  * Gỡ thư mục dở khi người dùng dọn (F10 R9), cùng phép kiểm với `discardHalfWorktree`. `idle` đọc lại trạng thái session sau khi đã giữ khoá:
@@ -146,8 +149,8 @@ export type RemoveHalfResult = { state: 'removed' | 'busy' } | { state: 'foreign
 export async function removeHalfWorktree(c: PushCtx, h: HalfWorktree, idle: () => boolean, signal?: AbortSignalLike): Promise<RemoveHalfResult> {
   return c.locked(h.repo, signal, async (): Promise<RemoveHalfResult> => {
     if (!idle()) return { state: 'busy' };
-    const name = await wipeUnlessForeign(c, h, signal);
-    if (name !== null) return { state: 'foreign', name };
+    const foreign = await wipeUnlessForeign(c, h, signal);
+    if (foreign !== null) return { state: 'foreign', foreign };
     // Session vừa chạy lại thì dấu này là của lần tạo mới.
     if (idle()) await clearCreating(h.path);
     return { state: 'removed' };
@@ -156,3 +159,9 @@ export async function removeHalfWorktree(c: PushCtx, h: HalfWorktree, idle: () =
 
 export const cannotReuse = (worktree: string, why: string): WorkspaceError =>
   new WorkspaceError('git_failed', `Thư mục worktree ${worktree} đã có (lần chạy trước dừng giữa chừng) nhưng không nhận lại được: ${why}. Gỡ nó (git worktree remove --force) rồi chạy lại.`);
+
+const FOREIGN_TEXT: Readonly<Record<HalfWorktreeForeign['reason'], string>> = {
+  file: 'file', commit: 'branch đã có commit khác', repo: 'repo bên trong', branch_used: 'branch đang được dùng ở', not_folder: 'không phải thư mục thật',
+};
+export const hasForeign = (worktree: string, { reason, path: at = '' }: HalfWorktreeForeign): WorkspaceError =>
+  cannotReuse(worktree, `có thứ không phải do lần tạo đó: ${FOREIGN_TEXT[reason]} ${at}`.trimEnd());

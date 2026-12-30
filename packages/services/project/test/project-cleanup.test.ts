@@ -26,7 +26,7 @@ function fakeCleanup() {
     missing: new Set<string>(),
     dirty: new Set<string>(),
     remote: [] as RemoteBranch[],
-    halves: [] as { sessionId: string; path: string; branch: string }[],
+    halves: [] as { sessionId: string; path: string; branch: string; startedAt: number }[],
     foreign: new Map<string, string>(),
     beforeRemoveHalf: () => {},
     calls: [] as string[],
@@ -44,7 +44,7 @@ function fakeCleanup() {
       state.beforeRemoveHalf();
       if (!idle()) return { state: 'busy' };
       const name = state.foreign.get(p);
-      if (name !== undefined) return { state: 'foreign', name };
+      if (name !== undefined) return { state: 'foreign', foreign: { reason: 'file', path: name } };
       state.calls.push(`half ${p}`);
       return { state: 'removed' };
     },
@@ -111,7 +111,7 @@ describe('service-project — project.cleanupWorktrees (F10 R9)', () => {
 
   it('T-10-44: thư mục tạo dở của session đã kết thúc hoặc không còn trong dữ liệu → liệt kê không cần đủ N ngày, ghi rõ `unfinished`; gỡ theo phép kiểm riêng', async () => {
     const t = await setup();
-    const half = (n: number, at = path.join('D:/aidev/worktrees', sid(n))) => (t.state.halves.push({ sessionId: sid(n), path: at, branch: `aidev/dev/${n}-a` }), at);
+    const half = (n: number, at = path.join('D:/aidev/worktrees', sid(n))) => (t.state.halves.push({ sessionId: sid(n), path: at, branch: `aidev/dev/${n}-a`, startedAt: NOW - 5 }), at);
     const recent = half(1, addSession(1, t.project.id, 'aidev/dev/1-a', 1, { resumable: true }));
     const both = half(2, addSession(2, t.project.id, 'aidev/dev/2-a', 40)); // đủ N ngày: chỉ một dòng
     half(3, addSession(3, t.project.id, 'aidev/dev/3-a', null)); // đang chạy
@@ -119,14 +119,16 @@ describe('service-project — project.cleanupWorktrees (F10 R9)', () => {
     t.state.missing.add(half(5)); // chỉ còn dấu
     const list = async (dryRun: boolean) => (await env.call('project.cleanupWorktrees', { projectId: t.project.id, olderThanDays: 30, dryRun })).items;
 
-    expect((await list(true)).map((i) => [i.path, i.unfinished, i.endedAt])).toEqual([[recent, true, NOW - DAY], [both, true, NOW - 40 * DAY], [gone, true, null]]);
+    expect((await list(true)).map((i) => [i.path, i.unfinished, i.endedAt])).toEqual([
+      [recent, 'session_ended', NOW - DAY], [both, 'session_ended', NOW - 40 * DAY], [gone, 'session_gone', NOW - 5],
+    ]);
     expect(t.state.calls).toEqual([]);
 
     t.state.foreign.set(both, 'ghi chú.md');
     // Session 1 được chạy lại ngay sau khi liệt kê.
     t.state.beforeRemoveHalf = () => env.db.prepare('UPDATE sessions SET ended_at = NULL WHERE id = ?').run(sid(1));
     expect((await list(false)).map((i) => [i.path, i.removed, i.error, i.foreign])).toEqual([
-      [recent, false, 'session_active', undefined], [both, false, undefined, 'ghi chú.md'], [gone, true, undefined, undefined],
+      [recent, false, 'session_active', undefined], [both, false, undefined, { reason: 'file', path: 'ghi chú.md' }], [gone, true, undefined, undefined],
     ]);
     expect(t.state.calls).toEqual([`half ${gone}`]);
   });

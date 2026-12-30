@@ -165,8 +165,8 @@ describe('engine-host dọn dẹp (T-10-13, git thật + remote bare + gh giả)
     await s.workspace.addWorktree({ repo: s.repo, path: wt, branch, startSha: s.base });
     fs.writeFileSync(path.join(wt, 'ghi chú.md'), 'của tôi');
     const run = (dryRun: boolean) => s.call('command', 'project.cleanupWorktrees', { projectId: s.projectId, olderThanDays: 30, dryRun });
-    expect(await run(true)).toMatchObject({ ok: true, output: { items: [{ path: wt, branch, unfinished: true, endedAt: null, removed: false }] } });
-    expect(await run(false)).toMatchObject({ ok: true, output: { items: [{ removed: false, foreign: 'ghi chú.md' }] } });
+    expect(await run(true)).toMatchObject({ ok: true, output: { items: [{ path: wt, branch, unfinished: 'session_gone', removed: false }] } });
+    expect(await run(false)).toMatchObject({ ok: true, output: { items: [{ removed: false, foreign: { reason: 'file', path: 'ghi chú.md' } }] } });
     expect(fs.readFileSync(path.join(wt, 'ghi chú.md'), 'utf8')).toBe('của tôi');
     fs.rmSync(path.join(wt, 'ghi chú.md'));
     expect(await run(false)).toMatchObject({ ok: true, output: { items: [{ removed: true }] } });

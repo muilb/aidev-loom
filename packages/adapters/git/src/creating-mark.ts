@@ -40,13 +40,13 @@ export function markedIn(dir: string, repo: string): string[] {
   return fs.readdirSync(dir).filter((n) => n.endsWith(MARK)).map((n) => path.join(dir, n.slice(0, -MARK.length))).filter((p) => samePath(repo, markAt(p)?.repo ?? ''));
 }
 
-/** Các lần tạo dở của `repo` trong `dir`, từ dấu ghi đủ và đúng tên thư mục. */
-export function halfWorktreesIn(dir: string, repo: string): HalfWorktree[] {
+/** Các lần tạo dở của `repo` trong `dir`, từ dấu ghi đủ và đúng tên thư mục. `startedAt` = lúc bắt đầu tạo. */
+export function halfWorktreesIn(dir: string, repo: string): (HalfWorktree & { startedAt: number })[] {
   if (!fs.existsSync(dir)) return [];
-  return markedIn(dir, repo).flatMap((at): HalfWorktree[] => {
+  return markedIn(dir, repo).flatMap((at) => {
     const { sessionId, branch, startSha } = markAt(at) ?? {};
     if (sessionId !== path.basename(at) || typeof branch !== 'string' || typeof startSha !== 'string' || !isFullSha(startSha)) return [];
-    return [{ repo, path: at, sessionId, branch, startSha }];
+    return [{ repo, path: at, sessionId, branch, startSha, startedAt: Math.trunc(fs.statSync(markOf(at)).mtimeMs) }];
   });
 }
 

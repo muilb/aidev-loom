@@ -272,13 +272,13 @@ describe('worktree tạo dở lúc engine dừng (T-10-21)', { timeout: 120_000 
     expect((await w.create()).headSha).toBe(w.startSha);
   });
 
-  it.each<[string, (dir: string, git: GitClient) => unknown, RegExp]>([
-    ['file lạ', (dir) => write(dir, { 'ghi chú.md': 'x' }), /^ghi chú\.md$/],
-    ['commit mới', (dir, git) => git.run(dir, ['-c', 'user.name=T', '-c', 'user.email=t@example.invalid', 'commit', '-q', '--allow-empty', '-m', 'mới']), /đã có commit khác/],
-    ['repo bên trong', (dir) => write(dir, { 'repo khác/.git/HEAD': 'x' }), /repo khác/],
-  ])('T-10-44: có %s → không gỡ gì, còn dấu, nói tên thứ đó', async (_name, change, name) => {
+  it.each<[string, (dir: string, git: GitClient) => unknown, object]>([
+    ['file lạ', (dir) => write(dir, { 'ghi chú.md': 'x' }), { reason: 'file', path: 'ghi chú.md' }],
+    ['commit mới', (dir, git) => git.run(dir, ['-c', 'user.name=T', '-c', 'user.email=t@example.invalid', 'commit', '-q', '--allow-empty', '-m', 'mới']), { reason: 'commit' }],
+    ['repo bên trong', (dir) => write(dir, { 'repo khác/.git/HEAD': 'x' }), { reason: 'repo', path: 'repo khác/.git' }],
+  ])('T-10-44: có %s → không gỡ gì, còn dấu, nói rõ thứ đó', async (_name, change, foreign) => {
     const w = await halfMade((dir, { git }) => change(dir, git));
-    expect(await clean(w)).toEqual({ result: { state: 'foreign', name: expect.stringMatching(name) as string }, left: [true, true], branches: BRANCH });
+    expect(await clean(w)).toEqual({ result: { state: 'foreign', foreign }, left: [true, true], branches: BRANCH });
   });
 
   it('T-10-44: session vừa chạy lại trong lúc chờ khoá → không gỡ', async () => {

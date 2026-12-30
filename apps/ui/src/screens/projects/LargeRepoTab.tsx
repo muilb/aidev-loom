@@ -119,7 +119,8 @@ function WorktreeCleanup({ projectId, days }: { projectId: string; days: number 
   const result = cleanup.data && !cleanup.data.dryRun ? cleanup.data : null;
   const outcome = (w: WorktreeItem) => {
     if (w.removed) return t('projects.largeRepo.removed');
-    return w.foreign === undefined ? t('projects.largeRepo.removeFailed', { error: w.error ?? '' }) : t('projects.largeRepo.keptForeign', { name: visibleName(w.foreign) });
+    if (!w.foreign) return t('projects.largeRepo.removeFailed', { error: w.error ?? '' });
+    return t('projects.largeRepo.kept', { reason: t(`projects.largeRepo.keptReason.${w.foreign.reason}`, { path: visibleName(w.foreign.path ?? '') }) });
   };
   const list = (items: WorktreeItem[], done: boolean) => (
     <ul className="pj-cleanup-list">
@@ -127,7 +128,7 @@ function WorktreeCleanup({ projectId, days }: { projectId: string; days: number 
         <li key={w.sessionId}>
           {w.unfinished && <><span className="sh-badge" data-tone="warn">{t('projects.largeRepo.unfinished')}</span>{' '}</>}
           <code>{w.path}</code> · {w.branch} · {w.sizeBytes === null ? t('projects.largeRepo.notAvailable') : f.size(w.sizeBytes)} ·{' '}
-          {w.endedAt === null ? t('projects.largeRepo.sessionGone') : t('projects.largeRepo.endedAt', { at: f.date(w.endedAt) })}
+          {t(w.unfinished === 'session_gone' ? 'projects.largeRepo.sessionGone' : 'projects.largeRepo.endedAt', { at: f.date(w.endedAt) })}
           {done && <strong className={w.removed ? undefined : 'pj-error'}> {outcome(w)}</strong>}
         </li>
       ))}
