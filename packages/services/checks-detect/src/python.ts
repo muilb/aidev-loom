@@ -30,11 +30,12 @@ export const python: Detector = {
     if (text === undefined) return 'unreadable';
     const tables = tablesOf(text);
     const poetry = files.has(LOCK);
+    // Có bảng con (`[tool.ruff.lint]`) là có bảng cha.
+    const found = CHECKS.filter((c) => tables.some((t) => t === c.table || t.startsWith(`${c.table}.`)));
     return {
       ...(poetry ? { setup: { run: 'poetry install', file: LOCK } } : {}),
-      // Có bảng con (`[tool.ruff.lint]`) là có bảng cha.
-      checks: CHECKS.filter((c) => tables.some((t) => t === c.table || t.startsWith(`${c.table}.`)))
-        .map((c) => ({ name: c.name, run: poetry ? c.poetry : c.run, file: MANIFEST, key: c.table })),
+      checks: found.map((c) => ({ name: c.name, run: poetry ? c.poetry : c.run, file: MANIFEST, key: c.table })),
+      notes: found.some((c) => c.name === 'unit') ? [] : ['no_test_script'],
     };
   },
 };

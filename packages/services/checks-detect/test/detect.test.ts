@@ -108,6 +108,7 @@ describe('Python', () => {
         { name: 'unit', run: 'pytest', file: 'pyproject.toml', key: 'tool.pytest.ini_options' },
         { name: 'lint', run: 'ruff check .', file: 'pyproject.toml', key: 'tool.ruff' },
       ],
+      notes: [],
     });
   });
 
@@ -126,6 +127,12 @@ describe('Python', () => {
   ])('tiêu đề bảng: %s', (_name, text, names) => {
     const out = detect('python', { 'pyproject.toml': text });
     expect(out && out !== 'unreadable' ? out.checks.map((c) => c.name) : out).toEqual(names);
+  });
+
+  it.each([['chỉ có ruff', '[tool.ruff]', ['lint']], ['không có bảng nào', '[project]', []]])('AC-08-14: không có bảng pytest (%s) → ghi chú chưa có lệnh test', (_name, text, names) => {
+    const out = detect('python', { 'pyproject.toml': text });
+    expect(out).toMatchObject({ notes: ['no_test_script'] });
+    expect(out && out !== 'unreadable' && out.checks.map((c) => c.name)).toEqual(names);
   });
 
   it('không đọc được → unreadable; chỉ có poetry.lock → không nhận', () => {
