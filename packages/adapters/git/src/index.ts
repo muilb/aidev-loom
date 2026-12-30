@@ -46,6 +46,7 @@ export {
   hasSubmodulesAt,
   lfsAvailable,
   lfsRequiredAt,
+  resumeSessionWorktree,
   sessionWorktreePath,
 } from './worktree.ts';
 export type { AdoptWorktreeRequest, SessionWorktree, SessionWorktreeRequest } from './worktree.ts';
@@ -61,7 +62,7 @@ export { AIDEV_DIR, MAX_CONFIG_BYTES, TRUST_FILES, aidevDiffers, compareTeamConf
 export type { ConfigTree, FileAt, TeamConfigCompare } from './config-read.ts';
 export { RepoObjectError } from './proven-objects.ts';
 export { sweepDiffStores } from './proven-diff.ts';
-export { listPathsAt, pathOidAt, type PathRead, readPathsAt, readTreeFiles, type TreeChange, treeChanges, type TreeFile, type TreeFiles, type TreeLimits, type TreeSkipped } from './tree-read.ts';
+export { listPathsAt, pathOidAt, type PathRead, readPathsAt, readTreeFiles, rootFilesAt, type TreeChange, treeChanges, type TreeFile, type TreeFiles, type TreeLimits, type TreeSkipped } from './tree-read.ts';
 export { type LastCommit, lastCommitOf } from './last-commit.ts';
 export { type MergeBases, mergeBasesOf } from './merge-base.ts';
 export { changedRatios, type RatioQuery } from './changed-ratio.ts';

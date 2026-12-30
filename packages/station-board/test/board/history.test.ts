@@ -1,5 +1,5 @@
 // AC-17-31, R34: lịch sử của trạm.
-import { CardLogSchema } from '@aidev/contracts';
+import { CardLogSchema, STATION_LIMITS } from '@aidev/contracts';
 import { expect, it } from 'vitest';
 import { AN, BINH, draft, station } from './station.ts';
 
@@ -23,6 +23,17 @@ it('AC-17-31: mỗi thay đổi một dòng, có người, máy, lúc và phần
     { seq: 6, at: 3_000, ...BINH, action: 'card.comment', fields: [], ...rest },
   ]);
   expect(log.comments).toMatchObject([{ memberId: BINH.memberId, at: 3_000, text: 'Nhớ múi giờ', fromStaleClaim: false }]);
+});
+
+it('T-17-68: đọc từng trang từ một số → đủ mọi dòng của thẻ, đúng thứ tự, không lẫn thẻ khác; không có số thì là các dòng mới nhất', () => {
+  const s = station();
+  const [{ id }, other] = [s.newCard(), s.newCard()];
+  const max = STATION_LIMITS.cardLog;
+  const seqs = Array.from({ length: max + 5 }, (_, i) => (s.ok(BINH, 'card.comment', { cardId: other.id, text: 'khác' }), s.ok(AN, 'card.comment', { cardId: id, text: `${i}` }).seq));
+  const pages = [s.log(id, 0), s.log(id, seqs[max - 2])].map((p) => CardLogSchema.parse(p));
+  expect(pages.map((p) => [p.comments.length, p.history.length])).toEqual([[0, max], [0, 6]]);
+  expect(pages.flatMap((p) => p.history.map((h) => h.seq)).slice(1)).toEqual(seqs);
+  expect(s.log(id).history.map((h) => h.seq)).toEqual(seqs.slice(-max));
 });
 
 it('lệnh hỏng giữa chừng → không để lại phần nào', () => {
