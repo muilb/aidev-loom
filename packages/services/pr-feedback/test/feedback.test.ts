@@ -2,8 +2,8 @@
 import { type ApiOutput, type PrFeedbackItem, type PrFeedbackTarget, prFeedbackHashInput, type PrReading } from '@aidev/contracts';
 import { type Harness, harness } from '@aidev/kernel/testing';
 import { createHash } from 'node:crypto';
-import { afterEach, describe, expect, it } from 'vitest';
-import { createPrStore, registerPrFeedbackHandlers } from '../src/index.ts';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { createPrStore, registerPrFeedbackHandlers, SNAPSHOT_MAX } from '../src/index.ts';
 
 let env: Harness;
 afterEach(() => env.db.close());
@@ -165,11 +165,40 @@ describe('pr.feedbackSummary', () => {
     ]);
   });
 
+  it('không đọc lại bản đã lưu; dọn session đã giao thì góp ý lại là mới', async () => {
+    const t = setup();
+    const a = t.session('A', 1);
+    const fix = t.session('D', null, { parent: a });
+    t.store.saveReading(t.ref(a), { reading: reading([item('1'), item('2')]), foreign: null }, null);
+    t.store.give(fix, url(1), [{ id: '1', contentHash: 'x' }]);
+    const parse = vi.spyOn(JSON, 'parse');
+    expect((await t.summary())[0]?.newCount).toBe(1);
+    expect(parse.mock.calls.filter(([text]) => text.includes('góp ý 1'))).toEqual([]);
+    parse.mockRestore();
+    t.store.forget(fix);
+    expect((await t.summary())[0]?.newCount).toBe(2);
+  });
+
   it('project chưa có PR nào → rỗng', async () => {
     const t = setup();
     t.session('A', null);
     expect(await t.summary()).toEqual([]);
   });
+});
+
+it('góp ý quá nhiều chữ → bỏ mục cũ nhất cho vừa trần, báo còn mục cũ hơn; không cắt đôi một ký tự', async () => {
+  const t = setup();
+  const a = t.session('A', 1);
+  const body = `a${'😀'.repeat(35_000)}`;
+  const items = Array.from({ length: 40 }, (_, i) => item(String(i), { body, createdAt: i + 1 }));
+  t.store.saveReading(t.ref(a), { reading: reading(items), foreign: null }, null);
+  const view = await t.feedback(a);
+  const kept = view?.entries.map((e) => Number(e.item.id)) ?? [];
+  expect(kept.length).toBeGreaterThan(20);
+  expect(kept).toEqual(Array.from({ length: kept.length }, (_, i) => 40 - kept.length + i));
+  expect(view?.reading?.hasOlder).toBe(true);
+  expect(view?.entries[0]?.item.body).toBe(`a${'😀'.repeat(34_999)}`);
+  expect(t.db.prepare('SELECT length(snapshot_json) AS n FROM pr_watch').get<{ n: number }>()?.n).toBeLessThan(SNAPSHOT_MAX + 5000);
 });
 
 it('dọn một session: mất lần đọc và góp ý đã giao của đúng session đó', () => {

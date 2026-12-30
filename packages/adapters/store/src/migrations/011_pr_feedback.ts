@@ -1,6 +1,7 @@
 // Migration 011 — góp ý trên PR (02 §10.1; F10 R11–R13, ADR-030; T-10-36).
 // - `pr_watch`: lần đọc gần nhất của từng PR do máy này tạo; lần sau thay cả dòng. `snapshot_json` đã che secret, NULL = chưa đọc
-//   được lần nào. `error` là mã lý do, không có thông điệp của `gh`.
+//   được lần nào. `error` là mã lý do, không có thông điệp của `gh`. `approved`, `changes_requested`, `new_count` (góp ý mới của R13)
+//   lưu sẵn để Bảng việc không phải đọc lại `snapshot_json`.
 // - `pr_feedback_given`: góp ý nào đã giao cho session nào, ở bản nào; `remote_id` rỗng = lần giao chỉ có ý ghi thêm. Không có chữ
 //   của góp ý.
 // - `board_accept.pr_target`: nơi sửa người dùng thấy lúc nhận thẻ (F17 R23). NULL = không phải lần sửa, hoặc nhận từ trước bản này.
@@ -18,6 +19,9 @@ CREATE TABLE pr_watch (
   snapshot_json TEXT,
   head_sha      TEXT,
   changed_at    INTEGER,
+  approved          INTEGER NOT NULL DEFAULT 0,
+  changes_requested INTEGER NOT NULL DEFAULT 0,
+  new_count         INTEGER NOT NULL DEFAULT 0,
   read_at       INTEGER,
   next_read_at  INTEGER,
   error         TEXT

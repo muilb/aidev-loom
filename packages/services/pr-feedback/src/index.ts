@@ -5,7 +5,7 @@ import type { PrStore } from './store.ts';
 import { createPrViews, type PrTargetPort } from './view.ts';
 
 export const PACKAGE_NAME = '@aidev/service-pr-feedback';
-export { createPrStore, type PrGiven, type PrRef, type PrStore, type PrWatch } from './store.ts';
+export { createPrStore, SNAPSHOT_MAX, type PrGiven, type PrRef, type PrStore, type PrWatch } from './store.ts';
 export { createPrViews, type PrTargetPort, type PrViews } from './view.ts';
 
 export interface PrFeedbackDeps {
