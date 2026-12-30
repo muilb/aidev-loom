@@ -44,6 +44,15 @@ export const ProjectProposeChecksOutputSchema = z.strictObject({
 });
 
 const ChecksDraftInputSchema = z.strictObject({ projectId: IdSchema, yaml: ChecksDraftYamlSchema });
+/**
+ * `reason` của `conflict` khi lưu (R16); trường hợp nào cũng không ghi gì: `yaml` khác bản đang hiện; thư mục repo đã có file; `.aidev` là
+ * symlink, junction hoặc một file.
+ */
+export const CHECKS_SAVE_CONFLICTS = ['draft_changed', 'checks_exists', 'checks_dir_linked'] as const;
+export type ChecksSaveConflict = (typeof CHECKS_SAVE_CONFLICTS)[number];
+
+/** Lưu bản nháp (R16): `draftHash` = mã của bản màn hình đang hiện (`project.checkDraft`). */
+export const ChecksDraftWriteInputSchema = ChecksDraftInputSchema.extend({ draftHash: hex64 });
 
 export const ChecksDraftCommandSchema = z.strictObject({
   check: CheckNameSchema,
@@ -85,7 +94,7 @@ export const ChecksDraftTestedPayloadSchema = z.strictObject({
 
 export const checksDraftCommands = {
   /** R16: tạo `.aidev/checks.yaml` trong thư mục repo, không ghi đè. File đã có, `.aidev` là symlink / junction → `conflict`. */
-  'project.writeChecksDraft': endpoint(ChecksDraftInputSchema, z.strictObject({ path: z.literal(CHECKS_DRAFT_PATH) })),
+  'project.writeChecksDraft': endpoint(ChecksDraftWriteInputSchema, z.strictObject({ path: z.literal(CHECKS_DRAFT_PATH) })),
   /** Nút Dừng của Self-test và Chạy thử (R7, R15): dừng cả cây tiến trình. Không có gì đang chạy → `cancelled: false`. */
   'project.cancelSelfTest': endpoint(ProjectRefSchema, z.strictObject({ cancelled: z.boolean() })),
 } as const;

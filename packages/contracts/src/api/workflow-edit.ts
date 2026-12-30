@@ -16,8 +16,8 @@ import { PreviewStepSchema } from './workflow.ts';
  */
 export const WORKFLOW_EDIT_LIMITS = { text: WORKFLOW_TRUST_LIMITS.promptTotalBytes, issues: 200, runs: 500, failTimes: 20 } as const;
 
-/** `reason` của lỗi lệnh soạn (02 §13), ngoài `workflow_changed`: `validation_failed` với hai mã đầu, `conflict` với hai mã sau. */
-export const WORKFLOW_EDIT_ERROR_REASONS = ['workflow_invalid', 'prompts_mismatch', 'workflow_exists', 'export_file_exists'] as const;
+/** `reason` của lỗi lệnh soạn (02 §13), ngoài `workflow_changed`: `validation_failed` với hai mã đầu, `conflict` với các mã sau. */
+export const WORKFLOW_EDIT_ERROR_REASONS = ['workflow_invalid', 'prompts_mismatch', 'workflow_exists', 'export_file_exists', 'prompt_in_use'] as const;
 
 const sha256 = z.string().regex(/^[0-9a-f]{64}$/);
 
@@ -42,6 +42,11 @@ export type WorkflowPromptDraft = z.infer<typeof WorkflowPromptDraftSchema>;
 const fileKey = (p: string): string => p.replaceAll('\\', '/').toLowerCase();
 const promptsSchema = z
   .array(WorkflowPromptDraftSchema)
+  .max(WORKFLOW_LIMITS.maxSteps)
+  .refine((ps) => new Set(ps.map((p) => fileKey(p.path))).size === ps.length, { message: 'duplicate_prompt' });
+/** File prompt đã có trong thư mục của người dùng, mở bằng `workflow.promptFile`. `hash`: SHA-256 của nội dung file lúc mở. */
+const openedSchema = z
+  .array(z.strictObject({ path: WorkflowPromptPathSchema, hash: sha256 }))
   .max(WORKFLOW_LIMITS.maxSteps)
   .refine((ps) => new Set(ps.map((p) => fileKey(p.path))).size === ps.length, { message: 'duplicate_prompt' });
 const yaml = z.string().max(WORKFLOW_EDIT_LIMITS.text);
@@ -151,9 +156,12 @@ const hasProject = (i: { source: string; projectId?: string | undefined }) => i.
 const one = { id: WorkflowIdSchema, source: WorkflowSourceSchema, projectId: IdSchema.optional() };
 const jsonSchema = z.record(z.string(), z.unknown());
 
+const notWorkflowFile = (p: { path: string }): boolean => !/\.ya?ml$/i.test(p.path);
+
 export const WorkflowSaveInputSchema = z
-  .strictObject({ yaml, prompts: promptsSchema, expectedHash: sha256.nullable() })
-  .refine((i) => i.prompts.every((p) => !/\.ya?ml$/i.test(p.path)), { message: 'prompt_is_workflow_file', path: ['prompts'] })
+  .strictObject({ yaml, prompts: promptsSchema, expectedHash: sha256.nullable(), opened: openedSchema.optional() })
+  .refine((i) => i.prompts.every(notWorkflowFile), { message: 'prompt_is_workflow_file', path: ['prompts'] })
+  .refine((i) => (i.opened ?? []).every((o) => i.prompts.some((p) => fileKey(p.path) === fileKey(o.path))), { message: 'opened_not_in_prompts', path: ['opened'] })
   .refine((i) => i.prompts.every((p) => utf8Bytes(p.text) <= WORKFLOW_TRUST_LIMITS.promptBytes), { message: 'prompt_too_large', path: ['prompts'] })
   .refine((i) => i.prompts.reduce((n, p) => n + utf8Bytes(p.text), 0) <= WORKFLOW_TRUST_LIMITS.promptTotalBytes, {
     message: 'prompts_too_large',
@@ -165,6 +173,15 @@ export const workflowEditQueries = {
   'workflow.schema': endpoint(EmptyInputSchema, z.strictObject({ schema: jsonSchema, steps: z.record(z.string().min(1).max(40), jsonSchema) })),
   /** Chữ gốc để mở và nhân bản. Prompt không đọc được thì không có trong `prompts`; `workflow.validate` báo lỗi đúng dòng. */
   'workflow.source': endpoint(z.strictObject(one).refine(hasProject, projectSource), z.strictObject({ yaml, hash: sha256, prompts: promptsSchema })),
+  /**
+   * Một file prompt đang có trong thư mục của người dùng, để mở khi bản đang soạn trỏ tới file mà bản đã lưu chưa dùng. Chỉ gọi được từ
+   * giao diện. Không có file → `not_found`; file không đọc được đủ hay không phải UTF-8 → `unsupported`. `usedBy`: các workflow của người
+   * dùng đang trỏ tới file này, kể cả workflow đang soạn; null = có file workflow không đọc được nên không biết chắc.
+   */
+  'workflow.promptFile': endpoint(
+    z.strictObject({ path: WorkflowPromptPathSchema }).refine(notWorkflowFile, { message: 'prompt_is_workflow_file', path: ['path'] }),
+    z.strictObject({ text: z.string().max(WORKFLOW_EDIT_LIMITS.text), hash: sha256, usedBy: z.array(WorkflowIdSchema).max(500).nullable() }),
+  ),
   /** Không ghi gì. `projectId` = "Kiểm tra theo project" (F05 R11). */
   'workflow.validate': endpoint(z.strictObject({ ...draft, ...rulesOf, projectId: IdSchema.optional() }), WorkflowValidateOutputSchema),
   /** Không gọi agent, không worktree, không ghi DB của app. Bản đang soạn có lỗi → `validation_failed` / `workflow_invalid`. */
@@ -177,6 +194,9 @@ export const workflowEditCommands = {
    * trên đĩa, hay `id` trong YAML đã đổi → `conflict` / `workflow_changed`. Còn lỗi → `validation_failed` / `workflow_invalid`.
    * `prompts` là đủ và đúng các file mà workflow trỏ tới, kể cả file không sửa. Thiếu hay thừa → `validation_failed` / `prompts_mismatch`,
    * không ghi gì; `details.missing` / `details.extra` là tên các file, mỗi tên một dòng (`workflowPromptGaps`).
+   * File prompt đã có trên đĩa mà bản đã lưu chưa dùng: nội dung giống hệt thì được, khác thì `conflict` / `workflow_exists`. `opened` cho
+   * ghi đè đúng những file người dùng đã mở: file không còn đúng `hash` đó → `workflow_changed`; file có workflow khác dùng, hoặc không
+   * biết chắc là không ai dùng, mà nội dung khác → `conflict` / `prompt_in_use`. `details.file` là tên file; không ghi gì.
    */
   'workflow.save': endpoint(WorkflowSaveInputSchema, z.strictObject({ id: WorkflowIdSchema, hash: sha256 })),
   /** Xoá hẳn workflow của người dùng, kèm prompt không workflow nào khác dùng. Khác bản trên đĩa → `conflict` / `workflow_changed`. */

@@ -62,9 +62,12 @@ export function promptSource(workflows: object | undefined, project: SnapshotSou
   return async (scope, file) => (await by[scope.entry.source]?.(scope, file)) ?? null;
 }
 
+/** Chữ của file prompt `rel` trong `dir`; dài hơn trần thì đủ dài để bên gọi thấy quá trần. */
+export const promptText = (dir: string, rel: string): string | null => readInside(dir, rel, PROMPT_FILE_MAX_BYTES)?.toString('utf8') ?? null;
+
 /** Đọc `prompt_file` của workflow nguồn `source` trong `dir`; sai / không có → `null`. */
 export function dirPromptFile(dir: string, source: 'built-in' | 'user'): NonNullable<SnapshotSources['promptFile']> {
-  return (scope, rel) => Promise.resolve(scope.entry.source === source ? (readInside(dir, rel, PROMPT_FILE_MAX_BYTES)?.toString('utf8') ?? null) : null);
+  return (scope, rel) => Promise.resolve(scope.entry.source === source ? promptText(dir, rel) : null);
 }
 
 export const builtInPromptFile = (dir: string) => dirPromptFile(dir, 'built-in');
