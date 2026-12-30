@@ -8,8 +8,10 @@ Trạng thái: phân tích, 2026-12-30. Chưa đổi đặc tả, chưa có code
   sửa bằng lời nếu cần, mở trong ô soạn rồi tự bấm Lưu.
 - **Chạy bằng gì:** một workflow có sẵn tên `create-workflow`, chạy trên chính engine đang có. Nút ở màn Workflows chỉ là lối vào.
 - **An toàn:** AI chỉ đọc và chỉ trả ra chữ. Không có đường nào để bản nháp tự được lưu hay tự chạy.
-- **Đầu vào có thể là quy trình làm tay có sẵn** (mục 6): Markdown, Word, Excel, lệnh và skill trong repo. Người dùng xem bảng "bước cũ → bước mới" trước khi lưu.
-- **Khối lượng:** khoảng 17 task, làm sau phần lõi của F05. Trong đó 7 task là phần nhập quy trình.
+- **Đầu vào có thể là quy trình làm tay có sẵn** (mục 6): bản đầu nhận lệnh, skill và tài liệu trong repo, Markdown, `.txt`, `.csv`, chữ dán vào. Word và Excel ở đợt 2. Người dùng xem bảng "bước cũ → bước mới"
+  kèm kết luận quy trình **hợp / hợp một phần / không hợp** trước khi lưu.
+- **Đã đối chiếu với 8 quy trình thật** (mục 6). App còn thiếu 7 điểm để chạy trọn các quy trình đó, ghi riêng ở mục 6.6, **chưa tính** vào khối lượng.
+- **Khối lượng:** bản đầu khoảng 16 task, làm sau phần lõi của F05; đợt 2 thêm 2 task đọc Word và Excel.
 - **Cần Owner chọn 2 câu**, ở mục 8.
 
 ## 1. Chạy bằng gì
@@ -84,6 +86,7 @@ worktree" và "tạo PR". Thứ cần xem kỹ là **chữ trong prompt**, vì m
 | Model | Không ghi model cụ thể, để theo Settings |
 | Ngân sách | Không vượt mức mặc định của app |
 | Tạo PR | Phải có bước kiểm tra **và** bước người duyệt ở trước (câu 1, mục 8) |
+| Viết code | Quy trình cũ có người duyệt **trước khi code** thì bản nháp giữ bước duyệt ở đúng chỗ đó, không dồn về trước PR |
 | Gọi `/lệnh`, skill của repo | Được, khi file có thật ở commit cấu hình. Vẫn phải được tin cậy trước khi chạy (AC-05-20) |
 
 Luật trong bảng chỉ áp cho bước `check` của `create-workflow`. Sau khi mở trong ô soạn, người dùng sửa thế nào cũng được, theo luật chung của F05.
@@ -111,26 +114,41 @@ lượng thêm 2 đến 3 task, làm ngay sau bản đầu.
 
 ## 6. Khi đầu vào là quy trình làm tay có sẵn
 
-**Có trong bản đầu, thêm 7 task.** Đang chờ người dùng thử tả dạng chung của các quy trình thật; các con số ở mục này là đề xuất, sẽ chỉnh theo đó.
+**Có trong bản đầu, trừ Word và Excel.** Các con số ở mục này đã chỉnh theo lần đối chiếu với 8 quy trình đang dùng
+([số liệu của người dùng thử](https://github.com/muilb/aidev-loom/issues/748#issuecomment-8208289871), đo trên file và làm tròn; phần khả năng của app là đọc code, chưa chạy thử):
+- Quy trình chạy được trong app đều là Markdown và lệnh trong repo. Excel chủ yếu là checklist định kỳ, hướng dẫn hoặc sơ đồ.
+- Bộ lệnh lớn nhất có 12 file, khoảng 290 000 ký tự; không file nào quá 64 KB.
+- Mỗi bước cũ thành khoảng 1,5 đến 2 bước mới, vì thêm commit, duyệt và kiểm tra.
 
 ### 6.1 Đọc được loại file nào
 
-| Đầu vào | Bản đầu | Cách đọc |
+| Đầu vào | Khi nào | Cách đọc |
 |---|---|---|
-| Markdown, `.txt`, `.csv`, chữ dán vào | Đọc ngay | Giữ nguyên chữ |
-| Lệnh và skill trong repo (`.claude/commands`, `.claude/skills`) | Đọc ngay | Engine đọc ở commit cấu hình |
-| Word `.docx`, Excel `.xlsx` | App tự chuyển thành chữ | Hai loại này là file nén chứa XML. App lấy tiêu đề, đoạn văn, danh sách, bảng; với Excel lấy từng sheet, từng dòng. Không chạy macro, không tính công thức |
-| Hình, sơ đồ vẽ trong Word và Excel | Một phần | Lấy được chữ trong khung, **không** biết mũi tên nối đâu. App báo "có sơ đồ, hãy kiểm lại thứ tự" |
-| `.doc`, `.xls`, PDF, ảnh chụp, file có mật khẩu | Không | Báo rõ và nhờ lưu lại thành `.docx`, `.xlsx`, hoặc dán chữ |
+| Lệnh, skill và tài liệu trong repo | Bản đầu | Engine đưa **mục lục** (đường dẫn, cỡ, các tiêu đề), đọc ở commit cấu hình. AI tự mở phần cần |
+| Markdown, `.txt`, `.csv` ngoài repo, chữ dán vào | Bản đầu | Giữ nguyên chữ, đưa vào prompt |
+| Word `.docx`, Excel `.xlsx` | **Đợt 2** | App tự chuyển thành chữ. Hai loại này là file nén chứa XML. App lấy tiêu đề, đoạn văn, danh sách, bảng; với Excel lấy từng sheet, từng dòng. Không chạy macro, không tính công thức |
+| Hình, sơ đồ vẽ trong Word và Excel | Đợt 2, một phần | Lấy được chữ trong khung, **không** biết mũi tên nối đâu. Đã gặp file chỉ khoảng 1 500 ký tự trong ô nhưng hơn 300 hình và đường nối: file như vậy app báo "đây là sơ đồ, hãy tả lại bằng chữ" |
+| `.doc`, `.xls`, PDF, ảnh chụp, file có mật khẩu | Không | Báo rõ và nhờ dán chữ, hoặc lưu lại thành loại đọc được |
 
-- **Người dùng chọn file ở hộp Session mới.** Yêu cầu của session tối đa 20 000 ký tự, nên chữ của quy trình không đi qua ô yêu cầu. App giữ chữ đã chuyển theo session, bước `facts` đưa
+**Word và Excel:** Owner chọn đợt 2, ngày 2026-12-30, theo tin của người dùng thử ở link trên; Duet đang xác nhận lại với Owner. Trong lúc chờ, người dùng dán chữ hoặc lưu thành `.csv`.
+
+**Giới hạn đề xuất**
+
+| Giới hạn | Mức | Vì sao |
+|---|---|---|
+| Lệnh, skill, tài liệu trong repo | 60 file, không giới hạn tổng số chữ | Prompt chỉ mang mục lục, nên bộ 290 000 ký tự vẫn dùng được |
+| File ngoài repo | 5 file, mỗi file 10 MB, tổng 120 000 ký tự sau khi chuyển | Chữ này vào thẳng prompt. Với Excel thì tính sau khi người dùng chọn sheet |
+| File nén bung ra (đợt 2) | 100 MB | Đã gặp file 6 MB bung thành 34 MB |
+| Tổng prompt và lệnh mà bản nháp gọi | 256 KB, trần đang có | **Kiểm ngay ở bước `check`**: một chuỗi 9 lệnh thật đã khoảng 275 KB. Vượt thì đề nghị tách workflow |
+
+- Vượt giới hạn thì app hiện cỡ từng phần cho người dùng bỏ bớt, không tự cắt.
+- **Người dùng chọn file ở hộp Session mới.** Yêu cầu của session tối đa 20 000 ký tự, nên chữ của file ngoài repo không đi qua ô yêu cầu. App giữ chữ đã chuyển theo session, bước `facts` đưa
   vào prompt trong khung dữ liệu. File gốc không bị sửa và không vào repo.
 - **Chỗ giữ chữ chưa có, phải thêm một bảng** (`session_inputs`: session, tên file, chữ, mã băm), tức là một migration, lấy số còn trống kế tiếp. Dọn hoặc xoá session thì xoá cùng. Lịch sử kiểm tra chỉ ghi
   tên loại file và mã băm, không ghi nội dung.
-- **Giới hạn đề xuất:** 5 file, mỗi file 10 MB, tổng 120 000 ký tự sau khi chuyển. Vượt thì app hiện cỡ từng phần cho người dùng bỏ bớt sheet hay mục, không tự cắt.
 - **Xem lại chữ đã chuyển** trước khi chạy. Hộp thoại nhắc: nội dung này sẽ gửi cho hãng AI đang chọn.
 
-**Đọc Word và Excel bằng gì.** Repo chưa có thư viện đọc file nén hay XML. Cỡ đo bằng esbuild, đã nén tên, ngày 2026-12-30:
+**Đọc Word và Excel bằng gì (đợt 2).** Repo chưa có thư viện đọc file nén hay XML. Cỡ đo bằng esbuild, đã nén tên, ngày 2026-12-30:
 
 | Cách | Thêm vào engine | Được gì, mất gì |
 |---|---|---|
@@ -171,9 +189,16 @@ Hiện ở thẻ duyệt, trên bản nháp YAML:
 AI viết bảng, **app kiểm bảng** ở bước `check`:
 - Bước mới phải có trong YAML, và mỗi bước trong YAML phải có trong bảng hoặc ghi "thêm mới".
 - Câu trích của bước cũ phải có thật trong file gốc, để AI không tự nghĩ ra bước.
+- **Kết luận chung** ở đầu bảng:
+  - **Hợp:** mọi bước gán được.
+  - **Hợp một phần:** có bước app chưa làm được. Bảng nêu từng bước đó và người dùng phải tự làm.
+  - **Không hợp:** ví dụ checklist định kỳ, hướng dẫn, hoặc phần lớn là việc ngoài máy. AI nói rõ lý do và **không viết bản nháp**.
+  AI đề xuất kết luận. App không cho ghi "hợp" khi trong bảng còn bước app chưa làm được.
 - Phần nào của file không dòng nào nhắc tới thì hiện ở mục **"Chưa dùng tới"**. Đây là cách người dùng thấy bước bị bỏ sót; app không tự biết phần đó có quan trọng không.
 
 ### 6.4 Quy trình dài
+
+**Nhắc sớm** khi quy trình cũ có từ 15 bước, vì 15 bước cũ thường thành 23 đến 30 bước mới; và khi có vòng lặp không biết trước số lần.
 
 **Tách** khi có một trong các dấu hiệu: hơn 30 bước (trần của app); đổi người làm giữa chừng; phải chờ PR được gộp rồi mới làm tiếp; hoặc có phần dùng lại ở nơi khác. Chờ duyệt vài ngày **không** cần tách, vì
 session chờ được.
@@ -187,10 +212,27 @@ session chờ được.
 
 - Chỉ dẫn dài thì vào file prompt riêng cho từng bước, giữ gần nguyên văn. Trần đang có: 64 KB một file, 256 KB cả workflow.
 - Lệnh và skill đã có trong repo thì **gọi lại, không chép**: prompt ghi `/tên-lệnh`, hoặc bước khai `skills: [tên]`. Sửa skill ở repo thì workflow dùng theo bản mới, sau khi được tin cậy lại.
+- **Quét phần lệnh dựa vào** trước khi soạn: script, file mẫu, agent con, hook, câu hỏi giữa lượt, model chỉ định. Engine quét, không nhờ AI, và đưa kết quả vào bảng đối chiếu. Quét theo mẫu chữ nên
+  có thể sót; bảng ghi rõ điều này.
+  - Chỗ nào hook đang là **lớp chặn** thì bản nháp thay bằng bước người duyệt.
 - **Giới hạn phải báo trước cho người dùng:**
   - Chỉ chạy với Claude, không chạy với Codex.
   - Agent trong app không có MCP, không vào web bằng tool riêng, không gọi agent con, và không dùng `hooks` của repo. Skill nào cần những thứ đó thì ghi "có thể chạy không đủ" trong bảng.
   - Lệnh và skill chỉ có ở máy cá nhân, chưa có trong repo: phải đưa vào repo trước, hoặc đưa nội dung vào file prompt.
+
+### 6.6 App còn thiếu gì để chạy quy trình thật
+
+Xếp theo mức quan trọng. Đây là **việc riêng, chưa tính vào khối lượng** ở mục 7, và chưa có task.
+
+| # | Còn thiếu | Trong lúc chờ |
+|---|---|---|
+| 1 | Agent chưa báo được "tôi dừng vì thiếu điều kiện", nên bước có thể vẫn tính là đạt | Đặt bước người duyệt hoặc `check` ngay sau bước dễ thiếu điều kiện |
+| 2 | Lệnh ở repo này mà code ở repo khác: một session chỉ có một worktree | Đưa lệnh vào repo có code |
+| 3 | Vòng "AI soát, trượt thì sửa" cần bước `review` (F07) | Nên có F07 trước khi thử với quy trình thật (task 17) |
+| 4 | Lặp theo danh sách phần việc: `fanout` ở Phase 4 | Chạy workflow một lần cho mỗi phần |
+| 5 | Bước duyệt chưa bật hay tắt theo kết quả bước trước, ví dụ "việc lớn thì trưởng nhóm duyệt" | Luôn bật bước duyệt |
+| 6 | Bước `input` chưa nhận file hay ảnh | Để file trong repo, ghi đường dẫn |
+| 7 | Lệnh cũ dựa vào hook, agent con, hỏi giữa lượt | Mới báo trước được, nhờ phần quét ở 6.5 |
 
 ## 7. Thứ tự và khối lượng
 
@@ -210,8 +252,8 @@ Xếp hàng: **lõi F05, rồi phần engine của việc này song song với g
 
 | Gói | Trần | Việc |
 |---|---|---|
-| `service-workflow-draft` | 800, ước lượng 450–550 | Luật cho bản nháp, khung "được phép", chạy thử bản nháp, giữ chữ của quy trình, kiểm bảng đối chiếu |
-| `adapters/office-text` | 500, ước lượng 300–400 | Chuyển `.docx` và `.xlsx` thành chữ. Không biết gì về workflow, nên sau này chỗ khác dùng lại được |
+| `service-workflow-draft` | 800, ước lượng 500–650 | Luật cho bản nháp, khung "được phép", chạy thử bản nháp, giữ chữ của quy trình, quét lệnh, kiểm bảng đối chiếu |
+| `adapters/office-text` (đợt 2) | 500, ước lượng 300–400 | Chuyển `.docx` và `.xlsx` thành chữ. Không biết gì về workflow, nên sau này chỗ khác dùng lại được |
 
 Task dự kiến, mỗi task một PR:
 
@@ -227,15 +269,16 @@ Task dự kiến, mỗi task một PR:
 | 8 | "Mở trong ô soạn" và hộp xác nhận lúc lưu lần đầu | `apps/ui` |
 | 9 | Nút "Nhờ AI soạn" ở màn Workflows, E2E bản đóng gói | `apps/ui`, `apps/desktop` |
 | 10 | Thử với Claude thật trên 3 repo: bao nhiêu bản đạt ngay, tốn bao nhiêu token, prompt có dùng được không | tài liệu |
-| 11 | Nhập quy trình: lệnh chọn file, giới hạn cỡ, đọc Markdown, `.txt`, `.csv`, lệnh và skill của repo | `contracts`, `engine-host`, `service-workflow-draft` |
+| 11 | Nhập quy trình: lệnh chọn file, giới hạn cỡ, đọc Markdown, `.txt`, `.csv`; mục lục lệnh, skill và tài liệu của repo | `contracts`, `engine-host`, `service-workflow-draft` |
 | 12 | Giữ chữ theo session: bảng `session_inputs`, migration, xoá cùng session | `adapters/store`, `service-workflow-draft`, `service-audit` |
-| 13 | Gói `adapters/office-text`: mở file nén, chặn file bung ra quá lớn, đọc `.docx` | gói mới |
-| 14 | Đọc `.xlsx`: nhiều sheet, ô gộp, chữ trong khung vẽ; bộ file mẫu | `adapters/office-text` |
-| 15 | Bảng đối chiếu trong bản nháp và phần app kiểm bảng | `steps`, `service-workflow-draft` |
+| 13 | Quét phần lệnh dựa vào: script, mẫu, agent con, hook, model; kiểm tổng 256 KB ở bản nháp | `service-workflow-draft` |
+| 14 | *(đợt 2)* Gói `adapters/office-text`: mở file nén, trần 100 MB khi bung, đọc `.docx` | gói mới |
+| 15 | Bảng đối chiếu, kết luận hợp hay không, và phần app kiểm bảng | `steps`, `service-workflow-draft` |
 | 16 | Màn hình: chọn file, xem chữ đã chuyển, bảng đối chiếu, mục "Chưa dùng tới" | `apps/ui` |
-| 17 | Thử với quy trình thật, sau khi có dạng chung từ người dùng thử | tài liệu |
+| 17 | Thử với quy trình thật | tài liệu |
+| 18 | *(đợt 2)* Đọc `.xlsx`: nhiều sheet, chọn sheet, ô gộp, nhận ra file chỉ là sơ đồ; bộ file mẫu; nối vào màn chọn file | `adapters/office-text`, `apps/ui` |
 
-Task 13 và 14 không phụ thuộc F05, nên làm song song được ngay khi plan được duyệt. Task 11 và 12 chờ task 3, vì cần gói mới.
+Task 11, 12 và 13 chờ task 3, vì cần gói mới. Đợt 2 (14 và 18) không phụ thuộc F05, làm được bất cứ lúc nào sau khi plan được duyệt.
 
 Lõi `kernel` dự kiến không đổi. Task 10 nên thử sớm bằng bản nháp prompt, ngay sau task 3: nếu AI viết không đạt thì biết trước khi làm giao diện. Lần thử sớm đó chép file bằng tay, chưa cần T-05-25.
 
@@ -251,6 +294,8 @@ Lõi `kernel` dự kiến không đổi. Task 10 nên thử sớm bằng bản n
 | Một nhu cầu đã có workflow sẵn | Bước 2 báo tên workflow gần giống để người dùng dừng sớm |
 
 ## 8. Cần Owner chọn
+
+Cả hai câu **chờ Owner chọn**.
 
 **Câu 1. Bản nháp do AI viết mà có tạo PR thì có bắt buộc có bước người duyệt trước đó không?**
 - **A (đề xuất): bắt buộc.** Muốn bỏ thì người dùng tự xoá bước đó trong ô soạn, lúc đó app vẫn nhắc như hiện nay.
