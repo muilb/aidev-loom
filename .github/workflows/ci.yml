@@ -2,8 +2,9 @@
 # - Mọi PR / push: `gates-light` trên ubuntu, cổng tĩnh (typecheck, lint, kiến trúc, kích thước, i18n, truy vết, secret),
 #   báo lỗi sớm. Unit không chạy trên ubuntu: app chỉ cho Windows, nhiều test gọi git / đường dẫn kiểu Windows. Riêng test
 #   của trạm tin (`apps/station`, `packages/station-board`) chạy ở cả hai vì trạm chạy cả trên Linux.
-# - `gates` trên windows-latest (Q0, NFR-07) cho mọi đích (main và nhánh sóng `int/**`); PR / push chỉ sửa tài liệu
-#   (docs/**, *.md) bỏ job này. E2E đóng gói: xem e2e.yml. Test nặng ở mức AC: xem nightly.yml.
+# - `gates-test` trên windows-latest (Q0, NFR-07) cho mọi đích (main và nhánh sóng `int/**`): cả bộ unit, chia hai phần chạy
+#   song song. `gates` chờ cả hai, gộp số đo coverage rồi xét ngưỡng. PR / push chỉ sửa tài liệu (docs/**, *.md) bỏ hai job này.
+#   E2E đóng gói: xem e2e.yml. Test nặng ở mức AC: xem nightly.yml.
 # Job bị bỏ qua bằng `if` được GitHub tính là đạt cho required check. Thay đổi file này là PR mức 2 (03 §11.2).
 name: ci
 
@@ -77,15 +78,22 @@ jobs:
         run: pnpm trace:feature
       - name: Bảo mật — quét secret
         run: pnpm secrets
+      - name: Bảo mật — pnpm audit --prod (high)
+        run: pnpm audit:prod
 
-  gates:
-    name: gates (windows-latest)
+  gates-test:
+    name: gates-test (windows-latest, ${{ matrix.shard }}/2)
     needs: scope
-    # Chạy trừ khi scope nói rõ 'false': scope lỗi thì output rỗng và job vẫn chạy (job bỏ qua được tính là đạt).
+    # Chạy trừ khi scope nói rõ 'false': scope lỗi thì output rỗng và job vẫn chạy.
     if: ${{ !cancelled() && needs.scope.outputs.gates_windows != 'false' }}
     runs-on: windows-latest
-    # Bộ unit trên runner Windows mất 20–27 phút, tuỳ máy; hết giờ thì job bị huỷ chứ không có kết quả.
+    # Cả bộ mất 28–39 phút, tuỳ máy; mỗi phần khoảng một nửa. Hết giờ thì job bị huỷ chứ không có kết quả.
     timeout-minutes: 45
+    strategy:
+      # Phần kia vẫn chạy hết, để một lượt thấy đủ mọi test đỏ.
+      fail-fast: false
+      matrix:
+        shard: [1, 2]
     steps:
       - uses: actions/checkout@v4
         with:
@@ -96,24 +104,58 @@ jobs:
           node-version: 22.x
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - name: Typecheck (tsc strict)
-        run: pnpm typecheck
-      - name: Lint (ESLint, max-lines 400/file, 80/hàm)
-        run: pnpm lint
-      - name: Kiến trúc (dependency-cruiser, 01 §3.1)
-        run: pnpm deps
-      - name: Kích thước + chỉ số sức khỏe
-        run: pnpm size
       # Windows không tạo được tên `C:…` trong repo: test ghi vào đường dẫn cố định thì rác rơi vào gốc ổ đĩa thật.
       - name: Ghi các mục ở gốc ổ đĩa trước khi chạy test
         run: pnpm stray --save-roots "${{ runner.temp }}/drive-roots.json"
-      - name: Unit + contract (Vitest, coverage kernel ≥ 85 %)
-        run: pnpm test:coverage
+      - name: Unit + contract (Vitest, một nửa số file)
+        run: pnpm test:coverage --shard=${{ matrix.shard }}/2 --reporter=default --reporter=blob --outputFile.blob=blob-reports/${{ matrix.shard }}.json
         env:
           # T-10-14: 3 vòng ở đây, đủ 20 vòng (AC-10-09) trong nightly.yml.
           AIDEV_T1014_REPEAT: '3'
       - name: Thư mục rác do test để lại ở gốc ổ đĩa (T-16-45)
         run: pnpm stray --roots "${{ runner.temp }}/drive-roots.json"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: vitest-blob-${{ matrix.shard }}
+          path: blob-reports/${{ matrix.shard }}.json
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 1
+
+  # Check bắt buộc của nhánh. Cổng tĩnh (kiểu, lint, kiến trúc…) nằm ở `gates-light`: kết quả không phụ thuộc hệ điều hành.
+  gates:
+    name: gates (windows-latest)
+    needs: [scope, gates-test]
+    # `always()`: job bỏ qua được GitHub tính là đạt, nên phần test đỏ, bị huỷ hay hết giờ thì job này phải chạy để báo đỏ.
+    if: ${{ always() && needs.scope.outputs.gates_windows != 'false' }}
+    # Cùng hệ với `gates-test`: báo cáo ghi đường dẫn tuyệt đối của file.
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - name: Cả hai phần test phải xanh
+        if: ${{ needs.gates-test.result != 'success' }}
+        shell: bash
+        run: |
+          echo "::error::gates-test: ${{ needs.gates-test.result }}"
+          exit 1
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22.x
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: vitest-blob-*
+          path: blob-reports
+          merge-multiple: true
+      - name: Gộp số đo của hai phần, xét coverage kernel và dịch vụ ≥ 85 %
+        run: pnpm test:merge
+      - name: Mọi file test đã chạy, số đo có đủ các gói phải xét
+        run: pnpm test:merged
       - name: Bản cài trạm tin, đóng gói rồi chạy thử (F17, T-17-42)
         run: pnpm --filter @aidev/station run package
       - name: Upload bản cài trạm tin
@@ -124,16 +166,6 @@ jobs:
           path: apps/station/dist/aidev-station-win32-x64.*
           compression-level: 0
           retention-days: 14
-      - name: i18n (vi.json / ja.json)
-        run: pnpm i18n
-      - name: Truy vết (trace-check, strict theo phase ở `pnpm trace` — 03 §2)
-        run: pnpm trace
-      - name: Truy vết của tính năng đã đóng (03 §2)
-        run: pnpm trace:feature
-      - name: Bảo mật — quét secret
-        run: pnpm secrets
-      - name: Bảo mật — pnpm audit --prod (high)
-        run: pnpm audit:prod
 
   risk-level:
     name: risk-level (03 §11.2)

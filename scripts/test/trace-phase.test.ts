@@ -289,7 +289,7 @@ describe('cổng truy vết trong CI', () => {
     expect(scripts['trace:feature']).toMatch(/^node scripts\/trace-check\.ts --feature F\d{2}(,F\d{2})*( --later AC-\d{2}-\d{2}(,AC-\d{2}-\d{2})*)?$/);
   });
 
-  it.each(['gates-light', 'gates'].flatMap((job) => ['pnpm trace', 'pnpm trace:feature'].map((run) => [job, run])))('job %s gọi `%s`, không bỏ qua khi đỏ', (job = '', run) => {
+  it.each(['gates-light'].flatMap((job) => ['pnpm trace', 'pnpm trace:feature'].map((run) => [job, run])))('job %s gọi `%s`, không bỏ qua khi đỏ', (job = '', run) => {
     const ci = parse(read('.github/workflows/ci.yml')) as { jobs: Record<string, { steps: Record<string, unknown>[] }> };
     const step = ci.jobs[job]?.steps.find((s) => s.run === run);
     expect(step).toBeDefined();

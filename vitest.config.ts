@@ -4,6 +4,9 @@ const TEST_ROOTS = ['packages/**', 'apps/**', 'scripts/**', 'spikes/**'];
 /** Ca đo thời gian có trần chặt: `<tên>.perf.test.ts`. Ca chức năng để ở `<tên>.test.ts`. */
 const PERF = '*.perf.test.{ts,tsx}';
 
+/** CI chia bộ test cho hai job (`--shard`). Mỗi phần chỉ có một nửa số đo nên không xét ngưỡng; job `gates` gộp lại rồi mới xét. */
+const ONE_SHARD = process.argv.some((a) => a.startsWith('--shard'));
+
 // 03 §5: 100 % pass, coverage `kernel` và package dịch vụ ≥ 85 % dòng (ADR-013 §5).
 export default defineConfig({
   test: {
@@ -23,10 +26,12 @@ export default defineConfig({
       include: ['packages/*/src/**', 'packages/*/*/src/**', 'apps/*/src/**', 'scripts/**/*.ts'],
       exclude: ['**/*.test.ts', '**/test/**'],
       reporter: ['text-summary', 'json-summary'],
-      thresholds: {
-        'packages/kernel/src/**': { lines: 85 },
-        'packages/services/*/src/**': { lines: 85 },
-      },
+      ...(ONE_SHARD ? {} : {
+        thresholds: {
+          'packages/kernel/src/**': { lines: 85 },
+          'packages/services/*/src/**': { lines: 85 },
+        },
+      }),
     },
   },
 });

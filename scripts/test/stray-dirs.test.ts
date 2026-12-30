@@ -66,14 +66,14 @@ describe('cổng thư mục rác trong CI', () => {
 
   it('gates-light kiểm cây repo; gates Windows ghi gốc ổ đĩa ngay trước khi chạy test và so ngay sau', () => {
     expect(stepsOf('gates-light').map((s) => s.run)).toContain('pnpm stray');
-    const runs = stepsOf('gates').map((s) => s.run ?? '');
-    const at = runs.indexOf('pnpm test:coverage');
+    const runs = stepsOf('gates-test').map((s) => s.run ?? '');
+    const at = runs.findIndex((r) => r.startsWith('pnpm test:coverage '));
     expect(runs[at - 1]).toMatch(/^pnpm stray --save-roots "(.+)"$/);
     expect(runs[at + 1]).toBe(runs[at - 1]?.replace('--save-roots', '--roots'));
   });
 
   it('không bước nào cho qua khi đỏ', () => {
-    const steps = [...stepsOf('gates-light'), ...stepsOf('gates')].filter((s) => s.run?.startsWith('pnpm stray'));
+    const steps = [...stepsOf('gates-light'), ...stepsOf('gates-test')].filter((s) => s.run?.startsWith('pnpm stray'));
     expect(steps).toHaveLength(3);
     for (const s of steps) expect(s).not.toHaveProperty('continue-on-error');
   });

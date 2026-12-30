@@ -124,19 +124,25 @@ Phạm vi do `.github/actions/ci-scope` tính từ nhánh đích và diff; khôn
 
 | Sự kiện | Job chạy | Bỏ qua |
 |---|---|---|
-| PR hoặc push vào `main`, có file ngoài tài liệu | `gates-light` (ubuntu), `gates` (windows-latest), `e2e packaged` (windows-latest), `risk-level`, `shadow` | — |
-| PR hoặc push vào nhánh sóng `int/**`, có file ngoài tài liệu | `gates-light`, `gates` (windows-latest), `risk-level` (PR) | `e2e`, `shadow` |
-| PR hoặc push chỉ `docs/**` và `*.md` ở gốc repo (mọi đích) | `gates-light`, `risk-level`, `shadow` (đích `main`) | `gates` Windows, `e2e` |
+| PR hoặc push vào `main`, có file ngoài tài liệu | `gates-light` (ubuntu), `gates-test` và `gates` (windows-latest), `e2e packaged` (windows-latest), `risk-level`, `shadow` | — |
+| PR hoặc push vào nhánh sóng `int/**`, có file ngoài tài liệu | `gates-light`, `gates-test` và `gates` (windows-latest), `risk-level` (PR) | `e2e`, `shadow` |
+| PR hoặc push chỉ `docs/**` và `*.md` ở gốc repo (mọi đích) | `gates-light`, `risk-level`, `shadow` (đích `main`) | `gates-test`, `gates` Windows, `e2e` |
 | Chạy tay `e2e.yml` (`workflow_dispatch`) trên nhánh bất kỳ | `e2e packaged` | — |
 | Hằng đêm hoặc chạy tay `nightly.yml` | Test nặng ở mức AC: T-10-14 (20 vòng), T-13-04 (1 000 000 event), T-13-07 (gồm ngưỡng thời gian) | — |
 
-`gates-light` là cổng tĩnh chạy nhanh trên ubuntu: typecheck, lint, kiến trúc, kích thước, i18n, truy vết, quét secret.
-Unit + coverage chỉ chạy trong `gates` Windows, vì app chỉ cho Windows và nhiều test gọi `git`, đường dẫn kiểu Windows
+`gates-light` là cổng tĩnh chạy nhanh trên ubuntu: typecheck, lint, kiến trúc, kích thước, i18n, truy vết, quét secret, `pnpm audit`.
+Các cổng này không chạy lại trên Windows: chúng đọc file trong repo nên hai hệ cho cùng kết quả.
+
+`gates-test` chạy cả bộ unit trên Windows, chia hai phần song song bằng `--shard` của Vitest. `gates` chờ cả hai, gộp số đo coverage
+rồi mới xét ngưỡng 85 %, và kiểm mọi file test đã chạy (`scripts/merged-check.ts`). `gates` là check bắt buộc: một phần đỏ, bị huỷ, hết
+giờ hay bị bỏ qua thì `gates` đỏ. Muốn chia nhiều hơn hai phần thì sửa cả `matrix` lẫn mẫu số trong `ci.yml`.
+
+Unit + coverage chỉ chạy trong `gates-test` Windows, vì app chỉ cho Windows và nhiều test gọi `git`, đường dẫn kiểu Windows
 hay binary Windows (thử trên ubuntu ở PR #157: 20 test đỏ). Ngoại lệ từ khi có `apps/station` (F17): test của trạm
 (`apps/station`, `packages/station-board`) chạy thêm trong `gates-light` ubuntu, vì trạm chạy cả trên Linux. Job bỏ qua bằng điều kiện được GitHub tính là đạt cho
 required check, nên PR chỉ sửa tài liệu không bị kẹt. Lỗi E2E của PR vào nhánh sóng lộ ra ở PR gom (§11.7).
 
-Test nặng vẫn chạy trong `gates` ở mức nhỏ hơn (T-10-14: 3 vòng; T-13-04: 200 000 event). Mức đủ theo AC và ngưỡng đo thời gian
+Test nặng vẫn chạy trong `gates-test` ở mức nhỏ hơn (T-10-14: 3 vòng; T-13-04: 200 000 event). Mức đủ theo AC và ngưỡng đo thời gian
 chạy trong `nightly.yml`, vì thời gian đo trên runner chung không ổn định. Nightly đỏ là lỗi phải xử lý trước PR gom vào `main`.
 
 ## 6. Kiểm soát phạm vi

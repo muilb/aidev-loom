@@ -38,12 +38,12 @@ describe('project `perf` của Vitest (T-15-30)', () => {
     }
   }, 120_000);
 
-  it('`pnpm test`, `pnpm test:coverage` và job `gates` của CI chạy cả bộ: không lọc project, không lọc file', () => {
+  it('`pnpm test`, `pnpm test:coverage` và job `gates-test` của CI chạy cả bộ: không lọc project, không lọc file', () => {
     const { scripts } = JSON.parse(read('package.json')) as { scripts: Record<string, string> };
     expect(scripts['test']).toBe('vitest run');
     expect(scripts['test:coverage']).toBe('vitest run --coverage');
     const ci = parse(read('.github/workflows/ci.yml')) as { jobs: Record<string, { steps: { run?: string; if?: string; 'continue-on-error'?: unknown }[] }> };
-    const steps = ci.jobs['gates']?.steps.filter((s) => s.run?.trim() === 'pnpm test:coverage') ?? [];
+    const steps = ci.jobs['gates-test']?.steps.filter((s) => s.run?.startsWith('pnpm test:coverage --shard=')) ?? [];
     expect(steps).toHaveLength(1);
     expect(steps[0]).not.toHaveProperty('if');
     expect(steps[0]).not.toHaveProperty('continue-on-error');
