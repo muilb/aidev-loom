@@ -39,7 +39,7 @@ async function station() {
     if (r.path === '/v1/projects') return json(res, []);
     // Mỗi lệnh một mã giữ, luôn đủ 26 ký tự: máy chậm gửi nhiều tin tiến độ hơn nên số lệnh không cố định.
     // `claims` chỉ đếm lần giữ thẻ: tiến độ và kết quả của lần chạy trước được gửi giãn cách, có thể tới muộn vài giây.
-    if ((r.body as { name: string }).name === 'card.claim') state.claims++;
+    if ((r.body as { name?: string } | undefined)?.name === 'card.claim') state.claims++;
     json(res, { ok: true, seq: 1, createdId: ID, claimToken: `01J0000000000000000T${String(state.commands++).padStart(6, '0')}` });
   });
   cleanups.push(s.close);
@@ -88,7 +88,10 @@ async function setup(gh?: ScenarioOptions['gh'], prUrl = PR_URL) {
     await s.call('command', 'board.card.accept', { projectId, items: items.map(({ cardId, contentHash, fromBase, workflow, pr }) => ({ cardId, contentHash, fromBase, workflow, pr: pr && { target, headSha: pr.headSha } })) });
   };
   const start = async () => {
+    const claims = t.state.claims;
     const { sessionId } = await s.call<{ sessionId: string }>('command', 'board.card.start', { projectId, cardId: CARD.id, expectedRev: t.state.card.rev });
+    // Bộ đếm phải thật sự đếm, thì ca "không giữ thẻ" ở dưới mới có nghĩa.
+    expect(t.state.claims).toBe(claims + 1);
     const x = s.view(sessionId);
     expect(await x.settled()).toBe('succeeded');
     return x;

@@ -16,6 +16,7 @@ export default defineConfig({
       { extends: true, test: { name: 'unit', include: TEST_ROOTS.map((r) => `${r}/*.test.{ts,tsx}`), exclude: [`**/${PERF}`], sequence: { groupOrder: 0 } } },
       { extends: true, test: { name: 'perf', include: TEST_ROOTS.map((r) => `${r}/${PERF}`), fileParallelism: false, maxWorkers: 1, sequence: { groupOrder: 1 } } },
     ],
+    globalSetup: ['./scripts/test-temp.ts'],
     exclude: ['**/node_modules/**', '**/dist/**', '.claude/**', '**/e2e/**'],
     environment: 'node',
     testTimeout: 20_000,

@@ -58,7 +58,7 @@ Quy tắc: tài liệu cấp dưới **không được** mâu thuẫn cấp trê
 |---|---|---|---|---|
 | 1. Draft spec | AI (hoặc người) | `Fxx-*/spec.md` trạng thái `draft` | — | — |
 | 2. Duyệt spec | **Owner** (model mạnh soát trước) | trạng thái `approved` | Mọi câu hỏi mở đã đóng hoặc ghi "để sau" | **Không** |
-| 3. Plan | AI | `plan.md`: module, interface, dữ liệu, rủi ro | Owner duyệt nếu chạm kernel/contracts hoặc package dịch vụ mức 2 (`packages/services/*` trừ `views/`, ADR-013) | Plan **không** chạm kernel/contracts hoặc package dịch vụ mức 2 |
+| 3. Plan | AI | `plan.md`: module, interface, dữ liệu, rủi ro | Owner duyệt nếu chạm kernel/contracts hoặc package dịch vụ mức 2 (`packages/services/*` trừ `views/` và `session-views/`, ADR-013, ADR-035) | Plan **không** chạm kernel/contracts hoặc package dịch vụ mức 2 |
 | 4. Tasks | AI | `tasks.md`: mỗi task ≤ ~400 dòng thay đổi, có AC liên quan | — | — |
 | 5. Implement | AI, mỗi task một PR | code + test | CI Windows xanh | — (cổng cứng) |
 | 6. Review + merge | Model khác + **người** nếu PR mức 2 | comment, sửa, merge | Không còn finding mức major | PR mức 0 và 1 |
@@ -200,8 +200,8 @@ Do `scripts/risk-level` tính **từ diff** (đường dẫn + chỉ số), khô
 | Mức | Thay đổi chạm vào | Ai duyệt merge |
 |---|---|---|
 | 0 | `docs/` (trừ README, 01, 02, 03 và ADR), chuỗi i18n, chỉ thêm test, component UI không có logic | Task review (§11.4) → merge khi CI xanh |
-| 1 | Code feature ở `steps/`, `ui/`, `adapters/` không thuộc danh sách mức 2, `workflows/` built-in, `packages/services/views/` (read model, ADR-013) | Task review (§11.4) → merge khi CI xanh; Owner xem lại sau ≤ 48 giờ, revert được |
-| 2 | `contracts/`, `kernel/`, `packages/services/*` (trừ `views/`), `apps/station`, `station-board` (F17), `adapters/isolation`, `adapters/process`, guard, policy, `providers/*`, migration DB, INV / NFR, README, 01, 02, 03, ADR, cấu hình CI, `scripts/risk-level`, CODEOWNERS, branch protection, cấu hình Approver | **Chỉ Owner** |
+| 1 | Code feature ở `steps/`, `ui/`, `adapters/` không thuộc danh sách mức 2, `workflows/` built-in, `packages/services/views/` và `packages/services/session-views/` (read model, ADR-013, ADR-035) | Task review (§11.4) → merge khi CI xanh; Owner xem lại sau ≤ 48 giờ, revert được |
+| 2 | `contracts/`, `kernel/`, `packages/services/*` (trừ `views/` và `session-views/`; riêng `session-views/src/git-config-failure.ts` là mức 2, ADR-035), `apps/station`, `station-board` (F17), `adapters/isolation`, `adapters/process`, guard, policy, `providers/*`, migration DB, INV / NFR, README, 01, 02, 03, ADR, cấu hình CI, `scripts/risk-level`, CODEOWNERS, branch protection, cấu hình Approver | **Chỉ Owner** |
 
 Tự nâng lên mức 2 khi: diff > 400 dòng; xoá test hoặc thêm skip; coverage `kernel` hoặc một package dịch vụ giảm; thêm file thực thi; Approver hoặc reviewer báo finding mức major; PR không gắn được với một task `T-xx-yy`. Ngoại lệ của điều cuối: PR chỉ đổi file kế hoạch hoặc biên bản (file `.md`, kể cả đường dẫn cũ khi đổi tên) dưới `docs/plans/` và không nhắm `main` thì không cần mã task (Owner 2026-12-28). Script hay file khác dưới `docs/plans/` vẫn cần mã task. Đặc tả, `tasks.md` dưới `docs/v2/` và mọi PR vào `main` vẫn theo luật cũ.
 

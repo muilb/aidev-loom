@@ -6,36 +6,42 @@ import { findShortcut, type ApiError, type Id } from '@aidev/contracts';
 import { useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { toApiError } from '../../../engine/transport.ts';
+import type { DraftComposer } from '../../board/drafts/useDraftMessage.ts';
+import { DraftButton } from './DraftButton.tsx';
 import { MENTION_LIST_ID, MentionList, mentionOptionId } from './MentionList.tsx';
 import { useMention } from './useMention.ts';
 
 export interface ComposerProps {
   /** Gửi tin; ném lỗi engine khi không gửi được. */
-  send(text: string): Promise<void>;
+  send(text: string | (() => Promise<string>)): Promise<void>;
   /** Chat đang rảnh, nhận tin mới. */
   canSend: boolean;
   /** Project của chat; `null` → không có gợi ý `@` (chat không truy cập file, AC-04-05). */
   projectId?: Id | null;
+  /** Chat có project: nút "Soạn thẻ" (R11). */
+  draft?: DraftComposer;
   /** Ô chọn provider + model, đứng trong khung ô nhập cạnh nút Gửi (R6, §5). */
   agent?: ReactNode;
 }
 
-export function Composer({ send: submit, canSend, projectId = null, agent }: ComposerProps) {
+export function Composer({ send: submit, canSend, projectId = null, draft, agent }: ComposerProps) {
   const { t } = useTranslation('f04');
   const [text, setText] = useState('');
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<ApiError | null>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const mention = useMention(projectId, text, setText, inputRef);
-  const ready = canSend && !sending && text.trim() !== '';
+  const idle = canSend && !sending;
+  const ready = idle && text.trim() !== '';
+  const left = draft && text.trim() !== '' ? draft.left(text) : null;
 
-  const send = async () => {
-    if (!ready) return;
+  const send = async (asDraft = false) => {
+    if (!(asDraft ? idle : ready)) return;
     setSending(true);
     setError(null);
     try {
       setText('');
-      await submit(text);
+      await submit(asDraft && draft ? () => draft.build(text) : text);
     } catch (err) {
       setText((cur) => (cur.trim() === '' ? text : `${text}\n${cur}`));
       setError(toApiError(err));
@@ -82,6 +88,7 @@ export function Composer({ send: submit, canSend, projectId = null, agent }: Com
         />
         <div className="ch-box-foot">
           {agent}
+          {draft && <DraftButton left={left} idle={idle} onClick={() => void send(true)} />}
           <button type="submit" className="ch-send" disabled={!ready}>
             {t('composer.send')}
           </button>
