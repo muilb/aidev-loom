@@ -4,11 +4,11 @@
 // qua `createSession` (cổng project + tiền kiểm workspace T-10-08 với base = commit nguồn, không fetch; commit cấu hình =
 // commit nguồn, 02 §3.9), nên session mới đi qua scheduler như mọi session.
 import {
-  ApiFailure, CommitShaSchema, TERMINAL_STATES, WorkspacePinSchema, apiError, type ApiParsedInput, type Db, type SessionDetail,
+  ApiFailure, CommitShaSchema, TERMINAL_STATES, WorkspacePinSchema, apiError, type ApiParsedInput, type Db, type PrContinues, type SessionDetail,
 } from '@aidev/contracts';
 import { readSnapshot } from '../runner/snapshot.ts';
 import type { KernelServices } from '../services.ts';
-import { createSession } from './create.ts';
+import { createSession, type SessionFork } from './create.ts';
 import { type Publish, type SessionRow, requireSessionRow } from './repo.ts';
 import type { KernelRuntime } from './runtime.ts';
 
@@ -45,7 +45,15 @@ export function forkBase(db: Db, row: SessionRow, pinBaseSha: string): string {
   return pinBaseSha;
 }
 
-export async function forkSession(services: KernelServices, rt: KernelRuntime, publish: Publish, input: ForkInput): Promise<SessionDetail> {
+/** Tách session để sửa theo góp ý PR (R8b, R14); chỉ gọi trong lõi, lệnh `session.fork` của màn hình không có các phần này. */
+export interface ForkTarget extends Pick<SessionFork, 'onCreated'> {
+  /** Commit để tách; `null` = như `session.fork` ({@link forkBase}). */
+  sha: string | null;
+  /** Đẩy tiếp vào PR này; `sha` của nó phải là commit để tách. `null` = mở PR mới. */
+  continues: PrContinues | null;
+}
+
+export async function forkSession(services: KernelServices, rt: KernelRuntime, publish: Publish, input: ForkInput, target?: ForkTarget): Promise<SessionDetail> {
   const src = requireSessionRow(services.db, input.sessionId);
   if (!TERMINAL_STATES.includes(src.state)) {
     throw new ApiFailure(apiError('conflict', `session ${src.id} chưa kết thúc (đang ${src.state}), chưa fork được`, { reason: 'state' }));
@@ -54,7 +62,7 @@ export async function forkSession(services: KernelServices, rt: KernelRuntime, p
     throw new ApiFailure(apiError('validation_failed', 'Session nguồn không có worktree, không fork được', { reason: 'fork_needs_worktree' }));
   }
   const pin = WorkspacePinSchema.parse(JSON.parse(src.workspacePinJson));
-  const forkSha = forkBase(services.db, src, pin.baseSha);
+  const forkSha = target?.sha ?? forkBase(services.db, src, pin.baseSha);
   const srcWorkflow = readSnapshot(services.db, src.snapshot).workflow.id;
   const workflowId = input.workflowId ?? srcWorkflow;
   const same = workflowId === srcWorkflow;
@@ -73,6 +81,6 @@ export async function forkSession(services: KernelServices, rt: KernelRuntime, p
       // Branch base của nguồn: tên branch PR và bản nhóm (02 §3.9) theo đúng base của nguồn.
       base: { kind: pin.baseRef === pin.baseBranch ? 'local' : 'remote', branch: pin.baseBranch },
     } as ApiParsedInput<'session.create'>,
-    { parentId: src.id, forkSha },
+    { parentId: src.id, forkSha, ...(target?.continues ? { continues: target.continues } : {}), ...(target?.onCreated ? { onCreated: target.onCreated } : {}) },
   );
 }
