@@ -36,6 +36,7 @@ function boot() {
     return r.output as T;
   };
   return {
+    send,
     save: (yaml: string, prompts: object[], expectedHash: string | null = null) => send<{ hash: string }>('command', 'workflow.save', { yaml, prompts, expectedHash }),
     source: (id: string) => send<{ yaml: string; hash: string; prompts: object[] }>('query', 'workflow.source', { id, source: 'user' }),
     remove: (id: string, expectedHash: string) => send('command', 'workflow.delete', { id, expectedHash }),
@@ -86,4 +87,14 @@ it('T-07-02, F05 R10: sửa criteria_file ngoài app → phát đúng id, kể c
   put('tieu-chi.md', 'B');
   signal();
   expect(events).toEqual([['soat'], ['ngoai']]);
+});
+
+it('T-07-02, F05 R11: vai trò của reviewer chưa khai báo → đúng dòng, có câu và gợi ý như bước agent', async () => {
+  const e = boot();
+  await e.send('command', 'role.save', { id: 'soat-ky', base: 'reviewer', label: 'Soát kỹ' });
+  const issues = async (role: string) => (await e.send<{ issues: object[] }>('query', 'workflow.validate', { yaml: flow('soat', `{ id: r, uses: review, with: { reviewers: [{ role: ${role} }] } }`) })).issues;
+  expect(await issues('soat-ky')).toEqual([]);
+  expect(await issues('soat-ki')).toMatchObject([{ line: 6, code: 'role_undeclared', path: ['steps', 0, 'with', 'reviewers', 0, 'role'], suggestion: 'soat-ky', message: expect.stringContaining('soat-ki') as string }]);
+  await e.send('command', 'role.save', { id: 'viet', base: 'assistant', label: 'Viết' });
+  expect(await issues('viet')).toMatchObject([{ code: 'role_needs_reviewer', message: expect.stringContaining('base reviewer') as string }]);
 });

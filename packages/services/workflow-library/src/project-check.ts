@@ -1,6 +1,6 @@
 // Tham chiếu theo project của bản đang soạn (F05 R11, AC-05-14; T-05-21): vai trò tuỳ chỉnh, tên check, `restrict.providers`, `requires`.
 // Không có luật riêng: gọi đúng các hàm mà `session.create` và Xem trước dùng, ở đây chỉ đổi kết quả thành lỗi có đường dẫn và gợi ý.
-import { AGENT_ROLES, type ApiError, ApiFailure, type AppSettings, isAgentStep, type Workflow, type WorkflowDraftIssue } from '@aidev/contracts';
+import { AGENT_ROLES, type ApiError, ApiFailure, type AppSettings, isAgentStep, stepRoleUses, type Workflow, type WorkflowDraftIssue } from '@aidev/contracts';
 import type { ProviderRegistry } from '@aidev/kernel';
 import { type AgentServices, loadProjectLayer, type ProjectAgentConfig, type ProjectAgentLayer, requireProviders } from '@aidev/service-agents';
 import { createSettingsStore } from '@aidev/service-settings';
@@ -44,18 +44,20 @@ const ROLE_TEXT: Readonly<Record<string, string>> = {
   role_capability: 'chuỗi agent của vai trò này trong .aidev/roles.yaml có provider không ghi được file',
   role_needs_implementer: 'bước ghi file cần vai trò có base implementer',
   role_needs_assistant: 'bước chat cần vai trò có base assistant',
+  role_needs_reviewer: 'bước review cần vai trò có base reviewer',
   provider_cannot_write: 'agent của bước không ghi được file cho vai trò implementer',
 };
 
 function roleProblems(w: Workflow, scope: Scope): Found[] {
   const { settings, project } = scope;
   const custom = [...(settings.agents.customRoles ?? []), ...(project?.roles ?? [])].map((r) => r.id).filter((id) => !project?.rejected?.includes(id));
+  const roleAt = new Map(stepRoleUses(w).map((u) => [u.at, u.role]));
   return Object.entries(workflowRoleIssues(w, scope)).map(([key, code]) => {
     const path = pathOf(key);
-    const s = w.steps[Number(path[1])];
-    if (code !== 'role_undeclared' || !s || !isAgentStep(s)) return { path, code, text: ROLE_TEXT[code] };
+    const role = roleAt.get(key);
+    if (code !== 'role_undeclared' || role === undefined) return { path, code, text: ROLE_TEXT[code] };
     const where = project ? 'trong cài đặt app và .aidev/roles.yaml của project' : 'trong cài đặt app; chọn project để kiểm theo .aidev/roles.yaml';
-    return { path, code, text: `vai trò "${s.with.role}" chưa khai báo ${where}`, suggestion: nearest(s.with.role, [...AGENT_ROLES, ...custom]) };
+    return { path, code, text: `vai trò "${role}" chưa khai báo ${where}`, suggestion: nearest(role, [...AGENT_ROLES, ...custom]) };
   });
 }
 
