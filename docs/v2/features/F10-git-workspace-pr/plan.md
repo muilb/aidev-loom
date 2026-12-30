@@ -1,6 +1,6 @@
 # F10 — Workspace git, commit, PR: plan Phase 2
 
-> Trạng thái: draft — chờ Owner duyệt (plan chạm kernel / contracts, 03 §3 bước 3).
+> Trạng thái: **approved** (Owner duyệt khi merge PR #148, 2026-12-15; plan chạm kernel / contracts, 03 §3 bước 3).
 
 F10 thuộc trọn Phase 2 (spec không có dòng "Theo phase"): R1–R10 và AC-10-01 … AC-10-19
 ([spec §7](spec.md#7-tiêu-chí-chấp-nhận)). Luồng **B** (kế hoạch Phase 2 §6): worktree, fetch `origin/<base>`, namespace
