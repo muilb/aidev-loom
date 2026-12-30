@@ -8,12 +8,11 @@ import { useTranslation } from 'react-i18next';
 import { useEngineConnection } from '../../../engine/connection.tsx';
 import { LiveStatus } from '../live/LiveStatus.tsx';
 import { liveOf } from '../live/model.ts';
-import { CardsRowContext } from './cards-row.ts';
-import { isDrafting, withDraftRows } from './draft-rows.ts';
 import { MemoryLine } from './MemoryLine.tsx';
 import { buildRows, type TranscriptRow, type TurnRow } from './model.ts';
 import { withInterrupted } from './partial.ts';
 import { PartialRow } from './PartialRow.tsx';
+import { ReplyReadersContext, withReplyBlocks, writingBlock } from './reply-blocks.ts';
 import { TranscriptView } from './TranscriptView.tsx';
 import { type Outgoing, outgoingLive, useUnsentRows } from './outgoing.ts';
 import { usePartialText } from './usePartialText.ts';
@@ -58,9 +57,8 @@ export function ConversationTab({ sessionId, stepRunId, session, steps, outgoing
   const { partial, feed, seed } = usePartialText(sessionId, stepRunId, session && session.state === 'running' && up);
   const tr = useTranscript(sessionId, stepRunId, { onPush: feed, onLive: (live) => seed(live.partial) });
   const unsent = useUnsentRows(session, outgoing, tr);
-  // Chat có project: khối thẻ nháp thành dòng riêng (F04 R11).
-  const withCards = useContext(CardsRowContext) !== null;
-  const engineRows = useMemo(() => (withCards ? withDraftRows(buildRows(tr.entries), tr.entries) : buildRows(tr.entries)), [tr.entries, withCards]);
+  const readers = useContext(ReplyReadersContext);
+  const engineRows = useMemo(() => withReplyBlocks(buildRows(tr.entries), tr.entries, readers), [tr.entries, readers]);
   const rows = useMemo(() => [...withInterrupted(engineRows, tr.entries, partial.interrupted), ...unsent], [engineRows, tr.entries, partial.interrupted, unsent]);
   const firsts = useMemo(() => firstTurnKeys(engineRows), [engineRows]);
   const done = useMemo(() => doneCounts(tr.entries), [tr.entries]);
@@ -91,7 +89,7 @@ export function ConversationTab({ sessionId, stepRunId, session, steps, outgoing
           onLoadOlder={tr.loadOlder}
           label={t('transcript.label')}
           turnExtra={turnExtra}
-          tail={partial.open && <PartialRow key={partial.open.key} text={partial.open.text} drafting={withCards && isDrafting(tr.entries)} />}
+          tail={partial.open && <PartialRow key={partial.open.key} text={partial.open.text} writing={writingBlock(tr.entries, readers)} />}
         />
       )}
       <LiveStatus live={live} />

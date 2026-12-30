@@ -1,6 +1,6 @@
 // Việc làm được với khối thẻ nháp trong hội thoại (F17 R43, R44); chỉ chat có project mới có. `null` = khối chỉ là chữ.
 import type { DraftCard, DraftSource } from '@aidev/contracts';
-import { createContext } from 'react';
+import { createContext, type RefObject } from 'react';
 
 export interface OpenedDrafts {
   source: DraftSource;
@@ -19,6 +19,8 @@ export interface DraftActions {
   answering?: boolean;
   /** Mở màn thẻ nháp. */
   open?(drafts: OpenedDrafts): void;
+  /** Màn thẻ nháp vừa đóng của khối nào: nút mở của khối đó nhận lại focus rồi xoá giá trị này. */
+  returnTo?: RefObject<DraftSource | null>;
 }
 
 export const DraftActionsContext = createContext<DraftActions | null>(null);

@@ -1,9 +1,10 @@
 // @vitest-environment jsdom
 // Màn thẻ nháp mở từ chat (F17 R44, AC-17-55, AC-17-57; T-17-87).
 import { DRAFT_FENCE, draftMessage, type DraftCard, type TranscriptEntry } from '@aidev/contracts';
-import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { createFakeEngine } from '../../../dev/fake-engine.ts';
+import { createDraftStore, DraftContext } from '../../../shell/drafts.ts';
 import { ChatPane } from '../../sessions/chat/ChatView.tsx';
 import { fakeSession } from '../../sessions/fake/sessions.ts';
 import { fakeId, registerFakeTranscript } from '../../sessions/fake/transcript.ts';
@@ -71,7 +72,21 @@ describe('màn thẻ nháp (T-17-87)', () => {
     expect(screen.getAllByRole('button', { name: 'Sửa' })).toHaveLength(1);
   });
 
-  it('F17 R44: mở từ chat rồi quay lại thì chữ đang gõ còn nguyên', async () => {
+  it('F12 R25: phần đã sửa tính vào bản nháp của project, và mất theo khi gỡ project', async () => {
+    const store = createDraftStore();
+    renderWithEngine(
+      <DraftContext value={store}>
+        <DraftsView projectId={PROJECT} drafts={{ source, cards: [card('A')], latest: true }} create={create()} onClose={() => undefined} />
+      </DraftContext>,
+      { engine: engineOf() },
+    );
+    fireEvent.click(await screen.findByRole('checkbox'));
+    expect(store.count(`projects/${PROJECT}`)).toBe(1);
+    act(() => store.clear(`projects/${PROJECT}`));
+    expect((screen.getByRole('checkbox') as HTMLInputElement).checked).toBe(true);
+  });
+
+  it('F17 R44: mở từ chat rồi quay lại thì chữ đang gõ còn nguyên; đóng bằng nút hay phím Esc đều về đúng nút đã mở', async () => {
     const engine = engineOf();
     engine.handle('session.get', () => session);
     const items = [
@@ -87,5 +102,13 @@ describe('màn thẻ nháp (T-17-87)', () => {
     expect(screen.queryByRole('textbox', { name: 'Tin nhắn' })).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Quay lại chat' }));
     expect((screen.getByRole('textbox', { name: 'Tin nhắn' }) as HTMLTextAreaElement).value).toBe('đang gõ');
+    const opener = screen.getByRole('button', { name: 'Xem và tạo' });
+    expect(document.activeElement).toBe(opener);
+    fireEvent.click(opener);
+    fireEvent.keyDown(screen.getByRole('heading', { name: '2 thẻ nháp' }), { key: 'Escape', isComposing: true });
+    expect(screen.getByRole('heading', { name: '2 thẻ nháp' })).toBeTruthy();
+    fireEvent.keyDown(screen.getByRole('heading', { name: '2 thẻ nháp' }), { key: 'Escape' });
+    expect(screen.queryByRole('heading', { name: '2 thẻ nháp' })).toBeNull();
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Xem và tạo' }));
   });
 });

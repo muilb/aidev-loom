@@ -7,9 +7,10 @@
 import { memo, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { closeOpenMarkdown } from './partial-markdown.ts';
-import { SafeMarkdown } from './SafeMarkdown.tsx';
+import { SafeMarkdown, type WritingBlock } from './SafeMarkdown.tsx';
 
-export const PartialRow = memo(function PartialRow({ text, interrupted = false, drafting = false }: { text: string; interrupted?: boolean; drafting?: boolean }) {
+/** `writing`: khối mà app sẽ đọc khi viết xong, lúc đang viết chỉ báo một dòng. */
+export const PartialRow = memo(function PartialRow({ text, interrupted = false, writing }: { text: string; interrupted?: boolean; writing?: WritingBlock | undefined }) {
   const { t } = useTranslation('f03');
   const markdown = useMemo(() => closeOpenMarkdown(text), [text]);
   if (interrupted) {
@@ -22,7 +23,7 @@ export const PartialRow = memo(function PartialRow({ text, interrupted = false, 
   }
   return (
     <div className="tr-partial tr-partial-open" aria-busy="true">
-      <SafeMarkdown text={markdown} cards={drafting ? 'writing' : undefined} />
+      <SafeMarkdown text={markdown} writing={writing} />
     </div>
   );
 });
