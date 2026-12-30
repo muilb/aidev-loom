@@ -41,6 +41,8 @@ Bản cài có sẵn mọi thứ cần để chạy, máy không phải cài Nod
    New-NetFirewallRule -DisplayName "AIDev Station" -Direction Inbound -Program "$env:ProgramFiles\aidev-station-win32-x64\node.exe" -Protocol TCP -LocalPort 7443 -Profile Private,Domain -Action Allow
    ```
 
+   Mạng của máy này đang để kiểu **Công cộng** thì máy khác không nối được. Mạng tin được thì chuyển sang **Riêng tư** trong Cài đặt của Windows; không tắt tường lửa.
+
 Sau khi máy bật, chờ khoảng hai phút rồi hãy xem trạm: trạm chờ một phút cho mạng lên. Chưa chạy được thì cứ 5 phút Windows gọi lại một lần.
 
 - **Dừng hẳn:** `Disable-ScheduledTask "AIDev Station"`, rồi `Stop-ScheduledTask "AIDev Station"`. Thiếu lệnh đầu thì trong vòng 5 phút trạm tự chạy lại.
@@ -51,7 +53,7 @@ Gỡ: chạy `install-task.ps1 -Remove`; dữ liệu còn nguyên.
 ### Trạm không tự chạy
 
 1. Chạy `.\station status --data C:\aidev-station-data`. Trạm không chạy thì lệnh in thêm lần tự chạy gần nhất và mã lỗi, nếu Windows có ghi lại.
-2. **Windows đã gọi được trạm:** xem các dòng cuối của `C:\aidev-station-data\station.log`.
+2. **Windows đã gọi được trạm:** xem các dòng cuối của `C:\aidev-station-data\station.log`. File đầy 1 MB thì trạm chuyển sang `station.log.1` và ghi file mới.
 3. **Windows không gọi được trạm:** `station.log` không có dòng nào mới. Hay gặp ở máy dùng tài khoản miền công ty: Windows phải hỏi máy chủ miền rồi mới chạy trạm. Chờ 5 phút để Windows gọi lại, hoặc chạy ngay bằng `Start-ScheduledTask "AIDev Station"`.
 4. **Không thấy dòng nào về lần tự chạy:** Windows đang tắt nhật ký này. Mở **Event Viewer** › Applications and Services Logs › Microsoft › Windows › TaskScheduler › Operational, chọn **Enable Log**, rồi xem lại sau lần bật máy kế tiếp.
 

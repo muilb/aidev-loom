@@ -459,6 +459,8 @@ Workflow của project ở hộp thoại Session mới và màn tin cậy workfl
 | Comment (ô nhận xét) | Nhận xét | コメント |
 | Team board, station (F17) | Bảng việc, Trạm | タスクボード, ステーション |
 | Board columns: ready, doing, in review, done | Sẵn sàng, Đang làm, Chờ review, Xong | 準備完了, 作業中, レビュー待ち, 完了 |
+| PR review feedback (F10 R11) | góp ý trên PR | PR へのコメント | khác finding 指摘 của bước review trong app (F07) |
+| continue in the same PR, open a new PR (F10 R8b) | Sửa tiếp trong PR này, Mở PR mới | この PR で続けて修正, 新しい PR を作成 | |
 
 ## 5. Settings (F12 R13)
 

@@ -27,10 +27,10 @@ describe('một góp ý', () => {
     expect(prFeedbackHashInput(item({ kind: 'line', at, body: 'Khác' }))).not.toBe(base);
   });
 
-  it('AC-10-33: góp ý mới = của người, chưa giao, chưa xong, chưa rút', () => {
+  it('AC-10-33: góp ý mới = của người, chưa giao hoặc bị sửa sau khi giao, chưa xong, chưa rút', () => {
     const isNew = (extra: Partial<PrFeedbackItem>, given: { sessionId: string; changed: boolean } | null = null) => isNewFeedback({ item: item(extra), given });
-    expect([isNew({}), isNew({ prAuthor: true })]).toEqual([true, true]);
-    expect([isNew({ bot: true }), isNew({ resolved: true }), isNew({ kind: 'review', reviewState: 'dismissed' }), isNew({}, { sessionId: id, changed: true })]).toEqual(Array(4).fill(false));
+    expect([isNew({}), isNew({ prAuthor: true }), isNew({}, { sessionId: id, changed: true })]).toEqual([true, true, true]);
+    expect([isNew({ bot: true }), isNew({ resolved: true }), isNew({ kind: 'review', reviewState: 'dismissed' }), isNew({}, { sessionId: id, changed: false }), isNew({ resolved: true }, { sessionId: id, changed: true })]).toEqual(Array(5).fill(false));
   });
 });
 
@@ -43,11 +43,15 @@ describe('bản đọc PR', () => {
 });
 
 describe('pr.feedback.start', () => {
-  const ok = (extra: object) => PrFeedbackStartInputSchema.safeParse({ sessionId: id, headSha: sha, items: [], ...extra }).success;
+  const ok = (extra: object) => PrFeedbackStartInputSchema.safeParse({ sessionId: id, headSha: sha, items: [], frameId: '0123456789abcdef', ...extra }).success;
   const one = { id: 'IC_1', contentHash: hash };
   it('phải có góp ý hoặc ý ghi thêm, không chọn trùng; ghi thêm tối đa 4 000 ký tự', () => {
     expect([ok({ items: [one] }), ok({ note: 'sửa nhé' }), ok({ note: 'x'.repeat(4000) })]).toEqual([true, true, true]);
     expect([ok({}), ok({ note: ' \n' }), ok({ items: [one, one] }), ok({ note: 'x'.repeat(4001) })]).toEqual([false, false, false, false]);
+  });
+
+  it('R14: bắt buộc có mã khung đúng 16 chữ số hex', () => {
+    expect(['', '0123456789ABCDEF', '0123456789abcde', 'x"> 456789abcdef', undefined].map((frameId) => ok({ items: [one], frameId }))).toEqual([false, false, false, false, false]);
   });
 
   it('R15: chưa đọc được PR → chỉ giao ý ghi thêm và phải chọn mở PR mới', () => {
@@ -58,7 +62,7 @@ describe('pr.feedback.start', () => {
 
 describe('phần thêm vào khai báo cũ', () => {
   it('lệnh, query, topic pr', () => {
-    expect(['pr.feedback.refresh', 'pr.feedback.start', 'pr.feedback', 'pr.feedbackSummary'].map(apiKind)).toEqual(['command', 'command', 'query', 'query']);
+    expect(['pr.feedback.refresh', 'pr.feedback.start', 'pr.feedback', 'pr.feedbackSummary', 'pr.fixSummary'].map(apiKind)).toEqual(['command', 'command', 'query', 'query', 'query']);
     expect(TopicSchema.safeParse('pr').success).toBe(true);
     const event = { type: 'pr_feedback', prUrl, projectId: id, sessionId: id };
     expect([topicEventSchema('pr').safeParse(event).success, topicEventSchema('pr').safeParse({ ...event, body: 'x' }).success]).toEqual([true, false]);

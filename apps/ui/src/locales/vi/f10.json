@@ -1,0 +1,87 @@
+{
+  "line": {
+    "new": "{{count}} góp ý mới",
+    "changes": "{{count}} người yêu cầu sửa",
+    "approved": "{{count}} người đã duyệt",
+    "open": "Xem góp ý",
+    "moved": "Góp ý của PR này nằm ở session đẩy gần nhất.",
+    "openLatest": "Mở session đó",
+    "merged": "PR đã gộp",
+    "closed": "PR đã đóng",
+    "running": "Đang sửa theo góp ý",
+    "openRunning": "Mở session đang sửa",
+    "readAt": "Đọc lần cuối {{at}}.",
+    "neverRead": "Chưa đọc được lần nào.",
+    "failed": "Không tải được góp ý trên PR ({{code}})."
+  },
+  "picker": {
+    "title": "Góp ý trên PR",
+    "hint": "Chọn góp ý muốn giao cho agent sửa. App không đăng gì lên PR.",
+    "reload": "Đọc lại",
+    "reading": "Đang đọc PR…",
+    "list": "Các góp ý",
+    "empty": "PR chưa có góp ý nào.",
+    "older": "Còn góp ý cũ hơn, xem trên trang PR.",
+    "rounds": "Đã giao sửa {{count}} vòng trên PR này. Nên trao đổi trực tiếp với người review hoặc chia nhỏ việc.",
+    "code": "Đoạn code",
+    "note": "Ghi thêm cho agent",
+    "preview": "Agent sẽ nhận",
+    "escaped": "Dấu ngoặc nhọn trong góp ý hiện thành mã (ví dụ &lt;) để agent không nhầm góp ý với phần khung.",
+    "length": "{{used}} / {{max}} ký tự",
+    "close": "Đóng",
+    "give": "Giao sửa",
+    "openBoard": "Mở Bảng việc",
+    "failed": "Chưa giao được ({{code}})."
+  },
+  "tag": {
+    "new": "Mới",
+    "late": "Vừa đổi hoặc vừa thêm",
+    "bot": "Bot",
+    "prAuthor": "Chủ PR",
+    "approved": "Đã duyệt",
+    "changes_requested": "Yêu cầu sửa",
+    "dismissed": "Đã rút",
+    "given": "Đã giao",
+    "givenChanged": "Đã giao, đã đổi từ lúc giao",
+    "resolved": "Đã đánh dấu xong",
+    "outdated": "Đoạn này đã đổi"
+  },
+  "foreign": {
+    "title": "{{count}} commit không do app đẩy",
+    "authors": "Người viết:",
+    "runs": "Bước kiểm tra sẽ chạy cả code này trên máy bạn.",
+    "files": "File đã đổi",
+    "flagged": "Cần xem kỹ",
+    "more": "Còn {{count}} file khác, xem trên trang PR."
+  },
+  "where": {
+    "label": "Nơi sửa",
+    "continue": "Sửa tiếp trong PR này",
+    "newPr": "Mở PR mới",
+    "locked": "Không sửa tiếp trong PR này được: {{reason}}"
+  },
+  "problem": {
+    "empty": "Chọn ít nhất một góp ý hoặc ghi thêm cho agent.",
+    "item_too_long": "{{code}} dài {{length}} ký tự, vượt {{over}} ký tự.",
+    "note_too_long": "Phần ghi thêm dài {{length}} ký tự, vượt {{over}} ký tự.",
+    "request_too_long": "Cả yêu cầu dài {{length}} ký tự, vượt {{over}} ký tự."
+  },
+  "reason": {
+    "pr_not_open": "PR không còn mở.",
+    "pr_not_own_branch": "Branch của PR không phải của bạn, hoặc nằm ở repo khác.",
+    "pr_history_rewritten": "Lịch sử branch của PR đã bị viết lại.",
+    "pr_config_changed": "Có commit không do app đẩy đổi file trong .aidev/. PR mới tách từ commit app đẩy gần nhất.",
+    "pr_commit_missing": "Repo trên máy này chưa có commit cuối của PR.",
+    "pr_unreadable": "Cần đọc lại được PR trước khi giao.",
+    "fix_running": "PR này đang có một session sửa chưa xong.",
+    "card_in_review": "Nhờ một thành viên khác bấm \"Cần sửa\" trên thẻ.",
+    "feedback_changed": "Góp ý hoặc commit của PR vừa đổi nên chưa giao. Xem lại rồi giao.",
+    "gh_missing": "Máy này chưa có GitHub CLI (gh).",
+    "host_unsupported": "App chưa đọc được PR ở host này.",
+    "not_logged_in": "gh chưa đăng nhập GitHub.",
+    "no_access": "Tài khoản gh không có quyền đọc PR này.",
+    "offline": "Không kết nối được tới GitHub.",
+    "rate_limited": "Đã hết lượt gọi GitHub, app sẽ đọc lại sau.",
+    "failed": "Lần đọc PR gần nhất bị lỗi."
+  }
+}

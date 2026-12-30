@@ -255,6 +255,7 @@ interface StepContext<C> {
   decide: DecisionGateway;                  // hỏi decision provider qua Decider (§5b): ngưỡng, dự phòng, memo, audit
   sessions: SessionGateway;                 // chỉ fanout dùng
   memory: MemoryGateway;                    // select(step) → khối memory + unit đã chọn + lý do; consolidate(session) → đề xuất (F15). Step type không tự đọc kho memory
+  review: ReviewGateway;                    // chỉ bước review dùng: diff và file ở đúng commit được review, gộp finding (F07)
   artifacts: ArtifactStore;
   emit(e: StepEvent): void;                 // tiến độ cho UI (không phải event miền)
   signal: AbortSignalLike;
@@ -419,7 +420,7 @@ cache_dirs: [node_modules]                # thư mục giữ lại khi làm sạ
 ```
 - `continue_on_fail: true` (cấp từng check, mặc định `false`): check này fail thì các check sau vẫn chạy (F08 R2).
 - `retry_on_flaky: n` (cấp từng check, mặc định 0): exit khác `0` / `2` thì chạy lại tối đa n lần; pass ở lần sau → pass kèm nhãn "flaky".
-- "Hash lockfile" (bỏ qua `setup`, cache kết quả F08 R5) là SHA-256 các lockfile đã biết ở gốc worktree: `package-lock.json`, `pnpm-lock.yaml`, `yarn.lock`, `npm-shrinkwrap.json`, `poetry.lock`, `Pipfile.lock`, `Cargo.lock`, `go.sum`.
+- "Hash lockfile" (bỏ qua `setup`, cache kết quả F08 R5) là SHA-256 các lockfile đã biết ở gốc worktree: `package-lock.json`, `pnpm-lock.yaml`, `yarn.lock`, `npm-shrinkwrap.json`, `poetry.lock`, `Pipfile.lock`, `Cargo.lock`, `go.sum`, `bun.lock`, `bun.lockb`, `composer.lock`.
 - `exclusive: true | "<nhóm>"` (mặc định không có): các check cùng nhóm (`true` = nhóm `default`) của **cùng một project** không bao giờ chạy đồng thời, kể cả khi thuộc các session khác nhau. Dùng cho check chiếm cổng mạng, DB test, thiết bị, hoặc quá nặng để chạy hai bản. Thời gian chờ không tính vào `timeout` của check; bước hiện "Chờ check `e2e` của session #12". Trong lúc chờ, session vẫn `running` và `queueReason` (`SessionDetail` / `SessionNode`) là `{kind: 'exclusive_check', check, sessionSeq}`: tên check và số của session **đang giữ khoá** (`sessionSeq: null` = lần Self-test của project đang giữ, F08 R7, không thuộc session nào); người giữ đổi thì giá trị đổi theo, về null khi được khoá hoặc khi bị huỷ. Engine đẩy lại session mỗi lần giá trị đổi (T-08-17, Owner duyệt khi merge PR).
 - Bước `check` không tự đọc file: lấy định nghĩa qua `ctx.checks.prepare(names)` (`CheckGateway`, `contracts/checks.ts`), engine đọc `checks.yaml` ở commit cấu hình của session (§3.9, không đọc cây làm việc) và trả các check của `with.checks` đúng thứ tự kèm `cache_dirs` / `shared_cache`. File thiếu / sai schema, tên không có trong file (`check_unknown: <tên>`) → bước `failed: config_error`.
 
@@ -590,7 +591,7 @@ loop_counters(session_id FK, from_step_id, to_step_id, count, PRIMARY KEY(sessio
 findings(id PK, session_id FK, fingerprint, file, line, severity, message, source,
          state, first_seen_run FK, last_seen_run FK, resolved_in_run FK?, resolved_by, resolution_note,
          merged_into FK?, created_at, updated_at)
-finding_occurrences(finding_id FK, step_run_id FK, severity, raw_json, PRIMARY KEY(finding_id, step_run_id))
+finding_occurrences(finding_id FK, step_run_id FK, reporter, severity, raw_json, PRIMARY KEY(finding_id, step_run_id, reporter))   -- reporter: reviewer nào báo (`<id bước>#<thứ tự>`, F07 R5), rỗng = check, policy; thêm ở migration của T-07-04 (Phase 3)
 step_run_feedback(step_run_id FK, finding_id FK, PRIMARY KEY(step_run_id, finding_id))
 agent_turns(id PK, step_run_id FK, provider, model, sdk_session_id, input_tokens, output_tokens,
             cache_read, cache_write, cost_usd_estimate?, compactions, transcript_path, started_at, ended_at, error_code)
@@ -619,7 +620,7 @@ memory_commits(sha PK, session_id FK, approval_id FK, content_hash, entry_ids_js
 personal_memory(id PK, project_id FK?, title, summary, body, tags_json, paths_json, created_at, updated_at)
 memory_eval_runs(id PK, project_id FK, strategies_json, dataset_hash, metrics_json, created_at)
 leases(session_id PK FK, executor_id, acquired_at)
-board_link, board_accept, board_outbox, board_cache   -- Phase 3 (F17 §6): thẻ ↔ session, nội dung đã nhận (mã băm), hàng chờ gửi trạm, bản sao bảng việc (tải lại được); cột chốt ở plan F17. Bảng của trạm nằm trong DB riêng của trạm, không ở đây
+board_link, board_accept, board_outbox, board_cache, board_plan   -- Phase 3 (F17 §6): thẻ ↔ session, nội dung đã nhận (mã băm), hàng chờ gửi trạm, bản sao bảng việc (tải lại được), kế hoạch sprint đang soạn và mã của lần đưa đi (migration 013); cột chốt ở plan F17. Bảng của trạm nằm trong DB riêng của trạm, không ở đây
 pr_watch(pr_url PK, project_id FK, session_id FK, state, snapshot_json, head_sha, changed_at, read_at, next_read_at, error)   -- Phase 3 (F10 R11, R12), migration 011: lần đọc gần nhất của PR do máy này tạo
              -- session_id: session đẩy gần nhất lên PR; state: open | merged | closed | unknown; snapshot_json: góp ý đã che secret, mỗi lần đọc thay bản cũ; error: mã lý do, không có thông điệp của `gh`
 pr_feedback_given(session_id FK, pr_url, remote_id, content_hash, PRIMARY KEY(session_id, remote_id))   -- Phase 3 (F10 R13), migration 011: góp ý nào đã giao cho session nào, ở bản nào (`remote_id` rỗng = chỉ giao ý ghi thêm); không có chữ của góp ý
@@ -664,7 +665,8 @@ Finding có **định danh ổn định qua các vòng**: `fingerprint = sha256(
 Quy tắc chuyển (`service-review` tính sau mỗi step run `check` / `review` / `policy`, lõi ghi cùng transaction với kết quả bước, ADR-014 §2):
 - Finding báo trong lần chạy này:
   - chưa có fingerprint → tạo mới `open`;
-  - đã có → thêm `finding_occurrences`, cập nhật `last_seen_run`;
+  - đã có → thêm `finding_occurrences` (mỗi reviewer một dòng), cập nhật `last_seen_run`; nhiều reviewer cùng báo trong một lần chạy thì giữ mức nặng nhất;
+  - đang `merged_into` → tính cho finding được giữ;
   - nếu đang `resolved` hoặc `marked_resolved` → `reopened`.
 - Finding `open`/`reopened`/`marked_resolved` **cùng nguồn** mà lần chạy này **không** báo lại → `resolved`, ghi `resolved_in_run` và `resolved_by` = `check` | `reviewer`.
   - Chỉ xét khi bước chạy đủ phạm vi: check đã chạy hết, review không lỗi. Bước bị huỷ hoặc lỗi môi trường → không đổi gì.
@@ -692,7 +694,7 @@ Khai báo trong `contracts/api.ts`, mỗi mục có schema input/output (zod). `
 | command | `session.create / cancel / pause / resume / fork / rename / pin / archive`, `session.cancelTurn` (dừng lượt chat) | F02, F03, F04 |
 | query | `approvals.pending({cursor, limit})` (cũ nhất trước), `approval.get({approvalId})` | F09, F16 |
 | command | `approval.decide`, `input.submit({sessionId, text} \| {approvalId, values})` (một lệnh, hai dạng `.strict()`: chat F04, bước `input` F09), `finding.dismiss({findingId, reason})`, `finding.reopen({findingId})` | F04, F09 |
-| query | `workflow.schema()`, `workflow.source({id, source, projectId?})`, `workflow.validate({yaml, prompts?, projectId?})`, `workflow.dryRun({yaml, prompts?, scenario})` (không ghi gì; Phase 3) | F05 |
+| query | `workflow.schema()`, `workflow.source({id, source, projectId?})`, `workflow.validate({yaml, prompts?, source?, projectId?})`, `workflow.dryRun({yaml, prompts?, source?, scenario})` (không ghi gì; Phase 3) | F05 |
 | command | `workflow.save({yaml, prompts, expectedHash})`, `workflow.delete({id, expectedHash})`, `workflow.export({id, source, projectId?, targetDir})` (chỉ từ UI, INV-10; Phase 3) | F05 |
 | topic | `workflows` → `{ids}` (thư mục workflow của người dùng vừa đổi; phải đăng ký, không có push ban đầu; Phase 3) | F05 |
 | command | `settings.update`, `role.save / remove`, `agent.testModel({provider, model})` (tốn token, có xác nhận) | F12 |
@@ -721,10 +723,10 @@ Khai báo trong `contracts/api.ts`, mỗi mục có schema input/output (zod). `
 | command | `memory.eval.run` | F15 |
 | command | `memory.proposal.decide`, `memory.restoreHidden`, `memory.createPr`, `memory.personal.save / remove` | F15 |
 | command | `project.trust({projectId, configSha, commandsHash})` (tin cậy / tin cậy lại; hai hash phải khớp bản người dùng đã xem trong `project.trustInfo`, lệch → `conflict`) | F12 |
-| query | `board.get({projectId})`, `board.card({cardId})`, `board.status()` (Phase 3) | F17 |
-| command | `board.join / confirmCert / leave / linkProject`, `board.card.save / move / accept / start / release / review`, `board.sprint.open / close`, `board.pause / resume / stopAll` (Phase 3; chỉ từ UI, INV-10; danh sách và schema chốt ở plan F17) | F17 |
-| query | `pr.feedback({sessionId})` → PR, góp ý đã đọc, số người duyệt / yêu cầu sửa, giờ đọc cuối, lỗi, sửa tiếp được không và vì sao, commit cuối, các commit không do app đẩy và file chúng đổi; `pr.feedbackSummary({projectId})` → số góp ý mới và session đang sửa theo từng PR (Phase 3) | F10, F03, F17 |
-| command | `pr.feedback.refresh({sessionId})`, `pr.feedback.start({sessionId, headSha, items: [{id, contentHash}], note?, newPr?})` → `{session}` (Phase 3; chỉ từ UI, INV-10). `session.resume` nhận thêm `newPr?: true` (F10 R8b) | F10, F03 |
+| query | `board.get({projectId})`, `board.card({cardId})`, `board.status()`, `board.plan.get({projectId})` (Phase 3) | F17 |
+| command | `board.join / confirmCert / leave / linkProject`, `board.card.save / move / accept / start / release / review`, `board.sprint.open / close`, `board.plan.save / discard / send / resume`, `board.pause / resume / stopAll` (Phase 3; chỉ từ UI, INV-10; danh sách và schema chốt ở plan F17) | F17 |
+| query | `pr.feedback({sessionId})` → PR, góp ý đã đọc, số người duyệt / yêu cầu sửa, giờ đọc cuối, lỗi, sửa tiếp được không và vì sao, commit cuối, các commit không do app đẩy và file chúng đổi; `pr.fixSummary({sessionId})` → câu trả lời cuối của lần sửa, đã bị cắt bớt chưa, và commit đã đẩy (F10 R16); `pr.feedbackSummary({projectId})` → số góp ý mới và session đang sửa theo từng PR (Phase 3) | F10, F03, F17 |
+| command | `pr.feedback.refresh({sessionId})`, `pr.feedback.start({sessionId, headSha, items: [{id, contentHash}], note?, frameId, newPr?})` → `{session}` (Phase 3; chỉ từ UI, INV-10). `session.resume` nhận thêm `newPr?: true` (F10 R8b) | F10, F03 |
 | query | `ping()` → `{pong, apiVersion}` (kiểm kết nối và phiên bản API, 01 §4) | |
 | subscribe | `sessions` (thay đổi trạng thái), `session:<id>` (tiến độ + transcript mới + chữ dở), `approvals`, `slots`, `audit` (tiến độ và kết quả job nền của F13), `board` (bảng việc và trạng thái nối trạm, F17, Phase 3), `pr` (`{prUrl, projectId, sessionId}`: PR vừa có bản đọc mới hoặc đổi session đang sửa, F10 R11, Phase 3) | |
 
@@ -796,7 +798,7 @@ Mã lỗi API: `invalid_input`, `not_found`, `conflict` (trạng thái không ch
 
 Lệnh `pr.feedback.*` (F10 R14, Phase 3) dùng lại các mã trên, kèm `reason`: `conflict` với `feedback_changed`, `fix_running` (kèm mã session), `pr_not_open`, `pr_not_own_branch`, `pr_history_rewritten`, `pr_config_changed` (commit của người khác chạm `.aidev/`), `pr_commit_missing`, `pr_unreadable`, `card_in_review` (phải dùng "Cần sửa" trên thẻ). Bước `git.pr` đẩy tiếp vào PR cũ mà không đủ điều kiện → `workspace_error` với `pr_not_open` / `pr_head_moved` / `pr_unreadable`, session chạy tiếp được.
 
-Lệnh `board.*` (F17, Phase 3) dùng lại các mã trên, kèm `reason`: `conflict` với `card_claimed` (máy khác đang giữ thẻ), `card_changed` (số bản cũ), `claim_expired` (mã giữ hết hiệu lực), `transition_not_allowed` (trái bảng F17 R9, gồm người phụ trách tự xác nhận xong), `station_offline`; `unsupported` với `station_version` (app và trạm lệch phiên bản kết nối).
+Lệnh `board.*` (F17, Phase 3) dùng lại các mã trên, kèm `reason`: `conflict` với `card_claimed` (máy khác đang giữ thẻ), `card_changed` (số bản cũ), `claim_expired` (mã giữ hết hiệu lực), `transition_not_allowed` (trái bảng F17 R9, gồm người phụ trách tự xác nhận xong), `station_offline`, `plan_changed` (kế hoạch đã đổi sau lần màn hình đọc), `plan_not_ready` (còn thẻ chưa đi được), `plan_sending` (đang đưa đi); `unsupported` với `station_version` (app và trạm lệch phiên bản kết nối).
 
 Lệnh soạn workflow (F05, Phase 3) dùng lại các mã trên, kèm `reason`: `conflict` với `workflow_changed` (bản trên đĩa khác bản đã mở), `workflow_exists` (tạo mới mà `id` đã có), `export_file_exists`; `validation_failed` với `workflow_invalid`, `prompts_mismatch` (thiếu hay thừa file prompt so với workflow; `details` nêu tên file).
 
