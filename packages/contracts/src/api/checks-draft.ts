@@ -30,6 +30,9 @@ export const ChecksDraftYamlSchema = z
   .max(CHECKS_DRAFT_LIMITS.maxBytes)
   .refine((y) => utf8Bytes(y) <= CHECKS_DRAFT_LIMITS.maxBytes, { message: 'draft_too_large' });
 
+/** Lưu bản nháp (R16): `draftHash` = mã của bản màn hình đang hiện (`project.checkDraft`); `yaml` khác bản đó → `conflict`, không ghi. */
+export const ChecksDraftWriteInputSchema = ChecksDraftInputSchema.extend({ draftHash: hex64 });
+
 /** Bản nháp để chạy thử (R15): `confirmedHash` = `draftHash`, `configSha` = commit, đều là thứ hộp xác nhận đã hiện. */
 export const ChecksDraftRunSchema = z.strictObject({ yaml: ChecksDraftYamlSchema, confirmedHash: hex64, configSha: CommitShaSchema });
 
@@ -78,7 +81,7 @@ export const ChecksDraftTestedPayloadSchema = z.strictObject({
 
 export const checksDraftCommands = {
   /** R16: tạo `.aidev/checks.yaml` trong thư mục repo, không ghi đè. File đã có, `.aidev` là symlink / junction → `conflict`. */
-  'project.writeChecksDraft': endpoint(ChecksDraftInputSchema, z.strictObject({ path: z.literal(CHECKS_DRAFT_PATH) })),
+  'project.writeChecksDraft': endpoint(ChecksDraftWriteInputSchema, z.strictObject({ path: z.literal(CHECKS_DRAFT_PATH) })),
   /** Nút Dừng của Self-test và Chạy thử (R7, R15): dừng cả cây tiến trình. Không có gì đang chạy → `cancelled: false`. */
   'project.cancelSelfTest': endpoint(ProjectRefSchema, z.strictObject({ cancelled: z.boolean() })),
 } as const;
