@@ -1,12 +1,14 @@
 // Một dòng transcript (F03 R4): tin nhắn người dùng, mở lượt agent, text markdown, tool call thu gọn / bung,
 // tool bị chặn (màu cảnh báo + quy tắc, AC-03-07), lượt đã dừng, lỗi agent, chữ dở bị ngắt (R4c). Trạng thái tool có chữ cho trình đọc màn hình (NFR-09).
-import { memo, useId, useState, type ReactNode } from 'react';
+import { memo, useContext, useId, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { UnscopedBadge } from '../../../components/UnscopedBadge.tsx';
 import { tKey } from '../../../i18n/keys.ts';
-import { formatToolInput, type ToolRow, type ToolStatus, type TranscriptRow } from './model.ts';
+import { CardsRowContext } from './cards-row.ts';
+import { formatToolInput, type CardsRow, type ToolRow, type ToolStatus, type TranscriptRow } from './model.ts';
 import { PartialRow } from './PartialRow.tsx';
 import { SafeMarkdown } from './SafeMarkdown.tsx';
+import { UserRow } from './UserRow.tsx';
 
 const STATUS_MARK: Record<ToolStatus, string> = { pending: '…', ok: '✓', failed: '✗', blocked: '⛔' };
 const STATUS_LABEL: Record<ToolStatus, string> = {
@@ -52,17 +54,16 @@ function ToolCall({ row }: { row: ToolRow }) {
   );
 }
 
+function Cards({ row }: { row: CardsRow }) {
+  return useContext(CardsRowContext)?.(row);
+}
+
 /** `extra`: phần gắn dưới dòng mở lượt (dòng Memory của tab Hội thoại, F03 R14); khung chat không dùng. */
 export const TranscriptRowView = memo(function TranscriptRowView({ row, extra }: { row: TranscriptRow; extra?: ReactNode }) {
   const { t } = useTranslation('f03');
   switch (row.kind) {
     case 'user':
-      return (
-        <div className="tr-user">
-          <p className="tr-label">{t('transcript.you')}</p>
-          <p className="tr-user-text">{row.text}</p>
-        </div>
-      );
+      return <UserRow text={row.text} />;
     case 'turn':
       return (
         <>
@@ -74,7 +75,9 @@ export const TranscriptRowView = memo(function TranscriptRowView({ row, extra }:
         </>
       );
     case 'text':
-      return <SafeMarkdown text={row.text} />;
+      return <SafeMarkdown text={row.text} cards={row.cards ? 'hidden' : undefined} />;
+    case 'cards':
+      return <Cards row={row} />;
     case 'tool':
       return <ToolCall row={row} />;
     case 'compacted':

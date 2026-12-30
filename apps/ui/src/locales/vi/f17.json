@@ -599,5 +599,52 @@
     "leave": "Máy này đang giữ {{count}} thẻ \"Đang làm\". Ngắt rồi thì session vẫn chạy nhưng kết quả không lên thẻ, và thẻ vẫn ghi máy này giữ cho tới khi có người trả lại.",
     "unlink": "Máy này đang giữ {{count}} thẻ \"Đang làm\" của project này. Bỏ ghép rồi thì session vẫn chạy nhưng máy này không xem và không trả lại thẻ được nữa.",
     "unknown": "Chưa đếm được hết thẻ máy này giữ."
+  },
+  "drafts": {
+    "intro": "Xem lại từng thẻ, sửa hoặc bỏ chọn. Chỉ khi bạn bấm tạo thì thẻ mới vào Backlog.",
+    "oldIntro": "Đã có danh sách mới hơn trong chat nên danh sách này chỉ để xem.",
+    "back": "Quay lại chat",
+    "done": "Xong",
+    "reset": "Lấy lại chữ của AI",
+    "same": "Giống {{cards}}. Chọn thẻ này nghĩa là bạn đồng ý tạo thêm một thẻ trùng tiêu đề.",
+    "hidden": "Thẻ có ký tự không nhìn thấy, hiện thành ⟨U+…⟩. Đọc kỹ trước khi chọn.",
+    "after": "Làm sau thẻ {{cards}}",
+    "missing": "Còn thiếu {{gaps}}; bổ sung sau khi vào Backlog cũng được.",
+    "noWorkflows": "Không đọc được danh sách workflow của project nên chưa tạo được.",
+    "brokenChosen": "{{count}} thẻ đang chọn còn lỗi. Sửa hoặc bỏ chọn.",
+    "error": {
+      "workflow": "Project không có workflow này. Chọn workflow khác.",
+      "total": "Yêu cầu và điều kiện xong cộng lại quá {{max}} ký tự."
+    },
+    "count": "{{count}} thẻ nháp",
+    "open": "Xem và tạo",
+    "view": "Xem",
+    "old": "Đã có danh sách mới hơn bên dưới, danh sách này chỉ để xem.",
+    "broken": "Chưa dùng được danh sách thẻ này:",
+    "fix": "Nhờ AI sửa lỗi",
+    "fixFailed": "Không gửi được ({{code}}).",
+    "fixMessage": "Danh sách thẻ vừa rồi chưa dùng được. Sửa các lỗi sau rồi gửi lại cả danh sách:",
+    "moreProblems": "và {{count}} lỗi nữa",
+    "problem": {
+      "unclosed": "Danh sách bị dừng giữa chừng, chưa viết xong.",
+      "several": "Câu trả lời có hơn một danh sách thẻ.",
+      "not_json": "Danh sách không đúng định dạng JSON.",
+      "not_list": "Khối không có đúng mục \"cards\".",
+      "empty": "Danh sách không có thẻ nào.",
+      "too_many": "Có {{count}} thẻ, tối đa {{max}} thẻ một lần.",
+      "card": "Thẻ {{card}}: không đúng khuôn.",
+      "field": "Thẻ {{card}}: mục \"{{field}}\" thiếu hoặc sai.",
+      "unknown": "Thẻ {{card}}: có mục lạ \"{{field}}\"."
+    },
+    "field": {
+      "title": "Tiêu đề",
+      "request": "Yêu cầu",
+      "criteria": "Điều kiện xong",
+      "size": "Cỡ",
+      "sizeReason": "Lý do chọn cỡ",
+      "workflow": "Workflow",
+      "after": "Làm sau",
+      "from": "Từ đâu"
+    }
   }
 }

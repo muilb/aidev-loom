@@ -1,6 +1,6 @@
 // Gửi tin chat (`input.submit`) và giữ tin đó để hội thoại hiện ngay (F04 R4b). `ready`: việc phải xong trước khi engine nhận
 // tin (đổi agent, R6). Lỗi ở bước nào cũng bỏ tin khỏi hội thoại, ném lại cho ô nhập trả nội dung về.
-import type { Id, SessionDetail } from '@aidev/contracts';
+import { type Id, plainMessage, type SessionDetail } from '@aidev/contracts';
 import { useQueryClient } from '@tanstack/react-query';
 import { useRef, useState } from 'react';
 import { useEngine } from '../../../engine/EngineProvider.tsx';
@@ -12,7 +12,9 @@ export function useOutgoing(sessionId: Id, ready: () => Promise<void>) {
   const qc = useQueryClient();
   const [outgoing, setOutgoing] = useState<Outgoing | null>(null);
   const count = useRef(0);
-  const send = async (text: string): Promise<void> => {
+  /** Tin là hàm: phải đọc engine mới ghép xong ("Soạn thẻ", R11). Tin gõ thường không bao giờ thành tin "Soạn thẻ" (AC-04-17). */
+  const send = async (message: string | (() => Promise<string>)): Promise<void> => {
+    const text = typeof message === 'string' ? plainMessage(message) : await message();
     const n = ++count.current;
     setOutgoing({ n, text, sentAt: Date.now(), sending: true });
     try {
