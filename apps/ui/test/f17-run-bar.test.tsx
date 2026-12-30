@@ -34,6 +34,13 @@ describe('thanh nút chạy', () => {
     expect(await screen.findByText('Chờ: 3 việc đang đợi duyệt; đã dùng 10.000.000/10.000.000 token hôm nay, tính lại từ 0 giờ; ngoài giờ chạy.')).toBeTruthy();
   });
 
+  it('AC-17-36: trạm khác phiên bản → dòng "Chờ:" ghi đúng lý do đó, không ghi mất kết nối', async () => {
+    const { fake } = await openBoard();
+    act(() => fake.setStatus({ connection: 'version_mismatch', outdated: 'station', waiting: [{ reason: 'version_mismatch' }] }));
+    await waitFor(() => expect(document.querySelector('.bd-wait[role="status"]')?.textContent).toBe('Chờ: trạm khác phiên bản.'));
+    expect(document.body.textContent).not.toMatch(/mất kết nối/i);
+  });
+
   it('Tạm dừng rồi Nhận tiếp; mất kết nối vẫn bấm được', async () => {
     const { user, fake, sent } = await openBoard();
     act(() => fake.setStatus({ connection: 'offline' }));
