@@ -8,7 +8,7 @@ import { createPrViews, type PrTargetPort } from './view.ts';
 
 export const PACKAGE_NAME = '@aidev/service-pr-feedback';
 export { createPrSchedule, PR_POLL, type PrRate, type PrRead, type PrSchedule, type ReadPrPort } from './schedule.ts';
-export { createPrStore, type PrGiven, type PrRef, type PrStore, type PrWatch } from './store.ts';
+export { createPrStore, type PrGiven, type PrRef, type PrSnapshot, type PrStore, type PrWatch } from './store.ts';
 export { createPrViews, type PrTargetPort, type PrViews } from './view.ts';
 
 export interface PrFeedbackDeps {
@@ -21,7 +21,7 @@ export interface PrFeedbackDeps {
 }
 
 /** Trả hàm dừng; gọi khi tắt engine. Giao sửa nối ở T-10-39. */
-export function registerPrFeedbackHandlers(router: KernelRouter, { read, target, every, onError = () => {} }: PrFeedbackDeps): { stop(): void; forget(sessionId: string): void } {
+export function registerPrFeedbackHandlers(router: KernelRouter, { read, target, every, onError = () => {} }: PrFeedbackDeps): { stop(): void } {
   const { services } = router;
   const store = createPrStore(services);
   const views = createPrViews(services.db, { store, target });
@@ -55,7 +55,5 @@ export function registerPrFeedbackHandlers(router: KernelRouter, { read, target,
       stopListening();
       schedule.stop();
     },
-    /** Dọn dữ liệu của session (F13 R9). */
-    forget: store.forget,
   };
 }

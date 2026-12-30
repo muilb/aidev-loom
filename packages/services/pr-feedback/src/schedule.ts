@@ -1,9 +1,9 @@
 // Lịch đọc PR (F10 R12; T-10-37): nền mỗi 5 phút với PR còn mở và có thay đổi trong 14 ngày; người dùng mở màn hay bấm "Đọc lại" thì
 // đọc ngay. Không có PR tới hạn → không gọi `gh`.
-import type { PrForeignCommits, PrReadError, PrReading } from '@aidev/contracts';
+import type { PrReadError } from '@aidev/contracts';
 import { prSessions, readSessionRow } from '@aidev/kernel';
 import type { KernelServices } from '@aidev/kernel';
-import type { PrRef, PrStore, PrWatch } from './store.ts';
+import type { PrRef, PrSnapshot, PrStore, PrWatch } from './store.ts';
 import type { PrViews } from './view.ts';
 
 /** Lượt gọi còn lại của tài khoản GitHub; `resetAt`: giờ được cấp lại. */
@@ -12,7 +12,7 @@ export interface PrRate {
   limit: number;
   resetAt: number;
 }
-export type PrRead = { reading: PrReading; foreign: PrForeignCommits | null; rate: PrRate | null } | { error: PrReadError; rate: PrRate | null };
+export type PrRead = (PrSnapshot & { rate: PrRate | null }) | { error: PrReadError; rate: PrRate | null };
 /** Đọc một PR; lỗi mạng, đăng nhập, quyền nằm ở `error`. */
 export type ReadPrPort = (pr: PrRef, signal: AbortSignal) => Promise<PrRead>;
 
@@ -45,7 +45,7 @@ export function createPrSchedule({ db, bus, now }: Pick<KernelServices, 'db' | '
   let pausedUntil = 0;
   let ticking = false;
 
-  const active = (watch: PrWatch | null): boolean => !watch?.reading || (watch.reading.state === 'open' && watch.reading.changedAt > now() - PR_POLL.quiet);
+  const active = (watch: Pick<PrWatch, 'reading'> | null): boolean => !watch?.reading || (watch.reading.state === 'open' && watch.reading.changedAt > now() - PR_POLL.quiet);
 
   function saveError(pr: PrRef, error: PrReadError): void {
     const n = fails.get(pr.prUrl) ?? 0;
@@ -61,12 +61,12 @@ export function createPrSchedule({ db, bus, now }: Pick<KernelServices, 'db' | '
     });
     // Engine đang tắt: DB có thể đã đóng.
     if (abort.signal.aborted) return;
-    if (got.rate && got.rate.remaining < got.rate.limit * PR_POLL.minRate) pausedUntil = got.rate.resetAt;
+    // Tin con số của lần trả lời mới nhất: hai lần liền nhau có thể thuộc hai kỳ cấp lượt khác nhau.
+    if (got.rate) pausedUntil = got.rate.remaining < got.rate.limit * PR_POLL.minRate ? got.rate.resetAt : 0;
     if ('error' in got) saveError(pr, got.error);
     else {
       fails.delete(pr.prUrl);
-      const { state, changedAt } = got.reading;
-      store.saveReading(pr, got, state === 'open' && changedAt > now() - PR_POLL.quiet ? now() + PR_POLL.every : null);
+      store.saveReading(pr, got, active(got) ? now() + PR_POLL.every : null);
     }
     onRead(pr);
   }

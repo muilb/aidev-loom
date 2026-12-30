@@ -34,7 +34,7 @@ function setup(read?: (pr: PrRef, signal: AbortSignal) => Promise<PrRead>) {
   };
   const reads: string[] = [];
   const errors: unknown[] = [];
-  const answer: { next: PrRead } = { next: { reading: reading(), foreign: null, rate: null } };
+  const answer: { next: PrRead } = { next: { reading: reading(), foreign: null, newPrReason: null, rate: null } };
   function reading(over: Partial<PrReading> = {}): PrReading {
     return { state: 'open', branch: 'aidev/an/x', headSha: SHA, fork: false, changedAt: clock.t, approved: 0, changesRequested: 0, items: [], hasOlder: false, ...over };
   }
@@ -85,7 +85,7 @@ it('AC-10-36: PR còn mở được đọc mỗi 5 phút; mỗi lần đọc bá
 it.each(['merged', 'closed'] as const)('AC-10-36: PR đã %s → thôi đọc nền; người dùng vẫn đọc lại được', async (state) => {
   const t = setup();
   const a = t.session('A', 1);
-  t.answer.next = { reading: t.reading({ state }), foreign: null, rate: null };
+  t.answer.next = { reading: t.reading({ state }), foreign: null, newPrReason: null, rate: null };
   t.start();
   expect(await t.run(60)).toBe(1);
   expect((await t.refresh(a)).reading?.state).toBe(state);
@@ -96,7 +96,7 @@ it('AC-10-36: PR im hơn 14 ngày → thôi đọc nền; PR cũ có từ trư�
   const t = setup();
   t.session('A', 1);
   t.session('B', 2, t.clock.t - 15 * DAY);
-  t.answer.next = { reading: t.reading({ changedAt: t.clock.t - 14 * DAY }), foreign: null, rate: null };
+  t.answer.next = { reading: t.reading({ changedAt: t.clock.t - 14 * DAY }), foreign: null, newPrReason: null, rate: null };
   t.start();
   expect(await t.run(30)).toBe(1);
   expect(t.reads).toEqual([url(1)]);
@@ -106,13 +106,26 @@ it('AC-10-36: còn dưới 20 % lượt → ngừng tới giờ cấp lại, r�
   const t = setup();
   const a = t.session('A', 1);
   t.start();
-  t.answer.next = { reading: t.reading(), foreign: null, rate: { remaining: 999, limit: 5000, resetAt: t.clock.t + 41 * MIN } };
+  t.answer.next = { reading: t.reading(), foreign: null, newPrReason: null, rate: { remaining: 999, limit: 5000, resetAt: t.clock.t + 41 * MIN } };
   expect(await t.run(1)).toBe(1);
-  t.answer.next = { reading: t.reading(), foreign: null, rate: { remaining: 1000, limit: 5000, resetAt: t.clock.t + 40 * MIN } };
+  t.answer.next = { reading: t.reading(), foreign: null, newPrReason: null, rate: { remaining: 1000, limit: 5000, resetAt: t.clock.t + 40 * MIN } };
   expect(await t.run(39)).toBe(0);
   expect(await t.run(1)).toBe(1);
   await t.refresh(a);
   expect(t.reads).toHaveLength(3);
+});
+
+it('R12: lần trả lời mới nhất báo còn nhiều lượt → bỏ tạm ngừng ngay, không đợi giờ cấp lại cũ', async () => {
+  const t = setup();
+  const a = t.session('A', 1);
+  t.start();
+  const rate = (remaining: number) => ({ reading: t.reading(), foreign: null, newPrReason: null, rate: { remaining, limit: 5000, resetAt: t.clock.t + 50 * MIN } });
+  t.answer.next = rate(10);
+  await t.run(1);
+  expect(await t.run(6)).toBe(0);
+  t.answer.next = rate(4900);
+  await t.refresh(a);
+  expect(await t.run(5)).toBe(1);
 });
 
 it('AC-10-36: lỗi liên tiếp → 5, 10, 20, 30, 30 phút; đọc được thì về 5 phút', async () => {
@@ -125,7 +138,7 @@ it('AC-10-36: lỗi liên tiếp → 5, 10, 20, 30, 30 phút; đọc được th
     expect(await t.run(wait - 1)).toBe(0);
     expect(await t.run(1)).toBe(1);
   }
-  t.answer.next = { reading: t.reading({ changedAt: t.clock.t }), foreign: null, rate: null };
+  t.answer.next = { reading: t.reading({ changedAt: t.clock.t }), foreign: null, newPrReason: null, rate: null };
   expect((await t.refresh(a)).error).toBeNull();
   expect(await t.run(5)).toBe(1);
 });
@@ -140,7 +153,7 @@ it.each(['gh_missing', 'host_unsupported'] as const)('%s → không thử lại 
 
 it('AC-10-37: đọc tay lỗi → trả bản cũ kèm lý do, không ném; bộ đọc ném → `failed` và báo lỗi', async () => {
   let fail = false;
-  const t = setup(() => (fail ? Promise.reject(new Error('hỏng')) : Promise.resolve({ reading: t.reading({ approved: 2 }), foreign: null, rate: null })));
+  const t = setup(() => (fail ? Promise.reject(new Error('hỏng')) : Promise.resolve({ reading: t.reading({ approved: 2 }), foreign: null, newPrReason: null, rate: null })));
   const a = t.session('A', 1);
   t.start();
   await t.refresh(a);
@@ -195,7 +208,7 @@ it('tắt engine giữa lúc đọc → huỷ lần đọc, không ghi gì, khô
   await t.run(1);
   wired.stop();
   expect(signal?.aborted).toBe(true);
-  release({ reading: t.reading(), foreign: null, rate: null });
+  release({ reading: t.reading(), foreign: null, newPrReason: null, rate: null });
   await settle();
   expect(createPrStore(env.services).get(url(1))).toMatchObject({ sessionId: a, reading: null });
   expect([t.errors, t.pushed()]).toEqual([[], []]);
