@@ -61,6 +61,25 @@ describe('file prompt', () => {
   });
 });
 
+describe('luật tên file prompt', () => {
+  const ok = (path: string) => input('workflow.save', { yaml: YAML, prompts: [{ path, text: 'x' }], expectedHash: null });
+
+  it.each(['a.md.', 'a.md ', 'a.md. .', 'a.md\u00a0', 'prompts./a.md', 'prompts /a.md', 'x/y. /a.md', '...'])('từ chối phần tên kết thúc bằng dấu chấm hay khoảng trắng: %j', (p) => {
+    expect(ok(p)).toBe(false);
+  });
+
+  const names = ['CON', 'PRN', 'AUX', 'NUL', 'CONIN$', 'CONOUT$', ...['COM', 'LPT'].flatMap((n) => [1, 2, 3, 4, 5, 6, 7, 8, 9].map((i) => `${n}${i}`))];
+  it.each(names)('từ chối tên dành riêng %s: chữ thường, có đuôi, nhiều đuôi, ở thư mục', (n) => {
+    const paths = [n, n.toLowerCase(), `${n}.md`, `${n.toLowerCase()}.x.md`, `${n} .md`, `prompts/${n}.md`, `${n}/a.md`, `${n}.d/a.md`];
+    expect(paths.filter(ok)).toEqual([]);
+  });
+
+  it('nhận tên chỉ giống một phần', () => {
+    const good = ['console.md', 'nullable.md', 'com.md', 'com10.md', 'lpt.md', 'a.con', 'aux-1.md', 'prompts/my con.md', ' a.md', '.a.md'];
+    expect(good.filter((p) => !ok(p))).toEqual([]);
+  });
+});
+
 it('save phải gửi đủ và đúng các file prompt mà workflow dùng: nêu tên file thiếu, file thừa', () => {
   const step = (id: string, prompt_file: string) => ({ id, uses: 'agent', with: { role: 'coder', profile: 'workspace-write', prompt_file } });
   const w = WorkflowSchema.parse({
@@ -71,6 +90,8 @@ it('save phải gửi đủ và đúng các file prompt mà workflow dùng: nêu
   expect(gaps('prompts/a.md', 'prompts/b.md')).toEqual({ missing: [], extra: [] });
   expect(gaps('prompts/a.md')).toEqual({ missing: ['prompts/b.md'], extra: [] });
   expect(gaps('prompts/a.md', 'prompts/b.md', 'cu.md')).toEqual({ missing: [], extra: ['cu.md'] });
+  expect(gaps('Prompts/A.md', 'prompts/B.MD')).toEqual({ missing: [], extra: [] });
+  expect(gaps('PROMPTS/a.md').missing).toEqual(['prompts/b.md']);
   const details = { missing: gaps().missing.join('\n'), extra: '' };
   expect(ApiErrorSchema.safeParse(apiError('validation_failed', 'x', { reason: 'prompts_mismatch', details })).success).toBe(true);
   expect(input('workflow.save', { yaml: YAML, expectedHash: null })).toBe(false);

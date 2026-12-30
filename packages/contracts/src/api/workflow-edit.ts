@@ -20,23 +20,29 @@ export const WORKFLOW_EDIT_ERROR_REASONS = ['workflow_invalid', 'prompts_mismatc
 
 const sha256 = z.string().regex(/^[0-9a-f]{64}$/);
 
+const RESERVED_NAME = /^(?:con|prn|aux|nul|conin\$|conout\$|(?:com|lpt)[0-9\u00b9\u00b2\u00b3])\s*(?:\.|$)/i;
+const nameOk = (part: string): boolean => !/[.\s]$/u.test(part) && !RESERVED_NAME.test(part);
+
 /**
  * Đường dẫn file prompt so với thư mục của workflow, dấu `/`. Không có `.` / `..`, ổ đĩa, ký tự điều khiển, ký tự ẩn hay ký tự Windows
- * cấm. Engine vẫn kiểm lại trên đĩa (tên thiết bị, symlink) như `prompt_file` lúc chạy.
+ * cấm. Từng phần không kết thúc bằng dấu chấm hay khoảng trắng và không phải tên dành riêng của Windows, kể cả khi có đuôi. Engine vẫn
+ * kiểm lại trên đĩa như `prompt_file` lúc chạy.
  */
 export const WorkflowPromptPathSchema = z
   .string()
   .max(260)
-  .regex(/^(?!\.{1,2}(?:\/|$))[^/\\:*?"<>|\p{Cc}\p{Cf}\u2028\u2029]+(?:\/(?!\.{1,2}(?:\/|$))[^/\\:*?"<>|\p{Cc}\p{Cf}\u2028\u2029]+)*$/u);
+  .regex(/^(?!\.{1,2}(?:\/|$))[^/\\:*?"<>|\p{Cc}\p{Cf}\u2028\u2029]+(?:\/(?!\.{1,2}(?:\/|$))[^/\\:*?"<>|\p{Cc}\p{Cf}\u2028\u2029]+)*$/u)
+  .refine((p) => p.split('/').every(nameOk), { message: 'prompt_name_not_allowed' });
 
 export const WorkflowPromptDraftSchema = z.strictObject({ path: WorkflowPromptPathSchema, text: z.string().max(WORKFLOW_EDIT_LIMITS.text) });
 export type WorkflowPromptDraft = z.infer<typeof WorkflowPromptDraftSchema>;
 
 /** Windows không phân biệt hoa thường: hai đường dẫn chỉ khác hoa thường là cùng một file. */
+const fileKey = (p: string): string => p.replaceAll('\\', '/').toLowerCase();
 const promptsSchema = z
   .array(WorkflowPromptDraftSchema)
   .max(WORKFLOW_LIMITS.maxSteps)
-  .refine((ps) => new Set(ps.map((p) => p.path.toLowerCase())).size === ps.length, { message: 'duplicate_prompt' });
+  .refine((ps) => new Set(ps.map((p) => fileKey(p.path))).size === ps.length, { message: 'duplicate_prompt' });
 const yaml = z.string().max(WORKFLOW_EDIT_LIMITS.text);
 /** Bản đang soạn. `prompts` vắng một file → engine đọc bản trên đĩa của người dùng, không có thì là lỗi ở dòng `prompt_file`. */
 const draft = { yaml, prompts: promptsSchema.optional() };
@@ -56,12 +62,16 @@ export function workflowDraftHashInput(d: WorkflowDraft): string {
 
 /**
  * So `prompts` gửi lên với các `prompt_file` mà workflow trỏ tới. `workflow.save` chỉ ghi khi cả hai danh sách rỗng: có vậy `hash` mới
- * phủ hết prompt, và luật xác nhận bản sửa ngoài app (F05 R2b) mới bắt được mọi thay đổi. Hai cách viết `\\` và `/` là một file.
+ * phủ hết prompt, và luật xác nhận bản sửa ngoài app (F05 R2b) mới bắt được mọi thay đổi. `\\` với `/`, chữ hoa với chữ thường là một file.
  */
 export function workflowPromptGaps(w: Pick<Workflow, 'steps'>, prompts: readonly Pick<WorkflowPromptDraft, 'path'>[]): { missing: string[]; extra: string[] } {
-  const want = new Set(agentSteps(w).flatMap((s) => (s.with.prompt_file === undefined ? [] : [s.with.prompt_file.replaceAll('\\', '/')])));
-  const have = new Set(prompts.map((p) => p.path));
-  return { missing: [...want].filter((p) => !have.has(p)), extra: [...have].filter((p) => !want.has(p)) };
+  const want = agentSteps(w).flatMap((s) => (s.with.prompt_file === undefined ? [] : [s.with.prompt_file.replaceAll('\\', '/')]));
+  const have = prompts.map((p) => p.path);
+  const without = (list: string[], other: string[]) => {
+    const keys = new Set(other.map(fileKey));
+    return [...new Map(list.filter((p) => !keys.has(fileKey(p))).map((p) => [fileKey(p), p])).values()];
+  };
+  return { missing: without(want, have), extra: without(have, want) };
 }
 
 export const WORKFLOW_ISSUE_SEVERITIES = ['error', 'warning'] as const;
