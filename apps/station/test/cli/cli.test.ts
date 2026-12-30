@@ -27,7 +27,28 @@ function cli(dir: string) {
     const code = await runCli([...args], { env: { AIDEV_STATION_DIR: dir }, print, printError: print, stop: stop.signal });
     return { code, text: lines.join('\n') };
   };
-  return { run, lines, stop };
+  /** `start` và chờ trạm in đủ `count` dòng. Trạm thoát sớm thì đỏ ngay, kèm câu trạm báo. */
+  const start = async (count = 3, ...args: string[]) => {
+    let ended = false;
+    const running = run('start', ...args).finally(() => void (ended = true));
+    await expect.poll(() => ended || lines.length >= count).toBe(true);
+    if (ended) throw new Error(`trạm không chạy: ${lines.join('\n')}`);
+    expect(lines).toHaveLength(count);
+    return { running };
+  };
+  return { run, start, lines, stop };
+}
+
+/** Cổng trống để ghi sẵn vào cấu hình. Chọn dưới dải cổng hệ điều hành tự cấp, vì các test khác chạy cùng lúc đang lấy cổng ở dải đó. */
+async function freePort() {
+  for (;;) {
+    const port = 20_000 + Math.floor(Math.random() * 10_000);
+    const probe = net.createServer();
+    const free = await new Promise<boolean>((done) => probe.once('error', () => done(false)).listen(port, '127.0.0.1', () => done(true)));
+    if (!free) continue;
+    await new Promise((done) => probe.close(done));
+    return port;
+  }
 }
 
 it('tạo trạm, mời, chạy, vào trạm, xem máy, thu hồi, tạo lại chứng chỉ', async () => {
@@ -38,8 +59,7 @@ it('tạo trạm, mời, chạy, vào trạm, xem máy, thu hồi, tạo lại c
   const code = /: ([0-9A-Z]{26})$/m.exec((await run('invite', 'An')).text)?.[1];
 
   const server = cli(dir);
-  const running = server.run('start');
-  await expect.poll(() => server.lines.length).toBe(3);
+  const { running } = await server.start();
   const port = Number(/:(\d+)$/.exec(server.lines[1] ?? '')?.[1]);
   const { cert, db } = openHome(dir, Date.now());
   db.close();
@@ -73,8 +93,7 @@ it('dừng trạm đúng lúc một app đang nối lại để nghe → trạm 
   const epoch = readEpoch(home.db);
   home.db.close();
   const server = cli(dir);
-  const running = server.run('start');
-  await expect.poll(() => server.lines.length).toBe(3);
+  const { running } = await server.start();
   const port = Number(/:(\d+)$/.exec(server.lines[1] ?? '')?.[1]);
   const call = (path: string, body: unknown, key?: string) =>
     callStation(port, { pinned: home.cert, path, method: 'POST', body: JSON.stringify(body), headers: { ...VERSION, ...(key && { authorization: `Bearer ${key}` }) } });
@@ -88,25 +107,21 @@ it('dừng trạm đúng lúc một app đang nối lại để nghe → trạm 
   const app = tls.connect({ socket: wire, ca: home.cert.certPem, checkServerIdentity: () => undefined }).on('error', () => undefined);
   app.write(`GET ${STATION_PATHS.changes(createdId, epoch, 0)} HTTP/1.1\r\nhost: tram\r\nauthorization: Bearer ${deviceKey}\r\n${STATION_PROTOCOL_HEADER}: ${VERSION[STATION_PROTOCOL_HEADER]}\r\n\r\n`);
   try {
-    expect((await running).code).toBe(0);
+    // Chỉ tính lúc tắt: máy bận thì khởi động lâu, không phải lỗi của ca này.
+    const late = new Promise<never>((_, reject) => setTimeout(() => reject(new Error('trạm chưa tắt sau 5 giây')), 5000).unref());
+    expect((await Promise.race([running, late])).code).toBe(0);
   } finally {
     app.destroy();
   }
-}, 5000);
+});
 
 it('`status` biết trạm đang chạy hay không', async () => {
   const dir = tempPath();
   const { run } = cli(dir);
-  const { createServer } = await import('node:net');
-  const probe = createServer().listen(0, '127.0.0.1');
-  await new Promise((ready) => probe.once('listening', ready));
-  const { port } = probe.address() as { port: number };
-  await new Promise((done) => probe.close(done));
-  await run('init', '--host', '127.0.0.1', '--port', String(port));
+  await run('init', '--host', '127.0.0.1', '--port', String(await freePort()));
   expect((await run('status')).text).toContain('không chạy');
   const server = cli(dir);
-  const running = server.run('start');
-  await expect.poll(() => server.lines.length).toBe(3);
+  const { running } = await server.start();
   expect((await run('status')).text).toContain('đang chạy.');
   expect(await run('start')).toEqual({ code: 1, text: 'Trạm này đang chạy. Hãy dừng nó trước.' });
   server.stop.abort();
@@ -133,8 +148,7 @@ it('chụp khi trạm đang chạy, khôi phục khi trạm đã dừng; trạm 
   await run('init', '--host', '127.0.0.1', '--port', '0');
   expect((await run('restore')).text).toContain('Chưa có bản sao lưu nào');
   const server = cli(dir);
-  const running = server.run('start');
-  await expect.poll(() => server.lines.length).toBe(3);
+  const { running } = await server.start();
   expect((await run('backup', 'now')).text).toContain('Đã sao lưu vào');
   const names = (await run('restore')).text.split('\n').slice(1);
   expect(names).toEqual([expect.stringMatching(/^station-manual-/), expect.stringMatching(/^station-daily-/)]);
@@ -174,8 +188,7 @@ it('`start --log` ghi mọi dòng vào file; `status` nói bản sao lưu mới 
   fs.mkdirSync(`${dir}-backup`);
   openToEveryone(`${dir}-backup`);
   const server = cli(dir);
-  const running = server.run('start', '--log', path.join(dir, 'station.log'));
-  await expect.poll(() => server.lines.length).toBe(4);
+  const { running } = await server.start(4, '--log', path.join(dir, 'station.log'));
   server.stop.abort();
   await running;
   const log = fs.readFileSync(path.join(dir, 'station.log'), 'utf8');
