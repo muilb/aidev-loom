@@ -15,18 +15,22 @@ export interface PushContinuedRequest {
   signal?: AbortSignalLike;
 }
 
-async function assertOpen(gh: GhClient | undefined, cwd: string, prUrl: string): Promise<void> {
-  let state: unknown;
+/** PR còn mở, và đúng là PR của branch sẽ đẩy tới, ở chính repo này. */
+async function assertPr(gh: GhClient | undefined, cwd: string, { prUrl, branch }: PrContinues): Promise<void> {
+  let pr: { state?: unknown; headRefName?: unknown; isCrossRepository?: unknown } | null = null;
   try {
     if (gh && /^https:\/\/[^/?#\s]+\/[\w.-]+\/[\w.-]+\/pull\/\d+\/?$/.test(prUrl)) {
-      const r = await gh.run(cwd, ['pr', 'view', prUrl, '--json', 'state'], { timeoutMs: NETWORK_TIMEOUT_MS });
-      if (ghOk(r)) ({ state } = JSON.parse(r.stdout) as { state?: unknown });
+      const r = await gh.run(cwd, ['pr', 'view', prUrl, '--json', 'state,headRefName,isCrossRepository'], { timeoutMs: NETWORK_TIMEOUT_MS });
+      if (ghOk(r)) pr = JSON.parse(r.stdout) as typeof pr;
     }
   } catch {
     // Không đọc được: báo ở dưới.
   }
-  if (typeof state !== 'string') throw new WorkspaceError('pr_unreadable', `Chưa đọc được trạng thái của ${prUrl} nên chưa đẩy. Kiểm tra mạng và đăng nhập gh rồi chạy tiếp.`);
-  if (state !== 'OPEN') throw new WorkspaceError('pr_not_open', `${prUrl} đã đóng hoặc đã gộp nên không đẩy tiếp vào đó.`);
+  if (typeof pr?.state !== 'string' || typeof pr.headRefName !== 'string' || typeof pr.isCrossRepository !== 'boolean') {
+    throw new WorkspaceError('pr_unreadable', `Chưa đọc được trạng thái của ${prUrl} nên chưa đẩy. Kiểm tra mạng và đăng nhập gh rồi chạy tiếp.`);
+  }
+  if (pr.state !== 'OPEN') throw new WorkspaceError('pr_not_open', `${prUrl} đã đóng hoặc đã gộp nên không đẩy tiếp vào đó.`);
+  if (pr.isCrossRepository || pr.headRefName !== branch) throw new WorkspaceError('pr_head_moved', `${prUrl} không phải PR của branch ${branch} ở repo này nên không đẩy.`);
 }
 
 export async function pushContinued(c: PushCtx, gh: GhClient | undefined, req: PushContinuedRequest): Promise<void> {
@@ -35,7 +39,7 @@ export async function pushContinued(c: PushCtx, gh: GhClient | undefined, req: P
   const headOf = async () => (await c.git.out(worktree, ['ls-remote', 'origin', `refs/heads/${continues.branch}`], { signal, timeoutMs: NETWORK_TIMEOUT_MS })).split(/\s+/)[0];
   // Chạy lại bước sau khi đã đẩy xong (AC-10-31).
   if ((await headOf()) === checkedSha) return;
-  await assertOpen(gh, worktree, continues.prUrl);
+  await assertPr(gh, worktree, continues);
   const moved = () => new WorkspaceError('pr_head_moved', `Branch ${continues.branch} của PR đã có commit khác từ lúc bắt đầu sửa nên không đẩy.`);
   // Đọc lại sau lần gọi `gh`: khoảng hở còn lại do git tự chặn (non-fast-forward).
   if ((await headOf()) !== continues.sha) throw moved();

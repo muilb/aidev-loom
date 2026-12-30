@@ -13,13 +13,13 @@ async function setup() {
   const { git } = makeKit();
   const r = await repoWithRemote(git);
   await git.run(r.repo, ['push', '-q', 'origin', 'main']);
-  const pr: { state: string; answer?: Partial<ProcessResult>; onRead?: () => Promise<void> } = { state: 'OPEN' };
+  const pr: { state: string; headRefName: string; isCrossRepository: boolean; answer?: Partial<ProcessResult>; onRead?: () => Promise<void> } = { state: 'OPEN', headRefName: BRANCH, isCrossRepository: false };
   const calls: (readonly string[])[] = [];
   const gh: GhClient = {
     run: async (_cwd, args) => {
       calls.push(args);
       await pr.onRead?.();
-      return { outcome: 'exited', exitCode: 0, stdout: JSON.stringify({ state: pr.state }), stderr: '', truncated: false, durationMs: 1, treeKill: 'job-object', ...pr.answer };
+      return { outcome: 'exited', exitCode: 0, stdout: JSON.stringify({ state: pr.state, headRefName: pr.headRefName, isCrossRepository: pr.isCrossRepository }), stderr: '', truncated: false, durationMs: 1, treeKill: 'job-object', ...pr.answer };
     },
   };
   const ws = createGitWorkspace({ git, gh });
@@ -55,7 +55,7 @@ describe('adapters/git — pushContinued (T-10-38)', () => {
     const k = await setup();
     await k.push();
     expect(await k.refs()).toBe(`${k.fix.sha} ${BRANCH}`);
-    expect(k.calls).toEqual([['pr', 'view', URL_PR, '--json', 'state']]);
+    expect(k.calls).toEqual([['pr', 'view', URL_PR, '--json', 'state,headRefName,isCrossRepository']]);
     // Trong lúc engine tắt PR đã được gộp: phần đã đẩy vẫn tính là đã đẩy.
     k.pr.state = 'MERGED';
     await k.push();
@@ -68,10 +68,19 @@ describe('adapters/git — pushContinued (T-10-38)', () => {
       k.pr.state = state;
       expect(await k.refused(k.push())).toBe('pr_not_open');
     }
-    for (const answer of [{ exitCode: 1 }, { stdout: '{hỏng' }, { stdout: '{}' }, { outcome: 'timeout', exitCode: null }] satisfies Partial<ProcessResult>[]) {
+    for (const answer of [{ exitCode: 1 }, { stdout: '{hỏng' }, { stdout: '{}' }, { stdout: 'null' }, { stdout: '{"state":"OPEN"}' }, { outcome: 'timeout', exitCode: null }] satisfies Partial<ProcessResult>[]) {
       k.pr.answer = answer;
       expect(await k.refused(k.push())).toBe('pr_unreadable');
     }
+    expect(await k.refs()).toBe(`${k.old.sha} ${BRANCH}`);
+  }, 120_000);
+
+  it('AC-10-30: link là PR của branch khác, hoặc PR đến từ repo khác → pr_head_moved, không đẩy gì', async () => {
+    const k = await setup();
+    k.pr.headRefName = 'aidev/dev/9-khac';
+    expect(await k.refused(k.push())).toBe('pr_head_moved');
+    Object.assign(k.pr, { headRefName: BRANCH, isCrossRepository: true });
+    expect(await k.refused(k.push())).toBe('pr_head_moved');
     expect(await k.refs()).toBe(`${k.old.sha} ${BRANCH}`);
   }, 120_000);
 

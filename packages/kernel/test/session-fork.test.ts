@@ -234,6 +234,16 @@ describe('kernel — session.fork (T-10-12)', () => {
     expect(pinOf(c, fresh.id)).toEqual({ ...PIN, baseSha: PUSHED, projectBase: false });
   });
 
+  it('INV-06, R8b: commit lưu để đẩy tiếp khác commit đã tách, hoặc tách từ commit mặc định → không có session nào', async () => {
+    const { h: c } = setup([{ id: 'c1', uses: 'git.commit' }, { id: 'ck', uses: 'check' }, { id: 'pr', uses: 'git.pr' }], [C1]);
+    const src = await create(c);
+    await c.settle();
+    const other = { ...PR, sha: '9'.repeat(40) };
+    await expect(forkFor(c, src.id, { sha: PR.sha, continues: other })).rejects.toBeTruthy();
+    await expect(forkFor(c, src.id, { sha: null, continues: other })).rejects.toBeTruthy();
+    expect(c.db.prepare('SELECT count(*) AS n FROM sessions').get<{ n: number }>()?.n).toBe(1);
+  });
+
   it('R7, R8b: branch của PR không phải của chính dev, hoặc `onCreated` lỗi → không có session nào', async () => {
     const { h: c } = setup([{ id: 'c1', uses: 'git.commit' }, { id: 'ck', uses: 'check' }, { id: 'pr', uses: 'git.pr' }], [C1]);
     const src = await create(c);
