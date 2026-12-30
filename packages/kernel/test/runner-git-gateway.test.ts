@@ -84,6 +84,8 @@ interface GitScript {
   remote?: boolean;
   /** Lý do không đẩy tiếp được vào PR cũ. */
   refuse?: () => string | undefined;
+  /** Mô tả PR trên GitHub; vắng = `gh` lỗi. */
+  prText?: { body: string };
 }
 function gitPort(o: GitScript = {}) {
   const calls: { op: string; req: Record<string, unknown> }[] = [];
@@ -95,6 +97,8 @@ function gitPort(o: GitScript = {}) {
     baseStatus: ({ signal: _s, ...req }) => (calls.push({ op: 'baseStatus', req }), Promise.resolve(o.base ?? null)),
     push: ({ signal: _s, ...req }) => (calls.push({ op: 'push', req }), Promise.resolve(o.remote ?? true)),
     pushContinued: ({ signal: _s, ...req }) => (calls.push({ op: 'pushContinued', req }), o.refuse?.() ? Promise.reject(Object.assign(new Error('PR đã đổi'), { code: 'workspace_error', reason: o.refuse() })) : Promise.resolve()),
+    readPrBody: () => (o.prText ? Promise.resolve(o.prText.body) : Promise.reject(new Error('gh lỗi'))),
+    writePrBody: ({ body }) => (o.prText ? ((o.prText.body = body), Promise.resolve()) : Promise.reject(new Error('gh lỗi'))),
     createPr: ({ signal: _s, ...req }) => (calls.push({ op: 'createPr', req }), Promise.resolve({ kind: 'pr', url: 'https://example.invalid/pr/1' })),
   };
   return { port, calls };
@@ -176,7 +180,7 @@ describe('kernel — ctx.git (T-10-09)', () => {
     const s = await create(c);
     await c.settle();
     expect(seen.errors).toEqual([]);
-    expect(seen.pr).toEqual([{ kind: 'pr', url: 'https://example.invalid/pr/1', pushedSha: C1, baseStatus: base }]);
+    expect(seen.pr).toEqual([{ kind: 'pr', url: 'https://example.invalid/pr/1', bodyBlockHash: expect.stringMatching(/^[0-9a-f]{64}$/), pushedSha: C1, baseStatus: base }]);
     const push = git.calls.find((x) => x.op === 'push')?.req;
     expect(push).toEqual({ path: WT, gitDir: GIT_DIR, branch: `aidev/le-ba-mui/${s.seq}-them`, user: 'le-ba-mui', checkedSha: C1, lfs: true });
     const pr = git.calls.find((x) => x.op === 'createPr')?.req ?? {};
@@ -205,7 +209,7 @@ describe('kernel — ctx.git (T-10-09)', () => {
     await c.settle();
     expect(seen.errors).toEqual([]);
     expect(c.row(s.id).state).toBe('succeeded');
-    expect(seen.pr).toEqual([{ kind: 'pr', url: 'https://example.invalid/pr/1', pushedSha: C1, baseStatus: base }]);
+    expect(seen.pr).toEqual([{ kind: 'pr', url: 'https://example.invalid/pr/1', bodyBlockHash: expect.stringMatching(/^[0-9a-f]{64}$/), pushedSha: C1, baseStatus: base }]);
     const evs = c.committed.filter((e) => e.sessionId === s.id && ['base_conflict', 'pushed', 'pr_created'].includes(e.type));
     expect(evs.map((e) => e.type)).toEqual(['base_conflict', 'pushed', 'pr_created']);
     const logged = (evs[0]?.payload as { files: string[] }).files;
@@ -265,6 +269,38 @@ describe('kernel — ctx.git (T-10-09)', () => {
     expect(evs.map((e) => [e.type, e.payload])).toEqual([
       ['pushed', { branch: PR.branch, sha: C1, lfs: true }], ['pr_updated', { url: PR.prUrl, branch: PR.branch, sha: C1, bodyUpdated: false }],
     ]);
+  });
+
+  it('AC-10-32: đẩy tiếp nhiều lần → chữ người dùng giữ nguyên, chỉ khối app viết lần trước được thay; `gh` lỗi → bước vẫn passed', async () => {
+    const prText = { body: 'Tôi viết trước\r\n\r\n## Nguồn gốc (aidev)\r\nbản cũ' };
+    const script: GitScript & { pin: WorkspacePin } = { pin: { ...PIN, continues: PR }, prText };
+    const { h: c, seen } = setup(TO_PR, script);
+    const next = async () => {
+      const s = await create(c);
+      await c.settle();
+      expect(c.row(s.id).state).toBe('succeeded');
+      return snapshotOf(c, s.id);
+    };
+    const before = prText.body;
+    await next();
+    // PR cũ chưa có khối: chữ cũ còn nguyên, khối mới ở cuối.
+    expect(prText.body.startsWith(`${before}\n\n<!-- aidev:begin -->\n`)).toBe(true);
+    expect(prText.body).toContain(`checkedSha): \`${'1'.repeat(40)}\``);
+    prText.body += '\n\nTôi viết sau  \n';
+    await next();
+    expect(prText.body.match(/aidev:begin/g)).toHaveLength(1);
+    expect([prText.body.startsWith(before), prText.body.endsWith('<!-- aidev:end -->\n\nTôi viết sau  \n')]).toEqual([true, true]);
+    expect(seen.pr).toMatchObject([{ bodyUpdated: true }, { bodyUpdated: true }]);
+    // Người dùng sửa chữ trong khối: khối đó để nguyên, thêm khối mới; lần sau chỉ thay khối mới.
+    prText.body = prText.body.replace('Phiên bản aidev', 'Bản aidev');
+    const edited = prText.body;
+    await next();
+    await next();
+    expect(prText.body.startsWith(`${edited}\n\n`)).toBe(true);
+    expect(prText.body.match(/aidev:begin/g)).toHaveLength(2);
+    delete script.prText;
+    await next();
+    expect(seen.pr.at(-1)).toEqual({ kind: 'pr', url: PR.prUrl, continued: true, bodyUpdated: false, pushedSha: expect.any(String) });
   });
 
   it('AC-10-30: PR đã đổi → bước failed, chạy tiếp vẫn chặn; "Mở PR mới" → đẩy lên branch riêng, tạo PR mới', async () => {

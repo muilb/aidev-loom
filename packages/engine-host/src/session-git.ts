@@ -39,6 +39,8 @@ export function sessionGitPort(d: SessionGitDeps): SessionGitPort {
     },
     pushContinued: ({ path: worktree, gitDir, continues, user, checkedSha, lfs, signal }) =>
       ws({ path: worktree, gitDir }).pushContinued({ worktree, continues, user, checkedSha, lfs, signal }),
+    readPrBody: (r) => ws(r).prText.read(r.path, r.prUrl),
+    writePrBody: (r) => ws(r).prText.write(r.path, r.prUrl, r.body),
     createPr: ({ path: worktree, gitDir, branch, user, baseBranch, title, body, signal }) =>
       ws({ path: worktree, gitDir }).createPr({ worktree, branch, user, baseBranch, title, body, signal }),
   };

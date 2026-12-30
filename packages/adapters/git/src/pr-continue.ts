@@ -3,6 +3,7 @@
 import type { AbortSignalLike, PrContinues } from '@aidev/contracts';
 import { type GhClient, ghOk } from './gh.ts';
 import { NETWORK_TIMEOUT_MS, WorkspaceError } from './git.ts';
+import { isPrUrl } from './pr-body.ts';
 import { assertOwnBranch, pushChecked, type PushCtx } from './push.ts';
 
 export interface PushContinuedRequest {
@@ -18,7 +19,7 @@ export interface PushContinuedRequest {
 async function assertOpen(gh: GhClient | undefined, cwd: string, prUrl: string): Promise<void> {
   let state: unknown;
   try {
-    if (gh && /^https:\/\/[^/?#\s]+\/[\w.-]+\/[\w.-]+\/pull\/\d+\/?$/.test(prUrl)) {
+    if (gh && isPrUrl(prUrl)) {
       const r = await gh.run(cwd, ['pr', 'view', prUrl, '--json', 'state'], { timeoutMs: NETWORK_TIMEOUT_MS });
       if (ghOk(r)) ({ state } = JSON.parse(r.stdout) as { state?: unknown });
     }

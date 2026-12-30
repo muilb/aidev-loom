@@ -20,5 +20,8 @@ export interface SessionGitPort {
   push(r: PinnedWorktree & { branch: string; user: string; checkedSha: string; lfs: boolean; signal: AbortSignal }): Promise<boolean>;
   /** Đẩy `checkedSha` vào branch của PR đang review (R8b), sau khi kiểm lại PR còn mở và branch chưa đổi; không đẩy được → ném lỗi. */
   pushContinued(r: PinnedWorktree & { continues: PrContinues; user: string; checkedSha: string; lfs: boolean; signal: AbortSignal }): Promise<void>;
+  /** Mô tả của PR (R8b); không đọc / ghi được → ném lỗi, bên gọi coi là chưa cập nhật. */
+  readPrBody(r: PinnedWorktree & { prUrl: string }): Promise<string>;
+  writePrBody(r: PinnedWorktree & { prUrl: string; body: string }): Promise<void>;
   createPr(r: PinnedWorktree & { branch: string; user: string; baseBranch: string; title: string; body: string; signal: AbortSignal }): Promise<{ kind: PrKind; url?: string }>;
 }
