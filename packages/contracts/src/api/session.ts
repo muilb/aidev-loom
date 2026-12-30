@@ -35,7 +35,8 @@ export type SessionBase = z.infer<typeof SessionBaseSchema>;
  * thứ tự UI hiện lý do:
  * - tiền kiểm workspace (F10 R1, project có workflow `workspace: worktree`): `base_unavailable` (không chốt được commit
  *   base: project chưa có branch base, branch không có, chưa từng fetch được) → `namespace_missing` (không xác định được
- *   namespace `<user>`) → `lfs_missing` (base dùng LFS mà máy thiếu `git lfs`). Ba lý do này đứng **trước** tin cậy:
+ *   namespace `<user>`) → `namespace_taken` (repo có branch local tên đúng `aidev` hoặc `aidev/<user>` nên git không tạo được
+ *   branch nào bên dưới; `details.branch` = branch đó) → `lfs_missing` (base dùng LFS mà máy thiếu `git lfs`). Bốn lý do này đứng **trước** tin cậy:
  *   chưa chốt được base thì chưa đọc được cấu hình `.aidev/` ở commit cấu hình;
  * - tin cậy (`trust_required`, mã riêng) → `requires_unmet` (`requires` không thoả hoặc file ràng buộc có major lạ, 02
  *   §3.9b) → `constraints_invalid` (file ràng buộc nhóm `project` / `policy` / `guards` sai schema, kèm `problems`; major
@@ -47,6 +48,7 @@ export type SessionBase = z.infer<typeof SessionBaseSchema>;
 export const SESSION_CREATE_BLOCK_REASONS = [
   'base_unavailable',
   'namespace_missing',
+  'namespace_taken',
   'lfs_missing',
   'requires_unmet',
   'constraints_invalid',

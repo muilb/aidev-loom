@@ -17,13 +17,15 @@ import { registerReviewHandlers } from '@aidev/service-review';
 import { registerSettingsHandlers } from '@aidev/service-settings';
 import { memoryTotals, registerChatListHandlers, registerTreeViewHandlers, registerApprovalViewHandlers } from '@aidev/service-views';
 import { type LayeredCatalog, registerWorkflowCatalogHandlers, type WorkflowSourcePort } from '@aidev/service-workflow-catalog';
+import { registerWorkflowLibraryHandlers } from '@aidev/service-workflow-library';
 import { anchorFileReader } from './audit.ts';
 import { boardRegistrar, cardInReview } from './board.ts';
 import type { StationKeyPort } from './station-key.ts';
 import { repoRootPort } from './checks-draft.ts';
 import { gitConfigReader } from './config.ts';
 import { projectAgentConfig, rolesPorts } from './roles.ts';
-import { type PromptFileSource, promptSource } from './prompt-files.ts';
+import { promptSource } from './prompt-files.ts';
+import type { UserWorkflows } from './user-workflows.ts';
 import { createSessionPort } from './session-port.ts';
 import type { RouterHost } from './router.ts';
 import { checkOutputPort } from './check-output.ts';
@@ -57,7 +59,7 @@ export interface RegistrarDeps {
   /** Danh mục nhiều nguồn và cổng đọc file workflow, chung với session (T-05-12); vắng → dựng riêng từ `workflows`, `git`. */
   catalog?: LayeredCatalog;
   /** `prompt_file` của workflow người dùng (`userWorkflows`); vắng → Xem trước không đọc được prompt của nguồn đó. */
-  userFiles?: PromptFileSource | undefined;
+  userFiles?: UserWorkflows | undefined;
   workflowFiles?: CheckedWorkflowFiles | undefined;
   systemLocales?: readonly string[];
   /** `diagnostics.export` (AC-12-39): `<AIDEV_HOME>`, phiên bản, khoá env cần che. Vắng → kernel đọc `AIDEV_HOME`. */
@@ -113,6 +115,11 @@ function auditRegistrar({ diagnostics, onError, onClose }: RegistrarDeps): Handl
     const jobs = registerAuditHandlers(r, { ...(onError ? { onError } : {}), ...anchors, ...exportPorts, providers, every: onClose && repeat, forget: createPrStore(r.services).forget });
     onClose?.(() => jobs.close());
   };
+}
+
+/** Soạn workflow của người dùng (F05, T-05-20); vắng thư mục của người dùng → `unsupported`. */
+function libraryRegistrars({ userFiles }: RegistrarDeps): HandlerRegistrar[] {
+  return userFiles ? [(r) => registerWorkflowLibraryHandlers(r, { promptText: (file) => Promise.resolve(userFiles.promptText(file)) })] : [];
 }
 
 /** Danh sách đăng ký handler của engine (README §5) với các cổng engine-host đã nối. */
@@ -175,7 +182,7 @@ export function handlerRegistrars(deps: RegistrarDeps): readonly HandlerRegistra
     registerSessionHandlers, registerSchedulerHandlers, registerRunnerHandlers, registerBudgetHandlers,
     registerRecoverHandlers, registerGuardHandlers, registerChatHandlers, registerChatListHandlers,
     project, ...diskUsage, settings, agents, diag,
-    tree, catalog, ...workflowTrust, registerFindingsHandlers, registerReviewHandlers,
+    tree, catalog, ...libraryRegistrars(deps), ...workflowTrust, registerFindingsHandlers, registerReviewHandlers,
     // Hàng / thẻ "Cần bạn" (T-09-07, T-09-13): chỉ đọc DB. `session.steps` / `memoryUsage` / `audit.list` / `usage.report` /
     // `session.checks` đăng ký cùng `tree`; `session.diff` cũng vậy khi có git.
     registerApprovalViewHandlers,
