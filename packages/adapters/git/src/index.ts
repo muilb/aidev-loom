@@ -56,7 +56,7 @@ export { createRepoInspector, stripCredentials } from './inspect.ts';
 export type { GitIdentityInfo, RepoInspectionResult, RepoInspectorImpl, RepoInspectorOptions } from './inspect.ts';
 export { clearCreating, halfWorktreesIn, type HalfRecord, markCreating, markedIn } from './creating-mark.ts';
 export { isForgotten } from './half-worktree.ts';
-export { branchName, resolveNamespace, sessionSlug } from './branch.ts';
+export { branchName, namespaceTaken, resolveNamespace, sessionSlug } from './branch.ts';
 export type { BranchNameRequest, NamespaceRequest, NamespaceSource } from './branch.ts';
 export { GH_AUTH_ENV, createGhClient, ghLogin, ghOk } from './gh.ts';
 export type { GhClient, GhClientOptions } from './gh.ts';

@@ -14,6 +14,7 @@ import { RepoMutex, withLockRetry } from './lock.ts';
 import { dropHalfRecords, type HalfRecord, type HalfWorktree } from './creating-mark.ts';
 import { discardHalfWorktree, removeHalfWorktree, type RemoveHalfResult } from './half-worktree.ts';
 import { createPr, type CreatePrRequest, type CreatePrResult } from './pr.ts';
+import { type PrBodyPort, prBodyPort } from './pr-body.ts';
 import { pushContinued, type PushContinuedRequest } from './pr-continue.ts';
 import { type PrWatchRequest, type PrWatchResult, watchPr } from './pr-watch.ts';
 import { readOnce } from './ref-view.ts';
@@ -52,6 +53,8 @@ export interface GitWorkspace
   addWorktree(req: WorktreeAddRequest): Promise<{ path: string; headSha: string; durationMs: number; gitDir: string }>;
   /** Đẩy tiếp vào PR đang review (R8b); PR đã đóng, branch đã đổi, không đọc được PR → ném lỗi, không đẩy. */
   pushContinued(req: PushContinuedRequest): Promise<void>;
+  /** Mô tả PR trên GitHub (R8b, T-10-43). */
+  readonly prText: PrBodyPort;
   /** Như contract, kèm khối `pr` của project, cách đã dùng (`via`) và lý do không ra PR. */
   createPr(req: CreatePrRequest): Promise<CreatePrResult>;
   /** Đọc góp ý và commit không do app đẩy của một PR (F10 R8b, R11); lỗi thì trả về, không ném. */
@@ -138,6 +141,7 @@ export function createGitWorkspace(o: GitWorkspaceOptions): GitWorkspace {
     commitAll: (req) => commitAll(fetchCtx, req),
     pushChecked: (req) => pushChecked(fetchCtx, req),
     pushContinued: (req) => pushContinued(fetchCtx, o.gh, req),
+    prText: prBodyPort(o.gh),
     cleanTree: (req) => cleanTree(git, req),
     captureConfig: (req) => captureGitConfig(git, req),
     enforceConfig: (req) => enforceGitConfig(git, req),

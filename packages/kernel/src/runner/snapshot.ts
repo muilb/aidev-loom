@@ -29,6 +29,7 @@ export interface ResolvedRole {
 const SLOT_COLUMN: Record<SnapshotSlotKey, 'workflow' | 'policy' | 'memory_versions_json' | 'memory_config_json'> = {
   plugin: 'workflow',
   decisions: 'workflow',
+  pr: 'workflow',
   policy: 'policy',
   memoryVersions: 'memory_versions_json',
   memoryConfig: 'memory_config_json',

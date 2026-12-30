@@ -58,14 +58,12 @@ async function lockedNames(git: GitClient, repo: string, user: string): Promise<
   return names.filter((n) => n.endsWith('.lock')).map((n) => `aidev/${user}/${n.slice(0, -'.lock'.length)}`);
 }
 
-/** Branch đã có trên `origin` khớp `<base>` hoặc `<base>-*`; không có remote / không đọc được → rỗng (push sẽ không bao giờ force, R5). */
-async function remoteTaken(git: GitClient, repo: string, base: string): Promise<string[]> {
+/** Branch trên `origin` khớp `patterns`; không có remote / không đọc được → rỗng (push sẽ không bao giờ force, R5). */
+async function remoteHeads(git: GitClient, repo: string, patterns: readonly string[], timeoutMs = NETWORK_TIMEOUT_MS): Promise<string[]> {
   const url = await git.run(repo, ['config', '--get', 'remote.origin.url'], { okCodes: [0, 1] });
   if (url.exitCode !== 0) return [];
   try {
-    const out = await git.out(repo, ['ls-remote', '--heads', 'origin', `refs/heads/${base}`, `refs/heads/${base}-*`], {
-      timeoutMs: NETWORK_TIMEOUT_MS,
-    });
+    const out = await git.out(repo, ['ls-remote', '--heads', 'origin', ...patterns], { timeoutMs });
     return out
       .split('\n')
       .map((l) => l.split('\t')[1] ?? '')
@@ -76,6 +74,23 @@ async function remoteTaken(git: GitClient, repo: string, base: string): Promise<
   }
 }
 
+/** Hỏi thêm một lần lúc tạo session nên chờ ngắn; mạng chậm thì bỏ qua. */
+const TAKEN_TIMEOUT_MS = 5_000;
+
+/**
+ * Branch tên đúng `aidev` hoặc `aidev/<user>`, ở local hoặc trên `origin`; git không cho có branch nào bên dưới nó, nên hậu tố không giúp
+ * được. `remote` = chỉ có trên `origin`: tạo branch được nhưng không đẩy được. `null` = không có, hoặc không đọc kịp `origin`.
+ */
+export async function namespaceTaken(git: GitClient, repo: string, user: string) {
+  const names = ['aidev', `aidev/${user}`];
+  for (const branch of names) {
+    if ((await git.run(repo, ['show-ref', '--verify', '--quiet', `refs/heads/${branch}`], { okCodes: [0, 1] })).exitCode === 0) return { branch, remote: false };
+  }
+  const found = new Set(await remoteHeads(git, repo, names.map((n) => `refs/heads/${n}`), TAKEN_TIMEOUT_MS));
+  const branch = names.find((n) => found.has(n));
+  return branch === undefined ? null : { branch, remote: true };
+}
+
 /** `aidev/<user>/<seq>-<slug>`; trùng ở local hoặc trên `origin`, hoặc đang bị khoá → hậu tố `-2`, `-3`… (R1, AC-10-13). */
 export async function branchName(git: GitClient, req: BranchNameRequest): Promise<string> {
   if (!BranchUserSchema.safeParse(req.user).success) {
@@ -84,7 +99,7 @@ export async function branchName(git: GitClient, req: BranchNameRequest): Promis
   if (!Number.isSafeInteger(req.seq) || req.seq < 1) throw new WorkspaceError('git_failed', `seq không hợp lệ: ${req.seq}`);
   const base = `aidev/${req.user}/${req.seq}-${sessionSlug(req.title, req.workflowId)}`;
   const local = await git.out(req.repo, ['for-each-ref', '--format=%(refname:strip=2)', `refs/heads/${base}`, `refs/heads/${base}-*`]);
-  const taken = new Set([...local.split('\n'), ...(await lockedNames(git, req.repo, req.user)), ...(await remoteTaken(git, req.repo, base))]);
+  const taken = new Set([...local.split('\n'), ...(await lockedNames(git, req.repo, req.user)), ...(await remoteHeads(git, req.repo, [`refs/heads/${base}`, `refs/heads/${base}-*`]))]);
   if (!taken.has(base)) return base;
   let n = 2;
   while (taken.has(`${base}-${n}`)) n++;
