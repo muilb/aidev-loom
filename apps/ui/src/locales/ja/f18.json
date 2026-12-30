@@ -1,0 +1,46 @@
+{
+  "attach": "画像またはテキストファイルを添付",
+  "list": "添付ファイル",
+  "dropHere": "ここにドロップ",
+  "attachExtra": "画像も添付",
+  "open": "{{name}} を表示",
+  "remove": "{{name}} を外す",
+  "reading": "読み込み中…",
+  "tokens": "約 {{tokens}} トークン",
+  "chars": "{{chars}} 文字",
+  "masked": "{{count}} か所をマスク済み",
+  "encoding": "文字コード",
+  "chooseEncoding": "文字コードを選択",
+  "close": "閉じる",
+  "viewFailed": "この添付ファイルを開けませんでした。外してから、もう一度添付してください。",
+  "viewCut": "送信できる長さを超えているため、先頭の {{chars}} 文字だけを表示しています。",
+  "imageNotice": "アプリは画像内の文字を読み取れません。キー、パスワード、顧客情報が写っていないか、ご自身で確認してください。",
+  "receivers": "送信先：{{names}}。",
+  "receiversUnknown": "添付ファイルの送信先はまだ分かりません。",
+  "separator": "、",
+  "receiver": {
+    "claude": "Claude (Anthropic)",
+    "codex": "Codex (OpenAI)"
+  },
+  "tokenWarning": "添付画像は約 {{tokens}} トークンを使います。セッションの残り（{{left}}）の 5 分の 1 を超えています。",
+  "problem": {
+    "unsupportedType": "この種類のファイルは添付できません。PNG、JPEG、WebP、GIF の画像と、テキストファイルを添付できます。Excel は .csv、Word は .txt で保存してください。",
+    "sensitiveName": "このファイル名は、キーやパスワードを含むファイルによく使われるため、添付できません。",
+    "emptyFile": "ファイルが空です。",
+    "imageTooLarge": "縮小しても {{size}} を超えています。画像を切り抜いてください。",
+    "textTooLarge": "テキストファイルが {{size}} を超えています。必要な部分だけにしてください。",
+    "unreadableText": "ファイルの文字を読み取れません。文字コードを選択してください。",
+    "sourceTooLarge": "画像が {{size}} を超えています。縮小するか切り抜いてください。",
+    "tooManyPixels": "画像が {{pixels}} 画素を超えています。縮小するか切り抜いてください。",
+    "unreadableImage": "この画像を開けません。ファイルが壊れている可能性があります。",
+    "folder": "フォルダーは添付できません。ファイルを選択してください。",
+    "failed": "添付できませんでした。外してから、もう一度お試しください。"
+  },
+  "limit": {
+    "images": "画像が {{actual}} 枚あります。一度に送信できるのは {{limit}} 枚までです。{{over}} 枚外してください。",
+    "texts": "テキストファイルが {{actual}} 件あります。一度に送信できるのは {{limit}} 件までです。{{over}} 件外してください。",
+    "sessionImages": "このセッションの画像が合計 {{actual}} 枚になります。上限は {{limit}} 枚です。{{over}} 枚外してください。",
+    "text": "添付ファイルの文字数が {{actual}} 文字あります。上限は {{limit}} 文字です。{{over}} 文字減らしてください。",
+    "once": "一度に追加できるのは {{limit}} 件までです。ファイルは追加されていません。"
+  }
+}

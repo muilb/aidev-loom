@@ -1,0 +1,59 @@
+// Một ô đính kèm (F18 R2): tên, cỡ, token của ảnh, nút bỏ ra; bấm vào tên thì xem. Không nhận được thì lỗi hiện ngay ở ô đó.
+import type { Attachment, TextEncoding } from '@aidev/contracts';
+import { useTranslation } from 'react-i18next';
+import { useLocale } from '../../i18n/useLocale.ts';
+import { ButtonIcon } from '../../shell/icons.tsx';
+import { formatBytes } from '../bytes.ts';
+import { IconButton } from '../IconButton.tsx';
+import { EncodingSelect } from './EncodingSelect.tsx';
+import { problemText } from './problem-text.ts';
+import type { AttachmentItem } from './useAttachments.ts';
+
+export interface AttachmentChipProps {
+  item: AttachmentItem;
+  /** Ước lượng token; `null` = chưa có cách tính đã đo nên không hiện số (R10). */
+  tokens: number | null;
+  onOpen(button: HTMLElement): void;
+  onRemove(): void;
+  onEncoding(encoding: TextEncoding): void;
+}
+
+function Facts({ attachment: a, tokens }: { attachment: Attachment; tokens: number | null }) {
+  const { t } = useTranslation('f18');
+  const locale = useLocale();
+  return (
+    <span className="att-facts">
+      {a.kind === 'image' ? `${a.width}×${a.height}` : formatBytes(a.bytes, locale)}
+      {tokens !== null && ` · ${t('tokens', { tokens: tokens.toLocaleString(locale) })}`}
+      {a.kind === 'text' && a.masked > 0 && ` · ${t('masked', { count: a.masked })}`}
+    </span>
+  );
+}
+
+export function AttachmentChip({ item, tokens, onOpen, onRemove, onEncoding }: AttachmentChipProps) {
+  const { t } = useTranslation('f18');
+  const locale = useLocale();
+  return (
+    <li className="att-chip" data-status={item.status} aria-busy={item.status === 'working'}>
+      {item.status === 'ready' ? (
+        <button type="button" className="att-open" title={t('open', { name: item.name })} onClick={(e) => onOpen(e.currentTarget)}>
+          <ButtonIcon name={item.attachment.kind === 'image' ? 'image' : 'text'} />
+          <bdi className="att-name">{item.name}</bdi>
+          <Facts attachment={item.attachment} tokens={tokens} />
+        </button>
+      ) : (
+        <span className="att-open">
+          <bdi className="att-name">{item.name}</bdi>
+          {item.status === 'working' && <span className="att-facts">{t('reading')}</span>}
+        </span>
+      )}
+      <IconButton icon="close" label={t('remove', { name: item.name })} onClick={onRemove} />
+      {item.status === 'failed' && (
+        <p className="att-problem" role="alert">
+          {problemText(t, item.reason, locale)}
+          {item.reason === 'unreadable_text' && item.file && <EncodingSelect value={null} onChange={onEncoding} />}
+        </p>
+      )}
+    </li>
+  );
+}
