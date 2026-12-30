@@ -1,8 +1,8 @@
 // T-17-40, phần máy tự lấy thẻ: mức 1 với trạm thật và agent giả (F17 R12, R13, R14, R17; INV-22): chạy lần lượt, chạm từng giới hạn,
 // tạm dừng, "Dừng hết".
 import type { BoardStatus } from '@aidev/contracts';
-import { expect } from 'vitest';
-import { type DeskOptions, type Seat, SLOW, team, type Turn, withAgent } from './agents.ts';
+import { expect, it } from 'vitest';
+import { type DeskOptions, NO_AGENT, type Seat, SLOW, team, type Turn } from './agents.ts';
 
 const waiting = async (b: Seat) => (await b.app.query<BoardStatus>('board.status')).waiting;
 const untilWaiting = (b: Seat, expected: BoardStatus['waiting']) => expect.poll(() => waiting(b), { timeout: SLOW }).toEqual(expected);
@@ -24,7 +24,7 @@ async function auto(options: DeskOptions = {}) {
   return { ...t, b, cards };
 }
 
-withAgent('AC-17-02, AC-17-07: nhận ba thẻ một lần → máy chạy lần lượt đúng thứ tự, cả ba dừng ở bước duyệt, chưa có PR; ba việc chờ duyệt thì không lấy thẻ thứ tư, duyệt một việc thì lấy tiếp', async () => {
+it.skipIf(NO_AGENT)('AC-17-02, AC-17-07: nhận ba thẻ một lần → máy chạy lần lượt đúng thứ tự, cả ba dừng ở bước duyệt, chưa có PR; ba việc chờ duyệt thì không lấy thẻ thứ tư, duyệt một việc thì lấy tiếp', async () => {
   let most = 0;
   const { a, b, cards } = await auto({ agent: () => ((most = Math.max(most, sessions(b).filter((s) => s.state === 'running').length)), {}) });
   const ids = await cards(3);
@@ -44,7 +44,7 @@ withAgent('AC-17-02, AC-17-07: nhận ba thẻ một lần → máy chạy lần
   await a.sees(ids[0] ?? '', { state: 'review' });
 }, 2 * SLOW);
 
-withAgent('AC-17-07: hai việc lỗi liên tiếp → máy không lấy thẻ thứ ba và nói lý do, kể cả sau khi mở lại app; bấm "Nhận tiếp" thì lấy', async () => {
+it.skipIf(NO_AGENT)('AC-17-07: hai việc lỗi liên tiếp → máy không lấy thẻ thứ ba và nói lý do, kể cả sau khi mở lại app; bấm "Nhận tiếp" thì lấy', async () => {
   const { a, b, cards } = await auto({ agent: ({ prompt }) => (prompt.includes('Việc 3') ? {} : { fail: 'hỏng' }) });
   const ids = await cards(3);
   await b.accept();
@@ -62,7 +62,7 @@ withAgent('AC-17-07: hai việc lỗi liên tiếp → máy không lấy thẻ t
   expect(order(b.turns)).toEqual(['Việc 1', 'Việc 2', 'Việc 3']);
 }, SLOW);
 
-withAgent('AC-17-07: chạm trần token trong ngày → không lấy thẻ kế tiếp và nói lý do; nâng trần thì lấy', async () => {
+it.skipIf(NO_AGENT)('AC-17-07: chạm trần token trong ngày → không lấy thẻ kế tiếp và nói lý do; nâng trần thì lấy', async () => {
   const { a, b, cards } = await auto({ board: { dailyTokens: 100_000 }, agent: () => ({ tokens: 60_000 }) });
   const ids = await cards(2);
   await b.accept();
@@ -73,7 +73,7 @@ withAgent('AC-17-07: chạm trần token trong ngày → không lấy thẻ kế
   await a.sees(ids[1] ?? '', { state: 'doing' });
 }, SLOW);
 
-withAgent('AC-17-08: tạm dừng nhận việc rồi mở lại app → vẫn tạm dừng, thẻ đã nhận không chạy; bấm "Nhận tiếp" thì chạy', async () => {
+it.skipIf(NO_AGENT)('AC-17-08: tạm dừng nhận việc rồi mở lại app → vẫn tạm dừng, thẻ đã nhận không chạy; bấm "Nhận tiếp" thì chạy', async () => {
   const { a, b, cards } = await auto();
   await b.app.command('board.pause');
   const [id = ''] = await cards(1);
@@ -87,7 +87,7 @@ withAgent('AC-17-08: tạm dừng nhận việc rồi mở lại app → vẫn t
   await a.sees(id, { state: 'doing' });
 }, SLOW);
 
-withAgent('AC-17-09, AC-17-38 một phần: "Dừng hết" → session từ thẻ đang chạy dừng trong 10 giây; session chờ duyệt và session không từ thẻ còn nguyên; máy tạm dừng', async () => {
+it.skipIf(NO_AGENT)('AC-17-09, AC-17-38 một phần: "Dừng hết" → session từ thẻ đang chạy dừng trong 10 giây; session chờ duyệt và session không từ thẻ còn nguyên; máy tạm dừng', async () => {
   let open = false;
   const { a, b, cards } = await auto({ agent: ({ prompt }) => (prompt.includes('Việc 1') ? {} : { until: () => open }) });
   const [first = '', second = ''] = await cards(2);

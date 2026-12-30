@@ -6,7 +6,7 @@ import path from 'node:path';
 import type { ApiOutput, CardDraft } from '@aidev/contracts';
 import { builtInWorkflowsDir, createProviders, defaultEngineGit, type EngineGit, runningAgentStep } from '@aidev/engine-host';
 import { listDevices } from '@aidev/station-board';
-import { expect, it } from 'vitest';
+import { expect } from 'vitest';
 import { tempPath } from '../setup/temp.ts';
 import { type App, openApp, openStation, type Station, stationProject } from './office.ts';
 
@@ -17,7 +17,7 @@ type AgentEvent = Extract<ReturnType<Script>[number], { kind: 'event' }>['event'
 type Board = ApiOutput<'board.get'>;
 
 /** Engine chỉ tìm git theo kiểu Windows, và không có git thì không chạy được agent trên project. */
-export const withAgent = it.skipIf(process.platform !== 'win32');
+export const NO_AGENT = process.platform !== 'win32';
 const STOPPED = new Set(['succeeded', 'failed', 'cancelled']);
 /** Đủ cho một phiên `implement` trên máy chậm. */
 export const SLOW = 120_000;
