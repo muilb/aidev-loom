@@ -306,6 +306,7 @@ Lần đưa đi (`send.ts`) đổi kế hoạch thành các bước:
 - `plan/model.ts` là hàm thuần: ghép kế hoạch với bảng, đếm khối lượng, chữ Markdown để chép. Trần token dùng `cardTokens`, chỉ tính thẻ giao cho agent.
 - Dùng lại: form thẻ để điền mục thiếu, phần chọn chỗ cho thẻ chưa xong của `SprintDialog`, hàm xếp thứ tự của bảng.
 - Lưu bản nháp sau mỗi thay đổi, gộp trong nửa giây. `plan_changed` (cửa sổ khác vừa lưu) → tải lại và nói rõ.
+- Engine phát tin `plan` sau khi lưu và sau khi bỏ bản nháp, không chỉ lúc đưa đi, để cửa sổ khác của app tự cập nhật. Tin chỉ chở `projectId`; màn hình gọi `board.plan.get` rồi so `rev`: trùng `rev` đang giữ thì bỏ qua, khác thì tải lại. Còn thay đổi chưa lưu thì không ghi đè, xử như `plan_changed`.
 
 ### 11.4 Rủi ro
 
