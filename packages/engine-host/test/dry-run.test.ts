@@ -31,7 +31,7 @@ function boot() {
   const errors: unknown[] = [];
   const engine = startEngine({ aidevHome: home, keyring: RING, providers, git: null, onError: (e) => void errors.push(e) });
   engines.push(engine);
-  const send = (yaml: string, scenario: object = {}, prompts?: object[]) => engine.dispatch({ apiVersion: 1, id: 'c1', kind: 'query', name: 'workflow.dryRun', input: { yaml, scenario, prompts } } as never) as Promise<
+  const send = (yaml: string, scenario: object = {}, prompts?: object[], source?: string) => engine.dispatch({ apiVersion: 1, id: 'c1', kind: 'query', name: 'workflow.dryRun', input: { yaml, scenario, prompts, ...(source === undefined ? {} : { source }) } } as never) as Promise<
     { ok: true; output: DryRunOutput } | { ok: false; error: { code: string; reason?: string; fieldErrors?: object } }>;
   /** `bước✓`, `bước✕`, `bước-` (bỏ qua) theo thứ tự, rồi trạng thái cuối. */
   const run = async (yaml: string, scenario?: object, prompts?: object[]) => {
@@ -146,6 +146,21 @@ describe('engine-host: chạy thử workflow (T-05-26)', () => {
     expect(await e.send(yaml, { fail: { khong: 1 }, labels: { code: 'x', loai: 'la' } })).toMatchObject({
       ok: false, error: { code: 'validation_failed', fieldErrors: { 'fail.khong': 'unknown', 'labels.code': 'unknown', 'labels.loai': 'enum' } },
     });
+  });
+
+  it('T-05-37: `chat` và workflow có sẵn khai `policy` chạy thử được với source built-in; vắng source thì từ chối như bản của người dùng', async () => {
+    const e = boot();
+    const read = (name: string) => fs.readFileSync(path.resolve(import.meta.dirname, '../../../workflows', name), 'utf8');
+    const chat = read('chat.yaml');
+    expect(await e.send(chat, {}, [], 'built-in')).toEqual({ ok: true, output: { runs: [{ stepId: 'chat', attempt: 1, result: 'passed' }], end: { state: 'succeeded', reason: null } }, apiVersion: 1, id: 'c1' });
+    const policy = FULL.replace('steps:', 'policy: nghiem\nsteps:');
+    expect(await e.send(policy, {}, [], 'built-in')).toMatchObject({ ok: true, output: { end: { state: 'succeeded' } } });
+    for (const yaml of [chat, policy]) {
+      const refused = await e.send(yaml);
+      expect(refused).toMatchObject({ ok: false, error: { reason: 'workflow_invalid' } });
+      expect([await e.send(yaml, {}, undefined, 'user'), await e.send(yaml, {}, undefined, 'project')]).toEqual([refused, refused]);
+    }
+    expect(await e.send(FULL, { fail: { test: 1 } }, undefined, 'user')).toEqual(await e.send(FULL, { fail: { test: 1 } }));
   });
 
   it('AC-05-05: không ghi DB của app, không gọi provider, không tạo file hay worktree', async () => {

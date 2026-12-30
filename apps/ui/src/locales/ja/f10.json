@@ -54,7 +54,7 @@
     "length": "{{used}} / {{max}} 文字",
     "close": "閉じる",
     "give": "修正を依頼",
-    "openBoard": "タスクボードを開く",
+    "openCard": "タスクを開く",
     "failed": "依頼できませんでした（{{code}}）。"
   },
   "tag": {

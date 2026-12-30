@@ -55,14 +55,14 @@ export function findingLine(f: Finding): string {
  * lấy lần lượt tới khi chạm trần; phần bị bỏ ghi số lượng ở dòng cuối. Mức nặng hơn không bao giờ bị bỏ khi mức nhẹ
  * hơn được giữ.
  */
-export function feedbackLines(findings: readonly Finding[], max = FEEDBACK_MAX_BYTES): string[] {
+export function feedbackLines(findings: readonly Finding[], max = FEEDBACK_MAX_BYTES, show: (f: Finding) => string = findingLine): string[] {
   const sorted = findings.map((f, i) => ({ f, i })).sort((a, b) => SEVERITY_RANK[a.f.severity] - SEVERITY_RANK[b.f.severity] || a.i - b.i);
   const lines: string[] = [];
   const note = (n: number) => `(còn ${n} finding nhẹ hơn bị bỏ vì khối feedback vượt ${max} byte)`;
   // Chừa chỗ cho dòng ghi chú (số lớn nhất có thể) để tổng luôn ≤ trần.
   let left = max - bytes(note(findings.length)) - 1;
   for (const { f } of sorted) {
-    const line = clipBytes(escapeFrameText(findingLine(f)), FINDING_LINE_MAX_BYTES);
+    const line = clipBytes(escapeFrameText(show(f)), FINDING_LINE_MAX_BYTES);
     const b = bytes(line) + (lines.length ? 1 : 0);
     if (b > left) break;
     lines.push(line);

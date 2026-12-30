@@ -14,7 +14,7 @@ export interface WorkflowCatalog {
   error: unknown;
   /** Lỗi đọc workflow của project: nhóm project báo lỗi, nhóm khác vẫn hiện. */
   projectError: unknown;
-  /** File workflow của project bị bỏ qua (02 §3.9b); rỗng khi engine chưa điền hoặc đọc project lỗi. */
+  /** File workflow của người dùng và của project bị bỏ qua (02 §3.9b); đọc project lỗi thì chỉ còn của người dùng. */
   skipped: readonly WorkflowSkipped[];
   retry(): void;
 }
@@ -34,7 +34,7 @@ export function useWorkflowCatalog(projectId: string | null, { fresh = false }: 
     items: fallback.data?.items,
     error: fallback.error,
     projectError: main.error,
-    skipped: NONE,
+    skipped: fallback.data?.skipped ?? NONE,
     retry: () => {
       void main.refetch();
       if (fallback.isError) void fallback.refetch();

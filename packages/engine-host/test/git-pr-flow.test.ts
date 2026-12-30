@@ -15,7 +15,7 @@ import type { AgentEvent, AgentRunInput, AuditKeyring, ProcessResult } from '@ai
 import { createProviderRegistry } from '@aidev/kernel';
 import { createFakeProvider, type FakeStep } from '@aidev/provider-fake';
 import { afterEach, describe, expect, it } from 'vitest';
-import { defaultEngineGit, type Engine, sessionGitPort, startEngine } from '../src/index.ts';
+import { defaultEngineGit, type Engine, type EngineGit, sessionGitPort, startEngine } from '../src/index.ts';
 import { fixture, pushCommits } from './git-fixture.ts';
 import { tempHome } from './helpers.ts';
 
@@ -58,19 +58,23 @@ interface ProjectOpts {
   checkScript?: string;
   /** Khối `pr` của `.aidev/project.yaml` (một dòng). */
   pr?: string;
+  /** URL app đọc được cho `origin` (đẩy và tải vẫn tới remote bare trên máy). */
+  originUrl?: string;
+  /** File `pr.mjs` commit cùng project, làm công cụ tạo PR giả. */
+  prScript?: string;
 }
 
 /** Project (clone của remote bare khi `remote`) có `checks.yaml` với check `unit` chạy `git --version`. */
 function project(remote: boolean, o: ProjectOpts = {}): { repo: string; bare: string | null; root: string } {
-  const { root: own, ...content } = o;
+  const { root: own, originUrl: _url, ...content } = o;
   const build = (home: string): void => buildProject(home, remote, content);
   // Thư mục gốc do ca chọn (đường dẫn đặc biệt): dựng thẳng ở đó.
-  const root = own ?? fixture('aidev pr ', [remote, content.lfs === true, content.checkScript ?? null, content.pr ?? null], build);
+  const root = own ?? fixture('aidev pr ', [remote, content.lfs === true, content.checkScript ?? null, content.pr ?? null, content.prScript ?? null], build);
   if (own !== undefined) build(own);
   return { repo: path.join(root, 'dự án'), bare: remote ? path.join(root, 'remote.git') : null, root };
 }
 
-function buildProject(root: string, remote: boolean, o: Omit<ProjectOpts, 'root'>): void {
+function buildProject(root: string, remote: boolean, o: Omit<ProjectOpts, 'root' | 'originUrl'>): void {
   const repo = path.join(root, 'dự án');
   fs.mkdirSync(path.join(repo, '.aidev'), { recursive: true });
   git(repo, 'init', '-q', '-b', 'main');
@@ -78,6 +82,7 @@ function buildProject(root: string, remote: boolean, o: Omit<ProjectOpts, 'root'
   git(repo, 'config', 'user.email', 'dev@example.invalid');
   if (o.checkScript) fs.writeFileSync(path.join(repo, 'long.mjs'), o.checkScript);
   fs.writeFileSync(path.join(repo, '.aidev', 'checks.yaml'), `schema: aidev/checks@1\nchecks:\n  unit: { run: "${o.checkScript ? 'node long.mjs' : 'git --version'}", timeout: 60 }\n`);
+  if (o.prScript) fs.writeFileSync(path.join(repo, 'pr.mjs'), o.prScript);
   if (o.pr) fs.writeFileSync(path.join(repo, '.aidev', 'project.yaml'), `schema: aidev/project@1\npr: ${o.pr}\n`);
   fs.writeFileSync(path.join(repo, 'a.ts'), 'export const a = 1;\n');
   if (o.lfs) {
@@ -131,6 +136,12 @@ interface BootOpts extends ProjectOpts {
   registerPath?: (repo: string) => string;
 }
 
+/** Git thật, riêng câu hỏi URL của `origin` trả `url`. */
+const withOrigin = (git: EngineGit['git'], url: string | undefined): EngineGit['git'] => url === undefined ? git : {
+  run: (cwd, args, opts) => git.run(cwd, args, opts),
+  out: (cwd, args, opts) => (args.slice(-3).join(' ') === 'remote get-url origin' ? Promise.resolve(url) : git.out(cwd, args, opts)),
+};
+
 /** Engine thật + project đã đăng ký + tin cậy; `start(agent)` tạo một session (agent chạy theo thứ tự `start`). */
 async function bootEngine(o: BootOpts) {
   const p = project(o.remote, o);
@@ -149,7 +160,7 @@ async function bootEngine(o: BootOpts) {
     return [...(Array.isArray(calls) ? calls as FakeStep[] : []), ...done(input, 'xong')];
   } }));
   engine = startEngine({
-    aidevHome: home, keyring: RING, dbFile: ':memory:', providers, git: { ...real, gh: fake.gh }, workflowsDir: wfDir, hiddenWorkflows: [],
+    aidevHome: home, keyring: RING, dbFile: ':memory:', providers, git: { ...real, git: withOrigin(real.git, o.originUrl), gh: fake.gh }, workflowsDir: wfDir, hiddenWorkflows: [],
     onError: (e) => errors.push(e),
   });
   const eng = engine;
@@ -346,6 +357,46 @@ fs.writeFileSync(file, zlib.deflateSync(Buffer.concat([Buffer.from('tree ' + bod
     expect(s.events('pr_created')).toEqual([{ kind: 'compare', via: 'link', branch: s.ws().branch, baseBranch: 'main' }]);
     const content = await s.call('query', 'session.prContent', { sessionId: s.sessionId });
     expect(content).toMatchObject({ ok: true, output: { title: 'sửa a', body: expect.stringContaining('Nguồn gốc (aidev)') } });
+  }, 60_000);
+
+  const PR_ARGS = '"--source-branch={branch}", "--target-branch={base}", "--title={title}", "--description-file={body_file}"';
+  const MR_URL = 'https://git.example.test/team/app/-/merge_requests/12';
+  const COMMAND: BootOpts = {
+    remote: true, originUrl: 'git@git.example.test:team/app.git', pr: `{ host: gitlab, create: [node, pr.mjs, ${PR_ARGS}] }`,
+    prScript: `import fs from 'node:fs';
+const args = process.argv.slice(2);
+const file = args.find((a) => a.startsWith('--description-file=')).slice(19);
+fs.writeFileSync('pr-log.json', JSON.stringify({ args, file, body: fs.readFileSync(file, 'utf8'), left: fs.existsSync('rac/x') }));
+console.log('đang tạo');
+console.log('${MR_URL}');
+`,
+  };
+
+  it('AC-10-24, INV-21: `pr.create` đã tin cậy → chạy trong worktree đã làm sạch, đủ đối số, body ở file tạm đã xoá; không gọi gh', async () => {
+    const title = 'a" & echo x %PATH% !y!';
+    const s = await (await bootEngine(COMMAND)).start((cwd) => {
+      write(cwd, '.gitignore', 'rac/\n');
+      write(cwd, 'rac/x', 'agent để lại');
+    }, title);
+    expect(await s.waitState(SUCCEEDED_OR_END)).toMatchObject({ state: 'succeeded' });
+    expect(JSON.parse(s.run('pr')?.out ?? '{}')).toMatchObject({ kind: 'pr', url: MR_URL, via: 'command', pushedSha: git(s.ws().path, 'rev-parse', 'HEAD') });
+    expect(s.events('pr_created')).toEqual([{ kind: 'pr', url: MR_URL, via: 'command', branch: s.ws().branch, baseBranch: 'main' }]);
+    const log = JSON.parse(fs.readFileSync(path.join(s.ws().path, 'pr-log.json'), 'utf8')) as { args: string[]; file: string; body: string; left: boolean };
+    expect(log.args).toEqual([`--source-branch=${s.ws().branch}`, '--target-branch=main', `--title=${title}`, `--description-file=${log.file}`]);
+    expect(log.body).toContain('Nguồn gốc (aidev)');
+    expect(log.left).toBe(false);
+    expect(fs.existsSync(log.file)).toBe(false);
+    expect(s.gh.some((c) => c.args[0] === 'pr')).toBe(false);
+  }, 60_000);
+
+  it('INV-04, INV-21: agent đổi `pr.create` trong worktree, người dùng duyệt thay đổi đó → vẫn chạy lệnh ở commit cấu hình đã tin cậy', async () => {
+    const s = await boot((cwd) => write(cwd, '.aidev/project.yaml', `schema: aidev/project@1\npr: { create: [node, khac.mjs, ${PR_ARGS}] }\n`), COMMAND);
+    expect(await s.waitState(['succeeded', 'failed', 'waiting'])).toMatchObject({ state: 'waiting' });
+    const card = s.db.prepare("SELECT id FROM approvals WHERE session_id = ? AND kind = 'policy_override'").get<{ id: string }>(s.sessionId);
+    expect(await s.call('command', 'approval.decide', { approvalId: card?.id, decision: 'override', comment: 'chấp nhận sửa cấu hình' })).toMatchObject({ ok: true });
+    expect(await s.waitState(['succeeded', 'failed'])).toMatchObject({ state: 'succeeded' });
+    expect(fs.readFileSync(path.join(s.ws().path, '.aidev', 'project.yaml'), 'utf8')).toContain('khac.mjs');
+    expect(JSON.parse(s.run('pr')?.out ?? '{}')).toMatchObject({ kind: 'pr', url: MR_URL, via: 'command' });
   }, 60_000);
 
   it('AC-10-06: project không có remote → git.pr passed, kind local, không push, không gọi gh pr create', async () => {
