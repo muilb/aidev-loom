@@ -694,9 +694,21 @@ importers:
       '@aidev/service-config':
         specifier: workspace:*
         version: link:../config
+      '@aidev/service-project-checks':
+        specifier: workspace:*
+        version: link:../project-checks
       '@aidev/service-project-cleanup':
         specifier: workspace:*
         version: link:../project-cleanup
+
+  packages/services/project-checks:
+    dependencies:
+      '@aidev/contracts':
+        specifier: workspace:*
+        version: link:../../contracts
+      '@aidev/service-config':
+        specifier: workspace:*
+        version: link:../config
 
   packages/services/project-cleanup:
     dependencies:

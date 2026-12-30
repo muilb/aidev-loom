@@ -4,11 +4,13 @@ import type { BoardCard, BoardSnapshot } from '@aidev/contracts';
 import { useTranslation } from 'react-i18next';
 import { useShell } from '../../shell/context.tsx';
 import { visibleName } from '../sessions/common/visibleText.ts';
-import type { CardLocal } from './card-model.ts';
+import { type CardLocal, runningStep } from './card-model.ts';
 import { useBlockedText } from './useBlockedText.ts';
 import { useSkippedText } from './useSkippedText.ts';
 
-export function CardProgress({ row: { card, claim }, board, local }: { row: BoardCard; board: BoardSnapshot; local: CardLocal | undefined }) {
+export function CardProgress({ row, board, local }: { row: BoardCard; board: BoardSnapshot; local: CardLocal | undefined }) {
+  const { card, claim } = row;
+  const step = runningStep(row);
   const { t } = useTranslation('f17');
   const { navigate } = useShell();
   const blockedText = useBlockedText();
@@ -17,7 +19,7 @@ export function CardProgress({ row: { card, claim }, board, local }: { row: Boar
   const sessionId = local?.sessionId ?? null;
   if (!claim && !card.blocked && !stale && skipped === null && sessionId === null) return null;
   const device = claim && board.members.find((m) => m.id === claim.memberId)?.devices.find((d) => d.id === claim.deviceId);
-  const now = claim && [device && visibleName(device.name), claim.step && t('card.step', { step: visibleName(claim.step) }), claim.waitingApproval && t('card.waitingApproval'), claim.lost && t('card.lost')].filter(Boolean);
+  const now = claim && [device && visibleName(device.name), step && t('card.step', { step: visibleName(step) }), claim.waitingApproval && t('card.waitingApproval'), claim.lost && t('card.lost')].filter(Boolean);
   return (
     <section>
       <h3>{t('detail.progress')}</h3>
