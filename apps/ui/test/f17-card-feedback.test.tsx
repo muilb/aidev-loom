@@ -1,12 +1,16 @@
 // @vitest-environment jsdom
 // Góp ý trên PR ở thẻ và chi tiết thẻ, mở thẳng một thẻ (F17 R23c; T-10-41), trong app thật với engine giả.
-import { cleanup, act, screen, within } from '@testing-library/react';
+import type { UiSettingsPatch } from '@aidev/contracts';
+import { act, cleanup, screen, within } from '@testing-library/react';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { NavigateTarget } from '../src/engine/transport.ts';
-import { defaultFakeBoard, FAKE_MEMBERS, fakeCard } from '../src/screens/board/fake-data.ts';
+import { defaultFakeBoard, FAKE_MEMBERS, fakeCard, fakeId } from '../src/screens/board/fake-data.ts';
 import { FAKE_PR } from '../src/screens/pr-feedback/fake.ts';
+import { FAKE_PROJECT_IDS } from '../src/screens/projects/fake.ts';
 import { openBoard, WEB } from './f17-board-helpers.tsx';
 import { installDomStubs } from './shell/helpers.tsx';
+
+const OTHER = Object.values(FAKE_PROJECT_IDS).find((id) => id !== WEB) ?? '';
 
 beforeAll(installDomStubs);
 afterEach(() => {
@@ -43,6 +47,30 @@ describe('góp ý trên PR ở thẻ', () => {
     engine.handle('pr.feedbackSummary', () => ({ items: [] }));
     await changed();
     await vi.waitFor(() => expect(tile('Thẻ có góp ý').queryByText('Đang sửa theo góp ý')).toBeNull());
+  });
+
+  it('nhãn "góp ý mới" chỉ có ở cột "Chờ review"', async () => {
+    const board = boardWithPr();
+    const last = board.cards.at(-1);
+    if (last) board.cards.push({ ...last, card: { ...last.card, id: fakeId('C', 22), number: 22, title: 'Thẻ đã xong', state: 'done' } });
+    await openBoard({ board });
+    expect(await tile('Thẻ có góp ý').findByText('3 góp ý mới')).toBeTruthy();
+    expect(tile('Thẻ đã xong').queryByText(/góp ý mới/)).toBeNull();
+  });
+
+  it('mở thẳng một thẻ ở project khác project đang chọn → bảng chuyển sang project đó, project đang chọn giữ nguyên', async () => {
+    let go: ((target: NavigateTarget) => void) | undefined;
+    vi.stubGlobal('aidev', { window: { focusMain: () => {}, onNavigate: (cb: typeof go) => ((go = cb), () => {}) } });
+    const { engine, fake, sent } = await openBoard();
+    const read = fake.handlers['board.get'];
+    const other = boardWithPr();
+    engine.handle('board.get', ((i: { projectId: string }) => (i.projectId === OTHER ? { ...read({ projectId: WEB }), board: other } : read(i))) as never);
+    const id = other.cards.at(-1)?.card.id ?? '';
+    act(() => go?.({ screen: 'board', location: id, target: { kind: 'card', id }, projectId: OTHER }));
+    expect((await screen.findByRole('complementary', { name: /^WS-21/ })).textContent).toContain('Thẻ có góp ý');
+    const saved = () => (sent('settings.update') as { ui?: UiSettingsPatch }[]).map((x) => x.ui);
+    await vi.waitFor(() => expect(saved().some((u) => u?.board?.projectId === OTHER)).toBe(true), { timeout: 3000 });
+    expect(saved().some((u) => u?.selectedProjectId === OTHER)).toBe(false);
   });
 
   it('link từ cửa sổ khác mở Bảng việc ở đúng thẻ đó, kể cả khi đang ở màn nhận việc', async () => {
