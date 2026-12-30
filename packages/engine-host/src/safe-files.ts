@@ -3,6 +3,7 @@
 import { randomBytes } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
+import type { WriteClash } from '@aidev/service-workflow-library';
 import { badSegment } from './prompt-files.ts';
 
 /** Đường dẫn không ghi được vì không nằm hẳn trong thư mục, hoặc thư mục không ở ổ máy. Câu lỗi không có đường dẫn. */
@@ -41,6 +42,8 @@ export interface FileWrite {
   data: Buffer;
   /** File đang có là bản mà người dùng vừa sửa: được thay. */
   replace: boolean;
+  /** Chữ của bản đang sửa: file trên đĩa không còn đúng chữ này thì không ghi. */
+  opened?: string | undefined;
 }
 
 export interface WriteOptions {
@@ -67,9 +70,10 @@ const quiet = (fn: () => void): void => {
 };
 
 /**
- * Ghi theo thứ tự của `items`. File đã có, khác nội dung và không được thay → trả tên file đó, không ghi gì; giống hệt thì bỏ qua.
+ * Ghi theo thứ tự của `items`. File đã có, khác nội dung và không được thay (`exists`), hay khác `opened` (`changed`) → trả tên file đó, không ghi gì;
+ * giống hệt thì bỏ qua.
  */
-export function writeFiles(root: string, items: readonly FileWrite[], { fresh = false }: WriteOptions = {}): { exists: string } | null {
+export function writeFiles(root: string, items: readonly FileWrite[], { fresh = false }: WriteOptions = {}): WriteClash | null {
   const todo: (FileWrite & { dest: string; old: Buffer | null })[] = [];
   for (const item of items) {
     const dest = pathInside(root, item.path);
@@ -78,6 +82,7 @@ export function writeFiles(root: string, items: readonly FileWrite[], { fresh = 
     const old = s ? fs.readFileSync(dest) : null;
     if (old?.equals(item.data)) continue;
     if (old && !item.replace) return { exists: item.path };
+    if (item.opened !== undefined && old?.toString('utf8') !== item.opened) return { changed: item.path };
     todo.push({ ...item, dest, old });
   }
   const temps: string[] = [];

@@ -2,7 +2,7 @@
 // nó dùng và mọi file lệnh của repo mà prompt gọi trực tiếp, kèm mã nội dung. Byte của prompt do engine-host đọc từ object git; trần, UTF-8 và mã nội dung tính ở đây.
 import { createHash } from 'node:crypto';
 import {
-  agentSteps, UserWorkflowPathSchema, WORKFLOW_TRUST_LIMITS, WorkflowTrustPathSchema, workflowSlashCalls, type Workflow, type WorkflowTrustCommand, type WorkflowTrustFile, type WorkflowTrustPrompt,
+  stepTextFiles, UserWorkflowPathSchema, WORKFLOW_TRUST_LIMITS, WorkflowTrustPathSchema, workflowSlashCalls, type Workflow, type WorkflowTrustCommand, type WorkflowTrustFile, type WorkflowTrustPrompt,
 } from '@aidev/contracts';
 import { invalidWorkflow, workflowHash } from './catalog.ts';
 
@@ -76,7 +76,7 @@ export async function workflowContent(port: WorkflowPromptPort, at: { projectId:
     files.set(key, { kind, path, sha256: r.status === 'complete' && files.get(key)?.sha256 !== null ? r.sha256 : null });
     if (r.status === 'complete') used += r.bytes;
   };
-  const names = [...new Set(agentSteps(workflow).flatMap((s) => s.with.prompt_file ?? []))];
+  const names = [...new Set(stepTextFiles(workflow).map((f) => f.path))];
   const blobs = names.length > 0 ? await port.read(at.projectId, at.sha, names) : new Map<string, PromptBlob>();
   const prompts = names.map((promptFile) => {
     const r = readBlob(blobs.get(promptFile), used);
