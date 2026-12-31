@@ -1,6 +1,6 @@
 // T-07-07: gộp kết quả các reviewer và so ngưỡng (F07 R2, R4, R5; AC-07-04, AC-07-13, AC-07-20). Kết quả gộp được ghi bằng chính
 // `applyFindings` để chắc hai nơi nhận ra cùng một finding.
-import type { ReviewerReply, ReviewReport, ReviewThreshold } from '@aidev/contracts';
+import type { Finding, ReviewerReply, ReviewReport, ReviewThreshold } from '@aidev/contracts';
 import type { ReviewWrite, StepRunRow } from '@aidev/kernel';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { createFindingsPort, FAIL_WITHOUT_REASON, mergeReviews, openReviewFindings } from '../src/index.ts';
@@ -126,4 +126,18 @@ it('openReviewFindings (R1): chỉ finding còn mở mà chính bước này đ�
     { id: major, file: 'src/a.ts', line: 10, severity: 'major', message: 'nặng', source: 'review', state: 'open' },
     { id: minor, file: 'src/a.ts', line: 10, severity: 'minor', message: 'nhẹ', source: 'review', state: 'reopened' },
   ]);
+});
+
+it('T-06-65: finding dự phòng của `fail_when` có cờ `fallback`; finding ngoài phạm vi đã xem vẫn mở', () => {
+  const port = createFindingsPort({ db });
+  const run = (id: string, reported: Finding[], scope: Parameters<typeof port.applyFindings>[2]) => {
+    db.prepare("INSERT INTO step_runs (id, session_id, step_id, attempt, iteration, state) VALUES (?, ?, 'soat', 1, 1, 'failed')").run(id, S);
+    write(port.applyFindings({ id, sessionId: S, stepId: 'soat' } as StepRunRow, reported, scope));
+  };
+  const base = { file: null, line: null, severity: 'major', source: 'agent:soat' } as const;
+  run('s1', [{ ...base, message: 'cả câu trả lời', fallback: true }, { ...base, message: 'đã xem' }, { ...base, message: 'chưa xem' }], 'full');
+  const open = openReviewFindings(db, S, 'soat');
+  expect(open.map((f) => [f.message, f.fallback]).sort()).toEqual([['chưa xem', undefined], ['cả câu trả lời', true], ['đã xem', undefined]].sort());
+  run('s2', [], { except: open.filter((f) => f.message === 'chưa xem').map((f) => f.id ?? '') });
+  expect(openReviewFindings(db, S, 'soat').map((f) => f.message)).toEqual(['chưa xem']);
 });

@@ -147,7 +147,7 @@ export interface ReviewGateway {
     files: readonly { path: string; text: string | null; chars: number }[];
     dropped: readonly string[];
   }>;
-  /** Finding `open` / `reopened` mà bước này đã báo ở các lần trước, có `id`. */
+  /** Finding `open` / `reopened` mà bước này đã báo ở các lần trước, có `id`, nặng trước. Bước `agent` có `fail_when` cũng dùng (F06 R20). */
   open(): readonly Finding[];
   merge(reports: readonly ReviewReport[], threshold: ReviewThreshold): ReviewMerge;
 }

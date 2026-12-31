@@ -22,6 +22,7 @@ export interface FindingRow {
   message: string;
   source: FindingSource;
   state: 'open' | 'reopened';
+  fallback?: true;
 }
 
 /** Ghi `step_run_feedback` cho step run đích: finding còn mở mà step run fail `from` báo ra. */

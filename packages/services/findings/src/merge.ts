@@ -69,13 +69,18 @@ export function mergeReviews(db: Db, sessionId: string, reports: readonly Review
   return { findings: reported.map((r) => r.finding), verdict: withinThreshold(reported, threshold) ? 'pass' : 'fail', unsure: unsurePairs(reported) };
 }
 
-/** `ctx.review.open`: finding còn mở mà bước này đã báo ở các lần trước, nặng trước (R1). */
+/** SQLite trả 0 / 1. */
+type OpenRow = Omit<FindingRow, 'fallback'> & { fallback: number };
+
+/** `ctx.review.open`: finding còn mở mà bước này đã báo ở các lần trước, nặng trước (R1); finding dự phòng của `fail_when` có cờ `fallback` (F06 R20). */
 export function openReviewFindings(db: Db, sessionId: string, stepId: string): Finding[] {
-  return readFindings(db.prepare(
-    `SELECT f.id AS id, f.file AS file, f.line AS line, f.severity AS severity, f.message AS message, f.source AS source, f.state AS state
+  const rows = db.prepare(
+    `SELECT f.id AS id, f.file AS file, f.line AS line, f.severity AS severity, f.message AS message, f.source AS source, f.state AS state,
+            EXISTS (SELECT 1 FROM finding_occurrences o WHERE o.finding_id = f.id AND json_extract(o.raw_json, '$.fallback') = 1) AS fallback
        FROM findings f
       WHERE f.session_id = ? AND f.state IN ('open', 'reopened')
         AND EXISTS (SELECT 1 FROM finding_occurrences o JOIN step_runs r ON r.id = o.step_run_id WHERE o.finding_id = f.id AND r.step_id = ?)
       ORDER BY ${severityRank('f.severity')}, f.id`,
-  ).all<FindingRow>(sessionId, stepId));
+  ).all<OpenRow>(sessionId, stepId);
+  return readFindings(rows.map(({ fallback, ...r }): FindingRow => (fallback ? { ...r, fallback: true } : r)));
 }

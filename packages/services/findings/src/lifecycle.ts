@@ -71,9 +71,11 @@ function record(db: Db, sr: StepRunRow, f: ReportedFinding, top: Map<string, num
 
 /**
  * Finding `open` / `reopened` / `marked_resolved` cùng nguồn (đã từng được chính bước này báo) mà lần chạy này không
- * báo lại → `resolved`. Chỉ gọi khi bước chạy đủ phạm vi; `covered` có → chỉ finding thuộc các nguồn đã chạy hết.
+ * báo lại → `resolved`. Chỉ gọi khi bước chạy đủ phạm vi, với phần được xét của `scope`.
  */
-function resolveMissing(db: Db, sr: StepRunRow, seen: ReadonlyMap<string, number>, covered: ReadonlySet<string> | null, now: number): void {
+function resolveMissing(db: Db, sr: StepRunRow, seen: ReadonlyMap<string, number>, scope: Exclude<FindingScope, 'partial'>, now: number): void {
+  const covered = scope !== 'full' && 'covered' in scope ? new Set<string>(scope.covered) : null;
+  const except = new Set(scope !== 'full' && 'except' in scope ? scope.except : []);
   const rows = db.prepare(
     `SELECT DISTINCT f.id AS id, f.source AS source FROM findings f
        JOIN finding_occurrences o ON o.finding_id = f.id JOIN step_runs r ON r.id = o.step_run_id
@@ -81,21 +83,20 @@ function resolveMissing(db: Db, sr: StepRunRow, seen: ReadonlyMap<string, number
   ).all<{ id: string; source: string }>(sr.sessionId, sr.stepId, ...LIVE);
   const upd = db.prepare("UPDATE findings SET state = 'resolved', resolved_in_run = ?, resolved_by = ?, updated_at = ? WHERE id = ?");
   for (const r of rows) {
-    if (!seen.has(r.id) && (!covered || covered.has(r.source))) upd.run(sr.id, r.source === 'review' || r.source.startsWith('agent:') ? 'reviewer' : 'check', now, r.id);
+    if (!seen.has(r.id) && !except.has(r.id) && (!covered || covered.has(r.source))) upd.run(sr.id, r.source === 'review' || r.source.startsWith('agent:') ? 'reviewer' : 'check', now, r.id);
   }
 }
 
 /**
  * Phần ghi cho một step run vừa xong (02 §10.3). `partial` (huỷ, lỗi môi trường) → chỉ ghi finding báo ra, không
- * `resolved`; `{ covered }` → chỉ `resolved` finding thuộc nguồn đã chạy hết (F08 R2).
+ * `resolved`; `{ covered }` → chỉ `resolved` finding thuộc nguồn đã chạy hết (F08 R2); `{ except }` → trừ các finding đó (F06 R20).
  */
 export function findingsWrite(sr: StepRunRow, reported: readonly ReportedFinding[], scope: FindingScope, now: () => number): ReviewWrite {
   return (db) => {
     const t = now();
     const seen = new Map<string, number>();
     for (const f of reported) record(db, sr, f, seen, t);
-    if (scope === 'full') resolveMissing(db, sr, seen, null, t);
-    else if (scope !== 'partial') resolveMissing(db, sr, seen, new Set(scope.covered), t);
+    if (scope !== 'partial') resolveMissing(db, sr, seen, scope, t);
     return 'ok';
   };
 }

@@ -28,15 +28,23 @@ Dành cho nhóm muốn agent soát code theo **luật riêng của nhóm**, khô
 | `both` | Cả hai |
 | `off` | Không có gì (mặc định) |
 
-**Bước có `fail_when` thì dùng `both` hoặc `session`, đừng dùng `round` một mình.** Ví dụ lần soát đầu báo ba lỗi, bước sửa chỉ sửa một lỗi. Với `round`, lần soát sau chỉ thấy phần vừa sửa và không biết hai lỗi kia còn đó, nên dễ trả lời là đạt. App khi đó tính cả hai lỗi còn lại là đã xong.
+**Bước có `fail_when` nên dùng `both` hoặc `session`.** Với `round`, agent vẫn được app nhắc các lỗi còn mở (xem dưới), nhưng chỉ thấy phần code vừa sửa nên phải tự mở file để kiểm những lỗi kia.
 
 `changes` chỉ gồm phần **đã commit**, nên cần có bước `git.commit` giữa bước viết code và bước soát. Thiếu bước đó thì màn Xem trước nhắc bạn.
 
 ### `findings` trong `output_schema`
 
-Đặt tên khoá đúng như file mẫu thì app tách được từng lỗi: hiện từng dòng ở tab **Kiểm tra** và đưa từng lỗi cho bước sửa. `message` là bắt buộc; `file`, `line`, `severity` có thể bỏ. Không khai `severity` thì mọi lỗi tính là mức lớn.
+Đặt tên khoá đúng như file mẫu thì app tách được từng lỗi: hiện từng dòng ở tab **Kiểm tra** và đưa từng lỗi cho bước sửa. `message` là bắt buộc; `file`, `line`, `severity`, `ref` có thể bỏ. Không khai `severity` thì mọi lỗi tính là mức lớn.
 
 Khuôn khác vẫn chạy được, nhưng cả câu trả lời thành một lỗi duy nhất.
+
+#### Lỗi của lần soát trước
+
+Bước có `fail_when` chạy lại thì app **tự đưa** các lỗi còn mở của chính bước đó vào prompt; bạn không cần khai gì. Agent báo lại lỗi còn, bỏ ra lỗi đã sửa. Lỗi bạn đã bỏ qua thì không đưa vào.
+
+Nên có khoá `ref` như file mẫu: agent ghi id của lỗi cũ vào đó, nên app nhận ra đúng lỗi cũ dù agent viết câu khác đi. Không có `ref` thì app nhận ra theo chữ; câu khác đi là thành lỗi mới, và app khó thấy là đang sửa đi sửa lại cùng một lỗi.
+
+Danh sách quá dài thì app đưa lỗi nặng trước. Lỗi chưa đưa được thì vẫn mở, xem ở tab **Kiểm tra**.
 
 ### `fail_when`
 
