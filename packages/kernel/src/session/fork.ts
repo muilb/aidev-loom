@@ -73,11 +73,14 @@ export async function forkSession(services: KernelServices, rt: KernelRuntime, p
   const params = input.params ?? (same ? (JSON.parse(src.paramsJson) as Record<string, unknown>) : {});
   const request = input.request ?? src.request;
   const title = input.title ?? (same ? src.title : undefined);
+  // Giữ nguyên yêu cầu thì đính kèm đi theo, chép riêng để dọn session nguồn không ảnh hưởng (F18 R20, R21).
+  const attachments = input.request === undefined ? (rt.attachments?.copy(src.id) ?? []) : [];
   return createSession(
     services, rt, publish,
     {
       workflowId, projectId: src.projectId, params,
       ...(request !== null ? { request } : {}),
+      ...(attachments.length ? { attachments } : {}),
       ...(title !== undefined ? { title } : {}),
       ...(input.budget ? { budget: input.budget } : {}),
       ...(input.expectedWorkflow ? { expectedWorkflow: input.expectedWorkflow } : {}),
@@ -85,5 +88,9 @@ export async function forkSession(services: KernelServices, rt: KernelRuntime, p
       base: { kind: pin.baseRef === pin.baseBranch ? 'local' : 'remote', branch: pin.baseBranch },
     } as ApiParsedInput<'session.create'>,
     { parentId: src.id, forkSha, ...(target?.continues ? { continues: target.continues } : {}), ...(target?.onCreated ? { onCreated: target.onCreated } : {}) },
-  );
+  ).catch((err: unknown) => {
+    // Không tạo được thì không ai biết mã của bản chép để bỏ ra.
+    rt.attachments?.drop(attachments);
+    throw err;
+  });
 }

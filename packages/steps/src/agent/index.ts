@@ -67,7 +67,7 @@ export async function runAgentStep(ctx: StepContext<AgentStepConfig>): Promise<S
   // Lượt người dùng của chat chỉ gửi tin nhắn; khối memory / feedback / ghi chú chỉ ở message đầu của bước (AC-06-23).
   const message = await sessionRequest(ctx, userTurn ? null : {
     memoryBlock: await memoryBlock(ctx),
-    prompt,
+    prompt: ctx.attachments?.prompt ?? prompt,
     ...(ctx.feedback ? { feedback: ctx.feedback } : {}),
     ...(ctx.humanFeedback ? { humanFeedback: ctx.humanFeedback } : {}),
     ...(ctx.resumeNote ? { resumeNote: ctx.resumeNote } : {}),
@@ -85,6 +85,7 @@ export async function runAgentStep(ctx: StepContext<AgentStepConfig>): Promise<S
     timeoutMin: ctx.step.timeout ?? AGENT_DEFAULTS.timeoutMin,
     continueSession: loop,
     ...(loop ? { userText: prompt } : {}),
+    ...(ctx.attachments?.images.length ? { attachments: ctx.attachments.images } : {}),
     ...(cfg.output_schema ? { outputSchema: cfg.output_schema } : {}),
   };
   if (cfg.output_schema) return runWithSchema(ctx, req, cfg.output_schema, before);

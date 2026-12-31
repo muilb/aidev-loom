@@ -140,3 +140,28 @@ describe('steps/agent — gói bàn giao (T-06-22)', () => {
     expect(handoffBlock({ finalText: ' ', findings: [] }, [])).toMatch(/<data source="handoff">\n\(không có kết quả nào được ghi lại\)\n<\/data>$/);
   });
 });
+
+describe('F18 R16: đính kèm của yêu cầu (T-18-06)', () => {
+  const attachments = { block: 'KHỐI', images: [{ kind: 'image' as const, path: 'C:/x', mediaType: 'image/png' as const }], prompt: 'Làm\n\nKHỐI' };
+
+  it('AC-18-12: tiếp phiên cũ → prompt không kèm file chữ, bản dự phòng có đủ; mở phiên mới → gửi đủ ngay', async () => {
+    const resumed = run(PREV, { ctx: { attachments } });
+    await resumed.result;
+    expect(resumed.calls[0]).toMatchObject({ prompt: 'Làm', resumeSessionId: 'sdk-1', attachments: attachments.images });
+    expect(resumed.calls[0]?.freshPrompt).toMatch(/Làm\n\nKHỐI$/);
+    const fresh = run(FULL, { ctx: { attachments } });
+    await fresh.result;
+    expect(fresh.calls[0]?.prompt).toMatch(/Làm\n\nKHỐI$/);
+  });
+
+  it('chat: transcript chỉ có chữ người dùng gõ, không có nội dung file; tin sau không mang đính kèm của yêu cầu', async () => {
+    const chat = (turn: { index: number; input: string | null }, at?: typeof attachments) => run(null, { step: { loop: 'input' }, with: { continue_session: false }, ctx: { turn, ...(at ? { attachments: at } : {}) } });
+    const first = chat({ index: 1, input: null }, attachments);
+    await first.result;
+    expect(first.calls[0]).toMatchObject({ prompt: 'Làm\n\nKHỐI', userText: 'Làm', attachments: attachments.images });
+    const next = chat({ index: 2, input: 'tiếp' });
+    await next.result;
+    expect(next.calls[0]).toMatchObject({ prompt: 'tiếp', userText: 'tiếp' });
+    expect(next.calls[0]).not.toHaveProperty('attachments');
+  });
+});
