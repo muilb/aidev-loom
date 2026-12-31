@@ -51,7 +51,7 @@ export function Shell({ initialScreen, initialState, showIconLabels = false, onS
   useMainWindowNavigation((nav) => openFromMain(api, nav));
   const onChange = useRef(onStateChange);
   onChange.current = onStateChange;
-  useEffect(() => onChange.current?.(state), [state]);
+  useEffect(() => void onChange.current?.(state), [state]);
 
   const active = getScreen(state.active);
   const shown = api.sidebarShown;
