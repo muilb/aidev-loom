@@ -241,7 +241,7 @@ Ngữ pháp tối thiểu: `<đường.dẫn>` (truthy) | `not <đường.dẫn>
 7. Giới hạn: ≤ 30 bước, ≤ 20 tham số, file ≤ 64 KB. Workflow được gọi trong `fanout.workflow` không chứa bước `fanout` (độ sâu 1, §14.1).
 8. `role` của mỗi bước phải là vai trò gốc hoặc vai trò tuỳ chỉnh đã khai báo (app hoặc `.aidev/roles.yaml` ở commit cấu hình, §3.9); vai trò gốc (`base`) phải hợp với bước: `profile: workspace-write` cần base `implementer`, `review` cần base `reviewer`, `chat` cần base `assistant`. Vai trò chưa khai báo → lỗi, không âm thầm dùng vai trò gốc.
 9. `output_schema` của step `agent` và schema output của `review` thuộc **tập con strict**: mọi khoá bắt buộc, khoá tuỳ chọn viết thành nullable, `additionalProperties: false` (ADR-003). Mục tĩnh trong `context.files` của `review` không khớp danh sách nhạy cảm (§7.3), xét ở mọi độ sâu, kể cả thư mục.
-10. `fail_when` chỉ ở bước `agent` không có `loop: input` và có `output_schema`; đường dẫn phải có trong `output_schema`; literal phải đúng kiểu, và nằm trong `enum` nếu khoá đó khai `enum`. Sai → lỗi, để gõ nhầm `fial` không thành bước luôn đạt.
+10. `fail_when` chỉ ở bước `agent` không có `loop: input` và có `output_schema`; đường dẫn phải có trong `output_schema`; literal phải đúng kiểu, và nằm trong `enum` nếu khoá đó khai `enum`. Khoá trên đường dẫn mà khuôn cho phép `null` thì chỉ được so với `null` (`== null`, `!= null`); so với giá trị khác hoặc viết trần → lỗi, để agent trả `null` không thành đạt ngoài ý muốn. Sai → lỗi, để gõ nhầm `fial` không thành bước luôn đạt.
 11. `with.changes` chỉ ở bước `agent` không có `loop: input`, trong workflow `workspace: worktree`.
 
 Nơi chạy: quy tắc 1–4, 6, 7, 10, 11 lúc nạp file, cho **mọi** nguồn kể cả built-in; sai → bỏ file kèm lý do (`skipped`, F05 R1). Quy tắc cần project (vai trò, check) kiểm lại lúc tạo session, ở cùng commit với workflow (§3.9). Trường `policy:` cấp workflow (§3.2) chưa có chỗ áp: file khai trường này bị bỏ qua kèm lý do, không âm thầm bỏ trường.
@@ -251,6 +251,7 @@ Cảnh báo không chặn (vẫn tạo được session) trả trong `WorkflowPr
 - `plugin_files_sanitized {files, total}`: file `.claude/` bị làm sạch hoặc bỏ khi dựng plugin snapshot (F06 R2b); `files` tối đa 20 đường dẫn, `total` là số thật;
 - `unknown_decide_label {stepId, decideStepId, label}`: `when` so với nhãn mà bước `decide` không khai (F14 R17);
 - `findings_not_used {stepId}`: bước có `fail_when` và `output_schema` có khoá `findings` nhưng không đúng khuôn của F06 R18, nên app không tách được từng vấn đề;
+- `changes_not_committed {stepId, after}`: bước có `changes` đứng sau bước `agent` ghi file (`after`) mà giữa hai bước không có `git.commit`, nên phần vừa sửa có thể không nằm trong diff (F06 R19);
 - `pr_without_approval {stepId}`: bước `git.pr` mà không chắc có bước `approval` chạy trước (F12 R2d). Chỉ lưu ý, không chặn.
 
 Trần (`PREVIEW_NOTICE_LIMITS`): 100 mục, 20 file mỗi mục, đường dẫn ≤ 1 000 ký tự. Đường dẫn và nhãn là chữ của repo: UI hiện như dữ liệu, không như markup. `notices` vắng = engine chưa điền (khác mảng rỗng = không có lưu ý). `warnings` (chỉ có mã, ví dụ `aidev_uncommitted`) giữ nguyên.
