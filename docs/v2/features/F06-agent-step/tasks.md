@@ -86,3 +86,4 @@ Bốn task theo thứ tự. T-06-63 độc lập với T-06-61, T-06-62. Làm sa
 | T-06-66 | **Claude tự nén giữa bước thì không mất đề bài**: giữ lại yêu cầu, ý chấp nhận và vấn đề đang sửa; phần giữ lại đi qua bộ lọc chữ và có trần độ dài | R5 | — | 2 | doing (#1207) |
 | T-06-67 | Màn session với Claude: nút đăng nhập khi mất đăng nhập, phần trăm cache, số token trên vạch nén | AC-06-21, AC-06-24, AC-06-26 | — | 1 | doing (chờ trần dung lượng #1138) |
 | T-06-68 | Xoá session thì dọn cả file phiên của lượt lỗi hay bị dừng; chỉ xoá file do app tự tạo, không đụng file phiên người dùng tạo ngoài app | — | T-06-05 | 2 | doing |
+| T-06-69 | Nút thử model: thử xong thì xoá đúng file phiên của lượt thử, vì Codex luôn ghi file phiên (Duet giao 2026-12-31). Lượt thử bị lỗi giữa chừng cần `provider_session` của T-06-68 | R17, AC-06-27 | T-06-43 | 2 | doing (#1216) |

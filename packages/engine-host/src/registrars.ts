@@ -220,7 +220,7 @@ export function handlerRegistrars(deps: RegistrarDeps): readonly HandlerRegistra
   const roles: HandlerRegistrar = (r) =>
     registerRolesHandlers(r, rolesPorts(r.services, { config: git ? gitConfigReader(git, onError ?? (() => {})) : undefined, workflows, onError }));
   // `agents.resolve({projectId})` theo tầng project (T-12-20): ghi đè chuỗi, vai trò của project, `restrict.providers`.
-  const agents: HandlerRegistrar = (r) => registerAgentsHandlers(r, agentConfig(r), treeKillState);
+  const agents: HandlerRegistrar = (r) => registerAgentsHandlers(r, agentConfig(r), treeKillState, onError);
   return [
     registerAppHandlers,
     registerSessionHandlers, registerSchedulerHandlers, registerRunnerHandlers, registerBudgetHandlers,
