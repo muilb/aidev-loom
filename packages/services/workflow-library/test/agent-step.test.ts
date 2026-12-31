@@ -126,6 +126,8 @@ describe('slash command theo plugin snapshot (AC-06-02, T-06-33)', () => {
   it('workflowNeedsPlugin: skills, project_instructions, prompt `/…`', () => {
     for (const w of [{ skills: 'all' }, { skills: ['x'] }, { project_instructions: true }, { prompt: ' /x' }]) expect(workflowNeedsPlugin(parse([step('a', w)]))).toBe(true);
     for (const w of [{}, { skills: 'off' }, { project_instructions: false }]) expect(workflowNeedsPlugin(parse([step('a', w)]))).toBe(false);
+    const review = (w: object) => workflowNeedsPlugin(parse([{ id: 'soat', uses: 'review', with: w }]));
+    expect([review({ project_instructions: true }), review({ project_instructions: false }), review({})]).toEqual([true, false, false]);
   });
 });
 

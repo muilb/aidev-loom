@@ -4,6 +4,7 @@ import { keepPreviousData, useInfiniteQuery, useQueryClient } from '@tanstack/re
 import { useEffect } from 'react';
 import { useEngine } from '../../../engine/EngineProvider.tsx';
 import { reread } from '../../../engine/reread.ts';
+import { whileOpenPages } from '../../../engine/while-open.ts';
 import { CHECKS_REFRESH_EVENTS } from './useSessionChecks.ts';
 
 export function useSessionReviews(sessionId: Id, stepRunId?: Id) {
@@ -24,10 +25,9 @@ export function useSessionReviews(sessionId: Id, stepRunId?: Id) {
     // `pages`: khác khoá của khung báo kẹt, vốn đọc đúng một lần chạy và không chia trang.
     queryKey: ['session.reviews', input, 'pages'],
     initialPageParam: null as string | null,
-    queryFn: async ({ pageParam }) => engine.call('session.reviews', { ...input, ...(pageParam === null ? {} : { cursor: pageParam }) }),
+    ...whileOpenPages((cursor) => engine.call('session.reviews', { ...input, ...(cursor === null ? {} : { cursor }) })),
     getNextPageParam: (last) => last.nextCursor,
     select: (d): readonly ReviewRunView[] => d.pages.flatMap((p) => p.items),
     placeholderData: keepPreviousData,
-    refetchOnMount: 'always',
   });
 }

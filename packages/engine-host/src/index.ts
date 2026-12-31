@@ -43,7 +43,7 @@ export type { SnapshotServices, TopicSnapshotSource } from './snapshots.ts';
 export type { RouterHost, RouterOptions, ServerTransport } from './router.ts';
 export { builtInPromptFile } from './prompt-files.ts';
 export { FAKE_SCRIPT_SCHEMA, FakeScriptError, fakeScriptRunner, parseFakeScript, runningAgentStep } from './fake-script.ts';
-export type { FakeScriptSpec, FakeScriptTurn, FakeStepRef } from './fake-script.ts';
+export type { FakeScriptSpec, FakeScriptTurn, FakeStepRef, FakeTurnRecord } from './fake-script.ts';
 export { electronPortTransport, stdioTransport } from './transports.ts';
 export type { ElectronPortLike, StdioTransport } from './transports.ts';
 export { runUtilityProcess } from './utility.ts';

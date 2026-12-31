@@ -4,6 +4,7 @@ import type { ApprovalSummary } from '@aidev/contracts';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useCallback, useEffect, useRef } from 'react';
 import { useEngine } from '../../engine/EngineProvider.tsx';
+import { whileOpen } from '../../engine/while-open.ts';
 import { reload } from '../sessions/need-you/reload.ts';
 
 export const NEEDS_YOU_PAGE_SIZE = 50;
@@ -26,7 +27,7 @@ export function usePendingList() {
 
   const q = useQuery<PendingList>({
     queryKey: KEY,
-    queryFn: async () => {
+    ...whileOpen(async () => {
       const items: ApprovalSummary[] = [];
       let cursor: string | null = null;
       let pages = 0;
@@ -37,7 +38,7 @@ export function usePendingList() {
         pages += 1;
       } while (cursor !== null && pages < wanted.current);
       return { items, pages, hasMore: cursor !== null };
-    },
+    }),
     gcTime: 0,
   });
 
