@@ -1,0 +1,61 @@
+/* Màn xem bản nháp workflow do AI viết (F05 R12; T-05-46). Màu chỉ từ CSS variables. */
+.wf-draft {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-height: 0;
+  padding: var(--space-3) var(--ch-gutter, var(--space-3));
+  overflow-y: auto;
+}
+
+.wf-draft > * {
+  flex-shrink: 0;
+}
+
+.wf-draft :is(h2, h3, p) {
+  margin: 0;
+}
+
+/* Nhận focus bằng lệnh để trình đọc màn hình đọc tên phần, không phải điều khiển. */
+.wf-draft :is(h2, h3):focus {
+  outline: none;
+}
+
+.wf-draft :is(.wf-allowed, .wf-draft-errors) ul,
+.wf-used {
+  margin: 0;
+  padding-inline-start: var(--space-4);
+  overflow-wrap: anywhere;
+}
+
+.wf-draft-errors > .sh-btn {
+  align-self: flex-start;
+}
+
+.wf-allowed li {
+  color: var(--fg-muted);
+}
+
+.wf-allowed li[data-some],
+.wf-allowed li:last-child {
+  color: var(--fg);
+}
+
+.wf-draft-warnings {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.wf-draft-bar {
+  position: sticky;
+  bottom: calc(-1 * var(--space-3));
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  padding-block: var(--space-3);
+  border-top: 1px solid var(--border);
+  background: var(--bg);
+}

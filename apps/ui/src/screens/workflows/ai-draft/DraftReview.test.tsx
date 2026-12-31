@@ -1,0 +1,187 @@
+// @vitest-environment jsdom
+// T-05-46: màn xem bản nháp workflow do AI viết, với engine giả (F05 R12; AC-05-21, AC-05-22, AC-05-35).
+import { ApiFailure, apiError, type ApiInput, type ParamDecl } from '@aidev/contracts';
+import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { createFakeEngine, type FakeHandlers } from '../../../dev/fake-engine.ts';
+import { renderWithEngine } from '../../sessions/test-utils.tsx';
+import { createFakeWorkflows } from '../fake.ts';
+import { DraftReview, type DraftReviewProps } from './DraftReview.tsx';
+import { askedParams, fillParams, typedErrors } from './sample-params.ts';
+import type { AiDraft } from './useDraftReview.ts';
+
+afterEach(cleanup);
+
+const PROJECT = '01J00000000000000000000PRJ';
+const agent = (id: string, extra = '') => `  - id: ${id}\n    uses: agent\n${extra}    with: { role: implementer, profile: workspace-write, prompt_file: prompts/${id}.md }\n`;
+const step = (id: string, uses: string, extra = '') => `  - id: ${id}\n    uses: ${uses}\n${extra}`;
+const FLOW = agent('code') + step('duyet', 'approval') + step('pr', 'git.pr');
+const draftOf = (steps = FLOW, params = ''): AiDraft => ({
+  yaml: `schema: aidev/workflow@1\nid: sua-loi\ntitle: Sửa lỗi kho\n${params}steps:\n${steps}`,
+  prompts: [{ path: 'prompts/code.md', text: 'Sửa đúng một lỗi.\u200bXong thì dừng.' }],
+  reasons: new Map([['code', 'Sửa trước rồi mới hỏi người duyệt.']]),
+});
+
+function setup({ over = {}, lng = 'vi', ...props }: Partial<DraftReviewProps> & { over?: FakeHandlers; lng?: 'vi' | 'ja' } = {}) {
+  const engine = createFakeEngine({ handlers: { ...createFakeWorkflows().handlers, ...over } });
+  const on = { onFix: vi.fn<DraftReviewProps['onFix']>(() => Promise.resolve()), onOpen: vi.fn<DraftReviewProps['onOpen']>(), onClose: vi.fn<DraftReviewProps['onClose']>() };
+  const draft = props.draft ?? draftOf();
+  renderWithEngine(<DraftReview projectId={PROJECT} draft={draft} rules={{ problems: [], writes: ['code'] }} canSend {...on} {...props} />, { engine, lng });
+  const runs = () => engine.calls.filter((c) => c.name === 'workflow.dryRun').map((c) => (c.input as ApiInput<'workflow.dryRun'>).scenario.params);
+  return { engine, runs, draft, ...on };
+}
+const button = (name: string) => screen.getByRole<HTMLButtonElement>('button', { name });
+const allowed = async () => within(await screen.findByRole('region', { name: 'Workflow này được phép' })).getAllByRole('listitem').map((l) => l.textContent);
+const ran = () => screen.findByText(/^Chạy tới hết workflow/);
+
+describe('màn xem bản nháp workflow (T-05-46)', () => {
+  it('F05 R12: bản đạt thì chạy thử ngay, kiểm theo project của chat, và mở được; không lệnh nào ghi gì', async () => {
+    const { engine, onOpen, draft } = setup();
+    await ran();
+    expect(screen.queryByRole('button', { name: 'Nhờ AI sửa lỗi' })).toBeNull();
+    expect(screen.getByText('Sửa trước rồi mới hỏi người duyệt.')).toBeTruthy();
+    fireEvent.click(button('Mở trong ô soạn'));
+    expect(onOpen).toHaveBeenCalledWith(draft);
+    expect([...new Set(engine.calls.map((c) => c.name))].sort()).toEqual(['workflow.dryRun', 'workflow.validate']);
+    expect(engine.calls.find((c) => c.name === 'workflow.validate')?.input).toMatchObject({ projectId: PROJECT, yaml: draft.yaml });
+  });
+
+  it('AC-05-21: trái luật riêng thì báo lỗi, không mở được và không chạy thử; hết lỗi thì mở được', async () => {
+    const problem = 'Trước bước pr phải có bước người duyệt chắc chắn đã chạy.';
+    const { runs, onFix } = setup({ rules: { problems: [problem], writes: ['code'] } });
+    await screen.findByText('Sửa lỗi ở trên rồi app mới chạy thử được.');
+    expect(button('Mở trong ô soạn').disabled).toBe(true);
+    expect(runs()).toEqual([]);
+    fireEvent.click(button('Nhờ AI sửa lỗi'));
+    await waitFor(() => expect(onFix).toHaveBeenCalledWith([problem]));
+    cleanup();
+    setup();
+    await ran();
+    expect(button('Mở trong ô soạn').disabled).toBe(false);
+  });
+
+  it('F05 R12: lỗi khác luật riêng thì có số dòng, nhờ AI sửa được, mà vẫn mở ra sửa tay được', async () => {
+    const { onFix } = setup({ draft: draftOf(agent('code', '    on_fail: { goto: khong-co, max_attempts: 2 }\n')) });
+    const errors = await screen.findByRole('region', { name: 'Bản nháp có 1 lỗi' });
+    const line = within(errors).getByRole('listitem').textContent;
+    expect(line).toMatch(/^Dòng \d+: goto phải trỏ/);
+    expect(button('Mở trong ô soạn').disabled).toBe(false);
+    fireEvent.click(button('Nhờ AI sửa lỗi'));
+    await waitFor(() => expect(onFix).toHaveBeenCalledWith([line]));
+  });
+
+  it('F05 R12: không đọc được YAML thì không mở được, và khung được phép nói chưa biết chứ không nói là không', async () => {
+    setup({
+      rules: { problems: [], writes: null },
+      over: { 'workflow.validate': () => ({ issues: [{ severity: 'error', code: 'yaml_syntax', path: [], line: 3, column: 1, message: 'hỏng' }], steps: null }) },
+    });
+    await screen.findByRole('region', { name: 'Bản nháp có 1 lỗi' });
+    expect(button('Mở trong ô soạn').disabled).toBe(true);
+    expect((await allowed()).slice(0, 3)).toEqual(['Chưa biết có sửa file hay không', 'Chưa biết có tạo PR hay không', 'Chưa biết có dừng chờ bạn duyệt hay không']);
+  });
+
+  it('AC-05-22: khung được phép theo YAML dù lời AI nói khác, việc không có cũng nói rõ', async () => {
+    const reasons = new Map([['code', 'Workflow này không tạo PR và không sửa file.']]);
+    setup({ draft: { ...draftOf(agent('code') + step('pr', 'git.pr')), reasons } });
+    await ran();
+    expect(await allowed()).toEqual(['Sửa file trong worktree, ở bước: code', 'Tạo PR lên GitHub, ở bước: pr', 'Không dừng chờ bạn duyệt lần nào', '1 file prompt do AI viết Xem toàn văn']);
+  });
+
+  it('F05 R12: hiện toàn văn prompt, ký tự ẩn thành dạng thấy được', async () => {
+    setup();
+    await ran();
+    const prompt = screen.getByRole('region', { name: 'prompts/code.md' });
+    expect(prompt.textContent).toContain('Sửa đúng một lỗi.⟨U+200B⟩Xong thì dừng.');
+    fireEvent.click(button('Xem toàn văn'));
+    expect(document.activeElement?.textContent).toBe('Toàn văn prompt và YAML');
+  });
+
+  it('F05 R12: chạy thử không tới cuối là lỗi của bản nháp, nhờ AI sửa được', async () => {
+    setup({ over: { 'workflow.dryRun': () => ({ runs: [{ stepId: 'code', attempt: 1, result: 'failed' }], end: { state: 'failed', reason: 'stuck' } }) } });
+    const errors = await screen.findByRole('region', { name: 'Bản nháp có 1 lỗi' });
+    expect(errors.textContent).toContain('Chạy thử không tới cuối. Dừng ở bước code');
+    expect(button('Nhờ AI sửa lỗi')).toBeTruthy();
+  });
+
+  it('F05 R12: engine lỗi lúc kiểm hay lúc chạy thử thì không đổ cho bản nháp, bấm Thử lại được', async () => {
+    let down = true;
+    const fake = createFakeWorkflows().handlers;
+    const lost = () => new ApiFailure(apiError('internal', 'fake'));
+    setup({ over: { 'workflow.validate': (i) => { if (down) throw lost(); return fake['workflow.validate'](i); }, 'workflow.dryRun': (i) => { if (down) throw lost(); return fake['workflow.dryRun'](i); } } });
+    await screen.findByText(/Chưa kiểm được bản nháp \(mã internal\)/);
+    expect(button('Mở trong ô soạn').disabled).toBe(true);
+    down = false;
+    fireEvent.click(button('Thử lại'));
+    await ran();
+    cleanup();
+    setup({ over: { 'workflow.dryRun': () => { throw lost(); } } });
+    await screen.findByText(/Không chạy thử được \(mã internal\)/);
+    expect(screen.queryByRole('button', { name: 'Nhờ AI sửa lỗi' })).toBeNull();
+    expect(button('Mở trong ô soạn').disabled).toBe(false);
+  });
+
+  it('F05 R12: chat đang bận thì chưa nhờ sửa được; gửi hỏng thì báo và bấm lại được', async () => {
+    const rules = { problems: ['x'], writes: [] };
+    setup({ rules, canSend: false });
+    expect((await screen.findByRole<HTMLButtonElement>('button', { name: 'Nhờ AI sửa lỗi' })).disabled).toBe(true);
+    cleanup();
+    setup({ rules, onFix: () => Promise.reject(new ApiFailure(apiError('conflict', 'bận'))) });
+    fireEvent.click(await screen.findByRole('button', { name: 'Nhờ AI sửa lỗi' }));
+    await screen.findByText('Không gửi được tin nhờ AI sửa (mã conflict).');
+    expect(button('Nhờ AI sửa lỗi').disabled).toBe(false);
+  });
+
+  it('NFR-09: mở ra thì đọc tên màn; Esc đóng, nhưng Esc của bộ gõ thì không', async () => {
+    const { onClose } = setup({ lng: 'ja' });
+    const title = screen.getByRole('heading', { name: '下書き: Sửa lỗi kho' });
+    expect(document.activeElement).toBe(title);
+    fireEvent.keyDown(title, { key: 'Escape', isComposing: true });
+    expect(onClose).not.toHaveBeenCalled();
+    fireEvent.keyDown(title, { key: 'Escape' });
+    expect(onClose).toHaveBeenCalledOnce();
+    await screen.findByText('試し実行');
+  });
+});
+
+describe('tham số khi chạy thử (AC-05-35)', () => {
+  const TICKET = 'params:\n  ticket: {"type":"string","required":true,"pattern":"^KH-[0-9]+$","label":"Mã phiếu"}\n';
+
+  it('AC-05-35: chữ bắt buộc có pattern, không có mặc định thì hỏi, không coi là lỗi; nhập đúng thì chạy tới cuối', async () => {
+    const { runs } = setup({ draft: draftOf(FLOW, TICKET) });
+    await screen.findByText('Chưa chạy thử, cần giá trị cho: Mã phiếu.');
+    expect(screen.queryByRole('button', { name: 'Nhờ AI sửa lỗi' })).toBeNull();
+    expect(button('Mở trong ô soạn').disabled).toBe(false);
+    const box = screen.getByRole('textbox', { name: /Mã phiếu/ });
+    fireEvent.click(button('Chạy'));
+    fireEvent.change(box, { target: { value: 'sai' } });
+    fireEvent.click(button('Chạy'));
+    expect(box.getAttribute('aria-invalid')).toBe('true');
+    expect(runs()).toEqual([]);
+    fireEvent.change(box, { target: { value: 'KH-101' } });
+    fireEvent.click(button('Chạy'));
+    await ran();
+    expect(runs()).toEqual([{ ticket: 'KH-101' }]);
+    expect(screen.getByText('(bạn nhập)').parentElement?.textContent).toContain('Mã phiếu: KH-101');
+  });
+
+  it('AC-05-35: enum, bật/tắt bắt buộc thì chạy ngay không hỏi, kết quả hiện giá trị đã tự điền', async () => {
+    const { runs } = setup({ draft: draftOf(FLOW, 'params:\n  muc: {"type":"enum","values":["nhanh","ky"],"required":true}\n  gap: {"type":"boolean","required":true}\n  nhan: {"type":"string","default":"kho"}\n') });
+    await ran();
+    expect(runs()).toEqual([{ muc: 'nhanh', gap: false }]);
+    const used = screen.getAllByText(/^\((app tự điền|mặc định)\)$/).map((e) => e.parentElement?.textContent);
+    expect(used).toEqual(['muc: nhanh (app tự điền)', 'gap: tắt (app tự điền)', 'nhan: kho (mặc định)']);
+  });
+
+  it('AC-05-35: mỗi loại tham số bắt buộc, trừ chữ có pattern, đều có giá trị mà engine nhận', () => {
+    const decls: Record<string, ParamDecl> = {
+      a: { type: 'string', required: true }, b: { type: 'integer', required: true }, c: { type: 'boolean', required: true }, d: { type: 'enum', values: ['x', 'y'], required: true },
+      e: { type: 'list', required: true }, f: { type: 'string', required: true, pattern: '^z$' }, g: { type: 'string', required: true, pattern: '^z$', default: 'z' }, h: { type: 'string', pattern: '^z$' }, i: { type: 'string', required: true, default: ' ' },
+    };
+    expect(Object.keys(askedParams(decls))).toEqual(['f']);
+    const { params, used } = fillParams(decls, {});
+    expect(params).toEqual({ a: 'mau', b: 1, c: false, d: 'x', e: ['mau'], i: 'mau' });
+    expect(used.map((u) => u.from)).toEqual(['sample', 'sample', 'sample', 'sample', 'sample', 'empty', 'default', 'empty', 'sample']);
+    expect(typedErrors(askedParams(decls), {})).toEqual({ f: 'required' });
+    expect(typedErrors(askedParams(decls), { f: 'z' })).toEqual({});
+  });
+});

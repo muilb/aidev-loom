@@ -1,5 +1,6 @@
 // Kết quả chạy thử (F05 R7, AC-05-05, AC-05-11; T-05-32): kết cục trước, rồi trình tự bước. Trình tự có thể tới 500 dòng nên cuộn trong khung.
 import type { DryRunOutput } from '@aidev/contracts';
+import type { TFunction } from 'i18next';
 import { useTranslation } from 'react-i18next';
 import { visibleName } from '../../sessions/common/visibleText.ts';
 
@@ -36,8 +37,8 @@ function Run({ r, index }: { r: DryRunOutput['runs'][number]; index: number }) {
   );
 }
 
-function useEndText({ end, runs }: DryRunOutput): string {
-  const { t } = useTranslation('f05');
+/** Kết cục thành một câu; `t` của khối chữ `f05`. */
+export function endText(t: TFunction<'f05'>, { end, runs }: DryRunOutput): string {
   if (end.state === 'truncated') return t('dryRun.end.truncated', { count: runs.length });
   if (end.state === 'succeeded') return t('dryRun.end.succeeded', { count: runs.length });
   const last = runs.at(-1);
@@ -47,7 +48,7 @@ function useEndText({ end, runs }: DryRunOutput): string {
 
 export function RunResult({ output, old }: { output: DryRunOutput; old: boolean }) {
   const { t } = useTranslation('f05');
-  const end = useEndText(output);
+  const end = endText(t, output);
   return (
     <div className="wf-dry-result" data-old={old ? 'true' : undefined}>
       <div role="status">

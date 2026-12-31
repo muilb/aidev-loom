@@ -338,5 +338,58 @@
     "about": "Bản này chưa được bạn xác nhận. Lưu xong thì session chạy được ngay, nên hãy đọc hết nội dung bên dưới.",
     "cancel": "Chưa lưu",
     "submit": "Đã đọc, lưu"
+  },
+  "aiDraft": {
+    "title": "Bản nháp: {{title}}",
+    "untitled": "Bản nháp workflow",
+    "about": "AI viết bản này. Chưa lưu, chưa chạy. Đọc kỹ phần được phép và toàn văn prompt trước khi dùng.",
+    "reason": "AI giải thích:",
+    "errors": "Bản nháp có {{count}} lỗi",
+    "moreErrors": "và {{count}} lỗi khác",
+    "warnings": "Lưu ý",
+    "fix": "Nhờ AI sửa lỗi",
+    "fixFailed": "Không gửi được tin nhờ AI sửa (mã {{code}}).",
+    "checkFailed": "Chưa kiểm được bản nháp (mã {{code}}).",
+    "fullText": "Toàn văn prompt và YAML",
+    "back": "Quay lại chat",
+    "open": "Mở trong ô soạn",
+    "cannotOpen": "Sửa lỗi ở trên rồi mới mở được trong ô soạn.",
+    "allowed": {
+      "title": "Workflow này được phép",
+      "write": {
+        "some": "Sửa file trong worktree, ở bước: {{steps}}",
+        "none": "Không sửa file",
+        "unknown": "Chưa biết có sửa file hay không"
+      },
+      "pr": {
+        "some": "Tạo PR lên GitHub, ở bước: {{steps}}",
+        "none": "Không tạo PR",
+        "unknown": "Chưa biết có tạo PR hay không"
+      },
+      "approval": {
+        "some": "Dừng chờ bạn duyệt, ở bước: {{steps}}",
+        "none": "Không dừng chờ bạn duyệt lần nào",
+        "unknown": "Chưa biết có dừng chờ bạn duyệt hay không"
+      },
+      "prompts": "{{count}} file prompt do AI viết",
+      "showText": "Xem toàn văn"
+    },
+    "run": {
+      "title": "Chạy thử",
+      "about": "Không gọi agent, không tốn token. Chỉ cho biết thứ tự bước có đúng không, không cho biết prompt có tốt không.",
+      "needs": "Chưa chạy thử, cần giá trị cho: {{names}}.",
+      "fixFirst": "Sửa lỗi ở trên rồi app mới chạy thử được.",
+      "failed": "Không chạy thử được (mã {{code}}).",
+      "stopped": "Chạy thử không tới cuối. {{end}}",
+      "used": "Giá trị đã dùng khi chạy thử:",
+      "on": "bật",
+      "off": "tắt",
+      "from": {
+        "default": "mặc định",
+        "sample": "app tự điền",
+        "typed": "bạn nhập",
+        "empty": "để trống"
+      }
+    }
   }
 }
