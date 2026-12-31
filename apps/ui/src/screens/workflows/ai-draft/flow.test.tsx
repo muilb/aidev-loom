@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 // Một nút tới lúc lưu (F04 R12, F05 R12; AC-04-18, AC-05-23), trong khung F16 thật với engine giả: soạn, AI hỏi lại, bản nháp, xem, mở, lưu.
-import { splitDraftMessage, WORKFLOW_FENCE, type ApiInput, type TranscriptEntry, type WorkflowKitState } from '@aidev/contracts';
+import { kitListMessage, splitDraftMessage, WORKFLOW_FENCE, WORKFLOW_KIT_FENCE, type ApiInput, type TranscriptEntry, type WorkflowKitState } from '@aidev/contracts';
 import { EditorView } from '@codemirror/view';
 import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
@@ -33,7 +33,7 @@ async function open(mine: FakeMine[] = [], kit?: WorkflowKitState['items']) {
   const chat = { ...fakeSession({ chat: true, state: 'waiting', waitingFor: 'input' }), projectId: FAKE_PROJECT_IDS.webShop };
   const base = defaultFakeSettings();
   const settings = createFakeSettings({ ...base, ui: { ...base.ui, lastScreen: 'sessions', selectedProjectId: FAKE_PROJECT_IDS.webShop, sessions: { view: 'session', openSessionId: chat.id } } });
-  const flows = createFakeWorkflows({ mine, kitStates: kit ? [{ ref: { sessionId: chat.id, stepRunId: fakeId(1, '01S'), turn: 1 }, items: kit, changed: [] }] : [] });
+  const flows = createFakeWorkflows({ mine, kitStates: kit?.length ? [{ ref: { sessionId: chat.id, stepRunId: fakeId(1, '01S'), turn: 1 }, items: kit, changed: [] }] : [] });
   const projects = createFakeProjects(defaultFakeProjects());
   const engine = createFakeEngine({
     handlers: {
@@ -122,6 +122,32 @@ describe('từ một nút tới lúc lưu', () => {
     const marks = () => engine.calls.filter((c) => c.name === 'workflow.kitMark').map((c) => (c.input as ApiInput<'workflow.kitMark'>).item);
     fireEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Đã đọc, lưu' }));
     await waitFor(() => expect(marks()).toEqual([{ id: 'sua-loi-kho', state: 'saved', savedAs }]));
+    await act(async () => Promise.resolve());
+  }, 30_000);
+
+  it('AC-05-32: bấm "Soạn" ở một mục, AI hỏi lại rồi đặt `id` khác → lưu xong thì đúng mục đã bấm thành đã lưu', async () => {
+    const { engine, reply } = await open([], []);
+    const path = '.claude/commands/sua.md';
+    engine.handle('workflow.repoSources', () => ({ configSha: 'c'.repeat(40), files: [{ path, kind: 'command' as const, name: 'sua', bytes: 10 }], left: 0 }));
+    engine.handle('workflow.repoOutline', () => ({ configSha: 'c'.repeat(40), hooks: [], missing: [], files: [{ path, kind: 'command' as const, name: 'sua', bytes: 10, headings: [], uses: [], moreHeadings: 0, moreUses: 0 }] }));
+    const item = (id: string) => ({ id, title: `Mục ${id}`, does: 'Sửa.', files: [path], after: [], fit: 'fit', reason: 'Đủ.' });
+    reply('').item = { type: 'user', text: kitListMessage({ text: 'Đọc kit', kit: { from: 'repo', files: [] }, workflows: [] }).text };
+    reply(`\`\`\`${WORKFLOW_KIT_FENCE}\n${JSON.stringify({ workflows: [item('kho'), item('khac')] })}\n\`\`\``);
+    const input = await screen.findByRole('textbox', { name: 'Tin nhắn' }, { timeout: 5000 });
+    const draft = await button('Soạn Mục kho');
+    await waitFor(() => expect(draft.disabled).toBe(false));
+    fireEvent.click(draft);
+    await screen.findByText('Bạn muốn dừng chờ duyệt ở bước nào?', {}, { timeout: 5000 });
+    fireEvent.change(input, { target: { value: 'không' } });
+    fireEvent.click(await button('Gửi'));
+    fireEvent.click(await button('Xem bản nháp'));
+    const go = await button('Mở trong ô soạn');
+    await waitFor(() => expect(go.disabled).toBe(false));
+    fireEvent.click(go);
+    fireEvent.click(await button('Lưu'));
+    fireEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Đã đọc, lưu' }));
+    const marks = () => engine.calls.filter((c) => c.name === 'workflow.kitMark').map((c) => (c.input as ApiInput<'workflow.kitMark'>).item);
+    await waitFor(() => expect(marks()).toEqual([{ id: 'kho', state: 'draft' }, { id: 'kho', state: 'saved', savedAs: 'sua-loi-kho' }]));
     await act(async () => Promise.resolve());
   }, 30_000);
 

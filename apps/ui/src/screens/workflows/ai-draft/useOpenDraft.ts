@@ -9,6 +9,7 @@ import { useEngine } from '../../../engine/EngineProvider.tsx';
 import { toApiError } from '../../../engine/transport.ts';
 import { ShellContext } from '../../../shell/context.tsx';
 import { useDraftStore } from '../../../shell/drafts.ts';
+import { kitItemAsked } from '../ai-kit/kit-asked.ts';
 import { copyOf } from '../editor/copy.ts';
 import { myDraftKey, type MyDraft } from '../editor/my-drafts.ts';
 import { sourceInput } from '../editor/queries.ts';
@@ -50,7 +51,10 @@ export function useOpenDraft(projectId: string, onOpened: () => void, from?: Dra
   const mutation = useMutation({
     mutationFn: async ({ source, target }: { source: Source; target?: EditTarget }): Promise<{ id: string; draft: MyDraft }> => {
       const draft = typeof source === 'function' ? await source() : source;
-      const fromChat = draft.sessionId === undefined ? {} : { fromChat: { sessionId: draft.sessionId, id: readField(draft.yaml, 'id') ?? '' } };
+      const at = draft.from;
+      // Không đọc lại được hội thoại thì còn `id` AI ghi, thường đúng là `id` của mục.
+      const asked = at && (await kitItemAsked(engine, at, t('aiBlock.fixMessage')).catch(() => null));
+      const fromChat = at && { fromChat: { sessionId: at.sessionId, id: asked ?? readField(draft.yaml, 'id') ?? '' } };
       if (target) {
         const id = readField(draft.yaml, 'id') ?? '';
         const saved = await engine.call('workflow.source', sourceInput(id));

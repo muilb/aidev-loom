@@ -608,9 +608,14 @@
     "draftOne": "{{title}} を下書き",
     "draftAgain": "下書きし直す",
     "draftAgainOne": "{{title}} を下書きし直す",
+    "skip": "スキップ",
+    "skipOne": "{{title}} をスキップ",
+    "restore": "一覧に戻す",
+    "restoreOne": "{{title}} を一覧に戻す",
     "state": {
       "todo": "未作成",
       "draft": "下書き中",
+      "skipped": "スキップ済み",
       "saved": "保存済み",
       "savedAs": "保存済み（id: {{id}}）"
     },
@@ -642,7 +647,7 @@
       "shape": "一覧の形式が正しくありません。"
     },
     "message": {
-      "draft": "先ほどの一覧から、ワークフロー「{{title}}」（id: {{id}}）を下書きしてください。{{does}}",
+      "draft": "(id: {{id}}) 先ほどの一覧から、ワークフロー「{{title}}」を下書きしてください。{{does}}",
       "attached": "元にする添付ファイル: {{files}}",
       "after": "ワークフローの説明に、{{ids}} の後に実行することと、そこから必要な結果を書いてください。"
     }
