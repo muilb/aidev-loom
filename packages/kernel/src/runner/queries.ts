@@ -1,8 +1,7 @@
 // Query xem session (F03 §6, T-03-04): `session.get`, `session.transcript` (trang ≤ 200, mới nhất trước, đọc lùi theo
 // vị trí dòng; trang mới nhất kèm `live`: chữ đang viết, tin chưa chạy, F03 R4d), `session.events` (event miền của session theo id, tăng dần hoặc mới nhất trước). Không query nào đọc quá 500 bản ghi (INV-11).
 import { ApiFailure, apiError, type ApiParsedInput, type DomainEventView, type SessionTranscriptPage, type TranscriptEntry } from '@aidev/contracts';
-import type { EventRow } from '../events/index.ts';
-import { toView } from '../events/event-log.ts';
+import { type EventRow, toView } from '@aidev/event-log';
 import type { KernelServices } from '../services.ts';
 import { requireSessionRow } from '../session/repo.ts';
 import type { KernelRuntime } from '../session/runtime.ts';

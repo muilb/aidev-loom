@@ -6,7 +6,7 @@ import {
   ApiFailure, apiEndpoint, type ApiError, type ApiInput, type ApiName, type ApiOutput, type AuditKeyring, type Db, type DbStatement,
   type DomainEventView,
 } from '@aidev/contracts';
-import { createEventBus, createEventLog } from '../../src/events/index.ts';
+import { createEventBus, createEventLog } from '@aidev/event-log';
 import type { ApiHandler, KernelRouter, KernelServices } from '../../src/services.ts';
 import type { ProviderRegistry } from '../../src/provider-registry.ts';
 

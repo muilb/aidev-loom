@@ -5,7 +5,14 @@ export const PACKAGE_NAME = '@aidev/kernel';
 export { createProviderRegistry } from './provider-registry.ts';
 export type { CapabilityCheck, CapabilityRejection, ListedProvider, ModelLists, ModelListView, ProviderRegistry } from './provider-registry.ts';
 export type * from './services.ts';
-export * from './events/index.ts';
+// Lõi xuất lại phần ghi event đúng các tên cũ, không gồm `toView` (chỉ lõi dùng): nơi khác không import thẳng `@aidev/event-log` (ADR-038 §B1).
+export {
+  AuditError, auditApiError, auditUnavailable, canonical, computeHash, computeMac, createEventBus, createEventLog, createVerifier, encodeEvent,
+  EVENT_FIELD_MAX_BYTES, EVENT_TEXT_CUT, eventFiles, eventText, fitEventLists, readEventRows, rotationProof, toKeyring, verifyEvents,
+} from '@aidev/event-log';
+export type {
+  AuditAnchor, AuditErrorCode, BreakReason, Emit, EventBus, EventInput, EventListener, EventLog, EventLogOptions, EventRow, Keyring, Verifier, VerifyResult,
+} from '@aidev/event-log';
 export { normalizeFile } from './finding-file.ts';
 // Luồng A
 export * from './session/index.ts';
