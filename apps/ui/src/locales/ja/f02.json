@@ -81,7 +81,8 @@
     "read_scope": "読み取り範囲を制限できません",
     "team_restricted": "チームの制約によりブロックされています",
     "diversity": "他のエージェントと重複しています（多様性）",
-    "unknown_provider": "レジストリにないプロバイダーです"
+    "unknown_provider": "レジストリにないプロバイダーです",
+    "pr_source": "オープン中の PR では未対応"
   },
   "blocked": {
     "noWorkflow": "ワークフローが選択されていません。",
@@ -163,6 +164,8 @@
   "notice": {
     "stale": "ベースが古い可能性があります：直近の fetch に失敗したか、このブランチをまだ fetch していません。セッション作成時に再度 fetch します。",
     "aidevUncommitted": ".aidev/ に未コミットの変更、またはベースに含まれていない変更があります。セッションはベースのコミットの設定を使用し、その変更は使用しません。",
+    "findingsNotUsed": "ステップ {{step}}: output_schema の findings がアプリの形式と異なるため、修正するステップには指摘ごとではなく回答全体が渡されます。",
+    "changesNotCommitted": "ステップ {{step}}: changes に含まれるのはコミット済みの変更だけです。ステップ {{after}} の後に git.commit がないため、直前の変更がプロンプトに含まれない可能性があります。",
     "prWithoutApproval": "ステップ {{step}} は PR を作成しますが、その前に承認ステップが実行されない可能性があります。",
     "maxTurns": "ステップ {{step}}：{{provider}} はターン数の上限 (max_turns) を適用できません。ステップは実行されますが、ターン数は制限されません。",
     "decideLabel": "ステップ {{step}}：when がラベル「{{label}}」と比較していますが、decide ステップ {{decide}} にこのラベルはありません。ラベル名を確認してください。",

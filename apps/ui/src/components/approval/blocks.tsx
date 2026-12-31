@@ -23,7 +23,7 @@ function LoadError({ error }: { error: unknown }) {
 function DiffSummary({ sessionId, approvalId }: { sessionId: string; approvalId: string }) {
   const { t } = useTranslation('f09');
   const engine = useEngine();
-  const q = useQuery({ queryKey: ['session.diff', { sessionId }, approvalId], queryFn: () => engine.call('session.diff', { sessionId }) });
+  const q = useQuery({ queryKey: ['session.diff', { sessionId }, approvalId], queryFn: () => engine.call('session.diff', { sessionId }), refetchOnMount: 'always' });
   if (q.isError) return <LoadError error={q.error} />;
   if (!q.data || !('files' in q.data)) return null;
   const s = diffTotals(q.data.files, q.data.moreFiles);
@@ -122,7 +122,7 @@ export function ReviewBlocks({ sessionId, approvalId, payload, onOpen, findings 
           {has('checks') && <ChecksSummary sessionId={sessionId} approvalId={approvalId} headSha={payload.headSha} />}
         </p>
       )}
-      {findings === true && has('checks') && <FindingsBox sessionId={sessionId} approvalId={approvalId} />}
+      {findings === true && has('checks') && <FindingsBox sessionId={sessionId} cardId={approvalId} />}
       {payload.scopeDrift && <JevLine p={payload.scopeDrift.probability} />}
       {payload.baseStatus && <BaseLine base={payload.baseStatus} />}
       {onOpen && (has('plan') || has('diff') || has('checks')) && (

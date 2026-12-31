@@ -134,8 +134,9 @@ describe('engine-host: memory.eval.run (T-15-15)', () => {
   });
 
   it('F15 R51: mục bị cắt vì hết trần không tính là đã chọn (đúng những mục vào khối)', async () => {
-    // Trần mức `lean` = 2 % của 200 000 token; 150 mục cùng `paths`, mỗi mục ~200 ký tự tóm tắt thì không vừa.
-    const N = 150;
+    // Trần mức `lean` = 2 % của 200 000 token, vừa khoảng 60 mục loại này (~200 ký tự tóm tắt). Giữ N chỉ lớn hơn vừa đủ: mỗi mục là một
+    // file phải ghi và commit, chậm trên máy Windows bận.
+    const N = 80;
     const many = Object.fromEntries(Array.from({ length: N }, (_, i) => [`${MEM}auth-${i}.md`, md(`auth-${i}`, { title: `Refresh token ${i} ${'x'.repeat(60)}`, summary: `${'refresh token '.repeat(13)}${i}`, paths: ['src/auth/**'], tags: ['auth'] })]));
     const rows: MemoryEvalRow[] = [{ request: 'Sửa lỗi refresh token', files: ['src/auth/token.ts'], expected: Array.from({ length: N }, (_, i) => `auth-${i}`) }];
     const e = await boot({ ...many, [`${EVALS}a.jsonl`]: jsonl(rows) });

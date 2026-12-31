@@ -2,6 +2,7 @@
 // chỉ tab đang mở nằm trong thứ tự Tab. Tab không có dữ liệu (ví dụ Thay đổi khi không có workspace, R10) thì
 // `SessionView` không đưa vào danh sách.
 import { useId, useRef, type KeyboardEvent, type ReactNode } from 'react';
+import { RenderGuard } from '../../../components/RenderGuard.tsx';
 
 export interface SessionTab<K extends string> {
   key: K;
@@ -55,7 +56,9 @@ export function SessionTabs<K extends string>({ label, tabs, active, onChange, c
         ))}
       </div>
       <div className="sv-panel" role="tabpanel" id={`${base}-panel`} aria-labelledby={`${base}-${active}`}>
-        {children}
+        <RenderGuard area="main" resetKey={active}>
+          {children}
+        </RenderGuard>
       </div>
     </>
   );

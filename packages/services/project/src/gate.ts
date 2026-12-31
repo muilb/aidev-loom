@@ -5,7 +5,7 @@
 // AC-12-02; workflow của project chưa tin cậy đúng nội dung, F12 R2d) → `requires_unmet` (`requires` không thoả hoặc file ràng buộc có major lạ, 02 §3.9b, AC-12-27) → file ràng buộc
 // sai schema (`constraints_invalid`) → `identity_missing` (bước ghi file, F02 R7, AC-12-31) → `fieldErrors` của bước `check` (F08 R6).
 // Chỉ chặn project đang tạo session; project khác không bị ảnh hưởng.
-import { ApiFailure, apiError, type Workflow } from '@aidev/contracts';
+import { ApiFailure, apiError, pinConfigSha, type SessionBase, type Workflow } from '@aidev/contracts';
 import type { KernelServices, ProjectGate, SessionBasePin } from '@aidev/kernel';
 import {
   type ChecksRead, type TeamConfigProblem, readChecks, readPolicy, readProjectGuards, readTeamConstraints,
@@ -13,6 +13,7 @@ import {
 import { workflowChecksErrors } from '@aidev/service-project-checks';
 import { freshIdentity } from './manage.ts';
 import type { RepoInspector } from './repo-port.ts';
+import { pinPr } from './pr-pin.ts';
 import { type ProjectRow, createProjectStore, reviewMeta, teamRefOf, trustOf } from './store.ts';
 import { type ConfigGitPort, trustDiff } from './trust-config.ts';
 import { refreshTrust } from './trust-flow.ts';
@@ -90,14 +91,16 @@ export function createProjectGate(services: Pick<KernelServices, 'db' | 'events'
   /** Lần đọc namespace bắt đầu cùng lúc chốt base, chờ `workspace` của đúng base đó lấy; dùng một lần. */
   const started = new WeakMap<SessionBasePin, Promise<NamespaceCheck>>();
   return {
-    async pin({ projectId, base, forkSha }) {
+    async pin({ projectId, base, forkSha, fromPr }) {
       const row = store.getActive(projectId);
       if (!row) return { blocked: gone() };
       if (!deps.workspace) return { blocked: null, pin: null };
-      const namespace = readNamespace(deps.workspace, row);
+      const port = deps.workspace;
+      const namespace = readNamespace(port, row);
       // Lỗi để `workspace` báo; session bị chặn trước đó hoặc không có worktree thì không ai chờ.
       namespace.catch(() => undefined);
-      const r = await pinBase(services, store, deps.workspace, row, base, forkSha);
+      const pinning = (b?: SessionBase, sha?: string) => pinBase(services, store, port, row, b, sha);
+      const r = await (fromPr ? pinPr(port, row, fromPr, pinning) : pinning(base, forkSha));
       if (!r.blocked && r.pin) started.set(r.pin, namespace);
       return r;
     },
@@ -114,12 +117,15 @@ export function createProjectGate(services: Pick<KernelServices, 'db' | 'events'
       const row = store.getActive(projectId);
       if (!row) return gone();
       // Commit cấu hình của session: mọi file `.aidev/` dưới đây đọc ở đó.
-      const at = pin?.baseSha ?? entry.configAt;
+      const pinned = pin ? pinConfigSha(pin) : undefined;
+      const at = pinned ?? entry.configAt;
       // "Mỗi lần đọc commit cấu hình … tạo session" (F12 R2b): đổi tập lệnh → needs_retrust + event, rồi mới kiểm. Base mặc định
       // vừa fetch → tin cậy lại ở đúng commit đã chốt (ghi vào project); commit khác → chỉ so, không ghi.
       const own = pin === null || pin.projectBase;
-      const now = own ? await refreshTrust(services, store, deps.config, row, pin?.baseSha) : row;
-      const fresh = deps.config && at !== undefined && (!own || now.meta.configSha !== at) ? await trustAt(deps.config, now, at) : now;
+      // Project không có remote thì không có lần fetch nào để ghi: đọc lại branch base trên máy ở đây, để Tổng quan hiện "cần tin cậy lại".
+      const local = !own && row.meta.remote === null;
+      const now = own || local ? await refreshTrust(services, store, deps.config, row, own ? pinned : undefined) : row;
+      const fresh = deps.config && at !== undefined && ((!own && !local) || now.meta.configSha !== at) ? await trustAt(deps.config, now, at) : now;
       const trust = trustGate(fresh, workflow);
       // Không đọc được bản nhóm: vẫn chặn, nhưng báo đúng nguyên nhân (`constraints_invalid`) trước; diff lệnh khi đó không đủ.
       if (trust && fresh.meta.teamUnreadable === null) return trust;

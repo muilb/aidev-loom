@@ -15,7 +15,7 @@ import { createPrDelivery, type PrDeliveryDeps } from './pr-delivery.ts';
 /** Lỗi của gateway trước khi gọi adapter; `code` theo nhóm lý do của bước (`config_error` / `workspace_error`). */
 export class GitGatewayError extends Error {
   readonly code: 'config_error' | 'workspace_error';
-  readonly reason: 'identity_missing' | 'checked_sha_missing' | 'head_mismatch' | 'pin_missing';
+  readonly reason: 'identity_missing' | 'checked_sha_missing' | 'head_mismatch' | 'pin_missing' | 'from_pr';
   constructor(code: GitGatewayError['code'], reason: GitGatewayError['reason'], message: string) {
     super(message);
     this.name = 'GitGatewayError';
@@ -67,7 +67,8 @@ export function createGitGateway(d: GitGatewayDeps): GitGateway<BaseStatus, GitP
       const now = await head();
       if (now !== checkedSha) throw new GitGatewayError('workspace_error', 'head_mismatch', `HEAD ${now} khác checkedSha ${checkedSha} (INV-06), không push`);
       if (row.workspacePinJson === null) throw new GitGatewayError('workspace_error', 'pin_missing', 'Session thiếu workspace_pin_json');
-      const { user, continues } = WorkspacePinSchema.parse(JSON.parse(row.workspacePinJson));
+      const { user, continues, fromPr } = WorkspacePinSchema.parse(JSON.parse(row.workspacePinJson));
+      if (fromPr) throw new GitGatewayError('workspace_error', 'from_pr', 'Session bắt đầu từ một PR không đẩy gì (F10 R20)');
       // R5b: chỉ cảnh báo, không chặn; đọc lỗi → bỏ qua phần base.
       let base: BaseStatus | null = null;
       try {

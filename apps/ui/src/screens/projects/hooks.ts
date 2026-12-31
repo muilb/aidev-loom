@@ -43,7 +43,14 @@ const CONFIG_KEYS = ['project.trustInfo', 'project.config', 'roles.list', 'agent
 export function useProjectCommand<N extends Extract<CommandName, `project.${string}`>>(name: N) {
   const engine = useEngine();
   const qc = useQueryClient();
-  const refresh = () => Promise.all([...PROJECT_KEYS, ...CONFIG_KEYS].map((k) => qc.invalidateQueries({ queryKey: [k] })));
+  // Đọc lại `agents.resolve` có khi phải chờ danh sách model của hãng tới 15 giây. Fetch không đổi danh sách đó, nên vẫn đọc lại nhưng
+  // không bắt nút "Fetch lại" chờ (T-12-70). Màn đã mở vẫn gắn, nên một phiên chat mở trước đó cũng làm query này đang hoạt động.
+  const waits = (key: string) => name !== 'project.fetch' || key !== 'agents.resolve';
+  const refresh = () =>
+    Promise.all([...PROJECT_KEYS, ...CONFIG_KEYS].map((k) => {
+      const done = qc.invalidateQueries({ queryKey: [k] });
+      return waits(k) ? done : undefined;
+    }));
   return useMutation({
     mutationFn: (input: ApiInput<N>) => engine.call(name, input),
     onSuccess: async () => {

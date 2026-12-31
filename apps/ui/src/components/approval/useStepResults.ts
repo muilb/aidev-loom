@@ -7,12 +7,12 @@ import { finishedCheckSteps, type StepResult } from './model.ts';
 /** `results` chỉ có khi mọi bước đã tải xong. */
 export function useStepResults(sessionId: string, approvalId: string): { results: StepResult[] | undefined; error: unknown } {
   const engine = useEngine();
-  const steps = useQuery({ queryKey: ['session.steps', sessionId, approvalId], queryFn: async () => (await engine.call('session.steps', { sessionId })).items });
+  const steps = useQuery({ queryKey: ['session.steps', sessionId, approvalId], queryFn: async () => (await engine.call('session.steps', { sessionId })).items, refetchOnMount: 'always' });
   const finished = finishedCheckSteps(steps.data ?? []);
   const runs = useQueries({
     queries: finished.map(({ stepRunId }) => {
       const input = { sessionId, stepRunId, limit: 1 };
-      return { queryKey: ['session.checks', input, approvalId], queryFn: () => engine.call('session.checks', input) };
+      return { queryKey: ['session.checks', input, approvalId], queryFn: () => engine.call('session.checks', input), refetchOnMount: 'always' as const };
     }),
   });
   const error = steps.error ?? runs.find((r) => r.error !== null)?.error ?? null;

@@ -4,6 +4,7 @@ import { useEffect, useRef } from 'react';
 import { useEngine } from '../../engine/EngineProvider.tsx';
 import type { EngineTransport } from '../../engine/transport.ts';
 import { reread } from '../../engine/reread.ts';
+import { useReturn } from '../../shell/useScreenReturn.ts';
 
 const STATUS_KEY = ['board.status', {}] as const;
 
@@ -33,7 +34,6 @@ export function useBoardStatus() {
 export function useBoard(projectId: string, active: boolean) {
   const engine = useEngine();
   const opened = useRef(true);
-  const wasActive = useRef(active);
   const q = useQuery({
     queryKey: ['board.get', { projectId }],
     queryFn: async () => {
@@ -44,13 +44,10 @@ export function useBoard(projectId: string, active: boolean) {
     refetchOnMount: 'always',
   });
   const { refetch } = q;
-  useEffect(() => {
-    if (active && !wasActive.current) {
-      opened.current = true;
-      void refetch();
-    }
-    wasActive.current = active;
-  }, [active, refetch]);
+  useReturn(active, () => {
+    opened.current = true;
+    void refetch();
+  });
   return q;
 }
 

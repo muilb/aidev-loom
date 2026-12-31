@@ -19,6 +19,7 @@ import { registerSettingsHandlers } from '@aidev/service-settings';
 import { memoryTotals, registerChatListHandlers, registerTreeViewHandlers, registerApprovalViewHandlers } from '@aidev/service-views';
 import { type LayeredCatalog, registerWorkflowCatalogHandlers, type WorkflowSourcePort } from '@aidev/service-workflow-catalog';
 import { registerWorkflowDryRunHandlers } from '@aidev/service-workflow-dry-run';
+import { workflowKit } from '@aidev/service-workflow-kit';
 import { type PreviewPorts, registerWorkflowLibraryHandlers, registerWorkflowPreviewHandler, registerWorkflowStoreHandlers } from '@aidev/service-workflow-library';
 import { attachmentCleanup } from '@aidev/service-attachments';
 import { registerAttachments } from './attachments.ts';
@@ -34,6 +35,7 @@ import { projectAgentConfig, rolesPorts } from './roles.ts';
 import { promptSource } from './prompt-files.ts';
 import type { UserWorkflowTrust } from './user-workflow-trust.ts';
 import { userPromptReader, workflowTextPort } from './workflow-edit.ts';
+import { kitNeeds, kitPorts } from './workflow-kit.ts';
 import type { UserWorkflows } from './user-workflows.ts';
 import { createSessionPort } from './session-port.ts';
 import type { RouterHost } from './router.ts';
@@ -41,11 +43,12 @@ import { checkOutputPort } from './check-output.ts';
 import { cleanupPort } from './cleanup.ts';
 import { registerDiskUsageHandler } from './disk-usage.ts';
 import { type EngineGit, treeKillState } from './runtime.ts';
-import { previewPorts } from './preview.ts';
+import { previewPorts, projectPlugin } from './preview.ts';
 import { gitMemoryPorts } from './memory-tree.ts';
 import { registerMemoryWithEval } from './memory-eval.ts';
 import { engineCatalog } from './project-workflows.ts';
 import { prFeedbackRegistrar } from './pr-feedback.ts';
+import { prHeadsInUse } from './pr-heads.ts';
 import { sessionDiffDeps } from './session-diff.ts';
 import { openedPrompts } from './workflow-opened.ts';
 import { projectConfigCheck } from './workflow-project-check.ts';
@@ -138,13 +141,18 @@ function libraryRegistrars({ userFiles, catalog, workflows, git, onError = () =>
     const { db } = r.services;
     const ports = { promptText: (file: string) => Promise.resolve(userFiles.promptText(file)) };
     registerWorkflowDryRunHandlers(r, { ...ports, dryRun: runDry });
-    registerWorkflowLibraryHandlers(r, ports, {
-      ...(git ? { config: projectConfigCheck({ git, db, appVersion, onError }), agents: agents(r) } : {}), onError,
-    });
+    const project = { ...(git ? { config: projectConfigCheck({ git, db, appVersion, onError }), agents: agents(r) } : {}), onError };
+    registerWorkflowLibraryHandlers(r, ports, project);
     if (!catalog) return;
-    const { promptFile, replaceable } = openedPrompts(catalog, userPromptReader(userFiles));
+    const existing = userPromptReader(userFiles);
+    const { promptFile, replaceable } = openedPrompts(catalog, existing);
     r.handle('workflow.promptFile', promptFile);
-    registerWorkflowStoreHandlers(r, { catalog, replaceable, onError, texts: workflowTextPort({ db, git, workflows, userFiles, onError }) });
+    const texts = workflowTextPort({ db, git, workflows, userFiles, onError });
+    registerWorkflowStoreHandlers(r, { catalog, replaceable, onError, texts });
+    const plugin = git ? projectPlugin({ git: git.git, db }) : undefined;
+    const kit = workflowKit({ ports: kitPorts(userFiles, catalog, { write: texts.write, existing }), needs: kitNeeds(r.services as AgentServices, project, plugin && ((projectId) => plugin({ projectId }))), onError });
+    r.handle('workflow.kitCheck', kit.check);
+    r.handle('workflow.kitImport', kit.import);
   }];
 }
 
@@ -170,7 +178,7 @@ export function handlerRegistrars(deps: RegistrarDeps): readonly HandlerRegistra
       appVersion,
       // Dọn worktree / branch remote (F10 R9, T-10-13): cần workspace git dùng chung.
       cleanup: git.workspace
-        ? cleanupPort({ git: git.git, workspace: git.workspace, gh: git.gh ?? null, beforeGit: deps.beforeGit, worktreesDir: homeRoot && path.join(homeRoot, 'worktrees') })
+        ? cleanupPort({ git: git.git, workspace: git.workspace, gh: git.gh ?? null, prHeads: () => prHeadsInUse(r.services.db), onError, beforeGit: deps.beforeGit, worktreesDir: homeRoot && path.join(homeRoot, 'worktrees') })
         : undefined,
       selfTest: deps.selfTest,
       repoRoot: repoRootPort(git.git), checksFile: checksFilePort(), // F08 R13, R16

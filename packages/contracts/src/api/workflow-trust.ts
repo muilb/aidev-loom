@@ -5,12 +5,13 @@ import { z } from 'zod';
 import { IdSchema } from '../common.ts';
 import { utf8Bytes } from '../memory.ts';
 import { agentSteps, WORKFLOW_LIMITS, WorkflowIdSchema, WorkflowSchema, type Workflow } from '../workflow.ts';
-import { stepTextFiles } from '../workflow-refs.ts';
+import { CustomRoleIdSchema, RoleInstructionsPathSchema } from '../roles.ts';
+import { stepRoleUses, stepTextFiles } from '../workflow-refs.ts';
 import { slashCommandOf, type SlashCall } from '../slash-command.ts';
 import { endpoint, OkOutputSchema } from './endpoint.ts';
 import { SessionBaseSchema } from './session.ts';
 import {
-  CommandTrustPathSchema, CommitShaSchema, UserWorkflowPathSchema, TrustLastCommitSchema, WORKFLOW_TRUST_LIMITS, WorkflowTrustFileSchema, WorkflowTrustPathSchema, WorkflowTrustStateSchema,
+  CommandTrustPathSchema, CommitShaSchema, isRepoTrustKind, RoleTrustPathSchema, UserWorkflowPathSchema, TrustLastCommitSchema, WORKFLOW_TRUST_LIMITS, WorkflowTrustFileSchema, WorkflowTrustPathSchema, WorkflowTrustStateSchema,
   type WorkflowTrustFile,
 } from './trust.ts';
 import { PREVIEW_NOTICE_LIMITS, PreviewNoticeSchema } from './workflow.ts';
@@ -83,6 +84,26 @@ export const WorkflowTrustCommandSchema = z.discriminatedUnion('status', [
 ]);
 export type WorkflowTrustCommand = z.infer<typeof WorkflowTrustCommandSchema>;
 
+/** `instructions`: nguyên văn trong `.aidev/roles.yaml`. */
+const instructed = { role: CustomRoleIdSchema, instructions: RoleInstructionsPathSchema };
+
+/** File hướng dẫn của một vai trò mà workflow dùng (F12 R6d), luôn đọc ở commit của repo. Như prompt, chỉ `complete` mới có mã. */
+export const WorkflowTrustRoleSchema = z.discriminatedUnion('status', [
+  z
+    .strictObject({
+      ...instructed, status: z.literal('complete'), path: RoleTrustPathSchema, sha256,
+      text: z.string().max(WORKFLOW_TRUST_LIMITS.promptBytes),
+      bytes: z.number().int().nonnegative().max(WORKFLOW_TRUST_LIMITS.promptBytes), ...reviewed,
+    })
+    .refine((r) => utf8Bytes(r.text) === r.bytes, { message: 'text_incomplete', path: ['text'] }),
+  z.strictObject({
+    ...instructed, status: z.literal('truncated'), text: z.string().max(WORKFLOW_TRUST_LIMITS.promptHead),
+    bytes: z.number().int().gt(WORKFLOW_TRUST_LIMITS.promptBytes),
+  }),
+  z.strictObject({ ...instructed, status: z.literal('unreadable'), problem: z.enum(WORKFLOW_PROMPT_PROBLEMS) }),
+]);
+export type WorkflowTrustRole = z.infer<typeof WorkflowTrustRoleSchema>;
+
 /**
  * Các lệnh mà workflow gọi trực tiếp, mỗi cách viết một mục, theo thứ tự bước. `textOf` trả nội dung `prompt_file`; undefined =
  * không đọc được đủ (workflow khi đó đã không tin cậy được) nên bỏ qua.
@@ -106,6 +127,16 @@ function commandsMatch(i: { workflow: Workflow; prompts: WorkflowTrustPrompt[]; 
     && have.every((c) => want.get(c.command) === (c.status === 'unreadable' && c.problem === 'dynamic_name'));
 }
 
+/** Mỗi vai trò có file hướng dẫn một mục, và chỉ vai trò workflow có dùng. */
+function rolesMatch(i: { workflow: Workflow; roles?: WorkflowTrustRole[] | undefined }): boolean {
+  const used = new Set(stepRoleUses(i.workflow).map((u) => u.role));
+  const have = (i.roles ?? []).map((r) => r.role);
+  return new Set(have).size === have.length && have.every((r) => used.has(r));
+}
+
+/** Mọi file chữ của màn tin cậy, trừ chính file workflow. */
+const contents = (i: { prompts: WorkflowTrustPrompt[]; commands?: WorkflowTrustCommand[] | undefined; roles?: WorkflowTrustRole[] | undefined }) => [...i.prompts, ...(i.commands ?? []), ...(i.roles ?? [])];
+
 const isUserPath = (p: string) => UserWorkflowPathSchema.safeParse(p).success;
 const promptFilesOf = (w: Workflow): Set<string> => new Set(stepTextFiles(w).map((f) => f.path));
 
@@ -127,6 +158,8 @@ export const WorkflowTrustInfoSchema = z
     workflow: WorkflowSchema,
     prompts: z.array(WorkflowTrustPromptSchema).max(WORKFLOW_LIMITS.maxSteps),
     commands: z.array(WorkflowTrustCommandSchema).max(WORKFLOW_LIMITS.maxSteps).optional(),
+    /** File hướng dẫn của vai trò (F12 R6d); vắng = không vai trò nào có. */
+    roles: z.array(WorkflowTrustRoleSchema).max(WORKFLOW_TRUST_LIMITS.roles).optional(),
     /** Như `workflow.preview`; màn tin cậy cần ít nhất `pr_without_approval`. */
     notices: z.array(PreviewNoticeSchema).max(PREVIEW_NOTICE_LIMITS.notices),
   })
@@ -140,24 +173,26 @@ export const WorkflowTrustInfoSchema = z
   .refine((i) => i.configSha !== null || i.source === 'user', { message: 'config_sha_required', path: ['configSha'] })
   .refine((i) => [i.file, ...i.prompts].every((f) => !('path' in f) || [isUserPath(f.path), f.lastCommit === null].every((user) => user === (i.source === 'user'))), { message: 'path_not_for_source', path: ['file'] })
   .refine((i) => (i.commands ?? []).every((c) => c.status !== 'complete' || c.lastCommit !== null), { message: 'command_needs_commit', path: ['commands'] })
+  .refine((i) => (i.roles ?? []).every((r) => r.status !== 'complete' || r.lastCommit !== null), { message: 'role_needs_commit', path: ['roles'] })
+  .refine(rolesMatch, { message: 'roles_must_match_workflow', path: ['roles'] })
   .refine(commandsMatch, { message: 'commands_must_match_workflow', path: ['commands'] })
-  .refine((i) => [...i.prompts, ...(i.commands ?? [])].reduce((n, p) => n + (p.status === 'complete' ? p.bytes : 0), 0) <= WORKFLOW_TRUST_LIMITS.promptTotalBytes, {
+  .refine((i) => contents(i).reduce((n, p) => n + (p.status === 'complete' ? p.bytes : 0), 0) <= WORKFLOW_TRUST_LIMITS.promptTotalBytes, {
     message: 'prompts_too_large',
     path: ['prompts'],
   })
   .refine(
-    (i) => (i.state === 'trusted') === (i.file.trust === 'trusted' && [...i.prompts, ...(i.commands ?? [])].every((p) => p.status === 'complete' && p.trust === 'trusted')),
+    (i) => (i.state === 'trusted') === (i.file.trust === 'trusted' && contents(i).every((p) => p.status === 'complete' && p.trust === 'trusted')),
     { message: 'state_mismatch', path: ['state'] },
   );
 export type WorkflowTrustInfo = z.infer<typeof WorkflowTrustInfoSchema>;
 
 /**
- * Danh sách `files` mà `workflow.trust` phải gửi, dựng từ `trustInfo` đã hiện; null = có prompt hay file lệnh không hiện đủ, không
+ * Danh sách `files` mà `workflow.trust` phải gửi, dựng từ `trustInfo` đã hiện; null = có prompt, file lệnh hay file hướng dẫn không hiện đủ, không
  * tin cậy được. Hai cách viết trỏ cùng một file chỉ tính một lần.
  */
-export function workflowTrustFiles(info: Pick<WorkflowTrustInfo, 'file' | 'prompts' | 'commands'>): WorkflowTrustFile[] | null {
+export function workflowTrustFiles(info: Pick<WorkflowTrustInfo, 'file' | 'prompts' | 'commands' | 'roles'>): WorkflowTrustFile[] | null {
   const files = new Map<string, WorkflowTrustFile>();
-  for (const [kind, list] of [['prompt', info.prompts], ['command', info.commands ?? []]] as const) {
+  for (const [kind, list] of [['prompt', info.prompts], ['command', info.commands ?? []], ['role', info.roles ?? []]] as const) {
     for (const f of list) {
       if (f.status !== 'complete') return null;
       files.set(f.path, { kind, path: f.path, sha256: f.sha256 });
@@ -174,7 +209,7 @@ export function workflowFilesHashInput(files: readonly WorkflowTrustFile[]): str
 /**
  * Workflow project `id` ở commit nào: `base` như `session.create`; `forkFrom` = session nguồn, commit như `session.fork` (F10 R8);
  * vắng cả hai = commit cấu hình mặc định. Engine tự tìm commit, không nhận sha tuỳ ý. `source` `user`: `projectId` là project sẽ chạy,
- * để đọc file lệnh của repo mà prompt gọi; vắng = session không có project.
+ * để đọc file lệnh và file hướng dẫn của repo; vắng = session không có project.
  */
 const at = { source: z.literal('user').optional(), projectId: IdSchema.optional(), id: WorkflowIdSchema, base: SessionBaseSchema.optional(), forkFrom: IdSchema.optional() };
 const oneCommit = (i: { base?: unknown; forkFrom?: unknown }) => i.base === undefined || i.forkFrom === undefined;
@@ -195,9 +230,9 @@ export const WorkflowTrustInputSchema = z
   .refine(oneCommit, oneCommitError)
   .refine(withProject, withProjectError)
   .refine((i) => (i.configSha === null) === (i.projectId === undefined), { message: 'config_sha_required', path: ['configSha'] })
-  .refine((i) => i.files.every((f) => f.kind === 'command' || isUserPath(f.path) === (i.source === 'user')), { message: 'path_not_for_source', path: ['files'] })
+  .refine((i) => i.files.every((f) => isRepoTrustKind(f.kind) || isUserPath(f.path) === (i.source === 'user')), { message: 'path_not_for_source', path: ['files'] })
   .refine((i) => i.files.filter((f) => f.kind === 'workflow').length === 1, { message: 'one_workflow_file', path: ['files'] })
-  .refine((i) => (['prompt', 'command'] as const).every((k) => i.files.filter((f) => f.kind === k).length <= WORKFLOW_LIMITS.maxSteps), { message: 'too_many_files', path: ['files'] })
+  .refine((i) => (['prompt', 'command'] as const).every((k) => i.files.filter((f) => f.kind === k).length <= WORKFLOW_LIMITS.maxSteps) && i.files.filter((f) => f.kind === 'role').length <= WORKFLOW_TRUST_LIMITS.roles, { message: 'too_many_files', path: ['files'] })
   .refine((i) => new Set(i.files.map((f) => `${f.kind}:${f.path}`)).size === i.files.length, { message: 'duplicate_file', path: ['files'] });
 
 export const workflowTrustCommands = {

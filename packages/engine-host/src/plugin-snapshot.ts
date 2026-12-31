@@ -222,8 +222,7 @@ const pluginMessage = (err: unknown): string =>
 const pluginFailure = (err: unknown): ApiFailure =>
   new ApiFailure(apiError('validation_failed', pluginMessage(err), { reason: err instanceof TooLarge ? 'plugin_too_large' : 'plugin_failed' }));
 
-const entriesOf = (s: PluginSnapshot | undefined): { name: string; commands: readonly string[] } =>
-  ({ name: PLUGIN_NAME, commands: s ? pluginEntries(s.files.map((f) => f.path)).commands : [] });
+const entriesOf = (s: PluginSnapshot | undefined): Pick<WorkflowPlugin, 'name' | 'commands' | 'skills'> => ({ name: PLUGIN_NAME, ...pluginEntries(s?.files.map((f) => f.path) ?? []) });
 
 const PREVIEW_CACHE_MAX = 20;
 

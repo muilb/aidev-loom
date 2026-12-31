@@ -17,6 +17,10 @@ import { roleAssignment } from './resolve.ts';
 export interface ProjectRolesRead {
   items: readonly RoleDefinition[];
   errors: readonly ConfigFileError[];
+  /** Id mục sai có khai file hướng dẫn (F12 R6d); vắng = không có. */
+  rejected?: readonly string[];
+  /** File có mặt mà cả file không đọc được (YAML hỏng, `schema` sai hay mới hơn app). */
+  unreadable?: true;
   /** File ở working tree khác commit cấu hình (thay đổi chưa có hiệu lực). */
   uncommitted: boolean;
 }
@@ -138,6 +142,7 @@ function itemOf(def: RoleDefinition, source: 'app' | 'project', projectId: strin
   return {
     id: def.id, base: def.base, source, projectId, label: def.label,
     ...(def.description !== undefined ? { description: def.description } : {}),
+    ...(def.instructions !== undefined ? { instructions: def.instructions } : {}),
     chain: def.chain ?? null,
     ...(def.diversity ? { diversity: def.diversity } : {}),
     ...(def.onUnavailable ? { onUnavailable: def.onUnavailable } : {}),

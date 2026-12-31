@@ -2,7 +2,7 @@
 // đúng commit đã chốt, tin cậy lại sau fetch, namespace / git lfs.
 import path from 'node:path';
 import { type ApiFailure, type SessionBase, type Workflow, type WorkspacePin, WorkspacePinSchema } from '@aidev/contracts';
-import type { ProjectGatePinned } from '@aidev/kernel';
+import type { ProjectGatePinned, PrTarget } from '@aidev/kernel';
 import { kernelEnv, type KernelEnv } from '@aidev/kernel/testing';
 import { afterEach, describe, expect, it } from 'vitest';
 import {
@@ -70,6 +70,8 @@ function fakeWorkspace() {
     lfs: false,
     lfsAvailable: false,
     submodules: false,
+    /** Commit cuối của PR trên remote; điểm rẽ luôn là FEAT. */
+    prHead: 'd'.repeat(40),
     calls: [] as string[],
   };
   const port: WorkspacePrecheckPort = {
@@ -93,6 +95,11 @@ function fakeWorkspace() {
       return state.fetchFails ? { baseSha: sha, baseRef: `origin/${baseBranch}`, stale: true } : { baseSha: sha, baseRef: `origin/${baseBranch}`, fetchedAt: 5_000, stale: false };
     },
     namespaceTaken: async () => state.taken,
+    async prHead({ number, headSha, targetBranch }) {
+      state.calls.push(`pr ${number} ${targetBranch}`);
+      if (state.fetchFails) return { error: 'base_unavailable', message: 'mất mạng' };
+      return headSha === state.prHead ? { baseSha: FEAT } : { moved: true };
+    },
     brokenRecord: async () => state.broken,
     async baseFeatures({ sha }) {
       state.calls.push(`features ${sha.slice(0, 1)}`);
@@ -110,10 +117,10 @@ const wf = (...uses: [string, Record<string, unknown>?][]): Workflow =>
 const AGENT: [string, Record<string, unknown>] = ['agent', { role: 'builder' }];
 const CHECK: [string, Record<string, unknown>] = ['check', { checks: ['unit'] }];
 
-async function setup() {
+async function setup(repoOver: Record<string, unknown> = {}) {
   env = kernelEnv();
   const repo = fakeRepo();
-  repo.add(A);
+  repo.add(A, repoOver);
   const cfg = refConfig();
   cfg.set('origin/main', OLD, checks('pnpm test'));
   cfg.set('main', OLD, checks('pnpm test'));
@@ -127,7 +134,7 @@ async function setup() {
     real,
     check: (req: { projectId: string; workflow: Workflow; writes: boolean }) => real.check({ projectId: req.projectId, entry: entry(req.workflow), writes: req.writes, pin: null }),
     /** Như lõi với workflow có worktree: chốt base, kiểm phần của worktree rồi kiểm ở đó. */
-    async prepare(req: { projectId: string; workflow: Workflow; writes: boolean; base?: SessionBase; forkSha?: string }): Promise<ProjectGatePinned<WorkspacePin | null>> {
+    async prepare(req: { projectId: string; workflow: Workflow; writes: boolean; base?: SessionBase; forkSha?: string; fromPr?: PrTarget }): Promise<ProjectGatePinned<WorkspacePin | null>> {
       const p = await real.pin(req);
       if (p.blocked) return p;
       if (p.pin === null) return { blocked: null, pin: null };
@@ -167,6 +174,33 @@ describe('service-project — tiền kiểm workspace khi tạo session (T-10-08
     expect(cfg.reads).toContain(`doc ${NEW} .aidev/checks.yaml`);
     expect(cfg.reads.filter((x) => x.startsWith('read ')).every((x) => x === `read ${NEW}`)).toBe(true);
     expect(cfg.reads.some((x) => x.startsWith('doc main ') || x === 'doc origin/main .aidev/checks.yaml')).toBe(false);
+  });
+
+  it('AC-10-46 (F10 R18): bắt đầu từ PR → base là điểm rẽ của PR, mọi file .aidev/ đọc ở branch base của project; submodule, LFS của PR không tính', async () => {
+    const { gate, cfg, ws, id, project } = await setup();
+    ws.state.remote.set('main', NEW);
+    Object.assign(ws.state, { lfs: true, submodules: true });
+    cfg.set(NEW, NEW, checks('pnpm test'));
+    cfg.set(FEAT, FEAT, checks('lệnh của PR'));
+    cfg.reads.length = 0;
+    const fromPr: PrTarget = { prUrl: 'https://github.com/a/b/pull/7', number: 7, headSha: ws.state.prHead, targetBranch: 'release', fork: true };
+    const run = (over: Partial<PrTarget> = {}) => gate.prepare({ projectId: id, workflow: wf(AGENT, CHECK), writes: false, fromPr: { ...fromPr, ...over } });
+    expect(await run()).toEqual({
+      blocked: null,
+      pin: {
+        user: 'le-ba-mui', baseSha: FEAT, baseBranch: 'release', baseRef: 'origin/release', fetchedAt: 5_000, lfs: false, submodules: false, projectBase: true,
+        fromPr: { ...fromPr, configSha: NEW },
+      },
+    });
+    expect(cfg.reads.filter((x) => x.startsWith('read ') || x.includes('checks.yaml')).every((x) => x.includes(NEW))).toBe(true);
+    expect(await project()).toMatchObject({ lastFetchAt: 5_000, trust: { state: 'trusted' } });
+    // AC-10-48: PR đã có commit mới.
+    expect(blockedOf(await run({ headSha: OLD }))).toMatchObject({ code: 'conflict', reason: 'pr_head_moved' });
+    // Không tải được branch base của project: không dùng bản cũ thay, và chưa đụng tới PR.
+    ws.state.calls.length = 0;
+    ws.state.fetchFails = true;
+    expect(blockedOf(await run())).toMatchObject({ reason: 'base_unavailable' });
+    expect(ws.state.calls.some((c) => c.startsWith('pr '))).toBe(false);
   });
 
   it('F12 R2b: sau fetch tập lệnh ở base mới đổi → trust_required + event, project ghi tập lệnh mới', async () => {
@@ -230,6 +264,25 @@ describe('service-project — tiền kiểm workspace khi tạo session (T-10-08
     const r = await gate.prepare({ projectId: id, workflow: wf(AGENT), writes: false, base: { kind: 'local', branch: 'main' } });
     expect(r).toMatchObject({ blocked: null, pin: { baseSha: OLD, baseRef: 'main', projectBase: false } });
     expect(ws.state.calls).toContain('resolve local main');
+  });
+
+  it('T-12-63, F12 R2b: không có remote, commit lệnh mới → bị chặn và project thành "cần tin cậy lại"; tin cậy lại thì tạo được. Có remote mà chọn base local → không ghi vào project', async () => {
+    const local = { kind: 'local', branch: 'main' } as const;
+    const req = { workflow: wf(AGENT, CHECK), writes: false, base: local };
+    for (const remote of [false, true]) {
+      const { gate, cfg, ws, id, project } = await setup(remote ? {} : { remote: null, remoteDefaultBranch: null, headBranch: 'main' });
+      expect((await gate.prepare({ projectId: id, ...req })).blocked).toBeNull();
+      cfg.set('main', NEW, checks('pnpm test --all'));
+      ws.state.local.set('main', NEW);
+      expect(blockedOf(await gate.prepare({ projectId: id, ...req }))).toMatchObject({ code: 'trust_required' });
+      expect((await project()).trust.state).toBe(remote ? 'trusted' : 'needs_retrust');
+      if (!remote) {
+        const info = await env.call('project.trustInfo', { projectId: id });
+        await env.call('project.trust', { projectId: id, configSha: info.configSha, commandsHash: info.commandsHash });
+        expect((await gate.prepare({ projectId: id, ...req })).blocked).toBeNull();
+        env.close();
+      }
+    }
   });
 
   it('chưa từng fetch được origin/<base> → base_unavailable, trước cả tin cậy (chưa có commit cấu hình để đọc)', async () => {

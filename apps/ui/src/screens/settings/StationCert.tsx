@@ -27,7 +27,7 @@ export function StationCert({ address, fingerprint, previous, onConfirmed, onRej
   const confirm = useStationCommand('board.confirmCert');
   const errorText = useStationError();
   // Bước mới hiện ra: trình đọc màn hình đọc dấu, Tab đi tiếp vào hai nút.
-  useEffect(() => box.current?.focus(), []);
+  useEffect(() => void box.current?.focus(), []);
   return (
     <div ref={box} className="st-cert-check" role="group" aria-labelledby={`${id}-title`} aria-describedby={`${id}-now ${id}-hint`} tabIndex={-1}>
       <h4 id={`${id}-title`}>{t('station.cert.title')}</h4>

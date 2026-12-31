@@ -394,6 +394,15 @@ describe('kernel — ctx.git (T-10-09)', () => {
     expect(seen.pr.at(-1)).toEqual({ kind: 'pr', url: PR.prUrl, continued: true, bodyUpdated: false, pushedSha: expect.any(String) });
   });
 
+  it('F10 R20: session bắt đầu từ một PR tới bước git.pr → failed, không đẩy, không tạo PR', async () => {
+    const fromPr = { prUrl: PR.prUrl, number: 7, headSha: BASE, targetBranch: 'main', fork: false, configSha: BASE };
+    const { h: c, git } = setup(TO_PR, { pin: { ...PIN, fromPr } });
+    const s = await create(c);
+    await c.settle();
+    expect(c.row(s.id)).toMatchObject({ state: 'failed', stateReason: 'workspace_error' });
+    expect(git.calls.map((x) => x.op).filter((op) => ['push', 'pushContinued', 'createPr'].includes(op))).toEqual([]);
+  });
+
   it('AC-10-30: PR đã đổi → bước failed, chạy tiếp vẫn chặn; "Mở PR mới" → đẩy lên branch riêng, tạo PR mới', async () => {
     const { h: c, git, seen } = setup(TO_PR, { pin: { ...PIN, continues: PR }, refuse: () => 'pr_head_moved' });
     const s = await create(c);

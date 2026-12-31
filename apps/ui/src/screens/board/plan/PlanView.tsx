@@ -16,7 +16,7 @@ export function PlanView(props: PlanViewProps) {
   const plan = usePlan(projectId, () => ({ sprint: toPlanSprint(suggestSprint(sortSprints(board.sprints)[0], dayKey(new Date()))), items: [] }));
   const title = useRef<HTMLHeadingElement>(null);
   // Tải xong thì tiêu đề là phần tử khác, nên đặt focus lại. Đặt ngay lúc gắn vào màn: chậm một nhịp thì giật mất focus của ô vừa bấm.
-  useLayoutEffect(() => title.current?.focus({ preventScroll: true }), [plan.ready]);
+  useLayoutEffect(() => void title.current?.focus({ preventScroll: true }), [plan.ready]);
   const heading = (
     <h2 id="bd-plan-title" ref={title} tabIndex={-1}>
       {t('plan.title')}

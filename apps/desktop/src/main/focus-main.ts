@@ -3,9 +3,9 @@
 // (target đã kiểm) CHỈ tới renderer của cửa sổ chính; renderer nghe bằng `window.aidev.window.onNavigate(cb)` và gọi
 // `navigate(screen, location, target)` (thông báo OS dùng chung đường này, T-16-33). Không import electron.
 
-/** Chỗ cần tới trong màn (`ScreenTarget` của khung UI): thẻ approval, provider ở Settings › Agent, thẻ ở Bảng việc. */
+/** Chỗ cần tới trong màn (`ScreenTarget` của khung UI): thẻ approval, provider ở Settings › Agent, thẻ ở Bảng việc, lượt chat có workflow nháp. */
 export interface NavigateCard {
-  kind: 'approval' | 'provider' | 'card';
+  kind: 'approval' | 'provider' | 'card' | 'draft';
   id: string;
 }
 
@@ -51,11 +51,13 @@ function isToken(v: unknown): v is string {
   return typeof v === 'string' && LOCATION_RE.test(v);
 }
 
+const CARD_KINDS = new Set<unknown>(['approval', 'provider', 'card', 'draft'] satisfies NavigateCard['kind'][]);
+
 function parseCard(raw: unknown): NavigateCard | null {
   if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) return null;
   const { kind, id, ...rest } = raw as Record<string, unknown>;
-  if (Object.keys(rest).length > 0 || (kind !== 'approval' && kind !== 'provider' && kind !== 'card') || !isToken(id)) return null;
-  return { kind, id };
+  if (Object.keys(rest).length > 0 || !CARD_KINDS.has(kind)  || !isToken(id)) return null;
+  return { kind: kind as NavigateCard['kind'], id };
 }
 
 /** Phần cửa sổ chính mà focusMain cần. */

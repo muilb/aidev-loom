@@ -1,6 +1,6 @@
 // Gom tệp ngôn ngữ thành `resources` của i18next, và dạng gộp cho bản build (T-16-36).
 // Hai ngôn ngữ có cùng cây khoá (scripts/i18n-check.ts ép), nên bản build chỉ mang cây khoá một lần:
-// lá là các chuỗi theo thứ tự `langs`, nối bằng `sep`. `unpackResources` dựng lại đúng `resources` ban đầu lúc mở app.
+// lá là các chuỗi theo thứ tự `langs`, nối bằng `sep`; lá lặp lại một lá trước đó thì là số thứ tự của lá đó. `unpackResources` dựng lại đúng `resources` ban đầu lúc mở app.
 import type { Resource, ResourceLanguage } from 'i18next';
 
 export type LocaleModules = Record<string, { default: unknown }>;
@@ -18,7 +18,8 @@ export function buildResources(modules: LocaleModules): Resource {
   return out;
 }
 
-export type PackedNode = string | { readonly [key: string]: PackedNode };
+/** Số = lá thứ mấy, đếm theo thứ tự duyệt cây và không tính các lá là số. */
+export type PackedNode = string | number | { readonly [key: string]: PackedNode };
 export interface PackedResources {
   langs: readonly string[];
   /** Ký tự không có trong chuỗi nào; ngắn hơn hẳn một mảng ở mỗi lá. */
@@ -38,23 +39,36 @@ function packNode(nodes: readonly unknown[], sep: string, at: string): PackedNod
   return Object.fromEntries([...keys].map((k) => [k, packNode(objects.map((o) => o[k]), sep, at ? `${at}.${k}` : k)]));
 }
 
+/** Thay lá đã gặp bằng số thứ tự của nó. */
+function shareLeaves(node: PackedNode, seen: Map<string, number>): PackedNode {
+  if (typeof node === 'object') return Object.fromEntries(Object.entries(node).map(([k, v]) => [k, shareLeaves(v, seen)]));
+  if (typeof node === 'number') return node;
+  const first = seen.get(node);
+  if (first !== undefined) return first;
+  seen.set(node, seen.size);
+  return node;
+}
+
 /** Gộp các ngôn ngữ thành một cây khoá. Thiếu khoá ở một ngôn ngữ → lỗi (không âm thầm mất chuỗi). */
 export function packResources(resources: Resource): PackedResources {
   const langs = Object.keys(resources).sort();
   const all = JSON.stringify(resources);
   const sep = SEPARATORS.find((s) => !all.includes(JSON.stringify(s).slice(1, -1)));
   if (sep === undefined) throw new Error('Chuỗi giao diện dùng hết các ký tự ngăn: thêm một ký tự vào SEPARATORS');
-  return { langs, sep, tree: packNode(langs.map((l) => resources[l]), sep, '') };
+  return { langs, sep, tree: shareLeaves(packNode(langs.map((l) => resources[l]), sep, ''), new Map()) };
 }
 
 type Tree = { [key: string]: string | Tree };
 
-function pick(node: PackedNode, sep: string, lang: number): string | Tree {
-  if (typeof node === 'string') return node.split(sep)[lang] ?? '';
-  return Object.fromEntries(Object.entries(node).map(([k, v]) => [k, pick(v, sep, lang)]));
+function pick(node: PackedNode, sep: string, lang: number, leaves: string[]): string | Tree {
+  if (typeof node === 'number') return leaves[node] ?? '';
+  if (typeof node === 'object') return Object.fromEntries(Object.entries(node).map(([k, v]) => [k, pick(v, sep, lang, leaves)]));
+  const text = node.split(sep)[lang] ?? '';
+  leaves.push(text);
+  return text;
 }
 
 /** Nghịch đảo của `packResources`. */
 export function unpackResources({ langs, sep, tree }: PackedResources): Resource {
-  return Object.fromEntries(langs.map((l, i) => [l, pick(tree, sep, i) as ResourceLanguage]));
+  return Object.fromEntries(langs.map((l, i) => [l, pick(tree, sep, i, []) as ResourceLanguage]));
 }

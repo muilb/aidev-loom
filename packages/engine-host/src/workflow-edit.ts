@@ -20,15 +20,17 @@ export interface WorkflowTextDeps {
   onError?: ((err: unknown) => void) | undefined;
 }
 
-/** Không đủ hay không phải UTF-8 → null: đưa bản méo cho người dùng sửa rồi lưu là mất chữ gốc. */
-function wholeText(blob: PromptBlob): string | null {
-  if (!('data' in blob) || blob.data.length !== blob.bytes || blob.bytes > WORKFLOW_TRUST_LIMITS.promptBytes) return null;
+/** Không phải UTF-8 → null: đưa bản méo cho người dùng sửa rồi lưu là mất chữ gốc. */
+export function utf8Text(data: Uint8Array): string | null {
   try {
-    return new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(blob.data);
+    return new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(data);
   } catch {
     return null;
   }
 }
+
+const wholeText = (blob: PromptBlob): string | null =>
+  !('data' in blob) || blob.data.length !== blob.bytes || blob.bytes > WORKFLOW_TRUST_LIMITS.promptBytes ? null : utf8Text(blob.data);
 
 /** Lỗi đường dẫn thành lỗi của lệnh; câu lỗi không có đường dẫn. */
 function guarded<T>(where: string, fn: () => T, verb = 'ghi được vào'): T {

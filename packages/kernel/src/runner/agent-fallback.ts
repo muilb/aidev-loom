@@ -3,9 +3,10 @@
 // chuyển: mọi bước sau của vai trò đó trong session dùng agent mới, kể cả sau khi engine mở lại. Tham số `role` ở file này là KHOÁ trong
 // `snapshot.agents`: tên vai trò, hoặc `<bước>#<thứ tự>` của reviewer trong bước `review` (T-07-05), khi đó chỉ reviewer đó đổi agent.
 import {
-  AGENT_ROLES, REVIEWER_KEY, WorkspacePinSchema, type AgentChoice, type AgentRole, type Db, type DomainEventPayloads, type RoleAssignment,
+  AGENT_ROLES, REVIEWER_KEY, pinConfigSha, type AgentChoice, type AgentRole, type Db, type DomainEventPayloads, type RoleAssignment,
 } from '@aidev/contracts';
 import type { KernelServices } from '../services.ts';
+import { pinOf } from '../session/pr-start.ts';
 import { requireSessionRow } from '../session/repo.ts';
 import type { KernelRuntime } from '../session/runtime.ts';
 import type { ResolvedRole, Snapshot } from './snapshot.ts';
@@ -68,7 +69,7 @@ function baseOf(d: FallbackDeps, key: string): AgentRole | null {
 }
 
 /** Bước `review` của một khoá reviewer; khoá là tên vai trò → null. Chiều ngược của `reviewerKey`, nơi duy nhất tách khoá này. */
-const reviewStepOf = (key: string): string | null => (REVIEWER_KEY.test(key) ? key.slice(0, key.lastIndexOf('#')) : null);
+export const reviewStepOf = (key: string): string | null => (REVIEWER_KEY.test(key) ? key.slice(0, key.lastIndexOf('#')) : null);
 
 /** Hai khoá là hai reviewer của cùng một bước `review`. */
 const peers = (a: string, b: string): boolean => a !== b && reviewStepOf(a) !== null && reviewStepOf(a) === reviewStepOf(b);
@@ -126,7 +127,8 @@ export async function switchAgent(d: FallbackDeps, role: string, reason: Fallbac
   const used = usedAgents(db, d.sessionId, role, r);
   const from = used.at(-1) as AgentChoice;
   const row = requireSessionRow(db, d.sessionId);
-  const at = row.workspacePinJson === null ? {} : { configAt: WorkspacePinSchema.parse(JSON.parse(row.workspacePinJson)).baseSha };
+  const pin = pinOf(row);
+  const at = pin === null ? {} : { configAt: pinConfigSha(pin), fromPr: pin.fromPr !== undefined };
   const allowed = d.snapshot.team?.restrict.providers;
   const skipped: NonNullable<Fallback['skipped']> = [];
   try {
@@ -157,4 +159,14 @@ export async function switchAgent(d: FallbackDeps, role: string, reason: Fallbac
     return null;
   }
   return skipped.length > 0 ? 'no_image' : null;
+}
+
+/** `switchAgent` lần lượt: hai reviewer chạy cùng lúc (T-07-21) cùng hết hạn mức thì lần sau thấy lựa chọn của lần trước. */
+export function oneSwitchAtATime(d: FallbackDeps): (role: string, reason: FallbackReason, images?: boolean) => ReturnType<typeof switchAgent> {
+  let last: Promise<unknown> = Promise.resolve();
+  return (role, reason, images) => {
+    const mine = last.then(() => switchAgent(d, role, reason, images));
+    last = mine.catch(() => undefined);
+    return mine;
+  };
 }
