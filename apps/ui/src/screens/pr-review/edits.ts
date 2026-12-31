@@ -5,7 +5,7 @@ export interface Edits {
   picked: ReadonlyMap<string, boolean>;
   texts: ReadonlyMap<string, string>;
   summary: string;
-  /** "Lời của bạn" ở lần gửi gần nhất. */
+  /** "Lời của bạn" ở lần đã gửi mà chưa chắc đã lên PR; lần bấm bị từ chối không tính. */
   sent: string | null;
   /** Commit cuối của PR mà người dùng đã đồng ý đăng dù nó có sau lúc review; PR đổi tiếp thì phải đồng ý lại. */
   allowed: string | null;
