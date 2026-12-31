@@ -34,6 +34,7 @@
     "tooManyPixels": "Ảnh có hơn {{pixels}} điểm ảnh. Hãy thu nhỏ hoặc cắt bớt ảnh.",
     "unreadableImage": "Không mở được ảnh này. File có thể đã hỏng.",
     "folder": "Không đính kèm được thư mục. Hãy chọn từng file.",
+    "tooManyDrafts": "App đang giữ {{limit}} file đính kèm chưa gửi nên không nhận thêm. Hãy gửi hoặc bỏ bớt file ở các ô nhập khác, rồi bỏ file này ra và đính kèm lại.",
     "failed": "Chưa đính kèm được. Hãy bỏ ra rồi thử lại."
   },
   "limit": {

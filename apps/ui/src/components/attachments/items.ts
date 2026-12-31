@@ -1,12 +1,13 @@
 // Một ô đính kèm và trạng thái chung của các ô ở một ô nhập (F18 R2, §5).
-import type { Attachment, AttachmentLimitProblem, AttachmentRef } from '@aidev/contracts';
+import type { Attachment, AttachmentLimitProblem, AttachmentRef, TextEncoding } from '@aidev/contracts';
 import type { AttachmentProblemReason } from './problem.ts';
 
 /** Lấy từ đâu: file người dùng đưa vào (giữ lại để đọc bằng bảng mã khác), hay đính kèm đã gửi của session khác. */
 export type AttachmentSource = { file: File; folder?: boolean } | { from: AttachmentRef };
 /** `gone`: file nguồn đã dọn. Ô chỉ để báo tên, không gửi và không chặn gửi (R21). */
 export type AttachmentResult = { status: 'ready'; attachment: Attachment } | { status: 'failed'; reason: AttachmentProblemReason } | { status: 'gone' };
-export type AttachmentItem = { key: number; name: string; source?: AttachmentSource } & ({ status: 'working' } | AttachmentResult);
+/** `encoding`: bảng mã người dùng đã chọn; vắng = để engine tự nhận. */
+export type AttachmentItem = { key: number; name: string; source?: AttachmentSource; encoding?: TextEncoding } & ({ status: 'working' } | AttachmentResult);
 
 /** `blocked`: có ô không nhận được hoặc vượt trần. Chưa bỏ ra thì chưa gửi, để không gửi thiếu so với những gì đang thấy. */
 export type AttachmentsState = 'empty' | 'working' | 'blocked' | 'ready';

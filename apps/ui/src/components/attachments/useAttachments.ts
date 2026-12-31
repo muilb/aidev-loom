@@ -34,10 +34,10 @@ export function useAttachments(to: 'message' | 'request', { sessionImages = 0, i
   const [items, setItems] = state ?? own;
   const [tooMany, setTooMany] = useState(false);
   const put = (key: number, next: (i: AttachmentItem) => AttachmentItem) => setItems((all) => all.map((i) => (i.key === key ? next(i) : i)));
-  const base = ({ key, name, source }: AttachmentItem) => ({ key, name, ...(source && { source }) });
+  const base = ({ key, name, source, encoding }: AttachmentItem) => ({ key, name, ...(source && { source }), ...(encoding && { encoding }) });
   const { read, discard, forget, forgetAll } = useReadQueue((key, result) => put(key, (i) => ({ ...base(i), ...result })));
   const start = (added: readonly AttachmentItem[]) => {
-    for (const i of added) if (i.status === 'working' && i.source) read(i.key, i.source);
+    for (const i of added) if (i.status === 'working' && i.source) read(i.key, i.source, i.encoding);
   };
   const append = (added: readonly AttachmentItem[]) => {
     setItems((all) => [...all, ...added]);
@@ -70,7 +70,7 @@ export function useAttachments(to: 'message' | 'request', { sessionImages = 0, i
       const item = items.find((i) => i.key === key);
       if (!item?.source) return;
       drop(item);
-      put(key, (i) => ({ ...base(i), status: 'working' }));
+      put(key, (i) => ({ ...base(i), encoding, status: 'working' }));
       read(key, item.source, encoding);
     },
     take() {

@@ -20,6 +20,7 @@ import { memoryTotals, registerChatListHandlers, registerTreeViewHandlers, regis
 import { type LayeredCatalog, registerWorkflowCatalogHandlers, type WorkflowSourcePort } from '@aidev/service-workflow-catalog';
 import { registerWorkflowDryRunHandlers } from '@aidev/service-workflow-dry-run';
 import { type PreviewPorts, registerWorkflowLibraryHandlers, registerWorkflowPreviewHandler, registerWorkflowStoreHandlers } from '@aidev/service-workflow-library';
+import { registerAttachments } from './attachments.ts';
 import { anchorFileReader } from './audit.ts';
 import type { ReworkPort } from '@aidev/service-board';
 import { boardRegistrar, cardInReview } from './board.ts';
@@ -172,6 +173,7 @@ export function handlerRegistrars(deps: RegistrarDeps): readonly HandlerRegistra
     : (r) => registerProjectHandlers(r, { checkRoles: implementerChainCheck(r.services) });
   const homeRoot = diagnostics?.home?.root;
   const tree = treeRegistrar(git, dispatch, homeRoot);
+  const attachments: HandlerRegistrar[] = homeRoot ? [(r) => registerAttachments(r, { home: homeRoot, onError: onError ?? (() => {}) })] : [];
   // `project.diskUsage` (F12 R3d, T-12-32): đo nền dưới `<AIDEV_HOME>`; vắng → không đăng ký (`unsupported`).
   const diskUsage: HandlerRegistrar[] = homeRoot ? [(r) => registerDiskUsageHandler(r, { home: homeRoot, onError, onClose: deps.onClose })] : [];
   let boardEdited = (): void => undefined;
@@ -210,7 +212,7 @@ export function handlerRegistrars(deps: RegistrarDeps): readonly HandlerRegistra
     registerAppHandlers,
     registerSessionHandlers, registerSchedulerHandlers, registerRunnerHandlers, registerBudgetHandlers,
     registerRecoverHandlers, registerGuardHandlers, registerChatHandlers, registerChatListHandlers,
-    project, ...diskUsage, settings, agents, diag,
+    project, ...diskUsage, ...attachments, settings, agents, diag,
     tree, catalog, ...libraryRegistrars(deps, agentConfig, appVersion), ...trustRegistrars(deps), registerFindingsHandlers, registerReviewHandlers,
     // Hàng / thẻ "Cần bạn" (T-09-07, T-09-13): chỉ đọc DB. `session.steps` / `memoryUsage` / `audit.list` / `usage.report` /
     // `session.checks` đăng ký cùng `tree`; `session.diff` cũng vậy khi có git.
