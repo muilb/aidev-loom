@@ -69,7 +69,8 @@ function isNonNegInt(v: unknown): v is number {
   return typeof v === 'number' && Number.isInteger(v) && v >= 0;
 }
 
-function patternOk(p: unknown): boolean {
+/** Biểu thức chính quy đúng cú pháp, đọc cùng kiểu với lúc so giá trị (`u`). */
+export function patternOk(p: unknown): boolean {
   if (typeof p !== 'string') return false;
   try {
     new RegExp(p, 'u');

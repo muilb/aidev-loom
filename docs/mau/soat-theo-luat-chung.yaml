@@ -35,6 +35,7 @@ steps:
         Yêu cầu ban đầu: {{session.request}}
 
         Chỉ báo lỗi do phần vừa đổi gây ra. Có lỗi thì trả verdict là fail và liệt kê từng lỗi, không thì trả pass và để findings rỗng.
+        Lỗi báo lại từ lần soát trước thì ghi id của nó vào ref, lỗi mới thì ref là null.
       output_schema:
         type: object
         additionalProperties: false
@@ -46,8 +47,9 @@ steps:
             items:
               type: object
               additionalProperties: false
-              required: [message, file, line, severity]
+              required: [ref, message, file, line, severity]
               properties:
+                ref: { type: [string, "null"] }
                 message: { type: string }
                 file: { type: [string, "null"] }
                 line: { type: [integer, "null"] }

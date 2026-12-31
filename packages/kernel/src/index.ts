@@ -6,6 +6,7 @@ export { createProviderRegistry } from './provider-registry.ts';
 export type { CapabilityCheck, CapabilityRejection, ListedProvider, ModelLists, ModelListView, ProviderRegistry } from './provider-registry.ts';
 export type * from './services.ts';
 export * from './events/index.ts';
+export { normalizeFile } from './finding-file.ts';
 // Luồng A
 export * from './session/index.ts';
 export * from './scheduler/index.ts';

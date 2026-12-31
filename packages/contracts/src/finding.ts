@@ -28,7 +28,8 @@ export const REVIEWER_KEY = /^[a-z][a-z0-9-]{0,39}#[1-9]$/;
  * `StepContext.feedback`: finding đã lưu, có `id`, chỉ `open` / `reopened` (không bao giờ `dismissed`, INV-18).
  * `file`, `line` được `null` (ví dụ thiếu AC, F07 R2). `reporter`: reviewer nào báo, chỉ bước `review` ghi; hai reviewer cùng
  * báo một lỗi là hai mục, lõi gộp thành một finding với hai lần báo (F07 R5). `fallback`: finding dự phòng của `fail_when`, chứa cả câu
- * trả lời vì agent không nêu lỗi nào theo khuôn (F06 R18).
+ * trả lời vì agent không nêu lỗi nào theo khuôn (F06 R18). `sameAs`: finding này trùng với một finding khác của cùng lần chạy,
+ * ghi theo khoá của finding được giữ (`id` đã lưu, hoặc fingerprint nếu là finding mới); chỉ `ctx.review.merge` đặt (T-07-18).
  */
 export const FindingSchema = z.strictObject({
   id: IdSchema.optional(),
@@ -40,5 +41,6 @@ export const FindingSchema = z.strictObject({
   state: z.enum(['open', 'reopened']).optional(),
   reporter: z.string().regex(REVIEWER_KEY).optional(),
   fallback: z.literal(true).optional(),
+  sameAs: z.string().min(1).max(64).optional(),
 });
 export type Finding = z.infer<typeof FindingSchema>;

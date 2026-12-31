@@ -63,11 +63,19 @@ export function findingsShape(schema: Record<string, unknown>): 'none' | 'usable
   if (list === undefined) return 'none';
   const item = only(list, 'array') ? (list as Node)['items'] : undefined;
   if (!only(item, 'object') || !isNode((item as Node)['properties'])) return 'other';
-  const { message, file, line, severity } = (item as { properties: Node }).properties;
+  const { message, file, line, severity, ref } = (item as { properties: Node }).properties;
   const levels = isNode(severity) ? severity['enum'] : undefined;
   const ok = only(message, 'string')
     && (file === undefined || only(file, 'string', 'null'))
     && (line === undefined || only(line, 'integer', 'null'))
+    && (ref === undefined || only(ref, 'string', 'null'))
     && (severity === undefined || (Array.isArray(levels) && levels.every((x) => (FINDING_SEVERITIES as readonly unknown[]).includes(x))));
   return ok ? 'usable' : 'other';
+}
+
+/** Mỗi mục của `findings` có khoá `ref` để agent chỉ đúng lỗi cũ mà nó báo lại (F06 R20). */
+export function findingsHaveRef(schema: Record<string, unknown>): boolean {
+  if (findingsShape(schema) !== 'usable') return false;
+  const { findings } = schema['properties'] as { findings: { items: { properties: Node } } };
+  return Object.hasOwn(findings.items.properties, 'ref');
 }

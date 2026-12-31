@@ -187,8 +187,8 @@ export interface Settle {
 
 function applyFindings(services: KernelServices, emit: Emit, s: Settle, ran: 'full' | 'partial'): void {
   if (!s.findings || s.result.status === 'waiting') return;
-  const covered = s.result.coveredSources;
-  const scope: FindingScope = ran === 'full' && covered ? { covered } : ran;
+  const { coveredSources: covered, unseenFindings: except } = s.result;
+  const scope: FindingScope = ran === 'partial' ? ran : covered ? { covered } : except?.length ? { except } : ran;
   runReviewWrite(services.db, emit, s.findings.applyFindings(s.sr, s.result.findings ?? [], scope));
 }
 
@@ -210,7 +210,11 @@ const selfFailed = (s: Settle, r: FailedResult): boolean => s.step.fail_when !==
 function acceptDismissed(s: Settle): Settle {
   const r = s.result;
   if (r.status !== 'failed' || !selfFailed(s, r) || !s.findings?.accepted(s.sr, r.findings)) return s;
-  return { ...s, result: { status: 'passed', output: { ...r.output, passedBy: 'dismissed' }, findings: r.findings.filter((f) => !f.fallback) } };
+  const { unseenFindings } = r;
+  return {
+    ...s,
+    result: { status: 'passed', output: { ...r.output, passedBy: 'dismissed' }, findings: r.findings.filter((f) => !f.fallback), ...(unseenFindings ? { unseenFindings } : {}) },
+  };
 }
 
 const ranFully = (s: Settle, r: FailedResult): boolean => !INCOMPLETE.has(r.reason) && (s.step.fail_when === undefined || selfFailed(s, r));

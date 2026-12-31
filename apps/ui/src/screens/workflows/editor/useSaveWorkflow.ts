@@ -1,6 +1,6 @@
 // Lưu workflow của người dùng (F05 R8; T-05-28). Lỗi thì bản nháp ở nguyên trong kho. Mọi việc sau khi lưu nằm trong `mutationFn` nên vẫn
 // chạy khi người dùng đã sang workflow khác.
-import { WORKFLOW_CHANGED, type ApiOutput } from '@aidev/contracts';
+import { ApiFailure, apiError, WORKFLOW_CHANGED, type ApiOutput } from '@aidev/contracts';
 import { useIsMutating, useMutation, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { useEffect, useRef } from 'react';
 import { useEngine } from '../../../engine/EngineProvider.tsx';
@@ -9,9 +9,9 @@ import { useDraftStore, type DraftStore } from '../../../shell/drafts.ts';
 import { myDraftKey, type MyDraft } from './my-drafts.ts';
 import { openedToSend } from './opened-prompts.ts';
 import { promptFiles, sentPrompts } from './prompt-files.ts';
-import { refreshWorkflows, sourceKey } from './queries.ts';
+import { isConfirmed, refreshWorkflows, sourceInput, sourceKey } from './queries.ts';
 import type { WorkflowDraftState } from './useWorkflowDraft.ts';
-import { fileKey, promptRefs } from './yaml-text.ts';
+import { fileKey, promptRefs, type WorkflowText } from './yaml-text.ts';
 
 /** Tên file trong `details` của `prompts_mismatch`: mỗi tên một dòng. */
 export const fileLines = (names: unknown): string[] => (typeof names === 'string' ? names.split('\n').filter((n) => n !== '') : []);
@@ -44,11 +44,22 @@ export class UnusedPromptsError extends Error {
   }
 }
 
+/** Bản trên đĩa chưa được xác nhận: phải cho xem hết chữ sẽ lưu rồi mới lưu (F05 R14, INV-21). */
+export class UnconfirmedError extends Error {
+  readonly text: WorkflowText;
+  constructor(text: WorkflowText) {
+    super('unconfirmed');
+    this.text = text;
+  }
+}
+
 interface SaveInput {
   draft: MyDraft;
   disk: MyDraft | null;
   /** Các file mà người dùng đồng ý bỏ chữ đã gõ. */
   drop: readonly string[];
+  /** Bản mà người dùng đã xem hết và xác nhận. */
+  confirmed: MyDraft | null;
 }
 
 /**
@@ -93,7 +104,7 @@ function settle(store: DraftStore, id: string, saved: { id: string; hash: string
   store.clear(myDraftKey(id));
   // File đã mở giờ thuộc bản vừa lưu.
   const opened = now.opened?.filter((o) => !sent.prompts.some((p) => fileKey(p.path) === fileKey(o.path)));
-  store.set(myDraftKey(saved.id), { ...now, prompts, opened, hash: saved.hash });
+  store.set(myDraftKey(saved.id), { ...now, prompts, opened, hash: saved.hash, base: 'confirmed' });
 }
 
 interface SaveDeps {
@@ -103,8 +114,32 @@ interface SaveDeps {
   onSaved(id: string): void;
 }
 
+const diskChanged = (details?: { file: string }) => new ApiFailure(apiError('conflict', 'File đã đổi trên đĩa', { reason: WORKFLOW_CHANGED, ...(details ? { details } : {}) }));
+
+/**
+ * Trước khi hỏi xác nhận: file workflow, hay file prompt đã mở, đổi trên đĩa thì xác nhận xong engine cũng từ chối. Người dùng phải biết file đã
+ * đổi trước khi đọc và xác nhận, nên báo luôn với đúng lỗi của engine. Đổi sau lúc này thì engine từ chối khi ghi.
+ */
+async function assertDiskUnchanged(engine: EngineTransport, id: string, { draft, disk, drop }: SaveInput, onDisk: boolean): Promise<void> {
+  const orNull = (err: unknown) => {
+    if (toApiError(err).code === 'not_found') return null;
+    throw err;
+  };
+  if (onDisk && draft.hash !== null && (await engine.call('workflow.source', sourceInput(id)).catch(orNull))?.hash !== draft.hash) throw diskChanged();
+  for (const { path, hash } of openedToSend(draft, disk, sentPrompts(draft, disk, new Set(drop.map(fileKey))))) {
+    const now = await engine.call('workflow.promptFile', { path }).catch(orNull);
+    // Đĩa đã có đúng chữ sẽ lưu thì engine cũng cho qua.
+    if (now?.hash !== hash && now?.text !== draft.prompts.find((p) => fileKey(p.path) === fileKey(path))?.text) throw diskChanged({ file: path });
+  }
+}
+
 async function saveDraft({ engine, qc, store, onSaved }: SaveDeps, id: string, input: SaveInput, onDisk: boolean): Promise<void> {
-  const { draft } = input;
+  const { draft, drop, confirmed } = input;
+  if (confirmed !== draft && (draft.base === 'unconfirmed' || (draft.base === undefined && draft.hash !== null && !(await isConfirmed(engine, id))))) {
+    await assertDiskUnchanged(engine, id, input, onDisk);
+    // Mọi file đang giữ, không chỉ file `promptRefs` thấy: engine có thể đòi thêm file ở `prompts_mismatch`.
+    throw new UnconfirmedError({ yaml: draft.yaml, prompts: draft.prompts.filter((p) => !drop.some((path) => fileKey(path) === fileKey(p.path))) });
+  }
   const { out, sent } = await send(engine, onDisk ? input : { ...input, draft: { ...draft, hash: null } });
   qc.setQueryData(sourceKey(out.id), { yaml: sent.yaml, prompts: [...sent.prompts], hash: out.hash });
   // Chờ danh sách mới rồi mới bỏ bản nháp: bỏ trước thì có lúc workflow không nằm ở đâu và màn mất chỗ đang mở.
@@ -124,6 +159,10 @@ export interface SaveWorkflow {
   save(): void;
   /** Lưu và bỏ chữ đã gõ của các file `unused`. */
   saveWithoutUnused(): void;
+  /** Chữ phải cho xem trước khi lưu; null = không có gì để xác nhận. */
+  unconfirmed: WorkflowText | null;
+  /** Đã xem hết: lưu đúng bản đó. */
+  confirm(): void;
   clear(): void;
 }
 
@@ -142,17 +181,20 @@ export function useSaveWorkflow({ id, onDisk, text, disk, dirty, idChanged }: Wo
   // Đếm theo khoá: rời workflow rồi quay lại giữa lúc đang lưu thì nút vẫn tắt.
   const saving = useIsMutating({ mutationKey: key }) > 0;
   const unused = mutation.error instanceof UnusedPromptsError ? mutation.error.paths : null;
-  const run = (drop: readonly string[]) => {
+  const unconfirmed = mutation.error instanceof UnconfirmedError ? mutation.error.text : null;
+  const last = mutation.variables;
+  const run = (drop: readonly string[], confirmed: MyDraft | null = last?.confirmed ?? null) => {
     if (saving || text === null || !dirty || idChanged) return;
     // File trên đĩa mới hơn: đọc lại để "Hoàn tác" ra bản mới. Câu lỗi hiện qua `error`.
-    mutation.mutateAsync({ draft: text, disk, drop }).catch((err: unknown) => void (toApiError(err).reason === WORKFLOW_CHANGED && refreshWorkflows(qc)));
+    mutation.mutateAsync({ draft: text, disk, drop, confirmed }).catch((err: unknown) => void (toApiError(err).reason === WORKFLOW_CHANGED && refreshWorkflows(qc)));
   };
   return {
-    saving, unused,
+    saving, unused, unconfirmed,
     saved: mutation.isSuccess && !dirty,
-    error: mutation.isError && unused === null ? mutation.error : null,
+    error: mutation.isError && unused === null && unconfirmed === null ? mutation.error : null,
     save: () => run([]),
     saveWithoutUnused: () => run(unused ?? []),
+    confirm: () => last && run(last.drop, last.draft),
     clear: () => mutation.reset(),
   };
 }
