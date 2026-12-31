@@ -27,13 +27,13 @@ export function filterWorkflows(workflows: readonly WorkflowSummary[], filter: s
   return q === '' ? workflows : workflows.filter((w) => `${w.title} ${w.description ?? ''} ${w.id}`.toLowerCase().includes(q));
 }
 
-/** Bắt đầu từ PR (F10 R17–R20): chưa chọn PR, đang đọc, không đọc được, chữ của thẻ vượt trần, chưa đồng ý chạy `check`. */
-export type PrBlock = 'prMissing' | 'prReading' | 'prUnreadable' | 'prTooLong' | 'prFiles' | 'prChecks';
+/** Bắt đầu từ PR (F10 R17–R20): chưa chọn PR, đang đọc, không đọc được PR hay thẻ, chữ của thẻ vượt trần, chưa đồng ý chạy `check`. */
+export type PrBlock = 'prMissing' | 'prReading' | 'prUnreadable' | 'card' | 'cardGone' | 'prTooLong' | 'prFiles' | 'prChecks';
 
 /** Đính kèm đang đọc; có ô không nhận được hay vượt trần; model được chọn không nhận ảnh (F18 R4, R7, R11). */
 export type AttachmentBlock = 'attachmentsReading' | 'attachments' | 'imageUnsupported';
 
-/** Lý do nút Bắt đầu bị vô hiệu (khoá `f02:blocked.<lý do>`); `loading`, `creating`, `prReading` không hiện chữ. */
+/** Lý do nút Bắt đầu bị vô hiệu (khoá `f02:blocked.<lý do>`; lý do ở thẻ: `f10:reason.<lý do>`); `loading`, `creating`, `prReading` không hiện chữ. */
 export type BlockReason =
   | 'loading' | 'noWorkflow' | 'base' | 'trustRequired' | 'untrusted' | 'workflowUntrusted' | 'workflowUnconfirmed' | 'requiresUnmet' | 'needsProject' | 'identityMissing' | 'invalid' | 'budget' | 'agentUnresolved' | 'creating' | AttachmentBlock | PrBlock;
 
@@ -60,7 +60,7 @@ export interface BlockInput {
   creating: boolean;
 }
 
-const PR_BLOCKS: readonly PrBlock[] = ['prMissing', 'prReading', 'prUnreadable', 'prTooLong', 'prFiles', 'prChecks'];
+const PR_BLOCKS: readonly PrBlock[] = ['prMissing', 'prReading', 'prUnreadable', 'card', 'cardGone', 'prTooLong', 'prFiles', 'prChecks'];
 
 /** F02 R5, R6, R6b, R7: lý do đầu tiên theo thứ tự của `session.create` (`SESSION_CREATE_BLOCK_REASONS`); null = bắt đầu được. */
 export function blockReason(s: BlockInput): BlockReason | null {

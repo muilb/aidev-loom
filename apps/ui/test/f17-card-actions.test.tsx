@@ -145,6 +145,8 @@ describe('nút trên thẻ', () => {
       expect((await within(box).findByRole('alert')).textContent).toBe(said);
       const start = within(box).getByRole('button', { name: /Bắt đầu/ });
       expect(start.getAttribute('aria-disabled')).toBe('true');
+      // Dòng cạnh nút Bắt đầu nói cùng lý do, không đổ cho PR.
+      expect(document.getElementById(start.getAttribute('aria-describedby') ?? '')?.textContent).toBe(said);
       const request = within(box).getByRole<HTMLTextAreaElement>('textbox', { name: /^Yêu cầu/ });
       await user.type(request, ', kỹ phần thuế');
       await user.click(within(box).getByRole('button', { name: 'Chỉ dùng PR, bỏ nội dung thẻ' }));
