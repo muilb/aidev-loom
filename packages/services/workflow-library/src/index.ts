@@ -7,12 +7,11 @@ import { workflowStore, type WorkflowStoreDeps } from './store.ts';
 import { type DraftPorts, validateDraft } from './validate.ts';
 
 export { acceptedFiles, acceptedTrust, acceptWorkflow } from './accepted.ts';
-export { type KitDeps, type KitFolder, type KitPorts, workflowKit } from './kit.ts';
 export { parseWorkflowText, placeOf } from './parse.ts';
 export { type PreviewPorts, type PreviewProjectInfo, previewParams, previewSteps, registerWorkflowPreviewHandler, type WorkflowPreviewDeps } from './preview.ts';
 export { type ProjectCheckPorts, type ProjectConfigCheck, projectReferences, type ReferenceProblem } from './project-check.ts';
-export { parsedWorkflow, type WorkflowStoreDeps, type WorkflowTextPort, type WorkflowWrite, type WriteClash } from './store.ts';
-export { type Draft, type DraftPorts, fileKey, labelsByStep, validateDraft, validWorkflow } from './validate.ts';
+export { checkedDraft, parsedWorkflow, promptsOf, type WorkflowStoreDeps, type WorkflowTextPort, type WorkflowWrite, type WriteClash } from './store.ts';
+export { checkParts, type Draft, type DraftPorts, fileKey, inOrder, labelsByStep, validateDraft, validWorkflow } from './validate.ts';
 
 export function registerWorkflowLibraryHandlers(router: KernelRouter, ports: DraftPorts, project: ProjectCheckPorts = {}): void {
   router.handle('workflow.schema', () => workflowJsonSchemas());

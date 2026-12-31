@@ -1,5 +1,5 @@
 // Cổng nhập kit workflow (F05 R14, T-05-52): đọc thư mục người dùng chọn và gom những thứ workflow cần mà project chưa có. Luật kiểm và
-// chép: `service-workflow-library`.
+// chép: `service-workflow-kit`.
 import fs from 'node:fs';
 import path from 'node:path';
 import {
@@ -7,7 +7,8 @@ import {
 } from '@aidev/contracts';
 import { type AgentServices, requireProviders } from '@aidev/service-agents';
 import { type LayeredCatalog, workflowCommandIssues, type WorkflowPlugin, workflowProviderIssues, workflowSkillIssues } from '@aidev/service-workflow-catalog';
-import { type KitDeps, type KitFolder, type KitPorts, type ProjectCheckPorts, projectReferences, type ReferenceProblem } from '@aidev/service-workflow-library';
+import type { KitDeps, KitFolder, KitPorts } from '@aidev/service-workflow-kit';
+import { type ProjectCheckPorts, projectReferences, type ReferenceProblem } from '@aidev/service-workflow-library';
 import { readInside } from './prompt-files.ts';
 import { localDir, UnsafePathError } from './safe-files.ts';
 import { type UserWorkflows, workflowFileNames } from './user-workflows.ts';

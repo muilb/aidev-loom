@@ -1,0 +1,17 @@
+{
+  "name": "@aidev/service-workflow-kit",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Nhập kit nhiều workflow dạng YAML (F05 R14): kiểm cả bộ rồi chép dòng được chọn; đọc, ghi đĩa qua cổng do engine-host nối (ADR-037).",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "dependencies": {
+    "@aidev/contracts": "workspace:*",
+    "@aidev/service-workflow-library": "workspace:*"
+  }
+}
