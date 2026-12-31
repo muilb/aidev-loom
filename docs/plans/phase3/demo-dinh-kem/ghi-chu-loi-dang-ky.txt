@@ -1,0 +1,24 @@
+GHI CHÚ LỖI: FORM ĐĂNG KÝ (dữ liệu tự bịa, chỉ để demo)
+
+Màn hình: Đăng ký tài khoản
+Ảnh kèm theo: man-hinh-loi-dang-ky.png
+
+Cách làm lại lỗi
+1. Mở màn Đăng ký.
+2. Nhập họ tên bất kỳ.
+3. Ô Email nhập: lan.mau@
+4. Bấm "Đăng ký".
+
+Đang xảy ra
+- App báo "Đăng ký thành công" dù email thiếu phần sau dấu @.
+- Ô Email không có dòng báo lỗi nào.
+
+Mong muốn
+- Email sai dạng thì không gửi form.
+- Dòng báo lỗi hiện ngay dưới ô Email: "Email chưa đúng, ví dụ: ten@example.com".
+- Sửa đúng email thì dòng báo lỗi tự mất, không cần bấm lại.
+- Các ô khác giữ nguyên chữ đã nhập.
+
+Không làm lần này
+- Kiểm email có thật hay không.
+- Đổi giao diện của màn Đăng ký.
