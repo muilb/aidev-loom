@@ -1,0 +1,107 @@
+/* Đính kèm ở ô nhập (F18 §5). Màu chỉ từ CSS variables. */
+.att-list {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: var(--space-1);
+  margin: 0;
+  padding: var(--space-1) var(--space-2);
+  list-style: none;
+}
+
+.att-chip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  max-width: 100%;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+
+.att-chip[data-status='failed'] {
+  border-color: var(--danger);
+}
+
+.att-open {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: var(--space-1);
+  min-width: 0;
+  padding: 2px var(--space-2);
+  border: 0;
+  background: none;
+  color: var(--fg);
+  font: inherit;
+  text-align: start;
+}
+
+button.att-open {
+  cursor: pointer;
+}
+
+.att-open > svg {
+  flex: none;
+}
+
+/* Tên dài thì cắt giữa ô, cỡ và nút bỏ ra vẫn thấy; tên đủ ở `title` và màn xem. */
+.att-name {
+  overflow: hidden;
+  max-width: 28ch;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.att-facts {
+  flex: none;
+  color: var(--fg-muted);
+  font-size: 0.9em;
+}
+
+.att-chip > .icon-btn {
+  width: 26px;
+  height: 26px;
+  border-color: transparent;
+  background: none;
+}
+
+.att-problem {
+  flex-basis: 100%;
+  margin: 0;
+  padding: 0 var(--space-2) var(--space-1);
+  color: var(--danger);
+}
+
+.att-encoding {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  width: fit-content;
+  color: var(--fg);
+}
+
+.att-line,
+.att-notice {
+  margin: 0;
+  padding: 0 var(--space-2) var(--space-1);
+}
+
+.att-extra {
+  margin: var(--space-1) var(--space-2);
+}
+
+.att-drop {
+  margin: var(--space-1) var(--space-2);
+  padding: var(--space-2);
+  border: 2px dashed var(--accent);
+  border-radius: var(--radius);
+  color: var(--accent);
+  text-align: center;
+}
+
+.att-image {
+  align-self: center;
+  max-width: 100%;
+  border: 1px solid var(--border);
+}
