@@ -134,3 +134,8 @@ Test dùng `shot` phải khởi động app với `SHOT_ARGS` và gắn tag `SHO
 Dùng clipboard thật của máy và đường kéo thả của Chromium (CDP `Input.dispatchDragEvent`), nên đừng chép dán gì trong lúc test chạy.
 Khoá `record` của kịch bản `aidev/fake-script@1` (đường dẫn tuyệt đối) nhận mỗi lượt một dòng JSON `{stepId, attempt, prompt, images}`:
 đúng prompt và ảnh provider giả nhận được.
+
+## Nhập kit YAML — T-05-57 (`workflow-kit.e2e.ts`)
+
+Kit sinh trong thư mục tạm có đủ ca của AC-05-25 đến AC-05-27: file hỏng, trùng workflow có sẵn của app, đuôi `.yml`, thư mục con. Đi từ bảng kiểm tới
+lúc một workflow chạy được, còn các workflow khác vẫn bị từ chối (INV-21). Kit đặt trong `.aidev/workflows/` (AC-05-29) kiểm ở `engine-host/test/workflow-kit.test.ts`.
