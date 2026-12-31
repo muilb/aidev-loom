@@ -128,8 +128,8 @@ describe('sửa workflow đã lưu bằng lời', () => {
     expect(notes(first)).toEqual([]);
     fireEvent.click(first.getByRole('button', { name: 'Đóng' }));
     // File đang lưu vừa có thêm hai bước: lần kiểm lúc mở màn mới thấy.
-    issues = [issue('guard_removed', 'bản sửa bỏ một bước vốn luôn chạy: test'), issue('guard_sometimes', 'bản sửa làm bước vốn luôn chạy có lúc không chạy: duyet')];
-    const said = ['⚠ Bản sửa bỏ bước “test”, bước này trước đây luôn chạy.', '⚠ Bước “duyet” trước đây luôn chạy, theo bản sửa thì có lúc sẽ không chạy.'];
+    issues = [issue('guard_removed', 'bản sửa bỏ một bước vốn luôn chạy: test'), issue('guard_sometimes', 'bản sửa làm bước vốn luôn chạy có lúc không chạy: duyet'), issue('guard_after_pr', 'bản sửa tạo PR trước khi chạy bước: soat'), issue('guard_continues', 'bản sửa cho workflow chạy tiếp khi bước này không đạt: soat')];
+    const said = ['⚠ Bản sửa bỏ bước “test”, bước này trước đây luôn chạy.', '⚠ Bước “duyet” trước đây luôn chạy, theo bản sửa thì có lúc sẽ không chạy.', '⚠ Theo bản sửa, PR được tạo trước khi chạy bước “soat”.', '⚠ Theo bản sửa, bước “soat” không đạt thì workflow vẫn chạy tiếp.'];
     const box = await compare();
     await waitFor(() => expect(notes(box)).toEqual(said));
     expect(box.getByRole('button', ACCEPT)).toBeTruthy();

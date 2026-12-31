@@ -300,6 +300,8 @@
       "all": "tất cả",
       "stopped": "Dừng trước khi có kết quả: {{reason}}.",
       "invalid": "reviewer trả kết quả sai khuôn hai lần",
+      "no_changes": "Không có thay đổi nào để review.",
+      "dirty_tree": "Có thay đổi chưa commit nên chưa review được.",
       "state": { "open": "đang mở", "reopened": "mở lại", "marked_resolved": "Jev: đã xử lý", "resolved": "đã xử lý", "dismissed": "đã bỏ qua", "merged_into": "đã gộp" },
       "context": {
         "line": "Ngữ cảnh: {{parts}}",

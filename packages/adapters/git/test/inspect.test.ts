@@ -105,6 +105,12 @@ describe('adapters/git — kiểm repo khi thêm project (F12 R1)', () => {
     await git.run(root, ['branch', 'origin/trunk']);
     await git.run(root, ['tag', 'origin/trunk']);
     expect(await repo.inspect(root)).toMatchObject({ kind: 'ok', remoteDefaultBranch: 'trunk', remoteReachable: false });
+    // T-12-69: hỏi lại thì chỉ tin câu trả lời của remote, không tin `origin/HEAD` cũ trên máy.
+    expect(await repo.remoteDefault(root)).toEqual({ reachable: false, branch: null });
+    await git.run(remote, ['branch', 'main', 'trunk']);
+    await git.run(remote, ['symbolic-ref', 'HEAD', 'refs/heads/main']);
+    await git.run(root, ['remote', 'set-url', 'origin', remote]);
+    expect(await repo.remoteDefault(root)).toEqual({ reachable: true, branch: 'main' });
   }, 60_000);
 
   it('T-12-64: remote nhận kết nối mà không trả lời → hết hạn ngắn thì xong, không có branch mặc định, báo không tới được', async () => {

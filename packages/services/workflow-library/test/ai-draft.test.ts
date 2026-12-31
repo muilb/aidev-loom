@@ -68,6 +68,9 @@ describe('bản nháp do AI viết (T-05-43)', () => {
     const of = async (yaml: string, author?: 'ai') => (await e.call('workflow.validate', { yaml, ...(author ? { author } : {}) })).issues.filter((i) => i.code.startsWith('guard_')).map((i) => [i.line, i.severity, i.code, i.message]);
     expect(await of(head, 'ai')).toEqual([[5, 'warning', 'guard_removed', 'bản sửa bỏ một bước vốn luôn chạy: duyet']]);
     expect(await of(`${head}${duyet}    when: steps.sua.status == passed\n`, 'ai')).toEqual([[15, 'warning', 'guard_sometimes', 'bản sửa làm bước vốn luôn chạy có lúc không chạy: duyet']]);
+    expect(await of(`${head}  - id: pr\n    uses: git.pr\n${duyet}    on_fail: continue\n`, 'ai')).toEqual([
+      [16, 'warning', 'guard_after_pr', 'bản sửa tạo PR trước khi chạy bước: duyet'], [17, 'warning', 'guard_continues', 'bản sửa cho workflow chạy tiếp khi bước này không đạt: duyet'],
+    ]);
     expect([await of(`${head}${duyet}`, 'ai'), await of(head), await of(head.replace('id: thu', 'id: khac'), 'ai')]).toEqual([[], [], []]);
   });
 

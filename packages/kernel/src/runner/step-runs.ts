@@ -1,10 +1,10 @@
 // Bảng `step_runs` (02 §2.3, §10.1) + trạng thái của bước nhiều lượt (chat, F04 R2–R6) lưu trong `output_json`.
 // Bước `loop: input` dùng MỘT step run cho cả hội thoại: step run ở `running` trong khi session `waiting(input)`.
-import type { AgentChoice, Db, StepRunReason, StepRunState, UsageBaseline } from '@aidev/contracts';
+import type { AgentChoice, Db, StepRunReason, StepRunState, UsageBaseline, WorkflowStep } from '@aidev/contracts';
 import type { Emit } from '@aidev/event-log';
 import type { KernelServices } from '../services.ts';
 import { newId } from '../session/ids.ts';
-import type { StepRunCause } from './step-type.ts';
+import type { NothingToReview, StepRunCause } from './step-type.ts';
 
 export interface StepRunRow {
   id: string;
@@ -133,4 +133,14 @@ export function resumeChain(db: Db, id: string): { id: string; cause: StepRunCau
 export function gotoOrigin(db: Db, sr: StepRunRow): string | null {
   const origin = resumeChain(db, sr.id).at(-1);
   return origin?.cause === 'goto' ? origin.id : null;
+}
+
+/** Bước `review` không có gì để xem (F07 R1e). */
+export const isEmptyReview = (step: Pick<WorkflowStep, 'uses'> | undefined, reason: string | null): reason is NothingToReview =>
+  step?.uses === 'review' && (reason === 'no_changes' || reason === 'dirty_tree');
+
+/** Step run `origin` (xem {@link gotoOrigin}) chạy lại vì bước `review` không có gì để xem → lý do; vì chuyện khác → null. */
+export function fromEmptyReview(db: Db, steps: readonly WorkflowStep[], origin: string | null): NothingToReview | null {
+  const by = origin === null ? undefined : db.prepare('SELECT f.step_id AS stepId, f.reason AS reason FROM step_runs r JOIN step_runs f ON f.id = r.cause_step_run_id WHERE r.id = ?').get<{ stepId: string; reason: string | null }>(origin);
+  return by !== undefined && isEmptyReview(steps.find((s) => s.id === by.stepId), by.reason) ? by.reason : null;
 }

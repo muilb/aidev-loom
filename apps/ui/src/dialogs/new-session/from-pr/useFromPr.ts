@@ -54,7 +54,7 @@ function blockOf({ on, prUrl, reading, error, tooLong, incomplete, unconsented }
   if (!on) return null;
   if (prUrl === undefined) return 'prMissing';
   if (reading) return 'prReading';
-  if (error !== null) return 'prUnreadable';
+  if (error !== null) return error === 'card' || error === 'cardGone' ? error : 'prUnreadable';
   if (tooLong) return 'prTooLong';
   if (incomplete) return 'prFiles';
   return unconsented ? 'prChecks' : null;

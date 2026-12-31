@@ -31,6 +31,11 @@ export const ProjectSchema = z.strictObject({
   remote: z.string().max(2048).nullable(),
   /** Branch base mặc định (F12 R3); null = chưa xác định. */
   baseBranch: BranchNameSchema.nullable(),
+  /**
+   * Branch mặc định của `origin` khi khác `baseBranch`, chỉ có ở project được thêm lúc `origin` không trả lời (F12 R3, T-12-69): UI nhắc,
+   * người dùng bấm mới đổi. Gửi `project.update.baseBranch` (branch này, hoặc giữ nguyên branch đang dùng) thì hết nhắc. Vắng = không có gì để nhắc.
+   */
+  suggestedBase: BranchNameSchema.optional(),
   lastFetchAt: TimestampSchema.nullable(),
   /** Danh tính git dùng cho commit (F12 R3c); null = thiếu. */
   identity: z.strictObject({ name: z.string().max(200), email: z.string().max(320) }).nullable(),

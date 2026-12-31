@@ -142,7 +142,7 @@ describe('Base trong Xem trước (F02 R6, R7)', () => {
     await enabled();
   });
 
-  it('T-06-33: lưu ý kèm chi tiết của engine (max_turns, file bị làm sạch, nhãn decide) hiện từng dòng, vẫn bắt đầu được', async () => {
+  it('T-06-33, AC-06-54: lưu ý kèm chi tiết của engine (max_turns, file bị làm sạch, nhãn decide) hiện từng dòng, vẫn bắt đầu được', async () => {
     const files = Array.from({ length: 20 }, (_, i) => (i === 0 ? '.claude/commands/a\u202e.md' : `.claude/skills/s${i}/SKILL.md`));
     await open({
       warnings: ['aidev_uncommitted'],
@@ -151,6 +151,7 @@ describe('Base trong Xem trước (F02 R6, R7)', () => {
         { code: 'plugin_files_sanitized', files, total: 23 },
         { code: 'unknown_decide_label', stepId: 'go', decideStepId: 'triage', label: 'dosc' },
         { code: 'pr_without_approval', stepId: 'pr' },
+        { code: 'changes_not_committed', stepId: 'soat', after: 'code' },
       ],
     });
     const notes = screen.getAllByRole('note').map((n) => n.textContent);
@@ -160,6 +161,7 @@ describe('Base trong Xem trước (F02 R6, R7)', () => {
       expect.stringMatching(/^23 file trong \.claude\/ sẽ bị làm sạch hoặc bỏ khi chép cho session:\.claude\/commands\/a⟨U\+202E⟩\.md\.claude\/skills\/s1\/SKILL\.md.*và 3 file khác$/),
       'Bước go: điều kiện when so với nhãn "dosc", nhưng bước decide triage không có nhãn này. Kiểm tra lại tên nhãn.',
       'Bước pr mở PR, nhưng có thể không có bước duyệt (approval) nào chạy trước nó.',
+      'Bước soat: changes chỉ gồm phần đã commit, nhưng sau bước code chưa có git.commit nên phần vừa sửa có thể không nằm trong prompt.',
     ]);
     await enabled();
   });

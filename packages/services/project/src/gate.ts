@@ -11,6 +11,7 @@ import {
   type ChecksRead, type TeamConfigProblem, readChecks, readPolicy, readProjectGuards, readTeamConstraints,
 } from '@aidev/service-config';
 import { workflowChecksErrors } from '@aidev/service-project-checks';
+import { confirmBase } from './confirm-base.ts';
 import { freshIdentity, withNewRemote } from './manage.ts';
 import type { RepoInspector } from './repo-port.ts';
 import { pinPr } from './pr-pin.ts';
@@ -24,8 +25,8 @@ import { type NamespaceCheck, type WorkspacePrecheckPort, checkWorkspace, pinBas
 export interface ProjectGateDeps {
   /** Vắng = engine chưa nối đọc `.aidev/` → chỉ kiểm tin cậy (theo trạng thái đã lưu) và danh tính. */
   config?: ConfigGitPort | undefined;
-  /** Đọc lại danh tính git khi workflow có bước ghi file (dev vừa sửa `git config`), và remote vừa thêm; vắng → giá trị đã lưu. */
-  repo?: Pick<RepoInspector, 'identity' | 'remote'> | undefined;
+  /** Đọc lại danh tính git khi workflow có bước ghi file (dev vừa sửa `git config`), và remote vừa thêm; vắng → giá trị đã lưu. `remoteDefault`: vắng → không hỏi lại. */
+  repo?: (Pick<RepoInspector, 'identity' | 'remote'> & Partial<Pick<RepoInspector, 'remoteDefault'>>) | undefined;
   /** Phiên bản app cho `requires` (T-12-44); vắng → `requires` có khai coi là không thoả. */
   appVersion?: string | undefined;
   /**
@@ -103,6 +104,9 @@ export function createProjectGate(services: Pick<KernelServices, 'db' | 'events'
       const pinning = (b?: SessionBase, sha?: string) => pinBase(services, store, port, row, b, sha);
       const r = await (fromPr ? pinPr(port, row, fromPr, pinning) : pinning(base, forkSha));
       if (!r.blocked && r.pin) started.set(r.pin, namespace);
+      // Vừa fetch được branch base: `origin` đang trả lời, hỏi lại luôn (T-12-69). Chỉ để nhắc nên lỗi không chặn session.
+      const remoteDefault = deps.repo?.remoteDefault;
+      if (remoteDefault && !r.blocked && r.pin?.projectBase && !r.pin.fetchStale) await confirmBase(services, store, { remoteDefault }, row).catch(() => undefined);
       return r;
     },
     async workspace({ projectId, pin }) {
