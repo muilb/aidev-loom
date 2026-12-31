@@ -56,6 +56,12 @@ export const STEP_RUN_REASONS = [
 export const StepRunReasonSchema = z.enum(STEP_RUN_REASONS);
 export type StepRunReason = z.infer<typeof StepRunReasonSchema>;
 
+/** Vì sao bước tự chấm (`review`, `agent` có `fail_when`) hỏng mà không có kết quả (F07 R3b): hết giờ, mất mạng, tiến trình AI chết. */
+export const CutOffSchema = z.enum(['timeout', 'network', 'died']);
+export type CutOff = z.infer<typeof CutOffSchema>;
+/** Hai trường chung của `session.steps` và `session.reviews`: `cutOff` chỉ có ở lần chạy hỏng mà không có kết quả; `rerun` = lần này chạy lại vì lần trước như vậy. */
+export const JUDGE_NOTE = { cutOff: CutOffSchema.optional(), rerun: z.literal(true).optional() };
+
 /** Trạng thái step run (02 §2.3). */
 export const STEP_RUN_STATES = ['pending', 'running', 'passed', 'failed', 'skipped', 'cancelled'] as const;
 export const StepRunStateSchema = z.enum(STEP_RUN_STATES);

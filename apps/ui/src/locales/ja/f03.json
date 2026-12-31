@@ -172,6 +172,8 @@
     "loadFailed": "ステップを読み込めませんでした（{{code}}）。",
     "auto": "自動",
     "attempts": "試行 {{count}} 回目",
+    "noResult": "判定できず",
+    "rerun": "再実行",
     "loop": "ラウンド {{count}}/{{max}}",
     "filter": "ステップ {{step}} で絞り込む",
     "unfilter": "ステップ {{step}} の絞り込みを解除",
@@ -296,6 +298,12 @@
       "all": "すべて",
       "stopped": "結果が出る前に停止しました：{{reason}}。",
       "invalid": "レビュアーの結果が2回とも正しい形式ではありませんでした",
+      "cutOff": {
+        "timeout": "判定できませんでした：結果が出る前に時間切れになりました。",
+        "network": "判定できませんでした：AI との接続が切れました。",
+        "died": "判定できませんでした：AI が突然停止しました。"
+      },
+      "rerun": "前回判定できなかったための再実行です。",
       "state": { "open": "未対応", "reopened": "再オープン", "marked_resolved": "Jev：対応済み", "resolved": "対応済み", "dismissed": "無視済み", "merged_into": "統合済み" },
       "context": {
         "line": "コンテキスト：{{parts}}",

@@ -26,16 +26,17 @@ function run(findings: ReviewFindingView[][], reason = 'stuck'): ReviewRunView {
   };
 }
 
-async function show(r: ReviewRunView, over: Partial<SessionDetail> = {}, steps: StepView[] = STEPS, findings: FindingView[] = []) {
+async function show(r: ReviewRunView, over: Partial<SessionDetail> = {}, steps: StepView[] = STEPS, findings: FindingView[] = [], lng: 'vi' | 'ja' = 'vi') {
   const s: SessionDetail = { ...fakeSession({ n: 1, state: 'failed' }), stateReason: 'step_failed', resumable: true, currentStepId: 'soat', ...over };
   const engine = createFakeEngine();
   engine.handle('session.get', () => s);
   engine.handle('session.reviews', () => ({ items: [r], nextCursor: null }));
+  engine.handle('session.checks', () => ({ items: [], nextCursor: null }));
   registerFakeFindings(engine, findings);
   registerFakeSteps(engine, new Map([[s.id, steps]]));
   registerFakeTranscript(engine, new Map([[s.id, []]]));
-  renderWithEngine(<SessionView sessionId={s.id} />, { engine });
-  await screen.findByRole('navigation', { name: 'Dải bước' });
+  renderWithEngine(<SessionView sessionId={s.id} />, { engine, lng });
+  await screen.findByRole('navigation', { name: lng === 'vi' ? 'Dải bước' : 'ステップバー' });
   return { engine, asked: () => engine.calls.filter((c) => c.name === 'session.reviews' && 'stepRunId' in (c.input as object)).map((c) => c.input), session: s };
 }
 const NAME = 'Bước "soat" bị kẹt: hai lần review liên tiếp báo cùng các vấn đề';
@@ -146,4 +147,36 @@ it('T-06-64: bước agent dừng vì chuyện khác → không có thẻ', asyn
   const { asked } = await show({ ...run([], 'step_failed'), output: null }, {}, AGENT_STEPS);
   await waitFor(() => expect(asked()).toHaveLength(1));
   expect(screen.queryByRole('region', { name: 'Bước này báo chưa đạt' })).toBeNull();
+});
+
+it.each([
+  ['vi', 'timeout', 'Chưa chấm được: hết giờ trước khi có kết quả.'],
+  ['vi', 'network', 'Chưa chấm được: mất kết nối tới AI.'],
+  ['vi', 'died', 'Chưa chấm được: AI dừng đột ngột.'],
+  ['ja', 'timeout', '判定できませんでした：結果が出る前に時間切れになりました。'],
+  ['ja', 'network', '判定できませんでした：AI との接続が切れました。'],
+  ['ja', 'died', '判定できませんでした：AI が突然停止しました。'],
+] as const)('AC-07-31 (%s, %s): bước chưa chấm được → dải bước, khung báo và tab Kiểm tra cùng nói rõ vì sao, không ghi "không đạt"; lần chạy lại ghi rõ', async (lng, cutOff, why) => {
+  const [short, again, more, tab] = lng === 'vi'
+    ? ['chưa chấm được', 'Chạy lại vì lần trước chưa chấm được.', 'Để đi tiếp, bấm "Chạy tiếp…" rồi chọn bước soat.', 'Kiểm tra']
+    : ['判定できず', '前回判定できなかったための再実行です。', '続けるには「続きから実行…」を押して、ステップ「soat」を選びます。', 'チェック'];
+  const steps = [STEPS[0] as StepView, { ...(STEPS[1] as StepView), cutOff, rerun: true as const }];
+  await show({ ...run([], 'step_failed'), output: null, cutOff, rerun: true }, {}, steps, [], lng);
+  await screen.findByText(why);
+  screen.getByText(more);
+  const step = document.querySelector<HTMLElement>('[data-step="soat"]');
+  expect(step?.textContent).toContain(`✕${short}: soat`);
+  expect(step?.title.split('\n')).toEqual(expect.arrayContaining([why, again]));
+  fireEvent.click(await screen.findByRole('tab', { name: tab }));
+  const panel = screen.getByRole('tabpanel');
+  await within(panel).findByText(again);
+  within(panel).getByText(why);
+  expect(document.body.textContent).not.toMatch(/không đạt|trượt|step_failed|timeout|network|died/);
+});
+
+it('AC-07-31: session đi tiếp sau bước chưa chấm được → không có khung báo, dải bước vẫn nói rõ', async () => {
+  const steps = [STEPS[0] as StepView, { ...(STEPS[1] as StepView), cutOff: 'network' as const }];
+  await show({ ...run([], 'step_failed'), output: null, cutOff: 'network' }, { state: 'succeeded', stateReason: null, resumable: false }, steps);
+  expect(document.querySelector('[data-step="soat"]')?.textContent).toContain('chưa chấm được');
+  expect(document.querySelector('.st-limit')).toBeNull();
 });

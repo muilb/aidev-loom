@@ -1,5 +1,5 @@
 # F07 — Step `review` (review chéo)
-Trạng thái: approved (Owner duyệt 2026-12-09; §2 (session bắt đầu từ một PR, F10 R17), chờ Owner duyệt khi gộp PR; R5, R9 hỏi Jev từng câu, tối đa 10 câu mỗi vòng: Owner chọn 2026-12-30, [plan Q-F07-3](plan.md); lúc hiện nhãn theo Q-F07-4; budget khi các reviewer chạy cùng lúc ở R5: Owner chấp nhận 2026-12-31 (T-07-21); câu chữ và câu về giới hạn thời gian ở R5 chờ Owner duyệt khi merge PR; R3b, AC-07-25 đến AC-07-30 và 02 §2.3, §3.7, §4, §5 (review không cho ra kết quả thì chạy lại chính bước review, T-07-34), chờ Owner duyệt khi merge PR)   Phase: 3   Liên quan: F06, F08, F14, F15, 02 §3.5, §3.8, §5, §5b, §10.3, ADR-003, ADR-010, spike S3, S10
+Trạng thái: approved (Owner duyệt 2026-12-09; §2 (session bắt đầu từ một PR, F10 R17), chờ Owner duyệt khi gộp PR; R5, R9 hỏi Jev từng câu, tối đa 10 câu mỗi vòng: Owner chọn 2026-12-30, [plan Q-F07-3](plan.md); lúc hiện nhãn theo Q-F07-4; budget khi các reviewer chạy cùng lúc ở R5: Owner chấp nhận 2026-12-31 (T-07-21); câu chữ và câu về giới hạn thời gian ở R5 chờ Owner duyệt khi merge PR; R3b, AC-07-25 đến AC-07-31 và 02 §2.3, §3.7, §4, §5 (review không cho ra kết quả thì chạy lại chính bước review, T-07-34), chờ Owner duyệt khi merge PR)   Phase: 3   Liên quan: F06, F08, F14, F15, 02 §3.5, §3.8, §5, §5b, §10.3, ADR-003, ADR-010, spike S3, S10
 
 ## 1. Mục tiêu
 Một agent khác (mặc định model/vendor khác implementer) đối chiếu thay đổi với **yêu cầu, plan và spec/AC** của session, đọc diff và trả verdict có cấu trúc; findings quay về implementer.
@@ -78,6 +78,7 @@ on_fail: { goto: code, max_attempts: 3, feedback: findings }
   - Không áp dụng khi: kết quả sai khuôn (R3), người dùng dừng, lỗi đăng nhập hay bị chặn quyền, hết hạn mức, hết budget, vượt số vòng, vendor từ chối schema. Các trường hợp này giữ như cũ.
   - `on_fail` là `stop` hay `continue`, hoặc không khai → không tự chạy lại. Với `continue`, session đi tiếp như cũ; lần review đó vẫn ghi là trượt và không có kết quả, không ghi đạt, và vấn đề cũ vẫn mở.
   - Bước `agent` tự soát bằng `fail_when` (F06 R18) mà lượt của nó đứt vì các lý do trên thì cũng theo luật này; riêng mất mạng thì thử lại trong bước như mọi bước `agent` (02 §5).
+  - Màn session nói rõ **chưa chấm được** và vì sao (hết giờ, mất kết nối tới AI, AI dừng đột ngột), không ghi là "không đạt": ở dải bước, ở khung báo khi session dừng vì bước đó, và ở tab Kiểm tra. Lần chạy lại ghi rõ là chạy lại vì lần trước chưa chấm được. Lý do lấy từ dữ liệu đã ghi, nên session cũ cũng hiện đúng.
 - R4. `verdict: fail` không có finding → thêm finding `major` "reviewer fail không nêu lý do".
 
 ### 4.3 Nhiều reviewer và vòng đời finding
@@ -104,7 +105,7 @@ Tab Kiểm tra (F03): mỗi reviewer một thẻ: provider/model, verdict, bản
 ## 6. Dữ liệu và API
 - `step_runs.output_json = {checkedSha, reviews: [{reporter, provider, model, verdict}], verdict, context: [{kind, path?, chars, inlined}], unseen?: {count, total, files}}`. `unseen` chỉ có khi diff bị cắt (R1): bao nhiêu trên tổng số file chưa đưa trọn phần đổi vào prompt, kèm tên tối đa 100 file. Reviewer có thể tự mở đọc thêm nên màn hình ghi "có thể chưa xem". File nhạy cảm và file nhị phân không tính. Nội dung finding nằm ở bảng `findings` + `finding_occurrences` (02 §10.1), không lặp trong JSON; finding của một reviewer là các dòng có cùng `reporter`.
 - `step_runs.checked_sha` = commit reviewer đã xem.
-- Query `session.reviews({sessionId, stepRunId?, cursor})`: các lần chạy bước `review`, mới nhất trước, 5 lần mỗi trang (tối đa 20). Mỗi lần có danh sách ngữ cảnh và từng reviewer theo thứ tự khai: provider/model, verdict, finding của reviewer đó. Mức, vị trí và lời của finding là của chính lần báo đó; trạng thái là trạng thái hiện tại.
+- Query `session.reviews({sessionId, stepRunId?, cursor})`: các lần chạy bước `review`, mới nhất trước, 5 lần mỗi trang (tối đa 20). Mỗi lần có danh sách ngữ cảnh và từng reviewer theo thứ tự khai: provider/model, verdict, finding của reviewer đó. Mức, vị trí và lời của finding là của chính lần báo đó; trạng thái là trạng thái hiện tại. Lần chưa chấm được có `cutOff` (`timeout` / `network` / `died`), lần chạy lại vì vậy có `rerun` (R3b); `session.steps` có cùng hai trường.
 
 ## 7. Tiêu chí chấp nhận
 - AC-07-01: Reviewer trả text có khối `{"verdict":"pass"}` trích dẫn trước kết quả thật `fail` → step dùng structured output, kết quả `fail`.
@@ -133,6 +134,7 @@ Tab Kiểm tra (F03): mỗi reviewer một thẻ: provider/model, verdict, bản
 - AC-07-28: Bước `review` với `on_fail: stop` hoặc `on_fail: continue`, reviewer hết giờ → không tự chạy lại; session dừng hoặc đi tiếp như cũ, lần review đó ghi là trượt chứ không ghi đạt.
 - AC-07-29: Tiến trình AI thoát sau tin đầu tiên của lượt mà chưa có kết quả → chạy lại `review`. Thoát trước tin đầu tiên, dù cùng câu báo lỗi và cùng mã thoát → `failed: config_error`, session dừng, kể cả khi `on_fail: continue`.
 - AC-07-30: Bước `agent` có `fail_when` và `on_fail.goto` hết giờ hoặc tiến trình AI chết → chạy lại chính bước đó, không chạy bước đích; finding cũ vẫn mở.
+- AC-07-31: Bước tự chấm hỏng mà không có kết quả vì hết giờ, mất mạng hay tiến trình AI chết → dải bước, khung báo và tab Kiểm tra cùng nói chưa chấm được và đúng lý do, kể cả với session cũ; lần chạy lại ghi rõ là chạy lại.
 
 ## 8. Câu hỏi mở
 - (Đã chốt, 01 §3.3) Không có Codex → reviewer resolve sang model Claude khác `family` với implementer (ví dụ implementer `opus`, reviewer `sonnet`). Hai reviewer trong cùng bước cũng phải khác model nhau.

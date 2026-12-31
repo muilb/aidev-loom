@@ -22,7 +22,7 @@ export { ReviewConflict, runReviewWrite } from './findings.ts';
 export type { FindingScope, FindingsPort, ReviewWrite } from './findings.ts';
 export { PROMPT_FILE_MAX_BYTES, PROMPT_FILES_TOTAL_MAX_BYTES, SNAPSHOT_GUARDS_MAX, readSnapshot } from './snapshot.ts';
 export type { ResolvedRole, Snapshot } from './snapshot.ts';
-export { chatState, EMPTY_CHAT, latestStepRun } from './step-runs.ts';
+export { chatState, EMPTY_CHAT, isJudge, judgeNote, latestStepRun } from './step-runs.ts';
 export type { ChatState, StepRunRow } from './step-runs.ts';
 export { stepRegistry } from './step-type.ts';
 export { createTurnQueue, providerTurns, type TurnQueue, type TurnWaiter } from './turn-queue.ts';

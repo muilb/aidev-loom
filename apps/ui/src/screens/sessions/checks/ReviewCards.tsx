@@ -142,9 +142,10 @@ function SelfReport({ self, failed, diff }: { self: SelfReportView; failed: bool
   );
 }
 
-export function ReviewBody({ run, diff }: { run: ReviewRunView; diff: OpenDiff }) {
+function Result({ run, diff }: { run: ReviewRunView; diff: OpenDiff }) {
   const { t } = useTranslation('f03');
   if (run.self) return <SelfReport self={run.self} failed={run.state === 'failed'} diff={diff} />;
+  if (run.cutOff) return <p className="ck-note">{t(`checks.review.cutOff.${run.cutOff}`)}</p>;
   if (run.output === null) {
     if (run.reason === null) return <p className="ck-note">{t('checks.noOutput')}</p>;
     // Lý do riêng của bước mà chưa có câu chữ thì hiện mã, để không lần dừng nào im lặng.
@@ -158,6 +159,16 @@ export function ReviewBody({ run, diff }: { run: ReviewRunView; diff: OpenDiff }
       {run.output.reviewers.map((r, i) => (
         <ReviewerCard key={r.reporter} r={r} n={i + 1} diff={diff} />
       ))}
+    </>
+  );
+}
+
+export function ReviewBody(props: { run: ReviewRunView; diff: OpenDiff }) {
+  const { t } = useTranslation('f03');
+  return (
+    <>
+      {props.run.rerun && <p className="ck-note">{t('checks.review.rerun')}</p>}
+      <Result {...props} />
     </>
   );
 }
