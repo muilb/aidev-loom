@@ -1,0 +1,17 @@
+{
+  "name": "@aidev/service-workspace-precheck",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Tiền kiểm git lúc tạo session: chốt base, namespace, git lfs (F10 R1, R18). Tách từ service-project theo ADR-041.",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "dependencies": {
+    "@aidev/contracts": "workspace:*",
+    "@aidev/kernel": "workspace:*"
+  }
+}

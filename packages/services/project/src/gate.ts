@@ -13,14 +13,13 @@ import {
 import { workflowChecksErrors } from '@aidev/service-project-checks';
 import { backgroundConfirm } from './confirm-base.ts';
 import { freshIdentity, withNewRemote } from './manage.ts';
+import { checkWorkspace, type NamespaceCheck, pinBase, pinPr, readNamespace, type WorkspacePrecheckPort } from '@aidev/service-workspace-precheck';
 import type { RepoInspector } from './repo-port.ts';
-import { pinPr } from './pr-pin.ts';
 import { type ProjectRow, createProjectStore, reviewMeta, teamRefOf, trustOf } from './store.ts';
 import { type ConfigGitPort, trustDiff } from './trust-config.ts';
 import { refreshTrust } from './trust-flow.ts';
 import { readTrustReview } from './trust-read.ts';
 import { type WorkflowFilesPort, workflowTrustGate } from './workflow-trust.ts';
-import { type NamespaceCheck, type WorkspacePrecheckPort, checkWorkspace, pinBase, readNamespace } from './workspace-precheck.ts';
 
 export interface ProjectGateDeps {
   /** Vắng = engine chưa nối đọc `.aidev/` → chỉ kiểm tin cậy (theo trạng thái đã lưu) và danh tính. */
