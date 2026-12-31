@@ -4,7 +4,7 @@ import { execFileSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import type { AgentEvent, AgentRunInput, ApiError, AuditKeyring, CheckStepOutput, DecisionProvider, ModelInfo, ProcessResult } from '@aidev/contracts';
+import type { AgentErrorCode, AgentEvent, AgentRunInput, ApiError, AuditKeyring, CheckStepOutput, DecisionProvider, ModelInfo, ProcessResult } from '@aidev/contracts';
 import { createGitWorkspace } from '@aidev/adapter-git';
 import { createProviderRegistry } from '@aidev/kernel';
 import { createFakeProvider, FAKE_MODELS, type FakeStep } from '@aidev/provider-fake';
@@ -59,8 +59,11 @@ export interface Turn { step: string; attempt: number; prompt: string; cwd: stri
 /** Lượt agent: ghi file vào worktree. */
 export type Agent = (t: Turn) => Files | undefined;
 
-/** `hang`: lượt đứng yên sau các lần gọi tool, tới khi bị dừng. `until`: lượt đứng chờ tới khi đúng rồi mới trả lời. */
-export interface Reply { text: string; until?: () => boolean; tools?: AgentEvent[]; structured?: unknown; hang?: boolean }
+/**
+ * `hang`: lượt đứng yên sau các lần gọi tool, tới khi bị dừng. `until`: lượt đứng chờ tới khi đúng rồi mới trả lời.
+ * `fail`: lượt lỗi với mã này, không có câu trả lời.
+ */
+export interface Reply { text: string; until?: () => boolean; tools?: AgentEvent[]; structured?: unknown; hang?: boolean; fail?: AgentErrorCode }
 
 export interface ScenarioOptions {
   /** `root` = thư mục ngoài repo, nơi test đặt script và log. */
@@ -88,8 +91,9 @@ interface CheckRow { attempt: number; state: string; reason: string | null; out:
 
 const ok = (stdout: string): ProcessResult => ({ outcome: 'exited', exitCode: 0, stdout, stderr: '', truncated: false, durationMs: 1, treeKill: 'job-object' });
 
-function turnEvents(input: AgentRunInput, { text, until, tools = [], structured, hang }: Reply = { text: 'xong' }): FakeStep[] {
+function turnEvents(input: AgentRunInput, { text, until, tools = [], structured, hang, fail }: Reply = { text: 'xong' }): FakeStep[] {
   if (hang) return [...tools.map((event): FakeStep => ({ kind: 'event', event })), { kind: 'hang' }];
+  if (fail) return [{ kind: 'fail', code: fail, message: `giả: ${fail}` }];
   const events: AgentEvent[] = [
     ...tools,
     { type: 'text', text },
