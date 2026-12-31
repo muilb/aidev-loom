@@ -1,5 +1,5 @@
 # Ảnh T-05-60: sửa workflow đã lưu bằng lời
 
-Chỉ để xem, không gộp. Dữ liệu giả.
+Chỉ để xem, không gộp. Dữ liệu giả. `5-file-da-doi`: file workflow đổi sau khi nhờ AI. Dòng nhắc ngân sách ở ảnh 2 là chỗ workflow đã có sẵn.
 
-![Bốn màn](0-ghep.png)
+![Năm màn](0-ghep.png)
