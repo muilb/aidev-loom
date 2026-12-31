@@ -2,6 +2,7 @@
 // Hình dạng kết quả khớp cổng `RepoInspector` của kernel/project (kiểu cấu trúc; adapter không cần import kernel).
 import fs from 'node:fs';
 import path from 'node:path';
+import { type FetchError, fetchError } from './fetch-why.ts';
 import { type GitClient, NETWORK_TIMEOUT_MS } from './git.ts';
 import { dropHalfRecords } from './creating-mark.ts';
 import { RepoMutex } from './lock.ts';
@@ -124,8 +125,8 @@ export function createRepoInspector(o: RepoInspectorOptions) {
     };
   }
 
-  async function fetchBranch(root: string, branch: string): Promise<{ ok: boolean }> {
-    if (!SAFE_BRANCH.test(branch)) return { ok: false };
+  async function fetchBranch(root: string, branch: string): Promise<{ ok: true } | ({ ok: false } & FetchError)> {
+    if (!SAFE_BRANCH.test(branch)) return { ok: false, why: 'other', text: '' };
     try {
       const common = await git.out(root, ['rev-parse', '--git-common-dir']);
       const dir = real(path.resolve(root, common));
@@ -135,8 +136,8 @@ export function createRepoInspector(o: RepoInspectorOptions) {
         })),
       );
       return { ok: true };
-    } catch {
-      return { ok: false };
+    } catch (e) {
+      return { ok: false, ...fetchError(e) };
     }
   }
 

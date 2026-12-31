@@ -271,15 +271,36 @@ describe('Tổng quan Phase 2: badge, fetch, namespace (T-12-27)', () => {
     const env = await setup(none, none, (s) => ({
       'project.fetch': () => {
         for (const p of s.list()) p.health = { ...p.health, fetchStale: true };
-        throw new ApiFailure(apiError('conflict', 'x', { reason: 'fetch_failed' }));
+        throw new ApiFailure(apiError('conflict', 'x', { reason: 'fetch_failed', details: { why: 'login', text: 'fatal: could not read Username' } }));
       },
     }));
     await env.user.click(screen.getByRole('button', { name: 'Fetch lại' }));
-    expect(await screen.findByText('Fetch lỗi. Kiểm tra mạng và quyền truy cập remote.')).toBeTruthy();
+    expect((await screen.findByRole('alert')).textContent).toContain('git trên máy chưa đăng nhập được vào remote');
+    expect(screen.getByText('git fetch origin')).toBeTruthy();
+    expect(screen.getByText('Git báo: fatal: could not read Username')).toBeTruthy();
     expect(await screen.findByRole('button', { name: 'api: Base có thể cũ — mở để xử lý' })).toBeTruthy();
     cleanup();
     await setup(none, none, undefined, { remote: null });
     expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Fetch lại' }).disabled).toBe(true);
+  });
+
+  it('F12 R23: mỗi nguyên nhân fetch lỗi có câu riêng; chỉ lỗi cần terminal mới hiện lệnh; engine không nói lý do → câu chung', async () => {
+    const cases = [
+      ['access', 'không thấy repo', false], ['no_branch', 'remote chưa có branch main', false], ['network', 'không kết nối được', false],
+      ['timeout', 'quá thời gian chờ', true], ['other', 'để xem lỗi đầy đủ', true], [undefined, 'để xem lỗi đầy đủ', true],
+    ] as const;
+    for (const [why, says, command] of cases) {
+      const env = await setup(none, none, () => ({
+        'project.fetch': () => {
+          throw new ApiFailure(apiError('conflict', 'x', { reason: 'fetch_failed', ...(why && { details: { why, text: '' } }) }));
+        },
+      }));
+      await env.user.click(screen.getByRole('button', { name: 'Fetch lại' }));
+      expect((await screen.findByRole('alert')).textContent).toContain(says);
+      expect(screen.queryByText('git fetch origin') !== null).toBe(command);
+      expect(screen.queryByText(/Git báo/)).toBeNull();
+      cleanup();
+    }
   });
 
   it('AC-12-32 (UI): "Lê Bá Mùi" → gợi ý le-ba-mui; > 20 ký tự, "/", khoảng trắng, tên thiết bị → lỗi tại trường, không lưu; để trống = tự xác định', async () => {

@@ -86,11 +86,12 @@ export function createProjectService(services: Pick<KernelServices, 'db' | 'even
     if (row.meta.remote === null || row.meta.baseBranch === null) {
       throw projectFail('invalid_input', 'Project không có remote / branch base', { reason: 'no_remote' });
     }
-    if (!(await repo.fetchBranch(row.path, row.meta.baseBranch)).ok) {
+    const got = await repo.fetchBranch(row.path, row.meta.baseBranch);
+    if (!got.ok) {
       // Ghi lại để badge "base có thể cũ" hiện (F12 R22, F10 R1c), rồi báo lỗi.
       const failedAt = services.now();
       services.db.tx(() => store.patch(row.id, () => ({ fetchFailedAt: failedAt })));
-      throw projectFail('conflict', 'Fetch thất bại', { reason: 'fetch_failed' });
+      throw projectFail('conflict', 'Fetch thất bại', { reason: 'fetch_failed', details: { why: got.why, text: got.text } });
     }
     const identity = await repo.identity(row.path);
     // Chỉ ghi khoá của fetch lên dòng đọc lại trong transaction: `project.update` chạy xen giữa không bị ghi đè.
