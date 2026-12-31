@@ -117,7 +117,7 @@ function Ready({ list, latest, chat, ask }: { list: WorkflowKitList; latest: boo
   );
 }
 
-export function KitListRow({ read, latest }: { read: Exclude<KitListRead, { state: 'none' }>; latest: boolean }) {
+export default function KitListRow({ read, latest }: { read: Exclude<KitListRead, { state: 'none' }>; latest: boolean }) {
   const { t } = useTranslation('f05');
   const actions = useContext(WorkflowDraftContext);
   if (!actions?.kit) return null;
