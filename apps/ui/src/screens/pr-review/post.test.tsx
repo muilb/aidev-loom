@@ -58,7 +58,7 @@ describe('Đăng lên PR (T-10-65)', () => {
     const draft = fakeDraft();
     const { user, open, sent } = setup(draft);
     await open();
-    screen.getByText('Đứng tên tài khoản GitHub an-nguyen, loại bình luận thường.');
+    screen.getByText('Đăng bằng tài khoản GitHub an-nguyen. Không tính là duyệt hay yêu cầu sửa.');
     expect(row(3).getByRole<HTMLInputElement>('checkbox').checked).toBe(false);
     row(2).getByText('Nằm ở phần chung vì PR không đổi dòng này.');
     expect(row(1).queryByText(/^Nằm ở phần chung/)).toBeNull();
@@ -103,21 +103,21 @@ describe('Đăng lên PR (T-10-65)', () => {
     const { user, open, sent, set } = setup(fakeDraft({ newCommits: 2, prHead: 'd'.repeat(40) }));
     await open();
     expect(button('Đăng 2 nhận xét').disabled).toBe(true);
-    await user.click(screen.getByRole('checkbox', { name: 'PR có 2 commit mới từ lúc AI xem. Vẫn đăng.' }));
+    await user.click(screen.getByRole('checkbox', { name: 'Vẫn đăng, dù PR có 2 commit mới AI chưa xem' }));
     expect(button('Đăng 2 nhận xét').disabled).toBe(false);
     set({ newCommits: 3, prHead: 'e'.repeat(40) });
     await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Đọc lại' }));
-    await user.click(await screen.findByRole('checkbox', { name: 'PR có 3 commit mới từ lúc AI xem. Vẫn đăng.', checked: false }));
+    await user.click(await screen.findByRole('checkbox', { name: 'Vẫn đăng, dù PR có 3 commit mới AI chưa xem', checked: false }));
     // Đẩy đè: số commit mới vẫn là 3 nhưng PR đã khác.
     set({ prHead: 'f'.repeat(40) });
     await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Đọc lại' }));
-    await user.click(await screen.findByRole('checkbox', { name: 'PR có 3 commit mới từ lúc AI xem. Vẫn đăng.', checked: false }));
+    await user.click(await screen.findByRole('checkbox', { name: 'Vẫn đăng, dù PR có 3 commit mới AI chưa xem', checked: false }));
     await user.click(button('Đăng 2 nhận xét'));
     await screen.findByText('Đã đăng 2 nhận xét lên PR.');
     expect(sent.map((s) => s.allowPrHead)).toEqual(['f'.repeat(40)]);
   });
 
-  it.each([[{ state: 'merged' }, /^PR đã đóng hoặc đã gộp/], [{ account: null, state: null, newCommits: null, prHead: null }, /^Chưa đọc được PR hoặc tài khoản/], [{ last: { state: 'sending', reviewUrl: null } }, /^Đang có một lần gửi khác/]] as [Partial<PrReviewDraft>, RegExp][])('AC-10-59: %o → không đăng được, nói rõ vì sao', async (patch, text) => {
+  it.each([[{ state: 'merged' }, /^PR đã đóng hoặc đã gộp/], [{ account: null, state: null, newCommits: null, prHead: null }, /^Chưa đọc được PR hoặc tài khoản/], [{ last: { state: 'sending', reviewUrl: null } }, /^Đang có một lần đăng khác/]] as [Partial<PrReviewDraft>, RegExp][])('AC-10-59: %o → không đăng được, nói rõ vì sao', async (patch, text) => {
     const { open } = setup(fakeDraft(patch));
     await open();
     screen.getByText(text);
@@ -130,12 +130,12 @@ describe('Đăng lên PR (T-10-65)', () => {
     await open();
     set({ last: { state: 'unknown', reviewUrl: null }, state: 'merged' });
     await user.click(button('Đăng 2 nhận xét'));
-    await screen.findByText(/^Lần gửi trước chưa chắc đã lên PR\./);
+    await screen.findByText(/^Chưa chắc lần đăng trước đã lên PR\./);
     expect(screen.getByRole('alert').textContent).toMatch(/^Chưa biết GitHub đã nhận hay chưa\./);
     expect(screen.queryByRole('button', { name: /^Đăng \d/ })).toBeNull();
     expect([sent.length, reads()]).toEqual([1, 2]);
     await user.click(button('Kiểm tra lại'));
-    await screen.findByText('Lần gửi trước đã lên PR với 2 nhận xét. App không gửi thêm gì.');
+    await screen.findByText('Lần đăng trước đã lên PR, có 2 nhận xét. App không đăng thêm.');
     screen.getByRole('link', { name: FAKE_REVIEW_URL });
   });
 
@@ -145,7 +145,7 @@ describe('Đăng lên PR (T-10-65)', () => {
     await user.type(row(2).getByRole('textbox'), ' Sửa sau.');
     set({ last: { state: 'posted', reviewUrl: FAKE_REVIEW_URL } });
     await user.click(button('Kiểm tra lại'));
-    await screen.findByText('Lần gửi trước đã lên PR với 1 nhận xét. App không gửi thêm gì.');
+    await screen.findByText('Lần đăng trước đã lên PR, có 1 nhận xét. App không đăng thêm.');
     await user.click(button('Đóng'));
     await open();
     expect(row(2).getByRole<HTMLTextAreaElement>('textbox').value).toMatch(/ Sửa sau\.$/);
@@ -159,12 +159,12 @@ describe('Đăng lên PR (T-10-65)', () => {
     await user.type(summary(), 'Nhìn chung ổn.');
     set({ last: { state: 'unknown', reviewUrl: null } });
     await user.click(button('Đăng 2 nhận xét'));
-    await screen.findByText(/^Lần gửi trước chưa chắc đã lên PR\./);
+    await screen.findByText(/^Chưa chắc lần đăng trước đã lên PR\./);
     expect(summary().value).toBe('Nhìn chung ổn.');
     if (more) await user.type(summary(), more);
     set({ last: { state: 'posted', reviewUrl: FAKE_REVIEW_URL } });
     await user.click(button('Kiểm tra lại'));
-    await screen.findByText('Lần gửi trước đã lên PR với 2 nhận xét. App không gửi thêm gì.');
+    await screen.findByText('Lần đăng trước đã lên PR, có 2 nhận xét. App không đăng thêm.');
     await user.click(button('Đóng'));
     await open();
     expect(summary().value).toBe(left);

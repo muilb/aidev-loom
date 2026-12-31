@@ -221,7 +221,7 @@ describe('Bắt đầu từ một PR (T-10-59)', () => {
     expect(radio(/Chat.*không chạy trong thư mục riêng/).disabled).toBe(true);
     await user.click(radio(/Xem và lint/));
     await blockedBy(/Cần đồng ý cho chạy code của PR/);
-    const consent = within(screen.getByRole('region', { name: /sẽ chạy code của PR này trên máy bạn/ }));
+    const consent = within(screen.getByRole('region', { name: /sẽ chạy code của PR này trên máy này/ }));
     expect(consent.getByText('src/form.ts')).toBeTruthy();
     await user.click(box(/Tôi đồng ý/));
     await enabled();
@@ -238,7 +238,7 @@ describe('Bắt đầu từ một PR (T-10-59)', () => {
   it('R20 (T-10-69, T-10-70): đánh dấu file cần xem kỹ, xếp trước; danh sách chưa đủ thì khoá ô đồng ý, workflow không chạy code vẫn dùng được', async () => {
     const { user } = await choose({ prs: only({ files: [{ path: 'src/a.ts', flagged: false }, { path: 'package.json', flagged: true }, { path: 'tools/chay.sh', flagged: true }], changedFiles: 1200 }) });
     await user.click(radio(/Xem và lint/));
-    const consent = within(screen.getByRole('region', { name: /sẽ chạy code của PR này trên máy bạn/ }));
+    const consent = within(screen.getByRole('region', { name: /sẽ chạy code của PR này trên máy này/ }));
     expect(consent.getAllByRole('listitem').map((li) => li.textContent)).toEqual(['package.json Cần xem kỹ', 'tools/chay.sh Cần xem kỹ', 'src/a.ts']);
     expect(consent.getByText(/App chỉ đọc được 3 trên 1200 file PR đổi/)).toBeTruthy();
     expect(consent.getByRole<HTMLInputElement>('checkbox').disabled).toBe(true);

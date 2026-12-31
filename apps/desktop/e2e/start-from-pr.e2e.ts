@@ -100,7 +100,7 @@ test('AC-10-49, AC-10-52, AC-10-53, AC-10-54: chọn PR, bỏ một bình luận
     await expect(content.locator('.fp-text')).toContainText('Xem lại thuế');
     await expect(content.locator('.fp-text')).not.toContainText('Câu này bỏ chọn');
 
-    const consent = dlg.getByRole('region', { name: 'Workflow này sẽ chạy code của PR này trên máy bạn.' });
+    const consent = dlg.getByRole('region', { name: 'Workflow này sẽ chạy code của PR này trên máy này.' });
     await expect(consent.getByRole('listitem').first()).toContainText('package.json');
     await expect(start(dlg)).toHaveAttribute('aria-disabled', 'true');
     await consent.getByRole('checkbox').check();
@@ -133,7 +133,7 @@ test('AC-10-49, AC-10-52, AC-10-53, AC-10-54: chọn PR, bỏ một bình luận
 
     gh.setPr(prOf(p.push('export const tong = 3;\n')));
     await win.getByRole('button', { name: 'Đọc lại' }).click();
-    await expect(win.getByText('PR đã có commit mới.', { exact: false })).toBeVisible();
+    await expect(win.getByText('PR có commit mới mà AI chưa xem.', { exact: false })).toBeVisible();
     await win.getByRole('button', { name: 'Sao chép Markdown' }).click();
     await expect(win.getByRole('status').filter({ hasText: /chép/ })).toBeVisible();
     await look(win, 'from-pr-moved');

@@ -20,17 +20,17 @@
     "noDiff": "Máy này không còn commit của PR nên app không biết dòng nào gắn được. Mọi nhận xét sẽ nằm ở phần chung, kèm tên file và số dòng.",
     "summary": "Lời của bạn ở đầu phần chung (không bắt buộc)",
     "preview": "Sẽ đăng đúng như sau",
-    "as": "Đứng tên tài khoản GitHub {{account}}, loại bình luận thường.",
+    "as": "Đăng bằng tài khoản GitHub {{account}}. Không tính là duyệt hay yêu cầu sửa.",
     "general": "Phần chung",
     "atLine": "Ở dòng",
-    "marker": "Dòng cuối là mã để app không đăng hai lần. GitHub không hiện dòng này.",
+    "marker": "Dòng cuối giúp app không đăng hai lần. GitHub không hiện dòng này.",
     "last": "Lần đăng gần nhất:",
-    "unknown": "Lần gửi trước chưa chắc đã lên PR. Bấm Kiểm tra lại: app tìm bản đó trên PR trước. Không có thì app mới đăng bản đang hiện ở trên.",
-    "newCommits": "PR có {{count}} commit mới từ lúc AI xem. Vẫn đăng.",
+    "unknown": "Chưa chắc lần đăng trước đã lên PR. Bấm Kiểm tra lại: app tìm trên PR trước, không thấy mới đăng bản ở trên.",
+    "newCommits": "Vẫn đăng, dù PR có {{count}} commit mới AI chưa xem",
     "block": {
       "unreadable": "Chưa đọc được PR hoặc tài khoản GitHub nên chưa đăng được. Bấm Đọc lại.",
       "notOpen": "PR đã đóng hoặc đã gộp nên không đăng được. Bạn vẫn dùng được Sao chép Markdown ở tab Kiểm tra.",
-      "sending": "Đang có một lần gửi khác. Chờ xong rồi bấm Đọc lại."
+      "sending": "Đang có một lần đăng khác. Chờ xong rồi bấm Đọc lại."
     },
     "problem": {
       "no_items": "Chọn ít nhất một nhận xét.",
@@ -41,10 +41,10 @@
     },
     "send": "Đăng {{count}} nhận xét",
     "recheck": "Kiểm tra lại",
-    "sending": "Đang gửi…",
+    "sending": "Đang đăng…",
     "done": {
       "posted": "Đã đăng {{count}} nhận xét lên PR.",
-      "found": "Lần gửi trước đã lên PR với {{count}} nhận xét. App không gửi thêm gì."
+      "found": "Lần đăng trước đã lên PR, có {{count}} nhận xét. App không đăng thêm."
     },
     "fail": {
       "preview_changed": "Nội dung vừa đổi nên chưa đăng gì. Bản mới đang hiện; xem lại rồi bấm Đăng.",

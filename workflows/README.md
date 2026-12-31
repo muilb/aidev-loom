@@ -39,11 +39,11 @@ Một model đọc phần thay đổi của một PR đang mở rồi nêu nhậ
 
 | AI thấy | App hiện |
 |---|---|
-| Không có lỗi | "AI không thấy lỗi". Đây không phải là duyệt PR |
+| Không có lỗi | "AI không có nhận xét nào". Đây không phải là duyệt PR |
 | Có nhận xét | Số nhận xét theo mức, xem theo file và dòng, có nút "Sao chép Markdown" |
 | PR quá lớn | Phần nào AI chưa xem |
 
-PR có commit mới sau lúc bắt đầu thì session vẫn xem bản đã chốt, và màn session ghi "PR đã có commit mới".
+PR có commit mới sau lúc bắt đầu thì session vẫn xem bản đã chốt, và màn session ghi "PR có commit mới mà AI chưa xem".
 
 **Cấu hình lấy ở đâu:** không bao giờ lấy từ PR đang được review. Workflow có sẵn và prompt của nó là bản đi kèm app. Phần của project trong `.aidev/` (workflow đã chép, prompt, vai trò, check) là bản ở branch base của project.
 

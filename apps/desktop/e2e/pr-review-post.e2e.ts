@@ -100,7 +100,7 @@ test('AC-10-56, AC-10-57, AC-10-58, AC-10-61: review → xem trước → đăng
     // Xem trước: đúng PR, tài khoản, chữ; nhận xét ngoài phần PR đổi nằm ở phần chung. Chưa bấm thì PR chưa có gì.
     const dlg = win.getByRole('dialog', { name: 'Đăng nhận xét lên PR' });
     await win.getByRole('button', { name: 'Đăng lên PR' }).click();
-    await expect(dlg.getByText('Đứng tên tài khoản GitHub dev-a', { exact: false })).toBeVisible();
+    await expect(dlg.getByText('Đăng bằng tài khoản GitHub dev-a', { exact: false })).toBeVisible();
     await expect(dlg.getByText('Nằm ở phần chung vì PR không đổi dòng này.')).toHaveCount(1);
     await look(win, 'pr-post-preview');
     expect(gh.pr<Pr>().reviews.nodes).toEqual([]);
@@ -126,7 +126,7 @@ test('AC-10-56, AC-10-57, AC-10-58, AC-10-61: review → xem trước → đăng
     await look(win, 'pr-post-unknown');
     gh.loseReply(false);
     await dlg.getByRole('button', { name: 'Kiểm tra lại' }).click();
-    await expect(dlg.getByText('Lần gửi trước đã lên PR với 1 nhận xét. App không gửi thêm gì.')).toBeVisible({ timeout: 60_000 });
+    await expect(dlg.getByText('Lần đăng trước đã lên PR, có 1 nhận xét. App không đăng thêm.')).toBeVisible({ timeout: 60_000 });
     await dlg.getByRole('button', { name: 'Đóng' }).click();
     expect(gh.pr<Pr>().reviews.nodes).toHaveLength(2);
     expect(gh.pr<Pr>().reviews.nodes[1]?.body).toContain(OFF_DIFF);
