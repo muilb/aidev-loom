@@ -92,4 +92,6 @@ export * from './api/board.ts';
 export * from './pr-feedback.ts';
 export * from './pr-feedback-request.ts';
 export * from './api/pr-feedback.ts';
+export * from './pr-review-post.ts';
+export * from './api/pr-review-post.ts';
 export * from './api/attachment.ts';

@@ -13,6 +13,7 @@ import type { Endpoint } from './endpoint.ts';
 import type { Topic } from './envelope.ts';
 import { memoryCommands, memoryQueries } from './memory.ts';
 import { prFeedbackCommands, prFeedbackQueries } from './pr-feedback.ts';
+import { prReviewPostCommands, prReviewPostQueries } from './pr-review-post.ts';
 import { projectCommands, projectQueries } from './project.ts';
 import { reviewQueries } from './review.ts';
 import { roleCommands, roleQueries } from './roles.ts';
@@ -40,6 +41,7 @@ export const ENGINE_COMMANDS = {
   ...workflowEditCommands,
   ...boardCommands,
   ...prFeedbackCommands,
+  ...prReviewPostCommands,
   ...attachmentCommands,
 } as const;
 
@@ -62,6 +64,7 @@ export const ENGINE_QUERIES = {
   ...roleQueries,
   ...boardQueries,
   ...prFeedbackQueries,
+  ...prReviewPostQueries,
   ...attachmentQueries,
 } as const;
 
