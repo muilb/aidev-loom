@@ -60,6 +60,7 @@
       "identity_missing": "Thiếu user.name / user.email của git — chưa tạo được session ghi code (chat vẫn dùng được).",
       "no_remote": "Không có remote origin.",
       "no_remote_default_branch": "Không xác định được branch mặc định của remote.",
+      "branchGuessed": "Không xác định được branch mặc định của remote. Đang dùng branch {{branch}} trên máy; đổi được ở tab Tổng quan.",
       "lfs_missing": "Repo dùng LFS nhưng máy chưa có git lfs.",
       "submodules": "Repo có submodule.",
       "fetch_failed": "Fetch branch mặc định lỗi — cấu hình nhóm có thể cũ."

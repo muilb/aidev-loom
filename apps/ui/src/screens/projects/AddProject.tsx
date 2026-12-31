@@ -70,7 +70,9 @@ function TrustReview({ reg, onDone }: { reg: Registered; onDone(): void }) {
       {reg.warnings.length > 0 && (
         <ul className="pj-warnings">
           {reg.warnings.map((w) => (
-            <li key={w}>{t(`projects.warning.${w}`)}</li>
+            <li key={w}>
+              {w === 'no_remote_default_branch' && reg.project.baseBranch !== null ? t('projects.warning.branchGuessed', { branch: reg.project.baseBranch }) : t(`projects.warning.${w}`)}
+            </li>
           ))}
         </ul>
       )}

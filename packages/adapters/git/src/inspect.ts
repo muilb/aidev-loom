@@ -21,16 +21,26 @@ export type RepoInspectionResult =
       identity: GitIdentityInfo | null;
       remote: string | null;
       remoteDefaultBranch: string | null;
+      /** `origin` có trả lời trong {@link REMOTE_HEAD_TIMEOUT_MS}; không có `origin` → false. */
+      remoteReachable: boolean;
       headBranch: string | null;
       usesLfs: boolean;
       lfsAvailable: boolean;
       hasSubmodules: boolean;
     };
 
+/**
+ * Chờ `origin` trả lời lúc thêm project (T-12-64). Ngắn hơn hẳn `NETWORK_TIMEOUT_MS`: câu hỏi chỉ vài trăm byte, và remote im lặng (VPN rớt)
+ * thì vẫn thêm được project bằng dữ liệu trên máy. Người dùng bấm "Fetch lại" sau, với hạn dài.
+ */
+export const REMOTE_HEAD_TIMEOUT_MS = 15_000;
+
 export interface RepoInspectorOptions {
   git: GitClient;
   /** Dùng chung với GitWorkspace để fetch không chạy song song lệnh ghi khác trên cùng repo. */
   mutex?: RepoMutex;
+  /** Test: thay {@link REMOTE_HEAD_TIMEOUT_MS}. */
+  remoteHeadTimeoutMs?: number;
 }
 
 /** Đường dẫn thật (giải 8.3 / symlink) để so gốc repo; không tồn tại → resolve thường. */
@@ -82,13 +92,14 @@ export function createRepoInspector(o: RepoInspectorOptions) {
     return identityIn((await tryOut(root, ['config', '-z', '--get-regexp', '^user\\.(name|email)$'])) ?? '');
   }
 
-  async function remoteDefaultBranch(root: string): Promise<string | null> {
+  /** Branch mặc định: `origin/HEAD` trên máy trước, không có thì theo câu trả lời của remote. Luôn hỏi remote một lần, để biết có fetch được không. */
+  async function remoteHead(root: string): Promise<{ remoteDefaultBranch: string | null; remoteReachable: boolean }> {
     // Tên đầy đủ: `--short` thành `remotes/origin/main` khi có branch / tag local tên `origin/main` (review #252).
     const local = await tryOut(root, ['symbolic-ref', '-q', 'refs/remotes/origin/HEAD']);
-    if (local?.startsWith('refs/remotes/origin/')) return local.slice('refs/remotes/origin/'.length);
-    const ls = await tryOut(root, ['ls-remote', '--symref', 'origin', 'HEAD'], NETWORK_TIMEOUT_MS);
-    const m = ls?.match(/^ref:\s+refs\/heads\/(\S+)\s+HEAD/m);
-    return m?.[1] ?? null;
+    const known = local?.startsWith('refs/remotes/origin/') ? local.slice('refs/remotes/origin/'.length) : null;
+    const ls = await tryOut(root, ['ls-remote', '--symref', 'origin', 'HEAD'], o.remoteHeadTimeoutMs ?? REMOTE_HEAD_TIMEOUT_MS);
+    const asked = ls?.match(/^ref:\s+refs\/heads\/(\S+)\s+HEAD/m)?.[1] ?? null;
+    return { remoteDefaultBranch: known ?? asked, remoteReachable: ls !== null };
   }
 
   function usesLfs(root: string): boolean {
@@ -116,7 +127,7 @@ export function createRepoInspector(o: RepoInspectorOptions) {
       hasCommit,
       identity: await identity(root),
       remote,
-      remoteDefaultBranch: remote ? await remoteDefaultBranch(root) : null,
+      ...(remote ? await remoteHead(root) : { remoteDefaultBranch: null, remoteReachable: false }),
       headBranch: await tryOut(root, ['symbolic-ref', '-q', '--short', 'HEAD']),
       usesLfs: lfs,
       lfsAvailable: lfs ? (await tryOut(root, ['lfs', 'version'])) !== null : false,
