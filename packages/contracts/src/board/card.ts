@@ -47,11 +47,16 @@ export const PrUrlInputSchema = PrUrlSchema.regex(/^https:/i, 'https_only');
 /** Một lần "Cần sửa" (R22, R23): lý do, và PR đã được review ở lần đó. */
 export const CardReworkSchema = z.strictObject({ reason: CardReasonSchema, prUrl: PrUrlSchema });
 
+/** Một điều kiện xong: đúng một dòng. */
+export const CriterionSchema = z.string().trim().min(1).max(CARD_LIMITS.criterion).regex(/^[^\r\n]*$/, 'single_line');
+/** Các dòng điều kiện xong vừa nhận từ gợi ý của AI (F17 R49). Chỉ để ghi lịch sử, không đổi quyền hay luật chuyển cột. */
+export const SuggestedCriteriaSchema = z.array(CriterionSchema).min(1).max(CARD_LIMITS.criteria);
+
 /** Phần thẻ do thành viên viết; mỗi điều kiện xong một dòng. Backlog được để trống yêu cầu, cỡ, người phụ trách (R5 chỉ đòi khi sang "Sẵn sàng"). */
 export const CardDraftSchema = z.strictObject({
   title: z.string().trim().min(1).max(CARD_LIMITS.title),
   request: z.string().max(CARD_LIMITS.request),
-  criteria: z.array(z.string().trim().min(1).max(CARD_LIMITS.criterion).regex(/^[^\r\n]*$/, 'single_line')).max(CARD_LIMITS.criteria),
+  criteria: z.array(CriterionSchema).max(CARD_LIMITS.criteria),
   workflow: WorkflowIdSchema,
   size: CardSizeSchema.nullable(),
   mode: CardModeSchema,

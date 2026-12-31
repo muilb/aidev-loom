@@ -18,6 +18,7 @@
     "empty": "Không có workflow khớp.",
     "steps": "{{count}} bước",
     "overridden": "ghi đè",
+    "replacesBuiltIn": "Đang dùng bản của bạn, thay cho bản có sẵn",
     "missing": "Không tìm thấy workflow {{id}}. Hãy chọn workflow khác."
   },
   "source": {
@@ -54,6 +55,7 @@
     "agents": "Agent",
     "agent": "{{role}}: {{provider}} / {{model}}",
     "agentNone": "{{role}}: không có agent dùng được",
+    "reviewer": "reviewer {{n}} của bước {{step}} ({{role}})",
     "skipped": "bỏ qua {{provider}} / {{model}}: {{reason}}",
     "budget": "Budget",
     "isolation": "Cô lập",
@@ -79,7 +81,8 @@
     "read_scope": "không giới hạn được phạm vi đọc",
     "team_restricted": "bị ràng buộc nhóm chặn",
     "diversity": "trùng với agent khác (đa dạng)",
-    "unknown_provider": "provider không có trong registry"
+    "unknown_provider": "provider không có trong registry",
+    "pr_source": "chưa dùng được với PR đang mở"
   },
   "blocked": {
     "noWorkflow": "Chưa chọn workflow.",
@@ -95,7 +98,10 @@
     "openTrust": "Mở màn tin cậy",
     "workflowUntrusted": "Workflow của project chưa được tin cậy đúng nội dung này. Xem và tin cậy trước khi chạy.",
     "workflowUnconfirmed": "Workflow của bạn khác bản app lưu hay bạn xác nhận gần nhất. Xem và tin cậy trước khi chạy.",
-    "openWorkflowTrust": "Xem và tin cậy workflow"
+    "openWorkflowTrust": "Xem và tin cậy workflow",
+    "attachmentsReading": "Đang đọc file đính kèm.",
+    "attachments": "Có file đính kèm chưa gửi được (xem ở ô file).",
+    "imageUnsupported": "Model {{model}} của vai trò {{role}} không nhận ảnh. Hãy bỏ ảnh ra hoặc đổi model."
   },
   "actions": {
     "cancel": "Huỷ",
@@ -106,12 +112,20 @@
   "error": {
     "load": "Không tải được dữ liệu (mã {{code}}).",
     "create": "Không tạo được session (mã {{code}}).",
+    "agents": "Không tạo được session vì không có agent dùng được cho:",
+    "reviewer": "reviewer {{n}} của bước {{step}}",
+    "role": "vai trò {{role}}",
+    "withoutReview": "Muốn chạy ngay thì chọn workflow không có bước review.",
+    "checksMissing": "Workflow này có bước kiểm tra, nhưng commit cấu hình của repo chưa có .aidev/checks.yaml.",
+    "openChecks": "Mở tab Checks",
     "openSecurity": "Mở Settings › Bảo mật",
     "reason": {
       "base_unavailable": "Không xác định được commit base. Kiểm tra branch base của project, kết nối tới remote, hoặc chọn branch local.",
       "namespace_missing": "Không xác định được tên người dùng cho branch aidev/<user>/. Đăng nhập gh, đặt git config user.email hoặc namespace của project.",
+      "namespace_taken": "Repo có sẵn branch tên “{{branch}}” nên git không tạo được branch cho session. Đổi tên branch đó rồi thử lại.",
+      "namespace_taken_remote": "Remote có sẵn branch tên “{{branch}}” nên không đẩy được branch của session. Nhờ người quản lý repo đổi tên branch đó rồi thử lại.",
       "worktree_broken": "Git không dùng được repo này vì thư mục “{{dir}}” do một lần tạo worktree bị ngắt để lại. Tắt các chương trình git đang chạy, xoá đúng thư mục đó rồi thử lại.",
-      "worktree_recent": "Có lần tạo worktree chưa xong trong repo này. Chờ một phút rồi thử lại.",
+      "worktree_recent": "Có lần tạo worktree chưa xong trong repo này, ở thư mục “{{dir}}”. Chờ một phút rồi thử lại.",
       "lfs_missing": "Repo dùng Git LFS nhưng máy chưa cài git lfs.",
       "constraints_invalid": "File ràng buộc nhóm trong .aidev/ không hợp lệ. Sửa file, commit rồi thử lại."
     },
@@ -150,6 +164,8 @@
   "notice": {
     "stale": "Base có thể cũ: lần fetch gần nhất lỗi hoặc chưa fetch branch này. App sẽ fetch lại khi tạo session.",
     "aidevUncommitted": ".aidev/ có thay đổi chưa commit hoặc chưa có trong base. Session dùng cấu hình ở commit base, không dùng bản đó.",
+    "findingsNotUsed": "Bước {{step}}: khoá findings trong output_schema khác khuôn của app, nên bước sửa nhận nguyên câu trả lời thay vì từng lỗi.",
+    "changesNotCommitted": "Bước {{step}}: changes chỉ gồm phần đã commit, nhưng sau bước {{after}} chưa có git.commit nên phần vừa sửa có thể không nằm trong prompt.",
     "prWithoutApproval": "Bước {{step}} mở PR, nhưng có thể không có bước duyệt (approval) nào chạy trước nó.",
     "maxTurns": "Bước {{step}}: {{provider}} không áp được giới hạn số lượt (max_turns). Bước vẫn chạy, nhưng không bị giới hạn số lượt.",
     "decideLabel": "Bước {{step}}: điều kiện when so với nhãn \"{{label}}\", nhưng bước decide {{decide}} không có nhãn này. Kiểm tra lại tên nhãn.",

@@ -1,5 +1,5 @@
 // Lệnh trên thẻ không cần giữ thẻ: tạo, sửa, sắp thứ tự, chuyển sang "Sẵn sàng" hoặc huỷ, bình luận.
-import { STATION_LIMITS, type Card, type CardDraft, type StationCommandInput } from '@aidev/contracts';
+import { STATION_LIMITS, SUGGESTED_CRITERIA_FIELD, type Card, type CardDraft, type StationCommandInput } from '@aidev/contracts';
 import { countCards, nextCardNumber, readColumn, writeCard, writePosition } from '../store/cards.ts';
 import { appendChange, insertComment, lastSeq } from '../store/changes.ts';
 import { newId } from '../store/ids.ts';
@@ -29,15 +29,19 @@ export function createCard(ctx: CommandContext, { projectId, draft }: StationCom
   return { seq, createdId: card.id, card };
 }
 
-export function updateCard(ctx: CommandContext, { cardId, expectedRev, draft }: StationCommandInput<'card.update'>): CommandResult {
+export function updateCard(ctx: CommandContext, { cardId, expectedRev, draft, suggested = [] }: StationCommandInput<'card.update'>): CommandResult {
   const card = requireCardAt(ctx, cardId, expectedRev);
+  if (suggested.some((line) => !draft.criteria.includes(line))) throw new StationRefusal({ code: 'invalid_input' });
   const changed = (Object.keys(draft) as (keyof CardDraft)[]).filter((k) => JSON.stringify(draft[k]) !== JSON.stringify(card[k]));
   if (changed.length === 0) return { seq: lastSeq(ctx.db, card.projectId), card };
   if (changed.includes('assigneeId')) {
     if (!CAN_REASSIGN.includes(card.state)) throw new StationRefusal({ code: 'move_refused', refusal: 'not_allowed' });
     requireAssignee(ctx, draft);
   }
-  return saveCard(ctx, card, Object.fromEntries(changed.map((k) => [k, draft[k]])), { action: 'card.update' });
+  // Dòng đã có sẵn trên thẻ thì không phải vừa nhận từ gợi ý.
+  const fromAi = suggested.some((line) => !card.criteria.includes(line));
+  const fields = [...changed, ...(fromAi ? [SUGGESTED_CRITERIA_FIELD] : [])];
+  return saveCard(ctx, card, Object.fromEntries(changed.map((k) => [k, draft[k]])), { action: 'card.update', fields });
 }
 
 export function orderCard(ctx: CommandContext, { cardId, afterId }: StationCommandInput<'card.order'>): CommandResult {

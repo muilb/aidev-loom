@@ -14,6 +14,30 @@
     "neverRead": "Chưa đọc được lần nào.",
     "failed": "Không tải được góp ý trên PR ({{code}})."
   },
+  "summary": {
+    "copy": "Sao chép tóm tắt",
+    "hint": "Câu trả lời của agent kèm mã commit, để bạn dán lên PR. App không đăng gì.",
+    "notPushed": "Câu trả lời của agent. Lần sửa này không đẩy commit nào lên PR.",
+    "cut": "Câu trả lời quá dài nên phần đầu đã bị bỏ.",
+    "commit": "Commit đã đẩy: {{sha}}",
+    "copied": "Đã sao chép.",
+    "copyFailed": "Không sao chép được.",
+    "failed": "Không tải được tóm tắt ({{code}})."
+  },
+  "blocked": {
+    "title": "Chưa đẩy phần sửa lên PR",
+    "reason": {
+      "pr_not_open": "PR đã đóng hoặc đã gộp.",
+      "pr_head_moved": "Branch của PR đã có commit khác từ lúc bắt đầu sửa.",
+      "pr_branch_mismatch": "Link không phải PR của branch này ở repo này."
+    },
+    "kept": "App không đẩy gì lên. Phần đã sửa còn nguyên trên máy này.",
+    "pr": "PR cũ:",
+    "hint": "Đẩy phần đã sửa lên một branch riêng rồi tạo PR khác. PR cũ không đổi.",
+    "opening": "Đang mở PR mới…",
+    "failed": "Chưa mở được PR mới ({{code}}).",
+    "loadFailed": "Không tải được lý do dừng ({{code}})."
+  },
   "picker": {
     "title": "Góp ý trên PR",
     "hint": "Chọn góp ý muốn giao cho agent sửa. App không đăng gì lên PR.",
@@ -30,7 +54,7 @@
     "length": "{{used}} / {{max}} ký tự",
     "close": "Đóng",
     "give": "Giao sửa",
-    "openBoard": "Mở Bảng việc",
+    "openCard": "Mở thẻ",
     "failed": "Chưa giao được ({{code}})."
   },
   "tag": {

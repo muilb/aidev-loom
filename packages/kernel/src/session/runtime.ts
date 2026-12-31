@@ -2,12 +2,13 @@
 // resolve agent (luồng B, F12 T-12-05), … Engine-host gắn một lần lúc khởi động bằng `attachRuntime(services, rt)`;
 // chưa gắn → module không đăng ký handler (engine chỉ có `ping`). Kernel chỉ biết interface (01 §3.1).
 import type {
-  AgentRef, AgentRole, AgentStep, ApiFailure, DecisionGateway, GitConfigEnforceResult, GitConfigSnapshot, GuardDef, Locale, MemoryUsageTotals, RoleAssignment, RoleDefinition, ResolveSkipReason, SessionBase,
+  AgentRef, AgentRole, AgentStep, ApiFailure, DecisionGateway, GitConfigEnforceResult, GitConfigSnapshot, FromPrInput, GuardDef, Id, Locale, MemoryUsageTotals, PrStart, RoleAssignment, RoleDefinition, ResolveSkipReason, SessionBase,
   StepGatewayAt, StepGateways, TeamConstraints,
   BudgetSettings, QueueReason, TrustCommand, Workflow, WorkflowSource, WorkspacePin,
 } from '@aidev/contracts';
 import type { GuardHost, GuardScriptHost, GuardTrust, ShellInspector, SnapshotGuard } from '../guard/index.ts';
 import type { ProviderRegistry } from '../provider-registry.ts';
+import type { AttachmentPort } from '../runner/attachment-port.ts';
 import type { FindingsPort } from '../runner/findings.ts';
 import type { ReviewPort } from '../human/port.ts';
 import type { SessionGitPort } from '../runner/git-port.ts';
@@ -70,9 +71,15 @@ export type AgentResolution =
 export interface AgentResolver {
   /**
    * `configAt`: đọc vai trò và `restrict` của project ở commit này; vắng = commit cấu hình mặc định. `implementers`: agent đã chọn
-   * của các vai trò base `implementer` trong cùng session, để so `diversity`.
+   * của các vai trò base `implementer` trong cùng session, để so `diversity`. Riêng reviewer của bước `review` (T-07-05): `peers` = agent
+   * của các reviewer đứng trước trong bước, luôn phải khác model; `diversity` = mức ghi trong bước, thay mức của vai trò.
    */
-  resolve(role: string, ctx: { projectId: string | null; configAt?: string; spec?: AgentStep['with']['agent']; implementers?: readonly AgentRef[] }): Promise<AgentResolution>;
+  resolve(role: string, ctx: {
+    projectId: string | null; configAt?: string; spec?: AgentStep['with']['agent']; implementers?: readonly AgentRef[];
+    peers?: readonly AgentRef[]; diversity?: RoleAssignment['diversity'];
+    /** Session bắt đầu từ một PR: chỉ provider khai `capabilities.prSource` (F10 R20). */
+    fromPr?: boolean;
+  }): Promise<AgentResolution>;
   /** Vai trò gốc của `role` (cùng nguồn với `resolve`); null = chưa khai báo. */
   baseOf(role: string, ctx: { projectId: string | null; configAt?: string }): Promise<AgentRole | null>;
 }
@@ -93,8 +100,8 @@ export interface RuntimeSettings {
   guards?(): readonly GuardDef[];
 }
 
-/** Khe snapshot (02 §3.10, `runner/snapshot.ts`): `plugin` / `decisions` / `policy` → khoá trong JSON cột workflow / policy; `memory*` → cột riêng. */
-export type SnapshotSlotKey = 'plugin' | 'decisions' | 'policy' | 'memoryVersions' | 'memoryConfig';
+/** Khe snapshot (02 §3.10, `runner/snapshot.ts`): `plugin` / `decisions` / `pr` / `policy` → khoá trong JSON cột workflow / policy; `memory*` → cột riêng. */
+export type SnapshotSlotKey = 'plugin' | 'decisions' | 'pr' | 'policy' | 'memoryVersions' | 'memoryConfig';
 
 export interface SnapshotScope {
   projectId: string | null;
@@ -136,6 +143,11 @@ export interface SnapshotSources {
   guards?(scope: SnapshotScope): Promise<readonly SnapshotGuard[]>;
   /** Định nghĩa vai trò tuỳ chỉnh (01 §3.3) trong số `roleIds` mà workflow dùng; vai trò base không trả. */
   customRoles?(scope: SnapshotScope, roleIds: readonly string[]): Promise<readonly RoleDefinition[]>;
+  /**
+   * Nội dung file hướng dẫn của vai trò (F12 R6d), chỉ gọi cho vai trò có khai. Bên cài PHẢI trả đúng chữ mà cổng tin cậy vừa kiểm cho
+   * `scope.entry` (INV-21), không đọc lại; chưa kiểm hay không đọc được → `null`, session không được tạo.
+   */
+  roleInstructions?(scope: SnapshotScope, roleId: string): Promise<string | null>;
   /**
    * Ràng buộc nhóm đã áp + `teamConfigSha` của project (02 §3.9, §3.10; F12 R2c; T-08-12). Chỉ gọi khi session có project;
    * chưa nối → `Snapshot.team` null. Không đọc được ràng buộc → bên cài ném `ApiFailure` (không tạo session, 02 §3.9b).
@@ -222,6 +234,10 @@ export interface KernelRuntime {
   stepWaits?: StepWaits;
   /** `usage.memory` của session (F15 R47), đọc từ DB mỗi lần dựng `SessionDetail`; bỏ trống → `usage` không có `memory`. */
   memoryUsage?(sessionId: string): MemoryUsageTotals;
+  /** Đính kèm của người dùng (F18, `service-attachments`); bỏ trống → tạo session kèm đính kèm bị từ chối. */
+  attachments?: AttachmentPort;
+  /** Bỏ trống → tạo session từ PR bị từ chối. */
+  prSource?: PrSourcePort;
   /** Đăng ký việc dọn khi engine đóng (dừng lượt đang chạy). */
   onClose(fn: () => void): void;
   onError?(err: unknown): void;
@@ -277,14 +293,33 @@ export interface ProjectGate {
    * `sessions.workspace_pin_json`. Vắng → `pin` đã trả đủ `WorkspacePin`.
    */
   workspace?(req: { projectId: string; pin: SessionBasePin }): Promise<ProjectGatePinned<WorkspacePin>>;
-  /** Kiểm bản workflow sắp chạy, mọi file `.aidev/` đọc ở `pin.baseSha`, không có `pin` thì ở `entry.configAt`. */
+  /** Kiểm bản workflow sắp chạy, mọi file `.aidev/` đọc ở `pinConfigSha(pin)`, không có `pin` thì ở `entry.configAt`. */
   check(req: ProjectGateCheckRequest): Promise<ApiFailure | null>;
+}
+
+/** PR mà session bắt đầu từ đó, chưa có commit cấu hình. */
+export type PrTarget = Omit<PrStart, 'configSha'>;
+
+/** Mở PR người dùng đã xem trước khi tạo session (F10 R17–R20): đọc lại ở GitHub, khác bản đã xem → ném `ApiFailure`. */
+export interface PrSourcePort {
+  open(req: { projectId: string; fromPr: FromPrInput }): Promise<OpenedPr>;
+}
+
+/** PR đã đọc lại một lần; các bước sau dùng đúng dữ liệu đó, không đọc GitHub nữa. */
+export interface OpenedPr {
+  target: PrTarget;
+  /** Luật của R20 trên bản workflow sẽ chạy, chỉ biết được sau khi chốt commit cấu hình. Không được → ném `ApiFailure`. */
+  check(workflow: Workflow): void;
+  /** Giữ file chữ của PR thành bản nháp đính kèm (F18), trả mã. Lõi gọi sau mọi phép kiểm; tạo session hỏng thì lõi bỏ bản nháp. */
+  keep(): Id;
 }
 
 export interface ProjectGatePinRequest {
   projectId: string;
   /** Tham số `base` của `session.create` (F10 R1). */
   base?: SessionBase | undefined;
+  /** Bắt đầu từ một PR (F10 R18): base = điểm rẽ của PR, commit cấu hình = branch base của project. Commit cuối đã đổi → `conflict` / `pr_head_moved`. */
+  fromPr?: PrTarget | undefined;
   /** Fork (F10 R8, T-10-12): base = commit này của session nguồn, không fetch (`base.branch` = branch base của nguồn). */
   forkSha?: string | undefined;
 }

@@ -1,18 +1,19 @@
 // `session.resume` (02 §2.5, F03 R1 "Chạy tiếp…", F04 R9; T-06-13): session `failed` + `resumable` hoặc `paused` →
 // `queued` (đi qua scheduler); `budget` chỉ tăng, ≤ trần đang đặt, ghi `budget_changed`. `fromStepId` = bước đang dở (mặc
 // định) hoặc một bước đứng trước nó; `note` chờ bước agent kế tiếp (cột `resume_note`, runner đưa vào `ctx.resumeNote`).
-// Session có worktree: HEAD phải trùng commit cuối engine đã ghi (`step_runs.head_after` mới nhất, chưa có → `baseSha`),
+// Session có worktree: HEAD phải trùng commit cuối engine đã ghi (`step_runs.head_after` mới nhất, chưa có → commit lúc tạo worktree),
 // khác → `conflict` (dev chọn chạy lại từ đầu = session mới). Ảnh chụp cấu hình git còn chờ (`workspace_json.gitConfig`,
 // T-10-08) → không chạy git ở đây: bước sau so ảnh chụp trước mọi lệnh git. Session chạy tiếp theo snapshot đã lưu.
 // Chat chạm trần: "Tăng budget và tiếp tục" gọi lệnh này; lượt bị dừng không chạy lại — runner thấy bước hội thoại
 // không có tin chờ nên đưa session về `waiting(input)`.
-import { ApiFailure, WorkspaceInfoSchema, apiError, type ApiParsedInput, type Db } from '@aidev/contracts';
+import { ApiFailure, WorkspaceInfoSchema, apiError, pinStartSha, type ApiParsedInput, type Db, type WorkspaceInfo } from '@aidev/contracts';
 import { applyBudget, budgetSettings, raiseBudget, rowBudget } from '../budget/index.ts';
 import type { Emit } from '../events/index.ts';
 import { readSnapshot } from '../runner/snapshot.ts';
 import { finishStepRun, type StepRunRow } from '../runner/step-runs.ts';
 import type { KernelServices } from '../services.ts';
 import { requireSessionRow, type SessionRow } from './repo.ts';
+import { pinOf } from './pr-start.ts';
 import type { KernelRuntime, SessionWorktreePort } from './runtime.ts';
 import { transitionIn } from './transition.ts';
 
@@ -35,11 +36,14 @@ function targetStep(services: KernelServices, row: SessionRow, fromStepId: strin
   return fromStepId;
 }
 
-/** Commit cuối engine đã ghi nhận cho worktree của session: `head_after` mới nhất, chưa có → `null` (dùng `baseSha`). */
-export function recordedHead(db: Db, sessionId: string): string | null {
-  return db
+/** Commit cuối engine đã ghi nhận cho worktree của session: `head_after` mới nhất, chưa có → commit lúc tạo worktree. */
+export function recordedHead(db: Db, sessionId: string, ws: Pick<WorkspaceInfo, 'baseSha'>): string {
+  const last = db
     .prepare('SELECT head_after AS h FROM step_runs WHERE session_id = ? AND head_after IS NOT NULL ORDER BY id DESC LIMIT 1')
-    .get<{ h: string }>(sessionId)?.h ?? null;
+    .get<{ h: string }>(sessionId)?.h;
+  if (last !== undefined) return last;
+  const pin = pinOf(requireSessionRow(db, sessionId));
+  return pin ? pinStartSha(pin) : ws.baseSha;
 }
 
 /** 02 §2.5: worktree giữ nguyên, HEAD phải trùng commit cuối engine đã ghi; không đọc được worktree cũng là `conflict`. */
@@ -56,7 +60,7 @@ async function assertHead(services: KernelServices, port: SessionWorktreePort | 
     const msg = err instanceof Error ? err.message : String(err);
     throw new ApiFailure(apiError('conflict', `không đọc được HEAD của worktree ${ws.path}: ${msg}`.slice(0, 2000), { reason: 'workspace_missing' }));
   }
-  const expected = recordedHead(services.db, row.id) ?? ws.baseSha;
+  const expected = recordedHead(services.db, row.id, ws);
   if (head !== expected) {
     throw new ApiFailure(apiError('conflict', `HEAD của worktree (${head}) khác commit cuối engine đã ghi (${expected})`, {
       reason: 'head_moved', details: { expected, actual: head },

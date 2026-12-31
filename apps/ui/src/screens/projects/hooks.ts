@@ -43,7 +43,14 @@ const CONFIG_KEYS = ['project.trustInfo', 'project.config', 'roles.list', 'agent
 export function useProjectCommand<N extends Extract<CommandName, `project.${string}`>>(name: N) {
   const engine = useEngine();
   const qc = useQueryClient();
-  const refresh = () => Promise.all([...PROJECT_KEYS, ...CONFIG_KEYS].map((k) => qc.invalidateQueries({ queryKey: [k] })));
+  // Đọc lại `agents.resolve` có khi phải chờ danh sách model của hãng tới 15 giây. Fetch không đổi danh sách đó, nên vẫn đọc lại nhưng
+  // không bắt nút "Fetch lại" chờ (T-12-70). Màn đã mở vẫn gắn, nên một phiên chat mở trước đó cũng làm query này đang hoạt động.
+  const waits = (key: string) => name !== 'project.fetch' || key !== 'agents.resolve';
+  const refresh = () =>
+    Promise.all([...PROJECT_KEYS, ...CONFIG_KEYS].map((k) => {
+      const done = qc.invalidateQueries({ queryKey: [k] });
+      return waits(k) ? done : undefined;
+    }));
   return useMutation({
     mutationFn: (input: ApiInput<N>) => engine.call(name, input),
     onSuccess: async () => {
@@ -65,12 +72,19 @@ export function useRefreshBadges(): () => void {
   }, [qc]);
 }
 
+export interface HealthRead {
+  reading: boolean;
+  readAt: number | null;
+  errorCode: ApiErrorCode | null;
+}
+
 /**
  * Project với sức khoẻ và trạng thái tin cậy đọc lại mỗi lần mở chi tiết (R22): engine đọc lại danh tính git, `requires`,
  * bản nhóm. Danh sách trong bộ nhớ có thể cũ, ví dụ `session.create` vừa phát hiện lệnh đổi (`trust_required`) rồi người
- * dùng bấm "Mở màn tin cậy". Khác danh sách → làm mới badge. Đọc lỗi / chưa có → bản trong danh sách.
+ * dùng bấm "Mở màn tin cậy". Khác danh sách → làm mới badge. Đang đọc, đọc lỗi → bản đang có, và `reading` / `errorCode` để màn nói rõ;
+ * `readAt` = giờ đọc của bản đó, `null` khi mới chỉ có bản trong danh sách.
  */
-export function useFreshProject(project: Project): Project {
+export function useFreshProject(project: Project): { project: Project; health: HealthRead } {
   const engine = useEngine();
   const qc = useQueryClient();
   const input = { projectId: project.id };
@@ -81,7 +95,10 @@ export function useFreshProject(project: Project): Project {
     if (!same) for (const k of ['projects.list', 'session.tree']) void qc.invalidateQueries({ queryKey: [k] });
     // Một lần cho mỗi lần đọc sức khoẻ, không lặp theo danh sách.
   }, [q.dataUpdatedAt]);
-  return item === undefined ? project : { ...project, health: item.health, trust: item.trust };
+  return {
+    project: item === undefined ? project : { ...project, health: item.health, trust: item.trust },
+    health: { reading: q.isFetching, readAt: item === undefined ? null : q.dataUpdatedAt, errorCode: q.isError ? toApiError(q.error).code : null },
+  };
 }
 
 /**

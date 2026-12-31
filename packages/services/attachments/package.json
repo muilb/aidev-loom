@@ -1,0 +1,17 @@
+{
+  "name": "@aidev/service-attachments",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Ảnh và file chữ đính kèm ở ô nhập (F18): nhận, kiểm loại và giới hạn, che khoá, giữ và dọn (ADR-032).",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "dependencies": {
+    "@aidev/contracts": "workspace:*",
+    "@aidev/kernel": "workspace:*"
+  }
+}

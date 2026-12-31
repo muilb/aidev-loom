@@ -35,7 +35,7 @@ function setup(session: { git?: object | null } | ApiFailure = { git: {} }) {
     audit: { state: vi.fn(), rotateKey: vi.fn(), resetKey: vi.fn() },
     openSession: () => true,
     openProject: () => true, projectDrafts: () => 0, onCommand: () => undefined, focusMain: () => true,
-    shell: createShellBridge({ engine: { call } as never, aidevHome: home, opener }),
+    shell: createShellBridge({ engine: { call } as never, aidevHome: home, licensesDir: path.join(home, 'licenses'), opener }),
     connection: readyConnection, broadcast: () => undefined,
     log,
   });
@@ -143,10 +143,19 @@ describe('T-01-12 — openSessionFolder: main tự suy đường dẫn', () => {
   });
 });
 
+it('T-16-59: openLicenses mở đúng thư mục giấy phép của bản cài, bỏ qua mọi đối số; hệ điều hành không mở được → open_failed', async () => {
+  const { invoke, opener, call } = setup();
+  expect(await invoke(IPC.openLicenses, 'C:\\Windows')).toEqual({ ok: true, output: undefined });
+  expect(opener.openPath.mock.calls).toEqual([[path.join(home, 'licenses')]]);
+  opener.openPath.mockResolvedValueOnce('Failed to open path');
+  expect(await invoke(IPC.openLicenses, undefined)).toMatchObject({ ok: false, error: { code: 'internal', reason: 'open_failed' } });
+  expect(call).not.toHaveBeenCalled();
+});
+
 it('T-01-12: IPC shell từ sender ngoài aidev://app bị từ chối, có log, không mở gì (01 §6.4)', async () => {
   const { invoke, opener, call, log } = setup();
   makeWorktree();
-  for (const [ch, arg] of [[IPC.openExternal, 'https://github.com/'], [IPC.openSessionFolder, S1]] as const) {
+  for (const [ch, arg] of [[IPC.openExternal, 'https://github.com/'], [IPC.openSessionFolder, S1], [IPC.openLicenses, undefined]] as const) {
     expect(await invoke(ch, arg, 'https://evil.example/')).toMatchObject({ ok: false, error: { reason: 'untrusted_sender' } });
     expect(log).toHaveBeenCalledWith('bridge:untrusted-sender', { channel: ch });
   }
@@ -155,7 +164,7 @@ it('T-01-12: IPC shell từ sender ngoài aidev://app bị từ chối, có log,
   expect(opener.openPath).not.toHaveBeenCalled();
 });
 
-it('T-01-12: preload lộ `shell` gồm đúng hai hàm, mỗi hàm chuyển một đối số tới đúng kênh', async () => {
+it('T-01-12: preload lộ `shell` gồm đúng ba hàm, chỉ chuyển đối số cần tới đúng kênh', async () => {
   const invoke = vi.fn(async () => ({ ok: true }));
   const exposed: { shell?: Record<string, (...a: unknown[]) => unknown> } = {};
   vi.doMock('electron', () => ({
@@ -164,10 +173,11 @@ it('T-01-12: preload lộ `shell` gồm đúng hai hàm, mỗi hàm chuyển m�
   }));
   try {
     await import('../src/preload/index.ts');
-    expect(Object.keys(exposed.shell ?? {})).toEqual(['openExternal', 'openSessionFolder']);
+    expect(Object.keys(exposed.shell ?? {})).toEqual(['openExternal', 'openSessionFolder', 'openLicenses']);
     await exposed.shell?.['openExternal']?.('https://a.example/', 'thừa');
     await exposed.shell?.['openSessionFolder']?.(S1, 'C:\\Windows');
-    expect(invoke.mock.calls).toEqual([[IPC.openExternal, 'https://a.example/'], [IPC.openSessionFolder, S1]]);
+    await exposed.shell?.['openLicenses']?.('C:\\Windows');
+    expect(invoke.mock.calls).toEqual([[IPC.openExternal, 'https://a.example/'], [IPC.openSessionFolder, S1], [IPC.openLicenses]]);
   } finally {
     vi.doUnmock('electron');
   }

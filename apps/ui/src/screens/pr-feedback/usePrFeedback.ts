@@ -9,11 +9,13 @@ import { toApiError } from '../../engine/transport.ts';
 export function usePrFeedback(sessionId: Id) {
   const engine = useEngine();
   const qc = useQueryClient();
-  const saved = useQuery({ queryKey: ['pr.feedback', sessionId], queryFn: () => engine.call('pr.feedback', { sessionId }) });
+  const saved = useQuery({ queryKey: ['pr.feedback', sessionId], queryFn: () => engine.call('pr.feedback', { sessionId }), refetchOnMount: 'always' });
   const view = saved.data ?? null;
   const prUrl = view?.prUrl;
   useEffect(
-    () => (prUrl === undefined ? undefined : engine.subscribe('pr', (events) => void (events.some((e) => e.prUrl === prUrl) && reread(qc, ['pr.feedback', sessionId])))),
+    () => {
+      if (prUrl !== undefined) return engine.subscribe('pr', (events) => void (events.some((e) => e.prUrl === prUrl) && reread(qc, ['pr.feedback', sessionId])));
+    },
     [engine, qc, sessionId, prUrl],
   );
   const read = useQuery({

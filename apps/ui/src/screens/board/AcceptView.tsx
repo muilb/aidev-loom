@@ -7,7 +7,7 @@ import { useTranslation } from 'react-i18next';
 import { useEngine } from '../../engine/EngineProvider.tsx';
 import { toApiError } from '../../engine/transport.ts';
 import { AcceptCard } from './AcceptCard.tsx';
-import { acceptRows, versionKey, type AcceptPreview } from './accept-model.ts';
+import { acceptRows, versionKey, type AcceptChoice, type AcceptPreview } from './accept-model.ts';
 import { useBoardCommand } from './useBoardCommand.ts';
 
 export interface AcceptViewProps {
@@ -20,7 +20,7 @@ export interface AcceptViewProps {
 function AcceptList({ projectId, board, readOnly, onClose, items }: AcceptViewProps & { items: readonly AcceptPreview[] }) {
   const { t } = useTranslation('f17');
   const [opened] = useState(() => new Set(items.map(versionKey)));
-  const [choices, setChoices] = useState<ReadonlyMap<string, boolean>>(new Map());
+  const [choices, setChoices] = useState<ReadonlyMap<string, AcceptChoice>>(new Map());
   const [refused, setRefused] = useState(0);
   const { run, pending, error } = useBoardCommand('board.card.accept', projectId, (_, { changed }) => {
     if (changed.length === 0) onClose();
@@ -52,7 +52,7 @@ function AcceptList({ projectId, board, readOnly, onClose, items }: AcceptViewPr
               code={`${board.project.key}-${card.number}`}
               hasOpenSprint={board.sprints.some((s) => s.state === 'open')}
               disabled={readOnly || pending}
-              onCheck={(on) => setChoices((old) => new Map(old).set(row.key, on))}
+              onChoose={(next) => setChoices((old) => new Map(old).set(row.key, { ...old.get(row.key), ...next }))}
             />
           );
         })}
@@ -77,7 +77,7 @@ export function AcceptView(props: AcceptViewProps) {
   const { projectId } = props;
   const engine = useEngine();
   const title = useRef<HTMLHeadingElement>(null);
-  useEffect(() => title.current?.focus({ preventScroll: true }), []);
+  useEffect(() => void title.current?.focus({ preventScroll: true }), []);
   // Không giữ bản cũ: mở lại màn thì đọc bản mới trước khi hiện.
   const q = useQuery({ queryKey: ['board.acceptPreview', { projectId }], queryFn: () => engine.call('board.acceptPreview', { projectId }), gcTime: 0 });
   return (

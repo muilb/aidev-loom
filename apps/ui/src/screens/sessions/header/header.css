@@ -230,3 +230,18 @@
 .sh-git-warn {
   color: var(--warning);
 }
+
+/* Lý do không tạo được PR đứng riêng một dòng. */
+.sh-git-reason {
+  flex-basis: 100%;
+}
+
+.sh-git-stderr {
+  margin: var(--space-1) 0 0;
+  padding: var(--space-1);
+  max-height: 12em;
+  overflow: auto;
+  background: var(--surface);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}

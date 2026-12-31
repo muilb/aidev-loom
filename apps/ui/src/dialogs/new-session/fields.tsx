@@ -173,6 +173,8 @@ export function WorkflowPicker({ name, workflows, selected, missing, onSelect, p
                         <span>{t(`source.${w.source}`)}</span>
                         {w.overridden && <span>{t('workflow.overridden')}</span>}
                       </span>
+                      {/* Danh sách chỉ có dòng có hiệu lực: bản `user` có nhãn ghi đè là đang thay bản có sẵn (F05 R1, plan F05 §12.5). */}
+                      {w.source === 'user' && w.overridden && <span className="ns-workflow-note">{t('workflow.replacesBuiltIn')}</span>}
                     </label>
                   </li>
                 ))}
@@ -182,5 +184,16 @@ export function WorkflowPicker({ name, workflows, selected, missing, onSelect, p
         </div>
       )}
     </fieldset>
+  );
+}
+
+/** Tiêu đề session (R9); để trống thì dùng tiêu đề mặc định đang hiện mờ. */
+export function TitleField({ id, value, placeholder, onChange }: { id: string; value: string; placeholder: string; onChange(v: string): void }) {
+  const { t } = useTranslation('f02');
+  return (
+    <div className="ns-field">
+      <label htmlFor={id}>{t('title.label')}</label>
+      <input id={id} className="sh-input" type="text" value={value} maxLength={200} placeholder={placeholder} onChange={(e) => onChange(e.target.value)} />
+    </div>
   );
 }

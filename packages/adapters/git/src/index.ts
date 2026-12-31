@@ -54,12 +54,13 @@ export type { AdoptWorktreeRequest, SessionWorktree, SessionWorktreeRequest } fr
 export { dirSize, dirUsage, type DirUsage, type DirUsageOptions } from './dir-usage.ts';
 export { createRepoInspector, stripCredentials } from './inspect.ts';
 export type { GitIdentityInfo, RepoInspectionResult, RepoInspectorImpl, RepoInspectorOptions } from './inspect.ts';
-export { clearCreating, type HalfRecord, markCreating, markedIn } from './creating-mark.ts';
-export { branchName, resolveNamespace, sessionSlug } from './branch.ts';
+export { clearCreating, halfWorktreesIn, type HalfRecord, markCreating, markedIn } from './creating-mark.ts';
+export { isForgotten } from './half-worktree.ts';
+export { branchName, namespaceTaken, resolveNamespace, sessionSlug } from './branch.ts';
 export type { BranchNameRequest, NamespaceRequest, NamespaceSource } from './branch.ts';
 export { GH_AUTH_ENV, createGhClient, ghLogin, ghOk } from './gh.ts';
 export type { GhClient, GhClientOptions } from './gh.ts';
-export { createGhLoginReader, ghAccountStamp, type GhLoginReader } from './gh-login.ts';
+export { createGhLoginReader, ghAccountStamp, type GhLoginReader, type GhLoginStore } from './gh-login.ts';
 export { AIDEV_DIR, MAX_CONFIG_BYTES, TRUST_FILES, aidevDiffers, compareTeamConfig, configCommitOf, listFilesAt, listWorkflowFilesAt, readConfigTree, readFileAt } from './config-read.ts';
 export type { ConfigTree, FileAt, TeamConfigCompare } from './config-read.ts';
 export { RepoObjectError } from './proven-objects.ts';
@@ -73,7 +74,7 @@ export { uncommittedFiles } from './uncommitted.ts';
 export { commitListing } from './head-diff.ts';
 export { FETCH_COALESCE_MS, FETCH_TIMEOUT_MS, commitOf, createBaseResolver, hasOrigin } from './fetch.ts';
 export type { BaseResolver, FetchCtx } from './fetch.ts';
-export { withRefView } from './ref-view.ts';
+export { withRefView, withSharedReads } from './ref-view.ts';
 export { baseStatus, type BaseStatusRequest } from './base-status.ts';
 
 /** Biến xác thực git cần khi push / fetch (F10 R5), chỉ truyền cho lệnh ra mạng: không có biến `GIT_*` chuyển hướng repo. */
@@ -81,6 +82,8 @@ export const GIT_AUTH_ENV: readonly string[] = ['SSH_AUTH_SOCK', 'GIT_ASKPASS', 
 export { createPr, type CreatePrRequest, type CreatePrResult } from './pr.ts';
 export { AIDEV_LABEL } from './pr-gh.ts';
 export { type GhRate, type PrReadRequest, type PrReadResult, readPr } from './pr-read.ts';
+export { type PrHeadRequest, type PrHeadResult, dropPrHeads, fetchPrHead } from './pr-head.ts';
+export { type PrOpenRequest, type PrSourceRequest, type PrSourceResult, readOpenPrs, readPrSource } from './pr-source.ts';
 export type { PrWatchRequest, PrWatchResult } from './pr-watch.ts';
 export { type PrForeignRequest, type PrForeignResult, readForeignCommits } from './pr-foreign.ts';
 export { assertOwnBranch, pushChecked, type PushCtx } from './push.ts';

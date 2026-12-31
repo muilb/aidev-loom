@@ -45,19 +45,30 @@ export function templateRoot(services: KernelServices, rt: KernelRuntime, row: S
   };
 }
 
-/** Render `with`; `prompt` của bước agent đặt output của bước agent khác trong khung dữ liệu (02 §3.5). */
-export function renderConfig(step: WorkflowStep, root: Record<string, unknown>, snap: Snapshot): unknown {
-  if (!isAgentStep(step)) return renderDeep(step.with, root);
+/** Giá trị nào trong template do agent viết: output của bước agent (02 §3.5). */
+function agentWritten(snap: Snapshot): (path: string) => boolean {
   const agentIds = new Set(snap.workflow.steps.filter(isAgentStep).map((s) => s.id));
-  const frame = (path: string) => {
+  return (path) => {
     const [head, id, field] = path.split('.');
     return head === 'steps' && field === 'output' && id !== undefined && agentIds.has(id);
   };
+}
+
+/** `criteria_file` của bước `review` → nội dung trong snapshot, render như `prompt_file` (F07 R1, T-07-09). */
+export function renderCriteria(step: WorkflowStep, root: Record<string, unknown>, snap: Snapshot): string | undefined {
+  const file = step.uses === 'review' ? step.with?.['criteria_file'] : undefined;
+  const text = typeof file === 'string' ? snap.prompts[file] : undefined;
+  return text === undefined ? undefined : renderTemplate(text, root, agentWritten(snap));
+}
+
+/** Render `with`; `prompt` của bước agent đặt output của bước agent khác trong khung dữ liệu (02 §3.5). */
+export function renderConfig(step: WorkflowStep, root: Record<string, unknown>, snap: Snapshot, afterRequest?: string): unknown {
+  if (!isAgentStep(step)) return renderDeep(step.with, root);
   const { prompt, prompt_file: file, ...rest } = step.with;
   // `prompt_file` → nội dung file trong snapshot, render như `prompt` (02 §3.10, T-06-18); snapshot thiếu file → giữ `prompt_file`.
   const text = prompt ?? (file === undefined ? undefined : snap.prompts[file]);
   if (text === undefined) return { ...renderDeep(rest, root), ...(file === undefined ? {} : { prompt_file: file }) };
-  return { ...renderDeep(rest, root), prompt: renderTemplate(text, root, frame) };
+  return { ...renderDeep(rest, root), prompt: renderTemplate(text, root, agentWritten(snap), afterRequest) };
 }
 
 /** `when` (02 §3.6); vắng → đúng. Chuỗi không parse được đã bị validate chặn → coi như sai. */
@@ -176,13 +187,41 @@ export interface Settle {
 
 function applyFindings(services: KernelServices, emit: Emit, s: Settle, ran: 'full' | 'partial'): void {
   if (!s.findings || s.result.status === 'waiting') return;
-  const covered = s.result.coveredSources;
-  const scope: FindingScope = ran === 'full' && covered ? { covered } : ran;
+  const { coveredSources: covered, unseenFindings: except } = s.result;
+  const scope: FindingScope = ran === 'partial' ? ran : covered ? { covered } : except?.length ? { except } : ran;
   runReviewWrite(services.db, emit, s.findings.applyFindings(s.sr, s.result.findings ?? [], scope));
 }
 
+/**
+ * Bước `review`, hoặc bước có `fail_when` (F06 R18), sắp nhảy lùi mà kẹt (F07 R6) → `stuck`: dừng để người quyết, không sửa thêm vòng nữa. Lý do khác giữ nguyên.
+ * Bước `check` không xét: cùng một lỗi lặp lại vẫn dùng hết số lần sửa đã khai.
+ */
+function failReason(s: Settle, reason: StepRunReason): StepRunReason {
+  const loops = (s.step.uses === 'review' || s.step.fail_when !== undefined) && typeof s.step.on_fail === 'object';
+  return loops && reason === 'step_failed' && s.findings?.stuck(s.sr) ? 'stuck' : reason;
+}
+
+type FailedResult = Extract<StepResult, { status: 'failed' }>;
+
+/** Bước có `fail_when` tự báo chưa đạt luôn kèm finding; lượt lỗi thì không kèm, nên chưa nói gì về finding cũ (F06 R18). */
+const selfFailed = (s: Settle, r: FailedResult): boolean => s.step.fail_when !== undefined && r.reason === 'step_failed' && r.findings.length > 0;
+
+/** Người đã bỏ qua hết lỗi mà bước tự báo → đạt, và output ghi rõ vì sao. Finding dự phòng của lần này không lưu. */
+function acceptDismissed(s: Settle): Settle {
+  const r = s.result;
+  if (r.status !== 'failed' || !selfFailed(s, r) || !s.findings?.accepted(s.sr, r.findings)) return s;
+  const { unseenFindings } = r;
+  return {
+    ...s,
+    result: { status: 'passed', output: { ...r.output, passedBy: 'dismissed' }, findings: r.findings.filter((f) => !f.fallback), ...(unseenFindings ? { unseenFindings } : {}) },
+  };
+}
+
+const ranFully = (s: Settle, r: FailedResult): boolean => !INCOMPLETE.has(r.reason) && (s.step.fail_when === undefined || selfFailed(s, r));
+
 /** Kết quả bước thường (trong transaction của người gọi); trả `true` nếu runner chạy tiếp. */
-export function settleStep(services: KernelServices, emit: Emit, s: Settle): boolean {
+export function settleStep(services: KernelServices, emit: Emit, settle: Settle): boolean {
+  const s = acceptDismissed(settle);
   const { row, step, sr, result } = s;
   if (result.status === 'passed') {
     applyFindings(services, emit, s, 'full');
@@ -194,20 +233,20 @@ export function settleStep(services: KernelServices, emit: Emit, s: Settle): boo
     transitionIn(services, emit, row.id, 'waiting', { waitingFor: result.waitFor, from: ['running'] });
     return false;
   }
-  const halting = HALTING.has(result.reason);
-  applyFindings(services, emit, s, INCOMPLETE.has(result.reason) ? 'partial' : 'full');
+  applyFindings(services, emit, s, ranFully(s, result) ? 'full' : 'partial');
+  const reason = failReason(s, result.reason);
   // Output của bước trượt vẫn lưu (vd. kết quả `check`): `steps.<id>.output` và `session.checks` đọc từ đó.
   emitStepResult(emit, step.uses, sr, 'failed', result.output);
-  finishStepRun(services, emit, sr, 'failed', { reason: result.reason, ...(result.output !== undefined ? { output: result.output } : {}) });
-  const onFail = halting ? 'stop' : (step.on_fail ?? 'stop');
+  finishStepRun(services, emit, sr, 'failed', { reason, ...(result.output !== undefined ? { output: result.output } : {}) });
+  const onFail = HALTING.has(reason) || reason === 'stuck' ? 'stop' : (step.on_fail ?? 'stop');
   if (onFail === 'continue') return advance(services, emit, row, s.snap, step.id);
   if (onFail !== 'stop' && gotoStep(services, emit, s.snap, { from: sr, to: onFail.goto, max: onFail.max_attempts, cause: 'goto' })) {
     const target = onFail.feedback === 'findings' && s.findings ? latestStepRun(services.db, sr.sessionId, onFail.goto) : undefined;
     if (target && s.findings) runReviewWrite(services.db, emit, s.findings.selectFeedback(sr, target.id));
     return true;
   }
-  const resumable = s.type.defaults.resumable || result.reason === 'budget_exceeded';
-  transitionIn(services, emit, row.id, 'failed', { reason: sessionReason(result.reason), resumable, from: ['running'], detail: { stepReason: result.reason } });
-  if (result.reason === 'budget_exceeded') emitBudgetExceeded(services, emit, row.id, 'fail');
+  const resumable = s.type.defaults.resumable || reason === 'budget_exceeded';
+  transitionIn(services, emit, row.id, 'failed', { reason: sessionReason(reason), resumable, from: ['running'], detail: { stepReason: reason } });
+  if (reason === 'budget_exceeded') emitBudgetExceeded(services, emit, row.id, 'fail');
   return false;
 }

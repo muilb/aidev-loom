@@ -65,6 +65,19 @@ function rateLimits(services: Pick<KernelServices, 'db' | 'now'>, provider: stri
   return { count: rows.length, until };
 }
 
+type ModelFields = Pick<ProviderStatus, 'models' | 'modelsError' | 'modelsReadAt' | 'modelsPending'>;
+
+/** Provider có bản nhớ → trả ngay, không chờ (F12 R6); không có → đọc qua `listModels()`. */
+async function modelFields(registry: ProviderRegistry, id: string, envKeys: readonly string[]): Promise<ModelFields> {
+  const view = registry.modelList(id);
+  if (view) return { models: view.models.slice(0, 500), modelsError: view.error === null ? null : scrub(view.error, envKeys).slice(0, 2000), modelsReadAt: view.readAt, ...(view.pending ? { modelsPending: true } : {}) };
+  try {
+    return { models: (await (registry.get(id)?.listModels() ?? Promise.resolve([]))).slice(0, 500), modelsError: null };
+  } catch (err) {
+    return { models: [], modelsError: scrub(err instanceof Error ? err.message : String(err), envKeys).slice(0, 2000) };
+  }
+}
+
 export async function providersStatus(services: AgentServices): Promise<ApiOutput<'providers.status'>> {
   const registry = services.providers;
   if (!registry) return { items: [] };
@@ -72,20 +85,12 @@ export async function providersStatus(services: AgentServices): Promise<ApiOutpu
   const items: ProviderStatus[] = [];
   for (const manifest of registry.manifests().slice(0, 50)) {
     const envKeys = manifest.auth.envKeys;
-    let modelsError: string | null = null;
-    let models: ProviderStatus['models'] = [];
-    try {
-      models = (await (registry.get(manifest.id)?.listModels() ?? Promise.resolve([]))).slice(0, 500);
-    } catch (err) {
-      modelsError = scrub(err instanceof Error ? err.message : String(err), envKeys).slice(0, 2000);
-    }
     const rl = rateLimits(services, manifest.id);
     items.push({
       manifest,
       sdkVersion: null,
       auth: await safeAuth(registry, manifest.id, envKeys),
-      models,
-      modelsError,
+      ...(await modelFields(registry, manifest.id, envKeys)),
       turns: { running: runningTurns(services, manifest.id), waiting: providerTurns(services, manifest.id).waiting, maxConcurrent: providerMaxConcurrent(settings, manifest.id) },
       rateLimitedUntil: rl.until,
       rateLimited24h: rl.count,

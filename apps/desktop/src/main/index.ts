@@ -88,17 +88,17 @@ async function onReady(instance: SingleInstance): Promise<void> {
   });
   auditKeys.connect(engine);
   const preload = path.join(OUT_DIR, 'preload.cjs');
-  // Cửa sổ phụ của session (F16 R12, T-16-11): cùng hub → một kết nối subscribe (NFR-03).
-  const sessionWindows = createSessionWindows((url) => createSessionWindow(preload, app.isPackaged, url, log));
   // Cửa sổ chính và cửa sổ theo project (F16 §4.9, T-16-40).
   const work = setupWorkWindows({ preload, isPackaged: app.isPackaged, engine, controls: (): ShellControls => controls, log });
+  // Cửa sổ phụ của session (F16 R12, T-16-11): cùng hub → một kết nối subscribe (NFR-03).
+  const sessionWindows = createSessionWindows((url) => work.renderErrors.watch(createSessionWindow(preload, app.isPackaged, url, log)));
   const hub = installBridge({
     ipcMain,
     engine,
     pickFolder,
     audit: auditKeys,
     // Bản E2E chỉ ghi lại, không mở trình duyệt / Explorer thật.
-    shell: createShellBridge({ engine, aidevHome: home.aidevHome, opener: __AIDEV_E2E__ ? e2eShellOpener : shell }),
+    shell: createShellBridge({ engine, aidevHome: home.aidevHome, licensesDir: path.join(app.isPackaged ? process.resourcesPath : OUT_DIR, 'licenses'), opener: __AIDEV_E2E__ ? e2eShellOpener : shell }),
     openSession: (id) => sessionWindows.open(id),
     openProject: (id) => work.windows.openProject(id), projectDrafts: (id, sender) => work.windows.draftsOf(id, sender),
     // Cửa sổ khác → cửa sổ của project nếu đang mở, không thì cửa sổ chính (F16 R7, R8, R26).

@@ -1,5 +1,5 @@
 // Tạo PR sau khi đã push (F10 R6): `gh` khi host là GitHub → link mở trang tạo PR của host (R6c). Cách nào lỗi cũng không làm fail
-// bước, vì branch đã ở trên remote. Lệnh `pr.create` của project (cách 1) nối ở T-10-28.
+// bước, vì branch đã ở trên remote. Lệnh `pr.create` của project (cách 1) ở `engine-host/src/pr-command.ts`.
 import { type AbortSignalLike, type PrConfig, type PrKind, prLinkOf, resolvePrHost } from '@aidev/contracts';
 import { hasOrigin } from './fetch.ts';
 import type { GhClient } from './gh.ts';
@@ -11,6 +11,8 @@ export interface CreatePrRequest extends PrDraft {
   user: string;
   /** Khối `pr` của project (R6b); vắng = đoán host theo remote. */
   pr?: Pick<PrConfig, 'host' | 'new_url'> | undefined;
+  /** Chỉ lấy link, không thử `gh` (R6: lệnh của project đã thử mà không ra PR). */
+  linkOnly?: boolean | undefined;
   signal?: AbortSignalLike;
 }
 
@@ -33,7 +35,7 @@ export async function createPr(git: GitClient, gh: GhClient | undefined, req: Cr
   if (!(await hasOrigin(git, req.worktree))) return { kind: 'local' };
   const remoteUrl = await git.out(req.worktree, ['remote', 'get-url', 'origin']);
   const host = resolvePrHost(req.pr?.host, remoteUrl);
-  const tried = gh !== undefined && host === 'github';
+  const tried = gh !== undefined && host === 'github' && req.linkOnly !== true;
   if (tried) {
     // Base không có trên remote → bỏ `--base` (gh dùng branch mặc định của repo).
     const heads = await git.out(req.worktree, ['ls-remote', '--heads', 'origin', `refs/heads/${req.baseBranch}`], { signal: req.signal, timeoutMs: 60_000 });

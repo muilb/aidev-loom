@@ -7,19 +7,26 @@ import {
   type HandlerRegistrar, type KernelRouter, registerBudgetHandlers, registerChatHandlers, registerGuardHandlers,
   registerRecoverHandlers, registerRunnerHandlers, registerSchedulerHandlers, registerSessionHandlers,
 } from '@aidev/kernel';
-import { type AgentServices, implementerChainCheck, registerAgentsHandlers, registerRolesHandlers } from '@aidev/service-agents';
+import { type AgentServices, implementerChainCheck, type ProjectAgentConfig, registerAgentsHandlers, registerRolesHandlers } from '@aidev/service-agents';
 import { registerAuditHandlers } from '@aidev/service-audit';
 import { type DiagnosticsOptions, registerDiagnosticsHandlers } from '@aidev/service-diagnostics';
 import { registerProjectHandlers, type SelfTestPort } from '@aidev/service-project';
 import { registerFindingsHandlers } from '@aidev/service-findings';
 import { createPrStore } from '@aidev/service-pr-feedback';
 import { registerReviewHandlers } from '@aidev/service-review';
+import { registerSessionViewHandlers } from '@aidev/service-session-views';
 import { registerSettingsHandlers } from '@aidev/service-settings';
 import { memoryTotals, registerChatListHandlers, registerTreeViewHandlers, registerApprovalViewHandlers } from '@aidev/service-views';
 import { type LayeredCatalog, registerWorkflowCatalogHandlers, type WorkflowSourcePort } from '@aidev/service-workflow-catalog';
-import { type PreviewPorts, registerWorkflowLibraryHandlers, registerWorkflowPreviewHandler } from '@aidev/service-workflow-library';
+import { registerWorkflowDryRunHandlers } from '@aidev/service-workflow-dry-run';
+import { workflowKit } from '@aidev/service-workflow-kit';
+import { type PreviewPorts, registerWorkflowLibraryHandlers, registerWorkflowPreviewHandler, registerWorkflowStoreHandlers } from '@aidev/service-workflow-library';
+import { attachmentCleanup } from '@aidev/service-attachments';
+import { registerAttachments } from './attachments.ts';
 import { anchorFileReader } from './audit.ts';
+import type { ReworkPort } from '@aidev/service-board';
 import { boardRegistrar, cardInReview } from './board.ts';
+import { runDry } from './dry-run.ts';
 import type { StationKeyPort } from './station-key.ts';
 import { repoRootPort } from './checks-draft.ts';
 import { checksFilePort } from './checks-file.ts';
@@ -27,6 +34,8 @@ import { gitConfigReader } from './config.ts';
 import { projectAgentConfig, rolesPorts } from './roles.ts';
 import { promptSource } from './prompt-files.ts';
 import type { UserWorkflowTrust } from './user-workflow-trust.ts';
+import { userPromptReader, workflowTextPort } from './workflow-edit.ts';
+import { kitNeeds, kitPorts } from './workflow-kit.ts';
 import type { UserWorkflows } from './user-workflows.ts';
 import { createSessionPort } from './session-port.ts';
 import type { RouterHost } from './router.ts';
@@ -34,12 +43,15 @@ import { checkOutputPort } from './check-output.ts';
 import { cleanupPort } from './cleanup.ts';
 import { registerDiskUsageHandler } from './disk-usage.ts';
 import { type EngineGit, treeKillState } from './runtime.ts';
-import { previewPorts } from './preview.ts';
+import { previewPorts, projectPlugin } from './preview.ts';
 import { gitMemoryPorts } from './memory-tree.ts';
 import { registerMemoryWithEval } from './memory-eval.ts';
 import { engineCatalog } from './project-workflows.ts';
 import { prFeedbackRegistrar } from './pr-feedback.ts';
+import { prHeadsInUse } from './pr-heads.ts';
 import { sessionDiffDeps } from './session-diff.ts';
+import { openedPrompts } from './workflow-opened.ts';
+import { projectConfigCheck } from './workflow-project-check.ts';
 import { type CheckedWorkflowFiles, previewPromptText, projectTrust, registerWorkflowTrustHandlers } from './workflow-trust.ts';
 
 export const ANCHORS_FILE = path.join('logs', 'audit-anchors.log');
@@ -84,14 +96,14 @@ export interface RegistrarDeps {
 }
 
 /**
- * Read model cây session + màn session (`registerTreeViewHandlers`): rename / pin / archive qua `dispatch`; tab Thay đổi
+ * Read model cây session + màn session (`registerTreeViewHandlers`, `registerSessionViewHandlers`): rename / pin / archive qua `dispatch`; tab Thay đổi
  * (T-03-12) đọc diff qua git ghim gitdir; tab Kiểm tra đọc đuôi output check trong `<AIDEV_HOME>/sessions/<id>/`.
  */
 function treeRegistrar(git: EngineGit | null, dispatch: RouterHost['dispatch'] | undefined, home: string | undefined): HandlerRegistrar {
   return (r) => {
     const sessions = dispatch ? createSessionPort(r, dispatch) : undefined;
-    registerTreeViewHandlers(r, {
-      ...(sessions ? { sessions } : {}),
+    registerTreeViewHandlers(r, sessions ? { sessions } : {});
+    registerSessionViewHandlers(r, {
       ...(git ? { diff: sessionDiffDeps({ git: git.git, db: r.services.db }) } : {}),
       ...(home ? { checkOutput: checkOutputPort(home) } : {}),
     });
@@ -116,14 +128,32 @@ function auditRegistrar({ diagnostics, onError, onClose }: RegistrarDeps): Handl
     // `data.cleanupPreview`, `data.cleanup` (T-13-10, T-13-11): file phiên SDK đo và xoá qua cổng của provider (F06 R17), không tự
     // duyệt thư mục của SDK. Nén nền khi rảnh chỉ bật khi có chỗ đăng ký việc dừng.
     const { providers } = r.services as AgentServices;
-    const jobs = registerAuditHandlers(r, { ...(onError ? { onError } : {}), ...anchors, ...exportPorts, providers, every: onClose && repeat, forget: createPrStore(r.services).forget });
+    const attachments = homeRoot ? attachmentCleanup({ db: r.services.db, home: homeRoot, onError: onError ?? (() => {}) }) : undefined;
+    const jobs = registerAuditHandlers(r, { attachments, ...(onError ? { onError } : {}), ...anchors, ...exportPorts, providers, every: onClose && repeat, forget: createPrStore(r.services).forget });
     onClose?.(() => jobs.close());
   };
 }
 
 /** Soạn workflow của người dùng (F05, T-05-20); vắng thư mục của người dùng → `unsupported`. */
-function libraryRegistrars({ userFiles }: RegistrarDeps): HandlerRegistrar[] {
-  return userFiles ? [(r) => registerWorkflowLibraryHandlers(r, { promptText: (file) => Promise.resolve(userFiles.promptText(file)) })] : [];
+function libraryRegistrars({ userFiles, catalog, workflows, git, onError = () => {} }: RegistrarDeps, agents: (r: KernelRouter) => ProjectAgentConfig, appVersion: string | undefined): HandlerRegistrar[] {
+  if (!userFiles) return [];
+  return [(r) => {
+    const { db } = r.services;
+    const ports = { promptText: (file: string) => Promise.resolve(userFiles.promptText(file)) };
+    registerWorkflowDryRunHandlers(r, { ...ports, dryRun: runDry });
+    const project = { ...(git ? { config: projectConfigCheck({ git, db, appVersion, onError }), agents: agents(r) } : {}), onError };
+    registerWorkflowLibraryHandlers(r, ports, project);
+    if (!catalog) return;
+    const existing = userPromptReader(userFiles);
+    const { promptFile, replaceable } = openedPrompts(catalog, existing);
+    r.handle('workflow.promptFile', promptFile);
+    const texts = workflowTextPort({ db, git, workflows, userFiles, onError });
+    registerWorkflowStoreHandlers(r, { catalog, replaceable, onError, texts });
+    const plugin = git ? projectPlugin({ git: git.git, db }) : undefined;
+    const kit = workflowKit({ ports: kitPorts(userFiles, catalog, { write: texts.write, existing }), needs: kitNeeds(r.services as AgentServices, project, plugin && ((projectId) => plugin({ projectId }))), onError });
+    r.handle('workflow.kitCheck', kit.check);
+    r.handle('workflow.kitImport', kit.import);
+  }];
 }
 
 /** Tin cậy workflow theo nội dung (F12 R2d, T-05-11; F05 R2b, T-05-25): nguồn project cần git; vắng cả hai nguồn → `unsupported`. */
@@ -135,6 +165,7 @@ function trustRegistrars({ git, catalog, userTrust, onError }: RegistrarDeps): H
 /** Danh sách đăng ký handler của engine (README §5) với các cổng engine-host đã nối. */
 export function handlerRegistrars(deps: RegistrarDeps): readonly HandlerRegistrar[] {
   const { git, workflows, systemLocales, diagnostics, onError, dispatch } = deps;
+  const homeRoot = diagnostics?.home?.root;
   // Cấu hình agent của project (T-12-20): một port cho `agents.resolve`, Xem trước và kiểm chuỗi lúc lưu (AC-06-11, T-06-32).
   const appVersion = diagnostics?.versions?.['app'] === 'unknown' ? undefined : diagnostics?.versions?.['app'];
   const agentConfig = (r: KernelRouter) => projectAgentConfig(r.services, { config: git ? gitConfigReader(git, onError ?? (() => {})) : undefined, appVersion, onError });
@@ -146,13 +177,15 @@ export function handlerRegistrars(deps: RegistrarDeps): readonly HandlerRegistra
       // `requires` của `.aidev/project.yaml` (T-12-44): phiên bản app; `unknown` = không biết.
       appVersion,
       // Dọn worktree / branch remote (F10 R9, T-10-13): cần workspace git dùng chung.
-      cleanup: git.workspace ? cleanupPort({ git: git.git, workspace: git.workspace, gh: git.gh ?? null, beforeGit: deps.beforeGit }) : undefined,
+      cleanup: git.workspace
+        ? cleanupPort({ git: git.git, workspace: git.workspace, gh: git.gh ?? null, prHeads: () => prHeadsInUse(r.services.db), onError, beforeGit: deps.beforeGit, worktreesDir: homeRoot && path.join(homeRoot, 'worktrees') })
+        : undefined,
       selfTest: deps.selfTest,
       repoRoot: repoRootPort(git.git), checksFile: checksFilePort(), // F08 R13, R16
     })
     : (r) => registerProjectHandlers(r, { checkRoles: implementerChainCheck(r.services) });
-  const homeRoot = diagnostics?.home?.root;
   const tree = treeRegistrar(git, dispatch, homeRoot);
+  const attachments: HandlerRegistrar[] = homeRoot ? [(r) => registerAttachments(r, { home: homeRoot, onError: onError ?? (() => {}), onClose: deps.onClose })] : [];
   // `project.diskUsage` (F12 R3d, T-12-32): đo nền dưới `<AIDEV_HOME>`; vắng → không đăng ký (`unsupported`).
   const diskUsage: HandlerRegistrar[] = homeRoot ? [(r) => registerDiskUsageHandler(r, { home: homeRoot, onError, onClose: deps.onClose })] : [];
   let boardEdited = (): void => undefined;
@@ -160,8 +193,9 @@ export function handlerRegistrars(deps: RegistrarDeps): readonly HandlerRegistra
   const diag: HandlerRegistrar = (r) => registerDiagnosticsHandlers(r, diagnostics ?? {});
   // Góp ý trên PR (F10 R12, T-10-37): cần workspace git dùng chung; chỉ đọc nền khi có chỗ đăng ký việc dừng.
   let stops = 0;
+  let rework: ReworkPort | null = null;
   const prFeedback: HandlerRegistrar[] = git?.workspace
-    ? [prFeedbackRegistrar({ workspace: git.workspace, cardInReview: cardInReview(dispatch), stops: () => stops, every: deps.onClose && repeat, onError, onClose: deps.onClose })]
+    ? [prFeedbackRegistrar({ workspace: git.workspace, cardInReview: cardInReview(dispatch), stops: () => stops, onRework: (port) => (rework = port), every: deps.onClose && repeat, onError, onClose: deps.onClose })]
     : [];
   // F15: cổng đọc `.aidev/memory/` và danh sách file ở commit cấu hình (T-15-03, T-15-13), DB cho `episodes` / `personal` (T-15-04);
   // `memory.eval.run` (T-15-15).
@@ -190,8 +224,8 @@ export function handlerRegistrars(deps: RegistrarDeps): readonly HandlerRegistra
     registerAppHandlers,
     registerSessionHandlers, registerSchedulerHandlers, registerRunnerHandlers, registerBudgetHandlers,
     registerRecoverHandlers, registerGuardHandlers, registerChatHandlers, registerChatListHandlers,
-    project, ...diskUsage, settings, agents, diag,
-    tree, catalog, ...libraryRegistrars(deps), ...trustRegistrars(deps), registerFindingsHandlers, registerReviewHandlers,
+    project, ...diskUsage, ...attachments, settings, agents, diag,
+    tree, catalog, ...libraryRegistrars(deps, agentConfig, appVersion), ...trustRegistrars(deps), registerFindingsHandlers, registerReviewHandlers,
     // Hàng / thẻ "Cần bạn" (T-09-07, T-09-13): chỉ đọc DB. `session.steps` / `memoryUsage` / `audit.list` / `usage.report` /
     // `session.checks` đăng ký cùng `tree`; `session.diff` cũng vậy khi có git.
     registerApprovalViewHandlers,
@@ -199,7 +233,7 @@ export function handlerRegistrars(deps: RegistrarDeps): readonly HandlerRegistra
     roles,
     ...(deps.decisions ? [deps.decisions] : []),
     ...(deps.guardTest ? [deps.guardTest] : []),
-    ...(deps.stationKey ? [boardRegistrar({ key: deps.stationKey, dispatch, onEdited: (f) => (boardEdited = f), onStopAll: () => void stops++, onClose: deps.onClose, onError })] : []),
+    ...(deps.stationKey ? [boardRegistrar({ key: deps.stationKey, dispatch, onEdited: (f) => (boardEdited = f), onStopAll: () => void stops++, rework: () => rework, onClose: deps.onClose, onError })] : []),
     ...prFeedback,
     // audit đứng cuối (test audit-wiring lấy registrar cuối).
     auditRegistrar(deps),

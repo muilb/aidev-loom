@@ -1,20 +1,30 @@
 // Kiểm bản đang soạn, lỗi có số dòng và cột (F05 R4, R6; AC-05-02, 03, 06, 10). Luật nằm ở `checkWorkflow` của danh mục, cùng hàm với lúc nạp;
-// ở đây chỉ đổi đường dẫn thành chỗ trong file, thêm gợi ý và kiểm file prompt. Tham chiếu theo project (R11): T-05-21.
-import { type ApiOutput, stepTextFiles, WORKFLOW_EDIT_LIMITS, WORKFLOW_LIMITS, WorkflowSchema, type Workflow, type WorkflowDraftIssue, type WorkflowPromptDraft } from '@aidev/contracts';
+// ở đây chỉ đổi đường dẫn thành chỗ trong file, thêm gợi ý và kiểm file prompt. Tham chiếu theo project (R11): `project-check.ts`.
+import {
+  type AiDraftProblem, aiDraftProblems, apiError, ApiFailure, type ApiOutput, type BudgetCap, decideLabels, DecideWithSchema, stepTextFiles, WORKFLOW_EDIT_LIMITS, WORKFLOW_LIMITS,
+  workflowGrants, WorkflowSchema, type Workflow, type WorkflowDraftIssue, type WorkflowPromptDraft, type WorkflowSource, type WorkflowStep,
+} from '@aidev/contracts';
 import { PROMPT_FILE_MAX_BYTES, PROMPT_FILES_TOTAL_MAX_BYTES } from '@aidev/kernel';
 import { checkWorkflow, clean, noticeText, staticNotices, type WorkflowProblem } from '@aidev/service-workflow-catalog';
 import { readYaml, type TextPos } from './parse.ts';
+import type { ReferenceProblem } from './project-check.ts';
 import { previewParams, previewSteps } from './preview.ts';
 import { suggestionFor, unknownKeys } from './suggest.ts';
 
 export interface DraftPorts {
   /** Prompt trên đĩa của người dùng (engine-host); không có, hay trỏ ra ngoài thư mục → null. */
   promptText(file: string): Promise<string | null>;
+  /** Tham chiếu theo project (R11); vắng → không kiểm. */
+  references?(w: Workflow): Promise<readonly ReferenceProblem[]>;
+  /** Có = bản do AI viết: thêm luật riêng của R12, ngân sách so với trần này (Settings `budget.session`). */
+  aiCap?: BudgetCap | undefined;
 }
 
 export interface Draft {
   yaml: string;
   prompts?: readonly WorkflowPromptDraft[] | undefined;
+  /** Kiểm theo luật của nguồn nào, vắng = `user`; không đọc file của nguồn đó. */
+  source?: WorkflowSource | undefined;
 }
 
 /** Lỗi của cả file. */
@@ -30,7 +40,7 @@ function splitKeys(p: WorkflowProblem, data: unknown): (WorkflowProblem & { sugg
 }
 
 /** Windows không phân biệt hoa thường: `prompts/A.md` đang soạn và `prompts/a.md` khai trong YAML là một file. */
-const samePath = (a: string, b: string) => a.replaceAll('\\', '/').toLowerCase() === b.replaceAll('\\', '/').toLowerCase();
+export const fileKey = (p: string) => p.replaceAll('\\', '/').toLowerCase();
 
 /** `prompt_file`, `criteria_file` không có, quá lớn (R6): cùng trần với lúc tạo session. */
 async function promptProblems(w: Workflow, d: Draft, ports: DraftPorts): Promise<WorkflowProblem[]> {
@@ -40,7 +50,7 @@ async function promptProblems(w: Workflow, d: Draft, ports: DraftPorts): Promise
   for (const { stepId, field, path: file } of stepTextFiles(w)) {
     const path = ['steps', w.steps.findIndex((s) => s.id === stepId), 'with', field];
     if (!seen.has(file)) {
-      const text = d.prompts?.find((p) => samePath(p.path, file))?.text ?? (await ports.promptText(file));
+      const text = d.prompts?.find((p) => fileKey(p.path) === fileKey(file))?.text ?? (await ports.promptText(file));
       seen.set(file, text);
       total += Buffer.byteLength(text ?? '', 'utf8');
     }
@@ -52,33 +62,74 @@ async function promptProblems(w: Workflow, d: Draft, ports: DraftPorts): Promise
   return out;
 }
 
-/** Lưu ý không chặn, cùng nội dung với Xem trước: nhãn `decide` lạ, mở PR mà không chắc có người duyệt. */
+const AI_TEXT: Record<AiDraftProblem['code'], string> = {
+  ai_model: 'bản do AI viết không được chọn model; app chọn theo vai trò',
+  ai_policy: 'bản do AI viết không được đặt policy riêng',
+  ai_budget: 'ngân sách vượt trần của app trong Cài đặt',
+  ai_pr_without_check: 'mở PR mà không chắc có bước check hoặc review nào đã đạt trước đó',
+  ai_pr_without_approval: 'mở PR mà không chắc có bước approval nào đã được duyệt trước đó',
+};
+
+/** Lưu ý không chặn, cùng nội dung với Xem trước: nhãn `decide` lạ, mở PR mà không chắc có người duyệt, `findings` khác khuôn, `changes` thiếu `git.commit`. */
 function warnings(w: Workflow): WorkflowProblem[] {
   return staticNotices(w).flatMap((n) => {
     if (!('stepId' in n)) return [];
     const at = ['steps', w.steps.findIndex((s) => s.id === n.stepId)];
-    return [{ path: n.code === 'unknown_decide_label' ? [...at, 'when'] : [...at, 'uses'], code: n.code, text: noticeText(n) }];
+    const field = n.code === 'unknown_decide_label' ? ['when'] : n.code === 'findings_not_used' ? ['with', 'output_schema'] : n.code === 'changes_not_committed' ? ['with', 'changes'] : ['uses'];
+    return [{ path: [...at, ...field], code: n.code, text: noticeText(n) }];
   });
 }
 
-export async function validateDraft(d: Draft, ports: DraftPorts): Promise<ApiOutput<'workflow.validate'>> {
+/** Bước `decide` → nhãn, phương án đầu trước (đúng thứ tự tác giả viết); `with` chưa hợp lệ thì không có. */
+export function labelsByStep(steps: readonly WorkflowStep[]): Map<string, string[]> {
+  return new Map(steps.flatMap((s) => {
+    const w = s.uses === 'decide' ? DecideWithSchema.safeParse(s.with) : null;
+    return w?.success ? [[s.id, decideLabels(w.data.question)] as const] : [];
+  }));
+}
+
+/** Lỗi đứng trước cảnh báo để trần số dòng không cắt mất lỗi. */
+export const inOrder = (list: readonly WorkflowDraftIssue[]): WorkflowDraftIssue[] =>
+  [...list].sort((a, b) => Number(a.severity === 'warning') - Number(b.severity === 'warning') || a.line - b.line || a.column - b.column);
+
+/** `own`: lỗi của chính bản này; `refs`: tham chiếu theo project. `data`: YAML đã đọc, kể cả khi sai luật. */
+export async function checkParts(d: Draft, ports: DraftPorts): Promise<{ own: WorkflowDraftIssue[]; refs: WorkflowDraftIssue[]; workflow: Workflow | null; data?: unknown }> {
   const doc = readYaml(d.yaml);
   if ('errors' in doc) {
-    const issues = doc.errors.slice(0, WORKFLOW_EDIT_LIMITS.issues).map((e) => ({ severity: 'error' as const, code: 'yaml_syntax', path: [], ...(e.at ?? START), message: clean(e.message, 1000) }));
-    return { issues, steps: null };
+    const own = doc.errors.map((e) => ({ severity: 'error' as const, code: 'yaml_syntax', path: [], ...(e.at ?? START), message: clean(e.message, 1000) }));
+    return { own, refs: [], workflow: null };
   }
   const bytes = Buffer.byteLength(d.yaml, 'utf8');
-  const r = checkWorkflow(doc.data, 'user', bytes);
+  const r = checkWorkflow(doc.data, d.source ?? 'user', bytes);
   // Sai luật mà đã đúng schema thì vẫn vẽ được bảng bước. `too_big`, `too_deep`…: không đọc tiếp dữ liệu.
   const parsed = 'workflow' in r ? { success: true as const, data: r.workflow } : r.problems.some((p) => p.path.length > 0) ? WorkflowSchema.safeParse(doc.data) : undefined;
   const w = parsed?.success && bytes <= WORKFLOW_LIMITS.maxFileBytes ? parsed.data : null;
   const issue = (severity: Severity) => (p: WorkflowProblem & { suggestion?: string | undefined }): WorkflowDraftIssue => ({
     severity, code: p.code, path: p.path.slice(0, 50).map((k) => (typeof k === 'string' ? clean(k, 1000) : k)), ...(p.path.length === 0 ? START : doc.posAt(p.path)),
-    message: clean(p.text ?? p.code, 1000), ...(p.suggestion === undefined ? {} : { suggestion: p.suggestion }),
+    message: clean(p.text ?? p.code, 1000), ...(p.fault === undefined ? {} : { fault: p.fault }), ...(p.suggestion === undefined ? {} : { suggestion: p.suggestion }),
   });
-  const errors = [...('problems' in r ? r.problems.flatMap((p) => splitKeys(p, doc.data)) : []), ...(w ? await promptProblems(w, d, ports) : [])];
-  const byPlace = (a: WorkflowDraftIssue, b: WorkflowDraftIssue) => a.line - b.line || a.column - b.column;
-  // Lỗi đứng trước cảnh báo để trần số dòng không cắt mất lỗi.
-  const issues = [...errors.map(issue('error')).sort(byPlace), ...(w ? warnings(w) : []).map(issue('warning')).sort(byPlace)].slice(0, WORKFLOW_EDIT_LIMITS.issues);
-  return { issues, steps: w ? previewSteps(w, previewParams(w, {})) : null };
+  const known = 'problems' in r ? r.problems : [];
+  // Vai trò gốc sai profile đã bị bắt ở `checkWorkflow`: không báo hai lần.
+  const refs = w && ports.references ? (await ports.references(w)).filter((p) => !known.some((k) => k.code === p.code && k.path.join('.') === p.path.join('.'))) : [];
+  const ai = w && ports.aiCap ? aiDraftProblems(w, ports.aiCap).map((p) => ({ ...p, text: AI_TEXT[p.code] })) : [];
+  const errors = [...known.flatMap((p) => splitKeys(p, doc.data)), ...ai, ...(w ? await promptProblems(w, d, ports) : [])];
+  return { own: [...errors.map(issue('error')), ...(w ? warnings(w) : []).map(issue('warning'))], refs: refs.map((p) => issue(p.severity)(p)), workflow: w, data: doc.data };
+}
+
+async function check(d: Draft, ports: DraftPorts): Promise<ApiOutput<'workflow.validate'> & { workflow: Workflow | null }> {
+  const { own, refs, workflow: w } = await checkParts(d, ports);
+  return { issues: inOrder([...own, ...refs]).slice(0, WORKFLOW_EDIT_LIMITS.issues), steps: w ? previewSteps(w, previewParams(w, {})) : null, workflow: w };
+}
+
+export async function validateDraft(d: Draft, ports: DraftPorts): Promise<ApiOutput<'workflow.validate'>> {
+  const { issues, steps, workflow: w } = await check(d, ports);
+  return { issues, steps, ...(w ? { params: w.params ?? {}, labels: Object.fromEntries(labelsByStep(w.steps)), grants: workflowGrants(w) } : {}) };
+}
+
+/** Workflow của bản không còn lỗi; còn thì `validation_failed` / `workflow_invalid`. Lưu và chạy thử qua cùng cửa này. */
+export async function validWorkflow(d: Draft, ports: DraftPorts): Promise<Workflow> {
+  const { issues, workflow } = await check(d, ports);
+  const error = issues.find((i) => i.severity === 'error');
+  if (!workflow || error) throw new ApiFailure(apiError('validation_failed', `Workflow còn lỗi (dòng ${error?.line ?? 1}): ${error?.message ?? 'không đọc được'}`, { reason: 'workflow_invalid' }));
+  return workflow;
 }

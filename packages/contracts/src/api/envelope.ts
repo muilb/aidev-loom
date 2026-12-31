@@ -32,6 +32,8 @@ export const RESOLVE_SKIP_REASONS = [
   'team_restricted',
   'diversity',
   'unknown_provider',
+  /** Session bắt đầu từ một PR, provider chưa khai `capabilities.prSource` (F10 R20). */
+  'pr_source',
 ] as const;
 export const ResolveSkipReasonSchema = z.enum(RESOLVE_SKIP_REASONS);
 export type ResolveSkipReason = z.infer<typeof ResolveSkipReasonSchema>;
@@ -47,7 +49,7 @@ export const ApiErrorSchema = z
   reason: z.string().regex(/^[a-z][a-z0-9_]{0,63}$/).optional(),
   /** Lỗi theo trường: tên trường (ví dụ `request`, `params.ticket`) → mã lỗi snake_case. */
   fieldErrors: z.record(z.string().min(1).max(200), z.string().min(1).max(200)).optional(),
-  /** `validation_failed` do resolve agent: vai trò → các mục bị bỏ qua (02 §7.2). */
+  /** `validation_failed` do resolve agent: vai trò, hoặc khoá reviewer `<bước>#<thứ tự>` của bước `review` → các mục bị bỏ qua (02 §7.2). */
   agentErrors: z.record(z.string(), z.array(z.strictObject({ ref: AgentRefLite, reason: ResolveSkipReasonSchema }))).optional(),
   /** Dữ liệu phụ để hiển thị (ví dụ `{ repoRoot: 'D:\\repo' }` cho AC-12-01). */
   details: z.record(z.string(), z.union([z.string(), z.number(), z.boolean(), z.null()])).optional(),

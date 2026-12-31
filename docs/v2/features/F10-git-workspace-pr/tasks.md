@@ -47,7 +47,7 @@ với test tên chứa ID.
 | T-10-31 | Kịch bản engine với git thật và chương trình giả, chạy ở CI Windows: ký tự đặc biệt trong tiêu đề, quá giờ, exit lỗi, chưa tin cậy; ví dụ `glab` trong hướng dẫn, kèm cách khai `GITLAB_TOKEN` vào biến project cho phép (F12 R3) khi đăng nhập bằng biến môi trường | `engine-host/test/pr-command*.test.ts`, hướng dẫn `project.yaml` | AC-10-20, 22, 24, 25, 26 | T-10-28, 29 | 350 | 1 | todo |
 | T-10-33 | Làm sớm: đọc `schema` và `requires` của `project.yaml` trước khi kiểm phần còn lại; bản app không thoả → báo cần cập nhật app thay vì "sai schema". Cả bản nhóm lẫn commit cấu hình; vẫn chặn tạo session | `services/config/src/team.ts` | AC-12-27, 02 §12.1 | T-08-23 (chỗ trống ở `service-config`) | 120 | 2 | todo |
 | T-10-32 | Thử tay với một project GitLab thật (Q-F10-4) | `docs/v2/features/F10-git-workspace-pr/**` | — | T-10-31 | — | 0 | todo |
-| T-10-44 | Màn "Dọn worktree" liệt kê thư mục worktree tạo dở, ghi rõ "tạo dở"; gỡ bằng đúng phép kiểm của R1, có file lạ hay commit mới thì không gỡ và nói lý do; chuỗi VI / JA | `services/project-cleanup/src/**`, `adapters/git/src/worktree*.ts`, `apps/ui/src/screens/projects/**` | R9 | T-10-21 | 300 | 2 | todo |
+| T-10-44 | Màn "Dọn worktree" liệt kê thư mục worktree tạo dở, ghi rõ "tạo dở"; gỡ bằng đúng phép kiểm của R1, có file lạ hay commit mới thì không gỡ và nói lý do; chuỗi VI / JA | `services/project-cleanup/src/**`, `adapters/git/src/worktree*.ts`, `apps/ui/src/screens/projects/**` | R9 | T-10-21 | 300 | 2 | doing |
 
 Mọi AC Phase 3 của F10 (AC-10-20 … AC-10-28) có ít nhất một task ở bảng trên.
 
@@ -61,7 +61,7 @@ Mọi AC Phase 3 của F10 (AC-10-20 … AC-10-28) có ít nhất một task ở
 | T-10-35 | Đọc một PR qua `gh api graphql`: review mới nhất từng người, bình luận, góp ý theo dòng, nhãn bot, đã xong, đã đổi; commit không do app đẩy, người viết, file đổi và file phải đánh dấu; mã lỗi; đo số lượt tốn | `adapters/git/src/pr-read.ts` (mới) | AC-10-33, 35, 43, 44 (một phần) | T-10-34 | 390 | 1 | todo |
 | T-10-36 | Package `service-pr-feedback` và migration 011: lưu lần đọc đã che secret, góp ý đã giao, `pr.feedback`, `pr.feedbackSummary`, dọn theo session | `services/pr-feedback/src/{store,view}.ts` (mới), `adapters/store/src/migrations/011*.ts` | AC-10-34, 37 (một phần), INV-12 | T-10-34 | 390 | 2 | todo |
 | T-10-37 | Lịch đọc: 5 phút, 14 ngày, dưới 20 % lượt, giãn khi lỗi; `pr.feedback.refresh`; nối ở `engine-host` | `services/pr-feedback/src/schedule.ts`, `engine-host/src/pr-feedback.ts` (mới) | AC-10-36, 37 | T-10-35, 36 | 330 | 2 | todo |
-| T-10-38 | Đẩy tiếp vào PR cũ: kiểm lại trước khi đẩy, dừng và "Mở PR mới" | `kernel/src/{runner/git-gateway,session/{fork,resume}}.ts`, `adapters/git/src/push.ts` | AC-10-29 (một phần), 30, 31, INV-06 | T-10-34 | 340 | 2 | todo |
+| T-10-38 | Đẩy tiếp vào PR cũ: kiểm lại trước khi đẩy, dừng và "Mở PR mới" | `kernel/src/{runner/git-gateway,session/{fork,resume}}.ts`, `adapters/git/src/push.ts` | AC-10-29 (một phần), 30, 31, INV-06 | T-10-34, 36 (migration 011) | 340 | 2 | todo |
 | T-10-39 | Giao sửa: bốn điều kiện, góp ý đã đổi, một session sửa mỗi PR, tạo session tách từ commit cuối, "Sao chép tóm tắt" | `services/pr-feedback/src/{target,start}.ts` | AC-10-29, 40, 41, 42, 43, 44, INV-10 | T-10-36, 38 | 360 | 2 | todo |
 | T-10-40 | Màn session: dòng góp ý ở header, màn chọn góp ý, chuỗi VI / JA; làm trước với dữ liệu giả | `apps/ui/src/screens/pr-feedback/**` (mới), `screens/sessions/header/**` | AC-03-29, 30, 31, AC-10-37, 44 (danh sách file) | T-10-34 | 390 | 1 | todo |
 | T-10-41 | Thẻ: nơi sửa lúc nhận và lúc bắt đầu, chọn tay "Mở PR mới", session trước theo PR, chờ khi đang sửa, dòng "góp ý mới" và "Đang sửa theo góp ý" | `services/board/src/{rework,accept,start}.ts`, `services/board-take`, `apps/ui/src/screens/board/**` | AC-17-13, 42, 43, 44 (phần engine và dòng trên thẻ) | T-10-39, 40 | 390 | 2 | todo |
@@ -69,5 +69,43 @@ Mọi AC Phase 3 của F10 (AC-10-20 … AC-10-28) có ít nhất một task ở
 | T-10-43 | Khối trong mô tả PR: mã băm trong output `git.pr`, thay khi còn nguyên, viết khối mới khi đã bị sửa | `adapters/git/src/pr-body.ts` (mới), `kernel/src/runner/git-gateway.ts` | AC-10-32 | T-10-38 | 220 | 2 | todo |
 | T-10-45 | Màn nhận: nơi sửa, commit của người khác, nút "Mở PR mới"; "Dừng hết" huỷ và đếm session sửa theo góp ý. `board-take` sát trần: đo lại trước khi làm, thiếu chỗ thì tách gói | `apps/ui/src/screens/board/**`, `services/board-take/src/run-control.ts`, `engine-host/src/pr-feedback.ts` | AC-17-42 (giao diện), 45 | T-10-41 | 320 | 2 | todo |
 | T-10-46 | Gom hàm đổi dấu ngoặc nhọn về một chỗ: khung góp ý (`contracts/src/pr-feedback-request.ts`) và khung dữ liệu của lõi (`kernel/src/runner/{template,excerpt}.ts`) dùng chung, kể cả danh sách dấu trông giống | `packages/contracts`, `packages/kernel` | R14, 02 §3.5 | T-10-39 | 60 | 2 | todo |
+| T-10-47 | Báo rõ khi repo có branch tên `aidev`, `aidev/<user>` hoặc trùng thư mục branch của app nên không tạo được branch; kiểm cả remote, chỉ hỏi remote một lần mỗi lần tạo session | `adapters/git/src/branch.ts`, `services/project/src/{gate,workspace-precheck}.ts`, `apps/ui/src/dialogs/new-session/**` | R1 | — | 350 | 2 | doing (#912) |
+| T-10-48 | "Dừng hết" dừng cả session sửa theo góp ý trên PR (phần engine) | `services/board-take/src/run-control.ts`, `engine-host/src/pr-feedback.ts` | AC-17-45 (một phần) | T-10-39 | 200 | 2 | done (#930) |
+| T-10-49 | Git bị ngắt lúc ghi bản ghi worktree không làm kẹt cả repo; bốn chỗ nhỏ theo review | `adapters/git/src/{creating-mark,half-worktree}.ts` | R1 | T-10-21 | 400 | 2 | done (#917, #952) |
+| T-10-50 | Tách phần giao sửa theo góp ý ra gói `@aidev/service-pr-fix` | `services/pr-fix/**`, `services/pr-feedback/src/store.ts` | R14 | T-10-39 | 230 | 2 | done (#929) |
+| T-10-51 | Chỉ mục trong bảng `events` cho câu tìm phiên đã tạo hoặc cập nhật một PR (`lastBlockHash`), để không phải quét cả bảng khi có nhiều event. Không gấp | `adapters/store/src/migrations/**`, `kernel/src/runner/pr-block.ts` | R8b | T-10-43 | 60 | 2 | todo |
+| T-10-52 | Biến môi trường project cho phép truyền cho check, agent và lệnh tạo PR (ví dụ `GITLAB_TOKEN`): chỗ khai tên biến và nơi truyền. Để sau | `contracts/src/api/project-config.ts`, `services/config`, `engine-host/src/{checks,pr-command}.ts`, `apps/ui/src/screens/projects/**` | F12 R3, R6e | T-10-28 | 300 | 2 | todo |
+| T-10-53 | Tách bớt gói `service-config` (1 187 / 1 200 dòng), không nâng trần. Làm trước task nào đụng gói này tiếp theo; chọn phần tách khi làm, ghi vào ADR-014 | `packages/services/config/**`, `scripts/size-check.ts`, ADR-014 | ADR-014 | — | 300 | 2 | todo |
+| T-10-54 | Hai nút còn thiếu của vòng góp ý: "Sao chép tóm tắt" khi session sửa xong; "Mở PR mới" khi app dừng không đẩy, kèm lý do. Lý do lưu dạng mã ở output của lần chạy `git.pr`, đọc qua `pr.pushBlocked` | `contracts` (PR vào `main`), `steps/src/git-pr`, `services/pr-fix`, `apps/ui/src/screens/pr-feedback/**` | AC-10-30 (màn hình), AC-10-42 (nút) | T-10-38, 39, 40 | 330 | 2 | todo |
 
 Mọi AC mới (AC-10-29 … 44, AC-03-29 … 31, AC-17-42 … 45) có ít nhất một task ở bảng trên. T-10-44 dùng cho việc khác (dọn worktree tạo dở, R9).
+
+# Tasks Phase 3: AI review một PR đang mở (R17–R24)
+
+> Trạng thái: chờ Owner duyệt khi gộp PR đặc tả; [plan](plan.md#plan-phase-3-ai-review-một-pr-đang-mở-r17r24), [ADR-036](../../../adr/ADR-036-review-open-pr.md). Cột "Dòng" là ước lượng, gồm cả test. Mọi task đích `int/p3-board`, riêng T-10-55 vào `main`.
+
+```
+55 ─┬─► 56 ─► 57 ─┐
+    ├─► 58 ───────┤
+    ├─► 67 ───────┼─► 59 ─► 60 ─► 62 = A
+    └─► 61 ───────┘
+A ─► 63 ─► 64 ─► 65 ─► 66 = B
+```
+
+| Task | Mô tả | File chính | AC / INV | Phụ thuộc | Dòng | Mức | Trạng thái |
+|---|---|---|---|---|---|---|---|
+| T-10-55 | `contracts` (PR vào `main`): `fromPr` ở pin và `session.create`, `pr.open`, `pr.source`, mã lỗi, lý do bỏ qua `pr_source` và `capabilities.prSource`; hàm soạn file chữ của PR (mục, người viết, trần, dấu ký tự ẩn) | `contracts/src/pr-source.ts` (mới), `workspace.ts`, `api/**` | AC-10-49, 51 (phần thuần) | duyệt đặc tả; T-07-09, T-18-06 và phần nối đính kèm vào bước `review` đã vào `int` | 380 | 2 | todo |
+| T-10-56 | Đọc PR để review: danh sách PR mở, tiêu đề, mô tả, góp ý kèm người viết, commit, file; chỉ repo của `origin`; mã lỗi | `adapters/git/src/pr-source.ts` (mới) | AC-10-47, 49 (phần đọc) | T-10-55 | 360 | 1 | todo |
+| T-10-57 | Chốt và tạo worktree từ PR: lấy commit vào ref riêng, điểm rẽ, commit cấu hình ở branch base của project, không submodule / LFS, dọn ref; không cho tách session | `adapters/git/src/pr-head.ts` (mới), `kernel/src/session/{create,fork}.ts`, `kernel/src/runner/**` | AC-10-45, 46, 48, INV-04, 19 | T-10-56 | 390 | 2 | todo |
+| T-10-58 | Package `service-pr-review`: soạn nguồn, che khoá, gửi theo đường đính kèm, so `contentHash`, luật chọn workflow, đồng ý chạy `check` | `services/pr-review/src/{source,start}.ts` (mới), `engine-host/src/pr-review.ts` (mới) | AC-10-49, 50, 52, INV-12 | T-10-55 | 390 | 2 | todo |
+| T-10-67 | Session bắt đầu từ PR bỏ qua provider chưa khai `prSource`: chọn agent, Xem trước, dự phòng lúc chạy, lúc mở lượt; cùng một hàm | `providers/provider-claude/src/manifest.ts`, `services/agents/src/resolve.ts`, `kernel/src/{session,runner}/**` | AC-10-63 | T-10-55 | 280 | 2 | todo |
+| T-10-59 | Hộp Session mới: "Bắt đầu từ", chọn PR, "Nội dung từ PR", workflow khoá kèm lý do; dòng "chỉ dùng Claude"; chuỗi VI / JA; làm trước với dữ liệu giả | `apps/ui/src/dialogs/new-session/from-pr/**` (mới) | AC-02-15, AC-10-48 (giao diện), 51 (tổng chữ), 52 (giao diện), 63 (giao diện) | T-10-57, 58, 67, T-18-10 (#1057), T-07-14 (#1059) | 390 | 1 | todo |
+| T-10-60 | Thẻ: nút "Nhờ AI review", đưa nội dung thẻ và bình luận sang (chỉ đường này) | `services/pr-review/src/source.ts`, `apps/ui/src/screens/board/**`, `engine-host/src/pr-review.ts` | AC-17-62, 63, INV-22 | T-10-59 | 300 | 2 | todo |
+| T-10-61 | Workflow `review-pr`, tiêu chí review, hướng dẫn ngắn cách chép và sửa, ghi rõ Codex chưa dùng được; màn kết quả: thẻ reviewer ghi số nhận xét thay "đạt / không đạt", "PR đã có commit mới", phần chưa xem, "Sao chép Markdown" | `workflows/**`, `apps/ui/src/screens/sessions/checks/**`, `docs/**` | AC-10-54, 55 | T-10-55, T-07-13 (#1060) | 330 | 1 | todo |
+| T-10-62 | Cả phần A với git thật, `gh` giả và Claude giả; chuỗi có Codex giả thì bị bỏ qua; một E2E bản đóng gói; ghi sẵn các bước thử tay với PR thật | `engine-host/test/pr-review*.test.ts`, `apps/desktop/e2e/**` | AC-10-45 … 55, 63 | T-10-60, 61 | 350 | 1 | todo |
+| T-10-63 | `contracts` (PR vào `main`): `pr.review.draft`, `pr.review.post`, event; hàm soạn bản đăng, xếp dòng theo diff, trần, `@tên` | `contracts/src/pr-review-post.ts` (mới), `events/**` | AC-10-57, 60, 62 (phần thuần) | T-10-62 | 340 | 2 | todo |
+| T-10-64 | Gửi một bản review và tìm mã đã đăng; bảng `pr_review_posts` (hỏi số migration lúc làm), trạng thái "chưa chắc đã đăng" | `adapters/git/src/pr-review-post.ts` (mới), `services/pr-review/src/post.ts` (mới), `adapters/store/src/migrations/**` | AC-10-56, 57, 58, 59, INV-10 | T-10-63 | 390 | 2 | todo |
+| T-10-65 | Màn chọn để đăng: chọn, sửa, xem đúng chữ, hỏi lại khi có commit mới, trạng thái đăng; chuỗi VI / JA | `apps/ui/src/screens/pr-review/**` (mới) | AC-10-56, 59, 60, 62 (giao diện) | T-10-63 | 380 | 1 | todo |
+| T-10-66 | Phía người viết: nhãn "AI", không chọn sẵn; chạy cả vòng review → đăng → đọc → giao sửa; một lần thử thật ở repo thử, ghi biên bản | `adapters/git/src/pr-read.ts`, `services/pr-feedback/src/view.ts`, `apps/ui/src/screens/pr-feedback/**` | AC-10-58, 61 | T-10-64, 65 | 320 | 1 | todo |
+
+Mọi AC mới (AC-10-45 … 63, AC-02-15, AC-17-62, 63) có ít nhất một task ở bảng trên. AC-10-53 ở T-10-62.

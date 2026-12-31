@@ -158,7 +158,8 @@ test('AC-16-20, AC-16-24: mở lại đúng cửa sổ đang mở lúc thoát; g
     if (!own) throw new Error('thiếu cửa sổ project');
     await own.evaluate((id) => void (window as unknown as { aidev: { call(n: string, i: unknown): Promise<unknown> } }).aidev.call('project.remove', { projectId: id }), a.id);
     await expect.poll(() => shown(app)).toEqual(['aidev']);
-    expect(app.windows()).toHaveLength(1);
+    // Main đã đóng hẳn cửa sổ, Playwright biết sau một nhịp.
+    await expect.poll(() => app.windows().length).toBe(1);
   } finally {
     await app.close();
   }

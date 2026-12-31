@@ -18,6 +18,7 @@
     "empty": "一致するワークフローはありません。",
     "steps": "{{count}} ステップ",
     "overridden": "上書き",
+    "replacesBuiltIn": "組み込み版の代わりにマイワークフローを使用中",
     "missing": "ワークフロー {{id}} が見つかりません。別のワークフローを選択してください。"
   },
   "source": {
@@ -54,6 +55,7 @@
     "agents": "エージェント",
     "agent": "{{role}}：{{provider}} / {{model}}",
     "agentNone": "{{role}}：使用できるエージェントがありません",
+    "reviewer": "ステップ「{{step}}」のレビュアー{{n}}（{{role}}）",
     "skipped": "{{provider}} / {{model}} をスキップ：{{reason}}",
     "budget": "予算",
     "isolation": "分離",
@@ -79,7 +81,8 @@
     "read_scope": "読み取り範囲を制限できません",
     "team_restricted": "チームの制約によりブロックされています",
     "diversity": "他のエージェントと重複しています（多様性）",
-    "unknown_provider": "レジストリにないプロバイダーです"
+    "unknown_provider": "レジストリにないプロバイダーです",
+    "pr_source": "オープン中の PR では未対応"
   },
   "blocked": {
     "noWorkflow": "ワークフローが選択されていません。",
@@ -95,7 +98,10 @@
     "openTrust": "信頼の確認画面を開く",
     "workflowUntrusted": "プロジェクトのワークフローがこの内容で信頼されていません。実行する前に確認して信頼してください。",
     "workflowUnconfirmed": "このマイワークフローは、アプリで最後に保存または確認した内容と異なります。実行する前に確認して信頼してください。",
-    "openWorkflowTrust": "ワークフローを確認して信頼"
+    "openWorkflowTrust": "ワークフローを確認して信頼",
+    "attachmentsReading": "添付ファイルを読み込んでいます。",
+    "attachments": "送信できない添付ファイルがあります（ファイル欄を確認してください）。",
+    "imageUnsupported": "役割「{{role}}」のモデル {{model}} は画像に対応していません。画像を外すか、モデルを変更してください。"
   },
   "actions": {
     "cancel": "キャンセル",
@@ -106,12 +112,20 @@
   "error": {
     "load": "データを読み込めませんでした（コード {{code}}）。",
     "create": "セッションを作成できませんでした（コード {{code}}）。",
+    "agents": "使用できるエージェントがないため、セッションを作成できませんでした：",
+    "reviewer": "ステップ「{{step}}」のレビュアー{{n}}",
+    "role": "役割 {{role}}",
+    "withoutReview": "すぐに実行する場合は、レビューのステップがないワークフローを選んでください。",
+    "checksMissing": "このワークフローにはチェックのステップがありますが、リポジトリの設定コミットに .aidev/checks.yaml がありません。",
+    "openChecks": "「チェック」タブを開く",
     "openSecurity": "設定 › セキュリティを開く",
     "reason": {
       "base_unavailable": "ベースのコミットを特定できません。プロジェクトのベースブランチとリモートへの接続を確認するか、ローカルブランチを選択してください。",
       "namespace_missing": "ブランチ aidev/<user>/ のユーザー名を特定できません。gh にログインするか、git config user.email またはプロジェクトの名前空間を設定してください。",
+      "namespace_taken": "リポジトリに「{{branch}}」という名前のブランチがあるため、git はセッション用のブランチを作成できません。そのブランチの名前を変更してから、もう一度お試しください。",
+      "namespace_taken_remote": "リモートに「{{branch}}」という名前のブランチがあるため、セッションのブランチをプッシュできません。リポジトリの管理者にそのブランチの名前の変更を依頼してから、もう一度お試しください。",
       "worktree_broken": "中断された worktree 作成のフォルダー「{{dir}}」が残っているため、git はこのリポジトリを使用できません。実行中の git を終了し、そのフォルダーだけを削除してから、もう一度お試しください。",
-      "worktree_recent": "このリポジトリに未完了の worktree 作成があります。1 分ほど待ってから、もう一度お試しください。",
+      "worktree_recent": "このリポジトリに未完了の worktree 作成があります（フォルダー「{{dir}}」）。1 分ほど待ってから、もう一度お試しください。",
       "lfs_missing": "リポジトリは Git LFS を使用していますが、git lfs がインストールされていません。",
       "constraints_invalid": ".aidev/ のチームの制約ファイルが正しくありません。修正してコミットし、もう一度お試しください。"
     },
@@ -150,6 +164,8 @@
   "notice": {
     "stale": "ベースが古い可能性があります：直近の fetch に失敗したか、このブランチをまだ fetch していません。セッション作成時に再度 fetch します。",
     "aidevUncommitted": ".aidev/ に未コミットの変更、またはベースに含まれていない変更があります。セッションはベースのコミットの設定を使用し、その変更は使用しません。",
+    "findingsNotUsed": "ステップ {{step}}: output_schema の findings がアプリの形式と異なるため、修正するステップには指摘ごとではなく回答全体が渡されます。",
+    "changesNotCommitted": "ステップ {{step}}: changes に含まれるのはコミット済みの変更だけです。ステップ {{after}} の後に git.commit がないため、直前の変更がプロンプトに含まれない可能性があります。",
     "prWithoutApproval": "ステップ {{step}} は PR を作成しますが、その前に承認ステップが実行されない可能性があります。",
     "maxTurns": "ステップ {{step}}：{{provider}} はターン数の上限 (max_turns) を適用できません。ステップは実行されますが、ターン数は制限されません。",
     "decideLabel": "ステップ {{step}}：when がラベル「{{label}}」と比較していますが、decide ステップ {{decide}} にこのラベルはありません。ラベル名を確認してください。",

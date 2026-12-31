@@ -13,13 +13,29 @@ import { useOpenFiles } from './useOpenFiles.ts';
 import { useFileHunks, type DiffList } from './useSessionDiff.ts';
 import './changes.css';
 
-function Hunks({ sessionId, file, onSettled }: { sessionId: Id; file: string; onSettled: (path: string) => void }) {
+/** File cần mở ngay (bấm từ thẻ duyệt, thẻ reviewer): object mới cho mỗi lần bấm. */
+type OpenFile = { path: string; line: number | null } | null;
+
+interface HunksProps {
+  sessionId: Id;
+  file: string;
+  onSettled: (path: string) => void;
+  /** Dòng của bản mới cần cuộn tới (F07 §5); dòng không có trong diff thì thôi. */
+  target: OpenFile;
+}
+
+function Hunks({ sessionId, file, onSettled, target }: HunksProps) {
   const { t } = useTranslation('f03');
+  const hitLine = useRef<HTMLSpanElement>(null);
   const q = useFileHunks(sessionId, file);
   const done = !q.isFetching;
   useEffect(() => {
     if (done) onSettled(file);
   }, [done, file, onSettled]);
+  const loaded = q.data !== undefined;
+  useEffect(() => {
+    if (loaded && target) hitLine.current?.scrollIntoView({ block: 'center' });
+  }, [loaded, target]);
   if (q.error) return <p className="cg-error" role="alert">{t('changes.fileFailed', { code: toApiError(q.error).code })}</p>;
   if (!q.data) return <p role="status">{t('common:status.loading')}</p>;
   if (q.data.binary) return <p className="cg-note">{t('changes.binaryBody')}</p>;
@@ -27,12 +43,13 @@ function Hunks({ sessionId, file, onSettled }: { sessionId: Id; file: string; on
   if (lines.length === 0) return <p className="cg-note">{t('changes.noContent')}</p>;
   const kinds = hunkLineKinds(lines);
   const numbers = hunkLineNumbers(lines);
+  const hit = target?.line == null ? -1 : numbers.findIndex((x, i) => kinds[i] !== 'del' && Number(x.trim().split(/\s+/).at(-1)) === target.line);
   return (
     <>
       {q.data.truncated && <p className="cg-note">{t('changes.truncated')}</p>}
       <pre className="cg-hunks">
         {lines.map((line, i) => (
-          <span key={i} className={`cg-line cg-${kinds[i] ?? 'ctx'}`} data-no={numbers[i]}>
+          <span key={i} ref={i === hit ? hitLine : undefined} className={`cg-line cg-${kinds[i] ?? 'ctx'}${i === hit ? ' cg-hit' : ''}`} data-no={numbers[i]}>
             {visibleCode(line)}
             {'\n'}
           </span>
@@ -41,9 +58,6 @@ function Hunks({ sessionId, file, onSettled }: { sessionId: Id; file: string; on
     </>
   );
 }
-
-/** File cần mở ngay (bấm từ thẻ duyệt): object mới cho mỗi lần bấm. */
-type OpenFile = { path: string } | null;
 
 interface FileRowProps {
   sessionId: Id;
@@ -91,7 +105,7 @@ function FileRow({ sessionId, f, openFile, files }: FileRowProps) {
       </button>
       {open && (
         <div id={bodyId} className="cg-body">
-          <Hunks sessionId={sessionId} file={f.path} onSettled={files.settled} />
+          <Hunks sessionId={sessionId} file={f.path} onSettled={files.settled} target={hit} />
         </div>
       )}
     </li>

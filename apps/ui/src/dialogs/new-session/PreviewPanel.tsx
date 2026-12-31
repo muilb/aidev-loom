@@ -1,6 +1,7 @@
 // Xem trước (F02 R6, R6b): bước (bước có `when` sai bị gạch theo tham số đang nhập), agent đã resolve (hiển thị
 // nguyên văn, AC-02-06), budget đặt được (token, phút; ≤ trần; lượt chỉ xem), base và ràng buộc nhóm (R7, `base.tsx`), Jev bật / tắt của project, mức cô lập.
 import { SESSION_BUDGET_HARD_CAP, type AgentResolution, type PreviewNotice, type WorkflowPreview } from '@aidev/contracts';
+import type { TFunction } from 'i18next';
 import { useId } from 'react';
 import { useTranslation } from 'react-i18next';
 import { CountInput } from '../../components/CountInput.tsx';
@@ -8,19 +9,34 @@ import { UnscopedBadge } from '../../components/UnscopedBadge.tsx';
 import { intlLocale, isLanguage } from '../../i18n/i18n.ts';
 import { visibleName } from '../../screens/sessions/common/visibleText.ts';
 import { BaseField, TeamRules, previewNotices, type BaseFieldProps } from './base.tsx';
+import { reviewerOf } from './model.ts';
 import { BUDGET_FIELDS, budgetText, type BudgetCheck, type BudgetDraft, type BudgetField } from './budget.ts';
 
-export function AgentLine({ a }: { a: AgentResolution }) {
+/** Tên của một mục agent: vai trò, hoặc "reviewer 2 của bước …" (F07 R5). Tên bước, vai trò là chữ của repo. */
+export function agentName(t: TFunction<'f02'>, { role, reviewer }: Pick<AgentResolution, 'role' | 'reviewer'>): string {
+  const r = reviewer === undefined ? null : reviewerOf(reviewer);
+  return r === null ? role : t('preview.reviewer', { step: visibleName(r.step), n: r.n, role });
+}
+
+/** Các mục bị bỏ qua, kèm lý do; dùng chung cho Xem trước và lỗi tạo session. */
+export function SkippedAgents({ items }: { items: readonly Pick<AgentResolution['skipped'][number], 'ref' | 'reason'>[] }) {
   const { t } = useTranslation('f02');
+  return items.map((s) => (
+    <span key={`${s.ref.provider}/${s.ref.model}`} className="ns-hint ns-skip">
+      {t('preview.skipped', { provider: s.ref.provider, model: s.ref.model, reason: t(`skipReason.${s.reason}`) })}
+    </span>
+  ));
+}
+
+/** `name` vắng → tên đầy đủ (`agentName`). */
+export function AgentLine({ a, name }: { a: AgentResolution; name?: string }) {
+  const { t } = useTranslation('f02');
+  const role = name ?? agentName(t, a);
   return (
     <li>
-      {a.selected ? t('preview.agent', { role: a.role, provider: a.selected.provider, model: a.selected.model }) : t('preview.agentNone', { role: a.role })}
+      {a.selected ? t('preview.agent', { role, provider: a.selected.provider, model: a.selected.model }) : t('preview.agentNone', { role })}
       {a.selected && a.unscoped && <UnscopedBadge />}
-      {a.skipped.map((s) => (
-        <span key={`${s.ref.provider}/${s.ref.model}`} className="ns-hint ns-skip">
-          {t('preview.skipped', { provider: s.ref.provider, model: s.ref.model, reason: t(`skipReason.${s.reason}`) })}
-        </span>
-      ))}
+      <SkippedAgents items={a.skipped} />
     </li>
   );
 }
@@ -36,6 +52,8 @@ export function NoticeLine({ n }: { n: PreviewNotice }) {
     return <>{t('notice.decideLabel', { step: visibleName(n.stepId), decide: visibleName(n.decideStepId), label: visibleName(n.label) })}</>;
   }
   if (n.code === 'pr_without_approval') return <>{t('notice.prWithoutApproval', { step: visibleName(n.stepId) })}</>;
+  if (n.code === 'findings_not_used') return <>{t('notice.findingsNotUsed', { step: visibleName(n.stepId) })}</>;
+  if (n.code === 'changes_not_committed') return <>{t('notice.changesNotCommitted', { step: visibleName(n.stepId), after: visibleName(n.after) })}</>;
   const more = n.total - n.files.length;
   return (
     <>
@@ -123,12 +141,14 @@ export interface PreviewPanelProps {
   pending: boolean;
   errorCode: string | undefined;
   budget: Omit<BudgetFormProps, 'preview'>;
+  /** Ước lượng token của ảnh đính kèm; null = không có ảnh hoặc chưa có cách tính (F18 R10). */
+  imageTokens: number | null;
   /** null = không có base (không project, hoặc workflow không có worktree). */
   base: BaseFieldProps | null;
 }
 
 /** Cột phải của hộp thoại (F02 §5, T-02-15): base, budget, Xem trước; luôn mở. Base ở ngoài phần dữ liệu để vẫn sửa được khi Xem trước báo lỗi. */
-export function PreviewPanel({ preview, pending, errorCode, budget, base }: PreviewPanelProps) {
+export function PreviewPanel({ preview, pending, errorCode, budget, imageTokens, base }: PreviewPanelProps) {
   const { t } = useTranslation('f02');
   const titleId = useId();
   const shown = base?.error === undefined && errorCode === undefined && !pending ? preview : undefined;
@@ -150,7 +170,7 @@ export function PreviewPanel({ preview, pending, errorCode, budget, base }: Prev
           </div>
         ))}
         {shown ? (
-          <PreviewDetails preview={shown} />
+          <PreviewDetails preview={shown} imageTokens={imageTokens} />
         ) : base?.error !== undefined ? null : errorCode !== undefined ? (
           <p className="ns-error">{t('error.load', { code: errorCode })}</p>
         ) : (
@@ -161,8 +181,9 @@ export function PreviewPanel({ preview, pending, errorCode, budget, base }: Prev
   );
 }
 
-function PreviewDetails({ preview }: { preview: WorkflowPreview }) {
+function PreviewDetails({ preview, imageTokens }: { preview: WorkflowPreview; imageTokens: number | null }) {
   const { t } = useTranslation('f02');
+  const nf = useNumberFormat();
   return (
     <dl>
       <dt>{t('preview.steps')}</dt>
@@ -183,12 +204,22 @@ function PreviewDetails({ preview }: { preview: WorkflowPreview }) {
       </dd>
       <dt>{t('preview.agents')}</dt>
       <dd>
-        <ul>
-          {preview.agents.map((a) => (
-            <AgentLine key={a.role} a={a} />
-          ))}
-        </ul>
+        {preview.agentsPending ? (
+          <p role="status">{t('f04:agent.reading')}</p>
+        ) : (
+          <ul>
+            {preview.agents.map((a) => (
+              <AgentLine key={a.reviewer ?? a.role} a={a} />
+            ))}
+          </ul>
+        )}
       </dd>
+      {imageTokens !== null && (
+        <>
+          <dt>{t('f18:preview.images')}</dt>
+          <dd>{t('f18:tokens', { tokens: nf.format(imageTokens) })}</dd>
+        </>
+      )}
       {preview.teamRestrictions && (
         <>
           <dt>{t('team.label')}</dt>

@@ -1,12 +1,13 @@
-// Ô sửa YAML, cạnh đó là kết quả kiểm của engine (F08 R14), dưới là Chạy thử (R15).
+// Ô sửa YAML, cạnh đó là kết quả kiểm của engine (F08 R14), dưới là Chạy thử (R15) và lưu vào repo (R16).
 import { useId, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { DraftResult } from './DraftResult.tsx';
+import { SaveDraft } from './SaveSteps.tsx';
 import { TrialRun } from './TrialRun.tsx';
 import { useDraftCheck, type ChecksDraftValue } from './useChecksDraft.ts';
 
-/** `configSha`: commit cấu hình đang dùng; `null` = repo không còn chạy thử được (đã có file, hoặc chưa đọc được commit). */
-export function DraftEditor({ projectId, value, configSha: current, onChange }: { projectId: string; value: ChecksDraftValue; configSha: string | null; onChange(yaml: string): void }) {
+/** `configSha`: commit cấu hình đang dùng; `null` = không còn chạy thử hay lưu được (đã có file, hoặc chưa đọc được commit). */
+export function DraftEditor({ projectId, value, configSha: current, onChange, onSaved }: { projectId: string; value: ChecksDraftValue; configSha: string | null; onChange(yaml: string): void; onSaved(): void }) {
   const { t } = useTranslation('f12');
   const id = useId();
   const text = useRef<HTMLTextAreaElement>(null);
@@ -45,6 +46,7 @@ export function DraftEditor({ projectId, value, configSha: current, onChange }: 
       </div>
       {ready && !file && <p className="pj-warn">{t('projects.checks.trial.noSettings')}</p>}
       <TrialRun projectId={projectId} yaml={value.yaml} draft={ready && file ? { yaml: value.yaml, confirmedHash: draftHash, configSha: current, commands, file } : null} />
+      <SaveDraft projectId={projectId} draft={ready ? { yaml: value.yaml, draftHash } : null} onSaved={onSaved} />
     </>
   );
 }

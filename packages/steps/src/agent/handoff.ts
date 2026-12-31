@@ -35,7 +35,7 @@ function fileLines(files: readonly string[]): string[] {
 
 /**
  * Gói bàn giao (F06 R15) do engine dựng từ dữ liệu đã ghi: kết quả lần chạy trước, file đã đổi, finding đang mở chưa có trong khối
- * feedback. Chữ do agent trước, checker viết nên đi qua bộ che secret, có trần, và nằm trong khung dữ liệu đã thoát ký tự.
+ * feedback hay danh sách lỗi của bước (R20). Chữ do agent trước, checker viết nên đi qua bộ che secret, có trần, và nằm trong khung dữ liệu đã thoát ký tự.
  */
 export function handoffBlock(p: Pick<PreviousRun, 'finalText' | 'findings'>, files: readonly string[], feedback: FirstMessageParts['feedback'] = []): string {
   const shown = new Set(feedback.map(findingLine));
@@ -85,11 +85,12 @@ export async function sessionRequest(ctx: Ctx, parts: FirstMessageParts | null, 
   if (!cfg.continue_session || ctx.step.loop === 'input' || parts === null) return plain(parts);
   const prev = (await ctx.agents.previous?.(cfg.role)) ?? null;
   if (!prev) return keep(await plain(parts));
-  const full = await plain({ ...parts, handoff: handoffBlock(prev, await changedFiles(ctx, prev), parts.feedback) });
+  const full = await plain({ ...parts, handoff: handoffBlock(prev, await changedFiles(ctx, prev), [...(parts.feedback ?? []), ...(parts.open?.shown ?? [])]) });
   if ('error' in full) return full;
   const reason = handoffReason(prev);
   if (reason) return keep({ ...full, handoff: { fromSdkSession: prev.sdkSessionId, reason } });
-  return keep({ ...full, ...(await plain(parts)), resumeSessionId: prev.sdkSessionId, freshPrompt: full.prompt });
+  // Phiên cũ đã có đính kèm của yêu cầu: `prompt` là bản không kèm, `freshPrompt` mang đủ (F18 R16).
+  return keep({ ...full, ...(await plain({ ...parts, prompt })), resumeSessionId: prev.sdkSessionId, freshPrompt: full.prompt });
 }
 
 const keep = <T extends object>(r: T): T | (T & { persistSession: true }) => ('error' in r ? r : { ...r, persistSession: true });

@@ -11,7 +11,7 @@ import { type FileStates, pendingStates } from './workspace.ts';
 
 interface Deps { services: KernelServices; port: SessionWorktreePort; ws: WorkspaceInfo }
 
-const pendingNow = ({ services, port, ws }: Deps, sr: StepRunRow): Promise<FileStates> => pendingStates(port, ws, recordedHead(services.db, sr.sessionId));
+const pendingNow = ({ services, port, ws }: Deps, sr: StepRunRow): Promise<FileStates> => pendingStates(port, ws, recordedHead(services.db, sr.sessionId, ws));
 
 /**
  * Ghi mốc trước khi bước agent `workspace-write` chạy. Không đọc được worktree → không có mốc, bước vẫn chạy (bước tự báo

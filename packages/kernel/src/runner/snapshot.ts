@@ -14,6 +14,8 @@ import { withPolicySteps } from './policy-gate.ts';
 import type { ReadScopeInfo, ResolveSkip, SnapshotScope, SnapshotSlot, SnapshotSlotKey, SnapshotSources } from '../session/runtime.ts';
 
 export interface ResolvedRole {
+  /** Vai trò thật khi khoá không phải tên vai trò: reviewer của bước `review` (`<bước>#<thứ tự>`, T-07-05). */
+  role?: string;
   ref: AgentRef;
   skipped: ResolveSkip[];
   rest: AgentRef[];
@@ -29,6 +31,7 @@ export interface ResolvedRole {
 const SLOT_COLUMN: Record<SnapshotSlotKey, 'workflow' | 'policy' | 'memory_versions_json' | 'memory_config_json'> = {
   plugin: 'workflow',
   decisions: 'workflow',
+  pr: 'workflow',
   policy: 'policy',
   memoryVersions: 'memory_versions_json',
   memoryConfig: 'memory_config_json',
@@ -48,6 +51,8 @@ export interface Snapshot {
    */
   guards: readonly SnapshotGuard[] | null;
   roles: readonly RoleDefinition[];
+  /** Vai trò → nội dung file hướng dẫn (F12 R6d), nguyên văn; chỉ vai trò có khai. */
+  roleInstructions: Readonly<Record<string, string>>;
   /** Ràng buộc nhóm đã áp + `teamConfigSha` (02 §3.9, §3.10); null = session không project hoặc chưa nối nguồn. */
   team: TeamConstraints | null;
   /** Phạm vi đọc hiệu lực lúc tạo session (02 §7.3, T-06-49); null = snapshot cũ. Dùng qua `sessionReadScope`. */
@@ -104,6 +109,19 @@ async function readPrompts(sources: SnapshotSources | undefined, scope: Snapshot
   return { prompts: Object.fromEntries(prompts), errors };
 }
 
+/** Chữ hướng dẫn của các vai trò có khai; thiếu một file thì lỗi ở mọi chỗ workflow dùng vai trò đó. */
+async function readRoleInstructions(sources: SnapshotSources | undefined, scope: SnapshotScope, roles: readonly RoleDefinition[]): Promise<{ texts: Record<string, string>; errors: Record<string, PromptFileError> }> {
+  const texts = new Map<string, string>();
+  const errors: Record<string, PromptFileError> = {};
+  for (const { id, instructions } of roles) {
+    if (instructions === undefined) continue;
+    const text = (await sources?.roleInstructions?.(scope, id)) ?? null;
+    if (text === null) for (const u of stepRoleUses(scope.entry.workflow)) if (u.role === id) errors[u.at] = 'not_found';
+    if (text !== null) texts.set(id, text);
+  }
+  return { texts: Object.fromEntries(texts), errors };
+}
+
 /** Guard của snapshot: chỉ giữ dấu `source: 'app'`; giá trị khác bị bỏ = guard `.aidev/`, phải được tin cậy (INV-21). */
 function parseGuards(raw: readonly unknown[]): SnapshotGuard[] {
   return raw.map((g) => {
@@ -145,15 +163,17 @@ export async function buildSnapshot(input: BuildSnapshotInput): Promise<BuildSna
   const guards = sources?.guards ? parseGuards(await sources.guards(scope)) : null;
   if (guards && guards.length > SNAPSHOT_GUARDS_MAX) throw new Error(`kernel: quá ${SNAPSHOT_GUARDS_MAX} guard`);
   const roles = sources?.customRoles ? RoleDefinitionSchema.array().parse(await sources.customRoles(scope, roleIds)) : [];
+  const { texts: roleInstructions, errors: roleErrors } = await readRoleInstructions(sources, scope, roles);
+  if (Object.keys(roleErrors).length > 0) return { ok: false, fieldErrors: roleErrors };
   const pid = scope.projectId;
   const team = pid !== null && sources?.team ? TeamConstraintsSchema.parse(await sources.team.constraints(pid, scope.configAt)) : null;
   const trusted = pid !== null && sources?.trustedCommands ? TrustCommandSchema.array().max(500).parse(await sources.trustedCommands(pid)) : null;
   const filled = await fillSlots(input.slots ?? [], scope);
   const inColumn = (col: 'workflow' | 'policy') =>
     Object.fromEntries(Object.entries(filled).filter(([k]) => SLOT_COLUMN[k as SnapshotSlotKey] === col));
-  // Khoá `trustedCommands` / `team` chỉ có khi đã nối nguồn: snapshot không có chúng giữ nguyên hash như trước T-08-12.
+  // Khoá `roleInstructions` chỉ có khi có vai trò khai file hướng dẫn (AC-12-53). Khoá `trustedCommands` / `team` chỉ có khi đã nối nguồn: snapshot không có chúng giữ nguyên hash như trước T-08-12.
   // Bước `policy` lõi chèn trước mỗi `git.pr` nằm trong snapshot (02 §3.8 quy tắc 6, INV-08; T-08-08).
-  const wfDoc = { workflow: withPolicySteps(workflow), source, isolationLevel: 'A', prompts, roles, slots: inColumn('workflow'), ...(trusted !== null ? { trustedCommands: trusted } : {}) };
+  const wfDoc = { workflow: withPolicySteps(workflow), source, isolationLevel: 'A', prompts, roles, ...(Object.keys(roleInstructions).length > 0 ? { roleInstructions } : {}), slots: inColumn('workflow'), ...(trusted !== null ? { trustedCommands: trusted } : {}) };
   const policySlots = inColumn('policy');
   // Đã nối nguồn guard → luôn ghi `guards` (kể cả rỗng); chưa nối → không có khoá `guards` (đọc lại là `null`).
   const policyBase =
@@ -200,6 +220,7 @@ interface WorkflowDoc {
   source: WorkflowSource;
   prompts?: Record<string, string>;
   roles?: unknown[];
+  roleInstructions?: Record<string, string>;
   slots?: Record<string, unknown>;
   trustedCommands?: unknown[];
 }
@@ -232,6 +253,7 @@ export function readSnapshot(db: Db, hash: string): Snapshot {
     prompts: Object.assign(Object.create(null) as Record<string, string>, w.prompts),
     guards: Array.isArray(policy.guards) ? parseGuards(policy.guards) : null,
     roles: RoleDefinitionSchema.array().parse(w.roles ?? []),
+    roleInstructions: Object.assign(Object.create(null) as Record<string, string>, w.roleInstructions),
     team: policy.team === undefined ? null : TeamConstraintsSchema.parse(policy.team),
     readScope: policy.readScope ?? null,
     trustedCommands: Array.isArray(w.trustedCommands) ? TrustCommandSchema.array().parse(w.trustedCommands) : null,

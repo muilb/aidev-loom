@@ -1,8 +1,8 @@
 // Chọn workflow của session mới ở đúng commit base (02 §3.9; plan F05 §11.2; T-05-12): chốt base và tra workflow, để bản được
 // kiểm, bản dev đã tin cậy và bản vào snapshot là một, đọc ở cùng commit (INV-04, INV-21).
-import { ApiFailure, WORKFLOW_CHANGED, WorkspacePinSchema, apiError, type ApiParsedInput, type WorkspacePin } from '@aidev/contracts';
+import { ApiFailure, WORKFLOW_CHANGED, WorkspacePinSchema, apiError, pinConfigSha, type ApiParsedInput, type WorkspacePin } from '@aidev/contracts';
 import { usesWorktree } from '../scheduler/index.ts';
-import type { KernelRuntime, SessionBasePin, WorkflowEntry } from './runtime.ts';
+import type { KernelRuntime, ProjectGatePinRequest, SessionBasePin, WorkflowEntry } from './runtime.ts';
 
 export interface SessionWorkflow {
   entry: WorkflowEntry;
@@ -17,35 +17,37 @@ export interface SessionWorkflow {
 const changed = () => new ApiFailure(apiError('conflict', 'Workflow đã đổi so với bản đã xem trước', { reason: WORKFLOW_CHANGED }));
 
 /**
- * Fork, hoặc người dùng chọn base mà workflow có thể khác theo commit: chốt base rồi tra một lần. Còn lại: tra tạm (không fetch) để
+ * Fork, bắt đầu từ PR, hoặc người dùng chọn base mà workflow có thể khác theo commit: chốt base rồi tra một lần. Còn lại: tra tạm (không fetch) để
  * biết có cần worktree không; có thì chốt base (fetch) rồi tra lại ở đó, không thì bỏ qua base. Namespace, `git lfs` chỉ kiểm khi
  * có worktree. Chưa kiểm nội dung: bên gọi kiểm trên bản trả về.
  */
 export async function resolveWorkflow(
-  rt: KernelRuntime, input: Pick<ApiParsedInput<'session.create'>, 'workflowId' | 'base' | 'expectedWorkflow'>, projectId: string | null, forkSha?: string,
+  rt: KernelRuntime, input: Pick<ApiParsedInput<'session.create'>, 'workflowId' | 'base' | 'expectedWorkflow'>, projectId: string | null, { forkSha, fromPr }: Pick<ProjectGatePinRequest, 'forkSha' | 'fromPr'> = {},
 ): Promise<SessionWorkflow> {
   const { workflowId: id, expectedWorkflow: seen } = input;
   const gate = projectId === null ? undefined : rt.projectGate;
   const find = (sha?: string) => rt.workflows.get(id, { projectId, ...(sha === undefined ? {} : { sha }) });
   const pinBase = async (): Promise<SessionBasePin | null> => {
     if (projectId === null || !gate?.pin) return null;
-    const r = await gate.pin({ projectId, base: input.base, forkSha });
+    const r = await gate.pin({ projectId, base: input.base, forkSha, fromPr });
     if (r.blocked) throw r.blocked;
     return r.pin;
   };
-  const chosen = forkSha !== undefined || (input.base !== undefined && rt.workflows.byCommit(id));
+  const chosen = forkSha !== undefined || fromPr !== undefined || (input.base !== undefined && rt.workflows.byCommit(id));
   let base = chosen ? await pinBase() : null;
-  let entry = await find(base?.baseSha);
+  let at = base ? pinConfigSha(base) : undefined;
+  let entry = await find(at);
   if (!entry) throw seen ? changed() : new ApiFailure(apiError('not_found', `Không có workflow ${id}`));
   if (!chosen && usesWorktree(entry.workflow)) {
     base = await pinBase();
-    if (base && base.baseSha !== entry.configAt) {
-      entry = await find(base.baseSha);
+    at = base ? pinConfigSha(base) : undefined;
+    if (at !== undefined && at !== entry.configAt) {
+      entry = await find(at);
       if (!entry || !usesWorktree(entry.workflow)) throw changed();
     }
   }
   if (seen && (seen.source !== entry.source || seen.hash !== entry.hash)) throw changed();
-  const configAt = base?.baseSha ?? entry.configAt;
+  const configAt = at ?? entry.configAt;
   // Workflow của repo chỉ chạy khi có cổng kiểm tin cậy và biết chắc nó được đọc ở commit cấu hình của session.
   if (entry.source === 'project' && (!gate || configAt === undefined || entry.configAt !== configAt)) {
     throw new Error(`kernel: workflow ${id} của project đọc ở ${entry.configAt ?? '-'}, không phải commit cấu hình ${configAt ?? '-'} của session`);

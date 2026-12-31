@@ -1,4 +1,5 @@
 // Agent giả theo kịch bản + record/replay transcript (01 §3). Offline, xác định — nền cho test kernel / step.
+import fs from 'node:fs';
 import {
   agentError,
   classifyErrorText,
@@ -37,8 +38,8 @@ export interface FakeProviderOptions {
 }
 
 export const FAKE_MODELS: ModelInfo[] = [
-  { id: 'fake-large', alias: 'large', family: 'fake-large', capabilities: { structuredOutput: true, effort: ['low', 'medium', 'high'], contextTokens: 200_000 }, costTier: 'high' },
-  { id: 'fake-small', alias: 'small', family: 'fake-small', capabilities: { structuredOutput: false, effort: [], contextTokens: 32_000 }, costTier: 'low' },
+  { id: 'fake-large', alias: 'large', family: 'fake-large', capabilities: { structuredOutput: true, effort: ['low', 'medium', 'high'], contextTokens: 200_000, image: true }, costTier: 'high' },
+  { id: 'fake-small', alias: 'small', family: 'fake-small', capabilities: { structuredOutput: false, effort: [], contextTokens: 32_000, image: false }, costTier: 'low' },
 ];
 
 /** Tool của fake theo profile — cùng cách ánh xạ như provider thật (02 §7.1). */
@@ -53,7 +54,7 @@ export function fakeManifest(id = 'fake', over: Partial<Omit<ProviderManifest, '
     id,
     displayName: `provider.${id}`,
     roles: ['implementer', 'reviewer', 'planner', 'assistant'],
-    capabilities: { write: true, readScope: 'enforced', resume: true, slashCommands: false, maxTurns: true, isolationLevels: ['A'] },
+    capabilities: { write: true, readScope: 'enforced', resume: true, slashCommands: false, maxTurns: true, isolationLevels: ['A'], prSource: true },
     auth: { methods: ['env-key'], envKeys: [], loginHintKey: 'provider.fake.loginHint' },
     ...over,
   };
@@ -129,21 +130,39 @@ function turnSignal(input: AgentRunInput): { signal: AbortSignal; reason(): 'abo
   };
 }
 
+export interface FakeImage {
+  mediaType: string;
+  bytes: Uint8Array;
+}
+
 export interface FakeProvider extends AgentProvider {
   /** Input của các lượt đã chạy (để test kiểm). */
   readonly calls: readonly AgentRunInput[];
+  /** Ảnh từng lượt đã nhận, đọc lúc lượt bắt đầu như provider thật (F18 R15). Lượt không có ảnh → mảng rỗng. */
+  readonly images: readonly (readonly FakeImage[])[];
 }
 
 export function createFakeProvider(opts: FakeProviderOptions): FakeProvider {
   const manifest = fakeManifest(opts.id, opts.manifest);
   const calls: AgentRunInput[] = [];
+  const images: FakeImage[][] = [];
   return {
     manifest,
     calls,
+    images,
     listModels: () => Promise.resolve(opts.models ?? FAKE_MODELS),
     authStatus: () => Promise.resolve(opts.auth ?? { state: 'ok', method: 'env-key', detail: 'fake' }),
     run(input) {
       calls.push(input);
+      const got: FakeImage[] = [];
+      images.push(got);
+      for (const [i, a] of (input.attachments ?? []).entries()) {
+        try {
+          got.push({ mediaType: a.mediaType, bytes: fs.readFileSync(a.path) });
+        } catch {
+          return runScript([{ kind: 'fail', message: `fake: không đọc được ảnh thứ ${i + 1}`, code: 'internal' }], input);
+        }
+      }
       return runScript(typeof opts.script === 'function' ? opts.script(input) : opts.script, input);
     },
   };

@@ -3,6 +3,7 @@
 import type { z } from 'zod';
 import { agentCommands, agentQueries } from './agents.ts';
 import { appCommands, appQueries } from './app.ts';
+import { attachmentCommands, attachmentQueries } from './attachment.ts';
 import { auditCommands, auditQueries } from './audit.ts';
 import { boardCommands, boardQueries } from './board.ts';
 import { chatCommands, chatQueries } from './chat.ts';
@@ -12,13 +13,17 @@ import type { Endpoint } from './endpoint.ts';
 import type { Topic } from './envelope.ts';
 import { memoryCommands, memoryQueries } from './memory.ts';
 import { prFeedbackCommands, prFeedbackQueries } from './pr-feedback.ts';
+import { prReviewPostCommands, prReviewPostQueries } from './pr-review-post.ts';
+import { prSourceQueries } from './pr-source.ts';
 import { projectCommands, projectQueries } from './project.ts';
+import { reviewQueries } from './review.ts';
 import { roleCommands, roleQueries } from './roles.ts';
 import { sessionCommands, sessionQueries } from './session.ts';
 import { sessionRunCommands, sessionRunQueries } from './session-run.ts';
 import type { TopicEvent } from './topics.ts';
 import { workflowQueries } from './workflow.ts';
 import { workflowEditCommands, workflowEditQueries } from './workflow-edit.ts';
+import { workflowKitCommands, workflowKitQueries } from './workflow-kit.ts';
 import { workflowTrustCommands, workflowTrustQueries } from './workflow-trust.ts';
 
 /** Command: đổi trạng thái (đi qua kernel, trong transaction — INV-03). */
@@ -36,8 +41,11 @@ export const ENGINE_COMMANDS = {
   ...roleCommands,
   ...workflowTrustCommands,
   ...workflowEditCommands,
+  ...workflowKitCommands,
   ...boardCommands,
   ...prFeedbackCommands,
+  ...prReviewPostCommands,
+  ...attachmentCommands,
 } as const;
 
 /** Query: chỉ đọc. Mọi danh sách có `limit` ≤ 500 (INV-11). */
@@ -45,12 +53,14 @@ export const ENGINE_QUERIES = {
   ...sessionQueries,
   ...sessionRunQueries,
   ...humanQueries,
+  ...reviewQueries,
   ...chatQueries,
   ...projectQueries,
   ...agentQueries,
   ...workflowQueries,
   ...workflowTrustQueries,
   ...workflowEditQueries,
+  ...workflowKitQueries,
   ...appQueries,
   ...decisionQueries,
   ...memoryQueries,
@@ -58,6 +68,9 @@ export const ENGINE_QUERIES = {
   ...roleQueries,
   ...boardQueries,
   ...prFeedbackQueries,
+  ...prReviewPostQueries,
+  ...prSourceQueries,
+  ...attachmentQueries,
 } as const;
 
 export type CommandName = keyof typeof ENGINE_COMMANDS;

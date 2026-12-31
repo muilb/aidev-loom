@@ -46,6 +46,7 @@ function fakePort(log: string[]): FindingsPort {
       selected.add(stepRunId);
       return 'ok';
     },
+    accepted: () => false, stuck: () => false,
     feedback: (stepRunId) => (selected.has(stepRunId) ? [stored] : []),
   };
 }
@@ -104,6 +105,17 @@ describe('runner — feedback từ finding (T-06-12)', () => {
     };
     await run(loop('none'), results, [], port);
     expect(scopes).toEqual([{ covered: ['check:lint', 'check:test'] }, { covered: ['check:lint'] }, 'full', 'partial']);
+  });
+
+  it('F06 R20: finding bước chưa được xem đi vào phạm vi applyFindings; bước không chạy đủ vẫn là partial', async () => {
+    const scopes: unknown[] = [];
+    const port: FindingsPort = { ...fakePort([]), accepted: () => true, applyFindings: (_sr, _f, scope) => (scopes.push(scope), () => 'ok') };
+    const results: Record<string, StepResult[]> = {
+      code: [{ status: 'passed', output: {}, unseenFindings: ['F1'] }, { status: 'passed', output: {}, unseenFindings: [] }],
+      review: [{ status: 'failed', reason: 'step_failed', findings: [f], unseenFindings: ['F2'] }, { status: 'failed', reason: 'env_error', findings: [], unseenFindings: ['F2'] }],
+    };
+    await run(loop('none'), results, [], port);
+    expect(scopes).toEqual([{ except: ['F1'] }, { except: ['F2'] }, 'full', 'partial']);
   });
 
   it('selectFeedback báo conflict → rollback cả kết quả bước và goto, session failed internal_error', async () => {

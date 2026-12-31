@@ -1,14 +1,14 @@
 // @aidev/service-workflow-catalog — nạp workflow built-in, `workflow.list / get` (F02 R3; 02 §3.9, §3.10; Q8).
 // Nguồn `built-in` và `project` (T-05-02) do engine-host đọc YAML và đưa vào qua cổng (kernel không parse YAML — 01 §3.1).
 import {
-  ApiFailure, agentSteps, apiError, isAgentStep, requestMode, stepRoleUses,
+  ApiFailure, agentSteps, apiError, isAgentStep, requestMode, reviewerKey, stepRoleUses, WORKFLOW_LIST_MAX,
   type AgentResolution, type AgentStep, type ApiParsedInput, type AppSettings, type Budget, type SessionBase, type Workflow, type WorkflowSummary,
 } from '@aidev/contracts';
-import type { KernelRouter, ProviderRegistry } from '@aidev/kernel';
-import { type ProjectAgentLayer, resolveRole, type ResolvedAgent, roleDefinition } from '@aidev/service-agents';
-import { stepChain } from './agent-step.ts';
+import { type KernelRouter, type ProviderRegistry, prWorkflowRule, reviewSteps } from '@aidev/kernel';
+import { type ProjectAgentLayer, readModelsAhead, type ResolveContext, resolveRole, type ResolvedAgent, roleDefinition, roleRefusal } from '@aidev/service-agents';
+import { stepChain, workspaceOf } from './agent-step.ts';
 import { type BuiltInCatalogDeps, type CatalogEntry, createWorkflowCatalog, isBaseRole, roleMismatch } from './catalog.ts';
-import { createLayeredCatalog, type LayeredCatalog, type LayeredCatalogDeps, noConfigCommit } from './project-source.ts';
+import { createLayeredCatalog, type LayeredCatalog, type LayeredCatalogDeps, noConfigCommit, overLimitSkips, SKIPPED_LIMITS } from './project-source.ts';
 
 export * from './agent-step.ts';
 export {
@@ -16,21 +16,16 @@ export {
   type CatalogEntry, type InvalidFile, type RejectedWorkflow, type SkipCause, type WorkflowCatalog, type WorkflowCheck, type WorkflowFile, type WorkflowProblem, type WorkflowSourcePort,
 } from './catalog.ts';
 export {
-  createLayeredCatalog, mergeLayers, type CatalogView, type LayeredCatalog, type LayeredCatalogDeps, type ProjectWorkflowSource, type SourceFiles, type UserWorkflowSource,
+  createLayeredCatalog, mergeLayers, overLimitSkips, promptUsers, SKIPPED_LIMITS, type CatalogView, type LayeredCatalog, type LayeredCatalogDeps, type ProjectWorkflowSource, type SourceFiles, type UserWorkflowSource,
 } from './project-source.ts';
 export { WORKFLOW_STEP_TYPES } from '@aidev/contracts';
-export { type CommandBlob, type PromptBlob, workflowContent, type WorkflowContent, type WorkflowPromptPort } from './trust-content.ts';
+export { type CommandBlob, type PromptBlob, type RoleBlob, userTrustFiles, workflowContent, type WorkflowContent, type WorkflowPromptPort } from './trust-content.ts';
 
 export interface WorkflowCatalogDeps extends BuiltInCatalogDeps, LayeredCatalogDeps {
   /** Danh mục dùng chung với `session.create` (engine-host, T-05-12); vắng → dựng từ `source`, `project`, `projectInSessions`. */
   catalog?: LayeredCatalog | undefined;
   /** Commit của base người chọn ở máy này (không fetch); null = chưa có ở máy. */
   baseSha?: ((projectId: string, base: SessionBase) => Promise<string | null>) | undefined;
-}
-
-/** `workspace` thực tế (02 §3.2): vắng → `worktree` nếu có bước ghi file, không thì `none`. */
-export function workspaceOf(w: Workflow): 'worktree' | 'none' {
-  return w.workspace ?? (agentSteps(w).some((s) => s.with.profile === 'workspace-write') ? 'worktree' : 'none');
 }
 
 /**
@@ -41,7 +36,7 @@ export function workflowRoleIssues(w: Workflow, ctx: { settings: AppSettings; pr
   const out: Record<string, string> = {};
   for (const { step: s, role, at } of stepRoleUses(w)) {
     const base = isBaseRole(role) ? role : (roleDefinition(role, ctx.settings, ctx.project)?.base ?? null);
-    const bad = base === null ? (ctx.project?.rejected?.includes(role) ? 'role_capability' : 'role_undeclared') : roleMismatch(s, base);
+    const bad = base === null ? (roleRefusal(role, ctx.project) ?? 'role_undeclared') : roleMismatch(s, base);
     if (bad) out[at] = bad;
     if (!isAgentStep(s)) continue;
     // AC-06-11: chuỗi riêng của bước chỉ gồm provider không ghi được file (Codex) thì vai trò `implementer` không có ai làm.
@@ -71,6 +66,7 @@ export function summaryOf(e: CatalogEntry): WorkflowSummary {
     input: { request: requestMode(w), ...(w.input?.label ? { label: w.input.label } : {}), ...(w.input?.help ? { help: w.input.help } : {}) },
     params: w.params ?? {},
     workspace: workspaceOf(w),
+    fromPr: prWorkflowRule(w),
     overridden: e.overridden,
     effective: e.effective,
   };
@@ -91,12 +87,13 @@ export function workflowBudget(w: Workflow, settings: AppSettings): Budget {
 
 /**
  * Resolve agent cho mọi bước của workflow theo thứ tự 02 §7.2: bước base `implementer` (gồm vai trò tuỳ chỉnh có base đó)
- * trước để reviewer có giá trị so `diversity`, rồi các bước khác theo thứ tự khai báo. Dùng chung cho Xem trước và
+ * trước để reviewer có giá trị so `diversity`, rồi các bước khác theo thứ tự khai báo, sau cùng là từng reviewer của bước `review`
+ * (F07 R5; `resolution.reviewer`), khác cả reviewer đứng trước trong cùng bước. Dùng chung cho Xem trước và
  * `session.create` (AC-02-06); tầng project (T-12-20) qua `project`. Vai trò sai quy tắc 8 → `assertWorkflowRoles` ném.
  */
 export async function resolveWorkflowAgents(
   w: Workflow,
-  ctx: { registry: ProviderRegistry; settings: AppSettings; project?: ProjectAgentLayer | undefined },
+  ctx: { registry: ProviderRegistry; settings: AppSettings; project?: ProjectAgentLayer | undefined; fromPr?: boolean },
 ): Promise<{ step: string; resolution: AgentResolution; agent: ResolvedAgent | null }[]> {
   assertWorkflowRoles(w, ctx);
   const steps = agentSteps(w);
@@ -105,15 +102,32 @@ export async function resolveWorkflowAgents(
   const order = [...steps.filter(isImpl), ...steps.filter((s) => !isImpl(s))];
   const { project, ...rest } = ctx;
   const implementers: ResolvedAgent[] = [];
+  const reviewed = reviewSteps(w);
+  const uses = [...steps.map((s) => s.with), ...reviewed.flatMap((s) => s.reviewers)];
+  readModelsAhead(uses.map(({ role, agent }) => ({ role, chain: stepChain(agent) })), { ...rest, ...(project ? { project } : {}) });
   const byStep = new Map<string, { resolution: AgentResolution; agent: ResolvedAgent | null }>();
+  // Vai trò đã qua quy tắc 8 nên luôn có định nghĩa.
+  const resolve = async (role: string, agent: AgentStep['with']['agent'], more: Pick<ResolveContext, 'peers' | 'diversity'> = {}) => {
+    const chain = stepChain(agent);
+    const r = await resolveRole(role, { ...rest, ...(project ? { project } : {}), ...(chain ? { chain } : {}), implementers, ...more });
+    if (!r) throw new Error(`workflow-catalog: vai trò ${role} đã qua quy tắc 8 mà không resolve được`);
+    return r;
+  };
   for (const s of order) {
-    const chain = stepChain(s.with.agent);
-    const r = await resolveRole(s.with.role, { ...rest, ...(project ? { project } : {}), ...(chain ? { chain } : {}), implementers });
-    if (!r) throw new Error(`workflow-catalog: vai trò ${s.with.role} đã qua quy tắc 8 mà không resolve được`);
+    const r = await resolve(s.with.role, s.with.agent);
     if (isImpl(s) && r.agent) implementers.push(r.agent);
     byStep.set(s.id, r);
   }
-  return steps.map((s) => ({ step: s.id, ...(byStep.get(s.id) as { resolution: AgentResolution; agent: ResolvedAgent | null }) }));
+  const reviews: { step: string; resolution: AgentResolution; agent: ResolvedAgent | null }[] = [];
+  for (const { stepId, reviewers, diversity } of reviewed) {
+    const peers: ResolvedAgent[] = [];
+    for (const [i, { role, agent }] of reviewers.entries()) {
+      const r = await resolve(role, agent, { peers, ...(diversity ? { diversity } : {}) });
+      if (r.agent) peers.push(r.agent);
+      reviews.push({ step: stepId, agent: r.agent, resolution: { ...r.resolution, reviewer: reviewerKey(stepId, i) } });
+    }
+  }
+  return [...steps.map((s) => ({ step: s.id, ...(byStep.get(s.id) as { resolution: AgentResolution; agent: ResolvedAgent | null }) })), ...reviews];
 }
 
 /** `projectId` lạ → `not_found`; vắng → không kiểm. */
@@ -138,9 +152,12 @@ export function registerWorkflowCatalogHandlers(router: KernelRouter, deps: Work
     const at = scope !== undefined && base ? await deps.baseSha?.(scope, base) : undefined;
     if (at === null) throw noConfigCommit();
     const { entries, skipped } = await catalog.view(scope, at, !all);
-    const items = entries.filter((e) => all || e.effective).slice(0, 500).map(summaryOf);
+    const rows = entries.filter((e) => all || e.effective);
+    const items = rows.slice(0, WORKFLOW_LIST_MAX).map(summaryOf);
     // File bị bỏ qua chỉ cho màn Workflows (F05 R1, 02 §3.9b); hộp thoại Session mới không hiện.
-    return all ? { items, skipped: [...skipped] } : { items };
+    if (!all) return { items };
+    const cut = rows.slice(WORKFLOW_LIST_MAX).flatMap((e) => overLimitSkips([e.file]).map((s) => ({ ...s, ...(e.source === 'user' ? { source: e.source } : {}) })));
+    return { items, skipped: [...skipped, ...cut].slice(0, SKIPPED_LIMITS.items) };
   });
   router.handle('workflow.get', async (input) => {
     checkProject(router.services, input.projectId);

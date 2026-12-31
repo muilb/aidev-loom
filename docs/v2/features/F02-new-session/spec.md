@@ -1,5 +1,5 @@
 # F02 — Tạo session: nhập yêu cầu, chọn workflow có sẵn
-Trạng thái: approved (Owner duyệt 2026-12-09; §7 chia AC theo phase theo kế hoạch Phase 1, Owner duyệt cùng ngày; R9 định nghĩa tham số chính, §6 `budget?` khi duyệt F14, Owner duyệt cùng ngày; R6 thêm nhãn cảnh báo provider không bị giới hạn đọc (AC-06-18, T-06-50), Owner chốt 2026-12-23, duyệt khi merge PR; R6, R6b, R7, §5 hộp hai cột, Xem trước luôn mở, Owner chốt 2026-12-28 (issue #447, #690), chờ Owner duyệt câu chữ khi merge PR; R7 liên kết mở tab Checks khi repo chưa có `checks.yaml` (F08 R12, Phase 3), Owner chốt hướng 2026-12-29 (chat Claude Duet), chờ Owner duyệt câu chữ khi merge PR)   Phase: 1 (tối thiểu: chat), 2 (đầy đủ)   Liên quan: F04, F05, F14, 02 §3.2, §3.4, §3.9, §3.10
+Trạng thái: approved (Owner duyệt 2026-12-09; §7 chia AC theo phase theo kế hoạch Phase 1, Owner duyệt cùng ngày; R9 định nghĩa tham số chính, §6 `budget?` khi duyệt F14, Owner duyệt cùng ngày; R6 thêm nhãn cảnh báo provider không bị giới hạn đọc (AC-06-18, T-06-50), Owner chốt 2026-12-23, duyệt khi merge PR; R6, R6b, R7, §5 hộp hai cột, Xem trước luôn mở, Owner chốt 2026-12-28 (issue #447, #690), chờ Owner duyệt câu chữ khi merge PR; R7 liên kết mở tab Checks khi repo chưa có `checks.yaml` (F08 R12, Phase 3), Owner chốt hướng 2026-12-29 (chat Claude Duet), chờ Owner duyệt câu chữ khi merge PR; R7b, AC-02-15 (bắt đầu từ một PR, F10 R17), chờ Owner duyệt khi gộp PR)   Phase: 1 (tối thiểu: chat), 2 (đầy đủ)   Liên quan: F04, F05, F14, 02 §3.2, §3.4, §3.9, §3.10
 
 ## 1. Mục tiêu
 Tạo session nhanh:
@@ -20,7 +20,7 @@ Sau đó workflow **chạy tự động**, chỉ dừng ở các điểm cần n
 
 ## 4. Hành vi
 - R1. Mở hộp thoại **Session mới** bằng `Ctrl+N` hoặc nút `+` ở sidebar. Project mặc định = project đang chọn ở sidebar.
-- R2. **Ô yêu cầu**: văn bản nhiều dòng, là đầu vào chính của session (`session.request`). Workflow dùng nó qua `{{session.request}}`.
+- R2. **Ô yêu cầu**: văn bản nhiều dòng, là đầu vào chính của session (`session.request`). Workflow dùng nó qua `{{session.request}}`. Đính kèm ảnh và file chữ: F18 (Phase 3).
   - Workflow khai báo `input.request: required | optional | none` (02 §3.2). Nếu `none`, ô yêu cầu bị ẩn.
   - Đính kèm đường dẫn file trong project bằng `@` (chỉ chèn đường dẫn).
 - R3. **Chọn workflow**: danh sách nhóm theo nguồn (built-in / của tôi / project). Mỗi dòng gồm tiêu đề, mô tả ngắn, số bước, nhãn nguồn. Có ô lọc theo tên/mô tả.
@@ -37,7 +37,8 @@ Sau đó workflow **chạy tự động**, chỉ dừng ở các điểm cần n
 - R5. Project: đổi được trong hộp thoại. Workflow có `workspace: worktree` mà không chọn project → nút Bắt đầu bị vô hiệu, có lý do.
 - R6. **Xem trước**. Hộp Session mới có hai cột: trái là project, yêu cầu, workflow, tham số, tiêu đề; phải là base, budget và phần Xem trước, luôn mở. Hộp hẹp thì một cột. Hàng nút Huỷ, Bắt đầu cố định ở chân hộp. Phần Xem trước gồm:
   - danh sách bước sẽ chạy (bước có `when` sai bị gạch);
-  - provider + model theo vai trò (kết quả `resolveAgent`, 02 §7.2), kèm lý do bỏ qua các mục đứng trước trong chuỗi ưu tiên; mục được chọn chỉ nhờ `allowUnscopedProviders` (`unscoped`, F12 R16) → nhãn cảnh báo "provider này không bị giới hạn đọc" (AC-06-18); vai trò không resolve được → nút Bắt đầu vô hiệu, có lý do;
+  - provider + model theo vai trò (kết quả `resolveAgent`, 02 §7.2), kèm lý do bỏ qua các mục đứng trước trong chuỗi ưu tiên; bước `review` có mỗi reviewer một dòng, ghi rõ bước và reviewer thứ mấy (F07 R5); mục được chọn chỉ nhờ `allowUnscopedProviders` (`unscoped`, F12 R16) → nhãn cảnh báo "provider này không bị giới hạn đọc" (AC-06-18); vai trò không resolve được → nút Bắt đầu vô hiệu, có lý do;
+  - danh sách model còn đang đọc thì các phần khác **hiện ngay**; phần agent báo "Đang đọc danh sách model…" rồi tự điền, nút Bắt đầu khoá tới lúc đó;
   - budget;
   - mức cô lập thực tế (v1: "Mức A — agent có quyền như tài khoản của bạn");
   - Jev bật/tắt cho project;
@@ -52,7 +53,12 @@ Sau đó workflow **chạy tự động**, chỉ dừng ở các điểm cần n
   Chặn (nút Bắt đầu vô hiệu, có lý do): project cần tin cậy lại (F12 R2b), `requires` không thoả, thiếu danh tính git cho workflow có bước ghi file.
 
   Workflow có bước `check` mà repo chưa có `.aidev/checks.yaml` (F08 R6) → lỗi kèm liên kết "Mở tab Checks" của đúng project, nơi có nút "Đề xuất từ repo" (F08 R12; Phase 3).
-- R8. **Bắt đầu**: nút hoặc `Ctrl+Enter` (với workflow `chat`: `Enter` gửi, `Shift+Enter` xuống dòng). Bấm là hộp thoại đóng và sang màn Sessions ngay, hiện tiêu đề, yêu cầu và "Đang tạo session"; tạo xong → màn đó thành session (F03), chọn trong sidebar. Người dùng rời đi trong lúc chờ thì không bị kéo lại, session vẫn được tạo. Không tạo được → về vị trí trước đó, hộp thoại mở lại với nội dung đã nhập và lỗi. Mọi lần kiểm khi tạo (R7, 02 §3.9) vẫn xong trước khi session được ghi. Cửa sổ phụ của một session (F16 R12): hộp thoại đóng khi tạo xong. Workflow chạy tự động theo snapshot.
+- R7b. **Bắt đầu từ** (Phase 3, F10 R17–R20): ở cột phải, trên dòng base, chọn "Branch base" (mặc định) hoặc "Một PR đang mở". Chọn PR từ danh sách PR đang mở của project (lọc theo số, tiêu đề, người viết) hoặc dán link, số PR. Đã chọn PR thì:
+  - dòng base ghi PR, người viết, commit cuối, số commit và số file; ô chọn base ẩn đi, vì commit và điểm so do PR quyết định (F10 R18);
+  - dưới ô yêu cầu có phần "Nội dung từ PR" hiện đúng chữ sẽ gửi, bỏ chọn được từng mục (F10 R19);
+  - ghi rõ ngay dưới ô chọn PR rằng hiện chỉ dùng Claude; Xem trước ghi mục Codex "bỏ qua" kèm lý do (F10 R20);
+  - workflow không hợp thì khoá kèm lý do (F10 R20). Chọn sẵn workflow dùng gần nhất cho PR, lần đầu là `review-pr`.
+- R8. **Bắt đầu**: nút hoặc `Ctrl+Enter` (với workflow `chat`: `Enter` gửi, `Shift+Enter` xuống dòng). Bấm là hộp thoại đóng và sang màn Sessions ngay, hiện tiêu đề, yêu cầu và "Đang tạo session"; tạo xong → màn đó thành session (F03), chọn trong sidebar. Người dùng rời đi trong lúc chờ thì không bị kéo lại, session vẫn được tạo. Không tạo được → về vị trí trước đó, hộp thoại mở lại với nội dung đã nhập, file đính kèm (F18 R4) và lỗi. Mọi lần kiểm khi tạo (R7, 02 §3.9) vẫn xong trước khi session được ghi. Cửa sổ phụ của một session (F16 R12): hộp thoại đóng khi tạo xong. Workflow chạy tự động theo snapshot.
 - R9. **Tiêu đề session** mặc định:
   - dòng đầu của yêu cầu, cắt 60 ký tự;
   - không có yêu cầu → `<tiêu đề workflow> — <tham số chính>`, cắt 60 ký tự. **Tham số chính** = tham số `required` đầu tiên theo thứ tự khai báo; không có → tham số đầu tiên đang có giá trị; giá trị `list` nối bằng ", "; không có tham số nào có giá trị → chỉ tiêu đề workflow.
@@ -95,7 +101,7 @@ Sau đó workflow **chạy tự động**, chỉ dừng ở các điểm cần n
 - CLI: `aidev-cli run <workflowId> --project <path> --request "…" --param key=value` (cho test, CI).
 
 ## 7. Tiêu chí chấp nhận
-**Theo phase** (trace-check strict theo phase, 03 §2): Phase 1: AC 04, 06, 07, 08, 09, 11. Phase 2: AC 01, 02, 05, 12, 13, 14. Phase 3: AC 10. Phase 4: AC 03.
+**Theo phase** (trace-check strict theo phase, 03 §2): Phase 1: AC 04, 06, 07, 08, 09, 11. Phase 2: AC 01, 02, 05, 12, 13, 14. Phase 3: AC 10, 15. Phase 4: AC 03.
 
 - AC-02-01: Nhập yêu cầu "Thêm validate email", chọn `implement`, bấm Bắt đầu → session có `request` đúng, `workflowId = implement`, tiêu đề "Thêm validate email", workflow chạy tới bước đầu tiên mà không cần thao tác thêm.
 - AC-02-02: Workflow test `fix-ticket` có tham số `ticket` (`pattern: ^[A-Z]+-[0-9]+$`), nhập `abc` → lỗi ở trường `ticket`, nút Bắt đầu vô hiệu, không tạo session.
@@ -111,6 +117,7 @@ Sau đó workflow **chạy tự động**, chỉ dừng ở các điểm cần n
 - AC-02-12: `main` local cũ hơn `origin/main` → Xem trước hiện base `origin/main @ <sha mới>`; chọn "base local" → hiện `main @ <sha cũ>` và nhãn "cấu hình khác bản nhóm" nếu `.aidev/` khác.
 - AC-02-13: Project "cần tin cậy lại" → nút Bắt đầu vô hiệu, lý do có link mở màn tin cậy lại.
 - AC-02-14: Trần token 2M, đặt budget 1M trong hộp Session mới → snapshot session có budget 1M; đặt 3M → lỗi tại trường budget, nút Bắt đầu vô hiệu, không tạo session.
+- AC-02-15: Đổi "Bắt đầu từ" sang một PR → danh sách PR, nội dung sẽ gửi và lý do khoá workflow hiện đúng F10 R17–R20, thao tác được chỉ bằng bàn phím; đổi về "Branch base" → yêu cầu, tham số đã nhập còn nguyên, không còn chữ nào của PR.
 
 ## 8. Câu hỏi mở
 - (Đã chốt khi duyệt) Đặt budget trong hộp thoại: có, ở cột phải (R6), chỉ được thấp hơn hoặc bằng trần (R6b).

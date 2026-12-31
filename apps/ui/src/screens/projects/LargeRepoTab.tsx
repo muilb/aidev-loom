@@ -14,6 +14,7 @@ import { useDraft } from '../../shell/drafts.ts';
 import { Card, Field } from './Card.tsx';
 import { useCleanupFormats } from './cleanup-format.ts';
 import { DiskUsageCard } from './DiskUsage.tsx';
+import { visibleName } from '../sessions/common/visibleText.ts';
 import { useProjectCommand } from './hooks.ts';
 import { BranchCleanup } from './RemoteBranchCleanup.tsx';
 
@@ -110,19 +111,29 @@ function LastWorktree({ projectId }: { projectId: string }) {
   return <dd>{p.success ? t('projects.largeRepo.lastCreatedValue', { at: f.date(ev.ts), duration: f.duration(p.data.durationMs) }) : f.date(ev.ts)}</dd>;
 }
 
+/** Phần engine so lại trước khi gỡ: chỉ gỡ đúng mục người dùng đã xem. */
+const seen = ({ sessionId, path, branch, endedAt, unfinished }: WorktreeItem) => ({ sessionId, path, branch, endedAt, ...(unfinished && { unfinished }) });
+
 function WorktreeCleanup({ projectId, days }: { projectId: string; days: number }) {
   const { t } = useTranslation('f12');
   const f = useCleanupFormats();
   const cleanup = useProjectCommand('project.cleanupWorktrees');
   const [preview, setPreview] = useState<{ items: WorktreeItem[]; truncated: boolean } | null>(null);
   const result = cleanup.data && !cleanup.data.dryRun ? cleanup.data : null;
+  const outcome = (w: WorktreeItem) => {
+    if (w.removed) return t('projects.largeRepo.removed');
+    if (w.changed) return t('projects.largeRepo.changed');
+    if (!w.foreign) return t('projects.largeRepo.removeFailed', { error: w.error ?? '' });
+    return t('projects.largeRepo.kept', { reason: t(`projects.largeRepo.keptReason.${w.foreign.reason}`, { path: visibleName(w.foreign.path ?? '') }) });
+  };
   const list = (items: WorktreeItem[], done: boolean) => (
     <ul className="pj-cleanup-list">
       {items.map((w) => (
         <li key={w.sessionId}>
+          {w.unfinished && <><span className="sh-badge" data-tone="warn">{t('projects.largeRepo.unfinished')}</span>{' '}</>}
           <code>{w.path}</code> · {w.branch} · {w.sizeBytes === null ? t('projects.largeRepo.notAvailable') : f.size(w.sizeBytes)} ·{' '}
-          {t('projects.largeRepo.endedAt', { at: f.date(w.endedAt) })}
-          {done && <strong className={w.removed ? undefined : 'pj-error'}> {w.removed ? t('projects.largeRepo.removed') : t('projects.largeRepo.removeFailed', { error: w.error ?? '' })}</strong>}
+          {t(w.unfinished === 'session_gone' ? 'projects.largeRepo.sessionGone' : 'projects.largeRepo.endedAt', { at: f.date(w.endedAt) })}
+          {done && <strong className={w.removed ? undefined : 'pj-error'}> {outcome(w)}</strong>}
         </li>
       ))}
     </ul>
@@ -143,13 +154,14 @@ function WorktreeCleanup({ projectId, days }: { projectId: string; days: number 
         <div className="pj-confirm" role="group" aria-label={t('projects.largeRepo.confirmWorktrees', { n: preview.items.length })}>
           <p>{t('projects.largeRepo.confirmWorktrees', { n: preview.items.length })}</p>
           <p className="pj-warn">{t('projects.largeRepo.ignoredWarn')}</p>
+          {preview.items.some((w) => w.unfinished) && <p className="pj-hint">{t('projects.largeRepo.unfinishedHint')}</p>}
           {list(preview.items, false)}
           {preview.truncated && <p className="pj-hint">{t('projects.largeRepo.truncated')}</p>}
           <button
             type="button"
             className="sh-btn pj-danger"
             disabled={cleanup.isPending}
-            onClick={() => cleanup.mutate({ projectId, olderThanDays: days, dryRun: false }, { onSuccess: () => setPreview(null) })}
+            onClick={() => cleanup.mutate({ projectId, olderThanDays: days, dryRun: false, expected: preview.items.map(seen) }, { onSuccess: () => setPreview(null) })}
           >
             {t('projects.largeRepo.removeYes')}
           </button>

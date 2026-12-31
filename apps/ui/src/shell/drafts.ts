@@ -12,6 +12,8 @@ export interface DraftStore {
   clear(prefix: string): void;
   /** Số bản nháp dưới tiền tố. */
   count(prefix: string): number;
+  /** Khoá các bản nháp dưới tiền tố, theo thứ tự tạo. */
+  keys(prefix: string): string[];
   /** Số bản nháp theo từng project có bản nháp. */
   byProject(): Record<string, number>;
   subscribe(listener: () => void): () => void;
@@ -36,6 +38,7 @@ export function createDraftStore(): DraftStore {
       if (gone.length > 0) notify();
     },
     count: (prefix) => keys(prefix).length,
+    keys,
     byProject() {
       const out: Record<string, number> = {};
       for (const key of keys('projects')) {
@@ -73,9 +76,10 @@ export interface Draft<T> {
   saved(sent: T): void;
 }
 
-/** Bản nháp của một nhóm. `saved` là giá trị đang lưu; dữ liệu phải ghi được thành JSON. */
-export function useDraft<T>(key: string, saved: T): Draft<T> {
-  const store = useDraftStore();
+/** Bản nháp của một nhóm. `saved` là giá trị đang lưu; dữ liệu phải ghi được thành JSON. `own`: kho khác kho của cửa sổ. */
+export function useDraft<T>(key: string, saved: T, own?: DraftStore): Draft<T> {
+  const shared = useDraftStore();
+  const store = own ?? shared;
   const stored = useSyncExternalStore(store.subscribe, () => store.get(key)) as T | undefined;
   const dirty = stored !== undefined && !same(stored, saved);
   // Giá trị đã lưu đổi thành đúng bản nháp (cửa sổ khác lưu) → hết bản nháp.

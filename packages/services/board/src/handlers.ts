@@ -2,6 +2,7 @@
 import type { BoardStatus, DomainEventPayloads } from '@aidev/contracts';
 import type { KernelRouter } from '@aidev/kernel';
 import { createClaims, createLinks, createOutbox, createTrack } from '@aidev/service-board-claims';
+import { createDraftSender } from '@aidev/service-board-drafts';
 import { createPlanSender, createPlanStore, type PlanStore } from '@aidev/service-board-plan';
 import { createRunControl, createTaker, type RunControl, type Taker } from '@aidev/service-board-take';
 import { type Connection, createConnection } from '@aidev/service-station-link';
@@ -35,7 +36,7 @@ function registerCardHandlers(router: KernelRouter, edits: ReturnType<typeof cre
   router.handle('board.sprint.close', async (input) => (await edits.closeSprint(input), OK));
 }
 
-/** Lập sprint (R36, R37, R40, R41): bản nháp chỉ ở máy này cho tới lúc đưa đi. Project phải đang ghép, nếu không thì không có thẻ nào để chọn. */
+/** Lập sprint (R36, R37, R40, R41) và tạo thẻ từ danh sách nháp (R45): bản nháp chỉ ở máy này cho tới lúc đưa đi. Project phải đang ghép, nếu không thì không có thẻ nào để chọn. */
 function registerPlanHandlers(router: KernelRouter, deps: BoardDeps, connection: Connection, send: Send): PlanStore & { close(): void } {
   const plans = createPlanStore({ ...router.services, member: () => deps.settings.get().joined?.memberId ?? null });
   const changed = (projectId: string): void => router.publish('board', [{ type: 'plan', projectId }]);
@@ -46,18 +47,21 @@ function registerPlanHandlers(router: KernelRouter, deps: BoardDeps, connection:
     return changed(projectId), saved;
   });
   router.handle('board.plan.discard', ({ projectId, planRev }) => (plans.discard(projectId, planRev), changed(projectId), OK));
-  const sender = createPlanSender(router.services, plans, {
-    async board(projectId) {
+  const port = {
+    async board(projectId: string) {
       const stationId = linkedStation(deps, projectId);
       return { stationId, board: await connection.use((c) => c.board(stationId)) };
     },
     send,
-    changed,
-    onError: (err) => deps.onError?.(err),
-  });
+    onError: (err: unknown) => deps.onError?.(err),
+  };
+  const sender = createPlanSender(router.services, plans, { ...port, changed });
   router.handle('board.plan.send', ({ projectId, planRev, into }) => sender.send(projectId, planRev, into));
   router.handle('board.plan.resume', ({ projectId, planRev }) => sender.resume(projectId, planRev));
-  return { ...plans, close: sender.close };
+  const drafts = createDraftSender(router.services, { ...port, changed: (projectId, source) => router.publish('board', [{ type: 'drafts', projectId, source }]) });
+  router.handle('board.drafts.get', ({ projectId, source }) => ({ send: drafts.get(projectId, source) }));
+  router.handle('board.drafts.create', (input) => drafts.create(input));
+  return { ...plans, close: () => (sender.close(), drafts.close()) };
 }
 
 /** `changed`: trạng thái tạm dừng vừa đổi. */

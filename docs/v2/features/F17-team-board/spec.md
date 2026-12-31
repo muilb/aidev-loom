@@ -1,5 +1,5 @@
 # F17 — Bảng việc nhóm
-Trạng thái: approved (Owner chọn hướng 2026-12-27: nhóm tự chạy trạm tin, nhận việc một lần cho cả sprint, làm ở đầu Phase 3; duyệt bản này và giữ hai điểm R13, R23b ngày 2026-12-29 trong chat Claude Duet, PR #746; R10b, R32b, AC-17-24 … AC-17-35 thêm khi viết plan, chờ Owner duyệt khi merge PR; R32 năm ý về sao lưu và khôi phục, Owner chốt 2026-12-29; §5 cách hiện bảng, chi tiết thẻ và mục Trạm, AC-17-34 bốn giá trị, Owner chốt sáu điểm 2026-12-29 sau khi xem ảnh; R12, R14, R17, R24, đóng chi tiết thẻ bằng `Esc` (§5), `actor` của event audit (§6), AC-17-36 … AC-17-39, Owner duyệt khi merge PR #814; R20 lý do không gửi được, R24 chọn 8 bảng nghe trực tiếp, R23b và AC-17-23 không còn commit của lần trước, §5 nhớ project đang chọn, Owner duyệt khi merge PR #817; R11 thẻ bị trả lại phải nhận lại, AC-17-40, Owner chốt 2026-12-29; R14 không tải được bảng, R11 một người dùng hai máy, chờ Owner duyệt khi merge PR; §5 ẩn và hiện cột, AC-17-41, Owner chốt 2026-12-29 sau khi xem ảnh; R23 sửa tiếp trong PR đang review, R23c, AC-17-13, AC-17-42 đến AC-17-45, Owner chốt hướng 2026-12-30, chờ Owner duyệt câu chữ khi merge PR; R17 huỷ cả session sửa theo góp ý, Owner chọn ngày 2026-12-30; R13 đếm cả session chờ trả lời, đúng như đang chạy, chờ Owner duyệt khi merge PR; §2 lập sprint, §4.7 R36 đến R41, AC-17-46 đến AC-17-52, theo đề xuất, Owner duyệt khi gộp PR này; R42–R49, AC-17-53 đến AC-17-61 thẻ nháp và AI gợi ý, theo đề xuất, Owner duyệt khi merge PR)   Phase: 3   Owner: Lê Bá Mùi   Liên quan: ADR-019, INV-10, INV-12, INV-21, INV-22, INV-23, INV-24, NFR-07, NFR-09, NFR-10, F02, F03, F09, F10, F12, F13, F16
+Trạng thái: approved (Owner chọn hướng 2026-12-27: nhóm tự chạy trạm tin, nhận việc một lần cho cả sprint, làm ở đầu Phase 3; duyệt bản này và giữ hai điểm R13, R23b ngày 2026-12-29 trong chat Claude Duet, PR #746; R10b, R32b, AC-17-24 … AC-17-35 thêm khi viết plan, chờ Owner duyệt khi merge PR; R32 năm ý về sao lưu và khôi phục, Owner chốt 2026-12-29; §5 cách hiện bảng, chi tiết thẻ và mục Trạm, AC-17-34 bốn giá trị, Owner chốt sáu điểm 2026-12-29 sau khi xem ảnh; R12, R14, R17, R24, đóng chi tiết thẻ bằng `Esc` (§5), `actor` của event audit (§6), AC-17-36 … AC-17-39, Owner duyệt khi merge PR #814; R20 lý do không gửi được, R24 chọn 8 bảng nghe trực tiếp, R23b và AC-17-23 không còn commit của lần trước, §5 nhớ project đang chọn, Owner duyệt khi merge PR #817; R11 thẻ bị trả lại phải nhận lại, AC-17-40, Owner chốt 2026-12-29; R14 không tải được bảng, R11 một người dùng hai máy, chờ Owner duyệt khi merge PR; §5 ẩn và hiện cột, AC-17-41, Owner chốt 2026-12-29 sau khi xem ảnh; R23 sửa tiếp trong PR đang review, R23c, AC-17-13, AC-17-42 đến AC-17-45, Owner chốt hướng 2026-12-30, chờ Owner duyệt câu chữ khi merge PR; R17 huỷ cả session sửa theo góp ý, Owner chọn ngày 2026-12-30; R13 đếm cả session chờ trả lời, đúng như đang chạy, chờ Owner duyệt khi merge PR; §2 lập sprint, §4.7 R36 đến R41, AC-17-46 đến AC-17-52, theo đề xuất, Owner duyệt khi gộp PR này; R42–R49, AC-17-53 đến AC-17-61 thẻ nháp và AI gợi ý, theo đề xuất, Owner duyệt khi merge PR; R21b, AC-17-62, AC-17-63 (nhờ AI review PR của thẻ, F10 R17–R24), chờ Owner duyệt khi gộp PR)   Phase: 3   Owner: Lê Bá Mùi   Liên quan: ADR-019, INV-10, INV-12, INV-21, INV-22, INV-23, INV-24, NFR-07, NFR-09, NFR-10, F02, F03, F09, F10, F12, F13, F16
 
 ## 1. Mục tiêu
 Nhóm 2 tới 5 người làm chung một sprint trên một bảng việc. Mỗi người nhận việc một lần, máy của họ tự chạy lần lượt và dừng chờ duyệt trước khi tạo PR.
@@ -82,6 +82,10 @@ Từ dùng trong spec này:
   - Thẻ ghi "tự làm" (không dùng agent) đi cùng bảng này: người phụ trách bấm "Bắt đầu", app giữ thẻ mà không tạo session, rồi tự dán link PR.
 - R20. Session lỗi hoặc bị từ chối → thẻ ở lại "Đang làm" với cờ "bị chặn" kèm lý do. App không tự chạy lại. Tiến độ hay kết quả không gửi được vì sai dạng trạm nhận → cờ ghi đúng lý do đó, không ghi là lỗi của session.
 - R21. Chỉ thành viên khác người phụ trách mới bấm được "Xác nhận xong" hoặc "Cần sửa". Trạm kiểm, không chỉ ẩn nút. Đây là trạng thái của thẻ, không thay bước `approval` của session (F09) hay review PR trên GitHub.
+- R21b. **"Nhờ AI review"** (F10 R17–R24): thẻ ở "Chờ review" có link PR → mọi thành viên bấm được trên máy mình, kể cả người phụ trách. Bấm thì mở hộp Session mới với PR đó, workflow `review-pr`, và nội dung thẻ cùng bình luận trên thẻ để đối chiếu.
+  - Đây là session riêng của người bấm: không giữ thẻ, không đổi cột, không báo gì lên trạm, không tính vào R13, không bị "Dừng hết" huỷ. Người bấm xem đúng chữ rồi mới bắt đầu, và trả bằng gói AI của mình.
+  - R16 giữ nguyên cho session làm thẻ: **chỉ session review này đọc bình luận**.
+  - AI không thay người ở R21: "Xác nhận xong" và "Cần sửa" vẫn do người bấm.
 - R22. "Cần sửa" bắt buộc ghi lý do. Lý do được thêm vào yêu cầu, thẻ về "Sẵn sàng" và phải nhận lại (R11).
 - R23. **Lần sửa là session mới, sửa tiếp trong PR đang review.** Session tách ra từ commit cuối của PR (F10 R8), yêu cầu gồm cả lý do cần sửa, và đẩy tiếp vào PR đó khi đủ bốn điều kiện của F10 R8b. Không đủ → PR mới; tạo xong thì thẻ ghi PR cũ đã được thay. App không tự đóng PR cũ.
   - Màn nhận ghi rõ một trong hai: "Sửa tiếp trong PR này", hoặc "Sẽ mở PR mới" kèm lý do. PR có commit không do app đẩy thì ghi số commit, người viết và các file chúng đổi, theo cùng luật với F10 R8b. Lúc bắt đầu mà kết quả hoặc commit cuối của PR khác điều đã nhận → không tạo session, lần nhận hết hiệu lực, thẻ ghi lý do.
@@ -149,8 +153,9 @@ Từ dùng trong spec này:
   - Phần app gửi kèm gồm khuôn trả lời, các workflow có thật của project, số và tiêu đề các thẻ chưa xong. Tiêu đề do người khác viết nên nằm trong khung dữ liệu.
   - Mỗi thẻ có ít nhất một điều kiện xong, cỡ S hoặc M kèm lý do, và dòng "Từ đâu". Agent **không** đề xuất người phụ trách hay sprint.
   - Khối sai khuôn hoặc viết dở → không tạo nửa danh sách; app nói sai ở đâu, có nút "Nhờ AI sửa lỗi". Chỉ khối mới nhất tạo được thẻ; khối cũ vẫn xem được.
+  - App chỉ đọc khối trong câu trả lời của lượt "Soạn thẻ" (tin của "Nhờ AI sửa lỗi" cũng là một lượt như vậy) và của các tin người dùng nhắn tiếp sau đó bằng nút "Gửi", tới khi có tin kèm phần khác của app (như R49). Một câu trả lời có từ hai khối trở lên là sai khuôn; app không tự lấy khối nào.
 - R44. **Màn thẻ nháp.** Hiện trọn từng thẻ, sửa được, bỏ chọn được. Ký tự không nhìn thấy hiện thành dấu có mã và thẻ đó mặc định không chọn (như R10b). Chuỗi giống khoá bí mật hiện ở dạng đã che, đúng bản sẽ gửi.
-  - Tiêu đề trùng với bất kỳ thẻ nào trên bảng, sau khi bỏ hoa thường, dấu câu và khoảng trắng → nhãn "Giống WS-12", mặc định không chọn.
+  - Tiêu đề trùng với bất kỳ thẻ nào trên bảng, sau khi bỏ hoa thường, dấu câu và khoảng trắng (chữ rộng và chữ hẹp tiếng Nhật coi là một) → nhãn "Giống WS-12", mặc định không chọn. Người dùng tự chọn lại thẻ đang mang nhãn này là đã đồng ý trùng, nên lúc gửi app không hỏi lần nữa.
   - Thẻ còn lỗi mà vẫn được chọn → nút tạo tắt. Thiếu người, cỡ hay điều kiện xong không phải lỗi ở bước này: Backlog cho phép, thẻ chỉ mang nhãn "thiếu …".
   - Chưa nối trạm, chưa ghép project, mất kết nối hoặc trạm lệch phiên bản → vẫn soạn và xem được, nút tạo tắt kèm lý do. App không xếp hàng tạo ngầm. Có nút chép ra Markdown.
 - R45. **"Đưa … thẻ vào Backlog"** gửi lần lượt theo thứ tự, xếp vào cuối Backlog, mỗi thẻ một mã riêng tính từ nguồn, vị trí và nội dung thẻ. Trên cùng một máy, bấm lại, mất câu trả lời hay mở lại app không tạo thẻ trùng.
@@ -158,7 +163,7 @@ Từ dùng trong spec này:
   - Thẻ đã gửi mà chưa có câu trả lời → "Tạo tiếp" gửi lại đúng mã cũ và nội dung cũ **trước**; chỉ sau đó mới so tiêu đề với bảng mới nhất. Trùng tiêu đề với thẻ khác → dừng và hỏi.
   - Không đủ chỗ trong trần số thẻ của project → báo trước, không tạo thẻ nào.
   - Chat ghi lại thẻ nháp nào đã thành thẻ nào; mở lại chat vẫn thấy "Đã tạo WS-21", thẻ nháp đó khoá lại.
-- R46. **Thẻ phải làm sau thẻ khác: bản đầu chỉ nhắc.** Màn thẻ nháp ghi "Làm sau thẻ 1" và thêm một dòng vào yêu cầu: "Làm sau: …. Nếu chưa thấy phần đó trong code thì dừng và báo." Người dùng thấy dòng này và xoá được. Máy không tự chặn.
+- R46. **Thẻ phải làm sau thẻ khác: bản đầu chỉ nhắc.** Màn thẻ nháp ghi "Làm sau thẻ 1" và thêm một dòng vào yêu cầu: "Làm sau: …. Nếu chưa thấy phần đó trong code thì dừng và báo." Dòng này viết theo ngôn ngữ app của người tạo thẻ, tiếng Việt hoặc tiếng Nhật. Người dùng thấy dòng này và xoá được. Máy không tự chặn.
 - R47. **Đổi bảng dán hoặc file thành thẻ nháp**, không qua agent, tối đa 200 dòng một lần. Nhận: ô chép từ Excel rồi dán, file CSV, Markdown (bảng, hoặc danh sách: mục cấp một là thẻ, mục con vào yêu cầu). CSV tự nhận dấu ngăn cột, UTF-8 hoặc Shift-JIS, và cho chọn lại cách đọc. Mở thẳng `.xlsx`, `.docx` không có ở bản đầu. File chỉ được đọc trên máy, không được lưu lại.
 - R48. **Cột nào vào ô nào.** App đoán theo tên cột tiếng Việt, Nhật và Anh; người dùng xem kèm dòng đầu tiên làm ví dụ, rồi sửa lại được.
   - Cỡ chỉ nhận đúng S, M, L; "3 ngày" thì để trống và hiện chữ gốc, app không tự quy đổi. Người phụ trách phải khớp đúng tên một thành viên; tên lạ thì hỏi một lần cho mỗi tên. Xuống dòng trong ô điều kiện xong thành từng điều kiện.
@@ -166,7 +171,7 @@ Từ dùng trong spec này:
   - Đưa lại đúng file cũ không sinh thẻ trùng trên máy đó; file đã sửa thì so tiêu đề như R44. App không đồng bộ hai chiều với file.
 - R49. **AI gợi ý sprint.** Ở màn Lập sprint, "Nhờ AI gợi ý" mở chat kèm danh sách thẻ Backlog. Agent trả một khối: mục tiêu, thẻ nào nên vào sprint, thứ tự kèm lý do, thẻ nào nên tách, điều kiện xong nên thêm.
   - App chỉ nhận số thẻ có thật và đang ở Backlog. Bấm nhận thì gợi ý đổ vào **kế hoạch** (R37), chưa gửi gì tới trạm; kế hoạch đang soạn dở thì hỏi trước khi thay.
-  - Điều kiện xong đề xuất hiện cạnh chữ đang có, người dùng nhận từng thẻ; nhận thì lưu vào thẻ như R5. Thẻ nên tách chỉ được nói bằng chữ, app không tự tách.
+  - Điều kiện xong đề xuất hiện cạnh chữ đang có, người dùng nhận từng thẻ; nhận thì lưu vào thẻ như R5. Lịch sử thẻ ghi "AI đề xuất" và ai nhận (R34); trạm cũ chưa biết dấu này thì thẻ vẫn lưu, chỉ thiếu dấu. Thẻ nên tách chỉ được nói bằng chữ, app không tự tách.
   - Agent không gợi ý người làm. App bỏ qua mọi tên người trong khối này.
 
 **Về các con số** (R1, R5, R6, R13, R18, R26, R32, R36, R43, R47): là giá trị bắt đầu, chỉnh lại sau sprint thử đầu tiên bằng PR sửa spec này. Số việc cùng lúc, giờ chạy và trần token trong ngày đổi được ở Settings › Trạm.
@@ -203,15 +208,15 @@ Tên cột, tên lệnh và schema chính thức chốt ở `plan.md` và `contr
 | `projects`, `sprints` | Ký hiệu, tên, địa chỉ repo đã bỏ thông tin đăng nhập; mục tiêu, ngày bắt đầu và kết thúc |
 | `cards` | Số việc, tiêu đề, yêu cầu, điều kiện xong, workflow (mặc định `implement`), cỡ, người phụ trách, cách làm (agent / tự làm), thứ tự, trạng thái, cờ bị chặn, số bản |
 | `claims` | Thẻ, máy đang giữ, mã giữ, bước hiện tại, lần báo cuối, nhánh, commit, link PR, kết quả check (đạt / trượt) |
-| `comments`, `changes` | Bình luận; lịch sử có số thứ tự tăng dần |
+| `comments`, `changes` | Bình luận; lịch sử có số thứ tự tăng dần, có dấu lần nào thêm điều kiện xong do AI đề xuất (R49) |
 
 **Ở app** (`aidev.db`, 02 §10.1): `board_link` (thẻ nối với session nào), `board_accept` (đã nhận nội dung nào), `board_outbox` (hàng chờ gửi), `board_cache` (bản sao để xem; tải lại được, không phải nguồn sự thật), `board_plan` (kế hoạch đang soạn và mã của lần đưa đi, R37, R41).
 
-**Lệnh của app** (02 §11): nối và ngắt trạm, xác nhận chứng chỉ, ghép project, lưu thẻ, chuyển thẻ, nhận, bắt đầu, trả lại, review, mở và đóng sprint, soạn, bỏ, đưa đi và đưa tiếp kế hoạch, tạm dừng, dừng hết. Tất cả chỉ từ màn hình (INV-10), trừ phần engine tự báo tiến độ và tự lấy thẻ đã nhận (R13).
+**Lệnh của app** (02 §11): nối và ngắt trạm, xác nhận chứng chỉ, ghép project, lưu thẻ, chuyển thẻ, nhận, bắt đầu, trả lại, review, mở và đóng sprint, soạn, bỏ, đưa đi và đưa tiếp kế hoạch, tạo thẻ từ thẻ nháp, tạm dừng, dừng hết. Tất cả chỉ từ màn hình (INV-10), trừ phần engine tự báo tiến độ và tự lấy thẻ đã nhận (R13).
 
 **Tách session để sửa (R23):** `session.fork` hiện giữ nguyên yêu cầu và tham số của session nguồn. Cần nhận thêm yêu cầu, tham số và budget cho lần sửa. Commit cấu hình của lần sửa là commit nguồn (02 §3.9), nên màn nhận hiện đúng bản workflow ở commit đó.
 
-**Event audit** (F13 R1): `board_card_accepted`, `board_card_claimed`, `board_card_released`, `board_station_changed`. Chỉ có mã thẻ, mã session, mã băm và lý do ngắn; không có yêu cầu của thẻ hay khoá. Người làm (`actor`, F13 R2) của việc giữ và trả thẻ: `user` khi người dùng bấm, `system` khi app tự lấy hoặc tự trả thẻ.
+**Event audit** (F13 R1): `board_card_accepted`, `board_card_claimed`, `board_card_released`, `board_station_changed`, `board_drafts_sent`, `board_draft_created`. Chỉ có mã thẻ, số việc, mã lệnh, mã session, mã băm và lý do ngắn; không có yêu cầu của thẻ hay khoá. Người làm (`actor`, F13 R2) của việc giữ và trả thẻ: `user` khi người dùng bấm, `system` khi app tự lấy hoặc tự trả thẻ.
 
 ## 7. Tiêu chí chấp nhận
 AC-17-01 thử trên hai máy thật. Các tiêu chí còn lại chạy tự động với agent giả.
@@ -273,10 +278,12 @@ AC-17-01 thử trên hai máy thật. Các tiêu chí còn lại chạy tự đ�
 - AC-17-55 (R44): Trong 8 thẻ có một thẻ trùng tiêu đề với thẻ đã "Xong", một thẻ có ký tự đổi hướng chữ, một thẻ có chuỗi giống khoá → hai thẻ đầu mặc định không chọn kèm lý do, thẻ thứ ba hiện bản đã che; yêu cầu dài quá trần → nút tạo tắt cho tới khi sửa hoặc bỏ chọn.
 - AC-17-56 (R45): Mất kết nối sau thẻ thứ 3 trong 7, và một lần khác mất câu trả lời của thẻ thứ 4 dù trạm đã tạo → "Đã tạo 3/7"; tắt mở app rồi "Tạo tiếp" → bảng có đúng 7 thẻ, đúng thứ tự, không thẻ nào lặp, app không hỏi nhầm là trùng tiêu đề.
 - AC-17-57 (R44): Chưa nối trạm → vẫn soạn, sửa và chép được, nút tạo tắt kèm lý do; nối và ghép project xong, quay lại chat đó → tạo được.
-- AC-17-58 (R46): Thẻ 2 phụ thuộc thẻ 1 → màn ghi "Làm sau thẻ 1", yêu cầu của thẻ 2 có dòng nhắc; xoá dòng đó rồi tạo → thẻ trên bảng không có dòng nhắc.
+- AC-17-58 (R46): Thẻ 2 phụ thuộc thẻ 1 → màn ghi "Làm sau thẻ 1", yêu cầu của thẻ 2 có dòng nhắc theo ngôn ngữ app của người tạo; xoá dòng đó rồi tạo → thẻ trên bảng không có dòng nhắc.
 - AC-17-59 (R47, R48): Dán 30 dòng từ Excel có ô nhiều dòng, một dòng tiêu đề nhóm, cột "Hạn" và cỡ "3 ngày" → 29 thẻ nháp, dòng bị bỏ ghi số dòng và lý do, "Hạn" nằm ở phần chưa dùng, cỡ trống kèm chữ gốc. File CSV Shift-JIS tiếng Nhật → chữ đọc đúng.
 - AC-17-60 (R48): File có "Tanaka" ở 5 dòng, không phải tên thành viên → app hỏi đúng một lần, chọn người xong thì cả 5 thẻ có người đó. Đưa lại đúng file đó → không thẻ nào được tạo thêm.
 - AC-17-61 (R49): Khối gợi ý có một số thẻ không tồn tại, một thẻ đã "Xong" và một tên người → app chỉ nhận thẻ hợp lệ đang ở Backlog, nói rõ thẻ nào bị bỏ, không gán ai; bấm nhận → kế hoạch đổi, trạm chưa nhận lệnh nào.
+- AC-17-62 (R21b, INV-22): Thành viên khác bấm "Nhờ AI review" ở thẻ "Chờ review" → session được tạo từ PR, có yêu cầu, điều kiện xong và bình luận ghi tên người viết; thẻ, lần giữ và dữ liệu trạm không đổi. Thẻ chưa có link PR, hoặc ở cột khác → không có nút.
+- AC-17-63 (R16, R21b): Thẻ có bình luận, chạy session làm thẻ → bình luận không có trong prompt nào.
 
 ## 8. Câu hỏi mở
 - (Theo đề xuất, Owner duyệt khi gộp PR này) **Lập sprint:** thành viên nào cũng lập được; app không gợi ý người làm; kế hoạch nằm trên máy người lập, không thêm trạng thái chung ở trạm.

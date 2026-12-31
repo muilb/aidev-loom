@@ -71,6 +71,12 @@ function reportDrafts(total: number, byProject: Record<string, number>): void {
   if (typeof total === 'number') ipcRenderer.send(IPC.drafts, total, byProject);
 }
 
+/** Lỗi lúc vẽ của một vùng giao diện (T-12-72): main kiểm dạng, cắt ngắn, che khoá rồi ghi log. */
+const reportRenderError = (report: unknown): void => ipcRenderer.send(IPC.renderError, report);
+
+/** Tải lại trang của cửa sổ này. */
+const reload = (): void => ipcRenderer.send(IPC.reload);
+
 /** Nghe một kênh một giá trị main → renderer; trả hàm đăng ký, mỗi lượt đăng ký trả hàm huỷ. */
 function channelListener(channel: string, name: string): (cb: (value: unknown) => void) => () => void {
   const entries = new Set<{ cb: (value: unknown) => void }>();
@@ -124,6 +130,7 @@ const engine = Object.freeze({
 const shell = Object.freeze({
   openExternal: (url: string): Promise<unknown> => ipcRenderer.invoke(IPC.openExternal, url),
   openSessionFolder: (sessionId: string): Promise<unknown> => ipcRenderer.invoke(IPC.openSessionFolder, sessionId),
+  openLicenses: (): Promise<unknown> => ipcRenderer.invoke(IPC.openLicenses),
 });
 
 contextBridge.exposeInMainWorld(
@@ -133,7 +140,7 @@ contextBridge.exposeInMainWorld(
     subscribe,
     dialog: Object.freeze({ pickFolder }),
     audit,
-    window: Object.freeze({ openSession, openProject, focusMain, onNavigate, onChanged, reportDrafts, projectDrafts }),
+    window: Object.freeze({ openSession, openProject, focusMain, onNavigate, onChanged, reportDrafts, projectDrafts, reportRenderError, reload }),
     shell,
     engine,
   }),

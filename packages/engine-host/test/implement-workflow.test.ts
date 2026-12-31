@@ -42,8 +42,8 @@ describe('workflow built-in của repo lúc nạp (T-05-10, 02 §3.8)', () => {
     const files = yamlWorkflowSource(DIR, (e) => said.push(String(e)), []).builtIns();
     const cat = loadCatalog(files, (f, r) => said.push(`${f}: ${r}`), (f, m) => said.push(`${f}: ${m}`));
     expect(said).toEqual([]);
-    expect([...cat.keys()]).toEqual(['chat', 'implement']);
-    expect(files.map((f) => f.file)).toEqual(fs.readdirSync(DIR).filter((n) => /\.ya?ml$/i.test(n)).sort());
+    expect([...cat.keys()]).toEqual(['chat', 'implement', 'implement-review']);
+    expect(files.map((f) => f.file).sort()).toEqual(fs.readdirSync(DIR).filter((n) => /\.ya?ml$/i.test(n)).sort());
     expect(files.map((f) => f.bytes)).toEqual(files.map((f) => fs.statSync(path.join(DIR, f.file)).size));
     expect([...cat.values()].filter((e) => e.workflow.policy !== undefined)).toEqual([]);
   });
@@ -145,8 +145,8 @@ describe('workflows/implement.yaml (T-06-35, 02 §3.1)', () => {
     const errors: unknown[] = [];
     const engine = startEngine({ aidevHome: tempHome(), keyring: RING, dbFile: ':memory:', providers, hiddenWorkflows: [], onError: (e) => errors.push(e) });
     engines.push(engine);
-    const list = (await engine.dispatch({ apiVersion: 1, id: 'l', kind: 'query', name: 'workflow.list', input: {} } as never)) as { ok: boolean; output: { items: { id: string; workspace: string; input: { request: string } }[] } };
-    expect(list.output.items.find((i) => i.id === 'implement')).toMatchObject({ workspace: 'worktree', input: { request: 'required' } });
+    const list = (await engine.dispatch({ apiVersion: 1, id: 'l', kind: 'query', name: 'workflow.list', input: {} } as never)) as { ok: boolean; output: { items: { id: string; workspace: string; input: { request: string }; fromPr?: unknown }[] } };
+    expect(list.output.items.find((i) => i.id === 'implement')).toMatchObject({ workspace: 'worktree', input: { request: 'required' }, fromPr: { block: 'writes_files', checks: true } });
     const res = (await engine.dispatch({ apiVersion: 1, id: 'p', kind: 'query', name: 'workflow.preview', input: { id: 'implement' } } as never)) as {
       ok: boolean;
       output: { steps: { id: string; uses: string; when: string | null; onFail: unknown; skipped: boolean; auto: boolean }[]; budget: { tokens: number; minutes?: number } };

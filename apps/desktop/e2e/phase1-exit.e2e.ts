@@ -6,7 +6,7 @@
 //
 // Ảnh chụp:
 // - Luôn ghi PNG vào `test-results/screens/<vi|ja>/` (CI upload làm artifact `e2e-screens`, kể cả khi xanh) và kiểm
-//   bằng DOM: không có phần tử chữ nào bị cắt (`overflow` ẩn mà nội dung rộng / cao hơn khung) hay tràn khỏi cửa sổ.
+//   bằng DOM: không có phần tử chữ nào bị cắt (`overflow` ẩn mà nội dung rộng / cao hơn khung) hay tràn khỏi cửa sổ (clipped-text.ts).
 // - So với ảnh chuẩn `e2e/__screenshots__/phase1-exit.e2e.ts/<vi|ja>-<màn>.png` bằng `toHaveScreenshot` khi chạy trên
 //   CI (`CI=true`) hoặc `AIDEV_E2E_SHOTS=compare`. Ảnh chuẩn chỉ sinh trên runner windows-latest (font, ClearType):
 //   workflow `e2e` › Run workflow › `update_screenshots` → tải artifact `e2e-screenshot-baselines` → chép vào
@@ -19,6 +19,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { _electron as electron, expect, test } from '@playwright/test';
 import type { ElectronApplication, Locator, Page } from '@playwright/test';
+import { clippedSamples, clippedText, UNREACHABLE } from './clipped-text.ts';
 import { useWideLayout } from './packaged.ts';
 import { withBanner } from './shots.ts';
 
@@ -112,40 +113,6 @@ async function setupViaSettings(win: Page): Promise<void> {
   await win.keyboard.press('Control+1');
 }
 
-/**
- * Chữ bị cắt / tràn (AC-16-10) đo bằng DOM, không phụ thuộc font của máy: phần tử có chữ mà nội dung rộng / cao hơn
- * khung khi `overflow` không cho cuộn (hidden / clip, kể cả `text-overflow: ellipsis`), hoặc nằm lấn ra ngoài cửa sổ.
- * Bỏ qua ô nhập (giá trị người dùng gõ), phần tử không hiện và chữ chỉ dành cho trình đọc màn hình.
- */
-async function clippedText(win: Page): Promise<string[]> {
-  return win.evaluate(() => {
-    const out: string[] = [];
-    const vw = document.documentElement.clientWidth;
-    const vh = document.documentElement.clientHeight;
-    for (const el of Array.from(document.querySelectorAll<HTMLElement>('body *'))) {
-      if (el.closest('input, textarea, select, [contenteditable="true"], [aria-hidden="true"]')) continue;
-      const text = Array.from(el.childNodes)
-        .filter((n) => n.nodeType === Node.TEXT_NODE)
-        .map((n) => n.textContent ?? '')
-        .join('')
-        .trim();
-      if (!text) continue;
-      const r = el.getBoundingClientRect();
-      // ≤ 1 px: chữ chỉ cho trình đọc màn hình (`.visually-hidden`, NFR-09), cố ý không hiện.
-      if (r.width <= 1 || r.height <= 1) continue;
-      const cs = getComputedStyle(el);
-      if (cs.visibility === 'hidden') continue;
-      const label = `${el.tagName.toLowerCase()}${el.className && typeof el.className === 'string' ? '.' + el.className.split(' ').join('.') : ''} "${text.slice(0, 60)}"`;
-      const hidesX = ['hidden', 'clip'].includes(cs.overflowX);
-      const hidesY = ['hidden', 'clip'].includes(cs.overflowY);
-      if (hidesX && el.scrollWidth > el.clientWidth + 1) out.push(`cắt ngang: ${label}`);
-      else if (hidesY && el.scrollHeight > el.clientHeight + 1) out.push(`cắt dọc: ${label}`);
-      else if (r.right > vw + 1 || r.bottom > vh + 1) out.push(`tràn cửa sổ: ${label}`);
-    }
-    return out;
-  });
-}
-
 /** Vùng đổi theo lần chạy (thời gian, đường dẫn tạm, id) — che khi so ảnh. */
 function volatile(win: Page): Locator[] {
   return [win.locator('time'), win.locator('[data-volatile]')];
@@ -195,6 +162,15 @@ async function openScreen(win: Page, screen: (typeof SCREENS)[number]): Promise<
 
 // Khởi động exe dưới Playwright mất tới ~30 s trên máy dev; luồng gồm hai lần khởi động + 12 ảnh.
 test.describe.configure({ timeout: 300_000 });
+
+/** Settings › Chung: lăn chuột là tới được nhóm cuối, rồi về đầu trang. */
+async function wheelToEnd(win: Page): Promise<void> {
+  await win.mouse.move(900, 400);
+  await win.mouse.wheel(0, 5000);
+  await expect(win.getByRole('button', { name: /^(Mở thư mục giấy phép|ライセンスのフォルダーを開く)$/ })).toBeInViewport({ ratio: 1 });
+  await win.mouse.wheel(0, -5000);
+  await expect(win.getByRole('heading', { level: 3 }).first()).toBeInViewport();
+}
 
 test('AC-16-10: tiêu chí thoát Phase 1 (project → chat → khởi động lại thấy lịch sử → VI ↔ JA) + ảnh chụp 6 màn VI/JA không chữ tràn / bị cắt', async () => {
   const repo = makeRepo();
@@ -254,8 +230,8 @@ test('AC-16-10: tiêu chí thoát Phase 1 (project → chat → khởi động l
         const file = path.join(SHOTS_DIR, lang.id, `${SCREENS.indexOf(screen) + 1}-${screen.id}.png`);
         await win.screenshot({ path: file, animations: 'disabled', caret: 'hide' });
         test.info().attachments.push({ name, contentType: 'image/png', path: file });
-        // Nội dung mẫu của Projects dài hơn cửa sổ 800 px nên trang vẫn cuộn; các màn khác thì không.
-        await withBanner(win, screen.id, { fits: screen.id !== 'projects' });
+        // Projects và Settings › Chung dài hơn cửa sổ 800 px nên trang vẫn cuộn; các màn khác thì không.
+        await withBanner(win, screen.id, { fits: screen.id !== 'projects' && screen.id !== 'settings' });
         for (const p of await clippedText(win)) problems.push(`${lang.id}/${screen.id}: ${p}`);
         if (COMPARE) {
           await expect.soft(win, `ảnh ${name} khác ảnh chuẩn`).toHaveScreenshot(name, {
@@ -264,8 +240,10 @@ test('AC-16-10: tiêu chí thoát Phase 1 (project → chat → khởi động l
             mask: volatile(win),
           });
         }
+        if (screen.id === 'settings') await wheelToEnd(win);
       }
     }
+    expect(await clippedSamples(win), 'phép đo chữ tràn: đúng các khung mẫu mà người dùng không tới được').toEqual(UNREACHABLE);
     expect(problems, 'chữ bị cắt / tràn (AC-16-10)').toEqual([]);
   } finally {
     await app.close();

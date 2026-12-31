@@ -49,6 +49,11 @@ const preview = (agents: unknown[]) => ({
 const turnEntry = (item: unknown) => ({ id: 't1', stepRunId: SID, turn: 1, ts: 1, item });
 
 describe('T-06-50: nhãn cảnh báo provider không bị giới hạn đọc (AC-06-18 phần UI)', () => {
+  it('F07 R5 (T-07-14): `reviewer` là khoá `<bước>#<thứ tự>`, không bắt buộc; sai dạng → từ chối', () => {
+    expect(AgentResolutionSchema.parse(resolution({ reviewer: 'soat#2' })).reviewer).toBe('soat#2');
+    for (const reviewer of ['soat', 'soat#0', '#1', '']) expect(AgentResolutionSchema.safeParse(resolution({ reviewer })).success, reviewer).toBe(false);
+  });
+
   it('AC-06-18: Settings › Agent và Xem trước nhận `unscoped: true` ở mục được chọn; bản cũ không có trường vẫn hợp lệ', () => {
     expect(AgentResolutionSchema.safeParse(resolution({ unscoped: true })).success).toBe(true);
     expect(AgentResolutionSchema.safeParse(resolution()).success).toBe(true);

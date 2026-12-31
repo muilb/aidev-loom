@@ -22,6 +22,10 @@ export const IPC = {
   drafts: 'aidev:window.drafts',
   /** invoke(projectId) → BridgeResult<number>: số bản nháp của project ở các cửa sổ khác cửa sổ đang hỏi (F12 R25). */
   projectDrafts: 'aidev:window.projectDrafts',
+  /** send(report): một vùng giao diện ném lỗi lúc vẽ, main ghi log (T-12-72). */
+  renderError: 'aidev:window.renderError',
+  /** send(): tải lại trang của cửa sổ đang gửi. Trang không tự tải lại được vì main chặn `will-navigate`. */
+  reload: 'aidev:window.reload',
   /** main → renderer cửa sổ chính hoặc cửa sổ project: (target `{screen, location?}`). */
   navigate: 'aidev:navigate',
   /** main → renderer: ('settings' | 'projects') vừa đổi ở cửa sổ khác, đọc lại (F16 R25). */
@@ -36,6 +40,8 @@ export const IPC = {
   openExternal: 'aidev:shell.openExternal',
   /** invoke(sessionId) → BridgeResult<void>: main tự suy đường dẫn worktree. */
   openSessionFolder: 'aidev:shell.openSessionFolder',
+  /** invoke() → BridgeResult<void>: thư mục giấy phép thư viện của bản cài (T-16-59). */
+  openLicenses: 'aidev:shell.openLicenses',
   /** main → MỌI renderer: `EngineConnection` mỗi lần kết nối engine đổi (01 §4, F16 R29, T-04-35). */
   engineState: 'aidev:engine.state',
   /** invoke() → BridgeResult<EngineConnection>. */

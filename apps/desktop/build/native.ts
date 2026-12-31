@@ -50,6 +50,11 @@ export function processAdapterPackageJson(repoRoot: string): string {
   return path.join(repoRoot, 'packages', 'adapters', 'process', 'package.json');
 }
 
+/** `koffi` có `exports` không gồm package.json → đi theo symlink pnpm của gói adapters/process. */
+export function koffiDir(repoRoot: string): string {
+  return fs.realpathSync(path.join(path.dirname(processAdapterPackageJson(repoRoot)), 'node_modules', 'koffi'));
+}
+
 /** JS cần để nạp koffi (bỏ doc/, vendor/, lib/ và mã C++): `*.js`, `*.cjs`, package.json, giấy phép. */
 const KOFFI_FILE = /(^|\/)(package\.json|LICENSE\.txt)$|\.c?js$/;
 const KOFFI_SKIP = /^(doc|vendor|lib)\//;
@@ -67,8 +72,7 @@ function copyMatching(src: string, dst: string, keep: (rel: string) => boolean):
  * thiếu prebuild win32-x64 thì báo lỗi thay vì ra bản cài không có Job Object.
  */
 export function stageKoffi(repoRoot: string, appRoot: string, strict: boolean): { dir: string; files: string[] } {
-  // `koffi` có `exports` không gồm package.json → đi theo symlink pnpm của gói adapters/process.
-  const src = fs.realpathSync(path.join(path.dirname(processAdapterPackageJson(repoRoot)), 'node_modules', 'koffi'));
+  const src = koffiDir(repoRoot);
   const dst = path.join(appRoot, KOFFI_REL);
   fs.rmSync(dst, { recursive: true, force: true });
   const files = copyMatching(src, dst, (f) => KOFFI_FILE.test(f) && !KOFFI_SKIP.test(f));

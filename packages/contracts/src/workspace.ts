@@ -105,12 +105,23 @@ export type WorkspaceInfo = z.infer<typeof WorkspaceInfoSchema>;
 export const PrContinuesSchema = z.strictObject({ prUrl: PrUrlInputSchema, branch: AidevBranchSchema, sha: CommitShaSchema });
 export type PrContinues = z.infer<typeof PrContinuesSchema>;
 
+/** PR mà session bắt đầu từ đó (R17, R18). `configSha`: commit cấu hình, lấy ở branch base của project, không bao giờ từ PR. */
+export const PrStartSchema = z.strictObject({
+  prUrl: PrUrlInputSchema,
+  number: z.number().int().positive(),
+  headSha: CommitShaSchema,
+  targetBranch: BaseBranchSchema,
+  fork: z.boolean(),
+  configSha: CommitShaSchema,
+});
+export type PrStart = z.infer<typeof PrStartSchema>;
+
 /**
  * Workspace chốt lúc tạo session (F10 R1, Owner chốt 2026-12-18, T-10-08): tiền kiểm của `service-project` chốt base
  * (fetch gộp R1c), namespace và `git lfs`; lõi lưu ở `sessions.workspace_pin_json` cùng transaction tạo session, rồi tạo
  * worktree từ đúng `baseSha` này khi session `running` lần đầu và ghi `workspace_json` (chỉ ghi khi worktree đã tạo:
  * có `workspace_json` nghĩa là có worktree). Chưa có worktree nên không có `path`, `branch`, `gitDir`, `gitConfig`.
- * `baseSha` cũng là commit cấu hình của session (02 §3.9).
+ * `baseSha` cũng là commit cấu hình của session (02 §3.9), trừ khi có `fromPr`: đọc qua {@link pinConfigSha}.
  */
 export const WorkspacePinSchema = z.strictObject({
   /** Namespace `<user>` của dev (R1), đã kiểm lúc tạo. */
@@ -134,8 +145,16 @@ export const WorkspacePinSchema = z.strictObject({
   projectBase: z.boolean(),
   /** Session sửa tiếp một PR đang review (R8b): nơi đẩy lên và commit cuối phải còn đúng lúc đẩy. Vắng = branch riêng của session. */
   continues: PrContinuesSchema.optional(),
-});
+  /** Session bắt đầu từ một PR: worktree ở `fromPr.headSha`, `baseSha` là điểm rẽ của PR (R18). Session loại này không đẩy gì (R20). */
+  fromPr: PrStartSchema.optional(),
+}).refine((p) => p.fromPr === undefined || p.continues === undefined, { message: 'from_pr_never_pushes', path: ['fromPr'] });
 export type WorkspacePin = z.infer<typeof WorkspacePinSchema>;
+
+/** Commit cấu hình của session (02 §3.9): nơi duy nhất chọn giữa điểm rẽ của PR và branch base của project. */
+export const pinConfigSha = (pin: Pick<WorkspacePin, 'baseSha' | 'fromPr'>): string => pin.fromPr?.configSha ?? pin.baseSha;
+
+/** Commit mà worktree của session bắt đầu từ đó: commit cuối của PR, hoặc base. */
+export const pinStartSha = (pin: Pick<WorkspacePin, 'baseSha' | 'fromPr'>): string => pin.fromPr?.headSha ?? pin.baseSha;
 
 /**
  * Base đã tiến so với `baseSha` (R5b): số commit mới và file xung đột theo `merge-tree`. Adapter cắt danh sách
@@ -180,6 +199,11 @@ const prFallbackReason = z.enum(PR_FALLBACK_REASONS);
 /** Nội dung PR để người dùng dán vào trang của host (F10 R6d), đã che secret (INV-12). */
 export const PrContentSchema = z.strictObject({ title: utf8Max(PR_CONTENT_LIMITS.title), body: utf8Max(PR_CONTENT_LIMITS.body) });
 export type PrContent = z.infer<typeof PrContentSchema>;
+/** 2 KB cuối của stderr, đã che secret; chỉ khi lệnh của project đã chạy mà lỗi. */
+const commandStderrTail = utf8Max(PR_CONTENT_LIMITS.stderrTail).optional();
+/** Trả lời của `session.prContent`: nội dung để sao chép, kèm phần cuối stderr để bấm xem (F10 §5). */
+export const PrContentViewSchema = PrContentSchema.extend({ commandStderrTail });
+export type PrContentView = z.infer<typeof PrContentViewSchema>;
 
 /** Output `git.pr` = `step_runs.output_json` (F10 §6). `pushedSha` = `checkedSha` (INV-06); `local` = sha của branch local. */
 export const GitPrOutputSchema = z
@@ -193,8 +217,7 @@ export const GitPrOutputSchema = z
     /** `title`, `body`, `fallbackReason`, `commandStderrTail` chỉ có khi `compare`. */
     ...PrContentSchema.partial().shape,
     fallbackReason: prFallbackReason.optional(),
-    /** 2 KB cuối của stderr, đã che secret; chỉ khi lệnh của project đã chạy mà lỗi. */
-    commandStderrTail: utf8Max(PR_CONTENT_LIMITS.stderrTail).optional(),
+    commandStderrTail,
     /** SHA-256 của khối app vừa viết trong mô tả PR, để lần sau biết khối còn nguyên (R8b). */
     bodyBlockHash: z.string().regex(/^[0-9a-f]{64}$/).optional(),
     /** Đã đẩy tiếp vào PR cũ; `url` là link PR đó. */
@@ -211,6 +234,13 @@ export const GitPrOutputSchema = z
   })
   .refine((o) => (o.continued ? o.kind === 'pr' && o.via === undefined : o.bodyUpdated === undefined), { message: 'continued_only', path: ['continued'] });
 export type GitPrOutput = z.infer<typeof GitPrOutputSchema>;
+
+/** Vì sao không đẩy tiếp được vào PR cũ, khi người dùng có thể chọn "Mở PR mới" (F10 R8b, AC-10-30). Chưa đọc được PR thì không thuộc loại này. */
+export const PR_PUSH_BLOCKS = ['pr_not_open', 'pr_head_moved', 'pr_branch_mismatch'] as const;
+export type PrPushBlock = (typeof PR_PUSH_BLOCKS)[number];
+/** Output của lần chạy `git.pr` bị `failed` vì một trong các lý do trên; lần chạy lỗi vì lý do khác không có output này. */
+export const GitPrBlockedOutputSchema = z.strictObject({ pushBlocked: z.enum(PR_PUSH_BLOCKS) });
+export type GitPrBlockedOutput = z.infer<typeof GitPrBlockedOutputSchema>;
 
 // ───────────────────────── Payload event (F13 R1) ─────────────────────────
 

@@ -57,7 +57,7 @@ describe('T-04-35 — engine thoát giữa chừng', () => {
     installBridge({
       ipcMain: ipc.ipcMain as never, engine: sup, pickFolder: vi.fn(), openSession: () => true, openProject: () => true, projectDrafts: () => 0,
       focusMain: () => true, onCommand: () => undefined, log: () => undefined,
-      audit: { state: vi.fn(), rotateKey: vi.fn(), resetKey: vi.fn() }, shell: { openExternal: vi.fn(), openSessionFolder: vi.fn() },
+      audit: { state: vi.fn(), rotateKey: vi.fn(), resetKey: vi.fn() }, shell: { openExternal: vi.fn(), openSessionFolder: vi.fn(), openLicenses: vi.fn() },
       connection: sup, broadcast: (channel, value) => windows.forEach((w) => w.send(channel, value)),
     });
     const trusted = { sender: windows[0], senderFrame: { url: 'aidev://app/index.html' } };
