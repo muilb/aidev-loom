@@ -49,10 +49,11 @@ function setup(source: PrSource = pr(), cards: PrCard | null = card) {
   };
   return { state, kept, sources, start, seen };
 }
-/** Như lõi gọi: `open` trước, `attach` sau cùng. */
+/** Như lõi gọi: `open`, `check` khi đã chốt workflow, `keep` sau cùng. */
 async function go(start: PrSourcePort, fromPr: FromPrInput, workflow: Workflow = READ_ONLY) {
-  const pr = await start.open({ projectId: P, fromPr });
-  return { pr, id: (await start.attach({ projectId: P, fromPr, workflow })) ?? '' };
+  const opened = await start.open({ projectId: P, fromPr });
+  opened.check(workflow);
+  return { pr: opened.target, id: opened.keep() };
 }
 const reason = (p: Promise<unknown>) => p.then(() => 'created', (e: { error?: { code?: string; reason?: string } }) => `${e.error?.code}/${e.error?.reason}`);
 

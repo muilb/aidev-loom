@@ -1,6 +1,6 @@
 // Điều kiện để bắt đầu session từ một PR (F10 R18–R20; ADR-036; T-10-58). Engine tự đọc lại PR và tự soạn file chữ: cửa sổ chỉ gửi mã băm
 // của bản đã xem và mã các mục bỏ chọn. Khác bản đã xem, hoặc workflow không thuộc loại chỉ đọc, thì không tạo gì.
-import { ApiFailure, type ApiErrorCode, apiError, type FromPrInput, type Id, isAgentStep, type PrSource, prSourceText, requestMode, type Workflow } from '@aidev/contracts';
+import { ApiFailure, type ApiErrorCode, apiError, type Id, isAgentStep, prSourceText, requestMode, type Workflow } from '@aidev/contracts';
 import { type PrSourcePort, usesWorktree } from '@aidev/kernel';
 import type { PrSources } from './source.ts';
 
@@ -39,54 +39,40 @@ const refuse = (code: ApiErrorCode, message: string, reason: string): never => {
 export const prFileName = (number: number): string => `pull-request-${number}.txt`;
 
 /**
- * Cổng `prSource` của lõi. `open` chạy trước khi biết workflow, vì commit cấu hình được chốt theo PR: đọc lại PR và so với bản đã xem.
- * `attach` chạy sau cùng, trên đúng workflow sẽ chạy: kiểm luật R20 rồi giữ file, dùng lại bản `open` vừa đọc, không đọc GitHub lần nữa.
+ * Cổng `prSource` của lõi, ba bước trên cùng một bản đã đọc (không đọc GitHub lần hai). `open` chạy trước khi biết workflow, vì commit
+ * cấu hình được chốt theo PR: đọc lại PR và so với bản đã xem. `check` chạy ngay khi lõi chốt workflow: luật R20. `keep` chạy sau cùng.
  */
-const OPENED_MAX = 20;
 export function createPrStart({ sources, file }: { sources: Pick<PrSources, 'view'>; file: PrFilePort }): PrSourcePort {
-  /** Đọc lại PR; khác bản đã xem thì không tạo gì (R18, R19). */
-  async function seen(projectId: Id, fromPr: FromPrInput): Promise<PrSource> {
-    const view = await sources.view({ projectId, prUrl: fromPr.prUrl, cardId: fromPr.cardId });
-    if (!view.ok) return refuse('validation_failed', 'Không đọc được PR', `pr_${view.error}`);
-    if (view.source.headSha !== fromPr.headSha) refuse('conflict', 'PR đã có commit mới', 'pr_head_moved');
-    if (view.contentHash !== fromPr.contentHash) refuse('conflict', 'Nội dung PR đã đổi', 'pr_content_changed');
-    return view.source;
-  }
-  /** Bản `open` đã đọc, chờ `attach` của cùng lần tạo. Lần tạo hỏng giữa chừng để lại một mục; giữ ít mục, cũ nhất ra trước. */
-  const opened = new Map<string, PrSource>();
-  const keyOf = (projectId: Id, { prUrl, headSha, contentHash, cardId }: FromPrInput): string => JSON.stringify([projectId, prUrl, headSha, contentHash, cardId ?? null]);
   return {
     async open({ projectId, fromPr }) {
-      const source = await seen(projectId, fromPr);
-      const key = keyOf(projectId, fromPr);
-      opened.delete(key);
-      opened.set(key, source);
-      for (const old of opened.keys()) {
-        if (opened.size <= OPENED_MAX) break;
-        opened.delete(old);
-      }
+      const view = await sources.view({ projectId, prUrl: fromPr.prUrl, cardId: fromPr.cardId });
+      if (!view.ok) return refuse('validation_failed', 'Không đọc được PR', `pr_${view.error}`);
+      // Khác bản đã xem thì không tạo gì (R18, R19).
+      if (view.source.headSha !== fromPr.headSha) refuse('conflict', 'PR đã có commit mới', 'pr_head_moved');
+      if (view.contentHash !== fromPr.contentHash) refuse('conflict', 'Nội dung PR đã đổi', 'pr_content_changed');
+      const { source } = view;
       const { prUrl, number, headSha, targetBranch, fork } = source;
-      return { prUrl, number, headSha, targetBranch, fork };
-    },
-    async attach({ projectId, fromPr, workflow }) {
-      const block = prWorkflowBlock(workflow);
-      if (block) refuse('validation_failed', 'Workflow này không dùng được với session bắt đầu từ PR', `pr_workflow_${block}`);
-      const checks = prRunsChecks(workflow);
-      if (checks && fromPr.allowChecks !== true) refuse('validation_failed', 'Chưa đồng ý chạy bước check trên code của PR', 'pr_checks_not_allowed');
-      const key = keyOf(projectId, fromPr);
-      const source = opened.get(key) ?? (await seen(projectId, fromPr));
-      opened.delete(key);
-      if (checks && source.fork) refuse('validation_failed', 'PR từ bản fork không chạy được bước check', 'pr_fork_checks');
-
-      const { text, tooLong } = prSourceText(source, new Set(fromPr.excluded));
-      if (tooLong) refuse('validation_failed', 'Nội dung từ PR vượt giới hạn', 'pr_source_too_long');
-      const { id, kept } = file.keep(prFileName(source.number), text);
-      if (kept !== text) {
-        // Bản giữ lại khác bản người dùng đã xem (AC-10-49): không gửi. PR không đổi gì, nên không báo là PR đã đổi.
-        file.drop(id);
-        refuse('validation_failed', 'File của PR sau khi che khoá khác bản đã xem', 'pr_source_not_stable');
-      }
-      return id;
+      return {
+        target: { prUrl, number, headSha, targetBranch, fork },
+        check(workflow) {
+          const block = prWorkflowBlock(workflow);
+          if (block) refuse('validation_failed', 'Workflow này không dùng được với session bắt đầu từ PR', `pr_workflow_${block}`);
+          if (!prRunsChecks(workflow)) return;
+          if (fromPr.allowChecks !== true) refuse('validation_failed', 'Chưa đồng ý chạy bước check trên code của PR', 'pr_checks_not_allowed');
+          if (source.fork) refuse('validation_failed', 'PR từ bản fork không chạy được bước check', 'pr_fork_checks');
+        },
+        keep() {
+          const { text, tooLong } = prSourceText(source, new Set(fromPr.excluded));
+          if (tooLong) refuse('validation_failed', 'Nội dung từ PR vượt giới hạn', 'pr_source_too_long');
+          const { id, kept } = file.keep(prFileName(number), text);
+          if (kept !== text) {
+            // Bản giữ lại khác bản người dùng đã xem (AC-10-49): không gửi. PR không đổi gì, nên không báo là PR đã đổi.
+            file.drop(id);
+            refuse('validation_failed', 'File của PR sau khi che khoá khác bản đã xem', 'pr_source_not_stable');
+          }
+          return id;
+        },
+      };
     },
   };
 }
