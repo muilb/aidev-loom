@@ -6,6 +6,7 @@ import type { CardLocal } from './card-model.ts';
 import { CardTile } from './CardTile.tsx';
 import type { MoveTarget } from './model.ts';
 import { MoveMenu } from './MoveMenu.tsx';
+import type { CardFeedback } from './useCardFeedback.ts';
 
 /** Giữ nguyên suốt đời của bảng; bên trong luôn gọi bản mới nhất. */
 export interface CardActions {
@@ -22,6 +23,7 @@ export interface BoardCardItemProps {
   assignee: string | null;
   reviewer: string | null;
   local: CardLocal | undefined;
+  feedback: CardFeedback | undefined;
   opened: boolean;
   hasOpenSprint: boolean;
   /** Mình trên trạm. */

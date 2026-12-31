@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { createProviderRegistry } from '@aidev/kernel';
 import { defaultSettings, registerSettingsHandlers } from '@aidev/service-settings';
-import { claudeLike, kernelEnv, type KernelEnv } from '@aidev/kernel/testing';
+import { claudeLike, codexLike, kernelEnv, type KernelEnv } from '@aidev/kernel/testing';
 import {
   canonicalJson, loadCatalog, registerWorkflowCatalogHandlers, resolveWorkflowAgents, stepChain, workflowAgentIssues, workflowBudget, workflowHash, workflowRoleIssues,
   type WorkflowFile,
@@ -90,8 +90,9 @@ describe('service-workflow-catalog — nạp built-in (02 §3.9)', () => {
 
   it('AC-07-16, quy tắc 9: file nhạy cảm ghi thẳng trong context.files của review → lỗi; mẫu * và template để lúc chạy', () => {
     const issues = (...context: unknown[]) => workflowAgentIssues({ steps: [{ id: 'r', uses: 'review', with: { context } }] });
-    expect(issues({ text: '.env' }, { files: ['docs/a.md', '.env', 'config\\Key.PEM', '.env.example'] }, { files: ['a/.env.local/'] })).toEqual({
+    expect(issues({ text: '.env' }, { files: ['docs/a.md', '.env', 'config\\Key.PEM', '.env.example'] }, { files: ['a/.env.local/', 'docs/.ssh/config', '.env/a.md'] })).toEqual({
       'steps.0.with.context.1.files.1': 'sensitive_path', 'steps.0.with.context.1.files.2': 'sensitive_path', 'steps.0.with.context.2.files.0': 'sensitive_path',
+      'steps.0.with.context.2.files.1': 'sensitive_path', 'steps.0.with.context.2.files.2': 'sensitive_path',
     });
     expect(issues({ files: ['config/**', '**/*.pem', '{{params.f}}.env'] })).toEqual({});
     for (const bad of [null, 'x', { files: '.env' }, { files: [1] }]) expect(issues(bad)).toEqual({});
@@ -224,6 +225,19 @@ describe('service-workflow-catalog — workflow.preview (F02 R6)', () => {
       budgetCap: { tokens: 2_000_000, turns: 200, minutes: 240 },
       isolationLevel: 'A', decisions: 'off', base: null, warnings: [], teamRestrictions: null,
     });
+  });
+
+  it('T-16-66: chọn agent cho bước đầu còn đang đọc model thì provider của bước sau đã được hỏi', async () => {
+    const asked: string[] = [];
+    const registry = createProviderRegistry();
+    registry.register(claudeLike());
+    registry.register(codexLike());
+    const settings = defaultSettings(['vi-VN']);
+    const watched = { ...registry, modelList: (id: string) => (asked.push(id), undefined), models: () => new Promise<never>(() => {}), check: () => new Promise<never>(() => {}) };
+    const step = (id: string, role: string, provider: string) => ({ id, uses: 'agent', with: { role, prompt: 'x', profile: 'read-only', agent: { provider, model: 'default' } } });
+    void resolveWorkflowAgents(entry({ schema: 'aidev/workflow@1', id: 'hai', title: 'Hai', workspace: 'none', steps: [step('a', 'planner', 'claude'), step('b', 'reviewer', 'codex')] }), { registry: watched, settings });
+    await new Promise((r) => setTimeout(r, 0));
+    expect(asked).toEqual(['claude', 'codex']);
   });
 
   it('AC-05-09 (engine, một phần): bước ở Xem trước mang when và on_fail (camelCase), vắng on_fail → stop', async () => {

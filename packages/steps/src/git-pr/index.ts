@@ -2,8 +2,8 @@
 // T-08-08): `checkedSha` chỉ lấy từ bước `policy` passed / override đứng ngay trước (INV-08), HEAD == `checkedSha` (INV-06),
 // base status trước push (xung đột → event `base_conflict` + mục "Xung đột với base" trong body), push đúng sha + PR /
 // link compare / `local`, event `pushed` / `pr_created`. Bước chỉ đổi lỗi thành lý do của bước và kiểm output theo
-// `GitPrOutputSchema`.
-import { type GitPrOutput, GitPrOutputSchema, type GitPrWith, GitPrWithSchema } from '@aidev/contracts';
+// `GitPrOutputSchema`. Không đẩy tiếp được vào PR cũ (R8b) thì lần chạy lỗi giữ lại mã lý do, để màn hình đưa ra "Mở PR mới" (T-10-54).
+import { type GitPrBlockedOutput, GitPrBlockedOutputSchema, type GitPrOutput, GitPrOutputSchema, type GitPrWith, GitPrWithSchema } from '@aidev/contracts';
 import type { StepContext, StepResult, StepType } from '@aidev/kernel';
 
 type ErrorReason = 'config_error' | 'workspace_error' | 'internal_error';
@@ -23,7 +23,7 @@ function classify(err: unknown): { reason: ErrorReason; detail: string | null } 
 const errMessage = (err: unknown): string => (err instanceof Error ? err.message : String(err)).slice(0, 2000);
 const interrupted = (): StepResult<GitPrOutput> => ({ status: 'failed', reason: 'interrupted', findings: [], message: 'Bước git.pr bị huỷ' });
 
-export async function runGitPrStep(ctx: StepContext<GitPrWith>): Promise<StepResult<GitPrOutput>> {
+export async function runGitPrStep(ctx: StepContext<GitPrWith>): Promise<StepResult<GitPrOutput | GitPrBlockedOutput>> {
   if (!ctx.workspace) return { status: 'failed', reason: 'config_error', findings: [], message: 'Bước git.pr cần session có worktree' };
   if (ctx.signal.aborted) return interrupted();
   let raw: unknown;
@@ -32,14 +32,15 @@ export async function runGitPrStep(ctx: StepContext<GitPrWith>): Promise<StepRes
   } catch (err) {
     if (ctx.signal.aborted) return interrupted();
     const { reason, detail } = classify(err);
-    return { status: 'failed', reason, findings: [], message: `${detail ? `[${detail}] ` : ''}${errMessage(err)}` };
+    const blocked = reason === 'workspace_error' ? GitPrBlockedOutputSchema.safeParse({ pushBlocked: detail }).data : undefined;
+    return { status: 'failed', reason, ...(blocked && { output: blocked }), findings: [], message: `${detail ? `[${detail}] ` : ''}${errMessage(err)}` };
   }
   const output = GitPrOutputSchema.safeParse(raw);
   if (!output.success) return { status: 'failed', reason: 'internal_error', findings: [], message: `ctx.git.pushAndPr trả kết quả sai dạng: ${output.error.message.slice(0, 1000)}` };
   return { status: 'passed', output: output.data, findings: [] };
 }
 
-export const gitPrStep: StepType<GitPrWith, GitPrOutput> = {
+export const gitPrStep: StepType<GitPrWith, GitPrOutput | GitPrBlockedOutput> = {
   id: 'git.pr',
   // Vắng `with` trong YAML = `{}` (contracts F10 §6).
   parseConfig: (raw) => GitPrWithSchema.parse(raw ?? {}),

@@ -58,7 +58,7 @@ Quy tắc: tài liệu cấp dưới **không được** mâu thuẫn cấp trê
 |---|---|---|---|---|
 | 1. Draft spec | AI (hoặc người) | `Fxx-*/spec.md` trạng thái `draft` | — | — |
 | 2. Duyệt spec | **Owner** (model mạnh soát trước) | trạng thái `approved` | Mọi câu hỏi mở đã đóng hoặc ghi "để sau" | **Không** |
-| 3. Plan | AI | `plan.md`: module, interface, dữ liệu, rủi ro | Owner duyệt nếu chạm kernel/contracts hoặc package dịch vụ mức 2 (`packages/services/*` trừ `views/`, ADR-013) | Plan **không** chạm kernel/contracts hoặc package dịch vụ mức 2 |
+| 3. Plan | AI | `plan.md`: module, interface, dữ liệu, rủi ro | Owner duyệt nếu chạm kernel/contracts hoặc package dịch vụ mức 2 (`packages/services/*` trừ `views/` và `session-views/`, ADR-013, ADR-035) | Plan **không** chạm kernel/contracts hoặc package dịch vụ mức 2 |
 | 4. Tasks | AI | `tasks.md`: mỗi task ≤ ~400 dòng thay đổi, có AC liên quan | — | — |
 | 5. Implement | AI, mỗi task một PR | code + test | CI Windows xanh | — (cổng cứng) |
 | 6. Review + merge | Model khác + **người** nếu PR mức 2 | comment, sửa, merge | Không còn finding mức major | PR mức 0 và 1 |
@@ -124,19 +124,25 @@ Phạm vi do `.github/actions/ci-scope` tính từ nhánh đích và diff; khôn
 
 | Sự kiện | Job chạy | Bỏ qua |
 |---|---|---|
-| PR hoặc push vào `main`, có file ngoài tài liệu | `gates-light` (ubuntu), `gates` (windows-latest), `e2e packaged` (windows-latest), `risk-level`, `shadow` | — |
-| PR hoặc push vào nhánh sóng `int/**`, có file ngoài tài liệu | `gates-light`, `gates` (windows-latest), `risk-level` (PR) | `e2e`, `shadow` |
-| PR hoặc push chỉ `docs/**` và `*.md` ở gốc repo (mọi đích) | `gates-light`, `risk-level`, `shadow` (đích `main`) | `gates` Windows, `e2e` |
+| PR hoặc push vào `main`, có file ngoài tài liệu | `gates-light` (ubuntu), `gates-test` và `gates` (windows-latest), `e2e packaged` (windows-latest), `risk-level`, `shadow` | — |
+| PR hoặc push vào nhánh sóng `int/**`, có file ngoài tài liệu | `gates-light`, `gates-test` và `gates` (windows-latest), `risk-level` (PR) | `e2e`, `shadow` |
+| PR hoặc push chỉ `docs/**` và `*.md` ở gốc repo (mọi đích) | `gates-light`, `risk-level`, `shadow` (đích `main`) | `gates-test`, `gates` Windows, `e2e` |
 | Chạy tay `e2e.yml` (`workflow_dispatch`) trên nhánh bất kỳ | `e2e packaged` | — |
 | Hằng đêm hoặc chạy tay `nightly.yml` | Test nặng ở mức AC: T-10-14 (20 vòng), T-13-04 (1 000 000 event), T-13-07 (gồm ngưỡng thời gian) | — |
 
-`gates-light` là cổng tĩnh chạy nhanh trên ubuntu: typecheck, lint, kiến trúc, kích thước, i18n, truy vết, quét secret.
-Unit + coverage chỉ chạy trong `gates` Windows, vì app chỉ cho Windows và nhiều test gọi `git`, đường dẫn kiểu Windows
+`gates-light` là cổng tĩnh chạy nhanh trên ubuntu: typecheck, lint, kiến trúc, kích thước, i18n, truy vết, quét secret, `pnpm audit`.
+Các cổng này không chạy lại trên Windows: chúng đọc file trong repo nên hai hệ cho cùng kết quả.
+
+`gates-test` chạy cả bộ unit trên Windows, chia hai phần song song bằng `--shard` của Vitest. `gates` chờ cả hai và `gates-light`, gộp số đo coverage
+rồi mới xét ngưỡng 85 %, và kiểm mọi file test đã chạy (`scripts/merged-check.ts`). `gates` là check bắt buộc: `gates-light` hay một phần test đỏ, bị huỷ, hết
+giờ hay bị bỏ qua thì `gates` đỏ. Muốn chia nhiều hơn hai phần thì sửa cả `matrix` lẫn mẫu số trong `ci.yml`.
+
+Unit + coverage chỉ chạy trong `gates-test` Windows, vì app chỉ cho Windows và nhiều test gọi `git`, đường dẫn kiểu Windows
 hay binary Windows (thử trên ubuntu ở PR #157: 20 test đỏ). Ngoại lệ từ khi có `apps/station` (F17): test của trạm
 (`apps/station`, `packages/station-board`) chạy thêm trong `gates-light` ubuntu, vì trạm chạy cả trên Linux. Job bỏ qua bằng điều kiện được GitHub tính là đạt cho
 required check, nên PR chỉ sửa tài liệu không bị kẹt. Lỗi E2E của PR vào nhánh sóng lộ ra ở PR gom (§11.7).
 
-Test nặng vẫn chạy trong `gates` ở mức nhỏ hơn (T-10-14: 3 vòng; T-13-04: 200 000 event). Mức đủ theo AC và ngưỡng đo thời gian
+Test nặng vẫn chạy trong `gates-test` ở mức nhỏ hơn (T-10-14: 3 vòng; T-13-04: 200 000 event). Mức đủ theo AC và ngưỡng đo thời gian
 chạy trong `nightly.yml`, vì thời gian đo trên runner chung không ổn định. Nightly đỏ là lỗi phải xử lý trước PR gom vào `main`.
 
 ## 6. Kiểm soát phạm vi
@@ -194,8 +200,8 @@ Do `scripts/risk-level` tính **từ diff** (đường dẫn + chỉ số), khô
 | Mức | Thay đổi chạm vào | Ai duyệt merge |
 |---|---|---|
 | 0 | `docs/` (trừ README, 01, 02, 03 và ADR), chuỗi i18n, chỉ thêm test, component UI không có logic | Task review (§11.4) → merge khi CI xanh |
-| 1 | Code feature ở `steps/`, `ui/`, `adapters/` không thuộc danh sách mức 2, `workflows/` built-in, `packages/services/views/` (read model, ADR-013) | Task review (§11.4) → merge khi CI xanh; Owner xem lại sau ≤ 48 giờ, revert được |
-| 2 | `contracts/`, `kernel/`, `packages/services/*` (trừ `views/`), `apps/station`, `station-board` (F17), `adapters/isolation`, `adapters/process`, guard, policy, `providers/*`, migration DB, INV / NFR, README, 01, 02, 03, ADR, cấu hình CI, `scripts/risk-level`, CODEOWNERS, branch protection, cấu hình Approver | **Chỉ Owner** |
+| 1 | Code feature ở `steps/`, `ui/`, `adapters/` không thuộc danh sách mức 2, `workflows/` built-in, `packages/services/views/` và `packages/services/session-views/` (read model, ADR-013, ADR-035) | Task review (§11.4) → merge khi CI xanh; Owner xem lại sau ≤ 48 giờ, revert được |
+| 2 | `contracts/`, `kernel/`, `packages/services/*` (trừ `views/` và `session-views/`; riêng `session-views/src/git-config-failure.ts` là mức 2, ADR-035), `apps/station`, `station-board` (F17), `adapters/isolation`, `adapters/process`, guard, policy, `providers/*`, migration DB, INV / NFR, README, 01, 02, 03, ADR, cấu hình CI, `scripts/risk-level`, CODEOWNERS, branch protection, cấu hình Approver | **Chỉ Owner** |
 
 Tự nâng lên mức 2 khi: diff > 400 dòng; xoá test hoặc thêm skip; coverage `kernel` hoặc một package dịch vụ giảm; thêm file thực thi; Approver hoặc reviewer báo finding mức major; PR không gắn được với một task `T-xx-yy`. Ngoại lệ của điều cuối: PR chỉ đổi file kế hoạch hoặc biên bản (file `.md`, kể cả đường dẫn cũ khi đổi tên) dưới `docs/plans/` và không nhắm `main` thì không cần mã task (Owner 2026-12-28). Script hay file khác dưới `docs/plans/` vẫn cần mã task. Đặc tả, `tasks.md` dưới `docs/v2/` và mọi PR vào `main` vẫn theo luật cũ.
 

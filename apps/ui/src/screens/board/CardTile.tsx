@@ -5,6 +5,7 @@ import type { DragEvent, ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { visibleName } from '../sessions/common/visibleText.ts';
 import { type CardLocal, runningStep } from './card-model.ts';
+import type { CardFeedback } from './useCardFeedback.ts';
 import { useBlockedText } from './useBlockedText.ts';
 import { useSkippedText } from './useSkippedText.ts';
 
@@ -15,6 +16,8 @@ export interface CardTileProps {
   /** Người mà thẻ "Chờ review" đang chờ, khi biết chắc. */
   reviewer: string | null;
   local: CardLocal | undefined;
+  /** Góp ý trên PR của thẻ; vắng khi PR không do máy này tạo. */
+  feedback: CardFeedback | undefined;
   menu: ReactNode;
   /** Đang mở ở khung bên phải. */
   opened: boolean;
@@ -23,7 +26,7 @@ export interface CardTileProps {
   drag?: { onDragStart(e: DragEvent): void; onDragEnd(): void; onDrop(e: DragEvent): void };
 }
 
-export function CardTile({ row, code, assignee, reviewer, local, menu, opened, onOpen, drag }: CardTileProps) {
+export function CardTile({ row, code, assignee, reviewer, local, feedback, menu, opened, onOpen, drag }: CardTileProps) {
   const { t } = useTranslation('f17');
   const { card, claim } = row;
   const step = runningStep(row);
@@ -50,6 +53,8 @@ export function CardTile({ row, code, assignee, reviewer, local, menu, opened, o
         <bdi>{visibleName(card.title)}</bdi>
       </button>
       <div className="sh-hint">{facts.join(' · ')}</div>
+      {card.state === 'review' && feedback !== undefined && feedback.newCount > 0 && <span className="sh-badge" data-tone="warn">{t('f10:line.new', { count: feedback.newCount })}</span>}
+      {feedback?.runningSessionId && <span className="sh-badge">{t('f10:line.running')}</span>}
       {accept === 'stale' && <span className="sh-badge" data-tone="warn">{t('card.stale')}</span>}
       {card.blocked && (
         <>

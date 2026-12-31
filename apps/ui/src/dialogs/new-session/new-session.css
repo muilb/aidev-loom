@@ -117,6 +117,11 @@ section:first-child > .ns-workflow-group {
   color: var(--fg-muted);
 }
 
+.ns-workflow-note {
+  grid-column: 2 / -1;
+  color: var(--warning);
+}
+
 .ns-workflow-meta > span + span::before {
   content: ' · ';
 }

@@ -5,9 +5,10 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { parse } from 'yaml';
+import { moveRuntimeLicenses, RIPGREP_EXE_REL, RIPGREP_LICENSE, RUNTIME_LICENSES } from '../build/licenses.ts';
 import { NATIVE_MODULES_REL } from '../build/native.ts';
 import { CODEX_VENDOR_REL } from '../build/vendor.ts';
-import { checkPackagedCodex, checkPackagedKoffi, checkPackagedWorkflows, PROMPT_FILE } from '../scripts/package-check.ts';
+import { checkPackagedCodex, checkPackagedKoffi, checkPackagedLicenses, checkPackagedWorkflows, PROMPT_FILE } from '../scripts/package-check.ts';
 
 const dirs: string[] = [];
 afterEach(() => {
@@ -127,5 +128,46 @@ describe('T-16-37 — prebuild koffi trong gói (app.asar.unpacked)', () => {
     expect(checkPackagedKoffi(res)).toEqual([`thiếu koffi.node trong ${dir}`]);
     write(path.join(dir, 'win32_x64', 'koffi.node'), 'x');
     expect(checkPackagedKoffi(res)).toEqual([]);
+  });
+});
+
+describe('T-16-59 — giấy phép thư viện trong gói', () => {
+  function packed(): { staged: string; app: string; resources: string } {
+    const [staged, app] = [tmp(), tmp()];
+    const resources = path.join(app, 'resources');
+    for (const dir of [staged, path.join(resources, 'licenses')]) for (const f of ['zod.txt', 'koffi.txt']) write(path.join(dir, f), `của ${f}`);
+    for (const f of Object.keys(RUNTIME_LICENSES)) write(path.join(app, f), f);
+    moveRuntimeLicenses(app);
+    return { staged, app, resources };
+  }
+
+  it('T-16-59: đủ thư viện, Electron và Chromium ở một thư mục → ok', () => {
+    const { staged, app, resources } = packed();
+    expect(checkPackagedLicenses(staged, resources)).toEqual([]);
+    expect(fs.readdirSync(app)).toEqual(['resources']);
+    expect(fs.readdirSync(path.join(resources, 'licenses')).sort()).toEqual(['chromium.html', 'electron.txt', 'koffi.txt', 'zod.txt']);
+  });
+
+  it('T-16-59: thiếu file, khác nội dung, thiếu Chromium, hoặc lần build không ghi giấy phép nào → báo lỗi', () => {
+    const { staged, resources } = packed();
+    fs.rmSync(path.join(resources, 'licenses', 'zod.txt'));
+    write(path.join(resources, 'licenses', 'koffi.txt'), 'khác');
+    fs.rmSync(path.join(resources, 'licenses', 'chromium.html'));
+    expect(checkPackagedLicenses(staged, resources)).toEqual(['thiếu chromium.html', 'khác nội dung: koffi.txt', 'thiếu zod.txt']);
+    expect(checkPackagedLicenses(tmp(), resources)).toHaveLength(1);
+  });
+
+  it('T-16-59: có rg.exe của Codex mà thiếu giấy phép ripgrep → báo lỗi, kể cả khi lần build cũng không ghi', () => {
+    const { staged, resources } = packed();
+    write(path.join(resources, 'app.asar.unpacked', RIPGREP_EXE_REL), 'exe');
+    expect(checkPackagedLicenses(staged, resources)).toEqual(['thiếu ripgrep.txt']);
+    for (const dir of [staged, path.join(resources, 'licenses')]) write(path.join(dir, RIPGREP_LICENSE), 'MIT');
+    expect(checkPackagedLicenses(staged, resources)).toEqual([]);
+    fs.rmSync(path.join(resources, 'licenses', RIPGREP_LICENSE));
+    expect(checkPackagedLicenses(staged, resources)).toEqual(['thiếu ripgrep.txt']);
+  });
+
+  it('T-16-59: Electron đổi tên file giấy phép → đóng gói dừng', () => {
+    expect(() => moveRuntimeLicenses(tmp())).toThrow('ENOENT');
   });
 });

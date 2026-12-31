@@ -103,6 +103,23 @@ const lastCopy = (cache: BoardCache, deps: BoardDeps) => (projectId: string): Bo
   return linkedId === null ? null : cache.read(projectId, linkedId);
 };
 
+/**
+ * Bảng để dựa vào mà giữ thẻ (R11). Luồng nghe đang đứt thì bản sao có thể thuộc đợt dữ liệu cũ của trạm (R32): app nối lại được không có
+ * nghĩa là luồng nghe đã nối, và trạm vừa khôi phục có thể có đúng số bản cũ. Nên tải lại, kể cả khi bản sao còn mới; không tải được thì ném lỗi.
+ */
+function forClaim(watches: Watches, cache: BoardCache, board: (projectId: string, by: 'user' | 'app') => Promise<BoardSnapshot | null>, open: (projectId: string, w: Watch) => Promise<void>) {
+  return async (projectId: string, by: 'user' | 'app'): Promise<BoardSnapshot | null> => {
+    const b = await board(projectId, by);
+    const w = watches.all.get(projectId);
+    if (!b || !w || w.stream === 'live') return b;
+    const { loads } = w;
+    await open(projectId, w);
+    // Kết nối đổi giữa lúc tải: bản vừa tải bị bỏ mà không có lỗi nào.
+    if (w.loads === loads) throw boardFail('conflict', 'station_offline');
+    return cache.read(projectId, w.stationId);
+  };
+}
+
 export function createMirror(cache: BoardCache, deps: BoardDeps, connection: Connection, { now, changed }: { now(): number; /** `cardId`: chỉ thẻ đó đổi; `null` = cả bảng. */ changed(projectId: string, cardId: string | null): void }) {
   const watches = createWatches();
 
@@ -113,8 +130,7 @@ export function createMirror(cache: BoardCache, deps: BoardDeps, connection: Con
     const known = cache.read(projectId, w.stationId) !== null;
     // Đang đợi trạm cho nghe thì nghe lại từ bản mới, không từ số cũ.
     unlisten(w);
-    w.viewed = false;
-    w.gone = board === null;
+    Object.assign(w, { viewed: false, gone: board === null, loads: w.loads + 1 });
     if (board === null) cache.forget(projectId);
     else {
       cache.save(projectId, board);
@@ -178,7 +194,7 @@ export function createMirror(cache: BoardCache, deps: BoardDeps, connection: Con
   }
 
   return {
-    close: watches.close, board, last: lastCopy(cache, deps),
+    close: watches.close, board, current: forClaim(watches, cache, board, open), last: lastCopy(cache, deps),
     syncedAt: cache.fetchedAt,
     ...upkeep(watches, cache, openQuietly, now, online),
   };

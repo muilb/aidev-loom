@@ -121,3 +121,13 @@ describe('text', () => {
     expect(cut(doc, { line: 99, column: 1, end: { line: 100, column: 5 } })).toEqual([16, 'z']);
   });
 });
+
+it('T-05-30: chữ thường (file prompt) → không tô màu, không tự đóng ngoặc, dòng dài tự xuống hàng', () => {
+  const { container } = render(<I18nextProvider i18n={createI18n('vi')}><CodeEditor language="text" label="x" text={'id: a # b\n'} issues={[]} completions={() => []} onChange={() => {}} /></I18nextProvider>);
+  const root = (container.querySelector('.code-editor') as HTMLElement).shadowRoot as ShadowRoot;
+  expect(root.querySelector('.cm-line')?.children).toHaveLength(0);
+  expect(root.querySelector('.cm-content')?.classList.contains('cm-lineWrapping')).toBe(true);
+  cleanup();
+  const yaml = setup({ text: 'id: a # b\n' });
+  expect(yaml.root.querySelector('.cm-line')?.children.length).toBeGreaterThan(0);
+});

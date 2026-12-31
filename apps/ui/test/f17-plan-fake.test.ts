@@ -40,6 +40,8 @@ describe('engine giả của kế hoạch sprint', () => {
     expect(states()).toEqual(['backlog', 'backlog', 'backlog']);
     await engine.call('board.plan.discard', { projectId, planRev: 1, confirmed: true });
     expect(await now()).toBeNull();
+    // Bản soạn lại không trùng số với bản đã bỏ.
+    expect((await engine.call('board.plan.save', { projectId, planRev: 0, plan })).rev).toBe(3);
   });
 
   it('AC-17-48: còn thẻ thiếu mục thì gọi thẳng lệnh cũng bị từ chối, bảng không đổi', async () => {
@@ -114,13 +116,42 @@ describe('engine giả của kế hoạch sprint', () => {
     expect(after?.send?.items[1]).toEqual({ cardId: id(32), step: 'refused', reason: 'card_changed', before: { assigneeId: null, size: 'S' } });
   });
 
-  it('F17 R40: thêm vào sprint đang mở; sprint khác đang mở thì dừng, chưa thẻ nào đi', async () => {
+  it('F17 R41: tiến độ như engine thật: một tin cho sprint, hai tin mỗi thẻ, thẻ cuối đi thì xong ngay trong tin đó', async () => {
+    const { engine, events, plan, now, done } = setup();
+    const two = removeItems(plan, new Set([id(33)]));
+    await engine.call('board.plan.save', { projectId, planRev: 0, plan: two });
+    events.length = 0;
+    await engine.call('board.plan.send', { ...send, planRev: 1 });
+    await done('finished');
+    expect([events.filter((e) => e.type === 'plan').length, (await now())?.rev]).toEqual([5, 5]);
+  });
+
+  it('F17 R41: thẻ có lệnh dở mà bị sửa thì trạm mới là bên từ chối; số bản chưa có thật hay người ngoài nhóm thì `plan_not_ready`', async () => {
+    const { engine, fake, plan, now, states, done } = setup();
+    for (const over of [{ rev: 7 }, { assigneeId: fakeId('M', 99) }]) {
+      await engine.call('board.plan.save', { projectId, planRev: (await now())?.rev ?? 0, plan: { ...plan, items: plan.items.map((i) => ({ ...i, ...over })) } });
+      await expect(engine.call('board.plan.send', { ...send, planRev: (await now())?.rev ?? 0 })).rejects.toMatchObject(reason('plan_not_ready'));
+    }
+    const { rev } = await engine.call('board.plan.save', { projectId, planRev: (await now())?.rev ?? 0, plan });
+    await engine.call('board.plan.send', { ...send, planRev: rev });
+    await vi.waitFor(() => expect(states()[0]).toBe('ready'), { interval: 1 });
+    fake.setStatus({ connection: 'offline' });
+    await done('stopped');
+    fake.editElsewhere(projectId, id(32), { title: 'Đổi' });
+    fake.setStatus({ connection: 'online' });
+    const sending = await engine.call('board.plan.resume', { projectId, planRev: (await now())?.rev ?? 0, confirmed: true });
+    expect(sending.send?.items.map((i) => i.step)).toEqual(['ready', 'waiting', 'waiting']);
+    await done('finished');
+    expect((await now())?.send?.items.map((i) => i.reason ?? i.step)).toEqual(['ready', 'card_changed', 'ready']);
+  });
+
+  it('F17 R40: thêm vào sprint đang mở; sprint nhắm tới không phải cái đang mở thì từ chối, không ghi gì', async () => {
     const { board, engine, plan, now, states, done } = setup(true, { assigneeId: an });
     const one = removeItems(plan, new Set([id(32), id(33)]));
     await engine.call('board.plan.save', { projectId, planRev: 0, plan: one });
-    await engine.call('board.plan.send', { ...send, planRev: 1, into: { sprint: 'open', sprintId: fakeId('S', 99) } });
-    await done('stopped');
-    expect([(await now())?.send?.reason, states()[0]]).toEqual(['sprint_already_open', 'backlog']);
+    for (const into of [{ sprint: 'open' as const, sprintId: fakeId('S', 99) }, { sprint: 'new' as const, close: null }, { sprint: 'new' as const, close: { sprintId: fakeId('S', 99), toBacklog: [], toNext: [] } }])
+      await expect(engine.call('board.plan.send', { ...send, planRev: 1, into })).rejects.toMatchObject(reason('sprint_already_open'));
+    expect([(await now())?.send, states()[0]]).toEqual([null, 'backlog']);
     await engine.call('board.plan.send', { ...send, planRev: 1, into: { sprint: 'open', sprintId: fakeId('S', 3) } });
     await done('finished');
     expect(board.sprints).toHaveLength(2);

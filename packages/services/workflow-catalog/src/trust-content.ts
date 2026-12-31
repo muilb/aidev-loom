@@ -97,3 +97,13 @@ export async function workflowContent(port: WorkflowPromptPort, at: { projectId:
   });
   return { file, prompts, commands, files: [{ kind: 'workflow', ...file }, ...files.values()] };
 }
+
+/** Mã của bản người dùng sắp lưu, tính từ chữ sắp ghi chứ không đọc lại đĩa (F05 R2b): cùng dạng với `workflowContent` lúc tạo session, nên vừa lưu xong là dùng được. */
+export async function userTrustFiles(workflow: Workflow, file: string, textOf: (promptFile: string) => string): Promise<WorkflowTrustFile[]> {
+  const blob = (name: string): PromptBlob => {
+    const data = Buffer.from(textOf(name), 'utf8');
+    return { path: `${file.slice(0, file.indexOf('/') + 1)}${name.replaceAll('\\', '/')}`, bytes: data.length, data };
+  };
+  const { files } = await workflowContent({ read: (_project, _sha, names) => Promise.resolve(new Map(names.map((n) => [n, blob(n)]))) }, { projectId: '', sha: '', file, user: true }, workflow);
+  return files.flatMap(({ kind, path, sha256 }) => (kind === 'command' || sha256 === null ? [] : [{ kind, path, sha256 }]));
+}

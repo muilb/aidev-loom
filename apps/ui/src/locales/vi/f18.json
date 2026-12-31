@@ -1,0 +1,46 @@
+{
+  "attach": "Đính kèm ảnh hoặc file chữ",
+  "list": "File đính kèm",
+  "dropHere": "Thả vào đây",
+  "attachExtra": "Đính kèm cả ảnh",
+  "open": "Xem {{name}}",
+  "remove": "Bỏ {{name}} ra",
+  "reading": "Đang đọc…",
+  "tokens": "~{{tokens}} token",
+  "chars": "{{chars}} ký tự",
+  "masked": "đã che {{count}} chỗ",
+  "encoding": "Bảng mã",
+  "chooseEncoding": "Chọn bảng mã",
+  "close": "Đóng",
+  "viewFailed": "Không mở được file đính kèm này. Hãy bỏ ra rồi đính kèm lại.",
+  "viewCut": "File dài quá mức gửi được, ở đây chỉ hiện {{chars}} ký tự đầu.",
+  "imageNotice": "App không đọc được chữ trong ảnh. Hãy tự kiểm không có khoá, mật khẩu hay thông tin khách hàng.",
+  "receivers": "Gửi cho: {{names}}.",
+  "receiversUnknown": "Chưa biết hãng nào sẽ nhận file đính kèm.",
+  "separator": ", ",
+  "receiver": {
+    "claude": "Claude (Anthropic)",
+    "codex": "Codex (OpenAI)"
+  },
+  "tokenWarning": "Ảnh đính kèm tốn khoảng {{tokens}} token, hơn một phần năm số token còn lại của session ({{left}}).",
+  "problem": {
+    "unsupportedType": "Không nhận loại file này. Nhận ảnh PNG, JPEG, WebP, GIF và file chữ. File Excel thì lưu thành .csv, file Word thì lưu thành .txt.",
+    "sensitiveName": "Tên file này thường chứa khoá hoặc mật khẩu nên app không nhận.",
+    "emptyFile": "File trống.",
+    "imageTooLarge": "Ảnh vẫn nặng hơn {{size}} sau khi thu nhỏ. Hãy cắt bớt ảnh.",
+    "textTooLarge": "File chữ nặng hơn {{size}}. Hãy chỉ lấy phần cần gửi.",
+    "unreadableText": "Không đọc được chữ trong file. Hãy chọn bảng mã.",
+    "sourceTooLarge": "Ảnh nặng hơn {{size}}. Hãy thu nhỏ hoặc cắt bớt ảnh.",
+    "tooManyPixels": "Ảnh có hơn {{pixels}} điểm ảnh. Hãy thu nhỏ hoặc cắt bớt ảnh.",
+    "unreadableImage": "Không mở được ảnh này. File có thể đã hỏng.",
+    "folder": "Không đính kèm được thư mục. Hãy chọn từng file.",
+    "failed": "Chưa đính kèm được. Hãy bỏ ra rồi thử lại."
+  },
+  "limit": {
+    "images": "Có {{actual}} ảnh, mỗi lần gửi tối đa {{limit}}. Hãy bỏ bớt {{over}} ảnh.",
+    "texts": "Có {{actual}} file chữ, mỗi lần gửi tối đa {{limit}}. Hãy bỏ bớt {{over}} file.",
+    "sessionImages": "Session này sẽ có {{actual}} ảnh, tối đa {{limit}}. Hãy bỏ bớt {{over}} ảnh.",
+    "text": "Chữ trong file đính kèm dài {{actual}} ký tự, tối đa {{limit}}. Hãy bỏ bớt {{over}} ký tự.",
+    "once": "Mỗi lần chỉ thêm được {{limit}} file. Chưa file nào được thêm."
+  }
+}

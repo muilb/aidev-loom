@@ -1,5 +1,5 @@
 // T-07-09: bước `review` (F07 R2, R3, R5, R8). Phép gộp thật: service-findings/test/merge; đọc git thật: engine-host/test/review-source.
-import { REVIEW_LIMITS, REVIEWER_REPLY_JSON_SCHEMA, ReviewStepOutputSchema, type Finding, type ReviewGateway, type ReviewReport } from '@aidev/contracts';
+import { FindingSchema, REVIEW_LIMITS, REVIEWER_REPLY_JSON_SCHEMA, ReviewStepOutputSchema, type Finding, type ReviewGateway, type ReviewReport } from '@aidev/contracts';
 import type { AgentTurnRequest, AgentTurnResult, StepContext } from '@aidev/kernel';
 import { describe, expect, it } from 'vitest';
 import { reviewStep } from '../src/index.ts';
@@ -75,6 +75,15 @@ describe('bước review (T-07-09)', () => {
     expect(t.calls[1]?.systemAppend).toContain('Role: sec.');
     expect(t.merged).toEqual([{ reports: [{ reporter: 'soat#1', ...PASS }, { reporter: 'soat#2', ...FAIL }], threshold: { max_critical: 0, max_major: 0, max_minor: 2 } }]);
     expect(r).toMatchObject({ status: 'failed', reason: 'step_failed', findings: [{ reporter: 'soat#2', message: BUG.message }], output: { verdict: 'fail', reviews: [{ verdict: 'pass' }, { model: 'n', verdict: 'fail' }] } });
+  });
+
+  it('chữ của finding được che trước khi gộp và ghi, vẫn trong trần của khuôn; phần khác giữ nguyên', async () => {
+    const key = `ghp_${'a1B2'.repeat(9)}`;
+    const t = setup({ results: [ok({ verdict: 'fail', findings: [{ ...BUG, file: `src/${key}.ts`, message: `khoá ${key} nằm trong code` }, { ...BUG, message: 'token=abcd '.repeat(360) }] })] });
+    const r = await t.run();
+    expect(JSON.stringify([r, t.merged])).not.toContain(key);
+    expect(t.merged[0]?.reports[0]?.findings[0]).toMatchObject({ ref: null, line: 3, severity: 'major', message: expect.stringMatching(/^khoá .+ nằm trong code$/) as string });
+    expect(r.status === 'failed' && r.findings.every((f) => FindingSchema.safeParse(f).success)).toBe(true);
   });
 
   it('AC-07-02: sai khuôn → thử lại đúng một lần, tiếp phiên cũ kèm lỗi; vẫn sai → review_invalid, không gộp, không finding', async () => {

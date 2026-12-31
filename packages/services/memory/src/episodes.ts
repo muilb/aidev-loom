@@ -2,7 +2,7 @@
 // DB trên máy; không ghi gì, không gửi đi đâu. File đã đổi lấy từ output bước agent (`filesChanged`), không cần worktree còn.
 import { createHash } from 'node:crypto';
 import { type Db, GitPrOutputSchema, type MemorySource, type MemoryUnit, TERMINAL_STATES } from '@aidev/contracts';
-import { branchOf } from '@aidev/kernel';
+import { PR_RUN_DONE, branchOf } from '@aidev/kernel';
 import { clip, EPISODE_TAGS, safeLine, usablePath, within } from '@aidev/service-memory-retrieval';
 import { NO_STORE_VERSION } from './team-source.ts';
 
@@ -16,7 +16,7 @@ export const EPISODE_LIMITS = {
 } as const;
 
 /** Tăng khi đổi cách tóm tắt hay bộ che secret: index đã lưu (R9) theo version cũ không được dùng lại. */
-const FORMAT = 1;
+const FORMAT = 2;
 /** Số session dựng giữa hai lần nhường event loop. */
 const BATCH = 20;
 const L = EPISODE_LIMITS;
@@ -37,7 +37,7 @@ const stepsOf = (uses: string): string => `(SELECT json_group_array(json_extract
 const SESSION_SQL = `SELECT s.seq, s.title, s.request, s.state, s.state_reason AS reason, json_extract(w.workflow_json, '$.workflow.title') AS workflow,
     CASE WHEN json_valid(s.workspace_json) THEN json_extract(s.workspace_json, '$.branch') END AS branch, ${stepsOf('check')} AS checkSteps, ${stepsOf('git.pr')} AS prSteps
   FROM sessions s JOIN workflow_snapshots w ON w.hash = s.workflow_snapshot WHERE s.id = ?`;
-const PR_SQL = `SELECT output_json AS out FROM step_runs WHERE session_id = ? AND output_json IS NOT NULL AND step_id IN (SELECT value FROM json_each(?))
+const PR_SQL = `SELECT output_json AS out FROM step_runs WHERE session_id = ? AND ${PR_RUN_DONE} AND step_id IN (SELECT value FROM json_each(?))
   ORDER BY rowid DESC LIMIT 1`;
 /** Chưa xử lý trước, rồi theo mức. */
 const FINDINGS_SQL = `SELECT f.file, f.line, f.severity, f.message, f.state, count(*) OVER () AS total FROM findings f WHERE ${SEEN}

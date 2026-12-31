@@ -180,6 +180,11 @@ const prFallbackReason = z.enum(PR_FALLBACK_REASONS);
 /** Nội dung PR để người dùng dán vào trang của host (F10 R6d), đã che secret (INV-12). */
 export const PrContentSchema = z.strictObject({ title: utf8Max(PR_CONTENT_LIMITS.title), body: utf8Max(PR_CONTENT_LIMITS.body) });
 export type PrContent = z.infer<typeof PrContentSchema>;
+/** 2 KB cuối của stderr, đã che secret; chỉ khi lệnh của project đã chạy mà lỗi. */
+const commandStderrTail = utf8Max(PR_CONTENT_LIMITS.stderrTail).optional();
+/** Trả lời của `session.prContent`: nội dung để sao chép, kèm phần cuối stderr để bấm xem (F10 §5). */
+export const PrContentViewSchema = PrContentSchema.extend({ commandStderrTail });
+export type PrContentView = z.infer<typeof PrContentViewSchema>;
 
 /** Output `git.pr` = `step_runs.output_json` (F10 §6). `pushedSha` = `checkedSha` (INV-06); `local` = sha của branch local. */
 export const GitPrOutputSchema = z
@@ -193,8 +198,7 @@ export const GitPrOutputSchema = z
     /** `title`, `body`, `fallbackReason`, `commandStderrTail` chỉ có khi `compare`. */
     ...PrContentSchema.partial().shape,
     fallbackReason: prFallbackReason.optional(),
-    /** 2 KB cuối của stderr, đã che secret; chỉ khi lệnh của project đã chạy mà lỗi. */
-    commandStderrTail: utf8Max(PR_CONTENT_LIMITS.stderrTail).optional(),
+    commandStderrTail,
     /** SHA-256 của khối app vừa viết trong mô tả PR, để lần sau biết khối còn nguyên (R8b). */
     bodyBlockHash: z.string().regex(/^[0-9a-f]{64}$/).optional(),
     /** Đã đẩy tiếp vào PR cũ; `url` là link PR đó. */
@@ -211,6 +215,13 @@ export const GitPrOutputSchema = z
   })
   .refine((o) => (o.continued ? o.kind === 'pr' && o.via === undefined : o.bodyUpdated === undefined), { message: 'continued_only', path: ['continued'] });
 export type GitPrOutput = z.infer<typeof GitPrOutputSchema>;
+
+/** Vì sao không đẩy tiếp được vào PR cũ, khi người dùng có thể chọn "Mở PR mới" (F10 R8b, AC-10-30). Chưa đọc được PR thì không thuộc loại này. */
+export const PR_PUSH_BLOCKS = ['pr_not_open', 'pr_head_moved', 'pr_branch_mismatch'] as const;
+export type PrPushBlock = (typeof PR_PUSH_BLOCKS)[number];
+/** Output của lần chạy `git.pr` bị `failed` vì một trong các lý do trên; lần chạy lỗi vì lý do khác không có output này. */
+export const GitPrBlockedOutputSchema = z.strictObject({ pushBlocked: z.enum(PR_PUSH_BLOCKS) });
+export type GitPrBlockedOutput = z.infer<typeof GitPrBlockedOutputSchema>;
 
 // ───────────────────────── Payload event (F13 R1) ─────────────────────────
 

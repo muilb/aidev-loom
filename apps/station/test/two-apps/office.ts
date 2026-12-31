@@ -11,7 +11,7 @@ import { newId } from '@aidev/station-board/testing';
 import { afterEach, expect } from 'vitest';
 import { ChangeStreams } from '../../src/http/change-streams.ts';
 import { stationRoutes } from '../../src/http/routes.ts';
-import { type StationServer, createStationServer } from '../../src/http/server.ts';
+import { type Route, type StationRequest, type StationServer, createStationServer } from '../../src/http/server.ts';
 import { type StationHome, createHome, openHome, renewCert } from '../../src/setup/home.ts';
 import { tempPath } from '../setup/temp.ts';
 
@@ -56,13 +56,16 @@ export async function openStation() {
   const onError = (e: unknown): void => void errors.push(e);
   const clock = { skewMs: 0 };
   const now = (): number => Date.now() + clock.skewMs;
+  /** Đứng trước mọi đường dẫn trừ `hello`: test cắt mạng, làm mất câu trả lời, hay chen việc khác vào đúng lúc. Không gọi `next` = trạm không nhận gì. */
+  const gate: { pass: (request: StationRequest, next: () => Promise<void>) => Promise<void> } = { pass: (_request, next) => next() };
+  const gated = (route: Route): Route => ({ ...route, handle: (request) => gate.pass(request, async () => route.handle(request)) });
   let port = 0;
   let running: { home: StationHome; server: StationServer; streams: ChangeStreams } | undefined;
 
   async function start(): Promise<void> {
     const home = openHome(dir, now());
     const streams = new ChangeStreams(home.db, onError, now);
-    const server = createStationServer({ cert: home.cert, name: home.config.name, version: '1', routes: stationRoutes(home.db, streams, now), onError });
+    const server = createStationServer({ cert: home.cert, name: home.config.name, version: '1', routes: stationRoutes(home.db, streams, now).map(gated), onError });
     server.on('request', (req) => requests.push(`${req.method} ${req.url}`));
     running = { home, server, streams };
     await listen(server, port);
@@ -84,9 +87,10 @@ export async function openStation() {
   closing.push(stop);
 
   return {
-    dir, requests, errors, clock, now, start, stop,
+    dir, requests, errors, clock, gate, now, start, stop,
     address: `https://127.0.0.1:${port}`,
     db: () => up().home.db,
+    running: () => running !== undefined,
     fingerprint: () => up().home.cert.fingerprint,
     /** Như `station invite <tên>`. */
     invite(name: string): string {

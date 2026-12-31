@@ -13,7 +13,7 @@ const err = (code: Extract<AgentTurnResult, { ok: false }>['code'], retryAfterMs
 });
 
 /** `chain`: số lần `fallback` còn chuyển được. `states`: trạng thái worktree theo từng lần đọc (lần cuối dùng lại). */
-function ctx(results: AgentTurnResult[], o: { chain?: number; with?: object; loop?: boolean; states?: Record<string, string>[]; abortOnFallback?: boolean } = {}) {
+function ctx(results: AgentTurnResult[], o: { chain?: number; with?: object; loop?: boolean; states?: Record<string, string>[]; abortOnFallback?: boolean; noImage?: boolean } = {}) {
   const step = AgentStepSchema.parse({ id: 's', uses: 'agent', ...(o.loop ? { loop: 'input' } : {}), with: { role: 'planner', profile: o.loop ? 'chat' : 'read-only', prompt: 'việc', ...o.with } });
   const calls: AgentTurnRequest[] = [];
   const asked: string[] = [];
@@ -28,8 +28,9 @@ function ctx(results: AgentTurnResult[], o: { chain?: number; with?: object; loo
     agents: {
       run: (req: AgentTurnRequest) => (calls.push(req), Promise.resolve(results.shift() ?? OK)),
       noteRateLimited: () => {},
-      fallback: (role: string, reason: string) => {
-        asked.push(`${role}:${reason}`);
+      fallback: (role: string, reason: string, images?: boolean) => {
+        asked.push(`${role}:${reason}${images ? ':ảnh' : ''}`);
+        if (o.noImage) return Promise.resolve('no_image');
         if (o.abortOnFallback) ac.abort('cancel');
         return Promise.resolve(left-- > 0 ? OTHER : null);
       },
@@ -66,6 +67,24 @@ describe('steps/agent — dự phòng lúc chạy (T-06-57)', () => {
       expect((await agentStep.run(other.c)).status).toBe('failed');
       expect(other.asked).toEqual([]);
     }
+  });
+
+  it('F18 R11: lượt có ảnh → báo cho phần chọn dự phòng biết, agent mới nhận đủ ảnh; không có ảnh thì không báo', async () => {
+    const attachments = [{ kind: 'image' as const, path: 'C:\\anh\\1.png', mediaType: 'image/png' as const }];
+    const req: AgentTurnRequest = { role: 'planner', profile: 'read-only', prompt: 'p', maxTurns: 5, timeoutMin: 1, continueSession: false };
+    const t = ctx([err('quota')]);
+    expect((await runTurnWithRetry(t.c, { ...req, attachments })).ok).toBe(true);
+    expect([t.asked, t.calls.map((c) => c.attachments)]).toEqual([['planner:quota:ảnh'], [attachments, attachments]]);
+    const plain = ctx([err('quota')]);
+    await runTurnWithRetry(plain.c, { ...req, attachments: [] });
+    expect(plain.asked).toEqual(['planner:quota']);
+  });
+
+  it('F18 R11: chỉ còn model không nhận ảnh → giữ mã lỗi, câu lỗi nói rõ là do ảnh', async () => {
+    const t = ctx([err('quota')], { noImage: true });
+    const res = await runTurnWithRetry(t.c, { role: 'planner', profile: 'read-only', prompt: 'p', maxTurns: 5, timeoutMin: 1, continueSession: false, attachments: [{ kind: 'image', path: 'x', mediaType: 'image/png' }] });
+    expect(res).toMatchObject({ ok: false, code: 'quota', message: 'quota — các model dự phòng còn lại không nhận ảnh' });
+    expect(t.calls).toHaveLength(1);
   });
 
   it('F04 R9b: chat không tự chuyển agent', async () => {
