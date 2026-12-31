@@ -7,6 +7,7 @@ import { useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useEngine } from '../../../engine/EngineProvider.tsx';
 import { reread } from '../../../engine/reread.ts';
+import { whileOpen } from '../../../engine/while-open.ts';
 import { visibleCode, visibleName } from '../common/visibleText.ts';
 import { PrCompare } from './PrCompare.tsx';
 
@@ -52,9 +53,7 @@ function usePrState(sessionId: Id) {
   );
   return useQuery({
     queryKey: prKey(sessionId),
-    queryFn: async () => latestPr((await engine.call('session.events', { sessionId, order: 'desc', limit: PR_EVENT_SCAN })).items),
-    // Event chỉ đến khi header đang hiện; quay lại session đã xem thì cache có thể cũ → đọc lại.
-    refetchOnMount: 'always',
+    ...whileOpen(async () => latestPr((await engine.call('session.events', { sessionId, order: 'desc', limit: PR_EVENT_SCAN })).items)),
   });
 }
 
