@@ -15,6 +15,8 @@ import {
   type ToolProfile,
   type Usage4,
 } from '@aidev/contracts';
+import type { BaseHarness, ContractCase, TurnSpec } from './case.ts';
+import { imageCases, type ImageHarness } from './images.ts';
 import { assertTurnInvariants, runTurn, terminalOf, totalUsage } from './turn.ts';
 
 /** Abort phải kết thúc lượt trong 5 s (01 §3.3). */
@@ -36,13 +38,9 @@ export interface ErrorCase {
   input?: Partial<Omit<AgentRunInput, 'signal'>>;
 }
 
-type TurnSpec = { provider: AgentProvider; input?: Partial<Omit<AgentRunInput, 'signal'>> };
-
-export interface ContractHarness {
+export interface ContractHarness extends BaseHarness, ImageHarness {
   /** Tên hiển thị, ví dụ 'claude (replay)'. */
   label: string;
-  /** Input cơ bản (cwd, model, profile, limits) — không có signal. */
-  input(over?: Partial<Omit<AgentRunInput, 'signal'>>): Omit<AgentRunInput, 'signal'>;
   /** Lượt thường. `expectUsage`: tổng usage đúng (đã khử trùng theo message.id). */
   basic(): { provider: AgentProvider; expectUsage?: Usage4; expectText?: RegExp };
   /** Lượt chỉ kết thúc khi bị abort. `released()`: tài nguyên vendor (process, query) đã đóng. */
@@ -92,12 +90,6 @@ export interface ContractHarness {
   writeProbe?(): Promise<boolean>;
   /** Bỏ case timeout (chế độ thật: tốn token). */
   skipTimeout?: boolean;
-}
-
-export interface ContractCase {
-  name: string;
-  run(): Promise<void>;
-  timeoutMs?: number;
 }
 
 function manifestCases(h: ContractHarness): ContractCase[] {
@@ -395,5 +387,5 @@ function pick(e: ReturnType<typeof terminalOf>): { type: string; code?: string }
 
 /** Toàn bộ case contract cho một provider. */
 export function providerContract(h: ContractHarness): ContractCase[] {
-  return [...manifestCases(h), ...turnCases(h), ...errorCases(h), ...sessionNotFoundCases(h), ...profileCases(h), ...capabilityCases(h), ...structuredCases(h), ...contextUsageCases(h)];
+  return [...manifestCases(h), ...turnCases(h), ...errorCases(h), ...sessionNotFoundCases(h), ...profileCases(h), ...capabilityCases(h), ...structuredCases(h), ...contextUsageCases(h), ...imageCases(h)];
 }

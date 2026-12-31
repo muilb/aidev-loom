@@ -1,11 +1,12 @@
 // Giao agent sửa theo góp ý (F10 R8b, R14, INV-10; T-10-39): bốn điều kiện, góp ý đã đổi, một session sửa mỗi PR.
-import { type ApiInput, type ApiOutput, PR_FIX_ANSWER_MAX, prFeedbackRequest, type PrFeedbackItem, prFeedbackHashInput, type PrReading } from '@aidev/contracts';
+import { type ApiInput, type ApiOutput, PR_FIX_ANSWER_MAX, PR_PUSH_BLOCKS, prFeedbackRequest, type PrFeedbackItem, prFeedbackHashInput, type PrReading } from '@aidev/contracts';
 import { readSnapshotBrief, requireSessionRow, toDetail } from '@aidev/kernel';
 import { type Harness, harness } from '@aidev/kernel/testing';
 import { createHash } from 'node:crypto';
 import { afterEach, describe, expect, it } from 'vitest';
 import type { PrRead } from '@aidev/service-pr-feedback';
 import type { PrFixInput } from '@aidev/service-pr-fix';
+import type { ReworkPort } from '@aidev/service-board';
 import { connectPrFeedback } from '../src/pr-feedback.ts';
 
 let env: Harness;
@@ -50,7 +51,9 @@ function setup({ card = null as string | null } = {}) {
   const crash = { afterCreated: false };
   /** `before` chạy ngay trước khi lõi ghi session. */
   const stop = { count: 0, before: () => {} };
+  const rework: { port?: ReworkPort } = {};
   connectPrFeedback(env.router, {
+    onRework: (port) => (rework.port = port),
     read: () => Promise.resolve(remote.next), cardInReview: () => Promise.resolve(card), stops: () => stop.count,
     fork: (input, onCreated) => {
       forks.push(input);
@@ -68,11 +71,18 @@ function setup({ card = null as string | null } = {}) {
   const start = (over: Partial<Start> = {}) => env.call('pr.feedback.start', { sessionId: A, headSha: HEAD, items: pick(item('1')), frameId: FRAME, ...over });
   const refused = (over: Partial<Start> = {}) => start(over).then(() => 'đã giao', (e: { error: { code: string; reason?: string } }) => [e.error.code, e.error.reason]);
   return {
+    rework: () => rework.port?.look(A), refreshRework: (ms: number) => rework.port?.refresh(A, ms),
     db, forks, givenTo, givenInside, crash, stop, start, refused, pushed, reading,
     remote: (over: Partial<PrReading>, more: Partial<Read> = {}) => void (remote.next = { reading: reading(over), foreign: null, newPrReason: null, rate: null, ...more }),
     fail: (error: 'offline' | 'gh_missing') => void (remote.next = { error, rate: null }),
     end: (sid: string) => db.prepare("UPDATE sessions SET state = 'succeeded' WHERE id = ?").run(sid),
     ran: (sid: string, n: number, output: object) => db.prepare("INSERT INTO step_runs (id, session_id, step_id, attempt, iteration, state, output_json) VALUES (?, ?, ?, 1, 1, 'passed', ?)").run(`a${n}${sid}`, sid, `s${n}`, JSON.stringify(output)),
+    /** Bước `pr` của session sửa vừa lỗi, session dừng và chạy tiếp được. */
+    failed: (sid: string, n: number, output: object | null, resumable = 1) => {
+      db.prepare("INSERT INTO step_runs (id, session_id, step_id, attempt, iteration, state, output_json) VALUES (?, ?, 'pr', ?, 1, 'failed', ?)").run(`b${n}${sid}`, sid, n, output && JSON.stringify(output));
+      db.prepare("UPDATE sessions SET state = 'failed', state_reason = 'workspace_error', resumable = ?, workspace_pin_json = json_set(workspace_pin_json, '$.continues', json(?)) WHERE id = ?").run(resumable, JSON.stringify({ prUrl: PR, branch: 'aidev/an/1-dang-nhap', sha: HEAD }), sid);
+    },
+    blocked: (sid: string) => env.call<ApiOutput<'pr.pushBlocked'>>('pr.pushBlocked', { sessionId: sid }),
     summary: (sid: string) => env.call<ApiOutput<'pr.fixSummary'>>('pr.fixSummary', { sessionId: sid }),
     view: () => env.call<ApiOutput<'pr.feedback'>>('pr.feedback.refresh', { sessionId: A }),
   };
@@ -133,6 +143,24 @@ it('AC-10-40: PR đang có session sửa, hoặc bấm giao hai lần liền →
   expect(t.forks).toHaveLength(1);
 });
 
+it('AC-17-42, AC-17-44: lần sửa của thẻ hỏi cùng kho góp ý và cùng điều kiện; không tra lại bảng; đọc hỏng thì báo chưa đọc được', async () => {
+  const t = setup({ card: CARD });
+  expect(await t.rework()).toMatchObject({ prUrl: PR, headSha: null, block: 'pr_unreadable' });
+  await t.refreshRework(0);
+  expect(await t.rework()).toEqual({ prUrl: PR, headSha: HEAD, branch: 'aidev/an/1-dang-nhap', newPrReason: null, foreign: null, block: null });
+  t.fail('offline');
+  await t.refreshRework(60_000);
+  expect((await t.rework())?.block).toBeNull();
+  await t.refreshRework(0);
+  expect(await t.rework()).toMatchObject({ headSha: HEAD, block: 'pr_unreadable' });
+  t.remote({ state: 'merged' });
+  await t.refreshRework(0);
+  expect(await t.rework()).toMatchObject({ newPrReason: 'pr_not_open', block: null });
+  t.remote({});
+  await t.start();
+  expect(await t.rework()).toMatchObject({ block: 'fix_running' });
+});
+
 it('AC-10-41: vòng hai tách từ session của vòng một và dùng yêu cầu gốc, không lặp góp ý cũ', async () => {
   const t = setup();
   await t.start();
@@ -161,6 +189,48 @@ it('AC-10-42: tóm tắt lần sửa = lời kể cuối của agent đã che se
   const long = await t.summary(fix);
   expect([long?.cut, long?.answer.length, long?.answer.startsWith('đầu'), long?.answer.endsWith('G2: không sửa')]).toEqual([true, PR_FIX_ANSWER_MAX, false, true]);
   expect(await t.summary(A)).toBeNull();
+});
+
+describe('AC-10-30: lý do không đẩy tiếp được', () => {
+  it.each(PR_PUSH_BLOCKS)('%s → trả đúng mã và link PR cũ, đọc từ dữ liệu đã lưu', async (reason) => {
+    const t = setup();
+    await t.start();
+    t.failed(id('F1'), 1, { pushBlocked: reason });
+    expect(await t.blocked(id('F1'))).toEqual({ prUrl: PR, reason });
+  });
+
+  it('dừng vì lỗi git khác, kể cả sau một lần bị chặn → null', async () => {
+    const t = setup();
+    await t.start();
+    const fix = id('F1');
+    t.failed(fix, 1, { pushBlocked: 'pr_head_moved' });
+    t.failed(fix, 2, null);
+    expect(await t.blocked(fix)).toBeNull();
+    t.failed(fix, 3, { message: '[pr_head_moved] x' });
+    expect(await t.blocked(fix)).toBeNull();
+  });
+
+  it('đã chạy tiếp, hoặc đã bỏ PR cũ, hoặc không chạy tiếp được → null', async () => {
+    const t = setup();
+    await t.start();
+    const fix = id('F1');
+    t.failed(fix, 1, { pushBlocked: 'pr_not_open' }, 0);
+    expect(await t.blocked(fix)).toBeNull();
+    t.failed(fix, 2, { pushBlocked: 'pr_not_open' });
+    t.db.prepare("UPDATE sessions SET workspace_pin_json = json_remove(workspace_pin_json, '$.continues') WHERE id = ?").run(fix);
+    expect(await t.blocked(fix)).toBeNull();
+    t.failed(fix, 3, { pushBlocked: 'pr_not_open' });
+    t.db.prepare("UPDATE sessions SET state = 'queued' WHERE id = ?").run(fix);
+    expect(await t.blocked(fix)).toBeNull();
+  });
+
+  it('F03 R1c: lần sau bị chặn không làm mất link PR của lần đã đẩy', async () => {
+    const t = setup();
+    await t.start();
+    t.pushed(id('F1'));
+    t.failed(id('F1'), 2, { pushBlocked: 'pr_not_open' });
+    expect(JSON.parse(requireSessionRow(t.db, id('F1')).prOutputJson ?? 'null')).toMatchObject({ kind: 'pr', url: PR });
+  });
 });
 
 it('R14: ghi góp ý đã giao cùng transaction với việc tạo session: hỏng giữa chừng thì không còn gì, giao lại được', async () => {

@@ -20,7 +20,7 @@ Sau đó workflow **chạy tự động**, chỉ dừng ở các điểm cần n
 
 ## 4. Hành vi
 - R1. Mở hộp thoại **Session mới** bằng `Ctrl+N` hoặc nút `+` ở sidebar. Project mặc định = project đang chọn ở sidebar.
-- R2. **Ô yêu cầu**: văn bản nhiều dòng, là đầu vào chính của session (`session.request`). Workflow dùng nó qua `{{session.request}}`.
+- R2. **Ô yêu cầu**: văn bản nhiều dòng, là đầu vào chính của session (`session.request`). Workflow dùng nó qua `{{session.request}}`. Đính kèm ảnh và file chữ: F18 (Phase 3).
   - Workflow khai báo `input.request: required | optional | none` (02 §3.2). Nếu `none`, ô yêu cầu bị ẩn.
   - Đính kèm đường dẫn file trong project bằng `@` (chỉ chèn đường dẫn).
 - R3. **Chọn workflow**: danh sách nhóm theo nguồn (built-in / của tôi / project). Mỗi dòng gồm tiêu đề, mô tả ngắn, số bước, nhãn nguồn. Có ô lọc theo tên/mô tả.
@@ -52,7 +52,7 @@ Sau đó workflow **chạy tự động**, chỉ dừng ở các điểm cần n
   Chặn (nút Bắt đầu vô hiệu, có lý do): project cần tin cậy lại (F12 R2b), `requires` không thoả, thiếu danh tính git cho workflow có bước ghi file.
 
   Workflow có bước `check` mà repo chưa có `.aidev/checks.yaml` (F08 R6) → lỗi kèm liên kết "Mở tab Checks" của đúng project, nơi có nút "Đề xuất từ repo" (F08 R12; Phase 3).
-- R8. **Bắt đầu**: nút hoặc `Ctrl+Enter` (với workflow `chat`: `Enter` gửi, `Shift+Enter` xuống dòng). Bấm là hộp thoại đóng và sang màn Sessions ngay, hiện tiêu đề, yêu cầu và "Đang tạo session"; tạo xong → màn đó thành session (F03), chọn trong sidebar. Người dùng rời đi trong lúc chờ thì không bị kéo lại, session vẫn được tạo. Không tạo được → về vị trí trước đó, hộp thoại mở lại với nội dung đã nhập và lỗi. Mọi lần kiểm khi tạo (R7, 02 §3.9) vẫn xong trước khi session được ghi. Cửa sổ phụ của một session (F16 R12): hộp thoại đóng khi tạo xong. Workflow chạy tự động theo snapshot.
+- R8. **Bắt đầu**: nút hoặc `Ctrl+Enter` (với workflow `chat`: `Enter` gửi, `Shift+Enter` xuống dòng). Bấm là hộp thoại đóng và sang màn Sessions ngay, hiện tiêu đề, yêu cầu và "Đang tạo session"; tạo xong → màn đó thành session (F03), chọn trong sidebar. Người dùng rời đi trong lúc chờ thì không bị kéo lại, session vẫn được tạo. Không tạo được → về vị trí trước đó, hộp thoại mở lại với nội dung đã nhập, file đính kèm (F18 R4) và lỗi. Mọi lần kiểm khi tạo (R7, 02 §3.9) vẫn xong trước khi session được ghi. Cửa sổ phụ của một session (F16 R12): hộp thoại đóng khi tạo xong. Workflow chạy tự động theo snapshot.
 - R9. **Tiêu đề session** mặc định:
   - dòng đầu của yêu cầu, cắt 60 ký tự;
   - không có yêu cầu → `<tiêu đề workflow> — <tham số chính>`, cắt 60 ký tự. **Tham số chính** = tham số `required` đầu tiên theo thứ tự khai báo; không có → tham số đầu tiên đang có giá trị; giá trị `list` nối bằng ", "; không có tham số nào có giá trị → chỉ tiêu đề workflow.

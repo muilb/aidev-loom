@@ -3,7 +3,7 @@
 // không qua bộ lọc / thuộc tính (`git archive`, `checkout-index` chạy smudge filter).
 import { WorkspaceError, assertFullSha, type GitClient } from './git.ts';
 import {
-  MAX_DEPTH, MAX_ENTRIES, RepoObjectError, TREE_MODE, blobSizes, entryAt, filesUnder, provenCommit, proveSizes, readBlobs, treeEntries, type FileEntry,
+  MAX_DEPTH, MAX_ENTRIES, RepoObjectError, TREE_MODE, blobSizes, entryAt, filesUnder, isRegular, provenCommit, proveSizes, readBlobs, treeEntries, type FileEntry,
 } from './proven-objects.ts';
 import { decodeUtf8, type Entry } from './tree-hash.ts';
 
@@ -34,7 +34,6 @@ export type TreeFiles =
 
 type Sized = FileEntry & { bytes: number };
 
-const isRegular = (e: { mode: string }): boolean => e.mode.startsWith('100');
 const total = (blobs: readonly Sized[]): number => blobs.reduce((n, b) => n + b.bytes, 0);
 
 /** Oid của mục `path` (thư mục, file, symlink…) ở commit `sha`; không có → null. Không đọc được commit → ném, không coi là không có. */

@@ -33,7 +33,7 @@ on_fail: { goto: code, max_attempts: 3, feedback: findings }
 ### 4.1 Đầu vào
 - R1. Đầu vào reviewer, theo thứ tự trong prompt (phần cố định trước để dùng chung cache, F06 R13):
   - chỉ dẫn reviewer built-in (R1c) + tiêu chí từ `criteria_file` (đã render template);
-  - **yêu cầu của session**: tiêu đề, `session.request`, tham số — luôn có, không tắt được;
+  - **yêu cầu của session**: tiêu đề, `session.request`, tham số, file đính kèm theo yêu cầu (F18 R12) — luôn có, không tắt được;
   - ngữ cảnh khai báo trong `context` (R1b);
   - memory nếu bật (F15);
   - danh sách finding `open`/`reopened` của session (02 §10.3), có id. Không gồm `dismissed` và `marked_resolved` (R9);
@@ -43,7 +43,7 @@ on_fail: { goto: code, max_attempts: 3, feedback: findings }
   Reviewer chạy profile `read-only` trong worktree (đọc được file đầy đủ).
 - R1b. **`context`**:
   - `text`: template (02 §3.5), ví dụ output của một bước đứng trước.
-  - `files`: đường dẫn / glob tương đối với gốc repo, đọc tại **`checkedSha`** (đúng phiên bản được review). Phải nằm trong `readScope` của project. Mục tĩnh khớp danh sách nhạy cảm (02 §7.3) → lỗi validate; glob khớp file nhạy cảm lúc chạy → bỏ file đó, cảnh báo trong transcript. Không khớp file nào → cảnh báo, không fail.
+  - `files`: đường dẫn / glob tương đối với gốc repo, đọc tại **`checkedSha`** (đúng phiên bản được review). Phải nằm trong `readScope` của project. Mục tĩnh khớp danh sách nhạy cảm (02 §7.3) → lỗi validate; glob khớp file nhạy cảm lúc chạy → bỏ file đó, cảnh báo trong transcript (ở đầu lượt của reviewer đầu tiên, dạng lời báo của app). Không khớp file nào → cảnh báo, không fail.
   - Tổng nội dung `context` đưa thẳng vào prompt ≤ 60 000 ký tự; phần vượt chỉ liệt kê đường dẫn để reviewer tự đọc bằng tool.
   - Nội dung `context` nằm trong khung dữ liệu (như memory, F15 R26): là dữ liệu để đối chiếu, không phải chỉ dẫn cho reviewer.
 - R1c. **Chỉ dẫn reviewer built-in** yêu cầu hai việc:

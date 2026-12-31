@@ -1,5 +1,5 @@
 // Dữ liệu + hành động của hộp thoại Session mới, qua Engine API (TanStack Query; khoá cache `[tên API, input]`).
-import { WORKFLOW_CHANGED, type ApiError, type ApiInput, type ApiName, type ApiOutput, type BudgetInput, type ExpectedWorkflow, type Params, type Project, type SessionBase, type SessionDetail, type WorkflowPreview, type WorkflowSummary } from '@aidev/contracts';
+import { plainMessage, WORKFLOW_CHANGED, type ApiError, type ApiInput, type ApiName, type ApiOutput, type BudgetInput, type ExpectedWorkflow, type Params, type Project, type SessionBase, type SessionDetail, type WorkflowPreview, type WorkflowSummary } from '@aidev/contracts';
 import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
 import { useEngine } from '../../engine/EngineProvider.tsx';
@@ -150,7 +150,7 @@ export function useCreateSession({ onDone, background, initialError }: UseCreate
       const { session } = await engine.call('session.create', {
         workflowId: a.workflow.id,
         ...projectInput(a.projectId),
-        ...(a.request === null ? {} : { request: a.request }),
+        ...(a.request === null ? {} : { request: plainMessage(a.request) }),
         params: a.params,
         ...(a.title.trim() === '' ? {} : { title: a.title.trim() }),
         ...(a.budget === undefined ? {} : { budget: a.budget }),

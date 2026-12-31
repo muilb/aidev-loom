@@ -45,7 +45,8 @@ const TEST = /(^|\/)(test|tests|e2e)\/|\.test\.tsx?$/;
 const LEVEL2: [RegExp, string][] = [
   [/^packages\/contracts\//, 'contracts'],
   [/^packages\/kernel\//, 'kernel'],
-  [/^packages\/services\/(?!views\/)/, 'services/* (trừ views, ADR-013 §5)'],
+  [/^packages\/services\/(?!(?:session-)?views\/)/, 'services/* (trừ views và session-views, ADR-013 §5, ADR-035)'],
+  [/^packages\/services\/session-views\/src\/git-config-failure\.ts$/, 'session-views: chọn trường được che (ADR-035)'],
   [/^apps\/station\//, 'apps/station (ADR-019 §2)'],
   [/^packages\/station-board\//, 'station-board (ADR-025)'],
   [/^packages\/adapters\/(isolation|process)\//, 'adapters/isolation|process'],
@@ -69,6 +70,7 @@ const LEVEL0: [RegExp, string][] = [
 
 const LEVEL1: [RegExp, string][] = [
   [/^packages\/services\/views\//, 'services/views (read model, ADR-013 §5)'],
+  [/^packages\/services\/session-views\//, 'services/session-views (read model, ADR-035)'],
   [/^packages\/steps\//, 'steps'],
   [/^apps\/ui\//, 'ui'],
   [/^packages\/adapters\//, 'adapters (ngoài danh sách mức 2)'],

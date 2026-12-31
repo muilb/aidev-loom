@@ -15,31 +15,31 @@ const add = (id: string, pr: string | null, over = {}) => madeSession(env.db, { 
 it('lấy đúng session đã tạo PR bị yêu cầu sửa, kể cả khi có session mới hơn', () => {
   add(ID, PR1);
   add(EPOCH, PR2);
-  expect([previousSession(env.db, reworked(PR1)), previousSession(env.db, reworked(PR1, PR2))]).toEqual([ID, EPOCH]);
+  expect([previousSession(env.db, LOCAL, reworked(PR1)), previousSession(env.db, LOCAL, reworked(PR1, PR2))]).toEqual([ID, EPOCH]);
 });
 
 it('thẻ chưa có lần sửa, hoặc máy này chưa làm thẻ → không có session trước', () => {
-  expect(previousSession(env.db, reworked(PR1))).toBeNull();
+  expect(previousSession(env.db, LOCAL, reworked(PR1))).toBeNull();
   add(ID, PR1, { cardId: 'thẻ khác' });
-  expect(previousSession(env.db, reworked(PR1))).toBeNull();
+  expect(previousSession(env.db, LOCAL, reworked(PR1))).toBeNull();
   add(EPOCH, PR1);
-  expect(previousSession(env.db, reworked())).toBeNull();
+  expect(previousSession(env.db, LOCAL, reworked())).toBeNull();
 });
 
 it('PR gần nhất do máy khác làm → không tách từ session cũ hơn ở máy này', () => {
   add(ID, PR1);
-  expect(previousSession(env.db, reworked(PR1, PR2))).toBeNull();
+  expect(previousSession(env.db, LOCAL, reworked(PR1, PR2))).toBeNull();
 });
 
 it('session chưa tới bước tạo PR hoặc không có worktree → bỏ qua', () => {
   add(ID, null);
   add(EPOCH, PR1, { worktree: false });
-  expect(previousSession(env.db, reworked(PR1))).toBeNull();
+  expect(previousSession(env.db, LOCAL, reworked(PR1))).toBeNull();
 });
 
 it('máy không tự tạo được PR, link do người dán → chỉ tin khi máy này làm đủ số lần đã review', () => {
   add(ID, 'local');
-  expect([previousSession(env.db, reworked(PR1)), previousSession(env.db, reworked(PR1, PR2))]).toEqual([ID, null]);
+  expect([previousSession(env.db, LOCAL, reworked(PR1)), previousSession(env.db, LOCAL, reworked(PR1, PR2))]).toEqual([ID, null]);
   add(EPOCH, 'local');
-  expect(previousSession(env.db, reworked(PR1, PR2))).toBe(EPOCH);
+  expect(previousSession(env.db, LOCAL, reworked(PR1, PR2))).toBe(EPOCH);
 });

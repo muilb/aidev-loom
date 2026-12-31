@@ -1,8 +1,8 @@
-// T-05-06 trên bản đóng gói E2E, engine thật + git thật: màn Workflows chỉ đọc với repo có `.aidev/workflows/` gồm một workflow
+// T-05-06 trên bản đóng gói E2E, engine thật + git thật: màn Workflows với repo có `.aidev/workflows/` gồm một workflow
 // mới (`release-notes`) và một bản ghi đè built-in `implement` (chép `workflows/implement.yaml` của app, đổi tiêu đề và
 // `max_attempts` để phân biệt). Màn hiện nhóm built-in và nhóm project, nhãn "ghi đè" ở cả hai dòng `implement`; Xem trước
-// của `implement` có `test` ghi "trượt thì quay lại code" và bước `policy` tự chèn hiện mờ (viền đứt, chữ nhạt, kèm chữ "tự chèn"); không có nút
-// Lưu / Nhân bản / Dry-run (F05 AC-05-09, AC-05-15). Không chụp ảnh chuẩn (ảnh màn Workflows thuộc phase1-exit.e2e.ts).
+// của `implement` có `test` ghi "trượt thì quay lại code" và bước `policy` tự chèn hiện mờ (viền đứt, chữ nhạt, kèm chữ "tự chèn"); workflow
+// built-in và project chỉ đọc: có Nhân bản, không có Lưu / Xoá (F05 R2, AC-05-09; T-05-28). Không chụp ảnh chuẩn (ảnh màn Workflows thuộc phase1-exit.e2e.ts).
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -58,7 +58,7 @@ test.afterAll(cleanupTmp);
 // Khởi động exe dưới Playwright mất tới ~30 s trên máy dev.
 test.describe.configure({ timeout: 180_000 });
 
-test('AC-05-15, AC-05-09: màn Workflows hiện nhóm built-in và project, "ghi đè" ở cả hai dòng; Xem trước implement có test ghi trượt thì quay lại code, policy tự chèn mờ; không có Lưu / Nhân bản / Dry-run', async () => {
+test('F05 R1, R2, AC-05-09: màn Workflows hiện nhóm built-in và project, "ghi đè" ở cả hai dòng; Xem trước implement có test ghi trượt thì quay lại code, policy tự chèn mờ; chỉ đọc: có Nhân bản, không có Lưu / Xoá', async () => {
   const p = repoWithRemote('aidev wf screen ', repoFiles());
   const { app, win } = await launch({ AIDEV_HOME: tmp('aidev wf screen home ') });
   try {
@@ -67,7 +67,7 @@ test('AC-05-15, AC-05-09: màn Workflows hiện nhóm built-in và project, "ghi
     await expect(win.getByRole('heading', { level: 1, name: 'Workflows' })).toBeVisible();
     await win.getByRole('combobox', { name: 'Project của màn này' }).selectOption(projectId);
 
-    // Danh sách: hai nhóm theo nguồn (AC-05-15).
+    // Danh sách: hai nhóm theo nguồn (F05 R1).
     const builtIn = win.getByRole('region', { name: 'built-in', exact: true });
     const project = win.getByRole('region', { name: `project:${PROJECT}`, exact: true });
     await expect(builtIn).toBeVisible();
@@ -120,9 +120,9 @@ test('AC-05-15, AC-05-09: màn Workflows hiện nhóm built-in và project, "ghi
     await expect(steps(win).locator('tbody tr')).toHaveCount(1);
     await expect(stepItem(win, 0)).toContainText('gom-commit');
 
-    // Màn chỉ đọc (AC-05-15): không có nút Lưu / Nhân bản / Dry-run ở đâu trên màn.
-    await expect(win.getByRole('button', { name: /^(Lưu|Nhân bản|Dry-run)$/i })).toHaveCount(0);
-    await expect(win.getByRole('button', { name: /dry-run|nhân bản/i })).toHaveCount(0);
+    // Workflow của project chỉ đọc (F05 R2, R3): sửa thì phải Nhân bản, app không ghi vào repo.
+    await expect(win.getByRole('button', { name: 'Nhân bản', exact: true })).toHaveCount(1);
+    await expect(win.getByRole('button', { name: /^(Lưu|Xoá)$/ })).toHaveCount(0);
   } finally {
     await app.close();
   }

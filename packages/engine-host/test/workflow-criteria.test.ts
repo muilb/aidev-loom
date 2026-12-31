@@ -106,3 +106,13 @@ it('T-07-02, F05 R7: chạy thử workflow có criteria_file và vai trò review
   const out = await e.send<{ runs: object[]; end: object }>('query', 'workflow.dryRun', { yaml, prompts: [FILE], scenario: {} });
   expect(out).toMatchObject({ runs: [{ stepId: 'r', result: 'passed' }], end: { state: 'succeeded' } });
 });
+
+it('T-07-02, T-05-38: mở file prompt mà workflow khác dùng làm criteria_file → có tên trong usedBy, sửa rồi lưu thì từ chối', async () => {
+  const e = boot();
+  await e.save(REVIEW, [{ ...FILE, path: 'prompts/Chung.md' }]);
+  const open = await e.send<{ hash: string; usedBy: string[] }>('query', 'workflow.promptFile', { path: FILE.path });
+  expect(open.usedBy).toEqual(['soat']);
+  const save = (text: string) => e.send('command', 'workflow.save', { yaml: AGENT, prompts: [{ ...FILE, text }], expectedHash: null, opened: [{ path: FILE.path, hash: open.hash }] });
+  await expect(save('sửa')).rejects.toThrow('prompt_in_use');
+  await expect(save(FILE.text)).resolves.toBeDefined();
+});

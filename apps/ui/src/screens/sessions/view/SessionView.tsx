@@ -21,6 +21,7 @@ import type { DiffTarget } from '../checks/ReviewCards.tsx';
 import { useSessionChecks } from '../checks/useSessionChecks.ts';
 import { useSessionReviews } from '../checks/useSessionReviews.ts';
 import { GitConfigFailure } from '../git-config/GitConfigFailure.tsx';
+import { PushBlocked } from '../../pr-feedback/PushBlocked.tsx';
 import { NeedYou } from '../need-you/NeedYou.tsx';
 import type { CardTarget } from '../../../components/approval/blocks.tsx';
 import { diffFileCount } from '../changes/model.ts';
@@ -114,6 +115,7 @@ function WorkflowSessionView({ session, onOpenInNewWindow, onOpenSession, eventT
       <SessionHeader session={session} steps={steps} onOpenInNewWindow={onOpenInNewWindow} onOpenApproval={() => focusApproval.current?.()} />
       <StepStrip sessionId={session.id} q={stepsQuery} waiting={session} selected={filter} onSelect={setFilter} />
       <GitConfigFailure session={session} />
+      <PushBlocked session={session} />
       <ChangesLimit session={session} steps={steps} />
       <StuckReview session={session} steps={steps} />
       <div className="sv-main">

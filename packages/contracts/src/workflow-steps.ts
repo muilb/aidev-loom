@@ -4,6 +4,7 @@ import { z } from 'zod';
 import { CheckWithSchema, PolicyWithSchema } from './checks.ts';
 import { DecideWithSchema } from './decide.ts';
 import { ApprovalWithSchema, InputWithSchema } from './human.ts';
+import { ReviewStepWithSchema } from './review.ts';
 import { templatePaths } from './workflow-expr.ts';
 import { AgentStepWithSchema, WorkflowSchema } from './workflow.ts';
 import type { ValidateWorkflowOptions } from './workflow-validate.ts';
@@ -34,6 +35,7 @@ function beforeRender(schema: StepSchema, templateMax?: string): StepSchema {
 const RAW_WITH: ReadonlyMap<string, StepSchema> = new Map(Object.entries<StepSchema>({
   agent: AgentStepWithSchema, approval: ApprovalWithSchema, check: CheckWithSchema, decide: DecideWithSchema,
   'git.commit': GitCommitWithSchema, 'git.pr': GitPrWithSchema, input: InputWithSchema, policy: PolicyWithSchema,
+  review: ReviewStepWithSchema,
 }));
 const STEP_WITH: ReadonlyMap<string, StepSchema> = new Map([...RAW_WITH].map(([uses, schema]) => [uses, beforeRender(schema, uses === 'decide' ? 'state' : undefined)]));
 
