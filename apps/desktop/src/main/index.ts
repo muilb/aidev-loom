@@ -13,6 +13,7 @@ import { startEngine } from './engine.ts';
 import { superviseEngine } from './engine-supervisor.ts';
 import { hardenSession, hardenWebContents } from './hardening.ts';
 import { mainLogFile, resolveHome } from './home.ts';
+import { pingEngine } from './engine-ping.ts';
 import { createLog } from './log.ts';
 import { OS_KEY_ARG, OS_KEY_TIMEOUT_MS, ensureOsKey, isOsKeyHelper, runOsKeyHelper } from './os-key.ts';
 import { APP_SCHEME, serveRendererRequest } from './renderer-protocol.ts';
@@ -127,14 +128,7 @@ async function onReady(instance: SingleInstance): Promise<void> {
     });
   });
 
-  // Kiểm sức khoẻ engine lúc khởi động: smoke test bản phát hành đọc sự kiện `engine:pong` trong log.
-  engine.ready
-    .then(async () => {
-      const t = Date.now();
-      await engine.call('ping', {});
-      log('engine:pong', { ms: Date.now() - t });
-    })
-    .catch((e: unknown) => log('engine:error', { message: e instanceof Error ? e.message : String(e) }));
+  void pingEngine(engine, log);
 
   work.start();
 }
