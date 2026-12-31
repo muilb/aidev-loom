@@ -22,9 +22,11 @@ export function createCatchUp(watches: Watches, cache: BoardCache, open: (projec
     return board !== null && (board.cards.some((c) => c.card.id === cardId) || board.sprints.some((s) => s.id === sprintId));
   }
 
+  /** Chờ tin của trạm. Luồng tin không nối, hay đứt lúc đang chờ, thì tin không tới: khỏi chờ. */
   const arrived = (projectId: string, w: Watch): Promise<void> => new Promise((done) => {
     const timer = setTimeout(done, CATCH_UP_MS).unref();
-    w.moved = () => void (behind(projectId, w) || (clearTimeout(timer), done()));
+    w.moved = () => void ((behind(projectId, w) && w.stream === 'live') || (clearTimeout(timer), done()));
+    w.moved();
   });
 
   async function catchUp(projectId: string, w: Watch): Promise<void> {
