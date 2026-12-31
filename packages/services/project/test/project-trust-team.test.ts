@@ -107,6 +107,18 @@ describe('service-project — tin cậy lệnh guard của bản nhóm (T-12-50)
     expect(t.required()).toHaveLength(1);
   });
 
+  it('AC-10-26, INV-21: đồng đội đổi `pr.create` trên origin → cần tin cậy lại, có lệnh cũ và mới; chưa tin cậy lại thì không tạo được session', async () => {
+    const prYaml = (...create: string[]) => ({ '.aidev/project.yaml': { schema: 'aidev/project@1', pr: { create } } });
+    const t = await setup(prYaml('glab', 'cu'), prYaml('glab', 'cu'), true);
+    const prCmd = (run: string): TrustCommand => ({ kind: 'pr.create', name: 'pr.create', run, file: '.aidev/project.yaml' });
+    expect((await t.info()).commands).toEqual([prCmd('glab cu')]);
+    await t.trust();
+    expect(await t.check()).toBeNull();
+    t.set(TEAM, 'd', prYaml('glab', 'moi'));
+    expect(await t.info()).toMatchObject({ state: 'needs_retrust', diff: { added: [], removed: [], changed: [{ before: prCmd('glab cu'), after: prCmd('glab moi'), lastCommit: { author: 'Mai' } }] } });
+    expect(await t.check()).toMatchObject({ code: 'trust_required' });
+  });
+
   it('INV-21: không đọc được bản nhóm (git lỗi / file hỏng) → chưa tin cậy ở mọi chỗ, không event; đọc lại được, lệnh như cũ → đã tin cậy', async () => {
     const t = await setup(CHECKS, guards(['nhom', 'n.js']));
     await t.trust();

@@ -17,6 +17,15 @@ export function webUrlOf(remoteUrl: string): string | null {
   return m ? `https://${m[1]}/${m[2]}` : null;
 }
 
+/** Link PR của GitHub: host, chủ, tên repo, số. */
+export const PR_LINK = /^https:\/\/([^/?#@]+)\/([\w.-]+)\/([\w.-]+)\/pull\/(\d{1,9})\/?$/;
+
+/** Hai link cùng một PR: so host, chủ, tên repo (GitHub không phân biệt hoa thường) và số, bỏ qua `/` ở cuối. Không phải link PR của GitHub thì so nguyên văn. */
+export function samePr(a: string, b: string): boolean {
+  const key = (url: string) => PR_LINK.exec(url)?.slice(1).join('/').toLowerCase();
+  return a === b || (key(a) !== undefined && key(a) === key(b));
+}
+
 /**
  * Loại host đang áp. `auto` (hoặc không khai báo) đoán theo tên host: có nhãn `gitlab` hoặc `gitlab-…` → GitLab, `bitbucket.org`
  * → Bitbucket Cloud, còn lại → GitHub. Host tự dựng ở tên miền khác phải khai báo.

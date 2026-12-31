@@ -6,7 +6,7 @@ import {
   APP_BUDGET_CAP, ApiFailure, DEFAULT_CHAT_BUDGET, DEFAULT_DECISION_BUDGET, apiError, type Budget, type BudgetInput, type BudgetSettings,
   type DecisionUsageTotals, type SessionUsage,
 } from '@aidev/contracts';
-import type { Emit } from '../events/index.ts';
+import type { Emit } from '@aidev/event-log';
 import type { KernelRouter, KernelServices } from '../services.ts';
 import { requireSessionRow, ZERO_DECISION_USAGE, ZERO_SESSION_USAGE, type SessionRow } from '../session/repo.ts';
 import type { RuntimeSettings } from '../session/runtime.ts';

@@ -6,8 +6,8 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { hostGuardEnv } from '../src/guard/index.ts';
-import { canonicalize, type PathEnv } from '../src/guard/paths.ts';
+import { hostGuardEnv } from '../src/index.ts';
+import { canonicalize, type PathEnv } from '../src/paths.ts';
 
 function pathEnvFor(cwd: string): PathEnv {
   const h = hostGuardEnv();

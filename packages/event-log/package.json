@@ -1,0 +1,17 @@
+{
+  "name": "@aidev/event-log",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Ghi event, nối và kiểm chuỗi băm (F13). Nằm dưới lõi, chỉ dựa vào contracts; nơi khác lấy qua `@aidev/kernel` (ADR-038).",
+  "exports": {
+    ".": "./src/index.ts",
+    "./testing": "./test/helpers/sqlite-db.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "dependencies": {
+    "@aidev/contracts": "workspace:*"
+  }
+}

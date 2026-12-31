@@ -1,8 +1,8 @@
 // T-06-04: guard gắn vào lượt chat — worktree = thư mục project (F06 R9b), event `tool_blocked`.
 import type { AgentEvent, AgentRunInput } from '@aidev/contracts';
 import { afterEach, describe, expect, it } from 'vitest';
-import type { GuardHost } from '../src/guard/index.ts';
-import { isWithin, pathKey } from '../src/guard/paths.ts';
+import type { GuardHost } from '@aidev/guard';
+import { isWithin, pathKey } from '../../guard/src/paths.ts';
 import { chatHarness, type ChatHarness } from './helpers/chat-harness.ts';
 import { reply } from './helpers/fake-agent.ts';
 import { PROJECT_ID } from './helpers/runtime-stub.ts';

@@ -65,7 +65,9 @@
 ```
 packages/
   contracts/        schema zod + type + hàm thuần dùng chung (UI và engine)
-  kernel/           lõi `@aidev/kernel` (ADR-013): event bus + store events, session, workflow runner, scheduler, guard / policy, budget, recover, chat ghi trạng thái (`chat.setAgent`, `project.files`, đăng ký bằng `registerChatHandlers`); API công khai chỉ qua `@aidev/kernel` (gồm hàm thuần `failInfo`), helper test qua `@aidev/kernel/testing`; Phase 2 thêm runner đầy đủ, phần lõi của Decider (registry decision provider, cổng `DecisionGateway`, ghi `decisions` + event trong transaction) và của approval (cổng `HumanGateway`, áp quyết định trong một transaction), port cho package dịch vụ (ADR-014 §2)
+  event-log/        ghi event, nối và kiểm chuỗi băm, event bus; nằm dưới lõi, chỉ lõi import, tên công khai xuất lại qua `@aidev/kernel`, helper test qua `@aidev/event-log/testing` (ADR-038)
+  guard/            phần quyết định agent được chạy tool nào, đọc được đường dẫn nào; nằm dưới lõi, chỉ lõi import, tên công khai xuất lại qua `@aidev/kernel` (ADR-038)
+  kernel/           lõi `@aidev/kernel` (ADR-013): session, workflow runner, scheduler, policy, budget, recover, chat ghi trạng thái (`chat.setAgent`, `project.files`, đăng ký bằng `registerChatHandlers`); API công khai chỉ qua `@aidev/kernel` (gồm hàm thuần `failInfo`), helper test qua `@aidev/kernel/testing`; Phase 2 thêm runner đầy đủ, phần lõi của Decider (registry decision provider, cổng `DecisionGateway`, ghi `decisions` + event trong transaction) và của approval (cổng `HumanGateway`, áp quyết định trong một transaction), port cho package dịch vụ (ADR-014 §2)
   services/         package dịch vụ `@aidev/service-<tên>` (ADR-013, ADR-014), chỉ dùng API công khai của lõi
     settings/         cài đặt app (Phase 2: policy, budget, Jev)
     project/          project, kiểm repo, sức khoẻ (Phase 2: cổng tạo session dùng tin cậy và ràng buộc nhóm của `service-config`)
@@ -125,18 +127,19 @@ workflows/          workflow built-in (YAML) + prompt mẫu
 ### 3.1 Quy tắc phụ thuộc (kiểm bằng dependency-cruiser trong CI)
 
 ```
-contracts  ◀── kernel (lõi) ◀── services/* ◀── engine-host ◀── apps/cli
-    ▲              ▲   ▲                            ▲
-    │              │   └── steps ───────────────────┤
-    │              └── adapters/*, providers/* ─────┘
+contracts  ◀── guard, event-log ◀── kernel (lõi) ◀── services/* ◀── engine-host ◀── apps/cli
+    ▲                                   ▲   ▲                            ▲
+    │                                   │   └── steps ───────────────────┤
+    │                                   └── adapters/*, providers/* ─────┘
     └──────────── apps/ui (CHỈ contracts) ;  apps/desktop (contracts + engine-host launcher)
 ```
 
 - `contracts` không phụ thuộc gì (ngoài zod).
 - `kernel` không import adapter / provider cụ thể; chỉ biết interface (`AgentProvider`, `DecisionProvider`, `Workspace`, `ProcessRunner`, `IsolationProvider`, `MemorySource`, `MemoryIndex`, `RetrievalStrategy`, `Consolidator`) khai báo trong `contracts`/`kernel`. Interface memory khai báo ở đây; bản cài đặt nằm ở `services/memory` và `services/memory-retrieval` (ADR-013 §2, ADR-018).
+- `guard` và `event-log` **chỉ** import `contracts`, không import nhau. Ngoài lõi và test của chính gói, không ai import thẳng `@aidev/guard`, `@aidev/event-log`; nơi khác lấy các tên đó qua `@aidev/kernel` (ADR-038).
 - `kernel` không import `services/*` (cả test). Lõi gọi tới phần dịch vụ chỉ qua port do `engine-host` nối lúc khởi động.
 - `services/*` chỉ import API công khai `@aidev/kernel` (không import sâu vào file nội bộ của lõi), `contracts` và package dịch vụ được phép: `service-agents` → `service-settings`; `service-workflow-catalog` → `service-agents`; `service-workflow-library` → `service-workflow-catalog`, `service-agents`, `service-settings` (ADR-028; hai package sau cho Xem trước, T-05-34); `service-workflow-dry-run` → `service-workflow-library` (ADR-028); `service-workflow-kit` → `service-workflow-library` (ADR-037); `service-repo-outline` không phụ thuộc package dịch vụ nào (ADR-040); `service-diagnostics` → `service-settings`; `service-views` → `service-project`; `service-session-views` không import package dịch vụ nào (ADR-035); `service-memory` → `service-memory-retrieval`; `service-memory-retrieval` không phụ thuộc lõi hay package dịch vụ nào (ADR-018); `service-project` → `service-config`, `service-project-checks`, `service-project-cleanup`; `service-project-checks` → `service-checks-detect`, `service-config`; `service-checks-detect` không phụ thuộc package dịch vụ nào (ADR-029); `service-project-cleanup` không phụ thuộc package dịch vụ nào (ADR-022); `service-audit` → `service-views`, `service-settings`, `service-diagnostics`; `service-config` → `service-settings`, `service-config-trust` (đọc git qua port do `engine-host` nối); `service-config-trust` không phụ thuộc lõi hay package dịch vụ nào (ADR-034); `service-decisions`, `service-review` không phụ thuộc package dịch vụ nào (ADR-014 §2); `service-findings` cũng vậy (ADR-027); `service-board` → `service-station-link`, `service-board-claims`, `service-board-take`, `service-board-plan`, `service-board-drafts`; `service-board-take` → `service-station-link` (ADR-024); `service-board-claims` → `service-station-link` (ADR-026); `service-board-plan` → `service-station-link` (ADR-031); `service-board-drafts` → `service-board-plan`, `service-station-link` (ADR-033); `service-station-link` không phụ thuộc package dịch vụ nào (ADR-019 §2, ADR-023); `service-pr-feedback`, `service-pr-fix`, `service-attachments` không phụ thuộc package dịch vụ nào (ADR-030). Không import `steps`, `engine-host`, `adapters`, `providers`, `apps`.
-- Entry `@aidev/kernel/testing` (helper test dùng chung của lõi) chỉ file test được import (quy tắc `kernel-testing-only-in-tests`); test của `services/*` được dùng entry này (ADR-013 §3, bước 5).
+- Entry `@aidev/kernel/testing` (helper test dùng chung của lõi) chỉ file test được import (quy tắc `kernel-testing-only-in-tests`, canh cả `@aidev/event-log/testing`); test của `services/*` được dùng entry này (ADR-013 §3, bước 5).
 - `steps`, `adapters/*`, `providers/*` chỉ biết lõi, không import `services/*`.
 - `apps/station` **chỉ** import `contracts`, `adapters/store` và `station-board`; không lõi, package dịch vụ, provider hay SDK AI. Không phần nào khác import `apps/station` (ADR-019 §2).
 - `station-board` **chỉ** import `contracts` và `adapters/store`, không gọi mạng. Chỉ `apps/station` import nó (ADR-025).
@@ -151,7 +154,9 @@ contracts  ◀── kernel (lõi) ◀── services/* ◀── engine-host �
 |---|---|
 | Một file `.ts/.tsx` | 400 dòng (không tính test) |
 | Một hàm | 80 dòng |
-| Package `kernel` (lõi) | 9 000 dòng, không gắn với phase (ADR-017) |
+| Package `kernel` (lõi) | 8 000 dòng, không gắn với phase (ADR-038) |
+| Package `guard` | 1 200 dòng (ADR-038) |
+| Package `event-log` | 800 dòng (ADR-038) |
 | Package dịch vụ `services/*` | `project` 1 600, `project-cleanup` 300 (ADR-022), `project-checks` 800, `checks-detect` 400 (ADR-029), `views` 1 000 và `session-views` 800 (ADR-035), `agents` 1 000, `workflow-catalog` 1 000, `diagnostics` 600, `settings` 500, `memory` 3 000 (ADR-016), `memory-retrieval` 2 400 (ADR-018), `decisions` 900, `audit` 1 000, `review` 400 và `findings` 800 (ADR-027), `config` 1 200 (ADR-014 §4) và `config-trust` 600 (ADR-034); `workflow-library` 1 000 và `workflow-dry-run` 300 (ADR-028), `workflow-kit` 300 (ADR-037), `repo-outline` 400 (ADR-040); `board` 1 600 (ADR-026), `station-link` 1 000 (ADR-023), `board-take` 500 (ADR-024), `board-claims` 600 (ADR-026), `board-plan` 500 (ADR-031), `board-drafts` 400 (ADR-033), `pr-feedback` 600, `pr-fix` 400 (ADR-030), `attachments` 700 (ADR-032) |
 | `station-board` | 1 200 dòng (ADR-025) |
 | `apps/station` | 1 600 dòng (ADR-025) |
@@ -159,7 +164,7 @@ contracts  ◀── kernel (lõi) ◀── services/* ◀── engine-host �
 | Component React | 250 dòng |
 | Bundle renderer (JS + CSS trong `apps/ui/dist`) | 2,25 MiB (ADR-028) |
 
-Ngân sách package (ADR-013 §4, bảng trần theo ADR-014 §4, trần lõi theo ADR-017): `scripts/size-check.ts` đếm từng package theo bảng `PACKAGE_LOC_BUDGETS`; vượt trần → fail. Thư mục dưới `packages/services/` không có trong bảng → fail (package mới thêm trần trong cùng PR tạo nó). Đạt 90 % trần → cảnh báo, không fail. Không nâng trần nào khi chưa có ADR. Mỗi `plan.md` chạm lõi ghi số dòng dự kiến thêm vào lõi; nếu tổng dự kiến của lõi vượt 8 100 (mức cảnh báo 90 %), plan đó đề xuất tách tiếp hoặc ADR nâng trần, quyết ở bước plan (ADR-017).
+Ngân sách package (ADR-013 §4, bảng trần theo ADR-014 §4, trần lõi theo ADR-038): `scripts/size-check.ts` đếm từng package theo bảng `PACKAGE_LOC_BUDGETS`; vượt trần → fail. Thư mục dưới `packages/services/` không có trong bảng → fail (package mới thêm trần trong cùng PR tạo nó). Đạt 90 % trần → cảnh báo, không fail. Không nâng trần nào khi chưa có ADR. Mỗi `plan.md` chạm lõi ghi số dòng dự kiến thêm vào lõi; nếu tổng dự kiến của lõi vượt 7 200 (mức cảnh báo 90 %), plan đó đề xuất tách tiếp hoặc ADR nâng trần, quyết ở bước plan (ADR-038).
 
 ### 3.3 Kiến trúc provider và model (Q3)
 

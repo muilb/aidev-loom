@@ -55,7 +55,7 @@ export const PR_STEP = { id: 'pr', uses: 'git.pr' };
 
 const workflow = (id: string, steps: readonly object[]) => JSON.stringify({ schema: 'aidev/workflow@1', id, title: id, workspace: 'worktree', input: { request: 'required' }, steps });
 
-export interface Turn { step: string; attempt: number; prompt: string; cwd: string; model: string; /** Chỉ dẫn hệ thống app thêm cho lượt. */ system: string; /** Số ảnh đính kèm lượt nhận. */ images: number }
+export interface Turn { step: string; attempt: number; prompt: string; cwd: string; model: string; /** Chỉ dẫn hệ thống app thêm cho lượt. */ system: string; /** Số ảnh đính kèm lượt nhận. */ images: number; /** Phiên SDK mà lượt tiếp tục. */ resume?: string | undefined }
 /** Lượt agent: ghi file vào worktree. */
 export type Agent = (t: Turn) => Files | undefined;
 
@@ -81,7 +81,7 @@ export interface ScenarioOptions {
   /** DB trong file, để `reopen` mở lại được. */
   dbOnDisk?: boolean;
   /** Trả lời của `gh` cho lệnh này; `undefined` = như mặc định. */
-  gh?: (args: readonly string[]) => string | undefined;
+  gh?: (args: readonly string[], stdin?: string) => string | undefined;
 }
 
 interface CheckRow { attempt: number; state: string; reason: string | null; out: CheckStepOutput | null }
@@ -129,7 +129,7 @@ export async function scenario(o: ScenarioOptions) {
   const providers = createProviderRegistry();
   const script = (input: AgentRunInput): FakeStep[] => {
     const at = ref.engine ? runningAgentStep(ref.engine.services.db, input.cwd) : null;
-    const turn: Turn = { step: at?.stepId ?? '?', attempt: at?.attempt ?? 0, prompt: input.prompt, cwd: input.cwd, model: input.model, system: input.systemAppend ?? '', images: input.attachments?.length ?? 0 };
+    const turn: Turn = { step: at?.stepId ?? '?', attempt: at?.attempt ?? 0, prompt: input.prompt, cwd: input.cwd, model: input.model, system: input.systemAppend ?? '', images: input.attachments?.length ?? 0, resume: input.resumeSessionId };
     turns.push(turn);
     put(input.cwd, o.agent(turn) ?? {});
     return turnEvents(input, o.say?.(turn));
@@ -141,10 +141,10 @@ export async function scenario(o: ScenarioOptions) {
   const real = defaultEngineGit(home, onError);
   if (!real) throw new Error(`không có git: ${errors.join('; ')}`);
   const prCreates: (readonly string[])[] = [];
-  const gh = { run(_cwd: string, args: readonly string[]) {
+  const gh = { run(_cwd: string, args: readonly string[], opts?: { stdin?: string }) {
     const create = args[0] === 'pr' && args[1] === 'create';
     if (create) prCreates.push(args);
-    return Promise.resolve(ok(o.gh?.(args) ?? (args[0] === 'api' ? 'dev-a\n' : create ? `${PR_URL}\n` : '')));
+    return Promise.resolve(ok(o.gh?.(args, opts?.stdin) ?? (args[0] === 'api' ? 'dev-a\n' : create ? `${PR_URL}\n` : '')));
   } };
   // Bộ đọc PR nằm trong `workspace`: dựng lại với `gh` giả, nếu không nó gọi `gh` thật của máy.
   const workspace = createGitWorkspace({ git: real.git, mutex: real.mutex, gh });

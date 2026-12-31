@@ -4,8 +4,8 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { createDenyRules, createToolGuard, type GuardHost, type ShellInspection, type ToolGuardOptions } from '../src/guard/index.ts';
-import { isWithin, pathKey } from '../src/guard/paths.ts';
+import { createDenyRules, createToolGuard, type GuardHost, type ShellInspection, type ToolGuardOptions } from '../src/index.ts';
+import { isWithin, pathKey } from '../src/paths.ts';
 
 const HOME = 'C:\\aidev';
 const DIR = 'C:\\aidev\\plugins\\h1\\plugin';

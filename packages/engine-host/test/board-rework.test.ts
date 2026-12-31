@@ -19,7 +19,7 @@ afterEach(async () => {
 });
 
 async function station() {
-  const state = { card: CARD, seq: 1, commands: 0, claims: 0 };
+  const state = { card: CARD, seq: 1, commands: 0, claims: 0, names: [] as string[] };
   const streams = new Set<{ write(text: string): unknown }>();
   const snapshot = (): BoardSnapshot => ({
     epoch: ID, seq: state.seq, project: { id: ID, key: 'WS', name: 'web-shop', repoUrl: null }, members: [], cards: [{ card: state.card, claim: null }],
@@ -39,7 +39,9 @@ async function station() {
     if (r.path === '/v1/projects') return json(res, []);
     // Mỗi lệnh một mã giữ, luôn đủ 26 ký tự: máy chậm gửi nhiều tin tiến độ hơn nên số lệnh không cố định.
     // `claims` chỉ đếm lần giữ thẻ: tiến độ và kết quả của lần chạy trước được gửi giãn cách, có thể tới muộn vài giây.
-    if ((r.body as { name?: string } | undefined)?.name === 'card.claim') state.claims++;
+    const name = (r.body as { name?: string } | undefined)?.name ?? r.path;
+    state.names.push(name);
+    if (name === 'card.claim') state.claims++;
     json(res, { ok: true, seq: 1, createdId: ID, claimToken: `01J0000000000000000T${String(state.commands++).padStart(6, '0')}` });
   });
   cleanups.push(s.close);
@@ -133,17 +135,23 @@ it('AC-17-13, AC-17-23: PR bị yêu cầu sửa, chọn mở PR mới → sessi
   expect(git(third.workspace().path, 'rev-parse', 'HEAD~1')).toBe(git(s.repo, 'rev-parse', 'main'));
 });
 
-it('AC-17-13, AC-17-42: sửa tiếp trong PR đang review → commit mới nằm trong branch cũ, không mở PR nào; người khác đẩy commit thì phải nhận lại', { timeout: 180_000 }, async () => {
+/** Như `setup`, với PR trên GitHub giả mà app đọc được; `pr` là bản đang có trên GitHub. */
+async function onGitHub() {
   const url = 'https://github.com/team/app/pull/8';
   const page = { pageInfo: { hasPreviousPage: false }, nodes: [] };
   const pr = { state: 'OPEN', isCrossRepository: false, headRefName: '', headRefOid: '', updatedAt: '2026-12-30T01:00:00Z', author: null, latestOpinionatedReviews: null, reviews: page, comments: page, reviewThreads: page };
   const graphql = () => JSON.stringify({ data: { rateLimit: { cost: 1, remaining: 4000, limit: 5000, resetAt: '2026-12-30T02:00:00Z' }, repository: { pullRequest: pr } } });
-  const { s, t, reworked, preview, accept, start, run } = await setup((args) => (args.includes('graphql') ? graphql() : args[1] === 'create' ? `${url}\n` : args[1] === 'view' ? JSON.stringify(pr) : undefined), url);
+  const env = await setup((args) => (args.includes('graphql') ? graphql() : args[1] === 'create' ? `${url}\n` : args[1] === 'view' ? JSON.stringify(pr) : undefined), url);
   // `origin` phải là địa chỉ GitHub thì mới đọc PR; git vẫn ra repo bare ở máy.
+  const { s } = env;
   const bare = git(s.repo, 'config', 'remote.origin.url').replaceAll('\\', '/');
   git(s.repo, 'config', `url.${bare}.insteadOf`, 'https://github.com/team/app.git');
   git(s.repo, 'config', 'remote.origin.url', 'https://github.com/team/app.git');
+  return { ...env, url, pr, bare };
+}
 
+it('AC-17-13, AC-17-42: sửa tiếp trong PR đang review → commit mới nằm trong branch cũ, không mở PR nào; người khác đẩy commit thì phải nhận lại', { timeout: 180_000 }, async () => {
+  const { s, t, reworked, preview, accept, start, run, url, pr, bare } = await onGitHub();
   const { branch } = (await run()).workspace();
   const pushed = s.remoteRef(branch);
   Object.assign(pr, { headRefName: branch, headRefOid: pushed });
@@ -170,4 +178,38 @@ it('AC-17-13, AC-17-42: sửa tiếp trong PR đang review → commit mới nằ
   await expect(start()).rejects.toThrow(/not_accepted/);
   expect(t.state.claims).toBe(claims);
   expect(await preview()).toMatchObject([{ pr: { newPrReason: null, foreign: { count: 1, authors: [{ name: 'T', bot: false }], files: [{ path: 'd.ts' }] } } }]);
+});
+
+it('AC-17-43: giao sửa góp ý của thẻ "Chờ review" → sửa xong mà trạm không nhận lệnh nào, thẻ đứng nguyên; "Cần sửa" lần sau tách từ commit của lần sửa đó', { timeout: 180_000 }, async () => {
+  const { s, t, reworked, preview, run, url, pr, bare } = await onGitHub();
+  const first = await run();
+  const { branch } = first.workspace();
+  Object.assign(pr, {
+    headRefName: branch, headRefOid: s.remoteRef(branch),
+    comments: { pageInfo: { hasPreviousPage: false }, nodes: [{ id: 'c1', body: 'Thiếu b', createdAt: '2026-12-30T01:00:00Z', url: `${url}#c1`, author: { __typename: 'User', login: 'binh' } }] },
+  });
+  // Trạm đã nhận kết quả của lần chạy đầu và chuyển thẻ sang "Chờ review".
+  const unsent = async () => (await s.call<{ unsent: number }>('query', 'board.status', {})).unsent;
+  await vi.waitFor(async () => expect([t.state.names.includes('card.submit'), await unsent()]).toEqual([true, 0]), { timeout: 30_000 });
+  t.change({ rev: 4, state: 'review', prUrl: url });
+  const shown = async () => (await s.call<{ board: BoardSnapshot }>('query', 'board.get', { projectId: s.projectId })).board;
+  await vi.waitFor(async () => expect((await shown()).seq).toBe(t.state.seq), { timeout: 20_000 });
+  const before = [...t.state.names];
+
+  const view = await s.call<ApiOutput<'pr.feedback.refresh'>>('command', 'pr.feedback.refresh', { sessionId: first.id });
+  expect(view).toMatchObject({ target: { newPrReason: null, blockContinue: null } });
+  const items = view.entries.map(({ item }) => ({ id: item.id, contentHash: item.contentHash }));
+  const { session } = await s.call<ApiOutput<'pr.feedback.start'>>('command', 'pr.feedback.start', { sessionId: first.id, headSha: pr.headRefOid, items, frameId: '0123456789abcdef' });
+  expect(await s.view(session.id).settled()).toBe('succeeded');
+  const fixed = s.remoteRef(branch);
+  expect(git(bare, 'rev-parse', `${fixed}~1`)).toBe(pr.headRefOid);
+  // Có lệnh nào thì nó đã nằm ở hàng chờ gửi hoặc đã tới trạm.
+  expect([await unsent(), t.state.names]).toEqual([0, before]);
+  expect((await shown()).cards[0]?.card).toMatchObject({ state: 'review', rev: 4 });
+
+  pr.headRefOid = fixed;
+  await reworked(5, 'Thiếu c');
+  expect(await preview()).toMatchObject([{ fromBase: false, pr: { newPrReason: null, foreign: null, block: null } }]);
+  await run(false, 'continue');
+  expect(git(bare, 'rev-parse', `${s.remoteRef(branch)}~1`)).toBe(fixed);
 });
