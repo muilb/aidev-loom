@@ -4,6 +4,7 @@ import path from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
 import { countLines, isTestFile } from '../lib/files.ts';
 import { scanText } from '../secret-scan.ts';
+import { MANIFEST, OPENING_ENTRIES } from '../lib/opening-size.ts';
 import { PACKAGE_LOC_BUDGETS, RENDERER_BUNDLE_BUDGET, hasRendererBuild, measure } from '../size-check.ts';
 import { loadSpec, parseFeatureSpec, parseInvs, trace } from '../trace-check.ts';
 
@@ -133,6 +134,30 @@ describe('size-check', () => {
     expect(ok.errors).toEqual([]);
     write('ui-budget/apps/ui/dist/assets/screen.js', 'x'.repeat(RENDERER_BUNDLE_BUDGET - 1_000_000 + 1));
     expect(measure(r0).errors).toEqual([`Bundle renderer ${RENDERER_BUNDLE_BUDGET + 1} B > ${RENDERER_BUNDLE_BUDGET} B`]);
+  });
+
+  it('T-05-64: phần nạp lúc mở app = khung + màn đầu + một ngôn ngữ, tệp dùng chung tính một lần', () => {
+    const dist = 'ui-opening/apps/ui/dist';
+    const [shell, sessions, body] = OPENING_ENTRIES as [string, string, string];
+    const manifest = {
+      [shell]: { file: 'assets/index.js', css: ['assets/index.css'], imports: ['_shared.js'] },
+      [sessions]: { file: 'assets/sessions.js', imports: ['_shared.js', shell] },
+      [body]: { file: 'assets/body.js', css: ['assets/body.css'], imports: ['_shared.js'] },
+      '_shared.js': { file: 'assets/shared.js' },
+      'src/screens/board/index.tsx': { file: 'assets/board.js' },
+      'aidev-strings-vi': { file: 'assets/vi.js' },
+      'aidev-strings-ja': { file: 'assets/ja.js' },
+    };
+    const sizes = { 'index.js': 1, 'index.css': 2, 'sessions.js': 4, 'body.js': 8, 'body.css': 16, 'shared.js': 32, 'board.js': 64, 'vi.js': 128, 'ja.js': 256 };
+    for (const [name, n] of Object.entries(sizes)) write(`${dist}/assets/${name}`, 'x'.repeat(n));
+    const r0 = path.join(tmp, 'ui-opening');
+    expect(measure(r0).rendererOpeningBytes).toBeNull();
+    write(`${dist}/${MANIFEST}`, JSON.stringify(manifest));
+    expect(measure(r0)).toMatchObject({ rendererBundleBytes: 511, rendererOpeningBytes: 1 + 2 + 4 + 8 + 16 + 32 + 256, errors: [] });
+    // Đổi tên màn đầu mà quên sửa danh sách → lỗi, không in một số nhỏ hơn thật.
+    const { [body]: _gone, ...rest } = manifest;
+    write(`${dist}/${MANIFEST}`, JSON.stringify(rest));
+    expect(() => measure(r0)).toThrow(/SessionsBody/);
   });
 
   it('tiện ích đếm dòng và nhận diện test', () => {

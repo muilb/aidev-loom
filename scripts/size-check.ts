@@ -4,6 +4,7 @@
 //   `service-board` 1 600 và `service-board-claims` 600 theo ADR-026, `service-station-link` 1 000 theo ADR-023, `service-board-take` 500 theo ADR-024, `service-board-plan` 500 theo ADR-031, `service-board-drafts` 400 theo ADR-033, `service-pr-feedback` 600 và `service-pr-fix` 400 theo ADR-030, `service-review` 400 và `service-findings` 800 theo ADR-027, `service-views` 1 000 và `service-session-views` 800 theo ADR-035, `station-board` 1 200 và `apps/station` 1 600 theo ADR-025). Thư mục dưới `packages/services/` chưa có trần → fail; đạt 90 % trần → cảnh báo (không fail).
 // - Bundle renderer (JS + CSS trong `apps/ui/dist`) ≤ 2,25 MiB (01 §3.2, ADR-028). Khi `apps/ui` có `vite.config.ts`,
 //   cổng tự chạy `vite build` trước khi đo (T-16-03) để CI luôn đo bản mới; `--no-build` đo bản đã có.
+//   In thêm phần nạp lúc mở app (T-05-64); chưa có trần cho số này.
 // Giới hạn từng file / hàm / step / component do ESLint `max-lines` ép.
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
@@ -11,6 +12,7 @@ import { createRequire } from 'node:module';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { IGNORED_DIRS, countLines, isTestFile, walk } from './lib/files.ts';
+import { openingBytes } from './lib/opening-size.ts';
 
 export const UI_DIR = 'apps/ui';
 
@@ -89,6 +91,8 @@ export interface SizeReport {
   largestFile: { file: string; lines: number } | null;
   adrCount: number;
   rendererBundleBytes: number | null;
+  /** Phần nạp lúc mở app; `null` khi chưa build hoặc bản build không kèm manifest. */
+  rendererOpeningBytes: number | null;
   errors: string[];
   warnings: string[];
 }
@@ -140,16 +144,18 @@ export function measure(root: string): SizeReport {
   const adrCount = walk(root, 'docs/adr').filter((f) => /\/ADR-\d{3}[^/]*\.md$/.test(f)).length;
 
   let rendererBundleBytes: number | null = null;
+  let rendererOpeningBytes: number | null = null;
   const dist = path.join(root, UI_DIR, 'dist');
   if (fs.existsSync(dist)) {
     rendererBundleBytes = walk(root, `${UI_DIR}/dist`)
       .filter((f) => /\.(js|css)$/.test(f))
       .reduce((s, f) => s + fs.statSync(path.join(root, f)).size, 0);
+    rendererOpeningBytes = openingBytes(dist);
     if (rendererBundleBytes > RENDERER_BUNDLE_BUDGET) {
       errors.push(`Bundle renderer ${rendererBundleBytes} B > ${RENDERER_BUNDLE_BUDGET} B`);
     }
   }
-  return { packages, largestFile, adrCount, rendererBundleBytes, errors, warnings };
+  return { packages, largestFile, adrCount, rendererBundleBytes, rendererOpeningBytes, errors, warnings };
 }
 
 /** Renderer dùng Vite? (có `apps/ui/vite.config.ts`) */
@@ -164,7 +170,7 @@ export function buildRenderer(root: string): void {
   const pkgJson = req.resolve('vite/package.json');
   const bin = (JSON.parse(fs.readFileSync(pkgJson, 'utf8')) as { bin: Record<string, string> }).bin['vite'];
   if (!bin) throw new Error('vite/package.json không có bin "vite"');
-  execFileSync(process.execPath, [path.join(path.dirname(pkgJson), bin), 'build', '--logLevel', 'warn'], {
+  execFileSync(process.execPath, [path.join(path.dirname(pkgJson), bin), 'build', '--manifest', '--logLevel', 'warn'], {
     cwd: uiDir,
     stdio: 'inherit',
   });
@@ -189,6 +195,7 @@ function main(): void {
   console.log(`  File lớn nhất: ${r.largestFile ? `${r.largestFile.file} (${r.largestFile.lines} dòng)` : '—'}`);
   console.log(`  Số ADR: ${r.adrCount}`);
   console.log(`  Bundle renderer: ${r.rendererBundleBytes === null ? 'chưa build' : `${r.rendererBundleBytes} B`}`);
+  if (r.rendererOpeningBytes !== null) console.log(`    nạp lúc mở app: ${r.rendererOpeningBytes} B`);
   for (const w of r.warnings) console.warn(`⚠ ${w}`);
   if (r.errors.length) {
     for (const e of r.errors) console.error(`✘ ${e}`);
