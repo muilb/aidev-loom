@@ -592,7 +592,8 @@
       "read_scope": "không giới hạn được phạm vi đọc",
       "team_restricted": "bị ràng buộc nhóm chặn",
       "diversity": "trùng với agent khác (đa dạng)",
-      "unknown_provider": "provider không có trong registry"
+      "unknown_provider": "provider không có trong registry",
+      "pr_source": "chưa dùng được với PR đang mở"
     }
   },
   "provider.claude": "Claude",
