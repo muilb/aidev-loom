@@ -31,6 +31,13 @@ it('PR gần nhất do máy khác làm → không tách từ session cũ hơn �
   expect(previousSession(env.db, LOCAL, reworked(PR1, PR2))).toBeNull();
 });
 
+it('AC-17-13 (T-10-60): link PR ở thẻ chỉ khác hoa thường hoặc dấu / ở cuối → vẫn đúng session đó; khác số, khác repo thì không', () => {
+  add(ID, PR1);
+  const found = (url: string) => previousSession(env.db, LOCAL, reworked(url));
+  expect([`${PR1}/`, 'https://GitHub.com/A/B/pull/1'].map(found)).toEqual([ID, ID]);
+  expect([`${PR1}1`, 'https://github.com/a/c/pull/1', 'https://ghe.example.invalid/a/b/pull/1'].map(found)).toEqual([null, null, null]);
+});
+
 it('session chưa tới bước tạo PR hoặc không có worktree → bỏ qua', () => {
   add(ID, null);
   add(EPOCH, PR1, { worktree: false });

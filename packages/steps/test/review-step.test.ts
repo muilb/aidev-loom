@@ -133,6 +133,15 @@ describe('bước review (T-07-09)', () => {
     }
   });
 
+  it('AC-07-18: lượt đầu lỗi khuôn mà không có mã phiên → thử lại đúng một lần ở phiên mới, giữ nguyên đề bài kèm lỗi', async () => {
+    const t = setup({ results: [err('schema'), ok(PASS)] });
+    expect(await t.run()).toMatchObject({ status: 'passed' });
+    expect(t.calls).toHaveLength(2);
+    expect(t.calls[1]?.resumeSessionId).toBeUndefined();
+    expect(t.calls[1]?.prompt).toContain(t.calls[0]?.prompt ?? '?');
+    expect(t.calls[1]?.prompt).toContain('lỗi schema');
+  });
+
   it('R3: vendor từ chối schema → config_error, không thử lại; lỗi thoáng qua thử lại một lần; hết hạn mức → dự phòng của đúng reviewer', async () => {
     const refused = setup({ results: [err('internal')] });
     expect(await refused.run()).toMatchObject({ reason: 'config_error' });

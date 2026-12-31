@@ -1,5 +1,5 @@
 // Lần sửa sau review (F17 R23, R23b, R23c): tìm session trước trên máy này để session mới tách ra, và nơi phần sửa được đẩy lên.
-import type { Card, PrContinues, ReworkPr } from '@aidev/contracts';
+import { type Card, type PrContinues, type ReworkPr, samePr } from '@aidev/contracts';
 import { prSessions, readSessionRow, sessionsWithPr } from '@aidev/kernel';
 import type { BoardDeps, BoardServices, PlacedPr } from './ports.ts';
 
@@ -21,7 +21,7 @@ export function previousSession(db: Db, projectId: string, card: Card): string |
   const worked = db.prepare('SELECT session_id AS id FROM board_link WHERE card_id = ? AND session_id IS NOT NULL').all<{ id: string }>(card.id).map((r) => r.id);
   if (worked.length === 0) return null;
   const roots = new Set(worked);
-  const pushed = prSessions(db, projectId).find((s) => s.prUrl === last && descends(db, s.id, roots));
+  const pushed = prSessions(db, projectId).find((s) => s.prUrl !== null && samePr(s.prUrl, last) && descends(db, s.id, roots));
   if (pushed) return pushed.id;
   // Session hỏng trước bước tạo PR không phải lần làm được review.
   const made = sessionsWithPr(db, worked);
