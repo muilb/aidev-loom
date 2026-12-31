@@ -1055,6 +1055,7 @@
         "ja": "日本語"
       },
       "languageHint": "Đổi có hiệu lực ngay. Ngôn ngữ giao diện không đổi ngôn ngữ agent trả lời.",
+      "languageError": "Không đọc được tệp chữ của ngôn ngữ này nên chưa đổi. Hãy chọn lại. Nếu vẫn lỗi, hãy cài lại app.",
       "theme": "Giao diện",
       "themeMode": {
         "light": "Sáng",
