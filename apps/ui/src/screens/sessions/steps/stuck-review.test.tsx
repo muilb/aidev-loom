@@ -77,13 +77,15 @@ it.each<[string, Partial<SessionDetail>, StepView[]]>([
 });
 
 const AGENT_STEPS = [STEPS[0] as StepView, fakeStep('soat', { run: 2, uses: 'agent', state: 'failed', attempts: 2 })];
-const selfRun = (reason: string, fallback: boolean): ReviewRunView => ({ ...run([], reason), output: null, self: { findings: [], fallback, dismissed: false } });
+const selfRun = (reason: string, fallback: boolean): ReviewRunView => ({ ...run([], reason), output: null, self: { findings: [finding(1, 'x', { id: fakeFinding(1).id })], fallback, dismissed: false } });
 const ACCEPT = 'Nếu bạn chấp nhận kết quả này, hãy bỏ qua lỗi rồi bấm "Chạy tiếp…".';
 
 it('T-06-64: bước agent tự báo chưa đạt → thẻ có nút Bỏ qua; câu trả lời thành một lỗi thì nói cách chấp nhận', async () => {
-  const { engine } = await show(selfRun('step_failed', true), {}, AGENT_STEPS, [fakeFinding(1, { source: 'agent:soat' })]);
+  const { engine } = await show(selfRun('step_failed', true), {}, AGENT_STEPS, [fakeFinding(1, { source: 'agent:soat' }), fakeFinding(2, { source: 'check:unit' })]);
   const p = await screen.findByRole('region', { name: 'Bước này báo chưa đạt' });
   await within(p).findByRole('button', { name: 'Bỏ qua: Thiếu kiểm tra null 1' });
+  // Finding của bước khác không nằm trong thẻ của bước này.
+  expect(within(p).queryByText('Thiếu kiểm tra null 2')).toBeNull();
   within(p).getByText(ACCEPT);
   expect(within(p).queryByText(NAME)).toBeNull();
   expect(engine.calls.some((c) => c.name === 'session.findings')).toBe(true);

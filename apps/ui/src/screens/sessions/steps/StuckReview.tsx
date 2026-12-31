@@ -46,7 +46,7 @@ function SelfFailed({ session, stepId, stepRunId, self, stuck }: { session: Sess
     <section className="st-limit" aria-labelledby={title}>
       <h3 id={title}>{t('selfReport.failed')}</h3>
       {stuck && <p>{t('stuck.title', { step: visibleName(stepId) })}</p>}
-      <FindingsBox sessionId={session.id} cardId={stepRunId} />
+      <FindingsBox sessionId={session.id} cardId={stepRunId} only={self.findings.map((f) => f.id)} />
       {self.fallback && session.resumable && <p>{t('selfReport.accept', { action: t('header.resumeFrom') })}</p>}
       {session.resumable && <NextSteps stepId={stepId} />}
     </section>
