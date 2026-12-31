@@ -7,6 +7,7 @@ import { useDebounced } from '../../../components/useDebounced.ts';
 import { useEngine } from '../../../engine/EngineProvider.tsx';
 import { reread } from '../../../engine/reread.ts';
 import type { EngineTransport } from '../../../engine/transport.ts';
+import { whileOpenPages } from '../../../engine/while-open.ts';
 
 /** Chờ người dùng ngừng gõ trước khi hỏi engine (ms). */
 export const CHAT_SEARCH_DEBOUNCE_MS = 150;
@@ -59,11 +60,9 @@ export function useChatList(rawQuery: string, onlyProject?: Id) {
 
   const q = useInfiniteQuery({
     queryKey: [...CHAT_LIST_KEY, query, ...(onlyProject ? [onlyProject] : [])],
-    queryFn: ({ pageParam }) => readPage(engine, query, pageParam, onlyProject),
+    ...whileOpenPages((cursor) => readPage(engine, query, cursor, onlyProject)),
     initialPageParam: null as string | null,
     getNextPageParam: (last) => last.nextCursor,
-    // Event chỉ tới khi danh sách đang hiện: mở lại thì đọc lại.
-    refetchOnMount: 'always',
   });
   const items: ChatListItem[] = q.data?.pages.flatMap((p) => p.items) ?? [];
   return { items, query, query$: q };

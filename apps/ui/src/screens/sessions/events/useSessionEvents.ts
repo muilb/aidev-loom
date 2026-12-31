@@ -7,6 +7,7 @@ import type { ApiOutput, DomainEventView, Id } from '@aidev/contracts';
 import { hashKey, useInfiniteQuery, useQueryClient, type InfiniteData } from '@tanstack/react-query';
 import { useEffect, useRef } from 'react';
 import { useEngine } from '../../../engine/EngineProvider.tsx';
+import { whileOpenPages } from '../../../engine/while-open.ts';
 
 /** Số event mỗi trang (engine cho tối đa 500). */
 export const EVENTS_PAGE = 200;
@@ -64,11 +65,9 @@ export function useSessionEvents(sessionId: Id, enabled: boolean) {
     queryKey: eventsKey(sessionId),
     enabled,
     initialPageParam: null as string | null,
-    queryFn: async ({ pageParam }) => engine.call('session.events', { sessionId, order: 'desc', limit: EVENTS_PAGE, ...(pageParam === null ? {} : { cursor: pageParam }) }),
+    // Query mount lúc tab còn đóng (`enabled: false`); mở tab thì cũng đọc lại.
+    ...whileOpenPages((cursor) => engine.call('session.events', { sessionId, order: 'desc', limit: EVENTS_PAGE, ...(cursor === null ? {} : { cursor }) })),
     getNextPageParam: (last) => last.nextCursor,
     select: (d): readonly DomainEventView[] => d.pages.flatMap((p) => p.items),
-    // Event chỉ được gộp khi màn session đang mở: quay lại session đã xem thì cache cũ thiếu event ở giữa. Query mount lúc
-    // tab còn đóng (`enabled: false`), nên `refetchOnMount` không đủ; `staleTime: 0` để lúc mở tab luôn tải lại.
-    staleTime: 0,
   });
 }

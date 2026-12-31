@@ -8,6 +8,7 @@ import { useTranslation } from 'react-i18next';
 import { CountInput } from '../../../components/CountInput.tsx';
 import { useEngine } from '../../../engine/EngineProvider.tsx';
 import { toApiError } from '../../../engine/transport.ts';
+import { whileOpen } from '../../../engine/while-open.ts';
 import { sessionKey } from '../header/useSessionDetail.ts';
 import { SETTINGS_KEY } from '../tree/useCollapsedProjects.ts';
 import { BUDGET_FIELDS, budgetCap, proposeRaise, validateRaise, type BudgetField } from './budget.ts';
@@ -55,7 +56,7 @@ function BudgetForm({ session, onEnd }: { session: SessionDetail; onEnd(): void 
   const qc = useQueryClient();
   const ids = useId();
   // Đọc lại mỗi lần mở: trần có thể vừa đổi ở cửa sổ khác (F16 R12).
-  const settings = useQuery({ queryKey: SETTINGS_KEY, queryFn: () => engine.call('settings.get', {}), refetchOnMount: 'always' });
+  const settings = useQuery({ queryKey: SETTINGS_KEY, ...whileOpen(() => engine.call('settings.get', {})) });
   const cap = budgetCap(settings.data?.budget.session);
   const current = { tokens: session.budget.tokens, turns: session.budget.turns };
   const [raw, setRaw] = useState<Record<BudgetField, string> | null>(null);
