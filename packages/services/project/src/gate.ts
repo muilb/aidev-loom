@@ -122,8 +122,10 @@ export function createProjectGate(services: Pick<KernelServices, 'db' | 'events'
       // "Mỗi lần đọc commit cấu hình … tạo session" (F12 R2b): đổi tập lệnh → needs_retrust + event, rồi mới kiểm. Base mặc định
       // vừa fetch → tin cậy lại ở đúng commit đã chốt (ghi vào project); commit khác → chỉ so, không ghi.
       const own = pin === null || pin.projectBase;
-      const now = own ? await refreshTrust(services, store, deps.config, row, pinned) : row;
-      const fresh = deps.config && at !== undefined && (!own || now.meta.configSha !== at) ? await trustAt(deps.config, now, at) : now;
+      // Project không có remote thì không có lần fetch nào để ghi: đọc lại branch base trên máy ở đây, để Tổng quan hiện "cần tin cậy lại".
+      const local = !own && row.meta.remote === null;
+      const now = own || local ? await refreshTrust(services, store, deps.config, row, own ? pinned : undefined) : row;
+      const fresh = deps.config && at !== undefined && ((!own && !local) || now.meta.configSha !== at) ? await trustAt(deps.config, now, at) : now;
       const trust = trustGate(fresh, workflow);
       // Không đọc được bản nhóm: vẫn chặn, nhưng báo đúng nguyên nhân (`constraints_invalid`) trước; diff lệnh khi đó không đủ.
       if (trust && fresh.meta.teamUnreadable === null) return trust;

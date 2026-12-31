@@ -16,7 +16,9 @@ export const PR_SOURCE_LIMITS = {
   file: 100_000,
   title: 1000,
   cardComments: 500,
-  files: 3000,
+  /** Đường dẫn file PR đổi gửi cho màn chọn; tổng số ở `changedFiles`. */
+  files: 100,
+  path: 1000,
   /** PR đang mở hiện ở màn chọn. */
   open: 50,
 } as const;
@@ -54,6 +56,11 @@ export const PrSourceSchema = PrOpenItemSchema.omit({ updatedAt: true }).extend(
   /** Số commit và file PR đổi, để người dùng biết cỡ của PR. */
   commits: count,
   changedFiles: count,
+  /** Các file PR đổi, không quá `PR_SOURCE_LIMITS.files` mục đầu. */
+  files: z.array(z.string().min(1).max(PR_SOURCE_LIMITS.path)).max(PR_SOURCE_LIMITS.files),
+  /** PR có submodule, có file LFS: worktree không tải hai thứ này (R18), nên màn chọn phải báo. */
+  submodules: z.boolean(),
+  lfs: z.boolean(),
   /** Cũ trước, mới sau. */
   feedback: z.array(PrFeedbackItemSchema).max(PR_FEEDBACK_LIMITS.perKind * PR_FEEDBACK_KINDS.length),
   /** Còn góp ý cũ hơn chưa đọc, và số góp ý app không đọc được. */
@@ -63,6 +70,17 @@ export const PrSourceSchema = PrOpenItemSchema.omit({ updatedAt: true }).extend(
   card: PrSourceCardSchema.nullable(),
 });
 export type PrSource = z.infer<typeof PrSourceSchema>;
+
+/** Vì sao một workflow không dùng được với session bắt đầu từ PR (R20); đọc từ khai báo bước, không theo tên workflow. */
+export const PR_WORKFLOW_BLOCKS = ['writes_files', 'git_commit', 'git_pr', 'fanout', 'loop_input', 'no_worktree', 'no_request'] as const;
+export type PrWorkflowBlock = (typeof PR_WORKFLOW_BLOCKS)[number];
+export const PrWorkflowRuleSchema = z.strictObject({
+  /** null = dùng được. */
+  block: z.enum(PR_WORKFLOW_BLOCKS).nullable(),
+  /** Có bước `check`, tức là sẽ chạy code của PR: phải được đồng ý, và không dùng được với PR từ bản fork. */
+  checks: z.boolean(),
+});
+export type PrWorkflowRule = z.infer<typeof PrWorkflowRuleSchema>;
 
 /** Chuỗi để băm bản đã xem; bên gọi băm SHA-256 trên UTF-8. Khác đi là phải xem lại (R19). */
 export const prSourceHashInput = (s: PrSource): string => JSON.stringify([
