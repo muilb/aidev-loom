@@ -16,34 +16,79 @@ export const PR_REVIEW_LEAD: Record<Locale, (account: string) => string> = {
   ja: (account) => `aidev による AI レビューです。投稿前に ${account} が確認しました。`,
 };
 
-const MARKER = /<!-- aidev-review:([0-9A-HJKMNP-TV-Z]{26}) -->/;
+const MARKER_LINE = /^<!-- aidev-review:([0-9A-HJKMNP-TV-Z]{26}) -->$/;
 /** Dòng ẩn cuối phần chung (R23): mã của lần bấm, để không đăng hai lần và để máy người viết nhận ra nhận xét của AI (R24). */
 export const prReviewMarker = (postId: string): string => `<!-- aidev-review:${postId} -->`;
-/** Mã trong phần chung của một bản review trên GitHub; `null` = không phải bản do app đăng. */
-export const prReviewMarkerId = (body: string): string | null => MARKER.exec(body)?.[1] ?? null;
+/**
+ * Mã ở **dòng cuối cùng** của phần chung một bản review trên GitHub; `null` = không phải bản do app đăng. Không nhận mã ở chỗ khác: chữ của
+ * một nhận xét có thể chép lại dòng mã của lần đăng khác.
+ */
+export const prReviewMarkerId = (body: string): string | null => MARKER_LINE.exec(body.trimEnd().split('\n').at(-1)?.trim() ?? '')?.[1] ?? null;
 
-const CODE = /(`+)[\s\S]*?\1/g;
-const MENTION = /(^|[^\w`/@.])@([A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?(?:\/[A-Za-z0-9][A-Za-z0-9._-]*)?)/g;
-/** Đặt `@tên` trong dấu mã để GitHub không nhắc ai (R21, AC-10-62). Chữ đã nằm trong dấu mã thì để nguyên; email không bị đụng. */
-export function quoteMentions(text: string): string {
-  let out = '';
+/** Chữ người dùng có dạng dòng mã thì làm mất hiệu lực, để phần chung chỉ có đúng một dòng mã. */
+const disarmMarkers = (text: string): string => text.replace(/(<!--\s*aidev-review)\s*:/g, '$1 :');
+
+const FENCE = /^ {0,3}(`{3,}|~{3,})/;
+/** Đoạn mã trong dòng: hai dãy dấu mã dài bằng nhau. Chỉ tìm trong một đoạn văn, vì đoạn mã không kéo dài qua dòng trống. */
+const CODE = /(?<!`)(`+)(?!`)[\s\S]*?(?<!`)\1(?!`)/g;
+/** `@` viết thẳng hoặc viết bằng mã ký tự, GitHub đều coi là nhắc người. Đứng sau chữ hoặc số thì là email, để nguyên. */
+const MENTION = /(?<![\p{L}\p{N}])(?:@|&#0*64;|&#[xX]0*40;|&commat;)([A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?(?:\/[A-Za-z0-9][A-Za-z0-9._-]*)?)/gu;
+
+/** Một đoạn văn ngoài khối mã: bọc `@tên` bằng dãy dấu mã dài hơn mọi dấu mã lẻ trong đoạn, để dấu lẻ không ghép được với dấu vừa thêm. */
+function quoteParagraph(text: string): string {
+  const spans = [...text.matchAll(CODE)];
+  const plain: string[] = [];
   let from = 0;
-  const plain = (s: string) => s.replace(MENTION, '$1`@$2`');
-  for (const code of text.matchAll(CODE)) {
-    out += plain(text.slice(from, code.index)) + code[0];
-    from = code.index + code[0].length;
+  for (const span of spans) {
+    plain.push(text.slice(from, span.index));
+    from = span.index + span[0].length;
   }
-  return out + plain(text.slice(from));
+  plain.push(text.slice(from));
+  const stray = Math.max(0, ...plain.flatMap((part) => [...part.matchAll(/`+/g)].map((run) => run[0].length)));
+  const tick = '`'.repeat(stray + 1);
+  return plain.map((part, i) => part.replace(MENTION, `${tick}@$1${tick}`) + (spans[i]?.[0] ?? '')).join('');
+}
+
+/**
+ * Đặt `@tên` trong dấu mã để GitHub không nhắc ai (R21, AC-10-62). Chữ đã nằm trong đoạn mã hoặc khối mã thì để nguyên; email không bị
+ * đụng. Khối mã chưa đóng kéo tới hết chữ, như GitHub hiển thị.
+ */
+export function quoteMentions(text: string): string {
+  const out: string[] = [];
+  let paragraph: string[] = [];
+  let fence: string | null = null;
+  const flush = () => {
+    if (paragraph.length > 0) out.push(quoteParagraph(paragraph.join('\n')));
+    paragraph = [];
+  };
+  for (const line of text.split('\n')) {
+    const mark = FENCE.exec(line)?.[1];
+    if (fence !== null) {
+      out.push(line);
+      if (mark?.startsWith(fence) && line.trim() === mark) fence = null;
+    } else if (mark !== undefined) {
+      flush();
+      out.push(line);
+      fence = mark;
+    } else if (line.trim() === '') {
+      flush();
+      out.push(line);
+    } else {
+      paragraph.push(line);
+    }
+  }
+  flush();
+  return out.join('\n');
 }
 
 /** Chữ người dùng gõ → chữ sẽ gửi: che khoá trước, rồi mới bọc `@tên`. */
-export const prReviewText = (text: string): string => quoteMentions(redactSecrets(text)).trim();
+export const prReviewText = (text: string): string => quoteMentions(disarmMarkers(redactSecrets(text))).trim();
 
 /** Các khoảng dòng (bản mới, tính cả hai đầu) mà PR đổi ở mỗi file: chỉ những dòng này GitHub nhận nhận xét gắn dòng (R22). */
 export const PrDiffLinesSchema = z.record(z.string().min(1).max(1024), z.array(z.tuple([z.number().int().positive(), z.number().int().positive()])).max(2000));
 export type PrDiffLines = z.infer<typeof PrDiffLinesSchema>;
 export const inPrDiff = (diff: PrDiffLines, file: string | null, line: number | null): boolean =>
-  file !== null && line !== null && (diff[file] ?? []).some(([from, to]) => line >= from && line <= to);
+  file !== null && line !== null && Object.hasOwn(diff, file) && (diff[file] ?? []).some(([from, to]) => line >= from && line <= to);
 
 export interface PrReviewItem {
   id: string;
@@ -96,6 +141,7 @@ export function composePrReview({ items, summary, account, locale, postId, diff 
 export type PrReviewPostProblem =
   | { reason: 'no_items' }
   | { reason: 'too_many_items'; limit: number; actual: number }
+  | { reason: 'item_empty'; id: string }
   | { reason: 'item_too_long'; id: string; limit: number; actual: number }
   | { reason: 'post_too_long'; limit: number; actual: number };
 
@@ -107,7 +153,8 @@ export function prReviewPostProblems(items: readonly PrReviewItem[], post: PrRev
   if (items.length > L.items) out.push({ reason: 'too_many_items', limit: L.items, actual: items.length });
   for (const item of items) {
     const actual = prReviewText(item.text).length;
-    if (actual === 0 || actual > L.itemChars) out.push({ reason: 'item_too_long', id: item.id, limit: L.itemChars, actual });
+    if (actual === 0) out.push({ reason: 'item_empty', id: item.id });
+    if (actual > L.itemChars) out.push({ reason: 'item_too_long', id: item.id, limit: L.itemChars, actual });
   }
   const total = post.body.length + post.comments.reduce((n, c) => n + c.body.length, 0);
   if (total > L.totalChars) out.push({ reason: 'post_too_long', limit: L.totalChars, actual: total });

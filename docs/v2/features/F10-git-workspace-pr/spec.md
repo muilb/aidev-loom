@@ -221,7 +221,7 @@ Mỗi session làm việc trong worktree riêng; commit có kiểm soát; push �
   - `workspace_pin_json` thêm `fromPr? = {prUrl, number, headSha, targetBranch, fork, configSha}`. Có khoá này thì worktree tạo từ `headSha`, `baseSha` là điểm rẽ, và commit cấu hình là `configSha`; phép nhận lại worktree ở R1 so HEAD với `headSha`.
   - Query `pr.open({projectId})`: tối đa 50 PR đang mở, mới cập nhật trước. Query `pr.source({projectId, prUrl, cardId?})` → các mục của R19, `headSha`, số commit, danh sách file, cờ submodule / LFS, `contentHash`.
   - `session.create` thêm `fromPr? = {prUrl, headSha, contentHash, excluded: [mã mục], cardId?, allowChecks?}`. Engine tự đọc lại và tự soạn; không nhận chữ của PR từ cửa sổ. `workflow.preview` thêm `fromPr?: true` để chọn agent theo R20 như lúc tạo.
-  - Query `pr.review.draft({sessionId})`; command `pr.review.post({sessionId, items, summary, previewHash, allowNewCommits?})` (chỉ từ UI). Hàm soạn chữ (R19, R21) và hàm xếp dòng (R22) là hàm thuần trong `contracts`, màn hình và engine dùng chung.
+  - Query `pr.review.draft({sessionId})`; command `pr.review.post({sessionId, items, summary, postId, previewHash, allowNewCommits?})` (chỉ từ UI). `postId` là mã của lần bấm (R23): `pr.review.draft` trả về để bản xem trước có sẵn dòng mã, lệnh gửi lại đúng mã đó. Hàm soạn chữ (R19, R21) và hàm xếp dòng (R22) là hàm thuần trong `contracts`, màn hình và engine dùng chung.
   - Bảng `pr_review_posts` (mã, session, PR, trạng thái `sending | posted | unknown | failed`, link, mã các finding đã đăng). Không lưu chữ đã đăng.
   - Event `pr_review_posted {prUrl, sessionId, count, reviewUrl}`, `actor = user`; không có chữ của nhận xét.
 - Interface `Workspace` trong `kernel`; cài đặt ở `adapters/git`.

@@ -25,6 +25,9 @@ describe('soạn bản review (R21, R22)', () => {
       `<!-- aidev-review:${POST} -->`,
     ].join('\n\n'));
     expect([inPrDiff(diff, 'src/gio.ts', 10), inPrDiff(diff, 'src/gio.ts', 20), inPrDiff(diff, 'src/gio.ts', 21), inPrDiff(diff, 'khac.ts', 12)]).toEqual([true, true, false, false]);
+    // Tên file trùng thuộc tính có sẵn của object.
+    expect([inPrDiff(diff, 'constructor', 1), inPrDiff(diff, 'toString', 1), inPrDiff(diff, '__proto__', 1)]).toEqual([false, false, false]);
+    expect(compose([item(1, { file: 'constructor', line: 1 })]).moved).toEqual([id(1)]);
   });
 
   it('câu mở đầu luôn có, theo ngôn ngữ app; phần chung rỗng thì chỉ còn câu mở đầu và dòng mã', () => {
@@ -34,7 +37,14 @@ describe('soạn bản review (R21, R22)', () => {
 
   it('R23, R24: dòng mã đọc lại được từ phần chung; chữ khác không bị nhận nhầm', () => {
     expect(prReviewMarkerId(compose([item(1)], 'abc').body)).toBe(POST);
-    expect([prReviewMarkerId('Tôi thấy ổn.'), prReviewMarkerId('<!-- aidev-review:abc -->'), prReviewMarkerId(`x\n${prReviewMarker(POST)}\n`)]).toEqual([null, null, POST]);
+    expect([prReviewMarkerId('Tôi thấy ổn.'), prReviewMarkerId('<!-- aidev-review:abc -->'), prReviewMarkerId(`x\n${prReviewMarker(POST)}\r\n`)]).toEqual([null, null, POST]);
+    // Chỉ dòng cuối: mã chép trong chữ của nhận xét hay phần chung không được nhận, và bị làm mất hiệu lực trước khi ghép.
+    const other = prReviewMarker(id(901));
+    expect(prReviewMarkerId(`${other}\nchữ khác`)).toBeNull();
+    const copied = compose([item(1, { line: 99, text: `Xem ${other}` }), item(2, { text: other })], other);
+    expect(prReviewMarkerId(copied.body)).toBe(POST);
+    expect([copied.body, copied.comments[0]?.body].join('\n').match(/aidev-review:/g)).toHaveLength(1);
+    expect(copied.body).toContain(`<!-- aidev-review :${id(901)} -->`);
   });
 
   it('AC-10-56: che khoá trước khi gửi, và chữ đã soạn che lại lần nữa không đổi; băm đổi khi một chữ đổi', () => {
@@ -51,7 +61,14 @@ describe('soạn bản review (R21, R22)', () => {
 it('AC-10-62: @tên được đặt trong dấu mã; chữ đã trong dấu mã, email và @ đứng riêng thì để nguyên', () => {
   expect(quoteMentions('Hỏi @binh-le và @team/core nhé, (@an)')).toBe('Hỏi `@binh-le` và `@team/core` nhé, (`@an`)');
   expect(quoteMentions('@an đầu dòng\n@binh dòng hai')).toBe('`@an` đầu dòng\n`@binh` dòng hai');
-  for (const same of ['đã có `@an` rồi', '```\n@decorator\n```', 'gửi an@example.com', 'giá @ 5', 'a@@b']) expect(quoteMentions(same)).toBe(same);
+  for (const same of ['đã có `@an` rồi', '```\n@decorator\n```', '~~~ts\n\n@decorator\n', 'gửi an@example.com', 'gửi an&#64;example.com', 'giá @ 5', '``a ` @an``']) expect(quoteMentions(same)).toBe(same);
+  // Review T-10-63: các dạng GitHub vẫn nhắc người.
+  expect(quoteMentions('_@ten_, cc/@ten, xong.@ten')).toBe('_`@ten`_, cc/`@ten`, xong.`@ten`');
+  expect(quoteMentions('mở ` lẻ\n\n@ten ở giữa\n\nđóng ` lẻ')).toBe('mở ` lẻ\n\n`@ten` ở giữa\n\nđóng ` lẻ');
+  expect(quoteMentions('&#64;ten, &#x40;ten, &#064;ten, &commat;ten')).toBe('`@ten`, `@ten`, `@ten`, `@ten`');
+  // Dấu mã lẻ cùng đoạn: bọc bằng dãy dài hơn để dấu lẻ không ghép với dấu vừa thêm.
+  expect(quoteMentions('mở ` lẻ rồi @ten')).toBe('mở ` lẻ rồi ``@ten``');
+  expect(quoteMentions('```\n@trong\n```\n@ngoai')).toBe('```\n@trong\n```\n`@ngoai`');
   expect(quoteMentions('`@an` và @binh')).toBe('`@an` và `@binh`');
   expect(compose([item(1, { text: 'Nhờ @binh xem' })]).comments[0]?.body).toBe('**major**: Nhờ `@binh` xem');
   expect(prReviewText('  @an  ')).toBe('`@an`');
@@ -70,7 +87,7 @@ it('AC-10-60: 51 nhận xét, một nhận xét 4 001 ký tự, tổng quá 60 0
   const big = Array.from({ length: 16 }, (_, i) => item(i + 1, { text: 'a'.repeat(L.itemChars) }));
   expect(problems(big)).toEqual([{ reason: 'post_too_long', limit: 60_000, actual: expect.any(Number) as number }]);
   expect(problems([])).toEqual([{ reason: 'no_items' }]);
-  expect(problems([item(1, { text: '  ' })])).toEqual([{ reason: 'item_too_long', id: id(1), limit: 4000, actual: 0 }]);
+  expect(problems([item(1, { text: '  ' })])).toEqual([{ reason: 'item_empty', id: id(1) }]);
 });
 
 it('R21, R23: chọn sẵn critical, major, minor; không chọn sẵn info, finding đã bỏ qua, nhận xét đã đăng', () => {
