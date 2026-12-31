@@ -12,7 +12,7 @@ import { createRequire } from 'node:module';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { IGNORED_DIRS, countLines, isTestFile, walk } from './lib/files.ts';
-import { openingBytes } from './lib/opening-size.ts';
+import { type OpeningSize, openingSize } from './lib/opening-size.ts';
 
 export const UI_DIR = 'apps/ui';
 
@@ -92,7 +92,7 @@ export interface SizeReport {
   adrCount: number;
   rendererBundleBytes: number | null;
   /** Phần nạp lúc mở app; `null` khi chưa build hoặc bản build không kèm manifest. */
-  rendererOpeningBytes: number | null;
+  rendererOpening: OpeningSize | null;
   errors: string[];
   warnings: string[];
 }
@@ -144,18 +144,22 @@ export function measure(root: string): SizeReport {
   const adrCount = walk(root, 'docs/adr').filter((f) => /\/ADR-\d{3}[^/]*\.md$/.test(f)).length;
 
   let rendererBundleBytes: number | null = null;
-  let rendererOpeningBytes: number | null = null;
+  let rendererOpening: OpeningSize | null = null;
   const dist = path.join(root, UI_DIR, 'dist');
   if (fs.existsSync(dist)) {
     rendererBundleBytes = walk(root, `${UI_DIR}/dist`)
       .filter((f) => /\.(js|css)$/.test(f))
       .reduce((s, f) => s + fs.statSync(path.join(root, f)).size, 0);
-    rendererOpeningBytes = openingBytes(dist);
+    try {
+      rendererOpening = openingSize(dist);
+    } catch (e) {
+      errors.push((e as Error).message);
+    }
     if (rendererBundleBytes > RENDERER_BUNDLE_BUDGET) {
       errors.push(`Bundle renderer ${rendererBundleBytes} B > ${RENDERER_BUNDLE_BUDGET} B`);
     }
   }
-  return { packages, largestFile, adrCount, rendererBundleBytes, rendererOpeningBytes, errors, warnings };
+  return { packages, largestFile, adrCount, rendererBundleBytes, rendererOpening, errors, warnings };
 }
 
 /** Renderer dùng Vite? (có `apps/ui/vite.config.ts`) */
@@ -195,7 +199,7 @@ function main(): void {
   console.log(`  File lớn nhất: ${r.largestFile ? `${r.largestFile.file} (${r.largestFile.lines} dòng)` : '—'}`);
   console.log(`  Số ADR: ${r.adrCount}`);
   console.log(`  Bundle renderer: ${r.rendererBundleBytes === null ? 'chưa build' : `${r.rendererBundleBytes} B`}`);
-  if (r.rendererOpeningBytes !== null) console.log(`    nạp lúc mở app: ${r.rendererOpeningBytes} B`);
+  if (r.rendererOpening) console.log(`    nạp lúc mở app: ${r.rendererOpening.bytes} B (nặng nhất: ${r.rendererOpening.screen})`);
   for (const w of r.warnings) console.warn(`⚠ ${w}`);
   if (r.errors.length) {
     for (const e of r.errors) console.error(`✘ ${e}`);

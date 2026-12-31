@@ -4,7 +4,7 @@ import path from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
 import { countLines, isTestFile } from '../lib/files.ts';
 import { scanText } from '../secret-scan.ts';
-import { MANIFEST, OPENING_ENTRIES } from '../lib/opening-size.ts';
+import { DEFERRED, MANIFEST, SCREENS, WITH_SCREEN } from '../lib/opening-size.ts';
 import { PACKAGE_LOC_BUDGETS, RENDERER_BUNDLE_BUDGET, hasRendererBuild, measure } from '../size-check.ts';
 import { loadSpec, parseFeatureSpec, parseInvs, trace } from '../trace-check.ts';
 
@@ -136,28 +136,56 @@ describe('size-check', () => {
     expect(measure(r0).errors).toEqual([`Bundle renderer ${RENDERER_BUNDLE_BUDGET + 1} B > ${RENDERER_BUNDLE_BUDGET} B`]);
   });
 
-  it('T-05-64: phần nạp lúc mở app = khung + màn đầu + một ngôn ngữ, tệp dùng chung tính một lần', () => {
-    const dist = 'ui-opening/apps/ui/dist';
-    const [shell, sessions, body] = OPENING_ENTRIES as [string, string, string];
-    const manifest = {
-      [shell]: { file: 'assets/index.js', css: ['assets/index.css'], imports: ['_shared.js'] },
-      [sessions]: { file: 'assets/sessions.js', imports: ['_shared.js', shell] },
-      [body]: { file: 'assets/body.js', css: ['assets/body.css'], imports: ['_shared.js'] },
-      '_shared.js': { file: 'assets/shared.js' },
-      'src/screens/board/index.tsx': { file: 'assets/board.js' },
-      'aidev-strings-vi': { file: 'assets/vi.js' },
-      'aidev-strings-ja': { file: 'assets/ja.js' },
+  describe('T-05-64: phần nạp lúc mở app', () => {
+    const [SESSIONS, WORKFLOWS] = ['src/screens/sessions/index.tsx', 'src/screens/workflows/index.tsx'];
+    const [BODY, EDITOR] = WITH_SCREEN as [string, string];
+    const [DRAFT] = DEFERRED as [string];
+    /** Mỗi tệp một luỹ thừa của 2 nên tổng cho biết đúng tệp nào được tính. */
+    const SIZES = { shell: 1, 'shell.css': 2, sessions: 4, body: 8, 'body.css': 16, shared: 32, draft: 64, vi: 128, ja: 256, workflows: 512, editor: 1024, other: 2048 };
+    const js = (name: string) => `assets/${name}.js`;
+    const later = (name: string, more: object = {}) => ({ file: js(name), isDynamicEntry: true, ...more });
+    const base = {
+      ...Object.fromEntries(SCREENS.map((s) => [s, later('empty')])),
+      'index.html': { file: js('shell'), css: ['assets/shell.css'], imports: ['_shared.js'], dynamicImports: [...SCREENS, 'aidev-strings-vi', 'aidev-strings-ja'] },
+      [SESSIONS]: later('sessions', { imports: ['_shared.js', 'index.html'], dynamicImports: [BODY] }),
+      [BODY]: later('body', { css: ['assets/body.css'], imports: ['_shared.js'], dynamicImports: [DRAFT] }),
+      [WORKFLOWS]: later('workflows'),
+      [EDITOR]: later('editor'),
+      [DRAFT]: later('draft'),
+      '_shared.js': { file: js('shared') },
+      'aidev-strings-vi': later('vi'),
+      'aidev-strings-ja': later('ja'),
     };
-    const sizes = { 'index.js': 1, 'index.css': 2, 'sessions.js': 4, 'body.js': 8, 'body.css': 16, 'shared.js': 32, 'board.js': 64, 'vi.js': 128, 'ja.js': 256 };
-    for (const [name, n] of Object.entries(sizes)) write(`${dist}/assets/${name}`, 'x'.repeat(n));
-    const r0 = path.join(tmp, 'ui-opening');
-    expect(measure(r0).rendererOpeningBytes).toBeNull();
-    write(`${dist}/${MANIFEST}`, JSON.stringify(manifest));
-    expect(measure(r0)).toMatchObject({ rendererBundleBytes: 511, rendererOpeningBytes: 1 + 2 + 4 + 8 + 16 + 32 + 256, errors: [] });
-    // Đổi tên màn đầu mà quên sửa danh sách → lỗi, không in một số nhỏ hơn thật.
-    const { [body]: _gone, ...rest } = manifest;
-    write(`${dist}/${MANIFEST}`, JSON.stringify(rest));
-    expect(() => measure(r0)).toThrow(/SessionsBody/);
+    const run = (name: string, manifest: object | null) => {
+      const dist = `${name}/apps/ui/dist`;
+      write(`${dist}/assets/empty.js`, '');
+      for (const [file, n] of Object.entries(SIZES)) write(`${dist}/assets/${file.includes('.') ? file : `${file}.js`}`, 'x'.repeat(n));
+      if (manifest) write(`${dist}/${MANIFEST}`, JSON.stringify(manifest));
+      return measure(path.join(tmp, name));
+    };
+    const SHELL_AND_JA = 1 + 2 + 32 + 256;
+
+    it('khung + màn + ngôn ngữ nặng nhất; tệp dùng chung tính một lần, phần được phép nạp sau không tính', () => {
+      expect(run('open-none', null).rendererOpening).toBeNull();
+      expect(run('open-sessions', { ...base, [WORKFLOWS]: later('empty') })).toMatchObject({ rendererOpening: { screen: SESSIONS, bytes: SHELL_AND_JA + 4 + 8 + 16 }, errors: [] });
+    });
+
+    it('lấy màn nặng nhất; màn Workflows tính cả ô soạn', () => {
+      expect(run('open-workflows', { ...base, [WORKFLOWS]: later('workflows', { dynamicImports: [EDITOR] }) }).rendererOpening).toEqual({ screen: WORKFLOWS, bytes: SHELL_AND_JA + 512 + 1024 });
+    });
+
+    it('phần tải sau chưa có trong danh sách → lỗi nêu tên, không in số nhỏ hơn thật', () => {
+      const r = run('open-unknown', { ...base, 'src/screens/sessions/ConversationTab.tsx': later('other') });
+      expect(r.rendererOpening).toBeNull();
+      expect(r.errors).toEqual([expect.stringContaining('"src/screens/sessions/ConversationTab.tsx" tải sau nhưng chưa có trong danh sách nào')]);
+    });
+
+    it('danh sách có tên không còn trong bản build, hoặc không tách chữ theo ngôn ngữ → lỗi', () => {
+      const { [BODY]: _body, 'aidev-strings-vi': _vi, 'aidev-strings-ja': _ja, ...rest } = base;
+      const [error] = run('open-stale', rest).errors;
+      expect(error).toContain(`không còn "${BODY}"`);
+      expect(error).toContain('không có tệp chữ theo ngôn ngữ');
+    });
   });
 
   it('tiện ích đếm dòng và nhận diện test', () => {
