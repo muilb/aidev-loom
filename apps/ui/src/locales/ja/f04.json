@@ -29,7 +29,8 @@
       "read_scope": "読み取り範囲を強制できません",
       "team_restricted": "チームにより制限",
       "diversity": "他のエージェントと重複",
-      "unknown_provider": "不明なプロバイダー"
+      "unknown_provider": "不明なプロバイダー",
+      "pr_source": "オープン中の PR では未対応"
     }
   },
   "list": {
