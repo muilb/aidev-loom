@@ -54,9 +54,14 @@ test('AC-17-62: người phụ trách bấm "Nhờ AI review" → session riêng
     const { id: cardId } = await call<{ id: string }>(win, 'board.card.save', {
       projectId, draft: { title: 'Tính đúng tổng', request: 'Tổng phải bằng giá nhân số lượng.', criteria: ['Giỏ trống ra 0'], workflow: 'implement', size: 'S', mode: 'self', assigneeId },
     });
-    const at = async () => ({ projectId, cardId, expectedRev: (await board()).board?.cards.find((c) => c.card.id === cardId)?.card.rev });
-    await call(win, 'board.card.move', { ...(await at()), to: 'ready' });
-    await call(win, 'board.card.start', await at());
+    // Bảng là bản sao ở máy: lệnh trả lời xong mà tin đẩy từ trạm có thể chưa tới, nên chờ thẻ ở cột mới rồi mới đọc `rev`.
+    const onBoard = async () => (await board()).board?.cards.find((c) => c.card.id === cardId);
+    const at = async (state: string) => {
+      await expect.poll(async () => (await onBoard())?.card.state).toBe(state);
+      return { projectId, cardId, expectedRev: (await onBoard())?.card.rev };
+    };
+    await call(win, 'board.card.move', { ...(await at('backlog')), to: 'ready' });
+    await call(win, 'board.card.start', await at('ready'));
     await win.getByRole('button', { name: 'Tính đúng tổng' }).click();
     const panel = win.locator('.bd-panel');
     const ask = panel.getByRole('button', { name: 'Nhờ AI review' });
@@ -65,6 +70,7 @@ test('AC-17-62: người phụ trách bấm "Nhờ AI review" → session riêng
     await call(win, 'board.card.setPrLink', { projectId, cardId, prUrl: PR_URL });
     await call(win, 'board.card.comment', { projectId, cardId, text: COMMENT });
 
+    await expect(ask).toBeVisible();
     const before = JSON.stringify((await board()).board?.cards);
     await ask.click();
     const dlg = win.getByRole('dialog', { name: 'Session mới' });
