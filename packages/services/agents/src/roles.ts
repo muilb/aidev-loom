@@ -19,6 +19,8 @@ export interface ProjectRolesRead {
   errors: readonly ConfigFileError[];
   /** Id mục sai có khai file hướng dẫn (F12 R6d); vắng = không có. */
   rejected?: readonly string[];
+  /** File có mặt mà cả file không đọc được (YAML hỏng, `schema` sai hay mới hơn app). */
+  unreadable?: true;
   /** File ở working tree khác commit cấu hình (thay đổi chưa có hiệu lực). */
   uncommitted: boolean;
 }

@@ -154,6 +154,17 @@ describe('service-config — project.config (Q3 của plan F12, AC-12-13 engine;
     expect(issues.errors.map((e) => e.path)).toEqual(['/roles/sai-file/instructions', '/roles/sai-chuoi/chain', '/roles/khong-khai/chain', '/roles']);
   });
 
+  it.each<[string, unknown, true | undefined]>([
+    ['YAML hỏng', undefined, true], ['schema mới hơn app', { schema: 'aidev/roles@9', roles: {} }, true], ['roles không phải bảng', { schema: 'aidev/roles@1', roles: [] }, true],
+    ['một mục sai', { schema: 'aidev/roles@1', roles: { x: {} } }, undefined],
+  ])('T-12-67: %s → unreadable: %s', (_n, data, want) => {
+    expect(parseRoles({ sha: TEAM, present: true, data }, new ConfigIssues()).unreadable).toBe(want);
+  });
+
+  it('T-12-67: không có file → không phải lỗi', () => {
+    expect(parseRoles({ sha: TEAM, present: false, data: undefined }, new ConfigIssues())).toEqual({ items: [], rejected: [] });
+  });
+
   it('registerConfigHandlers: không có cổng → không đăng ký; có cổng → project.config', () => {
     const router = { services: {}, handle: vi.fn(), publish: vi.fn() } as unknown as KernelRouter;
     registerConfigHandlers(router);

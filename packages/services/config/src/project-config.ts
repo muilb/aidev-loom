@@ -101,17 +101,19 @@ export interface ParsedRoles {
   items: RoleDefinition[];
   /** Id mục sai mà có khai `instructions` (F12 R6d): không được thay bằng vai trò cùng id ở Settings, vì vai trò đó không có hướng dẫn. */
   rejected: string[];
+  /** File có mặt mà cả file không đọc được: không biết vai trò nào khai gì, nên không vai trò tuỳ chỉnh nào dùng được (F12 R6d). */
+  unreadable?: true;
 }
 
-/** Vai trò của project (loại chức năng): major lạ → bỏ cả file; mục sai → bỏ mục đó. */
+/** Vai trò của project (loại chức năng): YAML hỏng, major lạ → bỏ cả file, `unreadable`; mục sai → bỏ mục đó. */
 export function parseRoles(doc: ConfigDoc | null, issues: ConfigIssues): ParsedRoles {
   const root = header(doc, ROLES_YAML, 'roles', issues, 'local');
-  if (!root) return { items: [], rejected: [] };
+  if (!root) return { items: [], rejected: [], ...(doc?.present ? { unreadable: true } : {}) };
   unknownKeys(root, ['schema', 'roles'], ROLES_YAML, issues, null);
   const roles = root['roles'];
   if (typeof roles !== 'object' || roles === null || Array.isArray(roles)) {
     issues.add(ROLES_YAML, ['roles'], 'roles phải là bảng id → vai trò');
-    return { items: [], rejected: [] };
+    return { items: [], rejected: [], unreadable: true };
   }
   const out: ParsedRoles = { items: [], rejected: [] };
   for (const [id, entry] of Object.entries(roles).slice(0, ROLES_YAML_MAX)) {

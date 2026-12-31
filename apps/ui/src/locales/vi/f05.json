@@ -224,6 +224,7 @@
       "role_undeclared": "Vai trò này chưa khai báo trong cài đặt app hay trong project.",
       "role_needs_project": "Vai trò này chưa khai báo trong cài đặt app. Chọn project để kiểm theo vai trò của project.",
       "role_capability": "Vai trò này của project có agent không ghi được file nên không dùng được.",
+      "roles_file_invalid": "File .aidev/roles.yaml của project không đọc được nên không dùng được vai trò tuỳ chỉnh. Hãy sửa file, hoặc cập nhật app nếu file cần bản mới hơn.",
       "role_instructions_invalid": "Vai trò này khai sai trong .aidev/roles.yaml nên không dùng được. Hãy sửa mục đó, gồm cả file hướng dẫn.",
       "provider_cannot_write": "Agent của bước này không ghi được file.",
       "team_restricted": "Project không cho dùng agent của bước này.",

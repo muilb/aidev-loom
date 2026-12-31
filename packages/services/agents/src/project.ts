@@ -30,5 +30,5 @@ export async function loadProjectLayer(
   const [read, restrict, { readScope, allowUnscoped = false }] = await Promise.all([port.projectRoles(projectId, at), port.restrictProviders(projectId, at), port.readScope(projectId, at)]);
   const { items, rejected } = checkProjectRoles(ctx.settings.agents.customRoles ?? [], read ?? NO_ROLES, projectId, ctx.registry);
   const roles = items.map(({ overridesApp: _o, ...r }) => r);
-  return { overrides: port.roleOverrides(projectId), roles, rejected, badInstructions: read?.rejected ?? [], restrictProviders: restrict, readScope, allowUnscoped };
+  return { overrides: port.roleOverrides(projectId), roles, rejected, badInstructions: read?.rejected ?? [], ...(read?.unreadable ? { rolesUnreadable: true as const } : {}), restrictProviders: restrict, readScope, allowUnscoped };
 }
