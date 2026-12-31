@@ -453,10 +453,11 @@
       },
       "approval": {
         "some": "Dừng chờ bạn duyệt, ở bước: {{steps}}",
+        "maybe": "Chỉ dừng chờ bạn duyệt khi đúng điều kiện \"when\" của bước, không thì bỏ qua: {{steps}}",
         "none": "Không dừng chờ bạn duyệt lần nào",
         "unknown": "Chưa biết có dừng chờ bạn duyệt hay không"
       },
-      "prompts": "{{count}} file prompt do AI viết",
+      "prompts": "{{count}} file prompt",
       "showText": "Xem toàn văn"
     },
     "run": {

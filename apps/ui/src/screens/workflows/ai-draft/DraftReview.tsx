@@ -118,7 +118,7 @@ export function DraftReview({ projectId, draft, canSend, opened, onFix, onClose 
       <p className="sh-hint">{t('aiDraft.about')}</p>
       <Problems review={review} fix={{ canSend, onFix }} />
       <Missing items={draft.missing} />
-      <AllowedBox grants={grants} promptFiles={draft.prompts.length} onShowText={() => full.current?.focus()} />
+      <AllowedBox grants={grants} steps={steps} promptFiles={draft.prompts.length} onShowText={() => full.current?.focus()} />
       {steps !== null && (
         <section className="wf-preview" aria-label={t('f02:preview.steps')}>
           <h3>{t('f02:preview.summary')}</h3>

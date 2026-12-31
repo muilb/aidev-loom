@@ -8,5 +8,5 @@ import type { WorkflowText } from './yaml-text.ts';
 export function ConfirmAllowed({ text }: { text: WorkflowText }) {
   const engine = useEngine();
   const check = useQuery({ ...engineQuery(engine, 'workflow.validate', { yaml: text.yaml, prompts: [...text.prompts] }), staleTime: 0 });
-  return check.isPending ? null : <AllowedBox grants={check.data?.grants ?? null} promptFiles={text.prompts.length} />;
+  return check.isPending ? null : <AllowedBox grants={check.data?.grants ?? null} steps={check.data?.steps ?? null} promptFiles={text.prompts.length} />;
 }

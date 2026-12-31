@@ -33,18 +33,18 @@ export function useOpenDraft(projectId: string, onOpened: () => void, from?: Dra
       // `id` chưa ai dùng thì giữ nguyên; đã có thì đổi như Nhân bản. File prompt luôn vào thư mục chưa có của ai.
       const copy = copyOf({ text: draft, id: taken.ids.has(id) ? id : '', title: t('mine.copyTitle', { title: readField(draft.yaml, 'title') ?? id }), ...taken });
       if (copy === null) throw new Error('no_id_line');
-      store.set(myDraftKey(copy.id), { yaml: copy.yaml, prompts: copy.prompts, hash: null, base: 'unconfirmed' });
-      return copy.id;
-    },
-    onSuccess: (id) => {
-      onOpened();
-      shell?.setExtra({ workflows: { projectId, workflow: { source: 'user', id } } });
-      shell?.navigate('workflows');
+      return copy;
     },
   });
+  const put = ({ id, yaml, prompts }: NonNullable<ReturnType<typeof copyOf>>) => {
+    store.set(myDraftKey(id), { yaml, prompts, hash: null, base: 'unconfirmed' });
+    onOpened();
+    shell?.setExtra({ workflows: { projectId, workflow: { source: 'user', id } } });
+    shell?.navigate('workflows');
+  };
   const open: OpenDraft['open'] = (draft) => {
     if (mutation.isPending) return;
-    if (shell?.windowKind !== 'session' || !from) return mutation.mutate(draft);
+    if (shell?.windowKind !== 'session' || !from) return mutation.mutate(draft, { onSuccess: put }); // rời màn trước khi engine trả lời → `put` không chạy, coi như thôi
     onOpened();
     shell.navigate('workflows', from.sessionId, { kind: 'draft', id: draftTargetId(from) });
   };
