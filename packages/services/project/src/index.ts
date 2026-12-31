@@ -108,7 +108,7 @@ export function createProjectService(services: Pick<KernelServices, 'db' | 'even
     require: (id) => toProject(requireRow(id)),
     get: (id) => {
       const r = store.getActive(id);
-      return r ? toProject(r) : undefined;
+      return r ? { ...toProject(r), name: r.name } : undefined;
     },
   };
 }
