@@ -37,12 +37,13 @@ vi.mock('../src/shell/IconBar.tsx', async (load) => {
 
 const PART = 'Phần này gặp lỗi nên không hiện được';
 const reportRenderError = vi.fn();
+const reportRendered = vi.fn();
 const reload = vi.fn();
 // React và jsdom in lại lỗi đã bắt ra console.
 beforeEach(() => {
   installDomStubs();
   vi.spyOn(console, 'error').mockImplementation(() => undefined);
-  vi.stubGlobal('aidev', { window: { reportRenderError, reload } });
+  vi.stubGlobal('aidev', { window: { reportRenderError, reportRendered, reload } });
 });
 afterEach(() => {
   cleanup();
@@ -236,6 +237,20 @@ describe('T-12-72 — khung chờ lúc mở app', () => {
     expect(reload).toHaveBeenCalledTimes(1);
     await act(async () => answer('app đã mở'));
     expect(screen.getByText('app đã mở')).toBeTruthy();
+  });
+
+  it('T-16-71: màn hình thật hiện thì báo đã vẽ xong một lần; khung chờ và màn lỗi thì không', async () => {
+    let answer = (_v: string) => {};
+    const view = render(<Alone><Boot ready={new Promise<string>((r) => (answer = r))}>{(v) => <p>{v}</p>}</Boot></Alone>);
+    await new Promise((r) => setTimeout(r, 50));
+    expect(reportRendered).not.toHaveBeenCalled();
+    await act(async () => answer('app đã mở'));
+    await vi.waitFor(() => expect(reportRendered).toHaveBeenCalledTimes(1));
+    view.unmount();
+    render(<Alone><Boot ready={Promise.reject(new Error('hỏng'))}>{() => <p>app</p>}</Boot></Alone>);
+    await screen.findByRole('alert');
+    await new Promise((r) => setTimeout(r, 50));
+    expect(reportRendered).toHaveBeenCalledTimes(1);
   });
 
   it('không nối được engine: báo lỗi và ghi log', async () => {
