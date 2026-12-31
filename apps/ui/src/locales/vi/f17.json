@@ -419,6 +419,7 @@
   "history": {
     "create": "Tạo thẻ",
     "update": "Sửa thẻ",
+    "aiCriteria": "Điều kiện xong do AI đề xuất, {{name}} nhận",
     "move": "Chuyển thẻ",
     "order": "Đổi thứ tự",
     "comment": "Bình luận",
