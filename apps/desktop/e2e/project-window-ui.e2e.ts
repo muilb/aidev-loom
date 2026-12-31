@@ -3,7 +3,7 @@
 // project, Settings ở cửa sổ chính, đổi ngôn ngữ ở mọi cửa sổ, nhớ vị trí riêng. Phần của main ở project-window.e2e.ts.
 import { expect, test } from '@playwright/test';
 import { call, cleanupTmp, launch, setWindowSize, tmp } from './packaged.ts';
-import { MAIN, type Registered, close, icon, openProject, projectPage, register, shown } from './project-window.ts';
+import { MAIN, type Registered, close, icon, openProject, openedPage, projectPage, register, shown } from './project-window.ts';
 
 test.describe.configure({ timeout: 180_000 });
 test.afterAll(cleanupTmp);
@@ -75,8 +75,7 @@ test('AC-16-19, AC-16-20, AC-16-23, AC-16-25: mở từ menu cây, làm việc h
   const again = await launch({ AIDEV_HOME: home });
   try {
     await expect.poll(() => shown(again.app), { timeout: 60_000 }).toEqual([MAIN, shop.title].sort());
-    const second = projectPage(again.app, shop.id);
-    if (!second) throw new Error('thiếu cửa sổ project');
+    const second = await openedPage(again.app, shop.id);
     await expect(icon(second, 'workflows')).toHaveAttribute('aria-current', 'page');
     await expect(icon(again.win, 'audit')).toHaveAttribute('aria-current', 'page');
   } finally {
