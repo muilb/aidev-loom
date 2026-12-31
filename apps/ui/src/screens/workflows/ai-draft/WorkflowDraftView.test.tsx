@@ -76,7 +76,7 @@ describe('mở bản nháp của AI trong ô soạn', () => {
 
   it('F05 R12: hiện điều AI nói app chưa làm được; gửi tin nhờ sửa xong thì về hội thoại', async () => {
     const t = setup({ block: blockOf('sua-loi', '    on_fail: { goto: khong-co, max_attempts: 2 }\n') });
-    expect((await screen.findByRole('region', { name: 'App chưa làm được' })).textContent).toContain('Gửi thư cho khách');
+    expect((await screen.findByRole('region', { name: 'App chưa làm được:' })).textContent).toContain('Gửi thư cho khách');
     fireEvent.click(await screen.findByRole('button', { name: 'Nhờ AI sửa lỗi' }));
     await waitFor(() => expect(t.onClose).toHaveBeenCalledOnce());
     expect(t.ask).toHaveBeenCalledWith([expect.stringMatching(/^Dòng \d+: goto phải trỏ/)]);

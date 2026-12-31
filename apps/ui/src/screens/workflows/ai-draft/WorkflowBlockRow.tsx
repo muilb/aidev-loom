@@ -1,13 +1,29 @@
 // Khối workflow nháp trong hội thoại (F04 R12, F05 R12): nút mở bản nháp, hoặc khối sai ở đâu và nút "Nhờ AI sửa lỗi".
 import type { WorkflowBlockProblem, WorkflowBlockRead } from '@aidev/contracts';
-import { useContext } from 'react';
+import { useContext, useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { visibleCode } from '../../sessions/common/visibleText.ts';
 import { BrokenReply } from '../../sessions/transcript/BrokenReply.tsx';
-import { WorkflowDraftContext } from './draft-context.ts';
+import { WorkflowDraftContext, type WorkflowDraftActions } from './draft-context.ts';
 
 /** Số lỗi hiện và gửi cho agent; còn lại chỉ báo số. */
 const SHOWN = 8;
+
+function OpenButton({ disabled, returnFocus, onOpen }: { disabled: boolean; returnFocus: WorkflowDraftActions['returnFocus']; onOpen(): void }) {
+  const { t } = useTranslation('f05');
+  const button = useRef<HTMLButtonElement>(null);
+  // Chạy sau mỗi lần vẽ: lúc màn xem nháp đóng, dòng này có thể vừa được dựng lại.
+  useEffect(() => {
+    if (returnFocus?.current !== true) return;
+    returnFocus.current = false;
+    button.current?.focus({ preventScroll: true });
+  });
+  return (
+    <button ref={button} type="button" className="sh-btn sh-btn-primary" disabled={disabled} onClick={onOpen}>
+      {t('aiBlock.open')}
+    </button>
+  );
+}
 
 export function WorkflowBlockRow({ read, latest }: { read: Exclude<WorkflowBlockRead, { state: 'none' }>; latest: boolean }) {
   const { t } = useTranslation('f05');
@@ -29,14 +45,12 @@ export function WorkflowBlockRow({ read, latest }: { read: Exclude<WorkflowBlock
     );
   }
   const { draft } = read;
-  const { open, answering } = actions;
+  const { open, answering, returnFocus } = actions;
   return (
     <div className="dr-block">
       <span>{t('aiBlock.ready')}</span>
       {latest && open && (
-        <button type="button" className="sh-btn sh-btn-primary" disabled={answering} onClick={() => open(draft)}>
-          {t('aiBlock.open')}
-        </button>
+        <OpenButton disabled={answering} returnFocus={returnFocus} onOpen={() => open(draft)} />
       )}
       {!latest && <span className="sh-hint">{t('aiBlock.old')}</span>}
       {draft.missing.length > 0 && (

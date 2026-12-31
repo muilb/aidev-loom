@@ -46,11 +46,11 @@ function FixButton({ errors, canSend, onFix }: Pick<DraftReviewProps, 'canSend' 
   return (
     <>
       <button type="button" className="sh-btn" disabled={busy || !canSend} onClick={() => void send()}>
-        {t('aiDraft.fix')}
+        {t('aiBlock.fix')}
       </button>
       {failed !== null && (
         <p className="sh-error-line" role="alert">
-          {t('aiDraft.fixFailed', { code: failed })}
+          {t('aiBlock.fixFailed', { code: failed })}
         </p>
       )}
     </>
@@ -90,8 +90,8 @@ function Missing({ items }: { items: readonly string[] }) {
   const { t } = useTranslation('f05');
   if (items.length === 0) return null;
   return (
-    <section className="sh-card" aria-label={t('aiDraft.missing')}>
-      <h3>{t('aiDraft.missing')}</h3>
+    <section className="sh-card" aria-label={t('aiBlock.missing')}>
+      <h3>{t('aiBlock.missing')}</h3>
       <ul>{items.map((m, i) => <li key={i}>{visibleCode(m)}</li>)}</ul>
     </section>
   );

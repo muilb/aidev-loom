@@ -431,8 +431,6 @@
     "errors": "Bản nháp có {{count}} lỗi",
     "moreErrors": "và {{count}} lỗi khác",
     "warnings": "Lưu ý",
-    "fix": "Nhờ AI sửa lỗi",
-    "fixFailed": "Không gửi được tin nhờ AI sửa (mã {{code}}).",
     "checkFailed": "Chưa kiểm được bản nháp (mã {{code}}).",
     "fullText": "Toàn văn prompt và YAML",
     "back": "Quay lại chat",
@@ -440,7 +438,6 @@
     "cannotOpen": "Sửa lỗi ở trên rồi mới mở được trong ô soạn.",
     "openElsewhere": "Cửa sổ này không có màn Workflows. Mở chat này ở cửa sổ chính rồi bấm lại.",
     "openFailed": "Không mở được trong ô soạn (mã {{code}}).",
-    "missing": "App chưa làm được",
     "allowed": {
       "title": "Workflow này được phép",
       "write": {

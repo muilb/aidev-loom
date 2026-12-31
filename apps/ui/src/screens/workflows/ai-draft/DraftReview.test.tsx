@@ -130,7 +130,7 @@ describe('màn xem bản nháp workflow (T-05-46)', () => {
     cleanup();
     setup({ draft, onFix: () => Promise.reject(new ApiFailure(apiError('conflict', 'bận'))) });
     fireEvent.click(await screen.findByRole('button', { name: 'Nhờ AI sửa lỗi' }));
-    await screen.findByText('Không gửi được tin nhờ AI sửa (mã conflict).');
+    await screen.findByText('Không gửi được (conflict).');
     expect(button('Nhờ AI sửa lỗi').disabled).toBe(false);
   });
 
