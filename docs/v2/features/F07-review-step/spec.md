@@ -1,5 +1,5 @@
 # F07 — Step `review` (review chéo)
-Trạng thái: approved (Owner duyệt 2026-12-09; §2 (session bắt đầu từ một PR, F10 R17), chờ Owner duyệt khi gộp PR)   Phase: 3   Liên quan: F06, F08, F14, F15, 02 §3.5, §3.8, §5, §5b, §10.3, ADR-003, ADR-010, spike S3, S10
+Trạng thái: approved (Owner duyệt 2026-12-09; §2 (session bắt đầu từ một PR, F10 R17), chờ Owner duyệt khi gộp PR; R5, R9 hỏi Jev từng câu, tối đa 10 câu mỗi vòng: Owner chọn 2026-12-30, [plan Q-F07-3](plan.md); lúc hiện nhãn theo Q-F07-4; câu chữ và câu về giới hạn thời gian ở R5 chờ Owner duyệt khi merge PR)   Phase: 3   Liên quan: F06, F08, F14, F15, 02 §3.5, §3.8, §5, §5b, §10.3, ADR-003, ADR-010, spike S3, S10
 
 ## 1. Mục tiêu
 Một agent khác (mặc định model/vendor khác implementer) đối chiếu thay đổi với **yêu cầu, plan và spec/AC** của session, đọc diff và trả verdict có cấu trúc; findings quay về implementer.
@@ -66,17 +66,17 @@ on_fail: { goto: code, max_attempts: 3, feedback: findings }
 - R4. `verdict: fail` không có finding → thêm finding `major` "reviewer fail không nêu lý do".
 
 ### 4.3 Nhiều reviewer và vòng đời finding
-- R5. Nhiều reviewer: chạy tuần tự (tiết kiệm quota) hoặc song song nếu `parallel: true`.
+- R5. Nhiều reviewer: chạy tuần tự (tiết kiệm quota) hoặc song song nếu `parallel: true`. Giới hạn thời gian của bước áp cho từng reviewer.
   - Gộp findings: cùng finding (theo `ref`, nếu không có thì theo `fingerprint`, 02 §10.3) giữ mức cao nhất; mỗi reviewer thêm một `finding_occurrences`.
-  - Cặp **chưa chắc** (cùng file, dòng cách nhau ≤ 10, fingerprint khác) → hỏi Jev điểm `review.same_finding` (F14), một request cho mọi cặp. Gộp chỉ khi điểm này ở chế độ `active` (F14 R22) và `p ≥ 0.85`: finding sau có `merged_into` trỏ sang finding giữ lại. Ban đầu điểm ở `shadow` (ADR-010): Jev vẫn được hỏi và ghi lại để eval, nhưng **không** gộp. Không chắc / Jev tắt → không gộp.
+  - Cặp **chưa chắc** (cùng file, dòng cách nhau ≤ 10, fingerprint khác) → hỏi Jev điểm `review.same_finding` (F14), mỗi cặp một request, dùng phần còn lại của trần 10 câu mỗi vòng ở R9. Cặp quá trần → coi như chưa chắc, không gộp. Gộp chỉ khi điểm này ở chế độ `active` (F14 R22) và `p ≥ 0.85`: finding sau có `merged_into` trỏ sang finding giữ lại. Ban đầu điểm ở `shadow` (ADR-010): Jev vẫn được hỏi và ghi lại để eval, nhưng **không** gộp. Không chắc / Jev tắt → không gộp.
   - Step pass khi các finding `open`/`reopened` (không tính `dismissed`) không vượt ngưỡng.
 - R5b. Sau mỗi lần review, kernel cập nhật vòng đời finding (02 §10.3): finding báo lại → giữ/`reopened`; finding cũ không còn bị báo → `resolved` (`resolved_by: reviewer`).
-- R6. Phát hiện kẹt: tập fingerprint `open`/`reopened` sau hai vòng review liên tiếp giống nhau (truy vấn trên bảng `findings`, không so JSON) → step `failed: stuck` (không goto nữa). Thông báo nêu các finding lặp lại để người quyết: sửa tay, bỏ qua finding, hoặc resume với ghi chú.
+- R6. Phát hiện kẹt: tập fingerprint `open`/`reopened` sau hai vòng review liên tiếp giống nhau (truy vấn trên bảng `findings`, không so JSON) → step `failed: stuck` (không goto nữa). Thông báo nêu các finding lặp lại để người quyết: resume với ghi chú cho agent sửa, bỏ qua finding, hoặc chạy lại từ đầu bằng session mới. Tự sửa và commit trong worktree của session thì **chưa được**: HEAD khác commit engine đã ghi nên không resume được (`head_moved`, 02 §2.5); thẻ báo kẹt nói rõ điều này. Mọi vấn đề lặp lại đã được bỏ qua → thẻ chỉ nêu cách chạy tiếp.
 - R7. Codex: sandbox read-only cả ở thread và config, `approvalPolicy: never`, không mạng, không web search; event `error` cấp stream không kết thúc lượt (bài học PoC).
 - R8. Reviewer không có quyền thay đổi gì; mọi tool ghi bị từ chối và ghi `tool_blocked`.
 - R9. **Finding đã xử lý chưa** (Jev, điểm `review.finding_resolved`, F14 R14):
-  - Trước vòng review sau, mỗi finding đang mở được hỏi "diff mới đã xử lý finding này chưa?". Một request, mỗi finding một câu `noul`; state = task + finding + hunk diff của đúng file.
-  - Điểm ở `active` và `p ≥ 0.9` (ADR-010) → finding chuyển `marked_resolved` (trạng thái tạm), hiện nhãn "có vẻ đã xử lý (Jev 0.93)" và **không** đưa vào mục "findings đang mở" trong prompt reviewer; `decisions.subject = ('finding', id)`. Còn lại giữ nguyên.
+  - Trước vòng review sau, mỗi finding đang mở được hỏi "diff mới đã xử lý finding này chưa?". Mỗi finding một request, một câu `noul`; tối đa **10 câu mỗi vòng review**, tính chung với câu hỏi cặp trùng ở R5: hỏi finding trước, nặng trước, rồi mới tới cặp trùng. Finding quá trần, hoặc Jev tắt, hết ngân sách, lỗi hay hết giờ → coi như chưa xử lý, vẫn gửi cho reviewer; gặp một trong bốn trường hợp đó thì thôi hỏi tới hết vòng. state = task + finding + hunk diff của đúng file.
+  - Điểm ở `active` và `p ≥ 0.9` (ADR-010) → finding chuyển `marked_resolved` (trạng thái tạm), hiện nhãn "có vẻ đã xử lý (Jev 0.93)" và **không** đưa vào mục "findings đang mở" trong prompt reviewer; `decisions.subject = ('finding', id)`. Trạng thái này ghi cùng kết quả của bước, nên nhãn thấy sau khi review xong. Reviewer không cho ra kết quả (lỗi, bị dừng) → không đánh dấu, lần chạy sau hỏi lại. Còn lại giữ nguyên.
   - Ban đầu điểm ở `shadow` (ADR-010): Jev vẫn được hỏi và ghi lại để eval, trạng thái finding không đổi.
   - Vòng review sau chốt: reviewer không báo lại → `resolved`; báo lại → `reopened` (số liệu này dùng cho eval Jev).
   - Reviewer vẫn đọc **toàn bộ** diff và có thể mở lại finding. Verdict cuối luôn do reviewer quyết.

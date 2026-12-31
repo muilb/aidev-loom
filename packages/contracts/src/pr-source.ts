@@ -93,6 +93,9 @@ export const prSourceHashInput = (s: PrSource): string => JSON.stringify([
   s.card && [s.card.title, s.card.request, s.card.criteria, s.card.rework.map((r) => [r.reason, r.prUrl]), s.card.comments.map((c) => [c.id, c.author, c.at, c.text])],
 ]);
 
+/** Tên file chữ gửi kèm; "Chạy lại" bỏ file này ra vì chữ của PR được đọc lại từ đầu (R20). */
+export const prSourceFileName = (number: number): string => `pull-request-${number}.txt`;
+
 /** Mã các phần bỏ chọn được; bình luận và góp ý thì theo mã riêng (`prSourceItemId`). Tiêu đề PR luôn có. */
 export const PR_SOURCE_PARTS = ['card', 'description'] as const;
 export const PrSourceExcludedSchema = z
