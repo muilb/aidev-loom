@@ -98,6 +98,26 @@ export function aiDraftProblems(w: Checked, cap: BudgetCap, saved?: Checked | nu
   });
 }
 
+/** Bước chắn mà bản sửa bỏ đi, hoặc làm cho có lúc không chạy. Không chặn: màn so sánh nêu tên từng bước. */
+export const LOST_GUARDS = ['guard_removed', 'guard_sometimes'] as const;
+export interface LostGuard {
+  code: (typeof LOST_GUARDS)[number];
+  stepId: string;
+  /** Chỗ trong YAML mới; bước đã bỏ thì là danh sách bước. */
+  path: (string | number)[];
+}
+const guardKind = (s: WorkflowStep) => (CHECKING.has(s.uses) ? 'check' : s.uses === 'approval' ? 'approval' : null);
+
+/** Bước kiểm tra, bước duyệt vốn luôn chạy trong `saved` mà bản này không còn vậy. So theo `id`; đổi sang loại bước khác cũng là bỏ. */
+export function lostGuards(w: Steps, saved: Steps): LostGuard[] {
+  return saved.steps.flatMap((was): LostGuard[] => {
+    if (guardKind(was) === null || was.when !== undefined) return [];
+    const i = w.steps.findIndex((s) => s.id === was.id && guardKind(s) === guardKind(was));
+    if (i < 0) return [{ code: 'guard_removed', stepId: was.id, path: ['steps'] }];
+    return w.steps[i]?.when === undefined ? [] : [{ code: 'guard_sometimes', stepId: was.id, path: ['steps', i, 'when'] }];
+  });
+}
+
 export function workflowGrants(w: Steps): WorkflowGrants {
   const ids = (has: (s: WorkflowStep) => boolean) => w.steps.filter(has).map((s) => s.id);
   return {
