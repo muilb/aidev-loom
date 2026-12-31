@@ -10,23 +10,24 @@ import { copyOf } from '../editor/copy.ts';
 import { myDraftKey } from '../editor/my-drafts.ts';
 import { occupied } from '../editor/useDuplicate.ts';
 import { readField } from '../editor/yaml-text.ts';
+import { draftTargetId, type DraftRef } from './draft-ref.ts';
 import type { AiDraft } from './useDraftReview.ts';
 
 export interface OpenDraft {
-  /** Cửa sổ này có màn Workflows; cửa sổ riêng của một session thì không. */
-  here: boolean;
   opening: boolean;
   error: unknown;
-  open(draft: AiDraft): void;
+  open(draft: AiDraft | (() => Promise<AiDraft>)): void;
 }
 
-export function useOpenDraft(projectId: string, onOpened: () => void): OpenDraft {
+/** `from`: chỗ của khối trong chat; cửa sổ riêng của session không có màn Workflows nên nhờ cửa sổ làm việc mở khối đó. */
+export function useOpenDraft(projectId: string, onOpened: () => void, from?: DraftRef): OpenDraft {
   const { t } = useTranslation('f05');
   const engine = useEngine();
   const store = useDraftStore();
   const shell = useContext(ShellContext);
   const mutation = useMutation({
-    mutationFn: async (draft: AiDraft) => {
+    mutationFn: async (source: AiDraft | (() => Promise<AiDraft>)) => {
+      const draft = typeof source === 'function' ? await source() : source;
       const taken = await occupied(engine, store, projectId, null);
       const id = readField(draft.yaml, 'id') ?? '';
       // `id` chưa ai dùng thì giữ nguyên; đã có thì đổi như Nhân bản. File prompt luôn vào thư mục chưa có của ai.
@@ -41,5 +42,11 @@ export function useOpenDraft(projectId: string, onOpened: () => void): OpenDraft
       shell?.navigate('workflows');
     },
   });
-  return { here: shell !== null && shell.windowKind !== 'session', opening: mutation.isPending, error: mutation.error, open: (draft) => !mutation.isPending && mutation.mutate(draft) };
+  const open: OpenDraft['open'] = (draft) => {
+    if (mutation.isPending) return;
+    if (shell?.windowKind !== 'session' || !from) return mutation.mutate(draft);
+    onOpened();
+    shell.navigate('workflows', from.sessionId, { kind: 'draft', id: draftTargetId(from) });
+  };
+  return { opening: mutation.isPending, error: mutation.error, open };
 }

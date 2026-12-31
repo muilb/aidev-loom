@@ -101,7 +101,7 @@ function ChatBody({ session, draft, workflow, readers = NO_READERS }: { session:
   };
   const answering = session.state === 'running' || session.state === 'queued';
   const actions: DraftActions | null = draft ? { sessionId: session.id, canSend, ask: (text) => send(() => draft.build(text)), open: setOpened, returnTo, answering } : null;
-  const flow = useWorkflowDraft(session.projectId, workflow, { canSend, answering, send });
+  const flow = useWorkflowDraft(session, workflow, { canSend, answering, send });
   return (
     <div className="ch">
       <SessionHeader session={session} extra={<RunWorkflowButton session={session} />} />

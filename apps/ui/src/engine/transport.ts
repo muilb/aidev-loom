@@ -118,7 +118,7 @@ export interface AuditBridgeState {
 export interface NavigateTarget {
   screen: string;
   location?: string;
-  target?: { kind: 'approval' | 'provider' | 'card'; id: string };
+  target?: { kind: 'approval' | 'provider' | 'card' | 'draft'; id: string };
   projectId?: string;
 }
 

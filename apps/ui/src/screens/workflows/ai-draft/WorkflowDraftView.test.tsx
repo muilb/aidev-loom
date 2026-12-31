@@ -14,6 +14,7 @@ import WorkflowDraftView from './WorkflowDraftView.tsx';
 afterEach(cleanup);
 
 const PROJECT = '01J00000000000000000000PRJ';
+const FROM = { sessionId: '01J00000000000000000000SES', stepRunId: '01J00000000000000000000RVN', turn: 3 };
 const blockOf = (id: string, onFail = ''): WorkflowDraftBlock => ({
   yaml: `schema: aidev/workflow@1\nid: ${id}\ntitle: Sửa lỗi kho\nsteps:\n  - id: code\n    uses: agent\n    with: { role: implementer, profile: workspace-write, prompt_file: prompts/code.md }\n  - id: kiem\n    uses: check\n${onFail}    with: { checks: [unit] }\n`,
   prompts: [{ path: 'prompts/code.md', text: 'Sửa đúng một lỗi.' }],
@@ -28,7 +29,7 @@ function setup({ block = blockOf('sua-loi'), windowKind = 'main' as ShellApi['wi
   renderWithEngine(
     <ShellContext value={shell as unknown as ShellApi}>
       <DraftContext value={store}>
-        <WorkflowDraftView projectId={PROJECT} block={block} canSend ask={ask} onClose={onClose} />
+        <WorkflowDraftView projectId={PROJECT} block={block} from={FROM} canSend ask={ask} onClose={onClose} />
       </DraftContext>
     </ShellContext>,
     { engine },
@@ -67,11 +68,13 @@ describe('mở bản nháp của AI trong ô soạn', () => {
     expect([myDrafts(t.store).length, t.onClose.mock.calls.length, button('Mở trong ô soạn').disabled]).toEqual([0, 0, false]);
   });
 
-  it('F16 R12: cửa sổ riêng của session không có màn Workflows thì nói rõ', async () => {
-    setup({ windowKind: 'session' });
+  it('F16 R12: ở cửa sổ riêng của session thì nhờ cửa sổ làm việc mở, chỉ gửi chỗ của khối; ở đây không giữ bản nháp nào', async () => {
+    const t = setup({ windowKind: 'session' });
     await checked();
-    expect(button('Mở trong ô soạn').disabled).toBe(true);
-    expect(screen.getByText(/^Cửa sổ này không có màn Workflows/)).toBeTruthy();
+    fireEvent.click(button('Mở trong ô soạn'));
+    expect(t.shell.navigate.mock.calls).toEqual([['workflows', FROM.sessionId, { kind: 'draft', id: `${FROM.stepRunId}-3` }]]);
+    expect(t.onClose).toHaveBeenCalledOnce();
+    expect(myDrafts(t.store)).toEqual([]);
   });
 
   it('F05 R12: hiện điều AI nói app chưa làm được; gửi tin nhờ sửa xong thì về hội thoại', async () => {

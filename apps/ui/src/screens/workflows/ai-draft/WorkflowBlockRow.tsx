@@ -4,6 +4,7 @@ import { useContext, useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { visibleCode } from '../../sessions/common/visibleText.ts';
 import { BrokenReply } from '../../sessions/transcript/BrokenReply.tsx';
+import type { DraftRef } from './draft-ref.ts';
 import { WorkflowDraftContext, type WorkflowDraftActions } from './draft-context.ts';
 
 /** Số lỗi hiện và gửi cho agent; còn lại chỉ báo số. */
@@ -25,7 +26,7 @@ function OpenButton({ disabled, returnFocus, onOpen }: { disabled: boolean; retu
   );
 }
 
-export function WorkflowBlockRow({ read, latest }: { read: Exclude<WorkflowBlockRead, { state: 'none' }>; latest: boolean }) {
+export function WorkflowBlockRow({ read, latest, at }: { read: Exclude<WorkflowBlockRead, { state: 'none' }>; latest: boolean; at: Omit<DraftRef, 'sessionId'> }) {
   const { t } = useTranslation('f05');
   const actions = useContext(WorkflowDraftContext);
   if (!actions) return null;
@@ -50,7 +51,7 @@ export function WorkflowBlockRow({ read, latest }: { read: Exclude<WorkflowBlock
     <div className="dr-block">
       <span>{t('aiBlock.ready')}</span>
       {latest && open && (
-        <OpenButton disabled={answering} returnFocus={returnFocus} onOpen={() => open(draft)} />
+        <OpenButton disabled={answering} returnFocus={returnFocus} onOpen={() => open(draft, at)} />
       )}
       {!latest && <span className="sh-hint">{t('aiBlock.old')}</span>}
       {draft.missing.length > 0 && (
