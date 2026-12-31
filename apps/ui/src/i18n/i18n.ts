@@ -3,7 +3,7 @@
 // useTranslation với namespace (scripts/i18n-check.ts đọc theo quy ước này). Thêm namespace = thêm tệp JSON, không cần sửa file này (nạp ở bundled.ts).
 import i18next, { type i18n as I18n, type Resource } from 'i18next';
 import { initReactI18next } from 'react-i18next';
-import { bundledResources } from './bundled.ts';
+import { bundledResources, loadStrings } from './bundled.ts';
 
 export { buildResources } from './resources.ts';
 
@@ -25,7 +25,7 @@ export function pickLanguage(systemLanguage: string | undefined): Language {
   return isLanguage(base) ? base : FALLBACK_LANGUAGE;
 }
 
-/** Tạo một instance i18next độc lập (mỗi cửa sổ / mỗi test một instance), nạp đồng bộ. */
+/** Tạo một instance i18next độc lập (mỗi cửa sổ / mỗi test một instance), chỉ dùng chuỗi trong `resources`. */
 export function createI18n(lng: Language, resources: Resource = bundledResources): I18n {
   const inst = i18next.createInstance();
   void inst.use(initReactI18next).init({
@@ -33,7 +33,7 @@ export function createI18n(lng: Language, resources: Resource = bundledResources
     resources,
     fallbackLng: FALLBACK_LANGUAGE,
     supportedLngs: [...LANGUAGES],
-    ns: Object.keys(resources[FALLBACK_LANGUAGE] ?? {}),
+    ns: Object.keys(resources[lng] ?? {}),
     defaultNS: DEFAULT_NS,
     nsSeparator: ':',
     keySeparator: '.',
@@ -50,9 +50,25 @@ export function createI18n(lng: Language, resources: Resource = bundledResources
   return inst;
 }
 
-/** Đổi ngôn ngữ có hiệu lực ngay, không khởi động lại (F12 R13, AC-12-09). */
+/** Như `createI18n`, nhưng chỉ nạp chuỗi của `lng` (T-05-64); ngôn ngữ kia nạp khi người dùng đổi (`setLanguage`). */
+export async function openI18n(lng: Language): Promise<I18n> {
+  return createI18n(lng, { [lng]: await loadStrings(lng) });
+}
+
+/** Ngôn ngữ được chọn sau cùng của mỗi instance: đổi qua lại nhanh thì tệp nạp xong muộn không ghi đè lựa chọn mới. */
+const chosen = new WeakMap<I18n, Language>();
+
+/**
+ * Đổi ngôn ngữ, không khởi động lại (F12 R13, AC-12-09). Chưa có chuỗi thì nạp trọn ngôn ngữ đó rồi mới đổi, nên màn hình không
+ * lúc nào hiện khoá chuỗi hay lẫn hai thứ tiếng. Nạp lỗi → ném lỗi, giữ ngôn ngữ đang hiện.
+ */
 export async function setLanguage(inst: I18n, lng: Language): Promise<void> {
-  await inst.changeLanguage(lng);
+  chosen.set(inst, lng);
+  if (!inst.hasResourceBundle(lng, DEFAULT_NS)) {
+    const strings = await loadStrings(lng);
+    for (const [ns, texts] of Object.entries(strings)) inst.addResourceBundle(lng, ns, texts);
+  }
+  if (chosen.get(inst) === lng && inst.language !== lng) await inst.changeLanguage(lng);
 }
 
 /** Locale BCP 47 cho Intl (ngày giờ, số theo locale — NFR-10). */
