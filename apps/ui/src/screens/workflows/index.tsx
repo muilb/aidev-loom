@@ -4,6 +4,7 @@
 // thì soạn (`editor/MyWorkflow`), kể cả bản nháp chưa có file: bản nháp được mở theo khoá của nó, như một dòng nguồn `user`.
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { RenderGuard } from '../../components/RenderGuard.tsx';
 import { toApiError } from '../../engine/transport.ts';
 import { ScreenSidebar, useScreenExtra } from '../../shell/context.tsx';
 import { ScreenProjectSwitcher } from '../../shell/screen-project/ScreenProjectSwitcher.tsx';
@@ -101,15 +102,17 @@ export default function WorkflowsScreen() {
         </div>
       </ScreenSidebar>
       <div ref={open.main} tabIndex={-1} className="wf-main">
-        {mine !== null ? (
-          <MyWorkflow key={mine} id={mine} row={selected} projectId={previewProjectId} arrival={open.arrival} onOpen={open.openMine} onGone={open.gone} />
-        ) : selected ? (
-          <ReadOnlyWorkflow key={`${previewProjectId ?? ''}:${workflowKey(selected)}`} w={selected} projectName={projectName} projectId={previewProjectId} onCopied={(id) => open.openMine(id, 'copied')} />
-        ) : (
-          <p className="wf-hint" role="status">
-            {open.notice}
-          </p>
-        )}
+        <RenderGuard area="main" resetKey={key}>
+          {mine !== null ? (
+            <MyWorkflow key={mine} id={mine} row={selected} projectId={previewProjectId} arrival={open.arrival} onOpen={open.openMine} onGone={open.gone} />
+          ) : selected ? (
+            <ReadOnlyWorkflow key={`${previewProjectId ?? ''}:${workflowKey(selected)}`} w={selected} projectName={projectName} projectId={previewProjectId} onCopied={(id) => open.openMine(id, 'copied')} />
+          ) : (
+            <p className="wf-hint" role="status">
+              {open.notice}
+            </p>
+          )}
+        </RenderGuard>
       </div>
     </section>
   );

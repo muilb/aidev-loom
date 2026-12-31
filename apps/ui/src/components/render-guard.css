@@ -1,0 +1,25 @@
+/* Khung thay chỗ một vùng bị lỗi lúc vẽ (T-12-72). Chữ xuống dòng được để vừa cả sidebar hẹp. */
+.render-failed {
+  padding: var(--space-3);
+  overflow-wrap: anywhere;
+}
+
+.render-failed p {
+  margin: 0 0 var(--space-2);
+}
+
+.render-failed-title {
+  font-weight: 600;
+}
+
+.render-failed-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.render-failed-line {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}

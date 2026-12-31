@@ -26,5 +26,20 @@
     "control": "Ký tự điều khiển",
     "other": "Ký tự định dạng hoặc ký tự vô hình"
   },
-  "hiddenCount": "Có {{count}} ký tự ẩn hoặc ký tự đảo chiều, hiện thành ⟨U+…⟩ có màu."
+  "hiddenCount": "Có {{count}} ký tự ẩn hoặc ký tự đảo chiều, hiện thành ⟨U+…⟩ có màu.",
+  "renderError": {
+    "part": "Phần này gặp lỗi nên không hiện được",
+    "window": "Cửa sổ này gặp lỗi nên không hiện được",
+    "others": "Các phần khác vẫn dùng được. Session đang chạy không bị ảnh hưởng.",
+    "safe": "Session đang chạy không bị ảnh hưởng.",
+    "unsaved": "Tải lại cửa sổ sẽ mất {{count}} thay đổi chưa lưu.",
+    "retry": "Hiện lại",
+    "reload": "Tải lại cửa sổ",
+    "close": "Đóng"
+  },
+  "boot": {
+    "waiting": "Đang mở aidev…",
+    "slow": "Engine chưa trả lời, aidev vẫn đang chờ.",
+    "failed": "Không kết nối được với engine."
+  }
 }
