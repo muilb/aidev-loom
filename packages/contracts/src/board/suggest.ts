@@ -2,7 +2,7 @@
 // nhận; đổ vào kế hoạch là việc của màn Lập sprint.
 import { z } from 'zod';
 import { redactSecrets } from '../redact.ts';
-import { fencedBlocks, parseJson } from './block.ts';
+import { type BlockProblem, readJsonBlock } from './block.ts';
 import { type Card, CARD_LIMITS } from './card.ts';
 import { DRAFT_LIMITS } from './draft.ts';
 import { PLAN_MAX } from './plan.ts';
@@ -26,8 +26,8 @@ export const SuggestionSchema = z.object({
 });
 export type Suggestion = z.infer<typeof SuggestionSchema>;
 
-/** `unclosed`: câu trả lời bị dừng giữa chừng. `field`: chỗ sai trong khối, ví dụ `cards.2.reason` là lý do của thẻ thứ hai; rỗng = cả khối. */
-export type SuggestionProblem = { reason: 'unclosed' | 'several' | 'not_json' } | { reason: 'field'; field: string };
+/** `field`: chỗ sai trong khối, ví dụ `cards.2.reason` là lý do của thẻ thứ hai; rỗng = cả khối. */
+export type SuggestionProblem = BlockProblem | { reason: 'field'; field: string };
 export type SuggestionRead = { state: 'none' } | { state: 'broken'; problems: SuggestionProblem[] } | { state: 'ready'; suggestion: Suggestion };
 
 const broken = (...problems: SuggestionProblem[]): SuggestionRead => ({ state: 'broken', problems });
@@ -35,12 +35,8 @@ const broken = (...problems: SuggestionProblem[]): SuggestionRead => ({ state: '
 const fieldOf = (path: readonly PropertyKey[]): string => path.map((p) => (typeof p === 'number' ? p + 1 : String(p))).join('.');
 
 export function readSuggestion(reply: string): SuggestionRead {
-  const [block, ...rest] = fencedBlocks(reply, SUGGEST_FENCE);
-  if (!block) return { state: 'none' };
-  if (rest.length > 0) return broken({ reason: 'several' });
-  if (!block.closed) return broken({ reason: 'unclosed' });
-  const json = parseJson(block.body);
-  if (!json) return broken({ reason: 'not_json' });
+  const json = readJsonBlock(reply, SUGGEST_FENCE);
+  if (json.state !== 'json') return json;
   const r = SuggestionSchema.safeParse(json.value);
   if (r.success) return { state: 'ready', suggestion: r.data };
   return broken(...[...new Set(r.error.issues.map((i) => fieldOf(i.path)))].map((field) => ({ reason: 'field' as const, field })));

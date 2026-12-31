@@ -7,12 +7,15 @@ import path from 'node:path';
 import type { AgentEvent, AgentRunInput, ApiError, AuditKeyring, CheckStepOutput, DecisionProvider, ModelInfo, ProcessResult } from '@aidev/contracts';
 import { createGitWorkspace } from '@aidev/adapter-git';
 import { createProviderRegistry } from '@aidev/kernel';
-import { createFakeProvider, type FakeStep } from '@aidev/provider-fake';
+import { createFakeProvider, FAKE_MODELS, type FakeStep } from '@aidev/provider-fake';
 import { afterEach, expect } from 'vitest';
 import { defaultEngineGit, type Engine, runningAgentStep, startEngine, type StationKeyPort } from '../src/index.ts';
 import { tempHome } from './helpers.ts';
 
 const RING: AuditKeyring = { activeKeyId: 'k1', keys: [{ id: 'k1', keyHex: randomBytes(32).toString('hex') }] };
+const [FAKE_LARGE] = FAKE_MODELS as [(typeof FAKE_MODELS)[number]];
+/** Reviewer: mục đầu trùng model với implementer nên bị bỏ, reviewer thứ nhất được `fake-b`, thứ hai được `fake-c`. */
+const REVIEWERS = { chain: ['fake-large', 'fake-b', 'fake-c'].map((model) => ({ provider: 'fake', model })) };
 const CHAIN = { chain: [{ provider: 'fake', model: 'fake-large' }] };
 export const PR_URL = 'https://github.example/o/r/pull/8';
 type Files = Record<string, string>;
@@ -56,6 +59,9 @@ export interface Turn { step: string; attempt: number; prompt: string; cwd: stri
 /** Lượt agent: ghi file vào worktree. */
 export type Agent = (t: Turn) => Files | undefined;
 
+/** `hang`: lượt đứng yên sau các lần gọi tool, tới khi bị dừng. */
+export interface Reply { text: string; tools?: AgentEvent[]; structured?: unknown; hang?: boolean }
+
 export interface ScenarioOptions {
   /** `root` = thư mục ngoài repo, nơi test đặt script và log. */
   files: (root: string) => Files;
@@ -65,13 +71,15 @@ export interface ScenarioOptions {
   prompts?: Files;
   agent: Agent;
   /** Lời agent (mặc định `xong`) và các lần gọi tool phát trước lời đó. */
-  say?: (t: Turn) => { text: string; tools?: AgentEvent[]; structured?: unknown } | undefined;
+  say?: (t: Turn) => Reply | undefined;
   remote?: boolean;
   decisionProvider?: DecisionProvider;
   /** Thêm một provider giả tên `claude` với các model này, cùng kịch bản. */
   claude?: ModelInfo[];
   /** Khoá trạm của bảng việc (F17). */
   stationKey?: StationKeyPort;
+  /** DB trong file, để `reopen` mở lại được. */
+  dbOnDisk?: boolean;
   /** Trả lời của `gh` cho lệnh này; `undefined` = như mặc định. */
   gh?: (args: readonly string[]) => string | undefined;
 }
@@ -80,7 +88,8 @@ interface CheckRow { attempt: number; state: string; reason: string | null; out:
 
 const ok = (stdout: string): ProcessResult => ({ outcome: 'exited', exitCode: 0, stdout, stderr: '', truncated: false, durationMs: 1, treeKill: 'job-object' });
 
-function turnEvents(input: AgentRunInput, { text, tools = [], structured }: { text: string; tools?: AgentEvent[]; structured?: unknown } = { text: 'xong' }): FakeStep[] {
+function turnEvents(input: AgentRunInput, { text, tools = [], structured, hang }: Reply = { text: 'xong' }): FakeStep[] {
+  if (hang) return [...tools.map((event): FakeStep => ({ kind: 'event', event })), { kind: 'hang' }];
   const events: AgentEvent[] = [
     ...tools,
     { type: 'text', text },
@@ -125,7 +134,8 @@ export async function scenario(o: ScenarioOptions) {
     put(input.cwd, o.agent(turn) ?? {});
     return turnEvents(input, o.say?.(turn));
   };
-  providers.register(createFakeProvider({ script }));
+  const models = [...FAKE_MODELS, ...['fake-b', 'fake-c'].map((id) => ({ ...FAKE_LARGE, id, alias: id.slice(5), family: id }))];
+  providers.register(createFakeProvider({ models, script }));
   if (o.claude) providers.register(createFakeProvider({ id: 'claude', models: o.claude, script }));
   fs.mkdirSync(home);
   const real = defaultEngineGit(home, onError);
@@ -138,23 +148,31 @@ export async function scenario(o: ScenarioOptions) {
   } };
   // Bộ đọc PR nằm trong `workspace`: dựng lại với `gh` giả, nếu không nó gọi `gh` thật của máy.
   const workspace = createGitWorkspace({ git: real.git, mutex: real.mutex, gh });
-  const engine = startEngine({
-    aidevHome: home, keyring: RING, dbFile: ':memory:', providers, git: { ...real, gh, workspace }, hiddenWorkflows: [], onError,
+  const boot = (): Engine => startEngine({
+    aidevHome: home, keyring: RING, providers, ...(o.dbOnDisk ? {} : { dbFile: ':memory:' }), git: { ...real, gh, workspace }, hiddenWorkflows: [], onError,
     ...(o.workflows ? { workflowsDir: wfDir } : {}), ...(o.decisionProvider ? { decisionProvider: o.decisionProvider } : {}),
     ...(o.stationKey ? { stationKey: o.stationKey } : {}),
   });
+  const engine = boot();
   ref.engine = engine;
   engines.push(engine);
+  /** App đóng ngay, không chờ lượt đang chạy, rồi mở lại trên cùng dữ liệu; `call` sau đó đi vào engine mới. */
+  const reopen = (id: string) => {
+    ref.engine?.close();
+    ref.engine = boot();
+    engines.push(ref.engine);
+    return view(ref.engine, errors, id);
+  };
 
   let seq = 0;
   const send = (kind: 'query' | 'command', name: string, input: unknown) =>
-    engine.dispatch({ apiVersion: 1, id: `c${seq++}`, kind, name, input } as never) as Promise<{ ok: boolean; output?: never; error?: ApiError }>;
+    (ref.engine ?? engine).dispatch({ apiVersion: 1, id: `c${seq++}`, kind, name, input } as never) as Promise<{ ok: boolean; output?: never; error?: ApiError }>;
   const call = async <R = Record<string, unknown>>(kind: 'query' | 'command', name: string, input: unknown): Promise<R> => {
     const r = await send(kind, name, input);
     if (!r.ok) throw new Error(`${name}: ${JSON.stringify(r.error)}`);
     return r.output as R;
   };
-  await call('command', 'settings.update', { agents: { roles: { planner: CHAIN, implementer: CHAIN, reviewer: CHAIN } } });
+  await call('command', 'settings.update', { agents: { roles: { planner: CHAIN, implementer: CHAIN, reviewer: REVIEWERS } } });
   const projectId = (await call<{ project: { id: string } }>('command', 'project.register', { path: repo })).project.id;
   /** Dev xem rồi tin cậy tập lệnh ở commit cấu hình hiện tại. */
   const trust = async () => {
@@ -167,7 +185,7 @@ export async function scenario(o: ScenarioOptions) {
   const create = async (workflowId: string, extra: object = {}) =>
     view(engine, errors, (await call<{ session: { id: string } }>('command', 'session.create', input(workflowId, extra))).session.id);
   const remoteRef = (branch: string) => git(root, 'ls-remote', bare, `refs/heads/${branch}`).split(/\s+/)[0] ?? '';
-  return { root, repo, home, engine, view: (id: string) => view(engine, errors, id), db: engine.services.db, errors, turns, prCreates, projectId, send, call, trust, input, create, remoteRef };
+  return { root, repo, home, engine, view: (id: string) => view(engine, errors, id), db: engine.services.db, errors, turns, prCreates, projectId, reopen, send, call, trust, input, create, remoteRef };
 }
 
 /** Đọc một session: chờ dừng, step run, finding, event. */
