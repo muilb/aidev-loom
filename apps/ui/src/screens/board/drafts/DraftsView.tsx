@@ -30,7 +30,8 @@ export interface DraftsViewProps {
 
 const NO_EDITS: DraftEdits = {};
 /** Nằm dưới `projects/<id>/` để tính vào số bản nháp của project và mất theo khi gỡ project (F12 R25). */
-const editsKey = (projectId: string, s: DraftSource) => `projects/${projectId}/card-drafts/${s.kind === 'chat' ? `${s.sessionId}/${s.stepRunId}/${s.turn}` : s.hash}`;
+const editsKey = (projectId: string, s: DraftSource, version = '') =>
+  `projects/${projectId}/card-drafts/${s.kind === 'chat' ? `${s.sessionId}/${s.stepRunId}/${s.turn}` : `${s.hash}/${version}`}`;
 
 function useProblemTexts(): (p: DraftProblem) => string {
   const { t, i18n } = useTranslation('f17');
@@ -53,15 +54,16 @@ function useDraftFacts(projectId: string) {
   const flows = useQuery(engineQuery(engine, 'workflow.list', { projectId }));
   const workflows = flows.data?.items.filter((w) => w.id !== CHAT_WORKFLOW_ID).map((w) => [w.id, `${visibleName(w.title)} (${w.id})`] as const);
   const cards: readonly Card[] = board.data?.board?.cards.map((c) => c.card) ?? [];
-  return { cards, projectKey: board.data?.board?.project.key ?? '', workflows, loading: board.isPending || flows.isPending, failed: flows.isError };
+  const members = new Map(board.data?.board?.members.map((m) => [m.id, visibleName(m.name)]));
+  return { cards, members, projectKey: board.data?.board?.project.key ?? '', workflows, loading: board.isPending || flows.isPending, failed: flows.isError };
 }
 
-export function DraftsView({ projectId, drafts: { source, cards, latest }, create, onClose }: DraftsViewProps) {
+export function DraftsView({ projectId, drafts: { source, cards, latest, version }, create, onClose }: DraftsViewProps) {
   const { t, i18n } = useTranslation('f17');
   const title = useRef<HTMLHeadingElement>(null);
   useEffect(() => title.current?.focus({ preventScroll: true }), []);
   const facts = useDraftFacts(projectId);
-  const stored = useDraft<DraftEdits>(editsKey(projectId, source), NO_EDITS);
+  const stored = useDraft<DraftEdits>(editsKey(projectId, source, version), NO_EDITS);
   const problemText = useProblemTexts();
   const rows = draftRows({
     cards, edits: stored.value, locale: isLanguage(i18n.language) ? i18n.language : 'vi', board: facts.cards,
@@ -75,7 +77,7 @@ export function DraftsView({ projectId, drafts: { source, cards, latest }, creat
   };
   const back = (
     <button type="button" className="sh-btn" onClick={onClose}>
-      {t('drafts.back')}
+      {t(source.kind === 'chat' ? 'drafts.back' : 'table.backToMatch')}
     </button>
   );
   return (
@@ -91,6 +93,7 @@ export function DraftsView({ projectId, drafts: { source, cards, latest }, creat
             row={row}
             readOnly={!latest}
             projectKey={facts.projectKey}
+            members={facts.members}
             workflows={facts.workflows ?? []}
             problemText={problemText}
             created={row.sent && create?.created(row.sent)}

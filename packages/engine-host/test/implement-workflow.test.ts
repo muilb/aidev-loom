@@ -42,8 +42,8 @@ describe('workflow built-in của repo lúc nạp (T-05-10, 02 §3.8)', () => {
     const files = yamlWorkflowSource(DIR, (e) => said.push(String(e)), []).builtIns();
     const cat = loadCatalog(files, (f, r) => said.push(`${f}: ${r}`), (f, m) => said.push(`${f}: ${m}`));
     expect(said).toEqual([]);
-    expect([...cat.keys()]).toEqual(['chat', 'implement']);
-    expect(files.map((f) => f.file)).toEqual(fs.readdirSync(DIR).filter((n) => /\.ya?ml$/i.test(n)).sort());
+    expect([...cat.keys()]).toEqual(['chat', 'implement', 'implement-review']);
+    expect(files.map((f) => f.file).sort()).toEqual(fs.readdirSync(DIR).filter((n) => /\.ya?ml$/i.test(n)).sort());
     expect(files.map((f) => f.bytes)).toEqual(files.map((f) => fs.statSync(path.join(DIR, f.file)).size));
     expect([...cat.values()].filter((e) => e.workflow.policy !== undefined)).toEqual([]);
   });

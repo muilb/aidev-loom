@@ -92,13 +92,14 @@ export const MODELS_POLL_MS = 1_000;
 
 /**
  * `providers.status` cho các ô chọn agent. Engine trả ngay bản đã nhớ rồi đọc lại ở phía sau (F12 R6), nên mỗi lần mở màn đọc lại một lần;
- * trong lúc đó vẫn hiện bản đang có.
+ * trong lúc đó vẫn hiện bản đang có. `enabled: false` = chưa cần thì chưa hỏi.
  */
-export function useProviders() {
+export function useProviders(enabled = true) {
   const engine = useEngine();
   return useQuery({
     queryKey: ['providers.status', {}],
     queryFn: () => engine.call('providers.status', {}),
+    enabled,
     staleTime: 0,
     refetchInterval: (q) => (q.state.data?.items.some((p) => p.modelsPending) ? MODELS_POLL_MS : false),
   });

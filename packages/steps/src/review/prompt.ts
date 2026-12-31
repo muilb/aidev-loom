@@ -30,6 +30,8 @@ export interface ReviewPromptParts {
   /** Nội dung `criteria_file` đã thay template; do người viết workflow nên là chỉ dẫn, không đóng khung. */
   criteria?: string;
   session: { title: string; request: string | null; params: Params };
+  /** `ctx.attachments.block`: mọi reviewer nhận như bước khác (F18 R12), đứng ngay sau yêu cầu. */
+  attachments?: string;
   /** `ReviewContextResult.blocks`. */
   context: readonly string[];
   /** Khối do `ctx.memory.select` dựng, đã đóng khung. */
@@ -57,6 +59,7 @@ export function reviewPrompt(p: ReviewPromptParts): string {
   const asked = [
     framedRaw('session.title', escapeFrameText(title)),
     ...(request === null || request.trim() === '' ? [] : [framedRaw('session.request', escapeFrameText(request))]),
+    ...(p.attachments ? [p.attachments] : []),
     ...(Object.keys(params).length === 0 ? [] : [framedRaw('session.params', escapeFrameText(JSON.stringify(params, null, 2)))]),
   ];
   const criteria = p.criteria?.trim();

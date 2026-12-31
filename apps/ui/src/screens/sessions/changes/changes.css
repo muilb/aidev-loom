@@ -40,6 +40,7 @@
 .cg-line::before { content: attr(data-no); color: var(--fg-muted); }
 .cg-line.cg-add { background: color-mix(in srgb, var(--success) 12%, transparent); color: inherit; }
 .cg-line.cg-del { background: color-mix(in srgb, var(--danger) 12%, transparent); color: inherit; }
+.cg-line.cg-hit { outline: 2px solid var(--accent); outline-offset: -2px; }
 .cg-line.cg-hunk { color: var(--fg-muted); }
 .cg-note { margin: 0; padding: var(--space-1) var(--space-2); color: var(--fg-muted); }
 .cg-error { margin: 0; padding: var(--space-1) var(--space-2); color: var(--danger); }

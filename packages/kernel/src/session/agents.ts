@@ -19,7 +19,7 @@ interface StepReviewers {
 }
 
 /** Reviewer của các bước `review`, theo thứ tự khai báo. `with` đã qua `validateWorkflow` nên sai kiểu ở đây là lỗi của app. */
-function reviewSteps(w: Workflow): StepReviewers[] {
+export function reviewSteps(w: Workflow): StepReviewers[] {
   return w.steps.filter((s) => s.uses === 'review').map((s) => {
     const raw = s.with ?? {};
     const { reviewers, diversity } = ReviewStepWithSchema.shape;
