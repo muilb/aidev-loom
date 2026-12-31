@@ -2,7 +2,7 @@ import { stepRegistry } from '@aidev/kernel';
 import { describe, expect, it } from 'vitest';
 import { BUILTIN_STEP_TYPES } from '../src/index.ts';
 
-const PHASE2_IDS = ['agent', 'check', 'policy', 'approval', 'input', 'git.commit', 'git.pr', 'decide'];
+const PHASE2_IDS = ['agent', 'check', 'policy', 'approval', 'input', 'git.commit', 'git.pr', 'decide', 'review'];
 
 describe('step type Phase 2 (02 §4)', () => {
   it('BUILTIN_STEP_TYPES đăng ký đủ step type Phase 2, không trùng id', () => {
