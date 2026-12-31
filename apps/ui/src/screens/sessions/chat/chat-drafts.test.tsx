@@ -6,6 +6,7 @@ import { userEvent } from '@testing-library/user-event';
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { registerFakeAttachments } from '../../../components/attachments/fake.ts';
 import { createFakeEngine } from '../../../dev/fake-engine.ts';
+import { archiveSession } from '../common/archive.ts';
 import { fakeProvider } from '../fake/agents.ts';
 import { fakeSession } from '../fake/sessions.ts';
 import { registerFakeTranscript } from '../fake/transcript.ts';
@@ -97,5 +98,24 @@ describe('mỗi chat giữ riêng tin đang soạn', () => {
     await env.open(env.a);
     expect(await env.seen()).toEqual(['của A\nthêm', 'a.txt']);
     expect(screen.getByRole('alert').textContent).toBe('Không gửi được file đính kèm. Hãy bỏ ra rồi đính kèm lại.');
+  });
+
+  it('lưu trữ một chat → engine thôi giữ file chờ của chat đó, chữ vẫn còn; chat khác không đổi; lưu trữ lỗi thì giữ', async () => {
+    const env = setup();
+    await userEvent.type(await env.box(), 'của A');
+    await env.attach(file('a.txt'));
+    await waitFor(() => expect(env.send().disabled).toBe(false));
+    await env.open(env.b);
+    await env.attach(file('b.txt'));
+    await waitFor(() => expect(env.drafts.size).toBe(2));
+    env.engine.handle('session.archive', () => { throw new ApiFailure(apiError('internal', 'fake')); });
+    await expect(archiveSession(env.engine, env.a)).rejects.toThrow();
+    expect(env.drafts.size).toBe(2);
+    env.engine.handle('session.archive', () => ({ session: fakeSession({ chat: true }) }));
+    await archiveSession(env.engine, env.a);
+    await waitFor(() => expect([...env.drafts.values()].map((d) => d.attachment.name)).toEqual(['b.txt']));
+    expect(await env.seen()).toEqual(['', 'b.txt']);
+    await env.open(env.a);
+    expect(await env.seen()).toEqual(['của A']);
   });
 });
