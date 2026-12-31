@@ -25,7 +25,9 @@
     "unsupported_major": "workflow@{{major}} に対応した aidev が必要です。",
     "duplicate_id": "プロジェクト内の別のファイルと ID が重複しているため、そちらが使われます。",
     "duplicate_id_user": "ほかのマイワークフローのファイルと ID が重複しているため、そちらが使われます。",
-    "too_large": "ファイルサイズが {{kb}} KB を超えています。"
+    "too_large": "ファイルサイズが {{kb}} KB を超えています。",
+    "yml_extension": "拡張子 .yml は読み込まれません。.yaml に変更してください。",
+    "over_limit": "先頭 {{max}} 件に入らないため、一覧に表示されません。"
   },
   "main": {
     "pick": "プレビューするワークフローを選択してください"

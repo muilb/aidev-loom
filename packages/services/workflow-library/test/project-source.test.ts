@@ -4,6 +4,7 @@ import { ENGINE_QUERIES, type WorkflowSkipped } from '@aidev/contracts';
 import { createProviderRegistry } from '@aidev/kernel';
 import { claudeLike, kernelEnv, type KernelEnv } from '@aidev/kernel/testing';
 import { registerSettingsHandlers } from '@aidev/service-settings';
+import { overLimitSkips, SKIPPED_LIMITS } from '@aidev/service-workflow-catalog';
 import { afterEach, describe, expect, it } from 'vitest';
 import {
   createLayeredCatalog, createWorkflowCatalog, type PreviewPorts, type ProjectWorkflowSource, registerWorkflowCatalogHandlers,
@@ -159,6 +160,17 @@ describe('file bị bỏ qua (02 §3.9b, Owner 2026-12-22)', () => {
     // Bật `projectInSessions`: hộp thoại đọc nguồn project nhưng vẫn không nhận danh sách này.
     src.head = SHA_A;
     expect(await setup({ project: src.source, projectInSessions: true }).e.call('workflow.list', { projectId: PID })).not.toHaveProperty('skipped');
+  });
+
+  it('T-05-59: file không được đọc xếp sau file hỏng, tổng không quá trần, log cũng dừng ở trần; tên file quá dài bị cắt', async () => {
+    const many = Array.from({ length: SKIPPED_LIMITS.items + 50 }, (_, i): WorkflowSkipped => ({ file: `${DIR}${i}.yml`, reason: 'yml_extension', message: 'đuôi .yml' }));
+    const src = fakeSource({ [SHA_A]: [file('hong.yaml', null)] }, many);
+    const invalid: string[] = [];
+    const { skipped } = await layered(src.source, invalid).view(PID);
+    expect(skipped).toHaveLength(SKIPPED_LIMITS.items);
+    expect(skipped[0]).toMatchObject({ file: `${DIR}hong.yaml`, reason: 'invalid' });
+    expect(invalid).toHaveLength(SKIPPED_LIMITS.items);
+    expect(overLimitSkips(['x'.repeat(SKIPPED_LIMITS.file + 100)])[0]?.file.length).toBeLessThanOrEqual(SKIPPED_LIMITS.file);
   });
 
   it('F05 R1: bản project hỏng cùng id không che built-in; xem đúng dòng project → workflow_invalid kèm fieldErrors', async () => {

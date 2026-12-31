@@ -1,14 +1,14 @@
 // @aidev/service-workflow-catalog — nạp workflow built-in, `workflow.list / get` (F02 R3; 02 §3.9, §3.10; Q8).
 // Nguồn `built-in` và `project` (T-05-02) do engine-host đọc YAML và đưa vào qua cổng (kernel không parse YAML — 01 §3.1).
 import {
-  ApiFailure, agentSteps, apiError, isAgentStep, requestMode, reviewerKey, stepRoleUses,
+  ApiFailure, agentSteps, apiError, isAgentStep, requestMode, reviewerKey, stepRoleUses, WORKFLOW_LIST_MAX,
   type AgentResolution, type AgentStep, type ApiParsedInput, type AppSettings, type Budget, type SessionBase, type Workflow, type WorkflowSummary,
 } from '@aidev/contracts';
 import { type KernelRouter, type ProviderRegistry, reviewSteps } from '@aidev/kernel';
 import { type ProjectAgentLayer, readModelsAhead, type ResolveContext, resolveRole, type ResolvedAgent, roleDefinition } from '@aidev/service-agents';
 import { stepChain, workspaceOf } from './agent-step.ts';
 import { type BuiltInCatalogDeps, type CatalogEntry, createWorkflowCatalog, isBaseRole, roleMismatch } from './catalog.ts';
-import { createLayeredCatalog, type LayeredCatalog, type LayeredCatalogDeps, noConfigCommit } from './project-source.ts';
+import { createLayeredCatalog, type LayeredCatalog, type LayeredCatalogDeps, noConfigCommit, overLimitSkips, SKIPPED_LIMITS } from './project-source.ts';
 
 export * from './agent-step.ts';
 export {
@@ -16,7 +16,7 @@ export {
   type CatalogEntry, type InvalidFile, type RejectedWorkflow, type SkipCause, type WorkflowCatalog, type WorkflowCheck, type WorkflowFile, type WorkflowProblem, type WorkflowSourcePort,
 } from './catalog.ts';
 export {
-  createLayeredCatalog, mergeLayers, promptUsers, type CatalogView, type LayeredCatalog, type LayeredCatalogDeps, type ProjectWorkflowSource, type SourceFiles, type UserWorkflowSource,
+  createLayeredCatalog, mergeLayers, overLimitSkips, promptUsers, SKIPPED_LIMITS, type CatalogView, type LayeredCatalog, type LayeredCatalogDeps, type ProjectWorkflowSource, type SourceFiles, type UserWorkflowSource,
 } from './project-source.ts';
 export { WORKFLOW_STEP_TYPES } from '@aidev/contracts';
 export { type CommandBlob, type PromptBlob, userTrustFiles, workflowContent, type WorkflowContent, type WorkflowPromptPort } from './trust-content.ts';
@@ -151,9 +151,12 @@ export function registerWorkflowCatalogHandlers(router: KernelRouter, deps: Work
     const at = scope !== undefined && base ? await deps.baseSha?.(scope, base) : undefined;
     if (at === null) throw noConfigCommit();
     const { entries, skipped } = await catalog.view(scope, at, !all);
-    const items = entries.filter((e) => all || e.effective).slice(0, 500).map(summaryOf);
+    const rows = entries.filter((e) => all || e.effective);
+    const items = rows.slice(0, WORKFLOW_LIST_MAX).map(summaryOf);
     // File bị bỏ qua chỉ cho màn Workflows (F05 R1, 02 §3.9b); hộp thoại Session mới không hiện.
-    return all ? { items, skipped: [...skipped] } : { items };
+    if (!all) return { items };
+    const cut = rows.slice(WORKFLOW_LIST_MAX).flatMap((e) => overLimitSkips([e.file]).map((s) => ({ ...s, ...(e.source === 'user' ? { source: e.source } : {}) })));
+    return { items, skipped: [...skipped, ...cut].slice(0, SKIPPED_LIMITS.items) };
   });
   router.handle('workflow.get', async (input) => {
     checkProject(router.services, input.projectId);
