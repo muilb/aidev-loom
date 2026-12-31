@@ -218,6 +218,12 @@
   color: var(--warning);
 }
 
+.wf-step-reviewers {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
 /* Kết quả Xuất YAML (T-05-30). */
 .wf-export {
   overflow-wrap: anywhere;

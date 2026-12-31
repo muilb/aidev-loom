@@ -113,7 +113,7 @@ test('AC-05-01: nhân bản implement, thêm bước check lint, lưu → có tr
   const { app, win } = await launch({ AIDEV_HOME: home, AIDEV_E2E_FAKE_SCRIPT: script });
   try {
     const projectId = await prepare(win, p.repo, ['planner', 'implementer']);
-    await openWorkflow(win, /^Thực hiện một thay đổi/);
+    await openWorkflow(win, /^Thực hiện một thay đổi(?!,)/);
     await win.getByRole('combobox', { name: 'Project của màn này' }).selectOption(projectId);
     await button(win, 'Nhân bản').click();
     await expect(article(win, COPY_TITLE)).toBeVisible();

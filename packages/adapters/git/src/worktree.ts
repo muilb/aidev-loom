@@ -9,7 +9,7 @@ import { worktreeGitDir, type CleanTreeRequest } from './clean.ts';
 import { WorkspaceError, assertFullSha, listAll, pinGit, type GitClient } from './git.ts';
 import { dirSize } from './dir-usage.ts';
 import { clearCreating, markCreating, readCreating, type HalfWorktree } from './creating-mark.ts';
-import { cannotReuse, foreignIn, hasBranch, isForgotten, nestedRepoIn, worktreeEntry } from './half-worktree.ts';
+import { cannotReuse, foreignIn, hasBranch, hasForeign, isForgotten, nestedRepoIn, worktreeEntry } from './half-worktree.ts';
 import { commitListing } from './head-diff.ts';
 import { blobSizes, entryAt, readBlobs } from './proven-objects.ts';
 import type { GitWorkspace } from './workspace.ts';
@@ -210,7 +210,7 @@ export async function resumeSessionWorktree(
   // Mỗi session chỉ do một engine chạy, nên lần tạo của chính nó chắc chắn đã dừng.
   await ws.dropHalfRecords(req.repo, target, req.signal);
   const foreign = await foreignIn(git, half, req.signal);
-  if (foreign !== null) throw cannotReuse(target, `có thứ không phải do lần tạo đó: ${foreign}`);
+  if (foreign !== null) throw hasForeign(target, foreign);
   try {
     const adopted = await adoptSessionWorktree(git, ws, req);
     if (adopted !== null) {

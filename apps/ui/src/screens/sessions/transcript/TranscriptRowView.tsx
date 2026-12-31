@@ -58,7 +58,7 @@ export const TranscriptRowView = memo(function TranscriptRowView({ row, extra }:
   const { t } = useTranslation('f03');
   switch (row.kind) {
     case 'user':
-      return <UserRow text={row.text} />;
+      return <UserRow text={row.text} attachments={row.attachments} />;
     case 'turn':
       return (
         <>

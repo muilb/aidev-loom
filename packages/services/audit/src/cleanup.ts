@@ -1,6 +1,6 @@
 // `data.cleanup` (F13 R9, F12 R14b, T-13-11; AC-12-34 phần engine): dọn đúng các mục của bản xem trước. Trước khi đụng
 // từng mục thì kiểm lại; mục đã đổi (session được ghim, chạy lại; tệp khác cỡ / thời điểm sửa, thành liên kết, không còn)
-// → bỏ qua, đếm vào `skipped`. Nén: một event `data_cleanup` mỗi lượt; hai loại xoá: một event mỗi lô `CLEANUP_BATCH` mục
+// → bỏ qua, đếm vào `skipped`. Nén: một event `data_cleanup` mỗi lượt; các loại xoá: một event mỗi lô `CLEANUP_BATCH` mục
 // (T-13-22), mất điện giữa chừng thì các lô đã xong vẫn có dấu vết. Không bao giờ xoá event. Tắt engine hay huỷ giữa chừng:
 // tệp gốc chỉ mất sau khi bản nén đã ghi xong, đọc lại đúng và đổi tên xong.
 import { createHash } from 'node:crypto';
@@ -10,19 +10,21 @@ import zlib from 'node:zlib';
 import { CLEANUP_KINDS, type CleanupKind, type CleanupKindResult } from '@aidev/contracts';
 import { type AuditJobResult, ENGINE_CLOSED, type JobContext } from './jobs.ts';
 import {
-  type CleanupItems, type CleanupPorts, type CleanupServices, DONE_SQL, ownTranscriptDir, regularFile, scanTranscripts, type SdkSessionItem,
+  type AttachmentsItem, attachmentsDue, type CleanupItems, type CleanupPorts, type CleanupServices, DONE_SQL, ownTranscriptDir, regularFile, scanTranscripts, type SdkSessionItem,
   type TranscriptItem, transcriptRule, turnStat,
 } from './cleanup-plan.ts';
 import { abortError, yieldLoop } from './verify.ts';
 
 /** Provider xoá hỏng liên tiếp chừng này phiên (CLI treo, không chạy được) → bỏ các phiên còn lại của provider đó. */
 export const PROVIDER_FAILS_MAX = 3;
-/** Hai loại xoá (thân transcript, phiên SDK) ghi `data_cleanup` sau mỗi lô chừng này mục; nén không mất dữ liệu nên ghi một lần. */
+/** Các loại xoá (thân transcript, phiên SDK, đính kèm) ghi `data_cleanup` sau mỗi lô chừng này mục; nén không mất dữ liệu nên ghi một lần. */
 export const CLEANUP_BATCH = 20;
 
 const SESSION_SQL = `SELECT s.ended_at AS endedAt FROM sessions s WHERE s.id = ? AND ${DONE_SQL}`;
 const SDK_IN_USE_SQL = `SELECT 1 AS n FROM agent_turns t JOIN step_runs r ON r.id = t.step_run_id JOIN sessions s ON s.id = r.session_id
   WHERE t.provider = ? AND t.sdk_session_id = ? AND NOT ${DONE_SQL} LIMIT 1`;
+const SDK_OF_SQL = `SELECT DISTINCT t.provider, t.sdk_session_id AS sdkSessionId FROM agent_turns t JOIN step_runs r ON r.id = t.step_run_id
+  WHERE r.session_id = ? AND t.sdk_session_id IS NOT NULL`;
 
 /** Mục transcript còn đúng như lúc xem trước: session vẫn thuộc diện dọn loại này, thư mục và tệp là thật, không đổi. */
 function unchanged(services: CleanupServices, home: string, i: TranscriptItem): boolean {
@@ -75,8 +77,10 @@ function purgeTurn(file: string): void {
   for (const f of [raw, `${raw}.gz`, `${raw}.gz.part`]) if (regularFile(f)) fs.unlinkSync(f);
 }
 
+type SdkRef = Pick<SdkSessionItem, 'provider' | 'sdkSessionId'>;
+
 /** Xoá một phiên SDK qua cổng của provider; trả số byte đã xoá, null = bỏ qua (còn session cần tới, không còn file). */
-async function deleteSdk(services: CleanupServices, ports: CleanupPorts, i: SdkSessionItem, signal: AbortSignal): Promise<number | null> {
+async function deleteSdk(services: CleanupServices, ports: CleanupPorts, i: SdkRef, signal: AbortSignal): Promise<number | null> {
   const p = ports.providers?.get(i.provider);
   if (!p?.sessionFilesSize || !p.deleteSessionFiles) return null;
   const { bytes } = await p.sessionFilesSize([i.sdkSessionId]);
@@ -139,6 +143,7 @@ async function runKind(services: CleanupServices, k: KindRun, signal: AbortSigna
       } catch (err) {
         if (signal.aborted) break;
         r.skipped += 1;
+        if (kind === 'attachments') r.failed = (r.failed ?? 0) + 1;
         onError(err);
       }
       if (pending.items >= batch) record();
@@ -170,16 +175,29 @@ export function createCleaner(services: CleanupServices, ports: CleanupPorts): C
     ports.forget?.(i.sessionId);
     return i.bytes;
   };
-  const sdkJobs = (items: readonly SdkSessionItem[], signal: AbortSignal) => {
+  /** Mỗi lượt dọn một sổ lỗi chung cho mọi loại. */
+  const sdkDeleter = (signal: AbortSignal) => {
     const fails = new Map<string, number>();
-    return items.map((i) => async () => {
+    return async (i: SdkRef) => {
       const n = fails.get(i.provider) ?? 0;
       if (n >= PROVIDER_FAILS_MAX) return null;
       fails.set(i.provider, n + 1);
       const bytes = await deleteSdk(services, ports, i, signal);
       fails.set(i.provider, 0);
       return bytes;
-    });
+    };
+  };
+  /** File phiên SDK trước, vì có thể chứa bản sao ảnh: còn file nào thì đính kèm giữ nguyên và mục này là chưa xong (F18 R19). */
+  const attachments = async (i: AttachmentsItem, deleteOne: (s: SdkRef) => Promise<unknown>): Promise<number | null> => {
+    if (!attachmentsDue(services)(i.sessionId)) return null;
+    for (const s of services.db.prepare(SDK_OF_SQL).all<SdkRef>(i.sessionId)) {
+      await deleteOne(s);
+      const left = await ports.providers?.get(s.provider)?.sessionFilesSize?.([s.sdkSessionId]);
+      if (left?.bytes !== 0) throw new Error(`chưa xoá được file phiên ${s.provider} của session có đính kèm`);
+    }
+    if (!attachmentsDue(services)(i.sessionId)) return null; // được ghim trong lúc chờ
+    ports.attachments?.clean(i.sessionId);
+    return i.bytes;
   };
   /** Job bị huỷ nhả chỗ ngay nhưng còn đang dừng: lượt sau chờ nó dừng hẳn, không có hai lượt cùng đụng một tệp. */
   let tail: Promise<unknown> = Promise.resolve();
@@ -187,12 +205,15 @@ export function createCleaner(services: CleanupServices, ports: CleanupPorts): C
     run(items, actor, ctx) {
       const { signal } = ctx;
       const go = async () => {
-        const total = items.transcripts.length + items.sdkSessions.length;
+        const total = items.transcripts.length + items.sdkSessions.length + items.attachments.length;
+        const deleteOne = sdkDeleter(signal);
         let done = 0;
         ctx.progress(0, total);
         const kinds: CleanupKindResult[] = [];
         for (const kind of CLEANUP_KINDS) {
-          const jobs = kind === 'sdk_session' ? sdkJobs(items.sdkSessions, signal) : items.transcripts.filter((t) => t.kind === kind).map((t) => () => transcript(t, signal));
+          const jobs = kind === 'sdk_session' ? items.sdkSessions.map((i) => () => deleteOne(i))
+            : kind === 'attachments' ? items.attachments.map((i) => () => attachments(i, deleteOne))
+            : items.transcripts.filter((t) => t.kind === kind).map((t) => () => transcript(t, signal));
           kinds.push(await runKind(services, { kind, jobs, actor, onError, step: () => ctx.progress(++done, total) }, signal));
         }
         return { kinds };
@@ -226,6 +247,6 @@ export function idleGzip(services: CleanupServices, ports: CleanupPorts, start: 
     if (services.db.prepare(RUNNING_SQL).get() || services.events.status().state !== 'ok') return;
     last = now;
     const transcripts = (await scanTranscripts(services, ports.home, ports.onError ?? (() => {}))).filter((t) => t.kind === 'transcript_gzip');
-    if (transcripts.length > 0) start({ transcripts, sdkSessions: [] });
+    if (transcripts.length > 0) start({ transcripts, sdkSessions: [], attachments: [] });
   };
 }

@@ -1,7 +1,7 @@
 // @aidev/service-views — read model UI (ADR-013 §2): cây session (`session.tree / rename / pin / archive`), `chat.list`,
 // màn Audit `audit.list` + `auditEventQuery` cho `service-audit` (F13 R5) và báo
 // cáo `usage.report` (F13 R7, cột Memory F15 R48), hàng "Cần bạn" `approvals.pending` (F09 R7), thẻ `approval.get` (F09 R8).
-// Phần của màn session ở `service-session-views` (ADR-035). Chỉ query và ba cột hiển thị (`title`, `pinned`, `archived`); trạng thái / event miền do lõi ghi.
+// Phần của màn session ở `service-session-views` (ADR-035). Chỉ query và các cột hiển thị (`title`, `pinned`, `archived` cùng `archived_at`); trạng thái / event miền do lõi ghi.
 import type { KernelRouter } from '@aidev/kernel';
 import { listChats } from './chat-list.ts';
 

@@ -10,7 +10,7 @@ import { fakeSession } from '../fake/sessions.ts';
 import { fakeId, registerFakeTranscript } from '../fake/transcript.ts';
 import { ConversationTab } from '../transcript/ConversationTab.tsx';
 import { buildRows } from '../transcript/model.ts';
-import { replyText, type ReplyReader, ReplyReadersContext, withReplyBlocks, writingBlock } from '../transcript/reply-blocks.ts';
+import { askedWith, replyText, type ReplyReader, ReplyReadersContext, withReplyBlocks, writingBlock } from '../transcript/reply-blocks.ts';
 import { SafeMarkdown } from '../transcript/SafeMarkdown.tsx';
 import { installFakeLayout, renderWithEngine } from '../test-utils.tsx';
 import { ChatPane } from './ChatView.tsx';
@@ -23,6 +23,8 @@ const session = { ...fakeSession({ chat: true, state: 'waiting', waitingFor: 'in
 const card = (title: string, more: object = {}) => ({ title, request: 'r', criteria: ['c'], size: 'S', sizeReason: 'nhỏ', workflow: 'implement', after: [], from: 'chat', ...more });
 const block = (cards: object[]) => `Đây là danh sách.\n\n\`\`\`${DRAFT_FENCE}\n${JSON.stringify({ cards })}\n\`\`\``;
 const ask = draftMessage({ text: 'chia việc', workflows: [], openCards: [], projectKey: 'WS' }).text;
+/** Tin có phần kèm loại khác. */
+const askOther = ask.replace('draft-cards', 'sprint-suggestion');
 
 /** Mỗi phần tử: tin người dùng và các mục chữ của agent; `run` = bước chạy thứ mấy. */
 function talk(...turns: { user: string; reply: string[]; run?: number; turn?: number }[]): TranscriptEntry[] {
@@ -56,6 +58,16 @@ describe('đọc khối thẻ trong hội thoại (T-17-87)', () => {
     expect(cardsRows(talk({ user: ask, reply: ['Bạn muốn chia theo màn nào?'] }))).toEqual([]);
   });
 
+  it('F17 R43: nhắn tiếp bằng "Gửi" sau một lượt "Soạn thẻ" thì khối mới vẫn đọc được và thành khối mới nhất', () => {
+    const rows = cardsRows(talk({ user: ask, reply: [block([card('A')])] }, { user: 'thêm một thẻ', reply: [block([card('A'), card('B')])] }, { user: 'cảm ơn', reply: ['Không có gì.'] }));
+    expect(rows.map((r) => [r.turn, r.latest])).toEqual([[1, false], [2, true]]);
+  });
+
+  it('F17 R43: sau tin có phần kèm loại khác thì khối thẻ lại chỉ là chữ', () => {
+    expect(splitDraftMessage(askOther)?.kind).toBe('sprint-suggestion');
+    expect(cardsRows(talk({ user: ask, reply: ['được'] }, { user: askOther, reply: [block([card('A')])] }, { user: 'tiếp', reply: [block([card('B')])] }))).toEqual([]);
+  });
+
   it('F17 R43: hai khối ở hai mục của cùng một câu trả lời là sai khuôn', () => {
     expect(cardsRows(talk({ user: ask, reply: [block([card('A')]), block([card('B')])] }))).toMatchObject([{ read: { state: 'broken', problems: [{ reason: 'several' }] } }]);
   });
@@ -72,18 +84,17 @@ describe('đọc khối thẻ trong hội thoại (T-17-87)', () => {
 describe('nhiều bộ đọc khối trong hội thoại (T-17-87)', () => {
   const NOTE = 'aidev-note';
   const note = '```aidev-note\nchào\n```';
-  // Như gợi ý sprint: tin thường gửi tiếp theo vẫn thuộc loại này, tới khi có tin của loại khác.
   const notes: ReplyReader = {
     fence: NOTE,
     writing: null,
-    asked: (m, before) => m === 'ghi chú' || (before && splitDraftMessage(m) === null),
+    asked: askedWith('sprint-suggestion'),
     read: (replies) => replies.flat().filter((e) => replyText(e).includes(NOTE)).map((e) => ({ after: e.id, view: 'thẻ ghi chú', hideFence: true })),
   };
   const kinds = (entries: TranscriptEntry[], readers = [draftReader, notes]) =>
     withReplyBlocks(buildRows(entries), entries, readers).flatMap((r) => (r.kind === 'block' ? [r.key.split(':').at(-1)] : r.kind === 'text' ? [`chữ ${r.hideFences ?? 'nguyên'}`] : []));
 
   it('mỗi bộ chỉ đọc câu trả lời của loại tin mình, kể cả khi câu đó có khối của loại kia', () => {
-    expect(kinds(talk({ user: ask, reply: [block([card('A')]), note] }, { user: 'ghi chú', reply: [note, block([card('B')])] }, { user: 'sửa lại', reply: [note] }))).toEqual([
+    expect(kinds(talk({ user: ask, reply: [block([card('A')]), note] }, { user: askOther, reply: [note, block([card('B')])] }, { user: 'sửa lại', reply: [note] }))).toEqual([
       `chữ ${DRAFT_FENCE}`, DRAFT_FENCE, 'chữ nguyên',
       `chữ ${NOTE}`, NOTE, 'chữ nguyên',
       `chữ ${NOTE}`, NOTE,
@@ -104,7 +115,7 @@ describe('nhiều bộ đọc khối trong hội thoại (T-17-87)', () => {
     const said = talk({ user: ask, reply: [block([card('A')])] });
     expect(kinds(said, [])).toEqual(['chữ nguyên']);
     const waiting = (user: string) => writingBlock(talk({ user, reply: [] }), [draftReader, notes])?.fence;
-    expect([waiting(ask), waiting('ghi chú'), waiting('chào')]).toEqual([DRAFT_FENCE, NOTE, undefined]);
+    expect([waiting(ask), waiting(askOther), waiting('chào')]).toEqual([DRAFT_FENCE, NOTE, undefined]);
   });
 });
 
@@ -115,6 +126,14 @@ describe('dòng khối thẻ (T-17-87)', () => {
     expect(screen.getByText('Đây là danh sách.')).toBeTruthy();
     expect(document.body.textContent).not.toContain('sizeReason');
     expect(engine.calls.filter((c) => c.name.startsWith('board.') && c.name !== 'board.get')).toEqual([]);
+  });
+
+  it('F17 R43: sửa danh sách bằng nút "Gửi" thì vẫn có "Xem và tạo", không hiện JSON; khối cũ chỉ để xem', async () => {
+    setup(talk({ user: ask, reply: [block([card('A')])] }, { user: 'Thêm một thẻ hướng dẫn', reply: [block([card('A'), card('B')])] }));
+    await screen.findByText('2 thẻ nháp');
+    expect(screen.getAllByRole('button', { name: 'Xem và tạo' })).toHaveLength(1);
+    expect(screen.getByRole('button', { name: 'Xem' })).toBeTruthy();
+    expect(document.body.textContent).not.toContain('sizeReason');
   });
 
   it('AC-17-54: khối sai nói đúng chỗ sai và giữ nguyên chữ; "Nhờ AI sửa lỗi" gửi một tin "Soạn thẻ" có các lỗi đó', async () => {
@@ -156,7 +175,7 @@ describe('dòng khối thẻ (T-17-87)', () => {
     );
     fireEvent.click(await screen.findByRole('button', { name: 'Xem và tạo' }));
     fireEvent.click(screen.getByRole('button', { name: 'Xem' }));
-    expect(open.mock.calls.map(([d]) => [d.latest, d.cards[0]?.title, d.source])).toEqual([
+    expect(open.mock.calls.map(([d]) => [d.latest, d.cards.map((c) => ('title' in c ? c.title : ''))[0], d.source])).toEqual([
       [true, 'B', { kind: 'chat', sessionId: session.id, stepRunId: fakeId(1, '01S'), turn: 2 }],
       [false, 'A', { kind: 'chat', sessionId: session.id, stepRunId: fakeId(1, '01S'), turn: 1 }],
     ]);

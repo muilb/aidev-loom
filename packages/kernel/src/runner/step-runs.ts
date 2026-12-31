@@ -24,6 +24,8 @@ export interface ChatState {
   turns: number;
   /** Tin nhắn `input.submit` chờ lượt sau. */
   pendingInput: string | null;
+  /** Tin gửi gần nhất là tin thứ mấy (1 = yêu cầu của session). Không suy từ `turns` được: lượt bị Dừng không tăng `turns`. */
+  messageNo: number;
   /** Agent do `chat.setAgent` chọn (F04 R6); null = theo snapshot. */
   agent: AgentChoice | null;
   /** Phiên SDK đang dùng + mốc usage cộng dồn (02 §5): lượt sau trừ mốc. */
@@ -31,7 +33,7 @@ export interface ChatState {
   lastFinalText: string | null;
 }
 
-export const EMPTY_CHAT: ChatState = { turns: 0, pendingInput: null, agent: null, sdk: null, lastFinalText: null };
+export const EMPTY_CHAT: ChatState = { turns: 0, pendingInput: null, messageNo: 1, agent: null, sdk: null, lastFinalText: null };
 
 const SHA = /^[0-9a-f]{40}([0-9a-f]{24})?$/;
 const COLS = `id, session_id AS sessionId, step_id AS stepId, attempt, iteration, cause, state, output_json AS outputJson, reason`;

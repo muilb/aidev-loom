@@ -1,29 +1,21 @@
-// Xem một đính kèm trước khi gửi (F18 R2): ảnh phóng to; file chữ hiện đúng chữ sẽ gửi, như dữ liệu, không bao giờ như HTML.
-import { ATTACHMENT_LIMITS, type Attachment, type TextEncoding } from '@aidev/contracts';
-import { useQuery } from '@tanstack/react-query';
+// Xem một đính kèm, trước hay sau khi gửi (F18 R2, R22): ảnh phóng to; file chữ hiện đúng chữ sẽ gửi, như dữ liệu, không bao giờ như HTML.
+import { ATTACHMENT_CLEANED, ATTACHMENT_LIMITS, type Attachment, type AttachmentRef, type TextEncoding } from '@aidev/contracts';
 import { Dialog } from 'radix-ui';
 import { useTranslation } from 'react-i18next';
-import { useEngine } from '../../engine/EngineProvider.tsx';
+import { toApiError } from '../../engine/transport.ts';
 import { useLocale } from '../../i18n/useLocale.ts';
 import { formatBytes } from '../bytes.ts';
 import { DialogFrame } from '../DialogFrame.tsx';
 import { Body } from '../HiddenText.tsx';
 import { EncodingSelect } from './EncodingSelect.tsx';
-
-/** CSP của app chỉ cho ảnh `data:`. */
-const dataUrl = (blob: Blob): Promise<string> =>
-  new Promise((done, fail) => {
-    const reader = new FileReader();
-    reader.onload = () => done(String(reader.result));
-    reader.onerror = () => fail(reader.error ?? new Error('read'));
-    reader.readAsDataURL(blob);
-  });
+import { useAttachmentContent } from './useAttachmentContent.ts';
 
 /** Chữ dài hơn mức này không gửi được, nên chỉ vẽ tới đây để cửa sổ không đứng. */
 const SHOWN_CHARS = ATTACHMENT_LIMITS.requestChars;
 
 export interface AttachmentViewerProps {
-  attachment: Attachment;
+  /** Bản nháp ở ô nhập, hoặc đính kèm đã gửi. */
+  attachment: Attachment | AttachmentRef;
   onClose(): void;
   /** Hộp mở không qua `Dialog.Trigger` nên nơi mở tự nhận lại focus. */
   onReturnFocus(): void;
@@ -34,27 +26,21 @@ export interface AttachmentViewerProps {
 export function AttachmentViewer({ attachment, onClose, onReturnFocus, onEncoding }: AttachmentViewerProps) {
   const { t } = useTranslation('f18');
   const locale = useLocale();
-  const engine = useEngine();
-  const { data, isError } = useQuery({
-    queryKey: ['attachment', attachment.id],
-    queryFn: async () => {
-      const got = await engine.call('attachment.get', { id: attachment.id });
-      return got.kind === 'text' ? { kind: got.kind, text: got.text } : { kind: got.kind, src: await dataUrl(new Blob([got.data], { type: attachment.mediaType })) };
-    },
-    gcTime: 0,
-  });
+  const { data, error } = useAttachmentContent(attachment.id);
+  const full = 'mediaType' in attachment ? attachment : data?.attachment;
   const facts = [
-    ...(attachment.kind === 'image' ? [`${attachment.width}×${attachment.height}`] : [t('chars', { chars: attachment.chars.toLocaleString(locale) })]),
+    ...(full?.kind === 'image' ? [`${full.width}×${full.height}`] : full ? [t('chars', { chars: full.chars.toLocaleString(locale) })] : []),
     formatBytes(attachment.bytes, locale),
-    ...(attachment.kind === 'text' && attachment.masked > 0 ? [t('masked', { count: attachment.masked })] : []),
+    ...(full?.kind === 'text' && full.masked > 0 ? [t('masked', { count: full.masked })] : []),
   ];
+  const sent = 'state' in attachment;
   return (
     <Dialog.Root open onOpenChange={(open) => !open && onClose()}>
       <DialogFrame title={attachment.name} description={facts.join(' · ')} cancel={t('close')} wide onReturnFocus={onReturnFocus}>
-        {attachment.kind === 'text' && onEncoding && <EncodingSelect value={attachment.encoding} onChange={onEncoding} />}
-        {isError && (
+        {full?.kind === 'text' && onEncoding && <EncodingSelect value={full.encoding} onChange={onEncoding} />}
+        {error && (
           <p className="sh-error-line" role="alert">
-            {t('viewFailed')}
+            {t(toApiError(error).reason === ATTACHMENT_CLEANED ? 'viewCleaned' : sent ? 'viewFailedSent' : 'viewFailed')}
           </p>
         )}
         {data?.kind === 'image' && <img className="att-image" src={data.src} alt={attachment.name} />}

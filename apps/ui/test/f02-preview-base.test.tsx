@@ -249,7 +249,7 @@ describe('Lý do chặn nút Bắt đầu (F02 R5, R7)', () => {
   it('blockReason: nhiều lý do cùng lúc → theo thứ tự của session.create', () => {
     const all: BlockInput = {
       loading: false, workflow: FAKE_IMPLEMENT_WORKFLOW, project: { health: { ...HEALTH, trustRequired: true, requiresUpdate: true, identityMissing: true }, trust: { state: 'needs_retrust' } },
-      projectId: WEB, uses: ['git.commit'], baseOk: false, valid: false, budgetOk: false, previewPending: false, unresolved: [], creating: false,
+      projectId: WEB, uses: ['git.commit'], baseOk: false, valid: false, budgetOk: false, attachments: null, previewPending: false, unresolved: [], creating: false,
     };
     const order = [blockReason(all)];
     const p = structuredClone(all.project) as NonNullable<BlockInput['project']>;

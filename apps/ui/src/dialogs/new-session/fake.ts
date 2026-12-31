@@ -9,7 +9,9 @@ import {
   WORKFLOW_CHANGED,
   evalWhen,
   parseWhen,
+  reviewerKey,
   validateSessionInput,
+  type AgentResolution,
   type PreviewBase,
   type PreviewOnFail,
   type SessionBase,
@@ -130,6 +132,8 @@ export interface FakeStep {
   onFail?: PreviewOnFail;
   /** Bước tự chèn (02 §3.8 quy tắc 6). */
   auto?: boolean;
+  /** Bước `review`: kết quả chọn agent của từng reviewer, theo thứ tự. */
+  reviewers?: Omit<AgentResolution, 'reviewer'>[];
 }
 
 /** Xem trước giả: bước có `when` tính trên `{params}` (R6), vai trò `assistant` (có thể không resolve), budget, Jev. Dùng chung với màn Workflows. */
@@ -147,6 +151,7 @@ export function fakePreview(wf: WorkflowSummary, { params = {}, projectId, base 
       opts.unresolvedRoles?.includes(role)
         ? { role, base: 'assistant', selected: null, skipped: [{ ref: { provider: 'claude', model: 'sonnet' }, reason: 'not_logged_in' }], remaining: [] }
         : { role, base: 'assistant', selected: { provider: 'claude', model: 'claude-sonnet-5-5' }, skipped: [], remaining: [] },
+      ...decl.flatMap((s) => (s.reviewers ?? []).map((r, i) => ({ ...r, reviewer: reviewerKey(s.id, i) }))),
     ],
     budget: opts.budget ?? { ...DEFAULT_CHAT_BUDGET },
     budgetCap: opts.budgetCap ?? { ...APP_BUDGET_CAP },

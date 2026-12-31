@@ -7,7 +7,8 @@ import { AttachmentChip } from './AttachmentChip.tsx';
 import { AttachmentNotice } from './AttachmentNotice.tsx';
 import { AttachmentViewer } from './AttachmentViewer.tsx';
 import { limitText, tooManyText } from './problem-text.ts';
-import { imageEstimate, receiverIds } from './recipients.ts';
+import { fileOf } from './items.ts';
+import { imageEstimate, imagesEstimate, receiverIds } from './recipients.ts';
 import type { Attachments } from './useAttachments.ts';
 import type { FileInput } from './useFileInput.ts';
 import './attachments.css';
@@ -31,8 +32,7 @@ export function AttachmentArea({ attachments, input, receivers, providers, token
   const { items, limit, tooMany } = attachments;
   const ready = items.flatMap((i) => (i.status === 'ready' ? [i] : []));
   const viewed = ready.find((i) => i.key === open);
-  const estimates = new Map(ready.map((i) => [i.key, imageEstimate(i.attachment, receivers, providers)]));
-  const tokens = [...estimates.values()].reduce<number>((sum, n) => sum + (n ?? 0), 0);
+  const tokens = imagesEstimate(ready.map((i) => i.attachment), receivers, providers) ?? 0;
   const problem = tooMany ? tooManyText(t) : limit && limitText(t, limit, locale);
   return (
     <>
@@ -48,7 +48,7 @@ export function AttachmentArea({ attachments, input, receivers, providers, token
             <AttachmentChip
               key={item.key}
               item={item}
-              tokens={estimates.get(item.key) ?? null}
+              tokens={item.status === 'ready' ? imageEstimate(item.attachment, receivers, providers) : null}
               onOpen={(button) => {
                 opener.current = button;
                 setOpen(item.key);
@@ -78,7 +78,7 @@ export function AttachmentArea({ attachments, input, receivers, providers, token
           attachment={viewed.attachment}
           onClose={() => setOpen(null)}
           onReturnFocus={() => opener.current?.focus()}
-          onEncoding={viewed.file ? (encoding) => attachments.reread(viewed.key, encoding) : undefined}
+          onEncoding={fileOf(viewed) ? (encoding) => attachments.reread(viewed.key, encoding) : undefined}
         />
       )}
     </>
