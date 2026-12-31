@@ -12,6 +12,10 @@ import { CreateDraftsView } from '../../board/drafts/CreateDraftsView.tsx';
 import { useDraftMessage, type DraftComposer } from '../../board/drafts/useDraftMessage.ts';
 import { draftReader } from '../../board/drafts/draft-reader.tsx';
 import { suggestReader } from '../../board/suggest/suggest-reader.tsx';
+import { workflowBlockReader } from '../../workflows/ai-draft/block-reader.tsx';
+import { useWorkflowMessage } from '../../workflows/ai-draft/useWorkflowMessage.ts';
+import { useWorkflowDraft } from '../../workflows/ai-draft/useWorkflowDraft.tsx';
+import { WorkflowDraftContext } from '../../workflows/ai-draft/draft-context.ts';
 import { SessionHeader } from '../header/SessionHeader.tsx';
 import { useSessionDetail } from '../header/useSessionDetail.ts';
 import { ConversationTab } from '../transcript/ConversationTab.tsx';
@@ -71,10 +75,10 @@ function TurnStatus({ session, sending }: { session: SessionDetail; sending: boo
   );
 }
 
-/** Chat có project: thêm nút "Soạn thẻ" (R11) và các khối app đọc được trong câu trả lời. Thêm loại khối mới thì thêm bộ đọc vào đây. */
+/** Chat có project: thêm nút "Soạn thẻ" (R11), "Soạn workflow" (R12) và các khối app đọc được trong câu trả lời. Thêm loại khối mới thì thêm bộ đọc vào đây. */
 function ProjectChat({ session, projectId }: { session: SessionDetail; projectId: Id }) {
-  const readers = useMemo(() => [draftReader, suggestReader(projectId)], [projectId]);
-  return <ChatBody session={session} draft={useDraftMessage(projectId)} readers={readers} />;
+  const readers = useMemo(() => [draftReader, suggestReader(projectId), workflowBlockReader], [projectId]);
+  return <ChatBody session={session} draft={useDraftMessage(projectId)} workflow={useWorkflowMessage(projectId)} readers={readers} />;
 }
 
 export function ChatView({ session }: { session: SessionDetail }) {
@@ -83,7 +87,7 @@ export function ChatView({ session }: { session: SessionDetail }) {
 
 const NO_READERS: readonly ReplyReader[] = [];
 
-function ChatBody({ session, draft, readers = NO_READERS }: { session: SessionDetail; draft?: DraftComposer; readers?: readonly ReplyReader[] }) {
+function ChatBody({ session, draft, workflow, readers = NO_READERS }: { session: SessionDetail; draft?: DraftComposer; workflow?: DraftComposer; readers?: readonly ReplyReader[] }) {
   const agentSwitch = useAgentSwitch(session.id);
   const { outgoing, send } = useOutgoing(session.id, agentSwitch.settled);
   const files = useChatAttachments(session, agentSwitch.status.kind === 'switching' ? agentSwitch.status.to : session.agent);
@@ -97,23 +101,27 @@ function ChatBody({ session, draft, readers = NO_READERS }: { session: SessionDe
   };
   const answering = session.state === 'running' || session.state === 'queued';
   const actions: DraftActions | null = draft ? { sessionId: session.id, canSend, ask: (text) => send(() => draft.build(text)), open: setOpened, returnTo, answering } : null;
+  const flow = useWorkflowDraft(session, workflow, { canSend, answering, send });
   return (
     <div className="ch">
       <SessionHeader session={session} extra={<RunWorkflowButton session={session} />} />
       {opened && session.projectId !== null && <CreateDraftsView projectId={session.projectId} drafts={opened} onClose={closeDrafts} />}
+      {flow?.view}
       {/* Ẩn chứ không gỡ: chữ đang gõ và chỗ đang đọc còn nguyên khi quay lại. */}
-      <div className="ch-main" hidden={opened !== null}>
+      <div className="ch-main" hidden={opened !== null || Boolean(flow?.view)}>
         <TurnStatus session={session} sending={outgoing?.sending === true} />
         <div className="ch-transcript">
           <DraftActionsContext value={actions}>
-            <ReplyReadersContext value={readers}>
-              <ConversationTab sessionId={session.id} session={session} outgoing={outgoing} onReattach={(refs) => refs.forEach(copy)} />
-            </ReplyReadersContext>
+            <WorkflowDraftContext value={flow?.actions ?? null}>
+              <ReplyReadersContext value={readers}>
+                <ConversationTab sessionId={session.id} session={session} outgoing={outgoing} onReattach={(refs) => refs.forEach(copy)} />
+              </ReplyReadersContext>
+            </WorkflowDraftContext>
           </DraftActionsContext>
         </div>
         {needsBudgetAnswer(session) && <BudgetPrompt session={session} />}
         {needsResume(session) && <ResumePrompt session={session} ready={agentSwitch.settled} />}
-        <Composer sessionId={session.id} send={send} files={files} canSend={canSend} projectId={session.projectId} {...(draft ? { draft } : {})} agent={<AgentPicker session={session} agentSwitch={agentSwitch} />} />
+        <Composer sessionId={session.id} send={send} files={files} canSend={canSend} projectId={session.projectId} {...(draft ? { draft } : {})} {...(workflow ? { workflow } : {})} agent={<AgentPicker session={session} agentSwitch={agentSwitch} />} />
       </div>
     </div>
   );

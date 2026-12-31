@@ -8,7 +8,7 @@ export const CLAUDE_MANIFEST: ProviderManifest = {
   id: 'claude',
   displayName: 'provider.claude',
   roles: ['implementer', 'reviewer', 'planner', 'assistant'],
-  capabilities: { write: true, readScope: 'enforced', resume: true, slashCommands: true, maxTurns: true, isolationLevels: ['A'] },
+  capabilities: { write: true, readScope: 'enforced', resume: true, slashCommands: true, maxTurns: true, isolationLevels: ['A'], prSource: true },
   auth: {
     methods: ['cli-login', 'env-key'],
     envKeys: [...CLAUDE_AUTH_ENV],

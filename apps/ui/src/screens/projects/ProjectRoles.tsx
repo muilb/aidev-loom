@@ -19,6 +19,11 @@ function RoleRow({ role }: { role: RoleListItem }) {
           {role.overridesApp && <span className="pj-tag">{t('projects.agent.roles.tag.overrides')}</span>}
         </span>
         {role.description && <p className="pj-hint">{visibleName(role.description)}</p>}
+        {role.instructions && (
+          <p className="pj-hint">
+            {t('projects.agent.roles.instructions')} <code>{visibleName(`.aidev/${role.instructions}`)}</code>
+          </p>
+        )}
       </th>
       <td>{t(`agentSettings.role.${role.base}`)}</td>
       <td>

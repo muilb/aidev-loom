@@ -47,9 +47,9 @@ const FULL: Workflow = {
     {
       id: 'soat', uses: 'review',
       with: {
-        reviewers: [{ role: 'security-reviewer', agent: [{ provider: 'codex', model: 'model-r' }] }], parallel: true, diversity: 'provider',
-        context: [{ text: 'chữ đối chiếu' }, { files: ['docs/doi-chieu.md'] }], criteria_file: 'prompts/tieu-chi.md', memory: { level: 'standard' },
-        project_instructions: true, threshold: { max_critical: 3, max_major: 17, max_minor: 19, max_info: 23 },
+        reviewers: [{ role: 'soat-csdl', agent: { provider: 'codex', model: 'model-z', effort: 'high' } }], parallel: true, diversity: 'provider',
+        context: [{ text: 'ngữ cảnh soát' }, { files: ['docs/luat-*.md'] }], criteria_file: 'prompts/full.md', memory: { level: 'lean' },
+        project_instructions: true, threshold: { max_critical: 13, max_major: 17, max_minor: 19, max_info: 31 },
       },
     },
     { id: 'pr', uses: 'git.pr', with: { title: 'Tiêu đề PR' } },
@@ -116,18 +116,29 @@ describe('File hướng dẫn của vai trò trên màn tin cậy (T-12-66, F12 
     expect(showRoles([{ role: 'coder', instructions: 'roles/coder.md', status: 'unreadable', problem: 'missing' }])).toContain(vi.t('f12:workflowTrust.problem.missing'));
     expect(showRoles()).toBe('');
   });
+
+  it('T-12-68: file không đọc được hay quá dài vẫn hiện đường dẫn; trên 8 KB thì lưu ý, đúng 8 KB thì không', () => {
+    const vi = createI18n('vi');
+    const bad = { role: 'coder', instructions: 'roles/coder.md' };
+    expect(showRoles([{ ...bad, status: 'unreadable', problem: 'missing' }])).toContain('.aidev/roles/coder.md');
+    expect(showRoles([{ ...bad, status: 'truncated', text: 'x', bytes: 70_000 }])).toContain('.aidev/roles/coder.md');
+    const long = (bytes: number) => showRoles([{ ...bad, status: 'complete', path: '.aidev/roles/coder.md', sha256: '4'.repeat(64), text: 'x'.repeat(bytes), bytes, trust: 'new', lastCommit: { sha: 'e'.repeat(40), author: 'Lan' } }]);
+    expect(long(8192)).not.toContain(vi.t('f12:workflowTrust.roleLong'));
+    expect(long(8193)).toContain(vi.t('f12:workflowTrust.roleLong'));
+  });
 });
 
 describe('Màn tin cậy workflow hiện đủ mọi trường (F12 R2d, INV-21)', () => {
-  it('dữ liệu test khai đủ mọi trường của schema workflow và của `with` bước agent, review (thêm trường vào DSL → phải thêm vào đây)', () => {
+  it('dữ liệu test khai đủ mọi trường của schema workflow và của `with` bước agent, bước review (thêm trường vào DSL → phải thêm vào đây)', () => {
     expect(WorkflowSchema.safeParse(FULL).error).toBeUndefined();
     const steps = FULL.steps.flatMap((s) => (s.uses === 'agent' ? [s.with] : []));
     const have = new Set(valuePaths(FULL, ['params.']).filter((p) => !p.startsWith('steps.*.with.')));
     expect(pathsOf(WorkflowSchema).filter((p) => !have.has(p))).toEqual([]);
     const withHave = new Set(steps.flatMap((w) => valuePaths(w, [])));
     expect(pathsOf(AgentStepWithSchema).filter((p) => !withHave.has(p))).toEqual([]);
-    const reviewHave = new Set(FULL.steps.flatMap((s) => (s.uses === 'review' ? valuePaths(s.with, []) : [])));
-    expect(pathsOf(ReviewStepWithSchema).filter((p) => !reviewHave.has(p))).toEqual([]);
+    const review = new Set(FULL.steps.flatMap((s) => (s.uses === 'review' ? valuePaths(s.with, []) : [])));
+    expect(pathsOf(ReviewStepWithSchema).filter((p) => !review.has(p))).toEqual([]);
+    expect(pathsOf(ReviewStepWithSchema)).toEqual(expect.arrayContaining(['parallel', 'threshold.max_major', 'reviewers.*.role']));
     // Bộ duyệt schema không rỗng: thấy cả trường lồng trong union, mảng và khoá tự đặt.
     expect(pathsOf(WorkflowSchema)).toEqual(expect.arrayContaining(['policy', 'params.*.pattern', 'steps.*.on_fail.feedback', 'steps.*.timeout']));
     expect(pathsOf(AgentStepWithSchema)).toEqual(expect.arrayContaining(['memory.level', 'agent.model']));
@@ -160,9 +171,14 @@ describe('Màn tin cậy workflow hiện đủ mọi trường (F12 R2d, INV-21)
     for (const s of ['Thời gian chờ tối đa: 61 phút', 'sau mỗi lượt, bước chờ tin nhắn tiếp theo', 'agent nhận kèm các vấn đề mà bước này tìm ra']) expect(steps).toContain(s);
   });
 
-  it('T-06-61: `fail_when` và `changes` hiện đúng tên và giá trị ở phần các bước', () => {
+  it('T-12-71: `fail_when` và `changes` nói bằng câu đọc được, vẫn có giá trị trong file; `changes` lạ thì hiện nguyên dạng', () => {
     const steps = region(show(FULL), 'Các bước');
-    for (const s of ['"fail_when": "output.structured.ket_qua == hong"', '"changes": "both"']) expect(steps).toContain(s);
+    for (const s of ['Bước này chưa đạt khi câu trả lời của agent thoả điều kiện: output.structured.ket_qua == hong', 'phần đổi từ lần chạy trước (changes: both)']) expect(steps).toContain(s);
+    expect(steps).not.toMatch(/"fail_when"|"changes"/);
+    const [, code] = FULL.steps;
+    for (const changes of ['off', 'session', 'round']) expect(region(show({ ...FULL, steps: [{ ...code, with: { ...code?.with, changes } }] } as Workflow), 'Các bước')).toContain(`(changes: ${changes})`);
+    expect(region(show({ ...FULL, steps: [{ ...code, with: { ...code?.with, changes: 'moi' } }] } as unknown as Workflow), 'Các bước')).toContain('"changes": "moi"');
+    expect(region(show(FULL, 'ja'), 'ステップ')).toContain('（changes: both）');
   });
 
   it('trường vắng: workspace và budget nói rõ mặc định; không có tham số, policy thì không có mục trống', () => {

@@ -4,7 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { cruise, type ICruiseResult } from 'dependency-cruiser';
-import type ts from 'typescript';
+import ts from 'typescript';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
   AC_14_25_OPEN, checkAuthority, checkScopeDrift, createStaticProgram, DECISIONS_TABLE_FILES, DECISIONS_TABLE_SQL, oneLine, SCOPE_DRIFT_FILES, type Violation,
@@ -108,6 +108,17 @@ describe('INV-15 — AC-14-10: code quyết định Jev không tham chiếu API 
     expect(checkAuthority(root, program).map(line)).toEqual([]);
   }, 60_000);
 
+  it('INV-15: bước review chỉ hỏi được đúng hai điểm của nó', () => {
+    const file = program.getSourceFile(path.join(root, ASK_YES).replaceAll('\\', '/'));
+    const ask = file?.statements.find((s): s is ts.InterfaceDeclaration => ts.isInterfaceDeclaration(s) && s.name.text === 'YesAsk');
+    if (!ask) throw new Error('không thấy YesAsk');
+    const checker = program.getTypeChecker();
+    const prop = checker.getPropertyOfType(checker.getTypeAtLocation(ask), 'point');
+    const point = prop && checker.getTypeOfSymbolAtLocation(prop, ask);
+    const points = point?.isUnion() ? point.types.map((x) => checker.typeToString(x)) : [];
+    expect(points.sort()).toEqual(['"review.finding_resolved"', '"review.same_finding"']);
+  });
+
   it.each(Object.entries(BAD).filter(([, [, expected]]) => expected.length > 0))('ca vi phạm ở %s bị bắt', (file, [, expected]) => {
     const got = brief(found);
     for (const e of expected) expect(got).toContain(`${file}: ${e}`);
@@ -181,6 +192,9 @@ describe('INV-15 — luật dependency-cruiser', () => {
       'packages/steps/src/approval/index.ts': 'export const a = 1;',
       'packages/steps/src/decide/index.ts': "import { p } from '../policy/index.ts'; export default p;",
       'packages/steps/src/policy/index.ts': "import type { a } from '../approval/index.ts'; export const p = 1; export type A = typeof a;",
+      'packages/steps/src/review/ask-yes.ts': "import fs from 'node:fs'; import { p } from '../policy/index.ts'; export default [fs, p];",
+      // Phần còn lại của bước review không hỏi Jev nên không bị hai luật này giữ.
+      'packages/steps/src/review/index.ts': "import fs from 'node:fs'; import { p } from '../policy/index.ts'; export default [fs, p];",
       'packages/steps/src/index.ts': "export * from './approval/index.ts'; export * from './decide/index.ts';",
     };
     for (const [f, text] of Object.entries(files)) {
@@ -195,7 +209,9 @@ describe('INV-15 — luật dependency-cruiser', () => {
       'approval-step-only-index: packages/steps/src/policy/index.ts → packages/steps/src/approval/index.ts',
       'decider-only-ledger: packages/kernel/src/decider/index.ts → packages/kernel/src/guard/index.ts',
       'decision-no-node-core: packages/services/decisions/src/x.ts → fs',
+      'decision-no-node-core: packages/steps/src/review/ask-yes.ts → fs',
       'steps-decide-isolated: packages/steps/src/decide/index.ts → packages/steps/src/policy/index.ts',
+      'steps-decide-isolated: packages/steps/src/review/ask-yes.ts → packages/steps/src/policy/index.ts',
     ]);
   }, 60_000);
 });

@@ -50,6 +50,15 @@ describe('T-02-05 workflow.preview Phase 2', () => {
     expect(PreviewBaseSchema.safeParse({ ...local, sha: 'xyz' }).success).toBe(false);
   });
 
+  it('T-12-74: agentsPending chỉ đi với agents rỗng; hỏi nhanh bằng quick', () => {
+    expect(WorkflowPreviewSchema.safeParse({ ...preview, agents: [], agentsPending: true }).success).toBe(true);
+    expect(WorkflowPreviewSchema.safeParse({ ...preview, agentsPending: false }).success).toBe(false);
+    const agents = [{ role: 'planner', base: 'planner', selected: null, skipped: [], remaining: [] }];
+    expect(WorkflowPreviewSchema.safeParse({ ...preview, agents }).success).toBe(true);
+    expect(WorkflowPreviewSchema.safeParse({ ...preview, agents, agentsPending: true }).success).toBe(false);
+    expect(ENGINE_QUERIES['workflow.preview'].input.safeParse({ id: 'chat', quick: true }).success).toBe(true);
+  });
+
   it('AC-02-12: cảnh báo .aidev/ chưa commit không trùng; ràng buộc nhóm cùng kiểu project.config, null khi không có project', () => {
     expect(PREVIEW_WARNINGS).toEqual(['aidev_uncommitted']);
     expect(WorkflowPreviewSchema.safeParse({ ...preview, warnings: ['aidev_uncommitted'] }).success).toBe(true);

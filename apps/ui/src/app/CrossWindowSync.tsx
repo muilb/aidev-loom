@@ -24,8 +24,8 @@ export function CrossWindowSync(): null {
   const { i18n } = useTranslation();
   const drafts = useDraftStore();
   useEffect(
-    () =>
-      globalThis.window.aidev?.window?.onChanged?.((what) => {
+    () => {
+      return globalThis.window.aidev?.window?.onChanged?.((what) => {
         void qc.invalidateQueries();
         if (what === 'projects') return void dropRemovedProjects(engine, drafts).catch(() => undefined);
         engine.call('settings.get', {}).then(
@@ -33,7 +33,8 @@ export function CrossWindowSync(): null {
           // Đọc lỗi: giữ ngôn ngữ, giao diện đang có; lần đổi sau áp lại.
           () => undefined,
         );
-      }),
+      });
+    },
     [engine, qc, i18n, drafts],
   );
   return null;

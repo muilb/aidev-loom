@@ -137,7 +137,7 @@ function agentResolver(registry: ProviderRegistry, settings: SettingsStore, proj
       const layer = await layerOf(s, ctx);
       const [implementers, peers] = await Promise.all([ctx.implementers ?? [], ctx.peers ?? []].map((l) => Promise.all(l.map(withFamily)))) as [ImplementerAgent[], ImplementerAgent[]];
       const chain = stepChain(ctx.spec);
-      const r = await resolveRole(role, { registry, settings: s, implementers, peers, ...(ctx.diversity ? { diversity: ctx.diversity } : {}), ...(chain ? { chain } : {}), ...(layer ? { project: layer } : {}) });
+      const r = await resolveRole(role, { registry, settings: s, implementers, peers, ...(ctx.fromPr ? { fromPr: true } : {}), ...(ctx.diversity ? { diversity: ctx.diversity } : {}), ...(chain ? { chain } : {}), ...(layer ? { project: layer } : {}) });
       if (!r) return { ok: false, skipped: [] };
       const skipped = r.resolution.skipped.map((s) => ({ ref: s.ref, reason: s.reason }));
       if (!r.agent) return { ok: false, skipped };

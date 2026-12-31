@@ -2,6 +2,8 @@
 // `AlertDialog.Root` khi có `confirm`. Trường trong thân dùng `DialogField`; hai trường ngắn cạnh nhau thì bọc `.sh-dialog-pair`.
 import { AlertDialog, Dialog } from 'radix-ui';
 import type { ComponentProps, ReactNode } from 'react';
+import { useTranslation } from 'react-i18next';
+import { RenderGuard } from './RenderGuard.tsx';
 
 export interface DialogShellProps {
   title: string;
@@ -37,9 +39,23 @@ export function DialogShell({ title, description, confirm = false, className = '
             <div className={confirm ? 'sh-dialog-about' : 'sh-dialog-about sh-hint'}>{description}</div>
           </Part.Description>
         )}
-        {children}
+        <RenderGuard area="dialog" actions={<CloseFailed Close={confirm ? AlertDialog.Cancel : Dialog.Close} />}>
+          {children}
+        </RenderGuard>
       </Part.Content>
     </Part.Portal>
+  );
+}
+
+/** Thân hộp lỗi lúc vẽ thì mất luôn nút đóng của nó: khung báo lỗi có nút đóng riêng. */
+function CloseFailed({ Close }: { Close: typeof Dialog.Close }) {
+  const { t } = useTranslation();
+  return (
+    <Close asChild>
+      <button type="button" className="sh-btn">
+        {t('renderError.close')}
+      </button>
+    </Close>
   );
 }
 
