@@ -24,15 +24,17 @@ export interface DraftBarProps {
   onClose(): void;
 }
 
-function Compare({ sessionId, draft, version: { saved, refresh }, disabled, opened }: Pick<DraftBarProps, 'sessionId' | 'draft' | 'opened'> & { version: SavedVersion; disabled: boolean }) {
+function Compare({ sessionId, draft, version: { saved, readAt, refresh }, disabled, opened }: Pick<DraftBarProps, 'sessionId' | 'draft' | 'opened'> & { version: SavedVersion; disabled: boolean }) {
   const { t } = useTranslation('f05');
-  const [open, setOpen] = useState(false);
+  // Lần đọc mà hộp phải chờ: bản đó tới màn này rồi mới mở, để hộp hiện ngay bản mới nhất.
+  const [from, setFrom] = useState<number | null>(null);
+  const close = () => setFrom(null);
   const button = useRef<HTMLButtonElement>(null);
   const versions = useMemo(() => (saved === null ? null : { mine: editOf(draft, saved), disk: saved }), [draft, saved]);
   const chat = useQuery(engineQuery(useEngine(), 'session.get', { sessionId }));
   const stale = saved?.hash != null && changedSinceAsk(readField(draft.yaml, 'id') ?? '', saved.hash, chat.data?.attachments);
   const accept = () => {
-    setOpen(false);
+    close();
     if (saved?.hash) opened.accept(draft, { hash: saved.hash });
   };
   return (
@@ -42,20 +44,17 @@ function Compare({ sessionId, draft, version: { saved, refresh }, disabled, open
         type="button"
         className="sh-btn sh-btn-primary"
         disabled={disabled}
-        onClick={() => {
-          refresh();
-          setOpen(true);
-        }}
+        onClick={() => void refresh().then(setFrom)}
       >
         {t('aiEdit.compare')}
       </button>
       <CompareDialog
-        open={open}
+        open={from !== null && readAt >= from}
         versions={versions}
         words="aiEdit"
         name={readField(saved?.yaml ?? '', 'title') ?? readField(draft.yaml, 'id') ?? ''}
         note={stale ? t('aiEdit.stale') : undefined}
-        onClose={() => setOpen(false)}
+        onClose={close}
         onReturnFocus={() => button.current?.focus()}
         actions={(same) =>
           !same && (

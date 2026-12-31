@@ -9,7 +9,10 @@ export interface SavedVersion {
   pending: boolean;
   /** null = không có workflow nào mang `id` này, hoặc không đọc được. */
   saved: MyDraft | null;
-  refresh(): void;
+  /** Lúc đọc được `saved`. */
+  readAt: number;
+  /** Đọc lại file, trả về `readAt` mới; đọc lỗi thì vẫn là lần trước. */
+  refresh(): Promise<number>;
 }
 
 export function useSavedVersion(id: string): SavedVersion {
@@ -24,5 +27,5 @@ export function useSavedVersion(id: string): SavedVersion {
     enabled: id !== '',
     staleTime: 0,
   });
-  return { pending: id !== '' && q.isPending, saved: q.data ?? null, refresh: () => void q.refetch() };
+  return { pending: id !== '' && q.isPending, saved: q.data ?? null, readAt: q.dataUpdatedAt, refresh: () => q.refetch().then((r) => r.dataUpdatedAt) };
 }

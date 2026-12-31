@@ -43,11 +43,11 @@ function setup({ from = block(), windowKind = 'main' as ShellApi['windowKind'], 
   const writes = () => engine.calls.map((c) => c.name).filter((n) => /save|trust|delete/.test(n));
   return { flows, store, shell, onClose, writes, hash: () => flows.mine.source('sua-loi').hash };
 }
-async function compare() {
+async function compare(title = 'Sửa lỗi') {
   const open = await screen.findByRole<HTMLButtonElement>('button', { name: 'So với bản đang lưu' });
   await waitFor(() => expect(open.disabled).toBe(false));
   fireEvent.click(open);
-  return within(await screen.findByRole('dialog', { name: 'So bản AI sửa với bản đang lưu: Sửa lỗi' }));
+  return within(await screen.findByRole('dialog', { name: `So bản AI sửa với bản đang lưu: ${title}` }));
 }
 const ACCEPT = { name: 'Nhận và mở trong ô soạn' };
 
@@ -90,8 +90,10 @@ describe('sửa workflow đã lưu bằng lời', () => {
     fireEvent.click(dialog.getByRole('button', ACCEPT));
     expect((await screen.findByRole('alert')).textContent).toMatch(/^Bản đang lưu vừa đổi/);
     expect(myDrafts(t.store)).toEqual([]);
-    const again = await compare();
-    await waitFor(() => expect(again.getByRole('group').textContent).toContain('-title: Sửa tay\n'));
+    // Mở ra đã là bản mới nhất, không báo là vừa đổi thêm.
+    const again = await compare('Sửa tay');
+    expect(again.getByRole('group').textContent).toContain('-title: Sửa tay\n');
+    expect(again.queryByRole('alert')).toBeNull();
   });
 
   it('F05 R12: file đã đổi từ lúc nhờ AI → màn so sánh nói rõ; chưa đổi, hay chat không có file đó, thì không nói', async () => {

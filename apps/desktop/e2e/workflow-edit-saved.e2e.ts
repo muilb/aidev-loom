@@ -74,6 +74,7 @@ test('AC-05-34: sửa workflow đã lưu bằng lời; đóng màn so sánh hay 
           await button(win, 'So với bản đang lưu').click();
           await expect(compareBox(win).locator('.cg-del')).toHaveCount(count, { timeout: 2000 });
           await expect(note).toHaveCount(count);
+          await expect(compareBox(win).getByRole('alert')).toHaveCount(0);
           await compareBox(win).getByRole('button', { name: 'Đóng' }).click();
         }).toPass({ timeout: 20_000 });
       }
