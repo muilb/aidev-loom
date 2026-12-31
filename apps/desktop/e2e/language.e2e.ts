@@ -59,15 +59,24 @@ test('F12 R13: tệp chữ của ngôn ngữ đã nhớ không đọc được �
   try {
     await call(win, 'settings.update', { general: { language: 'vi' } });
     await expect(win.locator('html')).toHaveAttribute('lang', 'vi');
-    await win.route(/aidev-strings-ja-/, (r) => r.abort());
+    let refused = 0;
+    await win.route(/aidev-strings-ja-/, (r) => (refused++, r.abort()));
+    // Lệnh chặn chỉ có tác dụng với tệp của trang được nạp sau đó.
+    await win.reload();
+    await expect(win.locator('.shell-iconbar')).toBeVisible();
     // Lựa chọn 日本語 không nạp được: màn và ô chọn ở lại tiếng Việt.
     await win.locator('.shell-iconbar button[data-screen="settings"]').click();
     await win.getByRole('radio', { name: '日本語' }).click();
+    // Lúc tệp còn đang nạp thì ô chọn cũng là tiếng Việt: chờ tệp bị từ chối rồi mới xem.
+    await expect.poll(() => refused).toBe(1);
+    expect((await call<{ general: { language: string } }>(win, 'settings.get', {})).general.language).toBe('vi');
     await expect(win.getByRole('radio', { name: 'Tiếng Việt' })).toBeChecked();
+    await expect(win.locator('html')).toHaveAttribute('lang', 'vi');
     await win.evaluate(() => localStorage.setItem('aidev.language', 'ja'));
     await win.reload();
     await expect(win.locator('.shell-iconbar')).toBeVisible();
     await expect(win.locator('html')).toHaveAttribute('lang', 'vi');
+    expect(refused).toBe(2);
   } finally {
     await app.close();
   }

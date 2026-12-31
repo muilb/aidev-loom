@@ -1,7 +1,7 @@
 /// <reference lib="dom" />
 // Phần dùng chung của ba bài project-window*.e2e.ts (F16 §4.9): thêm project, mở / đóng cửa sổ theo tiêu đề, xem cửa sổ nào đang hiện.
 import path from 'node:path';
-import type { ElectronApplication, Locator, Page } from '@playwright/test';
+import { type ElectronApplication, type Locator, type Page, expect } from '@playwright/test';
 import { call, repoWithRemote } from './packaged.ts';
 
 /** Tiêu đề cửa sổ chính. */
@@ -22,8 +22,17 @@ export const icon = (p: Page, screen: string): Locator => p.locator(`.shell-icon
 export const openProject = (p: Page, id: string): Promise<void> =>
   p.evaluate((x) => (window as unknown as { aidev: { window: { openProject(id: string): void } } }).aidev.window.openProject(x), id);
 
-/** Cửa sổ của project đang có, kể cả đang ẩn. */
+/** Cửa sổ của project mà Playwright đang biết, kể cả đang ẩn. Để thao tác trong cửa sổ vừa mở thì dùng `openedPage`. */
 export const projectPage = (app: ElectronApplication, id: string): Page | undefined => app.windows().find((p) => p.url().includes(`projectId=${id}`));
+
+/**
+ * Cửa sổ của project, chờ tới khi Playwright biết nó. `shown` hỏi thẳng main nên có thể thấy cửa sổ trước: Playwright chỉ thêm trang vào
+ * `app.windows()` sau khi nối xong với trang đó, việc này không theo thứ tự nào với lúc cửa sổ hiện.
+ */
+export async function openedPage(app: ElectronApplication, id: string): Promise<Page> {
+  await expect.poll(() => projectPage(app, id) !== undefined, { message: 'thiếu cửa sổ project' }).toBe(true);
+  return projectPage(app, id) as Page;
+}
 
 export interface Registered {
   id: string;

@@ -2,7 +2,7 @@
 import path from 'node:path';
 import type { ProcessResult } from '@aidev/contracts';
 import { describe, expect, it } from 'vitest';
-import { createGitWorkspace, type GhClient, WorkspaceError } from '../src/index.ts';
+import { createGitWorkspace, type GhClient, type GitClient, WorkspaceError } from '../src/index.ts';
 import { makeKit, repoWithRemote, write } from './helpers.ts';
 
 const BRANCH = 'aidev/dev/1-x';
@@ -10,7 +10,22 @@ const URL_PR = 'https://github.com/team/app/pull/7';
 
 /** PR ở `BRANCH` có một commit của app; session sửa có worktree và branch riêng, tách từ commit đó, đã thêm một commit. */
 async function setup() {
-  const { git } = makeKit();
+  const { git: raw } = makeKit();
+  let pushes = 0;
+  /** Chạy ngay trước lần đẩy của app: khoảng hở sau lần kiểm cuối. */
+  const race: { before?: (() => Promise<unknown>) | undefined } = {};
+  const git: GitClient = {
+    out: raw.out.bind(raw),
+    run: async (cwd, args, opts) => {
+      if (args.includes('push')) {
+        pushes++;
+        const { before } = race;
+        race.before = undefined;
+        await before?.();
+      }
+      return raw.run(cwd, args, opts);
+    },
+  };
   const r = await repoWithRemote(git);
   await git.run(r.repo, ['push', '-q', 'origin', 'main']);
   const pr: { state: string; headRefName: string; isCrossRepository: boolean; answer?: Partial<ProcessResult>; onRead?: () => Promise<void> } = { state: 'OPEN', headRefName: BRANCH, isCrossRepository: false };
@@ -33,10 +48,14 @@ async function setup() {
   await ws.pushChecked({ worktree: old.wt, remote: 'origin', checkedSha: old.sha, branch: BRANCH, user: 'dev', lfs: false });
   const fix = await tree('sua', 'aidev/dev/2-sua', old.sha);
   /** Người khác đẩy thêm một commit vào branch của PR. */
-  const someonePushes = async () => {
+  const someoneCommits = async () => {
     write(old.wt, { 'khac.txt': 'x\n' });
-    const sha = (await ws.commitAll({ worktree: old.wt, message: 'khác' })).sha ?? '';
-    await git.run(old.wt, ['push', '-q', 'origin', `${sha}:refs/heads/${BRANCH}`]);
+    return (await ws.commitAll({ worktree: old.wt, message: 'khác' })).sha ?? '';
+  };
+  const publish = (sha: string) => raw.run(old.wt, ['push', '-q', 'origin', `${sha}:refs/heads/${BRANCH}`]);
+  const someonePushes = async () => {
+    const sha = await someoneCommits();
+    await publish(sha);
     return sha;
   };
   const refs = () => git.out(r.remote, ['for-each-ref', '--format=%(objectname) %(refname:short)', 'refs/heads/aidev']);
@@ -47,7 +66,7 @@ async function setup() {
     expect(e).toBeInstanceOf(WorkspaceError);
     return (e as WorkspaceError).reason;
   };
-  return { git, remote: r.remote, pr, calls, old, fix, someonePushes, refs, push, refused };
+  return { git, race, pushes: () => pushes, head: () => git.out(fix.wt, ['rev-parse', 'HEAD']), remote: r.remote, pr, calls, old, fix, someoneCommits, publish, someonePushes, refs, push, refused };
 }
 
 describe('adapters/git — pushContinued (T-10-38)', () => {
@@ -58,8 +77,9 @@ describe('adapters/git — pushContinued (T-10-38)', () => {
     expect(k.calls).toEqual([['pr', 'view', URL_PR, '--json', 'state,headRefName,isCrossRepository']]);
     // Trong lúc engine tắt PR đã được gộp: phần đã đẩy vẫn tính là đã đẩy.
     k.pr.state = 'MERGED';
+    const before = k.pushes();
     await k.push();
-    expect(k.calls).toHaveLength(1);
+    expect([k.calls.length, k.pushes()]).toEqual([1, before]);
   }, 120_000);
 
   it('AC-10-30: PR đã đóng, đã gộp, không đọc được → đúng lý do, không đẩy gì', async () => {
@@ -91,9 +111,18 @@ describe('adapters/git — pushContinued (T-10-38)', () => {
     expect(await k.refused(k.push())).toBe('pr_head_moved');
     expect(await k.refused(k.push())).toBe('pr_head_moved');
     expect(await k.refs()).toBe(`${theirs} ${BRANCH}`);
+    expect(await k.head()).toBe(k.fix.sha);
     await k.git.run(k.remote, ['update-ref', '-d', `refs/heads/${BRANCH}`]);
     expect(await k.refused(k.push())).toBe('pr_head_moved');
     expect(await k.refs()).toBe('');
+  }, 120_000);
+
+  it('AC-10-30: có commit khác đúng lúc git đẩy, sau lần kiểm cuối → git từ chối, pr_head_moved, commit của họ còn nguyên', async () => {
+    const k = await setup();
+    const theirs = await k.someoneCommits();
+    k.race.before = () => k.publish(theirs);
+    expect(await k.refused(k.push())).toBe('pr_head_moved');
+    expect([await k.refs(), await k.head()]).toEqual([`${theirs} ${BRANCH}`, k.fix.sha]);
   }, 120_000);
 
   it('R7: branch không phải của chính dev → từ chối trước khi hỏi PR', async () => {

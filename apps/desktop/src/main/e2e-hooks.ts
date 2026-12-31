@@ -1,7 +1,7 @@
 // CHỈ có trong bản đóng gói E2E (`__AIDEV_E2E__`, README Phase 1 §8 Q6): móc để Playwright
 // (`electronApp.evaluate`) hỏi main về engine và bridge. Bản phát hành không chứa file này (test bundle-release kiểm).
 import type { Cipher } from './audit-keys.ts';
-import type { HubStats, SubscriptionHub } from './bridge.ts';
+import type { BridgeOptions, HubStats, SubscriptionHub } from './bridge.ts';
 import type { EngineLink, EngineReady, EngineState } from './engine-link.ts';
 import type { OsNotice } from './os-notify.ts';
 import type { OverlayState } from './overlay.ts';
@@ -39,6 +39,8 @@ export interface E2eHooks {
   trayQuit(): Promise<void>;
   /** T-01-12: URL / thư mục mà main đã định mở (bản E2E không mở thật). */
   shellOpened(): ShellOpened[];
+  /** AC-12-36: mọi tin main trả lời lệnh của giao diện (`ipcMain.handle`), mỗi tin một dòng `<kênh> <JSON>`. */
+  replies(): string[];
   /** T-16-33 (F09 R1): thông báo OS main đã định gửi, theo thứ tự (bản E2E ghi lại, không gửi thật). */
   notices(): OsNotice[];
   /** Bấm thông báo của một approval (R11): cửa sổ chính lên trước, mở session + thẻ. `false` = không có thông báo đó. */
@@ -57,6 +59,28 @@ export const e2eShellOpener: ShellOpener = {
   openExternal: async (url) => void shellOpened.push({ kind: 'url', target: url }),
   openPath: async (dir) => (shellOpened.push({ kind: 'folder', target: dir }), ''),
 };
+
+const replies: string[] = [];
+
+/** Dữ liệu nhị phân ghi dạng hex: JSON mặc định viết nó thành dãy số, phép quét khoá theo chữ sẽ bỏ sót. */
+function withHex(this: Record<string, unknown>, key: string, value: unknown): unknown {
+  const raw = this[key];
+  return raw instanceof Uint8Array ? Buffer.from(raw).toString('hex') : value;
+}
+
+/** AC-12-36: `AIDEV_E2E_RECORD_REPLIES=1` → ghi lại mọi tin trả lời trước khi gửi, không đổi gì trong tin. Chỉ bản E2E đọc biến này. */
+export function e2eIpcMain(real: BridgeOptions['ipcMain'], env: NodeJS.ProcessEnv): BridgeOptions['ipcMain'] {
+  if (env['AIDEV_E2E_RECORD_REPLIES'] !== '1') return real;
+  return {
+    on: real.on.bind(real),
+    handle: (channel, listener) =>
+      real.handle(channel, async (e, ...args) => {
+        const reply: unknown = await listener(e, ...args);
+        replies.push(`${channel} ${JSON.stringify({ reply }, withHex)}`);
+        return reply;
+      }),
+  };
+}
 
 /**
  * Giả lập máy không có safeStorage (AC-13-09): `AIDEV_E2E_NO_SAFE_STORAGE=1` → `isAsyncEncryptionAvailable()` false.
@@ -97,6 +121,7 @@ export function installE2eHooks(engine: EngineLink, hub: SubscriptionHub, aidevH
     trayClick: () => void controls.tray()?.emit('click'),
     trayQuit: () => controls.lifecycle.requestQuit(),
     shellOpened: () => [...shellOpened],
+    replies: () => [...replies],
     notices: () => controls.notices(),
     clickNotice: (approvalId) => controls.clickNotice(approvalId),
   };
