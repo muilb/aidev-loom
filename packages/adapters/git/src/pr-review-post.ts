@@ -54,19 +54,19 @@ async function ask<T, R extends { ok: true }>(gh: GhClient | undefined, { repo, 
   }
 }
 
-export type PrReviewState = { ok: true; account: string; state: (typeof PR_STATES)[number]; newCommits: number } | Failed;
+export type PrReviewState = { ok: true; account: string; state: (typeof PR_STATES)[number]; prHead: string; newCommits: number } | Failed;
 
-/** Tài khoản sẽ đứng tên, trạng thái PR, và số commit mới từ lúc review. `headSha` không còn trong PR (đẩy đè) → đếm mọi commit đang có. */
+/** Tài khoản sẽ đứng tên, trạng thái PR, commit cuối đang có trên PR, và số commit mới từ lúc review. `headSha` không còn trong PR (đẩy đè) → đếm mọi commit đang có. */
 export function readPrReviewState(gh: GhClient | undefined, { headSha, ...at }: PrReviewTarget & { headSha: string }): Promise<PrReviewState> {
   return ask<StateData, Extract<PrReviewState, { ok: true }>>(gh, at, STATE_QUERY, {}, ({ viewer, repository }) => {
     const pr = repository?.pullRequest;
     if (!pr) return { ok: false, error: 'no_access' };
     const state = PR_STATES.find((s) => s === pr.state.toLowerCase());
-    if (state === undefined || viewer.login === '') return { ok: false, error: 'failed' };
+    if (state === undefined || viewer.login === '' || !/^[0-9a-f]{40}$/.test(pr.headRefOid)) return { ok: false, error: 'failed' };
     const { totalCount, nodes } = pr.commits;
     const seen = nodes.findIndex((n) => n.commit.oid === headSha);
     const newCommits = pr.headRefOid === headSha ? 0 : Math.max(1, seen < 0 ? totalCount : nodes.length - 1 - seen);
-    return { ok: true, account: viewer.login, state, newCommits };
+    return { ok: true, account: viewer.login, state, prHead: pr.headRefOid, newCommits };
   });
 }
 
