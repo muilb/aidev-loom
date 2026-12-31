@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 // T-05-46: màn xem bản nháp workflow do AI viết, với engine giả (F05 R12; AC-05-21, AC-05-22, AC-05-35).
-import { ApiFailure, apiError, type ApiInput, type ParamDecl } from '@aidev/contracts';
+import { ApiFailure, apiError, type ApiInput, type ParamDecl, type WorkflowDraftIssue } from '@aidev/contracts';
 import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createFakeEngine, type FakeHandlers } from '../../../dev/fake-engine.ts';
@@ -177,6 +177,20 @@ describe('tham số khi chạy thử (AC-05-35)', () => {
     await ran();
     expect(runs()).toEqual([{ ticket: 'KH-101' }]);
     expect(screen.getByText('(bạn nhập)').parentElement?.textContent).toContain('Mã phiếu: KH-101');
+  });
+
+  it('AC-05-35: pattern sai cú pháp thì là lỗi ở đúng dòng, nhờ AI sửa được; không hỏi giá trị và không chạy thử', async () => {
+    // Engine giả không kiểm pattern; engine thật vẫn trả `params` kèm lỗi này (`workflow-library/test/validate.test.ts`).
+    const validate = createFakeWorkflows().handlers['workflow.validate'];
+    const bad: WorkflowDraftIssue = { severity: 'error', code: 'bad_pattern', path: ['params', 'ticket', 'pattern'], line: 5, column: 1, message: '' };
+    const over = { 'workflow.validate': (input: Parameters<typeof validate>[0]) => ({ ...validate(input), issues: [bad] }) };
+    const { runs, onFix } = setup({ draft: draftOf(FLOW, TICKET.replace('[0-9]+', '([0-9]+')), over });
+    const line = within(await screen.findByRole('region', { name: 'Bản nháp có 1 lỗi' })).getByRole('listitem').textContent;
+    expect(line).toMatch(/^Dòng 5: .*biểu thức/);
+    expect(screen.queryByRole('textbox', { name: /Mã phiếu/ })).toBeNull();
+    expect(runs()).toEqual([]);
+    fireEvent.click(button('Nhờ AI sửa lỗi'));
+    await waitFor(() => expect(onFix).toHaveBeenCalledWith([line]));
   });
 
   it('AC-05-35: enum, bật/tắt bắt buộc thì chạy ngay không hỏi, kết quả hiện giá trị đã tự điền', async () => {

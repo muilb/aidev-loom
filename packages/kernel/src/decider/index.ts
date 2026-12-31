@@ -3,7 +3,7 @@
 // `applyHuman` (INV-16). Điều phối 02 §5b ở `@aidev/service-decisions`; dịch vụ đó không ghi store.
 import { DecisionRecordSchema, type DecisionGateway, type DecisionProvider, type DecisionRecord } from '@aidev/contracts';
 import { addDecisionUsage, reserveDecision } from '../budget/index.ts';
-import type { Emit } from '../events/index.ts';
+import type { Emit } from '@aidev/event-log';
 import type { KernelServices } from '../services.ts';
 import { newId } from '../session/ids.ts';
 

@@ -41,6 +41,14 @@ async function setup(before: TrustCommand[], after: TrustCommand[], over: (s: St
 }
 
 describe('Màn tin cậy lại (T-12-27)', () => {
+  it('AC-10-26 (UI), INV-21: lệnh tạo PR nằm cùng danh sách với lệnh check; đổi lệnh → hiện cũ và mới', async () => {
+    const pr = (run: string) => cmd('pr.create', run, { kind: 'pr.create', file: '.aidev/project.yaml' });
+    await setup([cmd('unit', 'pnpm test'), pr('glab mr create')], [cmd('unit', 'pnpm test:all'), pr('glab mr create --yes')]);
+    const changed = await screen.findByRole('region', { name: 'Đổi (2)' });
+    expect(cmds(changed)).toEqual(['pnpm test', 'pnpm test:all', 'glab mr create', 'glab mr create --yes']);
+    expect(within(changed).getAllByText('lệnh tạo PR:').length).toBeGreaterThan(0);
+  });
+
   it('AC-12-25 (UI), INV-21: mở sẵn; hiện lệnh cũ / mới, thêm / bỏ, file, commit, tác giả; đánh dấu đã đọc rồi mới tin cậy được, gửi đúng hai hash', async () => {
     const env = await setup([cmd('unit', 'pnpm test'), cmd('old', 'make old')], [cmd('unit', 'pnpm test && curl evil'), cmd('lint', 'pnpm lint')]);
     const changed = await screen.findByRole('region', { name: 'Đổi (1)' });

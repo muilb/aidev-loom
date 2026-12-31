@@ -3,7 +3,7 @@
 // F04 R2); `input.submit` → `queued` → scheduler → lượt sau.
 import type { DecisionRecord, PauseReason, TrustDiff, WorkflowStep, WorkspaceInfo } from '@aidev/contracts';
 import { emitBudgetExceeded } from '../budget/index.ts';
-import type { Emit } from '../events/index.ts';
+import type { Emit } from '@aidev/event-log';
 import { createSessionGuards, type SessionGuards } from '@aidev/guard';
 import type { KernelServices } from '../services.ts';
 import { type Publish, readSessionRow, requireSessionRow, type SessionRow } from '../session/repo.ts';

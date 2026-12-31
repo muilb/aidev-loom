@@ -9,4 +9,4 @@ export * from './symlink.ts';
 export * from './unzip.ts';
 // `TEST_KEYRING` / `TestDb` trùng tên với `kernel-env.ts` (cùng giá trị khoá) → chỉ re-export phần riêng.
 export { harness, openPhase1Db, type Harness, type Published } from './phase1-db.ts';
-export { openTestDb, tamper } from './sqlite-db.ts';
+export { openTestDb, tamper } from '@aidev/event-log/testing';

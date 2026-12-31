@@ -44,8 +44,8 @@ export default tseslint.config(
     },
   },
   {
-    // 01 §3.1, ADR-013 §3: chỉ decision-jev gọi HTTP tới Jev; kernel/guard/services/steps/contracts không gọi mạng trực tiếp.
-    files: ['packages/contracts/src/**', 'packages/kernel/src/**', 'packages/guard/src/**', 'packages/services/*/src/**', 'packages/steps/src/**', 'apps/ui/src/**'],
+    // 01 §3.1, ADR-013 §3: chỉ decision-jev gọi HTTP tới Jev; kernel/guard/event-log/services/steps/contracts không gọi mạng trực tiếp.
+    files: ['packages/contracts/src/**', 'packages/kernel/src/**', 'packages/guard/src/**', 'packages/event-log/src/**', 'packages/services/*/src/**', 'packages/steps/src/**', 'apps/ui/src/**'],
     rules: {
       'no-restricted-globals': ['error', { name: 'fetch', message: 'Không gọi mạng ở đây (01 §3.1). Jev chỉ qua Decider → decision-jev.' }],
     },

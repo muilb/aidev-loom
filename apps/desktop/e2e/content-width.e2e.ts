@@ -53,7 +53,10 @@ async function resizeMain(app: ElectronApplication, win: Page, width: number): P
   }).toPass({ timeout: 20_000 });
 }
 
-/** Vị trí theo phần trong (trừ lề) của màn đang hiện: `left`, `right` là khoảng trống hai bên. */
+/**
+ * Vị trí theo phần trong (trừ lề) của màn đang hiện: `left`, `right` là khoảng trống hai bên. Thanh cuộn dọc của khung nằm giữa màn và phần tử
+ * không tính là chỗ trống: chữ dài ngắn mỗi lần chạy một khác (mã, số ms), nên cùng một bảng có lúc phải cuộn, có lúc không.
+ */
 interface Box { left: number; right: number; top: number; bottom: number; width: number; room: number }
 const boxes = (win: Page, selector: string): Promise<Box[]> =>
   win.evaluate((sel) => {
@@ -62,9 +65,14 @@ const boxes = (win: Page, selector: string): Promise<Box[]> =>
     const h = host.getBoundingClientRect();
     const cs = getComputedStyle(host);
     const [l, r] = [h.left + parseFloat(cs.paddingLeft), h.right - parseFloat(cs.paddingRight)];
-    return Array.from(host.querySelectorAll(sel), (e) => e.getBoundingClientRect())
-      .filter((b) => b.width > 0)
-      .map((b) => ({ left: b.left - l, right: r - b.right, top: b.top, bottom: b.bottom, width: b.width, room: r - l }));
+    const scrollbars = (e: Element): number => {
+      let sum = 0;
+      for (let p = e.parentElement; p && p !== host; p = p.parentElement) if (/auto|scroll/.test(getComputedStyle(p).overflowY)) sum += p.offsetWidth - p.clientWidth - p.clientLeft * 2;
+      return sum;
+    };
+    return Array.from(host.querySelectorAll(sel), (e) => ({ b: e.getBoundingClientRect(), bar: scrollbars(e) }))
+      .filter(({ b }) => b.width > 0)
+      .map(({ b, bar }) => ({ left: b.left - l, right: r - bar - b.right, top: b.top, bottom: b.bottom, width: b.width, room: r - bar - l }));
   }, selector);
 async function box(win: Page, selector: string): Promise<Box> {
   await expect(win.locator(`.shell-main ${selector}`).filter({ visible: true }).first()).toBeVisible();
