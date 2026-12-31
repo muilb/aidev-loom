@@ -2,6 +2,7 @@
 // Editor, lúc lưu và lúc tạo session gọi cùng hàm này. Quy tắc 5, 6, 8, 9 và kiểm riêng của từng feature (F06, F08,
 // F09…) do service-workflow-catalog / task của feature chủ thêm sau khung này.
 import type { ZodType } from 'zod';
+import { patternOk } from './json-schema-strict.ts';
 import { deepStrings, parseWhen, templatePaths } from './workflow-expr.ts';
 import { workflowFault, type WorkflowFault } from './workflow-fault.ts';
 import { WORKFLOW_LIMITS, WorkflowSchema, type Workflow, type WorkflowStep } from './workflow.ts';
@@ -137,6 +138,10 @@ function stepIssues(s: WorkflowStep, i: number, w: Workflow, before: ReadonlySet
   return out;
 }
 
+/** `pattern` sai cú pháp thì mọi giá trị đều bị từ chối, nên báo ngay ở workflow (F05 R12, AC-05-35). */
+const patternIssues = (w: Workflow): WorkflowIssue[] => Object.entries(w.params ?? {}).flatMap(([name, d]) => (d.type !== 'string' || d.pattern === undefined || patternOk(d.pattern)
+  ? [] : [{ rule: 1, code: 'bad_pattern', path: ['params', name, 'pattern'], message: `tham số ${name}: pattern "${d.pattern}" không phải biểu thức hợp lệ` }]));
+
 /** 02 §3.8 quy tắc 1–4, 6 (một phần), 7. `ok` → `workflow` đã parse (chưa render template). */
 export function validateWorkflow(raw: unknown, o: ValidateWorkflowOptions): { ok: true; workflow: Workflow } | { ok: false; issues: WorkflowIssue[] } {
   const issues: WorkflowIssue[] = [];
@@ -152,6 +157,7 @@ export function validateWorkflow(raw: unknown, o: ValidateWorkflowOptions): { ok
     return { ok: false, issues };
   }
   const w = parsed.data;
+  issues.push(...patternIssues(w));
   const before = new Set<string>();
   w.steps.forEach((s, i) => {
     issues.push(...stepIssues(s, i, w, before, o));

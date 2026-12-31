@@ -1,0 +1,109 @@
+// T-05-43: khối bản nháp, luật riêng của bản AI viết, khung quyền và giá trị chạy thử (F05 R12; AC-05-21, AC-05-22, AC-05-35).
+import { describe, expect, it } from 'vitest';
+import {
+  aiDraftProblems, type BudgetCap, dryRunParams, dryRunScenarios, readWorkflowBlock, validateWorkflow, WORKFLOW_FENCE, type Workflow,
+  workflowGrants, WorkflowSchema, type WorkflowStep, workflowStepConfig,
+} from '../../src/index.ts';
+
+const DRAFT = { yaml: 'schema: aidev/workflow@1', prompts: [], why: [{ step: 'code', reason: 'viết' }], map: [{ from: 'Duyệt', to: ['duyet'], note: '' }], missing: [] };
+const block = (v: unknown, fence = WORKFLOW_FENCE) => `Đây là bản nháp.\n\n\`\`\`${fence}\n${typeof v === 'string' ? v : JSON.stringify(v)}\n\`\`\`\n`;
+
+describe('readWorkflowBlock', () => {
+  it('một khối đúng khuôn → bản nháp; không có khối, hay chỉ có khối tên khác → none', () => {
+    expect(readWorkflowBlock(block(DRAFT))).toEqual({ state: 'ready', draft: DRAFT });
+    expect(readWorkflowBlock('Anh muốn chạy check nào?')).toEqual({ state: 'none' });
+    expect(readWorkflowBlock(block(DRAFT, 'aidev-cards'))).toEqual({ state: 'none' });
+  });
+
+  it('AC-04-18: hai khối, khối viết dở, JSON hỏng → sai khuôn', () => {
+    for (const reply of [block(DRAFT) + block(DRAFT), block(DRAFT).replace(/```\n$/, ''), block('{"yaml": "a')]) expect(readWorkflowBlock(reply).state).toBe('broken');
+  });
+
+  it('thiếu khoá, khoá lạ, đường dẫn prompt ra ngoài → chỉ đúng chỗ, đếm từ 1', () => {
+    const { missing: _, ...short } = DRAFT;
+    const bad = { ...short, model: 'x', prompts: [{ path: 'prompts/a/b.md', text: '' }, { path: '../b.md', text: '' }] };
+    const r = readWorkflowBlock(block(bad));
+    expect(r.state === 'broken' && r.problems).toEqual(expect.arrayContaining(['missing', 'model', 'prompts.2.path'].map((field) => ({ reason: 'field', field }))));
+  });
+});
+
+const CAP: BudgetCap = { tokens: 2_000_000, turns: 200, minutes: null };
+const code = (o: object = {}) => ({ id: 'code', uses: 'agent', with: { role: 'implementer', profile: 'workspace-write', prompt_file: 'prompts/w/code.md' }, ...o });
+const [check, approval, pr] = [{ id: 'test', uses: 'check', with: { checks: ['unit'] } }, { id: 'duyet', uses: 'approval', with: { title: 'Duyệt' } }, { id: 'pr', uses: 'git.pr' }];
+const flow = (steps: object[], o: object = {}): Workflow => WorkflowSchema.parse({ schema: 'aidev/workflow@1', id: 'wf', title: 'W', workspace: 'worktree', steps, ...o });
+const codes = (w: Workflow, cap = CAP) => aiDraftProblems(w, cap).map((p) => [p.code, p.path.join('.')]);
+
+describe('aiDraftProblems', () => {
+  it('có check và approval chắc chắn chạy trước git.pr → không lỗi; `review` thay được `check`', () => {
+    expect(codes(flow([code(), check, approval, pr]))).toEqual([]);
+    expect(codes(flow([code(), { id: 'soat', uses: 'review' }, approval, pr]))).toEqual([]);
+  });
+
+  it('AC-05-21: chọn model ở bước agent hay ở một reviewer, ghi `policy` → lỗi ở đúng chỗ', () => {
+    const agent = 'claude/opus';
+    const w = flow([{ ...code(), with: { ...code().with, agent } }, { id: 'soat', uses: 'review', with: { reviewers: [{}, { agent }] } }], { policy: 'none' });
+    expect(codes(w)).toEqual([['ai_model', 'steps.0.with.agent'], ['ai_model', 'steps.1.with.reviewers.1.agent'], ['ai_policy', 'policy']]);
+  });
+
+  it('AC-05-21: budget vượt trần trong Settings → lỗi; bằng trần, hay phút khi không giới hạn phút → không', () => {
+    const w = (budget: object) => flow([code()], { budget });
+    expect(codes(w({ tokens: 2_000_001, turns: 201, minutes: 200 }))).toEqual([['ai_budget', 'budget.tokens'], ['ai_budget', 'budget.turns']]);
+    expect(codes(w({ tokens: 2_000_000, minutes: 200 }))).toEqual([]);
+    expect(codes(w({ minutes: 61 }), { ...CAP, minutes: 60 })).toEqual([['ai_budget', 'budget.minutes']]);
+  });
+
+  it('AC-05-22: git.pr thiếu check, thiếu approval, hay chúng đứng sau → hai lỗi riêng', () => {
+    const [noCheck, noApproval] = [['ai_pr_without_check', 'steps.2.uses'], ['ai_pr_without_approval', 'steps.2.uses']];
+    expect(codes(flow([code(), approval, pr]))).toEqual([noCheck]);
+    expect(codes(flow([code(), check, pr]))).toEqual([noApproval]);
+    expect(codes(flow([code(), { ...code(), id: 'more' }, pr, check, approval]))).toEqual([noCheck, noApproval]);
+  });
+
+  it.each<[string, object, object, boolean]>([
+    ['check chỉ chạy khi có tham số', { when: 'params.kiem' }, {}, false],
+    ['check và git.pr cùng điều kiện theo tham số', { when: 'params.kiem' }, { when: 'params.kiem' }, true],
+    ['cùng điều kiện nhưng theo kết quả bước, có thể đổi giữa chừng', { when: 'steps.code.status == passed' }, { when: 'steps.code.status == passed' }, false],
+    ['check trượt vẫn đi tiếp', { on_fail: 'continue' }, {}, false],
+    ['check trượt vẫn đi tiếp nhưng git.pr đòi nó đạt', { on_fail: 'continue' }, { when: 'steps.test.status == passed' }, true],
+    ['check chỉ chạy khi có tham số nhưng git.pr đòi nó đạt', { when: 'params.kiem' }, { when: 'steps.test.status == passed' }, true],
+    ['check trượt thì quay lại sửa', { on_fail: { goto: 'code', max_attempts: 2, feedback: 'findings' } }, {}, true],
+  ])('AC-05-22: %s → chắc đã đạt: %4$s', (_, onCheck, onPr, sure) => {
+    const w = flow([code(), { ...check, ...onCheck }, { ...approval, ...(sure ? onPr : {}) }, { ...pr, ...onPr }], { params: { kiem: { type: 'boolean', default: true } } });
+    expect(codes(w).some(([c]) => c === 'ai_pr_without_check')).toBe(!sure);
+  });
+});
+
+it('workflowGrants: đọc từ YAML bước nào sửa code, tạo PR, dừng chờ người, và mỗi file prompt một lần', () => {
+  const plan = { id: 'plan', uses: 'agent', with: { role: 'planner', profile: 'read-only', prompt_file: 'prompts/w/code.md' } };
+  const w = flow([plan, code(), check, { id: 'soat', uses: 'review', with: { criteria_file: 'prompts/w/soat.md' } }, approval, pr]);
+  expect(workflowGrants(w)).toEqual({ edits: ['code'], prs: ['pr'], approvals: ['duyet'], promptFiles: ['prompts/w/code.md', 'prompts/w/soat.md'] });
+});
+
+describe('AC-05-35: chạy thử bản nháp có tham số', () => {
+  const params = WorkflowSchema.parse({ schema: 'aidev/workflow@1', id: 'wf', title: 'W', steps: [check], params: {
+    chu: { type: 'string', required: true }, so: { type: 'integer', required: true }, bat: { type: 'boolean', required: true },
+    muc: { type: 'enum', values: ['thap', 'cao'], required: true }, ds: { type: 'list', items: 'string', required: true },
+    ma: { type: 'string', required: true, pattern: '^KH-\\d+$' }, san: { type: 'string', required: true, default: 'x' }, tuy: { type: 'string' },
+  } }).params;
+
+  it('app tự điền tham số bắt buộc; chỉ hỏi tham số chữ có `pattern`; có mặc định hay không bắt buộc thì để engine', () => {
+    const auto = { chu: 'sample', so: 1, bat: false, muc: 'thap', ds: ['sample'] };
+    expect(dryRunParams(params)).toEqual({ params: auto, ask: ['ma'] });
+    expect(dryRunParams(params, { ma: 'KH-1', tuy: 'có', chu: 'của tôi' })).toEqual({ params: { ...auto, chu: 'của tôi', ma: 'KH-1', tuy: 'có' }, ask: [] });
+    expect(dryRunParams(params, { ma: '' }).ask).toEqual(['ma']);
+    expect(dryRunParams(undefined)).toEqual({ params: {}, ask: [] });
+  });
+
+  it('kịch bản: mọi bước đạt, rồi mỗi bước có `on_fail` trượt một lần; bước app tự chèn hay bị bỏ qua thì không', () => {
+    const step = (id: string, onFail: string, o: object = {}) => ({ id, uses: 'check', onFail, auto: false, skipped: false, ...o });
+    const steps = [step('a', 'stop'), step('b', 'goto:a'), step('c', 'continue'), step('d', 'goto:a', { auto: true }), step('e', 'goto:a', { skipped: true })];
+    const p = { chu: 'x' };
+    expect(dryRunScenarios(steps as unknown as Parameters<typeof dryRunScenarios>[0], p)).toEqual([{}, { b: 1 }, { c: 1 }].map((fail) => ({ params: p, fail, labels: {} })));
+  });
+
+  it('`pattern` sai cú pháp → lỗi ở đúng dòng, cả với workflow viết tay', () => {
+    const check1 = (pattern: string) => validateWorkflow({ schema: 'aidev/workflow@1', id: 'wf', title: 'W', params: { ma: { type: 'string', pattern } }, steps: [check] as unknown as WorkflowStep[] }, { stepConfig: workflowStepConfig });
+    expect(check1('^KH-\\d+$').ok).toBe(true);
+    expect(check1('^KH-(\\d+$')).toMatchObject({ ok: false, issues: [{ rule: 1, code: 'bad_pattern', path: ['params', 'ma', 'pattern'] }] });
+  });
+});

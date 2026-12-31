@@ -45,6 +45,8 @@ export const PACKAGE_LOC_BUDGETS: Readonly<Record<string, number>> = {
   // ADR-028: workflow của người dùng (F05).
   'packages/services/workflow-library': 1000,
   'packages/services/workflow-dry-run': 300,
+  // ADR-037: nhập kit, tách từ `workflow-library`.
+  'packages/services/workflow-kit': 300,
   'packages/services/config': 1200,
   // ADR-034: phần tin cậy lệnh (INV-21) tách từ `config`.
   'packages/services/config-trust': 600,
