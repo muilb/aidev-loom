@@ -171,6 +171,7 @@
     "dropped": "Đã bỏ {{count}} bình luận và góp ý cũ nhất vì quá dài.",
     "tooLong": "Nội dung từ thẻ quá dài, vượt {{over}} ký tự. Hãy rút gọn thẻ.",
     "lock": {
+      "step_type": "Không dùng được với PR: có loại bước chưa hỗ trợ PR.",
       "writes_files": "Không dùng được với PR: có bước sửa file.",
       "git_commit": "Không dùng được với PR: có bước tạo commit.",
       "git_pr": "Không dùng được với PR: có bước mở PR.",
@@ -181,6 +182,7 @@
       "fork_checks": "PR từ bản fork không dùng được workflow có bước kiểm tra.",
       "other_base_checks": "PR này nhắm vào branch khác branch base của project nên chưa dùng được workflow có bước kiểm tra. Hãy chọn workflow chỉ đọc."
     },
+    "lockStep": "Bước: {{id}} ({{uses}}).",
     "changed": {
       "pr_head_moved": "PR vừa có commit mới nên chưa tạo session. Bản mới đang hiện; xem lại rồi bấm Bắt đầu.",
       "pr_content_changed": "Nội dung PR vừa đổi nên chưa tạo session. Bản mới đang hiện; xem lại rồi bấm Bắt đầu."

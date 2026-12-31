@@ -178,7 +178,11 @@ export function WorkflowPicker({ name, workflows, selected, missing, onSelect, p
                       </span>
                       {/* Danh sách chỉ có dòng có hiệu lực: bản `user` có nhãn ghi đè là đang thay bản có sẵn (F05 R1, plan F05 §12.5). */}
                       {w.source === 'user' && w.overridden && <span className="ns-workflow-note">{t('workflow.replacesBuiltIn')}</span>}
-                      {lock !== null && <span className="ns-workflow-note">{t(`f10:start.lock.${lock}`)}</span>}
+                      {lock !== null && (
+                        <span className="ns-workflow-note">
+                          {t(`f10:start.lock.${lock}`)} {lock === w.fromPr?.block && w.fromPr.step && t('f10:start.lockStep', w.fromPr.step)}
+                        </span>
+                      )}
                     </label>
                   </li>
                 ))}

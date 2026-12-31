@@ -96,12 +96,12 @@ it('R18, R19: PR có commit mới hoặc nội dung đổi sau lúc xem thì kh�
   expect(kept.size).toBe(0);
 });
 
-it('AC-10-52: workflow ghi file, commit, tạo PR, fanout, loop input, không worktree, không nhận yêu cầu đều bị khoá kèm lý do, không giữ file nào', async () => {
+it('AC-10-52: workflow ghi file, commit, tạo PR, loại bước chưa khai, loop input, không worktree, không nhận yêu cầu đều bị khoá kèm lý do, không giữ file nào', async () => {
   const cases: [Workflow, string][] = [
     [wf([agent('fix', 'workspace-write')]), 'writes_files'],
     [wf([agent('look', 'read-only'), { id: 'c', uses: 'git.commit' }]), 'git_commit'],
     [wf([agent('look', 'read-only'), { id: 'p', uses: 'git.pr' }]), 'git_pr'],
-    [wf([{ id: 'f', uses: 'fanout' }]), 'fanout'],
+    [wf([{ id: 'f', uses: 'fanout' }]), 'step_type'],
     [wf([agent('talk', 'chat', { loop: 'input' })]), 'loop_input'],
     [wf([agent('look', 'read-only')], { workspace: 'none' }), 'no_worktree'],
     [wf([agent('look', 'read-only')], { input: { request: 'none' } }), 'no_request'],
