@@ -46,8 +46,8 @@ function acceptImage(id: Id, name: string, data: Uint8Array, head: ImageHead): A
   return { attachment: { id, kind: 'image', name, bytes: data.byteLength, ...head }, data };
 }
 
-/** Mang tên ảnh mà nội dung là chữ (SVG, trang báo lỗi tải về): người dùng tưởng đang gửi ảnh, nên không nhận như file chữ (AC-18-04). */
-const IMAGE_NAME = /\.(png|jpe?g|webp|gif|bmp|ico|avif|heic)$/i;
+/** Mang tên ảnh mà nội dung là chữ (SVG, trang báo lỗi tải về): người dùng tưởng đang gửi ảnh, nên không nhận như file chữ (§1, AC-18-04). */
+const IMAGE_NAME = /\.(png|jpe?g|webp|gif|bmp|ico|avif|heic|svg)$/i;
 
 function acceptText(id: Id, name: string, data: Uint8Array, chosen: TextEncoding | undefined): Accepted {
   const { textBytes } = ATTACHMENT_LIMITS;
