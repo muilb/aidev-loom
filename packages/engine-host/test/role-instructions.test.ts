@@ -1,8 +1,9 @@
-// T-12-67 trên engine thật + git thật (F12 R6d; AC-12-46, 47, 50…53; INV-04): nội dung file hướng dẫn nằm trong snapshot và tới agent ở
+// T-12-67 trên engine thật + git thật (F12 R6d; AC-12-46, AC-12-47, AC-12-50 đến AC-12-53; INV-04): nội dung file hướng dẫn nằm trong snapshot và tới agent ở
 // phần chỉ dẫn hệ thống, nguyên văn, một lần.
 import fs from 'node:fs';
 import path from 'node:path';
 import type { AgentRunInput, RolesListOutput } from '@aidev/contracts';
+import type { FakeStep } from '@aidev/provider-fake';
 import { describe, expect, it, vi } from 'vitest';
 import { echoScript } from '../src/index.ts';
 import { boot, DIR } from './project-engine.ts';
@@ -49,7 +50,7 @@ async function run(files: Record<string, string>, quota = false) {
 }
 
 describe('file hướng dẫn tới agent (T-12-67)', () => {
-  it('AC-12-46, 50, 52: bước agent và reviewer nhận nguyên văn, một lần, sau câu cố định của app; vai trò khác không nhận; quyền như khi không có file', async () => {
+  it('AC-12-46, AC-12-50, AC-12-52: bước agent và reviewer nhận nguyên văn, một lần, sau câu cố định của app; vai trò khác không nhận; quyền như khi không có file', async () => {
     const { go, inputs } = await run(FILES);
     await go('fix', 3);
     const [a, b, c] = inputs;
@@ -87,6 +88,22 @@ describe('file hướng dẫn tới agent (T-12-67)', () => {
     e.restart();
     expect(stored(old).roleInstructions).toEqual({ db: TEXT });
     expect(stored(await go('khac', 1))).not.toHaveProperty('roleInstructions');
+  }, TIMEOUT);
+
+  it('AC-12-51, INV-04: sửa file hướng dẫn khi session dừng giữa chừng, mở lại app rồi chạy tiếp → lượt mới của session đó vẫn nhận nội dung cũ', async () => {
+    const seen: AgentRunInput[] = [];
+    const script = (input: AgentRunInput): FakeStep[] => (seen.push(input) === 1 ? [{ kind: 'fail', code: 'internal', message: 'lỗi giả' }] : echoScript(input));
+    const e = await boot(FILES, { script, second: echoScript });
+    await e.trust('mot');
+    const old = await e.create('mot');
+    await vi.waitFor(() => expect(e.state(old)).toBe('failed'), { timeout: 30_000 });
+    e.push({ [ROLE]: 'Bản mới' });
+    await e.ok('command', 'project.fetch', { projectId: e.projectId });
+    e.restart();
+    await e.ok('command', 'session.resume', { sessionId: old });
+    await vi.waitFor(() => expect(seen).toHaveLength(2), { timeout: 30_000 });
+    expect(count(seen[1]?.systemAppend, TEXT)).toBe(1);
+    expect(seen[1]?.systemAppend).not.toContain('Bản mới');
   }, TIMEOUT);
 
   it('T-12-68: bộ file mẫu của tài liệu (vai trò, file hướng dẫn, workflow) nạp được, tin cậy được, và hướng dẫn tới agent', async () => {
