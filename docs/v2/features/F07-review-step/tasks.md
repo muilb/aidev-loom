@@ -47,7 +47,7 @@ Sau T-07-01, ba nhánh làm song song được: 02 → 05, 08 · 03 → 04 → 0
 | T-07-13 | **Thẻ reviewer ở tab Kiểm tra**: hãng và model, verdict, bảng finding lọc theo mức, bấm vị trí mở diff, nhãn "Yêu cầu" cho finding không có file, dòng "Ngữ cảnh"; chữ vi và ja | §5; AC-07-15 (phần giao diện) | 12 | `apps/ui/src/screens/sessions/checks/` | 390 | cloud | 1 | done (#1060) |
 | T-07-14 | **Hiện reviewer ở Xem trước, ở màn Workflows, và báo khi kẹt**: mỗi reviewer một dòng kèm lý do bỏ qua; hàng `review` trong bảng bước của màn Workflows; lỗi tạo session chỉ rõ reviewer; thông báo kẹt liệt kê finding lặp | AC-07-05, AC-07-10, AC-07-11 (phần giao diện) | 05, 11 | `apps/ui/src/screens/workflows/`, `new-session/`, `service-workflow-catalog/src/agent-step.ts` (đổi hàm, không thêm dòng) | 330 | cloud | 2 | done (#989, #1059) |
 | T-07-15 | **Workflow có sẵn** theo Q-F07-2, kèm tiêu chí review và trang hướng dẫn ngắn. Hai PR: sửa 02 §3.1 vào `main`, code vào `int/p3-board` | — | 09, Q-F07-2 | `workflows/`, `docs/v2/02-framework-spec.md` §3.1 | 180 | cloud | 1 | done (#992, #1071) |
-| T-07-16 | **E2E bản đóng gói**: chạy workflow có review, xem thẻ reviewer, bỏ qua finding rồi chạy tiếp | AC-07-05, AC-07-15 | 13, 14, 15 | `apps/desktop/e2e/` | 280 | cloud | 0 | todo |
+| T-07-16 | **E2E bản đóng gói**: chạy workflow có review, xem thẻ reviewer, bỏ qua finding rồi chạy tiếp | AC-07-05, AC-07-15 | 13, 14, 15 | `apps/desktop/e2e/` | 280 | cloud | 0 | done (#1151) |
 
 ### M3 — Jev, memory, song song, chạy thật
 

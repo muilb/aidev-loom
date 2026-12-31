@@ -34,7 +34,7 @@ Làm song song được sau T-18-02: 03 → 05 · 08 (khi 01 xong) · 09.
 | T-18-10 | **Hộp Session mới (A)**: gửi kèm yêu cầu, giữ khi lỗi, token ở Xem trước, chạy lại, "Chạy workflow từ chat" | R4, R5, R20; AC-18-03, AC-18-16 (phần giao diện) | 07, 09 | `apps/ui/src/screens/sessions/new-session/` | 330 | cloud | 1 | done (#1057) |
 | T-18-11 | **Chat (B) và hội thoại**: gửi kèm tin, giữ khi lỗi, hàng ảnh nhỏ ở mục "Bạn", báo ảnh cũ và nút đính kèm lại, ô "file đã dọn" | R4, R16, R22; AC-18-03, AC-18-13 (phần giao diện) | 07, 08, 09 | `apps/ui/src/screens/sessions/` | 360 | cloud | 1 | done (#1058) |
 | T-18-12 | **Dọn dữ liệu**: loại mới, số ngày ở Settings, xem trước, dọn cùng file phiên của SDK, báo chưa xong | R19; AC-18-15 | 05 | `services/attachments/src/cleanup.ts`, `services/audit/`, `apps/ui/src/screens/settings/` | 330 | cloud | 2 | done (#1055) |
-| T-18-13 | **E2E bản đóng gói** cho cả hai trường hợp; trên Windows thật: dán, kéo thả, và phần đo còn lại (10 lượt Claude) | R1, R15; AC-18-18 | 08, 10, 11, 12 | `apps/desktop/e2e/`, `docs/plans/phase3/` | 260 | cloud, local | 0 | todo |
+| T-18-13 | **E2E bản đóng gói** cho cả hai trường hợp; trên Windows thật: dán, kéo thả, và phần đo còn lại (10 lượt Claude) | R1, R15; AC-18-18 | 08, 10, 11, 12 | `apps/desktop/e2e/`, `docs/plans/phase3/` | 260 | cloud, local | 0 | doing (#1073: E2E; còn phần đo với Claude thật) |
 
 ## 3. AC nào ở task nào
 
