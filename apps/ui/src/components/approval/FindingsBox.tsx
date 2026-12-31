@@ -127,7 +127,16 @@ export function FindingsBox({ sessionId, cardId, only }: FindingsBoxProps) {
   const q = useQuery({ queryKey: ['session.findings', input, cardId], queryFn: () => engine.call('session.findings', input) });
   if (q.isError) return <p role="alert">{t('card.loadFailed', { code: toApiError(q.error).code })}</p>;
   const items = (q.data?.items ?? []).filter((f) => only === undefined || only.includes(f.id));
-  if (!q.data || items.length === 0) return <ActionStatus state={state} />;
+  const more = q.data && q.data.nextCursor !== null && <p className="ap-hint">{t('findings.more')}</p>;
+  // Danh sách chỉ đọc trang đầu: finding của thẻ có thể nằm ở trang sau, nên vẫn chỉ chỗ xem.
+  if (!q.data || items.length === 0) {
+    return (
+      <>
+        {more}
+        <ActionStatus state={state} />
+      </>
+    );
+  }
   const busy = state.status === 'sending';
   const editingFinding = items.find((f) => f.id === editing && findingAction(f.state) === 'dismiss');
   return (
@@ -167,7 +176,7 @@ export function FindingsBox({ sessionId, cardId, only }: FindingsBoxProps) {
           onCancel={() => setEditing(null)}
         />
       )}
-      {q.data.nextCursor !== null && <p className="ap-hint">{t('findings.more')}</p>}
+      {more}
       <ActionStatus state={state} />
     </div>
   );

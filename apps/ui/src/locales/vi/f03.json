@@ -409,7 +409,9 @@
     "stopped": "Session đã dừng để bạn quyết. Các vấn đề còn lặp lại:",
     "allDismissed": "Session đã dừng. Mọi vấn đề lặp lại đều đã được bỏ qua.",
     "fix": "Cho agent sửa tiếp: chọn bước agent phía trước và viết cách sửa vào ô \"{{note}}\".",
-    "manual": "Tự sửa: sửa và commit trong worktree của session, rồi chạy tiếp từ bước {{step}}."
+    "manual": "Tự sửa: chưa làm được trong session này, vì có commit làm ngoài app thì session không chạy tiếp được. Hãy viết cách sửa cho agent như trên, hoặc chạy lại từ đầu bằng một session mới.",
+    "continue": "Để đi tiếp, bấm \"{{action}}\" rồi chọn bước {{step}}.",
+    "dismiss": "Không đồng ý: bỏ qua từng vấn đề ở trên, rồi chạy tiếp từ bước {{step}}."
   },
   "resume": {
     "title": "Chạy tiếp session",
