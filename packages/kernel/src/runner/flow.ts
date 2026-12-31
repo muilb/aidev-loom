@@ -261,7 +261,9 @@ export function settleStep(services: KernelServices, emit: Emit, settle: Settle)
   // Output của bước trượt vẫn lưu (vd. kết quả `check`): `steps.<id>.output` và `session.checks` đọc từ đó.
   emitStepResult(emit, step.uses, sr, 'failed', result.output);
   finishStepRun(services, emit, sr, 'failed', { reason, ...(result.output !== undefined ? { output: result.output } : {}) });
-  const onFail = HALTING.has(reason) || reason === 'stuck' ? 'stop' : (step.on_fail ?? 'stop');
+  let onFail = HALTING.has(reason) || reason === 'stuck' ? 'stop' : (step.on_fail ?? 'stop');
+  // Tiến trình AI chết là lỗi hệ thống như không khởi động được: chưa ai chấm thì không đi tiếp (F07 R3b).
+  if (result.cutOff === 'died' && onFail === 'continue') onFail = 'stop';
   if (onFail === 'continue') return advance(services, emit, row, s.snap, step.id);
   if (onFail !== 'stop' && result.cutOff) {
     if (rerunStep(services, emit, sr, onFail.goto, onFail.max_attempts)) return true;

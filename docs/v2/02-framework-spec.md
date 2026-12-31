@@ -244,7 +244,7 @@ Ngữ pháp tối thiểu: `<đường.dẫn>` (truthy) | `not <đường.dẫn>
 - `on_fail.goto` chỉ được nhảy **lùi** tới bước trước đó (không tạo vòng tiến).
 - `max_attempts` là số lần goto tối đa của cặp (bước fail, đích), **không tính lần chạy đầu**: `max_attempts: 3` → bước đích chạy lại tối đa 3 lần (tổng 4 lần); lần trượt thứ 4 hết lượt.
 - Bộ đếm `max_attempts` theo cặp (bước fail, đích), lưu ở bảng `loop_counters` và tăng **cùng transaction** với quyết định goto. Resume, crash hay restart không bao giờ reset bộ đếm (INV-18). Hết lượt → xử lý như `stop`.
-- **Bước soát không cho ra kết quả** (hết giờ, mất mạng, tiến trình AI chết; bước `review`, hoặc bước `agent` có `fail_when`): bước báo `cutOff`, `on_fail.goto` không nhảy lùi mà chạy lại chính bước đó, vẫn cùng vòng. Mỗi lần chạy lại tính một lượt vào bộ đếm của cặp (bước fail, đích). Chi tiết: F07 R3b.
+- **Bước soát không cho ra kết quả** (hết giờ, mất mạng, tiến trình AI chết; bước `review`, hoặc bước `agent` có `fail_when`): bước báo `cutOff`, `on_fail.goto` không nhảy lùi mà chạy lại chính bước đó, vẫn cùng vòng. Mỗi lần chạy lại tính một lượt vào bộ đếm của cặp (bước fail, đích). Tiến trình AI chết thì `continue` xử lý như `stop`. Chi tiết: F07 R3b.
 - `feedback: findings` → các finding đang `open`/`reopened` mà bước fail báo ra được đưa vào prompt của bước đích (step `agent` đọc `ctx.feedback`).
   - Danh sách finding đã đưa ghi vào `step_run_feedback`.
   - Finding đang `dismissed` (người bỏ qua) không được đưa vào feedback. Chỉ khi người mở lại (`finding.reopen`, F09 R12) nó mới về `reopened` và được đưa như finding đang mở (§10.3).
@@ -340,7 +340,7 @@ interface StepContext<C> {
 
 type StepResult<O> =
   | { status: 'passed'; output: O; findings?: Finding[]; coveredSources?: FindingSource[] }
-  | { status: 'failed'; reason: string; findings: Finding[]; output?: Partial<O>; coveredSources?: FindingSource[]; cutOff?: true }  // cutOff: không có kết quả vì lý do bên ngoài (§3.7)
+  | { status: 'failed'; reason: string; findings: Finding[]; output?: Partial<O>; coveredSources?: FindingSource[]; cutOff?: 'timeout' | 'network' | 'died' }  // cutOff: không có kết quả vì lý do bên ngoài (§3.7)
   | { status: 'waiting'; waitFor: 'approval' | 'input' | 'children'; token: string };
 ```
 
