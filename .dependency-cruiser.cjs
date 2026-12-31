@@ -27,6 +27,8 @@ const SERVICE_DEPS = {
   'workflow-library': ['workflow-catalog', 'agents', 'settings'],
   // ADR-028: phần chạy thử tách từ `workflow-library`; gói đó không import ngược lại.
   'workflow-dry-run': ['workflow-library'],
+  // ADR-037: nhập kit, tách từ `workflow-library`; gói đó không import ngược lại.
+  'workflow-kit': ['workflow-library'],
   // ADR-027: phần finding tách từ `review`; hai phần không gọi nhau.
   findings: [],
   config: ['settings', 'config-trust'],

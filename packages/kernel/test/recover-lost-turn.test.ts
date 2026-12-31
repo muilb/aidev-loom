@@ -1,11 +1,13 @@
 // T-06-60: mỗi lượt đã mở có đúng một dòng `agent_turns`, bị ngắt kiểu nào cũng vậy. Lượt dừng khi engine còn sống do gateway
 // ghi; lượt bị cắt khi engine chết do `recover` ghi từ transcript: token của các `call` đã báo (02 §5), không đoán phần còn lại.
 import fs from 'node:fs';
+import path from 'node:path';
 import type { AgentEvent, SessionDetail } from '@aidev/contracts';
 import { afterEach, describe, expect, it } from 'vitest';
 import { recover } from '../src/recover/index.ts';
 import { chatState, latestStepRun, transcriptFile } from '../src/runner/index.ts';
-import { openTranscript, type TranscriptItem } from '../src/runner/transcript.ts';
+import { openTranscript, transcriptDir, type TranscriptItem } from '../src/runner/transcript.ts';
+import { recordTurn } from '../src/runner/turn-record.ts';
 import { chatHarness, type ChatHarness } from './helpers/chat-harness.ts';
 import { fail, hang, reply, type Turn } from './helpers/fake-agent.ts';
 import { PROJECT_ID } from './helpers/runtime-stub.ts';
@@ -156,6 +158,62 @@ describe('kernel/recover — lượt bị cắt khi engine chết (T-06-60)', ()
     expect(brief().at(-1)).toEqual({ i: 100, o: 7, error: 'aborted' });
     expect(agentTurns().at(-1)).toMatchObject({ actor: 'agent:planner', payload: { stepRunId: sr.id, turn: n + 1 } });
     expect(stepRun(session.id, 'plan')).toMatchObject({ state: 'failed', reason: 'interrupted' });
+  });
+
+  describe('nhiều lượt cùng lúc trong một step run (T-07-21)', () => {
+    /** Step run `plan` đang chạy, chưa có lượt nào ghi; engine chết ở trạng thái `state`. */
+    async function planRunning(state?: string): Promise<{ id: string; srId: string }> {
+      ch = chatHarness();
+      const { session } = await ch.call<{ session: SessionDetail }>('session.create', { workflowId: 'ticket', params: { ticket: 'WEB-1' }, projectId: PROJECT_ID });
+      await ch.settle();
+      const sr = stepRun(session.id, 'plan');
+      ch.db.prepare('DELETE FROM agent_turns').run();
+      ch.db.prepare(`UPDATE step_runs SET state = 'running', ended_at = NULL WHERE id = ?`).run(sr.id);
+      ch.db.prepare(`UPDATE sessions SET current_step_id = 'plan', ended_at = NULL, usage_json = NULL WHERE id = ?`).run(session.id);
+      fs.rmSync(transcriptDir(ch.rt.home, session.id), { recursive: true, force: true });
+      engineDied(session.id, state);
+      return { id: session.id, srId: sr.id };
+    }
+    const turnsOf = (srId: string) => ch.db.prepare('SELECT input_tokens AS i, error_code AS e FROM agent_turns WHERE step_run_id = ? ORDER BY transcript_path').all(srId);
+    /** Ghi lượt `turn` như gateway ghi lúc lượt xong. */
+    const finished = (id: string, srId: string, turn: number, input: number) =>
+      ch.services.events.transact((emit) => recordTurn(ch.services, emit, {
+        sessionId: id, stepRunId: srId, turn, role: 'planner', agent: AGENT, sdkSessionId: 'sdk-x', usage: { total: { input, output: 0, cacheRead: 0, cacheWrite: 0 } }, compactions: 0,
+        transcriptPath: path.relative(ch.rt.home, writeTurn(id, srId, turn, [OPEN, call(input, 0)])), startedAt: 1_000, endedAt: 2_000, errorCode: null,
+      }));
+
+    it.each([['session đang chạy', 'running'], ['session đã huỷ', 'cancelled']])('NFR-06, INV-09: lượt 1 và 2 đều đang chạy, %s → ghi cả hai, usage cộng đủ', async (_name, state) => {
+      const { id, srId } = await planRunning(state);
+      writeTurn(id, srId, 1, [OPEN, call(100, 0)]);
+      writeTurn(id, srId, 2, [OPEN, call(30, 0)]);
+      recover(ch.services, 'exec-moi');
+      expect(turnsOf(srId)).toEqual([{ i: 100, e: 'aborted' }, { i: 30, e: 'aborted' }]);
+      expect(ch.row(id).usage).toMatchObject({ turns: 2, inputTokens: 130 });
+      expect(agentTurns().slice(-2).map((e) => (e.payload as { turn: number }).turn)).toEqual([1, 2]);
+      recover(ch.services, 'exec-moi-nua');
+      expect(turnsOf(srId)).toHaveLength(2);
+    });
+
+    it('NFR-06, INV-09: lượt 2 đã xong và đã ghi, lượt 1 còn chạy → chỉ ghi thêm lượt 1, không ghi lại lượt 2', async () => {
+      const { id, srId } = await planRunning();
+      writeTurn(id, srId, 1, [OPEN, call(100, 0)]);
+      finished(id, srId, 2, 30);
+      recover(ch.services, 'exec-moi');
+      expect(turnsOf(srId)).toEqual([{ i: 100, e: 'aborted' }, { i: 30, e: null }]);
+      expect(ch.row(id).usage).toMatchObject({ turns: 2, inputTokens: 130 });
+    });
+
+    it('một tệp không đọc được → báo lỗi đúng tệp đó, lượt kia vẫn được ghi', async () => {
+      const { id, srId } = await planRunning();
+      const errors: unknown[] = [];
+      ch.rt.onError = (e) => errors.push(e);
+      const file = writeTurn(id, srId, 1, [OPEN]);
+      fs.rmSync(file);
+      fs.mkdirSync(file);
+      writeTurn(id, srId, 2, [OPEN, call(30, 0)]);
+      expect(recover(ch.services, 'exec-moi').interrupted).toEqual([id]);
+      expect([turnsOf(srId), errors.length]).toEqual([[{ i: 30, e: 'aborted' }], 1]);
+    });
   });
 
   it('session đã huỷ mà engine chết trước khi lượt dừng → vẫn ghi lượt đó, đóng step run', async () => {
