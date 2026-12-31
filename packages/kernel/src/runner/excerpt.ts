@@ -1,7 +1,7 @@
 // Trích đoạn hội thoại khi phiên SDK của chat không dùng được (F04 R3, R6): ghép tất định từ transcript, KHÔNG gọi
 // model — tối đa 20 lượt gần nhất, mỗi lượt (tin người dùng + câu trả lời cuối của agent) ≤ 2 000 ký tự, tổng
 // ≤ 30 000 ký tự (bỏ lượt cũ nhất trước), đặt trong khung dữ liệu; mỗi câu trả lời ghi agent đã viết (T-04-32).
-import { redactSecrets } from '@aidev/contracts';
+import { escapeFrameAttr, escapeFrameText, redactSecrets } from '@aidev/contracts';
 import { listTurnFiles, readTurn } from './transcript.ts';
 
 export const EXCERPT_MAX_TURNS = 20;
@@ -55,18 +55,13 @@ function cut(s: string, max: number): string {
   return s.length <= max ? s : `${s.slice(0, Math.max(0, max - 1))}…`;
 }
 
-/** Giữ khung dữ liệu nguyên vẹn: nội dung không thể đóng thẻ. */
-function escape(s: string): string {
-  return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-}
-
 /** Trích đoạn cho prompt; không có lượt nào → chuỗi rỗng. */
 export function buildExcerpt(turns: readonly ExcerptTurn[]): string {
   const blocks = turns.slice(-EXCERPT_MAX_TURNS).map((t) => {
     const user = cut(t.user, EXCERPT_TURN_CHARS);
     const answer = cut(t.answer, EXCERPT_TURN_CHARS - user.length);
-    const by = t.agent ? ` agent="${escape(t.agent).replace(/"/g, '&quot;')}"` : '';
-    return { size: user.length + answer.length, text: `<turn>\n<user>${escape(user)}</user>\n<assistant${by}>${escape(answer)}</assistant>\n</turn>` };
+    const by = t.agent ? ` agent="${escapeFrameAttr(t.agent)}"` : '';
+    return { size: user.length + answer.length, text: `<turn>\n<user>${escapeFrameText(user)}</user>\n<assistant${by}>${escapeFrameText(answer)}</assistant>\n</turn>` };
   });
   let total = blocks.reduce((n, b) => n + b.size, 0);
   while (blocks.length > 0 && total > EXCERPT_TOTAL_CHARS) total -= blocks.shift()?.size ?? 0;

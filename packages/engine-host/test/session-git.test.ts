@@ -94,7 +94,7 @@ describe('engine-host sessionGitPort (T-10-09, git thật)', () => {
     expect(branch).toBe('aidev/le-van-dev/7-sua-a');
     expect(await s.port.push({ ...s.at, branch, user: 'le-van-dev', checkedSha: sha ?? '', lfs: false, signal: s.signal })).toBe(true);
     expect(git(s.root, 'ls-remote', s.remote, `refs/heads/${branch}`).split(/\s+/)[0]).toBe(sha);
-    const pr = await s.port.createPr({ ...s.at, branch, user: 'le-van-dev', baseBranch: 'main', title: 'Sửa a', body: 'b', signal: s.signal });
+    const pr = await s.port.createPr({ ...s.at, session: { id: 'S1', snapshotHash: 'h' }, branch, user: 'le-van-dev', baseBranch: 'main', title: 'Sửa a', body: 'b', signal: s.signal });
     expect(pr).toEqual({ kind: 'compare', via: 'link' });
     // R7: branch ngoài namespace → adapter từ chối.
     await expect(s.port.push({ ...s.at, branch, user: 'nguoi-khac', checkedSha: sha ?? '', lfs: false, signal: s.signal })).rejects.toThrow(/namespace|aidev\/nguoi-khac/);

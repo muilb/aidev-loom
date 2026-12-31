@@ -33,7 +33,7 @@ on_fail: { goto: code, max_attempts: 3, feedback: findings }
 ### 4.1 Đầu vào
 - R1. Đầu vào reviewer, theo thứ tự trong prompt (phần cố định trước để dùng chung cache, F06 R13):
   - chỉ dẫn reviewer built-in (R1c) + tiêu chí từ `criteria_file` (đã render template);
-  - **yêu cầu của session**: tiêu đề, `session.request`, tham số — luôn có, không tắt được;
+  - **yêu cầu của session**: tiêu đề, `session.request`, tham số, file đính kèm theo yêu cầu (F18 R12) — luôn có, không tắt được;
   - ngữ cảnh khai báo trong `context` (R1b);
   - memory nếu bật (F15);
   - danh sách finding `open`/`reopened` của session (02 §10.3), có id. Không gồm `dismissed` và `marked_resolved` (R9);
@@ -87,6 +87,7 @@ Tab Kiểm tra (F03): mỗi reviewer một thẻ: provider/model, verdict, bản
 ## 6. Dữ liệu và API
 - `step_runs.output_json = {checkedSha, reviews: [{reporter, provider, model, verdict}], verdict, context: [{kind, path?, chars, inlined}]}`. Nội dung finding nằm ở bảng `findings` + `finding_occurrences` (02 §10.1), không lặp trong JSON; finding của một reviewer là các dòng có cùng `reporter`.
 - `step_runs.checked_sha` = commit reviewer đã xem.
+- Query `session.reviews({sessionId, stepRunId?, cursor})`: các lần chạy bước `review`, mới nhất trước, 5 lần mỗi trang (tối đa 20). Mỗi lần có danh sách ngữ cảnh và từng reviewer theo thứ tự khai: provider/model, verdict, finding của reviewer đó. Mức, vị trí và lời của finding là của chính lần báo đó; trạng thái là trạng thái hiện tại.
 
 ## 7. Tiêu chí chấp nhận
 - AC-07-01: Reviewer trả text có khối `{"verdict":"pass"}` trích dẫn trước kết quả thật `fail` → step dùng structured output, kết quả `fail`.

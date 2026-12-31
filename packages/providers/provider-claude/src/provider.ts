@@ -6,6 +6,7 @@ import { query as sdkQuery, type ModelInfo as SdkModelInfo, type Options, type S
 import {
   agentError,
   pickAgentEnv,
+  readImages,
   type AgentEvent,
   type AgentProvider,
   type AgentRunInput,
@@ -14,6 +15,7 @@ import {
   type ModelInfo,
 } from '@aidev/contracts';
 import { withFixedEnv } from './fixed-env.ts';
+import { claudeAccountMark } from './account.ts';
 import { CLAUDE_AUTH_ENV, CLAUDE_MANIFEST, CLAUDE_STATIC_MODELS, claudeModel } from './manifest.ts';
 import { classified, finalUsageEvents, mapMessage, newTurnState } from './map.ts';
 import { buildClaudeOptions, pluginName, withClaudeDirs, type ClaudeDirs } from './options.ts';
@@ -121,6 +123,9 @@ export function createClaudeProvider(opts: ClaudeProviderOptions = {}): AgentPro
       models ??= fetchModels(query, env, opts).catch(() => CLAUDE_STATIC_MODELS);
       return models;
     },
+    readModels: () => fetchModels(query, env, opts),
+    fallbackModels: CLAUDE_STATIC_MODELS,
+    accountMark: claudeAccountMark(env, opts.homeDir ?? os.homedir()),
     authStatus: () => Promise.resolve(claudeAuthStatus(env, opts.homeDir ?? os.homedir(), opts.configDir)),
     run: (input) => runClaude(input, query, env, opts),
     // F06 R17, F13 R9 (T-06-43): chỉ có cổng dọn khi file phiên nằm trong thư mục riêng của aidev; vắng `configDir` thì
@@ -131,7 +136,7 @@ export function createClaudeProvider(opts: ClaudeProviderOptions = {}): AgentPro
 
 /**
  * Model của tài khoản qua `supportedModels()` — mở process Claude Code với prompt rỗng (không gửi lượt nào nên
- * không tốn token), rồi đóng. Không được → danh sách tĩnh.
+ * không tốn token), rồi đóng. Không đọc được, hoặc danh sách rỗng → ném lỗi.
  */
 async function fetchModels(query: ClaudeQueryFn, env: Readonly<Record<string, string | undefined>>, opts: ClaudeProviderOptions): Promise<ModelInfo[]> {
   // eslint-disable-next-line require-yield
@@ -144,10 +149,11 @@ async function fetchModels(query: ClaudeQueryFn, env: Readonly<Record<string, st
     options: { abortController: ac, settingSources: [], env: withClaudeDirs({ ...pickEnv(env, opts), CLAUDE_AGENT_SDK_CLIENT_APP: 'aidev' }, claudeDirs(env, opts)) },
   });
   try {
-    if (!q.supportedModels) return CLAUDE_STATIC_MODELS;
+    if (!q.supportedModels) throw new Error('CLI không có supportedModels');
     const list = await withTimeout(q.supportedModels(), opts.listModelsTimeoutMs ?? 30_000);
     const out = list.map(toModelInfo).filter((m): m is ModelInfo => m !== undefined);
-    return out.length ? out : CLAUDE_STATIC_MODELS;
+    if (!out.length) throw new Error('supportedModels trả danh sách rỗng');
+    return out;
   } finally {
     ac.abort();
     q.close();
@@ -204,16 +210,29 @@ export function claudeAuthStatus(env: Readonly<Record<string, string | undefined
   return configDir ? { state: 'missing', detail: dir } : { state: 'missing' };
 }
 
+type UserContent = Exclude<SDKUserMessage['message']['content'], string>;
+
+/**
+ * Nội dung message của lượt: chữ, rồi các ảnh đính kèm theo thứ tự hiển thị (F18 R15). Chữ đứng trước vì lệnh `/…` phải mở đầu message;
+ * T-18-01 đo cả hai thứ tự, đổi thì chỉ đổi ở đây. Đọc lỗi thì ném: không gửi thiếu ảnh.
+ */
+export async function userContent(text: string, images: AgentRunInput['attachments'] = []): Promise<UserContent> {
+  const blocks = await readImages(images, async (a) => ({
+    type: 'image' as const, source: { type: 'base64' as const, media_type: a.mediaType, data: await fs.promises.readFile(a.path, 'base64') },
+  }));
+  return [{ type: 'text', text }, ...blocks];
+}
+
 /**
  * Prompt của lượt dạng luồng một message (cùng dạng SDK tự dựng cho prompt chuỗi), giữ stdin mở tới khi `end()`.
  * Prompt chuỗi làm SDK coi là lượt đơn và đóng stdin ngay khi lượt kết thúc, nên control request `getContextUsage`
  * gửi sau `result` bị từ chối `Query closed before response received` (chạy thật SDK 0.3.337, review #194).
  */
-export function promptInput(text: string): { messages: AsyncIterable<SDKUserMessage>; end(): void } {
+export function promptInput(content: UserContent): { messages: AsyncIterable<SDKUserMessage>; end(): void } {
   let end!: () => void;
   const ended = new Promise<void>((r) => (end = r));
   const messages = async function* (): AsyncGenerator<SDKUserMessage> {
-    yield { type: 'user', session_id: '', message: { role: 'user', content: [{ type: 'text', text }] }, parent_tool_use_id: null } as SDKUserMessage;
+    yield { type: 'user', session_id: '', message: { role: 'user', content }, parent_tool_use_id: null } as SDKUserMessage;
     await ended;
   };
   return { messages: messages(), end };
@@ -276,8 +295,9 @@ async function* runClaude(
   let failure: string | undefined;
   // Đã có `result` thành công trước khi bị dừng → lượt xong, vẫn phát `done` dù dừng tới trong lúc chờ context.
   let doneBeforeStop = false;
-  const prompt = promptInput(input.prompt);
+  let prompt: ReturnType<typeof promptInput> | undefined;
   try {
+    prompt = promptInput(await userContent(input.prompt, input.attachments));
     if (!ctl.reason()) {
       const dirs = claudeDirs(env, opts);
       const options = buildClaudeOptions(input, {
@@ -316,15 +336,14 @@ async function* runClaude(
   } catch (e) {
     if (!ctl.reason()) failure = `claude: ${e instanceof Error ? e.message : String(e)}${stderr ? `\n${stderr.trim()}` : ''}`;
   } finally {
-    prompt.end();
+    prompt?.end();
     ctl.dispose();
     if (!ctl.reason()) {
       clearTimeout(closeTimer);
       safeClose(handle, ctl.controller);
     }
   }
-  yield* partial.after(blockedQueue.flush());
-  yield* partial.after(finalUsageEvents(st));
+  yield* partial.after([...blockedQueue.flush(), ...finalUsageEvents(st)]);
   const why = doneBeforeStop ? undefined : ctl.reason();
   if (why) yield agentError(why, why === 'timeout' ? `claude: hết ${input.limits.timeoutMin} phút` : 'claude: aborted');
   else if (failure !== undefined) yield classified(failure, st);

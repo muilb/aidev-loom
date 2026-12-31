@@ -3,11 +3,9 @@
 import {
   type ApiOutput, type ChecksFile, ChecksFileSchema, DEFAULT_POLICY, type PolicyFile, PolicyFileSchema, checkSchemaVersion, mergePolicy,
 } from '@aidev/contracts';
-import type { ConfigDoc, ConfigGitPort } from './git-port.ts';
+import { CHECKS_YAML, type ConfigDoc, type ConfigGitPort, configRef } from '@aidev/service-config-trust';
 import { type TeamConfigProblem, type TeamProjectRef, readTeamDoc } from './team.ts';
-import { configRef } from './trust-commands.ts';
 
-export const CHECKS_YAML = '.aidev/checks.yaml';
 export const POLICY_YAML = '.aidev/policy.yaml';
 
 export interface ChecksRead {

@@ -113,11 +113,22 @@ async function setup(teamScript: string, opts: { offline: boolean }) {
       await expect.poll(() => db.prepare("SELECT COUNT(*) AS n FROM events WHERE type = 'tool_blocked' AND session_id = ?").get<{ n: number }>(id)?.n || row()?.state === 'failed', { timeout: 60_000 }).toBeTruthy();
       return row();
     },
+    /** Lần chặn cuối: guard nào, vì sao. Lớp kiểm trước guard chặn thì không có `guard`, nên không lẫn với guard đã trả lời. */
+    lastBlock: () => {
+      const e = db.prepare("SELECT payload_json AS p FROM events WHERE type = 'tool_blocked' ORDER BY rowid DESC LIMIT 1").get<{ p: string }>();
+      return e ? (JSON.parse(e.p) as { rule: string; guard?: string; reason: string }) : null;
+    },
     sessions: () => db.prepare('SELECT COUNT(*) AS n FROM sessions').get<{ n: number }>()?.n,
   };
 }
 
 const guardCmd = (file: string) => expect.objectContaining({ kind: 'guard.run', name: 'nhom', file: GUARDS, run: expect.stringContaining(path.basename(file)) as string });
+
+/**
+ * Chính script đã chặn lần đọc. Kiểm trước file `.ran`: chặn bởi lớp khác thì tool vẫn không chạy, nhưng script có thể chưa kịp
+ * khởi động nên file đó lúc có lúc không.
+ */
+const blockedBy = (name: string) => ({ rule: 'guard', guard: 'nhom', reason: `${name} chặn` });
 
 const UNIT = expect.objectContaining({ kind: 'check.run', name: 'unit' });
 
@@ -135,6 +146,7 @@ describe('T-12-50 engine-host: tin cậy lệnh guard chỉ có ở bản nhóm 
     expect(seen).toMatchObject({ state: 'untrusted', configSha: t.localSha, commandsHash: t.reg.trust.commandsHash, commands: [UNIT, guardCmd(v1)] });
     expect((await t.trust(seen)).error).toBeUndefined();
     expect(await t.settled(await t.create())).toMatchObject({ state: 'waiting' });
+    expect(t.lastBlock()).toMatchObject(blockedBy('v1'));
     expect(ran(v1)).toBe(true);
 
     // Nhóm đổi guard, commit cấu hình (base local) đứng yên: hash cũ không tin cậy được, không tạo được session.
@@ -149,6 +161,7 @@ describe('T-12-50 engine-host: tin cậy lệnh guard chỉ có ở bản nhóm 
     expect(ran(v2)).toBe(false);
     expect((await t.trust(again)).error).toBeUndefined();
     await t.settled(await t.create());
+    expect(t.lastBlock()).toMatchObject(blockedBy('v2'));
     expect(ran(v2)).toBe(true);
   });
 
@@ -174,6 +187,7 @@ describe('T-12-50 engine-host: tin cậy lệnh guard chỉ có ở bản nhóm 
     expect(t.reg.trust).toMatchObject({ configSha: t.teamSha, commands: [UNIT, guardCmd(v1)] });
     expect((await t.trust(t.reg.trust)).error).toBeUndefined();
     await t.settled(await t.create({ workflowId: 'implement', base: { kind: 'local', branch: 'main' } }));
+    expect(t.lastBlock()).toMatchObject(blockedBy('v1'));
     expect(ran(v1)).toBe(true);
   });
 });

@@ -4,6 +4,7 @@
 import { z } from 'zod';
 import { AgentRefSchema, EffortSchema, ToolProfileSchema } from './agent.ts';
 import { parseWhen } from './workflow-expr.ts';
+import { workflowFault } from './workflow-fault.ts';
 
 export const WORKFLOW_SCHEMA = 'aidev/workflow@1';
 
@@ -136,7 +137,7 @@ export const WorkflowStepSchema = z
   .superRefine((s, ctx) => {
     if (s.uses === 'agent') {
       const r = AgentStepWithSchema.safeParse(s.with);
-      for (const i of r.success ? [] : r.error.issues) ctx.addIssue({ code: 'custom', message: i.message, path: ['with', ...i.path] });
+      for (const i of r.success ? [] : r.error.issues) ctx.addIssue({ code: 'custom', message: i.message, path: ['with', ...i.path], params: { fault: workflowFault(i, s.with ?? {}) } });
     } else if (s.loop !== undefined) ctx.addIssue({ code: 'custom', message: 'loop_agent_only', path: ['loop'] });
   });
 export type WorkflowStep = z.infer<typeof WorkflowStepSchema>;
