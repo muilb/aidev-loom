@@ -109,7 +109,4 @@ export function matchBlock(table: TableRead, m: Matched): MatchBlock | null {
  */
 export const sourceText = (text: string, table: TableRead, m: Pick<Matched, 'cards'>): string =>
   JSON.stringify(['aidev-table', 1, formatKey(table.format), m.cards.map((c) => c.at), text.replace(/^\ufeff/, '').replace(/\r\n?/g, '\n').trimEnd()]);
-export async function sha256(text: string): Promise<string> {
-  const bytes = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text)));
-  return Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
-}
+export { sha256 } from '../../../components/sha256.ts';
