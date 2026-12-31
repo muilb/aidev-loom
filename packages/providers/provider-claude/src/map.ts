@@ -74,7 +74,7 @@ function summarize(content: unknown): string {
       : blocks(content)
           .map((b) => (typeof b.text === 'string' ? b.text : ''))
           .join(' ');
-  const one = redactSecrets(text.replace(/\s+/g, ' ').trim());
+  const one = redactSecrets(text).replace(/\s+/g, ' ').trim(); // che trước: `\s` khớp cả U+FEFF, gộp trước thì khoá bị tách đôi
   return one.length > SUMMARY_MAX ? `${one.slice(0, SUMMARY_MAX - 1)}…` : one;
 }
 

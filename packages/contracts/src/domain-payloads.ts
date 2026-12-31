@@ -35,6 +35,8 @@ export const DOMAIN_EVENT_PAYLOAD_SCHEMAS = {
     role, from: AgentChoiceSchema, to: AgentChoiceSchema, reason: shortText,
     /** Reviewer của bước `review`, khoá `<bước>#<thứ tự>` (`reviewerKey`): chỉ reviewer đó đổi agent. Vắng = đổi cho cả vai trò. */
     reviewer: z.string().regex(REVIEWER_KEY).optional(),
+    /** Mục trong chuỗi bị bỏ qua vì lượt có ảnh mà model không nhận ảnh (F18 R11). Vắng = không có. */
+    skipped: z.array(z.strictObject({ agent: AgentChoiceSchema, reason: z.literal('no_image') })).min(1).optional(),
   }),
   loop_iteration: z.strictObject({
     iteration: count, cause: z.string().min(1).max(64), fromStep: StepIdSchema, toStep: StepIdSchema, count, max: count,

@@ -32,7 +32,7 @@ export function SuggestedCriteria({ projectId, items, codeOf, readOnly, editPlan
   const accept = (card: Card, add: string[]) => {
     setDone(null);
     setSaving({ card, add });
-    run({ projectId, cardId: card.id, expectedRev: card.rev, draft: withCriteria(card, add) });
+    run({ projectId, cardId: card.id, expectedRev: card.rev, draft: withCriteria(card, add), suggested: add });
   };
   if (items.length === 0 && done === null) return null;
   return (

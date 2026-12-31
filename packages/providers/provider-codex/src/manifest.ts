@@ -43,6 +43,8 @@ export interface CodexCatalogModel {
   priority?: number;
   context_window?: number;
   supported_reasoning_levels?: { effort?: string }[];
+  /** Loại đầu vào model nhận, ví dụ `["text", "image"]`. */
+  input_modalities?: string[];
   description?: string;
 }
 
@@ -67,7 +69,10 @@ export function toModelInfo(m: CodexCatalogModel): ModelInfo | undefined {
   return {
     id: m.slug,
     family: codexFamily(m.slug),
-    capabilities: { structuredOutput: true, effort, ...(m.context_window ? { contextTokens: m.context_window } : {}) },
+    capabilities: { structuredOutput: true, effort, ...(m.context_window ? { contextTokens: m.context_window } : {}),
+      // Catalog không ghi → để trống = chưa biết, vẫn cho gửi (F18 R11).
+      ...(m.input_modalities ? { image: m.input_modalities.includes('image') } : {}),
+    },
     costTier: costTier(m.slug),
   };
 }

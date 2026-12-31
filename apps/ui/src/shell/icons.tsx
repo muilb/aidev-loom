@@ -27,6 +27,13 @@ const BUTTON_PATHS = {
   plus: 'M12 5v14M5 12h14',
   // bánh răng tám răng, rõ hơn icon `settings` ở cỡ nhỏ
   gear: 'M10.4 5.2L10.7 2.5L13.3 2.5L13.6 5.2L15.7 6.1L17.8 4.3L19.7 6.2L17.9 8.3L18.8 10.4L21.5 10.7L21.5 13.3L18.8 13.6L17.9 15.7L19.7 17.8L17.8 19.7L15.7 17.9L13.6 18.8L13.3 21.5L10.7 21.5L10.4 18.8L8.3 17.9L6.2 19.7L4.3 17.8L6.1 15.7L5.2 13.6L2.5 13.3L2.5 10.7L5.2 10.4L6.1 8.3L4.3 6.2L6.2 4.3L8.3 6.1zM12 9a3 3 0 1 0 0 6a3 3 0 1 0 0-6',
+  // kẹp giấy
+  clip: 'M20 11l-8.5 8.5a5 5 0 0 1-7-7L13 4a3.3 3.3 0 0 1 4.7 4.7L9.5 17a1.7 1.7 0 0 1-2.4-2.4L15 6.7',
+  close: 'M6 6l12 12M18 6L6 18',
+  // khung ảnh có núi
+  image: 'M4 5h16v14H4zM4 16l5-5 4 4 3-3 4 4M15 9h.01',
+  // trang chữ
+  text: 'M6 3h9l3 3v15H6zM9 10h6M9 14h6M9 18h4',
 };
 
 export const ScreenIcon = ({ screen }: { screen: ScreenId }) => <Icon d={PATHS[screen]} />;

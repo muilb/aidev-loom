@@ -119,7 +119,7 @@ describe('gợi ý sprint', () => {
     await list.findByText('Đã thêm 1 điều kiện vào WS-21.');
     expect(document.activeElement?.textContent).toBe('Điều kiện xong nên thêm');
     const saved = t.sent('board.card.save') as ApiInput<'board.card.save'>[];
-    expect(saved).toMatchObject([{ cardId: id(21), expectedRev: 1, draft: { title: 'Thẻ 21', criteria: ['cũ', 'File mở được bằng Excel'] } }]);
+    expect(saved).toMatchObject([{ cardId: id(21), expectedRev: 1, draft: { title: 'Thẻ 21', criteria: ['cũ', 'File mở được bằng Excel'] }, suggested: ['File mở được bằng Excel'] }]);
     await waitFor(async () => expect((await t.stored())?.items.find((i) => i.cardId === id(21))?.rev).toBe(2), { timeout: 3000 });
   }, 20_000);
 
