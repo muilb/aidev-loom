@@ -27,9 +27,12 @@ export function filterWorkflows(workflows: readonly WorkflowSummary[], filter: s
   return q === '' ? workflows : workflows.filter((w) => `${w.title} ${w.description ?? ''} ${w.id}`.toLowerCase().includes(q));
 }
 
+/** Đính kèm đang đọc; có ô không nhận được hay vượt trần; model được chọn không nhận ảnh (F18 R4, R7, R11). */
+export type AttachmentBlock = 'attachmentsReading' | 'attachments' | 'imageUnsupported';
+
 /** Lý do nút Bắt đầu bị vô hiệu (khoá `f02:blocked.<lý do>`); `loading`, `creating` không hiện chữ. */
 export type BlockReason =
-  | 'loading' | 'noWorkflow' | 'base' | 'trustRequired' | 'untrusted' | 'workflowUntrusted' | 'workflowUnconfirmed' | 'requiresUnmet' | 'needsProject' | 'identityMissing' | 'invalid' | 'budget' | 'agentUnresolved' | 'creating';
+  | 'loading' | 'noWorkflow' | 'base' | 'trustRequired' | 'untrusted' | 'workflowUntrusted' | 'workflowUnconfirmed' | 'requiresUnmet' | 'needsProject' | 'identityMissing' | 'invalid' | 'budget' | 'agentUnresolved' | 'creating' | AttachmentBlock;
 
 export interface BlockInput {
   loading: boolean;
@@ -46,6 +49,7 @@ export interface BlockInput {
   valid: boolean;
   /** Budget trong Xem trước hợp lệ, không vượt trần (R6b). */
   budgetOk: boolean;
+  attachments: AttachmentBlock | null;
   previewPending: boolean;
   unresolved: readonly AgentResolution[];
   creating: boolean;
@@ -70,8 +74,11 @@ export function blockReason(s: BlockInput): BlockReason | null {
     ['identityMissing', health?.identityMissing === true && s.uses.includes('git.commit')],
     ['invalid', !s.valid],
     ['budget', !s.budgetOk],
+    ['attachmentsReading', s.attachments === 'attachmentsReading'],
+    ['attachments', s.attachments === 'attachments'],
     ['loading', s.previewPending],
     ['agentUnresolved', s.unresolved.length > 0],
+    ['imageUnsupported', s.attachments === 'imageUnsupported'],
     ['creating', s.creating],
   ];
   return rules.find(([, on]) => on)?.[0] ?? null;

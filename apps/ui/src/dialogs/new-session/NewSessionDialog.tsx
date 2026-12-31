@@ -6,22 +6,22 @@
 // trong hộp thoại (nội dung đã nhập giữ trong `draft`); `workflow_changed` → đọc lại Xem trước, chưa cho bắt đầu tới khi có bản mới.
 // Bố cục (§5, T-02-15): trái là phần nhập, phải là base, budget, Xem trước; hộp hẹp thì một cột; hàng nút cố định ở chân hộp.
 // Validate bằng `validateSessionInput` của contracts — cùng hàm với engine và `aidev-cli` (AC-02-08).
-import { WORKFLOW_CHANGED, defaultSessionTitle, findShortcut, validateSessionInput, type ApiError, type Params, type SessionDetail, type WorkflowPreview } from '@aidev/contracts';
+import { WORKFLOW_CHANGED, defaultSessionTitle, findShortcut, validateSessionInput, type ApiError, type AttachmentRef, type Params, type SessionDetail } from '@aidev/contracts';
 import { Dialog } from 'radix-ui';
 import { useId, useState, type FormEvent, type KeyboardEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { DialogShell } from '../../components/DialogFrame.tsx';
 import { toApiError } from '../../engine/transport.ts';
 import { useDraftState, type Draft } from './draft.ts';
-import { DIALOG_SCOPES, REQUEST_MENTION_ID, ProjectSelect, RequestField, WorkflowPicker } from './fields.tsx';
-import { baseError, showsBase, useBaseDraft } from './base.tsx';
-import { checkBudget, useBudgetDraft } from './budget.ts';
-import { CreateError } from './CreateError.tsx';
-import { useCreateSession, useNewSessionData, usePreview, useProjectState, useRefreshOnFocus, useRequestHistory } from './hooks.ts';
-import { CHAT_WORKFLOW_ID, blockReason, isExplained, isChecksMissing, isTrustBlock, needsWorkflowTrust, serverBlock, type BlockReason } from './model.ts';
+import { DIALOG_SCOPES, REQUEST_MENTION_ID, ProjectSelect, RequestField, TitleField, WorkflowPicker } from './fields.tsx';
+import { Actions } from './Actions.tsx';
+import { useStartGate } from './gate.ts';
+import { useCreateSession, useNewSessionData, useRequestHistory } from './hooks.ts';
+import { CHAT_WORKFLOW_ID } from './model.ts';
 import type { BackgroundCreate } from './pending.ts';
 import { ParamsForm, rawParams, useParamValues, validParams, visibleParamErrors } from './params.tsx';
 import { PreviewPanel } from './PreviewPanel.tsx';
+import { RequestAttachmentArea } from './RequestAttachmentArea.tsx';
 import { WorkflowTrustPanel, type WorkflowTrustTarget } from '../../screens/workflows/trust/WorkflowTrustPanel.tsx';
 import './new-session.css';
 
@@ -40,6 +40,10 @@ export interface NewSessionDialogProps {
   request?: string;
   /** Điền sẵn tham số của `workflowId` ("Chạy lại", F01 R8). */
   params?: Params;
+  /** Đính kèm của session chạy lại: chép sẵn vào ô yêu cầu, bỏ ra được (F18 R20). */
+  attachments?: readonly AttachmentRef[];
+  /** File của chat để người dùng chọn, mặc định chưa chọn ("Chạy workflow từ chat", F18 R20). */
+  chatFiles?: readonly AttachmentRef[];
   /** Kho nội dung đang nhập; vắng → mỗi lần mở một kho mới. */
   draft?: Draft;
   /** Tạo nền (R8): hộp thoại đóng ngay khi bấm Bắt đầu. Vắng → đóng khi tạo xong. */
@@ -79,96 +83,20 @@ function keepOpenForMention(e: globalThis.KeyboardEvent) {
   if ((e.target as Element | null)?.getAttribute('aria-controls') === REQUEST_MENTION_ID) e.preventDefault();
 }
 
-interface ActionsProps {
-  id: string;
-  blocked: BlockReason | null;
-  roles: string;
-  isChat: boolean;
-  serverError: ApiError | null;
-  budgetCap: WorkflowPreview['budgetCap'] | undefined;
-  declared: ReadonlySet<string>;
-  onCancel(): void;
-  onOpenSecurity?: (() => void) | undefined;
-  onOpenTrust?: (() => void) | undefined;
-  onOpenChecks?: (() => void) | undefined;
-  onOpenWorkflowTrust?: (() => void) | undefined;
-}
-
-function Actions({ id, blocked, roles, isChat, serverError, budgetCap, declared, onCancel, onOpenSecurity, onOpenTrust, onOpenChecks, onOpenWorkflowTrust }: ActionsProps) {
-  const { t } = useTranslation('f02');
-  const explained = isExplained(blocked);
-  const server = serverError ? serverBlock(serverError) : undefined;
-  // Engine từ chối vì đúng lý do nút Bắt đầu đang nêu → không nói hai lần.
-  const repeated = server !== undefined && (server === blocked || (isTrustBlock(server) && isTrustBlock(blocked)));
-  return (
-    <div className="ns-actions">
-      {serverError && !repeated && <CreateError error={serverError} declared={declared} budgetCap={budgetCap} />}
-      {serverError?.code === 'audit_unavailable' && onOpenSecurity && (
-        <button type="button" className="sh-btn" onClick={onOpenSecurity}>{t('error.openSecurity')}</button>
-      )}
-      {explained && (
-        <p id={id} className="ns-hint ns-blocked">
-          {t(`blocked.${blocked}`, { roles })}
-        </p>
-      )}
-      {onOpenTrust && (isTrustBlock(blocked) || isTrustBlock(server)) && (
-        <button type="button" className="sh-btn" onClick={onOpenTrust}>
-          {t('blocked.openTrust')}
-        </button>
-      )}
-      {onOpenChecks && isChecksMissing(serverError) && (
-        <button type="button" className="sh-btn" onClick={onOpenChecks}>{t('error.openChecks')}</button>
-      )}
-      {onOpenWorkflowTrust && (blocked === 'workflowUntrusted' || blocked === 'workflowUnconfirmed' || needsWorkflowTrust(serverError)) && (
-        <button type="button" className="sh-btn" onClick={onOpenWorkflowTrust}>{t('blocked.openWorkflowTrust')}</button>
-      )}
-      <button type="button" className="sh-btn" onClick={onCancel}>
-        {t('actions.cancel')}
-      </button>
-      {/* aria-disabled thay cho disabled: nút vẫn nhận focus và đọc được lý do (NFR-09). */}
-      <button type="submit" className="sh-btn sh-btn-primary ns-start" aria-disabled={blocked !== null} aria-describedby={explained ? id : undefined} aria-keyshortcuts={isChat ? 'Enter Control+Enter' : 'Control+Enter'}>
-        {t('actions.start')} <kbd>{isChat ? t('actions.startKeyChat') : t('actions.startKey')}</kbd>
-      </button>
-    </div>
-  );
-}
-
-/** Xem trước theo tham số và base đang chọn, budget đã sửa (R6b) và lý do chặn nút Bắt đầu. */
-function useStartGate(d: ReturnType<typeof useNewSessionData>, valid: boolean, params: Params | undefined, creating: boolean, draft: Draft, changed: boolean) {
-  const wf = d.workflow;
-  useRefreshOnFocus();
-  const state = useProjectState(d.project);
-  const baseProject = wf?.workspace === 'worktree' ? d.project : null;
-  const choice = useBaseDraft(baseProject, draft);
-  const preview = usePreview(wf, d.projectId, params, choice.applied);
-  const badBase = baseError(choice, preview.isError ? toApiError(preview.error) : null);
-  // Lúc đổi base, Xem trước còn giữ dữ liệu của base cũ → chưa cho bắt đầu.
-  const basePending = baseProject !== null && (choice.settling || (preview.isPlaceholderData && preview.data !== undefined && !showsBase(preview.data, baseProject, choice.applied)));
-  const budgetDraft = useBudgetDraft(wf?.id, draft);
-  const budget = preview.data ? checkBudget(budgetDraft.draft, preview.data) : { value: undefined, errors: {} };
-  const unresolved = preview.data?.agents.filter((a) => a.selected === null) ?? [];
-  const blocked = blockReason({
-    loading: d.loading,
-    workflow: wf,
-    project: state,
-    workflowTrust: preview.data?.trust,
-    projectId: d.projectId,
-    uses: preview.data?.steps.map((s) => s.uses) ?? [],
-    baseOk: badBase === undefined,
-    valid,
-    budgetOk: Object.keys(budget.errors).length === 0,
-    // Sau `workflow_changed`: chờ Xem trước đọc xong bản mới (AC-05-18).
-    previewPending: preview.isPending || basePending || (changed && preview.isFetching),
-    unresolved,
-    creating,
-  });
-  const base = baseProject && { project: baseProject, choice, error: badBase, preview: basePending ? null : (preview.data ?? null) };
-  return { preview, budgetDraft, budget, unresolved, blocked, base };
+/** Lỗi hiện tại ô. Lỗi "bắt buộc" chỉ hiện sau khi người dùng đã gõ hoặc bấm gửi, tránh đỏ ngay khi mở. */
+function shownErrors(v: ReturnType<typeof validateSessionInput> | null, error: ApiError | null, form: { attempted: boolean; request: string; touched(name: string): boolean }) {
+  const local = v && !v.ok ? v.fieldErrors : {};
+  const own = local['request'];
+  const shown = form.attempted || form.request !== '' || own !== 'required';
+  return {
+    requestError: error?.fieldErrors?.['request'] ?? (shown ? own : undefined),
+    paramErrors: visibleParamErrors(local, error?.fieldErrors ?? {}, (n) => form.attempted || form.touched(n)),
+  };
 }
 
 type FormProps = Omit<NewSessionDialogProps, 'open' | 'onOpenChange' | 'draft'> & { draft: Draft; onClose(): void; onOpenWorkflowTrust(t: WorkflowTrustTarget): void };
 
-function NewSessionForm({ projectId: projectProp, projectLocked, workflowId: workflowProp, request: requestProp, params: paramsProp, draft, background, initialError, onCreated, onOpenSecurity, onOpenTrust, onOpenChecks, onOpenWorkflowTrust, onClose }: FormProps) {
+function NewSessionForm({ projectId: projectProp, projectLocked, workflowId: workflowProp, request: requestProp, params: paramsProp, attachments: copied = [], chatFiles = [], draft, background, initialError, onCreated, onOpenSecurity, onOpenTrust, onOpenChecks, onOpenWorkflowTrust, onClose }: FormProps) {
   const ids = useId();
   const d = useNewSessionData(projectProp, workflowProp, draft);
   const history = useRequestHistory();
@@ -176,7 +104,6 @@ function NewSessionForm({ projectId: projectProp, projectLocked, workflowId: wor
   const params = useParamValues(d.workflow, draft, workflowProp !== undefined && paramsProp ? { [workflowProp]: rawParams(paramsProp) } : {});
   const [title, setTitle] = useDraftState(draft, 'title', '');
   const [attempted, setAttempted] = useState(false);
-  const { t } = useTranslation('f02');
   const { create, pending, error, clearError } = useCreateSession({
     onDone: (session, a) => {
       if (a.request) history.remember(a.request);
@@ -190,16 +117,16 @@ function NewSessionForm({ projectId: projectProp, projectLocked, workflowId: wor
   const wf = d.workflow;
   const mode = wf?.input.request ?? 'optional';
   const v = wf ? validateSessionInput(wf, { request: mode === 'none' ? null : request, params: params.values }) : null;
-  const { preview, budgetDraft, budget, unresolved, blocked, base } = useStartGate(d, v?.ok === true, validParams(wf, params.values), pending, draft, error?.reason === WORKFLOW_CHANGED);
-  // Lỗi "bắt buộc" chỉ hiện sau khi người dùng đã gõ hoặc bấm gửi, tránh đỏ ngay khi mở.
-  const localErr = v && !v.ok ? v.fieldErrors['request'] : undefined;
-  const requestError = error?.fieldErrors?.['request'] ?? (localErr && (attempted || request !== '' || localErr !== 'required') ? localErr : undefined);
-  const paramErrors = visibleParamErrors(v && !v.ok ? v.fieldErrors : {}, error?.fieldErrors ?? {}, (n) => attempted || params.touched(n));
-  const declared = new Set(Object.keys(wf?.params ?? {}));
+  const isChat = wf?.id === CHAT_WORKFLOW_ID;
+  const { preview, budgetDraft, budget, blocked, blockedText, base, attachments } = useStartGate({
+    data: d, draft, valid: v?.ok === true, params: validParams(wf, params.values), creating: pending, changed: error?.reason === WORKFLOW_CHANGED,
+    request: { accepts: wf !== undefined && mode !== 'none', isChat, copied },
+  });
+  const { requestError, paramErrors } = shownErrors(v, error, { attempted, request, touched: params.touched });
 
   function submit() {
     setAttempted(true);
-    if (blocked === null && wf && v?.ok) create({ workflow: wf, projectId: d.projectId, request: v.value.request, params: v.value.params, title, budget: budget.value, base: base?.choice.applied, expected: preview.data?.workflow });
+    if (blocked === null && wf && v?.ok) create({ workflow: wf, projectId: d.projectId, request: v.value.request, attachments: attachments.ids, params: v.value.params, title, budget: budget.value, base: base?.choice.applied, expected: preview.data?.workflow });
   }
   function onKeyDown(e: KeyboardEvent<HTMLFormElement>) {
     if (!e.nativeEvent.isComposing && findShortcut(e, DIALOG_SCOPES)?.id === 'newSession.start') {
@@ -214,18 +141,18 @@ function NewSessionForm({ projectId: projectProp, projectLocked, workflowId: wor
         <div className="ns-col">
           <ProjectSelect id={`${ids}-project`} value={d.projectId} projects={d.projectItems} locked={projectLocked} onChange={d.setProjectId} />
           {mode !== 'none' && (
-            <RequestField id={`${ids}-request`} mode={mode} label={wf?.input.label} value={request} onChange={setRequest} isChat={wf?.id === CHAT_WORKFLOW_ID} error={requestError} history={history} projectId={d.projectId} onSubmit={submit} />
+            <RequestAttachmentArea request={attachments} chatFiles={chatFiles} tokensLeft={budget.value?.tokens ?? preview.data?.budget.tokens}>
+              <RequestField id={`${ids}-request`} mode={mode} label={wf?.input.label} value={request} onChange={setRequest} isChat={isChat} error={requestError} history={history} projectId={d.projectId} onSubmit={submit} />
+            </RequestAttachmentArea>
           )}
           <WorkflowPicker name={`${ids}-workflow`} workflows={d.workflows} selected={wf} missing={d.missingWorkflow} onSelect={d.setWorkflowId} pending={d.workflowsQ.isPending} errorCode={d.workflowsQ.isError ? toApiError(d.workflowsQ.error).code : undefined} projectErrorCode={d.projectWorkflowsError} />
           {wf && <ParamsForm id={`${ids}-params`} decls={wf.params} values={params.values} onChange={params.set} errors={paramErrors} />}
-          <div className="ns-field">
-            <label htmlFor={`${ids}-title`}>{t('title.label')}</label>
-            <input id={`${ids}-title`} className="sh-input" type="text" value={title} maxLength={200} placeholder={wf ? defaultSessionTitle(wf, mode === 'none' ? null : request, v?.ok ? v.value.params : {}) : ''} onChange={(e) => setTitle(e.target.value)} />
-          </div>
+          <TitleField id={`${ids}-title`} value={title} onChange={setTitle} placeholder={wf ? defaultSessionTitle(wf, mode === 'none' ? null : request, v?.ok ? v.value.params : {}) : ''} />
         </div>
         <PreviewPanel
           preview={preview.data}
           pending={preview.isPending}
+          imageTokens={attachments.tokens}
           errorCode={preview.isError ? toApiError(preview.error).code : undefined}
           budget={{ id: `${ids}-budget`, draft: budgetDraft.draft, errors: budget.errors, onChange: budgetDraft.set }}
           base={base && { id: `${ids}-base`, ...base }}
@@ -234,11 +161,11 @@ function NewSessionForm({ projectId: projectProp, projectLocked, workflowId: wor
       <Actions
         id={`${ids}-blocked`}
         blocked={blocked}
-        roles={unresolved.map((a) => a.role).join(', ')}
-        isChat={wf?.id === CHAT_WORKFLOW_ID}
+        blockedText={blockedText}
+        isChat={isChat}
         serverError={error?.fieldErrors?.['request'] ? null : error}
         budgetCap={preview.data?.budgetCap}
-        declared={declared}
+        declared={new Set(Object.keys(wf?.params ?? {}))}
         onCancel={onClose}
         onOpenSecurity={onOpenSecurity && (() => (onClose(), onOpenSecurity()))}
         onOpenTrust={onOpenTrust && d.projectId !== null ? () => (onClose(), onOpenTrust(d.projectId as string)) : undefined}

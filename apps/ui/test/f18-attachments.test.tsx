@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 // F18 R1–R3, R9, R10: dán, thả, chọn, bỏ ra, xem, dòng nhắc. jsdom không vẽ được ảnh nên canvas là bản giả.
-import { ATTACHMENT_LIMITS as L, type AgentResolution, type AttachmentErrorReason, type ProviderStatus } from '@aidev/contracts';
+import { ApiFailure, apiError, ATTACHMENT_LIMITS as L, type AgentResolution, type AttachmentErrorReason, type ProviderStatus } from '@aidev/contracts';
 import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
 import { useState } from 'react';
@@ -121,6 +121,35 @@ describe('không nhận và vượt trần (F18 R7, §5)', () => {
     await user.selectOptions(await screen.findByRole('combobox', { name: 'Bảng mã' }), 'shift_jis');
     await waitFor(() => expect(state()).toBe('ready'));
     expect(engine.calls.filter((c) => c.name === 'attachment.add').map((c) => (c.input as { encoding?: string }).encoding)).toEqual([undefined, 'shift_jis']);
+  });
+
+  it('chọn nhầm bảng mã, engine báo không phải loại nhận được → vẫn còn ô chọn, chọn lại là đọc được', async () => {
+    const { user, attachments, engine, state } = setup({ refuse: { 'cu.txt': 'unreadable_text' } });
+    attachments().add([text('cu.txt')]);
+    const pick = () => screen.findByRole<HTMLSelectElement>('combobox', { name: 'Bảng mã' });
+    await pick();
+    const normal = engine.call.bind(engine);
+    const add = vi.spyOn(engine, 'call').mockImplementation(((name: never, input: never) =>
+      name === 'attachment.add' ? Promise.reject(new ApiFailure(apiError('validation_failed', 'x', { reason: 'unsupported_type' }))) : normal(name, input)) as never);
+    await user.selectOptions(await pick(), 'utf-8');
+    await waitFor(async () => expect((await pick()).value).toBe('utf-8'));
+    expect(screen.getByRole('alert').textContent).toContain('Không đọc được chữ trong file');
+    add.mockRestore();
+    await user.selectOptions(await pick(), 'utf-16le');
+    await waitFor(() => expect(state()).toBe('ready'));
+  });
+
+  it('không phải file chữ mà chưa chọn bảng mã → không có ô chọn', async () => {
+    const { attachments } = setup({ refuse: { 'a.zip': 'unsupported_type' } });
+    attachments().add([text('a.zip')]);
+    expect((await screen.findByRole('alert')).textContent).toContain('Không nhận loại file này');
+    expect(screen.queryByRole('combobox')).toBeNull();
+  });
+
+  it('engine đang giữ quá nhiều bản nháp → câu riêng, có số', async () => {
+    const { attachments } = setup({ refuse: { 'a.txt': 'too_many_drafts' } });
+    attachments().add([text('a.txt')]);
+    expect((await screen.findByRole('alert')).textContent).toContain('App đang giữ 40 file đính kèm chưa gửi');
   });
 
   it('AC-18-06 (cửa sổ): ảnh thứ 6 → báo đúng trần, bỏ một ảnh là gửi được; thả quá 10 file một lần → không nhận file nào', async () => {

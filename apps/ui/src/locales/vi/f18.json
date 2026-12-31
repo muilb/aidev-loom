@@ -34,6 +34,7 @@
     "tooManyPixels": "Ảnh có hơn {{pixels}} điểm ảnh. Hãy thu nhỏ hoặc cắt bớt ảnh.",
     "unreadableImage": "Không mở được ảnh này. File có thể đã hỏng.",
     "folder": "Không đính kèm được thư mục. Hãy chọn từng file.",
+    "tooManyDrafts": "App đang giữ {{limit}} file đính kèm chưa gửi nên không nhận thêm. Hãy gửi hoặc bỏ bớt file ở các ô nhập khác, rồi bỏ file này ra và đính kèm lại.",
     "failed": "Chưa đính kèm được. Hãy bỏ ra rồi thử lại."
   },
   "limit": {
@@ -42,5 +43,11 @@
     "sessionImages": "Session này sẽ có {{actual}} ảnh, tối đa {{limit}}. Hãy bỏ bớt {{over}} ảnh.",
     "text": "Chữ trong file đính kèm dài {{actual}} ký tự, tối đa {{limit}}. Hãy bỏ bớt {{over}} ký tự.",
     "once": "Mỗi lần chỉ thêm được {{limit}} file. Chưa file nào được thêm."
-  }
+  },
+  "gone": "file đã dọn",
+  "chatFiles": "File của chat, chọn file cần gửi kèm",
+  "preview": {
+    "images": "Ảnh đính kèm"
+  },
+  "createFailed": "Không gửi được file đính kèm. Hãy bỏ ra, đính kèm lại rồi bấm Bắt đầu."
 }

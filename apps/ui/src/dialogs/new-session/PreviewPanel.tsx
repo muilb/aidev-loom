@@ -123,12 +123,14 @@ export interface PreviewPanelProps {
   pending: boolean;
   errorCode: string | undefined;
   budget: Omit<BudgetFormProps, 'preview'>;
+  /** Ước lượng token của ảnh đính kèm; null = không có ảnh hoặc chưa có cách tính (F18 R10). */
+  imageTokens: number | null;
   /** null = không có base (không project, hoặc workflow không có worktree). */
   base: BaseFieldProps | null;
 }
 
 /** Cột phải của hộp thoại (F02 §5, T-02-15): base, budget, Xem trước; luôn mở. Base ở ngoài phần dữ liệu để vẫn sửa được khi Xem trước báo lỗi. */
-export function PreviewPanel({ preview, pending, errorCode, budget, base }: PreviewPanelProps) {
+export function PreviewPanel({ preview, pending, errorCode, budget, imageTokens, base }: PreviewPanelProps) {
   const { t } = useTranslation('f02');
   const titleId = useId();
   const shown = base?.error === undefined && errorCode === undefined && !pending ? preview : undefined;
@@ -150,7 +152,7 @@ export function PreviewPanel({ preview, pending, errorCode, budget, base }: Prev
           </div>
         ))}
         {shown ? (
-          <PreviewDetails preview={shown} />
+          <PreviewDetails preview={shown} imageTokens={imageTokens} />
         ) : base?.error !== undefined ? null : errorCode !== undefined ? (
           <p className="ns-error">{t('error.load', { code: errorCode })}</p>
         ) : (
@@ -161,8 +163,9 @@ export function PreviewPanel({ preview, pending, errorCode, budget, base }: Prev
   );
 }
 
-function PreviewDetails({ preview }: { preview: WorkflowPreview }) {
+function PreviewDetails({ preview, imageTokens }: { preview: WorkflowPreview; imageTokens: number | null }) {
   const { t } = useTranslation('f02');
+  const nf = useNumberFormat();
   return (
     <dl>
       <dt>{t('preview.steps')}</dt>
@@ -189,6 +192,12 @@ function PreviewDetails({ preview }: { preview: WorkflowPreview }) {
           ))}
         </ul>
       </dd>
+      {imageTokens !== null && (
+        <>
+          <dt>{t('f18:preview.images')}</dt>
+          <dd>{t('f18:tokens', { tokens: nf.format(imageTokens) })}</dd>
+        </>
+      )}
       {preview.teamRestrictions && (
         <>
           <dt>{t('team.label')}</dt>
