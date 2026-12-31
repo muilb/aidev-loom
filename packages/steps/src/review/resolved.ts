@@ -18,6 +18,9 @@ const RESOLVED_QUESTION: Question = {
   },
 };
 
+/** 0 = nặng nhất: câu về finding nặng được hỏi trước. */
+export const rank = (f: Finding): number => FINDING_SEVERITIES.indexOf(f.severity);
+
 type Asker = Pick<StepContext<unknown>, 'decide' | 'session' | 'signal'>;
 
 /**
@@ -43,7 +46,6 @@ export async function stillOpen(
   ctx: Asker, findings: readonly Finding[], roundDiff: ReviewDiff | null,
 ): Promise<{ open: readonly Finding[]; left: number }> {
   if (roundDiff === null) return { open: findings, left: REVIEW_ASKS };
-  const rank = (f: Finding): number => FINDING_SEVERITIES.indexOf(f.severity);
   const task = [ctx.session.title, ctx.session.request ?? ''].filter((s) => s !== '').join('\n\n');
   const asks = [...findings].sort((a, b) => rank(a) - rank(b)).flatMap((f): { id: string; ask: YesAsk }[] => {
     const patch = f.id === undefined || f.file === null ? null : filePatch(roundDiff, f.file);

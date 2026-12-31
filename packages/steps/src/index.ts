@@ -25,6 +25,7 @@ export { approvalKindOf, approvalStep, runApprovalStep, SCOPE_DRIFT_THRESHOLD, t
 export { contextGlob } from './review/context.ts';
 export { hideLfsPointers } from './review/lfs.ts';
 export { stillOpen } from './review/resolved.ts';
+export { samePairs } from './review/same.ts';
 export { inputStep, runInputStep } from './input/index.ts';
 // F07 (T-07-09).
 export { reviewStep, runReviewStep } from './review/index.ts';

@@ -1,4 +1,4 @@
-// T-07-17: điểm Jev của bước `review` trên engine thật, git thật; reviewer và Jev giả. Từng nhánh của phần hỏi: steps/test/review-resolved.
+// T-07-17, T-07-18: điểm Jev của bước `review` trên engine thật, git thật; reviewer và Jev giả. Từng nhánh của phần hỏi: steps/test/review-resolved, review-same.
 import { createFakeDecisionProvider } from '@aidev/decision-fake';
 import { BUILTIN_POINTS } from '@aidev/service-decisions';
 import { afterEach, expect, it, vi } from 'vitest';
@@ -6,6 +6,7 @@ import { agentStep, commitStep, scenario, type SessionView } from './check-scena
 
 const T = { timeout: 180_000 };
 const POINT = BUILTIN_POINTS['review.finding_resolved'];
+const SAME = BUILTIN_POINTS['review.same_finding'];
 afterEach(() => vi.restoreAllMocks());
 
 const BUG = { ref: null, file: 'a.ts', line: 1, severity: 'major', message: 'thiếu kiểm số âm' };
@@ -75,4 +76,31 @@ it('AC-07-09: Jev tắt → không gọi provider, review như không có Jev', 
   expect(r.asks).toEqual([]);
   expect(r.decisions).toMatchObject([{ cause: 'disabled', p: null }]);
   expect(r.prompts[1]).toMatch(/## Open findings[\s\S]*thiếu kiểm số âm/);
+});
+
+/** Một vòng review báo hai finding gần nhau, lời khác nhau. */
+async function twoNear(p: number) {
+  const provider = createFakeDecisionProvider({ byQuestion: { same_finding: { p } } });
+  const s = await scenario({
+    files: () => ({}), decisionProvider: provider,
+    workflows: { soat: [agentStep(), commitStep(), { id: 'soat', uses: 'review', with: { threshold: { max_major: 1 } } }] },
+    agent: (t) => (t.step === 'code' ? { 'a.ts': 'export const a = 2;\n' } : undefined),
+    say: (t) => (t.step === 'soat' ? { text: '', structured: { verdict: 'fail', findings: [{ ...BUG, message: 'null check' }, { ...BUG, line: 5, message: 'missing null guard' }] } } : undefined),
+  });
+  await s.call('command', 'project.update', { projectId: s.projectId, settings: { decisions: { mode: 'on', shadow: false } } });
+  const x = await s.create('soat');
+  const end = await x.settled();
+  return {
+    end, errors: s.errors, states: x.findings().map((f) => f.state).sort(),
+    causes: s.db.prepare("SELECT cause FROM decisions WHERE session_id = ? AND point = 'review.same_finding'").all<{ cause: string | null }>(x.id).map((d) => d.cause),
+  };
+}
+
+it('AC-07-07: hai finding gần nhau, chỉ ghi lại → vẫn hai finding, có bản ghi; được quyết và p = 0,9 → gộp một; p = 0,7 → giữ hai', T, async () => {
+  expect(SAME.mode).toBe('shadow');
+  expect(await twoNear(0.9)).toMatchObject({ end: 'failed:step_failed', states: ['open', 'open'], causes: ['shadow'] });
+  vi.spyOn(SAME, 'mode', 'get').mockReturnValue('active');
+  const merged = await twoNear(0.9);
+  expect(merged, merged.errors.join('; ')).toMatchObject({ end: 'succeeded', states: ['merged_into', 'open'], causes: [null] });
+  expect(await twoNear(0.7)).toMatchObject({ end: 'failed:step_failed', states: ['open', 'open'], causes: ['uncertain'] });
 });

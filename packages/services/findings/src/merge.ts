@@ -2,7 +2,7 @@
 // `findingsWrite` trong transaction kết quả bước, và dùng cùng cách nhận ra finding cũ (`existing`), nên hai nơi luôn khớp nhau.
 import { type Db, type Finding, FINDING_SEVERITIES, type FindingSeverity, IdSchema, type ReviewMerge, type ReviewReport, type ReviewThreshold } from '@aidev/contracts';
 import { normalizeFile } from '@aidev/kernel';
-import { type FindingRow, readFindings, severityRank } from './feedback.ts';
+import { type FindingRow, rankOf, readFindings, severityRank } from './feedback.ts';
 import { fingerprint } from './fingerprint.ts';
 import { existing } from './lifecycle.ts';
 
@@ -11,12 +11,12 @@ export const FAIL_WITHOUT_REASON = 'reviewer fail không nêu lý do';
 /** R5: cùng file, dòng cách nhau tới ngần này mà khác fingerprint thì chưa chắc là hai lỗi. */
 const NEAR_LINES = 10;
 
-const rank = (s: FindingSeverity): number => FINDING_SEVERITIES.indexOf(s);
-
 interface Reported {
   finding: Finding;
   /** Finding đã lưu, hoặc fingerprint nếu là finding mới: hai mục cùng khoá là một finding. */
   key: string;
+  /** Đã có trong DB trước lần chạy này. */
+  known: boolean;
   dismissed: boolean;
 }
 
@@ -31,8 +31,27 @@ function toReported(db: Db, sessionId: string, report: ReviewReport): Reported[]
     const id = IdSchema.safeParse(ref).data;
     const row = existing(db, sessionId, id ? { ...base, id } : base, fp);
     const dismissed = row?.state === 'dismissed';
-    return { finding: id !== undefined && row?.id === id && !dismissed ? { ...base, id } : base, key: row?.id ?? fp, dismissed };
+    return { finding: id !== undefined && row?.id === id && !dismissed ? { ...base, id } : base, key: row?.id ?? fp, known: row !== undefined, dismissed };
   });
+}
+
+/**
+ * Khoá được giữ của từng finding khi `same` nói các cặp này là một. Trùng bắc cầu thì chung một nhóm; giữ finding đã lưu lâu nhất (id là ULID),
+ * không có thì giữ finding báo trước.
+ */
+function keepers(reported: readonly Reported[], same: ReviewMerge['unsure']): (key: string) => string {
+  const root = new Map<string, string>();
+  const find = (key: string): string => { const up = root.get(key); return up === undefined ? key : find(up); };
+  const order = new Map<string, number>();
+  const ids = [...new Set(reported.filter((r) => r.known).map((r) => r.key))].sort();
+  for (const key of [...ids, ...reported.map((r) => r.key)]) if (!order.has(key)) order.set(key, order.size);
+  for (const [i, j] of same) {
+    const [a, b] = [reported[i], reported[j]];
+    if (!a || !b || a.dismissed || b.dismissed) continue;
+    const [keep, drop] = [find(a.key), find(b.key)].sort((x, y) => (order.get(x) ?? 0) - (order.get(y) ?? 0));
+    if (keep !== undefined && drop !== undefined && keep !== drop) root.set(drop, keep);
+  }
+  return find;
 }
 
 /** Mỗi finding tính một lần, theo mức nặng nhất được báo; finding người dùng đã bỏ qua không tính (AC-07-13). */
@@ -40,7 +59,7 @@ function withinThreshold(reported: readonly Reported[], t: ReviewThreshold): boo
   const worst = new Map<string, FindingSeverity>();
   for (const { key, dismissed, finding } of reported) {
     const before = worst.get(key);
-    if (!dismissed && (before === undefined || rank(finding.severity) < rank(before))) worst.set(key, finding.severity);
+    if (!dismissed && (before === undefined || rankOf(finding.severity) < rankOf(before))) worst.set(key, finding.severity);
   }
   const count = (s: FindingSeverity): number => [...worst.values()].filter((v) => v === s).length;
   return FINDING_SEVERITIES.every((s) => count(s) <= (t[`max_${s}`] ?? Infinity));
@@ -65,8 +84,13 @@ function unsurePairs(reported: readonly Reported[]): [number, number][] {
 }
 
 /** `ctx.review.merge`. */
-export function mergeReviews(db: Db, sessionId: string, reports: readonly ReviewReport[], threshold: ReviewThreshold): ReviewMerge {
-  const reported = reports.flatMap((r) => toReported(db, sessionId, r));
+export function mergeReviews(db: Db, sessionId: string, reports: readonly ReviewReport[], threshold: ReviewThreshold, same: ReviewMerge['unsure'] = []): ReviewMerge {
+  const said = reports.flatMap((r) => toReported(db, sessionId, r));
+  const keeper = keepers(said, same);
+  const reported = said.map((r): Reported => {
+    const key = keeper(r.key);
+    return key === r.key ? r : { ...r, key, finding: { ...r.finding, sameAs: key } };
+  });
   return { findings: reported.map((r) => r.finding), verdict: withinThreshold(reported, threshold) ? 'pass' : 'fail', unsure: unsurePairs(reported) };
 }
 
