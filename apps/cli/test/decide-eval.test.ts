@@ -5,9 +5,10 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { DecisionProvider } from '@aidev/contracts';
-import { fakeDecisionProvider } from '@aidev/engine-host';
+import { EvalInputError, fakeDecisionProvider } from '@aidev/engine-host';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ArgsError, EXIT_FAILED, EXIT_INPUT, EXIT_OK, parseEvalArgs, runCli, startCliEngine } from '../src/index.ts';
+import { evalCommand } from '../src/decide-eval.ts';
 
 const DATASET = path.join(path.dirname(fileURLToPath(import.meta.url)), 'fixtures', 'decide-eval.jsonl');
 const LINES = fs.readFileSync(DATASET, 'utf8').trim().split('\n').map((l) => JSON.parse(l) as { expected: boolean });
@@ -156,4 +157,13 @@ describe('aidev-cli decide eval (T-14-12)', () => {
       expect(() => parseEvalArgs(argv), argv.join(' ')).toThrow(ArgsError);
     }
   });
+});
+
+it('INV-12: khoá trong câu lỗi của dataset bị che trước khi in', async () => {
+  // Khoá giả dựng lúc chạy để secret-scan không báo nhầm.
+  const key = `ghp_${'a1B2'.repeat(9)}`;
+  const err: string[] = [];
+  const evaluator = { prepare: () => { throw new EvalInputError(`dòng 1 hỏng: ${key}`); }, run: () => Promise.reject(new Error('không được chạy')) };
+  expect(await evalCommand(evaluator, parseEvalArgs(['decide', 'eval', DATASET, ...POINT]), { out: () => {}, err: (l) => err.push(l) })).toBe(EXIT_INPUT);
+  expect(err).toEqual([JSON.stringify({ error: 'invalid_dataset', message: 'dòng 1 hỏng: [REDACTED]' })]);
 });

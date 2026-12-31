@@ -1,6 +1,6 @@
 import path from 'node:path';
-import { ApiFailure } from '@aidev/contracts';
-import { afterEach, describe, expect, it } from 'vitest';
+import { ApiFailure, type TrustRequiredPayload, TrustRequiredPayloadSchema } from '@aidev/contracts';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { kernelEnv, type KernelEnv } from '@aidev/kernel/testing';
 import {
   assertTrusted, commandsHash, type ConfigGitPort, type ConfigSnapshot, createProjectService, extractCommands, registerProjectHandlers,
@@ -107,6 +107,19 @@ describe('service-project — tin cậy project (F12 R2, R2b; INV-21)', () => {
     expect(e).toBeInstanceOf(ApiFailure);
     expect((e as ApiFailure).error).toMatchObject({ code: 'trust_required', trust: { projectId: out.project.id, changed: [], removed: [] } });
     expect((e as ApiFailure).error.trust?.added).toHaveLength(3);
+  });
+
+  it('INV-12: lệnh đổi có khoá → event trust_required che khoá', async () => {
+    const { config } = setup();
+    const out = await env.call('project.register', { path: ROOT });
+    const id = out.project.id;
+    await env.call('project.trust', { projectId: id, configSha: out.trust.configSha, commandsHash: out.trust.commandsHash });
+    // Khoá giả dựng lúc chạy để secret-scan không báo nhầm.
+    config.set('origin/main', 'b'.repeat(40), { unit: { run: `curl -H ghp_${'a1B2'.repeat(9)}` } });
+    await env.call('project.fetch', { projectId: id });
+    expect(env.events.find((x) => x.type === 'trust_required')?.payload).toMatchObject({
+      changed: [{ after: { kind: 'check.run', name: 'unit', run: 'curl -H [REDACTED]' } }],
+    });
   });
 
   it('F12 R2b: đồng đội đổi run của check unit; fetch → cần tin cậy lại, event trust_required có diff cũ/mới; tin cậy lại → hết', async () => {
@@ -300,5 +313,71 @@ describe('service-project — project.trustInfo (F12 R2, R2b)', () => {
     const listed = (await env.call('projects.list', {})).items[0]?.project;
     // Base mới chưa fetch → badge "base có thể cũ"; tin cậy không đổi.
     expect(listed).toMatchObject({ baseBranch: 'release', trust: { state: 'trusted' }, health: { trustRequired: false, fetchStale: true } });
+  });
+});
+
+describe('T-12-77: diff lệnh dài hơn trần 8 KB của event', () => {
+  const MANY = Object.fromEntries(
+    Array.from({ length: 60 }, (_, i) => [`goi-${i}`, { run: `pnpm --filter ./packages/module-${i} test --reporter dot --coverage` }]),
+  );
+  const required = () => env.events.filter((x) => x.type === 'trust_required').map((x) => x.payload as TrustRequiredPayload);
+
+  /** Project đã tin cậy, rồi đồng đội đổi 60 lệnh ở `origin/main`; app chưa đọc lại. */
+  async function changed() {
+    const s = setup();
+    const out = await env.call('project.register', { path: ROOT });
+    const id = out.project.id;
+    await env.call('project.trust', { projectId: id, configSha: out.trust.configSha, commandsHash: out.trust.commandsHash });
+    s.config.set('origin/main', 'b'.repeat(40), MANY);
+    return { ...s, id, old: out.trust };
+  }
+
+  it('AC-12-25, F13 R2: Fetch lại → cần tin cậy lại; event giữ các mục đầu còn vừa và ghi số mục đã bỏ', async () => {
+    const { id } = await changed();
+    const { project } = await env.call('project.fetch', { projectId: id });
+    expect(project).toMatchObject({ trust: { state: 'needs_retrust' }, health: { trustRequired: true } });
+    expect(required()).toHaveLength(1);
+    const p = required()[0] as TrustRequiredPayload;
+    expect(TrustRequiredPayloadSchema.safeParse(p).success).toBe(true);
+    const full = (await env.call('project.trustInfo', { projectId: id })).diff;
+    const plain = full?.added.map(({ lastCommit: _, ...c }) => c) ?? [];
+    expect(plain).toHaveLength(60);
+    expect(p.added.length).toBeGreaterThan(30);
+    expect(p.added).toEqual(plain.slice(0, p.added.length)); // đủ từng mục, đúng thứ tự
+    expect(p.added.length + p.changed.length + p.removed.length + (p.omitted ?? 0)).toBe(60 + (full?.changed.length ?? 0) + (full?.removed.length ?? 0));
+  });
+
+  it('F12 R2b: màn tin cậy có đủ 60 lệnh; đồng ý bằng hash của danh sách rút gọn → conflict, bằng hash của danh sách đủ → tin cậy', async () => {
+    const { id } = await changed();
+    await env.call('project.fetch', { projectId: id });
+    const info = await env.call('project.trustInfo', { projectId: id });
+    expect(info.commands).toHaveLength(60);
+    expect(info.diff?.added).toHaveLength(60);
+    const partial = commandsHash(required()[0]?.added ?? []);
+    expect(await env.callError('project.trust', { projectId: id, configSha: 'b'.repeat(40), commandsHash: partial })).toMatchObject({ code: 'conflict', reason: 'commands_changed' });
+    const { project } = await env.call('project.trust', { projectId: id, configSha: 'b'.repeat(40), commandsHash: info.commandsHash });
+    expect(project.trust.state).toBe('trusted');
+  });
+
+  it('F12 R2b: bấm tin cậy bản đã xem trong khi lệnh vừa đổi nhiều → báo lệnh đã đổi, trạng thái mới được lưu', async () => {
+    const { id, old } = await changed();
+    const err = await env.callError('project.trust', { projectId: id, configSha: old.configSha, commandsHash: old.commandsHash });
+    expect(err).toMatchObject({ code: 'conflict', reason: 'commands_changed', details: { configSha: 'b'.repeat(40) } });
+    expect(() => assertTrusted(env.services, id)).toThrow(ApiFailure);
+    expect(required()).toHaveLength(1);
+  });
+
+  it('project kẹt từ bản app trước (event quá trần, trạng thái chưa lưu) → Fetch lại chạy được', async () => {
+    const { id } = await changed();
+    // Bản trước ném lỗi ở event nên cả transaction bị bỏ.
+    const spy = vi.spyOn(env.services.events, 'transact').mockImplementationOnce(() => {
+      throw new Error('payload 8468 byte > 8192');
+    });
+    await expect(env.call('project.fetch', { projectId: id })).rejects.toBeDefined();
+    spy.mockRestore();
+    expect(() => assertTrusted(env.services, id)).not.toThrow(); // chưa lưu gì
+    const { project } = await env.call('project.fetch', { projectId: id });
+    expect(project.trust.state).toBe('needs_retrust');
+    expect(required()[0]?.omitted).toBeGreaterThan(0);
   });
 });

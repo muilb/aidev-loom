@@ -137,8 +137,10 @@ const clip = (s: string): string => {
 /** Văn bản trong backtick: bỏ backtick để không phá khối mã. */
 const code = (s: string): string => `\`${clip(s).replace(/`/g, "'")}\``;
 
-function bullets<T>(items: readonly T[], line: (x: T) => string): string[] {
-  const more = items.length > LIST_MAX ? [`- … và ${items.length - LIST_MAX} mục khác`] : [];
+/** `omitted` = số mục đã bị bỏ trước khi tới đây. */
+function bullets<T>(items: readonly T[], line: (x: T) => string, omitted = 0): string[] {
+  const rest = Math.max(0, items.length - LIST_MAX) + omitted;
+  const more = rest > 0 ? [`- … và ${rest} mục khác`] : [];
   return [...items.slice(0, LIST_MAX).map((x) => `- ${line(x)}`), ...more];
 }
 
@@ -150,7 +152,7 @@ function list<T>(title: string, items: readonly T[], line: (x: T) => string): st
 export function prBody(p: PrProvenance, base: BaseStatus | null): string {
   const out: string[] = [];
   if (base && base.conflicts.length > 0) {
-    out.push('## Xung đột với base', '', `Base đã tiến ${base.aheadBy} commit; các file xung đột:`, ...bullets(base.conflicts, code), '');
+    out.push('## Xung đột với base', '', `Base đã tiến ${base.aheadBy} commit; các file xung đột:`, ...bullets(base.conflicts, code, base.omitted), '');
   }
   out.push('## Nguồn gốc (aidev)', '');
   out.push(`- Phiên bản aidev: ${p.aidevVersion ? code(p.aidevVersion) : 'không rõ'}`);
