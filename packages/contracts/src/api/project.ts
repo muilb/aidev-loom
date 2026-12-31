@@ -36,6 +36,11 @@ export const ProjectSchema = z.strictObject({
    * người dùng bấm mới đổi. Gửi `project.update.baseBranch` (branch này, hoặc giữ nguyên branch đang dùng) thì hết nhắc. Vắng = không có gì để nhắc.
    */
   suggestedBase: BranchNameSchema.optional(),
+  /**
+   * App còn phải hỏi lại `origin` về branch mặc định (F12 R3, T-12-69), nên `suggestedBase` có thể tới sau mà không có lệnh nào của người dùng.
+   * Vắng = không chờ gì, UI không cần đọc lại.
+   */
+  baseUnconfirmed: z.literal(true).optional(),
   lastFetchAt: TimestampSchema.nullable(),
   /** Danh tính git dùng cho commit (F12 R3c); null = thiếu. */
   identity: z.strictObject({ name: z.string().max(200), email: z.string().max(320) }).nullable(),
