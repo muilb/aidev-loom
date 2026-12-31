@@ -88,7 +88,9 @@ const unread: PromptTextOf = () => undefined;
 /** Bước dùng nội dung `.claude/` hoặc CLAUDE.md của repo. */
 export function workflowNeedsPlugin(w: Pick<Workflow, 'steps'>, textOf = unread): boolean {
   return workflowSlashCalls(w, textOf).length > 0
-    || w.steps.some((s) => isAgentStep(s) && ((s.with.skills !== undefined && s.with.skills !== 'off') || s.with.project_instructions === true));
+    || w.steps.some((s) => (isAgentStep(s)
+      ? (s.with.skills !== undefined && s.with.skills !== 'off') || s.with.project_instructions === true
+      : s.uses === 'review' && s.with?.['project_instructions'] === true));
 }
 
 /** Tên lệnh trong plugin của chữ viết sau `/` (có thể kèm tiền tố plugin). */
