@@ -221,7 +221,7 @@ Task in đậm là nơi AC được kiểm trọn; các task khác làm và ki�
 
 ## 4. AC → test
 
-Tên file bỏ đuôi `.test.ts` / `.test.tsx` / `.e2e.ts`; phần trước dấu `:` là package (`ui:f17-accept` = `apps/ui/test/f17-accept.test.tsx`, `board:taker` = `packages/services/board/test/taker.test.ts`, `desktop:e2e/…` = `apps/desktop/e2e/…`). "Hai app, trạm thật" là hai app nối một trạm chạy thật. "Tầng" chỉ ghi các tầng ngoài test đơn vị. `trace-check` chỉ kiểm có ID trong tên test; bảng này ghi chỗ đọc.
+Tên file bỏ đuôi `.test.ts` / `.test.tsx` / `.e2e.ts`; phần trước dấu `:` là package (`ui:f17-accept` = `apps/ui/test/f17-accept.test.tsx`, `board:taker` = `packages/services/board/test/taker.test.ts`, `desktop:e2e/…` = `apps/desktop/e2e/…`, `ui:src/…` = file test nằm cạnh code trong `apps/ui/src/…`). "Hai app, trạm thật" là hai app nối một trạm chạy thật. "Tầng" chỉ ghi các tầng ngoài test đơn vị. `trace-check` chỉ kiểm có ID trong tên test; bảng này ghi chỗ đọc. AC-17-62, 63 thêm vào cùng lúc với nút "Nhờ AI review" (T-10-60).
 
 | AC / INV | File test | Tầng |
 |---|---|---|
@@ -231,13 +231,13 @@ Tên file bỏ đuôi `.test.ts` / `.test.tsx` / `.e2e.ts`; phần trước dấ
 | AC-17-04 | `board:start` · `station-board:board/claims` · `station:two-apps/agent-work` · `station:two-apps/work` | hai app, trạm thật |
 | AC-17-05 | `board:accept` · `board:taker` · `station:two-apps/agent-work` · `ui:f17-card-progress` | hai app, trạm thật · giao diện |
 | AC-17-06 | `board:accept` · `board:start` · `board:taker` · `engine-host:board` | engine thật |
-| AC-17-07 | `board:taker` · `station:two-apps/auto-work` · `ui:f17-run-bar` | hai app, trạm thật · giao diện |
+| AC-17-07 | `board-take:take-rules` · `board:taker` · `station:two-apps/auto-work` · `ui:f17-run-bar` | hai app, trạm thật · giao diện |
 | AC-17-08 | `board:run-control` · `desktop:e2e/team-board-auto` · `engine-host:board` · `station:two-apps/auto-work` | bản đóng gói · hai app, trạm thật |
 | AC-17-09 | `board:run-control` · `desktop:e2e/team-board-auto` · `engine-host:board` · `station:two-apps/auto-work` · `ui:f17-run-bar` | bản đóng gói · hai app, trạm thật · giao diện |
-| AC-17-10 | `board:outbox` · `station:http/changes` · `station:http/routes` · `station:two-apps/offline` | hai app, trạm thật |
+| AC-17-10 | `board:outbox` · `station:http/changes` · `station:http/routes` · `station:two-apps/offline` · `station:two-apps/stream-cut` | hai app, trạm thật |
 | AC-17-11 | `board:track` · `station-board:board/claims` · `station:two-apps/offline` · `station:two-apps/work` | hai app, trạm thật |
 | AC-17-12 | `board:start` · `contracts:board/moves` · `station-board:board/claims` · `station:two-apps/work` · `ui:f17-card-actions-model` | hai app, trạm thật · giao diện |
-| AC-17-13 | `engine-host:board-rework` · `station:two-apps/rework` | hai app, trạm thật |
+| AC-17-13 | `board:rework-pr` · `engine-host:board-rework` · `station:two-apps/rework` | hai app, trạm thật |
 | AC-17-14 | `board:edits` · `station:http/routes` · `station:two-apps/agent-privacy` | hai app, trạm thật |
 | AC-17-15 | `board:edits` · `station:two-apps/agent-privacy` | hai app, trạm thật |
 | AC-17-16 | `desktop:engine-link` · `desktop:station-key` · `engine-host:station-key` · `station:two-apps/agent-privacy` | hai app, trạm thật |
@@ -260,14 +260,34 @@ Tên file bỏ đuôi `.test.ts` / `.test.tsx` / `.e2e.ts`; phần trước dấ
 | AC-17-33 | `station:backup/backup` · `station:setup/setup` | đơn vị |
 | AC-17-34 | `desktop:e2e/team-board` · `ui:f17-station-connect` · `ui:f17-station-limits` · `ui:f17-station-settings` | bản đóng gói · giao diện |
 | AC-17-35 | `desktop:e2e/team-board` · `ui:f17-board-screen` · `ui:shell/screen-project` | bản đóng gói · giao diện |
-| AC-17-36 | `board:taker` · `ui:f17-run-bar` | giao diện |
+| AC-17-36 | `board-take:take-rules` · `board:taker` · `ui:f17-run-bar` | giao diện |
 | AC-17-37 | `board-take:take-rules` · `board:run-control` · `board:taker` · `ui:f17-card-progress` | giao diện |
 | AC-17-38 | `board:run-control` · `station:two-apps/auto-work` · `station:two-apps/stop-all` · `ui:f17-run-bar` | hai app, trạm thật · giao diện |
 | AC-17-39 | `board:mirror-many` · `board:taker` | đơn vị |
 | AC-17-40 | `board:release-accept` · `station:two-apps/release` · `ui:f17-accept` | hai app, trạm thật · giao diện |
 | AC-17-41 | `contracts:ui-settings-v2` · `ui:f17-hide-columns` | giao diện |
-| INV-22 | `board:accept` · `board:start` · `contracts:board/board-api` · `ui:f17-accept-model` · `ui:f17-accept` | giao diện |
-| INV-23 | `contracts:board/station-fields` · `station-link:client` · `station:http/routes` | đơn vị |
+| AC-17-42 | `board-take:take-rules` · `board:rework-pr` · `engine-host:board-rework` · `engine-host:pr-fix` · `ui:f17-accept` | engine thật · giao diện |
+| AC-17-43 | `engine-host:board-rework` · `ui:f17-card-feedback` | engine thật · giao diện |
+| AC-17-44 | `board-take:take-rules` · `board:rework-pr` · `engine-host:pr-fix` | engine thật |
+| AC-17-45 | `board:run-control` · `board:taker` · `engine-host:board` · `ui:f17-run-bar` | engine thật · giao diện |
+| AC-17-46 | `board:plan` · `desktop:e2e/sprint-plan` · `station:two-apps/plan` · `ui:f17-plan` · `ui:f17-plan-fake` | bản đóng gói · hai app, trạm thật · giao diện |
+| AC-17-47 | `station:two-apps/plan` · `ui:f17-plan-send` | hai app, trạm thật · giao diện |
+| AC-17-48 | `board-plan:send` · `board:plan` · `station:two-apps/plan` · `ui:f17-plan` · `ui:f17-plan-fake` · `ui:f17-plan-model` | hai app, trạm thật · giao diện |
+| AC-17-49 | `board-plan:send` · `board:plan` · `desktop:e2e/sprint-plan` · `station:two-apps/plan` · `ui:f17-plan-send` | bản đóng gói · hai app, trạm thật · giao diện |
+| AC-17-50 | `board-plan:send` · `desktop:e2e/sprint-plan` · `station:two-apps/plan` · `ui:f17-plan-send` | bản đóng gói · hai app, trạm thật · giao diện |
+| AC-17-51 | `board-plan:send` · `board:plan` · `station:two-apps/plan-cut` · `ui:f17-plan-send` | hai app, trạm thật · giao diện |
+| AC-17-52 | `board-plan:send` · `station:two-apps/plan` · `station:two-apps/plan-cut` · `ui:f17-plan-send` | hai app, trạm thật · giao diện |
+| AC-17-53 | `desktop:e2e/draft-cards` · `provider-claude:board-tools` · `ui:src/screens/sessions/chat/draft-block` | bản đóng gói · giao diện |
+| AC-17-54 | `contracts:board/draft-read` · `ui:src/screens/sessions/chat/draft-block` | giao diện |
+| AC-17-55 | `contracts:board/draft-check` · `contracts:board/draft-read` · `ui:src/screens/board/drafts/DraftsView` · `ui:src/screens/board/drafts/drafts-model` | giao diện |
+| AC-17-56 | `board-drafts:create` · `desktop:e2e/draft-cards` · `station:two-apps/drafts` · `ui:f17-drafts-create` · `ui:f17-drafts-fake` | bản đóng gói · hai app, trạm thật · giao diện |
+| AC-17-57 | `ui:f17-add-menu` · `ui:f17-drafts-connect` · `ui:f17-drafts-create` · `ui:f17-drafts-model` · `ui:src/screens/board/drafts/DraftsView` | giao diện |
+| AC-17-58 | `contracts:board/draft-check` · `ui:src/screens/board/drafts/drafts-model` | giao diện |
+| AC-17-59 | `contracts:board/table-cards` · `contracts:board/table-read` · `ui:src/screens/board/drafts/TableDrafts` · `ui:src/screens/board/drafts/table-model` | giao diện |
+| AC-17-60 | `contracts:board/table-cards` · `ui:src/screens/board/drafts/TableDrafts` · `ui:src/screens/board/drafts/table-model` | giao diện |
+| AC-17-61 | `contracts:board/suggest` · `ui:f17-suggest` | giao diện |
+| INV-22 | `board:accept` · `board:rework-pr` · `board:start` · `contracts:board/board-api` · `station:two-apps/plan` · `ui:f17-accept` · `ui:f17-accept-model` | hai app, trạm thật · giao diện |
+| INV-23 | `board-plan:send` · `contracts:board/station-fields` · `station-link:client` · `station:http/routes` | đơn vị |
 | INV-24 | `board:start` · `contracts:board/station-api` · `contracts:board/station-fields` · `station-board:board/claims` · `station:two-apps/work` · `store:schema008` | hai app, trạm thật |
 
 ### AC-17-36 đến AC-17-41: phần đã kiểm và phần chưa có test
