@@ -171,6 +171,7 @@ export function handlerRegistrars(deps: RegistrarDeps): readonly HandlerRegistra
   const agentConfig = (r: KernelRouter) => projectAgentConfig(r.services, { config: git ? gitConfigReader(git, onError ?? (() => {})) : undefined, appVersion, onError });
   const project: HandlerRegistrar = git
     ? (r) => registerProjectHandlers(r, {
+      onError,
       checkRoles: implementerChainCheck(r.services, agentConfig(r)),
       repo: createRepoInspector({ git: git.git, mutex: git.mutex }),
       config: gitConfigReader(git, onError ?? (() => {})),
