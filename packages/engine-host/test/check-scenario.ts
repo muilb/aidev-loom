@@ -55,7 +55,7 @@ export const PR_STEP = { id: 'pr', uses: 'git.pr' };
 
 const workflow = (id: string, steps: readonly object[]) => JSON.stringify({ schema: 'aidev/workflow@1', id, title: id, workspace: 'worktree', input: { request: 'required' }, steps });
 
-export interface Turn { step: string; attempt: number; prompt: string; cwd: string; model: string; /** Chỉ dẫn hệ thống app thêm cho lượt. */ system: string; /** Số ảnh đính kèm lượt nhận. */ images: number; /** Phiên SDK mà lượt tiếp tục. */ resume?: string | undefined }
+export interface Turn { step: string; attempt: number; prompt: string; cwd: string; model: string; /** Chỉ dẫn hệ thống app thêm cho lượt. */ system: string; /** Số ảnh đính kèm lượt nhận. */ images: number; /** Phiên SDK mà lượt tiếp tục. */ resume?: string | undefined; /** Nội dung cần giữ khi SDK nén (F06 R16). */ keep?: (() => Promise<string>) | undefined }
 /** Lượt agent: ghi file vào worktree. */
 export type Agent = (t: Turn) => Files | undefined;
 
@@ -129,7 +129,7 @@ export async function scenario(o: ScenarioOptions) {
   const providers = createProviderRegistry();
   const script = (input: AgentRunInput): FakeStep[] => {
     const at = ref.engine ? runningAgentStep(ref.engine.services.db, input.cwd) : null;
-    const turn: Turn = { step: at?.stepId ?? '?', attempt: at?.attempt ?? 0, prompt: input.prompt, cwd: input.cwd, model: input.model, system: input.systemAppend ?? '', images: input.attachments?.length ?? 0, resume: input.resumeSessionId };
+    const turn: Turn = { step: at?.stepId ?? '?', attempt: at?.attempt ?? 0, prompt: input.prompt, cwd: input.cwd, model: input.model, system: input.systemAppend ?? '', images: input.attachments?.length ?? 0, resume: input.resumeSessionId, keep: input.compactNote };
     turns.push(turn);
     put(input.cwd, o.agent(turn) ?? {});
     return turnEvents(input, o.say?.(turn));
