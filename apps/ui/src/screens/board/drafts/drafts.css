@@ -90,3 +90,47 @@
   border-top: 1px solid var(--border);
   background: var(--bg);
 }
+
+/* Bước ghép cột (T-17-93). */
+.dr-read,
+.dr-columns {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(16rem, 100%), 1fr));
+  gap: var(--space-3);
+}
+
+.dr-columns,
+.dr-plain {
+  padding: 0;
+  list-style: none;
+}
+
+.dr-plain {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  overflow-wrap: anywhere;
+}
+
+.dr-view section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.dr-view h3 {
+  margin: 0;
+  font-size: inherit;
+}
+
+.dr-example {
+  max-height: 4.5em;
+  margin-top: var(--space-1);
+  overflow: hidden auto;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.dr-keep {
+  margin-inline-start: var(--space-2);
+}

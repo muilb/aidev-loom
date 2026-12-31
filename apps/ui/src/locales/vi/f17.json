@@ -656,10 +656,54 @@
     "unknown": "Chưa đếm được hết thẻ máy này giữ."
   },
   "table": {
+    "intro": "Mỗi hàng thành một thẻ nháp để bạn xem lại. Chưa có gì lên bảng cho tới khi bạn bấm tạo.",
+    "paste": "Bảng",
+    "pasteHint": "Dán ô chép từ Excel, bảng hoặc danh sách Markdown, hay nội dung CSV.",
+    "next": "Tiếp tục",
+    "openFile": "Mở file CSV hoặc Markdown",
     "backToMatch": "Quay lại ghép cột",
-    "use": {
-      "assignee": "Người phụ trách"
+    "file": {
+      "utf16": "App không đọc được file này. Mở bằng Excel rồi lưu lại dạng \"CSV UTF-8\".",
+      "not_text": "Đây không phải file chữ. File Excel hay Word thì chép bảng rồi dán vào đây.",
+      "too_big": "File quá lớn. Chia nhỏ rồi mở lại.",
+      "unreadable": "Không đọc được file. Kiểm tra file còn đó và không bị khoá, rồi mở lại."
     },
+    "encoding": "Bảng mã",
+    "encodings": {
+      "utf-8": "UTF-8",
+      "shift_jis": "Shift-JIS (tiếng Nhật)"
+    },
+    "format": "Cách đọc",
+    "formats": {
+      "tab": "Ô chép từ Excel (tab)",
+      "comma": "CSV, ngăn bằng dấu phẩy",
+      "semicolon": "CSV, ngăn bằng dấu chấm phẩy",
+      "markdown_table": "Bảng Markdown",
+      "markdown_list": "Danh sách Markdown"
+    },
+    "header": "Dòng tên cột",
+    "noHeader": "Không có",
+    "headerRow": "Dòng {{at}}: {{text}}",
+    "columns": "Cột nào vào ô nào",
+    "columnsHint": "Chữ dưới mỗi cột lấy từ dòng {{at}} làm ví dụ.",
+    "unnamed": "Cột {{n}}",
+    "blank": "(trống)",
+    "use": {
+      "none": "Chưa dùng",
+      "title": "Tiêu đề",
+      "request": "Yêu cầu",
+      "criteria": "Điều kiện xong",
+      "size": "Cỡ",
+      "assignee": "Người phụ trách",
+      "workflow": "Workflow",
+      "append": "Thêm vào yêu cầu"
+    },
+    "unused": "Cột chưa dùng tới",
+    "appendColumn": "Thêm vào yêu cầu: {{column}}",
+    "names": "Những người này là ai?",
+    "namesHint": "Tên không khớp đúng một thành viên. Trả lời một lần cho mỗi tên.",
+    "nameIn": "{{name}} ({{count}} thẻ)",
+    "nobody": "Để trống người phụ trách",
     "aside": "Dòng không thành thẻ",
     "asideRow": "Dòng {{at}}, {{reason}}:",
     "asideMore": "và {{count}} dòng nữa.",
