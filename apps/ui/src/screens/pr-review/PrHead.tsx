@@ -6,6 +6,7 @@ import { useTranslation } from 'react-i18next';
 import { PrLink } from '../../components/PrLink.tsx';
 import { useEngine } from '../../engine/EngineProvider.tsx';
 import { toApiError } from '../../engine/transport.ts';
+import { PostButton } from './PostButton.tsx';
 import './pr-review.css';
 
 type FromPr = NonNullable<SessionDetail['fromPr']>;
@@ -18,7 +19,7 @@ function stateOf(read: ApiOutput<'pr.source'> | undefined, failed: boolean, head
   return read.error === 'pr_not_open' ? 'closed' : 'unknown';
 }
 
-function Head({ projectId, pr }: { projectId: string; pr: FromPr }) {
+function Head({ projectId, pr, session }: { projectId: string; pr: FromPr; session: SessionDetail }) {
   const { t } = useTranslation('f10');
   const engine = useEngine();
   const q = useQuery({
@@ -33,11 +34,12 @@ function Head({ projectId, pr }: { projectId: string; pr: FromPr }) {
       <PrLink url={pr.prUrl} />
       <span role="status" className={state === 'moved' ? undefined : 'sh-meta'}>{t(`result.state.${state}`)}</span>
       <button type="button" className="sh-btn" disabled={q.isFetching} onClick={() => void q.refetch()}>{t('picker.reload')}</button>
+      <PostButton session={session} />
     </div>
   );
 }
 
 export function PrHead({ session }: { session: SessionDetail }) {
   const { fromPr, projectId } = session;
-  return fromPr && projectId !== null ? <Head projectId={projectId} pr={fromPr} /> : null;
+  return fromPr && projectId !== null ? <Head projectId={projectId} pr={fromPr} session={session} /> : null;
 }
