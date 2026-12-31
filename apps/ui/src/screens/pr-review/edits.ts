@@ -1,4 +1,4 @@
-// Người dùng đã chọn và sửa gì ở màn "Đăng lên PR". File riêng để nút mở màn không kéo theo phần soạn chữ.
+// Người dùng đã chọn và sửa gì ở màn "Đăng lên PR".
 /** Giữ khi đọc lại PR và khi đóng rồi mở lại hộp: GitHub từ chối thì không mất gì (AC-10-60). */
 export interface Edits {
   /** Theo `pickKey` của `post-model.ts`. */

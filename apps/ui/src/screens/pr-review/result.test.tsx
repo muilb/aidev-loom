@@ -99,6 +99,7 @@ describe('màn kết quả của session bắt đầu từ PR (T-10-61)', () => 
     screen.getByText('src/x⟨U+202E⟩.ts');
     screen.getByText('và 1 file nữa');
     await user.click(screen.getByRole('button', { name: 'Sao chép Markdown' }));
+    await screen.findByText('Đã sao chép.');
     const text = await navigator.clipboard.readText();
     expect(text.split('\n')).toEqual(['Nhận xét của AI cho PR #12, commit c0ffee1', '', line, '', '- `src/a.ts:2` **critical**: Thiếu kiểm rỗng `@an`', '- `src/a.ts:3` **major**: Tên chưa rõ', '- `src/a.ts:4` **major**: Trùng']);
   });

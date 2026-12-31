@@ -1,4 +1,4 @@
-// Màn "Đăng lên PR" (F10 R21–R23; T-10-65): chọn, sửa, xem đúng chữ sẽ gửi, rồi tự bấm. Nạp khi mở (`PostButton`).
+// Màn "Đăng lên PR" (F10 R21–R23; T-10-65): chọn, sửa, xem đúng chữ sẽ gửi, rồi tự bấm.
 import { type ApiOutput, type PrReviewDraft, type SessionDetail } from '@aidev/contracts';
 import { Dialog } from 'radix-ui';
 import { useTranslation } from 'react-i18next';
@@ -13,6 +13,7 @@ import { PostActions } from './PostActions.tsx';
 import { PostItem } from './PostItem.tsx';
 import { PostPreview } from './PostPreview.tsx';
 import { usePrPost } from './usePrPost.ts';
+import './post.css';
 
 export interface PostDialogProps {
   sessionId: SessionDetail['id'];
