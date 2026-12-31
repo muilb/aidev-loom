@@ -75,12 +75,14 @@ export type PrSource = z.infer<typeof PrSourceSchema>;
 /** Danh sách file PR đổi đã đủ. Chưa đủ thì không được đồng ý chạy bước `check`: có thể còn file cần xem kỹ chưa hiện (R20, R8b). */
 export const prFilesComplete = (s: Pick<PrSource, 'files' | 'changedFiles'>): boolean => s.files.length >= s.changedFiles;
 
-/** Vì sao một workflow không dùng được với session bắt đầu từ PR (R20); đọc từ khai báo bước, không theo tên workflow. */
-export const PR_WORKFLOW_BLOCKS = ['writes_files', 'git_commit', 'git_pr', 'fanout', 'loop_input', 'no_worktree', 'no_request'] as const;
+/** Vì sao một workflow không dùng được với session bắt đầu từ PR (R20); đọc từ khai báo bước, không theo tên workflow. `step_type`: loại bước chưa khai là dùng được (`prStepUse`). */
+export const PR_WORKFLOW_BLOCKS = ['step_type', 'writes_files', 'git_commit', 'git_pr', 'fanout', 'loop_input', 'no_worktree', 'no_request'] as const;
 export type PrWorkflowBlock = (typeof PR_WORKFLOW_BLOCKS)[number];
 export const PrWorkflowRuleSchema = z.strictObject({
   /** null = dùng được. */
   block: z.enum(PR_WORKFLOW_BLOCKS).nullable(),
+  /** Bước đầu tiên gây ra `block`; vắng khi lý do nằm ở cả workflow (`no_worktree`, `no_request`). */
+  step: z.strictObject({ id: z.string().min(1).max(200), uses: z.string().min(1).max(200) }).optional(),
   /** Có bước `check`, tức là sẽ chạy code của PR: phải được đồng ý, và không dùng được với PR từ bản fork. */
   checks: z.boolean(),
 });
