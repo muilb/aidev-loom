@@ -66,6 +66,19 @@ describe('adapters/git — readPr (T-10-35)', () => {
     expect([r.approved, r.changesRequested, r.items.map((i) => i.id)]).toEqual([1, 0, ['a']]);
   });
 
+  it('AC-10-61: bản review có dòng mã của app → phần chung và góp ý theo dòng của bản đó là của AI, không chọn sẵn; người khác, kể cả người trả lời AI, vẫn chọn sẵn', async () => {
+    const mark = '<!-- aidev-review:01J00000000000000000000001 -->';
+    const of = (reviewId: string) => ({ pullRequestReview: { id: reviewId } });
+    const r = await reading({
+      reviews: page([review('ai', 1, user('chi'), 'COMMENTED', `AI review qua aidev.\n\n${mark}\n`), review('nguoi', 2, user('chi'), 'COMMENTED', `${mark}\nTôi chép lại dòng trên.`)]),
+      reviewThreads: page([thread('t1', [line('dong-ai', 3, user('chi'), of('ai')), line('tra-loi', 4, user('an'), of('khac'))]), thread('t2', [line('dong-nguoi', 5, user('chi'), of('nguoi'))])]),
+    });
+    expect(r.items.filter((i) => i.ai).map((i) => i.id)).toEqual(['ai', 'dong-ai']);
+    expect(byId(r.items).ai?.body).toBe('AI review qua aidev.');
+    expect(byId(r.items).nguoi?.body).toContain(mark);
+    expect(r.items.filter((item) => isNewFeedback({ item, given: null })).map((i) => i.id)).toEqual(['nguoi', 'tra-loi', 'dong-nguoi']);
+  });
+
   it('bản nháp chưa gửi của người đang đăng nhập không phải góp ý', async () => {
     const r = await reading({ reviews: page([review('nhap', 1, user('an'), 'PENDING')]), reviewThreads: page([thread('t', [line('nhap-dong', 1, user('an'), { state: 'PENDING' })])]) });
     expect(r.items).toEqual([]);

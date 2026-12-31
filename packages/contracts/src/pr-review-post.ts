@@ -25,6 +25,9 @@ export const prReviewMarker = (postId: string): string => `<!-- aidev-review:${p
  */
 export const prReviewMarkerId = (body: string): string | null => MARKER_LINE.exec(body.trimEnd().split('\n').at(-1)?.trim() ?? '')?.[1] ?? null;
 
+/** Phần chung của một bản do app đăng, bỏ dòng mã; bản khác thì để nguyên. */
+export const withoutPrReviewMarker = (body: string): string => (prReviewMarkerId(body) === null ? body : body.trimEnd().split('\n').slice(0, -1).join('\n').trimEnd());
+
 /** Chữ người dùng có dạng dòng mã thì làm mất hiệu lực, để phần chung chỉ có đúng một dòng mã. */
 const disarmMarkers = (text: string): string => text.replace(/(<!--\s*aidev-review)\s*:/g, '$1 :');
 

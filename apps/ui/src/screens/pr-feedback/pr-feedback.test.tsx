@@ -64,6 +64,18 @@ describe('dòng góp ý ở header', () => {
     expect((await screen.findByRole('button', { name: 'Xem góp ý' })).parentElement?.textContent).toBe('1 người yêu cầu sửaXem góp ý');
   });
 
+  it('AC-10-61: góp ý do AI đăng mang nhãn "AI", không chọn sẵn, không tính là mới; chọn rồi giao được', async () => {
+    const { ui, user, give, started } = await open({ entries: [fakeEntry(1, { ai: true, body: 'AI: thiếu test' }), fakeEntry(2)] });
+    expect(screen.getByText('1 góp ý mới')).toBeTruthy();
+    expect(ui.getAllByText('AI')).toHaveLength(1);
+    expect(checked(ui).slice(0, 2)).toEqual([false, true]);
+    await user.click(ui.getAllByRole('checkbox')[0] as HTMLElement);
+    await user.click(ui.getAllByRole('checkbox')[1] as HTMLElement);
+    expect(preview(ui)).toContain('AI: thiếu test');
+    await user.click(give());
+    expect(started()).toMatchObject([{ items: [{ id: 'C_1' }] }]);
+  });
+
   it('AC-03-29: góp ý bị sửa sau khi giao → tính là mới, có nhãn đã đổi, không chọn sẵn', async () => {
     const { ui } = await open({ entries: [fakeEntry(1, {}, { sessionId: S.id, changed: true })] });
     expect(screen.getByText('1 góp ý mới')).toBeTruthy();
