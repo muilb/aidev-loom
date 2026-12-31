@@ -31,8 +31,18 @@ const disarmMarkers = (text: string): string => text.replace(/(<!--\s*aidev-revi
 const FENCE = /^ {0,3}(`{3,}|~{3,})/;
 /** Đoạn mã trong dòng: hai dãy dấu mã dài bằng nhau. Chỉ tìm trong một đoạn văn, vì đoạn mã không kéo dài qua dòng trống. */
 const CODE = /(?<!`)(`+)(?!`)[\s\S]*?(?<!`)\1(?!`)/g;
-/** `@` viết thẳng hoặc viết bằng mã ký tự, GitHub đều coi là nhắc người. Đứng sau chữ hoặc số thì là email, để nguyên. */
-const MENTION = /(?<![\p{L}\p{N}])(?:@|&#0*64;|&#[xX]0*40;|&commat;)([A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?(?:\/[A-Za-z0-9][A-Za-z0-9._-]*)?)/gu;
+/**
+ * `@` viết thẳng hoặc viết bằng mã ký tự, GitHub đều coi là nhắc người. Đứng sau chữ hoặc số thì là email, để nguyên. Tên viết liền nhau
+ * (`@a@b`) lấy cả chuỗi: bọc riêng tên đầu thì tên sau thành một lời nhắc mới.
+ */
+const MENTION = /(?<![\p{L}\p{N}])(@|&#0*64;|&#[xX]0*40;|&commat;)([A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?(?:\/[A-Za-z0-9][A-Za-z0-9._-]*)?(?:(?:@|&#0*64;|&#[xX]0*40;|&commat;)[A-Za-z0-9][A-Za-z0-9-]*)*)/gu;
+/** Ký tự ẩn (WORD JOINER) chèn giữa `@` và tên ở chỗ hàm coi là mã. */
+export const MENTION_BREAK = '\u2060';
+/**
+ * Chỗ hàm coi là mã: không thêm dấu mã, chỉ tách `@` khỏi tên bằng ký tự ẩn. GitHub ngắt khối mã ở nhiều chỗ hàm này không đoán được (danh
+ * sách, bảng, tiêu đề, trích dẫn), nên đoán sai cũng không nhắc ai.
+ */
+const breakMentions = (code: string): string => code.replace(MENTION, `$1${MENTION_BREAK}$2`);
 
 /** Một đoạn văn ngoài khối mã: bọc `@tên` bằng dãy dấu mã dài hơn mọi dấu mã lẻ trong đoạn, để dấu lẻ không ghép được với dấu vừa thêm. */
 function quoteParagraph(text: string): string {
@@ -46,12 +56,12 @@ function quoteParagraph(text: string): string {
   plain.push(text.slice(from));
   const stray = Math.max(0, ...plain.flatMap((part) => [...part.matchAll(/`+/g)].map((run) => run[0].length)));
   const tick = '`'.repeat(stray + 1);
-  return plain.map((part, i) => part.replace(MENTION, `${tick}@$1${tick}`) + (spans[i]?.[0] ?? '')).join('');
+  return plain.map((part, i) => part.replace(MENTION, `${tick}@$2${tick}`) + breakMentions(spans[i]?.[0] ?? '')).join('');
 }
 
 /**
- * Đặt `@tên` trong dấu mã để GitHub không nhắc ai (R21, AC-10-62). Chữ đã nằm trong đoạn mã hoặc khối mã thì để nguyên; email không bị
- * đụng. Khối mã chưa đóng kéo tới hết chữ, như GitHub hiển thị.
+ * Không để GitHub nhắc ai (R21, AC-10-62). `@tên` ở chữ thường được đặt trong dấu mã. `@tên` ở chỗ hàm coi là đoạn mã hoặc khối mã được
+ * tách bằng {@link MENTION_BREAK}. Email không bị đụng. Bản xem trước hiện đúng chữ đã đổi này.
  */
 export function quoteMentions(text: string): string {
   const out: string[] = [];
@@ -64,11 +74,11 @@ export function quoteMentions(text: string): string {
   for (const line of text.split('\n')) {
     const mark = FENCE.exec(line)?.[1];
     if (fence !== null) {
-      out.push(line);
+      out.push(breakMentions(line));
       if (mark?.startsWith(fence) && line.trim() === mark) fence = null;
     } else if (mark !== undefined) {
       flush();
-      out.push(line);
+      out.push(breakMentions(line));
       fence = mark;
     } else if (line.trim() === '') {
       flush();

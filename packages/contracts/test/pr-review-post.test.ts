@@ -1,7 +1,7 @@
 // Đăng nhận xét của AI lên PR: hàm soạn, xếp dòng, trần, `@tên`, khai báo (F10 R21–R23; T-10-63).
 import { describe, expect, it } from 'vitest';
 import {
-  apiEndpoint, apiKind, composePrReview, domainEventPayloadSchema, inPrDiff, PR_REVIEW_POST_LIMITS, type PrReviewItem, prReviewHashInput, prReviewMarker, prReviewMarkerId,
+  apiEndpoint, apiKind, composePrReview, domainEventPayloadSchema, inPrDiff, MENTION_BREAK, PR_REVIEW_POST_LIMITS, type PrReviewItem, prReviewHashInput, prReviewMarker, prReviewMarkerId,
   prReviewPostProblems, prReviewPreselected, prReviewText, quoteMentions, redactSecrets,
 } from '../src/index.ts';
 
@@ -58,20 +58,59 @@ describe('soạn bản review (R21, R22)', () => {
   });
 });
 
-it('AC-10-62: @tên được đặt trong dấu mã; chữ đã trong dấu mã, email và @ đứng riêng thì để nguyên', () => {
-  expect(quoteMentions('Hỏi @binh-le và @team/core nhé, (@an)')).toBe('Hỏi `@binh-le` và `@team/core` nhé, (`@an`)');
-  expect(quoteMentions('@an đầu dòng\n@binh dòng hai')).toBe('`@an` đầu dòng\n`@binh` dòng hai');
-  for (const same of ['đã có `@an` rồi', '```\n@decorator\n```', '~~~ts\n\n@decorator\n', 'gửi an@example.com', 'gửi an&#64;example.com', 'giá @ 5', '``a ` @an``']) expect(quoteMentions(same)).toBe(same);
-  // Review T-10-63: các dạng GitHub vẫn nhắc người.
-  expect(quoteMentions('_@ten_, cc/@ten, xong.@ten')).toBe('_`@ten`_, cc/`@ten`, xong.`@ten`');
-  expect(quoteMentions('mở ` lẻ\n\n@ten ở giữa\n\nđóng ` lẻ')).toBe('mở ` lẻ\n\n`@ten` ở giữa\n\nđóng ` lẻ');
-  expect(quoteMentions('&#64;ten, &#x40;ten, &#064;ten, &commat;ten')).toBe('`@ten`, `@ten`, `@ten`, `@ten`');
-  // Dấu mã lẻ cùng đoạn: bọc bằng dãy dài hơn để dấu lẻ không ghép với dấu vừa thêm.
-  expect(quoteMentions('mở ` lẻ rồi @ten')).toBe('mở ` lẻ rồi ``@ten``');
-  expect(quoteMentions('```\n@trong\n```\n@ngoai')).toBe('```\n@trong\n```\n`@ngoai`');
-  expect(quoteMentions('`@an` và @binh')).toBe('`@an` và `@binh`');
-  expect(compose([item(1, { text: 'Nhờ @binh xem' })]).comments[0]?.body).toBe('**major**: Nhờ `@binh` xem');
-  expect(prReviewText('  @an  ')).toBe('`@an`');
+describe('AC-10-62: không nhắc ai trên GitHub', () => {
+  const B = MENTION_BREAK;
+  const T = '`';
+  const F = '```';
+
+  it('@tên ở chữ thường được đặt trong dấu mã; email và @ đứng riêng thì để nguyên', () => {
+    expect(quoteMentions('Hỏi @binh-le và @team/core nhé, (@an)')).toBe('Hỏi `@binh-le` và `@team/core` nhé, (`@an`)');
+    expect(quoteMentions('@an đầu dòng\n@binh dòng hai')).toBe('`@an` đầu dòng\n`@binh` dòng hai');
+    for (const same of ['gửi an@example.com', 'gửi an&#64;example.com', 'giá @ 5']) expect(quoteMentions(same)).toBe(same);
+    expect(quoteMentions('_@ten_, cc/@ten, xong.@ten')).toBe('_`@ten`_, cc/`@ten`, xong.`@ten`');
+    expect(quoteMentions('&#64;ten, &#x40;ten, &#064;ten, &commat;ten')).toBe('`@ten`, `@ten`, `@ten`, `@ten`');
+    expect(compose([item(1, { text: 'Nhờ @binh xem' })]).comments[0]?.body).toBe('**major**: Nhờ `@binh` xem');
+    expect(prReviewText('  @an  ')).toBe('`@an`');
+  });
+
+  it('tên viết liền nhau lấy cả chuỗi, vì bọc riêng tên đầu thì tên sau thành lời nhắc mới', () => {
+    expect(quoteMentions('@an@binh và @an&#64;binh')).toBe('`@an@binh` và `@an&#64;binh`');
+  });
+
+  it('dấu mã lẻ cùng đoạn: bọc bằng dãy dài hơn để dấu lẻ không ghép với dấu vừa thêm', () => {
+    expect(quoteMentions('mở ` lẻ rồi @ten')).toBe('mở ` lẻ rồi ``@ten``');
+    expect(quoteMentions('mở ` lẻ\n\n@ten ở giữa\n\nđóng ` lẻ')).toBe('mở ` lẻ\n\n`@ten` ở giữa\n\nđóng ` lẻ');
+  });
+
+  it('chỗ hàm coi là mã: không thêm dấu mã, chỉ tách @ khỏi tên bằng ký tự ẩn', () => {
+    expect(quoteMentions('đã có `@an` rồi, `@an` và @binh')).toBe(`đã có ${T}@${B}an${T} rồi, ${T}@${B}an${T} và ${T}@binh${T}`);
+    expect(quoteMentions(`${F}\n@decorator\n${F}\n@ngoai`)).toBe(`${F}\n@${B}decorator\n${F}\n${T}@ngoai${T}`);
+    expect(quoteMentions('~~~ts\n\n@decorator\n')).toBe(`~~~ts\n\n@${B}decorator\n`);
+    expect(quoteMentions('`&#64;an`')).toBe(`${T}&#64;${B}an${T}`);
+  });
+
+  // Review T-10-63: GitHub ngắt khối mã ở những chỗ hàm này coi là còn trong mã. Mỗi dạng, mọi @tên phải được bọc hoặc được tách.
+  it.each([
+    ['khối mã trong danh sách', `- ${F}\n  a\n  ${F}\n- @ten`],
+    ['dấu mã lẻ ở hai gạch đầu dòng liền nhau', `- mở ${T}\n- @ten\n- đóng ${T}`],
+    ['dấu mã lẻ ở tiêu đề rồi tới đoạn văn', `# tiêu đề ${T}\n@ten ${T} đoạn văn`],
+    ['dấu mã lẻ ở trích dẫn rồi tới danh sách', `> trích ${T}\n- @ten ${T}`],
+    ['dấu mã lẻ ở hai ô của bảng', `|a|b|\n|-|-|\n|${T} x|@ten ${T}|`],
+    ['dấu mã lẻ trong chú thích HTML', `<!-- ${T} -->@ten ${T}`],
+    ['dòng mở khối mã có dấu mã trong phần tên', `${F} a${T}b\n@ten`],
+  ])('%s', (_name, text) => {
+    const out = quoteMentions(text);
+    expect(out.replaceAll(`${T}@ten${T}`, '').replaceAll(`@${B}ten`, '')).not.toContain('@ten');
+    expect(out.replaceAll(B, '').replaceAll(`${T}@ten${T}`, '@ten')).toBe(text);
+  });
+
+  it('bản xem trước là chữ đã đổi: soạn hai lần cho cùng một kết quả, và chữ đã đổi không đổi thêm khi soạn lại', () => {
+    const text = `Xem ${T}@an${T} và @binh\n${F}\n@c\n${F}`;
+    const once = prReviewText(text);
+    expect(once).toBe(`Xem ${T}@${B}an${T} và ${T}@binh${T}\n${F}\n@${B}c\n${F}`);
+    expect(prReviewText(once)).toBe(`Xem ${T}@${B}an${T} và ${T}@${B}binh${T}\n${F}\n@${B}c\n${F}`);
+    expect(prReviewText(prReviewText(once))).toBe(prReviewText(once));
+  });
 });
 
 it('AC-10-60: 51 nhận xét, một nhận xét 4 001 ký tự, tổng quá 60 000 → nêu đúng mục vượt, không cắt chữ nào', () => {
