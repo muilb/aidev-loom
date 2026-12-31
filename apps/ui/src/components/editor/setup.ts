@@ -1,7 +1,7 @@
 // Các phần của CodeMirror mà ô soạn dùng (F05 R4, ADR-028).
 import { GLOBAL_SHORTCUTS } from '@aidev/contracts';
 import { autocompletion, closeBrackets, closeBracketsKeymap, completionKeymap, type CompletionSource } from '@codemirror/autocomplete';
-import { defaultKeymap, history, historyKeymap } from '@codemirror/commands';
+import { standardKeymap, deleteLine, indentLess, indentMore, moveLineDown, moveLineUp, simplifySelection, toggleComment, history, historyKeymap } from '@codemirror/commands';
 import { yaml } from '@codemirror/lang-yaml';
 import { bracketMatching, indentOnInput } from '@codemirror/language';
 import { forEachDiagnostic, lintGutter, nextDiagnostic, previousDiagnostic, type Diagnostic } from '@codemirror/lint';
@@ -51,6 +51,20 @@ const jumpAndSay =
     return moved || said.length > 0;
   };
 
+/**
+ * Bộ phím đầy đủ của CodeMirror kéo theo nhiều lệnh hiếm dùng (nhiều con trỏ, chọn theo cú pháp…), nên chỉ lấy bộ cơ bản và các phím hay dùng
+ * khi soạn YAML (trần gói giao diện, ADR-028).
+ */
+const EDIT_KEYS: readonly KeyBinding[] = [
+  { key: 'Mod-[', run: indentLess },
+  { key: 'Mod-]', run: indentMore },
+  { key: 'Mod-/', run: toggleComment },
+  { key: 'Alt-ArrowUp', run: moveLineUp },
+  { key: 'Alt-ArrowDown', run: moveLineDown },
+  { key: 'Shift-Mod-k', run: deleteLine },
+  { key: 'Escape', run: simplifySelection },
+];
+
 /** Phím của app thắng phím có sẵn của CodeMirror, ví dụ Alt+← là quay lại màn trước (F16 R13). */
 const APP_KEYS = new Set(GLOBAL_SHORTCUTS.map((s) => s.keys.replaceAll('+', '-').toLowerCase()));
 const notAppKey = (b: KeyBinding) => !APP_KEYS.has((b.win ?? b.key ?? '').replace('Mod-', 'Ctrl-').toLowerCase());
@@ -68,7 +82,7 @@ export function editorExtensions(o: { label: string; language: 'yaml' | 'text'; 
     EditorState.phrases.of(o.phrases),
     keymap.of([
       { key: 'F8', run: jumpAndSay(nextDiagnostic), shift: jumpAndSay(previousDiagnostic) },
-      ...[...closeBracketsKeymap, ...completionKeymap, ...defaultKeymap, ...historyKeymap].filter(notAppKey),
+      ...[...closeBracketsKeymap, ...completionKeymap, ...standardKeymap, ...EDIT_KEYS, ...historyKeymap].filter(notAppKey),
     ]),
     EditorView.updateListener.of((u) => {
       if (u.docChanged) o.onChange(u.state.doc.toString());

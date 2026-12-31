@@ -159,3 +159,20 @@ it('F16 R13: phím tắt của app không bị ô soạn giữ lại', () => {
   });
   expect(held).toEqual([]);
 });
+
+it('F05 R4: phím soạn thảo hay dùng: thụt dòng, ghi chú, chuyển dòng, xoá dòng, hoàn tác', () => {
+  const { view } = setup([]);
+  view.dispatch({ selection: { anchor: 0 } });
+  const after = (init: KeyboardEventInit & { keyCode: number }) => (press(view, init), view.state.doc.line(1).text);
+  expect(after({ key: ']', keyCode: 221, ctrlKey: true })).toBe('  id: thử');
+  expect(after({ key: '[', keyCode: 219, ctrlKey: true })).toBe('id: thử');
+  expect(after({ key: '/', keyCode: 191, ctrlKey: true })).toBe('# id: thử');
+  expect(after({ key: '/', keyCode: 191, ctrlKey: true })).toBe('id: thử');
+  expect(after({ key: 'ArrowDown', keyCode: 40, altKey: true })).toBe('steps:');
+  expect(after({ key: 'ArrowUp', keyCode: 38, altKey: true })).toBe('id: thử');
+  expect(after({ key: 'K', keyCode: 75, ctrlKey: true, shiftKey: true })).toBe('steps:');
+  expect(view.state.doc.toString()).not.toContain('id: thử');
+  // Các lần sửa sát nhau có thể gộp thành một lần hoàn tác: chỉ cần dòng đã xoá quay lại.
+  press(view, { key: 'z', keyCode: 90, ctrlKey: true });
+  expect(view.state.doc.toString()).toContain('id: thử');
+});
