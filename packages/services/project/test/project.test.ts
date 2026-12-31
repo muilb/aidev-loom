@@ -90,6 +90,71 @@ describe('service-project — project.register (F12 R1)', () => {
     expect(repo.fetches).toEqual([]);
   });
 
+  describe('T-12-69: project thêm lúc origin không trả lời', () => {
+    const add = async () => {
+      setup();
+      repo.add(ROOT, { remoteDefaultBranch: null, remoteReachable: false, headBranch: 'dev' });
+      return (await env.call('project.register', { path: ROOT })).project;
+    };
+    const listed = async () => (await env.call('projects.list', {})).items[0]?.project;
+
+    it('origin trả lời branch khác → nhắc, không tự đổi, chỉ hỏi một lần; chọn đổi thì hết nhắc và ghi Audit', async () => {
+      const p = await add();
+      expect(p.suggestedBase).toBeUndefined();
+      await expect(env.call('project.fetch', { projectId: p.id })).rejects.toMatchObject({ error: { reason: 'fetch_failed' } });
+      expect([repo.asked, repo.fetches.length, (await listed())?.suggestedBase]).toEqual([1, 0, undefined]);
+
+      repo.add(ROOT, { remoteDefaultBranch: 'trunk' });
+      const fetched = (await env.call('project.fetch', { projectId: p.id })).project;
+      expect(fetched).toMatchObject({ baseBranch: 'dev', suggestedBase: 'trunk' });
+      await env.call('project.fetch', { projectId: p.id });
+      expect([repo.asked, repo.fetches.map((f) => f.branch)]).toEqual([2, ['dev', 'dev']]);
+      // Sửa tên hay cấu hình không phải là đã chọn branch.
+      expect((await env.call('project.update', { projectId: p.id, name: 'Tên khác' })).project.suggestedBase).toBe('trunk');
+
+      const moved = (await env.call('project.update', { projectId: p.id, baseBranch: 'trunk' })).project;
+      expect(moved.baseBranch).toBe('trunk');
+      expect(moved.suggestedBase).toBeUndefined();
+    });
+
+    it('branch đoán không có trên origin → fetch lỗi mà vẫn nhắc', async () => {
+      const p = await add();
+      repo.add(ROOT, { remoteDefaultBranch: 'trunk' });
+      repo.fetchOk = false;
+      await expect(env.call('project.fetch', { projectId: p.id })).rejects.toMatchObject({ error: { reason: 'fetch_failed' } });
+      expect(await listed()).toMatchObject({ baseBranch: 'dev', suggestedBase: 'trunk' });
+    });
+
+    it('chọn giữ branch đang dùng → hết nhắc, không ghi event', async () => {
+      const p = await add();
+      repo.add(ROOT, { remoteDefaultBranch: 'trunk' });
+      await env.call('project.fetch', { projectId: p.id });
+      const count = () => env.services.db.prepare('SELECT count(*) AS n FROM events').get<{ n: number }>()?.n;
+      const before = count();
+      const kept = (await env.call('project.update', { projectId: p.id, baseBranch: 'dev' })).project;
+      expect([kept.baseBranch, kept.suggestedBase, (await listed())?.suggestedBase, count()]).toEqual(['dev', undefined, undefined, before]);
+    });
+
+    it.each([['trùng branch đang dùng', 'dev'], ['không có branch mặc định', null], ['tên không hợp lệ', 'main~1']])('origin trả lời: %s → không nhắc', async (_n, branch) => {
+      const p = await add();
+      repo.add(ROOT, { remoteDefaultBranch: branch });
+      expect((await env.call('project.fetch', { projectId: p.id })).project.suggestedBase).toBeUndefined();
+    });
+
+    it('người dùng tự đổi branch trước khi nối lại được → không hỏi, không nhắc; project thêm lúc có mạng cũng vậy', async () => {
+      const p = await add();
+      await env.call('project.update', { projectId: p.id, baseBranch: 'release' });
+      repo.add(ROOT, { remoteDefaultBranch: 'trunk' });
+      expect((await env.call('project.fetch', { projectId: p.id })).project.suggestedBase).toBeUndefined();
+      const other = path.resolve('D:/repos/khác');
+      repo.add(other);
+      const online = (await env.call('project.register', { path: other })).project;
+      repo.add(other, { remoteDefaultBranch: 'trunk' });
+      expect((await env.call('project.fetch', { projectId: online.id })).project.suggestedBase).toBeUndefined();
+      expect(repo.asked).toBe(0);
+    });
+  });
+
   it('review #261: branch mặc định remote / branch hiện tại không phải tên branch hợp lệ → coi như không có, không fetch', async () => {
     setup();
     repo.add(ROOT, { remoteDefaultBranch: 'main~1', headBranch: 'dev' });

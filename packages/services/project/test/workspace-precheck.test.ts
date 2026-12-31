@@ -128,7 +128,7 @@ async function setup(repoOver: Record<string, unknown> = {}) {
   const a = await env.call('project.register', { path: A });
   await env.call('project.trust', { projectId: a.project.id, configSha: a.trust.configSha, commandsHash: a.trust.commandsHash });
   const ws = fakeWorkspace();
-  const real = createProjectGate(env.services, { config: cfg.port, appVersion: '2.1.0', workspace: ws.port });
+  const real = createProjectGate(env.services, { config: cfg.port, appVersion: '2.1.0', workspace: ws.port, repo });
   const entry = (workflow: Workflow) => ({ workflow, source: 'built-in' as const, hash: '' });
   const gate = {
     real,
@@ -152,7 +152,7 @@ async function setup(repoOver: Record<string, unknown> = {}) {
     const state = m.trustedCommandsHash === null ? 'untrusted' : m.trustedCommandsHash === m.currentCommandsHash ? 'trusted' : 'needs_retrust';
     return { lastFetchAt: m.lastFetchAt, fetchedBase: m.fetchedBase, trust: { state }, health: healthOf(row) };
   };
-  return { gate, cfg, ws, id: a.project.id, project };
+  return { gate, cfg, ws, repo, store, id: a.project.id, project };
 }
 
 const blockedOf = (r: { blocked: ApiFailure | null }) => r.blocked?.error ?? null;
@@ -174,6 +174,23 @@ describe('service-project — tiền kiểm workspace khi tạo session (T-10-08
     expect(cfg.reads).toContain(`doc ${NEW} .aidev/checks.yaml`);
     expect(cfg.reads.filter((x) => x.startsWith('read ')).every((x) => x === `read ${NEW}`)).toBe(true);
     expect(cfg.reads.some((x) => x.startsWith('doc main ') || x === 'doc origin/main .aidev/checks.yaml')).toBe(false);
+  });
+
+  it('T-12-69: project thêm lúc origin không trả lời → tạo session fetch được thì hỏi lại branch mặc định một lần; hỏi lỗi không chặn session', async () => {
+    const { gate, ws, repo, store, id } = await setup({ remoteReachable: false });
+    const create = async () => (await gate.prepare({ projectId: id, workflow: wf(AGENT), writes: false })).blocked;
+    const suggested = () => store.get(id)?.meta.suggestedBase;
+    repo.add(A, { remoteDefaultBranch: 'trunk' });
+    ws.state.fetchFails = true;
+    await create();
+    expect(repo.asked, 'chưa fetch được thì không hỏi').toBe(0);
+    ws.state.fetchFails = false;
+    const { remoteDefault } = repo;
+    repo.remoteDefault = () => Promise.reject(new Error('git hỏng'));
+    expect([await create(), suggested()]).toEqual([null, null]);
+    repo.remoteDefault = remoteDefault;
+    expect([await create(), await create(), suggested(), repo.asked]).toEqual([null, null, 'trunk', 1]);
+    expect(store.get(id)?.meta.baseBranch).toBe('main');
   });
 
   it('AC-10-46 (F10 R18): bắt đầu từ PR → base là điểm rẽ của PR, mọi file .aidev/ đọc ở branch base của project; submodule, LFS của PR không tính', async () => {

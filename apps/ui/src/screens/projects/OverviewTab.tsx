@@ -8,6 +8,7 @@ import { SaveBar } from '../../components/SaveBar.tsx';
 import { toApiError } from '../../engine/transport.ts';
 import { intlLocale, isLanguage } from '../../i18n/i18n.ts';
 import { editField, useDraft } from '../../shell/drafts.ts';
+import { BaseNotice } from './BaseNotice.tsx';
 import { Card, Field } from './Card.tsx';
 import { useProjectCommand, useRefreshBadges } from './hooks.ts';
 import { NamespaceField, namespaceValid } from './NamespaceField.tsx';
@@ -45,7 +46,8 @@ function useSettingsForm(project: Project) {
     const input = {
       projectId: project.id,
       ...(name.trim() ? { name: name.trim() } : {}),
-      ...(base.trim() ? { baseBranch: base.trim() } : {}),
+      // Gửi branch là đã chọn branch (hết nhắc, T-12-69), nên chỉ gửi khi ô này được sửa.
+      ...(edits.value.base !== undefined && base.trim() ? { baseBranch: base.trim() } : {}),
       ...(namespace.dirty ? { settings: { namespace: namespace.value.trim() || null } } : {}),
     };
     // Lỗi hiện qua `update.isError`; bản nháp giữ nguyên.
@@ -179,6 +181,7 @@ export function OverviewTab({ project, onRemoved }: { project: Project; onRemove
   return (
     <div className="pj-cards">
       <TrustRow key={`trust-${project.id}`} project={project} />
+      {project.suggestedBase !== undefined && <BaseNotice key={`base-${project.id}`} project={project} suggested={project.suggestedBase} />}
       <Card title={t('projects.overview.git')}>
         <dl className="pj-rows">
           <div className="pj-field">

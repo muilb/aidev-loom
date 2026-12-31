@@ -1,0 +1,67 @@
+// @vitest-environment jsdom
+// T-12-69 (F12 R3): project thêm lúc remote không trả lời, sau đó remote cho biết branch mặc định khác → tab Tổng quan nhắc, người dùng chọn.
+import { ApiFailure, apiError } from '@aidev/contracts';
+import { cleanup, screen, waitFor, within } from '@testing-library/react';
+import { userEvent } from '@testing-library/user-event';
+import { afterEach, describe, expect, it } from 'vitest';
+import type { FakeHandlers } from '../src/dev/fake-engine.ts';
+import { FAKE_PROJECT_IDS, createFakeProjects, defaultFakeProjects } from '../src/screens/projects/fake.ts';
+import { renderInShell, seededSettings } from './f12-shell-harness.tsx';
+
+afterEach(cleanup);
+const { webShop: WEB } = FAKE_PROJECT_IDS;
+
+async function setup(lng: 'vi' | 'ja' = 'vi', over: FakeHandlers = {}, suggestedBase: string | null = 'trunk') {
+  const store = createFakeProjects(defaultFakeProjects().map((p) => (p.id === WEB && suggestedBase !== null ? { ...p, suggestedBase } : p)));
+  const { engine } = await renderInShell({ ...store.handlers, ...seededSettings({ lastScreen: 'projects', projects: { projectId: WEB, tab: 'overview' } }, lng).handlers, ...over }, lng);
+  const name = lng === 'vi' ? 'Branch base mặc định' : '既定のベースブランチ';
+  await screen.findByRole('textbox', { name: lng === 'vi' ? 'Tên hiển thị' : '表示名' });
+  const sent = () => engine.calls.filter((c) => c.name === 'project.update' || c.name === 'project.fetch').map((c) => [c.name, c.input]);
+  return { sent, name, notice: () => screen.queryByRole('region', { name }), user: userEvent.setup() };
+}
+
+describe('nhắc khi branch mặc định của remote khác branch đang dùng', () => {
+  it('nói rõ hai branch và lý do, chưa bấm thì chưa gửi gì; bấm "Đổi sang trunk" → đổi rồi fetch, hết nhắc', async () => {
+    const { notice, sent, user } = await setup();
+    const box = within(notice() as HTMLElement);
+    expect(box.getByText('Branch mặc định của remote là "trunk", project này đang dùng "main".')).toBeTruthy();
+    expect(box.getByText('Lúc thêm project, remote không trả lời nên app chọn branch theo dữ liệu trên máy.')).toBeTruthy();
+    expect(sent()).toEqual([]);
+    await user.click(box.getByRole('button', { name: 'Đổi sang trunk' }));
+    await waitFor(() => expect(notice()).toBeNull());
+    await waitFor(() => expect(sent()).toEqual([['project.update', { projectId: WEB, baseBranch: 'trunk' }], ['project.fetch', { projectId: WEB }]]));
+    expect(screen.getByRole('textbox', { name: 'Branch base mặc định' })).toHaveProperty('value', 'trunk');
+  });
+
+  it('"Giữ main" → hết nhắc, không fetch', async () => {
+    const { notice, sent, user } = await setup();
+    await user.click(screen.getByRole('button', { name: 'Giữ main' }));
+    await waitFor(() => expect(notice()).toBeNull());
+    expect(sent()).toEqual([['project.update', { projectId: WEB, baseBranch: 'main' }]]);
+  });
+
+  it('chỉ sửa tên rồi Lưu → không gửi branch, lời nhắc còn nguyên', async () => {
+    const { notice, sent, user } = await setup();
+    await user.type(screen.getByRole('textbox', { name: 'Tên hiển thị' }), ' 2');
+    await user.click(screen.getByRole('button', { name: /^Lưu/ }));
+    await waitFor(() => expect(sent()).toEqual([['project.update', { projectId: WEB, name: 'web-shop 2' }]]));
+    expect(notice()).not.toBeNull();
+  });
+
+  it('đổi lỗi → báo lỗi, lời nhắc còn để bấm lại', async () => {
+    const { notice, sent, user } = await setup('vi', { 'project.update': () => { throw new ApiFailure(apiError('internal', 'x')); } });
+    await user.click(screen.getByRole('button', { name: 'Đổi sang trunk' }));
+    expect(await within(notice() as HTMLElement).findByText(/internal/)).toBeTruthy();
+    expect(sent()).toHaveLength(1);
+  });
+
+  it('không có gì để nhắc thì không hiện; tiếng Nhật', async () => {
+    const none = await setup('vi', {}, null);
+    expect(none.notice()).toBeNull();
+    cleanup();
+    await setup('ja');
+    expect(screen.getByText('リモートの既定ブランチは「trunk」ですが、このプロジェクトは「main」を使っています。')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'trunk に変更' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'main のまま使う' })).toBeTruthy();
+  });
+});

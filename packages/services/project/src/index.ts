@@ -4,6 +4,7 @@ import type { ApiOutput, Project, ProjectSettingsPatch, TrustInfo } from '@aidev
 import type { KernelRouter, KernelServices } from '@aidev/kernel';
 import { type CleanupPort, cleanupWorktrees, deleteRemoteBranches, remoteBranches } from '@aidev/service-project-cleanup';
 import { type ChecksFilePort, type RepoRootPort, type SelfTestPort, type TrialDeps, checkDraft, createCheckRuns, projectChecks, proposeChecks, selfTestChecks, trialChecks, writeChecksDraft } from '@aidev/service-project-checks';
+import { confirmBase } from './confirm-base.ts';
 import { assertBaseBranch, listProjects, projectsHealth, removeProject, requireActive, updateProject } from './manage.ts';
 import { projectFail, registerProject } from './register.ts';
 import type { RepoInspector } from './repo-port.ts';
@@ -86,7 +87,8 @@ export function createProjectService(services: Pick<KernelServices, 'db' | 'even
     if (row.meta.remote === null || row.meta.baseBranch === null) {
       throw projectFail('invalid_input', 'Project không có remote / branch base', { reason: 'no_remote' });
     }
-    if (!(await repo.fetchBranch(row.path, row.meta.baseBranch)).ok) {
+    // Hỏi trước khi fetch: branch đoán sai có thể không có trên `origin`, fetch lỗi mà người dùng vẫn thấy được lời nhắc.
+    if (!(await confirmBase(services, store, repo, row)) || !(await repo.fetchBranch(row.path, row.meta.baseBranch)).ok) {
       // Ghi lại để badge "base có thể cũ" hiện (F12 R22, F10 R1c), rồi báo lỗi.
       const failedAt = services.now();
       services.db.tx(() => store.patch(row.id, () => ({ fetchFailedAt: failedAt })));

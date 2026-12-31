@@ -74,6 +74,19 @@ function identityIn(config: string): GitIdentityInfo | null {
   return name && email ? { name, email } : null;
 }
 
+/** Câu trả lời của `ls-remote --symref origin HEAD`; `null` = không trả lời. */
+const readSymref = (ls: string | null): { reachable: boolean; branch: string | null } => ({
+  reachable: ls !== null, branch: ls?.match(/^ref:\s+refs\/heads\/(\S+)\s+HEAD/m)?.[1] ?? null,
+});
+
+function usesLfs(root: string): boolean {
+  try {
+    return /filter=lfs/.test(fs.readFileSync(path.join(root, '.gitattributes'), 'utf8'));
+  } catch {
+    return false;
+  }
+}
+
 export function createRepoInspector(o: RepoInspectorOptions) {
   const { git } = o;
   const mutex = o.mutex ?? new RepoMutex();
@@ -92,22 +105,17 @@ export function createRepoInspector(o: RepoInspectorOptions) {
     return identityIn((await tryOut(root, ['config', '-z', '--get-regexp', '^user\\.(name|email)$'])) ?? '');
   }
 
+  /** Hỏi `origin` branch mặc định, với hạn ngắn; không đọc `origin/HEAD` trên máy vì nó có thể đã cũ (T-12-69). */
+  const remoteDefault = async (root: string): Promise<{ reachable: boolean; branch: string | null }> =>
+    readSymref(await tryOut(root, ['ls-remote', '--symref', 'origin', 'HEAD'], o.remoteHeadTimeoutMs ?? REMOTE_HEAD_TIMEOUT_MS));
+
   /** Branch mặc định: `origin/HEAD` trên máy trước, không có thì theo câu trả lời của remote. Luôn hỏi remote một lần, để biết có fetch được không. */
   async function remoteHead(root: string): Promise<{ remoteDefaultBranch: string | null; remoteReachable: boolean }> {
     // Tên đầy đủ: `--short` thành `remotes/origin/main` khi có branch / tag local tên `origin/main` (review #252).
     const local = await tryOut(root, ['symbolic-ref', '-q', 'refs/remotes/origin/HEAD']);
     const known = local?.startsWith('refs/remotes/origin/') ? local.slice('refs/remotes/origin/'.length) : null;
-    const ls = await tryOut(root, ['ls-remote', '--symref', 'origin', 'HEAD'], o.remoteHeadTimeoutMs ?? REMOTE_HEAD_TIMEOUT_MS);
-    const asked = ls?.match(/^ref:\s+refs\/heads\/(\S+)\s+HEAD/m)?.[1] ?? null;
-    return { remoteDefaultBranch: known ?? asked, remoteReachable: ls !== null };
-  }
-
-  function usesLfs(root: string): boolean {
-    try {
-      return /filter=lfs/.test(fs.readFileSync(path.join(root, '.gitattributes'), 'utf8'));
-    } catch {
-      return false;
-    }
+    const asked = await remoteDefault(root);
+    return { remoteDefaultBranch: known ?? asked.branch, remoteReachable: asked.reachable };
   }
 
   async function inspect(dir: string): Promise<RepoInspectionResult> {
@@ -151,6 +159,6 @@ export function createRepoInspector(o: RepoInspectorOptions) {
     }
   }
 
-  return { inspect, fetchBranch, identity };
+  return { inspect, fetchBranch, identity, remoteDefault };
 }
 export type RepoInspectorImpl = ReturnType<typeof createRepoInspector>;
