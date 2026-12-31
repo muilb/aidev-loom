@@ -36,7 +36,8 @@
       "read_scope": "không ép được phạm vi đọc",
       "team_restricted": "bị nhóm giới hạn",
       "diversity": "trùng với agent khác",
-      "unknown_provider": "provider không xác định"
+      "unknown_provider": "provider không xác định",
+      "pr_source": "chưa dùng được với PR đang mở"
     }
   },
   "list": {

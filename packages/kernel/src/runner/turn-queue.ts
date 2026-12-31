@@ -154,15 +154,16 @@ const SESSION_RATE_SQL = `SELECT r.payload_json AS payload FROM events r
   ORDER BY r.id DESC LIMIT 1`;
 
 /**
- * Lý do chờ lượt agent của session đang `running` (02 §11, F01 R6, Owner chọn 2026-12-18): đang trong hàng provider →
+ * Lý do chờ lượt agent của session đang `running` (02 §11, F01 R6, Owner chọn 2026-12-18): đang có lượt chạy → null, kể cả khi reviewer khác
+ * của cùng bước còn chờ (T-07-21); đang trong hàng provider →
  * `provider`; đang chờ 429 cho một lượt agent (event `agent_rate_limited` gần nhất của session còn hạn, sau nó chưa có
  * ranh giới bước / lượt xong / đổi state, chưa giữ lượt) → `rate_limited`; không thì null.
  */
 export function turnWaitReason(services: KernelServices, rt: KernelRuntime, sessionId: string): QueueReason | null {
   const q = turnQueueOf(rt);
+  if (q.holding(sessionId)) return null;
   const w = q.waiting(sessionId);
   if (w) return { kind: 'provider', provider: w.provider, running: q.stats(w.provider).running, max: providerLimit(rt, w.provider) };
-  if (q.holding(sessionId)) return null;
   const now = services.now();
   const row = services.db.prepare(SESSION_RATE_SQL).get<{ payload: string }>(sessionId, now - RATE_WINDOW_MS);
   if (!row) return null;

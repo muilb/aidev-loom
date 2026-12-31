@@ -20,6 +20,7 @@ import { IdSchema, TimestampSchema } from './common.ts';
 import { DecisionEscalatedPayloadSchema, DecisionMadePayloadSchema } from './decide.ts';
 import { AgentHandoffPayloadSchema, ToolBlockedPayloadSchema } from './event-payloads.ts';
 import { REVIEWER_KEY } from './finding.ts';
+import { PrReviewPostedPayloadSchema } from './pr-review-post.ts';
 import { ROLES_YAML_MAX } from './roles.ts';
 import { SettingsChangedPayloadSchema } from './settings.ts';
 import { StepIdSchema, WORKFLOW_LIMITS, WorkflowIdSchema } from './workflow.ts';
@@ -103,6 +104,7 @@ export const DOMAIN_EVENT_PAYLOAD_SCHEMAS = {
   audit_exported: z.strictObject({ filter: AuditFilterSchema, count, includeTranscripts: z.boolean() }),
   pr_updated: PrUpdatedPayloadSchema,
   pr_feedback_given: PrFeedbackGivenPayloadSchema,
+  pr_review_posted: PrReviewPostedPayloadSchema,
   ...BOARD_EVENT_PAYLOAD_SCHEMAS,
 } as const satisfies Partial<Record<DomainEventType, z.ZodType>>;
 

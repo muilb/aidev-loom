@@ -109,6 +109,31 @@ describe('service-findings — vòng đời finding (T-06-12)', () => {
     expect(states()).toEqual([['Thiếu kiểm null ở dòng 10', 'reopened'], ['tên biến khó hiểu', 'resolved']]);
   });
 
+  it('T-07-17, AC-07-08: Jev thấy đã xử lý ở đầu lần chạy → reviewer báo lại thì reopened, không báo thì resolved; bước không xong thì finding giữ nguyên', () => {
+    const mark = (sr: StepRunRow, message: string, o: { label?: string; cause?: string; point?: string } = {}) =>
+      db.prepare(`INSERT INTO decisions (id, session_id, step_run_id, point, question_hash, question_json, label, cause, source, subject_type, subject_id, created_at)
+        VALUES (?, ?, ?, ?, 'h', '{}', ?, ?, 'jev', 'finding', ?, 1)`).run(`D${++seq}`, S, sr.id, o.point ?? 'review.finding_resolved', o.label ?? 'yes', o.cause ?? null, rows().find((r) => r.message === message)?.id);
+    const run = (found: ReportedFinding[], scope: FindingScope, marks: (sr: StepRunRow) => void) => {
+      const sr = stepRun('review');
+      marks(sr);
+      expect(port.applyFindings(sr, found, scope)(db, noEmit)).toBe('ok');
+    };
+    report('review', [a, b]);
+    // Không chắc, chỉ ghi lại, hay điểm khác: không đánh dấu, nên báo lại vẫn là open.
+    run([a, b], 'full', (sr) => (mark(sr, a.message, { label: 'no' }), mark(sr, a.message, { cause: 'shadow' }), mark(sr, b.message, { point: 'review.same_finding' })));
+    expect(states()).toEqual([[a.message, 'open'], [b.message, 'open']]);
+    // Reviewer không xong: chưa ai chốt, finding phải còn mở để vào prompt lần sau.
+    run([], 'partial', (sr) => (mark(sr, a.message), mark(sr, b.message)));
+    expect(states()).toEqual([[a.message, 'open'], [b.message, 'open']]);
+    // Câu trả lời của lần chạy trước không tính cho lần này: `a` được báo lại vẫn là open.
+    report('review', [a]);
+    expect(states()).toEqual([[a.message, 'open'], [b.message, 'resolved']]);
+    // Đánh dấu rồi chốt ngay trong cùng một lần chạy đủ phạm vi.
+    report('review', [a, b, { ...b, message: 'lỗi ba' }]);
+    run([{ ...b, message: 'lỗi ba' }], 'full', (sr) => (mark(sr, 'lỗi ba'), mark(sr, a.message)));
+    expect(states()).toEqual([[a.message, 'resolved'], [b.message, 'resolved'], ['lỗi ba', 'reopened']]);
+  });
+
   it('dismissed / merged_into là trạng thái cuối: báo lại chỉ thêm occurrence; không bị resolved', () => {
     report('review', [a, b]);
     db.prepare("UPDATE findings SET state = 'dismissed' WHERE message = ?").run(a.message);

@@ -3,10 +3,11 @@
 import { ApiFailure, apiError, type DomainEventView, type Id } from '@aidev/contracts';
 import { act, cleanup, screen, waitFor, within } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
-import { afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { useState } from 'react';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { createFakeEngine } from '../../../dev/fake-engine.ts';
 import { fakeEvent, fakeImplementEvents, registerFakeEvents } from '../fake/events.ts';
-import { prependLive } from './useSessionEvents.ts';
+import { prependLive, useSessionEvents } from './useSessionEvents.ts';
 import { fakeSession } from '../fake/sessions.ts';
 import { registerFakeTranscript } from '../fake/transcript.ts';
 import { eventRow, installFakeLayout, renderWithEngine } from '../test-utils.tsx';
@@ -192,6 +193,54 @@ describe('Tab Sự kiện (F03 R7, T-03-20)', () => {
     });
     await waitFor(() => expect(rowIds()).toEqual(down(7, 1)));
     expect(cells(bodyRows()[0]).slice(1)).toEqual(['pushed', 'hệ thống', 'branch=aidev/s-1']);
+  });
+
+  it('F03 R7: event đến ngay khi "Tải thêm" vừa bắt đầu, trước khi effect của lần vẽ trước kịp chạy → không bị kết quả tải đè mất', async () => {
+    const engine = createFakeEngine();
+    let open: () => void = () => undefined;
+    const gate = new Promise<void>((r) => (open = r));
+    engine.handle('session.events', async ({ cursor }) => {
+      if (cursor === undefined) return { items: [4, 3].map((id) => fakeEvent(S.id, id, 'pushed', 'system', {})), nextCursor: '3' };
+      await gate;
+      return { items: [2, 1].map((id) => fakeEvent(S.id, id, 'pushed', 'system', {})), nextCursor: null };
+    });
+    let more: () => void = () => undefined;
+    let redraw: () => void = () => undefined;
+    function Ids() {
+      const [, set] = useState(0);
+      const q = useSessionEvents(S.id, true);
+      more = () => void q.fetchNextPage();
+      redraw = () => set((n) => n + 1);
+      return <p>{q.data?.map((e) => e.id).join()}</p>;
+    }
+    const send = (id: number) => engine.emit(`session:${S.id}`, [{ type: 'event', event: fakeEvent(S.id, id, 'pushed', 'system', {}) }]);
+    const { container } = renderWithEngine(<Ids />, { engine });
+    await waitFor(() => expect(container.textContent).toBe('4,3'));
+    // Ngoài `act`: chỉ như vậy React mới để effect chạy sau khi đã vẽ, như trong app.
+    const env = globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean };
+    env.IS_REACT_ACT_ENVIRONMENT = false;
+    try {
+      await new Promise<void>((done) => {
+        const seen = new MutationObserver(() => {
+          if (container.textContent !== '5,4,3') return;
+          seen.disconnect();
+          more();
+          send(6);
+          done();
+        });
+        seen.observe(container, { subtree: true, childList: true, characterData: true });
+        send(5);
+        // Màn vẽ lại vì chuyện khác trước khi React Query kịp báo.
+        queueMicrotask(() => queueMicrotask(redraw));
+      });
+      await vi.waitFor(() => expect(container.textContent).toBe('6,5,4,3'));
+      open();
+      await vi.waitFor(() => expect(container.textContent).toMatch(/,1$/));
+      await new Promise((r) => setTimeout(r, 20));
+      expect(container.textContent).toBe('6,5,4,3,2,1');
+    } finally {
+      env.IS_REACT_ACT_ENVIRONMENT = true;
+    }
   });
 
   it('event đến ngược thứ tự (9 rồi 8) → cả hai vào bảng, xếp theo id', async () => {

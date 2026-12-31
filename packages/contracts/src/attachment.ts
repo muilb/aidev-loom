@@ -53,14 +53,23 @@ const size = z.number().int().positive();
 /** Chỉ tên file, không có đường dẫn. Tên là chữ của người dùng: nơi hiện và nơi đưa vào prompt tự làm sạch. */
 export const AttachmentNameSchema = z.string().min(1).max(255).regex(/^[^\\/\p{Cc}]+$/u);
 
+/** File chữ app soạn từ PR mà session bắt đầu (F10 R19): không tính vào số file của người dùng, vẫn tính vào tổng chữ. */
+export const ATTACHMENT_FROM_PR = 'pr' as const;
+
 const common = { id: IdSchema, name: AttachmentNameSchema, bytes: size };
 /** Một đính kèm đã nhận. `bytes` là cỡ của bản đang giữ: ảnh đã vẽ lại, chữ đã che. */
 export const AttachmentSchema = z.discriminatedUnion('kind', [
   z.strictObject({
     ...common, kind: z.literal('image'), mediaType: ImageMediaTypeSchema, width: size.max(ATTACHMENT_LIMITS.imageEdge), height: size.max(ATTACHMENT_LIMITS.imageEdge),
   }),
-  /** `masked`: số chỗ đã che (R8). `encoding`: bảng mã đã dùng để đọc, cho người dùng chọn lại. */
-  z.strictObject({ ...common, kind: z.literal('text'), mediaType: z.literal('text/plain'), chars: size, masked: count, encoding: TextEncodingSchema }),
+  /**
+   * `masked`: số chỗ đã che (R8). `encoding`: bảng mã đã dùng để đọc, cho người dùng chọn lại. `origin: 'pr'`: file app tự soạn từ một PR
+   * (F10 R19), không phải file người dùng chọn; chỉ engine đặt được.
+   */
+  z.strictObject({
+    ...common, kind: z.literal('text'), mediaType: z.literal('text/plain'), chars: size, masked: count, encoding: TextEncodingSchema,
+    origin: z.literal(ATTACHMENT_FROM_PR).optional(),
+  }),
 ]);
 export type Attachment = z.infer<typeof AttachmentSchema>;
 
@@ -125,15 +134,19 @@ export interface AttachmentLimitProblem {
   actual: number;
 }
 
-/** R7, chung cho cửa sổ và engine. `sessionImages`: số ảnh session đã gửi trước đó. Trả trần đầu tiên bị vượt; `null` = gửi được. */
+/**
+ * R7, chung cho cửa sổ và engine. `sessionImages`: số ảnh session đã gửi trước đó. Trả trần đầu tiên bị vượt; `null` = gửi được.
+ * File của PR (`origin: 'pr'`, F10 R19) không tính vào số file chữ, nhưng chữ của nó vẫn tính vào tổng.
+ */
 export function attachmentLimitProblem(
-  items: readonly (Pick<Attachment, 'kind'> & { chars?: number })[], to: 'message' | 'request', sessionImages = 0,
+  items: readonly (Pick<Attachment, 'kind'> & { chars?: number; origin?: typeof ATTACHMENT_FROM_PR | undefined })[], to: 'message' | 'request', sessionImages = 0,
 ): AttachmentLimitProblem | null {
   const L = ATTACHMENT_LIMITS;
   const images = items.filter((a) => a.kind === 'image').length;
+  const texts = items.filter((a) => a.kind === 'text' && a.origin !== ATTACHMENT_FROM_PR).length;
   const checks: AttachmentLimitProblem[] = [
     { reason: 'too_many_images', limit: L.imagesPerInput, actual: images },
-    { reason: 'too_many_texts', limit: L.textsPerInput, actual: items.length - images },
+    { reason: 'too_many_texts', limit: L.textsPerInput, actual: texts },
     // Tin không có ảnh thì không bị trần ảnh của session chặn.
     { reason: 'too_many_session_images', limit: L.imagesPerSession, actual: images === 0 ? 0 : sessionImages + images },
     { reason: 'too_much_text', limit: to === 'message' ? L.messageChars : L.requestChars, actual: items.reduce((n, a) => n + (a.chars ?? 0), 0) },
