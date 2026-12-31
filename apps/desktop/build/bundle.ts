@@ -23,9 +23,10 @@ export type TargetName = 'main' | 'preload' | 'engine';
 
 /**
  * Chuỗi chỉ có trong nhánh E2E — test bundle-release kiểm bản phát hành không chứa chuỗi nào trong số này. Hai biến env
- * cuối: engine bản E2E nhận kịch bản provider giả và `gh` giả qua đó (engine-host `e2e-deps.ts`, T-06-41).
+ * `FAKE_SCRIPT`, `GH`: engine bản E2E nhận kịch bản provider giả và `gh` giả qua đó (engine-host `e2e-deps.ts`, T-06-41). `RECORD_REPLIES`: main ghi lại tin trả
+ * lời để quét khoá (AC-12-36).
  */
-export const E2E_MARKERS = ['__aidevE2E', 'installE2eHooks', 'shellOpened', '__AIDEV_E2E__', 'AIDEV_E2E_FAKE_SCRIPT', 'AIDEV_E2E_GH', 'AIDEV_E2E_JEV_URL'] as const;
+export const E2E_MARKERS = ['__aidevE2E', 'installE2eHooks', 'shellOpened', '__AIDEV_E2E__', 'AIDEV_E2E_FAKE_SCRIPT', 'AIDEV_E2E_GH', 'AIDEV_E2E_JEV_URL', 'AIDEV_E2E_RECORD_REPLIES'] as const;
 
 function common(v: Variant): BuildOptions {
   return {
