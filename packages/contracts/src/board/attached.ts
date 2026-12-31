@@ -30,6 +30,9 @@ export function redactPart(s: string): string {
 export const dataLine = (s: string): string =>
   redactPart(s.replace(/[\p{Cc}\p{Zl}\p{Zp}\s]+/gu, ' ').trim()).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 
+/** Đổi ngược phần thoát ký tự của `dataLine`: AI chép lại tên file đúng như app đã viết (`a&amp;b.md`). */
+export const fromDataLine = (s: string): string => s.replace(/&(amp|lt|gt);/g, (_, k: 'amp' | 'lt' | 'gt') => ({ amp: '&', lt: '<', gt: '>' })[k]);
+
 /** Khung có các dòng đầu tiên còn vừa `room` ký tự; thiếu thì nói rõ với agent là thiếu bao nhiêu. */
 export function dataList(source: string, lines: readonly string[], room: number): string {
   const wrap = (body: readonly string[], left: number): string =>

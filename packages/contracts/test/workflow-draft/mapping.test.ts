@@ -42,6 +42,14 @@ it('quy trình dán vào chat: AI không được dặn ghi kết luận nên kh
   expect(mappingProblems({ map, fit: 'full' }, ['doc', 'mail'], [])).toEqual([{ reason: 'step_missing', step: 'mail' }]);
 });
 
+it('file có ký tự `&` trong tên: AI chép lại đúng tên app đưa thì vẫn là file đó', () => {
+  const read = (path: string) => {
+    const got = readWorkflowBlock(`\`\`\`${WORKFLOW_FENCE}\n${JSON.stringify({ yaml: 'x', prompts: [], why: [], map: [{ from: 'x', source: { path }, to: ['doc'], note: '' }], missing: [], fit: 'full' })}\n\`\`\``);
+    return got.state === 'ready' ? mappingProblems(got.draft, ['doc'], [outline('a & b.md')]) : got;
+  };
+  expect([read('a &amp; b.md'), read('a & b.md')]).toEqual([[], []]);
+});
+
 it('mục lục đọc không hết thì không báo tiêu đề lạ', () => {
   const map = [row('Ở cuối file', ['doc'])];
   const read = (o: object) => mappingProblems({ map, fit: 'full' }, ['doc'], [{ ...SHIP, ...o }]);

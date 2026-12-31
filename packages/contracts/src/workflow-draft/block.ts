@@ -3,6 +3,7 @@
 import { z } from 'zod';
 import { WorkflowPromptDraftSchema } from '../api/workflow-edit.ts';
 import { REPO_OUTLINE_LIMITS } from '../api/repo-outline.ts';
+import { fromDataLine } from '../board/attached.ts';
 import { type BlockProblem, readJsonBlock } from '../board/block.ts';
 import { StepIdSchema, WORKFLOW_LIMITS } from '../workflow.ts';
 
@@ -18,7 +19,7 @@ const WorkflowMapRowSchema = z.strictObject({
   /** Bước cũ, theo chữ của AI. */
   from: note,
   /** Chỗ của bước cũ trong repo: file, và tiêu đề đúng như trong file. Quy trình dán vào chat thì vắng. */
-  source: z.strictObject({ path: z.string().min(1).max(1024), heading: z.string().max(REPO_OUTLINE_LIMITS.text).optional() }).optional(),
+  source: z.strictObject({ path: z.string().min(1).max(1024).transform(fromDataLine), heading: z.string().max(REPO_OUTLINE_LIMITS.text).optional() }).optional(),
   to: z.array(StepIdSchema).max(WORKFLOW_LIMITS.maxSteps),
   /** App chưa làm được, người dùng tự làm ở bước `input` hay ngoài app. */
   manual: z.boolean().optional(),
