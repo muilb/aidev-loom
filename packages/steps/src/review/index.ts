@@ -11,6 +11,8 @@ import { checkOutput, clipIssues, retryRequest } from '../agent/output.ts';
 import { systemAppendFor } from '../agent/prompt.ts';
 import { reviewContext } from './context.ts';
 import { reviewPrompt } from './prompt.ts';
+import { stillOpen } from './resolved.ts';
+import { samePairs } from './same.ts';
 
 type Ctx = StepContext<ReviewStepWith>;
 type Failed = Extract<StepResult<ReviewStepOutput>, { status: 'failed' }>;
@@ -37,17 +39,18 @@ const clean = (findings: ReviewerReply['findings']): ReviewerReply['findings'] =
   findings.map((f) => ({ ...f, file: f.file === null ? null : redactSecrets(f.file).slice(0, FILE_MAX), message: redactSecrets(f.message).slice(0, MESSAGE_MAX) }));
 
 /** Prompt dùng chung cho mọi reviewer của lần chạy, kèm lời báo cho người xem. */
-async function prepare(ctx: Ctx): Promise<{ checkedSha: string; prompt: string; context: ReviewStepOutput['context']; notes: readonly string[] }> {
+async function prepare(ctx: Ctx): Promise<{ checkedSha: string; prompt: string; context: ReviewStepOutput['context']; notes: readonly string[]; asksLeft: number }> {
   const { checkedSha, baseSha, round } = await ctx.review.target();
   const context = await reviewContext(ctx.review, checkedSha, ctx.config.context, ctx.signal);
   const diff = await ctx.review.diff(baseSha, checkedSha, REVIEW_LIMITS.diff, ctx.signal);
   const roundDiff = round && (await ctx.review.diff(round.from, round.to, REVIEW_LIMITS.roundDiff, ctx.signal));
+  const { open, left } = await stillOpen(ctx, ctx.review.open(), roundDiff);
   const { title, request, params } = ctx.session;
   const prompt = reviewPrompt({
-    session: { title, request, params }, context: context.blocks, memoryBlock: await memoryBlock(ctx), open: ctx.review.open(), diff, roundDiff,
+    session: { title, request, params }, context: context.blocks, memoryBlock: await memoryBlock(ctx), open, diff, roundDiff,
     ...(ctx.criteria === undefined ? {} : { criteria: ctx.criteria }), ...(ctx.attachments ? { attachments: ctx.attachments.block } : {}),
   });
-  return { checkedSha, prompt, context: context.entries, notes: context.warnings };
+  return { checkedSha, prompt, context: context.entries, notes: context.warnings, asksLeft: left };
 }
 
 /**
@@ -77,7 +80,7 @@ export async function runReviewStep(ctx: Ctx): Promise<StepResult<ReviewStepOutp
   } catch (err) {
     return failed('workspace_error', `không đọc được thay đổi cần review: ${errMessage(err)}`);
   }
-  const { checkedSha, prompt, context, notes } = input;
+  const { checkedSha, prompt, context, notes, asksLeft } = input;
   const reports: Parameters<Ctx['review']['merge']>[0][number][] = [];
   const reviews: ReviewStepOutput['reviews'] = [];
   for (const [i, { role }] of reviewers.entries()) {
@@ -93,7 +96,10 @@ export async function runReviewStep(ctx: Ctx): Promise<StepResult<ReviewStepOutp
     reports.push({ reporter, verdict: r.reply.verdict, findings: clean(r.reply.findings) });
     reviews.push({ reporter, provider: r.agent.provider, model: r.agent.model, verdict: r.reply.verdict });
   }
-  const { findings, verdict } = ctx.review.merge(reports, threshold);
+  let merged = ctx.review.merge(reports, threshold);
+  const same = await samePairs(ctx, merged, asksLeft, (reporter) => reviews.find((r) => r.reporter === reporter)?.provider);
+  if (same.length > 0) merged = ctx.review.merge(reports, threshold, same);
+  const { findings, verdict } = merged;
   const output: ReviewStepOutput = { checkedSha, verdict, reviews, context };
   return verdict === 'pass' ? { status: 'passed', output, findings: [...findings] } : { status: 'failed', reason: 'step_failed', findings: [...findings], output, message: 'review chưa đạt ngưỡng' };
 }

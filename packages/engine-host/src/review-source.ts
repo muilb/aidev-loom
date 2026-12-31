@@ -86,6 +86,6 @@ export function reviewGateway(db: Db, git: GitClient, at: { sessionId: string; s
   return {
     ...reviewSource(db, git, at),
     open: () => openReviewFindings(db, at.sessionId, db.prepare('SELECT step_id AS id FROM step_runs WHERE id = ?').get<{ id: string }>(at.stepRunId)?.id ?? ''),
-    merge: (reports, threshold) => mergeReviews(db, at.sessionId, reports, threshold),
+    merge: (reports, threshold, same) => mergeReviews(db, at.sessionId, reports, threshold, same),
   };
 }
