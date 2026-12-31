@@ -218,13 +218,13 @@ function acceptDismissed(s: Settle): Settle {
   };
 }
 
-/** Không có gì để review thì chỉ quay lại một lần (F07 R1e): lần ra kết quả gần nhất trước đó của bước cũng vậy → dừng. Lần bị ngắt hay lỗi môi trường không tính. */
+/** Không có gì để review thì chỉ quay lại một lần (F07 R1e): lần ra kết quả gần nhất trước đó của bước cũng vậy → dừng. Lần không có kết quả (bị ngắt, reviewer lỗi) không tính. */
 function emptyAgain(db: Db, sr: StepRunRow): boolean {
   const prev = db.prepare(
     `SELECT reason FROM step_runs WHERE session_id = ? AND step_id = ? AND id < ?
-        AND (state = 'passed' OR (state = 'failed' AND reason IN ('step_failed', 'stuck', 'no_changes'))) ORDER BY id DESC LIMIT 1`,
+        AND (output_json IS NOT NULL OR reason IN ('no_changes', 'dirty_tree')) ORDER BY id DESC LIMIT 1`,
   ).get<{ reason: string | null }>(sr.sessionId, sr.stepId, sr.id);
-  return prev?.reason === 'no_changes';
+  return isEmptyReview({ uses: 'review' }, prev?.reason ?? null);
 }
 
 /** Reviewer lỗi giữa chừng (quá giờ, mất mạng) cũng là `step_failed`, nhưng bước không có output: chưa xem xong nên chưa nói gì về finding cũ (F07 R3). */

@@ -4,7 +4,7 @@ import type { AgentChoice, Db, StepRunReason, StepRunState, UsageBaseline, Workf
 import type { Emit } from '@aidev/event-log';
 import type { KernelServices } from '../services.ts';
 import { newId } from '../session/ids.ts';
-import type { StepRunCause } from './step-type.ts';
+import type { NothingToReview, StepRunCause } from './step-type.ts';
 
 export interface StepRunRow {
   id: string;
@@ -135,11 +135,12 @@ export function gotoOrigin(db: Db, sr: StepRunRow): string | null {
   return origin?.cause === 'goto' ? origin.id : null;
 }
 
-/** Bước `review` không có thay đổi nào để xem (F07 R1e). */
-export const isEmptyReview = (step: Pick<WorkflowStep, 'uses'> | undefined, reason: string | null): boolean => step?.uses === 'review' && reason === 'no_changes';
+/** Bước `review` không có gì để xem (F07 R1e). */
+export const isEmptyReview = (step: Pick<WorkflowStep, 'uses'> | undefined, reason: string | null): reason is NothingToReview =>
+  step?.uses === 'review' && (reason === 'no_changes' || reason === 'dirty_tree');
 
-/** Step run `origin` (xem {@link gotoOrigin}) chạy lại vì bước `review` không có gì để xem. */
-export function fromEmptyReview(db: Db, steps: readonly WorkflowStep[], origin: string | null): boolean {
+/** Step run `origin` (xem {@link gotoOrigin}) chạy lại vì bước `review` không có gì để xem → lý do; vì chuyện khác → null. */
+export function fromEmptyReview(db: Db, steps: readonly WorkflowStep[], origin: string | null): NothingToReview | null {
   const by = origin === null ? undefined : db.prepare('SELECT f.step_id AS stepId, f.reason AS reason FROM step_runs r JOIN step_runs f ON f.id = r.cause_step_run_id WHERE r.id = ?').get<{ stepId: string; reason: string | null }>(origin);
-  return by !== undefined && isEmptyReview(steps.find((s) => s.id === by.stepId), by.reason);
+  return by !== undefined && isEmptyReview(steps.find((s) => s.id === by.stepId), by.reason) ? by.reason : null;
 }

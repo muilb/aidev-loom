@@ -27,7 +27,7 @@ export type { ChatState, StepRunRow } from './step-runs.ts';
 export { stepRegistry } from './step-type.ts';
 export { createTurnQueue, providerTurns, type TurnQueue, type TurnWaiter } from './turn-queue.ts';
 export type {
-  AgentGateway, AgentTurnRequest, AgentTurnResult, PreviousRun, ArtifactStore, CheckRunner, Finding, GitGateway, HumanGateway, HumanOutcome,
+  AgentGateway, AgentTurnRequest, AgentTurnResult, PreviousRun, ArtifactStore, CheckRunner, Finding, GitGateway, HumanGateway, HumanOutcome, NothingToReview,
   StepContext, StepContextPorts, StepGatewayAt, StepGateways, StepProject, StepRegistry, StepResult, StepRunCause, StepSession,
   StepType, SessionWorkspace, WorkspaceHandle, SessionPlugin,
 } from './step-type.ts';

@@ -106,6 +106,7 @@ function buildContext(
   // Session có worktree (F10 R1): agent chạy và guard tính phạm vi trong worktree, không phải thư mục project của dev.
   const agentProject = project && ws ? { ...project, path: ws.path } : project;
   const origin = gotoOrigin(services.db, sr);
+  const nothingToReview = fromEmptyReview(services.db, snap.workflow.steps, origin);
   const feedback = origin ? rt.findings?.feedback(origin) : undefined;
   if (project && agentProject) {
     a.guards ??= createSessionGuards({
@@ -131,7 +132,7 @@ function buildContext(
     ...(humanFeedback ? { humanFeedback } : {}),
     promptText: snap.prompts[(step.with as { prompt_file?: string } | undefined)?.prompt_file ?? ''],
     config, step, project, stepRunId: sr.id, attempt: sr.attempt, iteration: sr.iteration, cause: sr.cause ?? 'start',
-    ...(fromEmptyReview(services.db, snap.workflow.steps, origin) ? { nothingToReview: true as const } : {}),
+    ...(nothingToReview ? { nothingToReview } : {}),
     ...(feedback?.length ? { feedback } : {}),
     ...(attached ? { attachments: attached.step } : {}),
     ...resumeNoteOf(services, row.id, step),

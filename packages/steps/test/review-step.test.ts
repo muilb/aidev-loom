@@ -63,6 +63,16 @@ describe('bước review (T-07-09)', () => {
     expect([r, s.calls, s.diffs]).toEqual([expect.not.objectContaining({ output: expect.anything() as unknown }), [], []]);
   });
 
+  it('AC-07-24: HEAD không khác base mà còn thay đổi chưa commit → dirty_tree, không mở lượt nào', async () => {
+    const asked: string[] = [];
+    const s = setup({
+      review: { target: () => Promise.resolve({ checkedSha: HEAD, baseSha: BASE, changed: false, round: null }) },
+      ctx: { workspace: { changedSince: (sha: string) => (asked.push(sha), Promise.resolve(['src/a.ts'])) } as never },
+    });
+    expect(await s.run()).toMatchObject({ status: 'failed', reason: 'dirty_tree', findings: [] });
+    expect([asked, s.calls]).toEqual([[HEAD], []]);
+  });
+
   it('T-07-28: project_instructions → mọi reviewer được báo kèm quy tắc của nhóm, prompt không đổi; vắng hoặc false → không', async () => {
     const run = async (config: object) => {
       const t = setup({ config: { reviewers: [{}, { role: 'security-reviewer' }], ...config } });
