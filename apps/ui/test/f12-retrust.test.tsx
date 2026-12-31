@@ -267,7 +267,7 @@ describe('Tổng quan Phase 2: badge, fetch, namespace (T-12-27)', () => {
     expect(await screen.findByText('Đã fetch.')).toBeTruthy();
   });
 
-  it('F12 R22, F10 R1c: fetch lỗi → báo lý do, badge "base có thể cũ" hiện ngay; không có remote → không bấm được', async () => {
+  it('F12 R22, F10 R1c: fetch lỗi → báo lý do, badge "base có thể cũ" hiện ngay', async () => {
     const env = await setup(none, none, (s) => ({
       'project.fetch': () => {
         for (const p of s.list()) p.health = { ...p.health, fetchStale: true };
@@ -277,9 +277,28 @@ describe('Tổng quan Phase 2: badge, fetch, namespace (T-12-27)', () => {
     await env.user.click(screen.getByRole('button', { name: 'Fetch lại' }));
     expect(await screen.findByText('Fetch lỗi. Kiểm tra mạng và quyền truy cập remote.')).toBeTruthy();
     expect(await screen.findByRole('button', { name: 'api: Base có thể cũ — mở để xử lý' })).toBeTruthy();
-    cleanup();
-    await setup(none, none, undefined, { remote: null });
-    expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Fetch lại' }).disabled).toBe(true);
+  });
+
+  it('T-12-63, F12 R2b: không có remote → "Đọc lại" cấu hình ở branch trên máy; lệnh đổi → màn tin cậy lại mở ra; đọc lỗi → báo mã', async () => {
+    const v1 = [cmd('unit', 'v1')];
+    let broken = false;
+    const env = await setup(v1, v1, (s) => ({
+      'project.trustInfo': (i) => {
+        if (broken) throw new ApiFailure(apiError('internal', 'x'));
+        return s.handlers['project.trustInfo'](i);
+      },
+    }), { remote: null, baseBranch: 'main' });
+    expect(screen.getByText(/Đọc từ branch main trên máy/)).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Fetch lại' })).toBeNull();
+    broken = true;
+    await env.user.click(screen.getByRole('button', { name: 'Đọc lại' }));
+    expect(await screen.findByText('Không đọc được cấu hình (mã internal).')).toBeTruthy();
+    broken = false;
+    env.store.changeCommands(API, [cmd('unit', 'v2')]);
+    expect(screen.getByText('Đã tin cậy')).toBeTruthy();
+    await env.user.click(screen.getByRole('button', { name: 'Đọc lại' }));
+    expect(cmds(await screen.findByRole('region', { name: 'Đổi (1)' }))).toEqual(['v1', 'v2']);
+    expect(await screen.findByText('Đã đọc lại.')).toBeTruthy();
   });
 
   it('AC-12-32 (UI): "Lê Bá Mùi" → gợi ý le-ba-mui; > 20 ký tự, "/", khoảng trắng, tên thiết bị → lỗi tại trường, không lưu; để trống = tự xác định', async () => {

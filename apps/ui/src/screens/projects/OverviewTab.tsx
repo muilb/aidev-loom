@@ -9,7 +9,7 @@ import { toApiError } from '../../engine/transport.ts';
 import { intlLocale, isLanguage } from '../../i18n/i18n.ts';
 import { editField, useDraft } from '../../shell/drafts.ts';
 import { Card, Field } from './Card.tsx';
-import { useProjectCommand, useRefreshBadges } from './hooks.ts';
+import { useProjectCommand, useReadLocalConfig, useRefreshBadges } from './hooks.ts';
 import { NamespaceField, namespaceValid } from './NamespaceField.tsx';
 import { RemoveProject } from './RemoveProject.tsx';
 import { StationLink } from './StationLink.tsx';
@@ -148,13 +148,31 @@ function TrustRow({ project }: { project: Project }) {
   );
 }
 
+/** Project không có remote: "Đọc lại" lấy cấu hình ở branch base trên máy; lệnh đổi → "cần tin cậy lại", như sau một lần fetch (T-12-63). */
+function LocalConfigRow({ project }: { project: Project }) {
+  const { t } = useTranslation('f12');
+  const read = useReadLocalConfig();
+  const status = read.isPending ? t('projects.overview.reading') : read.isError ? t('projects.overview.readFailed', { code: toApiError(read.error).code }) : read.isSuccess ? t('projects.overview.read') : '';
+  return (
+    <>
+      {project.baseBranch === null ? t('projects.overview.fromHead') : t('projects.overview.fromLocal', { branch: project.baseBranch })}{' '}
+      <button type="button" className="sh-btn" disabled={read.isPending} onClick={() => read.mutate(project.id)}>
+        {t('projects.overview.readAgain')}
+      </button>{' '}
+      <span role="status" className={read.isError ? 'pj-error' : 'pj-hint'}>
+        {status}
+      </span>
+    </>
+  );
+}
+
 /** Lần fetch cuối + "Fetch lại" (R23). Fetch đọc lại commit cấu hình: lệnh đổi → project thành "cần tin cậy lại" (R2b). */
 function FetchRow({ project }: { project: Project }) {
   const { t, i18n } = useTranslation('f12');
   const refetch = useProjectCommand('project.fetch');
   const df = new Intl.DateTimeFormat(intlLocale(isLanguage(i18n.language) ? i18n.language : 'vi'), { dateStyle: 'medium', timeStyle: 'short' });
   const error = refetch.isError ? toApiError(refetch.error) : null;
-  const canFetch = project.remote !== null && project.baseBranch !== null;
+  const canFetch = project.baseBranch !== null;
   const status = () => {
     if (refetch.isPending) return t('projects.overview.fetching');
     if (error) return error.reason === 'fetch_failed' ? t('projects.overview.fetchFailed') : t('projects.saveError', { code: error.code });
@@ -186,10 +204,8 @@ export function OverviewTab({ project, onRemoved }: { project: Project; onRemove
             <dd>{project.remote ?? t('projects.overview.noRemote')}</dd>
           </div>
           <div className="pj-field">
-            <dt>{t('projects.overview.lastFetch')}</dt>
-            <dd>
-              <FetchRow key={project.id} project={project} />
-            </dd>
+            <dt>{t(project.remote === null ? 'projects.overview.config' : 'projects.overview.lastFetch')}</dt>
+            <dd>{project.remote === null ? <LocalConfigRow key={project.id} project={project} /> : <FetchRow key={project.id} project={project} />}</dd>
           </div>
           <div className="pj-field">
             <dt>{t('projects.overview.identity')}</dt>

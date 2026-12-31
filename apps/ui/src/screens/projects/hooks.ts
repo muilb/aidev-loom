@@ -36,6 +36,11 @@ const PROJECT_KEYS = ['projects.list', 'projects.health', 'session.tree'] as con
 /** Đọc từ cấu hình project: màn tin cậy, ràng buộc nhóm, vai trò và agent được chọn (F12 R7), cấu hình memory (R3b). */
 const CONFIG_KEYS = ['project.trustInfo', 'project.config', 'roles.list', 'agents.resolve', 'memory.config'] as const;
 
+function useRefreshConfig(): () => Promise<unknown> {
+  const qc = useQueryClient();
+  return () => Promise.all([...PROJECT_KEYS, ...CONFIG_KEYS].map((k) => qc.invalidateQueries({ queryKey: [k] })));
+}
+
 /**
  * Command làm thay đổi project → làm mới dữ liệu badge và màn tin cậy đang mở (commit cấu hình có thể đã đổi).
  * `project.fetch` lỗi cũng làm mới: engine ghi lần fetch lỗi để hiện "base có thể cũ" (F10 R1c).
@@ -43,7 +48,7 @@ const CONFIG_KEYS = ['project.trustInfo', 'project.config', 'roles.list', 'agent
 export function useProjectCommand<N extends Extract<CommandName, `project.${string}`>>(name: N) {
   const engine = useEngine();
   const qc = useQueryClient();
-  const refresh = () => Promise.all([...PROJECT_KEYS, ...CONFIG_KEYS].map((k) => qc.invalidateQueries({ queryKey: [k] })));
+  const refresh = useRefreshConfig();
   return useMutation({
     mutationFn: (input: ApiInput<N>) => engine.call(name, input),
     onSuccess: async () => {
@@ -55,6 +60,16 @@ export function useProjectCommand<N extends Extract<CommandName, `project.${stri
       else if (name === 'project.update') await qc.invalidateQueries({ queryKey: ['project.config'] });
     },
   });
+}
+
+/**
+ * Đọc lại cấu hình của project không có remote (T-12-63): không fetch được, nên đọc branch base trên máy. `project.trustInfo` tính và ghi lại
+ * trạng thái tin cậy (R2b); đọc xong thì làm mới mọi chỗ như sau một lần fetch.
+ */
+export function useReadLocalConfig() {
+  const engine = useEngine();
+  const refresh = useRefreshConfig();
+  return useMutation({ mutationFn: (projectId: string) => engine.call('project.trustInfo', { projectId }), onSuccess: refresh });
 }
 
 /** Đọc lại danh sách project và cây session khi biết bản đang có đã cũ (badge). */

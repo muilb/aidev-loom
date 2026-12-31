@@ -134,6 +134,13 @@
       },
       "fetching": "fetch 中…",
       "fetched": "fetch しました。",
+      "config": "設定",
+      "fromLocal": "このマシンのブランチ {{branch}} から読み込み",
+      "fromHead": "このマシンの現在のコミットから読み込み",
+      "readAgain": "再読み込み",
+      "reading": "読み込み中…",
+      "read": "読み込みました。",
+      "readFailed": "設定を読み込めませんでした（コード {{code}}）。",
       "fetchFailed": "fetch に失敗しました。ネットワークとリモートへのアクセス権を確認してください。"
     },
     "namespace": {

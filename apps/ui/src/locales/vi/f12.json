@@ -134,6 +134,13 @@
       },
       "fetching": "Đang fetch…",
       "fetched": "Đã fetch.",
+      "config": "Cấu hình",
+      "fromLocal": "Đọc từ branch {{branch}} trên máy",
+      "fromHead": "Đọc từ commit đang mở trên máy",
+      "readAgain": "Đọc lại",
+      "reading": "Đang đọc…",
+      "read": "Đã đọc lại.",
+      "readFailed": "Không đọc được cấu hình (mã {{code}}).",
       "fetchFailed": "Fetch lỗi. Kiểm tra mạng và quyền truy cập remote."
     },
     "namespace": {
