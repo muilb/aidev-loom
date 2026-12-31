@@ -4,7 +4,6 @@ import { SESSION_BUDGET_HARD_CAP, type AgentResolution, type ApiError, type Prev
 import type { TFunction } from 'i18next';
 import { useId } from 'react';
 import { useTranslation } from 'react-i18next';
-import { teamRulesText } from '../../components/team-rules.ts';
 import { CountInput } from '../../components/CountInput.tsx';
 import { UnscopedBadge } from '../../components/UnscopedBadge.tsx';
 import { intlLocale, isLanguage } from '../../i18n/i18n.ts';
@@ -152,7 +151,6 @@ export interface PreviewPanelProps {
 export function PreviewPanel({ preview, pending, error, budget, imageTokens, base }: PreviewPanelProps) {
   const { t } = useTranslation('f02');
   const titleId = useId();
-  const rules = error && teamRulesText(error);
   const shown = base?.error === undefined && error === undefined && !pending ? preview : undefined;
   return (
     <div className="ns-col">
@@ -174,7 +172,7 @@ export function PreviewPanel({ preview, pending, error, budget, imageTokens, bas
         {shown ? (
           <PreviewDetails preview={shown} imageTokens={imageTokens} />
         ) : base?.error !== undefined ? null : error !== undefined ? (
-          <p className="ns-error">{rules ? t(...rules) : t('error.load', { code: error.code })}</p>
+          <p className="ns-error">{error.reason === 'team_rules_unreadable' ? t('error.reason.team_rules_unreadable') : t('error.load', { code: error.code })}</p>
         ) : (
           <p role="status">{t('common:status.loading')}</p>
         )}

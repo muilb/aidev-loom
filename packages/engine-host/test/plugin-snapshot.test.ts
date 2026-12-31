@@ -217,14 +217,10 @@ describe('engine-host — plugin snapshot của session (T-06-26, F06 R2b)', () 
     }
   }, 60_000);
 
-  it('T-07-32: project không có remote mà branch base đã đổi tên → lỗi nêu tên branch để chọn lại; có remote thì không', async () => {
+  it('T-07-32: project không có remote mà branch base đã đổi tên → báo lỗi, không chạy thiếu quy tắc', async () => {
     const repo = newRepo({ 'CLAUDE.md': 'x' });
     git(repo, ['branch', '-m', 'main', 'chinh']);
-    const need = { workflow: flow({ project_instructions: true }) };
-    await expect(setup(repo).build(need)).rejects.toMatchObject({ error: { reason: 'team_rules_unreadable', details: { lostBase: 'main' } } });
-    const err: unknown = await setup(repo, { remote: 'https://example.com/r.git', lastFetchAt: 1 }).build(need).catch((e: unknown) => e);
-    expect(err).toMatchObject({ error: { reason: 'team_rules_unreadable' } });
-    expect((err as { error: object }).error).not.toHaveProperty('details');
+    await expect(setup(repo).build({ workflow: flow({ project_instructions: true }) })).rejects.toMatchObject({ error: { reason: 'team_rules_unreadable', message: expect.stringContaining('refs/heads/main') } });
   }, 60_000);
 
   it('tên lạ trong tree dựng tay (`..`, `\\`, `:`, tên thiết bị, dấu chấm cuối, tên 8.3) → bỏ và ghi manifest, không file nào ra ngoài thư mục đích', async () => {

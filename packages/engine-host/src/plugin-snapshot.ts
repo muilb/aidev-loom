@@ -189,14 +189,8 @@ export interface PluginSlotDeps {
 }
 
 class TooLarge extends Error {}
-/** Có bước cần `CLAUDE.md` hoặc skill của nhóm mà không đọc được (T-07-30); khác với repo không có file. `lostBase`: branch base không còn, project không có remote để fetch lại. */
-class TeamUnreadable extends Error {
-  readonly lostBase: string | null;
-  constructor(message: string, lostBase: string | null = null) {
-    super(message);
-    this.lostBase = lostBase;
-  }
-}
+/** Có bước cần `CLAUDE.md` hoặc skill của nhóm mà không đọc được (T-07-30); khác với repo không có file. */
+class TeamUnreadable extends Error {}
 
 /** `raw`: byte ở commit theo đường dẫn trong repo, trước khi làm sạch. */
 export interface PluginRead { snapshot: PluginSnapshot; changes: PluginChange[]; raw: ReadonlyMap<string, Uint8Array> }
@@ -238,7 +232,7 @@ const COMMANDS = '.claude/commands/';
 
 /** Không đọc được commit cấu hình: báo lỗi khi có bước cần phần của nhóm; repo chưa có commit nào thì chưa có gì để đọc. */
 async function teamMayBeAbsent(git: GitClient, project: TeamProjectRef, team: readonly TeamFile[]): Promise<null> {
-  if (team.length > 0 && (await configCommitOf(git, project.path, 'HEAD')) !== null) throw new TeamUnreadable(`không có ${configRef(project)} ở máy này`, project.remote === null ? project.baseBranch : null);
+  if (team.length > 0 && (await configCommitOf(git, project.path, 'HEAD')) !== null) throw new TeamUnreadable(`không có ${configRef(project)} ở máy này`);
   return null;
 }
 
@@ -276,7 +270,7 @@ const pluginMessage = (err: unknown): string =>
   `Không dựng được plugin snapshot từ .claude/ và CLAUDE.md của repo: ${err instanceof Error ? err.message : String(err)}`.slice(0, 2000);
 const pluginFailure = (err: unknown): ApiFailure =>
   err instanceof TeamUnreadable
-    ? new ApiFailure(apiError('validation_failed', `Không đọc được quy tắc hoặc skill của nhóm: ${err.message}`, { reason: 'team_rules_unreadable', ...(err.lostBase !== null && { details: { lostBase: err.lostBase } }) }))
+    ? new ApiFailure(apiError('validation_failed', `Không đọc được quy tắc hoặc skill của nhóm: ${err.message}`, { reason: 'team_rules_unreadable' }))
     : new ApiFailure(apiError('validation_failed', pluginMessage(err), { reason: err instanceof TooLarge ? 'plugin_too_large' : 'plugin_failed' }));
 
 const entriesOf = (s: PluginSnapshot | undefined): Pick<WorkflowPlugin, 'name' | 'commands' | 'skills'> => ({ name: PLUGIN_NAME, ...pluginEntries(s?.files.map((f) => f.path) ?? []) });
