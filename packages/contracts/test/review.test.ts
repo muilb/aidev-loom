@@ -47,9 +47,9 @@ describe('contracts/review — `with` của bước review (T-07-01)', () => {
     expect(ReviewStepWithSchema.safeParse(w).success).toBe(false);
   });
 
-  it('parallel: true → lỗi có tên, không âm thầm chạy lần lượt', () => {
-    const r = ReviewStepWithSchema.safeParse({ parallel: true });
-    expect(r.error?.issues).toMatchObject([{ path: ['parallel'], message: 'parallel_unsupported' }]);
+  it('R5: parallel là true hoặc false, vắng = chạy lần lượt', () => {
+    expect([{}, { parallel: false }, { parallel: true }].map((w) => ReviewStepWithSchema.parse(w).parallel)).toEqual([false, false, true]);
+    expect(ReviewStepWithSchema.safeParse({ parallel: 'true' }).success).toBe(false);
   });
 
   it.each(['../secret.md', 'docs/../../x', 'docs\\..\\..\\x', '/etc/hosts', '\\\\may\\chung', 'C:\\x.md', 'c:x.md'])('R1b: context.files, criteria_file %s ngoài repo → lỗi', (p) => {
