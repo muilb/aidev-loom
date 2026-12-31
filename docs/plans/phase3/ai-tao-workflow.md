@@ -260,7 +260,7 @@ Owner yêu cầu ngày 2026-12-31, làm ngay sau phần nhập quy trình có s�
 |---|---|---|
 | Thiếu vai trò, check, lệnh, skill, prompt | Tới lúc xác nhận hoặc tạo session mới biết | Kiểm cả bộ trước khi chép, hiện một bảng. Tin cậy vẫn từng workflow |
 | Trùng `id` | Trong một thư mục: giữ file đầu theo tên. Trùng bản có sẵn: bản của người dùng **thay** bản có sẵn, chỉ có nhãn | Mặc định bỏ qua; người dùng tự chọn đổi tên. Trùng bản có sẵn thì cảnh báo riêng |
-| Kit hơn 60 file | Chưa có | Chỉ áp cho kit phải qua AI: báo rõ và cho chọn nhóm file, không tự cắt |
+| Kit hơn 60 file | Chưa có | Chỉ áp cho kit trong repo phải qua AI: báo rõ và cho chọn nhóm file, không tự cắt |
 | Workflow nối nhau | Không có cách tự gọi nhau | Ghi thứ tự vào mô tả, người dùng tự mở session kế. Không thêm loại bước |
 | Dừng giữa chừng | Chưa có | Nhớ trạng thái từng mục trong DB, gắn với chat và dọn cùng chat |
 
