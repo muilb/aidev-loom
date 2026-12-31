@@ -2,7 +2,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import type { Workflow } from '@aidev/contracts';
-import { prRunsChecks, prWorkflowBlock } from '@aidev/service-pr-review';
+import { prWorkflowRule } from '@aidev/kernel';
 import { loadCatalog } from '@aidev/service-workflow-catalog';
 import { expect, it } from 'vitest';
 import { builtInWorkflowsDir, yamlWorkflowSource } from '../src/index.ts';
@@ -25,9 +25,8 @@ it('review-pr đúng như 02 §3.1: một bước review, ngưỡng cao, tiêu c
 
 it('AC-10-52, AC-10-54: review-pr chọn được cho một PR; bản chép thêm một bước agent chỉ đọc vẫn chọn được, thêm bước ghi file thì không', () => {
   const w = reviewPr();
-  expect(prWorkflowBlock(w)).toBeNull();
-  expect(prRunsChecks(w)).toBe(false);
+  expect(prWorkflowRule(w)).toEqual({ block: null, checks: false });
   const agent = (profile: string) => ({ id: 'summary', uses: 'agent', with: { role: 'planner', profile, prompt: 'Tóm tắt PR. {{session.request}}' } }) as unknown as Workflow['steps'][number];
-  expect(prWorkflowBlock({ ...w, steps: [agent('read-only'), ...w.steps] })).toBeNull();
-  expect(prWorkflowBlock({ ...w, steps: [agent('workspace-write'), ...w.steps] })).toBe('writes_files');
+  expect(prWorkflowRule({ ...w, steps: [agent('read-only'), ...w.steps] }).block).toBeNull();
+  expect(prWorkflowRule({ ...w, steps: [agent('workspace-write'), ...w.steps] }).block).toBe('writes_files');
 });
