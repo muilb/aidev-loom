@@ -10,36 +10,43 @@ import { copyOf } from '../editor/copy.ts';
 import { myDraftKey } from '../editor/my-drafts.ts';
 import { occupied } from '../editor/useDuplicate.ts';
 import { readField } from '../editor/yaml-text.ts';
+import { draftTargetId, type DraftRef } from './draft-ref.ts';
 import type { AiDraft } from './useDraftReview.ts';
 
 export interface OpenDraft {
-  /** Cửa sổ này có màn Workflows; cửa sổ riêng của một session thì không. */
-  here: boolean;
   opening: boolean;
   error: unknown;
-  open(draft: AiDraft): void;
+  open(draft: AiDraft | (() => Promise<AiDraft>)): void;
 }
 
-export function useOpenDraft(projectId: string, onOpened: () => void): OpenDraft {
+/** `from`: chỗ của khối trong chat; cửa sổ riêng của session không có màn Workflows nên nhờ cửa sổ làm việc mở khối đó. */
+export function useOpenDraft(projectId: string, onOpened: () => void, from?: DraftRef): OpenDraft {
   const { t } = useTranslation('f05');
   const engine = useEngine();
   const store = useDraftStore();
   const shell = useContext(ShellContext);
   const mutation = useMutation({
-    mutationFn: async (draft: AiDraft) => {
+    mutationFn: async (source: AiDraft | (() => Promise<AiDraft>)) => {
+      const draft = typeof source === 'function' ? await source() : source;
       const taken = await occupied(engine, store, projectId, null);
       const id = readField(draft.yaml, 'id') ?? '';
       // `id` chưa ai dùng thì giữ nguyên; đã có thì đổi như Nhân bản. File prompt luôn vào thư mục chưa có của ai.
       const copy = copyOf({ text: draft, id: taken.ids.has(id) ? id : '', title: t('mine.copyTitle', { title: readField(draft.yaml, 'title') ?? id }), ...taken });
       if (copy === null) throw new Error('no_id_line');
-      store.set(myDraftKey(copy.id), { yaml: copy.yaml, prompts: copy.prompts, hash: null, base: 'unconfirmed' });
-      return copy.id;
-    },
-    onSuccess: (id) => {
-      onOpened();
-      shell?.setExtra({ workflows: { projectId, workflow: { source: 'user', id } } });
-      shell?.navigate('workflows');
+      return copy;
     },
   });
-  return { here: shell !== null && shell.windowKind !== 'session', opening: mutation.isPending, error: mutation.error, open: (draft) => !mutation.isPending && mutation.mutate(draft) };
+  const put = ({ id, yaml, prompts }: NonNullable<ReturnType<typeof copyOf>>) => {
+    store.set(myDraftKey(id), { yaml, prompts, hash: null, base: 'unconfirmed' });
+    onOpened();
+    shell?.setExtra({ workflows: { projectId, workflow: { source: 'user', id } } });
+    shell?.navigate('workflows');
+  };
+  const open: OpenDraft['open'] = (draft) => {
+    if (mutation.isPending) return;
+    if (shell?.windowKind !== 'session' || !from) return mutation.mutate(draft, { onSuccess: put }); // rời màn trước khi engine trả lời → `put` không chạy, coi như thôi
+    onOpened();
+    shell.navigate('workflows', from.sessionId, { kind: 'draft', id: draftTargetId(from) });
+  };
+  return { opening: mutation.isPending, error: mutation.error, open };
 }

@@ -30,7 +30,7 @@ function setup({ over = {}, lng = 'vi', ...props }: Partial<DraftReviewProps> & 
   const on = { onFix: vi.fn<DraftReviewProps['onFix']>(() => Promise.resolve()), open: vi.fn<OpenDraft['open']>(), onClose: vi.fn<DraftReviewProps['onClose']>() };
   const draft = props.draft ?? draftOf();
   const { open, ...rest } = on;
-  renderWithEngine(<DraftReview projectId={PROJECT} draft={draft} opened={{ here: true, opening: false, error: null, open }} canSend {...rest} {...props} />, { engine, lng });
+  renderWithEngine(<DraftReview projectId={PROJECT} draft={draft} opened={{ opening: false, error: null, open }} canSend {...rest} {...props} />, { engine, lng });
   const runs = () => engine.calls.filter((c) => c.name === 'workflow.dryRun').map((c) => (c.input as ApiInput<'workflow.dryRun'>).scenario.params);
   return { engine, runs, draft, ...on };
 }
@@ -87,7 +87,19 @@ describe('màn xem bản nháp workflow (T-05-46)', () => {
     const reasons = new Map([['code', 'Workflow này không tạo PR và không sửa file.']]);
     setup({ draft: { ...draftOf(agent('code') + step('pr', 'git.pr')), reasons } });
     await screen.findByText('Sửa lỗi ở trên rồi app mới chạy thử được.');
-    expect(await allowed()).toEqual(['Sửa file trong worktree, ở bước: code', 'Tạo PR lên GitHub, ở bước: pr', 'Không dừng chờ bạn duyệt lần nào', '1 file prompt do AI viết Xem toàn văn']);
+    expect(await allowed()).toEqual(['Sửa file trong worktree, ở bước: code', 'Tạo PR lên GitHub, ở bước: pr', 'Không dừng chờ bạn duyệt lần nào', '1 file prompt Xem toàn văn']);
+  });
+
+  it('AC-05-22: bước duyệt có điều kiện thì ghi rõ có thể bị bỏ qua, tách khỏi bước chắc chắn dừng', async () => {
+    const maybe = step('duyet-pr', 'approval', '    when: params.pr == true\n');
+    setup({ draft: draftOf(agent('code') + CHECK + maybe) });
+    const line = 'Chỉ dừng chờ bạn duyệt khi đúng điều kiện "when" của bước, không thì bỏ qua: duyet-pr';
+    await ran();
+    expect((await allowed()).slice(2, 4)).toEqual([line, '1 file prompt Xem toàn văn']);
+    cleanup();
+    setup({ draft: draftOf(FLOW + maybe) });
+    await ran();
+    expect((await allowed()).slice(2, 4)).toEqual(['Dừng chờ bạn duyệt, ở bước: duyet', line]);
   });
 
   it('F05 R12: hiện toàn văn prompt, ký tự ẩn thành dạng thấy được', async () => {

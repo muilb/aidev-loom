@@ -104,7 +104,7 @@ export function DraftReview({ projectId, draft, canSend, opened, onFix, onClose 
   useEffect(() => void title.current?.focus({ preventScroll: true }), []);
   const review = useDraftReview(projectId, draft);
   const { steps, grants } = review;
-  const closed = !opened.here ? 'aiDraft.openElsewhere' : !review.canOpen && !review.checking && review.checkError === null ? 'aiDraft.cannotOpen' : null;
+  const closed = !review.canOpen && !review.checking && review.checkError === null;
   const name = readField(draft.yaml, 'title') ?? readField(draft.yaml, 'id');
   // Phím Esc lúc đang chọn chữ của bộ gõ là để bỏ chữ đó, không phải đóng màn.
   const onKeyDown = (e: KeyboardEvent) => {
@@ -118,7 +118,7 @@ export function DraftReview({ projectId, draft, canSend, opened, onFix, onClose 
       <p className="sh-hint">{t('aiDraft.about')}</p>
       <Problems review={review} fix={{ canSend, onFix }} />
       <Missing items={draft.missing} />
-      <AllowedBox grants={grants} promptFiles={draft.prompts.length} onShowText={() => full.current?.focus()} />
+      <AllowedBox grants={grants} steps={steps} promptFiles={draft.prompts.length} onShowText={() => full.current?.focus()} />
       {steps !== null && (
         <section className="wf-preview" aria-label={t('f02:preview.steps')}>
           <h3>{t('f02:preview.summary')}</h3>
@@ -141,12 +141,12 @@ export function DraftReview({ projectId, draft, canSend, opened, onFix, onClose 
         <button type="button" className="sh-btn" onClick={onClose}>
           {t('aiDraft.back')}
         </button>
-        <button type="button" className="sh-btn sh-btn-primary" disabled={!opened.here || opened.opening || !review.canOpen} aria-describedby={closed === null ? undefined : 'wf-draft-closed'} onClick={() => opened.open(draft)}>
+        <button type="button" className="sh-btn sh-btn-primary" disabled={opened.opening || !review.canOpen} aria-describedby={closed ? 'wf-draft-closed' : undefined} onClick={() => opened.open(draft)}>
           {t('aiDraft.open')}
         </button>
-        {closed !== null && (
+        {closed && (
           <p id="wf-draft-closed" className="sh-hint">
-            {t(closed)}
+            {t('aiDraft.cannotOpen')}
           </p>
         )}
       </div>

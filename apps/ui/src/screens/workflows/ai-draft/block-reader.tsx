@@ -17,5 +17,5 @@ export const workflowBlockReader = blockReader({
   writing: <Writing />,
   kind: 'workflow-draft',
   find: workflowBlocks,
-  view: ({ read, latest }) => <WorkflowBlockRow read={read} latest={latest} />,
+  view: ({ read, latest, stepRunId, turn }) => <WorkflowBlockRow read={read} latest={latest} at={{ stepRunId, turn }} />,
 });

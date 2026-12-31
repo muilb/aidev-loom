@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 // Mở bản nháp của AI trong ô soạn (F05 R12, AC-05-23), với engine giả và kho bản nháp thật.
 import type { WorkflowDraftBlock } from '@aidev/contracts';
-import { cleanup, fireEvent, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createFakeEngine } from '../../../dev/fake-engine.ts';
 import { ShellContext, type ShellApi } from '../../../shell/context.tsx';
@@ -14,6 +14,7 @@ import WorkflowDraftView from './WorkflowDraftView.tsx';
 afterEach(cleanup);
 
 const PROJECT = '01J00000000000000000000PRJ';
+const FROM = { sessionId: '01J00000000000000000000SES', stepRunId: '01J00000000000000000000RVN', turn: 3 };
 const blockOf = (id: string, onFail = ''): WorkflowDraftBlock => ({
   yaml: `schema: aidev/workflow@1\nid: ${id}\ntitle: Sửa lỗi kho\nsteps:\n  - id: code\n    uses: agent\n    with: { role: implementer, profile: workspace-write, prompt_file: prompts/code.md }\n  - id: kiem\n    uses: check\n${onFail}    with: { checks: [unit] }\n`,
   prompts: [{ path: 'prompts/code.md', text: 'Sửa đúng một lỗi.' }],
@@ -25,15 +26,15 @@ function setup({ block = blockOf('sua-loi'), windowKind = 'main' as ShellApi['wi
   const store = createDraftStore();
   const shell = { windowKind, setExtra: vi.fn(), navigate: vi.fn() };
   const onClose = vi.fn();
-  renderWithEngine(
+  const { unmount } = renderWithEngine(
     <ShellContext value={shell as unknown as ShellApi}>
       <DraftContext value={store}>
-        <WorkflowDraftView projectId={PROJECT} block={block} canSend ask={ask} onClose={onClose} />
+        <WorkflowDraftView projectId={PROJECT} block={block} from={FROM} canSend ask={ask} onClose={onClose} />
       </DraftContext>
     </ShellContext>,
     { engine },
   );
-  return { engine, store, shell, onClose, ask };
+  return { engine, store, shell, onClose, ask, unmount };
 }
 const button = (name: string) => screen.getByRole<HTMLButtonElement>('button', { name });
 const checked = () => screen.findByText(/^Chạy tới hết workflow/);
@@ -67,11 +68,28 @@ describe('mở bản nháp của AI trong ô soạn', () => {
     expect([myDrafts(t.store).length, t.onClose.mock.calls.length, button('Mở trong ô soạn').disabled]).toEqual([0, 0, false]);
   });
 
-  it('F16 R12: cửa sổ riêng của session không có màn Workflows thì nói rõ', async () => {
-    setup({ windowKind: 'session' });
+  it('AC-05-23: rời màn xem khi engine chưa trả lời thì thôi: không tạo bản nháp, không nhảy sang Workflows', async () => {
+    let answer: () => unknown = () => undefined;
+    const real = createFakeWorkflows().handlers['workflow.list'];
+    const t = setup({ over: { 'workflow.list': (i: Parameters<typeof real>[0]) => new Promise((done) => (answer = () => done(real(i)))) } });
     await checked();
-    expect(button('Mở trong ô soạn').disabled).toBe(true);
-    expect(screen.getByText(/^Cửa sổ này không có màn Workflows/)).toBeTruthy();
+    fireEvent.click(button('Mở trong ô soạn'));
+    await waitFor(() => expect(t.engine.calls.some((c) => c.name === 'workflow.list')).toBe(true));
+    t.unmount();
+    await act(async () => {
+      answer();
+      await new Promise((r) => setTimeout(r, 20));
+    });
+    expect([myDrafts(t.store).length, t.shell.navigate.mock.calls.length, t.onClose.mock.calls.length]).toEqual([0, 0, 0]);
+  });
+
+  it('F16 R12: ở cửa sổ riêng của session thì nhờ cửa sổ làm việc mở, chỉ gửi chỗ của khối; ở đây không giữ bản nháp nào', async () => {
+    const t = setup({ windowKind: 'session' });
+    await checked();
+    fireEvent.click(button('Mở trong ô soạn'));
+    expect(t.shell.navigate.mock.calls).toEqual([['workflows', FROM.sessionId, { kind: 'draft', id: `${FROM.stepRunId}-3` }]]);
+    expect(t.onClose).toHaveBeenCalledOnce();
+    expect(myDrafts(t.store)).toEqual([]);
   });
 
   it('F05 R12: hiện điều AI nói app chưa làm được; gửi tin nhờ sửa xong thì về hội thoại', async () => {

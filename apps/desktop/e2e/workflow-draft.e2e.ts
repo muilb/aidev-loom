@@ -12,20 +12,26 @@ const SCRIPT = ['schema: aidev/fake-script@1', 'steps:', '  chat:', '    text: |
 
 const button = (win: Page, name: string) => win.getByRole('button', { name, exact: true });
 
-test.describe.configure({ timeout: 240_000 });
-test.afterAll(cleanupTmp);
-
-test('AC-04-18, AC-05-23: "Soạn workflow" → xem bản nháp → mở trong ô soạn → xác nhận, lưu; trước đó chưa có file nào', async () => {
+/** App với agent theo kịch bản, và một chat của project đang rảnh. */
+async function start() {
   const p = repoWithRemote('aidev soan wf ', { '.aidev/checks.yaml': 'schema: aidev/checks@1\nchecks:\n  unit: { run: "git --version", timeout: 60 }\n', 'a.ts': 'export const a = 1;\n' });
   const script = path.join(tmp('aidev soan wf script '), 'kịch bản.yaml');
   fs.writeFileSync(script, SCRIPT);
   const home = tmp('aidev soan wf home ');
-  const file = path.join(home, 'workflows', 'sua-loi-nho.yaml');
-  const { app, win } = await launch({ AIDEV_HOME: home, AIDEV_E2E_FAKE_SCRIPT: script });
+  const opened = await launch({ AIDEV_HOME: home, AIDEV_E2E_FAKE_SCRIPT: script });
+  const { win } = opened;
+  const projectId = await prepare(win, p.repo, ['assistant', 'implementer']);
+  const { session } = await call<{ session: { id: string } }>(win, 'session.create', { workflowId: 'chat', projectId, request: REQUEST });
+  await expect.poll(async () => (await call<{ waitingFor: string | null }>(win, 'session.get', { sessionId: session.id })).waitingFor, { timeout: 60_000 }).toBe('input');
+  return { ...opened, sessionId: session.id, file: path.join(home, 'workflows', 'sua-loi-nho.yaml') };
+}
+
+test.describe.configure({ timeout: 240_000 });
+test.afterAll(cleanupTmp);
+
+test('AC-04-18, AC-05-23: "Soạn workflow" → xem bản nháp → mở trong ô soạn → xác nhận, lưu; trước đó chưa có file nào', async () => {
+  const { app, win, file } = await start();
   try {
-    const projectId = await prepare(win, p.repo, ['assistant', 'implementer']);
-    const { session } = await call<{ session: { id: string } }>(win, 'session.create', { workflowId: 'chat', projectId, request: REQUEST });
-    await expect.poll(async () => (await call<{ waitingFor: string | null }>(win, 'session.get', { sessionId: session.id })).waitingFor, { timeout: 60_000 }).toBe('input');
     await win.keyboard.press('Control+1');
     await win.locator('.shell-sidebar').getByRole('treeitem', { name: /^Chats\s*1$/ }).click();
     await win.getByRole('list', { name: 'Chats' }).getByRole('button', { name: new RegExp(REQUEST) }).click();
@@ -63,6 +69,29 @@ test('AC-04-18, AC-05-23: "Soạn workflow" → xem bản nháp → mở trong �
       const info = await call<{ state: string }>(win, 'workflow.trustInfo', { source: 'user', id: 'sua-loi-nho' });
       expect(info.state).toBe('trusted');
     });
+  } finally {
+    await app.close();
+  }
+});
+
+test('F05 R12, F16 R12 (T-05-62): bản nháp mở từ cửa sổ riêng của session vào ô soạn ở cửa sổ chính; "Nhờ AI soạn" mở hộp Session mới', async () => {
+  const { app, win, sessionId, file } = await start();
+  try {
+    const opening = app.waitForEvent('window');
+    await win.evaluate((id) => (window as unknown as { aidev: { window: { openSession(id: string): void } } }).aidev.window.openSession(id), sessionId);
+    const own = await opening;
+    await own.getByRole('textbox', { name: 'Tin nhắn' }).fill('Soạn workflow cho việc đó');
+    await button(own, 'Soạn workflow').click();
+    await button(own, 'Xem bản nháp').click({ timeout: 60_000 });
+    await button(own, 'Mở trong ô soạn').click();
+
+    await expect(win.getByRole('article', { name: 'Sửa lỗi nhỏ', exact: true })).toBeVisible();
+    await expect(button(win, 'Lưu')).toBeEnabled();
+    await expect(button(own, 'Xem bản nháp')).toBeVisible();
+    expect(fs.existsSync(file)).toBe(false);
+
+    await button(win, 'Nhờ AI soạn').click();
+    await expect(win.getByRole('dialog', { name: 'Session mới' }).getByRole('radio', { name: /Chat/ })).toBeChecked();
   } finally {
     await app.close();
   }
