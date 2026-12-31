@@ -296,6 +296,6 @@ Mỗi session làm việc trong worktree riêng; commit có kiểm soát; push �
 - (Để sau) Trạng thái PR ở host ngoài GitHub (Q-F10-PR-5): "Dọn branch trên remote" (R9) đọc trạng thái qua `gh`; host khác thì trạng thái là "không rõ PR" và app không cho xoá branch đó. Cần thì thêm lệnh `pr.state` cùng cách với `pr.create`.
 - (Đã chốt) Tên branch: `aidev/<user>/<seq>-<slug tiêu đề>` (R1).
 - (Owner chốt 2026-12-30) **Sửa theo góp ý trên PR** (R8b, R11–R16): sửa tiếp trong PR đang review khi đủ bốn điều kiện (điều kiện 3 nới cho commit nối tiếp, Owner chọn ngày 2026-12-30); người phụ trách chọn góp ý rồi giao; bản đầu làm ngay sau F17, trước F07.
-- (Chờ Owner duyệt khi gộp PR này) **AI review một PR đang mở** (R17–R24, theo phương án A rồi B của phân tích #1000). Phần giao việc review qua trạm (phương án C) để lại tới khi nhóm dùng thật.
+- (Chờ Owner duyệt khi gộp PR này) **AI review một PR đang mở** (R17–R24, theo phương án A rồi B của phân tích #1000). Owner đã đồng ý ngày 2026-12-31 bốn điểm: cấu hình lấy ở branch base của project (R18); mọi thành viên bấm được "Nhờ AI review" (F17 R21b); "Dừng hết" không huỷ session review; chạy `check` trên code của PR phải đánh dấu đồng ý, PR từ bản fork thì không cho chạy (R20). Phần giao việc review qua trạm (phương án C) để lại tới khi nhóm dùng thật.
 - (Để sau) Bắt đầu từ PR với workflow có ghi file hay đẩy lên PR; đọc lại PR bằng host ngoài GitHub.
 - (Để sau) Đăng trả lời từng góp ý và mời review lại từ app; đọc góp ý ở host khác bằng lệnh do project khai báo; báo trạng thái PR cho cả nhóm qua trạm.
