@@ -6,6 +6,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect } from 'react';
 import { useEngine } from '../../../engine/EngineProvider.tsx';
 import { toApiError, type EngineTransport } from '../../../engine/transport.ts';
+import { whileOpen } from '../../../engine/while-open.ts';
 import { reload } from './reload.ts';
 
 async function findRoot(engine: EngineTransport, sessionId: Id, projectId: Id | null): Promise<SessionNode | null> {
@@ -53,5 +54,5 @@ export function useChildren({ id: sessionId, projectId }: Pick<SessionDetail, 'i
       qc.setQueryData<SessionNode[]>(queryKey, (cur) => [...(cur ?? []).filter((n) => !changed.has(n.id)), ...latest].sort((a, b) => a.seq - b.seq));
     });
   }, [engine, qc, sessionId]);
-  return useQuery<SessionNode[]>({ queryKey: ['session.tree', 'children', sessionId], queryFn: () => loadChildren(engine, sessionId, projectId), gcTime: 0 });
+  return useQuery<SessionNode[]>({ queryKey: ['session.tree', 'children', sessionId], ...whileOpen(() => loadChildren(engine, sessionId, projectId)), gcTime: 0 });
 }
