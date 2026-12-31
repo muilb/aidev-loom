@@ -49,7 +49,7 @@ const FULL: Workflow = {
       with: {
         reviewers: [{ role: 'soat-csdl', agent: { provider: 'codex', model: 'model-z', effort: 'high' } }], parallel: true, diversity: 'provider',
         context: [{ text: 'ngữ cảnh soát' }, { files: ['docs/luat-*.md'] }], criteria_file: 'prompts/full.md', memory: { level: 'lean' },
-        threshold: { max_critical: 13, max_major: 17 },
+        threshold: { max_critical: 13, max_major: 17, max_minor: 19, max_info: 31 },
       },
     },
     { id: 'pr', uses: 'git.pr', with: { title: 'Tiêu đề PR' } },
