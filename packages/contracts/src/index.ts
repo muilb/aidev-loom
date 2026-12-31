@@ -13,6 +13,7 @@ export * from './pr-config.ts';
 export * from './pr-host.ts';
 export * from './agent-text.ts';
 export * from './redact.ts';
+export { redactArgs, redactArgText } from './redact-args.ts';
 export * from './partial-text.ts';
 export * from './decision.ts';
 export * from './decide.ts';

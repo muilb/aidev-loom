@@ -116,6 +116,14 @@ describe('service-diagnostics — gói chẩn đoán (F12 R12, 01 §11)', () => 
     });
     expect(scrubText('ngắn abc', ['abc'])).toBe('ngắn abc');
   });
+
+  it('INV-12: đối số dòng lệnh mang bí mật bị che trong cấu hình và trong log, đối số thường giữ nguyên', () => {
+    const args = ['-y', 'goi-mcp', '--token', 'abc', '--header', 'X-Custom: d e', '--max-tokens', '4096'];
+    const want = ['-y', 'goi-mcp', '--token', '[REDACTED]', '--header', 'X-Custom: [REDACTED]', '--max-tokens', '4096'];
+    expect(scrubJson({ mcp: { command: 'npx', args } }, [])).toEqual({ mcp: { command: 'npx', args: want } });
+    expect(JSON.parse(scrubText(JSON.stringify({ msg: 'chạy', args }), []))).toEqual({ msg: 'chạy', args: want });
+    expect(scrubText('npx goi-mcp --token abc --port 1', [])).toBe('npx goi-mcp --token [REDACTED] --port 1');
+  });
 });
 
 // Secret thử nghiệm đã biết (AC-12-39), dựng lúc chạy.
