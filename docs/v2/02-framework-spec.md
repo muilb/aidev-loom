@@ -780,6 +780,7 @@ Khai báo trong `contracts/api.ts`, mỗi mục có schema input/output (zod). `
 | query | `workflow.schema()`, `workflow.source({id, source, projectId?})`, `workflow.promptFile({path})` (chỉ từ UI), `workflow.validate({yaml, prompts?, source?, projectId?})`, `workflow.dryRun({yaml, prompts?, source?, scenario})` (không ghi gì; Phase 3) | F05 |
 | command | `workflow.save({yaml, prompts, expectedHash, opened?})`, `workflow.delete({id, expectedHash})`, `workflow.export({id, source, projectId?, targetDir})` (chỉ từ UI, INV-10; Phase 3) | F05 |
 | query | `workflow.kitCheck({dir, projectId?})` → `{hash, items, left, existing}` (chỉ từ UI; không ghi gì; Phase 3) | F05 R14 |
+| query | `workflow.repoSources({projectId})` → `{configSha, files, left}`, `workflow.repoOutline({projectId, paths})` → `{configSha, files, missing, hooks}` (mục lục lệnh, skill, tài liệu ở commit cấu hình; chỉ từ UI; không ghi gì; Phase 3) | F05 R13 |
 | command | `workflow.kitImport({dir, hash, items: [{path, id}]})` → `{imported, skipped}`; kit khác lúc kiểm → `conflict` / `kit_changed` (chỉ từ UI, INV-10; Phase 3) | F05 R14 |
 | topic | `workflows` → `{ids}` (thư mục workflow của người dùng vừa đổi; phải đăng ký, không có push ban đầu; Phase 3) | F05 |
 | command | `settings.update`, `role.save / remove`, `agent.testModel({provider, model})` (tốn token, có xác nhận) | F12 |
