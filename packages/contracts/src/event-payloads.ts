@@ -4,7 +4,7 @@ import { IdSchema } from './common.ts';
 
 /**
  * `omitted` của event có danh sách dài tuỳ theo repo (F13 R2: payload ≤ 8 KB; T-12-77): số mục không ghi vào event. Vắng = danh
- * sách đủ, kể cả event ghi trước khi có trường này.
+ * sách đủ. Ngoại lệ: `base_conflict` ghi trước T-12-77 có thể đã bị cắt mà không có trường này.
  */
 export const EventOmittedSchema = z.number().int().positive();
 
