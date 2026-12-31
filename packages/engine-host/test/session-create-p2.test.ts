@@ -36,8 +36,8 @@ const git = (cwd: string, ...args: string[]) =>
 const checksYaml = (run: string) => `schema: aidev/checks@1\nchecks:\n  unit: { run: "${run}", timeout: 60 }\n`;
 
 /** Project là clone của remote bare; `push(file, text)` = đồng đội đẩy commit lên `main` của remote, trả sha. */
-function project() {
-  const root = fixture('aidev tạo session ', '', (home) => {
+function project(remote: boolean) {
+  const root = fixture('aidev tạo session ', remote ? '' : 'không remote', (home) => {
     const repo = path.join(home, 'dự án');
     fs.mkdirSync(path.join(repo, '.aidev'), { recursive: true });
     git(repo, 'init', '-q', '-b', 'main');
@@ -47,6 +47,7 @@ function project() {
     fs.writeFileSync(path.join(repo, 'a.ts'), 'export const a = 1;\n');
     git(repo, 'add', '-A');
     git(repo, 'commit', '-q', '-m', 'một');
+    if (!remote) return;
     const bare = path.join(home, 'remote.git');
     git(home, 'init', '-q', '--bare', '-b', 'main', bare);
     git(repo, 'remote', 'add', 'origin', bare);
@@ -68,8 +69,8 @@ const done = (input: AgentRunInput): FakeStep[] => {
 };
 
 /** Engine thật + project đã đăng ký và tin cậy. Agent giả: `plan` trả lời, `code` (được ghi) sửa `a.ts`. */
-async function boot() {
-  const p = project();
+async function boot(o: { remote: boolean } = { remote: true }) {
+  const p = project(o.remote);
   const errors: unknown[] = [];
   const home = tempHome();
   const real = defaultEngineGit(home, (e) => errors.push(e));
@@ -129,7 +130,7 @@ async function boot() {
   const get = async (sessionId: string) => (await call('query', 'session.get', { sessionId })).output as unknown as Session & { waitingFor: string | null; currentStepId: string | null };
   const pin = (id: string) =>
     JSON.parse(db.prepare('SELECT workspace_pin_json AS p FROM sessions WHERE id = ?').get<{ p: string }>(id)?.p ?? 'null') as WorkspacePin;
-  return { ...p, db, call, create, created, blocked, get, pin, inputs, errors };
+  return { ...p, projectId, db, call, create, created, blocked, get, pin, inputs, errors };
 }
 
 describe('engine-host — session.create Phase 2 (T-02-06)', () => {
@@ -144,6 +145,21 @@ describe('engine-host — session.create Phase 2 (T-02-06)', () => {
     expect(e.inputs[0]).toMatchObject({ profile: 'read-only' });
     expect(e.inputs[0]?.prompt).toContain(REQUEST);
     expect(e.errors).toEqual([]);
+  }, 120_000);
+
+  it('T-12-63, F12 R2b: project không có remote, commit đổi lệnh check ở máy → bị chặn và project thành "cần tin cậy lại"; tin cậy lại → tạo được', async () => {
+    const e = await boot({ remote: false });
+    const state = async () => ((await e.call('query', 'projects.list', {})).output as { items: { project: { trust: { state: string } } }[] }).items.map((i) => i.project.trust.state);
+    expect(await state()).toEqual(['trusted']);
+    fs.writeFileSync(path.join(e.repo, '.aidev/checks.yaml'), checksYaml('git status'));
+    git(e.repo, 'commit', '-qam', 'đổi lệnh');
+    await e.blocked({}, { code: 'trust_required', trust: { changed: [{ after: { run: 'git status' } }] } });
+    expect(await state()).toEqual(['needs_retrust']);
+    const info = (await e.call('query', 'project.trustInfo', { projectId: e.projectId })).output as { configSha: string; commandsHash: string };
+    expect(info.configSha).toBe(git(e.repo, 'rev-parse', 'main'));
+    expect((await e.call('command', 'project.trust', { projectId: e.projectId, configSha: info.configSha, commandsHash: info.commandsHash })).error).toBeUndefined();
+    expect(await state()).toEqual(['trusted']);
+    await e.created();
   }, 120_000);
 
   it('AC-02-02 (engine): fix-ticket nhập abc → validation_failed tại params.ticket, không tạo session; đúng mẫu → tạo được', async () => {
