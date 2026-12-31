@@ -33,9 +33,9 @@ async function show(list: TranscriptEntry[], { lng = 'vi', shell = {} }: { lng?:
 }
 
 it.each<[Language, string]>([
-  ['vi', 'claude · opus · lượt 1 · cache 74%'],
-  ['ja', 'claude · opus · ターン 1 · キャッシュ 74%'],
-])('AC-06-24: cache % cộng các lần gọi của lượt, làm tròn xuống, bỏ số cộng dồn cả phiên (%s)', async (lng, text) => {
+  ['vi', 'claude · opus · lượt 1 · cache 75%'],
+  ['ja', 'claude · opus · ターン 1 · キャッシュ 75%'],
+])('AC-06-24: cache % cộng các lần gọi của lượt, làm tròn như engine, bỏ số cộng dồn cả phiên (%s)', async (lng, text) => {
   const log = await show(entries([turn()], [call(1_000, 500)], [call(1_000, 999)], [{ type: 'usage', scope: 'session_total', input: 9_000, output: 1, cacheRead: 0, cacheWrite: 0 }]), { lng });
   log.getByText(text);
 });

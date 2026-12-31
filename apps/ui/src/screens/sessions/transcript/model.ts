@@ -1,7 +1,7 @@
 // Mô hình hiển thị transcript (F03 R4): gộp các mục `TranscriptEntry` của engine thành dòng hiển thị.
 // Thuần (không React) để test và dùng lại cho khung chat (F04, T-04-20). UI không tự tính lại dữ liệu engine:
 // chỉ ghép cặp tool_call ↔ tool_result / tool_blocked theo `id`, cộng `usage` vào dòng mở lượt và ẩn `done`.
-import type { AgentChoice, AgentErrorCode, AttachmentRef, TranscriptEntry } from '@aidev/contracts';
+import type { AgentChoice, AgentErrorCode, AttachmentRef, TranscriptEntry, Usage4 } from '@aidev/contracts';
 import type { ReactNode } from 'react';
 
 export type ToolStatus = 'pending' | 'ok' | 'failed' | 'blocked';
@@ -27,7 +27,7 @@ export interface TurnRow {
   turn: number;
   stepRunId: string;
   /** Token đầu vào các lần gọi model của lượt và phần đọc từ cache (AC-06-24); vắng = provider không báo theo từng lần gọi (Codex). */
-  input?: { tokens: number; cached: number };
+  usage?: Pick<Usage4, 'input' | 'cacheRead'>;
   /** Lượt chạy không bị giới hạn đọc nhờ `allowUnscopedProviders` (AC-06-18) → nhãn cảnh báo. */
   unscoped?: true;
   /** Đính kèm của các tin trước mà phiên mới của hãng chưa thấy (F18 R16). */
@@ -133,7 +133,7 @@ export function buildRows(entries: readonly TranscriptEntry[]): TranscriptRow[] 
       case 'usage': {
         // `session_total` là số cộng dồn của cả phiên, không phải của lượt.
         const row = turns.get(turnOf);
-        if (row && it.scope === 'call') row.input = { tokens: (row.input?.tokens ?? 0) + it.input, cached: (row.input?.cached ?? 0) + it.cacheRead };
+        if (row && it.scope === 'call') row.usage = { input: (row.usage?.input ?? 0) + it.input, cacheRead: (row.usage?.cacheRead ?? 0) + it.cacheRead };
         break;
       }
       // `done` trùng text cuối nên không có dòng riêng.

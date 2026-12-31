@@ -1,5 +1,6 @@
 // Một dòng transcript (F03 R4): tin nhắn người dùng, mở lượt agent, text markdown, tool call thu gọn / bung,
 // tool bị chặn (màu cảnh báo + quy tắc, AC-03-07), lượt đã dừng, lỗi agent, chữ dở bị ngắt (R4c). Trạng thái tool có chữ cho trình đọc màn hình (NFR-09).
+import { cachePercent } from '@aidev/contracts';
 import { memo, useId, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { UnscopedBadge } from '../../../components/UnscopedBadge.tsx';
@@ -77,17 +78,19 @@ export const TranscriptRowView = memo(function TranscriptRowView({ row, extra }:
   switch (row.kind) {
     case 'user':
       return <UserRow text={row.text} attachments={row.attachments} />;
-    case 'turn':
+    case 'turn': {
+      const percent = row.usage ? cachePercent(row.usage) : null;
       return (
         <>
           <p className="tr-turn">
             {t('transcript.turn', { provider: row.agent.provider, model: row.agent.model, turn: row.turn })}
-            {row.input && row.input.tokens > 0 && ` · ${t('transcript.cached', { percent: Math.floor((100 * row.input.cached) / row.input.tokens) })}`}
+            {percent !== null && ` · ${t('transcript.cached', { percent })}`}
             {row.unscoped && <UnscopedBadge />}
           </p>
           {extra}
         </>
       );
+    }
     case 'text':
       return <SafeMarkdown text={row.text} hideFences={row.hideFences} />;
     case 'block':
