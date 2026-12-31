@@ -12,8 +12,9 @@ export type ReviewWrite = (db: Db, emit: Emit) => 'ok' | 'conflict';
  * `partial`: bước không chạy đủ phạm vi (huỷ, lỗi môi trường) → không xét `resolved` (02 §10.3).
  * `{ covered }`: bước chỉ chạy hết các nguồn này (`StepResult.coveredSources`, ví dụ check dừng sớm F08 R2) → chỉ xét
  * `resolved` cho finding thuộc các nguồn đó.
+ * `{ except }`: chạy đủ, trừ các finding này: bước chưa được xem chúng nên không xét `resolved` (`StepResult.unseenFindings`, F06 R20).
  */
-export type FindingScope = 'full' | 'partial' | { readonly covered: readonly FindingSource[] };
+export type FindingScope = 'full' | 'partial' | { readonly covered: readonly FindingSource[] } | { readonly except: readonly string[] };
 
 export interface FindingsPort {
   /** Chuyển trạng thái finding sau step run (02 §10.3). */

@@ -10,6 +10,9 @@ const soat = (output_schema: object, fail_when: string, max_attempts = 2) => ({
   id: 'soat', uses: 'agent', with: { role: 'planner', profile: 'read-only', prompt: 'soát', output_schema }, fail_when,
   on_fail: { goto: 'code', max_attempts, feedback: 'findings' },
 });
+const WITH_REF = object({ verdict: { type: 'string', enum: ['pass', 'fail'] }, findings: { type: 'array', items: object({ ref: { type: ['string', 'null'] }, message: { type: 'string' } }) } });
+/** Danh sách lỗi còn mở trong prompt; không có → null. */
+const listed = (t: Turn | undefined) => /<data source="open_findings">\n([\s\S]*?)\n<\/data>/.exec(t?.prompt ?? '')?.[1]?.split('\n') ?? null;
 const REASON = 'không phải lỗi thật';
 
 async function start(step: object, reply: (t: Turn) => unknown, files: Agent = () => undefined) {
@@ -71,6 +74,45 @@ describe('fail_when', { timeout: 120_000 }, () => {
     expect(await resume()).toBe('succeeded');
     expect(x.runs('soat').at(-1)?.out).toMatchObject({ passedBy: 'dismissed' });
     expect(x.findings()).toHaveLength(before);
+  });
+
+  it('AC-06-55, AC-06-58: báo ba lỗi, sửa một → lần sau prompt có đủ ba; báo lại hai → chưa đạt, đúng một lỗi đã sửa', async () => {
+    const { s, x, end } = await start(soat(VERDICT, 'output.structured.verdict == fail', 1), (t) => (t.attempt === 1 ? fail('một', 'hai', 'ba') : fail('hai', 'ba')));
+    expect(end, s.errors.join('; ')).toBe('failed:step_failed');
+    const [one, two] = s.turns.filter((t) => t.step === 'soat');
+    expect(listed(one)).toBeNull();
+    expect(listed(two)?.map((l) => l.split('] ')[1]).sort()).toEqual(['ba', 'hai', 'một']);
+    expect(x.findings().map((f) => f.state).sort()).toEqual(['open', 'open', 'resolved']);
+  });
+
+  it('AC-06-56, INV-18: lỗi người đã bỏ qua không có trong prompt', async () => {
+    const { s, x, resume } = await start(soat(VERDICT, 'output.structured.verdict == fail', 1), (t) => (t.attempt < 3 ? fail(`a${t.attempt}`, `b${t.attempt}`) : PASS));
+    const [first] = x.findings().filter((f) => f.state === 'open');
+    await s.call('command', 'finding.dismiss', { findingId: first?.id, reason: REASON });
+    expect(await resume()).toBe('succeeded');
+    const last = listed(s.turns.filter((t) => t.step === 'soat').at(-1));
+    expect(last).toHaveLength(1);
+    expect(['a2', 'b2'].filter((m) => last?.[0]?.endsWith(m))).toHaveLength(1);
+  });
+
+  it('AC-06-57: báo lại bằng câu khác kèm đúng id → vẫn là lỗi cũ, hai lần liền thì kẹt', async () => {
+    const { x, end } = await start(soat(WITH_REF, 'output.structured.verdict == fail', 5), (t) => {
+      const ref = listed(t)?.[0]?.split(' ')[0] ?? null;
+      return { verdict: 'fail', findings: [{ ref, message: `câu thứ ${t.attempt}` }] };
+    });
+    expect(end).toBe('failed:step_failed');
+    expect(x.states('soat')).toEqual(['1:failed:step_failed', '2:failed:stuck']);
+    expect(x.findings().map((f) => f.state)).toEqual(['open']);
+  });
+
+  it('AC-06-59: danh sách bị cắt → lỗi đã xem thành đã sửa, lỗi chưa xem vẫn mở dù bước đạt', async () => {
+    const many = Array.from({ length: 30 }, (_, i) => `${i} ${'x'.repeat(1000)}`);
+    const { s, x, end } = await start(soat(VERDICT, 'output.structured.verdict == fail'), (t) => (t.attempt === 1 ? fail(...many) : PASS));
+    expect(end, s.errors.join('; ')).toBe('succeeded');
+    const seen = (listed(s.turns.filter((t) => t.step === 'soat')[1])?.length ?? 0) - 1;
+    expect(seen).toBeGreaterThan(0);
+    const states = x.findings().map((f) => f.state);
+    expect([states.filter((v) => v === 'resolved').length, states.filter((v) => v === 'open').length]).toEqual([seen, 30 - seen]);
   });
 
   it('lượt không ra kết quả (không đổi file) → giữ lý do của nó, finding cũ vẫn mở', async () => {

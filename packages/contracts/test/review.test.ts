@@ -47,9 +47,9 @@ describe('contracts/review — `with` của bước review (T-07-01)', () => {
     expect(ReviewStepWithSchema.safeParse(w).success).toBe(false);
   });
 
-  it('parallel: true → lỗi có tên, không âm thầm chạy lần lượt', () => {
-    const r = ReviewStepWithSchema.safeParse({ parallel: true });
-    expect(r.error?.issues).toMatchObject([{ path: ['parallel'], message: 'parallel_unsupported' }]);
+  it('R5: parallel là true hoặc false, vắng = chạy lần lượt', () => {
+    expect([{}, { parallel: false }, { parallel: true }].map((w) => ReviewStepWithSchema.parse(w).parallel)).toEqual([false, false, true]);
+    expect(ReviewStepWithSchema.safeParse({ parallel: 'true' }).success).toBe(false);
   });
 
   it.each(['../secret.md', 'docs/../../x', 'docs\\..\\..\\x', '/etc/hosts', '\\\\may\\chung', 'C:\\x.md', 'c:x.md'])('R1b: context.files, criteria_file %s ngoài repo → lỗi', (p) => {
@@ -97,6 +97,8 @@ describe('contracts/review — finding và output của bước (F07 R5, §6)', 
     expect(FindingSchema.safeParse({ ...base, reporter }).success).toBe(true);
     expect(FindingSchema.safeParse(base).success).toBe(true);
     expect(FindingSchema.safeParse({ ...base, reporter: 'review' }).success).toBe(false);
+    // T-07-18: khoá của finding được giữ là id đã lưu hoặc fingerprint, không rỗng, không dài hơn.
+    expect(['01J0000000000000000000000Z', 'f'.repeat(64), '', 'f'.repeat(65)].map((sameAs) => FindingSchema.safeParse({ ...base, sameAs }).success)).toEqual([true, true, false, false]);
     const out = {
       checkedSha: SHA, verdict: 'fail', reviews: [{ reporter, provider: 'codex', model: 'default', verdict: 'fail' }],
       context: [{ kind: 'text', chars: 12, inlined: true }, { kind: 'file', path: 'docs/a.md', chars: 90_000, inlined: false }],

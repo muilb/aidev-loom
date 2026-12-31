@@ -1,7 +1,7 @@
 // Đọc khối thẻ nháp trong câu trả lời của agent (F17 R43, AC-17-54). Khối sai khuôn thì hỏng cả khối và nói rõ sai ở đâu, không trả về nửa
 // danh sách. Chữ quá dài hay workflow không có thật là lỗi của từng thẻ, người dùng sửa được: xem `draft-check.ts`.
 import { z } from 'zod';
-import { fencedBlocks, parseJson } from './block.ts';
+import { type BlockProblem, readJsonBlock } from './block.ts';
 import { DRAFT_FENCE, DRAFT_LIMITS, type DraftCard, DraftCardSchema } from './draft.ts';
 
 const note = z.string().trim().min(1);
@@ -9,11 +9,11 @@ const note = z.string().trim().min(1);
 const ReadCardSchema = DraftCardSchema.extend({ title: z.string(), request: z.string(), criteria: z.array(z.string()), workflow: z.string(), sizeReason: note, from: note });
 
 /**
- * `unclosed`: khối chưa có dấu đóng, câu trả lời bị dừng giữa chừng. `several`: một câu trả lời có hơn một khối. `card`: thẻ thứ `card` (từ 1)
- * sai ở `field`; `field` rỗng = cả thẻ không đúng dạng.
+ * `card`: thẻ thứ `card` (từ 1) sai ở `field`; `field` rỗng = cả thẻ không đúng dạng.
  */
 export type DraftBlockProblem =
-  | { reason: 'unclosed' | 'several' | 'not_json' | 'not_list' | 'empty' }
+  | BlockProblem
+  | { reason: 'not_list' | 'empty' }
   | { reason: 'too_many'; count: number }
   | { reason: 'card'; card: number; field: string };
 export type DraftBlockRead = { state: 'none' } | { state: 'broken'; problems: DraftBlockProblem[] } | { state: 'ready'; cards: DraftCard[] };
@@ -30,12 +30,8 @@ function readCard(raw: unknown, number: number): { card: DraftCard } | { fields:
 
 /** Chỉ gọi với câu trả lời của agent ở lượt "Soạn thẻ" (R43), không gọi với tin của người dùng (AC-04-17). */
 export function readDraftBlock(reply: string): DraftBlockRead {
-  const [block, ...rest] = fencedBlocks(reply, DRAFT_FENCE);
-  if (!block) return { state: 'none' };
-  if (rest.length > 0) return broken({ reason: 'several' });
-  if (!block.closed) return broken({ reason: 'unclosed' });
-  const json = parseJson(block.body);
-  if (!json) return broken({ reason: 'not_json' });
+  const json = readJsonBlock(reply, DRAFT_FENCE);
+  if (json.state !== 'json') return json;
   const list = z.strictObject({ cards: z.array(z.unknown()) }).safeParse(json.value);
   if (!list.success) return broken({ reason: 'not_list' });
   const { cards: raw } = list.data;

@@ -78,11 +78,16 @@ export function labelsByStep(steps: readonly WorkflowStep[]): Map<string, string
   }));
 }
 
-async function check(d: Draft, ports: DraftPorts): Promise<ApiOutput<'workflow.validate'> & { workflow: Workflow | null }> {
+/** Lỗi đứng trước cảnh báo để trần số dòng không cắt mất lỗi. */
+export const inOrder = (list: readonly WorkflowDraftIssue[]): WorkflowDraftIssue[] =>
+  [...list].sort((a, b) => Number(a.severity === 'warning') - Number(b.severity === 'warning') || a.line - b.line || a.column - b.column);
+
+/** `own`: lỗi của chính bản này; `refs`: tham chiếu theo project. `data`: YAML đã đọc, kể cả khi sai luật. */
+export async function checkParts(d: Draft, ports: DraftPorts): Promise<{ own: WorkflowDraftIssue[]; refs: WorkflowDraftIssue[]; workflow: Workflow | null; data?: unknown }> {
   const doc = readYaml(d.yaml);
   if ('errors' in doc) {
-    const issues = doc.errors.slice(0, WORKFLOW_EDIT_LIMITS.issues).map((e) => ({ severity: 'error' as const, code: 'yaml_syntax', path: [], ...(e.at ?? START), message: clean(e.message, 1000) }));
-    return { issues, steps: null, workflow: null };
+    const own = doc.errors.map((e) => ({ severity: 'error' as const, code: 'yaml_syntax', path: [], ...(e.at ?? START), message: clean(e.message, 1000) }));
+    return { own, refs: [], workflow: null };
   }
   const bytes = Buffer.byteLength(d.yaml, 'utf8');
   const r = checkWorkflow(doc.data, d.source ?? 'user', bytes);
@@ -96,11 +101,13 @@ async function check(d: Draft, ports: DraftPorts): Promise<ApiOutput<'workflow.v
   const known = 'problems' in r ? r.problems : [];
   // Vai trò gốc sai profile đã bị bắt ở `checkWorkflow`: không báo hai lần.
   const refs = w && ports.references ? (await ports.references(w)).filter((p) => !known.some((k) => k.code === p.code && k.path.join('.') === p.path.join('.'))) : [];
-  const errors = [...known.flatMap((p) => splitKeys(p, doc.data)), ...(w ? await promptProblems(w, d, ports) : []), ...refs.filter((p) => p.severity === 'error')];
-  const byPlace = (a: WorkflowDraftIssue, b: WorkflowDraftIssue) => a.line - b.line || a.column - b.column;
-  // Lỗi đứng trước cảnh báo để trần số dòng không cắt mất lỗi.
-  const issues = [...errors.map(issue('error')).sort(byPlace), ...[...(w ? warnings(w) : []), ...refs.filter((p) => p.severity === 'warning')].map(issue('warning')).sort(byPlace)].slice(0, WORKFLOW_EDIT_LIMITS.issues);
-  return { issues, steps: w ? previewSteps(w, previewParams(w, {})) : null, workflow: w };
+  const errors = [...known.flatMap((p) => splitKeys(p, doc.data)), ...(w ? await promptProblems(w, d, ports) : [])];
+  return { own: [...errors.map(issue('error')), ...(w ? warnings(w) : []).map(issue('warning'))], refs: refs.map((p) => issue(p.severity)(p)), workflow: w, data: doc.data };
+}
+
+async function check(d: Draft, ports: DraftPorts): Promise<ApiOutput<'workflow.validate'> & { workflow: Workflow | null }> {
+  const { own, refs, workflow: w } = await checkParts(d, ports);
+  return { issues: inOrder([...own, ...refs]).slice(0, WORKFLOW_EDIT_LIMITS.issues), steps: w ? previewSteps(w, previewParams(w, {})) : null, workflow: w };
 }
 
 export async function validateDraft(d: Draft, ports: DraftPorts): Promise<ApiOutput<'workflow.validate'>> {

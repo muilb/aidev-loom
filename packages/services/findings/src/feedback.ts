@@ -9,7 +9,9 @@ export const FEEDBACK_MAX = 100;
 const MSG_MAX = 4000;
 const FILE_MAX = 1024;
 
-/** Biểu thức SQL xếp mức: 0 = nặng nhất. */
+/** Thứ tự mức: 0 = nặng nhất. */
+export const rankOf = (s: FindingSeverity): number => FINDING_SEVERITIES.indexOf(s);
+/** Cùng thứ tự với `rankOf`, viết bằng SQL. */
 export const severityRank = (column: string): string =>
   `CASE ${column} ${FINDING_SEVERITIES.map((s, i) => `WHEN '${s}' THEN ${i}`).join(' ')} ELSE ${FINDING_SEVERITIES.length} END`;
 const SEVERITY_ORDER = severityRank('f.severity');
@@ -22,6 +24,7 @@ export interface FindingRow {
   message: string;
   source: FindingSource;
   state: 'open' | 'reopened';
+  fallback?: true;
 }
 
 /** Ghi `step_run_feedback` cho step run đích: finding còn mở mà step run fail `from` báo ra. */

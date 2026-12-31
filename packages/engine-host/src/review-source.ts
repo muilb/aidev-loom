@@ -81,11 +81,15 @@ export function reviewSource(db: Db, git: GitClient, at: { sessionId: string; st
   };
 }
 
+/** `ctx.review.open`: chỉ đọc DB nên có cả khi máy không có git. */
+export const openFindings = (db: Db, at: { sessionId: string; stepRunId: string }): ReviewGateway['open'] => () =>
+  openReviewFindings(db, at.sessionId, db.prepare('SELECT step_id AS id FROM step_runs WHERE id = ?').get<{ id: string }>(at.stepRunId)?.id ?? '');
+
 /** `ctx.review` của một step run (T-07-09): phần đọc git ở trên, finding còn mở và phép gộp của `service-findings`. */
 export function reviewGateway(db: Db, git: GitClient, at: { sessionId: string; stepRunId: string }): ReviewGateway {
   return {
     ...reviewSource(db, git, at),
-    open: () => openReviewFindings(db, at.sessionId, db.prepare('SELECT step_id AS id FROM step_runs WHERE id = ?').get<{ id: string }>(at.stepRunId)?.id ?? ''),
-    merge: (reports, threshold) => mergeReviews(db, at.sessionId, reports, threshold),
+    open: openFindings(db, at),
+    merge: (reports, threshold, same) => mergeReviews(db, at.sessionId, reports, threshold, same),
   };
 }

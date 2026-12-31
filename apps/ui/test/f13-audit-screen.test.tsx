@@ -67,6 +67,27 @@ describe('màn Audit (T-13-15)', () => {
     await waitFor(() => expect(row.querySelector('pre')?.textContent).toContain('"checkedSha": "beef002"'));
   });
 
+  it('F13 R5: có event mới lúc ở màn khác, hay lúc xem báo cáo usage → quay lại danh sách thì thấy, mỗi lần đọc đúng một lượt', async () => {
+    let events = [fakeAuditEvent(1, 'project_registered', 'user', { projectId: WEB }, null)];
+    const t = await open({ over: { 'audit.list': (input) => createFakeAudit(events).handlers['audit.list'](input) } });
+    await screen.findByRole('table');
+    const reads = () => t.engine.calls.filter((c) => c.name === 'audit.list').length;
+    const more = (id: number) => (events = [...events, fakeAuditEvent(id, 'project_registered', 'user', { projectId: WEB }, null)]);
+    const nav = within(screen.getByRole('navigation'));
+    expect(reads()).toBe(1);
+    await t.user.click(nav.getByRole('button', { name: 'Projects' }));
+    more(2);
+    expect(reads()).toBe(1);
+    await t.user.click(nav.getByRole('button', { name: 'Audit' }));
+    await waitFor(() => expect(t.rows()).toHaveLength(2));
+    expect(reads()).toBe(2);
+    await t.user.click(screen.getByRole('button', { name: 'Báo cáo usage' }));
+    more(3);
+    await t.user.click(screen.getByRole('button', { name: 'Danh sách event' }));
+    await waitFor(() => expect(t.rows()).toHaveLength(3));
+    expect(reads()).toBe(3);
+  });
+
   it('AC-16-10: tóm tắt payload dài (đường dẫn, sha) rút gọn bằng chữ còn ≤ 40 ký tự để nằm một dòng; mở ra vẫn thấy JSON đủ', async () => {
     const path = `C:\\Users\\dev\\AppData\\Local\\Temp\\aidev p1 home\\${'x'.repeat(80)}`;
     const t = await open({ events: [fakeAuditEvent(1, 'project_registered', 'user', { projectId: WEB, path, configSha: 'a'.repeat(40) }, null)] });
