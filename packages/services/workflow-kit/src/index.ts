@@ -5,9 +5,7 @@ import {
   ApiFailure, apiError, type ApiInput, type ApiOutput, type Workflow, WORKFLOW_KIT_CLASHES, WORKFLOW_KIT_LIMITS, type WorkflowDraft, type WorkflowDraftIssue, WorkflowIdSchema,
   type WorkflowKitItem, type WorkflowPromptDraft, WorkflowSaveInputSchema,
 } from '@aidev/contracts';
-import type { ReferenceProblem } from './project-check.ts';
-import { checkedDraft, parsedWorkflow, promptsOf, type WorkflowTextPort } from './store.ts';
-import { checkParts, fileKey as key, inOrder } from './validate.ts';
+import { checkedDraft, checkParts, fileKey as key, inOrder, parsedWorkflow, promptsOf, type ReferenceProblem, type WorkflowTextPort } from '@aidev/service-workflow-library';
 
 export interface KitFolder {
   /** File YAML sẽ xét, đã xếp thứ tự; `text` null = không đọc được, hay không phải UTF-8. */
