@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 // T-07-14, T-07-26: review kẹt (F07 R6, AC-07-05) thì màn session liệt kê đúng các finding lặp lại, bỏ qua được ngay ở đó, và nêu cách đi tiếp.
-import type { FindingView, ReviewFindingView, ReviewRunView, SessionDetail, StepView } from '@aidev/contracts';
+import { MAX_PAGE_LIMIT, type FindingView, type ReviewFindingView, type ReviewRunView, type SessionDetail, type StepView } from '@aidev/contracts';
 import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeAll, expect, it } from 'vitest';
 import { fakeFinding, registerFakeFindings } from '../../../components/approval/fake.ts';
@@ -39,6 +39,9 @@ async function show(r: ReviewRunView, over: Partial<SessionDetail> = {}, steps: 
   return { engine, asked: () => engine.calls.filter((c) => c.name === 'session.reviews' && 'stepRunId' in (c.input as object)).map((c) => c.input), session: s };
 }
 const NAME = 'Bước "soat" bị kẹt: hai lần review liên tiếp báo cùng các vấn đề';
+const MANUAL = 'Tự sửa: chưa làm được trong session này, vì có commit làm ngoài app thì session không chạy tiếp được. Hãy viết cách sửa cho agent như trên, hoặc chạy lại từ đầu bằng một session mới.';
+const DISMISS = 'Không đồng ý: bỏ qua từng vấn đề ở trên, rồi chạy tiếp từ bước soat.';
+const CONTINUE = 'Để đi tiếp, bấm "Chạy tiếp…" rồi chọn bước soat.';
 const items = (el: HTMLElement) => within(el).getAllByRole('listitem').map((x) => x.textContent);
 
 /** Finding đã lưu (`session.findings`) và lời reviewer ở lần chạy (`session.reviews`) của cùng một finding. */
@@ -56,8 +59,8 @@ it('AC-07-05 (UI): liệt kê đúng finding lặp, mỗi finding một dòng d�
   expect(within(p).getAllByRole('row')).toHaveLength(3);
   expect(items(p)).toEqual([
     'Cho agent sửa tiếp: chọn bước agent phía trước và viết cách sửa vào ô "Ghi chú".',
-    'Tự sửa: sửa và commit trong worktree của session, rồi chạy tiếp từ bước soat.',
-    'Không đồng ý: bỏ qua từng vấn đề ở trên, rồi chạy tiếp từ bước soat.',
+    MANUAL,
+    DISMISS,
   ]);
   expect(asked()[0]).toMatchObject({ sessionId: session.id, stepRunId: fakeId(2, '01R') });
 });
@@ -80,6 +83,22 @@ it('đã bỏ qua hết → nói rõ, vẫn mở lại được; không chạy t
   within(p).getByText('Session đã dừng. Mọi vấn đề lặp lại đều đã được bỏ qua.');
   await within(p).findByRole('button', { name: `Mở lại: ${a.message}` });
   expect(within(p).queryAllByRole('listitem')).toEqual([]);
+});
+
+it('T-07-27: đã bỏ qua hết, chạy tiếp được → chỉ nói chạy tiếp', async () => {
+  const a = stored(1, { state: 'dismissed', note: 'Đã kiểm ở chỗ gọi rồi' });
+  await show(run([[said(a)]]), {}, STEPS, [a]);
+  const p = await screen.findByRole('region', { name: NAME });
+  within(p).getByText(CONTINUE);
+  expect(within(p).queryAllByRole('listitem')).toEqual([]);
+});
+
+it('T-07-27: finding của thẻ nằm ngoài trang đầu → vẫn chỉ sang tab Kiểm tra', async () => {
+  const many = Array.from({ length: MAX_PAGE_LIMIT + 1 }, (_, i) => stored(i + 1));
+  await show(run([[said(many[MAX_PAGE_LIMIT] as FindingView)]]), {}, STEPS, many);
+  const p = await screen.findByRole('region', { name: NAME });
+  await within(p).findByText('Còn finding khác: xem ở tab Kiểm tra.');
+  expect(within(p).queryAllByRole('row')).toEqual([]);
 });
 
 it('review trượt vì hết lượt sửa → không nói là kẹt', async () => {
@@ -108,6 +127,9 @@ it('T-06-64: bước agent tự báo chưa đạt → thẻ có nút Bỏ qua; c
   // Finding của bước khác không nằm trong thẻ của bước này.
   expect(within(p).queryByText('Thiếu kiểm tra null 2')).toBeNull();
   within(p).getByText(ACCEPT);
+  // Đã có câu chấp nhận nên không nêu lại cách bỏ qua.
+  expect(items(p)).toHaveLength(2);
+  expect(items(p)).not.toContain(DISMISS);
   expect(within(p).queryByText(NAME)).toBeNull();
   expect(engine.calls.some((c) => c.name === 'session.findings')).toBe(true);
 });
@@ -117,6 +139,7 @@ it('T-06-64: kẹt → nói thêm là kẹt; lỗi đã tách riêng thì không
   const p = await screen.findByRole('region', { name: 'Bước này báo chưa đạt' });
   within(p).getByText(NAME);
   expect(within(p).queryByText(ACCEPT)).toBeNull();
+  expect(items(p)).toContain(DISMISS);
 });
 
 it('T-06-64: bước agent dừng vì chuyện khác → không có thẻ', async () => {

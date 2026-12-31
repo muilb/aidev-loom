@@ -19,31 +19,36 @@ export function failedReview(session: SessionDetail, steps: readonly StepView[] 
 
 const REFRESH = new Set(['finding_dismissed', 'finding_reopened']);
 
-/** `dismiss`: nêu thêm cách bỏ qua; thẻ đã có câu riêng về việc đó thì thôi. */
-function NextSteps({ stepId, dismiss = true }: { stepId: string; dismiss?: boolean }) {
+/** `left`: còn finding chưa bỏ qua; hết rồi thì chỉ cần chạy tiếp. `dismiss`: nêu thêm cách bỏ qua; thẻ đã có câu riêng về việc đó thì thôi. */
+function NextSteps({ stepId, left, dismiss = true }: { stepId: string; left: boolean; dismiss?: boolean }) {
   const { t } = useTranslation('f03');
+  if (!left) return <p>{t('stuck.continue', { action: t('header.resumeFrom'), step: visibleName(stepId) })}</p>;
   return (
     <>
       <p>{t('changesLimit.next', { action: t('header.resumeFrom') })}</p>
       <ul>
         <li>{t('stuck.fix', { note: t('resume.note') })}</li>
-        <li>{t('stuck.manual', { step: visibleName(stepId) })}</li>
+        <li>{t('stuck.manual')}</li>
         {dismiss && <li>{t('stuck.dismiss', { step: visibleName(stepId) })}</li>}
       </ul>
     </>
   );
 }
 
+/** Không có finding nào thì không phải là đã bỏ qua hết. */
+const anyLeft = (findings: readonly { state: string }[]) => findings.length === 0 || findings.some((f) => f.state !== 'dismissed');
+
 function SelfFailed({ session, stepId, stepRunId, self, stuck }: { session: SessionDetail; stepId: string; stepRunId: Id; self: SelfReportView; stuck: boolean }) {
   const { t } = useTranslation('f03');
   const title = useId();
+  const left = anyLeft(self.findings);
   return (
     <section className="st-limit" aria-labelledby={title}>
       <h3 id={title}>{t('selfReport.failed')}</h3>
       {stuck && <p>{t('stuck.title', { step: visibleName(stepId) })}</p>}
       <FindingsBox sessionId={session.id} cardId={stepRunId} only={self.findings.map((f) => f.id)} />
-      {self.fallback && session.resumable && <p>{t('selfReport.accept', { action: t('header.resumeFrom') })}</p>}
-      {session.resumable && <NextSteps stepId={stepId} dismiss={!self.fallback} />}
+      {self.fallback && left && session.resumable && <p>{t('selfReport.accept', { action: t('header.resumeFrom') })}</p>}
+      {session.resumable && <NextSteps stepId={stepId} left={left} dismiss={!self.fallback} />}
     </section>
   );
 }
@@ -66,13 +71,13 @@ function Stuck({ session, stepId, stepRunId }: { session: SessionDetail; stepId:
   if (run?.self) return <SelfFailed session={session} stepId={stepId} stepRunId={stepRunId} self={run.self} stuck={run.reason === 'stuck'} />;
   if (run?.reason !== 'stuck') return null;
   const findings = (run.output?.reviewers ?? []).flatMap((r) => r.findings);
-  const left = findings.some((f) => f.state !== 'dismissed');
+  const left = anyLeft(findings);
   return (
     <section className="st-limit" aria-labelledby={title}>
       <h3 id={title}>{t('stuck.title', { step: visibleName(stepId) })}</h3>
       <p>{t(left ? 'stuck.stopped' : 'stuck.allDismissed')}</p>
       <FindingsBox sessionId={session.id} cardId={stepRunId} only={findings.map((f) => f.id)} />
-      {session.resumable && <NextSteps stepId={stepId} />}
+      {session.resumable && <NextSteps stepId={stepId} left={left} />}
     </section>
   );
 }
