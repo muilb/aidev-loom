@@ -86,6 +86,8 @@ Trạng thái: **chờ Owner duyệt khi gộp PR [#849](https://github.com/muil
 | T-05-58 | **Thử với quy trình và kit thật** | `docs/plans/phase3/` | — | T-05-50, T-05-56 | main | 0 | todo |
 | T-05-59 | **Báo những file workflow đang bị bỏ mà không nói** (lỗi có sẵn, không chờ đặc tả này): `.yml` trong `.aidev/workflows/`; phần dư khi quá 500 workflow | `adapters/git/src/config-read.ts`, `workflow-catalog` | F05 R1 | — | int | 1 | todo |
 | T-05-60 | *(ngay sau bản đầu)* **Sửa workflow đã lưu bằng lời**, qua đính kèm file chữ và màn so sánh | `apps/ui` | AC-05-34 | T-05-48, T-18-11 | int | 1 | todo |
+| T-05-62 | **Lối vào Soạn workflow từ màn Workflows**: nút "Nhờ AI soạn" mở hộp Session mới; mở bản nháp từ cửa sổ riêng của session | `apps/ui/src/screens/workflows/` | F05 R12, AC-04-18 | T-05-47 | int | 1 | todo |
+| T-05-65 | **Dọn sau Soạn workflow**: khung "được phép" nêu thêm bước kiểm tra, lệnh, skill; đổi `id` có neo YAML hay nhiều dòng không ra "-2"; rời màn lúc đang mở bản nháp thì không bị kéo về Workflows; bỏ code trùng | `contracts/src/workflow-draft/`, `workflow-library`, `apps/ui` | F05 R12, AC-05-22, AC-05-23 | T-05-62 | main, int | 1 | todo |
 
 **Thứ tự.** T-05-42 làm đầu tiên, vì câu trả lời bị ngắt giữa khối thì phải đổi khuôn. T-05-51 đến T-05-53 (kit YAML) không cần AI nên chạy song song được với T-05-43 đến T-05-48. T-05-49, 50 là phần nhập quy trình có sẵn; T-05-54 đến T-05-56 làm ngay sau đó.
 T-05-59 là việc riêng, làm sau buổi demo. Đọc Word và Excel để đợt 2, chia task sau.
