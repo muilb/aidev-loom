@@ -40,7 +40,7 @@ function mount() {
   const { rerender } = renderWithEngine(chat('trước'), { engine });
   const open = async () => user.click(await screen.findByRole('button', { name: 'Xem và tạo' }));
   const create = () => screen.findByRole<HTMLButtonElement>('button', { name: 'Đưa 2 thẻ vào Backlog' });
-  return { engine, user, open, create, chat, rerender, shell };
+  return { engine, fake, user, open, create, chat, rerender, shell };
 }
 
 it('AC-17-57: chưa nối trạm vẫn mở và sửa thẻ nháp; nối rồi ghép project xong, quay lại chat đó thì tạo được, đúng chữ đã sửa', async () => {
@@ -66,4 +66,19 @@ it('AC-17-57: chưa nối trạm vẫn mở và sửa thẻ nháp; nối rồi g
   await screen.findByText('Đã tạo 2 thẻ.', { selector: 'p:not(.visually-hidden)' });
   const { board } = await engine.call('board.get', { projectId: PROJECT });
   expect(board?.cards.map((c) => [c.card.title, c.card.state])).toEqual([['Một mới', 'backlog'], ['Hai', 'backlog']]);
+});
+
+
+it('AC-17-57: mất nối lúc đang xem thẻ nháp, về chat rồi trạm nối lại → mở lại thẻ nháp thì tạo được', async () => {
+  const { engine, fake, user, open, create } = mount();
+  fake.setStatus({ connection: 'online' });
+  await engine.call('board.linkProject', { projectId: PROJECT, target: { stationProjectId: boardId('P', 7) } });
+  await open();
+  await waitFor(async () => expect((await create()).disabled).toBe(false));
+  act(() => fake.setStatus({ connection: 'offline' }));
+  await screen.findByText(/Đang mất kết nối tới trạm\./);
+  await user.click(screen.getByRole('button', { name: 'Quay lại chat' }));
+  act(() => fake.setStatus({ connection: 'online' }));
+  await open();
+  await waitFor(async () => expect((await create()).disabled).toBe(false));
 });
