@@ -2,7 +2,7 @@
 // thường ở kho riêng nên còn nguyên, và không chữ nào của PR được hiện hay gửi.
 import { PR_SOURCE_LIMITS, prSourceText, type FromPrInput, type PrSource, type PrSourceError, type WorkflowSummary } from '@aidev/contracts';
 import { useQuery } from '@tanstack/react-query';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useEngine } from '../../../engine/EngineProvider.tsx';
 import { useDraftState, type Draft } from '../draft.ts';
@@ -60,6 +60,13 @@ export function useFromPr({ data, draft, request, setRequest, prUrl: initial, wo
   const { projectId, workflows } = data;
   const [saved, setSaved] = useDraftState<PrState>(draft, 'pr', { projectId, on: initial !== undefined, prUrl: initial, choices: {}, ...(initial !== undefined && { workflowId }) });
   const state: PrState = saved.projectId === projectId ? saved : { projectId, on: false, choices: {} };
+  // Đổi project thì cả yêu cầu app điền cho PR cũ cũng bỏ, không thì session thường chạy với yêu cầu sai. Chưa đọc xong cài đặt thì chưa biết project.
+  const stale = saved.projectId !== projectId && saved.filled !== undefined && !data.settings.isPending;
+  useEffect(() => {
+    if (!stale) return;
+    if (saved.filled !== '' && request === saved.filled) setRequest('');
+    setSaved({ projectId, on: false, choices: {} });
+  }, [stale]);
   const patch = (p: Partial<PrState>) => setSaved({ ...state, ...p });
   const [last] = useState(lastPrWorkflow);
   const on = state.on && projectId !== null;

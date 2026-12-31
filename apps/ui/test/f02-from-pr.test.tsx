@@ -114,6 +114,20 @@ describe('Bắt đầu từ một PR (T-10-59)', () => {
     expect(calls('session.create')[0]).not.toHaveProperty('fromPr');
   });
 
+  it('đổi project → về branch base, bỏ yêu cầu app đã điền; yêu cầu người dùng gõ thì giữ', async () => {
+    const { user } = await choose();
+    const project = screen.getByRole('combobox', { name: 'Project' });
+    await user.selectOptions(project, 'api');
+    await waitFor(() => expect(request().value).toBe(''));
+    expect(radio('Branch base').checked).toBe(true);
+    await user.click(radio('Một PR đang mở'));
+    await user.click(await screen.findByRole('button', { name: /#12/ }));
+    await user.type(request(), ' phần email');
+    await user.selectOptions(project, 'web-shop');
+    await waitFor(() => expect(radio('Branch base').checked).toBe(true));
+    expect(request().value).toBe('Review PR #12 phần email');
+  });
+
   it('AC-10-49 (UI): bỏ chọn một mục, một nhóm → không còn trong chữ sẽ gửi, mã mục đi theo lệnh', async () => {
     const { user, calls } = await choose();
     await user.click(box(/Nhớ thêm test/));
