@@ -138,4 +138,30 @@ describe('engine-host sessionWorktreePort: cấu hình git và nhận lại work
     await expect(port.create({ ...req, sessionId: 'S9' })).rejects.toThrow(/không phải worktree đã đăng ký/);
     expect(git(r.dir, 'for-each-ref', '--format=%(refname:short)', 'refs/heads/aidev/')).toBe(wt.branch);
   }, 60_000);
+
+  it('T-10-47: app tắt đúng lúc git đang tạo branch, còn file `.lock` → bấm chạy lại tạo được ngay ở tên có đuôi -2, không xoá file; HEAD, thư mục và tên trả về khớp nhau', async () => {
+    const r = repo();
+    const home = tempHome();
+    const g = defaultEngineGit(home, () => {});
+    const workspace = g?.workspace;
+    if (!g || !workspace) throw new Error('không có git');
+    const pin: WorkspacePin = { user: 'le-ba-mui', baseSha: r.first, baseBranch: 'main', baseRef: 'main', lfs: false, submodules: false, projectBase: false };
+    const req = { repo: r.dir, sessionId: 'S1', seq: 12, title: 'Thêm cache', workflowId: 'implement', pin, signal: new AbortController().signal };
+    const lock = path.join(r.dir, '.git', 'refs', 'heads', 'aidev', 'le-ba-mui', '12-them-cache.lock');
+    await new Promise<void>((stopped) => {
+      const addWorktree = () => {
+        fs.mkdirSync(path.dirname(lock), { recursive: true });
+        fs.writeFileSync(lock, '');
+        stopped();
+        return new Promise<never>(() => undefined);
+      };
+      void sessionWorktreePort({ git: g.git, workspace: { ...workspace, addWorktree }, aidevHome: home }).create(req);
+    });
+    const again = await sessionWorktreePort({ git: g.git, workspace, aidevHome: home }).create(req);
+    expect(again.branch).toBe('aidev/le-ba-mui/12-them-cache-2');
+    expect(git(again.path, 'rev-parse', '--abbrev-ref', 'HEAD')).toBe(again.branch);
+    expect(git(r.dir, 'branch', '--list', 'aidev/*', '--format=%(refname:short)')).toBe(again.branch);
+    expect(fs.existsSync(lock)).toBe(true);
+    expect(fs.readdirSync(path.join(home, 'worktrees'))).toEqual(['S1']);
+  }, 60_000);
 });

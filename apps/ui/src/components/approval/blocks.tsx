@@ -128,17 +128,17 @@ export function ReviewBlocks({ sessionId, approvalId, payload, onOpen, findings 
       {onOpen && (has('plan') || has('diff') || has('checks')) && (
         <p className="ap-actions">
           {has('plan') && (
-            <button type="button" onClick={() => onOpen({ kind: 'plan' })}>
+            <button type="button" className="sh-btn" onClick={() => onOpen({ kind: 'plan' })}>
               {t('card.viewPlan')}
             </button>
           )}
           {has('diff') && (
-            <button type="button" onClick={() => onOpen({ kind: 'diff' })}>
+            <button type="button" className="sh-btn" onClick={() => onOpen({ kind: 'diff' })}>
               {t('card.viewDiff')}
             </button>
           )}
           {has('checks') && (
-            <button type="button" onClick={() => onOpen({ kind: 'checks' })}>
+            <button type="button" className="sh-btn" onClick={() => onOpen({ kind: 'checks' })}>
               {t('card.viewChecks')}
             </button>
           )}

@@ -1,0 +1,90 @@
+{
+  "line": {
+    "new": "新しいコメント {{count}} 件",
+    "changes": "{{count}} 人が修正を要求",
+    "approved": "{{count}} 人が承認済み",
+    "open": "コメントを見る",
+    "moved": "この PR へのコメントは、最後に push したセッションにあります。",
+    "openLatest": "そのセッションを開く",
+    "merged": "PR はマージ済みです",
+    "closed": "PR はクローズ済みです",
+    "running": "コメントに沿って修正中",
+    "openRunning": "修正中のセッションを開く",
+    "readAt": "最終読み込み: {{at}}。",
+    "neverRead": "まだ一度も読み込めていません。",
+    "failed": "PR のコメントを読み込めませんでした（{{code}}）。"
+  },
+  "picker": {
+    "title": "PR へのコメント",
+    "hint": "エージェントに修正させるコメントを選びます。アプリは PR に何も投稿しません。",
+    "reload": "再読み込み",
+    "reading": "PR を読み込み中…",
+    "list": "コメント一覧",
+    "empty": "PR にはまだコメントがありません。",
+    "older": "さらに古いコメントは PR のページで確認してください。",
+    "rounds": "この PR ではすでに {{count}} 回修正を依頼しています。レビュー担当者と直接話すか、作業を分割することをおすすめします。",
+    "code": "コード",
+    "note": "エージェントへの追加メモ",
+    "preview": "エージェントに渡す内容",
+    "escaped": "コメント内の山括弧は、エージェントが枠の部分と混同しないようにコード（例: &lt;）で表示されます。",
+    "length": "{{used}} / {{max}} 文字",
+    "close": "閉じる",
+    "give": "修正を依頼",
+    "openBoard": "タスクボードを開く",
+    "failed": "依頼できませんでした（{{code}}）。"
+  },
+  "tag": {
+    "new": "新着",
+    "late": "変更または追加されたばかり",
+    "bot": "Bot",
+    "prAuthor": "PR 作成者",
+    "approved": "承認",
+    "changes_requested": "修正を要求",
+    "dismissed": "取り下げ済み",
+    "given": "依頼済み",
+    "givenChanged": "依頼済み、その後変更あり",
+    "resolved": "解決済み",
+    "outdated": "この箇所は変更済み"
+  },
+  "foreign": {
+    "title": "アプリ以外が push したコミット {{count}} 件",
+    "authors": "作成者:",
+    "runs": "チェックではこのコードもあなたの PC で実行されます。",
+    "files": "変更されたファイル",
+    "flagged": "要確認",
+    "more": "ほか {{count}} ファイル。PR のページで確認してください。"
+  },
+  "where": {
+    "label": "修正先",
+    "continue": "この PR で続けて修正",
+    "newPr": "新しい PR を作成",
+    "locked": "この PR では続けて修正できません: {{reason}}"
+  },
+  "problem": {
+    "empty": "コメントを 1 件以上選ぶか、追加メモを入力してください。",
+    "item_too_long": "{{code}} は {{length}} 文字で、上限を {{over}} 文字超えています。",
+    "note_too_long": "追加メモは {{length}} 文字で、上限を {{over}} 文字超えています。",
+    "request_too_long": "依頼全体は {{length}} 文字で、上限を {{over}} 文字超えています。"
+  },
+  "reason": {
+    "pr_not_open": "PR はもう開いていません。",
+    "pr_not_own_branch": "PR のブランチが自分のものではないか、別のリポジトリにあります。",
+    "pr_history_rewritten": "PR のブランチの履歴が書き換えられています。",
+    "pr_config_changed": "アプリ以外のコミットが .aidev/ を変更しています。新しい PR はアプリが最後に push したコミットから作成します。",
+    "pr_commit_missing": "この PC のリポジトリに PR の最新コミットがありません。",
+    "pr_unreadable": "依頼する前に PR を読み込み直す必要があります。",
+    "fix_running": "この PR には実行中の修正セッションがあります。",
+    "card_in_review": "別のメンバーにタスクの「要修正」を押してもらってください。",
+    "feedback_changed": "コメントまたは PR のコミットが変わったため、依頼していません。確認してから依頼してください。",
+    "stopped_all": "依頼中に「すべて停止」が押されたため、依頼していません。続けて修正する場合は、もう一度依頼してください。",
+    "pr_head_moved": "修正を始めた後に PR のブランチに別のコミットが追加されたため、push していません。修正内容は残っています。",
+    "pr_branch_mismatch": "リンクの PR がこのリポジトリのこのブランチのものではないため、push していません。修正内容は残っています。",
+    "gh_missing": "この PC に GitHub CLI（gh）がありません。",
+    "host_unsupported": "このホストの PR にはまだ対応していません。",
+    "not_logged_in": "gh が GitHub にログインしていません。",
+    "no_access": "gh のアカウントにこの PR を読む権限がありません。",
+    "offline": "GitHub に接続できません。",
+    "rate_limited": "GitHub の呼び出し上限に達しました。後で読み込み直します。",
+    "failed": "直近の PR の読み込みに失敗しました。"
+  }
+}

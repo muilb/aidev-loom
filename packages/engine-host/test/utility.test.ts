@@ -7,7 +7,7 @@ import {
   type ElectronPortLike, electronPortTransport, headlessKeyring, HeadlessError, type ParentPortLike, runUtilityProcess,
   startHeadless,
 } from '../src/index.ts';
-import { flush, tempHome } from './helpers.ts';
+import { flush, manualTimers, tempHome } from './helpers.ts';
 
 const KEY = 'cd'.repeat(32);
 
@@ -133,7 +133,8 @@ describe('engine-host headless (stdio, ADR-007 Quyết định 8)', () => {
     const errors: unknown[] = [];
     const { done } = await startHeadless({
       aidevHome: tempHome(), env: { AIDEV_AUDIT_KEY_HEX: KEY }, input, output, onError: (e) => errors.push(e),
-      engine: { dbFile: ':memory:' },
+      // Đồng hồ đứng yên: push đang gộp chỉ ra được nhờ bước tắt.
+      engine: { dbFile: ':memory:', timers: manualTimers() },
     });
     let text = '';
     output.on('data', (c: Buffer) => (text += c.toString('utf8')));
@@ -142,8 +143,12 @@ describe('engine-host headless (stdio, ADR-007 Quyết định 8)', () => {
     input.end('{"apiVersion":1,"id":"b","kind":"query","name":"ping","input":{}}');
     await done;
     await flush();
-    const lines = text.trim().split('\n').map((l) => JSON.parse(l) as { id: string; ok: boolean });
-    expect(lines.map((l) => [l.id, l.ok])).toEqual([['a', true], ['b', true]]);
+    const lines = text.trim().split('\n').map((l) => JSON.parse(l) as { id: string; ok: boolean; kind?: string; topic: string });
+    const pushed = lines.filter((l) => l.kind === 'push');
+    expect(lines.slice(0, 2).map((l) => [l.id, l.ok])).toEqual([['a', true], ['b', true]]);
+    // Client đóng stdin ngay sau lệnh cuối vẫn nhận đủ, trả lời trước, push sau.
+    expect(pushed.map((l) => l.topic).sort()).toEqual(['approvals', 'slots']);
+    expect(lines).toHaveLength(4);
     expect(errors).toHaveLength(1);
   });
 });

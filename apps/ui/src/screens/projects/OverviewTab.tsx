@@ -12,6 +12,7 @@ import { Card, Field } from './Card.tsx';
 import { useProjectCommand, useRefreshBadges } from './hooks.ts';
 import { NamespaceField, namespaceValid } from './NamespaceField.tsx';
 import { RemoveProject } from './RemoveProject.tsx';
+import { StationLink } from './StationLink.tsx';
 import { TrustPanel } from './TrustPanel.tsx';
 
 /** Chỉ các ô đã sửa: ô kia đổi ở cửa sổ khác thì Lưu không ghi đè bằng giá trị cũ. */
@@ -197,6 +198,7 @@ export function OverviewTab({ project, onRemoved }: { project: Project; onRemove
         </dl>
       </Card>
       <SettingsCard key={project.id} project={project} />
+      <StationLink key={`station-${project.id}`} project={project} />
       <RemoveProject key={`rm-${project.id}`} project={project} onRemoved={onRemoved} />
     </div>
   );

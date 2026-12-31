@@ -1,11 +1,12 @@
 // Header màn session (F03 R1, R1a, R1b, R1d, R8, R11): dòng 1 tiêu đề, chip trạng thái (+ lý do chờ khi `queued`), đồng hồ,
 // nút hợp lệ theo trạng thái (AC-03-06), menu "⋯"; dòng 2 workflow, project, mức cô lập, branch, budget, "Chi tiết"; dòng 3
-// chỉ khi base đã tiến (AC-03-28). Chat (F04 §5) dùng chung khung này nhưng chỉ có tiêu đề, workflow, project, chip và đồng hồ.
+// chỉ khi base đã tiến (AC-03-28) hoặc PR có góp ý (R1e). Chat (F04 §5) dùng chung khung này nhưng chỉ có tiêu đề, workflow, project, chip và đồng hồ.
 import { CHAT_WORKFLOW_ID, TERMINAL_STATES, type SessionDetail, type StepView } from '@aidev/contracts';
 import { useQueryClient } from '@tanstack/react-query';
 import { useCallback, useId, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { UnscopedBadge } from '../../../components/UnscopedBadge.tsx';
+import { PrFeedbackLine } from '../../pr-feedback/PrFeedbackLine.tsx';
 import { STATE_LABEL, STATE_SYMBOL, displayState, queueReasonText, useClockText } from '../common/status.ts';
 import { formatElapsed, useNow } from '../common/useNow.ts';
 import { ResumeFromButton } from './ResumeDialog.tsx';
@@ -140,6 +141,7 @@ export function SessionHeader({ session, steps = null, extra, onOpenInNewWindow,
         )}
       </div>
       {git?.baseStatus && <BaseAhead status={git.baseStatus} />}
+      {git?.prUrl && <PrFeedbackLine session={session} />}
       {open && !chat && <SessionDetails id={detailsId} session={session} steps={steps} />}
     </header>
   );

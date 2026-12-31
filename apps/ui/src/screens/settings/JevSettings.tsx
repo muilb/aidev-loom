@@ -32,7 +32,7 @@ function TextField({ id, label, value, hint, error, onChange, onPaste }: TextFie
       <input
         id={id}
         type="text"
-        className="st-guard-wide"
+        className="sh-input st-guard-wide"
         autoComplete="off"
         spellCheck={false}
         value={value}

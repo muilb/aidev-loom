@@ -31,6 +31,7 @@ function DismissForm({ finding, busy, onSubmit, onCancel }: { finding: FindingVi
     <div className="ap-form ap-dismiss">
       <label htmlFor={reasonId}>{t('findings.reason', { min: MIN_REASON_CHARS, message: finding.message })}</label>
       <textarea
+        className="sh-input"
         id={reasonId}
         value={reason}
         rows={2}
@@ -46,10 +47,10 @@ function DismissForm({ finding, busy, onSubmit, onCancel }: { finding: FindingVi
         </p>
       )}
       <p className="ap-buttons">
-        <button type="button" disabled={busy} onClick={submit}>
+        <button type="button" className="sh-btn" disabled={busy} onClick={submit}>
           {t('findings.confirmDismiss')}
         </button>
-        <button type="button" disabled={busy} onClick={onCancel}>
+        <button type="button" className="sh-btn" disabled={busy} onClick={onCancel}>
           {t('findings.cancel')}
         </button>
       </p>
@@ -90,12 +91,12 @@ function FindingRow({ f, editing, busy, onEdit, onReopen }: { f: FindingView; ed
       </td>
       <td>
         {action === 'dismiss' && !editing && (
-          <button type="button" disabled={busy} aria-label={t('findings.dismissOne', { message: f.message })} onClick={onEdit}>
+          <button type="button" className="sh-btn" disabled={busy} aria-label={t('findings.dismissOne', { message: f.message })} onClick={onEdit}>
             {t('findings.dismiss')}
           </button>
         )}
         {action === 'reopen' && (
-          <button type="button" disabled={busy} aria-label={t('findings.reopenOne', { message: f.message })} onClick={onReopen}>
+          <button type="button" className="sh-btn" disabled={busy} aria-label={t('findings.reopenOne', { message: f.message })} onClick={onReopen}>
             {t('findings.reopen')}
           </button>
         )}

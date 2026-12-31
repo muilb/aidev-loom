@@ -8,6 +8,7 @@ import { DEFAULT_PROJECT_DECISIONS_SETTINGS, effectiveDecisionsMode, type Projec
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect } from 'react';
 import { useEngine } from '../../engine/EngineProvider.tsx';
+import { reread } from '../../engine/reread.ts';
 
 /** Khoảng gộp tối thiểu giữa hai lần đọc lại `decisions.status` khi có event `sessions`. */
 export const JEV_REFRESH_MS = 5000;
@@ -46,7 +47,7 @@ export function useJevStatus(project: Project | undefined): JevStatus {
       timer = setTimeout(() => {
         timer = null;
         last = Date.now();
-        void qc.invalidateQueries({ queryKey: ['decisions.status'] });
+        void reread(qc, ['decisions.status']);
       }, Math.max(0, last + JEV_REFRESH_MS - Date.now()));
     });
     return () => {

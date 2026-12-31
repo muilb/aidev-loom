@@ -10,6 +10,8 @@ export const StationAddressSchema = z.url().max(300).regex(/^https:\/\/[^\s/?#@]
 export const Sha256Schema = z.string().regex(/^[0-9a-f]{64}$/);
 /** Dấu nhận dạng của chứng chỉ. */
 export const CertFingerprintSchema = Sha256Schema;
+/** Chia nhóm bốn ký tự cho dễ so bằng mắt: trạm và app phải hiện giống nhau. */
+export const groupFingerprint = (fingerprint: string): string => fingerprint.replace(/.{4}(?=.)/g, '$& ');
 
 /** Mức 0: chỉ chạy khi bấm "Bắt đầu"; mức 1: máy tự lấy thẻ đã nhận (R12). */
 export const TakeLevelSchema = z.union([z.literal(0), z.literal(1)]);

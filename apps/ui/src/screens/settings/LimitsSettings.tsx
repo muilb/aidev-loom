@@ -6,6 +6,7 @@ import { useEffect, useId, type FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { SaveBar } from '../../components/SaveBar.tsx';
 import { useEngine } from '../../engine/EngineProvider.tsx';
+import { reread } from '../../engine/reread.ts';
 import { toApiError } from '../../engine/transport.ts';
 import { editField, useDraft } from '../../shell/drafts.ts';
 import { useCoalescedTopic } from '../../shell/status/useCoalescedTopic.ts';
@@ -28,7 +29,7 @@ function useProviderLoad() {
   const status = useQuery({ queryKey: ['providers.status', {}], queryFn: () => engine.call('providers.status', {}), refetchOnMount: 'always' });
   const limitedAt = (live?.providers ?? []).map((p) => p.rateLimitedUntil ?? '').join();
   useEffect(() => {
-    if (/\d/.test(limitedAt)) void qc.invalidateQueries({ queryKey: ['providers.status'] });
+    if (/\d/.test(limitedAt)) void reread(qc, ['providers.status']);
   }, [qc, limitedAt]);
   const turns = (p: ProviderStatus) => live?.providers.find((x) => x.provider === p.manifest.id) ?? p.turns;
   return { status, turns };

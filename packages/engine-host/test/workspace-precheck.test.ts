@@ -28,17 +28,17 @@ function fakeGit(answers: Record<string, ProcessResult | Error>): GitClient & { 
 describe('engine-host workspacePrecheckPort (T-10-08)', () => {
   it('namespace: cài đặt → user.email (không có gh); không xác định được → null', async () => {
     const git = fakeGit({ 'config --get user.email': res(0, 'Le.Ba-Mui@example.invalid\n') });
-    const port = workspacePrecheckPort({ git, workspace: { resolveBase: async () => ({ baseSha: SHA, baseRef: 'main', stale: false }) } });
+    const port = workspacePrecheckPort({ git, workspace: { dropHalfRecords: async () => [], resolveBase: async () => ({ baseSha: SHA, baseRef: 'main', stale: false }) } });
     expect(await port.namespace({ repo: '/r', configured: 'mui' })).toBe('mui');
     expect(await port.namespace({ repo: '/r', configured: null })).toBe('le-ba-mui');
-    const none = workspacePrecheckPort({ git: fakeGit({}), workspace: { resolveBase: async () => ({ baseSha: SHA, baseRef: 'main', stale: false }) } });
+    const none = workspacePrecheckPort({ git: fakeGit({}), workspace: { dropHalfRecords: async () => [], resolveBase: async () => ({ baseSha: SHA, baseRef: 'main', stale: false }) } });
     expect(await none.namespace({ repo: '/r', configured: null })).toBeNull();
   });
 
   it('resolveBase: giữ fetchedAt / stale; fetch_failed, git_failed → base_unavailable; lỗi khác ném tiếp', async () => {
     const git = fakeGit({});
     let next: () => Promise<{ baseSha: string; baseRef: string; stale: boolean; fetchedAt?: number }> = async () => ({ baseSha: SHA, baseRef: 'origin/main', fetchedAt: 9, stale: false });
-    const port = workspacePrecheckPort({ git, workspace: { resolveBase: () => next() } });
+    const port = workspacePrecheckPort({ git, workspace: { dropHalfRecords: async () => [], resolveBase: () => next() } });
     expect(await port.resolveBase({ repo: '/r', baseBranch: 'main', mode: 'remote' })).toEqual({ baseSha: SHA, baseRef: 'origin/main', fetchedAt: 9, stale: false });
     next = async () => ({ baseSha: SHA, baseRef: 'origin/main', stale: true });
     expect(await port.resolveBase({ repo: '/r', baseBranch: 'main', mode: 'remote' })).toEqual({ baseSha: SHA, baseRef: 'origin/main', stale: true });
@@ -68,12 +68,12 @@ describe('engine-host workspacePrecheckPort (T-10-08)', () => {
     fs.writeFileSync(path.join(repo, '.gitmodules'), '');
     const real = defaultEngineGit(tempHome(), () => {});
     if (!real) throw new Error('không có git');
-    const base = workspacePrecheckPort({ git: real.git, workspace: { resolveBase: async () => ({ baseSha: SHA, baseRef: 'main', stale: false }) } });
+    const base = workspacePrecheckPort({ git: real.git, workspace: { dropHalfRecords: async () => [], resolveBase: async () => ({ baseSha: SHA, baseRef: 'main', stale: false }) } });
     expect(await base.baseFeatures({ repo, sha: raw('rev-parse', 'HEAD') })).toEqual({ lfs: true, submodules: false });
     await expect(base.baseFeatures({ repo, sha: SHA })).rejects.toMatchObject({ reason: 'git_failed', message: expect.stringContaining('git fsck') });
-    const port = workspacePrecheckPort({ git: fakeGit({ 'lfs version': res(0, 'git-lfs/3.5') }), workspace: { resolveBase: async () => ({ baseSha: SHA, baseRef: 'main', stale: false }) } });
+    const port = workspacePrecheckPort({ git: fakeGit({ 'lfs version': res(0, 'git-lfs/3.5') }), workspace: { dropHalfRecords: async () => [], resolveBase: async () => ({ baseSha: SHA, baseRef: 'main', stale: false }) } });
     expect(await port.lfsAvailable('/r')).toBe(true);
-    const noLfs = workspacePrecheckPort({ git: fakeGit({ 'lfs version': new Error('không có git-lfs') }), workspace: { resolveBase: async () => ({ baseSha: SHA, baseRef: 'main', stale: false }) } });
+    const noLfs = workspacePrecheckPort({ git: fakeGit({ 'lfs version': new Error('không có git-lfs') }), workspace: { dropHalfRecords: async () => [], resolveBase: async () => ({ baseSha: SHA, baseRef: 'main', stale: false }) } });
     expect(await noLfs.lfsAvailable('/r')).toBe(false);
   });
 });

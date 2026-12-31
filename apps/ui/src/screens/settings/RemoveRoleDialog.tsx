@@ -4,6 +4,7 @@ import type { RoleListItem } from '@aidev/contracts';
 import { AlertDialog } from 'radix-ui';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { DialogFrame } from '../../components/DialogFrame.tsx';
 import { toApiError } from '../../engine/transport.ts';
 import { visibleName } from '../sessions/common/visibleText.ts';
 import { useWorkflowsUsing } from './hooks.ts';
@@ -38,28 +39,21 @@ export function RemoveRoleDialog({ role, name, saving, onRemove }: { role: RoleL
   return (
     <AlertDialog.Root open={open} onOpenChange={setOpen}>
       <AlertDialog.Trigger asChild>
-        <button type="button" disabled={saving}>
+        <button type="button" className="sh-btn" disabled={saving}>
           {t('agentSettings.custom.remove')}
         </button>
       </AlertDialog.Trigger>
-      <AlertDialog.Portal>
-        <AlertDialog.Overlay className="st-overlay" />
-        <AlertDialog.Content className="st-dialog">
-          <AlertDialog.Title>{t('agentSettings.custom.removeTitle', { name })}</AlertDialog.Title>
-          <AlertDialog.Description>{t('agentSettings.custom.removeHint')}</AlertDialog.Description>
-          <UsedBy role={role} open={open} />
-          <div className="st-actions">
-            <AlertDialog.Cancel asChild>
-              <button type="button">{t('agentSettings.cancel')}</button>
-            </AlertDialog.Cancel>
-            <AlertDialog.Action asChild>
-              <button type="button" className="st-primary" onClick={onRemove}>
-                {t('agentSettings.custom.removeConfirm')}
-              </button>
-            </AlertDialog.Action>
-          </div>
-        </AlertDialog.Content>
-      </AlertDialog.Portal>
+      <DialogFrame
+        confirm
+        danger
+        title={t('agentSettings.custom.removeTitle', { name })}
+        description={t('agentSettings.custom.removeHint')}
+        cancel={t('agentSettings.cancel')}
+        submit={t('agentSettings.custom.removeConfirm')}
+        onSubmit={onRemove}
+      >
+        <UsedBy role={role} open={open} />
+      </DialogFrame>
     </AlertDialog.Root>
   );
 }

@@ -7,6 +7,7 @@ import {
   PrReadingSchema,
 } from '../pr-feedback.ts';
 import { MAX_REQUEST_CHARS } from '../workflow.ts';
+import { PR_PUSH_BLOCKS } from '../workspace.ts';
 import { ProjectRefSchema, SessionRefSchema, endpoint } from './endpoint.ts';
 import { SessionOutputSchema } from './session.ts';
 import { CommitShaSchema } from './trust.ts';
@@ -16,7 +17,7 @@ const maxItems = PR_FEEDBACK_LIMITS.perKind * PR_FEEDBACK_KINDS.length;
 
 /** `reason` của lệnh `pr.feedback.*` (02 §13), đều đi với `conflict`. `fix_running` kèm session đang sửa ở `pr.feedback`. */
 export const PR_FEEDBACK_ERROR_REASONS = [
-  'feedback_changed', 'fix_running', 'pr_not_open', 'pr_not_own_branch', 'pr_history_rewritten', 'pr_config_changed', 'pr_commit_missing', 'pr_unreadable',
+  'feedback_changed', 'stopped_all', 'fix_running', 'pr_not_open', 'pr_not_own_branch', 'pr_history_rewritten', 'pr_config_changed', 'pr_commit_missing', 'pr_unreadable',
   'card_in_review',
 ] as const;
 
@@ -83,6 +84,10 @@ export const PrFixSummarySchema = z.strictObject({
 });
 export type PrFixSummary = z.infer<typeof PrFixSummarySchema>;
 
+/** Session sửa đang dừng vì không đẩy tiếp được vào `prUrl` (R8b): màn hình hiện lý do và nút "Mở PR mới" (`session.resume` với `newPr`). */
+export const PrPushBlockedSchema = z.strictObject({ prUrl: PrUrlInputSchema, reason: z.enum(PR_PUSH_BLOCKS) });
+export type PrPushBlocked = z.infer<typeof PrPushBlockedSchema>;
+
 export const prFeedbackCommands = {
   /** Đọc lại PR ngay; lỗi mạng hay đăng nhập nằm ở `error`, không ném. */
   'pr.feedback.refresh': endpoint(SessionRefSchema, PrFeedbackViewSchema),
@@ -94,6 +99,8 @@ export const prFeedbackQueries = {
   'pr.feedback': endpoint(SessionRefSchema, PrFeedbackViewSchema.nullable()),
   /** null = không phải session sửa theo góp ý, chưa xong, hoặc agent không trả lời gì. */
   'pr.fixSummary': endpoint(SessionRefSchema, PrFixSummarySchema.nullable()),
+  /** null = session không dừng vì lý do này, hoặc đã chạy tiếp. Đọc từ dữ liệu đã lưu, không gọi mạng. */
+  'pr.pushBlocked': endpoint(SessionRefSchema, PrPushBlockedSchema.nullable()),
   /** Mỗi PR một dòng, cho thẻ ở Bảng việc; mới đổi trước. */
   'pr.feedbackSummary': endpoint(ProjectRefSchema, z.strictObject({ items: z.array(PrFeedbackSummaryRowSchema).max(500) })),
 } as const;

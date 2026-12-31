@@ -48,7 +48,7 @@ function Options({ approvalId, payload, onSubmitted }: { approvalId: string; pay
         {payload.options.map(({ label, probability }, i) => (
           <li key={label}>
             {/* aria-disabled thay cho disabled: khoá mà không làm mất focus bàn phím. */}
-            <button type="button" aria-disabled={locked} aria-describedby={probability === null ? undefined : `${id}-${i}`} onClick={choose(label)}>
+            <button type="button" className="sh-btn" aria-disabled={locked} aria-describedby={probability === null ? undefined : `${id}-${i}`} onClick={choose(label)}>
               <bdi>{visibleName(label)}</bdi>
             </button>
             {probability !== null && <Probability id={`${id}-${i}`} p={probability} />}

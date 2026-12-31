@@ -107,7 +107,7 @@ describe('T-16-11 — focusMain (F16 R7/R8)', () => {
       engine: { call: vi.fn(), subscribe: () => () => undefined, state: () => 'ready' as const },
       pickFolder: async () => null,
       audit: { state: vi.fn(), rotateKey: vi.fn(), resetKey: vi.fn() },
-      openSession: () => true, shell: { openExternal: vi.fn(), openSessionFolder: vi.fn() },
+      openSession: () => true, shell: { openExternal: vi.fn(), openSessionFolder: vi.fn(), openLicenses: vi.fn() },
       openProject: () => true, projectDrafts: () => 0, onCommand: () => undefined, focusMain,
       connection: readyConnection, broadcast: () => undefined,
       log,

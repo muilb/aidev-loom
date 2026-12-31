@@ -20,9 +20,9 @@ function renderApp(lng: 'vi' | 'ja' = 'vi') {
 }
 
 describe('screens/registry (T-16-03)', () => {
-  it('7 màn theo thứ tự F16 R2, Cần bạn + Settings ở đáy, Cần bạn không có sidebar', () => {
+  it('8 màn theo thứ tự F16 R2, Cần bạn + Settings ở đáy, Cần bạn không có sidebar', () => {
     expect(SCREENS.map((s) => s.id)).toEqual([...SCREEN_IDS]);
-    expect(SCREENS).toHaveLength(7);
+    expect(SCREENS).toHaveLength(8);
     expect(SCREENS.filter((s) => s.placement === 'bottom').map((s) => s.id)).toEqual(['needsYou', 'settings']);
     expect(SCREENS.filter((s) => !s.hasSidebar).map((s) => s.id)).toEqual(['needsYou']);
     expect(DEFAULT_SCREEN).toBe('sessions');

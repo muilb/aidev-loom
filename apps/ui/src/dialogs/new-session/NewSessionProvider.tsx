@@ -48,6 +48,8 @@ export interface NewSessionDialogProviderProps {
   onOpenSecurity?(): void;
   /** Project cần tin cậy (lại) → mở màn tin cậy của project (F02 R7). */
   onOpenTrust?(projectId: string): void;
+  /** Mở tab Checks của project (F02 R7). */
+  onOpenChecks?(projectId: string): void;
   /** Cửa sổ project (F16 R24): project của session mới luôn là project này, không đổi được. */
   lockedProjectId?: string | undefined;
 }
@@ -93,7 +95,7 @@ function useBackgroundCreate(props: Pick<NewSessionDialogProviderProps, 'onPendi
   return { pending, failed: failed[0], takeFailed: () => setFailed((list) => list.slice(1)), dialogProps };
 }
 
-export function NewSessionDialogProvider({ children, onCreated, onPending, onPendingFailed, onOpenSecurity, onOpenTrust, lockedProjectId }: NewSessionDialogProviderProps) {
+export function NewSessionDialogProvider({ children, onCreated, onPending, onPendingFailed, onOpenSecurity, onOpenTrust, onOpenChecks, lockedProjectId }: NewSessionDialogProviderProps) {
   const [state, setState] = useState<DialogContent & { open: boolean; n: number }>(() => ({ open: false, opts: {}, n: 0, draft: new Map() }));
   // Form người dùng bỏ dở để mở màn hộp thoại chỉ tới; lần mở thường kế tiếp (không điền sẵn) dựng lại từ đây.
   const parked = useRef<{ opts: OpenNewSessionOptions; draft: Draft } | null>(null);
@@ -139,6 +141,7 @@ export function NewSessionDialogProvider({ children, onCreated, onPending, onPen
         {...dialogProps(state.n, state)}
         {...(state.error === undefined ? {} : { initialError: state.error })}
         {...(onOpenSecurity ? { onOpenSecurity: () => (park(), onOpenSecurity()) } : {})}
+        {...(onOpenChecks ? { onOpenChecks: (id: string) => (park(), onOpenChecks(id)) } : {})}
         {...(onOpenTrust ? { onOpenTrust: (id: string) => (park(), onOpenTrust(id)) } : {})}
       />
     </Ctx.Provider>

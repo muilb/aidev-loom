@@ -15,7 +15,7 @@ export interface PhaseAcs {
 
 /**
  * INV áp dụng theo phase — sao từ 03 §2 ("INV áp dụng theo phase: Phase 1 = INV-01…05, INV-09 (chỉ budget chat),
- * INV-10…13. Phase 2 = INV-01…21. Phase sau ghi thêm vào đây khi duyệt kế hoạch phase"). Đổi 03 §2 thì sửa bảng này cùng lúc.
+ * INV-10…13. Phase 2 = INV-01…21. Phase 3 = thêm INV-22…24. Phase sau ghi thêm vào đây khi duyệt kế hoạch phase"). Đổi 03 §2 thì sửa bảng này cùng lúc.
  */
 export const PHASE_INVS: Record<number, readonly string[]> = {
   1: ['INV-01', 'INV-02', 'INV-03', 'INV-04', 'INV-05', 'INV-09', 'INV-10', 'INV-11', 'INV-12', 'INV-13'],
@@ -23,6 +23,7 @@ export const PHASE_INVS: Record<number, readonly string[]> = {
     'INV-01', 'INV-02', 'INV-03', 'INV-04', 'INV-05', 'INV-06', 'INV-07', 'INV-08', 'INV-09', 'INV-10', 'INV-11',
     'INV-12', 'INV-13', 'INV-14', 'INV-15', 'INV-16', 'INV-17', 'INV-18', 'INV-19', 'INV-20', 'INV-21',
   ],
+  3: ['INV-22', 'INV-23', 'INV-24'],
 };
 
 export function invsForPhase(phase: number): string[] {

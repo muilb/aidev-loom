@@ -58,6 +58,10 @@ export interface WorkWindowsDeps<W extends WorkWindow> {
   onRaised(): void;
   /** Số bản nháp chưa lưu của cửa sổ (F12 R25). */
   drafts(win: W): number;
+  /** Phần của một project trong số đó. */
+  projectDrafts(win: W, projectId: string): number;
+  /** Id webContents, để biết cửa sổ nào đang hỏi. */
+  idOf(win: W): number;
   /** Hỏi trước khi đóng hẳn cửa sổ còn bản nháp; `true` = bỏ bản nháp. */
   confirmDiscard(win: W): Promise<boolean>;
   navigateChannel: string;
@@ -68,8 +72,11 @@ export interface WorkWindows<W extends WorkWindow> {
   attachMain(win: W): void;
   /** Mở hoặc đưa lên cửa sổ của project (R23); `false` = id sai dạng. Project không tồn tại → bỏ qua. */
   openProject(projectId: unknown): boolean;
-  /** Số bản nháp ở cửa sổ riêng của project, kể cả khi đang ẩn; không có cửa sổ thì 0 (F12 R25). */
-  draftsOf(projectId: unknown): number;
+  /**
+   * Số bản nháp mất khi gỡ project (F12 R25), không tính cửa sổ đang hỏi: mọi bản nháp ở cửa sổ riêng của project (nó đóng theo),
+   * phần của project ở cửa sổ khác. Tính cả cửa sổ đang ẩn; id sai dạng → 0.
+   */
+  draftsOf(projectId: unknown, askerId: number): number;
   /** Lúc khởi động: mở lại các cửa sổ project đang mở khi thoát (R25). */
   restore(): Promise<void>;
   /** Đưa đúng cửa sổ lên rồi điều hướng (R26); `false` = target sai dạng. */
@@ -214,10 +221,13 @@ class WorkWindowsImpl<W extends WorkWindow> {
     return true;
   }
 
-  draftsOf(raw: unknown): number {
+  draftsOf(raw: unknown, askerId: number): number {
     const id = IdSchema.safeParse(raw);
-    const win = id.success ? this.projects.get(id.data) : undefined;
-    return win && !win.isDestroyed() ? this.deps.drafts(win) : 0;
+    if (!id.success) return 0;
+    const own = this.projects.get(id.data);
+    return this.all()
+      .filter((w) => this.deps.idOf(w) !== askerId)
+      .reduce((sum, w) => sum + (w === own ? this.deps.drafts(w) : this.deps.projectDrafts(w, id.data)), 0);
   }
 
   async restore(): Promise<void> {

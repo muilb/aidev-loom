@@ -37,5 +37,10 @@
     "when": "実行条件",
     "goto": "失敗したら {{step}} に戻る · 最大 {{max}} 回",
     "continue": "失敗しても続行"
+  },
+  "editor": {
+    "completions": "候補",
+    "issues": "エラーと警告",
+    "suggest": "もしかして: {{name}}"
   }
 }

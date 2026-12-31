@@ -76,7 +76,7 @@ function Field({ name, field, value, error, disabled, onChange }: FieldProps) {
   }
   if (field.type === 'enum') {
     control = (
-      <select {...common} value={value} onChange={(e) => onChange(e.target.value)}>
+      <select className="sh-input" {...common} value={value} onChange={(e) => onChange(e.target.value)}>
         <option value="">{t('input.pick')}</option>
         {field.values.map((v) => (
           <option key={v} value={v}>
@@ -86,9 +86,9 @@ function Field({ name, field, value, error, disabled, onChange }: FieldProps) {
       </select>
     );
   } else if (field.type === 'string') {
-    control = <textarea {...common} rows={2} maxLength={stringMax(field)} value={value} onChange={(e) => onChange(e.target.value)} />;
+    control = <textarea className="sh-input" {...common} rows={2} maxLength={stringMax(field)} value={value} onChange={(e) => onChange(e.target.value)} />;
   } else {
-    control = <input {...common} type="text" inputMode="numeric" value={value} onChange={(e) => onChange(e.target.value)} />;
+    control = <input className="sh-input" {...common} type="text" inputMode="numeric" value={value} onChange={(e) => onChange(e.target.value)} />;
   }
   return (
     <div className="ap-field-wrap">
@@ -145,7 +145,7 @@ function InputForm({ approvalId, payload, onSubmitted }: { approvalId: string; p
         <Field key={name} name={name} field={field} value={raw[name] ?? ''} error={errors[name]} disabled={locked} onChange={(v) => setRaw((r) => ({ ...r, [name]: v }))} />
       ))}
       <p className="ap-buttons">
-        <button type="submit" disabled={locked}>
+        <button type="submit" className="sh-btn" disabled={locked}>
           {t('input.submit')}
         </button>
       </p>

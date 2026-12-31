@@ -5,6 +5,7 @@ import { type ApiError, type SessionDetail } from '@aidev/contracts';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { CountInput } from '../../../components/CountInput.tsx';
 import { useEngine } from '../../../engine/EngineProvider.tsx';
 import { toApiError } from '../../../engine/transport.ts';
 import { sessionKey } from '../header/useSessionDetail.ts';
@@ -26,7 +27,7 @@ function BudgetFieldInput({ id, field, value, hint, invalid, onChange }: FieldPr
   return (
     <div className="ch-budget-field">
       <label htmlFor={id}>{t(`budget.field.${field}`)}</label>
-      <input id={id} inputMode="numeric" value={value} aria-invalid={invalid} aria-describedby={`${id}-hint`} onChange={(e) => onChange(e.target.value)} />
+      <CountInput id={id} value={value} aria-invalid={invalid} aria-describedby={`${id}-hint`} onChange={onChange} />
       <span id={`${id}-hint`} className={invalid ? 'ch-error' : 'ch-hint'}>
         {hint}
       </span>

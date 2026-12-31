@@ -133,6 +133,17 @@ describe('CheckRunner — trạng thái theo exit code (02 §6.2)', () => {
     expect(cleaned).toBe(0);
   });
 
+  it('huỷ trong lúc làm sạch cây → cancelled, không chạy lệnh; làm sạch lỗi mà không huỷ → vẫn là lỗi', async () => {
+    const home = tempDir('check home ');
+    const fake = fakeRunner({});
+    const ac = new AbortController();
+    const cleanTree = () => (ac.abort(), Promise.reject(new Error('aborted')));
+    const runner = createCheckRunners({ aidevHome: home, processRunner: fake.runner, cleanTree }).at(home);
+    expect((await runner.run(req(home), ac.signal)).status).toBe('cancelled');
+    expect(fake.calls).toHaveLength(0);
+    await expect(runner.run(req(home))).rejects.toThrow('aborted');
+  });
+
   it('tín hiệu huỷ truyền xuống ProcessRunner (kill cả cây ở adapter)', async () => {
     const t = setup({ 'npm test': [{}] });
     const ac = new AbortController();

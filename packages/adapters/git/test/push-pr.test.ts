@@ -1,7 +1,7 @@
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { createProcessRunner } from '@aidev/adapter-process';
-import { WorkspaceError, compareUrl, createGhClient, createGitWorkspace, webUrlOf, type GhClient, type GitClient } from '../src/index.ts';
+import { type CreatePrRequest, WorkspaceError, createGhClient, createGitWorkspace, type GhClient, type GitClient } from '../src/index.ts';
 import { fakeGh, initRepo, makeKit, repoWithRemote, write } from './helpers.ts';
 
 const reason = async (p: Promise<unknown>): Promise<string> => {
@@ -57,6 +57,8 @@ describe('adapters/git — push chỉ trong namespace của dev (F10 R7)', () =>
 });
 
 describe('adapters/git — tạo PR (F10 R6)', () => {
+  /** Remote của test là thư mục bare: đã đẩy mà không có trang web (AC-10-22). */
+  const GH_FAILED = { kind: 'compare', via: 'link', fallbackReason: 'gh_failed' };
   const body = 'Nguồn gốc:\n- workflow implement@abcd1234\n';
   // Ký tự đặc biệt của shell; không có `"` vì `gh` giả trên Windows là `.cmd` (cmd.exe không nhận `"` an toàn).
   const TITLE = "-x Sửa lỗi 'đăng nhập' & <b> | (c)";
@@ -69,25 +71,25 @@ describe('adapters/git — tạo PR (F10 R6)', () => {
       const gh = createGhClient({ runner: createProcessRunner(), ghPath: fake.ghPath });
       const ws = createGitWorkspace({ git: t.git, gh });
       const res = await ws.createPr({ worktree: t.wt, branch: 'aidev/dev/1-x', user: 'dev', baseBranch: 'main', title: TITLE, body });
-      expect(res).toEqual({ kind: 'pr', url: 'https://github.example/o/r/pull/12' });
+      expect(res).toEqual({ kind: 'pr', url: 'https://github.example/o/r/pull/12', via: 'gh' });
       const create = fake.calls().find((c) => c.args[0] === 'pr');
       const expected = ['pr', 'create', '--head=aidev/dev/1-x', `--title=${TITLE}`, '--body-file=-', '--base=main'];
       expect(create).toEqual({ args: labels.includes('aidev') ? [...expected, '--label=aidev'] : expected, stdin: body });
     }
   }, 120_000);
 
-  it('base không có trên remote → bỏ --base; gh lỗi + remote không phải URL web → local; không remote → local, không gọi gh', async () => {
+  it('base không có trên remote → bỏ --base; gh lỗi + remote không phải URL web → compare không có link; không remote → local, không gọi gh', async () => {
     const t = await setup();
     const fake = fakeGh();
     const gh = createGhClient({ runner: createProcessRunner(), ghPath: fake.ghPath });
     const ws = createGitWorkspace({ git: t.git, gh });
     const req = { worktree: t.wt, branch: 'aidev/dev/1-x', user: 'dev', baseBranch: 'release/9', title: 't', body };
-    expect(await ws.createPr(req)).toEqual({ kind: 'pr', url: 'https://github.example/o/r/pull/7' });
+    expect(await ws.createPr(req)).toEqual({ kind: 'pr', url: 'https://github.example/o/r/pull/7', via: 'gh' });
     expect(fake.calls().find((c) => c.args[0] === 'pr')?.args).not.toContain('--base=release/9');
 
     const failing = fakeGh({ fail: true });
     const ws2 = createGitWorkspace({ git: t.git, gh: createGhClient({ runner: createProcessRunner(), ghPath: failing.ghPath }) });
-    expect(await ws2.createPr({ ...req, baseBranch: 'main' })).toEqual({ kind: 'local' });
+    expect(await ws2.createPr({ ...req, baseBranch: 'main' })).toEqual(GH_FAILED);
     expect(await reason(ws2.createPr({ ...req, branch: 'main' }))).toBe('namespace_violation');
     expect(await reason(ws2.createPr({ ...req, baseBranch: '--upload-pack=x' }))).toBe('git_failed');
 
@@ -98,9 +100,9 @@ describe('adapters/git — tạo PR (F10 R6)', () => {
     expect(await ws3.createPr({ ...req, worktree: solo, baseBranch: 'main' })).toEqual({ kind: 'local' });
     expect(lone.calls()).toEqual([]);
 
-    // `gh` ném lỗi (không chạy được, đối số `.cmd` không an toàn…) → vẫn rơi xuống link compare / local, không ném lỗi.
+    // `gh` ném lỗi (không chạy được, đối số `.cmd` không an toàn…) → vẫn rơi xuống link compare, không ném lỗi.
     const broken: GhClient = { run: () => Promise.reject(new Error('gh hỏng')) };
-    expect(await createGitWorkspace({ git: t.git, gh: broken }).createPr({ ...req, baseBranch: 'main' })).toEqual({ kind: 'local' });
+    expect(await createGitWorkspace({ git: t.git, gh: broken }).createPr({ ...req, baseBranch: 'main' })).toEqual(GH_FAILED);
   }, 120_000);
 
   it('F10 R6: chạy lại khi PR đã mở → trả link PR có sẵn; bỏ PR từ fork, PR đã đóng, branch khác', async () => {
@@ -113,7 +115,7 @@ describe('adapters/git — tạo PR (F10 R6)', () => {
     };
     const own = { headRefName: 'aidev/dev/1-x', state: 'OPEN', url: 'https://github.example/o/r/pull/3' };
     const { res, calls } = await run([{ ...own, url: 'https://github.example/fork/r/pull/9', isCrossRepository: true }, own]);
-    expect(res).toEqual({ kind: 'pr', url: 'https://github.example/o/r/pull/3' });
+    expect(res).toEqual({ kind: 'pr', url: 'https://github.example/o/r/pull/3', via: 'gh' });
     expect(calls.at(-1)?.args).toEqual([
       'pr', 'list', '--head=aidev/dev/1-x', '--state', 'open', '--limit', '10', '--json', 'url,headRefName,isCrossRepository',
     ]);
@@ -123,30 +125,37 @@ describe('adapters/git — tạo PR (F10 R6)', () => {
       [{ ...own, headRefName: 'aidev/dev/2-y' }],
       [{ ...own, url: 'http://github.example/o/r/pull/3' }],
     ]) {
-      expect((await run(prs)).res).toEqual({ kind: 'local' });
+      expect((await run(prs)).res).toEqual(GH_FAILED);
     }
   }, 120_000);
 
-  it('F10 R6: link compare từ URL remote (https, ssh, có thông tin đăng nhập), không suy được → null', () => {
-    expect(webUrlOf('https://github.com/acme/app.git')).toBe('https://github.com/acme/app');
-    expect(webUrlOf('https://user:tok@github.com/acme/app')).toBe('https://github.com/acme/app');
-    expect(webUrlOf('git@github.com:acme/app.git')).toBe('https://github.com/acme/app');
-    expect(webUrlOf('ssh://git@ghe.example.com:22/team/sub/app.git/')).toBe('https://ghe.example.com/team/sub/app');
-    expect(webUrlOf('C:\\repos\\remote.git')).toBe(null);
-    expect(webUrlOf('http://github.com/acme/app')).toBe(null);
-    expect(compareUrl('https://github.com/acme/app', 'main', 'aidev/dev/1-x')).toBe(
-      'https://github.com/acme/app/compare/main...aidev/dev/1-x?expand=1',
-    );
-    expect(compareUrl('https://ghe.example.com/team/app', 'release/9', 'aidev/dev/1-x')).toBe(
-      'https://ghe.example.com/team/app/compare/release/9...aidev/dev/1-x?expand=1',
-    );
-    expect(compareUrl('https://gitlab.com/g/sub/app', 'main', 'aidev/dev/1-x')).toBe(
-      'https://gitlab.com/g/sub/app/-/merge_requests/new?merge_request%5Bsource_branch%5D=aidev%2Fdev%2F1-x&merge_request%5Btarget_branch%5D=main',
-    );
-    expect(compareUrl('https://gitlab.acme.io/g/app', 'main', 'aidev/dev/1-x')).toContain('/-/merge_requests/new?');
-    expect(compareUrl('https://bitbucket.org/acme/app', 'main', 'aidev/dev/1-x')).toBe(
-      'https://bitbucket.org/acme/app/pull-requests/new?source=aidev%2Fdev%2F1-x&dest=main',
-    );
-    expect(compareUrl('https://mygitlabber.com/o/app', 'main', 'b')).toBe('https://mygitlabber.com/o/app/compare/main...b?expand=1');
-  });
+  it('AC-10-20, 27: host không phải GitHub (khai báo hoặc đoán) → link đúng host, không gọi gh dù máy có gh', async () => {
+    const t = await setup();
+    const fake = fakeGh();
+    const ws = createGitWorkspace({ git: t.git, gh: createGhClient({ runner: createProcessRunner(), ghPath: fake.ghPath }) });
+    const req = { worktree: t.wt, branch: 'aidev/dev/1-x', user: 'dev', baseBranch: 'main', title: 't', body };
+    const at = async (remote: string, pr?: CreatePrRequest['pr']) => {
+      await t.git.run(t.wt, ['remote', 'set-url', 'origin', remote]);
+      return ws.createPr({ ...req, pr });
+    };
+    expect(await at('https://git.example.test/team/app.git', { host: 'gitlab' })).toEqual({
+      kind: 'compare', via: 'link',
+      url: 'https://git.example.test/team/app/-/merge_requests/new?merge_request%5Bsource_branch%5D=aidev%2Fdev%2F1-x&merge_request%5Btarget_branch%5D=main',
+    });
+    const bitbucket = { kind: 'compare', via: 'link', url: 'https://bitbucket.org/team/app/pull-requests/new?source=aidev%2Fdev%2F1-x&dest=main' };
+    expect(await at('git@bitbucket.org:team/app.git')).toEqual(bitbucket);
+    expect(await at('git@bitbucket.org:team/app.git', { host: 'bitbucket' })).toEqual(bitbucket);
+    // AC-10-21: `other` không có mẫu, hoặc link quá dài → `compare` không có link.
+    expect(await at('https://git.example.test/team/app.git', { host: 'other' })).toEqual({ kind: 'compare', via: 'link' });
+    expect(await at('https://git.example.test/team/app.git', { host: 'other', new_url: `{web}/${'x'.repeat(2000)}` })).toEqual({ kind: 'compare', via: 'link' });
+    expect(fake.calls()).toEqual([]);
+  }, 120_000);
+
+  it('AC-10-22: GitHub mà máy không có gh → link compare, không phải lỗi', async () => {
+    const t = await setup();
+    await t.git.run(t.wt, ['remote', 'set-url', 'origin', 'git@github.com:acme/app.git']);
+    expect(await createGitWorkspace({ git: t.git }).createPr({ worktree: t.wt, branch: 'aidev/dev/1-x', user: 'dev', baseBranch: 'release/9', title: 't', body })).toEqual({
+      kind: 'compare', via: 'link', url: 'https://github.com/acme/app/compare/release/9...aidev/dev/1-x?expand=1',
+    });
+  }, 120_000);
 });

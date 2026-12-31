@@ -4,7 +4,7 @@
 // `teamConfigSha` (`SnapshotSources.team`, port `TeamConstraintsPort`) và tập lệnh đã tin cậy (INV-21) là phần lõi (T-08-12).
 import { createHash } from 'node:crypto';
 import {
-  GUARDS_MAX, GuardDefSchema, RoleDefinitionSchema, TeamConstraintsSchema, TrustCommandSchema, WORKFLOW_LIMITS, WorkflowSchema, agentSteps, type AgentRef,
+  GUARDS_MAX, GuardDefSchema, RoleDefinitionSchema, TeamConstraintsSchema, TrustCommandSchema, WORKFLOW_LIMITS, WorkflowSchema, isInsidePath, stepRoleUses, stepTextFiles, type AgentRef,
   type Db, type RoleAssignment, type RoleDefinition, type TeamConstraints, type TrustCommand,
   type Workflow, type WorkflowSource,
 } from '@aidev/contracts';
@@ -39,7 +39,7 @@ export interface Snapshot {
   workflow: Workflow;
   source: WorkflowSource;
   agents: Record<string, ResolvedRole>;
-  /** `prompt_file` → nội dung (02 §3.10). */
+  /** `prompt_file`, `criteria_file` → nội dung (02 §3.10). */
   prompts: Readonly<Record<string, string>>;
   /**
    * Guard đã áp lúc tạo session (02 §7.3). `null` = chưa biết: snapshot Phase 1, hoặc engine-host chưa nối
@@ -79,22 +79,15 @@ export const PROMPT_FILES_TOTAL_MAX_BYTES = 4 * WORKFLOW_LIMITS.maxFileBytes;
 /** Trần guard của snapshot: danh sách đã hợp = guard cấp app + `.aidev/guards.yaml`, mỗi danh sách ≤ `GUARDS_MAX`. */
 export const SNAPSHOT_GUARDS_MAX = 2 * GUARDS_MAX;
 
-/** `prompt_file` phải là đường dẫn tương đối, không leo ra ngoài thư mục workflow. */
-function safePromptPath(p: string): boolean {
-  if (/^([a-z]:|[\\/]|~)/i.test(p) || p.includes('\u0000')) return false;
-  return !p.split(/[\\/]/).some((seg) => seg === '..');
-}
-
 async function readPrompts(sources: SnapshotSources | undefined, scope: SnapshotScope): Promise<{ prompts: Record<string, string>; errors: Record<string, PromptFileError> }> {
   // Map, không phải object: tên như `toString` / `constructor` / `__proto__` không được coi là đã đọc.
   const prompts = new Map<string, string>();
   const errors: Record<string, PromptFileError> = {};
   let total = 0;
-  for (const step of agentSteps(scope.entry.workflow)) {
-    const p = step.with.prompt_file;
-    if (p === undefined || prompts.has(p)) continue;
-    const field = `steps.${step.id}.with.prompt_file`;
-    if (!safePromptPath(p)) {
+  for (const { stepId, field: key, path: p } of stepTextFiles(scope.entry.workflow)) {
+    if (prompts.has(p)) continue;
+    const field = `steps.${stepId}.with.${key}`;
+    if (!isInsidePath(p)) {
       errors[field] = 'invalid_path';
       continue;
     }
@@ -148,7 +141,7 @@ export async function buildSnapshot(input: BuildSnapshotInput): Promise<BuildSna
   const { workflow, source } = scope.entry;
   const { prompts, errors } = await readPrompts(sources, scope);
   if (Object.keys(errors).length > 0) return { ok: false, fieldErrors: errors };
-  const roleIds = [...new Set(agentSteps(workflow).map((s) => s.with.role))];
+  const roleIds = [...new Set(stepRoleUses(workflow).map((r) => r.role))];
   const guards = sources?.guards ? parseGuards(await sources.guards(scope)) : null;
   if (guards && guards.length > SNAPSHOT_GUARDS_MAX) throw new Error(`kernel: quá ${SNAPSHOT_GUARDS_MAX} guard`);
   const roles = sources?.customRoles ? RoleDefinitionSchema.array().parse(await sources.customRoles(scope, roleIds)) : [];

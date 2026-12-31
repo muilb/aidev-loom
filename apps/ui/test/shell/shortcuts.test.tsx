@@ -48,7 +48,7 @@ describe('R9: lịch sử lùi / tiến', () => {
 });
 
 describe('AC-16-02: phím tắt toàn cục', () => {
-  it('Ctrl+1…Ctrl+5, Ctrl+, và Ctrl+Shift+U mở đúng màn', async () => {
+  it('Ctrl+1…Ctrl+6, Ctrl+, và Ctrl+Shift+U mở đúng màn', async () => {
     await renderShellApp('vi');
     const user = userEvent.setup();
     const cases: Array<[string, string]> = [
@@ -56,6 +56,7 @@ describe('AC-16-02: phím tắt toàn cục', () => {
       ['{Control>}3{/Control}', 'Projects'],
       ['{Control>}4{/Control}', 'Memory'],
       ['{Control>}5{/Control}', 'Audit'],
+      ['{Control>}6{/Control}', 'Bảng việc'],
       ['{Control>},{/Control}', 'Settings'],
       ['{Control>}{Shift>}U{/Shift}{/Control}', 'Cần bạn'],
       ['{Control>}1{/Control}', 'Sessions'],
@@ -112,8 +113,7 @@ describe('AC-16-02: phím tắt toàn cục', () => {
       await act(async () => {
         handled = runGlobalAction(s.id, root as HTMLElement, fakeShell());
       });
-      // Màn Bảng việc chưa có giao diện: phím đã khai báo, khung chưa nhận (F17, T-17-18).
-      expect(handled, s.id).toBe(s.id !== 'screen.board');
+      expect(handled, s.id).toBe(true);
     }
   });
 });

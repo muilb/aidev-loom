@@ -5,6 +5,7 @@ import { z } from 'zod';
 import { IdSchema } from '../common.ts';
 import { utf8Bytes } from '../memory.ts';
 import { agentSteps, WORKFLOW_LIMITS, WorkflowIdSchema, WorkflowSchema, type Workflow } from '../workflow.ts';
+import { stepTextFiles } from '../workflow-refs.ts';
 import { slashCommandOf, type SlashCall } from '../slash-command.ts';
 import { endpoint, OkOutputSchema } from './endpoint.ts';
 import { SessionBaseSchema } from './session.ts';
@@ -106,12 +107,12 @@ function commandsMatch(i: { workflow: Workflow; prompts: WorkflowTrustPrompt[]; 
 }
 
 const isUserPath = (p: string) => UserWorkflowPathSchema.safeParse(p).success;
-const promptFilesOf = (w: Workflow): Set<string> => new Set(agentSteps(w).flatMap((s) => s.with.prompt_file ?? []));
+const promptFilesOf = (w: Workflow): Set<string> => new Set(stepTextFiles(w).map((f) => f.path));
 
 /**
  * `workflow.trustInfo`: đúng những gì sẽ được tin cậy, đọc ở một commit bằng git cục bộ (không fetch, không đọc working tree).
  * `workflow` là bản đã parse mà `file.sha256` tính trên đó: các bước, profile, `prompt` viết thẳng trong bước. `prompts` có đúng
- * một mục cho mỗi `prompt_file` khác nhau, `commands` cho mỗi lệnh của repo mà prompt gọi trực tiếp (vắng = không gọi lệnh nào).
+ * một mục cho mỗi `prompt_file` hay `criteria_file` khác nhau, `commands` cho mỗi lệnh của repo mà prompt gọi trực tiếp (vắng = không gọi lệnh nào).
  * `state` `trusted` khi và chỉ khi mọi file đã được tin cậy đúng nội dung.
  *
  * `source` `user`: `file` và `prompts` đọc trong thư mục của người dùng (`lastCommit` null); `commands` vẫn là file của repo, đọc ở

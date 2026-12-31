@@ -78,6 +78,12 @@ function fileSize(p: string): number {
   }
 }
 
+/**
+ * Tắt plugin cho riêng lệnh xoá: không thì `codex` chạy `git` tải danh mục plugin mỗi lần gọi, có lúc gần hết
+ * `DELETE_TIMEOUT_MS`. Dùng `-c`, không dùng `--disable`: bản Codex không biết tên tính năng thì `--disable` làm lệnh lỗi.
+ */
+const NO_PLUGINS = ['-c', 'features.plugins=false'];
+
 /** `codex delete --force <threadId>`: Codex tự xoá rollout và bản ghi của thread trong state DB của nó. */
 export function defaultThreadDelete(opts: CodexSessionFilesOptions): CodexThreadDelete {
   return (threadId) => {
@@ -85,7 +91,7 @@ export function defaultThreadDelete(opts: CodexSessionFilesOptions): CodexThread
     const cmd = opts.codexPathOverride || opts.binary?.();
     if (!cmd) return Promise.resolve(false);
     return new Promise((resolve) => {
-      execFile(cmd, ['delete', '--force', threadId], { env, timeout: DELETE_TIMEOUT_MS, windowsHide: true }, (err) => resolve(!err));
+      execFile(cmd, ['delete', ...NO_PLUGINS, '--force', threadId], { env, timeout: DELETE_TIMEOUT_MS, windowsHide: true }, (err) => resolve(!err));
     });
   };
 }

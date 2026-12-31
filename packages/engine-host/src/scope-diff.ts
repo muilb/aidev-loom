@@ -2,7 +2,7 @@
 // `adapters/git` với `gitDir` đã ghim. File nhạy cảm (02 §7.3) chỉ có tên, không có nội dung. Che secret theo mẫu, khung dữ liệu
 // và trần `maxStateChars` do `service-decisions` làm sau; ở đây chỉ chặn trước những gì bộ che đó không nhận ra (khoá PEM).
 import { type GitClient, rangePatch, type RawDiffEntry, readDiff } from '@aidev/adapter-git';
-import { BUILTIN_SENSITIVE_PATTERNS, type Db, DECISION_STATE_CHARS, REDACTED } from '@aidev/contracts';
+import { type AbortSignalLike, BUILTIN_SENSITIVE_PATTERNS, type Db, DECISION_STATE_CHARS, REDACTED } from '@aidev/contracts';
 import type { ScopeDiffPort } from '@aidev/steps';
 import { pinnedSession } from './policy.ts';
 
@@ -26,7 +26,7 @@ const SENSITIVE = BUILTIN_SENSITIVE_PATTERNS.filter((p) => !p.startsWith('<')).f
 export const isSensitivePath = (path: string): boolean => SENSITIVE.some((re) => re.test(path));
 
 /** Khoá PEM: `redactSecrets` không có mẫu này. Hunk có thể không chứa dòng BEGIN nên dòng base64 dài cũng bị che. */
-const dropKeys = (s: string): string =>
+export const dropKeys = (s: string): string =>
   s.replace(/-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----[\s\S]*?-----END [A-Z0-9 ]*PRIVATE KEY-----/g, REDACTED).replace(/^([+\- ]\s*)[A-Za-z0-9+/=]{60,}\s*$/gm, `$1${REDACTED}`);
 
 const hidden = (e: RawDiffEntry): boolean => isSensitivePath(e.path) || (e.oldPath !== null && isSensitivePath(e.oldPath));
@@ -41,27 +41,39 @@ function line(e: RawDiffEntry): string {
 }
 
 /** Cắt ở cuối dòng để không cắt đôi một khoá trước khi bộ che chạy. */
-const cap = (s: string): string => (s.length <= MAX_CHARS ? s : s.slice(0, s.lastIndexOf('\n', MAX_CHARS)));
+const cap = (s: string, max: number): string => (s.length <= max ? s : s.slice(0, Math.max(0, s.lastIndexOf('\n', max))));
 
-/** Văn bản diff `from..to`; rỗng = không có gì đổi. */
-export async function scopeDiffText(git: GitClient, dir: string, from: string, to: string, signal: AbortSignal): Promise<string> {
-  const entries = await readDiff(git, dir, from, to, { signal });
-  if (entries.length === 0) return '';
+/**
+ * Văn bản diff `from..to`: danh sách file rồi patch; rỗng = không có gì đổi. `truncated`: có nội dung đáng lẽ hiện mà không vừa (file bị
+ * giấu và file nhị phân thì không tính). Chưa che khoá theo mẫu (`redactSecrets`).
+ */
+export async function diffText(git: GitClient, dir: string, from: string, to: string, o: { maxChars: number; signal?: AbortSignalLike }): Promise<{ text: string; truncated: boolean }> {
+  const read = o.signal ? { signal: o.signal } : {};
+  const entries = await readDiff(git, dir, from, to, read);
+  if (entries.length === 0) return { text: '', truncated: false };
   const more = entries.length > MAX_LISTED ? `\n… +${entries.length - MAX_LISTED} files` : '';
   const list = entries.slice(0, MAX_LISTED).map(line).join('\n') + more;
   const show: string[] = [];
+  let truncated = entries.length > MAX_LISTED || entries.some((e) => !hidden(e) && (e.added ?? 0) + (e.deleted ?? 0) > MAX_FILE_LINES);
   // Loại trừ cả đường dẫn nhạy cảm: file `x` bị xoá rồi thành thư mục `x/` thì đường dẫn `x` khớp luôn `x/.env`.
   const hide = entries.filter(hidden).flatMap((e) => [e.path, ...(e.oldPath === null ? [] : [e.oldPath])]);
   let room = MAX_ARG_CHARS - hide.reduce((n, p) => n + p.length + 24, 0);
   for (const e of entries.slice(0, MAX_LISTED).filter(readable)) {
     const paths = [e.path, ...(e.oldPath === null ? [] : [e.oldPath])];
     room -= paths.reduce((n, p) => n + p.length + 24, 0);
-    if (room < 0) break;
+    if (room < 0) {
+      truncated = true;
+      break;
+    }
     show.push(...paths);
   }
-  const patch = show.length > 0 ? await rangePatch(git, dir, { from, to }, { show, hide }, { signal }) : null;
-  return cap(dropKeys(patch ? `${list}\n\n${patch}` : list));
+  const patch = show.length > 0 ? await rangePatch(git, dir, { from, to }, { show, hide }, read) : '';
+  const text = dropKeys(patch ? `${list}\n\n${patch}` : list);
+  return { text: cap(text, o.maxChars), truncated: truncated || patch === null || text.length > o.maxChars };
 }
+
+export const scopeDiffText = async (git: GitClient, dir: string, from: string, to: string, signal: AbortSignal): Promise<string> =>
+  (await diffText(git, dir, from, to, { maxChars: MAX_CHARS, signal })).text;
 
 export function scopeDiffPort(db: Db, git: GitClient, sessionId: string): ScopeDiffPort {
   const pinned = pinnedSession(db, git, sessionId);

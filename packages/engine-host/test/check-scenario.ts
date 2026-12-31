@@ -8,7 +8,7 @@ import type { AgentEvent, AgentRunInput, ApiError, AuditKeyring, CheckStepOutput
 import { createProviderRegistry } from '@aidev/kernel';
 import { createFakeProvider, type FakeStep } from '@aidev/provider-fake';
 import { afterEach, expect } from 'vitest';
-import { defaultEngineGit, type Engine, runningAgentStep, startEngine } from '../src/index.ts';
+import { defaultEngineGit, type Engine, runningAgentStep, startEngine, type StationKeyPort } from '../src/index.ts';
 import { tempHome } from './helpers.ts';
 
 const RING: AuditKeyring = { activeKeyId: 'k1', keys: [{ id: 'k1', keyHex: randomBytes(32).toString('hex') }] };
@@ -65,6 +65,8 @@ export interface ScenarioOptions {
   say?: (t: Turn) => { text: string; tools?: AgentEvent[] } | undefined;
   remote?: boolean;
   decisionProvider?: DecisionProvider;
+  /** Khoá trạm của bảng việc (F17). */
+  stationKey?: StationKeyPort;
 }
 
 interface CheckRow { attempt: number; state: string; reason: string | null; out: CheckStepOutput | null }
@@ -127,6 +129,7 @@ export async function scenario(o: ScenarioOptions) {
   const engine = startEngine({
     aidevHome: home, keyring: RING, dbFile: ':memory:', providers, git: { ...real, gh }, hiddenWorkflows: [], onError,
     ...(o.workflows ? { workflowsDir: wfDir } : {}), ...(o.decisionProvider ? { decisionProvider: o.decisionProvider } : {}),
+    ...(o.stationKey ? { stationKey: o.stationKey } : {}),
   });
   ref.engine = engine;
   engines.push(engine);
@@ -152,7 +155,7 @@ export async function scenario(o: ScenarioOptions) {
   const create = async (workflowId: string, extra: object = {}) =>
     view(engine, errors, (await call<{ session: { id: string } }>('command', 'session.create', input(workflowId, extra))).session.id);
   const remoteRef = (branch: string) => git(root, 'ls-remote', bare, `refs/heads/${branch}`).split(/\s+/)[0] ?? '';
-  return { root, repo, home, engine, db: engine.services.db, errors, turns, prCreates, projectId, send, call, trust, input, create, remoteRef };
+  return { root, repo, home, engine, view: (id: string) => view(engine, errors, id), db: engine.services.db, errors, turns, prCreates, projectId, send, call, trust, input, create, remoteRef };
 }
 
 /** Đọc một session: chờ dừng, step run, finding, event. */

@@ -1,0 +1,17 @@
+{
+  "name": "@aidev/service-findings",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Vòng đời finding 02 §10.3 (F06, F07, F09 R12); tách từ service-review (ADR-027).",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "dependencies": {
+    "@aidev/contracts": "workspace:*",
+    "@aidev/kernel": "workspace:*"
+  }
+}

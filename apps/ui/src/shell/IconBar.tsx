@@ -1,4 +1,4 @@
-// Thanh icon (F16 R2): 5 màn trên, Cần bạn + Settings dưới đáy; tooltip VI/JA; dấu màn đang mở (`aria-current` +
+// Thanh icon (F16 R2): 6 màn trên, Cần bạn + Settings dưới đáy; tooltip VI/JA; dấu màn đang mở (`aria-current` +
 // vạch bên trái — không chỉ dựa vào màu, NFR-09). Bấm icon màn đang mở = ẩn / hiện sidebar của màn đó (R3, R15).
 // Badge số việc Cần bạn trên icon (R6, AC-16-04) từ topic `approvals`, gộp như thanh trạng thái (≤ 1 s).
 import type { ApprovalsTopicEvent } from '@aidev/contracts';
@@ -43,7 +43,10 @@ export function IconBar({ showLabels = false }: IconBarProps) {
   );
 }
 
-/** "Cửa sổ chính" ở cửa sổ project (R27): hiện lại cửa sổ chính, kể cả khi nó đang ẩn. */
+/**
+ * "Cửa sổ chính" ở cửa sổ project (R27): hiện lại cửa sổ chính, kể cả khi nó đang ẩn. Nhãn dưới icon có chuỗi riêng: bản JA
+ * dài hơn thanh icon nên mang điểm ngắt ẩn; tên đọc và tooltip dùng chuỗi không có ký tự ẩn (T-16-55).
+ */
 function MainWindowButton({ showLabel }: { showLabel: boolean }) {
   const { t } = useTranslation('f16');
   const name = t('iconBar.mainWindow');
@@ -54,7 +57,7 @@ function MainWindowButton({ showLabel }: { showLabel: boolean }) {
           <MainWindowIcon />
           {showLabel ? (
             <span className="shell-iconbar-label" aria-hidden="true">
-              {name}
+              {t('iconBar.mainWindowLabel')}
             </span>
           ) : null}
         </button>

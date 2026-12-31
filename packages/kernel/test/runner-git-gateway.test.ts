@@ -82,6 +82,8 @@ interface GitScript {
   identity?: { name: string; email: string } | null;
   base?: BaseStatus | null;
   remote?: boolean;
+  /** Lý do không đẩy tiếp được vào PR cũ. */
+  refuse?: () => string | undefined;
 }
 function gitPort(o: GitScript = {}) {
   const calls: { op: string; req: Record<string, unknown> }[] = [];
@@ -92,6 +94,7 @@ function gitPort(o: GitScript = {}) {
     commit: ({ signal: _s, ...req }) => (calls.push({ op: 'commit', req }), Promise.resolve({ sha: String(++n).repeat(40) })),
     baseStatus: ({ signal: _s, ...req }) => (calls.push({ op: 'baseStatus', req }), Promise.resolve(o.base ?? null)),
     push: ({ signal: _s, ...req }) => (calls.push({ op: 'push', req }), Promise.resolve(o.remote ?? true)),
+    pushContinued: ({ signal: _s, ...req }) => (calls.push({ op: 'pushContinued', req }), o.refuse?.() ? Promise.reject(Object.assign(new Error('PR đã đổi'), { code: 'workspace_error', reason: o.refuse() })) : Promise.resolve()),
     createPr: ({ signal: _s, ...req }) => (calls.push({ op: 'createPr', req }), Promise.resolve({ kind: 'pr', url: 'https://example.invalid/pr/1' })),
   };
   return { port, calls };
@@ -103,12 +106,12 @@ afterEach(() => {
   h = undefined;
 });
 
-function setup(steps: unknown[], o: GitScript & { head?: () => string } = {}) {
+function setup(steps: unknown[], o: GitScript & { head?: () => string; pin?: WorkspacePin } = {}) {
   const seen: Seen = { commits: [], base: [], pr: [], errors: [] };
   const git = gitPort(o);
   h = chatHarness({
     workflows: [flow(steps)],
-    projectGate: { check: () => Promise.resolve(null), pin: () => Promise.resolve({ blocked: null, pin: PIN }) },
+    projectGate: { check: () => Promise.resolve(null), pin: () => Promise.resolve({ blocked: null, pin: o.pin ?? PIN }) },
     worktrees: worktrees(o.head ?? (() => C1)),
     sessionGit: git.port,
     agentStep: AGENT,
@@ -247,5 +250,37 @@ describe('kernel — ctx.git (T-10-09)', () => {
     const types = c.committed.filter((e) => e.sessionId === s.id).map((e) => e.type);
     expect(types).not.toContain('pushed');
     expect(c.committed.find((e) => e.type === 'pr_created')?.payload).toMatchObject({ kind: 'local' });
+  });
+
+  const PR = { prUrl: 'https://github.com/team/app/pull/7', branch: 'aidev/le-ba-mui/1-x', sha: BASE };
+  const TO_PR = [{ id: 'c1', uses: 'git.commit' }, { id: 'check', uses: 'check' }, { id: 'pr', uses: 'git.pr' }];
+
+  it('AC-10-29: session sửa tiếp một PR → đẩy vào branch của PR đó, output continued, event pushed + pr_updated, không tạo PR', async () => {
+    const { h: c, git, seen } = setup(TO_PR, { pin: { ...PIN, continues: PR } });
+    const s = await create(c);
+    await c.settle();
+    expect(seen.pr).toEqual([{ kind: 'pr', url: PR.prUrl, continued: true, bodyUpdated: false, pushedSha: C1 }]);
+    expect(git.calls.filter((x) => !['identity', 'commit', 'baseStatus'].includes(x.op))).toEqual([{ op: 'pushContinued', req: { path: WT, gitDir: GIT_DIR, continues: PR, user: 'le-ba-mui', checkedSha: C1, lfs: true } }]);
+    const evs = c.committed.filter((e) => e.sessionId === s.id && ['pushed', 'pr_created', 'pr_updated'].includes(e.type));
+    expect(evs.map((e) => [e.type, e.payload])).toEqual([
+      ['pushed', { branch: PR.branch, sha: C1, lfs: true }], ['pr_updated', { url: PR.prUrl, branch: PR.branch, sha: C1, bodyUpdated: false }],
+    ]);
+  });
+
+  it('AC-10-30: PR đã đổi → bước failed, chạy tiếp vẫn chặn; "Mở PR mới" → đẩy lên branch riêng, tạo PR mới', async () => {
+    const { h: c, git, seen } = setup(TO_PR, { pin: { ...PIN, continues: PR }, refuse: () => 'pr_head_moved' });
+    const s = await create(c);
+    await c.settle();
+    expect(c.row(s.id)).toMatchObject({ state: 'failed', stateReason: 'workspace_error', resumable: 1 });
+    await c.call('session.resume', { sessionId: s.id });
+    await c.settle();
+    expect(seen.errors).toMatchObject([{ reason: 'pr_head_moved' }, { reason: 'pr_head_moved' }]);
+    expect(git.calls.some((x) => x.op === 'push' || x.op === 'createPr')).toBe(false);
+    await c.call('session.resume', { sessionId: s.id, newPr: true });
+    await c.settle();
+    expect(git.calls.find((x) => x.op === 'push')?.req).toMatchObject({ branch: `aidev/le-ba-mui/${s.seq}-them`, checkedSha: C1 });
+    expect(seen.pr).toMatchObject([{ kind: 'pr', url: 'https://example.invalid/pr/1' }]);
+    expect(seen.pr[0]).not.toHaveProperty('continued');
+    expect(c.row(s.id).state).toBe('succeeded');
   });
 });

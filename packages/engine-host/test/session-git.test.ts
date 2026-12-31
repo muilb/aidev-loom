@@ -89,13 +89,13 @@ describe('engine-host sessionGitPort (T-10-09, git thật)', () => {
     expect(await s.port.baseStatus(req)).toEqual({ aheadBy: 1, conflicts: ['a.txt'] });
     expect(git(s.wt.path, 'rev-parse', 'HEAD')).toBe(sha);
 
-    // R5: push đúng sha lên branch của dev; remote ref == sha (AC-10-03); remote bare không có link web → PR `local`.
+    // R5: push đúng sha lên branch của dev; remote ref == sha (AC-10-03); remote bare không có trang web → `compare` không có link.
     const branch = s.wt.branch;
     expect(branch).toBe('aidev/le-van-dev/7-sua-a');
     expect(await s.port.push({ ...s.at, branch, user: 'le-van-dev', checkedSha: sha ?? '', lfs: false, signal: s.signal })).toBe(true);
     expect(git(s.root, 'ls-remote', s.remote, `refs/heads/${branch}`).split(/\s+/)[0]).toBe(sha);
     const pr = await s.port.createPr({ ...s.at, branch, user: 'le-van-dev', baseBranch: 'main', title: 'Sửa a', body: 'b', signal: s.signal });
-    expect(pr).toEqual({ kind: 'local' });
+    expect(pr).toEqual({ kind: 'compare', via: 'link' });
     // R7: branch ngoài namespace → adapter từ chối.
     await expect(s.port.push({ ...s.at, branch, user: 'nguoi-khac', checkedSha: sha ?? '', lfs: false, signal: s.signal })).rejects.toThrow(/namespace|aidev\/nguoi-khac/);
   }, 120_000);

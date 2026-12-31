@@ -6,7 +6,7 @@ import type { WorkspacePrecheckPort } from '@aidev/service-project';
 
 export interface WorkspacePrecheckDeps {
   git: GitClient;
-  workspace: Pick<GitWorkspace, 'resolveBase'>;
+  workspace: Pick<GitWorkspace, 'resolveBase' | 'dropHalfRecords'>;
   /** Login `gh` làm namespace; vắng → bỏ qua bước đó (R1). */
   ghLogin?: Pick<GhLoginReader, 'read'> | undefined;
 }
@@ -27,6 +27,7 @@ export function workspacePrecheckPort(d: WorkspacePrecheckDeps): WorkspacePreche
         throw err;
       }
     },
+    brokenRecord: async (repo) => (await d.workspace.dropHalfRecords(repo))[0] ?? null,
     async baseFeatures({ repo, sha }) {
       const [lfs, submodules] = await Promise.all([lfsRequiredAt(d.git, repo, sha), hasSubmodulesAt(d.git, repo, sha)]);
       return { lfs, submodules };

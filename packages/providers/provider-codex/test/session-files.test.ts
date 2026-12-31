@@ -199,6 +199,9 @@ describe('file phiên Codex (F06 R17, F13 R9, T-06-43)', () => {
     const res = await sf.deleteSessionFiles([A, B, MISSING]);
     expect({ res, left: [files.a1, files.a2, files.b].filter((f) => fs.existsSync(f)) }).toEqual({ res: { deleted: 2 }, left: [] });
     for (const f of [files.other, files.note]) expect(fs.existsSync(f)).toBe(true);
+    // Lệnh xoá tắt plugin: có thư mục này là `codex` đã chạy `git` tải danh mục plugin. `git` đó còn sống sau khi `codex`
+    // thoát và giữ `CODEX_HOME` tạm, dọn thư mục bị EBUSY.
+    expect(fs.existsSync(path.join(home, '.tmp', '.staging'))).toBe(false);
     // Tối đa 3 lệnh, mỗi lệnh có hạn `DELETE_TIMEOUT_MS`; máy Windows đang tải khởi động `codex.exe` chậm.
   }, 200_000);
 });

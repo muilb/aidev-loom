@@ -259,7 +259,7 @@ export function pluginSnapshotSlot(d: PluginSlotDeps): SnapshotSlot {
       throw calls.length > 0 ? pluginFailure(err) : err;
     });
     assertWorkflowCommands(w, entriesOf(r?.snapshot), textOf);
-    if (entry.source === 'project' && calls.length > 0) {
+    if (entry.source !== 'built-in' && calls.length > 0) {
       if (!d.assertCommands) throw pluginFailure(new Error('chưa nối phép kiểm file lệnh'));
       d.assertCommands(entry, calls, r);
     }

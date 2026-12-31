@@ -19,6 +19,7 @@ export function LoadNotice({ queries }: { queries: readonly LoadState[] }) {
       {t('projects.loadError', { code: toApiError(failed[0]?.error).code })}{' '}
       <button
         type="button"
+        className="sh-btn"
         onClick={(e) => {
           // Nút biến mất trong lúc đọc lại: giữ focus trong mục (NFR-09).
           e.currentTarget.closest('section')?.focus();

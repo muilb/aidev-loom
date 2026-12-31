@@ -2,11 +2,11 @@
 // giữ `cache_dirs`; file đã track bị sửa → `dirty_tree`. Không qua shell (không `submodule foreach`).
 import fs from 'node:fs';
 import path from 'node:path';
-import type { AbortSignalLike } from '@aidev/contracts';
+import type { AbortSignalLike, ProcessResult } from '@aidev/contracts';
 import { diffWithAttributes } from './attributes.ts';
 import { WorkspaceError, listAll, pinGit, type GitClient } from './git.ts';
 import { entryAt, gitlinkState } from './gitlink-dir.ts';
-import { FULL_INDEX, diffFromHead, provenHeadTree } from './head-diff.ts';
+import { FULL_INDEX, diffFromHead, proveTree, rawTree } from './head-diff.ts';
 import { gitfileTarget, realDir } from './module-dirs.ts';
 import {
   LIST_INDEX, MAX_SUBMODULE_DEPTH, backlinkOk, commonDirOk, isInside, linkCheck, openSubmodule, readLinks, submoduleLinks, type LinkCheck,
@@ -72,10 +72,42 @@ export async function worktreeGitDir(git: GitClient, repo: string, worktree: str
 interface TrustedTree {
   dir: string;
   git: GitClient;
-  /** Oid cây ghi trong commit HEAD, đã kiểm mã băm (`realHead`); chỉ có khi làm sạch. */
-  treeOid?: string | undefined;
+  /** Chỉ khi làm sạch (`readHead`). */
+  raw?: RawLists;
   /** Đọc lúc tìm submodule, chỉ khi làm sạch (`readClean`). */
   lists?: { head: string; stage: string; index: string };
+}
+
+/** Kết quả đọc của một cây, chưa kiểm; `treeOid` là oid cây ghi trong commit HEAD, đã kiểm mã băm (`realHead`). */
+interface RawLists {
+  treeOid?: string | undefined;
+  tree: PromiseSettledResult<ProcessResult>;
+  index: PromiseSettledResult<ProcessResult>;
+  /** `ls-files -v` (`hiddenByIndexFlags`). */
+  flags: PromiseSettledResult<ProcessResult>;
+}
+
+const settled = <T>(r: PromiseSettledResult<T>): T => {
+  if (r.status === 'rejected') throw r.reason;
+  return r.value;
+};
+
+/**
+ * HEAD của cây (`realHead`). Khi làm sạch thì đọc luôn cây của HEAD và index vào `t.raw`: các lệnh này chỉ đọc và không cần kết quả
+ * của nhau nên chạy cùng lúc (T-08-22). Kết quả và lỗi vẫn được xét sau, theo đúng thứ tự các bước của `cleanTree`. Luôn chờ mọi
+ * lệnh xong rồi mới trả hay ném lỗi: không để process git nào còn chạy trên cây.
+ */
+async function readHead(t: TrustedTree, action: Action, signal?: AbortSignalLike): Promise<{ sha: string } | null> {
+  if (action === 'commit') return realHead(t.git, t.dir, action, signal);
+  const [head, tree, index, flags] = await Promise.allSettled([
+    realHead(t.git, t.dir, action, signal),
+    rawTree(t.git, t.dir, signal),
+    listAll(t.git, t.dir, [...FULL_INDEX, ...LIST_INDEX], { signal, stdoutEncoding: 'latin1' }),
+    listAll(t.git, t.dir, ['ls-files', '-v', '-z'], { signal }),
+  ]);
+  const real = settled(head);
+  t.raw = { treeOid: real?.tree, tree, index, flags };
+  return real;
 }
 
 /**
@@ -83,10 +115,10 @@ interface TrustedTree {
  * chưa so với HEAD). `stage` và `index` là latin1 để so đúng từng byte đường dẫn.
  */
 async function readClean(t: TrustedTree, signal?: AbortSignalLike): Promise<NonNullable<TrustedTree['lists']>> {
-  const proven = t.treeOid === undefined ? null : await provenHeadTree(t.git, t.dir, t.treeOid, signal);
-  if (proven === null) throw refuse(t.dir, 'nội dung cây của HEAD trong kho object không đọc được hoặc không khớp mã băm');
-  const index = (await listAll(t.git, t.dir, [...FULL_INDEX, ...LIST_INDEX], { signal, stdoutEncoding: 'latin1' })).stdout;
-  return { head: decodeUtf8(proven.files), stage: proven.stage, index };
+  const { raw } = t;
+  const proven = raw?.treeOid === undefined ? null : await proveTree(t.git, t.dir, settled(raw.tree), raw.treeOid, signal);
+  if (raw === undefined || proven === null) throw refuse(t.dir, 'nội dung cây của HEAD trong kho object không đọc được hoặc không khớp mã băm');
+  return { head: decodeUtf8(proven.files), stage: proven.stage, index: settled(raw.index).stdout };
 }
 
 /** Gitlink của một cây (`submoduleLinks`); làm sạch thì lấy từ danh sách đã chứng minh và giữ các danh sách đó trong `t`. */
@@ -129,9 +161,7 @@ async function trustedTrees(
   // Gitdir đã ghim luôn là `<common>/worktrees/<tên>` (worktreeGitDir): thư mục chung suy từ đường dẫn, không từ file.
   const root: TrustedTree = { dir: worktree, git: pinGit(git, worktree, pinned, path.dirname(path.dirname(pinned))) };
   if (action === 'clean') {
-    const head = await realHead(root.git, root.dir, action, signal);
-    if (head === null) throw refuse(worktree, 'HEAD của worktree không trỏ tới commit nào', action);
-    root.treeOid = head.tree;
+    if ((await readHead(root, action, signal)) === null) throw refuse(worktree, 'HEAD của worktree không trỏ tới commit nào', action);
   }
   return [root, ...(await submoduleTrees(git, root, pinned, linkCheck(rootReal, pinned), action, signal))];
 }
@@ -172,10 +202,9 @@ async function submoduleTrees(
       // `git status` / `add -A` của gốc vào submodule theo file `.git` + `core.worktree` của nó: kiểm git nhận đúng thư mục.
       await assertTopLevel(git, sub, opened.real, action, signal);
       const subTree: TrustedTree = { dir: sub, git: pinGit(git, sub, opened.gitDir) };
-      const head = await realHead(subTree.git, sub, action, signal);
+      const head = await readHead(subTree, action, signal);
       if (head === null) throw refuse(sub, 'HEAD của submodule không trỏ tới commit nào', action);
       if (action === 'clean' && head.sha !== pinnedSha) throw refuse(sub, 'submodule không ở commit mà repo cha ghim', action);
-      subTree.treeOid = head.tree;
       trees.push(subTree);
       await collect(subTree, opened.gitDir, depth + 1);
     }
@@ -223,8 +252,9 @@ export interface CleanTreeRequest {
  * trên đĩa: `status` và `add -A` bỏ qua chúng, nên agent giấu được nội dung đã sửa (`git update-index`, review #225).
  * File mang cờ mà không có trên đĩa thì `differsFromHead` bắt (thấy là bị xoá). Không đọc được (quyền, I/O) → coi như có.
  */
-async function hiddenByIndexFlags(t: TrustedTree, signal?: AbortSignalLike): Promise<string[]> {
-  const { stdout: out } = await listAll(t.git, t.dir, ['ls-files', '-v', '-z'], { signal });
+function hiddenByIndexFlags(t: TrustedTree): string[] {
+  if (t.raw === undefined) throw refuse(t.dir, 'chưa đọc cờ của index');
+  const { stdout: out } = settled(t.raw.flags);
   const hidden: string[] = [];
   for (const rec of out.split('\0')) {
     if (rec.length < 3 || rec[1] !== ' ') continue;
@@ -290,15 +320,18 @@ export async function cleanTree(git: GitClient, req: CleanTreeRequest): Promise<
   const trees = await trustedTrees(git, req.worktree, req.gitDir, 'clean', req.signal);
   const root = trees[0] as TrustedTree;
   for (const t of trees) {
-    const hidden = await hiddenByIndexFlags(t, req.signal);
+    const hidden = hiddenByIndexFlags(t);
     if (hidden.length > 0) throw refuse(t.dir, `file đã track mang cờ assume-unchanged / skip-worktree mà vẫn có trên đĩa: ${hidden.slice(0, 20).join(', ')}`);
   }
   // Chỉ ghi vào thư mục worktree (không đụng phần dùng chung) → không cần khoá repo.
   // Từng cây, không chỉ gốc: config `submodule.<tên>.ignore` làm `status` ở cây cha không báo thay đổi bên trong.
   for (const t of trees) {
-    const dirty = await t.git.out(t.dir, [...FULL_INDEX, 'status', '--porcelain=v1', '--untracked-files=no', '--ignore-submodules=untracked'], sig);
+    const status = t.git.out(t.dir, [...FULL_INDEX, 'status', '--porcelain=v1', '--untracked-files=no', '--ignore-submodules=untracked'], sig);
+    // So danh sách trong lúc chờ `status`; hai phép kiểm đều phải đạt, `status` xét trước.
+    const sameIndex = t.lists !== undefined && sameStage(t.lists.index, t.lists.stage);
+    const dirty = await status;
     if (dirty !== '') throw new WorkspaceError('dirty_tree', `File đã track bị sửa, chưa commit${t === root ? '' : ` (${t.dir})`}:\n${dirty.slice(0, 2000)}`);
-    if (t.lists === undefined || !sameStage(t.lists.index, t.lists.stage)) throw refuse(t.dir, 'index của git không khớp danh sách file của HEAD');
+    if (!sameIndex) throw refuse(t.dir, 'index của git không khớp danh sách file của HEAD');
   }
   for (const t of trees) {
     const compare = (): Promise<string[]> => differsFromHead(t, t === root ? req.sparse : undefined, req.signal);

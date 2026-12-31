@@ -25,10 +25,10 @@ Liên quan: ADR-019 (trạm tin), ADR-026 (tách `service-board-claims`), F17 §
 1. Gói mới `packages/services/board-plan`, tên npm `@aidev/service-board-plan`, trần **500** dòng. Chỉ import `contracts`, API công khai của `kernel`, và `service-station-link` cho kiểu lỗi kết nối.
 2. Gói gồm: kho bản nháp, phần gửi theo loạt dùng chung, và lần đưa kế hoạch đi. Đọc bảng và gửi tới trạm qua cổng do `service-board` đưa vào.
 3. `service-board` import `service-board-plan` và đăng ký lệnh `board.plan.*`, như với `service-board-claims` và `service-board-take`.
-4. Bảng `board_plan` ở DB của app, migration 013. Trạm không có migration, giao thức không đổi, lõi không đổi.
+4. Bảng `board_plan` ở DB của app, migration 012. Trạm không có migration, giao thức không đổi, lõi không đổi.
 
 ## Hệ quả
-- App bản cũ không mở được DB đã lên 013, như mọi migration trước.
+- App bản cũ không mở được DB đã lên 012, như mọi migration trước.
 - Hai người cùng lập cho một project không thấy nhau; ai đưa trước được trước (F17 R38).
 - Cái mất đi: thêm một gói và một cạnh phụ thuộc.
 - PR của T-17-77 sửa cùng lúc: `.dependency-cruiser.cjs`, `scripts/size-check.ts`, `scripts/test/gates.test.ts`, CODEOWNERS, và 01 §3, §3.1, §3.2.

@@ -91,6 +91,19 @@ describe('kernel/runner — snapshot Phase 2 (T-06-45, 02 §3.10)', () => {
     expect(readSnapshot(h.db, b.workflow.hash)).toMatchObject({ prompts: { 'prompts/plan.md': 'v2' }, guards: [GUARD] });
   });
 
+  it('T-07-02: criteria_file và vai trò của bước review cũng vào snapshot; thiếu file → từ chối, nêu đúng trường', async () => {
+    const wf = WorkflowSchema.parse({
+      ...PROMPT_WF,
+      steps: [...PROMPT_WF.steps.slice(0, 1), { id: 'soat', uses: 'review', with: { reviewers: [{ role: 'security-reviewer' }], criteria_file: 'prompts/tieu-chi.md' } }],
+    });
+    const files = { 'prompts/plan.md': 'kế hoạch', 'prompts/tieu-chi.md': 'tiêu chí' };
+    setup({ workflows: [wf], snapshotSources: sources(files, { roles: [ROLE] }) });
+    expect(readSnapshot(h.db, (await create()).workflow.hash)).toMatchObject({ prompts: files, roles: [ROLE] });
+    h.db.close();
+    setup({ workflows: [wf], snapshotSources: sources({ 'prompts/plan.md': 'kế hoạch' }) });
+    expect(await failure(create())).toMatchObject({ code: 'validation_failed', fieldErrors: { 'steps.soat.with.criteria_file': 'not_found' } });
+  });
+
   it('prompt_file không có / không có nguồn → validation_failed (fail-closed), không tạo gì', async () => {
     setup({ snapshotSources: sources({}) });
     const missing = await failure(create());

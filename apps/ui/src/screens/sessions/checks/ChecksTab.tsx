@@ -1,67 +1,18 @@
 // Tab Kiểm tra của màn session (F03 R6, F08 §5; T-03-19): mỗi lần chạy check / policy (một step run) là một khối —
 // từng check ✓ / ✕ / ⟳ cache, thời lượng, summary, findings (file:line, mức độ), đuôi output bung được; khối policy
 // là bảng vi phạm. Lần chạy cũ của một bước thu thành một dòng, bấm để mở (T-03-35). Danh sách đến từ `useSessionChecks` ở `SessionView` (lọc theo bước chọn ở dải bước).
-import type { CheckResultView, CheckRunView, PolicyStepOutput } from '@aidev/contracts';
+import type { CheckRunView, PolicyStepOutput } from '@aidev/contracts';
 import type { UseInfiniteQueryResult } from '@tanstack/react-query';
 import { useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { CheckRow } from '../../../components/CheckRow.tsx';
 import { toApiError } from '../../../engine/transport.ts';
 import { formatElapsed } from '../common/useNow.ts';
 import { STEP_SYMBOL } from '../steps/model.ts';
 import { visibleCode, visibleName } from '../common/visibleText.ts';
-import { checkSymbol, findingLocation, latestRuns } from './model.ts';
-import './checks.css';
+import { latestRuns } from './model.ts';
 
 const short = (sha: string) => sha.slice(0, 7);
-
-/** Một kết quả check; tab Checks của project (Self-test, T-12-31) dùng lại. */
-export function CheckRow({ r }: { r: CheckResultView }) {
-  const { t } = useTranslation('f03');
-  return (
-    <li className={`ck-check ck-${r.status}`}>
-      <div className="ck-line">
-        <span className="ck-symbol" aria-hidden>
-          {checkSymbol(r)}
-        </span>
-        <span className="visually-hidden">{t(r.cached ? 'checks.cachedStatus' : `checks.status.${r.status}`)}: </span>
-        <span className="ck-name">{r.name}</span>
-        <span className="ck-meta">{formatElapsed(r.durationMs)}</span>
-        {r.cached && <span className="ck-tag">{t('checks.cached')}</span>}
-        {r.flaky && <span className="ck-tag">{t('checks.flaky')}</span>}
-        {r.reason && <span className="ck-tag">{t(`checks.reason.${r.reason}`)}</span>}
-        {r.exitCode !== null && r.status !== 'passed' && <span className="ck-meta">{t('checks.exitCode', { code: r.exitCode })}</span>}
-      </div>
-      {r.summary && <p className="ck-summary">{visibleCode(r.summary)}</p>}
-      {r.findings.length > 0 && (
-        <table className="ck-table">
-          <caption className="visually-hidden">{t('checks.findings', { count: r.findings.length })}</caption>
-          <thead>
-            <tr>
-              <th scope="col">{t('f09:findings.severity')}</th>
-              <th scope="col">{t('f09:findings.location')}</th>
-              <th scope="col">{t('f09:findings.message')}</th>
-            </tr>
-          </thead>
-          <tbody>
-            {r.findings.map((f, i) => (
-              <tr key={i}>
-                <td className={`ck-sev ck-sev-${f.severity}`}>{t(`checks.severity.${f.severity}`)}</td>
-                <td className="ck-loc">{findingLocation(f) === null ? '—' : <code><bdi>{findingLocation(f)}</bdi></code>}</td>
-                <td className="ck-msg">{visibleCode(f.message)}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      )}
-      {r.outputTail !== null && (
-        <details className="ck-output">
-          <summary>{t(r.outputTruncated ? 'checks.outputTail' : 'checks.output')}</summary>
-          <pre>{visibleCode(r.outputTail)}</pre>
-        </details>
-      )}
-    </li>
-  );
-}
 
 function PolicyBody({ out }: { out: PolicyStepOutput }) {
   const { t } = useTranslation('f03');

@@ -12,6 +12,7 @@ directories:
 # better-sqlite3 (ADR-005) do build/native.ts chép sẵn vào out/node_modules (package.json, lib/, prebuild win32-x64).
 files:
   - out/**
+  - "!out/licenses/**"
   - package.json
 asar: true
 # Binary CLI của SDK phải ở NGOÀI asar để spawn được (ADR-001): out/vendor/claude/claude.exe và (T-06-31)
@@ -32,6 +33,10 @@ extraResources:
       - "**/*.yml"
       - prompts/**/*.md
       - README.md
+  # Giấy phép thư viện (T-16-59) để ngoài asar: Settings mở thư mục này bằng Explorer.
+  - from: out/licenses
+    to: licenses
+afterPack: build/after-pack.ts
 # better-sqlite3 13.x là prebuild N-API: một file `.node` chạy ở cả Node lẫn Electron, không rebuild (ADR-005).
 npmRebuild: false
 electronFuses:

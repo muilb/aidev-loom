@@ -66,6 +66,7 @@
 }
 
 .st-project-row {
+  min-height: 36px;
   font-weight: 600;
 }
 
@@ -98,32 +99,12 @@
   color: var(--accent);
 }
 
-.st-hover-actions {
-  margin-left: auto;
-  display: none;
-  gap: 2px;
-}
-
-.st-row:hover .st-hover-actions,
-.st-row:focus-within .st-hover-actions,
-.st-row:focus .st-hover-actions {
+.st-actions {
   display: inline-flex;
+  flex: none;
+  gap: 6px;
+  margin-left: auto;
 }
-
-.st-hover-actions button {
-  background: none;
-  border: 0;
-  padding: 0 var(--space-1);
-  border-radius: var(--radius);
-  color: var(--fg-muted);
-  cursor: pointer;
-}
-
-.st-hover-actions button:hover {
-  color: var(--fg);
-  background: var(--surface-raised);
-}
-
 
 .st-menu-anchor {
   position: fixed;
@@ -176,31 +157,36 @@
   height: 100%;
   min-height: 0;
   gap: var(--space-1);
+  padding-block-start: var(--space-2);
 }
 
+/* Nằm cùng dòng với tiêu đề "Sessions" do khung vẽ: neo vào góc trên của `.shell-sidebar`. */
 .ss-head {
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  padding: var(--space-2) var(--space-2) 0;
+  position: absolute;
+  inset-block-start: var(--space-1);
+  inset-inline-end: var(--space-2);
 }
 
+/* Hẹp hơn mức này thì chữ của nút đè lên tiêu đề (tiếng Nhật dài nhất). */
+@container sidebar (max-width: 235px) {
+  .ss-head .icon-btn-text {
+    display: none;
+  }
+}
+
+/* Sidebar hẹp: nút giữ trọn chữ, thiếu chỗ thì xuống dòng; "⋯" chảy chung hàng với ba nút (AC-01-15). */
 .ss-filters {
   display: flex;
+  flex-wrap: wrap;
   gap: 2px;
   padding: 0 var(--space-2);
 }
 
 .ss-filter-row {
-  display: flex;
-  min-width: 0;
-  gap: 2px;
+  display: contents;
 }
 
 .ss-filter {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
   white-space: nowrap;
   padding: 0 var(--space-2);
   font-size: 12px;
@@ -209,11 +195,6 @@
   background: none;
   color: var(--fg-muted);
   cursor: pointer;
-}
-
-/* Sidebar hẹp: ba nút co lại (cắt bớt chữ), hàng không xuống dòng; nút "⋯" giữ nguyên để luôn đọc được bộ lọc đang bật. */
-.ss-filter-more {
-  flex: none;
 }
 
 .ss-filter[data-active],

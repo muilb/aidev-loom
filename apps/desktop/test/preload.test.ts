@@ -8,7 +8,7 @@ const el = vi.hoisted(() => ({
   on: new Map<string, (...args: unknown[]) => void>(),
   api: null as {
     subscribe(topic: string, cb: (events: unknown[]) => void): () => void;
-    window: { openProject(id: unknown): void; reportDrafts(n: unknown): void; projectDrafts(id: string): Promise<unknown>; onNavigate(cb: (t: unknown) => void): () => void; onChanged(cb: (k: unknown) => void): () => void };
+    window: { openProject(id: unknown): void; reportDrafts(n: unknown, by?: unknown): void; projectDrafts(id: string): Promise<unknown>; onNavigate(cb: (t: unknown) => void): () => void; onChanged(cb: (k: unknown) => void): () => void };
     engine: { state(): Promise<unknown>; onState(cb: (c: unknown) => void): () => void; restart(): Promise<unknown> };
   } | null,
 }));
@@ -46,9 +46,9 @@ describe('T-16-40 — cửa sổ project qua preload (F16 R23, R25)', () => {
     const w = el.api?.window;
     w?.openProject('p1');
     w?.openProject(42);
-    w?.reportDrafts(2);
-    w?.reportDrafts('2');
-    expect(el.sent).toEqual([[IPC.openProject, 'p1'], [IPC.drafts, 2]]);
+    w?.reportDrafts(2, { p1: 1 });
+    w?.reportDrafts('2', {});
+    expect(el.sent).toEqual([[IPC.openProject, 'p1'], [IPC.drafts, 2, { p1: 1 }]]);
     void w?.projectDrafts('p1');
     expect(vi.mocked(ipcRenderer.invoke)).toHaveBeenLastCalledWith(IPC.projectDrafts, 'p1');
     const got: unknown[] = [];

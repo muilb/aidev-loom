@@ -77,28 +77,6 @@
   overflow-wrap: anywhere;
 }
 
-/* Chữ của repo: hiện đủ (không cắt, không cuộn ngang), giữ dấu cách và xuống dòng, đúng thứ tự trong file. */
-.wt-text {
-  margin: 2px 0;
-  padding: var(--space-1) var(--space-2);
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  background: var(--surface);
-  white-space: break-spaces;
-  overflow-wrap: anywhere;
-  direction: ltr;
-  unicode-bidi: isolate;
-}
-
-/* Ký tự ẩn / đảo chiều đã thay bằng `⟨U+XXXX⟩`: tô màu để không lẫn với chữ thường. */
-.wt-hidden {
-  padding: 0 2px;
-  border-radius: var(--radius);
-  background: color-mix(in srgb, var(--danger) 15%, transparent);
-  color: var(--danger);
-  font-weight: 700;
-}
-
 .wt-check,
 .wt-row {
   display: flex;

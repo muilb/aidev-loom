@@ -5,7 +5,7 @@ import { previewOnFail, type WorkflowStep, type WorkflowTrustCommand, type Workf
 import { useTranslation } from 'react-i18next';
 import { NoticeLine } from '../../../dialogs/new-session/PreviewPanel.tsx';
 import { OnFail } from '../StepsPreview.tsx';
-import { Body, HiddenText } from './HiddenText.tsx';
+import { Body, HiddenText } from '../../../components/HiddenText.tsx';
 import { Rest, WorkflowSettings } from './WorkflowSettings.tsx';
 
 type Reviewed = WorkflowTrustInfo['file'];
@@ -82,7 +82,7 @@ export function TrustContent({ info }: { info: WorkflowTrustInfo }) {
   const w = info.workflow;
   return (
     <div className="wt-content">
-      <p className="wt-warn">{t('workflowTrust.intro')}</p>
+      <p className="wt-warn">{t(info.source === 'user' ? 'workflowTrust.introUser' : 'workflowTrust.intro')}</p>
       <h4>
         <HiddenText text={w.title} /> <code className="wt-path"><HiddenText text={info.file.path} /></code>
       </h4>

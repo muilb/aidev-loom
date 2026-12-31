@@ -28,7 +28,7 @@ export function ProjectRolesView({ errors }: { errors: readonly RoleConfigError[
       <div className="st-head">
         <h3 id={`${id}-title`}>{t('projects.agent.roles.title')}</h3>
         <label htmlFor={`${id}-project`}>{t('agentSettings.custom.viewProject')}</label>{' '}
-        <select id={`${id}-project`} value={projectId} onChange={(e) => setProjectId(e.target.value)}>
+        <select className="sh-input" id={`${id}-project`} value={projectId} onChange={(e) => setProjectId(e.target.value)}>
           <option value="">{t('agentSettings.custom.pickProject')}</option>
           {projects.map(({ project: p }) => (
             <option key={p.id} value={p.id}>

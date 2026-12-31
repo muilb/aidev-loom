@@ -3,7 +3,7 @@
 // cho cả app (NFR-03). Không import electron (test chạy với engine-host thật trong tiến trình).
 import {
   type ApiInput, type ApiName, type ApiOutput, type AuditKeyStatus, type AuditKeyring, type EngineApi, type EngineClient, type EngineStatus,
-  type EngineTransport,
+  type EngineTransport, type StationKeyOutcome, type StationKeyRequest,
   EngineStatusSchema, type MainControl, type Topic, type TopicEvent, ApiFailure, ENGINE_UNAVAILABLE, apiError,
   createEngineClient, redactSecrets,
 } from '@aidev/contracts';
@@ -66,6 +66,8 @@ export interface LinkOptions {
   graceMs?: number;
   /** Buộc dừng khi tiến trình không thoát sau `kill()` (mặc định SIGKILL; Windows: TerminateProcess). */
   forceKill?: (pid: number) => void;
+  /** Engine xin cất hoặc xoá (`null`) khoá trạm (F17 R31); vắng = luôn báo không cất được. */
+  saveStationKey?: ((key: string | null) => Promise<StationKeyOutcome>) | undefined;
 }
 
 const DEFAULT_GRACE_MS = 2000;
@@ -112,6 +114,7 @@ class EngineLinkImpl implements EngineLink {
   private readonly log: Log;
   private readonly graceMs: number;
   private readonly forceKill: (pid: number) => void;
+  private readonly saveStationKey: LinkOptions['saveStationKey'];
 
   constructor(child: EngineChildLike, port: MainPortLike, log: Log, opts: LinkOptions = {}) {
     this.child = child;
@@ -119,6 +122,7 @@ class EngineLinkImpl implements EngineLink {
     this.log = log;
     this.graceMs = opts.graceMs ?? DEFAULT_GRACE_MS;
     this.forceKill = opts.forceKill ?? sigkill;
+    this.saveStationKey = opts.saveStationKey;
     this.ready = new Promise<EngineReady>((resolve, reject) => (this.settle = { resolve, reject }));
     // Tránh unhandled rejection khi không ai chờ `ready` (lỗi đã ghi log).
     this.ready.catch(() => undefined);
@@ -269,6 +273,13 @@ class EngineLinkImpl implements EngineLink {
     if (end === 'fatal') void this.terminate();
   }
 
+  /** Không log thông điệp này: có khoá. */
+  private async onStationKey(msg: StationKeyRequest): Promise<void> {
+    if (this.down()) return;
+    const result: StationKeyOutcome = (await this.saveStationKey?.(msg.key)) ?? { ok: false, reason: 'write_failed' };
+    if (!this.down()) this.child.postMessage({ type: 'station_key', requestId: msg.requestId, ...result });
+  }
+
   private onStatus(msg: EngineStatus): void {
     switch (msg.type) {
       case 'ready':
@@ -286,6 +297,9 @@ class EngineLinkImpl implements EngineLink {
       case 'fatal':
         this.log('engine:fatal', { code: msg.code, message: redactSecrets(msg.message) });
         this.finish('failed', new Error(`engine fatal: ${msg.code}`), 'fatal');
+        return;
+      case 'station_key':
+        void this.onStationKey(msg);
         return;
       case 'stopped':
         this.log('engine:stopped', {});

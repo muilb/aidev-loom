@@ -2,14 +2,16 @@
 // người chọn — cùng quyết định của điểm built-in. Event dựng từ chính các bản ghi như lõi làm khi ghi `decisions`.
 import { ApiFailure, apiError, type ApiOutput, type ApiParsedInput, type AuditEventView, type DecisionListItem, type DomainEventView, type Id } from '@aidev/contracts';
 import { FAKE_PROJECT_IDS } from '../../projects/fake.ts';
+import { FAKE_PR, registerFakePrFeedback, type PrFeedbackHandlerHost } from '../../pr-feedback/fake.ts';
 import { SAMPLE_DECISIONS } from '../../settings/fake-jev.ts';
+import { fakeGit } from './diff.ts';
 import { fakeEvent, registerFakeEvents, type EventsHandlerHost } from './events.ts';
 import { fakeSession } from './sessions.ts';
 import { fakeStep, registerFakeSteps, type StepsHandlerHost } from './steps.ts';
 import { fakeId, fakeTranscript, registerFakeTranscript, type TranscriptHandlerHost } from './transcript.ts';
 import { fakeNode, fakeTree } from './tree.ts';
 
-const SESSION = fakeSession({ id: '01JFAKESES0000000000000001', title: 'Thêm validate email', projectId: FAKE_PROJECT_IDS.webShop });
+const SESSION = fakeSession({ id: '01JFAKESES0000000000000001', title: 'Thêm validate email', projectId: FAKE_PROJECT_IDS.webShop, git: fakeGit({ prUrl: FAKE_PR }) });
 const T0 = SESSION.createdAt;
 
 /** Bản ghi `decisions` giả: Jev tự quyết, đủ số; `patch` cho các nguồn khác. */
@@ -77,7 +79,7 @@ interface TreeHandlerHost {
   handle<N extends 'session.tree' | 'session.get'>(name: N, fn: (input: ApiParsedInput<N>) => ApiOutput<N>): void;
 }
 
-export function registerDevSession(engine: TreeHandlerHost & TranscriptHandlerHost & StepsHandlerHost & EventsHandlerHost): void {
+export function registerDevSession(engine: TreeHandlerHost & TranscriptHandlerHost & StepsHandlerHost & EventsHandlerHost & PrFeedbackHandlerHost): void {
   const of = <T>(v: T): Map<Id, T> => new Map([[SESSION.id, v]]);
   engine.handle('session.tree', () =>
     fakeTree({ projects: [{ project: { id: FAKE_PROJECT_IDS.webShop, name: 'web-shop', path: 'D:\\repos\\web shop' }, roots: [fakeNode(1, { id: SESSION.id, title: SESSION.title, state: SESSION.state })] }] }),
@@ -89,4 +91,5 @@ export function registerDevSession(engine: TreeHandlerHost & TranscriptHandlerHo
   registerFakeTranscript(engine, of(fakeTranscript(SESSION.id, 1)));
   registerFakeSteps(engine, of(STEPS));
   registerFakeEvents(engine, of([...EVENTS]));
+  registerFakePrFeedback(engine, SESSION);
 }

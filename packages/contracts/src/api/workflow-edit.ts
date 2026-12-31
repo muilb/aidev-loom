@@ -5,7 +5,8 @@ import { z } from 'zod';
 import { IdSchema } from '../common.ts';
 import { DECIDE_LIMITS, DecisionLabelSchema } from '../decide.ts';
 import { utf8Bytes } from '../memory.ts';
-import { ParamDeclSchema, ParamNameSchema, ParamsSchema, StepIdSchema, WORKFLOW_LIMITS, WorkflowIdSchema, WorkflowSourceSchema, agentSteps, type Workflow } from '../workflow.ts';
+import { ParamDeclSchema, ParamNameSchema, ParamsSchema, StepIdSchema, WORKFLOW_LIMITS, WorkflowIdSchema, WorkflowSourceSchema, type Workflow } from '../workflow.ts';
+import { stepTextFiles } from '../workflow-refs.ts';
 import { EmptyInputSchema, OkOutputSchema, endpoint } from './endpoint.ts';
 import { WORKFLOW_TRUST_LIMITS } from './trust.ts';
 import { PreviewStepSchema } from './workflow.ts';
@@ -72,11 +73,11 @@ export function workflowDraftHashInput(d: WorkflowDraft): string {
 }
 
 /**
- * So `prompts` gửi lên với các `prompt_file` mà workflow trỏ tới. `workflow.save` chỉ ghi khi cả hai danh sách rỗng: có vậy `hash` mới
+ * So `prompts` gửi lên với các `prompt_file`, `criteria_file` mà workflow trỏ tới. `workflow.save` chỉ ghi khi cả hai danh sách rỗng: có vậy `hash` mới
  * phủ hết prompt, và luật xác nhận bản sửa ngoài app (F05 R2b) mới bắt được mọi thay đổi. `\\` với `/`, chữ hoa với chữ thường là một file.
  */
 export function workflowPromptGaps(w: Pick<Workflow, 'steps'>, prompts: readonly Pick<WorkflowPromptDraft, 'path'>[]): { missing: string[]; extra: string[] } {
-  const want = agentSteps(w).flatMap((s) => (s.with.prompt_file === undefined ? [] : [s.with.prompt_file.replaceAll('\\', '/')]));
+  const want = stepTextFiles(w).map((f) => f.path.replaceAll('\\', '/'));
   const have = prompts.map((p) => p.path);
   const without = (list: string[], other: string[]) => {
     const keys = new Set(other.map(fileKey));

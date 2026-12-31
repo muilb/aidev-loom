@@ -41,4 +41,6 @@ export interface ConfigGitPort extends ConfigReader {
   teamConfigDiffers(root: string, teamSha: string, configSha: string): Promise<boolean>;
   /** File trong `dir` mà working tree khác commit `sha` (sửa, xoá, mới chưa theo dõi; AC-12-13). Lỗi → null. */
   uncommitted(root: string, sha: string, dir: string): Promise<string[] | null>;
+  /** Chạy `fn` sao cho mỗi ref chỉ đọc một lần trong đó (adapters/git `withRefView`); vắng → mỗi lần hỏi tự đọc. */
+  refView?<T>(fn: () => Promise<T>): Promise<T>;
 }

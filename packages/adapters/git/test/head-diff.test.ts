@@ -61,6 +61,9 @@ async function bulkRepo(dir: string, files: Record<string, string>): Promise<voi
   await git.run(dir, ['fast-import', '--quiet'], { stdin });
   await git.run(dir, ['reset', '-q', '--hard']);
 }
+// Thư mục tạm riêng của file này: test khác chạy song song cũng tạo `aidev-clean-index-*`.
+const ownTemp = tmp('head-diff ');
+for (const name of ['TMPDIR', 'TEMP', 'TMP']) process.env[name] = ownTemp;
 const leftovers = (): string[] => fs.readdirSync(os.tmpdir()).filter((n) => n.startsWith('aidev-clean-index-'));
 
 let root: string;

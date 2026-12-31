@@ -4,8 +4,8 @@
 import type { Project } from '@aidev/contracts';
 import { useQuery } from '@tanstack/react-query';
 import { useEngine } from '../../engine/EngineProvider.tsx';
-import { useLockedProjectId, useScreenId, useShell } from '../context.tsx';
-import { isProjectScreen } from '../layout-state.ts';
+import { useScreenId, useShell, type ShellApi } from '../context.tsx';
+import { isProjectScreen, type ProjectScreen } from '../layout-state.ts';
 
 export interface ScreenProject {
   /** Project của màn; `null` = chưa chọn project nào. */
@@ -23,17 +23,26 @@ export function useProjectList(): readonly Project[] | undefined {
   return list.data?.items.map((i) => i.project);
 }
 
+const presentIn = (projects: readonly Project[] | undefined, id: string | null | undefined): string | null =>
+  id && (projects === undefined || projects.some((p) => p.id === id)) ? id : null;
+
+/** Project chọn riêng ở màn. Cửa sổ project luôn là project của cửa sổ (R24), không đọc project riêng của màn. */
+const ownProject = (shell: ShellApi, screen: ProjectScreen, projects: readonly Project[] | undefined): string | null =>
+  shell.windowKind === 'project' ? null : presentIn(projects, shell.state.extras[screen]?.projectId);
+
+/** Project mà thanh trạng thái nói tới: của bảng đang xem khi ở màn Bảng việc, màn khác thì project đang chọn (R5, R7). Chỉ để hiện. */
+export function shownProjectId(shell: ShellApi, projects: readonly Project[] | undefined): string | null {
+  return (shell.activeScreen === 'board' ? ownProject(shell, 'board', projects) : null) ?? shell.selectedProjectId;
+}
+
 export function useScreenProject(): ScreenProject {
   const screen = useScreenId();
   const shell = useShell();
   const projects = useProjectList();
   if (!isProjectScreen(screen)) throw new Error(`useScreenProject(): màn "${screen}" không có project riêng`);
-  const present = (id: string | null | undefined) => (id && (projects === undefined || projects.some((p) => p.id === id)) ? id : null);
-  // Cửa sổ project: luôn là project của cửa sổ (R24), không đọc project riêng của màn.
-  const locked = useLockedProjectId();
-  const own = locked !== null ? null : present(shell.state.extras[screen]?.projectId);
+  const own = ownProject(shell, screen, projects);
   return {
-    projectId: own ?? present(shell.selectedProjectId),
+    projectId: own ?? presentIn(projects, shell.selectedProjectId),
     setProjectId: (projectId) => shell.setExtra({ [screen]: { projectId } }),
     followsSelected: own === null,
   };

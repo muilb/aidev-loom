@@ -337,3 +337,119 @@
   max-height: 80vh;
   overflow: auto;
 }
+
+/* Hộp thoại có form (component `DialogFrame`): tiêu đề và hàng nút đứng yên, chỉ thân cuộn khi cửa sổ thấp. */
+.sh-dialog {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  width: min(var(--w-row), calc(100vw - 32px));
+  height: fit-content;
+  max-height: calc(100vh - 32px);
+  margin: auto;
+  padding: var(--space-4);
+  background: var(--surface-raised);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+
+.sh-dialog > form {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.sh-dialog-confirm {
+  width: min(480px, calc(100vw - 32px));
+}
+
+/* Hộp có bảng nhiều cột. */
+.sh-dialog-wide {
+  width: min(760px, calc(100vw - 32px));
+}
+
+/* Hậu quả liệt kê dài thì phần này cuộn, hàng nút vẫn thấy. */
+.sh-dialog-about {
+  overflow: auto;
+  overflow-wrap: anywhere;
+}
+
+.sh-dialog-about > :first-child,
+.sh-dialog-body :is(p, h4) {
+  margin-top: 0;
+}
+
+.sh-dialog-about > :last-child,
+.sh-dialog-body :is(p, h4) {
+  margin-bottom: 0;
+}
+
+/* Lề âm bù phần đệm để viền focus của ô sát mép không bị cắt. */
+.sh-dialog-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  margin: var(--space-2) calc(-1 * var(--space-1)) 0;
+  padding: var(--space-1);
+  overflow-y: auto;
+}
+
+.sh-dialog-field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.sh-dialog-pair {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr));
+  gap: var(--space-3);
+}
+
+.sh-dialog .dlg-actions {
+  align-items: center;
+}
+
+.sh-dialog .dlg-actions > .sh-error-line {
+  flex: 1;
+}
+
+/* Chữ sẽ đưa cho agent (`HiddenText`): hiện đủ (không cắt, không cuộn ngang), giữ dấu cách và xuống dòng, đúng thứ tự gốc. */
+.sh-source {
+  margin: 2px 0;
+  padding: var(--space-1) var(--space-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  white-space: break-spaces;
+  overflow-wrap: anywhere;
+  direction: ltr;
+  unicode-bidi: isolate;
+}
+
+/* Ký tự ẩn / đảo chiều đã thay bằng `⟨U+XXXX⟩`: tô màu để không lẫn với chữ thường. */
+.sh-hidden {
+  padding: 0 2px;
+  border-radius: var(--radius);
+  background: color-mix(in srgb, var(--danger) 15%, transparent);
+  color: var(--danger);
+  font-weight: 700;
+}
+
+.sh-warn-line {
+  margin: 0;
+  color: var(--warning);
+}
+
+/* Nút trông như liên kết, nằm trong dòng chữ. */
+.ap-link {
+  background: none;
+  border: 0;
+  padding: 0;
+  color: var(--accent);
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}

@@ -20,6 +20,14 @@ afterEach(cleanup);
 beforeEach(() => localStorage.clear());
 
 const FIX_STEPS: FakeNewSessionOptions['steps'] = { 'fix-ticket': [{ id: 'plan', when: 'params.approvePlan' }, { id: 'code' }, { id: 'test' }] };
+/** Như `implement`: bắt buộc có yêu cầu, một tham số bật / tắt. */
+const NEEDS_REQUEST: typeof FAKE_FIX_TICKET_WORKFLOW = {
+  ...FAKE_FIX_TICKET_WORKFLOW,
+  id: 'needs-request',
+  title: 'Cần yêu cầu',
+  input: { request: 'required' },
+  params: { approvePlan: { type: 'boolean', default: false } },
+};
 
 async function open(workflowId: string, opts: FakeNewSessionOptions = {}, lng: 'vi' | 'ja' = 'vi') {
   const settings = createFakeSettings();
@@ -52,6 +60,24 @@ describe('bước và Jev trong Xem trước (F02 R6, T-02-10)', () => {
     expect(steps().textContent).toBe('plancodetest');
     const previews = env.engine.calls.filter((c) => c.name === 'workflow.preview');
     expect(previews.at(-1)?.input).toMatchObject({ id: 'fix-ticket', params: { ticket: 'ABC-123', approvePlan: true } });
+  });
+
+  it('yêu cầu còn trống: Xem trước vẫn theo tham số đang nhập, nút Bắt đầu vẫn khoá (T-02-16)', async () => {
+    const env = await open('needs-request', { workflows: [FAKE_CHAT_WORKFLOW, NEEDS_REQUEST], steps: { 'needs-request': FIX_STEPS['fix-ticket'] ?? [] } });
+    const steps = () => screen.getByText('Các bước').nextElementSibling as HTMLElement;
+    const crossed = () => steps().querySelector('s')?.textContent;
+    const start = () => screen.getByRole('button', { name: /^Bắt đầu/ }).getAttribute('aria-disabled');
+    // Trống + tắt → gạch; trống + bật → không gạch.
+    await waitFor(() => expect(crossed()).toBe('plan'));
+    await env.user.click(screen.getByRole('switch', { name: 'approvePlan' }));
+    await waitFor(() => expect(crossed()).toBeUndefined());
+    expect(start()).toBe('true');
+    // Có chữ + bật → không gạch; có chữ + tắt → gạch.
+    await env.user.type(screen.getByRole('textbox', { name: /Yêu cầu/ }), 'Sửa màn đăng nhập');
+    await waitFor(() => expect(start()).toBe('false'));
+    expect(crossed()).toBeUndefined();
+    await env.user.click(screen.getByRole('switch', { name: 'approvePlan' }));
+    await waitFor(() => expect(crossed()).toBe('plan'));
   });
 
   it('dòng Jev theo project: on / off / shadow', async () => {

@@ -4,6 +4,7 @@ import type { CheckRunView, DomainEventType, Id } from '@aidev/contracts';
 import { keepPreviousData, useInfiniteQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect } from 'react';
 import { useEngine } from '../../../engine/EngineProvider.tsx';
+import { reread } from '../../../engine/reread.ts';
 
 /** Event làm đổi kết quả tab Kiểm tra: lần chạy mới / xong, policy override, bỏ qua / mở lại finding (F09 R12). */
 export const CHECKS_REFRESH_EVENTS: ReadonlySet<DomainEventType> = new Set([
@@ -26,7 +27,7 @@ export function useSessionChecks(sessionId: Id, stepRunId?: Id) {
     () =>
       engine.subscribe(`session:${sessionId}`, (events) => {
         if (!events.some((e) => e.type === 'event' && CHECKS_REFRESH_EVENTS.has(e.event.type))) return;
-        void qc.invalidateQueries({ predicate: (q) => q.queryKey[0] === 'session.checks' && (q.queryKey[1] as { sessionId?: unknown } | undefined)?.sessionId === sessionId });
+        void reread(qc, { predicate: (q) => q.queryKey[0] === 'session.checks' && (q.queryKey[1] as { sessionId?: unknown } | undefined)?.sessionId === sessionId });
       }),
     [engine, qc, sessionId],
   );

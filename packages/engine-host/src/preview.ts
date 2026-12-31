@@ -5,7 +5,7 @@ import { aidevDiffers, commitOf, type GhLoginReader, type GitClient, uncommitted
 import { ApiFailure, apiError, type Db, DEFAULT_PROJECT_DECISIONS_SETTINGS, type PreviewBase } from '@aidev/contracts';
 import { type ConfigGitPort, isBranchName, readTeamConstraints, remoteRef } from '@aidev/service-config';
 import { createProjectStore, type WorkflowFilesPort, workflowTrustGate } from '@aidev/service-project';
-import type { PreviewPorts, PreviewProjectInfo } from '@aidev/service-workflow-catalog';
+import type { PreviewPorts, PreviewProjectInfo } from '@aidev/service-workflow-library';
 import { pluginPreview } from './plugin-snapshot.ts';
 
 export interface PreviewWiringDeps {
@@ -16,6 +16,8 @@ export interface PreviewWiringDeps {
   appVersion?: string | undefined;
   /** Đọc file workflow của project để biết đã tin cậy chưa; vắng → coi là chưa. */
   workflowFiles?: WorkflowFilesPort | undefined;
+  /** Workflow của người dùng (F05 R2b); vắng → chưa tin cậy. */
+  userTrusted?: PreviewPorts['trusted'] | undefined;
   /** Nội dung `prompt_file` của `entry` ở một commit, để biết prompt gọi lệnh nào; vắng → chỉ xét `prompt` viết thẳng. */
   promptText?: PreviewPorts['promptText'] | undefined;
   /** Xem trước một workflow có worktree → hỏi trước login `gh`, để lúc bấm Bắt đầu đã có tên branch (F10 R1). */
@@ -74,7 +76,10 @@ export function previewPorts(d: PreviewWiringDeps): PreviewPorts {
       const row = store.getActive(projectId);
       return row ? ((await previewBase(d.git, row, base))?.sha ?? null) : null;
     },
-    async trusted({ projectId, entry, sha }) {
+    async trusted(req) {
+      const { projectId, entry, sha } = req;
+      if (entry.source === 'user') return (await d.userTrusted?.(req)) === true;
+      if (projectId === undefined || sha === undefined) return false;
       const row = store.getActive(projectId);
       return row !== undefined && (await workflowTrustGate(store, d.workflowFiles, row, entry, sha)) === null;
     },
