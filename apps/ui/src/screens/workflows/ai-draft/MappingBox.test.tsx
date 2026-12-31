@@ -67,6 +67,29 @@ it('tên file có `&`: chép đúng tên thật, kể cả tên chứa sẵn `&a
   expect(asked().map((i) => (i as { paths: string[] }).paths)).toEqual([['docs/a &amp; b.md', 'docs/x&amp;y.md'], ['docs/a & b.md']]);
 });
 
+it('tìm lại bằng tên đã đổi ngược: chưa xong thì chưa báo gì, lỗi thì nói chưa kiểm được, thử lại chỉ đọc lại lần đó', async () => {
+  const real = 'docs/a & b.md';
+  const steps: ((go: 'fail' | 'ok') => void)[] = [];
+  const found = { ...outline, files: outline.files.map((f) => ({ ...f, path: real })) };
+  const { asked } = setup({ map: [{ from: 'x', source: { path: 'docs/a &amp; b.md', heading: 'Bịa ra' }, to: ['kiem', 'gui'], note: '' }], fit: 'full' }, {
+    read: (paths) => paths.includes(real)
+      ? (new Promise((ok, fail) => steps.push((go) => (go === 'ok' ? ok(found) : fail(new ApiFailure(apiError('internal', 'x')))))) as never)
+      : { ...outline, files: [], missing: [...paths] },
+  });
+  await waitFor(() => expect(steps).toHaveLength(1));
+  await box();
+  const quiet = () => [screen.queryByRole('region', { name: /^Bản nháp có/ }), screen.queryByRole('region', { name: 'Chưa dùng tới' })];
+  expect([...quiet(), screen.queryByText(/Chưa đọc được quy trình cũ/)]).toEqual([null, null, null]);
+  steps[0]?.('fail');
+  await screen.findByText(/Chưa đọc được quy trình cũ trong repo/);
+  expect(quiet()).toEqual([null, null]);
+  fireEvent.click(within(await box()).getByRole('button', { name: 'Thử lại' }));
+  await waitFor(() => expect(steps).toHaveLength(2));
+  steps[1]?.('ok');
+  await screen.findByText(`Dòng 1 của bảng đối chiếu ghi mục "Bịa ra" không có trong ${real}.`);
+  expect(asked().map((i) => (i as { paths: string[] }).paths)).toEqual([['docs/a &amp; b.md'], [real], [real]]);
+});
+
 it('không đọc được mục lục → nói chưa kiểm được, bảng vẫn hiện, không báo sai oan; thử lại thì kiểm', async () => {
   let broken = true;
   setup({ map: [row('Chạy test', ['kiem', 'gui']), row('Bịa ra', [])], fit: 'partial' }, { read: () => { if (broken) throw new ApiFailure(apiError('internal', 'x')); return outline; } });
