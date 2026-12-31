@@ -202,6 +202,7 @@ function PreviewDetails({ preview, imageTokens }: { preview: WorkflowPreview; im
       </dd>
       <dt>{t('preview.agents')}</dt>
       <dd>
+        {preview.agentsPending && <p role="status">{t('preview.agentsPending')}</p>}
         <ul>
           {preview.agents.map((a) => (
             <AgentLine key={a.reviewer ?? a.role} a={a} />

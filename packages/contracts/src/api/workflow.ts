@@ -163,6 +163,11 @@ export const WorkflowPreviewSchema = z.strictObject({
   /** ≤ 30 bước khai báo + một `policy` kernel chèn trước mỗi `git.pr` (02 §3.8 quy tắc 6, 7). */
   steps: z.array(PreviewStepSchema).max(2 * WORKFLOW_LIMITS.maxSteps),
   agents: z.array(AgentResolutionSchema).max(100),
+  /**
+   * Chưa chọn xong agent vì còn chờ danh sách model của hãng (chỉ khi hỏi với `partial`): `agents` rỗng và `notices` chưa đủ, mọi phần khác đã đúng.
+   * Hỏi lại không có `partial` để chờ đủ; chưa đủ thì chưa cho bắt đầu.
+   */
+  agentsPending: z.literal(true).optional(),
   /** Vai trò (`agents[].role`) của các bước nhận yêu cầu, nên nhận cả đính kèm (F18 R3, R12); vắng = engine chưa điền. */
   requestRoles: z.array(AgentResolutionSchema.shape.role).max(100).optional(),
   budget: BudgetSchema,
@@ -186,6 +191,7 @@ export const WorkflowPreviewSchema = z.strictObject({
   /** Tin cậy của đúng bản ở `workflow` (F12 R2d); `untrusted` → `session.create` sẽ trả `trust_required`. */
   trust: WorkflowTrustStateSchema.optional(),
 })
+  .refine((p) => !p.agentsPending || p.agents.length === 0, { message: 'pending_without_agents', path: ['agents'] })
   .refine((p) => (p.workflow === undefined) === (p.trust === undefined), { message: 'workflow_with_trust', path: ['trust'] })
   .refine((p) => p.workflow === undefined || (p.workflow.source !== 'built-in') === (p.trust !== 'not_required'), {
     message: 'trust_not_for_built_in',
@@ -209,9 +215,9 @@ export const workflowQueries = {
     }),
   ),
   'workflow.get': endpoint(WorkflowRefInputSchema, z.strictObject({ workflow: WorkflowSchema, source: WorkflowSourceSchema, hash: sha256 })),
-  /** `base` vắng = mặc định `origin/<branch base>` (F10 R1); có `base` mà không có `projectId` → `invalid_input`. */
+  /** `base` vắng = mặc định `origin/<branch base>` (F10 R1); có `base` mà không có `projectId` → `invalid_input`. `partial`: xem `agentsPending`. */
   'workflow.preview': endpoint(
-    WorkflowRefInputSchema.extend({ params: ParamsSchema.default({}), base: SessionBaseSchema.optional(), /** Session sẽ bắt đầu từ một PR: chọn agent theo F10 R20. */ fromPr: z.literal(true).optional() }).refine(
+    WorkflowRefInputSchema.extend({ params: ParamsSchema.default({}), base: SessionBaseSchema.optional(), /** Session sẽ bắt đầu từ một PR: chọn agent theo F10 R20. */ fromPr: z.literal(true).optional(), partial: z.literal(true).optional() }).refine(
       (i) => i.base === undefined || i.projectId !== undefined,
       { message: 'base_needs_project', path: ['base'] },
     ),

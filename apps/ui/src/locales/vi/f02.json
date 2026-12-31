@@ -54,6 +54,7 @@
     "steps": "Các bước",
     "agents": "Agent",
     "agent": "{{role}}: {{provider}} / {{model}}",
+    "agentsPending": "Đang đọc danh sách model của các hãng…",
     "agentNone": "{{role}}: không có agent dùng được",
     "reviewer": "reviewer {{n}} của bước {{step}} ({{role}})",
     "skipped": "bỏ qua {{provider}} / {{model}}: {{reason}}",

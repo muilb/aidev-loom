@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 // T-02-10 (phần 1): Xem trước Phase 2 của hộp thoại Session mới (F02 R6): bước có `when` sai bị gạch theo tham số đang
 // nhập; dòng Jev bật / tắt của project. Ô budget (R6b) ở phần 2.
-import type { SessionDetail } from '@aidev/contracts';
+import { ApiFailure, apiError, type SessionDetail, type WorkflowPreview } from '@aidev/contracts';
 import { QueryClientProvider } from '@tanstack/react-query';
 import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
@@ -29,10 +29,11 @@ const NEEDS_REQUEST: typeof FAKE_FIX_TICKET_WORKFLOW = {
   params: { approvePlan: { type: 'boolean', default: false } },
 };
 
-async function open(workflowId: string, opts: FakeNewSessionOptions = {}, lng: 'vi' | 'ja' = 'vi') {
+async function open(workflowId: string, opts: FakeNewSessionOptions = {}, lng: 'vi' | 'ja' = 'vi', tweak: (engine: ReturnType<typeof createFakeEngine>, ns: ReturnType<typeof createFakeNewSession>) => void = () => {}) {
   const settings = createFakeSettings();
   const ns = createFakeNewSession({ workflows: [FAKE_CHAT_WORKFLOW, FAKE_FIX_TICKET_WORKFLOW], steps: FIX_STEPS, ...opts });
   const engine = createFakeEngine({ handlers: { ...settings.handlers, ...createFakeProjects().handlers, ...ns.handlers } });
+  tweak(engine, ns);
   const onCreated = vi.fn<(s: SessionDetail) => void>();
   render(
     <EngineProvider transport={engine}>
@@ -94,5 +95,49 @@ describe('bước và Jev trong Xem trước (F02 R6, T-02-10)', () => {
   it('tiếng Nhật: dòng Jev', async () => {
     await open('chat', { decisions: 'on' }, 'ja');
     expect(screen.getByText('Jev オン')).toBeTruthy();
+  });
+});
+
+describe('danh sách model của hãng đọc lâu (T-12-74)', () => {
+  const start = () => screen.getByRole('button', { name: /^Bắt đầu/ });
+  const agents = () => screen.getByText('Agent', { selector: 'dt' }).nextElementSibling as HTMLElement;
+
+  /** Bản đủ chỉ trả lời khi được mở; bản `partial` trả lời ngay, chưa có agent. */
+  async function openSlow() {
+    let answer = { ok: () => {}, fail: () => {} };
+    const env = await open('fix-ticket', {}, 'vi', (engine, ns) =>
+      engine.handle('workflow.preview', (input) => {
+        const full = ns.handlers['workflow.preview'](input) as WorkflowPreview;
+        if (input.partial) return { ...full, agents: [], agentsPending: true };
+        return new Promise((resolve, reject) => (answer = { ok: () => resolve(full), fail: () => reject(new ApiFailure(apiError('internal', 'x'))) }));
+      }));
+    await env.user.type(screen.getByRole('textbox', { name: /Mã ticket/ }), 'ABC-123');
+    return { ...env, answer: () => answer };
+  }
+
+  it('các bước và budget hiện ngay, phần Agent báo đang đọc, chưa bắt đầu được; có agent rồi thì bắt đầu được', async () => {
+    const env = await openSlow();
+    expect((screen.getByText('Các bước').nextElementSibling as HTMLElement).textContent).toContain('code');
+    expect(screen.getByRole('group', { name: 'Budget' })).toBeTruthy();
+    expect(within(agents()).getByRole('status').textContent).toBe('Đang đọc danh sách model của các hãng…');
+    await env.user.click(start());
+    expect(start().getAttribute('aria-disabled')).toBe('true');
+    expect(env.engine.calls.some((c) => c.name === 'session.create')).toBe(false);
+    env.answer().ok();
+    await waitFor(() => expect(start().getAttribute('aria-disabled')).toBe('false'));
+    expect(within(agents()).queryByRole('status')).toBeNull();
+    expect(within(agents()).getAllByRole('listitem').length).toBeGreaterThan(0);
+  });
+
+  it('đọc bản đủ bị lỗi → báo lỗi, không kẹt ở chữ đang đọc', async () => {
+    const env = await openSlow();
+    env.answer().fail();
+    expect(await screen.findByText(/internal/)).toBeTruthy();
+    expect(screen.queryByText('Đang đọc danh sách model của các hãng…')).toBeNull();
+  });
+
+  it('danh sách model có sẵn thì chỉ hỏi một lần', async () => {
+    const env = await open('fix-ticket');
+    expect(env.engine.calls.filter((c) => c.name === 'workflow.preview').every((c) => (c.input as { partial?: true }).partial === true)).toBe(true);
   });
 });

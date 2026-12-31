@@ -54,6 +54,7 @@
     "steps": "ステップ",
     "agents": "エージェント",
     "agent": "{{role}}：{{provider}} / {{model}}",
+    "agentsPending": "各プロバイダーのモデル一覧を読み込んでいます…",
     "agentNone": "{{role}}：使用できるエージェントがありません",
     "reviewer": "ステップ「{{step}}」のレビュアー{{n}}（{{role}}）",
     "skipped": "{{provider}} / {{model}} をスキップ：{{reason}}",

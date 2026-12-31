@@ -88,6 +88,8 @@ export function previewSteps(w: Workflow, params: Params): PreviewStep[] {
 
 interface PreviewRequest {
   params: Params;
+  /** Trả phần đã có khi chọn agent còn phải chờ hãng (`agentsPending`). */
+  partial?: boolean | undefined;
   projectId?: string | undefined;
   base?: SessionBase | undefined;
 }
@@ -118,6 +120,16 @@ async function versionOf(e: CatalogEntry, projectId: string | undefined, at: str
   return { workflow, trust: ok ? 'trusted' : 'untrusted' };
 }
 
+/** Hỏi với `partial` thì chờ chọn agent chừng này: danh sách model đã nhớ thì luôn xong trước, chưa nhớ thì có khi mất nhiều giây (F12 R6). */
+const PARTIAL_WAIT_MS = 300;
+
+/** Kết quả của `p`, hoặc undefined khi quá `ms`; lỗi tới sau đó thì bỏ, lần hỏi đủ sẽ gặp lại. */
+async function within<T>(p: Promise<T>, ms: number): Promise<T | undefined> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  p.catch(() => undefined);
+  return Promise.race([p, new Promise<undefined>((done) => (timer = setTimeout(() => done(undefined), ms)))]).finally(() => clearTimeout(timer));
+}
+
 async function preview(
   services: AgentServices, e: CatalogEntry, info: PreviewProjectInfo, req: PreviewRequest, deps: Pick<WorkflowPreviewDeps, 'preview' | 'agents'>,
   warn: (message: string) => void,
@@ -131,7 +143,8 @@ async function preview(
   const project = projectId !== undefined && agentConfig ? await loadProjectLayer(agentConfig, { settings, registry }, projectId, at) : undefined;
   const workspace = workspaceOf(e.workflow) === 'worktree';
   const jev = projectId !== undefined && ports.decisions ? ports.decisions(projectId) : null;
-  const agents = await resolveWorkflowAgents(e.workflow, { registry, settings, project });
+  const resolving = resolveWorkflowAgents(e.workflow, { registry, settings, project });
+  const agents = req.partial ? await within(resolving, PARTIAL_WAIT_MS) : await resolving;
   // Lưu ý không chặn (T-06-33): hiện ở Xem trước và ghi log; nhãn `decide` đã ghi log lúc nạp. Có worktree mà chưa biết base
   // (chưa fetch lần nào) → chưa biết lệnh; `session.create` kiểm sau khi fetch.
   const commit = at === undefined ? {} : { sha: at };
@@ -141,17 +154,18 @@ async function preview(
   const textOf = (file: string) => texts.get(file) ?? undefined;
   const ask = projectId !== undefined && workflowNeedsPlugin(e.workflow, textOf) && (!workspace || info.base) ? ports.plugin : undefined;
   const cleaned = ask && projectId !== undefined ? checkPreviewPlugin(e.workflow, await ask({ projectId, ...commit }), textOf) : null;
-  const logged = [...maxTurnsNotices(e.workflow, agents, registry), ...(cleaned ? [cleaned] : [])];
+  const logged = [...(agents ? maxTurnsNotices(e.workflow, agents, registry) : []), ...(cleaned ? [cleaned] : [])];
   logged.forEach((n) => warn(noticeText(n)));
   // Một vai trò dùng ở nhiều bước có cùng kết quả khi không ghi đè `agent` — gộp để hiện một dòng.
   const seen = new Set<string>();
-  const roles = agents.map((a) => a.resolution).filter((r) => {
+  const roles = (agents ?? []).map((a) => a.resolution).filter((r) => {
     const key = JSON.stringify(r);
     return seen.has(key) ? false : (seen.add(key), true);
   });
   return {
     steps: previewSteps(e.workflow, previewParams(e.workflow, req.params)),
     agents: roles,
+    ...(agents ? {} : { agentsPending: true as const }),
     budget: workflowBudget(e.workflow, settings),
     // Trần app đọc mỗi lần (F12 R9: Settings `budget.session`), cùng trần ô budget của R6b.
     budgetCap: { ...settings.budget.session },
@@ -171,9 +185,9 @@ export function registerWorkflowPreviewHandler(router: KernelRouter, deps: Workf
   const { catalog } = deps;
   const services = router.services as AgentServices;
   const warnOnce = onceWarner(deps.onWarning);
-  router.handle('workflow.preview', async ({ id, projectId, source, params, base }) => {
+  router.handle('workflow.preview', async ({ id, projectId, source, params, base, partial }) => {
     checkProject(services, projectId);
-    const req: PreviewRequest = { params, projectId, base };
+    const req: PreviewRequest = { params, projectId, base, partial };
     const { e, info } = await lookup((at) => findEntry(catalog, { id, projectId, source }, at), source === undefined ? catalog.byCommit(id) : source === 'project', req, deps.preview);
     const { file } = e;
     return preview(services, e, info, req, deps, (message) => warnOnce(projectId ?? '', file, message));

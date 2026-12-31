@@ -77,8 +77,8 @@ export function useRefreshOnFocus() {
 }
 
 /**
- * Xem trước (R6) theo tham số đang nhập: bước có `when` sai bị gạch (R6). Tham số chưa hợp lệ → dùng bộ hợp lệ gần
- * nhất của workflow này. Đổi tham số giữ dữ liệu cũ trên màn hình tới khi có bản mới (không nháy "đang tải", không chặn
+ * Xem trước (R6) theo tham số đang nhập: bước có `when` sai bị gạch (R6). Hiện ngay phần không phải chờ hãng, agent điền sau. Tham số chưa
+ * hợp lệ → dùng bộ hợp lệ gần nhất của workflow này. Đổi tham số giữ dữ liệu cũ trên màn hình tới khi có bản mới (không nháy "đang tải", không chặn
  * nút Bắt đầu); đổi workflow thì không giữ.
  */
 export function usePreview(workflow: WorkflowSummary | undefined, projectId: string | null, params: Params | undefined, base: SessionBase | undefined) {
@@ -87,8 +87,9 @@ export function usePreview(workflow: WorkflowSummary | undefined, projectId: str
   if (workflow && params) lastValid.current = { id: workflow.id, params };
   const used = workflow && lastValid.current?.id === workflow.id ? lastValid.current.params : {};
   const id = workflow?.id ?? CHAT_WORKFLOW_ID;
-  return useQuery({
-    ...engineQuery(engine, 'workflow.preview', { id, ...projectInput(projectId), params: used, ...(base === undefined ? {} : { base }) }),
+  const input = { id, ...projectInput(projectId), params: used, ...(base === undefined ? {} : { base }) };
+  const first = useQuery({
+    ...engineQuery(engine, 'workflow.preview', { ...input, partial: true }),
     enabled: workflow !== undefined,
     // Base, lần fetch và `.aidev/` chưa commit đổi ngoài app → mở lại hộp thoại là đọc lại.
     staleTime: 0,
@@ -97,6 +98,10 @@ export function usePreview(workflow: WorkflowSummary | undefined, projectId: str
       return key?.id === id && (key.projectId ?? null) === projectId ? prev : undefined;
     },
   });
+  // Bản đầu chưa có agent (còn chờ danh sách model của hãng) → hiện nó, và hỏi tiếp bản đủ.
+  const full = useQuery({ ...engineQuery(engine, 'workflow.preview', input), enabled: first.data?.agentsPending === true && !first.isPlaceholderData, staleTime: 0 });
+  const { data, error, isError, isPending, isPlaceholderData } = first.data?.agentsPending && !full.isPending ? full : first;
+  return { data, error, isError, isPending, isPlaceholderData, isFetching: first.isFetching || full.isFetching };
 }
 
 export interface CreateArgs extends Submitted {

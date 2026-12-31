@@ -49,9 +49,9 @@ afterEach(() => {
   env = undefined as never;
 });
 
-function setup(preview?: PreviewPorts) {
+function setup(preview?: PreviewPorts, provider = claudeLike()) {
   const registry = createProviderRegistry();
-  registry.register(claudeLike());
+  registry.register(provider);
   env = kernelEnv({ providers: registry });
   registerSettingsHandlers(env.router, { systemLocales: ['vi-VN'] });
   const files = [WHEN, PR, CHAT].map((data) => ({ file: `${data.id}.yaml`, data }));
@@ -150,5 +150,41 @@ describe('workflow.preview Phase 2 — budgetCap, Jev, PreviewPorts (T-02-07)', 
     // Không project → không gọi cổng.
     expect(await env.call('workflow.preview', { id: 'pr', params: {} })).toMatchObject({ base: null, warnings: [], teamRestrictions: null });
     expect(calls).toHaveLength(2);
+  });
+});
+
+describe('workflow.preview `partial`: danh sách model đọc lâu (T-12-74)', () => {
+  /** Provider chỉ trả danh sách model khi được mở. */
+  function slow() {
+    const base = claudeLike();
+    let open = (): void => undefined;
+    const gate = new Promise<void>((done) => (open = done));
+    return { provider: { ...base, listModels: async () => (await gate, base.listModels()) }, open: () => open() };
+  }
+
+  it('còn chờ hãng → trả ngay các bước, budget, base, ràng buộc nhóm, chưa có agent; hỏi đủ thì chờ rồi có agent', async () => {
+    const { provider, open } = slow();
+    const info: PreviewProjectInfo = { base: null, warnings: [], teamRestrictions: { decisions: 'deny' } };
+    setup({ project: async () => info }, provider);
+    const input = { id: 'pr', projectId: PID, params: {} };
+    const early = await env.call('workflow.preview', { ...input, partial: true });
+    expect(early).toMatchObject({ agents: [], agentsPending: true, teamRestrictions: { decisions: 'deny' }, isolationLevel: 'A' });
+    let answered = false;
+    const full = env.call('workflow.preview', input).finally(() => (answered = true));
+    await new Promise((done) => setTimeout(done, 400));
+    expect(answered).toBe(false);
+    open();
+    const { agents, agentsPending, ...rest } = await full;
+    expect(agentsPending).toBeUndefined();
+    expect(agents.map((a) => a.role)).toEqual(['implementer']);
+    const { agents: _a, agentsPending: _p, ...shown } = early;
+    expect(shown).toEqual(rest);
+  });
+
+  it('danh sách model có sẵn → bản `partial` đã đủ, giống hệt bản thường', async () => {
+    setup();
+    const full = await env.call('workflow.preview', { id: 'when', params: {} });
+    expect(full.agents.length).toBeGreaterThan(0);
+    expect(await env.call('workflow.preview', { id: 'when', params: {}, partial: true })).toEqual(full);
   });
 });
