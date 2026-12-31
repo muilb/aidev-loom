@@ -41,16 +41,16 @@ export const WorkflowPromptDraftSchema = z.strictObject({ path: WorkflowPromptPa
 export type WorkflowPromptDraft = z.infer<typeof WorkflowPromptDraftSchema>;
 
 /** Windows không phân biệt hoa thường: hai đường dẫn chỉ khác hoa thường là cùng một file. */
-const fileKey = (p: string): string => p.replaceAll('\\', '/').toLowerCase();
+export const workflowFileKey = (p: string): string => p.replaceAll('\\', '/').toLowerCase();
 const promptsSchema = z
   .array(WorkflowPromptDraftSchema)
   .max(WORKFLOW_LIMITS.maxSteps)
-  .refine((ps) => new Set(ps.map((p) => fileKey(p.path))).size === ps.length, { message: 'duplicate_prompt' });
+  .refine((ps) => new Set(ps.map((p) => workflowFileKey(p.path))).size === ps.length, { message: 'duplicate_prompt' });
 /** File prompt đã có trong thư mục của người dùng, mở bằng `workflow.promptFile`. `hash`: SHA-256 của nội dung file lúc mở. */
 const openedSchema = z
   .array(z.strictObject({ path: WorkflowPromptPathSchema, hash: sha256 }))
   .max(WORKFLOW_LIMITS.maxSteps)
-  .refine((ps) => new Set(ps.map((p) => fileKey(p.path))).size === ps.length, { message: 'duplicate_prompt' });
+  .refine((ps) => new Set(ps.map((p) => workflowFileKey(p.path))).size === ps.length, { message: 'duplicate_prompt' });
 const yaml = z.string().max(WORKFLOW_EDIT_LIMITS.text);
 /** Bản đang soạn. `prompts` vắng một file → engine đọc bản trên đĩa của người dùng, không có thì là lỗi ở dòng `prompt_file`. */
 const draft = { yaml, prompts: promptsSchema.optional() };
@@ -81,8 +81,8 @@ export function workflowPromptGaps(w: Pick<Workflow, 'steps'>, prompts: readonly
   const want = stepTextFiles(w).map((f) => f.path.replaceAll('\\', '/'));
   const have = prompts.map((p) => p.path);
   const without = (list: string[], other: string[]) => {
-    const keys = new Set(other.map(fileKey));
-    return [...new Map(list.filter((p) => !keys.has(fileKey(p))).map((p) => [fileKey(p), p])).values()];
+    const keys = new Set(other.map(workflowFileKey));
+    return [...new Map(list.filter((p) => !keys.has(workflowFileKey(p))).map((p) => [workflowFileKey(p), p])).values()];
   };
   return { missing: without(want, have), extra: without(have, want) };
 }
@@ -165,7 +165,7 @@ const notWorkflowFile = (p: { path: string }): boolean => !/\.ya?ml$/i.test(p.pa
 export const WorkflowSaveInputSchema = z
   .strictObject({ yaml, prompts: promptsSchema, expectedHash: sha256.nullable(), opened: openedSchema.optional() })
   .refine((i) => i.prompts.every(notWorkflowFile), { message: 'prompt_is_workflow_file', path: ['prompts'] })
-  .refine((i) => (i.opened ?? []).every((o) => i.prompts.some((p) => fileKey(p.path) === fileKey(o.path))), { message: 'opened_not_in_prompts', path: ['opened'] })
+  .refine((i) => (i.opened ?? []).every((o) => i.prompts.some((p) => workflowFileKey(p.path) === workflowFileKey(o.path))), { message: 'opened_not_in_prompts', path: ['opened'] })
   .refine((i) => i.prompts.every((p) => utf8Bytes(p.text) <= WORKFLOW_TRUST_LIMITS.promptBytes), { message: 'prompt_too_large', path: ['prompts'] })
   .refine((i) => i.prompts.reduce((n, p) => n + utf8Bytes(p.text), 0) <= WORKFLOW_TRUST_LIMITS.promptTotalBytes, {
     message: 'prompts_too_large',
