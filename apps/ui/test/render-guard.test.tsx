@@ -128,7 +128,7 @@ describe('T-12-72 — hộp thoại và lỗi khó', () => {
   it('vòng cập nhật vô hạn cũng chỉ mất một vùng', () => {
     const Loop = () => {
       const [n, set] = useState(0);
-      useLayoutEffect(() => set(n + 1));
+      useLayoutEffect(() => void set(n + 1));
       return <p>{n}</p>;
     };
     render(
