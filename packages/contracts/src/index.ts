@@ -79,7 +79,7 @@ export * from './board/table-read.ts';
 export * from './board/table-columns.ts';
 export * from './board/table-cards.ts';
 export * from './board/draft-message.ts';
-export { type AttachedMessage, plainMessage, splitDraftMessage } from './board/attached.ts';
+export { attachDivider, type AttachedKind, type AttachedMessage, plainMessage, splitDraftMessage } from './board/attached.ts';
 export * from './board/suggest.ts';
 export * from './board/suggest-message.ts';
 export * from './board/station-view.ts';
