@@ -98,7 +98,7 @@ Plan: [plan F16, phần Phase 3](../F16-app-shell/plan.md#phase-3--giao-diện-t
 | T-12-60 | Ô số lớn dùng chung `CountInput`: lúc không gõ hiện dấu ngăn hàng nghìn theo ngôn ngữ, lúc gõ hiện số liền, nhận số có dấu ngăn đúng chỗ, dạng khác vẫn báo lỗi (Owner góp ý 2026-12-29, #748 điểm 5). Dùng ở `NumberField` (Settings), `PreviewPanel`, `ResumeDialog`, `BudgetPrompt`; Owner duyệt mẫu 2026-12-29 | F12 R9 | T-12-55 | Máy mạnh | — | 1 | done |
 | T-12-61 | Góp ý sau review của `CountInput` và nhãn thanh icon: nhận số toàn cỡ từ bộ gõ tiếng Nhật; giá trị đổi từ ngoài lúc đang gõ thì giữ chữ đang gõ; số có 0 ở đầu hiện đúng thứ form giữ; nhãn một chữ dài hơn thanh icon thì ngắt được | F12 R9; F16 R1 | T-12-60, T-16-55 | Máy mạnh | — | 1 | done |
 
-## Phase 3 — file hướng dẫn của vai trò (R6d, chờ Owner duyệt)
+## Phase 3 — file hướng dẫn của vai trò (R6d, Owner duyệt 2026-12-31)
 
 Làm theo thứ tự. Không thêm loại bước, không thêm migration: nội dung nằm trong snapshot sẵn có. T-12-65, T-12-66 và T-12-67 gom một PR, mỗi task một commit, vì phải vào cùng lúc: thiếu T-12-66 thì trái INV-21, thiếu T-12-67 thì khai `instructions` mà không có tác dụng.
 
