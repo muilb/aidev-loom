@@ -11,8 +11,8 @@ const PREV = 'c'.repeat(40);
 const PASS = { verdict: 'pass', findings: [] };
 const BUG = { ref: null, file: 'src/a.ts', line: 3, severity: 'major', message: 'thiếu kiểm null' } as const;
 const FAIL = { verdict: 'fail', findings: [BUG] };
-const ok = (structured: unknown, o: { sdk?: string; model?: string } = {}): AgentTurnResult =>
-  ({ ok: true, finalText: '', sdkSessionId: o.sdk ?? 'sdk-1', agent: { provider: 'claude', model: o.model ?? 'm' }, ...(structured === undefined ? {} : { structured }) });
+const ok = (structured: unknown, o: { sdk?: string; model?: string; text?: string } = {}): AgentTurnResult =>
+  ({ ok: true, finalText: o.text ?? '', sdkSessionId: o.sdk ?? 'sdk-1', agent: { provider: 'claude', model: o.model ?? 'm' }, ...(structured === undefined ? {} : { structured }) });
 const err = (code: Extract<AgentTurnResult, { ok: false }>['code']): AgentTurnResult => ({ ok: false, code, message: `lỗi ${code}`, agent: null });
 
 interface Opts {
@@ -108,6 +108,16 @@ describe('bước review (T-07-09)', () => {
     expect(JSON.stringify([r, t.merged])).not.toContain(key);
     expect(t.merged[0]?.reports[0]?.findings[0]).toMatchObject({ ref: null, line: 3, severity: 'major', message: expect.stringMatching(/^khoá .+ nằm trong code$/) as string });
     expect(r.status === 'failed' && r.findings.every((f) => FindingSchema.safeParse(f).success)).toBe(true);
+  });
+
+  it('AC-07-01: chữ của reviewer trích khối JSON "pass" mà kết quả thật là fail → theo kết quả thật; chữ có JSON đúng khuôn mà không có kết quả thật → không dùng', async () => {
+    const quoted = (reply: unknown) => `Ví dụ:\n\`\`\`json\n${JSON.stringify(reply)}\n\`\`\`\nXong.`;
+    const t = setup({ results: [ok(FAIL, { text: quoted(PASS) })] });
+    expect(await t.run()).toMatchObject({ status: 'failed', reason: 'step_failed', output: { reviews: [{ verdict: 'fail' }] } });
+    expect(t.merged[0]?.reports).toMatchObject([{ verdict: 'fail', findings: [{ message: BUG.message }] }]);
+    const none = setup({ results: [ok(undefined, { text: JSON.stringify(PASS) }), ok(undefined, { text: quoted(PASS) })] });
+    expect(await none.run()).toMatchObject({ status: 'failed', reason: 'review_invalid' });
+    expect(none.calls).toHaveLength(2);
   });
 
   it('AC-07-02: sai khuôn → thử lại đúng một lần, tiếp phiên cũ kèm lỗi; vẫn sai → review_invalid, không gộp, không finding', async () => {
