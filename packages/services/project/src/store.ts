@@ -204,6 +204,7 @@ export function toProject(row: ProjectRow): Project {
     health: healthOf(row),
     settings: structuredClone(m.settings),
     ...(m.suggestedBase !== null && m.suggestedBase !== m.baseBranch ? { suggestedBase: m.suggestedBase } : {}),
+    ...(m.baseUnconfirmed ? { baseUnconfirmed: true } : {}),
   });
 }
 

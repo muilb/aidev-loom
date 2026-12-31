@@ -5,6 +5,7 @@ import { useCallback, useEffect } from 'react';
 import { useEngine } from '../../engine/EngineProvider.tsx';
 import { reread } from '../../engine/reread.ts';
 import { toApiError } from '../../engine/transport.ts';
+import { useScreenId, useShell } from '../../shell/context.tsx';
 import { useCoalescedTopic } from '../../shell/status/useCoalescedTopic.ts';
 import { type DiskUsageLoad, type DiskUsageView, diskUsagePollMs, diskUsageView } from './disk-usage-model.ts';
 
@@ -107,15 +108,16 @@ export function useFreshProject(project: Project): { project: Project; health: H
 export const LIST_REREAD_MS = 3_000;
 
 /**
- * Engine hỏi branch mặc định của remote ngầm phía sau, sau khi tạo session (F12 R3, T-12-69), và không báo riêng khi có câu trả lời. Nên khi
- * chi tiết project đang mở thì đọc lại danh sách: lúc mở, và mỗi khi session của project này có tin mới. Đã có lời nhắc thì thôi.
+ * Engine hỏi branch mặc định của remote ngầm phía sau, sau khi tạo session (F12 R3, T-12-69), và không báo riêng khi có câu trả lời. Nên chỉ
+ * với project còn chờ, và chỉ khi màn đang hiện: đọc lại danh sách lúc mở hay quay lại, và mỗi khi session của project này có tin mới.
  */
-export function useLateBaseNotice({ id, suggestedBase }: Project): void {
+export function useLateBaseNotice({ id, baseUnconfirmed }: Project): void {
   const qc = useQueryClient();
-  const news = useCoalescedTopic('sessions', 0, (n: number, e) => (e.projectId === id ? n + 1 : n), LIST_REREAD_MS);
+  const waiting = useShell().activeScreen === useScreenId() && baseUnconfirmed === true;
+  const news = useCoalescedTopic('sessions', 0, (n: number, e) => (waiting && e.projectId === id ? n + 1 : n), LIST_REREAD_MS);
   useEffect(() => {
-    if (suggestedBase === undefined) void reread(qc, ['projects.list']);
-  }, [qc, id, news, suggestedBase === undefined]);
+    if (waiting) void reread(qc, ['projects.list', {}]);
+  }, [qc, id, news, waiting]);
 }
 
 /**
