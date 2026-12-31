@@ -1,7 +1,7 @@
 // Event `check_result` / `policy_result` (F13 R1; T-13-24): kết quả của bước `check` và `policy`, ghi cùng transaction với kết quả
 // bước, ngay trước `step_finished`. Chỉ số liệu: output của lệnh, finding, đường dẫn và chi tiết vi phạm ở lại `output_json`.
 import { CheckStepOutputSchema, PolicyStepOutputSchema, type PolicyStepOutput } from '@aidev/contracts';
-import type { Emit } from '../events/index.ts';
+import type { Emit } from '@aidev/event-log';
 import type { StepRunRow } from './step-runs.ts';
 
 type Policy = Pick<PolicyStepOutput, 'checkedSha' | 'violations'>;

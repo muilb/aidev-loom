@@ -4,7 +4,7 @@ import {
   ApiFailure, TERMINAL_STATES, type PauseReason, TransitionError, apiError, assertTransition, type SessionFailReason, type SessionState,
   type WaitingFor,
 } from '@aidev/contracts';
-import type { Emit } from '../events/index.ts';
+import type { Emit } from '@aidev/event-log';
 import type { KernelServices } from '../services.ts';
 import { type SessionRow, requireSessionRow } from './repo.ts';
 

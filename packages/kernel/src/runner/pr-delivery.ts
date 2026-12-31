@@ -4,7 +4,7 @@ import {
   PrConfigSchema, PrContentSchema, PrCreatedPayloadSchema, PrUpdatedPayloadSchema, redactSecrets,
   type BaseStatus, type GitPrOutput, type PrContent, type PrContinues, type WorkspaceInfo,
 } from '@aidev/contracts';
-import type { Emit } from '../events/index.ts';
+import type { Emit } from '@aidev/event-log';
 import type { KernelServices } from '../services.ts';
 import type { SessionRow } from '../session/repo.ts';
 import { shownStderr } from '../session/stderr-tail.ts';

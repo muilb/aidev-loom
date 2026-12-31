@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { AGENT_ROLES, WorkflowSchema, type AgentProvider, type AgentRole, type GuardDef, type StepGateways, type Workflow } from '@aidev/contracts';
-import type { GuardHost } from '../../src/guard/index.ts';
+import type { GuardHost } from '@aidev/guard';
 import { createProviderRegistry } from '../../src/provider-registry.ts';
 import { stepRegistry } from '../../src/runner/index.ts';
 import type { AgentResolution, KernelRuntime, ProjectInfo, ReadScopeInfo } from '../../src/session/index.ts';

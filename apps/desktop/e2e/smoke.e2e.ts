@@ -428,7 +428,10 @@ test('AC-12-36: khoá thử nghiệm đã biết không xuất hiện trong stat
   const win = await firstWindow();
   const state = await win.evaluate(() => (window as unknown as BridgeWindow).aidev.audit.state());
   expect(Object.keys(state).sort()).toEqual(['activeKeyId', 'createdAt', 'keyCount', 'status']);
-  const sent = await app.evaluate(() => (globalThis as unknown as { __sent?: string[] }).__sent ?? []);
+  const captured = () => app.evaluate(() => (globalThis as unknown as { __sent?: string[] }).__sent ?? []);
+  // Không bắt được tin nào thì phép quét dưới đây luôn xanh, dù khoá có lọt ra hay không.
+  await expect.poll(async () => (await captured()).length, { message: 'phải bắt được ít nhất một tin main → renderer' }).toBeGreaterThan(0);
+  const sent = await captured();
   const seen = JSON.stringify(state) + sent.join('\n');
   for (const form of KNOWN_FORMS) expect(seen).not.toContain(form);
   // Log kỹ thuật của main cũng không chứa khoá.

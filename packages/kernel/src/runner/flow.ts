@@ -5,7 +5,7 @@ import {
   SESSION_FAIL_REASONS, evalWhen, isAgentStep, parseWhen, type SessionFailReason, type StepRunReason, type WorkflowStep,
 } from '@aidev/contracts';
 import { emitBudgetExceeded } from '../budget/index.ts';
-import type { Emit } from '../events/index.ts';
+import type { Emit } from '@aidev/event-log';
 import type { KernelServices } from '../services.ts';
 import { requireSessionRow, type SessionRow } from '../session/repo.ts';
 import type { KernelRuntime } from '../session/runtime.ts';

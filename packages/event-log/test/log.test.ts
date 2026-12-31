@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import {
   type AuditAnchor, AuditError, canonical, createEventBus, createEventLog, type EventLog, readEventRows, toKeyring,
   verifyEvents,
-} from '../src/events/index.ts';
+} from '../src/index.ts';
 import { openTestDb, tamper, type TestDb } from './helpers/sqlite-db.ts';
 
 const K1 = '11'.repeat(32);

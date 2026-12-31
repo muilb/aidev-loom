@@ -8,6 +8,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { type ElectronApplication, type Page, expect, test } from '@playwright/test';
 import { call, cleanupTmp, launch, prepare, repoWithRemote, tmp } from './packaged.ts';
+import { MAIN, close, icon, openProject, projectPage, shown } from './project-window.ts';
 
 const SCRIPT = `schema: aidev/fake-script@1
 steps:
@@ -18,23 +19,16 @@ const FILES = {
   '.aidev/checks.yaml': 'schema: aidev/checks@1\nchecks:\n  unit: { run: "git --version", timeout: 60 }\n',
   'a.ts': 'export const a = 1;\n',
 };
-const MAIN = 'aidev';
 const SHOP = 'web-shop — aidev';
 const TITLE_SHOP = 'E2E duyệt web-shop';
 const TITLE_API = 'E2E duyệt api-server';
 
 type Hooks = { notices(): { approvalId: string }[]; clickNotice(id: string): boolean };
 type G = { __aidevE2E: Hooks; __raised: string[]; __watched?: Set<number> };
-type W = { aidev: { window: { openProject(id: string): void } } };
 
 test.describe.configure({ timeout: 300_000 });
 test.afterAll(cleanupTmp);
 
-const shown = (app: ElectronApplication) =>
-  app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().filter((w) => w.isVisible()).map((w) => w.getTitle()).sort());
-const close = (app: ElectronApplication, title: string) =>
-  app.evaluate(({ BrowserWindow }, t) => void BrowserWindow.getAllWindows().find((w) => w.getTitle() === t)?.close(), title);
-const icon = (p: Page, screen: string) => p.locator(`.shell-iconbar-button[data-screen="${screen}"]`);
 const card = (p: Page) => p.getByRole('region', { name: 'Cần bạn · Duyệt plan' });
 
 /**
@@ -110,8 +104,7 @@ test('AC-16-21, AC-16-20, AC-16-19, AC-16-25, AC-16-22: bấm thông báo → đ
 
     // Có cửa sổ riêng (đang thu nhỏ) → cửa sổ đó lên trước, đúng thẻ; cửa sổ chính giữ nguyên màn.
     await icon(win, 'workflows').click();
-    const openShop = () => win.evaluate((id) => (window as unknown as W).aidev.window.openProject(id), shopId);
-    const [shop] = await Promise.all([app.waitForEvent('window'), openShop()]);
+    const [shop] = await Promise.all([app.waitForEvent('window'), openProject(win, shopId)]);
     await expect.poll(() => shown(app)).toEqual([MAIN, SHOP].sort());
     await expect(icon(shop, 'sessions')).toBeVisible();
     await watchRaise(app);
@@ -125,7 +118,7 @@ test('AC-16-21, AC-16-20, AC-16-19, AC-16-25, AC-16-22: bấm thông báo → đ
     await expect(icon(win, 'workflows')).toHaveAttribute('aria-current', 'page');
 
     // AC-16-19: mở lại project đã có cửa sổ → cửa sổ đó lên trước, không có cửa sổ thứ hai.
-    await openShop();
+    await openProject(win, shopId);
     await expect.poll(() => raised(app)).toEqual([SHOP]);
     expect(app.windows()).toHaveLength(2);
 
@@ -151,7 +144,7 @@ test('AC-16-21, AC-16-20, AC-16-19, AC-16-25, AC-16-22: bấm thông báo → đ
   app.process().once('exit', () => (exited = true));
   try {
     await expect.poll(() => shown(app), { timeout: 60_000 }).toEqual([MAIN, SHOP].sort());
-    const shop = app.windows().find((p) => p.url().includes(`projectId=${shopId}`));
+    const shop = projectPage(app, shopId);
     if (!shop) throw new Error('thiếu cửa sổ project');
     await expect(shop.getByRole('heading', { level: 2, name: TITLE_SHOP })).toBeVisible();
     await expect(win.getByRole('heading', { level: 2, name: TITLE_API })).toBeVisible();
