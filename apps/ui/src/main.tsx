@@ -11,8 +11,7 @@ import { Boot } from './app/Boot.tsx';
 import { connectEngine } from './engine/connect.ts';
 import type { EngineTransport } from './engine/transport.ts';
 import { createQueryClient } from './engine/query-client.ts';
-import { openI18n } from './i18n/i18n.ts';
-import { startLanguage } from './i18n/start-language.ts';
+import { openStartI18n } from './i18n/start-language.ts';
 import { reportRenderError } from './shell/render-errors.ts';
 import { applyGeneralSettings, applyThemeMode } from './screens/settings/apply.ts';
 
@@ -38,7 +37,7 @@ const reportBlank = (err: unknown, componentStack = ''): void => reportRenderErr
 
 // Nạp chữ của một ngôn ngữ, vẽ khung chờ, rồi mới hỏi engine (T-12-72, T-05-64).
 async function start(root: HTMLElement): Promise<void> {
-  const i18n = await openI18n(startLanguage());
+  const i18n = await openStartI18n();
   const ready = connect(i18n);
   createRoot(root, { onUncaughtError: (err, info) => reportBlank(err, info.componentStack ?? '') }).render(
     <StrictMode>

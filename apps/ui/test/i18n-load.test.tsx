@@ -4,7 +4,7 @@ import { act, cleanup, render, screen } from '@testing-library/react';
 import { I18nextProvider, useTranslation } from 'react-i18next';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { openI18n, setLanguage } from '../src/i18n/i18n.ts';
-import { LANGUAGE_KEY, rememberLanguage, startLanguage } from '../src/i18n/start-language.ts';
+import { LANGUAGE_KEY, openStartI18n, rememberLanguage, startLanguage } from '../src/i18n/start-language.ts';
 import { applyGeneralSettings } from '../src/screens/settings/apply.ts';
 
 const files = vi.hoisted(() => ({ load: vi.fn<(lng: string) => Promise<object>>() }));
@@ -89,6 +89,8 @@ describe('nạp chuỗi theo ngôn ngữ (T-05-64)', () => {
     await done;
     expect(i18n.language).toBe('vi');
     expect(i18n.t('common:hi')).toBe('Chào');
+    // Lần mở sau vẫn đi vào ngôn ngữ đọc được.
+    expect(startLanguage()).toBe('vi');
     await applyGeneralSettings(i18n, { language: 'ja', theme: 'light' });
     expect(i18n.t('common:hi')).toBe('こんにちは');
   });
@@ -102,6 +104,16 @@ describe('ngôn ngữ của khung chờ', () => {
     expect(startLanguage()).toBe('vi');
     localStorage.setItem(LANGUAGE_KEY, 'en');
     expect(startLanguage()).toBe('ja');
+  });
+
+  it('tệp chữ của ngôn ngữ đã nhớ không đọc được → mở bằng ngôn ngữ còn lại, và lần sau cũng vậy', async () => {
+    rememberLanguage('ja');
+    files.load.mockImplementation((lng) => (lng === 'ja' ? Promise.reject(new Error('đọc tệp lỗi')) : Promise.resolve(TEXTS[lng] ?? {})));
+    const i18n = await openStartI18n();
+    expect(i18n.t('common:hi')).toBe('Chào');
+    await applyGeneralSettings(i18n, { language: 'ja', theme: 'light' });
+    expect(i18n.language).toBe('vi');
+    expect(startLanguage()).toBe('vi');
   });
 
   it('không dùng được chỗ lưu của trình duyệt → theo hệ thống, không ném lỗi', () => {
