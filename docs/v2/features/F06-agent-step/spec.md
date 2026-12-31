@@ -93,7 +93,7 @@ with:
   - **Không theo khuôn, hoặc danh sách rỗng, mà `fail_when` đúng** → app tạo một finding `major` chứa `structured` dạng JSON, đã che khoá, tối đa 4 000 ký tự. Bước đích của `goto` luôn biết vì sao phải sửa, dù tác giả đặt khoá tên gì.
   - Finding theo vòng đời chung (02 §10.3), kể cả khi bước đạt: lần chạy sau không báo lại → `resolved`. `on_fail.feedback: findings` đưa chúng vào prompt bước đích như R1.
   - **Người bỏ qua finding:** `fail_when` đúng nhưng lần chạy này có finding theo khuôn và mọi finding đó đang `dismissed` → bước **đạt**. Còn ít nhất một finding chưa bị bỏ qua → vẫn `failed`. Chỉ người bỏ qua được (INV-10).
-  - **Người bỏ qua finding dự phòng:** chữ của finding dự phòng đổi theo từng lần chạy, nên không khớp lại theo chữ. Thay vào đó, bỏ qua nó rồi bấm Tiếp tục nghĩa là chấp nhận kết quả của bước **một lần**: lần chạy ngay sau đó của chính bước này, khi chưa có bước nào khác chạy xen giữa, mà `fail_when` đúng và vẫn không có finding theo khuôn → bước **đạt**, không tạo finding mới. Lần đó có finding theo khuôn → xét như luật trên. Bước khác đã chạy (ví dụ bước sửa) → việc chấp nhận hết hiệu lực, vì thứ được soát đã khác.
+  - **Người bỏ qua finding dự phòng:** chữ của finding dự phòng đổi theo từng lần chạy, nên không khớp lại theo chữ. Thay vào đó, bỏ qua nó rồi bấm "Chạy tiếp…" nghĩa là chấp nhận kết quả của bước **một lần**: lần chạy ngay sau đó của chính bước này, khi chưa có bước nào khác chạy xen giữa, mà `fail_when` đúng và vẫn không có finding theo khuôn → bước **đạt**, không tạo finding mới. Lần đó có finding theo khuôn → xét như luật trên. Bước khác đã chạy (ví dụ bước sửa) → việc chấp nhận hết hiệu lực, vì thứ được soát đã khác.
   - Đạt theo một trong hai luật trên thì output có `passedBy: 'dismissed'`, để màn hình không nói agent đã chấm đạt.
   - **Kẹt:** bước có `fail_when` và `on_fail.goto` dùng luật của F07 R6: hai lần chạy liền còn đúng các finding đang mở như nhau → `failed: stuck`, không sửa thêm vòng nữa.
 - R19. **Phần code vừa đổi** (`changes`): app đọc git và đưa diff vào prompt, vì profile `read-only` không chạy được lệnh git.
@@ -135,7 +135,7 @@ with:
 ## 5. Giao diện
 Hiển thị ở tab Hội thoại của F03 (thẻ lượt: provider, model, role, bước, lượt thứ, usage, cache %; vạch "Đã nén" khi có R16; nhãn cảnh báo "provider này không bị giới hạn đọc" khi lượt chạy nhờ `allowUnscopedProviders`, AC-06-18).
 
-Bước `agent` trượt vì `fail_when` (Phase 3): tab Kiểm tra liệt kê finding của bước dưới tên bước, cùng nút Bỏ qua như finding của `review`. Thẻ lỗi ghi VI "Bước này báo chưa đạt", JA 「このステップは未達と報告しました」. Lần chạy có finding dự phòng thì thẻ ghi thêm cách đi tiếp: VI "Nếu bạn chấp nhận kết quả này, hãy bỏ qua lỗi rồi bấm Tiếp tục.", JA 「この結果でよければ、指摘を無視してから「再開」を押してください。」. Bước đạt vì người đã bỏ qua lỗi ghi VI "Đạt vì mọi lỗi đã được bỏ qua", JA 「すべての指摘が無視されたため合格」.
+Bước `agent` trượt vì `fail_when` (Phase 3): tab Kiểm tra liệt kê finding của bước dưới tên bước, cùng nút Bỏ qua như finding của `review`. Thẻ lỗi ghi VI "Bước này báo chưa đạt", JA 「このステップは未達と報告しました」. Lần chạy có finding dự phòng thì thẻ ghi thêm cách đi tiếp: VI "Nếu bạn chấp nhận kết quả này, hãy bỏ qua lỗi rồi bấm "Chạy tiếp…".", JA 「この結果でよければ、指摘を無視してから「続きから実行…」を押してください。」. Bước đạt vì người đã bỏ qua lỗi ghi VI "Đạt vì mọi lỗi đã được bỏ qua", JA 「すべての指摘が無視されたため合格」.
 
 ## 6. Dữ liệu và API
 - Bảng `agent_turns` (thêm `cacheReadTokens`, `cacheWriteTokens`, `costUsdEstimate`, `sdkSessionId`, `compactions`); file `sessions/<id>/transcript/*.jsonl`.
@@ -195,7 +195,7 @@ Bước `agent` trượt vì `fail_when` (Phase 3): tab Kiểm tra liệt kê fi
 - AC-06-49: `changes: session`, profile `read-only` → prompt có diff `base..HEAD`; `.env` đổi trong diff → chỉ có tên file; diff quá trần → bị cắt và prompt ghi rõ.
 - AC-06-50: `changes: round`, bước chạy lần hai sau một commit sửa → prompt chỉ có diff từ commit lần trước đã xem; còn file chưa commit → prompt nêu tên file.
 - AC-06-51: `changes: session` trong workflow `workspace: none` → lỗi validate. Bước không khai `changes` và `fail_when` → prompt và kết quả giống hệt trước khi có hai trường này.
-- AC-06-52: Khuôn chỉ có `ok`, `ly_do` như AC-06-45. Người bỏ qua finding dự phòng rồi Tiếp tục, agent trả `ok: false` với `ly_do` khác chữ → step `passed`, output có `passedBy: 'dismissed'`, không có finding mới. Sau đó bước sửa chạy lại rồi agent lại trả `ok: false` → step `failed`. Không bỏ qua mà chỉ Tiếp tục → vẫn `failed`.
+- AC-06-52: Khuôn chỉ có `ok`, `ly_do` như AC-06-45. Người bỏ qua finding dự phòng rồi Chạy tiếp…, agent trả `ok: false` với `ly_do` khác chữ → step `passed`, output có `passedBy: 'dismissed'`, không có finding mới. Sau đó bước sửa chạy lại rồi agent lại trả `ok: false` → step `failed`. Không bỏ qua mà chỉ Chạy tiếp… → vẫn `failed`.
 - AC-06-53: `verdict` trong khuôn cho phép `null`, `fail_when: output.structured.verdict == fail` → lỗi validate chỉ đúng trường; `fail_when: output.structured.loi != null` với `loi` cho phép `null` → hợp lệ, agent trả `null` thì đạt, trả chữ thì `failed`.
 - AC-06-54: Bước `agent` profile ghi file, rồi bước có `changes`, giữa không có `git.commit` → Xem trước có lưu ý `changes_not_committed`, vẫn tạo được session; thêm `git.commit` vào giữa → hết lưu ý.
 
