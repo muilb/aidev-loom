@@ -29,6 +29,8 @@ Như `implement`, thêm một model khác đọc lại thay đổi sau khi check
 
 ## Dùng `review-pr`
 
+> **Chưa dùng được.** Workflow này còn ẩn, chờ hộp chọn PR ở Session mới (T-10-59). Phần dưới mô tả cách dùng khi đã mở.
+
 Một model đọc phần thay đổi của một PR đang mở rồi nêu nhận xét theo file và dòng. Workflow này chỉ đọc: không sửa code, không commit, không đẩy, không đăng gì lên PR.
 
 **Cách chạy:** ở hộp Session mới, chọn "Bắt đầu từ" một PR đang mở của repo, hoặc bấm "Nhờ AI review" trên thẻ đang chờ review. App soạn một file chữ từ PR (tiêu đề, mô tả, góp ý đã có, và nội dung thẻ nếu có) rồi gửi kèm yêu cầu; bạn xem đúng chữ sẽ gửi và bỏ chọn được từng mục trước khi bấm Bắt đầu.
@@ -45,7 +47,7 @@ Một model đọc phần thay đổi của một PR đang mở rồi nêu nhậ
 
 PR có commit mới sau lúc bắt đầu thì session vẫn xem bản đã chốt, và màn session ghi "PR đã có commit mới".
 
-**Cấu hình lấy ở đâu:** workflow, prompt, vai trò và check luôn là bản ở branch base của project, không bao giờ lấy từ PR đang được review.
+**Cấu hình lấy ở đâu:** không bao giờ lấy từ PR đang được review. Workflow có sẵn và prompt của nó là bản đi kèm app. Phần của project trong `.aidev/` (workflow đã chép, prompt, vai trò, check) là bản ở branch base của project.
 
 **Chép và sửa:** sao `review-pr.yaml` và `prompts/review-pr.md` về project (`.aidev/workflows/`, giữ nguyên thư mục `prompts/`), đổi `id`, rồi sửa:
 
