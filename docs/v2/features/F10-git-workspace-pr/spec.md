@@ -182,7 +182,7 @@ Mỗi session làm việc trong worktree riêng; commit có kiểm soát; push �
   - Trần: 50 nhận xét, mỗi nhận xét 4 000 ký tự, cả lần đăng 60 000. Vượt thì không đăng được và ghi rõ vượt ở đâu; app không tự cắt.
   - Không có đường nào để agent, bước workflow hay lịch tự đăng (INV-10).
 - R22. **Một lần đăng là một bản review** trên GitHub, đứng tên tài khoản `gh` của người bấm, loại bình luận thường. App không bao giờ gửi "Approve" hay "Request changes", không đánh dấu xong góp ý nào.
-  - Nhận xét gắn đúng commit đã review (R18). Dòng nằm ngoài phần PR đổi thì GitHub không nhận: nhận xét đó chuyển vào phần chung kèm `file:dòng`, và màn xem trước đã hiện như vậy.
+  - Nhận xét gắn đúng commit đã review (R18). Dòng nằm ngoài phần PR đổi thì GitHub không nhận: nhận xét đó chuyển vào phần chung kèm `file:dòng`, và màn xem trước đã hiện như vậy. Máy không còn commit của PR thì không biết PR đổi dòng nào, nên mọi nhận xét vào phần chung.
   - GitHub từ chối → không đăng gì, giữ nguyên lựa chọn và chữ đã sửa, hiện lý do. App không tự gửi lại theo cách khác.
   - PR đã đóng hoặc đã gộp → không đăng, còn "Sao chép Markdown".
 - R23. **Không đăng hai lần.** Mỗi lần bấm có một mã, lưu trước khi gửi và nằm trong một dòng ẩn cuối phần chung.
