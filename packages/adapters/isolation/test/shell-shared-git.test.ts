@@ -69,6 +69,8 @@ describe('T-06-54: xoá / ghi đè nhánh, tag, stash, kho object chung → khô
     'git fetch -- . HEAD:main', 'git fetch . -- HEAD:main', 'git fetch -q --depth 1 . HEAD:main', "git fetch . 'refs/heads/*:refs/heads/*'", 'git fetch . HEAD:refs/stash',
     'git -C . fetch . HEAD:main', 'git --no-pager fetch . HEAD:main', 'git -c user.name=x fetch . HEAD:main', 'npx git fetch . HEAD:main', 'cmd /c "git fetch . HEAD:main"',
     'git pull . HEAD:main', 'git pull --ff-only origin main:main', 'git pull -- . HEAD:main', 'git fetch origin +refs/tags/v1:refs/tags/v1', 'git fetch -f origin v1:tags/v1',
+    'git fetch --depth 1 https://github.com/a/b.git main:main', 'git fetch -j 4 . HEAD:main', 'git pull -s ours . HEAD:main', 'git fetch -o --depth . HEAD:main', 'git fetch -o -- . HEAD:main',
+    'git fetch --recurse-submodules . HEAD:main', 'git fetch -q --depth=1 . HEAD:main', 'git fetch -j4 . HEAD:main',
   ]))('fetch / pull ghi vào nhánh trên máy, ghi đè tag. %s: %s', (shell, c) => expect(denied(c, shell)).toBe(true));
 
   it('bash: qua lệnh bọc, tham số không biết trước, chép file .git', () => {
@@ -78,6 +80,7 @@ describe('T-06-54: xoá / ghi đè nhánh, tag, stash, kho object chung → khô
   it('lý do chỉ cách làm khác', () => {
     expect(inspector.paths('git stash pop', 'bash')).toMatchObject({ reason: expect.stringContaining('git stash apply') as unknown });
     expect(inspector.paths('git checkout -B x', 'bash')).toMatchObject({ reason: expect.stringContaining('dùng -b') as unknown });
+    expect(inspector.paths('git fetch origin pull/12/head:pr-12', 'bash')).toMatchObject({ reason: expect.stringContaining('git switch -c pr-12 FETCH_HEAD') as unknown });
   });
 });
 
@@ -96,6 +99,10 @@ describe('danh sách remote dùng chung: git chỉ đọc', () => {
     'git config --get remote.origin.url', 'git config --local --get-all remote.origin.fetch', 'git config get remote.origin.url', 'git config get --all remote.origin.url', 'git config --list',
     'git config --list --show-origin', 'git config -l', 'git config -f .gitmodules --list', 'git config --type bool --get core.bare', 'git config --global user.name x',
     'git fetch origin tag v1', 'git fetch origin refs/tags/v1:refs/tags/v1', 'git fetch origin pull/12/head', 'git fetch -- origin main', 'git fetch origin main:refs/aidev/x',
+    'git fetch https://github.com/a/b.git main', 'git fetch --depth 1 https://github.com/a/b.git main', 'git fetch --depth=1 https://github.com/a/b.git main', 'git fetch -j 4 https://github.com/a/b.git',
+    'git fetch --shallow-since 2024-01-01 git@github.com:a/b.git main', 'git fetch --filter blob:none origin main', 'git fetch --filter blob:none https://github.com/a/b.git main',
+    'git pull -s ours https://github.com/a/b.git main', 'git pull -X theirs --depth 5 ssh://git@github.com/a/b.git main', 'git pull --rebase https://github.com/a/b.git main',
+    'git fetch -o a=b https://github.com/a/b.git', 'git fetch origin pull/12/head && git switch -c pr-12 FETCH_HEAD',
   ]))('vẫn chạy. %s: %s', (shell, c) => expect(inspector.paths(c, shell)).not.toHaveProperty('unparsable'));
 });
 

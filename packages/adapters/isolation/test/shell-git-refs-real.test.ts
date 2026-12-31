@@ -183,7 +183,13 @@ describe('review #264: lệnh git đổi bản nhóm bằng git thật → inspe
 });
 
 describe('nhánh và remote dùng chung với repo chính: lệnh đổi được bằng git thật → không phân tích được', () => {
-  it.each(['fetch . free:goc', 'fetch -- . free:goc', 'fetch . -- free:heads/goc', 'pull --ff-only . free:refs/heads/goc'])('git %s', (args) => {
+  it.each([
+    'fetch . free:goc', 'fetch -- . free:goc', 'fetch . -- free:heads/goc', 'pull --ff-only . free:refs/heads/goc',
+    // Cờ nhận giá trị ở từ kế: git vẫn đọc `.` là repo.
+    'fetch --depth 9 . free:goc', 'fetch --deepen 9 . free:goc', 'fetch --shallow-since 2001-01-01 . free:goc', 'fetch -j 1 . free:goc', 'fetch --jobs 1 . free:goc',
+    'fetch -o -- . free:goc', 'fetch --server-option --depth . free:goc', 'fetch --filter blob:none . free:goc', 'fetch --negotiation-tip HEAD . free:goc',
+    'pull --ff-only -s ort . free:goc', 'pull --ff-only --strategy ort -X theirs . free:goc', 'pull --ff-only --strategy-option theirs --cleanup strip . free:goc',
+  ])('git %s', (args) => {
     const { dir, team, free } = repo();
     git(dir, ['branch', 'goc', team]);
     expect(ins.paths(`git ${args}`, 'bash')).toHaveProperty('unparsable');

@@ -98,18 +98,38 @@ function refWrite(sub: string, all: readonly string[], pos: readonly string[]): 
   return `git ${sub} xoá / ghi đè ref ${SHARED}`;
 }
 
+/** Cờ của `fetch` / `pull` nhận giá trị ở từ kế. So đúng chữ: cờ viết tắt hay gộp thì coi giá trị là đối số vị trí (chặn thừa, không bỏ sót). */
+const FETCH_VALUED = new Set([
+  ...['--depth', '--deepen', '--shallow-since', '--shallow-exclude', '-j', '--jobs', '-o', '--server-option', '--filter', '--negotiation-tip'],
+  ...['-s', '--strategy', '-X', '--strategy-option', '--cleanup'], // chỉ `pull`; `fetch` báo lỗi
+]);
+
+/** Cờ và đối số vị trí (repo, refspec) của `fetch` / `pull`, đọc lần lượt như git: bỏ giá trị của cờ, sau `--` không còn cờ. */
+function fetchArgs(all: readonly string[]): { flags: string[]; pos: string[] } {
+  const flags: string[] = [];
+  const pos: string[] = [];
+  for (let i = 0; i < all.length; i++) {
+    const v = all[i] ?? '';
+    if (v === '--') return { flags, pos: [...pos, ...all.slice(i + 1)] };
+    if (FETCH_VALUED.has(v)) i++;
+    else (/^-./.test(v) ? flags : pos).push(v);
+  }
+  return { flags, pos };
+}
+
 /**
  * `fetch` / `pull`: refspec có đích là nhánh hay stash; đích là tag kèm `+` / `--force` / `--prune`; `--prune-tags`, `--update-head-ok`.
- * Không có đích, hay đích là ref riêng thì được. `pos`: đối số vị trí, kể cả sau `--`.
+ * Không có đích, hay đích là ref riêng thì được.
  */
-function fetchWrite(sub: string, all: readonly string[], pos: readonly string[]): string | null {
-  const has = (short: string, ...long: string[]): boolean => all.some((v) => flagRisk(v, { valued: '', short, long }));
-  if (has(sub === 'fetch' ? 'Pu' : 'P', 'update-head-ok') || all.some((v) => /^--prune-/.test(v))) return `git ${sub} xoá tag / đổi nhánh đang mở (${SHARED})`;
+function fetchWrite(sub: string, all: readonly string[]): string | null {
+  const { flags, pos } = fetchArgs(all);
+  const has = (short: string, ...long: string[]): boolean => flags.some((v) => flagRisk(v, { valued: '', short, long }));
+  if (has(sub === 'fetch' ? 'Pu' : 'P', 'update-head-ok') || flags.some((v) => /^--prune-/.test(v))) return `git ${sub} xoá tag / đổi nhánh đang mở (${SHARED})`;
   const force = has('f', 'force');
   if (force && has('t', 'tags')) return `git ${sub} --force --tags ghi đè tag (tag ${SHARED})`;
   const dst = (v: string): string => (v.includes(':') ? v.slice(v.lastIndexOf(':') + 1) : '');
   const specs = pos.slice(1);
-  if (specs.some((v) => isBranch(dst(v)))) return `git ${sub} ghi vào nhánh trên máy (nhánh ${SHARED}): fetch không ghi đích, rồi tạo nhánh mới từ origin/<nhánh>`;
+  if (specs.some((v) => isBranch(dst(v)))) return `git ${sub} ghi vào nhánh trên máy (nhánh ${SHARED}): fetch không ghi đích (git fetch origin pull/12/head), rồi tạo nhánh mới (git switch -c pr-12 FETCH_HEAD)`;
   return specs.some((v) => TAG_REF.test(dst(v)) && (force || has('p', 'prune') || v.startsWith('+'))) ? `git ${sub} ghi đè tag (tag ${SHARED})` : null;
 }
 
@@ -131,7 +151,7 @@ export function sharedRefRisk(sub: string, rest: readonly string[], expand: Expa
   if (sub === 'worktree' && pos[0] === 'add' && flags.some((v) => flagRisk(v, { valued: 'b', short: 'Bf', long: ['force'] }))) return ACTIONS['worktree']?.why ?? null;
   if (sub === 'rebase' && pos.length >= 2 && pos[1] !== 'HEAD') return `git rebase viết lại nhánh khác (nhánh ${SHARED}): đứng ở nhánh cần rebase`;
   if (sub === 'update-ref' || sub === 'symbolic-ref') return refWrite(sub, all, pos);
-  if (sub === 'fetch' || sub === 'pull') return fetchWrite(sub, flags, [...pos, ...all.slice(flags.length + 1)]);
+  if (sub === 'fetch' || sub === 'pull') return fetchWrite(sub, all);
   // Ghi lại file `.git` của worktree sang thư mục git khác.
   if (sub === 'init' && flags.some((v) => isLong(v, 'separate-git-dir'))) return 'git init --separate-git-dir đổi thư mục git của worktree';
   return null;
