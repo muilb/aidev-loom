@@ -5,9 +5,9 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { DatabaseSync } from 'node:sqlite';
 import type { AuditKeyring, DbStatement, DomainEventView } from '@aidev/contracts';
-import { createEventBus, createEventLog } from '../../src/events/index.ts';
+import { createEventBus, createEventLog } from '@aidev/event-log';
 import type { KernelRouter, KernelServices } from '../../src/services.ts';
-import type { TestDb } from './sqlite-db.ts';
+import type { TestDb } from '@aidev/event-log/testing';
 
 const MIGRATIONS_DIR = fileURLToPath(new URL('../../../adapters/store/src/migrations/', import.meta.url));
 

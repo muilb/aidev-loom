@@ -100,6 +100,16 @@ describe('kernel/guard — chuỗi 02 §7.3, tool file (T-06-04)', () => {
 describe('kernel/guard — createToolGuard (ToolGuard của contracts)', () => {
   const host: GuardHost = { home: 'C:\\Users\\dev', appData: 'C:\\Users\\dev\\AppData\\Roaming', realpath };
 
+  it('AC-18-14: file đính kèm nằm trong thư mục dữ liệu của app → lượt của chính session đó cũng không đọc thẳng được, kể cả khi mở phạm vi đọc', async () => {
+    const own = 'C:\\aidev\\worktrees\\S1';
+    const file_path = 'C:\\aidev\\sessions\\S1\\inputs\\0a1b';
+    for (const scope of [{}, { readScope: 'unrestricted' as const }, { readAllow: ['C:\\aidev\\sessions'] }]) {
+      const g = createToolGuard({ profile: 'read-only', worktree: own, aidevHome: 'C:\\aidev', host, ...scope });
+      expect(await g({ tool: 'Read', input: { file_path } }), JSON.stringify(scope)).toMatchObject({ decision: 'deny', rule: 'sensitive' });
+      expect(await g({ tool: 'Read', input: { file_path: `${own}\\a.ts` } })).toEqual({ decision: 'pass' });
+    }
+  });
+
   it('pass / deny kèm rule = tầng chặn; không bao giờ trả allow', async () => {
     const g = createToolGuard({ profile: 'read-only', worktree, readAllow: ['C:\\docs'], aidevHome: 'C:\\aidev', host });
     expect(await g({ tool: 'Read', input: { file_path: 'src\\a.ts' } })).toEqual({ decision: 'pass' });

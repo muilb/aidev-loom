@@ -8,8 +8,8 @@ import { gitTrackedFiles } from './lib/files.ts';
 
 /** Như `include`, `exclude` của vitest.config.ts. */
 const isUnitTest = (f: string): boolean => /^(packages|apps|scripts|spikes)\/.*\.test\.tsx?$/.test(f) && !/(^|\/)(e2e|dist|node_modules)\//.test(f);
-/** Gói có ngưỡng coverage: `packages/kernel`, `packages/guard`, `packages/services/<tên>`. */
-const measuredPackage = (f: string): string | undefined => /^(packages\/(?:kernel|guard|services\/[^/]+))\/src\/.*\.tsx?$/.exec(f)?.[1];
+/** Gói có ngưỡng coverage: `packages/kernel`, `packages/guard`, `packages/event-log`, `packages/services/<tên>`. */
+const measuredPackage = (f: string): string | undefined => /^(packages\/(?:kernel|guard|event-log|services\/[^/]+))\/src\/.*\.tsx?$/.exec(f)?.[1];
 
 export interface Merged {
   /** File test có trong báo cáo, đường dẫn từ gốc repo. */

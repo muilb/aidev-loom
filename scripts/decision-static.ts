@@ -41,7 +41,7 @@ export const GROUPS: readonly Group[] = [
       ...DECISION_DATA, `${C}/store.ts#Db.prepare`, `${C}/store.ts#DbStatement.run`,
       // Hai hàm đếm lượt gọi / token của Jev; `raiseBudget`, `applyBudget` ở cùng file thì không.
       `${K}/budget/index.ts#addDecisionUsage`, `${K}/budget/index.ts#reserveDecision`,
-      `${K}/events/event-log.ts#Emit`, `${K}/services.ts#KernelServices`, `${K}/services.ts#KernelServices.db`, `${K}/session/ids.ts#newId`,
+      'packages/event-log/src/event-log.ts#Emit', `${K}/services.ts#KernelServices`, `${K}/services.ts#KernelServices.db`, `${K}/session/ids.ts#newId`,
     ],
     sql: /^(SELECT|INSERT INTO decisions)\s/,
   },
@@ -192,7 +192,7 @@ function checkCast(s: Scan, g: Group, n: ts.AsExpression | ts.TypeAssertion): vo
   const t = s.checker.getTypeAtLocation(n.expression);
   for (const d of (t.aliasSymbol ?? t.getSymbol())?.declarations ?? []) {
     const key = s.keyOf(d, (t.aliasSymbol ?? t.getSymbol())?.name ?? '');
-    if (/^packages\/(kernel\/|guard\/|contracts\/src\/(step|store)\.ts)/.test(key) && !g.files.test(key)) s.add(n, 'cast', key);
+    if (/^packages\/(kernel\/|guard\/|event-log\/|contracts\/src\/(step|store)\.ts)/.test(key) && !g.files.test(key)) s.add(n, 'cast', key);
   }
 }
 

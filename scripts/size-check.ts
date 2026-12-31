@@ -1,6 +1,6 @@
 // Cổng kích thước (03 §5) + chỉ số sức khỏe (03 §6).
 // - LOC từng package (không tính test) ≤ trần trong `PACKAGE_LOC_BUDGETS` (quy tắc ADR-013 §4, bảng trần ADR-014 §4:
-//   lõi `kernel` 9 000 theo ADR-017, `guard` 1 200 theo ADR-038, `service-memory` 3 000 theo ADR-016, `service-memory-retrieval` 2 400 theo ADR-018,
+//   lõi `kernel` 8 000, `guard` 1 200 và `event-log` 800 theo ADR-038, `service-memory` 3 000 theo ADR-016, `service-memory-retrieval` 2 400 theo ADR-018,
 //   `service-board` 1 600 và `service-board-claims` 600 theo ADR-026, `service-station-link` 1 000 theo ADR-023, `service-board-take` 500 theo ADR-024, `service-board-plan` 500 theo ADR-031, `service-board-drafts` 400 theo ADR-033, `service-pr-feedback` 600 và `service-pr-fix` 400 theo ADR-030, `service-review` 400 và `service-findings` 800 theo ADR-027, `service-views` 1 000 và `service-session-views` 800 theo ADR-035, `station-board` 1 200 và `apps/station` 1 600 theo ADR-025). Thư mục dưới `packages/services/` chưa có trần → fail; đạt 90 % trần → cảnh báo (không fail).
 // - Bundle renderer (JS + CSS trong `apps/ui/dist`) ≤ 2,25 MiB (01 §3.2, ADR-028). Khi `apps/ui` có `vite.config.ts`,
 //   cổng tự chạy `vite build` trước khi đo (T-16-03) để CI luôn đo bản mới; `--no-build` đo bản đã có.
@@ -21,9 +21,10 @@ export const UI_DIR = 'apps/ui';
  * Package dịch vụ mới phải thêm trần ở đây trong cùng PR tạo nó (bốn package của ADR-014 §2: T-06-44).
  */
 export const PACKAGE_LOC_BUDGETS: Readonly<Record<string, number>> = {
-  'packages/kernel': 9000,
+  'packages/kernel': 8000,
   // ADR-038: tách từ lõi.
   'packages/guard': 1200,
+  'packages/event-log': 800,
   'packages/services/project': 1600,
   // Tách từ `service-project` (ADR-022).
   'packages/services/project-cleanup': 300,
@@ -75,7 +76,7 @@ export const PACKAGE_LOC_BUDGETS: Readonly<Record<string, number>> = {
   'apps/station': 1600,
 };
 export const SERVICES_DIR = 'packages/services';
-/** Đạt tỉ lệ này của trần → cảnh báo để phiên điều phối đưa vào plan kế tiếp (ADR-013 §4; lõi: 8 100, ADR-017). */
+/** Đạt tỉ lệ này của trần → cảnh báo để phiên điều phối đưa vào plan kế tiếp (ADR-013 §4; lõi: 7 200, ADR-038). */
 export const LOC_WARN_PERCENT = 90;
 /** ADR-028. Không nâng khi chưa có ADR. */
 export const RENDERER_BUNDLE_BUDGET = 2.25 * 1024 * 1024;
