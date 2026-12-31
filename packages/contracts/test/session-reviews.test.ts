@@ -21,6 +21,8 @@ it('INV-11: là query, trang mặc định 5 và tối đa 20 lần chạy, lọ
 it('mỗi reviewer có finding riêng, finding không có file hợp lệ; lần chạy chưa có kết quả thì output null kèm lý do', () => {
   const full: ReviewRunView = page.parse({ items: [run()], nextCursor: null }).items[0] as ReviewRunView;
   expect(full.output?.reviewers[0]?.findings).toEqual([finding]);
+  expect(full.output?.unseen).toBeUndefined();
+  expect(ok(run({ output: output({ unseen: { count: 1, total: 3, files: ['a.ts'] } }) }))).toBe(true);
   expect(ok(run({ output: null, reason: 'review_invalid' }))).toBe(true);
   expect(ok(run({ output: null, state: 'running', reason: null, endedAt: null }))).toBe(true);
 });

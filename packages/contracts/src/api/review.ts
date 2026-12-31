@@ -46,6 +46,7 @@ export const ReviewRunViewSchema = z.strictObject({
     verdict: output.verdict,
     reviewers: z.array(ReviewerViewSchema).max(REVIEWERS_MAX),
     context: output.context,
+    unseen: output.unseen,
   }).nullable(),
 });
 export type ReviewRunView = z.infer<typeof ReviewRunViewSchema>;
