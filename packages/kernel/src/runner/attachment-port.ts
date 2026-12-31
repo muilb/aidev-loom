@@ -17,6 +17,8 @@ export interface AttachmentPort {
   files(at: AttachmentPlace): AttachmentFile[];
   /** Chép đính kèm của yêu cầu thành bản nháp mới, cho session tách ra (R20, R21). File không còn thì bỏ qua. */
   copy(sessionId: Id): Id[];
+  /** Bỏ bản nháp; mã không còn thì bỏ qua. */
+  drop(ids: readonly Id[]): void;
 }
 
 /** Đính kèm của lượt, cho bước đọc yêu cầu. */

@@ -3,6 +3,7 @@ import { createHash, randomBytes } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { afterEach, expect, it } from 'vitest';
+import { runtimeOf } from '@aidev/kernel';
 import { type Engine, startEngine } from '../src/index.ts';
 import { tempHome } from './helpers.ts';
 
@@ -64,4 +65,17 @@ it('F18 R19, R21: xem và chép đính kèm đã gửi; đã dọn → `not_foun
   expect(await send('command', 'attachment.copy', { ids })).toMatchObject({ ok: true, output: { attachments: [{ name: 'cũ.png', width: 3 }], gone: ['đã dọn.png'] } });
   expect(await send('query', 'attachment.get', { id: ids[1] })).toMatchObject({ ok: false, error: { code: 'not_found', reason: 'cleaned' } });
   expect(fs.readdirSync(path.join(home, 'sessions', SID, 'inputs'))).toEqual([hash]);
+});
+
+it('F18 R18, R21: tách session chép đính kèm thành bản nháp; bỏ bản chép thì thư mục tạm không còn gì', () => {
+  const home = tempHome();
+  const { engine } = open(home);
+  plant(engine, home);
+  const port = runtimeOf(engine.services)?.attachments;
+  const copied = port?.copy(SID) ?? [];
+  const drafts = path.join(home, 'tmp', 'attachments');
+  expect(copied).toHaveLength(1);
+  expect(fs.readdirSync(drafts)).toEqual(copied);
+  port?.drop(copied);
+  expect(fs.readdirSync(drafts)).toEqual([]);
 });

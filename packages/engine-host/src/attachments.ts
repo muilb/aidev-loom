@@ -1,16 +1,17 @@
 // Nối service-attachments (F18): bản nháp ở `tmp/attachments/`, đính kèm đã gửi ở `sessions/<id>/inputs/`; lõi hỏi qua `rt.attachments`.
 import path from 'node:path';
 import { type AttachmentPort, type KernelRouter, newId, runtimeOf } from '@aidev/kernel';
-import { createDrafts, createSentStore, registerAttachmentHandlers, type SentStore } from '@aidev/service-attachments';
+import { createDrafts, createSentStore, type Drafts, registerAttachmentHandlers, type SentStore } from '@aidev/service-attachments';
 
 /** Cổng của lõi trên kho đính kèm. */
-export const attachmentPort = (sent: SentStore): AttachmentPort => ({
+export const attachmentPort = (sent: SentStore, drafts: Pick<Drafts, 'remove'>): AttachmentPort => ({
   send: (ids, to, write) => sent.send(ids, to, write),
   files: (at) => sent.files(at),
   copy(sessionId) {
     const ids = sent.list(sessionId).filter((s) => s.messageNo === null).map((s) => s.attachment.id);
     return ids.length === 0 ? [] : sent.copy(ids).attachments.map((a) => a.id);
   },
+  drop: (ids) => ids.forEach((id) => drafts.remove(id)),
 });
 
 /** Dựng sổ bản nháp là xoá luôn bản nháp sót lại của lần mở app trước (R18). */
@@ -19,6 +20,6 @@ export function registerAttachments(router: KernelRouter, { home, onError }: { h
   const drafts = createDrafts({ dir: path.join(home, 'tmp', 'attachments'), newId: () => newId(now()), onError });
   const sent = createSentStore({ db, now, home, drafts });
   const rt = runtimeOf(router.services);
-  if (rt) rt.attachments = attachmentPort(sent);
+  if (rt) rt.attachments = attachmentPort(sent, drafts);
   registerAttachmentHandlers(router, { drafts, sent });
 }
