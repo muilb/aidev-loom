@@ -48,7 +48,7 @@ describe('kernel — query xem session (T-03-04)', () => {
     await expect(transcript({ sessionId: id, cursor: 'rác' })).rejects.toMatchObject({ error: { code: 'invalid_input' } });
   });
 
-  it('T-03-41: loại mục chưa biết (bản app mới hơn ghi) → bỏ qua, lật đủ các trang, mỗi lần đọc một dòng nhật ký không kèm nội dung', async () => {
+  it('T-03-42: loại mục chưa biết (bản app mới hơn ghi) → bỏ qua, lật đủ các trang, mỗi lần đọc một dòng nhật ký không kèm nội dung', async () => {
     ch = chatHarness();
     const { id, stepRunId } = await chatWithTranscript(ch, 1, 12);
     const file = listTurnFiles(ch.rt.home, id).find((f) => f.stepRunId === stepRunId && f.turn > 1)?.file ?? '';
@@ -74,7 +74,7 @@ describe('kernel — query xem session (T-03-04)', () => {
     expect(all).toEqual(whole.items);
   });
 
-  it.each([{ type: 'text' }, { text: 'không có loại' }, null])('T-03-41: mục sai khuôn (%j) → vẫn báo lỗi như trước, không bỏ qua', async (item) => {
+  it.each([{ type: 'text' }, { text: 'không có loại' }, null])('T-03-42: mục sai khuôn (%j) → vẫn báo lỗi như trước, không bỏ qua', async (item) => {
     ch = chatHarness();
     const { id } = await chatWithTranscript(ch, 1, 2);
     fs.appendFileSync(listTurnFiles(ch.rt.home, id).at(-1)?.file ?? '', `${JSON.stringify({ ts: 1, item })}\n`);

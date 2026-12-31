@@ -139,11 +139,13 @@ function listener(cache: BoardCache, connection: Connection, changed: Changed, o
       },
       onOffline(problem) {
         w.stream = problem.kind === 'refused' && problem.error.code === 'too_many_attempts' ? 'refused' : 'waiting';
+        w.moved();
         connection.check();
       },
       // Trạm đổi đợt dữ liệu (R32) cũng vào đây: hỏi trạm được thì `resume` tải lại cả bảng.
       onEnd() {
         unlisten(w);
+        w.moved();
         connection.check();
       },
     });
