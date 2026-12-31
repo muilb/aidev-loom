@@ -215,6 +215,13 @@ test('AC-05-07: workflow của project chỉ đọc, không bị ghi; Xuất YAM
   }
 });
 
+/** Đoạn chữ ngay trước con trỏ, theo trình duyệt. */
+const beforeCaret = (win: Page) =>
+  editor(win).evaluate((el) => {
+    const at = (el.getRootNode() as ShadowRoot & { getSelection(): Selection | null }).getSelection();
+    return at?.anchorNode?.textContent?.slice(0, at.anchorOffset) ?? '';
+  });
+
 /** Tab từ chỗ đang đứng tới ô soạn, như người dùng bàn phím. */
 async function tabInto(win: Page): Promise<void> {
   const inside = () => editor(win).evaluate((el) => (el.getRootNode() as ShadowRoot).activeElement === el);
@@ -240,6 +247,8 @@ test('AC-16-06: đang sửa workflow, chuyển sang Sessions rồi quay lại �
     await expect(editor(win)).toContainText('title: Bản của tôi đang');
     // Vào lại ô bằng bàn phím, không bấm chuột: chữ gõ tiếp phải nối vào chỗ con trỏ đứng trước khi rời màn.
     await tabInto(win);
+    // Ô đặt lại con trỏ ngay sau khi nhận focus, chậm hơn máy gõ vài ms: đợi nó về chỗ cũ.
+    await expect.poll(() => beforeCaret(win)).toBe('Bản của tôi đang');
     await win.keyboard.insertText(' sửa');
     await expect(editor(win)).toContainText('title: Bản của tôi đang sửa');
     expect(fs.readFileSync(file, 'utf8')).toBe(MINE);
