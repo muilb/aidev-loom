@@ -708,6 +708,7 @@ session_inputs   -- Phase 3 (F18 §6): ảnh và file chữ đính kèm, theo y�
 pr_watch(pr_url PK, project_id FK, session_id FK, state, snapshot_json, head_sha, changed_at, approved, changes_requested, new_count, read_at, next_read_at, error)   -- Phase 3 (F10 R11, R12), migration 011: lần đọc gần nhất của PR do máy này tạo
              -- session_id: session đẩy gần nhất lên PR; state: open | merged | closed | unknown; snapshot_json: góp ý đã che secret, mỗi lần đọc thay bản cũ; error: mã lý do, không có thông điệp của `gh`
 pr_feedback_given(session_id FK, pr_url, remote_id, content_hash, PRIMARY KEY(session_id, remote_id))   -- Phase 3 (F10 R13), migration 011: góp ý nào đã giao cho session nào, ở bản nào (`remote_id` rỗng = chỉ giao ý ghi thêm); không có chữ của góp ý
+pr_review_posts(id, session_id FK, pr_url, account, state, review_url, finding_ids_json, created_at, updated_at)   -- Phase 3 (F10 R23), migration 017: mỗi lần bấm "Đăng lên PR" một dòng, ghi trước khi gửi; `state` = `sending | posted | unknown | failed`; `account` = tài khoản GitHub đã gửi; không có chữ đã đăng
 settings(key PK, value_json)
 schema_meta(version)
 ```
