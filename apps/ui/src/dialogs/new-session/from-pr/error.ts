@@ -10,7 +10,7 @@ const TEXT: ReadonlyMap<string, string> = new Map([
   ['pr_files_incomplete', tKey('f02:blocked.prFiles')],
   ['pr_checks_not_allowed', tKey('f02:blocked.prChecks')],
   ['pr_source_too_long', tKey('f02:blocked.prTooLong')],
-  ['no_card', tKey('f10:reason.card')],
+  ['no_card', tKey('f10:reason.cardGone')],
   ['card_unreadable', tKey('f10:reason.card')],
   ...PR_SOURCE_ERRORS.map((e) => [`pr_${e}`, `f10:reason.${e}`] as const),
   ...PR_WORKFLOW_BLOCKS.map((b) => [`pr_workflow_${b}`, `f10:start.lock.${b}`] as const),
