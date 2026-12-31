@@ -23,6 +23,11 @@ export interface Watch {
   answeredUntil: number;
   /** Trạm trả bảng sai dạng hoặc quá lớn: số lần liền, lỗi cuối, và lúc sớm nhất được tải lại. `null` = lần tải cuối không như vậy. */
   bad: { times: number; error: unknown; retryAt: number } | null;
+  /** Số thay đổi mà bảng phải có, theo câu trả lời của trạm cho lệnh gửi từ máy này; 0 = không chờ gì. */
+  due: number;
+  catching: Promise<void> | null;
+  /** Bảng trên máy vừa đổi. */
+  moved(): void;
 }
 
 export function unlisten(w: Watch): void {
@@ -49,7 +54,7 @@ export function createWatches() {
       const old = all.get(projectId);
       if (old?.stationId === stationId) return old;
       close(projectId);
-      const w: Watch = { stationId, loading: null, stop: null, stream: 'waiting', gone: false, opened: 0, viewed: false, loads: 0, askedAt: 0, answeredUntil: 0, bad: null };
+      const w: Watch = { stationId, loading: null, stop: null, stream: 'waiting', gone: false, opened: 0, viewed: false, loads: 0, askedAt: 0, answeredUntil: 0, bad: null, due: 0, catching: null, moved: () => undefined };
       all.set(projectId, w);
       return w;
     },
