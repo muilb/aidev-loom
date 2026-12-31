@@ -26,10 +26,10 @@ export function compose(draft: PrReviewDraft, e: Edits, locale: Locale): { items
 
 export type Block = 'unreadable' | 'notOpen' | 'sending' | 'newCommits';
 /** Vì sao chưa bấm được, ngoài các trần. Lần trước chưa chắc đã đăng thì PR đã đóng vẫn kiểm tra lại được (AC-10-58). */
-export function blockOf({ account, state, newCommits, last }: PrReviewDraft, allowed: number): Block | null {
+export function blockOf({ account, state, newCommits, prHead, last }: PrReviewDraft, allowed: Edits['allowed']): Block | null {
   if (last?.state === 'sending') return 'sending';
   if (account === null || state === null) return 'unreadable';
   if (last?.state === 'unknown') return null;
   if (state !== 'open') return 'notOpen';
-  return (newCommits ?? 0) > allowed ? 'newCommits' : null;
+  return newCommits !== 0 && allowed !== prHead ? 'newCommits' : null;
 }

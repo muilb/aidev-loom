@@ -10,22 +10,21 @@ export interface PostInput {
   postId: string;
   /** Bản đang hiện trên màn hình: engine soạn lại, khác bản này thì không gửi. */
   shown: PrReviewPost;
-  allowNewCommits: boolean;
+  allowPrHead: string | null;
 }
 
-export function usePrPost(sessionId: Id, onPosted: () => void) {
+export function usePrPost(sessionId: Id, onDone: (result: 'posted' | 'found') => void) {
   const engine = useEngine();
   const draft = useQuery({
     queryKey: ['pr.review.draft', sessionId], queryFn: () => engine.call('pr.review.draft', { sessionId }),
     staleTime: 0, gcTime: 0, refetchOnWindowFocus: false, refetchOnReconnect: false, retry: false,
   });
   const post = useMutation({
-    mutationFn: async ({ items, summary, postId, shown, allowNewCommits }: PostInput) =>
+    mutationFn: async ({ items, summary, postId, shown, allowPrHead }: PostInput) =>
       engine.call('pr.review.post', {
-        sessionId, items: items.map(({ id, text }) => ({ id, text })), summary, postId, previewHash: await sha256(prReviewHashInput(shown)), ...(allowNewCommits && { allowNewCommits: true as const }),
+        sessionId, items: items.map(({ id, text }) => ({ id, text })), summary, postId, previewHash: await sha256(prReviewHashInput(shown)), ...(allowPrHead !== null && { allowPrHead }),
       }),
-    // `found`: bản đã lên PR là của lần trước; chữ vừa sửa thì chưa đăng, nên giữ lại.
-    onSuccess: ({ result }) => void (result === 'posted' && onPosted()),
+    onSuccess: ({ result }) => onDone(result),
     onError: () => void draft.refetch(),
   });
   return { draft, post };

@@ -16,7 +16,7 @@ export interface PostActionsProps {
   /** Đang đọc lại PR. */
   reading: boolean;
   post: { isPending: boolean; error: unknown };
-  onSend(allowNewCommits: boolean): void;
+  onSend(allowPrHead: string | null): void;
 }
 
 function useProblemText(items: PrReviewDraft['items']) {
@@ -47,7 +47,7 @@ export function PostActions({ draft, items, problems, edits, onEdits, reading, p
   const newCommits = draft.newCommits ?? 0;
   const unknown = draft.last?.state === 'unknown';
   const asks = !unknown && draft.state === 'open' && newCommits > 0;
-  const agreed = edits.allowed >= newCommits;
+  const agreed = edits.allowed === draft.prHead;
   return (
     <div className="dlg-actions">
       <div className="pp-why">
@@ -57,14 +57,14 @@ export function PostActions({ draft, items, problems, edits, onEdits, reading, p
           {block !== null && block !== 'newCommits' && <p className="sh-warn-line">{t(`post.block.${block}`)}</p>}
           {asks && (
             <label className="sh-warn-line">
-              <input type="checkbox" checked={agreed} onChange={(e) => onEdits({ ...edits, allowed: e.target.checked ? newCommits : 0 })} /> {t('post.newCommits', { count: newCommits })}
+              <input type="checkbox" checked={agreed} onChange={(e) => onEdits({ ...edits, allowed: e.target.checked ? draft.prHead : null })} /> {t('post.newCommits', { count: newCommits })}
             </label>
           )}
         </div>
         {post.error != null && <p className="sh-error-line" role="alert">{failText(post.error)}</p>}
       </div>
       <Dialog.Close asChild><button type="button" className="sh-btn">{t('picker.close')}</button></Dialog.Close>
-      <button type="button" className="sh-btn sh-btn-primary" disabled={block !== null || problems.length > 0 || reading || post.isPending} onClick={() => onSend(asks && agreed)}>
+      <button type="button" className="sh-btn sh-btn-primary" disabled={block !== null || problems.length > 0 || reading || post.isPending} onClick={() => onSend(asks ? edits.allowed : null)}>
         {t(post.isPending ? 'post.sending' : unknown ? 'post.recheck' : 'post.send', { count: items.length })}
       </button>
     </div>

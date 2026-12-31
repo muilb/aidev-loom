@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 // T-10-65: màn chọn, xem trước rồi đăng nhận xét lên PR (F10 R21–R23; AC-10-56, 58, 59, 60, 62 phần giao diện) trên engine giả, không gọi GitHub.
 import { composePrReview, type PrReviewDraft, prReviewHashInput, type SessionDetail } from '@aidev/contracts';
-import { cleanup, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, screen, waitFor, within } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
 import { afterEach, describe, expect, it } from 'vitest';
 import { sha256 } from '../../components/sha256.ts';
@@ -42,11 +42,13 @@ describe('Đăng lên PR (T-10-65)', () => {
     const one = setup();
     await screen.findByRole('button', { name: 'Đăng lên PR' });
     expect(one.reads()).toBe(0);
-    for (const o of [{ session: { ...base(), state: 'running' as const, endedAt: null } }, { found: false }]) {
+    for (const o of [{ session: { ...base(), state: 'running' as const, endedAt: null } }, { found: false }] as Options[]) {
       cleanup();
       const { engine } = setup(fakeDraft(), o);
-      await waitFor(() => expect(engine.calls.some((c) => c.name === 'session.reviews')).toBe(true));
       await screen.findByRole('button', { name: 'Đọc lại' });
+      // Session đang chạy thì không nạp phần đăng, nên cũng không đọc kết quả review.
+      if (!o.session) await waitFor(() => expect(engine.calls.some((c) => c.name === 'session.reviews')).toBe(true));
+      await act(() => new Promise((r) => setTimeout(r, 50)));
       expect(screen.queryByRole('button', { name: 'Đăng lên PR' })).toBeNull();
     }
   });
@@ -97,20 +99,24 @@ describe('Đăng lên PR (T-10-65)', () => {
   });
 
   it('AC-10-59: có commit mới → phải đánh dấu đồng ý mới đăng được; thêm commit nữa thì hỏi lại', async () => {
-    const { user, open, sent, set } = setup(fakeDraft({ newCommits: 2 }));
+    const { user, open, sent, set } = setup(fakeDraft({ newCommits: 2, prHead: 'd'.repeat(40) }));
     await open();
     expect(button('Đăng 2 nhận xét').disabled).toBe(true);
     await user.click(screen.getByRole('checkbox', { name: 'PR có 2 commit mới từ lúc AI xem. Vẫn đăng.' }));
     expect(button('Đăng 2 nhận xét').disabled).toBe(false);
-    set({ newCommits: 3 });
+    set({ newCommits: 3, prHead: 'e'.repeat(40) });
+    await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Đọc lại' }));
+    await user.click(await screen.findByRole('checkbox', { name: 'PR có 3 commit mới từ lúc AI xem. Vẫn đăng.', checked: false }));
+    // Đẩy đè: số commit mới vẫn là 3 nhưng PR đã khác.
+    set({ prHead: 'f'.repeat(40) });
     await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Đọc lại' }));
     await user.click(await screen.findByRole('checkbox', { name: 'PR có 3 commit mới từ lúc AI xem. Vẫn đăng.', checked: false }));
     await user.click(button('Đăng 2 nhận xét'));
     await screen.findByText('Đã đăng 2 nhận xét lên PR.');
-    expect(sent.map((s) => s.allowNewCommits)).toEqual([true]);
+    expect(sent.map((s) => s.allowPrHead)).toEqual(['f'.repeat(40)]);
   });
 
-  it.each([[{ state: 'merged' }, /^PR đã đóng hoặc đã gộp/], [{ account: null, state: null, newCommits: null }, /^Chưa đọc được PR hoặc tài khoản/], [{ last: { state: 'sending', reviewUrl: null } }, /^Đang có một lần gửi khác/]] as [Partial<PrReviewDraft>, RegExp][])('AC-10-59: %o → không đăng được, nói rõ vì sao', async (patch, text) => {
+  it.each([[{ state: 'merged' }, /^PR đã đóng hoặc đã gộp/], [{ account: null, state: null, newCommits: null, prHead: null }, /^Chưa đọc được PR hoặc tài khoản/], [{ last: { state: 'sending', reviewUrl: null } }, /^Đang có một lần gửi khác/]] as [Partial<PrReviewDraft>, RegExp][])('AC-10-59: %o → không đăng được, nói rõ vì sao', async (patch, text) => {
     const { open } = setup(fakeDraft(patch));
     await open();
     screen.getByText(text);
@@ -142,6 +148,25 @@ describe('Đăng lên PR (T-10-65)', () => {
     await user.click(button('Đóng'));
     await open();
     expect(row(2).getByRole<HTMLTextAreaElement>('textbox').value).toMatch(/ Sửa sau\.$/);
+  });
+
+  it.each([['để nguyên', '', ''], ['sửa thêm', ' Thêm ý.', 'Nhìn chung ổn. Thêm ý.']])('AC-10-58: gửi mà chưa chắc, rồi "Kiểm tra lại" thấy đã lên PR; "Lời của bạn" %s → mở lại còn đúng phần chưa đăng', async (_n, more, left) => {
+    let tries = 0;
+    const { user, open, set } = setup(fakeDraft(), { post: () => (++tries === 1 ? refusePost('unconfirmed') : { result: 'found', reviewUrl: FAKE_REVIEW_URL, count: 2 }) });
+    const summary = () => screen.getByLabelText<HTMLTextAreaElement>(/^Lời của bạn/);
+    await open();
+    await user.type(summary(), 'Nhìn chung ổn.');
+    set({ last: { state: 'unknown', reviewUrl: null } });
+    await user.click(button('Đăng 2 nhận xét'));
+    await screen.findByText(/^Lần gửi trước chưa chắc đã lên PR\./);
+    expect(summary().value).toBe('Nhìn chung ổn.');
+    if (more) await user.type(summary(), more);
+    set({ last: { state: 'posted', reviewUrl: FAKE_REVIEW_URL } });
+    await user.click(button('Kiểm tra lại'));
+    await screen.findByText('Lần gửi trước đã lên PR với 2 nhận xét. App không gửi thêm gì.');
+    await user.click(button('Đóng'));
+    await open();
+    expect(summary().value).toBe(left);
   });
 
   it('R23: cửa sổ khác vừa đăng → chưa gửi gì, nhận xét đó có nhãn và hết được chọn, dù trước đó tự chọn tay', async () => {
