@@ -139,7 +139,7 @@ function configRisk(rest: readonly string[], expand: ExpandArg): string | null {
   const rename = subWord === 'rename-section' || rest.some((a) => isLong(a, 'rename-section'));
   if (edit || subWord === 'edit') return 'git config mở trình soạn thảo, không thấy khoá nào được ghi; dùng git config <khoá> <giá trị>';
   if (key === null || (rename && next === null)) return 'git config với khoá không tĩnh';
-  if (key?.some(riskyKey) || next?.some((v) => RISKY_KEY.test(v))) return 'git config ghi alias / include / remote / url (đổi nghĩa lệnh git hay nguồn fetch, còn lại cho lệnh sau)';
+  if (key?.some(riskyKey) || next?.some((v) => RISKY_KEY.test(v) || SHARED_KEY.test(v))) return 'git config ghi alias / include / remote / url (đổi nghĩa lệnh git hay nguồn fetch, còn lại cho lệnh sau)';
   return null;
 }
 
@@ -280,21 +280,19 @@ const fromVar = (a: string, expand: ExpandArg): string | null => {
 
 /**
  * Lý do không phân tích được của một lệnh git (đối số sau tên `git`), hoặc `null`. `program`: gọi thẳng file `git-<tên>` (không qua
- * alias), hay chữ `git` có thể chỉ là tên thư mục, nên lệnh con lạ không bị chặn. `commas` (PowerShell): `a,b` không nháy là hai đối số;
- * lexer không giữ dấu nháy nên xét cả dạng nguyên lẫn dạng tách. Dấu phẩy có khoảng trắng theo sau thì chắc chắn nằm trong nháy.
+ * alias), hay chữ `git` có thể chỉ là tên thư mục, nên lệnh con lạ không bị chặn. `arrays` (PowerShell): mảng nằm trong biến, hay viết có
+ * khoảng trắng cạnh dấu phẩy, đi thành nhiều đối số; `a,b` viết liền là một đối số. Lexer không giữ dấu nháy nên xét cả dạng nguyên lẫn dạng tách.
  */
-export function gitRisk(args: readonly string[], expand: ExpandArg, { program = false, commas = false } = {}): string | null {
+export function gitRisk(args: readonly string[], expand: ExpandArg, { program = false, arrays = false } = {}): string | null {
+  const spaced = arrays && args.some((a) => /^,|,$/.test(a));
   // Biến không nháy có khoảng trắng: bash tách thành nhiều đối số (`git -C $x status`).
   const split = args.flatMap((a) => {
     const v = fromVar(a, expand);
-    return v !== null && /\s/.test(v) ? v.trim().split(/\s+/) : [a];
+    if (v === null) return spaced ? a.split(',').filter(Boolean) : [a];
+    const parts = v.split(arrays ? /[\s,]+/ : /\s+/).filter(Boolean);
+    return parts.length > 1 ? parts : [a];
   });
-  const list = commas ? args.flatMap((a) => a.split(/,(?!\s)/).filter(Boolean)) : args;
-  for (const form of [args, split, list]) {
-    const why = form === args || form.some((v, i) => v !== args[i]) ? commandRisk(form, expand, program) : null;
-    if (why) return why;
-  }
-  return null;
+  return commandRisk(args, expand, program) ?? (split.some((v, i) => v !== args[i]) ? commandRisk(split, expand, program) : null);
 }
 
 function commandRisk(args: readonly string[], expand: ExpandArg, program: boolean): string | null {

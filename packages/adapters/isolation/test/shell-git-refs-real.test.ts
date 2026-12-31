@@ -183,15 +183,15 @@ describe('review #264: lệnh git đổi bản nhóm bằng git thật → inspe
   }, 60_000);
 });
 
-describe.runIf(process.platform === 'win32')('PowerShell thật tách đối số ở dấu phẩy', () => {
-  it.each([['.,HEAD:main', "'.' 'HEAD:main'"], ['x,-D', "'x' '-D'"], ["'a,b'", "'a,b'"]])('%s', (typed, args) => {
-    const out = execFileSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', `git rev-parse --sq-quote ${typed}`], { cwd: home, env, encoding: 'utf8' });
+describe.runIf(process.platform === 'win32')('PowerShell thật: đối số git nhận được khi có dấu phẩy', () => {
+  it.each([
+    ['viết liền là một đối số', 'git rev-parse --sq-quote a,b', "'a,b'"],
+    ['trong nháy cũng vậy', "git rev-parse --sq-quote 'a,b'", "'a,b'"],
+    ['có khoảng trắng là hai đối số', 'git rev-parse --sq-quote a, b', "'a' 'b'"],
+    ['mảng trong biến là hai đối số', "$x='a','b'; git rev-parse --sq-quote $x", "'a' 'b'"],
+  ])('%s', (_name, typed, args) => {
+    const out = execFileSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', typed], { cwd: home, env, encoding: 'utf8' });
     expect(out.trim()).toBe(args);
-  }, 60_000);
-
-  it('cả ở đối số trước lệnh con', () => {
-    const out = execFileSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', 'git -C .,version'], { cwd: home, env, encoding: 'utf8' });
-    expect(out).toMatch(/^git version /);
   }, 60_000);
 });
 

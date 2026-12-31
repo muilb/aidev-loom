@@ -74,12 +74,14 @@ describe('T-06-54: xoá / ghi đè nhánh, tag, stash, kho object chung → khô
     'git fetch --recurse-submodules . HEAD:main', 'git fetch -q --depth=1 . HEAD:main', 'git fetch -j4 . HEAD:main',
   ]))('fetch / pull ghi vào nhánh trên máy, ghi đè tag. %s: %s', (shell, c) => expect(denied(c, shell)).toBe(true));
 
-  it.each(['git fetch .,HEAD:main', 'git pull .,HEAD:main', 'git branch x,-D', 'git branch -D,x', 'git remote -v,add,origin,x', 'git tag v1,-d', 'git branch x , y,-D', 'git -C .,fetch,.,HEAD:main', 'git -c user.name=x,branch,-D,main', 'git --no-pager,branch,-D,main', 'npx git fetch .,HEAD:main'])(
-    'PowerShell tách đối số ở dấu phẩy: %s', (c) => expect(denied(c, 'powershell')).toBe(true),
-  );
+  it.each([
+    "$x='.','HEAD:main'; git fetch $x", "$x='.','HEAD:main'; git pull $x", "$x='x','-D'; git branch $x", "$x='-D','x'\ngit branch $x", "$x='x','-D'; npx git branch $x",
+    'git branch -D, x', 'git branch x, -D', 'git branch x , y,-D', 'git tag -d ,v1', 'git fetch ., HEAD:main',
+  ])('PowerShell, mảng đi thành nhiều đối số: %s', (c) => expect(denied(c, 'powershell')).toBe(true));
 
   it.each([
-    "git commit -m 'sửa a, b'", 'git add a.ts,b.ts', "git log --pretty=format:'%h,%an'", "git -c user.name='A, B' commit -m x", "git grep -n 'a,b'", 'git fetch origin main,moi',
+    "git commit -m 'sửa a, b'", 'git add a.ts,b.ts', "$x='a.ts','b.ts'; git add $x", 'git add a.ts, b.ts', "git log --pretty=format:'%h,%an'", "git -c user.name='A, B' commit -m x", "git grep -n 'a,b'", 'git fetch origin main,moi',
+    "$x='sửa a, b'; git commit -m $x", "$x='main','moi'; git fetch origin $x", "git commit -m 'sửa a,'",
   ])('PowerShell, dấu phẩy ở lệnh thường vẫn chạy: %s', (c) => expect(denied(c, 'powershell')).toBe(false));
 
   it('bash: qua lệnh bọc, tham số không biết trước, chép file .git', () => {
@@ -100,7 +102,7 @@ describe('danh sách remote dùng chung: git chỉ đọc', () => {
     'git config remote.origin.url ../x', 'git config --add remote.origin.url ../x', 'git config set remote.origin.url ../x', 'git config -f .git/config remote.origin.url ../x',
     'git config --fil .git/config remote.origin.url ../x', 'git config Remote.origin.url ../x', 'git config remote.origin.url ../x --list', 'git config remote.origin.url ../x --get',
     'git config --comment --get remote.origin.url ../x', 'git config --type --get remote.origin.url ../x', 'git config --comm get remote.origin.url ../x', 'git config alias.st push --list',
-    'git config --rename-section a remote.origin', 'git config --unset remote.origin.url', 'git config --edit', 'git config --global -e', 'git config -ze', 'git config -ez', 'git config -ef x', 'git config -zef x', 'git config -e -f x', 'git config -f x -e', 'git config edit',
+    'git config --rename-section a remote.origin', 'git config --unset remote.origin.url', 'git config --local set gc.auto 0', 'git config --edit', 'git config --global -e', 'git config -ze', 'git config -ez', 'git config -ef x', 'git config -zef x', 'git config -e -f x', 'git config -f x -e', 'git config edit',
   ]))('%s: %s', (shell, c) => expect(denied(c, shell)).toBe(true));
 
   it.each(both([
