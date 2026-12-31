@@ -259,9 +259,10 @@ it('F18 R20, R21: giữ nguyên yêu cầu thì đính kèm được chép sang;
   const { h: c } = setup([{ id: 'c', uses: 'git.commit' }], [C1]);
   const sent: { sessionId: string; ids: readonly string[] }[] = [];
   const copied: string[] = [];
+  const dropped: string[] = [];
   c.rt.attachments = {
     send: (ids, { sessionId }, write) => write(() => void sent.push({ sessionId, ids })),
-    files: () => [], list: () => [], copy: (id) => (copied.push(id), ['01JF000000000000000000000A']),
+    files: () => [], list: () => [], copy: (id) => (copied.push(id), ['01JF000000000000000000000A']), drop: (ids) => void dropped.push(...ids),
   };
   const src = await create(c);
   await c.settle();
@@ -269,4 +270,9 @@ it('F18 R20, R21: giữ nguyên yêu cầu thì đính kèm được chép sang;
   await forkWith(c, src.id, { request: 'Việc khác' });
   expect(copied).toEqual([src.id]);
   expect(sent).toEqual([{ sessionId: kept.id, ids: ['01JF000000000000000000000A'] }]);
+  expect(dropped).toEqual([]);
+  // Không tạo được session → bỏ bản vừa chép.
+  c.rt.attachments.send = () => { throw new Error('kho'); };
+  await expect(fork(c, src.id)).rejects.toThrow('kho');
+  expect(dropped).toEqual(['01JF000000000000000000000A']);
 });

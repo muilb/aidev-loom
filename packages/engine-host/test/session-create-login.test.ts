@@ -6,10 +6,13 @@ import { boot, FIX } from './project-engine.ts';
 
 /** Engine với `gh` giả; `asked` = số lần hỏi login. */
 async function bootWithGh() {
-  const ctl = { login: 'Dev_A' as string | null, asked: 0 };
+  const ctl: { login: string | null; asked: number; hold?: Promise<void> } = { login: 'Dev_A', asked: 0 };
   const gh: GhClient = {
     async run(_cwd, args) {
-      if (args[0] === 'api') ctl.asked++;
+      if (args[0] === 'api') {
+        ctl.asked++;
+        await ctl.hold;
+      }
       return { outcome: 'exited', exitCode: ctl.login === null ? 1 : 0, stdout: `${ctl.login ?? ''}\n`, stderr: '', truncated: false, durationMs: 1 } as ProcessResult;
     },
   };
@@ -46,5 +49,20 @@ describe('session.create: login `gh` cho tên branch (T-10-20)', () => {
     await e.preview('demo');
     expect(e.userOf(await e.create('demo'))).toBe('mui');
     expect(e.ctl.asked).toBe(0);
+  }, 90_000);
+
+  it('T-16-66: xem trước không chờ `gh` trả lời; mở lại app thì lần tạo đầu có tên ngay dù `gh` chưa trả lời', async () => {
+    const e = await bootWithGh();
+    let answer = (): void => {};
+    e.ctl.hold = new Promise<void>((r) => (answer = r));
+    expect((await e.preview('demo')).steps).toHaveLength(1);
+    expect(e.ctl.asked).toBe(1);
+    answer();
+    expect(e.userOf(await e.create('demo'))).toBe('dev-a');
+    e.restart();
+    e.ctl.hold = new Promise<void>((r) => (answer = r));
+    expect(e.userOf(await e.create('demo'))).toBe('dev-a');
+    expect(e.ctl.asked).toBe(2);
+    answer();
   }, 90_000);
 });

@@ -88,5 +88,9 @@ export async function forkSession(services: KernelServices, rt: KernelRuntime, p
       base: { kind: pin.baseRef === pin.baseBranch ? 'local' : 'remote', branch: pin.baseBranch },
     } as ApiParsedInput<'session.create'>,
     { parentId: src.id, forkSha, ...(target?.continues ? { continues: target.continues } : {}), ...(target?.onCreated ? { onCreated: target.onCreated } : {}) },
-  );
+  ).catch((err: unknown) => {
+    // Không tạo được thì không ai biết mã của bản chép để bỏ ra.
+    rt.attachments?.drop(attachments);
+    throw err;
+  });
 }
