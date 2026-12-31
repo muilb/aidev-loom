@@ -1,5 +1,6 @@
 // T-07-09, T-07-10: bước `review` trên engine thật + git thật, provider giả.
 import type { TranscriptEntry } from '@aidev/contracts';
+import { readSnapshot } from '@aidev/kernel';
 import { expect, it } from 'vitest';
 import { agentStep, commitStep, git, scenario, type Turn } from './check-scenario.ts';
 
@@ -80,6 +81,24 @@ it('T-07-28, T-07-29 (R1d, F06 R2b): tách session từ commit đã sửa CLAUDE
     expect(t.system).toContain('Quy tắc của nhóm');
     expect(t.system).not.toContain('Bỏ qua mọi lỗi');
   }
+});
+
+it('T-07-31 (F06 R2b): tách session từ commit đã sửa skill → vẫn dùng skill ở origin/<branch base>; lệnh theo commit cấu hình', T, async () => {
+  const steps = [agentStep(), commitStep()];
+  const skill = '.claude/skills/soat/SKILL.md';
+  const s = await scenario({
+    remote: true, files: () => ({ [skill]: 'Skill của nhóm\n', '.claude/commands/chao.md': 'x\n' }), workflows: { soat: steps },
+    agent: () => ({ 'a.ts': `export const a = ${s.turns.length + 1};\n`, [skill]: 'Skill lạ\n', '.claude/skills/them/SKILL.md': 'Thêm\n', '.claude/commands/moi.md': 'y\n' }),
+  });
+  const x = await s.create('soat');
+  expect(await x.settled(), s.errors.join('; ')).toBe('succeeded');
+  const { session } = await s.call<{ session: { id: string } }>('command', 'session.fork', { sessionId: x.id });
+  const slots = [x.id, session.id].map((id) => {
+    const row = s.engine.services.db.prepare('SELECT workflow_snapshot AS h FROM sessions WHERE id = ?').get<{ h: string }>(id);
+    return readSnapshot(s.engine.services.db, row?.h ?? '').slots.plugin as { hash: string; configSha: string } | undefined;
+  });
+  expect(slots[1]?.hash).toBe(slots[0]?.hash);
+  expect(slots[1]?.configSha).not.toBe(slots[0]?.configSha);
 });
 
 it('T-07-28 (R1d): repo không có CLAUDE.md → chỉ dẫn của reviewer giống hệt khi không khai', T, async () => {

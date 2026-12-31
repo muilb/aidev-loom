@@ -45,7 +45,7 @@ export type SessionBase = z.infer<typeof SessionBaseSchema>;
  *   lạ là `requires_unmet`, không phải lý do này; review #219);
  * - `project_required` (workflow `workspace: worktree` không có project; không có project thì không qua các bước trên) →
  *   `identity_missing` (thiếu danh tính git cho workflow có bước ghi file, F10 R4) → tham số (`fieldErrors`) → budget →
- *   resolve agent → `team_rules_unreadable` (có bước `project_instructions: true` mà không đọc được `CLAUDE.md` ở branch base, F07 R1d).
+ *   resolve agent → `team_rules_unreadable` (có bước dùng `CLAUDE.md` hoặc skill của repo mà không đọc được ở branch base, F06 R2b, F07 R1d).
  */
 export const SESSION_CREATE_BLOCK_REASONS = [
   'base_unavailable',

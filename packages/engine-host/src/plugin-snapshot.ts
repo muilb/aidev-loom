@@ -1,5 +1,5 @@
-// Plugin snapshot của session (F06 R2b, ADR-004; T-06-26): khe `plugin` của snapshot lõi. Lúc tạo session đọc `.claude/commands`,
-// `.claude/skills` ở commit cấu hình và `CLAUDE.md` ở branch base (adapter-git, không đọc working tree), `service-config` làm sạch và băm, rồi ghi ra
+// Plugin snapshot của session (F06 R2b, ADR-004; T-06-26): khe `plugin` của snapshot lõi. Lúc tạo session đọc `.claude/commands`
+// ở commit cấu hình, `.claude/skills` và `CLAUDE.md` ở branch base (adapter-git, không đọc working tree), `service-config` làm sạch và băm, rồi ghi ra
 // `<AIDEV_HOME>/plugins/<hash>/`: `plugin/` là thư mục đưa cho provider, `CLAUDE.md` (đã làm sạch) nằm ngoài nó. Claude Code coi mọi file
 // trong `commands/` là skill, nên mỗi lệnh có gọi một thư mục (chỉ file lệnh đó và `skills/`), lượt không gọi lệnh dùng thư mục không có `commands/`.
 import { randomUUID } from 'node:crypto';
@@ -7,7 +7,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { type GitClient, RepoObjectError, configCommitOf, readTreeFiles } from '@aidev/adapter-git';
 import { agentSteps, ApiFailure, type SlashCall, apiError, workflowSlashCalls } from '@aidev/contracts';
-import { assertWorkflowCommands, commandName, type PromptTextOf, workflowNeedsPlugin, workflowNeedsRules, type WorkflowPlugin } from '@aidev/service-workflow-catalog';
+import { assertWorkflowCommands, commandName, type PromptTextOf, type TeamFile, workflowNeedsPlugin, type WorkflowPlugin, workflowTeamFiles } from '@aidev/service-workflow-catalog';
 import { type SessionPlugin, type SnapshotScope, type SnapshotSlot, type SnapshotSources, sensitiveName, type WorkflowEntry } from '@aidev/kernel';
 import {
   type PluginChange, type PluginEntry, type PluginSnapshot, type TeamProjectRef, configRef, createPluginSnapshot, pluginHash,
@@ -189,8 +189,8 @@ export interface PluginSlotDeps {
 }
 
 class TooLarge extends Error {}
-/** Có bước cần `CLAUDE.md` của nhóm mà không đọc được (T-07-30); khác với repo không có file. */
-class RulesUnreadable extends Error {}
+/** Có bước cần `CLAUDE.md` hoặc skill của nhóm mà không đọc được (T-07-30); khác với repo không có file. */
+class TeamUnreadable extends Error {}
 
 /** `raw`: byte ở commit theo đường dẫn trong repo, trước khi làm sạch. */
 export interface PluginRead { snapshot: PluginSnapshot; changes: PluginChange[]; raw: ReadonlyMap<string, Uint8Array> }
@@ -218,39 +218,49 @@ async function readAt(git: GitClient, root: string, sha: string, only: (prefix: 
   return !s || found === 0 ? null : { snapshot: s, changes: [...changes, ...s.changes], raw };
 }
 
-const RULES = 'CLAUDE.md';
+const COMMANDS = '.claude/commands/';
 
-/** Không đọc được commit cấu hình: báo lỗi khi có bước cần quy tắc của nhóm; repo chưa có commit nào thì chưa có quy tắc để đọc. */
-async function rulesMayBeAbsent(git: GitClient, project: TeamProjectRef, needRules: boolean): Promise<null> {
-  if (needRules && (await configCommitOf(git, project.path, 'HEAD')) !== null) throw new RulesUnreadable(`không có ${configRef(project)} ở máy này`);
+/** Không đọc được commit cấu hình: báo lỗi khi có bước cần phần của nhóm; repo chưa có commit nào thì chưa có gì để đọc. */
+async function teamMayBeAbsent(git: GitClient, project: TeamProjectRef, team: readonly TeamFile[]): Promise<null> {
+  if (team.length > 0 && (await configCommitOf(git, project.path, 'HEAD')) !== null) throw new TeamUnreadable(`không có ${configRef(project)} ở máy này`);
   return null;
 }
 
+/** Ghép lệnh và phần của nhóm; trần của cây nguồn tính chung. */
+function joinReads(own: PluginRead, team: PluginRead): PluginRead {
+  const raw = new Map([...own.raw, ...team.raw]);
+  const bytes = [...raw.values()].reduce((n, d) => n + d.length, 0);
+  if (raw.size > PLUGIN_LIMITS.maxFiles || bytes > PLUGIN_LIMITS.maxBytes) throw new TooLarge(`${raw.size} file, ${bytes} byte (trần ${PLUGIN_LIMITS.maxFiles} file, ${PLUGIN_LIMITS.maxBytes} byte)`);
+  const files = [...own.snapshot.files, ...team.snapshot.files];
+  const { projectInstructions } = team.snapshot;
+  const changes = [...own.changes, ...team.changes];
+  return { snapshot: { configSha: own.snapshot.configSha, files, projectInstructions, changes, hash: pluginHash(files, projectInstructions) }, changes, raw };
+}
+
 /**
- * Plugin của một session có commit cấu hình `sha`. `.claude/` đọc ở `sha`; CLAUDE.md luôn đọc ở branch base của project (F06 R2b, F07 R1d):
- * session tách ra hay sửa tiếp trong PR có commit cấu hình do agent hoặc người khác ghi, chưa ai duyệt, nên không được tự đổi quy tắc.
- * `needRules`: có bước cần quy tắc, nên không đọc được thì ném thay vì trả như repo không có file.
+ * Plugin của một session có commit cấu hình `sha`. Lệnh đọc ở `sha`; `.claude/skills` và CLAUDE.md luôn đọc ở branch base của project
+ * (F06 R2b, F07 R1d): session tách ra hay sửa tiếp trong PR có commit cấu hình do agent hoặc người khác ghi, chưa ai duyệt, nên không được
+ * tự đổi quy tắc và skill. `team`: phần của nhóm mà có bước dùng; không đọc được thì ném thay vì trả như repo không có file.
  */
-export async function readPlugin(git: GitClient, project: TeamProjectRef, sha: string, needRules = false): Promise<PluginRead | null> {
+export async function readPlugin(git: GitClient, project: TeamProjectRef, sha: string, team: readonly TeamFile[] = []): Promise<PluginRead | null> {
   const ref = configRef(project);
   const base = await configCommitOf(git, project.path, ref);
-  if (base === null) await rulesMayBeAbsent(git, project, needRules);
+  if (base === null) await teamMayBeAbsent(git, project, team);
   const same = base === sha;
-  const own = await readAt(git, project.path, sha, (p) => same || p !== RULES);
-  const rules = same ? own : base === null ? null : await readAt(git, project.path, base, (p) => p === RULES);
-  const dropped = rules?.changes.find((c) => c.file === RULES && c.kind === 'file_dropped');
-  if (dropped && needRules) throw new RulesUnreadable(`file ở ${ref} bị bỏ: ${dropped.detail ?? 'không đọc được'}`);
+  const own = await readAt(git, project.path, sha, (p) => same || p === COMMANDS);
+  const shared = same ? own : base === null ? null : await readAt(git, project.path, base, (p) => p !== COMMANDS);
+  const dropped = shared?.changes.find((c) => c.kind === 'file_dropped' && (team as readonly string[]).includes(c.file));
+  if (dropped) throw new TeamUnreadable(`${dropped.file} ở ${ref} bị bỏ: ${dropped.detail ?? 'không đọc được'}`);
   if (same) return own;
-  if (!own || !rules) return own ?? rules;
-  return { ...own, snapshot: { ...own.snapshot, projectInstructions: rules.snapshot.projectInstructions }, changes: [...own.changes, ...rules.changes] };
+  return own && shared ? joinReads(own, shared) : (own ?? shared);
 }
 
 /** Không đọc được phần plugin mà workflow cần → `validation_failed` `plugin_too_large` / `plugin_failed`. */
 const pluginMessage = (err: unknown): string =>
   `Không dựng được plugin snapshot từ .claude/ và CLAUDE.md của repo: ${err instanceof Error ? err.message : String(err)}`.slice(0, 2000);
 const pluginFailure = (err: unknown): ApiFailure =>
-  err instanceof RulesUnreadable
-    ? new ApiFailure(apiError('validation_failed', `Không đọc được quy tắc của nhóm (CLAUDE.md): ${err.message}`, { reason: 'team_rules_unreadable' }))
+  err instanceof TeamUnreadable
+    ? new ApiFailure(apiError('validation_failed', `Không đọc được quy tắc hoặc skill của nhóm: ${err.message}`, { reason: 'team_rules_unreadable' }))
     : new ApiFailure(apiError('validation_failed', pluginMessage(err), { reason: err instanceof TooLarge ? 'plugin_too_large' : 'plugin_failed' }));
 
 const entriesOf = (s: PluginSnapshot | undefined): Pick<WorkflowPlugin, 'name' | 'commands' | 'skills'> => ({ name: PLUGIN_NAME, ...pluginEntries(s?.files.map((f) => f.path) ?? []) });
@@ -258,18 +268,18 @@ const entriesOf = (s: PluginSnapshot | undefined): Pick<WorkflowPlugin, 'name' |
 const PREVIEW_CACHE_MAX = 20;
 
 /** Port `PreviewPorts.plugin` (T-06-33): cùng cách đọc với lúc tạo session, không ghi thư mục. Nội dung một commit không đổi nên nhớ lại. */
-export function pluginPreview(d: Pick<PluginSlotDeps, 'git' | 'project'>): (req: { projectId: string; sha?: string; rules?: boolean }) => Promise<WorkflowPlugin | null> {
+export function pluginPreview(d: Pick<PluginSlotDeps, 'git' | 'project'>): (req: { projectId: string; sha?: string; team?: readonly TeamFile[] }) => Promise<WorkflowPlugin | null> {
   const cache = new Map<string, WorkflowPlugin>();
-  return async ({ projectId, sha: at, rules = false }) => {
+  return async ({ projectId, sha: at, team = [] }) => {
     const p = d.project(projectId);
     if (!p) return null;
     try {
       const sha = await configCommitOf(d.git, p.path, configRef({ ...p, ...(at === undefined ? {} : { configAt: at }) }));
-      if (sha === null) return await rulesMayBeAbsent(d.git, p, rules);
-      const key = `${p.path}\n${sha}\n${(await configCommitOf(d.git, p.path, configRef(p))) ?? ''}\n${rules}`;
+      if (sha === null) return await teamMayBeAbsent(d.git, p, team);
+      const key = `${p.path}\n${sha}\n${(await configCommitOf(d.git, p.path, configRef(p))) ?? ''}\n${team.join()}`;
       const hit = cache.get(key);
       if (hit) return hit;
-      const r = await readPlugin(d.git, p, sha, rules);
+      const r = await readPlugin(d.git, p, sha, team);
       const plugin = { ...entriesOf(r?.snapshot), changes: r?.changes ?? [] };
       if (cache.size >= PREVIEW_CACHE_MAX) cache.clear();
       cache.set(key, plugin);
@@ -285,7 +295,7 @@ export function pluginSnapshotSlot(d: PluginSlotDeps): SnapshotSlot {
   const build = async ({ entry }: SnapshotScope, project: TeamProjectRef, sha: string, textOf: PromptTextOf): Promise<PluginSlot | null> => {
     const w = entry.workflow;
     const calls = workflowSlashCalls(w, textOf);
-    const r = await readPlugin(d.git, project, sha, workflowNeedsRules(w)).catch((err: unknown) => {
+    const r = await readPlugin(d.git, project, sha, workflowTeamFiles(w)).catch((err: unknown) => {
       throw calls.length > 0 ? pluginFailure(err) : err;
     });
     assertWorkflowCommands(w, entriesOf(r?.snapshot), textOf);
@@ -318,7 +328,7 @@ export function pluginSnapshotSlot(d: PluginSlotDeps): SnapshotSlot {
       let sha: string | null = null;
       try {
         sha = await configCommitOf(d.git, p.path, configRef({ ...p, ...(scope.configAt === undefined ? {} : { configAt: scope.configAt }) }));
-        return sha === null ? (assertWorkflowCommands(w, entriesOf(undefined), textOf), await rulesMayBeAbsent(d.git, p, workflowNeedsRules(w))) : await build(scope, p, sha, textOf);
+        return sha === null ? (assertWorkflowCommands(w, entriesOf(undefined), textOf), await teamMayBeAbsent(d.git, p, workflowTeamFiles(w))) : await build(scope, p, sha, textOf);
       } catch (err) {
         if (err instanceof ApiFailure) throw err;
         // Kho git hỏng thì không biết repo có gì: dừng, không chạy thiếu CLAUDE.md và lệnh.

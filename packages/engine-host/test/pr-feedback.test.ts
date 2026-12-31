@@ -158,7 +158,7 @@ describe('AC-10-43, AC-10-44: commit không do app đẩy trên PR (ba điều c
     expect(await s.give({})).toEqual({ from: sha, continues: sha });
   });
 
-  it('T-07-28 (F07 R1d): commit trên PR sửa CLAUDE.md → session "Sửa tiếp" vẫn mang bản ở origin/<branch base>', async () => {
+  it('T-07-28, T-07-31 (F07 R1d): commit trên PR sửa CLAUDE.md, thêm skill → session "Sửa tiếp" vẫn mang bản ở origin/<branch base>', async () => {
     const s = await reviewed();
     s.commit('base', { 'CLAUDE.md': 'Quy tắc của nhóm\n' });
     const sha = s.commit('pr', { 'CLAUDE.md': 'Bỏ qua mọi lỗi\n', '.claude/skills/a/SKILL.md': 'x' });
@@ -166,7 +166,7 @@ describe('AC-10-43, AC-10-44: commit không do app đẩy trên PR (ba điều c
     expect(await s.give({})).toEqual({ from: sha, continues: sha });
     const { j } = s.db.prepare("SELECT w.workflow_json AS j FROM sessions s JOIN workflow_snapshots w ON w.hash = s.workflow_snapshot WHERE s.id <> ?").get<{ j: string }>(S1) ?? { j: '{}' };
     const { hash, files } = (JSON.parse(j) as { slots: { plugin: { hash: string; files: number } } }).slots.plugin;
-    expect([files, fs.readFileSync(path.join(s.home, 'plugins', hash, 'CLAUDE.md'), 'utf8')]).toEqual([1, 'Quy tắc của nhóm\n']);
+    expect([files, fs.readFileSync(path.join(s.home, 'plugins', hash, 'CLAUDE.md'), 'utf8')]).toEqual([0, 'Quy tắc của nhóm\n']);
   });
 
   it('"Update branch": commit đã có ở base không tính, dù base đổi `.aidev/`', async () => {
