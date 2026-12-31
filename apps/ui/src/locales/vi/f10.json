@@ -239,7 +239,7 @@
       "pr_not_open": "PR vừa đóng hoặc gộp nên chưa đăng gì.",
       "pr_unreadable": "Không đọc được PR nên chưa đăng gì.",
       "unconfirmed": "Chưa biết GitHub đã nhận hay chưa. GitHub có thể hiện chậm; đợi khoảng một phút rồi bấm Kiểm tra lại.",
-      "rejected": "GitHub từ chối nên chưa đăng gì: {{message}}"
+      "rejected": "GitHub từ chối nên chưa đăng gì. Bạn vẫn dùng được Sao chép Markdown ở tab Kiểm tra. GitHub báo: {{message}}"
     },
     "failed": "Chưa đăng được ({{code}}).",
     "loadFailed": "Không tải được các nhận xét ({{code}})."

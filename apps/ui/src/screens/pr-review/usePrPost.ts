@@ -24,7 +24,8 @@ export function usePrPost(sessionId: Id, onPosted: () => void) {
       engine.call('pr.review.post', {
         sessionId, items: items.map(({ id, text }) => ({ id, text })), summary, postId, previewHash: await sha256(prReviewHashInput(shown)), ...(allowNewCommits && { allowNewCommits: true as const }),
       }),
-    onSuccess: onPosted,
+    // `found`: bản đã lên PR là của lần trước; chữ vừa sửa thì chưa đăng, nên giữ lại.
+    onSuccess: ({ result }) => void (result === 'posted' && onPosted()),
     onError: () => void draft.refetch(),
   });
   return { draft, post };

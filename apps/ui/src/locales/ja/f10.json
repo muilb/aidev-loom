@@ -239,7 +239,7 @@
       "pr_not_open": "PR がクローズまたはマージされたため、投稿していません。",
       "pr_unreadable": "PR を読み込めないため、投稿していません。",
       "unconfirmed": "GitHub が受け付けたか確認できていません。表示が遅れることがあるため、1 分ほど待ってから「再確認」を押してください。",
-      "rejected": "GitHub に拒否されたため、投稿していません：{{message}}"
+      "rejected": "GitHub に拒否されたため、投稿していません。「チェック」タブの「Markdown をコピー」は使えます。GitHub の回答：{{message}}"
     },
     "failed": "投稿できませんでした（{{code}}）。",
     "loadFailed": "指摘を読み込めません（{{code}}）。"
