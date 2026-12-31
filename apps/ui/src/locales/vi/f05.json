@@ -522,5 +522,64 @@
       "file": "Dòng {{row}} của bảng đối chiếu ghi file {{path}} không có trong repo.",
       "heading": "Dòng {{row}} của bảng đối chiếu ghi mục \"{{heading}}\" không có trong {{path}}."
     }
+  },
+  "aiKit": {
+    "ask": "Nhờ AI đọc kit…",
+    "title": "Nhờ AI đọc kit",
+    "about": "Kit là nhiều lệnh, skill hay tài liệu đi cùng nhau. AI đọc cả kit rồi đề xuất các workflow nên có; bạn chọn từng mục để soạn.",
+    "place": "Kit nằm ở đâu",
+    "from": {
+      "repo": "Trong repo",
+      "attached": "Ngoài repo"
+    },
+    "groups": "File theo thư mục",
+    "root": "Thư mục gốc",
+    "inGroup_other": "{{on}} trên {{count}} file",
+    "picked_other": "Đã chọn {{n}} file.",
+    "over_other": "Đã chọn {{n}} file, tối đa {{max}}. Hãy bỏ bớt thư mục.",
+    "left_other": "Repo còn {{n}} file không hiện hết ở đây.",
+    "empty": "Chưa có lệnh, skill hay tài liệu Markdown nào được commit trong repo.",
+    "listFailed": "Chưa đọc được danh sách file trong repo (mã {{code}}).",
+    "outside": "Chọn tối đa {{files}} file chữ, tổng cộng {{chars}} ký tự.",
+    "outsideOver": "Kit lớn hơn thì commit vào repo, rồi chọn \"Trong repo\".",
+    "cancel": "Huỷ",
+    "submit": "Gửi cho AI",
+    "request_other": "Đọc kit này ({{count}} file) rồi đề xuất các workflow nên có.",
+    "tooLong": "Chưa gửi gì: đường dẫn của các file này dài quá một tin. Hãy bỏ bớt thư mục.",
+    "changed": "Chưa gửi gì: file trong repo vừa đổi. Hãy xem lại danh sách rồi gửi lại.",
+    "writing": "Đang viết danh sách workflow…",
+    "list": "Workflow nên có",
+    "pickOne": "Đây chưa phải bản nháp. Bấm \"Soạn\" ở từng mục để AI viết bản nháp của mục đó.",
+    "old": "Đã có danh sách mới hơn bên dưới.",
+    "files": "Từ: {{files}}",
+    "after": "Chạy sau: {{ids}}",
+    "fit": {
+      "fit": "Chuyển được trọn.",
+      "partial": "Chuyển được một phần.",
+      "none": "Không hợp để làm thành workflow."
+    },
+    "draft": "Soạn",
+    "draftOne": "Soạn {{title}}",
+    "itemTooLong": "Mục này dựa vào quá nhiều file nên không gửi được trong một tin. Hãy nhờ AI tách mục này ra.",
+    "checkFailed": "Chưa kiểm được file nguồn của danh sách (mã {{code}}).",
+    "broken": "Danh sách workflow này có chỗ sai:",
+    "fixMessage": "Danh sách workflow vừa rồi có chỗ sai. Sửa các lỗi sau rồi gửi lại cả danh sách:",
+    "problem": {
+      "duplicate_id": "Mục {{row}} trùng id \"{{name}}\" với mục khác.",
+      "unknown_file": "Mục {{row}} dựa vào file không có thật: {{name}}.",
+      "unknown_after": "Mục {{row}} chạy sau \"{{name}}\", nhưng danh sách không có mục này.",
+      "after_loop": "Mục {{row}} (\"{{name}}\") phải chờ chính nó."
+    },
+    "block": {
+      "unclosed": "Danh sách bị dừng giữa chừng, chưa viết xong.",
+      "several": "Câu trả lời có hơn một danh sách.",
+      "not_json": "Danh sách không đúng định dạng JSON.",
+      "shape": "Danh sách không đúng khuôn."
+    },
+    "message": {
+      "draft": "Soạn workflow \"{{title}}\" (id: {{id}}) theo danh sách vừa rồi. {{does}}",
+      "attached": "Dựa vào file đính kèm: {{files}}.",
+      "after": "Ghi trong mô tả của workflow: chạy sau {{ids}}, và cần kết quả gì từ đó."
+    }
   }
 }
