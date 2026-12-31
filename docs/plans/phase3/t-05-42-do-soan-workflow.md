@@ -1,6 +1,6 @@
 # T-05-42: đo soạn workflow với Claude thật
 
-Đo ngày 2026-12-31, ba lượt, đúng mức Owner cho phép. Kết luận: **khuôn "một khối JSON" dùng được, không cần đổi**. Có ba việc nên sửa trước khi viết giao diện, xem cuối trang.
+Đo ngày 2026-12-31, ba lượt, đúng mức Owner cho phép. Kết luận: **khuôn "một khối JSON" dùng được, không cần đổi**. Đặc tả sửa ba chỗ, xem bên dưới.
 
 ## Kết quả
 
@@ -25,11 +25,20 @@
 - **Nói rõ phần app không làm được:** nhắn lên kênh chat, đặt tiêu đề PR, chỉ định người duyệt, chặn cứng việc sửa code.
 - **Bảng đối chiếu đủ 13 bước.**
 
-## Cần sửa trước khi viết giao diện
+## Ba chỗ đã sửa trong đặc tả
 
-1. **Phần kèm sát trần.** Phần kèm dài khoảng 15 000 ký tự, trần đề xuất là 16 000. Riêng khuôn workflow và các bước đã là 12 072, vì có thêm bước `review` (lần đo đầu là 9 810). Repo có nhiều vai trò, check hay workflow sẽ vượt. Đề xuất: bỏ khỏi khuôn những chỗ AI không được dùng (`policy`, `agent`, `model`, `fanout`), không nâng trần.
-2. **Chạy thử phải điền tham số bắt buộc.** Bản kho hàng có tham số `ticket` bắt buộc, chạy thử không điền thì app báo `validation_failed` dù bản nháp đúng. Màn xem nháp phải tự điền giá trị mẫu, hoặc hỏi người dùng.
-3. **Phần kèm phải nói cách chạy của bước.** Lần đo này có thêm khoảng 10 dòng về `when`, `goto`, `{{…}}` và luật trước PR. Khuôn JSON không nói được các luật đó.
+1. **Phần kèm sát trần** (F04 R12). Phần kèm dài khoảng 15 000 ký tự trên trần 16 000. Riêng khuôn gần 12 000, vì có thêm bước `review` (lần đo đầu là 9 810). Repo có nhiều vai trò, check hay workflow sẽ vượt. Sửa: bỏ khỏi khuôn những chỗ AI không được dùng, không nâng trần.
+
+   | Khuôn | Ký tự |
+   |---|---|
+   | Như lúc đo | 11 994 |
+   | Bỏ `policy` và chỗ chọn model (`agent`) | 10 547 |
+   | Bỏ thêm phần chỉ dành cho chat | 10 499 |
+   | Bỏ thêm phần thừa, như số lớn nhất của kiểu số nguyên | 9 672 |
+
+   Cả phần kèm còn khoảng 12 500, tức dư 3 500 cho danh sách của repo lớn. Khuôn đã bỏ bớt **chưa thử lại** với Claude thật.
+2. **Chạy thử cần tham số bắt buộc** (F05 R12, AC-05-35). Bản kho hàng có tham số `ticket` bắt buộc; chạy thử không điền thì app báo `validation_failed` dù bản nháp đúng. Điền `KH-101` thì chạy tới cuối.
+3. **Phần kèm phải có luật chạy** (F04 R12). Lần đo này có thêm khoảng 10 dòng về `when`, `goto`, `{{…}}` và luật trước PR. Khuôn JSON không nói được các luật đó.
 
 ## Giới hạn của lần đo
 
