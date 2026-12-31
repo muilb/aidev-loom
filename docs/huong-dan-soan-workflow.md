@@ -1,15 +1,15 @@
 # Nhờ AI soạn workflow
 
-Workflow là file yml ghi các bước app chạy: agent viết code, app kiểm, bạn duyệt, tạo PR. Bạn không cần biết yml: kể việc bằng lời, AI viết nháp, bạn đọc rồi mới lưu. Chữ **đậm** là chữ trên màn hình của app.
+Workflow là file YAML ghi các bước app chạy: agent viết code, app kiểm, bạn duyệt, tạo PR (pull request: đề nghị gộp phần code đã sửa vào nhánh chung). Bạn không cần biết YAML: kể việc bằng lời, AI viết nháp, bạn đọc rồi mới lưu. Chữ **đậm** là chữ trên màn hình của app.
 
 ## 1. Soạn bản đầu tiên
 
-1. Vào **Workflows**, chọn project, bấm **Nhờ AI soạn**. App mở hộp **Session mới** với chat của project đó.
-2. Trong chat, nói việc bạn hay làm. Ví dụ:
+1. Vào **Workflows**, chọn project, bấm **Nhờ AI soạn**. App mở hộp **Session mới**, đã chọn sẵn chat của project đó.
+2. Gõ việc bạn hay làm vào ô yêu cầu rồi bấm **Bắt đầu**. Ví dụ:
 
    > Tôi hay phải sửa lỗi nhỏ. Agent sửa xong thì app chạy test. Test trượt thì quay lại sửa, tối đa hai lần. Trước khi tạo PR phải cho tôi xem.
 
-3. Bấm **Soạn workflow** cạnh ô nhập thay cho **Gửi**. Để trống ô nhập thì AI dùng những gì vừa nói trong chat.
+3. App mở chat và AI trả lời. Lúc này mới có nút **Soạn workflow** cạnh ô nhập: bấm nút đó thay cho **Gửi**. Để trống ô nhập thì AI dùng những gì vừa nói trong chat.
 4. Có nháp thì bấm **Xem bản nháp**. Lúc này chưa có file nào được tạo.
 
 Đang ở một chat có sẵn của project thì bấm luôn **Soạn workflow**, không cần qua màn Workflows. Chat không gắn project thì không có nút này.
@@ -34,7 +34,7 @@ Workflow là file yml ghi các bước app chạy: agent viết code, app kiểm
 2. Bấm **Lưu**. App hiện lại toàn văn và hỏi lần cuối. Đọc xong thì bấm **Đã đọc, lưu**.
 3. Bấm **Session mới**, chọn workflow vừa lưu. Lần đầu nên thử với một việc nhỏ.
 
-Workflow lưu trên máy bạn và dùng được cho mọi project. Muốn cả nhóm dùng chung thì bấm **Xuất YAML**, chọn thư mục `.aidev/workflows/` của repo, commit rồi đưa vào nhánh gốc của project. Mỗi người trong nhóm phải xem và tin cậy workflow đó một lần.
+Workflow lưu trên máy bạn và dùng được cho mọi project. Muốn cả nhóm dùng chung thì bấm **Xuất YAML**, chọn thư mục `.aidev/workflows/` của repo, commit rồi đưa vào nhánh gốc của project. Sau đó mỗi người mở **Projects**, vào **Tổng quan** của project, bấm **Fetch lại**, rồi xem và tin cậy workflow đó một lần.
 
 ## 4. Muốn sửa tay
 

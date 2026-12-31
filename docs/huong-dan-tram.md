@@ -15,11 +15,16 @@ Người giữ trạm làm theo **[Hướng dẫn người giữ trạm](../apps
 1. Giải nén bản cài.
 2. Chạy `station init` để tạo trạm, chỉ chỗ đặt dữ liệu và bản sao lưu.
 3. Cho trạm tự chạy khi bật máy, rồi mở tường lửa cho mạng nội bộ.
-4. Chạy `station status`: thấy trạm đang chạy là xong.
+4. Chạy `station status --data <thư mục dữ liệu>`: thấy trạm đang chạy là xong.
+
+Trong trang này, `<thư mục dữ liệu>` là thư mục đã chọn lúc tạo trạm, còn chữ `station` ở đầu lệnh gõ như sau:
+
+- **Windows:** `.\station`, trong thư mục chương trình.
+- **Linux:** `sudo -u aidev-station /opt/aidev-station/station`.
 
 ## 3. Mời một người
 
-Người giữ trạm chạy lệnh dưới đây, thay `<thư mục dữ liệu>` bằng thư mục đã chọn lúc tạo trạm. Windows gõ `.\station` trong thư mục chương trình:
+Người giữ trạm chạy:
 
 ```text
 station invite "Tên người đó" --data <thư mục dữ liệu>
@@ -43,7 +48,7 @@ Chưa ghép thì app không gửi gì về project đó lên trạm.
 
 | Bạn thấy | Làm gì |
 |---|---|
-| **Không liên lạc được với trạm** | Kiểm tra đang ở đúng mạng của nhóm và đúng địa chỉ. Vẫn không được thì nhờ người giữ trạm chạy `station status` |
+| **Không liên lạc được với trạm** | Kiểm tra đang ở đúng mạng của nhóm và đúng địa chỉ. Vẫn không được thì nhờ người giữ trạm chạy `station status --data <thư mục dữ liệu>` |
 | **Mã mời sai, đã dùng hoặc đã hết hạn** | Xin mã mới |
 | **Trạm đang dùng chứng chỉ khác…** | Chưa nối lại vội. Hỏi người giữ trạm có vừa chuyển máy hay tạo lại chứng chỉ không, rồi so dấu mới |
 | **App và trạm lệch phiên bản** | Màn hình ghi rõ bên nào cần cập nhật |

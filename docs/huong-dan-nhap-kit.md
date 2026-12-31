@@ -31,16 +31,22 @@ App không bao giờ ghi đè workflow hay prompt bạn đang có.
 
 | Bạn thấy | Nghĩa là | Làm gì |
 |---|---|---|
-| Lỗi có dấu ✕ | File sai, không nhập được. Các file khác vẫn nhập được | Báo người gửi kit, hoặc sửa file trong kit rồi nhập lại |
+| Dấu ✕ và **ô đánh dấu bị khoá** | File sai, không nhập được. Các file khác vẫn nhập được | Báo người gửi kit, hoặc sửa file trong kit rồi nhập lại |
 | **Bạn đã có workflow cùng id** | Trùng tên với workflow của bạn | Bỏ qua, hoặc đánh dấu rồi đổi id ở cột **Id sau khi nhập** |
 | **Trong kit có file khác cùng id** | Hai file trong kit trùng nhau | Đổi id của một file nếu muốn cả hai |
 | **Bạn đã có file prompt cùng tên mà nội dung khác** | Prompt trùng tên | Đổi id; app chép prompt sang thư mục riêng |
 | **Trùng workflow có sẵn của app** | Nhập nguyên id sẽ thay bản có sẵn | Đổi id thì mới nhập được |
-| **Vẫn nhập được, nhưng chưa chạy được ở project đang chọn…** | Project chưa có check, vai trò, lệnh hay skill mà workflow cần | Nhập được ngay; thêm phần thiếu vào project trước khi chạy |
+| **Vẫn nhập được, nhưng chưa chạy được ở project đang chọn…** (cũng có dấu ✕, nhưng vẫn đánh dấu được) | Project chưa có check, vai trò, lệnh hay skill mà workflow cần | Nhập được ngay; thêm phần thiếu vào project trước khi chạy |
 | **Chưa chép gì: thư mục kit vừa đổi** | File trong kit đổi sau lúc kiểm | Bấm **Kiểm lại** rồi chọn lại |
 
 ## 4. Kit dùng chung cho cả nhóm
 
-Chép thẳng các file vào `.aidev/workflows/` của repo, commit rồi đưa vào nhánh gốc của project, không cần **Nhập kit**. Mỗi người trong nhóm xem và tin cậy từng workflow một lần trên máy mình.
+Cách này không dùng **Nhập kit**, mà đưa file vào repo:
+
+1. Chép file workflow vào **ngay trong** `.aidev/workflows/`. App không đọc file workflow ở thư mục con của nó, nên file đang ở thư mục con thì đưa ra ngoài.
+2. File đuôi `.yml` thì đổi thành `.yaml`. Ở thư mục này app chỉ đọc đuôi `.yaml`.
+3. Chép kèm file prompt, giữ đúng đường dẫn tính từ file workflow, ví dụ `.aidev/workflows/prompts/sua-loi/sua.md`.
+4. Commit rồi đưa vào nhánh gốc của project.
+5. Sau đó mỗi người mở **Projects**, vào **Tổng quan** của project, bấm **Fetch lại**, rồi xem và tin cậy từng workflow một lần trên máy mình.
 
 <!-- Người sửa sau: chữ đậm chép từ apps/ui/src/locales/vi (f05, f12). Đặc tả: F05 R14. Phần kit là lệnh, skill, tài liệu có rồi thì sửa đoạn cuối mục 1. -->
