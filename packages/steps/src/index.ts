@@ -21,6 +21,8 @@ export { policyStep, runPolicyStep } from './policy/index.ts';
 export { evaluatePolicy, needsContent, policyGlob } from './policy/rules.ts';
 // F09 (T-09-06): `approval`, `input`.
 export { approvalKindOf, approvalStep, runApprovalStep, SCOPE_DRIFT_THRESHOLD, type ScopeDiffCapable, type ScopeDiffPort, scopeDriftOf, type ScopeDrift } from './approval/index.ts';
+export { contextGlob } from './review/context.ts';
+export { hideLfsPointers } from './review/lfs.ts';
 export { inputStep, runInputStep } from './input/index.ts';
 // F14 (T-14-08).
 export { decideStep, runDecideStep } from './decide/index.ts';

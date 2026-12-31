@@ -1,6 +1,6 @@
 // Nguồn workflow `user` và `project` (F05 R1, R3; 02 §3.9, §3.9b; T-05-02, T-05-19): engine-host đọc file qua `UserWorkflowSource`,
 // `ProjectWorkflowSource`; ở đây kiểm, gộp built-in < user < project, giữ danh sách file bị bỏ qua, cache theo nội dung đã đọc.
-import { ApiFailure, apiError, CHAT_WORKFLOW_ID, type WorkflowSkipped, type WorkflowSource } from '@aidev/contracts';
+import { ApiFailure, apiError, CHAT_WORKFLOW_ID, stepTextFiles, type WorkflowSkipped, type WorkflowSource } from '@aidev/contracts';
 import { usesWorktree } from '@aidev/kernel';
 import {
   type BuiltInCatalogDeps, type CatalogEntry, clean, invalidWorkflow, loadCatalog, notFound, type RejectedWorkflow, type SkipCause, type WorkflowCatalog, type WorkflowFile,
@@ -70,6 +70,13 @@ export function mergeLayers(layers: readonly (readonly CatalogEntry[])[]): Catal
   const count = new Map<string, number>();
   for (const e of all) count.set(e.workflow.id, (count.get(e.workflow.id) ?? 0) + 1);
   return all.map((e) => ({ ...e, overridden: (count.get(e.workflow.id) ?? 0) > 1, effective: last.get(e.workflow.id) === e }));
+}
+
+/** Các workflow của người dùng trỏ tới file `file` (`prompt_file`, `criteria_file`); có file workflow không đọc được thì không biết chắc → null. */
+export function promptUsers(view: CatalogView, file: string): string[] | null {
+  const key = (p: string) => p.replaceAll('\\', '/').toLowerCase();
+  if (view.skipped.some((s) => s.source === 'user')) return null;
+  return view.entries.filter((e) => e.source === 'user' && stepTextFiles(e.workflow).some((f) => key(f.path) === key(file))).map((e) => e.workflow.id);
 }
 
 /** Trần của `skipped`, không vượt schema của `workflow.list`: tên file do repo đặt, dài quá thì cắt chứ không làm hỏng output. */

@@ -13,6 +13,6 @@ export function LazyCodeEditor(props: CodeEditorProps) {
     </Suspense>
   );
 }
-export type { CodeEditorProps } from './CodeEditor.tsx';
+export type { CodeEditorProps, IssuePlace } from './CodeEditor.tsx';
 export type { CompletionPlace, Completions, EditorCompletion } from './setup.ts';
 export type { EditorIssue } from './text.ts';

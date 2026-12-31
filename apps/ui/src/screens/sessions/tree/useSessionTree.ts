@@ -6,6 +6,7 @@
 import type { ApiError, Id, SessionTree, SessionsTopicEvent, TreeFilter } from '@aidev/contracts';
 import { useQuery } from '@tanstack/react-query';
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { useDebounced } from '../../../components/useDebounced.ts';
 import { useEngine } from '../../../engine/EngineProvider.tsx';
 import { toApiError } from '../../../engine/transport.ts';
 import { folderCursor, mergePage } from './data.ts';
@@ -26,15 +27,6 @@ export interface SessionTreeData {
   loadMore(projectId: Id | null): void;
   /** Gọi lại `session.tree` (cùng bộ lọc). */
   reload(): void;
-}
-
-export function useDebounced<T>(value: T, ms: number): T {
-  const [v, setV] = useState(value);
-  useEffect(() => {
-    const id = setTimeout(() => setV(value), ms);
-    return () => clearTimeout(id);
-  }, [value, ms]);
-  return v;
 }
 
 /**

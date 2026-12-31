@@ -1,11 +1,11 @@
 // Workflow của người dùng (F05 R1, R3; T-05-19): `<AIDEV_HOME>/workflows/*.yaml` và file prompt dưới thư mục đó. Đọc lại mỗi lần hỏi, vì
-// người dùng sửa được file ngoài app (F05 R10); `service-workflow-library` giữ kết quả khi nội dung chưa đổi. Không tạo thư mục.
+// người dùng sửa được file ngoài app (F05 R10); `user-source.ts` giữ kết quả khi nội dung chưa đổi. Không tạo thư mục.
 import fs from 'node:fs';
 import path from 'node:path';
 import { UserWorkflowPathSchema, WORKFLOW_LIMITS, WORKFLOW_TRUST_LIMITS } from '@aidev/contracts';
 import type { PromptBlob, UserWorkflowSource } from '@aidev/service-workflow-catalog';
-import { type UserWorkflowText, userWorkflowSource } from '@aidev/service-workflow-library';
 import { badSegment, dirPromptFile, type PromptFileSource, promptText, readInside } from './prompt-files.ts';
+import { type UserWorkflowText, userWorkflowSource } from './user-source.ts';
 import { WORKFLOWS_DIR } from './workflows.ts';
 
 /** Nhiều hơn số dòng `workflow.list` trả được. */

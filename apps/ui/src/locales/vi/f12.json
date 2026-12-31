@@ -610,6 +610,11 @@
       "unknown": "Không rõ trạng thái đăng nhập"
     },
     "loginHint": "Cách đăng nhập:",
+    "modelsReading": "Đang đọc danh sách model…",
+    "modelsRereading": "Đang đọc lại danh sách model…",
+    "modelsNotReread": "Chưa đọc lại được danh sách model, đang hiện bản cũ. Model không còn dùng được thì lúc chạy sẽ báo lỗi.",
+    "modelsFallback": "Chưa đọc được danh sách model của tài khoản, đang dùng danh sách có sẵn. Vẫn nhập tay được.",
+    "modelsReadAt": "Danh sách model đọc lúc {{time}}.",
     "modelsError": "Không đọc được danh sách model; vẫn nhập tay được.",
     "rolesTitle": "Agent theo vai trò",
     "role": {
@@ -1490,6 +1495,10 @@
     "failed": "Không tin cậy được workflow (mã {{code}}).",
     "entry": {
       "trusted": "Đã tin cậy đúng nội dung ở commit cấu hình.",
+      "trustedUser": "Dùng được cho session mới.",
+      "trustedSaved": "Bản đã lưu dùng được cho session mới.",
+      "untrustedUser": "File khác bản app lưu hay bạn xác nhận gần nhất, có thể do sửa ngoài app: session chưa chạy được workflow này.",
+      "untrustedSaved": "Bản đang có trên đĩa khác bản app lưu hay bạn xác nhận gần nhất, có thể do sửa ngoài app: session chưa chạy được workflow này.",
       "untrusted": "Chưa tin cậy, hoặc đã đổi từ lần tin cậy trước: session chưa chạy được workflow này.",
       "loadError": "Không đọc được trạng thái tin cậy (mã {{code}}).",
       "open": "Xem và tin cậy",

@@ -63,7 +63,7 @@ export function useOtherWindowDrafts(projectId: string, enabled: boolean): boole
 const valid = (v: string | null | undefined): v is string => typeof v === 'string' && LOCATION_RE.test(v);
 
 /**
- * Đích gửi sang cửa sổ khác; `location` sai dạng → chỉ mở màn. Đích thẻ / project sai dạng, đích `event` (main chưa nhận)
+ * Đích gửi sang cửa sổ khác; `location` sai dạng → chỉ mở màn. Đích thẻ / project sai dạng, đích `event`, `plan` (main chưa nhận)
  * thì bỏ riêng phần đó (main từ chối cả lệnh nếu có phần sai). `projectId`: project có cửa sổ riêng đang mở thì main dùng cửa sổ đó (R26).
  */
 export function navigateTarget(
@@ -72,7 +72,7 @@ export function navigateTarget(
   const out: NavigateTarget = { screen };
   if (valid(location)) {
     out.location = location;
-    if (target && target.kind !== 'event' && valid(target.id)) out.target = { kind: target.kind, id: target.id };
+    if (target && target.kind !== 'event' && target.kind !== 'plan' && valid(target.id)) out.target = { kind: target.kind, id: target.id };
   }
   if (valid(projectId)) out.projectId = projectId;
   return out;

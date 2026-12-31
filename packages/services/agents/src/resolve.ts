@@ -6,7 +6,7 @@ import {
   AGENT_ROLES, DEFAULT_ROLE_ASSIGNMENTS, type AgentChoice, type AgentRef, type AgentResolution, type AgentRole, type AppSettings, type ModelInfo,
   type ProviderManifest, type ResolveSkipReason, type RoleAssignment, type RoleDefinition,
 } from '@aidev/contracts';
-import { type CapabilityRejection, diversityConflict, type ProviderRegistry, runsUnscoped, scopeRefusal } from '@aidev/kernel';
+import { type CapabilityRejection, diversityConflict, type ProviderRegistry, runsUnscoped, sameAgent, scopeRefusal } from '@aidev/kernel';
 
 /** Cấu hình agent của project đã đọc cho một lần resolve (`loadProjectLayer` của `project.ts`). */
 export interface ProjectAgentLayer {
@@ -47,6 +47,10 @@ export interface ResolveContext {
   chain?: readonly AgentRef[];
   /** Agent đã resolve của các vai trò base `implementer` trong cùng session (cho `diversity`). */
   implementers?: readonly ImplementerAgent[];
+  /** Agent của các reviewer đứng trước trong cùng bước `review`: luôn phải khác model, ở mọi mức `diversity`; cùng `family` thì được (F07 R5). */
+  peers?: readonly ImplementerAgent[];
+  /** Mức ghi trong bước `review`, thay mức của vai trò. */
+  diversity?: RoleAssignment['diversity'];
   /** Tầng project (T-12-20); vắng = không có project. */
   project?: ProjectAgentLayer;
 }
@@ -99,7 +103,7 @@ function effective(role: string, ctx: ResolveContext): Effective | null {
   return {
     base,
     chain,
-    diversity: own?.diversity ?? def?.diversity ?? baseA.diversity,
+    diversity: ctx.diversity ?? own?.diversity ?? def?.diversity ?? baseA.diversity,
     onUnavailable: own?.onUnavailable ?? def?.onUnavailable ?? baseA.onUnavailable ?? 'fail',
   };
 }
@@ -151,6 +155,9 @@ async function checkEntry(base: AgentRole, ref: AgentRef, ctx: ResolveContext, d
   if (base === 'reviewer') {
     const v = diversityViolation(diversity ?? 'model', cap.model, ref.provider, ctx.implementers ?? []);
     if (v) return v;
+    if (ctx.peers?.some((p) => sameAgent(p, { provider: ref.provider, model: cap.model.id }))) {
+      return { reason: 'diversity', detail: `${ref.provider}/${cap.model.id} đã dùng cho reviewer khác trong cùng bước` };
+    }
   }
   return { model: cap.model, unscoped: runsUnscoped(scope, cap.provider) };
 }

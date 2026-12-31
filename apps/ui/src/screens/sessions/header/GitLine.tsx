@@ -2,8 +2,8 @@
 // `GitLine` trong "Chi tiết" có branch đầy đủ, base `origin/<base> @ <sha>`, "base có
 // thể cũ", "Base đã tiến N commit" + file xung đột (engine gửi ≤ 5, còn lại đếm), link PR (chỉ `https://`, mở bằng trình
 // duyệt mặc định qua bridge), nút Mở thư mục (T-01-12). Chỉ hiện khi `SessionDetail.git` có giá trị (session có worktree).
-// `prUrl` null (compare / PR có URL không phải `https://`, branch đã đẩy mà remote không phải GitHub, hoặc chỉ có branch
-// local) → text từ event `pr_created` / `pushed` (`PrText.tsx`, T-03-29).
+// `prUrl` null (compare, PR có URL không phải `https://`, hoặc chỉ có branch local) → đọc event `pr_created` / `pushed`
+// (`PrText.tsx`, T-03-29; `PrCompare.tsx`, T-10-29).
 import { type ApiError, type SessionDetail, type SessionGitView } from '@aidev/contracts';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';

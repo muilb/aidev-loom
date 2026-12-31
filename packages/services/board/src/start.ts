@@ -30,6 +30,7 @@ export function createStart({ events }: BoardServices, deps: BoardDeps, { links,
     if (!move.ok) throw refusedMove(move.refusal);
     if (work === null) throw refusedMove('not_accepted');
     if (work.blocked !== null) throw boardFail('conflict', 'not_accepted', { blocked: work.blocked });
+    if (work.prBlock !== null) throw boardFail('conflict', work.prBlock);
     return work;
   }
 
@@ -65,7 +66,7 @@ export function createStart({ events }: BoardServices, deps: BoardDeps, { links,
     links.open({ token, projectId, cardId });
     let sessionId: string;
     try {
-      sessionId = await deps.sessions.create(input, work.forkFrom);
+      sessionId = await deps.sessions.create(input, work.forkFrom, work.continues);
     } catch (err) {
       giveBack(claim, projectId, cardId, err);
       throw err;

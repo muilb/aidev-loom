@@ -33,7 +33,11 @@ export function pathInside(root: string, rel: string, create = false): string {
     const s = statOf(dir);
     if (s && !s.isDirectory()) throw new UnsafePathError('Thư mục con không phải thư mục thật');
   }
-  return path.join(root, ...parts);
+  const file = path.join(root, ...parts);
+  // Tên ngắn 8.3 của Windows trỏ được tới file tên khác, kể cả file workflow: tên thật trên đĩa phải là tên được yêu cầu.
+  const there = [file, dir].find((p) => statOf(p)?.isSymbolicLink() === false);
+  if (there && fs.realpathSync.native(there).toLowerCase() !== there.toLowerCase()) throw new UnsafePathError('Tên file khác tên thật trên đĩa');
+  return file;
 }
 
 export interface FileWrite {

@@ -90,8 +90,9 @@ describe('service-workflow-catalog — nạp built-in (02 §3.9)', () => {
 
   it('AC-07-16, quy tắc 9: file nhạy cảm ghi thẳng trong context.files của review → lỗi; mẫu * và template để lúc chạy', () => {
     const issues = (...context: unknown[]) => workflowAgentIssues({ steps: [{ id: 'r', uses: 'review', with: { context } }] });
-    expect(issues({ text: '.env' }, { files: ['docs/a.md', '.env', 'config\\Key.PEM', '.env.example'] }, { files: ['a/.env.local/'] })).toEqual({
+    expect(issues({ text: '.env' }, { files: ['docs/a.md', '.env', 'config\\Key.PEM', '.env.example'] }, { files: ['a/.env.local/', 'docs/.ssh/config', '.env/a.md'] })).toEqual({
       'steps.0.with.context.1.files.1': 'sensitive_path', 'steps.0.with.context.1.files.2': 'sensitive_path', 'steps.0.with.context.2.files.0': 'sensitive_path',
+      'steps.0.with.context.2.files.1': 'sensitive_path', 'steps.0.with.context.2.files.2': 'sensitive_path',
     });
     expect(issues({ files: ['config/**', '**/*.pem', '{{params.f}}.env'] })).toEqual({});
     for (const bad of [null, 'x', { files: '.env' }, { files: [1] }]) expect(issues(bad)).toEqual({});
