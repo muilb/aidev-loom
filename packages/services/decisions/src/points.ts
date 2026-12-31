@@ -1,6 +1,6 @@
 // Bảng điểm quyết định built-in (F14 §4.4, R15, R22; ADR-010): ngưỡng + chế độ là hằng số trong code, đổi bằng ADR
-// kèm báo cáo eval (R20). Nơi gọi: `approval.scope_drift` ở bước `approval` (T-14-10), `review.finding_resolved` ở bước
-// `review` (T-07-17); các điểm khác chưa có nơi gọi.
+// kèm báo cáo eval (R20). Nơi gọi: `approval.scope_drift` ở bước `approval` (T-14-10), `review.*` ở bước `review`
+// (T-07-17, T-07-18); các điểm khác chưa có nơi gọi.
 import type { BuiltinDecisionPoint, Question, QuestionType } from '@aidev/contracts';
 
 export type PointMode = 'active' | 'shadow';

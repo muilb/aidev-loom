@@ -2,7 +2,7 @@
 // `findingsWrite` trong transaction kết quả bước, và dùng cùng cách nhận ra finding cũ (`existing`), nên hai nơi luôn khớp nhau.
 import { type Db, type Finding, FINDING_SEVERITIES, type FindingSeverity, IdSchema, type ReviewMerge, type ReviewReport, type ReviewThreshold } from '@aidev/contracts';
 import { normalizeFile } from '@aidev/kernel';
-import { type FindingRow, readFindings, severityRank } from './feedback.ts';
+import { type FindingRow, rankOf, readFindings, severityRank } from './feedback.ts';
 import { fingerprint } from './fingerprint.ts';
 import { existing } from './lifecycle.ts';
 
@@ -10,8 +10,6 @@ import { existing } from './lifecycle.ts';
 export const FAIL_WITHOUT_REASON = 'reviewer fail không nêu lý do';
 /** R5: cùng file, dòng cách nhau tới ngần này mà khác fingerprint thì chưa chắc là hai lỗi. */
 const NEAR_LINES = 10;
-
-const rank = (s: FindingSeverity): number => FINDING_SEVERITIES.indexOf(s);
 
 interface Reported {
   finding: Finding;
@@ -61,7 +59,7 @@ function withinThreshold(reported: readonly Reported[], t: ReviewThreshold): boo
   const worst = new Map<string, FindingSeverity>();
   for (const { key, dismissed, finding } of reported) {
     const before = worst.get(key);
-    if (!dismissed && (before === undefined || rank(finding.severity) < rank(before))) worst.set(key, finding.severity);
+    if (!dismissed && (before === undefined || rankOf(finding.severity) < rankOf(before))) worst.set(key, finding.severity);
   }
   const count = (s: FindingSeverity): number => [...worst.values()].filter((v) => v === s).length;
   return FINDING_SEVERITIES.every((s) => count(s) <= (t[`max_${s}`] ?? Infinity));

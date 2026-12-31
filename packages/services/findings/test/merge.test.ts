@@ -157,6 +157,33 @@ describe('cặp Jev thấy là một (F07 R5, T-07-18)', () => {
   });
 });
 
+describe('người dùng bỏ qua finding, hay vòng trước có finding nay đã gộp (F07 R5, R6, T-07-18)', () => {
+  const [a, b] = [said('null check'), said('missing null guard', { line: 14 })];
+  const state = (id: string | undefined) => all().find((r) => r.id === id)?.state;
+
+  it.each([['finding trùng', 1], ['finding được giữ', 0]] as const)('%s bị bỏ qua lúc review đang chạy → không gộp: nó vẫn là dismissed, finding kia còn mở', (_, i) => {
+    const ids = save([report(1, [a, b])]);
+    const { findings } = mergeReviews(db, S, [report(1, [a, b])], NO_MAJOR, [[0, 1]]);
+    expect(findings[1]?.sameAs).toBe(ids[0]);
+    mark(ids[i], 'dismissed');
+    db.prepare("INSERT INTO step_runs (id, session_id, step_id, attempt, iteration, state) VALUES ('rx', ?, 'review', 9, 1, 'failed')").run(S);
+    write(createFindingsPort({ db }).applyFindings({ id: 'rx', sessionId: S, stepId: 'review' } as StepRunRow, findings, 'full'));
+    expect([state(ids[i]), state(ids[1 - i])]).toEqual(['dismissed', 'open']);
+  });
+
+  it('R6: vòng trước báo hai finding, vòng này gộp lại làm một → vẫn là đúng những lỗi đó: kẹt', () => {
+    const stuck = () => {
+      db.prepare("UPDATE step_runs SET reason = 'step_failed', ended_at = 1").run();
+      return createFindingsPort({ db }).stuck({ id: `r${seq}`, sessionId: S, stepId: 'review' } as StepRunRow);
+    };
+    save([report(1, [a, b])]);
+    save([report(1, [a]), report(2, [b])], 'review', [[0, 1]]);
+    expect(stuck()).toBe(true);
+    save([report(1, [a, said('lỗi khác', { line: 40 })])]);
+    expect(stuck()).toBe(false);
+  });
+});
+
 it('openReviewFindings (R1): chỉ finding còn mở mà chính bước này đã báo, nặng trước, kèm id; đã bỏ qua hay đã xong thì không có', () => {
   const [minor, major, dismissed, resolved] = save([report(1, [said('nhẹ', { severity: 'minor' }), said('nặng'), said('bỏ qua'), said('xong')])]);
   save([report(1, [said('của bước khác')])], 'review2');
