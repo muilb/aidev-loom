@@ -60,6 +60,35 @@ export function storeSnapshot(services: KernelServices, sessionId: string, snap:
   services.db.prepare('UPDATE sessions SET workspace_json = ? WHERE id = ?').run(JSON.stringify(next), sessionId);
 }
 
+/** Một giá trị dùng chung cho các lượt cùng lúc: `open` trước lượt đầu, `close` sau lượt cuối. Lượt tới lúc đang `close` phải chờ (`ready`). */
+function shared<T>(open: () => Promise<T>, close: (v: T) => Promise<void>) {
+  let running = 0;
+  let value: Promise<T> | null = null;
+  let closing: Promise<void> | null = null;
+  const end = async (v: Promise<T>): Promise<void> => {
+    try {
+      await close(await v);
+    } finally {
+      value = closing = null;
+    }
+  };
+  return {
+    async ready(): Promise<void> {
+      while (closing) await closing;
+    },
+    async use<R>(fn: (v: T) => Promise<R>): Promise<R> {
+      running++;
+      const mine = (value ??= open());
+      try {
+        return await fn(await mine);
+      } finally {
+        running--;
+        if (running === 0) await (closing = end(mine));
+      }
+    },
+  };
+}
+
 export function createGitConfigGuard(d: { services: KernelServices; port: SessionWorktreePort; sessionId: string; ws: WorkspaceInfo }): GitConfigGuard {
   const { services, port, sessionId } = d;
   let failed: GitConfigFailure | null = null;
@@ -81,11 +110,6 @@ export function createGitConfigGuard(d: { services: KernelServices; port: Sessio
     return result.changes.length === 0 ? null : { cause: 'git_config_changed', message: describe(result), result };
   };
 
-  /** Số lượt đang chạy, ảnh chụp chung của chúng, và lần so đang dở (lượt mới phải chờ). */
-  let running = 0;
-  let shared: Promise<GitConfigSnapshot | null> | null = null;
-  let checking: Promise<void> | null = null;
-
   const capture = async (): Promise<GitConfigSnapshot | null> => {
     let snapshot: GitConfigSnapshot;
     try {
@@ -98,14 +122,9 @@ export function createGitConfigGuard(d: { services: KernelServices; port: Sessio
     return snapshot;
   };
 
-  const check = async (): Promise<void> => {
-    try {
-      const snapshot = await shared;
-      if (snapshot) failed = await enforce(snapshot);
-    } finally {
-      shared = checking = null;
-    }
-  };
+  const shot = shared(capture, async (snapshot) => {
+    if (snapshot) failed = await enforce(snapshot);
+  });
 
   const stop = (agent: Awaited<ReturnType<AgentGateway['run']>>['agent']) => ({
     ok: false as const, code: 'internal' as const, message: failed?.message ?? '', agent: agent ?? null,
@@ -120,16 +139,9 @@ export function createGitConfigGuard(d: { services: KernelServices; port: Sessio
         model: (role) => agents.model?.(role) ?? Promise.resolve(null),
         fallback: (role, reason, images) => agents.fallback?.(role, reason, images) ?? Promise.resolve(null),
         async run(req) {
-          while (checking) await checking;
+          await shot.ready();
           if (failed) return stop(null);
-          running++;
-          let res: Awaited<ReturnType<AgentGateway['run']>> | null = null;
-          try {
-            if (await (shared ??= capture())) res = await agents.run(req);
-          } finally {
-            running--;
-            if (running === 0) await (checking = check());
-          }
+          const res = await shot.use((snapshot) => (snapshot ? agents.run(req) : Promise.resolve(null)));
           return failed || !res ? stop(res?.agent ?? null) : res;
         },
       };
