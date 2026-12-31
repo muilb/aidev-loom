@@ -52,6 +52,15 @@ describe('dán bảng và ghép cột (T-17-93)', () => {
     expect(select('Hạn').value).toBe('append');
   });
 
+  it('R48: chuỗi giống khoá trong tên người và tên file bị che (T-17-93)', async () => {
+    view();
+    const key = `ghp_${'a1B2'.repeat(9)}`;
+    fireEvent.change(screen.getByLabelText('Mở file CSV hoặc Markdown', { selector: 'input' }), { target: { files: [new File([`Việc,Người phụ trách\nA,${key}\n`], `${key}.csv`)] } });
+    expect(await screen.findByText(/^File: /)).toBeTruthy();
+    expect(screen.getByRole('region', { name: 'Những người này là ai?' })).toBeTruthy();
+    expect(document.body.textContent).not.toContain(key);
+  });
+
   it('AC-17-59: file CSV Shift-JIS đọc đúng chữ; đổi bảng mã thì báo và đổi lại được', async () => {
     view();
     openFile(SJIS_CSV);

@@ -1,8 +1,9 @@
 // Bước hai: cách đọc, ghép cột, tên lạ và các hàng bị bỏ (F17 R47, R48; T-17-93).
-import { DRAFT_LIMITS, TABLE_LIMITS } from '@aidev/contracts';
+import { DRAFT_LIMITS, redactSecrets, TABLE_LIMITS } from '@aidev/contracts';
 import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { intlLocale, isLanguage } from '../../../i18n/i18n.ts';
+import { visibleName } from '../../sessions/common/visibleText.ts';
 import type { OpenedDrafts } from './draft-actions.ts';
 import {
   answerName, assignColumn, headerRows, keepRow, matchBlock, matchTable, readAgain, readChosen, sha256, sourceText,
@@ -54,7 +55,7 @@ export function TableMatch({ read: { text, encoding, damaged }, fileName, choice
   };
   return (
     <>
-      {fileName !== null && <p className="sh-hint">{t('table.fileName', { name: fileName })}</p>}
+      {fileName !== null && <p className="sh-hint">{t('table.fileName', { name: visibleName(redactSecrets(fileName)) })}</p>}
       <TableReadAs table={table} encoding={encoding} heads={heads} onChange={(c) => onChoices(readAgain(choices, c))} />
       {damaged && <p className="sh-warn-line">{t('table.damaged')}</p>}
       {table.rows.length > 0 && (
