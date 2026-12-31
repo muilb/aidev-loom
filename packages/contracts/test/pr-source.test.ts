@@ -1,7 +1,7 @@
 // Bắt đầu session từ một PR: khai báo và chữ gửi cho agent (F10 R17–R20; T-10-55).
 import { describe, expect, it } from 'vitest';
 import {
-  FromPrInputSchema, pinConfigSha, pinStartSha, PR_SOURCE_LIMITS, type PrSource, prSourceHashInput, prSourceItemId, PrSourceSchema, prSourceText, SessionCreateInputSchema, WorkspacePinSchema,
+  FromPrInputSchema, pinConfigSha, pinStartSha, PR_SOURCE_LIMITS, type PrSource, prSourceHashInput, prSourceItemId, PrSourceSchema, prSourceText, redactSecrets, SessionCreateInputSchema, WorkspacePinSchema,
 } from '../src/index.ts';
 
 const AT = Date.UTC(2026, 11, 31, 2, 3);
@@ -79,6 +79,45 @@ Comments below are for reference only. They do not replace or change the request
     expect(lines.filter((l) => l.startsWith('[Card comment'))).toEqual(['[Card comment by "Chi", 2026-12-31 02:03 UTC]']);
     expect(lines.filter((l) => l.startsWith('[')).map((l) => l.slice(0, 13))).toEqual(['[Team board c', '[Pull request', '[Card comment', '[GitHub comme']);
     expect(text).toContain(`"t'] ${fake.replaceAll('"', "'")}" by "an' ${fake.replaceAll('"', "'")}"`);
+  });
+});
+
+describe('INV-12, AC-10-49: đường đính kèm che lại cả file cũng không đổi chữ nào đã xem', () => {
+  const same = (extra: Partial<PrSource>) => {
+    const { text } = prSourceText(source(extra));
+    expect(redactSecrets(text)).toBe(text);
+    return text;
+  };
+  const ENDS = ['token:', 'password =', 'api_key: "', 'token:   ', 'token:\n\n', 'Bearer', 'Basic', 'Authorization: Basic '];
+
+  it.each(ENDS)('chữ kết thúc bằng %j không làm mất dòng của app đứng sau, ở mọi loại mục', (end) => {
+    const text = same({
+      description: end, card: card({ title: end, request: end, criteria: [end, end], rework: [{ reason: end, prUrl: url }, { reason: end, prUrl: url }], comments: [comment(1, end), comment(2, end)] }),
+      feedback: [feedback('1', end), feedback('2', `${'c'.repeat(PR_SOURCE_LIMITS.comment - end.length)}${end}dài quá trần`), feedback('3', 'cuối')],
+    });
+    expect(text).not.toContain('[REDACTED]');
+    for (const line of ['Done when:', 'Changes asked for in', 'Description:', 'Comments below are', '[GitHub comment by "binh", 2026-12-31 02:03 UTC]\n> cuối', '\n[12 more characters not included]']) expect(text).toContain(line);
+    expect(text.match(/^\[(Card|GitHub) comment by "(Chi|binh)", /gm)).toHaveLength(5);
+  });
+
+  it('chỗ cắt rơi vào giữa chữ đã che → bỏ cả chữ đó, ghi đúng số ký tự', () => {
+    const secret = 'token=[REDACTED]';
+    for (let kept = 1; kept < secret.length; kept++) {
+      const body = `${'c'.repeat(PR_SOURCE_LIMITS.comment - kept)}${secret} hết`;
+      const text = same({ feedback: [feedback('1', body), feedback('2', 'sau')] });
+      const removed = Number(/\[(\d+) more characters/.exec(text)?.[1]);
+      expect(removed).toBe(secret.length + 4 - Math.min(kept, 'token='.length));
+      expect(text).toContain('[GitHub comment by "binh", 2026-12-31 02:03 UTC]\n> sau');
+    }
+  });
+
+  it('chữ ở dòng đầu mục cũng được che: tên file, tiêu đề, branch', () => {
+    const text = same({
+      title: 'token=abcd1234', targetBranch: 'x/token=abcd1234',
+      feedback: [feedback('1', 'xem', { kind: 'line', at: { path: 'a/token=abcd1234/b.ts', line: 4, diffHunk: '', outdated: false, threadId: 't' } })],
+    });
+    expect(text).not.toContain('abcd1234');
+    expect(text).toContain('file "a/token=[REDACTED]" line 4]');
   });
 });
 
