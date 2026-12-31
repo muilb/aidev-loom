@@ -2,8 +2,8 @@
 // mà guard so khớp (02 §7.3 bước 2).
 import { BUILTIN_SENSITIVE_PATTERNS } from '@aidev/contracts';
 import { describe, expect, it } from 'vitest';
-import type { PathEnv } from '../src/guard/paths.ts';
-import { buildSensitiveSet, sensitiveName } from '../src/guard/sensitive.ts';
+import type { PathEnv } from '../src/paths.ts';
+import { buildSensitiveSet, sensitiveName } from '../src/sensitive.ts';
 
 const env: PathEnv = { cwd: 'C:\\wt', home: 'C:\\Users\\dev', realpath: (p) => p };
 

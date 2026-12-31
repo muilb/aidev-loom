@@ -51,6 +51,7 @@ describe('size-check', () => {
   it('bảng trần theo ADR-014 §4, lõi theo ADR-017, bundle renderer theo ADR-028, memory theo ADR-016, ADR-018, trạm theo ADR-025', () => {
     expect(PACKAGE_LOC_BUDGETS).toEqual({
       'packages/kernel': 9000,
+      'packages/guard': 1200,
       'packages/services/project': 1600,
       'packages/services/project-cleanup': 300,
       'packages/services/project-checks': 800,

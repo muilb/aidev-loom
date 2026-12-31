@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import type { AgentSkills } from '@aidev/contracts';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { toRulePath } from '../src/guard/deny-rules.ts';
+import { toRulePath } from '../../guard/src/deny-rules.ts';
 import type { AgentTurnRequest, SessionPlugin, StepType } from '../src/runner/index.ts';
 import { type ChatHarness, chatHarness } from './helpers/chat-harness.ts';
 import { manifest, reply, scriptedProvider, TEST_AGENT_STEP } from './helpers/fake-agent.ts';

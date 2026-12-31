@@ -13,7 +13,8 @@ export * from './scheduler/index.ts';
 export * from './runner/index.ts';
 export * from './budget/index.ts';
 export * from './recover/index.ts';
-export * from './guard/index.ts';
+// Lõi xuất lại nguyên phần guard: nơi khác không import thẳng `@aidev/guard` (ADR-038 §B1).
+export * from '@aidev/guard';
 export * from './chat/index.ts';
 export * from './human/index.ts';
 export { createDecisionProviderRegistry, type DecisionLedger, decisionLedger, type DecisionProviderRegistry } from './decider/index.ts';

@@ -5,6 +5,8 @@
 
 /packages/contracts/                  @muilb
 /packages/kernel/                     @muilb
+# ADR-038: phần an toàn tách từ lõi.
+/packages/guard/                      @muilb
 # ADR-013 §5, ADR-035: mọi package dịch vụ trừ /packages/services/views/ và /packages/services/session-views/ (mức 1); file chọn trường được che thì mức 2.
 /packages/services/session-views/src/git-config-failure.ts  @muilb
 /packages/services/settings/          @muilb

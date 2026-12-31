@@ -1,10 +1,10 @@
 // T-06-25: bước shell của chuỗi guard (02 §7.3, AC-06-17) — lõi quyết định theo kết quả của port `ShellInspector`.
 // Lexer thật nằm ở `adapters/isolation` (test riêng); ở đây dùng bộ kiểm giả trả kết quả định sẵn.
 import { describe, expect, it } from 'vitest';
-import { evaluateStatic, type ChainConfig } from '../src/guard/chain.ts';
-import { createToolGuard, type ShellInspection, type ShellInspector } from '../src/guard/index.ts';
-import { pathKey, type PathEnv } from '../src/guard/paths.ts';
-import { buildSensitiveSet } from '../src/guard/sensitive.ts';
+import { evaluateStatic, type ChainConfig } from '../src/chain.ts';
+import { createToolGuard, type ShellInspection, type ShellInspector } from '../src/index.ts';
+import { pathKey, type PathEnv } from '../src/paths.ts';
+import { buildSensitiveSet } from '../src/sensitive.ts';
 
 const existing = ['C:\\', 'C:\\aidev', 'C:\\aidev\\wt', 'C:\\aidev\\wt\\s1', 'C:\\aidev\\wt\\s1\\src', 'C:\\Users\\dev', 'C:\\Users\\dev\\.ssh', 'C:\\docs'];
 const exist = new Set(existing.map(pathKey));
