@@ -147,5 +147,6 @@ export interface ReviewGateway {
   }>;
   /** Finding `open` / `reopened` mà bước này đã báo ở các lần trước, có `id`. */
   open(): readonly Finding[];
-  merge(reports: readonly ReviewReport[], threshold: ReviewThreshold): ReviewMerge;
+  /** `same`: cặp trong `unsure` của lần gọi trước mà nay biết là một (T-07-18) → gộp vào một finding, tính ngưỡng một lần. */
+  merge(reports: readonly ReviewReport[], threshold: ReviewThreshold, same?: ReviewMerge['unsure']): ReviewMerge;
 }
