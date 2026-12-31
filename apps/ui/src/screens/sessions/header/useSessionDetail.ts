@@ -28,5 +28,7 @@ export function useSessionDetail(sessionId: Id) {
   return useQuery<SessionDetail>({
     queryKey: sessionKey(sessionId),
     queryFn: () => engine.call('session.get', { sessionId }),
+    // Event chỉ tới khi màn đang mở; quay lại phiên đã xem thì cache có thể cũ (`staleTime: Infinity`) → đọc lại.
+    refetchOnMount: 'always',
   });
 }
