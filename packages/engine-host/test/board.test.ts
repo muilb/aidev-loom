@@ -171,7 +171,7 @@ it('AC-17-22: cổng tạo session đọc tham số duyệt plan từ `implement
   expect([await port.hasPlanApproval(P, 'implement', null), await port.hasPlanApproval(P, 'chat', null)]).toEqual([true, false]);
   await expect(port.hasPlanApproval(P, 'khong-co', null)).rejects.toMatchObject({ error: { reason: 'workflow_not_found' } });
   const expectedWorkflow = { source: 'built-in' as const, hash: '0'.repeat(64) };
-  await expect(port.create({ workflowId: 'chat', projectId: P, title: 'Việc', request: 'x', expectedWorkflow }, null)).rejects.toMatchObject({ error: { code: 'conflict', reason: 'workflow_changed' } });
+  await expect(port.create({ workflowId: 'chat', projectId: P, title: 'Việc', request: 'x', expectedWorkflow }, null, null)).rejects.toMatchObject({ error: { code: 'conflict', reason: 'workflow_changed' } });
 });
 
 it('AC-17-09, AC-17-45: "Dừng hết" trên engine thật huỷ session từ thẻ và session sửa theo góp ý đang chạy, đang xếp hàng; giữ session chờ duyệt và session khác', async () => {
@@ -227,7 +227,9 @@ it('R23: lần sửa → xem bản workflow ở commit của session trước v�
   const port = sessionPort(dispatch, () => 1, { ids: () => [], stopStarting: () => undefined });
   expect(await port.hasPlanApproval('p', 'implement', 'S1')).toBe(true);
   const input = { workflowId: 'implement', title: 'Việc', request: 'x', params: {}, budget: { tokens: 5 }, expectedWorkflow: { source: 'project' as const, hash: 'f'.repeat(64) } };
-  expect(await port.create({ projectId: 'p', ...input }, 'S1')).toBe('S2');
+  expect(await port.create({ projectId: 'p', ...input }, 'S1', null)).toBe('S2');
+  // Sửa tiếp trong PR đang review không đi qua lệnh của màn hình (F10 R8b); máy chưa nối phần đó thì báo, không âm thầm mở PR mới.
+  await expect(port.create({ projectId: 'p', ...input }, 'S1', { prUrl: 'https://github.com/a/b/pull/1', branch: 'aidev/an/1', sha: 'a'.repeat(40) })).rejects.toMatchObject({ error: { code: 'unsupported' } });
   expect(seen.filter(([name]) => name !== 'workflow.preview')).toEqual([
     ['workflow.trustInfo', { projectId: 'p', id: 'implement', forkFrom: 'S1' }], ['workflow.trustInfo', { projectId: 'p', id: 'implement', forkFrom: 'S1' }],
     ['session.fork', { sessionId: 'S1', ...input }],

@@ -4,6 +4,7 @@ import type { ApprovalSummary } from '@aidev/contracts';
 import { useEffect, useRef } from 'react';
 import { useEngine } from '../engine/EngineProvider.tsx';
 import type { ShellApi } from './context.tsx';
+import { openBoardCard } from './open-card.ts';
 import { showSession } from './open-session.ts';
 import { type MainWindowNavigation, navigateTarget, windowNavBridge } from './window-bridge.ts';
 
@@ -35,7 +36,11 @@ function showApproval(shell: ShellApi, a: ApprovalRef): void {
  */
 export function openFromMain(shell: ShellApi, { screen, location, target, projectId }: MainWindowNavigation): void {
   if (screen === 'sessions' && location) showSession(shell, { id: location, projectId: projectId ?? null }, target);
-  else shell.navigate(screen, location, target);
+  else if (screen === 'board' && target?.kind === 'card') openBoardCard(shell, target.id, projectId);
+  else if (screen === 'workflows' && target?.kind === 'draft') {
+    if (projectId) shell.setExtra({ workflows: { projectId } });
+    shell.navigate(screen, undefined, { kind: 'draft', id: `${location ?? ''}-${target.id}` });
+  } else shell.navigate(screen, location, target);
 }
 
 export function useOpenOldest(shell: ShellApi): void {

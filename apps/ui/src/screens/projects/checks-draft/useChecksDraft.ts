@@ -1,10 +1,10 @@
 // Dữ liệu của phần "Đề xuất từ repo" (F08 R12–R14; T-08-31): bản đề xuất, bản nháp đang sửa, lần kiểm bản nháp.
 import { CHECKS_DRAFT_LIMITS, utf8Bytes, type ApiOutput } from '@aidev/contracts';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
+import { useDebounced } from '../../../components/useDebounced.ts';
 import { useEngine } from '../../../engine/EngineProvider.tsx';
 import { toApiError } from '../../../engine/transport.ts';
 import { useDraft } from '../../../shell/drafts.ts';
-import { useDebounced } from '../../sessions/tree/useSessionTree.ts';
 
 /** Bản nháp giữ kèm bản đề xuất gốc: nguồn của từng lệnh và "Hoàn tác" cần tới nó. */
 export interface ChecksDraftValue {

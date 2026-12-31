@@ -6,10 +6,12 @@ import { cancelSession, cancelTurn } from './cancel.ts';
 import { submitInput } from './input.ts';
 import { pauseSession } from './pause.ts';
 import { sessionEvents, sessionTranscript } from './queries.ts';
+import { prContent } from '../session/git-view.ts';
+import { requireSessionRow } from '../session/repo.ts';
 import { runtimeOf } from '../session/runtime.ts';
 
 export { ABORT_GRACE_MS, emptyDir } from './agent-gateway.ts';
-export { diversityConflict } from './agent-fallback.ts';
+export { diversityConflict, sameAgent } from './agent-fallback.ts';
 export { cachePercent } from './turn-usage.ts';
 export { sessionEngine } from './engine.ts';
 export type { SessionEngine } from './engine.ts';
@@ -29,19 +31,20 @@ export type {
   StepContext, StepContextPorts, StepGatewayAt, StepGateways, StepProject, StepRegistry, StepResult, StepRunCause, StepSession,
   StepType, SessionWorkspace, WorkspaceHandle, SessionPlugin,
 } from './step-type.ts';
+export type { AttachmentPlace, AttachmentPort, ListedAttachment, StepAttachments, AttachmentFile } from './attachment-port.ts';
 export { frameData, renderTemplate, TemplateError } from './template.ts';
 export { ensureWorkspace, workspaceHandle } from './workspace.ts';
 export { storeSnapshot as storeGitConfigSnapshot } from './git-config-guard.ts';
 export { createGitGateway, GitGatewayError } from './git-gateway.ts';
 export type { GitGatewayDeps } from './git-gateway.ts';
-export type { PinnedWorktree, SessionGitPort } from './git-port.ts';
+export type { CreatePrPortRequest, PinnedWorktree, PrMade, SessionGitPort } from './git-port.ts';
 export { agentTrailers, prBody, readProvenance } from './git-provenance.ts';
 export { policyCheckedSha, policyIssues, withPolicySteps, type PolicyIssues } from './policy-gate.ts';
 export type { PrProvenance } from './git-provenance.ts';
 export { listTurnFiles, readTurn, readTurnText, redactDeep, transcriptDir, transcriptFile } from './transcript.ts';
 export type { TurnFile } from './transcript.ts';
 
-/** Đăng ký query `session.get` / `transcript` / `events`, `input.submit`, `session.resume`, `session.cancelTurn`, `session.cancel`, `session.pause` và bắt đầu nhận việc (scheduler nghe bus). Chưa gắn runtime → không làm gì. */
+/** Đăng ký query `session.get` / `transcript` / `events` / `prContent`, `input.submit`, `session.resume`, `session.cancelTurn`, `session.cancel`, `session.pause` và bắt đầu nhận việc (scheduler nghe bus). Chưa gắn runtime → không làm gì. */
 export function registerRunnerHandlers(router: KernelRouter): void {
   const engine = sessionEngine(router);
   const rt = runtimeOf(router.services);
@@ -49,6 +52,7 @@ export function registerRunnerHandlers(router: KernelRouter): void {
   router.handle('session.get', (input) => engine.detail(input.sessionId));
   router.handle('session.transcript', (input) => sessionTranscript(router.services, rt, input));
   router.handle('session.events', (input) => sessionEvents(router.services, input));
+  router.handle('session.prContent', (input) => prContent(requireSessionRow(router.services.db, input.sessionId).prOutputJson));
   router.handle('input.submit', (input) => submitInput(engine, router.services, input));
   router.handle('session.cancelTurn', (input) => cancelTurn(engine, router.services, input.sessionId));
   router.handle('session.cancel', (input) => cancelSession(engine, router.services, input.sessionId));

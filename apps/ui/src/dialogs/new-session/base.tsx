@@ -3,7 +3,7 @@
 // local → ô nhập tên; branch không có thì `workflow.preview` trả `not_found` và lỗi hiện tại ô (Q2-F02-1 phương án b).
 import type { ApiError, PreviewBase, Project, SessionBase, TeamRestrict, WorkflowPreview } from '@aidev/contracts';
 import { useTranslation } from 'react-i18next';
-import { useDebounced } from '../../screens/sessions/tree/useSessionTree.ts';
+import { useDebounced } from '../../components/useDebounced.ts';
 import { relativeAgo } from '../../shell/status/format.ts';
 import { useDraftState, type Draft } from './draft.ts';
 

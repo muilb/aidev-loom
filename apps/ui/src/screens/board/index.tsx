@@ -3,18 +3,21 @@ import type { ApiOutput, BoardSnapshot, BoardStatus } from '@aidev/contracts';
 import { createContext, useContext, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
+import { RenderGuard } from '../../components/RenderGuard.tsx';
 import { ScreenHead } from '../../components/ScreenHead.tsx';
 import { toApiError } from '../../engine/transport.ts';
-import { useShell } from '../../shell/context.tsx';
+import { useScreenTarget, useShell } from '../../shell/context.tsx';
 import { NoProjectGate } from '../../shell/screen-project/NoProjectGate.tsx';
 import { useScreenProject } from '../../shell/screen-project/useScreenProject.ts';
 import { useSettings } from '../settings/hooks.ts';
 import { waitingForMe } from './accept-model.ts';
 import { AcceptView } from './AcceptView.tsx';
+import { AddMenu } from './AddMenu.tsx';
 import { BoardColumns } from './BoardColumns.tsx';
 import { BoardSidebar } from './BoardSidebar.tsx';
 import { ConnectGuide } from './ConnectGuide.tsx';
 import { ConnectionBand } from './ConnectionBand.tsx';
+import { TableDrafts } from './drafts/TableDrafts.tsx';
 import { PlanView } from './plan/PlanView.tsx';
 import { RunButtons, WaitLine } from './RunBar.tsx';
 import { SprintButton } from './SprintButton.tsx';
@@ -61,6 +64,10 @@ function BoardView({ projectId, data: { board, local }, connected }: { projectId
   const me = useSettings().data?.board?.joined?.memberId ?? null;
   const [filter, setFilter] = useBoardFilter(board);
   const { page, open: openPage, close: closePage, buttons } = useBoardPage();
+  useScreenTarget('plan', projectId, () => openPage('plan'));
+  const { target } = useShell();
+  const wanted = target?.kind === 'card' ? target.id : '';
+  useScreenTarget('card', wanted, () => (closePage(), open(wanted)));
   return (
     <>
       <BoardSidebar board={{ sprints: board.sprints, filter, onChange: setFilter, sprintButton: <SprintButton projectId={projectId} board={board} readOnly={!connected} /> }} />
@@ -75,20 +82,24 @@ function BoardView({ projectId, data: { board, local }, connected }: { projectId
           <button type="button" className="sh-btn sh-btn-primary bd-add" disabled={!connected} onClick={() => open(NEW_CARD)}>
             {t('form.add')}
           </button>
+          <AddMenu projectId={projectId} button={buttons.table} onTable={() => openPage('table')} />
         </div>,
         head,
       )}
-      {page === 'accept' && <AcceptView projectId={projectId} board={board} readOnly={!connected} onClose={closePage} />}
-      {page === 'plan' && <PlanView projectId={projectId} board={board} local={local} me={me} offline={!connected} onClose={closePage} />}
-      {page === null && (
-      <div className={isOpen ? 'bd-body bd-body-open' : 'bd-body'} onKeyDown={onKeyDown}>
-        <div className="bd-main">
-          <SprintLine sprint={board.sprints.find((s) => s.id === filter.sprintId)} />
-          <BoardColumns projectId={projectId} board={board} local={local} shown={visibleCards(board.cards, filter, me)} sprintId={filter.sprintId} me={me} readOnly={!connected} openId={openId} onOpen={open} />
+      <RenderGuard area="main" resetKey={`${page ?? ''}:${openId ?? ''}`}>
+        {page === 'accept' && <AcceptView projectId={projectId} board={board} readOnly={!connected} onClose={closePage} />}
+        {page === 'plan' && <PlanView projectId={projectId} board={board} local={local} me={me} offline={!connected} onClose={closePage} />}
+        {page === 'table' && <TableDrafts projectId={projectId} members={board.members} onClose={closePage} />}
+        {page === null && (
+        <div className={isOpen ? 'bd-body bd-body-open' : 'bd-body'} onKeyDown={onKeyDown}>
+          <div className="bd-main">
+            <SprintLine sprint={board.sprints.find((s) => s.id === filter.sprintId)} />
+            <BoardColumns projectId={projectId} board={board} local={local} shown={visibleCards(board.cards, filter, me)} sprintId={filter.sprintId} me={me} readOnly={!connected} openId={openId} onOpen={open} />
+          </div>
+          {openId !== null && <OpenCard key={openId} projectId={projectId} openId={openId} local={local} board={board} readOnly={!connected} onOpen={open} onClose={close} />}
         </div>
-        {openId !== null && <OpenCard key={openId} projectId={projectId} openId={openId} local={local} board={board} readOnly={!connected} onOpen={open} onClose={close} />}
-      </div>
-      )}
+        )}
+      </RenderGuard>
     </>
   );
 }

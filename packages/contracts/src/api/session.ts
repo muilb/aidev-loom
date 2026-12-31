@@ -1,10 +1,12 @@
 // Command / query phía session (02 §11; F01 §6, F02 §6, F03 §6, F04 §6). Tên = khoá của object.
 import { z } from 'zod';
+import { AttachmentIdsSchema } from '../attachment.ts';
 import { CursorSchema, IdSchema, limitSchema, pageSchema } from '../common.ts';
 import { InputSubmitApprovalSchema } from '../human.ts';
 import { MAX_REQUEST_CHARS, ParamsSchema, StepIdSchema, WorkflowIdSchema, WorkflowSourceSchema } from '../workflow.ts';
-import { PrContentSchema } from '../workspace.ts';
+import { PrContentViewSchema } from '../workspace.ts';
 import { SessionRefSchema, endpoint } from './endpoint.ts';
+import { FromPrInputSchema } from './pr-source.ts';
 import { SessionLiveSchema } from './session-live.ts';
 import {
   DomainEventViewSchema,
@@ -84,11 +86,21 @@ export const SessionCreateInputSchema = z.strictObject({
   budget: BudgetInputSchema.optional(),
   /** Bản đã xem trước; bản ở base đã chốt khác → `conflict` reason `workflow_changed`. Vắng = không so (tin cậy vẫn kiểm). */
   expectedWorkflow: ExpectedWorkflowSchema.optional(),
-}).refine((i) => i.base === undefined || i.projectId !== undefined, { message: 'base_needs_project', path: ['base'] });
+  /** Bản nháp gắn vào yêu cầu; workflow `chat` thì gắn vào tin đầu (F18 §4.3). Sai → `ATTACHMENT_ERROR_REASONS`, không tạo session. */
+  attachments: AttachmentIdsSchema.optional(),
+  /** Bắt đầu từ một PR đang mở (F10 R17): code và điểm so do PR quyết định nên không đi cùng `base`. PR đã đổi → `PR_SOURCE_CHANGED`. */
+  fromPr: FromPrInputSchema.optional(),
+}).refine((i) => i.base === undefined || i.projectId !== undefined, { message: 'base_needs_project', path: ['base'] })
+  .refine((i) => i.fromPr === undefined || (i.projectId !== undefined && i.base === undefined), { message: 'from_pr_needs_project', path: ['fromPr'] });
 export type SessionCreateInput = z.input<typeof SessionCreateInputSchema>;
 
 /** Tin nhắn chat (F04 R3). */
-export const InputSubmitChatSchema = z.strictObject({ sessionId: IdSchema, text: z.string().trim().min(1).max(MAX_REQUEST_CHARS) });
+export const InputSubmitChatSchema = z.strictObject({
+  sessionId: IdSchema,
+  text: z.string().trim().min(1).max(MAX_REQUEST_CHARS),
+  /** Bản nháp gắn vào đúng tin này (F18 R13). Sai → `ATTACHMENT_ERROR_REASONS`, không gửi tin. */
+  attachments: AttachmentIdsSchema.optional(),
+});
 /** `input.submit` (Q-F09-2): dạng chat `{sessionId, text}` hoặc dạng approval `{approvalId, values}` (F09 R3), hai dạng `.strict()`. */
 export const InputSubmitSchema = z.union([InputSubmitChatSchema, InputSubmitApprovalSchema]);
 
@@ -209,5 +221,5 @@ export const sessionQueries = {
   'session.transcript': endpoint(SessionTranscriptInputSchema, SessionTranscriptOutputSchema),
   'session.events': endpoint(SessionEventsInputSchema, pageSchema(DomainEventViewSchema)),
   /** F10 R6d: nội dung PR ở bước `git.pr` gần nhất; null = kết quả không phải `compare`, hoặc dữ liệu cũ. */
-  'session.prContent': endpoint(SessionRefSchema, PrContentSchema.nullable()),
+  'session.prContent': endpoint(SessionRefSchema, PrContentViewSchema.nullable()),
 } as const;

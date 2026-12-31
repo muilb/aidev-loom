@@ -1,7 +1,7 @@
 // `workflow.validate` ở engine giả (F05 R4, R11; T-05-29). Không parse YAML: chỉ đọc các dòng viết theo kiểu của `yamlOf`, đủ để có vài
 // lỗi thường gặp với đúng mã, mức và dòng của `workflow-library/src/validate.ts`, `project-check.ts`. Gợi ý lấy tên gần nhất theo chữ chung.
 import {
-  ApiFailure, apiError, evalWhen, parseWhen, validateSessionInput, WORKFLOW_STEP_TYPES, type ApiOutput, type ApiParsedInput, type PreviewStep, type WorkflowDraftIssue,
+  aiDraftProblems, ApiFailure, apiError, evalWhen, parseWhen, validateSessionInput, WORKFLOW_STEP_TYPES, type ApiOutput, type ApiParsedInput, type PreviewStep, type Workflow, type WorkflowDraftIssue,
 } from '@aidev/contracts';
 import { labelsOf, parseSteps } from './dry-run/fake-yaml.ts';
 import { fileKey, readField } from './editor/yaml-text.ts';
@@ -16,6 +16,8 @@ export interface FakeValidateOptions {
   /** File prompt có trên đĩa. */
   hasPrompt(path: string): boolean;
 }
+
+const NO_CAP = { tokens: null, turns: null, minutes: null };
 
 interface FakeLine {
   text: string;
@@ -49,8 +51,8 @@ function valueOf(block: readonly FakeLine[], key: string) {
 
 function stepIssues(block: readonly FakeLine[], i: number, before: readonly string[], d: ApiParsedInput<'workflow.validate'>, o: FakeValidateOptions): Issue[] {
   const out: Issue[] = [];
-  const add = (severity: Issue['severity'], code: string, path: string[], at: ReturnType<typeof valueOf>, message: string, suggestion?: string) => {
-    if (at) out.push({ severity, code, path: ['steps', i, ...path], ...at.at, message, ...(suggestion === undefined ? {} : { suggestion }) });
+  const add = (severity: Issue['severity'], code: string, path: string[], at: ReturnType<typeof valueOf>, message: string, suggestion?: string, fault?: Issue['fault']) => {
+    if (at) out.push({ severity, code, path: ['steps', i, ...path], ...at.at, message, ...(suggestion === undefined ? {} : { suggestion }), ...(fault === undefined ? {} : { fault }) });
   };
   const [uses, goto, file, checks] = ['uses', 'goto', 'prompt_file', 'checks'].map((k) => valueOf(block, k));
   const types = WORKFLOW_STEP_TYPES.filter((t) => t !== 'policy');
@@ -60,7 +62,7 @@ function stepIssues(block: readonly FakeLine[], i: number, before: readonly stri
   if (uses?.raw !== 'check') return out;
   // Thiếu khoá: engine chỉ vào khoá cha gần nhất, tức là đầu bước.
   const start = { raw: '', at: { line: block[0]?.no ?? 1, column: 1, end: { line: block[0]?.no ?? 1, column: 1 } } };
-  if (!checks) add('error', 'invalid_with', ['with', 'checks'], start, 'Invalid input: expected array, received undefined');
+  if (!checks) add('error', 'invalid_with', ['with', 'checks'], start, 'Invalid input: expected array, received undefined', undefined, { kind: 'missing' });
   if (d.projectId === undefined) add('warning', 'checks_need_project', ['with', 'checks'], checks ?? start, 'chọn project để kiểm tên check');
   else if (checks) {
     const names = o.checks(d.projectId) ?? null;
@@ -81,7 +83,9 @@ function previewOf(yaml: string): PreviewStep[] {
   return parseSteps(yaml).map(({ id, uses, auto, when, onFail }) => ({ id, uses, auto, when, onFail, skipped: skipped(when) }));
 }
 
-const whole = (line: number, code: string, message: string, path: string[] = []): Output => ({ issues: [{ severity: 'error', code, path, line, column: 1, message }], steps: null });
+const whole = (line: number, code: string, message: string, path: string[] = []): Output => ({
+  issues: [{ severity: 'error', code, path, line, column: 1, message, ...(code === 'schema' ? { fault: { kind: 'missing' as const } } : {}) }], steps: null,
+});
 
 export function fakeValidate(d: ApiParsedInput<'workflow.validate'>, o: FakeValidateOptions): Output {
   if (d.projectId !== undefined && o.checks(d.projectId) === undefined) throw new ApiFailure(apiError('not_found', 'fake: project', { reason: 'project_not_found' }));
@@ -101,7 +105,19 @@ export function fakeValidate(d: ApiParsedInput<'workflow.validate'>, o: FakeVali
   if (d.source !== 'built-in' && lines.some(({ text }) => /^policy:/.test(text))) {
     issues.push({ severity: 'error', code: 'policy_unsupported', path: ['policy'], line: lines.find(({ text }) => /^policy:/.test(text))?.no ?? 1, column: 1, message: 'chưa hỗ trợ policy cấp workflow, hãy bỏ trường này' });
   }
+  // Luật riêng cho bản do AI viết: dùng đúng hàm của engine trên những trường đọc được ở đây.
+  const raws = steps.map((b, i) => ({ id: ids[i] ?? '', uses: valueOf(b, 'uses')?.raw ?? '', when: valueOf(b, 'when')?.raw, on_fail: valueOf(b, 'on_fail')?.raw, profile: valueOf(b, 'profile')?.raw, line: b[0]?.no ?? 1 }));
+  if (d.author === 'ai') {
+    const read = raws.map(({ id: step, uses, when, on_fail }) => ({ id: step, uses, with: {}, ...(when === undefined ? {} : { when }), ...(on_fail === 'continue' ? { on_fail } : {}) })) as Workflow['steps'];
+    for (const p of aiDraftProblems({ steps: read }, NO_CAP)) issues.push({ severity: 'error', code: p.code, path: p.path, line: raws[Number(p.path[1])]?.line ?? 1, column: 1, message: p.code });
+  }
+  const having = (has: (r: (typeof raws)[number]) => boolean) => raws.filter(has).map((r) => r.id);
+  const grants = {
+    edits: having((r) => r.profile === 'workspace-write'), prs: having((r) => r.uses === 'git.pr'), approvals: having((r) => r.uses === 'approval'),
+    promptFiles: [...new Set(steps.flatMap((b) => valueOf(b, 'prompt_file')?.raw ?? []))],
+  };
   return {
+    grants,
     issues: issues.sort((a, b) => rank(a) - rank(b) || a.line - b.line), steps: previewOf(d.yaml), params: paramsOf(d.yaml), labels: Object.fromEntries(parseSteps(d.yaml).flatMap((s) => (s.decide ? [[s.id, labelsOf(s)]] : []))),
   };
 }

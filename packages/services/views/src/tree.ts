@@ -7,12 +7,7 @@ import {
 import { branchOf, failInfo, type KernelRouter, type KernelServices } from '@aidev/kernel';
 import { createProjectStore, healthOf } from '@aidev/service-project';
 import { registerAuditViewHandlers } from './audit-list.ts';
-import { registerMemoryUsageViewHandlers } from './memory-usage.ts';
-import { registerGitConfigFailureHandlers } from './git-config-failure.ts';
-import { registerStepsViewHandlers } from './steps.ts';
 import { registerUsageReportHandlers } from './usage-report.ts';
-import { registerChecksViewHandlers, type CheckOutputPort } from './checks.ts';
-import { registerDiffViewHandlers, type DiffViewDeps } from './diff.ts';
 import { BRANCH_SQL, completeNodes } from './tree-links.ts';
 
 /** Dòng session đủ cho cây. Tiêu đề / id workflow đọc từ snapshot: `workflow_json` = canonical(`{workflow, source, isolationLevel}`). */
@@ -219,10 +214,6 @@ export interface SessionPort {
 export interface TreeViewDeps {
   /** Vắng = chưa nối module session → `rename / pin / archive` không được đăng ký (`unsupported` `not_implemented`). */
   sessions?: SessionPort;
-  /** Port diff + glob của policy (T-03-12 nối). Vắng → `session.diff` không được đăng ký (`unsupported` `not_implemented`). */
-  diff?: DiffViewDeps;
-  /** Đuôi output của check (T-03-12 nối). Vắng → `session.checks` vẫn trả kết quả, `outputTail: null`. */
-  checkOutput?: CheckOutputPort;
 }
 
 const ACTIVE: readonly SessionState[] = ['queued', 'running', 'waiting', 'paused'];
@@ -239,17 +230,10 @@ function upsertEvent(services: Pick<KernelServices, 'db'>, sessionId: string, se
 export function registerTreeViewHandlers(router: KernelRouter, deps: TreeViewDeps = {}): void {
   const { services } = router;
   router.handle('session.tree', (input) => sessionTree(services, input, deps.sessions));
-  // Dải bước màn session (F03 R2, T-03-09): đăng ký cùng read model session, engine-host không phải nối thêm.
-  registerStepsViewHandlers(router);
-  registerGitConfigFailureHandlers(router);
-  registerMemoryUsageViewHandlers(router);
   // Màn Audit (F13 R5, T-13-05): read model chỉ đọc `events`, đăng ký cùng chỗ để engine-host không phải nối thêm.
   registerAuditViewHandlers(router);
   // Báo cáo usage (F13 R7, T-13-08/09): đọc `agent_turns`, `decisions`, `memory_usage`.
   registerUsageReportHandlers(router);
-  // Tab Kiểm tra / thẻ duyệt (F03 R6, T-03-10): chỉ cần DB; đuôi output qua port tuỳ chọn.
-  registerChecksViewHandlers(router, deps.checkOutput);
-  if (deps.diff) registerDiffViewHandlers(router, deps.diff);
   // Chưa nối module session: không đăng ký → router trả `unsupported` reason `not_implemented` (giữ đúng hành vi
   // engine-host đang kiểm cho `session.rename`).
   const p = deps.sessions;
@@ -261,10 +245,10 @@ export function registerTreeViewHandlers(router: KernelRouter, deps: TreeViewDep
     if (!row) throw new ApiFailure(apiError('not_found', 'Không có session', { reason: 'session_not_found' }));
     return row;
   };
-  /** Ghi một cột rồi đẩy `sessions` (R12) và trả `session.get` của luồng A. */
-  const update = (id: string, column: 'title' | 'pinned' | 'archived', value: string | number) => {
+  /** Ghi cột hiển thị rồi đẩy `sessions` (R12) và trả `session.get` của luồng A. */
+  const update = (id: string, set: 'title = ?' | 'pinned = ?' | 'archived = 0, archived_at = NULL' | 'archived = 1, archived_at = COALESCE(archived_at, ?)', ...values: (string | number)[]) => {
     const row = exists(id);
-    services.db.tx(() => services.db.prepare(`UPDATE sessions SET ${column} = ? WHERE id = ?`).run(value, id));
+    services.db.tx(() => services.db.prepare(`UPDATE sessions SET ${set} WHERE id = ?`).run(...values, id));
     const node = upsertEvent(services, id, p);
     if (node) router.publish('sessions', [{ type: 'session_upsert', projectId: row.projectId, parentId: row.parentId, node }]);
     const session = p.detail(id);
@@ -272,11 +256,12 @@ export function registerTreeViewHandlers(router: KernelRouter, deps: TreeViewDep
     return { session };
   };
 
-  router.handle('session.rename', ({ sessionId, title }) => update(sessionId, 'title', title));
-  router.handle('session.pin', ({ sessionId, pinned }) => update(sessionId, 'pinned', pinned ? 1 : 0));
+  router.handle('session.rename', ({ sessionId, title }) => update(sessionId, 'title = ?', title));
+  router.handle('session.pin', ({ sessionId, pinned }) => update(sessionId, 'pinned = ?', pinned ? 1 : 0));
   router.handle('session.archive', async ({ sessionId, archived }) => {
     // AC-01-06: lưu trữ session đang chạy = huỷ (luồng A) rồi lưu trữ, trong cùng một lệnh. UI đã hỏi xác nhận.
     if (archived && ACTIVE.includes(exists(sessionId).state)) await p.cancel(sessionId);
-    return update(sessionId, 'archived', archived ? 1 : 0);
+    // Lúc lưu trữ là mốc tính hạn dọn đính kèm của chat (F18 R19).
+    return archived ? update(sessionId, 'archived = 1, archived_at = COALESCE(archived_at, ?)', services.now()) : update(sessionId, 'archived = 0, archived_at = NULL');
   });
 }

@@ -17,6 +17,10 @@ import { roleAssignment } from './resolve.ts';
 export interface ProjectRolesRead {
   items: readonly RoleDefinition[];
   errors: readonly ConfigFileError[];
+  /** Id mục sai có khai file hướng dẫn (F12 R6d); vắng = không có. */
+  rejected?: readonly string[];
+  /** File có mặt mà cả file không đọc được (YAML hỏng, `schema` sai hay mới hơn app). */
+  unreadable?: true;
   /** File ở working tree khác commit cấu hình (thay đổi chưa có hiệu lực). */
   uncommitted: boolean;
 }
@@ -27,6 +31,8 @@ export interface RolesPorts {
   projects(): readonly { id: string; name: string; overrides: readonly string[] }[];
   /** Vai trò của project; vắng (chưa nối git) hoặc `null` (chưa có commit cấu hình) = project không có vai trò. */
   projectRoles?(projectId: string, at?: string): Promise<ProjectRolesRead | null>;
+  /** Như `projectRoles` nhưng không xem file đã commit chưa (`uncommitted` luôn `false`): đủ để tìm vai trò đổi `base`, và rẻ hơn ba lần gọi git. Vắng = dùng `projectRoles`. */
+  committedRoles?(projectId: string): Promise<ProjectRolesRead | null>;
   /** Vai trò dùng ở bước agent của từng workflow (app + project); vắng = không đếm được (0). */
   workflowRoles?(): readonly (readonly string[])[];
 }
@@ -136,6 +142,7 @@ function itemOf(def: RoleDefinition, source: 'app' | 'project', projectId: strin
   return {
     id: def.id, base: def.base, source, projectId, label: def.label,
     ...(def.description !== undefined ? { description: def.description } : {}),
+    ...(def.instructions !== undefined ? { instructions: def.instructions } : {}),
     chain: def.chain ?? null,
     ...(def.diversity ? { diversity: def.diversity } : {}),
     ...(def.onUnavailable ? { onUnavailable: def.onUnavailable } : {}),
@@ -166,17 +173,19 @@ export async function listRoles(services: Pick<KernelServices, 'db' | 'events'> 
   });
   items.push(...appRoles.map((r) => itemOf(r, 'app', null, common(r.id))));
   const errors: RoleConfigError[] = [];
-  const targets = input.projectId !== undefined ? [input.projectId] : projects.map((p) => p.id);
-  const reads = await Promise.all(targets.map(async (id) => [id, (await ports.projectRoles?.(id)) ?? null] as const));
-  for (const [projectId, read] of reads) {
-    if (!read) continue;
-    const checked = checkProjectRoles(appRoles, read, projectId, services.providers);
+  // Cấp app chỉ báo vai trò cấp app bị đổi `base`: chưa có vai trò cấp app nào thì không project nào sai được, khỏi đọc.
+  const targets = input.projectId !== undefined ? [input.projectId] : appRoles.length > 0 ? projects.map((p) => p.id) : [];
+  const read = (id: string) => (input.projectId === undefined && ports.committedRoles ? ports.committedRoles(id) : ports.projectRoles?.(id));
+  const reads = await Promise.all(targets.map(async (id) => [id, (await read(id)) ?? null] as const));
+  for (const [projectId, found] of reads) {
+    if (!found) continue;
+    const checked = checkProjectRoles(appRoles, found, projectId, services.providers);
     if (input.projectId === undefined) {
       errors.push(...checked.errors.filter((e) => e.reason === 'base_changed'));
       continue;
     }
     errors.push(...checked.errors);
-    items.push(...checked.items.map((r) => itemOf(r, 'project', projectId, { ...common(r.id), overridesApp: r.overridesApp, uncommitted: read.uncommitted })));
+    items.push(...checked.items.map((r) => itemOf(r, 'project', projectId, { ...common(r.id), overridesApp: r.overridesApp, uncommitted: found.uncommitted })));
   }
   return { items: items.slice(0, 200), errors: errors.slice(0, 100) };
 }

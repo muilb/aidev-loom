@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { createDenyRules, type GuardHost } from '../src/guard/index.ts';
 import { AIDEV_SIBLING_CAP, buildDenyRules, toRulePath, type DenyRuleHost } from '../src/guard/deny-rules.ts';
 import { pathKey } from '../src/guard/paths.ts';
-import { buildSensitiveSet, sensitiveName, SENSITIVE_ENTRIES, SENSITIVE_NAME_GLOBS, type SensitiveRoots } from '../src/guard/sensitive.ts';
+import { buildSensitiveSet, sensitiveName, sensitiveRepoPath, SENSITIVE_ENTRIES, SENSITIVE_NAME_GLOBS, type SensitiveRoots } from '../src/guard/sensitive.ts';
 
 const roots: SensitiveRoots = {
   home: 'C:\\Users\\dev',
@@ -102,6 +102,14 @@ describe('kernel/guard — buildDenyRules (T-06-28)', () => {
     for (const p of open) expect(blocked(p), p).toBe(false);
     for (const p of shut) expect(blocked(p), p).toBe(true);
     for (const p of [...open, ...shut]) expect(sensitiveName(p.split('/').at(-1) ?? p) !== null, p).toBe(blocked(p));
+  });
+
+  it('sensitiveRepoPath: mọi mục của bảng ở mọi độ sâu, kể cả thư mục mang tên nhạy cảm; file mẫu và tên gần giống thì không', () => {
+    for (const e of SENSITIVE_ENTRIES.filter((x) => x.root !== 'aidevHome')) {
+      for (const p of [e.rel, `a/${e.rel.toUpperCase()}/x`, `a\\${e.rel.replace(/\//g, '\\')}`, `./${e.rel}`]) expect(sensitiveRepoPath(p), p).toBe(e.label);
+    }
+    for (const p of ['.env', 'a/.env.local', '.env/x', '.env.example/x', 'k/ID.PEM', 'a.key/b.txt', 'a/.env.local/']) expect(sensitiveRepoPath(p), p).not.toBeNull();
+    for (const p of ['.env.example', 'a/.ENV.Sample', 'src/env.ts', 'docs/ssh/a.md', 'a.ssh/b', '.sshx/b', 'auth.json', 'config/gh/x', 'src/a.pem.ts', '']) expect(sensitiveRepoPath(p), p).toBeNull();
   });
 
   it('listDir lỗi → một dòng warn cho mỗi thư mục bỏ qua; createDenyRules chuyển warn vào', () => {

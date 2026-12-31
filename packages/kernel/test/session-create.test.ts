@@ -102,6 +102,13 @@ describe('kernel/session — session.create (T-04-08)', () => {
     expect(h.committed).toEqual([]);
   });
 
+  it('T-10-55: bắt đầu từ một PR chưa nối → từ chối, không tạo session trên branch base', async () => {
+    setup();
+    const fromPr = { prUrl: 'https://github.com/a/b/pull/1', headSha: 'a'.repeat(40), contentHash: 'b'.repeat(64), excluded: [] };
+    expect(await failure(h.call('session.create', { workflowId: 'chat', projectId: PROJECT_ID, request: 'a', fromPr }))).toMatchObject({ code: 'unsupported', reason: 'not_implemented' });
+    expect(count('SELECT COUNT(*) AS n FROM sessions')).toBe(0);
+  });
+
   it('tiêu đề mặc định theo tham số chính; budget workflow, budget người đặt ≤ trần app', async () => {
     setup();
     const { session: s } = await h.call<{ session: SessionDetail }>('session.create', { workflowId: 'ticket', params: { ticket: 'AB-12' }, budget: { turns: 7 } });

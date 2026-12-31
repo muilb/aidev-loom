@@ -2,6 +2,13 @@
   "transcript": {
     "label": "会話",
     "you": "あなた",
+    "draftTag": "タスクを下書き",
+    "draftExtra": "アプリが追加した内容",
+    "draftImplied": "ここまでの会話から",
+    "workflowTag": "ワークフローを下書き",
+    "suggestTag": "AI に提案してもらう",
+    "suggestImplied": "次のスプリントの提案",
+    "draftWriting": "タスクの下書きを作成中…",
     "codeBlock": "コードブロック",
     "turn": "{{provider}} · {{model}} · ターン {{turn}}",
     "empty": "まだ内容がありません。",
@@ -130,6 +137,20 @@
       "pushedNoPr": "ブランチをリモートに push しました:",
       "pushedAt": "（コミット {{sha}}）。",
       "noPr": "PR はありません: リモートが GitHub ではないため、PR は作成しません。",
+      "openHostPage": "ブランチは push 済みです。ホストの PR 作成ページを開いてください。",
+      "copyTitle": "タイトルをコピー",
+      "copyBody": "本文をコピー",
+      "copiedTitle": "PR のタイトルをコピーしました。",
+      "copiedBody": "PR の本文をコピーしました。",
+      "copyContentFailed": "コピーできませんでした。",
+      "stderr": "コマンドのエラー出力を見る",
+      "fallback": {
+        "gh_failed": "gh で PR を作成しようとしましたが、できませんでした。",
+        "command_failed": "プロジェクトの PR 作成コマンドがエラーになりました。",
+        "command_no_url": "プロジェクトの PR 作成コマンドは実行されましたが、使える PR のリンクが返りませんでした。",
+        "command_timeout": "プロジェクトの PR 作成コマンドは時間切れのため停止しました。",
+        "untrusted_command": "プロジェクトの PR 作成コマンドは信頼されていないため、実行しませんでした。"
+      },
       "openFolder": "フォルダーを開く",
       "error": {
         "no_shell": "デスクトップアプリでのみ開けます。",
@@ -205,7 +226,8 @@
     "workspace_error": "ワークスペースエラー",
     "config_error": "設定エラー",
     "interrupted": "中断",
-    "internal_error": "内部エラー"
+    "internal_error": "内部エラー",
+    "stuck": "行き詰まり: レビュアーが前回と同じ指摘を繰り返しました"
   },
   "view": {
     "loadFailed": "セッションを読み込めませんでした（{{code}}）。"
@@ -244,8 +266,8 @@
   },
   "checks": {
     "loadFailed": "チェック結果を読み込めませんでした（{{code}}）。",
-    "empty": "チェック / ポリシーの実行はまだありません。",
-    "emptyStep": "このステップにはチェック / ポリシーの結果がありません。",
+    "empty": "チェック / ポリシー / レビューの実行はまだありません。",
+    "emptyStep": "このステップにはチェック / ポリシー / レビューの結果がありません。",
     "loadMore": "さらに読み込む",
     "run": "{{step}} · 試行 {{attempt}}",
     "checkedSha": "コミット {{sha}}",
@@ -264,6 +286,27 @@
     "file": "ファイル",
     "detail": "詳細",
     "heuristic": "誤検知の可能性",
+    "review": {
+      "reviewer": "レビュアー{{n}}：{{provider}} / {{model}}",
+      "verdict": { "pass": "合格", "fail": "不合格" },
+      "noFindings": "指摘はありません。",
+      "requirement": "要件",
+      "openDiff": "{{where}} の差分を開く",
+      "filter": "重要度",
+      "all": "すべて",
+      "stopped": "結果が出る前に停止しました：{{reason}}。",
+      "invalid": "レビュアーの結果が2回とも正しい形式ではありませんでした",
+      "state": { "open": "未対応", "reopened": "再オープン", "marked_resolved": "Jev：対応済み", "resolved": "対応済み", "dismissed": "無視済み", "merged_into": "統合済み" },
+      "context": {
+        "line": "コンテキスト：{{parts}}",
+        "request": "依頼内容",
+        "text": "テキスト {{count}} 件",
+        "files": "ファイル {{count}} 件（プロンプトに含めた {{inlined}} 件、パスのみ {{paths}} 件）",
+        "textItem": "テキスト",
+        "chars": "{{chars}} 文字",
+        "pathOnly": "パスのみ、{{chars}} 文字"
+      }
+    },
     "status": {
       "passed": "成功",
       "failed": "失敗",
@@ -355,6 +398,20 @@
     "next": "続けるには「{{action}}」を押して、次のどちらかを選びます。",
     "approve": "現在の変更を承認する: 中断したステップのまま実行すると、承認カードがもう一度表示されます。",
     "fix": "エージェントに修正を続けさせる: 前のエージェントのステップを選び、「{{note}}」にコメントを書きます。"
+  },
+  "selfReport": {
+    "failed": "このステップは未達と報告しました",
+    "accept": "この結果でよければ、指摘を無視してから「{{action}}」を押してください。",
+    "dismissed": "すべての指摘が無視されたため合格"
+  },
+  "stuck": {
+    "title": "ステップ「{{step}}」が行き詰まりました：2回続けて同じ指摘が出ています",
+    "stopped": "判断が必要なため、セッションを停止しました。繰り返されている指摘：",
+    "allDismissed": "セッションは停止しました。繰り返されていた指摘はすべて無視済みです。",
+    "fix": "エージェントに修正を続けさせる: 前のエージェントのステップを選び、「{{note}}」に直し方を書きます。",
+    "manual": "自分で直す: このセッションではできません。アプリの外でコミットすると、続きから実行できなくなります。上のようにエージェントへ直し方を書くか、新しいセッションで最初から実行してください。",
+    "continue": "続けるには「{{action}}」を押して、ステップ「{{step}}」を選びます。",
+    "dismiss": "同意しない: 上の指摘を1件ずつ無視し、ステップ「{{step}}」から再開します。"
   },
   "resume": {
     "title": "セッションを続きから実行",

@@ -4,6 +4,7 @@
 import { z } from 'zod';
 import { AgentRefSchema, EffortSchema, ToolProfileSchema } from './agent.ts';
 import { parseWhen } from './workflow-expr.ts';
+import { workflowFault } from './workflow-fault.ts';
 
 export const WORKFLOW_SCHEMA = 'aidev/workflow@1';
 
@@ -74,6 +75,9 @@ export const SkillsSchema = z.union([
 ]);
 export type Skills = z.infer<typeof SkillsSchema>;
 
+/** Phần code đã commit mà app đưa vào prompt (F06 R19): cả session, từ lần chạy trước của chính bước này, hoặc cả hai. */
+export const StepChangesSchema = z.enum(['off', 'session', 'round', 'both']);
+
 /**
  * `with` của bước `agent` (F06 §4.1). Đúng một trong `prompt` / `prompt_file`. `output_schema` là JSON Schema; kiểm
  * tập con strict (02 §3.8 quy tắc 9) ở T-06-15. `task_budget` chưa có (Q7-F06-7, đề xuất chưa thêm).
@@ -92,6 +96,7 @@ export const AgentStepWithSchema = z
     output_schema: z.record(z.string(), z.unknown()).optional(),
     skills: SkillsSchema.optional(),
     project_instructions: z.boolean().optional(),
+    changes: StepChangesSchema.optional(),
   })
   .refine((w) => (w.prompt === undefined) !== (w.prompt_file === undefined), { message: 'prompt_xor_prompt_file' });
 
@@ -113,10 +118,21 @@ export const OnFailSchema = z.union([
 ]);
 export type OnFail = z.infer<typeof OnFailSchema>;
 
+/** Gốc duy nhất của `fail_when`: output có khuôn của chính lần chạy này. */
+export const STRUCTURED_ROOT = 'output.structured.';
+/** `fail_when` (02 §3.6b): ngữ pháp như `when`; đối chiếu với `output_schema` ở `failWhenProblem`. */
+export const FailWhenSchema = z
+  .string()
+  .min(1)
+  .max(200)
+  .refine((s) => parseWhen(s)?.path.startsWith(STRUCTURED_ROOT) === true, { message: 'fail_when_syntax' });
+
 const envelope = {
   id: StepIdSchema,
   when: WhenSchema.optional(),
   on_fail: OnFailSchema.optional(),
+  /** Chỉ bước `agent` có `output_schema`, không `loop` (02 §3.8 quy tắc 10). */
+  fail_when: FailWhenSchema.optional(),
   /** Phút; vắng → mặc định của step type. */
   timeout: z.number().int().positive().max(24 * 60).optional(),
   /** `loop: input` = bước tương tác nhiều lượt của chat (F04 R2); chỉ cho `agent`. */
@@ -136,8 +152,13 @@ export const WorkflowStepSchema = z
   .superRefine((s, ctx) => {
     if (s.uses === 'agent') {
       const r = AgentStepWithSchema.safeParse(s.with);
-      for (const i of r.success ? [] : r.error.issues) ctx.addIssue({ code: 'custom', message: i.message, path: ['with', ...i.path] });
+      for (const i of r.success ? [] : r.error.issues) ctx.addIssue({ code: 'custom', message: i.message, path: ['with', ...i.path], params: { fault: workflowFault(i, s.with ?? {}) } });
+      // Quy tắc 11; phần `workspace` kiểm ở `workflowAgentIssues`.
+      if (s.loop !== undefined && r.success && (r.data.changes ?? 'off') !== 'off') ctx.addIssue({ code: 'custom', message: 'changes_no_loop', path: ['with', 'changes'] });
     } else if (s.loop !== undefined) ctx.addIssue({ code: 'custom', message: 'loop_agent_only', path: ['loop'] });
+    if (s.fail_when === undefined) return;
+    const rule = s.uses !== 'agent' || s.loop !== undefined ? 'fail_when_agent_only' : s.with?.['output_schema'] === undefined ? 'fail_when_needs_schema' : null;
+    if (rule) ctx.addIssue({ code: 'custom', message: rule, path: ['fail_when'] });
   });
 export type WorkflowStep = z.infer<typeof WorkflowStepSchema>;
 

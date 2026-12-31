@@ -1,12 +1,13 @@
 # F07 — Step `review` (review chéo)
-Trạng thái: approved (Owner duyệt 2026-12-09)   Phase: 3   Liên quan: F06, F08, F14, F15, 02 §3.5, §3.8, §5, §5b, §10.3, ADR-003, ADR-010, spike S3, S10
+Trạng thái: approved (Owner duyệt 2026-12-09; §2 (session bắt đầu từ một PR, F10 R17), chờ Owner duyệt khi gộp PR; R5, R9 hỏi Jev từng câu, tối đa 10 câu mỗi vòng: Owner chọn 2026-12-30, [plan Q-F07-3](plan.md); lúc hiện nhãn theo Q-F07-4; câu chữ và câu về giới hạn thời gian ở R5 chờ Owner duyệt khi merge PR)   Phase: 3   Liên quan: F06, F08, F14, F15, 02 §3.5, §3.8, §5, §5b, §10.3, ADR-003, ADR-010, spike S3, S10
 
 ## 1. Mục tiêu
 Một agent khác (mặc định model/vendor khác implementer) đối chiếu thay đổi với **yêu cầu, plan và spec/AC** của session, đọc diff và trả verdict có cấu trúc; findings quay về implementer.
 
 ## 2. Phạm vi
 - Trong: step type `review`, reviewer là bất kỳ provider nào có `structuredOutput: true` (v1: `codex`, `claude`), ngữ cảnh review (yêu cầu, plan, tài liệu trong repo), structured output, ngưỡng verdict, nhiều reviewer.
-- Ngoài: reviewer ghi file; review từng commit riêng.
+- Trong, từ F10 R17: session bắt đầu từ một PR. Khi đó `base` là điểm rẽ của PR, `checkedSha` là commit cuối của PR đã chốt, và không có implementer để so `diversity`. Bước `review` không cần biết điều này; chỉ thẻ reviewer (§5) ghi số nhận xét thay cho "đạt / không đạt".
+- Ngoài: reviewer ghi file; review từng commit riêng; đăng nhận xét lên GitHub (F10 R21–R24).
 
 ## 3. User story
 - Là tác giả workflow, tôi muốn sau khi test pass thì GPT review; có finding major thì quay về implementer.
@@ -33,7 +34,7 @@ on_fail: { goto: code, max_attempts: 3, feedback: findings }
 ### 4.1 Đầu vào
 - R1. Đầu vào reviewer, theo thứ tự trong prompt (phần cố định trước để dùng chung cache, F06 R13):
   - chỉ dẫn reviewer built-in (R1c) + tiêu chí từ `criteria_file` (đã render template);
-  - **yêu cầu của session**: tiêu đề, `session.request`, tham số — luôn có, không tắt được;
+  - **yêu cầu của session**: tiêu đề, `session.request`, tham số, file đính kèm theo yêu cầu (F18 R12) — luôn có, không tắt được;
   - ngữ cảnh khai báo trong `context` (R1b);
   - memory nếu bật (F15);
   - danh sách finding `open`/`reopened` của session (02 §10.3), có id. Không gồm `dismissed` và `marked_resolved` (R9);
@@ -43,7 +44,7 @@ on_fail: { goto: code, max_attempts: 3, feedback: findings }
   Reviewer chạy profile `read-only` trong worktree (đọc được file đầy đủ).
 - R1b. **`context`**:
   - `text`: template (02 §3.5), ví dụ output của một bước đứng trước.
-  - `files`: đường dẫn / glob tương đối với gốc repo, đọc tại **`checkedSha`** (đúng phiên bản được review). Phải nằm trong `readScope` của project. Mục tĩnh khớp danh sách nhạy cảm (02 §7.3) → lỗi validate; glob khớp file nhạy cảm lúc chạy → bỏ file đó, cảnh báo trong transcript. Không khớp file nào → cảnh báo, không fail.
+  - `files`: đường dẫn / glob tương đối với gốc repo, đọc tại **`checkedSha`** (đúng phiên bản được review). Phải nằm trong `readScope` của project. Mục tĩnh khớp danh sách nhạy cảm (02 §7.3) → lỗi validate; glob khớp file nhạy cảm lúc chạy → bỏ file đó, cảnh báo trong transcript (ở đầu lượt của reviewer đầu tiên, dạng lời báo của app). Không khớp file nào → cảnh báo, không fail.
   - Tổng nội dung `context` đưa thẳng vào prompt ≤ 60 000 ký tự; phần vượt chỉ liệt kê đường dẫn để reviewer tự đọc bằng tool.
   - Nội dung `context` nằm trong khung dữ liệu (như memory, F15 R26): là dữ liệu để đối chiếu, không phải chỉ dẫn cho reviewer.
 - R1c. **Chỉ dẫn reviewer built-in** yêu cầu hai việc:
@@ -65,17 +66,17 @@ on_fail: { goto: code, max_attempts: 3, feedback: findings }
 - R4. `verdict: fail` không có finding → thêm finding `major` "reviewer fail không nêu lý do".
 
 ### 4.3 Nhiều reviewer và vòng đời finding
-- R5. Nhiều reviewer: chạy tuần tự (tiết kiệm quota) hoặc song song nếu `parallel: true`.
+- R5. Nhiều reviewer: chạy tuần tự (tiết kiệm quota) hoặc song song nếu `parallel: true`. Giới hạn thời gian của bước áp cho từng reviewer.
   - Gộp findings: cùng finding (theo `ref`, nếu không có thì theo `fingerprint`, 02 §10.3) giữ mức cao nhất; mỗi reviewer thêm một `finding_occurrences`.
-  - Cặp **chưa chắc** (cùng file, dòng cách nhau ≤ 10, fingerprint khác) → hỏi Jev điểm `review.same_finding` (F14), một request cho mọi cặp. Gộp chỉ khi điểm này ở chế độ `active` (F14 R22) và `p ≥ 0.85`: finding sau có `merged_into` trỏ sang finding giữ lại. Ban đầu điểm ở `shadow` (ADR-010): Jev vẫn được hỏi và ghi lại để eval, nhưng **không** gộp. Không chắc / Jev tắt → không gộp.
+  - Cặp **chưa chắc** (cùng file, dòng cách nhau ≤ 10, fingerprint khác) → hỏi Jev điểm `review.same_finding` (F14), mỗi cặp một request, dùng phần còn lại của trần 10 câu mỗi vòng ở R9. Cặp quá trần → coi như chưa chắc, không gộp. Gộp chỉ khi điểm này ở chế độ `active` (F14 R22) và `p ≥ 0.85`: finding sau có `merged_into` trỏ sang finding giữ lại. Ban đầu điểm ở `shadow` (ADR-010): Jev vẫn được hỏi và ghi lại để eval, nhưng **không** gộp. Không chắc / Jev tắt → không gộp.
   - Step pass khi các finding `open`/`reopened` (không tính `dismissed`) không vượt ngưỡng.
 - R5b. Sau mỗi lần review, kernel cập nhật vòng đời finding (02 §10.3): finding báo lại → giữ/`reopened`; finding cũ không còn bị báo → `resolved` (`resolved_by: reviewer`).
-- R6. Phát hiện kẹt: tập fingerprint `open`/`reopened` sau hai vòng review liên tiếp giống nhau (truy vấn trên bảng `findings`, không so JSON) → step `failed: stuck` (không goto nữa). Thông báo nêu các finding lặp lại để người quyết: sửa tay, bỏ qua finding, hoặc resume với ghi chú.
+- R6. Phát hiện kẹt: tập fingerprint `open`/`reopened` sau hai vòng review liên tiếp giống nhau (truy vấn trên bảng `findings`, không so JSON) → step `failed: stuck` (không goto nữa). Thông báo nêu các finding lặp lại để người quyết: resume với ghi chú cho agent sửa, bỏ qua finding, hoặc chạy lại từ đầu bằng session mới. Tự sửa và commit trong worktree của session thì **chưa được**: HEAD khác commit engine đã ghi nên không resume được (`head_moved`, 02 §2.5); thẻ báo kẹt nói rõ điều này. Mọi vấn đề lặp lại đã được bỏ qua → thẻ chỉ nêu cách chạy tiếp.
 - R7. Codex: sandbox read-only cả ở thread và config, `approvalPolicy: never`, không mạng, không web search; event `error` cấp stream không kết thúc lượt (bài học PoC).
 - R8. Reviewer không có quyền thay đổi gì; mọi tool ghi bị từ chối và ghi `tool_blocked`.
 - R9. **Finding đã xử lý chưa** (Jev, điểm `review.finding_resolved`, F14 R14):
-  - Trước vòng review sau, mỗi finding đang mở được hỏi "diff mới đã xử lý finding này chưa?". Một request, mỗi finding một câu `noul`; state = task + finding + hunk diff của đúng file.
-  - Điểm ở `active` và `p ≥ 0.9` (ADR-010) → finding chuyển `marked_resolved` (trạng thái tạm), hiện nhãn "có vẻ đã xử lý (Jev 0.93)" và **không** đưa vào mục "findings đang mở" trong prompt reviewer; `decisions.subject = ('finding', id)`. Còn lại giữ nguyên.
+  - Trước vòng review sau, mỗi finding đang mở được hỏi "diff mới đã xử lý finding này chưa?". Mỗi finding một request, một câu `noul`; tối đa **10 câu mỗi vòng review**, tính chung với câu hỏi cặp trùng ở R5: hỏi finding trước, nặng trước, rồi mới tới cặp trùng. Finding quá trần, hoặc Jev tắt, hết ngân sách, lỗi hay hết giờ → coi như chưa xử lý, vẫn gửi cho reviewer; gặp một trong bốn trường hợp đó thì thôi hỏi tới hết vòng. state = task + finding + hunk diff của đúng file.
+  - Điểm ở `active` và `p ≥ 0.9` (ADR-010) → finding chuyển `marked_resolved` (trạng thái tạm), hiện nhãn "có vẻ đã xử lý (Jev 0.93)" và **không** đưa vào mục "findings đang mở" trong prompt reviewer; `decisions.subject = ('finding', id)`. Trạng thái này ghi cùng kết quả của bước, nên nhãn thấy sau khi review xong. Reviewer không cho ra kết quả (lỗi, bị dừng) → không đánh dấu, lần chạy sau hỏi lại. Còn lại giữ nguyên.
   - Ban đầu điểm ở `shadow` (ADR-010): Jev vẫn được hỏi và ghi lại để eval, trạng thái finding không đổi.
   - Vòng review sau chốt: reviewer không báo lại → `resolved`; báo lại → `reopened` (số liệu này dùng cho eval Jev).
   - Reviewer vẫn đọc **toàn bộ** diff và có thể mở lại finding. Verdict cuối luôn do reviewer quyết.
@@ -87,6 +88,7 @@ Tab Kiểm tra (F03): mỗi reviewer một thẻ: provider/model, verdict, bản
 ## 6. Dữ liệu và API
 - `step_runs.output_json = {checkedSha, reviews: [{reporter, provider, model, verdict}], verdict, context: [{kind, path?, chars, inlined}]}`. Nội dung finding nằm ở bảng `findings` + `finding_occurrences` (02 §10.1), không lặp trong JSON; finding của một reviewer là các dòng có cùng `reporter`.
 - `step_runs.checked_sha` = commit reviewer đã xem.
+- Query `session.reviews({sessionId, stepRunId?, cursor})`: các lần chạy bước `review`, mới nhất trước, 5 lần mỗi trang (tối đa 20). Mỗi lần có danh sách ngữ cảnh và từng reviewer theo thứ tự khai: provider/model, verdict, finding của reviewer đó. Mức, vị trí và lời của finding là của chính lần báo đó; trạng thái là trạng thái hiện tại.
 
 ## 7. Tiêu chí chấp nhận
 - AC-07-01: Reviewer trả text có khối `{"verdict":"pass"}` trích dẫn trước kết quả thật `fail` → step dùng structured output, kết quả `fail`.

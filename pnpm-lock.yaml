@@ -428,6 +428,9 @@ importers:
       '@aidev/service-agents':
         specifier: workspace:*
         version: link:../services/agents
+      '@aidev/service-attachments':
+        specifier: workspace:*
+        version: link:../services/attachments
       '@aidev/service-audit':
         specifier: workspace:*
         version: link:../services/audit
@@ -464,6 +467,9 @@ importers:
       '@aidev/service-review':
         specifier: workspace:*
         version: link:../services/review
+      '@aidev/service-session-views':
+        specifier: workspace:*
+        version: link:../services/session-views
       '@aidev/service-settings':
         specifier: workspace:*
         version: link:../services/settings
@@ -476,6 +482,9 @@ importers:
       '@aidev/service-workflow-dry-run':
         specifier: workspace:*
         version: link:../services/workflow-dry-run
+      '@aidev/service-workflow-kit':
+        specifier: workspace:*
+        version: link:../services/workflow-kit
       '@aidev/service-workflow-library':
         specifier: workspace:*
         version: link:../services/workflow-library
@@ -587,6 +596,15 @@ importers:
         specifier: workspace:*
         version: link:../settings
 
+  packages/services/attachments:
+    dependencies:
+      '@aidev/contracts':
+        specifier: workspace:*
+        version: link:../../contracts
+      '@aidev/kernel':
+        specifier: workspace:*
+        version: link:../../kernel
+
   packages/services/audit:
     dependencies:
       '@aidev/contracts':
@@ -616,6 +634,9 @@ importers:
       '@aidev/service-board-claims':
         specifier: workspace:*
         version: link:../board-claims
+      '@aidev/service-board-drafts':
+        specifier: workspace:*
+        version: link:../board-drafts
       '@aidev/service-board-plan':
         specifier: workspace:*
         version: link:../board-plan
@@ -634,6 +655,21 @@ importers:
       '@aidev/kernel':
         specifier: workspace:*
         version: link:../../kernel
+      '@aidev/service-station-link':
+        specifier: workspace:*
+        version: link:../station-link
+
+  packages/services/board-drafts:
+    dependencies:
+      '@aidev/contracts':
+        specifier: workspace:*
+        version: link:../../contracts
+      '@aidev/kernel':
+        specifier: workspace:*
+        version: link:../../kernel
+      '@aidev/service-board-plan':
+        specifier: workspace:*
+        version: link:../board-plan
       '@aidev/service-station-link':
         specifier: workspace:*
         version: link:../station-link
@@ -676,9 +712,18 @@ importers:
       '@aidev/kernel':
         specifier: workspace:*
         version: link:../../kernel
+      '@aidev/service-config-trust':
+        specifier: workspace:*
+        version: link:../config-trust
       '@aidev/service-settings':
         specifier: workspace:*
         version: link:../settings
+
+  packages/services/config-trust:
+    dependencies:
+      '@aidev/contracts':
+        specifier: workspace:*
+        version: link:../../contracts
 
   packages/services/decisions:
     dependencies:
@@ -800,6 +845,15 @@ importers:
         specifier: workspace:*
         version: link:../../kernel
 
+  packages/services/session-views:
+    dependencies:
+      '@aidev/contracts':
+        specifier: workspace:*
+        version: link:../../contracts
+      '@aidev/kernel':
+        specifier: workspace:*
+        version: link:../../kernel
+
   packages/services/settings:
     dependencies:
       '@aidev/contracts':
@@ -847,6 +901,15 @@ importers:
       '@aidev/kernel':
         specifier: workspace:*
         version: link:../../kernel
+      '@aidev/service-workflow-library':
+        specifier: workspace:*
+        version: link:../workflow-library
+
+  packages/services/workflow-kit:
+    dependencies:
+      '@aidev/contracts':
+        specifier: workspace:*
+        version: link:../../contracts
       '@aidev/service-workflow-library':
         specifier: workspace:*
         version: link:../workflow-library

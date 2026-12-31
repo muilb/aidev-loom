@@ -13,7 +13,8 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { bundledResources } from '../src/i18n/bundled.ts';
 import { packResources, unpackResources } from '../src/i18n/resources.ts';
 import { SafeMarkdown } from '../src/screens/sessions/transcript/SafeMarkdown.tsx';
-import { dropUnusedParts, packLocales, pureContracts, pureModules, readOnlyGfm } from '../vite-bundle.ts';
+import { bundledPackages } from '../../../scripts/lib/licenses.ts';
+import { directReact, dropUnusedParts, packLocales, pureContracts, pureModules, readOnlyGfm } from '../vite-bundle.ts';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const CONTRACTS = resolve(ROOT, '../../packages/contracts/src');
@@ -53,6 +54,7 @@ interface Built {
 
 describe('T-16-36: gói giao diện bỏ phần thừa', () => {
   let code = '';
+  let modules: string[] = [];
   let built: Built;
 
   beforeAll(async () => {
@@ -60,13 +62,15 @@ describe('T-16-36: gói giao diện bỏ phần thừa', () => {
       root: ROOT,
       configFile: false,
       logLevel: 'error',
-      plugins: [testEntry, packLocales(), readOnlyGfm(), pureContracts(), dropUnusedParts()],
+      plugins: [testEntry, directReact(), packLocales(), readOnlyGfm(), pureContracts(), dropUnusedParts()],
       define: { 'process.env.NODE_ENV': '"production"' },
       oxc: { jsx: { runtime: 'automatic', development: false } },
       // IIFE để chạy ngay trong jsdom, không ghi tệp tạm.
       build: { write: false, target: 'esnext', lib: { entry: 'aidev-test-entry', formats: ['iife'], name: 'aidevTestBundle', fileName: () => 'out.js' } },
     });
-    code = (out as Rolldown.RolldownOutput[])[0]?.output[0].code ?? '';
+    const [chunk] = (out as Rolldown.RolldownOutput[])[0]?.output ?? [];
+    code = chunk?.code ?? '';
+    modules = chunk?.moduleIds ?? [];
     built = runInThisContext(`(() => { ${code}\nreturn aidevTestBundle; })()`) as Built;
   }, 60_000);
 
@@ -122,6 +126,32 @@ describe('T-16-36: gói giao diện bỏ phần thừa', () => {
     expect(check('/r/node_modules/zod/x.js')).toBeUndefined();
   });
 
+  it('T-05-41: mã của app gọi thẳng hàm của React; gói chỉ có một bản React', () => {
+    expect(code.match(/\(0,\s*[\w$]+\.(?:jsxs?|createElement|use[A-Z]\w*)\)/g) ?? []).toEqual([]);
+    // Câu lỗi của `setState`, chỉ có ở gói `react`.
+    expect(code.match(/takes an object of state variables/g)).toHaveLength(1);
+  });
+
+  it('T-05-41: bước gom giấy phép lúc đóng gói vẫn tìm ra thư mục thật của mọi thư viện, có cả React', () => {
+    const names = bundledPackages(modules, ROOT).map(({ dir }) => (JSON.parse(readFileSync(join(dir, 'package.json'), 'utf8')) as { name: string }).name);
+    expect(names).toEqual(expect.arrayContaining(['react', 'react-dom']));
+  });
+
+  it('T-05-41: React đổi cách viết, hoặc import một tên React không có → build dừng', async () => {
+    const plugin = directReact();
+    const load = (index: string, cjs: string): unknown => {
+      const self = { error: (m: string): never => { throw new Error(m); }, fs: { readFile: async (f: string) => (f.includes('cjs') ? cjs : index) } };
+      return (plugin.load as (this: unknown, id: string) => unknown).call(self, '\0C:\\x\\react\\index.js?aidev-direct-react');
+    };
+    const index = "module.exports = require('./cjs/react.production.js');";
+    expect(await load(index, 'exports.useState = 1;\nexports.lazy = 2;')).toContain('export const lazy =');
+    await expect(load(index, 'export const useState = 1;')).rejects.toThrow(/directReact/);
+    await expect(load('export default 1;', 'exports.useState = 1;')).rejects.toThrow(/directReact/);
+    const app: Plugin = { name: 'app', resolveId: (id) => (id.endsWith('aidev-test-entry') ? ENTRY : null), load: (id) => (id === ENTRY ? "import { useKhongCo } from 'react'; console.log(useKhongCo);" : null) };
+    const run = build({ root: ROOT, configFile: false, logLevel: 'silent', plugins: [app, directReact()], build: { write: false, lib: { entry: 'aidev-test-entry', formats: ['es'] } } });
+    await expect(run).rejects.toThrow(/useKhongCo/);
+  });
+
   it('remark-gfm đổi dòng bị thay → build dừng', () => {
     const { transform } = readOnlyGfm();
     const fail = (m: string): never => {
@@ -138,6 +168,12 @@ describe('T-16-36: gộp chuỗi các ngôn ngữ', () => {
     const res = { vi: { f16: { a: '1', b: { c: '2' } } }, ja: { f16: { b: { c: 'に' }, a: 'い' } } };
     expect(packResources(res)).toEqual({ langs: ['ja', 'vi'], sep: '|', tree: { f16: { a: 'い|1', b: { c: 'に|2' } } } });
     expect(unpackResources(packResources(res))).toEqual(res);
+  });
+
+  it('T-05-62: chuỗi lặp ở mọi ngôn ngữ chỉ giữ một bản; khác một ngôn ngữ thì giữ riêng; khoá dạng số không làm lệch', () => {
+    const res = { vi: { f16: { b: 'Lưu', 2: 'Hai', 1: 'Lưu' }, f17: { c: 'Lưu', d: 'Lưu' } }, ja: { f16: { b: '保存', 2: '二', 1: '保存' }, f17: { c: '保存', d: '保管' } } };
+    expect(packResources(res).tree).toEqual({ f16: { 1: '保存|Lưu', 2: '二|Hai', b: 0 }, f17: { c: 0, d: '保管|Lưu' } });
+    expect(unpackResources(JSON.parse(JSON.stringify(packResources(res))) as ReturnType<typeof packResources>)).toEqual(res);
   });
 
   it('T-05-40: chuỗi có sẵn ký tự ngăn → chọn ký tự khác, tách ra vẫn đúng; hết ký tự → lỗi', () => {

@@ -3,7 +3,7 @@
 import type { CHECK_RESULT_STATUSES, CheckResultView } from '@aidev/contracts';
 import { useTranslation } from 'react-i18next';
 import { formatElapsed } from '../screens/sessions/common/useNow.ts';
-import { visibleCode, visibleName } from '../screens/sessions/common/visibleText.ts';
+import { visibleCode, visibleName } from './visibleText.ts';
 import './check-row.css';
 
 type CheckStatus = (typeof CHECK_RESULT_STATUSES)[number];

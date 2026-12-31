@@ -151,6 +151,16 @@ describe('File workflow của project bị bỏ qua (02 §3.9b, Owner chốt 202
     expect(within(await group('built-in')).queryByText(/bị bỏ qua/)).toBeNull();
   });
 
+  it('T-05-59: đuôi .yml và phần quá 500 workflow → nói rõ lý do', async () => {
+    const t = await open(skipped([
+      { file: '.aidev/workflows/a.yml', reason: 'yml_extension', message: 'x' },
+      { file: '.aidev/workflows/z.yaml', reason: 'over_limit', message: 'x' },
+    ]));
+    const toggle = within(await group('project:web-shop')).getByRole('button', { name: '2 file workflow bị bỏ qua' });
+    await t.user.click(toggle);
+    expect(lines(toggle)).toEqual(['a.yml Đuôi .yml không được nạp. Đổi đuôi thành .yaml.', 'z.yaml Nằm ngoài 500 workflow đầu nên không có trong danh sách.']);
+  });
+
   it('F05 R1: project chỉ có file hỏng → vẫn cảnh báo, không nói là chưa có workflow riêng; [] hoặc vắng → không cảnh báo', async () => {
     await open(skipped(FAKE_SKIPPED.slice(0, 1), []));
     const project = await group('project:web-shop');
@@ -312,6 +322,16 @@ describe('Khung xem trước (F05 R5)', () => {
     expect(step.querySelector('code')?.textContent).toBe('params.approvePlan');
     expect(list.querySelector('s')).toBeNull();
     expect(within(list).getAllByText(/Chỉ chạy khi/)).toHaveLength(1);
+  });
+
+  it('AC-07-10 (UI): hàng `review` liệt kê từng reviewer với agent được chọn và lý do bỏ qua; bước khác không có danh sách', async () => {
+    const r = (role: string, model: string | null) => ({ role, base: 'reviewer' as const, selected: model === null ? null : { provider: 'claude', model }, remaining: [], skipped: [{ ref: { provider: 'codex', model: 'default' }, reason: 'not_logged_in' as const }] });
+    await openOn('built-in', 'implement', { workflows: { steps: { 'built-in:implement': [{ id: 'code' }, { id: 'soat', uses: 'review', reviewers: [r('reviewer', 'sonnet'), r('sec', null)] }] } } });
+    const list = await stepList();
+    expect(within(stepOf(list, 'soat')).getAllByRole('listitem').map((x) => x.textContent)).toEqual([
+      'Reviewer 1 (reviewer): claude / sonnetbỏ qua codex / default: chưa đăng nhập', 'Reviewer 2 (sec): không có agent dùng đượcbỏ qua codex / default: chưa đăng nhập',
+    ]);
+    expect(within(stepOf(list, 'code')).queryByRole('list')).toBeNull();
   });
 
   it('AC-05-09 (UI): bước tự chèn mờ bằng màu đạt AA (`--fg-muted`), không giảm opacity', () => {

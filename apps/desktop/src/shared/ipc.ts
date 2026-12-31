@@ -22,6 +22,10 @@ export const IPC = {
   drafts: 'aidev:window.drafts',
   /** invoke(projectId) → BridgeResult<number>: số bản nháp của project ở các cửa sổ khác cửa sổ đang hỏi (F12 R25). */
   projectDrafts: 'aidev:window.projectDrafts',
+  /** send(report): một vùng giao diện ném lỗi lúc vẽ, main ghi log (T-12-72). */
+  renderError: 'aidev:window.renderError',
+  /** send(): tải lại trang của cửa sổ đang gửi. Trang không tự tải lại được vì main chặn `will-navigate`. */
+  reload: 'aidev:window.reload',
   /** main → renderer cửa sổ chính hoặc cửa sổ project: (target `{screen, location?}`). */
   navigate: 'aidev:navigate',
   /** main → renderer: ('settings' | 'projects') vừa đổi ở cửa sổ khác, đọc lại (F16 R25). */

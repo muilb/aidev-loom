@@ -2,8 +2,8 @@
 import { useRef, useState, type RefCallback, type RefObject } from 'react';
 import { flushSync } from 'react-dom';
 import type { IssuePlace } from '../../../components/editor/index.tsx';
+import { tabOf, WORKFLOW } from './file-tab.ts';
 import type { PromptFile } from './prompt-files.ts';
-import { tabOf, WORKFLOW } from './PromptTabs.tsx';
 import { refusedPrompt } from './useSaveWorkflow.ts';
 import { fileKey } from './yaml-text.ts';
 

@@ -1,12 +1,12 @@
 # F04 — Chat
-Trạng thái: approved (Owner duyệt 2026-12-09; §7 chia AC theo phase, R3 trích đoạn thay tóm tắt, R9 budget mặc định, §6 thêm `project.files`, `chat.setAgent` theo kế hoạch Phase 1, Owner duyệt cùng ngày; R9 cách hỏi tăng budget khi duyệt F14, Owner duyệt cùng ngày; R10 sửa theo F15 mới (ADR-011) khi duyệt F15, Owner duyệt cùng ngày; R3 mã `session_not_found`, R5 header chỉ có Dừng lượt, AC-04-10 sửa khớp R9, thêm AC-04-12, Owner duyệt 2026-12-10; R2b, R5, R8 chat chỉ ở mục Chats, lưu trữ / đổi tên từ danh sách Chats (B1 chạy thử Phase 1), Owner chốt 2026-12-14; R10 dời sang phase 3 theo Q1-F15-2 của kế hoạch Phase 2, Owner chốt 2026-12-15; §5 câu trả lời hiện dần theo F03 R4c (T-04-34), chờ Owner duyệt khi merge PR; §5 rời chat rồi quay lại vẫn thấy chữ đang viết và tin đang xếp hàng theo F03 R4d (T-04-36), chờ Owner duyệt khi merge PR; R6, §5 chọn provider + model ở khung ô nhập, Owner chốt 2026-12-28 (issue #447, #690), chờ Owner duyệt câu chữ khi merge PR; R5b engine không chạy theo F16 R29 (T-04-35), chờ Owner duyệt khi merge PR; R11, AC-04-16, AC-04-17 soạn thẻ nháp, theo đề xuất, Owner duyệt khi merge PR)   Phase: 1 (R10, R11: phase 3)   Liên quan: F01, F02, F03, F06, F09, F15, F16, 02 §7.1, §7.3
+Trạng thái: approved (Owner duyệt 2026-12-09; §7 chia AC theo phase, R3 trích đoạn thay tóm tắt, R9 budget mặc định, §6 thêm `project.files`, `chat.setAgent` theo kế hoạch Phase 1, Owner duyệt cùng ngày; R9 cách hỏi tăng budget khi duyệt F14, Owner duyệt cùng ngày; R10 sửa theo F15 mới (ADR-011) khi duyệt F15, Owner duyệt cùng ngày; R3 mã `session_not_found`, R5 header chỉ có Dừng lượt, AC-04-10 sửa khớp R9, thêm AC-04-12, Owner duyệt 2026-12-10; R2b, R5, R8 chat chỉ ở mục Chats, lưu trữ / đổi tên từ danh sách Chats (B1 chạy thử Phase 1), Owner chốt 2026-12-14; R10 dời sang phase 3 theo Q1-F15-2 của kế hoạch Phase 2, Owner chốt 2026-12-15; §5 câu trả lời hiện dần theo F03 R4c (T-04-34), chờ Owner duyệt khi merge PR; §5 rời chat rồi quay lại vẫn thấy chữ đang viết và tin đang xếp hàng theo F03 R4d (T-04-36), chờ Owner duyệt khi merge PR; R6, §5 chọn provider + model ở khung ô nhập, Owner chốt 2026-12-28 (issue #447, #690), chờ Owner duyệt câu chữ khi merge PR; R5b engine không chạy theo F16 R29 (T-04-35), chờ Owner duyệt khi merge PR; R11, AC-04-16, AC-04-17 soạn thẻ nháp, theo đề xuất, Owner duyệt khi merge PR; R12, AC-04-18 soạn workflow, Owner chọn cách làm 2026-12-31, câu chữ chờ duyệt khi gộp PR [#849](https://github.com/muilb/aidev-loom/pull/849); R12 bỏ phần AI không được dùng khỏi khuôn, thêm luật chạy, theo [số đo T-05-42](../../../plans/phase3/t-05-42-do-soan-workflow.md), chờ Owner duyệt khi merge PR)   Phase: 1 (R10, R11, R12: phase 3)   Liên quan: F01, F02, F03, F06, F09, F15, F16, 02 §7.1, §7.3
 
 ## 1. Mục tiêu
 Hỏi đáp tự do với agent (có hoặc không có project) — là walking skeleton của phase 1 và là lối vào nhẹ nhất cho người mới.
 
 ## 2. Phạm vi
-- Trong: workflow built-in `chat`, nhiều lượt hội thoại, tiếp tục phiên SDK, chọn provider + model, đính kèm đường dẫn file trong project, memory dự án (phase 3), soạn thẻ nháp cho Bảng việc (phase 3).
-- Ngoài: chat ghi file (muốn sửa code → chạy workflow), hình ảnh, giọng nói.
+- Trong: workflow built-in `chat`, nhiều lượt hội thoại, tiếp tục phiên SDK, chọn provider + model, đính kèm đường dẫn file trong project, ảnh và file chữ (F18, phase 3), memory dự án (phase 3), soạn thẻ nháp cho Bảng việc (phase 3).
+- Ngoài: chat ghi file (muốn sửa code → chạy workflow), giọng nói.
 
 ## 3. User story
 - Là người dùng, tôi muốn hỏi Claude về code của project mà không lo nó sửa gì.
@@ -23,16 +23,16 @@ Hỏi đáp tự do với agent (có hoặc không có project) — là walking 
   - không gửi thông báo OS;
   - không giữ app ở khay khi đóng cửa sổ (F16 R17 chỉ tính `running` / `queued`).
   Khi agent đang trả lời, chat là `running` (`▶`) như mọi session.
-- R3. Mỗi tin nhắn người dùng = một lượt agent mới, tiếp tục phiên SDK (`resumeSessionId`). Phiên SDK không còn (provider trả lỗi `session_not_found`, 02 §5) → mở phiên mới, đưa **trích đoạn 20 lượt gần nhất** vào prompt, ghi event `chat_context_reset`. Trích đoạn ghép tất định, **không gọi model**: mỗi lượt gồm tin nhắn người dùng + câu trả lời cuối của agent, mỗi lượt cắt ≤ 2 000 ký tự, tổng ≤ 30 000 ký tự (bỏ lượt cũ nhất trước), đặt trong khung dữ liệu.
-- R4. Ô nhập: `Enter` gửi, `Shift+Enter` xuống dòng, `@` gợi ý đường dẫn file trong project (chỉ chèn đường dẫn, agent tự đọc).
-- R4b. Bấm gửi: ô nhập trống ngay và tin hiện ngay ở cuối hội thoại, không đợi engine; mục thật của engine tới thì thay chỗ, không hiện hai lần. Không gửi được → tin rời hội thoại, nội dung về lại ô nhập (đứng trước phần đã gõ thêm) kèm mã lỗi. Chat mới tạo hiện tin đầu ngay khi mở.
+- R3. Mỗi tin nhắn người dùng = một lượt agent mới, tiếp tục phiên SDK (`resumeSessionId`). Phiên SDK không còn (provider trả lỗi `session_not_found`, 02 §5) → mở phiên mới, đưa **trích đoạn 20 lượt gần nhất** vào prompt, ghi event `chat_context_reset`. Trích đoạn ghép tất định, **không gọi model**: mỗi lượt gồm tin nhắn người dùng + câu trả lời cuối của agent, mỗi lượt cắt ≤ 2 000 ký tự, tổng ≤ 30 000 ký tự (bỏ lượt cũ nhất trước), đặt trong khung dữ liệu. File đính kèm của lượt cũ chỉ còn tên trong trích đoạn (F18 R16).
+- R4. Ô nhập: `Enter` gửi, `Shift+Enter` xuống dòng, `@` gợi ý đường dẫn file trong project (chỉ chèn đường dẫn, agent tự đọc). Ảnh và file ngoài project: dán, kéo thả hoặc nút Đính kèm (F18 R1).
+- R4b. Bấm gửi: ô nhập trống ngay và tin hiện ngay ở cuối hội thoại, không đợi engine; mục thật của engine tới thì thay chỗ, không hiện hai lần. Không gửi được → tin rời hội thoại, nội dung và file đính kèm về lại ô nhập (đứng trước phần đã gõ thêm) kèm mã lỗi. Chat mới tạo hiện tin đầu ngay khi mở.
 - R5b. Từ lúc bấm gửi tới khi trả lời xong, cuối hội thoại có dòng "đang làm gì" như F03 R4b (không có tên bước). Chat rảnh, đã dừng hoặc lỗi thì không có. Engine không chạy → như F03 R4b ("Engine đã dừng", F16 R29).
 - R5. Đang trả lời: nút **Dừng lượt** (`cancelTurn`; abort lượt, session quay về `waiting(input)`). Header của chat chỉ có nút này: giữa hai lượt không có tiến trình nào chạy nên không có gì để dừng. Muốn cất chat thì lưu trữ từ danh sách Chats (R8).
 - R6. Chọn provider + model ở trong khung ô nhập, cạnh nút Gửi (danh sách theo kết quả resolve, 02 §7.2; phase 1 chỉ có Claude, Codex có từ phase 2). Đổi giữa cuộc chat áp dụng từ lượt sau, ghi event `chat_agent_changed`:
   - cùng provider, khác model → tiếp tục phiên SDK đang có;
   - khác provider (Claude ↔ Codex) → mở phiên mới của provider mới, đưa trích đoạn 20 lượt gần nhất vào prompt (như R3), ghi thêm `chat_context_reset`.
   Provider bị ràng buộc nhóm loại (`team_restricted`) hoặc chưa đăng nhập → không chọn được, có lý do.
-- R7. "Chạy workflow từ chat": mở hộp thoại Session mới (F02) với project của chat, ô yêu cầu điền sẵn tin nhắn cuối của agent (sửa được), người dùng chọn workflow.
+- R7. "Chạy workflow từ chat": mở hộp thoại Session mới (F02) với project của chat, ô yêu cầu điền sẵn tin nhắn cuối của agent (sửa được), người dùng chọn workflow. File đính kèm của chat hiện ở đó, mặc định chưa chọn (F18 R20).
 - R8. Danh sách chat (mục **Chats** ở F01 R2): tìm theo tiêu đề/nội dung tin nhắn đầu, tiêu đề mặc định = 60 ký tự đầu của tin nhắn đầu.
   - Đây là **chỗ duy nhất** liệt kê chat; chat không nằm trong cây session, kể cả chat gắn project (F01 R2). Mỗi mục ghi
     tên project của chat (nếu có).
@@ -46,7 +46,12 @@ Hỏi đáp tự do với agent (có hoặc không có project) — là walking 
 - R11. **Soạn thẻ** (phase 3, F17 R43): chat có project có thêm nút "Soạn thẻ" cạnh "Gửi". Chat không có project → không có nút.
   - Tin gồm câu người dùng gõ, rồi tới **phần kèm** do app viết (khuôn trả lời và danh sách có thật), ngăn nhau bằng dấu cố định. Hội thoại hiện câu người dùng kèm nhãn "Soạn thẻ"; bấm nhãn thì xem trọn phần kèm. Lịch sử giữ đúng nguyên văn đã gửi. Ô nhập trống → hiểu là "từ những gì vừa nói".
   - Phần kèm tối đa 8 000 ký tự, nằm trong trần của một tin; ô nhập báo số ký tự còn lại. Tin gửi thường không kèm gì.
-  - Khối thẻ trong câu trả lời hiện thành "8 thẻ nháp · [Xem và tạo]". Chữ người dùng dán có sẵn dấu ngăn hay khuôn khối thì vẫn chỉ là chữ: app chỉ đọc khối trong câu trả lời của agent.
+  - Khối thẻ trong câu trả lời hiện thành "8 thẻ nháp · [Xem và tạo]". Chữ người dùng dán có sẵn dấu ngăn hay khuôn khối thì vẫn chỉ là chữ: app chỉ đọc khối trong câu trả lời của agent, từ lượt "Soạn thẻ" trở đi (F17 R43).
+- R12. **Soạn workflow** (phase 3, F05 R12): chat có project có thêm nút "Soạn workflow", dùng cùng cách gửi phần kèm, đọc khối và "Nhờ AI sửa lỗi" như R11. Chat không có project → không có nút.
+  - Phần kèm gồm khuôn khối, khuôn các loại bước, **luật chạy**, vai trò, tên check, luật của project và danh sách workflow đang có; trần riêng 16 000 ký tự. Thiếu chỗ thì cắt danh sách workflow trước và nói rõ là đã cắt; không cắt khuôn, không cắt luật chạy.
+  - Khuôn gửi đi bỏ sẵn những chỗ bản AI viết không được dùng (F05 R12: model, `policy`) và những chỗ chỉ dành cho chat. App lọc từ khuôn thật, không giữ bản chép tay.
+  - Luật chạy là phần khuôn không nói được: thứ tự bước, `on_fail` chỉ quay lại bước trước, cách viết `when`, những `{{…}}` dùng được, điều kiện để bước agent được sửa file, và luật trước khi tạo PR.
+  - Chỉ khối mới nhất mở được, và app chỉ đọc khối ở lượt "Soạn workflow". Câu trả lời có từ hai khối trở lên, hoặc khối viết dở → sai khuôn. Còn thiếu ý thì AI hỏi lại, không trả khối.
 
 ## 5. Giao diện
 Dùng khung F03 không có dải bước:
@@ -70,7 +75,7 @@ Câu trả lời hiện dần trong lúc agent viết theo F03 R4c (phase 2; ch�
 - Query `chat.list({query, cursor})`, `project.files({projectId, prefix, limit≤50})` (gợi ý `@`, R4: chỉ đường dẫn trong `readScope`, bỏ file nhạy cảm 02 §7.3 và file bị `.gitignore`).
 
 ## 7. Tiêu chí chấp nhận
-**Theo phase** (trace-check strict theo phase, 03 §2): Phase 1: AC 01–05, 08–12; một phần AC 07 (đổi model trong Claude — phần Codex Phase 2). Phase 2: AC 06, 07 (đủ), 14, 15. Phase 3: AC 16, 17.
+**Theo phase** (trace-check strict theo phase, 03 §2): Phase 1: AC 01–05, 08–12; một phần AC 07 (đổi model trong Claude — phần Codex Phase 2). Phase 2: AC 06, 07 (đủ), 14, 15. Phase 3: AC 16, 17, 18.
 
 - AC-04-01: Chat trong project → agent dùng được Read/Glob/Grep; yêu cầu "hãy sửa file X" → không có tool ghi nào được thực thi (tool bị từ chối, hiển thị).
 - AC-04-02: Giữa hai lượt, session ở `waiting(input)` và số slot đang dùng không tính chat này.
@@ -89,6 +94,7 @@ Câu trả lời hiện dần trong lúc agent viết theo F03 R4c (phase 2; ch�
 - AC-04-15: `input.submit` lỗi → tin không còn trong hội thoại, nội dung về lại ô nhập, có mã lỗi.
 - AC-04-16 (R11): Bấm "Soạn thẻ" với một câu → hội thoại hiện đúng câu đó kèm nhãn, bấm nhãn thấy trọn phần kèm; tiêu đề chat và tìm kiếm lấy câu người dùng, không lấy phần kèm. Gửi thường ngay sau đó → tin không có phần kèm.
 - AC-04-17 (R11): Người dùng dán chữ có sẵn dấu ngăn và một khối thẻ → tin hiện trọn dạng chữ, không gập, không thành thẻ nháp.
+- AC-04-18 (R12): Bấm "Soạn workflow" → hội thoại chỉ hiện câu người dùng kèm nhãn. AI trả đúng một khối → có nút mở bản nháp; trả hai khối hoặc khối dở → báo sai khuôn kèm "Nhờ AI sửa lỗi". Soạn lại → chỉ khối mới nhất mở được. Chat không có project → không có nút.
 
 ## 8. Câu hỏi mở
 - (Đã chốt khi duyệt) Thời hạn giữ chat: giữ vô thời hạn; người dùng tự lưu trữ (R8).

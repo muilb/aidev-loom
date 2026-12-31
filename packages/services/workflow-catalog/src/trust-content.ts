@@ -1,8 +1,8 @@
 // Nội dung cần tin cậy của một workflow của project ở một commit (F12 R2d, INV-21; T-05-11, T-05-14): file workflow, mọi `prompt_file`
-// nó dùng và mọi file lệnh của repo mà prompt gọi trực tiếp, kèm mã nội dung. Byte của prompt do engine-host đọc từ object git; trần, UTF-8 và mã nội dung tính ở đây.
+// nó dùng và mọi file lệnh của repo mà prompt gọi trực tiếp, file hướng dẫn của mọi vai trò nó dùng (F12 R6d), kèm mã nội dung. Byte của prompt do engine-host đọc từ object git; trần, UTF-8 và mã nội dung tính ở đây.
 import { createHash } from 'node:crypto';
 import {
-  stepTextFiles, UserWorkflowPathSchema, WORKFLOW_TRUST_LIMITS, WorkflowTrustPathSchema, workflowSlashCalls, type Workflow, type WorkflowTrustCommand, type WorkflowTrustFile, type WorkflowTrustPrompt,
+  AGENT_ROLES, isRepoTrustKind, stepRoleUses, stepTextFiles, UserWorkflowPathSchema, WORKFLOW_TRUST_LIMITS, WorkflowTrustPathSchema, workflowSlashCalls, type Workflow, type WorkflowTrustCommand, type WorkflowTrustFile, type WorkflowTrustPrompt, type WorkflowTrustRole,
 } from '@aidev/contracts';
 import { invalidWorkflow, workflowHash } from './catalog.ts';
 
@@ -20,11 +20,19 @@ export type CommandBlob =
   | { path: string; bytes: number; data: Uint8Array; sanitized: boolean }
   | { path: string | null; problem: Exclude<CommandProblem, 'total_too_large'> };
 
+/** File hướng dẫn của một vai trò; `instructions` nguyên văn trong `.aidev/roles.yaml`. */
+export interface RoleBlob {
+  instructions: string;
+  blob: PromptBlob;
+}
+
 export interface WorkflowPromptPort {
   /** Kết quả của từng `prompt_file` (nguyên văn trong workflow) ở commit `sha`: chỉ object git, không working tree, không fetch. */
   read(projectId: string, sha: string, files: readonly string[]): Promise<ReadonlyMap<string, PromptBlob>>;
   /** File lệnh của từng tên (nguyên văn sau `/` trong prompt) ở cùng commit; vắng → mọi lệnh là không đọc được. */
   commands?(projectId: string, sha: string, tokens: readonly string[]): Promise<ReadonlyMap<string, CommandBlob>>;
+  /** Vai trò trong `ids` có khai file hướng dẫn, ở cùng commit; vai trò không khai thì không có mặt. Không đọc được → ném. Vắng → không vai trò nào có. */
+  roles?(projectId: string, sha: string, ids: readonly string[]): Promise<ReadonlyMap<string, RoleBlob>>;
 }
 
 type WithoutReview<P> = P extends unknown ? Omit<P, 'trust' | 'lastCommit'> : never;
@@ -35,6 +43,8 @@ export interface WorkflowContent {
   prompts: WithoutReview<WorkflowTrustPrompt>[];
   /** Một mục cho mỗi lệnh mà prompt gọi (`workflowSlashCalls`). */
   commands: WithoutReview<WorkflowTrustCommand>[];
+  /** Một mục cho mỗi vai trò có file hướng dẫn, theo thứ tự bước. */
+  roles: WithoutReview<WorkflowTrustRole>[];
   /** Mọi file phải tin cậy, mỗi file một lần; `sha256` null = không đọc được đủ. File workflow đứng đầu. */
   files: (Omit<WorkflowTrustFile, 'sha256'> & { sha256: string | null })[];
 }
@@ -44,7 +54,7 @@ const utf8 = (data: Uint8Array, fatal: boolean): string => new TextDecoder('utf-
 
 type Read<P extends string> = { status: 'complete'; path: string; sha256: string; text: string; bytes: number } | { status: 'truncated'; text: string; bytes: number } | { status: 'unreadable'; problem: P };
 
-/** `used`: số byte các file trước đã dùng (trần chung của prompt và file lệnh). */
+/** `used`: số byte các file trước đã dùng (trần chung của prompt, file lệnh và file hướng dẫn). */
 function readBlob<P extends string>(blob: { path: string; bytes: number; data: Uint8Array } | { problem: P } | undefined, used: number): Read<P | 'read_failed' | 'total_too_large' | 'not_utf8'> {
   const L = WORKFLOW_TRUST_LIMITS;
   const bad = (problem: P | 'read_failed' | 'total_too_large' | 'not_utf8') => ({ status: 'unreadable' as const, problem });
@@ -71,7 +81,7 @@ export async function workflowContent(port: WorkflowPromptPort, at: { projectId:
   let used = 0;
   const files = new Map<string, WorkflowContent['files'][number]>();
   // Hai cách viết cùng một file tính một mục; một cách không đọc được đủ thì cả mục không tin cậy được.
-  const add = (kind: 'prompt' | 'command', path: string, r: Read<string>) => {
+  const add = (kind: 'prompt' | 'command' | 'role', path: string, r: Read<string>) => {
     const key = `${kind}\n${path}`;
     files.set(key, { kind, path, sha256: r.status === 'complete' && files.get(key)?.sha256 !== null ? r.sha256 : null });
     if (r.status === 'complete') used += r.bytes;
@@ -95,7 +105,14 @@ export async function workflowContent(port: WorkflowPromptPort, at: { projectId:
     // Bản đã làm sạch luôn là UTF-8: khác đi là đọc hỏng.
     return r.status === 'truncated' ? { command, ...r } : { command, status: r.status, problem: r.problem === 'not_utf8' ? 'read_failed' : r.problem };
   });
-  return { file, prompts, commands, files: [{ kind: 'workflow', ...file }, ...files.values()] };
+  const custom = [...new Set(stepRoleUses(workflow).map((u) => u.role))].filter((r) => !(AGENT_ROLES as readonly string[]).includes(r));
+  const declared = custom.length > 0 ? await port.roles?.(at.projectId, at.sha, custom) : undefined;
+  const roles = [...(declared ?? [])].map(([role, { instructions, blob }]) => {
+    const r = readBlob(blob, used);
+    add('role', blob.path ?? instructions, r);
+    return { role, instructions, ...r };
+  });
+  return { file, prompts, commands, roles, files: [{ kind: 'workflow', ...file }, ...files.values()] };
 }
 
 /** Mã của bản người dùng sắp lưu, tính từ chữ sắp ghi chứ không đọc lại đĩa (F05 R2b): cùng dạng với `workflowContent` lúc tạo session, nên vừa lưu xong là dùng được. */
@@ -105,5 +122,5 @@ export async function userTrustFiles(workflow: Workflow, file: string, textOf: (
     return { path: `${file.slice(0, file.indexOf('/') + 1)}${name.replaceAll('\\', '/')}`, bytes: data.length, data };
   };
   const { files } = await workflowContent({ read: (_project, _sha, names) => Promise.resolve(new Map(names.map((n) => [n, blob(n)]))) }, { projectId: '', sha: '', file, user: true }, workflow);
-  return files.flatMap(({ kind, path, sha256 }) => (kind === 'command' || sha256 === null ? [] : [{ kind, path, sha256 }]));
+  return files.flatMap(({ kind, path, sha256 }) => (isRepoTrustKind(kind) || sha256 === null ? [] : [{ kind, path, sha256 }]));
 }

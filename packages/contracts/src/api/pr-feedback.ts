@@ -7,6 +7,7 @@ import {
   PrReadingSchema,
 } from '../pr-feedback.ts';
 import { MAX_REQUEST_CHARS } from '../workflow.ts';
+import { PR_PUSH_BLOCKS } from '../workspace.ts';
 import { ProjectRefSchema, SessionRefSchema, endpoint } from './endpoint.ts';
 import { SessionOutputSchema } from './session.ts';
 import { CommitShaSchema } from './trust.ts';
@@ -83,6 +84,10 @@ export const PrFixSummarySchema = z.strictObject({
 });
 export type PrFixSummary = z.infer<typeof PrFixSummarySchema>;
 
+/** Session sửa đang dừng vì không đẩy tiếp được vào `prUrl` (R8b): màn hình hiện lý do và nút "Mở PR mới" (`session.resume` với `newPr`). */
+export const PrPushBlockedSchema = z.strictObject({ prUrl: PrUrlInputSchema, reason: z.enum(PR_PUSH_BLOCKS) });
+export type PrPushBlocked = z.infer<typeof PrPushBlockedSchema>;
+
 export const prFeedbackCommands = {
   /** Đọc lại PR ngay; lỗi mạng hay đăng nhập nằm ở `error`, không ném. */
   'pr.feedback.refresh': endpoint(SessionRefSchema, PrFeedbackViewSchema),
@@ -94,6 +99,8 @@ export const prFeedbackQueries = {
   'pr.feedback': endpoint(SessionRefSchema, PrFeedbackViewSchema.nullable()),
   /** null = không phải session sửa theo góp ý, chưa xong, hoặc agent không trả lời gì. */
   'pr.fixSummary': endpoint(SessionRefSchema, PrFixSummarySchema.nullable()),
+  /** null = session không dừng vì lý do này, hoặc đã chạy tiếp. Đọc từ dữ liệu đã lưu, không gọi mạng. */
+  'pr.pushBlocked': endpoint(SessionRefSchema, PrPushBlockedSchema.nullable()),
   /** Mỗi PR một dòng, cho thẻ ở Bảng việc; mới đổi trước. */
   'pr.feedbackSummary': endpoint(ProjectRefSchema, z.strictObject({ items: z.array(PrFeedbackSummaryRowSchema).max(500) })),
 } as const;

@@ -173,6 +173,8 @@ function pathBytes(path: string): string | null {
 }
 
 export const TREE_MODE = '040000';
+/** File thường, kể cả có quyền chạy; symlink, submodule và thư mục thì không. Mọi chỗ đọc file ở một commit dùng hàm này. */
+export const isRegular = (e: { mode: string }): boolean => e.mode.startsWith('100');
 
 /** Commit `sha`: oid cây gốc và nội dung thô (latin1). */
 export async function provenCommit(git: GitClient, root: string, sha: string): Promise<{ tree: string; body: string }> {

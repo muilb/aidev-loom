@@ -25,7 +25,9 @@
     "unsupported_major": "Cần aidev hỗ trợ workflow@{{major}}.",
     "duplicate_id": "Trùng id với một file khác của project; file kia được dùng.",
     "duplicate_id_user": "Trùng id với một file khác của bạn; file kia được dùng.",
-    "too_large": "File lớn hơn {{kb}} KB."
+    "too_large": "File lớn hơn {{kb}} KB.",
+    "yml_extension": "Đuôi .yml không được nạp. Đổi đuôi thành .yaml.",
+    "over_limit": "Nằm ngoài {{max}} workflow đầu nên không có trong danh sách."
   },
   "main": {
     "pick": "Chọn một workflow để xem trước"
@@ -44,7 +46,8 @@
     "auto": "tự chèn",
     "when": "Chỉ chạy khi",
     "goto": "trượt thì quay lại {{step}} · tối đa {{max}} lần",
-    "continue": "trượt vẫn chạy tiếp"
+    "continue": "trượt vẫn chạy tiếp",
+    "reviewer": "Reviewer {{n}} ({{role}})"
   },
   "editor": {
     "completions": "Gợi ý",
@@ -181,6 +184,9 @@
       "wrong": "“{{field}}” chưa đúng. Chi tiết: {{detail}}",
       "prompt_xor_prompt_file": "Bước agent cần đúng một trong hai: prompt hoặc prompt_file.",
       "when_syntax": "Điều kiện when viết chưa đúng. Ví dụ: params.ten == gia-tri.",
+      "fail_when_syntax": "Điều kiện fail_when viết chưa đúng. Ví dụ: output.structured.verdict == fail.",
+      "fail_when_agent_only": "Chỉ bước agent không có loop mới dùng được fail_when.",
+      "fail_when_needs_schema": "Bước có fail_when cần khai output_schema.",
       "duplicate_step_id": "Có hai bước trùng id. Mỗi bước cần một id riêng.",
       "too_many_params": "Có quá nhiều tham số, tối đa {{params}}.",
       "loop_agent_only": "Chỉ bước agent mới dùng được loop.",
@@ -223,13 +229,28 @@
       "role_undeclared": "Vai trò này chưa khai báo trong cài đặt app hay trong project.",
       "role_needs_project": "Vai trò này chưa khai báo trong cài đặt app. Chọn project để kiểm theo vai trò của project.",
       "role_capability": "Vai trò này của project có agent không ghi được file nên không dùng được.",
+      "roles_file_invalid": "File .aidev/roles.yaml của project không đọc được nên không dùng được vai trò tuỳ chỉnh. Hãy sửa file, hoặc cập nhật app nếu file cần bản mới hơn.",
+      "role_instructions_invalid": "Vai trò này khai sai trong .aidev/roles.yaml nên không dùng được. Hãy sửa mục đó, gồm cả file hướng dẫn.",
       "provider_cannot_write": "Agent của bước này không ghi được file.",
       "team_restricted": "Project không cho dùng agent của bước này.",
       "reserved_id": "Id “chat” dành riêng cho app, hãy đặt id khác.",
       "policy_unsupported": "App chưa hỗ trợ trường policy của workflow, hãy bỏ trường này.",
       "pr_without_check": "Trước bước mở PR cần ít nhất một bước kiểm tra (check hoặc review).",
       "pr_without_approval": "PR có thể được mở mà không có bước duyệt nào chạy trước.",
+      "bad_pattern": "pattern không phải biểu thức chính quy hợp lệ nên mọi giá trị nhập vào đều sẽ bị từ chối.",
+      "ai_model": "Workflow do AI soạn không được chọn model. Bỏ trường này để app dùng agent của vai trò.",
+      "ai_policy": "Workflow do AI soạn không được đặt policy.",
+      "ai_budget": "Ngân sách lớn hơn trần trong Cài đặt.",
+      "ai_pr_without_check": "Có thể mở PR mà chưa chắc bước kiểm tra (check hoặc review) đã đạt.",
+      "ai_pr_without_approval": "Có thể mở PR mà chưa chắc đã có người duyệt.",
       "unknown_decide_label": "when so với một lựa chọn không có trong bước decide.",
+      "fail_when_unknown_key": "fail_when dùng một khoá không có trong output_schema.",
+      "fail_when_nullable": "Khoá này được phép để null nên fail_when chỉ so được với null.",
+      "fail_when_value": "fail_when so với một giá trị mà output_schema không cho phép.",
+      "findings_not_used": "Khoá findings trong output_schema khác khuôn của app nên không tách được từng lỗi.",
+      "changes_no_loop": "Bước agent có loop thì không dùng được changes.",
+      "changes_needs_worktree": "changes cần worktree: hãy đặt workspace là worktree.",
+      "changes_not_committed": "changes chỉ gồm phần đã commit, nhưng bước ghi file đứng trước chưa có git.commit theo sau.",
       "write_needs_worktree": "Có bước ghi file nên không đặt được workspace là none.",
       "output_schema": "output_schema dùng cách viết chưa được hỗ trợ (mã {{detail}}).",
       "prompt_not_found": "Không tìm thấy file prompt này trong thư mục workflows.",
@@ -243,13 +264,27 @@
       "agent_needs_project": "Chọn project để biết agent này có được phép dùng không.",
       "requires_unmet": "Project cần bản aidev mới hơn. Chi tiết: {{detail}}",
       "constraints_invalid": "File ràng buộc trong .aidev/ của project đang có lỗi. Chi tiết: {{detail}}",
-      "project_unreadable": "Không đọc được cấu hình của project."
+      "project_unreadable": "Không đọc được cấu hình của project.",
+      "file_unreadable": "Không đọc được file này, hoặc file không phải chữ UTF-8.",
+      "prompt_is_workflow_file": "File prompt không được là file .yaml hay .yml.",
+      "duplicate_prompt": "Hai dòng trỏ tới cùng một file prompt nhưng viết tên khác nhau.",
+      "unknown_provider": "App chưa có agent mà bước này dùng.",
+      "unknown_command": "Project chưa có /lệnh mà prompt gọi.",
+      "unknown_skill": "Project chưa có skill này.",
+      "plugin_needs_project": "Chọn project để kiểm /lệnh và skill mà workflow dùng.",
+      "plugin_too_large": "Phần lệnh và skill của project quá lớn nên chưa kiểm được.",
+      "plugin_failed": "Không đọc được lệnh và skill của project nên chưa kiểm được.",
+      "reserved_file": "Windows không cho đặt tên file theo id này, hãy đặt id khác."
     }
   },
   "prompts": {
     "tabs": "File của workflow",
     "workflow": "Workflow",
     "text": "Nội dung prompt {{path}}",
+    "copied": "Bản sao có {{count}} file prompt chép từ project:",
+    "markUnread": "chưa xem",
+    "unread": "Có {{count}} file prompt chép từ project, bạn chưa mở xem.",
+    "openUnread": "Mở {{file}}",
     "markAbsent": "chưa có",
     "markUnused": "không dùng",
     "markChanged": "có thay đổi chưa lưu",
@@ -327,5 +362,140 @@
     },
     "truncated": "Chỉ hiện {{count}} dòng đầu.",
     "close": "Đóng"
+  },
+  "confirmSave": {
+    "title": "Xác nhận và lưu workflow này?",
+    "about": "Bản này chưa được bạn xác nhận. Lưu xong thì session chạy được ngay, nên hãy đọc hết nội dung bên dưới.",
+    "cancel": "Chưa lưu",
+    "submit": "Đã đọc, lưu"
+  },
+  "kit": {
+    "action": "Nhập kit",
+    "title": "Nhập kit workflow",
+    "about": "Kit là một thư mục có nhiều file workflow. App kiểm cả thư mục trước, chưa chép gì.",
+    "folder": "Thư mục kit",
+    "check": "Kiểm",
+    "close": "Đóng",
+    "checking": "Đang kiểm…",
+    "importing": "Đang chép…",
+    "found": "Có {{count}} file workflow. Chọn những file muốn chép vào thư mục workflows của bạn.",
+    "none": "Không thấy file workflow (.yaml, .yml) nào trong thư mục này.",
+    "submit": "Nhập {{count}} workflow",
+    "col": {
+      "pick": "Nhập",
+      "file": "File",
+      "id": "Id sau khi nhập"
+    },
+    "pick": "Nhập {{file}}",
+    "id": "Id của {{file}}",
+    "ok": "Hợp lệ.",
+    "more": "Còn {{count}} lỗi hoặc cảnh báo nữa.",
+    "left": "Có {{count}} file YAML không xét được, vì kit quá nhiều file hoặc tên file không dùng được.",
+    "over": "Thư mục của bạn sẽ vượt {{max}} workflow: {{count}} cái sẽ không hiện trong danh sách.",
+    "clash": {
+      "kit": "Trong kit có file khác cùng id. Đổi id nếu muốn nhập cả hai.",
+      "user": "Bạn đã có workflow cùng id. Đổi id để nhập; workflow đang có không bị thay.",
+      "prompt": "Bạn đã có file prompt cùng tên mà nội dung khác. Đổi id để nhập; app chép prompt sang thư mục riêng.",
+      "built_in": "Trùng workflow có sẵn của app, nhập nguyên id sẽ thay bản có sẵn. Đổi id để nhập."
+    },
+    "idProblem": {
+      "format": "Id chỉ gồm chữ thường, số và dấu gạch ngang.",
+      "clash": "Id này đang trùng, hãy đổi id khác.",
+      "taken": "Đã có workflow dùng id này.",
+      "twice": "Hai dòng đang chọn có cùng id."
+    },
+    "imported": "Đã nhập {{count}} workflow.",
+    "reviewEach": "Nhập chưa phải là tin cậy: hãy mở từng workflow, xem và xác nhận trước khi chạy.",
+    "open": "Mở",
+    "openOne": "Mở {{id}}",
+    "skipped": "{{count}} file không được chép:",
+    "skip": {
+      "kit": "trùng id với file khác trong kit.",
+      "user": "đã có workflow cùng id.",
+      "prompt": "đã có file prompt cùng tên mà nội dung khác.",
+      "built_in": "trùng workflow có sẵn của app.",
+      "invalid": "workflow có lỗi, hoặc không đổi id được.",
+      "write_failed": "không ghi được vào ổ đĩa."
+    },
+    "changed": "Chưa chép gì: thư mục kit vừa đổi. Hãy kiểm lại rồi chọn lại.",
+    "unreadable": "Không đọc được thư mục này.",
+    "failed": "Không làm được (mã {{code}}).",
+    "recheck": "Kiểm lại",
+    "needs": "Vẫn nhập được, nhưng chưa chạy được ở project đang chọn tới khi sửa xong:"
+  },
+  "aiDraft": {
+    "ask": "Nhờ AI soạn",
+    "askHint": "Mở chat mới của project. Nói điều bạn cần rồi bấm \"Soạn workflow\".",
+    "title": "Bản nháp: {{title}}",
+    "untitled": "Bản nháp workflow",
+    "about": "AI viết bản này. Chưa lưu, chưa chạy. Đọc kỹ phần được phép và toàn văn prompt trước khi dùng.",
+    "reason": "AI giải thích:",
+    "errors": "Bản nháp có {{count}} lỗi",
+    "moreErrors": "và {{count}} lỗi khác",
+    "warnings": "Lưu ý",
+    "checkFailed": "Chưa kiểm được bản nháp (mã {{code}}).",
+    "fullText": "Toàn văn prompt và YAML",
+    "back": "Quay lại chat",
+    "open": "Mở trong ô soạn",
+    "cannotOpen": "Sửa lỗi ở trên rồi mới mở được trong ô soạn.",
+    "openFailed": "Không mở được trong ô soạn (mã {{code}}).",
+    "allowed": {
+      "title": "Workflow này được phép",
+      "write": {
+        "some": "Sửa file trong worktree, ở bước: {{steps}}",
+        "none": "Không sửa file",
+        "unknown": "Chưa biết có sửa file hay không"
+      },
+      "pr": {
+        "some": "Tạo PR lên GitHub, ở bước: {{steps}}",
+        "none": "Không tạo PR",
+        "unknown": "Chưa biết có tạo PR hay không"
+      },
+      "approval": {
+        "some": "Dừng chờ bạn duyệt, ở bước: {{steps}}",
+        "maybe": "Chỉ dừng chờ bạn duyệt khi đúng điều kiện \"when\" của bước, không thì bỏ qua: {{steps}}",
+        "none": "Không dừng chờ bạn duyệt lần nào",
+        "unknown": "Chưa biết có dừng chờ bạn duyệt hay không"
+      },
+      "prompts": "{{count}} file prompt",
+      "showText": "Xem toàn văn"
+    },
+    "run": {
+      "title": "Chạy thử",
+      "about": "Không gọi agent, không tốn token. Chỉ cho biết thứ tự bước có đúng không, không cho biết prompt có tốt không.",
+      "needs": "Chưa chạy thử, cần giá trị cho: {{names}}.",
+      "fixFirst": "Sửa lỗi ở trên rồi app mới chạy thử được.",
+      "failed": "Không chạy thử được (mã {{code}}).",
+      "stopped": "Chạy thử không tới cuối. {{end}}",
+      "stoppedAfter": "Cho bước {{step}} trượt một lần thì chạy thử không tới cuối. {{end}}",
+      "used": "Giá trị đã dùng khi chạy thử:",
+      "on": "bật",
+      "off": "tắt",
+      "from": {
+        "default": "mặc định",
+        "sample": "app tự điền",
+        "typed": "bạn nhập",
+        "empty": "để trống"
+      }
+    }
+  },
+  "aiBlock": {
+    "writing": "Đang viết workflow nháp…",
+    "ready": "Workflow nháp",
+    "open": "Xem bản nháp",
+    "old": "Đã có bản mới hơn bên dưới.",
+    "missing": "App chưa làm được:",
+    "broken": "Chưa dùng được workflow nháp này:",
+    "more_other": "Còn {{count}} lỗi khác.",
+    "fix": "Nhờ AI sửa lỗi",
+    "fixMessage": "Workflow nháp vừa rồi chưa dùng được. Sửa các lỗi sau rồi gửi lại cả bản:",
+    "fixFailed": "Không gửi được ({{code}}).",
+    "problem": {
+      "unclosed": "Bản nháp bị dừng giữa chừng, chưa viết xong.",
+      "several": "Câu trả lời có hơn một workflow nháp.",
+      "not_json": "Bản nháp không đúng định dạng JSON.",
+      "shape": "Bản nháp không đúng khuôn.",
+      "field": "Mục \"{{field}}\" thiếu, sai hoặc không có trong khuôn."
+    }
   }
 }

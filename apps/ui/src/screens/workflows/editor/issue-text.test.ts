@@ -13,9 +13,11 @@ const CODES = [
   'unknown_step_type', 'policy_manual', 'nested_fanout', 'goto_not_before', 'on_changes_not_before', 'approval_when_not_params', 'unknown_param',
   'step_not_before', 'bad_step_ref', 'bad_root', 'template_syntax', 'role_needs_implementer', 'role_needs_assistant', 'role_agent_conflict',
   'reserved_id', 'policy_unsupported', 'pr_without_check', 'write_needs_worktree', 'pr_without_approval', 'unknown_decide_label',
-  'prompt_not_found', 'prompt_too_large', 'prompts_too_large', 'role_undeclared', 'role_capability', 'provider_cannot_write', 'team_restricted',
+  'fail_when_unknown_key', 'fail_when_nullable', 'fail_when_value', 'findings_not_used', 'changes_no_loop', 'changes_needs_worktree', 'changes_not_committed',
+  'prompt_not_found', 'prompt_too_large', 'prompts_too_large', 'role_undeclared', 'role_capability', 'role_instructions_invalid', 'roles_file_invalid', 'provider_cannot_write', 'team_restricted',
   'check_unknown', 'checks_missing', 'checks_invalid', 'checks_unsupported_major', 'checks_need_project', 'agent_needs_project', 'requires_unmet',
   'constraints_invalid', 'project_unreadable',
+  'bad_pattern', 'ai_model', 'ai_policy', 'ai_budget', 'ai_pr_without_check', 'ai_pr_without_approval',
 ];
 /** Các mã kèm chi tiết của engine. */
 const WITH_DETAIL = ['yaml_syntax', 'schema', 'invalid_with', 'checks_invalid', 'requires_unmet', 'constraints_invalid'];
@@ -36,12 +38,14 @@ describe('Câu của từng mã lỗi', () => {
   });
 
   it('sai khuôn mẫu: thiếu trường, ngoài danh sách, luật có tên, còn lại kèm chi tiết', () => {
-    const text = (message: string, code = 'schema') => issueText(vi, issue(code, { path: ['steps', 0, 'with', 'profile'], message }));
-    expect(text('Invalid input: expected string, received undefined')).toBe('Thiếu “profile”.');
-    expect(text('bước xem: Invalid option: expected one of "read-only"|"chat"', 'invalid_with')).toBe('“profile” chỉ nhận một trong: read-only, chat.');
-    expect(text('prompt_xor_prompt_file')).toBe('Bước agent cần đúng một trong hai: prompt hoặc prompt_file.');
-    expect(text('luat_moi')).toBe('“profile” chưa đúng. Chi tiết: luat_moi');
-    expect(text('Too small: expected array to have >=1 items')).toBe('“profile” chưa đúng. Chi tiết: Too small: expected array to have >=1 items');
+    const text = (fault: WorkflowDraftIssue['fault'], message = 'CÂU', code = 'schema') => issueText(vi, issue(code, { path: ['steps', 0, 'with', 'profile'], message, fault }));
+    expect(text({ kind: 'missing' })).toBe('Thiếu “profile”.');
+    expect(text({ kind: 'not_allowed', allowed: ['read-only', 'chat'] }, 'CÂU', 'invalid_with')).toBe('“profile” chỉ nhận một trong: read-only, chat.');
+    expect(text({ kind: 'rule', rule: 'prompt_xor_prompt_file' })).toBe('Bước agent cần đúng một trong hai: prompt hoặc prompt_file.');
+    expect(text({ kind: 'rule', rule: 'luat_moi' })).toBe('“profile” chưa đúng. Chi tiết: luat_moi');
+    // Không đoán từ chữ của engine.
+    expect(text(undefined, 'Invalid input: expected string, received undefined')).toBe('“profile” chưa đúng. Chi tiết: Invalid input: expected string, received undefined');
+    expect(text(undefined, 'Too small: expected array to have >=1 items')).toBe('“profile” chưa đúng. Chi tiết: Too small: expected array to have >=1 items');
   });
 
   it('chi tiết của project và output_schema; vai trò chưa khai báo khi chưa chọn project nói khác', () => {

@@ -1,6 +1,7 @@
 // API của khung cho các màn (C2, D…). Một màn gắn vào khung bằng:
 //   - component mặc định của `screens/<màn>/index.tsx` → khung chính;
 //   - `<ScreenSidebar>…</ScreenSidebar>` (render ở bất kỳ đâu trong màn) → nội dung sidebar của màn đó;
+//   - `<RenderGuard area="main">` quanh khung chính của màn có sidebar: khung chính lỗi lúc vẽ thì sidebar còn dùng được (T-12-72);
 //   - `useScreenLocation()` / `useShell().navigate(màn, id)` → đối tượng đang mở (session, project…), khung nhớ theo
 //     màn (R4), ghi lịch sử lùi / tiến (R9) và lưu bố cục (R10);
 //   - `useScreenTarget(kind, id, run)` → phần tử là đích của lần điều hướng này (thẻ approval, provider…) tự cuộn tới;
@@ -14,17 +15,19 @@
 // Màn được giữ sống (ẩn) khi chuyển màn khác, nên state cục bộ của màn (cuộn, ô nhập, bộ lọc) còn nguyên (R4).
 import { createContext, useContext, useEffect, useRef, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
+import { RenderGuard } from '../components/RenderGuard.tsx';
 import type { ScreenId } from '../screens/ids.ts';
 import type { LayoutMode } from './layout-mode.ts';
 import type { ExtraScreen, ScreenExtraMap, ScreenExtras, ShellState } from './layout-state.ts';
 
 /**
- * Đích tạm trong một màn khi điều hướng: thẻ approval (`id` = approval), provider ở Settings › Agent (`id` = provider),
+ * Đích tạm trong một màn khi điều hướng: thẻ approval (`id` = approval), provider ở Settings › Agent (`id` = provider), thẻ ở Bảng việc,
  * event trong tab Sự kiện của session (`id` = id event; chỉ trong cùng cửa sổ, main chưa nhận loại này).
  * Dùng một lần: không lưu `ui.*`, không vào lịch sử lùi / tiến (R9).
  */
 export interface ScreenTarget {
-  kind: 'approval' | 'provider' | 'event';
+  /** `plan`: màn Lập sprint của project có id này. `draft`: workflow nháp trong một chat, mở ở màn Workflows (F05 R12). */
+  kind: 'approval' | 'provider' | 'card' | 'draft' | 'event' | 'plan';
   id: string;
 }
 
@@ -136,17 +139,26 @@ export function useScreenExtra<S extends ExtraScreen>(screen: S): [Partial<Scree
  * (dữ liệu về muộn). Mỗi lần điều hướng chạy một lần; điều hướng lại tới cùng đích thì chạy lại.
  */
 export function useScreenTarget(kind: ScreenTarget['kind'], id: string, run: () => void): void {
+  useTargetWhere((t) => t.kind === kind && t.id === id, run);
+}
+
+/** Như `useScreenTarget` nhưng nhận mọi `id` của loại này: màn tự mở đích. `null` = màn chưa sẵn, đích đợi tới lúc sẵn. */
+export function useAnyScreenTarget(kind: ScreenTarget['kind'] | null, run: (id: string) => void): void {
+  useTargetWhere((t) => t.kind === kind, run);
+}
+
+function useTargetWhere(matches: (target: ScreenTarget) => boolean, run: (id: string) => void): void {
   const { screen } = useScreenScope('useScreenTarget()');
   const { target, activeScreen, consumeTarget } = useShell();
   const runRef = useRef(run);
   useEffect(() => {
     runRef.current = run;
   });
-  const hit = target !== null && activeScreen === screen && target.kind === kind && target.id === id ? target : null;
+  const hit = target !== null && activeScreen === screen && matches(target) ? target : null;
   useEffect(() => {
     if (!hit) return;
     consumeTarget(hit);
-    runRef.current();
+    runRef.current(hit.id);
   }, [hit, consumeTarget]);
 }
 
@@ -160,11 +172,11 @@ export function useShortcutCommand(id: string, run: () => void): void {
   useEffect(() => {
     runRef.current = run;
   });
-  useEffect(() => registerCommand(id, () => runRef.current()), [id, registerCommand]);
+  useEffect(() => { return registerCommand(id, () => runRef.current()); }, [id, registerCommand]);
 }
 
 /** Nội dung sidebar của màn (R2 cột "Sidebar"). Render qua portal vào vùng sidebar của khung. */
 export function ScreenSidebar({ children }: { children: ReactNode }) {
   const { sidebarTarget } = useScreenScope('<ScreenSidebar>');
-  return sidebarTarget ? createPortal(children, sidebarTarget) : null;
+  return sidebarTarget ? createPortal(<RenderGuard area="sidebar">{children}</RenderGuard>, sidebarTarget) : null;
 }

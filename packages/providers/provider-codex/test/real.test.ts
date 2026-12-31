@@ -47,6 +47,7 @@ const provider = (name: string, extra: Partial<CodexProviderOptions> = {}) => cr
 
 const harness: ContractHarness = {
   label: `codex (thật, ${MODEL})`,
+  images: 'unobservable',
   input: (over = {}) => ({ cwd, prompt: 'Reply with exactly the word OK and nothing else.', model: MODEL, effort: 'low', profile: 'read-only', limits: { maxTurns: 4, timeoutMin: 3 }, ...over }),
   basic: () => ({ provider: provider('basic'), expectText: /OK/ }),
   hanging: () => ({ provider: provider('abort'), input: { prompt: 'Write the numbers from 1 to 1000 in English words, one per line.' }, abortAfterMs: 10_000 }),

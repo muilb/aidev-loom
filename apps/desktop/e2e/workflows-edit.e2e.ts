@@ -11,7 +11,7 @@ import { fileURLToPath } from 'node:url';
 import { expect, test } from '@playwright/test';
 import type { ElectronApplication, Locator, Page } from '@playwright/test';
 import { call, cleanupTmp, git, launch, prepare, repoWithRemote, sessionIds, stepStates, tmp } from './packaged.ts';
-import { LANGS, SHOTS_TAG, SHOT_ARGS, setLanguage, shot } from './shots.ts';
+import { LANGS, SHOTS_TAG, SHOT_ARGS, setLanguage, settle, shot } from './shots.ts';
 
 const BUILT_IN = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..', 'workflows');
 const IMPLEMENT = fs.readFileSync(path.join(BUILT_IN, 'implement.yaml'), 'utf8').replaceAll('\r\n', '\n');
@@ -57,6 +57,14 @@ steps:
 const REPO_PROMPT = 'Đọc README rồi tóm tắt.\n';
 
 const read = (...at: string[]) => fs.readFileSync(path.join(...at), 'utf8');
+/** Lưu một bản chưa được xác nhận: phải xem hết chữ sẽ lưu rồi mới ghi (F05 R2b, INV-21). */
+async function saveAfterReading(win: Page, shown: string): Promise<void> {
+  await button(win, 'Lưu').click();
+  const ask = win.getByRole('alertdialog', { name: 'Xác nhận và lưu workflow này?' });
+  await expect(ask).toContainText(shown);
+  await button(ask, 'Đã đọc, lưu').click();
+  await expect(ask).toHaveCount(0);
+}
 /** Mọi file dưới `dir`, đường dẫn tương đối với `/`. */
 const filesIn = (dir: string) =>
   fs.readdirSync(dir, { recursive: true, withFileTypes: true }).filter((e) => e.isFile()).map((e) => path.relative(dir, path.join(e.parentPath, e.name)).replaceAll('\\', '/')).sort();
@@ -113,7 +121,7 @@ test('AC-05-01: nhân bản implement, thêm bước check lint, lưu → có tr
   const { app, win } = await launch({ AIDEV_HOME: home, AIDEV_E2E_FAKE_SCRIPT: script });
   try {
     const projectId = await prepare(win, p.repo, ['planner', 'implementer']);
-    await openWorkflow(win, /^Thực hiện một thay đổi/);
+    await openWorkflow(win, /^Thực hiện một thay đổi(?!,)/);
     await win.getByRole('combobox', { name: 'Project của màn này' }).selectOption(projectId);
     await button(win, 'Nhân bản').click();
     await expect(article(win, COPY_TITLE)).toBeVisible();
@@ -191,7 +199,16 @@ test('AC-05-07: workflow của project chỉ đọc, không bị ghi; Xuất YAM
 
     // Nhân bản chỉ tạo bản nháp trong app: repo không đổi gì.
     await button(win, 'Nhân bản').click();
-    await expect(article(win, 'Xem repo (bản của tôi)')).toBeVisible();
+    const copy = article(win, 'Xem repo (bản của tôi)');
+    await expect(copy).toBeVisible();
+    // Kể tên file prompt chép từ project; mở xem thì tab hết dấu và hết dòng nhắc.
+    const file = 'prompts/xem-repo-2/xem.md';
+    await expect(copy.getByText('Bản sao có 1 file prompt chép từ project:')).toBeVisible();
+    await expect(copy.getByRole('listitem').filter({ hasText: file })).toBeVisible();
+    await expect(copy.getByRole('tab', { name: /chưa xem/ })).toHaveCount(1);
+    await button(copy, `Mở ${file}`).click();
+    await expect(editor(win)).toContainText(REPO_PROMPT.trim());
+    await expect(copy.getByText(/chưa (mở )?xem/)).toHaveCount(0);
     expect(git(p.repo, 'status', '--porcelain')).toBe('');
   } finally {
     await app.close();
@@ -228,7 +245,7 @@ test('AC-05-13: sửa file bằng chương trình khác → theo bản mới tro
     // Giữ bản đang sửa rồi Lưu: ghi đè đúng bản vừa thấy.
     await button(box, 'Giữ bản đang sửa').click();
     await expect(box).toBeHidden();
-    await button(win, 'Lưu').click();
+    await saveAfterReading(win, 'title: Sửa ngoài của tôi');
     await expect(win.getByText('Đã lưu.', { exact: true })).toBeVisible();
     expect(read(file)).toBe(v2.replace('title: Sửa ngoài', 'title: Sửa ngoài của tôi'));
 
@@ -286,10 +303,12 @@ test('T-05-38: trỏ tới file prompt đang có trên đĩa → mở, chỉ ghi
     await button(win, 'Lưu').click();
     const box = win.getByRole('region', { name: 'File prompt đã đổi trên đĩa' });
     await expect(box).toBeVisible();
+    // Báo file đã đổi trước, chưa hỏi xác nhận.
+    await expect(win.getByRole('alertdialog')).toHaveCount(0);
     expect([read(loose), read(file)]).toEqual(['Người khác sửa.\n', MINE]);
     await button(box, 'Giữ chữ của tôi').click();
     await expect(box).toHaveCount(0);
-    await button(win, 'Lưu').click();
+    await saveAfterReading(win, 'Có sẵn. Của tôi.');
     await expect(win.getByText('Đã lưu.', { exact: true })).toBeVisible();
     expect(read(loose)).toBe('Có sẵn. Của tôi.\n');
 
@@ -353,6 +372,39 @@ test('T-05-33: ảnh màn soạn VI / JA: có lỗi, chạy thử, hỏi khi fil
       await button(win, t.load).focus();
       await shot(win, lang, 'workflow-disk-change');
       await button(win, t.load).click();
+    }
+  } finally {
+    await app.close();
+  }
+});
+
+test('F05 R2: ảnh bản sao chép từ project, nền sáng và tối, VI / JA (chỉ để xem ở artifact `e2e-screens`, không so ảnh chuẩn)', async () => {
+  const p = repoWithRemote('aidev wf copy ', { [REPO_FILE]: REPO_WORKFLOW, '.aidev/workflows/prompts/xem.md': REPO_PROMPT, '.aidev/checks.yaml': CHECKS });
+  const { app, win } = await launch({ AIDEV_HOME: tmp('aidev wf copy home ') }, SHOT_ARGS);
+  const label = {
+    vi: { project: 'Project của màn này', duplicate: 'Nhân bản', group: /^project:/ },
+    ja: { project: 'この画面のプロジェクト', duplicate: '複製', group: /^プロジェクト:/ },
+  };
+  try {
+    const projectId = await prepare(win, p.repo, []);
+    await call(win, 'settings.update', { general: { theme: 'system' } });
+    for (const lang of LANGS) {
+      await setLanguage(win, lang);
+      const t = label[lang];
+      await win.keyboard.press('Control+2');
+      await win.getByRole('combobox', { name: t.project }).selectOption(projectId);
+      await win.locator('.shell-sidebar').getByRole('region', { name: t.group }).getByRole('button', { name: /^Xem repo/ }).click();
+      await expect(article(win, 'Xem repo')).toBeVisible();
+      await button(win, t.duplicate).click();
+      await expect(win.getByRole('tab')).toHaveCount(2);
+      for (const colorScheme of ['light', 'dark'] as const) {
+        await win.emulateMedia({ colorScheme });
+        await expect(win.locator('html')).toHaveAttribute('data-theme', colorScheme);
+        await settle(win);
+        const name = `${lang}-workflow-copied-${colorScheme}.png`;
+        await win.screenshot({ path: path.join(test.info().project.outputDir, 'screens', path.basename(test.info().file), name), animations: 'disabled', caret: 'hide' });
+      }
+      await win.emulateMedia({ colorScheme: 'light' });
     }
   } finally {
     await app.close();

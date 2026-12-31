@@ -1,9 +1,9 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { BUILTIN_SENSITIVE_PATTERNS, DEFAULT_POLICY } from '@aidev/contracts';
+import { BUILTIN_SENSITIVE_PATTERNS, DEFAULT_POLICY, type ModelInfo } from '@aidev/contracts';
 import { createProviderRegistry } from '@aidev/kernel';
 import { claudeLike, codexLike, kernelEnv, type KernelEnv } from '@aidev/kernel/testing';
 import { registerSettingsHandlers } from '@aidev/service-settings';
-import { registerAgentsHandlers } from '../src/index.ts';
+import { createModelLists, registerAgentsHandlers } from '../src/index.ts';
 import { scrub } from '../src/providers.ts';
 
 let env: KernelEnv;
@@ -80,6 +80,24 @@ describe('service-agents — providers.status (F12 R5, R8)', () => {
     const { items } = await env.call('providers.status', {});
     expect(items[0]).toMatchObject({ turns: { running: 1 }, rateLimited24h: 1, rateLimitedUntil: now + 5_000 });
     expect(items[1]).toMatchObject({ rateLimited24h: 1, rateLimitedUntil: null });
+  });
+
+  it('T-16-62: provider có bản nhớ → trả lời ngay dù chưa đọc xong; không để lộ dấu tài khoản', async () => {
+    let done: (models: ModelInfo[]) => void = () => {};
+    const claude = Object.assign(claudeLike(), { fallbackModels: [], accountMark: () => 'dau-tai-khoan', readModels: () => new Promise<ModelInfo[]>((ok) => (done = ok)) });
+    const registry = createProviderRegistry(createModelLists({ now: () => 9 }));
+    registry.register(claude);
+    env = kernelEnv({ providers: registry });
+    registerSettingsHandlers(env.router, { systemLocales: ['vi-VN'] });
+    registerAgentsHandlers(env.router);
+    const first = await env.call('providers.status', {});
+    expect(first.items[0]).toMatchObject({ models: [], modelsPending: true, modelsReadAt: null, modelsError: null });
+    done([{ id: 'a', family: 'a', capabilities: { structuredOutput: true, effort: [] }, costTier: 'mid' }]);
+    await new Promise((r) => setTimeout(r, 0));
+    const next = await env.call('providers.status', {});
+    expect(next.items[0]).toMatchObject({ models: [{ id: 'a' }], modelsReadAt: 9 });
+    expect(next.items[0]).not.toHaveProperty('modelsPending');
+    expect(JSON.stringify([first, next])).not.toContain('dau-tai-khoan');
   });
 
   it('engine chưa nối registry → danh sách rỗng', async () => {

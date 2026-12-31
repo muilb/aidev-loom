@@ -137,20 +137,48 @@ export const ProjectSelfTestChecksOutputSchema = z.strictObject({
 /** Giới hạn của API dọn dẹp: số ngày, số mục một lần trả / xoá. */
 export const CLEANUP_LIMITS = { maxDays: 3650, maxItems: 500, maxDeleteBranches: 200 } as const;
 
+const HALF_WORKTREE_STATES = ['session_ended', 'session_gone'] as const;
+/** Phần của một mục dọn mà engine so lại trước khi gỡ. */
+export const CleanupExpectedItemSchema = z.strictObject({
+  sessionId: IdSchema,
+  path: PathSchema,
+  branch: AidevBranchSchema,
+  endedAt: TimestampSchema,
+  unfinished: z.enum(HALF_WORKTREE_STATES).optional(),
+});
+export type CleanupExpectedItem = z.infer<typeof CleanupExpectedItemSchema>;
+
 /**
  * `project.cleanupWorktrees` (R9): worktree của session đã kết thúc quá `olderThanDays` ngày. `dryRun: true` chỉ liệt
- * kê (UI hỏi xác nhận), `false` → `worktree remove` trong khoá repo; không bao giờ xoá branch đã push.
+ * kê (UI hỏi xác nhận), `false` → `worktree remove` trong khoá repo; không bao giờ xoá branch đã push. Kèm mọi thư mục tạo dở
+ * (`unfinished`), không tính số ngày.
  */
 export const ProjectCleanupWorktreesInputSchema = z.strictObject({
   projectId: IdSchema,
   olderThanDays: z.number().int().min(1).max(CLEANUP_LIMITS.maxDays),
   dryRun: z.boolean(),
+  /** Đúng các mục người dùng đã xem ở lần `dryRun: true`: engine chỉ gỡ các mục này, mục nào khác đi thì trả `changed`. Vắng = mọi mục đủ điều kiện. */
+  expected: z.array(CleanupExpectedItemSchema).max(CLEANUP_LIMITS.maxItems).optional(),
 });
+/**
+ * Vì sao không gỡ thư mục tạo dở: `file` lạ hoặc bị sửa, `commit` mới trên branch, `repo` git bên trong, `branch_used` ở thư mục khác,
+ * `not_folder` (đường dẫn là link hoặc file). `path` là chỗ của thứ đó: trong thư mục dở, riêng `branch_used` là đường dẫn đủ của thư mục kia.
+ */
+export const HALF_WORKTREE_FOREIGN_REASONS = ['file', 'commit', 'repo', 'branch_used', 'not_folder'] as const;
+export const HalfWorktreeForeignSchema = z.strictObject({ reason: z.enum(HALF_WORKTREE_FOREIGN_REASONS), path: z.string().min(1).max(2000).optional() });
+export type HalfWorktreeForeign = z.infer<typeof HalfWorktreeForeignSchema>;
 export const CleanupWorktreeItemSchema = z.strictObject({
   sessionId: IdSchema,
   path: PathSchema,
   branch: AidevBranchSchema,
+  /** Lúc session kết thúc; `unfinished: 'session_gone'` thì là lúc bắt đầu tạo thư mục. */
   endedAt: TimestampSchema,
+  /** Thư mục tạo dở vì app dừng khi `git` đang tạo, agent chưa chạy trong đó: session đã kết thúc, hoặc không còn trong dữ liệu. */
+  unfinished: z.enum(HALF_WORKTREE_STATES).optional(),
+  /** Mục `unfinished` không gỡ vì có thứ không phải do lần tạo đó sinh ra. */
+  foreign: HalfWorktreeForeignSchema.optional(),
+  /** Mục trong `expected` không còn đúng như lúc xem (session chạy lại, đã gỡ ở nơi khác): không gỡ. */
+  changed: z.literal(true).optional(),
   /** Dung lượng đo được lúc liệt kê; null = không đo được (thư mục đã mất). */
   sizeBytes: count.nullable(),
   /** `dryRun` → luôn false; ngược lại true khi đã gỡ, false kèm `error` khi gỡ lỗi. */

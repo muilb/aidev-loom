@@ -24,6 +24,10 @@ describe('service-workflow-library: workflow.validate (T-05-20)', () => {
     expect(out.steps?.map((s) => [s.id, s.auto])).toEqual([['xem', false], ['test', false], ['duyet', false], ['policy', true], ['pr', false]]);
   });
 
+  it('file chỉ có một chữ hay một danh sách → lỗi ở dòng 1, không hỏng cả lệnh', async () => {
+    for (const yaml of ['x', '- x', '3']) expect((await brief(yaml))[0]?.slice(0, 2), yaml).toEqual([1, 'error']);
+  });
+
   it('AC-05-02: `uses: chek` → lỗi đúng dòng kèm gợi ý `check`; các bước vẫn xem được', async () => {
     const out = await run(`${HEAD}steps:\n${AGENT}\n  # kiểm\n  - id: test\n    uses: chek\n`);
     expect(out.issues).toEqual([{ severity: 'error', code: 'unknown_step_type', path: ['steps', 1, 'uses'], line: 15, column: 5, message: expect.stringContaining('chek') as string, suggestion: 'check' }]);
@@ -43,6 +47,11 @@ describe('service-workflow-library: workflow.validate (T-05-20)', () => {
       [5, 'error', 'unknown_key'], [9, 'error', 'unknown_key', 'when'], [12, 'error', 'schema'], [13, 'error', 'unknown_key', 'prompt'],
     ]);
     expect(await brief(`schema: aidev/workflow@1\nid: thu\nsteps:\n${CHECK}`)).toEqual([[1, 'error', 'schema']]);
+    // Kiểu sai đi tới giao diện, để chọn câu mà không đọc `message`.
+    const faults = async (yaml: string) => (await run(yaml)).issues.map((i) => i.fault);
+    expect(await faults(`schema: aidev/workflow@1\nid: thu\nsteps:\n${CHECK}`)).toEqual([{ kind: 'missing' }]);
+    expect(await faults(`${HEAD}steps:\n${AGENT.replace('read-only', 'doc')}`)).toEqual([{ kind: 'not_allowed', allowed: expect.arrayContaining(['read-only']) as string[] }]);
+    expect(await faults(`${HEAD}steps:\n${AGENT}      prompt_file: prompts/a.md\n`)).toEqual([{ kind: 'rule', rule: 'prompt_xor_prompt_file' }]);
     expect(await brief(`${HEAD}steps:\n${AGENT}  - id: test\n    uses: check\n    with:\n      chekcs: [lint]\n`)).toContainEqual([15, 'error', 'unknown_key', 'checks']);
   });
 

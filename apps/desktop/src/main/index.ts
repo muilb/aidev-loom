@@ -88,10 +88,10 @@ async function onReady(instance: SingleInstance): Promise<void> {
   });
   auditKeys.connect(engine);
   const preload = path.join(OUT_DIR, 'preload.cjs');
-  // Cửa sổ phụ của session (F16 R12, T-16-11): cùng hub → một kết nối subscribe (NFR-03).
-  const sessionWindows = createSessionWindows((url) => createSessionWindow(preload, app.isPackaged, url, log));
   // Cửa sổ chính và cửa sổ theo project (F16 §4.9, T-16-40).
   const work = setupWorkWindows({ preload, isPackaged: app.isPackaged, engine, controls: (): ShellControls => controls, log });
+  // Cửa sổ phụ của session (F16 R12, T-16-11): cùng hub → một kết nối subscribe (NFR-03).
+  const sessionWindows = createSessionWindows((url) => work.renderErrors.watch(createSessionWindow(preload, app.isPackaged, url, log)));
   const hub = installBridge({
     ipcMain,
     engine,
