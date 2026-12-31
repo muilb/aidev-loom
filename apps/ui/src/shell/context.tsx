@@ -1,6 +1,7 @@
 // API của khung cho các màn (C2, D…). Một màn gắn vào khung bằng:
 //   - component mặc định của `screens/<màn>/index.tsx` → khung chính;
 //   - `<ScreenSidebar>…</ScreenSidebar>` (render ở bất kỳ đâu trong màn) → nội dung sidebar của màn đó;
+//   - `<RenderGuard area="main">` quanh khung chính của màn có sidebar: khung chính lỗi lúc vẽ thì sidebar còn dùng được (T-12-72);
 //   - `useScreenLocation()` / `useShell().navigate(màn, id)` → đối tượng đang mở (session, project…), khung nhớ theo
 //     màn (R4), ghi lịch sử lùi / tiến (R9) và lưu bố cục (R10);
 //   - `useScreenTarget(kind, id, run)` → phần tử là đích của lần điều hướng này (thẻ approval, provider…) tự cuộn tới;
@@ -14,6 +15,7 @@
 // Màn được giữ sống (ẩn) khi chuyển màn khác, nên state cục bộ của màn (cuộn, ô nhập, bộ lọc) còn nguyên (R4).
 import { createContext, useContext, useEffect, useRef, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
+import { RenderGuard } from '../components/RenderGuard.tsx';
 import type { ScreenId } from '../screens/ids.ts';
 import type { LayoutMode } from './layout-mode.ts';
 import type { ExtraScreen, ScreenExtraMap, ScreenExtras, ShellState } from './layout-state.ts';
@@ -167,5 +169,5 @@ export function useShortcutCommand(id: string, run: () => void): void {
 /** Nội dung sidebar của màn (R2 cột "Sidebar"). Render qua portal vào vùng sidebar của khung. */
 export function ScreenSidebar({ children }: { children: ReactNode }) {
   const { sidebarTarget } = useScreenScope('<ScreenSidebar>');
-  return sidebarTarget ? createPortal(children, sidebarTarget) : null;
+  return sidebarTarget ? createPortal(<RenderGuard area="sidebar">{children}</RenderGuard>, sidebarTarget) : null;
 }

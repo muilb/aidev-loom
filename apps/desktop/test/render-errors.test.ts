@@ -1,0 +1,66 @@
+// T-12-72: lỗi lúc vẽ của renderer vào log của main; nút "Tải lại cửa sổ" nhờ main tải lại.
+import { EventEmitter } from 'node:events';
+import { describe, expect, it, vi } from 'vitest';
+import { installRenderErrors, MAX_RENDER_ERRORS } from '../src/main/render-errors.ts';
+import { IPC } from '../src/shared/ipc.ts';
+
+function setup() {
+  const ipc = new EventEmitter();
+  const log = vi.fn();
+  installRenderErrors(ipc as never, log);
+  const page = (id: number) => ({ id, reload: vi.fn() });
+  const send = (channel: string, sender: object, report?: unknown, url = 'aidev://app/index.html') => ipc.emit(channel, { sender, senderFrame: { url } }, report);
+  return { log, page, send };
+}
+
+const report = { area: 'main', name: 'TypeError', message: 'hỏng', stack: 'at Row', componentStack: 'at Row\nat Table' };
+
+describe('T-12-72 — lỗi lúc vẽ vào log của main', () => {
+  it('ghi vùng, câu lỗi và vị trí; bỏ trường lạ', () => {
+    const { log, page, send } = setup();
+    send(IPC.renderError, page(3), { ...report, extra: 'x' });
+    expect(log.mock.calls).toEqual([['ui:render-error', { window: 3, ...report }]]);
+  });
+
+  it('INV-08: khoá trong mọi trường bị che, kể cả khoá nằm vắt qua chỗ cắt', () => {
+    const { log, page, send } = setup();
+    const key = `ghp_${'a1B2'.repeat(9)}`;
+    const pad = 'x '.repeat(490);
+    send(IPC.renderError, page(1), { ...report, message: `${pad}${key}`, stack: key, componentStack: key });
+    const line = JSON.stringify(log.mock.calls);
+    expect(line).not.toContain('ghp_');
+    expect(line).toContain('ui:render-error');
+  });
+
+  it('trường quá dài bị cắt', () => {
+    const { log, page, send } = setup();
+    send(IPC.renderError, page(1), { ...report, message: 'lỗi '.repeat(9000) });
+    expect((log.mock.calls[0]?.[1] as { message: string }).message).toHaveLength(1000);
+  });
+
+  it('một cửa sổ báo quá nhiều thì thôi ghi; cửa sổ khác vẫn ghi', () => {
+    const { log, page, send } = setup();
+    const a = page(1);
+    for (let i = 0; i < MAX_RENDER_ERRORS + 5; i += 1) send(IPC.renderError, a, report);
+    expect(log).toHaveBeenCalledTimes(MAX_RENDER_ERRORS);
+    send(IPC.renderError, page(2), report);
+    expect(log).toHaveBeenCalledTimes(MAX_RENDER_ERRORS + 1);
+  });
+
+  it('sender lạ hoặc sai dạng: không ghi nội dung, không tải lại', () => {
+    const { log, page, send } = setup();
+    const w = page(1);
+    send(IPC.renderError, w, report, 'https://evil.example/');
+    for (const bad of [null, 'x', {}, { ...report, stack: 1 }]) send(IPC.renderError, w, bad);
+    send(IPC.reload, w, undefined, 'https://evil.example/');
+    expect(new Set(log.mock.calls.map(([event]) => event as string))).toEqual(new Set(['bridge:untrusted-sender']));
+    expect(w.reload).not.toHaveBeenCalled();
+  });
+
+  it('tải lại đúng cửa sổ đã gửi', () => {
+    const { page, send } = setup();
+    const [a, b] = [page(1), page(2)];
+    send(IPC.reload, a);
+    expect([a.reload.mock.calls.length, b.reload.mock.calls.length]).toEqual([1, 0]);
+  });
+});

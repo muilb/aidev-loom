@@ -4,6 +4,7 @@ import { BrowserWindow, ipcMain } from 'electron';
 import { IPC } from '../shared/ipc.ts';
 import { type DraftCounts, installDraftCounts } from './draft-counts.ts';
 import type { Log } from './log.ts';
+import { installRenderErrors } from './render-errors.ts';
 import type { ShellControls } from './shell-controls.ts';
 import { createMainWindow, createProjectWindow } from './window.ts';
 import { type WorkWindows, changedBy, createWorkWindows } from './work-windows.ts';
@@ -32,6 +33,7 @@ export function setupWorkWindows(opts: WorkWindowSetupOptions): WorkWindowSetup 
   const onError = (err: unknown): void =>
     log('windows:error', { message: redactSecrets(err instanceof Error ? err.message : String(err)) });
   const drafts = installDraftCounts(ipcMain, log);
+  installRenderErrors(ipcMain, log);
   const windows = createWorkWindows<BrowserWindow>({
     engine: opts.engine,
     create(url, title) {
