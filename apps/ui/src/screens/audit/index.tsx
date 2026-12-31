@@ -1,18 +1,21 @@
 // Màn Audit (F13 R5, §5; T-13-15): hai mục (T-13-26) và bộ lọc (T-13-25) ở sidebar + danh sách event theo trang. Project của màn qua `useScreenProject`
 // (F16 AC-16-03, T-16-19): đổi ở đây không đổi project đang chọn. Hàng nút `au-actions` (§5): xác minh chuỗi, xuất JSONL
 // (T-13-16), báo cáo usage thay cho danh sách (T-13-17). Bấm event → mở session tại event đó (`useOpenEvent`, T-13-18).
+import { useQueryClient } from '@tanstack/react-query';
 import { useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useEngine } from '../../engine/EngineProvider.tsx';
+import { reread } from '../../engine/reread.ts';
 import { NoProjectGate } from '../../shell/screen-project/NoProjectGate.tsx';
 import { useShell } from '../../shell/context.tsx';
 import { useScreenProject } from '../../shell/screen-project/useScreenProject.ts';
+import { useScreenReturn } from '../../shell/useScreenReturn.ts';
 import { AuditFilters } from './AuditFilters.tsx';
 import { AuditList } from './AuditList.tsx';
 import { AuditNav, type AuditView } from './AuditNav.tsx';
 import { ExportPanel } from './ExportPanel.tsx';
 import { FilterButton, FilterSidebar, useFilterSidebar } from './FilterSidebar.tsx';
-import { RANGE_ERROR, UsageControls, useUsageOptions } from './UsageControls.tsx';
+import { RANGE_ERROR, UsageControls, useUsageOptions, type UsageOptions } from './UsageControls.tsx';
 import { UsageReport } from './UsageReport.tsx';
 import { VerifyStatus } from './VerifyStatus.tsx';
 import { isBusy, useAuditJob } from './audit-jobs.ts';
@@ -20,6 +23,15 @@ import { EMPTY_DRAFT, countFilters, toAuditFilter, type AuditDraft } from './fil
 import { useAuditList } from './useAuditList.ts';
 import { useOpenEvent } from './useOpenEvent.ts';
 import './audit.css';
+
+/** Quay lại màn thì đọc lại mục đang hiện (`usage` null = danh sách event); mục kia tự đọc lại lúc mở. */
+function useRereadOnReturn(usage: UsageOptions | null): void {
+  const qc = useQueryClient();
+  useScreenReturn(() => {
+    usage?.opened();
+    void reread(qc, [usage ? 'usage.report' : 'audit.list']);
+  });
+}
 
 function AuditBody() {
   const { t } = useTranslation('f13');
@@ -39,7 +51,8 @@ function AuditBody() {
   const res = toAuditFilter(draft, projectId);
   const shownRes = showUsage ? usage.res : res;
   const rangeError = shownRes.ok ? null : shownRes.error;
-  const q = useAuditList(res.ok ? res.filter : null);
+  const q = useAuditList(res.ok ? res.filter : null, !showUsage);
+  useRereadOnReturn(showUsage ? usage : null);
   const openEvent = useOpenEvent();
   const side = useFilterSidebar();
   const { layout, toggleSidebar } = useShell();
