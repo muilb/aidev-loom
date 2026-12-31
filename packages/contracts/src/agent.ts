@@ -190,9 +190,8 @@ export const AgentEventSchema = z.discriminatedUnion('type', [
     truncated: z.literal(true).optional(),
   }),
   /**
-   * Mã phiên phía hãng, phát ngay khi hãng báo đã mở (Claude: `system/init`; Codex: `thread.started`), một lần cho mỗi mã. Nhờ nó
-   * lượt lỗi, bị dừng hay bị ngắt khi app tắt vẫn có `sdkSessionId` trong `agent_turns`, để F13 R9 dọn được file phiên (F06 R17).
-   * Chỉ ghi transcript, không hiện thành dòng. Bước chỉ tiếp tục phiên của lượt đã xong (`done`).
+   * Mã phiên phía hãng, phát ngay ở tin đầu của lượt (Claude: `system/init`; Codex: `thread.started`), một lần cho mỗi mã, để lượt hỏng cũng dọn
+   * được file phiên (F06 R17). Chỉ ghi transcript, không hiện thành dòng. Bước chỉ tiếp tục phiên của lượt đã xong (`done`).
    */
   z.object({ type: z.literal('provider_session'), sdkSessionId: z.string().min(1) }),
   z.object({
