@@ -24,12 +24,13 @@ export function useWorkflowMessage(projectId: string): DraftComposer {
     /** Thiếu danh sách nào thì agent sẽ đoán tên, nên đọc không được là không gửi. */
     async build(text) {
       const fresh = { staleTime: 0 };
-      const [settings, workflows, roles, checks, config] = await Promise.all([
+      const [settings, workflows, roles, checks, config, schemas] = await Promise.all([
         qc.fetchQuery({ ...engineQuery(engine, 'settings.get', {}), ...fresh }),
         qc.fetchQuery({ ...engineQuery(engine, 'workflow.list', { projectId }), ...fresh }),
         qc.fetchQuery({ ...engineQuery(engine, 'roles.list', { projectId }), ...fresh }),
         qc.fetchQuery({ ...engineQuery(engine, 'project.checks', { projectId }), ...fresh }),
         qc.fetchQuery({ ...engineQuery(engine, 'project.config', { projectId }), ...fresh }),
+        qc.fetchQuery(engineQuery(engine, 'workflow.schema', {})),
       ]);
       const { requires, restrict } = config.teamConstraints;
       // Vai trò của project đứng sau, nên thay vai trò cấp app cùng `id`.
@@ -41,6 +42,7 @@ export function useWorkflowMessage(projectId: string): DraftComposer {
         project: { providers: restrict.providers, requires: requires?.range },
         workflows: workflows.items.filter((w) => w.id !== CHAT_WORKFLOW_ID),
         budget: settings.budget.session,
+        schemas,
       }).text;
     },
   };

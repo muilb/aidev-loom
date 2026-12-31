@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 // "Soạn workflow" trong chat (F04 R12; T-05-45): nút gửi, khối trong câu trả lời, "Nhờ AI sửa lỗi".
-import { ApiFailure, apiError, type Id, MAX_REQUEST_CHARS, readWorkflowBlock, splitDraftMessage, type TranscriptEntry, WORKFLOW_FENCE, type WorkflowDraftBlock, workflowMessage } from '@aidev/contracts';
+import { ApiFailure, apiError, type Id, MAX_REQUEST_CHARS, readWorkflowBlock, splitDraftMessage, type TranscriptEntry, WORKFLOW_FENCE, type WorkflowDraftBlock, workflowJsonSchemas, workflowMessage } from '@aidev/contracts';
 import { cleanup, fireEvent, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { createFakeEngine } from '../../../dev/fake-engine.ts';
@@ -23,7 +23,7 @@ const PROJECT = '01J00000000000000000000PRJ';
 const session = { ...fakeSession({ chat: true, state: 'waiting', waitingFor: 'input' }), projectId: PROJECT as Id | null };
 const DRAFT: WorkflowDraftBlock = { yaml: 'schema: aidev/workflow@1\nid: a1\n', prompts: [], why: [], map: [], missing: [] };
 const block = (more: object = {}) => `Đây là workflow.\n\n\`\`\`${WORKFLOW_FENCE}\n${JSON.stringify({ ...DRAFT, ...more })}\n\`\`\``;
-const ask = workflowMessage({ text: 'soạn quy trình sửa lỗi', roles: [], checks: null, workflows: [], budget: { tokens: 1, turns: 1, minutes: 1 } }).text;
+const ask = workflowMessage({ text: 'soạn quy trình sửa lỗi', roles: [], checks: null, workflows: [], budget: { tokens: 1, turns: 1, minutes: 1 }, schemas: workflowJsonSchemas() }).text;
 const role = { projectId: null, chain: null, overridesApp: false, workflowsUsing: 0, overriddenBy: [], uncommitted: false };
 
 const talk = (...turns: [user: string, reply: string][]): TranscriptEntry[] =>
@@ -33,6 +33,7 @@ function setup(entries: TranscriptEntry[] = [], projectId: Id | null = PROJECT) 
   const engine = createFakeEngine();
   engine.handle('session.get', () => ({ ...session, projectId }));
   engine.handle('workflow.list', () => ({ items: [] }));
+  engine.handle('workflow.schema', () => workflowJsonSchemas());
   engine.handle('input.submit', () => ({ session }));
   engine.handle('settings.get', createFakeSettings().handlers['settings.get']);
   engine.handle('project.checks', () => FAKE_CHECKS);
