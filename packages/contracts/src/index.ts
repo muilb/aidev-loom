@@ -93,6 +93,8 @@ export * from './api/board.ts';
 export * from './pr-feedback.ts';
 export * from './frame-text.ts';
 export * from './pr-feedback-request.ts';
+export * from './pr-source.ts';
 export * from './board/rework.ts';
 export * from './api/pr-feedback.ts';
+export * from './api/pr-source.ts';
 export * from './api/attachment.ts';

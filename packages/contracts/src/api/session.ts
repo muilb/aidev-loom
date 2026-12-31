@@ -6,6 +6,7 @@ import { InputSubmitApprovalSchema } from '../human.ts';
 import { MAX_REQUEST_CHARS, ParamsSchema, StepIdSchema, WorkflowIdSchema, WorkflowSourceSchema } from '../workflow.ts';
 import { PrContentViewSchema } from '../workspace.ts';
 import { SessionRefSchema, endpoint } from './endpoint.ts';
+import { FromPrInputSchema } from './pr-source.ts';
 import { SessionLiveSchema } from './session-live.ts';
 import {
   DomainEventViewSchema,
@@ -87,7 +88,10 @@ export const SessionCreateInputSchema = z.strictObject({
   expectedWorkflow: ExpectedWorkflowSchema.optional(),
   /** Bản nháp gắn vào yêu cầu; workflow `chat` thì gắn vào tin đầu (F18 §4.3). Sai → `ATTACHMENT_ERROR_REASONS`, không tạo session. */
   attachments: AttachmentIdsSchema.optional(),
-}).refine((i) => i.base === undefined || i.projectId !== undefined, { message: 'base_needs_project', path: ['base'] });
+  /** Bắt đầu từ một PR đang mở (F10 R17): code và điểm so do PR quyết định nên không đi cùng `base`. PR đã đổi → `PR_SOURCE_CHANGED`. */
+  fromPr: FromPrInputSchema.optional(),
+}).refine((i) => i.base === undefined || i.projectId !== undefined, { message: 'base_needs_project', path: ['base'] })
+  .refine((i) => i.fromPr === undefined || (i.projectId !== undefined && i.base === undefined), { message: 'from_pr_needs_project', path: ['fromPr'] });
 export type SessionCreateInput = z.input<typeof SessionCreateInputSchema>;
 
 /** Tin nhắn chat (F04 R3). */
