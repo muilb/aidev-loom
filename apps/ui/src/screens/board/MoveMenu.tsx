@@ -13,10 +13,12 @@ export interface MoveMenuProps extends OrderItemsProps {
   hasOpenSprint: boolean;
   me: string | null;
   disabled: boolean;
+  /** Thẻ đang lưu: vẫn mở được để biết vì sao, nhưng chưa chọn được mục nào. */
+  locked: boolean;
   onMove(to: MoveTarget): void;
 }
 
-export function MoveMenu({ card, code, hasOpenSprint, me, steps, disabled, onMove, onReorder }: MoveMenuProps) {
+export function MoveMenu({ card, code, hasOpenSprint, me, steps, disabled, locked, onMove, onReorder }: MoveMenuProps) {
   const { t } = useTranslation('f17');
   const gapsText = useGapsText();
   return (
@@ -28,14 +30,14 @@ export function MoveMenu({ card, code, hasOpenSprint, me, steps, disabled, onMov
       </DropdownMenu.Trigger>
       <DropdownMenu.Portal>
         <DropdownMenu.Content className="bd-menu" align="end">
-          <DropdownMenu.Label className="sh-hint">{t('move.title')}</DropdownMenu.Label>
+          <DropdownMenu.Label className="sh-hint">{t(locked ? 'plan.saving' : 'move.title')}</DropdownMenu.Label>
           {moveTargets(card, hasOpenSprint, me).map(({ to, result }) => (
-            <DropdownMenu.Item key={to} disabled={!result.ok} onSelect={() => onMove(to)}>
+            <DropdownMenu.Item key={to} disabled={locked || !result.ok} onSelect={() => onMove(to)}>
               {t(`move.${to}`)}
               {!result.ok && <div className="sh-hint">{gapsText(code, result.gaps)}</div>}
             </DropdownMenu.Item>
           ))}
-          <OrderItems steps={steps} onReorder={onReorder} />
+          <OrderItems steps={steps} locked={locked} onReorder={onReorder} />
         </DropdownMenu.Content>
       </DropdownMenu.Portal>
     </DropdownMenu.Root>

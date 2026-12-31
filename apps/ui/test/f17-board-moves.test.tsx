@@ -4,7 +4,7 @@ import { act, cleanup, createEvent, fireEvent, screen, waitFor, within } from '@
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { defaultFakeBoard, FAKE_MEMBERS, fakeBoardStatus, fakeCard, fakeId } from '../src/screens/board/fake-data.ts';
 import { FAKE_PROJECT_IDS } from '../src/screens/projects/fake.ts';
-import { openBoard } from './f17-board-helpers.tsx';
+import { openBoard, WEB } from './f17-board-helpers.tsx';
 import { installDomStubs } from './shell/helpers.tsx';
 
 beforeAll(installDomStubs);
@@ -112,7 +112,7 @@ describe('chuyển thẻ', () => {
   describe('chuyển thêm lúc lệnh trước chưa xong (T-17-97)', () => {
     /** Mỗi lệnh chuyển chỉ chạy khi test cho phép. */
     async function held() {
-      const env = await open([fakeCard(16, { title: 'Thẻ bên cạnh', assigneeId: FAKE_MEMBERS.an, position: 16 })]);
+      const env = await open([16, 17].map((n) => fakeCard(n, { title: `Thẻ bên cạnh ${n}`, assigneeId: FAKE_MEMBERS.an, position: n })));
       const waits: ((failed?: boolean) => void)[] = [];
       const move = env.fake.handlers['board.card.move'];
       env.engine.handle('board.card.move', async (input) => {
@@ -161,7 +161,60 @@ describe('chuyển thẻ', () => {
       await next(2);
       await waitFor(() => expect(codes('Sẵn sàng')).toContain('WS-16'));
       expect(codes('Backlog')).toContain('WS-15');
-      expect(screen.getByRole('alert').textContent).toContain('Không chuyển được thẻ');
+      expect(screen.getByRole('alert').textContent).toContain('Không chuyển được WS-15 (');
+    });
+
+    it('thẻ đang lưu: menu nói "Đang lưu…" và khoá mọi mục, cả khi bấm phím; thẻ khác vẫn chọn được', async () => {
+      const { user, column, moves, next, waits } = await held();
+      drag('WS-15', column('Sẵn sàng'));
+      await waitFor(() => expect(waits).toHaveLength(1));
+      act(() => menuButton('WS-15').focus());
+      await user.keyboard('{Enter}');
+      const menu = await screen.findByRole('menu');
+      expect(menu.textContent).toContain('Đang lưu…');
+      const items = within(menu).getAllByRole('menuitem');
+      expect(items.length).toBeGreaterThan(2);
+      expect(items.filter((i) => i.getAttribute('aria-disabled') !== 'true')).toEqual([]);
+      await user.keyboard('{ArrowDown}{Enter}');
+      await user.keyboard('{Escape}');
+      expect(screen.queryByRole('dialog')).toBeNull();
+      await user.click(menuButton('WS-16'));
+      expect((await screen.findByRole('menuitem', { name: 'Huỷ việc…' })).getAttribute('aria-disabled')).toBeNull();
+      await user.keyboard('{Escape}');
+      await next(1);
+      await status('WS-15 đã sang Sẵn sàng.');
+      expect(moves()).toHaveLength(1);
+    });
+
+    it('đổi thứ tự cạnh thẻ đang chuyển đi → tới lượt mới tính chỗ, theo thẻ còn ở cột', async () => {
+      const { user, column, codes, moves, next } = await held();
+      expect(codes('Backlog')).toEqual(['WS-14', 'WS-15', 'WS-16', 'WS-17']);
+      drag('WS-16', column('Sẵn sàng'));
+      drag('WS-14', menuButton('WS-17').closest('li') as HTMLElement);
+      await next(1);
+      await next(2);
+      await status('Đã đổi thứ tự WS-14.');
+      expect(moves()[1]).toEqual({ projectId: WEB, cardId: fakeId('C', 14), afterId: fakeId('C', 15) });
+      expect(codes('Backlog')).toEqual(['WS-15', 'WS-14', 'WS-17']);
+      await user.click(menuButton('WS-17'));
+      await user.click(await screen.findByRole('menuitem', { name: 'Lên một chỗ' }));
+      await next(3);
+      await waitFor(() => expect(codes('Backlog')).toEqual(['WS-15', 'WS-17', 'WS-14']));
+    });
+
+    it('rời bảng rồi quay lại → vẫn thấy thẻ nào đang lưu; trình đọc màn hình đọc được', async () => {
+      const { user, column, next, tile } = await held();
+      drag('WS-15', column('Sẵn sàng'));
+      drag('WS-16', column('Sẵn sàng'));
+      await status('WS-15, WS-16 · Đang lưu…');
+      await user.selectOptions(screen.getByRole('combobox', { name: 'Project của màn này' }), FAKE_PROJECT_IDS.api);
+      await waitFor(() => expect(screen.queryByRole('button', { name: 'Chuyển WS-15' })).toBeNull());
+      await user.selectOptions(screen.getByRole('combobox', { name: 'Project của màn này' }), WEB);
+      await waitFor(() => expect(tile('WS-15').textContent).toContain('WS-15 · Đang lưu…'));
+      expect(tile('WS-16').getAttribute('draggable')).toBe('false');
+      await next(1);
+      await next(2);
+      await waitFor(() => expect(tile('WS-16').textContent).not.toContain('Đang lưu…'));
     });
   });
 

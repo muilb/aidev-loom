@@ -45,6 +45,7 @@ export function BoardColumns({ projectId, board, local, shown, sprintId, me, rea
   const [dragged, setDragged] = useState<BoardCard | null>(null);
   const all = toColumns(board.cards);
   const visible = toColumns(shown);
+  const savingCodes = board.cards.filter((c) => moves.saving.includes(c.card.id)).map(moves.code).join(', ');
   const names = new Map(board.members.map((m) => [m.id, m.name]));
   const locals = new Map(local.map((l) => [l.cardId, l]));
 
@@ -96,6 +97,7 @@ export function BoardColumns({ projectId, board, local, shown, sprintId, me, rea
   return (
     <>
       <p role="status" className="sh-hint bd-notice">{moves.notice?.error === false && moves.notice.text}</p>
+      <p role="status" className="visually-hidden">{savingCodes !== '' && `${savingCodes} · ${t('plan.saving')}`}</p>
       {moves.notice?.error && <p role="alert" className="sh-error-line">{moves.notice.text}</p>}
       <div ref={moves.root} className="bd-columns" tabIndex={-1}>
         <div className="bd-grid" style={gridWidths(hidden)}>
