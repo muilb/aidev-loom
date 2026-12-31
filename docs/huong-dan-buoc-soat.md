@@ -28,6 +28,8 @@ Dành cho nhóm muốn agent soát code theo **luật riêng của nhóm**, khô
 | `both` | Cả hai |
 | `off` | Không có gì (mặc định) |
 
+**Bước có `fail_when` thì dùng `both` hoặc `session`, đừng dùng `round` một mình.** Ví dụ lần soát đầu báo ba lỗi, bước sửa chỉ sửa một lỗi. Với `round`, lần soát sau chỉ thấy phần vừa sửa và không biết hai lỗi kia còn đó, nên dễ trả lời là đạt. App khi đó tính cả hai lỗi còn lại là đã xong.
+
 `changes` chỉ gồm phần **đã commit**, nên cần có bước `git.commit` giữa bước viết code và bước soát. Thiếu bước đó thì màn Xem trước nhắc bạn.
 
 ### `findings` trong `output_schema`
