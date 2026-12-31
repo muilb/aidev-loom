@@ -27,6 +27,21 @@ const at = { sessionId: 'S1', stepRunId: 'R1' };
 const reviewPayload = { show: ['diff'], headSha: null, baseStatus: null, scopeDrift: null };
 
 describe('createReviewPort (T-09-03)', () => {
+  it('INV-12: khoá trong câu hỏi của bước bị che ở tiêu đề của event approval_requested', () => {
+    const { port, emitted, run } = setup('implement');
+    // Khoá giả dựng lúc chạy để secret-scan không báo nhầm.
+    const { write } = port.newApproval(at, { type: 'input', question: `Dùng ghp_${'a1B2'.repeat(9)} được không?`, schema: { scope: { type: 'enum', values: ['a'] } } });
+    expect(run(write)).toBe('ok');
+    expect(emitted[0]?.payload).toMatchObject({ title: 'Dùng [REDACTED] được không?' });
+  });
+
+  it('INV-12: khoá nằm đúng chỗ cắt tiêu đề → không để lại nửa khoá', () => {
+    const { port, emitted, run } = setup('implement');
+    const question = `${'ý '.repeat(95)}ghp_${'a1B2'.repeat(9)}`;
+    run(port.newApproval(at, { type: 'input', question, schema: { scope: { type: 'enum', values: ['a'] } } }).write);
+    expect(JSON.stringify(emitted[0]?.payload)).not.toContain('ghp_');
+  });
+
   it('R1: approval của workflow → pending, payload có expiresAt = now + expires_in, event approval_requested notify', () => {
     const { db, port, emitted, run } = setup('implement');
     const { approvalId, write } = port.newApproval(at, {

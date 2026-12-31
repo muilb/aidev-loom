@@ -131,6 +131,16 @@ describe('kernel/events — khoá audit (ADR-007, F13 R4b)', () => {
     expect(verifyEvents(db, toKeyring(fresh))).toMatchObject({ status: 'ok', count: 2, macUnverified: 1 });
   });
 
+  it('INV-12: khoá lẫn trong lý do tạo khoá mới bị che trước khi ghi; chuỗi vẫn kiểm được', () => {
+    const log = open({ activeKeyId: 'k1', keys: [{ id: 'k1', keyHex: K1 }] });
+    write(log, 1);
+    const fresh: AuditKeyring = { activeKeyId: 'k2', keys: [{ id: 'k1', keyHex: null }, { id: 'k2', keyHex: K2 }] };
+    // Khoá giả dựng lúc chạy để secret-scan không báo nhầm.
+    expect(log.setKeyring(fresh, { confirmReset: `mất máy, token ghp_${'a1B2'.repeat(9)}` })).toBe('ok');
+    expect(JSON.parse(readEventRows(db, 0)[1]?.payloadJson ?? 'null')).toMatchObject({ reason: 'mất máy, token [REDACTED]' });
+    expect(verifyEvents(db, toKeyring(fresh))).toMatchObject({ status: 'ok', count: 2 });
+  });
+
   it('AC-13-15: chưa có event, xoay khoá → không lỗi; key_rotated là event đầu tiên (hash_prev = 0…0); verify ok', () => {
     const log = open({ activeKeyId: 'k1', keys: [{ id: 'k1', keyHex: K1 }] });
     const ring2: AuditKeyring = { activeKeyId: 'k2', keys: [{ id: 'k1', keyHex: K1 }, { id: 'k2', keyHex: K2 }] };

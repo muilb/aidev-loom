@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import {
   TURN_NOTES, UsageAccountingError, type AttachmentRef, providerProfile, turnUsage, type AgentChoice, type AgentEvent, type AgentProvider,
-  type AgentRunInput, type TranscriptEntry, type TurnUsage, type UsageBaseline, type DomainEventPayloads,
+  type AgentRunInput, type TranscriptEntry, type TurnUsage, type UsageBaseline, type DomainEventPayloads, redactSecrets,
 } from '@aidev/contracts';
 import { breachMessage } from '../budget/index.ts';
 import { createDenyRules, type SessionGuards } from '../guard/index.ts';
@@ -209,7 +209,7 @@ type EmitDomain = <T extends 'tool_blocked' | 'agent_compacted'>(type: T, p: Dom
 
 function onEvent(d: GatewayDeps, t: TurnRun, e: AgentEvent, emitEvent: EmitDomain): void {
   t.push([t.writer.append(e, d.services.now())], t.partial.closeFor(e));
-  if (e.type === 'tool_blocked') emitEvent('tool_blocked', { stepRunId: d.stepRun.id, tool: e.name, rule: e.rule, reason: e.reason, ...(e.guard ? { guard: e.guard } : {}) });
+  if (e.type === 'tool_blocked') emitEvent('tool_blocked', { stepRunId: d.stepRun.id, tool: e.name, rule: e.rule, reason: redactSecrets(e.reason), ...(e.guard ? { guard: e.guard } : {}) });
   if (e.type === 'compacted') {
     emitEvent('agent_compacted', { stepRunId: d.stepRun.id, trigger: e.trigger, preTokens: e.preTokens, postTokens: e.postTokens ?? null, durationMs: e.durationMs ?? null });
   }

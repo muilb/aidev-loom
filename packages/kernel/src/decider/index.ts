@@ -1,7 +1,7 @@
 // kernel/decider — phần quyết định cần nằm trong lõi (F14, T-14-15; ADR-014 §2, phương án C): registry decision provider,
 // cổng `ctx.decide` khi chưa nối, và `DecisionLedger` ghi dòng `decisions` + event trong ĐÚNG transaction kết quả bước hoặc
 // `applyHuman` (INV-16). Điều phối 02 §5b ở `@aidev/service-decisions`; dịch vụ đó không ghi store.
-import { DecisionRecordSchema, type DecisionGateway, type DecisionProvider, type DecisionRecord } from '@aidev/contracts';
+import { DecisionRecordSchema, type DecisionGateway, type DecisionProvider, type DecisionRecord, redactSecrets } from '@aidev/contracts';
 import { addDecisionUsage, reserveDecision } from '../budget/index.ts';
 import type { Emit } from '../events/index.ts';
 import type { KernelServices } from '../services.ts';
@@ -111,6 +111,6 @@ export function writeDecisions(services: KernelServices, emit: Emit, records: re
     const at = { actor: r.source === 'human' ? 'user' : 'system', sessionId: r.sessionId } as const;
     const { id: decisionId, point, label, probability, threshold, source, model } = r;
     if (r.cause !== null) emit({ ...at, type: 'decision_escalated', payload: { decisionId, point, cause: r.cause } });
-    else emit({ ...at, type: 'decision_made', payload: { decisionId, point, label: label ?? '', probability, threshold, source, model } });
+    else emit({ ...at, type: 'decision_made', payload: { decisionId, point, label: redactSecrets(label ?? ''), probability, threshold, source, model } });
   }
 }
