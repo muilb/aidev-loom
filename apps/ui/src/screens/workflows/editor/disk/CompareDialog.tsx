@@ -50,13 +50,13 @@ export interface CompareDialogProps {
   /** Tên workflow, hiện ở tiêu đề. */
   name?: string;
   /** Điều cần biết trước khi xem từng dòng. */
-  note?: string | undefined;
+  notes?: readonly string[];
   /** Các nút sau "Đóng"; `same`: hai bản không khác gì nhau. */
   actions(same: boolean): ReactNode;
 }
 
 /** Thân của hộp, đặt trong `Dialog.Root`. */
-function CompareBody({ versions: { mine, disk }, words, note, actions }: CompareDialogProps) {
+function CompareBody({ versions: { mine, disk }, words, notes = [], actions }: CompareDialogProps) {
   const { t } = useTranslation('f05');
   const [opened] = useState(disk.hash);
   const files = useMemo(() => compareDrafts(disk, mine), [disk, mine]);
@@ -67,7 +67,7 @@ function CompareBody({ versions: { mine, disk }, words, note, actions }: Compare
           ⚠ {t('disk.again')}
         </p>
       )}
-      {note !== undefined && <p className="sh-warn-line">⚠ {note}</p>}
+      {notes.map((n) => <p key={n} className="sh-warn-line">⚠ {n}</p>)}
       {/* Cuộn được bằng bàn phím. */}
       <div className="sh-dialog-body" tabIndex={0} role="group" aria-label={t('disk.differences')}>
         {files.length === 0 ? <p>{t('disk.same')}</p> : files.map((f) => <FileChanges key={f.path ?? ''} file={f} words={words} />)}

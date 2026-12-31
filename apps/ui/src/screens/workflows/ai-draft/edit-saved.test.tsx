@@ -118,6 +118,25 @@ describe('sửa workflow đã lưu bằng lời', () => {
     expect((await compare()).getByRole('button', ACCEPT)).toBeTruthy();
   });
 
+  it('F05 R12: bước chắn vốn luôn chạy bị bỏ hay bớt chạy → màn so sánh nêu tên bước, theo bản đang lưu lúc mở', async () => {
+    const issue = (code: string, message: string) => ({ code, severity: 'warning' as const, path: ['steps'], line: 4, column: 1, message });
+    const fake = createFakeWorkflows({ mine: [SAVED] }).handlers['workflow.validate'];
+    let issues = [issue('ai_budget', 'x')];
+    setup({ over: { 'workflow.validate': async (i) => ({ ...(await fake(i)), issues }) } });
+    const notes = (box: Awaited<ReturnType<typeof compare>>) => box.queryAllByText(/^⚠/).map((n: HTMLElement) => n.textContent);
+    const first = await compare();
+    expect(notes(first)).toEqual([]);
+    fireEvent.click(first.getByRole('button', { name: 'Đóng' }));
+    // File đang lưu vừa có thêm hai bước: lần kiểm lúc mở màn mới thấy.
+    issues = [issue('guard_removed', 'bản sửa bỏ một bước vốn luôn chạy: test'), issue('guard_sometimes', 'bản sửa làm bước vốn luôn chạy có lúc không chạy: duyet')];
+    const said = ['⚠ Bản sửa bỏ bước “test”, bước này trước đây luôn chạy.', '⚠ Bước “duyet” trước đây luôn chạy, theo bản sửa thì có lúc sẽ không chạy.'];
+    const box = await compare();
+    await waitFor(() => expect(notes(box)).toEqual(said));
+    expect(box.getByRole('button', ACCEPT)).toBeTruthy();
+    fireEvent.click(box.getByRole('button', { name: 'Đóng' }));
+    expect(within(await screen.findByRole('list', { name: 'Lưu ý' })).getAllByRole('listitem').map((l) => l.textContent)).toEqual(said);
+  });
+
   it('F05 R12: vẫn mở được thành workflow mới, bản đang lưu không bị đụng', async () => {
     const t = setup();
     const open = await screen.findByRole<HTMLButtonElement>('button', { name: 'Mở thành workflow mới' });

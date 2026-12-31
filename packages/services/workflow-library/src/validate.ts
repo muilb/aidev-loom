@@ -1,7 +1,7 @@
 // Kiểm bản đang soạn, lỗi có số dòng và cột (F05 R4, R6; AC-05-02, 03, 06, 10). Luật nằm ở `checkWorkflow` của danh mục, cùng hàm với lúc nạp;
 // ở đây chỉ đổi đường dẫn thành chỗ trong file, thêm gợi ý và kiểm file prompt. Tham chiếu theo project (R11): `project-check.ts`.
 import {
-  type AiDraftProblem, aiDraftProblems, apiError, ApiFailure, type ApiOutput, type BudgetCap, decideLabels, DecideWithSchema, stepTextFiles, WORKFLOW_EDIT_LIMITS, WORKFLOW_LIMITS,
+  type AiDraftProblem, aiDraftProblems, apiError, ApiFailure, type ApiOutput, type BudgetCap, decideLabels, DecideWithSchema, type LostGuard, lostGuards, stepTextFiles, WORKFLOW_EDIT_LIMITS, WORKFLOW_LIMITS,
   workflowGrants, WorkflowSchema, type Workflow, type WorkflowDraftIssue, type WorkflowPromptDraft, type WorkflowSource, type WorkflowStep,
 } from '@aidev/contracts';
 import { PROMPT_FILE_MAX_BYTES, PROMPT_FILES_TOTAL_MAX_BYTES } from '@aidev/kernel';
@@ -71,13 +71,20 @@ const AI_TEXT: Record<AiDraftProblem['code'], string> = {
   ai_pr_without_approval: 'mở PR mà không chắc có bước approval nào đã được duyệt trước đó',
 };
 
-/** Luật riêng của R12. Bản đang lưu đã có sẵn thì chỉ nhắc; thiếu bước duyệt thì `pr_without_approval` đã nhắc rồi. */
+/** Tên bước đứng sau dấu `:` để giao diện lấy ra. */
+const LOST_TEXT: Record<LostGuard['code'], string> = { guard_removed: 'bản sửa bỏ một bước vốn luôn chạy', guard_sometimes: 'bản sửa làm bước vốn luôn chạy có lúc không chạy' };
+
+/** Luật riêng của R12. Bản đang lưu đã có sẵn thì chỉ nhắc, bước chắn bị bỏ hay bớt chạy cũng nhắc; thiếu bước duyệt thì `pr_without_approval` đã nhắc rồi. */
 async function aiProblems(w: Workflow, { aiCap, saved }: DraftPorts): Promise<{ errors: WorkflowProblem[]; kept: WorkflowProblem[] }> {
   if (!aiCap) return { errors: [], kept: [] };
-  const found = aiDraftProblems(w, aiCap, await saved?.(w.id));
+  const old = await saved?.(w.id);
+  const found = aiDraftProblems(w, aiCap, old);
   return {
     errors: found.flatMap(({ code, path, existing }) => (existing ? [] : [{ code, path, text: AI_TEXT[code] }])),
-    kept: found.flatMap(({ code, path, existing }) => (existing && code !== 'ai_pr_without_approval' ? [{ code, path, text: `bản đang lưu đã có sẵn: ${AI_TEXT[code]}` }] : [])),
+    kept: [
+      ...found.flatMap(({ code, path, existing }) => (existing && code !== 'ai_pr_without_approval' ? [{ code, path, text: `bản đang lưu đã có sẵn: ${AI_TEXT[code]}` }] : [])),
+      ...(old ? lostGuards(w, old) : []).map(({ code, path, stepId }) => ({ code, path, text: `${LOST_TEXT[code]}: ${stepId}` })),
+    ],
   };
 }
 

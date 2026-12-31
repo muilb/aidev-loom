@@ -244,6 +244,8 @@
       "ai_budget": "予算が設定の上限を超えています。",
       "ai_pr_without_check": "確認ステップ（check か review）に合格しないまま PR が作成される可能性があります。",
       "ai_pr_without_approval": "承認されないまま PR が作成される可能性があります。",
+      "guard_removed": "この変更案では「{{detail}}」ステップがなくなります。これまでは必ず実行されていました。",
+      "guard_sometimes": "「{{detail}}」ステップはこれまで必ず実行されていましたが、この変更案では実行されない場合があります。",
       "unknown_decide_label": "when で比べている選択肢は、decide ステップにありません。",
       "fail_when_unknown_key": "fail_when で使っている項目が output_schema にありません。",
       "fail_when_nullable": "この項目は null を許可しているため、fail_when では null とだけ比べられます。",
