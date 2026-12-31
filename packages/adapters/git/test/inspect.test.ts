@@ -52,6 +52,10 @@ describe('adapters/git — kiểm repo khi thêm project (F12 R1)', () => {
       kind: 'ok', hasCommit: true, identity: { name: 'S6 Test', email: 's6@example.invalid' }, remote: null,
       remoteDefaultBranch: null, headBranch: 'main', usesLfs: false, hasSubmodules: false,
     });
+    // T-07-30: remote thêm sau, đọc lại được và bỏ thông tin đăng nhập.
+    expect(await repo.remote(root)).toBeNull();
+    await git.run(root, ['remote', 'add', 'origin', 'https://dev:khoa@example.com/r.git']);
+    expect(await repo.remote(root)).toBe('https://example.com/r.git');
   }, 60_000);
 
   it('AC-12-31 (adapter): repo chưa commit, thiếu user.email → hasCommit false, identity null', async () => {

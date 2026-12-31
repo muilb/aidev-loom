@@ -101,6 +101,18 @@ describe('service-project — projects.health Phase 2 (F12 R22; T-12-44)', () =>
     expect((await env.call('project.register', { path: A })).project.health.fetchStale).toBe(false);
   });
 
+  it('T-07-30: thêm remote sau khi đăng ký → projects.health nhận ra và báo base có thể cũ; Fetch lại được thì hết', async () => {
+    env = kernelEnv();
+    const repo = fakeRepo();
+    repo.add(A, { remote: null, remoteDefaultBranch: null });
+    registerProjectHandlers(env.router, { repo });
+    const { id } = (await env.call('project.register', { path: A })).project;
+    expect(await env.callError('project.fetch', { projectId: id })).toMatchObject({ reason: 'no_remote' });
+    repo.add(A, {});
+    expect((await env.call('projects.health', { projectId: id })).items[0]?.health.fetchStale).toBe(true);
+    expect((await env.call('project.fetch', { projectId: id })).project).toMatchObject({ remote: 'https://example.com/r.git', health: { fetchStale: false } });
+  });
+
   it('có remote mà không có branch base (HEAD rời, remote không báo branch mặc định) → không có gì để fetch, không bật badge mãi', async () => {
     env = kernelEnv();
     const repo = fakeRepo();

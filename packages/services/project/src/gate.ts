@@ -11,7 +11,7 @@ import {
   type ChecksRead, type TeamConfigProblem, readChecks, readPolicy, readProjectGuards, readTeamConstraints,
 } from '@aidev/service-config';
 import { workflowChecksErrors } from '@aidev/service-project-checks';
-import { freshIdentity } from './manage.ts';
+import { freshIdentity, withNewRemote } from './manage.ts';
 import type { RepoInspector } from './repo-port.ts';
 import { type ProjectRow, createProjectStore, reviewMeta, teamRefOf, trustOf } from './store.ts';
 import { type ConfigGitPort, trustDiff } from './trust-config.ts';
@@ -23,8 +23,8 @@ import { type NamespaceCheck, type WorkspacePrecheckPort, checkWorkspace, pinBas
 export interface ProjectGateDeps {
   /** Vắng = engine chưa nối đọc `.aidev/` → chỉ kiểm tin cậy (theo trạng thái đã lưu) và danh tính. */
   config?: ConfigGitPort | undefined;
-  /** Đọc lại danh tính git khi workflow có bước ghi file (dev vừa sửa `git config`); vắng → giá trị đã lưu. */
-  repo?: Pick<RepoInspector, 'identity'> | undefined;
+  /** Đọc lại danh tính git khi workflow có bước ghi file (dev vừa sửa `git config`), và remote vừa thêm; vắng → giá trị đã lưu. */
+  repo?: Pick<RepoInspector, 'identity' | 'remote'> | undefined;
   /** Phiên bản app cho `requires` (T-12-44); vắng → `requires` có khai coi là không thoả. */
   appVersion?: string | undefined;
   /**
@@ -91,9 +91,10 @@ export function createProjectGate(services: Pick<KernelServices, 'db' | 'events'
   const started = new WeakMap<SessionBasePin, Promise<NamespaceCheck>>();
   return {
     async pin({ projectId, base, forkSha }) {
-      const row = store.getActive(projectId);
-      if (!row) return { blocked: gone() };
+      const saved = store.getActive(projectId);
+      if (!saved) return { blocked: gone() };
       if (!deps.workspace) return { blocked: null, pin: null };
+      const row = await withNewRemote(services.db, store, deps.repo, saved);
       const namespace = readNamespace(deps.workspace, row);
       // Lỗi để `workspace` báo; session bị chặn trước đó hoặc không có worktree thì không ai chờ.
       namespace.catch(() => undefined);

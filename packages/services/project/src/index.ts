@@ -4,7 +4,7 @@ import type { ApiOutput, Project, ProjectSettingsPatch, TrustInfo } from '@aidev
 import type { KernelRouter, KernelServices } from '@aidev/kernel';
 import { type CleanupPort, cleanupWorktrees, deleteRemoteBranches, remoteBranches } from '@aidev/service-project-cleanup';
 import { type ChecksFilePort, type RepoRootPort, type SelfTestPort, type TrialDeps, checkDraft, createCheckRuns, projectChecks, proposeChecks, selfTestChecks, trialChecks, writeChecksDraft } from '@aidev/service-project-checks';
-import { assertBaseBranch, listProjects, projectsHealth, removeProject, requireActive, updateProject } from './manage.ts';
+import { assertBaseBranch, listProjects, projectsHealth, removeProject, requireActive, updateProject, withNewRemote } from './manage.ts';
 import { projectFail, registerProject } from './register.ts';
 import type { RepoInspector } from './repo-port.ts';
 import { createProjectStore, type ProjectRow, teamRefOf, toProject, withBaseBranch } from './store.ts';
@@ -82,7 +82,7 @@ export function createProjectService(services: Pick<KernelServices, 'db' | 'even
 
   async function fetch(projectId: string): Promise<Project> {
     const repo = requireRepo(deps);
-    const row = requireRow(projectId);
+    const row = await withNewRemote(services.db, store, repo, requireRow(projectId));
     if (row.meta.remote === null || row.meta.baseBranch === null) {
       throw projectFail('invalid_input', 'Project không có remote / branch base', { reason: 'no_remote' });
     }

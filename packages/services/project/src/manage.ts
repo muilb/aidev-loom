@@ -5,7 +5,7 @@ import { projectFail } from './register.ts';
 import { type ConfigGitPort, type ConfigHealth, configHealthOf, isBranchName, readTeamConstraints } from '@aidev/service-config';
 import type { RepoInspector } from './repo-port.ts';
 import { patchProjectSettings, settingsChangeEvents } from './settings.ts';
-import { healthOf, type ProjectRow, type ProjectStore, teamRefOf, toProject, trustOf, withBaseBranch } from './store.ts';
+import { healthOf, type ProjectRow, type ProjectStore, redactRemote, teamRefOf, toProject, trustOf, withBaseBranch } from './store.ts';
 import { type TeamLock, assertTeamAllows } from './team-lock.ts';
 
 /** Số session đang chạy / chờ người của từng project (badge R22). Session lưu trữ không tính. */
@@ -94,6 +94,16 @@ export async function freshIdentity(repo: Pick<RepoInspector, 'identity'> | unde
   }
 }
 
+/**
+ * Remote `origin` thêm sau khi đăng ký (F12 R3): lưu lại, từ lần fetch được kế tiếp cấu hình và quy tắc của nhóm đọc ở `origin/<base>`.
+ * Chỉ theo chiều thêm: đã có remote rồi thì gỡ hay đổi `origin` trong repo không làm app quay về đọc branch trên máy.
+ */
+export async function withNewRemote(db: KernelServices['db'], store: ProjectStore, repo: Pick<RepoInspector, 'remote'> | undefined, row: ProjectRow): Promise<ProjectRow> {
+  if (!repo || row.meta.remote !== null) return row;
+  const remote = redactRemote(await repo.remote(row.path).catch(() => null));
+  return remote === null ? row : (db.tx(() => store.patch(row.id, ({ meta }) => ({ remote: meta.remote ?? remote }))) ?? row);
+}
+
 /** Phần sức khoẻ của `service-config` (`requires`, major lạ, local khác bản nhóm; T-12-44); đọc lỗi → giữ giá trị cũ. */
 async function freshConfigHealth(deps: HealthDeps, row: ProjectRow): Promise<ConfigHealth | null> {
   if (!deps.config) return row.meta.configHealth;
@@ -124,7 +134,8 @@ export async function projectsHealth(
   projectId: string | undefined,
 ): Promise<ApiOutput<'projects.health'>> {
   const rows = projectId === undefined ? store.active().slice(0, 500) : [requireActive(store, projectId)];
-  const one = async (row: ProjectRow): Promise<ApiOutput<'projects.health'>['items'][number]> => {
+  const one = async (saved: ProjectRow): Promise<ApiOutput<'projects.health'>['items'][number]> => {
+    const row = await withNewRemote(services.db, store, deps.repo, saved);
     const [identity, configHealth] = await Promise.all([freshIdentity(deps.repo, row), freshConfigHealth(deps, row)]);
     let current = row;
     if (JSON.stringify([identity, configHealth]) !== JSON.stringify([row.meta.identity, row.meta.configHealth])) {

@@ -85,13 +85,13 @@ export function workflowAgentIssues(w: Pick<Workflow, 'steps' | 'workspace'>): R
 export type PromptTextOf = (promptFile: string) => string | undefined;
 const unread: PromptTextOf = () => undefined;
 
+/** Có bước nhận CLAUDE.md của repo. */
+export const workflowNeedsRules = (w: Pick<Workflow, 'steps'>): boolean =>
+  w.steps.some((s) => (isAgentStep(s) ? s.with.project_instructions === true : s.uses === 'review' && s.with?.['project_instructions'] === true));
+
 /** Bước dùng nội dung `.claude/` hoặc CLAUDE.md của repo. */
-export function workflowNeedsPlugin(w: Pick<Workflow, 'steps'>, textOf = unread): boolean {
-  return workflowSlashCalls(w, textOf).length > 0
-    || w.steps.some((s) => (isAgentStep(s)
-      ? (s.with.skills !== undefined && s.with.skills !== 'off') || s.with.project_instructions === true
-      : s.uses === 'review' && s.with?.['project_instructions'] === true));
-}
+export const workflowNeedsPlugin = (w: Pick<Workflow, 'steps'>, textOf = unread): boolean =>
+  workflowSlashCalls(w, textOf).length > 0 || workflowNeedsRules(w) || w.steps.some((s) => isAgentStep(s) && s.with.skills !== undefined && s.with.skills !== 'off');
 
 /** Tên lệnh trong plugin của chữ viết sau `/` (có thể kèm tiền tố plugin). */
 export const commandName = (token: string, plugin: string): string => (token.startsWith(`${plugin}:`) ? token.slice(plugin.length + 1) : token);

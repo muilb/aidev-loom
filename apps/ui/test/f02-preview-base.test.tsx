@@ -29,6 +29,7 @@ interface Opts extends FakeNewSessionOptions {
   projectId?: string | null;
   workflowId?: string;
   createError?: ApiError;
+  previewError?: ApiError;
 }
 
 async function open(opts: Opts = {}) {
@@ -36,6 +37,12 @@ async function open(opts: Opts = {}) {
   const projects = createFakeProjects(items);
   const ns = createFakeNewSession({ workflows: [FAKE_CHAT_WORKFLOW, FAKE_IMPLEMENT_WORKFLOW], ...opts });
   const handlers = { ...createFakeSettings().handlers, ...projects.handlers, ...ns.handlers };
+  const { previewError } = opts;
+  if (previewError) {
+    handlers['workflow.preview'] = () => {
+      throw new ApiFailure(previewError);
+    };
+  }
   if (opts.createError) {
     const err = opts.createError;
     handlers['session.create'] = () => {
@@ -56,7 +63,7 @@ async function open(opts: Opts = {}) {
     </EngineProvider>,
   );
   const user = userEvent.setup();
-  await screen.findByRole('textbox', { name: 'Token' });
+  if (!previewError) await screen.findByRole('textbox', { name: 'Token' });
   const calls = (name: string) => engine.calls.filter((c) => c.name === name).map((c) => c.input as Record<string, unknown>);
   return { engine, user, projects, items, calls, onOpenTrust, onOpenChange };
 }
@@ -272,6 +279,7 @@ describe('Lỗi session.create ở cổng tạo session (F02 R7)', () => {
     ['identity_missing', 'Thiếu danh tính git cho workflow có bước ghi file. Đặt bằng git config user.name / user.email.'],
     ['project_required', 'Workflow này cần một project.'],
     ['base_unavailable', 'Không xác định được commit base. Kiểm tra branch base của project, kết nối tới remote, hoặc chọn branch local.'],
+    ['team_rules_unreadable', 'Không đọc được quy tắc của nhóm (CLAUDE.md) ở branch base. Vào Projects › Tổng quan bấm Fetch lại, hoặc nhờ người quản lý repo kiểm file này.'],
     ['lfs_missing', 'Repo dùng Git LFS nhưng máy chưa cài git lfs.'],
     ['namespace_taken', 'Repo có sẵn branch tên “aidev/mui” nên git không tạo được branch cho session. Đổi tên branch đó rồi thử lại.', { branch: 'aidev/mui', remote: false }],
     ['namespace_taken', 'Remote có sẵn branch tên “aidev/mui” nên không đẩy được branch của session. Nhờ người quản lý repo đổi tên branch đó rồi thử lại.', { branch: 'aidev/mui', remote: true }],
@@ -282,6 +290,11 @@ describe('Lỗi session.create ở cổng tạo session (F02 R7)', () => {
     await env.user.click(start());
     expect((await screen.findByRole('alert')).textContent).toBe(text);
     await waitFor(() => expect(env.calls('projects.health').length).toBeGreaterThan(before));
+  });
+
+  it('T-07-30: Xem trước không đọc được quy tắc của nhóm → nói rõ, không chỉ hiện mã lỗi', async () => {
+    await open({ previewError: apiError('validation_failed', 'fake', { reason: 'team_rules_unreadable' }) });
+    expect(await screen.findByText(/^Không đọc được quy tắc của nhóm/)).toBeTruthy();
   });
 
   it.each([
