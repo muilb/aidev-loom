@@ -69,9 +69,10 @@ export function GeneralSettings({ general, retention }: Pick<AppSettings, 'gener
               value={general.language}
               // Tên ngôn ngữ luôn viết bằng chính ngôn ngữ đó (người không đọc được ngôn ngữ hiện tại vẫn tìm ra).
               options={LOCALES.map((l) => ({ value: l, label: t(`settings.general.languageName.${l}`), lang: l }))}
-              onChange={(language) => {
-                void applyGeneralSettings(i18n, { language, theme: general.theme });
-                save({ language });
+              onChange={async (language) => {
+                await applyGeneralSettings(i18n, { language, theme: general.theme });
+                // Không nạp được chữ thì ô chọn ở lại ngôn ngữ đang hiện.
+                if (i18n.language === language) save({ language });
               }}
               hint={t('settings.general.languageHint')}
             />
