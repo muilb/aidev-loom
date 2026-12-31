@@ -77,6 +77,17 @@ describe('bước review (T-07-09)', () => {
     expect(r).toMatchObject({ status: 'failed', reason: 'step_failed', findings: [{ reporter: 'soat#2', message: BUG.message }], output: { verdict: 'fail', reviews: [{ verdict: 'pass' }, { model: 'n', verdict: 'fail' }] } });
   });
 
+  it('F18 R12: mọi reviewer nhận khối đính kèm ngay sau yêu cầu, trước diff, và đủ ảnh; không có ảnh hay đính kèm thì không có trường ảnh', async () => {
+    const images = [{ kind: 'image' as const, mediaType: 'image/png' as const, path: '/x' }];
+    const t = setup({ config: { reviewers: [{}, { role: 'sec' }] }, results: [ok(PASS), ok(PASS)], ctx: { attachments: { block: 'KHỐI ĐÍNH KÈM', images } } });
+    await t.run();
+    expect(t.calls.map((c) => [c.attachments, /Sửa lề\n<\/data>\nKHỐI ĐÍNH KÈM\n\n[\s\S]*diff a\.\.b/.test(c.prompt)])).toEqual([[images, true], [images, true]]);
+    const text = setup({ ctx: { attachments: { block: 'CHỈ CHỮ', images: [] } } });
+    await text.run();
+    expect(text.calls[0]?.prompt).toContain('CHỈ CHỮ');
+    expect(text.calls[0]).not.toHaveProperty('attachments');
+  });
+
   it('chữ của finding được che trước khi gộp và ghi, vẫn trong trần của khuôn; phần khác giữ nguyên', async () => {
     const key = `ghp_${'a1B2'.repeat(9)}`;
     const t = setup({ results: [ok({ verdict: 'fail', findings: [{ ...BUG, file: `src/${key}.ts`, message: `khoá ${key} nằm trong code` }, { ...BUG, message: 'token=abcd '.repeat(360) }] })] });
