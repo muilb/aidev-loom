@@ -161,7 +161,7 @@ steps:
 - Reviewer phải khác họ model với bên viết code (`diversity: model`). Máy chỉ có Claude, với chuỗi mặc định:
   - bên viết code dùng `opus` → reviewer là `sonnet`; bên viết code dùng `sonnet` → reviewer là `opus`;
   - không mục nào trong chuỗi dùng được → không tạo được session, và lỗi gợi ý dùng `implement`. Ví dụ với chuỗi mặc định và tài khoản chỉ có `opus`: lỗi gắn với khoá `review#1` và ghi lý do của từng mục: `codex` chưa đăng nhập, `claude/opus` trùng họ model với bên viết code, `claude/sonnet` không có trong tài khoản. App không tự bỏ bước `review`.
-- Còn finding mức `critical` hoặc `major` thì quay lại `code`, tối đa 3 lần; hết lượt mà vẫn còn thì session dừng ở `failed`, không tạo PR. Người dùng đi tiếp như F07 R6: sửa tay, bỏ qua finding, hoặc tách session mới. Hai vòng liền còn đúng các finding cũ thì dừng sớm (F07 R6). Mỗi lần quay lại chạy lại cả `commit` và `test`.
+- Còn finding mức `critical` hoặc `major` thì quay lại `code`, tối đa 3 lần; hết lượt mà vẫn còn thì session dừng ở `failed`, không tạo PR. Người dùng đi tiếp như F07 R6: chạy tiếp với ghi chú cho agent sửa, bỏ qua finding, hoặc chạy lại từ đầu bằng session mới. Hai vòng liền còn đúng các finding cũ thì dừng sớm (F07 R6). Mỗi lần quay lại chạy lại cả `commit` và `test`.
 - Trên bảng việc nhóm (F17), session hết lượt tính là một việc lỗi trong luật "2 việc lỗi liên tiếp". Mỗi vòng thêm lượt của cả bên viết code và reviewer, nên thẻ cỡ vừa dễ chạm trần token của session hơn khi dùng `implement`.
 
 Workflow có sẵn `review-pr` (F10 R17–R20, Phase 3). Điểm bắt đầu do người dùng chọn lúc tạo session, không khai báo trong file. Ngưỡng để cao vì PR có lỗi vẫn là một lần review chạy xong:

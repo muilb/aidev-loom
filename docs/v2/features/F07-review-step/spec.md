@@ -72,7 +72,7 @@ on_fail: { goto: code, max_attempts: 3, feedback: findings }
   - Chạy cùng lúc thì các reviewer dùng chung budget của session: lúc chạm budget, mỗi reviewer đang chạy vượt tối đa một lượt (INV-09, 02 §14.2). Một reviewer không cho ra kết quả thì cả bước không có kết quả, như khi chạy lần lượt.
   - Step pass khi các finding `open`/`reopened` (không tính `dismissed`) không vượt ngưỡng.
 - R5b. Sau mỗi lần review, kernel cập nhật vòng đời finding (02 §10.3): finding báo lại → giữ/`reopened`; finding cũ không còn bị báo → `resolved` (`resolved_by: reviewer`).
-- R6. Phát hiện kẹt: tập fingerprint `open`/`reopened` sau hai vòng review liên tiếp giống nhau (truy vấn trên bảng `findings`, không so JSON) → step `failed: stuck` (không goto nữa). Thông báo nêu các finding lặp lại để người quyết: sửa tay, bỏ qua finding, hoặc resume với ghi chú.
+- R6. Phát hiện kẹt: tập fingerprint `open`/`reopened` sau hai vòng review liên tiếp giống nhau (truy vấn trên bảng `findings`, không so JSON) → step `failed: stuck` (không goto nữa). Thông báo nêu các finding lặp lại để người quyết: resume với ghi chú cho agent sửa, bỏ qua finding, hoặc chạy lại từ đầu bằng session mới. Tự sửa và commit trong worktree của session thì **chưa được**: HEAD khác commit engine đã ghi nên không resume được (`head_moved`, 02 §2.5); thẻ báo kẹt nói rõ điều này. Mọi vấn đề lặp lại đã được bỏ qua → thẻ chỉ nêu cách chạy tiếp.
 - R7. Codex: sandbox read-only cả ở thread và config, `approvalPolicy: never`, không mạng, không web search; event `error` cấp stream không kết thúc lượt (bài học PoC).
 - R8. Reviewer không có quyền thay đổi gì; mọi tool ghi bị từ chối và ghi `tool_blocked`.
 - R9. **Finding đã xử lý chưa** (Jev, điểm `review.finding_resolved`, F14 R14):
