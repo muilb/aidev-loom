@@ -25,12 +25,12 @@ function AuthError({ provider }: { provider: string }) {
   const { t } = useTranslation('f03');
   const shell = useShell();
   return (
-    <p className="tr-error">
-      {t('transcript.auth.text', { provider })}{' '}
+    <div>
+      <span className="tr-error">{t('transcript.auth.text', { provider })}</span>{' '}
       <button type="button" className="sh-btn" onClick={() => openFrom(shell, 'settings', 'agent', { kind: 'provider', id: provider })}>
         {t('transcript.auth.open', { provider })}
       </button>
-    </p>
+    </div>
   );
 }
 
