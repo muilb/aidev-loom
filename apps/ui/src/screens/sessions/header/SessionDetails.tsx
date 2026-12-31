@@ -1,6 +1,7 @@
 // "Chi tiết" của header (F03 R1a): phần không nằm trên hai dòng, và bản đầy đủ của chữ có thể bị cắt (tiêu đề, branch).
-import type { SessionDetail, StepView } from '@aidev/contracts';
+import { CHAT_WORKFLOW_ID, type SessionDetail, type StepView } from '@aidev/contracts';
 import { useTranslation } from 'react-i18next';
+import { SentAttachments } from '../../../components/attachments/index.ts';
 import { visibleCode } from '../common/visibleText.ts';
 import { STEP_STATE_LABEL } from '../steps/model.ts';
 import { GitLine } from './GitLine.tsx';
@@ -16,7 +17,11 @@ export function SessionDetails({ id, session, steps }: { id: string; session: Se
         {request !== null && request.trim() !== '' && (
           <>
             <dt>{t('header.request')}</dt>
-            <dd className="sh-request-full">{visibleCode(request)}</dd>
+            <dd className="sh-request-full">
+              {visibleCode(request)}
+              {/* Đính kèm theo yêu cầu (F18 R22); của chat thì ở từng tin trong hội thoại. */}
+              {session.attachments && session.workflow.id !== CHAT_WORKFLOW_ID && <SentAttachments files={session.attachments} />}
+            </dd>
           </>
         )}
         {session.git && (

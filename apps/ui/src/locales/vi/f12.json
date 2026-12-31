@@ -550,6 +550,18 @@
       "removed": "đã gỡ",
       "removeFailed": "gỡ lỗi: {{error}}",
       "endedAt": "kết thúc {{at}}",
+      "unfinished": "tạo dở",
+      "sessionGone": "bắt đầu tạo {{at}}, session không còn trong dữ liệu",
+      "kept": "không gỡ: {{reason}}",
+      "changed": "không gỡ: mục này đã đổi từ lúc bạn xem danh sách. Bấm dọn lại để xem bản mới.",
+      "keptReason": {
+        "file": "có file không phải do lần tạo này: {{path}}",
+        "commit": "branch đã có commit mới",
+        "repo": "có repo git bên trong: {{path}}",
+        "branch_used": "branch đang được dùng ở {{path}}",
+        "not_folder": "đường dẫn này không phải thư mục thật"
+      },
+      "unfinishedHint": "Thư mục ghi “tạo dở” là do app dừng khi đang tạo; agent chưa chạy trong đó. Gỡ thì xoá luôn branch chưa dùng của nó. Có file lạ hoặc commit mới thì app để nguyên và nói lý do.",
       "truncated": "Còn mục khác ngoài danh sách này — chạy lại sau khi dọn.",
       "result": "Kết quả dọn",
       "branches": "Dọn branch trên remote",

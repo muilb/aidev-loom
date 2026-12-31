@@ -76,9 +76,10 @@ export interface Draft<T> {
   saved(sent: T): void;
 }
 
-/** Bản nháp của một nhóm. `saved` là giá trị đang lưu; dữ liệu phải ghi được thành JSON. */
-export function useDraft<T>(key: string, saved: T): Draft<T> {
-  const store = useDraftStore();
+/** Bản nháp của một nhóm. `saved` là giá trị đang lưu; dữ liệu phải ghi được thành JSON. `own`: kho khác kho của cửa sổ. */
+export function useDraft<T>(key: string, saved: T, own?: DraftStore): Draft<T> {
+  const shared = useDraftStore();
+  const store = own ?? shared;
   const stored = useSyncExternalStore(store.subscribe, () => store.get(key)) as T | undefined;
   const dirty = stored !== undefined && !same(stored, saved);
   // Giá trị đã lưu đổi thành đúng bản nháp (cửa sổ khác lưu) → hết bản nháp.

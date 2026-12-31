@@ -25,7 +25,7 @@ export function RunWorkflowButton({ session }: { session: SessionDetail }) {
     } finally {
       setBusy(false);
     }
-    dialog.open({ projectId: session.projectId, ...(request ? { request } : {}) });
+    dialog.open({ projectId: session.projectId, ...(request ? { request } : {}), ...(session.attachments ? { chatFiles: session.attachments } : {}) });
   };
 
   return (

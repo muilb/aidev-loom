@@ -265,8 +265,8 @@
   },
   "checks": {
     "loadFailed": "Không tải được kết quả kiểm tra ({{code}}).",
-    "empty": "Chưa có lần chạy check / policy nào.",
-    "emptyStep": "Bước này không có kết quả check / policy.",
+    "empty": "Chưa có lần chạy check / policy / review nào.",
+    "emptyStep": "Bước này không có kết quả check / policy / review.",
     "loadMore": "Tải thêm",
     "run": "{{step}} · lần thử {{attempt}}",
     "checkedSha": "commit {{sha}}",
@@ -285,6 +285,27 @@
     "file": "File",
     "detail": "Chi tiết",
     "heuristic": "có thể sai",
+    "review": {
+      "reviewer": "Reviewer {{n}}: {{provider}} / {{model}}",
+      "verdict": { "pass": "đạt", "fail": "không đạt" },
+      "noFindings": "Không có finding.",
+      "requirement": "Yêu cầu",
+      "openDiff": "Mở diff tại {{where}}",
+      "filter": "Mức độ",
+      "all": "tất cả",
+      "stopped": "Dừng trước khi có kết quả: {{reason}}.",
+      "invalid": "reviewer trả kết quả sai khuôn hai lần",
+      "state": { "open": "đang mở", "reopened": "mở lại", "marked_resolved": "Jev: đã xử lý", "resolved": "đã xử lý", "dismissed": "đã bỏ qua", "merged_into": "đã gộp" },
+      "context": {
+        "line": "Ngữ cảnh: {{parts}}",
+        "request": "yêu cầu",
+        "text": "{{count}} đoạn text",
+        "files": "{{count}} file ({{inlined}} đưa vào prompt, {{paths}} chỉ đường dẫn)",
+        "textItem": "đoạn text",
+        "chars": "{{chars}} ký tự",
+        "pathOnly": "chỉ đường dẫn, {{chars}} ký tự"
+      }
+    },
     "status": {
       "passed": "đạt",
       "failed": "không đạt",
@@ -376,6 +397,13 @@
     "next": "Để đi tiếp, bấm \"{{action}}\" rồi chọn một cách:",
     "approve": "Duyệt bản hiện tại: giữ bước đang dở, thẻ duyệt sẽ hiện lại.",
     "fix": "Cho agent sửa tiếp: chọn bước agent phía trước và viết nhận xét vào ô \"{{note}}\"."
+  },
+  "stuck": {
+    "title": "Bước \"{{step}}\" bị kẹt: hai lần review liên tiếp báo cùng các vấn đề",
+    "stopped": "Session đã dừng để bạn quyết. Các vấn đề còn lặp lại:",
+    "allDismissed": "Session đã dừng. Mọi vấn đề lặp lại đều đã được bỏ qua.",
+    "fix": "Cho agent sửa tiếp: chọn bước agent phía trước và viết cách sửa vào ô \"{{note}}\".",
+    "manual": "Tự sửa: sửa và commit trong worktree của session, rồi chạy tiếp từ bước {{step}}."
   },
   "resume": {
     "title": "Chạy tiếp session",
