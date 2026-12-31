@@ -84,6 +84,17 @@ function resolveMissing(db: Db, sr: StepRunRow, seen: ReadonlyMap<string, number
 }
 
 /**
+ * Finding mà Jev được phép quyết và thấy đã xử lý ở đầu lần chạy này → `marked_resolved` (F07 R9). Lõi ghi bản ghi quyết định trước, cùng
+ * transaction (INV-16). Trạng thái tạm: phần sau chốt lại theo reviewer; reviewer không xong thì nhãn còn tới lần review sau.
+ */
+function markResolved(db: Db, sr: StepRunRow, now: number): void {
+  db.prepare(
+    `UPDATE findings SET state = 'marked_resolved', updated_at = ? WHERE session_id = ? AND state IN ('open', 'reopened') AND id IN (
+       SELECT subject_id FROM decisions WHERE step_run_id = ? AND point = 'review.finding_resolved' AND subject_type = 'finding' AND label = 'yes' AND cause IS NULL)`,
+  ).run(now, sr.sessionId, sr.id);
+}
+
+/**
  * Phần ghi cho một step run vừa xong (02 §10.3). `partial` (huỷ, lỗi môi trường) → chỉ ghi finding báo ra, không
  * `resolved`; `{ covered }` → chỉ `resolved` finding thuộc nguồn đã chạy hết (F08 R2).
  */
@@ -91,6 +102,7 @@ export function findingsWrite(sr: StepRunRow, reported: readonly ReportedFinding
   return (db) => {
     const t = now();
     const seen = new Map<string, number>();
+    markResolved(db, sr, t);
     for (const f of reported) record(db, sr, f, seen, t);
     if (scope === 'full') resolveMissing(db, sr, seen, null, t);
     else if (scope !== 'partial') resolveMissing(db, sr, seen, new Set(scope.covered), t);

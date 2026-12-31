@@ -11,6 +11,7 @@ import { checkOutput, clipIssues, retryRequest } from '../agent/output.ts';
 import { systemAppendFor } from '../agent/prompt.ts';
 import { reviewContext } from './context.ts';
 import { reviewPrompt } from './prompt.ts';
+import { stillOpen } from './resolved.ts';
 
 type Ctx = StepContext<ReviewStepWith>;
 type Failed = Extract<StepResult<ReviewStepOutput>, { status: 'failed' }>;
@@ -42,9 +43,10 @@ async function prepare(ctx: Ctx): Promise<{ checkedSha: string; prompt: string; 
   const context = await reviewContext(ctx.review, checkedSha, ctx.config.context, ctx.signal);
   const diff = await ctx.review.diff(baseSha, checkedSha, REVIEW_LIMITS.diff, ctx.signal);
   const roundDiff = round && (await ctx.review.diff(round.from, round.to, REVIEW_LIMITS.roundDiff, ctx.signal));
+  const { open } = await stillOpen(ctx, ctx.review.open(), roundDiff);
   const { title, request, params } = ctx.session;
   const prompt = reviewPrompt({
-    session: { title, request, params }, context: context.blocks, memoryBlock: await memoryBlock(ctx), open: ctx.review.open(), diff, roundDiff,
+    session: { title, request, params }, context: context.blocks, memoryBlock: await memoryBlock(ctx), open, diff, roundDiff,
     ...(ctx.criteria === undefined ? {} : { criteria: ctx.criteria }), ...(ctx.attachments ? { attachments: ctx.attachments.block } : {}),
   });
   return { checkedSha, prompt, context: context.entries, notes: context.warnings };
