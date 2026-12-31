@@ -10,6 +10,8 @@ export interface EditorIssue {
   end?: { line: number; column: number } | undefined;
   message: string;
   suggestion?: string | undefined;
+  /** Lỗi nói về file này, chữ ở dòng `line` chỉ trỏ tới nó. */
+  file?: string | undefined;
 }
 
 export type Eol = '\n' | '\r\n';

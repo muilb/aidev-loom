@@ -68,9 +68,9 @@ it('AC-17-55: trùng tiêu đề bỏ qua hoa thường, dấu câu, khoảng tr
 it('R45: mã gửi là ULID hợp lệ, đổi nguồn, vị trí hay nội dung thì chuỗi băm đổi theo', () => {
   expect([hashAsUlid('0'.repeat(64)), hashAsUlid('f'.repeat(64)), hashAsUlid(`${'0'.repeat(30)}20${'a'.repeat(32)}`)]).toEqual(['0'.repeat(26), `7${'Z'.repeat(25)}`, `${'0'.repeat(24)}10`]);
   expect(IdSchema.safeParse(hashAsUlid('f'.repeat(64))).success).toBe(true);
-  const chat = { kind: 'chat', sessionId: '0'.repeat(26), turn: 1 } as const;
+  const chat = { kind: 'chat', sessionId: '0'.repeat(26), stepRunId: '1'.repeat(26), turn: 1 } as const;
   const inputs = [
-    draftCodeInput(chat, 0, base), draftCodeInput({ ...chat, turn: 2 }, 0, base), draftCodeInput({ kind: 'file', hash: 'a'.repeat(64) }, 0, base),
+    draftCodeInput(chat, 0, base), draftCodeInput({ ...chat, turn: 2 }, 0, base), draftCodeInput({ ...chat, stepRunId: '2'.repeat(26) }, 0, base), draftCodeInput({ kind: 'file', hash: 'a'.repeat(64) }, 0, base),
     draftCodeInput(chat, 1, base), draftCodeInput(chat, 0, { ...base, criteria: [] }), draftCodeInput(chat, 0, { ...base, size: 'M' }),
   ];
   expect(new Set(inputs).size).toBe(inputs.length);

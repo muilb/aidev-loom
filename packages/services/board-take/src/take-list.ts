@@ -14,10 +14,10 @@ export function createTakeList({ db }: Pick<TakeServices, 'db'>, deps: Pick<Take
     const cards = accepted.candidates(board).filter((c) => takeable(c.id, projectId));
     const find = await accepted.lookup(projectId, cards);
     return cards.map((c) => {
-      const { accepted: valid, blocked, agentReady } = find(c);
+      const { accepted: valid, blocked, agentReady, pr } = find(c);
       return {
         cardId: c.id, projectId, position: c.position, rev: c.rev, accept: valid ? 'accepted' : 'stale',
-        projectTrusted: blocked !== 'project_untrusted', workflowTrusted: blocked !== 'workflow_untrusted', agentReady,
+        projectTrusted: blocked !== 'project_untrusted', workflowTrusted: blocked !== 'workflow_untrusted', agentReady, pr,
       };
     });
   }

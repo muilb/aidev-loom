@@ -14,12 +14,14 @@ import { registerProjectHandlers, type SelfTestPort } from '@aidev/service-proje
 import { registerFindingsHandlers } from '@aidev/service-findings';
 import { createPrStore } from '@aidev/service-pr-feedback';
 import { registerReviewHandlers } from '@aidev/service-review';
+import { registerSessionViewHandlers } from '@aidev/service-session-views';
 import { registerSettingsHandlers } from '@aidev/service-settings';
 import { memoryTotals, registerChatListHandlers, registerTreeViewHandlers, registerApprovalViewHandlers } from '@aidev/service-views';
 import { type LayeredCatalog, registerWorkflowCatalogHandlers, type WorkflowSourcePort } from '@aidev/service-workflow-catalog';
 import { registerWorkflowDryRunHandlers } from '@aidev/service-workflow-dry-run';
 import { type PreviewPorts, registerWorkflowLibraryHandlers, registerWorkflowPreviewHandler, registerWorkflowStoreHandlers } from '@aidev/service-workflow-library';
 import { anchorFileReader } from './audit.ts';
+import type { ReworkPort } from '@aidev/service-board';
 import { boardRegistrar, cardInReview } from './board.ts';
 import { runDry } from './dry-run.ts';
 import type { StationKeyPort } from './station-key.ts';
@@ -29,7 +31,7 @@ import { gitConfigReader } from './config.ts';
 import { projectAgentConfig, rolesPorts } from './roles.ts';
 import { promptSource } from './prompt-files.ts';
 import type { UserWorkflowTrust } from './user-workflow-trust.ts';
-import { workflowTextPort } from './workflow-edit.ts';
+import { userPromptReader, workflowTextPort } from './workflow-edit.ts';
 import type { UserWorkflows } from './user-workflows.ts';
 import { createSessionPort } from './session-port.ts';
 import type { RouterHost } from './router.ts';
@@ -43,6 +45,7 @@ import { registerMemoryWithEval } from './memory-eval.ts';
 import { engineCatalog } from './project-workflows.ts';
 import { prFeedbackRegistrar } from './pr-feedback.ts';
 import { sessionDiffDeps } from './session-diff.ts';
+import { openedPrompts } from './workflow-opened.ts';
 import { projectConfigCheck } from './workflow-project-check.ts';
 import { type CheckedWorkflowFiles, previewPromptText, projectTrust, registerWorkflowTrustHandlers } from './workflow-trust.ts';
 
@@ -88,14 +91,14 @@ export interface RegistrarDeps {
 }
 
 /**
- * Read model cây session + màn session (`registerTreeViewHandlers`): rename / pin / archive qua `dispatch`; tab Thay đổi
+ * Read model cây session + màn session (`registerTreeViewHandlers`, `registerSessionViewHandlers`): rename / pin / archive qua `dispatch`; tab Thay đổi
  * (T-03-12) đọc diff qua git ghim gitdir; tab Kiểm tra đọc đuôi output check trong `<AIDEV_HOME>/sessions/<id>/`.
  */
 function treeRegistrar(git: EngineGit | null, dispatch: RouterHost['dispatch'] | undefined, home: string | undefined): HandlerRegistrar {
   return (r) => {
     const sessions = dispatch ? createSessionPort(r, dispatch) : undefined;
-    registerTreeViewHandlers(r, {
-      ...(sessions ? { sessions } : {}),
+    registerTreeViewHandlers(r, sessions ? { sessions } : {});
+    registerSessionViewHandlers(r, {
       ...(git ? { diff: sessionDiffDeps({ git: git.git, db: r.services.db }) } : {}),
       ...(home ? { checkOutput: checkOutputPort(home) } : {}),
     });
@@ -135,7 +138,10 @@ function libraryRegistrars({ userFiles, catalog, workflows, git, onError = () =>
     registerWorkflowLibraryHandlers(r, ports, {
       ...(git ? { config: projectConfigCheck({ git, db, appVersion, onError }), agents: agents(r) } : {}), onError,
     });
-    if (catalog) registerWorkflowStoreHandlers(r, { catalog, onError, texts: workflowTextPort({ db, git, workflows, userFiles, onError }) });
+    if (!catalog) return;
+    const { promptFile, replaceable } = openedPrompts(catalog, userPromptReader(userFiles));
+    r.handle('workflow.promptFile', promptFile);
+    registerWorkflowStoreHandlers(r, { catalog, replaceable, onError, texts: workflowTextPort({ db, git, workflows, userFiles, onError }) });
   }];
 }
 
@@ -173,8 +179,9 @@ export function handlerRegistrars(deps: RegistrarDeps): readonly HandlerRegistra
   const diag: HandlerRegistrar = (r) => registerDiagnosticsHandlers(r, diagnostics ?? {});
   // Góp ý trên PR (F10 R12, T-10-37): cần workspace git dùng chung; chỉ đọc nền khi có chỗ đăng ký việc dừng.
   let stops = 0;
+  let rework: ReworkPort | null = null;
   const prFeedback: HandlerRegistrar[] = git?.workspace
-    ? [prFeedbackRegistrar({ workspace: git.workspace, cardInReview: cardInReview(dispatch), stops: () => stops, every: deps.onClose && repeat, onError, onClose: deps.onClose })]
+    ? [prFeedbackRegistrar({ workspace: git.workspace, cardInReview: cardInReview(dispatch), stops: () => stops, onRework: (port) => (rework = port), every: deps.onClose && repeat, onError, onClose: deps.onClose })]
     : [];
   // F15: cổng đọc `.aidev/memory/` và danh sách file ở commit cấu hình (T-15-03, T-15-13), DB cho `episodes` / `personal` (T-15-04);
   // `memory.eval.run` (T-15-15).
@@ -212,7 +219,7 @@ export function handlerRegistrars(deps: RegistrarDeps): readonly HandlerRegistra
     roles,
     ...(deps.decisions ? [deps.decisions] : []),
     ...(deps.guardTest ? [deps.guardTest] : []),
-    ...(deps.stationKey ? [boardRegistrar({ key: deps.stationKey, dispatch, onEdited: (f) => (boardEdited = f), onStopAll: () => void stops++, onClose: deps.onClose, onError })] : []),
+    ...(deps.stationKey ? [boardRegistrar({ key: deps.stationKey, dispatch, onEdited: (f) => (boardEdited = f), onStopAll: () => void stops++, rework: () => rework, onClose: deps.onClose, onError })] : []),
     ...prFeedback,
     // audit đứng cuối (test audit-wiring lấy registrar cuối).
     auditRegistrar(deps),

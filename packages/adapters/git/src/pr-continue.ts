@@ -3,6 +3,7 @@
 import type { AbortSignalLike, PrContinues } from '@aidev/contracts';
 import { type GhClient, ghOk } from './gh.ts';
 import { NETWORK_TIMEOUT_MS, WorkspaceError } from './git.ts';
+import { isPrUrl } from './pr-body.ts';
 import { assertOwnBranch, pushChecked, type PushCtx } from './push.ts';
 
 export interface PushContinuedRequest {
@@ -19,7 +20,7 @@ type PrHead = { state: string; headRefName: string; isCrossRepository: boolean }
 
 /** `null` = không đọc được, vì bất kỳ lý do gì. */
 async function readPr(gh: GhClient | undefined, cwd: string, prUrl: string): Promise<PrHead | null> {
-  if (!gh || !/^https:\/\/[^/?#\s]+\/[\w.-]+\/[\w.-]+\/pull\/\d+\/?$/.test(prUrl)) return null;
+  if (!gh || !isPrUrl(prUrl)) return null;
   try {
     const r = await gh.run(cwd, ['pr', 'view', prUrl, '--json', 'state,headRefName,isCrossRepository'], { timeoutMs: NETWORK_TIMEOUT_MS });
     const pr = (ghOk(r) ? JSON.parse(r.stdout) : null) as { [K in keyof PrHead]?: unknown } | null;

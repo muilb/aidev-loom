@@ -7,6 +7,7 @@ import {
   createEventBus, createEventLog, createProviderRegistry, createRunner, createSession, type KernelRuntime, type KernelServices, requireSessionRow, type SessionRow,
   transition,
 } from '@aidev/kernel';
+import { createFindingsPort } from '@aidev/service-findings';
 import type { DryRunJob, DryRunTrace } from '@aidev/service-workflow-dry-run';
 
 const AGENT = { provider: 'dry-run', model: 'dry-run' };
@@ -27,7 +28,7 @@ function runnable(w: Workflow): Workflow {
   return { ...rest, workspace: 'none', steps: w.steps.map((s) => (s.with === undefined ? s : ({ ...s, with: looseDeep(s.with) } as WorkflowStep))) };
 }
 
-function runtimeOf(job: DryRunJob, onError: (err: unknown) => void): KernelRuntime {
+function runtimeOf(job: DryRunJob, db: KernelServices['db'], onError: (err: unknown) => void): KernelRuntime {
   return {
     home: MEMORY_DB, executorId: 'dry-run',
     // `built-in`: bản đang soạn không qua cổng tin cậy, vì không có gì của nó được chạy.
@@ -36,6 +37,8 @@ function runtimeOf(job: DryRunJob, onError: (err: unknown) => void): KernelRunti
     agents: { resolve: () => Promise.resolve({ ok: true, ref: AGENT, skipped: [], rest: [] }), baseOf: () => Promise.resolve(null) },
     providers: createProviderRegistry(),
     steps: job.steps, review: job.review,
+    // Vòng đời finding thật, trên DB trong bộ nhớ: luật dừng khi kẹt (F07 R6) đọc từ đó.
+    findings: createFindingsPort({ db, now: Date.now }),
     // Bước giả không gọi cổng nào ngoài `human` (của lõi).
     stepGateways: () => ({}) as StepGateways,
     settings: { maxParallel: () => 1, locale: () => 'vi' },
@@ -46,6 +49,12 @@ function runtimeOf(job: DryRunJob, onError: (err: unknown) => void): KernelRunti
 
 const RUNS_SQL = 'SELECT id, step_id AS stepId, attempt, state FROM step_runs WHERE session_id = ? ORDER BY rowid LIMIT ?';
 
+/** Session dừng vì kẹt (F07 R6) chỉ ghi `step_failed` (danh sách đóng, 02 §13); lý do `stuck` nằm ở bước cuối. */
+function endReason(db: KernelServices['db'], row: SessionRow): string | null {
+  const last = db.prepare('SELECT reason FROM step_runs WHERE session_id = ? ORDER BY rowid DESC LIMIT 1').get<{ reason: string | null }>(row.id);
+  return last?.reason === 'stuck' ? last.reason : row.stateReason;
+}
+
 function traceOf(db: KernelServices['db'], row: SessionRow): DryRunTrace {
   const truncated = row.state === 'running';
   const failed = row.state === 'failed';
@@ -54,7 +63,7 @@ function traceOf(db: KernelServices['db'], row: SessionRow): DryRunTrace {
     // Bước hội thoại (`loop: input`) giữ step run mở; bị cắt thì dòng mở là bước chưa chạy.
     return truncated ? [] : [{ ...r, result: failed ? 'failed' : 'passed' } as const];
   });
-  return { runs, end: { state: truncated ? 'truncated' : failed ? 'failed' : 'succeeded', reason: failed ? row.stateReason : null } };
+  return { runs, end: { state: truncated ? 'truncated' : failed ? 'failed' : 'succeeded', reason: failed ? endReason(db, row) : null } };
 }
 
 /** Như scheduler: `queued → running`, chạy tới khi session dừng; người duyệt giả đã trả lời thì cho chạy tiếp. */
@@ -91,7 +100,7 @@ export async function runDry(job: DryRunJob): Promise<DryRunTrace> {
     const bus = createEventBus(onError);
     const keyring = { activeKeyId: 'dry-run', keys: [{ id: 'dry-run', keyHex: randomBytes(32).toString('hex') }] };
     const services: KernelServices = { db, bus, now: Date.now, events: createEventLog({ db, keyring, bus, now: Date.now, onError }) };
-    const rt = runtimeOf(job, onError);
+    const rt = runtimeOf(job, db, onError);
     const { id } = await createSession(services, rt, () => {}, { workflowId: job.workflow.id, params: job.params, ...(job.request === null ? {} : { request: job.request }) });
     const row = await drive(services, rt, job, id, onError);
     if (errors.length > 0) throw errors[0];

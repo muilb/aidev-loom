@@ -11,7 +11,9 @@ import { usePrFeedback } from './usePrFeedback.ts';
 
 type Feedback = ReturnType<typeof usePrFeedback>;
 
-function Line({ session, view, feedback }: { session: SessionDetail; view: PrFeedbackView; feedback: Feedback }) {
+type OfSession = Pick<SessionDetail, 'id' | 'projectId'>;
+
+function Line({ session, view, feedback }: { session: OfSession; view: PrFeedbackView; feedback: Feedback }) {
   const { t } = useTranslation('f10');
   const openSession = useOpenSession();
   const picker = usePicks();
@@ -37,7 +39,8 @@ function Line({ session, view, feedback }: { session: SessionDetail; view: PrFee
   );
 }
 
-export function PrFeedbackLine({ session }: { session: SessionDetail }) {
+/** Dùng ở header session và ở chi tiết thẻ của Bảng việc. */
+export function PrFeedbackLine({ session }: { session: OfSession }) {
   const { t } = useTranslation('f10');
   const feedback = usePrFeedback(session.id);
   return (

@@ -5,7 +5,7 @@ import {
   RequestIdSchema, type Topic, TopicSchema, apiEndpoint, apiError, apiKind, hasForeignApiVersion, redactSecrets,
   topicEventSchema, zodFieldErrors,
 } from '@aidev/contracts';
-import { RepoObjectError } from '@aidev/adapter-git';
+import { RepoObjectError, withSharedReads } from '@aidev/adapter-git';
 import { type ApiHandler, auditApiError, type KernelRouter, type KernelServices } from '@aidev/kernel';
 import { createPushBatcher, type PushBatcher, type PushTimers, REAL_TIMERS } from './push.ts';
 import { initialPushes } from './snapshots.ts';
@@ -77,7 +77,8 @@ async function callHandler(handlers: Map<string, AnyHandler>, onError: (e: unkno
   if (!input.success) return fail('invalid_input', `Input của ${req.name} không hợp lệ`, { fieldErrors: zodFieldErrors(input.error) });
   let out: unknown;
   try {
-    out = await handler(input.data as never, { requestId: req.id });
+    const run = async (): Promise<unknown> => handler(input.data as never, { requestId: req.id });
+    out = await (kind === 'query' ? withSharedReads(run) : run());
   } catch (err) {
     if (err instanceof ApiFailure) return { ok: false, error: err.error };
     // Không ghi được event audit (F13 R4b) → audit_unavailable kèm reason (02 §13).

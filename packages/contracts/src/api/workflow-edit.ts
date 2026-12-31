@@ -6,6 +6,7 @@ import { IdSchema } from '../common.ts';
 import { DECIDE_LIMITS, DecisionLabelSchema } from '../decide.ts';
 import { utf8Bytes } from '../memory.ts';
 import { ParamDeclSchema, ParamNameSchema, ParamsSchema, StepIdSchema, WORKFLOW_LIMITS, WorkflowIdSchema, WorkflowSourceSchema, type Workflow } from '../workflow.ts';
+import { WorkflowFaultSchema } from '../workflow-fault.ts';
 import { stepTextFiles } from '../workflow-refs.ts';
 import { EmptyInputSchema, OkOutputSchema, endpoint } from './endpoint.ts';
 import { WORKFLOW_TRUST_LIMITS } from './trust.ts';
@@ -100,6 +101,8 @@ export const WorkflowDraftIssueSchema = z
     /** Chỗ ngay sau ký tự cuối, để gạch chân đúng đoạn; vắng = chỉ biết chỗ bắt đầu. */
     end: z.strictObject({ line: z.number().int().positive(), column: z.number().int().positive() }).optional(),
     message: z.string().max(1000),
+    /** Sai khuôn mẫu kiểu gì; vắng = chỉ có `message`. */
+    fault: WorkflowFaultSchema.optional(),
     /** Tên gần đúng nhất, ví dụ `check` cho `chek` (AC-05-02). */
     suggestion: z.string().min(1).max(200).optional(),
   })

@@ -9,7 +9,7 @@ import { defaultFakeBoard, FAKE_DEVICES, FAKE_JOINED, FAKE_MEMBERS, fakeBoardSta
 
 type Name = keyof typeof boardCommands | keyof typeof boardQueries;
 export type Handlers = { [N in Name]: (i: ApiParsedInput<N>) => ApiOutput<N> };
-type Reason = 'card_changed' | 'transition_not_allowed' | 'project_not_linked' | 'station_offline' | 'not_joined' | 'cert_not_confirmed' | 'cert_changed' | 'sprint_already_open' | 'sprint_cards' | 'project_exists' | 'card_claimed' | 'claim_expired' | 'not_accepted' | 'plan_changed' | 'plan_not_ready' | 'plan_sending';
+type Reason = 'drafts_sending' | 'limit_reached' | 'card_changed' | 'transition_not_allowed' | 'project_not_linked' | 'station_offline' | 'not_joined' | 'cert_not_confirmed' | 'cert_changed' | 'sprint_already_open' | 'sprint_cards' | 'project_exists' | 'card_claimed' | 'claim_expired' | 'not_accepted' | 'plan_changed' | 'plan_not_ready' | 'plan_sending';
 
 export interface FakeBoardOptions {
   status?: Partial<BoardStatus>;
@@ -106,7 +106,7 @@ export function queryHandlers(s: Store) {
     },
     'board.acceptPreview': ({ projectId }) => ({
       items: boardOf(projectId).cards.map((c) => c.card).filter((c) => c.state === 'ready' && c.mode === 'agent' && c.assigneeId === ME && acceptOf(c) !== 'accepted').map((c) => ({
-        cardId: c.id, contentHash: contentHash(c), agentRequest: cardAgentRequest(c), workflow: { source: 'built-in' as const, hash: fakeHash(c.workflow) }, fromBase: false, blocked: null,
+        cardId: c.id, contentHash: contentHash(c), agentRequest: cardAgentRequest(c), workflow: { source: 'built-in' as const, hash: fakeHash(c.workflow) }, fromBase: false, blocked: null, pr: null,
         size: c.size, workflowId: c.workflow,
       })),
     }),
