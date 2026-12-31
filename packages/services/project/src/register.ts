@@ -1,9 +1,9 @@
 // `project.register` (F12 R1): kiểm gốc repo, commit, trùng; cảnh báo danh tính / remote / LFS / submodule; fetch một lần.
 import path from 'node:path';
-import { ApiFailure, apiError, DEFAULT_PROJECT_SETTINGS, type ApiOutput, type ApiErrorCode, type REGISTER_WARNINGS } from '@aidev/contracts';
+import { ApiFailure, apiError, DEFAULT_PROJECT_SETTINGS, IdSchema, type ApiOutput, type ApiErrorCode, type REGISTER_WARNINGS } from '@aidev/contracts';
 import type { KernelServices } from '@aidev/kernel';
 import type { RepoInspection, RepoInspector } from './repo-port.ts';
-import { type ProjectMeta, type ProjectRow, type ProjectStore, newUlid, redactRemote, reviewMeta, teamRefOf, toProject } from './store.ts';
+import { type ProjectMeta, type ProjectRow, type ProjectStore, isUsable, newUlid, redactRemote, reviewMeta, teamRefOf, toProject } from './store.ts';
 import type { ConfigGitPort } from './trust-config.ts';
 import { readTrustReview } from './trust-read.ts';
 import { usableBranch } from './branch.ts';
@@ -53,7 +53,9 @@ export async function registerProject(
   const dir = path.resolve(input.path);
   const info = validBranches(assertRegistrable(await repo.inspect(dir), dir));
   const existing = store.findByPath(info.root);
-  if (existing && existing.meta.removedAt === null) {
+  /** Đúng thư mục này đã có nhưng bị ẩn vì dữ liệu hỏng: dùng lại dòng đó, không báo trùng cho một project người dùng không thấy. */
+  const hidden = existing && existing.meta.removedAt === null && !isUsable(existing) ? existing : undefined;
+  if (existing && !hidden && existing.meta.removedAt === null) {
     throw projectFail('conflict', 'Project đã có trong app', { reason: 'duplicate', details: { projectId: existing.id, path: existing.path } });
   }
   const warnings = warningsOf(info);
@@ -70,8 +72,8 @@ export async function registerProject(
     }
   }
 
-  const name = input.name ?? (path.basename(info.root) || info.root);
-  const base: ProjectMeta = {
+  const name = input.name ?? hidden?.name ?? (path.basename(info.root) || info.root);
+  const base: ProjectMeta = hidden?.meta ?? {
     remote: redactRemote(info.remote),
     baseBranch: info.remoteDefaultBranch ?? info.headBranch,
     lastFetchAt,
@@ -100,13 +102,15 @@ export async function registerProject(
   const row = services.events.transact((emit): ProjectRow => {
     // Kiểm trùng lại trên bảng hiện tại: hai lần đăng ký cùng thư mục chạy song song (cùng chờ git) chỉ một lần thắng.
     const current = store.findByPath(info.root);
-    if (current && current.meta.removedAt === null) {
+    if (current && current.meta.removedAt === null && isUsable(current)) {
       throw projectFail('conflict', 'Project đã có trong app', { reason: 'duplicate', details: { projectId: current.id, path: current.path } });
     }
     // Đăng ký lại project đã gỡ (F12 R4): giữ id cũ để session cũ gắn lại đúng thư mục.
+    const id = current && IdSchema.safeParse(current.id).success ? current.id : newUlid(services.now());
+    if (current && current.id !== id) store.replaceId(current.id, id);
     const r: ProjectRow = current
-      ? { ...current, name, path: info.root, meta }
-      : { id: newUlid(services.now()), name, path: info.root, createdAt: services.now(), meta };
+      ? { ...current, id, name, path: info.root, meta }
+      : { id, name, path: info.root, createdAt: services.now(), meta };
     if (current) store.save(r);
     else store.insert(r);
     emit({ type: 'project_registered', actor: 'user', payload: { projectId: r.id, name: r.name, path: r.path, warnings } });

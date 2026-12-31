@@ -2,7 +2,7 @@ import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { DEFAULT_PROJECT_SETTINGS } from '@aidev/contracts';
 import { kernelEnv, type KernelEnv } from '@aidev/kernel/testing';
-import { registerProjectHandlers } from '../src/index.ts';
+import { createProjectService, registerProjectHandlers } from '../src/index.ts';
 import { fakeRepo, type FakeRepo } from './helpers/fake-repo.ts';
 
 let env: KernelEnv;
@@ -96,6 +96,53 @@ describe('service-project — projects.list (F12 R22)', () => {
 
   /** Mọi giá trị đang lưu, để so trước và sau. */
   const saved = (id: string) => JSON.parse(env.db.prepare('SELECT settings_json AS s FROM projects WHERE id = ?').get<{ s: string }>(id)?.s ?? '{}') as Record<string, unknown>;
+
+  it('thêm lại thư mục của project bị ẩn vì `id` hỏng → dùng lại dòng cũ, sửa `id`; tên, cấu hình và session còn nguyên', async () => {
+    const a = await setup();
+    await env.call('project.update', { projectId: a.id, name: 'Tên của tôi', baseBranch: 'dev' });
+    addSession('01JF0000000000000000000001', 1, a.id, 'running');
+    env.db.exec('PRAGMA foreign_keys = OFF');
+    damage(a.id, 'id = ?', 'hỏng');
+    env.db.prepare('UPDATE sessions SET project_id = ?').run('hỏng');
+    env.db.exec('PRAGMA foreign_keys = ON');
+    expect((await env.call('projects.list', {})).items).toEqual([]);
+    const { project } = await env.call('project.register', { path: A });
+    expect(project).toMatchObject({ name: 'Tên của tôi', baseBranch: 'dev', path: A });
+    expect((await env.call('projects.list', {})).items).toEqual([{ project, running: 1, waiting: 0 }]);
+    expect(env.db.prepare('PRAGMA foreign_key_check').all()).toEqual([]);
+    await expect(env.call('project.register', { path: A })).rejects.toMatchObject({ error: { reason: 'duplicate' } });
+  });
+
+  it('đường dẫn đã lưu bị hỏng → không khớp thư mục nào: thêm thư mục khác vẫn được, thêm lại thư mục cũ thành project mới', async () => {
+    const a = await setup();
+    damage(a.id, 'path = ?', '');
+    const cwd = path.resolve('.');
+    repo.add(cwd);
+    expect((await env.call('project.register', { path: cwd })).project.id).not.toBe(a.id);
+    expect((await env.call('project.register', { path: A })).project.id).not.toBe(a.id);
+    expect((await env.call('projects.list', {})).items).toHaveLength(2);
+  });
+
+  it('có project bị ẩn → mỗi lần mở app ghi đúng một dòng nhật ký, không kèm giá trị hỏng; không có thì không ghi', async () => {
+    const a = await setup();
+    await env.call('project.register', { path: B });
+    const errors: unknown[] = [];
+    const reopen = () => registerProjectHandlers({ services: env.services, handle: () => undefined } as never, { repo, onError: (e) => errors.push(e) });
+    reopen();
+    expect(errors).toEqual([]);
+    damage(a.id, 'path = ?', '');
+    damage((await env.call('projects.list', {})).items[0]?.project.id ?? '', 'id = ?', 'giá-trị-hỏng');
+    reopen();
+    await env.call('projects.list', {});
+    expect(errors.map(String)).toEqual(['Error: 2 project không hiện vì id hoặc đường dẫn đã lưu không hợp lệ']);
+  });
+
+  it('phần khác của app đọc project thì thấy tên gốc, không phải tên đã cắt', async () => {
+    const a = await setup();
+    damage(a.id, 'name = ?', 'x'.repeat(300));
+    const svc = createProjectService(env.services);
+    expect([svc.get(a.id)?.name.length, svc.require(a.id).name.length]).toEqual([300, 200]);
+  });
 
   it('remote, branch base quá dài: dữ liệu đã lưu giữ nguyên khi xem danh sách, đọc sức khoẻ và lưu lại vì lý do khác; vẫn fetch được', async () => {
     const a = await setup();

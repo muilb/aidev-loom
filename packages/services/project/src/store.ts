@@ -2,7 +2,7 @@
 // danh tính, tin cậy, đã gỡ) nằm trong `settings_json` — migration 001 không có cột riêng cho chúng.
 import { randomBytes } from 'node:crypto';
 import path from 'node:path';
-import { type Db, DEFAULT_PROJECT_SETTINGS, type Project, type ProjectHealth, type ProjectSettingsV2, type TrustCommand, type WorkflowTrustFile } from '@aidev/contracts';
+import { type Db, DEFAULT_PROJECT_SETTINGS, type Project, type ProjectHealth, ProjectSchema, type ProjectSettingsV2, type TrustCommand, type WorkflowTrustFile } from '@aidev/contracts';
 import type { ConfigHealth, TeamProjectRef } from '@aidev/service-config';
 import { fitProject } from './fit.ts';
 import type { GitIdentity } from './repo-port.ts';
@@ -129,11 +129,19 @@ export function createProjectStore(db: Db) {
     },
     findByPath(p: string): ProjectRow | undefined {
       const key = pathKey(p);
-      return this.all().find((r) => pathKey(r.path) === key);
+      // Đường dẫn trống sẽ thành thư mục đang chạy app, sai kiểu thì ném lỗi: dòng đó không khớp thư mục nào.
+      return this.all().find((r) => typeof r.path === 'string' && r.path !== '' && pathKey(r.path) === key);
     },
     insert(row: ProjectRow): void {
       db.prepare('INSERT INTO projects (id, name, path, created_at, settings_json) VALUES (?, ?, ?, ?, ?)')
         .run(row.id, row.name, row.path, row.createdAt, JSON.stringify(row.meta));
+    },
+    /** Thay `id` sai khuôn; session và các bảng khác đang trỏ tới nó đi theo. Gọi trong transaction. */
+    replaceId(from: string, to: string): void {
+      db.exec('PRAGMA defer_foreign_keys = ON');
+      db.prepare('UPDATE projects SET id = ? WHERE id = ?').run(to, from);
+      const links = db.prepare(`SELECT m.name AS tbl, f."from" AS col FROM sqlite_master m, pragma_foreign_key_list(m.name) f WHERE m.type = 'table' AND f."table" = 'projects'`);
+      for (const { tbl, col } of links.all<{ tbl: string; col: string }>()) db.prepare(`UPDATE "${tbl}" SET "${col}" = ? WHERE "${col}" = ?`).run(to, from);
     },
     save(row: ProjectRow): void {
       db.prepare('UPDATE projects SET name = ?, path = ?, settings_json = ? WHERE id = ?')
@@ -200,6 +208,9 @@ export function toProject(row: ProjectRow): Project {
     settings: structuredClone(m.settings),
   });
 }
+
+/** Trả ra màn hình được. Dòng vẫn sai khuôn sau khi đã sửa bản trả ra (`id` hay đường dẫn bị sửa tay) thì để riêng nó ra ngoài. */
+export const isUsable = (row: ProjectRow): boolean => ProjectSchema.safeParse(toProject(row)).success;
 
 /**
  * Meta sau khi đổi base. Không đặt lại `lastFetchAt`: `configRef` dùng nó để chọn `origin/<base>` (tập lệnh tin cậy, cấu
