@@ -1488,6 +1488,13 @@
       "findings": "Khi quay lại, agent nhận kèm các vấn đề mà bước này tìm ra",
       "none": "Khi quay lại, agent không nhận các vấn đề mà bước này tìm ra"
     },
+    "failWhen": "Bước này chưa đạt khi câu trả lời của agent thoả điều kiện:",
+    "changes": {
+      "off": "Không đưa phần code đã đổi vào prompt (changes: off)",
+      "session": "App đưa vào prompt toàn bộ code đã đổi từ đầu session (changes: session)",
+      "round": "App đưa vào prompt phần code đổi từ lần chạy trước của bước (changes: round)",
+      "both": "App đưa vào prompt cả code đã đổi từ đầu session và phần đổi từ lần chạy trước (changes: both)"
+    },
     "promptFile": "Prompt lấy từ file",
     "prompts": "File prompt",
     "commands": "File lệnh mà prompt gọi",

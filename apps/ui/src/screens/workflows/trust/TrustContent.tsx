@@ -1,7 +1,7 @@
 // Nội dung màn tin cậy workflow (F12 R2d; plan F05 §11.4 S3, §11.9): cấu hình chung và tham số (`WorkflowSettings`), các bước
 // (profile, prompt viết trong bước, logic bước, thời gian chờ, lặp), toàn văn từng `prompt_file` và file lệnh mà prompt gọi, commit, tác giả gần nhất, lưu ý `pr_without_approval`. Chữ của repo
 // không rút gọn; ký tự ẩn / đảo chiều hiện thành `⟨U+XXXX⟩` (`HiddenText`).
-import { previewOnFail, type WorkflowStep, type WorkflowTrustCommand, type WorkflowTrustInfo, type WorkflowTrustPrompt } from '@aidev/contracts';
+import { previewOnFail, StepChangesSchema, type WorkflowStep, type WorkflowTrustCommand, type WorkflowTrustInfo, type WorkflowTrustPrompt } from '@aidev/contracts';
 import { useTranslation } from 'react-i18next';
 import { NoticeLine } from '../../../dialogs/new-session/PreviewPanel.tsx';
 import { OnFail } from '../StepsPreview.tsx';
@@ -48,15 +48,22 @@ function FileItem({ head, f }: { head: string; f: WorkflowTrustPrompt | Workflow
 
 function StepItem({ s }: { s: WorkflowStep }) {
   const { t } = useTranslation('f12');
-  const { id, uses, when, on_fail: onFail, timeout, loop, with: config = {}, ...extra } = s;
-  const { role, profile, prompt, prompt_file: promptFile, ...rest } = (uses === 'agent' ? config : {}) as Record<string, unknown>;
-  const other = uses === 'agent' ? rest : config;
+  const { id, uses, when, on_fail: onFail, fail_when: failWhen, timeout, loop, with: config = {}, ...extra } = s;
+  const { role, profile, prompt, prompt_file: promptFile, changes, ...rest } = (uses === 'agent' ? config : {}) as Record<string, unknown>;
+  const told = StepChangesSchema.safeParse(changes);
+  // Giá trị mà bản app này chưa có câu thì vẫn hiện nguyên dạng.
+  const other = uses === 'agent' ? { ...(changes === undefined || told.success ? {} : { changes }), ...rest } : config;
   return (
     <li className="wt-step">
       <p className="wt-step-head">
         <strong><HiddenText text={id} /></strong> (<HiddenText text={uses} />) <OnFail onFail={previewOnFail(onFail)} />
       </p>
       {typeof onFail === 'object' && <p className="wt-hint">{t(`workflowTrust.feedback.${onFail.feedback}`)}</p>}
+      {failWhen !== undefined && (
+        <p className="wt-hint">
+          {t('workflowTrust.failWhen')} <code><HiddenText text={failWhen} /></code>
+        </p>
+      )}
       {timeout !== undefined && <p className="wt-hint">{t('workflowTrust.timeout', { count: timeout })}</p>}
       {loop !== undefined && <p className="wt-hint">{t(`workflowTrust.loop.${loop}`)}</p>}
       {when !== undefined && (
@@ -65,6 +72,7 @@ function StepItem({ s }: { s: WorkflowStep }) {
         </p>
       )}
       {typeof role === 'string' && <p>{t('workflowTrust.agent', { role, profile })}</p>}
+      {told.success && <p className="wt-hint">{t(`workflowTrust.changes.${told.data}`)}</p>}
       {typeof prompt === 'string' && <Body text={prompt} />}
       {typeof promptFile === 'string' && (
         <p>
