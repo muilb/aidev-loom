@@ -1,5 +1,6 @@
 // Lỗi API `audit_unavailable` (02 §13, F13 R4b): command cần ghi event bị từ chối kèm reason; query vẫn chạy.
 import { ApiFailure, type AuditKeyring, createEngineClient } from '@aidev/contracts';
+import { registerAuditViewHandlers } from '@aidev/service-views';
 import { afterEach, describe, expect, it } from 'vitest';
 import { type Engine, registerAppHandlers, startEngine } from '../src/index.ts';
 import { tempHome, transportPair } from './helpers.ts';
@@ -16,6 +17,7 @@ function boot(keyring: AuditKeyring | null) {
     aidevHome: tempHome(), keyring, dbFile: ':memory:',
     registrars: [
       registerAppHandlers,
+      registerAuditViewHandlers,
       (r) => {
         r.handle('session.create', () => {
           r.services.events.assertWritable();
@@ -66,6 +68,10 @@ describe('engine-host — audit_unavailable qua API', () => {
     const viaEmit = await engine.dispatch({ apiVersion: 1, id: 'u', kind: 'command', name: 'settings.update', input: { general: { theme: 'dark' } } });
     expect(viaEmit).toMatchObject({ ok: false, error: { code: 'audit_unavailable', reason: 'active_key_lost' } });
     expect(await engine.dispatch({ apiVersion: 1, id: 'p', kind: 'query', name: 'ping', input: {} })).toMatchObject({ ok: true });
+    // Màn Audit vẫn đọc được: mất khoá chỉ chặn ghi, không giấu event đã có; hai lần ghi bị từ chối không để lại dòng nào.
+    expect(await engine.dispatch({ apiVersion: 1, id: 'l', kind: 'query', name: 'audit.list', input: { filter: {} } })).toMatchObject({
+      ok: true, output: { items: [{ id: 1, type: 'settings_changed' }] },
+    });
     const fresh = { activeKeyId: 'k2', keys: [{ id: 'k1', keyHex: null }, { id: 'k2', keyHex: '6b'.repeat(32) }] };
     expect(engine.setKeyring(fresh, 'decrypt_failed')).toBe('ok');
     expect(await write()).toMatchObject({ ok: false, error: { code: 'internal' } });

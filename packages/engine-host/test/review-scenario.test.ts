@@ -187,6 +187,21 @@ it.each([
   expect(git(x.workspace().path, 'show', 'HEAD:a.ts')).toBe('export const a = 2;');
 });
 
+it('02 §10.3, F07 R3: reviewer lỗi trước khi có kết quả → vấn đề cũ vẫn mở, không thành đã sửa; review lại sau đó mới xét', T, async () => {
+  const s = await scenario({
+    files: () => ({}), workflows: { soat: [agentStep(), commitStep(), { id: 'soat', uses: 'review', on_fail: { goto: 'code', max_attempts: 1, feedback: 'findings' } }] }, agent: code,
+    say: (t) => (t.step !== 'soat' ? undefined : t.attempt === 1 ? fail(finding({})) : t.attempt === 2 ? { text: '', fail: 'timeout' } : PASS),
+  });
+  const x = await s.create('soat');
+  expect(await x.settled(), s.errors.join('; ')).toBe('failed:step_failed');
+  expect([x.states('soat'), x.runs('soat')[1]?.out]).toEqual([['1:failed:step_failed', '2:failed:step_failed'], null]);
+  expect(x.findings().map((f) => [f.message, f.state])).toEqual([['thiếu kiểm số âm', 'open']]);
+
+  await s.call('command', 'session.resume', { sessionId: x.id });
+  await expect.poll(() => x.session()?.state, { timeout: 90_000 }).toBe('succeeded');
+  expect(x.findings().map((f) => [f.state, f.by])).toEqual([['resolved', 'reviewer']]);
+});
+
 it('T-07-10, NFR-06: app đóng khi reviewer sau đang chạy → mở lại, session chạy tiếp được; review lại cả hai reviewer trên cùng commit, kết quả dở không để lại finding', T, async () => {
   const s = await scenario({ ...two('fake-c'), dbOnDisk: true });
   const { id } = await s.create('soat');

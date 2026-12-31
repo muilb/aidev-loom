@@ -6,7 +6,7 @@ import type { RepoInspection, RepoInspector } from './repo-port.ts';
 import { type ProjectMeta, type ProjectRow, type ProjectStore, newUlid, redactRemote, reviewMeta, teamRefOf, toProject } from './store.ts';
 import type { ConfigGitPort } from './trust-config.ts';
 import { readTrustReview } from './trust-read.ts';
-import { isBranchName } from '@aidev/service-config';
+import { usableBranch } from './branch.ts';
 
 type RegisterWarning = (typeof REGISTER_WARNINGS)[number];
 type OkInspection = Extract<RepoInspection, { kind: 'ok' }>;
@@ -27,12 +27,10 @@ function assertRegistrable(info: RepoInspection, dir: string): OkInspection {
 /**
  * Tên branch lấy từ repo không phải tên branch hợp lệ (`git check-ref-format --branch`; ví dụ `origin/HEAD` trỏ tới
  * tên lạ do ai đó `symbolic-ref` tay) → coi như không có: không fetch, không làm base (review #261: tên như `main~1`
- * là biểu thức git, đọc ra commit khác). Remote vắng branch mặc định hợp lệ → cảnh báo `no_remote_default_branch`.
+ * là biểu thức git, đọc ra commit khác). Tên quá 255 ký tự cũng vậy. Remote vắng branch mặc định hợp lệ → cảnh báo `no_remote_default_branch`.
  */
 function validBranches(info: OkInspection): OkInspection {
-  const remoteDefaultBranch = info.remoteDefaultBranch !== null && isBranchName(info.remoteDefaultBranch) ? info.remoteDefaultBranch : null;
-  const headBranch = info.headBranch !== null && isBranchName(info.headBranch) ? info.headBranch : null;
-  return { ...info, remoteDefaultBranch, headBranch };
+  return { ...info, remoteDefaultBranch: usableBranch(info.remoteDefaultBranch), headBranch: usableBranch(info.headBranch) };
 }
 
 function warningsOf(info: OkInspection): RegisterWarning[] {
