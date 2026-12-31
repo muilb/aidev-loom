@@ -5,6 +5,7 @@ import { useTranslation } from 'react-i18next';
 import { UnscopedBadge } from '../../../components/UnscopedBadge.tsx';
 import { tKey } from '../../../i18n/keys.ts';
 import { formatToolInput, type ToolRow, type ToolStatus, type TranscriptRow } from './model.ts';
+import { ErrorRow } from './ErrorRow.tsx';
 import { PartialRow } from './PartialRow.tsx';
 import { SafeMarkdown } from './SafeMarkdown.tsx';
 import { UserRow } from './UserRow.tsx';
@@ -80,11 +81,7 @@ export const TranscriptRowView = memo(function TranscriptRowView({ row, extra }:
     case 'stopped':
       return <p className="tr-note">{t('transcript.stopped')}</p>;
     case 'error':
-      return (
-        <p className="tr-error">
-          {t('transcript.error', { code: row.code })}
-        </p>
-      );
+      return <ErrorRow code={row.code} availableAt={row.availableAt} />;
     case 'interrupted':
       return <PartialRow text={row.text} interrupted />;
   }
