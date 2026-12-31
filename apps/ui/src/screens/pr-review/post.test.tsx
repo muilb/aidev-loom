@@ -184,7 +184,7 @@ describe('Đăng lên PR (T-10-65)', () => {
     set({ last: { state: 'unknown', reviewUrl: null } });
     await user.click(button('Đăng 2 nhận xét'));
     await user.click(await screen.findByRole('button', { name: 'Kiểm tra lại' }));
-    await screen.findByText('Lần gửi trước đã lên PR với 2 nhận xét. App không gửi thêm gì.');
+    await screen.findByText('Lần đăng trước đã lên PR, có 2 nhận xét. App không đăng thêm.');
     await user.click(button('Đóng'));
     await open();
     expect(screen.getByLabelText<HTMLTextAreaElement>(/^Lời của bạn/).value).toBe('Nhìn chung ổn.');
