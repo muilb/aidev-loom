@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 // T-02-10 (phần 1): Xem trước Phase 2 của hộp thoại Session mới (F02 R6): bước có `when` sai bị gạch theo tham số đang
 // nhập; dòng Jev bật / tắt của project. Ô budget (R6b) ở phần 2.
-import type { SessionDetail } from '@aidev/contracts';
+import { ApiFailure, apiError, type SessionDetail, type WorkflowPreview } from '@aidev/contracts';
 import { QueryClientProvider } from '@tanstack/react-query';
 import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
@@ -86,6 +86,43 @@ describe('bước và Jev trong Xem trước (F02 R6, T-02-10)', () => {
     await waitFor(() => expect(start()).not.toBe('true'));
     // Engine trả đủ ngay từ lần đầu thì không hỏi lần thứ hai.
     expect(env.engine.calls.filter((c) => c.name === 'workflow.preview' && !(c.input as { quick?: true }).quick)).toHaveLength(1);
+  });
+
+  /** Engine trả bản nhanh trước, `full` quyết định bản đủ. */
+  const openSlow = (full: (all: WorkflowPreview) => WorkflowPreview) => {
+    const wf = { ...FAKE_CHAT_WORKFLOW, id: 'cham', title: 'Chậm', input: { request: 'none' as const } };
+    const ns = createFakeNewSession({ workflows: [wf] });
+    return open('cham', { workflows: [wf] }, 'vi', {
+      'workflow.preview': async (input) => {
+        const all = await ns.handlers['workflow.preview'](input);
+        return input.quick ? { ...all, agents: [], agentsPending: true } : full(all);
+      },
+    });
+  };
+  const start = () => screen.getByRole('button', { name: /^Bắt đầu/ }).getAttribute('aria-disabled');
+
+  it('T-12-74: bản đủ đọc lỗi → báo lỗi, không kẹt ở "Đang đọc danh sách model…"', async () => {
+    let fail = () => {};
+    const failed = new Promise<void>((r) => (fail = r));
+    const ns = createFakeNewSession();
+    await open('chat', {}, 'vi', {
+      'workflow.preview': async (input) => {
+        if (input.quick) return { ...(await ns.handlers['workflow.preview'](input)), agents: [], agentsPending: true };
+        await failed;
+        throw new ApiFailure(apiError('internal', 'fake: hỏng'));
+      },
+    });
+    fail();
+    expect(await screen.findByText('Không tải được dữ liệu (mã internal).')).toBeTruthy();
+    expect(screen.queryByText('Đang đọc danh sách model…')).toBeNull();
+    expect(start()).toBe('true');
+  });
+
+  it('T-12-74: workflow đổi giữa hai lần hỏi → hiện cả bản mới, không kẹt, không trộn bước cũ với agent mới', async () => {
+    await openSlow((all) => ({ ...all, workflow: all.workflow && { ...all.workflow, hash: 'f'.repeat(64) }, steps: all.steps.map((s) => ({ ...s, id: 'buoc-moi' })) }) as WorkflowPreview);
+    await waitFor(() => expect(screen.getByText('Agent').nextElementSibling?.textContent).toBe('assistant: claude / claude-sonnet-5-5'));
+    expect(screen.getByText('Các bước').nextElementSibling?.textContent).toContain('buoc-moi');
+    await waitFor(() => expect(start()).not.toBe('true'));
   });
 
   it('yêu cầu còn trống: Xem trước vẫn theo tham số đang nhập, nút Bắt đầu vẫn khoá (T-02-16)', async () => {

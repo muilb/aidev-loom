@@ -103,7 +103,7 @@ export function usePreview(workflow: WorkflowSummary | undefined, projectId: str
   const waiting = quick.data?.agentsPending === true;
   const full = useQuery({ ...engineQuery(engine, 'workflow.preview', input), ...keep, enabled: workflow !== undefined && waiting });
   return {
-    data: withAgents(quick.data, waiting ? full.data : undefined),
+    data: withAgents(quick.data, waiting ? full.data : undefined, !quick.isFetching && !full.isFetching && !full.isPlaceholderData),
     isPending: quick.isPending,
     isError: quick.isError || (waiting && full.isError),
     error: quick.error ?? (waiting ? full.error : null),
@@ -112,9 +112,13 @@ export function usePreview(workflow: WorkflowSummary | undefined, projectId: str
   };
 }
 
-/** Bản nhanh cộng phần theo agent của bản đủ; bản đủ đọc ở commit khác hay của workflow khác thì chưa dùng được. */
-function withAgents(quick: WorkflowPreview | undefined, full: WorkflowPreview | undefined): WorkflowPreview | undefined {
-  if (!quick?.agentsPending || !full || full.workflow?.hash !== quick.workflow?.hash || full.workflow?.configSha !== quick.workflow?.configSha) return quick;
+/**
+ * Bản nhanh cộng phần theo agent của bản đủ. Hai bản khác workflow hay khác commit thì không trộn: `settled` (cả hai đã đọc xong) nghĩa là
+ * workflow vừa đổi giữa hai lần hỏi, bản đủ đọc sau nên lấy cả bản đó; chưa xong thì chờ.
+ */
+function withAgents(quick: WorkflowPreview | undefined, full: WorkflowPreview | undefined, settled: boolean): WorkflowPreview | undefined {
+  if (!quick?.agentsPending || !full) return quick;
+  if (full.workflow?.hash !== quick.workflow?.hash || full.workflow?.configSha !== quick.workflow?.configSha) return settled ? full : quick;
   const { agentsPending: _, ...rest } = quick;
   return { ...rest, agents: full.agents, ...(full.requestRoles ? { requestRoles: full.requestRoles } : {}), ...(full.notices ? { notices: full.notices } : {}) };
 }
