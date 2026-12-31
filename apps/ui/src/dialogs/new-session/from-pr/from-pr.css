@@ -28,8 +28,7 @@
 }
 
 .fp-list,
-.fp-items,
-.fp-files {
+.fp-items {
   display: grid;
   gap: var(--space-1);
   margin: 0;
@@ -39,8 +38,7 @@
 
 /* Danh sách và chữ dài cuộn trong khung của nó, không đẩy phần chọn workflow đi xa. */
 .fp-list,
-.fp-items,
-.fp-files {
+.fp-items {
   max-height: 220px;
   overflow: auto;
 }

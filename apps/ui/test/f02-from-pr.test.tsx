@@ -176,6 +176,14 @@ describe('Bắt đầu từ một PR (T-10-59)', () => {
     await waitFor(() => expect(calls('session.create')[0]?.['fromPr']).toMatchObject({ allowChecks: true }));
   });
 
+  it('R20 (T-10-69): chỗ đồng ý chạy check đánh dấu file cần xem kỹ, xếp trước; quá 100 file thì nói rõ là chưa hiện hết', async () => {
+    const { user } = await choose({ prs: only({ files: ['src/a.ts', 'package.json', 'tools/chay.sh'], changedFiles: 130 }) });
+    await user.click(radio(/Xem và lint/));
+    const consent = within(screen.getByRole('region', { name: /sẽ chạy code của PR này trên máy bạn/ }));
+    expect(consent.getAllByRole('listitem').map((li) => li.textContent)).toEqual(['package.json Cần xem kỹ', 'tools/chay.sh Cần xem kỹ', 'src/a.ts']);
+    expect(consent.getByText(/Chỉ hiện 3 file đầu\. Còn 127 file khác, có thể có file cần xem kỹ/)).toBeTruthy();
+  });
+
   it('AC-10-52 (UI): PR từ bản fork → workflow có check bị khoá', async () => {
     await choose({}, /#7/);
     expect(radio(/Xem và lint.*bản fork/).disabled).toBe(true);
