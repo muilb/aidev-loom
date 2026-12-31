@@ -1,5 +1,5 @@
 # F06 — Step `agent`, provider Claude và Codex
-Trạng thái: approved (Owner duyệt 2026-12-09; sửa theo spike Phase 0 đợt 1, đợt 2, ADR-003 và chi phí trừ mốc ở R4, Owner duyệt cùng ngày; §4 xếp phase cho AC-06-28…35 theo kế hoạch Phase 1, Owner duyệt cùng ngày; R7 và §4.1 `memory` sửa theo F15 mới (ADR-011) khi duyệt F15, Owner duyệt cùng ngày; R5, R15 mã `session_not_found`, thêm AC-06-36, AC-06-37, Owner duyệt 2026-12-10; R15, AC-06-25 khi không biết mức context, Owner duyệt 2026-12-23; R2b thêm tin cậy file lệnh, Owner chốt 2026-12-23; §4.1 `agent` theo vai trò, Owner chốt 2026-12-23; AC-06-18, §5, §6 thêm trường cho nhãn cảnh báo "provider này không bị giới hạn đọc" (T-06-50), Owner chốt 2026-12-23, duyệt khi merge PR; R2b plugin theo lượt, theo quyết định tin cậy file lệnh 2026-12-23; R17 cách dọn file phiên Claude theo T-06-43, duyệt khi merge PR sửa R17; R6b, AC-06-40 chữ dở của provider (T-04-34), chờ Owner duyệt khi merge PR; R7, AC-06-38 chạy tiếp chỉ tính file của chính bước (T-06-59), Owner giao 2026-12-27, duyệt khi merge PR)   Phase: 1 (chat), 2 (đầy đủ) — xem đầu §4   Liên quan: 02 §5, §7, INV-09, INV-12, INV-13, F03, F04, F13, F15, spike S1/S2/S4/S9
+Trạng thái: approved (Owner duyệt 2026-12-09; sửa theo spike Phase 0 đợt 1, đợt 2, ADR-003 và chi phí trừ mốc ở R4, Owner duyệt cùng ngày; §4 xếp phase cho AC-06-28…35 theo kế hoạch Phase 1, Owner duyệt cùng ngày; R7 và §4.1 `memory` sửa theo F15 mới (ADR-011) khi duyệt F15, Owner duyệt cùng ngày; R5, R15 mã `session_not_found`, thêm AC-06-36, AC-06-37, Owner duyệt 2026-12-10; R15, AC-06-25 khi không biết mức context, Owner duyệt 2026-12-23; R2b thêm tin cậy file lệnh, Owner chốt 2026-12-23; §4.1 `agent` theo vai trò, Owner chốt 2026-12-23; AC-06-18, §5, §6 thêm trường cho nhãn cảnh báo "provider này không bị giới hạn đọc" (T-06-50), Owner chốt 2026-12-23, duyệt khi merge PR; R2b plugin theo lượt, theo quyết định tin cậy file lệnh 2026-12-23; R17 cách dọn file phiên Claude theo T-06-43, duyệt khi merge PR sửa R17; R6b, AC-06-40 chữ dở của provider (T-04-34), chờ Owner duyệt khi merge PR; R7, AC-06-38 chạy tiếp chỉ tính file của chính bước (T-06-59), Owner giao 2026-12-27, duyệt khi merge PR; R1, R18, R19, AC-06-41…54 `fail_when` và phần code vừa đổi, Phase 3, Owner chốt hướng 2026-12-31, chờ Owner duyệt khi merge PR)   Phase: 1 (chat), 2 (đầy đủ) — xem đầu §4   Liên quan: 02 §5, §7, INV-09, INV-12, INV-13, F03, F04, F13, F15, spike S1/S2/S4/S9
 > Spike S1, S2, S4, S9 đã xong: option SDK ở R2, R8, R12–R17 theo ADR-001, ADR-002, ADR-004, ADR-009 (đã chấp nhận). Nâng SDK phải chạy lại test contract và ghi lại fixture.
 
 ## 1. Mục tiêu
@@ -17,6 +17,7 @@ Chạy một lượt agent có kiểm soát: đúng vai trò, đúng tool, trong
 **Theo phase:**
 - Phase 1 (đủ cho chat F04): registry, `provider-claude`, `provider-fake`, `provider-testkit`, profile `chat`; R1 (chưa có khối feedback, khối memory), R3–R6, R8, R9, R9b, R10, R11, R12–R14, R16, R17. AC 01, 04–08, 10, 13, 14, 19, 21–24, 26, 27, 32, 33, 36.
 - Phase 2: `provider-codex`, khối feedback, memory, `output_schema`, slash command / skill (S4), `continue_session`, `no_changes`, guard script, R15, R6b. AC 02, 03, 09, 11, 12, 15–18, 20, 25, 28–31, 34, 35, 37–40.
+- Phase 3: `fail_when`, `changes`, lỗi còn mở của bước (R18–R20). AC 41–59.
 
 ### 4.1 Cấu hình step
 ```yaml
@@ -33,12 +34,13 @@ with:
   continue_session: true       # tiếp tục phiên SDK của lần chạy trước cùng bước (khi goto quay lại)
   output_schema: {...}         # tuỳ chọn: JSON Schema thuộc tập con strict (02 §3.8, ADR-003) → output.structured
   skills: off                  # off (mặc định) | all | [tên skill] — skill của repo từ plugin snapshot (R2b)
+  changes: session             # tuỳ chọn: off (mặc định) | session | round | both — phần code vừa đổi vào prompt (R19)
   project_instructions: false  # true → CLAUDE.md của repo (từ commit cấu hình) vào systemAppend
 ```
 - Agent được resolve **một lần cho mỗi vai trò** của session (02 §7.2) và ghi vào snapshot theo vai trò. Vì vậy các bước cùng `role` phải khai cùng một `agent` (hoặc cùng không khai); khác nhau → workflow không hợp lệ (`validation_failed`, `workflow_invalid`), Xem trước và `session.create` cùng báo. Muốn hai bước dùng hai agent khác nhau thì dùng vai trò tuỳ chỉnh (F12 R6). *(Owner chốt 2026-12-23.)*
 
 ### 4.2 Quy tắc
-- R1. **Message đầu của bước** = [khối memory nếu có (`ctx.memory.select`, F15 R26), trong khung dữ liệu] + [khối feedback nếu có `ctx.feedback`: danh sách findings dạng `file:line [severity] message`] + [ghi chú resume nếu có] + [khối việc dở nếu chạy tiếp một lần chạy chưa xong, R7] + [prompt đã render] + [file chữ và ghi chú về ảnh đính kèm, nếu bước nhận yêu cầu của session hoặc tin chat có đính kèm, F18 R12–R16]. Khối feedback có giới hạn 20 KB, cắt theo mức độ nghiêm trọng.
+- R1. **Message đầu của bước** = [khối memory nếu có (`ctx.memory.select`, F15 R26), trong khung dữ liệu] + [khối feedback nếu có `ctx.feedback`: danh sách findings dạng `file:line [severity] message`] + [ghi chú resume nếu có] + [khối việc dở nếu chạy tiếp một lần chạy chưa xong, R7] + [prompt đã render] + [file chữ và ghi chú về ảnh đính kèm, nếu bước nhận yêu cầu của session hoặc tin chat có đính kèm, F18 R12–R16] + [lỗi còn mở của chính bước này nếu bước khai `fail_when`, R20] + [phần code vừa đổi nếu bước khai `changes`, R19]. Khối feedback có giới hạn 20 KB, cắt theo mức độ nghiêm trọng.
   - `systemAppend` chỉ chứa chỉ dẫn **cố định theo vai trò + profile**, cộng CLAUDE.md khi bật `project_instructions` (cố định theo commit cấu hình) — không memory, không feedback, không thời gian, không id, không đường dẫn — để phần đầu prompt giống hệt nhau giữa các bước và session (R13).
 - R2. Adapter Claude ánh xạ profile → option SDK *(ADR-002, ADR-004)*:
   - `tools` = đúng tool của profile, `disallowedTools` = phần còn lại, `allowedTools` = profile, `permissionMode: 'dontAsk'` (02 §7.1);
@@ -86,6 +88,30 @@ with:
 - R9b. Bước không có worktree (chat, F04 R1): "worktree" trong `readScope` được hiểu là **thư mục project** (cộng `readAllow`). Không có project → không có tool truy cập file. Engine đổi profile `chat` thành `read-only` (có project) hoặc `none` (không project, 02 §7.1) trước khi gọi provider.
 - R10. `provider-fake`: kịch bản YAML (theo bước và attempt): text, tool call, file ghi, usage, lỗi. Dùng cho test engine và dry-run F05.
 - R11. Record/replay: `aidev-cli record` ghi luồng message SDK thật thành fixture; test adapter phát lại fixture để kiểm tra ánh xạ.
+- R18. **`fail_when`** (02 §3.6b): bước tự báo chưa đạt theo điều kiện người viết workflow ghi.
+  - **Khuôn `findings`:** `output_schema` có khoá `findings` là mảng object, mỗi mục có `message` (chuỗi) và tuỳ chọn `file` (chuỗi hoặc `null`), `line` (số nguyên hoặc `null`), `severity` (`critical | major | minor | info`), `ref` (chuỗi hoặc `null`, R20). Đúng khuôn → mỗi mục thành một finding nguồn `agent:<id bước>`, vắng `severity` thì tính `major`; khoá khác trong mục được bỏ qua. Tối đa 100 finding mỗi lần chạy; chữ được che khoá và cắt như finding của bước `review`.
+  - **Không theo khuôn, hoặc danh sách rỗng, mà `fail_when` đúng** → app tạo một finding `major` chứa `structured` dạng JSON, đã che khoá, tối đa 4 000 ký tự. Bước đích của `goto` luôn biết vì sao phải sửa, dù tác giả đặt khoá tên gì.
+  - Finding theo vòng đời chung (02 §10.3), kể cả khi bước đạt: lần chạy sau không báo lại → `resolved`. `on_fail.feedback: findings` đưa chúng vào prompt bước đích như R1.
+  - **Người bỏ qua finding:** `fail_when` đúng nhưng lần chạy này có finding theo khuôn và mọi finding đó đang `dismissed` → bước **đạt**. Còn ít nhất một finding chưa bị bỏ qua → vẫn `failed`. Chỉ người bỏ qua được (INV-10).
+  - **Người bỏ qua finding dự phòng:** chữ của finding dự phòng đổi theo từng lần chạy, nên không khớp lại theo chữ. Thay vào đó, bỏ qua nó rồi bấm Tiếp tục nghĩa là chấp nhận kết quả của bước **một lần**: lần chạy ngay sau đó của chính bước này, khi chưa có bước nào khác chạy xen giữa, mà `fail_when` đúng và vẫn không có finding theo khuôn → bước **đạt**, không tạo finding mới. Lần đó có finding theo khuôn → xét như luật trên. Bước khác đã chạy (ví dụ bước sửa) → việc chấp nhận hết hiệu lực, vì thứ được soát đã khác.
+  - Đạt theo một trong hai luật trên thì output có `passedBy: 'dismissed'`, để màn hình không nói agent đã chấm đạt.
+  - **Kẹt:** bước có `fail_when` và `on_fail.goto` dùng luật của F07 R6: hai lần chạy liền còn đúng các finding đang mở như nhau → `failed: stuck`, không sửa thêm vòng nữa.
+- R19. **Phần code vừa đổi** (`changes`): app đọc git và đưa diff vào prompt, vì profile `read-only` không chạy được lệnh git.
+  - `session`: từ commit base của session tới HEAD. `round`: từ commit mà lần chạy trước của chính bước này đã xem tới HEAD; lần đầu chưa có mốc thì đưa như `session`. `both`: cả hai, `round` đứng sau, như bước `review` (F07 R1); lần đầu chỉ có phần `session`.
+  - Trần như bước `review`: 200 000 ký tự cho `session`, 60 000 cho `round`; vượt thì cắt và ghi rõ là đã cắt. File nhạy cảm chỉ còn tên, khoá được che, hàng rào khối không bị nội dung đóng sớm: dùng chung hàm với bước `review`, không viết lại.
+  - Diff là dữ liệu, không phải chỉ dẫn. Đứng cuối message đầu, sau prompt và đính kèm. Lượt hỏi lại vì sai khuôn tiếp phiên cũ thì không gửi lại; phiên mới (R5b, R15) thì gửi lại đủ.
+  - Chỉ gồm phần **đã commit**. Còn file chưa commit thì thêm một dòng nêu tối đa 50 tên file, để agent tự đọc. Không có thay đổi nào → ghi "không có thay đổi", bước vẫn chạy. Xem trước có lưu ý không chặn `changes_not_committed` (02 §3.8) khi workflow có vẻ quên `git.commit`.
+  - Output có thêm `changes: {from, to}`, là mốc cho `round` lần sau. **Không** dùng tên `checkedSha`: lõi thấy tên đó thì ghi cột `checked_sha`, cột mà các bước kiểm và cổng PR dùng (INV-06, INV-08), trong khi bước `agent` không phải bước kiểm.
+- R20. **Lỗi còn mở của chính bước** (chờ Owner duyệt): bước có `fail_when` chạy lại thì prompt có danh sách finding đang mở mà các lần chạy trước của chính bước đó đã báo, như bước `review` (F07 R1).
+  - **Vì sao:** lần chạy sau không báo lại một finding thì finding đó thành `resolved` (R18). Agent mở phiên mới, không biết lần trước đã báo gì; nhất là với `changes: round`, agent chỉ thấy phần vừa sửa nên dễ bỏ sót, và bước đạt nhầm.
+  - App tự làm cho mọi bước có `fail_when`, không cần khai. Lần chạy đầu, hoặc không còn finding nào mở → không có khối này, prompt giống hệt trước.
+  - Chỉ gồm finding `open`, `reopened` của chính bước. Finding người đã bỏ qua không có mặt (INV-18); finding của bước khác vẫn đi đường `feedback` của R1.
+  - Khối nằm trong khung dữ liệu, xếp nặng trước, tối đa 20 KB như khối feedback; cắt thì ghi số finding không hiện. Câu dẫn của app: kiểm từng mục, mục nào còn thì báo lại, mục nào đã sửa thì bỏ ra.
+  - **Finding không hiện vì bị cắt** mà lần chạy đó không báo lại → **giữ nguyên trạng thái mở**, không thành `resolved` (ngoại lệ của R18): agent chưa được xem thì không thể coi là đã sửa. Lần chạy sau, các mục nặng hơn đã đóng thì chúng vào danh sách. Bước vẫn đạt theo `fail_when` như thường; bước đạt mà còn mục như vậy thì người dùng thấy chúng ở tab Kiểm tra.
+  - **`ref`** (tuỳ chọn trong khuôn `findings`): khuôn có khoá này thì mỗi mục trong danh sách kèm id, agent ghi id đó vào `ref` khi báo lại, `null` khi là lỗi mới. App nối về đúng finding cũ dù câu chữ khác, theo luật của F07 R2: `ref` sai, đã bỏ qua hay đã gộp thì coi như không có. Khuôn không có `ref` → danh sách không kèm id, nối theo chữ như R18; agent viết câu khác đi thì thành finding mới và luật kẹt khó nhận ra.
+  - Finding dự phòng (R18) cũng có trong danh sách, nhưng không kèm id: chữ của nó đổi theo từng lần chạy. Luật chấp nhận một lần giữ nguyên.
+  - Lượt hỏi lại vì sai khuôn không gửi lại; phiên mới (R5b, R15) thì gửi lại đủ, như R19.
+  - Danh sách giúp agent không quên, **không** buộc agent báo lại: agent bỏ ra mục đã hiện thì vẫn tính là đã sửa.
 
 ### 4.3 Lượt, cache và context
 - R12. **Điều khiển lượt**:
@@ -118,6 +144,8 @@ with:
 
 ## 5. Giao diện
 Hiển thị ở tab Hội thoại của F03 (thẻ lượt: provider, model, role, bước, lượt thứ, usage, cache %; vạch "Đã nén" khi có R16; nhãn cảnh báo "provider này không bị giới hạn đọc" khi lượt chạy nhờ `allowUnscopedProviders`, AC-06-18).
+
+Bước `agent` trượt vì `fail_when` (Phase 3): tab Kiểm tra liệt kê finding của bước dưới tên bước, cùng nút Bỏ qua như finding của `review`. Thẻ lỗi ghi VI "Bước này báo chưa đạt", JA 「このステップは未達と報告しました」. Lần chạy có finding dự phòng thì thẻ ghi thêm cách đi tiếp: VI "Nếu bạn chấp nhận kết quả này, hãy bỏ qua lỗi rồi bấm Tiếp tục.", JA 「この結果でよければ、指摘を無視してから「再開」を押してください。」. Bước đạt vì người đã bỏ qua lỗi ghi VI "Đạt vì mọi lỗi đã được bỏ qua", JA 「すべての指摘が無視されたため合格」.
 
 ## 6. Dữ liệu và API
 - Bảng `agent_turns` (thêm `cacheReadTokens`, `cacheWriteTokens`, `costUsdEstimate`, `sdkSessionId`, `compactions`); file `sessions/<id>/transcript/*.jsonl`.
@@ -166,6 +194,25 @@ Hiển thị ở tab Hội thoại của F03 (thẻ lượt: provider, model, ro
 - AC-06-38: Engine dừng giữa lượt `code` khi agent đã ghi file; mở lại, resume; agent rà lại và không sửa gì thêm → step `passed`, `filesChanged` có file của lượt bị ngắt, message đầu có khối việc dở. Resume khi worktree sạch và agent không sửa gì → `failed: no_changes`. Hai bước ghi liền nhau chưa commit, bước sau bị ngắt khi chưa ghi gì, resume mà agent không sửa gì → cũng `failed: no_changes`; bước sau đã ghi dở → chỉ file của bước sau vào khối việc dở và `filesChanged`.
 - AC-06-39: Reviewer có chuỗi [codex, claude/opus, claude/sonnet], `onUnavailable: next`, implementer là claude/opus; Codex báo hết hạn mức → bước review chạy tiếp bằng claude/sonnet, có event `agent_fallback`, bước reviewer sau dùng luôn claude/sonnet. `onUnavailable: fail` → step `failed: agent_quota`, không có event.
 - AC-06-40: Fixture Claude có `stream_event` → `onPartialText` nhận đúng các `text_delta` của khối chữ theo thứ tự, không nhận `thinking_delta` hay chữ của agent con; `delta` của khối sau chỉ tới sau event `text` của khối trước; `message_start` mới khi khối còn mở → `discard`; dãy `AgentEvent` giống hệt khi không truyền `onPartialText`. Codex: không gọi `onPartialText`.
+- AC-06-41: Workflow tự viết, bước `agent` có `fail_when: output.structured.verdict == fail`, agent trả `fail` rồi `pass` → lần đầu step `failed: step_failed`, `goto` về bước sửa, prompt bước sửa có finding; lần hai `passed`, session chạy tiếp.
+- AC-06-42: Agent luôn trả `fail` với finding khác nhau, `max_attempts: 3` → bước sửa chạy lại đúng 3 lần rồi session `failed`; không có PR. Khởi động lại app giữa chừng không reset số lần (INV-18).
+- AC-06-43: `fail_when` so với nhãn không có trong `enum`, đường dẫn không có trong `output_schema`, thiếu `output_schema`, bước không phải `agent`, hoặc bước chat → mỗi ca một lỗi validate chỉ đúng trường, không tạo được session.
+- AC-06-44: `findings` đúng khuôn, mục không có `severity` → finding `major`; mục có khoá giả trong `message` → khoá được che ở DB, prompt và màn hình.
+- AC-06-45: `output_schema` chỉ có `ok: boolean` và `ly_do: string`, `fail_when: not output.structured.ok` → một finding `major` chứa `ly_do`, prompt bước sửa có nội dung đó.
+- AC-06-46: Người bỏ qua mọi finding của lần chạy trước, agent báo lại đúng các finding đó và `fail` → step `passed`. Báo thêm một finding mới → step `failed`.
+- AC-06-47: Hai lần chạy liền còn cùng các finding → `failed: stuck`, không gọi bước sửa thêm.
+- AC-06-48: Workflow có `git.pr`, trước nó chỉ có bước `agent` với `fail_when` và `changes` → vẫn lỗi validate vì thiếu `check` hoặc `review`; output của bước `agent` không được tính là đã kiểm commit nào.
+- AC-06-49: `changes: session`, profile `read-only` → prompt có diff `base..HEAD`; `.env` đổi trong diff → chỉ có tên file; diff quá trần → bị cắt và prompt ghi rõ.
+- AC-06-50: `changes: round`, bước chạy lần hai sau một commit sửa → prompt chỉ có diff từ commit lần trước đã xem; còn file chưa commit → prompt nêu tên file.
+- AC-06-51: `changes: session` trong workflow `workspace: none` → lỗi validate. Bước không khai `changes` và `fail_when` → prompt và kết quả giống hệt trước khi có hai trường này.
+- AC-06-52: Khuôn chỉ có `ok`, `ly_do` như AC-06-45. Người bỏ qua finding dự phòng rồi Tiếp tục, agent trả `ok: false` với `ly_do` khác chữ → step `passed`, output có `passedBy: 'dismissed'`, không có finding mới. Sau đó bước sửa chạy lại rồi agent lại trả `ok: false` → step `failed`. Không bỏ qua mà chỉ Tiếp tục → vẫn `failed`.
+- AC-06-53: `verdict` trong khuôn cho phép `null`, `fail_when: output.structured.verdict == fail` → lỗi validate chỉ đúng trường; `fail_when: output.structured.loi != null` với `loi` cho phép `null` → hợp lệ, agent trả `null` thì đạt, trả chữ thì `failed`.
+- AC-06-54: Bước `agent` profile ghi file, rồi bước có `changes`, giữa không có `git.commit` → Xem trước có lưu ý `changes_not_committed`, vẫn tạo được session; thêm `git.commit` vào giữa → hết lưu ý.
+- AC-06-55: Bước có `fail_when` báo ba lỗi rồi `goto` bước sửa; chạy lại → prompt có đủ ba lỗi, nặng trước, trong khung dữ liệu. Lần chạy đầu và lần không còn lỗi mở → prompt không có khối này.
+- AC-06-56: Như AC-06-55, người bỏ qua một lỗi trước khi chạy lại → prompt chỉ có hai lỗi còn lại. Finding đang mở của bước `check` không có mặt.
+- AC-06-57: Khuôn có `ref`, agent báo lại lỗi cũ bằng câu khác kèm đúng id → không tạo finding mới, finding cũ vẫn `open`; hai lần liền như vậy → `failed: stuck`. `ref` trỏ tới id không có hoặc đã bỏ qua → xử lý theo chữ, kết quả của bước không hỏng.
+- AC-06-58: `changes: round`, bước sửa chỉ sửa một trong ba lỗi, agent báo lại hai lỗi kia → step `failed`, đúng một finding thành `resolved`.
+- AC-06-59: Danh sách dài hơn 20 KB → cắt từ mục nhẹ nhất, prompt ghi số mục không hiện; agent không báo lại mục nào → mục đã hiện thành `resolved`, mục bị cắt vẫn mở. Bước không có `fail_when` → prompt giống hệt trước khi có R20.
 
 ## 8. Câu hỏi mở
 - (Để sau, Owner 2026-12-23) Agent theo từng bước thay vì theo vai trò: mỗi bước dùng đúng `agent` của nó. Cần đổi snapshot (theo bước), luật `diversity`, `continue_session` và dự phòng `onUnavailable` (đều đang theo vai trò); kernel phải dời code trước (ADR-014 §3). Xem xét lại nếu vai trò tuỳ chỉnh không đủ.

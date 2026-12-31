@@ -15,6 +15,7 @@ import {
   WorkflowSourceSchema,
   type OnFail,
 } from '../workflow.ts';
+import { PrWorkflowRuleSchema } from '../pr-source.ts';
 import { TeamRestrictSchema } from '../team.ts';
 import { endpoint, ProviderIdSchema } from './endpoint.ts';
 import { AgentResolutionSchema } from './agents.ts';
@@ -34,6 +35,8 @@ export const WorkflowSummarySchema = z.strictObject({
   input: z.strictObject({ request: RequestModeSchema, label: z.string().max(200).optional(), help: z.string().max(2000).optional() }),
   params: z.record(ParamNameSchema, ParamDeclSchema),
   workspace: z.enum(['worktree', 'none']),
+  /** Dùng được với session bắt đầu từ PR không (F10 R20); vắng = engine chưa điền. */
+  fromPr: PrWorkflowRuleSchema.optional(),
   /**
    * Có dòng cùng `id` ở nguồn khác (02 §3.9, F05 R1): đúng cho **cả hai** dòng — dòng che và dòng bị che (AC-05-08).
    */
@@ -45,12 +48,15 @@ export type WorkflowSummary = z.infer<typeof WorkflowSummarySchema>;
 
 /**
  * File workflow của người dùng hoặc project bị bỏ qua khi nạp (F05 R1, 02 §3.9b): `invalid` = YAML hoặc schema sai, `unsupported_major` =
- * major app chưa hỗ trợ, `duplicate_id` = trùng `id` với file khác cùng nguồn, `too_large` = quá 02 §3.8 quy tắc 7.
+ * major app chưa hỗ trợ, `duplicate_id` = trùng `id` với file khác cùng nguồn, `too_large` = quá 02 §3.8 quy tắc 7,
+ * `yml_extension` = file của project đuôi `.yml` (project chỉ nạp `.yaml`), `over_limit` = nằm ngoài `WORKFLOW_LIST_MAX` workflow đầu.
  * `major`: major file khai, chỉ có (và luôn có) với `unsupported_major`, để UI tự dựng câu "cần aidev hỗ trợ
  * workflow@<major>" theo ngôn ngữ của app. `message`: câu lý do ngắn của engine, một ngôn ngữ, dùng làm chi tiết. `file` và
  * `message` có chữ của repo: UI hiện như dữ liệu, không như markup.
  */
-export const WORKFLOW_SKIP_REASONS = ['invalid', 'unsupported_major', 'duplicate_id', 'too_large'] as const;
+export const WORKFLOW_SKIP_REASONS = ['invalid', 'unsupported_major', 'duplicate_id', 'too_large', 'yml_extension', 'over_limit'] as const;
+/** Số workflow nhiều nhất của một nguồn, và của một lần `workflow.list`. */
+export const WORKFLOW_LIST_MAX = 500;
 /** `source`: file của người dùng (T-05-19); vắng = file của project. */
 const skippedBase = { file: z.string().min(1).max(1024), message: z.string().max(1000), source: z.literal('user').optional() };
 export const WorkflowSkippedSchema = z.discriminatedUnion('reason', [
@@ -197,7 +203,7 @@ export const workflowQueries = {
       .strictObject({ projectId: IdSchema.optional(), includeShadowed: z.boolean().optional(), base: SessionBaseSchema.optional() })
       .refine((i) => i.base === undefined || i.projectId !== undefined, { message: 'base_needs_project', path: ['base'] }),
     z.strictObject({
-      items: z.array(WorkflowSummarySchema).max(500),
+      items: z.array(WorkflowSummarySchema).max(WORKFLOW_LIST_MAX),
       /** File workflow của người dùng và của project bị bỏ qua, để màn Workflows cảnh báo; `[]` = không có, vắng = engine chưa điền. */
       skipped: z.array(WorkflowSkippedSchema).max(500).optional(),
     }),
@@ -205,7 +211,7 @@ export const workflowQueries = {
   'workflow.get': endpoint(WorkflowRefInputSchema, z.strictObject({ workflow: WorkflowSchema, source: WorkflowSourceSchema, hash: sha256 })),
   /** `base` vắng = mặc định `origin/<branch base>` (F10 R1); có `base` mà không có `projectId` → `invalid_input`. */
   'workflow.preview': endpoint(
-    WorkflowRefInputSchema.extend({ params: ParamsSchema.default({}), base: SessionBaseSchema.optional() }).refine(
+    WorkflowRefInputSchema.extend({ params: ParamsSchema.default({}), base: SessionBaseSchema.optional(), /** Session sẽ bắt đầu từ một PR: chọn agent theo F10 R20. */ fromPr: z.literal(true).optional() }).refine(
       (i) => i.base === undefined || i.projectId !== undefined,
       { message: 'base_needs_project', path: ['base'] },
     ),

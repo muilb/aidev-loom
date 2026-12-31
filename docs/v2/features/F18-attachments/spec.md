@@ -43,6 +43,8 @@ Từ dùng trong spec này: **đính kèm** là một ảnh hoặc một file ch
   | File chữ | 5 mỗi tin hoặc mỗi yêu cầu; mỗi file 10 MB |
   | Tổng chữ | chat 60 000 ký tự mỗi tin; yêu cầu của session 120 000 ký tự |
 
+  Ngoại lệ (F10 R19): file chữ app tự soạn từ một PR không tính vào số file, có tính vào tổng chữ, và app được lấy phần đầu của mô tả hay góp ý quá dài, có ghi số ký tự đã bỏ.
+
 - R8. **File chữ được che khoá ngay lúc nhận**, bằng cùng bộ che của transcript. Bản đã che là bản duy nhất được xem, lưu và gửi cho AI. Luật này áp cho mọi file chữ người dùng đưa vào, kể cả file của workflow soạn bằng AI ([#849](https://github.com/muilb/aidev-loom/pull/849)). Chữ người dùng **gõ tay** không đổi: gửi nguyên văn, che khi ghi transcript.
 - R9. Ảnh không che được. App không đọc chữ trong ảnh và nói rõ điều đó ở dòng nhắc (R3).
 - R10. Ước lượng token hiện ở ô đính kèm và cộng vào Xem trước. Hãng chưa có cách tính đã đo thì **không hiện số** (Codex, tới khi T-18-01 đo xong). Ước lượng chiếm hơn 20 % token còn lại của session thì nhắc. Budget vẫn trừ theo số thật hãng báo (02 §14.2).
