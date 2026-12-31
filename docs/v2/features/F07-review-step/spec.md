@@ -27,7 +27,7 @@ with:
     - files: [docs/specs/**/spec.md]                # spec / AC / tài liệu trong repo
   criteria_file: prompts/review-criteria.md        # render template như prompt_file (02 §3.5)
   memory: { level: lean }       # tuỳ chọn, cùng dạng với bước agent (F15 R46); `off` = không dùng
-  project_instructions: false   # true → kèm quy tắc của nhóm: CLAUDE.md ở commit cấu hình (R1d)
+  project_instructions: false   # true → kèm quy tắc của nhóm: CLAUDE.md ở origin/<branch base> (R1d)
   threshold: { max_critical: 0, max_major: 0 }     # mặc định
 on_fail: { goto: code, max_attempts: 3, feedback: findings }
 ```
@@ -53,7 +53,8 @@ on_fail: { goto: code, max_attempts: 3, feedback: findings }
   - **đối chiếu với yêu cầu và `context`**: thiếu yêu cầu / AC, làm sai, sửa ngoài phạm vi → finding, mặc định `major`; `file`, `line` được để `null` khi không gắn với dòng code nào.
 
   `criteria_file` bổ sung cho chỉ dẫn này, không thay thế nó.
-- R1d. **`project_instructions: true`**: mọi reviewer nhận quy tắc của nhóm, tức `CLAUDE.md` ở **commit cấu hình** của session, cùng đường và cùng chỗ đặt với bước `agent` (F06 R2b).
+- R1d. **`project_instructions: true`**: mọi reviewer nhận quy tắc của nhóm, tức `CLAUDE.md` ở **`origin/<branch base>`** của project, chốt lúc tạo session, cùng đường và cùng chỗ đặt với bước `agent` (F06 §4.1).
+  - Session tách từ session khác (F10 R8) hoặc sửa tiếp trong PR (F10 R8b) có commit cấu hình là commit của agent hay của người khác, chưa ai duyệt: quy tắc vẫn lấy ở `origin/<branch base>`. Project không có remote, hoặc chưa fetch → branch base trên máy (02 §3.9).
   - Không đọc `CLAUDE.md` trong worktree. Thay đổi đang được review có sửa file này thì quy tắc gửi cho reviewer vẫn là bản cũ; phần sửa chỉ hiện trong diff như mọi file khác.
   - Repo không có file → không thêm gì, không báo lỗi. Vắng hoặc `false` → như trước.
 
