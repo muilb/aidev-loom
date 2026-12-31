@@ -53,6 +53,8 @@ export interface AidevBridge extends EngineApi {
     reportDrafts?(total: number, byProject: Record<string, number>): void;
     /** Số bản nháp mất ở các cửa sổ khác khi gỡ project, không tính cửa sổ này (F12 R25). */
     projectDrafts?(projectId: string): Promise<number>;
+    /** Màn hình thật đã vẽ xong lần đầu: main ghi mốc thời gian mở app (T-16-71). */
+    reportRendered?(): void;
     /** Một vùng giao diện ném lỗi lúc vẽ: main cắt ngắn, che khoá rồi ghi log (T-12-72). */
     reportRenderError?(report: { area: string; name: string; message: string; stack: string; componentStack: string }): void;
     /** Tải lại trang của cửa sổ này; bản nháp chưa lưu mất. */
