@@ -356,6 +356,7 @@ Chi tiết ở F14 §4.4.
   audit-keys.json                  keyring HMAC, từng khoá mã hoá bằng safeStorage (ADR-007);
                                     chép sang user/máy khác thì không kiểm được MAC của dữ liệu cũ
   model-lists.json                 danh sách model đã đọc của từng provider, kèm lúc đọc và mã băm tài khoản (F12 R6); xoá được
+  gh-login.json                    tên đăng nhập `gh` của lần hỏi gần nhất, dùng đặt tên branch (F10 R1), kèm mã băm trạng thái đăng nhập; không có token; xoá được
   station-key.json                 (F17) khoá của máy để nối trạm tin, mã hoá bằng safeStorage như keyring audit
   sessions/<sessionId>/
      transcript/<stepRunId>-<turn>.jsonl   stream agent nguyên văn (đã che secret)
