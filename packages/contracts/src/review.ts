@@ -52,6 +52,8 @@ export const ReviewStepWithSchema = z.strictObject({
   /** File tiêu chí đi kèm prompt, tính từ thư mục workflow như `prompt_file`. */
   criteria_file: InsidePathSchema.optional(),
   memory: StepMemorySchema.optional(),
+  /** Kèm quy tắc của nhóm (`CLAUDE.md` ở `origin/<branch base>`) cho mọi reviewer, như bước `agent` (R1d). */
+  project_instructions: z.boolean().optional(),
   threshold: ReviewThresholdSchema.default({ max_critical: 0, max_major: 0 }),
 });
 export type ReviewStepWith = z.infer<typeof ReviewStepWithSchema>;
