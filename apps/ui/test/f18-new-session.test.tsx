@@ -45,7 +45,7 @@ async function setup({ capabilities = {}, preview = {}, background = false }: Se
   let api: NewSessionDialogApi | undefined;
   const Grab = () => ((api = useNewSessionDialog()), null);
   const pending = vi.fn();
-  renderWithEngine(<NewSessionDialogProvider {...(background && { onPending: pending })}><Grab /></NewSessionDialogProvider>, { engine });
+  renderWithEngine(<NewSessionDialogProvider onOpenSecurity={() => {}} {...(background && { onPending: pending })}><Grab /></NewSessionDialogProvider>, { engine });
   const user = userEvent.setup();
   const picker = () => document.querySelector<HTMLInputElement>('input[type=file]') as HTMLInputElement;
   const sent = () => engine.calls.filter((c) => c.name === 'session.create').map((c) => (c.input as { attachments?: string[] }).attachments);
@@ -74,8 +74,9 @@ describe('gửi kèm yêu cầu (F18 R4, R5)', () => {
     expect(start().getAttribute('aria-disabled')).toBe('true');
     await user.type(await box(), 'sửa giúp');
     await ready();
+    const ids = [...drafts.keys()];
     await user.click(start());
-    await waitFor(() => expect(sent()).toEqual([[...drafts.keys()]]));
+    await waitFor(() => expect(sent()).toEqual([ids]));
   });
 
   it('không có đính kèm → `session.create` không có trường `attachments`', async () => {
@@ -100,11 +101,12 @@ describe('gửi kèm yêu cầu (F18 R4, R5)', () => {
     expect((await screen.findByRole('alert')).textContent).toContain('Không tạo được session');
     expect(pending).toHaveBeenCalledTimes(background ? 1 : 0);
     expect([(await box()).value, chips().length]).toEqual(['sửa giúp', 2]);
+    const ids = [...drafts.keys()];
+    expect(ids).toHaveLength(2);
     engine.handle('session.create', create);
     await ready();
     await user.click(start());
-    await waitFor(() => expect(sent()).toEqual([[...drafts.keys()], [...drafts.keys()]]));
-    expect(drafts.size).toBe(2);
+    await waitFor(() => expect(sent()).toEqual([ids, ids]));
   });
 
   it('engine không còn bản nháp → câu báo riêng, không phải mã lỗi', async () => {
@@ -131,6 +133,84 @@ describe('gửi kèm yêu cầu (F18 R4, R5)', () => {
     await ready();
     await user.click(start());
     await waitFor(() => expect(sent()).toEqual([undefined]));
+  });
+});
+
+describe('bỏ bản nháp khi không còn ai giữ (F18 R18)', () => {
+  /** Hộp thoại có một file đã nhận. */
+  async function withFile(env: Awaited<ReturnType<typeof setup>>, name = 'b.txt') {
+    await env.open();
+    await box();
+    await env.user.upload(env.picker(), text(name));
+    await waitFor(() => expect(env.drafts.size).toBe(1));
+    await waitFor(() => expect(chips()).toHaveLength(1));
+  }
+
+  it.each([
+    ['Huỷ', (user: Awaited<ReturnType<typeof setup>>['user']) => user.click(screen.getByRole('button', { name: /Huỷ/ }))],
+    ['Esc', (user: Awaited<ReturnType<typeof setup>>['user']) => user.keyboard('{Escape}')],
+  ])('đóng bằng %s → engine không còn giữ bản nháp nào', async (_, close) => {
+    const env = await setup();
+    await withFile(env);
+    await close(env.user);
+    await waitFor(() => expect(env.drafts.size).toBe(0));
+  });
+
+  it('đóng khi đang đọc file → đọc xong cũng bỏ', async () => {
+    const env = await setup();
+    let finish = () => {};
+    const removed: string[] = [];
+    const attachment = { id: '01J00000000000000000ATT900', name: 'b.txt', bytes: 1, kind: 'text' as const, mediaType: 'text/plain' as const, chars: 1, masked: 0, encoding: 'utf-8' as const };
+    env.engine.handle('attachment.add', () => new Promise((done) => (finish = () => done({ attachment }))));
+    env.engine.handle('attachment.remove', ({ id }) => (removed.push(id), { ok: true }));
+    await env.open();
+    await box();
+    await env.user.upload(env.picker(), text('b.txt'));
+    await waitFor(() => expect(env.engine.calls.some((c) => c.name === 'attachment.add')).toBe(true));
+    await env.user.keyboard('{Escape}');
+    finish();
+    await waitFor(() => expect(removed).toEqual([attachment.id]));
+  });
+
+  it('mở lại với nội dung khác khi đang mở → bỏ bản nháp của nội dung cũ', async () => {
+    const env = await setup();
+    await withFile(env);
+    await env.open({ request: 'việc khác' });
+    await waitFor(() => expect(env.drafts.size).toBe(0));
+    expect(chips()).toEqual([]);
+  });
+
+  it('đóng để mở màn khác theo lời nhắc → giữ bản nháp; quay lại thì file còn đó, đóng hẳn mới bỏ', async () => {
+    const env = await setup();
+    env.engine.handle('session.create', () => { throw new ApiFailure(apiError('audit_unavailable', 'fake', { reason: 'no_safe_storage' })); });
+    await withFile(env);
+    await env.user.type(await box(), 'chào');
+    await ready();
+    await env.user.click(start());
+    await env.user.click(await screen.findByRole('button', { name: /Bảo mật/ }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(env.drafts.size).toBe(1);
+    await env.open();
+    await box();
+    expect([chips().length, env.drafts.size]).toEqual([1, 1]);
+    await env.user.keyboard('{Escape}');
+    await waitFor(() => expect(env.drafts.size).toBe(0));
+  });
+
+  it('tạo nền: giữ tới khi engine trả lời, kể cả khi workflow không nhận yêu cầu nên file không được gửi', async () => {
+    const env = await setup({ background: true });
+    let finish = () => {};
+    const create = env.ns.handlers['session.create'];
+    env.engine.handle('session.create', (input) => new Promise((done) => (finish = () => done(create(input) as never))));
+    await withFile(env);
+    await env.user.click(screen.getByRole('radio', { name: /Không cần yêu cầu/ }));
+    await ready();
+    await env.user.click(start());
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    await waitFor(() => expect(env.sent()).toEqual([undefined]));
+    expect(env.drafts.size).toBe(1);
+    finish();
+    await waitFor(() => expect(env.drafts.size).toBe(0));
   });
 });
 

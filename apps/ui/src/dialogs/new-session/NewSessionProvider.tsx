@@ -7,6 +7,7 @@
 import type { ApiError, AttachmentRef, Params, SessionDetail } from '@aidev/contracts';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { Draft } from './draft.ts';
+import { useDraftCleanup } from './useDraftCleanup.ts';
 import { CHAT_WORKFLOW_ID } from './model.ts';
 import { NewSessionDialog } from './NewSessionDialog.tsx';
 import { PendingSessionsContext, pendingId, pendingSession, type BackgroundCreate, type PendingSession } from './pending.ts';
@@ -75,11 +76,12 @@ interface DialogContent {
  * chỉ dùng số lần mở `n`, setState dạng hàm và props mới nhất qua ref.
  */
 function useBackgroundCreate(props: Pick<NewSessionDialogProviderProps, 'onPending' | 'onPendingFailed' | 'onCreated'>, close: () => void) {
-  const [pending, setPending] = useState<readonly PendingSession[]>([]);
+  const [creating, setCreating] = useState<readonly { session: PendingSession; draft: Draft }[]>([]);
+  const pending = useMemo(() => creating.map((c) => c.session), [creating]);
   const [failed, setFailed] = useState<readonly DialogContent[]>([]);
   const cb = useRef(props);
   cb.current = props;
-  const settle = (id: string) => setPending((list) => list.filter((p) => p.id !== id));
+  const settle = (id: string) => setCreating((list) => list.filter((c) => c.session.id !== id));
   /** Props của hộp thoại lần mở `n`. */
   const dialogProps = (n: number, { opts, draft }: DialogContent) => {
     if (!props.onPending) return { onCreated: (s: SessionDetail) => cb.current.onCreated?.(s) };
@@ -89,7 +91,7 @@ function useBackgroundCreate(props: Pick<NewSessionDialogProviderProps, 'onPendi
         const p = pendingSession(id, args);
         // Ghim lựa chọn đang hiện: mặc định có thể đổi trước khi hộp thoại phải mở lại.
         draft.set('project', args.projectId).set('workflow', args.workflow.id);
-        setPending((list) => [...list, p]);
+        setCreating((list) => [...list, { session: p, draft }]);
         cb.current.onPending?.(p);
         close();
       },
@@ -101,7 +103,7 @@ function useBackgroundCreate(props: Pick<NewSessionDialogProviderProps, 'onPendi
     };
     return { background, onCreated: (s: SessionDetail) => (settle(id), cb.current.onCreated?.(s, id)) };
   };
-  return { pending, failed: failed[0], takeFailed: () => setFailed((list) => list.slice(1)), dialogProps };
+  return { pending, drafts: [...creating, ...failed].map((c) => c.draft), failed: failed[0], takeFailed: () => setFailed((list) => list.slice(1)), dialogProps };
 }
 
 export function NewSessionDialogProvider({ children, onCreated, onPending, onPendingFailed, onOpenSecurity, onOpenTrust, onOpenChecks, lockedProjectId }: NewSessionDialogProviderProps) {
@@ -125,13 +127,14 @@ export function NewSessionDialogProvider({ children, onCreated, onPending, onPen
     parked.current = { opts: state.opts, draft: state.draft };
   };
   const close = useCallback(() => setState((s) => ({ ...s, open: false })), []);
-  const { pending, failed, takeFailed, dialogProps } = useBackgroundCreate({ onCreated, onPending, onPendingFailed }, close);
+  const { pending, drafts, failed, takeFailed, dialogProps } = useBackgroundCreate({ onCreated, onPending, onPendingFailed }, close);
   // Lần tạo nền bị lỗi: mở lại đúng nội dung đó. Đang mở hộp thoại khác thì chờ nó đóng, không đè nội dung đang gõ.
   useEffect(() => {
     if (state.open || !failed) return;
     takeFailed();
     setState((s) => ({ ...failed, open: true, n: s.n + 1 }));
   });
+  useDraftCleanup(() => [...(state.open ? [state.draft] : []), ...(parked.current ? [parked.current.draft] : []), ...drafts]);
   const api = useMemo(() => ({ open, close, isOpen: state.open }), [open, close, state.open]);
   return (
     <Ctx.Provider value={api}>

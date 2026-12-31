@@ -30,9 +30,22 @@ function Facts({ attachment: a, tokens }: { attachment: Attachment; tokens: numb
   );
 }
 
-export function AttachmentChip({ item, tokens, onOpen, onRemove, onEncoding }: AttachmentChipProps) {
+function Problem({ item, onEncoding }: { item: AttachmentItem & { status: 'failed' }; onEncoding(encoding: TextEncoding): void }) {
   const { t } = useTranslation('f18');
   const locale = useLocale();
+  const { reason, encoding } = item;
+  // Chọn nhầm bảng mã thì engine có thể báo "không phải loại nhận được": với người dùng vẫn là đọc không ra chữ, chọn lại được.
+  const misread = reason === 'unreadable_text' || (encoding !== undefined && reason === 'unsupported_type');
+  return (
+    <p className="att-problem" role="alert">
+      {problemText(t, misread ? 'unreadable_text' : reason, locale)}
+      {(misread || encoding !== undefined) && fileOf(item) && <EncodingSelect value={encoding ?? null} onChange={onEncoding} />}
+    </p>
+  );
+}
+
+export function AttachmentChip({ item, tokens, onOpen, onRemove, onEncoding }: AttachmentChipProps) {
+  const { t } = useTranslation('f18');
   return (
     <li className="att-chip" data-status={item.status} aria-busy={item.status === 'working'}>
       {item.status === 'ready' ? (
@@ -49,12 +62,7 @@ export function AttachmentChip({ item, tokens, onOpen, onRemove, onEncoding }: A
         </span>
       )}
       <IconButton icon="close" label={t('remove', { name: item.name })} onClick={onRemove} />
-      {item.status === 'failed' && (
-        <p className="att-problem" role="alert">
-          {problemText(t, item.reason, locale)}
-          {item.reason === 'unreadable_text' && fileOf(item) && <EncodingSelect value={null} onChange={onEncoding} />}
-        </p>
-      )}
+      {item.status === 'failed' && <Problem item={item} onEncoding={onEncoding} />}
     </li>
   );
 }
