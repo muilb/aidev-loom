@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import type { ProcessResult } from '@aidev/contracts';
 import { describe, expect, it } from 'vitest';
-import { createGhLoginReader, ghAccountStamp, type GhClient } from '../src/index.ts';
+import { createGhLoginReader, ghAccountStamp, type GhClient, type GhLoginStore } from '../src/index.ts';
 import { tmp } from './helpers.ts';
 
 /** `gh` giả đọc tài khoản đang dùng từ `hosts.yml` của một thư mục riêng; `asked` = số lần hỏi; `hold` giữ lần hỏi kế tiếp. */
@@ -112,7 +112,87 @@ describe('createGhLoginReader (T-10-20)', () => {
   });
 });
 
+/** Chỗ cất trong bộ nhớ, sống qua các lần "mở app" (mỗi lần một reader mới). */
+function shelf() {
+  const kept: { at?: string; login?: string; saves: number } = { saves: 0 };
+  const store: GhLoginStore = {
+    load: (at) => (kept.at === at ? (kept.login ?? null) : null),
+    save(at, login) {
+      Object.assign(kept, { at, login });
+      kept.saves++;
+    },
+  };
+  return { kept, store };
+}
+const settle = () => new Promise((r) => setTimeout(r, 0));
+
+describe('createGhLoginReader nhớ qua các lần mở app (T-16-66)', () => {
+  function app() {
+    const k = kit();
+    const s = shelf();
+    return { ...k, ...s, open: () => createGhLoginReader(k.gh, () => ghAccountStamp({ GH_CONFIG_DIR: k.dir }), s.store) };
+  }
+
+  it('mở lại app → có tên ngay khi `gh` chưa trả lời, hỏi lại đúng một lần ở phía sau; tên không đổi thì không cất lại', async () => {
+    const { open, ctl, kept } = app();
+    expect(await open().read('r')).toBe('dev-a');
+    expect([ctl.asked, kept.saves]).toEqual([1, 1]);
+    const again = open();
+    const release = holdNext(ctl);
+    again.readAhead('r');
+    expect([await again.read('r'), await again.read('r'), ctl.asked]).toEqual(['dev-a', 'dev-a', 2]);
+    release();
+    await settle();
+    expect([await again.read('r'), ctl.asked, kept.saves]).toEqual(['dev-a', 2, 1]);
+  });
+
+  it('đổi tài khoản lúc app đóng → không dùng tên cũ', async () => {
+    const { open, signIn, kept } = app();
+    await open().read('r');
+    signIn('dev-b');
+    expect(await open().read('r')).toBe('dev-b');
+    expect(kept.login).toBe('dev-b');
+  });
+
+  it('hỏi lại ra tên khác (đổi tên trên GitHub) → dùng và cất tên mới; hỏi lại hỏng → giữ tên đã cất', async () => {
+    const { open, ctl, kept } = app();
+    await open().read('r');
+    kept.login = 'ten-cu';
+    const reader = open();
+    expect(await reader.read('r')).toBe('ten-cu');
+    await settle();
+    expect([await reader.read('r'), kept.login]).toEqual(['dev-a', 'dev-a']);
+    ctl.down = true;
+    const offline = open();
+    expect(await offline.read('r')).toBe('dev-a');
+    await settle();
+    expect([await offline.read('r'), kept.login]).toEqual(['dev-a', 'dev-a']);
+  });
+
+  it('đăng nhập đổi trong lúc hỏi → không cất tên vừa hỏi cho tài khoản mới; hỏi không ra tên → không cất', async () => {
+    const { open, ctl, signIn, kept } = app();
+    const release = holdNext(ctl);
+    const early = open().read('r');
+    signIn('dev-b');
+    release();
+    await early;
+    await settle();
+    expect(kept.saves).toBe(0);
+    ctl.down = true;
+    expect(await open().read('r')).toBeNull();
+    expect(kept.saves).toBe(0);
+  });
+});
+
 describe('ghAccountStamp (T-10-20)', () => {
+  it('biến xác thực của `gh` khác → dấu khác; giá trị của biến không nằm trong dấu', () => {
+    const dir = tmp();
+    const of = (env: Record<string, string>) => ghAccountStamp({ GH_CONFIG_DIR: dir, ...env });
+    expect(of({ GH_TOKEN: 'gia-tri-gia' })).not.toBe(of({}));
+    expect(of({ GH_TOKEN: 'gia-tri-gia' })).not.toBe(of({ GH_TOKEN: 'gia-tri-khac' }));
+    expect(of({ GH_TOKEN: 'gia-tri-gia' })).not.toContain('gia-tri-gia');
+  });
+
   it('theo `hosts.yml` ở thư mục `gh` dùng: GH_CONFIG_DIR, không có thì thư mục mặc định của hệ điều hành', () => {
     const [own, home] = [tmp(), tmp()];
     const base = process.platform === 'win32' ? { APPDATA: home } : { HOME: home };
@@ -123,10 +203,12 @@ describe('ghAccountStamp (T-10-20)', () => {
     fs.writeFileSync(path.join(dflt, 'hosts.yml'), 'a');
     const signedIn = ghAccountStamp(base);
     expect(signedIn).not.toBe(none);
-    expect(ghAccountStamp({ ...base, GH_CONFIG_DIR: own })).toBe(none);
+    // Thư mục riêng chưa có `hosts.yml`: không lẫn với bản đã đăng nhập ở thư mục mặc định.
+    const ownNone = ghAccountStamp({ ...base, GH_CONFIG_DIR: own });
+    expect(ownNone).toMatch(/^chưa có /);
     fs.writeFileSync(path.join(own, 'hosts.yml'), 'ab');
     expect(ghAccountStamp(base)).toBe(signedIn);
-    expect(ghAccountStamp({ ...base, GH_CONFIG_DIR: own })).not.toBe(none);
+    expect(ghAccountStamp({ ...base, GH_CONFIG_DIR: own })).not.toBe(ownNone);
   });
 
   it('không biết chắc thư mục (đường dẫn tương đối, thiếu biến) → null', () => {

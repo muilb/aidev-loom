@@ -16,6 +16,7 @@ import { createProjectGate } from '@aidev/service-project';
 import { createReviewPort, type ExpiryTimers, startApprovalExpiry } from '@aidev/service-review';
 import type { PushTimers } from './push.ts';
 import { gitConfigReader } from './config.ts';
+import { createGhLoginStore } from './gh-login-store.ts';
 import { effectiveReadScope, projectAgentConfig, projectRolesReader, withWorkflowRoleCheck } from './roles.ts';
 import { createPluginStore } from './plugin-snapshot.ts';
 import { promptSource } from './prompt-files.ts';
@@ -192,7 +193,7 @@ export function startEngine(opts: EngineOptions): Engine {
     const git = opts.git ?? null;
     const systemLocales = opts.systemLanguages;
     const workflow = workflowPorts(opts, host, git, onError);
-    const ghLogin = git?.gh ? createGhLoginReader(git.gh) : undefined;
+    const ghLogin = git?.gh ? createGhLoginReader(git.gh, undefined, createGhLoginStore(opts.aidevHome, onError)) : undefined;
     const ports = { git, ghLogin, ...workflow, ...(systemLocales ? { systemLocales } : {}) };
     const diagnostics = diagnosticsOptions(opts.aidevHome, opts.appVersion, providers);
     const decisions = createDecisions({ services, aidevHome: opts.aidevHome, diagnostics, provider: opts.decisionProvider, fetch: opts.jevFetch, onError });

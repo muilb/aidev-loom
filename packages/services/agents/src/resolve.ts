@@ -198,6 +198,20 @@ export async function resolveAgent(role: AgentRole, ctx: ResolveContext): Promis
   return (await resolveRole(role, ctx)) as ResolveResult;
 }
 
+/**
+ * Bắt đầu đọc danh sách model của mọi provider mà các vai trò này có thể dùng, cùng lúc và không chờ (T-16-66). App mới cài chưa có bản nhớ
+ * nào, nên không làm trước thì vòng resolve đọc xong provider này mới tới provider kia. Bỏ qua provider bị ràng buộc nhóm chặn hay chưa đăng nhập.
+ */
+export function readModelsAhead(roles: readonly { role: string; chain?: readonly AgentRef[] | undefined }[], ctx: Pick<ResolveContext, 'registry' | 'settings' | 'project'>): void {
+  const { registry, project } = ctx;
+  const chains = roles.flatMap(({ role, chain }) => (chain ?? effective(role, ctx)?.chain ?? []).slice(0, 20));
+  for (const id of new Set(chains.map((r) => r.provider))) {
+    if (project?.restrictProviders && !project.restrictProviders.includes(id)) continue;
+    // Lỗi để vòng resolve tự gặp và báo.
+    void registry.get(id)?.authStatus().then(({ state }) => void (state === 'ok' || state === 'unknown' ? registry.modelList(id) : undefined)).catch(() => {});
+  }
+}
+
 /** Vai trò tuỳ chỉnh đang có (app, project ghi đè cùng id), thứ tự khai báo. */
 function customRoleIds(settings: AppSettings, project?: ProjectAgentLayer): string[] {
   return [...new Set([...(settings.agents.customRoles ?? []), ...(project?.roles ?? [])].map((r) => r.id))];
@@ -210,7 +224,9 @@ function customRoleIds(settings: AppSettings, project?: ProjectAgentLayer): stri
 export async function resolveAllRoles(ctx: Omit<ResolveContext, 'chain' | 'implementers'>): Promise<AgentResolution[]> {
   const out = new Map<string, AgentResolution>();
   const implementers: ResolvedAgent[] = [];
-  for (const role of [...RESOLVE_ORDER, ...customRoleIds(ctx.settings, ctx.project)]) {
+  const order = [...RESOLVE_ORDER, ...customRoleIds(ctx.settings, ctx.project)];
+  readModelsAhead(order.map((role) => ({ role })), ctx);
+  for (const role of order) {
     const r = await resolveRole(role, { ...ctx, implementers });
     if (!r) continue;
     if (role === 'implementer' && r.agent) implementers.push(r.agent);
