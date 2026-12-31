@@ -56,11 +56,7 @@ function Head({ draft, query }: { draft: PrReviewDraft; query: Post['draft'] }) 
 function Form({ draft, query, post, edits, onEdits }: { draft: PrReviewDraft; query: Post['draft']; post: Post['post'] } & Pick<PostDialogProps, 'edits' | 'onEdits'>) {
   const { t, i18n } = useTranslation('f10');
   const { items, post: shown, problems } = compose(draft, edits, isLanguage(i18n.language) ? i18n.language : 'vi');
-  const send = (allowPrHead: string | null) => {
-    // Lần trước chưa chắc đã đăng thì lần bấm này chỉ kiểm tra lại: lời đã gửi vẫn là của lần trước.
-    if (draft.last?.state !== 'unknown') onEdits({ ...edits, sent: edits.summary });
-    post.mutate({ items, summary: edits.summary, postId: draft.postId, shown, allowPrHead });
-  };
+  const send = (allowPrHead: string | null) => post.mutate({ items, summary: edits.summary, postId: draft.postId, shown, allowPrHead });
   return (
     <>
       <div className="sh-dialog-body">
@@ -86,7 +82,10 @@ function Form({ draft, query, post, edits, onEdits }: { draft: PrReviewDraft; qu
 
 export function PostDialog({ sessionId, edits, onEdits }: PostDialogProps) {
   const { t } = useTranslation('f10');
-  const { draft, post } = usePrPost(sessionId, (result) => onEdits(result === 'posted' ? NO_EDITS : afterFound(edits)));
+  const { draft, post } = usePrPost(sessionId, {
+    onDone: (result) => onEdits(result === 'posted' ? NO_EDITS : afterFound(edits)),
+    onUnsure: (sent) => onEdits({ ...edits, sent }),
+  });
   return (
     <DialogShell title={t('post.title')} description={post.data ? undefined : t('post.hint')} className="sh-dialog-wide pp-dialog">
       {post.data ? <Done {...post.data} />

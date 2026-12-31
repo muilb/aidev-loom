@@ -153,7 +153,7 @@ describe('Đăng lên PR (T-10-65)', () => {
 
   it.each([['để nguyên', '', ''], ['sửa thêm', ' Thêm ý.', 'Nhìn chung ổn. Thêm ý.']])('AC-10-58: gửi mà chưa chắc, rồi "Kiểm tra lại" thấy đã lên PR; "Lời của bạn" %s → mở lại còn đúng phần chưa đăng', async (_n, more, left) => {
     let tries = 0;
-    const { user, open, set } = setup(fakeDraft(), { post: () => (++tries === 1 ? refusePost('unconfirmed') : { result: 'found', reviewUrl: FAKE_REVIEW_URL, count: 2 }) });
+    const { user, open, set } = setup(fakeDraft(), { post: ({ postId }) => (++tries === 1 ? refusePost('unconfirmed', '', { postId }) : { result: 'found', reviewUrl: FAKE_REVIEW_URL, count: 2 }) });
     const summary = () => screen.getByLabelText<HTMLTextAreaElement>(/^Lời của bạn/);
     await open();
     await user.type(summary(), 'Nhìn chung ổn.');
@@ -168,6 +168,20 @@ describe('Đăng lên PR (T-10-65)', () => {
     await user.click(button('Đóng'));
     await open();
     expect(summary().value).toBe(left);
+  });
+
+  it.each(['rejected', 'preview_changed', 'unconfirmed'])('AC-10-60: lần bấm bị từ chối (%s) chưa gửi gì → "Kiểm tra lại" thấy bản của cửa sổ khác thì "Lời của bạn" vẫn còn', async (reason) => {
+    let tries = 0;
+    const { user, open, set } = setup(fakeDraft(), { post: () => (++tries === 1 ? refusePost(reason) : { result: 'found', reviewUrl: FAKE_REVIEW_URL, count: 2 }) });
+    await open();
+    await user.type(screen.getByLabelText(/^Lời của bạn/), 'Nhìn chung ổn.');
+    set({ last: { state: 'unknown', reviewUrl: null } });
+    await user.click(button('Đăng 2 nhận xét'));
+    await user.click(await screen.findByRole('button', { name: 'Kiểm tra lại' }));
+    await screen.findByText('Lần gửi trước đã lên PR với 2 nhận xét. App không gửi thêm gì.');
+    await user.click(button('Đóng'));
+    await open();
+    expect(screen.getByLabelText<HTMLTextAreaElement>(/^Lời của bạn/).value).toBe('Nhìn chung ổn.');
   });
 
   it('R23: cửa sổ khác vừa đăng → chưa gửi gì, nhận xét đó có nhãn và hết được chọn, dù trước đó tự chọn tay', async () => {

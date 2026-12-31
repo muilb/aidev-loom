@@ -3,6 +3,7 @@ import { type Id, prReviewHashInput, type PrReviewItem, type PrReviewPost } from
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { sha256 } from '../../components/sha256.ts';
 import { useEngine } from '../../engine/EngineProvider.tsx';
+import { toApiError } from '../../engine/transport.ts';
 
 export interface PostInput {
   items: readonly PrReviewItem[];
@@ -13,7 +14,8 @@ export interface PostInput {
   allowPrHead: string | null;
 }
 
-export function usePrPost(sessionId: Id, onDone: (result: 'posted' | 'found') => void) {
+/** `onUnsure`: chữ đã gửi đi mà chưa biết GitHub nhận chưa. Lần bấm bị từ chối thì không gọi. */
+export function usePrPost(sessionId: Id, { onDone, onUnsure }: { onDone(result: 'posted' | 'found'): void; onUnsure(summary: string): void }) {
   const engine = useEngine();
   const draft = useQuery({
     queryKey: ['pr.review.draft', sessionId], queryFn: () => engine.call('pr.review.draft', { sessionId }),
@@ -25,7 +27,10 @@ export function usePrPost(sessionId: Id, onDone: (result: 'posted' | 'found') =>
         sessionId, items: items.map(({ id, text }) => ({ id, text })), summary, postId, previewHash: await sha256(prReviewHashInput(shown)), ...(allowPrHead !== null && { allowPrHead }),
       }),
     onSuccess: ({ result }) => onDone(result),
-    onError: () => void draft.refetch(),
+    onError: (err, { postId, summary }) => {
+      if (toApiError(err).details?.['postId'] === postId) onUnsure(summary);
+      void draft.refetch();
+    },
   });
   return { draft, post };
 }
