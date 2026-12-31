@@ -1,25 +1,25 @@
-# AI giúp người dùng tạo workflow: phân tích (chờ Owner chọn)
+# AI giúp người dùng tạo workflow: phân tích và cách làm đã chọn
 
-Trạng thái: phân tích, 2026-12-30, viết lại phần cách làm ngày 2026-12-31. Chưa đổi đặc tả, chưa có code. Đọc trên `int/p3-board` @ `3f313b8b`, chưa chạy thử với AI thật.
+Trạng thái: Owner chọn cách làm ngày 2026-12-31 (mục 8). Luật và AC nằm ở [đặc tả F05 R12–R14](../../v2/features/F05-workflow-library/spec.md) và F04 R12, task ở [F05 tasks §4](../../v2/features/F05-workflow-library/tasks.md); câu chữ chờ Owner duyệt khi gộp PR. File này giữ phần lý do và số liệu. Chưa có code. Đọc trên `int/p3-board` @ `3f313b8b`, chưa chạy thử với AI thật.
 
 ## Tóm tắt
 
 - **Người dùng thấy gì:** trong chat của project, nói điều mình cần rồi bấm "Soạn workflow". AI đọc repo, hỏi lại nếu thiếu, viết bản nháp. App tự kiểm và chạy thử. Người dùng xem, bảo sửa bằng lời, mở trong
   ô soạn rồi tự bấm Lưu. Nút "Nhờ AI soạn" ở màn Workflows mở sẵn một chat như vậy.
-- **Đề xuất làm ngay trong chat** (cách c, mục 1), dùng lại đường "Soạn thẻ" đã có. Không thêm loại bước, không thêm cú pháp workflow, không sửa lõi.
+- **Làm ngay trong chat** (cách c, mục 1), dùng lại đường "Soạn thẻ" đã có. Không thêm loại bước, không thêm cú pháp workflow, không sửa lõi.
 - **An toàn:** AI chỉ đọc và chỉ trả ra chữ. Không có đường nào để bản nháp tự được lưu hay tự chạy.
 - **Đầu vào có thể là quy trình làm tay có sẵn** (mục 6): bản đầu nhận lệnh, skill và tài liệu trong repo, Markdown, `.txt`, `.csv`, chữ dán vào. Word và Excel ở đợt 2. Người dùng xem bảng "bước cũ → bước mới"
   kèm kết luận quy trình **hợp / hợp một phần / không hợp** trước khi lưu.
 - **Đã đối chiếu với 8 quy trình thật** (mục 6). App còn thiếu 7 điểm để chạy trọn các quy trình đó, ghi riêng ở mục 6.6, **chưa tính** vào khối lượng.
-- **Khối lượng:** bản đầu khoảng 11 task, sửa bản đã lưu thêm 1 đến 2 task, Word và Excel thêm 2 task. Cách (a) khoảng 15 task cho bản đầu.
-- **Cần Owner chọn 3 câu**, ở mục 8.
+- **Kit nhiều workflow** (mục 7): kit đã là YAML thì nhập thẳng, không cần AI; kit là lệnh, skill, tài liệu thì AI đề xuất danh sách rồi soạn từng cái.
+- **Khối lượng:** bản đầu 6 task, nhập quy trình có sẵn 2 task, kit 7 task, đo và thử thật 2 task; sửa bản đã lưu thêm 1 task (1 đến 2 PR); Word và Excel để đợt 2.
 
 ## 1. Chạy bằng gì
 
 Bản trước chỉ so (a) với (b) và chọn (a), vì lúc đó trong chat chưa có đường nào để AI trả về một khối cho app đọc. Nay đã có: "Soạn thẻ" (F04 R11, F17 R43) gửi kèm khuôn trả lời, đọc đúng một khối trong câu trả lời,
 sai thì có nút "Nhờ AI sửa lỗi".
 
-| | (a) Một workflow có sẵn `create-workflow` | (b) Nút gọi AI ngay trong màn soạn | (c) Soạn trong chat (**đề xuất**) |
+| | (a) Một workflow có sẵn `create-workflow` | (b) Nút gọi AI ngay trong màn soạn | (c) Soạn trong chat (**Owner chọn**) |
 |---|---|---|---|
 | Hỏi lại, tắt app rồi mở lại làm tiếp | Có sẵn, nhưng chỉ hỏi được **một** lần | Phải làm mới | Có sẵn, hỏi bao nhiêu lần cũng được |
 | Giới hạn token, đổi tài khoản khi hết lượt, lịch sử, dừng | Có sẵn | Phải làm mới | Có sẵn |
@@ -74,7 +74,7 @@ YAML không đọc được hoặc trái luật ở mục 4; lỗi khác thì v�
 | `id`, tiêu đề các workflow đang có | App, từ `workflow.list` | Để không đặt trùng, và để nói "đã có workflow gần giống" |
 
 - Đều là truy vấn đang có, đọc lúc bấm nút. AI không phải đoán tên từ code, và bước 4 ở mục 1 kiểm lại theo project.
-- Bước `review` chưa có trong danh sách loại bước (F07 đang chờ Owner). Có rồi thì tự hiện ra ở đây.
+- Bước `review` (F07) có trong engine thì tự hiện ra ở đây.
 - **Repo chưa có `checks.yaml`:** trước bước tạo PR, app đòi có bước `check` **hoặc** `review`.
   - Trước khi F07 xong thì chỉ có `check`, nên bản nháp chưa tạo PR được.
   - Sau khi F07 xong thì dùng `review` là tạo PR được, nhưng không có gì chạy test. AI phải nói rõ điều đó.
@@ -93,7 +93,7 @@ worktree" và "tạo PR". Thứ cần xem kỹ là **chữ trong prompt**, vì m
 | Quyền | `read-only`, `none`, `workspace-write`. Luật hiện có vẫn áp: ghi file thì phải có worktree và vai trò gốc `implementer` |
 | Model | Không ghi model cụ thể, để theo Settings |
 | Ngân sách | Không vượt mức mặc định của app |
-| Tạo PR | Phải có bước kiểm tra **và** bước người duyệt ở trước (câu 1, mục 8) |
+| Tạo PR | Phải có bước kiểm tra **và** bước người duyệt ở trước (Owner chọn, câu 1 mục 8) |
 | Viết code | Quy trình cũ có người duyệt **trước khi code** thì bản nháp giữ bước duyệt ở đúng chỗ đó, không dồn về trước PR |
 | Gọi `/lệnh`, skill của repo | Được, khi file có thật ở commit cấu hình. Vẫn phải được tin cậy trước khi chạy (AC-05-20) |
 
@@ -233,83 +233,66 @@ session chờ được.
 
 ### 6.6 App còn thiếu gì để chạy quy trình thật
 
-Xếp theo mức quan trọng. Đây là **việc riêng, chưa tính vào khối lượng** ở mục 7, và chưa có task.
+Xếp theo mức quan trọng. Đây là **việc riêng, chưa tính vào khối lượng**, và chưa có task.
 
 | # | Còn thiếu | Trong lúc chờ |
 |---|---|---|
 | 1 | Agent chưa báo được "tôi dừng vì thiếu điều kiện", nên bước có thể vẫn tính là đạt | Đặt bước người duyệt hoặc `check` ngay sau bước dễ thiếu điều kiện |
 | 2 | Lệnh ở repo này mà code ở repo khác: một session chỉ có một worktree | Đưa lệnh vào repo có code |
-| 3 | Vòng "AI soát, trượt thì sửa" cần bước `review` (F07) | Nên có F07 trước khi thử với quy trình thật (task 11) |
+| 3 | Vòng "AI soát, trượt thì sửa" cần bước `review` (F07) | Nên có F07 trước khi thử với quy trình thật (T-05-58) |
 | 4 | Lặp theo danh sách phần việc: `fanout` ở Phase 4 | Chạy workflow một lần cho mỗi phần |
 | 5 | Bước duyệt chưa bật hay tắt theo kết quả bước trước, ví dụ "việc lớn thì trưởng nhóm duyệt" | Luôn bật bước duyệt |
 | 6 | Bước `input` chưa nhận file hay ảnh | Để file trong repo, ghi đường dẫn |
 | 7 | Lệnh cũ dựa vào hook, agent con, hỏi giữa lượt | Mới báo trước được, nhờ phần quét ở 6.5 |
 
-## 7. Thứ tự và khối lượng
+## 7. Kit nhiều workflow
 
-| Dùng lại | Từ đâu | Trạng thái |
+Owner yêu cầu ngày 2026-12-31, làm ngay sau phần nhập quy trình có sẵn. Luật ở F05 R14; phần dưới là lý do.
+
+**Kit đã là YAML thì có cần AI không? Không.** Kiểm ngày 2026-12-31, tại `f0967252`:
+- **Thư mục của người dùng:** chạy thử trên engine với provider giả, ba workflow dùng chung một prompt. Chép vào là app thấy; xác nhận từng cái rồi thì tạo được session.
+- **Một workflow dùng vai trò chưa khai báo** vẫn xác nhận được, nhưng tạo session bị từ chối `role_undeclared`. Vì vậy phải kiểm những thứ kit cần **trước khi chép**.
+- **Thư mục `.aidev/workflows/` của project:** mới đọc code và chạy test có sẵn, **chưa chạy thử riêng**. AC-05-29 giữ ca này.
+
+**Người dùng tự làm bằng yml được không?** Kit YAML thì được ngay hôm nay: chép vào thư mục rồi xác nhận từng cái. Nút "Nhập kit" thêm bảng báo thiếu gì, trùng gì trước khi chép. Phần qua AI thì không, vì đó là giao diện đọc câu trả lời của AI.
+
+| Tình huống | Hiện nay | Đề xuất, chờ Owner duyệt khi gộp PR |
 |---|---|---|
-| Khuôn loại bước, kiểm lỗi có số dòng, kiểm theo project, chạy thử | F05: T-05-18, 20, 21, 26 | Đã vào `int` |
-| Lưu, chạy workflow của người dùng, màn soạn, tab prompt | F05: T-05-22, 25, 28, 30 | Đã vào `int` |
-| Ghép phần kèm, đọc khối trong câu trả lời, "Nhờ AI sửa lỗi", chỗ gắn bộ đọc khối vào hội thoại | F17: đường "Soạn thẻ" và gợi ý sprint | Đã vào `int` |
-| Nhận file chữ trong chat | F18: tới T-18-11 | Đang làm. Chỉ cần cho file ngoài repo |
-| Bước `review` | F07 | Chờ Owner. Không cần để bắt đầu |
-| Đề xuất `checks.yaml` | F08 §4.3 | Không cần để bắt đầu |
+| Thiếu vai trò, check, lệnh, skill, prompt | Tới lúc xác nhận hoặc tạo session mới biết | Kiểm cả bộ trước khi chép, hiện một bảng. Tin cậy vẫn từng workflow |
+| Trùng `id` | Trong một thư mục: giữ file đầu theo tên. Trùng bản có sẵn: bản của người dùng **thay** bản có sẵn, chỉ có nhãn | Mặc định bỏ qua; người dùng tự chọn đổi tên. Trùng bản có sẵn thì cảnh báo riêng |
+| Kit hơn 60 file | Chưa có | Chỉ áp cho kit phải qua AI: báo rõ và cho chọn nhóm file, không tự cắt |
+| Workflow nối nhau | Không có cách tự gọi nhau | Ghi thứ tự vào mô tả, người dùng tự mở session kế. Không thêm loại bước |
+| Dừng giữa chừng | Chưa có | Nhớ trạng thái từng mục trong DB, gắn với chat và dọn cùng chat |
 
-**Thành phần dùng chung.** Đọc khối và ghép phần kèm hiện nằm ở `contracts/src/board/`. Có thêm một chỗ dùng ngoài Bảng việc thì dời ra thư mục riêng, không chép. Bộ đọc của "Soạn thẻ" và của gợi ý sprint gần giống nhau, và mỗi bên có
-khung "khối sai ở đâu" riêng: gom lại rồi mới thêm loại thứ ba. Task 2 làm việc này, không đổi hành vi.
+**Vì sao mỗi lượt một bản nháp.** Nhiều workflow trong một câu trả lời thì dễ bị ngắt giữa khối, và người dùng khó xem kỹ prompt của từng cái.
 
-**Code engine ít.** Chỉ có mục lục và phần quét (task 8). `service-workflow-library` đang 853 / 1 000 dòng nên phần đó dự kiến cần một gói nhỏ riêng, kèm ADR.
+**Kit có cả YAML và tài liệu:** phần YAML đúng định dạng thì nhập thẳng, phần còn lại đi qua AI. YAML sai thì bảng nêu lỗi; người dùng sửa, hoặc đưa file đó cho AI như một tài liệu.
 
-Task dự kiến, mỗi task một PR:
+**Kit ngoài repo mà phải qua AI:** theo giới hạn đính kèm của F18 (5 file và 60 000 ký tự mỗi tin), nên kit lớn phải đưa vào repo trước. App báo điều này lúc chọn kit.
 
-| # | Việc | Nơi |
-|---|---|---|
-| 1 | Đặc tả (F04, F05) và khai báo: loại phần kèm mới, khuôn khối, ghép tin, đọc khối, luật ở mục 4 | `docs`, `contracts` |
-| 2 | Gom phần dùng chung của "Soạn thẻ" và gợi ý sprint | `contracts`, `apps/ui` |
-| 3 | Thử sớm với AI thật trên 3 repo, dán phần kèm bằng tay: bao nhiêu bản đạt ngay, tốn bao nhiêu token, prompt có dùng được không, câu trả lời dài có bị ngắt không | tài liệu |
-| 4 | Nút "Soạn workflow" trong chat, khối trong hội thoại, "Nhờ AI sửa lỗi" | `apps/ui` |
-| 5 | Màn xem nháp: lỗi, kết quả chạy thử, khung "được phép", toàn văn prompt | `apps/ui` |
-| 6 | "Mở trong ô soạn", chọn tên không trùng, hộp xác nhận lúc lưu lần đầu | `apps/ui` |
-| 7 | Nút "Nhờ AI soạn" ở màn Workflows, E2E bản đóng gói | `apps/ui`, `apps/desktop` |
-| 8 | Mục lục lệnh, skill, tài liệu của repo; quét phần lệnh dựa vào: script, mẫu, agent con, hook, model; tổng 256 KB | gói mới, `engine-host` |
-| 9 | Bảng đối chiếu và kết luận: khuôn, phần app kiểm bảng | `contracts` |
-| 10 | Màn hình bảng đối chiếu và mục "Chưa dùng tới" | `apps/ui` |
-| 11 | Thử với quy trình thật | tài liệu |
-| 12 | *(ngay sau bản đầu)* Sửa workflow có sẵn bằng lời, 1 đến 2 PR | `apps/ui` |
-| 13 | *(đợt 2)* Gói `adapters/office-text`: mở file nén, trần 100 MB khi bung, đọc `.docx` | gói mới |
-| 14 | *(đợt 2)* Đọc `.xlsx`: nhiều sheet, chọn sheet, ô gộp, nhận ra file chỉ là sơ đồ; bộ file mẫu; nối vào phần nhận file của F18 | `adapters/office-text`, `service-attachments`, `apps/ui` |
-
-Task 1 đến 7 đã dùng được cho người chưa có quy trình nào. Task 8 đến 11 là phần nhập quy trình cũ. Gói `adapters/office-text` trần 500 dòng, ước lượng 300–400.
-
-**Nếu Owner chọn (a):** thêm hai loại bước, trường `project: required`, file `create-workflow.yaml`, khối xem ở thẻ duyệt và kịch bản không giao diện; bớt task 2 và nút trong chat. Khoảng 15 task cho bản đầu, đã trừ phần nhận file
-nay thuộc F18. Các mục 3, 4 và 6 không đổi.
-
-**Rủi ro**
+### Rủi ro
 
 | Rủi ro | Giảm thiểu |
 |---|---|
-| Workflow đúng khuôn nhưng prompt chung chung, chạy kém | Phần kèm bắt buộc nhắc tên thư mục, lệnh kiểm tra có thật trong repo; đo ở task 3 |
-| Câu trả lời quá dài nên bị ngắt giữa khối, vì YAML và mọi prompt nằm trong một khối | App báo khối viết dở, không mở nửa bản. Phần kèm yêu cầu gọi lại lệnh của repo thay vì chép. **Chưa đo**, task 3 phải trả lời trước khi làm giao diện |
+| Workflow đúng khuôn nhưng prompt chung chung, chạy kém | Phần kèm bắt buộc nhắc tên thư mục, lệnh kiểm tra có thật trong repo; đo ở T-05-42 |
+| Câu trả lời quá dài nên bị ngắt giữa khối, vì YAML và mọi prompt nằm trong một khối | App báo khối viết dở, không mở nửa bản. Phần kèm yêu cầu gọi lại lệnh của repo thay vì chép. **Chưa đo**, T-05-42 phải trả lời trước khi làm giao diện |
 | File trong repo xúi AI viết prompt xấu | AI chỉ trả chữ; khung "được phép" do app tính; xem toàn văn prompt trước lần lưu đầu; tạo PR phải có người duyệt |
 | Người dùng cần thứ workflow không làm được, ví dụ hẹn giờ | Phần kèm yêu cầu nói thẳng là chưa làm được, không bịa bước |
-| Chat mở ở cửa sổ riêng, còn ô soạn ở cửa sổ chính, mà mỗi cửa sổ giữ bản nháp riêng | Task 6 phải chuyển bản nháp sang cửa sổ chính; có test cho trường hợp này |
+| Chat mở ở cửa sổ riêng, còn ô soạn ở cửa sổ chính, mà mỗi cửa sổ giữ bản nháp riêng | T-05-47 phải chuyển bản nháp sang cửa sổ chính; có test cho trường hợp này |
 | Quy trình bị đọc thiếu, nhất là sơ đồ vẽ trong Excel | Xem lại chữ đã nhận, mục "Chưa dùng tới", và lời báo khi file có hình |
 | Quy trình chứa thông tin nội bộ | Dòng nhắc hãng nhận và che khoá của F18; chữ dán thẳng vào chat thì như mọi tin chat |
 | Một nhu cầu đã có workflow sẵn | AI có danh sách workflow, báo tên bản gần giống để người dùng dừng sớm |
+| Nhập kit của người khác, prompt có ý xấu | Nhập không phải là tin cậy: xem toàn văn và xác nhận từng workflow trước khi chạy |
 
-## 8. Cần Owner chọn
+## 8. Owner đã chọn
 
-Cả ba câu **chờ Owner chọn**.
+Ngày 2026-12-31, báo qua [#748](https://github.com/muilb/aidev-loom/issues/748#issuecomment-8242311457).
 
-**Câu 1. Bản nháp do AI viết mà có tạo PR thì có bắt buộc có bước người duyệt trước đó không?**
-- **A (đề xuất): bắt buộc.** Muốn bỏ thì người dùng tự xoá bước đó trong ô soạn, lúc đó app vẫn nhắc như hiện nay.
-- B: không bắt buộc, chỉ nhắc. Hợp với người muốn máy tự làm từ đầu tới PR, nhưng người mới dễ bấm qua lời nhắc.
+| Câu | Owner chọn |
+|---|---|
+| 1. Bản nháp do AI viết mà có tạo PR thì có bắt buộc có bước người duyệt trước đó không? | **Bắt buộc.** Không cần thì người dùng tự xoá bước đó lúc sửa |
+| 2. Sửa workflow có sẵn bằng lời: làm khi nào? | **Ngay sau bản đầu** |
+| 3. Làm bằng cách nào? | **(c) ngay trong chat** |
+| Thêm | **Kit nhiều workflow**, ngay sau phần nhập quy trình có sẵn |
 
-**Câu 2. Sửa workflow có sẵn bằng lời: làm khi nào?**
-- **A (đề xuất): ngay sau bản đầu.** Có bản dùng được sớm hơn, và biết AI viết tốt tới đâu trước khi cho nó sửa bản người dùng đang dùng.
-- B: làm luôn trong bản đầu, thêm 1 đến 2 task và phải chờ chat nhận được file (F18).
-
-**Câu 3. Làm bằng cách nào?**
-- **(c) (đề xuất): ngay trong chat.** Không thêm loại bước, hỏi lại thoải mái, khoảng 11 task. Bản nháp sai thì người dùng phải bấm "Nhờ AI sửa lỗi".
-- (a): một workflow có sẵn. App tự sửa tối đa 3 lần, có thẻ duyệt trong lịch sử. Đổi lại thêm hai loại bước chỉ một workflow dùng, chỉ hỏi lại được một lần, khoảng 15 task.
+**Owner chưa được hỏi:** năm đề xuất ở bảng mục 7, và các con số trong đặc tả. Các điểm này chờ duyệt khi gộp PR.
