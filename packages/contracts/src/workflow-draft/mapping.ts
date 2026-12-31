@@ -17,7 +17,7 @@ export type WorkflowMapProblem =
   /** File không nằm trong những file đã chọn, hay tiêu đề không có trong file. */
   | { reason: 'source_unknown'; row: number; path: string; heading?: string };
 
-type Outline = Pick<RepoOutlineFile, 'path' | 'headings'>;
+type Outline = Pick<RepoOutlineFile, 'path' | 'headings'> & Partial<Pick<RepoOutlineFile, 'unread' | 'moreHeadings'>>;
 type Mapped = Pick<WorkflowDraftBlock, 'map' | 'added' | 'fit'>;
 
 /** So tiêu đề không kể hoa thường, khoảng trắng và cách gõ dấu. */
@@ -31,12 +31,13 @@ export const mapRowUndone = (r: Pick<WorkflowMapRow, 'to' | 'manual'>): boolean 
 
 /**
  * Lỗi của bảng. `steps`: `id` các bước trong YAML. `outlines`: mục lục các file người dùng đã chọn; rỗng = quy trình dán vào chat hay không
- * có. Không có quy trình cũ (bảng rỗng, không file nào) → không kiểm gì.
+ * có. Không có quy trình cũ (bảng rỗng, không file nào), hay quy trình dán vào chat mà AI không ghi kết luận (nó không được dặn) → không kiểm gì.
  */
 export function mappingProblems({ map, added = [], fit }: Mapped, steps: readonly string[], outlines: readonly Outline[]): WorkflowMapProblem[] {
   if (map.length === 0) return outlines.length === 0 ? [] : [{ reason: 'no_map' }];
+  if (outlines.length === 0 && fit === undefined && !map.some((r) => r.source)) return [];
   const named = new Set([...map.flatMap((r) => r.to), ...added]);
-  const files = new Map(outlines.map((o) => [o.path, o.headings]));
+  const files = new Map(outlines.map((o) => [o.path, o]));
   return [
     ...(fit === undefined ? [{ reason: 'no_fit' as const }] : []),
     ...steps.filter((s) => !named.has(s)).map((step) => ({ reason: 'step_missing' as const, step })),
@@ -44,8 +45,10 @@ export function mappingProblems({ map, added = [], fit }: Mapped, steps: readonl
     ...map.flatMap((r, i) => (fit === 'full' && mapRowUndone(r) ? [{ reason: 'fit_overstated' as const, row: i + 1 }] : [])),
     ...map.flatMap(({ source }, i): WorkflowMapProblem[] => {
       if (source === undefined) return [];
-      const headings = files.get(source.path);
-      const found = headings !== undefined && (source.heading === undefined || headings.some((h) => same(h.text, source.heading ?? '')));
+      const file = files.get(source.path);
+      // Mục lục không đủ (file quá lớn, quá nhiều tiêu đề) thì không nói được là tiêu đề sai.
+      const partial = file?.unread !== undefined || (file?.moreHeadings ?? 0) > 0;
+      const found = file !== undefined && (source.heading === undefined || partial || file.headings.some((h) => same(h.text, source.heading ?? '')));
       return found ? [] : [{ reason: 'source_unknown', row: i + 1, ...source }];
     }),
   ];
