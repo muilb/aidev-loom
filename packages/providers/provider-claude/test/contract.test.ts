@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import type { ModelInfo as SdkModelInfo, SDKMessage } from '@anthropic-ai/claude-agent-sdk';
-import { AGENT_ENV_FORCED, turnUsage, type AgentRunInput, type ProviderToolProfile } from '@aidev/contracts';
+import { AGENT_ENV_FORCED, turnUsage, type AgentEvent, type AgentRunInput, type ProviderToolProfile } from '@aidev/contracts';
 import { providerContract, runTurn, totalUsage, type ContractHarness, type ProfileEffect } from '@aidev/provider-testkit';
 import { CLAUDE_DIR_ENV, claudeAuthStatus, claudeLoginDir, createClaudeProvider, type ClaudeProviderOptions } from '../src/index.ts';
 import { preToolUseHook, type ClaudeOptionsContext } from '../src/options.ts';
@@ -251,6 +251,21 @@ describe('provider-claude — riêng', () => {
     const boundary = msg({ type: 'system', subtype: 'compact_boundary', compact_metadata: { trigger: 'auto', pre_tokens: 180_000, post_tokens: 12_000, duration_ms: 4_200 } });
     const { events } = await runTurn(claude([boundary, result({})]).provider, harness.input());
     expect(events.find((e) => e.type === 'compacted')).toEqual({ type: 'compacted', trigger: 'auto', preTokens: 180_000, postTokens: 12_000, durationMs: 4_200 });
+  });
+
+  it('AC-06-27: mã phiên phát ngay khi hãng mở phiên, một lần mỗi lượt; lượt đứt hay bị dừng cũng đã có', async () => {
+    const opened = (events: readonly AgentEvent[]) => events.flatMap((e) => (e.type === 'provider_session' ? [e.sdkSessionId] : []));
+    const [init, ...rest] = loadFixture('basic', CWD);
+    if (init?.type !== 'system' || init.subtype !== 'init') throw new Error('fixture đổi: message đầu không phải init');
+    const id = init.session_id;
+    const whole = await runTurn(claude([init, init, ...rest]).provider, harness.input());
+    expect(opened(whole.events)).toEqual([id]);
+    expect(whole.events.at(-1)).toMatchObject({ type: 'done', sdkSessionId: id });
+    const cut = await runTurn(claude([init]).provider, harness.input());
+    expect([opened(cut.events), cut.events.at(-1)?.type]).toEqual([[id], 'error']);
+    const stopped = await runTurn(claude([init], { hang: true }).provider, harness.input(), { abortAfterMs: 50 });
+    expect([opened(stopped.events), stopped.events.at(-1)]).toEqual([[id], expect.objectContaining({ type: 'error', code: 'aborted' })]);
+    expect(opened((await runTurn(claude([]).provider, harness.input())).events)).toEqual([]);
   });
 
   it('dừng (F06 R8): interrupt() trước, close() sau thời gian chờ; lượt kết thúc ngay', async () => {

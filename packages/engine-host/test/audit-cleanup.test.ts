@@ -6,9 +6,9 @@ import { randomBytes } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { type AuditJobEvent, type AuditKeyring, createEngineClient } from '@aidev/contracts';
-import { readTurnText } from '@aidev/kernel';
+import { readTurnText, runtimeOf } from '@aidev/kernel';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { createProviders, type Engine, startEngine } from '../src/index.ts';
+import { createProviders, type CreateProvidersOptions, type Engine, startEngine } from '../src/index.ts';
 import { tempHome, transportPair } from './helpers.ts';
 
 const RING: AuditKeyring = { activeKeyId: 'k1', keys: [{ id: 'k1', keyHex: randomBytes(32).toString('hex') }] };
@@ -26,10 +26,10 @@ function write(file: string, text: string): void {
   fs.writeFileSync(file, text);
 }
 
-async function open(home: string, codexHome: string) {
-  const providers = await createProviders({ e2e: false, isPackaged: false, resourcesPath: '', aidevHome: home, codex: { env: { CODEX_HOME: codexHome } } });
+async function open(home: string, codexHome: string, vendors?: Pick<CreateProvidersOptions, 'claude' | 'codex'>) {
+  const providers = await createProviders({ e2e: false, isPackaged: false, resourcesPath: '', aidevHome: home, codex: { env: { CODEX_HOME: codexHome } }, ...vendors });
   const errors: unknown[] = [];
-  const engine = startEngine({ aidevHome: home, keyring: RING, workflowsDir: null, providers, now: () => NOW, onError: (e) => errors.push(e) });
+  const engine = startEngine({ aidevHome: home, keyring: RING, ...(vendors ? {} : { workflowsDir: null }), providers, now: () => NOW, onError: (e) => errors.push(e) });
   engines.push(engine);
   const pair = transportPair();
   engine.connect(pair.server);
@@ -87,6 +87,49 @@ describe('engine-host — data.cleanup (T-13-11)', () => {
     ]);
     const verify = await client.call('audit.verify', {});
     expect((await finish(verify.jobId)).result).toMatchObject({ status: 'ok', count: 2 });
+    expect(errors).toEqual([]);
+  });
+
+  it.each(['claude', 'codex'] as const)('AC-06-27: %s: một lượt lỗi, chạy tiếp rồi huỷ giữa lượt; dọn → file phiên của cả hai mất, phiên người dùng tự tạo cùng thư mục còn nguyên', async (vendor) => {
+    const home = tempHome();
+    const codexHome = tempHome('codex home ');
+    const file = (n: number) => (vendor === 'claude' ? path.join(home, 'claude', 'projects', 'C--w', `${uuid(n)}.jsonl`) : path.join(codexHome, 'sessions', '2026', '12', '01', `rollout-2026-12-01T00-00-00-${uuid(n)}.jsonl`));
+    /** Hãng giả dưới provider thật: mở phiên, ghi file phiên, rồi đứt (lượt 1) hay treo tới khi bị dừng (lượt 2). */
+    let n = 0;
+    const vendorTurn = async function* (opened: (id: string) => unknown) {
+      n += 1;
+      write(file(n), 'x'.repeat(50));
+      yield opened(uuid(n)) as never;
+      if (n === 1) throw new Error('đứt');
+      await new Promise(() => undefined);
+    };
+    const thread = { runStreamed: () => Promise.resolve({ events: vendorTurn((id) => ({ type: 'thread.started', thread_id: id })) }) };
+    const { engine, client, finish, errors } = await open(home, codexHome, {
+      claude: { env: { ANTHROPIC_API_KEY: 'giả' }, query: ({ options }) => Object.assign(options?.model ? vendorTurn((id) => ({ type: 'system', subtype: 'init', session_id: id })) : [], { close: () => undefined }) as never },
+      codex: {
+        env: { CODEX_HOME: codexHome, OPENAI_API_KEY: 'giả' }, catalog: () => Promise.resolve([{ slug: 'gpt-6-luna' }]), codex: () => ({ startThread: () => thread, resumeThread: () => thread }) as never,
+        deleteThread: (id) => Promise.resolve(fs.rmSync(file(Number(id.slice(-12))))).then(() => true),
+      },
+    });
+    write(file(9), 'của người dùng');
+    const turns = () => engine.services.db.prepare('SELECT provider AS p, sdk_session_id AS s, error_code AS e FROM agent_turns ORDER BY id').all();
+    const model = (await runtimeOf(engine.services)?.providers.get(vendor)?.listModels())?.[0]?.id ?? '';
+    await client.call('settings.update', { security: { readScope: 'unrestricted' }, agents: { roles: { assistant: { chain: [{ provider: vendor, model }] } } } });
+    const { session } = await client.call('session.create', { workflowId: 'chat', request: 'một' });
+    await vi.waitFor(() => expect(turns()).toHaveLength(1), { timeout: 10_000 });
+    const reach = (state: string) => vi.waitFor(async () => expect((await client.call('session.get', { sessionId: session.id })).state).toBe(state), { timeout: 10_000 });
+    await reach('failed');
+    await client.call('session.resume', { sessionId: session.id });
+    await reach('waiting');
+    await client.call('input.submit', { sessionId: session.id, text: 'hai' });
+    await vi.waitFor(() => expect(n).toBe(2), { timeout: 10_000 });
+    await client.call('session.cancel', { sessionId: session.id });
+    await vi.waitFor(() => expect(turns()).toEqual([{ p: vendor, s: uuid(1), e: 'internal' }, { p: vendor, s: uuid(2), e: 'aborted' }]), { timeout: 10_000 });
+    expect([1, 2, 9].map((i) => fs.existsSync(file(i)))).toEqual([true, true, true]);
+    const plan = await client.call('data.cleanupPreview', {});
+    expect(plan.kinds.find((k) => k.kind === 'sdk_session')).toEqual({ kind: 'sdk_session', items: 2, bytes: 100 });
+    await finish((await client.call('data.cleanup', { planId: plan.planId })).jobId);
+    expect([1, 2, 9].map((i) => fs.existsSync(file(i)))).toEqual([false, false, true]);
     expect(errors).toEqual([]);
   });
 

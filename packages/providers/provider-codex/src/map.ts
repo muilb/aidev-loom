@@ -97,8 +97,9 @@ export function codexUsage(u: Partial<Record<string, number>> | null | undefined
 export function mapThreadEvent(ev: ThreadEvent, st: CodexTurnState): AgentEvent[] {
   switch (ev.type) {
     case 'thread.started':
+      if (!ev.thread_id || st.threadId === ev.thread_id) return [];
       st.threadId = ev.thread_id;
-      return [];
+      return [{ type: 'provider_session', sdkSessionId: ev.thread_id }];
     case 'turn.started':
       return [];
     case 'item.started':
