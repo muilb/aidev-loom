@@ -5,6 +5,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect } from 'react';
 import { useEngine } from '../../../engine/EngineProvider.tsx';
 import { reread } from '../../../engine/reread.ts';
+import { whileOpen } from '../../../engine/while-open.ts';
 
 export const sessionKey = (sessionId: Id) => ['session.get', sessionId] as const;
 
@@ -27,8 +28,6 @@ export function useSessionDetail(sessionId: Id) {
 
   return useQuery<SessionDetail>({
     queryKey: sessionKey(sessionId),
-    queryFn: () => engine.call('session.get', { sessionId }),
-    // Event chỉ tới khi màn đang mở; quay lại phiên đã xem thì cache có thể cũ (`staleTime: Infinity`) → đọc lại.
-    refetchOnMount: 'always',
+    ...whileOpen(() => engine.call('session.get', { sessionId })),
   });
 }

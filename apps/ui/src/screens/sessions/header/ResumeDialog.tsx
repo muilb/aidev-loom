@@ -10,6 +10,7 @@ import { CountInput } from '../../../components/CountInput.tsx';
 import { rerunOptions, useNewSessionDialog } from '../../../dialogs/new-session/index.ts';
 import { useEngine } from '../../../engine/EngineProvider.tsx';
 import { toApiError } from '../../../engine/transport.ts';
+import { whileOpen } from '../../../engine/while-open.ts';
 import { STEP_STATE_LABEL, STEP_SYMBOL } from '../steps/model.ts';
 import { useSessionSteps } from '../steps/useSessionSteps.ts';
 import { SETTINGS_KEY } from '../tree/useCollapsedProjects.ts';
@@ -45,7 +46,7 @@ function ResumeForm({ session, onDone, onClose }: { session: SessionDetail; onDo
   const newSession = useNewSessionDialog();
   const steps = useSessionSteps(session.id);
   // Trần đọc lại mỗi lần mở (có thể vừa đổi ở cửa sổ khác, F16 R12); chưa đọc được → trần của app.
-  const settings = useQuery({ queryKey: SETTINGS_KEY, queryFn: () => engine.call('settings.get', {}), refetchOnMount: 'always' });
+  const settings = useQuery({ queryKey: SETTINGS_KEY, ...whileOpen(() => engine.call('settings.get', {})) });
   const sc = settings.data?.budget.session;
   const cap = { tokens: sc?.tokens ?? APP_BUDGET_CAP.tokens, turns: sc?.turns ?? APP_BUDGET_CAP.turns, minutes: sc?.minutes ?? APP_BUDGET_CAP.minutes };
   const targets = resumeTargets(steps.data ?? [], session.currentStepId);

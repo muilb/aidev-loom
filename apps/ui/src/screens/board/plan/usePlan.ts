@@ -16,6 +16,7 @@ export function usePlan(projectId: string, suggest: () => SprintPlan) {
   const drafts = useDraftStore();
   const [fallback, setFallback] = useState(suggest);
   const saver = planSaver(engine, qc, drafts, projectId);
+  // Không dùng `whileOpen`: `planSaver` cũng ghi vào khoá này.
   const q = useQuery({ queryKey: planQueryKey(projectId), queryFn: () => engine.call('board.plan.get', { projectId }), refetchOnMount: 'always' });
   const state = useSyncExternalStore(saver.subscribe, saver.state);
   const pending = useSyncExternalStore(drafts.subscribe, () => drafts.get(planDraftKey(projectId))) as PendingPlan | undefined;
