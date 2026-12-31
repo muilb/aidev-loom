@@ -129,6 +129,31 @@ describe('nút trên thẻ', () => {
       expect(engine.calls.filter((c) => c.name.startsWith('board.card.'))).toEqual([]);
     });
 
+    it.each([
+      ['no_card', 'Thẻ không còn "Chờ review" với PR này, hoặc đã bị xoá. Chỉ còn dùng được PR.'],
+      ['card_unreadable', 'Chưa đọc được thẻ từ trạm. Hãy đọc lại, hoặc chỉ dùng PR.'],
+    ])('thẻ hỏng đúng lúc bấm "Bắt đầu" (%s) → có ngay nút "Chỉ dùng PR, bỏ nội dung thẻ"; bấm thì câu lỗi mất, bắt đầu được chỉ với PR', async (reason, said) => {
+      const { engine, user, sent, box: first } = await openReview();
+      const begin = within(first).getByRole('button', { name: /Bắt đầu/ });
+      await waitFor(() => expect(begin.getAttribute('aria-disabled')).toBe('false'));
+      expect(within(first).queryByRole('button', { name: 'Chỉ dùng PR, bỏ nội dung thẻ' })).toBeNull();
+      engine.handle('session.create', () => { throw new ApiFailure(apiError('conflict', 'thẻ hỏng', { reason })); });
+      await user.click(begin);
+      // Hộp đóng lúc tạo ở nền, rồi mở lại kèm lỗi.
+      expect((await screen.findByRole('alert')).textContent).toBe(said);
+      const box = await screen.findByRole('dialog', { name: 'Session mới' });
+      const start = within(box).getByRole('button', { name: /Bắt đầu/ });
+      const reads = sent('pr.source').length;
+      await user.click(within(box).getByRole('button', { name: 'Chỉ dùng PR, bỏ nội dung thẻ' }));
+      expect(within(box).queryByRole('alert')).toBeNull();
+      expect(document.activeElement?.classList.contains('fp-body')).toBe(true);
+      await waitFor(() => expect(start.getAttribute('aria-disabled')).toBe('false'));
+      expect(sent('pr.source').slice(reads)).toEqual([{ projectId: WEB, prUrl: PR12 }]);
+      await user.click(start);
+      await waitFor(() => expect(sent('session.create')).toHaveLength(2));
+      expect(JSON.stringify(sent('session.create')[1])).not.toContain('cardId');
+    });
+
     it('chọn PR khác trong hộp → không gửi nội dung thẻ nữa', async () => {
       const { user, sent, box } = await openReview();
       await user.click(await within(box).findByRole('button', { name: 'Chọn PR khác' }));

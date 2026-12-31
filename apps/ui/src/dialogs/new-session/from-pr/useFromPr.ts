@@ -63,6 +63,10 @@ function blockOf({ on, prUrl, reading, error, tooLong, incomplete, unconsented }
 /** Lỗi đọc PR đã nằm trong kết quả, nên có thẻ mà truy vấn hỏng thì hỏng ở thẻ: thẻ không còn dùng được, hay chỉ là chưa đọc được. */
 const readError = (err: unknown, withCard: boolean) => (!withCard ? 'failed' : toApiError(err).reason === 'no_card' ? 'cardGone' : 'card');
 
+const CARD_ERRORS: ReadonlySet<string | null | undefined> = new Set(['card', 'cardGone', 'no_card', 'card_unreadable']);
+/** Thẻ hỏng ở lần đọc (`error`), hay đúng lúc tạo session (`reason` của lỗi tạo). */
+const cardFailed = (cardId: string | undefined, error: string | null, reason: string | undefined) => cardId !== undefined && (CARD_ERRORS.has(error) || CARD_ERRORS.has(reason));
+
 const requestFor = (t: TFunction<'f10'>, url: string) => t('start.request', { number: prNumberOf(url) });
 /**
  * Mở sẵn với đúng câu app tự điền ("Chạy lại") thì vẫn là chữ app điền: đổi PR hay bỏ PR thì chữ đó đổi theo. Session có thể tạo lúc app
@@ -146,8 +150,8 @@ export function useFromPr({ data, draft, request, setRequest, prUrl: initial, wo
     },
     /** Quay lại danh sách. */
     clearPr: () => patch({ prUrl: undefined, choices: {}, allowed: undefined }),
-    /** Có khi thẻ làm hỏng lần đọc: đọc lại chỉ với PR. */
-    dropCard: error === 'card' || error === 'cardGone' ? () => patch({ noCard: true }) : undefined,
+    /** Có khi thẻ hỏng: đọc lại chỉ với PR. */
+    dropCard: (reason: string | undefined) => cardFailed(card.cardId, error, reason) ? () => patch({ noCard: true }) : undefined,
     reload: () => void (prUrl === undefined ? open : read).refetch(),
     choose: (c: PrChoices) => patch({ choices: { ...choices, ...c } }),
     allow: (yes: boolean) => patch({ allowed: yes ? consent : undefined }),

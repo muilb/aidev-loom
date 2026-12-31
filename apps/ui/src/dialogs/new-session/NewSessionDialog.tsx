@@ -139,6 +139,7 @@ function NewSessionForm({ projectId: projectProp, projectLocked, workflowId: wor
     request: { accepts: wf !== undefined && mode !== 'none', isChat, copied },
   });
   useUnsentMark(draft, { request: requestProp ?? '', files: copied });
+  const dropCard = pr.dropCard(error?.reason);
   const { requestError, paramErrors } = shownErrors(v, error, { attempted, request, touched: params.touched });
 
   function submit() {
@@ -167,7 +168,7 @@ function NewSessionForm({ projectId: projectProp, projectLocked, workflowId: wor
           imageTokens={attachments.tokens}
           error={preview.isError ? toApiError(preview.error) : undefined}
           budget={{ id: `${ids}-budget`, draft: budgetDraft.draft, errors: budget.errors, onChange: budgetDraft.set }}
-          start={<FromPrPanel pr={pr} />}
+          start={<FromPrPanel pr={pr} onDropCard={dropCard && (() => (clearError(), dropCard()))} />}
           base={base && { id: `${ids}-base`, ...base }}
         />
       </div>
