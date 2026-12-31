@@ -157,6 +157,25 @@ steps:
 - Còn finding mức `critical` hoặc `major` thì quay lại `code`, tối đa 3 lần; hết lượt mà vẫn còn thì session dừng ở `failed`, không tạo PR. Người dùng đi tiếp như F07 R6: sửa tay, bỏ qua finding, hoặc tách session mới. Hai vòng liền còn đúng các finding cũ thì dừng sớm (F07 R6). Mỗi lần quay lại chạy lại cả `commit` và `test`.
 - Trên bảng việc nhóm (F17), session hết lượt tính là một việc lỗi trong luật "2 việc lỗi liên tiếp". Mỗi vòng thêm lượt của cả bên viết code và reviewer, nên thẻ cỡ vừa dễ chạm trần token của session hơn khi dùng `implement`.
 
+Workflow có sẵn `review-pr` (F10 R17–R20, Phase 3). Điểm bắt đầu do người dùng chọn lúc tạo session, không khai báo trong file. Ngưỡng để cao vì PR có lỗi vẫn là một lần review chạy xong:
+
+```yaml
+schema: aidev/workflow@1
+id: review-pr
+title: Review một PR
+description: AI đọc phần thay đổi của một PR và nêu nhận xét. Không sửa, không đăng gì.
+input: { request: required }
+workspace: worktree
+budget: { tokens: 500000 }
+steps:
+  - id: review
+    uses: review
+    with:
+      reviewers: [{ agent: [claude/opus, codex] }]
+      criteria_file: prompts/review-pr.md   # đối chiếu yêu cầu, điều kiện xong; không lặp lại góp ý đã có
+      threshold: { max_critical: 1000, max_major: 1000 }
+```
+
 ### 3.2 Trường cấp workflow
 
 | Trường | Bắt buộc | Mô tả |
@@ -229,7 +248,7 @@ Trần (`PREVIEW_NOTICE_LIMITS`): 100 mục, 20 file mỗi mục, đường dẫ
 ### 3.9 Nguồn nạp, commit cấu hình và thứ tự ưu tiên
 Một repo có thể có nhiều dev cùng làm, mỗi người một bản aidev trên máy mình. Phần dùng chung của nhóm chỉ là remote git và thư mục `.aidev/` được commit; nhóm có trạm tin (F17) thì thêm bảng việc. Bảng việc không chứa cấu hình: workflow, check và ràng buộc vẫn đọc theo mục này.
 
-- **Commit cấu hình** của session = commit base của session (F10 R1): mặc định `origin/<baseBranch>` ngay sau khi fetch; HEAD của branch base local khi dev chọn base local hoặc repo không có remote; commit nguồn khi fork. **Mọi** cấu hình `.aidev/` (workflows, `checks.yaml`, `policy.yaml`, `guards.yaml`, `roles.yaml`, `project.yaml`, kho memory) đọc từ commit này, không bao giờ đọc working tree. Ngoài session (danh sách workflow, Settings) dùng commit cấu hình của branch base mặc định ở lần fetch gần nhất. Trong mọi tài liệu, "đọc từ HEAD" đối với `.aidev/` nghĩa là commit cấu hình.
+- **Commit cấu hình** của session = commit base của session (F10 R1): mặc định `origin/<baseBranch>` ngay sau khi fetch; HEAD của branch base local khi dev chọn base local hoặc repo không có remote; commit nguồn khi fork; `origin/<branch base của project>` khi session bắt đầu từ một PR, không phải commit của PR (F10 R18). **Mọi** cấu hình `.aidev/` (workflows, `checks.yaml`, `policy.yaml`, `guards.yaml`, `roles.yaml`, `project.yaml`, kho memory) đọc từ commit này, không bao giờ đọc working tree. Ngoài session (danh sách workflow, Settings) dùng commit cấu hình của branch base mặc định ở lần fetch gần nhất. Trong mọi tài liệu, "đọc từ HEAD" đối với `.aidev/` nghĩa là commit cấu hình.
 - **Cấu hình nhóm** = bản `.aidev/` ở `origin/<baseBranch>`. Khi commit cấu hình khác bản nhóm (base local, fork, branch tính năng):
   - Loại **ràng buộc** (`policy.yaml`, `guards.yaml`, `project.yaml`) áp **hợp** của bản nhóm và bản ở commit cấu hình: bản local chỉ **thêm** được, không bớt được quy tắc của nhóm. Mục tiêu là dev không vô tình (hay cố ý, trên máy mình) tắt quy tắc nhóm chỉ bằng cách sửa file trên branch của mình.
   - Loại **chức năng** (workflows, checks, roles, memory, khối `pr` của `project.yaml`, §12.1) theo commit cấu hình; UI hiện nhãn "cấu hình khác bản nhóm".
@@ -880,7 +899,7 @@ Agent đổi cấu hình git dùng chung trong lúc chạy (F10 R2b): sau mỗi 
 | INV-07 | Check chạy trên cây sạch của commit (không có file chưa commit) |
 | INV-08 | Không có PR nào được tạo khi bước `policy` chưa pass hoặc chưa được người override |
 | INV-09 | Tổng usage của session (gồm con) không vượt budget quá một lượt agent (với cây `fanout`: quá một lần gọi model của mỗi con đang chạy) |
-| INV-10 | Approval, override, bỏ qua finding, thay đổi cấu hình chỉ đến từ command của UI (IPC); không có đường nào từ process agent |
+| INV-10 | Approval, override, bỏ qua finding, thay đổi cấu hình, đăng nhận xét lên PR (F10 R21) chỉ đến từ command của UI (IPC); không có đường nào từ process agent |
 | INV-11 | Không truy vấn nào đọc quá 500 bản ghi mỗi lần |
 | INV-12 | Mọi text từ agent/check ghi ra đĩa đã qua bộ che secret |
 | INV-13 | Với provider chặn được từng tool: không lần gọi Read/Glob/Grep/Write/Edit nào được thực thi trên đường dẫn thuộc danh sách nhạy cảm, hoặc ngoài worktree + `readAllow` khi `readScope: worktree` — **kể cả file được đọc gián tiếp khi Grep/Glob duyệt một thư mục**. Phần đọc gián tiếp chỉ kiểm được bằng test chạy provider thật (`AIDEV_REAL=1`); nâng phiên bản SDK phải chạy lại bộ test này |
@@ -892,7 +911,7 @@ Agent đổi cấu hình git dùng chung trong lúc chạy (F10 R2b): sau mỗi 
 | INV-19 | Không có hai lệnh git của engine cùng ghi vào phần dùng chung của một repo tại cùng một thời điểm; engine không bao giờ xoá file `.lock` của git |
 | INV-20 | Kho memory nhóm chỉ thay đổi qua commit memory do engine tạo, khớp đúng nội dung người đã duyệt; process agent không ghi được memory nhóm và không quyết được đề xuất. Nội dung memory đưa vào prompt chỉ lấy từ mục ở commit base của session (hoặc memory cá nhân) và luôn nằm trong khung dữ liệu |
 | INV-21 | Không lệnh nào khai báo trong `.aidev/` (check `run` / `setup`, guard `run`, lệnh tạo PR `pr.create`) được chạy khi đúng nội dung lệnh đó chưa được dev tin cậy trên máy này; lệnh đổi (do commit của bất kỳ ai) → phải tin cậy lại trước khi chạy (ngoại lệ duy nhất, ADR-020: chạy thử bản nháp `checks.yaml` mà dev vừa xác nhận đủ từng lệnh, cho đúng một lần chạy, F08 R15); không session nào được tạo từ workflow hay `prompt_file` của project, hay từ workflow của project có prompt gọi trực tiếp một file lệnh trong `.claude/commands`, khi đúng nội dung các file đó chưa được dev tin cậy trên máy này |
-| INV-22 | Không session nào được tạo từ một thẻ trên trạm tin khi người phụ trách chưa nhận đúng nội dung thẻ đó (yêu cầu, điều kiện xong, workflow, cỡ) trên chính máy này; việc nhận chỉ đến từ command của UI (F17, Phase 3) |
+| INV-22 | Không session nào được tạo từ một thẻ trên trạm tin khi người phụ trách chưa nhận đúng nội dung thẻ đó (yêu cầu, điều kiện xong, workflow, cỡ) trên chính máy này; việc nhận chỉ đến từ command của UI (F17, Phase 3). Session review một PR (F17 R21b) không làm thẻ nên không thuộc luật này; người bấm xem đúng chữ sẽ gửi trước khi tạo |
 | INV-23 | Dữ liệu app gửi tới trạm tin chỉ gồm các trường khai báo ở F17 §6, và mọi chữ đã qua bộ che secret; chưa nối trạm thì không có byte nào được gửi (F17, Phase 3) |
 | INV-24 | Tại mọi thời điểm, mỗi thẻ có tối đa một máy đang giữ; kết quả gửi bằng mã giữ cũ không đổi được trạng thái thẻ (F17, Phase 3) |
 

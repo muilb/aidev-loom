@@ -1,12 +1,13 @@
 # F07 — Step `review` (review chéo)
-Trạng thái: approved (Owner duyệt 2026-12-09)   Phase: 3   Liên quan: F06, F08, F14, F15, 02 §3.5, §3.8, §5, §5b, §10.3, ADR-003, ADR-010, spike S3, S10
+Trạng thái: approved (Owner duyệt 2026-12-09; §2 (session bắt đầu từ một PR, F10 R17), chờ Owner duyệt khi gộp PR)   Phase: 3   Liên quan: F06, F08, F14, F15, 02 §3.5, §3.8, §5, §5b, §10.3, ADR-003, ADR-010, spike S3, S10
 
 ## 1. Mục tiêu
 Một agent khác (mặc định model/vendor khác implementer) đối chiếu thay đổi với **yêu cầu, plan và spec/AC** của session, đọc diff và trả verdict có cấu trúc; findings quay về implementer.
 
 ## 2. Phạm vi
 - Trong: step type `review`, reviewer là bất kỳ provider nào có `structuredOutput: true` (v1: `codex`, `claude`), ngữ cảnh review (yêu cầu, plan, tài liệu trong repo), structured output, ngưỡng verdict, nhiều reviewer.
-- Ngoài: reviewer ghi file; review từng commit riêng.
+- Trong, từ F10 R17: session bắt đầu từ một PR. Khi đó `base` là điểm rẽ của PR, `checkedSha` là commit cuối của PR đã chốt, và không có implementer để so `diversity`. Bước `review` không cần biết điều này.
+- Ngoài: reviewer ghi file; review từng commit riêng; đăng nhận xét lên GitHub (F10 R21–R24).
 
 ## 3. User story
 - Là tác giả workflow, tôi muốn sau khi test pass thì GPT review; có finding major thì quay về implementer.
