@@ -11,13 +11,12 @@ import { visibleCode, visibleName } from '../../sessions/common/visibleText.ts';
 import { endText } from '../dry-run/RunResult.tsx';
 import { toEditorIssue } from '../editor/issue-text.ts';
 import { askedParams, fillParams, type UsedParam } from './sample-params.ts';
-import type { DraftRef } from './draft-ref.ts';
 import { type MappingState, useMapping } from './useMapping.ts';
 
 /** Khối AI trả về, đã đúng khuôn. */
 export interface AiDraft {
   /** Chỗ của khối trong chat. */
-  from?: DraftRef;
+  from?: { sessionId: string; stepRunId: string; turn: number };
   yaml: string;
   prompts: readonly WorkflowPromptDraft[];
   /** Bước → lý do, chữ của AI. */
