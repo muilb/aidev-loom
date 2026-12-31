@@ -248,6 +248,7 @@ interface StepContext<C> {
   cause: StepRunCause;                      // start | goto | request_changes | resume | retry_transient (§2.3)
   feedback?: Finding[];                     // finding open/reopened từ on_fail.feedback (có id, §10.3); không gồm dismissed
   humanFeedback?: { approvalId: string; comment: string };  // comment "Yêu cầu sửa" của approval khi chạy lại bước on_changes (§9, F09)
+  attachments?: { block: string; images: AgentImage[]; prompt?: string };  // F18 R12: chỉ bước đọc yêu cầu; `prompt` = bản có `block` ngay sau yêu cầu
   workspace?: WorkspaceHandle;
   agents: AgentGateway;                     // gọi agent theo role, đã áp budget + tool profile
   checks: CheckRunner; git: GitGateway;     // bước check dùng dạng CheckGateway: run + prepare(names) đọc checks.yaml ở commit cấu hình (§6.1); bước policy dùng CheckGateway.policy (PolicyPort, §8.2)
