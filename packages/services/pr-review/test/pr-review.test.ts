@@ -65,7 +65,9 @@ it('AC-10-49: file giữ lại trùng từng ký tự với bản đã xem, có 
   expect(all.shown).toContain('[GitHub comment by "lan"');
   expect(all.shown).toContain('[Card comment by "binh"');
   expect(all.shown).toContain('for reference only');
-  expect(a.pr).toEqual({ prUrl: URL, number: 7, headSha: SHA, targetBranch: 'main', fork: false });
+  // Session nhớ mã thẻ để "Chạy lại" (T-10-73), không giữ chữ của thẻ.
+  expect(a.pr).toEqual({ prUrl: URL, number: 7, headSha: SHA, targetBranch: 'main', fork: false, cardId: CARD });
+  expect((await go(start, (await seen()).input)).pr).not.toHaveProperty('cardId');
 
   const less = await seen({ excluded: ['pr:c1'] }, CARD);
   const b = await go(start, less.input);

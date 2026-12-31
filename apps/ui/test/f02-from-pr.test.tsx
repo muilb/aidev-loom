@@ -304,6 +304,18 @@ describe('Bắt đầu từ một PR (T-10-59)', () => {
     await blockedBy(/Cần đồng ý/);
   });
 
+  it('AC-17-62: "Chạy lại" session mở từ thẻ → đọc lại PR kèm thẻ; thẻ không còn "Chờ review" với PR này thì báo về thẻ, không bắt đầu được', async () => {
+    const cardId = '01J0000000000000000000000C';
+    const options = rerunOptions({
+      projectId: FAKE_PROJECT_IDS.webShop, workflow: { id: 'review-pr', title: 'Review PR', source: 'built-in', hash: 'a'.repeat(64) }, request: 'Review PR #12', params: {},
+      fromPr: { prUrl: `${FAKE_PR_REPO}/12`, number: 12, headSha: 'c'.repeat(40), cardId },
+    });
+    const { calls } = await open({ dialog: options });
+    expect((await screen.findByRole('alert')).textContent).toContain('thẻ không còn "Chờ review"');
+    expect(calls('pr.source')).toEqual([{ projectId: FAKE_PROJECT_IDS.webShop, prUrl: `${FAKE_PR_REPO}/12`, cardId }]);
+    expect(start().getAttribute('aria-disabled')).toBe('true');
+  });
+
   it.each([
     ['chọn PR khác', async (user: ReturnType<typeof userEvent.setup>) => {
       await user.click(screen.getByRole('button', { name: 'Chọn PR khác' }));
