@@ -17,6 +17,7 @@ const CODES = [
   'prompt_not_found', 'prompt_too_large', 'prompts_too_large', 'role_undeclared', 'role_capability', 'role_instructions_invalid', 'roles_file_invalid', 'provider_cannot_write', 'team_restricted',
   'check_unknown', 'checks_missing', 'checks_invalid', 'checks_unsupported_major', 'checks_need_project', 'agent_needs_project', 'requires_unmet',
   'constraints_invalid', 'project_unreadable',
+  'bad_pattern', 'ai_model', 'ai_policy', 'ai_budget', 'ai_pr_without_check', 'ai_pr_without_approval',
 ];
 /** Các mã kèm chi tiết của engine. */
 const WITH_DETAIL = ['yaml_syntax', 'schema', 'invalid_with', 'checks_invalid', 'requires_unmet', 'constraints_invalid'];

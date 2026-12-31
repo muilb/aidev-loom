@@ -1,7 +1,7 @@
 // `workflow.validate` ở engine giả (F05 R4, R11; T-05-29). Không parse YAML: chỉ đọc các dòng viết theo kiểu của `yamlOf`, đủ để có vài
 // lỗi thường gặp với đúng mã, mức và dòng của `workflow-library/src/validate.ts`, `project-check.ts`. Gợi ý lấy tên gần nhất theo chữ chung.
 import {
-  ApiFailure, apiError, evalWhen, parseWhen, validateSessionInput, WORKFLOW_STEP_TYPES, type ApiOutput, type ApiParsedInput, type PreviewStep, type WorkflowDraftIssue,
+  aiDraftProblems, ApiFailure, apiError, evalWhen, parseWhen, validateSessionInput, WORKFLOW_STEP_TYPES, type ApiOutput, type ApiParsedInput, type PreviewStep, type Workflow, type WorkflowDraftIssue,
 } from '@aidev/contracts';
 import { labelsOf, parseSteps } from './dry-run/fake-yaml.ts';
 import { fileKey, readField } from './editor/yaml-text.ts';
@@ -16,6 +16,8 @@ export interface FakeValidateOptions {
   /** File prompt có trên đĩa. */
   hasPrompt(path: string): boolean;
 }
+
+const NO_CAP = { tokens: null, turns: null, minutes: null };
 
 interface FakeLine {
   text: string;
@@ -103,7 +105,19 @@ export function fakeValidate(d: ApiParsedInput<'workflow.validate'>, o: FakeVali
   if (d.source !== 'built-in' && lines.some(({ text }) => /^policy:/.test(text))) {
     issues.push({ severity: 'error', code: 'policy_unsupported', path: ['policy'], line: lines.find(({ text }) => /^policy:/.test(text))?.no ?? 1, column: 1, message: 'chưa hỗ trợ policy cấp workflow, hãy bỏ trường này' });
   }
+  // Luật riêng cho bản do AI viết: dùng đúng hàm của engine trên những trường đọc được ở đây.
+  const raws = steps.map((b, i) => ({ id: ids[i] ?? '', uses: valueOf(b, 'uses')?.raw ?? '', when: valueOf(b, 'when')?.raw, on_fail: valueOf(b, 'on_fail')?.raw, profile: valueOf(b, 'profile')?.raw, line: b[0]?.no ?? 1 }));
+  if (d.author === 'ai') {
+    const read = raws.map(({ id: step, uses, when, on_fail }) => ({ id: step, uses, with: {}, ...(when === undefined ? {} : { when }), ...(on_fail === 'continue' ? { on_fail } : {}) })) as Workflow['steps'];
+    for (const p of aiDraftProblems({ steps: read }, NO_CAP)) issues.push({ severity: 'error', code: p.code, path: p.path, line: raws[Number(p.path[1])]?.line ?? 1, column: 1, message: p.code });
+  }
+  const having = (has: (r: (typeof raws)[number]) => boolean) => raws.filter(has).map((r) => r.id);
+  const grants = {
+    edits: having((r) => r.profile === 'workspace-write'), prs: having((r) => r.uses === 'git.pr'), approvals: having((r) => r.uses === 'approval'),
+    promptFiles: [...new Set(steps.flatMap((b) => valueOf(b, 'prompt_file')?.raw ?? []))],
+  };
   return {
+    grants,
     issues: issues.sort((a, b) => rank(a) - rank(b) || a.line - b.line), steps: previewOf(d.yaml), params: paramsOf(d.yaml), labels: Object.fromEntries(parseSteps(d.yaml).flatMap((s) => (s.decide ? [[s.id, labelsOf(s)]] : []))),
   };
 }
