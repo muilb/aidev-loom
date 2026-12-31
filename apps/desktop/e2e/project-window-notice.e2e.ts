@@ -8,7 +8,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { type ElectronApplication, type Page, expect, test } from '@playwright/test';
 import { call, cleanupTmp, launch, prepare, repoWithRemote, tmp } from './packaged.ts';
-import { MAIN, close, icon, openProject, projectPage, shown } from './project-window.ts';
+import { MAIN, close, icon, openProject, openedPage, shown } from './project-window.ts';
 
 const SCRIPT = `schema: aidev/fake-script@1
 steps:
@@ -144,8 +144,7 @@ test('AC-16-21, AC-16-20, AC-16-19, AC-16-25, AC-16-22: bấm thông báo → đ
   app.process().once('exit', () => (exited = true));
   try {
     await expect.poll(() => shown(app), { timeout: 60_000 }).toEqual([MAIN, SHOP].sort());
-    const shop = projectPage(app, shopId);
-    if (!shop) throw new Error('thiếu cửa sổ project');
+    const shop = await openedPage(app, shopId);
     await expect(shop.getByRole('heading', { level: 2, name: TITLE_SHOP })).toBeVisible();
     await expect(win.getByRole('heading', { level: 2, name: TITLE_API })).toBeVisible();
 
