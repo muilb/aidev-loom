@@ -7,7 +7,7 @@ import { DecisionBudgetSchema, DecisionUsageTotalsSchema } from '../decide.ts';
 import { MemoryUsageTotalsSchema } from '../memory.ts';
 import { SessionFailReasonSchema, SessionStateSchema, WaitingForSchema } from '../session.ts';
 import { ParamsSchema, StepIdSchema, WorkflowIdSchema, WorkflowSourceSchema } from '../workflow.ts';
-import { AidevBranchSchema, BaseBranchSchema } from '../workspace.ts';
+import { AidevBranchSchema, BaseBranchSchema, PrStartSchema } from '../workspace.ts';
 import { CommitShaSchema } from './trust.ts';
 import { AgentChoiceSchema, ProviderIdSchema } from './endpoint.ts';
 
@@ -148,6 +148,8 @@ export const SessionDetailSchema = z.strictObject({
   pendingApprovalId: IdSchema.nullable().optional(),
   /** Đính kèm của yêu cầu; với chat là của mọi tin, mới nhất trước (F18 §6, R20). Vắng = không có. */
   attachments: z.array(AttachmentRefSchema).min(1).max(ATTACHMENT_LIMITS.listed).optional(),
+  /** Session bắt đầu từ PR (F10 R17): "Chạy lại" mở lại màn chọn với PR đó, và màn session biết PR đã có commit mới chưa. Vắng = không phải. */
+  fromPr: PrStartSchema.pick({ prUrl: true, number: true, headSha: true }).optional(),
 }).refine((s) => s.agentUnscoped === undefined || s.agent !== null, { message: 'unscoped_needs_agent', path: ['agentUnscoped'] });
 export type SessionDetail = z.infer<typeof SessionDetailSchema>;
 
