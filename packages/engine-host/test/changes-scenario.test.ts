@@ -12,7 +12,7 @@ const TOKEN = `ghp_${'a1B2'.repeat(9)}`;
 it('AC-06-49, AC-06-50: lần đầu có diff cả session, file nhạy cảm chỉ có tên; lần hai chỉ có phần sửa và tên file chưa commit', { timeout: 60_000 }, async () => {
   const s = await scenario({
     files: () => ({}), workflows: { rieng: [agentStep(), commitStep(), agentStep('ghi'), soat('round')] },
-    agent: (t) => {
+    agent: (t): Record<string, string> | undefined => {
       if (t.step === 'code') return t.attempt === 1 ? { 'a.ts': `export const lanMot = '${TOKEN}';\n`, 'config/key.pem': 'khoá riêng\n' } : { 'b.ts': 'export const lanHai = 2;\n' };
       return t.step === 'ghi' ? { 'nhap.ts': `// ${t.attempt}\n` } : undefined;
     },
