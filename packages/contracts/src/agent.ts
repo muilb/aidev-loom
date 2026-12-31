@@ -207,6 +207,8 @@ export const AgentEventSchema = z.discriminatedUnion('type', [
     retryable: z.boolean(),
     /** Chỉ cho `rate_limited` (02 §5). */
     retryAfterMs: tokens.optional(),
+    /** Chỉ cho `quota`: lúc dùng lại được (epoch ms) theo hãng báo; vắng = hãng không báo (F04 R9b). */
+    availableAt: tokens.optional(),
   }),
 ]);
 export type AgentEvent = z.infer<typeof AgentEventSchema>;
@@ -373,12 +375,14 @@ export interface AgentProvider extends Partial<ProviderSessionFiles>, Partial<Pr
   run(input: AgentRunInput): AsyncIterable<AgentEvent>;
 }
 
-export function agentError(code: AgentErrorCode, message: string, retryAfterMs?: number): AgentEventOf<'error'> {
+/** `availableAt` chỉ giữ ở `quota`, `retryAfterMs` chỉ giữ ở `rate_limited`. */
+export function agentError(code: AgentErrorCode, message: string, retryAfterMs?: number, availableAt?: number): AgentEventOf<'error'> {
   return {
     type: 'error',
     code,
     message: redactSecrets(message),
     retryable: RETRYABLE_ERROR_CODES.includes(code),
     ...(retryAfterMs !== undefined && code === 'rate_limited' ? { retryAfterMs: Math.max(0, Math.round(retryAfterMs)) } : {}),
+    ...(availableAt !== undefined && code === 'quota' ? { availableAt: Math.max(0, Math.round(availableAt)) } : {}),
   };
 }
