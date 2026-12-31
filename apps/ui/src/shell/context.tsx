@@ -163,7 +163,7 @@ export function useShortcutCommand(id: string, run: () => void): void {
   useEffect(() => {
     runRef.current = run;
   });
-  useEffect(() => registerCommand(id, () => runRef.current()), [id, registerCommand]);
+  useEffect(() => { return registerCommand(id, () => runRef.current()); }, [id, registerCommand]);
 }
 
 /** Nội dung sidebar của màn (R2 cột "Sidebar"). Render qua portal vào vùng sidebar của khung. */

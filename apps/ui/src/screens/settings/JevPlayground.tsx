@@ -163,7 +163,7 @@ export function JevPlayground({ points, disabled, settingsKey }: { points: Decis
   const engine = useEngine();
   const [draft, setDraft] = useState<PlaygroundDraft>(EMPTY_DRAFT);
   const test = useMutation({ mutationFn: (input: ApiInput<'decision.test'>) => engine.call('decision.test', input) });
-  useEffect(() => test.reset(), [settingsKey]);
+  useEffect(() => void test.reset(), [settingsKey]);
   const { input, errors } = buildTest(draft);
   // Lỗi chỉ hiện sau khi đã gõ gì đó: form trống lúc mở không đỏ cả trang.
   const shown = draft === EMPTY_DRAFT ? new Set<PlaygroundError>() : errors;

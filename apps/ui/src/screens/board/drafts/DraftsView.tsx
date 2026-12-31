@@ -61,7 +61,7 @@ function useDraftFacts(projectId: string) {
 export function DraftsView({ projectId, drafts: { source, cards, latest, version }, create, onClose }: DraftsViewProps) {
   const { t, i18n } = useTranslation('f17');
   const title = useRef<HTMLHeadingElement>(null);
-  useEffect(() => title.current?.focus({ preventScroll: true }), []);
+  useEffect(() => void title.current?.focus({ preventScroll: true }), []);
   const facts = useDraftFacts(projectId);
   const stored = useDraft<DraftEdits>(editsKey(projectId, source, version), NO_EDITS);
   const problemText = useProblemTexts();
