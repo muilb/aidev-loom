@@ -1,4 +1,4 @@
-// Db (contracts) cho test kernel bằng `node:sqlite` — kernel không được import adapters/store (01 §3.1).
+// Db (contracts) cho test bằng `node:sqlite` — `event-log` và `kernel` không được import adapters/store (01 §3.1).
 // Bảng `events` chép đúng migration 001 (cột, trigger chỉ-ghi-thêm); test tích hợp với migration thật nằm ở engine-host.
 import { DatabaseSync } from 'node:sqlite';
 import type { Db, DbStatement } from '@aidev/contracts';

@@ -1,6 +1,8 @@
+import * as eventLog from '@aidev/event-log';
 import * as guard from '@aidev/guard';
 import { describe, expect, it } from 'vitest';
 import type {
+  AuditAnchor, AuditErrorCode, BreakReason, Emit, EventBus, EventInput, EventListener, EventLog, EventLogOptions, EventRow, Keyring, Verifier, VerifyResult,
   GuardCall, GuardHost, GuardInput, GuardScriptHost, GuardSpec, GuardTrust, GuardVerdict, SessionGuards, SessionGuardsOptions, ShellDialect,
   ShellInspection, ShellInspector, SnapshotGuard, ToolGuardOptions,
 } from '../src/index.ts';
@@ -11,6 +13,14 @@ export type GuardTypes = [
   GuardCall, GuardHost, GuardInput, GuardScriptHost, GuardSpec, GuardTrust, GuardVerdict, SessionGuards, SessionGuardsOptions, ShellDialect,
   ShellInspection, ShellInspector, SnapshotGuard, ToolGuardOptions,
 ];
+/** Như trên, cho phần ghi event. */
+export type EventTypes = [
+  AuditAnchor, AuditErrorCode, BreakReason, Emit, EventBus, EventInput, EventListener, EventLog, EventLogOptions, EventRow, Keyring, Verifier, VerifyResult,
+];
+const EVENT_VALUES = [
+  'AuditError', 'auditApiError', 'auditUnavailable', 'canonical', 'computeHash', 'computeMac', 'createEventBus', 'createEventLog', 'createVerifier',
+  'encodeEvent', 'EVENT_FIELD_MAX_BYTES', 'EVENT_TEXT_CUT', 'eventList', 'eventText', 'readEventRows', 'rotationProof', 'toKeyring', 'verifyEvents',
+] as const;
 const GUARD_VALUES = [
   'createDenyRules', 'createSessionGuards', 'createToolGuard', 'GUARD_GRACE_MS', 'hostGuardEnv', 'sensitiveName', 'sensitiveRepoPath', 'STRUCTURED_OUTPUT_TOOL',
 ] as const;
@@ -44,6 +54,12 @@ describe('@aidev/kernel', () => {
   it('ADR-038: phần guard vẫn lấy được qua lõi, đủ và đúng tên', () => {
     expect(Object.keys(guard).sort()).toEqual([...GUARD_VALUES].sort());
     for (const name of GUARD_VALUES) expect(kernel[name], name).toBe(guard[name]);
+  });
+
+  it('ADR-038: phần ghi event vẫn lấy được qua lõi, đủ và đúng tên; `toView` chỉ lõi dùng nên không xuất ra', () => {
+    expect(Object.keys(eventLog).sort()).toEqual([...EVENT_VALUES, 'toView'].sort());
+    for (const name of EVENT_VALUES) expect(kernel[name], name).toBe(eventLog[name]);
+    expect(kernel).not.toHaveProperty('toView');
   });
 
   it('ADR-013 §1: export hàm thuần cho package dịch vụ, không export module dịch vụ', () => {

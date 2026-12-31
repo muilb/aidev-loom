@@ -502,6 +502,12 @@ importers:
         specifier: 0.28.2
         version: 0.28.2
 
+  packages/event-log:
+    dependencies:
+      '@aidev/contracts':
+        specifier: workspace:*
+        version: link:../contracts
+
   packages/guard:
     dependencies:
       '@aidev/contracts':
@@ -513,6 +519,9 @@ importers:
       '@aidev/contracts':
         specifier: workspace:*
         version: link:../contracts
+      '@aidev/event-log':
+        specifier: workspace:*
+        version: link:../event-log
       '@aidev/guard':
         specifier: workspace:*
         version: link:../guard

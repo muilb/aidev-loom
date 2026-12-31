@@ -9,7 +9,7 @@ import {
   type Workflow, type WorkflowSource,
 } from '@aidev/contracts';
 import type { SnapshotGuard } from '@aidev/guard';
-import { canonical } from '../events/index.ts';
+import { canonical } from '@aidev/event-log';
 import { withPolicySteps } from './policy-gate.ts';
 import type { ReadScopeInfo, ResolveSkip, SnapshotScope, SnapshotSlot, SnapshotSlotKey, SnapshotSources } from '../session/runtime.ts';
 

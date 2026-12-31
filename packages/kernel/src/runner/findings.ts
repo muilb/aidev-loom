@@ -2,7 +2,7 @@
 // lõi chạy phần ghi trong transaction kết quả bước (INV-03, INV-18). Engine-host nối (T-06-12); chưa nối → bỏ qua
 // (không tính vòng đời, không có feedback).
 import type { Db, Finding, FindingSource } from '@aidev/contracts';
-import type { Emit } from '../events/index.ts';
+import type { Emit } from '@aidev/event-log';
 import type { StepRunRow } from './step-runs.ts';
 
 /** Phần ghi do dịch vụ đưa vào, lõi chạy trong transaction của mình; `conflict` → rollback (kiểu chung với F09). */
