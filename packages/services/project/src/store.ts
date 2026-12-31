@@ -37,6 +37,10 @@ export interface ProjectMeta {
   trustedWorkflowFiles: WorkflowTrustFile[];
   /** Gỡ khỏi app (F12 R4): dòng giữ lại để session cũ vẫn xem được. */
   removedAt: number | null;
+  /** Project thêm lúc `origin` không trả lời nên `baseBranch` là đoán; còn `true` thì lần nối được tới sẽ hỏi lại (T-12-69). */
+  baseUnconfirmed: boolean;
+  /** Branch mặc định `origin` trả lời lúc hỏi lại, khác `baseBranch`; người dùng chọn đổi hay giữ thì về null. */
+  suggestedBase: string | null;
   /** Lần fetch base lỗi gần nhất, xoá khi fetch lại được (F10 R1c): khác null → badge "base có thể cũ" (R22). */
   fetchFailedAt: number | null;
   /** Phần sức khoẻ do `service-config` tính ở lần `projects.health` gần nhất (T-12-44); null = chưa đọc. */
@@ -55,7 +59,7 @@ export interface ProjectRow {
 
 const EMPTY_META: ProjectMeta = {
   remote: null, baseBranch: null, lastFetchAt: null, fetchedBase: null, identity: null, trustedCommandsHash: null, currentCommandsHash: null,
-  trustedCommands: [], currentCommands: [], configSha: null, currentTeamGuards: [], trustedTeamGuards: [], teamUnreadable: null, trustedWorkflowFiles: [], removedAt: null, fetchFailedAt: null, configHealth: null,
+  trustedCommands: [], currentCommands: [], configSha: null, currentTeamGuards: [], trustedTeamGuards: [], teamUnreadable: null, trustedWorkflowFiles: [], removedAt: null, baseUnconfirmed: false, suggestedBase: null, fetchFailedAt: null, configHealth: null,
   settings: DEFAULT_PROJECT_SETTINGS,
 };
 
@@ -199,6 +203,7 @@ export function toProject(row: ProjectRow): Project {
     trust: trustOf(row),
     health: healthOf(row),
     settings: structuredClone(m.settings),
+    ...(m.suggestedBase !== null && m.suggestedBase !== m.baseBranch ? { suggestedBase: m.suggestedBase } : {}),
   });
 }
 
@@ -208,11 +213,11 @@ export const isUsable = (row: ProjectRow): boolean => ProjectSchema.safeParse(to
 /**
  * Meta sau khi đổi base. Không đặt lại `lastFetchAt`: `configRef` dùng nó để chọn `origin/<base>` (tập lệnh tin cậy, cấu
  * hình), đặt lại thì project đã tin cậy thành "cần tin cậy lại" tới khi fetch. Base mới chưa fetch được biết qua
- * `fetchedBase` (khác `baseBranch`).
+ * `fetchedBase` (khác `baseBranch`). Người dùng đã chọn branch, kể cả giữ branch đang dùng, thì thôi nhắc (T-12-69).
  */
 export function withBaseBranch(meta: ProjectMeta, baseBranch: string | undefined): ProjectMeta {
-  if (baseBranch === undefined || baseBranch === meta.baseBranch) return meta;
-  return { ...meta, baseBranch };
+  if (baseBranch === undefined) return meta;
+  return { ...meta, baseBranch, baseUnconfirmed: false, suggestedBase: null };
 }
 
 /** Phần meta ghi từ một lần đọc tập lệnh (đăng ký, đọc lại, cổng tạo session). */

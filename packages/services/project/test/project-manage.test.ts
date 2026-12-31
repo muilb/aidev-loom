@@ -65,7 +65,7 @@ describe('service-project — projects.list (F12 R22)', () => {
     ['tên branch quá 255 ký tự', { baseBranch: 'x'.repeat(256) }, { baseBranch: null }],
     ['tên người dùng git quá 200 ký tự', { identity: { name: 'x'.repeat(201), email: 'a@example.invalid' } }, { identity: { name: 'x'.repeat(200), email: 'a@example.invalid' } }],
     ['địa chỉ remote quá 2 048 ký tự', { remote: LONG_URL }, { remote: LONG_URL.slice(0, 2_048) }],
-    ['sai kiểu', { baseBranch: 7, remote: {}, identity: 'x', lastFetchAt: 'hôm qua', configHealth: { requiresUpdate: 'có' } }, { baseBranch: null, remote: null, identity: null, lastFetchAt: null }],
+    ['sai kiểu', { baseBranch: 7, remote: {}, identity: 'x', lastFetchAt: 'hôm qua', suggestedBase: 'x'.repeat(256), configHealth: { requiresUpdate: 'có' } }, { baseBranch: null, remote: null, identity: null, lastFetchAt: null }],
   ])('dữ liệu đã lưu có %s → chỉ sửa giá trị đó ở bản trả ra, cả hai project vẫn hiện, vẫn sửa được', async (_n, bad, shown) => {
     const a = await setup();
     await env.call('project.register', { path: B });
