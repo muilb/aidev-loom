@@ -1,7 +1,7 @@
 // Bắt đầu session từ một PR: khai báo và chữ gửi cho agent (F10 R17–R20; T-10-55).
 import { describe, expect, it } from 'vitest';
 import {
-  FromPrInputSchema, pinConfigSha, PR_SOURCE_LIMITS, type PrSource, prSourceHashInput, prSourceItemId, PrSourceSchema, prSourceText, SessionCreateInputSchema, WorkspacePinSchema,
+  FromPrInputSchema, pinConfigSha, pinStartSha, PR_SOURCE_LIMITS, type PrSource, prSourceHashInput, prSourceItemId, PrSourceSchema, prSourceText, SessionCreateInputSchema, WorkspacePinSchema,
 } from '../src/index.ts';
 
 const AT = Date.UTC(2026, 11, 31, 2, 3);
@@ -138,6 +138,7 @@ it('AC-10-46: commit cấu hình là của branch base project khi bắt đầu 
   const fromPr = { prUrl: url, number: 12, headSha: 'c'.repeat(40), targetBranch: 'phat-hanh', fork: true, configSha: 'd'.repeat(40) };
   expect(pinConfigSha(WorkspacePinSchema.parse(pin))).toBe(pin.baseSha);
   expect(pinConfigSha(WorkspacePinSchema.parse({ ...pin, fromPr }))).toBe(fromPr.configSha);
+  expect([pin, { ...pin, fromPr }].map((p) => pinStartSha(WorkspacePinSchema.parse(p)))).toEqual([pin.baseSha, fromPr.headSha]);
   expect(WorkspacePinSchema.safeParse({ ...pin, fromPr, continues: { prUrl: url, branch: 'aidev/an/1-a', sha: pin.baseSha } }).success).toBe(false);
 });
 

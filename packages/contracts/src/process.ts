@@ -99,6 +99,8 @@ export interface WorktreeAddRequest {
   sparse?: readonly string[];
   /** Repo có `.gitmodules` → `submodule update --init --recursive`. */
   submodules?: boolean;
+  /** Để file LFS ở dạng con trỏ, không tải nội dung (F10 R18). */
+  skipLfs?: boolean;
   signal?: AbortSignalLike;
 }
 
