@@ -1,11 +1,10 @@
 // Bảng "bước cũ → bước mới" của bản nháp (F05 R13, AC-05-24; T-05-50): app tự kiểm bằng mục lục đọc ở commit cấu hình, không dựa vào lời AI.
-import { mappingProblems, type PreviewStep, REPO_OUTLINE_LIMITS, unusedParts, type UnusedPart, type WorkflowMapProblem } from '@aidev/contracts';
+import { mappingProblems, type PreviewStep, REPO_OUTLINE_LIMITS, unusedParts, type UnusedPart, type WorkflowDraftBlock, type WorkflowMapProblem } from '@aidev/contracts';
 import { useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { engineQuery } from '../../../dialogs/new-session/hooks.ts';
 import { useEngine } from '../../../engine/EngineProvider.tsx';
 import { visibleCode, visibleName } from '../../sessions/common/visibleText.ts';
-import type { AiDraft } from './useDraftReview.ts';
 
 export interface MappingState {
   /** Mỗi chỗ sai một câu; rỗng khi chưa đọc xong mục lục. */
@@ -17,7 +16,7 @@ export interface MappingState {
   retry(): void;
 }
 
-export function useMapping(projectId: string, { mapping }: AiDraft, steps: readonly PreviewStep[] | null): MappingState {
+export function useMapping(projectId: string, { mapping }: { mapping: Pick<WorkflowDraftBlock, 'map' | 'added' | 'fit'> }, steps: readonly PreviewStep[] | null): MappingState {
   const { t } = useTranslation('f05');
   const engine = useEngine();
   const paths = [...new Set(mapping.map.flatMap((r) => r.source?.path ?? []))].slice(0, REPO_OUTLINE_LIMITS.pick);
