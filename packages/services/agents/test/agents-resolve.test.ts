@@ -246,18 +246,30 @@ describe('service-agents — agent.testModel (AC-12-33 phía engine)', () => {
     const deleted: (readonly string[])[] = [];
     const errors: unknown[] = [];
     const run = () => testModel(env.services as never, { provider: 'claude', model: 'opus' }, 1000, (e) => errors.push(e));
+    let bytes = 9;
+    claude.sessionFilesSize = () => Promise.resolve({ bytes });
     claude.deleteSessionFiles = (ids) => (deleted.push(ids), Promise.resolve({ deleted: 1 }));
     claude.script = [{ type: 'done', sdkSessionId: 'phien-thu', finalText: 'OK' }];
     expect(await run()).toMatchObject({ ok: true });
-    expect(deleted).toEqual([['phien-thu']]);
+    await expect.poll(() => deleted).toEqual([['phien-thu']]);
+    expect(errors).toEqual([]);
 
-    claude.deleteSessionFiles = () => Promise.reject(new Error('không xoá được'));
+    // Như Codex: xoá hỏng thì đếm 0 chứ không ném lỗi.
+    claude.deleteSessionFiles = () => Promise.resolve({ deleted: 0 });
     expect(await run()).toMatchObject({ ok: true });
-    await expect.poll(() => errors).toEqual([new Error('không xoá được')]);
+    await expect.poll(() => errors.map(String)).toEqual([expect.stringContaining('không xoá được file phiên')]);
 
-    claude.deleteSessionFiles = (ids) => (deleted.push(ids), Promise.resolve({ deleted: 1 }));
+    // Provider không lưu phiên nên không có file: không gọi xoá, không ghi nhật ký.
+    bytes = 0;
+    claude.deleteSessionFiles = (ids) => (deleted.push(ids), Promise.resolve({ deleted: 0 }));
+    expect(await run()).toMatchObject({ ok: true });
+    await new Promise((r) => setTimeout(r, 20));
+    expect([deleted.length, errors.length]).toEqual([1, 1]);
+
+    bytes = 9;
     claude.script = [{ type: 'error', code: 'model_unavailable', message: 'x', retryable: false }];
     expect(await run()).toMatchObject({ ok: false });
+    await new Promise((r) => setTimeout(r, 20));
     expect(deleted).toHaveLength(1);
   });
 

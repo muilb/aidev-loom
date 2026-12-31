@@ -2,7 +2,7 @@
 // Không công cụ (`profile: none`), không lưu phiên (Codex vẫn ghi file phiên → xoá đúng file đó khi thử xong, F06 R17), 1 lượt, có hạn giờ. Không thuộc project nào nên theo phạm vi đọc cấp app:
 // provider không ép được phạm vi đọc chỉ thử được khi app `unrestricted` (cùng luật với resolve, 02 §7.3, T-06-32).
 import os from 'node:os';
-import { type AgentErrorCode, type ApiOutput, redactSecrets } from '@aidev/contracts';
+import { type AgentErrorCode, type AgentProvider, type ApiOutput, redactSecrets } from '@aidev/contracts';
 import { type KernelServices, type ProviderRegistry, scopeRefusal } from '@aidev/kernel';
 import { createSettingsStore } from '@aidev/service-settings';
 
@@ -13,6 +13,12 @@ type Out = ApiOutput<'agent.testModel'>;
 
 function failed(code: AgentErrorCode, message: string, latencyMs = 0, model: string | null = null): Out {
   return { ok: false, model, latencyMs, error: { code, message: redactSecrets(message).slice(0, 2000) }, usage: null };
+}
+
+/** Xoá file phiên của lượt thử. Provider báo xoá hỏng bằng số đếm, không ném lỗi; không có file nào (Claude không lưu phiên) thì không phải lỗi. */
+async function dropSession(p: AgentProvider, id: string): Promise<void> {
+  if (!p.sessionFilesSize || !p.deleteSessionFiles || (await p.sessionFilesSize([id])).bytes === 0) return;
+  if ((await p.deleteSessionFiles([id])).deleted === 0) throw new Error(`provider ${p.manifest.id} không xoá được file phiên của lượt thử model`);
 }
 
 export async function testModel(
@@ -56,6 +62,6 @@ export async function testModel(
   } finally {
     clearTimeout(timer);
     // Không chờ: lệnh xoá của Codex có thể chạy lâu, kết quả thử thì đã có.
-    if (opened) void provider.deleteSessionFiles?.([opened]).catch(onError);
+    if (opened) void dropSession(provider, opened).catch(onError);
   }
 }
