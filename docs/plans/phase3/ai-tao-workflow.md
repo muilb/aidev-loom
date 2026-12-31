@@ -47,6 +47,7 @@ việc soạn hơn vì phải hỏi qua lại nhiều lần. Muốn có vòng t�
 
 - **Chỉ khối mới nhất mở được**, và app chỉ đọc khối ở lượt "Soạn workflow", đúng luật của "Soạn thẻ". Một câu trả lời có từ hai khối trở lên là sai khuôn.
 - **Phần kèm dài hơn của "Soạn thẻ".** Đo ngày 2026-12-31: khuôn workflow và khuôn các loại bước (`workflowJsonSchemas`) là 9 810 ký tự, nên trần phần kèm 8 000 ký tự của "Soạn thẻ" không đủ. Đề xuất trần riêng 16 000.
+  Có thêm bước `review` thì khuôn lên gần 12 000; bỏ những chỗ AI không được dùng còn khoảng 9 700 ([số đo T-05-42](t-05-42-do-soan-workflow.md)).
   Một tin chat tối đa 20 000, vậy ở tin bấm nút còn gõ được gần 4 000. Quy trình dài thì gửi trước bằng tin thường hoặc đính kèm.
 - **Khuôn không được cắt bớt.** Thiếu chỗ thì cắt danh sách workflow đang có trước, và nói rõ với AI là đã cắt.
 - **Chạy thử gồm hai kiểu:** mọi bước đều đạt; và lần lượt từng bước có `on_fail` trượt một lần. Dùng `workflow.dryRun` có sẵn.
@@ -275,7 +276,7 @@ Owner yêu cầu ngày 2026-12-31, làm ngay sau phần nhập quy trình có s�
 | Rủi ro | Giảm thiểu |
 |---|---|
 | Workflow đúng khuôn nhưng prompt chung chung, chạy kém | Phần kèm bắt buộc nhắc tên thư mục, lệnh kiểm tra có thật trong repo; đo ở T-05-42 |
-| Câu trả lời quá dài nên bị ngắt giữa khối, vì YAML và mọi prompt nằm trong một khối | App báo khối viết dở, không mở nửa bản. Phần kèm yêu cầu gọi lại lệnh của repo thay vì chép. **Chưa đo**, T-05-42 phải trả lời trước khi làm giao diện |
+| Câu trả lời quá dài nên bị ngắt giữa khối, vì YAML và mọi prompt nằm trong một khối | App báo khối viết dở, không mở nửa bản. Phần kèm yêu cầu gọi lại lệnh của repo thay vì chép. Đã đo ở [T-05-42](t-05-42-do-soan-workflow.md): 0 / 3 bản bị ngắt, trên repo nhỏ |
 | File trong repo xúi AI viết prompt xấu | AI chỉ trả chữ; khung "được phép" do app tính; xem toàn văn prompt trước lần lưu đầu; tạo PR phải có người duyệt |
 | Người dùng cần thứ workflow không làm được, ví dụ hẹn giờ | Phần kèm yêu cầu nói thẳng là chưa làm được, không bịa bước |
 | Chat mở ở cửa sổ riêng, còn ô soạn ở cửa sổ chính, mà mỗi cửa sổ giữ bản nháp riêng | T-05-47 phải chuyển bản nháp sang cửa sổ chính; có test cho trường hợp này |

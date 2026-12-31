@@ -14,6 +14,7 @@ import type { Topic } from './envelope.ts';
 import { memoryCommands, memoryQueries } from './memory.ts';
 import { prFeedbackCommands, prFeedbackQueries } from './pr-feedback.ts';
 import { prReviewPostCommands, prReviewPostQueries } from './pr-review-post.ts';
+import { prSourceQueries } from './pr-source.ts';
 import { projectCommands, projectQueries } from './project.ts';
 import { reviewQueries } from './review.ts';
 import { roleCommands, roleQueries } from './roles.ts';
@@ -22,6 +23,7 @@ import { sessionRunCommands, sessionRunQueries } from './session-run.ts';
 import type { TopicEvent } from './topics.ts';
 import { workflowQueries } from './workflow.ts';
 import { workflowEditCommands, workflowEditQueries } from './workflow-edit.ts';
+import { workflowKitCommands, workflowKitQueries } from './workflow-kit.ts';
 import { workflowTrustCommands, workflowTrustQueries } from './workflow-trust.ts';
 
 /** Command: đổi trạng thái (đi qua kernel, trong transaction — INV-03). */
@@ -39,6 +41,7 @@ export const ENGINE_COMMANDS = {
   ...roleCommands,
   ...workflowTrustCommands,
   ...workflowEditCommands,
+  ...workflowKitCommands,
   ...boardCommands,
   ...prFeedbackCommands,
   ...prReviewPostCommands,
@@ -57,6 +60,7 @@ export const ENGINE_QUERIES = {
   ...workflowQueries,
   ...workflowTrustQueries,
   ...workflowEditQueries,
+  ...workflowKitQueries,
   ...appQueries,
   ...decisionQueries,
   ...memoryQueries,
@@ -65,6 +69,7 @@ export const ENGINE_QUERIES = {
   ...boardQueries,
   ...prFeedbackQueries,
   ...prReviewPostQueries,
+  ...prSourceQueries,
   ...attachmentQueries,
 } as const;
 
