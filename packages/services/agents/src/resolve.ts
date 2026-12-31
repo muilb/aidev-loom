@@ -6,7 +6,7 @@ import {
   AGENT_ROLES, DEFAULT_ROLE_ASSIGNMENTS, type AgentChoice, type AgentRef, type AgentResolution, type AgentRole, type AppSettings, type ModelInfo,
   type ProviderManifest, type ResolveSkipReason, type RoleAssignment, type RoleDefinition,
 } from '@aidev/contracts';
-import { type CapabilityRejection, diversityConflict, type ProviderRegistry, runsUnscoped, sameAgent, scopeRefusal } from '@aidev/kernel';
+import { type CapabilityRejection, diversityConflict, type ProviderRegistry, prSourceRefusal, runsUnscoped, sameAgent, scopeRefusal } from '@aidev/kernel';
 
 /** Cấu hình agent của project đã đọc cho một lần resolve (`loadProjectLayer` của `project.ts`). */
 export interface ProjectAgentLayer {
@@ -53,6 +53,8 @@ export interface ResolveContext {
   diversity?: RoleAssignment['diversity'];
   /** Tầng project (T-12-20); vắng = không có project. */
   project?: ProjectAgentLayer;
+  /** Session bắt đầu từ một PR (F10 R20). */
+  fromPr?: boolean;
 }
 
 export interface ResolveResult {
@@ -138,6 +140,9 @@ async function checkEntry(base: AgentRole, ref: AgentRef, ctx: ResolveContext, d
   if (allowed && !allowed.includes(ref.provider)) return { reason: 'team_restricted', detail: `ràng buộc nhóm chỉ cho ${allowed.join(', ')}` };
   const provider = ctx.registry.get(ref.provider);
   if (!provider) return { reason: 'unknown_provider', detail: `chưa có provider ${ref.provider}` };
+  // Xét trước đăng nhập: lý do này đăng nhập rồi vẫn còn.
+  const closed = ctx.fromPr ? prSourceRefusal(provider.manifest) : null;
+  if (closed) return { reason: 'pr_source', detail: closed };
   let auth: Awaited<ReturnType<typeof provider.authStatus>>;
   try {
     auth = await provider.authStatus();

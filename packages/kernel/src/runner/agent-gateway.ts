@@ -10,6 +10,7 @@ import {
 import { breachMessage, exhausted, overrun, rowBudget, rowUsage, type BudgetBreach } from '../budget/index.ts';
 import { createDenyRules, type SessionGuards } from '../guard/index.ts';
 import type { KernelServices } from '../services.ts';
+import { pinOf, prSourceRefusal } from '../session/pr-start.ts';
 import { type Publish, requireSessionRow } from '../session/repo.ts';
 import type { KernelRuntime, ProjectInfo, ReadScopeInfo } from '../session/runtime.ts';
 import type { Snapshot } from './snapshot.ts';
@@ -122,10 +123,10 @@ function openTurn(d: GatewayDeps, req: AgentTurnRequest, known: KnownSessions, s
   if (!agent) return failed('internal', `snapshot không có agent cho vai trò ${req.role}`, null);
   const provider = d.rt.providers.get(agent.provider);
   if (!provider) return failed('model_unavailable', `provider ${agent.provider} chưa đăng ký`, agent);
-  const refused = scopeRefusal(scope, provider.manifest);
-  if (refused) return failed('model_unavailable', refused, agent);
   const db = d.services.db;
   const row = requireSessionRow(db, d.sessionId);
+  const refused = scopeRefusal(scope, provider.manifest) ?? (pinOf(row)?.fromPr ? prSourceRefusal(provider.manifest) : null);
+  if (refused) return failed('model_unavailable', refused, agent);
   const budget = rowBudget(row);
   const usage0 = rowUsage(row);
   const spent = exhausted(budget, usage0);

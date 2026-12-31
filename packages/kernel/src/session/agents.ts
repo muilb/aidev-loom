@@ -9,6 +9,8 @@ import type { AgentResolution, KernelRuntime, ResolveSkip } from './runtime.ts';
 interface At {
   projectId: string | null;
   configAt?: string;
+  /** Session bắt đầu từ một PR (F10 R20). */
+  fromPr?: boolean;
 }
 
 interface StepReviewers {

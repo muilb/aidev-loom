@@ -77,6 +77,8 @@ export interface AgentResolver {
   resolve(role: string, ctx: {
     projectId: string | null; configAt?: string; spec?: AgentStep['with']['agent']; implementers?: readonly AgentRef[];
     peers?: readonly AgentRef[]; diversity?: RoleAssignment['diversity'];
+    /** Session bắt đầu từ một PR: chỉ provider khai `capabilities.prSource` (F10 R20). */
+    fromPr?: boolean;
   }): Promise<AgentResolution>;
   /** Vai trò gốc của `role` (cùng nguồn với `resolve`); null = chưa khai báo. */
   baseOf(role: string, ctx: { projectId: string | null; configAt?: string }): Promise<AgentRole | null>;
