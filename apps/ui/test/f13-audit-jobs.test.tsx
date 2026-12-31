@@ -99,7 +99,7 @@ describe('Xác minh chuỗi (T-13-16)', () => {
     await t.done('verify', HASH_ONLY);
     const panel = await verifyPanel();
     const status = within(panel).getByRole('status');
-    expect(status.textContent).toBe('⚠ Chuỗi khớp, chưa kiểm được chữ ký: đã kiểm hash của 1.203 event, tới #1210.Số event chỉ kiểm được hash vì khoá cũ không còn giải mã được: 4.');
+    expect(status.textContent).toBe('⚠ Chuỗi khớp, chưa kiểm được hết chữ ký: đã kiểm hash của 1.203 event, tới #1210.Số event chỉ kiểm được hash vì khoá cũ không còn giải mã được: 4.');
     expect(status.querySelector('.au-warn')).not.toBeNull();
     expect(status.querySelector('.au-ok')).toBeNull();
     const time = panel.querySelector('time') as HTMLTimeElement;
@@ -120,7 +120,7 @@ describe('Xác minh chuỗi (T-13-16)', () => {
       await startVerify(t);
       await t.done('verify', { status: 'broken', count: 41, brokenAt: 42, reason });
       const text = within(await verifyPanel()).getByRole('status').textContent ?? '';
-      expect(text).toMatch(new RegExp(`^✕ Chuỗi bị gãy tại #42\\.Lý do: [^.]{10,} \\(${reason}\\)Số event đã kiểm và còn nguyên vẹn: 41\\.$`));
+      expect(text).toMatch(new RegExp(`^✕ Chuỗi bị gãy tại #42\\.Lý do: [^.]{10,} \\(${reason}\\)Số event khớp chuỗi tới chỗ đó: 41\\.$`));
       expect(text).not.toContain('verify.reason');
       seen.add(text);
     }
@@ -381,7 +381,7 @@ describe('Xuất JSONL (T-13-16)', () => {
     const t = await setup({ lng: 'ja', pick: pickTo('D:\\out') });
     registerFakeAuditJobs(t.engine, { total: 4000, steps: 2, stepMs: 5, auditRecorded: false });
     await t.click('ハッシュ連鎖を検証');
-    expect(await screen.findByText(/^ハッシュ連鎖は一致していますが、署名は未検証です：#12400 まで 12,400 件/)).toBeTruthy();
+    expect(await screen.findByText(/^ハッシュ連鎖は一致していますが、検証できない署名があります：#12400 まで 12,400 件/)).toBeTruthy();
     await t.click('JSONL をエクスポート');
     await t.click('フォルダーを選択してエクスポート');
     expect(await screen.findByText(/^4,000 件のイベントをエクスポートしました：/)).toBeTruthy();
