@@ -163,5 +163,9 @@ describe('F18 R16: đính kèm của yêu cầu (T-18-06)', () => {
     await next.result;
     expect(next.calls[0]).toMatchObject({ prompt: 'tiếp', userText: 'tiếp' });
     expect(next.calls[0]).not.toHaveProperty('attachments');
+    // Tin sau có file riêng: gửi đủ, transcript vẫn chỉ có chữ đã gõ.
+    const own = chat({ index: 2, input: 'tiếp' }, { ...attachments, prompt: 'tiếp\n\nKHỐI' });
+    await own.result;
+    expect(own.calls[0]).toMatchObject({ prompt: 'tiếp\n\nKHỐI', userText: 'tiếp', attachments: attachments.images });
   });
 });
