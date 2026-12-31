@@ -23,6 +23,7 @@ it('AC-18-09, AC-18-12: reviewer nhận đủ file chữ và ảnh, vòng sau nh
 
   const turns = s.turns.filter((t) => t.step === 'soat');
   expect(turns.map((t) => [t.attempt, t.images, FILE.test(t.prompt)])).toEqual([[1, 1, true], [1, 0, false], [2, 1, true]]);
+  expect(x.events('attachments_sent').map((e) => (e['items'] as { kind: string }[]).map((i) => i.kind))).toEqual([['text', 'image'], ['text', 'image']]);
   // Bước `code` ở đây không đọc yêu cầu.
   expect(s.turns.filter((t) => t.step === 'code').map((t) => t.images)).toEqual([0, 0]);
 });
