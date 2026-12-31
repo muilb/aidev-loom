@@ -36,6 +36,18 @@ describe('mappingProblems', () => {
   });
 });
 
+it('quy trình dán vào chat: AI không được dặn ghi kết luận nên không kiểm; có ghi thì kiểm các bước', () => {
+  const map = [row(undefined, ['doc'], { source: undefined })];
+  expect(mappingProblems({ map }, ['doc', 'mail'], [])).toEqual([]);
+  expect(mappingProblems({ map, fit: 'full' }, ['doc', 'mail'], [])).toEqual([{ reason: 'step_missing', step: 'mail' }]);
+});
+
+it('mục lục đọc không hết thì không báo tiêu đề lạ', () => {
+  const map = [row('Ở cuối file', ['doc'])];
+  const read = (o: object) => mappingProblems({ map, fit: 'full' }, ['doc'], [{ ...SHIP, ...o }]);
+  expect([read({}).length, read({ moreHeadings: 3 }), read({ headings: [], unread: 'too_large' })]).toEqual([1, [], []]);
+});
+
 describe('unusedParts', () => {
   const unused = (map: WorkflowMapRow[], ...o: Pick<RepoOutlineFile, 'path' | 'headings'>[]) => unusedParts(map, o).map((u) => `${u.path}${u.heading ? `#${u.heading.text}` : ''}`);
 
