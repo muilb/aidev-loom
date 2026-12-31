@@ -351,6 +351,23 @@ describe('kit soạn lần lượt (T-05-56)', () => {
     expect([called(engine, 'workflow.kitContinue'), sent(engine)]).toEqual([[ref], []]);
   });
 
+  it('AC-05-32: kit đã đổi mà chưa chọn thì bấm "Soạn" chưa gửi gì, đưa tới câu báo; chọn "Làm tiếp" rồi bấm lại thì gửi', async () => {
+    const { engine } = open(createFakeKitStates([half([{ path: '.claude/commands/lap-plan.md', now: 'changed' }])]));
+    const box = await screen.findByRole('region', { name: 'File của kit đã đổi sau khi AI đọc.' });
+    const shown: Element[] = [];
+    box.scrollIntoView = () => void shown.push(box);
+    const go = await button('Soạn Bản m2');
+    await waitFor(() => expect(go.disabled).toBe(false));
+    fireEvent.click(go);
+    await waitFor(() => expect(document.activeElement).toBe(box));
+    expect([shown, sent(engine), called(engine, 'workflow.kitMark'), (await states())[1]]).toEqual([[box], [], [], 'Chưa soạn']);
+    fireEvent.click(within(box).getByRole('button', { name: 'Làm tiếp' }));
+    await waitFor(() => expect(screen.queryByRole('region', { name: 'File của kit đã đổi sau khi AI đọc.' })).toBeNull());
+    fireEvent.click(await button('Soạn Bản m2'));
+    await waitFor(async () => expect((await states())[1]).toBe('Đang soạn'));
+    expect(sent(engine)).toHaveLength(1);
+  });
+
   it('AC-05-32: "Đọc lại kit…" mở hộp với đúng các file của danh sách còn trong repo; chưa bấm gửi thì chưa gửi gì', async () => {
     const { engine } = open(createFakeKitStates([half([{ path: '.claude/commands/lap-plan.md', now: 'missing' }])]), { repo: [source('.claude/commands/moi.md', 'command'), ...REPO.slice(1)] });
     fireEvent.click(await button('Đọc lại kit…'));

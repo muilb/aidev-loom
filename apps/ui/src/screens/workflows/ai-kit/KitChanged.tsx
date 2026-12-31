@@ -1,5 +1,6 @@
 // Kit đã đổi sau khi AI đọc (F05 R14, AC-05-32; T-05-56): nói đúng file nào, người dùng chọn đọc lại kit hay làm tiếp.
 import type { WorkflowKitList } from '@aidev/contracts';
+import type { Ref } from 'react';
 import { useTranslation } from 'react-i18next';
 import { toApiError } from '../../../engine/transport.ts';
 import { visibleCode } from '../../sessions/common/visibleText.ts';
@@ -7,12 +8,12 @@ import type { KitChat } from '../ai-draft/draft-context.ts';
 import { KitAskButton } from './KitAskButton.tsx';
 import type { KitProgress } from './useKitProgress.ts';
 
-export function KitChanged({ progress, list, chat }: { progress: KitProgress; list: WorkflowKitList; chat: KitChat }) {
+export function KitChanged({ at, progress, list, chat }: { at: Ref<HTMLElement>; progress: KitProgress; list: WorkflowKitList; chat: KitChat }) {
   const { t } = useTranslation('f05');
   const { changed, keepGoing } = progress;
   if (changed.length === 0) return null;
   return (
-    <section className="wf-aikit-changed" aria-label={t('aiKit.changedTitle')}>
+    <section ref={at} tabIndex={-1} className="wf-aikit-changed" aria-label={t('aiKit.changedTitle')}>
       <p className="sh-warn-line">⚠ {t('aiKit.changedTitle')}</p>
       <ul>
         {changed.map(({ path, now }) => (

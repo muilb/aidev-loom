@@ -1,7 +1,7 @@
 // Danh sách workflow nên có trong hội thoại (F05 R14, AC-05-30; T-05-54). Mỗi mục có nút soạn riêng, mỗi lần bấm là một lượt "Soạn workflow" ra một
 // bản nháp; không mục nào tự được soạn hay lưu. Mỗi mục ghi đã làm tới đâu (AC-05-32; T-05-56). Chữ trong danh sách là của AI.
 import type { KitListRead, WorkflowKitEntry, WorkflowKitList } from '@aidev/contracts';
-import { useContext, useState } from 'react';
+import { useContext, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { toApiError } from '../../../engine/transport.ts';
 import { visibleCode, visibleName } from '../../sessions/common/visibleText.ts';
@@ -143,7 +143,15 @@ function Ready({ list: written, latest, at, chat, ask }: { list: WorkflowKitList
     }
   };
   const free: KitChat = { ...chat, canSend: chat.canSend && busy === null };
+  const notice = useRef<HTMLElement>(null);
   const begin = () => progress.start([...inRepo], list.workflows.map((w) => w.id));
+  /** Kit đã đổi mà người dùng chưa chọn đọc lại hay làm tiếp: chưa gửi gì, đưa tới câu báo ở đầu danh sách, vì chat thường đang cuộn ở cuối. */
+  const stopped = () => {
+    if (progress.changed.length === 0) return false;
+    notice.current?.scrollIntoView({ block: 'center' });
+    notice.current?.focus({ preventScroll: true });
+    return true;
+  };
   const draft = async ({ id, title, does, files, after }: WorkflowKitEntry) => {
     const attached = files.filter((f) => !inRepo.has(f));
     const lines = [
@@ -163,7 +171,7 @@ function Ready({ list: written, latest, at, chat, ask }: { list: WorkflowKitList
     <>
       <div className="dr-block wf-aikit" role="group" aria-label={t('aiKit.list')}>
         <p>{t('aiKit.list')}</p>
-        {latest && <KitChanged progress={progress} list={list} chat={free} />}
+        {latest && <KitChanged at={notice} progress={progress} list={list} chat={free} />}
         <p className="sh-hint">{latest ? t('aiKit.pickOne') : t('aiKit.old')}</p>
         <ol>
           {list.workflows.map((item, i) => (
@@ -171,7 +179,7 @@ function Ready({ list: written, latest, at, chat, ask }: { list: WorkflowKitList
               key={i}
               item={item}
               at={progress.ready && item.fit !== 'none' ? progress.of(item.id) : null}
-              acts={latest ? { draft: (it) => alone(i, () => draft(it)), skip } : null}
+              acts={latest ? { draft: async (it) => void (stopped() || (await alone(i, () => draft(it)))), skip } : null}
               disabled={!free.canSend || !progress.ready || errors === null || errors.some((e) => e.item === i)}
               locked={!progress.ready || errors === null || busy !== null}
               sending={busy === i}
