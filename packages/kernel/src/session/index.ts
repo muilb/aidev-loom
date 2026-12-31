@@ -19,7 +19,7 @@ export {
 } from './repo.ts';
 export type { DetailExtras, Publish, SessionRow, SnapshotBrief } from './repo.ts';
 export { attachRuntime, runtimeOf } from './runtime.ts';
-export { pinOf, prSourceRefusal } from './pr-start.ts';
+export { pinOf, prSourceRefusal, prWorkflowRule } from './pr-start.ts';
 export { currentReadScope, runsUnscoped, scopeRefusal, sessionReadScope, teamReadScope } from './read-scope.ts';
 export { conflict, transition, transitionIn } from './transition.ts';
 export type { TransitionOptions } from './transition.ts';

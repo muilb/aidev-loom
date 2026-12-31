@@ -117,10 +117,10 @@ const wf = (...uses: [string, Record<string, unknown>?][]): Workflow =>
 const AGENT: [string, Record<string, unknown>] = ['agent', { role: 'builder' }];
 const CHECK: [string, Record<string, unknown>] = ['check', { checks: ['unit'] }];
 
-async function setup() {
+async function setup(repoOver: Record<string, unknown> = {}) {
   env = kernelEnv();
   const repo = fakeRepo();
-  repo.add(A);
+  repo.add(A, repoOver);
   const cfg = refConfig();
   cfg.set('origin/main', OLD, checks('pnpm test'));
   cfg.set('main', OLD, checks('pnpm test'));
@@ -264,6 +264,25 @@ describe('service-project — tiền kiểm workspace khi tạo session (T-10-08
     const r = await gate.prepare({ projectId: id, workflow: wf(AGENT), writes: false, base: { kind: 'local', branch: 'main' } });
     expect(r).toMatchObject({ blocked: null, pin: { baseSha: OLD, baseRef: 'main', projectBase: false } });
     expect(ws.state.calls).toContain('resolve local main');
+  });
+
+  it('T-12-63, F12 R2b: không có remote, commit lệnh mới → bị chặn và project thành "cần tin cậy lại"; tin cậy lại thì tạo được. Có remote mà chọn base local → không ghi vào project', async () => {
+    const local = { kind: 'local', branch: 'main' } as const;
+    const req = { workflow: wf(AGENT, CHECK), writes: false, base: local };
+    for (const remote of [false, true]) {
+      const { gate, cfg, ws, id, project } = await setup(remote ? {} : { remote: null, remoteDefaultBranch: null, headBranch: 'main' });
+      expect((await gate.prepare({ projectId: id, ...req })).blocked).toBeNull();
+      cfg.set('main', NEW, checks('pnpm test --all'));
+      ws.state.local.set('main', NEW);
+      expect(blockedOf(await gate.prepare({ projectId: id, ...req }))).toMatchObject({ code: 'trust_required' });
+      expect((await project()).trust.state).toBe(remote ? 'trusted' : 'needs_retrust');
+      if (!remote) {
+        const info = await env.call('project.trustInfo', { projectId: id });
+        await env.call('project.trust', { projectId: id, configSha: info.configSha, commandsHash: info.commandsHash });
+        expect((await gate.prepare({ projectId: id, ...req })).blocked).toBeNull();
+        env.close();
+      }
+    }
   });
 
   it('chưa từng fetch được origin/<base> → base_unavailable, trước cả tin cậy (chưa có commit cấu hình để đọc)', async () => {

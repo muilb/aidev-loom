@@ -17,7 +17,7 @@ const card = (extra: Partial<NonNullable<PrSource['card']>> = {}): NonNullable<P
 });
 const source = (extra: Partial<PrSource> = {}): PrSource => PrSourceSchema.parse({
   prUrl: url, number: 12, title: 'Kiểm email', author: 'an', bot: false, draft: false, fork: false, description: 'Thêm phép kiểm.', headSha: 'a'.repeat(40), targetBranch: 'main',
-  commits: 2, changedFiles: 3, feedback: [], hasOlder: false, skipped: 0, card: null, ...extra,
+  commits: 2, changedFiles: 3, files: ['src/a.ts'], submodules: false, lfs: false, feedback: [], hasOlder: false, skipped: 0, card: null, ...extra,
 });
 
 describe('AC-10-49: file chữ của PR', () => {

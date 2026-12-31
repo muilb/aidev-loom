@@ -16,14 +16,29 @@ const OPEN_QUERY = `query($owner:String!,$name:String!){
 }`;
 const SOURCE_QUERY = `query($owner:String!,$name:String!,$number:Int!){
   repository(owner:$owner,name:$name){pullRequest(number:$number){
-    number title isDraft body baseRefName changedFiles commits{totalCount}
+    number title isDraft body baseRefName changedFiles files(first:${PR_SOURCE_LIMITS.files}){nodes{path}}
+    commits{totalCount}
     ${PR_FEEDBACK_FIELDS}
   }}
 }`;
 
+// Hỏi riêng sau khi biết commit cuối: `object(<sha>:<file>)` trả null khi repo không có file. `Commit.file` thì báo lỗi NOT_FOUND cho cả truy vấn,
+// còn `refs/pull/<số>/head:<file>` luôn trả null.
+const FILES_QUERY = `query($owner:String!,$name:String!,$submodules:String!,$attributes:String!){
+  repository(owner:$owner,name:$name){submodules:object(expression:$submodules){__typename} attributes:object(expression:$attributes){... on Blob{text}}}
+}`;
+
+const LFS = /\bfilter=lfs\b/;
+
 interface Head { number: number; title: string; isDraft: boolean; isCrossRepository: boolean; author: Author }
 type OpenNode = Head & { updatedAt: string };
-type SourcePr = PullRequest & Head & { body: string; baseRefName: string; changedFiles: number; commits: { totalCount: number } };
+/** Hai file ở gốc repo, ở commit cuối của PR; null = không có. */
+interface RootFiles { submodules: { __typename: string } | null; attributes: { text?: string | null } | null }
+interface SourcePr extends PullRequest, Head {
+  body: string; baseRefName: string; changedFiles: number;
+  files: { nodes: { path: string }[] } | null;
+  commits: { totalCount: number };
+}
 
 /** Repo của `origin` ở GitHub; null = không phải GitHub, hoặc không suy ra được. */
 function repoOf(remoteUrl: string): { host: string; owner: string; name: string; web: string } | null {
@@ -80,11 +95,19 @@ export async function readPrSource(gh: GhClient | undefined, { repo, prUrl, remo
   const pr = r.data.repository?.pullRequest;
   if (!pr) return { ok: false, error: 'no_access' };
   if (pr.state !== 'OPEN') return { ok: false, error: 'pr_not_open' };
+  const root = await ghQuery<{ repository: RootFiles | null }>(gh, {
+    repo, host: at.host, query: FILES_QUERY, signal,
+    variables: { owner: at.owner, name: at.name, submodules: `${pr.headRefOid}:.gitmodules`, attributes: `${pr.headRefOid}:.gitattributes` },
+  });
+  if (!root.ok) return root;
+  const { submodules, attributes } = root.data.repository ?? {};
   try {
     const { reading, skipped } = readingOf(pr);
     const source = PrSourceSchema.parse({
       ...headOf(at.web, pr), description: redactSecrets(pr.body).slice(0, PR_FEEDBACK_LIMITS.body), headSha: reading.headSha, targetBranch: pr.baseRefName,
-      commits: pr.commits.totalCount, changedFiles: pr.changedFiles, feedback: reading.items, hasOlder: reading.hasOlder, skipped, card: null,
+      commits: pr.commits.totalCount, changedFiles: pr.changedFiles,
+      files: (pr.files?.nodes ?? []).map((f) => redactSecrets(f.path).slice(0, PR_SOURCE_LIMITS.path)),
+      submodules: submodules?.__typename === 'Blob', lfs: LFS.test(attributes?.text ?? ''), feedback: reading.items, hasOlder: reading.hasOlder, skipped, card: null,
     });
     return { ok: true, source };
   } catch {
