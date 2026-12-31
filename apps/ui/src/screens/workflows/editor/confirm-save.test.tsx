@@ -99,6 +99,18 @@ describe('Lưu bản chưa được xác nhận (INV-21)', () => {
     expect(await screen.findByRole('alertdialog', { name: /Xác nhận và lưu/ })).toBeTruthy();
   });
 
+  it('INV-21: đang sửa bản chưa xác nhận, trên đĩa đã là bản khác được xác nhận → Giữ rồi Lưu vẫn phải xem', async () => {
+    const t = await open({ workflows: { mine: [textOf('goc', false)] }, chosen: { source: 'user', id: 'goc' } });
+    await edit('Bản goc', 'Đang sửa');
+    t.fake.mine.put('goc', { ...textOf('goc'), prompts: [{ path: 'prompts/goc.md', text: 'khác\n' }] });
+    t.fake.mine.trust('goc');
+    act(() => t.engine.emit('workflows', [{ type: 'workflows_changed', ids: [] }]));
+    await t.user.click(await screen.findByRole('button', { name: 'Giữ bản đang sửa' }));
+    await t.user.click(button('Lưu'));
+    expect((await screen.findByRole('alertdialog', { name: /Xác nhận và lưu/ })).textContent).toContain('Prompt của goc');
+    expect(t.calls('workflow.save')).toEqual([]);
+  });
+
   it('INV-21: file đổi giữa lúc đọc trạng thái và lúc đọc nội dung → không tính là đã xác nhận bản đang mở', async () => {
     const { handlers } = createFakeWorkflows({ mine: [textOf('goc')] });
     const engine = createFakeEngine({ handlers });
