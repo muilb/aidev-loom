@@ -38,7 +38,6 @@ const PROJECT_KEYS = ['projects.list', 'projects.health', 'session.tree'] as con
 const CONFIG_KEYS = ['project.trustInfo', 'project.config', 'roles.list', 'agents.resolve', 'memory.config'] as const;
 
 /**
-/**
  * Lệnh thêm hay tin cậy project xong khi danh sách project đã mới, phần còn lại đọc lại sau: `agents.resolve` có thể phải mở tiến trình của agent
  * để đọc danh sách model, mất hàng chục giây ở máy chậm (T-05-63).
  */
