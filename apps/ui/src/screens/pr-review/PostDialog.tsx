@@ -7,7 +7,7 @@ import { DialogShell } from '../../components/DialogFrame.tsx';
 import { PrLink } from '../../components/PrLink.tsx';
 import { toApiError } from '../../engine/transport.ts';
 import { isLanguage } from '../../i18n/i18n.ts';
-import { type Edits, NO_EDITS } from './edits.ts';
+import { afterFound, type Edits, NO_EDITS } from './edits.ts';
 import { compose, isPicked, movedReason, pickKey, textOf } from './post-model.ts';
 import { PostActions } from './PostActions.tsx';
 import { PostItem } from './PostItem.tsx';
@@ -56,7 +56,11 @@ function Head({ draft, query }: { draft: PrReviewDraft; query: Post['draft'] }) 
 function Form({ draft, query, post, edits, onEdits }: { draft: PrReviewDraft; query: Post['draft']; post: Post['post'] } & Pick<PostDialogProps, 'edits' | 'onEdits'>) {
   const { t, i18n } = useTranslation('f10');
   const { items, post: shown, problems } = compose(draft, edits, isLanguage(i18n.language) ? i18n.language : 'vi');
-  const send = (allowPrHead: string | null) => post.mutate({ items, summary: edits.summary, postId: draft.postId, shown, allowPrHead });
+  const send = (allowPrHead: string | null) => {
+    // Lần trước chưa chắc đã đăng thì lần bấm này chỉ kiểm tra lại: lời đã gửi vẫn là của lần trước.
+    if (draft.last?.state !== 'unknown') onEdits({ ...edits, sent: edits.summary });
+    post.mutate({ items, summary: edits.summary, postId: draft.postId, shown, allowPrHead });
+  };
   return (
     <>
       <div className="sh-dialog-body">
@@ -82,7 +86,7 @@ function Form({ draft, query, post, edits, onEdits }: { draft: PrReviewDraft; qu
 
 export function PostDialog({ sessionId, edits, onEdits }: PostDialogProps) {
   const { t } = useTranslation('f10');
-  const { draft, post } = usePrPost(sessionId, () => onEdits(NO_EDITS));
+  const { draft, post } = usePrPost(sessionId, (result) => onEdits(result === 'posted' ? NO_EDITS : afterFound(edits)));
   return (
     <DialogShell title={t('post.title')} description={post.data ? undefined : t('post.hint')} className="sh-dialog-wide pp-dialog">
       {post.data ? <Done {...post.data} />

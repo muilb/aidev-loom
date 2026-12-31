@@ -151,6 +151,25 @@ describe('Đăng lên PR (T-10-65)', () => {
     expect(row(2).getByRole<HTMLTextAreaElement>('textbox').value).toMatch(/ Sửa sau\.$/);
   });
 
+  it.each([['để nguyên', '', ''], ['sửa thêm', ' Thêm ý.', 'Nhìn chung ổn. Thêm ý.']])('AC-10-58: gửi mà chưa chắc, rồi "Kiểm tra lại" thấy đã lên PR; "Lời của bạn" %s → mở lại còn đúng phần chưa đăng', async (_n, more, left) => {
+    let tries = 0;
+    const { user, open, set } = setup(fakeDraft(), { post: () => (++tries === 1 ? refusePost('unconfirmed') : { result: 'found', reviewUrl: FAKE_REVIEW_URL, count: 2 }) });
+    const summary = () => screen.getByLabelText<HTMLTextAreaElement>(/^Lời của bạn/);
+    await open();
+    await user.type(summary(), 'Nhìn chung ổn.');
+    set({ last: { state: 'unknown', reviewUrl: null } });
+    await user.click(button('Đăng 2 nhận xét'));
+    await screen.findByText(/^Lần gửi trước chưa chắc đã lên PR\./);
+    expect(summary().value).toBe('Nhìn chung ổn.');
+    if (more) await user.type(summary(), more);
+    set({ last: { state: 'posted', reviewUrl: FAKE_REVIEW_URL } });
+    await user.click(button('Kiểm tra lại'));
+    await screen.findByText('Lần gửi trước đã lên PR với 2 nhận xét. App không gửi thêm gì.');
+    await user.click(button('Đóng'));
+    await open();
+    expect(summary().value).toBe(left);
+  });
+
   it('R23: cửa sổ khác vừa đăng → chưa gửi gì, nhận xét đó có nhãn và hết được chọn, dù trước đó tự chọn tay', async () => {
     const items = fakeDraft().items;
     const { user, open, set } = setup(fakeDraft(), { post: () => refusePost('preview_changed') });

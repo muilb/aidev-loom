@@ -47,7 +47,7 @@ export function createPrPost(services: KernelServices, port: PrPostPort, locale:
   async function send(at: PostTarget, row: PostRow, post: PrReviewPost): Promise<string> {
     // Không ghi được nhật ký thì không gửi: gửi rồi mà không ghi được thì mất dấu bản đã đăng.
     events.assertWritable();
-    if (store.postedSince(row.sessionId, row.id)) refuse('preview_changed', 'Cửa sổ khác vừa đăng sau lúc màn này đọc PR');
+    if (store.missedPost(row.sessionId, row.id)) refuse('preview_changed', 'Màn này đọc PR từ trước lần đăng gần nhất, cần đọc lại');
     if (!store.begin(row)) refuse('unconfirmed', 'Session này đang có lần đăng khác');
     try {
       const sent = await port.send({ ...at, post });
