@@ -111,7 +111,7 @@ export function TrustPanel({ projectId, onDone, secondary, onState }: TrustPanel
       )}
       <div className="pj-row">
         <button type="button" className="sh-btn sh-btn-primary" disabled={!ready} onClick={submit}>
-          {t('projects.review.trust')}
+          {t(trust.isPending ? 'projects.review.trusting' : 'projects.review.trust')}
         </button>
         <button type="button" className="sh-btn" onClick={secondary.onClick}>
           {secondary.label}

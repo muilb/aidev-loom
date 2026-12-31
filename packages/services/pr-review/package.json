@@ -1,0 +1,17 @@
+{
+  "name": "@aidev/service-pr-review",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "F10 R17–R23 bắt đầu session từ một PR đang mở (soạn nguồn đã che khoá, luật chọn workflow, điều kiện bắt đầu) và đăng nhận xét của AI lên PR đó (ADR-036).",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "dependencies": {
+    "@aidev/contracts": "workspace:*",
+    "@aidev/kernel": "workspace:*"
+  }
+}

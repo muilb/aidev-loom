@@ -21,6 +21,7 @@ import {
 } from '@aidev/contracts';
 import type { ApiName, ApiOutput, ApiParsedInput } from '@aidev/contracts';
 import { FIX_TICKET_WORKFLOW } from '@aidev/contracts/testing';
+import { createFakePrs, type FakePrs } from './from-pr/fake.ts';
 
 /** Handler engine giả, cùng dạng `FakeHandler` của dev/fake-engine.ts (khai lại để không tạo vòng import). */
 type FakeHandlers = { [N in ApiName]: (input: ApiParsedInput<N>) => ApiOutput<N> };
@@ -35,6 +36,7 @@ export const FAKE_CHAT_WORKFLOW: WorkflowSummary = {
   input: { request: 'required' },
   params: {},
   workspace: 'none',
+  fromPr: { block: 'no_worktree', checks: false },
   overridden: false,
   effective: true,
 };
@@ -52,6 +54,7 @@ export const FAKE_FIX_TICKET_WORKFLOW: WorkflowSummary = {
   input: { request: 'optional' },
   params: FIX_TICKET_WORKFLOW.params ?? {},
   workspace: 'none',
+  fromPr: { block: 'no_worktree', checks: false },
   overridden: false,
   effective: true,
 };
@@ -61,6 +64,7 @@ export const FAKE_IMPLEMENT_WORKFLOW: WorkflowSummary = {
   id: 'implement',
   title: 'Thực hiện một thay đổi',
   description: 'plan → code → commit → test',
+  fromPr: { block: 'writes_files', checks: true },
   source: 'built-in',
   stepCount: 4,
   input: { request: 'required' },
@@ -81,6 +85,8 @@ export function fakeBase(base: SessionBase | undefined): PreviewBase {
 }
 
 export interface FakeNewSessionOptions {
+  /** PR đang mở của project (T-10-59). */
+  prs?: FakePrs;
   workflows?: WorkflowSummary[];
   /** Vai trò không resolve được (Xem trước, F02 R6) → `selected: null`. */
   unresolvedRoles?: string[];
@@ -107,7 +113,7 @@ export interface FakeNewSessionOptions {
 
 export interface FakeNewSessionStore {
   readonly created: SessionDetail[];
-  handlers: Pick<FakeHandlers, 'workflow.list' | 'workflow.preview' | 'session.create'>;
+  handlers: Pick<FakeHandlers, 'pr.open' | 'pr.source' | 'workflow.list' | 'workflow.preview' | 'session.create'>;
 }
 
 const ZERO_USAGE = { tokens: 0, turns: 0, minutes: 0, inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0 };
@@ -196,6 +202,7 @@ export function createFakeNewSession(opts: FakeNewSessionOptions = {}): FakeNewS
     handlers: {
       'workflow.list': () => ({ items: workflows }),
       'workflow.preview': (input) => fakePreview(find(input.id), input, opts),
+      ...createFakePrs(opts.prs),
       'session.create': (input) => {
         const wf = find(input.workflowId);
         // Thứ tự như engine (T-05-12): so bản đã xem, tin cậy, rồi mới tới tham số.

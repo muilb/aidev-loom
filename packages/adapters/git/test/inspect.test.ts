@@ -75,6 +75,10 @@ describe('adapters/git — kiểm repo khi thêm project (F12 R1)', () => {
       kind: 'ok', hasCommit: true, identity: { name: 'S6 Test', email: 's6@example.invalid' }, remote: null,
       remoteDefaultBranch: null, headBranch: 'main', usesLfs: false, hasSubmodules: false,
     });
+    // T-07-30: remote thêm sau, đọc lại được và bỏ thông tin đăng nhập.
+    expect(await repo.remote(root)).toBeNull();
+    await git.run(root, ['remote', 'add', 'origin', 'https://dev:khoa@example.com/r.git']);
+    expect(await repo.remote(root)).toBe('https://example.com/r.git');
   }, 60_000);
 
   it('AC-12-31 (adapter): repo chưa commit, thiếu user.email → hasCommit false, identity null', async () => {
@@ -136,8 +140,10 @@ describe('adapters/git — kiểm repo khi thêm project (F12 R1)', () => {
     const res = await repo.inspect(root);
     expect(res).toMatchObject({ kind: 'ok', remoteDefaultBranch: 'trunk', remoteReachable: true, usesLfs: true, hasSubmodules: true });
     expect(await repo.fetchBranch(root, 'trunk')).toEqual({ ok: true });
-    expect(await repo.fetchBranch(root, 'không-có')).toEqual({ ok: false });
-    expect(await repo.fetchBranch(root, '--upload-pack=x')).toEqual({ ok: false });
+    expect(await repo.fetchBranch(root, 'không-có')).toMatchObject({ ok: false, why: 'no_branch' });
+    expect(await repo.fetchBranch(root, '--upload-pack=x')).toMatchObject({ ok: false, why: 'other' });
+    await git.run(root, ['remote', 'set-url', 'origin', path.join(base, 'mất.git')]);
+    expect(await repo.fetchBranch(root, 'trunk')).toMatchObject({ ok: false, why: 'access' });
     expect(stripCredentials('https://user:tok3n@example.com/a.git')).toBe('https://example.com/a.git');
     expect(stripCredentials('git@example.com:a/b.git')).toBe('git@example.com:a/b.git');
   }, 120_000);

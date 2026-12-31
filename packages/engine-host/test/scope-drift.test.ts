@@ -80,7 +80,7 @@ async function run(o: Opts = {}) {
   const fake = createFakeDecisionProvider({ byQuestion: { scope_drift: { p: 0.9 } }, ...o.fake });
   const engine = startEngine({
     aidevHome: home, keyring: { activeKeyId: 'k1', keys: [{ id: 'k1', keyHex: randomBytes(32).toString('hex') }] }, providers: createProviderRegistry(), git: { ...real, gh: null },
-    workflowsDir, hiddenWorkflows: [], onError: (e) => errors.push(e), decisionProvider: fake,
+    workflowsDir, onError: (e) => errors.push(e), decisionProvider: fake,
   });
   engines.push(engine);
   const { db } = engine.services;

@@ -75,7 +75,7 @@ async function start(w: ReturnType<typeof world>, plan: Plan = () => ({}), model
   fs.mkdirSync(w.home, { recursive: true });
   const real = defaultEngineGit(w.home, (e) => errors.push(String(e)));
   if (!real) throw new Error('không có git');
-  const engine = startEngine({ aidevHome: w.home, keyring: RING, providers, git: { ...real, gh: null }, workflowsDir: w.wf, hiddenWorkflows: [], onError: (e) => errors.push(String(e)) });
+  const engine = startEngine({ aidevHome: w.home, keyring: RING, providers, git: { ...real, gh: null }, workflowsDir: w.wf, onError: (e) => errors.push(String(e)) });
   ref.engine = engine;
   engines.push(engine);
   let seq = 0;

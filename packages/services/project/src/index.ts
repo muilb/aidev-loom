@@ -4,7 +4,7 @@ import type { ApiOutput, Project, ProjectSettingsPatch, TrustInfo } from '@aidev
 import type { KernelRouter, KernelServices } from '@aidev/kernel';
 import { type CleanupPort, cleanupWorktrees, deleteRemoteBranches, remoteBranches } from '@aidev/service-project-cleanup';
 import { type ChecksFilePort, type RepoRootPort, type SelfTestPort, type TrialDeps, checkDraft, createCheckRuns, projectChecks, proposeChecks, selfTestChecks, trialChecks, writeChecksDraft } from '@aidev/service-project-checks';
-import { assertBaseBranch, listProjects, projectsHealth, removeProject, requireActive, updateProject } from './manage.ts';
+import { assertBaseBranch, listProjects, projectsHealth, removeProject, requireActive, updateProject, withNewRemote } from './manage.ts';
 import { projectFail, registerProject } from './register.ts';
 import type { RepoInspector } from './repo-port.ts';
 import { createProjectStore, type ProjectRow, teamRefOf, toProject, withBaseBranch } from './store.ts';
@@ -82,15 +82,16 @@ export function createProjectService(services: Pick<KernelServices, 'db' | 'even
 
   async function fetch(projectId: string): Promise<Project> {
     const repo = requireRepo(deps);
-    const row = requireRow(projectId);
+    const row = await withNewRemote(services.db, store, repo, requireRow(projectId));
     if (row.meta.remote === null || row.meta.baseBranch === null) {
       throw projectFail('invalid_input', 'Project không có remote / branch base', { reason: 'no_remote' });
     }
-    if (!(await repo.fetchBranch(row.path, row.meta.baseBranch)).ok) {
+    const got = await repo.fetchBranch(row.path, row.meta.baseBranch);
+    if (!got.ok) {
       // Ghi lại để badge "base có thể cũ" hiện (F12 R22, F10 R1c), rồi báo lỗi.
       const failedAt = services.now();
       services.db.tx(() => store.patch(row.id, () => ({ fetchFailedAt: failedAt })));
-      throw projectFail('conflict', 'Fetch thất bại', { reason: 'fetch_failed' });
+      throw projectFail('conflict', 'Fetch thất bại', { reason: 'fetch_failed', details: { why: got.why, text: got.text } });
     }
     const identity = await repo.identity(row.path);
     // Chỉ ghi khoá của fetch lên dòng đọc lại trong transaction: `project.update` chạy xen giữa không bị ghi đè.

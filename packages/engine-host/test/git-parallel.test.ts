@@ -213,7 +213,7 @@ async function bootEngine(o: BootOpts) {
     },
   }));
   const engine = startEngine({
-    aidevHome: home, keyring: RING, dbFile: ':memory:', providers, git: engineGit, workflowsDir: wfDir, hiddenWorkflows: [],
+    aidevHome: home, keyring: RING, dbFile: ':memory:', providers, git: engineGit, workflowsDir: wfDir,
     onError: (e) => errors.push(e),
   });
   db = engine.services.db;

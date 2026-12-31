@@ -137,6 +137,24 @@ describe('engine-host/review-source (T-07-06)', () => {
     await expect(t.source().files(head, ['docs/**'], 60, AbortSignal.abort())).rejects.toThrow();
   });
 
+  it('T-10-61 (F10 R20): diff bị cắt → nêu đúng file chưa đưa trọn trên tổng số file đổi; file nhạy cảm và nhị phân không tính; đủ thì không có', async () => {
+    const s = t.source();
+    expect((await s.diff(t.base, head, 200_000)).unseen).toBeUndefined();
+    const cut = await s.diff(t.base, head, 300);
+    // 9 file đổi: `anh.png` là nhị phân, `key.pem` và `.env.example` chỉ có tên.
+    expect(cut.unseen).toEqual({ count: 6, total: 9, files: ['config/app.yaml', 'docs/latin.md', 'docs/plan.md', 'docs/z-dài.md', 'docs/zz.md', 'src/a.ts'] });
+    const full = (await s.diff(t.base, head, 200_000)).text;
+    // Cắt giữa khối của `z-dài.md`: các khối trước đó đã trọn.
+    const some = await s.diff(t.base, head, full.indexOf('ăăă') + 5);
+    expect(some.unseen?.files).toEqual(['docs/z-dài.md', 'docs/zz.md', 'src/a.ts']);
+  });
+
+  it('T-10-61: file đổi quá nhiều dòng chỉ có tên trong diff nên tính là chưa đưa trọn', async () => {
+    const from = git(t.wt, 'rev-parse', 'HEAD');
+    const to = commit(t.wt, { 'src/lon.ts': 'x\n'.repeat(2001), 'src/nho.ts': 'y\n' }, 'file lớn');
+    expect(await t.source().diff(from, to, 200_000)).toMatchObject({ truncated: true, unseen: { count: 1, total: 2, files: ['src/lon.ts'] } });
+  });
+
   it('T-07-24: diff của file ở LFS chỉ có câu báo, không có chữ của file trỏ', async () => {
     const from = git(t.wt, 'rev-parse', 'HEAD');
     const to = commit(t.wt, { 'data/lon.bin': `version https://git-lfs.github.com/spec/v1\noid sha256:${'b'.repeat(64)}\nsize 52428800\n`, 'src/d.ts': 'export const d = 1;\n' }, 'lfs');

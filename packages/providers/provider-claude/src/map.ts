@@ -36,7 +36,7 @@ const SUMMARY_MAX = 300;
 export interface ClaudeTurnState {
   usage: UsageTracker;
   blocked: Set<string>;
-  hint?: { code: AgentErrorCode; retryAfterMs?: number; text?: string };
+  hint?: { code: AgentErrorCode; retryAfterMs?: number; availableAt?: number; text?: string };
   terminal?: AgentEventOf<'done'> | AgentEventOf<'error'>;
   /** Có outputSchema → `done` phải có `structured`. */
   wantStructured: boolean;
@@ -78,9 +78,16 @@ function summarize(content: unknown): string {
   return one.length > SUMMARY_MAX ? `${one.slice(0, SUMMARY_MAX - 1)}…` : one;
 }
 
+/** Mã lỗi SDK gắn ở message hay lần gọi lại. `rate_limit` không cho biết giờ mở lại, nên không đè lên điều `rate_limit_event` đã báo. */
+function noteError(st: ClaudeTurnState, error: SDKAssistantMessageError, unknown: AgentErrorCode): void {
+  const code = ASSISTANT_ERROR[error] ?? unknown;
+  if (code === 'rate_limited' && (st.hint?.code === 'quota' || st.hint?.retryAfterMs !== undefined)) return;
+  st.hint = { code, text: error };
+}
+
 function onAssistant(msg: Extract<SDKMessage, { type: 'assistant' }>, st: ClaudeTurnState): AgentEvent[] {
   const out: AgentEvent[] = [];
-  if (msg.error) st.hint = { code: ASSISTANT_ERROR[msg.error] ?? 'internal', text: msg.error };
+  if (msg.error) noteError(st, msg.error, 'internal');
   const m = msg.message as { id?: string; usage?: unknown; content?: unknown } | undefined;
   if (msg.parent_tool_use_id !== null) return out; // agent con: tắt ở v1, không đưa ra transcript chính
   for (const b of blocks(m?.content)) {
@@ -116,7 +123,7 @@ function onRateLimit(msg: Extract<SDKMessage, { type: 'rate_limit_event' }>, st:
   st.hint =
     wait !== undefined && wait <= RATE_LIMIT_WAIT_CAP_MS
       ? { code: 'rate_limited', retryAfterMs: wait, text: `rate limit (${info.rateLimitType ?? 'unknown'})` }
-      : { code: 'quota', text: `usage limit (${info.rateLimitType ?? 'unknown'})` };
+      : { code: 'quota', ...(resets !== undefined ? { availableAt: resets } : {}), text: `usage limit (${info.rateLimitType ?? 'unknown'})` };
 }
 
 function onResult(msg: Extract<SDKMessage, { type: 'result' }>, st: ClaudeTurnState): void {
@@ -155,8 +162,10 @@ function resultError(subtype: string, text: string, st: ClaudeTurnState, startup
 /** Lỗi theo gợi ý đã thấy trong lượt (assistant.error, rate_limit_event, auth_status), không có thì theo văn bản. */
 export function classified(text: string, st: ClaudeTurnState): AgentEventOf<'error'> {
   const byText = classifyErrorText(text);
-  const code = st.hint && st.hint.code !== 'internal' ? st.hint.code : byText;
-  return agentError(code, text, code === 'rate_limited' ? st.hint?.retryAfterMs : undefined);
+  const hinted = st.hint && st.hint.code !== 'internal' ? st.hint.code : byText;
+  // CLI dùng chung mã `rate_limit` cho cả hết hạn mức; không có giờ chờ thì văn bản cho biết là loại nào.
+  const code = hinted === 'rate_limited' && st.hint?.retryAfterMs === undefined && byText === 'quota' ? 'quota' : hinted;
+  return agentError(code, text, st.hint?.retryAfterMs, st.hint?.availableAt);
 }
 
 /** `compact_boundary` → `compacted` (02 §5, F06 R16). */
@@ -211,7 +220,7 @@ export function mapMessage(msg: SDKMessage, st: ClaudeTurnState): AgentEvent[] {
     case 'system':
       if (msg.subtype === 'init') return pluginsLoaded(msg);
       if (msg.subtype === 'compact_boundary') return [compacted(msg.compact_metadata)];
-      if (msg.subtype === 'api_retry' && msg.error) st.hint = { code: ASSISTANT_ERROR[msg.error] ?? 'transient', text: msg.error };
+      if (msg.subtype === 'api_retry' && msg.error) noteError(st, msg.error, 'transient');
       if (msg.subtype === 'permission_denied') {
         if (st.blocked.has(msg.tool_use_id)) return []; // đã báo từ hook PreToolUse
         st.blocked.add(msg.tool_use_id);

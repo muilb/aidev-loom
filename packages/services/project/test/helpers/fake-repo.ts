@@ -35,7 +35,10 @@ export function fakeRepo(): FakeRepo {
     },
     async fetchBranch(root, branch) {
       fake.fetches.push({ root, branch });
-      return { ok: fake.fetchOk };
+      return fake.fetchOk ? { ok: true } : { ok: false, why: 'login', text: 'fatal: could not read Username' };
+    },
+    async remote(root) {
+      return repos.get(path.resolve(root).toLowerCase())?.remote ?? null;
     },
     async identity(root): Promise<GitIdentity | null> {
       return repos.get(path.resolve(root).toLowerCase())?.identity ?? null;

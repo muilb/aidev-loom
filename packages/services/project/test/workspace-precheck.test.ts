@@ -128,7 +128,7 @@ async function setup(repoOver: Record<string, unknown> = {}) {
   const a = await env.call('project.register', { path: A });
   await env.call('project.trust', { projectId: a.project.id, configSha: a.trust.configSha, commandsHash: a.trust.commandsHash });
   const ws = fakeWorkspace();
-  const real = createProjectGate(env.services, { config: cfg.port, appVersion: '2.1.0', workspace: ws.port });
+  const real = createProjectGate(env.services, { config: cfg.port, appVersion: '2.1.0', workspace: ws.port, repo });
   const entry = (workflow: Workflow) => ({ workflow, source: 'built-in' as const, hash: '' });
   const gate = {
     real,
@@ -150,9 +150,9 @@ async function setup(repoOver: Record<string, unknown> = {}) {
     if (!row) throw new Error('mất project');
     const m = row.meta;
     const state = m.trustedCommandsHash === null ? 'untrusted' : m.trustedCommandsHash === m.currentCommandsHash ? 'trusted' : 'needs_retrust';
-    return { lastFetchAt: m.lastFetchAt, fetchedBase: m.fetchedBase, trust: { state }, health: healthOf(row) };
+    return { remote: m.remote, lastFetchAt: m.lastFetchAt, fetchedBase: m.fetchedBase, trust: { state }, health: healthOf(row) };
   };
-  return { gate, cfg, ws, id: a.project.id, project };
+  return { gate, cfg, ws, repo, id: a.project.id, project };
 }
 
 const blockedOf = (r: { blocked: ApiFailure | null }) => r.blocked?.error ?? null;
@@ -226,6 +226,17 @@ describe('service-project — tiền kiểm workspace khi tạo session (T-10-08
     expect(stale.blocked === null && stale.pin && 'fetchedAt' in stale.pin).toBe(false);
     p = await project();
     expect(p.health.fetchStale).toBe(true);
+  });
+
+  it('T-07-30: thêm remote sau khi đăng ký → lần tạo session kế tiếp nhận ra và ghi lần fetch, cấu hình nhóm chuyển sang origin/<base>; gỡ remote thì giữ như cũ', async () => {
+    const { gate, repo, id, project } = await setup({ remote: null, remoteDefaultBranch: null });
+    expect(await project()).toMatchObject({ remote: null, lastFetchAt: null });
+    repo.add(A, { remote: 'https://dev:khoa@example.com/r.git' });
+    expect(await gate.prepare({ projectId: id, workflow: wf(AGENT), writes: false })).toMatchObject({ blocked: null, pin: { projectBase: true } });
+    expect(await project()).toMatchObject({ remote: 'https://example.com/r.git', lastFetchAt: 5_000, fetchedBase: 'main' });
+    repo.add(A, { remote: null });
+    await gate.prepare({ projectId: id, workflow: wf(AGENT), writes: false });
+    expect((await project()).remote).toBe('https://example.com/r.git');
   });
 
   it('base khác base mặc định: chốt origin/<b>, so tập lệnh ở commit đó nhưng không ghi trạng thái tin cậy của project', async () => {

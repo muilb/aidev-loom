@@ -1,16 +1,18 @@
-// T-12-72: lỗi lúc vẽ của renderer vào log của main; nút "Tải lại cửa sổ" nhờ main tải lại.
+// T-12-72, T-12-76: lỗi lúc vẽ của renderer vào log của main; nút "Tải lại cửa sổ" nhờ main tải lại.
 import { EventEmitter } from 'node:events';
-import { describe, expect, it, vi } from 'vitest';
-import { installRenderErrors, MAX_RENDER_ERRORS } from '../src/main/render-errors.ts';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { installRenderErrors, MAX_RENDER_ERRORS, RELOAD_AGAIN_MS } from '../src/main/render-errors.ts';
 import { IPC } from '../src/shared/ipc.ts';
 
 function setup() {
   const ipc = new EventEmitter();
   const log = vi.fn();
-  const errors = installRenderErrors(ipc as never, log);
+  const askReload = vi.fn(() => Promise.resolve(false));
+  const quitting = vi.fn(() => false);
+  const errors = installRenderErrors({ ipcMain: ipc as never, log, askReload, quitting });
   const page = (id: number) => ({ id, reload: vi.fn() });
   const send = (channel: string, sender: object, report?: unknown, url = 'aidev://app/index.html') => ipc.emit(channel, { sender, senderFrame: { url } }, report);
-  return { errors, log, page, send };
+  return { askReload, errors, log, page, quitting, send };
 }
 
 const report = { area: 'main', name: 'TypeError', message: 'hỏng', stack: 'at Row', componentStack: 'at Row\nat Table' };
@@ -65,46 +67,139 @@ describe('T-12-72 — lỗi lúc vẽ vào log của main', () => {
   });
 });
 
-describe('T-12-72 — trang trắng, đóng xuống khay rồi mở lại', () => {
-  function tray() {
-    const { errors, log, send } = setup();
-    const page = Object.assign(new EventEmitter(), { id: 1, reload: vi.fn(), isDestroyed: () => false });
-    const win = Object.assign(new EventEmitter(), { webContents: page });
-    errors.watch(win as never);
-    const reopen = () => (win.emit('hide'), win.emit('show'), page.reload.mock.calls.length);
-    return { log, page, reopen, send, win };
-  }
+/** Một cửa sổ được theo dõi, kèm cửa sổ giả của Electron. */
+function watched() {
+  const base = setup();
+  const { errors } = base;
+  const page = Object.assign(new EventEmitter(), { id: 1, reload: vi.fn(), isDestroyed: () => false });
+  const win = Object.assign(new EventEmitter(), { webContents: page });
+  errors.watch(win as never);
+  const settle = () => vi.advanceTimersByTimeAsync(1);
+  const loaded = () => page.emit('did-start-navigation', { isMainFrame: true, isSameDocument: false });
+  const crash = async () => (page.emit('render-process-gone', {}, { reason: 'crashed', exitCode: 1 }), settle());
+  return { ...base, crash, loaded, page, settle, win };
+}
 
-  it('trang trắng hẳn: mở lại thì tải lại đúng một lần; trang mới không bị tải lại nữa', () => {
-    const { page, reopen, send, win } = tray();
-    expect(reopen()).toBe(0);
+describe('T-12-72 — trang trắng khi cửa sổ đang ẩn ở khay', () => {
+  beforeEach(() => void vi.useFakeTimers());
+  afterEach(() => void vi.useRealTimers());
+
+  it('trang trắng lúc đang ẩn: chờ tới lúc mở lại mới tải lại, đúng một lần', async () => {
+    const { loaded, page, send, settle, win } = watched();
+    win.emit('hide');
     send(IPC.renderError, page, { ...report, area: 'blank' });
-    // Chỉ đưa lên trước, chưa từng ẩn: không tự tải lại.
+    await settle();
+    expect(page.reload).not.toHaveBeenCalled();
+    win.emit('show');
+    expect(page.reload).toHaveBeenCalledTimes(1);
+    loaded();
+    win.emit('hide');
+    win.emit('show');
+    expect(page.reload).toHaveBeenCalledTimes(1);
+  });
+
+  it.each(['main', 'window'])('còn khung báo lỗi (%s): không tự tải lại, kể cả khi mở lại; bản nháp trong trang còn nguyên', async (area) => {
+    const { page, send, settle, win } = watched();
+    send(IPC.renderError, page, { ...report, area });
+    await settle();
+    win.emit('hide');
     win.emit('show');
     expect(page.reload).not.toHaveBeenCalled();
-    expect(reopen()).toBe(1);
-    page.emit('did-start-navigation', { isMainFrame: true, isSameDocument: false });
-    expect(reopen()).toBe(1);
-  });
-
-  it.each(['main', 'window'])('còn khung báo lỗi (%s): mở lại không tải lại, bản nháp trong trang còn nguyên', (area) => {
-    const { page, reopen, send } = tray();
-    send(IPC.renderError, page, { ...report, area });
-    expect(reopen()).toBe(0);
-  });
-
-  it('tiến trình giao diện chết: ghi lý do vào log, mở lại thì tải lại', () => {
-    const { log, page, reopen } = tray();
-    page.emit('render-process-gone', {}, { reason: 'oom', exitCode: -5 });
-    expect(log.mock.calls).toEqual([['ui:process-gone', { window: 1, reason: 'oom', exitCode: -5 }]]);
-    expect(reopen()).toBe(1);
   });
 
   it('cửa sổ sống lâu: nạp lại trang thì được ghi lỗi tiếp', () => {
-    const { log, page, send } = tray();
+    const { loaded, log, page, send } = watched();
     for (let i = 0; i < MAX_RENDER_ERRORS + 5; i += 1) send(IPC.renderError, page, report);
-    page.emit('did-start-navigation', { isMainFrame: true, isSameDocument: false });
+    loaded();
     send(IPC.renderError, page, report);
     expect(log).toHaveBeenCalledTimes(MAX_RENDER_ERRORS + 1);
+  });
+});
+
+describe('T-12-76 — trang trắng khi cửa sổ đang mở', () => {
+  beforeEach(() => void vi.useFakeTimers());
+  afterEach(() => void vi.useRealTimers());
+
+  it('tiến trình giao diện chết: ghi lý do rồi tự tải lại, không hỏi', async () => {
+    const { askReload, crash, log, page } = watched();
+    await crash();
+    expect(page.reload).toHaveBeenCalledTimes(1);
+    expect(askReload).not.toHaveBeenCalled();
+    expect(log.mock.calls).toEqual([['ui:process-gone', { window: 1, reason: 'crashed', exitCode: 1 }], ['ui:reload', { window: 1, why: 'blank' }]]);
+  });
+
+  it('lỗi ở lớp ngoài cùng, báo nhiều lần: tải lại đúng một lần', async () => {
+    const { page, send, settle } = watched();
+    for (let i = 0; i < 3; i += 1) send(IPC.renderError, page, { ...report, area: 'blank' });
+    await settle();
+    expect(page.reload).toHaveBeenCalledTimes(1);
+  });
+
+  it('tải lại xong lại trắng ngay: hỏi, không tự lặp; chọn tải lại thì tải, để sau thì thôi', async () => {
+    const { askReload, crash, loaded, page, win } = watched();
+    await crash();
+    loaded();
+    await crash();
+    expect([page.reload.mock.calls.length, askReload.mock.calls]).toEqual([1, [[win]]]);
+    askReload.mockResolvedValueOnce(true);
+    loaded();
+    await crash();
+    expect([page.reload.mock.calls.length, askReload.mock.calls.length]).toEqual([2, 2]);
+  });
+
+  it('người dùng để hộp hỏi mở lâu rồi mới chọn tải lại, trang lại trắng ngay: hỏi nữa, không tự lặp', async () => {
+    const { askReload, crash, loaded, page, settle } = watched();
+    await crash();
+    loaded();
+    let answer: (yes: boolean) => void = () => undefined;
+    askReload.mockImplementationOnce(() => new Promise((r) => (answer = r)));
+    await crash();
+    await vi.advanceTimersByTimeAsync(2 * RELOAD_AGAIN_MS);
+    answer(true);
+    await settle();
+    expect(page.reload).toHaveBeenCalledTimes(2);
+    loaded();
+    await crash();
+    expect([page.reload.mock.calls.length, askReload.mock.calls.length]).toEqual([2, 2]);
+  });
+
+  it('người dùng bấm "Tải lại cửa sổ" ở khung báo lỗi mà trang trắng ngay: app tự cứu một lần, trắng nữa thì hỏi', async () => {
+    const { askReload, crash, loaded, page, send } = watched();
+    send(IPC.reload, page);
+    loaded();
+    await crash();
+    expect([page.reload.mock.calls.length, askReload.mock.calls.length]).toEqual([2, 0]);
+    loaded();
+    await crash();
+    expect([page.reload.mock.calls.length, askReload.mock.calls.length]).toEqual([2, 1]);
+  });
+
+  it('chạy yên đủ lâu rồi mới trắng: tự tải lại như lần đầu', async () => {
+    const { askReload, crash, loaded, page } = watched();
+    await crash();
+    loaded();
+    await vi.advanceTimersByTimeAsync(RELOAD_AGAIN_MS);
+    await crash();
+    expect([page.reload.mock.calls.length, askReload.mock.calls.length]).toEqual([2, 0]);
+  });
+
+  it('đang hỏi mà trang đã được nạp lại bằng cách khác: không tải lại nữa', async () => {
+    const { askReload, crash, loaded, page } = watched();
+    let answer: (yes: boolean) => void = () => undefined;
+    askReload.mockImplementation(() => new Promise((r) => (answer = r)));
+    await crash();
+    loaded();
+    await crash();
+    loaded();
+    answer(true);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(page.reload).toHaveBeenCalledTimes(1);
+  });
+
+  it('app đang thoát: không tải lại, không hỏi', async () => {
+    const { askReload, crash, page, quitting } = watched();
+    quitting.mockReturnValue(true);
+    await crash();
+    expect([page.reload.mock.calls.length, askReload.mock.calls.length]).toEqual([0, 0]);
   });
 });

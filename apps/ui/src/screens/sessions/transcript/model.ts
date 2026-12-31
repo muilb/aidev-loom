@@ -42,7 +42,8 @@ export type TranscriptRow =
   | { kind: 'block'; key: string; view: ReactNode }
   | ToolRow
   | { kind: 'compacted'; key: string }
-  | { kind: 'error'; key: string; code: AgentErrorCode }
+  /** `availableAt`: lúc dùng lại được khi hết hạn mức (epoch ms). */
+  | { kind: 'error'; key: string; code: AgentErrorCode; availableAt?: number }
   /** Lượt dừng theo ý người dùng hoặc engine (`aborted`): không phải lỗi. */
   | { kind: 'stopped'; key: string }
   /** Chữ dở của khối bị ngắt (F03 R4c, `partial.ts`): chỉ ở state của màn, không phải mục transcript. */
@@ -117,7 +118,7 @@ export function buildRows(entries: readonly TranscriptEntry[]): TranscriptRow[] 
         rows.push({ kind: 'compacted', key: e.id });
         break;
       case 'error':
-        rows.push(it.code === 'aborted' ? { kind: 'stopped', key: e.id } : { kind: 'error', key: e.id, code: it.code });
+        rows.push(it.code === 'aborted' ? { kind: 'stopped', key: e.id } : { kind: 'error', key: e.id, code: it.code, ...(it.availableAt === undefined ? {} : { availableAt: it.availableAt }) });
         break;
       // `usage` (số liệu budget, hiện ở header) và `done` (trùng text cuối) không có dòng riêng.
       default:
