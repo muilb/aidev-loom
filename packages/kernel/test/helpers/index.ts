@@ -5,6 +5,7 @@ export * from './fake-agent.ts';
 export * from './fake-providers.ts';
 export * from './kernel-env.ts';
 export * from './runtime-stub.ts';
+export * from './symlink.ts';
 export * from './unzip.ts';
 // `TEST_KEYRING` / `TestDb` trùng tên với `kernel-env.ts` (cùng giá trị khoá) → chỉ re-export phần riêng.
 export { harness, openPhase1Db, type Harness, type Published } from './phase1-db.ts';

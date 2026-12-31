@@ -1,0 +1,47 @@
+# Nhờ AI soạn workflow
+
+Workflow là file YAML ghi các bước app chạy: agent viết code, app kiểm, bạn duyệt, tạo PR (pull request: đề nghị gộp phần code đã sửa vào nhánh chung). Bạn không cần biết YAML: kể việc bằng lời, AI viết nháp, bạn đọc rồi mới lưu. Chữ **đậm** là chữ trên màn hình của app.
+
+## 1. Soạn bản đầu tiên
+
+1. Vào **Workflows**, chọn project, bấm **Nhờ AI soạn**. App mở hộp **Session mới**, đã chọn sẵn chat của project đó.
+2. Gõ việc bạn hay làm vào ô yêu cầu rồi bấm **Bắt đầu**. Ví dụ:
+
+   > Tôi hay phải sửa lỗi nhỏ. Agent sửa xong thì app chạy test. Test trượt thì quay lại sửa, tối đa hai lần. Trước khi tạo PR phải cho tôi xem.
+
+3. App mở chat và AI trả lời. Lúc này mới có nút **Soạn workflow** cạnh ô nhập: bấm nút đó thay cho **Gửi**. Để trống ô nhập thì AI dùng những gì vừa nói trong chat.
+4. Có nháp thì bấm **Xem bản nháp**. Lúc này chưa có file nào được tạo.
+
+Đang ở một chat có sẵn của project thì bấm luôn **Soạn workflow**, không cần qua màn Workflows. Chat không gắn project thì không có nút này.
+
+## 2. Đọc bản nháp
+
+| Phần | Xem để biết |
+|---|---|
+| **AI giải thích** | Vì sao có từng bước |
+| **Workflow này được phép** | Bước nào sửa file, bước nào tạo PR, bước nào dừng chờ bạn duyệt. App tự tính từ nội dung workflow, không lấy theo lời AI |
+| **Chạy thử** | Các bước có đi tới cuối không. Phần này không gọi agent và không tốn token, nên không cho biết prompt có tốt không |
+| **Toàn văn prompt và YAML** | Đúng chữ sẽ gửi cho agent |
+
+- **Bản nháp có lỗi:** bấm **Nhờ AI sửa lỗi**, app gửi đúng các lỗi đó vào chat.
+- **Muốn đổi:** nói tiếp trong chat rồi bấm **Soạn workflow** lần nữa. Dùng bản mới nhất ở dưới cùng.
+- **Chưa chạy thử, cần giá trị cho…:** đây không phải lỗi. Nhập một giá trị mẫu vào ô thì app chạy thử tiếp.
+- **App chưa làm được:** AI ghi phần nào trong yêu cầu chưa có bước nào làm được. Đọc kỹ phần này trước khi dùng.
+
+## 3. Lưu và chạy
+
+1. Bấm **Mở trong ô soạn**. Bạn sửa thẳng ở đây được; chỗ sai hiện ở **Lỗi và cảnh báo**.
+2. Bấm **Lưu**. App hiện lại toàn văn và hỏi lần cuối. Đọc xong thì bấm **Đã đọc, lưu**.
+3. Bấm **Session mới**, chọn workflow vừa lưu. Lần đầu nên thử với một việc nhỏ.
+
+Workflow lưu trên máy bạn và dùng được cho mọi project. Muốn cả nhóm dùng chung thì bấm **Xuất YAML**, chọn thư mục `.aidev/workflows/` của repo, commit rồi đưa vào nhánh gốc của project. Sau đó mỗi người mở **Projects**, vào **Tổng quan** của project, bấm **Fetch lại**, rồi xem và tin cậy workflow đó một lần.
+
+## 4. Muốn sửa tay
+
+Mở workflow có sẵn, bấm **Nhân bản** rồi sửa bản sao. Ô soạn gợi ý tên mục khi gõ, **Chạy thử** cho bạn chọn bước nào trượt để xem workflow rẽ đi đâu.
+
+- Bước soát theo luật của nhóm: [Tự viết bước soát](huong-dan-buoc-soat.md).
+- Vai trò có hướng dẫn riêng: [Viết vai trò riêng](huong-dan-vai-tro-rieng.md).
+- Có sẵn nhiều file workflow: [Nhập kit workflow](huong-dan-nhap-kit.md).
+
+<!-- Người sửa sau: chữ đậm chép từ apps/ui/src/locales/vi (f04, f05). Đặc tả: F05 R12, F04 R12. -->

@@ -82,7 +82,7 @@ async function onReady(instance: SingleInstance): Promise<void> {
         stationKey: stationKey.current(),
         saveStationKey: stationKey.save,
         // Gói chẩn đoán ghi đúng phiên bản app thay cho `unknown` (01 §11).
-        appVersion: app.getVersion(),
+        appVersion: app.getVersion(), systemLanguages: app.getPreferredSystemLanguages(),
         log,
       }),
     log,

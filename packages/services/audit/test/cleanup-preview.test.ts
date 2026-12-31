@@ -2,6 +2,7 @@
 // danh sách, chỉ đọc, kho bản xem trước có hạn. Mọi file nằm trong thư mục tạm.
 import fs from 'node:fs';
 import path from 'node:path';
+import { symlinkOrSkip } from '@aidev/kernel/testing';
 import { describe, expect, it } from 'vitest';
 import {
   type AuditPorts, type CleanupItems, type CleanupPlans, createCleanupPlans, PLAN_TTL_MS, PLANS_MAX, registerAuditHandlers, scanCleanup, SPLIT_CALLS_MAX,
@@ -90,14 +91,14 @@ describe('service-audit — data.cleanupPreview (T-13-10)', () => {
     expect((await scanCleanup(s.e.services, { home: s.home })).items.transcripts).toEqual([]);
   });
 
-  it.skipIf(process.platform === 'win32')('F13 R9: tệp lượt là liên kết → không tính, không đụng', async () => {
+  it('F13 R9: tệp lượt là liên kết → không tính, không đụng', async (ctx) => {
     const s = setup();
     s.retention(30);
     const target = path.join(tmp(), 'x.jsonl');
     fs.writeFileSync(target, 'của người khác');
     for (const endedDaysAgo of [10, 100]) {
       const sid = s.add({ endedDaysAgo, turns: [{}] });
-      fs.symlinkSync(target, path.join(s.home, 'sessions', sid, 'transcript', `${sid.replace('01JFS', '01JFR')}-1.jsonl`));
+      symlinkOrSkip(ctx, target, path.join(s.home, 'sessions', sid, 'transcript', `${sid.replace('01JFS', '01JFR')}-1.jsonl`));
     }
     expect((await scanCleanup(s.e.services, { home: s.home })).items.transcripts).toEqual([]);
   });

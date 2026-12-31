@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { runTurn } from '@aidev/provider-testkit';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, type TestContext } from 'vitest';
 import { claudeSessionFiles, claudeSessionPaths, createClaudeProvider } from '../src/index.ts';
 import { fakeModel } from './fake-model.ts';
 
@@ -64,6 +64,16 @@ function configDir() {
   return { root, f };
 }
 
+/** Windows chỉ cho tạo liên kết tới file khi có quyền hoặc bật Developer Mode. */
+function symlinkOrSkip(ctx: TestContext, target: string, link: string): void {
+  try {
+    fs.symlinkSync(target, link);
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code === 'EPERM') ctx.skip('không có quyền tạo liên kết tới file');
+    throw err;
+  }
+}
+
 describe('file phiên Claude (F06 R17, F13 R9, T-06-43)', () => {
   it('dung lượng: chỉ cộng file của id trong danh sách (mọi project, thư mục con của phiên); id không còn file → 0; id sai dạng bị bỏ', async () => {
     const { root } = configDir();
@@ -95,14 +105,14 @@ describe('file phiên Claude (F06 R17, F13 R9, T-06-43)', () => {
     await expect(sf.sessionFilesSize([OTHER])).resolves.toEqual({ bytes: 510 });
   });
 
-  it.skipIf(process.platform === 'win32')('symlink mang tên phiên không bị đi theo khi đo, không xoá đích', async () => {
+  it('symlink mang tên phiên không bị đi theo khi đo, không xoá đích', async (ctx) => {
     const { root } = configDir();
     const outside = tmp('aidev-claude-outside-');
     const target = put(path.join(outside, 'giu.txt'), 700);
     // Qua `projects/project-link` sẽ thấy file này nếu thư mục project là symlink mà vẫn bị đi theo.
     const viaLink = put(path.join(outside, `${MISSING}.jsonl`), 900);
+    symlinkOrSkip(ctx, target, path.join(root, 'projects', '-tmp-wt-1', `${MISSING}.jsonl`));
     fs.symlinkSync(outside, path.join(root, 'session-env', MISSING));
-    fs.symlinkSync(target, path.join(root, 'projects', '-tmp-wt-1', `${MISSING}.jsonl`));
     fs.symlinkSync(outside, path.join(root, 'projects', '-tmp-wt-1', A, 'link'));
     fs.symlinkSync(outside, path.join(root, 'projects', 'project-link'));
     expect(claudeSessionPaths(root, new Set([MISSING])).size).toBe(0);
