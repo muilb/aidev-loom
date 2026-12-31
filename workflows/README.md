@@ -16,7 +16,7 @@ Như `implement`, thêm một model khác đọc lại thay đổi sau khi check
 
 | Reviewer thấy | App làm |
 |---|---|
-| Không có lỗi `critical` hay `major` | Sang bước chờ bạn duyệt; lỗi nhẹ hơn vẫn hiện ở tab Kết quả |
+| Không có lỗi `critical` hay `major` | Sang bước chờ bạn duyệt; lỗi nhẹ hơn vẫn hiện ở tab **Kiểm tra** |
 | Có lỗi `critical` hoặc `major` | Quay lại viết code kèm danh sách lỗi, tối đa 3 lần, mỗi lần chạy lại check |
 | Hết lượt mà vẫn còn | Session dừng ở lỗi, không tạo PR. Bạn sửa tay, bỏ qua lỗi đó, hoặc tách session mới |
 

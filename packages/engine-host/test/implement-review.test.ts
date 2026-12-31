@@ -65,6 +65,17 @@ describe('workflows/implement-review.yaml (T-07-15, 02 §3.1)', () => {
     expect(JSON.stringify(x.runs('pr')[0]?.out)).toContain(PR_URL);
   });
 
+  it('F07 R6: lần nào reviewer cũng báo một lỗi major khác → code chạy đủ 4 lần rồi session hỏng, không tạo PR', T, async () => {
+    const s = await world('opus', {
+      say: (t) => (t.step === 'review' ? { text: '', structured: { verdict: 'fail', findings: [finding('major', `lỗi thứ ${t.attempt}`)] } } : undefined),
+    });
+    const x = await s.create('implement-review');
+    expect(await x.settled(), s.errors.join('; ')).toBe('failed:step_failed');
+    expect(['code', 'review'].map((id) => x.states(id).length)).toEqual([4, 4]);
+    expect(x.feedback('code', 4)).toEqual(['lỗi thứ 3']);
+    expect([x.runs('approve'), s.prCreates]).toEqual([[], []]);
+  });
+
   it('bên viết code dùng sonnet → reviewer là opus; tài khoản chỉ có opus → không tạo được session, lỗi ghi lý do từng mục', T, async () => {
     const s = await world('sonnet', { say: (t) => (t.step === 'review' ? { text: '', structured: PASS } : undefined) });
     const x = await s.create('implement-review');
