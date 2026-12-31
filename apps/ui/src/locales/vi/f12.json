@@ -144,7 +144,14 @@
         "timeout": "Fetch lỗi: quá thời gian chờ. Mạng chậm hoặc repo lớn thì chạy lệnh dưới đây trong terminal ở thư mục project, xong thì bấm Fetch lại.",
         "other": "Fetch lỗi. Chạy lệnh dưới đây trong terminal ở thư mục project để xem lỗi đầy đủ."
       },
-      "gitSaid": "Git báo: {{text}}"
+      "gitSaid": "Git báo: {{text}}",
+      "config": "Cấu hình",
+      "fromLocal": "Đọc từ branch {{branch}} trên máy",
+      "fromHead": "Đọc từ commit đang mở trên máy",
+      "readAgain": "Đọc lại",
+      "reading": "Đang đọc…",
+      "read": "Đã đọc lại.",
+      "readFailed": "Không đọc được cấu hình (mã {{code}})."
     },
     "namespace": {
       "label": "Namespace của branch",
