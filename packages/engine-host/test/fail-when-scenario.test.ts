@@ -1,7 +1,7 @@
 // T-06-62: `fail_when` trên engine thật + git thật, provider giả. Workflow ở đây do người dùng tự viết, không có bước `review`.
 // Bước soát dùng vai trò `planner`: chỉ có một model giả, mà `reviewer` phải khác model với `implementer`.
 import { describe, expect, it } from 'vitest';
-import { type Agent, agentStep, scenario, type SessionView, type Turn } from './check-scenario.ts';
+import { type Agent, agentStep, checkStep, checksYaml, commitStep, PR_STEP, scenario, type SessionView, type Turn } from './check-scenario.ts';
 
 const object = (properties: Record<string, unknown>) => ({ type: 'object', properties, required: Object.keys(properties), additionalProperties: false });
 const VERDICT = object({ verdict: { type: 'string', enum: ['pass', 'fail'] }, findings: { type: 'array', items: object({ message: { type: 'string' } }) } });
@@ -57,6 +57,26 @@ describe('fail_when', { timeout: 120_000 }, () => {
     expect(x.findings().map((f) => f.state).sort()).toEqual(['dismissed', 'resolved', 'resolved']);
   });
 
+  it('AC-06-42, INV-18: max_attempts 3, app đóng giữa chừng → số lần sửa không tính lại từ đầu; hết lượt thì dừng, không có PR', async () => {
+    const step = soat(VERDICT, 'output.structured.verdict == fail', 3);
+    const hangAt = 2;
+    const s = await scenario({
+      files: () => checksYaml({ unit: { run: 'git --version', timeout: 60 } }), remote: true, dbOnDisk: true, workflows: { rieng: [agentStep(), commitStep(), step, checkStep(['unit']), PR_STEP] },
+      agent: (t) => (t.step === 'code' ? { 'a.ts': `export const a = ${t.attempt + 1};\n` } : undefined),
+      say: (t) => (t.step !== 'soat' ? undefined : t.attempt === hangAt ? { text: '', hang: true } : { text: '', structured: fail(`lỗi ${'x'.repeat(t.attempt)}`) }),
+    });
+    const { id } = await s.create('rieng');
+    await expect.poll(() => s.turns.filter((t) => t.step === 'soat').length, { timeout: 60_000 }).toBe(hangAt);
+    const x = s.reopen(id);
+    expect(x.session()).toEqual({ state: 'failed', reason: 'interrupted', resumable: 1 });
+    await s.call('command', 'session.resume', { sessionId: id });
+    await expect.poll(() => x.session()?.state, { timeout: 60_000 }).toBe('failed');
+    expect(x.session()?.reason, s.errors.join('; ')).toBe('step_failed');
+    expect(x.states('code')).toEqual(['1:passed', '2:passed', '3:passed', '4:passed']);
+    expect(x.states('soat')).toEqual(['1:failed:step_failed', '2:failed:interrupted', ...[3, 4, 5].map((n) => `${n}:failed:step_failed`)]);
+    expect([x.runs('pr'), s.prCreates, s.remoteRef(x.workspace().branch)]).toEqual([[], [], '']);
+  });
+
   it('AC-06-47: hai lần liền cùng lỗi → stuck, không gọi bước sửa thêm', async () => {
     const { x, end } = await start(soat(VERDICT, 'output.structured.verdict == fail', 5), () => fail('lỗi cũ'));
     expect(end).toBe('failed:step_failed');
@@ -83,6 +103,21 @@ describe('fail_when', { timeout: 120_000 }, () => {
     expect(listed(one)).toBeNull();
     expect(listed(two)?.map((l) => l.split('] ')[1]).sort()).toEqual(['ba', 'hai', 'một']);
     expect(x.findings().map((f) => f.state).sort()).toEqual(['open', 'open', 'resolved']);
+  });
+
+  it('AC-06-58: `changes: round` chỉ đưa phần vừa sửa mà agent vẫn báo lại đủ → không đóng nhầm lỗi chưa sửa', async () => {
+    const step = soat(VERDICT, 'output.structured.verdict == fail', 1);
+    const s = await scenario({
+      files: () => ({}), workflows: { rieng: [agentStep(), commitStep(), { ...step, with: { ...step.with, changes: 'round' } }] },
+      agent: (t) => (t.step === 'code' ? { [`f${t.attempt}.ts`]: `export const lan${t.attempt} = 1;\n` } : undefined),
+      say: (t) => (t.step === 'soat' ? { text: '', structured: t.attempt === 1 ? fail('một', 'hai', 'ba') : fail('hai', 'ba') } : undefined),
+    });
+    const x = await s.create('rieng');
+    expect(await x.settled(), s.errors.join('; ')).toBe('failed:step_failed');
+    const last = s.turns.filter((t) => t.step === 'soat')[1];
+    expect([last?.prompt.includes('+export const lan2'), last?.prompt.includes('lan1')]).toEqual([true, false]);
+    expect(listed(last)?.map((l) => l.split('] ')[1]).sort()).toEqual(['ba', 'hai', 'một']);
+    expect(x.findings().map((f) => [f.message, f.state])).toEqual([['ba', 'open'], ['hai', 'open'], ['một', 'resolved']]);
   });
 
   it('AC-06-56, INV-18: lỗi người đã bỏ qua không có trong prompt', async () => {
