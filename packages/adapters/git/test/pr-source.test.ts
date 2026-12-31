@@ -10,7 +10,8 @@ const at = (minute: number) => new Date(Date.UTC(2026, 11, 30, 1, minute)).toISO
 const page = <T>(nodes: T[], hasPreviousPage = false) => ({ pageInfo: { hasPreviousPage }, nodes });
 const HEAD = { number: 7, title: 'Kiểm email', isDraft: false, isCrossRepository: false, author: user('an'), updatedAt: at(50) };
 const PR = {
-  ...HEAD, state: 'OPEN', headRefName: 'nhanh', headRefOid: 'a'.repeat(40), body: 'Mô tả', baseRefName: 'phat-hanh', changedFiles: 3, commits: { totalCount: 2 },
+  ...HEAD, state: 'OPEN', headRefName: 'nhanh', headRefOid: 'a'.repeat(40), body: 'Mô tả', baseRefName: 'phat-hanh', changedFiles: 3, files: { nodes: [{ path: 'src/a.ts' }] },
+  commits: { totalCount: 2, nodes: [{ commit: { submodules: null, attributes: null } }] },
   latestOpinionatedReviews: { nodes: [] }, reviews: page<unknown>([]), comments: page<unknown>([]), reviewThreads: page<unknown>([]),
 };
 // Khoá mẫu, không phải khoá thật; ghép lúc chạy để bộ quét khoá của repo không báo.
@@ -49,9 +50,19 @@ describe('adapters/git — đọc PR để bắt đầu session (T-10-56)', () =
       ok: true,
       source: {
         prUrl: URL_PR, number: 7, title: 'Kiểm email', author: 'an', bot: false, draft: false, fork: false, description: 'Mô tả', headSha: 'a'.repeat(40), targetBranch: 'phat-hanh',
-        commits: 2, changedFiles: 3, hasOlder: true, skipped: 0, card: null, feedback: [{ id: 'c1', author: 'binh', body: 'Nhớ thêm test', kind: 'comment' }],
+        commits: 2, changedFiles: 3, files: ['src/a.ts'], submodules: false, lfs: false, hasOlder: true, skipped: 0, card: null, feedback: [{ id: 'c1', author: 'binh', body: 'Nhớ thêm test', kind: 'comment' }],
       },
     });
+  });
+
+  it('R18, R20: các file PR đổi, và PR có submodule hay file LFS không (đọc ở commit cuối của PR)', async () => {
+    const read = async (submodules: unknown, text: string | null, files: unknown = null) => {
+      const commit = { submodules, attributes: text === null ? null : { object: { text } } };
+      const r = await fakeGh({ pullRequest: { ...PR, files, commits: { totalCount: 1, nodes: [{ commit }] } } }).source();
+      return r.ok ? [r.source.submodules, r.source.lfs, r.source.files] : r;
+    };
+    expect(await read({ type: 'blob' }, '*.bin filter=lfs diff=lfs\n')).toEqual([true, true, []]);
+    expect(await read(null, '*.txt text\n', { nodes: [{ path: `a/${KEY}` }] })).toEqual([false, false, ['a/[REDACTED]']]);
   });
 
   it('AC-10-50 (phần đọc): khoá trong tiêu đề, mô tả, góp ý bị che trước khi trả', async () => {
