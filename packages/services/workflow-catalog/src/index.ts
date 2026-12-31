@@ -4,7 +4,7 @@ import {
   ApiFailure, agentSteps, apiError, isAgentStep, requestMode, reviewerKey, stepRoleUses,
   type AgentResolution, type AgentStep, type ApiParsedInput, type AppSettings, type Budget, type SessionBase, type Workflow, type WorkflowSummary,
 } from '@aidev/contracts';
-import { type KernelRouter, type ProviderRegistry, reviewSteps } from '@aidev/kernel';
+import { type KernelRouter, type ProviderRegistry, prWorkflowRule, reviewSteps } from '@aidev/kernel';
 import { type ProjectAgentLayer, readModelsAhead, type ResolveContext, resolveRole, type ResolvedAgent, roleDefinition } from '@aidev/service-agents';
 import { stepChain } from './agent-step.ts';
 import { type BuiltInCatalogDeps, type CatalogEntry, createWorkflowCatalog, isBaseRole, roleMismatch } from './catalog.ts';
@@ -71,6 +71,7 @@ export function summaryOf(e: CatalogEntry): WorkflowSummary {
     input: { request: requestMode(w), ...(w.input?.label ? { label: w.input.label } : {}), ...(w.input?.help ? { help: w.input.help } : {}) },
     params: w.params ?? {},
     workspace: workspaceOf(w),
+    fromPr: prWorkflowRule(w),
     overridden: e.overridden,
     effective: e.effective,
   };
@@ -97,7 +98,7 @@ export function workflowBudget(w: Workflow, settings: AppSettings): Budget {
  */
 export async function resolveWorkflowAgents(
   w: Workflow,
-  ctx: { registry: ProviderRegistry; settings: AppSettings; project?: ProjectAgentLayer | undefined },
+  ctx: { registry: ProviderRegistry; settings: AppSettings; project?: ProjectAgentLayer | undefined; fromPr?: boolean },
 ): Promise<{ step: string; resolution: AgentResolution; agent: ResolvedAgent | null }[]> {
   assertWorkflowRoles(w, ctx);
   const steps = agentSteps(w);

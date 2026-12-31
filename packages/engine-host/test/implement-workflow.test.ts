@@ -145,8 +145,8 @@ describe('workflows/implement.yaml (T-06-35, 02 §3.1)', () => {
     const errors: unknown[] = [];
     const engine = startEngine({ aidevHome: tempHome(), keyring: RING, dbFile: ':memory:', providers, hiddenWorkflows: [], onError: (e) => errors.push(e) });
     engines.push(engine);
-    const list = (await engine.dispatch({ apiVersion: 1, id: 'l', kind: 'query', name: 'workflow.list', input: {} } as never)) as { ok: boolean; output: { items: { id: string; workspace: string; input: { request: string } }[] } };
-    expect(list.output.items.find((i) => i.id === 'implement')).toMatchObject({ workspace: 'worktree', input: { request: 'required' } });
+    const list = (await engine.dispatch({ apiVersion: 1, id: 'l', kind: 'query', name: 'workflow.list', input: {} } as never)) as { ok: boolean; output: { items: { id: string; workspace: string; input: { request: string }; fromPr?: unknown }[] } };
+    expect(list.output.items.find((i) => i.id === 'implement')).toMatchObject({ workspace: 'worktree', input: { request: 'required' }, fromPr: { block: 'writes_files', checks: true } });
     const res = (await engine.dispatch({ apiVersion: 1, id: 'p', kind: 'query', name: 'workflow.preview', input: { id: 'implement' } } as never)) as {
       ok: boolean;
       output: { steps: { id: string; uses: string; when: string | null; onFail: unknown; skipped: boolean; auto: boolean }[]; budget: { tokens: number; minutes?: number } };
