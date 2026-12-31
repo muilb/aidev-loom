@@ -1,7 +1,7 @@
 // Nối `service-pr-review` (F10 R17–R20; ADR-036; T-10-58): file chữ của PR đi theo đường đính kèm (F18), nên qua đúng bộ kiểm và che khoá
 // của bản nháp, và được dọn như mọi đính kèm khác. Bộ đọc GitHub và phần thẻ do bên gọi đưa vào.
 import { type GhClient, type GitClient, readOpenPrs, readPrSource } from '@aidev/adapter-git';
-import type { Db } from '@aidev/contracts';
+import { ATTACHMENT_FROM_PR, type Db } from '@aidev/contracts';
 import { type HandlerRegistrar, runtimeOf } from '@aidev/kernel';
 import type { Drafts } from '@aidev/service-attachments';
 import { type PrFilePort, type PrReadPort, type PrReviewDeps, registerPrReviewHandlers } from '@aidev/service-pr-review';
@@ -34,10 +34,10 @@ export function prReader({ git, gh, db }: { git: Pick<GitClient, 'out'>; gh: GhC
   };
 }
 
-/** Giữ file chữ của PR như một bản nháp; trả lại đúng chữ bản nháp đang giữ để so với bản đã xem. */
+/** Giữ file chữ của PR như một bản nháp có dấu `origin: 'pr'` (không tính vào 5 file của người dùng, R19); trả lại đúng chữ bản nháp đang giữ để so với bản đã xem. */
 export const prFilePort = (drafts: Pick<Drafts, 'add' | 'read' | 'remove'>): PrFilePort => ({
   keep(name, text) {
-    const { id } = drafts.add({ name, data: new TextEncoder().encode(text), encoding: 'utf-8' });
+    const { id } = drafts.add({ name, data: new TextEncoder().encode(text), encoding: 'utf-8' }, ATTACHMENT_FROM_PR);
     try {
       return { id, kept: new TextDecoder().decode(drafts.read(id) ?? new Uint8Array()) };
     } catch (err) {
