@@ -215,6 +215,39 @@ test('AC-05-07: workflow của project chỉ đọc, không bị ghi; Xuất YAM
   }
 });
 
+/** Tab từ chỗ đang đứng tới ô soạn, như người dùng bàn phím. */
+async function tabInto(win: Page): Promise<void> {
+  const inside = () => editor(win).evaluate((el) => (el.getRootNode() as ShadowRoot).activeElement === el);
+  for (let i = 0; i < 80 && !(await inside()); i++) await win.keyboard.press('Tab');
+  expect(await inside()).toBe(true);
+}
+
+test('AC-16-06: đang sửa workflow, chuyển sang Sessions rồi quay lại → chữ chưa lưu còn nguyên, con trỏ ở đúng chỗ cũ', async () => {
+  const { home, file } = homeWithMine('aidev wf roi man home ');
+  const { app, win } = await launch({ AIDEV_HOME: home });
+  try {
+    await setLanguage(win, 'vi');
+    await openWorkflow(win, /^Bản của tôi/);
+    await expect(editor(win)).toContainText('title: Bản của tôi');
+    await toLineEnd(win, lineOf(MINE, 'title:'));
+    await win.keyboard.insertText(' đang');
+
+    await win.keyboard.press('Control+1');
+    await expect(editor(win)).toHaveCount(0);
+    // Trình duyệt rút focus khỏi ô vừa ẩn ở khung hình kế tiếp; máy bấm phím nhanh hơn thế, người thì không.
+    await expect.poll(() => win.evaluate(() => document.activeElement === document.body)).toBe(true);
+    await win.keyboard.press('Control+2');
+    await expect(editor(win)).toContainText('title: Bản của tôi đang');
+    // Vào lại ô bằng bàn phím, không bấm chuột: chữ gõ tiếp phải nối vào chỗ con trỏ đứng trước khi rời màn.
+    await tabInto(win);
+    await win.keyboard.insertText(' sửa');
+    await expect(editor(win)).toContainText('title: Bản của tôi đang sửa');
+    expect(fs.readFileSync(file, 'utf8')).toBe(MINE);
+  } finally {
+    await app.close();
+  }
+});
+
 test('AC-05-13: sửa file bằng chương trình khác → theo bản mới trong 2 giây; đang sửa dở thì hỏi, không ghi đè bên nào', async () => {
   const { home, file } = homeWithMine('aidev wf disk home ');
   const { app, win } = await launch({ AIDEV_HOME: home });
