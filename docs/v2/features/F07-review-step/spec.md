@@ -6,7 +6,7 @@ Một agent khác (mặc định model/vendor khác implementer) đối chiếu 
 
 ## 2. Phạm vi
 - Trong: step type `review`, reviewer là bất kỳ provider nào có `structuredOutput: true` (v1: `codex`, `claude`), ngữ cảnh review (yêu cầu, plan, tài liệu trong repo), structured output, ngưỡng verdict, nhiều reviewer.
-- Trong, từ F10 R17: session bắt đầu từ một PR. Khi đó `base` là điểm rẽ của PR, `checkedSha` là commit cuối của PR đã chốt, và không có implementer để so `diversity`. Bước `review` không cần biết điều này.
+- Trong, từ F10 R17: session bắt đầu từ một PR. Khi đó `base` là điểm rẽ của PR, `checkedSha` là commit cuối của PR đã chốt, và không có implementer để so `diversity`. Bước `review` không cần biết điều này; chỉ thẻ reviewer (§5) ghi số nhận xét thay cho "đạt / không đạt".
 - Ngoài: reviewer ghi file; review từng commit riêng; đăng nhận xét lên GitHub (F10 R21–R24).
 
 ## 3. User story

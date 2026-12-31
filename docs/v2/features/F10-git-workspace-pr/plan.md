@@ -257,7 +257,7 @@ Phạm vi: F10 R8b, R11–R16 (AC-10-29 … 44); F03 R1e, R16 (AC-03-29 … 31);
 ## P5.1 Tóm tắt
 - **Phần A:** bắt đầu session từ một PR, workflow `review-pr`, kết quả nằm trong app. Dùng được ngay khi A xong.
 - **Phần B:** chọn nhận xét và đăng lên PR; máy người viết đọc lại có nhãn "AI".
-- Không thêm loại bước, không thêm cú pháp workflow. Code bắt đầu sau khi bước `review` (T-07-09) và đính kèm theo yêu cầu (T-18-06) có ở `int/p3-board`.
+- Không thêm loại bước, không thêm cú pháp workflow. Code bắt đầu sau khi bước `review` (T-07-09), đính kèm theo yêu cầu (T-18-06) và phần nối đính kèm vào bước `review` có ở `int/p3-board`. Phần giao diện chờ thêm T-07-13, T-07-14 và T-18-10, vì sửa cùng màn.
 
 ## P5.2 Module chạm tới
 

@@ -158,12 +158,13 @@ Mỗi session làm việc trong worktree riêng; commit có kiểm soát; push �
   - Ô yêu cầu của người dùng (`session.request`) nằm ngoài file này, điền sẵn "Review PR #<số>", sửa được.
   - Màn chọn hiện trọn file đúng chữ sẽ gửi. Bỏ chọn được từng nhóm hoặc từng mục. Mục có ký tự không nhìn thấy hiện như F17 R10b và mặc định không chọn.
   - Trần: mô tả PR 20 000 ký tự, mỗi bình luận hay góp ý 4 000, cả file 100 000. Mô tả hay bình luận dài hơn thì lấy phần đầu và ghi số ký tự đã bỏ ngay tại chỗ đó. Quá trần của cả file thì bỏ từ bình luận và góp ý cũ nhất, màn chọn ghi số mục đã bỏ. Yêu cầu và điều kiện xong của thẻ không bao giờ bị cắt.
+  - Đi chung với đính kèm của người dùng: file này không tính vào số 5 file, nhưng **có tính** vào trần 120 000 ký tự của yêu cầu (F18 R7). Vượt → khoá nút Bắt đầu, ghi vượt bao nhiêu; người dùng bỏ bớt mục của PR hoặc file đính kèm. App không tự bỏ thêm. Việc lấy phần đầu ở dòng trên là ngoại lệ của F18 R7, chỉ cho chữ app tự đọc từ PR và thẻ.
   - Nội dung đổi giữa lúc xem và lúc bấm → `conflict` / `pr_content_changed`, hiện bản mới.
 - R20. **Chỉ đọc ở bản đầu.**
   - Chọn được workflow chạy trong worktree, có nhận yêu cầu, và không có bước ghi file, `git.commit`, `git.pr`, `fanout` hay `loop: input`. Workflow khác vẫn hiện trong danh sách nhưng khoá, kèm lý do.
   - Workflow có bước `check` → Xem trước ghi "sẽ chạy code của PR này trên máy bạn" kèm danh sách file như R8b, và người dùng phải đánh dấu đồng ý. PR từ bản fork thì không chọn được workflow có `check`.
   - Session loại này không đẩy gì, không tách được sang session khác (R8), và không vào bước sửa theo góp ý (R14). "Chạy lại" (F01 R8) mở lại màn chọn với PR đó và đọc lại từ đầu.
-  - Kết quả là finding của session (F07, 02 §10.3), xem theo file và dòng, có nút "Sao chép Markdown". Không có finding thì ghi "AI không thấy lỗi", không ghi "đạt" hay "đã duyệt". Diff bị cắt (F07 R1) → ghi phần nào AI chưa xem.
+  - Kết quả là finding của session (F07, 02 §10.3), xem theo file và dòng, có nút "Sao chép Markdown". Không có finding thì ghi "AI không thấy lỗi", không ghi "đạt" hay "đã duyệt". Thẻ reviewer (F07 §5) của session này thay nhãn "đạt / không đạt" bằng số nhận xét theo mức. Diff bị cắt (F07 R1) → ghi phần nào AI chưa xem.
 
 ### 4.3 Đăng nhận xét lên PR (Phase 3, ADR-036)
 - R21. **Người dùng chọn, xem đúng chữ rồi tự đăng.** Session bắt đầu từ PR đã kết thúc và có finding → nút "Đăng lên PR".
@@ -271,11 +272,11 @@ Mỗi session làm việc trong worktree riêng; commit có kiểm soát; push �
 - AC-10-48: PR có thêm commit giữa lúc xem và lúc bấm → `conflict` / `pr_head_moved`, không tạo session. Thêm commit sau khi tạo → session xem bản cũ, màn ghi "PR đã có commit mới".
 - AC-10-49: File gửi cho agent trùng từng ký tự với bản đã xem; mỗi bình luận trên thẻ và góp ý trên PR có tên người viết và nguồn; câu dẫn nói chúng là tham khảo. Bỏ chọn một mục → mục đó không có trong prompt.
 - AC-10-50 (INV-12): Khoá mẫu đặt trong mô tả PR, bình luận trên thẻ và góp ý → không có trong DB, file lưu, prompt, event hay log. Góp ý có dòng giống dấu đóng khung → vẫn nằm trọn trong khung.
-- AC-10-51: Mô tả 20 001 ký tự → còn 20 000 và ghi đã bỏ 1 ký tự. Tổng quá 100 000 → bỏ bình luận, góp ý cũ nhất và ghi số mục; yêu cầu và điều kiện xong của thẻ còn đủ.
+- AC-10-51: Mô tả 20 001 ký tự → còn 20 000 và ghi đã bỏ 1 ký tự. Tổng quá 100 000 → bỏ bình luận, góp ý cũ nhất và ghi số mục; yêu cầu và điều kiện xong của thẻ còn đủ. File của PR 100 000 ký tự và file đính kèm 20 001 ký tự → nút Bắt đầu khoá, ghi vượt 1 ký tự.
 - AC-10-52: Workflow có bước ghi file, `git.pr` hoặc `fanout` → khoá kèm lý do; gọi thẳng `session.create` cũng bị từ chối. Workflow có `check` → phải đánh dấu đồng ý; với PR từ bản fork thì bị từ chối.
 - AC-10-53: Chạy trọn `review-pr`, với Claude giả và với Codex giả → không có commit, push hay lệnh ghi nào lên GitHub; worktree không đổi.
 - AC-10-54: Người dùng chép `review-pr`, đổi tiêu chí và thêm một bước `agent` chỉ đọc → chạy được từ PR mà không sửa app.
-- AC-10-55: Không có finding → "AI không thấy lỗi", không có chữ "đạt". Diff bị cắt → màn kết quả nêu phần chưa xem. "Sao chép Markdown" có đủ mức, file, dòng, chữ.
+- AC-10-55: Không có finding → "AI không thấy lỗi", không có chữ "đạt" ở màn kết quả lẫn thẻ reviewer; có finding → thẻ ghi số nhận xét, không ghi "không đạt". Diff bị cắt → màn kết quả nêu phần chưa xem. "Sao chép Markdown" có đủ mức, file, dòng, chữ.
 - AC-10-56 (INV-10): Chữ GitHub nhận trùng từng ký tự với xem trước. Không bước nào, output nào của agent hay lịch nào gọi được lệnh đăng.
 - AC-10-57: Đăng 3 nhận xét, một nhận xét ở dòng ngoài phần thay đổi → đúng một bản review loại bình luận, 2 nhận xét gắn dòng, nhận xét thứ ba ở phần chung kèm `file:dòng`. Không lần gọi nào mang loại duyệt hay yêu cầu sửa.
 - AC-10-58: GitHub đã nhận nhưng app mất mạng trước khi biết → "chưa chắc đã đăng"; bấm lại → tìm thấy mã, ghi "đã đăng", PR chỉ có một bản review. Không đọc được PR → không gửi.
