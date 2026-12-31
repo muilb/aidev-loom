@@ -101,7 +101,7 @@ describe('màn kết quả của session bắt đầu từ PR (T-10-61)', () => 
     await user.click(screen.getByRole('button', { name: 'Sao chép Markdown' }));
     await screen.findByText('Đã sao chép.');
     const text = await navigator.clipboard.readText();
-    expect(text.split('\n')).toEqual(['Nhận xét của AI cho PR #12, commit c0ffee1', '', line, '', '- `src/a.ts:2` **critical**: Thiếu kiểm rỗng `@an`', '- `src/a.ts:3` **major**: Tên chưa rõ', '- `src/a.ts:4` **major**: Trùng']);
+    expect(text.split('\n')).toEqual(['Nhận xét của AI cho PR #12, commit c0ffee1', '', line, '', '- `src/a.ts:2` **critical**: Thiếu kiểm rỗng `@\u2060an`', '- `src/a.ts:3` **major**: Tên chưa rõ', '- `src/a.ts:4` **major**: Trùng']);
   });
 
   it('không có nhận xét nào → không có nút sao chép', async () => {

@@ -307,16 +307,16 @@ module.exports = {
     },
     {
       name: 'steps-decide-isolated',
-      comment: 'INV-15, AC-14-10: bước decide không import bước khác (policy, approval, git…).',
+      comment: 'INV-15, AC-14-10: bước decide và chỗ hỏi Jev của bước review không import bước khác (policy, approval, git…).',
       severity: 'error',
-      from: { path: '^packages/steps/src/decide/' },
+      from: { path: '^packages/steps/src/(decide/|review/ask-yes\\.ts$)' },
       to: { path: '^packages/steps/', pathNot: '^packages/steps/src/decide/' },
     },
     {
       name: 'decision-no-node-core',
       comment: 'INV-15, AC-14-10: code quyết định không tự ghi file, chạy lệnh hay mở DB; chỉ được dùng crypto (hash, seed).',
       severity: 'error',
-      from: { path: '^packages/(kernel/src/decider|services/decisions/src|steps/src/decide)/' },
+      from: { path: '^packages/(kernel/src/decider|services/decisions/src|steps/src/decide)/|^packages/steps/src/review/ask-yes\\.ts$' },
       to: { dependencyTypes: ['core'], pathNot: '^(node:)?crypto$' },
     },
     {

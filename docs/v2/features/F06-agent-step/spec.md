@@ -35,13 +35,13 @@ with:
   output_schema: {...}         # tuỳ chọn: JSON Schema thuộc tập con strict (02 §3.8, ADR-003) → output.structured
   skills: off                  # off (mặc định) | all | [tên skill] — skill của repo từ plugin snapshot (R2b)
   changes: session             # tuỳ chọn: off (mặc định) | session | round | both — phần code vừa đổi vào prompt (R19)
-  project_instructions: false  # true → CLAUDE.md của repo (từ commit cấu hình) vào systemAppend
+  project_instructions: false  # true → CLAUDE.md của repo (ở origin/<branch base>) vào systemAppend
 ```
 - Agent được resolve **một lần cho mỗi vai trò** của session (02 §7.2) và ghi vào snapshot theo vai trò. Vì vậy các bước cùng `role` phải khai cùng một `agent` (hoặc cùng không khai); khác nhau → workflow không hợp lệ (`validation_failed`, `workflow_invalid`), Xem trước và `session.create` cùng báo. Muốn hai bước dùng hai agent khác nhau thì dùng vai trò tuỳ chỉnh (F12 R6). *(Owner chốt 2026-12-23.)*
 
 ### 4.2 Quy tắc
 - R1. **Message đầu của bước** = [khối memory nếu có (`ctx.memory.select`, F15 R26), trong khung dữ liệu] + [khối feedback nếu có `ctx.feedback`: danh sách findings dạng `file:line [severity] message`] + [ghi chú resume nếu có] + [khối việc dở nếu chạy tiếp một lần chạy chưa xong, R7] + [prompt đã render] + [file chữ và ghi chú về ảnh đính kèm, nếu bước nhận yêu cầu của session hoặc tin chat có đính kèm, F18 R12–R16] + [lỗi còn mở của chính bước này nếu bước khai `fail_when`, R20] + [phần code vừa đổi nếu bước khai `changes`, R19]. Khối feedback có giới hạn 20 KB, cắt theo mức độ nghiêm trọng.
-  - `systemAppend` chỉ chứa chỉ dẫn **cố định theo vai trò + profile**, cộng CLAUDE.md khi bật `project_instructions` (cố định theo commit cấu hình) — không memory, không feedback, không thời gian, không id, không đường dẫn — để phần đầu prompt giống hệt nhau giữa các bước và session (R13).
+  - `systemAppend` chỉ chứa chỉ dẫn **cố định theo vai trò + profile**, cộng CLAUDE.md khi bật `project_instructions` (đọc ở `origin/<branch base>` lúc tạo session, kể cả khi session tách từ session khác hay sửa tiếp trong PR; F07 R1d) — không memory, không feedback, không thời gian, không id, không đường dẫn — để phần đầu prompt giống hệt nhau giữa các bước và session (R13).
 - R2. Adapter Claude ánh xạ profile → option SDK *(ADR-002, ADR-004)*:
   - `tools` = đúng tool của profile, `disallowedTools` = phần còn lại, `allowedTools` = profile, `permissionMode: 'dontAsk'` (02 §7.1);
   - hook `PreToolUse` của engine chạy chuỗi 02 §7.3, chỉ trả deny hoặc `{}` — **không bao giờ `allow`**; matcher `onFailure: 'block'`;

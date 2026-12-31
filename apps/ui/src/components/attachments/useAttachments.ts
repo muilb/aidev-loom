@@ -46,7 +46,7 @@ export function useAttachments(to: 'message' | 'request', { sessionImages = 0, i
     start(added);
   };
   // Chỉ lúc dựng ô nhập: các ô thêm sau tự đọc khi thêm.
-  useEffect(() => start(items), []);
+  useEffect(() => void start(items), []);
 
   const drop = (item: AttachmentItem | undefined) => {
     if (item?.status === 'ready') discard(item.attachment.id);

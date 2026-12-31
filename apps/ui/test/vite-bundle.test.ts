@@ -162,6 +162,12 @@ describe('T-16-36: gộp chuỗi các ngôn ngữ', () => {
     expect(unpackResources(packResources(res))).toEqual(res);
   });
 
+  it('T-05-62: chuỗi lặp ở mọi ngôn ngữ chỉ giữ một bản; khác một ngôn ngữ thì giữ riêng; khoá dạng số không làm lệch', () => {
+    const res = { vi: { f16: { b: 'Lưu', 2: 'Hai', 1: 'Lưu' }, f17: { c: 'Lưu', d: 'Lưu' } }, ja: { f16: { b: '保存', 2: '二', 1: '保存' }, f17: { c: '保存', d: '保管' } } };
+    expect(packResources(res).tree).toEqual({ f16: { 1: '保存|Lưu', 2: '二|Hai', b: 0 }, f17: { c: 0, d: '保管|Lưu' } });
+    expect(unpackResources(JSON.parse(JSON.stringify(packResources(res))) as ReturnType<typeof packResources>)).toEqual(res);
+  });
+
   it('T-05-40: chuỗi có sẵn ký tự ngăn → chọn ký tự khác, tách ra vẫn đúng; hết ký tự → lỗi', () => {
     const res = (a: string) => ({ vi: { f16: { a } }, ja: { f16: { a: 'い' } } });
     for (const a of ['một | hai', '|^', '']) expect(unpackResources(packResources(res(a)))).toEqual(res(a));

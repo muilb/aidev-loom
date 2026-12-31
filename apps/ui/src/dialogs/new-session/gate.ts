@@ -53,7 +53,7 @@ export function useStartGate({ data: d, draft, valid, params, creating, changed,
     attachments: attachments.block,
     pr: pr.block,
     // Sau `workflow_changed`: chờ Xem trước đọc xong bản mới (AC-05-18).
-    previewPending: preview.isPending || basePending || (changed && preview.isFetching),
+    previewPending: preview.isPending || preview.data?.agentsPending === true || basePending || (changed && preview.isFetching),
     unresolved,
     creating,
   });

@@ -237,6 +237,12 @@
       "policy_unsupported": "App chưa hỗ trợ trường policy của workflow, hãy bỏ trường này.",
       "pr_without_check": "Trước bước mở PR cần ít nhất một bước kiểm tra (check hoặc review).",
       "pr_without_approval": "PR có thể được mở mà không có bước duyệt nào chạy trước.",
+      "bad_pattern": "pattern không phải biểu thức chính quy hợp lệ nên mọi giá trị nhập vào đều sẽ bị từ chối.",
+      "ai_model": "Workflow do AI soạn không được chọn model. Bỏ trường này để app dùng agent của vai trò.",
+      "ai_policy": "Workflow do AI soạn không được đặt policy.",
+      "ai_budget": "Ngân sách lớn hơn trần trong Cài đặt.",
+      "ai_pr_without_check": "Có thể mở PR mà chưa chắc bước kiểm tra (check hoặc review) đã đạt.",
+      "ai_pr_without_approval": "Có thể mở PR mà chưa chắc đã có người duyệt.",
       "unknown_decide_label": "when so với một lựa chọn không có trong bước decide.",
       "fail_when_unknown_key": "fail_when dùng một khoá không có trong output_schema.",
       "fail_when_nullable": "Khoá này được phép để null nên fail_when chỉ so được với null.",
@@ -416,5 +422,80 @@
     "failed": "Không làm được (mã {{code}}).",
     "recheck": "Kiểm lại",
     "needs": "Vẫn nhập được, nhưng chưa chạy được ở project đang chọn tới khi sửa xong:"
+  },
+  "aiDraft": {
+    "ask": "Nhờ AI soạn",
+    "askHint": "Mở chat mới của project. Nói điều bạn cần rồi bấm \"Soạn workflow\".",
+    "title": "Bản nháp: {{title}}",
+    "untitled": "Bản nháp workflow",
+    "about": "AI viết bản này. Chưa lưu, chưa chạy. Đọc kỹ phần được phép và toàn văn prompt trước khi dùng.",
+    "reason": "AI giải thích:",
+    "errors": "Bản nháp có {{count}} lỗi",
+    "moreErrors": "và {{count}} lỗi khác",
+    "warnings": "Lưu ý",
+    "checkFailed": "Chưa kiểm được bản nháp (mã {{code}}).",
+    "fullText": "Toàn văn prompt và YAML",
+    "back": "Quay lại chat",
+    "open": "Mở trong ô soạn",
+    "cannotOpen": "Sửa lỗi ở trên rồi mới mở được trong ô soạn.",
+    "openFailed": "Không mở được trong ô soạn (mã {{code}}).",
+    "allowed": {
+      "title": "Workflow này được phép",
+      "write": {
+        "some": "Sửa file trong worktree, ở bước: {{steps}}",
+        "none": "Không sửa file",
+        "unknown": "Chưa biết có sửa file hay không"
+      },
+      "pr": {
+        "some": "Tạo PR lên GitHub, ở bước: {{steps}}",
+        "none": "Không tạo PR",
+        "unknown": "Chưa biết có tạo PR hay không"
+      },
+      "approval": {
+        "some": "Dừng chờ bạn duyệt, ở bước: {{steps}}",
+        "maybe": "Chỉ dừng chờ bạn duyệt khi đúng điều kiện \"when\" của bước, không thì bỏ qua: {{steps}}",
+        "none": "Không dừng chờ bạn duyệt lần nào",
+        "unknown": "Chưa biết có dừng chờ bạn duyệt hay không"
+      },
+      "prompts": "{{count}} file prompt",
+      "showText": "Xem toàn văn"
+    },
+    "run": {
+      "title": "Chạy thử",
+      "about": "Không gọi agent, không tốn token. Chỉ cho biết thứ tự bước có đúng không, không cho biết prompt có tốt không.",
+      "needs": "Chưa chạy thử, cần giá trị cho: {{names}}.",
+      "fixFirst": "Sửa lỗi ở trên rồi app mới chạy thử được.",
+      "failed": "Không chạy thử được (mã {{code}}).",
+      "stopped": "Chạy thử không tới cuối. {{end}}",
+      "stoppedAfter": "Cho bước {{step}} trượt một lần thì chạy thử không tới cuối. {{end}}",
+      "used": "Giá trị đã dùng khi chạy thử:",
+      "on": "bật",
+      "off": "tắt",
+      "from": {
+        "default": "mặc định",
+        "sample": "app tự điền",
+        "typed": "bạn nhập",
+        "empty": "để trống"
+      }
+    }
+  },
+  "aiBlock": {
+    "writing": "Đang viết workflow nháp…",
+    "ready": "Workflow nháp",
+    "open": "Xem bản nháp",
+    "old": "Đã có bản mới hơn bên dưới.",
+    "missing": "App chưa làm được:",
+    "broken": "Chưa dùng được workflow nháp này:",
+    "more_other": "Còn {{count}} lỗi khác.",
+    "fix": "Nhờ AI sửa lỗi",
+    "fixMessage": "Workflow nháp vừa rồi chưa dùng được. Sửa các lỗi sau rồi gửi lại cả bản:",
+    "fixFailed": "Không gửi được ({{code}}).",
+    "problem": {
+      "unclosed": "Bản nháp bị dừng giữa chừng, chưa viết xong.",
+      "several": "Câu trả lời có hơn một workflow nháp.",
+      "not_json": "Bản nháp không đúng định dạng JSON.",
+      "shape": "Bản nháp không đúng khuôn.",
+      "field": "Mục \"{{field}}\" thiếu, sai hoặc không có trong khuôn."
+    }
   }
 }

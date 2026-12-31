@@ -1,6 +1,7 @@
 // T-12-67 trên engine thật + git thật (F12 R6d; AC-12-46, 47, 50…53; INV-04): nội dung file hướng dẫn nằm trong snapshot và tới agent ở
 // phần chỉ dẫn hệ thống, nguyên văn, một lần.
-import type { AgentRunInput } from '@aidev/contracts';
+import fs from 'node:fs';
+import type { AgentRunInput, RolesListOutput } from '@aidev/contracts';
 import { describe, expect, it, vi } from 'vitest';
 import { echoScript } from '../src/index.ts';
 import { boot, DIR } from './project-engine.ts';
@@ -79,5 +80,21 @@ describe('file hướng dẫn tới agent (T-12-67)', () => {
     e.restart();
     expect(stored(old).roleInstructions).toEqual({ db: TEXT });
     expect(stored(await go('khac', 1))).not.toHaveProperty('roleInstructions');
+  }, TIMEOUT);
+
+  it('T-12-68: bộ file mẫu của tài liệu (vai trò, file hướng dẫn, workflow) nạp được, tin cậy được, và hướng dẫn tới agent', async () => {
+    const sample = (f: string) => fs.readFileSync(new URL(`../../../docs/mau/vai-tro-rieng/${f}`, import.meta.url), 'utf8').replaceAll('\r\n', '\n');
+    const guide = sample('roles/soat-csdl.md');
+    const { e, inputs } = await run({ '.aidev/roles.yaml': sample('roles.yaml'), '.aidev/roles/soat-csdl.md': guide, [`${DIR}soat-csdl.yaml`]: sample('workflows/soat-csdl.yaml') });
+    await e.ok('command', 'settings.update', { agents: { roles: { reviewer: { chain: [{ provider: 'fake', model: 'fake-large' }] } } } });
+    const { items, errors } = await e.ok<RolesListOutput>('query', 'roles.list', { projectId: e.projectId });
+    expect(errors).toEqual([]);
+    expect(items.find((i) => i.id === 'soat-csdl')).toMatchObject({ source: 'project', base: 'reviewer', instructions: 'roles/soat-csdl.md' });
+    const info = await e.trust('soat-csdl');
+    expect(info.roles).toMatchObject([{ role: 'soat-csdl', status: 'complete', text: guide }]);
+    await e.create('soat-csdl', { request: 'Soát migration mới' });
+    await vi.waitFor(() => expect(inputs.length).toBeGreaterThanOrEqual(1), { timeout: 30_000 });
+    expect(count(inputs[0]?.systemAppend, guide.trim())).toBe(1);
+    expect(inputs[0]).toMatchObject({ profile: 'read-only' });
   }, TIMEOUT);
 });

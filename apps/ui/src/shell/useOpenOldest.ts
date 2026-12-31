@@ -37,7 +37,10 @@ function showApproval(shell: ShellApi, a: ApprovalRef): void {
 export function openFromMain(shell: ShellApi, { screen, location, target, projectId }: MainWindowNavigation): void {
   if (screen === 'sessions' && location) showSession(shell, { id: location, projectId: projectId ?? null }, target);
   else if (screen === 'board' && target?.kind === 'card') openBoardCard(shell, target.id, projectId);
-  else shell.navigate(screen, location, target);
+  else if (screen === 'workflows' && target?.kind === 'draft') {
+    if (projectId) shell.setExtra({ workflows: { projectId } });
+    shell.navigate(screen, undefined, { kind: 'draft', id: `${location ?? ''}-${target.id}` });
+  } else shell.navigate(screen, location, target);
 }
 
 export function useOpenOldest(shell: ShellApi): void {

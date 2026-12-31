@@ -306,7 +306,7 @@ describe('Tab Agent: vai trò của project (T-12-29, F12 R6c)', () => {
       roles: {
         items: [
           { id: 'security-reviewer', base: 'reviewer', label: 'Bảo\u202e mật', chain: [{ provider: 'claude', model: 'opus' }] },
-          { id: 'tester', base: 'implementer', label: 'Kiểm thử' },
+          { id: 'tester', base: 'implementer', label: 'Kiểm thử', instructions: 'roles/tester.md' },
         ],
         uncommitted: true,
       },
@@ -319,6 +319,9 @@ describe('Tab Agent: vai trò của project (T-12-29, F12 R6c)', () => {
     const tester = within(section).getByRole('row', { name: /tester/ });
     expect(within(tester).queryByText('ghi đè')).toBeNull();
     expect(within(tester).getByText('Theo vai trò gốc')).toBeTruthy();
+    // T-12-68 (F12 R6d): vai trò có file hướng dẫn thì hiện đường dẫn; vai trò khác thì không.
+    expect(tester.textContent).toContain('File hướng dẫn: .aidev/roles/tester.md');
+    expect(own.textContent).not.toContain('File hướng dẫn');
     expect(within(section).getByRole('note').textContent).toMatch(/^Chưa commit\. \.aidev\/roles\.yaml/);
     expect(within(section).queryAllByRole('button')).toHaveLength(0);
     // Mỗi id một khung ghi đè: bản project thay bản app.

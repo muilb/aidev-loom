@@ -5,6 +5,7 @@ import { act, cleanup, screen, waitFor, within } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
 import { afterEach, describe, expect, it } from 'vitest';
 import { sha256 } from '../../components/sha256.ts';
+import { visibleCode } from '../../components/visibleText.ts';
 import { createFakeEngine } from '../../dev/fake-engine.ts';
 import { createFakePrs } from '../../dialogs/new-session/from-pr/fake.ts';
 import { fakeReviewer, fakeReviewFinding, fakeReviewRun, registerFakeReviews } from '../sessions/fake/reviews.ts';
@@ -67,8 +68,8 @@ describe('Đăng lên PR (T-10-65)', () => {
     await user.type(screen.getByLabelText(/^Lời của bạn/), 'Nhìn chung ổn.');
     const items = [{ ...draft.items[0], text: 'Sửa giúp @binh' }, { ...draft.items[1], text: draft.items[1]?.message }] as Parameters<typeof composePrReview>[0]['items'];
     const shown = composePrReview({ items, summary: 'Nhìn chung ổn.', account: 'an-nguyen', locale: 'vi', postId: '01P00000000000000000000001', diff: draft.diff ?? {} });
-    expect(blocks()).toEqual([shown.body, ...shown.comments.map((c) => c.body)]);
-    expect(blocks()[1]).toBe('**critical**: Sửa giúp `@binh`');
+    expect(blocks()).toEqual([shown.body, ...shown.comments.map((c) => c.body)].map(visibleCode));
+    expect(blocks()[1]).toBe('**critical**: Sửa giúp `@⟨U+2060⟩binh`');
     preview().getByText('src/mail.ts:12');
     await user.click(button('Đăng 2 nhận xét'));
     await screen.findByText('Đã đăng 2 nhận xét lên PR.');
@@ -167,7 +168,7 @@ describe('Đăng lên PR (T-10-65)', () => {
     const { open } = setup(fakeDraft({ items: [fakePostItem(1, 'a'), fakePostItem(2, '@a '.repeat(1000)), ...Array.from({ length: 49 }, (_, i) => fakePostItem(i + 3, 'b'))] }));
     await open();
     screen.getByText('Đã chọn 51 nhận xét, tối đa 50.');
-    screen.getByText('Nhận xét 2 dài 4.999 ký tự, tối đa 4.000.');
+    screen.getByText('Nhận xét 2 dài 5.999 ký tự, tối đa 4.000.');
     expect(button('Đăng 51 nhận xét').disabled).toBe(true);
   });
 

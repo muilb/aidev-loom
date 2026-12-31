@@ -9,7 +9,7 @@ it('AC-10-55: đủ mức, file, dòng, chữ; `@tên` không nhắc ai; dòng s
     fakeReviewFinding(2, 'thiếu yêu cầu', { file: null, line: null }),
   ];
   expect(reviewMarkdown({ title: 'Tiêu đề', findings, unseen: 'Chưa xem hết' })).toBe([
-    'Tiêu đề', '', 'Chưa xem hết', '', '- `src/a.ts:3` **critical**: Hỏi `@an` trước', '', '  dòng hai⟨U+202E⟩', '- `` a`b.ts `` **minor**: cả file', '- **major**: thiếu yêu cầu',
+    'Tiêu đề', '', 'Chưa xem hết', '', '- `src/a.ts:3` **critical**: Hỏi `@\u2060an` trước', '', '  dòng hai⟨U+202E⟩', '- `` a`b.ts `` **minor**: cả file', '- **major**: thiếu yêu cầu',
   ].join('\n'));
 });
 

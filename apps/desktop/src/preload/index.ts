@@ -71,6 +71,15 @@ function reportDrafts(total: number, byProject: Record<string, number>): void {
   if (typeof total === 'number') ipcRenderer.send(IPC.drafts, total, byProject);
 }
 
+/** Lỗi lúc vẽ của một vùng giao diện (T-12-72): main kiểm dạng, cắt ngắn, che khoá rồi ghi log. */
+const reportRenderError = (report: unknown): void => ipcRenderer.send(IPC.renderError, report);
+
+/** Đã vẽ xong màn hình thật (T-16-71): main ghi mốc thời gian mở app. */
+const reportRendered = (): void => ipcRenderer.send(IPC.rendered);
+
+/** Tải lại trang của cửa sổ này. */
+const reload = (): void => ipcRenderer.send(IPC.reload);
+
 /** Nghe một kênh một giá trị main → renderer; trả hàm đăng ký, mỗi lượt đăng ký trả hàm huỷ. */
 function channelListener(channel: string, name: string): (cb: (value: unknown) => void) => () => void {
   const entries = new Set<{ cb: (value: unknown) => void }>();
@@ -134,7 +143,7 @@ contextBridge.exposeInMainWorld(
     subscribe,
     dialog: Object.freeze({ pickFolder }),
     audit,
-    window: Object.freeze({ openSession, openProject, focusMain, onNavigate, onChanged, reportDrafts, projectDrafts }),
+    window: Object.freeze({ openSession, openProject, focusMain, onNavigate, onChanged, reportDrafts, projectDrafts, reportRenderError, reportRendered, reload }),
     shell,
     engine,
   }),
