@@ -101,7 +101,7 @@ export function DraftReview({ projectId, draft, canSend, opened, onFix, onClose 
   const { t } = useTranslation('f05');
   const title = useRef<HTMLHeadingElement>(null);
   const full = useRef<HTMLHeadingElement>(null);
-  useEffect(() => title.current?.focus({ preventScroll: true }), []);
+  useEffect(() => void title.current?.focus({ preventScroll: true }), []);
   const review = useDraftReview(projectId, draft);
   const { steps, grants } = review;
   const closed = !opened.here ? 'aiDraft.openElsewhere' : !review.canOpen && !review.checking && review.checkError === null ? 'aiDraft.cannotOpen' : null;
