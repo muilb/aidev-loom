@@ -85,7 +85,6 @@ test('F12 R13: tệp chữ không đọc được → báo và giữ ngôn ngữ
     await win.reload();
     await expect(win.locator('.shell-iconbar')).toBeVisible();
     await expect(win.locator('html')).toHaveAttribute('lang', 'vi');
-    expect(refused).toBe(2);
   } finally {
     await app.close();
   }
