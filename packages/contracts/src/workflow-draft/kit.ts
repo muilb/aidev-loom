@@ -1,10 +1,7 @@
-// Kit lệnh, skill, tài liệu đi qua AI (F05 R14, AC-05-30; T-05-54): tin nhờ AI đọc cả kit, và đọc danh sách workflow nên có trong câu trả lời.
-// Danh sách chỉ là chữ: mỗi mục người dùng chọn thành một lượt "Soạn workflow" riêng.
-import type { z } from 'zod';
+// Tin nhờ AI đọc cả kit lệnh, skill, tài liệu (F05 R14, AC-05-30; T-05-54).
 import { attachTo, type AttachedMessage, dataLine, dataList } from '../board/attached.ts';
-import { readJsonBlock } from '../board/block.ts';
-import { WORKFLOW_FITS, WORKFLOW_KIT_FENCE, WORKFLOW_KIT_LIST_LIMITS, type WorkflowKitList, WorkflowKitListSchema } from '../workflow-kit-list.ts';
-import { blockFields, WORKFLOW_DRAFT_LIMITS, type WorkflowBlockProblem } from './block.ts';
+import { attachedNames, WORKFLOW_FITS, WORKFLOW_KIT_FENCE, WORKFLOW_KIT_LIST_LIMITS } from '../workflow-kit-list.ts';
+import { WORKFLOW_DRAFT_LIMITS } from './block.ts';
 import { DATA_NOT_INSTRUCTIONS, sourceLine, type WorkflowMessageSource } from './message.ts';
 
 export interface KitListMessageInput {
@@ -41,19 +38,9 @@ export function kitListMessage({ text, kit, workflows }: KitListMessageInput): A
     kit.from === 'repo'
       ? `Files of the kit, in this repository (what a file relies on was found by pattern and may be incomplete; the agent cannot use it):\n${dataList('kit', kit.files.map(sourceLine), Infinity)}`
       : kit.from === 'attached'
-        ? `The kit is the files attached to this message:\n${dataList('kit', kit.names.map(dataLine), Infinity)}`
+        ? `The kit is the files attached to this message. A number after a name, such as "SKILL.md (2)", means the second attached file with that name:\n${dataList('kit', attachedNames(kit.names).map(dataLine), Infinity)}`
         : 'The kit is the one listed earlier in this conversation.';
   const fixed = [REPLY, DATA_NOT_INSTRUCTIONS, files, 'Existing workflows (id: title). Do not reuse an id:'].join('\n\n');
   const room = Math.max(0, WORKFLOW_DRAFT_LIMITS.attachment - fixed.length - 1);
   return attachTo('workflow-kit', text, `${fixed}\n${dataList('workflows', workflows.map((w) => `${w.id}: ${dataLine(w.title)}`), room)}`);
-}
-
-export type KitListRead = { state: 'none' } | { state: 'broken'; problems: WorkflowBlockProblem[] } | { state: 'ready'; list: WorkflowKitList };
-
-/** Chỉ gọi với câu trả lời của tin nhờ đọc kit. File, thứ tự chạy đúng hay sai thì kiểm tiếp bằng `kitListProblems`. */
-export function readKitList(reply: string): KitListRead {
-  const json = readJsonBlock(reply, WORKFLOW_KIT_FENCE);
-  if (json.state !== 'json') return json;
-  const r: z.ZodSafeParseResult<WorkflowKitList> = WorkflowKitListSchema.safeParse(json.value);
-  return r.success ? { state: 'ready', list: r.data } : { state: 'broken', problems: blockFields(r.error) };
 }

@@ -11,18 +11,23 @@ import { TOO_LONG, useKitRequest } from './useKitRequest.ts';
 import { type KitListState, useKitList } from './useKitList.ts';
 import './ai-kit.css';
 
-/** Số lỗi hiện và gửi cho agent; còn lại chỉ báo số. */
+/** Số lỗi hiện ở một mục hay một khối, và số lỗi gửi cho agent; còn lại chỉ báo số. */
 const SHOWN = 8;
 
-function Broken({ lines: all, latest, chat }: { lines: readonly string[]; latest: boolean; chat: KitChat }) {
+function useShown(all: readonly string[]): string[] {
+  const { t } = useTranslation('f05');
+  return all.length > SHOWN ? [...all.slice(0, SHOWN), t('aiBlock.more', { count: all.length - SHOWN })] : [...all];
+}
+
+/** `inItems`: lỗi đã ghi ở từng mục, nên ở đây không nhắc lại. */
+function Broken({ errors, inItems = false, latest, chat }: { errors: readonly string[]; inItems?: boolean; latest: boolean; chat: KitChat }) {
   const { t } = useTranslation('f05');
   const { fixList } = useKitRequest(chat);
-  const lines = all.slice(0, SHOWN);
-  if (all.length > SHOWN) lines.push(t('aiBlock.more', { count: all.length - SHOWN }));
+  const lines = useShown(errors);
   return (
     <BrokenReply
-      text={{ title: t('aiKit.broken'), fix: t('aiBlock.fix'), failed: (code) => t('aiBlock.fixFailed', { code }) }}
-      lines={lines}
+      text={{ title: t(inItems ? 'aiKit.brokenItems' : 'aiKit.broken'), fix: t('aiBlock.fix'), failed: (code) => t('aiBlock.fixFailed', { code }) }}
+      lines={inItems ? [] : lines}
       latest={latest}
       canSend={chat.canSend}
       onFix={() => fixList([t('aiKit.fixMessage'), ...lines.map((l) => `- ${l}`)].join('\n'))}
@@ -35,10 +40,14 @@ interface ItemProps {
   /** null = chỉ để xem. */
   draft: ((item: WorkflowKitEntry) => Promise<void>) | null;
   disabled: boolean;
+  /** Tin của chính mục này đang gửi. */
+  sending: boolean;
+  errors: readonly string[];
 }
 
-function Item({ item, draft, disabled }: ItemProps) {
+function Item({ item, draft, disabled, sending, errors }: ItemProps) {
   const { t } = useTranslation('f05');
+  const wrong = useShown(errors);
   const [failed, setFailed] = useState<string | null>(null);
   const start = async () => {
     setFailed(null);
@@ -61,9 +70,14 @@ function Item({ item, draft, disabled }: ItemProps) {
       <p className={item.fit === 'fit' ? 'sh-hint' : 'sh-warn-line'}>
         {t(`aiKit.fit.${item.fit}`)} {visibleCode(item.reason)}
       </p>
+      {wrong.map((text, i) => (
+        <p key={i} className="sh-error-line">
+          {text}
+        </p>
+      ))}
       {draft && item.fit !== 'none' && (
-        <button type="button" className="sh-btn" aria-label={t('aiKit.draftOne', { title })} disabled={disabled} onClick={() => void start()}>
-          {t('aiKit.draft')}
+        <button type="button" className="sh-btn" aria-label={t('aiKit.draftOne', { title })} aria-busy={sending} disabled={disabled} onClick={() => void start()}>
+          {t(sending ? 'aiKit.sending' : 'aiKit.draft')}
         </button>
       )}
       {failed !== null && (
@@ -90,7 +104,18 @@ function CheckFailed({ state }: { state: KitListState }) {
 function Ready({ list, latest, chat, ask }: { list: WorkflowKitList; latest: boolean; chat: KitChat; ask: WorkflowDraftActions['ask'] }) {
   const { t } = useTranslation('f05');
   const state = useKitList(list, chat);
-  const { errors, wrong, inRepo } = state;
+  const { errors, inRepo } = state;
+  /** Mục đang gửi, hoặc `fix` khi đang nhờ sửa: mỗi lúc chỉ một tin, nên cả danh sách khoá lại. */
+  const [busy, setBusy] = useState<number | 'fix' | null>(null);
+  const alone = async (who: number | 'fix', work: () => Promise<void>) => {
+    setBusy(who);
+    try {
+      await work();
+    } finally {
+      setBusy(null);
+    }
+  };
+  const free: KitChat = { ...chat, canSend: chat.canSend && busy === null };
   const draft = ({ id, title, does, files, after }: WorkflowKitEntry) => {
     const attached = files.filter((f) => !inRepo.has(f));
     const lines = [
@@ -107,21 +132,28 @@ function Ready({ list, latest, chat, ask }: { list: WorkflowKitList; latest: boo
         <p className="sh-hint">{latest ? t('aiKit.pickOne') : t('aiKit.old')}</p>
         <ol>
           {list.workflows.map((item, i) => (
-            <Item key={i} item={item} draft={latest ? draft : null} disabled={!chat.canSend || wrong === null || wrong.has(i)} />
+            <Item
+              key={i}
+              item={item}
+              draft={latest ? (it) => alone(i, () => draft(it)) : null}
+              disabled={!free.canSend || errors === null || errors.some((e) => e.item === i)}
+              sending={busy === i}
+              errors={(errors ?? []).flatMap((e) => (e.item === i ? [e.text] : []))}
+            />
           ))}
         </ol>
         {state.error !== null && <CheckFailed state={state} />}
       </div>
-      {errors.length > 0 && <Broken lines={errors} latest={latest} chat={chat} />}
+      {errors !== null && errors.length > 0 && <Broken errors={errors.map((e) => e.text)} inItems latest={latest} chat={{ ...free, send: (...m) => alone('fix', () => chat.send(...m)) }} />}
     </>
   );
 }
 
-export function KitListRow({ read, latest }: { read: Exclude<KitListRead, { state: 'none' }>; latest: boolean }) {
+export default function KitListRow({ read, latest }: { read: Exclude<KitListRead, { state: 'none' }>; latest: boolean }) {
   const { t } = useTranslation('f05');
   const actions = useContext(WorkflowDraftContext);
   if (!actions?.kit) return null;
   if (read.state === 'ready') return <Ready list={read.list} latest={latest} chat={actions.kit} ask={actions.ask} />;
   const lines = read.problems.map((p) => (p.reason !== 'field' ? t(`aiKit.block.${p.reason}`) : p.field === '' ? t('aiKit.block.shape') : t('aiBlock.problem.field', { field: visibleCode(p.field) })));
-  return <Broken lines={lines} latest={latest} chat={actions.kit} />;
+  return <Broken errors={lines} latest={latest} chat={actions.kit} />;
 }
