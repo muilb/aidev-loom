@@ -149,6 +149,14 @@ describe('màn chọn góp ý', () => {
     expect(give().disabled).toBe(true);
   });
 
+  it('AC-10-40: PR đang có session sửa → khoá, có nút mở session đó', async () => {
+    const block = { reason: 'fix_running' as const, sessionId: OTHER };
+    const { ui, user, give, navigate } = await open({ runningSessionId: OTHER, ...target({ blockContinue: block, blockNewPr: block }) });
+    expect(give().disabled).toBe(true);
+    await user.click(ui.getByRole('button', { name: 'Mở session đang sửa' }));
+    expect(navigate).toHaveBeenCalledWith('sessions', OTHER);
+  });
+
   it('AC-10-41: đã giao 3 vòng → vòng thứ 4 có dòng nhắc, vẫn giao được; 2 vòng thì chưa nhắc', async () => {
     const { ui, give } = await open({ rounds: 3 });
     expect(ui.getByText(/^Đã giao sửa 3 vòng trên PR này/)).toBeTruthy();
