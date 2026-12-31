@@ -25,6 +25,8 @@ export interface BoardCardItemProps {
   local: CardLocal | undefined;
   feedback: CardFeedback | undefined;
   opened: boolean;
+  /** Lệnh chuyển thẻ này chưa xong. */
+  saving: boolean;
   hasOpenSprint: boolean;
   /** Mình trên trạm. */
   me: string | null;

@@ -83,6 +83,7 @@ export function BoardColumns({ projectId, board, local, shown, sprintId, me, rea
         local={locals.get(id)}
         feedback={feedback(row.card.prUrl)}
         opened={openId === id}
+        saving={moves.saving.includes(id)}
         hasOpenSprint={moves.hasOpenSprint}
         me={me}
         up={steps?.up}
