@@ -1,7 +1,8 @@
-// Bộ đọc khối thẻ nháp cho hội thoại (F04 R11, F17 R43; T-17-87): chỉ đọc câu trả lời của tin "Soạn thẻ".
-import { DRAFT_FENCE, readDraftBlock, splitDraftMessage, type TranscriptEntry } from '@aidev/contracts';
+// Bộ đọc khối thẻ nháp cho hội thoại (F04 R11, F17 R43; T-17-87): chỉ đọc sau tin "Soạn thẻ", kể cả khi người dùng nhắn tiếp bằng
+// nút "Gửi" để sửa danh sách; tin có phần kèm loại khác thì thôi.
+import { DRAFT_FENCE, readDraftBlock, type TranscriptEntry } from '@aidev/contracts';
 import { useTranslation } from 'react-i18next';
-import { replyText, type ReplyReader } from '../../sessions/transcript/reply-blocks.ts';
+import { askedWith, replyText, type ReplyReader } from '../../sessions/transcript/reply-blocks.ts';
 import { DraftBlockRow, type DraftBlockRowProps } from './DraftBlockRow.tsx';
 
 type Found = DraftBlockRowProps & { after: string };
@@ -24,6 +25,6 @@ function Writing() {
 export const draftReader: ReplyReader = {
   fence: DRAFT_FENCE,
   writing: <Writing />,
-  asked: (message) => splitDraftMessage(message)?.kind === 'draft-cards',
+  asked: askedWith('draft-cards'),
   read: (replies) => draftBlocks(replies).map(({ after, ...row }) => ({ after, view: <DraftBlockRow {...row} />, hideFence: row.read.state === 'ready' })),
 };
