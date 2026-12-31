@@ -93,3 +93,9 @@ export * from './pr-feedback.ts';
 export * from './pr-feedback-request.ts';
 export * from './api/pr-feedback.ts';
 export * from './api/attachment.ts';
+// Soạn workflow bằng AI trong chat (F05 R12, F04 R12; T-05-43).
+export * from './workflow-draft/block.ts';
+export * from './workflow-draft/rules.ts';
+export * from './workflow-draft/dry-run.ts';
+export * from './workflow-draft/schema.ts';
+export * from './workflow-draft/message.ts';
