@@ -164,6 +164,29 @@ describe('Bắt đầu từ một PR (T-10-59)', () => {
     expect(request().value).toBe('Review PR #12 phần email');
   });
 
+  it('đổi project khi yêu cầu do người dùng tự gõ trước lúc chọn PR → về branch base, giữ nguyên chữ', async () => {
+    const { user } = await open();
+    await user.type(request(), 'Xem kỹ phần email');
+    await user.click(radio('Một PR đang mở'));
+    await user.click(await screen.findByRole('button', { name: /#12/ }));
+    await screen.findByRole('region', { name: 'Nội dung từ PR' });
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Project' }), 'api');
+    await waitFor(() => expect(radio('Branch base').checked).toBe(true));
+    expect(request().value).toBe('Xem kỹ phần email');
+    expect(screen.queryByRole('region', { name: 'Nội dung từ PR' })).toBeNull();
+  });
+
+  it('AC-10-52 (UI): đã đồng ý cho một workflow có check, đổi sang workflow có check khác → phải đồng ý lại', async () => {
+    const other: WorkflowSummary = { ...LINT, id: 'xem-va-test', title: 'Xem và test' };
+    const { user } = await choose({ workflows: [FAKE_IMPLEMENT_WORKFLOW, FAKE_REVIEW_PR_WORKFLOW, LINT, other] });
+    await user.click(radio(/Xem và lint/));
+    await user.click(box(/Tôi đồng ý/));
+    await enabled();
+    await user.click(radio(/Xem và test/));
+    await blockedBy(/Cần đồng ý/);
+    expect(box(/Tôi đồng ý/).checked).toBe(false);
+  });
+
   it('AC-10-49 (UI): bỏ chọn một mục, một nhóm → không còn trong chữ sẽ gửi, mã mục đi theo lệnh', async () => {
     const { user, calls } = await choose();
     await user.click(box(/Nhớ thêm test/));
