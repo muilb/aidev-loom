@@ -140,7 +140,7 @@ describe('đọc ở commit đã chốt: object phải đúng mã băm', { timeo
 
   it('phân biệt "commit không có file đó": không có .aidev, không có file, là thư mục, submodule → kết quả thường, không lỗi', async () => {
     const t = await repoOf({ 'a.txt': '1\n' });
-    expect(await readConfigTree(t.git, t.repo, 'main')).toEqual({ sha: t.sha, files: [], texts: [], workflows: [], tooLarge: [] });
+    expect(await readConfigTree(t.git, t.repo, 'main')).toEqual({ sha: t.sha, files: [], texts: [], workflows: [], tooLarge: [], notLoaded: [] });
     expect([await readFileAt(t.git, t.repo, t.sha, '.aidev/checks.yaml'), await readFileAt(t.git, t.repo, t.sha, 'a.txt/x'), await listWorkflowFilesAt(t.git, t.repo, t.sha)]).toEqual([null, null, []]);
     write(t.repo, { '.aidev/checks.yaml/x': 'thư mục\n' });
     await t.git.run(t.repo, ['add', '-A']);
@@ -149,7 +149,7 @@ describe('đọc ở commit đã chốt: object phải đúng mã băm', { timeo
     const sha = t.oid('HEAD');
     expect(await readFileAt(t.git, t.repo, sha, '.aidev/checks.yaml')).toEqual({ notFile: true });
     expect(await readFileAt(t.git, t.repo, sha, '.aidev/workflows')).toEqual({ notFile: true });
-    expect(await readConfigTree(t.git, t.repo, sha)).toEqual({ sha, files: ['.aidev/checks.yaml/x', '.aidev/workflows'], texts: [], workflows: [], tooLarge: [] });
+    expect(await readConfigTree(t.git, t.repo, sha)).toEqual({ sha, files: ['.aidev/checks.yaml/x', '.aidev/workflows'], texts: [], workflows: [], tooLarge: [], notLoaded: [] });
   });
 
   it('đúng byte trong repo: autocrlf, eol, con trỏ LFS, file quyền chạy; tên có dấu, dấu cách', async () => {

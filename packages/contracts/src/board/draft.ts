@@ -3,6 +3,7 @@
 import { z } from 'zod';
 import { IdSchema } from '../common.ts';
 import { WorkflowIdSchema } from '../workflow.ts';
+import { attachDivider } from './attached.ts';
 import { CARD_LIMITS } from './card.ts';
 import { Sha256Schema } from './settings.ts';
 
@@ -23,14 +24,6 @@ export const DRAFT_LIMITS = {
  */
 export const DRAFT_FENCE = 'aidev-cards';
 
-/** Phần kèm của nút nào: "Soạn thẻ" (R43) hay "Nhờ AI gợi ý" (R49). */
-export type AttachedKind = 'draft-cards' | 'sprint-suggestion';
-
-/**
- * Dòng ngăn câu người dùng với phần app gửi kèm. Hai số là độ dài của câu người dùng và của phần kèm, tính bằng đơn vị UTF-16: chữ người dùng
- * dán có sẵn dấu này thì số không khớp, nên cả tin vẫn chỉ là chữ (AC-04-17).
- */
-export const attachDivider = (kind: AttachedKind, userLength: number, attachmentLength: number): string => `<!-- aidev:${kind}/1 ${userLength} ${attachmentLength} -->`;
 export const draftDivider = (userLength: number, attachmentLength: number): string => attachDivider('draft-cards', userLength, attachmentLength);
 
 /** Cỡ L phải chia nhỏ nên agent không được trả về (R43). */
