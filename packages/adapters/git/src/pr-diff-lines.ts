@@ -7,8 +7,11 @@ import type { GitClient } from './git.ts';
 const MAX_BYTES = 64 * 1024 * 1024;
 const MAX_RANGES = 2000;
 const MAX_PATH = 1024;
-/** `diff-tree` không đọc cấu hình `diff.*` của người dùng; đổi tên tính như GitHub, vì file đổi tên coi là mới thì dòng không đổi cũng lọt vào. */
-const ARGS = ['diff-tree', '-r', '-p', '-U0', '-M', '--no-ext-diff', '--no-textconv', '--no-color', '--ignore-submodules=all', '--src-prefix=a/', '--dst-prefix=b/'];
+/**
+ * `diff-tree` chỉ còn đọc `diff.renameLimit` của người dùng, nên ghi rõ trần (`-l`, bằng mặc định của git). Đổi tên tính như GitHub, vì file đổi
+ * tên coi là mới thì dòng không đổi cũng lọt vào.
+ */
+const ARGS = ['diff-tree', '-r', '-p', '-U0', '-M', '-l1000', '--no-ext-diff', '--no-textconv', '--no-color', '--ignore-submodules=all', '--src-prefix=a/', '--dst-prefix=b/'];
 
 /** Đọc bản vá không có dòng ngữ cảnh. Đếm dòng theo đầu khối, vì dòng thêm vào có thể trông như đầu file (`+++ b/x`). */
 export function diffLinesIn(patch: string): PrDiffLines {
