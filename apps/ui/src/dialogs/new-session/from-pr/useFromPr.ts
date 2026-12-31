@@ -6,6 +6,7 @@ import type { TFunction } from 'i18next';
 import { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useEngine } from '../../../engine/EngineProvider.tsx';
+import { toApiError } from '../../../engine/transport.ts';
 import { useDraftState, type Draft } from '../draft.ts';
 import { engineQuery, type useNewSessionData } from '../hooks.ts';
 import type { PrBlock } from '../model.ts';
@@ -17,6 +18,8 @@ interface PrState {
   on: boolean;
   prUrl?: string | undefined;
   choices: PrChoices;
+  /** Người dùng đã bỏ nội dung thẻ, chỉ dùng PR (F17 R21b). */
+  noCard?: true;
   /** Yêu cầu app vừa điền sẵn; người dùng đã sửa thì không đụng tới. */
   filled?: string | undefined;
   workflowId?: string | undefined;
@@ -47,15 +50,22 @@ export interface FromPrOptions {
   cardId?: string | undefined;
 }
 
-function blockOf({ on, prUrl, reading, error, tooLong, incomplete, unconsented }: { on: boolean; prUrl: string | undefined; reading: boolean; error: PrSourceError | 'card' | null; tooLong: boolean; incomplete: boolean; unconsented: boolean }): PrBlock | null {
+function blockOf({ on, prUrl, reading, error, tooLong, incomplete, unconsented }: { on: boolean; prUrl: string | undefined; reading: boolean; error: PrSourceError | 'card' | 'cardGone' | null; tooLong: boolean; incomplete: boolean; unconsented: boolean }): PrBlock | null {
   if (!on) return null;
   if (prUrl === undefined) return 'prMissing';
   if (reading) return 'prReading';
-  if (error !== null) return 'prUnreadable';
+  if (error !== null) return error === 'card' || error === 'cardGone' ? error : 'prUnreadable';
   if (tooLong) return 'prTooLong';
   if (incomplete) return 'prFiles';
   return unconsented ? 'prChecks' : null;
 }
+
+/** Lỗi đọc PR đã nằm trong kết quả, nên có thẻ mà truy vấn hỏng thì hỏng ở thẻ: thẻ không còn dùng được, hay chỉ là chưa đọc được. */
+const readError = (err: unknown, withCard: boolean) => (!withCard ? 'failed' : toApiError(err).reason === 'no_card' ? 'cardGone' : 'card');
+
+const CARD_ERRORS: ReadonlySet<string | null | undefined> = new Set(['card', 'cardGone', 'no_card', 'card_unreadable']);
+/** Thẻ hỏng ở lần đọc (`error`), hay đúng lúc tạo session (`reason` của lỗi tạo). */
+const cardFailed = (cardId: string | undefined, error: string | null, reason: string | undefined) => cardId !== undefined && (CARD_ERRORS.has(error) || CARD_ERRORS.has(reason));
 
 const requestFor = (t: TFunction<'f10'>, url: string) => t('start.request', { number: prNumberOf(url) });
 /**
@@ -85,7 +95,7 @@ export function useFromPr({ data, draft, request, setRequest, prUrl: initial, wo
   const [last] = useState(lastPrWorkflow);
   const on = state.on && projectId !== null;
   const { prUrl, choices } = state;
-  const card = cardId !== undefined && prUrl === initial ? { cardId } : {};
+  const card = cardId !== undefined && prUrl === initial && !state.noCard ? { cardId } : {};
   const fill = (url: string | undefined): Partial<PrState> => {
     if (request.trim() !== '' && request !== state.filled) return {};
     const filled = url === undefined ? '' : autoRequest(url);
@@ -108,7 +118,7 @@ export function useFromPr({ data, draft, request, setRequest, prUrl: initial, wo
   const complete = source !== null && prFilesComplete(source);
   const consent = view?.ok && workflow && complete ? `${workflow.id} ${view.contentHash}` : undefined;
   const allowed = consent !== undefined && state.allowed === consent;
-  const error = view?.ok === false ? view.error : read.isError ? (card.cardId === undefined ? ('failed' as const) : ('card' as const)) : null;
+  const error = view?.ok === false ? view.error : read.isError ? readError(read.error, card.cardId !== undefined) : null;
   const input: FromPrInput | undefined = view?.ok && on
     ? { prUrl: view.source.prUrl, headSha: view.source.headSha, contentHash: view.contentHash, excluded, ...card, ...(runsChecks && allowed && { allowChecks: true as const }) }
     : undefined;
@@ -140,6 +150,8 @@ export function useFromPr({ data, draft, request, setRequest, prUrl: initial, wo
     },
     /** Quay lại danh sách. */
     clearPr: () => patch({ prUrl: undefined, choices: {}, allowed: undefined }),
+    /** Có khi thẻ hỏng: đọc lại chỉ với PR. */
+    dropCard: (reason: string | undefined) => cardFailed(card.cardId, error, reason) ? () => patch({ noCard: true }) : undefined,
     reload: () => void (prUrl === undefined ? open : read).refetch(),
     choose: (c: PrChoices) => patch({ choices: { ...choices, ...c } }),
     allow: (yes: boolean) => patch({ allowed: yes ? consent : undefined }),
