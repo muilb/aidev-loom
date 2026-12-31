@@ -105,7 +105,7 @@ describe('kernel/session — session.create (T-04-08)', () => {
   it('T-10-55: bắt đầu từ một PR chưa nối → từ chối, không tạo session trên branch base', async () => {
     setup();
     const fromPr = { prUrl: 'https://github.com/a/b/pull/1', headSha: 'a'.repeat(40), contentHash: 'b'.repeat(64), excluded: [] };
-    expect(await failure(h.call('session.create', { workflowId: 'chat', projectId: PROJECT_ID, request: 'a', fromPr }))).toMatchObject({ code: 'unsupported', details: { reason: 'not_implemented' } });
+    expect(await failure(h.call('session.create', { workflowId: 'chat', projectId: PROJECT_ID, request: 'a', fromPr }))).toMatchObject({ code: 'unsupported', reason: 'not_implemented' });
     expect(count('SELECT COUNT(*) AS n FROM sessions')).toBe(0);
   });
 
