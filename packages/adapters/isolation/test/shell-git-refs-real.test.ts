@@ -182,6 +182,13 @@ describe('review #264: lệnh git đổi bản nhóm bằng git thật → inspe
   }, 60_000);
 });
 
+describe.runIf(process.platform === 'win32')('PowerShell thật tách đối số ở dấu phẩy', () => {
+  it.each([['.,HEAD:main', "'.' 'HEAD:main'"], ["'a,b'", "'a,b'"]])('%s', (typed, args) => {
+    const out = execFileSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', `git rev-parse --sq-quote ${typed}`], { cwd: home, env, encoding: 'utf8' });
+    expect(out.trim()).toBe(args);
+  }, 60_000);
+});
+
 describe('nhánh và remote dùng chung với repo chính: lệnh đổi được bằng git thật → không phân tích được', () => {
   it.each([
     'fetch . free:goc', 'fetch -- . free:goc', 'fetch . -- free:heads/goc', 'pull --ff-only . free:refs/heads/goc',

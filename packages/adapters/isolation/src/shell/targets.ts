@@ -358,7 +358,7 @@ function walkSegment(seg: Segment, words: string[], w: Walk): void {
   const name = dashed ? 'git' : progName(prog);
   const args = dashed ? [dashed[1] ?? '', ...rest] : rest;
   const git = (a: readonly string[], program: boolean): string | null =>
-    !program && GIT_HOME_ENV.some((k) => w.local.has(k)) ? 'đổi thư mục home trước khi gọi git (cấu hình git khác)' : gitRisk(a, expand, program);
+    !program && GIT_HOME_ENV.some((k) => w.local.has(k)) ? 'đổi thư mục home trước khi gọi git (cấu hình git khác)' : gitRisk(a, expand, { program, commas: w.dialect === 'powershell' });
   const why = OPAQUE_CMDS[name] ?? commandRisk(name, args) ?? wrappedRisk([prog, ...args], w.dialect, expand, git);
   if (why) return opaque(w, why);
   if (CD.has(name)) return changeDir(args, w);

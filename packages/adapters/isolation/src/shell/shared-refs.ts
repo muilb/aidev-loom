@@ -130,7 +130,9 @@ function fetchWrite(sub: string, all: readonly string[]): string | null {
   const dst = (v: string): string => (v.includes(':') ? v.slice(v.lastIndexOf(':') + 1) : '');
   const specs = pos.slice(1);
   if (specs.some((v) => isBranch(dst(v)))) return `git ${sub} ghi vào nhánh trên máy (nhánh ${SHARED}): fetch không ghi đích (git fetch origin pull/12/head), rồi tạo nhánh mới (git switch -c pr-12 FETCH_HEAD)`;
-  return specs.some((v) => TAG_REF.test(dst(v)) && (force || has('p', 'prune') || v.startsWith('+'))) ? `git ${sub} ghi đè tag (tag ${SHARED})` : null;
+  // `tag v1` là cách viết khác của `refs/tags/v1:refs/tags/v1`.
+  const tag = (v: string, i: number): boolean => TAG_REF.test(dst(v)) || (v === 'tag' && i < specs.length - 1);
+  return specs.some((v, i) => tag(v, i) && (force || has('p', 'prune') || v.startsWith('+'))) ? `git ${sub} ghi đè tag (tag ${SHARED})` : null;
 }
 
 const TAG_REF = /^(refs\/+)?tags\//i;

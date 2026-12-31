@@ -65,8 +65,8 @@ const RISKY_KEY = /^((alias|include|includeif)(\.|$)|(remote|url)\.|receive\.|pr
 const GLOBAL_VALUE = new Set(['-C', '-c', '--git-dir', '--work-tree', '--namespace', '--super-prefix', '--config-env', '--list-cmds', '--attr-source']);
 /** Cờ chung không nhận giá trị ở từ kế. Cờ ngoài hai danh sách → không biết đâu là lệnh con. */
 const GLOBAL_FLAG = /^(-[vhpP]|--(version|help|paginate|no-pager|no-replace-objects|bare|(literal|glob|noglob|icase)-pathspecs|no-optional-locks|no-lazy-fetch|no-advice|html-path|man-path|info-path|exec-path)|--[a-z-]+=.*)$/s;
-/** Cờ của `git config` nhận giá trị ở từ kế (cờ dài kể cả viết tắt). */
-const configValued = (v: string): boolean => v === '-f' || (!v.includes('=') && isLong(v, 'file', 'blob', 'type', 'default', 'comment', 'value', 'url'));
+/** Cờ của `git config` nhận giá trị ở từ kế (cờ dài kể cả viết tắt, cờ ngắn kể cả gộp). */
+const configValued = (v: string): boolean => /^-[a-eg-z]*f$/.test(v) || (!v.includes('=') && isLong(v, 'file', 'blob', 'type', 'default', 'comment', 'value', 'url'));
 const CONFIG_READ = /^(-l|--list|--get|--get-all|--get-regexp|--get-urlmatch|--get-color|--get-colorbool)$/;
 const CONFIG_SUB = /^(set|unset|get|get-all|get-regexp|get-urlmatch|get-color|get-colorbool|list|edit|rename-section|remove-section|replace-all|add)$/;
 
@@ -128,7 +128,7 @@ function configRisk(rest: readonly string[], expand: ExpandArg): string | null {
     else if (!a.startsWith('-')) pos.push(expand(a));
     else if (pos.length === 0) {
       read ||= CONFIG_READ.test(a);
-      edit ||= a === '-e' || isLong(a, 'edit');
+      edit ||= /^-[a-dg-z]*e/.test(a) || isLong(a, 'edit');
     }
   }
   const first = pos[0];
@@ -280,15 +280,22 @@ const fromVar = (a: string, expand: ExpandArg): string | null => {
 
 /**
  * Lý do không phân tích được của một lệnh git (đối số sau tên `git`), hoặc `null`. `program`: gọi thẳng file `git-<tên>` (không qua
- * alias), hay chữ `git` có thể chỉ là tên thư mục, nên lệnh con lạ không bị chặn.
+ * alias), hay chữ `git` có thể chỉ là tên thư mục, nên lệnh con lạ không bị chặn. `commas` (PowerShell): `a,b` không nháy là hai đối số;
+ * lexer không giữ dấu nháy nên xét cả dạng nguyên lẫn dạng tách, chỉ ở đối số sau lệnh con.
  */
-export function gitRisk(args: readonly string[], expand: ExpandArg, program = false): string | null {
+export function gitRisk(args: readonly string[], expand: ExpandArg, { program = false, commas = false } = {}): string | null {
   // Biến không nháy có khoảng trắng: bash tách thành nhiều đối số (`git -C $x status`).
   const split = args.flatMap((a) => {
     const v = fromVar(a, expand);
     return v !== null && /\s/.test(v) ? v.trim().split(/\s+/) : [a];
   });
-  return commandRisk(args, expand, program) ?? (split.length > args.length ? commandRisk(split, expand, program) : null);
+  const g = commas ? globals(args, expand) : { sub: -1 };
+  const list = 'sub' in g && g.sub >= 0 ? args.flatMap((a, i) => (i > g.sub ? a.split(',').filter(Boolean) : [a])) : args;
+  for (const form of [args, split, list]) {
+    const why = form === args || form.length > args.length ? commandRisk(form, expand, program) : null;
+    if (why) return why;
+  }
+  return null;
 }
 
 function commandRisk(args: readonly string[], expand: ExpandArg, program: boolean): string | null {
