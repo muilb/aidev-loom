@@ -6,6 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { createShellInspector } from '../src/index.ts';
+import { FETCH_VALUED } from '../src/shell/shared-refs.ts';
 
 const ins = createShellInspector({ vars: { HOME: 'C:\\Users\\dev' } });
 const home = fs.mkdtempSync(path.join(os.tmpdir(), 'aidev refs home '));
@@ -183,9 +184,14 @@ describe('review #264: lệnh git đổi bản nhóm bằng git thật → inspe
 });
 
 describe.runIf(process.platform === 'win32')('PowerShell thật tách đối số ở dấu phẩy', () => {
-  it.each([['.,HEAD:main', "'.' 'HEAD:main'"], ["'a,b'", "'a,b'"]])('%s', (typed, args) => {
+  it.each([['.,HEAD:main', "'.' 'HEAD:main'"], ['x,-D', "'x' '-D'"], ["'a,b'", "'a,b'"]])('%s', (typed, args) => {
     const out = execFileSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', `git rev-parse --sq-quote ${typed}`], { cwd: home, env, encoding: 'utf8' });
     expect(out.trim()).toBe(args);
+  }, 60_000);
+
+  it('cả ở đối số trước lệnh con', () => {
+    const out = execFileSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', 'git -C .,version'], { cwd: home, env, encoding: 'utf8' });
+    expect(out).toMatch(/^git version /);
   }, 60_000);
 });
 
@@ -195,13 +201,25 @@ describe('nhánh và remote dùng chung với repo chính: lệnh đổi đượ
     // Cờ nhận giá trị ở từ kế: git vẫn đọc `.` là repo.
     'fetch --depth 9 . free:goc', 'fetch --deepen 9 . free:goc', 'fetch --shallow-since 2001-01-01 . free:goc', 'fetch -j 1 . free:goc', 'fetch --jobs 1 . free:goc',
     'fetch -o -- . free:goc', 'fetch --server-option --depth . free:goc', 'fetch --filter blob:none . free:goc', 'fetch --negotiation-tip HEAD . free:goc',
-    'pull --ff-only -s ort . free:goc', 'pull --ff-only --strategy ort -X theirs . free:goc', 'pull --ff-only --strategy-option theirs --cleanup strip . free:goc',
+    'pull --ff-only 4 . -j free:goc', 'pull --ff-only --jobs 4 . free:goc', 'pull --ff-only -s ort . free:goc', 'pull --ff-only --strategy ort -X theirs . free:goc', 'pull --ff-only --strategy-option theirs --cleanup strip . free:goc',
   ])('git %s', (args) => {
     const { dir, team, free } = repo();
     git(dir, ['branch', 'goc', team]);
     expect(ins.paths(`git ${args}`, 'bash')).toHaveProperty('unparsable');
     git(dir, args.split(' '));
     expect(refOf(dir, 'refs/heads/goc')).toBe(free);
+  }, 60_000);
+
+  // Bảng cờ nhận giá trị khớp với git đang cài: refspec đứng sau cờ thành giá trị của nó, nên nhánh giữ nguyên.
+  it.each((['fetch', 'pull'] as const).flatMap((sub) => [...FETCH_VALUED[sub]].map((flag) => [sub, flag] as const)))('git %s %s lấy từ kế làm giá trị', (sub, flag) => {
+    const { dir, team } = repo();
+    git(dir, ['branch', 'goc', team]);
+    try {
+      git(dir, sub === 'fetch' ? ['fetch', '.', flag, 'free:goc'] : ['pull', '--ff-only', '4', '.', flag, 'free:goc']);
+    } catch {
+      // Giá trị sai kiểu hay thiếu repo `4`: git báo lỗi.
+    }
+    expect(refOf(dir, 'refs/heads/goc')).toBe(team);
   }, 60_000);
 
   it.each(['remote add moi .', 'config remote.moi.url .', 'config --file .git/config remote.moi.url .'])('git %s', (args) => {

@@ -124,12 +124,12 @@ function configRisk(rest: readonly string[], expand: ExpandArg): string | null {
   let edit = false;
   for (let i = 0; i < rest.length; i++) {
     const a = rest[i] ?? '';
-    if (configValued(a)) i++;
-    else if (!a.startsWith('-')) pos.push(expand(a));
-    else if (pos.length === 0) {
+    if (pos.length === 0) {
       read ||= CONFIG_READ.test(a);
       edit ||= /^-[a-dg-z]*e/.test(a) || isLong(a, 'edit');
     }
+    if (configValued(a)) i++;
+    else if (!a.startsWith('-')) pos.push(expand(a));
   }
   const first = pos[0];
   const subWord = !rest[0]?.startsWith('-') && first?.length === 1 && CONFIG_SUB.test(first[0] ?? '') ? (first[0] ?? '') : null;
@@ -281,7 +281,7 @@ const fromVar = (a: string, expand: ExpandArg): string | null => {
 /**
  * Lý do không phân tích được của một lệnh git (đối số sau tên `git`), hoặc `null`. `program`: gọi thẳng file `git-<tên>` (không qua
  * alias), hay chữ `git` có thể chỉ là tên thư mục, nên lệnh con lạ không bị chặn. `commas` (PowerShell): `a,b` không nháy là hai đối số;
- * lexer không giữ dấu nháy nên xét cả dạng nguyên lẫn dạng tách, chỉ ở đối số sau lệnh con.
+ * lexer không giữ dấu nháy nên xét cả dạng nguyên lẫn dạng tách. Dấu phẩy có khoảng trắng theo sau thì chắc chắn nằm trong nháy.
  */
 export function gitRisk(args: readonly string[], expand: ExpandArg, { program = false, commas = false } = {}): string | null {
   // Biến không nháy có khoảng trắng: bash tách thành nhiều đối số (`git -C $x status`).
@@ -289,10 +289,9 @@ export function gitRisk(args: readonly string[], expand: ExpandArg, { program = 
     const v = fromVar(a, expand);
     return v !== null && /\s/.test(v) ? v.trim().split(/\s+/) : [a];
   });
-  const g = commas ? globals(args, expand) : { sub: -1 };
-  const list = 'sub' in g && g.sub >= 0 ? args.flatMap((a, i) => (i > g.sub ? a.split(',').filter(Boolean) : [a])) : args;
+  const list = commas ? args.flatMap((a) => a.split(/,(?!\s)/).filter(Boolean)) : args;
   for (const form of [args, split, list]) {
-    const why = form === args || form.length > args.length ? commandRisk(form, expand, program) : null;
+    const why = form === args || form.some((v, i) => v !== args[i]) ? commandRisk(form, expand, program) : null;
     if (why) return why;
   }
   return null;

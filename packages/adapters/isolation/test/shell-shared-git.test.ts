@@ -70,11 +70,11 @@ describe('T-06-54: xoá / ghi đè nhánh, tag, stash, kho object chung → khô
     'git -C . fetch . HEAD:main', 'git --no-pager fetch . HEAD:main', 'git -c user.name=x fetch . HEAD:main', 'npx git fetch . HEAD:main', 'cmd /c "git fetch . HEAD:main"',
     'git pull . HEAD:main', 'git pull --ff-only origin main:main', 'git pull -- . HEAD:main', 'git fetch origin +refs/tags/v1:refs/tags/v1', 'git fetch -f origin v1:tags/v1',
     'git fetch -f origin tag v1', 'git fetch origin tag v1 --force', 'git pull -f origin tag v1',
-    'git fetch --depth 1 https://github.com/a/b.git main:main', 'git fetch -j 4 . HEAD:main', 'git pull -s ours . HEAD:main', 'git fetch -o --depth . HEAD:main', 'git fetch -o -- . HEAD:main',
+    'git fetch --depth 1 https://github.com/a/b.git main:main', 'git fetch -j 4 . HEAD:main', 'git pull -s ours . HEAD:main', 'git pull 4 . -j HEAD:main', 'git pull -j 4 . HEAD:main', 'git pull . --jobs HEAD:main', 'git pull -j4 . HEAD:main', 'git fetch -o --depth . HEAD:main', 'git fetch -o -- . HEAD:main',
     'git fetch --recurse-submodules . HEAD:main', 'git fetch -q --depth=1 . HEAD:main', 'git fetch -j4 . HEAD:main',
   ]))('fetch / pull ghi vào nhánh trên máy, ghi đè tag. %s: %s', (shell, c) => expect(denied(c, shell)).toBe(true));
 
-  it.each(['git fetch .,HEAD:main', 'git pull .,HEAD:main', 'git branch x,-D', 'git branch -D,x', 'git remote -v,add,origin,x', 'git tag v1,-d', 'npx git fetch .,HEAD:main'])(
+  it.each(['git fetch .,HEAD:main', 'git pull .,HEAD:main', 'git branch x,-D', 'git branch -D,x', 'git remote -v,add,origin,x', 'git tag v1,-d', 'git branch x , y,-D', 'git -C .,fetch,.,HEAD:main', 'git -c user.name=x,branch,-D,main', 'git --no-pager,branch,-D,main', 'npx git fetch .,HEAD:main'])(
     'PowerShell tách đối số ở dấu phẩy: %s', (c) => expect(denied(c, 'powershell')).toBe(true),
   );
 
@@ -100,18 +100,18 @@ describe('danh sách remote dùng chung: git chỉ đọc', () => {
     'git config remote.origin.url ../x', 'git config --add remote.origin.url ../x', 'git config set remote.origin.url ../x', 'git config -f .git/config remote.origin.url ../x',
     'git config --fil .git/config remote.origin.url ../x', 'git config Remote.origin.url ../x', 'git config remote.origin.url ../x --list', 'git config remote.origin.url ../x --get',
     'git config --comment --get remote.origin.url ../x', 'git config --type --get remote.origin.url ../x', 'git config --comm get remote.origin.url ../x', 'git config alias.st push --list',
-    'git config --rename-section a remote.origin', 'git config --unset remote.origin.url', 'git config --edit', 'git config --global -e', 'git config -ze', 'git config -ez', 'git config edit',
+    'git config --rename-section a remote.origin', 'git config --unset remote.origin.url', 'git config --edit', 'git config --global -e', 'git config -ze', 'git config -ez', 'git config -ef x', 'git config -zef x', 'git config -e -f x', 'git config -f x -e', 'git config edit',
   ]))('%s: %s', (shell, c) => expect(denied(c, shell)).toBe(true));
 
   it.each(both([
     'git remote', 'git remote -v', 'git remote --verbose', 'git remote show origin', 'git remote show -n origin', 'git remote get-url origin', 'git remote get-url --all origin',
     'git config --get remote.origin.url', 'git config --local --get-all remote.origin.fetch', 'git config get remote.origin.url', 'git config get --all remote.origin.url', 'git config --list',
-    'git config --list --show-origin', 'git config -l', 'git config -f .gitmodules --list', 'git config -f.gitmodules --list', 'git config -lz', 'git config -zf .gitmodules --get submodule.x.url', 'git config --type bool --get core.bare', 'git config --global user.name x',
+    'git config --list --show-origin', 'git config -l', 'git config -f .gitmodules --list', 'git config -f.gitmodules --list', 'git config -lz', 'git config -lf .gitmodules', 'git config -zf .gitmodules --get submodule.x.url', 'git config --type bool --get core.bare', 'git config --global user.name x',
     'git fetch origin tag v1', 'git fetch origin refs/tags/v1:refs/tags/v1', 'git fetch origin pull/12/head', 'git fetch -- origin main', 'git fetch origin main:refs/aidev/x',
     'git fetch https://github.com/a/b.git main', 'git fetch --depth 1 https://github.com/a/b.git main', 'git fetch --depth=1 https://github.com/a/b.git main', 'git fetch -j 4 https://github.com/a/b.git',
     'git fetch --shallow-since 2024-01-01 git@github.com:a/b.git main', 'git fetch --filter blob:none origin main', 'git fetch --filter blob:none https://github.com/a/b.git main',
     'git pull -s ours https://github.com/a/b.git main', 'git pull -X theirs --depth 5 ssh://git@github.com/a/b.git main', 'git pull --rebase https://github.com/a/b.git main',
-    'git fetch -o a=b https://github.com/a/b.git', 'git fetch origin pull/12/head && git switch -c pr-12 FETCH_HEAD',
+    'git fetch -o a=b https://github.com/a/b.git', 'git pull -j 4 https://github.com/a/b.git main', 'git fetch -j 4 git@github.com:a/b.git main', 'git fetch --depth 1 https://host:8443/a/b.git main', 'git fetch origin pull/12/head && git switch -c pr-12 FETCH_HEAD',
   ]))('vẫn chạy. %s: %s', (shell, c) => expect(inspector.paths(c, shell)).not.toHaveProperty('unparsable'));
 });
 

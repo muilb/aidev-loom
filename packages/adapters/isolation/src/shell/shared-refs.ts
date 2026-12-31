@@ -99,19 +99,21 @@ function refWrite(sub: string, all: readonly string[], pos: readonly string[]): 
 }
 
 /** Cờ của `fetch` / `pull` nhận giá trị ở từ kế. So đúng chữ: cờ viết tắt hay gộp thì coi giá trị là đối số vị trí (chặn thừa, không bỏ sót). */
-const FETCH_VALUED = new Set([
-  ...['--depth', '--deepen', '--shallow-since', '--shallow-exclude', '-j', '--jobs', '-o', '--server-option', '--filter', '--negotiation-tip'],
-  ...['-s', '--strategy', '-X', '--strategy-option', '--cleanup'], // chỉ `pull`; `fetch` báo lỗi
-]);
+const TRANSFER_VALUED = ['--depth', '--deepen', '--shallow-since', '--shallow-exclude', '-o', '--server-option', '--filter', '--negotiation-tip'];
+export const FETCH_VALUED: Readonly<Record<'fetch' | 'pull', ReadonlySet<string>>> = {
+  fetch: new Set([...TRANSFER_VALUED, '-j', '--jobs']),
+  // `-j` của `pull` chỉ nhận giá trị viết liền (`-j4`): từ kế vẫn là đối số vị trí.
+  pull: new Set([...TRANSFER_VALUED, '-s', '--strategy', '-X', '--strategy-option', '--cleanup']),
+};
 
 /** Cờ và đối số vị trí (repo, refspec) của `fetch` / `pull`, đọc lần lượt như git: bỏ giá trị của cờ, sau `--` không còn cờ. */
-function fetchArgs(all: readonly string[]): { flags: string[]; pos: string[] } {
+function fetchArgs(all: readonly string[], valued: ReadonlySet<string>): { flags: string[]; pos: string[] } {
   const flags: string[] = [];
   const pos: string[] = [];
   for (let i = 0; i < all.length; i++) {
     const v = all[i] ?? '';
     if (v === '--') return { flags, pos: [...pos, ...all.slice(i + 1)] };
-    if (FETCH_VALUED.has(v)) i++;
+    if (valued.has(v)) i++;
     else (/^-./.test(v) ? flags : pos).push(v);
   }
   return { flags, pos };
@@ -121,14 +123,15 @@ function fetchArgs(all: readonly string[]): { flags: string[]; pos: string[] } {
  * `fetch` / `pull`: refspec có đích là nhánh hay stash; đích là tag kèm `+` / `--force` / `--prune`; `--prune-tags`, `--update-head-ok`.
  * Không có đích, hay đích là ref riêng thì được.
  */
-function fetchWrite(sub: string, all: readonly string[]): string | null {
-  const { flags, pos } = fetchArgs(all);
+function fetchWrite(sub: 'fetch' | 'pull', all: readonly string[]): string | null {
+  const { flags, pos } = fetchArgs(all, FETCH_VALUED[sub]);
   const has = (short: string, ...long: string[]): boolean => flags.some((v) => flagRisk(v, { valued: '', short, long }));
   if (has(sub === 'fetch' ? 'Pu' : 'P', 'update-head-ok') || flags.some((v) => /^--prune-/.test(v))) return `git ${sub} xoá tag / đổi nhánh đang mở (${SHARED})`;
   const force = has('f', 'force');
   if (force && has('t', 'tags')) return `git ${sub} --force --tags ghi đè tag (tag ${SHARED})`;
   const dst = (v: string): string => (v.includes(':') ? v.slice(v.lastIndexOf(':') + 1) : '');
-  const specs = pos.slice(1);
+  // Địa chỉ `https://…` không phải refspec hợp lệ nên không có đích.
+  const specs = pos.slice(1).filter((v) => !v.includes('://'));
   if (specs.some((v) => isBranch(dst(v)))) return `git ${sub} ghi vào nhánh trên máy (nhánh ${SHARED}): fetch không ghi đích (git fetch origin pull/12/head), rồi tạo nhánh mới (git switch -c pr-12 FETCH_HEAD)`;
   // `tag v1` là cách viết khác của `refs/tags/v1:refs/tags/v1`.
   const tag = (v: string, i: number): boolean => TAG_REF.test(dst(v)) || (v === 'tag' && i < specs.length - 1);
