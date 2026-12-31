@@ -204,11 +204,15 @@ function PreviewDetails({ preview, imageTokens }: { preview: WorkflowPreview; im
       </dd>
       <dt>{t('preview.agents')}</dt>
       <dd>
-        <ul>
-          {preview.agents.map((a) => (
-            <AgentLine key={a.reviewer ?? a.role} a={a} />
-          ))}
-        </ul>
+        {preview.agentsPending ? (
+          <p role="status">{t('f04:agent.reading')}</p>
+        ) : (
+          <ul>
+            {preview.agents.map((a) => (
+              <AgentLine key={a.reviewer ?? a.role} a={a} />
+            ))}
+          </ul>
+        )}
       </dd>
       {imageTokens !== null && (
         <>
