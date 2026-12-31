@@ -1,11 +1,13 @@
 // Dữ liệu quyết định nút Bắt đầu của hộp thoại Session mới: Xem trước, base, budget, đính kèm (F02 R5–R7, F18 R11).
 import type { AttachmentRef, Params } from '@aidev/contracts';
+import { useTranslation } from 'react-i18next';
 import { toApiError } from '../../engine/transport.ts';
 import { baseError, showsBase, useBaseDraft } from './base.tsx';
 import { checkBudget, useBudgetDraft } from './budget.ts';
 import type { Draft } from './draft.ts';
 import { usePreview, useProjectState, useRefreshOnFocus, type useNewSessionData } from './hooks.ts';
 import { blockReason } from './model.ts';
+import { agentName } from './PreviewPanel.tsx';
 import { useRequestAttachments } from './request-attachments.ts';
 
 /** Xem trước theo tham số và base đang chọn, budget đã sửa (R6b) và lý do chặn nút Bắt đầu. */
@@ -21,6 +23,7 @@ export interface StartGateInput {
 }
 
 export function useStartGate({ data: d, draft, valid, params, creating, changed, request }: StartGateInput) {
+  const { t } = useTranslation('f02');
   const wf = d.workflow;
   useRefreshOnFocus();
   const state = useProjectState(d.project);
@@ -51,6 +54,6 @@ export function useStartGate({ data: d, draft, valid, params, creating, changed,
     creating,
   });
   const base = baseProject && { project: baseProject, choice, error: badBase, preview: basePending ? null : (preview.data ?? null) };
-  const blockedText = { roles: unresolved.map((a) => a.role).join(', '), role: attachments.noImages?.role ?? '', model: attachments.noImages?.model ?? '' };
+  const blockedText = { roles: unresolved.map((a) => agentName(t, a)).join(', '), role: attachments.noImages?.role ?? '', model: attachments.noImages?.model ?? '' };
   return { preview, budgetDraft, budget, blocked, blockedText, base, attachments };
 }

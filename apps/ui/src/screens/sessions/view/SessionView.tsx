@@ -27,6 +27,7 @@ import { useSessionDiff } from '../changes/useSessionDiff.ts';
 import { EventsTab } from '../events/EventsTab.tsx';
 import { useSessionEvents } from '../events/useSessionEvents.ts';
 import { ChangesLimit } from '../steps/ChangesLimit.tsx';
+import { StuckReview } from '../steps/StuckReview.tsx';
 import { StepStrip, type StepFilter } from '../steps/StepStrip.tsx';
 import { ConversationTab } from '../transcript/ConversationTab.tsx';
 import { LiveStatus } from '../live/LiveStatus.tsx';
@@ -108,6 +109,7 @@ function WorkflowSessionView({ session, onOpenInNewWindow, onOpenSession, eventT
       <GitConfigFailure session={session} />
       <PushBlocked session={session} />
       <ChangesLimit session={session} steps={steps} />
+      <StuckReview session={session} steps={steps} />
       <div className="sv-main">
         <NeedYou session={session} onOpen={openFromCard} onOpenSession={onOpenSession} focusRef={focusApproval} />
         <div className="sv-content">
