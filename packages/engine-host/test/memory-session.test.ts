@@ -36,6 +36,10 @@ describe('memory trong session thật (F15)', () => {
     const past = vua?.split('## Lần trước\n')[1]?.split('\n').filter((l) => l.startsWith('- ')) ?? [];
     expect(past).toHaveLength(2);
     for (const l of past) expect(l).toMatch(/src\/auth\/token\.ts.*thiếu test race/);
+    // Được chọn vì chạm đúng file và có finding, không chỉ vì trùng chữ.
+    const why = s.db.prepare(`SELECT u.signals_json AS j FROM memory_usage u JOIN step_runs r ON r.id = u.step_run_id
+      WHERE r.session_id = ? AND r.step_id = 'vua' AND u.mode = 'active' AND u.unit_id LIKE 'episode:%'`).all<{ j: string }>(x.id);
+    expect(why.map((r) => (JSON.parse(r.j) as { name: string }[]).some((g) => g.name === 'episode'))).toEqual([true, true]);
     expect(gon).toContain('auth-token');
     expect(gon).not.toMatch(/Lần trước|thiếu test race/);
   });
