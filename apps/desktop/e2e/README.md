@@ -128,3 +128,8 @@ Test dùng `shot` phải khởi động app với `SHOT_ARGS` và gắn tag `SHO
 3. Tải artifact, chép các PNG vào `apps/desktop/e2e/__screenshots__/<file test>/` (ghi đè), **xem từng ảnh**
    (không chữ tràn / cắt, JA không ra ô vuông), rồi commit vào PR.
    Hoặc: `gh run download <run-id> -n e2e-screenshot-baselines -D apps/desktop/e2e/__screenshots__`.
+
+## Nhập kit YAML — T-05-57 (`workflow-kit.e2e.ts`)
+
+Kit sinh trong thư mục tạm có đủ ca của AC-05-25 đến AC-05-27: file hỏng, trùng workflow có sẵn của app, đuôi `.yml`, thư mục con. Đi từ bảng kiểm tới
+lúc một workflow chạy được, còn các workflow khác vẫn bị từ chối (INV-21). Kit đặt trong `.aidev/workflows/` (AC-05-29) kiểm ở `engine-host/test/workflow-kit.test.ts`.
