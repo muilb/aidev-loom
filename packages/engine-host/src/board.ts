@@ -7,6 +7,7 @@ import { createPrStore } from '@aidev/service-pr-feedback';
 import { createProjectStore } from '@aidev/service-project';
 import { createSettingsStore } from '@aidev/service-settings';
 import { askShared } from './ask-shared.ts';
+import type { PrCardPort } from '@aidev/service-pr-review';
 import type { RouterHost } from './router.ts';
 import type { StationKeyPort } from './station-key.ts';
 
@@ -124,6 +125,29 @@ export function cardInReview(dispatch: RouterHost['dispatch'] | undefined): (pr:
       throw err;
     });
     return board?.cards.find(({ card }) => card.state === 'review' && card.prUrl === prUrl)?.card.id ?? null;
+  };
+}
+
+/** Tên người viết khi trạm không còn thành viên đó, như GitHub ghi tài khoản đã xoá. */
+const GONE = 'ghost';
+
+/**
+ * Nội dung thẻ cho session review PR của thẻ (F17 R21b): chỉ đọc trạm. Đây là đường duy nhất đưa bình luận trên thẻ tới agent (R16).
+ * Không đọc được bình luận thì báo lỗi, không gửi thẻ thiếu bình luận mà người bấm không biết.
+ */
+export function cardForReview(dispatch: RouterHost['dispatch'] | undefined): PrCardPort {
+  const call = caller(dispatch);
+  return async ({ projectId, cardId, prUrl }) => {
+    const { board } = await call('query', 'board.get', { projectId });
+    const card = board?.cards.find((c) => c.card.id === cardId)?.card;
+    if (!board || card?.state !== 'review' || card.prUrl !== prUrl) return null;
+    const { log } = await call('query', 'board.card', { projectId, cardId });
+    if (!log) throw new ApiFailure(apiError('conflict', 'Chưa đọc được bình luận trên thẻ', { reason: 'card_unreadable' }));
+    const names = new Map(board.members.map((m) => [m.id, m.name]));
+    return {
+      title: card.title, request: card.request, criteria: [...card.criteria], rework: [...card.rework],
+      comments: log.comments.map((c) => ({ id: c.id, author: names.get(c.memberId) ?? GONE, at: c.at, text: c.text })),
+    };
   };
 }
 

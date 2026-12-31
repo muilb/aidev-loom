@@ -8,7 +8,7 @@ import { useEngine } from '../../../engine/EngineProvider.tsx';
 import { useDraftState, type Draft } from '../draft.ts';
 import { engineQuery, type useNewSessionData } from '../hooks.ts';
 import type { PrBlock } from '../model.ts';
-import { checksLock, isChosen, lastPrWorkflow, pickPrWorkflow, prGroups, workflowLock, type PrChoices, type PrWorkflowLock } from './model.ts';
+import { checksLock, isChosen, lastPrWorkflow, pickPrWorkflow, prGroups, prNumberOf, workflowLock, type PrChoices, type PrWorkflowLock } from './model.ts';
 
 interface PrState {
   /** PR thuộc một project: đổi project thì về branch base. */
@@ -26,11 +26,11 @@ interface PrState {
 /** Chỉ đọc GitHub khi mở màn chọn hoặc bấm "Đọc lại": quay lại cửa sổ thì không đọc thêm. */
 const READ_ONCE = { staleTime: 0, gcTime: 0, refetchOnWindowFocus: false, retry: false } as const;
 
-function usePrReads(projectId: string | null, on: boolean, prUrl: string | undefined) {
+function usePrReads(projectId: string | null, on: boolean, prUrl: string | undefined, card: { cardId?: string }) {
   const engine = useEngine();
   const id = projectId ?? '';
   const open = useQuery({ ...engineQuery(engine, 'pr.open', { projectId: id }), ...READ_ONCE, enabled: on && prUrl === undefined });
-  const read = useQuery({ ...engineQuery(engine, 'pr.source', { projectId: id, prUrl: prUrl ?? '' }), ...READ_ONCE, enabled: on && prUrl !== undefined });
+  const read = useQuery({ ...engineQuery(engine, 'pr.source', { projectId: id, prUrl: prUrl ?? '', ...card }), ...READ_ONCE, enabled: on && prUrl !== undefined });
   return { open, read };
 }
 
@@ -42,11 +42,11 @@ export interface FromPrOptions {
   /** Mở sẵn với PR này và workflow này ("Chạy lại"). */
   prUrl?: string | undefined;
   workflowId?: string | undefined;
+  /** Thẻ có PR đó (F17 R21b): nội dung và bình luận đi kèm khi còn chọn đúng PR này. */
+  cardId?: string | undefined;
 }
 
-const numberOf = (prUrl: string): number => Number(/(\d+)\/?$/.exec(prUrl)?.[1]);
-
-function blockOf({ on, prUrl, reading, error, tooLong, incomplete, unconsented }: { on: boolean; prUrl: string | undefined; reading: boolean; error: PrSourceError | 'failed' | null; tooLong: boolean; incomplete: boolean; unconsented: boolean }): PrBlock | null {
+function blockOf({ on, prUrl, reading, error, tooLong, incomplete, unconsented }: { on: boolean; prUrl: string | undefined; reading: boolean; error: PrSourceError | 'card' | null; tooLong: boolean; incomplete: boolean; unconsented: boolean }): PrBlock | null {
   if (!on) return null;
   if (prUrl === undefined) return 'prMissing';
   if (reading) return 'prReading';
@@ -56,10 +56,10 @@ function blockOf({ on, prUrl, reading, error, tooLong, incomplete, unconsented }
   return unconsented ? 'prChecks' : null;
 }
 
-export function useFromPr({ data, draft, request, setRequest, prUrl: initial, workflowId }: FromPrOptions) {
+export function useFromPr({ data, draft, request, setRequest, prUrl: initial, workflowId, cardId }: FromPrOptions) {
   const { t } = useTranslation('f10');
   const { projectId, workflows } = data;
-  const autoRequest = (url: string) => t('start.request', { number: numberOf(url) });
+  const autoRequest = (url: string) => t('start.request', { number: prNumberOf(url) });
   // Mở sẵn với đúng câu app tự điền ("Chạy lại") thì vẫn là chữ app điền: đổi PR hay bỏ PR thì chữ đó đổi theo.
   const prefilled = initial !== undefined && { workflowId, ...(request === autoRequest(initial) && { filled: request }) };
   const [saved, setSaved] = useDraftState<PrState>(draft, 'pr', { projectId, on: initial !== undefined, prUrl: initial, choices: {}, ...prefilled });
@@ -75,6 +75,7 @@ export function useFromPr({ data, draft, request, setRequest, prUrl: initial, wo
   const [last] = useState(lastPrWorkflow);
   const on = state.on && projectId !== null;
   const { prUrl, choices } = state;
+  const card = cardId !== undefined && prUrl === initial ? { cardId } : {};
   const untouched = request.trim() === '' || request === state.filled;
   const fill = (url: string | undefined): Partial<PrState> => {
     if (!untouched) return {};
@@ -82,7 +83,7 @@ export function useFromPr({ data, draft, request, setRequest, prUrl: initial, wo
     setRequest(filled);
     return { filled };
   };
-  const { open, read } = usePrReads(projectId, on, prUrl);
+  const { open, read } = usePrReads(projectId, on, prUrl, card);
 
   const view = on && prUrl !== undefined ? read.data : undefined;
   const source: PrSource | null = view?.ok ? view.source : null;
@@ -98,9 +99,9 @@ export function useFromPr({ data, draft, request, setRequest, prUrl: initial, wo
   const complete = source !== null && prFilesComplete(source);
   const consent = view?.ok && workflow && complete ? `${workflow.id} ${view.contentHash}` : undefined;
   const allowed = consent !== undefined && state.allowed === consent;
-  const error = view?.ok === false ? view.error : read.isError ? ('failed' as const) : null;
+  const error = view?.ok === false ? view.error : read.isError ? (card.cardId === undefined ? ('failed' as const) : ('card' as const)) : null;
   const input: FromPrInput | undefined = view?.ok && on
-    ? { prUrl: view.source.prUrl, headSha: view.source.headSha, contentHash: view.contentHash, excluded, ...(runsChecks && allowed && { allowChecks: true as const }) }
+    ? { prUrl: view.source.prUrl, headSha: view.source.headSha, contentHash: view.contentHash, excluded, ...card, ...(runsChecks && allowed && { allowChecks: true as const }) }
     : undefined;
 
   return {
