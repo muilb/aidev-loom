@@ -41,6 +41,12 @@ describe('thanh nút chạy', () => {
     expect(document.body.textContent).not.toMatch(/mất kết nối/i);
   });
 
+  it('AC-17-44: PR đang được sửa theo góp ý → bảng ghi đúng câu đó', async () => {
+    const { fake } = await openBoard();
+    act(() => fake.setStatus({ waiting: [{ reason: 'fix_running' }] }));
+    expect(await screen.findByText('Chờ: đang sửa PR này theo góp ý.')).toBeTruthy();
+  });
+
   it('Tạm dừng rồi Nhận tiếp; mất kết nối vẫn bấm được', async () => {
     const { user, fake, sent } = await openBoard();
     act(() => fake.setStatus({ connection: 'offline' }));

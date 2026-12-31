@@ -129,3 +129,37 @@ it.skipIf(NO_AGENT)('AC-17-26: repo không có remote nên máy không tự tạ
   await a.sees(id, { state: 'review', prUrl: PR_URL });
   expect([await b.needsPrLink(id), b.sessions()]).toEqual([false, 1]);
 }, SLOW);
+
+it.skipIf(NO_AGENT)('AC-17-63, R11: thẻ có bình luận trước và sau khi nhận → lần nhận còn nguyên, và bình luận không có trong prompt của bước nào', async () => {
+  const { station, a, desk, ready } = await team();
+  const b = await desk();
+  const id = await ready([b], { size: 'M' });
+  await a.run('card.comment', { cardId: id, text: 'MOC-TRUOC-KHI-NHAN' });
+  const [shown] = await b.accept();
+  await b.run('card.comment', { cardId: id, text: 'MOC-SAU-KHI-NHAN' });
+  expect(await b.accepted(id)).toBe('accepted');
+  expect(await b.approve(await b.start(id), 'approve-plan', 'approve')).toBe('succeeded');
+
+  expect(station.db().prepare('SELECT count(*) AS n FROM comments WHERE card_id = ?').get(id)).toEqual({ n: 2 });
+  expect(shown?.agentRequest).not.toContain('MOC-');
+  expect(b.turns.map((t) => [t.step, t.prompt.includes('Thêm nút xuất'), t.prompt.includes('MOC-')])).toEqual([['plan', true, false], ['code', true, false]]);
+}, SLOW);
+
+it.skipIf(NO_AGENT)('INV-22: Bình nhận thẻ ở một máy → máy kia của Bình không tự chạy thẻ đó và không bắt đầu được, chỉ chạy thẻ đã nhận ở chính nó', async () => {
+  const { a, desk, ready } = await team();
+  const first = await desk();
+  const second = await desk({ board: { level: 1 } });
+  const desks = [first, second];
+  const [elsewhere, here] = [await ready(desks, { request: 'Nhận ở máy một' }), await ready(desks, { request: 'Nhận ở máy hai' })];
+  await first.accept([elsewhere]);
+  expect(await second.accepted(elsewhere)).not.toBe('accepted');
+  await second.accept([here]);
+  // Thẻ nhận ở máy một đứng trên: máy hai đã xét bảng và bỏ qua nó.
+  await a.sees(here, { state: 'doing' });
+  expect(await second.refused('card.start', { cardId: elsewhere, expectedRev: await second.rev(elsewhere) })).toBe('not_accepted');
+  await expect.poll(() => second.turns.length, NEWS).toBeGreaterThan(0);
+
+  expect(second.turns.filter((t) => t.prompt.includes('Nhận ở máy một'))).toEqual([]);
+  expect([first.sessions(), second.sessions()]).toEqual([0, 1]);
+  expect((await a.card(elsewhere))).toMatchObject({ card: { state: 'ready' }, claim: null });
+}, SLOW);
