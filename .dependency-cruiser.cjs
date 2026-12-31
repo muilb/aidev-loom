@@ -49,6 +49,8 @@ const SERVICE_DEPS = {
   'pr-feedback': [],
   // ADR-030: phần giao sửa tách từ `pr-feedback`; hai phần không gọi nhau.
   'pr-fix': [],
+  // ADR-036: bắt đầu session từ một PR đang mở; đọc GitHub, thẻ và bản nháp đính kèm đi qua cổng.
+  'pr-review': [],
   // ADR-032: ảnh và file đính kèm; lõi hỏi qua cổng.
   attachments: [],
   // ADR-023: phần gọi trạm tách từ `board`.
