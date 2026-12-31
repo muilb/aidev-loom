@@ -61,6 +61,7 @@ export * from './api/agents.ts';
 export * from './api/workflow.ts';
 export * from './api/workflow-trust.ts';
 export * from './api/workflow-edit.ts';
+export * from './api/repo-outline.ts';
 export * from './api/workflow-kit.ts';
 export * from './slash-command.ts';
 export * from './api/app.ts';

@@ -11,7 +11,7 @@ import { AuditFilterSchema, CLEANUP_KINDS } from './api/audit.ts';
 import { ChecksDraftTestedPayloadSchema } from './api/checks-draft.ts';
 import { AgentChoiceSchema, ProviderIdSchema } from './api/endpoint.ts';
 import { BudgetSchema, type DomainEventType } from './api/session-views.ts';
-import { CommitShaSchema, TrustDiffSchema, UserWorkflowPathSchema, WorkflowTrustPathSchema } from './api/trust.ts';
+import { CommitShaSchema, TrustRequiredPayloadSchema, UserWorkflowPathSchema, WorkflowTrustPathSchema } from './api/trust.ts';
 import { AttachmentsSentPayloadSchema } from './attachment.ts';
 import { AuditKeyIdSchema } from './audit.ts';
 import { BOARD_EVENT_PAYLOAD_SCHEMAS } from './board/events.ts';
@@ -61,7 +61,7 @@ export const DOMAIN_EVENT_PAYLOAD_SCHEMAS = {
   memory_proposal_decided: z.strictObject({ proposalId: IdSchema, decision: z.string().min(1).max(32), action: z.string().min(1).max(64) }),
   memory_committed: z.strictObject({ sha: CommitShaSchema, entryIds: z.array(z.string().min(1).max(200)).max(500) }),
   memory_consolidate_skipped: z.strictObject({ reason: z.string().min(1).max(64) }),
-  trust_required: TrustDiffSchema,
+  trust_required: TrustRequiredPayloadSchema,
   /**
    * `project.trust` ghi `commandsHash`; `workflow.trust` ghi `workflow` (T-05-09). Mỗi event đúng một phần, để tin cậy một
    * workflow không bị đọc thành đã tin cậy lệnh. Danh sách prompt có thể quá 8 KB (R2) nên chỉ ghi số file và `filesHash`
