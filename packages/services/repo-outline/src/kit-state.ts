@@ -61,8 +61,8 @@ export function registerKitStateHandlers(router: KernelRouter, port: RepoPort): 
   router.handle('workflow.kitContinue', async (ref) => {
     const { files } = must(ref);
     const now = await hashes(ref.sessionId, files.map((f) => f.path));
-    // File đã mất thì giữ mã cũ: nó quay lại đúng bản cũ thì không phải là đổi.
-    store.setFiles(ref, files.map((f) => ({ path: f.path, oid: now.get(f.path) ?? f.oid })));
+    // File đã mất thì thôi theo dõi: người dùng đã biết và vẫn chọn làm tiếp, nên không báo lại nữa.
+    store.setFiles(ref, files.flatMap(({ path }) => { const oid = now.get(path); return oid === undefined ? [] : [{ path, oid }]; }));
     return read(ref);
   });
 }

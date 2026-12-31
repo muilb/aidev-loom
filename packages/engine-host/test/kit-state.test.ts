@@ -90,7 +90,7 @@ it('AC-05-32: sửa một file của kit → báo đúng file đó khi đã comm
   const [kit] = await t.kits();
   expect([kit?.changed, kit && brief(kit)[0]]).toEqual([[{ path: FILES[0], now: 'changed' }, { path: FILES[1], now: 'missing' }], 'saved:m1']);
   const after = (await t.send('command', 'workflow.kitContinue', REF)) as { kit: WorkflowKitState };
-  expect([after.kit.changed, brief(after.kit)[0]]).toEqual([[{ path: FILES[1], now: 'missing' }], 'saved:m1']);
+  expect([after.kit.changed, brief(after.kit)[0]]).toEqual([[], 'saved:m1']);
   commit(t.work, { [FILES[1] as string]: '# B\n' });
   expect((await t.kits())[0]?.changed).toEqual([]);
 });
