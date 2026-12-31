@@ -84,6 +84,20 @@ describe('fake-script (T-06-36)', () => {
     expect(eventsOf(run(input('x')))[0]).toMatchObject({ type: 'error', code: 'internal', retryable: false });
   });
 
+  it('T-18-13: record → mỗi lượt một dòng, đúng prompt và ảnh provider nhận; lượt không có ảnh thì danh sách rỗng', () => {
+    const cwd = tempHome('aidev fake ghi ');
+    const record = path.join(cwd, 'ghi.jsonl');
+    const image = path.join(cwd, 'anh.png');
+    fs.writeFileSync(image, 'nội dung ảnh');
+    const run = fakeScriptRunner(parseFakeScript(JSON.stringify({ schema: 'aidev/fake-script@1', steps: { chat: { record } } })), () => ({ stepId: 'chat', attempt: 1 }));
+    run({ ...input(cwd), prompt: 'có\nảnh', attachments: [{ kind: 'image', mediaType: 'image/png', path: image }] });
+    run(input(cwd));
+    expect(fs.readFileSync(record, 'utf8').trim().split('\n').map((l) => JSON.parse(l) as unknown)).toEqual([
+      { stepId: 'chat', attempt: 1, prompt: 'có\nảnh', images: [{ mediaType: 'image/png', data: Buffer.from('nội dung ảnh').toString('base64') }] },
+      { stepId: 'chat', attempt: 1, prompt: 'p', images: [] },
+    ]);
+  });
+
   it('T-06-36: YAML sai → FakeScriptError có vị trí; files ra ngoài cwd / vào .git / tuyệt đối bị từ chối', () => {
     const bad: [string, RegExp][] = [
       ['steps: {}', /schema/],
@@ -102,6 +116,7 @@ describe('fake-script (T-06-36)', () => {
       ['schema: aidev/fake-script@1\nsteps: { chat: { partial: [1] } }', /partial\[0\]: cần chuỗi hoặc/],
       ['schema: aidev/fake-script@1\nsteps: { chat: { partial: ["a", { wait: "x" }] } }', /partial\[1\]: cần chuỗi hoặc/],
       ['schema: aidev/fake-script@1\nsteps: { chat: { partial: [{ wait: "/x", ms: 5 }] } }', /partial\[0\]: cần chuỗi hoặc/],
+      ['schema: aidev/fake-script@1\nsteps: { chat: { record: ghi.jsonl } }', /record: cần đường dẫn tuyệt đối/],
       ['schema: aidev/fake-script@1\nsteps: { code: {} }\nthua: 1', /khoá lạ "thua"/],
       ['schema: [', /YAML lỗi/],
     ];
