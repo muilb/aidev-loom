@@ -52,6 +52,8 @@ export const ProviderManifestSchema = z.object({
     /** Áp được `limits.maxTurns` (codex false: SDK không có option tương đương) — 01 §3.3. */
     maxTurns: z.boolean(),
     isolationLevels: z.array(IsolationLevelSchema).min(1),
+    /** Chạy được trong session bắt đầu từ một PR (F10 R20). Vắng = chưa: provider mới phải tự khai thì mới được chọn. */
+    prSource: z.boolean().optional(),
   }),
   auth: z.object({
     methods: z.array(AuthMethodSchema),
