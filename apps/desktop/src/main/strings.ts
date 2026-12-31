@@ -33,6 +33,12 @@ export interface MainStrings {
   draftsDetail: string;
   draftsDiscard: string;
   draftsStay: string;
+  /** T-12-76: cửa sổ vừa tải lại mà lại trắng. */
+  blankTitle: string;
+  blankMessage: string;
+  blankDetail: string;
+  blankReload: string;
+  blankLater: string;
   /** F09 R1 (T-16-33): tiêu đề thông báo OS của một việc chờ người; thân là tiêu đề của việc. */
   notifyTitle(kind: ApprovalKind, session: string): string;
 }
@@ -66,6 +72,11 @@ const VI: MainStrings = {
   draftsDetail: 'Bỏ thay đổi thì nội dung chưa lưu mất hẳn. Ở lại để lưu trước.',
   draftsDiscard: 'Bỏ thay đổi',
   draftsStay: 'Ở lại',
+  blankTitle: 'Cửa sổ gặp lỗi',
+  blankMessage: 'Cửa sổ này vừa được tải lại nhưng vẫn không hiện được.',
+  blankDetail: 'Session đang chạy không bị ảnh hưởng. Nếu tải lại vẫn không được, hãy thoát aidev rồi mở lại.',
+  blankReload: 'Tải lại cửa sổ',
+  blankLater: 'Để sau',
   notifyTitle: (kind, session) => `${VI_KIND[kind]} · ${session}`,
 };
 
@@ -96,6 +107,11 @@ const JA: MainStrings = {
   draftsDetail: '変更を破棄すると、未保存の内容は元に戻せません。保存する場合は編集に戻ってください。',
   draftsDiscard: '変更を破棄',
   draftsStay: '編集に戻る',
+  blankTitle: 'ウィンドウのエラー',
+  blankMessage: 'このウィンドウを再読み込みしましたが、まだ表示できません。',
+  blankDetail: '実行中のセッションには影響しません。再読み込みしても直らない場合は、aidev を終了してからもう一度開いてください。',
+  blankReload: 'ウィンドウを再読み込み',
+  blankLater: 'あとで',
   notifyTitle: (kind, session) => `${JA_KIND[kind]} · ${session}`,
 };
 
