@@ -15,7 +15,8 @@ export interface WorkflowDraftViewProps {
   onClose(): void;
 }
 
-const draftOf = ({ yaml, prompts, why, missing }: WorkflowDraftBlock): AiDraft => ({ yaml, prompts, missing, reasons: new Map(why.map((w) => [w.step, w.reason])) });
+/** Khuôn khối cắt khoảng trắng hai đầu; file lưu ra vẫn phải hết dòng ở cuối. */
+const draftOf = ({ yaml, prompts, why, missing }: WorkflowDraftBlock): AiDraft => ({ yaml: `${yaml.trimEnd()}\n`, prompts, missing, reasons: new Map(why.map((w) => [w.step, w.reason])) });
 
 export default function WorkflowDraftView({ projectId, block, canSend, ask, onClose }: WorkflowDraftViewProps) {
   const draft = useMemo(() => draftOf(block), [block]);
