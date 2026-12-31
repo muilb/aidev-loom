@@ -30,8 +30,20 @@ export function redactPart(s: string): string {
 export const dataLine = (s: string): string =>
   redactPart(s.replace(/[\p{Cc}\p{Zl}\p{Zp}\s]+/gu, ' ').trim()).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 
-/** Đổi ngược phần thoát ký tự của `dataLine`: AI chép lại tên file đúng như app đã viết (`a&amp;b.md`). */
-export const fromDataLine = (s: string): string => s.replace(/&(amp|lt|gt);/g, (_, k: 'amp' | 'lt' | 'gt') => ({ amp: '&', lt: '<', gt: '>' })[k]);
+/** Đổi ngược phần thoát ký tự của `dataLine`. */
+const fromDataLine = (s: string): string => s.replace(/&(amp|lt|gt);/g, (_, k: 'amp' | 'lt' | 'gt') => ({ amp: '&', lt: '<', gt: '>' })[k]);
+
+/**
+ * Tên có trong `known` mà AI muốn nói: đúng nguyên văn trước, vì tên thật có thể chứa sẵn `&amp;`; không có thì mới coi là chép từ dòng app đã
+ * viết bằng `dataLine` (`a&amp;b.md` là `a&b.md`). Không khớp cách nào → trả nguyên chữ AI viết.
+ */
+export function knownName(name: string, known: ReadonlySet<string>): string {
+  const plain = fromDataLine(name);
+  return !known.has(name) && known.has(plain) ? plain : name;
+}
+
+/** Các tên cần tìm khi `names` không có thật: cùng tên đó, đã đổi ngược phần thoát ký tự. */
+export const unescapedNames = (names: readonly string[]): string[] => names.map(fromDataLine).filter((plain, i) => plain !== names[i]);
 
 /** Khung có các dòng đầu tiên còn vừa `room` ký tự; thiếu thì nói rõ với agent là thiếu bao nhiêu. */
 export function dataList(source: string, lines: readonly string[], room: number): string {
