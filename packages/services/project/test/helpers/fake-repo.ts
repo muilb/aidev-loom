@@ -20,7 +20,7 @@ export function fakeRepo(): FakeRepo {
     add(root, over = {}) {
       const r: OkInspection = {
         kind: 'ok', root: path.resolve(root), hasCommit: true, identity: { name: 'Dev', email: 'dev@example.invalid' },
-        remote: 'https://example.com/r.git', remoteDefaultBranch: 'main', headBranch: 'main', usesLfs: false, lfsAvailable: false,
+        remote: 'https://example.com/r.git', remoteDefaultBranch: 'main', remoteReachable: true, headBranch: 'main', usesLfs: false, lfsAvailable: false,
         hasSubmodules: false, ...over,
       };
       repos.set(path.resolve(root).toLowerCase(), r);

@@ -22,6 +22,8 @@ export type RepoInspection =
       remote: string | null;
       /** Branch mặc định của `origin` (`origin/HEAD` hoặc `ls-remote --symref`); null = không xác định. */
       remoteDefaultBranch: string | null;
+      /** `origin` có trả lời trong hạn chờ ngắn; false → không fetch lúc thêm project (T-12-64). */
+      remoteReachable: boolean;
       /** Branch đang checkout; null = detached. */
       headBranch: string | null;
       /** Repo dùng LFS (`.gitattributes` có `filter=lfs`). */

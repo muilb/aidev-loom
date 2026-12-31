@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import net from 'node:net';
 import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createDefaultGit, createRepoInspector, stripCredentials } from '../src/index.ts';
@@ -9,13 +10,13 @@ const prevGlobal = process.env.GIT_CONFIG_GLOBAL;
 const prevNoSystem = process.env.GIT_CONFIG_NOSYSTEM;
 let globalCfg: string;
 
-function kit() {
+function kit(o: { remoteHeadTimeoutMs?: number } = {}) {
   const { git } = createDefaultGit({
     emptyHooksDir: path.join(tmp('f12 hooks '), 'empty'),
     extraConfig: { 'commit.gpgsign': 'false', 'core.autocrlf': 'false', 'protocol.file.allow': 'always' },
     passEnv: ['GIT_CONFIG_GLOBAL', 'GIT_CONFIG_NOSYSTEM'],
   });
-  return { git, repo: createRepoInspector({ git }) };
+  return { git, repo: createRepoInspector({ git, ...o }) };
 }
 
 beforeAll(() => {
@@ -81,7 +82,26 @@ describe('adapters/git — kiểm repo khi thêm project (F12 R1)', () => {
     await git.run(root, ['remote', 'set-url', 'origin', path.join(base, 'mất.git')]);
     await git.run(root, ['branch', 'origin/trunk']);
     await git.run(root, ['tag', 'origin/trunk']);
-    expect(await repo.inspect(root)).toMatchObject({ kind: 'ok', remoteDefaultBranch: 'trunk' });
+    expect(await repo.inspect(root)).toMatchObject({ kind: 'ok', remoteDefaultBranch: 'trunk', remoteReachable: false });
+  }, 60_000);
+
+  it('T-12-64: remote nhận kết nối mà không trả lời → hết hạn ngắn thì xong, không có branch mặc định, báo không tới được', async () => {
+    const { git, repo } = kit({ remoteHeadTimeoutMs: 1_500 });
+    const sockets: net.Socket[] = [];
+    const server = net.createServer((s) => void sockets.push(s.on('error', () => undefined)));
+    await new Promise<void>((done) => server.listen(0, '127.0.0.1', done));
+    try {
+      const root = path.join(tmp(), 'repo');
+      await initRepo(git, root);
+      await git.run(root, ['remote', 'add', 'origin', `http://127.0.0.1:${(server.address() as net.AddressInfo).port}/r.git`]);
+      const t0 = Date.now();
+      expect(await repo.inspect(root)).toMatchObject({ kind: 'ok', remoteDefaultBranch: null, remoteReachable: false, headBranch: 'main' });
+      expect(sockets.length).toBeGreaterThan(0);
+      expect(Date.now() - t0).toBeLessThan(30_000);
+    } finally {
+      for (const s of sockets) s.destroy();
+      server.close();
+    }
   }, 60_000);
 
   it('remote origin: branch mặc định qua ls-remote, fetch được; URL bỏ thông tin đăng nhập; LFS + submodule', async () => {
@@ -95,7 +115,7 @@ describe('adapters/git — kiểm repo khi thêm project (F12 R1)', () => {
     const root = path.join(base, 'clone');
     await git.run(base, ['clone', '-q', remote, root]);
     const res = await repo.inspect(root);
-    expect(res).toMatchObject({ kind: 'ok', remoteDefaultBranch: 'trunk', usesLfs: true, hasSubmodules: true });
+    expect(res).toMatchObject({ kind: 'ok', remoteDefaultBranch: 'trunk', remoteReachable: true, usesLfs: true, hasSubmodules: true });
     expect(await repo.fetchBranch(root, 'trunk')).toEqual({ ok: true });
     expect(await repo.fetchBranch(root, 'không-có')).toEqual({ ok: false });
     expect(await repo.fetchBranch(root, '--upload-pack=x')).toEqual({ ok: false });
