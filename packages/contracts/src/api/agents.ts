@@ -24,6 +24,10 @@ export const ProviderStatusSchema = z.strictObject({
   /** Từ `listModels()` (có cache); lỗi → mảng rỗng + `modelsError`. */
   models: z.array(ModelInfoSchema).max(500),
   modelsError: z.string().max(2000).nullable(),
+  /** Lúc đọc được `models` từ provider; null = đang dùng danh sách dự phòng. Vắng = engine không biết. */
+  modelsReadAt: TimestampSchema.nullable().optional(),
+  /** Chưa có danh sách nào và đang đọc lần đầu: `models` rỗng, giao diện hỏi lại sau. */
+  modelsPending: z.literal(true).optional(),
   turns: z.strictObject({ running: count, waiting: count, maxConcurrent: z.number().int().min(1).max(8) }),
   rateLimitedUntil: TimestampSchema.nullable(),
   rateLimited24h: count,

@@ -157,6 +157,8 @@ export const WorkflowPreviewSchema = z.strictObject({
   /** ≤ 30 bước khai báo + một `policy` kernel chèn trước mỗi `git.pr` (02 §3.8 quy tắc 6, 7). */
   steps: z.array(PreviewStepSchema).max(2 * WORKFLOW_LIMITS.maxSteps),
   agents: z.array(AgentResolutionSchema).max(100),
+  /** Vai trò (`agents[].role`) của các bước nhận yêu cầu, nên nhận cả đính kèm (F18 R3, R12); vắng = engine chưa điền. */
+  requestRoles: z.array(AgentResolutionSchema.shape.role).max(100).optional(),
   budget: BudgetSchema,
   budgetCap: BudgetSchema,
   isolationLevel: IsolationLevelSchema,
