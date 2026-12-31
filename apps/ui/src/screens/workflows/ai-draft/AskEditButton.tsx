@@ -2,11 +2,11 @@
 import { useId } from 'react';
 import { useTranslation } from 'react-i18next';
 import { CHAT_WORKFLOW_ID, useNewSessionDialog } from '../../../dialogs/new-session/index.ts';
-import type { WorkflowText } from '../editor/yaml-text.ts';
+import type { MyDraft } from '../editor/my-drafts.ts';
 import { workflowFile } from './edit-file.ts';
 
 /** `dirty`: đang sửa dở trong ô soạn. AI chỉ thấy bản đang lưu, nên phải lưu hoặc bỏ phần đó trước. */
-export function AskEditButton({ id, saved, dirty, projectId }: { id: string; saved: WorkflowText; dirty: boolean; projectId: string }) {
+export function AskEditButton({ id, saved, dirty, projectId }: { id: string; saved: MyDraft; dirty: boolean; projectId: string }) {
   const { t } = useTranslation('f05');
   const { open } = useNewSessionDialog();
   const why = useId();

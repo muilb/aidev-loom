@@ -3,9 +3,10 @@
 import type { WorkflowDraftBlock } from '@aidev/contracts';
 import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { createFakeEngine } from '../../../dev/fake-engine.ts';
+import { createFakeEngine, type FakeHandlers } from '../../../dev/fake-engine.ts';
 import { ShellContext, type ShellApi } from '../../../shell/context.tsx';
 import { createDraftStore, DraftContext } from '../../../shell/drafts.ts';
+import { fakeSession } from '../../sessions/fake/sessions.ts';
 import { renderWithEngine } from '../../sessions/test-utils.tsx';
 import { myDraftKey, myDrafts } from '../editor/my-drafts.ts';
 import { createFakeWorkflows } from '../fake.ts';
@@ -22,9 +23,12 @@ const yaml = (title: string, note = '# giữ bước kiểm\n') =>
 const SAVED = { yaml: yaml('Sửa lỗi'), prompts: [{ path: 'prompts/sua-loi/code.md', text: 'Sửa một lỗi.\n' }] };
 const block = (over: Partial<WorkflowDraftBlock> = {}): WorkflowDraftBlock => ({ yaml: yaml('Sửa lỗi kho'), prompts: [{ path: 'prompts/sua-loi/code.md', text: 'Sửa đúng một lỗi.' }], why: [], map: [], missing: [], ...over });
 
-function setup({ from = block(), windowKind = 'main' as ShellApi['windowKind'] } = {}) {
+const sent = (names: string[]) => (names.length === 0 ? {} : { attachments: names.map((name, i) => ({ id: `${i}`.padStart(26, '0'), name, kind: 'text' as const, bytes: 10, state: 'kept' as const })) });
+
+function setup({ from = block(), windowKind = 'main' as ShellApi['windowKind'], asked = (_hash: string): string[] => [], over = {} as FakeHandlers } = {}) {
   const flows = createFakeWorkflows({ mine: [SAVED] });
-  const engine = createFakeEngine({ handlers: flows.handlers });
+  const hash = flows.mine.source('sua-loi').hash;
+  const engine = createFakeEngine({ handlers: { ...flows.handlers, 'session.get': () => ({ ...fakeSession({ chat: true }), ...sent(asked(hash)) }), ...over } });
   const store = createDraftStore();
   const shell = { windowKind, activeScreen: 'sessions', setExtra: vi.fn(), navigate: vi.fn() };
   const onClose = vi.fn();
@@ -43,7 +47,7 @@ async function compare() {
   const open = await screen.findByRole<HTMLButtonElement>('button', { name: 'So với bản đang lưu' });
   await waitFor(() => expect(open.disabled).toBe(false));
   fireEvent.click(open);
-  return within(await screen.findByRole('dialog', { name: 'So bản AI sửa với bản đang lưu' }));
+  return within(await screen.findByRole('dialog', { name: 'So bản AI sửa với bản đang lưu: Sửa lỗi' }));
 }
 const ACCEPT = { name: 'Nhận và mở trong ô soạn' };
 
@@ -90,6 +94,28 @@ describe('sửa workflow đã lưu bằng lời', () => {
     await waitFor(() => expect(again.getByRole('group').textContent).toContain('-title: Sửa tay\n'));
   });
 
+  it('F05 R12: file đã đổi từ lúc nhờ AI → màn so sánh nói rõ; chưa đổi, hay chat không có file đó, thì không nói', async () => {
+    const note = /^⚠ File workflow đã đổi từ lúc bạn nhờ AI/;
+    setup({ asked: () => ['workflow-sua-loi-ffffffff.txt'] });
+    expect(await (await compare()).findByText(note)).toBeTruthy();
+    // Nhờ lại sau khi file đổi: lần gần nhất đứng trước. File của workflow khác không tính.
+    for (const asked of [(h: string) => [`workflow-sua-loi-${h.slice(0, 8)}.txt`, 'workflow-sua-loi-ffffffff.txt'], () => ['workflow-sua-loi-kho-ffffffff.txt', 'ghi-chu.txt']]) {
+      cleanup();
+      setup({ asked });
+      expect((await compare()).queryByText(note)).toBeNull();
+    }
+  });
+
+  it('AC-05-22: chỗ bản đang lưu đã có sẵn chỉ là lưu ý, vẫn nhận được', async () => {
+    const issue = (code: string, line: number) => ({ code, severity: 'warning' as const, path: ['steps', 0, 'with', 'agent'], line, column: 1, message: code });
+    const fake = createFakeWorkflows({ mine: [SAVED] }).handlers['workflow.validate'];
+    setup({ over: { 'workflow.validate': async (i) => ({ ...(await fake(i)), issues: [issue('ai_model', 6), issue('ai_budget', 3)] }) } });
+    expect(within(await screen.findByRole('list', { name: 'Lưu ý' })).getAllByRole('listitem').map((l) => l.textContent)).toEqual([
+      '⚠ Dòng 6: Bước này chọn model cụ thể. Bản đang lưu cũng vậy.', '⚠ Dòng 3: Ngân sách lớn hơn trần trong Cài đặt. Bản đang lưu cũng vậy.',
+    ]);
+    expect((await compare()).getByRole('button', ACCEPT)).toBeTruthy();
+  });
+
   it('F05 R12: vẫn mở được thành workflow mới, bản đang lưu không bị đụng', async () => {
     const t = setup();
     const open = await screen.findByRole<HTMLButtonElement>('button', { name: 'Mở thành workflow mới' });
@@ -128,8 +154,8 @@ describe('bản AI sửa, ghép với bản đang lưu', () => {
   });
 
   it('F05 R12: file gửi cho AI có đủ workflow và prompt, mỗi phần ghi rõ đường dẫn', async () => {
-    const file = workflowFile('sua-loi', SAVED);
-    expect(file.name).toBe('workflow-sua-loi.txt');
+    const file = workflowFile('sua-loi', { ...SAVED, hash: '0123456789abcdef' });
+    expect(file.name).toBe('workflow-sua-loi-01234567.txt');
     expect(await file.text()).toBe(`===== sua-loi.yaml =====\n${SAVED.yaml}\n===== prompts/sua-loi/code.md =====\nSửa một lỗi.\n`);
   });
 });

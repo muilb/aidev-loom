@@ -7,13 +7,14 @@ import { expect, type Page, test } from '@playwright/test';
 import { call, cleanupTmp, launch, prepare, repoWithRemote, tmp } from './packaged.ts';
 
 const REQUEST = 'Thêm bước kiểm tra vào workflow này';
-const YAML = ['# Quy trình của nhóm', 'schema: aidev/workflow@1', 'id: sua-loi-nho', 'title: Sửa lỗi nhỏ', 'steps:', '  - id: sua', '    uses: agent', '    with: { role: implementer, profile: workspace-write, prompt_file: prompts/sua-loi-nho/sua.md }', '  - id: luu', '    uses: git.commit', '    with: { message: "fix: {{session.title}}" }', ''].join('\n');
+// Ngân sách trên trần là của người dùng đặt sẵn: bản AI sửa giữ nguyên thì vẫn nhận được (AC-05-22).
+const YAML = ['# Quy trình của nhóm', 'schema: aidev/workflow@1', 'id: sua-loi-nho', 'title: Sửa lỗi nhỏ', 'budget: { turns: 5000 }', 'steps:', '  - id: sua', '    uses: agent', '    with: { role: implementer, profile: workspace-write, prompt_file: prompts/sua-loi-nho/sua.md }', '  - id: luu', '    uses: git.commit', '    with: { message: "fix: {{session.title}}" }', ''].join('\n');
 const PROMPT = 'Sửa đúng một lỗi: {{session.request}}\n';
 const CHECK = ['  - id: kiem', '    uses: check', '    with: { checks: [unit] }', '    on_fail: { goto: sua, max_attempts: 2, feedback: findings }', ''].join('\n');
 const block = JSON.stringify({ yaml: YAML + CHECK, prompts: [{ path: 'prompts/sua-loi-nho/sua.md', text: PROMPT.trimEnd() }], why: [{ step: 'kiem', reason: 'Bạn muốn kiểm tra sau khi sửa.' }], map: [], missing: [] });
 
 const button = (win: Page, name: string) => win.getByRole('button', { name, exact: true });
-const compareBox = (win: Page) => win.getByRole('dialog', { name: 'So bản AI sửa với bản đang lưu' });
+const compareBox = (win: Page) => win.getByRole('dialog', { name: 'So bản AI sửa với bản đang lưu: Sửa lỗi nhỏ' });
 
 test.describe.configure({ timeout: 240_000 });
 test.afterAll(cleanupTmp);
@@ -62,6 +63,20 @@ test('AC-05-34: sửa workflow đã lưu bằng lời; đóng màn so sánh hay 
       await expect(compareBox(win).locator('.cg-del')).toHaveCount(0);
       await compareBox(win).getByRole('button', { name: 'Đóng' }).click();
       await expect(compareBox(win)).toHaveCount(0);
+      await expect(win.getByRole('list', { name: 'Lưu ý' })).toContainText('Ngân sách lớn hơn trần trong Cài đặt. Bản đang lưu cũng vậy.');
+      untouched();
+    });
+    await test.step('file đổi từ lúc nhờ AI → màn so sánh nói rõ; trả lại như cũ thì thôi', async () => {
+      const note = compareBox(win).getByText(/File workflow đã đổi từ lúc bạn nhờ AI/);
+      for (const [yaml, count] of [[`${YAML}# thêm tay\n`, 1], [YAML, 0]] as const) {
+        fs.writeFileSync(file, yaml);
+        await expect(async () => {
+          await button(win, 'So với bản đang lưu').click();
+          await expect(compareBox(win).locator('.cg-del')).toHaveCount(count, { timeout: 2000 });
+          await expect(note).toHaveCount(count);
+          await compareBox(win).getByRole('button', { name: 'Đóng' }).click();
+        }).toPass({ timeout: 20_000 });
+      }
       untouched();
     });
   } finally {

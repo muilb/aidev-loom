@@ -168,7 +168,7 @@ describe('từ một nút tới lúc lưu', () => {
     fireEvent.click(ask);
     const dialog = await screen.findByRole('dialog', { name: 'Session mới' }, { timeout: 5000 });
     expect((await within(dialog).findByRole<HTMLInputElement>('radio', { name: /Chat/ })).checked).toBe(true);
-    expect(await within(dialog).findByText('workflow-sua-loi-kho.txt')).toBeTruthy();
+    expect(await within(dialog).findByText(/^workflow-sua-loi-kho-[0-9a-f]{8}\.txt$/)).toBeTruthy();
     await waitFor(() => expect(added).toHaveLength(1));
     expect(new TextDecoder().decode(added[0]?.data)).toContain(`${YAML}\n===== prompts/code.md =====\nSửa đúng một lỗi.`);
     expect(engine.calls.some((c) => c.name === 'session.create')).toBe(false);

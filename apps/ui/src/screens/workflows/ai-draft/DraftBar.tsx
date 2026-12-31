@@ -1,14 +1,20 @@
 // Hàng nút của màn xem bản nháp (F05 R12; T-05-46, T-05-60). Bản sửa của workflow đang lưu phải qua màn so sánh mới nhận được (AC-05-34).
+import { useQuery } from '@tanstack/react-query';
 import { useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { engineQuery } from '../../../dialogs/new-session/hooks.ts';
+import { useEngine } from '../../../engine/EngineProvider.tsx';
 import { CompareDialog } from '../editor/disk/CompareDialog.tsx';
 import { readField } from '../editor/yaml-text.ts';
+import { changedSinceAsk } from './edit-file.ts';
 import { editOf } from './edited.ts';
 import { openErrorText, type OpenDraft } from './useOpenDraft.ts';
 import type { AiDraft } from './useDraftReview.ts';
 import { useSavedVersion, type SavedVersion } from './useSavedVersion.ts';
 
 export interface DraftBarProps {
+  /** Chat có bản nháp này. */
+  sessionId: string;
   draft: AiDraft;
   /** Bản nháp đủ đúng để mở trong ô soạn. */
   canOpen: boolean;
@@ -18,11 +24,13 @@ export interface DraftBarProps {
   onClose(): void;
 }
 
-function Compare({ draft, version: { saved, refresh }, disabled, opened }: Pick<DraftBarProps, 'draft' | 'opened'> & { version: SavedVersion; disabled: boolean }) {
+function Compare({ sessionId, draft, version: { saved, refresh }, disabled, opened }: Pick<DraftBarProps, 'sessionId' | 'draft' | 'opened'> & { version: SavedVersion; disabled: boolean }) {
   const { t } = useTranslation('f05');
   const [open, setOpen] = useState(false);
   const button = useRef<HTMLButtonElement>(null);
   const versions = useMemo(() => (saved === null ? null : { mine: editOf(draft, saved), disk: saved }), [draft, saved]);
+  const chat = useQuery(engineQuery(useEngine(), 'session.get', { sessionId }));
+  const stale = saved?.hash != null && changedSinceAsk(readField(draft.yaml, 'id') ?? '', saved.hash, chat.data?.attachments);
   const accept = () => {
     setOpen(false);
     if (saved?.hash) opened.accept(draft, { hash: saved.hash });
@@ -45,6 +53,8 @@ function Compare({ draft, version: { saved, refresh }, disabled, opened }: Pick<
         open={open}
         versions={versions}
         words="aiEdit"
+        name={readField(saved?.yaml ?? '', 'title') ?? readField(draft.yaml, 'id') ?? ''}
+        note={stale ? t('aiEdit.stale') : undefined}
         onClose={() => setOpen(false)}
         onReturnFocus={() => button.current?.focus()}
         actions={(same) =>
@@ -59,7 +69,7 @@ function Compare({ draft, version: { saved, refresh }, disabled, opened }: Pick<
   );
 }
 
-export function DraftBar({ draft, canOpen, closed, opened, onClose }: DraftBarProps) {
+export function DraftBar({ sessionId, draft, canOpen, closed, opened, onClose }: DraftBarProps) {
   const { t } = useTranslation('f05');
   const version = useSavedVersion(readField(draft.yaml, 'id') ?? '');
   const edits = version.saved !== null;
@@ -79,7 +89,7 @@ export function DraftBar({ draft, canOpen, closed, opened, onClose }: DraftBarPr
         <button type="button" className={edits ? 'sh-btn' : 'sh-btn sh-btn-primary'} disabled={disabled} aria-describedby={why} onClick={() => opened.open(draft)}>
           {t(edits ? 'aiEdit.openNew' : 'aiDraft.open')}
         </button>
-        {edits && <Compare draft={draft} version={version} disabled={disabled} opened={opened} />}
+        {edits && <Compare sessionId={sessionId} draft={draft} version={version} disabled={disabled} opened={opened} />}
         {closed ? (
           <p id="wf-draft-closed" className="sh-hint">
             {t('aiDraft.cannotOpen')}

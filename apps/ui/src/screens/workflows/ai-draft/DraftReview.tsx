@@ -22,6 +22,7 @@ const SENT = 20;
 export interface DraftReviewProps {
   /** Project của chat: bản nháp được kiểm theo project này. */
   projectId: string;
+  sessionId: string;
   draft: AiDraft;
   /** Chat đang nhận tin. */
   canSend: boolean;
@@ -71,7 +72,7 @@ function Missing({ items }: { items: readonly string[] }) {
   );
 }
 
-export function DraftReview({ projectId, draft, canSend, opened, onFix, onClose }: DraftReviewProps) {
+export function DraftReview({ projectId, sessionId, draft, canSend, opened, onFix, onClose }: DraftReviewProps) {
   const { t } = useTranslation('f05');
   const title = useRef<HTMLHeadingElement>(null);
   const full = useRef<HTMLHeadingElement>(null);
@@ -106,7 +107,7 @@ export function DraftReview({ projectId, draft, canSend, opened, onFix, onClose 
         </h3>
         <WorkflowFullText text={draft} />
       </section>
-      <DraftBar draft={draft} canOpen={review.canOpen} closed={closed} opened={opened} onClose={onClose} />
+      <DraftBar sessionId={sessionId} draft={draft} canOpen={review.canOpen} closed={closed} opened={opened} onClose={onClose} />
     </section>
   );
 }
