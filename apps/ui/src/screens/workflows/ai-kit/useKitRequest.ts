@@ -1,5 +1,5 @@
 // Gửi các tin về kit trong chat (F05 R14, AC-05-30; T-05-54): nhờ AI đọc kit, nhờ sửa danh sách. Danh sách workflow đang có lấy từ engine lúc bấm.
-import { ApiFailure, apiError, kitListMessage, type Attachment, type KitListMessageInput } from '@aidev/contracts';
+import { ApiFailure, apiError, attachedNames, kitListMessage, type Attachment, type KitListMessageInput } from '@aidev/contracts';
 import { useQueryClient } from '@tanstack/react-query';
 import { engineQuery } from '../../../dialogs/new-session/hooks.ts';
 import { CHAT_WORKFLOW_ID } from '../../../dialogs/new-session/model.ts';
@@ -11,7 +11,7 @@ export const TOO_LONG = 'kit_too_long';
 /** Repo đã đổi sau khi danh sách file hiện ra. */
 export const CHANGED = 'kit_changed';
 
-export function useKitRequest({ projectId, send }: KitChat) {
+export function useKitRequest({ projectId, attached, send }: KitChat) {
   const engine = useEngine();
   const qc = useQueryClient();
   const fresh = { staleTime: 0 };
@@ -30,7 +30,7 @@ export function useKitRequest({ projectId, send }: KitChat) {
         return { from: 'repo', files };
       });
     },
-    readAttached: (text: string, attachments: readonly Attachment[]) => submit(text, async () => ({ from: 'attached', names: attachments.map((a) => a.name) }), attachments),
+    readAttached: (text: string, attachments: readonly Attachment[]) => submit(text, async () => ({ from: 'attached', names: attachedNames([...attached, ...attachments.map((a) => a.name)]).slice(attached.length) }), attachments),
     fixList: (text: string) => submit(text, async () => ({ from: 'earlier' })),
   };
 }

@@ -22,8 +22,8 @@ const outline: ApiOutput<'workflow.repoOutline'> = {
   files: [{ path: PATH, kind: 'command', name: 'ship', bytes: 900, uses: [], moreHeadings: 0, moreUses: 0, headings: [[1, 'Phát hành'], [2, 'Chạy test'], [2, 'Gửi mail'], [2, 'Dọn nhánh']].map(([level, text], i) => ({ level: Number(level), text: String(text), line: i + 1 })) }],
 };
 
-function setup(mapping: AiDraft['mapping'], { lng = 'vi' as 'vi' | 'ja', read = (): typeof outline => outline } = {}) {
-  const engine = createFakeEngine({ handlers: { ...createFakeWorkflows().handlers, 'workflow.repoOutline': () => read() } });
+function setup(mapping: AiDraft['mapping'], { lng = 'vi' as 'vi' | 'ja', read = (_paths: readonly string[]): typeof outline => outline } = {}) {
+  const engine = createFakeEngine({ handlers: { ...createFakeWorkflows().handlers, 'workflow.repoOutline': ({ paths }) => read(paths) } });
   const onFix = vi.fn(() => Promise.resolve());
   const draft: AiDraft = { yaml: YAML, prompts: [], missing: [], reasons: new Map(), mapping };
   renderWithEngine(<DraftReview projectId={PROJECT} sessionId="01J00000000000000000000SES" draft={draft} opened={{ opening: false, error: null, open: vi.fn(), accept: vi.fn() }} canSend onFix={onFix} onClose={vi.fn()} />, { engine, lng });
@@ -53,6 +53,18 @@ it('AC-05-24: tiêu đề không dòng nào nhắc tới → "Chưa dùng tới"
     ['1', `Chạy test${PATH} › Chạy test`, 'kiem', ''], ['2', `Gửi mail${PATH} › Gửi mail`, 'guiBạn tự làm', 'app không gửi mail'],
   ]);
   expect(screen.queryByRole('region', { name: /^Bản nháp có/ })).toBeNull();
+});
+
+it('tên file có `&`: chép đúng tên thật, kể cả tên chứa sẵn `&amp;`, hay chép chữ app đã thoát thì đều là file đó, và hiện tên thật', async () => {
+  const real = ['docs/a & b.md', 'docs/x&amp;y.md'];
+  const file = (path: string) => ({ path, kind: 'doc' as const, bytes: 9, uses: [], moreHeadings: 0, moreUses: 0, headings: [{ level: 1, text: 'Mục', line: 1 }] });
+  const at = (path: string, to: string[]): WorkflowMapRow => ({ from: 'x', source: { path, heading: 'Mục' }, to, note: '' });
+  const { asked } = setup({ map: [at('docs/a &amp; b.md', ['kiem']), at('docs/x&amp;y.md', ['gui'])], fit: 'full' }, { read: (paths) => ({ ...outline, files: real.filter((p) => paths.includes(p)).map(file), missing: paths.filter((p) => !real.includes(p)) }) });
+  const table = within(await box());
+  await table.findByText('docs/a & b.md › Mục');
+  table.getByText('docs/x&amp;y.md › Mục');
+  expect(screen.queryByRole('region', { name: /^Bản nháp có|^Chưa dùng tới/ })).toBeNull();
+  expect(asked().map((i) => (i as { paths: string[] }).paths)).toEqual([['docs/a &amp; b.md', 'docs/x&amp;y.md'], ['docs/a & b.md']]);
 });
 
 it('không đọc được mục lục → nói chưa kiểm được, bảng vẫn hiện, không báo sai oan; thử lại thì kiểm', async () => {

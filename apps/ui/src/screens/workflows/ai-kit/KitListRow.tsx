@@ -101,10 +101,10 @@ function CheckFailed({ state }: { state: KitListState }) {
   );
 }
 
-function Ready({ list, latest, chat, ask }: { list: WorkflowKitList; latest: boolean; chat: KitChat; ask: WorkflowDraftActions['ask'] }) {
+function Ready({ list: written, latest, chat, ask }: { list: WorkflowKitList; latest: boolean; chat: KitChat; ask: WorkflowDraftActions['ask'] }) {
   const { t } = useTranslation('f05');
-  const state = useKitList(list, chat);
-  const { errors, inRepo } = state;
+  const state = useKitList(written, chat);
+  const { list, errors, inRepo } = state;
   /** Mục đang gửi, hoặc `fix` khi đang nhờ sửa: mỗi lúc chỉ một tin, nên cả danh sách khoá lại. */
   const [busy, setBusy] = useState<number | 'fix' | null>(null);
   const alone = async (who: number | 'fix', work: () => Promise<void>) => {
