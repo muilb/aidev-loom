@@ -1,4 +1,5 @@
 // Tên không khớp đúng một thành viên: hỏi một lần cho mỗi tên (F17 R48, AC-17-60).
+import { redactSecrets } from '@aidev/contracts';
 import { useTranslation } from 'react-i18next';
 import { DialogField } from '../../../components/DialogField.tsx';
 import { visibleName } from '../../sessions/common/visibleText.ts';
@@ -24,7 +25,7 @@ export function TableNames({ names, people, members, onAnswer }: TableNamesProps
       <p className="sh-hint">{t('table.namesHint')}</p>
       <div className="dr-read">
         {names.map(({ name, count }) => (
-          <DialogField key={name} label={t('table.nameIn', { name: visibleName(name), count })}>
+          <DialogField key={name} label={t('table.nameIn', { name: visibleName(redactSecrets(name)), count })}>
             {(c) => (
               <select {...c} value={valueOf(name)} onChange={(e) => onAnswer(name, e.target.value === '' ? undefined : e.target.value === NOBODY ? null : e.target.value)}>
                 <option value="">{t('form.choose')}</option>

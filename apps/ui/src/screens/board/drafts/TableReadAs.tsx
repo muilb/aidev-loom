@@ -21,7 +21,7 @@ export function TableReadAs({ table, encoding, heads, onChange }: TableReadAsPro
       {encoding !== null && (
         <DialogField label={t('table.encoding')}>
           {(c) => (
-            // Đổi bảng mã thì chữ khác hẳn nên đoán lại kiểu bảng.
+            // Đổi bảng mã thì chữ khác hẳn nên bỏ phần đã ghép; kiểu bảng đã chọn tay thì giữ.
             <select {...c} value={encoding} onChange={(e) => onChange({ encoding: e.target.value as TableEncoding })}>
               {TABLE_ENCODINGS.map((v) => (
                 <option key={v} value={v}>
