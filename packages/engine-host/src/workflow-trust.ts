@@ -71,7 +71,7 @@ export function projectPromptPort({ git, db, onError }: WorkflowTrustDeps): Work
     },
     async commands(projectId, sha, tokens) {
       const row = store.getActive(projectId);
-      const plugin = row ? await readPlugin(git.git, row.path, sha).catch((err: unknown) => void onError?.(err)) : undefined;
+      const plugin = row ? await readPlugin(git.git, { ...row.meta, path: row.path }, sha).catch((err: unknown) => void onError?.(err)) : undefined;
       return new Map(tokens.map((t) => [t, plugin === undefined ? { path: null, problem: 'read_failed' as const } : commandBlob(t, plugin)]));
     },
   };
