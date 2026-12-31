@@ -60,12 +60,13 @@ async function promptProblems(w: Workflow, d: Draft, ports: DraftPorts): Promise
   return out;
 }
 
-/** Lưu ý không chặn, cùng nội dung với Xem trước: nhãn `decide` lạ, mở PR mà không chắc có người duyệt. */
+/** Lưu ý không chặn, cùng nội dung với Xem trước: nhãn `decide` lạ, mở PR mà không chắc có người duyệt, `findings` khác khuôn, `changes` thiếu `git.commit`. */
 function warnings(w: Workflow): WorkflowProblem[] {
   return staticNotices(w).flatMap((n) => {
     if (!('stepId' in n)) return [];
     const at = ['steps', w.steps.findIndex((s) => s.id === n.stepId)];
-    return [{ path: n.code === 'unknown_decide_label' ? [...at, 'when'] : [...at, 'uses'], code: n.code, text: noticeText(n) }];
+    const field = n.code === 'unknown_decide_label' ? ['when'] : n.code === 'findings_not_used' ? ['with', 'output_schema'] : n.code === 'changes_not_committed' ? ['with', 'changes'] : ['uses'];
+    return [{ path: [...at, ...field], code: n.code, text: noticeText(n) }];
   });
 }
 

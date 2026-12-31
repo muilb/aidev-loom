@@ -1,8 +1,9 @@
 // @vitest-environment jsdom
 // T-07-14: review kẹt (F07 R6, AC-07-05) thì màn session liệt kê đúng các finding lặp lại và cách đi tiếp.
-import type { ReviewFindingView, ReviewRunView, SessionDetail, StepView } from '@aidev/contracts';
+import type { FindingView, ReviewFindingView, ReviewRunView, SessionDetail, StepView } from '@aidev/contracts';
 import { cleanup, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeAll, expect, it } from 'vitest';
+import { fakeFinding, registerFakeFindings } from '../../../components/approval/fake.ts';
 import { createFakeEngine } from '../../../dev/fake-engine.ts';
 import { fakeSession } from '../fake/sessions.ts';
 import { fakeStep, registerFakeSteps } from '../fake/steps.ts';
@@ -25,11 +26,12 @@ function run(findings: ReviewFindingView[][], reason = 'stuck'): ReviewRunView {
   };
 }
 
-async function show(r: ReviewRunView, over: Partial<SessionDetail> = {}, steps: StepView[] = STEPS) {
+async function show(r: ReviewRunView, over: Partial<SessionDetail> = {}, steps: StepView[] = STEPS, findings: FindingView[] = []) {
   const s: SessionDetail = { ...fakeSession({ n: 1, state: 'failed' }), stateReason: 'step_failed', resumable: true, currentStepId: 'soat', ...over };
   const engine = createFakeEngine();
   engine.handle('session.get', () => s);
   engine.handle('session.reviews', () => ({ items: [r], nextCursor: null }));
+  registerFakeFindings(engine, findings);
   registerFakeSteps(engine, new Map([[s.id, steps]]));
   registerFakeTranscript(engine, new Map([[s.id, []]]));
   renderWithEngine(<SessionView sessionId={s.id} />, { engine });
@@ -66,10 +68,38 @@ it('review trượt vì hết lượt sửa → không nói là kẹt', async ()
 });
 
 it.each<[string, Partial<SessionDetail>, StepView[]]>([
-  ['dừng ở bước khác', { currentStepId: 'code' }, [fakeStep('code', { run: 3, state: 'failed', attempts: 3 }), STEPS[1] as StepView]],
+  ['dừng ở bước khác', { currentStepId: 'code' }, [fakeStep('code', { run: 3, uses: 'check', state: 'failed', attempts: 3 }), STEPS[1] as StepView]],
   ['đã chạy tiếp', { state: 'running', stateReason: null }, STEPS],
   ['dừng vì hết budget', { stateReason: 'budget_exceeded' }, STEPS],
 ])('%s → không hỏi lần chạy nào có kẹt không', async (_, over, steps) => {
   const { asked } = await show(run([[finding(1, 'x')]]), over, steps);
   expect(asked()).toEqual([]);
+});
+
+const AGENT_STEPS = [STEPS[0] as StepView, fakeStep('soat', { run: 2, uses: 'agent', state: 'failed', attempts: 2 })];
+const selfRun = (reason: string, fallback: boolean): ReviewRunView => ({ ...run([], reason), output: null, self: { findings: [finding(1, 'x', { id: fakeFinding(1).id })], fallback, dismissed: false } });
+const ACCEPT = 'Nếu bạn chấp nhận kết quả này, hãy bỏ qua lỗi rồi bấm "Chạy tiếp…".';
+
+it('T-06-64: bước agent tự báo chưa đạt → thẻ có nút Bỏ qua; câu trả lời thành một lỗi thì nói cách chấp nhận', async () => {
+  const { engine } = await show(selfRun('step_failed', true), {}, AGENT_STEPS, [fakeFinding(1, { source: 'agent:soat' }), fakeFinding(2, { source: 'check:unit' })]);
+  const p = await screen.findByRole('region', { name: 'Bước này báo chưa đạt' });
+  await within(p).findByRole('button', { name: 'Bỏ qua: Thiếu kiểm tra null 1' });
+  // Finding của bước khác không nằm trong thẻ của bước này.
+  expect(within(p).queryByText('Thiếu kiểm tra null 2')).toBeNull();
+  within(p).getByText(ACCEPT);
+  expect(within(p).queryByText(NAME)).toBeNull();
+  expect(engine.calls.some((c) => c.name === 'session.findings')).toBe(true);
+});
+
+it('T-06-64: kẹt → nói thêm là kẹt; lỗi đã tách riêng thì không có câu chấp nhận', async () => {
+  await show(selfRun('stuck', false), {}, AGENT_STEPS, [fakeFinding(1, { source: 'agent:soat' })]);
+  const p = await screen.findByRole('region', { name: 'Bước này báo chưa đạt' });
+  within(p).getByText(NAME);
+  expect(within(p).queryByText(ACCEPT)).toBeNull();
+});
+
+it('T-06-64: bước agent dừng vì chuyện khác → không có thẻ', async () => {
+  const { asked } = await show({ ...run([], 'step_failed'), output: null }, {}, AGENT_STEPS);
+  await waitFor(() => expect(asked()).toHaveLength(1));
+  expect(screen.queryByRole('region', { name: 'Bước này báo chưa đạt' })).toBeNull();
 });

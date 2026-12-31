@@ -6,7 +6,7 @@ import {
 } from '@aidev/contracts';
 import { type KernelRouter, type ProviderRegistry, reviewSteps } from '@aidev/kernel';
 import { type ProjectAgentLayer, readModelsAhead, type ResolveContext, resolveRole, type ResolvedAgent, roleDefinition, roleRefusal } from '@aidev/service-agents';
-import { stepChain } from './agent-step.ts';
+import { stepChain, workspaceOf } from './agent-step.ts';
 import { type BuiltInCatalogDeps, type CatalogEntry, createWorkflowCatalog, isBaseRole, roleMismatch } from './catalog.ts';
 import { createLayeredCatalog, type LayeredCatalog, type LayeredCatalogDeps, noConfigCommit, overLimitSkips, SKIPPED_LIMITS } from './project-source.ts';
 
@@ -26,11 +26,6 @@ export interface WorkflowCatalogDeps extends BuiltInCatalogDeps, LayeredCatalogD
   catalog?: LayeredCatalog | undefined;
   /** Commit của base người chọn ở máy này (không fetch); null = chưa có ở máy. */
   baseSha?: ((projectId: string, base: SessionBase) => Promise<string | null>) | undefined;
-}
-
-/** `workspace` thực tế (02 §3.2): vắng → `worktree` nếu có bước ghi file, không thì `none`. */
-export function workspaceOf(w: Workflow): 'worktree' | 'none' {
-  return w.workspace ?? (agentSteps(w).some((s) => s.with.profile === 'workspace-write') ? 'worktree' : 'none');
 }
 
 /**

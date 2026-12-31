@@ -120,6 +120,9 @@ const PROBLEM_TEXT: Readonly<Record<string, string>> = {
   reserved_id: 'id "chat" dành riêng cho chat của app, hãy đặt id khác',
   policy_unsupported: 'chưa hỗ trợ policy cấp workflow, hãy bỏ trường này',
   sensitive_path: 'không đưa file nhạy cảm vào ngữ cảnh review',
+  fail_when_unknown_key: 'fail_when trỏ tới khoá không có trong output_schema',
+  fail_when_nullable: 'khoá này được phép null nên fail_when chỉ so được với null',
+  fail_when_value: 'fail_when so với giá trị mà output_schema không cho phép',
   pr_without_check: 'git.pr cần ít nhất một bước check hoặc review đứng trước',
 };
 

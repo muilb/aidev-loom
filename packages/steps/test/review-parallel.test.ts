@@ -18,7 +18,7 @@ function setup(o: { parallel?: boolean; autoStop?: boolean; reviewers?: number }
   const waits: number[] = [];
   const session = new AbortController();
   const review: ReviewGateway = {
-    target: () => Promise.resolve({ checkedSha: 'b'.repeat(40), baseSha: 'a'.repeat(40), round: null }), diff: () => Promise.resolve({ text: 'diff', truncated: false }),
+    target: () => Promise.resolve({ checkedSha: 'b'.repeat(40), baseSha: 'a'.repeat(40), round: null }), seen: () => null, diff: () => Promise.resolve({ text: 'diff', truncated: false }),
     files: () => Promise.resolve({ files: [], dropped: ['x.pem'] }), open: () => [], merge: (reports) => (merged.push(reports), { findings: [], verdict: 'pass', unsure: [] }),
   };
   const run = (req: AgentTurnRequest) => new Promise<AgentTurnResult>((end, fail) => {

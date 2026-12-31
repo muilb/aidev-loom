@@ -399,6 +399,11 @@
     "approve": "Duyệt bản hiện tại: giữ bước đang dở, thẻ duyệt sẽ hiện lại.",
     "fix": "Cho agent sửa tiếp: chọn bước agent phía trước và viết nhận xét vào ô \"{{note}}\"."
   },
+  "selfReport": {
+    "failed": "Bước này báo chưa đạt",
+    "accept": "Nếu bạn chấp nhận kết quả này, hãy bỏ qua lỗi rồi bấm \"{{action}}\".",
+    "dismissed": "Đạt vì mọi lỗi đã được bỏ qua"
+  },
   "stuck": {
     "title": "Bước \"{{step}}\" bị kẹt: hai lần review liên tiếp báo cùng các vấn đề",
     "stopped": "Session đã dừng để bạn quyết. Các vấn đề còn lặp lại:",
