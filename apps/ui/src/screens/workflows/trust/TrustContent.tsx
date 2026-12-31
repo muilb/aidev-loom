@@ -1,7 +1,7 @@
 // Nội dung màn tin cậy workflow (F12 R2d; plan F05 §11.4 S3, §11.9): cấu hình chung và tham số (`WorkflowSettings`), các bước
 // (profile, prompt viết trong bước, logic bước, thời gian chờ, lặp), toàn văn từng `prompt_file` và file lệnh mà prompt gọi, commit, tác giả gần nhất, lưu ý `pr_without_approval`. Chữ của repo
 // không rút gọn; ký tự ẩn / đảo chiều hiện thành `⟨U+XXXX⟩` (`HiddenText`).
-import { previewOnFail, stepRoleUses, type WorkflowStep, type WorkflowTrustCommand, type WorkflowTrustInfo, type WorkflowTrustPrompt, type WorkflowTrustRole } from '@aidev/contracts';
+import { MEMORY_CORE_WARN_BYTES, previewOnFail, stepRoleUses, type WorkflowStep, type WorkflowTrustCommand, type WorkflowTrustInfo, type WorkflowTrustPrompt, type WorkflowTrustRole } from '@aidev/contracts';
 import { useTranslation } from 'react-i18next';
 import { NoticeLine } from '../../../dialogs/new-session/PreviewPanel.tsx';
 import { OnFail } from '../StepsPreview.tsx';
@@ -32,14 +32,17 @@ function Review({ r }: { r: Pick<Reviewed, 'trust' | 'lastCommit'> }) {
 /** Một `prompt_file`, một file lệnh hay file hướng dẫn của một vai trò (`steps` = các bước dùng vai trò đó): chỉ bản hiện đủ mới có mã, bản bị cắt / không đọc được kèm lý do. */
 function FileItem({ head, f, steps }: { head: string; f: WorkflowTrustPrompt | WorkflowTrustCommand | WorkflowTrustRole; steps?: string }) {
   const { t } = useTranslation('f12');
+  // File hướng dẫn không đọc được vẫn hiện đường dẫn khai trong `roles.yaml`, để biết phải sửa file nào.
+  const path = f.status === 'complete' ? f.path : 'instructions' in f ? `.aidev/${f.instructions}` : null;
   return (
     <li className="wt-file">
       <h5>
-        <HiddenText text={head} /> {f.status === 'complete' && <code className="wt-path"><HiddenText text={f.path} /></code>}
+        <HiddenText text={head} /> {path !== null && <code className="wt-path"><HiddenText text={path} /></code>}
       </h5>
       {steps !== undefined && <p className="wt-hint">{t('workflowTrust.roleSteps')} <HiddenText text={steps} /></p>}
       {f.status === 'complete' && <Review r={f} />}
       {f.status === 'complete' && 'sanitized' in f && f.sanitized && <p className="wt-hint">{t('workflowTrust.sanitized')}</p>}
+      {f.status === 'complete' && 'instructions' in f && f.bytes > MEMORY_CORE_WARN_BYTES && <p className="wt-warn">{t('workflowTrust.roleLong')}</p>}
       {f.status === 'unreadable' && <p className="wt-warn">{t(`workflowTrust.problem.${f.problem}`)}</p>}
       {f.status === 'truncated' && <p className="wt-warn">{t('workflowTrust.truncated')}</p>}
       {f.status !== 'unreadable' && <Body text={f.text} />}
