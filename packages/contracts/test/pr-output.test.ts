@@ -66,4 +66,11 @@ describe('event pr_created và query session.prContent', () => {
     expect(out?.safeParse({ title: 'Sửa', body: '' }).success).toBe(true);
     expect(out?.safeParse({ title: 'Sửa' }).success).toBe(false);
   });
+
+  it('session.prContent trả kèm phần cuối stderr của lệnh tạo PR, dài đúng trần thì nhận, hơn một byte thì không', () => {
+    const out = apiEndpoint('session.prContent')?.output;
+    const max = PR_CONTENT_LIMITS.stderrTail;
+    expect(out?.safeParse({ title: 'Sửa', body: '', commandStderrTail: 'x'.repeat(max) }).success).toBe(true);
+    expect(out?.safeParse({ title: 'Sửa', body: '', commandStderrTail: `${'x'.repeat(max - 1)}ấ` }).success).toBe(false);
+  });
 });

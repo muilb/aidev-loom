@@ -1,7 +1,7 @@
 // Prompt của một reviewer (F07 R1, R1c, T-07-08). Phần giống nhau giữa các vòng đứng trước để dùng lại prompt cache (F06 R13): chỉ dẫn có
 // sẵn, tiêu chí, yêu cầu, ngữ cảnh, memory; phần đổi theo từng vòng (finding còn mở, hai diff) đứng sau.
-import type { Finding, Params } from '@aidev/contracts';
-import { escapeData, feedbackLines, findingLine, framedRaw } from '../agent/prompt.ts';
+import { escapeFrameText, type Finding, type Params } from '@aidev/contracts';
+import { feedbackLines, findingLine, framedRaw } from '../agent/prompt.ts';
 
 /** Chỉ dẫn có sẵn (R1c); `criteria_file` thêm vào chứ không thay. Không chứa gì riêng của session. */
 export const REVIEW_INSTRUCTIONS = `Review the code change described below. You can read files in the current working directory; you cannot change anything.
@@ -55,9 +55,9 @@ const section = (title: string, body: string): string => `## ${title}\n\n${body}
 export function reviewPrompt(p: ReviewPromptParts): string {
   const { title, request, params } = p.session;
   const asked = [
-    framedRaw('session.title', escapeData(title)),
-    ...(request === null || request.trim() === '' ? [] : [framedRaw('session.request', escapeData(request))]),
-    ...(Object.keys(params).length === 0 ? [] : [framedRaw('session.params', escapeData(JSON.stringify(params, null, 2)))]),
+    framedRaw('session.title', escapeFrameText(title)),
+    ...(request === null || request.trim() === '' ? [] : [framedRaw('session.request', escapeFrameText(request))]),
+    ...(Object.keys(params).length === 0 ? [] : [framedRaw('session.params', escapeFrameText(JSON.stringify(params, null, 2)))]),
   ];
   const criteria = p.criteria?.trim();
   return [

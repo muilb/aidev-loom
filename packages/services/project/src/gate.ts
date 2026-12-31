@@ -6,9 +6,9 @@
 // sai schema (`constraints_invalid`) → `identity_missing` (bước ghi file, F02 R7, AC-12-31) → `fieldErrors` của bước `check` (F08 R6).
 // Chỉ chặn project đang tạo session; project khác không bị ảnh hưởng.
 import { ApiFailure, apiError, type Workflow } from '@aidev/contracts';
-import type { KernelServices, ProjectGate } from '@aidev/kernel';
+import type { KernelServices, ProjectGate, SessionBasePin } from '@aidev/kernel';
 import {
-  type TeamConfigProblem, readChecks, readPolicy, readProjectGuards, readTeamConstraints,
+  type ChecksRead, type TeamConfigProblem, readChecks, readPolicy, readProjectGuards, readTeamConstraints,
 } from '@aidev/service-config';
 import { workflowChecksErrors } from '@aidev/service-project-checks';
 import { freshIdentity } from './manage.ts';
@@ -18,7 +18,7 @@ import { type ConfigGitPort, trustDiff } from './trust-config.ts';
 import { refreshTrust } from './trust-flow.ts';
 import { readTrustReview } from './trust-read.ts';
 import { type WorkflowFilesPort, workflowTrustGate } from './workflow-trust.ts';
-import { type WorkspacePrecheckPort, checkWorkspace, pinBase } from './workspace-precheck.ts';
+import { type NamespaceCheck, type WorkspacePrecheckPort, checkWorkspace, pinBase, readNamespace } from './workspace-precheck.ts';
 
 export interface ProjectGateDeps {
   /** Vắng = engine chưa nối đọc `.aidev/` → chỉ kiểm tin cậy (theo trạng thái đã lưu) và danh tính. */
@@ -48,9 +48,11 @@ function trustGate(row: ProjectRow, workflow: Workflow): ApiFailure | null {
   return failure('trust_required', message, { trust: trustDiff(row.id, row.meta.trustedCommands, row.meta.currentCommands) });
 }
 
-async function configGate(config: ConfigGitPort, row: ProjectRow, workflow: Workflow, appVersion: string | undefined, at: string | undefined): Promise<{
+/** Phần `.aidev/` của cổng; `workflow.validate` gọi cùng hàm (F05 R11). `checksRead`: `checks.yaml` đã đọc; null = không có bước `check`. */
+export async function configGate(config: ConfigGitPort, row: ProjectRow, workflow: Workflow, appVersion: string | undefined, at: string | undefined): Promise<{
   constraints: ApiFailure | null;
   checks: ApiFailure | null;
+  checksRead: ChecksRead | null;
 }> {
   // Base đã chốt = commit cấu hình của session (02 §3.9): mọi file `.aidev/` đọc ở đó; bản nhóm vẫn là `origin/<base>`.
   const ref = at !== undefined ? { ...teamRefOf(row), configAt: at } : teamRefOf(row);
@@ -71,7 +73,7 @@ async function configGate(config: ConfigGitPort, row: ProjectRow, workflow: Work
   }
   const fieldErrors = checks ? workflowChecksErrors(checks, workflow.steps) : {};
   const checkFail = Object.keys(fieldErrors).length > 0 ? failure('validation_failed', 'Bước check không có trong .aidev/checks.yaml', { fieldErrors }) : null;
-  return { constraints, checks: checkFail };
+  return { constraints, checks: checkFail, checksRead: checks };
 }
 
 /**
@@ -85,17 +87,27 @@ async function trustAt(config: ConfigGitPort, row: ProjectRow, at: string): Prom
 export function createProjectGate(services: Pick<KernelServices, 'db' | 'events' | 'now'>, deps: ProjectGateDeps = {}): Required<ProjectGate> {
   const store = createProjectStore(services.db);
   const gone = () => failure('not_found', 'Không có project', { reason: 'project_not_found' });
+  /** Lần đọc namespace bắt đầu cùng lúc chốt base, chờ `workspace` của đúng base đó lấy; dùng một lần. */
+  const started = new WeakMap<SessionBasePin, Promise<NamespaceCheck>>();
   return {
     async pin({ projectId, base, forkSha }) {
       const row = store.getActive(projectId);
       if (!row) return { blocked: gone() };
-      return deps.workspace ? pinBase(services, store, deps.workspace, row, base, forkSha) : { blocked: null, pin: null };
+      if (!deps.workspace) return { blocked: null, pin: null };
+      const namespace = readNamespace(deps.workspace, row);
+      // Lỗi để `workspace` báo; session bị chặn trước đó hoặc không có worktree thì không ai chờ.
+      namespace.catch(() => undefined);
+      const r = await pinBase(services, store, deps.workspace, row, base, forkSha);
+      if (!r.blocked && r.pin) started.set(r.pin, namespace);
+      return r;
     },
     async workspace({ projectId, pin }) {
       const row = store.getActive(projectId);
       if (!row) return { blocked: gone() };
       if (!deps.workspace) throw new Error('service-project: chưa nối tiền kiểm workspace mà đã có base');
-      return checkWorkspace(deps.workspace, row, pin);
+      const namespace = started.get(pin);
+      started.delete(pin);
+      return checkWorkspace(deps.workspace, row, pin, namespace);
     },
     async check({ projectId, entry, writes, pin }) {
       const { workflow, source } = entry;

@@ -64,6 +64,8 @@ export interface AidevBridge extends EngineApi {
     openExternal(url: string): Promise<ShellResult>;
     /** Thư mục worktree của session; đường dẫn do main suy, renderer chỉ gửi id. */
     openSessionFolder(sessionId: string): Promise<ShellResult>;
+    /** Thư mục giấy phép thư viện của bản cài (T-16-59). */
+    openLicenses(): Promise<ShellResult>;
   };
   /** Kết nối tới engine (01 §4, F16 R29, T-04-35): main báo khi engine thoát và khi đã chạy lại. */
   engine: EngineConnectionBridge;
@@ -106,13 +108,13 @@ export interface AuditBridgeState {
  * Đích điều hướng giữa cửa sổ (`focusMain` / `onNavigate`). `screen`: id màn trong `screens/registry.ts`
  * (`^[a-z][A-Za-z0-9]{0,31}$`). `location`: chuỗi như `navigate(screen, location?)` / `useScreenLocation()` hiểu
  * (sessionId, projectId, danh mục Settings…), khớp `^[A-Za-z0-9_-]{1,64}$` — vd. `{ screen: 'sessions', location: sessionId }`.
- * `target`: chỗ cần tới trong màn (`ScreenTarget` của khung: thẻ approval, provider); `projectId`: project của session để
+ * `target`: chỗ cần tới trong màn (`ScreenTarget` của khung: thẻ approval, provider, thẻ ở Bảng việc); `projectId`: project của session để
  * mở như bấm trong cây (F16 R5). Cùng dạng với `location`. Thông báo OS (F16 R11, T-16-33) gửi đủ cả bốn.
  */
 export interface NavigateTarget {
   screen: string;
   location?: string;
-  target?: { kind: 'approval' | 'provider'; id: string };
+  target?: { kind: 'approval' | 'provider' | 'card'; id: string };
   projectId?: string;
 }
 

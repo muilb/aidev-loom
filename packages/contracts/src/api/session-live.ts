@@ -1,6 +1,7 @@
 // Phần "đang diễn ra" của một session mà màn hình cần khi mở lại (F03 R4d, 02 §11; T-04-36): khối chữ đang viết và tin
 // chat đã gửi mà chưa chạy. Trả kèm trang mới nhất của `session.transcript`, đọc cùng một lúc với trang đó.
 import { z } from 'zod';
+import { AttachmentRefSchema, ATTACHMENTS_PER_INPUT } from '../attachment.ts';
 import { IdSchema } from '../common.ts';
 import { PARTIAL_TEXT_LIMITS } from '../partial-text.ts';
 
@@ -33,6 +34,7 @@ export type PartialTextSnapshot = z.infer<typeof PartialTextSnapshotSchema>;
 export const QueuedInputSchema = z.strictObject({
   stepRunId: IdSchema,
   text: z.string().min(1),
+  attachments: z.array(AttachmentRefSchema).min(1).max(ATTACHMENTS_PER_INPUT).optional(),
 });
 export type QueuedInput = z.infer<typeof QueuedInputSchema>;
 

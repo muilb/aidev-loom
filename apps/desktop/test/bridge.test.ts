@@ -233,7 +233,7 @@ describe('T-16-02 — installBridge', () => {
     const openSession = vi.fn((id: unknown) => typeof id === 'string');
     const projectDrafts = vi.fn((_id: unknown, sender: number) => sender);
     const audit = { state: () => ({ status: 'ok' as const, keyCount: 1 }), rotateKey: vi.fn(), resetKey: vi.fn() };
-    const hub = installBridge({ ipcMain: ipc.ipcMain as never, engine: { call, subscribe: f.engine.subscribe, state }, pickFolder, audit, openSession, openProject: () => true, projectDrafts, onCommand: () => undefined, focusMain: () => true, shell: { openExternal: vi.fn(), openSessionFolder: vi.fn() }, connection: readyConnection, broadcast: () => undefined, log });
+    const hub = installBridge({ ipcMain: ipc.ipcMain as never, engine: { call, subscribe: f.engine.subscribe, state }, pickFolder, audit, openSession, openProject: () => true, projectDrafts, onCommand: () => undefined, focusMain: () => true, shell: { openExternal: vi.fn(), openSessionFolder: vi.fn(), openLicenses: vi.fn() }, connection: readyConnection, broadcast: () => undefined, log });
     return { ipc, f, call, pickFolder, openSession, projectDrafts, log, hub };
   }
 

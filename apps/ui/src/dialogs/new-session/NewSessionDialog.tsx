@@ -18,7 +18,7 @@ import { baseError, showsBase, useBaseDraft } from './base.tsx';
 import { checkBudget, useBudgetDraft } from './budget.ts';
 import { CreateError } from './CreateError.tsx';
 import { useCreateSession, useNewSessionData, usePreview, useProjectState, useRefreshOnFocus, useRequestHistory } from './hooks.ts';
-import { CHAT_WORKFLOW_ID, blockReason, isExplained, isTrustBlock, needsWorkflowTrust, serverBlock, type BlockReason } from './model.ts';
+import { CHAT_WORKFLOW_ID, blockReason, isExplained, isChecksMissing, isTrustBlock, needsWorkflowTrust, serverBlock, type BlockReason } from './model.ts';
 import type { BackgroundCreate } from './pending.ts';
 import { ParamsForm, rawParams, useParamValues, validParams, visibleParamErrors } from './params.tsx';
 import { PreviewPanel } from './PreviewPanel.tsx';
@@ -52,6 +52,8 @@ export interface NewSessionDialogProps {
   onOpenSecurity?(): void;
   /** Project cần tin cậy (lại) (R7, AC-02-13): mở màn tin cậy của project; hộp thoại đóng trước khi gọi. */
   onOpenTrust?(projectId: string): void;
+  /** Repo chưa có `checks.yaml` (R7, F08 R12): mở tab Checks của project; hộp thoại đóng trước khi gọi. */
+  onOpenChecks?(projectId: string): void;
 }
 
 export function NewSessionDialog({ open, onOpenChange, ...rest }: NewSessionDialogProps) {
@@ -88,10 +90,11 @@ interface ActionsProps {
   onCancel(): void;
   onOpenSecurity?: (() => void) | undefined;
   onOpenTrust?: (() => void) | undefined;
+  onOpenChecks?: (() => void) | undefined;
   onOpenWorkflowTrust?: (() => void) | undefined;
 }
 
-function Actions({ id, blocked, roles, isChat, serverError, budgetCap, declared, onCancel, onOpenSecurity, onOpenTrust, onOpenWorkflowTrust }: ActionsProps) {
+function Actions({ id, blocked, roles, isChat, serverError, budgetCap, declared, onCancel, onOpenSecurity, onOpenTrust, onOpenChecks, onOpenWorkflowTrust }: ActionsProps) {
   const { t } = useTranslation('f02');
   const explained = isExplained(blocked);
   const server = serverError ? serverBlock(serverError) : undefined;
@@ -101,9 +104,7 @@ function Actions({ id, blocked, roles, isChat, serverError, budgetCap, declared,
     <div className="ns-actions">
       {serverError && !repeated && <CreateError error={serverError} declared={declared} budgetCap={budgetCap} />}
       {serverError?.code === 'audit_unavailable' && onOpenSecurity && (
-        <button type="button" className="sh-btn" onClick={onOpenSecurity}>
-          {t('error.openSecurity')}
-        </button>
+        <button type="button" className="sh-btn" onClick={onOpenSecurity}>{t('error.openSecurity')}</button>
       )}
       {explained && (
         <p id={id} className="ns-hint ns-blocked">
@@ -115,10 +116,11 @@ function Actions({ id, blocked, roles, isChat, serverError, budgetCap, declared,
           {t('blocked.openTrust')}
         </button>
       )}
+      {onOpenChecks && isChecksMissing(serverError) && (
+        <button type="button" className="sh-btn" onClick={onOpenChecks}>{t('error.openChecks')}</button>
+      )}
       {onOpenWorkflowTrust && (blocked === 'workflowUntrusted' || blocked === 'workflowUnconfirmed' || needsWorkflowTrust(serverError)) && (
-        <button type="button" className="sh-btn" onClick={onOpenWorkflowTrust}>
-          {t('blocked.openWorkflowTrust')}
-        </button>
+        <button type="button" className="sh-btn" onClick={onOpenWorkflowTrust}>{t('blocked.openWorkflowTrust')}</button>
       )}
       <button type="button" className="sh-btn" onClick={onCancel}>
         {t('actions.cancel')}
@@ -166,7 +168,7 @@ function useStartGate(d: ReturnType<typeof useNewSessionData>, valid: boolean, p
 
 type FormProps = Omit<NewSessionDialogProps, 'open' | 'onOpenChange' | 'draft'> & { draft: Draft; onClose(): void; onOpenWorkflowTrust(t: WorkflowTrustTarget): void };
 
-function NewSessionForm({ projectId: projectProp, projectLocked, workflowId: workflowProp, request: requestProp, params: paramsProp, draft, background, initialError, onCreated, onOpenSecurity, onOpenTrust, onOpenWorkflowTrust, onClose }: FormProps) {
+function NewSessionForm({ projectId: projectProp, projectLocked, workflowId: workflowProp, request: requestProp, params: paramsProp, draft, background, initialError, onCreated, onOpenSecurity, onOpenTrust, onOpenChecks, onOpenWorkflowTrust, onClose }: FormProps) {
   const ids = useId();
   const d = useNewSessionData(projectProp, workflowProp, draft);
   const history = useRequestHistory();
@@ -240,6 +242,7 @@ function NewSessionForm({ projectId: projectProp, projectLocked, workflowId: wor
         onCancel={onClose}
         onOpenSecurity={onOpenSecurity && (() => (onClose(), onOpenSecurity()))}
         onOpenTrust={onOpenTrust && d.projectId !== null ? () => (onClose(), onOpenTrust(d.projectId as string)) : undefined}
+        onOpenChecks={onOpenChecks && d.projectId !== null ? () => (onClose(), onOpenChecks(d.projectId as string)) : undefined}
         onOpenWorkflowTrust={wf && (d.projectId !== null || wf.source === 'user') ? () => (clearError(), onOpenWorkflowTrust({ source: wf.source === 'user' ? 'user' : undefined, projectId: d.projectId ?? undefined, id: wf.id, base: base?.choice.applied })) : undefined}
       />
     </form>

@@ -1,5 +1,5 @@
 // Lịch sử một thẻ (F17 R34; T-17-23): ai, máy nào, lúc nào, đổi gì. Mới nhất trước.
-import type { ApiOutput, BoardSnapshot } from '@aidev/contracts';
+import { type ApiOutput, type BoardSnapshot, SUGGESTED_CRITERIA_FIELD } from '@aidev/contracts';
 import { useTranslation } from 'react-i18next';
 import type { DateTimeText } from '../../i18n/day.ts';
 import { visibleCode, visibleName } from '../sessions/common/visibleText.ts';
@@ -34,6 +34,7 @@ export function HistoryList({ history, members, time }: { history: readonly Entr
               {device && <bdi> ({visibleName(device.name)})</bdi>} · {time.format(e.at)}
             </div>
             <div>{what(e)}</div>
+            {e.fields.includes(SUGGESTED_CRITERIA_FIELD) && <div>{t('history.aiCriteria', { name: visibleName(member?.name ?? t('log.formerMember')) })}</div>}
             {e.moved && <div>{t('history.moved', { from: t(`column.${e.moved.from}`), to: t(`column.${e.moved.to}`) })}</div>}
             {e.reason !== null && <p className="bd-text">{visibleCode(e.reason)}</p>}
           </li>

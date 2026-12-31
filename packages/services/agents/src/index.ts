@@ -10,13 +10,15 @@ import { testModel } from './test-model.ts';
 
 export { type AgentServices, requireProviders } from './providers.ts';
 export {
-  DEFAULT_ROLE_ASSIGNMENTS, RESOLVE_ORDER, resolveAgent, resolveAllRoles, resolveRole, roleAssignment, roleBase, roleDefinition,
+  DEFAULT_ROLE_ASSIGNMENTS, readModelsAhead, RESOLVE_ORDER, resolveAgent, resolveAllRoles, resolveRole, roleAssignment, roleBase, roleDefinition,
   type ImplementerAgent, type ProjectAgentLayer, type ResolveContext, type ResolveResult, type ResolvedAgent,
 } from './resolve.ts';
 // Tầng project của resolve (T-12-20).
 export { loadProjectLayer, type ProjectAgentConfig } from './project.ts';
 // Kiểm chuỗi sắp lưu ở `settings.update` / `project.update` (AC-06-11; T-06-32).
 export { implementerChainCheck } from './chain-check.ts';
+
+export { createModelLists, type KnownModels, type ModelStore } from './model-lists.ts';
 
 // Vai trò tuỳ chỉnh (F12 R6c; T-12-19).
 export { appCustomRoles, checkProjectRoles, listRoles, removeRole, saveRole, withProjectRoleCheck, type ProjectRolesRead, type RolesPorts } from './roles.ts';

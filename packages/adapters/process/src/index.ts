@@ -26,6 +26,7 @@ export {
   type GuardSpec, type GuardVerdict, askSpawn, createGuardScriptHost,
 } from './guard-host.ts';
 export { SUMMARY_MAX_CHARS, TAIL_LINES, parseCheckOutput, tailFinding, tailUtf8, truncateUtf8 } from './check-output.ts';
+export { PR_COMMAND_TIMEOUT_MS, type PrCommandFailure, type PrCommandRequest, type PrCommandResult, runPrCommand } from './pr-command.ts';
 
 /** Thêm cho runner của package này: stdout nhị phân (vd `git cat-file --batch`), mỗi byte một ký tự latin1. */
 export interface BinaryRunRequest extends ProcessRunRequest {

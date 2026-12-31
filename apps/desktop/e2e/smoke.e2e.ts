@@ -11,7 +11,8 @@ import { _electron as electron, expect, test } from '@playwright/test';
 import type { ElectronApplication, Page } from '@playwright/test';
 import { unzip } from './unzip.ts';
 import { CODEX_EXE_REL, devCodexVendorDir, providerCodexPackageJson } from '../build/vendor.ts';
-import { checkPackagedCodex, checkPackagedWorkflows } from '../scripts/package-check.ts';
+import { LICENSES_DIR } from '../build/licenses.ts';
+import { checkPackagedCodex, checkPackagedLicenses, checkPackagedWorkflows } from '../scripts/package-check.ts';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const UNPACKED = path.join(ROOT, 'release', 'e2e', 'win-unpacked');
@@ -49,6 +50,7 @@ type Bridge = {
   shell: {
     openExternal(url: string): Promise<ShellResult>;
     openSessionFolder(sessionId: string): Promise<ShellResult>;
+    openLicenses(): Promise<ShellResult>;
   };
   engine: { state(): Promise<unknown>; onState(cb: (state: unknown) => void): () => void; restart(): Promise<unknown> };
 };
@@ -319,6 +321,15 @@ test('T-01-12: shell.openExternal chỉ mở https, openSessionFolder chỉ nh�
   expect(await opened()).toEqual([{ kind: 'url', target: url }]);
 });
 
+test('T-16-59: gói có đủ giấy phép thư viện, Electron, Chromium; openLicenses mở đúng thư mục đó', async () => {
+  const resources = path.join(path.dirname(EXE), 'resources');
+  expect(checkPackagedLicenses(LICENSES_DIR, resources)).toEqual([]);
+  const win = await firstWindow();
+  expect((await win.evaluate(() => (window as unknown as BridgeWindow).aidev.shell.openLicenses())).ok).toBe(true);
+  const opened = await app.evaluate(() => (globalThis as unknown as HookGlobal).__aidevE2E.shellOpened());
+  expect(opened.at(-1)).toEqual({ kind: 'folder', target: path.join(resources, 'licenses') });
+});
+
 test('AC-16-11: "Mở trong cửa sổ mới" → cửa sổ phụ cho session; hai cửa sổ nghe cùng topic dùng MỘT subscribe tới engine', async () => {
   // UI thật tự subscribe (`sessions`, `slots`, `session:<id>` của cửa sổ phụ…): chỉ assert chênh lệch so với mốc.
   // Topic thử là một session KHÁC session của cửa sổ phụ, để UI không tự nghe nó.
@@ -449,10 +460,15 @@ test('T-06-31: AC-06-12 — vendor Codex đủ file (bỏ voice), codex.exe ch�
   expect(visible.length).toBeGreaterThan(0);
 
   const win = await firstWindow();
-  const out = (await win.evaluate(() => (window as unknown as BridgeWindow).aidev.call('providers.status', {}))) as {
-    items: { manifest: { id: string }; auth: { state: string }; models: { id: string }[]; modelsError: string | null }[];
+  const readCodex = async () => {
+    const out = (await win.evaluate(() => (window as unknown as BridgeWindow).aidev.call('providers.status', {}))) as {
+      items: { manifest: { id: string }; auth: { state: string }; models: { id: string }[]; modelsError: string | null; modelsPending?: true }[];
+    };
+    return out.items.find((i) => i.manifest.id === 'codex');
   };
-  const codex = out.items.find((i) => i.manifest.id === 'codex');
+  // Lần đầu engine trả lời ngay kèm `modelsPending`, danh sách đọc ở phía sau (F12 R6).
+  await expect.poll(async () => (await readCodex())?.modelsPending ?? false, { timeout: 60_000 }).toBe(false);
+  const codex = await readCodex();
   expect(codex?.auth.state).toBe('missing');
   expect(codex?.modelsError).toBeNull();
   // Đúng catalog của codex.exe đóng gói (danh sách tĩnh dự phòng chỉ có 3 model) → listModels đã spawn được file vendor.

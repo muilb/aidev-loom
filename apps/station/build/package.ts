@@ -5,6 +5,7 @@ import fs from 'node:fs';
 import { createRequire } from 'node:module';
 import path from 'node:path';
 import { build } from 'esbuild';
+import { bundledPackages, copyLicenses } from '../../../scripts/lib/licenses.ts';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
 const REPO = path.resolve(ROOT, '..', '..');
@@ -25,19 +26,13 @@ function copy(from: string, to: string): void {
   fs.cpSync(from, to, { recursive: true });
 }
 
-/** Giấy phép của mọi thư viện đã gộp vào `station.mjs`. */
-function copyLicenses(inputs: readonly string[]): void {
-  const packages = new Set(inputs.flatMap((file) => /^.*node_modules\/((?:@[^/]+\/)?[^/]+)/.exec(file)?.[0] ?? []));
-  for (const dir of packages) copy(path.join(REPO, dir, 'LICENSE'), path.join(out, 'licenses', `${path.basename(dir)}.txt`));
-}
-
 async function main(): Promise<void> {
   fs.rmSync(DIST, { recursive: true, force: true });
   const { metafile } = await build({
     entryPoints: [path.join(ROOT, 'src', 'cli', 'main.ts')], outfile: path.join(app, 'station.mjs'), absWorkingDir: REPO,
     bundle: true, platform: 'node', format: 'esm', target: 'node22', external: ['better-sqlite3'], metafile: true, logLevel: 'warning',
   });
-  copyLicenses(Object.keys(metafile.inputs));
+  copyLicenses(bundledPackages(Object.keys(metafile.inputs), REPO), path.join(out, 'licenses'));
 
   const sqlite = path.dirname(createRequire(path.join(REPO, 'packages', 'adapters', 'store', 'package.json')).resolve('better-sqlite3/package.json'));
   for (const part of ['package.json', 'LICENSE', 'lib', path.join('prebuilds', `${TARGET}.node`)]) copy(path.join(sqlite, part), path.join(app, 'node_modules', 'better-sqlite3', part));
