@@ -2,7 +2,7 @@
 import type { SessionDetail } from '@aidev/contracts';
 import { cleanup, screen, waitFor, within } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
-import { afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { createFakeEngine } from '../../../dev/fake-engine.ts';
 import { fakeSession } from '../fake/sessions.ts';
 import { fakeId, registerFakeTranscript } from '../fake/transcript.ts';
@@ -89,6 +89,31 @@ describe('Gợi ý @ đường dẫn file (F04 R4)', () => {
     await user.click(list().getByRole('option', { name: 'src/' }));
     expect(box().value).toBe('@src/');
     await waitFor(() => expect(options()).toEqual(['src/auth/login.ts', 'src/auth/session.ts']));
+  });
+
+  it('T-12-73: trình duyệt trả Promise từ `scrollIntoView` (jsdom không có hàm này) → đổi dòng, đóng, chọn file, rời màn đều còn giao diện', async () => {
+    const user = userEvent.setup();
+    const scroll = vi.fn(() => Promise.resolve());
+    Object.defineProperty(Element.prototype, 'scrollIntoView', { configurable: true, value: scroll });
+    try {
+      const { unmount } = await setup();
+      const type = async () => {
+        await user.clear(box());
+        await user.type(box(), '@src/auth');
+        await waitFor(() => expect(options()).toHaveLength(2));
+      };
+      for (const keys of ['{ArrowDown}{Escape}', '{ArrowUp}{Enter}', '{Backspace>9/}']) {
+        await type();
+        await user.keyboard(keys);
+        await waitFor(() => expect(screen.queryByRole('listbox')).toBeNull());
+        expect(box().isConnected).toBe(true);
+      }
+      await type();
+      expect(unmount).not.toThrow();
+      expect(scroll).toHaveBeenCalled();
+    } finally {
+      Reflect.deleteProperty(Element.prototype, 'scrollIntoView');
+    }
   });
 
   it('AC-04-05 (UI): chat không có project → không gọi project.files, không có gợi ý', async () => {
