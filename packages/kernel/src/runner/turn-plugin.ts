@@ -27,6 +27,15 @@ export async function sessionPlugin(rt: Pick<KernelRuntime, 'openPlugin'>, snaps
   return p;
 }
 
+/**
+ * Thêm file hướng dẫn của vai trò (F12 R6d) vào chỉ dẫn hệ thống: sau câu cố định của bước, trước CLAUDE.md. Nguyên văn, không thay chữ. Lấy
+ * từ snapshot theo vai trò thật của lượt nên bước `agent`, từng reviewer và agent dự phòng nhận cùng nội dung; không đổi profile hay tool.
+ */
+export function withRoleInstructions<R extends Pick<AgentTurnRequest, 'role' | 'systemAppend'>>(snapshot: Pick<Snapshot, 'agents' | 'roleInstructions'>, req: R): R {
+  const text = snapshot.roleInstructions[snapshot.agents[req.role]?.role ?? req.role];
+  return text ? { ...req, systemAppend: [req.systemAppend, text].filter(Boolean).join('\n\n') } : req;
+}
+
 const skillsOn = (s: AgentSkills | undefined): s is 'all' | readonly string[] => s !== undefined && s !== 'off' && s.length > 0;
 
 export async function turnPlugin(

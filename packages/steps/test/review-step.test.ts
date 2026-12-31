@@ -31,6 +31,7 @@ function setup(o: Opts = {}) {
   const results = [...(o.results ?? [ok(PASS)])];
   const review: ReviewGateway = {
     target: () => Promise.resolve({ checkedSha: HEAD, baseSha: BASE, round: null }),
+    seen: () => null,
     diff: (from, to, max) => (diffs.push([from, to, max]), Promise.resolve({ text: `diff ${from[0]}..${to[0]}`, truncated: false })),
     files: () => Promise.resolve({ files: [], dropped: [] }),
     open: () => [],

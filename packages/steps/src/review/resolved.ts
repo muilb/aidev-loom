@@ -4,7 +4,7 @@
 import { type Finding, FINDING_SEVERITIES, type Question } from '@aidev/contracts';
 import { normalizeFile, type StepContext } from '@aidev/kernel';
 import { askYes, type YesAsk } from './ask-yes.ts';
-import type { ReviewDiff } from './prompt.ts';
+import type { DiffText } from '../diff-block.ts';
 
 /** Số lần hỏi Jev tối đa của một vòng review, tính chung mọi loại câu (Q-F07-3). */
 export const REVIEW_ASKS = 10;
@@ -27,7 +27,7 @@ type Asker = Pick<StepContext<unknown>, 'decide' | 'session' | 'signal'>;
  * Phần patch của đúng file `path` (tên trước hoặc sau khi đổi tên); tên viết kiểu nào cũng được, cùng luật với
  * fingerprint. `null` = vòng này không đổi file, hoặc phần đó có thể đã bị cắt.
  */
-export function filePatch(diff: ReviewDiff, path: string): string | null {
+export function filePatch(diff: DiffText, path: string): string | null {
   const parts = diff.text.split(/^(?=diff --git )/m).filter((p) => p.startsWith('diff --git '));
   const file = normalizeFile(path);
   const at = parts.findIndex((p) => {
@@ -43,7 +43,7 @@ export function filePatch(diff: ReviewDiff, path: string): string | null {
  * không hỏi: không có gì để xem. `open`: finding còn phải đưa vào prompt; `left`: số lần còn được hỏi trong vòng này.
  */
 export async function stillOpen(
-  ctx: Asker, findings: readonly Finding[], roundDiff: ReviewDiff | null,
+  ctx: Asker, findings: readonly Finding[], roundDiff: DiffText | null,
 ): Promise<{ open: readonly Finding[]; left: number }> {
   if (roundDiff === null) return { open: findings, left: REVIEW_ASKS };
   const task = [ctx.session.title, ctx.session.request ?? ''].filter((s) => s !== '').join('\n\n');

@@ -8,7 +8,7 @@ import { CARD_COLUMNS } from './board/card.ts';
 import { BoardSettingsPatchSchema, BoardSettingsSchema } from './board/settings.ts';
 import { IdSchema } from './common.ts';
 import { AppGuardSchema, uniqueGuardNames } from './guard.ts';
-import { RoleDefinitionSchema } from './roles.ts';
+import { AppRoleDefinitionSchema } from './roles.ts';
 import { WorkflowIdSchema, WorkflowSourceSchema } from './workflow.ts';
 
 export const LOCALES = ['vi', 'ja'] as const;
@@ -99,7 +99,7 @@ export const AgentSettingsSchema = z.strictObject({
    * qua `settings.update`. Vắng ở dữ liệu cũ = rỗng.
    */
   customRoles: z
-    .array(RoleDefinitionSchema)
+    .array(AppRoleDefinitionSchema)
     .max(CUSTOM_ROLES_MAX)
     .refine((rs) => new Set(rs.map((r) => r.id)).size === rs.length, { message: 'duplicate_role_id' })
     .optional(),

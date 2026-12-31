@@ -50,12 +50,15 @@ export function findingLine(f: Finding): string {
   return `${where} [${f.severity}] ${f.message.replace(/\r?\n/g, ' ')}`;
 }
 
+/** Dòng của danh sách finding và số finding thật sự có mặt: các finding đầu của `sorted`. */
+export interface FittedFindings { lines: string[]; sorted: Finding[]; kept: number }
+
 /**
  * Nội dung khối feedback (đã thoát ký tự, sẵn trong khung): sắp theo mức nghiêm trọng (giữ thứ tự gốc trong cùng mức),
  * lấy lần lượt tới khi chạm trần; phần bị bỏ ghi số lượng ở dòng cuối. Mức nặng hơn không bao giờ bị bỏ khi mức nhẹ
  * hơn được giữ.
  */
-export function feedbackLines(findings: readonly Finding[], max = FEEDBACK_MAX_BYTES, show: (f: Finding) => string = findingLine): string[] {
+export function fitFindings(findings: readonly Finding[], max = FEEDBACK_MAX_BYTES, show: (f: Finding) => string = findingLine): FittedFindings {
   const sorted = findings.map((f, i) => ({ f, i })).sort((a, b) => SEVERITY_RANK[a.f.severity] - SEVERITY_RANK[b.f.severity] || a.i - b.i);
   const lines: string[] = [];
   const note = (n: number) => `(còn ${n} finding nhẹ hơn bị bỏ vì khối feedback vượt ${max} byte)`;
@@ -68,9 +71,12 @@ export function feedbackLines(findings: readonly Finding[], max = FEEDBACK_MAX_B
     lines.push(line);
     left -= b;
   }
-  if (lines.length < findings.length) lines.push(note(findings.length - lines.length));
-  return lines;
+  const kept = lines.length;
+  if (kept < findings.length) lines.push(note(findings.length - kept));
+  return { lines, sorted: sorted.map((x) => x.f), kept };
 }
+
+export const feedbackLines = (...args: Parameters<typeof fitFindings>): string[] => fitFindings(...args).lines;
 
 /** Như `frameData` của lõi nhưng nội dung đã thoát sẵn (để đo byte trước khi đóng khung). */
 export const framedRaw = (source: string, escaped: string): string => `<data source="${source}">\n${escaped}\n</data>`;
@@ -89,10 +95,14 @@ export interface FirstMessageParts {
   /** Việc dở của lần chạy trước (F06 R7, `unfinishedBlock`), đã đóng khung; chỉ khi chạy tiếp bước ghi mà worktree còn thay đổi. */
   unfinished?: string;
   prompt: string;
+  /** Lỗi còn mở của chính bước (F06 R20, `openFindings`), đã đóng khung; đứng sau đề bài. */
+  open?: { readonly block: string; readonly shown: readonly Finding[] };
+  /** Phần code vừa đổi (F06 R19, `stepChanges`), đứng cuối. */
+  changes?: string;
 }
 
 /**
- * Message đầu (F06 R1): [memory] + [bàn giao, R15] + [feedback] + [yêu cầu sửa của người duyệt] + [ghi chú resume] + [việc dở, R7] + [prompt đã render].
+ * Message đầu (F06 R1): [memory] + [bàn giao, R15] + [feedback] + [yêu cầu sửa của người duyệt] + [ghi chú resume] + [việc dở, R7] + [prompt đã render] + [lỗi còn mở của bước, R20] + [phần code vừa đổi, R19].
  * Nội dung không do workflow viết (finding, comment, ghi chú) nằm trong khung dữ liệu `<data>` đã thoát `<`, `>`, `&`
  * nên không đóng khung sớm được; lời dẫn đứng ngoài khung. Không có khối nào → đúng bằng `prompt`.
  */
@@ -110,5 +120,7 @@ export function firstMessage(p: FirstMessageParts): string {
   if (p.resumeNote) parts.push(`Ghi chú của người dùng khi tiếp tục session:\n${frameData('resume_note', p.resumeNote)}`);
   if (p.unfinished) parts.push(p.unfinished);
   parts.push(p.prompt);
+  if (p.open) parts.push(p.open.block);
+  if (p.changes) parts.push(p.changes);
   return parts.join('\n\n');
 }

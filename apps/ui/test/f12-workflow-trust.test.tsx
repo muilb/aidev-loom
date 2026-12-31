@@ -216,7 +216,7 @@ describe('Bấm Tin cậy gửi đúng mã nội dung (F12 R2d, INV-10)', () => 
     setup(info);
     expect(await screen.findByText(/File quá lớn nên chỉ hiện phần đầu/)).toBeTruthy();
     expect(screen.getByText('Tên lệnh ra nhiều file, hoặc trùng tên một skill.')).toBeTruthy();
-    expect(screen.getByText('Có prompt hoặc file lệnh không hiện đủ nên chưa tin cậy được workflow này.')).toBeTruthy();
+    expect(screen.getByText('Có prompt, file lệnh hoặc file hướng dẫn không hiện đủ nên chưa tin cậy được workflow này.')).toBeTruthy();
     expect(screen.queryByRole('checkbox')).toBeNull();
     expect(trustButton().disabled).toBe(true);
   });
