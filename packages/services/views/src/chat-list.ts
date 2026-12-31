@@ -1,10 +1,18 @@
 // `chat.list` (F04 R8, AC-04-09): danh sách chat (session của workflow `chat`), mới cập nhật trước; tìm theo tiêu đề /
 // tin nhắn đầu (`sessions.request`). Phân trang theo cursor `(updated_at, id)`, `limit` ≤ 100 (INV-11).
-import { ApiFailure, apiError, type ApiParsedInput, type ChatListItem, type SessionState, type WaitingFor } from '@aidev/contracts';
+import { ApiFailure, apiError, type ApiParsedInput, type ChatListItem, type SessionState, splitDraftMessage, type WaitingFor } from '@aidev/contracts';
 import type { KernelServices } from '@aidev/kernel';
 
 export const CHAT_WORKFLOW_ID = 'chat';
 const FIRST_MESSAGE_CHARS = 200;
+/**
+ * Câu người dùng gõ trong tin đầu, để tìm: bỏ phần kèm do app viết (AC-04-16). Cùng dấu ngăn với `splitDraftMessage`; dấu người dùng dán lại đã
+ * có thêm một dấu cách (`plainMessage`) nên không bị cắt.
+ */
+const TYPED_SQL = `CASE WHEN s.request GLOB '*<!-- aidev:*[0-9] -->' || char(10) || '*' THEN substr(s.request, 1, instr(s.request, '<!-- aidev:') - 1) ELSE s.request END`;
+
+/** Dòng tóm tắt của mọi loại chat: câu người dùng gõ, không lấy phần kèm do app viết. */
+const typedText = (request: string): string => splitDraftMessage(request)?.text ?? request;
 
 interface Row {
   id: string;
@@ -42,7 +50,7 @@ export function listChats(services: KernelServices, input: ApiParsedInput<'chat.
   const params: unknown[] = [CHAT_WORKFLOW_ID];
   const query = input.query?.trim();
   if (query) {
-    where.push(`(s.title LIKE ? ESCAPE '\\' OR s.request LIKE ? ESCAPE '\\')`);
+    where.push(`(s.title LIKE ? ESCAPE '\\' OR ${TYPED_SQL} LIKE ? ESCAPE '\\')`);
     params.push(likePattern(query), likePattern(query));
   }
   if (input.cursor) {
@@ -72,7 +80,7 @@ export function listChats(services: KernelServices, input: ApiParsedInput<'chat.
       projectName: r.projectName,
       state: r.state,
       waitingFor: r.waitingFor,
-      firstMessage: (r.request ?? '').slice(0, FIRST_MESSAGE_CHARS),
+      firstMessage: typedText(r.request ?? '').slice(0, FIRST_MESSAGE_CHARS),
       archived: r.archived === 1,
       updatedAt: r.updatedAt,
     })),
