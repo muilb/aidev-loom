@@ -485,6 +485,9 @@ importers:
       '@aidev/service-workflow-dry-run':
         specifier: workspace:*
         version: link:../services/workflow-dry-run
+      '@aidev/service-workflow-kit':
+        specifier: workspace:*
+        version: link:../services/workflow-kit
       '@aidev/service-workflow-library':
         specifier: workspace:*
         version: link:../services/workflow-library
@@ -910,6 +913,15 @@ importers:
       '@aidev/kernel':
         specifier: workspace:*
         version: link:../../kernel
+      '@aidev/service-workflow-library':
+        specifier: workspace:*
+        version: link:../workflow-library
+
+  packages/services/workflow-kit:
+    dependencies:
+      '@aidev/contracts':
+        specifier: workspace:*
+        version: link:../../contracts
       '@aidev/service-workflow-library':
         specifier: workspace:*
         version: link:../workflow-library

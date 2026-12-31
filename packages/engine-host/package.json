@@ -44,6 +44,7 @@
     "@aidev/service-views": "workspace:*",
     "@aidev/service-workflow-catalog": "workspace:*",
     "@aidev/service-workflow-dry-run": "workspace:*",
+    "@aidev/service-workflow-kit": "workspace:*",
     "@aidev/service-workflow-library": "workspace:*",
     "@aidev/steps": "workspace:*",
     "yaml": "2.8.1"
