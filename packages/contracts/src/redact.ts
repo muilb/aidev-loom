@@ -1,4 +1,6 @@
-// Che secret trong văn bản tự do (02 §5). Không phụ thuộc module nào khác của contracts.
+// Che secret trong văn bản tự do (02 §5): các mẫu khoá và thứ tự che. Cách thay chữ và ký tự định dạng ở `redact-spans.ts`, `redact-format.ts`.
+import { hasFormat, stripFormat, withoutFormat } from './redact-format.ts';
+import { applySpans, type Pass, redactIgnoringFormat, type Span } from './redact-spans.ts';
 
 // ---------------------------------------------------------------------------------------------------------------
 // Che secret (02 §5: "Message lỗi và mọi text ghi ra transcript PHẢI qua bộ che secret") — mang từ PoC errors.ts.
@@ -58,10 +60,6 @@ const KEEP_USER = 'git';
 export const REDACTED = '[REDACTED]';
 
 type Replacer = (match: string, ...groups: string[]) => string;
-/** Một chỗ thay: `[đầu, cuối)` của chữ đang che thành `text`. */
-type Span = readonly [start: number, end: number, text: string];
-/** Một lượt che: các chỗ thay trong `s`, theo thứ tự, không chồng nhau. */
-type Pass = (s: string) => readonly Span[];
 
 /** Lượt che theo một mẫu: mỗi chỗ khớp thay bằng `f(...)`. */
 function patternPass(re: RegExp, f: Replacer): Pass {
@@ -116,152 +114,17 @@ const PASSES: readonly Pass[] = [
   patternPass(ASSIGNMENT_PATTERN, (m, key = '') => (m.endsWith(REDACTED) ? m : `${key}${REDACTED}`)),
 ];
 
-function applySpans(s: string, spans: readonly Span[]): string {
-  if (spans.length === 0) return s;
-  const parts: string[] = [];
-  let from = 0;
-  for (const [start, end, text] of spans) {
-    parts.push(s.slice(from, start), text);
-    from = end;
-  }
-  parts.push(s.slice(from));
-  return parts.join('');
-}
+const applyPasses = (text: string): string => PASSES.reduce((out, pass) => applySpans(out, pass(out)), text);
 
 /**
- * Ký tự định dạng không nhìn thấy: nhóm Cf của Unicode (U+200B, U+200D, U+2060, U+FEFF, dấu gạch mềm, ký tự đổi chiều, ký tự
- * thẻ…), bộ chọn biến thể (cả của chữ Mông Cổ), U+034F và các ký tự lấp chỗ trống (U+115F, U+1160, U+3164, U+FFA0, U+2800).
- * Mẫu được dò trên bản đã bỏ các ký tự này; phần không bị che giữ nguyên từng ký tự, kể cả U+200D của emoji ghép.
+ * Thay mọi thứ trông như khoá / token bằng `[REDACTED]`. Hàm thuần, idempotent.
+ *
+ * Chữ có ký tự định dạng thì che ba lần. Lần đầu dò trên bản đã bỏ chúng, để thấy trọn cả khoá. Lần hai dò trên chữ như đang có, vì ký
+ * tự định dạng còn là ranh giới của khoá (`x\u200Bsk-…`). Lần cuối dò lại trên bản đã bỏ, cho chỗ mà lần hai vừa tạo ra.
  */
-// Dấu nối (bộ chọn biến thể, U+1160) đứng riêng một nhánh để không bị đọc là ghép với ký tự trước nó trong cùng nhóm.
-const FORMAT = /[\p{Cf}\u115F\u2800\u3164\uFFA0]|[\u034F\u180B-\u180F\uFE00-\uFE0F\u{E0100}-\u{E01EF}]|\u1160/u;
-
-const FORMAT_ALL = new RegExp(FORMAT.source, 'gu');
-const withoutFormat = (t: string): string => t.replace(FORMAT_ALL, '');
-
-/** Bảng tra `FORMAT` cho các đơn vị trong BMP, dựng ở lần đầu cần; ngoài BMP thì nhớ theo điểm mã (có trần). */
-let bmpFormat: Uint8Array | undefined;
-const astralFormat = new Map<number, boolean>();
-const ASTRAL_CACHE_MAX = 4_096;
-
-/** Độ dài (đơn vị UTF-16) của ký tự định dạng bắt đầu ở `i`; 0 nếu không phải. */
-function formatAt(text: string, i: number): number {
-  const cp = text.codePointAt(i) ?? 0;
-  if (cp > 0xffff) {
-    let hit = astralFormat.get(cp);
-    if (hit === undefined) {
-      hit = FORMAT.test(String.fromCodePoint(cp));
-      if (astralFormat.size < ASTRAL_CACHE_MAX) astralFormat.set(cp, hit);
-    }
-    return hit ? 2 : 0;
-  }
-  if (!bmpFormat) {
-    bmpFormat = new Uint8Array(0x10000);
-    for (let c = 0; c < 0x10000; c++) bmpFormat[c] = FORMAT.test(String.fromCharCode(c)) ? 1 : 0;
-  }
-  return bmpFormat[cp] ?? 0;
-}
-
-/** Thay mọi thứ trông như khoá / token bằng `[REDACTED]`. Hàm thuần, idempotent. */
 export function redactSecrets(text: string): string {
-  const plain = PASSES.reduce((out, pass) => applySpans(out, pass(out)), text);
-  // Có ký tự định dạng: che thêm trên bản đã bỏ chúng. Lượt trên bản gốc vẫn chạy trước, vì ở đó ký tự định dạng là ranh giới
-  // (`x\u200Bsk-…`), còn bỏ đi thì khoá dính vào chữ đứng trước.
-  return FORMAT.test(plain) ? redactAround(plain) : plain;
-}
-
-/**
- * Chữ đang che và, với từng đơn vị UTF-16, vị trí của nó trong bản đã bỏ ký tự định dạng; -1 = chữ do lượt che viết vào.
- * `null`: chưa lượt nào thay gì, mỗi đơn vị ở đúng vị trí của nó.
- */
-interface Tracked { s: string; at: Int32Array | null }
-
-function identity(length: number): Int32Array {
-  const at = new Int32Array(length);
-  for (let i = 0; i < length; i++) at[i] = i;
-  return at;
-}
-
-/** Một lượt che có ghi lại nguồn của từng đơn vị. Phần đầu giống nhau của chỗ khớp và chữ thay vào (`key: `, `Bearer `) giữ nguồn. */
-function trackedPass(t: Tracked, spans: readonly Span[]): Tracked {
-  if (spans.length === 0) return t;
-  const { s } = t;
-  const at = t.at ?? identity(s.length);
-  const out = applySpans(s, spans);
-  const next = new Int32Array(out.length);
-  let from = 0;
-  let to = 0;
-  for (const [start, end, rep] of spans) {
-    next.set(at.subarray(from, start), to);
-    to += start - from;
-    let same = 0;
-    while (same < rep.length && same < end - start && rep[same] === s[start + same]) same++;
-    next.set(at.subarray(start, start + same), to);
-    next.fill(-1, to + same, to + rep.length);
-    to += rep.length;
-    from = end;
-  }
-  next.set(at.subarray(from), to);
-  return { s: out, at: next };
-}
-
-/**
- * Che trên bản đã bỏ ký tự định dạng rồi dựng lại từ bản gốc: chữ không bị che lấy từ bản gốc, kèm mọi ký tự định dạng nằm ngoài
- * các chỗ bị che; ký tự định dạng nằm giữa hai chữ của một chỗ bị che thì mất theo chỗ đó.
- */
-function redactAround(text: string): string {
-  const pos = new Int32Array(text.length); // vị trí trong bản gốc của từng đơn vị của bản đã bỏ
-  let n = 0;
-  let from = 0;
-  const bare: string[] = [];
-  for (let i = 0; i < text.length; ) {
-    const len = formatAt(text, i);
-    if (len === 0) {
-      pos[n++] = i++;
-      continue;
-    }
-    bare.push(text.slice(from, i));
-    i += len;
-    from = i;
-  }
-  bare.push(text.slice(from));
-  const done = PASSES.reduce<Tracked>((t, pass) => trackedPass(t, pass(t.s)), { s: bare.join(''), at: null });
-  if (!done.at) return text; // không có gì để che
-  const { at } = done;
-  const place = (k: number): number => pos[k] ?? 0;
-  const parts: string[] = [];
-  let run = 0; // đoạn đang giữ của bản gốc: [run, end)
-  let end = 0;
-  let prev = -1; // vị trí (trong bản đã bỏ) của chữ giữ ngay trước; -2 = vừa qua chữ do lượt che viết
-  let added = -1; // đầu đoạn chữ do lượt che viết đang dở trong `done.s`; -1 = không có
-  for (let j = 0; j < done.s.length; j++) {
-    const k = at[j] ?? -1;
-    if (k < 0) {
-      if (added < 0) {
-        // Ký tự định dạng ngay trước chỗ che nằm ngoài khoá: giữ.
-        parts.push(text.slice(run, place(prev + 1)));
-        added = j;
-      }
-      prev = -2;
-      continue;
-    }
-    if (added >= 0) {
-      parts.push(done.s.slice(added, j));
-      added = -1;
-    }
-    // Liền chữ giữ trước (hay là chữ đầu tiên): kéo dài đoạn, lấy cả các ký tự định dạng ở giữa.
-    if (k !== prev + 1) {
-      if (prev !== -2) parts.push(text.slice(run, end));
-      // Ngay sau chỗ che: các ký tự định dạng giữa chữ cuối của khoá và chữ này nằm ngoài khoá, giữ.
-      run = prev === -2 ? place(k - 1) + 1 : place(k);
-    }
-    end = place(k) + 1;
-    prev = k;
-  }
-  // Ký tự định dạng sau chữ cuối cùng nằm ngoài mọi chỗ che: giữ.
-  if (added >= 0) parts.push(done.s.slice(added), text.slice(place(n - 1) + 1));
-  else parts.push(text.slice(run, prev === n - 1 ? text.length : end));
-  return parts.join('');
+  if (!hasFormat(text)) return applyPasses(text);
+  return redactIgnoringFormat(applyPasses(redactIgnoringFormat(text, PASSES)), PASSES);
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -294,27 +157,32 @@ function pemSafeCut(raw: string, cut: number): number {
   return cut;
 }
 
-/** Khoảng trắng thật: `\s` của JS khớp cả U+FEFF, mà bộ che bỏ qua ký tự đó khi dò, nên không tính nó là chỗ ngắt chữ. */
-const SPACE = new RegExp(`(?!(?:${FORMAT.source}))\\s`, 'u');
-
 /** Lùi về đầu khoảng trắng cuối cùng trước `cut`: phần đầu kết thúc bằng chữ đã trọn (đã có khoảng trắng theo sau). */
 function wordCut(raw: string, cut: number): number {
   let i = cut;
-  while (i > 0 && !SPACE.test(raw[i - 1] ?? '')) i--;
-  while (i > 0 && SPACE.test(raw[i - 1] ?? '')) i--;
+  while (i > 0 && !/\s/.test(raw[i - 1] ?? '')) i--;
+  while (i > 0 && /\s/.test(raw[i - 1] ?? '')) i--;
   return i;
+}
+
+/** Lùi tới khi vừa ở ranh giới chữ vừa ngoài khối khoá riêng (mỗi vòng `cut` giảm nên luôn dừng). */
+function stableCut(raw: string): number {
+  let cut = wordCut(raw, raw.length);
+  for (let safe = pemSafeCut(raw, cut); safe !== cut; safe = pemSafeCut(raw, cut)) cut = wordCut(raw, safe);
+  return cut;
 }
 
 /**
  * Vị trí cắt ổn định của chữ thô `raw` (chưa che): phần `raw.slice(0, cut)` che xong sẽ là phần đầu của bản che của
  * mọi chuỗi bắt đầu bằng `raw`. Cắt ở đầu khoảng trắng cuối cùng (mẫu khoá không chứa khoảng trắng; mẫu `Bearer` và
- * `key: value` chỉ che phần sau khoảng trắng), không cắt trong khối khoá riêng. Phần giữ lại chờ thêm chữ.
+ * `key: value` chỉ che phần sau khoảng trắng), không cắt trong khối khoá riêng. Phần giữ lại chờ thêm chữ. Tìm trên bản đã
+ * bỏ ký tự định dạng, như lúc che.
  */
 export function stableRedactCut(raw: string): number {
-  // Lùi tới khi vừa ở ranh giới chữ vừa ngoài khối khoá riêng (mỗi vòng `cut` giảm nên luôn dừng).
-  let cut = wordCut(raw, raw.length);
-  for (let safe = pemSafeCut(raw, cut); safe !== cut; safe = pemSafeCut(raw, cut)) cut = wordCut(raw, safe);
-  return cut;
+  if (!hasFormat(raw)) return stableCut(raw);
+  const { bare, pos } = stripFormat(raw);
+  const cut = stableCut(bare);
+  return cut === 0 ? 0 : (pos[cut] ?? raw.length); // giữ cả ký tự định dạng ngay sau chữ cuối
 }
 
 /** Phần chữ dở được phép hiện: `redactSecrets` của phần đã ổn định (`stableRedactCut`). */

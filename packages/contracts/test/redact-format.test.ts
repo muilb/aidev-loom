@@ -3,6 +3,7 @@
 import { describe, expect, it } from 'vitest';
 import { REDACTED, redactSecrets, redactStablePrefix } from '../src/index.ts';
 import { rng } from './rng.ts';
+import { PHRASES, TOKENS } from './secret-samples.ts';
 
 // Secret giả ghép lúc chạy để cổng secret-scan không bắt nhầm.
 const j = (...p: string[]): string => p.join('');
@@ -91,7 +92,42 @@ describe('redactSecrets — chữ thường có ký tự định dạng không b
   });
 });
 
-describe('redactSecrets — sinh ngẫu nhiên: bỏ ký tự định dạng rồi che giống che rồi bỏ (INV-12)', () => {
+describe('redactSecrets — ký tự định dạng ở mọi vị trí của mọi dạng khoá (INV-12)', () => {
+  const FORMATS = /[\u200B\uFEFF\u3164]/g;
+  for (const [name, key] of Object.entries({ ...TOKENS, ...PHRASES })) {
+    it(`INV-12: ${name} → che như khi không có ký tự định dạng, chữ hiện dần là phần đầu của bản che`, () => {
+      const whole = redactSecrets(`lỗi: ${key} hết hạn`);
+      expect(whole).toContain(REDACTED);
+      for (const c of ['\u200B', '\uFEFF', '\u3164']) {
+        for (let at = 0; at <= key.length; at++) {
+          const out = redactSecrets(`lỗi: ${split(key, c, at)} hết hạn`);
+          expect(out.replace(FORMATS, ''), `${name}, vị trí ${at}`).toBe(whole);
+          expect(redactSecrets(out)).toBe(out);
+        }
+      }
+      for (let at = 1; at < key.length; at += 2) {
+        const raw = `lỗi: ${split(key, '\uFEFF', at)} hết hạn`;
+        const final = redactSecrets(raw);
+        for (let n = 0; n <= raw.length; n++) {
+          const shown = redactStablePrefix(raw.slice(0, n));
+          if (!final.startsWith(shown)) expect.fail(`${name}, vị trí ${at}, cắt ở ${n}: ${JSON.stringify(shown)}`);
+        }
+      }
+    });
+
+    it(`INV-12: ${name}, hai tới bốn ký tự định dạng ở chỗ bất kỳ → che như khi không có`, () => {
+      const next = rng(20261231);
+      const whole = redactSecrets(`lỗi: ${key} hết hạn`);
+      for (let i = 0; i < 200; i++) {
+        let hidden = key;
+        for (let left = 2 + Math.floor(next() * 3); left > 0; left--) hidden = split(hidden, '\u200B', Math.floor(next() * (hidden.length + 1)));
+        expect(redactSecrets(`lỗi: ${hidden} hết hạn`).replace(FORMATS, ''), JSON.stringify(hidden)).toBe(whole);
+      }
+    });
+  }
+});
+
+describe('redactSecrets — sinh ngẫu nhiên với ký tự định dạng (INV-12)', () => {
   const FORMATS = ['\u200B', '\u200D', '\uFEFF', '\u00AD', '\u2060', '\uFE0F', '\u202E', '\u180B', '\u3164', '\u2800', '\u{E0041}'];
   const PIECES = [...FORMATS, ...FORMATS, 'a', 'Z', '7', ' ', '\n', '-', '_', '.', ':', '=', '"', '@', '/', 'gh', 'p_', 'sk-', 'AK', 'IA',
     'ABCDEFGH12345678', 'A1b2C3d4A1b2C3d4', 'ey', 'J', 'Bearer ', 'token=', 'password: ', 'https://', 'alice:Hunter2pass', 'Người dùng',
@@ -115,8 +151,6 @@ describe('redactSecrets — sinh ngẫu nhiên: bỏ ký tự định dạng r�
       // Bỏ ký tự định dạng khỏi bản che (như bộ nhớ dự án làm) không nối ra khoá mới mà bộ che bắt được.
       expect(redactSecrets(strip(out)), JSON.stringify(text)).toBe(strip(out));
       expect(redactSecrets(out), JSON.stringify(text)).toBe(out);
-      // Không có ký tự định dạng thì bản che đúng như đường cũ.
-      if (strip(text) === text) expect(out).toBe(redactSecrets(strip(text)));
     }
   });
 
