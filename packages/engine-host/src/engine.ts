@@ -154,8 +154,9 @@ function workflowPorts(opts: EngineOptions, host: RouterHost, git: EngineGit | n
   const userTrust = userWorkflowTrust({ services, catalog, files: userFiles, git, onError });
   /** Chữ và file lệnh của session: đúng bản cổng vừa kiểm, theo nguồn của workflow. */
   const promptFile = promptSource(workflows, workflowFiles?.promptFile, userTrust);
+  const roleInstructions: CheckedWorkflowFiles['roleInstructions'] = async (scope, role) => (await (scope.entry.source === 'user' ? userTrust : workflowFiles)?.roleInstructions(scope, role)) ?? null;
   const assertCommands: CheckedWorkflowFiles['assertCommands'] = (entry, ...rest) => (entry.source === 'user' ? userTrust : workflowFiles)?.assertCommands(entry, ...rest);
-  return { catalog, workflowFiles, userFiles, userTrust, promptFile, assertCommands, stopWatch, ...(workflows ? { workflows } : {}) };
+  return { catalog, workflowFiles, userFiles, userTrust, promptFile, roleInstructions, assertCommands, stopWatch, ...(workflows ? { workflows } : {}) };
 }
 
 /** Tạo thư mục của engine; dọn nền (không chặn khởi động) repo tạm mà lần đọc diff dở của engine trước bị dừng để lại (T-08-16). */

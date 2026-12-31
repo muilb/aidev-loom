@@ -15,7 +15,9 @@ import {
   ProjectSettingsV2Schema,
   ProjectUpdateInputSchema,
   ProjectYamlSchema,
+  AppRoleDefinitionSchema,
   RoleDefinitionSchema,
+  RoleInstructionsPathSchema,
   RolesYamlSchema,
   TeamConstraintsSchema,
   ENGINE_COMMANDS,
@@ -105,6 +107,21 @@ describe('T-12-45 .aidev/guards.yaml và .aidev/roles.yaml', () => {
       { id: 'doc-writer', base: 'implementer', label: 'Viết tài liệu' },
     ]);
     for (const r of roles) expect(RoleDefinitionSchema.safeParse(r).success).toBe(true);
+  });
+
+  it('AC-12-49 (contract): instructions chỉ nhận file .md dưới roles/; giữ nguyên khi đổi sang RoleDefinition; vai trò cấp app không có', () => {
+    const ok = (p: string) => RoleInstructionsPathSchema.safeParse(p).success;
+    for (const p of ['roles/db-reviewer.md', 'roles/nhóm a/đọc kỹ.md', 'roles/a.b.md']) expect(ok(p), p).toBe(true);
+    for (const p of [
+      '', 'db.md', 'roles', 'roles/', 'roles/.md', 'roles/a/.md', 'roles/a.txt', 'roles/a.MD', '/roles/a.md', 'C:/roles/a.md', './roles/a.md', 'roles/../a.md', 'roles/./a.md', 'roles//a.md',
+      'roles\\a.md', 'roles/..\\a.md', 'workflows/a.md', '.aidev/roles/a.md', 'roles/a\u202e.md', 'roles/a\n.md', `roles/${'x'.repeat(260)}.md`,
+    ]) expect(ok(p), JSON.stringify(p)).toBe(false);
+    const file = RolesYamlSchema.parse({ schema: 'aidev/roles@1', roles: { db: { base: 'reviewer', label: 'CSDL', instructions: 'roles/db.md' } } });
+    const role = { id: 'db', base: 'reviewer', label: 'CSDL', instructions: 'roles/db.md' };
+    expect(rolesFromYaml(file)).toEqual([role]);
+    expect(RoleDefinitionSchema.parse(role)).toEqual(role);
+    expect(AppRoleDefinitionSchema.safeParse(role).error?.issues[0]).toMatchObject({ message: 'instructions_only_in_project', path: ['instructions'] });
+    expect(AppRoleDefinitionSchema.safeParse({ ...role, instructions: undefined }).success).toBe(true);
   });
 
   it('roles: id trùng vai trò gốc, diversity ngoài reviewer, khoá lạ → lỗi', () => {

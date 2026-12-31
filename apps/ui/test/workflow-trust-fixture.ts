@@ -55,7 +55,7 @@ export function ownTrustInfo(): WorkflowTrustInfo {
 /** Tin cậy xong → mọi file `trusted`; `onTrusted` để test nối với Xem trước của hộp thoại. */
 export function trustedInfo(info: WorkflowTrustInfo): WorkflowTrustInfo {
   const done = <T extends { status: string }>(f: T): T => (f.status === 'complete' ? { ...f, trust: 'trusted' } : f);
-  return { ...info, state: 'trusted', file: { ...info.file, trust: 'trusted' }, prompts: info.prompts.map(done), ...(info.commands ? { commands: info.commands.map(done) } : {}) };
+  return { ...info, state: 'trusted', file: { ...info.file, trust: 'trusted' }, prompts: info.prompts.map(done), ...(info.commands ? { commands: info.commands.map(done) } : {}), ...(info.roles ? { roles: info.roles.map(done) } : {}) };
 }
 
 export function handleWorkflowTrust(engine: FakeEngine, state: { info: WorkflowTrustInfo; onTrusted?: () => void }) {

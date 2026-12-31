@@ -3,7 +3,7 @@
 import { z } from 'zod';
 import { AgentRefSchema, AgentRoleSchema } from '../agent.ts';
 import { IdSchema } from '../common.ts';
-import { CustomRoleIdSchema, RoleDefinitionSchema, RoleLabelSchema } from '../roles.ts';
+import { AppRoleDefinitionSchema, CustomRoleIdSchema, RoleDefinitionSchema, RoleLabelSchema } from '../roles.ts';
 import { ConfigFileErrorSchema } from './project-config.ts';
 import { endpoint, OkOutputSchema } from './endpoint.ts';
 
@@ -68,7 +68,7 @@ export type RolesListOutput = z.infer<typeof RolesListOutputSchema>;
  * `role.save` (vai trò tuỳ chỉnh cấp app): tạo mới hoặc sửa theo `id`. Sửa mà đổi `base` → `conflict` (01 §3.3);
  * năng lực trong `chain` lọc theo `base` (T-12-19). Engine ghi `settings_changed {keys}`.
  */
-export const RoleSaveInputSchema = RoleDefinitionSchema;
+export const RoleSaveInputSchema = AppRoleDefinitionSchema;
 export const RoleRemoveInputSchema = z.strictObject({ id: CustomRoleIdSchema });
 
 export const roleCommands = {

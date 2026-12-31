@@ -148,6 +148,38 @@ describe('engine-host — vai trò tuỳ chỉnh ở catalog / session.create (T
     expect(errors).toEqual([]);
   });
 
+  it('AC-12-49: khai sai file hướng dẫn → Xem trước và session.create cùng báo role_instructions_invalid, kể cả khi app có vai trò cùng id', async () => {
+    const { call, register, preview, create, sessionsCount } = boot();
+    await call('command', 'settings.update', { agents: { roles: { reviewer: { chain: [FAKE] } } } });
+    expect((await call('command', 'role.save', { id: 'docs', base: 'reviewer', label: 'Docs của app' })).ok).toBe(true);
+    const roles = (file: string) => ({ '.aidev/roles.yaml': `schema: aidev/roles@1\nroles:\n  docs:\n    base: reviewer\n    label: Docs\n    instructions: ${file}\n` });
+    const bad = await register(repo(roles('../docs.md')));
+    const error = { code: 'validation_failed', reason: 'workflow_invalid', fieldErrors: { 'steps.0.with.role': 'role_instructions_invalid' } };
+    expect((await preview('docs', bad)).error).toMatchObject(error);
+    expect((await create('docs', bad)).error).toMatchObject(error);
+    expect(sessionsCount()).toBe(0);
+    // Khai đúng thì vai trò dùng được. Workflow ở đây là built-in, không qua cổng tin cậy, nên nội dung file chưa ai duyệt không được
+    // chạy (INV-21); đường tạo được session nằm ở role-instructions.test.ts.
+    const good = await register(repo({ ...roles('roles/docs.md'), '.aidev/roles/docs.md': 'Chưa ai duyệt' }));
+    expect((await preview('docs', good)).error).toBeUndefined();
+    expect((await create('docs', good)).error).toMatchObject({ code: 'validation_failed', fieldErrors: { 'steps.0.with.role': 'not_found' } });
+    expect(sessionsCount()).toBe(0);
+  });
+
+  it.each([['YAML hỏng', 'roles: [\n'], ['schema mới hơn app', 'schema: aidev/roles@9\nroles: {}\n']])('T-12-67: cả roles.yaml không đọc được (%s) → vai trò tuỳ chỉnh không tạo được session, kể cả vai trò của app; vai trò gốc vẫn chạy', async (_n, body) => {
+    const { call, register, preview, create, sessionsCount } = boot();
+    await call('command', 'settings.update', { agents: { roles: { reviewer: { chain: [FAKE] } } } });
+    expect((await call('command', 'role.save', { id: 'docs', base: 'reviewer', label: 'Docs của app' })).ok).toBe(true);
+    const id = await register(repo({ '.aidev/roles.yaml': body }));
+    const error = { code: 'validation_failed', reason: 'workflow_invalid', fieldErrors: { 'steps.0.with.role': 'roles_file_invalid' } };
+    expect((await preview('docs', id)).error).toMatchObject(error);
+    expect((await create('docs', id)).error).toMatchObject(error);
+    expect(sessionsCount()).toBe(0);
+    expect((await create('rv', id)).error).toBeUndefined();
+    // Project không có file thì vai trò của app dùng được như trước.
+    expect((await create('docs', await register(repo()))).error).toBeUndefined();
+  });
+
   it('AC-02-06: project ghi đè chuỗi reviewer → Xem trước và session.create cùng agent; restrict.providers → cùng lỗi team_restricted', async () => {
     const { call, register, preview, create, snapshotAgents, errors } = boot();
     const other = FAKE;
