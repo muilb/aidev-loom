@@ -45,11 +45,18 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-async function open({ kit = KIT, lng = 'vi' }: { kit?: FakeKit; lng?: 'vi' | 'ja' } = {}) {
+/** `copying`: engine chép xong khi promise này xong. */
+async function open({ kit = KIT, lng = 'vi', copying }: { kit?: FakeKit; lng?: 'vi' | 'ja'; copying?: Promise<void> } = {}) {
   const base = defaultFakeSettings();
   const settings = createFakeSettings({ ...base, ui: { ...base.ui, lastScreen: 'workflows', selectedProjectId: WEB, workflows: { projectId: null, workflow: null } } });
   const fake = createFakeWorkflows({ kits: { [DIR]: kit } });
-  const engine = createFakeEngine({ handlers: { ...createFakeProjects(defaultFakeProjects()).handlers, ...createFakeNewSession().handlers, ...settings.handlers, ...fake.handlers } });
+  const copy = fake.handlers['workflow.kitImport'];
+  const engine = createFakeEngine({
+    handlers: {
+      ...createFakeProjects(defaultFakeProjects()).handlers, ...createFakeNewSession().handlers, ...settings.handlers, ...fake.handlers,
+      'workflow.kitImport': async (input) => (await copying, copy(input)),
+    },
+  });
   await renderShellApp(lng, { engine });
   const calls = <N extends 'workflow.kitCheck' | 'workflow.kitImport' | 'workflow.save' | 'workflow.trust'>(name: N) => engine.calls.filter((c) => c.name === name).map((c) => c.input as ApiInput<N>);
   return { fake, calls, user: userEvent.setup() };
@@ -98,6 +105,20 @@ describe('Bảng kiểm (F05 R14)', () => {
     await t.user.click(button('Nhập 1 workflow'));
     expect(await screen.findByText(/Đã nhập 1 workflow/)).toBeTruthy();
     expect(t.calls('workflow.kitImport')).toEqual([{ dir: DIR, hash: 'a'.repeat(64), items: [{ path: 'tot.yaml', id: 'tot' }] }]);
+  });
+
+  it('F05 R14: đang chép thì Esc không đóng hộp, để người dùng thấy file nào đã chép; chép xong thì Esc đóng được', async () => {
+    let release = () => {};
+    const t = await open({ copying: new Promise((resolve) => (release = resolve)) });
+    await check(t);
+    await t.user.click(await screen.findByRole('button', { name: /^Nhập 2 workflow/ }));
+    expect(await screen.findByText('Đang chép…')).toBeTruthy();
+    await t.user.keyboard('{Escape}');
+    expect(screen.getByRole('dialog')).toBeTruthy();
+    release();
+    expect(await screen.findByText(/Đã nhập 1 workflow/)).toBeTruthy();
+    await t.user.keyboard('{Escape}');
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
   });
 
   it('AC-05-27: trùng workflow có sẵn → mặc định bỏ qua; tích thì gợi ý id mới; trả lại id cũ thì không nhập được', async () => {
