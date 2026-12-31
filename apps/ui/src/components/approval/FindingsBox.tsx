@@ -7,7 +7,7 @@ import { useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useEngine } from '../../engine/EngineProvider.tsx';
 import { toApiError } from '../../engine/transport.ts';
-import { visibleCode, visibleName } from '../../screens/sessions/common/visibleText.ts';
+import { visibleCode, visibleName } from '../visibleText.ts';
 import { CARD_FINDING_STATES, CARD_FINDINGS_LIMIT, dismissReasonOk, findingAction } from './findings.ts';
 import { useFindingAction, type FindingActionState } from './useFindingAction.ts';
 
