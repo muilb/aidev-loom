@@ -1,12 +1,13 @@
 # F07 — Step `review` (review chéo)
-Trạng thái: approved (Owner duyệt 2026-12-09; R5, R9 hỏi Jev từng câu, tối đa 10 câu mỗi vòng: Owner chọn 2026-12-30, [plan Q-F07-3](plan.md); lúc hiện nhãn theo Q-F07-4; câu chữ và câu về giới hạn thời gian ở R5 chờ Owner duyệt khi merge PR)   Phase: 3   Liên quan: F06, F08, F14, F15, 02 §3.5, §3.8, §5, §5b, §10.3, ADR-003, ADR-010, spike S3, S10
+Trạng thái: approved (Owner duyệt 2026-12-09; §2 (session bắt đầu từ một PR, F10 R17), chờ Owner duyệt khi gộp PR; R5, R9 hỏi Jev từng câu, tối đa 10 câu mỗi vòng: Owner chọn 2026-12-30, [plan Q-F07-3](plan.md); lúc hiện nhãn theo Q-F07-4; câu chữ và câu về giới hạn thời gian ở R5 chờ Owner duyệt khi merge PR)   Phase: 3   Liên quan: F06, F08, F14, F15, 02 §3.5, §3.8, §5, §5b, §10.3, ADR-003, ADR-010, spike S3, S10
 
 ## 1. Mục tiêu
 Một agent khác (mặc định model/vendor khác implementer) đối chiếu thay đổi với **yêu cầu, plan và spec/AC** của session, đọc diff và trả verdict có cấu trúc; findings quay về implementer.
 
 ## 2. Phạm vi
 - Trong: step type `review`, reviewer là bất kỳ provider nào có `structuredOutput: true` (v1: `codex`, `claude`), ngữ cảnh review (yêu cầu, plan, tài liệu trong repo), structured output, ngưỡng verdict, nhiều reviewer.
-- Ngoài: reviewer ghi file; review từng commit riêng.
+- Trong, từ F10 R17: session bắt đầu từ một PR. Khi đó `base` là điểm rẽ của PR, `checkedSha` là commit cuối của PR đã chốt, và không có implementer để so `diversity`. Bước `review` không cần biết điều này; chỉ thẻ reviewer (§5) ghi số nhận xét thay cho "đạt / không đạt".
+- Ngoài: reviewer ghi file; review từng commit riêng; đăng nhận xét lên GitHub (F10 R21–R24).
 
 ## 3. User story
 - Là tác giả workflow, tôi muốn sau khi test pass thì GPT review; có finding major thì quay về implementer.
@@ -74,8 +75,8 @@ on_fail: { goto: code, max_attempts: 3, feedback: findings }
 - R7. Codex: sandbox read-only cả ở thread và config, `approvalPolicy: never`, không mạng, không web search; event `error` cấp stream không kết thúc lượt (bài học PoC).
 - R8. Reviewer không có quyền thay đổi gì; mọi tool ghi bị từ chối và ghi `tool_blocked`.
 - R9. **Finding đã xử lý chưa** (Jev, điểm `review.finding_resolved`, F14 R14):
-  - Trước vòng review sau, mỗi finding đang mở được hỏi "diff mới đã xử lý finding này chưa?". Mỗi finding một request, một câu `noul`; tối đa **10 câu mỗi vòng review**, tính chung với câu hỏi cặp trùng ở R5: hỏi finding trước, nặng trước, rồi mới tới cặp trùng. Finding quá trần, hoặc Jev tắt hay hết ngân sách → coi như chưa xử lý, vẫn gửi cho reviewer. state = task + finding + hunk diff của đúng file.
-  - Điểm ở `active` và `p ≥ 0.9` (ADR-010) → finding chuyển `marked_resolved` (trạng thái tạm), hiện nhãn "có vẻ đã xử lý (Jev 0.93)" và **không** đưa vào mục "findings đang mở" trong prompt reviewer; `decisions.subject = ('finding', id)`. Trạng thái này ghi cùng kết quả của bước, nên nhãn thấy sau khi review xong. Còn lại giữ nguyên.
+  - Trước vòng review sau, mỗi finding đang mở được hỏi "diff mới đã xử lý finding này chưa?". Mỗi finding một request, một câu `noul`; tối đa **10 câu mỗi vòng review**, tính chung với câu hỏi cặp trùng ở R5: hỏi finding trước, nặng trước, rồi mới tới cặp trùng. Finding quá trần, hoặc Jev tắt, hết ngân sách, lỗi hay hết giờ → coi như chưa xử lý, vẫn gửi cho reviewer; gặp một trong bốn trường hợp đó thì thôi hỏi tới hết vòng. state = task + finding + hunk diff của đúng file.
+  - Điểm ở `active` và `p ≥ 0.9` (ADR-010) → finding chuyển `marked_resolved` (trạng thái tạm), hiện nhãn "có vẻ đã xử lý (Jev 0.93)" và **không** đưa vào mục "findings đang mở" trong prompt reviewer; `decisions.subject = ('finding', id)`. Trạng thái này ghi cùng kết quả của bước, nên nhãn thấy sau khi review xong. Reviewer không cho ra kết quả (lỗi, bị dừng) → không đánh dấu, lần chạy sau hỏi lại. Còn lại giữ nguyên.
   - Ban đầu điểm ở `shadow` (ADR-010): Jev vẫn được hỏi và ghi lại để eval, trạng thái finding không đổi.
   - Vòng review sau chốt: reviewer không báo lại → `resolved`; báo lại → `reopened` (số liệu này dùng cho eval Jev).
   - Reviewer vẫn đọc **toàn bộ** diff và có thể mở lại finding. Verdict cuối luôn do reviewer quyết.
