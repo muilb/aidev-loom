@@ -1,4 +1,4 @@
-// Số byte JS + CSS mà app nạp lúc mở (T-05-64; trần đề xuất ở #1138): khung, màn được mở lại và chữ của một ngôn ngữ. App mở lại màn dùng lần
+// Số byte JS + CSS mà app nạp lúc mở (T-05-64, ADR-039): khung, màn được mở lại và chữ của một ngôn ngữ. App mở lại màn dùng lần
 // trước (F16 R10), nên lấy màn nặng nhất và ngôn ngữ nặng nhất. Đọc `manifest.json` của Vite nên không phụ thuộc tên tệp đã băm.
 // Mọi phần tải bằng `import()` phải có tên ở một trong các danh sách dưới đây. Phần lạ là lỗi: nếu không, dời code sang tải sau
 // thì số nhỏ đi dù người dùng vẫn phải chờ phần đó.

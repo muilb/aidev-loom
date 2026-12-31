@@ -5,7 +5,7 @@ import { afterAll, describe, expect, it } from 'vitest';
 import { countLines, isTestFile } from '../lib/files.ts';
 import { scanText } from '../secret-scan.ts';
 import { DEFERRED, MANIFEST, SCREENS, WITH_SCREEN } from '../lib/opening-size.ts';
-import { PACKAGE_LOC_BUDGETS, RENDERER_BUNDLE_BUDGET, RENDERER_OPENING_BUDGET, hasRendererBuild, measure } from '../size-check.ts';
+import { PACKAGE_LOC_BUDGETS, RENDERER_BUNDLE_BUDGET, RENDERER_OPENING_BUDGET, hasRendererBuild, measure, unmeasured } from '../size-check.ts';
 import { loadSpec, parseFeatureSpec, parseInvs, trace } from '../trace-check.ts';
 
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'aidev-gates-'));
@@ -185,6 +185,13 @@ describe('size-check', () => {
       const room = RENDERER_OPENING_BUDGET - (SHELL_AND_JA - SIZES.shell) - own;
       expect(shell(room)).toEqual([]);
       expect(shell(room + 1)).toEqual([expect.stringContaining(`Nạp lúc mở app ${RENDERER_OPENING_BUDGET + 1} B > ${RENDERER_OPENING_BUDGET} B (nặng nhất: ${WORKFLOWS}`)]);
+    });
+
+    it('có bản build mà thiếu manifest → lỗi, không bỏ qua trần lúc mở app; chưa build thì không bắt', () => {
+      expect(unmeasured(run('open-no-manifest', null), false)).toEqual([expect.stringContaining(`thiếu ${MANIFEST}`)]);
+      expect(unmeasured(run('open-manifest', base), true)).toEqual([]);
+      const none = { rendererBundleBytes: null, rendererOpening: null };
+      expect([unmeasured(none, false), unmeasured(none, true)]).toEqual([[], ['vite build xong nhưng không thấy apps/ui/dist']]);
     });
 
     it('phần tải sau chưa có trong danh sách → lỗi nêu tên, không in số nhỏ hơn thật', () => {

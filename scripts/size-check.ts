@@ -12,7 +12,7 @@ import { createRequire } from 'node:module';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { IGNORED_DIRS, countLines, isTestFile, walk } from './lib/files.ts';
-import { type OpeningSize, openingSize } from './lib/opening-size.ts';
+import { MANIFEST, type OpeningSize, openingSize } from './lib/opening-size.ts';
 
 export const UI_DIR = 'apps/ui';
 
@@ -188,6 +188,12 @@ export function buildRenderer(root: string): void {
   });
 }
 
+/** Trần không đo được thì phải đỏ, không im lặng. `built`: cổng vừa tự chạy `vite build`. */
+export function unmeasured(r: Pick<SizeReport, 'rendererBundleBytes' | 'rendererOpening'>, built: boolean): string[] {
+  if (r.rendererBundleBytes === null) return built ? ['vite build xong nhưng không thấy apps/ui/dist'] : [];
+  return r.rendererOpening === null ? [`Không đo được phần nạp lúc mở app: bản build thiếu ${MANIFEST}, chạy \`vite build --manifest\` (ADR-039)`] : [];
+}
+
 function main(): void {
   const root = process.cwd();
   const build = hasRendererBuild(root) && !process.argv.includes('--no-build');
@@ -200,7 +206,7 @@ function main(): void {
     }
   }
   const r = measure(root);
-  if (build && r.rendererBundleBytes === null) r.errors.push('vite build xong nhưng không thấy apps/ui/dist');
+  r.errors.push(...unmeasured(r, build));
   console.log('Chỉ số sức khỏe (03 §6):');
   console.log('  LOC theo package (ADR-014 §4):');
   for (const p of r.packages) console.log(`    ${p.pkg}: ${p.loc === null ? 'chưa có' : p.loc} / ${p.budget}`);
