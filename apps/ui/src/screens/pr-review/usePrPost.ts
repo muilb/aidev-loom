@@ -13,7 +13,7 @@ export interface PostInput {
   allowPrHead: string | null;
 }
 
-export function usePrPost(sessionId: Id, onPosted: () => void) {
+export function usePrPost(sessionId: Id, onDone: (result: 'posted' | 'found') => void) {
   const engine = useEngine();
   const draft = useQuery({
     queryKey: ['pr.review.draft', sessionId], queryFn: () => engine.call('pr.review.draft', { sessionId }),
@@ -24,8 +24,7 @@ export function usePrPost(sessionId: Id, onPosted: () => void) {
       engine.call('pr.review.post', {
         sessionId, items: items.map(({ id, text }) => ({ id, text })), summary, postId, previewHash: await sha256(prReviewHashInput(shown)), ...(allowPrHead !== null && { allowPrHead }),
       }),
-    // `found`: bản đã lên PR là của lần trước; chữ vừa sửa thì chưa đăng, nên giữ lại.
-    onSuccess: ({ result }) => void (result === 'posted' && onPosted()),
+    onSuccess: ({ result }) => onDone(result),
     onError: () => void draft.refetch(),
   });
   return { draft, post };
