@@ -7,8 +7,8 @@ import { Tabs } from 'radix-ui';
 import { useId } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ScreenHead } from '../../components/ScreenHead.tsx';
+import { TimeText } from '../../components/TimeText.tsx';
 import { UnsavedMark } from '../../components/UnsavedMark.tsx';
-import { dateTimeFormat } from '../../i18n/day.ts';
 import { useShell } from '../../shell/context.tsx';
 import { useDraftsIn } from '../../shell/drafts.ts';
 import { openProjectWindowFn } from '../../shell/window-bridge.ts';
@@ -45,14 +45,14 @@ function HealthNotes({ project: { health } }: { project: Project }) {
 
 /** Badge và lời nhắc đang hiện là bản cũ: đang đọc lại, hay đọc lại không được. Đọc xong thì không cần nói gì. */
 function HealthReading({ reading, readAt, errorCode }: HealthRead) {
-  const { t, i18n } = useTranslation('f12');
+  const { t } = useTranslation('f12');
   return (
     <span>
       {reading ? t('projects.healthRead.reading') : errorCode && <span role="alert">{t('projects.healthRead.failed', { code: errorCode })}</span>}
       {(reading || errorCode) && readAt !== null && (
         <>
           {' '}
-          {t('projects.healthRead.at')} <time dateTime={new Date(readAt).toISOString()}>{dateTimeFormat(i18n.language).format(readAt)}</time>.
+          {t('projects.healthRead.at')} <TimeText at={readAt} />.
         </>
       )}
     </span>

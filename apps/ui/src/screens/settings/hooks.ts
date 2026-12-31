@@ -71,6 +71,8 @@ const jevReads = (qc: QueryClient) => qc.getQueryState(JEV_STATUS_KEY)?.dataUpda
 
 /** Vừa lưu cài đặt Jev: kết quả kiểm khoá đang có thuộc cài đặt cũ, bỏ và kiểm lại. */
 export function recheckJev(qc: QueryClient): void {
+  // Không ai theo dõi mốc này: giữ lâu bằng kết quả, để kết quả cũ không hiện lại khi mốc bị dọn.
+  qc.setQueryDefaults(JEV_READS_BEFORE_SAVE, { gcTime: Infinity });
   qc.setQueryData(JEV_READS_BEFORE_SAVE, jevReads(qc));
   void qc.invalidateQueries({ queryKey: JEV_STATUS_KEY });
 }
@@ -78,11 +80,12 @@ export function recheckJev(qc: QueryClient): void {
 /**
  * `decisions.status` của màn Jev (F12 R18). Mỗi lần đọc là một lần gọi mạng để kiểm khoá, nên mở màn thì hiện ngay kết quả lần trước (`shown`)
  * kèm giờ đọc, rồi đọc lại phía sau. Kết quả đọc trước lần lưu cài đặt gần nhất, hay lần đọc cuối bị lỗi → `shown` vắng.
+ * Rời màn bao lâu thì kết quả vẫn còn, vì thanh trạng thái luôn theo dõi cùng khoá (`useJevStatus`).
  */
 export function useJevConnection() {
   const engine = useEngine();
   const qc = useQueryClient();
-  const q = useQuery({ queryKey: JEV_STATUS_KEY, queryFn: () => engine.call('decisions.status', {}), refetchOnMount: 'always', gcTime: Infinity });
+  const q = useQuery({ queryKey: JEV_STATUS_KEY, queryFn: () => engine.call('decisions.status', {}), refetchOnMount: 'always' });
   const current = jevReads(qc) > (qc.getQueryData<number>(JEV_READS_BEFORE_SAVE) ?? 0);
   return { q, shown: q.isSuccess && current ? q.data : undefined };
 }

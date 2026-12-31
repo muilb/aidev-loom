@@ -7,6 +7,7 @@ import type { UseInfiniteQueryResult } from '@tanstack/react-query';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { CopyText } from '../../../components/CopyText.tsx';
+import { TimeText } from '../../../components/TimeText.tsx';
 import type { OpenTarget } from '../../../components/approval/blocks.tsx';
 import { toApiError } from '../../../engine/transport.ts';
 import { intlLocale, isLanguage } from '../../../i18n/i18n.ts';
@@ -44,7 +45,7 @@ function EventRow({ e, fmt, onShowCard, reveal }: EventRowProps) {
   return (
     <tr ref={row} className={`ev-row ev-${e.type}`} data-event={e.id} {...(reveal !== null && { tabIndex: -1, 'aria-current': true })}>
       <td className="ev-time">
-        <time dateTime={new Date(e.ts).toISOString()}>{fmt.format(e.ts)}</time>
+        <TimeText at={e.ts} format={fmt} />
       </td>
       <td>
         <code>{e.type}</code>

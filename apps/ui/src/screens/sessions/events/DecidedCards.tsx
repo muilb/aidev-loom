@@ -2,6 +2,7 @@
 // event không kéo theo một loạt lần đọc. Chỉ gồm thẻ của các event đã tải.
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { TimeText } from '../../../components/TimeText.tsx';
 import type { OpenTarget } from '../../../components/approval/blocks.tsx';
 import { DecidedApproval } from './DecidedApproval.tsx';
 import type { DecidedCardRef } from './model.ts';
@@ -24,7 +25,7 @@ function CardRow({ card, fmt, show, onOpen }: { card: DecidedCardRef; fmt: Intl.
     <li>
       <details open={open} onToggle={(e) => setOpen(e.currentTarget.open)} data-approval={card.approvalId}>
         <summary ref={summary}>
-          <time dateTime={new Date(card.ts).toISOString()}>{fmt.format(card.ts)}</time>
+          <TimeText at={card.ts} format={fmt} />
           {kind !== null && ` · ${t(`f16:needsYou.kind.${kind}`)}`}
           {decision !== null && ` · ${decision === 'submit' ? t('events.submitted') : t(`f09:decided.${decision}`)}`}
         </summary>

@@ -5,6 +5,7 @@
 import type { AuditEventView } from '@aidev/contracts';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { TimeText } from '../../components/TimeText.tsx';
 import { toApiError } from '../../engine/transport.ts';
 import { intlLocale, isLanguage } from '../../i18n/i18n.ts';
 import { EventDecision } from '../sessions/decisions/DecisionPanels.tsx';
@@ -80,7 +81,7 @@ function Row({ e, fmt, onSession, onOpen }: { e: AuditEventView; fmt: Intl.DateT
   return (
     <tr className={`au-row au-${e.type}`}>
       <td className="au-time">
-        <time dateTime={new Date(e.ts).toISOString()}>{fmt.format(e.ts)}</time>
+        <TimeText at={e.ts} format={fmt} />
       </td>
       <td>
         <Actor e={e} />

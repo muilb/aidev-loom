@@ -7,9 +7,9 @@ import { AlertDialog } from 'radix-ui';
 import { useId, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { DialogFrame } from '../../components/DialogFrame.tsx';
+import { TimeText } from '../../components/TimeText.tsx';
 import { useEngine } from '../../engine/EngineProvider.tsx';
 import { toApiError } from '../../engine/transport.ts';
-import { dateTimeFormat } from '../../i18n/day.ts';
 import { intlLocale, isLanguage } from '../../i18n/i18n.ts';
 import { Columns } from './Columns.tsx';
 import { useJevConnection } from './hooks.ts';
@@ -125,7 +125,7 @@ function Usage({ status }: { status: DecisionsStatus }) {
 /** `settings` = cài đặt đang lưu; đổi cài đặt thì kết quả thử cũ bị bỏ (`key`). */
 /** Hai cột của nhóm Jev; `children` là form cài đặt, nằm dưới thẻ kết nối. */
 export function JevStatus({ settings, unsaved, children }: { settings: DecisionsAppSettings; unsaved: boolean; children: ReactNode }) {
-  const { t, i18n } = useTranslation('f12');
+  const { t } = useTranslation('f12');
   const id = useId();
   const { q, shown } = useJevConnection();
   const disabled = unsaved ? 'unsaved' : q.data?.key === 'missing' ? 'noKey' : null;
@@ -139,7 +139,7 @@ export function JevStatus({ settings, unsaved, children }: { settings: Decisions
               {shown && <KeyState status={shown} />}
               {shown ? (
                 <p className="st-hint">
-                  {t('jev.connection.checkedAt')} <time dateTime={new Date(q.dataUpdatedAt).toISOString()}>{dateTimeFormat(i18n.language).format(q.dataUpdatedAt)}</time>.
+                  {t('jev.connection.checkedAt')} <TimeText at={q.dataUpdatedAt} />.
                   {q.isFetching && ` ${t('jev.connection.rechecking')}`}
                 </p>
               ) : (

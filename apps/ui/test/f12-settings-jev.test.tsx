@@ -3,7 +3,7 @@
 import { ApiFailure, DEFAULT_DECISIONS_APP_SETTINGS, apiError, type DecisionsAppSettings, type DecisionsStatus } from '@aidev/contracts';
 import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { FakeHandlers } from '../src/dev/fake-engine.ts';
 import { createFakeJev } from '../src/screens/settings/fake-jev.ts';
 import { checkJev, keyEnvReason, looksLikeKey, usesOtherKeyEnv, withProfile } from '../src/screens/settings/jev-model.ts';
@@ -134,6 +134,32 @@ describe('Settings › Jev: trạng thái khoá và lượng dùng (T-12-39)', (
     expect(within(again).queryByText('Khoá dùng được')).toBeNull();
     release();
     expect(await within(again).findByText('Khoá dùng được')).toBeTruthy(); // kết quả giống hệt lần trước vẫn hiện lại
+  });
+
+  it.each([false, true])('T-16-65: quay lại sau hơn 5 phút → kết quả lần trước vẫn hiện ngay; vừa lưu cài đặt (%s) thì không', async (saved) => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      let gate: Promise<void> | null = null;
+      let release = () => {};
+      const base = createFakeJev(() => ({ decisions: SAVED }) as never).handlers['decisions.status'];
+      const env = await open({ over: { 'decisions.status': async () => (await gate, { ...base(), key: 'ok' as const }) } });
+      gate = new Promise((r) => (release = r));
+      if (saved) {
+        env.type('Thời gian chờ (giây)', '20');
+        await env.user.click(env.save());
+        await within(env.connection).findByText('Đang kiểm tra khoá…');
+      }
+      await env.user.click(screen.getByRole('button', { name: 'Giới hạn' }));
+      await waitFor(() => expect(screen.queryByRole('region', { name: 'Kết nối' })).toBeNull());
+      await act(() => vi.advanceTimersByTimeAsync(6 * 60_000));
+      await env.user.click(screen.getByRole('button', { name: 'Jev' }));
+      const again = await screen.findByRole('region', { name: 'Kết nối' });
+      expect(within(again).queryByText('Khoá dùng được') === null).toBe(saved);
+      release();
+      expect(await within(again).findByText('Khoá dùng được')).toBeTruthy();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('F12 R18: bảng lượng dùng theo ngày / tháng (lần gọi, token vào); NFR-10 đổi JA ngay', async () => {
