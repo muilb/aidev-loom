@@ -4,7 +4,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { DecisionAsk } from '@aidev/contracts';
 import { EVAL_POINTS } from '@aidev/service-decisions';
-import { scopeDriftOf, stillOpen } from '@aidev/steps';
+import { samePairs, scopeDriftOf, stillOpen } from '@aidev/steps';
 import { describe, expect, it } from 'vitest';
 import { parseEvalDataset } from '../src/decide-eval.ts';
 
@@ -35,6 +35,16 @@ describe('dataset eval (T-14-12)', () => {
     await stillOpen(ctx as unknown as Parameters<typeof stillOpen>[0], [{ id: 'F1', source: 'review', ...finding }], { text: diff, truncated: false });
     expect(asked[0]?.question).toEqual(EVAL_POINTS['review.finding_resolved']?.question);
     const [example] = parseEvalDataset('review.finding_resolved', JSON.stringify({ expected: true, state: { task: 'việc', finding, diff } }));
+    expect(example?.state).toEqual(asked[0]?.state);
+  });
+
+  it('AC-14-15: câu hỏi và state của review.same_finding trùng với bước review gửi', async () => {
+    const asked: DecisionAsk[] = [];
+    const ctx = { signal: new AbortController().signal, decide: { ask: (a: DecisionAsk) => (asked.push(a), Promise.resolve({ kind: 'failed' })) } };
+    const [a, b] = [{ file: 'a.ts', line: 1, severity: 'major', message: 'lỗi' }, { file: 'a.ts', line: 4, severity: 'minor', message: 'khác lời' }] as const;
+    await samePairs(ctx as unknown as Parameters<typeof samePairs>[0], { findings: [{ source: 'review', ...a }, { source: 'review', ...b }], unsure: [[0, 1]] }, 1, () => 'claude');
+    expect(asked[0]?.question).toEqual(EVAL_POINTS['review.same_finding']?.question);
+    const [example] = parseEvalDataset('review.same_finding', JSON.stringify({ expected: true, state: { finding_a: { reviewer: 'claude', ...a }, finding_b: { reviewer: 'claude', ...b } } }));
     expect(example?.state).toEqual(asked[0]?.state);
   });
 

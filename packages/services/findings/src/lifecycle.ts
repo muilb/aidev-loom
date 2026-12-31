@@ -39,18 +39,35 @@ export function existing(db: Db, sessionId: string, f: Finding, fp: string): Row
   return byId ?? kept(db, db.prepare('SELECT id, state FROM findings WHERE session_id = ? AND fingerprint = ?').get<Row>(sessionId, fp));
 }
 
-/** Ghi một lần báo. `top`: mức nặng nhất đã thấy của từng finding trong step run này; dòng và mức của finding theo lần báo nặng nhất. */
-function record(db: Db, sr: StepRunRow, f: ReportedFinding, top: Map<string, number>, now: number): void {
+/** Finding được giữ mà `sameAs` trỏ tới; đã ghi trước trong cùng lần chạy nên tìm được cả finding mới. */
+function keeperOf(db: Db, sessionId: string, sameAs: string | undefined): Row | undefined {
+  if (sameAs === undefined) return undefined;
+  return kept(db, db.prepare('SELECT id, state FROM findings WHERE session_id = ? AND (id = ? OR fingerprint = ?)').get<Row>(sessionId, sameAs, sameAs));
+}
+
+/** Ghi một lần báo. Có `sameAs` (F07 R5) → finding này thành `merged_into`, lần báo tính cho finding được giữ. `top`: mức nặng nhất đã thấy của từng finding trong step run này; dòng và mức của finding theo lần báo nặng nhất. */
+function record(db: Db, sr: StepRunRow, { sameAs, ...f }: ReportedFinding, top: Map<string, number>, now: number): void {
   const fp = fingerprint(f.source, f.file, f.message);
-  const cur = existing(db, sr.sessionId, f, fp);
+  const own = existing(db, sr.sessionId, f, fp);
+  const keeper = keeperOf(db, sr.sessionId, sameAs);
+  const into = keeper === undefined || keeper.id === own?.id ? null : keeper.id;
+  const insert = (): string => {
+    const id = newId(now);
+    db.prepare(
+      `INSERT INTO findings (id, session_id, fingerprint, file, line, severity, message, source, state, merged_into, first_seen_run, last_seen_run, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    ).run(id, sr.sessionId, fp, f.file, f.line, f.severity, f.message, f.source, into === null ? 'open' : 'merged_into', into, sr.id, sr.id, now, now);
+    return id;
+  };
+  if (into !== null) {
+    if (!own) insert();
+    else db.prepare("UPDATE findings SET state = 'merged_into', merged_into = ?, updated_at = ? WHERE id = ?").run(into, now, own.id);
+  }
+  const cur = into === null ? own : keeper;
   const rank = FINDING_SEVERITIES.indexOf(f.severity);
   let id: string;
   if (!cur) {
-    id = newId(now);
-    db.prepare(
-      `INSERT INTO findings (id, session_id, fingerprint, file, line, severity, message, source, state, first_seen_run, last_seen_run, created_at, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'open', ?, ?, ?, ?)`,
-    ).run(id, sr.sessionId, fp, f.file, f.line, f.severity, f.message, f.source, sr.id, sr.id, now, now);
+    id = insert();
   } else {
     id = cur.id;
     const reopen = REOPEN.has(cur.state);
@@ -103,7 +120,8 @@ export function findingsWrite(sr: StepRunRow, reported: readonly ReportedFinding
     const t = now();
     const seen = new Map<string, number>();
     markResolved(db, sr, t);
-    for (const f of reported) record(db, sr, f, seen, t);
+    // Finding được giữ ghi trước, để finding trùng có chỗ trỏ tới.
+    for (const f of [...reported.filter((r) => r.sameAs === undefined), ...reported.filter((r) => r.sameAs !== undefined)]) record(db, sr, f, seen, t);
     if (scope === 'full') resolveMissing(db, sr, seen, null, t);
     else if (scope !== 'partial') resolveMissing(db, sr, seen, new Set(scope.covered), t);
     return 'ok';
