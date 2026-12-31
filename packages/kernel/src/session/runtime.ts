@@ -2,7 +2,7 @@
 // resolve agent (luồng B, F12 T-12-05), … Engine-host gắn một lần lúc khởi động bằng `attachRuntime(services, rt)`;
 // chưa gắn → module không đăng ký handler (engine chỉ có `ping`). Kernel chỉ biết interface (01 §3.1).
 import type {
-  AgentRef, AgentRole, AgentStep, ApiFailure, DecisionGateway, GitConfigEnforceResult, GitConfigSnapshot, FromPrInput, GuardDef, Locale, MemoryUsageTotals, PrStart, RoleAssignment, RoleDefinition, ResolveSkipReason, SessionBase,
+  AgentRef, AgentRole, AgentStep, ApiFailure, DecisionGateway, GitConfigEnforceResult, GitConfigSnapshot, FromPrInput, GuardDef, Id, Locale, MemoryUsageTotals, PrStart, RoleAssignment, RoleDefinition, ResolveSkipReason, SessionBase,
   StepGatewayAt, StepGateways, TeamConstraints,
   BudgetSettings, QueueReason, TrustCommand, Workflow, WorkflowSource, WorkspacePin,
 } from '@aidev/contracts';
@@ -295,9 +295,18 @@ export interface ProjectGate {
 /** PR mà session bắt đầu từ đó, chưa có commit cấu hình. */
 export type PrTarget = Omit<PrStart, 'configSha'>;
 
-/** Kiểm PR người dùng đã xem trước khi tạo session (F10 R17–R20): đọc lại ở GitHub, khác bản đã xem → ném `ApiFailure`. */
+/** Mở PR người dùng đã xem trước khi tạo session (F10 R17–R20): đọc lại ở GitHub, khác bản đã xem → ném `ApiFailure`. */
 export interface PrSourcePort {
-  open(req: { projectId: string; fromPr: FromPrInput }): Promise<PrTarget>;
+  open(req: { projectId: string; fromPr: FromPrInput }): Promise<OpenedPr>;
+}
+
+/** PR đã đọc lại một lần; các bước sau dùng đúng dữ liệu đó, không đọc GitHub nữa. */
+export interface OpenedPr {
+  target: PrTarget;
+  /** Luật của R20 trên bản workflow sẽ chạy, chỉ biết được sau khi chốt commit cấu hình. Không được → ném `ApiFailure`. */
+  check(workflow: Workflow): void;
+  /** Giữ file chữ của PR thành bản nháp đính kèm (F18), trả mã. Lõi gọi sau mọi phép kiểm; tạo session hỏng thì lõi bỏ bản nháp. */
+  keep(): Id;
 }
 
 export interface ProjectGatePinRequest {

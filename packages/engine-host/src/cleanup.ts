@@ -20,7 +20,13 @@ export interface CleanupDeps {
 
 export function cleanupPort(d: CleanupDeps): CleanupPort {
   /** Worktree đã gỡ xong; ref chưa bỏ được thì lần dọn sau bỏ. */
-  const sweep = (repo: string) => d.workspace.dropPrHeads({ repo, keep: d.prHeads() }).catch((err: unknown) => d.onError?.(err));
+  const sweep = async (repo: string) => {
+    try {
+      await d.workspace.dropPrHeads({ repo, keep: d.prHeads() });
+    } catch (err) {
+      d.onError?.(err);
+    }
+  };
   const halves = (repo: string) => (d.worktreesDir === undefined ? [] : halfWorktreesIn(d.worktreesDir, repo));
   return {
     async namespace({ repo, configured }) {

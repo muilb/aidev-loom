@@ -1,6 +1,6 @@
 // Session bắt đầu từ một PR (F10 R18, T-10-57): engine thật, git thật, remote bare có `refs/pull/7/head`. Phần đọc GitHub (T-10-58) là bản giả.
 import path from 'node:path';
-import type { WorkspacePin } from '@aidev/contracts';
+import type { SessionDetail, WorkspacePin } from '@aidev/contracts';
 import { runtimeOf } from '@aidev/kernel';
 import { expect, it } from 'vitest';
 import { boot, commit, DIR, FIX, flow, git } from './project-engine.ts';
@@ -31,7 +31,12 @@ async function setup() {
   git(other, 'push', '-q', 'origin', 'release');
   const rt = runtimeOf(t.engine().services);
   if (!rt) throw new Error('engine chưa gắn runtime');
-  rt.prSource = { open: async ({ fromPr: { prUrl, headSha } }) => ({ prUrl, number: 7, headSha, targetBranch: 'release', fork: false }) };
+  rt.prSource = {
+    async open({ fromPr: { prUrl, headSha } }) {
+      const { attachment } = await t.ok<{ attachment: { id: string } }>('command', 'attachment.add', { name: 'pr.txt', data: new TextEncoder().encode('chữ của PR') });
+      return { target: { prUrl, number: 7, headSha, targetBranch: 'release', fork: false }, check: () => undefined, keep: () => attachment.id };
+    },
+  };
   const from = (headSha = first) => ({ fromPr: { prUrl: 'https://github.com/a/b/pull/7', headSha, contentHash: '0'.repeat(64), excluded: [] } });
   const row = (id: string) => {
     const r = t.engine().services.db.prepare('SELECT workspace_pin_json AS p, workspace_json AS w FROM sessions WHERE id = ?').get<{ p: string; w: string | null }>(id);
@@ -55,6 +60,8 @@ it('AC-10-45, AC-10-46: code ở commit cuối của PR, so với điểm rẽ; 
     baseSha: t.release, baseBranch: 'release', baseRef: 'origin/release', lfs: false, submodules: false,
     fromPr: { number: 7, headSha: t.first, targetBranch: 'release', configSha: git(t.repo, 'rev-parse', 'origin/main') },
   });
+  const session = await t.ok<SessionDetail>('query', 'session.get', { sessionId: id });
+  expect(session.attachments).toMatchObject([{ kind: 'text', name: 'pr.txt' }]);
   const snap = t.snapshot(id);
   expect([snap.source, snap.title, JSON.stringify(snap.prompts)]).toEqual(['project', 'Bản 1', expect.stringContaining('nội dung 1')]);
   expect(await t.done(id)).toBe('succeeded');
