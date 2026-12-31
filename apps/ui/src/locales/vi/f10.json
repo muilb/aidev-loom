@@ -134,6 +134,7 @@
     "base": "Branch base",
     "pr": "Một PR đang mở",
     "request": "Review PR #{{number}}",
+    "requestOther": "PR #{{number}} をレビュー",
     "claudeOnly": "Review PR đang mở hiện chỉ dùng Claude. Codex tạm chưa dùng được ở đây; các session khác không đổi.",
     "find": "Tìm theo số, tiêu đề, người viết, hoặc dán link PR",
     "listing": "Đang đọc danh sách PR…",

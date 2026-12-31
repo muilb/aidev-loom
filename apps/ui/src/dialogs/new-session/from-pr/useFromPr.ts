@@ -60,8 +60,10 @@ export function useFromPr({ data, draft, request, setRequest, prUrl: initial, wo
   const { t } = useTranslation('f10');
   const { projectId, workflows } = data;
   const autoRequest = (url: string) => t('start.request', { number: numberOf(url) });
-  // Mở sẵn với đúng câu app tự điền ("Chạy lại") thì vẫn là chữ app điền: đổi PR hay bỏ PR thì chữ đó đổi theo.
-  const prefilled = initial !== undefined && { workflowId, ...(request === autoRequest(initial) && { filled: request }) };
+  // Mở sẵn với đúng câu app tự điền ("Chạy lại") thì vẫn là chữ app điền: đổi PR hay bỏ PR thì chữ đó đổi theo. Session có thể tạo lúc app
+  // dùng ngôn ngữ kia, mà chữ của ngôn ngữ đó không nạp, nên câu ấy có sẵn ở `requestOther`.
+  const autoTexts = initial === undefined ? [] : [autoRequest(initial), t('start.requestOther', { number: numberOf(initial) })];
+  const prefilled = initial !== undefined && { workflowId, ...(autoTexts.includes(request) && { filled: request }) };
   const [saved, setSaved] = useDraftState<PrState>(draft, 'pr', { projectId, on: initial !== undefined, prUrl: initial, choices: {}, ...prefilled });
   const state: PrState = saved.projectId === projectId ? saved : { projectId, on: false, choices: {} };
   // Đổi project thì cả yêu cầu app điền cho PR cũ cũng bỏ, không thì session thường chạy với yêu cầu sai. Chưa đọc xong cài đặt thì chưa biết project.
@@ -75,9 +77,8 @@ export function useFromPr({ data, draft, request, setRequest, prUrl: initial, wo
   const [last] = useState(lastPrWorkflow);
   const on = state.on && projectId !== null;
   const { prUrl, choices } = state;
-  const untouched = request.trim() === '' || request === state.filled;
   const fill = (url: string | undefined): Partial<PrState> => {
-    if (!untouched) return {};
+    if (request.trim() !== '' && request !== state.filled) return {};
     const filled = url === undefined ? '' : autoRequest(url);
     setRequest(filled);
     return { filled };

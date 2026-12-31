@@ -130,10 +130,15 @@ describe('Đăng lên PR (T-10-65)', () => {
     await open();
     set({ last: { state: 'unknown', reviewUrl: null }, state: 'merged' });
     await user.click(button('Đăng 2 nhận xét'));
-    await screen.findByText(/^Chưa chắc lần đăng trước đã lên PR\./);
+    await waitFor(() => button('Kiểm tra lại'));
     expect(screen.getByRole('alert').textContent).toMatch(/^Chưa biết GitHub đã nhận hay chưa\./);
+    expect(screen.queryByText(/^Chưa chắc lần đăng trước/)).toBeNull();
+    await user.click(button('Đóng'));
+    await open();
+    await screen.findByText(/^Chưa chắc lần đăng trước đã lên PR\./);
+    expect(screen.queryByRole('alert')).toBeNull();
     expect(screen.queryByRole('button', { name: /^Đăng \d/ })).toBeNull();
-    expect([sent.length, reads()]).toEqual([1, 2]);
+    expect([sent.length, reads()]).toEqual([1, 3]);
     await user.click(button('Kiểm tra lại'));
     await screen.findByText('Lần đăng trước đã lên PR, có 2 nhận xét. App không đăng thêm.');
     screen.getByRole('link', { name: FAKE_REVIEW_URL });
@@ -159,7 +164,8 @@ describe('Đăng lên PR (T-10-65)', () => {
     await user.type(summary(), 'Nhìn chung ổn.');
     set({ last: { state: 'unknown', reviewUrl: null } });
     await user.click(button('Đăng 2 nhận xét'));
-    await screen.findByText(/^Chưa chắc lần đăng trước đã lên PR\./);
+    await screen.findByText(/^Chưa biết GitHub đã nhận hay chưa\./);
+    await waitFor(() => button('Kiểm tra lại'));
     expect(summary().value).toBe('Nhìn chung ổn.');
     if (more) await user.type(summary(), more);
     set({ last: { state: 'posted', reviewUrl: FAKE_REVIEW_URL } });
