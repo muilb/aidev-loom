@@ -57,6 +57,7 @@ export const ReviewRunViewSchema = z.strictObject({
     verdict: output.verdict,
     reviewers: z.array(ReviewerViewSchema).max(REVIEWERS_MAX),
     context: output.context,
+    unseen: output.unseen,
   }).nullable(),
   self: SelfReportViewSchema.optional(),
 });
