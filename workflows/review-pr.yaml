@@ -1,0 +1,17 @@
+# Workflow built-in `review-pr` (02 §3.1, F10 R17–R20, ADR-036): một model đọc phần thay đổi của một PR đang mở và nêu nhận xét.
+# Điểm bắt đầu (PR nào) do người dùng chọn lúc tạo session, không khai báo ở đây. Chỉ đọc: không bước nào ghi file, commit, đẩy hay đăng gì.
+# Ngưỡng để cao vì PR có lỗi vẫn là một lần review chạy xong, không phải session hỏng.
+schema: aidev/workflow@1
+id: review-pr
+title: Review một PR
+description: AI đọc phần thay đổi của một PR và nêu nhận xét. Không sửa, không đăng gì.
+input:
+  request: required
+workspace: worktree
+budget: { tokens: 500000 }
+steps:
+  - id: review
+    uses: review
+    with:
+      criteria_file: prompts/review-pr.md
+      threshold: { max_critical: 1000, max_major: 1000 }
