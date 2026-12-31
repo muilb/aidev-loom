@@ -1,6 +1,6 @@
 // Bảng `pr_review_posts` (F10 R23; T-10-64): mỗi lần bấm "Đăng lên PR" một dòng. Nơi duy nhất ghi bảng này; không có chữ của nhận xét.
 import type { PrReviewDraft } from '@aidev/contracts';
-import type { KernelServices } from '@aidev/kernel';
+import { type KernelServices, newId } from '@aidev/kernel';
 
 export interface PostRow {
   id: string;
@@ -16,12 +16,21 @@ export interface PostRow {
 const COLS = 'id, session_id AS sessionId, pr_url AS prUrl, account, state, review_url AS reviewUrl, finding_ids_json AS idsJson, updated_at AS updatedAt';
 const toRow = ({ idsJson, ...row }: Omit<PostRow, 'findingIds'> & { idsJson: string }): PostRow => ({ ...row, findingIds: JSON.parse(idsJson) as string[] });
 
+/** Phần thời điểm của một ULID; so theo thứ tự chữ. */
+const timeOf = (id: string): string => id.slice(0, 10);
+
 export function createPostStore({ db, events, now }: Pick<KernelServices, 'db' | 'events' | 'now'>) {
   const list = (where: string, param: string): PostRow[] => db.prepare(`SELECT ${COLS} FROM pr_review_posts WHERE ${where} ORDER BY updated_at DESC, rowid DESC`).all<Parameters<typeof toRow>[0]>(param).map(toRow);
+  const of = (sessionId: string): PostRow[] => list('session_id = ?', sessionId);
   return {
     get: (id: string): PostRow | undefined => list('id = ?', id)[0],
     /** Các lần bấm của một session, mới nhất trước. */
-    of: (sessionId: string): PostRow[] => list('session_id = ?', sessionId),
+    of,
+    /**
+     * Có lần đăng xong sau lúc màn chọn mang mã `postId` được đọc (R23): màn đó chưa biết nhận xét nào đã đăng. Gọi ngay trước {@link begin}, không
+     * chờ gì ở giữa, để lần đăng của cửa sổ khác không lọt vào.
+     */
+    postedSince: (sessionId: string, postId: string): boolean => of(sessionId).some((p) => p.state === 'posted' && timeOf(newId(p.updatedAt)) >= timeOf(postId)),
     /** Ghi "đang gửi" trước khi gửi. `false` = session này đang có lần khác chưa xong. Mã của một lần chắc chắn không đăng thì dùng lại được. */
     begin(row: Pick<PostRow, 'id' | 'sessionId' | 'prUrl' | 'account' | 'findingIds'>): boolean {
       return db.prepare(`INSERT INTO pr_review_posts (id, session_id, pr_url, account, state, finding_ids_json, created_at, updated_at)

@@ -44,9 +44,10 @@ function setup() {
     got: [] as { headSha: string; post: PrReviewPost; account: string }[],
     during: async () => {},
     finding: async () => {},
+    reading: async () => {},
   };
   const port: PrPostPort = {
-    state: () => Promise.resolve(github.pr),
+    state: () => github.reading().then(() => github.pr),
     diff: () => Promise.resolve(github.diff),
     async send({ headSha, post }) {
       await github.during();
@@ -197,6 +198,37 @@ describe('AC-10-58: chưa chắc đã đăng', () => {
     release();
     await first;
     expect(await t.post(input)).toEqual({ result: 'found', reviewUrl: LINK, count: 3 });
+    expect(t.github.got).toHaveLength(1);
+  });
+});
+
+describe('R23: hai cửa sổ cùng mở màn chọn', () => {
+  it('cửa sổ kia đã đăng sau lúc màn này đọc PR → không đăng trùng; đọc lại thì thấy "đã đăng" và đăng tiếp được', async () => {
+    const t = setup();
+    const a = await t.seen();
+    const b = await t.seen(['1', '2']);
+    env.clock.t += 1000;
+    await t.post(a.input);
+    expect(await t.refused(b.input)).toBe('preview_changed');
+    expect(t.github.got).toHaveLength(1);
+    env.clock.t += 1000;
+    expect((await t.draft()).items.filter((i) => i.posted)).toHaveLength(3);
+    // Đã thấy nhãn mà vẫn chọn lại thì là ý của người dùng.
+    expect(await t.post((await t.seen(['1'])).input)).toMatchObject({ result: 'posted' });
+  });
+
+  it('cửa sổ kia đăng xong đúng lúc màn này đang hỏi PR → cũng không đăng trùng', async () => {
+    const t = setup();
+    const [a, b] = [await t.seen(), await t.seen()];
+    env.clock.t += 1000;
+    const waiting: (() => void)[] = [];
+    t.github.reading = () => new Promise((resolve) => void waiting.push(resolve));
+    const late = t.refused(b.input);
+    await expect.poll(() => waiting.length).toBe(1);
+    t.github.reading = async () => {};
+    await t.post(a.input);
+    waiting[0]?.();
+    expect(await late).toBe('preview_changed');
     expect(t.github.got).toHaveLength(1);
   });
 });
