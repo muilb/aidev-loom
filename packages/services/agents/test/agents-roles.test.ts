@@ -129,7 +129,7 @@ const WEB = { id: '01HWEB0000000000000000000A', name: 'web-shop', overrides: ['r
 const API = { id: '01HAPX0000000000000000000B', name: 'api', overrides: [] };
 
 /** `.aidev/roles.yaml` giả theo project. */
-function projectFiles(files: Record<string, ProjectRolesRead>): RolesPorts['projectRoles'] {
+function projectFiles(files: Record<string, ProjectRolesRead>): NonNullable<RolesPorts['projectRoles']> {
   return async (id) => files[id] ?? null;
 }
 
@@ -174,6 +174,19 @@ describe('service-agents — roles.list (F12 R6b, R6c, T-12-19)', () => {
       ['01HWEB0000000000000000000A', 'tester', 'base_changed'],
       ['01HAPX0000000000000000000B', 'security-reviewer', 'base_changed'],
     ]);
+  });
+
+  it('T-16-61: cấp app không hỏi file đã commit chưa; chưa có vai trò cấp app nào thì không đọc project nào', async () => {
+    const asked: string[] = [];
+    const files = projectFiles({ [WEB.id]: webRoles, [API.id]: apiRoles });
+    setup({ ...ports, projectRoles: (id) => (asked.push(`đủ ${id}`), files(id)), committedRoles: (id) => (asked.push(id), files(id)) });
+    expect((await env.call('roles.list', {})).errors).toEqual([]);
+    expect(asked).toEqual([]);
+    await env.call('role.save', TESTER);
+    expect((await env.call('roles.list', {})).errors.map((e) => [e.projectId, e.reason])).toEqual([[WEB.id, 'base_changed']]);
+    expect(asked).toEqual([WEB.id, API.id]);
+    await env.call('roles.list', { projectId: WEB.id });
+    expect(asked.at(-1)).toBe(`đủ ${WEB.id}`);
   });
 
   it('AC-12-21: có projectId → vai trò project (nhãn ghi đè, chưa commit); mục đổi base bị bỏ + lỗi; lỗi file kèm lý do', async () => {

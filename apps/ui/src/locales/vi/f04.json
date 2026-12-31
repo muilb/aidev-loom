@@ -11,11 +11,18 @@
     "send": "Gửi",
     "failed": "Không gửi được ({{code}})."
   },
+  "draft": {
+    "button": "Soạn thẻ",
+    "hint": "Nhờ agent viết thẻ nháp từ câu này, hoặc từ những gì vừa nói nếu ô trống. Bạn xem lại rồi mới tạo thẻ.",
+    "left": "Soạn thẻ: còn {{n}} ký tự",
+    "over": "Quá {{n}} ký tự nên chưa soạn thẻ được"
+  },
   "agent": {
     "label": "Provider và model của chat",
     "none": "Chưa chọn",
     "option": "{{provider}} · {{model}}",
     "optionDisabled": "{{provider}} · {{model}} — {{reason}}",
+    "reading": "Đang đọc danh sách model…",
     "switching": "Đang đổi agent…",
     "nextTurn": "Áp dụng từ lượt sau.",
     "failed": "Không đổi được model ({{code}}).",

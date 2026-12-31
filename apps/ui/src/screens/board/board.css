@@ -201,6 +201,10 @@
   background: var(--surface);
 }
 
+.bd-menu-hint {
+  display: block;
+}
+
 .bd-menu > [data-disabled] {
   color: var(--fg-muted);
 }
