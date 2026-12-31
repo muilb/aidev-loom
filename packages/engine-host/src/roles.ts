@@ -3,7 +3,7 @@
 // vai trò dùng trong workflow (`service-workflow-catalog`). service-agents không import các package đó (ADR-013 §3).
 import { stepRoleUses, ApiFailure } from '@aidev/contracts';
 import { type KernelRuntime, type KernelServices, type ProjectGate, type ReadScopeInfo, teamReadScope } from '@aidev/kernel';
-import { loadProjectLayer, type ProjectAgentConfig, type RolesPorts } from '@aidev/service-agents';
+import { loadProjectLayer, type ProjectAgentConfig, type ProjectRolesRead, type RolesPorts } from '@aidev/service-agents';
 import { ConfigIssues, type ConfigGitPort, ROLES_YAML, configRef, parseRoles, readTeamConstraints } from '@aidev/service-config';
 import { createProjectReadScope, createProjectStore } from '@aidev/service-project';
 import { createSettingsStore } from '@aidev/service-settings';
@@ -36,22 +36,25 @@ export function projectRolesReader(services: Pick<KernelServices, 'db'>, { confi
   };
 }
 
-export function rolesPorts(services: Pick<KernelServices, 'db'>, deps: RolesPortsDeps): RolesPorts & Required<Pick<RolesPorts, 'projectRoles'>> {
+export function rolesPorts(services: Pick<KernelServices, 'db'>, deps: RolesPortsDeps): RolesPorts & Required<Pick<RolesPorts, 'projectRoles' | 'committedRoles'>> {
   const store = createProjectStore(services.db);
   const catalog = deps.workflows ? createWorkflowCatalog({ source: deps.workflows }) : null;
-  const read = projectRolesReader(services, deps, { flagUncommitted: true });
+  const flagged = projectRolesReader(services, deps, { flagUncommitted: true });
+  const committed = projectRolesReader(services, deps);
+  // `roles.list` gộp mọi project: một repo không đọc được chỉ thành lỗi của project đó.
+  const guarded = async (read: Promise<ProjectRolesRead | null>): Promise<ProjectRolesRead | null> => {
+    try {
+      return await read;
+    } catch (err) {
+      deps.onError?.(err);
+      const message = `Không đọc được: ${err instanceof Error ? err.message : String(err)}`.slice(0, 1000);
+      return { items: [], errors: [{ file: ROLES_YAML, path: '', message }], uncommitted: false };
+    }
+  };
   return {
     projects: () => store.active().map((p) => ({ id: p.id, name: p.name, overrides: Object.keys(p.meta.settings.agents.roles) })),
-    // `roles.list` gộp mọi project: một repo không đọc được chỉ thành lỗi của project đó.
-    async projectRoles(projectId, at) {
-      try {
-        return await read(projectId, at);
-      } catch (err) {
-        deps.onError?.(err);
-        const message = `Không đọc được: ${err instanceof Error ? err.message : String(err)}`.slice(0, 1000);
-        return { items: [], errors: [{ file: ROLES_YAML, path: '', message }], uncommitted: false };
-      }
-    },
+    projectRoles: (projectId, at) => guarded(flagged(projectId, at)),
+    committedRoles: (projectId) => guarded(committed(projectId)),
     workflowRoles() {
       try {
         return catalog ? catalog.list().map((e) => stepRoleUses(e.workflow).map((r) => r.role)) : [];

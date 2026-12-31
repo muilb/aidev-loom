@@ -57,6 +57,13 @@ export function stripCredentials(url: string): string {
 
 const SAFE_BRANCH = /^(?!-)(?!.*\.\.)[^\s~^:?*[\\]+$/;
 
+/** Đọc `git config -z`: mỗi mục là khoá, xuống dòng, giá trị; khoá đặt nhiều nơi thì mục cuối có hiệu lực, như `--get`. */
+function identityIn(config: string): GitIdentityInfo | null {
+  const last = (key: string) => config.split('\0').findLast((e) => e.startsWith(`${key}\n`))?.slice(key.length + 1).trim();
+  const [name, email] = [last('user.name'), last('user.email')];
+  return name && email ? { name, email } : null;
+}
+
 export function createRepoInspector(o: RepoInspectorOptions) {
   const { git } = o;
   const mutex = o.mutex ?? new RepoMutex();
@@ -72,9 +79,7 @@ export function createRepoInspector(o: RepoInspectorOptions) {
   };
 
   async function identity(root: string): Promise<GitIdentityInfo | null> {
-    const name = await tryOut(root, ['config', '--get', 'user.name']);
-    const email = await tryOut(root, ['config', '--get', 'user.email']);
-    return name && email ? { name, email } : null;
+    return identityIn((await tryOut(root, ['config', '-z', '--get-regexp', '^user\\.(name|email)$'])) ?? '');
   }
 
   async function remoteDefaultBranch(root: string): Promise<string | null> {

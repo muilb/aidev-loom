@@ -18,6 +18,8 @@ export interface Drafts {
   /** Bản nháp mới, mã mới, từ nội dung **đã qua kiểm và che** của một đính kèm đã gửi (R21). */
   keep(from: Attachment, data: Uint8Array): Attachment;
   get(id: Id): Draft | undefined;
+  /** Nội dung đang giữ: đúng những byte sẽ gửi. */
+  read(id: Id): Uint8Array<ArrayBuffer> | undefined;
   /** Bỏ bản nháp và file của nó; không có thì thôi. */
   remove(id: Id): void;
 }
@@ -46,7 +48,12 @@ export function createDrafts({ dir, newId, onError }: DraftsDeps): Drafts {
   const hold = ({ attachment, data }: Accepted): Attachment => {
     fs.mkdirSync(dir, { recursive: true });
     const file = path.join(dir, attachment.id);
-    fs.writeFileSync(file, data, { flag: 'wx' });
+    try {
+      fs.writeFileSync(file, data, { flag: 'wx' });
+    } catch (err) {
+      drop(file); // ổ đĩa đầy giữa chừng để lại file dở
+      throw err;
+    }
     drafts.set(attachment.id, { attachment, file, hash: createHash('sha256').update(data).digest('hex') });
     return attachment;
   };
@@ -60,6 +67,10 @@ export function createDrafts({ dir, newId, onError }: DraftsDeps): Drafts {
       return hold({ attachment: { ...from, id: newId() }, data });
     },
     get: (id) => drafts.get(id),
+    read(id) {
+      const draft = drafts.get(id);
+      return draft && new Uint8Array(fs.readFileSync(draft.file));
+    },
     remove(id) {
       const draft = drafts.get(id);
       if (!draft) return;

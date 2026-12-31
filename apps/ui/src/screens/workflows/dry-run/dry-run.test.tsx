@@ -334,6 +334,17 @@ describe('Kết quả cũ và câu trả lời về muộn (F05 R7)', () => {
     expect(document.activeElement).toBe(toggle);
   });
 
+  it.each([
+    ['vi', 'Chạy', /^Dừng ở bước ra-soat: kẹt: reviewer báo lại đúng các lỗi của vòng trước\.$/],
+    ['ja', '実行', /行き詰まり: レビュアーが前回と同じ指摘を繰り返しました/],
+  ] as const)('F07 R6, T-05-35: dừng vì kẹt → nói bằng câu, không hiện mã `stuck` (%s)', async (lng, run, text) => {
+    const stuck: ApiOutput<'workflow.dryRun'> = { runs: [{ stepId: 'ra-soat', attempt: 2, result: 'failed' }], end: { state: 'failed', reason: 'stuck' } };
+    const t = await open({ lng, over: { 'workflow.dryRun': () => stuck } });
+    await t.user.click(await screen.findByRole('button', { name: run }));
+    await screen.findByText(text);
+    expect(document.querySelector('.wf-dry-end')?.textContent).not.toContain('stuck');
+  });
+
   it('F05 R7: giao diện tiếng Nhật', async () => {
     const t = await open({ lng: 'ja' });
     await t.user.click(await screen.findByRole('button', { name: '実行' }));
