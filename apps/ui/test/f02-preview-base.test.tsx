@@ -120,7 +120,7 @@ describe('Base trong Xem trước (F02 R6, R7)', () => {
     expect(rest).toEqual([]);
     const controls = [...(left as HTMLElement).querySelectorAll('select, textarea, legend, input[maxlength="200"]')].map((e) => e.closest('fieldset')?.querySelector('legend')?.textContent ?? document.querySelector(`label[for="${e.id}"]`)?.textContent);
     expect([...new Set(controls)]).toEqual(['Project', expect.stringMatching(/^Yêu cầu/), 'Workflow', 'Tham số', 'Tiêu đề']);
-    expect([...(right as HTMLElement).querySelectorAll('legend, h3')].map((e) => e.textContent)).toEqual(['Base', 'Budget', 'Xem trước']);
+    expect([...(right as HTMLElement).querySelectorAll('legend, h3')].map((e) => e.textContent)).toEqual(['Bắt đầu từ', 'Base', 'Budget', 'Xem trước']);
     expect(within(screen.getByRole('region', { name: 'Xem trước' })).getByText('Các bước')).toBeTruthy();
     expect(document.querySelector('.ns-dialog details')).toBeNull();
     for (const name of ['Huỷ', /Bắt đầu/]) expect(screen.getByRole('button', { name }).closest('.ns-body')).toBeNull();

@@ -2,7 +2,7 @@
 // nguyên văn, AC-02-06), budget đặt được (token, phút; ≤ trần; lượt chỉ xem), base và ràng buộc nhóm (R7, `base.tsx`), Jev bật / tắt của project, mức cô lập.
 import { SESSION_BUDGET_HARD_CAP, type AgentResolution, type PreviewNotice, type WorkflowPreview } from '@aidev/contracts';
 import type { TFunction } from 'i18next';
-import { useId } from 'react';
+import { useId, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { CountInput } from '../../components/CountInput.tsx';
 import { UnscopedBadge } from '../../components/UnscopedBadge.tsx';
@@ -143,17 +143,20 @@ export interface PreviewPanelProps {
   budget: Omit<BudgetFormProps, 'preview'>;
   /** Ước lượng token của ảnh đính kèm; null = không có ảnh hoặc chưa có cách tính (F18 R10). */
   imageTokens: number | null;
+  /** Phần "Bắt đầu từ", đứng trên base (R7b). */
+  start?: ReactNode;
   /** null = không có base (không project, hoặc workflow không có worktree). */
   base: BaseFieldProps | null;
 }
 
 /** Cột phải của hộp thoại (F02 §5, T-02-15): base, budget, Xem trước; luôn mở. Base ở ngoài phần dữ liệu để vẫn sửa được khi Xem trước báo lỗi. */
-export function PreviewPanel({ preview, pending, errorCode, budget, imageTokens, base }: PreviewPanelProps) {
+export function PreviewPanel({ preview, pending, errorCode, budget, imageTokens, base, start }: PreviewPanelProps) {
   const { t } = useTranslation('f02');
   const titleId = useId();
   const shown = base?.error === undefined && errorCode === undefined && !pending ? preview : undefined;
   return (
     <div className="ns-col">
+      {start}
       {base && <BaseField {...base} />}
       {(preview ? previewNotices(preview) : []).map((n) => (
         <p key={n} className="ns-warn" role="note">
