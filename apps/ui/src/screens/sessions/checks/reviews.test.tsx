@@ -117,6 +117,17 @@ describe('Thẻ reviewer (F07 §5, T-07-13)', () => {
     expect(screen.queryByRole('alert')).toBeNull();
   });
 
+  it('T-06-64: bước agent tự chấm: chưa đạt thì liệt kê lỗi; đạt nhờ bỏ qua thì nói rõ', async () => {
+    const own = (run: number, state: 'failed' | 'passed', dismissed: boolean) => fakeReviewRun(run, null, { stepId: `soat-${run}`, state, self: { findings: [fakeReviewFinding(2, `lỗi ${run}`, { file: EMAIL, state: dismissed ? 'dismissed' : 'open' })], fallback: false, dismissed } });
+    await setup([own(5, 'passed', true), own(4, 'failed', false)]);
+    const failed = await card(/^soat-4/);
+    within(failed).getByText('Bước này báo chưa đạt');
+    expect(rows(failed)).toEqual([['lớn', `${EMAIL}:2`, 'lỗi 4', 'đang mở']]);
+    const passed = await card(/^soat-5/);
+    within(passed).getByText('Đạt vì mọi lỗi đã được bỏ qua');
+    expect(within(passed).queryByText('Bước này báo chưa đạt')).toBeNull();
+  });
+
   it('JA: thẻ, nhãn, ngữ cảnh', async () => {
     await setup([fakeReviewRun(4, [fakeReviewer(1, findings)])], { lng: 'ja' });
     const one = await card(/^レビュアー1：claude \/ claude-sonnet-x 不合格$/);

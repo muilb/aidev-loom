@@ -10,7 +10,8 @@ import {
 import { breachMessage } from '../budget/index.ts';
 import { createDenyRules, type SessionGuards } from '../guard/index.ts';
 import type { KernelServices } from '../services.ts';
-import type { Publish } from '../session/repo.ts';
+import { pinOf, prSourceRefusal } from '../session/pr-start.ts';
+import { type Publish, requireSessionRow } from '../session/repo.ts';
 import type { KernelRuntime, ProjectInfo, ReadScopeInfo } from '../session/runtime.ts';
 import type { Snapshot } from './snapshot.ts';
 import { type ChatState, chatState, readStepRun, writeChatState, type StepRunRow } from './step-runs.ts';
@@ -23,7 +24,7 @@ import { toolReporter } from './tool-report.ts';
 import { openTranscript, type TranscriptWriter } from './transcript.ts';
 import { partialTextStream, type PartialTextEvent, type PartialTextStream } from './partial.ts';
 import { liveTurn } from './live.ts';
-import { sessionPlugin, type TurnPlugin, turnPlugin } from './turn-plugin.ts';
+import { sessionPlugin, type TurnPlugin, turnPlugin, withRoleInstructions } from './turn-plugin.ts';
 import { type OpenTurn, type OpenTurns, openTurns } from './open-turns.ts';
 import { recordTurn } from './turn-record.ts';
 import { callUsage, sessionBaseline } from './turn-usage.ts';
@@ -118,9 +119,10 @@ function openTurn(d: GatewayDeps, turns: OpenTurns, req: AgentTurnRequest, known
   if (!agent) return failed('internal', `snapshot không có agent cho vai trò ${req.role}`, null);
   const provider = d.rt.providers.get(agent.provider);
   if (!provider) return failed('model_unavailable', `provider ${agent.provider} chưa đăng ký`, agent);
-  const refused = scopeRefusal(scope, provider.manifest);
-  if (refused) return failed('model_unavailable', refused, agent);
   const db = d.services.db;
+  const row = requireSessionRow(db, d.sessionId);
+  const refused = scopeRefusal(scope, provider.manifest) ?? (pinOf(row)?.fromPr ? prSourceRefusal(provider.manifest) : null);
+  if (refused) return failed('model_unavailable', refused, agent);
   const spent = turns.spent();
   if (spent) return failed('budget_exceeded', breachMessage(spent), agent);
   const chat = req.continueSession ? chatState(readStepRun(db, d.stepRun.id)) : null;
@@ -355,7 +357,8 @@ export function createAgentGateway(d: GatewayDeps): AgentGateway {
     return ran ?? failed('aborted', `lượt bị huỷ khi đang chờ lượt ${agent?.provider ?? ''}`, agent);
   };
   return {
-    async run(req) {
+    async run(asked) {
+      const req = withRoleInstructions(d.snapshot, asked);
       const first = await once(req, null);
       if ('ok' in first) return first;
       if (!first.lost || d.signal.aborted || req.signal?.aborted) return notFoundAsInternal(first.result);

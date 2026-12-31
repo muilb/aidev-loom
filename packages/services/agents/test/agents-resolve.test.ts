@@ -65,6 +65,23 @@ describe('service-agents — resolveAgent (02 §7.2, 01 §3.3)', () => {
     expect(impl.resolution.skipped.map((x) => x.reason)).toEqual(['not_logged_in', 'not_logged_in']);
   });
 
+  it('AC-10-63: session bắt đầu từ PR bỏ qua provider chưa khai dùng được, kể cả khi chưa đăng nhập; chỉ có provider đó → không chọn được; session thường không đổi', async () => {
+    const { r, codex } = registry();
+    const base = defaultSettings(['vi-VN']);
+    const settings = { ...base, security: { ...base.security, readScope: 'unrestricted' as const } };
+    const gpt = { provider: 'codex', model: 'default' };
+    const pick = async (chain: { provider: string; model: string }[], fromPr?: boolean) => {
+      const { resolution: x } = await resolveAgent('reviewer', { registry: r, settings, chain, ...(fromPr === undefined ? {} : { fromPr }) });
+      return [x.selected?.provider ?? null, x.skipped.map((s) => [s.ref.provider, s.reason])];
+    };
+    const both = [gpt, { provider: 'claude', model: 'opus' }];
+    expect(await pick(both, true)).toEqual(['claude', [['codex', 'pr_source']]]);
+    expect(await pick([gpt], true)).toEqual([null, [['codex', 'pr_source']]]);
+    expect([await pick(both), await pick(both, false)]).toEqual([['codex', []], ['codex', []]]);
+    codex.authStatus = () => Promise.resolve({ state: 'missing' });
+    expect(await pick([gpt], true)).toEqual([null, [['codex', 'pr_source']]]);
+  });
+
   it('model không có / effort không hỗ trợ / diversity provider; authStatus ném → coi như không rõ (không chặn)', async () => {
     const { r, claude } = registry();
     const s = { ...defaultSettings(['vi-VN']), security: { readScope: 'unrestricted' as const, guards: [] } };

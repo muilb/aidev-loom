@@ -20,14 +20,17 @@ import type { StepRunReason } from './session.ts';
  * dừng sớm vì `lint` fail (F08 R2) báo `['check:lint']` để finding `check:test` cũ giữ nguyên. Vắng = mọi nguồn của
  * bước đã chạy hết. Mảng rỗng = không nguồn nào (không đánh `resolved` finding nào). Bị bỏ qua khi bước bị huỷ hoặc
  * lỗi môi trường (`reason` thuộc nhóm chạy dở): khi đó không finding nào được đánh `resolved`.
+ *
+ * `unseenFindings`: id các finding đang mở mà bước chưa được xem vì danh sách trong prompt bị cắt (F06 R20): không báo lại thì vẫn mở.
  */
 export type StepResult<O = unknown> =
-  | { status: 'passed'; output: O; findings?: readonly Finding[]; coveredSources?: readonly FindingSource[] }
+  | { status: 'passed'; output: O; findings?: readonly Finding[]; coveredSources?: readonly FindingSource[]; unseenFindings?: readonly string[] }
   | {
     status: 'failed';
     reason: StepRunReason;
     findings: readonly Finding[];
     coveredSources?: readonly FindingSource[];
+    unseenFindings?: readonly string[];
     message?: string;
     output?: Partial<O>;
   }
@@ -98,7 +101,7 @@ export interface StepContextPorts {
   human: HumanGateway;
   decide: DecisionGateway;
   memory: MemoryGateway;
-  /** Chỉ bước `review` dùng (F07). */
+  /** Bước `review` (F07); bước `agent` có `changes` chỉ dùng `target`, `seen`, `diff` (F06 R19). */
   review: ReviewGateway;
   artifacts: ArtifactStore;
 }

@@ -1,6 +1,7 @@
 // Trang nạp lười mà tải sẵn được (T-16-63). `lazy` của React luôn hiện chữ "đang tải" ở lần vẽ đầu, kể cả khi mã đã có, và chữ đó đã hiện thì React
 // giữ ít nhất 300 ms. Mã đã tải xong thì trang vẽ thẳng, không qua chữ "đang tải".
-import { type ComponentType, lazy, useState } from 'react';
+import { type ComponentType, useContext, useState } from 'react';
+import { AttemptContext, retryLazy } from '../components/retry-lazy.ts';
 
 /** `preload`: phần nạp lười nằm trong trang đó, tải tiếp ngay sau trang. */
 interface PageModule {
@@ -25,10 +26,11 @@ export function preloadable(load: () => Promise<PageModule>): Preloadable {
         throw err;
       },
     ));
-  const Lazy = lazy(fetchPage);
+  const lazyPage = retryLazy(fetchPage);
   function Page() {
+    const attempt = useContext(AttemptContext);
     // Chọn một lần: đổi giữa chừng thì React dựng lại trang và mất những gì đang gõ.
-    const [Chosen] = useState<ComponentType>(() => ready ?? Lazy);
+    const [Chosen] = useState<ComponentType>(() => ready ?? lazyPage(attempt));
     return <Chosen />;
   }
   return { component: Page, preload: async () => (await fetchPage()).preload?.() };

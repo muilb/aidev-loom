@@ -59,6 +59,8 @@ describe('Lưu bản chưa được xác nhận (INV-21)', () => {
     const dialog = await screen.findByRole('alertdialog', { name: 'Xác nhận và lưu workflow này?' });
     expect(within(dialog).getByRole('region', { name: 'prompts/goc.md' }).textContent).toContain('Prompt của goc⟨U+202E⟩');
     expect(within(dialog).getByRole('region', { name: 'Nội dung YAML' }).textContent).toContain('title: Bản mới');
+    // R12: khung được phép tính từ đúng chữ sẽ lưu.
+    expect((await within(dialog).findByRole('region', { name: 'Workflow này được phép' })).textContent).toContain('Không tạo PR');
     await t.user.click(within(dialog).getByRole('button', { name: 'Chưa lưu' }));
     await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
     expect(t.calls('workflow.save')).toEqual([]);
@@ -97,6 +99,18 @@ describe('Lưu bản chưa được xác nhận (INV-21)', () => {
     await editor();
     await t.user.click(button('Lưu'));
     expect(await screen.findByRole('alertdialog', { name: /Xác nhận và lưu/ })).toBeTruthy();
+  });
+
+  it('INV-21: đang sửa bản chưa xác nhận, trên đĩa đã là bản khác được xác nhận → Giữ rồi Lưu vẫn phải xem', async () => {
+    const t = await open({ workflows: { mine: [textOf('goc', false)] }, chosen: { source: 'user', id: 'goc' } });
+    await edit('Bản goc', 'Đang sửa');
+    t.fake.mine.put('goc', { ...textOf('goc'), prompts: [{ path: 'prompts/goc.md', text: 'khác\n' }] });
+    t.fake.mine.trust('goc');
+    act(() => t.engine.emit('workflows', [{ type: 'workflows_changed', ids: [] }]));
+    await t.user.click(await screen.findByRole('button', { name: 'Giữ bản đang sửa' }));
+    await t.user.click(button('Lưu'));
+    expect((await screen.findByRole('alertdialog', { name: /Xác nhận và lưu/ })).textContent).toContain('Prompt của goc');
+    expect(t.calls('workflow.save')).toEqual([]);
   });
 
   it('INV-21: file đổi giữa lúc đọc trạng thái và lúc đọc nội dung → không tính là đã xác nhận bản đang mở', async () => {

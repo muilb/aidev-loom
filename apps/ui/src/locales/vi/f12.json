@@ -188,6 +188,7 @@
           "overrides": "ghi đè"
         },
         "baseChain": "Theo vai trò gốc",
+        "instructions": "File hướng dẫn:",
         "errors": "Mục sai trong file, đã bỏ qua:",
         "error": {
           "base_changed": "không đổi được vai trò gốc của vai trò đã có ở cài đặt app. Session dùng vai trò này sẽ không tạo được tới khi sửa file.",
@@ -1488,9 +1489,20 @@
       "findings": "Khi quay lại, agent nhận kèm các vấn đề mà bước này tìm ra",
       "none": "Khi quay lại, agent không nhận các vấn đề mà bước này tìm ra"
     },
+    "failWhen": "Bước này chưa đạt khi câu trả lời của agent thoả điều kiện:",
+    "changes": {
+      "off": "Không đưa phần code đã đổi vào prompt (changes: off)",
+      "session": "App đưa vào prompt toàn bộ code đã đổi từ đầu session (changes: session)",
+      "round": "App đưa vào prompt phần code đổi từ lần chạy trước của bước; lần đầu thì toàn bộ từ đầu session (changes: round)",
+      "both": "App đưa vào prompt cả code đã đổi từ đầu session và phần đổi từ lần chạy trước (changes: both)"
+    },
     "promptFile": "Prompt lấy từ file",
     "prompts": "File prompt",
     "commands": "File lệnh mà prompt gọi",
+    "roles": "File hướng dẫn của vai trò",
+    "rolesHint": "Mọi bước dùng vai trò này đều nhận nội dung dưới đây ở phần chỉ dẫn hệ thống. File không cấp thêm quyền cho agent.",
+    "roleSteps": "Các bước dùng vai trò này:",
+    "roleLong": "File dài hơn 8 KB. Mọi lượt dùng vai trò này đều gửi kèm cả file nên tốn thêm token.",
     "sanitized": "Đây là bản đã làm sạch, đúng chữ sẽ chạy; khác file trong repo.",
     "truncated": "File quá lớn nên chỉ hiện phần đầu; chưa tin cậy được workflow này.",
     "fileTrust": {
@@ -1503,13 +1515,13 @@
       "missing": "Không có file này ở commit đã đọc.",
       "not_regular_file": "Không phải file thường (ví dụ symlink).",
       "not_utf8": "File không phải UTF-8.",
-      "total_too_large": "Tổng prompt và file lệnh của workflow quá 256 KB.",
+      "total_too_large": "Tổng prompt, file lệnh và file hướng dẫn của workflow quá 256 KB.",
       "read_failed": "Không đọc được file.",
       "dynamic_name": "Tên lệnh có template. Hãy viết sẵn tên lệnh trong prompt.",
       "ambiguous": "Tên lệnh ra nhiều file, hoặc trùng tên một skill.",
       "dropped": "File lệnh bị bỏ khi làm sạch (tên không an toàn, symlink, frontmatter hỏng hoặc không phải UTF-8)."
     },
-    "notTrustable": "Có prompt hoặc file lệnh không hiện đủ nên chưa tin cậy được workflow này.",
+    "notTrustable": "Có prompt, file lệnh hoặc file hướng dẫn không hiện đủ nên chưa tin cậy được workflow này.",
     "trusted": "Workflow này đã được tin cậy đúng nội dung đang hiện.",
     "replaces": "Workflow này trùng id với bản {{source}} “{{title}}” ({{id}}). Session mới của project này sẽ chạy bản của project thay cho bản {{source}}.",
     "replacesUser": "Workflow này trùng id với bản {{source}} “{{title}}” ({{id}}). Session mới sẽ chạy bản của bạn thay cho bản {{source}}, trừ khi project có bản riêng.",

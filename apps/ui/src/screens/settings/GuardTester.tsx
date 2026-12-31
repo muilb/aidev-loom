@@ -58,7 +58,7 @@ export function GuardTester({ projectId, guards }: { projectId: string | null; g
   const input = parseInput(text);
   const test = useMutation({ mutationFn: (req: { tool: string; input: Record<string, unknown> }) => engine.call('guard.test', { ...req, ...(projectId ? { projectId } : {}) }) });
   const shown = JSON.stringify([tool, text, projectId, guards]);
-  useEffect(() => test.reset(), [shown]);
+  useEffect(() => void test.reset(), [shown]);
 
   const pickTool = (next: string) => {
     // Người dùng chưa sửa input mẫu → đổi theo tool mới.

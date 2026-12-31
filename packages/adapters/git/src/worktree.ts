@@ -70,6 +70,8 @@ export interface SessionWorktreeRequest {
   branch: string;
   startSha: string;
   sparse?: readonly string[];
+  /** Không tải submodule và file LFS (R18: code của một PR). */
+  noExtras?: boolean;
   signal?: AbortSignalLike;
 }
 
@@ -94,11 +96,11 @@ export interface SessionWorktree {
 export async function createSessionWorktree(git: GitClient, ws: Workspace, req: SessionWorktreeRequest): Promise<SessionWorktree> {
   const target = sessionWorktreePath(req.aidevHome, req.sessionId);
   assertFullSha(req.startSha, 'startSha');
-  const lfs = await lfsRequiredAt(git, req.repo, req.startSha);
+  const lfs = !req.noExtras && (await lfsRequiredAt(git, req.repo, req.startSha));
   if (lfs && !(await lfsAvailable(git, req.repo))) {
     throw new GitConfigError('lfs_missing', 'Commit base dùng Git LFS (filter=lfs trong .gitattributes) nhưng máy chưa có git lfs');
   }
-  const submodules = await hasSubmodulesAt(git, req.repo, req.startSha);
+  const submodules = !req.noExtras && (await hasSubmodulesAt(git, req.repo, req.startSha));
   await fs.mkdir(path.dirname(target), { recursive: true });
   // Thư mục có sẵn đồ, hay branch đã có, thì `addWorktree` sẽ từ chối; chúng không phải do lần tạo này nên không đánh dấu.
   const fresh = (await isAbsentOrEmpty(target)) && !(await hasBranch(git, req.repo, req.branch));
@@ -109,6 +111,7 @@ export async function createSessionWorktree(git: GitClient, ws: Workspace, req: 
     branch: req.branch,
     startSha: req.startSha,
     submodules,
+    ...(req.noExtras ? { skipLfs: true } : {}),
     ...(req.sparse !== undefined ? { sparse: req.sparse } : {}),
     ...(req.signal !== undefined ? { signal: req.signal } : {}),
   }).catch(async (e: unknown) => {
@@ -143,6 +146,8 @@ export interface AdoptWorktreeRequest {
   branchBase: string;
   startSha: string;
   sparse?: readonly string[];
+  /** Không tải submodule và file LFS (R18: code của một PR). */
+  noExtras?: boolean;
   signal?: AbortSignalLike;
 }
 
@@ -181,7 +186,7 @@ export async function adoptSessionWorktree(
   }
   if (entry.head !== req.startSha) throw refuse(`HEAD ${entry.head ?? '?'} khác base đã chốt ${req.startSha}`);
   const gitDir = await worktreeGitDir(git, req.repo, target, req.signal);
-  const submodules = await hasSubmodulesAt(git, req.repo, req.startSha);
+  const submodules = !req.noExtras && (await hasSubmodulesAt(git, req.repo, req.startSha));
   try {
     await ws.cleanTree({ worktree: target, gitDir, keepDirs: [], ...(req.sparse ? { sparse: req.sparse } : {}), ...sig });
     if (submodules) {
@@ -193,7 +198,7 @@ export async function adoptSessionWorktree(
   } catch (e) {
     throw refuse(e instanceof Error ? e.message.slice(0, 1000) : String(e));
   }
-  const lfs = await lfsRequiredAt(git, req.repo, req.startSha);
+  const lfs = !req.noExtras && (await lfsRequiredAt(git, req.repo, req.startSha));
   return { path: canonicalPath(target), headSha: req.startSha, durationMs: 0, sizeBytes: null, lfs, submodules, gitDir, branch };
 }
 

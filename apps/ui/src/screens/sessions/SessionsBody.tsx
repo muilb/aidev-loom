@@ -12,6 +12,7 @@
 import type { Id, TreeFilter } from '@aidev/contracts';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { RenderGuard } from '../../components/RenderGuard.tsx';
 import { useNewSessionDialog } from '../../dialogs/new-session/index.ts';
 import { ScreenSidebar, useLockedProjectId, useScreenExtra, useScreenLocation, useShell, useShortcutCommand, type ScreenTarget, type ShellApi } from '../../shell/context.tsx';
 import { isPendingObject } from '../../shell/layout-state.ts';
@@ -61,7 +62,15 @@ interface MainAreaProps {
 }
 
 /** Khung chính: session đang mở, danh sách Chats hoặc trang trống. */
-function MainArea({ sessionId, chatsView, onlyProject, openInWindow, openSession, eventTarget }: MainAreaProps) {
+function MainArea(props: MainAreaProps) {
+  return (
+    <RenderGuard area="main" resetKey={props.sessionId ?? String(props.chatsView)}>
+      <MainContent {...props} />
+    </RenderGuard>
+  );
+}
+
+function MainContent({ sessionId, chatsView, onlyProject, openInWindow, openSession, eventTarget }: MainAreaProps) {
   if (sessionId !== null && isPendingObject(sessionId)) return <PendingSessionView id={sessionId} />;
   if (sessionId !== null) return <SessionView sessionId={sessionId} onOpenInNewWindow={openInWindow} onOpenSession={openSession} eventTarget={eventTarget} />;
   return chatsView ? <ChatsList onOpen={openSession} onlyProject={onlyProject} /> : <EmptyState />;

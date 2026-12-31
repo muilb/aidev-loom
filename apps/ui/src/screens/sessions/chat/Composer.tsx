@@ -15,6 +15,9 @@ import { useChatDraft } from './useChatDraft.ts';
 import type { ChatAttachments } from './useChatAttachments.ts';
 import { useMention } from './useMention.ts';
 
+/** "Soạn workflow" chỉ báo số ký tự còn lại từ mức này, để dòng nút không có hai con số cùng lúc. */
+const LEFT_SHOWN = 1_000;
+
 export interface ComposerProps {
   sessionId: Id;
   /** Gửi tin; ném lỗi engine khi không gửi được. */
@@ -25,8 +28,9 @@ export interface ComposerProps {
   canSend: boolean;
   /** Project của chat; `null` → không có gợi ý `@` (chat không truy cập file, AC-04-05). */
   projectId?: Id | null;
-  /** Chat có project: nút "Soạn thẻ" (R11). */
+  /** Chat có project: nút "Soạn thẻ" (R11) và "Soạn workflow" (R12). */
   draft?: DraftComposer;
+  workflow?: DraftComposer;
   /** Ô chọn provider + model, đứng trong khung ô nhập cạnh nút Gửi (R6, §5). */
   agent?: ReactNode;
 }
@@ -40,7 +44,7 @@ function SendError({ error }: { error: ApiError }) {
   );
 }
 
-export function Composer({ sessionId, send: submit, files, canSend, projectId = null, draft, agent }: ComposerProps) {
+export function Composer({ sessionId, send: submit, files, canSend, projectId = null, draft, workflow, agent }: ComposerProps) {
   const { t } = useTranslation('f04');
   const { value: text, set: setText } = useChatDraft(sessionId, 'text', '');
   const [sending, setSending] = useState(false);
@@ -49,16 +53,17 @@ export function Composer({ sessionId, send: submit, files, canSend, projectId = 
   const mention = useMention(projectId, text, setText, inputRef);
   const idle = canSend && files.canSend && !sending;
   const ready = idle && text.trim() !== '';
-  const left = draft && text.trim() !== '' ? draft.left(text) : null;
+  const leftOf = (d: DraftComposer) => (text.trim() === '' ? null : d.left(text));
 
-  const send = async (asDraft = false) => {
-    if (!(asDraft ? idle : ready)) return;
+  /** `as`: gửi kèm phần app viết. */
+  const send = async (as?: DraftComposer) => {
+    if (!(as ? idle : ready)) return;
     setSending(true);
     setError(null);
     const sent = files.attachments.take();
     try {
       setText('');
-      await submit(asDraft && draft ? () => draft.build(text) : text, sent);
+      await submit(as ? () => as.build(text) : text, sent);
     } catch (err) {
       setText((cur) => (cur.trim() === '' ? text : `${text}\n${cur}`));
       files.attachments.putBack(sent);
@@ -108,7 +113,8 @@ export function Composer({ sessionId, send: submit, files, canSend, projectId = 
         <div className="ch-box-foot">
           <AttachButton onFiles={files.attachments.add} />
           {agent}
-          {draft && <DraftButton left={left} idle={idle} onClick={() => void send(true)} />}
+          {draft && <DraftButton kind="draft" left={leftOf(draft)} idle={idle} onClick={() => void send(draft)} />}
+          {workflow && <DraftButton kind="workflowDraft" left={leftOf(workflow)} showFrom={LEFT_SHOWN} idle={idle} onClick={() => void send(workflow)} />}
           <button type="submit" className="ch-send" disabled={!ready}>
             {t('composer.send')}
           </button>

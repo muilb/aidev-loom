@@ -6,7 +6,7 @@ import {
   AGENT_ROLES, DEFAULT_ROLE_ASSIGNMENTS, type AgentChoice, type AgentRef, type AgentResolution, type AgentRole, type AppSettings, type ModelInfo,
   type ProviderManifest, type ResolveSkipReason, type RoleAssignment, type RoleDefinition,
 } from '@aidev/contracts';
-import { type CapabilityRejection, diversityConflict, type ProviderRegistry, runsUnscoped, sameAgent, scopeRefusal } from '@aidev/kernel';
+import { type CapabilityRejection, diversityConflict, type ProviderRegistry, prSourceRefusal, runsUnscoped, sameAgent, scopeRefusal } from '@aidev/kernel';
 
 /** Cấu hình agent của project đã đọc cho một lần resolve (`loadProjectLayer` của `project.ts`). */
 export interface ProjectAgentLayer {
@@ -15,6 +15,10 @@ export interface ProjectAgentLayer {
   roles: readonly RoleDefinition[];
   /** Id vai trò bị bỏ vì chuỗi có provider không ghi được file (AC-06-11): không dùng được, kể cả khi app có vai trò cùng id. */
   rejected?: readonly string[];
+  /** Như `rejected`, vì mục của project khai file hướng dẫn mà sai (F12 R6d): chạy bằng vai trò cùng id của app thì thiếu hướng dẫn. */
+  badInstructions?: readonly string[];
+  /** Cả `.aidev/roles.yaml` không đọc được: không vai trò tuỳ chỉnh nào dùng được, kể cả của app, vì có thể thiếu hướng dẫn mà không ai biết (R6d). */
+  rolesUnreadable?: true;
   restrictProviders: readonly string[] | null;
   /** Phạm vi đọc hiệu lực (project ghi đè > app, siết theo ràng buộc nhóm). */
   readScope: AppSettings['security']['readScope'];
@@ -53,6 +57,8 @@ export interface ResolveContext {
   diversity?: RoleAssignment['diversity'];
   /** Tầng project (T-12-20); vắng = không có project. */
   project?: ProjectAgentLayer;
+  /** Session bắt đầu từ một PR (F10 R20). */
+  fromPr?: boolean;
 }
 
 export interface ResolveResult {
@@ -71,9 +77,16 @@ export function roleAssignment(role: AgentRole, settings: AppSettings, project?:
 
 const isBase = (id: string): id is AgentRole => (AGENT_ROLES as readonly string[]).includes(id);
 
+/** File vai trò của project không cho dùng vai trò tuỳ chỉnh này, kể cả khi app có vai trò cùng id; null = không cấm. */
+export function roleRefusal(id: string, project: ProjectAgentLayer | undefined): 'roles_file_invalid' | 'role_instructions_invalid' | 'role_capability' | null {
+  if (project?.rolesUnreadable) return 'roles_file_invalid';
+  if (project?.badInstructions?.includes(id)) return 'role_instructions_invalid';
+  return project?.rejected?.includes(id) ? 'role_capability' : null;
+}
+
 /** Định nghĩa vai trò tuỳ chỉnh: project ghi đè app (01 §3.3); không có, hoặc bản của project bị từ chối → null. */
 export function roleDefinition(id: string, settings: AppSettings, project?: ProjectAgentLayer): RoleDefinition | null {
-  if (project?.rejected?.includes(id)) return null;
+  if (roleRefusal(id, project) !== null) return null;
   return project?.roles.find((r) => r.id === id) ?? settings.agents.customRoles?.find((r) => r.id === id) ?? null;
 }
 
@@ -138,6 +151,9 @@ async function checkEntry(base: AgentRole, ref: AgentRef, ctx: ResolveContext, d
   if (allowed && !allowed.includes(ref.provider)) return { reason: 'team_restricted', detail: `ràng buộc nhóm chỉ cho ${allowed.join(', ')}` };
   const provider = ctx.registry.get(ref.provider);
   if (!provider) return { reason: 'unknown_provider', detail: `chưa có provider ${ref.provider}` };
+  // Xét trước đăng nhập: lý do này đăng nhập rồi vẫn còn.
+  const closed = ctx.fromPr ? prSourceRefusal(provider.manifest) : null;
+  if (closed) return { reason: 'pr_source', detail: closed };
   let auth: Awaited<ReturnType<typeof provider.authStatus>>;
   try {
     auth = await provider.authStatus();

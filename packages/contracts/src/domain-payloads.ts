@@ -21,6 +21,7 @@ import { DecisionEscalatedPayloadSchema, DecisionMadePayloadSchema } from './dec
 import { AgentHandoffPayloadSchema, ToolBlockedPayloadSchema } from './event-payloads.ts';
 import { REVIEWER_KEY } from './finding.ts';
 import { PrReviewPostedPayloadSchema } from './pr-review-post.ts';
+import { ROLES_YAML_MAX } from './roles.ts';
 import { SettingsChangedPayloadSchema } from './settings.ts';
 import { StepIdSchema, WORKFLOW_LIMITS, WorkflowIdSchema } from './workflow.ts';
 import { BaseConflictPayloadSchema, PrFeedbackGivenPayloadSchema, PrUpdatedPayloadSchema } from './workspace.ts';
@@ -64,8 +65,9 @@ export const DOMAIN_EVENT_PAYLOAD_SCHEMAS = {
   /**
    * `project.trust` ghi `commandsHash`; `workflow.trust` ghi `workflow` (T-05-09). Mỗi event đúng một phần, để tin cậy một
    * workflow không bị đọc thành đã tin cậy lệnh. Danh sách prompt có thể quá 8 KB (R2) nên chỉ ghi số file và `filesHash`
-   * (`workflowFilesHashInput`); nội dung xem lại được ở `configSha`. Workflow của người dùng chỉ ghi ở đây khi có file lệnh của repo
-   * được tin cậy cùng lúc (`file` dưới `workflows/`), luôn kèm `workflow_saved`. `commands`: số file lệnh, vắng = không có (T-05-14).
+   * (`workflowFilesHashInput`); nội dung xem lại được ở `configSha`. Workflow của người dùng chỉ ghi ở đây khi có file của repo
+   * được tin cậy cùng lúc (`file` dưới `workflows/`), luôn kèm `workflow_saved`. `commands`, `roles`: số file lệnh, số file
+   * hướng dẫn của vai trò; vắng = không có (T-05-14, T-12-66).
    */
   trust_granted: z.union([
     z.strictObject({ projectId: IdSchema, commandsHash: hex64, configSha: CommitShaSchema.nullable() }),
@@ -74,7 +76,7 @@ export const DOMAIN_EVENT_PAYLOAD_SCHEMAS = {
       configSha: CommitShaSchema,
       workflow: z.strictObject({
         id: WorkflowIdSchema, file: z.union([WorkflowTrustPathSchema, UserWorkflowPathSchema]), hash: hex64, prompts: count.max(WORKFLOW_LIMITS.maxSteps),
-        commands: count.max(WORKFLOW_LIMITS.maxSteps).optional(), filesHash: hex64,
+        commands: count.max(WORKFLOW_LIMITS.maxSteps).optional(), roles: count.max(ROLES_YAML_MAX).optional(), filesHash: hex64,
       }),
     }),
   ]),

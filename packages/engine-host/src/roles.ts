@@ -1,7 +1,7 @@
 // Cổng vai trò của service-agents (F12 R6c; T-12-19): project còn trong app + ghi đè chuỗi (`service-project`),
 // `.aidev/roles.yaml` ở commit cấu hình (`service-config`, chỉ commit — thay đổi chưa commit không có hiệu lực, chỉ gắn cờ),
 // vai trò dùng trong workflow (`service-workflow-catalog`). service-agents không import các package đó (ADR-013 §3).
-import { stepRoleUses, ApiFailure } from '@aidev/contracts';
+import { pinConfigSha, stepRoleUses, ApiFailure } from '@aidev/contracts';
 import { type KernelRuntime, type KernelServices, type ProjectGate, type ReadScopeInfo, teamReadScope } from '@aidev/kernel';
 import { loadProjectLayer, type ProjectAgentConfig, type ProjectRolesRead, type RolesPorts } from '@aidev/service-agents';
 import { ConfigIssues, type ConfigGitPort, ROLES_YAML, configRef, parseRoles, readTeamConstraints } from '@aidev/service-config';
@@ -30,9 +30,9 @@ export function projectRolesReader(services: Pick<KernelServices, 'db'>, { confi
     const doc = await git.readDoc(row.path, configRef({ remote, baseBranch, lastFetchAt, ...(at === undefined ? {} : { configAt: at }) }), ROLES_YAML);
     if (!doc) return null;
     const issues = new ConfigIssues();
-    const items = parseRoles(doc, issues);
+    const { items, rejected, unreadable } = parseRoles(doc, issues);
     const pending = flagUncommitted ? ((await git.uncommitted(row.path, doc.sha, '.aidev')) ?? []) : [];
-    return { items, errors: issues.errors, uncommitted: pending.includes(ROLES_YAML) };
+    return { items, rejected, ...(unreadable ? { unreadable } : {}), errors: issues.errors, uncommitted: pending.includes(ROLES_YAML) };
   };
 }
 
@@ -129,7 +129,7 @@ export function withWorkflowRoleCheck<R extends KernelRuntime>(rt: R, services: 
   const roleError = async ({ projectId, entry, pin }: Parameters<ProjectGate['check']>[0]): Promise<ApiFailure | null> => {
     const s = settings();
     try {
-      assertWorkflowRoles(entry.workflow, { settings: s, registry: rt.providers, project: await loadProjectLayer(project, { settings: s, registry: rt.providers }, projectId, pin?.baseSha ?? entry.configAt) });
+      assertWorkflowRoles(entry.workflow, { settings: s, registry: rt.providers, project: await loadProjectLayer(project, { settings: s, registry: rt.providers }, projectId, pin ? pinConfigSha(pin) : entry.configAt) });
       return null;
     } catch (err) {
       if (err instanceof ApiFailure) return err;

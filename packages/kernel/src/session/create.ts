@@ -18,6 +18,7 @@ import { newId } from './ids.ts';
 import { currentReadScope } from './read-scope.ts';
 import { type Publish, ZERO_SESSION_USAGE, publishSession, readSessionRow, readSnapshotBrief } from './repo.ts';
 import { resolveAgents } from './agents.ts';
+import { openPr, withPrFile } from './pr-start.ts';
 import type { KernelRuntime } from './runtime.ts';
 import { resolveWorkflow } from './workflow.ts';
 
@@ -66,16 +67,18 @@ async function prepareSession(rt: KernelRuntime, input: CreateInput, fork: Sessi
   const projectId = input.projectId ?? null;
   const project = projectId === null ? null : rt.projects.get(projectId);
   if (projectId !== null && !project) fail('not_found', `Không có project ${projectId}`);
-  // T-10-57 nối phần tạo worktree từ PR. Tới lúc đó phải từ chối, nếu không session sẽ chạy trên branch base mà người dùng tưởng là PR.
-  if (input.fromPr) fail('unsupported', 'Chưa bắt đầu được session từ một PR', { reason: 'not_implemented' });
-  const { entry, base, pin, configAt } = await resolveWorkflow(rt, input, projectId, fork?.forkSha);
+  const pr = input.fromPr && (await openPr(rt, projectId, input.fromPr));
+  const { entry, base, pin, configAt } = await resolveWorkflow(rt, input, projectId, { forkSha: fork?.forkSha, fromPr: pr?.target });
   const { workflow } = entry;
+  pr?.check(workflow);
   const at = configAt === undefined ? {} : { configAt };
   // 02 §3.8 quy tắc 6 (INV-08): không khai `policy` tay, `git.pr` cần `check` / `review` đứng trước.
   const policyErrors = policyIssues(workflow);
   if (Object.keys(policyErrors).length > 0) fail('validation_failed', 'Workflow vi phạm quy tắc 6 (policy trước git.pr)', { reason: 'workflow_invalid', fieldErrors: policyErrors });
   // Kể cả worktree mặc định khi có bước ghi file (02 §3.2), như Xem trước và UI (F02 R5).
   if (usesWorktree(workflow) && project === null) fail('validation_failed', 'Workflow cần project', { reason: 'project_required' });
+  // Không có worktree thì agent đọc thư mục của dev mà người dùng tưởng là code của PR.
+  if (pr && pin?.fromPr?.headSha !== pr.target.headSha) fail('validation_failed', 'Bắt đầu từ PR cần workflow có worktree', { reason: 'from_pr_needs_worktree' });
   // Fork chỉ có nghĩa khi session mới có worktree trên đúng commit nguồn (F10 R8).
   if (fork && pin === null) fail('validation_failed', 'Fork cần workflow có worktree', { reason: 'fork_needs_worktree' });
   if (fork && pin?.baseSha !== fork.forkSha) throw new Error(`kernel: cổng project chốt base ${pin?.baseSha ?? '-'}, không phải commit fork ${fork.forkSha}`);
@@ -98,7 +101,7 @@ async function prepareSession(rt: KernelRuntime, input: CreateInput, fork: Sessi
   const calls = rt.settings.decisionCalls?.() ?? DEFAULT_DECISION_BUDGET.calls;
   const decisions = { calls, memoryCalls: Math.min(DEFAULT_DECISION_BUDGET.memoryCalls, calls) };
   const budget: Budget = { ...sessionBudget(workflow, input.budget, budgetSettings(rt.settings)), decisions };
-  const agents = await resolveAgents(rt, workflow, { projectId, ...at });
+  const agents = await resolveAgents(rt, workflow, { projectId, ...at, fromPr: input.fromPr !== undefined });
 
   const built = await buildSnapshot({
     // Snapshot đọc prompt, ràng buộc, policy ở đúng commit mà cổng đã kiểm (02 §3.9).
@@ -108,21 +111,21 @@ async function prepareSession(rt: KernelRuntime, input: CreateInput, fork: Sessi
     ...(rt.snapshotSources ? { sources: rt.snapshotSources } : {}),
     ...(rt.snapshotSlots ? { slots: rt.snapshotSlots } : {}),
   });
-  if (!built.ok) fail('validation_failed', 'Không đọc được prompt_file của workflow', { fieldErrors: built.fieldErrors });
-  return { projectId, workflow, pin, budget, record: built.record, ...checked.value };
+  if (!built.ok) fail('validation_failed', 'Không đọc được prompt_file của workflow hoặc file hướng dẫn của vai trò', { fieldErrors: built.fieldErrors });
+  return { projectId, workflow, pin, pr, budget, record: built.record, ...checked.value };
 }
 
 export async function createSession(
   services: KernelServices, rt: KernelRuntime, publish: Publish, input: CreateInput, fork?: SessionFork,
 ): Promise<SessionDetail> {
   const prepare = () => prepareSession(rt, input, fork);
-  const { projectId, workflow, pin, budget, record, request, params } = await (rt.refView ? rt.refView(prepare) : prepare());
+  const { projectId, workflow, pin, pr, budget, record, request, params } = await (rt.refView ? rt.refView(prepare) : prepare());
   const { hash } = record;
   const now = services.now();
   const id = newId(now);
   const title = input.title ?? defaultSessionTitle(workflow, request, params);
 
-  withAttachments(rt, workflow, input.attachments, id, (insertAttachments) => services.events.transact((emit) => {
+  withPrFile(rt, pr, input.attachments, (attachments) => withAttachments(rt, workflow, attachments, id, (insertAttachments) => services.events.transact((emit) => {
     assertTransition(null, 'queued');
     insertSnapshot(services.db, record, now);
     const seq = services.db.prepare('SELECT COALESCE(MAX(seq), 0) + 1 AS n FROM sessions').get<{ n: number }>()?.n ?? 1;
@@ -142,7 +145,7 @@ export async function createSession(
       payload: { seq, workflowId: workflow.id, workflowHash: hash, projectId, state: 'queued', budget },
     });
     fork?.onCreated?.(id, emit);
-  }));
+  })));
   const row = readSessionRow(services.db, id);
   if (!row) throw new Error('kernel: session vừa tạo không đọc lại được');
   return publishSession(publish, row, readSnapshotBrief(services.db, hash));

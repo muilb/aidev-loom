@@ -122,7 +122,7 @@ export function ReviewBlocks({ sessionId, approvalId, payload, onOpen, findings 
           {has('checks') && <ChecksSummary sessionId={sessionId} approvalId={approvalId} headSha={payload.headSha} />}
         </p>
       )}
-      {findings === true && has('checks') && <FindingsBox sessionId={sessionId} approvalId={approvalId} />}
+      {findings === true && has('checks') && <FindingsBox sessionId={sessionId} cardId={approvalId} />}
       {payload.scopeDrift && <JevLine p={payload.scopeDrift.probability} />}
       {payload.baseStatus && <BaseLine base={payload.baseStatus} />}
       {onOpen && (has('plan') || has('diff') || has('checks')) && (

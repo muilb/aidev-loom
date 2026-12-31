@@ -8,7 +8,7 @@ import { contextGlob } from '@aidev/steps';
 import { pinnedSession } from './policy.ts';
 import { diffText, dropKeys } from './scope-diff.ts';
 
-export type ReviewSource = Pick<ReviewGateway, 'target' | 'diff' | 'files'>;
+export type ReviewSource = Pick<ReviewGateway, 'target' | 'seen' | 'diff' | 'files'>;
 
 /** Đọc mỗi lượt ngần này file: đủ ít để dừng sớm khi hết chỗ, đủ nhiều để không gọi git cho từng file. */
 const BATCH = 20;
@@ -64,6 +64,11 @@ export function reviewSource(db: Db, git: GitClient, at: { sessionId: string; st
       ).get<{ sha: string }>(at.stepRunId);
       return { checkedSha, baseSha, round: prev === undefined || prev.sha === checkedSha ? null : { from: prev.sha, to: checkedSha } };
     },
+    // Chỉ lần chạy có lượt agent xong mới ghi `changes`; lần lỗi giữa chừng không làm mất phần chưa xem.
+    seen: () => db.prepare(
+      `SELECT json_extract(p.output_json, '$.changes.to') AS sha FROM step_runs p JOIN step_runs r ON r.session_id = p.session_id AND r.step_id = p.step_id
+        WHERE r.id = ? AND p.rowid < r.rowid AND json_extract(p.output_json, '$.changes.to') IS NOT NULL ORDER BY p.rowid DESC LIMIT 1`,
+    ).get<{ sha: string }>(at.stepRunId)?.sha ?? null,
     async diff(from, to, maxChars, signal) {
       const p = pinned();
       const { text, truncated } = await diffText(p.git, p.dir, from, to, { maxChars, ...(signal ? { signal } : {}) });
@@ -76,11 +81,15 @@ export function reviewSource(db: Db, git: GitClient, at: { sessionId: string; st
   };
 }
 
+/** `ctx.review.open`: chỉ đọc DB nên có cả khi máy không có git. */
+export const openFindings = (db: Db, at: { sessionId: string; stepRunId: string }): ReviewGateway['open'] => () =>
+  openReviewFindings(db, at.sessionId, db.prepare('SELECT step_id AS id FROM step_runs WHERE id = ?').get<{ id: string }>(at.stepRunId)?.id ?? '');
+
 /** `ctx.review` của một step run (T-07-09): phần đọc git ở trên, finding còn mở và phép gộp của `service-findings`. */
 export function reviewGateway(db: Db, git: GitClient, at: { sessionId: string; stepRunId: string }): ReviewGateway {
   return {
     ...reviewSource(db, git, at),
-    open: () => openReviewFindings(db, at.sessionId, db.prepare('SELECT step_id AS id FROM step_runs WHERE id = ?').get<{ id: string }>(at.stepRunId)?.id ?? ''),
+    open: openFindings(db, at),
     merge: (reports, threshold, same) => mergeReviews(db, at.sessionId, reports, threshold, same),
   };
 }

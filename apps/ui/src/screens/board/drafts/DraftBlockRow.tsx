@@ -1,8 +1,8 @@
 // Khối thẻ nháp trong hội thoại (F04 R11, F17 R43): "8 thẻ nháp · [Xem và tạo]", hoặc khối sai ở đâu và nút "Nhờ AI sửa lỗi".
 import type { DraftBlockProblem, DraftBlockRead } from '@aidev/contracts';
-import { useContext, useEffect, useRef, useState } from 'react';
+import { useContext, useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
-import { toApiError } from '../../../engine/transport.ts';
+import { BrokenReply } from '../../sessions/transcript/BrokenReply.tsx';
 import { DraftActionsContext, type DraftActions, type OpenedDrafts } from './draft-actions.ts';
 import { useProblemText } from './useProblemText.ts';
 import './drafts.css';
@@ -20,40 +20,16 @@ export interface DraftBlockRowProps {
 function Broken({ problems, latest, actions }: { problems: readonly DraftBlockProblem[]; latest: boolean; actions: DraftActions }) {
   const { t } = useTranslation('f17');
   const problemText = useProblemText();
-  const [busy, setBusy] = useState(false);
-  const [failed, setFailed] = useState<string | null>(null);
   const lines = problems.slice(0, SHOWN).map(problemText);
   if (problems.length > SHOWN) lines.push(t('drafts.moreProblems', { count: problems.length - SHOWN }));
-  const fix = async () => {
-    setBusy(true);
-    setFailed(null);
-    try {
-      await actions.ask([t('drafts.fixMessage'), ...lines.map((l) => `- ${l}`)].join('\n'));
-    } catch (err) {
-      setFailed(toApiError(err).code);
-    } finally {
-      setBusy(false);
-    }
-  };
   return (
-    <div className="dr-block dr-block-broken" role="group" aria-label={t('drafts.broken')}>
-      <p>{t('drafts.broken')}</p>
-      <ul>
-        {lines.map((l, i) => (
-          <li key={i}>{l}</li>
-        ))}
-      </ul>
-      {latest && (
-        <button type="button" className="sh-btn" disabled={busy || !actions.canSend} onClick={() => void fix()}>
-          {t('drafts.fix')}
-        </button>
-      )}
-      {failed !== null && (
-        <p className="sh-error-line" role="alert">
-          {t('drafts.fixFailed', { code: failed })}
-        </p>
-      )}
-    </div>
+    <BrokenReply
+      text={{ title: t('drafts.broken'), fix: t('drafts.fix'), failed: (code) => t('drafts.fixFailed', { code }) }}
+      lines={lines}
+      latest={latest}
+      canSend={actions.canSend}
+      onFix={() => actions.ask([t('drafts.fixMessage'), ...lines.map((l) => `- ${l}`)].join('\n'))}
+    />
   );
 }
 

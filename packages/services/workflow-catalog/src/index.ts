@@ -4,9 +4,9 @@ import {
   ApiFailure, agentSteps, apiError, isAgentStep, requestMode, reviewerKey, stepRoleUses, WORKFLOW_LIST_MAX,
   type AgentResolution, type AgentStep, type ApiParsedInput, type AppSettings, type Budget, type SessionBase, type Workflow, type WorkflowSummary,
 } from '@aidev/contracts';
-import { type KernelRouter, type ProviderRegistry, reviewSteps } from '@aidev/kernel';
-import { type ProjectAgentLayer, readModelsAhead, type ResolveContext, resolveRole, type ResolvedAgent, roleDefinition } from '@aidev/service-agents';
-import { stepChain } from './agent-step.ts';
+import { type KernelRouter, type ProviderRegistry, prWorkflowRule, reviewSteps } from '@aidev/kernel';
+import { type ProjectAgentLayer, readModelsAhead, type ResolveContext, resolveRole, type ResolvedAgent, roleDefinition, roleRefusal } from '@aidev/service-agents';
+import { stepChain, workspaceOf } from './agent-step.ts';
 import { type BuiltInCatalogDeps, type CatalogEntry, createWorkflowCatalog, isBaseRole, roleMismatch } from './catalog.ts';
 import { createLayeredCatalog, type LayeredCatalog, type LayeredCatalogDeps, noConfigCommit, overLimitSkips, SKIPPED_LIMITS } from './project-source.ts';
 
@@ -19,18 +19,13 @@ export {
   createLayeredCatalog, mergeLayers, overLimitSkips, promptUsers, SKIPPED_LIMITS, type CatalogView, type LayeredCatalog, type LayeredCatalogDeps, type ProjectWorkflowSource, type SourceFiles, type UserWorkflowSource,
 } from './project-source.ts';
 export { WORKFLOW_STEP_TYPES } from '@aidev/contracts';
-export { type CommandBlob, type PromptBlob, userTrustFiles, workflowContent, type WorkflowContent, type WorkflowPromptPort } from './trust-content.ts';
+export { type CommandBlob, type PromptBlob, type RoleBlob, userTrustFiles, workflowContent, type WorkflowContent, type WorkflowPromptPort } from './trust-content.ts';
 
 export interface WorkflowCatalogDeps extends BuiltInCatalogDeps, LayeredCatalogDeps {
   /** Danh mục dùng chung với `session.create` (engine-host, T-05-12); vắng → dựng từ `source`, `project`, `projectInSessions`. */
   catalog?: LayeredCatalog | undefined;
   /** Commit của base người chọn ở máy này (không fetch); null = chưa có ở máy. */
   baseSha?: ((projectId: string, base: SessionBase) => Promise<string | null>) | undefined;
-}
-
-/** `workspace` thực tế (02 §3.2): vắng → `worktree` nếu có bước ghi file, không thì `none`. */
-export function workspaceOf(w: Workflow): 'worktree' | 'none' {
-  return w.workspace ?? (agentSteps(w).some((s) => s.with.profile === 'workspace-write') ? 'worktree' : 'none');
 }
 
 /**
@@ -41,7 +36,7 @@ export function workflowRoleIssues(w: Workflow, ctx: { settings: AppSettings; pr
   const out: Record<string, string> = {};
   for (const { step: s, role, at } of stepRoleUses(w)) {
     const base = isBaseRole(role) ? role : (roleDefinition(role, ctx.settings, ctx.project)?.base ?? null);
-    const bad = base === null ? (ctx.project?.rejected?.includes(role) ? 'role_capability' : 'role_undeclared') : roleMismatch(s, base);
+    const bad = base === null ? (roleRefusal(role, ctx.project) ?? 'role_undeclared') : roleMismatch(s, base);
     if (bad) out[at] = bad;
     if (!isAgentStep(s)) continue;
     // AC-06-11: chuỗi riêng của bước chỉ gồm provider không ghi được file (Codex) thì vai trò `implementer` không có ai làm.
@@ -71,6 +66,7 @@ export function summaryOf(e: CatalogEntry): WorkflowSummary {
     input: { request: requestMode(w), ...(w.input?.label ? { label: w.input.label } : {}), ...(w.input?.help ? { help: w.input.help } : {}) },
     params: w.params ?? {},
     workspace: workspaceOf(w),
+    fromPr: prWorkflowRule(w),
     overridden: e.overridden,
     effective: e.effective,
   };
@@ -97,7 +93,7 @@ export function workflowBudget(w: Workflow, settings: AppSettings): Budget {
  */
 export async function resolveWorkflowAgents(
   w: Workflow,
-  ctx: { registry: ProviderRegistry; settings: AppSettings; project?: ProjectAgentLayer | undefined },
+  ctx: { registry: ProviderRegistry; settings: AppSettings; project?: ProjectAgentLayer | undefined; fromPr?: boolean },
 ): Promise<{ step: string; resolution: AgentResolution; agent: ResolvedAgent | null }[]> {
   assertWorkflowRoles(w, ctx);
   const steps = agentSteps(w);

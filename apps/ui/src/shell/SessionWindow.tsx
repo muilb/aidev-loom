@@ -5,6 +5,7 @@ import { Tooltip } from 'radix-ui';
 import { useQuery } from '@tanstack/react-query';
 import { useMemo, useReducer, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
+import { RenderGuard } from '../components/RenderGuard.tsx';
 import { NewSessionDialogProvider } from '../dialogs/new-session/index.ts';
 import { useEngine } from '../engine/EngineProvider.tsx';
 import { ShellContext, type ShellApi } from './context.tsx';
@@ -76,11 +77,15 @@ export function SessionWindow({ sessionId }: SessionWindowProps) {
         <Tooltip.Provider delayDuration={400}>
           <div ref={rootRef} className="shell" data-window="session" data-layout={layout} data-sidebar="hidden">
             <main className="shell-main" data-region="main" tabIndex={-1}>
-              <EngineDownBanner />
+              <RenderGuard area="banner">
+                <EngineDownBanner />
+              </RenderGuard>
               <ScreenHost screen="sessions" active sidebarTarget={null} />
             </main>
             <footer className="shell-statusbar" aria-label={t('f16:statusBar.label')} data-region="statusbar" tabIndex={-1}>
-              <StatusBar />
+              <RenderGuard area="statusbar">
+                <StatusBar />
+              </RenderGuard>
             </footer>
           </div>
         </Tooltip.Provider>

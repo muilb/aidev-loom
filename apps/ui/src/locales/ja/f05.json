@@ -184,6 +184,9 @@
       "wrong": "「{{field}}」が正しくありません。詳細: {{detail}}",
       "prompt_xor_prompt_file": "agent ステップには prompt か prompt_file のどちらか一方だけを書いてください。",
       "when_syntax": "when の条件の書き方が正しくありません。例: params.name == value",
+      "fail_when_syntax": "fail_when の条件の書き方が正しくありません。例: output.structured.verdict == fail",
+      "fail_when_agent_only": "fail_when を使えるのは loop のない agent ステップだけです。",
+      "fail_when_needs_schema": "fail_when を使うステップには output_schema が必要です。",
       "duplicate_step_id": "同じ ID のステップがあります。ステップごとに別の ID を付けてください。",
       "too_many_params": "パラメーターが多すぎます。最大 {{params}} 個です。",
       "loop_agent_only": "loop を使えるのは agent ステップだけです。",
@@ -226,13 +229,28 @@
       "role_undeclared": "このロールは、アプリの設定にもプロジェクトにも宣言されていません。",
       "role_needs_project": "このロールはアプリの設定で宣言されていません。プロジェクトを選ぶと、プロジェクトのロールも確認します。",
       "role_capability": "プロジェクトのこのロールには、ファイルに書き込めないエージェントが含まれるため使えません。",
+      "roles_file_invalid": "プロジェクトの .aidev/roles.yaml を読み込めないため、カスタムロールは使えません。ファイルを修正してください。新しい形式のファイルの場合は、アプリを更新してください。",
+      "role_instructions_invalid": ".aidev/roles.yaml のこのロールの記述に誤りがあるため使えません。指示ファイルの指定も含めて修正してください。",
       "provider_cannot_write": "このステップのエージェントはファイルに書き込めません。",
       "team_restricted": "プロジェクトの制限により、このステップのエージェントは使えません。",
       "reserved_id": "ID「chat」はアプリの予約名です。別の ID にしてください。",
       "policy_unsupported": "ワークフローの policy にはまだ対応していません。この項目を削除してください。",
       "pr_without_check": "PR を作成するステップの前に、check か review のステップが 1 つ以上必要です。",
       "pr_without_approval": "承認ステップを通らずに PR が作成される可能性があります。",
+      "bad_pattern": "pattern が正しい正規表現ではないため、どの値を入力しても拒否されます。",
+      "ai_model": "AI が作成したワークフローではモデルを指定できません。この項目を削除すると、ロールのエージェントが使われます。",
+      "ai_policy": "AI が作成したワークフローでは policy を指定できません。",
+      "ai_budget": "予算が設定の上限を超えています。",
+      "ai_pr_without_check": "確認ステップ（check か review）に合格しないまま PR が作成される可能性があります。",
+      "ai_pr_without_approval": "承認されないまま PR が作成される可能性があります。",
       "unknown_decide_label": "when で比べている選択肢は、decide ステップにありません。",
+      "fail_when_unknown_key": "fail_when で使っている項目が output_schema にありません。",
+      "fail_when_nullable": "この項目は null を許可しているため、fail_when では null とだけ比べられます。",
+      "fail_when_value": "fail_when で比べている値は output_schema で許可されていません。",
+      "findings_not_used": "output_schema の findings がアプリの形式と異なるため、指摘ごとに分けられません。",
+      "changes_no_loop": "loop のある agent ステップでは changes を使えません。",
+      "changes_needs_worktree": "changes には worktree が必要です。workspace を worktree にしてください。",
+      "changes_not_committed": "changes に含まれるのはコミット済みの変更だけですが、前の書き込みステップの後に git.commit がありません。",
       "write_needs_worktree": "ファイルに書き込むステップがあるため、workspace を none にはできません。",
       "output_schema": "output_schema に対応していない書き方があります（コード {{detail}}）。",
       "prompt_not_found": "このプロンプトファイルは workflows フォルダーにありません。",
@@ -246,7 +264,17 @@
       "agent_needs_project": "このエージェントを使えるか確認するには、プロジェクトを選んでください。",
       "requires_unmet": "プロジェクトには新しい版の aidev が必要です。詳細: {{detail}}",
       "constraints_invalid": "プロジェクトの .aidev/ にある制限ファイルにエラーがあります。詳細: {{detail}}",
-      "project_unreadable": "プロジェクトの設定を読み取れません。"
+      "project_unreadable": "プロジェクトの設定を読み取れません。",
+      "file_unreadable": "このファイルを読み取れないか、UTF-8 のテキストではありません。",
+      "prompt_is_workflow_file": "プロンプトファイルに .yaml や .yml は使えません。",
+      "duplicate_prompt": "同じプロンプトファイルが、2 か所で違う書き方で指定されています。",
+      "unknown_provider": "このステップのエージェントはアプリにありません。",
+      "unknown_command": "プロンプトで使う /コマンドがプロジェクトにありません。",
+      "unknown_skill": "このスキルはプロジェクトにありません。",
+      "plugin_needs_project": "ワークフローが使う /コマンドとスキルを確認するには、プロジェクトを選んでください。",
+      "plugin_too_large": "プロジェクトのコマンドとスキルが大きすぎるため、確認できませんでした。",
+      "plugin_failed": "プロジェクトのコマンドとスキルを読み取れないため、確認できませんでした。",
+      "reserved_file": "Windows ではこの ID をファイル名に使えません。別の ID にしてください。"
     }
   },
   "prompts": {
@@ -340,5 +368,134 @@
     "about": "この版はまだ確認されていません。保存するとすぐにセッションで実行できるようになります。下の内容をすべて読んでください。",
     "cancel": "保存しない",
     "submit": "読みました。保存する"
+  },
+  "kit": {
+    "action": "キットを取り込む",
+    "title": "ワークフローキットの取り込み",
+    "about": "キットは、複数のワークフローファイルが入ったフォルダーです。まずフォルダー全体を確認します。この時点では何もコピーしません。",
+    "folder": "キットのフォルダー",
+    "check": "確認",
+    "close": "閉じる",
+    "checking": "確認中…",
+    "importing": "コピー中…",
+    "found": "ワークフローファイルが {{count}} 個あります。自分の workflows フォルダーにコピーするものを選んでください。",
+    "none": "このフォルダーにワークフローファイル（.yaml、.yml）はありません。",
+    "submit": "{{count}} 件を取り込む",
+    "col": {
+      "pick": "取り込む",
+      "file": "ファイル",
+      "id": "取り込み後の ID"
+    },
+    "pick": "{{file}} を取り込む",
+    "id": "{{file}} の ID",
+    "ok": "問題ありません。",
+    "more": "ほかに {{count}} 件のエラーまたは警告があります。",
+    "left": "確認できない YAML ファイルが {{count}} 個あります。ファイルが多すぎるか、使えないファイル名です。",
+    "over": "ワークフローが上限の {{max}} 件を超えます。{{count}} 件は一覧に表示されません。",
+    "clash": {
+      "kit": "キットの中に同じ ID のファイルがあります。両方取り込むには ID を変更してください。",
+      "user": "同じ ID のワークフローがすでにあります。取り込むには ID を変更してください。既存のものは置き換わりません。",
+      "prompt": "同じ名前で内容の違うプロンプトファイルがあります。取り込むには ID を変更してください。プロンプトは別のフォルダーにコピーされます。",
+      "built_in": "アプリの組み込みワークフローと同じ ID です。そのまま取り込むと組み込みの代わりに使われるため、ID を変更してください。"
+    },
+    "idProblem": {
+      "format": "ID に使えるのは英小文字、数字、ハイフンだけです。",
+      "clash": "この ID は重複しています。別の ID にしてください。",
+      "taken": "この ID のワークフローがすでにあります。",
+      "twice": "選択中の 2 行が同じ ID です。"
+    },
+    "imported": "{{count}} 件のワークフローを取り込みました。",
+    "reviewEach": "取り込んだだけでは信頼済みになりません。実行する前に 1 件ずつ開いて内容を確認し、信頼してください。",
+    "open": "開く",
+    "openOne": "{{id}} を開く",
+    "skipped": "{{count}} 個のファイルはコピーしませんでした。",
+    "skip": {
+      "kit": "キット内の別のファイルと ID が同じです。",
+      "user": "同じ ID のワークフローがすでにあります。",
+      "prompt": "同じ名前で内容の違うプロンプトファイルがあります。",
+      "built_in": "組み込みワークフローと同じ ID です。",
+      "invalid": "ワークフローにエラーがあるか、ID を変更できません。",
+      "write_failed": "ディスクに書き込めませんでした。"
+    },
+    "changed": "まだ何もコピーしていません。キットのフォルダーが変更されました。もう一度確認して選び直してください。",
+    "unreadable": "このフォルダーを読み取れません。",
+    "failed": "処理できませんでした（コード {{code}}）。",
+    "recheck": "もう一度確認",
+    "needs": "取り込みはできますが、次の点を直すまで選択中のプロジェクトでは実行できません。"
+  },
+  "aiDraft": {
+    "ask": "AI に下書きを依頼",
+    "askHint": "プロジェクトの新しいチャットを開きます。必要なことを書いて「ワークフローを下書き」を押してください。",
+    "title": "下書き: {{title}}",
+    "untitled": "ワークフローの下書き",
+    "about": "AI が書いた下書きです。まだ保存も実行もされていません。使う前に、許可される操作とプロンプトの全文をよく読んでください。",
+    "reason": "AI の説明:",
+    "errors": "下書きに {{count}} 件のエラーがあります",
+    "moreErrors": "ほか {{count}} 件のエラー",
+    "warnings": "注意",
+    "checkFailed": "下書きを確認できませんでした (コード {{code}})。",
+    "fullText": "プロンプトと YAML の全文",
+    "back": "チャットに戻る",
+    "open": "エディターで開く",
+    "cannotOpen": "上のエラーを直すと、エディターで開けます。",
+    "openFailed": "エディターで開けませんでした (コード {{code}})。",
+    "allowed": {
+      "title": "このワークフローに許可される操作",
+      "write": {
+        "some": "worktree 内のファイルを編集するステップ: {{steps}}",
+        "none": "ファイルは編集しません",
+        "unknown": "ファイルを編集するかどうかはまだ分かりません"
+      },
+      "pr": {
+        "some": "GitHub に PR を作成するステップ: {{steps}}",
+        "none": "PR は作成しません",
+        "unknown": "PR を作成するかどうかはまだ分かりません"
+      },
+      "approval": {
+        "some": "あなたの承認を待つステップ: {{steps}}",
+        "maybe": "ステップの \"when\" 条件に合うときだけあなたの承認を待ちます (合わないときはスキップ): {{steps}}",
+        "none": "承認を待って止まることはありません",
+        "unknown": "承認を待って止まるかどうかはまだ分かりません"
+      },
+      "prompts": "プロンプトファイル: {{count}} 件",
+      "showText": "全文を見る"
+    },
+    "run": {
+      "title": "試し実行",
+      "about": "エージェントは呼び出さず、トークンも使いません。分かるのはステップの順序が正しいかどうかだけで、プロンプトの良し悪しは分かりません。",
+      "needs": "まだ試し実行していません。次の値が必要です: {{names}}",
+      "fixFirst": "上のエラーを直すと、試し実行できます。",
+      "failed": "試し実行できませんでした (コード {{code}})。",
+      "stopped": "試し実行が最後まで進みませんでした。{{end}}",
+      "stoppedAfter": "ステップ {{step}} が 1 回失敗する場合、試し実行が最後まで進みませんでした。{{end}}",
+      "used": "試し実行で使った値:",
+      "on": "オン",
+      "off": "オフ",
+      "from": {
+        "default": "既定値",
+        "sample": "アプリが自動入力",
+        "typed": "あなたが入力",
+        "empty": "空欄"
+      }
+    }
+  },
+  "aiBlock": {
+    "writing": "ワークフローの下書きを作成中…",
+    "ready": "ワークフローの下書き",
+    "open": "下書きを見る",
+    "old": "下に新しい下書きがあります。",
+    "missing": "アプリでまだできないこと:",
+    "broken": "このワークフローの下書きはまだ使えません:",
+    "more_other": "ほかに {{count}} 件のエラーがあります。",
+    "fix": "AI に修正を依頼",
+    "fixMessage": "先ほどのワークフローの下書きはまだ使えません。次の誤りを直して、下書き全体を送り直してください:",
+    "fixFailed": "送信できませんでした（{{code}}）。",
+    "problem": {
+      "unclosed": "下書きが途中で止まっています。",
+      "several": "回答にワークフローの下書きが 2 つ以上あります。",
+      "not_json": "下書きが正しい JSON 形式ではありません。",
+      "shape": "下書きの形式が正しくありません。",
+      "field": "「{{field}}」がないか、正しくないか、形式にない項目です。"
+    }
   }
 }
