@@ -198,6 +198,31 @@ describe('engine-host — plugin snapshot của session (T-06-26, F06 R2b)', () 
     expect(await setup(newRepo({})).build({ workflow: flow({ project_instructions: true }) })).toBeNull();
   }, 60_000);
 
+  it('T-07-32: CLAUDE.md là liên kết tới file trong repo → đọc file đó ở cùng commit, làm sạch như thường; ra ngoài repo, tên nhạy cảm, hay liên kết tới liên kết → vẫn chặn', async () => {
+    const repo = newRepo({ 'AGENTS.md': 'Quy tắc !`whoami`\n', 'docs/.env': 'KHOA=1' });
+    const link = (name: string, to: string) => {
+      git(repo, ['update-index', '--add', '--cacheinfo', `120000,${git(repo, ['hash-object', '-w', '--stdin'], to)},${name}`]);
+      git(repo, ['commit', '-q', '-m', `${name} tới ${to}`]);
+    };
+    const need = { workflow: flow({ project_instructions: true }) };
+    link('CLAUDE.md', 'AGENTS.md');
+    const s = setup(repo);
+    const slot = await s.ok(need);
+    expect(slot.changes).toEqual([{ file: 'CLAUDE.md', line: 1, kind: 'shell_disabled' }]);
+    expect((await s.store.open(slot.hash))?.projectInstructions).toBe(`Quy tắc ${SHELL_DISABLED}\n`);
+    link('LINK.md', 'AGENTS.md');
+    for (const to of ['../ngoai.md', 'docs/.env', 'LINK.md', 'khong-co.md']) {
+      link('CLAUDE.md', to);
+      await expect(setup(repo).build(need), to).rejects.toMatchObject({ error: { reason: 'team_rules_unreadable', message: expect.stringContaining('symlink') } });
+    }
+  }, 60_000);
+
+  it('T-07-32: project không có remote mà branch base đã đổi tên → báo lỗi, không chạy thiếu quy tắc', async () => {
+    const repo = newRepo({ 'CLAUDE.md': 'x' });
+    git(repo, ['branch', '-m', 'main', 'chinh']);
+    await expect(setup(repo).build({ workflow: flow({ project_instructions: true }) })).rejects.toMatchObject({ error: { reason: 'team_rules_unreadable', message: expect.stringContaining('refs/heads/main') } });
+  }, 60_000);
+
   it('tên lạ trong tree dựng tay (`..`, `\\`, `:`, tên thiết bị, dấu chấm cuối, tên 8.3) → bỏ và ghi manifest, không file nào ra ngoài thư mục đích', async () => {
     const repo = newRepo({});
     const bad: Tree = {

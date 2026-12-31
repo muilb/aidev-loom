@@ -279,7 +279,7 @@ describe('Lỗi session.create ở cổng tạo session (F02 R7)', () => {
     ['identity_missing', 'Thiếu danh tính git cho workflow có bước ghi file. Đặt bằng git config user.name / user.email.'],
     ['project_required', 'Workflow này cần một project.'],
     ['base_unavailable', 'Không xác định được commit base. Kiểm tra branch base của project, kết nối tới remote, hoặc chọn branch local.'],
-    ['team_rules_unreadable', 'Không đọc được quy tắc hoặc skill của nhóm (CLAUDE.md, .claude/skills) ở branch base. Vào Projects › Tổng quan bấm Fetch lại, hoặc nhờ người quản lý repo kiểm các file này.'],
+    ['team_rules_unreadable', 'Không đọc được quy tắc hoặc skill của nhóm (CLAUDE.md, .claude/skills) ở branch base. Vào Projects › Tổng quan bấm Fetch lại hoặc chọn lại branch base. Vẫn lỗi thì nhờ người quản lý repo kiểm các file này.'],
     ['lfs_missing', 'Repo dùng Git LFS nhưng máy chưa cài git lfs.'],
     ['namespace_taken', 'Repo có sẵn branch tên “aidev/mui” nên git không tạo được branch cho session. Đổi tên branch đó rồi thử lại.', { branch: 'aidev/mui', remote: false }],
     ['namespace_taken', 'Remote có sẵn branch tên “aidev/mui” nên không đẩy được branch của session. Nhờ người quản lý repo đổi tên branch đó rồi thử lại.', { branch: 'aidev/mui', remote: true }],

@@ -185,6 +185,13 @@ describe('màn chọn góp ý', () => {
     expect(navigate).not.toHaveBeenCalled();
   });
 
+  it('T-07-32: không đọc được quy tắc của nhóm → nói rõ như hộp Session mới, không chỉ hiện mã lỗi', async () => {
+    const { engine, ui, user, give } = await open();
+    engine.handle('pr.feedback.start', () => { throw new ApiFailure(apiError('validation_failed', 'fake', { reason: 'team_rules_unreadable' })); });
+    await user.click(give());
+    expect((await ui.findByRole('alert')).textContent).toMatch(/^Không đọc được quy tắc hoặc skill của nhóm .*chọn lại branch base\./);
+  });
+
   it('AC-10-37: mất mạng → vẫn hiện bản đã đọc và lý do; phải đọc lại được PR, không tự chuyển sang PR mới', async () => {
     const { ui, give } = await open({ error: 'offline', ...target({ blockContinue: { reason: 'pr_unreadable' } }) });
     expect(ui.getAllByRole('checkbox')).toHaveLength(5);
