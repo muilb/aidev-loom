@@ -105,7 +105,7 @@ export function createProjectGate(services: Pick<KernelServices, 'db' | 'events'
       if (!r.blocked && r.pin) started.set(r.pin, namespace);
       // Vừa fetch được branch base: `origin` đang trả lời, hỏi lại luôn (T-12-69). Chỉ để nhắc nên lỗi không chặn session.
       const remoteDefault = deps.repo?.remoteDefault;
-      if (remoteDefault && !r.blocked && r.pin?.projectBase && !r.pin.fetchStale) await confirmBase(services, store, { remoteDefault }, row).catch(() => false);
+      if (remoteDefault && !r.blocked && r.pin?.projectBase && !r.pin.fetchStale) await confirmBase(services, store, { remoteDefault }, row).catch(() => undefined);
       return r;
     },
     async workspace({ projectId, pin }) {

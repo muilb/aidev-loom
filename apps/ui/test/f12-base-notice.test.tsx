@@ -48,6 +48,12 @@ describe('nhắc khi branch mặc định của remote khác branch đang dùng'
     expect(notice()).not.toBeNull();
   });
 
+  it('tên branch từ remote có ký tự ẩn thì hiện rõ, gửi đi vẫn nguyên tên', async () => {
+    const { sent, user } = await setup('vi', {}, 'tr\u202eunk');
+    await user.click(screen.getByRole('button', { name: 'Đổi sang tr⟨U+202E⟩unk' }));
+    await waitFor(() => expect(sent()[0]).toEqual(['project.update', { projectId: WEB, baseBranch: 'tr\u202eunk' }]));
+  });
+
   it('đổi lỗi → báo lỗi, lời nhắc còn để bấm lại', async () => {
     const { notice, sent, user } = await setup('vi', { 'project.update': () => { throw new ApiFailure(apiError('internal', 'x')); } });
     await user.click(screen.getByRole('button', { name: 'Đổi sang trunk' }));

@@ -101,9 +101,12 @@ describe('service-project — project.register (F12 R1)', () => {
     it('origin trả lời branch khác → nhắc, không tự đổi, chỉ hỏi một lần; chọn đổi thì hết nhắc và ghi Audit', async () => {
       const p = await add();
       expect(p.suggestedBase).toBeUndefined();
+      repo.fetchOk = false;
       await expect(env.call('project.fetch', { projectId: p.id })).rejects.toMatchObject({ error: { reason: 'fetch_failed' } });
-      expect([repo.asked, repo.fetches.length, (await listed())?.suggestedBase]).toEqual([1, 0, undefined]);
+      expect([repo.asked, (await listed())?.suggestedBase]).toEqual([1, undefined]);
 
+      repo.fetchOk = true;
+      repo.fetches = [];
       repo.add(ROOT, { remoteDefaultBranch: 'trunk' });
       const fetched = (await env.call('project.fetch', { projectId: p.id })).project;
       expect(fetched).toMatchObject({ baseBranch: 'dev', suggestedBase: 'trunk' });
@@ -115,6 +118,25 @@ describe('service-project — project.register (F12 R1)', () => {
       const moved = (await env.call('project.update', { projectId: p.id, baseBranch: 'trunk' })).project;
       expect(moved.baseBranch).toBe('trunk');
       expect(moved.suggestedBase).toBeUndefined();
+    });
+
+    it('hỏi branch mặc định quá hạn ngắn → vẫn fetch branch đang dùng; lần sau hỏi lại', async () => {
+      const p = await add();
+      const { project } = await env.call('project.fetch', { projectId: p.id });
+      expect([repo.fetches.map((f) => f.branch), project.lastFetchAt !== null, project.suggestedBase]).toEqual([['dev'], true, undefined]);
+      repo.add(ROOT, { remoteDefaultBranch: 'trunk' });
+      expect((await env.call('project.fetch', { projectId: p.id })).project.suggestedBase).toBe('trunk');
+      expect(repo.asked).toBe(2);
+    });
+
+    it('người dùng tự chọn branch trong lúc app đang hỏi → không nhắc, fetch đúng branch vừa chọn', async () => {
+      const p = await add();
+      repo.remoteDefault = async () => {
+        await env.call('project.update', { projectId: p.id, baseBranch: 'release' });
+        return { reachable: true, branch: 'trunk' };
+      };
+      const { project } = await env.call('project.fetch', { projectId: p.id });
+      expect([project.baseBranch, project.suggestedBase, repo.fetches.map((f) => f.branch)]).toEqual(['release', undefined, ['release']]);
     });
 
     it('branch đoán không có trên origin → fetch lỗi mà vẫn nhắc', async () => {
@@ -135,7 +157,7 @@ describe('service-project — project.register (F12 R1)', () => {
       expect([kept.baseBranch, kept.suggestedBase, (await listed())?.suggestedBase, count()]).toEqual(['dev', undefined, undefined, before]);
     });
 
-    it.each([['trùng branch đang dùng', 'dev'], ['không có branch mặc định', null], ['tên không hợp lệ', 'main~1']])('origin trả lời: %s → không nhắc', async (_n, branch) => {
+    it.each([['trùng branch đang dùng', 'dev'], ['không có branch mặc định', null], ['tên không hợp lệ', 'main~1'], ['tên quá 255 ký tự', 'x'.repeat(256)]])('origin trả lời: %s → không nhắc', async (_n, branch) => {
       const p = await add();
       repo.add(ROOT, { remoteDefaultBranch: branch });
       expect((await env.call('project.fetch', { projectId: p.id })).project.suggestedBase).toBeUndefined();

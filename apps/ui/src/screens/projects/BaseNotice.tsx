@@ -2,6 +2,7 @@
 import type { Project } from '@aidev/contracts';
 import { useTranslation } from 'react-i18next';
 import { toApiError } from '../../engine/transport.ts';
+import { visibleName } from '../../components/visibleText.ts';
 import { useProjectCommand } from './hooks.ts';
 
 export function BaseNotice({ project, suggested }: { project: Project; suggested: string }) {
@@ -17,14 +18,14 @@ export function BaseNotice({ project, suggested }: { project: Project; suggested
       // Đổi xong thì fetch luôn branch mới; lỗi thì ghi chú "base có thể cũ" hiện ra. `mutateAsync` vì khung này mất ngay khi đã chọn.
       onClick={() => void update.mutateAsync({ projectId, baseBranch: branch }).then(() => branch === suggested && refetch.mutate({ projectId }), () => undefined)}
     >
-      {t(branch === suggested ? 'projects.baseNotice.switch' : 'projects.baseNotice.keep', { branch })}
+      {t(branch === suggested ? 'projects.baseNotice.switch' : 'projects.baseNotice.keep', { branch: visibleName(branch) })}
     </button>
   );
   return (
     <section className="sh-card pj-card-head" aria-label={t('projects.overview.baseBranch')}>
       <div>
         <strong className="pj-warn">
-          <span aria-hidden="true">{t('projects.warnIcon')}</span> <span>{t('projects.baseNotice.title', { suggested, current: baseBranch })}</span>
+          <span aria-hidden="true">{t('projects.warnIcon')}</span> <span>{t('projects.baseNotice.title', { suggested: visibleName(suggested), current: baseBranch === null ? baseBranch : visibleName(baseBranch) })}</span>
         </strong>
         <p className="sh-hint">{t('projects.baseNotice.why')}</p>
         {update.isError && <p className="pj-error">{t('projects.saveError', { code: toApiError(update.error).code })}</p>}
