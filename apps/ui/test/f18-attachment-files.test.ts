@@ -1,10 +1,12 @@
 // F18 R1, R6 phần cửa sổ: đọc phần đầu ảnh, vẽ lại, đọc clipboard. Ảnh thật chạy qua canvas ở e2e (AC-18-18).
 import { ATTACHMENT_LIMITS as L, type ImageMediaType } from '@aidev/contracts';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { registerFakeAttachments } from '../src/components/attachments/fake.ts';
 import { imageHead } from '../src/components/attachments/image-head.ts';
 import { redrawImage, type OpenImage } from '../src/components/attachments/redraw.ts';
-import { attachmentName } from '../src/components/attachments/send.ts';
+import { attachmentName, sendDraft } from '../src/components/attachments/send.ts';
 import { readPaste } from '../src/components/attachments/transfer.ts';
+import { createFakeEngine } from '../src/dev/fake-engine.ts';
 
 const text = (s: string) => [...s].map((c) => c.charCodeAt(0));
 const be32 = (n: number) => [n >>> 24, (n >>> 16) & 255, (n >>> 8) & 255, n & 255];
@@ -68,6 +70,46 @@ describe('vẽ lại ảnh (F18 R6)', () => {
     await expect(redrawImage(new Blob(['<svg/>']), c.open)).rejects.toMatchObject({ reason: 'unsupported_type' });
     expect(c.closed()).toBe(0);
     await expect(redrawImage(new Blob([png(9, 9)]), () => Promise.reject(new Error('x')))).rejects.toMatchObject({ reason: 'unreadable_image' });
+  });
+});
+
+describe('gửi thành bản nháp (F18 R6)', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  function setup() {
+    const redrawn = png(8, 6);
+    const drawn: Blob[] = [];
+    vi.stubGlobal('createImageBitmap', async (file: Blob) => (drawn.push(file), { width: 8, height: 6, close() {} }));
+    vi.stubGlobal('document', { createElement: () => ({ getContext: () => ({ drawImage() {}, fillRect() {} }), toBlob: (done: (b: Blob) => void) => done(new Blob([redrawn])) }) });
+    const engine = createFakeEngine();
+    registerFakeAttachments(engine);
+    const sent = () => engine.calls.filter((c) => c.name === 'attachment.add').map((c) => c.input);
+    return { engine, drawn, redrawn, sent };
+  }
+
+  it.each([['PNG', png(80, 60)], ['JPEG', jpeg(80, 60)]])('%s không có `file.type` vẫn được vẽ lại, engine chỉ nhận bản đã vẽ', async (_, bytes) => {
+    const { engine, drawn, redrawn, sent } = setup();
+    await sendDraft(engine, new File([bytes], 'anh'));
+    expect(drawn).toHaveLength(1);
+    expect(sent()).toEqual([{ name: 'anh', data: redrawn }]);
+  });
+
+  it('có `file.type` ảnh mà không phải ảnh nhận được (SVG) → từ chối ở cửa sổ', async () => {
+    const { engine, sent } = setup();
+    await expect(sendDraft(engine, new File(['<svg/>'], 'hinh.svg', { type: 'image/svg+xml' }))).rejects.toMatchObject({ reason: 'unsupported_type' });
+    expect(sent()).toEqual([]);
+  });
+
+  it('file chữ gửi nguyên, kèm bảng mã đã chọn; quá trần hay trống → từ chối, không đọc cả file', async () => {
+    const { engine, drawn, sent } = setup();
+    await sendDraft(engine, new File(['abc'], 'a.txt', { type: 'text/plain' }), 'shift_jis');
+    expect(sent()).toEqual([{ name: 'a.txt', data: new Uint8Array(text('abc')), encoding: 'shift_jis' }]);
+    const big = new File(['abc'], 'b.txt');
+    Object.defineProperty(big, 'size', { value: L.textBytes + 1 });
+    const read = vi.spyOn(big, 'arrayBuffer');
+    await expect(sendDraft(engine, big)).rejects.toMatchObject({ reason: 'text_too_large' });
+    await expect(sendDraft(engine, new File([], 'c.txt'))).rejects.toMatchObject({ reason: 'empty_file' });
+    expect([read.mock.calls.length, drawn.length, sent().length]).toEqual([0, 0, 1]);
   });
 });
 

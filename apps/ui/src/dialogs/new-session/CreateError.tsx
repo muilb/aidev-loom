@@ -3,6 +3,7 @@
 // hộp thoại (hiện mã lỗi, để không lần từ chối nào im lặng).
 import { WORKFLOW_CHANGED, type ApiError, type SessionCreateBlockReason, type WorkflowPreview } from '@aidev/contracts';
 import { useTranslation } from 'react-i18next';
+import { isAttachmentError } from '../../components/attachments/index.ts';
 import { intlLocale, isLanguage } from '../../i18n/i18n.ts';
 import { tKey } from '../../i18n/keys.ts';
 import { visibleName } from '../../screens/sessions/common/visibleText.ts';
@@ -81,7 +82,7 @@ export function CreateError({ error, declared, budgetCap }: CreateErrorProps) {
   // AC-05-18: bản ở base khác bản đã xem; Xem trước đọc lại bản mới (hooks.ts).
   const changed = error.code === 'conflict' && error.reason === WORKFLOW_CHANGED ? t('error.workflowChanged') : undefined;
   const names = { branch: String(error.details?.['branch'] ?? 'aidev/…'), dir: visibleName(String(error.details?.['brokenWorktree'])) };
-  const general = block ? t(`blocked.${block}`) : (changed ?? (reasonKey ? t(reasonKey, names) : t('error.create', { code: error.code })));
+  const general = isAttachmentError(error) ? t('f18:createFailed') : block ? t(`blocked.${block}`) : (changed ?? (reasonKey ? t(reasonKey, names) : t('error.create', { code: error.code })));
   if (error.agentErrors && Object.keys(error.agentErrors).length > 0) return <AgentErrors errors={error.agentErrors} />;
   if (lines.length === 0 && atField) return null;
   return (
