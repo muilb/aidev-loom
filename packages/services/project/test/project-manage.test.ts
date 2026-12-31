@@ -15,6 +15,8 @@ afterEach(() => {
 const A = path.resolve('D:/repos/web-shop');
 const B = path.resolve('D:/repos/api server');
 const MISSING = '01JF0000000000000000000000';
+/** Quá 2 048 ký tự: git vẫn dùng được, API thì không. */
+const LONG_URL = `https://example.com/${'x'.repeat(2_048)}`;
 
 function init(withRepo: boolean) {
   env = kernelEnv();
@@ -61,10 +63,10 @@ describe('service-project — projects.list (F12 R22)', () => {
 
   it.each([
     ['tên branch quá 255 ký tự', { baseBranch: 'x'.repeat(256) }, { baseBranch: null }],
-    ['tên người dùng git quá 200 ký tự', { identity: { name: 'x'.repeat(201), email: 'a@example.invalid' } }, { identity: null }],
-    ['địa chỉ remote quá 2 048 ký tự', { remote: `https://example.com/${'x'.repeat(2_048)}` }, { remote: null }],
+    ['tên người dùng git quá 200 ký tự', { identity: { name: 'x'.repeat(201), email: 'a@example.invalid' } }, { identity: { name: 'x'.repeat(200), email: 'a@example.invalid' } }],
+    ['địa chỉ remote quá 2 048 ký tự', { remote: LONG_URL }, { remote: LONG_URL.slice(0, 2_048) }],
     ['sai kiểu', { baseBranch: 7, remote: {}, identity: 'x', lastFetchAt: 'hôm qua', configHealth: { requiresUpdate: 'có' } }, { baseBranch: null, remote: null, identity: null, lastFetchAt: null }],
-  ])('dữ liệu đã lưu có %s → chỉ bỏ giá trị đó, cả hai project vẫn hiện, vẫn sửa được', async (_n, bad, shown) => {
+  ])('dữ liệu đã lưu có %s → chỉ sửa giá trị đó ở bản trả ra, cả hai project vẫn hiện, vẫn sửa được', async (_n, bad, shown) => {
     const a = await setup();
     await env.call('project.register', { path: B });
     meta(a.id, bad);
@@ -92,16 +94,33 @@ describe('service-project — projects.list (F12 R22)', () => {
     expect((await env.call('projects.health', {})).items).toHaveLength(names.length);
   });
 
-  it('chặn lúc ghi: thêm project có remote, danh tính hay tên thư mục quá dài → thêm được, bỏ hoặc cắt giá trị đó', async () => {
+  /** Mọi giá trị đang lưu, để so trước và sau. */
+  const saved = (id: string) => JSON.parse(env.db.prepare('SELECT settings_json AS s FROM projects WHERE id = ?').get<{ s: string }>(id)?.s ?? '{}') as Record<string, unknown>;
+
+  it('remote, branch base quá dài: dữ liệu đã lưu giữ nguyên khi xem danh sách, đọc sức khoẻ và lưu lại vì lý do khác; vẫn fetch được', async () => {
+    const a = await setup();
+    const bad = { remote: LONG_URL, baseBranch: 'x'.repeat(256) };
+    meta(a.id, bad);
+    await env.call('projects.list', {});
+    await env.call('projects.health', {});
+    await env.call('project.update', { projectId: a.id, name: 'tên mới' });
+    expect(saved(a.id)).toMatchObject(bad);
+    const before = repo.fetches.length;
+    await env.call('project.fetch', { projectId: a.id });
+    expect(repo.fetches.slice(before)).toEqual([{ root: A, branch: bad.baseBranch }]);
+    expect(saved(a.id)).toMatchObject(bad);
+  });
+
+  it('thêm project có remote, danh tính hay tên thư mục quá dài → không báo "không có remote", vẫn fetch; màn hình thấy bản cắt ngắn', async () => {
     init(true);
     const dir = path.resolve(`D:/repos/${'t'.repeat(230)}`);
-    repo.add(dir, { remote: `https://example.com/${'x'.repeat(2_048)}`, identity: { name: 'x'.repeat(201), email: 'a@example.invalid' } });
+    repo.add(dir, { remote: LONG_URL, remoteDefaultBranch: 'main', identity: { name: 'x'.repeat(201), email: 'a@example.invalid' } });
     const out = await env.call('project.register', { path: dir });
-    expect(out.warnings).toEqual(['identity_missing', 'no_remote']);
-    expect(out.project).toMatchObject({ name: 't'.repeat(200), remote: null, identity: null });
-    const { s } = env.db.prepare('SELECT settings_json AS s FROM projects').get<{ s: string }>() as { s: string };
-    expect(JSON.parse(s)).toMatchObject({ remote: null, identity: null });
-    expect(repo.fetches).toEqual([]);
+    expect(out.warnings).toEqual([]);
+    expect(out.project).toMatchObject({ name: 't'.repeat(200), remote: LONG_URL.slice(0, 2_048), identity: { name: 'x'.repeat(200) } });
+    expect(saved(out.project.id)).toMatchObject({ remote: LONG_URL });
+    expect(repo.fetches).toHaveLength(1);
+    expect((await env.call('project.fetch', { projectId: out.project.id })).project.id).toBe(out.project.id);
   });
 });
 

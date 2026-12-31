@@ -7,7 +7,6 @@ import { type ProjectMeta, type ProjectRow, type ProjectStore, newUlid, redactRe
 import type { ConfigGitPort } from './trust-config.ts';
 import { readTrustReview } from './trust-read.ts';
 import { usableBranch } from './branch.ts';
-import { fitMeta } from './fit.ts';
 
 type RegisterWarning = (typeof REGISTER_WARNINGS)[number];
 type OkInspection = Extract<RepoInspection, { kind: 'ok' }>;
@@ -28,11 +27,10 @@ function assertRegistrable(info: RepoInspection, dir: string): OkInspection {
 /**
  * Tên branch lấy từ repo không phải tên branch hợp lệ (`git check-ref-format --branch`; ví dụ `origin/HEAD` trỏ tới
  * tên lạ do ai đó `symbolic-ref` tay) → coi như không có: không fetch, không làm base (review #261: tên như `main~1`
- * là biểu thức git, đọc ra commit khác). Tên quá 255 ký tự, địa chỉ remote và danh tính
- * dài quá khuôn API cũng vậy. Remote vắng branch mặc định hợp lệ → cảnh báo `no_remote_default_branch`.
+ * là biểu thức git, đọc ra commit khác). Tên quá 255 ký tự cũng vậy. Remote vắng branch mặc định hợp lệ → cảnh báo `no_remote_default_branch`.
  */
 function validBranches(info: OkInspection): OkInspection {
-  return { ...info, ...fitMeta({ remote: redactRemote(info.remote), identity: info.identity }), remoteDefaultBranch: usableBranch(info.remoteDefaultBranch), headBranch: usableBranch(info.headBranch) };
+  return { ...info, remoteDefaultBranch: usableBranch(info.remoteDefaultBranch), headBranch: usableBranch(info.headBranch) };
 }
 
 function warningsOf(info: OkInspection): RegisterWarning[] {
@@ -74,7 +72,7 @@ export async function registerProject(
 
   const name = input.name ?? (path.basename(info.root) || info.root);
   const base: ProjectMeta = {
-    remote: info.remote,
+    remote: redactRemote(info.remote),
     baseBranch: info.remoteDefaultBranch ?? info.headBranch,
     lastFetchAt,
     fetchedBase: lastFetchAt !== null ? info.remoteDefaultBranch : null,
@@ -109,9 +107,10 @@ export async function registerProject(
     const r: ProjectRow = current
       ? { ...current, name, path: info.root, meta }
       : { id: newUlid(services.now()), name, path: info.root, createdAt: services.now(), meta };
-    const saved = current ? store.save(r) : store.insert(r);
-    emit({ type: 'project_registered', actor: 'user', payload: { projectId: saved.id, name: saved.name, path: saved.path, warnings } });
-    return saved;
+    if (current) store.save(r);
+    else store.insert(r);
+    emit({ type: 'project_registered', actor: 'user', payload: { projectId: r.id, name: r.name, path: r.path, warnings } });
+    return r;
   });
   return { project: toProject(row), warnings, trust };
 }

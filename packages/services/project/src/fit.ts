@@ -1,17 +1,25 @@
-// Giá trị của project không vừa khuôn API thì bỏ riêng giá trị đó, lúc ghi và lúc đọc: một project hỏng không làm mất cả danh sách (F12 R22).
+// Giá trị của project không vừa khuôn API thì chỉ sửa ở bản trả ra màn hình: một project hỏng không làm mất cả danh sách (F12 R22). Dữ liệu đã
+// lưu và phần còn lại của app vẫn dùng giá trị gốc.
 import { type Project, ProjectSchema } from '@aidev/contracts';
 
 const { remote, baseBranch, identity, lastFetchAt, name, createdAt } = ProjectSchema.shape;
-const NAME_MAX = 200;
 
-/** Khoá của `meta` có mặt trong `Project`. `settings` đã được đọc từng khoá theo khuôn của nó. */
-export function fitMeta<T extends Partial<Pick<Project, 'remote' | 'baseBranch' | 'identity' | 'lastFetchAt'>>>(meta: T): T {
-  const keep = { remote, baseBranch, identity, lastFetchAt };
-  const bad = Object.entries(keep).filter(([k, schema]) => k in meta && !schema.safeParse(meta[k as keyof typeof keep]).success);
-  return bad.length === 0 ? meta : { ...meta, ...Object.fromEntries(bad.map(([k]) => [k, null])) };
-}
+const cut = (v: unknown, max: number): unknown => (typeof v === 'string' ? v.slice(0, max) : v);
+const orNull = <T>(schema: { safeParse(v: unknown): { success: true; data: T } | { success: false } }, v: unknown): T | null => {
+  const r = schema.safeParse(v);
+  return r.success ? r.data : null;
+};
 
-/** Tên hiển thị quá dài thì cắt; không dùng được thì lấy `id`. */
-export const fitName = (value: string, id: string): string => [value, String(value).slice(0, NAME_MAX)].find((v) => name.safeParse(v).success) ?? id;
-
-export const fitTime = (value: number): number => (createdAt.safeParse(value).success ? value : 0);
+/**
+ * Địa chỉ remote và tên quá dài thì cắt chứ không bỏ: bỏ thì màn hình báo sai là repo không có remote, hay thiếu danh tính. Tên branch thì bỏ,
+ * vì cắt ra tên của một branch khác. `settings` đã được đọc từng khoá theo khuôn của nó.
+ */
+export const fitProject = (p: Project): Project => ({
+  ...p,
+  name: orNull(name, cut(p.name, 200)) ?? p.id,
+  createdAt: orNull(createdAt, p.createdAt) ?? 0,
+  remote: orNull(remote, cut(p.remote, 2048)),
+  baseBranch: orNull(baseBranch, p.baseBranch),
+  lastFetchAt: orNull(lastFetchAt, p.lastFetchAt),
+  identity: orNull(identity, p.identity && { ...p.identity, name: cut(p.identity.name, 200) }),
+});

@@ -1,7 +1,6 @@
 // `project.update / remove`, `projects.list`, `projects.health` (F12 R3, R4, R22; F01 R3b).
 import { type ApiOutput, type Project, ProjectSchema, type ProjectSettingsPatch } from '@aidev/contracts';
 import type { KernelServices } from '@aidev/kernel';
-import { fitMeta } from './fit.ts';
 import { projectFail } from './register.ts';
 import { type ConfigGitPort, type ConfigHealth, configHealthOf, isBranchName, readTeamConstraints } from '@aidev/service-config';
 import type { RepoInspector } from './repo-port.ts';
@@ -21,7 +20,7 @@ export function requireActive(store: ProjectStore, projectId: string): ProjectRo
   return row;
 }
 
-/** Project trả ra được. Dòng vẫn sai khuôn sau khi đã bỏ các giá trị hỏng (ví dụ `id` bị sửa tay) thì để riêng nó ra ngoài. */
+/** Project trả ra được. Dòng vẫn sai khuôn sau khi đã sửa bản trả ra (ví dụ `id` bị sửa tay) thì để riêng nó ra ngoài. */
 const listable = (store: ProjectStore): ProjectRow[] => store.active().filter((row) => ProjectSchema.safeParse(toProject(row)).success).slice(0, 500);
 
 export function listProjects(services: Pick<KernelServices, 'db'>, store: ProjectStore): ApiOutput<'projects.list'> {
@@ -129,8 +128,7 @@ export async function projectsHealth(
 ): Promise<ApiOutput<'projects.health'>> {
   const rows = projectId === undefined ? listable(store) : [requireActive(store, projectId)];
   const one = async (row: ProjectRow): Promise<ApiOutput<'projects.health'>['items'][number]> => {
-    const [read, configHealth] = await Promise.all([freshIdentity(deps.repo, row), freshConfigHealth(deps, row)]);
-    const { identity } = fitMeta({ identity: read });
+    const [identity, configHealth] = await Promise.all([freshIdentity(deps.repo, row), freshConfigHealth(deps, row)]);
     let current = row;
     if (JSON.stringify([identity, configHealth]) !== JSON.stringify([row.meta.identity, row.meta.configHealth])) {
       // Chỉ ghi hai khoá này lên dòng đọc lại: không ghi đè thay đổi xen giữa lúc chờ git.
