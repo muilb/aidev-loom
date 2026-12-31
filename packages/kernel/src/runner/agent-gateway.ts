@@ -4,13 +4,13 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import {
-  TURN_NOTES, UsageAccountingError, type AttachmentRef, budgetTokens, providerProfile, turnUsage, type AgentChoice, type AgentEvent, type AgentProvider,
-  type AgentRunInput, type Budget, type SessionUsage, type TranscriptEntry, type TurnUsage, type UsageBaseline, type DomainEventPayloads,
+  TURN_NOTES, UsageAccountingError, type AttachmentRef, providerProfile, turnUsage, type AgentChoice, type AgentEvent, type AgentProvider,
+  type AgentRunInput, type TranscriptEntry, type TurnUsage, type UsageBaseline, type DomainEventPayloads,
 } from '@aidev/contracts';
-import { breachMessage, exhausted, overrun, rowBudget, rowUsage, type BudgetBreach } from '../budget/index.ts';
+import { breachMessage } from '../budget/index.ts';
 import { createDenyRules, type SessionGuards } from '../guard/index.ts';
 import type { KernelServices } from '../services.ts';
-import { type Publish, requireSessionRow } from '../session/repo.ts';
+import type { Publish } from '../session/repo.ts';
 import type { KernelRuntime, ProjectInfo, ReadScopeInfo } from '../session/runtime.ts';
 import type { Snapshot } from './snapshot.ts';
 import { type ChatState, chatState, readStepRun, writeChatState, type StepRunRow } from './step-runs.ts';
@@ -24,11 +24,12 @@ import { openTranscript, type TranscriptWriter } from './transcript.ts';
 import { partialTextStream, type PartialTextEvent, type PartialTextStream } from './partial.ts';
 import { liveTurn } from './live.ts';
 import { sessionPlugin, type TurnPlugin, turnPlugin } from './turn-plugin.ts';
-import { nextTurn, recordTurn } from './turn-record.ts';
+import { type OpenTurn, type OpenTurns, openTurns } from './open-turns.ts';
+import { recordTurn } from './turn-record.ts';
 import { callUsage, sessionBaseline } from './turn-usage.ts';
 import { runsUnscoped, scopeRefusal, TOOL_GUARD_MARGIN_SEC, turnGuard, turnScope } from './turn-guard.ts';
 import { withTurn } from './turn-queue.ts';
-import { switchAgent, turnAgent } from './agent-fallback.ts';
+import { oneSwitchAtATime, turnAgent } from './agent-fallback.ts';
 
 export interface GatewayDeps {
   services: KernelServices;
@@ -81,13 +82,8 @@ interface TurnRun {
   resume: ChatState['sdk'];
   /** Prompt gửi provider: prompt của bước, kèm trích đoạn khi mở phiên SDK mới giữa chat (F04 R3). */
   prompt: string;
-  turn: number;
-  startedAt: number;
-  /** Budget + usage của session lúc mở lượt; token `call` của lượt; vượt trần giữa lượt (02 §14.2, INV-09). */
-  budget: Budget;
-  usage0: SessionUsage;
-  callTokens: number;
-  breach: BudgetBreach | null;
+  /** Số thứ tự, lúc mở, token và vượt trần của lượt; nằm trong sổ các lượt đang chạy tới khi lượt được ghi. */
+  open: OpenTurn;
   writer: TranscriptWriter;
   /** Chữ dở của lượt (F03 R4c): chỉ đẩy lên UI, không ghi ở đâu. */
   partial: PartialTextStream;
@@ -117,7 +113,7 @@ function chatContext(
 /** Phiên SDK resume được (kèm mốc usage): các lượt trước của step run (F06 R7), phiên của lần chạy trước cùng bước (R15). */
 type KnownSessions = Map<string, NonNullable<ChatState['sdk']>>;
 
-function openTurn(d: GatewayDeps, req: AgentTurnRequest, known: KnownSessions, scope: ReadScopeInfo, lostBefore: number | null): TurnRun | Failed {
+function openTurn(d: GatewayDeps, turns: OpenTurns, req: AgentTurnRequest, known: KnownSessions, scope: ReadScopeInfo, lostBefore: number | null): TurnRun | Failed {
   const agent = turnAgent(d, req.role, req.continueSession);
   if (!agent) return failed('internal', `snapshot không có agent cho vai trò ${req.role}`, null);
   const provider = d.rt.providers.get(agent.provider);
@@ -125,13 +121,10 @@ function openTurn(d: GatewayDeps, req: AgentTurnRequest, known: KnownSessions, s
   const refused = scopeRefusal(scope, provider.manifest);
   if (refused) return failed('model_unavailable', refused, agent);
   const db = d.services.db;
-  const row = requireSessionRow(db, d.sessionId);
-  const budget = rowBudget(row);
-  const usage0 = rowUsage(row);
-  const spent = exhausted(budget, usage0);
+  const spent = turns.spent();
   if (spent) return failed('budget_exceeded', breachMessage(spent), agent);
   const chat = req.continueSession ? chatState(readStepRun(db, d.stepRun.id)) : null;
-  const turn = nextTurn(db, d.stepRun.id);
+  const turn = turns.next();
   const ctx = chatContext(d, req, chat, agent, turn, lostBefore);
   // Thử lại trong step run (F06 R7), tiếp phiên của lần chạy trước (R15): resume phiên đã biết cùng provider; phiên vừa mất (`lostBefore`) thì không. Không
   // resume được → phiên mới với `freshPrompt` (đủ đề bài).
@@ -150,7 +143,7 @@ function openTurn(d: GatewayDeps, req: AgentTurnRequest, known: KnownSessions, s
   const attached = d.attachments?.length ? { attachments: d.attachments.map((a) => a.ref) } : {};
   if (req.userText !== undefined) opening.push(writer.append({ type: 'user', text: req.userText, ...attached }, startedAt));
   push(opening);
-  return { req, agent, provider, scope, chat, resume, prompt, turn, startedAt, budget, usage0, callTokens: 0, breach: null, writer, partial, push };
+  return { req, agent, provider, scope, chat, resume, prompt, open: turns.open(startedAt), writer, partial, push };
 }
 
 /** Lượt này có gửi đính kèm: tiếp phiên cũ của bước thì hãng đã có (F18 R16). Chat thì đính kèm là của đúng tin đang gửi. */
@@ -183,14 +176,6 @@ function runInput(d: GatewayDeps, t: TurnRun, signal: AbortSignal): AgentRunInpu
     denyRules, signal, onPartialText: t.partial.onPartialText,
     ...d.plugin?.input,
   };
-}
-
-/** Sau mỗi `usage {call}`: lượt đang chạy đẩy session vượt trần → dừng lượt (02 §14.2). */
-function budgetHit(d: GatewayDeps, t: TurnRun, e: AgentEvent): boolean {
-  if (t.breach || e.type !== 'usage' || e.scope !== 'call') return false;
-  t.callTokens += budgetTokens(e);
-  t.breach = overrun(t.budget, t.usage0, t.callTokens, (d.services.now() - t.startedAt) / 60_000);
-  return t.breach !== null;
 }
 
 /** Engine không chờ provider quá lâu sau khi Dừng (F06 R8, AC-04-04: lượt dừng ≤ 5 s). */
@@ -233,7 +218,7 @@ function onEvent(d: GatewayDeps, t: TurnRun, e: AgentEvent, emitEvent: EmitDomai
  * có `abortGraceMs` để kết thúc (interrupt → close → kill cây tiến trình là việc của adapter); quá hạn → engine bỏ
  * iterator, lượt kết thúc `aborted` để step dừng đúng hạn.
  */
-async function stream(d: GatewayDeps, t: TurnRun, emitEvent: EmitDomain): Promise<AgentEvent[]> {
+async function stream(d: GatewayDeps, turns: OpenTurns, t: TurnRun, emitEvent: EmitDomain): Promise<AgentEvent[]> {
   const ac = new AbortController();
   const onAbort = () => ac.abort(d.signal.reason);
   if (d.signal.aborted) ac.abort(d.signal.reason);
@@ -256,7 +241,7 @@ async function stream(d: GatewayDeps, t: TurnRun, emitEvent: EmitDomain): Promis
       events.push(r.value);
       onEvent(d, t, r.value, emitEvent);
       report(r.value);
-      if (budgetHit(d, t, r.value)) ac.abort('budget');
+      if (turns.spend(t.open, r.value)) ac.abort('budget');
       if (r.value.type === 'done' || r.value.type === 'error') {
         await it.return?.(undefined);
         break;
@@ -294,9 +279,9 @@ function record(d: GatewayDeps, t: TurnRun, result: AgentTurnResult, usage: Turn
   const { services, stepRun } = d;
   services.events.transact((emit) => {
     recordTurn(services, emit, {
-      sessionId: d.sessionId, stepRunId: stepRun.id, turn: t.turn, role: d.snapshot.agents[t.req.role]?.role ?? t.req.role, agent: t.agent, usage, compactions,
+      sessionId: d.sessionId, stepRunId: stepRun.id, turn: t.open.turn, role: d.snapshot.agents[t.req.role]?.role ?? t.req.role, agent: t.agent, usage, compactions,
       sdkSessionId: result.ok ? result.sdkSessionId : (t.resume?.sessionId ?? null), transcriptPath: path.relative(d.rt.home, t.writer.file),
-      startedAt: t.startedAt, endedAt: services.now(), errorCode: result.ok ? null : result.code,
+      startedAt: t.open.startedAt, endedAt: services.now(), errorCode: result.ok ? null : result.code,
     });
     if (t.req.continueSession && result.ok) {
       const cur = chatState(readStepRun(services.db, stepRun.id));
@@ -334,24 +319,37 @@ export function createAgentGateway(d: GatewayDeps): AgentGateway {
     d.services.events.transact((emit) => emit({ type, actor: 'system', sessionId: d.sessionId, payload } as Parameters<typeof emit>[0]));
   const known: KnownSessions = new Map();
   let carried: string | null = null;
+  const turns = openTurns(d.services, d.sessionId, d.stepRun.id);
+  /** Chạy và ghi lượt đã mở; lượt rời sổ ngay khi đã ghi. */
+  const finish = async (own: GatewayDeps, t: TurnRun): Promise<AgentTurnResult> => {
+    const { req } = t;
+    try {
+      if (req.handoff) emitEvent('agent_handoff', { stepRunId: d.stepRun.id, ...req.handoff });
+      if (d.attachments?.length && sendsAttachments(t)) emitEvent('attachments_sent', { stepRunId: d.stepRun.id, provider: t.agent.provider, model: t.agent.model, items: sentItems(d.attachments) });
+      // Chữ dở và tin vừa mở lượt vào sổ `live` (F03 R4d): client mở lại session đọc được qua `session.transcript`.
+      const events = await liveTurn(d.rt, d.sessionId, t.partial, req.userText !== undefined ? d.stepRun.id : null, () => stream(own, turns, t, emitEvent));
+      const { usage, ...concluded } = conclude(events, t.resume?.baseline, t.agent);
+      const { breach } = t.open;
+      const result = breach && !concluded.result.ok ? failed('budget_exceeded', breachMessage(breach), t.agent) : concluded.result;
+      record(d, t, result, usage, events.filter((e) => e.type === 'compacted').length);
+      if (result.ok) known.set(result.sdkSessionId, { provider: t.agent.provider, sessionId: result.sdkSessionId, baseline: usage.nextBaseline });
+      return result;
+    } finally {
+      turns.close(t.open);
+    }
+  };
   const once = async (req: AgentTurnRequest, lostBefore: number | null): Promise<{ t: TurnRun; result: AgentTurnResult; lost: boolean } | Failed> => {
     // Hàng lượt theo provider (02 §5): chờ FIFO trước khi mở lượt; huỷ khi đang chờ → `aborted`, không mở lượt.
     const agent = turnAgent(d, req.role, req.continueSession);
-    const ran = await withTurn(d.rt, agent?.provider ?? null, d.sessionId, d.signal, async () => {
+    const signal = req.signal ? AbortSignal.any([d.signal, req.signal]) : d.signal;
+    const ran = await withTurn(d.rt, agent?.provider ?? null, d.sessionId, signal, async () => {
       const plugin = await turnPlugin(d, req, agent?.provider);
       if ('refused' in plugin) return (d.rt.onError?.(new Error(`agent: ${plugin.message}`)), failed(plugin.refused, plugin.message, agent));
       // INV-21: guard `.aidev/` chưa tin cậy → lượt không chạy; runner đổi kết quả bước thành `config_error` kèm diff.
       if (await d.guards?.prepare()) return failed('internal', 'guard trong .aidev/ chưa được tin cậy', agent);
-      const t = openTurn(d, req, known, await turnScope(d), lostBefore);
+      const t = openTurn(d, turns, req, known, await turnScope(d), lostBefore);
       if ('ok' in t) return t;
-      if (req.handoff) emitEvent('agent_handoff', { stepRunId: d.stepRun.id, ...req.handoff });
-      if (d.attachments?.length && sendsAttachments(t)) emitEvent('attachments_sent', { stepRunId: d.stepRun.id, provider: t.agent.provider, model: t.agent.model, items: sentItems(d.attachments) });
-      // Chữ dở và tin vừa mở lượt vào sổ `live` (F03 R4d): client mở lại session đọc được qua `session.transcript`.
-      const events = await liveTurn(d.rt, d.sessionId, t.partial, req.userText !== undefined ? d.stepRun.id : null, () => stream({ ...d, plugin }, t, emitEvent));
-      const { usage, ...concluded } = conclude(events, t.resume?.baseline, t.agent);
-      const result = t.breach && !concluded.result.ok ? failed('budget_exceeded', breachMessage(t.breach), t.agent) : concluded.result;
-      record(d, t, result, usage, events.filter((e) => e.type === 'compacted').length);
-      if (result.ok) known.set(result.sdkSessionId, { provider: t.agent.provider, sessionId: result.sdkSessionId, baseline: usage.nextBaseline });
+      const result = await finish({ ...d, plugin, signal }, t);
       return { t, result, lost: sessionLost(d, t, result) };
     });
     return ran ?? failed('aborted', `lượt bị huỷ khi đang chờ lượt ${agent?.provider ?? ''}`, agent);
@@ -360,7 +358,7 @@ export function createAgentGateway(d: GatewayDeps): AgentGateway {
     async run(req) {
       const first = await once(req, null);
       if ('ok' in first) return first;
-      if (!first.lost || d.signal.aborted) return notFoundAsInternal(first.result);
+      if (!first.lost || d.signal.aborted || req.signal?.aborted) return notFoundAsInternal(first.result);
       // Phiên SDK không còn: chat (F04 R3) bỏ mốc cũ, chạy lại tin này ở phiên mới kèm trích đoạn; bước khác quên phiên
       // đó và chạy lại với `freshPrompt`.
       if (req.continueSession) {
@@ -369,14 +367,14 @@ export function createAgentGateway(d: GatewayDeps): AgentGateway {
       } else if (req.resumeSessionId !== undefined) known.delete(req.resumeSessionId);
       const { userText: _shown, ...again } = req;
       const handoff = req.resumeSessionId === carried && carried !== null ? { fromSdkSession: carried, reason: 'session_not_found' as const } : null;
-      const second = await once(handoff ? { ...again, handoff } : again, first.t.turn);
+      const second = await once(handoff ? { ...again, handoff } : again, first.t.open.turn);
       if ('ok' in second) return second;
       // Mỗi lượt chỉ mở phiên mới một lần (02 §5): phiên mới cũng `session_not_found` → xử lý như `internal`.
       return notFoundAsInternal(second.result);
     },
     plugin: (command) => sessionPlugin(d.rt, d.snapshot, command),
     model: (role) => stepModel(d.rt, turnAgent(d, role, false)),
-    fallback: (role, reason, images) => switchAgent(d, role, reason, images),
+    fallback: oneSwitchAtATime(d),
     async previous(role) {
       const agent = turnAgent(d, role, false);
       if (!agent) return null;

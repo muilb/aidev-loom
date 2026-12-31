@@ -90,6 +90,6 @@ export function reviewGateway(db: Db, git: GitClient, at: { sessionId: string; s
   return {
     ...reviewSource(db, git, at),
     open: openFindings(db, at),
-    merge: (reports, threshold) => mergeReviews(db, at.sessionId, reports, threshold),
+    merge: (reports, threshold, same) => mergeReviews(db, at.sessionId, reports, threshold, same),
   };
 }
