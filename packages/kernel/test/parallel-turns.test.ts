@@ -103,6 +103,30 @@ describe('kernel — nhiều lượt cùng lúc trong một step run (T-07-21)',
     expect(row.usage).toMatchObject({ tokens: 1200, turns: 2 });
   });
 
+  it('INV-09: chạm trần lúc ba lượt đang chạy → mỗi lượt vượt đúng một lần gọi model rồi dừng, không lượt nào mở thêm; số lượt vượt = số lượt đang chạy', async () => {
+    const names = ['a', 'b', 'c'];
+    const all = gate();
+    const over: Record<string, number> = { a: 0, b: 0, c: 0 };
+    let ready = 0;
+    const { c, results, row } = await step(async (ctx) => {
+      const running = await Promise.all(names.map((p) => ctx.agents.run(req(p))));
+      return [...running, await ctx.agents.run(req('d'))];
+    }, Object.fromEntries(names.map((p) => [p, async function* (input) {
+      yield call(300);
+      if (++ready === names.length) all.open();
+      await all.wait;
+      while (!input.signal.aborted) {
+        over[p] = (over[p] ?? 0) + 1;
+        yield call(400);
+      }
+      yield { type: 'error', code: 'aborted', message: 'x', retryable: false };
+    } satisfies Turn])), { budget: { tokens: 1000 } });
+    expect(results.map(code)).toEqual(['budget_exceeded', 'budget_exceeded', 'budget_exceeded', 'budget_exceeded']);
+    expect(over).toEqual({ a: 1, b: 1, c: 1 });
+    expect(c.fake.inputs.map((i) => i.prompt)).toEqual(names);
+    expect(row.usage).toMatchObject({ tokens: 3 * 700, turns: 3 });
+  });
+
   it('INV-09: lượt cùng lúc xong giữa chừng vẫn được tính cho lượt còn chạy, không tính hai lần', async () => {
     const done = gate();
     const run = (last: number) => step(async (ctx) => {
