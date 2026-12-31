@@ -2,11 +2,17 @@
 import { type ApiInput, type ApiOutput, composePrReview, type PrDiffLines, prReviewHashInput, type PrReviewPost } from '@aidev/contracts';
 import { type Harness, harness } from '@aidev/kernel/testing';
 import { createHash } from 'node:crypto';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { type PrPostPort, registerPrReviewHandlers, UNSEEN_MS } from '../src/index.ts';
 
 let env: Harness;
-afterEach(() => env.db.close());
+/** Thời gian engine đã chạy (`performance.now()`), tách khỏi giờ máy `env.clock.t`. */
+let uptime = 0;
+beforeEach(() => void vi.spyOn(performance, 'now').mockImplementation(() => uptime));
+afterEach(() => {
+  vi.restoreAllMocks();
+  env.db.close();
+});
 
 const id = (c: string): string => `01J${c.padStart(23, '0')}`;
 const [P, S, WF] = [id('P'), id('S'), 'd'.repeat(64)];
@@ -61,7 +67,12 @@ function setup() {
     },
   };
   const none = () => { throw new Error('không dùng'); };
-  registerPrReviewHandlers(env.router, { pr: { open: none, read: none }, file: { keep: none, drop: none }, baseBranch: none, post: port, locale: () => 'vi' });
+  const register = () => registerPrReviewHandlers(env.router, { pr: { open: none, read: none }, file: { keep: none, drop: none }, baseBranch: none, post: port, locale: () => 'vi' });
+  register();
+  const restart = () => {
+    env.handlers.clear();
+    register();
+  };
   const draft = () => env.call<Draft>('pr.review.draft', { sessionId: S });
   /** Người dùng mở màn chọn, chọn các finding này rồi xem trước. */
   const seen = async (picked = ['1', '2', '3'], over: Partial<Post> = {}): Promise<{ input: Post; shown: PrReviewPost }> => {
@@ -74,7 +85,7 @@ function setup() {
   const post = (input: Post) => env.call<ApiOutput<'pr.review.post'>>('pr.review.post', input);
   const refused = (input: Post) => post(input).then(() => 'đã đăng', (e: { error?: { reason?: string } }) => e.error?.reason ?? String(e));
   const events = () => env.committed.filter((e) => e.type === 'pr_review_posted').map((e) => ({ actor: e.actor, payload: e.payload }));
-  return { db, github, draft, seen, post, refused, events, finding };
+  return { db, github, draft, seen, post, refused, events, finding, restart };
 }
 
 it('AC-10-56, AC-10-57: gửi đúng một bản, trùng từng ký tự bản đã xem, ở commit đã review; dòng ngoài phần đổi vào phần chung; event actor user, không có chữ', async () => {
@@ -130,13 +141,55 @@ describe('AC-10-58: chưa chắc đã đăng', () => {
     expect(await t.refused(input)).toBe('unconfirmed');
     t.github.next = { sent: { result: 'posted', reviewUrl: LINK }, took: true };
     expect(await t.refused(input)).toBe('unconfirmed');
-    env.clock.t += UNSEEN_MS;
+    uptime += UNSEEN_MS;
     t.github.canFind = false;
     expect(await t.refused(input)).toBe('unconfirmed');
     expect(t.github.got).toEqual([]);
     t.github.canFind = true;
     expect(await t.post(input)).toMatchObject({ result: 'posted' });
     expect(t.github.got).toHaveLength(1);
+  });
+
+  it.each([['nhảy tới một ngày', 86_400_000], ['bị chỉnh lùi một ngày', -86_400_000]])('R23: giờ máy %s → vẫn chờ đúng một khoảng từ lần gửi rồi mới gửi lại', async (_n, ms) => {
+    const t = setup();
+    t.github.next = { sent: { result: 'unknown' }, took: false };
+    const { input } = await t.seen();
+    await t.refused(input);
+    t.github.next = { sent: { result: 'posted', reviewUrl: LINK }, took: true };
+    env.clock.t += ms;
+    uptime += UNSEEN_MS - 1;
+    expect(await t.refused(input)).toBe('unconfirmed');
+    uptime += 1;
+    expect(await t.post(input)).toMatchObject({ result: 'posted' });
+  });
+
+  it('R23: app mở lại → đếm lại từ đầu', async () => {
+    const t = setup();
+    t.github.next = { sent: { result: 'unknown' }, took: false };
+    await t.refused((await t.seen()).input);
+    uptime += UNSEEN_MS;
+    t.github.next = { sent: { result: 'posted', reviewUrl: LINK }, took: true };
+    t.restart();
+    expect(await t.refused((await t.seen()).input)).toBe('unconfirmed');
+    uptime += UNSEEN_MS;
+    expect(await t.post((await t.seen()).input)).toMatchObject({ result: 'posted' });
+  });
+
+  it('R23: lần chưa chắc luôn là lần màn chọn hiện, kể cả khi giờ máy đã lùi về trước lần đăng xong', async () => {
+    const t = setup();
+    await t.post((await t.seen(['1'])).input);
+    env.clock.t -= 86_400_000;
+    t.github.next = { sent: { result: 'unknown' }, took: true };
+    expect(await t.refused((await t.seen(['2'])).input)).toBe('unconfirmed');
+    expect((await t.draft()).last).toEqual({ state: 'unknown', reviewUrl: null });
+  });
+
+  it('chỉ lần đã gửi thật mới mang mã của lần bấm; bấm lúc lần khác còn chưa chắc thì không', async () => {
+    const t = setup();
+    t.github.next = { sent: { result: 'unknown' }, took: false };
+    const { input } = await t.seen();
+    await expect(t.post(input)).rejects.toMatchObject({ error: { reason: 'unconfirmed', details: { postId: input.postId } } });
+    await expect(t.post((await t.seen(['1'])).input)).rejects.toSatisfy((e: { error: { reason?: string; details?: unknown } }) => e.error.reason === 'unconfirmed' && e.error.details === undefined);
   });
 
   it('đổi tài khoản `gh` giữa hai lần bấm → vẫn tìm bản của tài khoản đã gửi', async () => {
@@ -169,7 +222,7 @@ describe('AC-10-58: chưa chắc đã đăng', () => {
       t.github.next = { sent: { result: 'unknown' }, took };
       const { input } = await t.seen();
       await t.refused(input);
-      env.clock.t += UNSEEN_MS;
+      uptime += UNSEEN_MS;
       t.github.next = { sent: { result: 'posted', reviewUrl: LINK }, took: true };
       const waiting: (() => void)[] = [];
       t.github.finding = () => new Promise((resolve) => void waiting.push(resolve));

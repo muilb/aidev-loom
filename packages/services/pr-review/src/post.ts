@@ -22,7 +22,7 @@ export function createPrPost(services: KernelServices, port: PrPostPort, locale:
       return { ...row, reviewUrl: found.reviewUrl };
     }
     // Lần bấm khác vừa xử lý xong dòng này thì cũng dừng: nó có thể đang gửi.
-    if (!found.ok || now() - row.updatedAt < UNSEEN_MS || !store.move(row.id, 'unknown', 'failed')) refuse('unconfirmed', 'Chưa xác minh được lần đăng trước, nên chưa gửi');
+    if (!found.ok || store.unsureFor(row.id) < UNSEEN_MS || !store.move(row.id, 'unknown', 'failed')) refuse('unconfirmed', 'Chưa xác minh được lần đăng trước, nên chưa gửi');
     return null;
   }
 
@@ -64,14 +64,15 @@ export function createPrPost(services: KernelServices, port: PrPostPort, locale:
       throw err;
     }
     store.move(row.id, 'sending', 'unknown');
-    return refuse('unconfirmed', 'Đã gửi nhưng chưa biết GitHub đã nhận hay chưa');
+    // Mang mã của lần bấm: chỉ lần này màn hình mới coi chữ của nó là đã gửi.
+    return refuse('unconfirmed', 'Đã gửi nhưng chưa biết GitHub đã nhận hay chưa', { postId: row.id });
   }
 
   async function post(input: ApiParsedInput<'pr.review.post'>): Promise<ApiOutput<'pr.review.post'>> {
     const at = postTarget(db, input.sessionId);
     const same = store.get(input.postId);
     if (same && same.sessionId !== at.sessionId) refuse('preview_changed', 'Mã của lần bấm thuộc session khác');
-    const open = same?.state === 'posted' ? same : store.of(at.sessionId).find((p) => p.state === 'sending' || p.state === 'unknown');
+    const open = same?.state === 'posted' ? same : store.pending(at.sessionId);
     const done = open?.state === 'posted' ? open : open && (await settle(at, open));
     if (done && done.reviewUrl !== null) return { result: 'found', reviewUrl: done.reviewUrl, count: done.findingIds.length };
 

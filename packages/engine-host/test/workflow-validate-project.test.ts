@@ -44,7 +44,7 @@ function boot(builtIn: Record<string, string> = {}) {
   put(workflowsDir, builtIn);
   const providers = createProviderRegistry();
   providers.register(createFakeProvider({ script: echoScript }));
-  const engine = startEngine({ aidevHome: tempHome(), keyring: RING, dbFile: ':memory:', providers, git: g, workflowsDir, hiddenWorkflows: [], appVersion: '2.0.0', onError: (e) => errors.push(String(e)) });
+  const engine = startEngine({ aidevHome: tempHome(), keyring: RING, dbFile: ':memory:', providers, git: g, workflowsDir, appVersion: '2.0.0', onError: (e) => errors.push(String(e)) });
   engines.push(engine);
   let seq = 0;
   const call = async (kind: 'query' | 'command', name: string, input: unknown) =>

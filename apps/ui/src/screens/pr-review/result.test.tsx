@@ -37,10 +37,10 @@ const selected = () => screen.getAllByRole('tab').find((x) => x.getAttribute('ar
 const FOUND = [fakeReviewFinding(2, 'Thiếu kiểm rỗng @an', { severity: 'critical' }), fakeReviewFinding(3, 'Tên chưa rõ', { severity: 'major' }), fakeReviewFinding(4, 'Trùng', { severity: 'major' })];
 
 describe('màn kết quả của session bắt đầu từ PR (T-10-61)', () => {
-  it('AC-10-55: mở session đã xong → vào thẳng Kiểm tra; thẻ ghi số nhận xét theo mức hoặc "AI không thấy lỗi", không có "đạt", "không đạt"', async () => {
+  it('AC-10-55: mở session đã xong → vào thẳng Kiểm tra; thẻ ghi số nhận xét theo mức hoặc "AI không có nhận xét nào", không có "đạt", "không đạt"', async () => {
     setup(fakeReviewRun(4, [fakeReviewer(1, FOUND), fakeReviewer(2, [])]));
     await screen.findByRole('region', { name: 'Reviewer 1: claude / claude-sonnet-x 1 nghiêm trọng · 2 lớn' });
-    screen.getByRole('region', { name: 'Reviewer 2: claude / claude-sonnet-x AI không thấy lỗi' });
+    screen.getByRole('region', { name: 'Reviewer 2: claude / claude-sonnet-x AI không có nhận xét nào' });
     expect(selected()).toBe('Kiểm tra');
     expect(screen.queryByText(/đạt|Không có finding/)).toBeNull();
   });
@@ -106,7 +106,7 @@ describe('màn kết quả của session bắt đầu từ PR (T-10-61)', () => 
 
   it('không có nhận xét nào → không có nút sao chép', async () => {
     setup(fakeReviewRun(4, [fakeReviewer(1, [])]));
-    await screen.findByRole('region', { name: /AI không thấy lỗi$/ });
+    await screen.findByRole('region', { name: /AI không có nhận xét nào$/ });
     expect(screen.queryByRole('button', { name: 'Sao chép Markdown' })).toBeNull();
   });
 
@@ -120,7 +120,7 @@ describe('màn kết quả của session bắt đầu từ PR (T-10-61)', () => 
     document.dispatchEvent(new Event('visibilitychange'));
     head = 'd'.repeat(40);
     await user.click(screen.getByRole('button', { name: 'Đọc lại' }));
-    await screen.findByText(/^PR đã có commit mới\./);
+    await screen.findByText(/^PR có commit mới mà AI chưa xem\./);
     expect(read).toHaveBeenCalledTimes(2);
   });
 

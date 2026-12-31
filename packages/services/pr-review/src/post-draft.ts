@@ -49,7 +49,8 @@ export async function prReviewDraft({ db, now }: Pick<KernelServices, 'db' | 'no
   const postId = newId(now());
   const posts = store.of(sessionId);
   store.open(sessionId, postId);
-  const last = posts[0];
+  // Lần còn chưa chắc đứng trước, không theo giờ: màn chọn phải mời "Kiểm tra lại".
+  const last = store.pending(sessionId) ?? posts[0];
   const posted = new Set(posts.flatMap((p) => (p.state === 'posted' ? p.findingIds : [])));
   return {
     prUrl: at.prUrl, number: at.number, headSha: at.headSha, account: pr.ok ? pr.account : null, postId, diff,

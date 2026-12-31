@@ -160,7 +160,7 @@ async function bootEngine(o: BootOpts) {
     return [...(Array.isArray(calls) ? calls as FakeStep[] : []), ...done(input, 'xong')];
   } }));
   engine = startEngine({
-    aidevHome: home, keyring: RING, dbFile: ':memory:', providers, git: { ...real, git: withOrigin(real.git, o.originUrl), gh: fake.gh }, workflowsDir: wfDir, hiddenWorkflows: [],
+    aidevHome: home, keyring: RING, dbFile: ':memory:', providers, git: { ...real, git: withOrigin(real.git, o.originUrl), gh: fake.gh }, workflowsDir: wfDir,
     onError: (e) => errors.push(e),
   });
   const eng = engine;

@@ -12,7 +12,7 @@ import { loadCatalog, WORKFLOW_STEP_TYPES, workflowBudget } from '@aidev/service
 import { defaultSettings } from '@aidev/service-settings';
 import { BUILTIN_STEP_TYPES } from '@aidev/steps';
 import { afterEach, describe, expect, it } from 'vitest';
-import { HIDDEN_BUILTIN_WORKFLOWS, builtInPromptFile, builtInWorkflowsDir, echoScript, type Engine, startEngine, yamlWorkflowSource } from '../src/index.ts';
+import { builtInPromptFile, builtInWorkflowsDir, echoScript, type Engine, startEngine, yamlWorkflowSource } from '../src/index.ts';
 import { tempHome } from './helpers.ts';
 
 const DIR = builtInWorkflowsDir({ isPackaged: false, resourcesPath: '' }) as string;
@@ -30,7 +30,7 @@ const opts = { stepConfig: (uses: string) => CONFIG[uses] };
 
 function implementRaw(): Record<string, unknown> {
   const errors: unknown[] = [];
-  const file = yamlWorkflowSource(DIR, (e) => errors.push(e), []).builtIns().find((f) => f.file === 'implement.yaml');
+  const file = yamlWorkflowSource(DIR, (e) => errors.push(e)).builtIns().find((f) => f.file === 'implement.yaml');
   expect(errors).toEqual([]);
   expect(file).toBeDefined();
   return file?.data as Record<string, unknown>;
@@ -39,7 +39,7 @@ function implementRaw(): Record<string, unknown> {
 describe('workflow built-in của repo lúc nạp (T-05-10, 02 §3.8)', () => {
   it('mọi file trong workflows/ hợp lệ, không cảnh báo, không khai policy; danh sách khớp với thư mục', () => {
     const said: string[] = [];
-    const files = yamlWorkflowSource(DIR, (e) => said.push(String(e)), []).builtIns();
+    const files = yamlWorkflowSource(DIR, (e) => said.push(String(e))).builtIns();
     const cat = loadCatalog(files, (f, r) => said.push(`${f}: ${r}`), (f, m) => said.push(`${f}: ${m}`));
     expect(said).toEqual([]);
     expect([...cat.keys()]).toEqual(['chat', 'implement', 'implement-review', 'review-pr']);
@@ -52,7 +52,7 @@ describe('workflow built-in của repo lúc nạp (T-05-10, 02 §3.8)', () => {
     const dir = tempHome('aidev wf ');
     fs.writeFileSync(path.join(dir, 'to.yaml'), `${fs.readFileSync(path.join(DIR, 'chat.yaml'), 'utf8')}# ${'x'.repeat(64 * 1024)}\n`);
     const said: string[] = [];
-    expect(loadCatalog(yamlWorkflowSource(dir, (e) => said.push(String(e)), []).builtIns(), (f, r) => said.push(`${f}: ${r}`)).size).toBe(0);
+    expect(loadCatalog(yamlWorkflowSource(dir, (e) => said.push(String(e))).builtIns(), (f, r) => said.push(`${f}: ${r}`)).size).toBe(0);
     expect(said).toEqual(['to.yaml: file > 65536 byte']);
   });
 
@@ -143,7 +143,7 @@ describe('workflows/implement.yaml (T-06-35, 02 §3.1)', () => {
     const providers = createProviderRegistry();
     providers.register(createFakeProvider({ script: echoScript }));
     const errors: unknown[] = [];
-    const engine = startEngine({ aidevHome: tempHome(), keyring: RING, dbFile: ':memory:', providers, hiddenWorkflows: [], onError: (e) => errors.push(e) });
+    const engine = startEngine({ aidevHome: tempHome(), keyring: RING, dbFile: ':memory:', providers, onError: (e) => errors.push(e) });
     engines.push(engine);
     const list = (await engine.dispatch({ apiVersion: 1, id: 'l', kind: 'query', name: 'workflow.list', input: {} } as never)) as { ok: boolean; output: { items: { id: string; workspace: string; input: { request: string }; fromPr?: unknown }[] } };
     expect(list.output.items.find((i) => i.id === 'implement')).toMatchObject({ workspace: 'worktree', input: { request: 'required' }, fromPr: { block: 'writes_files', checks: true } });
@@ -165,7 +165,6 @@ describe('workflows/implement.yaml (T-06-35, 02 §3.1)', () => {
   });
 
   it('T-06-36: implement hiện lại (engine nối prompt_file built-in): có trong workflow.list với cấu hình mặc định', async () => {
-    expect(HIDDEN_BUILTIN_WORKFLOWS).toEqual([]);
     expect(yamlWorkflowSource(DIR, () => {}).builtIns().map((f) => f.file)).toContain('implement.yaml');
     const errors: unknown[] = [];
     const engine = startEngine({ aidevHome: tempHome(), keyring: RING, dbFile: ':memory:', onError: (e) => errors.push(e) });

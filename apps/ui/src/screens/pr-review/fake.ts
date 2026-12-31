@@ -23,8 +23,8 @@ export interface PrPostHandlerHost {
   handle<N extends 'pr.review.draft' | 'pr.review.post'>(name: N, fn: (input: ApiParsedInput<N>) => ApiOutput<N> | Promise<ApiOutput<N>>): void;
 }
 
-export const refusePost = (reason: string, message = ''): never => {
-  throw new ApiFailure(apiError('conflict', message, { reason }));
+export const refusePost = (reason: string, message = '', details?: Record<string, string>): never => {
+  throw new ApiFailure(apiError('conflict', message, { reason, ...(details && { details }) }));
 };
 
 /** `post` trả lời một lần gửi. Mỗi lần đọc nháp có mã mới, như engine thật. */

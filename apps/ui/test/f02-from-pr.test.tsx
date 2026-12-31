@@ -221,7 +221,7 @@ describe('Bắt đầu từ một PR (T-10-59)', () => {
     expect(radio(/Chat.*không chạy trong thư mục riêng/).disabled).toBe(true);
     await user.click(radio(/Xem và lint/));
     await blockedBy(/Cần đồng ý cho chạy code của PR/);
-    const consent = within(screen.getByRole('region', { name: /sẽ chạy code của PR này trên máy bạn/ }));
+    const consent = within(screen.getByRole('region', { name: /sẽ chạy code của PR này trên máy này/ }));
     expect(consent.getByText('src/form.ts')).toBeTruthy();
     await user.click(box(/Tôi đồng ý/));
     await enabled();
@@ -238,7 +238,7 @@ describe('Bắt đầu từ một PR (T-10-59)', () => {
   it('R20 (T-10-69, T-10-70): đánh dấu file cần xem kỹ, xếp trước; danh sách chưa đủ thì khoá ô đồng ý, workflow không chạy code vẫn dùng được', async () => {
     const { user } = await choose({ prs: only({ files: [{ path: 'src/a.ts', flagged: false }, { path: 'package.json', flagged: true }, { path: 'tools/chay.sh', flagged: true }], changedFiles: 1200 }) });
     await user.click(radio(/Xem và lint/));
-    const consent = within(screen.getByRole('region', { name: /sẽ chạy code của PR này trên máy bạn/ }));
+    const consent = within(screen.getByRole('region', { name: /sẽ chạy code của PR này trên máy này/ }));
     expect(consent.getAllByRole('listitem').map((li) => li.textContent)).toEqual(['package.json Cần xem kỹ', 'tools/chay.sh Cần xem kỹ', 'src/a.ts']);
     expect(consent.getByText(/App chỉ đọc được 3 trên 1200 file PR đổi/)).toBeTruthy();
     expect(consent.getByRole<HTMLInputElement>('checkbox').disabled).toBe(true);
@@ -316,6 +316,29 @@ describe('Bắt đầu từ một PR (T-10-59)', () => {
     await screen.findByRole('region', { name: 'Nội dung từ PR' });
     await change(user);
     await waitFor(() => expect(request().value).toBe(left));
+  });
+
+  it('"Chạy lại" session tạo lúc app tiếng Nhật, app đang tiếng Việt, rồi chọn PR khác → yêu cầu theo PR mới', async () => {
+    const ja = createI18n('ja').t('f10:start.request', { number: 12 });
+    const { user } = await open({ dialog: { prUrl: `${FAKE_PR_REPO}/12`, workflowId: 'review-pr', request: ja } });
+    await screen.findByRole('region', { name: 'Nội dung từ PR' });
+    await user.click(screen.getByRole('button', { name: 'Chọn PR khác' }));
+    await user.click(await screen.findByRole('button', { name: /#11/ }));
+    await waitFor(() => expect(request().value).toBe('Review PR #11'));
+  });
+
+  it('câu yêu cầu của ngôn ngữ kia trùng với chính ngôn ngữ đó', () => {
+    const [vi, ja] = [createI18n('vi'), createI18n('ja')];
+    expect([vi.t('f10:start.requestOther', { number: 1 }), ja.t('f10:start.requestOther', { number: 1 })]).toEqual([ja.t('f10:start.request', { number: 1 }), vi.t('f10:start.request', { number: 1 })]);
+  });
+
+  it('"Chạy lại" với chữ người dùng đã sửa, rồi chọn PR khác → giữ chữ đó', async () => {
+    const { user } = await open({ dialog: { prUrl: `${FAKE_PR_REPO}/12`, workflowId: 'review-pr', request: 'Review PR #12, xem kỹ phần email' } });
+    await screen.findByRole('region', { name: 'Nội dung từ PR' });
+    await user.click(screen.getByRole('button', { name: 'Chọn PR khác' }));
+    await user.click(await screen.findByRole('button', { name: /#11/ }));
+    await screen.findByRole('region', { name: 'Nội dung từ PR' });
+    expect(request().value).toBe('Review PR #12, xem kỹ phần email');
   });
 
   it('workflow dùng cho PR được nhớ riêng, không đổi workflow mặc định của session thường', async () => {

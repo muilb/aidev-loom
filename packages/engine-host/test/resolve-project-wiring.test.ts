@@ -66,7 +66,7 @@ function boot() {
   fs.writeFileSync(path.join(wfDir, 'pair.yaml'), PAIR);
   const providers = createProviderRegistry();
   providers.register(createFakeProvider({ script: echoScript }));
-  const engine = startEngine({ aidevHome: tempHome(), keyring: RING, dbFile: ':memory:', providers, git: g, workflowsDir: wfDir, hiddenWorkflows: [], onError: (e) => errors.push(e) });
+  const engine = startEngine({ aidevHome: tempHome(), keyring: RING, dbFile: ':memory:', providers, git: g, workflowsDir: wfDir, onError: (e) => errors.push(e) });
   engines.push(engine);
   let seq = 0;
   const call = async (kind: 'query' | 'command', name: string, input: unknown) =>
