@@ -438,6 +438,9 @@
     "back": "Quay lại chat",
     "open": "Mở trong ô soạn",
     "cannotOpen": "Sửa lỗi ở trên rồi mới mở được trong ô soạn.",
+    "openElsewhere": "Cửa sổ này không có màn Workflows. Mở chat này ở cửa sổ chính rồi bấm lại.",
+    "openFailed": "Không mở được trong ô soạn (mã {{code}}).",
+    "missing": "App chưa làm được",
     "allowed": {
       "title": "Workflow này được phép",
       "write": {
@@ -465,6 +468,7 @@
       "fixFirst": "Sửa lỗi ở trên rồi app mới chạy thử được.",
       "failed": "Không chạy thử được (mã {{code}}).",
       "stopped": "Chạy thử không tới cuối. {{end}}",
+      "stoppedAfter": "Cho bước {{step}} trượt một lần thì chạy thử không tới cuối. {{end}}",
       "used": "Giá trị đã dùng khi chạy thử:",
       "on": "bật",
       "off": "tắt",

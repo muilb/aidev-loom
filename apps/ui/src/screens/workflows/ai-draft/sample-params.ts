@@ -1,32 +1,20 @@
-// Tham số cho lần chạy thử của bản nháp do AI viết (F05 R12, AC-05-35; T-05-46). App tự điền tham số bắt buộc; riêng chữ phải theo `pattern`
-// mà không có mặc định thì không đoán, để người dùng nhập. Hàm thuần.
-import { validateSessionInput, type ParamDecl, type Params, type ParamValue, type SessionFieldError } from '@aidev/contracts';
+// Tham số cho lần chạy thử của bản nháp do AI viết (F05 R12, AC-05-35; T-05-46). Điền thế nào là việc của `dryRunParams`; ở đây chỉ thêm
+// chỗ nào lấy từ đâu để hiện cho người dùng. Hàm thuần.
+import { dryRunParams, validateSessionInput, type ParamDecl, type Params, type ParamValue, type SessionFieldError } from '@aidev/contracts';
 
 type Decls = Readonly<Record<string, ParamDecl>>;
 
-/** Giá trị mẫu của chữ tự do; người dùng thấy nó ở kết quả. */
-const SAMPLE_TEXT = 'mau';
-
 const isBlank = (v: ParamValue | undefined) => v === undefined || (Array.isArray(v) ? v.length === 0 : typeof v === 'string' && v.trim() === '');
 
-function sampleOf(decl: ParamDecl): ParamValue | null {
-  switch (decl.type) {
-    case 'boolean':
-      return false;
-    case 'integer':
-      return 1;
-    case 'enum':
-      return decl.values[0] ?? null;
-    case 'list':
-      return [SAMPLE_TEXT];
-    case 'string':
-      return decl.pattern === undefined ? SAMPLE_TEXT : null;
-  }
-}
+/** Mặc định để trống thì engine coi như không có. */
+const withoutBlanks = (decls: Decls): Record<string, ParamDecl> =>
+  Object.fromEntries(Object.entries(decls).map(([name, d]) => [name, isBlank(d.default) ? { ...d, default: undefined } : d]));
 
 /** Các tham số phải hỏi người dùng. */
-export const askedParams = (decls: Decls): Record<string, ParamDecl> =>
-  Object.fromEntries(Object.entries(decls).filter(([, d]) => d.required === true && isBlank(d.default) && sampleOf(d) === null));
+export function askedParams(decls: Decls): Record<string, ParamDecl> {
+  const { ask } = dryRunParams(withoutBlanks(decls));
+  return Object.fromEntries(Object.entries(decls).filter(([name]) => ask.includes(name)));
+}
 
 export interface UsedParam {
   name: string;
@@ -44,16 +32,14 @@ export interface FilledParams {
 
 /** `typed`: giá trị người dùng nhập cho các tham số của `askedParams`. */
 export function fillParams(decls: Decls, typed: Readonly<Record<string, string>>): FilledParams {
+  const { params } = dryRunParams(withoutBlanks(decls), typed);
   const used = Object.entries(decls).map(([name, d]): UsedParam => {
     const base = { name, label: d.label ?? name };
-    if (!isBlank(d.default)) return { ...base, value: d.default ?? null, from: 'default' };
-    if (d.required !== true) return { ...base, value: null, from: 'empty' };
-    const sample = sampleOf(d);
-    if (sample !== null) return { ...base, value: sample, from: 'sample' };
-    const own = typed[name];
-    return own === undefined ? { ...base, value: null, from: 'empty' } : { ...base, value: own, from: 'typed' };
+    const value = params[name];
+    if (value !== undefined) return { ...base, value, from: Object.hasOwn(typed, name) ? 'typed' : 'sample' };
+    return d.default === undefined || isBlank(d.default) ? { ...base, value: null, from: 'empty' } : { ...base, value: d.default, from: 'default' };
   });
-  return { params: Object.fromEntries(used.flatMap((u) => (u.value !== null && (u.from === 'sample' || u.from === 'typed') ? [[u.name, u.value]] : []))), used };
+  return { params, used };
 }
 
 /** Lỗi của các ô đang nhập, cùng hàm với engine; khoá = tên tham số. */

@@ -59,6 +59,8 @@ describe('Lưu bản chưa được xác nhận (INV-21)', () => {
     const dialog = await screen.findByRole('alertdialog', { name: 'Xác nhận và lưu workflow này?' });
     expect(within(dialog).getByRole('region', { name: 'prompts/goc.md' }).textContent).toContain('Prompt của goc⟨U+202E⟩');
     expect(within(dialog).getByRole('region', { name: 'Nội dung YAML' }).textContent).toContain('title: Bản mới');
+    // R12: khung được phép tính từ đúng chữ sẽ lưu.
+    expect((await within(dialog).findByRole('region', { name: 'Workflow này được phép' })).textContent).toContain('Không tạo PR');
     await t.user.click(within(dialog).getByRole('button', { name: 'Chưa lưu' }));
     await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
     expect(t.calls('workflow.save')).toEqual([]);

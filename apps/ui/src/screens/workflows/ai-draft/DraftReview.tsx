@@ -3,13 +3,14 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { toApiError } from '../../../engine/transport.ts';
-import { visibleName } from '../../sessions/common/visibleText.ts';
+import { visibleCode, visibleName } from '../../sessions/common/visibleText.ts';
 import { WorkflowFullText } from '../editor/WorkflowFullText.tsx';
 import { readField } from '../editor/yaml-text.ts';
 import { StepsTable } from '../StepsPreview.tsx';
 import { AllowedBox } from './AllowedBox.tsx';
 import { DraftRun } from './DraftRun.tsx';
-import { useDraftReview, type AiDraft, type AiDraftRules, type DraftReviewState } from './useDraftReview.ts';
+import type { OpenDraft } from './useOpenDraft.ts';
+import { useDraftReview, type AiDraft, type DraftReviewState } from './useDraftReview.ts';
 import '../workflows.css';
 import './ai-draft.css';
 
@@ -20,11 +21,10 @@ export interface DraftReviewProps {
   /** Project của chat: bản nháp được kiểm theo project này. */
   projectId: string;
   draft: AiDraft;
-  rules: AiDraftRules;
   /** Chat đang nhận tin. */
   canSend: boolean;
+  opened: OpenDraft;
   onFix(problems: readonly string[]): Promise<void>;
-  onOpen(draft: AiDraft): void;
   onClose(): void;
 }
 
@@ -86,13 +86,25 @@ function Problems({ review, fix }: { review: DraftReviewState; fix: Pick<DraftRe
   );
 }
 
-export function DraftReview({ projectId, draft, rules, canSend, onFix, onOpen, onClose }: DraftReviewProps) {
+function Missing({ items }: { items: readonly string[] }) {
+  const { t } = useTranslation('f05');
+  if (items.length === 0) return null;
+  return (
+    <section className="sh-card" aria-label={t('aiDraft.missing')}>
+      <h3>{t('aiDraft.missing')}</h3>
+      <ul>{items.map((m, i) => <li key={i}>{visibleCode(m)}</li>)}</ul>
+    </section>
+  );
+}
+
+export function DraftReview({ projectId, draft, canSend, opened, onFix, onClose }: DraftReviewProps) {
   const { t } = useTranslation('f05');
   const title = useRef<HTMLHeadingElement>(null);
   const full = useRef<HTMLHeadingElement>(null);
   useEffect(() => title.current?.focus({ preventScroll: true }), []);
-  const review = useDraftReview(projectId, draft, rules);
-  const { steps } = review;
+  const review = useDraftReview(projectId, draft);
+  const { steps, grants } = review;
+  const closed = !opened.here ? 'aiDraft.openElsewhere' : !review.canOpen && !review.checking && review.checkError === null ? 'aiDraft.cannotOpen' : null;
   const name = readField(draft.yaml, 'title') ?? readField(draft.yaml, 'id');
   // Phím Esc lúc đang chọn chữ của bộ gõ là để bỏ chữ đó, không phải đóng màn.
   const onKeyDown = (e: KeyboardEvent) => {
@@ -105,7 +117,8 @@ export function DraftReview({ projectId, draft, rules, canSend, onFix, onOpen, o
       </h2>
       <p className="sh-hint">{t('aiDraft.about')}</p>
       <Problems review={review} fix={{ canSend, onFix }} />
-      <AllowedBox steps={steps} writes={rules.writes} promptFiles={draft.prompts.length} onShowText={() => full.current?.focus()} />
+      <Missing items={draft.missing} />
+      <AllowedBox grants={grants} promptFiles={draft.prompts.length} onShowText={() => full.current?.focus()} />
       {steps !== null && (
         <section className="wf-preview" aria-label={t('f02:preview.steps')}>
           <h3>{t('f02:preview.summary')}</h3>
@@ -119,16 +132,21 @@ export function DraftReview({ projectId, draft, rules, canSend, onFix, onOpen, o
         </h3>
         <WorkflowFullText text={draft} />
       </section>
+      {opened.error !== null && (
+        <p className="sh-error-line" role="alert">
+          {t('aiDraft.openFailed', { code: toApiError(opened.error).code })}
+        </p>
+      )}
       <div className="wf-draft-bar">
         <button type="button" className="sh-btn" onClick={onClose}>
           {t('aiDraft.back')}
         </button>
-        <button type="button" className="sh-btn sh-btn-primary" disabled={!review.canOpen} aria-describedby={review.canOpen || review.checking ? undefined : 'wf-draft-closed'} onClick={() => onOpen(draft)}>
+        <button type="button" className="sh-btn sh-btn-primary" disabled={!opened.here || opened.opening || !review.canOpen} aria-describedby={closed === null ? undefined : 'wf-draft-closed'} onClick={() => opened.open(draft)}>
           {t('aiDraft.open')}
         </button>
-        {!review.canOpen && !review.checking && review.checkError === null && (
+        {closed !== null && (
           <p id="wf-draft-closed" className="sh-hint">
-            {t('aiDraft.cannotOpen')}
+            {t(closed)}
           </p>
         )}
       </div>
