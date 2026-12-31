@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 // T-10-65: màn chọn, xem trước rồi đăng nhận xét lên PR (F10 R21–R23; AC-10-56, 58, 59, 60, 62 phần giao diện) trên engine giả, không gọi GitHub.
 import { composePrReview, type PrReviewDraft, prReviewHashInput, type SessionDetail } from '@aidev/contracts';
-import { cleanup, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, screen, waitFor, within } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
 import { afterEach, describe, expect, it } from 'vitest';
 import { sha256 } from '../../components/sha256.ts';
@@ -42,11 +42,13 @@ describe('Đăng lên PR (T-10-65)', () => {
     const one = setup();
     await screen.findByRole('button', { name: 'Đăng lên PR' });
     expect(one.reads()).toBe(0);
-    for (const o of [{ session: { ...base(), state: 'running' as const, endedAt: null } }, { found: false }]) {
+    for (const o of [{ session: { ...base(), state: 'running' as const, endedAt: null } }, { found: false }] as Options[]) {
       cleanup();
       const { engine } = setup(fakeDraft(), o);
-      await waitFor(() => expect(engine.calls.some((c) => c.name === 'session.reviews')).toBe(true));
       await screen.findByRole('button', { name: 'Đọc lại' });
+      // Session đang chạy thì không nạp phần đăng, nên cũng không đọc kết quả review.
+      if (!o.session) await waitFor(() => expect(engine.calls.some((c) => c.name === 'session.reviews')).toBe(true));
+      await act(() => new Promise((r) => setTimeout(r, 50)));
       expect(screen.queryByRole('button', { name: 'Đăng lên PR' })).toBeNull();
     }
   });

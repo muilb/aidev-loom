@@ -7,7 +7,7 @@ import { intlLocale, isLanguage } from '../../../i18n/i18n.ts';
 import { visibleCode, visibleName } from '../common/visibleText.ts';
 import { CopyText } from '../../../components/CopyText.tsx';
 import { Counts, Unseen } from '../../pr-review/Summary.tsx';
-import { copyable, reviewMarkdown } from '../../pr-review/markdown.ts';
+import { copyable } from '../../pr-review/copyable.ts';
 import { requirementFirst, severitiesOf } from './model.ts';
 
 export interface DiffTarget {
@@ -161,7 +161,10 @@ export function ReviewBody({ run, diff, fromPr }: { run: ReviewRunView; diff: Op
   const { checkedSha, context, reviewers, unseen } = run.output;
   const unseenText = unseen === undefined ? null : t('f10:result.unseen', { count: unseen.count, total: unseen.total });
   const findings = fromPr ? copyable(reviewers) : [];
-  const markdown = fromPr && findings.length > 0 ? reviewMarkdown({ title: t('f10:result.copyTitle', { number: fromPr.number, sha: checkedSha.slice(0, 7) }), findings, unseen: unseenText }) : null;
+  const markdown = async () => {
+    const { reviewMarkdown } = await import('../../pr-review/markdown.ts');
+    return reviewMarkdown({ title: t('f10:result.copyTitle', { number: fromPr?.number, sha: checkedSha.slice(0, 7) }), findings, unseen: unseenText });
+  };
   return (
     <>
       <Context items={context} />
@@ -169,7 +172,7 @@ export function ReviewBody({ run, diff, fromPr }: { run: ReviewRunView; diff: Op
       {reviewers.map((r, i) => (
         <ReviewerCard key={r.reporter} r={r} n={i + 1} diff={diff} pr={fromPr !== undefined} />
       ))}
-      {markdown !== null && <div className="sh-line"><CopyText key={markdown} text={markdown} label={t('f10:result.copy')} /></div>}
+      {findings.length > 0 && <div className="sh-line"><CopyText key={`${checkedSha} ${findings.map((f) => f.id).join()}`} text={markdown} label={t('f10:result.copy')} /></div>}
     </>
   );
 }

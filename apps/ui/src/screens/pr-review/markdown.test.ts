@@ -1,6 +1,7 @@
 import { expect, it } from 'vitest';
 import { fakeReviewer, fakeReviewFinding } from '../sessions/fake/reviews.ts';
-import { copyable, reviewMarkdown } from './markdown.ts';
+import { copyable } from './copyable.ts';
+import { reviewMarkdown } from './markdown.ts';
 
 it('AC-10-55: đủ mức, file, dòng, chữ; `@tên` không nhắc ai; dòng sau thụt vào; ký tự ẩn hiện thành mã', () => {
   const findings = [
