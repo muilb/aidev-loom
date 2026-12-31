@@ -11,16 +11,21 @@ const page = <T>(nodes: T[], hasPreviousPage = false) => ({ pageInfo: { hasPrevi
 const HEAD = { number: 7, title: 'Kiểm email', isDraft: false, isCrossRepository: false, author: user('an'), updatedAt: at(50) };
 const PR = {
   ...HEAD, state: 'OPEN', headRefName: 'nhanh', headRefOid: 'a'.repeat(40), body: 'Mô tả', baseRefName: 'phat-hanh', changedFiles: 3, files: { nodes: [{ path: 'src/a.ts' }] },
-  commits: { totalCount: 2, nodes: [{ commit: { submodules: null, attributes: null } }] },
+  commits: { totalCount: 2 },
   latestOpinionatedReviews: { nodes: [] }, reviews: page<unknown>([]), comments: page<unknown>([]), reviewThreads: page<unknown>([]),
 };
 // Khoá mẫu, không phải khoá thật; ghép lúc chạy để bộ quét khoá của repo không báo.
 const KEY = `ghp_${'a1B2c3D4e5'.repeat(4)}`.slice(0, 40);
 
-function fakeGh(repository: unknown, out: Partial<ProcessResult> = {}) {
+function fakeGh(repository: unknown, out: Partial<ProcessResult> = {}, root: unknown = { submodules: null, attributes: null }) {
   const calls: { args: readonly string[]; stdin: string }[] = [];
-  const base: ProcessResult = { outcome: 'exited', exitCode: 0, stdout: JSON.stringify({ data: { repository } }), stderr: '', truncated: false, durationMs: 1, treeKill: 'job-object' };
-  const gh: GhClient = { run: async (_cwd, args, o) => (calls.push({ args, stdin: o?.stdin ?? '' }), { ...base, ...out }) };
+  const base: ProcessResult = { outcome: 'exited', exitCode: 0, stdout: '', stderr: '', truncated: false, durationMs: 1, treeKill: 'job-object' };
+  // Như GitHub thật: `file(path:)` với file không có trong repo thì cả truy vấn báo NOT_FOUND và `gh` thoát mã 1, dù vẫn kèm dữ liệu.
+  const answer = (stdin: string): Partial<ProcessResult> => {
+    const data = { data: { repository: stdin.includes('object(expression:') ? root : repository } };
+    return /\bfile\(path:/.test(stdin) ? { exitCode: 1, stdout: JSON.stringify({ ...data, errors: [{ type: 'NOT_FOUND' }] }), stderr: 'gh: Could not resolve file for path' } : { stdout: JSON.stringify(data) };
+  };
+  const gh: GhClient = { run: async (_cwd, args, o) => (calls.push({ args, stdin: o?.stdin ?? '' }), { ...base, ...answer(o?.stdin ?? ''), ...out }) };
   return {
     calls, open: (remoteUrl = REMOTE) => readOpenPrs(gh, { repo: '/r', remoteUrl }),
     source: (prUrl = URL_PR, remoteUrl = REMOTE) => readPrSource(gh, { repo: '/r', prUrl, remoteUrl }),
@@ -55,14 +60,17 @@ describe('adapters/git — đọc PR để bắt đầu session (T-10-56)', () =
     });
   });
 
-  it('R18, R20: các file PR đổi, và PR có submodule hay file LFS không (đọc ở commit cuối của PR)', async () => {
-    const read = async (submodules: unknown, text: string | null, files: unknown = null) => {
-      const commit = { submodules, attributes: text === null ? null : { object: { text } } };
-      const r = await fakeGh({ pullRequest: { ...PR, files, commits: { totalCount: 1, nodes: [{ commit }] } } }).source();
+  it('R18, R20: các file PR đổi; PR có submodule hay file LFS không, hỏi ở đúng commit cuối; repo không có hai file đó vẫn đọc được PR', async () => {
+    const read = async (root: unknown, files: unknown = null) => {
+      const f = fakeGh({ pullRequest: { ...PR, files } }, {}, root);
+      const r = await f.source();
+      const { variables } = JSON.parse(f.calls[1]?.stdin ?? '{}') as { variables: Record<string, string> };
+      expect([variables['submodules'], variables['attributes']]).toEqual([`${PR.headRefOid}:.gitmodules`, `${PR.headRefOid}:.gitattributes`]);
       return r.ok ? [r.source.submodules, r.source.lfs, r.source.files] : r;
     };
-    expect(await read({ type: 'blob' }, '*.bin filter=lfs diff=lfs\n')).toEqual([true, true, []]);
-    expect(await read(null, '*.txt text\n', { nodes: [{ path: `a/${KEY}` }] })).toEqual([false, false, ['a/[REDACTED]']]);
+    expect(await read({ submodules: { __typename: 'Blob' }, attributes: { text: '*.bin filter=lfs diff=lfs\n' } })).toEqual([true, true, []]);
+    expect(await read({ submodules: null, attributes: { text: '*.txt text\n' } }, { nodes: [{ path: `a/${KEY}` }] })).toEqual([false, false, ['a/[REDACTED]']]);
+    expect(await read({ submodules: null, attributes: null }, { nodes: [{ path: 'src/a.ts' }] })).toEqual([false, false, ['src/a.ts']]);
   });
 
   it('AC-10-50 (phần đọc): khoá trong tiêu đề, mô tả, góp ý bị che trước khi trả', async () => {
@@ -100,7 +108,7 @@ describe('adapters/git — đọc PR để bắt đầu session (T-10-56)', () =
     const f = fakeGh({ pullRequest: PR, pullRequests: { totalCount: 0, nodes: [] } });
     await f.source();
     await f.open();
-    expect(f.calls.map((c) => c.args)).toEqual(Array(2).fill(['api', 'graphql', '--hostname=github.com', '--input=-']));
+    expect(f.calls.map((c) => c.args)).toEqual(Array(3).fill(['api', 'graphql', '--hostname=github.com', '--input=-']));
     for (const c of f.calls) expect((JSON.parse(c.stdin) as { query: string }).query).toMatch(/^query\((?![\s\S]*(?:mutation|subscription))/i);
     const out = { exitCode: 4, stderr: 'gh auth login' };
     expect([await fakeGh(null, out).source(), await fakeGh(null, out).open()]).toEqual(Array(2).fill({ ok: false, error: 'not_logged_in' }));
