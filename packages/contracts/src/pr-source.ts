@@ -1,10 +1,12 @@
 // Bắt đầu session từ một PR (F10 R17–R20, ADR-036; T-10-55): chữ của PR và của thẻ, và hàm soạn thành một file chữ gửi kèm yêu cầu (F18 R12).
-// Màn chọn và engine gọi cùng hàm này, nên chữ đã xem trùng từng ký tự với chữ gửi đi. Mọi chữ đã qua bộ che secret trước khi vào đây (INV-12).
+// Màn chọn và engine gọi cùng hàm này, nên chữ đã xem trùng từng ký tự với chữ gửi đi. Từng mục đã qua bộ che secret trước khi vào đây; cả file
+// được che lại sau khi ghép, nên đường đính kèm che thêm lần nữa cũng không đổi chữ nào (INV-12).
 import { z } from 'zod';
 import { CardReworkSchema, CARD_LIMITS, PrUrlInputSchema } from './board/card.ts';
 import { CommitShaSchema } from './api/trust.ts';
 import { IdSchema, TimestampSchema } from './common.ts';
 import { PR_FEEDBACK_KINDS, PR_FEEDBACK_LIMITS, PrFeedbackItemSchema } from './pr-feedback.ts';
+import { REDACTED, redactSecrets } from './redact.ts';
 
 export const PR_SOURCE_LIMITS = {
   description: 20_000,
@@ -93,16 +95,23 @@ const LINE_BREAK = /\r\n|[\n\r\v\f\u0085\u2028\u2029]/;
  * Mọi dòng của chữ người khác viết đứng sau `> `, nên chữ đó không giả được dòng đầu mục hay dòng ghi chú của app. Không cần khung riêng:
  * cả file đã nằm trong khung dữ liệu của lõi (F18 R15).
  */
-const quote = (s: string): string => s.split(LINE_BREAK).map((l) => `> ${l}`).join('\n');
-/** Tên người, tên file trên dòng đầu mục: một dòng, không đóng được dấu nháy. */
-const name = (s: string): string => `"${s.replace(/[\p{Cc}\u2028\u2029]/gu, ' ').replaceAll('"', "'")}"`;
+function quote(s: string): string {
+  const quoted = s.split(LINE_BREAK).map((l) => `> ${l}`).join('\n');
+  // Chữ kết thúc bằng `token:` hay `Bearer`: bộ che coi dòng kế tiếp là giá trị. Thêm một dòng trống có `>` để dòng của app không bị che theo.
+  const probe = `${quoted.trimEnd().slice(-64)}\n${'x'.repeat(16)}`;
+  return redactSecrets(probe).endsWith('x') ? quoted : `${quoted}\n>`;
+}
+/** Tên người, tên file, tiêu đề, branch trên dòng đầu mục: đã che, một dòng, không đóng được dấu nháy. */
+const name = (s: string): string => `"${redactSecrets(s).replace(/[\p{Cc}\u2028\u2029]/gu, ' ').replaceAll('"', "'")}"`;
 const when = (at: number): string => `${new Date(at).toISOString().slice(0, 16).replace('T', ' ')} UTC`;
 
-/** Cắt theo ký tự Unicode trọn vẹn, không để lại nửa cặp surrogate. */
+/** Cắt theo ký tự Unicode trọn vẹn, không để lại nửa cặp surrogate hay nửa chữ `[REDACTED]`. */
 function head(s: string, max: number): { text: string; removed: number } {
   if (s.length <= max) return { text: s, removed: 0 };
   const code = s.charCodeAt(max - 1);
-  const end = code >= 0xd800 && code <= 0xdbff ? max - 1 : max;
+  const whole = code >= 0xd800 && code <= 0xdbff ? max - 1 : max;
+  const mark = s.lastIndexOf(REDACTED, whole - 1);
+  const end = mark >= 0 && mark + REDACTED.length > whole ? mark : whole;
   return { text: s.slice(0, end), removed: s.length - end };
 }
 
@@ -175,6 +184,6 @@ export function prSourceText(source: PrSource, excluded: ReadonlySet<string> = n
     cut.delete(e.id);
     size -= e.header.length + e.body.length + 3;
   }
-  const text = render(dropped);
+  const text = redactSecrets(render(dropped));
   return { text, dropped: [...dropped], cut, tooLong: text.length > PR_SOURCE_LIMITS.file };
 }
