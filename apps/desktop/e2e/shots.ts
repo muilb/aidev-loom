@@ -8,7 +8,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { expect, test } from '@playwright/test';
 import type { Locator, Page } from '@playwright/test';
-import { call } from './packaged.ts';
+import { call, reopen } from './packaged.ts';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const COMPARE = process.env['AIDEV_E2E_SHOTS'] === 'compare' || (process.env['CI'] === 'true' && process.env['AIDEV_E2E_SHOTS'] !== 'off');
@@ -23,8 +23,7 @@ export type Lang = (typeof LANGS)[number];
 /** Đổi ngôn ngữ giao diện qua cài đặt rồi mở lại trang (như `prepare`); trạng thái của engine giữ nguyên. */
 export async function setLanguage(win: Page, lang: Lang): Promise<void> {
   await call(win, 'settings.update', { general: { language: lang } });
-  await win.reload();
-  await expect(win.locator('html')).toHaveAttribute('lang', lang);
+  await reopen(win, lang);
 }
 
 /** Trạng thái chụp ổn định: chuột ở mép phải thanh trạng thái (không hover / tooltip), không focus ring, font đã nạp. */

@@ -22,10 +22,10 @@ const MENTION_AT = new RegExp(`${NOT_LOCAL_PART}(${AT})(?=[A-Za-z0-9&<])`, 'g');
 /** Chèn ở mọi chỗ, kể cả trong mã và trong dấu mã vừa bọc: kết quả không phụ thuộc hàm này đoán đúng đâu là mã. */
 const breakMentions = (text: string): string => text.replace(MENTION_AT, `$1${MENTION_BREAK}`);
 
-/** Địa chỉ web: máy chủ, rồi phần sau nó. */
-const URL_PARTS = /((?:https?:\/\/|\bwww\.)[^\s/?#<>"'`|)]+)([/?#][^\s<>"'`|)]*)/gi;
+/** Địa chỉ web: máy chủ, rồi phần sau nó, có thể vắng: bắt buộc phải có thì chuỗi `www.` lặp bị dò lại từ từng chỗ. */
+const URL_PARTS = /((?:https?:\/\/|\bwww\.)[^\s/?#<>"'`|)]+)([/?#][^\s<>"'`|)]*)?/gi;
 /** `@` trong địa chỉ (`/@types/node`) viết thành `%40`: link vẫn mở đúng trang, không cần ký tự ẩn. */
-const encodeUrlAt = (text: string): string => text.replace(URL_PARTS, (_all, host: string, rest: string) => host + rest.replace(MENTION_AT, '%40'));
+const encodeUrlAt = (text: string): string => text.replace(URL_PARTS, (_all, host: string, rest = '') => host + rest.replace(MENTION_AT, '%40'));
 
 /** Đầu dòng, đầu ô bảng, sau `<br>` hay chú thích HTML; rồi tới các dấu định dạng (danh sách, trích dẫn, tiêu đề, chữ đậm, thẻ HTML). */
 const LINE_LEAD = String.raw`(?:^|\||-->|<br\b[^<>\n]{0,100}>)(?:[^\S\r\n]|[>*+#_~|\\-]|\d{1,9}[.)]|\[[ xX]\]|<[^<>\n]{1,200}>){0,40}`;

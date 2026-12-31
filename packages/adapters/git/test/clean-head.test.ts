@@ -267,7 +267,7 @@ describe('cleanTree: file git không đọc được (02 §6.4)', { timeout: 60_
         denied = true;
       }
       // Windows và root bỏ qua quyền thư mục: không dựng được ca này.
-      if (!denied) return ctx.skip();
+      if (!denied) return ctx.skip('máy này không chặn được bằng quyền thư mục');
       await expect(cleanTree(git, { worktree: wt, gitDir, keepDirs: [] })).rejects.toMatchObject({ reason: 'dirty_tree' });
     } finally {
       fs.chmodSync(dir, 0o755);

@@ -64,7 +64,7 @@ describe('listGitDirs', () => {
         denied = true;
       }
       // Windows và root bỏ qua quyền thư mục.
-      if (!denied) return ctx.skip();
+      if (!denied) return ctx.skip('máy này không chặn được bằng quyền thư mục');
       expect(() => listGitDirs(path.join(root, 'modules'))).toThrow(ModuleDirsError);
     } finally {
       fs.chmodSync(dir, 0o755);
