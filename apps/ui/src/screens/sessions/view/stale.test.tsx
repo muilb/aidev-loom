@@ -1,11 +1,12 @@
 // @vitest-environment jsdom
-// T-03-39. Lỗi gặp ở buổi demo 31/12: rời màn phiên lúc đang chạy, trạng thái đổi khi không ai nghe `session:<id>`, quay lại thì đầu màn vẫn
+// T-03-39, T-03-40. Lỗi gặp ở buổi demo 31/12: rời màn phiên lúc đang chạy, trạng thái đổi khi không ai nghe `session:<id>`, quay lại thì đầu màn vẫn
 // "Đang chạy" và không có thẻ Duyệt. Event chỉ tới màn đang mở, nên mở lại phải đọc lại (F03 R3, R9).
 import type { Id, SessionDetail } from '@aidev/contracts';
 import { act, cleanup, screen, waitFor } from '@testing-library/react';
+import { userEvent } from '@testing-library/user-event';
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { ApprovalCard } from '../../../components/approval/ApprovalCard.tsx';
-import { FAKE_APPROVAL, fakeCheckStep, fakeFinding, fakeReviewPayload, registerFakeApproval } from '../../../components/approval/fake.ts';
+import { FAKE_APPROVAL, FAKE_DIFF_FILES, fakeCheckStep, fakeFinding, fakeReviewPayload, registerFakeApproval } from '../../../components/approval/fake.ts';
 import { createFakeEngine } from '../../../dev/fake-engine.ts';
 import { ChatsList } from '../chats/ChatsList.tsx';
 import { fakeChat, registerFakeChatList } from '../fake/chats.ts';
@@ -72,6 +73,22 @@ describe('Quay lại phiên đã đổi trạng thái lúc không xem', () => {
     await act(async () => answer(A));
     await waitFor(() => expect(pause()).toBeNull());
   });
+
+  it('T-03-40: rời màn lúc chưa đọc xong rồi quay lại ngay: bỏ lần đọc dở, không dùng trạng thái cũ của nó', async () => {
+    const { engine, show } = setup();
+    await waitFor(() => expect(pause()).not.toBeNull());
+    show(null);
+    const answers: ((s: SessionDetail) => void)[] = [];
+    engine.handle('session.get', async () => new Promise<SessionDetail>((r) => answers.push(r)));
+    show(A.id);
+    await waitFor(() => expect(answers).toHaveLength(1));
+    show(null);
+    show(A.id);
+    await waitFor(() => expect(answers).toHaveLength(2));
+    await act(async () => answers[1]?.({ ...A, state: 'succeeded', updatedAt: A.updatedAt + 1 }));
+    await act(async () => answers[0]?.(A));
+    await waitFor(() => expect(pause()).toBeNull());
+  });
 });
 
 describe('Phần khác của màn phiên cũng đọc lại khi quay lại', () => {
@@ -90,6 +107,21 @@ describe('Phần khác của màn phiên cũng đọc lại khi quay lại', () 
     expect(primary()).toBe(false);
   });
 
+  it('T-03-40: thẻ Duyệt: bảng finding và dòng số file đổi theo bản mới', async () => {
+    const engine = createFakeEngine();
+    registerFakeApproval(engine, { findings: [] });
+    const card = <ApprovalCard approval={FAKE_APPROVAL} payload={fakeReviewPayload()} onOpen={() => {}} />;
+    const { rerender } = renderWithEngine(card, { engine });
+    const files = (n: number) => screen.findByText(new RegExp(`(^|\\D)${n} file`));
+    await files(FAKE_DIFF_FILES.length);
+    expect(document.querySelector('.ap-findings')).toBeNull();
+    rerender(<p>màn khác</p>);
+    registerFakeApproval(engine, { findings: [fakeFinding(1)], moreFiles: 7 });
+    rerender(card);
+    await files(FAKE_DIFF_FILES.length + 7);
+    await waitFor(() => expect(document.querySelector('.ap-findings')?.textContent).toContain(fakeFinding(1).message));
+  });
+
   it('danh sách Chats: chat tạo lúc không xem có mặt khi quay lại', async () => {
     const engine = createFakeEngine();
     registerFakeChatList(engine, [fakeChat(1, 'Chat cũ')]);
@@ -99,6 +131,26 @@ describe('Phần khác của màn phiên cũng đọc lại khi quay lại', () 
     registerFakeChatList(engine, [fakeChat(2, 'Chat mới'), fakeChat(1, 'Chat cũ')]);
     rerender(<ChatsList onOpen={() => {}} />);
     await screen.findAllByText('Chat mới');
+  });
+
+  it('T-03-40: tìm lại một từ đã tìm trước lúc rời màn: có chat mới khớp từ đó', async () => {
+    const user = userEvent.setup();
+    const engine = createFakeEngine();
+    registerFakeChatList(engine, [fakeChat(1, 'zeppelin cũ')]);
+    const { rerender } = renderWithEngine(<ChatsList onOpen={() => {}} />, { engine });
+    const search = async () => {
+      await user.type(screen.getByRole('searchbox', { name: 'Tìm chat' }), 'zeppelin');
+      await waitFor(() => expect(engine.calls.at(-1)?.input).toMatchObject({ query: 'zeppelin' }));
+    };
+    await search();
+    rerender(<p>màn khác</p>);
+    registerFakeChatList(engine, [fakeChat(2, 'zeppelin mới'), fakeChat(1, 'zeppelin cũ')]);
+    // Danh sách không lọc chưa có bản mới, để chat mới chỉ có thể tới từ lần tìm.
+    const all = engine.calls.length;
+    rerender(<ChatsList onOpen={() => {}} />);
+    await waitFor(() => expect(engine.calls.length).toBeGreaterThan(all));
+    await search();
+    await waitFor(() => expect(screen.queryAllByText('zeppelin mới').length).toBeGreaterThan(0));
   });
 
   it('dòng góp ý PR: PR đã giao sang session khác lúc không xem → không giữ dòng cũ', async () => {

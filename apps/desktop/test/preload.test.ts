@@ -8,7 +8,7 @@ const el = vi.hoisted(() => ({
   on: new Map<string, (...args: unknown[]) => void>(),
   api: null as {
     subscribe(topic: string, cb: (events: unknown[]) => void): () => void;
-    window: { openProject(id: unknown): void; reportDrafts(n: unknown, by?: unknown): void; projectDrafts(id: string): Promise<unknown>; reportRenderError(r: unknown): void; reload(): void; onNavigate(cb: (t: unknown) => void): () => void; onChanged(cb: (k: unknown) => void): () => void };
+    window: { openProject(id: unknown): void; reportDrafts(n: unknown, by?: unknown): void; projectDrafts(id: string): Promise<unknown>; reportRendered(): void; reportRenderError(r: unknown): void; reload(): void; onNavigate(cb: (t: unknown) => void): () => void; onChanged(cb: (k: unknown) => void): () => void };
     engine: { state(): Promise<unknown>; onState(cb: (c: unknown) => void): () => void; restart(): Promise<unknown> };
   } | null,
 }));
@@ -63,6 +63,11 @@ describe('T-16-40 — cửa sổ project qua preload (F16 R23, R25)', () => {
     el.on.get(IPC.changed)?.({}, 'projects');
     expect(got).toEqual(['settings', { screen: 'audit' }]);
   });
+});
+
+it('T-16-71: báo đã vẽ xong, không kèm dữ liệu', () => {
+  el.api?.window.reportRendered();
+  expect(el.sent).toEqual([[IPC.rendered]]);
 });
 
 it('T-12-72: lỗi lúc vẽ và lệnh tải lại đi hai kênh riêng', () => {
