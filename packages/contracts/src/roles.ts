@@ -35,6 +35,19 @@ export function roleLabelText(label: RoleLabel, language: string): string {
 
 const label = RoleLabelSchema;
 const description = z.string().max(500);
+/** Số vai trò tối đa đọc từ một `.aidev/roles.yaml`. */
+export const ROLES_YAML_MAX = 50;
+
+/**
+ * File hướng dẫn của vai trò (F12 R6d), tính từ `.aidev/`: file `.md` dưới `roles/`. Không có đoạn `.` / `..`, `\\`, ký tự điều khiển hay
+ * ký tự ẩn, để đường dẫn hiện ở màn tin cậy đúng là file được đọc.
+ */
+export const RoleInstructionsPathSchema = z
+  .string()
+  .max(260)
+  .regex(/^roles(?:\/(?!\.{1,2}(?:\/|$))[^/\\\p{Cc}\p{Cf}\u2028\u2029]+)+$/u, { message: 'instructions phải là file .md dưới .aidev/roles/, dạng roles/<tên>.md' })
+  .refine((p) => /[^/]\.md$/.test(p), { message: 'instructions phải là file .md dưới .aidev/roles/, dạng roles/<tên>.md' });
+
 const DiversitySchema = z.enum(['model', 'provider', 'none']);
 const OnUnavailableSchema = z.enum(['fail', 'next']);
 
@@ -54,9 +67,14 @@ export const RoleDefinitionSchema = z
     chain: z.array(AgentRefSchema).min(1).max(10).optional(),
     diversity: DiversitySchema.optional(),
     onUnavailable: OnUnavailableSchema.optional(),
+    /** Chỉ vai trò của project (`.aidev/roles.yaml`); vai trò cấp app theo `AppRoleDefinitionSchema`. */
+    instructions: RoleInstructionsPathSchema.optional(),
   })
   .refine(diversityOnlyForReviewer, { message: 'diversity chỉ dùng cho base reviewer', path: ['diversity'] });
 export type RoleDefinition = z.infer<typeof RoleDefinitionSchema>;
+
+/** Vai trò cấp app (Settings › Agent, `role.save`): chưa có file hướng dẫn (F12 R6d), vì file nằm trong repo. */
+export const AppRoleDefinitionSchema = RoleDefinitionSchema.refine((r) => r.instructions === undefined, { message: 'instructions_only_in_project', path: ['instructions'] });
 
 /**
  * Mục chuỗi trong YAML: `provider/model` hoặc chỉ `provider` (= model `default` của provider, như chuỗi mặc định
@@ -82,6 +100,7 @@ const RoleYamlEntrySchema = z
     chain: z.array(YamlAgentRefSchema).min(1).max(10).optional(),
     diversity: DiversitySchema.optional(),
     on_unavailable: OnUnavailableSchema.optional(),
+    instructions: RoleInstructionsPathSchema.optional(),
   })
   .refine(diversityOnlyForReviewer, { message: 'diversity chỉ dùng cho base reviewer', path: ['diversity'] });
 
@@ -102,5 +121,6 @@ export function rolesFromYaml(file: RolesYaml): RoleDefinition[] {
     ...(r.chain ? { chain: r.chain.map(agentRefFromYaml) } : {}),
     ...(r.diversity ? { diversity: r.diversity } : {}),
     ...(r.on_unavailable ? { onUnavailable: r.on_unavailable } : {}),
+    ...(r.instructions !== undefined ? { instructions: r.instructions } : {}),
   }));
 }

@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { viaShell } from '../engine/shell-bridge.ts';
 import { toApiError } from '../engine/transport.ts';
-import { visibleName } from '../screens/sessions/common/visibleText.ts';
+import { visibleName } from './visibleText.ts';
 
 const REASONS = new Set(['no_shell', 'url_not_allowed', 'open_failed']);
 

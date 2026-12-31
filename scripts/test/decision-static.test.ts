@@ -7,7 +7,7 @@ import { cruise, type ICruiseResult } from 'dependency-cruiser';
 import type ts from 'typescript';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
-  AC_14_25_OPEN, checkAuthority, checkScopeDrift, createStaticProgram, DECISIONS_TABLE_FILES, SCOPE_DRIFT_FILES, type Violation,
+  AC_14_25_OPEN, checkAuthority, checkScopeDrift, createStaticProgram, DECISIONS_TABLE_FILES, DECISIONS_TABLE_SQL, oneLine, SCOPE_DRIFT_FILES, type Violation,
 } from '../decision-static.ts';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
@@ -16,6 +16,8 @@ const GATEWAY = 'packages/services/decisions/src/gateway.ts';
 const HANDLERS = 'packages/services/decisions/src/handlers.ts';
 const DECIDE = 'packages/steps/src/decide/index.ts';
 const POLICY = 'packages/steps/src/policy/index.ts';
+const ASK_YES = 'packages/steps/src/review/ask-yes.ts';
+const LIFECYCLE = 'packages/services/findings/src/lifecycle.ts';
 const read = (f: string): string => fs.readFileSync(path.join(root, f), 'utf8');
 const brief = (v: readonly Violation[]): string[] => v.map((x) => `${x.file}: ${x.rule} ${x.what}`);
 const line = (v: Violation): string => `${v.file}:${v.line} ${v.rule} ${v.what}`;
@@ -69,6 +71,22 @@ export function bad5(router: KernelRouter, sql: string) {
 };`,
     [`reference ${HUMAN}`, 'reference packages/contracts/src/step.ts#StepContextPorts.git', 'cast packages/kernel/src/runner/step-type.ts#StepContext'],
   ],
+  [ASK_YES]: [
+    `import { applyHuman } from '@aidev/kernel';
+export const bad8 = (ctx: StepContext<unknown>) => {
+  const { requestApproval: rename } = ctx.human;
+  return [applyHuman, rename, ctx['git'], ctx.review, (ctx as unknown as { readScope: string[] }).readScope];
+};`,
+    [
+      'reference packages/kernel/src/human/apply.ts#applyHuman', `reference ${HUMAN}`, 'reference packages/contracts/src/step.ts#StepContextPorts.git',
+      'reference packages/contracts/src/step.ts#StepContextPorts.review', 'cast packages/kernel/src/runner/step-type.ts#StepContext',
+    ],
+  ],
+  // Phần khác của bước `review` không được hỏi thẳng.
+  'packages/steps/src/review/same.ts': [
+    "export const bad9 = (ctx: Pick<StepContext<unknown>, 'decide'>) => ctx.decide.ask;",
+    ['caller packages/contracts/src/decide.ts#DecisionGateway.ask'],
+  ],
   [POLICY]: [
     "export const bad7 = (ctx: { decide: import('@aidev/contracts').DecisionGateway }) => { const { ask: q } = ctx.decide; return q; };",
     ['caller packages/contracts/src/decide.ts#DecisionGateway.ask'],
@@ -86,7 +104,7 @@ describe('INV-15 — AC-14-10: code quyết định Jev không tham chiếu API 
     found = checkAuthority(root, createStaticProgram(root, overlay, program));
   }, 120_000);
 
-  it('AC-14-10, INV-15: kernel/decider, service-decisions, steps/decide chỉ dùng API trong danh sách cho phép; chỉ hai bước được hỏi Jev', () => {
+  it('AC-14-10, INV-15: kernel/decider, service-decisions, steps/decide chỉ dùng API trong danh sách cho phép; chỉ bước decide, approval, review được hỏi Jev', () => {
     expect(checkAuthority(root, program).map(line)).toEqual([]);
   }, 60_000);
 
@@ -115,6 +133,18 @@ describe('INV-15 — AC-14-25: kết quả approval.scope_drift chỉ tới th�
 
   it('danh sách không có file thừa', () => {
     for (const f of [...Object.keys(SCOPE_DRIFT_FILES), ...Object.keys(DECISIONS_TABLE_FILES)]) expect(fs.existsSync(path.join(root, f)), f).toBe(true);
+    for (const [f, sql] of Object.entries(DECISIONS_TABLE_SQL)) expect(oneLine(read(f)), f).toContain(sql);
+  });
+
+  it.each([
+    ['bỏ khoá điểm', (s: string) => s.replace(" AND point = 'review.finding_resolved'", '')],
+    ['đổi sang điểm khác', (s: string) => s.replace("point = 'review.finding_resolved'", "point = 'review.same_finding'")],
+    ['ghi trạng thái khác', (s: string) => s.replace("SET state = 'marked_resolved'", "SET state = 'resolved'")],
+    ['thêm câu khác', (s: string) => `${s}\nexport const more = 'SELECT label FROM decisions WHERE step_run_id = ?';`],
+  ])('lifecycle của finding chỉ được đúng một câu đọc bảng decisions: %s → bị bắt', (_, change) => {
+    const text = change(read(LIFECYCLE));
+    expect(text).not.toBe(read(LIFECYCLE));
+    expect(checkScopeDrift(root, new Map([[LIFECYCLE, text]])).filter((v) => v.file === LIFECYCLE).map((v) => v.rule)).toEqual(['decisions-table']);
   });
 
   it('ca vi phạm bị bắt: đọc payload, điểm, bảng decisions, export đổi tên; comment thì không', () => {

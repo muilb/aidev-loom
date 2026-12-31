@@ -12,6 +12,7 @@ import { useFreshWorkflows } from './editor/disk/useFreshWorkflows.ts';
 import { MyWorkflow, type Arrival } from './editor/MyWorkflow.tsx';
 import { useMyDraftRows } from './editor/my-drafts.ts';
 import { useWorkflowsTopic } from './editor/queries.ts';
+import { KitImportButton } from './kit/KitImportButton.tsx';
 import { workflowKey } from './model.ts';
 import { ReadOnlyWorkflow } from './ReadOnlyWorkflow.tsx';
 import { useWorkflowCatalog } from './useWorkflowCatalog.ts';
@@ -75,6 +76,7 @@ export default function WorkflowsScreen() {
       <ScreenSidebar>
         <div className="wf-sidebar">
           <ScreenProjectSwitcher />
+          {catalog.items && <KitImportButton projectId={previewProjectId} items={catalog.items} skipped={catalog.skipped} onOpen={(id) => open.pick({ source: 'user', id })} />}
           {catalog.items ? (
             <WorkflowList
               items={catalog.items}

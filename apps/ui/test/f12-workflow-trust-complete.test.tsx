@@ -2,7 +2,7 @@
 // T-05-13 (F12 R2d, INV-21; review #542): màn tin cậy workflow hiện MỌI trường của workflow, vì mã nội dung được tin cậy tính trên cả
 // file. `FULL` khai đủ mọi trường; test đầu so nó với schema của contracts, nên thêm trường mới vào DSL mà chưa thêm vào `FULL` là đỏ;
 // test sau đòi mọi giá trị của `FULL` có trên màn, nên trường mới mà màn chưa hiện cũng đỏ.
-import { AgentStepWithSchema, WORKFLOW_SCHEMA, WorkflowSchema, type Workflow } from '@aidev/contracts';
+import { AgentStepWithSchema, WORKFLOW_SCHEMA, WorkflowSchema, type Workflow, type WorkflowTrustInfo } from '@aidev/contracts';
 import { cleanup, render } from '@testing-library/react';
 import { I18nextProvider } from 'react-i18next';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -37,7 +37,13 @@ const FULL: Workflow = {
         continue_session: true, output_schema: { type: 'object-la' }, skills: ['skill-a'], project_instructions: true,
       },
     },
-    { id: 'code', uses: 'agent', with: { role: 'coder', profile: 'read-only', prompt_file: 'prompts/full.md', agent: [{ provider: 'codex', model: 'model-y', effort: 'medium' }] } },
+    {
+      id: 'code', uses: 'agent', fail_when: 'output.structured.ket_qua == hong',
+      with: {
+        role: 'coder', profile: 'read-only', prompt_file: 'prompts/full.md', agent: [{ provider: 'codex', model: 'model-y', effort: 'medium' }], changes: 'both',
+        output_schema: { type: 'object', properties: { ket_qua: { type: 'string', enum: ['tot', 'hong'] } }, required: ['ket_qua'], additionalProperties: false },
+      },
+    },
     { id: 'pr', uses: 'git.pr', with: { title: 'Tiêu đề PR' } },
   ],
 };
@@ -77,6 +83,33 @@ function show(workflow: Workflow, lang: 'vi' | 'ja' = 'vi') {
 }
 const region = (root: HTMLElement, name: string) => root.querySelector(`section[aria-label="${name}"]`)?.textContent ?? '';
 
+describe('File hướng dẫn của vai trò trên màn tin cậy (T-12-66, F12 R6d)', () => {
+  const HEAD = 'File hướng dẫn của vai trò';
+  const showRoles = (roles?: WorkflowTrustInfo['roles']) => {
+    const { container } = render(
+      <I18nextProvider i18n={createI18n('vi')}>
+        <TrustContent info={trustInfo(roles ? { roles } : {})} />
+      </I18nextProvider>,
+    );
+    return region(container, HEAD);
+  };
+
+  it('AC-12-48: toàn văn, ký tự ẩn hiện rõ, tên file, trạng thái và các bước dùng vai trò', () => {
+    const text = 'Xem kỹ\u202e chỉ mục\n/plan';
+    const shown = showRoles([{
+      role: 'coder', instructions: 'roles/coder.md', status: 'complete', path: '.aidev/roles/coder.md', sha256: '4'.repeat(64), text,
+      bytes: new TextEncoder().encode(text).length, trust: 'new', lastCommit: { sha: 'e'.repeat(40), author: 'Trần Lan' },
+    }]);
+    for (const part of ['Xem kỹ⟨U+202E⟩ chỉ mục', '/plan', 'coder', '.aidev/roles/coder.md', 'Trần Lan', 'Các bước dùng vai trò này: code']) expect(shown).toContain(part);
+  });
+
+  it('AC-12-49: file không đọc được → nói lý do, không có nội dung; không vai trò nào khai → không có mục này', () => {
+    const vi = createI18n('vi');
+    expect(showRoles([{ role: 'coder', instructions: 'roles/coder.md', status: 'unreadable', problem: 'missing' }])).toContain(vi.t('f12:workflowTrust.problem.missing'));
+    expect(showRoles()).toBe('');
+  });
+});
+
 describe('Màn tin cậy workflow hiện đủ mọi trường (F12 R2d, INV-21)', () => {
   it('dữ liệu test khai đủ mọi trường của schema workflow và của `with` bước agent (thêm trường vào DSL → phải thêm vào đây)', () => {
     expect(WorkflowSchema.safeParse(FULL).error).toBeUndefined();
@@ -115,6 +148,11 @@ describe('Màn tin cậy workflow hiện đủ mọi trường (F12 R2d, INV-21)
     expect(params).toContain('"default": "mặc định chuỗi"');
     const steps = region(root, 'Các bước');
     for (const s of ['Thời gian chờ tối đa: 61 phút', 'sau mỗi lượt, bước chờ tin nhắn tiếp theo', 'agent nhận kèm các vấn đề mà bước này tìm ra']) expect(steps).toContain(s);
+  });
+
+  it('T-06-61: `fail_when` và `changes` hiện đúng tên và giá trị ở phần các bước', () => {
+    const steps = region(show(FULL), 'Các bước');
+    for (const s of ['"fail_when": "output.structured.ket_qua == hong"', '"changes": "both"']) expect(steps).toContain(s);
   });
 
   it('trường vắng: workspace và budget nói rõ mặc định; không có tham số, policy thì không có mục trống', () => {

@@ -1,7 +1,7 @@
 // Nội dung màn tin cậy workflow (F12 R2d; plan F05 §11.4 S3, §11.9): cấu hình chung và tham số (`WorkflowSettings`), các bước
 // (profile, prompt viết trong bước, logic bước, thời gian chờ, lặp), toàn văn từng `prompt_file` và file lệnh mà prompt gọi, commit, tác giả gần nhất, lưu ý `pr_without_approval`. Chữ của repo
 // không rút gọn; ký tự ẩn / đảo chiều hiện thành `⟨U+XXXX⟩` (`HiddenText`).
-import { previewOnFail, type WorkflowStep, type WorkflowTrustCommand, type WorkflowTrustInfo, type WorkflowTrustPrompt } from '@aidev/contracts';
+import { previewOnFail, stepRoleUses, type WorkflowStep, type WorkflowTrustCommand, type WorkflowTrustInfo, type WorkflowTrustPrompt, type WorkflowTrustRole } from '@aidev/contracts';
 import { useTranslation } from 'react-i18next';
 import { NoticeLine } from '../../../dialogs/new-session/PreviewPanel.tsx';
 import { OnFail } from '../StepsPreview.tsx';
@@ -29,14 +29,15 @@ function Review({ r }: { r: Pick<Reviewed, 'trust' | 'lastCommit'> }) {
   );
 }
 
-/** Một `prompt_file` hay một file lệnh: chỉ bản hiện đủ mới có mã, bản bị cắt / không đọc được kèm lý do. */
-function FileItem({ head, f }: { head: string; f: WorkflowTrustPrompt | WorkflowTrustCommand }) {
+/** Một `prompt_file`, một file lệnh hay file hướng dẫn của một vai trò (`steps` = các bước dùng vai trò đó): chỉ bản hiện đủ mới có mã, bản bị cắt / không đọc được kèm lý do. */
+function FileItem({ head, f, steps }: { head: string; f: WorkflowTrustPrompt | WorkflowTrustCommand | WorkflowTrustRole; steps?: string }) {
   const { t } = useTranslation('f12');
   return (
     <li className="wt-file">
       <h5>
         <HiddenText text={head} /> {f.status === 'complete' && <code className="wt-path"><HiddenText text={f.path} /></code>}
       </h5>
+      {steps !== undefined && <p className="wt-hint">{t('workflowTrust.roleSteps')} <HiddenText text={steps} /></p>}
       {f.status === 'complete' && <Review r={f} />}
       {f.status === 'complete' && 'sanitized' in f && f.sanitized && <p className="wt-hint">{t('workflowTrust.sanitized')}</p>}
       {f.status === 'unreadable' && <p className="wt-warn">{t(`workflowTrust.problem.${f.problem}`)}</p>}
@@ -77,6 +78,8 @@ function StepItem({ s }: { s: WorkflowStep }) {
   );
 }
 
+const stepsOf = (w: WorkflowTrustInfo['workflow'], role: string): string => [...new Set(stepRoleUses(w).flatMap((u) => (u.role === role ? [u.step.id] : [])))].join(', ');
+
 export function TrustContent({ info }: { info: WorkflowTrustInfo }) {
   const { t } = useTranslation('f12');
   const w = info.workflow;
@@ -113,6 +116,13 @@ export function TrustContent({ info }: { info: WorkflowTrustInfo }) {
         <section aria-label={t('workflowTrust.commands')}>
           <h5>{t('workflowTrust.commands')}</h5>
           <ul className="wt-files">{info.commands.map((c) => <FileItem key={c.command} head={`/${c.command}`} f={c} />)}</ul>
+        </section>
+      )}
+      {info.roles && info.roles.length > 0 && (
+        <section aria-label={t('workflowTrust.roles')}>
+          <h5>{t('workflowTrust.roles')}</h5>
+          <p className="wt-hint">{t('workflowTrust.rolesHint')}</p>
+          <ul className="wt-files">{info.roles.map((r) => <FileItem key={r.role} head={r.role} f={r} steps={stepsOf(w, r.role)} />)}</ul>
         </section>
       )}
     </div>

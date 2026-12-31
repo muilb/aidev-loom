@@ -24,7 +24,7 @@ export const UNSUPPORTED_STEP_GATEWAYS: StepGateways = {
   memory: { select: reject('memory', 'F15') },
   review: {
     target: reject('review', 'F07'), diff: reject('review', 'F07'), files: reject('review', 'F07'),
-    open: () => unsupported('review', 'F07'), merge: () => unsupported('review', 'F07'),
+    seen: () => unsupported('review', 'F07'), open: () => unsupported('review', 'F07'), merge: () => unsupported('review', 'F07'),
   },
   artifacts: { write: reject('artifacts', 'F06') },
 };

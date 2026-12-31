@@ -10,7 +10,7 @@ import type { PartialTextStream } from './partial.ts';
 import { chatState, latestStepRun } from './step-runs.ts';
 
 interface Live {
-  /** Chữ dở của lượt agent đang chạy (một session một lượt một lúc, INV-02). */
+  /** Chữ dở của lượt agent đang chạy; nhiều lượt cùng lúc (`review` song song) thì của lượt mở sau cùng. */
   partial: PartialTextStream | null;
   /** Step run mà tin `pendingInput` đã được mở lượt (mục `user` đã ghi); tin mới (`input.submit`) đặt lại null. */
   inputOpened: string | null;

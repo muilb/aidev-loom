@@ -17,10 +17,14 @@ export interface DiskChange {
   keep(): void;
 }
 
-/** Bản đang sửa, tính là sửa từ `disk`. File prompt mà nó trỏ tới nhưng chưa có chữ thì lấy của bản trên đĩa. */
+/**
+ * Bản đang sửa, tính là sửa từ `disk`. File prompt mà nó trỏ tới nhưng chưa có chữ thì lấy của bản trên đĩa. Chỉ còn là "đã xác nhận" khi mọi
+ * chữ đều từ bản đã xác nhận: bản trên đĩa có tin cậy hay không cũng không nói gì về chữ đang giữ (INV-21).
+ */
 export function basedOn(mine: MyDraft, disk: MyDraft): MyDraft {
   const absent = new Set(promptFiles(mine, disk).filter((f) => f.text === null).map((f) => f.key));
-  return { ...mine, hash: disk.hash, prompts: [...mine.prompts, ...disk.prompts.filter((p) => absent.has(fileKey(p.path)))] };
+  const taken = disk.prompts.filter((p) => absent.has(fileKey(p.path)));
+  return { ...mine, hash: disk.hash, prompts: [...mine.prompts, ...taken], base: mine.base === 'confirmed' && taken.length === 0 ? 'confirmed' : 'unconfirmed' };
 }
 
 export function useDiskChange(state: WorkflowDraftState, save: SaveWorkflow): DiskChange {

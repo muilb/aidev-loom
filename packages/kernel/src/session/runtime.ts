@@ -142,6 +142,11 @@ export interface SnapshotSources {
   /** Định nghĩa vai trò tuỳ chỉnh (01 §3.3) trong số `roleIds` mà workflow dùng; vai trò base không trả. */
   customRoles?(scope: SnapshotScope, roleIds: readonly string[]): Promise<readonly RoleDefinition[]>;
   /**
+   * Nội dung file hướng dẫn của vai trò (F12 R6d), chỉ gọi cho vai trò có khai. Bên cài PHẢI trả đúng chữ mà cổng tin cậy vừa kiểm cho
+   * `scope.entry` (INV-21), không đọc lại; chưa kiểm hay không đọc được → `null`, session không được tạo.
+   */
+  roleInstructions?(scope: SnapshotScope, roleId: string): Promise<string | null>;
+  /**
    * Ràng buộc nhóm đã áp + `teamConfigSha` của project (02 §3.9, §3.10; F12 R2c; T-08-12). Chỉ gọi khi session có project;
    * chưa nối → `Snapshot.team` null. Không đọc được ràng buộc → bên cài ném `ApiFailure` (không tạo session, 02 §3.9b).
    */

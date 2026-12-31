@@ -27,7 +27,7 @@ const GOTO: OnFail = { goto: 'code', max_attempts: 5, feedback: 'findings' };
 async function run(o: { results: StepResult[]; stuck: () => boolean; onFail?: OnFail; uses?: string }) {
   const seen: StepContext[] = [];
   const stuck = vi.fn(o.stuck);
-  const port: FindingsPort = { applyFindings: () => () => 'ok', selectFeedback: () => () => 'ok', stuck, feedback: () => [f] };
+  const port: FindingsPort = { applyFindings: () => () => 'ok', selectFeedback: () => () => 'ok', accepted: () => false, stuck, feedback: () => [f] };
   const wf = WorkflowSchema.parse({
     schema: 'aidev/workflow@1', id: 'flow', title: 'Flow', input: { request: 'optional' },
     steps: [{ id: 'code', uses: 'test.script' }, { id: 'review', uses: o.uses ?? 'review', on_fail: o.onFail ?? GOTO }, { id: 'after', uses: 'test.script' }],

@@ -5,7 +5,7 @@
 import { DECISION_INPUT_FIELD } from '@aidev/contracts';
 import { useId, type MouseEvent } from 'react';
 import { useTranslation } from 'react-i18next';
-import { visibleCode, visibleName } from '../../screens/sessions/common/visibleText.ts';
+import { visibleCode, visibleName } from '../visibleText.ts';
 import { ProbabilityBar } from '../ProbabilityBar.tsx';
 import type { ApprovalCardInfo } from './ApprovalCard.tsx';
 import { waitingMinutes, type DecisionPayload } from './model.ts';

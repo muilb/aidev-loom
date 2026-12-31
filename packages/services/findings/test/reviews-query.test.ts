@@ -114,3 +114,28 @@ it('nhiều finding: mỗi reviewer giữ 100 cái nặng nhất; trang dừng s
   }
   expect(seen).toEqual([[5, 4, 3], [2, 1]]);
 });
+
+it('T-06-64: bước agent có fail_when → kết quả ở `self`; lần chạy chưa ra câu trả lời thì không có; bước agent khác không lộ ra', () => {
+  const output_schema = { type: 'object', properties: { ok: { type: 'boolean' } }, required: ['ok'], additionalProperties: false };
+  const agent = (id: string, over: object = {}) => ({ id, uses: 'agent', with: { role: 'reviewer', profile: 'read-only', prompt: 'x', output_schema }, ...over });
+  const tuSoat = agent('tu-soat', { fail_when: 'not output.structured.ok' });
+  db.prepare("INSERT INTO workflow_snapshots (hash, workflow_json, created_at) VALUES ('h2', ?, 1)")
+    .run(JSON.stringify({ workflow: { schema: 'aidev/workflow@1', id: 'tu-viet', title: 'x', workspace: 'worktree', steps: [agent('code'), tuSoat] } }));
+  db.prepare("UPDATE sessions SET workflow_snapshot = 'h2' WHERE id = ?").run(S);
+  const said = (message: string, over: Partial<ReportedFinding> = {}): ReportedFinding => ({ source: 'agent:tu-soat', file: 'a.ts', line: 2, severity: 'major', message, ...over });
+  const self = () => ask().items[0]?.self;
+  const reply = { structured: { ok: false } };
+  run('code', 1, { out: reply });
+  run('tu-soat', 1, { out: reply, findings: [said('nhẹ', { severity: 'minor' }), said('nặng')] });
+  expect(ask().items.map((r) => [r.stepId, r.output])).toEqual([['tu-soat', null]]);
+  expect(self()).toMatchObject({ fallback: false, dismissed: false, findings: [{ message: 'nặng', file: 'a.ts', line: 2 }, { message: 'nhẹ' }] });
+  run('tu-soat', 2, { out: reply, reason: 'stuck', findings: [said('{"ok":false}', { file: null, line: null, fallback: true })] });
+  expect(self()).toMatchObject({ fallback: true, findings: [{ message: '{"ok":false}' }] });
+  const ok = run('tu-soat', 3, { out: { ...reply, passedBy: 'dismissed' } });
+  db.prepare("UPDATE step_runs SET state = 'passed', reason = NULL WHERE id = ?").run(ok);
+  expect(self()).toEqual({ fallback: false, dismissed: true, findings: [] });
+  for (const o of [{}, { out: { finalText: 'x' } }, { out: reply, reason: 'no_changes' }]) {
+    run('tu-soat', 4, o);
+    expect(self()).toBeUndefined();
+  }
+});
