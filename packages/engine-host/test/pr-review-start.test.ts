@@ -1,5 +1,6 @@
 // Bắt đầu session từ một PR qua `session.create` thật (F10 R19, R20; T-10-58): engine thật, git thật, `gh` giả trả đúng dạng GitHub.
 // Remote ghi trong cấu hình là link GitHub; `insteadOf` đưa mọi lệnh fetch về remote bare trên máy.
+import fs from 'node:fs';
 import path from 'node:path';
 import type { ProcessResult } from '@aidev/contracts';
 import { expect, it } from 'vitest';
@@ -55,7 +56,10 @@ async function setup() {
     await expect.poll(() => t.state(id), { timeout: 40_000 }).toMatch(/succeeded|failed/);
     return t.state(id);
   };
-  return { ...t, prompts, pr, from, drafts, done };
+  const add = async (name: string, chars: number) => (await t.ok<{ attachment: { id: string } }>('command', 'attachment.add', { name, data: new TextEncoder().encode('a'.repeat(chars)) })).attachment.id;
+  /** Số bản nháp engine đang giữ trên đĩa. */
+  const held = () => { const dir = path.join(t.home, 'tmp', 'attachments'); return fs.existsSync(dir) ? fs.readdirSync(dir).length : 0; };
+  return { ...t, prompts, pr, from, drafts, done, add, held };
 }
 
 it('AC-10-49: agent nhận đúng file chữ của PR, trong khung dữ liệu, sau yêu cầu của người dùng', T, async () => {
@@ -89,4 +93,25 @@ it('R19: nội dung PR đổi sau lúc xem → pr_content_changed, không tạo 
   const seen = await t.from();
   t.pr.body = 'Mô tả đã sửa.';
   expect(await t.blocked('doc', seen)).toMatchObject({ code: 'conflict', reason: 'pr_content_changed' });
+});
+
+it('R19, T-10-68: 5 file chữ của người dùng kèm file của PR thì tạo được; tổng quá 120 000 ký tự thì từ chối và bỏ bản nháp của PR', T, async () => {
+  const t = await setup();
+  const five = await Promise.all([1, 2, 3, 4, 5].map((n) => t.add(`ghi-chu-${n}.txt`, 100)));
+  const id = await t.create('doc', { ...(await t.from()), attachments: five });
+  expect(await t.done(id), t.errors.join('; ')).toBe('succeeded');
+  const detail = await t.ok<{ attachments?: { name: string }[] }>('query', 'session.get', { sessionId: id });
+  expect(detail.attachments?.map((a) => a.name)).toEqual([...[1, 2, 3, 4, 5].map((n) => `ghi-chu-${n}.txt`), 'pull-request-7.txt']);
+  expect(t.held()).toBe(0);
+
+  // Sáu file của người dùng thì vẫn bị chặn: dấu của file PR không nới trần cho file khác.
+  const six = await Promise.all([1, 2, 3, 4, 5, 6].map((n) => t.add(`them-${n}.txt`, 10)));
+  expect(await t.blocked('doc', { ...(await t.from()), attachments: six })).toMatchObject({ reason: 'too_many_texts' });
+  expect(t.held()).toBe(6);
+
+  const big = [await t.add('lon-1.txt', 60_000), await t.add('lon-2.txt', 60_000)];
+  expect(await t.blocked('doc', { ...(await t.from()), attachments: big })).toMatchObject({ reason: 'too_much_text' });
+  // Còn đúng các bản nháp của người dùng; bản nháp của PR đã bỏ.
+  expect(t.held()).toBe(8);
+  expect(t.drafts()).toBe(6);
 });

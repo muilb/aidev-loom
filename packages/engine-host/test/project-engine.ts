@@ -163,7 +163,7 @@ export async function boot(files: Files = FIX, o: AgentRun & { remote?: false; o
   const cancel = (sessionId: string) => ok('command', 'session.cancel', { sessionId });
   /** Lỗi của phần chọn workflow (lượt chạy trong worktree không thuộc test này). */
   const workflowErrors = () => errors.filter((m) => m.includes('workflow '));
-  return { repo, first, push, workflowErrors, errors, hook, projectId, send, ok, create, blocked, snapshot, trust, preview, seen, restart, cancel, state: (id: string) => db().prepare('SELECT state FROM sessions WHERE id = ?').get<{ state: string }>(id)?.state, engine: () => engine };
+  return { home, repo, first, push, workflowErrors, errors, hook, projectId, send, ok, create, blocked, snapshot, trust, preview, seen, restart, cancel, state: (id: string) => db().prepare('SELECT state FROM sessions WHERE id = ?').get<{ state: string }>(id)?.state, engine: () => engine };
 }
 
 export const LOCAL: SessionBase = { kind: 'local', branch: 'main' };
