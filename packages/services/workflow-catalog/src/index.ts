@@ -106,7 +106,9 @@ export async function resolveWorkflowAgents(
   const order = [...steps.filter(isImpl), ...steps.filter((s) => !isImpl(s))];
   const { project, ...rest } = ctx;
   const implementers: ResolvedAgent[] = [];
-  readModelsAhead(steps.map((s) => ({ role: s.with.role, chain: stepChain(s.with.agent) })), { ...rest, ...(project ? { project } : {}) });
+  const reviewed = reviewSteps(w);
+  const uses = [...steps.map((s) => s.with), ...reviewed.flatMap((s) => s.reviewers)];
+  readModelsAhead(uses.map(({ role, agent }) => ({ role, chain: stepChain(agent) })), { ...rest, ...(project ? { project } : {}) });
   const byStep = new Map<string, { resolution: AgentResolution; agent: ResolvedAgent | null }>();
   // Vai trò đã qua quy tắc 8 nên luôn có định nghĩa.
   const resolve = async (role: string, agent: AgentStep['with']['agent'], more: Pick<ResolveContext, 'peers' | 'diversity'> = {}) => {
@@ -121,7 +123,7 @@ export async function resolveWorkflowAgents(
     byStep.set(s.id, r);
   }
   const reviews: { step: string; resolution: AgentResolution; agent: ResolvedAgent | null }[] = [];
-  for (const { stepId, reviewers, diversity } of reviewSteps(w)) {
+  for (const { stepId, reviewers, diversity } of reviewed) {
     const peers: ResolvedAgent[] = [];
     for (const [i, { role, agent }] of reviewers.entries()) {
       const r = await resolve(role, agent, { peers, ...(diversity ? { diversity } : {}) });

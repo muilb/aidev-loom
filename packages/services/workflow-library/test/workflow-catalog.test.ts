@@ -254,6 +254,12 @@ describe('service-workflow-catalog — workflow.preview (F02 R6)', () => {
     void resolveWorkflowAgents(entry({ schema: 'aidev/workflow@1', id: 'hai', title: 'Hai', workspace: 'none', steps: [step('a', 'planner', 'claude'), step('b', 'reviewer', 'codex')] }), { registry: watched, settings });
     await new Promise((r) => setTimeout(r, 0));
     expect(asked).toEqual(['claude', 'codex']);
+    // Reviewer của bước `review` cũng vậy.
+    asked.length = 0;
+    const review = { id: 'c', uses: 'review', with: { reviewers: [{ agent: { provider: 'codex', model: 'default' } }] } };
+    void resolveWorkflowAgents(entry({ schema: 'aidev/workflow@1', id: 'soat', title: 'Soát', steps: [step('a', 'planner', 'claude'), review] }), { registry: watched, settings });
+    await new Promise((r) => setTimeout(r, 0));
+    expect(asked).toEqual(['claude', 'codex']);
   });
 
   it('AC-05-09 (engine, một phần): bước ở Xem trước mang when và on_fail (camelCase), vắng on_fail → stop', async () => {
