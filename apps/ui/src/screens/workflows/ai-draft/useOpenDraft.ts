@@ -1,7 +1,7 @@
 // "Mở trong ô soạn" (F05 R12, AC-05-23; T-05-47): bản nháp của AI thành một bản mới chưa lưu ở kho bản nháp của cửa sổ rồi mở màn Workflows.
 // Không gọi lệnh ghi nào; lần Lưu đầu hỏi xác nhận vì bản này chưa được xác nhận (`base`).
 import { useMutation } from '@tanstack/react-query';
-import { useContext } from 'react';
+import { useContext, useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useEngine } from '../../../engine/EngineProvider.tsx';
 import { ShellContext } from '../../../shell/context.tsx';
@@ -36,6 +36,12 @@ export function useOpenDraft(projectId: string, onOpened: () => void, from?: Dra
       return copy;
     },
   });
+  // Sang màn khác thì khung chỉ ẩn màn này: coi như đóng, không để kết quả về muộn kéo người dùng khỏi màn đang xem.
+  const { reset } = mutation;
+  const screen = shell?.activeScreen;
+  useEffect(() => {
+    return () => reset();
+  }, [screen, reset]);
   const put = ({ id, yaml, prompts }: NonNullable<ReturnType<typeof copyOf>>) => {
     store.set(myDraftKey(id), { yaml, prompts, hash: null, base: 'unconfirmed' });
     onOpened();

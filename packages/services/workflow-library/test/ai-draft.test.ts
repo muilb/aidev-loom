@@ -58,7 +58,9 @@ describe('bản nháp do AI viết (T-05-43)', () => {
 
   it('AC-05-21: grants nói đúng bước sửa file, mở PR, chờ duyệt và file prompt; bản chưa đọc được thì không có', async () => {
     const e = setup();
-    expect((await e.call('workflow.validate', { yaml: DRAFT })).grants).toEqual({ edits: ['sua'], prs: ['pr'], approvals: [], promptFiles: ['prompts/a.md'] });
+    expect((await e.call('workflow.validate', { yaml: DRAFT })).grants).toEqual({ edits: ['sua'], prs: ['pr'], approvals: [], promptFiles: ['prompts/a.md'], checks: [], commands: [], skills: [] });
+    const prompts = [{ path: 'prompts/a.md', text: '/sua-loi {{params.x}}' }];
+    expect((await e.call('workflow.validate', { yaml: DRAFT, prompts })).grants?.commands).toEqual(['sua-loi']);
     expect(await e.call('workflow.validate', { yaml: 'a: [', author: 'ai' })).not.toHaveProperty('grants');
   });
 });

@@ -15,7 +15,7 @@ import { fakeId, registerFakeTranscript } from '../../sessions/fake/transcript.t
 import { installFakeLayout } from '../../sessions/test-utils.tsx';
 import { createFakeSettings, defaultFakeSettings } from '../../settings/fake.ts';
 import { createFakeWorkflows } from '../fake.ts';
-import { fixText } from './useWorkflowDraft.tsx';
+import { fixText } from './useChatDraft.tsx';
 
 beforeAll(() => {
   installDomStubs();
