@@ -71,8 +71,8 @@ export function reviewSource(db: Db, git: GitClient, at: { sessionId: string; st
     ).get<{ sha: string }>(at.stepRunId)?.sha ?? null,
     async diff(from, to, maxChars, signal) {
       const p = pinned();
-      const { text, truncated } = await diffText(p.git, p.dir, from, to, { maxChars, ...(signal ? { signal } : {}) });
-      return { text: redactSecrets(text), truncated };
+      const { text, truncated, unseen } = await diffText(p.git, p.dir, from, to, { maxChars, ...(signal ? { signal } : {}) });
+      return { text: redactSecrets(text), truncated, ...(unseen && { unseen: { ...unseen, files: unseen.files.map((f) => redactSecrets(f).slice(0, 1024)) } }) };
     },
     async files(sha, patterns, maxChars, signal) {
       const p = pinned();

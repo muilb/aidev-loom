@@ -55,13 +55,22 @@ async function setup() {
 
 it('AC-10-45, AC-10-46: code ở commit cuối của PR, so với điểm rẽ; workflow và prompt là bản ở branch base của project', T, async () => {
   const t = await setup();
+  await t.ok('command', 'settings.update', { security: { readScope: 'unrestricted' } });
   const id = await t.create('fix', t.from());
+  // Session từ PR chỉ đọc trong thư mục của nó, dù cài đặt cho đọc rộng hơn.
+  const scope = (session: string) => {
+    const r = t.engine().services.db.prepare('SELECT w.policy_json AS p FROM sessions s JOIN workflow_snapshots w ON w.hash = s.workflow_snapshot WHERE s.id = ?').get<{ p: string }>(session);
+    return (JSON.parse(r?.p ?? '{}') as { readScope?: { readScope: string } }).readScope;
+  };
+  expect(scope(id)).toEqual({ readScope: 'worktree', readAllow: [] });
+  expect(scope(await t.create('fix'))).toMatchObject({ readScope: 'unrestricted' });
   expect(t.row(id).pin).toMatchObject({
     baseSha: t.release, baseBranch: 'release', baseRef: 'origin/release', lfs: false, submodules: false,
     fromPr: { number: 7, headSha: t.first, targetBranch: 'release', configSha: git(t.repo, 'rev-parse', 'origin/main') },
   });
   const session = await t.ok<SessionDetail>('query', 'session.get', { sessionId: id });
   expect(session.attachments).toMatchObject([{ kind: 'text', name: 'pr.txt' }]);
+  expect(session.fromPr).toEqual({ prUrl: t.from().fromPr.prUrl, number: 7, headSha: t.first });
   const snap = t.snapshot(id);
   expect([snap.source, snap.title, JSON.stringify(snap.prompts)]).toEqual(['project', 'Bản 1', expect.stringContaining('nội dung 1')]);
   expect(await t.done(id)).toBe('succeeded');

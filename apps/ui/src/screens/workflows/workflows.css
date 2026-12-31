@@ -249,6 +249,10 @@
   overflow-wrap: anywhere;
 }
 
+.wf-kit-table th {
+  white-space: nowrap;
+}
+
 .wf-kit-table code {
   overflow-wrap: anywhere;
 }

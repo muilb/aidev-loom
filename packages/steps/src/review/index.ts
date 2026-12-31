@@ -42,7 +42,7 @@ const clean = (findings: ReviewerReply['findings']): ReviewerReply['findings'] =
   findings.map((f) => ({ ...f, file: f.file === null ? null : redactSecrets(f.file).slice(0, FILE_MAX), message: redactSecrets(f.message).slice(0, MESSAGE_MAX) }));
 
 /** Prompt dùng chung cho mọi reviewer của lần chạy, kèm lời báo cho người xem. */
-async function prepare(ctx: Ctx): Promise<{ checkedSha: string; prompt: string; context: ReviewStepOutput['context']; notes: readonly string[]; keep: () => Promise<string>; asksLeft: number }> {
+async function prepare(ctx: Ctx): Promise<{ checkedSha: string; prompt: string; context: ReviewStepOutput['context']; unseen: ReviewStepOutput['unseen']; notes: readonly string[]; keep: () => Promise<string>; asksLeft: number }> {
   const { checkedSha, baseSha, round } = await ctx.review.target();
   const context = await reviewContext(ctx.review, checkedSha, ctx.config.context, ctx.signal);
   const diff = await ctx.review.diff(baseSha, checkedSha, REVIEW_LIMITS.diff, ctx.signal);
@@ -54,7 +54,7 @@ async function prepare(ctx: Ctx): Promise<{ checkedSha: string; prompt: string; 
     ...(ctx.criteria === undefined ? {} : { criteria: ctx.criteria }), ...(ctx.attachments ? { attachments: ctx.attachments.block } : {}),
   });
   const keep = compactNote({ task: [REVIEW_INSTRUCTIONS, title, request ?? ''].join('\n\n'), criteria: ctx.criteria, findings: open }, ctx.workspace);
-  return { checkedSha, prompt, context: context.entries, notes: context.warnings, keep, asksLeft: left };
+  return { checkedSha, prompt, context: context.entries, unseen: diff.unseen, notes: context.warnings, keep, asksLeft: left };
 }
 
 /**
@@ -84,7 +84,7 @@ export async function runReviewStep(ctx: Ctx): Promise<StepResult<ReviewStepOutp
   } catch (err) {
     return failed('workspace_error', `không đọc được thay đổi cần review: ${errMessage(err)}`);
   }
-  const { checkedSha, prompt, context, notes, keep, asksLeft } = input;
+  const { checkedSha, prompt, context, unseen, notes, keep, asksLeft } = input;
   const requests = reviewers.map(({ role }, i): AgentTurnRequest => ({
     role: reviewerKey(ctx.step.id, i), profile: PROFILE, prompt, systemAppend: systemAppendFor(role, PROFILE), maxTurns: AGENT_DEFAULTS.maxTurns,
     timeoutMin: ctx.step.timeout ?? AGENT_DEFAULTS.timeoutMin, continueSession: false, outputSchema: REPLY_SCHEMA, compactNote: keep, ...(i === 0 && notes.length ? { notes: [...notes] } : {}),
@@ -102,7 +102,7 @@ export async function runReviewStep(ctx: Ctx): Promise<StepResult<ReviewStepOutp
   const same = await samePairs(ctx, merged, asksLeft, (reporter) => reviews.find((r) => r.reporter === reporter)?.provider);
   if (same.length > 0) merged = ctx.review.merge(reports, threshold, same);
   const { findings, verdict } = merged;
-  const output: ReviewStepOutput = { checkedSha, verdict, reviews, context };
+  const output: ReviewStepOutput = { checkedSha, verdict, reviews, context, ...(unseen && { unseen }) };
   return verdict === 'pass' ? { status: 'passed', output, findings: [...findings] } : { status: 'failed', reason: 'step_failed', findings: [...findings], output, message: 'review chưa đạt ngưỡng' };
 }
 

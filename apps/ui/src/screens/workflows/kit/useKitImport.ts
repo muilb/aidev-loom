@@ -22,6 +22,7 @@ export interface KitImport {
   error: unknown;
   done: WorkflowKitImportOutput | null;
   toggle(row: KitRow): void;
+  /** Gõ `id` cho dòng chưa chọn thì chọn luôn dòng đó. */
   rename(row: KitRow, id: string): void;
   recheck(): void;
   submit(): void;
@@ -57,7 +58,7 @@ export function useKitImport(dir: string | null, projectId: string | null, taken
     error: check.isError && !check.isFetching ? check.error : copy.isError ? copy.error : null,
     done: copy.data ?? null,
     toggle: (row) => set(row, toggled(row, rows, taken)),
-    rename: (row, id) => set(row, { on: row.on, id }),
+    rename: (row, id) => set(row, { on: true, id }),
     recheck() {
       copy.reset();
       setPicks(new Map());

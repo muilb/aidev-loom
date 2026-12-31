@@ -86,17 +86,46 @@ const cmd = args.slice(0, 2).join(' ');
 if (cmd === 'api user') process.stdout.write('dev-a\\n');
 else if (cmd === 'label list') process.stdout.write('');
 else if (cmd === 'pr list') process.stdout.write('[]');
+else if (cmd === 'api graphql' && cfg.pr) process.stdout.write(graphql(JSON.parse(fs.readFileSync(0, 'utf8')).query, JSON.parse(fs.readFileSync(cfg.pr, 'utf8'))));
+else if (cfg.pr && args.includes('--method=POST') && args[1].endsWith('/reviews')) post(JSON.parse(fs.readFileSync(0, 'utf8')));
 else if (cmd === 'pr create') process.stdout.write('Creating pull request\\n' + cfg.url + '\\n');
 else { process.stderr.write('fake gh: ' + cmd + '\\n'); process.exitCode = 2; }
+function graphql(query, pr) {
+  const repository = query.includes('pullRequests(') ? { pullRequests: { totalCount: 1, nodes: [pr] } } : query.includes('object(expression:') ? { submodules: null, attributes: null } : { pullRequest: pr };
+  return JSON.stringify({ data: { viewer: { login: 'dev-a' }, repository } });
+}
+/** Như GitHub: nhận cả bản review vào PR. Có file \`cfg.lose\` thì vẫn nhận, nhưng \`gh\` mất mạng trước khi có câu trả lời. */
+function post({ body, comments, event, commit_id }) {
+  const pr = JSON.parse(fs.readFileSync(cfg.pr, 'utf8'));
+  const n = pr.reviews.nodes.length + 1;
+  const url = pr.url + '#pullrequestreview-' + n;
+  const base = { createdAt: new Date().toISOString(), url, author: { __typename: 'User', login: 'dev-a' } };
+  pr.reviews.nodes.push({ ...base, id: 'R' + n, state: 'COMMENTED', body, submittedAt: base.createdAt, event, commit_id });
+  comments.forEach((c, i) => pr.reviewThreads.nodes.push({ id: 'T' + n + i, isResolved: false, isOutdated: false, path: c.path, line: c.line,
+    comments: { pageInfo: pr.reviews.pageInfo, nodes: [{ ...base, id: 'L' + n + i, state: 'SUBMITTED', body: c.body, diffHunk: '@@ -1 +1 @@', pullRequestReview: { id: 'R' + n } }] } }));
+  fs.writeFileSync(cfg.pr, JSON.stringify(pr));
+  if (fs.existsSync(cfg.lose)) { process.stderr.write('error connecting to api.github.com\\n'); process.exitCode = 1; }
+  else process.stdout.write(JSON.stringify({ html_url: url }));
+}
 `;
 
-/** Shim `gh` (`.cmd` trên Windows) gọi node với script giả, `pr create` in `url`; thư mục ASCII để `.cmd` không vướng bảng mã. */
-export function fakeGh(url: string): { ghPath: string; calls: () => { args: string[]; stdin: string }[] } {
+/**
+ * Shim `gh` (`.cmd` trên Windows) gọi node với script giả, `pr create` in `url`; thư mục ASCII để `.cmd` không vướng bảng mã.
+ * `pr`: PR đang mở duy nhất của repo, theo khuôn GraphQL của GitHub; `setPr` đổi nó giữa chừng, `pr()` đọc lại cả phần app đã đăng.
+ * `loseReply(true)`: từ đó bản review vẫn tới PR nhưng `gh` không nhận được câu trả lời.
+ */
+export function fakeGh(url: string, pr?: object): { ghPath: string; calls: () => { args: string[]; stdin: string }[]; setPr: (pr: object) => void; pr: <T>() => T; loseReply: (on: boolean) => void } {
   const dir = tmp('aidev-gh-');
   const log = path.join(dir, 'calls.jsonl');
   const cfg = path.join(dir, 'cfg.json');
   const script = path.join(dir, 'fake-gh.mjs');
-  fs.writeFileSync(cfg, JSON.stringify({ log, url }));
+  const prFile = path.join(dir, 'pr.json');
+  const setPr = (next: object) => fs.writeFileSync(prFile, JSON.stringify(next));
+  const lose = path.join(dir, 'lose');
+  const loseReply = (on: boolean) => (on ? fs.writeFileSync(lose, '') : fs.rmSync(lose, { force: true }));
+  const readPr = <T>() => JSON.parse(fs.readFileSync(prFile, 'utf8')) as T;
+  if (pr) setPr(pr);
+  fs.writeFileSync(cfg, JSON.stringify({ log, url, lose, ...(pr && { pr: prFile }) }));
   fs.writeFileSync(script, FAKE_GH);
   let ghPath: string;
   if (process.platform === 'win32') {
@@ -107,7 +136,7 @@ export function fakeGh(url: string): { ghPath: string; calls: () => { args: stri
     fs.writeFileSync(ghPath, `#!/bin/sh\nexec "${process.execPath}" "${script}" "${cfg}" "$@"\n`, { mode: 0o755 });
   }
   const calls = () => (fs.existsSync(log) ? fs.readFileSync(log, 'utf8').trim().split('\n').map((l) => JSON.parse(l) as { args: string[]; stdin: string }) : []);
-  return { ghPath, calls };
+  return { ghPath, calls, setPr, pr: readPr, loseReply };
 }
 
 /**

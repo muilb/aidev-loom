@@ -35,7 +35,7 @@ function boot(onTurn: (g: Got) => void = () => undefined) {
   providers.register(createFakeProvider({ id: 'codex', models: [model('gpt')], script: record('codex', () => QUOTA) }));
   const engine = startEngine({
     aidevHome: home, keyring: { activeKeyId: 'k1', keys: [{ id: 'k1', keyHex: randomBytes(32).toString('hex') }] }, dbFile: ':memory:', providers,
-    workflowsDir: wfDir, hiddenWorkflows: [], onError: () => undefined,
+    workflowsDir: wfDir, onError: () => undefined,
   });
   engines.push(engine);
   const send = async <R>(kind: 'query' | 'command', name: string, input: unknown): Promise<R> => {

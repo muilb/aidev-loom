@@ -153,7 +153,7 @@ export async function scenario(o: ScenarioOptions) {
   // Bộ đọc PR nằm trong `workspace`: dựng lại với `gh` giả, nếu không nó gọi `gh` thật của máy.
   const workspace = createGitWorkspace({ git: real.git, mutex: real.mutex, gh });
   const boot = (): Engine => startEngine({
-    aidevHome: home, keyring: RING, providers, ...(o.dbOnDisk ? {} : { dbFile: ':memory:' }), git: { ...real, gh, workspace }, hiddenWorkflows: [], onError,
+    aidevHome: home, keyring: RING, providers, ...(o.dbOnDisk ? {} : { dbFile: ':memory:' }), git: { ...real, gh, workspace }, onError,
     ...(o.workflows ? { workflowsDir: wfDir } : {}), ...(o.decisionProvider ? { decisionProvider: o.decisionProvider } : {}),
     ...(o.stationKey ? { stationKey: o.stationKey } : {}),
   });

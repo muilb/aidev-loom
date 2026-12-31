@@ -38,6 +38,8 @@ export const PrFeedbackItemSchema = z
     kind: z.enum(PR_FEEDBACK_KINDS),
     author: personName,
     bot: z.boolean(),
+    /** Thuộc bản review do app đăng (R24): nhãn "AI", không chọn sẵn. Vắng = không phải, hoặc bản đọc lưu trước khi có trường này. */
+    ai: z.literal(true).optional(),
     /** Của chính chủ PR (người và agent có thể dùng chung tài khoản). */
     prAuthor: z.boolean(),
     body: z.string().min(1).max(PR_FEEDBACK_LIMITS.body),
@@ -129,7 +131,7 @@ export const PrFeedbackEntrySchema = z.strictObject({ item: PrFeedbackItemSchema
 export type PrFeedbackEntry = z.infer<typeof PrFeedbackEntrySchema>;
 
 /**
- * Góp ý mới (con số ở header và trên thẻ; R13): của người, chưa giao hoặc bị sửa sau khi giao, chưa đánh dấu xong, review
+ * Góp ý mới (con số ở header và trên thẻ; R13, R24): của người viết, không phải của bot hay do AI đăng, chưa giao hoặc bị sửa sau khi giao, chưa đánh dấu xong, review
  * chưa rút. Màn chọn chọn sẵn các mục này, trừ mục đã giao và mục có ký tự không nhìn thấy.
  */
-export const isNewFeedback = ({ item, given }: PrFeedbackEntry): boolean => !item.bot && (given === null || given.changed) && !item.resolved && item.reviewState !== 'dismissed';
+export const isNewFeedback = ({ item, given }: PrFeedbackEntry): boolean => !item.bot && !item.ai && (given === null || given.changed) && !item.resolved && item.reviewState !== 'dismissed';
