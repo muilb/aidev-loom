@@ -119,7 +119,7 @@ export function FindingsBox({ sessionId, approvalId }: FindingsBoxProps) {
     if (v.action === 'dismiss') setEditing(null);
   });
   const input = { sessionId, states: [...CARD_FINDING_STATES], limit: CARD_FINDINGS_LIMIT };
-  const q = useQuery({ queryKey: ['session.findings', input, approvalId], queryFn: () => engine.call('session.findings', input) });
+  const q = useQuery({ queryKey: ['session.findings', input, approvalId], queryFn: () => engine.call('session.findings', input), refetchOnMount: 'always' });
   if (q.isError) return <p role="alert">{t('card.loadFailed', { code: toApiError(q.error).code })}</p>;
   if (!q.data || q.data.items.length === 0) return <ActionStatus state={state} />;
   const busy = state.status === 'sending';
