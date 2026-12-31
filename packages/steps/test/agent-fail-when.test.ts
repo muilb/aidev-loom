@@ -52,6 +52,12 @@ describe('checkFailWhen', () => {
     expect(check(structured, s, when)).toEqual({ failed: true, findings: [{ ...base, message: JSON.stringify(structured), fallback: true }] });
   });
 
+  it('AC-06-53: trường cho phép null: agent trả null thì đạt, trả chữ thì trượt', () => {
+    const s = object({ loi: { type: ['string', 'null'] } });
+    expect(check({ loi: null }, s, 'output.structured.loi != null')).toEqual({ failed: false, findings: [] });
+    expect(check({ loi: 'sai tên hàm' }, s, 'output.structured.loi != null')).toEqual({ failed: true, findings: [{ ...base, message: '{"loi":"sai tên hàm"}', fallback: true }] });
+  });
+
   it('khuôn tự do mà không trượt → không có finding', () => {
     expect(check({ ok: true, ly_do: '' }, object({ ok: { type: 'boolean' }, ly_do: TEXT }), 'not output.structured.ok')).toEqual({ failed: false, findings: [] });
   });
