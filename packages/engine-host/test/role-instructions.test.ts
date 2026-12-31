@@ -1,6 +1,7 @@
 // T-12-67 trên engine thật + git thật (F12 R6d; AC-12-46, 47, 50…53; INV-04): nội dung file hướng dẫn nằm trong snapshot và tới agent ở
 // phần chỉ dẫn hệ thống, nguyên văn, một lần.
 import fs from 'node:fs';
+import path from 'node:path';
 import type { AgentRunInput, RolesListOutput } from '@aidev/contracts';
 import { describe, expect, it, vi } from 'vitest';
 import { echoScript } from '../src/index.ts';
@@ -15,7 +16,8 @@ const step = (id: string, role: string) => `  - { id: ${id}, uses: agent, with: 
 const flow = (id: string, steps: string) => `schema: aidev/workflow@1\nid: ${id}\ntitle: ${id}\nworkspace: worktree\nsteps:\n${steps}`;
 const FILES = {
   '.aidev/roles.yaml': roles(', instructions: roles/db.md'), [ROLE]: TEXT, 'CLAUDE.md': 'Quy ước của repo',
-  [`${DIR}fix.yaml`]: flow('fix', `${step('a', 'db')}${step('b', 'thuong')}  - { id: c, uses: review, with: { reviewers: [{ role: db }] } }\n`),
+  [`${DIR}fix.yaml`]: flow('fix', `${step('a', 'db')}${step('b', 'thuong')}  - { id: luu, uses: git.commit, with: { message: luu } }
+  - { id: c, uses: review, with: { reviewers: [{ role: db }] } }\n`),
   [`${DIR}mot.yaml`]: flow('mot', step('a', 'db')),
   [`${DIR}khac.yaml`]: flow('khac', step('a', 'thuong')),
 };
@@ -24,7 +26,12 @@ const count = (s: string | undefined, part: string) => (s ?? '').split(part).len
 async function run(files: Record<string, string>, quota = false) {
   const inputs: AgentRunInput[] = [];
   const spare: AgentRunInput[] = [];
-  const record = (to: AgentRunInput[]): typeof echoScript => (input) => (to.push(input), echoScript(input));
+  // Mỗi lượt để lại một file, vì bước review không gọi reviewer khi không có thay đổi nào (F07 R1e).
+  const record = (to: AgentRunInput[]): typeof echoScript => (input) => {
+    to.push(input);
+    fs.writeFileSync(path.join(input.cwd, 'moi.txt'), 'mới\n');
+    return echoScript(input);
+  };
   const e = await boot(files, { script: quota ? (input) => (inputs.push(input), [{ kind: 'fail', code: 'quota', message: 'hết hạn mức' }]) : record(inputs), second: record(spare) });
   /** Chạy workflow tới khi agent được gọi `turns` lần. */
   const go = async (id: string, turns: number) => {
