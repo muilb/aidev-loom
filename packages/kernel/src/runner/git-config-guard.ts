@@ -7,7 +7,7 @@ import {
   GIT_CONFIG_ERROR_MESSAGE_MAX, GitConfigFailureOutputSchema, WorkspaceInfoSchema, type GitConfigEnforceResult, type GitConfigErrorCause,
   type GitConfigFailureOutput, type GitConfigSnapshot, type WorkspaceInfo,
 } from '@aidev/contracts';
-import type { Emit } from '../events/index.ts';
+import type { Emit } from '@aidev/event-log';
 import type { KernelServices } from '../services.ts';
 import type { SessionWorktreePort } from '../session/runtime.ts';
 import { transitionIn } from '../session/transition.ts';

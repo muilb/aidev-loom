@@ -5,7 +5,7 @@ import {
   BaseConflictPayloadSchema, GitPrOutputSchema, PushedPayloadSchema, WorkspacePinSchema,
   type BaseStatus, type GitGateway, type GitPrOutput, type GitTrailer,
 } from '@aidev/contracts';
-import { eventList } from '../events/fit.ts';
+import { eventList } from '@aidev/event-log';
 import type { SessionWorktreePort } from '../session/runtime.ts';
 import type { PinnedWorktree } from './git-port.ts';
 import { agentTrailers } from './git-provenance.ts';

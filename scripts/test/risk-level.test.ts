@@ -100,6 +100,7 @@ describe('risk-level — 03 §11.2', () => {
   it('ADR-038 §B3: gói tách từ lõi là mức 2 theo luật riêng, kể cả khi chỉ thêm hay sửa một file test', () => {
     for (const status of ['A', 'M'] as const) {
       expect(classifyPath('packages/guard/test/paths.test.ts', status)).toMatchObject({ level: 2, rule: 'guard (tách từ kernel, ADR-038)' });
+      expect(classifyPath('packages/event-log/test/log.test.ts', status)).toMatchObject({ level: 2, rule: 'event-log (tách từ kernel, ADR-038)' });
     }
   });
 
