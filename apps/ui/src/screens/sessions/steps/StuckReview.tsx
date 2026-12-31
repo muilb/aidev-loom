@@ -8,6 +8,7 @@ import { useTranslation } from 'react-i18next';
 import { FindingsBox } from '../../../components/approval/FindingsBox.tsx';
 import { useEngine } from '../../../engine/EngineProvider.tsx';
 import { reread } from '../../../engine/reread.ts';
+import { whileOpen } from '../../../engine/while-open.ts';
 import { visibleName } from '../common/visibleText.ts';
 
 /** Lần chạy của bước `review`, hay bước `agent` có thể đã tự báo chưa đạt, làm session dừng; null = dừng vì chuyện khác. Có kẹt hay không thì xem `reason` của lần chạy đó. */
@@ -66,7 +67,7 @@ function Stuck({ session, stepId, stepRunId }: { session: SessionDetail; stepId:
       }),
     [engine, qc, session.id, stepRunId],
   );
-  const q = useQuery({ queryKey: ['session.reviews', input], queryFn: () => engine.call('session.reviews', input), refetchOnMount: 'always' });
+  const q = useQuery({ queryKey: ['session.reviews', input], ...whileOpen(() => engine.call('session.reviews', input)) });
   const run = q.data?.items[0];
   if (run?.self) return <SelfFailed session={session} stepId={stepId} stepRunId={stepRunId} self={run.self} stuck={run.reason === 'stuck'} />;
   if (run?.reason !== 'stuck') return null;
