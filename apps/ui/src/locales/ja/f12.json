@@ -60,6 +60,7 @@
       "identity_missing": "git の user.name / user.email がありません — コードを書き込むセッションはまだ作成できません（チャットは使えます）。",
       "no_remote": "リモート origin がありません。",
       "no_remote_default_branch": "リモートの既定ブランチを特定できません。",
+      "branchGuessed": "リモートの既定ブランチを特定できません。このマシンのブランチ {{branch}} を使用しています。「概要」タブで変更できます。",
       "lfs_missing": "リポジトリは LFS を使っていますが、git lfs がインストールされていません。",
       "submodules": "リポジトリにサブモジュールがあります。",
       "fetch_failed": "既定ブランチの fetch に失敗しました — チームの設定が古い可能性があります。"

@@ -60,11 +60,12 @@ export async function registerProject(
   }
   const warnings = warningsOf(info);
 
-  // Fetch branch mặc định một lần để đọc cấu hình nhóm (F12 R1, 02 §3.9).
+  // Fetch branch mặc định một lần để đọc cấu hình nhóm (F12 R1, 02 §3.9). `origin` vừa không trả lời thì không fetch: chỉ chờ thêm tới hết hạn
+  // mạng rồi cũng lỗi; coi như fetch lỗi để người dùng thấy và bấm "Fetch lại" (T-12-64).
   let lastFetchAt: number | null = null;
   let fetchFailedAt: number | null = null;
-  if (info.remote !== null && info.remoteDefaultBranch !== null) {
-    if ((await repo.fetchBranch(info.root, info.remoteDefaultBranch)).ok) lastFetchAt = services.now();
+  if (info.remote !== null && (info.remoteDefaultBranch !== null || !info.remoteReachable)) {
+    if (info.remoteReachable && info.remoteDefaultBranch !== null && (await repo.fetchBranch(info.root, info.remoteDefaultBranch)).ok) lastFetchAt = services.now();
     else {
       warnings.push('fetch_failed');
       fetchFailedAt = services.now();
