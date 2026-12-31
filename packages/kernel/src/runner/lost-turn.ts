@@ -8,7 +8,7 @@ import { reviewStepOf } from './agent-fallback.ts';
 import { readSnapshot, type Snapshot } from './snapshot.ts';
 import type { StepRunRow } from './step-runs.ts';
 import { listTurnFiles, readTurn, type TranscriptItem, type TurnFile } from './transcript.ts';
-import type { TurnRecord } from './turn-record.ts';
+import { openedSession, type TurnRecord } from './turn-record.ts';
 import { callUsage } from './turn-usage.ts';
 
 const isAgentEvent = (item: TranscriptItem): item is AgentEvent => item.type !== 'turn' && item.type !== 'user';
@@ -44,7 +44,7 @@ export function readLostTurn(db: Db, home: string, sr: StepRunRow, f: TurnFile):
   if (role === null) return null;
   const events = entries.map((e) => e.item).filter(isAgentEvent);
   return {
-    sessionId: sr.sessionId, stepRunId: sr.id, turn: f.turn, role, agent: first.item.agent, sdkSessionId: null, usage: callUsage(events),
+    sessionId: sr.sessionId, stepRunId: sr.id, turn: f.turn, role, agent: first.item.agent, sdkSessionId: openedSession(events), usage: callUsage(events),
     compactions: events.filter((e) => e.type === 'compacted').length, transcriptPath: path.relative(home, f.file),
     startedAt: first.ts, endedAt: last.ts, errorCode: events.findLast((e) => e.type === 'error')?.code ?? 'aborted',
   };

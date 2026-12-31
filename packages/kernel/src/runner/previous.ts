@@ -7,7 +7,8 @@ import type { PreviousRun } from './step-type.ts';
 
 const RUNS = 'r.session_id = ? AND r.step_id = ? AND r.id < ?';
 const LAST_TURN_SQL = `SELECT t.provider AS provider, t.sdk_session_id AS sdk
-  FROM agent_turns t JOIN step_runs r ON r.id = t.step_run_id WHERE ${RUNS} AND t.sdk_session_id IS NOT NULL ORDER BY t.id DESC LIMIT 1`;
+  FROM agent_turns t JOIN step_runs r ON r.id = t.step_run_id WHERE ${RUNS} AND t.sdk_session_id IS NOT NULL AND t.error_code IS NULL
+  ORDER BY t.id DESC LIMIT 1`;
 const LAST_OUTPUT_SQL = `SELECT r.id AS id, r.output_json AS o FROM step_runs r
   WHERE ${RUNS} AND json_extract(r.output_json, '$.finalText') IS NOT NULL ORDER BY r.id DESC LIMIT 1`;
 const LAST_RUN_SQL = `SELECT MAX(r.id) AS id FROM step_runs r WHERE ${RUNS} AND r.state <> 'skipped'`;
@@ -15,7 +16,8 @@ const OPEN_FINDINGS_SQL = `SELECT file, line, severity, message, source FROM fin
   ORDER BY CASE severity WHEN 'critical' THEN 0 WHEN 'major' THEN 1 WHEN 'minor' THEN 2 ELSE 3 END, id LIMIT 200`;
 
 /**
- * Lượt cuối có phiên SDK của bước ở các step run trước (chưa có → null), kèm kết quả gần nhất đã ghi. `contextTokens` chỉ khi step run ngay trước kết thúc
+ * Lượt xong gần nhất của bước ở các step run trước (chưa có → null), kèm kết quả gần nhất đã ghi. Phiên của lượt lỗi chỉ ghi
+ * để dọn (F06 R17), không tiếp tục. `contextTokens` chỉ khi step run ngay trước kết thúc
  * và ghi được output: lần chạy bị ngắt, lỗi giữa chừng → không biết phiên đã dài tới đâu.
  */
 export async function previousRun(db: Db, rt: Pick<KernelRuntime, 'providers'>, sr: StepRunRow, agent: AgentChoice): Promise<PreviousRun | null> {
