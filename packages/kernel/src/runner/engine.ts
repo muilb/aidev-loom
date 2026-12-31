@@ -7,6 +7,7 @@ import type { KernelRouter, KernelServices } from '../services.ts';
 import { type Publish, publishSession, readSessionRow, readSnapshotBrief, requireSessionRow, type SessionRow, toDetail, visibleQueueReason } from '../session/repo.ts';
 import { type KernelRuntime, runtimeOf } from '../session/runtime.ts';
 import { switchedAgent } from './agent-fallback.ts';
+import { sessionRefs } from './attachments.ts';
 import { createRunner, type Runner } from './runner.ts';
 import { chatState, latestStepRun } from './step-runs.ts';
 import { providerLimit, rateLimitedUntil, turnQueueOf, turnWaitReason } from './turn-queue.ts';
@@ -75,6 +76,7 @@ function createEngine(services: KernelServices, rt: KernelRuntime, publish: Publ
     return {
       queueReason: waitReason(row), ...(agent ? { agent } : {}), pausePending: runner.pausePending(row.id), manifest: (p: string) => rt.providers.get(p)?.manifest,
       ...(review ? { pendingApprovalId: pendingApprovalOf(services.db, review, row) } : {}),
+      ...sessionRefs(rt, row.id),
       ...(rt.memoryUsage ? { memory: rt.memoryUsage(row.id) } : {}),
     };
   };

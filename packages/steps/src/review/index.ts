@@ -45,7 +45,7 @@ async function prepare(ctx: Ctx): Promise<{ checkedSha: string; prompt: string; 
   const { title, request, params } = ctx.session;
   const prompt = reviewPrompt({
     session: { title, request, params }, context: context.blocks, memoryBlock: await memoryBlock(ctx), open: ctx.review.open(), diff, roundDiff,
-    ...(ctx.criteria === undefined ? {} : { criteria: ctx.criteria }),
+    ...(ctx.criteria === undefined ? {} : { criteria: ctx.criteria }), ...(ctx.attachments ? { attachments: ctx.attachments.block } : {}),
   });
   return { checkedSha, prompt, context: context.entries, notes: context.warnings };
 }
@@ -85,6 +85,8 @@ export async function runReviewStep(ctx: Ctx): Promise<StepResult<ReviewStepOutp
     const r = await askReviewer(ctx, {
       role: reporter, profile: PROFILE, prompt, systemAppend: systemAppendFor(role, PROFILE), maxTurns: AGENT_DEFAULTS.maxTurns,
       timeoutMin: ctx.step.timeout ?? AGENT_DEFAULTS.timeoutMin, continueSession: false, outputSchema: REPLY_SCHEMA, ...(i === 0 && notes.length ? { notes: [...notes] } : {}),
+      // Mọi reviewer đều nhận đính kèm của yêu cầu (F18 R12).
+      ...(ctx.attachments?.images.length ? { attachments: ctx.attachments.images } : {}),
     });
     // Một reviewer không xong thì cả bước không có kết quả: finding cũ giữ nguyên trạng thái (02 §10.3).
     if ('status' in r) return r;

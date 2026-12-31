@@ -6,6 +6,7 @@ import { createRequire } from 'node:module';
 import path from 'node:path';
 import { build } from 'esbuild';
 import { bundledPackages, copyLicenses } from '../../../scripts/lib/licenses.ts';
+import { pinnedNode, requireNode } from './node-version.ts';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
 const REPO = path.resolve(ROOT, '..', '..');
@@ -27,6 +28,8 @@ function copy(from: string, to: string): void {
 }
 
 async function main(): Promise<void> {
+  // Trước khi xoá `dist`: sai phiên bản thì gói cũ còn nguyên.
+  requireNode(process.versions.node, pinnedNode());
   fs.rmSync(DIST, { recursive: true, force: true });
   const { metafile } = await build({
     entryPoints: [path.join(ROOT, 'src', 'cli', 'main.ts')], outfile: path.join(app, 'station.mjs'), absWorkingDir: REPO,

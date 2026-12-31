@@ -128,6 +128,8 @@ describe('NewSessionDialog (T-02-03)', () => {
     await env.user.keyboard('Giải thích module auth');
     // Tab tới ô lọc rồi danh sách workflow (radio group): mũi tên xuống chọn workflow kế tiếp.
     await env.user.tab();
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Đính kèm ảnh hoặc file chữ' }));
+    await env.user.tab();
     expect(document.activeElement).toBe(screen.getByRole('searchbox', { name: 'Lọc workflow' }));
     await env.user.tab();
     expect(document.activeElement).toBe(screen.getByRole('radio', { name: /Chat/ }));
@@ -233,11 +235,11 @@ describe('NewSessionDialog (T-02-03)', () => {
     expect(startButton().getAttribute('aria-disabled')).toBe('true');
   });
 
-  it('AC-07-11 (UI): session.create từ chối vì agent → nêu từng reviewer, từng vai trò, kèm lý do từng mục', async () => {
+  it.each([[true], [false]])('AC-07-11 (UI): session.create từ chối vì agent → nêu từng reviewer, từng vai trò, kèm lý do; chỉ thiếu reviewer (%s) thì gợi ý workflow không có bước review', async (onlyReviewer) => {
     const env = setup();
     env.engine.handle('session.create', () => {
       throw { error: { code: 'validation_failed', message: 'x', reason: 'agent_unavailable', agentErrors: {
-        'soat#2': [{ ref: { provider: 'claude', model: 'opus' }, reason: 'diversity' }], planner: [{ ref: { provider: 'codex', model: 'default' }, reason: 'not_logged_in' }],
+        'soat#2': [{ ref: { provider: 'claude', model: 'opus' }, reason: 'diversity' }], ...(onlyReviewer ? {} : { planner: [{ ref: { provider: 'codex', model: 'default' }, reason: 'not_logged_in' }] }),
       } } };
     });
     await openDialog(env);
@@ -247,8 +249,9 @@ describe('NewSessionDialog (T-02-03)', () => {
     const alert = await screen.findByRole('alert');
     expect(alert.textContent).toContain('Không tạo được session vì không có agent dùng được cho:');
     expect([...alert.querySelectorAll('li')].map((x) => x.textContent)).toEqual([
-      'reviewer 2 của bước soatbỏ qua claude / opus: trùng với agent khác (đa dạng)', 'vai trò plannerbỏ qua codex / default: chưa đăng nhập',
+      'reviewer 2 của bước soatbỏ qua claude / opus: trùng với agent khác (đa dạng)', ...(onlyReviewer ? [] : ['vai trò plannerbỏ qua codex / default: chưa đăng nhập']),
     ]);
+    expect(alert.textContent?.includes('Muốn chạy ngay thì chọn workflow không có bước review.')).toBe(onlyReviewer);
   });
 
   it('F02 R7 (chặn): project cần tin cậy lại → nút Bắt đầu vô hiệu, có lý do', async () => {
