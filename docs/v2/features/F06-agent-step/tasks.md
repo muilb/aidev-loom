@@ -71,3 +71,14 @@
 
 Mọi AC Phase 2 của F06 (§4 "Theo phase": 02, 03, 09, 11, 12, 15–18, 20, 25, 28–31, 34, 35, 37) có ít nhất một task ở bảng trên.
 INV giao cho F06: INV-04 (T-06-13), INV-09 (T-06-14), INV-14 (T-06-23, T-06-24), INV-18 (T-06-11, T-06-12); thêm INV-02 / INV-05 (T-06-17), INV-13 phần thật (T-06-40).
+
+## Phase 3 — luật chung cho bước agent (draft, chờ Owner duyệt)
+
+Bốn task theo thứ tự. T-06-63 độc lập với T-06-61, T-06-62. Làm sau khi bước `review` (T-07-09) đã vào nhánh tích hợp, vì dùng chung hàm đọc diff và hàm che chữ.
+
+| ID | Việc | AC / INV | Phụ thuộc | Mức | Trạng thái |
+|---|---|---|---|---|---|
+| T-06-61 | Contracts và validate của `fail_when`: trường ở phong bì bước, nguồn finding `agent:<id bước>`, quy tắc 10 và lưu ý `findings_not_used` ở nạp file, Xem trước, tạo session; chữ lỗi VI/JA | AC-06-43, AC-06-48, AC-06-53 | T-07-09 | 2 | todo |
+| T-06-62 | Chạy `fail_when`: xét điều kiện sau khi output đúng khuôn, tách finding, finding dự phòng, bỏ qua, kẹt; kịch bản engine thật bằng yml viết riêng cho test | AC-06-41, 42, 44…47, 52, INV-10, INV-18 | T-06-61 | 2 | todo |
+| T-06-63 | `changes`: quy tắc 11, lưu ý `changes_not_committed`, đưa hàm đọc diff của bước `review` ra dùng chung, khối trong message đầu, mốc `round` | AC-06-49…51, 54, INV-06, INV-08 | T-07-09 | 2 | todo |
+| T-06-64 | Màn hình: finding của bước `agent` ở tab Kiểm tra, chữ thẻ lỗi; mục hướng dẫn "tự viết bước soát bằng yml" kèm file mẫu có test nạp được | — | T-06-62, T-06-63 | 1 | todo |
