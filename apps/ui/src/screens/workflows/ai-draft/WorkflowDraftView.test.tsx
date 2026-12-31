@@ -1,0 +1,98 @@
+// @vitest-environment jsdom
+// Mở bản nháp của AI trong ô soạn (F05 R12, AC-05-23), với engine giả và kho bản nháp thật.
+import type { WorkflowDraftBlock } from '@aidev/contracts';
+import { cleanup, fireEvent, screen, waitFor } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { createFakeEngine } from '../../../dev/fake-engine.ts';
+import { ShellContext, type ShellApi } from '../../../shell/context.tsx';
+import { createDraftStore, DraftContext } from '../../../shell/drafts.ts';
+import { renderWithEngine } from '../../sessions/test-utils.tsx';
+import { myDrafts } from '../editor/my-drafts.ts';
+import { createFakeWorkflows } from '../fake.ts';
+import WorkflowDraftView from './WorkflowDraftView.tsx';
+
+afterEach(cleanup);
+
+const PROJECT = '01J00000000000000000000PRJ';
+const blockOf = (id: string, onFail = ''): WorkflowDraftBlock => ({
+  yaml: `schema: aidev/workflow@1\nid: ${id}\ntitle: Sửa lỗi kho\nsteps:\n  - id: code\n    uses: agent\n    with: { role: implementer, profile: workspace-write, prompt_file: prompts/code.md }\n  - id: kiem\n    uses: check\n${onFail}    with: { checks: [unit] }\n`,
+  prompts: [{ path: 'prompts/code.md', text: 'Sửa đúng một lỗi.' }],
+  why: [{ step: 'code', reason: 'Sửa trước.' }], map: [], missing: ['Gửi thư cho khách'],
+});
+
+function setup({ block = blockOf('sua-loi'), windowKind = 'main' as ShellApi['windowKind'], ask = vi.fn(() => Promise.resolve()), over = {} } = {}) {
+  const engine = createFakeEngine({ handlers: { ...createFakeWorkflows().handlers, ...over } });
+  const store = createDraftStore();
+  const shell = { windowKind, setExtra: vi.fn(), navigate: vi.fn() };
+  const onClose = vi.fn();
+  renderWithEngine(
+    <ShellContext value={shell as unknown as ShellApi}>
+      <DraftContext value={store}>
+        <WorkflowDraftView projectId={PROJECT} block={block} canSend ask={ask} onClose={onClose} />
+      </DraftContext>
+    </ShellContext>,
+    { engine },
+  );
+  return { engine, store, shell, onClose, ask };
+}
+const button = (name: string) => screen.getByRole<HTMLButtonElement>('button', { name });
+const checked = () => screen.findByText(/^Chạy tới hết workflow/);
+
+describe('mở bản nháp của AI trong ô soạn', () => {
+  it('AC-05-23: thành bản mới chưa lưu, phải xác nhận khi Lưu; không gọi lệnh ghi nào', async () => {
+    const t = setup();
+    await checked();
+    fireEvent.click(button('Mở trong ô soạn'));
+    await waitFor(() => expect(t.shell.navigate).toHaveBeenCalledWith('workflows'));
+    expect(myDrafts(t.store)).toMatchObject([{ id: 'sua-loi', draft: { hash: null, base: 'unconfirmed', prompts: [{ path: 'prompts/sua-loi/code.md', text: 'Sửa đúng một lỗi.' }] } }]);
+    expect(myDrafts(t.store)[0]?.draft.yaml).toContain('prompt_file: prompts/sua-loi/code.md');
+    expect(t.shell.setExtra).toHaveBeenCalledWith({ workflows: { projectId: PROJECT, workflow: { source: 'user', id: 'sua-loi' } } });
+    expect(t.onClose).toHaveBeenCalledOnce();
+    expect(t.engine.calls.map((c) => c.name).filter((n) => /save|trust|delete/.test(n))).toEqual([]);
+  });
+
+  it('F05 R12: trùng id thì đổi tên như Nhân bản, bản đang có không bị thay', async () => {
+    const t = setup({ block: blockOf('implement') });
+    await checked();
+    fireEvent.click(button('Mở trong ô soạn'));
+    await waitFor(() => expect(myDrafts(t.store).map((d) => d.id)).toEqual(['implement-2']));
+    expect(myDrafts(t.store)[0]?.draft.yaml).toContain('id: implement-2');
+  });
+
+  it('F05 R12: không đọc được danh sách workflow thì báo, ở lại màn này và bấm lại được', async () => {
+    const t = setup({ over: { 'workflow.list': () => { throw Object.assign(new Error('x'), { code: 'internal' }); } } });
+    await checked();
+    fireEvent.click(button('Mở trong ô soạn'));
+    await screen.findByText(/^Không mở được trong ô soạn/);
+    expect([myDrafts(t.store).length, t.onClose.mock.calls.length, button('Mở trong ô soạn').disabled]).toEqual([0, 0, false]);
+  });
+
+  it('F16 R12: cửa sổ riêng của session không có màn Workflows thì nói rõ', async () => {
+    setup({ windowKind: 'session' });
+    await checked();
+    expect(button('Mở trong ô soạn').disabled).toBe(true);
+    expect(screen.getByText(/^Cửa sổ này không có màn Workflows/)).toBeTruthy();
+  });
+
+  it('F05 R12: hiện điều AI nói app chưa làm được; gửi tin nhờ sửa xong thì về hội thoại', async () => {
+    const t = setup({ block: blockOf('sua-loi', '    on_fail: { goto: khong-co, max_attempts: 2 }\n') });
+    expect((await screen.findByRole('region', { name: 'App chưa làm được:' })).textContent).toContain('Gửi thư cho khách');
+    fireEvent.click(await screen.findByRole('button', { name: 'Nhờ AI sửa lỗi' }));
+    await waitFor(() => expect(t.onClose).toHaveBeenCalledOnce());
+    expect(t.ask).toHaveBeenCalledWith([expect.stringMatching(/^Dòng \d+: goto phải trỏ/)]);
+  });
+
+  it('F05 R12: chạy thử cả lúc từng bước có on_fail trượt một lần; không tới cuối thì là lỗi của bản nháp', async () => {
+    const real = createFakeWorkflows().handlers;
+    const seen: unknown[] = [];
+    setup({
+      block: blockOf('sua-loi', '    on_fail: { goto: code, max_attempts: 2 }\n'),
+      over: { 'workflow.dryRun': (i: Parameters<(typeof real)['workflow.dryRun']>[0]) => {
+        seen.push(i.scenario.fail);
+        return i.scenario.fail['kiem'] ? { runs: [{ stepId: 'kiem', attempt: 1, result: 'failed' }], end: { state: 'failed', reason: 'step_failed' } } : real['workflow.dryRun'](i);
+      } },
+    });
+    expect((await screen.findByRole('region', { name: 'Bản nháp có 1 lỗi' })).textContent).toContain('Cho bước kiem trượt một lần thì chạy thử không tới cuối.');
+    expect(seen).toEqual([{}, { kiem: 1 }]);
+  });
+});

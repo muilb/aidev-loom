@@ -3,7 +3,8 @@
 import { AlertDialog } from 'radix-ui';
 import { useTranslation } from 'react-i18next';
 import { DialogFrame } from '../../../components/DialogFrame.tsx';
-import { Body, HiddenText } from '../../../components/HiddenText.tsx';
+import { ConfirmAllowed } from './ConfirmAllowed.tsx';
+import { WorkflowFullText } from './WorkflowFullText.tsx';
 import type { WorkflowText } from './yaml-text.ts';
 
 export interface ConfirmSaveDialogProps {
@@ -19,19 +20,11 @@ export function ConfirmSaveDialog({ text, onClose, onConfirm, onReturnFocus }: C
   return (
     <AlertDialog.Root open={text !== null} onOpenChange={(open) => !open && onClose()}>
       <DialogFrame confirm stayOpen title={t('confirmSave.title')} description={t('confirmSave.about')} cancel={t('confirmSave.cancel')} submit={t('confirmSave.submit')} onSubmit={onConfirm} onReturnFocus={onReturnFocus}>
-        {text?.prompts.map((p) => (
-          <section key={p.path} aria-label={p.path}>
-            <h4>
-              <HiddenText text={p.path} />
-            </h4>
-            <Body text={p.text} />
-          </section>
-        ))}
         {text && (
-          <section aria-label={t('mine.yaml')}>
-            <h4>{t('mine.yaml')}</h4>
-            <Body text={text.yaml} />
-          </section>
+          <>
+            <ConfirmAllowed text={text} />
+            <WorkflowFullText text={text} />
+          </>
         )}
       </DialogFrame>
     </AlertDialog.Root>
