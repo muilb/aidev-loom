@@ -78,6 +78,14 @@ const harness: ContractHarness = {
     };
     return { provider: { ...provider, run }, sent: () => (spy.lastInput() === undefined ? null : read) };
   },
+  dies: () => {
+    // Cùng một câu và mã thoát ở hai bên: chỉ tin đầu của lượt phân biệt được.
+    const died = new Error('Codex Exec exited with code 1: ');
+    return {
+      before: [{ provider: codex([], { throwOnStart: died }).provider }, { provider: codex([], { throwAfter: died }).provider }, { provider: codex([]).provider }],
+      after: [{ provider: codex([started], { throwAfter: died }).provider }, { provider: codex([started]).provider }],
+    };
+  },
   hanging: () => {
     const { spy, provider } = codex(loadFixture('abort', CWD), { hang: true });
     return { provider, released: spy.released };
@@ -177,6 +185,15 @@ describe('provider-codex — riêng', () => {
     const opened = async (events: ThreadEvent[]) => (await runTurn(codex(events).provider, harness.input())).events.flatMap((e) => (e.type === 'provider_session' ? [e.sdkSessionId] : []));
     expect(await opened([started, started, failed('boom')])).toEqual(['t-syn']);
     expect(await opened([failed('boom')])).toEqual([]);
+  });
+
+  it('F07 R3b, AC-07-19: phiên đã mở nhưng API từ chối schema → vẫn là lỗi cấu hình, không báo `died`', async () => {
+    const died = codex([started], { throwAfter: new Error('Codex Exec exited with code 1: 400 invalid_json_schema') });
+    const ends = [died, codex(loadFixture('schema-rejected', CWD))].map(async (c) => (await runTurn(c.provider, harness.input({ outputSchema: { type: 'object' } }))).events.at(-1));
+    for (const end of await Promise.all(ends)) {
+      expect(end).toMatchObject({ type: 'error', code: 'internal' });
+      expect(end).not.toHaveProperty('died');
+    }
   });
 
   it('usage: turn.completed → đúng một session_total (cộng dồn thread); lượt lỗi → call bằng 0 (02 §5)', async () => {

@@ -215,11 +215,18 @@ export const AgentEventSchema = z.discriminatedUnion('type', [
     retryAfterMs: tokens.optional(),
     /** Chỉ cho `quota`: lúc dùng lại được (epoch ms) theo hãng báo; vắng = hãng không báo (F04 R9b). */
     availableAt: tokens.optional(),
+    /** Chỉ cho `internal`: tiến trình AI thoát khi lượt đã bắt đầu (đã có `provider_session`) mà chưa có kết quả. Không khởi động được thì vắng (F07 R3b). */
+    died: z.literal(true).optional(),
   }),
 ]);
 export type AgentEvent = z.infer<typeof AgentEventSchema>;
 export type AgentEventOf<T extends AgentEvent['type']> = Extract<AgentEvent, { type: T }>;
 export type UsageEvent = AgentEventOf<'usage'>;
+
+/** Lượt đứt mà không có kết quả: lỗi `internal` của lượt đã bắt đầu là tiến trình AI chết, mã khác giữ nguyên. */
+export function markDied(e: AgentEventOf<'error'>, started: boolean): AgentEventOf<'error'> {
+  return started && e.code === 'internal' ? { ...e, died: true } : e;
+}
 
 /** JSON Schema cho structured output (`outputFormat` của Claude, `outputSchema` của Codex). */
 export type JSONSchema = Record<string, unknown>;

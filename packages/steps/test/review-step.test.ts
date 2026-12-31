@@ -154,19 +154,17 @@ describe('bước review (T-07-09)', () => {
     expect(quota.fallbacks).toEqual(['soat#2']);
   });
 
-  it('F07 R3b: chỉ hết giờ, mất mạng, tiến trình AI chết mới báo là chạy lại được chính bước review', async () => {
-    const say = (code: Parameters<typeof err>[0], message: string): AgentTurnResult => ({ ok: false, code, message, agent: null });
-    const died = 'Claude Code process exited with code 1';
+  it('AC-07-29: hết giờ, mất mạng, tiến trình AI chết giữa lượt → chạy lại được chính bước review; không khởi động được → `config_error`, dù cùng câu lỗi', async () => {
+    const say = 'Claude Code process exited with code 1';
+    const lost: AgentTurnResult = { ok: false, code: 'internal', message: say, agent: null };
     const at = async (...results: AgentTurnResult[]) => {
       const r = await setup({ results }).run();
       return r.status === 'failed' ? [r.reason, r.cutOff ?? false] : [r.status];
     };
     expect(await at(err('timeout'))).toEqual(['step_failed', true]);
     expect(await at(err('transient'), err('transient'))).toEqual(['step_failed', true]);
-    expect(await at(say('internal', died))).toEqual(['step_failed', true]);
-    expect(await at(say('internal', 'Claude Code process terminated by signal SIGKILL'))).toEqual(['step_failed', true]);
-    expect(await at(say('internal', 'Codex Exec exited with code 1: 400 invalid_json_schema'))).toEqual(['config_error', false]);
-    expect(await at(err('internal'))).toEqual(['config_error', false]);
+    expect(await at({ ...lost, died: true })).toEqual(['step_failed', true]);
+    expect(await at(lost)).toEqual(['config_error', false]);
     expect(await at(err('aborted'))).toEqual(['step_failed', false]);
     expect(await at(err('auth'))).toEqual(['provider_auth', false]);
     expect(await at(err('budget_exceeded'))).toEqual(['budget_exceeded', false]);

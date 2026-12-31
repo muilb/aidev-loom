@@ -70,6 +70,16 @@ const harness: ContractHarness = {
       },
     };
   },
+  dies: () => {
+    const [init, said] = loadFixture('basic', CWD);
+    if (init?.type !== 'system' || !said) throw new Error('fixture đổi: message đầu không phải init');
+    // Cùng một câu và mã thoát ở hai bên: chỉ tin đầu của lượt phân biệt được.
+    const died = { throwAfter: new Error('Claude Code process exited with code 1') };
+    return {
+      before: [{ provider: claude([], died).provider }, { provider: claude([]).provider }],
+      after: [{ provider: claude([init, said], died).provider }, { provider: claude([init, said]).provider }],
+    };
+  },
   hanging: () => {
     const { spy, provider } = claude(loadFixture('abort', CWD), { hang: true });
     return { provider, released: spy.released };

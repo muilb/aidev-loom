@@ -5,7 +5,7 @@ import {
   type AgentChoice, type JSONSchema, type ReviewerReply, type ReviewStepOutput, type ReviewStepWith, type StepRunReason,
 } from '@aidev/contracts';
 import type { AgentTurnRequest, AgentTurnResult, StepContext, StepResult, StepType } from '@aidev/kernel';
-import { runTurnWithRetry } from '../agent/errors.ts';
+import { isCutOff, runTurnWithRetry } from '../agent/errors.ts';
 import { AGENT_DEFAULTS, failReason } from '../agent/index.ts';
 import { checkOutput, clipIssues, retryRequest } from '../agent/output.ts';
 import { systemAppendFor } from '../agent/prompt.ts';
@@ -55,14 +55,11 @@ async function prepare(ctx: Ctx): Promise<{ checkedSha: string; prompt: string; 
   return { checkedSha, prompt, context: context.entries, notes: context.warnings, asksLeft: left };
 }
 
-/** Tiến trình AI chết giữa lượt: hai SDK chỉ báo bằng câu chữ, nên mã lỗi là `internal` như lúc vendor từ chối schema. */
-const DIED = /\b(?:process|Exec) (?:exited with|terminated by)\b/;
-
-/** Lượt không cho ra kết quả. Hết giờ, mất mạng (đã thử lại theo R3), tiến trình AI chết → `cutOff`: chạy lại chính bước review (R3b). */
-function noReply(role: string, { code, message }: Extract<AgentTurnResult, { ok: false }>): Failed {
-  const died = code === 'internal' && DIED.test(message) && !message.includes('invalid_json_schema');
-  const f = failed(died ? 'step_failed' : code === 'internal' ? 'config_error' : failReason(code), `${role}: ${message}`);
-  return died || code === 'timeout' || code === 'transient' ? { ...f, cutOff: true } : f;
+/** Lượt không cho ra kết quả: lý do bên ngoài → chạy lại được chính bước review (R3b); `internal` khác = không khởi động được hoặc vendor từ chối schema. */
+function noReply(role: string, res: Extract<AgentTurnResult, { ok: false }>): Failed {
+  const message = `${role}: ${res.message}`;
+  if (isCutOff(res)) return { ...failed('step_failed', message), cutOff: true };
+  return failed(res.code === 'internal' ? 'config_error' : failReason(res.code), message);
 }
 
 /**

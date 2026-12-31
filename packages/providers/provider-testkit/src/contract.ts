@@ -72,6 +72,11 @@ export interface ContractHarness extends BaseHarness, ImageHarness {
     /** Chi phí lượt 2 (session_total.costUsd − mốc); `undefined` = provider không báo chi phí (F06 R4, AC-06-24). */
     expectSecondCostUsd: number | undefined;
   };
+  /**
+   * F07 R3b: tiến trình AI thoát `before` = chưa có tin đầu của lượt (không khởi động được), `after` = đã có tin đầu mà chưa có kết quả. Mỗi bên gồm cả thoát mã 0.
+   * Provider chạy tiến trình của hãng phải khai ở chế độ phát lại.
+   */
+  dies?(): { before: TurnSpec[]; after: TurnSpec[] };
   /** Lượt có tool call; `toolGuard` chặn → `tool_blocked`. Bắt buộc khi `capabilities.readScope === 'enforced'`. */
   guarded?(guard: ToolGuard): TurnSpec;
   structured?(): {
@@ -210,6 +215,25 @@ function errorCases(h: ContractHarness): ContractCase[] {
       if (c.expectRetryAfter) assert.ok(end?.type === 'error' && (end.retryAfterMs ?? 0) > 0, 'thiếu retryAfterMs');
     },
   }));
+}
+
+function diedCases(h: ContractHarness): ContractCase[] {
+  if (!h.dies) return [];
+  const dies = h.dies.bind(h);
+  const expectDied = async (specs: TurnSpec[], died: true | undefined) => {
+    assert.ok(specs.length > 0, 'cần ít nhất một ca');
+    for (const s of specs) {
+      const { events } = await runTurn(s.provider, h.input(s.input));
+      assertTurnInvariants(events);
+      const end = terminalOf(events);
+      assert.ok(end?.type === 'error' && end.code === 'internal' && end.died === died, JSON.stringify(end));
+      assert.equal(events.some((e) => e.type === 'provider_session'), died === true, 'mã phiên phải báo cùng tin đầu của lượt');
+    }
+  };
+  return [
+    { name: 'F07 R3b: tiến trình AI thoát trước tin đầu của lượt → internal, không báo `died`', run: () => expectDied(dies().before, undefined) },
+    { name: 'F07 R3b: tiến trình AI thoát sau tin đầu, chưa có kết quả → internal kèm `died`', run: () => expectDied(dies().after, true) },
+  ];
 }
 
 function sessionNotFoundCases(h: ContractHarness): ContractCase[] {
@@ -387,5 +411,5 @@ function pick(e: ReturnType<typeof terminalOf>): { type: string; code?: string }
 
 /** Toàn bộ case contract cho một provider. */
 export function providerContract(h: ContractHarness): ContractCase[] {
-  return [...manifestCases(h), ...turnCases(h), ...errorCases(h), ...sessionNotFoundCases(h), ...profileCases(h), ...capabilityCases(h), ...structuredCases(h), ...contextUsageCases(h), ...imageCases(h)];
+  return [...manifestCases(h), ...turnCases(h), ...errorCases(h), ...diedCases(h), ...sessionNotFoundCases(h), ...profileCases(h), ...capabilityCases(h), ...structuredCases(h), ...contextUsageCases(h), ...imageCases(h)];
 }

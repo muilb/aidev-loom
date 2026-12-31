@@ -16,6 +16,9 @@ const STREAM_LOST = /\bstream disconnected\b|\breconnecting\b/i;
 type Failed = Extract<AgentTurnResult, { ok: false }>;
 type Ctx = Pick<StepContext, 'agents' | 'signal' | 'sleep'>;
 
+/** Lượt không có kết quả vì lý do bên ngoài (F07 R3b): hết giờ, mất mạng (đã thử lại), tiến trình AI chết khi lượt đã bắt đầu. */
+export const isCutOff = (res: Failed): boolean => res.code === 'timeout' || res.code === 'transient' || res.died === true;
+
 interface RetryState {
   /** Đã thử lại vì đứt stream trong lượt có schema. */
   lost: boolean;

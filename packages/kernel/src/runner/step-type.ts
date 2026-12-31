@@ -92,6 +92,8 @@ export type AgentTurnResult =
       code: AgentErrorCode | 'budget_exceeded';
       message: string;
       retryAfterMs?: number;
+      /** Tiến trình AI chết khi lượt đã bắt đầu (`AgentEvent` `error`, F07 R3b). */
+      died?: true;
       agent: AgentChoice | null;
     };
 

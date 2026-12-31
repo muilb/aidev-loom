@@ -239,6 +239,20 @@ it('AC-07-27, INV-18: hết lượt dùng chung với sửa code → dừng, ch�
   expect([x.states('code'), x.states('soat').at(-1)]).toEqual([['1:passed'], '4:passed']);
 });
 
+it('AC-07-29: tiến trình AI chết giữa lượt → chạy lại review; không khởi động được → dừng với lỗi cấu hình, kể cả khi `on_fail: continue`', T, async () => {
+  const s = await scenario(looped(goto(3), { text: '', died: true }, PASS));
+  const x = await s.create('soat');
+  expect(await x.settled(), s.errors.join('; ')).toBe('succeeded');
+  expect([x.states('code'), x.states('soat')]).toEqual([['1:passed'], ['1:failed:step_failed', '2:passed']]);
+
+  for (const onFail of [goto(3), 'continue']) {
+    const down = await scenario(looped(onFail, { text: '', fail: 'internal' }, PASS));
+    const y = await down.create('soat');
+    expect(await y.settled(), down.errors.join('; ')).toBe('failed:config_error');
+    expect([y.states('soat'), y.events('loop_iteration')]).toEqual([['1:failed:config_error'], []]);
+  }
+});
+
 it.each<[string, string, string]>([['stop', 'stop', 'failed:step_failed'], ['continue', 'continue', 'succeeded']])('AC-07-28: `on_fail: %s` → review hết giờ không tự chạy lại', T, async (_name, onFail, end) => {
   const s = await scenario(looped(onFail, LOST, PASS));
   const x = await s.create('soat');

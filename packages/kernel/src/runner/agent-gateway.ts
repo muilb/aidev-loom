@@ -268,7 +268,7 @@ function conclude(events: AgentEvent[], baseline: UsageBaseline | undefined, age
       return { usage, result: { ok: true, finalText: last.finalText, sdkSessionId: last.sdkSessionId, agent,
         ...(last.structured !== undefined ? { structured: last.structured } : {}), ...(last.contextTokens !== undefined ? { contextTokens: last.contextTokens } : {}) } };
     }
-    if (last?.type === 'error') return { usage, result: failed(last.code, last.message, agent, last.retryAfterMs) };
+    if (last?.type === 'error') return { usage, result: { ...failed(last.code, last.message, agent, last.retryAfterMs), ...(last.died ? { died: true } : {}) } };
     return { usage, result: failed('internal', 'lượt kết thúc mà không có done / error', agent) };
   } catch (err) {
     if (!(err instanceof UsageAccountingError)) throw err;
