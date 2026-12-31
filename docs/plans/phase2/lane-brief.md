@@ -53,6 +53,7 @@ riêng; chỉ sửa trong đó.
 | `packages/engine-host/test/catalog-roles-wiring*` | 2 ca hết giờ 20 s khi chạy chung | Chạy riêng 4/4 |
 | `packages/adapters/git/test/clean-diff.test.ts` | Git chậm làm chạm trần đầu ra | Đã sửa lỗi thật ở #416, #426; đỏ lại thì là lỗi mới |
 | vitest pool `forks` trên máy Owner | Worker không khởi động khi máy quá tải | Dùng `--pool=threads --maxWorkers=1` |
+| `packages/engine-host/test/memory-index.test.ts` AC-15-26 (dựng lần đầu) | Vượt ngưỡng 3 s (4,9 và 5,6 s, hai lần liền trên CI Windows của #768, 2026-12-29) | Bảy lượt CI khác cùng ngày 1,1–1,9 s; chạy riêng trên máy cả test 0,8–1,0 s, nhánh PR và bản gốc như nhau. Nghi máy CI quá tải, chưa chứng minh được |
 
 ## Không được làm
 

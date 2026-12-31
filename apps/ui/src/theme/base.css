@@ -1,9 +1,10 @@
 /* Kiểu nền dùng chung. Màu chỉ lấy từ CSS variables (src/theme/tokens.ts áp lúc chạy).
    Font hệ thống Windows có glyph Việt + Nhật (01 §8): Segoe UI cho chữ Latin/Việt,
-   Yu Gothic UI / Meiryo cho tiếng Nhật — không đóng gói font. */
+   Yu Gothic UI / Meiryo cho tiếng Nhật — không đóng gói font. Một thứ tự cho mọi ngôn ngữ giao diện: Segoe UI không có
+   kana / kanji nên chữ Nhật vẫn ra Yu Gothic UI; đặt Yu Gothic UI trước thì chữ Việt bị tách dấu ("lỗi" → "lô˜i"), vì font
+   này thiếu ế, ỗ, ẫ… (T-16-14, T-16-54). */
 :root {
   --font-ui: 'Segoe UI', 'Yu Gothic UI', Meiryo, system-ui, sans-serif;
-  --font-ui-ja: 'Yu Gothic UI', Meiryo, 'Segoe UI', system-ui, sans-serif;
   --font-mono: 'Cascadia Mono', Consolas, 'BIZ UDGothic', 'MS Gothic', monospace;
   --font-size: 14px;
   --line-height: 1.5;
@@ -16,10 +17,17 @@
   /* Bề rộng nội dung (F16 R31, F03 R15). Mốc đổi bố cục đo theo khung chính: `@container main (…)`, xem shell.css. */
   --w-content: 1000px;
   --w-prose: 760px;
+  /* Danh sách khung chữ phải đọc hết trước khi đồng ý, như màn nhận việc (F17 R10). */
+  --w-review: 1100px;
   --w-two-col: 1600px;
   --w-row: 640px;
   --w-steps: 720px;
   --w-number: 150px;
+  /* Khung chi tiết nằm đè lên nội dung; bản rộng dùng khi khung chính từ 1 400 px. */
+  --w-panel: 380px;
+  --w-panel-wide: 480px;
+  /* Hai bản cạnh nhau trong khung chi tiết. */
+  --w-panel-compare: 640px;
 }
 
 *,
@@ -42,20 +50,6 @@ body {
   background: var(--bg);
   color: var(--fg);
   -webkit-font-smoothing: antialiased;
-}
-
-html:lang(ja) body {
-  font-family: var(--font-ui-ja);
-}
-
-/* Chữ gắn ngôn ngữ riêng trong giao diện ngôn ngữ kia (vd. tên "Tiếng Việt" ở Settings › Chung khi giao diện JA):
-   Yu Gothic UI thiếu glyph ế / ệ nên dấu bị tách rời ("Tiê´ng Viêt") — ảnh chụp AC-16-10 bắt được (T-16-14). */
-body [lang|='vi'] {
-  font-family: var(--font-ui);
-}
-
-body [lang|='ja'] {
-  font-family: var(--font-ui-ja);
 }
 
 code,

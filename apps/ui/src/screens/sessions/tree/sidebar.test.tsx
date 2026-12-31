@@ -18,13 +18,14 @@ function setup(store: FakeTreeStore, settings = fakeSettings()) {
   const engine = createFakeEngine();
   registerFakeSessions(engine, store, settings);
   const noop = vi.fn();
+  const onNewSession = vi.fn();
   renderWithEngine(
     <SessionSidebar
       selectedSessionId={null}
       onOpenSession={noop}
       onOpenChats={noop}
       onSelectProject={noop}
-      onNewSession={noop}
+      onNewSession={onNewSession}
       onAddProject={noop}
       onOpenProjectSettings={noop}
       onOpenProjectHealth={noop}
@@ -32,10 +33,24 @@ function setup(store: FakeTreeStore, settings = fakeSettings()) {
     { engine },
   );
   const treeCalls = () => engine.calls.filter((c) => c.name === 'session.tree');
-  return { engine, treeCalls, user: userEvent.setup() };
+  return { engine, treeCalls, onNewSession, user: userEvent.setup() };
 }
 
 describe('sidebar: lọc, tìm, Xem thêm (T-01-04)', () => {
+  it('T-03-36: nút "Session mới" có chữ; nút của project luôn có sẵn, bấm không bung / thu thư mục, và không thêm điểm dừng Tab', async () => {
+    const { onNewSession, user } = setup({ chats: 0, loose: [], projects: [{ project: P, roots: [] }] });
+    const row = await screen.findByRole('treeitem', { name: /web-shop/ });
+    const main = screen.getByRole('button', { name: 'Session mới' });
+    expect(main.textContent).toBe('Session mới');
+    await user.click(main);
+    const inProject = screen.getByRole('button', { name: 'Session mới trong web-shop' });
+    await user.click(inProject);
+    expect(onNewSession.mock.calls).toEqual([[null], [P.id]]);
+    expect(row.getAttribute('aria-expanded')).toBe('true');
+    expect([inProject, screen.getByRole('button', { name: 'Cài đặt project web-shop' })].map((b) => b.tabIndex)).toEqual([-1, -1]);
+    expect(row.querySelector('.st-label')?.getAttribute('title')).toBe(`web-shop\n${P.path}`);
+  });
+
   it('AC-01-05: thư mục 120 session gốc → tải 50, "Xem thêm" tải 50 tiếp; không request nào quá 50 gốc', async () => {
     const roots = Array.from({ length: 120 }, (_, i) => fakeNode(i + 1, { title: `S${i + 1}` }));
     const { engine, user } = setup({ chats: 0, loose: [], projects: [{ project: P, roots }] });

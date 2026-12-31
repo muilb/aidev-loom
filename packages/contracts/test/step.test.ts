@@ -39,6 +39,6 @@ describe('contracts/step (T-06-16, 02 §4)', () => {
     expect([failed.status, missing.status]).toEqual(['failed', 'failed']);
     const ports: Pick<StepContextPorts, 'feedback' | 'humanFeedback'> = { humanFeedback: { approvalId: ID, comment: 'thêm test' } };
     expect(ports.humanFeedback?.comment).toBe('thêm test');
-    expect([...STEP_GATEWAY_KEYS]).toEqual(['checks', 'git', 'human', 'decide', 'memory', 'artifacts']);
+    expect([...STEP_GATEWAY_KEYS]).toEqual(['checks', 'git', 'human', 'decide', 'memory', 'review', 'artifacts']);
   });
 });

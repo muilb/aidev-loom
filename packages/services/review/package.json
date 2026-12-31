@@ -3,7 +3,7 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
-  "description": "F09 approval, F06 vòng đời finding 02 §10.3 (ADR-014 §2). Khung do T-06-44 tạo.",
+  "description": "F09: bảng `approvals`, quyết định của người và hết hạn (ADR-014 §2, ADR-027). Khung do T-06-44 tạo.",
   "exports": {
     ".": "./src/index.ts"
   },

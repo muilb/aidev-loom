@@ -1,0 +1,55 @@
+// Các phần của CodeMirror mà ô soạn dùng (F05 R4, ADR-028).
+import { autocompletion, closeBrackets, closeBracketsKeymap, completionKeymap, type CompletionSource } from '@codemirror/autocomplete';
+import { defaultKeymap, history, historyKeymap } from '@codemirror/commands';
+import { yaml } from '@codemirror/lang-yaml';
+import { bracketMatching, indentOnInput } from '@codemirror/language';
+import { lintGutter, nextDiagnostic, previousDiagnostic, type Diagnostic } from '@codemirror/lint';
+import { EditorState, type Extension, type Text } from '@codemirror/state';
+import { EditorView, highlightActiveLine, highlightActiveLineGutter, keymap, lineNumbers } from '@codemirror/view';
+import { issueRange, type EditorIssue } from './text.ts';
+import { editorTheme } from './theme.ts';
+
+export interface EditorCompletion {
+  label: string;
+  detail?: string | undefined;
+}
+
+/** Chỗ đang gõ: cả bản soạn (xuống dòng là `\n`), vị trí con trỏ và chỗ bắt đầu chữ đang gõ. */
+export interface CompletionPlace {
+  text: string;
+  from: number;
+  pos: number;
+}
+export type Completions = (at: CompletionPlace) => readonly EditorCompletion[];
+
+export const completionSource =
+  (get: () => Completions): CompletionSource =>
+  (ctx) => {
+    const from = ctx.matchBefore(/[\w./-]+/)?.from ?? ctx.pos;
+    const options = get()({ text: ctx.state.doc.toString(), from, pos: ctx.pos });
+    return options.length === 0 ? null : { from, options: options.map(({ label, detail }) => (detail === undefined ? { label } : { label, detail })) };
+  };
+
+/** `suggest` ghép gợi ý vào sau lời báo lỗi. CodeMirror hiện `message` dạng chữ, không đọc HTML. */
+export const toDiagnostics = (doc: Text, issues: readonly EditorIssue[], suggest: (name: string) => string): Diagnostic[] =>
+  issues.map((i) => ({ ...issueRange(doc, i), severity: i.severity, message: i.suggestion === undefined ? i.message : `${i.message}\n${suggest(i.suggestion)}` }));
+
+/**
+ * Tab không bị giữ lại: người dùng bàn phím vẫn ra khỏi ô được. Thụt dòng bằng Ctrl+] và Ctrl+[; F8 / Shift+F8 tới lỗi kế và lỗi trước.
+ */
+export function editorExtensions(o: { label: string; phrases: Record<string, string>; completions: () => Completions; onChange(text: string): void }): Extension {
+  return [
+    lineNumbers(), lintGutter(), highlightActiveLine(), highlightActiveLineGutter(),
+    history(), indentOnInput(), bracketMatching(), closeBrackets(), yaml(), editorTheme,
+    autocompletion({ override: [completionSource(o.completions)], icons: false }),
+    EditorView.contentAttributes.of({ 'aria-label': o.label }),
+    EditorState.phrases.of(o.phrases),
+    keymap.of([
+      { key: 'F8', run: nextDiagnostic, shift: previousDiagnostic },
+      ...closeBracketsKeymap, ...completionKeymap, ...defaultKeymap, ...historyKeymap,
+    ]),
+    EditorView.updateListener.of((u) => {
+      if (u.docChanged) o.onChange(u.state.doc.toString());
+    }),
+  ];
+}

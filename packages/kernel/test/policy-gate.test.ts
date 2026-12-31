@@ -41,6 +41,7 @@ function gitPort(pushed: string[]): SessionGitPort {
     commit: () => Promise.resolve({ sha: null }),
     baseStatus: () => Promise.resolve(null),
     push: (r) => (pushed.push(r.checkedSha), Promise.resolve(false)),
+    pushContinued: () => Promise.resolve(),
     createPr: () => Promise.resolve({ kind: 'local' }),
   };
 }

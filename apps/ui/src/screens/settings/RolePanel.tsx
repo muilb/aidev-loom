@@ -33,7 +33,7 @@ export function RolePanel({ panelRef, name, title, sourceLabel, text, back, savi
           <h3>{t('agentSettings.panel.title', { role: title })}</h3>
           <span className="sh-badge">{sourceLabel}</span>
         </div>
-        <button type="button" onClick={onClose}>
+        <button type="button" className="sh-btn" onClick={onClose}>
           {t('agentSettings.panel.close')}
         </button>
       </div>
@@ -43,19 +43,19 @@ export function RolePanel({ panelRef, name, title, sourceLabel, text, back, savi
       </h4>
       <ChainBody source={source} text={text} label={name} rows={rows} untouched={untouched} list={list} edit={edit} />
       <div className="st-panel-tools">
-        <button type="button" disabled={!canAdd} onClick={add}>
+        <button type="button" className="sh-btn" disabled={!canAdd} onClick={add}>
           {t('agentSettings.addRow')}
         </button>
         {chain !== null && back.kind === 'refill' && (
           <>
-            <button type="button" disabled={saving} onClick={() => refill(defaultChain)}>
+            <button type="button" className="sh-btn" disabled={saving} onClick={() => refill(defaultChain)}>
               {back.label}
             </button>
             <span className="st-hint">{t('agentSettings.panel.afterSave')}</span>
           </>
         )}
         {chain !== null && back.kind === 'reset' && (
-          <button type="button" disabled={saving} onClick={fromButton(reset)}>
+          <button type="button" className="sh-btn" disabled={saving} onClick={fromButton(reset)}>
             {back.label}
           </button>
         )}

@@ -4,7 +4,7 @@
 import type { ParamDecl, Workflow } from '@aidev/contracts';
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Body, HiddenText } from './HiddenText.tsx';
+import { Body, HiddenText } from '../../../components/HiddenText.tsx';
 
 /** Các trường còn lại, đúng tên và giá trị trong file; rỗng thì không hiện. */
 export function Rest({ value }: { value: object }) {

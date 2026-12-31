@@ -93,6 +93,8 @@ export async function resumeSession(
     }
     const back = target !== null && target !== (row.currentStepId ?? target);
     if (back) rewind(services, emit, row, target);
+    // "Mở PR mới" (F10 R8b): từ đây session đẩy lên branch riêng của nó, không đụng PR cũ nữa.
+    if (input.newPr) services.db.prepare("UPDATE sessions SET workspace_pin_json = json_remove(workspace_pin_json, '$.continues') WHERE id = ?").run(row.id);
     // Ghi chú mới thay ghi chú chưa dùng; resume không ghi chú giữ ghi chú cũ (bước agent chưa nhận).
     if (note !== null) services.db.prepare('UPDATE sessions SET resume_note = ? WHERE id = ?').run(note, row.id);
     transitionIn(services, emit, row.id, 'queued', {

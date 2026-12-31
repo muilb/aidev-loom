@@ -106,6 +106,7 @@ describe('T-02-05 cổng tạo session', () => {
     expect(SESSION_CREATE_BLOCK_REASONS).toEqual([
       'base_unavailable',
       'namespace_missing',
+      'namespace_taken',
       'lfs_missing',
       'requires_unmet',
       'constraints_invalid',

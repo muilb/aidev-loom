@@ -1,8 +1,10 @@
 // Command / query phía session (02 §11; F01 §6, F02 §6, F03 §6, F04 §6). Tên = khoá của object.
 import { z } from 'zod';
+import { AttachmentIdsSchema } from '../attachment.ts';
 import { CursorSchema, IdSchema, limitSchema, pageSchema } from '../common.ts';
 import { InputSubmitApprovalSchema } from '../human.ts';
 import { MAX_REQUEST_CHARS, ParamsSchema, StepIdSchema, WorkflowIdSchema, WorkflowSourceSchema } from '../workflow.ts';
+import { PrContentViewSchema } from '../workspace.ts';
 import { SessionRefSchema, endpoint } from './endpoint.ts';
 import { SessionLiveSchema } from './session-live.ts';
 import {
@@ -34,7 +36,8 @@ export type SessionBase = z.infer<typeof SessionBaseSchema>;
  * thứ tự UI hiện lý do:
  * - tiền kiểm workspace (F10 R1, project có workflow `workspace: worktree`): `base_unavailable` (không chốt được commit
  *   base: project chưa có branch base, branch không có, chưa từng fetch được) → `namespace_missing` (không xác định được
- *   namespace `<user>`) → `lfs_missing` (base dùng LFS mà máy thiếu `git lfs`). Ba lý do này đứng **trước** tin cậy:
+ *   namespace `<user>`) → `namespace_taken` (repo có branch local tên đúng `aidev` hoặc `aidev/<user>` nên git không tạo được
+ *   branch nào bên dưới; `details.branch` = branch đó) → `lfs_missing` (base dùng LFS mà máy thiếu `git lfs`). Bốn lý do này đứng **trước** tin cậy:
  *   chưa chốt được base thì chưa đọc được cấu hình `.aidev/` ở commit cấu hình;
  * - tin cậy (`trust_required`, mã riêng) → `requires_unmet` (`requires` không thoả hoặc file ràng buộc có major lạ, 02
  *   §3.9b) → `constraints_invalid` (file ràng buộc nhóm `project` / `policy` / `guards` sai schema, kèm `problems`; major
@@ -46,6 +49,7 @@ export type SessionBase = z.infer<typeof SessionBaseSchema>;
 export const SESSION_CREATE_BLOCK_REASONS = [
   'base_unavailable',
   'namespace_missing',
+  'namespace_taken',
   'lfs_missing',
   'requires_unmet',
   'constraints_invalid',
@@ -81,11 +85,18 @@ export const SessionCreateInputSchema = z.strictObject({
   budget: BudgetInputSchema.optional(),
   /** Bản đã xem trước; bản ở base đã chốt khác → `conflict` reason `workflow_changed`. Vắng = không so (tin cậy vẫn kiểm). */
   expectedWorkflow: ExpectedWorkflowSchema.optional(),
+  /** Bản nháp gắn vào yêu cầu; workflow `chat` thì gắn vào tin đầu (F18 §4.3). Sai → `ATTACHMENT_ERROR_REASONS`, không tạo session. */
+  attachments: AttachmentIdsSchema.optional(),
 }).refine((i) => i.base === undefined || i.projectId !== undefined, { message: 'base_needs_project', path: ['base'] });
 export type SessionCreateInput = z.input<typeof SessionCreateInputSchema>;
 
 /** Tin nhắn chat (F04 R3). */
-export const InputSubmitChatSchema = z.strictObject({ sessionId: IdSchema, text: z.string().trim().min(1).max(MAX_REQUEST_CHARS) });
+export const InputSubmitChatSchema = z.strictObject({
+  sessionId: IdSchema,
+  text: z.string().trim().min(1).max(MAX_REQUEST_CHARS),
+  /** Bản nháp gắn vào đúng tin này (F18 R13). Sai → `ATTACHMENT_ERROR_REASONS`, không gửi tin. */
+  attachments: AttachmentIdsSchema.optional(),
+});
 /** `input.submit` (Q-F09-2): dạng chat `{sessionId, text}` hoặc dạng approval `{approvalId, values}` (F09 R3), hai dạng `.strict()`. */
 export const InputSubmitSchema = z.union([InputSubmitChatSchema, InputSubmitApprovalSchema]);
 
@@ -98,6 +109,8 @@ export const SessionResumeInputSchema = z.strictObject({
   fromStepId: StepIdSchema.optional(),
   note: z.string().max(4000).optional(),
   budget: BudgetInputSchema.optional(),
+  /** "Mở PR mới" sau khi bước `git.pr` không đẩy tiếp được vào PR cũ (F10 R8b): bỏ `continues`, đẩy lên branch riêng của session. */
+  newPr: z.literal(true).optional(),
 });
 
 /** Bộ lọc cây (F01 R7). */
@@ -203,4 +216,6 @@ export const sessionQueries = {
   'session.tree': endpoint(SessionTreeInputSchema, SessionTreeOutputSchema),
   'session.transcript': endpoint(SessionTranscriptInputSchema, SessionTranscriptOutputSchema),
   'session.events': endpoint(SessionEventsInputSchema, pageSchema(DomainEventViewSchema)),
+  /** F10 R6d: nội dung PR ở bước `git.pr` gần nhất; null = kết quả không phải `compare`, hoặc dữ liệu cũ. */
+  'session.prContent': endpoint(SessionRefSchema, PrContentViewSchema.nullable()),
 } as const;

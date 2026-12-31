@@ -23,7 +23,7 @@ export function openProjectWindowFn({ windowKind }: Pick<ShellApi, 'windowKind'>
   return windowKind === 'main' && typeof w?.openProject === 'function' ? (id) => w.openProject?.(id) : undefined;
 }
 
-/** Báo main số bản nháp của cửa sổ này mỗi khi số đổi (F12 R25, F16 R18); không có bridge → không làm gì. */
+/** Báo main số bản nháp của cửa sổ này, tổng và theo project, mỗi khi số đổi (F12 R25, F16 R18); không có bridge → không làm gì. */
 export function useReportDrafts(store: DraftStore): void {
   useEffect(() => {
     const w = (globalThis as { aidev?: { window?: Partial<AidevBridge['window']> } }).aidev?.window;
@@ -31,7 +31,7 @@ export function useReportDrafts(store: DraftStore): void {
     let sent = -1;
     const send = (): void => {
       const count = store.count('');
-      if (count !== sent) w.reportDrafts?.((sent = count));
+      if (count !== sent) w.reportDrafts?.((sent = count), store.byProject());
     };
     send();
     return store.subscribe(send);
@@ -39,15 +39,14 @@ export function useReportDrafts(store: DraftStore): void {
 }
 
 /**
- * Cửa sổ riêng của project còn bản nháp (F12 R25). Hỏi main khi `enabled` và mỗi lần cửa sổ này được focus lại, vì người dùng có
- * thể qua cửa sổ kia sửa hoặc lưu. Ở chính cửa sổ của project thì không hỏi: kho bản nháp tại chỗ đã biết.
+ * Cửa sổ khác còn bản nháp của project (F12 R25). Hỏi main khi `enabled` và mỗi lần cửa sổ này được focus lại, vì người dùng có
+ * thể qua cửa sổ kia sửa hoặc lưu. Bản nháp của chính cửa sổ này không tính: kho tại chỗ đã biết.
  */
-export function useOwnWindowDrafts(projectId: string, { enabled, windowKind }: { enabled: boolean; windowKind: ShellApi['windowKind'] }): boolean {
+export function useOtherWindowDrafts(projectId: string, enabled: boolean): boolean {
   const [found, setFound] = useState(false);
-  const active = enabled && windowKind !== 'project';
   useEffect(() => {
     const w = (globalThis as { aidev?: { window?: Partial<AidevBridge['window']> } }).aidev?.window;
-    if (!active || typeof w?.projectDrafts !== 'function') return undefined;
+    if (!enabled || typeof w?.projectDrafts !== 'function') return undefined;
     let alive = true;
     const read = (): void => void w.projectDrafts?.(projectId).then((n) => alive && setFound(n > 0), () => undefined);
     read();
@@ -57,7 +56,7 @@ export function useOwnWindowDrafts(projectId: string, { enabled, windowKind }: {
       window.removeEventListener('focus', read);
       setFound(false);
     };
-  }, [projectId, active]);
+  }, [projectId, enabled]);
   return found;
 }
 

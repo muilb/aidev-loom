@@ -145,7 +145,7 @@ export function PersistedShell({ initialScreen, projectId }: PersistedShellProps
 
 function RestoredShell({ restored, engine, projectId }: { restored: Restored; engine: EngineTransport; projectId: string | undefined }) {
   const save = useLayoutSaver(engine, restored.saved, restored.state, (s) =>
-    projectId === undefined ? uiPatchFromState(s) : { projectWindows: { [projectId]: projectWindowPatchFromState(s) } },
+    projectId === undefined ? uiPatchFromState(s) : { projectWindows: { [projectId]: projectWindowPatchFromState(projectId, s) } },
   );
   // "Hiện nhãn dưới icon" đổi ở cửa sổ nào cũng có hiệu lực ngay ở đây (R25). Cùng khoá cache với màn Settings.
   const settings = useQuery({

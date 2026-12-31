@@ -99,6 +99,7 @@ function DecideForm({ form, policy, concerns, onOpen }: DecideFormProps) {
       {concerns && <ConcernLine id={concernsId} state={concerns} onOpen={onOpen} />}
       <label htmlFor={commentId}>{policy ? t('decide.reason', { min: MIN_REASON_CHARS }) : t('decide.comment')}</label>
       <textarea
+        className="sh-input"
         id={commentId}
         ref={form.commentRef}
         value={form.comment}

@@ -13,7 +13,10 @@ import { TrustContent } from './TrustContent.tsx';
 import './workflow-trust.css';
 
 export interface WorkflowTrustTarget {
-  projectId: string;
+  /** `user` = xác nhận workflow của người dùng sửa ngoài app (F05 R2b); vắng = workflow của project. */
+  source?: 'user' | undefined;
+  /** Chỉ vắng được khi `source` là `user`: session không có project. */
+  projectId?: string | undefined;
   id: string;
   /** Base đã chọn ở hộp thoại; vắng = base mặc định, như `session.create`. */
   base?: SessionBase | undefined;
@@ -44,15 +47,16 @@ export function WorkflowTrustPanel({ target, onDone, onBack }: WorkflowTrustPane
   const { t } = useTranslation('f12');
   const engine = useEngine();
   const qc = useQueryClient();
-  const input = { projectId: target.projectId, id: target.id, ...(target.base ? { base: target.base } : {}) };
+  const own = target.source === 'user';
+  const input = { ...(own ? { source: 'user' as const } : {}), ...(target.projectId === undefined ? {} : { projectId: target.projectId }), id: target.id, ...(target.base ? { base: target.base } : {}) };
   const key = ['workflow.trustInfo', input] as const;
   const info = useQuery({ queryKey: key, queryFn: () => engine.call('workflow.trustInfo', input), staleTime: 0, gcTime: 0 });
   const reviewed = useReviewed(info.data);
-  // Bản built-in cùng `id` mà bản này sẽ thay (F05 R1). Chưa biết có hay không thì chưa cho bấm.
-  const builtIns = useQuery(engineQuery(engine, 'workflow.list', {}));
-  const replaced = builtIns.data?.items.find((w) => w.id === target.id && w.source !== 'project');
+  // Bản cùng `id` ở tầng dưới mà bản này sẽ thay (F05 R1). Chưa biết có hay không thì chưa cho bấm.
+  const builtIns = useQuery(engineQuery(engine, 'workflow.list', own ? { includeShadowed: true } : {}));
+  const replaced = builtIns.data?.items.find((w) => w.id === target.id && (own ? w.source === 'built-in' : w.source !== 'project'));
   const trust = useMutation({
-    mutationFn: (v: { configSha: string; files: Files }) => engine.call('workflow.trust', { ...input, ...v }),
+    mutationFn: (v: { configSha: string | null; files: Files }) => engine.call('workflow.trust', { ...input, ...v }),
     onSuccess: async () => {
       await qc.invalidateQueries({ queryKey: ['workflow.preview'] });
       onDone();
@@ -86,7 +90,7 @@ export function WorkflowTrustPanel({ target, onDone, onBack }: WorkflowTrustPane
       {builtIns.isError && <p className="wt-error" role="alert">{t('f05:list.loadFailed', { code: toApiError(builtIns.error).code })}</p>}
       {replaced && (
         <p className="wt-warn wt-replaces" role="note">
-          ⚠ {t('workflowTrust.replaces', { title: replaced.title, id: replaced.id, source: t(`f05:group.${replaced.source}`) })}
+          ⚠ {t(own ? 'workflowTrust.replacesUser' : 'workflowTrust.replaces', { title: replaced.title, id: replaced.id, source: t(`f05:group.${replaced.source}`) })}
         </p>
       )}
       {info.isSuccess && !trusted && files !== null && (

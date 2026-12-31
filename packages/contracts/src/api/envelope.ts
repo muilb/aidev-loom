@@ -47,7 +47,7 @@ export const ApiErrorSchema = z
   reason: z.string().regex(/^[a-z][a-z0-9_]{0,63}$/).optional(),
   /** Lỗi theo trường: tên trường (ví dụ `request`, `params.ticket`) → mã lỗi snake_case. */
   fieldErrors: z.record(z.string().min(1).max(200), z.string().min(1).max(200)).optional(),
-  /** `validation_failed` do resolve agent: vai trò → các mục bị bỏ qua (02 §7.2). */
+  /** `validation_failed` do resolve agent: vai trò, hoặc khoá reviewer `<bước>#<thứ tự>` của bước `review` → các mục bị bỏ qua (02 §7.2). */
   agentErrors: z.record(z.string(), z.array(z.strictObject({ ref: AgentRefLite, reason: ResolveSkipReasonSchema }))).optional(),
   /** Dữ liệu phụ để hiển thị (ví dụ `{ repoRoot: 'D:\\repo' }` cho AC-12-01). */
   details: z.record(z.string(), z.union([z.string(), z.number(), z.boolean(), z.null()])).optional(),
@@ -75,9 +75,9 @@ export const ApiRequestSchema = z.strictObject({
 export type ApiRequest = z.infer<typeof ApiRequestSchema>;
 
 /**
- * Topic push (02 §11): `sessions`, `session:<id>`, `slots`, `approvals`, `audit`, `board`. Một kết nối cho cả app (NFR-03);
- * `sessions`, `slots`, `approvals` luôn được đẩy; `session:<id>`, `audit` (job nền của F13) và `board` (F17) chỉ khi client đã đăng
- * ký topic đó.
+ * Topic push (02 §11): `sessions`, `session:<id>`, `slots`, `approvals`, `audit`, `board`, `workflows`, `pr`. Một kết nối cho cả app
+ * (NFR-03); `sessions`, `slots`, `approvals` luôn được đẩy; `session:<id>`, `audit` (job nền của F13), `board` (F17), `workflows` (F05) và
+ * `pr` (F10 R11) chỉ khi client đã đăng ký topic đó.
  *
  * Trạng thái ban đầu: ngay khi một client kết nối (sau `ready`), engine đẩy một event `slots` và một event
  * `approvals` mang trạng thái hiện tại (Phase 1: `approvals.pending = 0`; chưa có scheduler → `slots` nhàn rỗi với
@@ -85,7 +85,7 @@ export type ApiRequest = z.infer<typeof ApiRequestSchema>;
  * vẽ thanh trạng thái lần đầu. `sessions` và `session:<id>` không có push ban đầu: client gọi query rồi nghe thay đổi.
  */
 export const TopicSchema = z.union([
-  z.enum(['sessions', 'slots', 'approvals', 'audit', 'board']),
+  z.enum(['sessions', 'slots', 'approvals', 'audit', 'board', 'workflows', 'pr']),
   z.templateLiteral(['session:', IdSchema]),
 ]);
 export type Topic = z.infer<typeof TopicSchema>;

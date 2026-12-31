@@ -4,6 +4,7 @@
 import { z } from 'zod';
 import { ProviderIdSchema } from './api/endpoint.ts';
 import { CommitShaSchema } from './api/trust.ts';
+import { PrConfigSchema } from './pr-config.ts';
 import { GuardDefSchema, uniqueGuardNames } from './guard.ts';
 
 /** Dải semver của `requires` (ví dụ `">=2.1"`, `"^2.0.0"`, `">=2.1 <3"`); `service-config` kiểm thoả hay không. */
@@ -22,6 +23,8 @@ export const ProjectYamlSchema = z.strictObject({
       memory_proposals: z.literal('deny').optional(),
     })
     .optional(),
+  /** Cách tạo PR (F10 R6b–R6e); không phải ràng buộc. */
+  pr: PrConfigSchema.optional(),
 });
 export type ProjectYaml = z.infer<typeof ProjectYamlSchema>;
 

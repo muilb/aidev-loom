@@ -16,6 +16,10 @@ import { type Hooks, call, cleanupTmp, fakeGh, launch, openSession, prepare, rep
 import { LANGS, SHOTS_TAG, SHOT_ARGS, setLanguage, shot } from './shots.ts';
 
 const PR_URL = 'https://github.example/o/r/pull/23';
+const PR_TEXT = {
+  vi: { feedback: 'App chưa đọc được PR ở host này. Chưa đọc được lần nào.', changes: 'Thay đổi (1)' },
+  ja: { feedback: 'このホストの PR にはまだ対応していません。 まだ一度も読み込めていません。', changes: '変更 (1)' },
+};
 const NOTE = 'Ghi chú E2E: nhớ thêm ok.txt';
 /** AC-03-02: từ lúc xác nhận Huỷ tới `cancelled` và hết tiến trình con. */
 const CANCEL_MAX_MS = 10_000;
@@ -199,6 +203,9 @@ test('T-03-23, AC-03-14, AC-03-15: hết slot → chip ◌ "Chờ slot (2/2 đan
       await expect(header(win).locator('.sh-git-pr')).toHaveAttribute('href', PR_URL);
       await header(win).locator('.sh-details-toggle').click();
       await expect(win.locator('nav.ss-bar .ss-step')).toHaveCount(Object.keys(done).length);
+      // Hai phần tải sau, chờ đủ rồi mới chụp. Link PR giả khác host với remote của repo thử nên dòng góp ý ghi lý do không đọc được.
+      await expect(header(win).locator('.sh-warn-line')).toHaveText(PR_TEXT[lang].feedback);
+      await expect(win.getByRole('tab', { name: PR_TEXT[lang].changes, exact: true })).toBeVisible();
       await shot(win, lang, 'session-pr', { mask: [win.locator('.ss-meta')] });
     }
   } finally {
@@ -228,6 +235,8 @@ test('T-03-23, AC-03-02, AC-03-05: Huỷ khi check đang chạy → cancelled �
     await expect.poll(async () => (await detail(win, x)).state, { timeout: CANCEL_MAX_MS }).toBe('cancelled');
     await expect.poll(() => pids.filter(alive), { timeout: Math.max(1_000, CANCEL_MAX_MS - (Date.now() - started)) }).toEqual([]);
     expect(Date.now() - started).toBeLessThanOrEqual(CANCEL_MAX_MS);
+    // Session `cancelled` trước, bước chỉ đóng sau khi check đã dừng hẳn (F03 R8): chờ tới đó, vẫn trong hạn 10 s.
+    await expect.poll(async () => (await stepStates(win, x))['test'], { timeout: Math.max(1_000, CANCEL_MAX_MS - (Date.now() - started)) }).toBe('cancelled');
     await expect(chip(win)).toHaveText(/^⊘\s*Đã huỷ$/);
     expect((await expectStrip(win, x))['test']).toBe('cancelled');
 

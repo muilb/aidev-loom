@@ -1,57 +1,7 @@
 import type { QueueReason, SessionDetail } from '@aidev/contracts';
-import { afterEach, describe, expect, it } from 'vitest';
-import { kernelEnv, type KernelEnv } from '@aidev/kernel/testing';
-import { newUlid } from '@aidev/service-project';
-import { matchesFilter, normalizeText, registerTreeViewHandlers, type SessionPort } from '../src/tree.ts';
-
-let env: KernelEnv;
-afterEach(() => {
-  env?.close();
-  env = undefined as never;
-});
-
-const P1 = '01JF00000000000000000000P1';
-const P2 = '01JF00000000000000000000P2';
-let seq = 0;
-
-/**
- * Chạy `call` năm lần, trả kết quả và lần nhanh nhất (ms). Runner CI chạy nhiều file test cùng lúc nên một lần đo có thể gồm cả lúc
- * chờ CPU; mã chậm thật thì cả năm lần đều chậm.
- */
-async function fastest<T>(call: () => Promise<T>): Promise<{ result: T; ms: number }> {
-  let best: { result: T; ms: number } | undefined;
-  for (let i = 0; i < 5; i++) {
-    const t0 = performance.now();
-    const result = await call();
-    const ms = performance.now() - t0;
-    if (!best || ms < best.ms) best = { result, ms };
-  }
-  return best as { result: T; ms: number };
-}
-
-interface Opts {
-  project?: string | null;
-  parent?: string | null;
-  state?: string;
-  waitingFor?: string | null;
-  workflow?: 'chat' | 'fix' | 'pr';
-  title?: string;
-  request?: string;
-  updatedAt?: number;
-  pinned?: boolean;
-  archived?: boolean;
-}
-
-function addSession(o: Opts = {}): string {
-  const id = newUlid(1_700_000_000_000 + seq);
-  seq++;
-  env.db.prepare(`INSERT INTO sessions (id, seq, project_id, parent_id, workflow_snapshot, title, request, params_json, state, waiting_for,
-    pinned, archived, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, '{}', ?, ?, ?, ?, 1, ?)`).run(
-    id, seq, o.project ?? null, o.parent ?? null, o.workflow ?? 'fix', o.title ?? `phiên ${seq}`, o.request ?? null, o.state ?? 'succeeded',
-    o.waitingFor ?? null, o.pinned ? 1 : 0, o.archived ? 1 : 0, o.updatedAt ?? seq,
-  );
-  return id;
-}
+import { describe, expect, it } from 'vitest';
+import { matchesFilter, normalizeText, type SessionPort } from '../src/tree.ts';
+import { addSession, env, P1, P2, pr, PR, setup, stepRun, workspace } from './helpers/tree.ts';
 
 /** `session.get` giả của luồng A: đọc lại dòng sessions, đủ trường của SessionDetail. */
 function detailOf(id: string): SessionDetail | undefined {
@@ -67,24 +17,6 @@ function detailOf(id: string): SessionDetail | undefined {
     usage: { tokens: 0, turns: 0, minutes: 0, inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0 },
     agent: null, isolationLevel: 'A', pinned: r.pinned === 1, archived: r.archived === 1, createdAt: 1, updatedAt: 1, endedAt: null,
   };
-}
-
-function setup(port?: SessionPort) {
-  seq = 0;
-  env = kernelEnv();
-  const db = env.db;
-  // DB test của lõi dựng bảng migration 001 + 002; `workspace_json` là cột của 003 (F10 §6) mà cây đọc `branch`.
-  db.exec('ALTER TABLE sessions ADD COLUMN workspace_json TEXT; ALTER TABLE sessions ADD COLUMN pause_reason TEXT');
-  db.prepare("INSERT INTO workflow_snapshots (hash, workflow_json, created_at) VALUES ('chat', ?, 1)").run(JSON.stringify({ isolationLevel: 'A', source: 'builtin', workflow: { id: 'chat', title: 'Chat' } }));
-  db.prepare("INSERT INTO workflow_snapshots (hash, workflow_json, created_at) VALUES ('fix', ?, 1)").run(JSON.stringify({ isolationLevel: 'A', source: 'builtin', workflow: { id: 'fix', title: 'Sửa lỗi' } }));
-  db.prepare("INSERT INTO workflow_snapshots (hash, workflow_json, created_at) VALUES ('pr', ?, 1)").run(JSON.stringify({
-    isolationLevel: 'A', source: 'builtin', workflow: { id: 'pr', title: 'Tới PR', steps: [{ id: 'code', uses: 'agent' }, { id: 'pr', uses: 'git.pr' }] },
-  }));
-  db.prepare("INSERT INTO projects (id, name, path, created_at, settings_json) VALUES (?, 'web-shop', 'D:/w', 1, ?)")
-    .run(P1, JSON.stringify({ identity: null }));
-  db.prepare("INSERT INTO projects (id, name, path, created_at, settings_json) VALUES (?, 'api', 'D:/a', 2, ?)")
-    .run(P2, JSON.stringify({ identity: { name: 'a', email: 'a@x' } }));
-  registerTreeViewHandlers(env.router, port ? { sessions: port } : {});
 }
 
 describe('service-views/tree — session.tree (F01 R1, R4, R9)', () => {
@@ -212,17 +144,6 @@ describe('service-views/tree — lọc + tìm (F01 R7)', () => {
     expect((await env.call('session.tree', { query: 'sua loi' })).projects[0]?.roots).toHaveLength(3);
     expect(normalizeText('Đường')).toBe('duong');
   });
-
-  it('AC-01-09 (NFR-02): 1 000 session, lọc theo từ khoá < 100 ms', async () => {
-    setup();
-    env.db.tx(() => {
-      for (let i = 0; i < 1000; i++) addSession({ project: i % 2 ? P1 : P2, title: `Phiên số ${i} tính năng ${i % 7}`, request: 'yêu cầu dài '.repeat(20) });
-    });
-    await env.call('session.tree', { query: 'tính năng 3' });
-    const { result: t, ms } = await fastest(() => env.call('session.tree', { query: 'tính năng 3' }));
-    expect(t.projects.reduce((n, p) => n + p.roots.length, 0)).toBe(100);
-    expect(ms).toBeLessThan(100);
-  });
 });
 
 describe('service-views/tree — cây cha–con khi lọc (F01 R3, R7; dữ liệu parent_id dựng sẵn, plan Phase 2 §2)', () => {
@@ -272,23 +193,6 @@ describe('service-views/tree — cây cha–con khi lọc (F01 R3, R7; dữ li�
     const onlyParent = (await rootsOf({ query: 'đợt sửa' }))[0];
     expect(onlyParent).toMatchObject({ id: parent, childCount: 2 });
     expect(onlyParent?.children).toBeUndefined();
-  });
-
-  it('AC-01-09 (NFR-02): 1 000 session có cha–con, lọc "Cần tôi" < 100 ms', async () => {
-    setup();
-    env.db.tx(() => {
-      for (let i = 0; i < 250; i++) {
-        const parent = addSession({ project: i % 2 ? P1 : P2, state: 'waiting', waitingFor: 'children', title: `Cha ${i}` });
-        for (let k = 0; k < 3; k++) {
-          addSession({ project: i % 2 ? P1 : P2, parent, state: k === 0 && i % 5 === 0 ? 'waiting' : 'running', waitingFor: k === 0 && i % 5 === 0 ? 'approval' : null });
-        }
-      }
-    });
-    await env.call('session.tree', { filter: 'needs_me' });
-    const { result: roots, ms } = await fastest(() => rootsOf({ filter: 'needs_me' }));
-    expect(roots).toHaveLength(50);
-    expect(roots.every((r) => r.childCount === 3 && r.children?.length === 1)).toBe(true);
-    expect(ms).toBeLessThan(100);
   });
 });
 
@@ -383,18 +287,6 @@ describe('service-views/tree — lý do chờ của node (F01 R6, T-01-16)', () 
 });
 
 describe('service-views/tree — branch / prUrl của node (F01 R8, AC-01-13 engine; T-01-09)', () => {
-  const PR = 'https://github.example/o/r/pull/7';
-  const SHA = 'a'.repeat(40);
-  let run = 0;
-  const workspace = (id: string, ws: unknown) =>
-    env.db.prepare('UPDATE sessions SET workspace_json = ? WHERE id = ?').run(typeof ws === 'string' ? ws : JSON.stringify(ws), id);
-  /** Step run có output; `out` là object → JSON. */
-  const stepRun = (sessionId: string, stepId: string, out: unknown) => {
-    run++;
-    env.db.prepare(`INSERT INTO step_runs (id, session_id, step_id, attempt, iteration, state, output_json) VALUES (?, ?, ?, 1, 1, ?, ?)`)
-      .run(newUlid(1_800_000_000_000 + run), sessionId, stepId, out === null ? 'failed' : 'passed', out === null ? null : JSON.stringify(out));
-  };
-  const pr = (kind: 'pr' | 'compare' | 'local', url?: string) => ({ kind, ...(url ? { url } : {}), pushedSha: SHA });
   type Node = { id: string; branch: string | null; prUrl: string | null; children?: Node[] };
   const nodesOf = async (input: object = {}) => {
     const t = (await env.call('session.tree', input)) as { loose: { roots: Node[] }; projects: { roots: Node[] }[] };
@@ -460,25 +352,5 @@ describe('service-views/tree — branch / prUrl của node (F01 R8, AC-01-13 eng
     expect(env.published[0]?.events[0]).toMatchObject({
       type: 'session_upsert', node: { id: root, branch: 'aidev/dev-a/1-sua-loi', prUrl: PR, children: [{ id: child, branch: null, prUrl: `${PR}1` }] },
     });
-  });
-
-  it('AC-01-09 (NFR-02), INV-11: 1 000 session có branch + nhiều lần chạy git.pr, lọc theo từ khoá < 100 ms (một truy vấn PR cho cả trang)', async () => {
-    setup();
-    env.db.tx(() => {
-      for (let i = 0; i < 1000; i++) {
-        const id = addSession({ project: i % 2 ? P1 : P2, workflow: 'pr', title: `Phiên số ${i} tính năng ${i % 7}`, request: 'yêu cầu dài '.repeat(20) });
-        workspace(id, { branch: `aidev/dev-a/${i}-x` });
-        stepRun(id, 'code', { text: 'xong' });
-        stepRun(id, 'pr', pr('compare', 'https://github.example/o/r/compare/main...x'));
-        stepRun(id, 'pr', pr('pr', `${PR}${i}`));
-      }
-    });
-    await env.call('session.tree', { query: 'tính năng 3' });
-    const { result, ms } = await fastest(() => env.call('session.tree', { query: 'tính năng 3' }));
-    const t = result as { projects: { roots: Node[] }[] };
-    const roots = t.projects.flatMap((p) => p.roots);
-    expect(roots).toHaveLength(100);
-    expect(roots.every((r) => r.prUrl?.startsWith(PR) && r.branch?.startsWith('aidev/dev-a/'))).toBe(true);
-    expect(ms).toBeLessThan(100);
   });
 });

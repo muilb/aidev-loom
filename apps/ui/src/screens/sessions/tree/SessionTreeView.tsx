@@ -14,6 +14,8 @@ import { useTreeInteraction } from './useTreeInteraction.ts';
 import './tree.css';
 
 export const TREE_ROW_PX = 28;
+/** Dòng project có nút 30 px. */
+const PROJECT_ROW_PX = 36;
 
 export interface SessionTreeViewProps extends TreeActions {
   tree: SessionTree;
@@ -67,7 +69,7 @@ export function SessionTreeView(props: SessionTreeViewProps) {
   const virtualizer = useVirtualizer({
     count: rows.length,
     getScrollElement: () => scrollRef.current,
-    estimateSize: () => TREE_ROW_PX,
+    estimateSize: (i) => (rows[i]?.kind === 'project' ? PROJECT_ROW_PX : TREE_ROW_PX),
     getItemKey: (i) => rows[i]?.key ?? i,
     overscan: 10,
   });

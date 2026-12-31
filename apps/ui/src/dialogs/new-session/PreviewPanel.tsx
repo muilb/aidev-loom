@@ -3,6 +3,7 @@
 import { SESSION_BUDGET_HARD_CAP, type AgentResolution, type PreviewNotice, type WorkflowPreview } from '@aidev/contracts';
 import { useId } from 'react';
 import { useTranslation } from 'react-i18next';
+import { CountInput } from '../../components/CountInput.tsx';
 import { UnscopedBadge } from '../../components/UnscopedBadge.tsx';
 import { intlLocale, isLanguage } from '../../i18n/i18n.ts';
 import { visibleName } from '../../screens/sessions/common/visibleText.ts';
@@ -92,15 +93,13 @@ function BudgetForm({ id, preview, draft, errors, onChange }: BudgetFormProps) {
         return (
           <div key={f} className="ns-field ns-budget-field">
             <label htmlFor={`${id}-${f}`}>{t(`budget.${f}`)}</label>
-            <input
+            <CountInput
               id={`${id}-${f}`}
-              type="text"
-              inputMode="numeric"
               value={budgetText(draft, preview.budget, f)}
               placeholder={preview.budget[f] === null ? t('budget.unlimited') : undefined}
               aria-invalid={err !== undefined}
               aria-describedby={err === undefined ? hintId : `${errId} ${hintId}`}
-              onChange={(e) => onChange(f, e.target.value)}
+              onChange={(v) => onChange(f, v)}
             />
             {err !== undefined && (
               <span id={errId} className="ns-error">

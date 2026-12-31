@@ -36,6 +36,17 @@ describe('engine-host push batcher', () => {
     expect(sessionAt.length).toBeGreaterThanOrEqual(19);
   });
 
+  it('flush gửi ngay phần đang chờ, một lần; không có gì chờ thì không gửi', () => {
+    const timers = manualTimers();
+    const sent: PushMessage[] = [];
+    const b = createPushBatcher((m) => sent.push(m), timers);
+    b.flush();
+    b.add('slots', [1]);
+    b.flush();
+    timers.advance(PUSH_WINDOW_MS);
+    expect(sent.map((m) => m.events)).toEqual([[1]]);
+  });
+
   it('lô > 1000 event chia nhiều message trong cùng đợt; close huỷ hẹn giờ và bỏ event chờ', () => {
     const timers = manualTimers();
     const sent: PushMessage[] = [];

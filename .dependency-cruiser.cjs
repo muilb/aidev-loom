@@ -8,21 +8,43 @@ const TESTKITS = '^packages/providers/(provider|decision)-(testkit|fake)/';
 const SERVICE_DEPS = {
   settings: [],
   // ADR-022: phần dọn worktree / branch tách thành package riêng, không import package dịch vụ nào.
-  project: ['config', 'project-cleanup'],
+  project: ['config', 'project-checks', 'project-cleanup'],
+  // ADR-029: phần của tab Checks tách từ `project` và `config`; bản ghi project đi qua tham số.
+  'project-checks': ['checks-detect', 'config'],
+  // ADR-029: bộ dò của đề xuất `checks.yaml`, hàm thuần.
+  'checks-detect': [],
   'project-cleanup': [],
   agents: ['settings'],
-  'workflow-catalog': ['agents', 'settings'],
+  'workflow-catalog': ['agents'],
   diagnostics: ['settings'],
   views: ['project'],
   decisions: [],
   audit: ['views', 'settings', 'diagnostics'],
   review: [],
+  // ADR-028: workflow của người dùng, và Xem trước (T-05-34, cần cài đặt và tầng agent của project); danh mục không import ngược lại.
+  'workflow-library': ['workflow-catalog', 'agents', 'settings'],
+  // ADR-028: phần chạy thử tách từ `workflow-library`; gói đó không import ngược lại.
+  'workflow-dry-run': ['workflow-library'],
+  // ADR-027: phần finding tách từ `review`; hai phần không gọi nhau.
+  findings: [],
   config: ['settings'],
   // Q1-F15-1 (plan F15 §7), ADR-018 §2: service-memory chỉ import phần truy xuất (project / cấu hình đọc qua cổng của lõi).
   memory: ['memory-retrieval'],
   'memory-retrieval': [],
   // ADR-019 §2: cổng tạo session, tin cậy, provider đi qua port do engine-host nối.
-  board: [],
+  board: ['station-link', 'board-claims', 'board-take', 'board-plan'],
+  // ADR-024: phần máy tự lấy thẻ tách từ `board`; chỉ đọc trạng thái nối và cách phân loại lỗi.
+  'board-take': ['station-link'],
+  // ADR-026: phần giữ thẻ và báo trạm tách từ `board`; bảng việc và lần nhận đi qua cổng.
+  'board-claims': ['station-link'],
+  // ADR-031: bản nháp kế hoạch sprint và lần đưa đi; bảng và cửa gửi đi qua cổng.
+  'board-plan': ['station-link'],
+  // ADR-030: đọc GitHub và hỏi git đi qua cổng do engine-host nối.
+  'pr-feedback': [],
+  // ADR-030: phần giao sửa tách từ `pr-feedback`; hai phần không gọi nhau.
+  'pr-fix': [],
+  // ADR-023: phần gọi trạm tách từ `board`.
+  'station-link': [],
 };
 const KNOWN_SERVICES = Object.keys(SERVICE_DEPS).join('|');
 
@@ -110,6 +132,13 @@ module.exports = {
       to: { path: '^packages/kernel/test/' },
     },
     {
+      name: 'station-link-testing-only-in-tests',
+      comment: 'ADR-023: chỉ file test được import trạm giả ở @aidev/service-station-link/testing.',
+      severity: 'error',
+      from: { pathNot: TEST },
+      to: { path: '^packages/services/station-link/test/' },
+    },
+    {
       name: 'steps-no-concrete',
       comment: '01 §3.1, ADR-013 §3: steps chỉ dựa vào kernel + contracts.',
       severity: 'error',
@@ -180,17 +209,17 @@ module.exports = {
     },
     {
       name: 'station-only-contracts-and-store',
-      comment: 'ADR-019 §2, 01 §3.1: trạm tin chỉ dùng contracts + adapters/store; không lõi, package dịch vụ, provider.',
+      comment: 'ADR-019 §2, ADR-025, 01 §3.1: trạm tin chỉ dùng contracts + adapters/store + station-board; không lõi, package dịch vụ, provider.',
       severity: 'error',
       from: { path: '^apps/station/', pathNot: TEST },
-      to: { path: '^(packages|apps)/', pathNot: ['^apps/station/', '^packages/(contracts|adapters/store)/'] },
+      to: { path: '^(packages|apps)/', pathNot: ['^apps/station/', '^packages/(contracts|adapters/store|station-board)/'] },
     },
     {
       name: 'station-tests-only-engine-host',
       comment: 'Plan F17 §3: test tích hợp của trạm được dùng thêm engine-host và provider giả.',
       severity: 'error',
       from: { path: '^apps/station/' },
-      to: { path: '^(packages|apps)/', pathNot: ['^apps/station/', '^packages/(contracts|adapters/store|engine-host)/', TESTKITS] },
+      to: { path: '^(packages|apps)/', pathNot: ['^apps/station/', '^packages/(contracts|adapters/store|station-board|engine-host)/', TESTKITS] },
     },
     {
       name: 'nobody-imports-station',
@@ -198,6 +227,27 @@ module.exports = {
       severity: 'error',
       from: { pathNot: '^apps/station/' },
       to: { path: '^apps/station/' },
+    },
+    {
+      name: 'station-board-only-contracts-and-store',
+      comment: 'ADR-025: bảng việc của trạm chỉ dùng contracts + adapters/store, kể cả test; không import ngược apps/station.',
+      severity: 'error',
+      from: { path: '^packages/station-board/' },
+      to: { path: '^(packages|apps)/', pathNot: '^packages/(station-board|contracts|adapters/store)/' },
+    },
+    {
+      name: 'only-station-imports-station-board',
+      comment: 'ADR-019 §2, ADR-025: chỉ trạm tin dùng bảng việc của trạm; app gọi trạm qua mạng.',
+      severity: 'error',
+      from: { pathNot: '^(apps/station|packages/station-board)/' },
+      to: { path: '^packages/station-board/' },
+    },
+    {
+      name: 'station-board-testing-only-in-tests',
+      comment: 'ADR-025: chỉ file test được import @aidev/station-board/testing, vì nó mở cả hàm ghi thẳng.',
+      severity: 'error',
+      from: { pathNot: TEST },
+      to: { path: '^packages/station-board/test/' },
     },
     {
       name: 'only-provider-claude-imports-claude-sdk',
@@ -222,16 +272,16 @@ module.exports = {
     },
     {
       name: 'no-http-outside-decision-jev',
-      comment: '01 §3.1, ADR-013 §3: không ai ngoài decision-jev gọi HTTP tới Jev; kernel/services/steps/contracts không dùng http(s).',
+      comment: '01 §3.1, ADR-013 §3: không ai ngoài decision-jev gọi HTTP tới Jev; kernel/services/steps/contracts/station-board không dùng http(s).',
       severity: 'error',
-      from: { path: '^packages/(contracts|kernel|services|steps)/', pathNot: '^packages/services/board/' },
+      from: { path: '^packages/(contracts|kernel|services|station-board|steps)/', pathNot: '^packages/services/station-link/' },
       to: { dependencyTypes: ['core'], path: '^(node:)?(http|https|http2|net|tls)$' },
     },
     {
-      name: 'board-only-https-client',
-      comment: 'Plan F17 §3, §4: service-board gọi trạm bằng https / tls đã ghim chứng chỉ; không http trần, không mở cổng.',
+      name: 'station-link-only-https-client',
+      comment: 'Plan F17 §3, §4, ADR-023: chỉ service-station-link gọi trạm bằng https / tls đã ghim chứng chỉ; không http trần, không mở cổng.',
       severity: 'error',
-      from: { path: '^packages/services/board/' },
+      from: { path: '^packages/services/station-link/' },
       to: { dependencyTypes: ['core'], path: '^(node:)?(http|http2|net)$' },
     },
     // INV-15 (T-14-09): code quyết định Jev không import phần lõi có quyền. Từng tham chiếu (cả trong file được import, vd.

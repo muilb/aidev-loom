@@ -6,7 +6,8 @@ import { z } from 'zod';
 import { CommitShaSchema, UntrustedCommandDiffSchema } from './api/trust.ts';
 import { type AbortSignalLike, IdSchema } from './common.ts';
 import { utf8Bytes } from './memory.ts';
-import { FindingSeveritySchema, type CheckRunner } from './step.ts';
+import { FindingSeveritySchema } from './finding.ts';
+import type { CheckRunner } from './step.ts';
 import { StepIdSchema } from './workflow.ts';
 
 // ───────────────────────── `.aidev/checks.yaml` (02 §6.1) ─────────────────────────
@@ -66,6 +67,7 @@ export const KNOWN_LOCKFILES = [
   'Pipfile.lock',
   'Cargo.lock',
   'go.sum',
+  'bun.lock', 'bun.lockb', 'composer.lock', // thêm ở cuối để repo không có chúng giữ nguyên hash
 ] as const;
 
 /** Định nghĩa một check đã chuẩn hoá cho `CheckRunner` (plan F08 §2). */
@@ -79,17 +81,6 @@ export interface CheckDef {
   continueOnFail: boolean;
   retryOnFlaky: number;
 }
-
-/** `CheckDef` dạng schema (hiển thị ở `project.checks`, Projects › tab Checks). */
-export const CheckDefViewSchema = z.strictObject({
-  name: CheckNameSchema,
-  run: command,
-  setup: command.optional(),
-  timeoutSec: z.number().int().min(1).max(CHECK_LIMITS.maxTimeoutSec),
-  exclusive: CheckNameSchema.optional(),
-  continueOnFail: z.boolean(),
-  retryOnFlaky: z.number().int().min(0).max(CHECK_LIMITS.maxRetryOnFlaky),
-});
 
 /** `checks.yaml` đã parse → danh sách `CheckDef` theo thứ tự khai báo. */
 export function checkDefs(file: ChecksFile): CheckDef[] {

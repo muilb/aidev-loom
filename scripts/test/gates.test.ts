@@ -47,11 +47,13 @@ describe('size-check', () => {
     expect(r.warnings).toEqual([]);
   });
 
-  it('bảng trần theo ADR-014 §4, lõi theo ADR-017, bundle renderer theo ADR-021, memory theo ADR-016, ADR-018, trạm theo plan F17', () => {
+  it('bảng trần theo ADR-014 §4, lõi theo ADR-017, bundle renderer theo ADR-028, memory theo ADR-016, ADR-018, trạm theo ADR-025', () => {
     expect(PACKAGE_LOC_BUDGETS).toEqual({
       'packages/kernel': 9000,
       'packages/services/project': 1600,
       'packages/services/project-cleanup': 300,
+      'packages/services/project-checks': 800,
+      'packages/services/checks-detect': 400,
       'packages/services/views': 1400,
       'packages/services/agents': 1000,
       'packages/services/workflow-catalog': 1000,
@@ -61,12 +63,22 @@ describe('size-check', () => {
       'packages/services/memory-retrieval': 2400,
       'packages/services/decisions': 900,
       'packages/services/audit': 1000,
-      'packages/services/review': 600,
+      'packages/services/review': 400,
+      'packages/services/findings': 800,
+      'packages/services/workflow-library': 1000,
+      'packages/services/workflow-dry-run': 300,
       'packages/services/config': 1200,
-      'packages/services/board': 1800,
-      'apps/station': 2200,
+      'packages/services/board': 1600,
+      'packages/services/station-link': 1000,
+      'packages/services/board-take': 500,
+      'packages/services/board-claims': 600,
+      'packages/services/board-plan': 500,
+      'packages/services/pr-feedback': 600,
+      'packages/services/pr-fix': 400,
+      'packages/station-board': 1200,
+      'apps/station': 1600,
     });
-    expect(RENDERER_BUNDLE_BUDGET).toBe(1_835_008);
+    expect(RENDERER_BUNDLE_BUDGET).toBe(2_359_296);
   });
 
   it('vượt trần một package là lỗi, thông báo trỏ tới ADR-014', () => {
@@ -101,7 +113,7 @@ describe('size-check', () => {
     expect(r.warnings[0]).toContain('packages/services/agents 900 / 1000');
   });
 
-  it('bundle renderer: đếm JS + CSS trong apps/ui/dist, vượt 1,75 MiB là lỗi (01 §3.2)', () => {
+  it('bundle renderer: đếm JS + CSS trong apps/ui/dist, vượt 2,25 MiB là lỗi (01 §3.2)', () => {
     const r0 = path.join(tmp, 'ui-budget');
     expect(measure(r0).rendererBundleBytes).toBeNull();
     expect(hasRendererBuild(r0)).toBe(false);

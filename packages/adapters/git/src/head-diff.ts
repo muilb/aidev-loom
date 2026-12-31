@@ -2,7 +2,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import type { AbortSignalLike } from '@aidev/contracts';
+import type { AbortSignalLike, ProcessResult } from '@aidev/contracts';
 import { WorkspaceError, listAll, type GitClient } from './git.ts';
 import { RepoObjectError, provenCommit } from './proven-objects.ts';
 import { parseListing, rawTreesMatch, sameStage, treeMatches, type TreeListing } from './tree-hash.ts';
@@ -37,8 +37,17 @@ export async function headTree(git: GitClient, dir: string, signal?: AbortSignal
  * Không đọc được hay không khớp → null.
  */
 export async function provenHeadTree(git: GitClient, dir: string, root: string, signal?: AbortSignalLike, rev = 'HEAD'): Promise<TreeListing | null> {
+  return proveTree(git, dir, await rawTree(git, dir, signal, rev), root, signal);
+}
+
+/** Đọc cây của `rev` cho `proveTree`. Chưa kiểm gì, nên đọc được trước khi biết `rev` có phải commit thật. */
+export function rawTree(git: GitClient, dir: string, signal?: AbortSignalLike, rev = 'HEAD'): Promise<ProcessResult> {
+  return listAll(git, dir, ['ls-tree', '-r', '-t', '-z', '--full-tree', rev], { signal, stdoutEncoding: 'latin1', okCodes: [0, 1, 128] });
+}
+
+/** Kiểm kết quả của `rawTree` đúng là cây có oid `root` (`provenHeadTree`). */
+export async function proveTree(git: GitClient, dir: string, res: ProcessResult, root: string, signal?: AbortSignalLike): Promise<TreeListing | null> {
   const opts = { signal, stdoutEncoding: 'latin1' } as const;
-  const res = await listAll(git, dir, ['ls-tree', '-r', '-t', '-z', '--full-tree', rev], { ...opts, okCodes: [0, 1, 128] });
   const listing = res.exitCode === 0 ? parseListing(res.stdout, root) : null;
   const odd = listing?.trees.filter((t) => !treeMatches(t)) ?? [];
   if (listing === null || odd.length === 0) return listing;

@@ -2,11 +2,22 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import type { EngineTransport } from '@aidev/contracts';
-import type { PushTimers, ServerTransport } from '../src/index.ts';
+import { type PushTimers, type ServerTransport, startEngine } from '../src/index.ts';
 
 /** Thư mục tạm có khoảng trắng (đường dẫn Windows thật hay gặp). */
 export function tempHome(prefix = 'aidev home '): string {
   return fs.mkdtempSync(path.join(os.tmpdir(), prefix));
+}
+
+/** Thư mục dữ liệu của máy đã tham gia trạm (F17): engine mở lại ở đây coi khoá trạm là đang dùng. */
+export function joinedHome(board: object = {}): string {
+  const home = tempHome();
+  const engine = startEngine({ aidevHome: home, keyring: null, workflowsDir: null });
+  const id = '01J0000000000000000000000A';
+  const joined = { stationName: 'Trạm', memberId: id, memberName: 'An', deviceId: id };
+  engine.services.db.prepare('INSERT INTO settings (key, value_json) VALUES (?, ?)').run('board', JSON.stringify({ joined, ...board }));
+  engine.close();
+  return home;
 }
 
 /** Cặp transport trong bộ nhớ: message đi qua structuredClone + microtask như MessagePort. */

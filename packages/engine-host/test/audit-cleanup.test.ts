@@ -90,6 +90,22 @@ describe('engine-host — data.cleanup (T-13-11)', () => {
     expect(errors).toEqual([]);
   });
 
+  it('F13 R9: xoá transcript của session → góp ý PR đã đọc của session đó cũng bị xoá (T-10-37)', async () => {
+    const home = tempHome();
+    const { engine, client, finish, errors } = await open(home, tempHome('codex home '));
+    await client.call('settings.update', { retention: { purgeTranscripts: { enabled: true, days: 7 } } });
+    const { db } = engine.services;
+    db.exec("INSERT INTO projects (id, name, path, created_at) VALUES ('p', 'p', 'p', 1)");
+    for (const n of [1, 2]) {
+      seed(engine, home, n, [line('một')], { pinned: n === 2 });
+      db.prepare("INSERT INTO pr_watch (pr_url, project_id, session_id) VALUES (?, 'p', ?)").run(`https://github.com/a/b/pull/${n}`, id('S', n));
+    }
+    const plan = await client.call('data.cleanupPreview', {});
+    await finish((await client.call('data.cleanup', { planId: plan.planId })).jobId);
+    expect(db.prepare('SELECT session_id AS s FROM pr_watch').all()).toEqual([{ s: id('S', 2) }]);
+    expect(errors).toEqual([]);
+  });
+
   it('F13 R9, INV-03: tắt engine giữa lúc nén → phần đã nén có event, phần còn lại nguyên văn; mở lại dọn tiếp được', async () => {
     const home = tempHome();
     const codexHome = tempHome('codex home ');

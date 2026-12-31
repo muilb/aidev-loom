@@ -52,6 +52,8 @@ export interface CleanupPorts {
   home?: string | undefined;
   /** Provider theo id; provider không có cổng file phiên thì không có gì để dọn. */
   providers?: { get(id: string): Partial<ProviderSessionFiles> | undefined } | undefined;
+  /** Thân transcript của session vừa bị xoá: dịch vụ khác xoá phần dữ liệu của nó (F10 plan P4.3). Có thể gọi nhiều lần cho một session. */
+  forget?: ((sessionId: string) => void) | undefined;
   /** Một thư mục / một provider không đọc được → báo ở đây, phần còn lại vẫn quét. */
   onError?: (err: unknown) => void;
 }

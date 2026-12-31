@@ -1,7 +1,7 @@
 // Cổng vai trò của service-agents (F12 R6c; T-12-19): project còn trong app + ghi đè chuỗi (`service-project`),
 // `.aidev/roles.yaml` ở commit cấu hình (`service-config`, chỉ commit — thay đổi chưa commit không có hiệu lực, chỉ gắn cờ),
 // vai trò dùng trong workflow (`service-workflow-catalog`). service-agents không import các package đó (ADR-013 §3).
-import { agentSteps, ApiFailure } from '@aidev/contracts';
+import { stepRoleUses, ApiFailure } from '@aidev/contracts';
 import { type KernelRuntime, type KernelServices, type ProjectGate, type ReadScopeInfo, teamReadScope } from '@aidev/kernel';
 import { loadProjectLayer, type ProjectAgentConfig, type RolesPorts } from '@aidev/service-agents';
 import { ConfigIssues, type ConfigGitPort, ROLES_YAML, configRef, parseRoles, readTeamConstraints } from '@aidev/service-config';
@@ -54,7 +54,7 @@ export function rolesPorts(services: Pick<KernelServices, 'db'>, deps: RolesPort
     },
     workflowRoles() {
       try {
-        return catalog ? catalog.list().map((e) => agentSteps(e.workflow).map((s) => s.with.role)) : [];
+        return catalog ? catalog.list().map((e) => stepRoleUses(e.workflow).map((r) => r.role)) : [];
       } catch {
         return [];
       }

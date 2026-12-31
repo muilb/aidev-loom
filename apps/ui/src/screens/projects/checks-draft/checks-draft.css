@@ -1,0 +1,27 @@
+/* Bản nháp checks.yaml (T-08-31): ô sửa cạnh kết quả kiểm; khung hẹp thì tự xếp dọc. */
+.pj-draft {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 380px), 1fr));
+  gap: var(--space-3) var(--space-4);
+  margin-top: var(--space-3);
+  overflow-wrap: anywhere;
+}
+
+.pj-draft textarea {
+  width: 100%;
+  margin-top: var(--space-1);
+  font-family: var(--font-mono, monospace);
+}
+
+.pj-draft td:first-child {
+  width: 65%;
+}
+
+.pj-trial {
+  margin-top: var(--space-3);
+}
+
+/* Danh sách lệnh dài thì chỉ danh sách cuộn, câu cảnh báo phía trên không bị cắt. */
+.sh-dialog-about:has(+ form .pj-commands) {
+  flex-shrink: 0;
+}

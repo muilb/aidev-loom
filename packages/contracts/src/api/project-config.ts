@@ -8,6 +8,7 @@ import { IdSchema } from '../common.ts';
 import { GuardNameSchema } from '../event-payloads.ts';
 import { GuardDefSchema } from '../guard.ts';
 import { CustomRoleIdSchema, RoleDefinitionSchema } from '../roles.ts';
+import { PrConfigViewSchema } from '../pr-config.ts';
 import { TeamConstraintsSchema } from '../team.ts';
 import { BranchUserSchema } from '../workspace.ts';
 import { DEFAULT_PROJECT_DECISIONS_SETTINGS, ProjectDecisionsSettingsSchema } from './decisions.ts';
@@ -184,6 +185,8 @@ export const ProjectConfigOutputSchema = z.strictObject({
    */
   policy: EffectivePolicySchema.optional(),
   problems: z.array(TeamConfigProblemSchema).max(50).optional(),
+  /** Loại host và cách tạo PR đang áp (F10 §6). Tuỳ chọn như hai khoá trên. */
+  pr: PrConfigViewSchema.optional(),
 });
 export type ProjectConfigOutput = z.infer<typeof ProjectConfigOutputSchema>;
 

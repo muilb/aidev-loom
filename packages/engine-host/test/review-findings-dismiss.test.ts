@@ -6,7 +6,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { type AuditKeyring, COMMENT_MAX_CHARS, type Finding } from '@aidev/contracts';
 import { eventText, runtimeOf, stepRegistry, type StepType } from '@aidev/kernel';
-import { createFindingsPort } from '@aidev/service-review';
+import { createFindingsPort } from '@aidev/service-findings';
 import { BUILTIN_STEP_TYPES } from '@aidev/steps';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { type Engine, startEngine, WORKFLOWS_DIR } from '../src/index.ts';
@@ -64,7 +64,7 @@ async function boot() {
 
 const REASON = 'false positive: biến đã được kiểm tra ở middleware';
 
-describe('service-review: finding.dismiss / finding.reopen (T-09-05, F09 R12)', () => {
+describe('service-findings: finding.dismiss / finding.reopen (T-09-05, F09 R12)', () => {
   it('AC-09-10: thiếu lý do / lý do < 10 ký tự → invalid_input, không đổi gì; đủ lý do → dismissed + event finding_dismissed actor=user', async () => {
     const { call, ids, state, events, sessionId } = await boot();
     const [id] = ids;

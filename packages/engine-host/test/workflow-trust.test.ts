@@ -86,7 +86,7 @@ async function boot(files: Record<string, string | Buffer> = FIX) {
   };
   await ok('command', 'settings.update', { agents: { roles: { reviewer: { chain: [{ provider: 'fake', model: 'fake-large' }] } } } });
   const projectId = (await ok<{ project: { id: string } }>('command', 'project.register', { path: work })).project.id;
-  const info = (id = 'fix', at: object = {}) => ok<WorkflowTrustInfo>('query', 'workflow.trustInfo', { projectId, id, ...at });
+  const info = (id = 'fix', at: object = {}) => ok<WorkflowTrustInfo & { configSha: string }>('query', 'workflow.trustInfo', { projectId, id, ...at });
   const infoError = async (id = 'fix', at: object = {}) => (await send('query', 'workflow.trustInfo', { projectId, id, ...at })).error;
   const trust = (i: Pick<WorkflowTrustInfo, 'configSha'>, files: readonly WorkflowTrustFile[] | null, at: object = {}, id = 'fix') =>
     send('command', 'workflow.trust', { projectId, id, configSha: i.configSha, files, ...at });

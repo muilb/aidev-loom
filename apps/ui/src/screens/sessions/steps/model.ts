@@ -13,6 +13,9 @@ export const STEP_SYMBOL: Record<StepViewState, string> = {
   cancelled: '⊘',
 };
 
+/** Bước đang chờ người duyệt: cùng ký hiệu với session đang chờ (`common/status.ts`), không lẫn với ▶ của bước đang chạy. */
+export const APPROVAL_SYMBOL = '●';
+
 export const STEP_STATE_LABEL: Record<StepViewState, string> = {
   not_started: tKey('f03:steps.state.not_started'),
   pending: tKey('f03:steps.state.pending'),

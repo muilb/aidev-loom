@@ -49,9 +49,9 @@ export interface AidevBridge extends EngineApi {
     onNavigate(cb: (target: NavigateTarget) => void): () => void;
     /** Cửa sổ khác vừa đổi cài đặt hoặc dữ liệu project (F16 R25). Trả hàm huỷ. */
     onChanged?(cb: (what: 'settings' | 'projects') => void): () => void;
-    /** Số bản nháp chưa lưu của cửa sổ này; main hỏi trước khi đóng hẳn cửa sổ hoặc thoát app (F12 R25). */
-    reportDrafts?(count: number): void;
-    /** Số bản nháp ở cửa sổ riêng của project; không có cửa sổ thì 0. Gỡ project là đóng cửa sổ đó (F12 R25). */
+    /** Số bản nháp chưa lưu của cửa sổ này, `byProject` theo id project; main hỏi trước khi đóng hẳn cửa sổ hoặc thoát app (F12 R25). */
+    reportDrafts?(total: number, byProject: Record<string, number>): void;
+    /** Số bản nháp mất ở các cửa sổ khác khi gỡ project, không tính cửa sổ này (F12 R25). */
     projectDrafts?(projectId: string): Promise<number>;
   };
   /**
@@ -64,6 +64,8 @@ export interface AidevBridge extends EngineApi {
     openExternal(url: string): Promise<ShellResult>;
     /** Thư mục worktree của session; đường dẫn do main suy, renderer chỉ gửi id. */
     openSessionFolder(sessionId: string): Promise<ShellResult>;
+    /** Thư mục giấy phép thư viện của bản cài (T-16-59). */
+    openLicenses(): Promise<ShellResult>;
   };
   /** Kết nối tới engine (01 §4, F16 R29, T-04-35): main báo khi engine thoát và khi đã chạy lại. */
   engine: EngineConnectionBridge;

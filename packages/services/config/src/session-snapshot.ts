@@ -22,9 +22,9 @@ export interface SessionConfigSources {
 
 const notFound = () => new ApiFailure(apiError('not_found', 'Không có project', { reason: 'project_not_found' }));
 
-function unreadable(problems: readonly TeamConfigProblem[]): ApiFailure {
+function unreadable(problems: readonly TeamConfigProblem[], unmet = false): ApiFailure {
   const list = problems.slice(0, 5).map((p) => `${p.source} ${p.file}: ${p.message}`).join('; ');
-  const unsupported = problems.some((p) => p.reason === 'unsupported_major');
+  const unsupported = unmet || problems.some((p) => p.reason === 'unsupported_major');
   return new ApiFailure(apiError('validation_failed', `File ràng buộc trong .aidev/ không đọc được: ${list}`.slice(0, 4000), unsupported ? { reason: 'requires_unmet' } : {}));
 }
 
@@ -39,7 +39,7 @@ export function sessionConfigSources(deps: SessionConfigDeps): SessionConfigSour
         const service = createTeamConstraints({ ...deps, project: (id) => at(deps.project(id), configAt) });
         const read = await service.teamConstraints(projectId);
         if (!read) throw notFound();
-        if (read.problems.length > 0) throw unreadable(read.problems);
+        if (read.problems.length > 0) throw unreadable(read.problems, read.constraints.requires?.satisfied === false);
         return read.constraints;
       },
     },

@@ -4,6 +4,7 @@ import { MAX_PAGE_LIMIT, type DecisionListItem, type Id } from '@aidev/contracts
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect } from 'react';
 import { useEngine } from '../../../engine/EngineProvider.tsx';
+import { reread } from '../../../engine/reread.ts';
 import { DECISION_EVENTS, type DecisionRef } from './model.ts';
 
 /** Đủ cho mọi bản ghi của step run mới nhất (hỏi Jev, rồi người trả lời): danh sách mới nhất trước. */
@@ -16,7 +17,7 @@ export function useStepDecisions(sessionId: Id, stepId: string, stepRunId: Id) {
   useEffect(
     () =>
       engine.subscribe(`session:${sessionId}`, (msgs) => {
-        if (msgs.some((m) => m.type === 'event' && DECISION_EVENTS.has(m.event.type))) void qc.invalidateQueries({ queryKey: ['decisions.list', { sessionId, stepId }] });
+        if (msgs.some((m) => m.type === 'event' && DECISION_EVENTS.has(m.event.type))) void reread(qc, ['decisions.list', { sessionId, stepId }]);
       }),
     [engine, qc, sessionId, stepId],
   );

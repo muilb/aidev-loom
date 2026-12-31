@@ -16,7 +16,7 @@ import { createQueryClient } from '../src/engine/query-client.ts';
 import { createI18n } from '../src/i18n/i18n.ts';
 import { FAKE_PROJECT_IDS, createFakeProjects } from '../src/screens/projects/fake.ts';
 import { createFakeSettings } from '../src/screens/settings/fake.ts';
-import { handleWorkflowTrust, trustInfo } from './workflow-trust-fixture.ts';
+import { handleWorkflowTrust, ownTrustInfo, trustInfo } from './workflow-trust-fixture.ts';
 
 afterEach(cleanup);
 beforeEach(() => localStorage.clear());
@@ -24,11 +24,11 @@ beforeEach(() => localStorage.clear());
 const WEB = FAKE_PROJECT_IDS.webShop;
 const REVIEW: WorkflowSummary = { ...FAKE_CHAT_WORKFLOW, id: 'review-x', title: 'Review X', source: 'project', input: { request: 'optional' } };
 
-function setup(o: { untrusted?: boolean; bareFake?: boolean } = {}) {
+function setup(o: { untrusted?: boolean; bareFake?: boolean; own?: boolean } = {}) {
   const live = { hash: 'a'.repeat(64), untrusted: o.untrusted ?? false, hold: null as Promise<void> | null };
-  const ns = createFakeNewSession({ workflows: [FAKE_CHAT_WORKFLOW, REVIEW], untrusted: () => live.untrusted, hash: () => live.hash });
+  const ns = createFakeNewSession({ workflows: [FAKE_CHAT_WORKFLOW, o.own ? { ...REVIEW, source: 'user' } : REVIEW], untrusted: () => live.untrusted, hash: () => live.hash });
   const engine = createFakeEngine({ handlers: { ...createFakeSettings().handlers, ...createFakeProjects().handlers, ...ns.handlers } });
-  handleWorkflowTrust(engine, { info: trustInfo(), onTrusted: () => (live.untrusted = false) });
+  handleWorkflowTrust(engine, { info: o.own ? ownTrustInfo() : trustInfo(), onTrusted: () => (live.untrusted = false) });
   // `hold`: giữ câu trả lời Xem trước để thấy trạng thái lúc đang đọc lại.
   engine.handle('workflow.preview', async (input) => {
     await live.hold;
@@ -60,7 +60,7 @@ function setup(o: { untrusted?: boolean; bareFake?: boolean } = {}) {
     </EngineProvider>,
   );
   const open = async () => {
-    act(() => api?.open({ projectId: WEB, workflowId: 'review-x' }));
+    act(() => api?.open({ ...(o.own ? {} : { projectId: WEB }), workflowId: 'review-x' }));
     await screen.findByRole('dialog', { name: 'Session mới' });
   };
   const calls = (name: string) => engine.calls.filter((c) => c.name === name).map((c) => c.input as Record<string, unknown>);
@@ -195,5 +195,23 @@ describe('Workflow project chưa tin cậy (AC-05-17, F12 R2d)', () => {
     items = [FAKE_CHAT_WORKFLOW, { ...REVIEW, title: 'Review Y' }];
     await env.open();
     expect(await screen.findByRole('radio', { name: /Review Y/ })).toBeTruthy();
+  });
+});
+
+describe('Workflow của người dùng sửa ngoài app (F05 R2b, T-05-25)', () => {
+  it('chưa xác nhận → nút Bắt đầu tắt, xem và tin cậy ngay trong hộp thoại, không cần project; xong thì tạo được', async () => {
+    const env = setup({ own: true, untrusted: true });
+    await env.open();
+    expect(await screen.findByText(/^Workflow của bạn khác bản app lưu hay bạn xác nhận gần nhất/)).toBeTruthy();
+    expect(start().getAttribute('aria-disabled')).toBe('true');
+    await env.user.click(screen.getByRole('button', { name: 'Xem và tin cậy workflow' }));
+    expect(await screen.findByText(/ví dụ vì file được sửa ngoài app/)).toBeTruthy();
+    expect(env.calls('workflow.trustInfo')).toEqual([{ source: 'user', id: 'review-x' }]);
+    await env.user.click(screen.getByRole('checkbox', { name: /Tôi đã đọc hết/ }));
+    await env.user.click(screen.getByRole('button', { name: 'Tin cậy workflow này' }));
+    await enabled();
+    expect(env.calls('workflow.trust')).toMatchObject([{ source: 'user', id: 'review-x', configSha: null, files: [{ kind: 'workflow', path: 'workflows/review-x.yaml' }, { kind: 'prompt', path: 'workflows/prompts/code.md' }] }]);
+    await env.user.click(start());
+    await waitFor(() => expect(env.calls('session.create')).toHaveLength(1));
   });
 });

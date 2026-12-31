@@ -1,5 +1,5 @@
 # F03 — Màn hình session
-Trạng thái: approved (Owner duyệt 2026-12-09; §7 chia AC theo phase theo kế hoạch Phase 1, Owner duyệt cùng ngày; R14 sửa theo F15 mới (ADR-011) khi duyệt F15, Owner duyệt cùng ngày; R1, R8, hình minh hoạ, AC-03-02 đổi nhãn Dừng → Huỷ, Owner duyệt 2026-12-10; §7 AC-03-13 chia Phase 2 / Phase 3 theo Q4-F03-4, Owner duyệt 2026-12-15; §6 thêm query `session.memoryUsage` cho R14, Owner chốt 2026-12-17; R13, AC-03-12 thêm nút "Mở lại" finding `dismissed` theo F09 R12 / 02 §10.3, Owner chốt 2026-12-18, duyệt khi merge PR #269; R14 đổi "mỗi lượt agent" thành "mỗi step run" (review #254), Owner chốt 2026-12-18; R4c, AC-03-17–21 câu trả lời hiện dần (T-04-34, B5 của chạy thử Phase 1), chờ Owner duyệt khi merge PR; R4d, AC-03-22–23 quay lại session đang chạy vẫn thấy chữ đang viết và tin đang xếp hàng, R4c và AC-03-18 sửa cho khớp (T-04-36), chờ Owner duyệt khi merge PR; R4b, R4c, R4d, AC-03-24 engine thoát giữa chừng rồi chạy lại (T-04-35, F16 R29), chờ Owner duyệt khi merge PR; R1, R2 header và dải bước gọn, R3, R3b, R15, AC-03-25–28 cột duyệt và bề rộng hội thoại, Owner chốt 2026-12-28 (issue #447), chờ Owner duyệt câu chữ khi merge PR; R1d nút mở cửa sổ mới nằm trong menu "⋯" (Phase 3), theo review PR #680, chờ Owner duyệt khi merge PR; R5, R6, R7, §5 mở / thu tất cả file, lần chạy cũ thu gọn, sao chép chi tiết event, Owner chốt 2026-12-28 (issue #447, #690), chờ Owner duyệt câu chữ khi merge PR)   Phase: 1 (tối thiểu cho chat), 2, 3 (xem đầu §4)   Liên quan: INV-01, NFR-01, NFR-05, F01, F06–F11, F15, F16
+Trạng thái: approved (Owner duyệt 2026-12-09; §7 chia AC theo phase theo kế hoạch Phase 1, Owner duyệt cùng ngày; R14 sửa theo F15 mới (ADR-011) khi duyệt F15, Owner duyệt cùng ngày; R1, R8, hình minh hoạ, AC-03-02 đổi nhãn Dừng → Huỷ, Owner duyệt 2026-12-10; §7 AC-03-13 chia Phase 2 / Phase 3 theo Q4-F03-4, Owner duyệt 2026-12-15; §6 thêm query `session.memoryUsage` cho R14, Owner chốt 2026-12-17; R13, AC-03-12 thêm nút "Mở lại" finding `dismissed` theo F09 R12 / 02 §10.3, Owner chốt 2026-12-18, duyệt khi merge PR #269; R14 đổi "mỗi lượt agent" thành "mỗi step run" (review #254), Owner chốt 2026-12-18; R4c, AC-03-17–21 câu trả lời hiện dần (T-04-34, B5 của chạy thử Phase 1), chờ Owner duyệt khi merge PR; R4d, AC-03-22–23 quay lại session đang chạy vẫn thấy chữ đang viết và tin đang xếp hàng, R4c và AC-03-18 sửa cho khớp (T-04-36), chờ Owner duyệt khi merge PR; R4b, R4c, R4d, AC-03-24 engine thoát giữa chừng rồi chạy lại (T-04-35, F16 R29), chờ Owner duyệt khi merge PR; R1, R2 header và dải bước gọn, R3, R3b, R15, AC-03-25–28 cột duyệt và bề rộng hội thoại, Owner chốt 2026-12-28 (issue #447), chờ Owner duyệt câu chữ khi merge PR; R1d nút mở cửa sổ mới nằm trong menu "⋯" (Phase 3), theo review PR #680, chờ Owner duyệt khi merge PR; R5, R6, R7, §5 mở / thu tất cả file, lần chạy cũ thu gọn, sao chép chi tiết event, Owner chốt 2026-12-28 (issue #447, #690), chờ Owner duyệt câu chữ khi merge PR; R1e, R16, AC-03-29 đến AC-03-31 (góp ý trên PR, ADR-030), Owner chốt hướng 2026-12-30, chờ Owner duyệt câu chữ khi merge PR)   Phase: 1 (tối thiểu cho chat), 2, 3 (xem đầu §4)   Liên quan: INV-01, NFR-01, NFR-05, F01, F06–F11, F15, F16
 
 ## 1. Mục tiêu
 Nhìn một session là biết: đang ở bước nào, agent đang làm gì, có cần mình không, đã tốn bao nhiêu, và điều khiển được (dừng / tạm dừng / chạy tiếp / fork).
@@ -16,7 +16,7 @@ Nhìn một session là biết: đang ở bước nào, agent đang làm gì, c�
 **Theo phase:**
 - Phase 1 (đủ cho chat F04): R1 (tiêu đề, chip trạng thái, thời gian chạy, Huỷ), R4, R8, R9, R10.
 - Phase 2: R1 đầy đủ, R2, R3, R4c, R4d, R5, R6, R7, R11, R14.
-- Phase 3: R12, R13 (đi cùng F07); bố cục mới của issue #447: R1a, vị trí nút của R1d, phần dải bước gọn của R2, R3b, R15.
+- Phase 3: R12, R13 (đi cùng F07); bố cục mới của issue #447: R1a, vị trí nút của R1d, phần dải bước gọn của R2, R3b, R15; góp ý trên PR (F10 R11–R16): R1e, R16.
 
 - R1. **Header**: tiêu đề (sửa được), yêu cầu (một dòng, bấm để bung đầy đủ), workflow + nguồn, project, nhãn mức cô lập, chip trạng thái (+ lý do khi failed), đồng hồ thời gian chạy, thanh budget (token / phút đã dùng so với trần), nút điều khiển theo trạng thái:
   - `running`: Tạm dừng (ở ranh giới bước), Huỷ. Đã bấm Tạm dừng mà bước chưa xong (`SessionDetail.pausePending`, kể cả khi mở lại màn) → nút "Đang tạm dừng…" khoá, chip thêm "Tạm dừng sau bước này".
@@ -34,6 +34,10 @@ Nhìn một session là biết: đang ở bước nào, agent đang làm gì, c�
   - base `origin/<base> @ <sha>`; base đã tiến → "Base đã tiến N commit" và file xung đột nếu có (F10 R5b, cùng dữ liệu F09 R13); chỉ có sau bước `git.pr`, trước đó xem ở thẻ duyệt (T-03-08, Owner chốt 2026-12-21);
   - link PR khi đã có (mở trình duyệt mặc định, chỉ URL `https://`).
 - R1d. Nút **Mở trong cửa sổ mới** (F16 R12) nằm trong menu "⋯" của header (R1a). Vị trí này thuộc Phase 3 cùng R1a; tới khi làm R1a, nút vẫn ở góc header.
+- R1e. **Dòng góp ý trên PR** (F10 R11, chỉ khi PR do session này tạo): số góp ý mới, số người yêu cầu sửa, số người đã duyệt, và nút "Xem góp ý".
+  - PR đã gộp hoặc đã đóng → ghi đúng như vậy, không còn nút giao. Đang sửa → "Đang sửa theo góp ý" kèm link tới session sửa. Đọc lỗi → giờ đọc cuối và lý do.
+  - Không có góp ý, không có lỗi và PR còn mở → không chiếm chỗ. Dòng này đứng cùng chỗ với cảnh báo git của R1a.
+  - Nhiều session cùng một PR → dòng hiện ở session đẩy gần nhất; session cũ chỉ có link tới session đó.
 - R2. **Dải bước**: danh sách bước của snapshot theo thứ tự; mỗi bước: tên, step type, trạng thái, số lần thử, thời lượng. Trạng thái bước dùng ký hiệu: `✓` qua, `✕` trượt, `▶` đang chạy, `·` chưa chạy, gạch ngang = bỏ qua (`when` sai). Bước đích của vòng lặp hiện `↺ n/max` (R12). Bấm bước → lọc tab Hội thoại/Kiểm tra theo bước đó. Bước `policy` do kernel chèn có nhãn "tự động". Dải bước gọn trên một dòng, không đủ chỗ thì xuống dòng; step type và nhãn "tự động" không chiếm chỗ mà nằm trong `title`, `aria-label` và "Chi tiết" (R1a). Bước bị bỏ qua vẫn hiện tên, gom ở cuối dải sau nhãn "bỏ qua:"; các bước còn lại giữ thứ tự của snapshot.
 - R3. **Thẻ "Cần bạn"** (khi `waiting`): vị trí theo R3b; nội dung theo loại approval (F09), approval lấy theo `SessionDetail.pendingApprovalId`. Header có nút "Mở thẻ duyệt" khi có id: cuộn tới thẻ và focus như Ctrl+Shift+N (F16 R13). Session cha `waiting(children)` hiện danh sách con và trạng thái, bấm để mở con.
 - R3b. **Vị trí thẻ "Cần bạn"** theo bề rộng khung chính (không tính thanh icon và sidebar), áp cho mọi loại thẻ:
@@ -93,6 +97,13 @@ Nhìn một session là biết: đang ở bước nào, agent đang làm gì, c�
   - Nút "Bỏ qua" (bắt buộc lý do, F09 R12). Finding đã bỏ qua hiện gạch, kèm nút "Mở lại" (F09 R12, 02 §10.3) đưa về `reopened`.
 
 - R14. Tab Hội thoại: mỗi step run agent có một dòng, gắn ở lượt đầu của step run (memory chọn một lần cho mỗi step run, F15 R54; mục agent tự đọc ở các lượt sau cũng gộp vào dòng này), "Memory: N mục · ≈ T token (mức, chiến lược)", mở ra danh sách mục theo cấp kèm điểm và lý do (engine / Jev / mặc định / cắt vì trần); chiến lược shadow chọn khác thì thêm "<chiến lược>: +a / −b mục"; mục agent tự mở đọc có dấu riêng (F15 R31, §5).
+- R16. **Màn chọn góp ý**: mở từ "Xem góp ý"; mỗi góp ý một ô chọn, có ô ghi thêm và phần "Agent sẽ nhận" (F10 R13, R14).
+  - Hai lựa chọn nơi sửa: "Sửa tiếp trong PR này" (mặc định khi được) và "Mở PR mới". Không sửa tiếp được → lựa chọn đó khoá, kèm lý do. PR có commit không do app đẩy → ghi số commit, người viết và các file chúng đổi, đánh dấu file cần xem kỹ (F10 R8b).
+  - PR thuộc thẻ đang "Chờ review" mà phải mở PR mới → nút "Giao sửa" khoá, ghi "Nhờ một thành viên khác bấm 'Cần sửa' trên thẻ" kèm link tới thẻ (F10 R14).
+  - Chữ của góp ý hiện như chữ thường, không tải gì từ ngoài (F10 R11).
+  - Có số ký tự đã dùng trên trần. Nút "Giao sửa" khoá khi chưa chọn góp ý nào và ô ghi thêm trống, hoặc khi vượt trần; lý do nằm cạnh nút.
+  - Giao xong → mở session mới. Bị từ chối vì góp ý đã đổi → danh sách nạp lại, giữ các mục còn đúng và chữ đã ghi thêm.
+  - Dùng được trọn bằng bàn phím (NFR-09), đủ tiếng Việt và tiếng Nhật (NFR-10).
 - R15. **Bề rộng hội thoại** (session và chat): khung hội thoại rộng tối đa 1 000 px, căn giữa khung chính; có cột duyệt (R3b) thì căn giữa phần còn lại bên trái cột. Chỗ hẹp hơn 1 000 px thì co theo. Khối lệnh, code, bảng, hộp hỏi và ô nhắn tin dùng hết khung. Đoạn văn của agent rộng tối đa 760 px, thẳng mép trái khung; mép phải tin của người dùng trùng mép phải của đoạn văn. Khối code dài hơn khung thì cuộn ngang được, kể cả bằng bàn phím.
 
 ## 5. Giao diện
@@ -130,10 +141,11 @@ Khi `queued`, dòng trạng thái là: `◌ queued · Chờ slot (2/2 đang ch�
   - `pausePending`: chờ tạm dừng ở ranh giới bước (R1). Chỉ engine đang chạy session biết; session ở executor khác trả `false`.
   - `pendingApprovalId`: approval đang chờ (R3). `null` khi không chờ người hoặc đã có quyết định; vắng khi engine không có `ReviewPort`.
 - Command `session.pause / cancel / resume({fromStepId?, note?, budget?}) / fork / rename`.
+- Góp ý trên PR (02 §11): query `pr.feedback({sessionId})`; command `pr.feedback.refresh`, `pr.feedback.start`; topic `pr`.
 - Subscribe `session:<id>` (tiến độ, transcript mới đã gộp ≤ 10 lần/s).
 
 ## 7. Tiêu chí chấp nhận
-**Theo phase** (trace-check strict theo phase, 03 §2): Phase 1: AC 01, 03, 04, 06, 07, 08; một phần AC 15 (chip trạng thái — dải bước Phase 2). Phase 2: AC 02, 05, 09, 14, 15 (đủ), 16, 17–24; một phần AC 13 (mục engine và mục agent tự đọc, khớp `memory_usage`; mục do Jev chọn ở Phase 3). Phase 3: AC 10, 11, 12, 13 (đủ), 25–28.
+**Theo phase** (trace-check strict theo phase, 03 §2): Phase 1: AC 01, 03, 04, 06, 07, 08; một phần AC 15 (chip trạng thái — dải bước Phase 2). Phase 2: AC 02, 05, 09, 14, 15 (đủ), 16, 17–24; một phần AC 13 (mục engine và mục agent tự đọc, khớp `memory_usage`; mục do Jev chọn ở Phase 3). Phase 3: AC 10, 11, 12, 13 (đủ), 25–31.
 
 - AC-03-01: Session đang chạy agent → text và tool call mới hiện trong ≤ 1 s, không reload toàn bộ dữ liệu session.
 - AC-03-02: Bấm Huỷ (và xác nhận) khi check đang chạy → session `cancelled` trong ≤ 10 s và không còn tiến trình con (kiểm bằng danh sách process).
@@ -161,6 +173,9 @@ Khi `queued`, dòng trạng thái là: `◌ queued · Chờ slot (2/2 đang ch�
 - AC-03-26: Ở dạng thanh, bấm "Yêu cầu sửa" → thanh bung ra, focus ở ô nhận xét, chưa có quyết định nào được gửi. Thẻ quyết định ở dạng thanh → không có nút phương án cho tới khi mở. Thẻ duyệt có diff ở dạng thanh, base đã tiến và có xung đột → thanh hiện "Base đã tiến N commit" kèm file xung đột khi chưa mở rộng; không có vấn đề nào khác thì Duyệt vẫn là nút chính.
 - AC-03-27: Khung chính 1 592 px → khung hội thoại 1 000 px ở giữa, đoạn văn ≤ 760 px, mép phải tin người dùng trùng mép phải đoạn văn; cùng bề rộng đó khi có cột duyệt → khung hội thoại vẫn 1 000 px, ở giữa phần bên trái cột, không bị cột che; khung chính 800 px → khung hội thoại co theo, trang không cuộn ngang.
 - AC-03-28: Header không có cảnh báo git → đúng hai dòng; sau bước `git.pr` mà base đã tiến → có dòng thứ ba. Bước bị bỏ qua vẫn có tên, ở cuối dải bước sau nhãn "bỏ qua:"; step type đọc được bằng trình đọc màn hình. Chỉ dùng bàn phím mở "Chi tiết" → thấy branch đầy đủ và step type của từng bước.
+- AC-03-29: PR có 3 góp ý mới, 1 người yêu cầu sửa → header hiện đúng hai số và "Xem góp ý"; PR không có góp ý nào → không có dòng này. Chỉ còn góp ý đã giao hoặc của bot → vẫn có nút "Xem góp ý", không ghi số góp ý mới. Góp ý bị sửa trên GitHub sau khi giao → tính vào số góp ý mới, có nhãn đã đổi từ lúc giao, không chọn sẵn. PR đã gộp → "PR đã gộp", không có nút giao.
+- AC-03-30: Màn chọn: không sửa tiếp được trong PR → lựa chọn đó khoá và nêu đúng lý do, "Mở PR mới" được chọn; vượt trần → nút giao khoá và nêu số ký tự vượt. Thẻ đang "Chờ review" mà không sửa tiếp được → nút giao khoá, ghi phải nhờ thành viên khác bấm "Cần sửa". Góp ý có ảnh và HTML → hiện đúng chữ, không có lượt tải nào. Chọn, ghi thêm và giao được chỉ bằng bàn phím.
+- AC-03-31: Bị từ chối vì góp ý đã đổi → danh sách mới hiện ra, các mục không đổi vẫn được chọn, chữ đã ghi thêm còn nguyên, chưa có session nào được tạo.
 - AC-03-15: Chế độ thang xám → chip trạng thái và dải bước vẫn phân biệt được mọi trạng thái bằng ký hiệu (NFR-09).
 - AC-03-16: Session `implement` đang ở bước `code` rồi `test`: dòng "đang làm gì" nói đúng bước đang chạy, việc đang làm và thời gian, kể cả khi đang lọc theo bước `plan` hoặc mở tab khác; tới bước duyệt thì nói đang chờ bạn và không có vòng quay; xong thì mất.
 

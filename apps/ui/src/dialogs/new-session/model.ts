@@ -29,7 +29,7 @@ export function filterWorkflows(workflows: readonly WorkflowSummary[], filter: s
 
 /** Lý do nút Bắt đầu bị vô hiệu (khoá `f02:blocked.<lý do>`); `loading`, `creating` không hiện chữ. */
 export type BlockReason =
-  | 'loading' | 'noWorkflow' | 'base' | 'trustRequired' | 'untrusted' | 'workflowUntrusted' | 'requiresUnmet' | 'needsProject' | 'identityMissing' | 'invalid' | 'budget' | 'agentUnresolved' | 'creating';
+  | 'loading' | 'noWorkflow' | 'base' | 'trustRequired' | 'untrusted' | 'workflowUntrusted' | 'workflowUnconfirmed' | 'requiresUnmet' | 'needsProject' | 'identityMissing' | 'invalid' | 'budget' | 'agentUnresolved' | 'creating';
 
 export interface BlockInput {
   loading: boolean;
@@ -63,7 +63,7 @@ export function blockReason(s: BlockInput): BlockReason | null {
     // Chưa tin cậy chỉ chặn workflow có bước `check` (AC-12-02).
     ['untrusted', trust === 'untrusted' && s.uses.includes('check')],
     // Cùng cổng với tin cậy lệnh (`gate.check`, plan F05 §11.2 bước 8).
-    ['workflowUntrusted', s.workflowTrust === 'untrusted'],
+    [s.workflow?.source === 'user' ? 'workflowUnconfirmed' : 'workflowUntrusted', s.workflowTrust === 'untrusted'],
     ['requiresUnmet', health?.requiresUpdate === true],
     ['needsProject', s.workflow?.workspace === 'worktree' && s.projectId === null],
     // Bước ghi file cần danh tính = `git.commit` (`defaults.writes` của step type, như cổng của engine).
@@ -80,14 +80,17 @@ export function blockReason(s: BlockInput): BlockReason | null {
 /** Lý do chặn tương ứng với lỗi `session.create` (cùng câu chữ); undefined = lỗi khác. */
 export function serverBlock(e: Pick<ApiError, 'code' | 'reason' | 'trust'>): BlockReason | undefined {
   // Cổng chặn chỉ vì workflow (diff lệnh rỗng) → màn tin cậy workflow, không phải màn tin cậy lệnh của project.
-  if (e.code === 'trust_required') return e.trust?.workflow && e.trust.added.length + e.trust.changed.length + e.trust.removed.length === 0 ? 'workflowUntrusted' : 'trustRequired';
+  if (e.code === 'trust_required') return e.trust?.workflow && e.trust.added.length + e.trust.changed.length + e.trust.removed.length === 0 ? (e.trust.workflow.source === 'user' ? 'workflowUnconfirmed' : 'workflowUntrusted') : 'trustRequired';
   if (e.reason === 'requires_unmet') return 'requiresUnmet';
   if (e.reason === 'project_required') return 'needsProject';
   return e.reason === 'identity_missing' ? 'identityMissing' : undefined;
 }
 
-/** Engine báo workflow của project chưa tin cậy (kể cả khi lệnh cũng cần tin cậy lại): có nút mở màn tin cậy workflow. */
+/** Engine báo workflow chưa tin cậy (kể cả khi lệnh cũng cần tin cậy lại): có nút mở màn tin cậy workflow. */
 export const needsWorkflowTrust = (e: Pick<ApiError, 'code' | 'trust'> | null): boolean => e?.code === 'trust_required' && e.trust?.workflow !== undefined;
+
+/** Workflow có bước `check` mà repo chưa có `.aidev/checks.yaml` (F08 R6): có nút mở tab Checks (F02 R7). */
+export const isChecksMissing = (e: Pick<ApiError, 'fieldErrors'> | null): boolean => Object.values(e?.fieldErrors ?? {}).includes('checks_missing');
 
 /** Lý do xử lý được ở màn tin cậy của project (R7: có link mở). */
 export const isTrustBlock = (r: BlockReason | null | undefined): boolean => r === 'trustRequired' || r === 'untrusted';

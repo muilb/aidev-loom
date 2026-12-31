@@ -35,6 +35,7 @@ const SAMPLES: string[] = [
   `Cấu hình:\npassword = hunter2hunter2\napi_key: "${KEYS[0] ?? ''}" 🙂 hết`,
   `Đây là khoá riêng:\n${PEM}\nvà một câu sau đó.`,
   `Hai khối:\n${PEM}\nở giữa\n${PEM}\nhết`,
+  `Clone bằng https://alice:Hunter2pass@example.test/r.git rồi ssh://git@example.test/r và https://${j('0123456789', 'abcdef'.repeat(5))}@example.test/x\nhết`,
   `Chứng chỉ không bị che:\n-----BEGIN CERTIFICATE-----\n${'A'.repeat(70)}\n-----END CERTIFICATE-----\nxong`,
 ];
 
@@ -50,7 +51,7 @@ function rng(seed: number): () => number {
 }
 
 const PIECES = ['a', 'Z', '7', ' ', '\n', '-', '_', '.', ':', '=', '"', ',', 'sk-', 'ghp_', 'Bearer ', 'token=', 'password: ',
-  'A1b2C3d4A1b2C3d4', '-----BEGIN ', 'RSA PRIVATE KEY-----', '-----END RSA PRIVATE KEY-----', 'eyJ', '🙂'];
+  'A1b2C3d4A1b2C3d4', '-----BEGIN ', 'RSA PRIVATE KEY-----', '-----END RSA PRIVATE KEY-----', 'eyJ', '🙂', 'https://', '@', 'alice:Hunter2pass', '/'];
 
 function randomTail(next: () => number): string {
   let s = '';
@@ -88,6 +89,12 @@ describe('chữ dở — phần ổn định của bộ che secret (02 §5, F03 
     const head = `token cũ: ${key.slice(0, 6)}`;
     expect(redactStablePrefix(head)).toBe('token cũ:');
     expect(redactStablePrefix(`${head}${key.slice(6)} hết`)).toBe(`token cũ: ${REDACTED}`);
+  });
+
+  it('INV-12: địa chỉ có mật khẩu bị cắt giữa hai mẩu → không mẩu nào của mật khẩu hiện ra', () => {
+    const url = `https://alice:${j('Hunter', '2pass')}@example.test/r.git`;
+    for (let n = 0; n <= url.length; n++) expect(redactStablePrefix(`clone ${url.slice(0, n)}`)).toBe('clone');
+    expect(redactStablePrefix(`clone ${url} xong`)).toBe(`clone https://${REDACTED}@example.test/r.git`);
   });
 
   it('khối khoá riêng chưa có dòng END → giữ từ dòng BEGIN; dòng BEGIN bị cắt giữa chừng cũng giữ', () => {

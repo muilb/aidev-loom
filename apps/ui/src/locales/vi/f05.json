@@ -37,5 +37,10 @@
     "when": "Chỉ chạy khi",
     "goto": "trượt thì quay lại {{step}} · tối đa {{max}} lần",
     "continue": "trượt vẫn chạy tiếp"
+  },
+  "editor": {
+    "completions": "Gợi ý",
+    "issues": "Lỗi và cảnh báo",
+    "suggest": "Có phải bạn muốn viết: {{name}}"
   }
 }

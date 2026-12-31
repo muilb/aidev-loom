@@ -40,9 +40,10 @@ export interface ScreenExtraMap {
   workflows: UiSettings['workflows'];
   memory: UiSettings['memory'];
   audit: UiSettings['audit'];
+  board: NonNullable<UiSettings['board']>;
 }
 /** Màn có project riêng (R5, T-16-19). */
-export const PROJECT_SCREENS = ['workflows', 'memory', 'audit'] as const;
+export const PROJECT_SCREENS = ['workflows', 'memory', 'audit', 'board'] as const;
 export type ProjectScreen = (typeof PROJECT_SCREENS)[number];
 export const isProjectScreen = (s: ScreenId): s is ProjectScreen => (PROJECT_SCREENS as readonly ScreenId[]).includes(s);
 export type ExtraScreen = keyof ScreenExtraMap;

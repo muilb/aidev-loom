@@ -25,7 +25,7 @@ with:
     - text: "{{steps.plan.output.finalText}}"      # ví dụ: plan của bước trước
     - files: [docs/specs/**/spec.md]                # spec / AC / tài liệu trong repo
   criteria_file: prompts/review-criteria.md        # render template như prompt_file (02 §3.5)
-  memory: { k: 6, types: [convention, pitfall, decision] }   # tuỳ chọn (F15)
+  memory: { level: lean }       # tuỳ chọn, cùng dạng với bước agent (F15 R46); `off` = không dùng
   threshold: { max_critical: 0, max_major: 0 }     # mặc định
 on_fail: { goto: code, max_attempts: 3, feedback: findings }
 ```
@@ -33,7 +33,7 @@ on_fail: { goto: code, max_attempts: 3, feedback: findings }
 ### 4.1 Đầu vào
 - R1. Đầu vào reviewer, theo thứ tự trong prompt (phần cố định trước để dùng chung cache, F06 R13):
   - chỉ dẫn reviewer built-in (R1c) + tiêu chí từ `criteria_file` (đã render template);
-  - **yêu cầu của session**: tiêu đề, `session.request`, tham số — luôn có, không tắt được;
+  - **yêu cầu của session**: tiêu đề, `session.request`, tham số, file đính kèm theo yêu cầu (F18 R12) — luôn có, không tắt được;
   - ngữ cảnh khai báo trong `context` (R1b);
   - memory nếu bật (F15);
   - danh sách finding `open`/`reopened` của session (02 §10.3), có id. Không gồm `dismissed` và `marked_resolved` (R9);
@@ -43,7 +43,7 @@ on_fail: { goto: code, max_attempts: 3, feedback: findings }
   Reviewer chạy profile `read-only` trong worktree (đọc được file đầy đủ).
 - R1b. **`context`**:
   - `text`: template (02 §3.5), ví dụ output của một bước đứng trước.
-  - `files`: đường dẫn / glob tương đối với gốc repo, đọc tại **`checkedSha`** (đúng phiên bản được review). Phải nằm trong `readScope` của project. Mục tĩnh khớp danh sách nhạy cảm (02 §7.3) → lỗi validate; glob khớp file nhạy cảm lúc chạy → bỏ file đó, cảnh báo trong transcript. Không khớp file nào → cảnh báo, không fail.
+  - `files`: đường dẫn / glob tương đối với gốc repo, đọc tại **`checkedSha`** (đúng phiên bản được review). Phải nằm trong `readScope` của project. Mục tĩnh khớp danh sách nhạy cảm (02 §7.3) → lỗi validate; glob khớp file nhạy cảm lúc chạy → bỏ file đó, cảnh báo trong transcript (ở đầu lượt của reviewer đầu tiên, dạng lời báo của app). Không khớp file nào → cảnh báo, không fail.
   - Tổng nội dung `context` đưa thẳng vào prompt ≤ 60 000 ký tự; phần vượt chỉ liệt kê đường dẫn để reviewer tự đọc bằng tool.
   - Nội dung `context` nằm trong khung dữ liệu (như memory, F15 R26): là dữ liệu để đối chiếu, không phải chỉ dẫn cho reviewer.
 - R1c. **Chỉ dẫn reviewer built-in** yêu cầu hai việc:
@@ -85,8 +85,9 @@ on_fail: { goto: code, max_attempts: 3, feedback: findings }
 Tab Kiểm tra (F03): mỗi reviewer một thẻ: provider/model, verdict, bảng findings (lọc theo mức độ, bấm file:line mở diff tại dòng; finding không có file hiện ở đầu bảng với nhãn "Yêu cầu"). Thẻ có dòng "Ngữ cảnh: yêu cầu + 1 đoạn text + 3 file (2 đưa vào prompt, 1 chỉ đường dẫn)", bấm mở danh sách.
 
 ## 6. Dữ liệu và API
-- `step_runs.output_json = {reviews: [{provider, model, verdict, findingIds}], verdict, context: [{kind, path?, chars, inlined}]}`. Nội dung finding nằm ở bảng `findings` + `finding_occurrences` (02 §10.1), không lặp trong JSON.
+- `step_runs.output_json = {checkedSha, reviews: [{reporter, provider, model, verdict}], verdict, context: [{kind, path?, chars, inlined}]}`. Nội dung finding nằm ở bảng `findings` + `finding_occurrences` (02 §10.1), không lặp trong JSON; finding của một reviewer là các dòng có cùng `reporter`.
 - `step_runs.checked_sha` = commit reviewer đã xem.
+- Query `session.reviews({sessionId, stepRunId?, cursor})`: các lần chạy bước `review`, mới nhất trước, 5 lần mỗi trang (tối đa 20). Mỗi lần có danh sách ngữ cảnh và từng reviewer theo thứ tự khai: provider/model, verdict, finding của reviewer đó. Mức, vị trí và lời của finding là của chính lần báo đó; trạng thái là trạng thái hiện tại.
 
 ## 7. Tiêu chí chấp nhận
 - AC-07-01: Reviewer trả text có khối `{"verdict":"pass"}` trích dẫn trước kết quả thật `fail` → step dùng structured output, kết quả `fail`.

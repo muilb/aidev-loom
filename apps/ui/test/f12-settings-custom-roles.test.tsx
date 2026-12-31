@@ -75,6 +75,7 @@ describe('custom-role-model (T-12-35)', () => {
     expect(definitionOf(item, { chain: null })).toEqual({ id: SEC.id, base: 'reviewer', label: SEC.label, description: 'Soát secret' });
     expect(definitionOf(item, { onUnavailable: 'next' })).toEqual({ ...SEC, onUnavailable: 'next' });
     expect(usesRole({ steps: [{ id: 'a', uses: 'agent', with: { role: 'tester', prompt: 'x' } }] }, 'tester')).toBe(true);
+    expect(usesRole({ steps: [{ id: 'a', uses: 'review', with: { reviewers: [{}, { role: 'tester' }] } }] }, 'tester')).toBe(true);
     expect(usesRole({ steps: [{ id: 'a', uses: 'check', with: { role: 'tester' } }] }, 'tester')).toBe(false);
   });
 });

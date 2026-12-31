@@ -8,8 +8,8 @@ import { decodeUtf8 } from './tree-hash.ts';
 import { pathOidAt } from './tree-read.ts';
 
 export const AIDEV_DIR = '.aidev';
-/** File cấu hình có lệnh chạy trên máy (check `run` / `setup`, guard `run`). */
-export const TRUST_FILES = ['.aidev/checks.yaml', '.aidev/guards.yaml'] as const;
+/** File cấu hình có lệnh chạy trên máy (check `run` / `setup`, guard `run`, `pr.create`). */
+export const TRUST_FILES = ['.aidev/checks.yaml', '.aidev/guards.yaml', '.aidev/project.yaml'] as const;
 /** Workflow project (F05 R3): `.aidev/workflows/*.yaml`, chỉ file nằm trực tiếp trong thư mục. */
 export const WORKFLOWS_DIR = '.aidev/workflows';
 export const MAX_CONFIG_BYTES = 64 * 1024;

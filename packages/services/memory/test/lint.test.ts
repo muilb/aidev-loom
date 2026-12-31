@@ -2,22 +2,11 @@
 import { type MemoryLintIssue, MemoryLintIssueSchema } from '@aidev/contracts';
 import { describe, expect, it, vi } from 'vitest';
 import { lintMemory, lintStore } from '../src/lint.ts';
-import { createTeamSource, MEMORY_STORE_LIMITS, type MemoryTree } from '../src/index.ts';
+import { createTeamSource, MEMORY_STORE_LIMITS } from '../src/index.ts';
+import { AT, DIR, file, HASH, moc, only, type Seed, teamOf } from './helpers/lint.ts';
 
-const DIR = '.aidev/memory/';
-const HASH = 'a'.repeat(40);
-const AT = { root: '/r', configSha: 'c'.repeat(40) };
 // Ghép lúc chạy để secret-scan không báo nhầm.
 const GHP = ['ghp', 'Q7'.repeat(18)].join('_');
-
-interface Seed { type?: string; title?: string; status?: string; paths?: string[]; related?: string[]; supersedes?: string[]; body?: string; dir?: string }
-const file = (id: string, o: Seed = {}) => ({
-  path: `${DIR}${o.dir ?? ''}${id}.md`,
-  text: `---\nid: ${id}\ntitle: ${JSON.stringify(o.title ?? `T ${id}`)}\nsummary: S\ntype: ${o.type ?? 'pitfall'}\nstatus: ${o.status ?? 'active'}\npaths: ${JSON.stringify(o.paths ?? [])}\nrelated: ${JSON.stringify(o.related ?? [])}\nsupersedes: ${JSON.stringify(o.supersedes ?? [])}\n${o.type === 'moc' ? '' : 'sources: [{ pr: 1 }]\n'}---\n${o.body ?? ''}\n`,
-});
-const moc = (id: string, ids: string[], o: Seed = {}) => file(id, { type: 'moc', body: ids.map((i) => `- [[${i}]] — x`).join('\n'), ...o });
-
-const teamOf = (tree: MemoryTree) => createTeamSource({ reader: { treeHash: () => Promise.resolve(HASH), read: () => Promise.resolve(tree) } });
 
 /** Lint đủ đường `team` → lint; `repo` = file ngoài kho. */
 async function lint(files: { path: string; text: string }[], repo: string[] = [], maxWork?: number): Promise<MemoryLintIssue[]> {
@@ -27,7 +16,6 @@ async function lint(files: { path: string; text: string }[], repo: string[] = []
   return issues;
 }
 const short = (issues: MemoryLintIssue[]) => issues.map((i) => [i.severity, i.code, i.unitId, i.field]);
-const only = (issues: MemoryLintIssue[], code: MemoryLintIssue['code']) => issues.filter((i) => i.code === code);
 
 describe('service-memory — lint: lỗi (T-15-13)', () => {
   it('AC-15-28: link `[[khong-ton-tai]]` trong thân, `related`, `supersedes` → lỗi, mỗi trường một lỗi nêu id; link đúng thì không', async () => {
@@ -202,17 +190,6 @@ describe('service-memory — lint: đầu ra và kho xấu (T-15-13)', () => {
     expect(mocs.filter((i) => i.severity === 'error').map((i) => i.message)).toEqual([expect.stringContaining('Chưa kiểm được trang mục lục thiếu mục nào')]);
   }, 30_000);
 
-  it('F15 R21: hàng triệu cặp glob dài của MOC và mục → chạy xong trong hạn, vẫn nhường event loop', async () => {
-    const globs = (first: string, i: number) => Array.from({ length: 20 }, (_, j) => `${first}${'/x'.repeat(230)}${i}-${j}`);
-    const files = [...Array.from({ length: 120 }, (_, i) => moc(`moc-${i}`, [], { paths: globs('a', i) })), ...Array.from({ length: 120 }, (_, i) => file(`muc-${i}`, { paths: globs('b', i) }))];
-    const memory = await teamOf({ files, skipped: [] }).inspect(AT);
-    const start = performance.now();
-    expect(only(await lintMemory(memory, []), 'invalid_format')).toEqual([]);
-    const ms = performance.now() - start;
-    console.log(`lint 5,8 triệu cặp glob: ${ms.toFixed(0)} ms`);
-    expect(ms).toBeLessThan(10_000);
-  }, 60_000);
-
   it('AC-15-28 (T-15-22): repo 100 000 file, 21 glob `**/*.ext` không khớp → kiểm xong trong trần bước, cảnh báo đúng từng glob', async () => {
     const exts = ['ts', 'tsx', 'js', 'json', 'md', 'css', 'go', 'py'];
     const repo = Array.from({ length: 100_000 }, (_, i) => `packages/p${i % 40}/src/m${i % 300}/session-header-component-${i}${i % 3 ? '.test' : ''}.${exts[i % 8]}`);
@@ -223,21 +200,6 @@ describe('service-memory — lint: đầu ra và kho xấu (T-15-13)', () => {
       ['warning', 'paths_no_match', 'mot', 'Không khớp file nào ở commit này (glob chỉ có *, **, ?): **/*.rs, '],
     ]);
   }, 30_000);
-
-  it('F15 R21: kho 1 000 mục, repo 20 000 file → lint dưới 5 s (đo: vài trăm ms)', async () => {
-    const n = 1000;
-    const files = [
-      ...Array.from({ length: 50 }, (_, k) => moc(`moc-${k}`, Array.from({ length: n / 50 }, (_, j) => `muc-${k + j * 50}`), { paths: [`src/m${k}/**`] })),
-      ...Array.from({ length: n }, (_, i) => file(`muc-${i}`, { paths: [`src/m${i % 50}/**`, `**/f${i}.ts`, `src/m${i % 50}/*/f${i}.*`], related: [`muc-${(i + 1) % n}`] })),
-    ];
-    const memory = await teamOf({ files, skipped: [] }).inspect(AT);
-    const repo = Array.from({ length: 20_000 }, (_, i) => `src/m${i % 50}/s${i % 7}/f${i}.ts`);
-    const start = performance.now();
-    expect(await lintMemory(memory, repo)).toEqual([]);
-    const ms = performance.now() - start;
-    console.log(`lint 1 000 mục / 20 000 file: ${ms.toFixed(0)} ms`);
-    expect(ms).toBeLessThan(5000);
-  }, 60_000);
 
   it('F15 R18, R21: chưa có kho → `treeHash` null; kho quá trần → một lỗi có số đo; không đọc được kho hay danh sách file → ném', async () => {
     const files = vi.fn(() => Promise.resolve([]));

@@ -8,7 +8,10 @@ import {
   ClaimProgressSchema, ProjectKeySchema, RepoUrlSchema, SeqSchema, STATION_LIMITS, StationMemberSchema, StationNameSchema,
 } from './station-view.ts';
 
-/** Phiên bản kết nối. Tăng khi đổi bất kỳ schema nào ở đây hoặc ở `station-view.ts`. */
+/**
+ * Phiên bản kết nối. Tăng khi đổi bất kỳ schema nào ở đây hoặc ở `station-view.ts`. Thêm tham số vào đường dẫn thì không phải
+ * tăng, nếu trạm cũ bỏ qua tham số đó mà app vẫn chạy đúng.
+ */
 export const STATION_PROTOCOL = 1;
 /** App gửi phiên bản của mình ở header này trong mọi yêu cầu; khoá máy đi ở `Authorization: Bearer`. */
 export const STATION_PROTOCOL_HEADER = 'x-aidev-station-protocol';
@@ -17,7 +20,14 @@ export const STATION_PATHS = {
   board: (projectId: string) => `/v1/projects/${projectId}/board`,
   /** Giữ mở (Server-Sent Events); `epoch` khác đợt hiện tại → lỗi `epoch_changed`. */
   changes: (projectId: string, epoch: string, after: number) => `/v1/projects/${projectId}/changes?epoch=${epoch}&after=${after}`,
-  cardLog: (cardId: string) => `/v1/cards/${cardId}/log`,
+  /**
+   * Không có `historyAfter`: bình luận và 500 dòng lịch sử mới nhất. Có thì bình luận rỗng, lịch sử là tối đa 500 dòng **ngay sau**
+   * `seq` đó, cũ trước mới sau; app hỏi tiếp từ `seq` cuối cùng nhận được tới khi trạm trả ít hơn 500 dòng.
+   * Trạm cũ bỏ qua tham số, trả bình luận và 500 dòng mới nhất: nhận ra khi có dòng `seq` không lớn hơn số đã hỏi. Khi đó app dừng, và
+   * chỉ biết được 500 dòng mới nhất. Số không phải `SeqSchema` thì ném lỗi ngay ở app.
+   */
+  cardLog: (cardId: string, historyAfter?: number) =>
+    `/v1/cards/${cardId}/log${historyAfter === undefined ? '' : `?historyAfter=${SeqSchema.parse(historyAfter)}`}`,
 } as const;
 
 /** `hello` không kín: trạm bản mới có thêm trường thì app cũ vẫn đọc được phiên bản để nói rõ bên nào cần cập nhật (R33). */

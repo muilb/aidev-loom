@@ -1,18 +1,16 @@
 // `ctx.git` của session có worktree (F10 R4–R6, T-10-09; 02 §4): commit có danh tính dev + trailer, kiểm base đã đổi,
-// push đúng `checkedSha` + PR kèm mục nguồn gốc. Lệnh git ở `adapters/git` qua `SessionGitPort` (engine-host nối), luôn
-// chạy với `gitDir` đã ghim trong `workspace_json`. Event `pushed`, `pr_created`, `base_conflict` ghi ở đây (F13 R1).
+// push đúng `checkedSha` + PR (`pr-delivery.ts`). Lệnh git ở `adapters/git` qua `SessionGitPort` (engine-host nối), luôn
+// chạy với `gitDir` đã ghim trong `workspace_json`. Event ghi ở đây (F13 R1).
 import {
-  BaseConflictPayloadSchema, GitPrOutputSchema, PrCreatedPayloadSchema, PushedPayloadSchema, WorkspacePinSchema,
-  type BaseStatus, type GitGateway, type GitPrOutput, type GitTrailer, type WorkspaceInfo,
+  BaseConflictPayloadSchema, GitPrOutputSchema, PushedPayloadSchema, WorkspacePinSchema,
+  type BaseStatus, type GitGateway, type GitPrOutput, type GitTrailer,
 } from '@aidev/contracts';
 import { eventList } from '../events/fit.ts';
-import type { KernelServices } from '../services.ts';
-import type { SessionRow } from '../session/repo.ts';
 import type { SessionWorktreePort } from '../session/runtime.ts';
-import type { PinnedWorktree, SessionGitPort } from './git-port.ts';
-import { agentTrailers, prBody, readProvenance } from './git-provenance.ts';
+import type { PinnedWorktree } from './git-port.ts';
+import { agentTrailers } from './git-provenance.ts';
 import { policyCheckedSha } from './policy-gate.ts';
-import type { Snapshot } from './snapshot.ts';
+import { createPrDelivery, type PrDeliveryDeps } from './pr-delivery.ts';
 
 /** Lỗi của gateway trước khi gọi adapter; `code` theo nhóm lý do của bước (`config_error` / `workspace_error`). */
 export class GitGatewayError extends Error {
@@ -26,15 +24,9 @@ export class GitGatewayError extends Error {
   }
 }
 
-export interface GitGatewayDeps {
-  services: KernelServices;
+export interface GitGatewayDeps extends PrDeliveryDeps {
   worktrees: SessionWorktreePort;
-  git: SessionGitPort;
-  row: SessionRow;
   stepRunId: string;
-  snap: Snapshot;
-  ws: WorkspaceInfo;
-  signal: AbortSignal;
   onError?: ((err: unknown) => void) | undefined;
 }
 
@@ -46,6 +38,8 @@ export function createGitGateway(d: GitGatewayDeps): GitGateway<BaseStatus, GitP
   };
   const head = () => d.worktrees.readHead(pinned());
   const baseStatusAt = (sha: string) => d.git.baseStatus({ ...pinned(), baseRef: ws.baseRef, baseSha: ws.baseSha, sha, signal: d.signal });
+
+  const deliver = createPrDelivery(d);
 
   return {
     async commit(message) {
@@ -73,7 +67,7 @@ export function createGitGateway(d: GitGatewayDeps): GitGateway<BaseStatus, GitP
       const now = await head();
       if (now !== checkedSha) throw new GitGatewayError('workspace_error', 'head_mismatch', `HEAD ${now} khác checkedSha ${checkedSha} (INV-06), không push`);
       if (row.workspacePinJson === null) throw new GitGatewayError('workspace_error', 'pin_missing', 'Session thiếu workspace_pin_json');
-      const { user } = WorkspacePinSchema.parse(JSON.parse(row.workspacePinJson));
+      const { user, continues } = WorkspacePinSchema.parse(JSON.parse(row.workspacePinJson));
       // R5b: chỉ cảnh báo, không chặn; đọc lỗi → bỏ qua phần base.
       let base: BaseStatus | null = null;
       try {
@@ -82,21 +76,16 @@ export function createGitGateway(d: GitGatewayDeps): GitGateway<BaseStatus, GitP
         if (d.signal.aborted) throw err;
         d.onError?.(err);
       }
-      const body = prBody(readProvenance(services.db, { sessionId: row.id, snap: d.snap, checkedSha, aidevVersion: d.git.appVersion }), base);
-      const pushed = await d.git.push({ ...at, branch: ws.branch, user, checkedSha, lfs: ws.lfs, signal: d.signal });
-      const pr = pushed
-        ? await d.git.createPr({ ...at, branch: ws.branch, user, baseBranch: ws.baseBranch, title: row.title, body, signal: d.signal })
-        : { kind: 'local' as const };
-      const output = GitPrOutputSchema.parse({ kind: pr.kind, ...(pr.url ? { url: pr.url } : {}), pushedSha: checkedSha, ...(base ? { baseStatus: base } : {}) });
+      const done = await deliver(at, { user, continues, checkedSha, base });
+      const output = GitPrOutputSchema.parse({ ...done.output, pushedSha: checkedSha, ...(base ? { baseStatus: base } : {}) });
       services.events.transact((emit) => {
         const sessionId = row.id;
         if (base && base.conflicts.length > 0) {
           // PR đã tạo ở trên: danh sách dài không được làm hỏng bước. Danh sách đủ nằm ở output của bước (`baseStatus`).
           emit({ type: 'base_conflict', actor: 'system', sessionId, payload: BaseConflictPayloadSchema.parse({ aheadBy: base.aheadBy, files: eventList(base.conflicts) }) });
         }
-        if (pushed) emit({ type: 'pushed', actor: 'system', sessionId, payload: PushedPayloadSchema.parse({ branch: ws.branch, sha: checkedSha, lfs: ws.lfs }) });
-        const prPayload = { kind: output.kind, ...(output.url ? { url: output.url } : {}), branch: ws.branch, baseBranch: ws.baseBranch };
-        emit({ type: 'pr_created', actor: 'system', sessionId, payload: PrCreatedPayloadSchema.parse(prPayload) });
+        if (done.pushedTo !== null) emit({ type: 'pushed', actor: 'system', sessionId, payload: PushedPayloadSchema.parse({ branch: done.pushedTo, sha: checkedSha, lfs: ws.lfs }) });
+        done.announce(emit);
       });
       return output;
     },

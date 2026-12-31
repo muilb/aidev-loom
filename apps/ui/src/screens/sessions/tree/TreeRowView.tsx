@@ -4,6 +4,7 @@ import type { Id, ProjectHealth, SessionNode } from '@aidev/contracts';
 import type { TFunction } from 'i18next';
 import { memo } from 'react';
 import { useTranslation } from 'react-i18next';
+import { IconButton } from '../../../components/IconButton.tsx';
 import { tKey } from '../../../i18n/keys.ts';
 import { STATE_LABEL, STATE_SYMBOL, displayState, queueReasonText } from '../common/status.ts';
 import { healthIssues, type TreeRow } from './model.ts';
@@ -96,35 +97,29 @@ function ProjectLabel({ row, actions, active }: { row: ProjectRow; actions: Tree
   return (
     <span className="st-project">
       <span aria-hidden="true">{row.expanded ? '▾' : '▸'}</span>
-      <span className="st-label" title={row.project.path}>
+      <span className="st-label" title={`${row.project.name}\n${row.project.path}`}>
         {row.project.name}
       </span>
       {issues.length > 0 && <HealthBadge row={row} actions={actions} active={active} reasons={issues.map((k) => t(HEALTH_LABEL[k]))} />}
-      <span className="st-hover-actions">
-        <button
-          type="button"
+      <span className="st-actions">
+        <IconButton
+          icon="gear"
           tabIndex={-1}
-          aria-label={t('tree.projectSettings', { name: row.project.name })}
-          title={t('tree.projectSettings', { name: row.project.name })}
+          label={t('tree.projectSettings', { name: row.project.name })}
           onClick={(e) => {
             e.stopPropagation();
             actions.onOpenProjectSettings(id);
           }}
-        >
-          <span aria-hidden="true">⚙</span>
-        </button>
-        <button
-          type="button"
+        />
+        <IconButton
+          icon="plus"
           tabIndex={-1}
-          aria-label={t('tree.newSessionIn', { name: row.project.name })}
-          title={t('tree.newSessionIn', { name: row.project.name })}
+          label={t('tree.newSessionIn', { name: row.project.name })}
           onClick={(e) => {
             e.stopPropagation();
             actions.onNewSession(id);
           }}
-        >
-          <span aria-hidden="true">+</span>
-        </button>
+        />
       </span>
     </span>
   );

@@ -1,8 +1,9 @@
 // Gọi git: execFile qua ProcessRunner (không shell, env allowlist, Job Object), cấu hình an toàn cố định.
 // 02 §14.1, F10 R2/R3, 01 §6.2 (L4). Spike S6 — ADR-006.
+import path from 'node:path';
 import type { BinaryRunRequest } from '@aidev/adapter-process';
 import type { AbortSignalLike, ProcessResult, ProcessRunner, WorkspaceErrorReason } from '@aidev/contracts';
-import { refsMoved } from './ref-view.ts';
+import { refsMoved, viewTimeoutMs } from './ref-view.ts';
 
 export const LOCAL_TIMEOUT_MS = 120_000;
 export const NETWORK_TIMEOUT_MS = 300_000;
@@ -27,13 +28,21 @@ export function assertFullSha(sha: string, what = 'sha'): void {
   if (!isFullSha(sha)) throw new WorkspaceError('git_failed', `${what} không phải sha đầy đủ: ${sha}`);
 }
 
+/** Bản ghi worktree mà git ghi dở làm hỏng lệnh của cả repo (T-10-49); app không chắc là của mình nên không tự xoá. */
+function brokenRecord(cwd: string, stderr: string): string {
+  const dir = /failed to read (.+[\\/]worktrees[\\/][^\\/]+)[\\/]commondir/.exec(stderr)?.[1];
+  if (dir === undefined) return '';
+  const shown = path.resolve(cwd, dir).replace(/[\p{Cc}\p{Cf}\u2028\u2029]/gu, (c) => `⟨U+${(c.codePointAt(0) ?? 0).toString(16).toUpperCase().padStart(4, '0')}⟩`);
+  return ` Thư mục "${shown}" do một lần tạo worktree chưa xong để lại. Chờ một phút rồi thử lại. Vẫn lỗi thì tắt các chương trình git đang chạy và xoá đúng thư mục đó.`;
+}
+
 /** Lệnh git trả exit ≠ 0 (hoặc bị kill). */
 export class GitCommandError extends Error {
   readonly args: readonly string[];
   readonly result: ProcessResult;
-  constructor(args: readonly string[], result: ProcessResult) {
+  constructor(args: readonly string[], result: ProcessResult, cwd = '') {
     const what = result.outcome === 'exited' ? `exit ${result.exitCode}` : result.outcome;
-    super(`git ${args.slice(0, 3).join(' ')} … thất bại (${what}): ${(result.stderr || result.error || '').trim().slice(0, 500)}`);
+    super(`git ${args.slice(0, 3).join(' ')} … thất bại (${what}): ${(result.stderr || result.error || '').trim().slice(0, 500)}${brokenRecord(cwd, result.stderr)}`);
     this.name = 'GitCommandError';
     this.args = args;
     this.result = result;
@@ -143,6 +152,9 @@ export function gitSubcommand(args: readonly string[]): string | undefined {
   return undefined;
 }
 
+/** App đọc một số câu của git (lỗi, chữ trong file `locked`), nên git luôn viết tiếng Anh dù máy đặt ngôn ngữ nào. */
+const GIT_ENV = { LC_MESSAGES: 'C' };
+
 export function createGitClient(o: GitClientOptions): GitClient {
   const prefix = safetyConfig(o.emptyHooksDir, o.extraConfig);
   const envFor = (args: readonly string[]): readonly string[] | undefined => {
@@ -155,11 +167,11 @@ export function createGitClient(o: GitClientOptions): GitClient {
       command: o.gitPath,
       args: [...prefix, ...args],
       cwd,
-      timeoutMs: opts.timeoutMs ?? LOCAL_TIMEOUT_MS,
+      timeoutMs: opts.timeoutMs ?? viewTimeoutMs() ?? LOCAL_TIMEOUT_MS,
       signal: opts.signal,
       maxOutputBytes: opts.maxOutputBytes,
       ...(opts.stdin !== undefined ? { stdin: opts.stdin } : {}),
-      ...(opts.env !== undefined ? { setEnv: opts.env } : {}),
+      setEnv: { ...GIT_ENV, ...opts.env },
       ...(opts.stdoutEncoding !== undefined ? { stdoutEncoding: opts.stdoutEncoding } : {}),
       passEnv: envFor(args),
     };
@@ -167,7 +179,7 @@ export function createGitClient(o: GitClientOptions): GitClient {
       if (REF_WRITERS.has(gitSubcommand(args) ?? '')) refsMoved();
     });
     const ok = opts.okCodes ?? [0];
-    if (res.outcome !== 'exited' || res.exitCode === null || !ok.includes(res.exitCode)) throw new GitCommandError(args, res);
+    if (res.outcome !== 'exited' || res.exitCode === null || !ok.includes(res.exitCode)) throw new GitCommandError(args, res, cwd);
     return res;
   };
   return {

@@ -14,6 +14,8 @@ const FILES = {
   '.aidev/checks.yaml': 'checks: {}\n', '.aidev/project.yaml': 'schema: aidev/project@1\n', '.aidev/workflows/a.yaml': 'id: a\n', '.aidev/workflows/p.md': 'đọc\r\n',
   '.aidev/memory/x/m.md': 'nhớ\n', 'a.txt': '1\n',
 };
+/** File cấu hình có lệnh chạy trên máy trong `FILES`: ca hỏng object nào cũng thử từng file. */
+const TRUSTED = ['.aidev/checks.yaml', '.aidev/project.yaml'] as const;
 const LIMITS = { maxFiles: 100, maxBytes: 1024 * 1024 };
 type Format = 'sha1' | 'sha256';
 
@@ -49,27 +51,32 @@ const READERS: Record<string, (git: GitClient, repo: string, sha: string) => Pro
   pathOidAt: (g, r, s) => pathOidAt(g, r, s, '.aidev/workflows/a.yaml'),
   aidevDiffers: (g, r, s) => aidevDiffers(g, r, s, raw(r, ['rev-parse', 'refs/heads/khac']).toString().trim()),
 };
-/** Object trên đường tới `.aidev/workflows/a.yaml` → các hàm cần đọc nó. */
+const PROJECT_READERS: typeof READERS = {
+  'readFileAt project.yaml': (g, r, s) => readFileAt(g, r, s, '.aidev/project.yaml'),
+  'readTreeFiles project.yaml': (g, r, s) => readTreeFiles(g, r, s, ['.aidev/project.yaml'], LIMITS),
+};
+/** Object trên đường tới `.aidev/workflows/a.yaml` và `.aidev/project.yaml` → các hàm cần đọc nó. */
 const LEVELS: [string, string, 'commit' | 'tree' | 'blob', string[]][] = [
   ['commit', '', 'commit', Object.keys(READERS)],
   ['tree gốc', ':', 'tree', Object.keys(READERS)],
   ['tree .aidev', ':.aidev', 'tree', Object.keys(READERS).filter((r) => r !== 'aidevDiffers')],
   ['tree con', ':.aidev/workflows', 'tree', Object.keys(READERS).filter((r) => r !== 'aidevDiffers')],
   ['blob', ':.aidev/workflows/a.yaml', 'blob', ['readConfigTree', 'readFileAt', 'readTreeFiles', 'readPathsAt']],
+  ['blob project.yaml', ':.aidev/project.yaml', 'blob', ['readConfigTree', ...Object.keys(PROJECT_READERS)]],
 ];
 
-/** Repo có commit thứ hai (`khac`) mà mọi object trên đường tới workflow đều khác commit đầu. */
+/** Repo có commit thứ hai (`khac`) mà mọi object trên đường tới workflow và `project.yaml` đều khác commit đầu. */
 async function pair(format: Format) {
   const t = await repoOf(FILES, format);
   await t.git.run(t.repo, ['checkout', '-q', '-b', 'khac']);
-  write(t.repo, { '.aidev/workflows/a.yaml': 'id: b\n', '.aidev/workflows/b.yaml': 'id: c\n' });
+  write(t.repo, { '.aidev/workflows/a.yaml': 'id: b\n', '.aidev/workflows/b.yaml': 'id: c\n', '.aidev/project.yaml': 'schema: aidev/project@1\npr: {}\n' });
   await t.git.run(t.repo, ['add', '-A']);
   await t.git.run(t.repo, ['commit', '-q', '-m', 'khác']);
   return t;
 }
 
 const problemOf = async (name: string, repo: string, sha: string): Promise<unknown> => {
-  const got = await READERS[name]?.(makeKit().git, repo, sha).catch((e: unknown) => e);
+  const got = await { ...READERS, ...PROJECT_READERS }[name]?.(makeKit().git, repo, sha).catch((e: unknown) => e);
   // `readPathsAt` trả lỗi theo từng file khi chỉ nội dung file hỏng.
   const one = got instanceof Map ? (got.get('.aidev/workflows/a.yaml') as { error?: unknown }) : undefined;
   return one ? one.error : got;
@@ -79,7 +86,7 @@ describe('đọc ở commit đã chốt: object phải đúng mã băm', { timeo
   it.each([['sha1', 'rời'], ['sha1', 'pack'], ['sha256', 'rời'], ['sha256', 'pack']] as const)('INV-21: %s, object %s: nội dung khác, hỏng hay thiếu ở từng cấp → báo kho git hỏng; trả lại thì đọc được', async (format, form) => {
     const t = await pair(format);
     const whole = await readConfigTree(makeKit().git, t.repo, t.sha);
-    expect(whole).toMatchObject({ sha: t.sha, workflows: [{ path: '.aidev/workflows/a.yaml', text: 'id: a\n' }], texts: [{ path: '.aidev/checks.yaml', text: 'checks: {}\n' }] });
+    expect(whole).toMatchObject({ sha: t.sha, workflows: [{ path: '.aidev/workflows/a.yaml', text: 'id: a\n' }], texts: TRUSTED.map((p) => ({ path: p, text: FILES[p] })) });
     let time = 0;
     for (const [level, at, type, readers] of LEVELS) {
       const oid = t.oid(`${t.sha}${at}`);
@@ -164,31 +171,38 @@ describe('đọc ở commit đã chốt: object phải đúng mã băm', { timeo
     const big = `# ${'x'.repeat(70 * 1024)}\n`;
     const t = await repoOf({ ...FILES, '.aidev/guards.yaml': big });
     const c = counted();
-    expect(await readConfigTree(c.git, t.repo, t.sha)).toMatchObject({ tooLarge: ['.aidev/guards.yaml'], texts: [{ path: '.aidev/checks.yaml' }] });
+    expect(await readConfigTree(c.git, t.repo, t.sha)).toMatchObject({ tooLarge: ['.aidev/guards.yaml'], texts: TRUSTED.map((p) => ({ path: p })) });
     expect(await readFileAt(c.git, t.repo, t.sha, '.aidev/guards.yaml')).toEqual({ tooLarge: true, size: big.length });
     const limits = { ...LIMITS, maxBytes: 1000 };
     expect(await readTreeFiles(c.git, t.repo, t.sha, ['.aidev'], limits)).toMatchObject({ tooLarge: { files: 6 } });
     expect(await readTreeFiles(c.git, t.repo, t.sha, ['.aidev'], { ...limits, maxFileBytes: 1000 })).toMatchObject({ skipped: [{ path: '.aidev/guards.yaml', kind: 'too_large' }] });
-    const blob = t.oid('HEAD:.aidev/checks.yaml');
-    putLoose(t.objects, blob, 'blob', Buffer.from(big));
+    const large = await repoOf({ ...FILES, '.aidev/project.yaml': big });
+    expect(await readConfigTree(large.git, large.repo, large.sha)).toMatchObject({ tooLarge: ['.aidev/project.yaml'], texts: [{ path: '.aidev/checks.yaml' }] });
     const fresh = () => makeKit().git;
-    for (const read of [
-      () => readConfigTree(fresh(), t.repo, t.sha), () => readFileAt(fresh(), t.repo, t.sha, '.aidev/checks.yaml'),
-      () => readTreeFiles(fresh(), t.repo, t.sha, ['.aidev'], { ...LIMITS, maxFileBytes: 1000 }), () => readTreeFiles(fresh(), t.repo, t.sha, ['.aidev/checks.yaml'], limits),
-    ]) await expect(read()).rejects.toBeInstanceOf(RepoObjectError);
-    expect((await readPathsAt(fresh(), t.repo, t.sha, ['.aidev/checks.yaml', '.aidev/project.yaml'], 100)).get('.aidev/project.yaml')).toMatchObject({ bytes: 24 });
-    expect((await readPathsAt(fresh(), t.repo, t.sha, ['.aidev/checks.yaml'], 100)).get('.aidev/checks.yaml')).toMatchObject({ problem: 'missing_blob' });
+    for (const [file, other] of [TRUSTED, [TRUSTED[1], TRUSTED[0]]] as const) {
+      const blob = t.oid(`HEAD:${file}`);
+      putLoose(t.objects, blob, 'blob', Buffer.from(big));
+      for (const read of [
+        () => readConfigTree(fresh(), t.repo, t.sha), () => readFileAt(fresh(), t.repo, t.sha, file),
+        () => readTreeFiles(fresh(), t.repo, t.sha, ['.aidev'], { ...LIMITS, maxFileBytes: 1000 }), () => readTreeFiles(fresh(), t.repo, t.sha, [file], limits),
+      ]) await expect(read(), file).rejects.toBeInstanceOf(RepoObjectError);
+      expect((await readPathsAt(fresh(), t.repo, t.sha, [file, other], 100)).get(other)).toMatchObject({ bytes: FILES[other].length });
+      expect((await readPathsAt(fresh(), t.repo, t.sha, [file], 100)).get(file)).toMatchObject({ problem: 'missing_blob' });
+      putLoose(t.objects, blob, 'blob', Buffer.from(FILES[file]));
+    }
   });
 
   it('INV-21: nội dung đổi giữa lúc hỏi cỡ và lúc đọc → lỗi, không dùng bản đổi', async () => {
     const t = await repoOf();
-    const blob = t.oid('HEAD:.aidev/checks.yaml');
-    for (const body of ['khác\n', 'x'.repeat(100_000)]) {
-      const c = counted((args) => {
-        if (args.includes('--batch') && c.calls.some((a) => a.includes('--batch-check'))) putLoose(t.objects, blob, 'blob', Buffer.from(body));
-      });
-      await expect(readFileAt(c.git, t.repo, t.sha, '.aidev/checks.yaml')).rejects.toBeInstanceOf(RepoObjectError);
-      putLoose(t.objects, blob, 'blob', Buffer.from(FILES['.aidev/checks.yaml']));
+    for (const file of TRUSTED) {
+      const blob = t.oid(`HEAD:${file}`);
+      for (const body of ['khác\n', 'x'.repeat(100_000)]) {
+        const c = counted((args) => {
+          if (args.includes('--batch') && c.calls.some((a) => a.includes('--batch-check'))) putLoose(t.objects, blob, 'blob', Buffer.from(body));
+        });
+        await expect(readFileAt(c.git, t.repo, t.sha, file), file).rejects.toBeInstanceOf(RepoObjectError);
+        putLoose(t.objects, blob, 'blob', Buffer.from(FILES[file]));
+      }
     }
   });
 
@@ -203,7 +217,7 @@ describe('đọc ở commit đã chốt: object phải đúng mã băm', { timeo
         throw new GitCommandError(args, { ...res, outcome: 'output_limit', exitCode: null, truncated: true });
       },
     };
-    await expect(readFileAt(stopped, t.repo, t.sha, '.aidev/checks.yaml')).rejects.toBeInstanceOf(RepoObjectError);
+    for (const file of TRUSTED) await expect(readFileAt(stopped, t.repo, t.sha, file), file).rejects.toBeInstanceOf(RepoObjectError);
   });
 
   it('nhớ theo sha: đọc lại không chạy git, cả khi kho bị đổi sau đó; hai lời gọi cùng lúc đọc một lần; lỗi không nhớ', async () => {
@@ -213,14 +227,16 @@ describe('đọc ở commit đã chốt: object phải đúng mã băm', { timeo
     expect(b).toEqual(a);
     const n = c.calls.length;
     expect(c.calls.filter((x) => x.includes('--batch')).length).toBeLessThanOrEqual(5);
-    const blob = t.oid('HEAD:.aidev/checks.yaml');
-    putLoose(t.objects, blob, 'blob', Buffer.from('khác\n'));
-    expect(await readConfigTree(c.git, t.repo, t.sha)).toEqual(a);
-    expect(c.calls).toHaveLength(n);
-    const late = counted();
-    await expect(readConfigTree(late.git, t.repo, t.sha)).rejects.toBeInstanceOf(RepoObjectError);
-    putLoose(t.objects, blob, 'blob', Buffer.from(FILES['.aidev/checks.yaml']));
-    expect(await readConfigTree(late.git, t.repo, t.sha)).toEqual(a);
+    for (const file of TRUSTED) {
+      const blob = t.oid(`HEAD:${file}`);
+      putLoose(t.objects, blob, 'blob', Buffer.from('khác\n'));
+      expect(await readConfigTree(c.git, t.repo, t.sha)).toEqual(a);
+      expect(c.calls).toHaveLength(n);
+      const late = counted();
+      await expect(readConfigTree(late.git, t.repo, t.sha), file).rejects.toBeInstanceOf(RepoObjectError);
+      putLoose(t.objects, blob, 'blob', Buffer.from(FILES[file]));
+      expect(await readConfigTree(late.git, t.repo, t.sha)).toEqual(a);
+    }
   });
 
   it('tree đúng mã băm mà không hợp lệ (hai mục cùng tên, tên có dấu gạch chéo, mục trỏ tới object khác loại) → lỗi', async () => {

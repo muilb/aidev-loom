@@ -32,6 +32,14 @@ describe('workflowContent (T-05-11)', () => {
     expect(none.files).toHaveLength(1);
   });
 
+  it('T-07-02, INV-21: criteria_file của bước review cũng phải tin cậy; đổi nội dung thì đổi mã', async () => {
+    const w = wf([agent('a', { prompt: 'x' }), { id: 'r', uses: 'review', with: { criteria_file: 'tieu-chi.md' } }]);
+    const files = async (s: string) => (await content(w, { 'tieu-chi.md': blob('tieu-chi.md', s) })).files.slice(1);
+    expect(await files('A')).toEqual([{ kind: 'prompt', path: `${DIR}tieu-chi.md`, sha256: hash('A') }]);
+    expect(await files('B')).toEqual([{ kind: 'prompt', path: `${DIR}tieu-chi.md`, sha256: hash('B') }]);
+    expect((await content(w, {})).files[1]?.sha256).toBeNull();
+  });
+
   it('S4: UTF-8 chặt, giữ BOM và ký tự ẩn; thiếu byte so với cỡ → read_failed; cổng không trả kết quả → read_failed', async () => {
     expect(await one(blob('a.md', '\ufeffx\u200b\r\n'))).toMatchObject({ status: 'complete', text: '\ufeffx\u200b\r\n', bytes: 9 });
     for (const bad of [[0xff], [0xc0, 0xaf], [0xed, 0xa0, 0x80], [0x61, 0xe1, 0xba]]) expect(await one(blob('a.md', bad)), String(bad)).toEqual({ promptFile: 'a.md', status: 'unreadable', problem: 'not_utf8' });

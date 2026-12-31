@@ -7,6 +7,7 @@ import { e2eDeps } from './e2e-deps.ts';
 import { type Engine, type EngineOptions, startEngine } from './engine.ts';
 import { createProviders } from './providers.ts';
 import { safeMessage } from './router.ts';
+import { type StationKeyChannel, type StationKeyPort, stationKeyChannel } from './station-key.ts';
 import { defaultEngineGit } from './runtime.ts';
 import { builtInWorkflowsDir } from './workflows.ts';
 import { type ElectronPortLike, electronPortTransport } from './transports.ts';
@@ -26,6 +27,8 @@ export interface UtilityOptions {
   /** Ghi đè tuỳ chọn engine (test: `dbFile: ':memory:'`, timers giả). */
   engine?: Partial<Omit<EngineOptions, 'aidevHome' | 'keyring'>>;
   now?: () => number;
+  /** Nhận cổng khoá trạm sau `init` (test). */
+  onStationKey?: (port: StationKeyPort) => void;
 }
 
 function errorCode(err: unknown): string {
@@ -61,6 +64,7 @@ export function runUtilityProcess(parent: ParentPortLike, opts: UtilityOptions =
   const onError = opts.onError ?? (() => {});
   const now = opts.now ?? Date.now;
   let engine: Engine | null = null;
+  let stationKey: StationKeyChannel | null = null;
   let startup: Promise<void> | null = null;
 
   const fatal = (err: unknown) =>
@@ -74,9 +78,11 @@ export function runUtilityProcess(parent: ParentPortLike, opts: UtilityOptions =
       return;
     }
     const { aidevHome, keyring, forkedAt } = parsed.data;
+    stationKey = stationKeyChannel(parsed.data.stationKey, (m) => parent.postMessage(m));
+    opts.onStationKey?.(stationKey);
     try {
       const deps = await runtimeDeps(parsed.data, opts.engine, onError, () => engine);
-      engine = startEngine({ ...opts.engine, ...deps, aidevHome, keyring, onError });
+      engine = startEngine({ ...opts.engine, ...deps, aidevHome, keyring, stationKey, onError });
     } catch (err) {
       return fatal(err);
     }
@@ -88,6 +94,7 @@ export function runUtilityProcess(parent: ParentPortLike, opts: UtilityOptions =
   function control(data: unknown): void {
     const msg = MainControlSchema.safeParse(data);
     if (!msg.success || !engine) return onError(new Error('engine-host: thông điệp điều khiển không hợp lệ'));
+    if (msg.data.type === 'station_key') return stationKey?.onResult(msg.data);
     if (msg.data.type === 'shutdown') {
       engine.close();
       engine = null;

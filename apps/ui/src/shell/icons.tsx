@@ -13,6 +13,8 @@ const PATHS: Record<ScreenId, string> = {
   memory: 'M7 3h12v14H7zM4 7v14h12',
   // danh sách có dấu
   audit: 'M9 6h11M9 12h11M9 18h11M4 6h1M4 12h1M4 18h1',
+  // ba cột thẻ
+  board: 'M4 5h4v14H4zM10 5h4v9h-4zM16 5h4v11h-4z',
   // chuông
   needsYou: 'M6 17V11a6 6 0 0 1 12 0v6l2 2H4zM10 21h4',
   // bánh răng (giản lược)
@@ -21,13 +23,20 @@ const PATHS: Record<ScreenId, string> = {
 
 /** Cửa sổ có thanh tiêu đề: "Cửa sổ chính" trên thanh icon của cửa sổ project (F16 R27). */
 const MAIN_WINDOW = 'M3 5h18v14H3zM3 9h18';
+const BUTTON_PATHS = {
+  plus: 'M12 5v14M5 12h14',
+  // bánh răng tám răng, rõ hơn icon `settings` ở cỡ nhỏ
+  gear: 'M10.4 5.2L10.7 2.5L13.3 2.5L13.6 5.2L15.7 6.1L17.8 4.3L19.7 6.2L17.9 8.3L18.8 10.4L21.5 10.7L21.5 13.3L18.8 13.6L17.9 15.7L19.7 17.8L17.8 19.7L15.7 17.9L13.6 18.8L13.3 21.5L10.7 21.5L10.4 18.8L8.3 17.9L6.2 19.7L4.3 17.8L6.1 15.7L5.2 13.6L2.5 13.3L2.5 10.7L5.2 10.4L6.1 8.3L4.3 6.2L6.2 4.3L8.3 6.1zM12 9a3 3 0 1 0 0 6a3 3 0 1 0 0-6',
+};
 
 export const ScreenIcon = ({ screen }: { screen: ScreenId }) => <Icon d={PATHS[screen]} />;
 export const MainWindowIcon = () => <Icon d={MAIN_WINDOW} />;
+/** Icon của `IconButton`. */
+export const ButtonIcon = ({ name }: { name: keyof typeof BUTTON_PATHS }) => <Icon d={BUTTON_PATHS[name]} size={18} />;
 
-function Icon({ d }: { d: string }) {
+function Icon({ d, size = 20 }: { d: string; size?: number }) {
   return (
-    <svg className="shell-icon" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false">
+    <svg className="shell-icon" viewBox="0 0 24 24" width={size} height={size} aria-hidden="true" focusable="false">
       <path d={d} fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
     </svg>
   );

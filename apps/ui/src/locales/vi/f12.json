@@ -69,7 +69,8 @@
       "kind": {
         "check.run": "check {{name}}:",
         "check.setup": "check {{name}} (setup):",
-        "guard.run": "guard {{name}}:"
+        "guard.run": "guard {{name}}:",
+        "pr.create": "lệnh tạo PR:"
       },
       "source": {
         "team": "Nguồn: bản nhóm trên origin",
@@ -144,7 +145,11 @@
       "confirm": "Gỡ {{name}} khỏi app? Repo và worktree không bị xoá; session cũ vẫn xem được.",
       "unsaved": "Có thay đổi chưa lưu sẽ mất.",
       "unsavedInWindow": "Cửa sổ riêng của project này còn thay đổi chưa lưu. Gỡ thì cửa sổ đó đóng và thay đổi sẽ mất.",
-      "yes": "Gỡ"
+      "unsavedInMain": "Cửa sổ chính còn thay đổi chưa lưu của project này. Gỡ thì thay đổi đó sẽ mất.",
+      "yes": "Gỡ",
+      "gone": "Project này đã được gỡ khỏi app từ trước.",
+      "noKey": "Chưa gỡ được project vì app không dùng được khoá audit. Xem Settings › Bảo mật.",
+      "failed": "Chưa gỡ được project (mã {{code}}). Bạn có thể thử lại hoặc huỷ."
     },
     "agent": {
       "intro": "Agent thực tế cho từng vai trò khi tạo session trong project này.",
@@ -334,7 +339,76 @@
       "result": "Kết quả self-test",
       "resultAt": "Kết quả trên HEAD {{sha}}.",
       "headDiffers": "Commit cấu hình là {{sha}}: session mới vẫn dùng check ở commit cấu hình.",
-      "noResults": "Không có check nào để chạy ở HEAD."
+      "noResults": "Không có check nào để chạy ở HEAD.",
+      "draft": {
+        "title": "Đề xuất checks.yaml",
+        "propose": "Đề xuất từ repo",
+        "hint": "App đọc các file ở gốc repo tại commit cấu hình rồi soạn sẵn nội dung file. Không chạy lệnh nào, không ghi vào repo.",
+        "reading": "Đang đọc repo…",
+        "proposeError": "Không đề xuất được (mã {{code}}).",
+        "next": "Soạn từ commit {{sha}}. Xem và sửa, rồi lưu vào thư mục repo hoặc sao chép nội dung.",
+        "yaml": "Nội dung checks.yaml",
+        "checkError": "Không kiểm được bản nháp (mã {{code}}).",
+        "errors": "Bản nháp có {{count}} lỗi.",
+        "line": "Dòng {{line}}",
+        "noChecks": "Bản nháp chưa có check nào.",
+        "commands": "Lệnh sẽ chạy",
+        "source": "Nguồn",
+        "edited": "bạn sửa",
+        "notes": "Ghi chú",
+        "note": {
+          "no_test_script": "Repo chưa có lệnh test.",
+          "no_lockfile": "Repo chưa có lockfile, kết quả cài có thể khác giữa các lần.",
+          "multiple_lockfiles": "Repo có nhiều lockfile. App chọn theo thứ tự pnpm, yarn, npm.",
+          "maven_over_gradle": "Repo có cả pom.xml và gradlew.bat. App chọn pom.xml.",
+          "multiple_solutions": "Repo có nhiều file .sln hoặc .slnx nên app không đề xuất lệnh .NET. Bạn tự thêm nếu cần.",
+          "file_skipped": "App bỏ qua một số file quá lớn hoặc không đọc được.",
+          "unrecognized": "App chưa nhận ra loại repo này."
+        },
+        "tooLarge": "Bản nháp lớn hơn {{kb}} KB nên app không kiểm được. Rút ngắn rồi thử lại."
+      },
+      "stop": "Dừng",
+      "stopping": "Đang dừng…",
+      "stopError": "Không dừng được (mã {{code}}).",
+      "save": {
+        "button": "Lưu vào thư mục repo",
+        "hint": "App tạo file .aidev/checks.yaml trong thư mục repo, không ghi đè và không commit.",
+        "saving": "Đang lưu…",
+        "refused": {
+          "draft_changed": "Chưa ghi gì: bản nháp vừa đổi. Xem lại rồi lưu.",
+          "checks_exists": "Chưa ghi gì: thư mục repo đã có .aidev/checks.yaml. File đó vẫn nguyên.",
+          "checks_dir_linked": "Chưa ghi gì: .aidev trong thư mục repo là liên kết hoặc là một file, không phải thư mục thường. Đổi lại thành thư mục thường rồi lưu.",
+          "draft_invalid": "Chưa ghi gì: bản nháp có lỗi hoặc chưa có check nào."
+        },
+        "error": "Không lưu được (mã {{code}})."
+      },
+      "steps": {
+        "title": "Ba việc còn lại",
+        "intro": "Thư mục repo đã có .aidev/checks.yaml, nhưng commit cấu hình chưa có. Session chỉ dùng file này sau khi bạn làm xong:",
+        "commit": "Commit file .aidev/checks.yaml.",
+        "base": "Đưa commit đó vào branch base của nhóm (thường qua PR).",
+        "fetch": "Bấm Fetch lại ở tab Tổng quan.",
+        "trust": "Sau đó project cần tin cậy lại, vì có lệnh mới.",
+        "local": "Muốn thử trước khi vào branch base: commit vào một branch local, rồi tạo session với base là branch đó."
+      },
+      "trial": {
+        "options": "Tuỳ chọn của {{command}}",
+        "noSettings": "Bản aidev này chưa cho xem đủ thiết lập của lệnh nên chưa chạy thử được.",
+        "run": "Chạy thử",
+        "title": "Chạy thử bản nháp?",
+        "warn": "Các lệnh này sẽ chạy trên máy bạn, trong một worktree tạm. App chỉ chạy lần này và không ghi nhớ là đã tin cậy.",
+        "repoFile": "Chạy file của repo:",
+        "repoScript": "Chạy script của repo:",
+        "repoCode": "Kiểm tra nào cũng chạy code của repo ở commit {{sha}}.",
+        "running": "Đang chạy thử…",
+        "conflict": "Bản nháp hoặc commit cấu hình vừa đổi nên chưa chạy lệnh nào. Xem lại rồi bấm Chạy thử.",
+        "error": "Không chạy thử được (mã {{code}}).",
+        "result": "Kết quả chạy thử",
+        "resultAt": "Kết quả chạy thử ở commit {{sha}}.",
+        "stale": "Bản nháp đã sửa sau lần chạy này.",
+        "envError": "{{names}}: lỗi của máy (thiếu chương trình hoặc môi trường hỏng), không phải lỗi của bản nháp.",
+        "notRun": "Chưa chạy: {{names}}."
+      }
     },
     "team": {
       "locked": "Nhóm quy định.",
@@ -936,12 +1010,19 @@
       "agent": "Agent",
       "jev": "Jev",
       "limits": "Giới hạn",
-      "security": "Bảo mật"
+      "security": "Bảo mật",
+      "station": "Trạm"
     },
     "saved": "Đã lưu.",
     "saving": "Đang lưu…",
     "saveError": "Không lưu được (mã {{code}}).",
     "loadError": "Không đọc được cài đặt (mã {{code}}).",
+    "licenses": {
+      "title": "Giấy phép thư viện",
+      "hint": "Giấy phép của các thư viện và phần mềm đi kèm app.",
+      "open": "Mở thư mục giấy phép",
+      "error": "Không mở được thư mục ({{code}})."
+    },
     "general": {
       "display": "Hiển thị",
       "language": "Ngôn ngữ giao diện",
@@ -1339,6 +1420,7 @@
   },
   "workflowTrust": {
     "intro": "Workflow này là dữ liệu của repo: nó quyết định agent làm gì và với quyền nào trên máy bạn. Đọc hết cấu hình, các bước, prompt và file lệnh dưới đây trước khi tin cậy.",
+    "introUser": "Workflow này của bạn khác bản app lưu hay bạn xác nhận gần nhất, ví dụ vì file được sửa ngoài app. Nó quyết định agent làm gì và với quyền nào trên máy bạn. Đọc hết cấu hình, các bước, prompt và file lệnh dưới đây trước khi tin cậy.",
     "title": "Tin cậy workflow",
     "commit": "Commit đã đọc:",
     "settings": "Cấu hình chung",
@@ -1381,7 +1463,6 @@
     "commands": "File lệnh mà prompt gọi",
     "sanitized": "Đây là bản đã làm sạch, đúng chữ sẽ chạy; khác file trong repo.",
     "truncated": "File quá lớn nên chỉ hiện phần đầu; chưa tin cậy được workflow này.",
-    "hiddenCount": "Có {{count}} ký tự ẩn hoặc ký tự đảo chiều, hiện thành ⟨U+…⟩ có màu.",
     "fileTrust": {
       "trusted": "Đã tin cậy",
       "changed": "Khác bản đã tin cậy",
@@ -1398,16 +1479,10 @@
       "ambiguous": "Tên lệnh ra nhiều file, hoặc trùng tên một skill.",
       "dropped": "File lệnh bị bỏ khi làm sạch (tên không an toàn, symlink, frontmatter hỏng hoặc không phải UTF-8)."
     },
-    "hidden": {
-      "bidi": "Ký tự đổi hướng chữ",
-      "zeroWidth": "Ký tự không độ rộng",
-      "cr": "Ký tự CR đứng riêng (xuống dòng với agent)",
-      "control": "Ký tự điều khiển",
-      "other": "Ký tự định dạng hoặc ký tự vô hình"
-    },
     "notTrustable": "Có prompt hoặc file lệnh không hiện đủ nên chưa tin cậy được workflow này.",
     "trusted": "Workflow này đã được tin cậy đúng nội dung đang hiện.",
     "replaces": "Workflow này trùng id với bản {{source}} “{{title}}” ({{id}}). Session mới của project này sẽ chạy bản của project thay cho bản {{source}}.",
+    "replacesUser": "Workflow này trùng id với bản {{source}} “{{title}}” ({{id}}). Session mới sẽ chạy bản của bạn thay cho bản {{source}}, trừ khi project có bản riêng.",
     "read": "Tôi đã đọc hết cấu hình, các bước, prompt và file lệnh trên",
     "trust": "Tin cậy workflow này",
     "back": "Quay lại",

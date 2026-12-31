@@ -1,5 +1,5 @@
-// Thanh trạng thái (F16 R7, R8): Slot · từng Provider · Giới hạn tốc độ (khi có) · Jev (theo project đang chọn,
-// `jev.ts`) · Mức cô lập · Project đang chọn. Mỗi mục là nút mở đúng nơi. Slot / Cần bạn theo topic (gộp ≤ 10 lần/s); còn lại là query, làm mới
+// Thanh trạng thái (F16 R7, R8): Slot · từng Provider · Giới hạn tốc độ (khi có) · Jev (theo project đang hiện,
+// `jev.ts`) · Mức cô lập · Project đang chọn; ở màn Bảng việc là project của bảng (`shownProjectId`). Mỗi mục là nút mở đúng nơi. Slot / Cần bạn theo topic (gộp ≤ 10 lần/s); còn lại là query, làm mới
 // theo event (không poll). Cửa sổ < 800 px: chỉ Slot, Cần bạn và ⚠ (R15).
 import type { ApprovalsTopicEvent, Project, SlotsTopicEvent } from '@aidev/contracts';
 import { useQuery } from '@tanstack/react-query';
@@ -10,6 +10,7 @@ import { useEngine } from '../../engine/EngineProvider.tsx';
 import type { ScreenId } from '../../screens/ids.ts';
 import { useShell, type ScreenTarget, type ShellApi } from '../context.tsx';
 import { navigateTarget, windowNavBridge } from '../window-bridge.ts';
+import { shownProjectId } from '../screen-project/useScreenProject.ts';
 import { hasRateLimit, rateLimited, relativeAgo } from './format.ts';
 import { useJevStatus, type JevStatus } from './jev.ts';
 import { SlotItem } from './SlotItem.tsx';
@@ -46,7 +47,7 @@ function ProjectLabel({ project, warn, now }: { project: Project; warn: boolean;
     <>
       {project.name}
       {project.baseBranch ? ` · ${project.baseBranch} ` : ' · '}
-      {project.lastFetchAt ? relativeAgo(project.lastFetchAt, now, i18n.language) : t('statusBar.neverFetched')}
+      {project.lastFetchAt ? <span data-volatile>{relativeAgo(project.lastFetchAt, now, i18n.language)}</span> : t('statusBar.neverFetched')}
       {warn ? <WarnMark label={t('statusBar.projectWarning')} /> : null}
     </>
   );
@@ -117,12 +118,13 @@ export function StatusBar() {
   const isolation = useQuery({ queryKey: ['isolation.status'], queryFn: () => engine.call('isolation.status', {}) });
   const projects = useQuery({ queryKey: ['projects.list'], queryFn: () => engine.call('projects.list', {}) });
 
+  const shownId = shownProjectId(shell, projects.data?.items.map((i) => i.project));
   const compact = shell.layout === 'compact';
   const providerItems = providers.data?.items ?? [];
   // Đồng hồ chỉ chạy khi có gì cần đếm (429, "x phút trước").
-  const now = useNow(1000, !compact && (hasRateLimit(slots, providerItems) || shell.selectedProjectId !== null));
+  const now = useNow(1000, !compact && (hasRateLimit(slots, providerItems) || shownId !== null));
   const limited = rateLimited(slots, providerItems, now);
-  const project = projects.data?.items.find((p) => p.project.id === shell.selectedProjectId)?.project;
+  const project = projects.data?.items.find((p) => p.project.id === shownId)?.project;
   const warn = project ? Object.values(project.health).some(Boolean) : false;
 
   const fallbackKill = isolation.data?.treeKill === 'taskkill';

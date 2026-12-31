@@ -2,24 +2,14 @@
 // `readConfigTree`, không đọc working tree, không fetch) + parse YAML, đưa object cho `service-workflow-catalog`. Danh mục nhiều
 // nguồn của engine dựng ở đây, một bản cho cả `workflow.*` lẫn session (T-05-12): bản xem trước là bản sẽ chạy.
 import { AIDEV_DIR, commitOf, MAX_CONFIG_BYTES, readConfigTree } from '@aidev/adapter-git';
-import type { Db, WorkflowSkipped } from '@aidev/contracts';
+import type { Db } from '@aidev/contracts';
 import { configRef } from '@aidev/service-config';
 import { createProjectStore } from '@aidev/service-project';
 import {
-  createLayeredCatalog, createWorkflowCatalog, type LayeredCatalog, type ProjectWorkflowSource, type WorkflowFile, type WorkflowSourcePort,
+  createLayeredCatalog, createWorkflowCatalog, type LayeredCatalog, type ProjectWorkflowSource, type UserWorkflowSource, type WorkflowSourcePort,
 } from '@aidev/service-workflow-catalog';
-import { parse, YAMLParseError } from 'yaml';
+import { parseWorkflowText } from '@aidev/service-workflow-library';
 import type { EngineGit } from './runtime.ts';
-
-/** Lý do chỉ có số dòng: message của `yaml` trích nội dung file. `logLevel: 'error'`: cảnh báo YAML không in ra tiến trình. */
-function parseWorkflow(file: string, text: string): WorkflowFile | WorkflowSkipped {
-  try {
-    return { file, data: parse(text, { logLevel: 'error' }) as unknown };
-  } catch (err) {
-    const line = err instanceof YAMLParseError ? err.linePos?.[0].line : undefined;
-    return { file, reason: 'invalid', message: line === undefined ? 'YAML không đọc được' : `YAML không đọc được (dòng ${line})` };
-  }
-}
 
 export function projectWorkflowSource({ git, db }: { git: EngineGit; db: Db }): ProjectWorkflowSource {
   const store = createProjectStore(db);
@@ -34,7 +24,7 @@ export function projectWorkflowSource({ git, db }: { git: EngineGit; db: Db }): 
       const row = store.getActive(projectId);
       const tree = row ? await readConfigTree(git.git, row.path, sha) : null;
       if (!tree) return null;
-      const parsed = tree.workflows.map((w) => parseWorkflow(w.path, w.text));
+      const parsed = tree.workflows.map((w) => parseWorkflowText(w.path, w.text));
       const tooLarge = tree.tooLarge.filter((f) => f.startsWith(`${AIDEV_DIR}/workflows/`));
       return {
         files: parsed.filter((p) => 'data' in p),
@@ -50,13 +40,15 @@ export interface EngineCatalogDeps {
   workflows?: WorkflowSourcePort | undefined;
   /** Xem `LayeredCatalogDeps.projectInSessions`; vắng = tắt (`startEngine` luôn truyền, mặc định bật). */
   projectInSessions?: boolean | undefined;
+  /** Thư mục workflow của người dùng (`userWorkflows`). */
+  user?: UserWorkflowSource | undefined;
   onError?: ((err: unknown) => void) | undefined;
 }
 
-export function engineCatalog({ db, git, workflows, projectInSessions, onError }: EngineCatalogDeps): LayeredCatalog {
+export function engineCatalog({ db, git, workflows, projectInSessions, user, onError }: EngineCatalogDeps): LayeredCatalog {
   const report = (what: string) => (file: string, message: string) => onError?.(new Error(`engine-host: workflow ${file}${what}: ${message}`));
   const log = { onInvalid: report(' bị bỏ qua'), onWarning: report(', cảnh báo') };
   return createLayeredCatalog(createWorkflowCatalog({ ...log, ...(workflows ? { source: workflows } : {}) }), {
-    ...log, projectInSessions: projectInSessions === true, ...(git ? { project: projectWorkflowSource({ git, db }) } : {}),
+    ...log, projectInSessions: projectInSessions === true, userInSessions: user !== undefined, ...(user ? { user } : {}), ...(git ? { project: projectWorkflowSource({ git, db }) } : {}),
   });
 }
