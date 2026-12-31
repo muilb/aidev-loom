@@ -4,7 +4,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { DecisionAsk } from '@aidev/contracts';
 import { EVAL_POINTS } from '@aidev/service-decisions';
-import { scopeDriftOf } from '@aidev/steps';
+import { scopeDriftOf, stillOpen } from '@aidev/steps';
 import { describe, expect, it } from 'vitest';
 import { parseEvalDataset } from '../src/decide-eval.ts';
 
@@ -22,6 +22,20 @@ describe('dataset eval (T-14-12)', () => {
     expect(asked?.question).toEqual(EVAL_POINTS['approval.scope_drift']?.question);
     const [example] = parseEvalDataset('approval.scope_drift', JSON.stringify({ expected: true, state: { diff: '+diff', task: 'việc' } }));
     expect(example?.state).toEqual(asked?.state);
+  });
+
+  it('AC-14-15: câu hỏi và state của review.finding_resolved trùng với bước review gửi', async () => {
+    const asked: DecisionAsk[] = [];
+    const ctx = {
+      session: { title: 'việc', request: null }, signal: new AbortController().signal,
+      decide: { ask: (a: DecisionAsk) => (asked.push(a), Promise.resolve({ kind: 'failed' })) },
+    };
+    const finding = { file: 'a.ts', line: 1, severity: 'major', message: 'lỗi' } as const;
+    const diff = 'diff --git a/a.ts b/a.ts\n--- a/a.ts\n+++ b/a.ts\n@@ -1 +1 @@\n-a\n+b';
+    await stillOpen(ctx as unknown as Parameters<typeof stillOpen>[0], [{ id: 'F1', source: 'review', ...finding }], { text: diff, truncated: false });
+    expect(asked[0]?.question).toEqual(EVAL_POINTS['review.finding_resolved']?.question);
+    const [example] = parseEvalDataset('review.finding_resolved', JSON.stringify({ expected: true, state: { task: 'việc', finding, diff } }));
+    expect(example?.state).toEqual(asked[0]?.state);
   });
 
   it('AC-14-15: mọi file evals/decisions/<point>.jsonl đọc được, đủ dòng', () => {

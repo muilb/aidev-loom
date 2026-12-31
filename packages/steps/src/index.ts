@@ -24,6 +24,7 @@ export { evaluatePolicy, needsContent, policyGlob } from './policy/rules.ts';
 export { approvalKindOf, approvalStep, runApprovalStep, SCOPE_DRIFT_THRESHOLD, type ScopeDiffCapable, type ScopeDiffPort, scopeDriftOf, type ScopeDrift } from './approval/index.ts';
 export { contextGlob } from './review/context.ts';
 export { hideLfsPointers } from './review/lfs.ts';
+export { stillOpen } from './review/resolved.ts';
 export { inputStep, runInputStep } from './input/index.ts';
 // F07 (T-07-09).
 export { reviewStep, runReviewStep } from './review/index.ts';
