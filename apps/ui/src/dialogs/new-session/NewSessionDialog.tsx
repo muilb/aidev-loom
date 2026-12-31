@@ -49,6 +49,8 @@ export interface NewSessionDialogProps {
   chatFiles?: readonly AttachmentRef[];
   /** Mở sẵn với một PR đang mở (F10 R17). */
   prUrl?: string;
+  /** Thẻ của PR đó (F17 R21b). */
+  cardId?: string;
   /** Kho nội dung đang nhập; vắng → mỗi lần mở một kho mới. */
   draft?: Draft;
   /** Tạo nền (R8): hộp thoại đóng ngay khi bấm Bắt đầu. Vắng → đóng khi tạo xong. */
@@ -108,11 +110,12 @@ const startShortcut = (submit: () => void) => (e: KeyboardEvent<HTMLFormElement>
 
 type FormProps = Omit<NewSessionDialogProps, 'open' | 'onOpenChange' | 'draft'> & { draft: Draft; onClose(): void; onOpenWorkflowTrust(t: WorkflowTrustTarget): void };
 
-function NewSessionForm({ projectId: projectProp, projectLocked, workflowId: workflowProp, request: requestProp, params: paramsProp, attachments: copied = [], chatFiles = [], prUrl, draft, background, initialError, onCreated, onOpenSecurity, onOpenTrust, onOpenChecks, onOpenWorkflowTrust, onClose }: FormProps) {
+function NewSessionForm({ projectId: projectProp, projectLocked, workflowId: workflowProp, request: requestProp, params: paramsProp, attachments: copied = [], chatFiles = [], prUrl, cardId, draft, background, initialError, onCreated, onOpenSecurity, onOpenTrust, onOpenChecks, onOpenWorkflowTrust, onClose }: FormProps) {
   const ids = useId();
   const history = useRequestHistory();
   const [request, setRequest] = useDraftState(draft, 'request', requestProp ?? '');
-  const pr = useFromPr({ data: useNewSessionData(projectProp, workflowProp, draft), draft, request, setRequest, prUrl, workflowId: workflowProp });
+  const data = useNewSessionData(projectProp, workflowProp, draft);
+  const pr = useFromPr({ data, draft, request, setRequest, prUrl, workflowId: workflowProp, cardId: data.projectId === projectProp ? cardId : undefined });
   const d = pr.data;
   const params = useParamValues(d.workflow, draft, workflowProp !== undefined && paramsProp ? { [workflowProp]: rawParams(paramsProp) } : {});
   const [title, setTitle] = useDraftState(draft, 'title', '');

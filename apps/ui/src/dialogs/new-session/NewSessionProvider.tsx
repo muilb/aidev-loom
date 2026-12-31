@@ -27,6 +27,8 @@ export interface OpenNewSessionOptions {
   chatFiles?: readonly AttachmentRef[];
   /** Mở sẵn với một PR đang mở (F02 R7b, F10 R17). */
   prUrl?: string;
+  /** Thẻ của PR đó: gửi kèm nội dung thẻ và bình luận (F17 R21b). */
+  cardId?: string;
 }
 
 /**
@@ -158,6 +160,7 @@ export function NewSessionDialogProvider({ children, onCreated, onPending, onPen
         {...(state.opts.attachments === undefined ? {} : { attachments: state.opts.attachments })}
         {...(state.opts.chatFiles === undefined ? {} : { chatFiles: state.opts.chatFiles })}
         {...(state.opts.prUrl === undefined ? {} : { prUrl: state.opts.prUrl })}
+        {...(state.opts.cardId === undefined ? {} : { cardId: state.opts.cardId })}
         {...dialogProps(state.n, state)}
         {...(state.error === undefined ? {} : { initialError: state.error })}
         {...(onOpenSecurity ? { onOpenSecurity: () => (park(), onOpenSecurity()) } : {})}

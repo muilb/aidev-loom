@@ -56,6 +56,18 @@ it('AC-17-03: đã nhận thì chưa chạy; bấm "Bắt đầu" → giữ th�
   expect((await t.env.call('board.get', { projectId: LOCAL })).local[0]).toMatchObject({ sessionId: SESSION, needsPrLink: false });
 });
 
+it('AC-17-63: thẻ có bình luận → yêu cầu của session làm thẻ không có chữ nào của bình luận, kể cả lần sửa', async () => {
+  for (const rework of [[], REWORK]) {
+    const t = await setup({ rework });
+    t.s.comments = [{ id: ID, cardId: C.cardId, memberId: ID, at: 1, text: 'BINH-LUAN-RIENG', fromStaleClaim: false }];
+    expect((await t.env.call('board.card', C)).log?.comments).toHaveLength(1);
+    await t.start();
+    expect(t.made).toHaveLength(1);
+    expect(JSON.stringify(t.made)).toContain('Thêm nút xuất');
+    expect(JSON.stringify(t.made)).not.toContain('BINH-LUAN-RIENG');
+  }
+});
+
 it.each([
   ['S', 2_000_000, true, 500_000, {}], ['S', 300_000, true, 300_000, {}], ['M', 2_000_000, true, 2_000_000, { approvePlan: true }],
   ['M', 1_000_000, true, 1_000_000, { approvePlan: true }], ['M', 5_000_000, false, 2_000_000, {}],

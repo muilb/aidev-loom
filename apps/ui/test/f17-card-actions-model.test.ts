@@ -34,4 +34,11 @@ describe('cardActions', () => {
     expect(shown({ state: 'review' })).toEqual(['waitsForOther']);
     expect(shown({ state: 'review', assigneeId: binh })).toEqual(['review']);
   });
+
+  it('AC-17-62: "Nhờ AI review" chỉ có ở "Chờ review" khi có link PR; ai cũng bấm được, kể cả người phụ trách', () => {
+    const prUrl = 'https://github.com/acme/web/pull/30';
+    expect(shown({ state: 'review', prUrl })).toEqual(['askAi', 'waitsForOther']);
+    expect(shown({ state: 'review', prUrl, assigneeId: binh })).toEqual(['review', 'askAi']);
+    for (const state of ['backlog', 'ready', 'doing', 'done', 'cancelled'] as const) expect(shown({ state, prUrl }), state).not.toContain('askAi');
+  });
 });

@@ -25,7 +25,7 @@ import { attachmentCleanup, type Drafts } from '@aidev/service-attachments';
 import { registerAttachments } from './attachments.ts';
 import { anchorFileReader } from './audit.ts';
 import type { ReworkPort } from '@aidev/service-board';
-import { boardRegistrar, cardInReview } from './board.ts';
+import { boardRegistrar, cardForReview, cardInReview } from './board.ts';
 import { runDry } from './dry-run.ts';
 import type { StationKeyPort } from './station-key.ts';
 import { repoRootPort } from './checks-draft.ts';
@@ -189,7 +189,7 @@ export function handlerRegistrars(deps: RegistrarDeps): readonly HandlerRegistra
   let drafts: Drafts | null = null;
   const attachments: HandlerRegistrar[] = homeRoot ? [(r) => registerAttachments(r, { home: homeRoot, onError: onError ?? (() => {}), onClose: deps.onClose, onDrafts: (d) => (drafts = d) })] : [];
   // Bắt đầu session từ một PR (F10 R17–R23, T-10-58, T-10-64): cần git và kho bản nháp; đứng sau `attachments` trong danh sách.
-  const prReview: HandlerRegistrar[] = git ? [(r) => drafts && prReviewRegistrar({ git: git.git, gh: git.gh ?? undefined, drafts })(r)] : [];
+  const prReview: HandlerRegistrar[] = git ? [(r) => drafts && prReviewRegistrar({ git: git.git, gh: git.gh ?? undefined, drafts, card: cardForReview(dispatch) })(r)] : [];
   // `project.diskUsage` (F12 R3d, T-12-32): đo nền dưới `<AIDEV_HOME>`; vắng → không đăng ký (`unsupported`).
   const diskUsage: HandlerRegistrar[] = homeRoot ? [(r) => registerDiskUsageHandler(r, { home: homeRoot, onError, onClose: deps.onClose })] : [];
   let boardEdited = (): void => undefined;
