@@ -70,7 +70,7 @@ describe('nút "Soạn thẻ" (T-17-87)', () => {
     fireEvent.change(await box(), { target: { value: 'ngắn' } });
     expect(await screen.findByText(/^Soạn thẻ: còn [\d.]+ ký tự$/)).toBeTruthy();
     fireEvent.change(await box(), { target: { value: 'a'.repeat(20_000 - DRAFT_LIMITS.attachment / 4) } });
-    expect(screen.getByText(/^Quá [\d.]+ ký tự/)).toBeTruthy();
+    expect(screen.getByText(/^Quá [\d.]+ ký tự nên chưa soạn thẻ/)).toBeTruthy();
     expect(((await button()) as HTMLButtonElement).disabled).toBe(true);
     expect((screen.getByRole('button', { name: 'Gửi' }) as HTMLButtonElement).disabled).toBe(false);
   });

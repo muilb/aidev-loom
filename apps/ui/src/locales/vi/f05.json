@@ -340,5 +340,24 @@
     "about": "Bản này chưa được bạn xác nhận. Lưu xong thì session chạy được ngay, nên hãy đọc hết nội dung bên dưới.",
     "cancel": "Chưa lưu",
     "submit": "Đã đọc, lưu"
+  },
+  "aiBlock": {
+    "writing": "Đang viết workflow nháp…",
+    "ready": "Workflow nháp",
+    "open": "Xem bản nháp",
+    "old": "Đã có bản mới hơn bên dưới.",
+    "missing": "App chưa làm được:",
+    "broken": "Chưa dùng được workflow nháp này:",
+    "more_other": "Còn {{count}} lỗi khác.",
+    "fix": "Nhờ AI sửa lỗi",
+    "fixMessage": "Workflow nháp vừa rồi chưa dùng được. Sửa các lỗi sau rồi gửi lại cả bản:",
+    "fixFailed": "Không gửi được ({{code}}).",
+    "problem": {
+      "unclosed": "Bản nháp bị dừng giữa chừng, chưa viết xong.",
+      "several": "Câu trả lời có hơn một workflow nháp.",
+      "not_json": "Bản nháp không đúng định dạng JSON.",
+      "shape": "Bản nháp không đúng khuôn.",
+      "field": "Mục \"{{field}}\" thiếu, sai hoặc không có trong khuôn."
+    }
   }
 }
