@@ -26,7 +26,8 @@ Thêm hoặc tuỳ biến workflow **không cần sửa code**: xem, nhân bản
 - R3. Workflow project nằm trong repo (`.aidev/workflows/`), đọc từ commit cấu hình (02 §3.9). App không ghi vào repo; nút "Xuất YAML" tạo file workflow và các file prompt của nó trong thư mục người dùng chọn, để người dùng tự commit. File đã có thì báo, không ghi đè.
   - Nhận cả file đuôi `.yaml` lẫn `.yml` (chữ thường) nằm trực tiếp trong thư mục đó, cùng một luật đọc, tin cậy (INV-21) và trần 500 workflow. File `.yml` mới được nhận vẫn phải qua màn tin cậy trước khi chạy.
   - **Hai file cùng tên khác đuôi** (`ra-mat.yaml` và `ra-mat.yml`): dùng file `.yaml`, bỏ file `.yml`. Màn Workflows ghi tên cả hai file và nói rõ đang dùng file nào. Luật này theo tên file, kể cả khi `id` bên trong khác nhau. File `.yaml` hỏng thì báo lỗi của nó, không chuyển sang chạy file `.yml`.
-  - Hai file khác tên mà trùng `id` thì vẫn như trước: dùng file đứng trước theo tên, báo file bị bỏ.
+  - **Thứ tự đọc:** xếp mọi file `.yaml` trước, rồi tới `.yml`; trong mỗi nhóm xếp theo tên. Trùng `id` thì dùng file đứng trước và báo file bị bỏ; vượt 500 thì bỏ từ cuối. Nhờ vậy file `.yml` mới được nhận không thay hay đẩy mất file `.yaml` đang dùng.
+  - Nút "Xuất YAML" cũng báo khi thư mục đã có file cùng tên khác đuôi (`<id>.yml`), và không ghi gì.
 - R4. Editor: CodeMirror 6 (ADR-028) + JSON Schema của `aidev/workflow@1` (gợi ý trường, `uses`, `with` theo `configSchema` của step type, `role` gợi ý từ vai trò gốc + vai trò tuỳ chỉnh đã khai báo, kèm `base`). Lỗi validate 02 §3.8 hiện tại dòng, cập nhật khi gõ (debounce 300 ms); engine kiểm (`workflow.validate`), giao diện chỉ hiện kết quả. Không đổi được `id` của workflow đã lưu: muốn tên khác thì Nhân bản.
 - R5. Khung xem trước là bảng bước: số thứ tự, tên, loại, ghi chú. Nhánh on_fail ghi bằng chữ ("trượt thì quay lại code · tối đa 5 lần"), không vẽ mũi tên. Bước `when` hiện điều kiện, bước `policy` tự chèn hiện mờ.
 - R6. File prompt: workflow tham chiếu `prompt_file: prompts/x.md` (tương đối với thư mục workflow); editor mở được file prompt ở tab bên cạnh.
@@ -127,7 +128,7 @@ Thêm hoặc tuỳ biến workflow **không cần sửa code**: xem, nhân bản
 - AC-05-32 (R14): Kit năm mục, đã lưu hai, tắt app rồi mở lại → hai mục "đã lưu", còn lại làm tiếp được. Sửa một file của kit → báo file đó đã đổi; hai workflow đã lưu giữ nguyên.
 - AC-05-33 (R14, F18): Kit ngoài repo có 6 file, hoặc hơn 60 000 ký tự → chưa gửi gì cho AI, app nói rõ vượt giới hạn nào và gợi ý đưa kit vào repo; vừa giới hạn → gửi được.
 - AC-05-34 (R12): Sửa workflow đã lưu bằng lời → hiện màn so sánh; đóng màn đó hay tắt app khi chưa nhận → file workflow và file prompt đang lưu không đổi. Nhận → mở trong editor, vẫn chưa ghi gì cho tới khi Lưu.
-- AC-05-36 (R3): Repo có `a.yml` hợp lệ → có trong danh sách như file `.yaml`, chưa tin cậy thì chưa chạy được. Có cả `b.yaml` và `b.yml` → chỉ nạp `b.yaml`, màn Workflows nêu tên hai file và ghi đang dùng `b.yaml`; sửa `b.yaml` thành YAML hỏng → báo lỗi của `b.yaml`, workflow trong `b.yml` không được nạp thay.
+- AC-05-36 (R3): Repo có `a.yml` hợp lệ → có trong danh sách như file `.yaml`, chưa tin cậy thì chưa chạy được. Có cả `b.yaml` và `b.yml` → chỉ nạp `b.yaml`, màn Workflows nêu tên hai file và ghi đang dùng `b.yaml`; sửa `b.yaml` thành YAML hỏng → báo lỗi của `b.yaml`, workflow trong `b.yml` không được nạp thay. Có `c.yml` và `d.yaml` cùng `id` → dùng `d.yaml`, báo `c.yml`. Xuất workflow `a` ra thư mục đã có `a.yml` → báo, không ghi file nào.
 
 ## 8. Câu hỏi mở
 - (Đã chốt khi duyệt) Form editor (không YAML): để sau, khi YAML ổn định — ghi ở `ideas.md`.
