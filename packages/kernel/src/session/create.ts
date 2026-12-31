@@ -95,6 +95,8 @@ async function prepareSession(rt: KernelRuntime, input: CreateInput, fork: Sessi
   const projectId = input.projectId ?? null;
   const project = projectId === null ? null : rt.projects.get(projectId);
   if (projectId !== null && !project) fail('not_found', `Không có project ${projectId}`);
+  // T-10-57 nối phần tạo worktree từ PR. Tới lúc đó phải từ chối, nếu không session sẽ chạy trên branch base mà người dùng tưởng là PR.
+  if (input.fromPr) fail('unsupported', 'Chưa bắt đầu được session từ một PR', { reason: 'not_implemented' });
   const { entry, base, pin, configAt } = await resolveWorkflow(rt, input, projectId, fork?.forkSha);
   const { workflow } = entry;
   const at = configAt === undefined ? {} : { configAt };

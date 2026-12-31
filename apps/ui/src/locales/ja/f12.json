@@ -592,7 +592,8 @@
       "read_scope": "読み取り範囲を制限できません",
       "team_restricted": "チームの制約によりブロックされています",
       "diversity": "他のエージェントと重複しています（多様性）",
-      "unknown_provider": "レジストリにないプロバイダーです"
+      "unknown_provider": "レジストリにないプロバイダーです",
+      "pr_source": "オープン中の PR では未対応"
     }
   },
   "provider.claude": "Claude",
