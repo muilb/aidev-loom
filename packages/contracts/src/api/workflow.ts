@@ -15,6 +15,7 @@ import {
   WorkflowSourceSchema,
   type OnFail,
 } from '../workflow.ts';
+import { PrWorkflowRuleSchema } from '../pr-source.ts';
 import { TeamRestrictSchema } from '../team.ts';
 import { endpoint, ProviderIdSchema } from './endpoint.ts';
 import { AgentResolutionSchema } from './agents.ts';
@@ -34,6 +35,8 @@ export const WorkflowSummarySchema = z.strictObject({
   input: z.strictObject({ request: RequestModeSchema, label: z.string().max(200).optional(), help: z.string().max(2000).optional() }),
   params: z.record(ParamNameSchema, ParamDeclSchema),
   workspace: z.enum(['worktree', 'none']),
+  /** Dùng được với session bắt đầu từ PR không (F10 R20); vắng = engine chưa điền. */
+  fromPr: PrWorkflowRuleSchema.optional(),
   /**
    * Có dòng cùng `id` ở nguồn khác (02 §3.9, F05 R1): đúng cho **cả hai** dòng — dòng che và dòng bị che (AC-05-08).
    */
@@ -205,7 +208,7 @@ export const workflowQueries = {
   'workflow.get': endpoint(WorkflowRefInputSchema, z.strictObject({ workflow: WorkflowSchema, source: WorkflowSourceSchema, hash: sha256 })),
   /** `base` vắng = mặc định `origin/<branch base>` (F10 R1); có `base` mà không có `projectId` → `invalid_input`. */
   'workflow.preview': endpoint(
-    WorkflowRefInputSchema.extend({ params: ParamsSchema.default({}), base: SessionBaseSchema.optional() }).refine(
+    WorkflowRefInputSchema.extend({ params: ParamsSchema.default({}), base: SessionBaseSchema.optional(), /** Session sẽ bắt đầu từ một PR: chọn agent theo F10 R20. */ fromPr: z.literal(true).optional() }).refine(
       (i) => i.base === undefined || i.projectId !== undefined,
       { message: 'base_needs_project', path: ['base'] },
     ),
