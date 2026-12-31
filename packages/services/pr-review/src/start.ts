@@ -1,29 +1,8 @@
 // Điều kiện để bắt đầu session từ một PR (F10 R18–R20; ADR-036; T-10-58). Engine tự đọc lại PR và tự soạn file chữ: cửa sổ chỉ gửi mã băm
 // của bản đã xem và mã các mục bỏ chọn. Khác bản đã xem, hoặc workflow không thuộc loại chỉ đọc, thì không tạo gì.
-import { ApiFailure, type ApiErrorCode, apiError, type Id, isAgentStep, prSourceText, requestMode, type Workflow } from '@aidev/contracts';
-import { type PrSourcePort, usesWorktree } from '@aidev/kernel';
+import { ApiFailure, type ApiErrorCode, apiError, type Id, prSourceText } from '@aidev/contracts';
+import { type PrSourcePort, prWorkflowRule } from '@aidev/kernel';
 import type { PrSources } from './source.ts';
-
-/** Vì sao một workflow không chọn được cho session bắt đầu từ PR (R20). Đọc từ khai báo bước, không theo tên workflow. */
-export const PR_WORKFLOW_BLOCKS = ['writes_files', 'git_commit', 'git_pr', 'fanout', 'loop_input', 'no_worktree', 'no_request'] as const;
-export type PrWorkflowBlock = (typeof PR_WORKFLOW_BLOCKS)[number];
-type Rules = Pick<Workflow, 'steps' | 'workspace' | 'input'>;
-
-const STEP_BLOCKS: ReadonlyMap<string, PrWorkflowBlock> = new Map([['git.commit', 'git_commit'], ['git.pr', 'git_pr'], ['fanout', 'fanout']]);
-
-/** `null` = chọn được: chạy trong worktree, có nhận yêu cầu, không bước nào ghi file, commit, tạo PR, `fanout` hay `loop: input`. */
-export function prWorkflowBlock(w: Rules): PrWorkflowBlock | null {
-  for (const s of w.steps) {
-    if (isAgentStep(s) && s.with.profile === 'workspace-write') return 'writes_files';
-    const block = STEP_BLOCKS.get(s.uses) ?? (s.loop === 'input' ? 'loop_input' : undefined);
-    if (block) return block;
-  }
-  if (!usesWorktree(w)) return 'no_worktree';
-  return requestMode(w) === 'none' ? 'no_request' : null;
-}
-
-/** Workflow có bước `check` sẽ chạy code của PR trên máy người dùng: phải được đồng ý, và không cho PR từ bản fork. */
-export const prRunsChecks = (w: Pick<Workflow, 'steps'>): boolean => w.steps.some((s) => s.uses === 'check');
 
 /** Giữ file chữ của PR như một bản nháp đính kèm (F18 R8, R18). */
 export interface PrFilePort {
@@ -55,9 +34,11 @@ export function createPrStart({ sources, file }: { sources: Pick<PrSources, 'vie
       return {
         target: { prUrl, number, headSha, targetBranch, fork },
         check(workflow) {
-          const block = prWorkflowBlock(workflow);
+          // Luật của lõi, cùng hàm mà danh sách workflow hỏi: màn hình không khoá khác với engine.
+          const { block, checks } = prWorkflowRule(workflow);
           if (block) refuse('validation_failed', 'Workflow này không dùng được với session bắt đầu từ PR', `pr_workflow_${block}`);
-          if (!prRunsChecks(workflow)) return;
+          // Bước `check` chạy code của PR trên máy người dùng: phải được đồng ý, và không cho PR từ bản fork.
+          if (!checks) return;
           if (fromPr.allowChecks !== true) refuse('validation_failed', 'Chưa đồng ý chạy bước check trên code của PR', 'pr_checks_not_allowed');
           if (source.fork) refuse('validation_failed', 'PR từ bản fork không chạy được bước check', 'pr_fork_checks');
         },

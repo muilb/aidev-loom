@@ -6,9 +6,7 @@ import { createPrStart, type PrFilePort } from './start.ts';
 
 export const PACKAGE_NAME = '@aidev/service-pr-review';
 export { createPrSources, maskPrSource, prContentHash, type PrCard, type PrCardPort, type PrRead, type PrReadPort, type PrSourceRef, type PrSources } from './source.ts';
-export {
-  createPrStart, PR_WORKFLOW_BLOCKS, prFileName, prRunsChecks, prWorkflowBlock, type PrFilePort, type PrWorkflowBlock,
-} from './start.ts';
+export { createPrStart, prFileName, type PrFilePort } from './start.ts';
 
 export interface PrReviewDeps {
   pr: PrReadPort;

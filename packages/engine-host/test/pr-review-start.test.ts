@@ -26,7 +26,7 @@ async function setup() {
     run: () => Promise.resolve<ProcessResult>({
       outcome: 'exited', exitCode: 0, stderr: '', truncated: false, durationMs: 1, treeKill: 'job-object',
       stdout: JSON.stringify({ data: { repository: { pullRequest: {
-        number: 7, title: 'Sửa giỏ hàng', isDraft: false, author: user('an'), state: 'OPEN', updatedAt: '2026-12-30T01:00:00Z', headRefName: 'nhanh', baseRefName: 'main', changedFiles: 1, commits: { totalCount: 1 },
+        number: 7, title: 'Sửa giỏ hàng', isDraft: false, author: user('an'), state: 'OPEN', updatedAt: '2026-12-30T01:00:00Z', headRefName: 'nhanh', baseRefName: 'main', changedFiles: 1, files: { nodes: [{ path: 'gio.js' }] }, commits: { totalCount: 1, nodes: [{ commit: { submodules: null, attributes: null } }] },
         latestOpinionatedReviews: { nodes: [] }, reviews: page([]), comments: page([]), reviewThreads: page([]), ...pr,
       } } } }),
     }),

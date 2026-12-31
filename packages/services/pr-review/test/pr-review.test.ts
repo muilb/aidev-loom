@@ -2,7 +2,7 @@
 import { type FromPrInput, PR_SOURCE_LIMITS, type PrSource, prSourceText, REDACTED, redactSecrets, type Workflow } from '@aidev/contracts';
 import type { PrSourcePort } from '@aidev/kernel';
 import { expect, it } from 'vitest';
-import { createPrSources, createPrStart, type PrCard, type PrFilePort, prWorkflowBlock } from '../src/index.ts';
+import { createPrSources, createPrStart, type PrCard, type PrFilePort } from '../src/index.ts';
 
 const P = `01J${'P'.padStart(23, '0')}`;
 const CARD = `01J${'C'.padStart(23, '0')}`;
@@ -16,7 +16,7 @@ const feedback = (id: string, body: string): PrSource['feedback'][number] => ({
 }) as PrSource['feedback'][number];
 const pr = (over: Partial<PrSource> = {}): PrSource => ({
   prUrl: URL, number: 7, title: 'Sửa giỏ hàng', author: 'an', bot: false, draft: false, fork: false, description: 'Tính lại tổng.', headSha: SHA, targetBranch: 'main',
-  commits: 2, changedFiles: 3, feedback: [feedback('c1', 'Thiếu test giỏ trống')], hasOlder: false, skipped: 0, card: null, ...over,
+  commits: 2, changedFiles: 3, files: ['src/gio.ts', 'src/tong.ts', 'README.md'], submodules: false, lfs: false, feedback: [feedback('c1', 'Thiếu test giỏ trống')], hasOlder: false, skipped: 0, card: null, ...over,
 });
 const card: PrCard = { title: 'Giỏ hàng', request: 'Tổng = giá × số lượng', criteria: ['Giỏ trống ra 0'], rework: [], comments: [{ id: CARD, author: 'binh', at: 1_700_000_000_000, text: 'Xem cả phần thuế' }] };
 
@@ -109,10 +109,8 @@ it('AC-10-52: workflow ghi file, commit, tạo PR, fanout, loop input, không wo
   const { kept, start, seen } = setup();
   const { input } = await seen();
   for (const [workflow, block] of cases) {
-    expect(prWorkflowBlock(workflow)).toBe(block);
     expect(await reason(go(start, input, workflow))).toBe(`validation_failed/pr_workflow_${block}`);
   }
-  expect(prWorkflowBlock(READ_ONLY)).toBeNull();
   expect(kept.size).toBe(0);
 });
 
