@@ -107,10 +107,11 @@ with:
   - App tự làm cho mọi bước có `fail_when`, không cần khai. Lần chạy đầu, hoặc không còn finding nào mở → không có khối này, prompt giống hệt trước.
   - Chỉ gồm finding `open`, `reopened` của chính bước. Finding người đã bỏ qua không có mặt (INV-18); finding của bước khác vẫn đi đường `feedback` của R1.
   - Khối nằm trong khung dữ liệu, xếp nặng trước, tối đa 20 KB như khối feedback; cắt thì ghi số finding không hiện. Câu dẫn của app: kiểm từng mục, mục nào còn thì báo lại, mục nào đã sửa thì bỏ ra.
+  - **Finding không hiện vì bị cắt** mà lần chạy đó không báo lại → **giữ nguyên trạng thái mở**, không thành `resolved` (ngoại lệ của R18): agent chưa được xem thì không thể coi là đã sửa. Lần chạy sau, các mục nặng hơn đã đóng thì chúng vào danh sách. Bước vẫn đạt theo `fail_when` như thường; bước đạt mà còn mục như vậy thì người dùng thấy chúng ở tab Kiểm tra.
   - **`ref`** (tuỳ chọn trong khuôn `findings`): khuôn có khoá này thì mỗi mục trong danh sách kèm id, agent ghi id đó vào `ref` khi báo lại, `null` khi là lỗi mới. App nối về đúng finding cũ dù câu chữ khác, theo luật của F07 R2: `ref` sai, đã bỏ qua hay đã gộp thì coi như không có. Khuôn không có `ref` → danh sách không kèm id, nối theo chữ như R18; agent viết câu khác đi thì thành finding mới và luật kẹt khó nhận ra.
   - Finding dự phòng (R18) cũng có trong danh sách, nhưng không kèm id: chữ của nó đổi theo từng lần chạy. Luật chấp nhận một lần giữ nguyên.
   - Lượt hỏi lại vì sai khuôn không gửi lại; phiên mới (R5b, R15) thì gửi lại đủ, như R19.
-  - Danh sách giúp agent không quên, **không** buộc agent báo lại: agent bỏ ra thì vẫn tính là đã sửa.
+  - Danh sách giúp agent không quên, **không** buộc agent báo lại: agent bỏ ra mục đã hiện thì vẫn tính là đã sửa.
 
 ### 4.3 Lượt, cache và context
 - R12. **Điều khiển lượt**:
@@ -211,7 +212,7 @@ Bước `agent` trượt vì `fail_when` (Phase 3): tab Kiểm tra liệt kê fi
 - AC-06-56: Như AC-06-55, người bỏ qua một lỗi trước khi chạy lại → prompt chỉ có hai lỗi còn lại. Finding đang mở của bước `check` không có mặt.
 - AC-06-57: Khuôn có `ref`, agent báo lại lỗi cũ bằng câu khác kèm đúng id → không tạo finding mới, finding cũ vẫn `open`; hai lần liền như vậy → `failed: stuck`. `ref` trỏ tới id không có hoặc đã bỏ qua → xử lý theo chữ, kết quả của bước không hỏng.
 - AC-06-58: `changes: round`, bước sửa chỉ sửa một trong ba lỗi, agent báo lại hai lỗi kia → step `failed`, đúng một finding thành `resolved`.
-- AC-06-59: Danh sách dài hơn 20 KB → cắt từ mục nhẹ nhất, prompt ghi số mục không hiện. Bước không có `fail_when` → prompt giống hệt trước khi có R20.
+- AC-06-59: Danh sách dài hơn 20 KB → cắt từ mục nhẹ nhất, prompt ghi số mục không hiện; agent không báo lại mục nào → mục đã hiện thành `resolved`, mục bị cắt vẫn mở. Bước không có `fail_when` → prompt giống hệt trước khi có R20.
 
 ## 8. Câu hỏi mở
 - (Để sau, Owner 2026-12-23) Agent theo từng bước thay vì theo vai trò: mỗi bước dùng đúng `agent` của nó. Cần đổi snapshot (theo bước), luật `diversity`, `continue_session` và dự phòng `onUnavailable` (đều đang theo vai trò); kernel phải dời code trước (ADR-014 §3). Xem xét lại nếu vai trò tuỳ chỉnh không đủ.
