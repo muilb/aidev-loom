@@ -41,6 +41,8 @@ export interface RepoInspector {
   fetchBranch(root: string, branch: string): Promise<{ ok: true } | { ok: false; why: FetchFailure; text: string }>;
   /** URL `origin` hiện tại đã bỏ thông tin đăng nhập; null = không có `origin`. */
   remote(root: string): Promise<string | null>;
+  /** Hỏi `origin` branch mặc định ngay lúc này, không đọc dữ liệu cũ trên máy (T-12-69). `reachable: false` = không trả lời trong hạn chờ ngắn. */
+  remoteDefault(root: string): Promise<{ reachable: boolean; branch: string | null }>;
   /** Danh tính git hiện tại (đọc lại khi kiểm sức khoẻ). */
   identity(root: string): Promise<GitIdentity | null>;
 }

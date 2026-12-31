@@ -4,6 +4,7 @@ import type { ApiOutput, Project, ProjectSettingsPatch, TrustInfo } from '@aidev
 import type { KernelRouter, KernelServices } from '@aidev/kernel';
 import { type CleanupPort, cleanupWorktrees, deleteRemoteBranches, remoteBranches } from '@aidev/service-project-cleanup';
 import { type ChecksFilePort, type RepoRootPort, type SelfTestPort, type TrialDeps, checkDraft, createCheckRuns, projectChecks, proposeChecks, selfTestChecks, trialChecks, writeChecksDraft } from '@aidev/service-project-checks';
+import { confirmBase } from './confirm-base.ts';
 import { assertBaseBranch, listProjects, projectsHealth, removeProject, requireActive, updateProject, withNewRemote } from './manage.ts';
 import { projectFail, registerProject } from './register.ts';
 import type { RepoInspector } from './repo-port.ts';
@@ -82,11 +83,16 @@ export function createProjectService(services: Pick<KernelServices, 'db' | 'even
 
   async function fetch(projectId: string): Promise<Project> {
     const repo = requireRepo(deps);
-    const row = await withNewRemote(services.db, store, repo, requireRow(projectId));
-    if (row.meta.remote === null || row.meta.baseBranch === null) {
+    const before = await withNewRemote(services.db, store, repo, requireRow(projectId));
+    if (before.meta.remote === null || before.meta.baseBranch === null) {
       throw projectFail('invalid_input', 'Project không có remote / branch base', { reason: 'no_remote' });
     }
-    const got = await repo.fetchBranch(row.path, row.meta.baseBranch);
+    // Hỏi trước khi fetch: branch đoán sai có thể không có trên `origin`, fetch lỗi mà người dùng vẫn thấy được lời nhắc.
+    // Câu hỏi có hạn ngắn; hết hạn thì vẫn fetch với hạn dài, vì remote có thể chỉ chậm. Lần sau hỏi lại.
+    await confirmBase(services, store, repo, before);
+    // Đọc lại: người dùng có thể vừa đổi branch trong lúc hỏi.
+    const row = requireRow(projectId);
+    const got = await repo.fetchBranch(row.path, row.meta.baseBranch ?? before.meta.baseBranch);
     if (!got.ok) {
       // Ghi lại để badge "base có thể cũ" hiện (F12 R22, F10 R1c), rồi báo lỗi.
       const failedAt = services.now();

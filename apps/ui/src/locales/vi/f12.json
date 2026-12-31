@@ -153,6 +153,12 @@
       "read": "Đã đọc lại.",
       "readFailed": "Không đọc được cấu hình (mã {{code}})."
     },
+    "baseNotice": {
+      "title": "Branch mặc định của remote là \"{{suggested}}\", project này đang dùng \"{{current}}\".",
+      "why": "Lúc thêm project, remote không trả lời nên app chọn branch theo dữ liệu trên máy.",
+      "switch": "Đổi sang {{branch}}",
+      "keep": "Giữ {{branch}}"
+    },
     "namespace": {
       "label": "Namespace của branch",
       "use": "Dùng {{slug}}",
