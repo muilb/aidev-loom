@@ -15,12 +15,18 @@ it('byte nằm giữa một vùng nhớ lớn hơn vẫn đọc đúng chỗ', (
   expect(readImageHead(big.subarray(13, 53))).toMatchObject({ width: 7, height: 9 });
 });
 
-it('JPEG còn khối EXIF hay XMP, trước hay sau khối cỡ → không nhận; sau chỗ bắt đầu dữ liệu ảnh thì không phải khối', () => {
-  const app1 = [0xff, 0xe1, 0, 8, 0x45, 0x78, 0x69, 0x66, 0, 0];
-  const [plain, scan] = [[...jpeg(5, 5)], [0xff, 0xda, 0, 2]];
+it('JPEG chỉ nhận khối cần để vẽ ảnh, ở trước, giữa hay sau các phần dữ liệu ảnh; sau khối kết thúc thì không tính', () => {
+  const block = (marker: number, body: number[] | string) => { const b = typeof body === 'string' ? [...bytes(body)] : body; return [0xff, marker, 0, b.length + 2, ...b]; };
+  const plain = [...jpeg(5, 5)];
+  // Dữ liệu ảnh có byte FF kèm 00, và một chỗ nghỉ (D0): cả hai không phải khối.
+  const [scan, end] = [[...block(0xda, [1, 1, 0, 0, 63, 0]), 7, 0xff, 0, 0xe1, 0xff, 0xd0, 9], [0xff, 0xd9]];
   const at = (...parts: number[][]) => readImageHead(new Uint8Array(parts.flat()));
-  expect([at(plain.slice(0, 2), app1, plain.slice(2)), at(plain, app1, scan)]).toEqual([null, null]);
-  expect(at(plain, scan, app1)).toMatchObject({ width: 5, height: 5 });
+  const everywhere = (b: number[]) => [at(plain.slice(0, 2), b, plain.slice(2), scan, end), at(plain, b, scan, end), at(plain, scan, b, scan, end)];
+  const ok = { mediaType: 'image/jpeg', width: 5, height: 5 };
+  for (const b of [block(0xdb, [0]), block(0xc4, [0]), block(0xcc, [0]), block(0xdc, [0, 5]), block(0xdd, [0, 1]), block(0xe2, 'ICC_PROFILE\0..'), block(0xee, 'Adobe\0')]) expect(everywhere(b), String(b[1])).toEqual([ok, ok, ok]);
+  const refused = [block(0xe1, 'Exif\0\0'), block(0xe2, 'MPF\0'), block(0xe0, 'JFXX\0'), block(0xe0, 'JFIF\0..............'), block(0xee, 'khác'), block(0xed, 'Photoshop'), block(0xfe, 'ghi chú'), block(0xf0, [0]), block(0x01, [0])];
+  for (const b of refused) expect(everywhere(b), String(b[1])).toEqual([null, null, null]);
+  expect(at(plain, scan, end, block(0xe1, 'Exif'))).toEqual(ok);
   expect(at(plain, plain.slice(2))).toBeNull(); // hai khối cỡ: không biết tin khối nào
 });
 
