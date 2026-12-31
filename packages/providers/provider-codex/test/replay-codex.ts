@@ -2,7 +2,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import type { CodexOptions, ThreadEvent, ThreadOptions, TurnOptions } from '@openai/codex-sdk';
+import type { CodexOptions, Input, ThreadEvent, ThreadOptions, TurnOptions } from '@openai/codex-sdk';
 import { hydrate, parseJsonl, replay } from '@aidev/provider-testkit';
 import type { CodexFactory } from '../src/index.ts';
 
@@ -18,6 +18,8 @@ export interface CodexSpy {
   threadOptions(): ThreadOptions | undefined;
   turnOptions(): TurnOptions | undefined;
   resumedId(): string | undefined;
+  /** Prompt của lượt cuối; `undefined` = lượt chưa mở. */
+  lastInput(): Input | undefined;
   /** Signal của lượt đã bị abort (SDK thật kill process theo signal này). */
   released(): boolean;
 }
@@ -27,10 +29,12 @@ export function replayCodex(events: readonly ThreadEvent[], ro: { hang?: boolean
   let thread: ThreadOptions | undefined;
   let turn: TurnOptions | undefined;
   let resumed: string | undefined;
+  let prompt: Input | undefined;
   const mk = (to?: ThreadOptions) => {
     thread = to;
     return {
-      runStreamed(_input: string, t?: TurnOptions) {
+      runStreamed(input: Input, t?: TurnOptions) {
+        prompt = input;
         turn = t;
         if (ro.throwOnStart) return Promise.reject(ro.throwOnStart);
         const signal = t?.signal;
@@ -58,6 +62,7 @@ export function replayCodex(events: readonly ThreadEvent[], ro: { hang?: boolean
     threadOptions: () => thread,
     turnOptions: () => turn,
     resumedId: () => resumed,
+    lastInput: () => prompt,
     released: () => turn?.signal?.aborted === true,
   };
 }
