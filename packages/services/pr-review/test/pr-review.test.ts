@@ -1,5 +1,6 @@
 // Nguồn của PR và điều kiện bắt đầu (F10 R18–R20; T-10-58) với bộ đọc GitHub giả và kho bản nháp giả.
-import { type FromPrInput, type PrSource, prSourceText, REDACTED, redactSecrets, type Workflow } from '@aidev/contracts';
+import { type FromPrInput, PR_SOURCE_LIMITS, type PrSource, prSourceText, REDACTED, redactSecrets, type Workflow } from '@aidev/contracts';
+import type { PrSourcePort } from '@aidev/kernel';
 import { expect, it } from 'vitest';
 import { createPrSources, createPrStart, type PrCard, type PrFilePort, prWorkflowBlock } from '../src/index.ts';
 
@@ -48,21 +49,26 @@ function setup(source: PrSource = pr(), cards: PrCard | null = card) {
   };
   return { state, kept, sources, start, seen };
 }
+/** Như lõi gọi: `open` trước, `attach` sau cùng. */
+async function go(start: PrSourcePort, fromPr: FromPrInput, workflow: Workflow = READ_ONLY) {
+  const pr = await start.open({ projectId: P, fromPr });
+  return { pr, id: (await start.attach({ projectId: P, fromPr, workflow })) ?? '' };
+}
 const reason = (p: Promise<unknown>) => p.then(() => 'created', (e: { error?: { code?: string; reason?: string } }) => `${e.error?.code}/${e.error?.reason}`);
 
 it('AC-10-49: file giữ lại trùng từng ký tự với bản đã xem, có tên người viết và nguồn; mục bỏ chọn không có trong file', async () => {
   const { kept, start, seen } = setup();
   const all = await seen({}, CARD);
-  const a = await start({ projectId: P, workflow: READ_ONLY, fromPr: all.input });
-  expect(kept.get(a.attachmentId)).toBe(all.shown);
+  const a = await go(start, all.input);
+  expect(kept.get(a.id)).toBe(all.shown);
   expect(all.shown).toContain('[GitHub comment by "lan"');
   expect(all.shown).toContain('[Card comment by "binh"');
   expect(all.shown).toContain('for reference only');
-  expect(a).toMatchObject({ pr: { prUrl: URL, number: 7, headSha: SHA, targetBranch: 'main', fork: false }, chars: all.shown.length });
+  expect(a.pr).toEqual({ prUrl: URL, number: 7, headSha: SHA, targetBranch: 'main', fork: false });
 
   const less = await seen({ excluded: ['pr:c1'] }, CARD);
-  const b = await start({ projectId: P, workflow: READ_ONLY, fromPr: less.input });
-  expect(kept.get(b.attachmentId)).toBe(less.shown);
+  const b = await go(start, less.input);
+  expect(kept.get(b.id)).toBe(less.shown);
   expect(less.shown).not.toContain('Thiếu test giỏ trống');
 });
 
@@ -73,23 +79,23 @@ it('AC-10-50 (INV-12): khoá trong mô tả PR, góp ý, thẻ và bình luận 
   expect(JSON.stringify(view)).not.toContain(SECRET);
   expect(JSON.stringify(view).split(REDACTED).length - 1).toBe(4);
   const { input } = await seen({}, CARD);
-  const { attachmentId } = await start({ projectId: P, workflow: READ_ONLY, fromPr: input });
-  expect(kept.get(attachmentId)).not.toContain(SECRET);
+  const { id } = await go(start, input);
+  expect(kept.get(id)).not.toContain(SECRET);
 });
 
 it('R18, R19: PR có commit mới hoặc nội dung đổi sau lúc xem thì không giữ file nào', async () => {
   const { state, kept, start, seen } = setup();
   const { input } = await seen();
   state.source = pr({ headSha: 'b'.repeat(40) });
-  expect(await reason(start({ projectId: P, workflow: READ_ONLY, fromPr: input }))).toBe('conflict/pr_head_moved');
+  expect(await reason(go(start, input, READ_ONLY))).toBe('conflict/pr_head_moved');
   state.source = pr({ feedback: [feedback('c1', 'Đã sửa lời')] });
-  expect(await reason(start({ projectId: P, workflow: READ_ONLY, fromPr: input }))).toBe('conflict/pr_content_changed');
+  expect(await reason(go(start, input, READ_ONLY))).toBe('conflict/pr_content_changed');
   state.source = pr();
-  expect(await reason(start({ projectId: P, workflow: READ_ONLY, fromPr: { ...input, cardId: `01J${'X'.padStart(23, '0')}` } }))).toBe('not_found/no_card');
+  expect(await reason(go(start, { ...input, cardId: `01J${'X'.padStart(23, '0')}` }))).toBe('not_found/no_card');
   expect(kept.size).toBe(0);
 });
 
-it('AC-10-52: workflow ghi file, commit, tạo PR, fanout, loop input, không worktree, không nhận yêu cầu đều bị khoá kèm lý do; chưa đọc GitHub', async () => {
+it('AC-10-52: workflow ghi file, commit, tạo PR, fanout, loop input, không worktree, không nhận yêu cầu đều bị khoá kèm lý do, không giữ file nào', async () => {
   const cases: [Workflow, string][] = [
     [wf([agent('fix', 'workspace-write')]), 'writes_files'],
     [wf([agent('look', 'read-only'), { id: 'c', uses: 'git.commit' }]), 'git_commit'],
@@ -99,27 +105,26 @@ it('AC-10-52: workflow ghi file, commit, tạo PR, fanout, loop input, không wo
     [wf([agent('look', 'read-only')], { workspace: 'none' }), 'no_worktree'],
     [wf([agent('look', 'read-only')], { input: { request: 'none' } }), 'no_request'],
   ];
-  const { state, start, seen } = setup();
+  const { kept, start, seen } = setup();
   const { input } = await seen();
-  const reads = state.reads;
   for (const [workflow, block] of cases) {
     expect(prWorkflowBlock(workflow)).toBe(block);
-    expect(await reason(start({ projectId: P, workflow, fromPr: input }))).toBe(`validation_failed/pr_workflow_${block}`);
+    expect(await reason(go(start, input, workflow))).toBe(`validation_failed/pr_workflow_${block}`);
   }
   expect(prWorkflowBlock(READ_ONLY)).toBeNull();
-  expect(state.reads).toBe(reads);
+  expect(kept.size).toBe(0);
 });
 
 it('AC-10-52: workflow có check phải được đồng ý, và PR từ bản fork thì bị từ chối', async () => {
   const withCheck = wf([agent('look', 'read-only'), { id: 'unit', uses: 'check', with: {} }]);
   const { state, kept, start, seen } = setup();
   const { input } = await seen();
-  expect(await reason(start({ projectId: P, workflow: withCheck, fromPr: input }))).toBe('validation_failed/pr_checks_not_allowed');
-  expect(await reason(start({ projectId: P, workflow: withCheck, fromPr: { ...input, allowChecks: true } }))).toBe('created');
+  expect(await reason(go(start, input, withCheck))).toBe('validation_failed/pr_checks_not_allowed');
+  expect(await reason(go(start, { ...input, allowChecks: true }, withCheck))).toBe('created');
   state.source = pr({ fork: true });
   const fork = await seen({ allowChecks: true });
-  expect(await reason(start({ projectId: P, workflow: withCheck, fromPr: fork.input }))).toBe('validation_failed/pr_fork_checks');
-  expect(await reason(start({ projectId: P, workflow: READ_ONLY, fromPr: fork.input }))).toBe('created');
+  expect(await reason(go(start, fork.input, withCheck))).toBe('validation_failed/pr_fork_checks');
+  expect(await reason(go(start, fork.input))).toBe('created');
   expect(kept.size).toBe(2);
 });
 
@@ -128,5 +133,23 @@ it('đọc PR lỗi thì trả đúng mã của bộ đọc', async () => {
   expect(await sources.open(P)).toEqual({ ok: false, error: 'gh_missing' });
   expect(await sources.view({ projectId: P, prUrl: URL })).toEqual({ ok: false, error: 'other_repo' });
   const start = createPrStart({ sources, file: { keep: () => ({ id: P, kept: '' }), drop: () => undefined } });
-  expect(await reason(start({ projectId: P, workflow: READ_ONLY, fromPr: { prUrl: URL, headSha: SHA, contentHash: 'd'.repeat(64), excluded: [] } }))).toBe('validation_failed/pr_other_repo');
+  expect(await reason(go(start, { prUrl: URL, headSha: SHA, contentHash: 'd'.repeat(64), excluded: [] }, READ_ONLY))).toBe('validation_failed/pr_other_repo');
+});
+
+it('bản giữ lại khác bản đã xem thì bỏ bản nháp và báo lý do riêng, không báo là PR đã đổi', async () => {
+  const { sources, seen } = setup();
+  const dropped: string[] = [];
+  const start = createPrStart({ sources, file: { keep: (_n, text) => ({ id: P, kept: `${text}!` }), drop: (id) => void dropped.push(id) } });
+  expect(await reason(go(start, (await seen()).input))).toBe('validation_failed/pr_source_not_stable');
+  expect(dropped).toEqual([P]);
+});
+
+it('review T-10-58: ba ca (chữ kết thúc bằng `token:`, cắt giữa chữ đã che, tên branch đích có dạng khoá) từng làm bản giữ lại khác bản đã xem nay bắt đầu được', async () => {
+  const cutInside = `${'x'.repeat(PR_SOURCE_LIMITS.comment - 12)} token=${REDACTED}`;
+  const { kept, start, seen } = setup(pr({ targetBranch: `token=${'k'.repeat(16)}`, feedback: [feedback('a', 'Nhớ đổi token:'), feedback('b', cutInside)] }));
+  const { input, shown } = await seen();
+  const { id } = await go(start, input);
+  expect(kept.get(id)).toBe(shown);
+  expect(shown.split('[GitHub comment by "lan"').length - 1).toBe(2);
+  expect(shown).not.toContain('k'.repeat(16));
 });
