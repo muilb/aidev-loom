@@ -179,6 +179,7 @@ steps:
     uses: review
     with:
       criteria_file: prompts/review-pr.md   # đối chiếu yêu cầu, điều kiện xong; không lặp lại góp ý đã có
+      project_instructions: true            # kèm quy tắc của nhóm, app đọc ở branch base
       threshold: { max_critical: 1000, max_major: 1000 }
 ```
 - Một reviewer theo chuỗi của vai trò `reviewer` (project ghi đè Settings), như `implement-review`; bản đầu bỏ qua Codex trong chuỗi (F10 R20). Không có bên viết code nên `diversity` không loại mục nào.

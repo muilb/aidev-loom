@@ -87,7 +87,7 @@ function boot(plan: (step: string, n: number, input: AgentRunInput) => Plan) {
   const providers = createProviderRegistry();
   providers.register(createFakeProvider({ script }));
   const errors: unknown[] = [];
-  const engine = startEngine({ aidevHome: tempHome(), keyring: RING, dbFile: ':memory:', providers, workflowsDir: wfDir, hiddenWorkflows: [], onError: (e) => errors.push(e) });
+  const engine = startEngine({ aidevHome: tempHome(), keyring: RING, dbFile: ':memory:', providers, workflowsDir: wfDir, onError: (e) => errors.push(e) });
   engines.push(engine);
   let seq = 0;
   const call = async <R>(name: string, input: unknown): Promise<R> => {

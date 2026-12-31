@@ -163,7 +163,8 @@ Mỗi session làm việc trong worktree riêng; commit có kiểm soát; push �
   - Nội dung đổi giữa lúc xem và lúc bấm → `conflict` / `pr_content_changed`, hiện bản mới.
 - R20. **Chỉ đọc ở bản đầu.**
   - Chọn được workflow chạy trong worktree, có nhận yêu cầu, và không có bước ghi file, `git.commit`, `git.pr`, `fanout` hay `loop: input`. Workflow khác vẫn hiện trong danh sách nhưng khoá, kèm lý do.
-  - Workflow có bước `check` → Xem trước ghi "sẽ chạy code của PR này trên máy bạn" kèm danh sách file như R8b, và người dùng phải đánh dấu đồng ý. PR từ bản fork thì không chọn được workflow có `check`.
+  - Workflow có bước `check` → Xem trước ghi "Workflow này sẽ chạy code của PR này trên máy này." kèm danh sách file như R8b, và người dùng phải đánh dấu đồng ý. PR từ bản fork, hoặc nhắm vào branch khác branch base của project, thì workflow có `check` bị khoá, kèm lý do. Engine kiểm lại lúc tạo session.
+  - Session loại này chỉ đọc trong thư mục của nó, không theo phạm vi đọc rộng hơn ở Settings, và không vào bộ nhớ của session sau (F15 R3).
   - Session loại này không đẩy gì, không tách được sang session khác (R8), và không vào bước sửa theo góp ý (R14). "Chạy lại" (F01 R8) mở lại màn chọn với PR đó và đọc lại từ đầu.
   - **Bản đầu tạm không dùng Codex.** Mục của provider chưa khai `prSource: true` (01 §3.3; bản đầu chỉ Claude khai) bị bỏ qua ở mọi bước, với lý do `pr_source` (02 §7.2). Luật áp cả cho model dự phòng, "Tiếp tục" và "Chạy lại". Engine kiểm lúc tạo session và trước mỗi lượt, không chỉ khoá trên màn hình. Session khác không đổi.
   - Chuỗi không còn mục nào dùng được → không tạo session, lỗi nêu bước hay reviewer nào và lý do của từng mục.

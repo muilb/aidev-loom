@@ -6,6 +6,12 @@ import { NETWORK_TIMEOUT_MS } from './git.ts';
 /** Link PR của GitHub: host, chủ, tên repo, số. */
 export const PR_LINK = /^https:\/\/([^/?#@]+)\/([\w.-]+)\/([\w.-]+)\/pull\/(\d{1,9})\/?$/;
 
+/** Hai link cùng một PR: so host, chủ, tên repo (GitHub không phân biệt hoa thường) và số, bỏ qua `/` ở cuối. Không phải link PR của GitHub thì so nguyên văn. */
+export function samePr(a: string, b: string): boolean {
+  const key = (url: string) => PR_LINK.exec(url)?.slice(1).join('/').toLowerCase();
+  return a === b || (key(a) !== undefined && key(a) === key(b));
+}
+
 /** Lý do từ câu báo lỗi của `gh`. Hết lượt xét trước vì GitHub cũng trả 403. */
 function errorOf(r: ProcessResult): PrReadError {
   const text = `${r.stderr}\n${r.stdout}`;

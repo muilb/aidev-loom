@@ -46,13 +46,15 @@ export function PostActions({ draft, items, problems, edits, onEdits, reading, p
   const block = blockOf(draft, edits.allowed);
   const newCommits = draft.newCommits ?? 0;
   const unknown = draft.last?.state === 'unknown';
+  // Vừa gửi mà chưa chắc thì câu lỗi đã nói đủ; mở lại hộp mới cần câu nhắc này.
+  const justFailed = post.error != null && toApiError(post.error).reason === 'unconfirmed';
   const asks = !unknown && draft.state === 'open' && newCommits > 0;
   const agreed = edits.allowed === draft.prHead;
   return (
     <div className="dlg-actions">
       <div className="pp-why">
         <div role="status">
-          {unknown && <p className="sh-warn-line">{t('post.unknown')}</p>}
+          {unknown && !justFailed && <p className="sh-warn-line">{t('post.unknown')}</p>}
           {problems.map((p, i) => <p key={i} className="sh-warn-line">{problemText(p)}</p>)}
           {block !== null && block !== 'newCommits' && <p className="sh-warn-line">{t(`post.block.${block}`)}</p>}
           {asks && (

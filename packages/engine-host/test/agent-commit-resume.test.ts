@@ -92,7 +92,7 @@ async function boot() {
   fs.writeFileSync(path.join(wfDir, 'e2e-commit.yaml'), WORKFLOW);
   const providers = createProviderRegistry();
   providers.register(createFakeProvider({ script: script() }));
-  const engine = startEngine({ aidevHome: home, keyring: RING, dbFile: ':memory:', providers, git: g, workflowsDir: wfDir, hiddenWorkflows: [], onError: (e) => errors.push(e) });
+  const engine = startEngine({ aidevHome: home, keyring: RING, dbFile: ':memory:', providers, git: g, workflowsDir: wfDir, onError: (e) => errors.push(e) });
   engines.push(engine);
   let seq = 0;
   const call = async (kind: 'query' | 'command', name: string, input: unknown) =>

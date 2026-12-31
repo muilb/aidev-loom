@@ -1,5 +1,5 @@
 // Nối cổng của engine vào `service-board` (F17, plan §3): cài đặt trạm và khoá máy do main cất.
-import { withRefView } from '@aidev/adapter-git';
+import { samePr, withRefView } from '@aidev/adapter-git';
 import { API_VERSION, ApiFailure, type ApiName, apiError, type ApiOutput, type ApiParsedInput, type PrContinues, DEFAULT_BOARD_SETTINGS, type ExpectedWorkflow, type Workflow } from '@aidev/contracts';
 import { forkSession, type HandlerRegistrar, runtimeOf } from '@aidev/kernel';
 import { type BoardDeps, registerBoardHandlers, type ReworkPort, type SessionPort } from '@aidev/service-board';
@@ -124,7 +124,7 @@ export function cardInReview(dispatch: RouterHost['dispatch'] | undefined): (pr:
       if (err instanceof ApiFailure && err.error.code !== 'internal') return { board: null };
       throw err;
     });
-    return board?.cards.find(({ card }) => card.state === 'review' && card.prUrl === prUrl)?.card.id ?? null;
+    return board?.cards.find(({ card }) => card.state === 'review' && card.prUrl !== null && samePr(card.prUrl, prUrl))?.card.id ?? null;
   };
 }
 
@@ -140,7 +140,7 @@ export function cardForReview(dispatch: RouterHost['dispatch'] | undefined): PrC
   return async ({ projectId, cardId, prUrl }) => {
     const { board } = await call('query', 'board.get', { projectId });
     const card = board?.cards.find((c) => c.card.id === cardId)?.card;
-    if (!board || card?.state !== 'review' || card.prUrl !== prUrl) return null;
+    if (!board || card?.state !== 'review' || card.prUrl === null || !samePr(card.prUrl, prUrl)) return null;
     const { log } = await call('query', 'board.card', { projectId, cardId });
     if (!log) throw new ApiFailure(apiError('conflict', 'Chưa đọc được bình luận trên thẻ', { reason: 'card_unreadable' }));
     const names = new Map(board.members.map((m) => [m.id, m.name]));

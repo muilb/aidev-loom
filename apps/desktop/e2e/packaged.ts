@@ -191,10 +191,10 @@ export async function reopen(win: Page, lang: string): Promise<void> {
   await expect(win.locator('html')).toHaveAttribute('lang', lang);
 }
 
-/** Tiếng Việt, vai trò → provider giả, project đã thêm và tin cậy lệnh `.aidev/`; mở lại trang để UI đọc cài đặt mới. */
-export async function prepare(win: Page, repo: string, roles: readonly string[], settings: Record<string, unknown> = {}): Promise<string> {
-  const fake = { chain: [{ provider: 'fake', model: 'small' }] };
-  await call(win, 'settings.update', { ...settings, general: { language: 'vi' }, agents: { roles: Object.fromEntries(roles.map((r) => [r, fake])) } });
+/** Tiếng Việt, vai trò → provider giả (`models`: vai trò cần model khác `small`), project đã thêm và tin cậy lệnh `.aidev/`; mở lại trang để UI đọc cài đặt mới. */
+export async function prepare(win: Page, repo: string, roles: readonly string[], settings: Record<string, unknown> = {}, models: Record<string, string> = {}): Promise<string> {
+  const fake = (model: string) => ({ chain: [{ provider: 'fake', model }] });
+  await call(win, 'settings.update', { ...settings, general: { language: 'vi' }, agents: { roles: Object.fromEntries([...roles.map((r) => [r, fake('small')]), ...Object.entries(models).map(([r, m]) => [r, fake(m)])]) } });
   const { project } = await call<{ project: { id: string } }>(win, 'project.register', { path: repo });
   const info = await call<{ configSha: string; commandsHash: string }>(win, 'project.trustInfo', { projectId: project.id });
   await call(win, 'project.trust', { projectId: project.id, configSha: info.configSha, commandsHash: info.commandsHash });

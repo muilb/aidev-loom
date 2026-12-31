@@ -2,8 +2,6 @@
 
 Workflow built-in (YAML) + prompt mẫu (01 §3): `chat` (F04), `implement` (02 §3.1, workflow mẫu của Phase 2), `implement-review` (F07, Phase 3) và `review-pr` (F10 R17–R20, Phase 3). Prompt của bước `agent` và tiêu chí của bước `review` nằm trong `prompts/`, tính từ thư mục này (F05 R6). Bản cài đóng `*.yaml` và `prompts/**/*.md` (`apps/desktop/build/electron-builder.yml`).
 
-`HIDDEN_BUILTIN_WORKFLOWS` ở `packages/engine-host/src/workflows.ts` là danh sách file tạm ẩn khỏi catalog; hiện không có file nào.
-
 ## Dùng `implement-review`
 
 Như `implement`, thêm một model khác đọc lại thay đổi sau khi check xanh và trước khi bạn duyệt.
@@ -39,11 +37,11 @@ Một model đọc phần thay đổi của một PR đang mở rồi nêu nhậ
 
 | AI thấy | App hiện |
 |---|---|
-| Không có lỗi | "AI không thấy lỗi". Đây không phải là duyệt PR |
+| Không có lỗi | "AI không có nhận xét nào". Đây không phải là duyệt PR |
 | Có nhận xét | Số nhận xét theo mức, xem theo file và dòng, có nút "Sao chép Markdown" |
 | PR quá lớn | Phần nào AI chưa xem |
 
-PR có commit mới sau lúc bắt đầu thì session vẫn xem bản đã chốt, và màn session ghi "PR đã có commit mới".
+PR có commit mới sau lúc bắt đầu thì session vẫn xem bản đã chốt, và màn session ghi "PR có commit mới mà AI chưa xem".
 
 **Cấu hình lấy ở đâu:** không bao giờ lấy từ PR đang được review. Workflow có sẵn và prompt của nó là bản đi kèm app. Phần của project trong `.aidev/` (workflow đã chép, prompt, vai trò, check) là bản ở branch base của project.
 

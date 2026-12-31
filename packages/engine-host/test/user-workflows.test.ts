@@ -135,7 +135,7 @@ describe('engine-host: workflow của người dùng (T-05-19)', () => {
       fs.symlinkSync(path.join(dir, 'khac', 'trong.txt'), path.join(dir, 'trong.yaml'), 'file');
     } catch (err) {
       // Windows chỉ cho tạo liên kết file khi có quyền hoặc bật Developer Mode.
-      if ((err as NodeJS.ErrnoException).code === 'EPERM') return ctx.skip();
+      if ((err as NodeJS.ErrnoException).code === 'EPERM') return ctx.skip('không có quyền tạo liên kết tới file');
       throw err;
     }
     const { items, skipped } = await e.list();
