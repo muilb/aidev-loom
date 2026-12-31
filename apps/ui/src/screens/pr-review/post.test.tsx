@@ -132,6 +132,31 @@ describe('Đăng lên PR (T-10-65)', () => {
     screen.getByRole('link', { name: FAKE_REVIEW_URL });
   });
 
+  it('AC-10-58: "Kiểm tra lại" tìm thấy bản cũ → chữ vừa sửa cho nhận xét chưa đăng còn nguyên khi mở lại', async () => {
+    const { user, open, set } = setup(fakeDraft({ last: { state: 'unknown', reviewUrl: null } }), { post: () => ({ result: 'found', reviewUrl: FAKE_REVIEW_URL, count: 1 }) });
+    await open();
+    await user.type(row(2).getByRole('textbox'), ' Sửa sau.');
+    set({ last: { state: 'posted', reviewUrl: FAKE_REVIEW_URL } });
+    await user.click(button('Kiểm tra lại'));
+    await screen.findByText('Lần gửi trước đã lên PR với 1 nhận xét. App không gửi thêm gì.');
+    await user.click(button('Đóng'));
+    await open();
+    expect(row(2).getByRole<HTMLTextAreaElement>('textbox').value).toMatch(/ Sửa sau\.$/);
+  });
+
+  it('R23: cửa sổ khác vừa đăng → chưa gửi gì, nhận xét đó có nhãn và hết được chọn, dù trước đó tự chọn tay', async () => {
+    const items = fakeDraft().items;
+    const { user, open, set } = setup(fakeDraft(), { post: () => refusePost('preview_changed') });
+    await open();
+    await user.click(row(3).getByRole('checkbox'));
+    set({ items: items.map((i, n) => ({ ...i, posted: n === 2 })) });
+    await user.click(button('Đăng 3 nhận xét'));
+    expect((await screen.findByRole('alert')).textContent).toMatch(/^Nội dung vừa đổi nên chưa đăng gì\./);
+    await row(3).findByText('Đã đăng');
+    expect(row(3).getByRole<HTMLInputElement>('checkbox').checked).toBe(false);
+    button('Đăng 2 nhận xét');
+  });
+
   it('AC-10-60: vượt trần → nêu đúng nhận xét vượt, không cắt chữ', async () => {
     const { open } = setup(fakeDraft({ items: [fakePostItem(1, 'a'), fakePostItem(2, '@a '.repeat(1000)), ...Array.from({ length: 49 }, (_, i) => fakePostItem(i + 3, 'b'))] }));
     await open();
@@ -147,7 +172,7 @@ describe('Đăng lên PR (T-10-65)', () => {
     await user.click(row(2).getByRole('checkbox'));
     await user.type(row(1).getByRole('textbox'), ' Thêm.');
     await user.click(button('Đăng 1 nhận xét'));
-    expect((await screen.findByRole('alert')).textContent).toBe('GitHub từ chối nên chưa đăng gì: Line could not be resolved');
+    expect((await screen.findByRole('alert')).textContent).toBe('GitHub từ chối nên chưa đăng gì. Bạn vẫn dùng được Sao chép Markdown ở tab Kiểm tra. GitHub báo: Line could not be resolved');
     await user.click(button('Đóng'));
     await open();
     expect(row(1).getByRole<HTMLTextAreaElement>('textbox').value).toMatch(/ Thêm\.$/);

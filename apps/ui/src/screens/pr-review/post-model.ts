@@ -4,7 +4,9 @@ import {
 } from '@aidev/contracts';
 import type { Edits } from './edits.ts';
 
-export const isPicked = (e: Edits, item: PrReviewDraftItem): boolean => e.picked.get(item.id) ?? prReviewPreselected(item);
+/** Ô chọn gắn với cả nhãn "đã đăng": nhận xét vừa được đăng ở cửa sổ khác thì lựa chọn cũ hết hiệu lực (R23). */
+export const pickKey = ({ id, posted }: Pick<PrReviewDraftItem, 'id' | 'posted'>): string => `${id}:${posted ? 'posted' : 'new'}`;
+export const isPicked = (e: Edits, item: PrReviewDraftItem): boolean => e.picked.get(pickKey(item)) ?? prReviewPreselected(item);
 export const textOf = (e: Edits, item: PrReviewDraftItem): string => e.texts.get(item.id) ?? item.message;
 
 export type MovedReason = 'noFile' | 'noLine' | 'notChanged' | 'noCommit';
