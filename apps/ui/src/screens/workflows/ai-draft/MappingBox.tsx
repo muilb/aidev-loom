@@ -5,10 +5,10 @@ import { visibleCode, visibleName } from '../../sessions/common/visibleText.ts';
 import type { AiDraft } from './useDraftReview.ts';
 import type { MappingState } from './useMapping.ts';
 
-export function MappingBox({ mapping: { map, fit }, state }: { mapping: AiDraft['mapping']; state: MappingState }) {
+export function MappingBox({ mapping: { fit }, state }: { mapping: AiDraft['mapping']; state: MappingState }) {
   const { t } = useTranslation('f05');
+  const { map, unused, error } = state;
   if (map.length === 0) return null;
-  const { unused, error } = state;
   return (
     <section className="sh-card wf-map" aria-labelledby="wf-map-title">
       <h3 id="wf-map-title">{t('aiMap.title')}</h3>

@@ -1,7 +1,7 @@
 // T-05-50: bảng "bước cũ → bước mới", kết luận và mục "Chưa dùng tới" (F05 R13, AC-05-24).
 import { describe, expect, it } from 'vitest';
 import {
-  mappingProblems, readWorkflowBlock, type RepoOutlineFile, splitDraftMessage, unusedParts, workflowJsonSchemas, WORKFLOW_DRAFT_LIMITS, WORKFLOW_FENCE, type WorkflowMapRow, workflowMessage, type WorkflowMessageInput, type WorkflowMessageSource,
+  knownName, mappingProblems, readWorkflowBlock, type RepoOutlineFile, splitDraftMessage, unescapedNames, unusedParts, workflowJsonSchemas, WORKFLOW_DRAFT_LIMITS, WORKFLOW_FENCE, type WorkflowMapRow, workflowMessage, type WorkflowMessageInput, type WorkflowMessageSource,
 } from '../../src/index.ts';
 
 const row = (heading: string | undefined, to: string[], o: Partial<WorkflowMapRow> = {}): WorkflowMapRow => ({ from: heading ?? 'x', source: { path: 'ship.md', ...(heading === undefined ? {} : { heading }) }, to, note: '', ...o });
@@ -42,12 +42,10 @@ it('quy trình dán vào chat: AI không được dặn ghi kết luận nên kh
   expect(mappingProblems({ map, fit: 'full' }, ['doc', 'mail'], [])).toEqual([{ reason: 'step_missing', step: 'mail' }]);
 });
 
-it('file có ký tự `&` trong tên: AI chép lại đúng tên app đưa thì vẫn là file đó', () => {
-  const read = (path: string) => {
-    const got = readWorkflowBlock(`\`\`\`${WORKFLOW_FENCE}\n${JSON.stringify({ yaml: 'x', prompts: [], why: [], map: [{ from: 'x', source: { path }, to: ['doc'], note: '' }], missing: [], fit: 'full' })}\n\`\`\``);
-    return got.state === 'ready' ? mappingProblems(got.draft, ['doc'], [outline('a & b.md')]) : got;
-  };
-  expect([read('a &amp; b.md'), read('a & b.md')]).toEqual([[], []]);
+it('tên file AI viết: đúng nguyên văn trước, không có thì mới đổi ngược chữ app đã thoát', () => {
+  const known = new Set(['a & b.md', 'x&amp;y.md', 'x&y.md']);
+  expect(['a &amp; b.md', 'a & b.md', 'x&amp;y.md', 'x&y.md', 'x&amp;amp;y.md', 'bịa &amp;.md'].map((n) => knownName(n, known))).toEqual(['a & b.md', 'a & b.md', 'x&amp;y.md', 'x&y.md', 'x&amp;y.md', 'bịa &amp;.md']);
+  expect(unescapedNames(['a.md', 'x&amp;amp;y.md'])).toEqual(['x&amp;y.md']);
 });
 
 it('mục lục đọc không hết thì không báo tiêu đề lạ', () => {
