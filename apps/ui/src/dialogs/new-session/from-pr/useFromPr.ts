@@ -1,6 +1,6 @@
 // Trạng thái "Bắt đầu từ" của hộp Session mới (F02 R7b, F10 R17–R20; T-10-59). Đổi về branch base thì chỉ tắt: yêu cầu, tham số và lựa chọn workflow
 // thường ở kho riêng nên còn nguyên, và không chữ nào của PR được hiện hay gửi.
-import { PR_SOURCE_LIMITS, prSourceText, type FromPrInput, type PrSource, type PrSourceError, type WorkflowSummary } from '@aidev/contracts';
+import { prFilesComplete, PR_SOURCE_LIMITS, prSourceText, type FromPrInput, type PrSource, type PrSourceError, type WorkflowSummary } from '@aidev/contracts';
 import { useQuery } from '@tanstack/react-query';
 import { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -46,12 +46,13 @@ export interface FromPrOptions {
 
 const numberOf = (prUrl: string): number => Number(/(\d+)\/?$/.exec(prUrl)?.[1]);
 
-function blockOf({ on, prUrl, reading, error, tooLong, unconsented }: { on: boolean; prUrl: string | undefined; reading: boolean; error: PrSourceError | 'failed' | null; tooLong: boolean; unconsented: boolean }): PrBlock | null {
+function blockOf({ on, prUrl, reading, error, tooLong, incomplete, unconsented }: { on: boolean; prUrl: string | undefined; reading: boolean; error: PrSourceError | 'failed' | null; tooLong: boolean; incomplete: boolean; unconsented: boolean }): PrBlock | null {
   if (!on) return null;
   if (prUrl === undefined) return 'prMissing';
   if (reading) return 'prReading';
   if (error !== null) return 'prUnreadable';
   if (tooLong) return 'prTooLong';
+  if (incomplete) return 'prFiles';
   return unconsented ? 'prChecks' : null;
 }
 
@@ -90,7 +91,9 @@ export function useFromPr({ data, draft, request, setRequest, prUrl: initial, wo
   const fork = source?.fork === true;
   const workflow = on ? pickPrWorkflow(workflows, [state.workflowId, last], fork) : data.workflow;
   const runsChecks = on && workflow?.fromPr?.checks === true;
-  const consent = view?.ok && workflow ? `${workflow.id} ${view.contentHash}` : undefined;
+  // Chưa thấy đủ file thì không đồng ý được (R20, R8b).
+  const complete = source !== null && prFilesComplete(source);
+  const consent = view?.ok && workflow && complete ? `${workflow.id} ${view.contentHash}` : undefined;
   const allowed = consent !== undefined && state.allowed === consent;
   const error = view?.ok === false ? view.error : read.isError ? ('failed' as const) : null;
   const input: FromPrInput | undefined = view?.ok && on
@@ -111,7 +114,7 @@ export function useFromPr({ data, draft, request, setRequest, prUrl: initial, wo
     runsChecks,
     allowed,
     input,
-    block: blockOf({ on, prUrl, reading: read.isFetching, error, tooLong: text?.tooLong === true, unconsented: runsChecks && !allowed }),
+    block: blockOf({ on, prUrl, reading: read.isFetching, error, tooLong: text?.tooLong === true, incomplete: runsChecks && !complete, unconsented: runsChecks && !allowed }),
     /** Dữ liệu của form với workflow đang có hiệu lực. */
     data: !on ? data : { ...data, workflow, missingWorkflow: undefined, setWorkflowId: (id: string | undefined) => patch({ workflowId: id }) },
     lockOf: (w: WorkflowSummary): PrWorkflowLock | null => (on ? workflowLock(w, fork) : null),

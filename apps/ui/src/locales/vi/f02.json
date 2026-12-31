@@ -105,6 +105,7 @@
     "prMissing": "Chưa chọn PR.",
     "prUnreadable": "Chưa đọc được PR (xem mục Bắt đầu từ).",
     "prTooLong": "Nội dung từ PR quá dài (xem mục Nội dung từ PR).",
+    "prFiles": "PR đổi quá nhiều file để app hiện đủ, nên không chạy được code của PR. Hãy chọn workflow khác.",
     "prChecks": "Cần đồng ý cho chạy code của PR (xem mục Bắt đầu từ)."
   },
   "actions": {

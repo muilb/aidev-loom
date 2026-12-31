@@ -139,8 +139,7 @@
     "checks": {
       "title": "Workflow này sẽ chạy code của PR này trên máy bạn.",
       "allow": "Tôi đồng ý chạy code của PR này",
-      "allow_partial": "Tôi đồng ý chạy code của PR này, kể cả {{count}} file chưa hiện ở trên",
-      "more": "Chỉ hiện {{listed}} file đầu. Còn {{count}} file khác, có thể có file cần xem kỹ; hãy xem trên trang PR trước khi đồng ý."
+      "more": "App chỉ đọc được {{listed}} trên {{count}} file PR đổi, nên có thể còn file cần xem kỹ chưa hiện. Vì vậy không chạy được workflow này; hãy chọn workflow không chạy code của PR."
     },
     "content": "Nội dung từ PR",
     "group": {

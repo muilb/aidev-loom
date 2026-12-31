@@ -28,7 +28,7 @@ export function filterWorkflows(workflows: readonly WorkflowSummary[], filter: s
 }
 
 /** Bắt đầu từ PR (F10 R17–R20): chưa chọn PR, đang đọc, không đọc được, chữ của thẻ vượt trần, chưa đồng ý chạy `check`. */
-export type PrBlock = 'prMissing' | 'prReading' | 'prUnreadable' | 'prTooLong' | 'prChecks';
+export type PrBlock = 'prMissing' | 'prReading' | 'prUnreadable' | 'prTooLong' | 'prFiles' | 'prChecks';
 
 /** Đính kèm đang đọc; có ô không nhận được hay vượt trần; model được chọn không nhận ảnh (F18 R4, R7, R11). */
 export type AttachmentBlock = 'attachmentsReading' | 'attachments' | 'imageUnsupported';
@@ -60,7 +60,7 @@ export interface BlockInput {
   creating: boolean;
 }
 
-const PR_BLOCKS: readonly PrBlock[] = ['prMissing', 'prReading', 'prUnreadable', 'prTooLong', 'prChecks'];
+const PR_BLOCKS: readonly PrBlock[] = ['prMissing', 'prReading', 'prUnreadable', 'prTooLong', 'prFiles', 'prChecks'];
 
 /** F02 R5, R6, R6b, R7: lý do đầu tiên theo thứ tự của `session.create` (`SESSION_CREATE_BLOCK_REASONS`); null = bắt đầu được. */
 export function blockReason(s: BlockInput): BlockReason | null {
