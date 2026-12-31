@@ -26,16 +26,17 @@ function run(findings: ReviewFindingView[][], reason = 'stuck'): ReviewRunView {
   };
 }
 
-async function show(r: ReviewRunView, over: Partial<SessionDetail> = {}, steps: StepView[] = STEPS, findings: FindingView[] = []) {
+async function show(r: ReviewRunView, over: Partial<SessionDetail> = {}, steps: StepView[] = STEPS, findings: FindingView[] = [], lng: 'vi' | 'ja' = 'vi') {
   const s: SessionDetail = { ...fakeSession({ n: 1, state: 'failed' }), stateReason: 'step_failed', resumable: true, currentStepId: 'soat', ...over };
   const engine = createFakeEngine();
   engine.handle('session.get', () => s);
   engine.handle('session.reviews', () => ({ items: [r], nextCursor: null }));
+  engine.handle('session.checks', () => ({ items: [], nextCursor: null }));
   registerFakeFindings(engine, findings);
   registerFakeSteps(engine, new Map([[s.id, steps]]));
   registerFakeTranscript(engine, new Map([[s.id, []]]));
-  renderWithEngine(<SessionView sessionId={s.id} />, { engine });
-  await screen.findByRole('navigation', { name: 'Dải bước' });
+  renderWithEngine(<SessionView sessionId={s.id} />, { engine, lng });
+  await screen.findByRole('navigation', { name: lng === 'vi' ? 'Dải bước' : 'ステップバー' });
   return { engine, asked: () => engine.calls.filter((c) => c.name === 'session.reviews' && 'stepRunId' in (c.input as object)).map((c) => c.input), session: s };
 }
 const NAME = 'Bước "soat" bị kẹt: hai lần review liên tiếp báo cùng các vấn đề';
@@ -63,6 +64,17 @@ it('AC-07-05 (UI): liệt kê đúng finding lặp, mỗi finding một dòng d�
     DISMISS,
   ]);
   expect(asked()[0]).toMatchObject({ sessionId: session.id, stepRunId: fakeId(2, '01R') });
+});
+
+it.each([['vi', 'Không có thay đổi nào để review.'], ['ja', 'レビューする変更がありません。']] as const)('AC-07-21 (%s): không có gì để review → màn session và tab Kiểm tra nói rõ, không có chữ "đạt", không có mã lý do', async (lng, text) => {
+  const none: ReviewRunView = { ...run([], 'no_changes'), output: null };
+  await show(none, {}, STEPS, [], lng);
+  await screen.findByText(text);
+  fireEvent.click(await screen.findByRole('tab', { name: lng === 'vi' ? 'Kiểm tra' : 'チェック' }));
+  await waitFor(() => expect(screen.getAllByText(text)).toHaveLength(2));
+  const shown = document.body.textContent ?? '';
+  expect(shown).not.toContain('no_changes');
+  expect(within(screen.getByRole('tabpanel')).queryByText(/đạt|合格/)).toBeNull();
 });
 
 it('T-07-26: bỏ qua ngay trên thẻ, kèm lý do', async () => {

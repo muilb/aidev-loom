@@ -70,6 +70,8 @@ function Stuck({ session, stepId, stepRunId }: { session: SessionDetail; stepId:
   const q = useQuery({ queryKey: ['session.reviews', input], ...whileOpen(() => engine.call('session.reviews', input)) });
   const run = q.data?.items[0];
   if (run?.self) return <SelfFailed session={session} stepId={stepId} stepRunId={stepRunId} self={run.self} stuck={run.reason === 'stuck'} />;
+  // Không có gì để review (R1e): lý do của session chỉ là "bước thất bại", nên nói rõ ở đây.
+  if (run?.reason === 'no_changes') return <div className="st-limit"><p>{t('checks.review.nothing')}</p></div>;
   if (run?.reason !== 'stuck') return null;
   const findings = (run.output?.reviewers ?? []).flatMap((r) => r.findings);
   const left = anyLeft(findings);

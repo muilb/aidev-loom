@@ -296,6 +296,7 @@
       "all": "tất cả",
       "stopped": "Dừng trước khi có kết quả: {{reason}}.",
       "invalid": "reviewer trả kết quả sai khuôn hai lần",
+      "nothing": "Không có thay đổi nào để review.",
       "state": { "open": "đang mở", "reopened": "mở lại", "marked_resolved": "Jev: đã xử lý", "resolved": "đã xử lý", "dismissed": "đã bỏ qua", "merged_into": "đã gộp" },
       "context": {
         "line": "Ngữ cảnh: {{parts}}",
