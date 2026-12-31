@@ -2,7 +2,7 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
-export function CopyText({ text }: { text: string }) {
+export function CopyText({ text, label }: { text: string; label?: string }) {
   const { t } = useTranslation('f03');
   const [result, setResult] = useState<'copied' | 'copyFailed' | null>(null);
   const copy = async () => {
@@ -18,7 +18,7 @@ export function CopyText({ text }: { text: string }) {
   return (
     <>
       <button type="button" className="sh-btn" onClick={() => void copy()}>
-        {t('events.copy')}
+        {label ?? t('events.copy')}
       </button>
       <span role="status">{result !== null && t(`events.${result}`)}</span>
     </>

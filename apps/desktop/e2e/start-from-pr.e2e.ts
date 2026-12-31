@@ -121,9 +121,22 @@ test('AC-10-49, AC-10-52, AC-10-53, AC-10-54: chọn PR, bỏ một bình luận
     await expect.poll(async () => (await detail()).state, { timeout: 120_000 }).toBe('succeeded');
     expect((await detail()).attachments).toMatchObject([{ name: 'pull-request-7.txt' }]);
     await openSession(win, (await detail()).title);
-    await win.getByRole('tab', { name: 'Kiểm tra' }).click();
+    // Đang xem lúc session xong: giữ nguyên tab. Nạp lại cửa sổ rồi mở lại thì vào thẳng kết quả, thẻ ghi số nhận xét theo mức.
+    await expect(win.getByRole('tab', { name: 'Hội thoại' })).toHaveAttribute('aria-selected', 'true');
+    await win.reload();
+    await openSession(win, (await detail()).title);
+    await expect(win.getByRole('tab', { name: 'Kiểm tra' })).toHaveAttribute('aria-selected', 'true');
     await expect(win.getByText(FINDING, { exact: false }).first()).toBeVisible();
+    await expect(win.getByRole('region', { name: /^Reviewer 1: .* 1 lớn$/ })).toBeVisible();
+    await expect(win.getByText('PR chưa có commit mới.')).toBeVisible();
     await look(win, 'from-pr-result');
+
+    gh.setPr(prOf(p.push('export const tong = 3;\n')));
+    await win.getByRole('button', { name: 'Đọc lại' }).click();
+    await expect(win.getByText('PR đã có commit mới.', { exact: false })).toBeVisible();
+    await win.getByRole('button', { name: 'Sao chép Markdown' }).click();
+    await expect(win.getByRole('status').filter({ hasText: /chép/ })).toBeVisible();
+    await look(win, 'from-pr-moved');
 
     // "Chạy lại" mở lại đúng PR đó, đọc lại nội dung và chưa đồng ý gì.
     await win.getByRole('button', { name: 'Chạy lại' }).first().click();

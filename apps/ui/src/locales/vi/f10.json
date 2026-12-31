@@ -112,6 +112,22 @@
     "failed": "Lần đọc PR gần nhất bị lỗi.",
     "other_repo": "Link không phải PR của repo này."
   },
+  "result": {
+    "head": "PR #{{number}}, xem ở commit {{sha}}",
+    "state": {
+      "reading": "Đang đọc PR…",
+      "same": "PR chưa có commit mới.",
+      "moved": "PR đã có commit mới. Session này vẫn xem bản cũ; bấm Chạy lại để review bản mới.",
+      "closed": "PR đã đóng hoặc đã gộp.",
+      "unknown": "Chưa đọc được PR nên chưa biết có commit mới hay không."
+    },
+    "none": "AI không thấy lỗi",
+    "count": "{{count}} {{severity}}",
+    "unseen": "Phần thay đổi quá dài nên AI có thể chưa xem hết {{count}}/{{total}} file.",
+    "unseenMore": "và {{count}} file nữa",
+    "copy": "Sao chép Markdown",
+    "copyTitle": "Nhận xét của AI cho PR #{{number}}, commit {{sha}}"
+  },
   "start": {
     "label": "Bắt đầu từ",
     "base": "Branch base",
