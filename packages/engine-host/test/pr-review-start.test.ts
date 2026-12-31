@@ -4,7 +4,7 @@ import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { type AgentRunInput, composePrReview, REDACTED, type PrReviewDraft, prReviewHashInput, type ProcessResult } from '@aidev/contracts';
-import { expect, it } from 'vitest';
+import { afterEach, expect, it } from 'vitest';
 import { echoScript } from '../src/index.ts';
 import { boot, commit, DIR, FIX, git } from './project-engine.ts';
 
@@ -25,6 +25,13 @@ const WORKFLOWS_DIR = path.resolve(import.meta.dirname, '../../../workflows');
 const builtIn = (f: string) => fs.readFileSync(path.join(WORKFLOWS_DIR, f), 'utf8');
 const REVIEW_PR = { 'review-pr.yaml': builtIn('review-pr.yaml'), 'prompts/review-pr.md': builtIn('prompts/review-pr.md') };
 
+/** Lệnh `gh` chỉ đọc mà app được gọi: hỏi tài khoản, và truy vấn GraphQL (`mutation` thì không). */
+const isRead = (args: readonly string[], stdin = '') => args.join(' ') === 'api user --jq .login'
+  || (args.join(' ') === 'api graphql --hostname=github.com --input=-' && /^\s*(query\b|\{)/.test((JSON.parse(stdin) as { query: string }).query));
+/** Lệnh `gh` khác lệnh đọc mà test không cho phép. App có thể nuốt lỗi của `gh`, nên kiểm ở đây chứ không trông vào lỗi. */
+const ghRefused: string[] = [];
+afterEach(() => expect(ghRefused.splice(0)).toEqual([]));
+
 /** Bước review cần câu trả lời theo khuôn; bước khác trả lời thường. */
 function answer(input: AgentRunInput) {
   const steps = echoScript(input);
@@ -33,7 +40,8 @@ function answer(input: AgentRunInput) {
   return steps;
 }
 
-async function setup({ workflows = {}, files = {}, withoutPr }: { workflows?: Record<string, string>; files?: Record<string, string>; withoutPr?: () => [] } = {}) {
+/** `posting`: test này có bấm đăng, nên cho đúng một dạng lệnh ghi là đăng review. */
+async function setup({ workflows = {}, files = {}, withoutPr, posting = false }: { workflows?: Record<string, string>; files?: Record<string, string>; withoutPr?: () => []; posting?: boolean } = {}) {
   const prompts: string[] = [];
   const pr = { headRefOid: '', isCrossRepository: false, body: 'Tính lại tổng giỏ hàng.', changedFiles: 1, comments: page<object>([]) };
   // Như bộ đọc thật: lượt đầu hỏi PR, lượt hai hỏi `.gitmodules`, `.gitattributes` ở commit cuối (repo này không có cả hai).
@@ -42,11 +50,15 @@ async function setup({ workflows = {}, files = {}, withoutPr }: { workflows?: Re
     run: (_cwd: string, args: readonly string[], opts: { stdin?: string } = {}) => {
       const say = (stdout: string) => Promise.resolve<ProcessResult>({ outcome: 'exited', exitCode: 0, stderr: '', truncated: false, durationMs: 1, treeKill: 'job-object', stdout });
       const reply = (out: object) => say(JSON.stringify(out));
-      if (args[1] === 'user') return say('an\n');
-      if (args.includes('--method=POST')) {
+      if (posting && args.includes('--method=POST')) {
         sent.push({ args: args.join(' '), body: JSON.parse(opts.stdin ?? '') as Record<string, unknown> });
         return reply({ html_url: `${PR_URL}#pullrequestreview-1` });
       }
+      if (!isRead(args, opts.stdin)) {
+        ghRefused.push(args.join(' '));
+        return Promise.reject(new Error(`gh giả chỉ cho lệnh đọc: ${args.join(' ')}`));
+      }
+      if (args[1] === 'user') return say('an\n');
       if ((opts.stdin ?? '').includes('viewer')) return reply({ data: { viewer: { login: 'an' }, repository: { pullRequest: { state: 'OPEN', headRefOid: pr.headRefOid, commits: { totalCount: 1, nodes: [{ commit: { oid: pr.headRefOid } }] } } } } });
       const pullRequest = {
         number: 7, title: 'Sửa giỏ hàng', isDraft: false, author: user('an'), state: 'OPEN', updatedAt: '2026-12-30T01:00:00Z', headRefName: 'nhanh', baseRefName: 'main',
@@ -103,7 +115,7 @@ it('AC-10-49: agent nhận đúng file chữ của PR, trong khung dữ liệu, 
 });
 
 it('AC-10-57, INV-10 (T-10-64): session từ PR xong → chỉ lệnh của màn hình mới đăng; đúng một lệnh, gắn vào dòng PR đổi, theo ngôn ngữ app', T, async () => {
-  const t = await setup();
+  const t = await setup({ posting: true });
   const id = await t.create('doc', await t.from());
   await t.done(id); // kết thúc cách nào cũng được: chỉ cần không còn chạy
   const db = t.engine().services.db;
@@ -180,7 +192,7 @@ it('AC-10-53, AC-10-63 (T-10-62): chạy trọn `review-pr` có sẵn, chuỗi c
   expect(git(tree, 'rev-parse', 'HEAD')).toBe(t.pr.headRefOid);
   expect(git(tree, 'status', '--porcelain')).toBe('');
   expect(git(t.repo, 'ls-remote', t.bare)).toBe(refs);
-  expect(t.sent).toEqual([]);
+  expect(ghRefused).toEqual([]);
 
   // Không còn hãng nào dùng được: không tạo gì, lỗi nêu đúng reviewer.
   await t.reviewers('khong-pr');
