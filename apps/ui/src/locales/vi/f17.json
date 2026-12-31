@@ -656,12 +656,17 @@
     "unknown": "Chưa đếm được hết thẻ máy này giữ."
   },
   "table": {
+    "open": "Dán bảng hoặc mở file",
+    "title": "Dán bảng hoặc mở file",
+    "matchTitle": "Ghép cột vào thẻ",
     "intro": "Mỗi hàng thành một thẻ nháp để bạn xem lại. Chưa có gì lên bảng cho tới khi bạn bấm tạo.",
     "paste": "Bảng",
     "pasteHint": "Dán ô chép từ Excel, bảng hoặc danh sách Markdown, hay nội dung CSV.",
     "next": "Tiếp tục",
     "openFile": "Mở file CSV hoặc Markdown",
+    "back": "Đổi bảng khác",
     "backToMatch": "Quay lại ghép cột",
+    "fileName": "File: {{name}}",
     "file": {
       "utf16": "App không đọc được file này. Mở bằng Excel rồi lưu lại dạng \"CSV UTF-8\".",
       "not_text": "Đây không phải file chữ. File Excel hay Word thì chép bảng rồi dán vào đây.",
@@ -673,6 +678,7 @@
       "utf-8": "UTF-8",
       "shift_jis": "Shift-JIS (tiếng Nhật)"
     },
+    "damaged": "Có ký tự không đọc được, hiện thành \"�\". Thử chọn bảng mã khác.",
     "format": "Cách đọc",
     "formats": {
       "tab": "Ô chép từ Excel (tab)",
@@ -714,6 +720,15 @@
       "no_title": "không có tiêu đề",
       "outside": "nằm ngoài bảng hoặc danh sách"
     },
+    "block": {
+      "chars": "Bảng dài quá {{max}} ký tự nên chưa đọc. Chia nhỏ rồi đưa vào lại.",
+      "columns": "Bảng có hơn {{max}} cột nên chưa đọc. Bỏ bớt cột hoặc chọn cách đọc khác.",
+      "no_title": "Chọn một cột làm tiêu đề.",
+      "too_many": "Có {{count}} thẻ, tối đa {{max}} thẻ một lần. Chia nhỏ rồi đưa vào lại.",
+      "empty": "Không thấy hàng nào thành thẻ. Thử chọn cách đọc khác.",
+      "names": "Còn {{count}} tên chưa trả lời."
+    },
+    "view": "Xem {{count}} thẻ nháp",
     "fromRow": "Từ dòng {{at}} của bảng",
     "sizeText": "Cỡ để trống vì trong bảng ghi:",
     "reset": "Lấy lại chữ trong bảng"
