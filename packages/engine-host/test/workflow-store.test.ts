@@ -68,6 +68,19 @@ describe('engine-host: lưu và xoá workflow của người dùng (T-05-22)', (
     expect((await e.create('cua-toi')).error?.code).toBe('trust_required');
   });
 
+  it('AC-05-21, F05 R12: bỏ bước duyệt trước `git.pr` rồi lưu → vẫn lưu được, kèm lưu ý pr_without_approval', async () => {
+    const e = await boot();
+    const duyet = '  - { id: duyet, uses: approval, with: { title: Duyệt } }\n';
+    const yaml = `${flow('co-pr', 'Có PR').replace('workspace: none', 'workspace: worktree')}  - { id: kiem, uses: check, with: { checks: [unit] } }\n${duyet}  - { id: pr, uses: git.pr }\n`;
+    const v1 = await e.save(yaml);
+    const bare = yaml.replace(duyet, '');
+    const v2 = await e.save(bare, A, v1.hash);
+    expect(e.read('co-pr.yaml')).toBe(bare);
+    expect(await e.source('co-pr')).toMatchObject({ yaml: bare, hash: v2.hash });
+    const notes = async (text: string) => (await e.ok<{ issues: { severity: string; code: string }[] }>('query', 'workflow.validate', { yaml: text, prompts: A })).issues.filter((i) => i.code === 'pr_without_approval');
+    expect([await notes(yaml), await notes(bare)]).toMatchObject([[], [{ severity: 'warning' }]]);
+  });
+
   it('AC-05-04, F05 R8: lưu đè bản đã mở; session đã tạo giữ bản cũ; hash cũ không lưu được nữa', async () => {
     const e = await boot();
     const v1 = await e.save(flow('sua', 'Một'));

@@ -29,6 +29,7 @@ type HookGlobal = {
     engineState(): string;
     hubStats(): { engineTopics: number; windowSubscriptions: number };
     shellOpened(): { kind: string; target: string }[];
+    replies(): string[];
   };
 };
 
@@ -98,7 +99,7 @@ test.beforeAll(async () => {
   codexHome = path.join(home, 'codex home');
   fs.mkdirSync(codexHome);
   const codexEnv = { CODEX_HOME: codexHome, OPENAI_API_KEY: '', CODEX_API_KEY: '' };
-  app = await electron.launch({ executablePath: EXE, env: { ...process.env, ...codexEnv, AIDEV_HOME: home, AIDEV_AUDIT_KEY_HEX: KNOWN_KEY } });
+  app = await electron.launch({ executablePath: EXE, env: { ...process.env, ...codexEnv, AIDEV_HOME: home, AIDEV_AUDIT_KEY_HEX: KNOWN_KEY, AIDEV_E2E_RECORD_REPLIES: '1' } });
   // AC-12-36: ghi lại mọi message main → renderer (webContents.send) suốt phiên test.
   await app.evaluate(({ webContents }) => {
     const g = globalThis as unknown as { __sent?: string[] };
@@ -424,15 +425,18 @@ test('AC-12-35: audit.rotateKey → mã khoá mới, keyCount tăng 1; engine v�
   expect(resets).toEqual(['invalid_input/reset_reason', 'invalid_input/reset_reason', 'conflict/audit_state']);
 });
 
-test('AC-12-36: khoá thử nghiệm đã biết không xuất hiện trong state() và mọi message main → renderer', async () => {
+test('AC-12-36: khoá thử nghiệm đã biết không xuất hiện trong state() và mọi message main → renderer (tin đẩy, tin trả lời lệnh)', async () => {
   const win = await firstWindow();
   const state = await win.evaluate(() => (window as unknown as BridgeWindow).aidev.audit.state());
   expect(Object.keys(state).sort()).toEqual(['activeKeyId', 'createdAt', 'keyCount', 'status']);
   const captured = () => app.evaluate(() => (globalThis as unknown as { __sent?: string[] }).__sent ?? []);
-  // Không bắt được tin nào thì phép quét dưới đây luôn xanh, dù khoá có lọt ra hay không.
-  await expect.poll(async () => (await captured()).length, { message: 'phải bắt được ít nhất một tin main → renderer' }).toBeGreaterThan(0);
-  const sent = await captured();
-  const seen = JSON.stringify(state) + sent.join('\n');
+  const replies = () => app.evaluate(() => (globalThis as unknown as HookGlobal).__aidevE2E.replies());
+  // Không bắt được loại tin nào thì phép quét dưới đây luôn xanh cho loại đó, dù khoá có lọt ra hay không.
+  await expect.poll(async () => (await captured()).length, { message: 'phải bắt được ít nhất một tin main đẩy sang renderer' }).toBeGreaterThan(0);
+  const channels = async () => new Set((await replies()).map((r) => r.slice(0, r.indexOf(' '))));
+  await expect.poll(async () => (await channels()).has('aidev:call'), { message: 'phải bắt được tin trả lời lệnh gọi engine' }).toBe(true);
+  expect(await channels(), 'phải bắt được tin trả lời của bridge khoá audit').toContain('aidev:audit.state');
+  const seen = [JSON.stringify(state), ...(await captured()), ...(await replies())].join('\n');
   for (const form of KNOWN_FORMS) expect(seen).not.toContain(form);
   // Log kỹ thuật của main cũng không chứa khoá.
   const logs = fs.readdirSync(path.join(home, 'logs')).map((f) => fs.readFileSync(path.join(home, 'logs', f), 'utf8')).join('\n');

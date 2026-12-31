@@ -1,6 +1,6 @@
 // Đoán loại host và dựng link tạo PR (F10 R6b, R6c; T-10-24).
 import { describe, expect, it } from 'vitest';
-import { prLinkOf, resolvePrHost, webUrlOf } from '../src/index.ts';
+import { prLinkOf, resolvePrHost, samePr, webUrlOf } from '../src/index.ts';
 
 const at = { baseBranch: 'main', branch: 'aidev/dev/1-x' };
 
@@ -54,5 +54,16 @@ describe('prLinkOf', () => {
     for (const host of ['github', 'gitlab', 'bitbucket'] as const) expect(prLinkOf({ host, ...bare })).toBeUndefined();
     expect(prLinkOf({ host: 'other', newUrl: '{web}/new', ...bare })).toBeUndefined();
     expect(prLinkOf({ host: 'other', newUrl: 'https://git.example.test/new?b={branch}', ...bare })).toBe('https://git.example.test/new?b=aidev%2Fdev%2F1-x');
+  });
+});
+
+describe('samePr (T-10-60)', () => {
+  const PR = 'https://github.com/Acme/web-app/pull/7';
+  it.each([PR, `${PR}/`, 'https://GitHub.com/acme/WEB-APP/pull/7'])('%s → cùng PR', (url) => expect([samePr(PR, url), samePr(url, PR)]).toEqual([true, true]));
+  it.each(['https://github.com/acme/web-app/pull/70', 'https://github.com/acme/web/pull/7', 'https://ghe.example.test/acme/web-app/pull/7', 'https://github.com/acme/web-app/pull/7/files', ''])(
+    '%s → khác PR', (url) => expect([samePr(PR, url), samePr(url, PR)]).toEqual([false, false]));
+  it('không phải link PR của GitHub → so nguyên văn', () => {
+    const mr = 'https://gitlab.example.test/a/b/-/merge_requests/3';
+    expect([samePr(mr, mr), samePr(mr, `${mr}/`)]).toEqual([true, false]);
   });
 });

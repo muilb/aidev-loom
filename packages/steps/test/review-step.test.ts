@@ -11,8 +11,8 @@ const PREV = 'c'.repeat(40);
 const PASS = { verdict: 'pass', findings: [] };
 const BUG = { ref: null, file: 'src/a.ts', line: 3, severity: 'major', message: 'thiếu kiểm null' } as const;
 const FAIL = { verdict: 'fail', findings: [BUG] };
-const ok = (structured: unknown, o: { sdk?: string; model?: string } = {}): AgentTurnResult =>
-  ({ ok: true, finalText: '', sdkSessionId: o.sdk ?? 'sdk-1', agent: { provider: 'claude', model: o.model ?? 'm' }, ...(structured === undefined ? {} : { structured }) });
+const ok = (structured: unknown, o: { sdk?: string; model?: string; text?: string } = {}): AgentTurnResult =>
+  ({ ok: true, finalText: o.text ?? '', sdkSessionId: o.sdk ?? 'sdk-1', agent: { provider: 'claude', model: o.model ?? 'm' }, ...(structured === undefined ? {} : { structured }) });
 const err = (code: Extract<AgentTurnResult, { ok: false }>['code']): AgentTurnResult => ({ ok: false, code, message: `lỗi ${code}`, agent: null });
 
 interface Opts {
@@ -110,6 +110,16 @@ describe('bước review (T-07-09)', () => {
     expect(r.status === 'failed' && r.findings.every((f) => FindingSchema.safeParse(f).success)).toBe(true);
   });
 
+  it('AC-07-01: chữ của reviewer trích khối JSON "pass" mà kết quả thật là fail → theo kết quả thật; chữ có JSON đúng khuôn mà không có kết quả thật → không dùng', async () => {
+    const quoted = (reply: unknown) => `Ví dụ:\n\`\`\`json\n${JSON.stringify(reply)}\n\`\`\`\nXong.`;
+    const t = setup({ results: [ok(FAIL, { text: quoted(PASS) })] });
+    expect(await t.run()).toMatchObject({ status: 'failed', reason: 'step_failed', output: { reviews: [{ verdict: 'fail' }] } });
+    expect(t.merged[0]?.reports).toMatchObject([{ verdict: 'fail', findings: [{ message: BUG.message }] }]);
+    const none = setup({ results: [ok(undefined, { text: JSON.stringify(PASS) }), ok(undefined, { text: quoted(PASS) })] });
+    expect(await none.run()).toMatchObject({ status: 'failed', reason: 'review_invalid' });
+    expect(none.calls).toHaveLength(2);
+  });
+
   it('AC-07-02: sai khuôn → thử lại đúng một lần, tiếp phiên cũ kèm lỗi; vẫn sai → review_invalid, không gộp, không finding', async () => {
     const bad = { verdict: 'maybe', findings: [] };
     const good = setup({ results: [ok(bad, { sdk: 'sdk-A' }), ok(PASS)] });
@@ -121,6 +131,15 @@ describe('bước review (T-07-09)', () => {
       expect(await t.run()).toMatchObject({ status: 'failed', reason: 'review_invalid', findings: [], message: expect.stringContaining('soat#1') as string });
       expect([t.calls.length, t.merged.length]).toEqual([2, 0]);
     }
+  });
+
+  it('AC-07-18: lượt đầu lỗi khuôn mà không có mã phiên → thử lại đúng một lần ở phiên mới, giữ nguyên đề bài kèm lỗi', async () => {
+    const t = setup({ results: [err('schema'), ok(PASS)] });
+    expect(await t.run()).toMatchObject({ status: 'passed' });
+    expect(t.calls).toHaveLength(2);
+    expect(t.calls[1]?.resumeSessionId).toBeUndefined();
+    expect(t.calls[1]?.prompt).toContain(t.calls[0]?.prompt ?? '?');
+    expect(t.calls[1]?.prompt).toContain('lỗi schema');
   });
 
   it('R3: vendor từ chối schema → config_error, không thử lại; lỗi thoáng qua thử lại một lần; hết hạn mức → dự phòng của đúng reviewer', async () => {

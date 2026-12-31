@@ -7,7 +7,7 @@ import { BrowserWindow, app, dialog, ipcMain, protocol, safeStorage, session, sh
 import { openAuditKeys } from './audit.ts';
 import { openStationKey } from './station-key.ts';
 import { installBridge } from './bridge.ts';
-import { e2eCipher, e2eFirstKey, e2eShellOpener, installE2eHooks } from './e2e-hooks.ts';
+import { e2eCipher, e2eFirstKey, e2eIpcMain, e2eShellOpener, installE2eHooks } from './e2e-hooks.ts';
 import { type ShellControls, installShellControls } from './shell-controls.ts';
 import { startEngine } from './engine.ts';
 import { superviseEngine } from './engine-supervisor.ts';
@@ -95,7 +95,7 @@ async function onReady(instance: SingleInstance): Promise<void> {
   // Cửa sổ phụ của session (F16 R12, T-16-11): cùng hub → một kết nối subscribe (NFR-03).
   const sessionWindows = createSessionWindows((url) => work.renderErrors.watch(createSessionWindow(preload, app.isPackaged, url, log)));
   const hub = installBridge({
-    ipcMain,
+    ipcMain: __AIDEV_E2E__ ? e2eIpcMain(ipcMain, process.env) : ipcMain,
     engine,
     pickFolder,
     audit: auditKeys,

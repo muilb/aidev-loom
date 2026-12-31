@@ -147,3 +147,35 @@ test('AC-03-19: Dừng lượt khi khối đang viết → giữ phần đã hi�
     await app.close();
   }
 });
+
+test('AC-16-26: engine chết lúc chat đang viết → khối đang viết thành bị ngắt; engine chạy lại, chat tiếp tục và gửi tin mới được mà không mở lại cửa sổ', async () => {
+  const { app, win, openGate } = await writingChat('aidev chu dan engine chet');
+  try {
+    const ready = () => app.evaluate(() => (globalThis as unknown as { __aidevE2E: { engineReady(): Promise<{ pid: number }> } }).__aidevE2E.engineReady());
+    const { pid } = await ready();
+    const banner = win.getByRole('region', { name: 'Kết nối engine' });
+    process.kill(pid);
+    await expect(banner).toBeVisible({ timeout: 10_000 });
+    await expect(partial(win)).toHaveCount(0);
+    await expect(interrupted(win)).toHaveText(`${PARTS[0].trim()}${CUT_NOTE}`);
+
+    await expect(banner).toHaveCount(0, { timeout: 60_000 });
+    expect((await ready()).pid).not.toBe(pid);
+    const { items } = await call<{ items: { id: string }[] }>(win, 'chat.list', {});
+    expect(await call(win, 'session.get', { sessionId: items[0]?.id })).toMatchObject({ state: 'failed', stateReason: 'interrupted' });
+
+    openGate(1);
+    openGate(2);
+    // Tin dở chạy lại bằng nút của chat, rồi gửi tin mới như thường.
+    await win.getByRole('button', { name: 'Tiếp tục chat' }).click();
+    await expect(log(win).getByText(ANSWER)).toHaveCount(1, { timeout: 60_000 });
+    await expect(status(win, 'rảnh')).toBeVisible();
+    const box = win.locator('form.ch-composer').getByRole('textbox', { name: 'Tin nhắn' });
+    await box.fill('Viết tiếp đi');
+    await box.press('Enter');
+    await expect(log(win).getByText(ANSWER)).toHaveCount(2, { timeout: 60_000 });
+    await expect(status(win, 'rảnh')).toBeVisible();
+  } finally {
+    await app.close();
+  }
+});

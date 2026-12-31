@@ -3,7 +3,7 @@
 // thay đổi, số "Cần bạn" trên taskbar. Nội dung trong cửa sổ project (cây chỉ có project đó, vị trí riêng) là T-16-41, kiểm ở T-16-42.
 import { type ElectronApplication, expect, test } from '@playwright/test';
 import { call, cleanupTmp, launch, tmp } from './packaged.ts';
-import { MAIN, type Registered, close, openProject, projectPage, register, shown } from './project-window.ts';
+import { MAIN, type Registered, close, openProject, openedPage, register, shown } from './project-window.ts';
 
 type Hooks = {
   simulateSlots(running: number, queued: number): number;
@@ -139,8 +139,7 @@ test('AC-16-20, AC-16-24: mở lại đúng cửa sổ đang mở lúc thoát; g
     await expect.poll(() => shown(app), { timeout: 60_000 }).toEqual([MAIN, a.title].sort());
     await close(app, MAIN);
     await expect.poll(() => shown(app)).toEqual([a.title]);
-    const own = projectPage(app, a.id);
-    if (!own) throw new Error('thiếu cửa sổ project');
+    const own = await openedPage(app, a.id);
     await own.evaluate((id) => void (window as unknown as { aidev: { call(n: string, i: unknown): Promise<unknown> } }).aidev.call('project.remove', { projectId: id }), a.id);
     await expect.poll(() => shown(app)).toEqual([MAIN]);
     // Main đã đóng hẳn cửa sổ, Playwright biết sau một nhịp.
