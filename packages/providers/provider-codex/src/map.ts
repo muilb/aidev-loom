@@ -23,7 +23,7 @@ export function newCodexState(): CodexTurnState {
 }
 
 function clip(text: string): string {
-  const one = redactSecrets(text.replace(/\s+/g, ' ').trim());
+  const one = redactSecrets(text).replace(/\s+/g, ' ').trim(); // che trước: `\s` khớp cả U+FEFF, gộp trước thì khoá bị tách đôi
   return one.length > SUMMARY_MAX ? `${one.slice(0, SUMMARY_MAX - 1)}…` : one;
 }
 

@@ -167,7 +167,7 @@ Từ dùng trong spec này:
   - Đưa lại đúng file cũ không sinh thẻ trùng trên máy đó; file đã sửa thì so tiêu đề như R44. App không đồng bộ hai chiều với file.
 - R49. **AI gợi ý sprint.** Ở màn Lập sprint, "Nhờ AI gợi ý" mở chat kèm danh sách thẻ Backlog. Agent trả một khối: mục tiêu, thẻ nào nên vào sprint, thứ tự kèm lý do, thẻ nào nên tách, điều kiện xong nên thêm.
   - App chỉ nhận số thẻ có thật và đang ở Backlog. Bấm nhận thì gợi ý đổ vào **kế hoạch** (R37), chưa gửi gì tới trạm; kế hoạch đang soạn dở thì hỏi trước khi thay.
-  - Điều kiện xong đề xuất hiện cạnh chữ đang có, người dùng nhận từng thẻ; nhận thì lưu vào thẻ như R5. Thẻ nên tách chỉ được nói bằng chữ, app không tự tách.
+  - Điều kiện xong đề xuất hiện cạnh chữ đang có, người dùng nhận từng thẻ; nhận thì lưu vào thẻ như R5. Lịch sử thẻ ghi "AI đề xuất" và ai nhận (R34); trạm cũ chưa biết dấu này thì thẻ vẫn lưu, chỉ thiếu dấu. Thẻ nên tách chỉ được nói bằng chữ, app không tự tách.
   - Agent không gợi ý người làm. App bỏ qua mọi tên người trong khối này.
 
 **Về các con số** (R1, R5, R6, R13, R18, R26, R32, R36, R43, R47): là giá trị bắt đầu, chỉnh lại sau sprint thử đầu tiên bằng PR sửa spec này. Số việc cùng lúc, giờ chạy và trần token trong ngày đổi được ở Settings › Trạm.
@@ -204,7 +204,7 @@ Tên cột, tên lệnh và schema chính thức chốt ở `plan.md` và `contr
 | `projects`, `sprints` | Ký hiệu, tên, địa chỉ repo đã bỏ thông tin đăng nhập; mục tiêu, ngày bắt đầu và kết thúc |
 | `cards` | Số việc, tiêu đề, yêu cầu, điều kiện xong, workflow (mặc định `implement`), cỡ, người phụ trách, cách làm (agent / tự làm), thứ tự, trạng thái, cờ bị chặn, số bản |
 | `claims` | Thẻ, máy đang giữ, mã giữ, bước hiện tại, lần báo cuối, nhánh, commit, link PR, kết quả check (đạt / trượt) |
-| `comments`, `changes` | Bình luận; lịch sử có số thứ tự tăng dần |
+| `comments`, `changes` | Bình luận; lịch sử có số thứ tự tăng dần, có dấu lần nào thêm điều kiện xong do AI đề xuất (R49) |
 
 **Ở app** (`aidev.db`, 02 §10.1): `board_link` (thẻ nối với session nào), `board_accept` (đã nhận nội dung nào), `board_outbox` (hàng chờ gửi), `board_cache` (bản sao để xem; tải lại được, không phải nguồn sự thật), `board_plan` (kế hoạch đang soạn và mã của lần đưa đi, R37, R41).
 

@@ -24,6 +24,8 @@ async function working() {
  */
 async function mustAcceptAgain({ a, b, id, ready }: Awaited<ReturnType<typeof working>>): Promise<void> {
   await b.sees(id, { state: 'ready' });
+  // Máy vừa nối lại còn nhớ lần giữ cũ tới khi trạm trả lời tin đầu tiên. Trong lúc đó nó bỏ qua thẻ này mà chưa xét.
+  await expect.poll(() => b.accepted(id), NEWS).toBe('none');
   const below = await ready([b], { title: 'Thẻ ở dưới' });
   const position = async (cardId: string): Promise<number> => (await a.card(cardId))?.card.position ?? NaN;
   expect(await position(id)).toBeLessThan(await position(below));

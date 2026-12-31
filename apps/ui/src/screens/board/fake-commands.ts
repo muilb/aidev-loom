@@ -1,19 +1,19 @@
 // Lệnh ghi thẻ và sprint của engine giả (F17 §6; T-17-18): chuyển thẻ theo đúng `checkMove` của contracts.
-import { checkMove, type ApiInput, type Card, type CardState, type MoveFacts } from '@aidev/contracts';
+import { checkMove, SUGGESTED_CRITERIA_FIELD, type ApiInput, type Card, type CardState, type MoveFacts } from '@aidev/contracts';
 import { FAKE_DEVICES, FAKE_NOW, fakeCard, fakeClaim } from './fake-data.ts';
 import { fail, ME, notFound, ok, type Handlers, type Store } from './fake-store.ts';
 
 export function createWriter(s: Store) {
   const { boardOf, cardOf, changed, logOf, newId, writable } = s;
   /** Ghi thẻ: kiểm số bản (R28), tăng số bản, thêm một dòng lịch sử (R34). */
-  const write = (projectId: string, cardId: string, expectedRev: number | null, action: string, patch: Partial<Card>, by: { reason?: string; memberId?: string } = {}) => {
+  const write = (projectId: string, cardId: string, expectedRev: number | null, action: string, patch: Partial<Card>, by: { reason?: string; memberId?: string; fromAi?: boolean } = {}) => {
     const row = cardOf(projectId, cardId);
     if (expectedRev !== null && row.card.rev !== expectedRev) fail('card_changed');
     const from = row.card.state;
     row.card = { ...row.card, ...patch, rev: row.card.rev + 1, updatedAt: FAKE_NOW };
     const moved = patch.state !== undefined && patch.state !== from ? { from, to: patch.state } : null;
     logOf(cardId).history.push({
-      seq: ++boardOf(projectId).seq, at: FAKE_NOW, memberId: by.memberId ?? ME, deviceId: FAKE_DEVICES.anPc, action, fields: Object.keys(patch), moved, reason: by.reason ?? null,
+      seq: ++boardOf(projectId).seq, at: FAKE_NOW, memberId: by.memberId ?? ME, deviceId: FAKE_DEVICES.anPc, action, fields: [...Object.keys(patch), ...(by.fromAi ? [SUGGESTED_CRITERIA_FIELD] : [])], moved, reason: by.reason ?? null,
     });
     changed(projectId);
     return row;
@@ -44,7 +44,7 @@ export function cardHandlers(s: Store, { move, write }: Writer) {
   return {
     'board.card.save': (i) => {
       writable();
-      if ('cardId' in i) return (write(i.projectId, i.cardId, i.expectedRev, 'card.update', i.draft), { id: i.cardId });
+      if ('cardId' in i) return (write(i.projectId, i.cardId, i.expectedRev, 'card.update', i.draft, { fromAi: i.suggested !== undefined }), { id: i.cardId });
       const board = boardOf(i.projectId);
       const number = Math.max(0, ...board.cards.map((c) => c.card.number)) + 1;
       const row = fakeCard(number, { ...i.draft, projectId: board.project.id });
