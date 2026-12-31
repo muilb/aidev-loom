@@ -86,8 +86,18 @@ export function previewSteps(w: Workflow, params: Params): PreviewStep[] {
   }));
 }
 
+/** Xem trước hỏi với `quick`: phần agent xong trong khoảng này thì trả luôn một lần, lâu hơn (đang đọc danh sách model) thì trả sau. */
+export const QUICK_AGENTS_MS = 200;
+
+/** Kết quả của `p` nếu xong trong `ms`; `null` = chưa xong. */
+function within<T>(p: Promise<T>, ms: number): Promise<T | null> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  return Promise.race([p, new Promise<null>((done) => (timer = setTimeout(() => done(null), ms)))]).finally(() => clearTimeout(timer));
+}
+
 interface PreviewRequest {
   params: Params;
+  quick?: true | undefined;
   projectId?: string | undefined;
   base?: SessionBase | undefined;
   fromPr?: true | undefined;
@@ -132,7 +142,10 @@ async function preview(
   const project = projectId !== undefined && agentConfig ? await loadProjectLayer(agentConfig, { settings, registry }, projectId, at) : undefined;
   const workspace = workspaceOf(e.workflow) === 'worktree';
   const jev = projectId !== undefined && ports.decisions ? ports.decisions(projectId) : null;
-  const agents = await resolveWorkflowAgents(e.workflow, { registry, settings, project, fromPr: req.fromPr === true });
+  const resolving = resolveWorkflowAgents(e.workflow, { registry, settings, project, fromPr: req.fromPr === true });
+  const resolved = await (req.quick ? within(resolving, QUICK_AGENTS_MS) : resolving);
+  // Chưa có agent thì lưu ý theo agent cũng chưa có; lần hỏi đủ sau đó sẽ trả cả hai.
+  const agents = resolved ?? [];
   // Lưu ý không chặn (T-06-33): hiện ở Xem trước và ghi log; nhãn `decide` đã ghi log lúc nạp. Có worktree mà chưa biết base
   // (chưa fetch lần nào) → chưa biết lệnh; `session.create` kiểm sau khi fetch.
   const commit = at === undefined ? {} : { sha: at };
@@ -153,6 +166,7 @@ async function preview(
   return {
     steps: previewSteps(e.workflow, previewParams(e.workflow, req.params)),
     agents: roles,
+    ...(resolved === null ? { agentsPending: true as const } : {}),
     budget: workflowBudget(e.workflow, settings),
     // Trần app đọc mỗi lần (F12 R9: Settings `budget.session`), cùng trần ô budget của R6b.
     budgetCap: { ...settings.budget.session },
@@ -172,9 +186,9 @@ export function registerWorkflowPreviewHandler(router: KernelRouter, deps: Workf
   const { catalog } = deps;
   const services = router.services as AgentServices;
   const warnOnce = onceWarner(deps.onWarning);
-  router.handle('workflow.preview', async ({ id, projectId, source, params, base, fromPr }) => {
+  router.handle('workflow.preview', async ({ id, projectId, source, params, base, fromPr, quick }) => {
     checkProject(services, projectId);
-    const req: PreviewRequest = { params, projectId, base, fromPr };
+    const req: PreviewRequest = { params, projectId, base, fromPr, quick };
     const { e, info } = await lookup((at) => findEntry(catalog, { id, projectId, source }, at), source === undefined ? catalog.byCommit(id) : source === 'project', req, deps.preview);
     const { file } = e;
     return preview(services, e, info, req, deps, (message) => warnOnce(projectId ?? '', file, message));

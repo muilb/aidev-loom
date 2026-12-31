@@ -96,9 +96,11 @@ export function previewPorts(d: PreviewWiringDeps): PreviewPorts {
       let pb = workspace ? await previewBase(d.git, row, base) : null;
       // Commit cấu hình = base đã chọn (02 §3.9); bản nhóm vẫn là `origin/<branch base của project>`.
       const ref = { path: row.path, remote: m.remote, baseBranch: m.baseBranch, lastFetchAt: m.lastFetchAt, fetchedBase: m.fetchedBase };
-      const read = await readTeamConstraints(d.config, pb ? { ...ref, configAt: pb.sha } : ref, d.appVersion, { compareLocal: pb?.kind === 'local' });
+      const [read, dirty] = await Promise.all([
+        readTeamConstraints(d.config, pb ? { ...ref, configAt: pb.sha } : ref, d.appVersion, { compareLocal: pb?.kind === 'local' }),
+        pb ? aidevUnsaved(d.git, row.path, pb.sha) : false,
+      ]);
       if (pb?.kind === 'local') pb = { ...pb, configDiffersFromTeam: read.localDiffers };
-      const dirty = pb ? await aidevUnsaved(d.git, row.path, pb.sha) : false;
       return { base: pb, warnings: dirty ? ['aidev_uncommitted'] : [], teamRestrictions: read.constraints.restrict };
     },
   };
