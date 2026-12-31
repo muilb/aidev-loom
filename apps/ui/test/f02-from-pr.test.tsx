@@ -2,15 +2,17 @@
 // T-10-59: "Bắt đầu từ" một PR đang mở ở hộp Session mới (F02 R7b, F10 R17–R20) trên engine giả.
 import { ApiFailure, apiError, prSourceText, type ApiError, type PrSource, type WorkflowSummary } from '@aidev/contracts';
 import { QueryClientProvider } from '@tanstack/react-query';
-import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
+import { cleanup, render, renderHook, screen, waitFor, within } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
+import type { ReactNode } from 'react';
 import { I18nextProvider } from 'react-i18next';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { createFakeEngine } from '../src/dev/fake-engine.ts';
+import { createFakeEngine, type FakeHandlers } from '../src/dev/fake-engine.ts';
 import { FAKE_CHAT_WORKFLOW, FAKE_IMPLEMENT_WORKFLOW, createFakeNewSession, type FakeNewSessionOptions } from '../src/dialogs/new-session/fake.ts';
 import { prCreateError } from '../src/dialogs/new-session/from-pr/error.ts';
 import { FAKE_PR_REPO, FAKE_REVIEW_PR_WORKFLOW, fakeOpenPr, fakePrSource, type FakePrs } from '../src/dialogs/new-session/from-pr/fake.ts';
 import { chooseGroup, isChosen, pickPrWorkflow, prGroups, prUrlOf } from '../src/dialogs/new-session/from-pr/model.ts';
+import { usePreview } from '../src/dialogs/new-session/hooks.ts';
 import { NewSessionDialog, rerunOptions, type NewSessionDialogProps } from '../src/dialogs/new-session/index.ts';
 import { EngineProvider } from '../src/engine/EngineProvider.tsx';
 import { createQueryClient } from '../src/engine/query-client.ts';
@@ -24,7 +26,7 @@ beforeEach(() => localStorage.clear());
 
 const LINT: WorkflowSummary = { ...FAKE_REVIEW_PR_WORKFLOW, id: 'xem-va-lint', title: 'Xem và lint', source: 'project', fromPr: { block: null, checks: true } };
 
-async function open({ createError, dialog, ...opts }: FakeNewSessionOptions & { createError?: ApiError; dialog?: Partial<NewSessionDialogProps> } = {}) {
+async function open({ createError, dialog, holdPr, ...opts }: FakeNewSessionOptions & { createError?: ApiError; dialog?: Partial<NewSessionDialogProps>; holdPr?: Promise<void> } = {}) {
   const ns = createFakeNewSession({ workflows: [FAKE_CHAT_WORKFLOW, FAKE_IMPLEMENT_WORKFLOW, FAKE_REVIEW_PR_WORKFLOW, LINT], ...opts });
   const handlers = { ...createFakeSettings().handlers, ...createFakeAgents().handlers, ...createFakeProjects(defaultFakeProjects()).handlers, ...ns.handlers };
   let fail = createError;
@@ -35,7 +37,10 @@ async function open({ createError, dialog, ...opts }: FakeNewSessionOptions & { 
     if (err) throw new ApiFailure(err);
     return create(input);
   };
-  const engine = createFakeEngine({ handlers });
+  const readPr = handlers['pr.source'];
+  // `holdPr`: PR #11 về muộn.
+  const late: FakeHandlers = holdPr ? { 'pr.source': async (input) => (input.prUrl.endsWith('/11') && (await holdPr), readPr(input)) } : {};
+  const engine = createFakeEngine({ handlers: { ...handlers, ...late } });
   render(
     <EngineProvider transport={engine}>
       <QueryClientProvider client={createQueryClient()}>
@@ -58,7 +63,7 @@ const enabled = () => waitFor(() => expect(start().getAttribute('aria-disabled')
 const blockedBy = (text: string | RegExp) => waitFor(() => (expect(start().getAttribute('aria-disabled')).toBe('true'), expect(document.getElementById(start().getAttribute('aria-describedby') ?? '')?.textContent).toMatch(text)));
 const sent = () => within(screen.getByRole('region', { name: 'Nội dung từ PR' })).getByRole('group', { name: 'Agent sẽ nhận' }).textContent ?? '';
 
-async function choose(opts: FakeNewSessionOptions & { createError?: ApiError } = {}, name = /#12/) {
+async function choose(opts: Parameters<typeof open>[0] = {}, name = /#12/) {
   const env = await open(opts);
   await env.user.click(radio('Một PR đang mở'));
   await env.user.click(await screen.findByRole('button', { name }));
@@ -112,6 +117,37 @@ describe('Bắt đầu từ một PR (T-10-59)', () => {
     await user.click(start());
     await waitFor(() => expect(calls('session.create')).toHaveLength(1));
     expect(calls('session.create')[0]).not.toHaveProperty('fromPr');
+  });
+
+  it('đổi sang PR khác: trong lúc đọc không còn chữ nào của PR trước và chưa bắt đầu được', async () => {
+    let arrive = (): void => {};
+    const { user, calls } = await choose({ holdPr: new Promise((ok) => (arrive = ok)) });
+    await enabled();
+    await user.click(screen.getByRole('button', { name: 'Chọn PR khác' }));
+    await user.click(await screen.findByRole('button', { name: /#11/ }));
+    await waitFor(() => expect(calls('pr.source')).toHaveLength(2));
+    await waitFor(() => expect(start().getAttribute('aria-disabled')).toBe('true'));
+    expect(screen.queryByText(/Nhớ thêm test|Kiểm email trước khi gửi|ccccccc/)).toBeNull();
+    expect(request().value).toBe('Review PR #11');
+    arrive();
+    await screen.findByRole('region', { name: 'Nội dung từ PR' });
+    await enabled();
+  });
+
+  it('cùng workflow, đổi giữa branch base và PR → không giữ Xem trước của lựa chọn kia trong lúc đọc; đổi tham số thì vẫn giữ', async () => {
+    const ns = createFakeNewSession({ workflows: [LINT] });
+    const wait = new Promise<never>(() => {});
+    const engine = createFakeEngine({ handlers: { ...ns.handlers, 'workflow.preview': (input) => (input.fromPr || input.params?.['x'] ? wait : ns.handlers['workflow.preview'](input)) } });
+    const client = createQueryClient();
+    const wrapper = ({ children }: { children: ReactNode }) => <EngineProvider transport={engine}><QueryClientProvider client={client}>{children}</QueryClientProvider></EngineProvider>;
+    const { result, rerender } = renderHook(({ x, pr }: { x?: string; pr: boolean }) => usePreview(LINT, null, x === undefined ? {} : { x }, undefined, pr), { wrapper, initialProps: { pr: false } as { x?: string; pr: boolean } });
+    await waitFor(() => expect(result.current.data).toBeDefined());
+    rerender({ x: '1', pr: false });
+    expect(result.current).toMatchObject({ isPlaceholderData: true, data: { agents: expect.anything() } });
+    rerender({ pr: true });
+    expect(result.current.data).toBeUndefined();
+    const asked = engine.calls.filter((c) => c.name === 'workflow.preview').at(-1)?.input;
+    expect(asked).toMatchObject({ fromPr: true });
   });
 
   it('đổi project → về branch base, bỏ yêu cầu app đã điền; yêu cầu người dùng gõ thì giữ', async () => {
