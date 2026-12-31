@@ -149,6 +149,8 @@ it('lostGuards: bước kiểm tra hay duyệt vốn luôn chạy mà bị bỏ,
   expect(lost([check], [{ ...code(), id: 'test' }])).toEqual([['guard_removed', 'test', 'steps']]);
   expect(lost([code(), check, { ...approval, ...when }], [{ ...soat, id: 'test' }, approval])).toEqual([]);
   expect(lost([code(), check], [check, { ...approval, ...when }])).toEqual([]);
+  // Bỏ hẳn bước vốn có `when`: trước đây nó cũng có lúc không chạy.
+  expect(lost([check, { ...approval, ...when }], [check])).toEqual([]);
   // Dời ra sau lúc tạo PR, hay không đạt mà vẫn đi tiếp: cả với bước vốn có `when`.
   const go = { on_fail: 'continue' };
   expect(lost([check, approval, pr], [check, pr, approval])).toEqual([['guard_after_pr', 'duyet', 'steps.2.uses']]);
