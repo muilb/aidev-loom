@@ -101,7 +101,11 @@
     "openWorkflowTrust": "ワークフローを確認して信頼",
     "attachmentsReading": "添付ファイルを読み込んでいます。",
     "attachments": "送信できない添付ファイルがあります（ファイル欄を確認してください）。",
-    "imageUnsupported": "役割「{{role}}」のモデル {{model}} は画像に対応していません。画像を外すか、モデルを変更してください。"
+    "imageUnsupported": "役割「{{role}}」のモデル {{model}} は画像に対応していません。画像を外すか、モデルを変更してください。",
+    "prMissing": "PR が選択されていません。",
+    "prUnreadable": "PR を読み込めていません（「開始元」を確認してください）。",
+    "prTooLong": "PR の内容が長すぎます（「PR の内容」を確認してください）。",
+    "prChecks": "PR のコードの実行への同意が必要です（「開始元」を確認してください）。"
   },
   "actions": {
     "cancel": "キャンセル",

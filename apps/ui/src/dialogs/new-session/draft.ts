@@ -6,7 +6,7 @@ import { useEngine } from '../../engine/EngineProvider.tsx';
 import type { EngineTransport } from '../../engine/transport.ts';
 import { chatDraftStore } from '../../shell/unsaved.ts';
 
-export type Draft = Map<'project' | 'workflow' | 'request' | 'params' | 'touched' | 'title' | 'budget' | 'base' | 'attachments', unknown>;
+export type Draft = Map<'project' | 'workflow' | 'request' | 'params' | 'touched' | 'title' | 'budget' | 'base' | 'attachments' | 'pr', unknown>;
 
 /** `useState` có bản sao trong `draft`: khởi tạo từ bản sao nếu có, mỗi lần đổi thì ghi lại. */
 export function useDraftState<T>(draft: Draft, key: Parameters<Draft['get']>[0], init: T): [T, Dispatch<SetStateAction<T>>] {

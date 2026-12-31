@@ -101,7 +101,11 @@
     "openWorkflowTrust": "Xem và tin cậy workflow",
     "attachmentsReading": "Đang đọc file đính kèm.",
     "attachments": "Có file đính kèm chưa gửi được (xem ở ô file).",
-    "imageUnsupported": "Model {{model}} của vai trò {{role}} không nhận ảnh. Hãy bỏ ảnh ra hoặc đổi model."
+    "imageUnsupported": "Model {{model}} của vai trò {{role}} không nhận ảnh. Hãy bỏ ảnh ra hoặc đổi model.",
+    "prMissing": "Chưa chọn PR.",
+    "prUnreadable": "Chưa đọc được PR (xem mục Bắt đầu từ).",
+    "prTooLong": "Nội dung từ PR quá dài (xem mục Nội dung từ PR).",
+    "prChecks": "Cần đồng ý cho chạy code của PR (xem mục Bắt đầu từ)."
   },
   "actions": {
     "cancel": "Huỷ",
