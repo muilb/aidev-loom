@@ -82,6 +82,7 @@ export const GIT_AUTH_ENV: readonly string[] = ['SSH_AUTH_SOCK', 'GIT_ASKPASS', 
 export { createPr, type CreatePrRequest, type CreatePrResult } from './pr.ts';
 export { AIDEV_LABEL } from './pr-gh.ts';
 export { type GhRate, type PrReadRequest, type PrReadResult, readPr } from './pr-read.ts';
+export { type PrOpenRequest, type PrSourceRequest, type PrSourceResult, readOpenPrs, readPrSource } from './pr-source.ts';
 export type { PrWatchRequest, PrWatchResult } from './pr-watch.ts';
 export { type PrForeignRequest, type PrForeignResult, readForeignCommits } from './pr-foreign.ts';
 export { assertOwnBranch, pushChecked, type PushCtx } from './push.ts';
