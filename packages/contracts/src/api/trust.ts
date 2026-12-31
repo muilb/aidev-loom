@@ -2,6 +2,7 @@
 // lỗi API `trust_required` (02 §13) và lỗi lúc chạy `untrusted_command` (INV-21 phía engine, F08 R1c).
 import { z } from 'zod';
 import { IdSchema } from '../common.ts';
+import { EventOmittedSchema } from '../event-payloads.ts';
 import { WORKFLOW_LIMITS, WorkflowIdSchema } from '../workflow.ts';
 
 /** Một lệnh sẽ chạy trên máy (check `run` / `setup`, guard `run`, lệnh tạo PR `pr.create` của F10 R6e). */
@@ -14,7 +15,7 @@ export const TrustCommandSchema = z.strictObject({
 export type TrustCommand = z.infer<typeof TrustCommandSchema>;
 
 /**
- * Dữ liệu của lỗi `trust_required` (02 §13) và event cùng tên (F13 R1): tập lệnh ở commit cấu hình khác tập đã tin cậy.
+ * Dữ liệu của lỗi `trust_required` (02 §13); event cùng tên dùng {@link TrustRequiredPayloadSchema}: tập lệnh ở commit cấu hình khác tập đã tin cậy.
  * `changed` mang cả lệnh cũ và mới (AC-12-25: màn tin cậy lại hiện lệnh cũ / mới).
  */
 export const TrustDiffSchema = z.strictObject({
@@ -24,6 +25,14 @@ export const TrustDiffSchema = z.strictObject({
   removed: z.array(TrustCommandSchema).max(500),
 });
 export type TrustDiff = z.infer<typeof TrustDiffSchema>;
+
+/**
+ * Payload của event `trust_required` (F13 R1; T-12-77): diff dài hơn trần của event thì mỗi danh sách chỉ giữ các mục đầu còn vừa,
+ * không cắt giữa một mục, và `omitted` là tổng số mục đã bỏ. Diff đủ đọc ở `project.trustInfo`; màn tin cậy và lần bấm đồng ý
+ * không dùng event này. Lỗi API `trust_required` luôn mang diff đủ, không có `omitted`.
+ */
+export const TrustRequiredPayloadSchema = TrustDiffSchema.extend({ omitted: EventOmittedSchema.optional() });
+export type TrustRequiredPayload = z.infer<typeof TrustRequiredPayloadSchema>;
 
 // ───────────────────────── Tin cậy workflow của project theo nội dung (F12 R2d, INV-21; T-05-09) ─────────────────────────
 
