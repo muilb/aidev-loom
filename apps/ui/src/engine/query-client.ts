@@ -6,6 +6,7 @@ export function createQueryClient(): QueryClient {
     defaultOptions: {
       queries: {
         // Dữ liệu chỉ cũ khi engine báo (invalidate theo event) → không tự refetch.
+        // Chỉ đúng với nơi nghe event suốt đời cửa sổ. Màn tự nghe lúc mở thì phải đọc qua `whileOpen` (`while-open.ts`).
         staleTime: Infinity,
         refetchOnWindowFocus: false,
         refetchOnReconnect: false,

@@ -3,6 +3,7 @@
 import { type ReactNode, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { reloadWindow, reportRenderError } from '../shell/render-errors.ts';
+import { reportRendered } from '../shell/startup.ts';
 import '../components/render-guard.css';
 
 /** Quá chừng này mà engine chưa trả lời thì đổi câu và hiện nút. */
@@ -37,6 +38,8 @@ export function Boot<T>({ ready, children }: BootProps<T>) {
       clearTimeout(slow);
     };
   }, [ready]);
+  const done = phase.step === 'done';
+  useEffect(() => void (done && reportRendered()), [done]);
   if (phase.step === 'done') return children(phase.value);
   return (
     <main className="render-failed">
