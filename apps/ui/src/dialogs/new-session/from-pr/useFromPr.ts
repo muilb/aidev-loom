@@ -2,6 +2,7 @@
 // thường ở kho riêng nên còn nguyên, và không chữ nào của PR được hiện hay gửi.
 import { prFilesComplete, PR_SOURCE_LIMITS, prSourceText, type FromPrInput, type PrSource, type PrSourceError, type WorkflowSummary } from '@aidev/contracts';
 import { useQuery } from '@tanstack/react-query';
+import type { TFunction } from 'i18next';
 import { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useEngine } from '../../../engine/EngineProvider.tsx';
@@ -56,14 +57,21 @@ function blockOf({ on, prUrl, reading, error, tooLong, incomplete, unconsented }
   return unconsented ? 'prChecks' : null;
 }
 
+const requestFor = (t: TFunction<'f10'>, url: string) => t('start.request', { number: prNumberOf(url) });
+/**
+ * Mở sẵn với đúng câu app tự điền ("Chạy lại") thì vẫn là chữ app điền: đổi PR hay bỏ PR thì chữ đó đổi theo. Session có thể tạo lúc app
+ * dùng ngôn ngữ kia, mà chữ của ngôn ngữ đó không nạp, nên câu ấy có sẵn ở `requestOther`.
+ */
+function prefill(t: TFunction<'f10'>, url: string, request: string, workflowId: string | undefined): Pick<PrState, 'workflowId' | 'filled'> {
+  const auto = [requestFor(t, url), t('start.requestOther', { number: prNumberOf(url) })];
+  return { workflowId, ...(auto.includes(request) && { filled: request }) };
+}
+
 export function useFromPr({ data, draft, request, setRequest, prUrl: initial, workflowId, cardId }: FromPrOptions) {
   const { t } = useTranslation('f10');
   const { projectId, workflows } = data;
-  const autoRequest = (url: string) => t('start.request', { number: prNumberOf(url) });
-  // Mở sẵn với đúng câu app tự điền ("Chạy lại") thì vẫn là chữ app điền: đổi PR hay bỏ PR thì chữ đó đổi theo. Session có thể tạo lúc app
-  // dùng ngôn ngữ kia, mà chữ của ngôn ngữ đó không nạp, nên câu ấy có sẵn ở `requestOther`.
-  const autoTexts = initial === undefined ? [] : [autoRequest(initial), t('start.requestOther', { number: prNumberOf(initial) })];
-  const prefilled = initial !== undefined && { workflowId, ...(autoTexts.includes(request) && { filled: request }) };
+  const autoRequest = (url: string) => requestFor(t, url);
+  const prefilled = initial !== undefined && prefill(t, initial, request, workflowId);
   const [saved, setSaved] = useDraftState<PrState>(draft, 'pr', { projectId, on: initial !== undefined, prUrl: initial, choices: {}, ...prefilled });
   const state: PrState = saved.projectId === projectId ? saved : { projectId, on: false, choices: {} };
   // Đổi project thì cả yêu cầu app điền cho PR cũ cũng bỏ, không thì session thường chạy với yêu cầu sai. Chưa đọc xong cài đặt thì chưa biết project.
