@@ -127,6 +127,17 @@ it('AC-10-52: workflow có check phải được đồng ý, và PR từ bản f
   expect(kept.size).toBe(2);
 });
 
+it('AC-10-52, T-10-70: chưa đọc đủ danh sách file thì không chạy được workflow có check, dù đã đồng ý; workflow không có check thì vẫn được', async () => {
+  const withCheck = wf([agent('look', 'read-only'), { id: 'unit', uses: 'check', with: {} }]);
+  const { state, kept, start, seen } = setup(pr({ changedFiles: 4 }));
+  const { input } = await seen({ allowChecks: true });
+  expect(await reason(go(start, input, withCheck))).toBe('validation_failed/pr_files_incomplete');
+  expect(kept.size).toBe(0);
+  expect(await reason(go(start, input))).toBe('created');
+  state.source = pr({ changedFiles: 3 });
+  expect(await reason(go(start, (await seen({ allowChecks: true })).input, withCheck))).toBe('created');
+});
+
 it('đọc PR lỗi thì trả đúng mã của bộ đọc', async () => {
   const sources = createPrSources({ pr: { open: () => Promise.resolve({ ok: false, error: 'gh_missing' }), read: () => Promise.resolve({ ok: false, error: 'other_repo' }) } });
   expect(await sources.open(P)).toEqual({ ok: false, error: 'gh_missing' });

@@ -21,13 +21,13 @@ const page = <N>(nodes: N[]) => ({ pageInfo: { hasPreviousPage: false }, nodes }
 
 async function setup() {
   const prompts: string[] = [];
-  const pr = { headRefOid: '', isCrossRepository: false, body: 'Tính lại tổng giỏ hàng.' };
+  const pr = { headRefOid: '', isCrossRepository: false, body: 'Tính lại tổng giỏ hàng.', changedFiles: 1 };
   // Như bộ đọc thật: lượt đầu hỏi PR, lượt hai hỏi `.gitmodules`, `.gitattributes` ở commit cuối (repo này không có cả hai).
   const gh = {
     run: (_cwd: string, _args: readonly string[], opts: { stdin?: string } = {}) => {
       const pullRequest = {
-        number: 7, title: 'Sửa giỏ hàng', isDraft: false, author: user('an'), state: 'OPEN', updatedAt: '2026-12-30T01:00:00Z', headRefName: 'nhanh', baseRefName: 'main', changedFiles: 1,
-        files: { nodes: [{ path: 'gio.js' }] }, commits: { totalCount: 1 }, latestOpinionatedReviews: { nodes: [] }, reviews: page([]), comments: page([]), reviewThreads: page([]), ...pr,
+        number: 7, title: 'Sửa giỏ hàng', isDraft: false, author: user('an'), state: 'OPEN', updatedAt: '2026-12-30T01:00:00Z', headRefName: 'nhanh', baseRefName: 'main',
+        files: { pageInfo: { hasNextPage: false, endCursor: null }, nodes: [{ path: 'gio.js' }] }, commits: { totalCount: 1 }, latestOpinionatedReviews: { nodes: [] }, reviews: page([]), comments: page([]), reviewThreads: page([]), ...pr,
       };
       const repository = (opts.stdin ?? '').includes('object(expression:') ? { submodules: null, attributes: null } : { pullRequest };
       return Promise.resolve<ProcessResult>({ outcome: 'exited', exitCode: 0, stderr: '', truncated: false, durationMs: 1, treeKill: 'job-object', stdout: JSON.stringify({ data: { repository } }) });
@@ -85,6 +85,10 @@ it('AC-10-52: workflow ghi file bị từ chối; workflow có check thiếu đ�
   t.pr.isCrossRepository = true;
   expect(await t.blocked('kiem', await t.from({ allowChecks: true }))).toMatchObject({ code: 'validation_failed', reason: 'pr_fork_checks' });
   t.pr.isCrossRepository = false;
+  // PR đổi nhiều file hơn app đọc được: đồng ý rồi vẫn không chạy check (T-10-70).
+  t.pr.changedFiles = 1001;
+  expect(await t.blocked('kiem', await t.from({ allowChecks: true }))).toMatchObject({ code: 'validation_failed', reason: 'pr_files_incomplete' });
+  t.pr.changedFiles = 1;
   expect(t.drafts()).toBe(0);
   const id = await t.create('kiem', { fromPr: (await t.from({ allowChecks: true })).fromPr });
   expect(await t.done(id), t.errors.join('; ')).toBe('succeeded');
