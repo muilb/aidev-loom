@@ -17,6 +17,11 @@
       "identityMissing": "Thiếu danh tính git",
       "teamConfigDiffers": "Cấu hình khác bản nhóm"
     },
+    "healthRead": {
+      "reading": "Đang đọc lại tình trạng…",
+      "failed": "Chưa đọc lại được tình trạng (mã {{code}}).",
+      "at": "Đang hiện bản đọc lúc"
+    },
     "note": {
       "requiresUpdate": "Cấu hình nhóm (.aidev/) yêu cầu phiên bản aidev khác bản đang chạy. Chưa tạo được session cho project này tới khi cập nhật aidev.",
       "fetchStale": "Base có thể cũ: chưa fetch được branch base này hoặc lần fetch gần nhất lỗi. Lệnh và cấu hình đang đọc có thể không phải bản mới nhất của nhóm.",
@@ -622,6 +627,11 @@
       "unknown": "Không rõ trạng thái đăng nhập"
     },
     "loginHint": "Cách đăng nhập:",
+    "modelsReading": "Đang đọc danh sách model…",
+    "modelsRereading": "Đang đọc lại danh sách model…",
+    "modelsNotReread": "Chưa đọc lại được danh sách model, đang hiện bản cũ. Model không còn dùng được thì lúc chạy sẽ báo lỗi.",
+    "modelsFallback": "Chưa đọc được danh sách model của tài khoản, đang dùng danh sách có sẵn. Vẫn nhập tay được.",
+    "modelsReadAt": "Danh sách model đọc lúc {{time}}.",
     "modelsError": "Không đọc được danh sách model; vẫn nhập tay được.",
     "rolesTitle": "Agent theo vai trò",
     "role": {
@@ -1106,6 +1116,8 @@
     "connection": {
       "title": "Kết nối",
       "checking": "Đang kiểm tra khoá…",
+      "checkedAt": "Kiểm lúc",
+      "rechecking": "Đang kiểm tra lại…",
       "recheck": "Kiểm tra lại",
       "free": "Kiểm tra khoá không tốn token.",
       "loadError": "Không đọc được trạng thái Jev (mã {{code}})."
@@ -1502,6 +1514,10 @@
     "failed": "Không tin cậy được workflow (mã {{code}}).",
     "entry": {
       "trusted": "Đã tin cậy đúng nội dung ở commit cấu hình.",
+      "trustedUser": "Dùng được cho session mới.",
+      "trustedSaved": "Bản đã lưu dùng được cho session mới.",
+      "untrustedUser": "File khác bản app lưu hay bạn xác nhận gần nhất, có thể do sửa ngoài app: session chưa chạy được workflow này.",
+      "untrustedSaved": "Bản đang có trên đĩa khác bản app lưu hay bạn xác nhận gần nhất, có thể do sửa ngoài app: session chưa chạy được workflow này.",
       "untrusted": "Chưa tin cậy, hoặc đã đổi từ lần tin cậy trước: session chưa chạy được workflow này.",
       "loadError": "Không đọc được trạng thái tin cậy (mã {{code}}).",
       "open": "Xem và tin cậy",

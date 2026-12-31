@@ -1,7 +1,8 @@
-// Payload bốn event audit của bảng việc (F13 R1, F17 §6): chỉ mã thẻ, mã session, mã băm và lý do dạng mã. Không có yêu cầu của
+// Payload các event audit của bảng việc (F13 R1, F17 §6): chỉ mã thẻ, mã session, mã băm và lý do dạng mã. Không có yêu cầu của
 // thẻ, lý do người dùng gõ, mã giữ hay khoá.
 import { z } from 'zod';
 import { IdSchema } from '../common.ts';
+import { DRAFT_LIMITS, DraftIndexSchema, DraftSourceSchema } from './draft.ts';
 import { CertFingerprintSchema, Sha256Schema } from './settings.ts';
 
 const card = { projectId: IdSchema, cardId: IdSchema };
@@ -20,4 +21,8 @@ export const BOARD_EVENT_PAYLOAD_SCHEMAS = {
     projectId: IdSchema.optional(),
     stationProjectId: IdSchema.optional(),
   }),
+  /** Ghi trước khi gửi (R45, plan §12.2): từng cặp vị trí và mã lệnh của lần tạo này. Nguồn là chat thì event gắn với session đó. */
+  board_drafts_sent: z.strictObject({ projectId: IdSchema, source: DraftSourceSchema, items: z.array(z.tuple([DraftIndexSchema, IdSchema])).min(1).max(DRAFT_LIMITS.file) }),
+  /** Trạm đã tạo thẻ; `number` là số việc, ví dụ 21 của `WS-21`. */
+  board_draft_created: z.strictObject({ ...card, source: DraftSourceSchema, index: DraftIndexSchema, commandId: IdSchema, number: z.number().int().positive() }),
 } as const;

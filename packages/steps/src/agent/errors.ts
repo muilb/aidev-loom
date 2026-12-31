@@ -2,6 +2,7 @@
 // chờ `retryAfterMs` (không có thì 30 s → 60 s → 120 s…), tổng tối đa 10 phút rồi coi như `quota`; mã khác trả về
 // nguyên để step `failed`. Mỗi lần chạy lại là một lượt riêng (một bản ghi `agent_turns`). Thời gian chờ nằm ngoài
 // lượt nên không tính vào `budget.minutes` / `limits.timeoutMin`. Hết hạn mức, model không dùng được → dự phòng (R5b).
+// Lượt có `outputSchema` mà đứt stream: chỉ thử lại một lần (F07 R3).
 import type { AgentTurnRequest, AgentTurnResult, StepContext } from '@aidev/kernel';
 import { unfinishedBlock } from './handoff.ts';
 
@@ -9,18 +10,27 @@ export const TRANSIENT_BACKOFF_MS = [10_000, 30_000] as const;
 export const RATE_LIMIT_FIRST_MS = 30_000;
 export const RATE_LIMIT_CAP_MS = 10 * 60_000;
 
+/** Schema không thoả được cũng hiện ra như đứt stream (ADR-003), nên lượt có schema chỉ thử lại một lần. */
+const STREAM_LOST = /\bstream disconnected\b|\breconnecting\b/i;
+
 type Failed = Extract<AgentTurnResult, { ok: false }>;
 type Ctx = Pick<StepContext, 'agents' | 'signal' | 'sleep'>;
 
 interface RetryState {
+  /** Đã thử lại vì đứt stream trong lượt có schema. */
+  lost: boolean;
   transient: number;
   rateWaited: number;
   rateBackoff: number;
 }
 
 /** Thời gian chờ trước lần chạy lại, hoặc `null` = không chạy lại (trả kết quả `res` — có thể đã đổi thành `quota`). */
-function nextWait(res: Failed, st: RetryState): { waitMs: number } | { final: Failed } {
+function nextWait(res: Failed, st: RetryState, withSchema: boolean): { waitMs: number } | { final: Failed } {
   if (res.code === 'transient') {
+    if (withSchema && STREAM_LOST.test(res.message)) {
+      if (st.lost) return { final: res };
+      st.lost = true;
+    }
     const ms = TRANSIENT_BACKOFF_MS[st.transient];
     if (ms === undefined) return { final: res };
     st.transient++;
@@ -40,19 +50,20 @@ function nextWait(res: Failed, st: RetryState): { waitMs: number } | { final: Fa
   return { waitMs: ms };
 }
 
-const newState = (): RetryState => ({ transient: 0, rateWaited: 0, rateBackoff: RATE_LIMIT_FIRST_MS });
+const newState = (): RetryState => ({ lost: false, transient: 0, rateWaited: 0, rateBackoff: RATE_LIMIT_FIRST_MS });
 
 /** File lượt này đã đổi trong worktree; vắng = bước không ghi file. */
 export type LeftFiles = () => Promise<readonly string[]>;
 
 /**
- * Yêu cầu cho agent dự phòng (F06 R5b), null = không chuyển. Chat không tự chuyển: người dùng đổi agent rồi tiếp tục (F04 R9b). Agent mới
+ * Yêu cầu cho agent dự phòng (F06 R5b), null = không chuyển; `no_image` = chỉ còn model không nhận ảnh của lượt (F18 R11). Chat không tự chuyển: người dùng đổi agent rồi tiếp tục (F04 R9b). Agent mới
  * mở phiên mới nên cần đủ đề bài (`freshPrompt`), kèm danh sách file agent trước đã đổi. Khối đó đứng SAU đề bài: slash command phải
  * đứng đầu message.
  */
-async function fallbackRequest(ctx: Ctx, req: AgentTurnRequest, res: Failed, left: LeftFiles | undefined): Promise<AgentTurnRequest | null> {
+async function fallbackRequest(ctx: Ctx, req: AgentTurnRequest, res: Failed, left: LeftFiles | undefined): Promise<AgentTurnRequest | 'no_image' | null> {
   if (req.continueSession || (res.code !== 'quota' && res.code !== 'model_unavailable')) return null;
-  if (!(await ctx.agents.fallback?.(req.role, res.code))) return null;
+  const to = await ctx.agents.fallback?.(req.role, res.code, !!req.attachments?.length);
+  if (!to || to === 'no_image') return to ?? null;
   const files = (await left?.()) ?? [];
   const { resumeSessionId: _old, freshPrompt, userText: _shown, handoff: _noted, ...rest } = req;
   const prompt = freshPrompt ?? req.prompt;
@@ -66,10 +77,11 @@ export async function runTurnWithRetry(ctx: Ctx, req: AgentTurnRequest, left?: L
   for (;;) {
     const res = await ctx.agents.run(attemptReq);
     if (res.ok || ctx.signal.aborted) return res;
-    const next = nextWait(res, st);
+    const next = nextWait(res, st, attemptReq.outputSchema !== undefined);
     if ('final' in next) {
       const other = await fallbackRequest(ctx, attemptReq, next.final, left);
       if (!other || ctx.signal.aborted) return next.final;
+      if (other === 'no_image') return { ...next.final, message: `${next.final.message} — các model dự phòng còn lại không nhận ảnh` };
       attemptReq = other;
       st = newState();
       continue;

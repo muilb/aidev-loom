@@ -60,7 +60,7 @@ export { branchName, namespaceTaken, resolveNamespace, sessionSlug } from './bra
 export type { BranchNameRequest, NamespaceRequest, NamespaceSource } from './branch.ts';
 export { GH_AUTH_ENV, createGhClient, ghLogin, ghOk } from './gh.ts';
 export type { GhClient, GhClientOptions } from './gh.ts';
-export { createGhLoginReader, ghAccountStamp, type GhLoginReader } from './gh-login.ts';
+export { createGhLoginReader, ghAccountStamp, type GhLoginReader, type GhLoginStore } from './gh-login.ts';
 export { AIDEV_DIR, MAX_CONFIG_BYTES, TRUST_FILES, aidevDiffers, compareTeamConfig, configCommitOf, listFilesAt, listWorkflowFilesAt, readConfigTree, readFileAt } from './config-read.ts';
 export type { ConfigTree, FileAt, TeamConfigCompare } from './config-read.ts';
 export { RepoObjectError } from './proven-objects.ts';
@@ -74,7 +74,7 @@ export { uncommittedFiles } from './uncommitted.ts';
 export { commitListing } from './head-diff.ts';
 export { FETCH_COALESCE_MS, FETCH_TIMEOUT_MS, commitOf, createBaseResolver, hasOrigin } from './fetch.ts';
 export type { BaseResolver, FetchCtx } from './fetch.ts';
-export { withRefView } from './ref-view.ts';
+export { withRefView, withSharedReads } from './ref-view.ts';
 export { baseStatus, type BaseStatusRequest } from './base-status.ts';
 
 /** Biến xác thực git cần khi push / fetch (F10 R5), chỉ truyền cho lệnh ra mạng: không có biến `GIT_*` chuyển hướng repo. */

@@ -2,8 +2,8 @@
 // snapshot `workflow_snapshots` (INV-04), session `queued` + event `session_created` trong CÙNG transaction (INV-03).
 // Workflow có worktree (F10 R1, T-10-08): cổng project chốt base lúc tạo, lõi lưu ở `workspace_pin_json` cùng transaction.
 import {
-  ApiFailure, CHAT_WORKFLOW_ID, DEFAULT_DECISION_BUDGET, agentSteps, apiError, assertTransition, defaultSessionTitle, isOwnBranch,
-  validateSessionInput, type AgentRef, type AgentStep, type ApiError, type ApiParsedInput, type Budget, type BudgetInput, type BudgetSettings, type PrContinues,
+  ApiFailure, CHAT_WORKFLOW_ID, DEFAULT_DECISION_BUDGET, apiError, assertTransition, defaultSessionTitle, isOwnBranch,
+  validateSessionInput, type ApiError, type ApiParsedInput, type Budget, type BudgetInput, type BudgetSettings, type PrContinues,
   type SessionDetail,
   type Workflow,
 } from '@aidev/contracts';
@@ -16,7 +16,8 @@ import type { KernelServices } from '../services.ts';
 import { newId } from './ids.ts';
 import { currentReadScope } from './read-scope.ts';
 import { type Publish, ZERO_SESSION_USAGE, publishSession, readSessionRow, readSnapshotBrief } from './repo.ts';
-import type { AgentResolution, KernelRuntime, ResolveSkip } from './runtime.ts';
+import { resolveAgents } from './agents.ts';
+import type { KernelRuntime } from './runtime.ts';
 import { resolveWorkflow } from './workflow.ts';
 
 type CreateInput = ApiParsedInput<'session.create'>;
@@ -40,37 +41,6 @@ export function sessionBudget(workflow: Workflow, input: BudgetInput | undefined
   const over = (['tokens', 'turns', 'minutes'] as const).filter((k) => overCap(budget[k], cap[k]));
   if (over.length > 0) budgetInvalid(Object.fromEntries(over.map((k) => [`budget.${k}`, 'over_cap'])));
   return budget;
-}
-
-/**
- * Resolve agent cho mọi vai trò của workflow (02 §7.2): vai trò base `implementer` trước, từ vai trò của bước ghi file đầu tiên, để
- * các vai trò sau so `diversity` với mọi agent đó. Không mục nào dùng được → `validation_failed` + `agentErrors`.
- */
-async function resolveAgents(rt: KernelRuntime, workflow: Workflow, at: { projectId: string | null; configAt?: string }): Promise<Record<string, AgentResolution & { ok: true }>> {
-  const out: Record<string, AgentResolution & { ok: true }> = {};
-  const errors: Record<string, ResolveSkip[]> = {};
-  // Vai trò dùng ở nhiều bước lấy `agent` của bước đầu tiên có vai trò đó.
-  const specs = new Map<string, AgentStep['with']['agent']>();
-  for (const { with: w } of agentSteps(workflow)) if (!specs.has(w.role)) specs.set(w.role, w.agent);
-  const writers = agentSteps(workflow).filter((s) => s.with.profile === 'workspace-write').map((s) => s.with.role);
-  const impl = new Set<string>();
-  for (const role of specs.keys()) if ((await rt.agents.baseOf(role, at)) === 'implementer') impl.add(role);
-  const implementers: AgentRef[] = [];
-  const got = new Map<string, AgentResolution>();
-  for (const role of new Set([...writers, ...impl, ...specs.keys()])) {
-    const spec = specs.get(role);
-    const r = await rt.agents.resolve(role, { ...at, implementers: [...implementers], ...(spec !== undefined ? { spec } : {}) });
-    if (r.ok && impl.has(role)) implementers.push(r.ref);
-    got.set(role, r);
-  }
-  // Kết quả và lỗi giữ thứ tự bước.
-  for (const role of specs.keys()) {
-    const r = got.get(role) as AgentResolution;
-    if (r.ok) out[role] = r;
-    else errors[role] = r.skipped;
-  }
-  if (Object.keys(errors).length) fail('validation_failed', 'Không có agent dùng được cho vai trò', { reason: 'agent_unavailable', agentErrors: errors });
-  return out;
 }
 
 /** Session tạo bằng fork (F10 R8, T-10-12): `parent_id` = nguồn, base = `forkSha`. */

@@ -70,9 +70,13 @@ export type AgentResolution =
 export interface AgentResolver {
   /**
    * `configAt`: đọc vai trò và `restrict` của project ở commit này; vắng = commit cấu hình mặc định. `implementers`: agent đã chọn
-   * của các vai trò base `implementer` trong cùng session, để so `diversity`.
+   * của các vai trò base `implementer` trong cùng session, để so `diversity`. Riêng reviewer của bước `review` (T-07-05): `peers` = agent
+   * của các reviewer đứng trước trong bước, luôn phải khác model; `diversity` = mức ghi trong bước, thay mức của vai trò.
    */
-  resolve(role: string, ctx: { projectId: string | null; configAt?: string; spec?: AgentStep['with']['agent']; implementers?: readonly AgentRef[] }): Promise<AgentResolution>;
+  resolve(role: string, ctx: {
+    projectId: string | null; configAt?: string; spec?: AgentStep['with']['agent']; implementers?: readonly AgentRef[];
+    peers?: readonly AgentRef[]; diversity?: RoleAssignment['diversity'];
+  }): Promise<AgentResolution>;
   /** Vai trò gốc của `role` (cùng nguồn với `resolve`); null = chưa khai báo. */
   baseOf(role: string, ctx: { projectId: string | null; configAt?: string }): Promise<AgentRole | null>;
 }

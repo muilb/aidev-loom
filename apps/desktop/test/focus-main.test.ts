@@ -58,6 +58,8 @@ describe('T-16-11 — focusMain (F16 R7/R8)', () => {
     expect(parseNavigateTarget(full)).toEqual(full);
     expect(parseNavigateTarget({ screen: 'settings', location: 'agent', target: { kind: 'provider', id: 'codex' } }))
       .toEqual({ screen: 'settings', location: 'agent', target: { kind: 'provider', id: 'codex' } });
+    const card = { screen: 'board', location: S1, target: { kind: 'card', id: S1 }, projectId: P1 };
+    expect(parseNavigateTarget(card)).toEqual(card);
     expect(parseNavigateTarget({ screen: 'sessions', projectId: P1 })).toEqual({ screen: 'sessions', projectId: P1 });
   });
 

@@ -5,6 +5,7 @@ import { useMutation } from '@tanstack/react-query';
 import { AlertDialog } from 'radix-ui';
 import { useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { formatBytes } from '../../components/bytes.ts';
 import { DialogFrame } from '../../components/DialogFrame.tsx';
 import { useEngine } from '../../engine/EngineProvider.tsx';
 import { toApiError } from '../../engine/transport.ts';
@@ -15,12 +16,6 @@ type Picker = () => Promise<string | null>;
 function defaultPicker(): Picker | undefined {
   const dialog = (window as { aidev?: { dialog?: { pickFolder: Picker } } }).aidev?.dialog;
   return dialog ? () => dialog.pickFolder() : undefined;
-}
-
-/** Dung lượng dễ đọc theo ngôn ngữ giao diện (KB / MB). */
-export function formatBytes(bytes: number, locale: string): string {
-  const [value, unit] = bytes >= 1024 * 1024 ? [bytes / (1024 * 1024), 'megabyte'] : [bytes / 1024, 'kilobyte'];
-  return new Intl.NumberFormat(locale, { style: 'unit', unit, maximumFractionDigits: 1 }).format(value);
 }
 
 /** Ô "Kèm transcript": bật phải qua hộp xác nhận (transcript có thể chứa mã nguồn / dữ liệu nhạy cảm); tắt thì tắt ngay. */

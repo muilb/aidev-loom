@@ -12,13 +12,15 @@ export interface SaveBarProps {
   /** Bản nháp gửi được chưa; sai thì chỉ "Lưu" tắt. */
   valid?: boolean;
   onUndo(): void;
+  /** Chữ của nút bỏ thay đổi khi không có bản đã lưu để quay về; vắng = "Hoàn tác". */
+  undoLabel?: string | undefined;
   /** Vắng thì "Lưu" là nút gửi của `<form>` chứa hàng này. */
   onSave?: (() => void) | undefined;
   /** Kết quả lưu. */
   children?: ReactNode;
 }
 
-export function SaveBar({ changes, saving = false, valid = true, onUndo, onSave, children }: SaveBarProps) {
+export function SaveBar({ changes, saving = false, valid = true, onUndo, undoLabel, onSave, children }: SaveBarProps) {
   const { t } = useTranslation('common');
   const bar = useRef<HTMLDivElement>(null);
   const idle = saving || changes === 0;
@@ -34,7 +36,7 @@ export function SaveBar({ changes, saving = false, valid = true, onUndo, onSave,
           onUndo();
         }}
       >
-        {t('saveBar.undo')}
+        {undoLabel ?? t('saveBar.undo')}
       </button>
       <button
         type={onSave ? 'button' : 'submit'}

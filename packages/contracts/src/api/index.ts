@@ -3,6 +3,7 @@
 import type { z } from 'zod';
 import { agentCommands, agentQueries } from './agents.ts';
 import { appCommands, appQueries } from './app.ts';
+import { attachmentCommands, attachmentQueries } from './attachment.ts';
 import { auditCommands, auditQueries } from './audit.ts';
 import { boardCommands, boardQueries } from './board.ts';
 import { chatCommands, chatQueries } from './chat.ts';
@@ -13,6 +14,7 @@ import type { Topic } from './envelope.ts';
 import { memoryCommands, memoryQueries } from './memory.ts';
 import { prFeedbackCommands, prFeedbackQueries } from './pr-feedback.ts';
 import { projectCommands, projectQueries } from './project.ts';
+import { reviewQueries } from './review.ts';
 import { roleCommands, roleQueries } from './roles.ts';
 import { sessionCommands, sessionQueries } from './session.ts';
 import { sessionRunCommands, sessionRunQueries } from './session-run.ts';
@@ -38,6 +40,7 @@ export const ENGINE_COMMANDS = {
   ...workflowEditCommands,
   ...boardCommands,
   ...prFeedbackCommands,
+  ...attachmentCommands,
 } as const;
 
 /** Query: chỉ đọc. Mọi danh sách có `limit` ≤ 500 (INV-11). */
@@ -45,6 +48,7 @@ export const ENGINE_QUERIES = {
   ...sessionQueries,
   ...sessionRunQueries,
   ...humanQueries,
+  ...reviewQueries,
   ...chatQueries,
   ...projectQueries,
   ...agentQueries,
@@ -58,6 +62,7 @@ export const ENGINE_QUERIES = {
   ...roleQueries,
   ...boardQueries,
   ...prFeedbackQueries,
+  ...attachmentQueries,
 } as const;
 
 export type CommandName = keyof typeof ENGINE_COMMANDS;

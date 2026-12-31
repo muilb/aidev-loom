@@ -158,6 +158,7 @@ function runInput(d: GatewayDeps, t: TurnRun, signal: AbortSignal): AgentRunInpu
   return {
     cwd,
     prompt: t.prompt,
+    ...(req.attachments?.length ? { attachments: req.attachments } : {}),
     ...(req.systemAppend ? { systemAppend: req.systemAppend } : {}),
     model: t.agent.model,
     ...(req.effort ? { effort: req.effort } : {}),
@@ -282,7 +283,7 @@ function record(d: GatewayDeps, t: TurnRun, result: AgentTurnResult, usage: Turn
   const { services, stepRun } = d;
   services.events.transact((emit) => {
     recordTurn(services, emit, {
-      sessionId: d.sessionId, stepRunId: stepRun.id, turn: t.turn, role: t.req.role, agent: t.agent, usage, compactions,
+      sessionId: d.sessionId, stepRunId: stepRun.id, turn: t.turn, role: d.snapshot.agents[t.req.role]?.role ?? t.req.role, agent: t.agent, usage, compactions,
       sdkSessionId: result.ok ? result.sdkSessionId : (t.resume?.sessionId ?? null), transcriptPath: path.relative(d.rt.home, t.writer.file),
       startedAt: t.startedAt, endedAt: services.now(), errorCode: result.ok ? null : result.code,
     });
@@ -363,7 +364,7 @@ export function createAgentGateway(d: GatewayDeps): AgentGateway {
     },
     plugin: (command) => sessionPlugin(d.rt, d.snapshot, command),
     model: (role) => stepModel(d.rt, turnAgent(d, role, false)),
-    fallback: (role, reason) => switchAgent(d, role, reason),
+    fallback: (role, reason, images) => switchAgent(d, role, reason, images),
     async previous(role) {
       const agent = turnAgent(d, role, false);
       if (!agent) return null;

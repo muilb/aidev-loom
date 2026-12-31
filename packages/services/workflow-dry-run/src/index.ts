@@ -6,5 +6,5 @@ import { dryRunDraft, type DryRunPort } from './scenario.ts';
 export type { DryRunJob, DryRunPort, DryRunTrace } from './scenario.ts';
 
 export function registerWorkflowDryRunHandlers(router: KernelRouter, ports: DraftPorts & { dryRun: DryRunPort }): void {
-  router.handle('workflow.dryRun', ({ yaml, prompts, scenario }) => dryRunDraft({ yaml, prompts }, scenario, ports));
+  router.handle('workflow.dryRun', ({ scenario, ...draft }) => dryRunDraft(draft, scenario, ports));
 }

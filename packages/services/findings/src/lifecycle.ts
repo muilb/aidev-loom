@@ -32,7 +32,7 @@ function kept(db: Db, row: Row | undefined): Row | undefined {
  * Finding báo lại có `id` (ref, F07 R2) → dùng nếu thuộc session và chưa ở trạng thái cuối; ref trỏ tới finding
  * `dismissed` / `merged_into` thì bỏ ref, tìm theo fingerprint (AC-07-20), rồi đi tới finding được giữ.
  */
-function existing(db: Db, sessionId: string, f: Finding, fp: string): Row | undefined {
+export function existing(db: Db, sessionId: string, f: Finding, fp: string): Row | undefined {
   const byId = f.id
     ? db.prepare("SELECT id, state FROM findings WHERE id = ? AND session_id = ? AND state NOT IN ('dismissed', 'merged_into')").get<Row>(f.id, sessionId)
     : undefined;

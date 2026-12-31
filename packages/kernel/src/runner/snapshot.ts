@@ -14,6 +14,8 @@ import { withPolicySteps } from './policy-gate.ts';
 import type { ReadScopeInfo, ResolveSkip, SnapshotScope, SnapshotSlot, SnapshotSlotKey, SnapshotSources } from '../session/runtime.ts';
 
 export interface ResolvedRole {
+  /** Vai trò thật khi khoá không phải tên vai trò: reviewer của bước `review` (`<bước>#<thứ tự>`, T-07-05). */
+  role?: string;
   ref: AgentRef;
   skipped: ResolveSkip[];
   rest: AgentRef[];

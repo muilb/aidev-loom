@@ -44,6 +44,32 @@ function Step({ s, index }: { s: PreviewStep; index: number }) {
   );
 }
 
+/** Bảng bước, dùng cả cho bản đang gõ ở màn soạn (T-05-29). */
+export function StepsTable({ steps }: { steps: readonly PreviewStep[] }) {
+  const { t } = useTranslation('f05');
+  return (
+    <>
+      <table className="wf-steps" aria-label={t('f02:preview.steps')}>
+        <thead className="visually-hidden">
+          <tr>
+            {(['no', 'name', 'uses', 'notes'] as const).map((c) => (
+              <th key={c} scope="col">
+                {t(`step.col.${c}`)}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {steps.map((s, i) => (
+            <Step key={s.id} s={s} index={i + 1} />
+          ))}
+        </tbody>
+      </table>
+      {steps.some((s) => s.auto) && <p className="wf-hint">{t('preview.autoHint')}</p>}
+    </>
+  );
+}
+
 export interface StepsPreviewProps {
   workflow: Pick<WorkflowSummary, 'id' | 'source'>;
   /** Project mà danh sách đang đọc theo; null = đọc không kèm project. */
@@ -76,25 +102,7 @@ export function StepsPreview({ workflow: { id, source }, projectId }: StepsPrevi
       ) : q.isError || !q.data ? (
         <p role="status">{t('common:status.loading')}</p>
       ) : (
-        <>
-          <table className="wf-steps" aria-label={t('f02:preview.steps')}>
-            <thead className="visually-hidden">
-              <tr>
-                {(['no', 'name', 'uses', 'notes'] as const).map((c) => (
-                  <th key={c} scope="col">
-                    {t(`step.col.${c}`)}
-                  </th>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              {q.data.steps.map((s, i) => (
-                <Step key={s.id} s={s} index={i + 1} />
-              ))}
-            </tbody>
-          </table>
-          {q.data.steps.some((s) => s.auto) && <p className="wf-hint">{t('preview.autoHint')}</p>}
-        </>
+        <StepsTable steps={q.data.steps} />
       )}
     </section>
   );

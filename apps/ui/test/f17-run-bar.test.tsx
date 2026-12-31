@@ -45,10 +45,29 @@ describe('thanh nút chạy', () => {
     const { user, fake, sent } = await openBoard();
     act(() => fake.setStatus({ connection: 'offline' }));
     await user.click(button('Tạm dừng nhận việc'));
-    await user.click(await screen.findByRole('button', { name: 'Nhận tiếp' }));
+    // Nút hiện ngay khi cài đặt đổi nhưng còn khoá tới khi đọc lại bảng xong; bấm lúc còn khoá thì không có gì xảy ra.
+    await waitFor(() => expect(button('Nhận tiếp').disabled).toBe(false));
+    await user.click(button('Nhận tiếp'));
     await waitFor(() => expect(button('Tạm dừng nhận việc')).toBeTruthy());
     expect(screen.queryByText(/^Chờ:/)).toBeNull();
     expect([sent('board.pause'), sent('board.resume')]).toEqual([[{}], [{}]]);
+  });
+
+  it('mỗi lệnh xong thì góp ý trên PR được đọc lại', async () => {
+    const { user, sent } = await openBoard();
+    for (const [name, next] of [['Tạm dừng nhận việc', 'Nhận tiếp'], ['Nhận tiếp', 'Tạm dừng nhận việc']] as const) {
+      const before = sent('pr.feedbackSummary').length;
+      await user.click(button(name));
+      await waitFor(() => expect(sent('pr.feedbackSummary').length).toBeGreaterThan(before));
+      await waitFor(() => expect(button(next).disabled).toBe(false));
+    }
+  });
+
+  it('góp ý trên PR đọc chậm → các nút không phải chờ, bấm tiếp được ngay', async () => {
+    const { user, engine } = await openBoard();
+    engine.handle('pr.feedbackSummary', (() => new Promise(() => {})) as never);
+    await user.click(button('Tạm dừng nhận việc'));
+    await waitFor(() => expect(button('Nhận tiếp').disabled).toBe(false));
   });
 
   it('AC-17-38, AC-17-45: câu hỏi "Dừng hết" nói số session sẽ dừng và số được giữ, đổi theo trạng thái mới; không có thì nói không có', async () => {

@@ -11,7 +11,7 @@ import { requireSessionRow } from '../session/repo.ts';
 import { runtimeOf } from '../session/runtime.ts';
 
 export { ABORT_GRACE_MS, emptyDir } from './agent-gateway.ts';
-export { diversityConflict } from './agent-fallback.ts';
+export { diversityConflict, sameAgent } from './agent-fallback.ts';
 export { cachePercent } from './turn-usage.ts';
 export { sessionEngine } from './engine.ts';
 export type { SessionEngine } from './engine.ts';
@@ -36,7 +36,7 @@ export { ensureWorkspace, workspaceHandle } from './workspace.ts';
 export { storeSnapshot as storeGitConfigSnapshot } from './git-config-guard.ts';
 export { createGitGateway, GitGatewayError } from './git-gateway.ts';
 export type { GitGatewayDeps } from './git-gateway.ts';
-export type { PinnedWorktree, SessionGitPort } from './git-port.ts';
+export type { CreatePrPortRequest, PinnedWorktree, PrMade, SessionGitPort } from './git-port.ts';
 export { agentTrailers, prBody, readProvenance } from './git-provenance.ts';
 export { policyCheckedSha, policyIssues, withPolicySteps, type PolicyIssues } from './policy-gate.ts';
 export type { PrProvenance } from './git-provenance.ts';

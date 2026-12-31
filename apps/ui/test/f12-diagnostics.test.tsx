@@ -3,7 +3,7 @@
 import { cleanup, screen, within } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { formatBytes } from '../src/screens/settings/DiagnosticsSection.tsx';
+import { formatBytes } from '../src/components/bytes.ts';
 import { createFakeAgents } from '../src/screens/settings/fake-agents.ts';
 import { createFakeDiagnostics } from '../src/screens/settings/fake-diagnostics.ts';
 import { renderInShell, seededSettings } from './f12-shell-harness.tsx';

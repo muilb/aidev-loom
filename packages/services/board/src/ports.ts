@@ -1,5 +1,5 @@
 // Cổng mà `engine-host` nối vào service-board.
-import type { ApiInput, ApiOutput, BoardSettings, ExpectedWorkflow, StationKeyOutcome } from '@aidev/contracts';
+import type { ApiInput, ApiOutput, BoardSettings, ExpectedWorkflow, PrContinues, ReworkPr, StationKeyOutcome } from '@aidev/contracts';
 import type { KernelRouter } from '@aidev/kernel';
 
 /** `version: null` = không đọc được workflow, luôn kèm `blocked`. */
@@ -17,11 +17,23 @@ export interface SessionPort {
   tokenCap(): number;
   /** Workflow có tham số `approvePlan` kiểu đúng/sai (R7). Không đọc được workflow → ném lỗi. */
   hasPlanApproval(projectId: string, workflowId: string, forkFrom: string | null): Promise<boolean>;
-  /** Trả mã session; lỗi giữ nguyên mã của `session.create`. `forkFrom`: tách ra từ commit cuối của session đó (F10 R8). */
-  create(input: NewSession, forkFrom: string | null): Promise<string>;
+  /** Trả mã session; lỗi giữ nguyên mã của `session.create`. `forkFrom`: tách ra từ commit cuối của session đó (F10 R8); `continues`: tách từ
+   * commit cuối của PR và đẩy tiếp vào đó (F10 R8b). */
+  create(input: NewSession, forkFrom: string | null, continues: PrContinues | null): Promise<string>;
   cancel(sessionId: string): Promise<void>;
   /** Session sửa theo góp ý trên PR (F10 R14), để "Dừng hết" dừng và đếm cả chúng (R17). */
   fixes: { ids(): string[]; stopStarting(): void };
+}
+
+export interface PlacedPr extends ReworkPr {
+  branch: string | null;
+}
+/** PR mà lần sửa nối tiếp (F10 R8b), hỏi theo session đẩy gần nhất lên đó. */
+export interface ReworkPort {
+  /** Theo lần đọc đã lưu, không gọi mạng. `null` = PR không do bước `git.pr` của session tạo, nên máy không đọc. */
+  look(sessionId: string): Promise<PlacedPr | null>;
+  /** Đọc lại PR nếu lần thử gần nhất cũ hơn `maxAgeMs`. Đọc hỏng thì không ném lỗi, lý do ở `block`. */
+  refresh(sessionId: string, maxAgeMs: number): Promise<void>;
 }
 
 export interface BoardDeps {
@@ -33,6 +45,8 @@ export interface BoardDeps {
    * `fork_lost`: không tách được từ `forkFrom` nữa, chỉ còn cách làm lại từ branch base (R23b). */
   workflow(projectId: string, workflowId: string, forkFrom: string | null): Promise<WorkflowVersion | 'fork_lost'>;
   sessions: SessionPort;
+  /** Vắng: máy không đọc được PR nào, lần sửa luôn mở PR mới. */
+  pr?: ReworkPort | undefined;
   /** Lỗi không của lệnh nào đang chờ trả lời. */
   onError?: ((err: unknown) => void) | undefined;
   projects: {

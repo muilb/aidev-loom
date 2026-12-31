@@ -8,13 +8,20 @@ export interface PinnedWorktree {
   gitDir: string;
 }
 
-interface CreatePrPortRequest {
+/** Kết quả tạo PR (R6): phần output `git.pr` do cách tạo PR quyết định. */
+export type PrMade = Pick<GitPrOutput, 'kind' | 'url' | 'via' | 'fallbackReason' | 'commandStderrTail'>;
+
+export interface CreatePrPortRequest {
+  /** Để so `pr.create` với tập đã tin cậy của snapshot (INV-21) và làm sạch cây trước khi chạy (R6e). */
+  session: { id: string; snapshotHash: string };
   branch: string;
   user: string;
   baseBranch: string;
   title: string;
   body: string;
   pr?: PrConfig | undefined;
+  /** Lệnh của project đã thử mà không ra PR: chỉ lấy link, không thử `gh` (R6). */
+  linkOnly?: boolean;
   signal: AbortSignal;
 }
 
@@ -34,5 +41,5 @@ export interface SessionGitPort {
   readPrBody(r: PinnedWorktree & { prUrl: string }): Promise<string>;
   writePrBody(r: PinnedWorktree & { prUrl: string; body: string }): Promise<void>;
   /** `pr` = khối của project trong snapshot (R6b); vắng = đoán loại host theo remote. */
-  createPr(r: PinnedWorktree & CreatePrPortRequest): Promise<Pick<GitPrOutput, 'kind' | 'url' | 'via' | 'fallbackReason'>>;
+  createPr(r: PinnedWorktree & CreatePrPortRequest): Promise<PrMade>;
 }
