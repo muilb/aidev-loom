@@ -217,6 +217,29 @@ describe('R23: hai cửa sổ cùng mở màn chọn', () => {
     expect(await t.post((await t.seen(['1'])).input)).toMatchObject({ result: 'posted' });
   });
 
+  it.each([['đứng yên', 0], ['bị chỉnh lùi một ngày', -86_400_000]])('giờ máy %s giữa hai lần bấm → vẫn không đăng trùng', async (_n, ms) => {
+    const t = setup();
+    const [a, b] = [await t.seen(), await t.seen()];
+    env.clock.t += ms;
+    await t.post(a.input);
+    expect(await t.refused(b.input)).toBe('preview_changed');
+    expect(t.github.got).toHaveLength(1);
+    // Màn đọc sau lần đăng đó thì đăng được, dù giờ máy đang lùi hay vừa được chỉnh lại.
+    const c = await t.seen(['1']);
+    env.clock.t -= ms;
+    expect(await t.post(c.input)).toMatchObject({ result: 'posted' });
+  });
+
+  it('màn mở từ trước khi engine chạy lại → phải đọc lại, không gửi', async () => {
+    const t = setup();
+    const { input, shown } = await t.seen();
+    // Mã mà engine này chưa từng phát; chữ và mã băm vẫn khớp nhau.
+    const postId = `${input.postId.slice(0, -1)}${input.postId.endsWith('0') ? '1' : '0'}`;
+    const old = { ...shown, body: shown.body.replace(input.postId, postId) };
+    expect(await t.refused({ ...input, postId, previewHash: createHash('sha256').update(prReviewHashInput(old), 'utf8').digest('hex') })).toBe('preview_changed');
+    expect(t.github.got).toHaveLength(0);
+  });
+
   it('cửa sổ kia đăng xong đúng lúc màn này đang hỏi PR → cũng không đăng trùng', async () => {
     const t = setup();
     const [a, b] = [await t.seen(), await t.seen()];

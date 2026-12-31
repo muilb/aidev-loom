@@ -1,6 +1,6 @@
 // Bảng `pr_review_posts` (F10 R23; T-10-64): mỗi lần bấm "Đăng lên PR" một dòng. Nơi duy nhất ghi bảng này; không có chữ của nhận xét.
 import type { PrReviewDraft } from '@aidev/contracts';
-import { type KernelServices, newId } from '@aidev/kernel';
+import type { KernelServices } from '@aidev/kernel';
 
 export interface PostRow {
   id: string;
@@ -16,21 +16,31 @@ export interface PostRow {
 const COLS = 'id, session_id AS sessionId, pr_url AS prUrl, account, state, review_url AS reviewUrl, finding_ids_json AS idsJson, updated_at AS updatedAt';
 const toRow = ({ idsJson, ...row }: Omit<PostRow, 'findingIds'> & { idsJson: string }): PostRow => ({ ...row, findingIds: JSON.parse(idsJson) as string[] });
 
-/** Phần thời điểm của một ULID; so theo thứ tự chữ. */
-const timeOf = (id: string): string => id.slice(0, 10);
+/** Số màn chọn được nhớ; quá thì quên màn mở lâu nhất, màn đó phải đọc lại PR. */
+const OPEN_LIMIT = 1000;
 
 export function createPostStore({ db, events, now }: Pick<KernelServices, 'db' | 'events' | 'now'>) {
   const list = (where: string, param: string): PostRow[] => db.prepare(`SELECT ${COLS} FROM pr_review_posts WHERE ${where} ORDER BY updated_at DESC, rowid DESC`).all<Parameters<typeof toRow>[0]>(param).map(toRow);
   const of = (sessionId: string): PostRow[] => list('session_id = ?', sessionId);
+  const postedCount = (sessionId: string): number => of(sessionId).filter((p) => p.state === 'posted').length;
+  /** Màn chọn (theo `postId`) → số lần đăng của session mà màn đó đã thấy. */
+  const opened = new Map<string, number>();
   return {
     get: (id: string): PostRow | undefined => list('id = ?', id)[0],
     /** Các lần bấm của một session, mới nhất trước. */
     of,
+    /** Nhớ số lần đăng mà màn chọn này sắp hiện. Gọi cùng lúc với {@link of}, không chờ gì ở giữa. */
+    open(sessionId: string, postId: string): void {
+      opened.set(postId, postedCount(sessionId));
+      const [oldest] = opened.keys();
+      if (opened.size > OPEN_LIMIT && oldest !== undefined) opened.delete(oldest);
+    },
     /**
-     * Có lần đăng xong sau lúc màn chọn mang mã `postId` được đọc (R23): màn đó chưa biết nhận xét nào đã đăng. Gọi ngay trước {@link begin}, không
-     * chờ gì ở giữa, để lần đăng của cửa sổ khác không lọt vào.
+     * Có lần đăng xong mà màn chọn mang mã `postId` chưa thấy (R23). Đếm số lần chứ không so giờ, vì giờ máy có thể bị chỉnh lùi. Màn mở từ trước
+     * khi engine chạy lại thì không biết, nên cũng coi là chưa thấy. Gọi ngay trước {@link begin}, không chờ gì ở giữa, để lần đăng của cửa sổ
+     * khác không lọt vào.
      */
-    postedSince: (sessionId: string, postId: string): boolean => of(sessionId).some((p) => p.state === 'posted' && timeOf(newId(p.updatedAt)) >= timeOf(postId)),
+    missedPost: (sessionId: string, postId: string): boolean => opened.get(postId) !== postedCount(sessionId),
     /** Ghi "đang gửi" trước khi gửi. `false` = session này đang có lần khác chưa xong. Mã của một lần chắc chắn không đăng thì dùng lại được. */
     begin(row: Pick<PostRow, 'id' | 'sessionId' | 'prUrl' | 'account' | 'findingIds'>): boolean {
       return db.prepare(`INSERT INTO pr_review_posts (id, session_id, pr_url, account, state, finding_ids_json, created_at, updated_at)
