@@ -25,10 +25,36 @@ export function eventText(raw: string): string {
   return text.slice(0, end) + EVENT_TEXT_CUT;
 }
 
-/** Các mục đầu của danh sách, đã che khoá, vừa một trường của event (dấu phẩy và ngoặc tính cả); luôn giữ ít nhất mục đầu nếu có. */
-export function eventList(raw: readonly string[]): string[] {
-  const items = raw.map((x) => redactSecrets(x));
-  let left = EVENT_FIELD_MAX_BYTES - 2;
-  const n = items.findIndex((x) => (left -= jsonBytes(x) + 1) < 0);
-  return n < 0 ? [...items] : n === 0 ? [eventText(items[0] ?? '')] : items.slice(0, n);
+/**
+ * Rút gọn chung cho mọi event có danh sách dài tuỳ theo repo (T-12-77): lấy lần lượt một mục của từng danh sách tới khi hết chỗ,
+ * nên danh sách nào cũng có phần đầu của nó. Không cắt giữa một mục: danh sách dừng ở mục đầu tiên không vừa. `omitted` = tổng số mục
+ * đã bỏ, vắng khi đủ. Không che khoá: nơi gọi che trước ({@link eventFiles}, `redactDeep`).
+ */
+export function fitEventLists<K extends string, L extends Record<K, readonly unknown[]>>(lists: L): L & { omitted?: number } {
+  const names = Object.keys(lists) as K[];
+  const kept = new Map<K, number>(names.map((k) => [k, 0]));
+  let left = EVENT_FIELD_MAX_BYTES - jsonBytes(Object.fromEntries(names.map((k) => [k, []])));
+  let open = names;
+  while (open.length > 0) {
+    open = open.filter((k) => {
+      const n = kept.get(k) ?? 0;
+      if (n >= lists[k].length) return false;
+      const size = jsonBytes(lists[k][n]) + 1;
+      if (size > left) return false;
+      left -= size;
+      kept.set(k, n + 1);
+      return true;
+    });
+  }
+  const omitted = names.reduce((sum, k) => sum + lists[k].length - (kept.get(k) ?? 0), 0);
+  const out = Object.fromEntries(names.map((k) => [k, lists[k].slice(0, kept.get(k))])) as unknown as L;
+  return omitted > 0 ? { ...out, omitted } : out;
+}
+
+/** Tên file cho một event, đã che khoá: các tên đầu còn vừa. Một tên dài hơn cả trần thì cắt chính nó, để event vẫn có ít nhất một tên. */
+export function eventFiles(raw: readonly string[]): { files: string[]; omitted?: number } {
+  const files = raw.map((x) => redactSecrets(x));
+  const fit = fitEventLists({ files });
+  if (fit.files.length > 0 || files.length === 0) return fit;
+  return { files: [eventText(files[0] ?? '')], ...(files.length > 1 ? { omitted: files.length - 1 } : {}) };
 }

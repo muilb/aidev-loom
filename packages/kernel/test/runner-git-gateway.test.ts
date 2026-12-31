@@ -303,7 +303,8 @@ describe('kernel — ctx.git (T-10-09)', () => {
     expect(seen.pr).toEqual([{ kind: 'pr', url: 'https://example.invalid/pr/1', bodyBlockHash: expect.stringMatching(/^[0-9a-f]{64}$/), pushedSha: C1, baseStatus: base }]);
     const evs = c.committed.filter((e) => e.sessionId === s.id && ['base_conflict', 'pushed', 'pr_created'].includes(e.type));
     expect(evs.map((e) => e.type)).toEqual(['base_conflict', 'pushed', 'pr_created']);
-    const logged = (evs[0]?.payload as { files: string[] }).files;
+    const { files: logged, omitted } = evs[0]?.payload as { files: string[]; omitted?: number };
+    expect(omitted).toBe(files.length - logged.length);
     expect(logged.length).toBeGreaterThan(50);
     expect(logged.length).toBeLessThan(500);
     expect(logged).toEqual(files.slice(0, logged.length));
