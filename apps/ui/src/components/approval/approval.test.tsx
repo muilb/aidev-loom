@@ -89,6 +89,12 @@ describe('Thẻ duyệt: nội dung (F09 §5)', () => {
     const { card } = setup({ payload: fakeReviewPayload({ baseStatus: { aheadBy: 3, conflicts } }) });
     expect(within(card).getByText('Base đã tiến 3 commit · xung đột: a.ts, b.ts, c.ts, d.ts, e.ts, và 2 file khác')).toBeTruthy();
   });
+
+  it('R13 (T-12-77): engine đã bỏ bớt file xung đột (`omitted`) → số "file khác" tính cả phần đó', () => {
+    const conflicts = ['a.ts', 'b.ts', 'c.ts', 'd.ts', 'e.ts', 'f.ts', 'g.ts'];
+    const { card } = setup({ payload: fakeReviewPayload({ baseStatus: { aheadBy: 3, conflicts, omitted: 100 } }) });
+    expect(within(card).getByText('Base đã tiến 3 commit · xung đột: a.ts, b.ts, c.ts, d.ts, e.ts, và 102 file khác')).toBeTruthy();
+  });
 });
 
 describe('Thẻ duyệt: quyết định (R2, R9)', () => {

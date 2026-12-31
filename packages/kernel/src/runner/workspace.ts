@@ -1,7 +1,7 @@
 // Worktree của session (F10 R1, §6; T-10-08): khi session `running` lần đầu, tạo worktree từ đúng `baseSha` đã chốt lúc
 // tạo (`workspace_pin_json`), rồi ghi `workspace_json` + event `workspace_created` cùng transaction (INV-03). Có
 // `workspace_json` nghĩa là có worktree; lần chạy sau (resume) dùng lại. `ctx.workspace` dựng từ `workspace_json`.
-import { WorkspaceInfoSchema, WorkspacePinSchema, pinStartSha, type WorkspaceInfo } from '@aidev/contracts';
+import { redactSecrets, WorkspaceInfoSchema, WorkspacePinSchema, pinStartSha, type WorkspaceInfo } from '@aidev/contracts';
 import type { KernelServices } from '../services.ts';
 import { readSnapshotBrief, type SessionRow } from '../session/repo.ts';
 import type { KernelRuntime, SessionWorktreePort } from '../session/runtime.ts';
@@ -71,7 +71,7 @@ export async function ensureWorkspace(
     emit({
       type: 'workspace_created', actor: 'system', sessionId: row.id,
       payload: {
-        path: info.path, branch: info.branch, baseSha: info.baseSha, baseBranch: info.baseBranch, baseRef: info.baseRef,
+        path: redactSecrets(info.path), branch: info.branch, baseSha: info.baseSha, baseBranch: info.baseBranch, baseRef: info.baseRef,
         ...(info.fetchStale ? { fetchStale: true } : {}), durationMs,
       },
     });

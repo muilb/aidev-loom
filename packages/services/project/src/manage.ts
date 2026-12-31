@@ -1,6 +1,6 @@
 // `project.update / remove`, `projects.list`, `projects.health` (F12 R3, R4, R22; F01 R3b).
 import type { ApiOutput, Project, ProjectSettingsPatch } from '@aidev/contracts';
-import type { KernelServices } from '@aidev/kernel';
+import { type KernelServices, redactDeep } from '@aidev/kernel';
 import { projectFail } from './register.ts';
 import { type ConfigGitPort, type ConfigHealth, configHealthOf, isBranchName, readTeamConstraints } from '@aidev/service-config';
 import type { RepoInspector } from './repo-port.ts';
@@ -71,7 +71,7 @@ export function updateProject(
   };
   services.events.transact((emit) => {
     store.save(next);
-    if (Object.keys(changes).length) emit({ type: 'project_updated', actor: 'user', payload: { projectId: row.id, changes } });
+    if (Object.keys(changes).length) emit({ type: 'project_updated', actor: 'user', payload: { projectId: row.id, changes: redactDeep(changes) } });
     for (const e of settingsEvents) emit(e);
   });
   return toProject(next);
@@ -82,7 +82,7 @@ export function removeProject(services: Pick<KernelServices, 'events' | 'now'>, 
   const row = requireActive(store, projectId);
   services.events.transact((emit) => {
     store.save({ ...row, meta: { ...row.meta, removedAt: services.now() } });
-    emit({ type: 'project_removed', actor: 'user', payload: { projectId: row.id, name: row.name, path: row.path } });
+    emit({ type: 'project_removed', actor: 'user', payload: redactDeep({ projectId: row.id, name: row.name, path: row.path }) });
   });
 }
 

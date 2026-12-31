@@ -47,7 +47,7 @@ export function renderLint(r: MemoryLintAt): string[] {
 
 export async function runMemoryLint(argv: readonly string[], io: { out(line: string): void; err(line: string): void }): Promise<number> {
   const fail = (error: string, message: string, code: number): number => {
-    io.err(JSON.stringify({ error, message }));
+    io.err(JSON.stringify({ error, message: plain(message) }));
     return code;
   };
   try {
@@ -57,7 +57,7 @@ export async function runMemoryLint(argv: readonly string[], io: { out(line: str
     return report.issues.some((i) => i.severity === 'error') ? EXIT.failed : EXIT.ok;
   } catch (err) {
     if (err instanceof ArgsError) return fail('invalid_args', err.message, EXIT.input);
-    const message = plain(err instanceof Error ? err.message : String(err));
+    const message = err instanceof Error ? err.message : String(err);
     return err instanceof MemoryLintError ? fail(err.code, message, EXIT.input) : fail('memory_unreadable', message, EXIT.failed);
   }
 }

@@ -1,9 +1,9 @@
 // Nối cửa sổ làm việc (work-windows.ts) với Electron, khay và lifecycle (F16 §4.9, T-16-40).
-import { type EngineApi, redactSecrets } from '@aidev/contracts';
+import { type EngineApi } from '@aidev/contracts';
 import { BrowserWindow, ipcMain } from 'electron';
 import { IPC } from '../shared/ipc.ts';
 import { type DraftCounts, installDraftCounts } from './draft-counts.ts';
-import type { Log } from './log.ts';
+import { errorText, type Log } from './log.ts';
 import { installRenderErrors, type RenderErrors } from './render-errors.ts';
 import type { ShellControls } from './shell-controls.ts';
 import { createMainWindow, createProjectWindow } from './window.ts';
@@ -33,7 +33,7 @@ export interface WorkWindowSetup {
 export function setupWorkWindows(opts: WorkWindowSetupOptions): WorkWindowSetup {
   const { preload, isPackaged, log } = opts;
   const onError = (err: unknown): void =>
-    log('windows:error', { message: redactSecrets(err instanceof Error ? err.message : String(err)) });
+    log('windows:error', { message: errorText(err) });
   const drafts = installDraftCounts(ipcMain, log);
   const renderErrors = installRenderErrors({
     ipcMain, log,

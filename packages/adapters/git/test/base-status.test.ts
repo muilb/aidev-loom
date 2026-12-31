@@ -1,4 +1,5 @@
 import path from 'node:path';
+import { BASE_CONFLICT_FILES_MAX } from '@aidev/contracts';
 import { describe, expect, it } from 'vitest';
 import { RepoMutex, WorkspaceError, createGitWorkspace, type GitClient, type GitWorkspace } from '../src/index.ts';
 import { initRepo, makeKit, repoWithRemote, tmp, write } from './helpers.ts';
@@ -52,6 +53,20 @@ describe('adapters/git — base status (F10 R5b)', () => {
     expect(await git.out(s2.wt, ['rev-parse', 'HEAD'])).toBe(s2.sha);
     expect(await git.out(s2.wt, ['status', '--porcelain=v1'])).toBe(before);
     expect(await git.out(s2.wt, ['show', 'HEAD:a.ts'])).toBe('export const a = 3;');
+  }, 120_000);
+
+  it('T-12-77: hơn 500 file xung đột → 500 file đầu, `omitted` là số còn lại', async () => {
+    const { git } = makeKit();
+    const names = Array.from({ length: BASE_CONFLICT_FILES_MAX + 3 }, (_, i) => `f${String(i).padStart(3, '0')}.txt`);
+    const all = (text: string) => Object.fromEntries(names.map((n) => [n, text]));
+    const r = await repoWithRemote(git, all('gốc\n'));
+    const ws = createGitWorkspace({ git });
+    const s1 = await session(git, ws, r.repo, 's1', r.base, all('một\n'));
+    await git.run(r.repo, ['update-ref', 'refs/heads/nhom', s1.sha]);
+    const s2 = await session(git, ws, r.repo, 's2', r.base, all('hai\n'));
+    expect(await ws.baseStatus({ worktree: s2.wt, baseRef: 'nhom', baseSha: r.base, sha: s2.sha })).toEqual({
+      aheadBy: 1, conflicts: names.slice(0, BASE_CONFLICT_FILES_MAX), omitted: 3,
+    });
   }, 120_000);
 
   it('base tiến không xung đột → conflicts rỗng; base local (không remote) đọc branch local', async () => {
