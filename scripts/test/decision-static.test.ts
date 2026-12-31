@@ -126,7 +126,7 @@ describe('INV-15 — AC-14-10: code quyết định Jev không tham chiếu API 
   });
 
   it('export lại dưới tên khác vẫn bị bắt ở nơi dùng', () => {
-    const lines = read(DECIDER).split('\n').length + 7; // dòng `viaReexport` của ca vi phạm
+    const lines = read(DECIDER).split('\n').length + 8; // dòng `viaReexport` của ca vi phạm
     expect(found.filter((v) => v.file === DECIDER && v.line === lines).map((v) => v.what)).toEqual([`${BUDGET}#raiseBudget`]);
   });
 
