@@ -158,3 +158,13 @@ export async function switchAgent(d: FallbackDeps, role: string, reason: Fallbac
   }
   return skipped.length > 0 ? 'no_image' : null;
 }
+
+/** `switchAgent` lần lượt: hai reviewer chạy cùng lúc (T-07-21) cùng hết hạn mức thì lần sau thấy lựa chọn của lần trước. */
+export function oneSwitchAtATime(d: FallbackDeps): (role: string, reason: FallbackReason, images?: boolean) => ReturnType<typeof switchAgent> {
+  let last: Promise<unknown> = Promise.resolve();
+  return (role, reason, images) => {
+    const mine = last.then(() => switchAgent(d, role, reason, images));
+    last = mine.catch(() => undefined);
+    return mine;
+  };
+}

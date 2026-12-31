@@ -23,7 +23,10 @@ export interface GitConfigFailure {
 }
 
 export interface GitConfigGuard {
-  /** Bọc gateway agent của bước: chụp trước mỗi lượt, so sau lượt; có lỗi → lượt trả `ok: false`, `failure()` có giá trị. */
+  /**
+   * Bọc gateway agent của bước: chụp trước mỗi lượt, so sau lượt; có lỗi → lượt trả `ok: false`, `failure()` có giá trị. Các lượt cùng lúc
+   * (T-07-21) dùng chung một ảnh chụp: chụp trước lượt đầu, so sau lượt cuối, vì chụp giữa chừng có thể lấy phải cấu hình đã bị đổi.
+   */
   wrap(agents: AgentGateway): AgentGateway;
   /**
    * Trước bước: còn ảnh chụp chưa so (engine dừng giữa lượt agent, tắt engine) → so lại ngay, trước khi bước chạy bất cứ
@@ -78,6 +81,32 @@ export function createGitConfigGuard(d: { services: KernelServices; port: Sessio
     return result.changes.length === 0 ? null : { cause: 'git_config_changed', message: describe(result), result };
   };
 
+  /** Số lượt đang chạy, ảnh chụp chung của chúng, và lần so đang dở (lượt mới phải chờ). */
+  let running = 0;
+  let shared: Promise<GitConfigSnapshot | null> | null = null;
+  let checking: Promise<void> | null = null;
+
+  const capture = async (): Promise<GitConfigSnapshot | null> => {
+    let snapshot: GitConfigSnapshot;
+    try {
+      snapshot = await port.captureConfig(pinned());
+    } catch (err) {
+      failed = { cause: 'git_config_unchecked', message: `Không chụp được cấu hình git trước lượt agent: ${errMessage(err)}` };
+      return null;
+    }
+    storeSnapshot(services, sessionId, snapshot);
+    return snapshot;
+  };
+
+  const check = async (): Promise<void> => {
+    try {
+      const snapshot = await shared;
+      if (snapshot) failed = await enforce(snapshot);
+    } finally {
+      shared = checking = null;
+    }
+  };
+
   const stop = (agent: Awaited<ReturnType<AgentGateway['run']>>['agent']) => ({
     ok: false as const, code: 'internal' as const, message: failed?.message ?? '', agent: agent ?? null,
   });
@@ -91,22 +120,17 @@ export function createGitConfigGuard(d: { services: KernelServices; port: Sessio
         model: (role) => agents.model?.(role) ?? Promise.resolve(null),
         fallback: (role, reason, images) => agents.fallback?.(role, reason, images) ?? Promise.resolve(null),
         async run(req) {
+          while (checking) await checking;
           if (failed) return stop(null);
-          let snapshot: GitConfigSnapshot;
+          running++;
+          let res: Awaited<ReturnType<AgentGateway['run']>> | null = null;
           try {
-            snapshot = await port.captureConfig(pinned());
-          } catch (err) {
-            failed = { cause: 'git_config_unchecked', message: `Không chụp được cấu hình git trước lượt agent: ${errMessage(err)}` };
-            return stop(null);
-          }
-          storeSnapshot(services, sessionId, snapshot);
-          let res: Awaited<ReturnType<AgentGateway['run']>>;
-          try {
-            res = await agents.run(req);
+            if (await (shared ??= capture())) res = await agents.run(req);
           } finally {
-            failed = await enforce(snapshot);
+            running--;
+            if (running === 0) await (checking = check());
           }
-          return failed ? stop(res.agent) : res;
+          return failed || !res ? stop(res?.agent ?? null) : res;
         },
       };
     },
