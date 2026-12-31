@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 // T-05-54: nhờ AI đọc kit trong chat (F05 R14; AC-05-30, AC-05-31, AC-05-33): hộp chọn kit, danh sách trong câu trả lời, soạn từng mục.
-import { ApiFailure, apiError, type ApiInput, type ApiOutput, type Attachment, type Id, kitListMessage, type RepoSource, splitDraftMessage, type TranscriptEntry, WORKFLOW_KIT_FENCE, workflowJsonSchemas } from '@aidev/contracts';
-import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { ApiFailure, apiError, type ApiInput, type ApiOutput, type Attachment, type Id, kitListMessage, type RepoSource, splitDraftMessage, type TranscriptEntry, WORKFLOW_KIT_FENCE, type WorkflowKitState, workflowJsonSchemas } from '@aidev/contracts';
+import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { createFakeEngine } from '../../../dev/fake-engine.ts';
 import { FAKE_CHECKS } from '../../projects/fake-checks.ts';
@@ -11,6 +11,7 @@ import { fakeId, registerFakeTranscript } from '../../sessions/fake/transcript.t
 import { ChatPane } from '../../sessions/chat/ChatView.tsx';
 import { installFakeLayout, renderWithEngine } from '../../sessions/test-utils.tsx';
 import { createFakeSettings } from '../../settings/fake.ts';
+import { createFakeKitStates } from '../fake-kit-state.ts';
 import { groupByFolder } from './kit-groups.ts';
 
 beforeAll(() => installFakeLayout());
@@ -27,7 +28,7 @@ const ask = kitListMessage({ text: 'Đọc kit này', kit: { from: 'repo', files
 const talk = (...turns: [user: string, reply: string][]): TranscriptEntry[] =>
   turns.flatMap(([user, text], i) => [{ type: 'user' as const, text: user }, { type: 'text' as const, text }].map((item, j) => ({ id: `e:${String(i * 2 + j + 1).padStart(8, '0')}`, stepRunId: fakeId(1, '01S'), turn: i + 1, ts: i, item })));
 
-function setup({ entries = [], repo = REPO, projectId = PROJECT, over = {} }: { entries?: TranscriptEntry[]; repo?: RepoSource[]; projectId?: Id | null; over?: Partial<typeof session> } = {}) {
+function setup({ entries = [], repo = REPO, projectId = PROJECT, over = {}, kits = createFakeKitStates() }: { kits?: ReturnType<typeof createFakeKitStates>; entries?: TranscriptEntry[]; repo?: RepoSource[]; projectId?: Id | null; over?: Partial<typeof session> } = {}) {
   const engine = createFakeEngine();
   engine.handle('session.get', () => ({ ...session, ...over, projectId }));
   engine.handle('workflow.list', () => ({ items: [] }));
@@ -42,6 +43,11 @@ function setup({ entries = [], repo = REPO, projectId = PROJECT, over = {} }: { 
     configSha: 'c'.repeat(40), hooks: [], missing: paths.filter((p) => !repo.some((f) => f.path === p)),
     files: repo.filter((f) => paths.includes(f.path)).map((f) => ({ ...f, headings: [], uses: [], moreHeadings: 0, moreUses: 0 })),
   }));
+  const states = kits.handlers;
+  engine.handle('workflow.kitStates', states['workflow.kitStates']);
+  engine.handle('workflow.kitStart', states['workflow.kitStart']);
+  engine.handle('workflow.kitMark', states['workflow.kitMark']);
+  engine.handle('workflow.kitContinue', states['workflow.kitContinue']);
   let n = 0;
   engine.handle('attachment.add', ({ name, data }: ApiInput<'attachment.add'>): ApiOutput<'attachment.add'> => {
     const attachment: Attachment = { id: fakeId(++n, '01T'), name, bytes: data.byteLength, kind: 'text', mediaType: 'text/plain', chars: data.byteLength, masked: 0, encoding: 'utf-8' };
@@ -191,7 +197,7 @@ describe('danh sách workflow của kit trong hội thoại (T-05-54)', () => {
     expect([first.textContent, first.getAttribute('aria-busy'), first.disabled, second.textContent, second.disabled]).toEqual(['Đang gửi…', 'true', true, 'Soạn', true]);
     await waitFor(() => expect(sent(engine)).toHaveLength(1));
     done();
-    await waitFor(() => expect(first.textContent).toBe('Soạn'));
+    await waitFor(() => expect(first.textContent).toBe('Soạn lại'));
     expect([sent(engine).length, screen.queryByRole('alert')]).toEqual([1, null]);
   });
 
@@ -275,5 +281,109 @@ describe('danh sách workflow của kit trong hội thoại (T-05-54)', () => {
     renderWithEngine(<ChatPane sessionId={session.id} />, { engine });
     await screen.findByText(/^Chưa kiểm được file nguồn/, {}, { timeout: 8_000 });
     expect((await button('Soạn Bản a1')).disabled).toBe(true);
+  }, 15_000);
+});
+
+describe('kit soạn lần lượt (T-05-56)', () => {
+  const FIVE = ['m1', 'm2', 'm3', 'm4', 'm5'].map((id) => entry(id, { files: [id === 'm1' ? '.claude/commands/ra-mat.md' : '.claude/commands/lap-plan.md'] }));
+  const ref = { sessionId: session.id, stepRunId: fakeId(1, '01S'), turn: 1 };
+  const half = (changed: WorkflowKitState['changed'] = []): WorkflowKitState => ({
+    ref, changed, items: [{ id: 'm1', state: 'saved', savedAs: 'm1' }, { id: 'm2', state: 'todo' }, { id: 'm3', state: 'saved', savedAs: 'ten-khac' }, { id: 'm4', state: 'draft' }, { id: 'm5', state: 'todo' }],
+  });
+  const open = (kits: ReturnType<typeof createFakeKitStates>, over: Omit<Parameters<typeof setup>[0], 'kits'> = {}) => setup({ entries: talk([ask, reply(FIVE)]), kits, ...over });
+  const items = async () => within(await screen.findByRole('group', { name: 'Workflow nên có' })).getAllByRole('listitem').slice(0, 5);
+  const states = async () => (await items()).map((li) => li.querySelector('.wf-aikit-state')?.textContent);
+  const called = (engine: Engine, name: string) => engine.calls.filter((c) => c.name === name).map((c) => c.input);
+
+  it('AC-05-32: năm mục, đã lưu hai; mở lại app → hai mục "Đã lưu" không còn nút, các mục khác làm tiếp được', async () => {
+    const { engine } = open(createFakeKitStates([half()]));
+    await waitFor(async () => expect(await states()).toEqual(['Đã lưu', 'Chưa soạn', 'Đã lưu với id ten-khac', 'Đang soạn', 'Chưa soạn']));
+    expect((await items()).map((li) => within(li).queryByRole('button')?.getAttribute('aria-label'))).toEqual([undefined, 'Soạn Bản m2', undefined, 'Soạn lại Bản m4', 'Soạn Bản m5']);
+    const go = await button('Soạn Bản m5');
+    await waitFor(() => expect(go.disabled).toBe(false));
+    fireEvent.click(go);
+    await waitFor(async () => expect((await states())[4]).toBe('Đang soạn'));
+    expect([sent(engine).length, called(engine, 'workflow.kitStart')]).toEqual([1, []]);
+  });
+
+  it('AC-05-30: chỉ xem danh sách thì chưa nhớ gì; soạn mục đầu tiên thì nhớ cả danh sách kèm file có trong repo, rồi mới gửi', async () => {
+    const { engine } = open(createFakeKitStates());
+    const go = await button('Soạn Bản m1');
+    await waitFor(() => expect(go.disabled).toBe(false));
+    expect(called(engine, 'workflow.kitStart')).toEqual([]);
+    fireEvent.click(go);
+    await waitFor(async () => expect((await states())[0]).toBe('Đang soạn'));
+    expect(called(engine, 'workflow.kitStart')).toEqual([{ ...ref, files: ['.claude/commands/lap-plan.md', '.claude/commands/ra-mat.md'], items: ['m1', 'm2', 'm3', 'm4', 'm5'] }]);
+    expect(engine.calls.map((c) => c.name).filter((n) => /kitStart|input.submit|kitMark/.test(n))).toEqual(['workflow.kitStart', 'input.submit', 'workflow.kitMark']);
+  });
+
+  it('gửi lỗi → mục vẫn "Chưa soạn"; file của kit vừa mất → không gửi, nói rõ', async () => {
+    const { engine } = open(createFakeKitStates());
+    engine.handle('input.submit', () => {
+      throw new ApiFailure(apiError('internal', 'x'));
+    });
+    const go = await button('Soạn Bản m2');
+    await waitFor(() => expect(go.disabled).toBe(false));
+    fireEvent.click(go);
+    await screen.findByRole('alert');
+    expect([(await states())[1], called(engine, 'workflow.kitMark')]).toEqual(['Chưa soạn', []]);
+    cleanup();
+    const next = open(createFakeKitStates()).engine;
+    next.handle('workflow.kitStart', () => {
+      throw new ApiFailure(apiError('conflict', 'x', { reason: 'kit_changed' }));
+    });
+    const again = await button('Soạn Bản m2');
+    await waitFor(() => expect(again.disabled).toBe(false));
+    fireEvent.click(again);
+    await screen.findByText(/^Chưa gửi gì: file trong repo vừa đổi/);
+    expect(sent(next)).toEqual([]);
+  });
+
+  it('AC-05-32: file của kit đổi hay mất → nói đúng tên file, mục đã lưu giữ nguyên; "Làm tiếp" thì hết báo', async () => {
+    const { engine } = open(createFakeKitStates([half([{ path: '.claude/commands/lap-plan.md', now: 'changed' }, { path: '.claude/commands/bia\u202e.md', now: 'missing' }])]));
+    const box = await screen.findByRole('region', { name: 'File của kit đã đổi sau khi AI đọc.' });
+    expect(within(box).getAllByRole('listitem').map((li) => li.textContent)).toEqual(['.claude/commands/lap-plan.md: nội dung đã đổi', '.claude/commands/bia⟨U+202E⟩.md: không còn trong repo']);
+    expect((await states())[0]).toBe('Đã lưu');
+    fireEvent.click(within(box).getByRole('button', { name: 'Làm tiếp' }));
+    await waitFor(() => expect(screen.queryByRole('region', { name: 'File của kit đã đổi sau khi AI đọc.' })).toBeNull());
+    expect([called(engine, 'workflow.kitContinue'), sent(engine)]).toEqual([[ref], []]);
+  });
+
+  it('AC-05-32: "Đọc lại kit…" mở hộp với đúng các file của danh sách còn trong repo; chưa bấm gửi thì chưa gửi gì', async () => {
+    const { engine } = open(createFakeKitStates([half([{ path: '.claude/commands/lap-plan.md', now: 'missing' }])]), { repo: [source('.claude/commands/moi.md', 'command'), ...REPO.slice(1)] });
+    fireEvent.click(await button('Đọc lại kit…'));
+    const dialog = await screen.findByRole('dialog', { name: 'Nhờ AI đọc kit' }, { timeout: 5_000 });
+    await within(dialog).findByText('Đã chọn 1 file.');
+    expect(within(dialog).getByRole<HTMLInputElement>('checkbox', { name: 'ra-mat.md' }).checked).toBe(true);
+    expect(sent(engine)).toEqual([]);
+  });
+
+  it('file của mục đã lưu mất khỏi repo → mục đó không bị báo sai; mục khác dựa vào file đã mất thì báo', async () => {
+    open(createFakeKitStates([half()]), { repo: [] });
+    await screen.findByText('Danh sách có mục sai. Lý do ghi ở từng mục.');
+    expect((await items()).map((li) => li.querySelectorAll('.sh-error-line').length)).toEqual([0, 1, 0, 1, 1]);
+  });
+
+  it('nhờ AI sửa danh sách sau khi đã lưu → mục đã lưu vẫn là đã lưu ở danh sách mới; danh sách cũ chỉ để xem', async () => {
+    setup({ entries: talk([ask, reply(FIVE)], [ask, reply(FIVE)]), kits: createFakeKitStates([half([{ path: 'x.md', now: 'changed' }])]) });
+    await waitFor(() => expect(screen.getAllByRole('group', { name: 'Workflow nên có' }).map((g) => within(g).getAllByText(/^Đã lưu/).length)).toEqual([2, 2]));
+    expect(screen.getAllByRole('button', { name: /^Soạn Bản/ }).map((b) => b.getAttribute('aria-label'))).toEqual(['Soạn Bản m2', 'Soạn Bản m4', 'Soạn Bản m5']);
+    expect(screen.queryByText(/File của kit đã đổi/)).toBeNull();
+  });
+
+  it('chưa đọc được tiến độ → nói rõ, khoá nút để không soạn lại mục đã lưu; workflow lưu ở cửa sổ khác thì tự hiện "Đã lưu"', async () => {
+    const kits = createFakeKitStates([half()]);
+    const { engine } = open(kits);
+    await waitFor(async () => expect((await states())[4]).toBe('Chưa soạn'));
+    kits.handlers['workflow.kitMark']({ ...ref, item: { id: 'm5', state: 'saved', savedAs: 'm5' } });
+    act(() => engine.emit('workflows', [{ type: 'workflows_changed', ids: ['m5'] }]));
+    await waitFor(async () => expect((await states())[4]).toBe('Đã lưu'));
+    cleanup();
+    engine.handle('workflow.kitStates', () => {
+      throw new Error('hỏng');
+    });
+    renderWithEngine(<ChatPane sessionId={session.id} />, { engine });
+    await screen.findByText(/^Chưa đọc hay ghi được tiến độ/, {}, { timeout: 8_000 });
+    expect((await button('Soạn Bản m2')).disabled).toBe(true);
   }, 15_000);
 });

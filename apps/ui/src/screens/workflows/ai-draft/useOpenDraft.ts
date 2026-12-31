@@ -7,7 +7,7 @@ import { useEngine } from '../../../engine/EngineProvider.tsx';
 import { ShellContext } from '../../../shell/context.tsx';
 import { useDraftStore } from '../../../shell/drafts.ts';
 import { copyOf } from '../editor/copy.ts';
-import { myDraftKey } from '../editor/my-drafts.ts';
+import { type MyDraft, myDraftKey } from '../editor/my-drafts.ts';
 import { copyTitle, occupied } from '../editor/useDuplicate.ts';
 import { readField } from '../editor/yaml-text.ts';
 import { draftTargetId, type DraftRef } from './draft-ref.ts';
@@ -26,14 +26,15 @@ export function useOpenDraft(projectId: string, onOpened: () => void, from?: Dra
   const store = useDraftStore();
   const shell = useContext(ShellContext);
   const mutation = useMutation({
-    mutationFn: async (source: AiDraft | (() => Promise<AiDraft>)) => {
+    mutationFn: async (source: AiDraft | (() => Promise<AiDraft>)): Promise<{ id: string; draft: MyDraft }> => {
       const draft = typeof source === 'function' ? await source() : source;
+      const fromChat = draft.sessionId === undefined ? {} : { fromChat: { sessionId: draft.sessionId, id: readField(draft.yaml, 'id') ?? '' } };
       const taken = await occupied(engine, store, projectId, null);
       const id = readField(draft.yaml, 'id') ?? '';
       // `id` chưa ai dùng thì giữ nguyên; đã có thì đổi như Nhân bản. File prompt luôn vào thư mục chưa có của ai.
       const copy = copyOf({ text: draft, id: taken.ids.has(id) ? id : '', title: copyTitle(t, readField(draft.yaml, 'title') ?? id), ...taken });
       if (copy === null) throw new Error('no_id_line');
-      return copy;
+      return { id: copy.id, draft: { yaml: copy.yaml, prompts: copy.prompts, hash: null, base: 'unconfirmed', ...fromChat } };
     },
   });
   // Sang màn khác thì khung chỉ ẩn màn này: coi như đóng, không để kết quả về muộn kéo người dùng khỏi màn đang xem.
@@ -42,8 +43,8 @@ export function useOpenDraft(projectId: string, onOpened: () => void, from?: Dra
   useEffect(() => {
     return () => reset();
   }, [screen, reset]);
-  const put = ({ id, yaml, prompts }: NonNullable<ReturnType<typeof copyOf>>) => {
-    store.set(myDraftKey(id), { yaml, prompts, hash: null, base: 'unconfirmed' });
+  const put = ({ id, draft }: { id: string; draft: MyDraft }) => {
+    store.set(myDraftKey(id), draft);
     onOpened();
     shell?.setExtra({ workflows: { projectId, workflow: { source: 'user', id } } });
     shell?.navigate('workflows');

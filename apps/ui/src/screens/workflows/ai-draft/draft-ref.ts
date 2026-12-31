@@ -11,7 +11,7 @@ export interface DraftRef {
 }
 
 /** Khuôn khối cắt khoảng trắng hai đầu; file lưu ra vẫn phải hết dòng ở cuối. */
-export const draftOf = ({ yaml, prompts, why, missing, map, added, fit }: WorkflowDraftBlock): AiDraft => ({ yaml: `${yaml.trimEnd()}\n`, prompts, missing, mapping: { map, added, fit }, reasons: new Map(why.map((w) => [w.step, w.reason])) });
+export const draftOf = ({ yaml, prompts, why, missing, map, added, fit }: WorkflowDraftBlock, { sessionId }: DraftRef): AiDraft => ({ sessionId, yaml: `${yaml.trimEnd()}\n`, prompts, missing, mapping: { map, added, fit }, reasons: new Map(why.map((w) => [w.step, w.reason])) });
 
 /** Phần sau `sessionId` của đích `draft`; main chỉ cho chữ, số, `_`, `-`. */
 export const draftTargetId = ({ stepRunId, turn }: DraftRef): string => `${stepRunId}-${turn}`;
@@ -32,5 +32,5 @@ export async function readDraft(engine: EngineTransport, { sessionId, stepRunId,
   } while (cursor !== null && (entries[0]?.turn ?? 0) >= turn);
   const read = readWorkflowBlock(entries.flatMap((e) => (e.turn === turn && e.item.type === 'text' ? [e.item.text] : [])).join('\n\n'));
   if (read.state !== 'ready') throw new Error('no_block');
-  return draftOf(read.draft);
+  return draftOf(read.draft, { sessionId, stepRunId, turn });
 }
