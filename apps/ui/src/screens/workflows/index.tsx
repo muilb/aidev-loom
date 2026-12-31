@@ -8,6 +8,8 @@ import { toApiError } from '../../engine/transport.ts';
 import { ScreenSidebar, useScreenExtra } from '../../shell/context.tsx';
 import { ScreenProjectSwitcher } from '../../shell/screen-project/ScreenProjectSwitcher.tsx';
 import { useProjectList, useScreenProject } from '../../shell/screen-project/useScreenProject.ts';
+import { AskAiButton } from './ai-draft/AskAiButton.tsx';
+import { useDraftArrival } from './ai-draft/useDraftArrival.ts';
 import { useFreshWorkflows } from './editor/disk/useFreshWorkflows.ts';
 import { MyWorkflow, type Arrival } from './editor/MyWorkflow.tsx';
 import { useMyDraftRows } from './editor/my-drafts.ts';
@@ -61,6 +63,7 @@ export default function WorkflowsScreen() {
   const open = useOpened();
   useWorkflowsTopic();
   useFreshWorkflows();
+  const arrivalError = useDraftArrival(projectId);
   const projectName = projects?.find((p) => p.id === projectId)?.name ?? null;
   // Project đọc lỗi → danh sách đã đọc lại không kèm project; xem trước theo cùng cách để built-in vẫn xem được.
   const previewProjectId = catalog.projectError ? null : projectId;
@@ -76,6 +79,7 @@ export default function WorkflowsScreen() {
       <ScreenSidebar>
         <div className="wf-sidebar">
           <ScreenProjectSwitcher />
+          {projectId !== null && <AskAiButton projectId={projectId} />}
           {catalog.items && <KitImportButton projectId={previewProjectId} items={catalog.items} skipped={catalog.skipped} onOpen={(id) => open.pick({ source: 'user', id })} />}
           {catalog.items ? (
             <WorkflowList
@@ -101,6 +105,11 @@ export default function WorkflowsScreen() {
         </div>
       </ScreenSidebar>
       <div ref={open.main} tabIndex={-1} className="wf-main">
+        {arrivalError !== null && (
+          <p className="wf-error" role="alert">
+            {t('aiDraft.openFailed', { code: toApiError(arrivalError).code })}
+          </p>
+        )}
         {mine !== null ? (
           <MyWorkflow key={mine} id={mine} row={selected} projectId={previewProjectId} arrival={open.arrival} onOpen={open.openMine} onGone={open.gone} />
         ) : selected ? (

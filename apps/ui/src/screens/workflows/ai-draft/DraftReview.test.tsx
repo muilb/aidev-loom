@@ -30,7 +30,7 @@ function setup({ over = {}, lng = 'vi', ...props }: Partial<DraftReviewProps> & 
   const on = { onFix: vi.fn<DraftReviewProps['onFix']>(() => Promise.resolve()), open: vi.fn<OpenDraft['open']>(), onClose: vi.fn<DraftReviewProps['onClose']>() };
   const draft = props.draft ?? draftOf();
   const { open, ...rest } = on;
-  renderWithEngine(<DraftReview projectId={PROJECT} draft={draft} opened={{ here: true, opening: false, error: null, open }} canSend {...rest} {...props} />, { engine, lng });
+  renderWithEngine(<DraftReview projectId={PROJECT} draft={draft} opened={{ opening: false, error: null, open }} canSend {...rest} {...props} />, { engine, lng });
   const runs = () => engine.calls.filter((c) => c.name === 'workflow.dryRun').map((c) => (c.input as ApiInput<'workflow.dryRun'>).scenario.params);
   return { engine, runs, draft, ...on };
 }

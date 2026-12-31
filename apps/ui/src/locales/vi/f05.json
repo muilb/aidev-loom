@@ -424,6 +424,8 @@
     "needs": "Vẫn nhập được, nhưng chưa chạy được ở project đang chọn tới khi sửa xong:"
   },
   "aiDraft": {
+    "ask": "Nhờ AI soạn",
+    "askHint": "Mở chat mới của project. Nói điều bạn cần rồi bấm \"Soạn workflow\".",
     "title": "Bản nháp: {{title}}",
     "untitled": "Bản nháp workflow",
     "about": "AI viết bản này. Chưa lưu, chưa chạy. Đọc kỹ phần được phép và toàn văn prompt trước khi dùng.",
@@ -436,7 +438,6 @@
     "back": "Quay lại chat",
     "open": "Mở trong ô soạn",
     "cannotOpen": "Sửa lỗi ở trên rồi mới mở được trong ô soạn.",
-    "openElsewhere": "Cửa sổ này không có màn Workflows. Mở chat này ở cửa sổ chính rồi bấm lại.",
     "openFailed": "Không mở được trong ô soạn (mã {{code}}).",
     "allowed": {
       "title": "Workflow này được phép",

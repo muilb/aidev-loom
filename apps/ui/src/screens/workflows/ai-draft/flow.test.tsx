@@ -41,19 +41,24 @@ async function open() {
   });
   const entries: TranscriptEntry[] = [];
   registerFakeTranscript(engine, new Map([[chat.id, entries]]));
+  const reply = (text: string) => {
+    const e: TranscriptEntry = { id: `e:${String(entries.length).padStart(8, '0')}`, stepRunId: fakeId(1, '01S'), turn: entries.length + 1, ts: 1, item: { type: 'text', text } };
+    entries.push(e);
+    return e;
+  };
   const replies = ['Bạn muốn dừng chờ duyệt ở bước nào?', REPLY];
   engine.handle('input.submit', (input) => {
     const text = 'text' in input ? input.text : '';
     const turn = entries.length / 2 + 1;
-    const reply = replies.shift() ?? '';
-    const items = [{ type: 'user' as const, text }, { type: 'text' as const, text: reply }];
+    const answer = replies.shift() ?? '';
+    const items = [{ type: 'user' as const, text }, { type: 'text' as const, text: answer }];
     const added = items.map((item, i): TranscriptEntry => ({ id: `e:${String(turn * 2 + i).padStart(8, '0')}`, stepRunId: fakeId(1, '01S'), turn, ts: turn, item }));
     entries.push(...added);
     setTimeout(() => act(() => engine.emit(`session:${chat.id}`, [{ type: 'transcript', entries: added }])));
     return { session: chat };
   });
   const app = await renderShellApp('vi', { engine });
-  return { engine, flows, app, chat };
+  return { engine, flows, app, chat, reply };
 }
 const button = (name: string | RegExp) => screen.findByRole<HTMLButtonElement>('button', { name }, { timeout: 5000 });
 
@@ -94,6 +99,33 @@ describe('từ một nút tới lúc lưu', () => {
     await waitFor(() => expect(flows.mine.trustInfo('sua-loi-kho').state).toBe('trusted'));
     expect(saved()).toMatchObject([{ expectedHash: null, prompts: [{ path: 'prompts/sua-loi-kho/code.md' }] }]);
     await act(async () => Promise.resolve());
+  }, 30_000);
+
+  it('F05 R12, F16 R12: cửa sổ riêng của session gửi chỗ của khối, cửa sổ làm việc tự đọc lại rồi mở trong ô soạn; lượt không có khối thì báo', async () => {
+    let emit: (t: unknown) => void = () => undefined;
+    (globalThis as { aidev?: unknown }).aidev = { window: { focusMain: () => undefined, onNavigate: (cb: typeof emit) => ((emit = cb), () => undefined) } };
+    try {
+      const { chat, reply, engine } = await open();
+      const at = [reply('chào'), reply(REPLY)];
+      const target = (i: number) => ({ screen: 'workflows', location: chat.id, projectId: FAKE_PROJECT_IDS.webShop, target: { kind: 'draft', id: `${at[i]?.stepRunId}-${at[i]?.turn}` } });
+      act(() => emit(target(0)));
+      await screen.findByText(/^Không mở được trong ô soạn/, {}, { timeout: 5000 });
+      act(() => emit(target(1)));
+      expect((await button('Lưu')).disabled).toBe(false);
+      expect(await screen.findByRole('article', { name: 'Sửa lỗi kho' })).toBeTruthy();
+      expect(screen.queryByText(/^Không mở được trong ô soạn/)).toBeNull();
+      expect(engine.calls.some((c) => c.name === 'workflow.save')).toBe(false);
+    } finally {
+      delete (globalThis as { aidev?: unknown }).aidev;
+    }
+  }, 30_000);
+
+  it('F05 R12: "Nhờ AI soạn" ở màn Workflows mở hộp Session mới với chat của project', async () => {
+    await open();
+    fireEvent.click(await button('Workflows'));
+    fireEvent.click(await button('Nhờ AI soạn'));
+    const dialog = await screen.findByRole('dialog', { name: 'Session mới' }, { timeout: 5000 });
+    expect((await within(dialog).findByRole<HTMLInputElement>('radio', { name: /Chat/ })).checked).toBe(true);
   }, 30_000);
 
   it('F04 R12: tin nhờ sửa bỏ bớt lỗi cuối cho vừa một tin, còn một lỗi quá dài thì cắt', () => {

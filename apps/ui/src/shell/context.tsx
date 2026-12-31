@@ -24,8 +24,8 @@ import type { ExtraScreen, ScreenExtraMap, ScreenExtras, ShellState } from './la
  * Dùng một lần: không lưu `ui.*`, không vào lịch sử lùi / tiến (R9).
  */
 export interface ScreenTarget {
-  /** `plan`: màn Lập sprint của project có id này. */
-  kind: 'approval' | 'provider' | 'card' | 'event' | 'plan';
+  /** `plan`: màn Lập sprint của project có id này. `draft`: workflow nháp trong một chat, mở ở màn Workflows (F05 R12). */
+  kind: 'approval' | 'provider' | 'card' | 'draft' | 'event' | 'plan';
   id: string;
 }
 
@@ -137,17 +137,26 @@ export function useScreenExtra<S extends ExtraScreen>(screen: S): [Partial<Scree
  * (dữ liệu về muộn). Mỗi lần điều hướng chạy một lần; điều hướng lại tới cùng đích thì chạy lại.
  */
 export function useScreenTarget(kind: ScreenTarget['kind'], id: string, run: () => void): void {
+  useTargetWhere((t) => t.kind === kind && t.id === id, run);
+}
+
+/** Như `useScreenTarget` nhưng nhận mọi `id` của loại này: màn tự mở đích. `null` = màn chưa sẵn, đích đợi tới lúc sẵn. */
+export function useAnyScreenTarget(kind: ScreenTarget['kind'] | null, run: (id: string) => void): void {
+  useTargetWhere((t) => t.kind === kind, run);
+}
+
+function useTargetWhere(matches: (target: ScreenTarget) => boolean, run: (id: string) => void): void {
   const { screen } = useScreenScope('useScreenTarget()');
   const { target, activeScreen, consumeTarget } = useShell();
   const runRef = useRef(run);
   useEffect(() => {
     runRef.current = run;
   });
-  const hit = target !== null && activeScreen === screen && target.kind === kind && target.id === id ? target : null;
+  const hit = target !== null && activeScreen === screen && matches(target) ? target : null;
   useEffect(() => {
     if (!hit) return;
     consumeTarget(hit);
-    runRef.current();
+    runRef.current(hit.id);
   }, [hit, consumeTarget]);
 }
 

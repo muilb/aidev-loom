@@ -4,6 +4,7 @@ import { lazy, Suspense, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { DraftComposer } from '../../board/drafts/useDraftMessage.ts';
 import type { WorkflowDraftActions } from './draft-context.ts';
+import type { DraftRef } from './draft-ref.ts';
 
 // Chỉ người mở bản nháp mới cần, nên không nằm trong gói của màn chat.
 const WorkflowDraftView = lazy(() => import('./WorkflowDraftView.tsx'));
@@ -24,22 +25,22 @@ export interface WorkflowDraftHost {
   view: ReactNode;
 }
 
-export function useWorkflowDraft(projectId: string | null, message: DraftComposer | undefined, chat: Pick<WorkflowDraftActions, 'canSend' | 'answering'> & { send(text: () => Promise<string>): Promise<void> }): WorkflowDraftHost | null {
+export function useWorkflowDraft({ id: sessionId, projectId }: { id: string; projectId: string | null }, message: DraftComposer | undefined, chat: Pick<WorkflowDraftActions, 'canSend' | 'answering'> & { send(text: () => Promise<string>): Promise<void> }): WorkflowDraftHost | null {
   const { t } = useTranslation('f05');
-  const [block, setBlock] = useState<WorkflowDraftBlock | null>(null);
+  const [opened, setOpened] = useState<{ block: WorkflowDraftBlock; from: DraftRef } | null>(null);
   const returnFocus = useRef(false);
   if (projectId === null || message === undefined) return null;
   const { canSend, answering, send } = chat;
   const ask = (text: string) => send(() => message.build(text));
   const close = () => {
     returnFocus.current = true;
-    setBlock(null);
+    setOpened(null);
   };
   return {
-    actions: { canSend, answering, ask, open: setBlock, returnFocus },
-    view: block && (
+    actions: { canSend, answering, ask, open: (block, at) => setOpened({ block, from: { sessionId, ...at } }), returnFocus },
+    view: opened && (
       <Suspense fallback={<p role="status">{t('common:status.loading')}</p>}>
-        <WorkflowDraftView projectId={projectId} block={block} canSend={canSend} ask={(problems) => ask(fixText(t('aiBlock.fixMessage'), problems, message.left))} onClose={close} />
+        <WorkflowDraftView projectId={projectId} {...opened} canSend={canSend} ask={(problems) => ask(fixText(t('aiBlock.fixMessage'), problems, message.left))} onClose={close} />
       </Suspense>
     ),
   };
