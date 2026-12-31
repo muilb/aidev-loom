@@ -12,11 +12,11 @@ export function FromPrPanel({ pr }: { pr: FromPr }) {
   const name = useId();
   const body = useRef<HTMLDivElement>(null);
   const moved = useRef(false);
-  // Chọn PR hay quay lại danh sách thì ô vừa bấm mất: giữ focus trong phần này để người dùng bàn phím đi tiếp được (NFR-09).
+  // Chọn PR, quay lại danh sách hay bỏ nội dung thẻ thì ô vừa bấm mất: giữ focus trong phần này để người dùng bàn phím đi tiếp được (NFR-09).
   useEffect(() => {
     if (moved.current) body.current?.focus();
     moved.current = false;
-  }, [pr.prUrl]);
+  }, [pr.prUrl, pr.dropCard === undefined]);
   const keepFocus = <A extends unknown[]>(run: (...a: A) => void) => (...a: A) => {
     moved.current = true;
     run(...a);
@@ -33,7 +33,7 @@ export function FromPrPanel({ pr }: { pr: FromPr }) {
       </label>
       {pr.on && (
         <div ref={body} className="fp-body" tabIndex={-1}>
-          {pr.prUrl === undefined ? <PrPicker open={pr.open} onReload={pr.reload} onChoose={keepFocus(pr.choosePr)} /> : <PrSummary pr={pr} onOther={keepFocus(pr.clearPr)} />}
+          {pr.prUrl === undefined ? <PrPicker open={pr.open} onReload={pr.reload} onChoose={keepFocus(pr.choosePr)} /> : <PrSummary pr={pr} onOther={keepFocus(pr.clearPr)} onDropCard={pr.dropCard && keepFocus(pr.dropCard)} />}
           <p className="ns-hint">{t('start.claudeOnly')}</p>
           {pr.runsChecks && pr.source && <CheckConsent source={pr.source} allowed={pr.allowed} onAllow={pr.allow} />}
         </div>

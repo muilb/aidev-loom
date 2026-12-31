@@ -17,13 +17,13 @@ const read: PrRead = { ok: true, source: {
   commits: 1, changedFiles: 0, files: [], submodules: false, lfs: false, feedback: [], hasOlder: false, skipped: 0, card: null,
 } };
 
-function setup(over: Partial<BoardCard['card']> = {}, log: object | null = { comments, history: [] }) {
+function setup(over: Partial<BoardCard['card']> = {}, log: object | null = { comments, history: [] }, synced = true) {
   const calls: string[] = [];
   const row = card(1, { state: 'review', prUrl: URL, request: 'Tổng = giá × số lượng', criteria: ['Giỏ trống ra 0'], rework: [{ reason: 'Thiếu test', prUrl: `${URL}0` }], ...over });
   const dispatch: NonNullable<Parameters<typeof cardForReview>[0]> = (raw) => {
     const { id, kind, name } = raw as { id: string; kind: string; name: string };
     calls.push(`${kind} ${name}`);
-    return Promise.resolve({ apiVersion: 1, id, ok: true, output: name === 'board.get' ? { board: board([row], { members: [{ id: ID, name: 'An', devices: [] }] }), local: [], syncedAt: 1 } : { ...row, log } } as never);
+    return Promise.resolve({ apiVersion: 1, id, ok: true, output: name === 'board.get' ? { board: synced ? board([row], { members: [{ id: ID, name: 'An', devices: [] }] }) : null, local: [], syncedAt: 1 } : { ...row, log } } as never);
   };
   const sources = createPrSources({ pr: { open: () => Promise.reject(new Error('không dùng')), read: () => Promise.resolve(read) }, card: cardForReview(dispatch) });
   return { calls, id: row.card.id, inReview: (prUrl: string) => cardInReview(dispatch)({ projectId: P, prUrl }), view: (at: object = {}) => sources.view({ projectId: P, prUrl: URL, cardId: row.card.id, ...at }) };
@@ -64,4 +64,6 @@ it('link khác repo, khác số, hoặc không phải của GitHub → không co
 
 it('R21b: trạm không trả được bình luận → báo lỗi, không gửi thẻ thiếu bình luận', async () => {
   expect(await reason(setup({}, null).view())).toBe('card_unreadable');
+  // Chưa có bảng nào từ trạm thì chưa biết thẻ còn hay không, nên không báo là thẻ đã rời "Chờ review".
+  expect(await reason(setup({}, undefined, false).view())).toBe('card_unreadable');
 });

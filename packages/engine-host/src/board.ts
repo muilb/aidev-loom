@@ -137,12 +137,15 @@ const GONE = 'ghost';
  */
 export function cardForReview(dispatch: RouterHost['dispatch'] | undefined): PrCardPort {
   const call = caller(dispatch);
+  const unreadable = () => new ApiFailure(apiError('conflict', 'Chưa đọc được thẻ từ trạm', { reason: 'card_unreadable' }));
   return async ({ projectId, cardId, prUrl }) => {
     const { board } = await call('query', 'board.get', { projectId });
-    const card = board?.cards.find((c) => c.card.id === cardId)?.card;
-    if (!board || card?.state !== 'review' || card.prUrl === null || !samePr(card.prUrl, prUrl)) return null;
+    // Chưa có bảng nào từ trạm thì chưa biết thẻ còn hay không: khác với thẻ đã rời "Chờ review".
+    if (!board) throw unreadable();
+    const card = board.cards.find((c) => c.card.id === cardId)?.card;
+    if (card?.state !== 'review' || card.prUrl === null || !samePr(card.prUrl, prUrl)) return null;
     const { log } = await call('query', 'board.card', { projectId, cardId });
-    if (!log) throw new ApiFailure(apiError('conflict', 'Chưa đọc được bình luận trên thẻ', { reason: 'card_unreadable' }));
+    if (!log) throw unreadable();
     const names = new Map(board.members.map((m) => [m.id, m.name]));
     return {
       title: card.title, request: card.request, criteria: [...card.criteria], rework: [...card.rework],

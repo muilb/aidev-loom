@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 // Nút trên thẻ cho việc tự làm và review (F17 R19, R21, R22, R26; T-17-23), trong app thật với engine giả. Người dùng máy này là An.
 import type { Card, ClaimView } from '@aidev/contracts';
+import { ApiFailure, apiError } from '@aidev/contracts';
 import { cleanup, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { defaultFakeBoard, FAKE_MEMBERS, fakeCard, fakeClaim, fakeId } from '../src/screens/board/fake-data.ts';
@@ -105,9 +106,12 @@ describe('nút trên thẻ', () => {
     const PR12 = `${FAKE_PR_REPO}/12`;
     const CARD = fakeId('C', 30);
     const card = { title: 'Thẻ thử', request: 'Làm theo mô tả.', criteria: ['Test đạt'], rework: [], comments: [{ id: fakeId('T', 1), author: 'Bình', at: 1, text: 'Xem cả phần thuế' }] };
-    async function openReview(onCard: typeof card | null = card) {
+    async function openReview(onCard: typeof card | null = card, unreadable = false) {
       const r = await openCard({ state: 'review', assigneeId: an, prUrl: PR12 });
-      for (const [name, handler] of Object.entries(createFakePrs({ card: (id) => (id === CARD ? onCard : null) }))) r.engine.handle(name as 'pr.source', handler as never);
+      for (const [name, handler] of Object.entries(createFakePrs({ card: (id) => {
+        if (unreadable) throw new ApiFailure(apiError('conflict', 'Chưa đọc được thẻ', { reason: 'card_unreadable' }));
+        return id === CARD ? onCard : null;
+      } }))) r.engine.handle(name as 'pr.source', handler as never);
       await r.user.click(click('Nhờ AI review'));
       return { ...r, box: await screen.findByRole('dialog', { name: 'Session mới' }) };
     }
@@ -133,10 +137,29 @@ describe('nút trên thẻ', () => {
       expect(sent('pr.source').at(-1)).toEqual({ projectId: WEB, prUrl: `${FAKE_PR_REPO}/11` });
     });
 
-    it('thẻ vừa rời "Chờ review" → báo về thẻ, không bắt đầu được', async () => {
-      const { box } = await openReview(null);
-      expect((await within(box).findByRole('alert')).textContent).toContain('thẻ không còn "Chờ review"');
-      expect(within(box).getByRole('button', { name: /Bắt đầu/ }).getAttribute('aria-disabled')).toBe('true');
+    it.each([
+      ['thẻ vừa rời "Chờ review"', false, 'Thẻ không còn "Chờ review" với PR này, hoặc đã bị xoá. Chỉ còn dùng được PR.'],
+      ['chưa đọc được thẻ từ trạm', true, 'Chưa đọc được thẻ từ trạm. Hãy đọc lại, hoặc chỉ dùng PR.'],
+    ])('%s → báo đúng lý do, chưa bắt đầu được; bấm "Chỉ dùng PR, bỏ nội dung thẻ" → đọc lại PR không kèm thẻ, giữ yêu cầu đã gõ, bắt đầu được', async (_, unreadable, said) => {
+      const { user, sent, box } = await openReview(null, unreadable);
+      expect((await within(box).findByRole('alert')).textContent).toBe(said);
+      const start = within(box).getByRole('button', { name: /Bắt đầu/ });
+      expect(start.getAttribute('aria-disabled')).toBe('true');
+      const request = within(box).getByRole<HTMLTextAreaElement>('textbox', { name: /^Yêu cầu/ });
+      await user.type(request, ', kỹ phần thuế');
+      await user.click(within(box).getByRole('button', { name: 'Chỉ dùng PR, bỏ nội dung thẻ' }));
+      const text = await within(box).findByRole('group', { name: 'Agent sẽ nhận' });
+      expect(text.textContent).toContain('Báo lỗi ngay khi email sai dạng.');
+      expect(within(box).queryByRole('alert')).toBeNull();
+      expect(within(box).queryByRole('button', { name: 'Chỉ dùng PR, bỏ nội dung thẻ' })).toBeNull();
+      // Nút vừa bấm mất: focus ở lại trong phần chọn PR (NFR-09).
+      expect(document.activeElement?.classList.contains('fp-body')).toBe(true);
+      expect(sent('pr.source').at(-1)).toEqual({ projectId: WEB, prUrl: PR12 });
+      await waitFor(() => expect(start.getAttribute('aria-disabled')).toBe('false'));
+      await user.click(start);
+      await waitFor(() => expect(sent('session.create')).toHaveLength(1));
+      expect(sent('session.create')[0]).toMatchObject({ request: 'Review PR #12, kỹ phần thuế', fromPr: { prUrl: PR12 } });
+      expect(JSON.stringify(sent('session.create'))).not.toContain('cardId');
     });
   });
 });

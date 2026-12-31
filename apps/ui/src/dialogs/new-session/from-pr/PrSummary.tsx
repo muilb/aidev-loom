@@ -5,7 +5,7 @@ import { PrLink } from '../../../components/PrLink.tsx';
 import { PrTags } from './PrPicker.tsx';
 import type { FromPr } from './useFromPr.ts';
 
-export function PrSummary({ pr: { prUrl = '', source, reading, error, reload }, onOther }: { pr: FromPr; onOther(): void }) {
+export function PrSummary({ pr: { prUrl = '', source, reading, error, reload }, onOther, onDropCard }: { pr: FromPr; onOther(): void; onDropCard: (() => void) | undefined }) {
   const { t } = useTranslation('f10');
   return (
     <>
@@ -23,6 +23,7 @@ export function PrSummary({ pr: { prUrl = '', source, reading, error, reload }, 
       {error !== null && <p className="ns-error" role="alert">{t(`reason.${error}`)}</p>}
       <div className="fp-line">
         <button type="button" className="sh-btn" disabled={reading} onClick={reload}>{t('picker.reload')}</button>
+        {onDropCard && <button type="button" className="sh-btn" onClick={onDropCard}>{t('start.dropCard')}</button>}
         <button type="button" className="sh-btn" onClick={onOther}>{t('start.other')}</button>
         <span className="ns-hint" role="status">{reading && t('picker.reading')}</span>
       </div>

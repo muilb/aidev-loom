@@ -311,7 +311,7 @@ describe('Bắt đầu từ một PR (T-10-59)', () => {
       fromPr: { prUrl: `${FAKE_PR_REPO}/12`, number: 12, headSha: 'c'.repeat(40), cardId },
     });
     const { calls } = await open({ dialog: options });
-    expect((await screen.findByRole('alert')).textContent).toContain('thẻ không còn "Chờ review"');
+    expect((await screen.findByRole('alert')).textContent).toContain('Thẻ không còn "Chờ review"');
     expect(calls('pr.source')).toEqual([{ projectId: FAKE_PROJECT_IDS.webShop, prUrl: `${FAKE_PR_REPO}/12`, cardId }]);
     expect(start().getAttribute('aria-disabled')).toBe('true');
   });
