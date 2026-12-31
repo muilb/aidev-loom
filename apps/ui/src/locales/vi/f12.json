@@ -1492,7 +1492,7 @@
     "changes": {
       "off": "Không đưa phần code đã đổi vào prompt (changes: off)",
       "session": "App đưa vào prompt toàn bộ code đã đổi từ đầu session (changes: session)",
-      "round": "App đưa vào prompt phần code đổi từ lần chạy trước của bước (changes: round)",
+      "round": "App đưa vào prompt phần code đổi từ lần chạy trước của bước; lần đầu thì toàn bộ từ đầu session (changes: round)",
       "both": "App đưa vào prompt cả code đã đổi từ đầu session và phần đổi từ lần chạy trước (changes: both)"
     },
     "promptFile": "Prompt lấy từ file",
