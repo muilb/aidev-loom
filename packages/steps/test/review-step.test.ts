@@ -161,9 +161,9 @@ describe('bước review (T-07-09)', () => {
       const r = await setup({ results }).run();
       return r.status === 'failed' ? [r.reason, r.cutOff ?? false] : [r.status];
     };
-    expect(await at(err('timeout'))).toEqual(['step_failed', true]);
-    expect(await at(err('transient'), err('transient'))).toEqual(['step_failed', true]);
-    expect(await at({ ...lost, died: true })).toEqual(['step_failed', true]);
+    expect(await at(err('timeout'))).toEqual(['step_failed', 'timeout']);
+    expect(await at(err('transient'), err('transient'))).toEqual(['step_failed', 'network']);
+    expect(await at({ ...lost, died: true })).toEqual(['step_failed', 'died']);
     expect(await at(lost)).toEqual(['config_error', false]);
     expect(await at(err('aborted'))).toEqual(['step_failed', false]);
     expect(await at(err('auth'))).toEqual(['provider_auth', false]);

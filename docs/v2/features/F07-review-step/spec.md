@@ -76,7 +76,7 @@ on_fail: { goto: code, max_attempts: 3, feedback: findings }
   - Lần không có kết quả không tính khi xét kẹt (R6): so với lần review gần nhất có kết quả.
   - Lịch sử bước ghi lần chạy lại với lý do `retry_transient` (02 §2.3) và step run gây ra nó.
   - Không áp dụng khi: kết quả sai khuôn (R3), người dùng dừng, lỗi đăng nhập hay bị chặn quyền, hết hạn mức, hết budget, vượt số vòng, vendor từ chối schema. Các trường hợp này giữ như cũ.
-  - `on_fail` là `stop` hay `continue`, hoặc không khai → không tự chạy lại. Với `continue`, session đi tiếp như cũ; lần review đó vẫn ghi là trượt và không có kết quả, không ghi đạt, và vấn đề cũ vẫn mở.
+  - `on_fail` là `stop` hay `continue`, hoặc không khai → không tự chạy lại. Với `continue`: hết giờ hay mất mạng thì session đi tiếp như cũ, lần review đó vẫn ghi là trượt và không có kết quả, không ghi đạt, và vấn đề cũ vẫn mở; tiến trình AI chết thì **dừng** như cũ, vì chưa ai review.
   - Bước `agent` tự soát bằng `fail_when` (F06 R18) mà lượt của nó đứt vì các lý do trên thì cũng theo luật này; riêng mất mạng thì thử lại trong bước như mọi bước `agent` (02 §5).
   - Màn session nói rõ **chưa chấm được** và vì sao (hết giờ, mất kết nối tới AI, AI dừng đột ngột), không ghi là "không đạt": ở dải bước, ở khung báo khi session dừng vì bước đó, và ở tab Kiểm tra. Lần chạy lại ghi rõ là chạy lại vì lần trước chưa chấm được. Lý do lấy từ dữ liệu đã ghi, nên session cũ cũng hiện đúng.
 - R4. `verdict: fail` không có finding → thêm finding `major` "reviewer fail không nêu lý do".
@@ -131,7 +131,7 @@ Tab Kiểm tra (F03): mỗi reviewer một thẻ: provider/model, verdict, bản
 - AC-07-25: `on_fail: { goto: code, max_attempts: 3 }`, reviewer hết giờ ở lần đầu, đạt ở lần sau → bước `code` chỉ chạy một lần, bước `review` chạy hai lần, session `succeeded`; lần chạy lại ghi lý do `retry_transient`, bộ đếm là 1/3.
 - AC-07-26: Vòng 1 báo F1, agent sửa, vòng 2 reviewer hết giờ → chạy lại `review`, không chạy lại `code`; prompt của reviewer vẫn có F1. Lần chạy lại báo đúng F1 → `failed: stuck`.
 - AC-07-27: `max_attempts: 2`, reviewer hết giờ ba lần liền → session `failed`, bước `code` chỉ chạy một lần; bấm Chạy tiếp → chạy từ bước `review`.
-- AC-07-28: Bước `review` với `on_fail: stop` hoặc `on_fail: continue`, reviewer hết giờ → không tự chạy lại; session dừng hoặc đi tiếp như cũ, lần review đó ghi là trượt chứ không ghi đạt.
+- AC-07-28: Bước `review` với `on_fail: stop` hoặc `on_fail: continue`, reviewer hết giờ → không tự chạy lại; session dừng hoặc đi tiếp như cũ, lần review đó ghi là trượt chứ không ghi đạt. Tiến trình AI chết giữa lượt → dừng, kể cả với `on_fail: continue`.
 - AC-07-29: Tiến trình AI thoát sau tin đầu tiên của lượt mà chưa có kết quả → chạy lại `review`. Thoát trước tin đầu tiên, dù cùng câu báo lỗi và cùng mã thoát → `failed: config_error`, session dừng, kể cả khi `on_fail: continue`.
 - AC-07-30: Bước `agent` có `fail_when` và `on_fail.goto` hết giờ hoặc tiến trình AI chết → chạy lại chính bước đó, không chạy bước đích; finding cũ vẫn mở.
 - AC-07-31: Bước tự chấm hỏng mà không có kết quả vì hết giờ, mất mạng hay tiến trình AI chết → dải bước, khung báo và tab Kiểm tra cùng nói chưa chấm được và đúng lý do, kể cả với session cũ; lần chạy lại ghi rõ là chạy lại.

@@ -5,7 +5,7 @@ import {
   type AgentChoice, type JSONSchema, type ReviewerReply, type ReviewStepOutput, type ReviewStepWith, type StepRunReason,
 } from '@aidev/contracts';
 import type { AgentTurnRequest, AgentTurnResult, StepContext, StepResult, StepType } from '@aidev/kernel';
-import { isCutOff, runTurnWithRetry } from '../agent/errors.ts';
+import { cutOffOf, runTurnWithRetry } from '../agent/errors.ts';
 import { AGENT_DEFAULTS, failReason } from '../agent/index.ts';
 import { checkOutput, clipIssues, retryRequest } from '../agent/output.ts';
 import { systemAppendFor } from '../agent/prompt.ts';
@@ -58,7 +58,8 @@ async function prepare(ctx: Ctx): Promise<{ checkedSha: string; prompt: string; 
 /** Lượt không cho ra kết quả: lý do bên ngoài → chạy lại được chính bước review (R3b); `internal` khác = không khởi động được hoặc vendor từ chối schema. */
 function noReply(role: string, res: Extract<AgentTurnResult, { ok: false }>): Failed {
   const message = `${role}: ${res.message}`;
-  if (isCutOff(res)) return { ...failed('step_failed', message), cutOff: true };
+  const cutOff = cutOffOf(res);
+  if (cutOff) return { ...failed('step_failed', message), cutOff };
   return failed(res.code === 'internal' ? 'config_error' : failReason(res.code), message);
 }
 

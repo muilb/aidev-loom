@@ -250,6 +250,12 @@ it('AC-07-29: tiến trình AI chết giữa lượt → chạy lại review; kh
   expect(await x.settled(), s.errors.join('; ')).toBe('succeeded');
   expect([x.states('code'), x.states('soat')]).toEqual([['1:passed'], ['1:failed:step_failed', '2:passed']]);
 
+  // Chưa ai review nên `continue` cũng dừng, chạy tiếp được từ bước review.
+  const cont = await scenario(looped('continue', { text: '', died: true }, PASS));
+  const z = await cont.create('soat');
+  expect(await z.settled(), cont.errors.join('; ')).toBe('failed:step_failed');
+  expect([z.states('soat'), z.events('loop_iteration'), z.session()?.resumable]).toEqual([['1:failed:step_failed'], [], 1]);
+
   for (const onFail of [goto(3), 'continue']) {
     const down = await scenario(looped(onFail, { text: '', fail: 'internal' }, PASS));
     const y = await down.create('soat');

@@ -1,5 +1,5 @@
 // T-07-34 (F07 R3b): bước báo `cutOff` → chạy lại chính bước đó, chung lượt với `on_fail.goto`, hết lượt thì dừng.
-import { WorkflowSchema, type Finding, type SessionDetail, type StepResult } from '@aidev/contracts';
+import { type CutOff, WorkflowSchema, type Finding, type SessionDetail, type StepResult } from '@aidev/contracts';
 import { afterEach, describe, expect, it } from 'vitest';
 import type { FindingsPort, StepContext, StepType } from '../src/runner/index.ts';
 import { type ChatHarness, chatHarness } from './helpers/chat-harness.ts';
@@ -13,7 +13,8 @@ afterEach(() => {
 
 const f: Finding = { file: 'a.ts', line: 3, severity: 'major', message: 'thiếu kiểm null', source: 'review' };
 const failed: StepResult = { status: 'failed', reason: 'step_failed', findings: [f] };
-const lost: StepResult = { status: 'failed', reason: 'step_failed', findings: [], cutOff: true };
+const cut = (cutOff: CutOff): StepResult => ({ status: 'failed', reason: 'step_failed', findings: [], cutOff });
+const lost = cut('timeout');
 const ok: StepResult = { status: 'passed', output: {} };
 
 function script(id: string, results: Record<string, StepResult[]>, seen: StepContext[]): StepType {
@@ -59,8 +60,12 @@ describe('runner — bước không cho ra kết quả thì chạy lại chính 
     expect(h?.row(r.id).state).toBe('failed');
   });
 
-  it.each<[OnFail, string, string[]]>([['stop', 'failed', []], ['continue', 'succeeded', ['after vòng 1 start']]])('`on_fail: %s` → không tự chạy lại', async (onFail, state, next) => {
-    const r = await run({ results: [lost, ok], onFail });
+  const next = ['after vòng 1 start'];
+  it.each<[OnFail, CutOff, string, string[]]>([
+    ['stop', 'timeout', 'failed', []], ['stop', 'network', 'failed', []], ['stop', 'died', 'failed', []],
+    ['continue', 'timeout', 'succeeded', next], ['continue', 'network', 'succeeded', next], ['continue', 'died', 'failed', []],
+  ])('AC-07-28: `on_fail: %s`, %s → không tự chạy lại; AI chết thì `continue` cũng dừng', async (onFail, why, state, next) => {
+    const r = await run({ results: [cut(why), ok], onFail });
     expect([h?.row(r.id).state, r.runs().slice(2), r.count()]).toEqual([state, next, 0]);
   });
 });
