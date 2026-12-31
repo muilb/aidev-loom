@@ -90,6 +90,12 @@ thay bằng câu trả lời có sẵn. Mở file prompt đang có trên đĩa: 
 luận, đồng ý chạy `check`; PR có commit mới ngay trước lúc bấm thì phải xem và đồng ý lại; review xong hiện nhận xét ở tab Kiểm tra; "Chạy lại"
 mở đúng PR đó. Không có ảnh chuẩn.
 
+## Đăng nhận xét lên PR và phía người viết — T-10-66 (`pr-review-post.e2e.ts`)
+
+Đủ một vòng với `gh` giả: `implement` mở PR, một session khác review PR đó, xem trước rồi đăng một nhận xét; nhận xét thứ hai GitHub đã nhận
+nhưng app mất câu trả lời, "Kiểm tra lại" tìm thấy và không đăng thêm; người viết thấy góp ý có nhãn "AI", không chọn sẵn, chọn rồi giao sửa
+(AC-10-56, 57, 58, 61). Không gọi GitHub. Không có ảnh chuẩn.
+
 ## Lập sprint — T-17-81 (`sprint-plan.e2e.ts`)
 
 Từ soạn kế hoạch tới "Sẵn sàng" (AC-17-46, 49, 50): chọn tám thẻ, gán người và cỡ một lần, đổi thứ tự, mở lại app thì còn nguyên, đưa đi mở

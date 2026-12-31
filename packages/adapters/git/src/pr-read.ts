@@ -3,7 +3,7 @@
 import { createHash } from 'node:crypto';
 import {
   type AbortSignalLike, PR_FEEDBACK_LIMITS, type PrFeedbackItem, PrFeedbackItemSchema, type PrReadError, type PrReading, PrReadingSchema, prFeedbackHashInput,
-  redactSecrets, webUrlOf,
+  prReviewMarkerId, redactSecrets, webUrlOf, withoutPrReviewMarker,
 } from '@aidev/contracts';
 import type { GhClient } from './gh.ts';
 import { ghQuery, PR_LINK } from './gh-query.ts';
@@ -16,7 +16,7 @@ export const PR_FEEDBACK_FIELDS = `state isCrossRepository headRefName headRefOi
     reviews(last:${PAGE}){pageInfo{hasPreviousPage} nodes{id state body submittedAt url ${AUTHOR}}}
     comments(last:${PAGE}){pageInfo{hasPreviousPage} nodes{id body createdAt url ${AUTHOR}}}
     reviewThreads(last:${PAGE}){pageInfo{hasPreviousPage} nodes{id isResolved isOutdated path line
-      comments(last:${PAGE}){pageInfo{hasPreviousPage} nodes{id state body createdAt url diffHunk ${AUTHOR}}}}}`;
+      comments(last:${PAGE}){pageInfo{hasPreviousPage} nodes{id state body createdAt url diffHunk pullRequestReview{id} ${AUTHOR}}}}}`;
 export const PR_QUERY = `query($owner:String!,$name:String!,$number:Int!){
   rateLimit{cost remaining limit resetAt}
   repository(owner:$owner,name:$name){pullRequest(number:$number){
@@ -32,7 +32,7 @@ export interface PullRequest {
   latestOpinionatedReviews: { nodes: { state: string }[] } | null;
   reviews: Page<Omit<Post, 'createdAt'> & { state: string; submittedAt: string | null }>;
   comments: Page<Post>;
-  reviewThreads: Page<{ id: string; isResolved: boolean; isOutdated: boolean; path: string; line: number | null; comments: Page<Post & { state: string; diffHunk: string }> }>;
+  reviewThreads: Page<{ id: string; isResolved: boolean; isOutdated: boolean; path: string; line: number | null; comments: Page<Post & { state: string; diffHunk: string; pullRequestReview?: { id: string } | null }> }>;
 }
 
 /** Số lượt gọi GitHub còn lại của tài khoản (R12); null = máy chủ không tính lượt. */
@@ -44,7 +44,7 @@ export type PrReadResult = { ok: true; reading: PrReading; skipped: number; rate
 const newest = (items: readonly PrFeedbackItem[]): PrFeedbackItem[] => [...items].sort((a, b) => a.createdAt - b.createdAt).slice(-PAGE);
 
 export function readingOf(pr: PullRequest): { reading: PrReading; skipped: number } {
-  type Extra = Pick<PrFeedbackItem, 'kind' | 'resolved'> & Partial<Pick<PrFeedbackItem, 'at' | 'reviewState'>>;
+  type Extra = Pick<PrFeedbackItem, 'kind' | 'resolved'> & Partial<Pick<PrFeedbackItem, 'ai' | 'at' | 'reviewState'>>;
   const item = (p: Post, extra: Extra): PrFeedbackItem => {
     const body = redactSecrets(p.body).slice(0, PR_FEEDBACK_LIMITS.body);
     return {
@@ -53,12 +53,15 @@ export function readingOf(pr: PullRequest): { reading: PrReading; skipped: numbe
       body, createdAt: Date.parse(p.createdAt), url: p.url, ...extra,
     };
   };
+  // Bản review do app đăng (R24): nhận ra bằng dòng mã ở phần chung; góp ý theo dòng nhận theo bản review chứa nó. Trả lời của người là bản khác.
+  const byApp = new Set(pr.reviews.nodes.filter((r) => prReviewMarkerId(r.body) !== null).map((r) => r.id));
+  const ai = (reviewId: string | undefined) => (reviewId !== undefined && byApp.has(reviewId) ? { ai: true as const } : {});
   // Bản nháp chưa gửi (`PENDING`) chỉ chủ tài khoản thấy, chưa phải góp ý.
   const reviews = pr.reviews.nodes.flatMap(({ submittedAt, state, ...r }) =>
-    submittedAt === null ? [] : [item({ ...r, createdAt: submittedAt }, { kind: 'review', resolved: false, reviewState: state.toLowerCase() as PrFeedbackItem['reviewState'] })]);
+    submittedAt === null ? [] : [item({ ...r, body: withoutPrReviewMarker(r.body), createdAt: submittedAt }, { kind: 'review', ...ai(r.id), resolved: false, reviewState: state.toLowerCase() as PrFeedbackItem['reviewState'] })]);
   const comments = pr.comments.nodes.map((c) => item(c, { kind: 'comment', resolved: false }));
   const lines = pr.reviewThreads.nodes.flatMap((t) => t.comments.nodes.filter((c) => c.state !== 'PENDING').map((c) => item(c, {
-    kind: 'line', resolved: t.isResolved,
+    kind: 'line', ...ai(c.pullRequestReview?.id), resolved: t.isResolved,
     at: {
       path: redactSecrets(t.path), ...(t.line === null ? {} : { line: t.line }), outdated: t.isOutdated, threadId: t.id,
       // Dòng được góp ý nằm ở cuối đoạn.

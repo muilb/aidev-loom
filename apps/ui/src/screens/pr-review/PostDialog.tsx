@@ -101,17 +101,19 @@ function Form({ draft, query, post, edits, onEdits }: { draft: PrReviewDraft; qu
         {draft.account !== null && <PostPreview post={shown} account={draft.account} />}
       </div>
       <div className="dlg-actions">
-        <div className="pp-why" role="status">
-          {unknown && <p className="sh-warn-line">{t('post.unknown')}</p>}
-          {problems.map((p, i) => <p key={i} className="sh-warn-line">{problemText(p)}</p>)}
-          {block !== null && block !== 'newCommits' && <p className="sh-warn-line">{t(`post.block.${block}`)}</p>}
-          {asks && (
-            <label className="sh-warn-line">
-              <input type="checkbox" checked={edits.allowed >= newCommits} onChange={(e) => onEdits({ ...edits, allowed: e.target.checked ? newCommits : 0 })} /> {t('post.newCommits', { count: newCommits })}
-            </label>
-          )}
+        <div className="pp-why">
+          <div role="status">
+            {unknown && <p className="sh-warn-line">{t('post.unknown')}</p>}
+            {problems.map((p, i) => <p key={i} className="sh-warn-line">{problemText(p)}</p>)}
+            {block !== null && block !== 'newCommits' && <p className="sh-warn-line">{t(`post.block.${block}`)}</p>}
+            {asks && (
+              <label className="sh-warn-line">
+                <input type="checkbox" checked={edits.allowed >= newCommits} onChange={(e) => onEdits({ ...edits, allowed: e.target.checked ? newCommits : 0 })} /> {t('post.newCommits', { count: newCommits })}
+              </label>
+            )}
+          </div>
+          {post.error && <p className="sh-error-line" role="alert">{failText(post.error)}</p>}
         </div>
-        {post.error && <p className="sh-error-line" role="alert">{failText(post.error)}</p>}
         <Dialog.Close asChild><button type="button" className="sh-btn">{t('picker.close')}</button></Dialog.Close>
         <button type="button" className="sh-btn sh-btn-primary" disabled={block !== null || problems.length > 0 || query.isFetching || post.isPending} onClick={send}>
           {t(post.isPending ? 'post.sending' : unknown ? 'post.recheck' : 'post.send', { count: items.length })}

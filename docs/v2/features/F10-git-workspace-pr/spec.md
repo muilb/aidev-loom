@@ -121,7 +121,7 @@ Mỗi session làm việc trong worktree riêng; commit có kiểm soát; push �
   - Lỗi → giữ bản đã đọc, ghi giờ đọc cuối và lý do (chưa đăng nhập, không có quyền, mất mạng, hết lượt), thử lại thưa dần, tối đa 30 phút. Không session nào đổi trạng thái vì lỗi này.
   - Máy không có `gh`, hoặc không có PR nào ở trên → không gọi mạng.
 - R13. **Người phụ trách chọn, agent không tự nhận việc.** Mỗi góp ý hiện người viết, nhãn "Bot" nếu là tài khoản bot, file và dòng, đoạn code GitHub gắn kèm, link.
-  - Chọn sẵn: góp ý của người, chưa giao lần nào, chưa đánh dấu xong. Không chọn sẵn: của bot, đã giao, đã đánh dấu xong, review đã rút, góp ý có ký tự không nhìn thấy (hiện như F17 R10b).
+  - Chọn sẵn: góp ý của người, chưa giao lần nào, chưa đánh dấu xong. Không chọn sẵn: của bot, do AI đăng (R24), đã giao, đã đánh dấu xong, review đã rút, góp ý có ký tự không nhìn thấy (hiện như F17 R10b).
   - Góp ý bị sửa sau khi giao → nhãn "đã đổi từ lúc giao", tính là góp ý mới trong các con số (F03 R1e, F17 R23c) nhưng không chọn sẵn. Đoạn code đã đổi → "đoạn này đã đổi".
   - Trạng thái review lấy theo lần mới nhất của **từng người**: số người đã duyệt, số người yêu cầu sửa.
 - R14. **Giao agent sửa.** Màn chọn hiện trọn vẹn đúng chữ agent sẽ nhận, gồm: yêu cầu của session gốc, ý người dùng ghi thêm, rồi các góp ý đã chọn, đánh mã `G1`, `G2`….
@@ -189,7 +189,7 @@ Mỗi session làm việc trong worktree riêng; commit có kiểm soát; push �
   - Mất mạng hay app tắt giữa chừng → trạng thái "chưa chắc đã đăng". Lần bấm sau app đọc các review của chính tài khoản đó trên PR để tìm mã: thấy thì ghi "đã đăng" kèm link, không thấy mới gửi, không đọc được thì chưa gửi.
   - Đã đăng rồi mà đăng tiếp từ cùng session → nhận xét đã đăng không chọn sẵn và có nhãn "đã đăng".
   - PR có commit mới từ lúc review → hỏi lại trước khi đăng, ghi số commit mới.
-- R24. **Ở máy người viết PR**, góp ý thuộc bản review có dòng mã của R23 mang nhãn "AI" cạnh tên người đăng, và **không chọn sẵn** (R13), như góp ý của bot. Người viết chọn rồi giao như R14.
+- R24. **Ở máy người viết PR**, góp ý thuộc bản review có dòng mã của R23 mang nhãn "AI" cạnh tên người đăng, và **không chọn sẵn** (R13), không tính vào số góp ý mới, như góp ý của bot. Dòng mã không hiện và không vào yêu cầu cho agent. Người viết chọn rồi giao như R14.
 
 ## 5. Giao diện
 - Header F03: tên branch (copy được), nút "Mở thư mục".
