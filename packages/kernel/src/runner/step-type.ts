@@ -5,6 +5,9 @@ import type {
 } from '@aidev/contracts';
 import type { StepAttachments } from './attachment-port.ts';
 
+/** Vì sao bước `review` không có gì để xem (F07 R1e): không có thay đổi nào, hoặc có mà chưa commit. */
+export type NothingToReview = 'no_changes' | 'dirty_tree';
+
 /** `ctx.workspace` (F10, T-10-08): đường dẫn, branch, `baseSha`, HEAD, file đổi so với `baseSha` đã chốt. */
 export interface SessionWorkspace extends WorkspaceHandle {
   baseSha: string;
@@ -170,6 +173,8 @@ export interface StepContext<C = unknown> extends StepContextPorts {
   attempt: number;
   iteration: number;
   cause: StepRunCause;
+  /** Bước `review` cho chạy lại bước này vì không có gì để review (F07 R1e): message đầu nói rõ là không có thay đổi, hay có mà chưa commit. */
+  nothingToReview?: NothingToReview;
   /** Ghi chú của `session.resume({note})` (02 §2.5) cho bước agent kế tiếp; message đầu đặt nó trước prompt (F06 R1). */
   resumeNote?: string;
   /** Đính kèm của yêu cầu (F18 R12); vắng = bước không đọc yêu cầu, hoặc không có đính kèm. */
