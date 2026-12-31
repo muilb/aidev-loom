@@ -16,14 +16,23 @@ const OPEN_QUERY = `query($owner:String!,$name:String!){
 }`;
 const SOURCE_QUERY = `query($owner:String!,$name:String!,$number:Int!){
   repository(owner:$owner,name:$name){pullRequest(number:$number){
-    number title isDraft body baseRefName changedFiles commits{totalCount}
+    number title isDraft body baseRefName changedFiles files(first:${PR_SOURCE_LIMITS.files}){nodes{path}}
+    commits(last:1){totalCount nodes{commit{submodules:file(path:".gitmodules"){type} attributes:file(path:".gitattributes"){object{... on Blob{text}}}}}}
     ${PR_FEEDBACK_FIELDS}
   }}
 }`;
 
+const LFS = /\bfilter=lfs\b/;
+
 interface Head { number: number; title: string; isDraft: boolean; isCrossRepository: boolean; author: Author }
 type OpenNode = Head & { updatedAt: string };
-type SourcePr = PullRequest & Head & { body: string; baseRefName: string; changedFiles: number; commits: { totalCount: number } };
+/** Hai file ở gốc repo, đọc ở commit cuối của PR. */
+interface HeadFiles { submodules: { type: string } | null; attributes: { object: { text?: string | null } | null } | null }
+interface SourcePr extends PullRequest, Head {
+  body: string; baseRefName: string; changedFiles: number;
+  files: { nodes: { path: string }[] } | null;
+  commits: { totalCount: number; nodes: { commit: HeadFiles }[] };
+}
 
 /** Repo của `origin` ở GitHub; null = không phải GitHub, hoặc không suy ra được. */
 function repoOf(remoteUrl: string): { host: string; owner: string; name: string; web: string } | null {
@@ -82,9 +91,12 @@ export async function readPrSource(gh: GhClient | undefined, { repo, prUrl, remo
   if (pr.state !== 'OPEN') return { ok: false, error: 'pr_not_open' };
   try {
     const { reading, skipped } = readingOf(pr);
+    const head = pr.commits.nodes[0]?.commit;
     const source = PrSourceSchema.parse({
       ...headOf(at.web, pr), description: redactSecrets(pr.body).slice(0, PR_FEEDBACK_LIMITS.body), headSha: reading.headSha, targetBranch: pr.baseRefName,
-      commits: pr.commits.totalCount, changedFiles: pr.changedFiles, feedback: reading.items, hasOlder: reading.hasOlder, skipped, card: null,
+      commits: pr.commits.totalCount, changedFiles: pr.changedFiles,
+      files: (pr.files?.nodes ?? []).map((f) => redactSecrets(f.path).slice(0, PR_SOURCE_LIMITS.path)),
+      submodules: head?.submodules?.type === 'blob', lfs: LFS.test(head?.attributes?.object?.text ?? ''), feedback: reading.items, hasOlder: reading.hasOlder, skipped, card: null,
     });
     return { ok: true, source };
   } catch {
