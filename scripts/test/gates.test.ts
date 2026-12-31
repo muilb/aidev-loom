@@ -190,7 +190,7 @@ describe('size-check', () => {
     it('có bản build mà thiếu manifest → lỗi, không bỏ qua trần lúc mở app; chưa build thì không bắt', () => {
       expect(unmeasured(run('open-no-manifest', null), false)).toEqual([expect.stringContaining(`thiếu ${MANIFEST}`)]);
       expect(unmeasured(run('open-manifest', base), true)).toEqual([]);
-      const none = { rendererBundleBytes: null, rendererOpening: null };
+      const none = { rendererBundleBytes: null, rendererOpening: null, openingFailed: false };
       expect([unmeasured(none, false), unmeasured(none, true)]).toEqual([[], ['vite build xong nhưng không thấy apps/ui/dist']]);
     });
 
@@ -198,6 +198,7 @@ describe('size-check', () => {
       const r = run('open-unknown', { ...base, 'src/screens/sessions/ConversationTab.tsx': later('other') });
       expect(r.rendererOpening).toBeNull();
       expect(r.errors).toEqual([expect.stringContaining('"src/screens/sessions/ConversationTab.tsx" tải sau nhưng chưa có trong danh sách nào')]);
+      expect(unmeasured(r, true)).toEqual([]);
     });
 
     it('danh sách có tên không còn trong bản build, hoặc không tách chữ theo ngôn ngữ → lỗi', () => {

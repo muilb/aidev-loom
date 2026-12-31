@@ -98,6 +98,8 @@ export interface SizeReport {
   rendererBundleBytes: number | null;
   /** Phần nạp lúc mở app; `null` khi chưa build hoặc bản build không kèm manifest. */
   rendererOpening: OpeningSize | null;
+  /** Đo hỏng và `errors` đã nêu lý do, nên không phải thiếu manifest. */
+  openingFailed: boolean;
   errors: string[];
   warnings: string[];
 }
@@ -150,6 +152,7 @@ export function measure(root: string): SizeReport {
 
   let rendererBundleBytes: number | null = null;
   let rendererOpening: OpeningSize | null = null;
+  let openingFailed = false;
   const dist = path.join(root, UI_DIR, 'dist');
   if (fs.existsSync(dist)) {
     rendererBundleBytes = walk(root, `${UI_DIR}/dist`)
@@ -158,6 +161,7 @@ export function measure(root: string): SizeReport {
     try {
       rendererOpening = openingSize(dist);
     } catch (e) {
+      openingFailed = true;
       errors.push((e as Error).message);
     }
     if (rendererOpening && rendererOpening.bytes > RENDERER_OPENING_BUDGET) {
@@ -167,7 +171,7 @@ export function measure(root: string): SizeReport {
       errors.push(`Bundle renderer ${rendererBundleBytes} B > ${RENDERER_BUNDLE_BUDGET} B`);
     }
   }
-  return { packages, largestFile, adrCount, rendererBundleBytes, rendererOpening, errors, warnings };
+  return { packages, largestFile, adrCount, rendererBundleBytes, rendererOpening, openingFailed, errors, warnings };
 }
 
 /** Renderer dùng Vite? (có `apps/ui/vite.config.ts`) */
@@ -189,9 +193,9 @@ export function buildRenderer(root: string): void {
 }
 
 /** Trần không đo được thì phải đỏ, không im lặng. `built`: cổng vừa tự chạy `vite build`. */
-export function unmeasured(r: Pick<SizeReport, 'rendererBundleBytes' | 'rendererOpening'>, built: boolean): string[] {
+export function unmeasured(r: Pick<SizeReport, 'rendererBundleBytes' | 'rendererOpening' | 'openingFailed'>, built: boolean): string[] {
   if (r.rendererBundleBytes === null) return built ? ['vite build xong nhưng không thấy apps/ui/dist'] : [];
-  return r.rendererOpening === null ? [`Không đo được phần nạp lúc mở app: bản build thiếu ${MANIFEST}, chạy \`vite build --manifest\` (ADR-039)`] : [];
+  return r.rendererOpening === null && !r.openingFailed ? [`Không đo được phần nạp lúc mở app: bản build thiếu ${MANIFEST}, chạy \`vite build --manifest\` (ADR-039)`] : [];
 }
 
 function main(): void {
