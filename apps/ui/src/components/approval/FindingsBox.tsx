@@ -7,6 +7,7 @@ import { useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useEngine } from '../../engine/EngineProvider.tsx';
 import { toApiError } from '../../engine/transport.ts';
+import { whileOpen } from '../../engine/while-open.ts';
 import { CARD_FINDING_STATES, CARD_FINDINGS_LIMIT, dismissReasonOk, findingAction } from './findings.ts';
 import { useFindingAction, type FindingActionState } from './useFindingAction.ts';
 
@@ -119,7 +120,7 @@ export function FindingsBox({ sessionId, approvalId }: FindingsBoxProps) {
     if (v.action === 'dismiss') setEditing(null);
   });
   const input = { sessionId, states: [...CARD_FINDING_STATES], limit: CARD_FINDINGS_LIMIT };
-  const q = useQuery({ queryKey: ['session.findings', input, approvalId], queryFn: () => engine.call('session.findings', input), refetchOnMount: 'always' });
+  const q = useQuery({ queryKey: ['session.findings', input, approvalId], ...whileOpen(() => engine.call('session.findings', input)) });
   if (q.isError) return <p role="alert">{t('card.loadFailed', { code: toApiError(q.error).code })}</p>;
   if (!q.data || q.data.items.length === 0) return <ActionStatus state={state} />;
   const busy = state.status === 'sending';

@@ -82,6 +82,7 @@ export function recheckJev(qc: QueryClient): void {
 export function useJevConnection() {
   const engine = useEngine();
   const qc = useQueryClient();
+  // Không dùng `whileOpen`: bỏ lần đọc dở rồi đọc lại là gọi mạng thêm một lần.
   const q = useQuery({ queryKey: JEV_STATUS_KEY, queryFn: () => engine.call('decisions.status', {}), refetchOnMount: 'always', gcTime: Infinity });
   const current = jevReads(qc) > (qc.getQueryData<number>(JEV_READS_BEFORE_SAVE) ?? 0);
   return { q, shown: q.isSuccess && current ? q.data : undefined };

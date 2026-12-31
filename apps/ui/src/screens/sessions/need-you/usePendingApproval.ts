@@ -7,6 +7,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef } from 'react';
 import { useEngine } from '../../../engine/EngineProvider.tsx';
 import { toApiError, type EngineTransport } from '../../../engine/transport.ts';
+import { whileOpen } from '../../../engine/while-open.ts';
 import { reload } from './reload.ts';
 
 const pendingKey = (sessionId: Id) => ['approvals.pending', 'session', sessionId] as const;
@@ -52,7 +53,7 @@ export function usePendingApproval(session: Pick<SessionDetail, 'id' | 'updatedA
 
   return useQuery<ApprovalView | null>({
     queryKey: pendingKey(sessionId),
-    queryFn: async () => {
+    ...whileOpen(async () => {
       const shown = qc.getQueryData<ApprovalView | null>(pendingKey(sessionId));
       if (typeof known === 'string' && known !== shown?.approval.id) {
         const view = await getApproval(engine, known);
@@ -62,7 +63,7 @@ export function usePendingApproval(session: Pick<SessionDetail, 'id' | 'updatedA
       if (again?.state === 'pending' || known !== undefined) return again;
       const next = await findPending(engine, sessionId);
       return next === null ? again : await getApproval(engine, next);
-    },
+    }),
     // Không giữ lại sau khi rời màn: mở lại session phải hỏi engine, không hiện nút của approval có thể đã quyết.
     gcTime: 0,
   });

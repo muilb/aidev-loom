@@ -41,6 +41,7 @@ export function useBoard(projectId: string, active: boolean) {
       opened.current = false;
       return board;
     },
+    // Không dùng `whileOpen`: lần đọc mang cờ `opened`, bỏ dở giữa chừng thì engine đã nhận cờ rồi.
     refetchOnMount: 'always',
   });
   const { refetch } = q;

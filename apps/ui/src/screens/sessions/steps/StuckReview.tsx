@@ -6,6 +6,7 @@ import { useEffect, useId } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useEngine } from '../../../engine/EngineProvider.tsx';
 import { reread } from '../../../engine/reread.ts';
+import { whileOpen } from '../../../engine/while-open.ts';
 import { visibleCode, visibleName } from '../common/visibleText.ts';
 
 /** Lần chạy của bước `review` làm session dừng; null = dừng vì chuyện khác. Có kẹt hay không thì xem `reason` của lần chạy đó. */
@@ -37,7 +38,7 @@ function Stuck({ session, stepId, stepRunId }: { session: SessionDetail; stepId:
       }),
     [engine, qc, session.id, stepRunId],
   );
-  const q = useQuery({ queryKey: ['session.reviews', input], queryFn: () => engine.call('session.reviews', input), refetchOnMount: 'always' });
+  const q = useQuery({ queryKey: ['session.reviews', input], ...whileOpen(() => engine.call('session.reviews', input)) });
   const run = q.data?.items[0];
   if (run?.reason !== 'stuck') return null;
   const findings = repeatedFindings(run.output?.reviewers ?? []);

@@ -5,11 +5,12 @@ import { useEffect } from 'react';
 import { useEngine } from '../../engine/EngineProvider.tsx';
 import { reread } from '../../engine/reread.ts';
 import { toApiError } from '../../engine/transport.ts';
+import { whileOpen } from '../../engine/while-open.ts';
 
 export function usePrFeedback(sessionId: Id) {
   const engine = useEngine();
   const qc = useQueryClient();
-  const saved = useQuery({ queryKey: ['pr.feedback', sessionId], queryFn: () => engine.call('pr.feedback', { sessionId }), refetchOnMount: 'always' });
+  const saved = useQuery({ queryKey: ['pr.feedback', sessionId], ...whileOpen(() => engine.call('pr.feedback', { sessionId })) });
   const view = saved.data ?? null;
   const prUrl = view?.prUrl;
   useEffect(
