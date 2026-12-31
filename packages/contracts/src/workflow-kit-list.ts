@@ -27,11 +27,11 @@ export const WorkflowKitEntrySchema = z.object({
 });
 export type WorkflowKitEntry = z.infer<typeof WorkflowKitEntrySchema>;
 
-/** Khoá lạ được bỏ qua chứ không làm hỏng cả danh sách. Mọi chữ giống khoá đã che. */
+/** Khoá lạ được bỏ qua chứ không làm hỏng cả danh sách. Chữ giống khoá đã che, trừ `files`: phải giữ nguyên để so với mục lục. */
 export const WorkflowKitListSchema = z.object({ workflows: z.array(WorkflowKitEntrySchema).min(1).max(WORKFLOW_KIT_LIST_LIMITS.items) });
 export type WorkflowKitList = z.infer<typeof WorkflowKitListSchema>;
 
-/** `item`: vị trí trong danh sách, từ 0. `after_loop`: mục này phải chờ chính nó. */
+/** `item`: vị trí trong danh sách, từ 0. `name` đã che khoá. `after_loop`: mục này phải chờ chính nó. */
 export type WorkflowKitListProblem = { item: number; reason: 'duplicate_id' | 'unknown_file' | 'unknown_after' | 'after_loop'; name: string };
 
 /** Những chỗ AI viết sai mà khuôn không bắt được. `files`: mục lục đã gửi cho AI. */
@@ -49,7 +49,7 @@ export function kitListProblems({ workflows }: WorkflowKitList, files: ReadonlyS
   };
   return workflows.flatMap((w, item): WorkflowKitListProblem[] => [
     ...(workflows.findIndex((x) => x.id === w.id) < item ? [{ item, reason: 'duplicate_id' as const, name: w.id }] : []),
-    ...w.files.filter((f) => !files.has(f)).map((name) => ({ item, reason: 'unknown_file' as const, name })),
+    ...w.files.filter((f) => !files.has(f)).map((name) => ({ item, reason: 'unknown_file' as const, name: redactSecrets(name) })),
     ...w.after.filter((a) => !byId.has(a)).map((name) => ({ item, reason: 'unknown_after' as const, name })),
     ...(waitsForItself(w.id) ? [{ item, reason: 'after_loop' as const, name: w.id }] : []),
   ]);
