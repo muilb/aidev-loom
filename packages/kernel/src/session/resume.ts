@@ -8,7 +8,7 @@
 // không có tin chờ nên đưa session về `waiting(input)`.
 import { ApiFailure, WorkspaceInfoSchema, apiError, pinStartSha, type ApiParsedInput, type Db, type WorkspaceInfo } from '@aidev/contracts';
 import { applyBudget, budgetSettings, raiseBudget, rowBudget } from '../budget/index.ts';
-import type { Emit } from '../events/index.ts';
+import type { Emit } from '@aidev/event-log';
 import { readSnapshot } from '../runner/snapshot.ts';
 import { finishStepRun, type StepRunRow } from '../runner/step-runs.ts';
 import type { KernelServices } from '../services.ts';

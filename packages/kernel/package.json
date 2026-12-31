@@ -13,6 +13,7 @@
   },
   "dependencies": {
     "@aidev/contracts": "workspace:*",
+    "@aidev/event-log": "workspace:*",
     "@aidev/guard": "workspace:*"
   }
 }
