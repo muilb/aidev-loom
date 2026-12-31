@@ -3,10 +3,10 @@
 // Mọi thứ đọc ở một commit từ object git: không fetch, không đọc working tree.
 import { AIDEV_DIR, commitOf, lastCommitOf, readPathsAt } from '@aidev/adapter-git';
 import {
-  ApiFailure, apiError, PREVIEW_NOTICE_LIMITS, TERMINAL_STATES, WORKFLOW_CHANGED, WORKFLOW_TRUST_LIMITS, WorkflowTrustPathSchema, WorkspacePinSchema,
+  ApiFailure, apiError, PREVIEW_NOTICE_LIMITS, WORKFLOW_CHANGED, WORKFLOW_TRUST_LIMITS, WorkflowTrustPathSchema,
   type ApiParsedInput, type Db, type WorkflowTrustFile, type WorkflowTrustInfo,
 } from '@aidev/contracts';
-import { forkBase, type KernelRouter, type KernelServices, requireSessionRow, type SnapshotSources, type WorkflowEntry } from '@aidev/kernel';
+import { forkBase, forkSource, type KernelRouter, type KernelServices, requireSessionRow, type SnapshotSources, type WorkflowEntry } from '@aidev/kernel';
 import { createProjectStore, grantWorkflowTrust, workflowFileTrust, type WorkflowFilesPort } from '@aidev/service-project';
 import { type LayeredCatalog, type PromptBlob, staticNotices, type WorkflowContent, workflowContent, type WorkflowPromptPort } from '@aidev/service-workflow-catalog';
 import type { PreviewPorts } from '@aidev/service-workflow-library';
@@ -135,9 +135,7 @@ export type TrustAt = Pick<ApiParsedInput<'workflow.trustInfo'>, 'id' | 'base' |
 function forkCommit(db: Db, projectId: string, sessionId: string): string {
   const src = requireSessionRow(db, sessionId);
   if (src.projectId !== projectId) throw new ApiFailure(apiError('invalid_input', 'Session nguồn thuộc project khác', { fieldErrors: { forkFrom: 'other_project' } }));
-  if (!TERMINAL_STATES.includes(src.state)) throw new ApiFailure(apiError('conflict', `session ${src.id} chưa kết thúc, chưa fork được`, { reason: 'state' }));
-  if (src.workspacePinJson === null) throw new ApiFailure(apiError('validation_failed', 'Session nguồn không có worktree, không fork được', { reason: 'fork_needs_worktree' }));
-  return forkBase(db, src, WorkspacePinSchema.parse(JSON.parse(src.workspacePinJson)).baseSha);
+  return forkBase(db, src, forkSource(src).baseSha);
 }
 
 /** Workflow, branch hay commit đã xem không còn (khác với lỗi đọc git, vốn ném lỗi khác). */

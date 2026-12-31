@@ -3,6 +3,7 @@
 // project giả ghi lại yêu cầu (`forkSha`, `base`); tiền kiểm git thật với `{forkSha}` ở `services/project` + `adapters/git`.
 import { ApiFailure, WorkflowSchema, type SessionDetail, type Workflow, type WorkspacePin } from '@aidev/contracts';
 import { afterEach, describe, expect, it } from 'vitest';
+import { recordedHead } from '../src/session/resume.ts';
 import { decisionLedger } from '../src/decider/index.ts';
 import type { StepType } from '../src/runner/index.ts';
 import { type ForkTarget, forkSession, type ProjectGatePinRequest, runtimeOf, type SessionWorktreePort } from '../src/session/index.ts';
@@ -117,6 +118,17 @@ describe('kernel — session.fork (T-10-12)', () => {
     const src2 = await create(b.h);
     await b.h.settle();
     expect(pinOf(b.h, (await fork(b.h, src2.id)).id).baseSha).toBe(BASE);
+  });
+
+  it('F10 R20: nguồn bắt đầu từ một PR → không fork được; chưa commit gì thì commit cuối là commit của PR, không phải điểm rẽ', async () => {
+    const { h: c } = setup([{ id: 'c1', uses: 'git.commit' }], [null]);
+    const src = await create(c);
+    await c.settle();
+    const fromPr = { prUrl: 'https://github.com/a/b/pull/7', number: 7, headSha: PUSHED, targetBranch: 'main', fork: false, configSha: C1 };
+    c.db.prepare('UPDATE sessions SET workspace_pin_json = ? WHERE id = ?').run(JSON.stringify({ ...PIN, fromPr }), src.id);
+    expect(await failure(fork(c, src.id))).toMatchObject({ code: 'validation_failed', reason: 'fork_from_pr' });
+    c.db.prepare('UPDATE step_runs SET head_after = NULL').run();
+    expect(recordedHead(c.db, src.id, PIN)).toBe(PUSHED);
   });
 
   it('R8: nguồn kết thúc failed vẫn fork được (commit trước bước trượt); khác workflow → tiêu đề / tham số theo workflow mới', async () => {
