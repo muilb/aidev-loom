@@ -37,7 +37,7 @@ const FILES: Record<string, string | Buffer> = {
 const engines: Engine[] = [];
 afterEach(() => engines.splice(0).forEach((e) => e.close()));
 
-async function boot(files: Record<string, string | Buffer> | null) {
+async function boot(files: Record<string, string | Buffer> | null, dbFile = ':memory:') {
   const work = tempHome('aidev clone ');
   git(work, 'init', '-q', '-b', 'main');
   if (files) {
@@ -47,7 +47,7 @@ async function boot(files: Record<string, string | Buffer> | null) {
   }
   const errors: string[] = [];
   const onError = (e: unknown) => void errors.push(String(e));
-  const engine = startEngine({ aidevHome: tempHome(), keyring: RING, dbFile: ':memory:', providers: createProviderRegistry(), git: defaultEngineGit(tempHome(), onError), onError });
+  const engine = startEngine({ aidevHome: tempHome(), keyring: RING, dbFile, providers: createProviderRegistry(), git: defaultEngineGit(tempHome(), onError), onError });
   engines.push(engine);
   let seq = 0;
   const send = (kind: 'query' | 'command', name: string, input: unknown) =>
@@ -59,7 +59,7 @@ async function boot(files: Record<string, string | Buffer> | null) {
   };
   const added = await send('command', 'project.register', { path: work });
   const projectId = (added.output as { project: { id: string } } | undefined)?.project.id ?? '';
-  return { work, send, projectId, sources: () => query('workflow.repoSources', { projectId }), outline: (...paths: string[]) => query('workflow.repoOutline', { projectId, paths }) };
+  return { engine, work, send, projectId, sources: () => query('workflow.repoSources', { projectId }), outline: (...paths: string[]) => query('workflow.repoOutline', { projectId, paths }) };
 }
 
 it('AC-05-24: danh sách xếp lệnh, skill, tài liệu; bỏ file nhạy cảm, agent con, cấu hình của app và node_modules', async () => {

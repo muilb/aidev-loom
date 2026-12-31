@@ -2,34 +2,17 @@
 // thứ chúng dựa vào. Chỉ đọc, không gọi AI, không chạy gì. Đọc git qua `RepoPort` (engine-host).
 import { posix } from 'node:path';
 import { type ApiOutput, REPO_OUTLINE_LIMITS, REPO_SOURCE_KINDS, type RepoOutlineFile, type RepoSource } from '@aidev/contracts';
-import { type KernelRouter, sensitiveRepoPath } from '@aidev/kernel';
+import type { KernelRouter } from '@aidev/kernel';
+import { registerKitStateHandlers } from './kit-state.ts';
+import type { RepoAtCommit, RepoFile, RepoPort } from './port.ts';
 import { hooksOf, scanMarkdown } from './scan.ts';
+import { isSource } from './source.ts';
 
-export interface RepoFile { path: string; bytes: number }
-
-/** Repo ở đúng một commit. */
-export interface RepoAtCommit {
-  sha: string;
-  /** Mọi đường dẫn trong commit. */
-  paths(): Promise<readonly string[]>;
-  /** File thường mà `want` nhận, kèm cỡ. */
-  files(want: (path: string) => boolean): Promise<readonly RepoFile[]>;
-  /** Nội dung file lấy từ `files`, cùng thứ tự; không phải UTF-8 → null. */
-  read(files: readonly RepoFile[]): Promise<readonly (string | null)[]>;
-}
-
-export interface RepoPort {
-  /** Commit cấu hình lúc gọi; chưa có commit → null. Không có project → ném `not_found`. */
-  open(projectId: string): Promise<RepoAtCommit | null>;
-  /** Tên gọi của các file lệnh; đường dẫn tính từ `.claude/`, luật đặt tên như lúc chạy lệnh. */
-  commands(files: readonly string[]): readonly [name: string, file: string][];
-}
+export { createKitStore } from './kit-store.ts';
+export type { RepoAtCommit, RepoFile, RepoPort } from './port.ts';
 
 const DIR = '.claude/';
 const SETTINGS = `${DIR}settings.json`;
-/** Agent con và hook là thứ được dựa vào, không phải quy trình; `.aidev/` là cấu hình của app; `node_modules` là code của người khác. */
-const SKIPPED = /^\.claude\/(?:agents|hooks)\/|^\.aidev\/|(?:^|\/)node_modules\//i;
-const isSource = (p: string): boolean => /\.md$/i.test(p) && p.length <= 1024 && !SKIPPED.test(p) && sensitiveRepoPath(p) === null;
 
 function sourcesOf(port: RepoPort, files: readonly RepoFile[]): RepoSource[] {
   const commands = new Map(port.commands(files.filter((f) => f.path.startsWith(DIR)).map((f) => f.path.slice(DIR.length))).map(([name, file]) => [DIR + file, name]));
@@ -64,6 +47,7 @@ async function outline(port: RepoPort, repo: RepoAtCommit, picked: readonly stri
 }
 
 export function registerRepoOutlineHandlers(router: KernelRouter, port: RepoPort): void {
+  registerKitStateHandlers(router, port);
   router.handle('workflow.repoSources', async ({ projectId }) => {
     const repo = await port.open(projectId);
     if (!repo) return { configSha: null, files: [], left: 0 };
