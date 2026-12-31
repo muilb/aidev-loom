@@ -7,7 +7,7 @@ import { cleanup, render, screen, waitFor, within } from '@testing-library/react
 import { userEvent } from '@testing-library/user-event';
 import { I18nextProvider } from 'react-i18next';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { createFakeEngine } from '../src/dev/fake-engine.ts';
+import { createFakeEngine, type FakeHandlers } from '../src/dev/fake-engine.ts';
 import { FAKE_CHAT_WORKFLOW, FAKE_FIX_TICKET_WORKFLOW, createFakeNewSession, type FakeNewSessionOptions } from '../src/dialogs/new-session/fake.ts';
 import { NewSessionDialog } from '../src/dialogs/new-session/index.ts';
 import { EngineProvider } from '../src/engine/EngineProvider.tsx';
@@ -29,10 +29,10 @@ const NEEDS_REQUEST: typeof FAKE_FIX_TICKET_WORKFLOW = {
   params: { approvePlan: { type: 'boolean', default: false } },
 };
 
-async function open(workflowId: string, opts: FakeNewSessionOptions = {}, lng: 'vi' | 'ja' = 'vi') {
+async function open(workflowId: string, opts: FakeNewSessionOptions = {}, lng: 'vi' | 'ja' = 'vi', over: FakeHandlers = {}) {
   const settings = createFakeSettings();
   const ns = createFakeNewSession({ workflows: [FAKE_CHAT_WORKFLOW, FAKE_FIX_TICKET_WORKFLOW], steps: FIX_STEPS, ...opts });
-  const engine = createFakeEngine({ handlers: { ...settings.handlers, ...createFakeProjects().handlers, ...ns.handlers } });
+  const engine = createFakeEngine({ handlers: { ...settings.handlers, ...createFakeProjects().handlers, ...ns.handlers, ...over } });
   const onCreated = vi.fn<(s: SessionDetail) => void>();
   render(
     <EngineProvider transport={engine}>
@@ -60,6 +60,32 @@ describe('bước và Jev trong Xem trước (F02 R6, T-02-10)', () => {
     expect(steps().textContent).toBe('plancodetest');
     const previews = env.engine.calls.filter((c) => c.name === 'workflow.preview');
     expect(previews.at(-1)?.input).toMatchObject({ id: 'fix-ticket', params: { ticket: 'ABC-123', approvePlan: true } });
+  });
+
+  it('T-12-74: danh sách model đọc chậm → bước, budget hiện ngay, phần Agent báo đang đọc và chưa bắt đầu được; đọc xong thì điền', async () => {
+    let done = () => {};
+    const reading = new Promise<void>((r) => (done = r));
+    const wf = { ...FAKE_CHAT_WORKFLOW, id: 'cham', title: 'Chậm', input: { request: 'none' as const } };
+    const ns = createFakeNewSession({ workflows: [wf] });
+    const env = await open('cham', { workflows: [wf] }, 'vi', {
+      'workflow.preview': async (input) => {
+        const all = await ns.handlers['workflow.preview'](input);
+        if (input.quick) return { ...all, agents: [], agentsPending: true };
+        await reading;
+        return all;
+      },
+    });
+    const agents = () => screen.getByText('Agent').nextElementSibling as HTMLElement;
+    const start = () => screen.getByRole('button', { name: /^Bắt đầu/ }).getAttribute('aria-disabled');
+    expect(within(agents()).getByRole('status').textContent).toBe('Đang đọc danh sách model…');
+    expect(screen.getByText('Mức A — agent có quyền như tài khoản của bạn')).toBeTruthy();
+    expect(screen.getByRole('group', { name: 'Budget' })).toBeTruthy();
+    expect(start()).toBe('true');
+    done();
+    await waitFor(() => expect(agents().textContent).toBe('assistant: claude / claude-sonnet-5-5'));
+    await waitFor(() => expect(start()).not.toBe('true'));
+    // Engine trả đủ ngay từ lần đầu thì không hỏi lần thứ hai.
+    expect(env.engine.calls.filter((c) => c.name === 'workflow.preview' && !(c.input as { quick?: true }).quick)).toHaveLength(1);
   });
 
   it('yêu cầu còn trống: Xem trước vẫn theo tham số đang nhập, nút Bắt đầu vẫn khoá (T-02-16)', async () => {
