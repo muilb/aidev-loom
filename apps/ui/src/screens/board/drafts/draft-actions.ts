@@ -1,12 +1,18 @@
 // Việc làm được với khối thẻ nháp trong hội thoại (F17 R43, R44); chỉ chat có project mới có. `null` = khối chỉ là chữ.
-import type { DraftCard, DraftSource } from '@aidev/contracts';
+import type { DraftCard, DraftSource, TableCard } from '@aidev/contracts';
 import { createContext, type RefObject } from 'react';
+
+/** Thẻ agent soạn, hoặc thẻ đổi từ một hàng của bảng (R42). */
+export type DraftItem = DraftCard | TableCard;
+export const fromTable = (c: DraftItem): c is TableCard => 'draft' in c;
 
 export interface OpenedDrafts {
   source: DraftSource;
-  cards: readonly DraftCard[];
+  cards: readonly DraftItem[];
   /** Khối mới nhất của chat; khối cũ chỉ xem. */
   latest: boolean;
+  /** Mã băm của các thẻ đổi từ bảng: ghép lại cột thì chữ đã sửa của lần ghép trước không đè lên. */
+  version?: string;
 }
 
 export interface DraftActions {

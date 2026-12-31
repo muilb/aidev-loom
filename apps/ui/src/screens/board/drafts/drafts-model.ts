@@ -3,6 +3,7 @@ import {
   draftHasHidden, draftProblems, redactDraft, redactSecrets, sameTitleFinder, toCardDraft,
   type ApiInput, type Card, type CardDraft, type DraftCard, type DraftProblem, type DraftSend, type Locale,
 } from '@aidev/contracts';
+import { fromTable, type DraftItem } from './draft-actions.ts';
 import { checkCard, formOf, type CardForm } from '../card-form.ts';
 
 export type DraftFormField = 'title' | 'request' | 'criteria' | 'size' | 'workflow';
@@ -14,7 +15,7 @@ export type DraftEdits = Readonly<Record<string, DraftEdit>>;
 
 export interface DraftRow {
   index: number;
-  source: DraftCard;
+  source: DraftItem;
   form: CardForm;
   /** Đúng bản sẽ gửi, chuỗi giống khoá đã che. */
   draft: CardDraft;
@@ -30,7 +31,7 @@ export interface DraftRow {
 }
 
 export interface RowsInput {
-  cards: readonly DraftCard[];
+  cards: readonly DraftItem[];
   edits: DraftEdits;
   locale: Locale;
   board: readonly Card[];
@@ -41,9 +42,10 @@ export interface RowsInput {
 
 export function draftRows({ cards, edits, locale, board, workflows, send }: RowsInput): DraftRow[] {
   const sameAs = sameTitleFinder(board);
+  const written = cards.filter((c): c is DraftCard => !fromTable(c));
   return cards.map((source, index) => {
     const edit = edits[index];
-    const form = edit?.form ?? formOf(toCardDraft(source, cards, locale));
+    const form = edit?.form ?? formOf(fromTable(source) ? source.draft : toCardDraft(source, written, locale));
     const draft = redactDraft(checkCard(form).draft);
     const sent = send?.items.find((i) => i.index === index);
     const locked = sent?.step === 'created' || sent?.step === 'sent' || (send?.state === 'sending' && sent !== undefined);
@@ -64,7 +66,7 @@ export function editDraft<K extends DraftFormField>(edits: DraftEdits, row: Draf
   return { ...edits, [row.index]: { ...edits[row.index], form } };
 }
 export const chooseDraft = (edits: DraftEdits, row: DraftRow, on: boolean): DraftEdits => ({ ...edits, [row.index]: { ...edits[row.index], choice: { on, seen: row.warnings } } });
-/** Về lại chữ agent đã viết. */
+/** Về lại chữ agent đã viết, hoặc chữ trong bảng. */
 export function resetDraft(edits: DraftEdits, { index }: DraftRow): DraftEdits {
   const { form: _form, ...rest } = edits[index] ?? {};
   return { ...edits, [index]: rest };
