@@ -85,10 +85,12 @@ Trạng thái: **chờ Owner duyệt khi gộp PR [#849](https://github.com/muil
 | T-05-57 | **E2E bản đóng gói cho kit** và kịch bản kit trong `.aidev/workflows/` | `apps/desktop/e2e/`, `engine-host/test/` | AC-05-26, AC-05-29 | T-05-53, T-05-56 | int | 1 | doing (#1157: phần kit YAML) |
 | T-05-58 | **Thử với quy trình và kit thật** | `docs/plans/phase3/` | — | T-05-50, T-05-56 | main | 0 | todo |
 | T-05-59 | **Báo những file workflow đang bị bỏ mà không nói** (lỗi có sẵn, không chờ đặc tả này): `.yml` trong `.aidev/workflows/`; phần dư khi quá 500 workflow | `adapters/git/src/config-read.ts`, `workflow-catalog` | F05 R1 | — | int | 1 | done (#1085) |
-| T-05-60 | *(ngay sau bản đầu)* **Sửa workflow đã lưu bằng lời**, qua đính kèm file chữ và màn so sánh | `apps/ui` | AC-05-34 | T-05-48, T-18-11 | int | 1 | todo |
+| T-05-60 | *(ngay sau bản đầu)* **Sửa workflow đã lưu bằng lời**, qua đính kèm file chữ và màn so sánh | `apps/ui` | AC-05-34 | T-05-48, T-18-11 | int | 1 | doing (`p3/ui/T-05-60-sua-bang-loi`, chờ trần dung lượng #1138) |
 | T-05-61 | **Tách phần nhập kit khỏi `workflow-library`** (sát trần 1 000 dòng); chỉ dời code, không đổi hành vi | gói mới `workflow-kit` (kèm ADR-037), `engine-host` | F05 R14 (giữ nguyên) | T-05-52 | int | 2 | done (#1116) |
 | T-05-64 | **Lúc mở app chỉ nạp phần cần ngay**: chữ của một ngôn ngữ, các phần nạp sau có danh sách riêng; hai trần dung lượng thay một trần (ADR-039) | `apps/ui`, `scripts/size-check.ts` | — | — | int | 2 | doing (#1144; còn đổi trần sau khi Owner chọn ở #1138) |
 | T-05-66 | **`.aidev/workflows/` nhận cả file `.yml`** như thư mục workflow của máy và kit, thay cho câu báo của T-05-59. Hai file cùng tên khác đuôi thì báo rõ dùng file nào; sửa R3 trong đặc tả trước | `adapters/git/src/config-read.ts`, `apps/ui` | F05 R3 | T-05-59 | main (đặc tả), int | 2 | todo |
+| T-05-63 | Bốn điểm nhỏ từ demo: ô id của kit, tên bản nhân bản, chờ tin cậy project, phím tắt sau hộp thoại | `apps/ui` | — | — | int | 1 | doing (D2) |
+| T-05-65 | Khung "Workflow này được phép" khai thêm bước kiểm tra, lệnh và skill; dọn phần AI soạn workflow | `apps/ui`, `contracts` | R12 | T-05-46 | int | 2 | doing (D2) |
 
 **Thứ tự.** T-05-42 làm đầu tiên, vì câu trả lời bị ngắt giữa khối thì phải đổi khuôn. T-05-51 đến T-05-53 (kit YAML) không cần AI nên chạy song song được với T-05-43 đến T-05-48. T-05-49, 50 là phần nhập quy trình có sẵn; T-05-54 đến T-05-56 làm ngay sau đó.
 T-05-59 là việc riêng, làm sau buổi demo. Đọc Word và Excel để đợt 2, chia task sau.
