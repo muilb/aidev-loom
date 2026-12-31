@@ -332,5 +332,11 @@
     },
     "truncated": "Chỉ hiện {{count}} dòng đầu.",
     "close": "Đóng"
+  },
+  "confirmSave": {
+    "title": "Xác nhận và lưu workflow này?",
+    "about": "Bản này chưa được bạn xác nhận. Lưu xong thì session chạy được ngay, nên hãy đọc hết nội dung bên dưới.",
+    "cancel": "Chưa lưu",
+    "submit": "Đã đọc, lưu"
   }
 }
