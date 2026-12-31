@@ -83,7 +83,7 @@ Có **hai trường hợp**, và mỗi đính kèm chỉ thuộc đúng một tr
 
 ### 4.5 Giữ và dọn
 - R17. File nằm ở `<AIDEV_HOME>/sessions/<id>/inputs/`, tên file là mã băm; tên gốc chỉ có trong DB. Ngoài worktree nên không lọt vào commit của app. Ảnh chỉ giữ bản đã vẽ lại, file chữ chỉ giữ chữ đã che. App không sửa file gốc của người dùng.
-- R18. Chưa gửi thì ở thư mục tạm của app: bỏ ra là xoá, sót lại thì xoá khi mở app.
+- R18. Chưa gửi thì ở thư mục tạm của app: bỏ ra là xoá, sót lại thì xoá khi mở app. Cả app giữ tối đa 40 bản nháp cùng lúc; quá thì báo để người dùng bỏ bớt, không tự bỏ bản nào.
 - R19. Dọn theo F13 R9, là một loại riêng "file đính kèm":
   - session đã kết thúc quá **30 ngày** (đổi được ở Settings › Chung) → vào danh sách dọn; luôn xem trước và xác nhận;
   - session đã ghim, còn chạy tiếp được, hoặc chat chưa lưu trữ → giữ. Chat đã lưu trữ thì tính ngày từ lúc lưu trữ;

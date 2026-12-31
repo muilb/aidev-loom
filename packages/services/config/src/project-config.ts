@@ -7,11 +7,9 @@ import {
   ApiFailure, apiError, type ConfigFileError, GuardDefSchema, type GuardDef, type ProjectConfigOutput, type RoleDefinition,
   type PrConfig, RolesYamlSchema, checkSchemaVersion, resolvePrHost, rolesFromYaml,
 } from '@aidev/contracts';
-import type { ConfigDoc, ConfigGitPort } from './git-port.ts';
+import { type ConfigDoc, type ConfigGitPort, configRef, GUARDS_YAML } from '@aidev/service-config-trust';
 import { type TeamConfigProblem, type TeamProjectRef, readTeamConstraints, readTeamDoc } from './team.ts';
-import { configRef } from './trust-commands.ts';
 
-export const GUARDS_YAML = '.aidev/guards.yaml';
 export const ROLES_YAML = '.aidev/roles.yaml';
 const MAX_ERRORS = 100;
 const MAX_FILES = 100;

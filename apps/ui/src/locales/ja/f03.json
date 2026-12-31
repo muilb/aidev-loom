@@ -2,6 +2,12 @@
   "transcript": {
     "label": "会話",
     "you": "あなた",
+    "draftTag": "タスクを下書き",
+    "draftExtra": "アプリが追加した内容",
+    "draftImplied": "ここまでの会話から",
+    "suggestTag": "AI に提案してもらう",
+    "suggestImplied": "次のスプリントの提案",
+    "draftWriting": "タスクの下書きを作成中…",
     "codeBlock": "コードブロック",
     "turn": "{{provider}} · {{model}} · ターン {{turn}}",
     "empty": "まだ内容がありません。",
@@ -219,7 +225,8 @@
     "workspace_error": "ワークスペースエラー",
     "config_error": "設定エラー",
     "interrupted": "中断",
-    "internal_error": "内部エラー"
+    "internal_error": "内部エラー",
+    "stuck": "行き詰まり: レビュアーが前回と同じ指摘を繰り返しました"
   },
   "view": {
     "loadFailed": "セッションを読み込めませんでした（{{code}}）。"

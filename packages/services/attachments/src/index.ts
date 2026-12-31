@@ -1,5 +1,4 @@
 // @aidev/service-attachments — ảnh và file chữ người dùng đính kèm (F18, ADR-032): trần 700 dòng, mức rủi ro 2. Lõi hỏi gói này qua cổng.
-import fs from 'node:fs';
 import { ApiFailure, apiError, type Attachment, ATTACHMENT_CLEANED } from '@aidev/contracts';
 import type { KernelRouter } from '@aidev/kernel';
 import type { Drafts } from './drafts.ts';
@@ -21,8 +20,9 @@ export function registerAttachmentHandlers(router: KernelRouter, { drafts, sent 
     return { ok: true as const };
   });
   router.handle('attachment.get', ({ id }) => {
-    const draft = drafts.get(id);
-    if (draft) return shown(draft.attachment, fs.readFileSync(draft.file));
+    const draft = drafts.get(id)?.attachment;
+    const held = drafts.read(id);
+    if (draft && held) return shown(draft, held);
     const old = sent.get(id);
     if (!old) throw new ApiFailure(apiError('not_found', 'không có đính kèm này'));
     const data = sent.read(old);

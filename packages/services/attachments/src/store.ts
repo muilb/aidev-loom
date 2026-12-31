@@ -46,6 +46,15 @@ function sentOf({ sessionId, messageNo, hash, state, chars, width, height, encod
 
 const hashOf = (data: Uint8Array): string => createHash('sha256').update(data).digest('hex');
 
+/** `target` nằm đúng chỗ của nó dưới `home`: không thư mục nào ở giữa là liên kết trỏ đi nơi khác. */
+function inPlace(home: string, target: string): boolean {
+  try {
+    return path.relative(home, target) === path.relative(fs.realpathSync.native(home), fs.realpathSync.native(target));
+  } catch {
+    return false;
+  }
+}
+
 /** File thường, không phải liên kết, và đúng nội dung có mã `hash`. */
 function readKept(file: string, hash: string): Uint8Array | null {
   try {
@@ -61,6 +70,26 @@ export interface SentStoreDeps extends Pick<KernelServices, 'db' | 'now'> {
   /** `<AIDEV_HOME>`. */
   home: string;
   drafts: Drafts;
+}
+
+/** Chép qua tên tạm rồi đổi tên: app tắt giữa chừng thì không có file dở mang tên thật. Trả `false` khi file đúng nội dung đã có sẵn. */
+function place(home: string, draft: Draft, target: string): boolean {
+  if (readKept(target, draft.hash)) return false;
+  const data = readKept(draft.file, draft.hash) ?? refuse('unknown_attachment');
+  const dir = path.dirname(target);
+  fs.mkdirSync(dir, { recursive: true });
+  if (!inPlace(home, dir)) throw new Error('attachments: thư mục `inputs` không phải thư mục thật của session');
+  const partial = `${target}.tmp`;
+  // Bản dở của lần app tắt giữa chừng. Gỡ cả khi nó là liên kết: chỉ gỡ liên kết, không chạm nơi nó trỏ tới.
+  fs.rmSync(partial, { recursive: true, force: true });
+  try {
+    fs.writeFileSync(partial, data, { flag: 'wx' });
+    fs.renameSync(partial, target);
+  } catch (err) {
+    fs.rmSync(partial, { force: true });
+    throw err;
+  }
+  return true;
 }
 
 function insert({ db, now }: SentStoreDeps, found: readonly Draft[], { sessionId, messageNo }: Pick<SentAttachment, 'sessionId' | 'messageNo'>): void {
@@ -90,22 +119,6 @@ export function createSentStore(deps: SentStoreDeps): SentStore {
     return found;
   }
 
-  /** Chép qua tên tạm rồi đổi tên: app tắt giữa chừng thì không có file dở mang tên thật. Trả `false` khi file đúng nội dung đã có sẵn. */
-  function place(draft: Draft, target: string): boolean {
-    if (readKept(target, draft.hash)) return false;
-    const data = readKept(draft.file, draft.hash) ?? refuse('unknown_attachment');
-    fs.mkdirSync(path.dirname(target), { recursive: true });
-    const partial = `${target}.tmp`;
-    try {
-      fs.writeFileSync(partial, data);
-      fs.renameSync(partial, target);
-    } catch (err) {
-      fs.rmSync(partial, { force: true });
-      throw err;
-    }
-    return true;
-  }
-
   const read = ({ sessionId, hash, state }: SentAttachment): Uint8Array | null => (state === 'cleaned' ? null : readKept(fileOf(sessionId, hash), hash));
 
   return {
@@ -116,7 +129,7 @@ export function createSentStore(deps: SentStoreDeps): SentStore {
       try {
         for (const draft of found) {
           const target = fileOf(to.sessionId, draft.hash);
-          if (place(draft, target)) placed.push(target);
+          if (place(home, draft, target)) placed.push(target);
         }
         const result = write(() => {
           insert(deps, found, to);
@@ -138,10 +151,16 @@ export function createSentStore(deps: SentStoreDeps): SentStore {
       const found = ids.map((id) => get(id) ?? refuse('unknown_attachment'));
       const attachments: Attachment[] = [];
       const gone: string[] = [];
-      for (const sent of found) {
-        const data = read(sent);
-        if (data) attachments.push(drafts.keep(sent.attachment, data));
-        else gone.push(sent.attachment.name);
+      try {
+        for (const sent of found) {
+          const data = read(sent);
+          if (data) attachments.push(drafts.keep(sent.attachment, data));
+          else gone.push(sent.attachment.name);
+        }
+      } catch (err) {
+        // Hết chỗ hay đĩa lỗi giữa chừng: người gọi không biết mã của phần đã chép nên không bỏ ra được.
+        for (const a of attachments) drafts.remove(a.id);
+        throw err;
       }
       return { attachments, gone };
     },

@@ -9,7 +9,7 @@ import { defaultFakeBoard, FAKE_DEVICES, FAKE_JOINED, FAKE_MEMBERS, fakeBoardSta
 
 type Name = keyof typeof boardCommands | keyof typeof boardQueries;
 export type Handlers = { [N in Name]: (i: ApiParsedInput<N>) => ApiOutput<N> };
-type Reason = 'card_changed' | 'transition_not_allowed' | 'project_not_linked' | 'station_offline' | 'not_joined' | 'cert_not_confirmed' | 'cert_changed' | 'sprint_already_open' | 'sprint_cards' | 'project_exists' | 'card_claimed' | 'claim_expired' | 'not_accepted' | 'plan_changed' | 'plan_not_ready' | 'plan_sending';
+type Reason = 'drafts_sending' | 'limit_reached' | 'card_changed' | 'transition_not_allowed' | 'project_not_linked' | 'station_offline' | 'not_joined' | 'cert_not_confirmed' | 'cert_changed' | 'sprint_already_open' | 'sprint_cards' | 'project_exists' | 'card_claimed' | 'claim_expired' | 'not_accepted' | 'plan_changed' | 'plan_not_ready' | 'plan_sending';
 
 export interface FakeBoardOptions {
   status?: Partial<BoardStatus>;

@@ -127,7 +127,10 @@
     "failed": "Không lưu được ({{code}}). Chữ đã nhập vẫn còn.",
     "offline": "Đang mất kết nối, chưa lưu được.",
     "length": "{{used}} / {{max}} ký tự, tính chung yêu cầu, điều kiện xong và lý do cần sửa",
-    "limit": "Project này trên trạm đã đủ {{max}} thẻ nên không tạo thêm được. Nội dung bạn viết vẫn còn."
+    "limit": "Project này trên trạm đã đủ {{max}} thẻ nên không tạo thêm được. Nội dung bạn viết vẫn còn.",
+    "addMenu": "Cách khác để thêm việc",
+    "askAi": "Nhờ AI soạn",
+    "askAiHint": "Mở chat mới của project. Nói điều bạn cần rồi bấm \"Soạn thẻ\"."
   },
   "sprint": {
     "open": "Mở sprint…",
@@ -222,6 +225,47 @@
     "discardSubmit": "Bỏ kế hoạch",
     "discardChanged": "Kế hoạch vừa được đổi ở cửa sổ khác. Đóng hộp này để xem bản mới, hoặc bấm lại để bỏ."
   },
+  "suggest": {
+    "writing": "Đang viết gợi ý sprint…",
+    "open": "Nhờ AI gợi ý",
+    "ask": "Nhờ AI gợi ý sprint",
+    "askHint": "App mở một chat mới và gửi kèm danh sách thẻ Backlog. Gợi ý chỉ vào kế hoạch khi bạn bấm nhận.",
+    "askSubmit": "Mở chat",
+    "askFailed": "Không mở được chat ({{code}}). Mở \"Session mới\", chọn Chat để xem lý do.",
+    "wish": "Bạn muốn sprint này đạt được gì?",
+    "wishHint": "Được để trống.",
+    "wishOver": "Dài quá {{count}} ký tự.",
+    "chatTitle": "Gợi ý sprint {{project}}",
+    "title": "Gợi ý sprint",
+    "cards": "Nên làm, theo thứ tự ({{count}})",
+    "noCards": "Không còn thẻ nào trong gợi ý đang ở Backlog.",
+    "split": "Nên tách nhỏ trước khi làm",
+    "criteria": "Điều kiện xong nên thêm",
+    "new": "đề xuất",
+    "criteriaAccept": "Thêm {{count}} điều kiện vào {{card}}",
+    "criteriaAdded": "Đã thêm {{count}} điều kiện vào {{card}}.",
+    "criteriaOver": "Thẻ đã đủ số điều kiện cho phép nên bỏ {{count}} đề xuất.",
+    "criteriaOffline": "Đang mất kết nối nên chưa thêm được điều kiện xong vào thẻ.",
+    "dropped": {
+      "unknown": "Bỏ qua {{cards}}: không có trên bảng.",
+      "not_backlog": "Bỏ qua {{cards}}: không ở Backlog."
+    },
+    "noBoard": "Chưa đọc được bảng việc của project này nên chưa dùng được gợi ý.",
+    "older": "Chat này đã có gợi ý mới hơn ở dưới.",
+    "fill": "Đưa {{count}} thẻ vào kế hoạch",
+    "filled": "Kế hoạch đang đúng theo gợi ý này. Nhóm chưa thấy kế hoạch.",
+    "replaceTitle": "Thay kế hoạch đang soạn?",
+    "replaceText": "Danh sách thẻ, thứ tự và mục tiêu được thay bằng gợi ý này. Tên sprint, ngày, và người phụ trách, cỡ của thẻ có ở cả hai bên được giữ.",
+    "replaceLeft": "{{count}} thẻ không có trong gợi ý sẽ ra khỏi kế hoạch.",
+    "replaceSubmit": "Thay kế hoạch",
+    "broken": {
+      "title": "Không đọc được khối gợi ý trong câu trả lời này. Hãy nhờ agent gửi lại cả khối.",
+      "unclosed": "Khối bị dừng giữa chừng.",
+      "several": "Có nhiều hơn một khối.",
+      "not_json": "Khối không đúng dạng JSON.",
+      "field": "Sai ở {{field}}."
+    }
+  },
   "send": {
     "area": "Đưa kế hoạch đi",
     "open": "Đưa {{count}} thẻ sang \"Sẵn sàng\"…",
@@ -260,6 +304,31 @@
       "plan_not_ready": "Chưa gửi thẻ nào: kế hoạch có thẻ vừa đổi hoặc còn thiếu mục. Xem lại từng dòng.",
       "plan_sending": "Kế hoạch này đang được đưa đi ở cửa sổ khác.",
       "sprint_already_open": "Sprint đang mở của project vừa đổi ở nơi khác. Chọn lại nơi đưa các thẻ vào.",
+      "other": "Có lỗi chưa rõ. Thử lại; vẫn lỗi thì hỏi người giữ trạm."
+    }
+  },
+  "draftSend": {
+    "title": "Thẻ nháp",
+    "area": "Đưa thẻ nháp vào Backlog",
+    "create": "Đưa {{count}} thẻ vào Backlog",
+    "resume": "Tạo tiếp {{count}} thẻ",
+    "progress": "Đã tạo {{done}}/{{total}} thẻ.",
+    "finished": "Đã tạo {{count}} thẻ.",
+    "created": "Đã tạo {{card}}",
+    "createdNumber": "Đã tạo, thẻ số {{number}}",
+    "ask": "Bảng đã có thẻ cùng tiêu đề \"{{title}}\":",
+    "askHint": "Bỏ chọn thẻ nháp này để bỏ qua nó, hoặc tạo thêm một thẻ trùng tiêu đề.",
+    "createAnyway": "Vẫn tạo và đi tiếp",
+    "refused": "Dừng ở thẻ nháp thứ {{at}}, \"{{title}}\".",
+    "refusedUnchosen": "Dừng ở thẻ nháp thứ {{at}}, nay đã bỏ chọn.",
+    "skipped": "Thẻ nháp thứ {{at}} đã được bỏ chọn vì bảng có thẻ cùng tiêu đề:",
+    "skippedHint": "Muốn vẫn tạo thì chọn lại thẻ nháp đó rồi bấm tạo.",
+    "reason": {
+      "closed": "App đã tắt trong lúc đang tạo.",
+      "cut": "Bị mất kết nối tới trạm trong lúc tạo.",
+      "draft_same_title": "Dừng vì có thẻ trùng tiêu đề.",
+      "limit_reached": "Bảng không đủ chỗ cho các thẻ đang chọn nên chưa tạo thẻ nào. Bỏ bớt thẻ rồi bấm lại.",
+      "drafts_sending": "Danh sách này đang được tạo ở cửa sổ khác.",
       "other": "Có lỗi chưa rõ. Thử lại; vẫn lỗi thì hỏi người giữ trạm."
     }
   },
@@ -584,5 +653,52 @@
     "leave": "Máy này đang giữ {{count}} thẻ \"Đang làm\". Ngắt rồi thì session vẫn chạy nhưng kết quả không lên thẻ, và thẻ vẫn ghi máy này giữ cho tới khi có người trả lại.",
     "unlink": "Máy này đang giữ {{count}} thẻ \"Đang làm\" của project này. Bỏ ghép rồi thì session vẫn chạy nhưng máy này không xem và không trả lại thẻ được nữa.",
     "unknown": "Chưa đếm được hết thẻ máy này giữ."
+  },
+  "drafts": {
+    "intro": "Xem lại từng thẻ, sửa hoặc bỏ chọn. Chỉ khi bạn bấm tạo thì thẻ mới vào Backlog.",
+    "oldIntro": "Đã có danh sách mới hơn trong chat nên danh sách này chỉ để xem.",
+    "back": "Quay lại chat",
+    "done": "Xong",
+    "reset": "Lấy lại chữ của AI",
+    "same": "Giống {{cards}}. Chọn thẻ này nghĩa là bạn đồng ý tạo thêm một thẻ trùng tiêu đề.",
+    "hidden": "Thẻ có ký tự không nhìn thấy, hiện thành ⟨U+…⟩. Đọc kỹ trước khi chọn.",
+    "after": "Làm sau thẻ {{cards}}",
+    "missing": "Còn thiếu {{gaps}}; bổ sung sau khi vào Backlog cũng được.",
+    "noWorkflows": "Không đọc được danh sách workflow của project nên chưa tạo được.",
+    "brokenChosen": "{{count}} thẻ đang chọn còn lỗi. Sửa hoặc bỏ chọn.",
+    "error": {
+      "workflow": "Project không có workflow này. Chọn workflow khác.",
+      "total": "Yêu cầu và điều kiện xong cộng lại quá {{max}} ký tự."
+    },
+    "count": "{{count}} thẻ nháp",
+    "open": "Xem và tạo",
+    "view": "Xem",
+    "old": "Đã có danh sách mới hơn bên dưới, danh sách này chỉ để xem.",
+    "broken": "Chưa dùng được danh sách thẻ này:",
+    "fix": "Nhờ AI sửa lỗi",
+    "fixFailed": "Không gửi được ({{code}}).",
+    "fixMessage": "Danh sách thẻ vừa rồi chưa dùng được. Sửa các lỗi sau rồi gửi lại cả danh sách:",
+    "moreProblems": "và {{count}} lỗi nữa",
+    "problem": {
+      "unclosed": "Danh sách bị dừng giữa chừng, chưa viết xong.",
+      "several": "Câu trả lời có hơn một danh sách thẻ.",
+      "not_json": "Danh sách không đúng định dạng JSON.",
+      "not_list": "Khối không có đúng mục \"cards\".",
+      "empty": "Danh sách không có thẻ nào.",
+      "too_many": "Có {{count}} thẻ, tối đa {{max}} thẻ một lần.",
+      "card": "Thẻ {{card}}: không đúng khuôn.",
+      "field": "Thẻ {{card}}: mục \"{{field}}\" thiếu hoặc sai.",
+      "unknown": "Thẻ {{card}}: có mục lạ \"{{field}}\"."
+    },
+    "field": {
+      "title": "Tiêu đề",
+      "request": "Yêu cầu",
+      "criteria": "Điều kiện xong",
+      "size": "Cỡ",
+      "sizeReason": "Lý do chọn cỡ",
+      "workflow": "Workflow",
+      "after": "Làm sau",
+      "from": "Từ đâu"
+    }
   }
 }
