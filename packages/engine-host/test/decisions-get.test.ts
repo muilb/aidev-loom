@@ -5,7 +5,7 @@ import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { type ApiOutput, DEFAULT_DECISIONS_APP_SETTINGS } from '@aidev/contracts';
-import { chatHarness } from '@aidev/kernel/testing';
+import { chatHarness, symlinkOrSkip } from '@aidev/kernel/testing';
 import { type DecisionsApiPorts, registerDecisionsHandlers } from '@aidev/service-decisions';
 import { afterEach, describe, expect, it } from 'vitest';
 import { readDecisionState } from '../src/index.ts';
@@ -123,15 +123,14 @@ describe('decisions.get — state đã gửi (T-03-17, F14 §6)', () => {
     expect(await e.get(linked.id)).toMatchObject({ state: null, stateUnavailable: 'unreadable' });
   });
 
-  // Symlink tới file cần quyền riêng trên Windows; junction (thư mục) ở ca trên chạy được mọi nơi.
-  it.skipIf(process.platform === 'win32')('file state là symlink ra ngoài → không đọc', async () => {
+  it('file state là symlink ra ngoài → không đọc', async (ctx) => {
     const e = await setup();
     const outside = path.join(tempHome('aidev outside '), 'x.json');
     cleanups.push(() => fs.rmSync(path.dirname(outside), { recursive: true, force: true }));
     fs.writeFileSync(outside, JSON.stringify({ state: 'BÍ MẬT NGOÀI' }));
     const link = e.add();
     fs.mkdirSync(path.dirname(link.file), { recursive: true });
-    fs.symlinkSync(outside, link.file);
+    symlinkOrSkip(ctx, outside, link.file);
     expect(await e.get(link.id)).toMatchObject({ state: null, stateUnavailable: 'unreadable' });
   });
 
@@ -146,6 +145,7 @@ describe('decisions.get — state đã gửi (T-03-17, F14 §6)', () => {
     expect(await e.get(link.id)).toMatchObject({ state: null, stateUnavailable: 'unreadable' });
   });
 
+  // Windows không có pipe nằm trong hệ file.
   it.skipIf(process.platform === 'win32')('file state là FIFO → không đọc và không treo', async () => {
     const e = await setup();
     const fifo = e.add();
