@@ -13,9 +13,11 @@ import { useDraftMessage, type DraftComposer } from '../../board/drafts/useDraft
 import { draftReader } from '../../board/drafts/draft-reader.tsx';
 import { suggestReader } from '../../board/suggest/suggest-reader.tsx';
 import { workflowBlockReader } from '../../workflows/ai-draft/block-reader.tsx';
-import { useWorkflowMessage } from '../../workflows/ai-draft/useWorkflowMessage.ts';
+import { useWorkflowMessage, type WorkflowComposer } from '../../workflows/ai-draft/useWorkflowMessage.ts';
 import { useChatDraft } from '../../workflows/ai-draft/useChatDraft.tsx';
 import { WorkflowDraftContext } from '../../workflows/ai-draft/draft-context.ts';
+import { KitAskButton } from '../../workflows/ai-kit/KitAskButton.tsx';
+import { kitListReader } from '../../workflows/ai-kit/kit-reader.tsx';
 import { SessionHeader } from '../header/SessionHeader.tsx';
 import { useSessionDetail } from '../header/useSessionDetail.ts';
 import { ConversationTab } from '../transcript/ConversationTab.tsx';
@@ -77,7 +79,7 @@ function TurnStatus({ session, sending }: { session: SessionDetail; sending: boo
 
 /** Chat có project: thêm nút "Soạn thẻ" (R11), "Soạn workflow" (R12) và các khối app đọc được trong câu trả lời. Thêm loại khối mới thì thêm bộ đọc vào đây. */
 function ProjectChat({ session, projectId }: { session: SessionDetail; projectId: Id }) {
-  const readers = useMemo(() => [draftReader, suggestReader(projectId), workflowBlockReader], [projectId]);
+  const readers = useMemo(() => [draftReader, suggestReader(projectId), workflowBlockReader, kitListReader], [projectId]);
   return <ChatBody session={session} draft={useDraftMessage(projectId)} workflow={useWorkflowMessage(projectId)} readers={readers} />;
 }
 
@@ -87,10 +89,11 @@ export function ChatView({ session }: { session: SessionDetail }) {
 
 const NO_READERS: readonly ReplyReader[] = [];
 
-function ChatBody({ session, draft, workflow, readers = NO_READERS }: { session: SessionDetail; draft?: DraftComposer; workflow?: DraftComposer; readers?: readonly ReplyReader[] }) {
+function ChatBody({ session, draft, workflow, readers = NO_READERS }: { session: SessionDetail; draft?: DraftComposer; workflow?: WorkflowComposer; readers?: readonly ReplyReader[] }) {
   const agentSwitch = useAgentSwitch(session.id);
   const { outgoing, send } = useOutgoing(session.id, agentSwitch.settled);
-  const files = useChatAttachments(session, agentSwitch.status.kind === 'switching' ? agentSwitch.status.to : session.agent);
+  const agent = agentSwitch.status.kind === 'switching' ? agentSwitch.status.to : session.agent;
+  const files = useChatAttachments(session, agent);
   const { copy } = files.attachments;
   const canSend = chatCanSend(session);
   const [opened, setOpened] = useState<OpenedDrafts | null>(null);
@@ -104,7 +107,7 @@ function ChatBody({ session, draft, workflow, readers = NO_READERS }: { session:
   const flow = useChatDraft(session, workflow, { canSend, answering, send });
   return (
     <div className="ch">
-      <SessionHeader session={session} extra={<RunWorkflowButton session={session} />} />
+      <SessionHeader session={session} extra={<RunWorkflowButton session={session}>{flow?.actions.kit && <KitAskButton chat={flow.actions.kit} agent={agent} />}</RunWorkflowButton>} />
       {opened && session.projectId !== null && <CreateDraftsView projectId={session.projectId} drafts={opened} onClose={closeDrafts} />}
       {flow?.view}
       {/* Ẩn chứ không gỡ: chữ đang gõ và chỗ đang đọc còn nguyên khi quay lại. */}

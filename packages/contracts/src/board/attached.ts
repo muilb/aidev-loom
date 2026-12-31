@@ -3,8 +3,8 @@
 import { redactSecrets } from '../redact.ts';
 import { MAX_REQUEST_CHARS } from '../workflow.ts';
 
-/** Phần kèm của nút nào: "Soạn thẻ" (R43), "Nhờ AI gợi ý" (R49) hay "Soạn workflow" (F04 R12). Thêm loại mới thì thêm vào đây; màn chat thiếu nhãn cho loại nào thì kiểm kiểu báo. */
-export const ATTACHED_KINDS = ['draft-cards', 'sprint-suggestion', 'workflow-draft'] as const;
+/** Phần kèm của nút nào: "Soạn thẻ" (R43), "Nhờ AI gợi ý" (R49) "Soạn workflow" (F04 R12) hay nhờ AI đọc kit (F05 R14). Thêm loại mới thì thêm vào đây; màn chat thiếu nhãn cho loại nào thì kiểm kiểu báo. */
+export const ATTACHED_KINDS = ['draft-cards', 'sprint-suggestion', 'workflow-draft', 'workflow-kit'] as const;
 export type AttachedKind = (typeof ATTACHED_KINDS)[number];
 
 /**
