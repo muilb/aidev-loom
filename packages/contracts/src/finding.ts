@@ -11,8 +11,12 @@ export const FINDING_STATES = ['open', 'reopened', 'marked_resolved', 'resolved'
 export const FindingStateSchema = z.enum(FINDING_STATES);
 export type FindingState = z.infer<typeof FindingStateSchema>;
 
-/** `source_kind` của fingerprint (02 §10.3): `check:<tên>` | `review` | `policy`. */
-export const FindingSourceSchema = z.union([z.enum(['review', 'policy']), z.templateLiteral(['check:', z.string().regex(/^[A-Za-z0-9._-]{1,64}$/)])]);
+/** `source_kind` của fingerprint (02 §10.3): `check:<tên>` | `review` | `policy` | `agent:<id bước>` (bước có `fail_when`, F06 R18). */
+export const FindingSourceSchema = z.union([
+  z.enum(['review', 'policy']),
+  z.templateLiteral(['check:', z.string().regex(/^[A-Za-z0-9._-]{1,64}$/)]),
+  z.templateLiteral(['agent:', z.string().regex(/^[a-z][a-z0-9-]{0,39}$/)]),
+]);
 export type FindingSource = z.infer<typeof FindingSourceSchema>;
 
 /** Khoá reviewer trong một bước: `<id bước>#<thứ tự>` (`reviewerKey`, F07 R5). */

@@ -2,7 +2,7 @@
 // `output_schema`, slash command theo plugin snapshot, `max_turns` với provider không áp được. Hàm thuần; danh sách lệnh do
 // engine-host đọc ở commit cấu hình rồi đưa vào.
 import {
-  type AgentRef, type AgentResolution, type AgentStep, ApiFailure, PREVIEW_NOTICE_LIMITS, type PreviewNotice, apiError, checkStrictJsonSchema, decideLabelWarnings, isAgentStep, parseWhen, slashCommandOf, type Workflow, type WorkflowStep, workflowSlashCalls,
+  type AgentRef, type AgentResolution, type AgentStep, ApiFailure, PREVIEW_NOTICE_LIMITS, type PreviewNotice, apiError, checkStrictJsonSchema, decideLabelWarnings, failWhenProblem, findingsShape, isAgentStep, parseWhen, slashCommandOf, type Workflow, type WorkflowStep, workflowSlashCalls,
 } from '@aidev/contracts';
 import { type ProviderRegistry, sensitiveRepoPath } from '@aidev/kernel';
 
@@ -60,7 +60,12 @@ export function workflowAgentIssues(w: Pick<Workflow, 'steps' | 'workspace'>): R
     // Quy tắc 5. `workspace` vắng → `workspaceOf` tự chọn `worktree`.
     if (s.with.profile === 'workspace-write' && w.workspace === 'none') out['workspace'] = 'write_needs_worktree';
     if (s.with.output_schema === undefined) return;
-    for (const x of checkStrictJsonSchema(s.with.output_schema)) out[`steps.${i}.with.output_schema${x.path.replaceAll('/', '.')}`] ??= x.code;
+    const bad = checkStrictJsonSchema(s.with.output_schema);
+    for (const x of bad) out[`steps.${i}.with.output_schema${x.path.replaceAll('/', '.')}`] ??= x.code;
+    // Quy tắc 10: chỉ đối chiếu với khuôn đã đúng, để một chỗ sai không ra hai lỗi.
+    const expr = s.fail_when === undefined || bad.length > 0 ? null : parseWhen(s.fail_when);
+    const problem = expr && failWhenProblem(expr, s.with.output_schema);
+    if (problem) out[`steps.${i}.fail_when`] = problem;
   });
   return out;
 }
@@ -134,10 +139,19 @@ function surelyApproved(approval: WorkflowStep, pr: WorkflowStep): boolean {
   return approval.on_fail !== 'continue' && (approval.when === undefined || same(approval.when, pr.when));
 }
 
-/** Lưu ý biết được ngay từ file: nhãn `decide` lạ, `git.pr` không chắc có `approval` đứng trước (F12 R2d, chỉ báo, không chặn). */
+/** Bước có `fail_when` khai `findings` khác khuôn: vẫn chạy, nhưng lỗi vào prompt bước sửa thành một khối (F06 R18). */
+function unusedFindings(s: WorkflowStep): boolean {
+  return isAgentStep(s) && s.fail_when !== undefined && s.with.output_schema !== undefined && findingsShape(s.with.output_schema) === 'other';
+}
+
+/** Lưu ý biết được ngay từ file, chỉ báo, không chặn: nhãn `decide` lạ, `git.pr` không chắc có `approval` đứng trước (F12 R2d), `findings` khác khuôn. */
 export function staticNotices(w: Pick<Workflow, 'steps'>): PreviewNotice[] {
   const unapproved = w.steps.filter((s, i) => s.uses === 'git.pr' && !w.steps.slice(0, i).some((a) => a.uses === 'approval' && surelyApproved(a, s)));
-  return [...labelNotices(w), ...unapproved.map((s): PreviewNotice => ({ code: 'pr_without_approval', stepId: s.id }))];
+  return [
+    ...labelNotices(w),
+    ...unapproved.map((s): PreviewNotice => ({ code: 'pr_without_approval', stepId: s.id })),
+    ...w.steps.filter(unusedFindings).map((s): PreviewNotice => ({ code: 'findings_not_used', stepId: s.id })),
+  ];
 }
 
 /** Một dòng log cho người viết workflow (engine không có i18n). */
@@ -145,6 +159,7 @@ export function noticeText(n: PreviewNotice): string {
   if (n.code === 'max_turns_unsupported') return `bước ${n.stepId}: ${n.provider === 'codex' ? 'Codex' : n.provider} không áp được max_turns`;
   if (n.code === 'plugin_files_sanitized') return `${n.total} file trong .claude/ bị làm sạch hoặc bỏ khi tạo snapshot: ${n.files.slice(0, 10).join(', ')}${n.total > 10 ? ', …' : ''}`;
   if (n.code === 'pr_without_approval') return `bước ${n.stepId}: mở PR mà có thể không có bước approval nào chạy trước`;
+  if (n.code === 'findings_not_used') return `bước ${n.stepId}: findings trong output_schema khác khuôn của app nên không tách được từng lỗi`;
   return `bước ${n.stepId}: when so với nhãn "${n.label}" không có trong bước decide ${n.decideStepId}`;
 }
 

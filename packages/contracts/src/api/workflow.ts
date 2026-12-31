@@ -139,6 +139,8 @@ export const PreviewNoticeSchema = z.discriminatedUnion('code', [
   z.strictObject({ code: z.literal('unknown_decide_label'), stepId: StepIdSchema, decideStepId: StepIdSchema, label: z.string().max(200) }),
   /** Bước `git.pr` mà không chắc có bước `approval` chạy trước: PR có thể được tạo khi chưa có người duyệt (F12 R2d). */
   z.strictObject({ code: z.literal('pr_without_approval'), stepId: StepIdSchema }),
+  /** Bước có `fail_when` mà khoá `findings` của khuôn không đọc được thành từng vấn đề (F06 R18). */
+  z.strictObject({ code: z.literal('findings_not_used'), stepId: StepIdSchema }),
 ]);
 export type PreviewNotice = z.infer<typeof PreviewNoticeSchema>;
 
