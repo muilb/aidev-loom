@@ -1,6 +1,6 @@
 // Nguồn workflow `user` và `project` (F05 R1, R3; 02 §3.9, §3.9b; T-05-02, T-05-19): engine-host đọc file qua `UserWorkflowSource`,
 // `ProjectWorkflowSource`; ở đây kiểm, gộp built-in < user < project, giữ danh sách file bị bỏ qua, cache theo nội dung đã đọc.
-import { ApiFailure, apiError, CHAT_WORKFLOW_ID, stepTextFiles, type WorkflowSkipped, type WorkflowSource } from '@aidev/contracts';
+import { ApiFailure, apiError, CHAT_WORKFLOW_ID, stepTextFiles, WORKFLOW_LIST_MAX, type WorkflowSkipped, type WorkflowSource } from '@aidev/contracts';
 import { usesWorktree } from '@aidev/kernel';
 import {
   type BuiltInCatalogDeps, type CatalogEntry, clean, invalidWorkflow, loadCatalog, notFound, type RejectedWorkflow, type SkipCause, type WorkflowCatalog, type WorkflowFile,
@@ -10,6 +10,11 @@ import {
 export interface SourceFiles {
   files: readonly WorkflowFile[];
   skipped: readonly WorkflowSkipped[];
+}
+
+/** Dòng "bị bỏ qua" cho các file nằm ngoài `WORKFLOW_LIST_MAX` workflow đầu: chỗ nào cắt danh sách thì báo phần bị cắt bằng hàm này. */
+export function overLimitSkips(files: readonly string[]): WorkflowSkipped[] {
+  return files.map((file) => ({ file, reason: 'over_limit', message: `Quá ${WORKFLOW_LIST_MAX} workflow` }));
 }
 
 /** Cổng do engine-host cài (git + parse YAML). Lỗi đọc git thì ném. */
@@ -80,7 +85,7 @@ export function promptUsers(view: CatalogView, file: string): string[] | null {
 }
 
 /** Trần của `skipped`, không vượt schema của `workflow.list`: tên file do repo đặt, dài quá thì cắt chứ không làm hỏng output. */
-const SKIPPED_LIMITS = { items: 500, file: 1024, message: 300 } as const;
+export const SKIPPED_LIMITS = { items: 500, file: 1024, message: 300 } as const;
 /** Mỗi project thường có một commit cấu hình; thừa vài mục cho Xem trước ở base khác. */
 const CACHE_MAX = 16;
 
