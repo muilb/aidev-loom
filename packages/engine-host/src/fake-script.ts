@@ -18,6 +18,8 @@
 // `partial`: chuỗi = một mẩu chữ dở; `wait` = đường dẫn tuyệt đối, dừng ở đó tới khi có file này (test tự mở cổng) hoặc lượt
 // bị dừng. Vắng `text` → câu trả lời đầy đủ là các mẩu ghép lại.
 //
+// `record`: đường dẫn tuyệt đối; mỗi lượt nối vào đó một dòng JSON (`FakeTurnRecord`) ghi đúng những gì provider đã nhận.
+//
 // Bước / attempt lấy từ step run `running` của session có workspace trùng `cwd` (bộ đếm attempt trong DB, nên `resume`
 // ở tiến trình khác vẫn khớp). Bước không có trong kịch bản → lượt lỗi `internal` (không đoán câu trả lời).
 import fs from 'node:fs';
@@ -41,6 +43,15 @@ export interface FakeScriptTurn {
   reads?: string[];
   /** `done.structured` (bước có `output_schema`). */
   structured?: unknown;
+  /** File (đường dẫn tuyệt đối) nhận bản ghi của lượt. */
+  record?: string;
+}
+
+/** Một dòng của file `record`: đúng prompt và ảnh provider nhận (F18 R15). */
+export interface FakeTurnRecord extends FakeStepRef {
+  prompt: string;
+  /** `data`: nội dung ảnh, base64. */
+  images: { mediaType: string; data: string }[];
 }
 
 export interface FakeScriptSpec {
@@ -59,7 +70,7 @@ export class FakeScriptError extends Error {
   }
 }
 
-const TURN_KEYS = new Set(['text', 'partial', 'files', 'reads', 'structured']);
+const TURN_KEYS = new Set(['text', 'partial', 'files', 'reads', 'structured', 'record']);
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 
 function parsePartial(raw: unknown, where: string): FakeScriptPartial[] {
@@ -72,7 +83,7 @@ function parsePartial(raw: unknown, where: string): FakeScriptPartial[] {
 }
 
 function parseTurn(raw: unknown, where: string): FakeScriptTurn {
-  if (!isObj(raw)) throw new FakeScriptError(`${where}: cần object {text?, partial?, files?, reads?, structured?}`);
+  if (!isObj(raw)) throw new FakeScriptError(`${where}: cần object {text?, partial?, files?, reads?, structured?, record?}`);
   for (const k of Object.keys(raw)) if (!TURN_KEYS.has(k)) throw new FakeScriptError(`${where}: khoá lạ "${k}"`);
   const turn: FakeScriptTurn = {};
   if (raw['text'] !== undefined) {
@@ -96,6 +107,10 @@ function parseTurn(raw: unknown, where: string): FakeScriptTurn {
     turn.reads = reads as string[];
   }
   if (raw['structured'] !== undefined) turn.structured = raw['structured'];
+  if (raw['record'] !== undefined) {
+    if (typeof raw['record'] !== 'string' || !path.isAbsolute(raw['record'])) throw new FakeScriptError(`${where}.record: cần đường dẫn tuyệt đối`);
+    turn.record = raw['record'];
+  }
   return turn;
 }
 
@@ -202,6 +217,12 @@ function answerOf(turn: FakeScriptTurn, at: FakeStepRef): string {
   return turn.text ?? turn.partial?.filter((p) => typeof p === 'string').join('') ?? `fake: ${at.stepId} #${at.attempt}`;
 }
 
+function recordTurn(file: string, at: FakeStepRef, input: AgentRunInput): void {
+  const images = (input.attachments ?? []).map((a) => ({ mediaType: a.mediaType, data: fs.readFileSync(a.path).toString('base64') }));
+  const line: FakeTurnRecord = { ...at, prompt: input.prompt, images };
+  fs.appendFileSync(file, `${JSON.stringify(line)}\n`);
+}
+
 /** Hàm kịch bản cho `createProviders({fakeScript})`; `locate` thường là `runningAgentStep` trên DB của engine. */
 export function fakeScriptRunner(spec: FakeScriptSpec, locate: (cwd: string) => FakeStepRef | null) {
   return (input: AgentRunInput): FakeStep[] => {
@@ -214,6 +235,7 @@ export function fakeScriptRunner(spec: FakeScriptSpec, locate: (cwd: string) => 
     const turn = turns[Math.min(at.attempt, turns.length) - 1] ?? {};
     let tools: ReturnType<typeof readEvents>;
     try {
+      if (turn.record) recordTurn(turn.record, at, input);
       if (turn.files) applyFiles(input.cwd, turn.files);
       tools = readEvents(input.cwd, turn.reads ?? []);
     } catch (err) {
