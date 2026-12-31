@@ -2,7 +2,7 @@
 // tin cậy → bước `failed: config_error` kèm diff và lượt agent không chạy (INV-21).
 import { type AgentEvent, type AgentRunInput, type GuardDef, type TrustDiff, UntrustedCommandOutputSchema, WorkflowSchema } from '@aidev/contracts';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { GuardHost, GuardScriptHost, SnapshotGuard } from '../src/guard/index.ts';
+import type { GuardHost, GuardScriptHost, SnapshotGuard } from '@aidev/guard';
 import { CANCEL_DEADLINE_MS } from '../src/runner/runner.ts';
 import { chatHarness, type ChatHarness } from './helpers/chat-harness.ts';
 import { reply, TEST_AGENT_STEP } from './helpers/fake-agent.ts';

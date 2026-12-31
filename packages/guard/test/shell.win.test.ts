@@ -6,7 +6,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { createToolGuard, type GuardHost, type ShellInspection } from '../src/guard/index.ts';
+import { createToolGuard, type GuardHost, type ShellInspection } from '../src/index.ts';
 
 function shortName(p: string): string {
   const cmd = `/d /c "for %I in ("${p}") do @echo %~sI"`;

@@ -1,7 +1,7 @@
 // Nơi duy nhất ghi một lượt agent vào DB (02 §10.1): `agent_turns` + usage của session + event `agent_turn`, trong transaction
 // của người gọi (INV-03). Gateway gọi khi lượt kết thúc; `recover` gọi cho lượt bị ngắt khi engine chết (`lost-turn.ts`).
 import type { AgentChoice, Db, SessionUsage, TurnUsage } from '@aidev/contracts';
-import type { Emit } from '../events/index.ts';
+import type { Emit } from '@aidev/event-log';
 import type { KernelServices } from '../services.ts';
 import { newId } from '../session/ids.ts';
 import { requireSessionRow, ZERO_SESSION_USAGE } from '../session/repo.ts';

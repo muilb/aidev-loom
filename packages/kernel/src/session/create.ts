@@ -8,7 +8,7 @@ import {
   type Workflow,
 } from '@aidev/contracts';
 import { budgetInvalid, budgetSettings, overCap } from '../budget/index.ts';
-import type { Emit } from '../events/index.ts';
+import type { Emit } from '@aidev/event-log';
 import { usesWorktree } from '../scheduler/index.ts';
 import { withAttachments } from '../runner/attachments.ts';
 import { buildSnapshot, insertSnapshot } from '../runner/snapshot.ts';

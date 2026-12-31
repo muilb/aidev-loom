@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   createSessionGuards, createToolGuard, GUARD_GRACE_MS, type GuardHost, type GuardInput, type GuardScriptHost, type GuardSpec, type SessionGuardsOptions,
   type SnapshotGuard,
-} from '../src/guard/index.ts';
+} from '../src/index.ts';
 
 afterEach(() => vi.useRealTimers());
 

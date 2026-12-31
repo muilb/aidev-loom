@@ -8,7 +8,7 @@ import {
   type AgentRunInput, type TranscriptEntry, type TurnUsage, type UsageBaseline, type DomainEventPayloads,
 } from '@aidev/contracts';
 import { breachMessage } from '../budget/index.ts';
-import { createDenyRules, type SessionGuards } from '../guard/index.ts';
+import { createDenyRules, type SessionGuards } from '@aidev/guard';
 import type { KernelServices } from '../services.ts';
 import { pinOf, prSourceRefusal } from '../session/pr-start.ts';
 import { type Publish, requireSessionRow } from '../session/repo.ts';
