@@ -4,6 +4,7 @@
 // thanh trạng thái) bằng `navigate('projects', projectId)`. Màn KHÔNG tự ghi `ui.projects`.
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { RenderGuard } from '../../components/RenderGuard.tsx';
 import { toApiError } from '../../engine/transport.ts';
 import { ScreenSidebar, useLockedProjectId, useScreenExtra, useScreenLocation } from '../../shell/context.tsx';
 import { AddProject } from './AddProject.tsx';
@@ -52,19 +53,21 @@ export default function ProjectsScreen({ pickFolder = defaultPicker() }: Project
           <ProjectList items={items} selectedId={adding ? null : (project?.id ?? null)} onSelect={(id, next) => select(id, next)} onAdd={locked === null ? () => setAdding(true) : undefined} />
         </ScreenSidebar>
         <div className="pj-main">
-          {projects.isError ? (
-            <p className="pj-error" role="alert">
-              {t('projects.loadError', { code: toApiError(projects.error).code })}
-            </p>
-          ) : adding ? (
-            <AddProject pickFolder={pickFolder} onCancel={() => setAdding(false)} onDone={(id) => select(id)} />
-          ) : projects.isPending ? (
-            <p role="status">{t('common:status.loading')}</p>
-          ) : project ? (
-            <ProjectDetail project={project} tab={tab} pickFolder={pickFolder} onTabChange={(next) => setExtra({ tab: next })} onRemoved={() => select(null)} />
-          ) : (
-            <p className="pj-hint">{t('projects.none')}</p>
-          )}
+          <RenderGuard area="main" resetKey={`${project?.id ?? ''}:${tab}:${adding}`}>
+            {projects.isError ? (
+              <p className="pj-error" role="alert">
+                {t('projects.loadError', { code: toApiError(projects.error).code })}
+              </p>
+            ) : adding ? (
+              <AddProject pickFolder={pickFolder} onCancel={() => setAdding(false)} onDone={(id) => select(id)} />
+            ) : projects.isPending ? (
+              <p role="status">{t('common:status.loading')}</p>
+            ) : project ? (
+              <ProjectDetail project={project} tab={tab} pickFolder={pickFolder} onTabChange={(next) => setExtra({ tab: next })} onRemoved={() => select(null)} />
+            ) : (
+              <p className="pj-hint">{t('projects.none')}</p>
+            )}
+          </RenderGuard>
         </div>
       </div>
     </section>

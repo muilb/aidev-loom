@@ -1,7 +1,7 @@
 // `workflow.preview` Phase 2 (T-02-07): `skipped` theo `when` + tham số đang nhập, bước `policy` lõi chèn, Jev qua cổng
 // tuỳ chọn, `budgetCap` theo trần app, phần project qua `PreviewPorts`. Gọi qua router (kernelEnv); git thật ở engine-host.
 import { afterEach, describe, expect, it } from 'vitest';
-import { createProviderRegistry, withPolicySteps } from '@aidev/kernel';
+import { createProviderRegistry, type ProviderRegistry, withPolicySteps } from '@aidev/kernel';
 import { claudeLike, kernelEnv, type KernelEnv } from '@aidev/kernel/testing';
 import { registerSettingsHandlers } from '@aidev/service-settings';
 import type { ProjectDecisionsSettings } from '@aidev/contracts';
@@ -49,9 +49,10 @@ afterEach(() => {
   env = undefined as never;
 });
 
-function setup(preview?: PreviewPorts) {
-  const registry = createProviderRegistry();
-  registry.register(claudeLike());
+function setup(preview?: PreviewPorts, watch: (r: ProviderRegistry) => ProviderRegistry = (r) => r) {
+  const own = createProviderRegistry();
+  own.register(claudeLike());
+  const registry = watch(own);
   env = kernelEnv({ providers: registry });
   registerSettingsHandlers(env.router, { systemLocales: ['vi-VN'] });
   const files = [WHEN, PR, CHAT].map((data) => ({ file: `${data.id}.yaml`, data }));
@@ -92,6 +93,28 @@ describe('workflow.preview Phase 2 — when + tham số (F02 R6, T-02-07)', () =
     expect(off.steps.map((s) => s.id)).toEqual(withPolicySteps(w).steps.map((s) => s.id));
     const on = await env.call('workflow.preview', { id: 'pr', params: {} });
     expect(on.steps.filter((s) => s.skipped)).toEqual([]);
+  });
+});
+
+describe('workflow.preview hỏi nhanh (F02 R6, T-12-74)', () => {
+  it('danh sách model đang đọc → `quick` trả ngay bước, budget, chưa có agent; hỏi đủ thì chờ và có agent; đọc xong thì `quick` trả đủ', async () => {
+    let done = () => {};
+    const reading = new Promise<void>((r) => (done = r));
+    setup(undefined, (r) => ({ ...r, check: async (...a) => (await reading, r.check(...a)) }));
+    const quick = await env.call('workflow.preview', { id: 'pr', params: { pr: false }, quick: true });
+    expect(quick).toMatchObject({ agentsPending: true, agents: [], isolationLevel: 'A', workflow: { source: 'built-in' } });
+    expect(quick.steps.filter((s) => s.skipped).map((s) => s.id)).toEqual(['policy', 'open']);
+    let answered = false;
+    const full = env.call('workflow.preview', { id: 'pr', params: { pr: false } }).finally(() => (answered = true));
+    await new Promise((r) => setTimeout(r, 20));
+    expect(answered).toBe(false);
+    done();
+    const { agents, ...rest } = await full;
+    expect(agents.map((a) => a.role)).toEqual(['implementer']);
+    // Ngoài phần agent, bản nhanh giống hệt bản đủ.
+    const { agentsPending: _, agents: none, ...same } = quick;
+    expect([none, same]).toEqual([[], rest]);
+    expect(await env.call('workflow.preview', { id: 'pr', params: { pr: false }, quick: true })).toEqual({ agents, ...rest });
   });
 });
 

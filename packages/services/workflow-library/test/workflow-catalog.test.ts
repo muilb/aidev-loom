@@ -227,6 +227,17 @@ describe('service-workflow-catalog — workflow.preview (F02 R6)', () => {
     });
   });
 
+  it('AC-10-63 (Xem trước): bắt đầu từ PR → ghi mục đã bỏ qua kèm lý do; bản thường của cùng workflow vẫn chọn provider đó', async () => {
+    const chain = [{ provider: 'codex', model: 'default' }, { provider: 'claude', model: 'opus' }];
+    const soat = { schema: 'aidev/workflow@1', id: 'soat', title: 'Soát', steps: [{ id: 'soat', uses: 'review', with: { reviewers: [{ agent: chain }] } }] };
+    setup([{ file: 'soat.yaml', data: soat }]).register(codexLike());
+    const settings = await env.call('settings.get', {});
+    await env.call('settings.update', { security: { ...settings.security, readScope: 'unrestricted' } } as never);
+    const agent = async (more: object) => (await env.call('workflow.preview', { id: 'soat', ...more })).agents[0];
+    expect(await agent({ fromPr: true })).toMatchObject({ reviewer: 'soat#1', selected: { provider: 'claude' }, skipped: [{ ref: { provider: 'codex' }, reason: 'pr_source' }] });
+    expect(await agent({})).toMatchObject({ selected: { provider: 'codex' }, skipped: [] });
+  });
+
   it('AC-07-10, AC-07-11 (Xem trước): mỗi reviewer một mục, khoá <bước>#<thứ tự>, khác implementer và khác reviewer trước; bước đứng trước vẫn chọn sau implementer', async () => {
     const chain = [{ provider: 'codex', model: 'default' }, { provider: 'claude', model: 'opus' }, { provider: 'claude', model: 'sonnet' }];
     const review = (w: object) => ({ ...FIX, id: 'soat', steps: [{ id: 'soat', uses: 'review', with: { reviewers: [{ agent: chain }, { agent: chain }], ...w } }, FIX.steps[1]] });

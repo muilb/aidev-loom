@@ -14,6 +14,9 @@ export function EngineProvider({ transport, children }: { transport: EngineTrans
   );
 }
 
+/** Như `useEngine()`, ngoài `EngineProvider` thì null: cho phần phải hiện được cả khi khung app hỏng. */
+export const useMaybeEngine = (): EngineTransport | null => useContext(EngineContext);
+
 /** Transport tới engine (thật hoặc giả). Gọi ngoài `EngineProvider` là lỗi lập trình. */
 export function useEngine(): EngineTransport {
   const engine = useContext(EngineContext);

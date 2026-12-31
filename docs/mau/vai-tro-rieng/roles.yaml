@@ -1,0 +1,9 @@
+# Vai trò mẫu của nhóm. Chép vào `.aidev/roles.yaml` của repo; repo đã có file đó thì chỉ chép mục dưới `roles`.
+# Giải thích từng phần: docs/huong-dan-vai-tro-rieng.md
+schema: aidev/roles@1
+roles:
+  soat-csdl:
+    base: reviewer
+    label: { vi: Soát cơ sở dữ liệu, ja: DBレビュー担当 }
+    description: Soát migration, chỉ mục và câu truy vấn.
+    instructions: roles/soat-csdl.md
