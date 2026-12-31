@@ -57,6 +57,12 @@ describe('khuôn gửi cho AI', () => {
   const all = JSON.stringify(aiWorkflowSchemas());
   const props = (uses: string) => Object.keys((aiWorkflowSchemas().steps[uses] as { properties?: object }).properties ?? {});
 
+  it('F05 R12: nhờ sửa workflow đang có thì AI gửi trọn bản mới, giữ id và đường dẫn prompt; ngoài việc đó thì không dùng lại id', () => {
+    const text = extra();
+    expect(text).toMatch(/^- When the user asks to change one of the existing workflows .*complete new version: same id, same prompt paths, all its prompts/m);
+    expect(text).toContain('Do not reuse an id, except to change that workflow:');
+  });
+
   it('không có chỗ chọn model, `policy`, phần của chat; mọi loại bước và trường khác còn nguyên', () => {
     expect(Object.keys((aiWorkflowSchemas().schema as { properties: object }).properties)).not.toContain('policy');
     expect(props('agent')).toEqual(expect.arrayContaining(['role', 'profile', 'prompt_file']));
