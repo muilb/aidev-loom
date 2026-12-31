@@ -122,6 +122,25 @@ describe('từ một nút tới lúc lưu', () => {
     }
   }, 30_000);
 
+  it('AC-05-34, F16 R12: cửa sổ riêng gửi kèm mã của bản đã so thì cửa sổ làm việc mở thành bản sửa của chính workflow đó; file đã đổi thì báo', async () => {
+    let emit: (t: unknown) => void = () => undefined;
+    (globalThis as { aidev?: unknown }).aidev = { window: { focusMain: () => undefined, onNavigate: (cb: typeof emit) => ((emit = cb), () => undefined) } };
+    try {
+      const { chat, reply, engine, flows } = await open([{ yaml: YAML.replace('id: code', 'id: viet'), prompts: [{ path: 'prompts/code.md', text: 'Sửa đúng một lỗi.' }] }]);
+      const at = reply(REPLY);
+      const target = (hash: string) => ({ screen: 'workflows', location: chat.id, projectId: FAKE_PROJECT_IDS.webShop, target: { kind: 'draft', id: `${at.stepRunId}-${at.turn}-${hash.slice(0, 16)}` } });
+      act(() => emit(target('0'.repeat(16))));
+      await screen.findByText(/^Bản đang lưu vừa đổi/, {}, { timeout: 5000 });
+      act(() => emit(target(flows.mine.source('sua-loi-kho').hash)));
+      expect((await button('Lưu')).disabled).toBe(false);
+      expect(await screen.findByRole('article', { name: 'Sửa lỗi kho' })).toBeTruthy();
+      expect(screen.queryByText(/^Bản đang lưu vừa đổi/)).toBeNull();
+      expect(engine.calls.some((c) => c.name === 'workflow.save')).toBe(false);
+    } finally {
+      delete (globalThis as { aidev?: unknown }).aidev;
+    }
+  }, 30_000);
+
   it('F05 R12: "Nhờ AI soạn" ở màn Workflows mở hộp Session mới với chat của project', async () => {
     await open();
     fireEvent.click(await button('Workflows'));
