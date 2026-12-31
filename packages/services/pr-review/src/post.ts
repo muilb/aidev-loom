@@ -78,7 +78,7 @@ export function createPrPost(services: KernelServices, port: PrPostPort, locale:
     const pr = await port.state(at);
     if (!pr.ok) return refuse('pr_unreadable', 'Không đọc được PR');
     if (pr.state !== 'open') refuse('pr_not_open', 'PR đã đóng hoặc đã gộp');
-    if (pr.newCommits > 0 && input.allowNewCommits !== true) refuse('new_commits', 'PR có commit mới từ lúc review', { newCommits: pr.newCommits });
+    if (pr.newCommits > 0 && input.allowPrHead !== pr.prHead) refuse('new_commits', 'PR có commit mới từ lúc review', { newCommits: pr.newCommits });
     const text = await compose(at, input, pr.account);
     const findingIds = input.items.map((i) => i.id);
     const row: PostRow = { id: input.postId, sessionId: at.sessionId, prUrl: at.prUrl, account: pr.account, state: 'sending', reviewUrl: null, findingIds, updatedAt: now() };

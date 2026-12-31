@@ -36,7 +36,7 @@ function setup() {
   finding('4', 5, 'info', 'dismissed');
   finding('5', 6, 'major', 'resolved');
   const github = {
-    pr: { ok: true, account: 'an', state: 'open', newCommits: 0 } as Awaited<ReturnType<PrPostPort['state']>>,
+    pr: { ok: true, account: 'an', state: 'open', prHead: HEAD, newCommits: 0 } as Awaited<ReturnType<PrPostPort['state']>>,
     diff: { 'src/a.ts': [[1, 10]] } as PrDiffLines | null,
     /** Kết quả app nhận được; `took`: GitHub có nhận bản đó thật không. */
     next: { sent: { result: 'posted', reviewUrl: LINK } as Sent, took: true },
@@ -91,7 +91,7 @@ it('AC-10-56, AC-10-57: gửi đúng một bản, trùng từng ký tự bản �
 it('R21, R23: màn chọn có finding đã bỏ qua, không có finding đã xử lý; đăng rồi thì mang dấu đã đăng', async () => {
   const t = setup();
   const before = await t.draft();
-  expect(before).toMatchObject({ prUrl: PR, number: 7, headSha: HEAD, account: 'an', state: 'open', newCommits: 0, last: null });
+  expect(before).toMatchObject({ prUrl: PR, number: 7, headSha: HEAD, account: 'an', state: 'open', prHead: HEAD, newCommits: 0, last: null });
   expect(before.items.map((i) => [i.id, i.dismissed, i.posted])).toEqual([[id('1'), false, false], [id('2'), false, false], [id('3'), false, false], [id('4'), true, false]]);
   await t.post((await t.seen(['1'])).input);
   const after = await t.draft();
@@ -99,7 +99,7 @@ it('R21, R23: màn chọn có finding đã bỏ qua, không có finding đã x�
   expect(after.last).toEqual({ state: 'posted', reviewUrl: LINK });
   t.github.pr = { ok: false };
   t.github.diff = null;
-  expect(await t.draft()).toMatchObject({ account: null, state: null, newCommits: null, diff: null });
+  expect(await t.draft()).toMatchObject({ account: null, state: null, newCommits: null, prHead: null, diff: null });
 });
 
 it('R22: máy không còn commit của PR → vẫn đăng được, mọi nhận xét ở phần chung', async () => {
@@ -117,7 +117,7 @@ describe('AC-10-58: chưa chắc đã đăng', () => {
     expect((await t.draft()).last).toEqual({ state: 'unknown', reviewUrl: null });
     expect(t.events()).toEqual([]);
     const { input } = await t.seen(['1']);
-    t.github.pr = { ok: true, account: 'an', state: 'merged', newCommits: 0 };
+    t.github.pr = { ok: true, account: 'an', state: 'merged', prHead: HEAD, newCommits: 0 };
     expect(await t.post(input)).toEqual({ result: 'found', reviewUrl: LINK, count: 3 });
     expect(t.github.got).toHaveLength(1);
     expect(t.events()).toHaveLength(1);
@@ -143,7 +143,7 @@ describe('AC-10-58: chưa chắc đã đăng', () => {
     const t = setup();
     t.github.next.sent = { result: 'unknown' };
     await t.refused((await t.seen()).input);
-    t.github.pr = { ok: true, account: 'binh', state: 'open', newCommits: 0 };
+    t.github.pr = { ok: true, account: 'binh', state: 'open', prHead: HEAD, newCommits: 0 };
     expect(await t.post((await t.seen()).input)).toMatchObject({ result: 'found' });
   });
 
@@ -236,17 +236,21 @@ describe('R23: hai cửa sổ cùng mở màn chọn', () => {
 describe('Không gửi gì', () => {
   it('AC-10-59: có commit mới → phải xác nhận; PR đã gộp, đã đóng hay không đọc được → không đăng', async () => {
     const t = setup();
+    const [PUSHED, AGAIN] = ['e'.repeat(40), 'f'.repeat(40)];
     const { input } = await t.seen();
     for (const state of ['merged', 'closed'] as const) {
-      t.github.pr = { ok: true, account: 'an', state, newCommits: 0 };
-      expect(await t.refused({ ...input, allowNewCommits: true })).toBe('pr_not_open');
+      t.github.pr = { ok: true, account: 'an', state, prHead: HEAD, newCommits: 0 };
+      expect(await t.refused({ ...input, allowPrHead: HEAD })).toBe('pr_not_open');
     }
     t.github.pr = { ok: false };
     expect(await t.refused(input)).toBe('pr_unreadable');
-    t.github.pr = { ok: true, account: 'an', state: 'open', newCommits: 2 };
+    t.github.pr = { ok: true, account: 'an', state: 'open', prHead: PUSHED, newCommits: 2 };
     await expect(t.post(input)).rejects.toMatchObject({ error: { reason: 'new_commits', details: { newCommits: 2 } } });
+    // Đồng ý với PUSHED, nhưng lúc gửi PR đã đổi tiếp, kể cả khi số commit mới vẫn bằng cũ (đẩy đè).
+    t.github.pr = { ok: true, account: 'an', state: 'open', prHead: AGAIN, newCommits: 2 };
+    expect(await t.refused({ ...input, allowPrHead: PUSHED })).toBe('new_commits');
     expect(t.github.got).toEqual([]);
-    expect(await t.post({ ...input, allowNewCommits: true })).toMatchObject({ result: 'posted' });
+    expect(await t.post({ ...input, allowPrHead: AGAIN })).toMatchObject({ result: 'posted' });
   });
 
   it('AC-10-56: chữ, tài khoản, dòng gắn hay finding khác bản đã xem → preview_changed', async () => {
@@ -259,7 +263,7 @@ describe('Không gửi gì', () => {
     t.github.diff = {};
     expect(await t.refused(input)).toBe('preview_changed');
     t.github.diff = { 'src/a.ts': [[1, 10]] };
-    t.github.pr = { ok: true, account: 'binh', state: 'open', newCommits: 0 };
+    t.github.pr = { ok: true, account: 'binh', state: 'open', prHead: HEAD, newCommits: 0 };
     expect(await t.refused(input)).toBe('preview_changed');
     expect([t.github.got, (await t.draft()).last]).toEqual([[], null]);
   });

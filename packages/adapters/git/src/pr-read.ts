@@ -53,12 +53,12 @@ export function readingOf(pr: PullRequest): { reading: PrReading; skipped: numbe
       body, createdAt: Date.parse(p.createdAt), url: p.url, ...extra,
     };
   };
-  // Bản review do app đăng (R24): nhận ra bằng dòng mã ở phần chung; góp ý theo dòng nhận theo bản review chứa nó. Trả lời của người là bản khác.
-  const byApp = new Set(pr.reviews.nodes.filter((r) => prReviewMarkerId(r.body) !== null).map((r) => r.id));
+  // Bản review do app đăng (R24): app chỉ gửi loại bình luận, có dòng mã ở phần chung. Duyệt hay yêu cầu sửa luôn là của người, dù có dòng mã; góp ý theo dòng nhận theo bản review chứa nó. Trả lời của người là bản khác.
+  const byApp = new Set(pr.reviews.nodes.filter((r) => r.state === 'COMMENTED' && prReviewMarkerId(r.body) !== null).map((r) => r.id));
   const ai = (reviewId: string | undefined) => (reviewId !== undefined && byApp.has(reviewId) ? { ai: true as const } : {});
   // Bản nháp chưa gửi (`PENDING`) chỉ chủ tài khoản thấy, chưa phải góp ý.
   const reviews = pr.reviews.nodes.flatMap(({ submittedAt, state, ...r }) =>
-    submittedAt === null ? [] : [item({ ...r, body: withoutPrReviewMarker(r.body), createdAt: submittedAt }, { kind: 'review', ...ai(r.id), resolved: false, reviewState: state.toLowerCase() as PrFeedbackItem['reviewState'] })]);
+    submittedAt === null ? [] : [item({ ...r, body: byApp.has(r.id) ? withoutPrReviewMarker(r.body) : r.body, createdAt: submittedAt }, { kind: 'review', ...ai(r.id), resolved: false, reviewState: state.toLowerCase() as PrFeedbackItem['reviewState'] })]);
   const comments = pr.comments.nodes.map((c) => item(c, { kind: 'comment', resolved: false }));
   const lines = pr.reviewThreads.nodes.flatMap((t) => t.comments.nodes.filter((c) => c.state !== 'PENDING').map((c) => item(c, {
     kind: 'line', ...ai(c.pullRequestReview?.id), resolved: t.isResolved,

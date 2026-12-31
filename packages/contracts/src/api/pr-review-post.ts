@@ -13,7 +13,7 @@ export const PR_REVIEW_POST_STATES = ['sending', 'posted', 'unknown', 'failed'] 
 
 /**
  * `reason` của `pr.review.post` (02 §13), đi với `conflict` trừ `over_limits` (`validation_failed`). `preview_changed`: chữ engine soạn
- * khác bản đã xem. `new_commits`: PR có commit mới mà chưa có `allowNewCommits`. `unconfirmed`: chưa chắc đã đăng, vì lần này gửi mà không
+ * khác bản đã xem. `new_commits`: PR có commit mới mà `allowPrHead` không phải commit cuối đang có. `unconfirmed`: chưa chắc đã đăng, vì lần này gửi mà không
  * biết GitHub nhận hay chưa, hoặc chưa xác minh được lần trước nên chưa gửi; bấm lại thì app tìm mã trên PR trước. `rejected`: GitHub từ chối, không đăng gì.
  */
 export const PR_REVIEW_POST_REASONS = ['not_from_pr', 'session_running', 'over_limits', 'preview_changed', 'new_commits', 'pr_not_open', 'pr_unreadable', 'unconfirmed', 'rejected'] as const;
@@ -34,6 +34,8 @@ export const PrReviewDraftSchema = z.strictObject({
   state: z.enum(PR_STATES).nullable(),
   /** Số commit mới từ lúc review; null = chưa đọc được. */
   newCommits: z.number().int().nonnegative().nullable(),
+  /** Commit cuối đang có trên PR; null = chưa đọc được. */
+  prHead: CommitShaSchema.nullable(),
   /** Lần đăng gần nhất của session này, nếu có. */
   last: z.strictObject({ state: z.enum(PR_REVIEW_POST_STATES), reviewUrl: z.string().url().max(2048).nullable() }).nullable(),
 });
@@ -48,8 +50,8 @@ export const PrReviewPostInputSchema = z.strictObject({
   summary: z.string().max(PR_REVIEW_POST_LIMITS.totalChars),
   postId: IdSchema,
   previewHash: z.string().regex(/^[0-9a-f]{64}$/),
-  /** Người dùng đã xác nhận đăng dù PR có commit mới (R23). */
-  allowNewCommits: z.literal(true).optional(),
+  /** Commit cuối của PR mà người dùng đã đồng ý đăng dù nó có sau lúc review (R23); PR đổi tiếp sau đó thì phải hỏi lại. */
+  allowPrHead: CommitShaSchema.optional(),
 });
 export type PrReviewPostInput = z.infer<typeof PrReviewPostInputSchema>;
 

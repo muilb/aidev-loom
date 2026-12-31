@@ -9,7 +9,7 @@ export const fakePostItem = (n: number, message: string, patch: Partial<PrReview
   ({ id: id('01F', n), severity: 'major', file: 'src/mail.ts', line: n, message, dismissed: false, posted: false, ...patch });
 
 export const fakeDraft = (patch: Partial<PrReviewDraft> = {}): PrReviewDraft => ({
-  prUrl: FAKE_REVIEW_PR, number: 12, headSha: 'c'.repeat(40), account: 'an-nguyen', postId: id('01P', 1), state: 'open', newCommits: 0, last: null,
+  prUrl: FAKE_REVIEW_PR, number: 12, headSha: 'c'.repeat(40), account: 'an-nguyen', postId: id('01P', 1), state: 'open', newCommits: 0, prHead: 'c'.repeat(40), last: null,
   items: [
     fakePostItem(12, 'Email rỗng vẫn được gửi đi. Nhờ @binh xem lại điều kiện này.', { severity: 'critical' }),
     fakePostItem(40, 'Hàm này chưa có test cho tên miền tiếng Nhật.'),

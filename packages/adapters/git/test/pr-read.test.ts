@@ -79,6 +79,12 @@ describe('adapters/git — readPr (T-10-35)', () => {
     expect(r.items.filter((item) => isNewFeedback({ item, given: null })).map((i) => i.id)).toEqual(['nguoi', 'tra-loi', 'dong-nguoi']);
   });
 
+  it('AC-10-61: duyệt hay yêu cầu sửa mà có dòng mã → vẫn là của người: không nhãn AI, chọn sẵn, giữ nguyên chữ', async () => {
+    const body = 'Cần sửa.\n\n<!-- aidev-review:01J00000000000000000000001 -->';
+    const r = await reading({ reviews: page([review('yc', 1, user('chi'), 'CHANGES_REQUESTED', body), review('duyet', 2, user('an'), 'APPROVED', body)]) });
+    expect(r.items.map((item) => [item.ai, item.body, isNewFeedback({ item, given: null })])).toEqual([[undefined, body, true], [undefined, body, true]]);
+  });
+
   it('bản nháp chưa gửi của người đang đăng nhập không phải góp ý', async () => {
     const r = await reading({ reviews: page([review('nhap', 1, user('an'), 'PENDING')]), reviewThreads: page([thread('t', [line('nhap-dong', 1, user('an'), { state: 'PENDING' })])]) });
     expect(r.items).toEqual([]);
