@@ -5,6 +5,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { type ApiError, type ApiOutput, apiEndpoint, type AuditKeyring, REPO_OUTLINE_LIMITS } from '@aidev/contracts';
 import { createProviderRegistry } from '@aidev/kernel';
+import { registerRepoOutlineHandlers, type RepoPort } from '@aidev/service-repo-outline';
 import { afterEach, expect, it } from 'vitest';
 import { defaultEngineGit, type Engine, startEngine } from '../src/index.ts';
 import { tempHome } from './helpers.ts';
@@ -37,7 +38,7 @@ const FILES: Record<string, string | Buffer> = {
 const engines: Engine[] = [];
 afterEach(() => engines.splice(0).forEach((e) => e.close()));
 
-async function boot(files: Record<string, string | Buffer> | null) {
+async function boot(files: Record<string, string | Buffer> | null, prepare?: (work: string) => void) {
   const work = tempHome('aidev clone ');
   git(work, 'init', '-q', '-b', 'main');
   if (files) {
@@ -45,6 +46,7 @@ async function boot(files: Record<string, string | Buffer> | null) {
     git(work, 'add', '-A', '-f');
     git(work, 'commit', '-q', '-m', 'c');
   }
+  prepare?.(work);
   const errors: string[] = [];
   const onError = (e: unknown) => void errors.push(String(e));
   const engine = startEngine({ aidevHome: tempHome(), keyring: RING, dbFile: ':memory:', providers: createProviderRegistry(), git: defaultEngineGit(tempHome(), onError), onError });
@@ -101,6 +103,66 @@ it('chỉ đọc commit: file sửa hay thêm mà chưa commit không đổi k�
   expect((await t.outline('docs/a.md')).files[0]?.headings.map((h) => h.text)).toEqual(['Cũ']);
   git(t.work, 'commit', '-q', '-am', 'mới');
   expect((await t.outline('docs/a.md')).files[0]?.headings.map((h) => h.text)).toEqual(['Mới']);
+});
+
+it('đọc nhiều file: engine được làm việc khác sau mỗi file', async () => {
+  const picked = ['a.md', 'b.md', 'c.md', 'd.md'];
+  const order: string[] = [];
+  const port: RepoPort = {
+    commands: () => [],
+    open: () => Promise.resolve({
+      sha: 'a'.repeat(40), paths: () => Promise.resolve(picked), files: () => Promise.resolve(picked.map((p) => ({ path: p, bytes: 1 }))),
+      read: () => {
+        const tick = () => {
+          order.push('khác');
+          if (order.length < 50) setImmediate(tick);
+        };
+        setImmediate(tick);
+        return Promise.resolve(picked.map((p) => `# ${p}`));
+      },
+    }),
+  };
+  let ask: ((input: unknown) => Promise<unknown>) | undefined;
+  registerRepoOutlineHandlers({ handle: (name: string, h: typeof ask) => void (name === 'workflow.repoOutline' && (ask = h)) } as never, port);
+  const r = (await ask?.({ projectId: 'p', paths: picked })) as ApiOutput<'workflow.repoOutline'>;
+  expect(r.files.map((f) => f.headings[0]?.text)).toEqual(picked);
+  expect(order.length).toBeGreaterThanOrEqual(picked.length - 1);
+});
+
+it('có remote: đọc nhánh gốc đã fetch, không đọc nhánh đang mở', async () => {
+  const t = await boot({ 'docs/a.md': '# Gốc\n' }, (work) => {
+    const bare = path.join(tempHome('aidev remote '), 'r.git');
+    git(work, 'init', '-q', '--bare', '-b', 'main', bare);
+    git(work, 'remote', 'add', 'origin', bare);
+    git(work, 'push', '-q', '-u', 'origin', 'main');
+    git(work, 'remote', 'set-head', 'origin', 'main');
+    git(work, 'fetch', '-q', 'origin');
+    git(work, 'checkout', '-q', '-b', 'viec');
+    put(work, { 'docs/a.md': '# Nhánh\n', 'docs/b.md': '# B\n' });
+    git(work, 'add', '-A');
+    git(work, 'commit', '-q', '-m', 'nhánh');
+  });
+  const r = await t.sources();
+  expect([r.configSha, r.files.map((f) => f.path)]).toEqual([git(t.work, 'rev-parse', 'origin/main'), ['docs/a.md']]);
+  expect((await t.outline('docs/a.md', 'docs/b.md'))).toMatchObject({ files: [{ headings: [{ text: 'Gốc' }] }], missing: ['docs/b.md'] });
+});
+
+it('quá trần danh sách: trả đúng trần và báo số còn lại', async () => {
+  const over = 3;
+  const t = await boot(Object.fromEntries(Array.from({ length: REPO_OUTLINE_LIMITS.listed + over }, (_, i) => [`docs/${i}.md`, ''])));
+  const r = await t.sources();
+  expect([r.files.length, r.left]).toEqual([REPO_OUTLINE_LIMITS.listed, over]);
+}, 60_000);
+
+it('link trong repo (kể cả trỏ ra ngoài repo) không vào danh sách và không được đọc', async () => {
+  const t = await boot({ 'docs/a.md': '# A\n' }, (work) => {
+    // Ghi thẳng mục link vào index: Windows không cho tạo link khi thiếu quyền.
+    const target = execFileSync('git', ['hash-object', '-w', '--stdin'], { cwd: work, input: '../../ngoai.md', encoding: 'utf8' }).trim();
+    git(work, 'update-index', '--add', '--cacheinfo', `120000,${target},docs/link.md`);
+    git(work, 'commit', '-q', '-m', 'link');
+  });
+  expect((await t.sources()).files.map((f) => f.path)).toEqual(['docs/a.md']);
+  expect(await t.outline('docs/link.md')).toMatchObject({ files: [], missing: ['docs/link.md'] });
 });
 
 it('project không có → not_found', async () => {

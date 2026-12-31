@@ -1,10 +1,12 @@
 // Đọc một file Markdown của repo: tiêu đề, và những thứ file dựa vào (F05 R13; T-05-49). Chữ trong repo do người khác viết nên mỗi dòng
 // chỉ xét tới một độ dài cố định; tìm theo mẫu chữ, có thể sót.
 import { posix } from 'node:path';
-import { REPO_OUTLINE_LIMITS, type RepoOutlineFile, type RepoUse } from '@aidev/contracts';
+import { redactSecrets, REPO_OUTLINE_LIMITS, type RepoOutlineFile, type RepoUse } from '@aidev/contracts';
 
 /** Độ dài xét của một dòng. */
 const LINE = 2_000;
+/** Dòng ngắn hơn thì không mẫu nào khớp (ngắn nhất là tên agent con một chữ trong hai dấu nháy). File toàn dòng trống có hàng trăm nghìn dòng. */
+const SHORTEST = 3;
 const SCRIPT = /\.(?:sh|bash|ps1|psm1|bat|cmd|py|js|mjs|cjs|ts|rb|pl)$/i;
 const TEMPLATE = /(?:^|[/._-])(?:templates?|mẫu|テンプレート|雛形)(?:[/._-]|$)/i;
 
@@ -15,22 +17,27 @@ export interface RepoNames {
   agents: ReadonlyMap<string, string>;
 }
 
-const clean = (s: string): string => s.replace(/[\p{Cc}\p{Cf}]/gu, ' ').trim().slice(0, REPO_OUTLINE_LIMITS.text).trim();
+const visible = (s: string): string => s.replace(/[\p{Cc}\p{Cf}]/gu, ' ').trim();
+/** Che khoá trên chữ còn nguyên rồi mới cắt: cắt trước thì phần đầu của khoá không còn dạng khoá. */
+const clean = (s: string): string => visible(redactSecrets(s)).slice(0, REPO_OUTLINE_LIMITS.text).trim();
 
 /** Dòng cuối của phần đầu file (giữa hai dòng `---`), tính từ 0; không có → -1. */
 function frontmatterEnd(lines: readonly string[]): number {
   return lines[0]?.trimEnd() === '---' ? lines.findIndex((l, i) => i > 0 && l.trimEnd() === '---') : -1;
 }
 
-function headingsOf(lines: readonly string[], from: number): RepoOutlineFile['headings'] {
-  const out: RepoOutlineFile['headings'] = [];
+function headingsOf(lines: readonly string[], from: number): Pick<RepoOutlineFile, 'headings' | 'moreHeadings'> {
+  const headings: RepoOutlineFile['headings'] = [];
+  let moreHeadings = 0;
   const add = (level: number, raw: string, line: number) => {
-    const text = clean(raw);
-    if (text !== '') out.push({ level, text, line });
+    if (visible(raw) === '') return;
+    if (headings.length < REPO_OUTLINE_LIMITS.headings) headings.push({ level, text: clean(raw), line });
+    else moreHeadings++;
   };
   let fence = '';
   for (let i = from; i < lines.length; i++) {
     const l = lines[i] ?? '';
+    if (l === '') continue;
     const mark = /^ {0,3}(`{3,}|~{3,})(.*)$/.exec(l);
     if (mark?.[1] !== undefined) {
       if (fence === '') fence = mark[1];
@@ -44,7 +51,7 @@ function headingsOf(lines: readonly string[], from: number): RepoOutlineFile['he
     const under = /^ {0,3}(?:(=+)|-+)\s*$/.exec(lines[i + 1] ?? '');
     if (!atx && under && /^ {0,3}[^\s#>|*+-]/.test(l)) add(under[1] === undefined ? 2 : 1, l, i + 1);
   }
-  return out;
+  return { headings, moreHeadings };
 }
 
 /** Mẫu tìm trong mọi dòng; nhóm 1 (nếu có) là chữ đưa ra, vắng thì lấy cả đoạn khớp. */
@@ -88,7 +95,9 @@ const agentsIn = (line: string, { agents }: RepoNames): [RepoUse['kind'], string
 
 function usesOf(lines: readonly string[], end: number, own: string, names: RepoNames): RepoUse[] {
   const seen = new Map<string, RepoUse>();
+  const raws = new Set<string>();
   lines.forEach((line, i) => {
+    if (line.trim().length < SHORTEST) return;
     const found: [RepoUse['kind'], string][] = [
       ...(i > 0 && i < end ? fromFrontmatter(line) : []),
       ...agentsIn(line, names),
@@ -96,6 +105,8 @@ function usesOf(lines: readonly string[], end: number, own: string, names: RepoN
       ...filesIn(line, own, names),
     ];
     for (const [kind, raw] of found) {
+      if (raws.has(`${kind} ${raw}`)) continue;
+      raws.add(`${kind} ${raw}`);
       const what = clean(raw);
       if (what !== '' && !seen.has(`${kind} ${what}`)) seen.set(`${kind} ${what}`, { kind, what, line: i + 1 });
     }
@@ -104,15 +115,11 @@ function usesOf(lines: readonly string[], end: number, own: string, names: RepoN
 }
 
 export function scanMarkdown(text: string, own: string, names: RepoNames): Pick<RepoOutlineFile, 'headings' | 'uses' | 'moreHeadings' | 'moreUses'> {
-  const lines = text.replace(/^\uFEFF/, '').split(/\r?\n/).map((l) => l.slice(0, LINE));
+  const lines = text.replace(/^\uFEFF/, '').split(/\r?\n/).map((l) => (l.length > LINE ? redactSecrets(l).slice(0, LINE) : l));
   const end = frontmatterEnd(lines);
-  const headings = headingsOf(lines, end + 1);
   const uses = usesOf(lines, end, own, names);
-  const { headings: maxHeadings, uses: maxUses } = REPO_OUTLINE_LIMITS;
-  return {
-    headings: headings.slice(0, maxHeadings), moreHeadings: Math.max(0, headings.length - maxHeadings),
-    uses: uses.slice(0, maxUses), moreUses: Math.max(0, uses.length - maxUses),
-  };
+  const max = REPO_OUTLINE_LIMITS.uses;
+  return { ...headingsOf(lines, end + 1), uses: uses.slice(0, max), moreUses: Math.max(0, uses.length - max) };
 }
 
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
