@@ -181,6 +181,7 @@ describe('Bắt đầu từ một PR (T-10-59)', () => {
     await user.click(radio(/Xem và lint/));
     const consent = within(screen.getByRole('region', { name: /sẽ chạy code của PR này trên máy bạn/ }));
     expect(consent.getAllByRole('listitem').map((li) => li.textContent)).toEqual(['package.json Cần xem kỹ', 'tools/chay.sh Cần xem kỹ', 'src/a.ts']);
+    expect(consent.getByRole('checkbox', { name: 'Tôi đồng ý chạy code của PR này, kể cả 127 file chưa hiện ở trên' })).toBeTruthy();
     expect(consent.getByText(/Chỉ hiện 3 file đầu\. Còn 127 file khác, có thể có file cần xem kỹ/)).toBeTruthy();
   });
 

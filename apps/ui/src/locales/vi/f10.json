@@ -139,6 +139,7 @@
     "checks": {
       "title": "Workflow này sẽ chạy code của PR này trên máy bạn.",
       "allow": "Tôi đồng ý chạy code của PR này",
+      "allow_partial": "Tôi đồng ý chạy code của PR này, kể cả {{count}} file chưa hiện ở trên",
       "more": "Chỉ hiện {{listed}} file đầu. Còn {{count}} file khác, có thể có file cần xem kỹ; hãy xem trên trang PR trước khi đồng ý."
     },
     "content": "Nội dung từ PR",

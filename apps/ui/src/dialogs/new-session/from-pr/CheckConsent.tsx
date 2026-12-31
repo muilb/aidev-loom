@@ -13,7 +13,7 @@ export function CheckConsent({ source, allowed, onAllow }: { source: PrSource; a
         <FlaggedFiles files={source.files.map((path) => ({ path, flagged: isFlaggedFile(path) }))} />
       )}
       {more > 0 && <p className="ns-warn">{t('start.checks.more', { count: more, listed: source.files.length })}</p>}
-      <label><input type="checkbox" checked={allowed} onChange={(e) => onAllow(e.target.checked)} /> {t('start.checks.allow')}</label>
+      <label><input type="checkbox" checked={allowed} onChange={(e) => onAllow(e.target.checked)} /> {more > 0 ? t('start.checks.allow_partial', { count: more }) : t('start.checks.allow')}</label>
     </section>
   );
 }
