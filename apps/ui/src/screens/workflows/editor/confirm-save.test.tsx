@@ -39,7 +39,7 @@ const button = (name: string | RegExp) => screen.getByRole<HTMLButtonElement>('b
 
 async function editor(): Promise<EditorView> {
   return waitFor(() => {
-    const el = document.querySelector('.code-editor')?.shadowRoot?.querySelector<HTMLElement>('.cm-editor');
+    const el = document.querySelector('[role=tabpanel]:not([hidden]) .code-editor')?.shadowRoot?.querySelector<HTMLElement>('.cm-editor');
     const view = el ? EditorView.findFromDOM(el) : null;
     if (!view) throw new Error('chưa có ô soạn');
     return view;
@@ -125,5 +125,85 @@ describe('Lưu bản chưa được xác nhận (INV-21)', () => {
     await t.user.click(button('Lưu'));
     expect(await screen.findByRole('alertdialog', { name: /Xác nhận và lưu/ })).toBeTruthy();
     expect(t.calls('workflow.save')).toEqual([]);
+  });
+
+  describe('file đổi trên đĩa quanh lúc xác nhận (F05 R8, R10)', () => {
+    const FILE = 'prompts/co-san.md';
+    const box = () => screen.findByRole('region', { name: 'File prompt đã đổi trên đĩa' });
+    const confirm = async (t: Awaited<ReturnType<typeof open>>) => t.user.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Đã đọc, lưu' }));
+    /** Bản chưa xác nhận trỏ sang một file prompt đang có trên đĩa, đã mở và đã sửa. */
+    async function withOpened() {
+      const t = await open({ workflows: { mine: [textOf('goc', false)], files: { [FILE]: 'Có sẵn\n' } }, chosen: { source: 'user', id: 'goc' } });
+      await edit('prompts/goc.md', FILE);
+      await t.user.click(await screen.findByRole('tab', { name: /co-san/ }));
+      await waitFor(async () => expect((await editor()).state.doc.toString()).toBe('Có sẵn\n'));
+      await edit('Có sẵn', 'Của tôi');
+      return t;
+    }
+
+    it.each([['đổi', 'Người khác sửa\n'], ['mất', undefined]] as const)('T-05-38: file prompt đã mở bị %s trên đĩa → báo trước, chưa hỏi xác nhận; chọn xong mới hỏi rồi mới ghi', async (_, now) => {
+      const t = await withOpened();
+      t.fake.mine.files.put(FILE, now);
+      await t.user.click(button('Lưu'));
+      const change = await box();
+      expect(screen.queryByRole('alertdialog')).toBeNull();
+      expect([t.calls('workflow.save'), t.fake.mine.files.text(FILE)]).toEqual([[], now]);
+      await t.user.click(within(change).getByRole('button', { name: 'Giữ chữ của tôi' }));
+      await waitFor(() => expect(screen.queryByRole('region', { name: 'File prompt đã đổi trên đĩa' })).toBeNull());
+      await t.user.click(button('Lưu'));
+      expect((await screen.findByRole('alertdialog')).textContent).toContain('Của tôi');
+      await confirm(t);
+      await waitFor(() => expect(t.fake.mine.files.text(FILE)).toBe('Của tôi\n'));
+    });
+
+    it('T-05-38: file prompt đổi trong lúc hộp xác nhận đang mở → xác nhận xong không ghi đè, báo file đã đổi', async () => {
+      const t = await withOpened();
+      await t.user.click(button('Lưu'));
+      await screen.findByRole('alertdialog');
+      t.fake.mine.files.put(FILE, 'Người khác sửa\n');
+      await confirm(t);
+      await box();
+      expect(screen.queryByRole('alertdialog')).toBeNull();
+      expect(t.fake.mine.files.text(FILE)).toBe('Người khác sửa\n');
+      expect(t.fake.mine.text('goc')?.yaml).not.toContain(FILE);
+      // Giữ chữ của mình thì phải xem và xác nhận lại.
+      await t.user.click(within(await box()).getByRole('button', { name: 'Giữ chữ của tôi' }));
+      await waitFor(() => expect(screen.queryByRole('region', { name: 'File prompt đã đổi trên đĩa' })).toBeNull());
+      await t.user.click(button('Lưu'));
+      expect(await screen.findByRole('alertdialog')).toBeTruthy();
+    });
+
+    it.each(['đổi', 'mất'] as const)('AC-05-13: file workflow vừa %s mà màn chưa kịp biết → bấm Lưu báo trước, chưa hỏi xác nhận', async (how) => {
+      const t = await open({ workflows: { mine: [textOf('goc', false)] }, chosen: { source: 'user', id: 'goc' } });
+      await edit('Bản goc', 'Đang sửa');
+      if (how === 'đổi') t.fake.mine.put('goc', { ...textOf('goc', false), prompts: [{ path: 'prompts/goc.md', text: 'người khác sửa\n' }] });
+      else t.fake.mine.drop('goc');
+      await t.user.click(button('Lưu'));
+      if (how === 'đổi') await screen.findByRole('button', { name: 'Giữ bản đang sửa' });
+      else await screen.findByText(/File của workflow này không còn/);
+      expect(screen.queryByRole('alertdialog')).toBeNull();
+      expect(t.calls('workflow.save')).toEqual([]);
+    });
+
+    it('T-05-38: đĩa đã có đúng chữ sẽ lưu → không báo đổi, hỏi xác nhận rồi lưu được', async () => {
+      const t = await withOpened();
+      t.fake.mine.files.put(FILE, 'Của tôi\n');
+      await t.user.click(button('Lưu'));
+      await confirm(t);
+      await waitFor(() => expect(t.fake.mine.text('goc')?.yaml).toContain(FILE));
+    });
+
+    it('AC-05-13: file workflow đổi trong lúc hộp xác nhận đang mở → xác nhận xong không ghi đè, hỏi giữ bản nào', async () => {
+      const t = await open({ workflows: { mine: [textOf('goc', false)] }, chosen: { source: 'user', id: 'goc' } });
+      await edit('Bản goc', 'Đang sửa');
+      await t.user.click(button('Lưu'));
+      await screen.findByRole('alertdialog');
+      const theirs = { ...textOf('goc', false), prompts: [{ path: 'prompts/goc.md', text: 'người khác sửa\n' }] };
+      t.fake.mine.put('goc', theirs);
+      await confirm(t);
+      expect(await screen.findByRole('button', { name: 'Giữ bản đang sửa' })).toBeTruthy();
+      expect(screen.queryByRole('alertdialog')).toBeNull();
+      expect(t.fake.mine.text('goc')?.prompts).toEqual(theirs.prompts);
+    });
   });
 });
