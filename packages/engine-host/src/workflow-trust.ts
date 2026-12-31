@@ -11,10 +11,12 @@ import { createProjectStore, grantWorkflowTrust, workflowFileTrust, type Workflo
 import { type LayeredCatalog, type PromptBlob, staticNotices, type WorkflowContent, workflowContent, type WorkflowPromptPort } from '@aidev/service-workflow-catalog';
 import type { PreviewPorts } from '@aidev/service-workflow-library';
 import { assertCheckedCommands, type CheckedCommands, commandBlob } from './command-files.ts';
+import { gitConfigReader } from './config.ts';
 import { type PluginSlotDeps, readPlugin } from './plugin-snapshot.ts';
 import { previewBase } from './preview.ts';
 import { engineCatalog, projectWorkflowSource } from './project-workflows.ts';
 import { badSegment } from './prompt-files.ts';
+import { projectRolesReader } from './roles.ts';
 import type { EngineGit } from './runtime.ts';
 
 /**
@@ -36,25 +38,36 @@ export interface WorkflowTrustDeps {
   onError?: ((err: unknown) => void) | undefined;
 }
 
-/** Đọc `prompt_file` và file lệnh của project từ object git. Lỗi git → `read_failed`, không coi như không có file. */
+/** Đọc `prompt_file`, file lệnh và file hướng dẫn của vai trò trong project từ object git. Lỗi git → `read_failed`, không coi như không có file. */
 export function projectPromptPort({ git, db, onError }: WorkflowTrustDeps): WorkflowPromptPort {
   const store = createProjectStore(db);
+  const rolesAt = projectRolesReader({ db }, { config: gitConfigReader(git, (err) => onError?.(err)) });
+  /** `paths`: tên khai → đường dẫn trong repo; null = khai sai. */
+  const blobs = async (projectId: string, sha: string, paths: ReadonlyMap<string, string | null>): Promise<Map<string, PromptBlob>> => {
+    const row = store.getActive(projectId);
+    const wanted = [...new Set([...paths.values()].filter((p) => p !== null))];
+    // File quá trần của cả workflow không đọc nội dung: chỉ cần biết cỡ.
+    const read = row ? await readPathsAt(git.git, row.path, sha, wanted, WORKFLOW_TRUST_LIMITS.promptTotalBytes).catch((err: unknown) => void onError?.(err)) : undefined;
+    const one = (path: string | null): PromptBlob => {
+      if (path === null) return { path, problem: 'invalid_path' };
+      const r = read?.get(path);
+      if (!r) return { path, problem: 'read_failed' };
+      if ('error' in r) return onError?.(r.error), { path, problem: 'read_failed' };
+      if ('problem' in r) return { path, problem: r.problem };
+      return { path, bytes: r.bytes, data: r.data ?? new Uint8Array() };
+    };
+    return new Map([...paths].map(([f, path]) => [f, one(path)]));
+  };
   return {
-    async read(projectId, sha, files) {
-      const paths = new Map(files.map((f) => [f, promptRepoPath(f)]));
-      const row = store.getActive(projectId);
-      const wanted = [...new Set([...paths.values()].filter((p) => p !== null))];
-      // File quá trần của cả workflow không đọc nội dung: chỉ cần biết cỡ.
-      const read = row ? await readPathsAt(git.git, row.path, sha, wanted, WORKFLOW_TRUST_LIMITS.promptTotalBytes).catch((err: unknown) => void onError?.(err)) : undefined;
-      const one = (path: string | null): PromptBlob => {
-        if (path === null) return { path, problem: 'invalid_path' };
-        const r = read?.get(path);
-        if (!r) return { path, problem: 'read_failed' };
-        if ('error' in r) return onError?.(r.error), { path, problem: 'read_failed' };
-        if ('problem' in r) return { path, problem: r.problem };
-        return { path, bytes: r.bytes, data: r.data ?? new Uint8Array() };
-      };
-      return new Map([...paths].map(([f, path]) => [f, one(path)]));
+    read: (projectId, sha, files) => blobs(projectId, sha, new Map(files.map((f) => [f, promptRepoPath(f)]))),
+    async roles(projectId, sha, ids) {
+      const items = (await rolesAt(projectId, sha))?.items ?? [];
+      const files = new Map(ids.flatMap((id) => {
+        const file = items.find((r) => r.id === id)?.instructions;
+        return file === undefined ? [] : [[id, file] as const];
+      }));
+      const read = files.size > 0 ? await blobs(projectId, sha, new Map([...files.values()].map((f) => [f, `${AIDEV_DIR}/${f}`]))) : undefined;
+      return new Map([...files].map(([id, instructions]) => [id, { instructions, blob: read?.get(instructions) ?? { path: null, problem: 'read_failed' as const } }]));
     },
     async commands(projectId, sha, tokens) {
       const row = store.getActive(projectId);
@@ -191,6 +204,7 @@ export function reviewedInfo(
     workflow: c.workflow,
     prompts: c.prompts.map((p) => (p.status === 'complete' ? { ...p, ...review('prompt', p) } : p)),
     ...(c.commands.length > 0 ? { commands: c.commands.map((x) => (x.status === 'complete' ? { ...x, ...review('command', x) } : x)) } : {}),
+    ...(c.roles.length > 0 ? { roles: c.roles.map((r) => (r.status === 'complete' ? { ...r, ...review('role', r) } : r)) } : {}),
     notices: staticNotices(c.workflow).slice(0, PREVIEW_NOTICE_LIMITS.notices),
   };
 }

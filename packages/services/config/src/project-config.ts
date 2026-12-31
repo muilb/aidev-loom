@@ -5,7 +5,7 @@
 // tạo session (02 §3.9b: không âm thầm bỏ một ràng buộc mình không hiểu).
 import {
   ApiFailure, apiError, type ConfigFileError, GuardDefSchema, type GuardDef, type ProjectConfigOutput, type RoleDefinition,
-  type PrConfig, RolesYamlSchema, checkSchemaVersion, resolvePrHost, rolesFromYaml,
+  type PrConfig, ROLES_YAML_MAX, RolesYamlSchema, checkSchemaVersion, resolvePrHost, rolesFromYaml,
 } from '@aidev/contracts';
 import { type ConfigDoc, type ConfigGitPort, configRef, GUARDS_YAML } from '@aidev/service-config-trust';
 import { type TeamConfigProblem, type TeamProjectRef, readTeamConstraints, readTeamDoc } from './team.ts';
@@ -114,7 +114,7 @@ export function parseRoles(doc: ConfigDoc | null, issues: ConfigIssues): ParsedR
     return { items: [], rejected: [] };
   }
   const out: ParsedRoles = { items: [], rejected: [] };
-  for (const [id, entry] of Object.entries(roles).slice(0, 50)) {
+  for (const [id, entry] of Object.entries(roles).slice(0, ROLES_YAML_MAX)) {
     const r = RolesYamlSchema.safeParse({ schema: 'aidev/roles@1', roles: { [id]: entry } });
     if (r.success) out.items.push(...rolesFromYaml(r.data));
     else {
@@ -123,8 +123,8 @@ export function parseRoles(doc: ConfigDoc | null, issues: ConfigIssues): ParsedR
       if (hasInstructions(entry)) out.rejected.push(id);
     }
   }
-  if (Object.keys(roles).length > 50) issues.add(ROLES_YAML, ['roles'], 'Quá 50 vai trò');
-  out.rejected.push(...Object.entries(roles).slice(50).flatMap(([id, entry]) => (hasInstructions(entry) ? [id] : [])));
+  if (Object.keys(roles).length > ROLES_YAML_MAX) issues.add(ROLES_YAML, ['roles'], `Quá ${ROLES_YAML_MAX} vai trò`);
+  out.rejected.push(...Object.entries(roles).slice(ROLES_YAML_MAX).flatMap(([id, entry]) => (hasInstructions(entry) ? [id] : [])));
   return out;
 }
 

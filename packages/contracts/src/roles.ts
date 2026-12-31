@@ -35,6 +35,9 @@ export function roleLabelText(label: RoleLabel, language: string): string {
 
 const label = RoleLabelSchema;
 const description = z.string().max(500);
+/** Số vai trò tối đa đọc từ một `.aidev/roles.yaml`. */
+export const ROLES_YAML_MAX = 50;
+
 /**
  * File hướng dẫn của vai trò (F12 R6d), tính từ `.aidev/`: file `.md` dưới `roles/`. Không có đoạn `.` / `..`, `\\`, ký tự điều khiển hay
  * ký tự ẩn, để đường dẫn hiện ở màn tin cậy đúng là file được đọc.
