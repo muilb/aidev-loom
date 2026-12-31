@@ -90,6 +90,11 @@ thay bằng câu trả lời có sẵn. Mở file prompt đang có trên đĩa: 
 luận, đồng ý chạy `check`; PR có commit mới ngay trước lúc bấm thì phải xem và đồng ý lại; review xong hiện nhận xét ở tab Kiểm tra; "Chạy lại"
 mở đúng PR đó. Không có ảnh chuẩn.
 
+## "Nhờ AI review" từ thẻ — T-10-62 (`team-board-ask-ai.e2e.ts`)
+
+Trạm thật và `gh` giả: thẻ có link PR và một bình luận, bấm nút trên thẻ thì hộp Session mới có đủ PR, nội dung thẻ và bình luận; session xong
+mà thẻ trên trạm không đổi (AC-17-62). Không có ảnh chuẩn.
+
 ## Đăng nhận xét lên PR và phía người viết — T-10-66 (`pr-review-post.e2e.ts`)
 
 Đủ một vòng với `gh` giả: `implement` mở PR, một session khác review PR đó, xem trước rồi đăng một nhận xét; nhận xét thứ hai GitHub đã nhận

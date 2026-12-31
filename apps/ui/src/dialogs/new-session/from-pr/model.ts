@@ -4,6 +4,8 @@ import { hiddenCount } from '../../../components/hidden-chars.ts';
 
 /** Workflow chọn sẵn ở lần đầu; các lần sau là workflow dùng gần nhất cho PR. */
 export const FIRST_PR_WORKFLOW = 'review-pr';
+/** Số PR ở cuối link. */
+export const prNumberOf = (prUrl: string): number => Number(/(\d+)\/?$/.exec(prUrl)?.[1]);
 export const PR_WORKFLOW_KEY = 'aidev.newSession.prWorkflow';
 
 /** Tiện ích trên máy này, không phải cài đặt: mọi lỗi lưu trữ được bỏ qua. */

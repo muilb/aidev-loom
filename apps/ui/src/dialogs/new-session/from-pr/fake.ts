@@ -1,5 +1,5 @@
 // PR đang mở giả cho hộp Session mới (dev, test; T-10-59). Engine thật: `service-pr-review` (T-10-58).
-import { type ApiInput, type ApiName, type ApiOutput, type PrOpenItem, type PrSource, type PrSourceError, type WorkflowSummary } from '@aidev/contracts';
+import { ApiFailure, apiError, type ApiInput, type ApiName, type ApiOutput, type PrOpenItem, type PrSource, type PrSourceError, type WorkflowSummary } from '@aidev/contracts';
 
 export const FAKE_PR_REPO = 'https://github.com/acme/web/pull';
 const T0 = Date.UTC(2026, 11, 30, 2);
@@ -39,16 +39,21 @@ export interface FakePrs {
   openError?: PrSourceError;
   /** Nội dung của từng PR; vắng = dựng từ danh sách. Test đổi bản trả về giữa hai lần đọc. */
   source?(item: PrOpenItem): PrSource | PrSourceError;
+  /** Thẻ trên trạm; `null` = không còn "Chờ review" với PR này. */
+  card?(cardId: string): PrSource['card'];
 }
 
 type Handlers = { [N in Extract<ApiName, 'pr.open' | 'pr.source'>]: (input: ApiInput<N>) => ApiOutput<N> };
 
-export function createFakePrs({ items = FAKE_OPEN_PRS, openError, source = (i) => fakePrSource(i) }: FakePrs = {}): Handlers {
+export function createFakePrs({ items = FAKE_OPEN_PRS, openError, source = (i) => fakePrSource(i), card = () => null }: FakePrs = {}): Handlers {
   return {
     'pr.open': () => (openError ? { ok: false, error: openError } : { ok: true, items: [...items], more: false }),
-    'pr.source': ({ prUrl }) => {
+    'pr.source': ({ prUrl, cardId }) => {
       const item = items.find((i) => i.prUrl === prUrl);
-      const got = item ? source(item) : 'no_access';
+      const read = item ? source(item) : 'no_access';
+      const onCard = cardId === undefined || typeof read === 'string' ? null : card(cardId);
+      if (cardId !== undefined && typeof read !== 'string' && !onCard) throw new ApiFailure(apiError('not_found', 'Không có thẻ', { reason: 'no_card' }));
+      const got = typeof read === 'string' ? read : { ...read, card: onCard ?? read.card };
       // Đủ để hai bản khác nhau có mã khác nhau; engine thật băm SHA-256.
       return typeof got === 'string' ? { ok: false, error: got } : { ok: true, source: got, contentHash: [...JSON.stringify(got)].reduce((h, c) => (h * 31 + c.charCodeAt(0)) % 2 ** 40, 7).toString(16).padStart(64, '0') };
     },

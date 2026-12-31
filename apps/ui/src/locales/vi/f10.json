@@ -111,7 +111,8 @@
     "offline": "Không kết nối được tới GitHub.",
     "rate_limited": "Đã hết lượt gọi GitHub, app sẽ đọc lại sau.",
     "failed": "Lần đọc PR gần nhất bị lỗi.",
-    "other_repo": "Link không phải PR của repo này."
+    "other_repo": "Link không phải PR của repo này.",
+    "card": "Không đọc được thẻ, hoặc thẻ không còn \"Chờ review\" với PR này. Đóng hộp này, xem lại thẻ rồi thử lại."
   },
   "result": {
     "head": "PR #{{number}}, xem ở commit {{sha}}",

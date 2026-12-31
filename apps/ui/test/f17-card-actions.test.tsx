@@ -2,11 +2,14 @@
 // Nút trên thẻ cho việc tự làm và review (F17 R19, R21, R22, R26; T-17-23), trong app thật với engine giả. Người dùng máy này là An.
 import type { Card, ClaimView } from '@aidev/contracts';
 import { cleanup, screen, waitFor, within } from '@testing-library/react';
-import { afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { defaultFakeBoard, FAKE_MEMBERS, fakeCard, fakeClaim, fakeId } from '../src/screens/board/fake-data.ts';
+import { FAKE_PR_REPO, createFakePrs } from '../src/dialogs/new-session/from-pr/fake.ts';
 import { openBoard, WEB } from './f17-board-helpers.tsx';
 import { installDomStubs } from './shell/helpers.tsx';
 
+// Hộp Session mới nhớ workflow dùng cho PR lần trước.
+beforeEach(() => localStorage.clear());
 beforeAll(installDomStubs);
 afterEach(cleanup);
 
@@ -96,5 +99,44 @@ describe('nút trên thẻ', () => {
     await user.click(click('Xác nhận xong', screen.getByRole('dialog')));
     await waitFor(() => expect(names()).toEqual(['×', 'Gửi']));
     expect(sent('board.card.review')).toEqual([{ ...at(), verdict: 'done', confirmed: true }]);
+  });
+
+  describe('AC-17-62: "Nhờ AI review"', () => {
+    const PR12 = `${FAKE_PR_REPO}/12`;
+    const CARD = fakeId('C', 30);
+    const card = { title: 'Thẻ thử', request: 'Làm theo mô tả.', criteria: ['Test đạt'], rework: [], comments: [{ id: fakeId('T', 1), author: 'Bình', at: 1, text: 'Xem cả phần thuế' }] };
+    async function openReview(onCard: typeof card | null = card) {
+      const r = await openCard({ state: 'review', assigneeId: an, prUrl: PR12 });
+      for (const [name, handler] of Object.entries(createFakePrs({ card: (id) => (id === CARD ? onCard : null) }))) r.engine.handle(name as 'pr.source', handler as never);
+      await r.user.click(click('Nhờ AI review'));
+      return { ...r, box: await screen.findByRole('dialog', { name: 'Session mới' }) };
+    }
+
+    it('người phụ trách bấm → hộp Session mới có PR, workflow, yêu cầu, chữ của thẻ và bình luận; bắt đầu gửi mã thẻ, không gửi lệnh nào cho trạm', async () => {
+      const { user, sent, engine, box } = await openReview();
+      const text = await within(box).findByRole('group', { name: 'Agent sẽ nhận' });
+      for (const part of ['Làm theo mô tả.', 'Test đạt', 'Xem cả phần thuế', 'by "Bình"']) expect(text.textContent).toContain(part);
+      expect(within(box).getByRole<HTMLTextAreaElement>('textbox', { name: /^Yêu cầu/ }).value).toBe('Review PR #12');
+      expect((await within(box).findByRole<HTMLInputElement>('radio', { name: /^Review PR/ })).checked).toBe(true);
+      const start = within(box).getByRole('button', { name: /Bắt đầu/ });
+      await waitFor(() => expect(start.getAttribute('aria-disabled')).toBe('false'));
+      await user.click(start);
+      await waitFor(() => expect(sent('session.create')).toMatchObject([{ projectId: WEB, workflowId: 'review-pr', request: 'Review PR #12', fromPr: { prUrl: PR12, cardId: CARD } }]));
+      expect(engine.calls.filter((c) => c.name.startsWith('board.card.'))).toEqual([]);
+    });
+
+    it('chọn PR khác trong hộp → không gửi nội dung thẻ nữa', async () => {
+      const { user, sent, box } = await openReview();
+      await user.click(await within(box).findByRole('button', { name: 'Chọn PR khác' }));
+      await user.click(await within(box).findByRole('button', { name: /#11/ }));
+      await waitFor(() => expect(within(box).getByRole('group', { name: 'Agent sẽ nhận' }).textContent).not.toContain('Xem cả phần thuế'));
+      expect(sent('pr.source').at(-1)).toEqual({ projectId: WEB, prUrl: `${FAKE_PR_REPO}/11` });
+    });
+
+    it('thẻ vừa rời "Chờ review" → báo về thẻ, không bắt đầu được', async () => {
+      const { box } = await openReview(null);
+      expect((await within(box).findByRole('alert')).textContent).toContain('thẻ không còn "Chờ review"');
+      expect(within(box).getByRole('button', { name: /Bắt đầu/ }).getAttribute('aria-disabled')).toBe('true');
+    });
   });
 });
