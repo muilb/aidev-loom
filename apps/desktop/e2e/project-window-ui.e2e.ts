@@ -8,7 +8,6 @@ import { MAIN, type Registered, close, icon, openProject, projectPage, register,
 test.describe.configure({ timeout: 180_000 });
 test.afterAll(cleanupTmp);
 
-
 test('AC-16-19, AC-16-20, AC-16-23, AC-16-25: mở từ menu cây, làm việc hai cửa sổ, mở lại đúng chỗ', async () => {
   const info = test.info();
   const home = tmp('aidev e2e cua so ui ');
