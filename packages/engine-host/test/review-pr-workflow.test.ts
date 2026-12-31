@@ -11,7 +11,7 @@ const DIR = builtInWorkflowsDir({ isPackaged: false, resourcesPath: '' }) as str
 
 function reviewPr(): Workflow {
   const said: string[] = [];
-  const cat = loadCatalog(yamlWorkflowSource(DIR, (e) => said.push(String(e)), []).builtIns(), (f, r) => said.push(`${f}: ${r}`), (f, m) => said.push(`${f}: ${m}`));
+  const cat = loadCatalog(yamlWorkflowSource(DIR, (e) => said.push(String(e))).builtIns(), (f, r) => said.push(`${f}: ${r}`), (f, m) => said.push(`${f}: ${m}`));
   expect(said).toEqual([]);
   return cat.get('review-pr')?.workflow as Workflow;
 }

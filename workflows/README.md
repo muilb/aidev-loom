@@ -2,8 +2,6 @@
 
 Workflow built-in (YAML) + prompt mẫu (01 §3): `chat` (F04), `implement` (02 §3.1, workflow mẫu của Phase 2), `implement-review` (F07, Phase 3) và `review-pr` (F10 R17–R20, Phase 3). Prompt của bước `agent` và tiêu chí của bước `review` nằm trong `prompts/`, tính từ thư mục này (F05 R6). Bản cài đóng `*.yaml` và `prompts/**/*.md` (`apps/desktop/build/electron-builder.yml`).
 
-`HIDDEN_BUILTIN_WORKFLOWS` ở `packages/engine-host/src/workflows.ts` là danh sách file tạm ẩn khỏi catalog; hiện không có file nào.
-
 ## Dùng `implement-review`
 
 Như `implement`, thêm một model khác đọc lại thay đổi sau khi check xanh và trước khi bạn duyệt.

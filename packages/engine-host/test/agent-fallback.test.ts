@@ -28,7 +28,7 @@ function boot() {
   const errors: unknown[] = [];
   const engine = startEngine({
     aidevHome: tempHome(), keyring: { activeKeyId: 'k1', keys: [{ id: 'k1', keyHex: randomBytes(32).toString('hex') }] }, dbFile: ':memory:', providers,
-    workflowsDir: wfDir, hiddenWorkflows: [], onError: (e) => errors.push(e),
+    workflowsDir: wfDir, onError: (e) => errors.push(e),
   });
   engines.push(engine);
   let seq = 0;
