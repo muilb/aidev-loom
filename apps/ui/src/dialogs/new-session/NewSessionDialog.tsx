@@ -12,7 +12,7 @@ import { useId, useState, type FormEvent, type KeyboardEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { DialogShell } from '../../components/DialogFrame.tsx';
 import { toApiError } from '../../engine/transport.ts';
-import { useDraftState, type Draft } from './draft.ts';
+import { useDraftState, useUnsentMark, type Draft } from './draft.ts';
 import { DIALOG_SCOPES, REQUEST_MENTION_ID, ProjectSelect, RequestField, TitleField, WorkflowPicker } from './fields.tsx';
 import { Actions } from './Actions.tsx';
 import { useStartGate } from './gate.ts';
@@ -122,6 +122,7 @@ function NewSessionForm({ projectId: projectProp, projectLocked, workflowId: wor
     data: d, draft, valid: v?.ok === true, params: validParams(wf, params.values), creating: pending, changed: error?.reason === WORKFLOW_CHANGED,
     request: { accepts: wf !== undefined && mode !== 'none', isChat, copied },
   });
+  useUnsentMark(draft, { request: requestProp ?? '', files: copied });
   const { requestError, paramErrors } = shownErrors(v, error, { attempted, request, touched: params.touched });
 
   function submit() {
