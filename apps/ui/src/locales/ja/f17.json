@@ -419,6 +419,7 @@
   "history": {
     "create": "タスクを作成",
     "update": "タスクを編集",
+    "aiCriteria": "完了条件は AI の提案で、{{name}} が採用",
     "move": "タスクを移動",
     "order": "順序を変更",
     "comment": "コメント",
