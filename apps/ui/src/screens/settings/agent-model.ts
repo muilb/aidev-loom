@@ -1,6 +1,7 @@
 // Logic thuần của Settings › Agent (F12 R5, R6; 01 §3.3): lọc provider / model theo năng lực vai trò, trạng thái từng dòng.
 import { ROLE_REQUIREMENTS, type AgentRef, type AgentRole, type AppSettings, type ProviderStatus, type RoleAssignment } from '@aidev/contracts';
 import { hashKey } from '@tanstack/react-query';
+import { tKey } from '../../i18n/keys.ts';
 
 export type ReadScope = AppSettings['security']['readScope'];
 
@@ -67,4 +68,11 @@ export function assignmentToSave(chain: AgentRef[] | null, current: RoleAssignme
   const { chain: _saved, ...options } = current ?? {};
   if (chain === null || (Object.keys(options).length === 0 && hashKey(chain) === hashKey(defaults))) return null;
   return { ...options, chain };
+}
+
+/** Lời nhắc khi danh sách model đang hiện chưa chắc đúng (F12 R6): đang đọc, đang đọc lại, hay đọc lại bị lỗi. */
+export function modelsHint(p: ProviderStatus | undefined): string | undefined {
+  const old = (p?.models.length ?? 0) > 0;
+  if (p?.modelsPending) return old ? tKey('f12:agentSettings.modelsRereading') : tKey('f12:agentSettings.modelsReading');
+  return old && p?.modelsError ? tKey('f12:agentSettings.modelsNotReread') : undefined;
 }
