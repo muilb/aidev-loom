@@ -17,7 +17,7 @@ describe('workflow.repoSources, workflow.repoOutline', () => {
 
   it('một lần đọc tối đa 60 file, không lặp', () => {
     const paths = (n: number) => Array.from({ length: n }, (_, i) => `docs/${i}.md`);
-    const pick = (list: string[]) => input('workflow.repoOutline', { projectId: 'p1', paths: list });
+    const pick = (list: string[]) => input('workflow.repoOutline', { projectId: '01HZZZZZZZZZZZZZZZZZZZZZZZ', paths: list });
     expect([[], paths(60), paths(61), ['a.md', 'a.md']].map(pick)).toEqual([false, true, false, false]);
   });
 
