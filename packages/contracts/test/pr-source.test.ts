@@ -1,7 +1,7 @@
 // Bắt đầu session từ một PR: khai báo và chữ gửi cho agent (F10 R17–R20; T-10-55).
 import { describe, expect, it } from 'vitest';
 import {
-  FromPrInputSchema, pinConfigSha, pinStartSha, PR_SOURCE_LIMITS, type PrSource, prSourceHashInput, prSourceItemId, PrSourceSchema, prSourceText, redactSecrets, SessionCreateInputSchema, WorkspacePinSchema,
+  FromPrInputSchema, pinConfigSha, pinStartSha, prFilesComplete, PR_SOURCE_LIMITS, type PrSource, prSourceHashInput, prSourceItemId, PrSourceSchema, prSourceText, redactSecrets, SessionCreateInputSchema, WorkspacePinSchema,
 } from '../src/index.ts';
 
 const AT = Date.UTC(2026, 11, 31, 2, 3);
@@ -18,6 +18,12 @@ const card = (extra: Partial<NonNullable<PrSource['card']>> = {}): NonNullable<P
 const source = (extra: Partial<PrSource> = {}): PrSource => PrSourceSchema.parse({
   prUrl: url, number: 12, title: 'Kiểm email', author: 'an', bot: false, draft: false, fork: false, description: 'Thêm phép kiểm.', headSha: 'a'.repeat(40), targetBranch: 'main',
   commits: 2, changedFiles: 3, files: ['src/a.ts'], submodules: false, lfs: false, feedback: [], hasOlder: false, skipped: 0, card: null, ...extra,
+});
+
+it('R20, R8b: danh sách file đủ hay chưa; quá trần thì khuôn không nhận', () => {
+  const files = (n: number) => Array.from({ length: n }, (_, i) => `src/${i}.ts`);
+  expect([[1000, 1000], [1000, 1001], [0, 0], [0, 1]].map(([n = 0, changedFiles = 0]) => prFilesComplete(source({ files: files(n), changedFiles })))).toEqual([true, false, true, false]);
+  expect(PrSourceSchema.safeParse({ ...source(), files: files(PR_SOURCE_LIMITS.files + 1), changedFiles: 1001 }).success).toBe(false);
 });
 
 describe('AC-10-49: file chữ của PR', () => {

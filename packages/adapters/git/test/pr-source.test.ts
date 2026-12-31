@@ -1,5 +1,5 @@
 // T-10-56 (F10 R17, R19; ADR-036): đọc PR để bắt đầu session bằng `gh` giả. Dữ liệu theo đúng dạng GitHub trả cho hai truy vấn.
-import type { ProcessResult } from '@aidev/contracts';
+import { prFilesComplete, type ProcessResult } from '@aidev/contracts';
 import { describe, expect, it } from 'vitest';
 import { type GhClient, readOpenPrs, readPrSource } from '../src/index.ts';
 
@@ -8,9 +8,10 @@ const URL_PR = 'https://github.com/team/app/pull/7';
 const user = (login: string) => ({ __typename: 'User', login });
 const at = (minute: number) => new Date(Date.UTC(2026, 11, 30, 1, minute)).toISOString();
 const page = <T>(nodes: T[], hasPreviousPage = false) => ({ pageInfo: { hasPreviousPage }, nodes });
+const filesPage = (paths: string[], endCursor: string | null = null) => ({ pageInfo: { endCursor, hasNextPage: endCursor !== null }, nodes: paths.map((path) => ({ path })) });
 const HEAD = { number: 7, title: 'Kiểm email', isDraft: false, isCrossRepository: false, author: user('an'), updatedAt: at(50) };
 const PR = {
-  ...HEAD, state: 'OPEN', headRefName: 'nhanh', headRefOid: 'a'.repeat(40), body: 'Mô tả', baseRefName: 'phat-hanh', changedFiles: 3, files: { nodes: [{ path: 'src/a.ts' }] },
+  ...HEAD, state: 'OPEN', headRefName: 'nhanh', headRefOid: 'a'.repeat(40), body: 'Mô tả', baseRefName: 'phat-hanh', changedFiles: 3, files: filesPage(['src/a.ts']),
   commits: { totalCount: 2 },
   latestOpinionatedReviews: { nodes: [] }, reviews: page<unknown>([]), comments: page<unknown>([]), reviewThreads: page<unknown>([]),
 };
@@ -69,8 +70,33 @@ describe('adapters/git — đọc PR để bắt đầu session (T-10-56)', () =
       return r.ok ? [r.source.submodules, r.source.lfs, r.source.files] : r;
     };
     expect(await read({ submodules: { __typename: 'Blob' }, attributes: { text: '*.bin filter=lfs diff=lfs\n' } })).toEqual([true, true, []]);
-    expect(await read({ submodules: null, attributes: { text: '*.txt text\n' } }, { nodes: [{ path: `a/${KEY}` }] })).toEqual([false, false, ['a/[REDACTED]']]);
-    expect(await read({ submodules: null, attributes: null }, { nodes: [{ path: 'src/a.ts' }] })).toEqual([false, false, ['src/a.ts']]);
+    expect(await read({ submodules: null, attributes: { text: '*.txt text\n' } }, filesPage([`a/${KEY}`]))).toEqual([false, false, ['a/[REDACTED]']]);
+    expect(await read({ submodules: null, attributes: null }, filesPage(['src/a.ts']))).toEqual([false, false, ['src/a.ts']]);
+  });
+
+  it('T-10-70: đọc hết file theo lượt 100, tới trần 1 000; PR có commit mới giữa chừng hoặc một lượt lỗi thì không trả danh sách thiếu', async () => {
+    const read = async (total: number, broken: { from: number; answer: Partial<ProcessResult> } | null = null, movedAt = Infinity) => {
+      const afters: string[] = [];
+      const gh: GhClient = { run: async (_cwd, _args, o) => {
+        const { query, variables } = JSON.parse(o?.stdin ?? '{}') as { query: string; variables: { after?: string } };
+        const from = Number(variables.after ?? 0);
+        const base: ProcessResult = { outcome: 'exited', exitCode: 0, stdout: '', stderr: '', truncated: false, durationMs: 1, treeKill: 'job-object' };
+        if (query.includes('object(expression:')) return { ...base, stdout: JSON.stringify({ data: { repository: { submodules: null, attributes: null } } }) };
+        if (variables.after !== undefined) afters.push(variables.after);
+        if (broken && from >= broken.from) return { ...base, ...broken.answer };
+        const to = Math.min(total, from + 100);
+        const files = filesPage(Array.from({ length: to - from }, (_, i) => `f${from + i}`), to < total ? String(to) : null);
+        return { ...base, stdout: JSON.stringify({ data: { repository: { pullRequest: { ...PR, changedFiles: total, headRefOid: (from >= movedAt ? 'b' : 'a').repeat(40), files } } } }) };
+      } };
+      const r = await readPrSource(gh, { repo: '/r', prUrl: URL_PR, remoteUrl: REMOTE });
+      return [r.ok ? [r.source.files.length, r.source.files.at(-1), prFilesComplete(r.source)] : r.error, afters.length];
+    };
+    expect(await read(100)).toEqual([[100, 'f99', true], 0]);
+    expect(await read(250)).toEqual([[250, 'f249', true], 2]);
+    expect(await read(1000)).toEqual([[1000, 'f999', true], 9]);
+    expect(await read(1001)).toEqual([[1000, 'f999', false], 9]);
+    expect(await read(250, null, 200)).toEqual(['failed', 2]);
+    expect(await read(250, { from: 100, answer: { exitCode: 1, stderr: 'API rate limit exceeded' } })).toEqual(['rate_limited', 1]);
   });
 
   it('AC-10-50 (phần đọc): khoá trong tiêu đề, mô tả, góp ý bị che trước khi trả', async () => {

@@ -10,7 +10,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { _electron as electron, expect, test } from '@playwright/test';
 import type { ElectronApplication, Page } from '@playwright/test';
-import { useWideLayout } from './packaged.ts';
+import { reopen, useWideLayout } from './packaged.ts';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const EXE = process.env['AIDEV_E2E_EXE'] ?? path.join(ROOT, 'release', 'e2e', 'win-unpacked', 'aidev.exe');
@@ -71,8 +71,7 @@ async function prepare(win: Page, repo: string): Promise<string> {
   const { project } = await call<{ project: { id: string } }>(win, 'project.register', { path: repo });
   const info = await call<{ configSha: string; commandsHash: string }>(win, 'project.trustInfo', { projectId: project.id });
   await call(win, 'project.trust', { projectId: project.id, configSha: info.configSha, commandsHash: info.commandsHash });
-  await win.reload();
-  await expect(win.locator('html')).toHaveAttribute('lang', 'vi');
+  await reopen(win, 'vi');
   return project.id;
 }
 
