@@ -1,6 +1,6 @@
 // Chỗ gắn cho màn bên ngoài đọc khối app hiểu được trong câu trả lời của agent (thẻ nháp F17 R43, gợi ý sprint F17 R49). Hội thoại không biết gì về
 // các màn đó: mỗi loại khối là một bộ đọc, đưa vào qua `ReplyReadersContext`. Không có bộ đọc nào thì khối chỉ là chữ.
-import type { TranscriptEntry } from '@aidev/contracts';
+import { splitDraftMessage, type TranscriptEntry } from '@aidev/contracts';
 import { createContext, type ReactNode } from 'react';
 import type { TranscriptRow } from './model.ts';
 
@@ -27,6 +27,10 @@ export interface ReplyReader {
 export const ReplyReadersContext = createContext<readonly ReplyReader[]>([]);
 
 export const replyText = (e: TranscriptEntry): string => (e.item.type === 'text' ? e.item.text : '');
+
+/** Đọc sau tin có phần kèm loại `kind`, kể cả các tin người dùng nhắn tiếp bằng nút "Gửi", tới khi có tin kèm loại khác. */
+export const askedWith = (kind: NonNullable<ReturnType<typeof splitDraftMessage>>['kind']): ReplyReader['asked'] =>
+  (message, before) => (splitDraftMessage(message)?.kind ?? (before ? kind : null)) === kind;
 
 /** Lượt chạy lại sau khi app tắt giữa chừng vẫn thuộc tin trước đó. */
 function repliesFor({ asked }: ReplyReader, entries: readonly TranscriptEntry[]): { replies: TranscriptEntry[][]; pending: boolean } {

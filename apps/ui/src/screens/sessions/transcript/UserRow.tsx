@@ -1,14 +1,15 @@
 // Tin của người dùng. Tin "Soạn thẻ" (F04 R11) và "Nhờ AI gợi ý" (F17 R49) hiện câu người dùng gõ; phần app gửi kèm gập sau nhãn, bấm nhãn thì xem trọn.
-import { splitDraftMessage } from '@aidev/contracts';
+import { type AttachmentRef, splitDraftMessage } from '@aidev/contracts';
 import { useId, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { SentAttachments } from '../../../components/attachments/index.ts';
 
 const LABELS = {
   'draft-cards': { tag: 'transcript.draftTag', implied: 'transcript.draftImplied' },
   'sprint-suggestion': { tag: 'transcript.suggestTag', implied: 'transcript.suggestImplied' },
 } as const;
 
-export function UserRow({ text }: { text: string }) {
+export function UserRow({ text, attachments }: { text: string; attachments?: readonly AttachmentRef[] | undefined }) {
   const { t } = useTranslation('f03');
   const id = useId();
   const [open, setOpen] = useState(false);
@@ -29,6 +30,7 @@ export function UserRow({ text }: { text: string }) {
           )}
         </>
       )}
+      {attachments && <SentAttachments files={attachments} />}
     </div>
   );
 }

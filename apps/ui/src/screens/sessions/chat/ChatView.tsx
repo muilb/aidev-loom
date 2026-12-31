@@ -23,6 +23,7 @@ import { Composer } from './Composer.tsx';
 import { needsResume, ResumePrompt } from './ResumePrompt.tsx';
 import { useOutgoing } from './useOutgoing.ts';
 import { useAgentSwitch } from './useAgentSwitch.ts';
+import { useChatAttachments } from './useChatAttachments.ts';
 import { RunWorkflowButton } from './RunWorkflowButton.tsx';
 import './chat.css';
 
@@ -85,6 +86,8 @@ const NO_READERS: readonly ReplyReader[] = [];
 function ChatBody({ session, draft, readers = NO_READERS }: { session: SessionDetail; draft?: DraftComposer; readers?: readonly ReplyReader[] }) {
   const agentSwitch = useAgentSwitch(session.id);
   const { outgoing, send } = useOutgoing(session.id, agentSwitch.settled);
+  const files = useChatAttachments(session, agentSwitch.status.kind === 'switching' ? agentSwitch.status.to : session.agent);
+  const { copy } = files.attachments;
   const canSend = chatCanSend(session);
   const [opened, setOpened] = useState<OpenedDrafts | null>(null);
   const returnTo = useRef<DraftSource | null>(null);
@@ -104,13 +107,13 @@ function ChatBody({ session, draft, readers = NO_READERS }: { session: SessionDe
         <div className="ch-transcript">
           <DraftActionsContext value={actions}>
             <ReplyReadersContext value={readers}>
-              <ConversationTab sessionId={session.id} session={session} outgoing={outgoing} />
+              <ConversationTab sessionId={session.id} session={session} outgoing={outgoing} onReattach={(refs) => refs.forEach(copy)} />
             </ReplyReadersContext>
           </DraftActionsContext>
         </div>
         {needsBudgetAnswer(session) && <BudgetPrompt session={session} />}
         {needsResume(session) && <ResumePrompt session={session} ready={agentSwitch.settled} />}
-        <Composer send={send} canSend={canSend} projectId={session.projectId} {...(draft ? { draft } : {})} agent={<AgentPicker session={session} agentSwitch={agentSwitch} />} />
+        <Composer sessionId={session.id} send={send} files={files} canSend={canSend} projectId={session.projectId} {...(draft ? { draft } : {})} agent={<AgentPicker session={session} agentSwitch={agentSwitch} />} />
       </div>
     </div>
   );
@@ -120,7 +123,7 @@ function ChatBody({ session, draft, readers = NO_READERS }: { session: SessionDe
 export function ChatPane({ sessionId }: { sessionId: Id }) {
   const { t } = useTranslation('f04');
   const q = useSessionDetail(sessionId);
-  if (q.data && q.data.id === sessionId) return <ChatView session={q.data} />;
+  if (q.data && q.data.id === sessionId) return <ChatView key={sessionId} session={q.data} />;
   if (q.error) return <p role="alert">{t('loadFailed', { code: toApiError(q.error).code })}</p>;
   return <p role="status">{t('common:status.loading')}</p>;
 }

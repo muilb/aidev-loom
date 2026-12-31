@@ -222,22 +222,29 @@ it('đang có bản sao mà bảng mới sai dạng → vẫn xem bản cũ, ch�
   const t = await setup({ ...board([]), epoch: 'hỏng' });
   t.env.db.prepare('INSERT INTO board_cache VALUES (?, ?, 5, ?, 1)').run(LOCAL, EPOCH, JSON.stringify(board([card(1)])));
   let clock = 1_700_000_000_000;
+  /** Bắt đầu một thẻ không có: lệnh này đợi xong lượt tải đang chạy, còn trong giờ chờ thì không gọi trạm. Trạm nhận được lượt tải chưa có nghĩa là app đã biết nó hỏng. */
+  const settled = () => t.env.callError('board.card.start', { projectId: LOCAL, cardId: ID, expectedRev: 1 });
   const loadsAfter = async (ms: number) => {
     t.env.setNow((clock += ms));
     expect(await t.titles()).toEqual(['Việc 1']);
-    await new Promise((ok) => setTimeout(ok, 80));
+    await settled();
     return t.loads();
   };
   expect([await loadsAfter(0), await loadsAfter(59_000), await loadsAfter(1000), await loadsAfter(60_000), await loadsAfter(60_000)]).toEqual([1, 1, 2, 2, 3]);
   // Kết nối mới, hoặc đã tải được một lần: chờ lại từ đầu.
   await t.env.call('board.confirmCert', { address: t.s.address, fingerprint: t.s.cert.fingerprint });
   await vi.waitFor(() => expect(t.loads()).toBe(4), { timeout: 10_000 });
+  await settled();
   t.s.board = board([card(1)]);
-  expect(await loadsAfter(60_000)).toBe(5);
+  // Lượt này tải được, app nghe luôn. Chưa nghe mà gọi `settled` thì app tải thêm một lượt để giữ thẻ.
+  t.env.setNow((clock += 60_000));
+  await t.titles();
   await t.listening();
+  expect(t.loads()).toBe(5);
   t.s.board = { ...board([]), epoch: 'hỏng' };
   t.s.streams.splice(0).forEach((r) => r.end());
   await vi.waitFor(() => expect(t.loads()).toBe(6), { timeout: 4000 });
+  await settled();
   expect(await loadsAfter(60_000)).toBe(7);
 });
 

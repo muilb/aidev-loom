@@ -76,7 +76,7 @@ test('F05 R1, R2, AC-05-09: màn Workflows hiện nhóm built-in và project, "g
 
     // Cặp ghi đè: nhãn "ghi đè" ở cả hai dòng, bản project dùng thay, bản built-in bị che.
     const projImpl = project.getByRole('button', { name: new RegExp(OVERRIDE_TITLE.replace(/[()]/g, '\\$&')) });
-    const builtInImpl = builtIn.getByRole('button', { name: new RegExp(`^${BUILT_IN_TITLE}`) });
+    const builtInImpl = builtIn.getByRole('button', { name: new RegExp(`^${BUILT_IN_TITLE}(?!,)`) });
     await expect(projImpl).toContainText('ghi đè');
     await expect(projImpl).toContainText('Dùng thay bản built-in cùng id.');
     await expect(builtInImpl).toContainText('ghi đè');

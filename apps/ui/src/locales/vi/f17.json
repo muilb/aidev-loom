@@ -655,6 +655,84 @@
     "unlink": "Máy này đang giữ {{count}} thẻ \"Đang làm\" của project này. Bỏ ghép rồi thì session vẫn chạy nhưng máy này không xem và không trả lại thẻ được nữa.",
     "unknown": "Chưa đếm được hết thẻ máy này giữ."
   },
+  "table": {
+    "open": "Dán bảng hoặc mở file",
+    "title": "Dán bảng hoặc mở file",
+    "matchTitle": "Ghép cột vào thẻ",
+    "intro": "Mỗi hàng thành một thẻ nháp để bạn xem lại. Chưa có gì lên bảng cho tới khi bạn bấm tạo.",
+    "paste": "Bảng",
+    "pasteHint": "Dán ô chép từ Excel, bảng hoặc danh sách Markdown, hay nội dung CSV.",
+    "next": "Tiếp tục",
+    "openFile": "Mở file CSV hoặc Markdown",
+    "back": "Đổi bảng khác",
+    "backToMatch": "Quay lại ghép cột",
+    "fileName": "File: {{name}}",
+    "file": {
+      "utf16": "App không đọc được file này. Mở bằng Excel rồi lưu lại dạng \"CSV UTF-8\".",
+      "not_text": "Đây không phải file chữ. File Excel hay Word thì chép bảng rồi dán vào đây.",
+      "too_big": "File quá lớn. Chia nhỏ rồi mở lại.",
+      "unreadable": "Không đọc được file. Kiểm tra file còn đó và không bị khoá, rồi mở lại."
+    },
+    "encoding": "Bảng mã",
+    "encodings": {
+      "utf-8": "UTF-8",
+      "shift_jis": "Shift-JIS (tiếng Nhật)"
+    },
+    "damaged": "Có ký tự không đọc được, hiện thành \"�\". Thử chọn bảng mã khác.",
+    "format": "Cách đọc",
+    "formats": {
+      "tab": "Ô chép từ Excel (tab)",
+      "comma": "CSV, ngăn bằng dấu phẩy",
+      "semicolon": "CSV, ngăn bằng dấu chấm phẩy",
+      "markdown_table": "Bảng Markdown",
+      "markdown_list": "Danh sách Markdown"
+    },
+    "header": "Dòng tên cột",
+    "noHeader": "Không có",
+    "headerRow": "Dòng {{at}}: {{text}}",
+    "columns": "Cột nào vào ô nào",
+    "columnsHint": "Chữ dưới mỗi cột lấy từ dòng {{at}} làm ví dụ.",
+    "unnamed": "Cột {{n}}",
+    "blank": "(trống)",
+    "use": {
+      "none": "Chưa dùng",
+      "title": "Tiêu đề",
+      "request": "Yêu cầu",
+      "criteria": "Điều kiện xong",
+      "size": "Cỡ",
+      "assignee": "Người phụ trách",
+      "workflow": "Workflow",
+      "append": "Thêm vào yêu cầu"
+    },
+    "unused": "Cột chưa dùng tới",
+    "appendColumn": "Thêm vào yêu cầu: {{column}}",
+    "names": "Những người này là ai?",
+    "namesHint": "Tên không khớp đúng một thành viên. Trả lời một lần cho mỗi tên.",
+    "nameIn": "{{name}} ({{count}} thẻ)",
+    "nobody": "Để trống người phụ trách",
+    "aside": "Dòng không thành thẻ",
+    "asideRow": "Dòng {{at}}, {{reason}}:",
+    "asideMore": "và {{count}} dòng nữa.",
+    "keep": "Vẫn lấy dòng {{at}}",
+    "skip": {
+      "above_header": "nằm trên dòng tên cột",
+      "group": "giống tiêu đề nhóm",
+      "no_title": "không có tiêu đề",
+      "outside": "nằm ngoài bảng hoặc danh sách"
+    },
+    "block": {
+      "chars": "Bảng dài quá {{max}} ký tự nên chưa đọc. Chia nhỏ rồi đưa vào lại.",
+      "columns": "Bảng có hơn {{max}} cột nên chưa đọc. Bỏ bớt cột hoặc chọn cách đọc khác.",
+      "no_title": "Chọn một cột làm tiêu đề.",
+      "too_many": "Có {{count}} thẻ, tối đa {{max}} thẻ một lần. Chia nhỏ rồi đưa vào lại.",
+      "empty": "Không thấy hàng nào thành thẻ. Thử chọn cách đọc khác.",
+      "names": "Còn {{count}} tên chưa trả lời."
+    },
+    "view": "Xem {{count}} thẻ nháp",
+    "fromRow": "Từ dòng {{at}} của bảng",
+    "sizeText": "Cỡ để trống vì trong bảng ghi:",
+    "reset": "Lấy lại chữ trong bảng"
+  },
   "drafts": {
     "intro": "Xem lại từng thẻ, sửa hoặc bỏ chọn. Chỉ khi bạn bấm tạo thì thẻ mới vào Backlog.",
     "oldIntro": "Đã có danh sách mới hơn trong chat nên danh sách này chỉ để xem.",

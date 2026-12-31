@@ -6,6 +6,8 @@ import { formatBytes } from '../bytes.ts';
 import type { AttachmentProblemReason } from './problem.ts';
 
 const L = ATTACHMENT_LIMITS;
+const FAILED = tKey('f18:problem.failed');
+/** Đủ mọi lý do: thêm lý do ở `contracts` mà quên ở đây thì không qua kiểm kiểu. */
 const PROBLEMS = {
   unsupported_type: tKey('f18:problem.unsupportedType'),
   sensitive_name: tKey('f18:problem.sensitiveName'),
@@ -17,12 +19,20 @@ const PROBLEMS = {
   too_many_pixels: tKey('f18:problem.tooManyPixels'),
   unreadable_image: tKey('f18:problem.unreadableImage'),
   folder: tKey('f18:problem.folder'),
-} as const;
+  too_many_drafts: tKey('f18:problem.tooManyDrafts'),
+  failed: FAILED,
+  // Chỉ có lúc gửi, không có lúc thêm một file: màn gửi có câu riêng.
+  unknown_attachment: FAILED,
+  request_not_used: FAILED,
+  too_many_images: FAILED,
+  too_many_texts: FAILED,
+  too_many_session_images: FAILED,
+  too_much_text: FAILED,
+} as const satisfies Record<AttachmentProblemReason, string>;
 const SIZES: Partial<Record<AttachmentProblemReason, number>> = { image_too_large: L.imageBytes, text_too_large: L.textBytes, source_too_large: L.sourceImageBytes };
 
 export function problemText(t: TFunction<'f18'>, reason: AttachmentProblemReason, locale: string): string {
-  const key = reason in PROBLEMS ? PROBLEMS[reason as keyof typeof PROBLEMS] : tKey('f18:problem.failed');
-  return t(key, { size: formatBytes(SIZES[reason] ?? 0, locale), pixels: L.sourceImagePixels.toLocaleString(locale) });
+  return t(PROBLEMS[reason], { limit: L.drafts, size: formatBytes(SIZES[reason] ?? 0, locale), pixels: L.sourceImagePixels.toLocaleString(locale) });
 }
 
 const LIMITS = {
