@@ -37,15 +37,21 @@ const PROJECT_KEYS = ['projects.list', 'projects.health', 'session.tree'] as con
 const CONFIG_KEYS = ['project.trustInfo', 'project.config', 'roles.list', 'agents.resolve', 'memory.config'] as const;
 
 /**
+ * Xong khi danh sách project đã mới, phần còn lại đọc lại sau: `agents.resolve` có thể phải mở tiến trình của agent để đọc danh sách model,
+ * mất hàng chục giây ở máy chậm (T-05-63).
+ */
+const LIST_ONLY: ReadonlySet<CommandName> = new Set(['project.register', 'project.trust']);
+
+/**
  * Command làm thay đổi project → làm mới dữ liệu badge và màn tin cậy đang mở (commit cấu hình có thể đã đổi).
  * `project.fetch` lỗi cũng làm mới: engine ghi lần fetch lỗi để hiện "base có thể cũ" (F10 R1c).
  */
 export function useProjectCommand<N extends Extract<CommandName, `project.${string}`>>(name: N) {
   const engine = useEngine();
   const qc = useQueryClient();
-  // Đọc lại `agents.resolve` có khi phải chờ danh sách model của hãng tới 15 giây. Fetch không đổi danh sách đó, nên vẫn đọc lại nhưng
-  // không bắt nút "Fetch lại" chờ (T-12-70). Màn đã mở vẫn gắn, nên một phiên chat mở trước đó cũng làm query này đang hoạt động.
-  const waits = (key: string) => name !== 'project.fetch' || key !== 'agents.resolve';
+  // Lệnh ở `LIST_ONLY` chỉ chờ danh sách project. `project.fetch` không đổi danh sách model của hãng, nên không bắt nút "Fetch lại" chờ
+  // `agents.resolve`, có khi tới 15 giây (T-12-70). Phần không chờ vẫn đọc lại.
+  const waits = (key: string) => (LIST_ONLY.has(name) ? key === 'projects.list' : name !== 'project.fetch' || key !== 'agents.resolve');
   const refresh = () =>
     Promise.all([...PROJECT_KEYS, ...CONFIG_KEYS].map((k) => {
       const done = qc.invalidateQueries({ queryKey: [k] });

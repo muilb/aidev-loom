@@ -139,6 +139,30 @@ describe('Bảng kiểm (F05 R14)', () => {
     expect(screen.getByText('vai-tro.yaml').closest('li')?.textContent).toContain('workflow có lỗi, hoặc không đổi id được.');
   });
 
+  it('F05 R14 (T-05-63): gõ id mới cho dòng bị trùng chưa chọn → chọn luôn dòng đó', async () => {
+    const t = await open();
+    await check(t);
+    await screen.findByRole('table');
+    expect(box('implement.yaml').checked).toBe(false);
+    await t.user.type(idOf('implement.yaml'), '-nhom');
+    expect([box('implement.yaml').checked, idOf('implement.yaml').value]).toEqual([true, 'implement-nhom']);
+    expect(button(/^Nhập 3/).disabled).toBe(false);
+  });
+
+  it('F16 R13 (T-05-63): hộp đang mở thì Ctrl+N không mở Session mới, phím đổi màn không chạy; đóng hộp thì chạy lại', async () => {
+    const t = await open();
+    await check(t);
+    await screen.findByRole('table');
+    const title = screen.getByRole('dialog').textContent;
+    await t.user.keyboard('{Control>}n{/Control}{Control>}3{/Control}');
+    expect(screen.getAllByRole('dialog', { hidden: true }).map((d) => d.textContent)).toEqual([title]);
+    await t.user.keyboard('{Escape}');
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(screen.getByRole('navigation').querySelector('[aria-current="page"]')?.getAttribute('aria-label')).toBe('Workflows');
+    await t.user.keyboard('{Control>}n{/Control}');
+    expect(await screen.findByRole('dialog', { name: 'Session mới' })).toBeTruthy();
+  });
+
   it('AC-05-28: kit đổi giữa lúc kiểm và lúc chép → báo chưa chép gì; phải kiểm lại mới nhập được', async () => {
     const kit = { ...KIT };
     const t = await open({ kit });

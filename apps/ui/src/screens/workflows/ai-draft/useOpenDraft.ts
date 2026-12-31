@@ -8,7 +8,7 @@ import { ShellContext } from '../../../shell/context.tsx';
 import { useDraftStore } from '../../../shell/drafts.ts';
 import { copyOf } from '../editor/copy.ts';
 import { myDraftKey } from '../editor/my-drafts.ts';
-import { occupied } from '../editor/useDuplicate.ts';
+import { copyTitle, occupied } from '../editor/useDuplicate.ts';
 import { readField } from '../editor/yaml-text.ts';
 import { draftTargetId, type DraftRef } from './draft-ref.ts';
 import type { AiDraft } from './useDraftReview.ts';
@@ -31,7 +31,7 @@ export function useOpenDraft(projectId: string, onOpened: () => void, from?: Dra
       const taken = await occupied(engine, store, projectId, null);
       const id = readField(draft.yaml, 'id') ?? '';
       // `id` chưa ai dùng thì giữ nguyên; đã có thì đổi như Nhân bản. File prompt luôn vào thư mục chưa có của ai.
-      const copy = copyOf({ text: draft, id: taken.ids.has(id) ? id : '', title: t('mine.copyTitle', { title: readField(draft.yaml, 'title') ?? id }), ...taken });
+      const copy = copyOf({ text: draft, id: taken.ids.has(id) ? id : '', title: copyTitle(t, readField(draft.yaml, 'title') ?? id), ...taken });
       if (copy === null) throw new Error('no_id_line');
       return copy;
     },

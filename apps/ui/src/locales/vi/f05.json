@@ -70,6 +70,7 @@
     "duplicateFailed": "Không nhân bản được (mã {{code}}).",
     "duplicateNoId": "Không nhân bản được: không tìm thấy dòng id trong file này.",
     "copyTitle": "{{title}} (bản của tôi)",
+    "copyTitleN": "{{title}} (bản của tôi {{n}})",
     "yaml": "Nội dung YAML",
     "loadFailed": "Không mở được nội dung workflow ({{code}}).",
     "newHint": "Đây là bản nháp, chưa có file nào được tạo. Sửa rồi bấm Lưu để dùng.",

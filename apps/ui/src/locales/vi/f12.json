@@ -87,6 +87,7 @@
         "team_config_invalid": "Không đọc được .aidev/guards.yaml của bản nhóm trên origin (file hỏng hoặc quá lớn) nên có thể thiếu lệnh guard của nhóm. Sửa file đó trên origin rồi Fetch lại; tới lúc đó chưa tin cậy được."
       },
       "trust": "Tin cậy project này",
+      "trusting": "Đang tin cậy…",
       "later": "Để sau",
       "open": "Xem và tin cậy",
       "close": "Đóng",
