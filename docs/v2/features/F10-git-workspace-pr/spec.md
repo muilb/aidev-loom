@@ -268,7 +268,7 @@ Mỗi session làm việc trong worktree riêng; commit có kiểm soát; push �
 - AC-10-37: Mất mạng hoặc `gh` chưa đăng nhập → màn vẫn hiện bản đã đọc, giờ đọc cuối và đúng lý do; nút giao báo cần đọc lại được PR, không tự chuyển sang PR mới.
 - AC-10-38 (INV-10): Chữ ở màn chọn trùng từng ký tự với yêu cầu của session được tạo. Góp ý có dòng giống dấu đóng khung hoặc giống chỉ dẫn → vẫn nằm trọn trong khung. Không có đường nào giao góp ý ngoài lệnh từ màn hình.
 - AC-10-39: Góp ý 4 001 ký tự, hoặc tổng 20 001 ký tự → không giao được, thông báo nêu mục vượt; không có chữ nào bị cắt.
-- AC-10-40: Góp ý bị sửa trên GitHub giữa lúc xem và lúc giao → `conflict` / `feedback_changed`, không tạo session. PR đang có session sửa → `conflict` / `fix_running` kèm mã session đó.
+- AC-10-40: Góp ý bị sửa trên GitHub giữa lúc xem và lúc giao → `conflict` / `feedback_changed`, không tạo session. PR đang có session sửa → `conflict` / `fix_running`, không tạo session; màn chọn có nút "Mở session đang sửa".
 - AC-10-41: Giao hai vòng liên tiếp → vòng hai tách từ commit cuối của vòng một, góp ý đã giao không được chọn sẵn. Từ vòng thứ 4 có dòng nhắc, vẫn giao được.
 - AC-10-42: Session sửa xong → "Sao chép tóm tắt" chép câu trả lời cuối của agent (đã che secret) kèm mã commit; từ lúc giao tới lúc xong, lệnh ghi duy nhất lên GitHub ngoài push là cập nhật mô tả PR.
 - AC-10-43: Người review bấm "Commit suggestion" sau lần app đẩy → màn chọn ghi có 1 commit không do app đẩy và tên người viết; giao → session tách từ commit đó, check chạy lại, rồi đẩy tiếp vào cùng PR, không force push, commit của người review còn trong lịch sử. Commit cuối đổi giữa lúc xem và lúc giao → `conflict` / `feedback_changed`.
