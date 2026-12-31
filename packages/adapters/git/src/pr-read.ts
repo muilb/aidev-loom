@@ -3,10 +3,10 @@
 import { createHash } from 'node:crypto';
 import {
   type AbortSignalLike, PR_FEEDBACK_LIMITS, type PrFeedbackItem, PrFeedbackItemSchema, type PrReadError, type PrReading, PrReadingSchema, prFeedbackHashInput,
-  redactSecrets, webUrlOf,
+  PR_LINK, redactSecrets, webUrlOf,
 } from '@aidev/contracts';
 import type { GhClient } from './gh.ts';
-import { ghQuery, PR_LINK } from './gh-query.ts';
+import { ghQuery } from './gh-query.ts';
 
 const PAGE = PR_FEEDBACK_LIMITS.perKind;
 export const AUTHOR = 'author{__typename login}';
