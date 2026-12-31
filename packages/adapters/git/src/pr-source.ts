@@ -14,12 +14,17 @@ const OPEN_QUERY = `query($owner:String!,$name:String!){
     totalCount nodes{${HEAD} updatedAt}
   }}
 }`;
-const SOURCE_QUERY = `query($owner:String!,$name:String!,$number:Int!){
+const FILES = `files(first:${PR_SOURCE_LIMITS.filesPage},after:$after){pageInfo{endCursor hasNextPage} nodes{path}}`;
+const SOURCE_QUERY = `query($owner:String!,$name:String!,$number:Int!,$after:String){
   repository(owner:$owner,name:$name){pullRequest(number:$number){
-    number title isDraft body baseRefName changedFiles files(first:${PR_SOURCE_LIMITS.files}){nodes{path}}
+    number title isDraft body baseRefName changedFiles ${FILES}
     commits{totalCount}
     ${PR_FEEDBACK_FIELDS}
   }}
+}`;
+
+const MORE_FILES_QUERY = `query($owner:String!,$name:String!,$number:Int!,$after:String){
+  repository(owner:$owner,name:$name){pullRequest(number:$number){headRefOid ${FILES}}}
 }`;
 
 // Hỏi riêng sau khi biết commit cuối: `object(<sha>:<file>)` trả null khi repo không có file. `Commit.file` thì báo lỗi NOT_FOUND cho cả truy vấn,
@@ -34,9 +39,10 @@ interface Head { number: number; title: string; isDraft: boolean; isCrossReposit
 type OpenNode = Head & { updatedAt: string };
 /** Hai file ở gốc repo, ở commit cuối của PR; null = không có. */
 interface RootFiles { submodules: { __typename: string } | null; attributes: { text?: string | null } | null }
+interface FilesPage { pageInfo: { endCursor: string | null; hasNextPage: boolean }; nodes: { path: string }[] }
 interface SourcePr extends PullRequest, Head {
   body: string; baseRefName: string; changedFiles: number;
-  files: { nodes: { path: string }[] } | null;
+  files: FilesPage | null;
   commits: { totalCount: number };
 }
 
@@ -81,6 +87,26 @@ export interface PrSourceRequest extends PrOpenRequest {
 }
 export type PrSourceResult = { ok: true; source: PrSource } | { ok: false; error: PrSourceError };
 
+type At = Pick<PrOpenRequest, 'repo' | 'signal'> & { host: string; variables: { owner: string; name: string; number: number } };
+
+/** Các file PR đổi, đọc tiếp tới hết hoặc tới trần. PR có commit mới giữa chừng thì báo lỗi, không trộn hai bản. */
+async function allFiles(gh: GhClient | undefined, at: At, pr: SourcePr): Promise<{ ok: true; paths: string[] } | { ok: false; error: PrSourceError }> {
+  const paths: string[] = [];
+  for (let page = pr.files; page; ) {
+    paths.push(...page.nodes.map((f) => f.path));
+    const { endCursor, hasNextPage } = page.pageInfo;
+    if (!hasNextPage || endCursor === null || page.nodes.length === 0 || paths.length >= PR_SOURCE_LIMITS.files) break;
+    const r = await ghQuery<{ repository: { pullRequest: Pick<SourcePr, 'headRefOid' | 'files'> | null } | null }>(gh, {
+      ...at, query: MORE_FILES_QUERY, variables: { ...at.variables, after: endCursor },
+    });
+    if (!r.ok) return r;
+    const next = r.data.repository?.pullRequest;
+    if (next?.headRefOid !== pr.headRefOid) return { ok: false, error: 'failed' };
+    page = next.files;
+  }
+  return { ok: true, paths: paths.slice(0, PR_SOURCE_LIMITS.files) };
+}
+
 /** Nội dung một PR đang mở; phần thẻ (`card`) do bên gọi điền. */
 export async function readPrSource(gh: GhClient | undefined, { repo, prUrl, remoteUrl, signal }: PrSourceRequest): Promise<PrSourceResult> {
   const at = repoOf(remoteUrl);
@@ -100,13 +126,15 @@ export async function readPrSource(gh: GhClient | undefined, { repo, prUrl, remo
     variables: { owner: at.owner, name: at.name, submodules: `${pr.headRefOid}:.gitmodules`, attributes: `${pr.headRefOid}:.gitattributes` },
   });
   if (!root.ok) return root;
+  const files = await allFiles(gh, { repo, host: at.host, signal, variables: { owner: at.owner, name: at.name, number: Number(number) } }, pr);
+  if (!files.ok) return files;
   const { submodules, attributes } = root.data.repository ?? {};
   try {
     const { reading, skipped } = readingOf(pr);
     const source = PrSourceSchema.parse({
       ...headOf(at.web, pr), description: redactSecrets(pr.body).slice(0, PR_FEEDBACK_LIMITS.body), headSha: reading.headSha, targetBranch: pr.baseRefName,
       commits: pr.commits.totalCount, changedFiles: pr.changedFiles,
-      files: (pr.files?.nodes ?? []).map((f) => redactSecrets(f.path).slice(0, PR_SOURCE_LIMITS.path)),
+      files: files.paths.map((path) => redactSecrets(path).slice(0, PR_SOURCE_LIMITS.path)),
       submodules: submodules?.__typename === 'Blob', lfs: LFS.test(attributes?.text ?? ''), feedback: reading.items, hasOlder: reading.hasOlder, skipped, card: null,
     });
     return { ok: true, source };
