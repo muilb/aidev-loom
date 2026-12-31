@@ -53,3 +53,22 @@ test('AC-12-09, F12 R13: chỉ nạp ngôn ngữ đang dùng, khung chờ đúng
     await app.close();
   }
 });
+
+test('F12 R13: tệp chữ của ngôn ngữ đã nhớ không đọc được → app vẫn mở bằng ngôn ngữ còn lại', async () => {
+  const { app, win } = await launch({ AIDEV_HOME: tmp('aidev e2e chu hong ') });
+  try {
+    await call(win, 'settings.update', { general: { language: 'vi' } });
+    await expect(win.locator('html')).toHaveAttribute('lang', 'vi');
+    await win.route(/aidev-strings-ja-/, (r) => r.abort());
+    // Lựa chọn 日本語 không nạp được: màn và ô chọn ở lại tiếng Việt.
+    await win.locator('.shell-iconbar button[data-screen="settings"]').click();
+    await win.getByRole('radio', { name: '日本語' }).click();
+    await expect(win.getByRole('radio', { name: 'Tiếng Việt' })).toBeChecked();
+    await win.evaluate(() => localStorage.setItem('aidev.language', 'ja'));
+    await win.reload();
+    await expect(win.locator('.shell-iconbar')).toBeVisible();
+    await expect(win.locator('html')).toHaveAttribute('lang', 'vi');
+  } finally {
+    await app.close();
+  }
+});
