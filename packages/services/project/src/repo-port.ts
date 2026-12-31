@@ -35,6 +35,8 @@ export interface RepoInspector {
   inspect(dir: string): Promise<RepoInspection>;
   /** Fetch một branch của `origin` (qua khoá repo); lỗi mạng / xác thực → `{ok: false}`, không ném. */
   fetchBranch(root: string, branch: string): Promise<{ ok: boolean }>;
+  /** URL `origin` hiện tại đã bỏ thông tin đăng nhập; null = không có `origin`. */
+  remote(root: string): Promise<string | null>;
   /** Danh tính git hiện tại (đọc lại khi kiểm sức khoẻ). */
   identity(root: string): Promise<GitIdentity | null>;
 }

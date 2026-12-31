@@ -153,7 +153,7 @@ function NewSessionForm({ projectId: projectProp, projectLocked, workflowId: wor
           preview={preview.data}
           pending={preview.isPending}
           imageTokens={attachments.tokens}
-          errorCode={preview.isError ? toApiError(preview.error).code : undefined}
+          error={preview.isError ? toApiError(preview.error) : undefined}
           budget={{ id: `${ids}-budget`, draft: budgetDraft.draft, errors: budget.errors, onChange: budgetDraft.set }}
           base={base && { id: `${ids}-base`, ...base }}
         />

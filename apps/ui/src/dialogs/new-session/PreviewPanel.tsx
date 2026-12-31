@@ -1,6 +1,6 @@
 // Xem trước (F02 R6, R6b): bước (bước có `when` sai bị gạch theo tham số đang nhập), agent đã resolve (hiển thị
 // nguyên văn, AC-02-06), budget đặt được (token, phút; ≤ trần; lượt chỉ xem), base và ràng buộc nhóm (R7, `base.tsx`), Jev bật / tắt của project, mức cô lập.
-import { SESSION_BUDGET_HARD_CAP, type AgentResolution, type PreviewNotice, type WorkflowPreview } from '@aidev/contracts';
+import { SESSION_BUDGET_HARD_CAP, type AgentResolution, type ApiError, type PreviewNotice, type WorkflowPreview } from '@aidev/contracts';
 import type { TFunction } from 'i18next';
 import { useId } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -139,7 +139,7 @@ function BudgetForm({ id, preview, draft, errors, onChange }: BudgetFormProps) {
 export interface PreviewPanelProps {
   preview: WorkflowPreview | undefined;
   pending: boolean;
-  errorCode: string | undefined;
+  error: ApiError | undefined;
   budget: Omit<BudgetFormProps, 'preview'>;
   /** Ước lượng token của ảnh đính kèm; null = không có ảnh hoặc chưa có cách tính (F18 R10). */
   imageTokens: number | null;
@@ -148,10 +148,10 @@ export interface PreviewPanelProps {
 }
 
 /** Cột phải của hộp thoại (F02 §5, T-02-15): base, budget, Xem trước; luôn mở. Base ở ngoài phần dữ liệu để vẫn sửa được khi Xem trước báo lỗi. */
-export function PreviewPanel({ preview, pending, errorCode, budget, imageTokens, base }: PreviewPanelProps) {
+export function PreviewPanel({ preview, pending, error, budget, imageTokens, base }: PreviewPanelProps) {
   const { t } = useTranslation('f02');
   const titleId = useId();
-  const shown = base?.error === undefined && errorCode === undefined && !pending ? preview : undefined;
+  const shown = base?.error === undefined && error === undefined && !pending ? preview : undefined;
   return (
     <div className="ns-col">
       {base && <BaseField {...base} />}
@@ -171,8 +171,8 @@ export function PreviewPanel({ preview, pending, errorCode, budget, imageTokens,
         ))}
         {shown ? (
           <PreviewDetails preview={shown} imageTokens={imageTokens} />
-        ) : base?.error !== undefined ? null : errorCode !== undefined ? (
-          <p className="ns-error">{t('error.load', { code: errorCode })}</p>
+        ) : base?.error !== undefined ? null : error !== undefined ? (
+          <p className="ns-error">{error.reason === 'team_rules_unreadable' ? t('error.reason.team_rules_unreadable') : t('error.load', { code: error.code })}</p>
         ) : (
           <p role="status">{t('common:status.loading')}</p>
         )}

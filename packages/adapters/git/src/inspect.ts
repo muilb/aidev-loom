@@ -64,6 +64,14 @@ function identityIn(config: string): GitIdentityInfo | null {
   return name && email ? { name, email } : null;
 }
 
+function usesLfs(root: string): boolean {
+  try {
+    return /filter=lfs/.test(fs.readFileSync(path.join(root, '.gitattributes'), 'utf8'));
+  } catch {
+    return false;
+  }
+}
+
 export function createRepoInspector(o: RepoInspectorOptions) {
   const { git } = o;
   const mutex = o.mutex ?? new RepoMutex();
@@ -91,12 +99,9 @@ export function createRepoInspector(o: RepoInspectorOptions) {
     return m?.[1] ?? null;
   }
 
-  function usesLfs(root: string): boolean {
-    try {
-      return /filter=lfs/.test(fs.readFileSync(path.join(root, '.gitattributes'), 'utf8'));
-    } catch {
-      return false;
-    }
+  async function remote(root: string): Promise<string | null> {
+    const url = await tryOut(root, ['config', '--get', 'remote.origin.url']);
+    return url ? stripCredentials(url) : null;
   }
 
   async function inspect(dir: string): Promise<RepoInspectionResult> {
@@ -107,16 +112,15 @@ export function createRepoInspector(o: RepoInspectorOptions) {
     const root = path.resolve(real(top));
     if (!sameDir(root, abs)) return { kind: 'not_root', root };
     const hasCommit = (await tryOut(root, ['rev-parse', '--verify', '-q', 'HEAD^{commit}'])) !== null;
-    const url = await tryOut(root, ['config', '--get', 'remote.origin.url']);
-    const remote = url ? stripCredentials(url) : null;
+    const origin = await remote(root);
     const lfs = usesLfs(root);
     return {
       kind: 'ok',
       root,
       hasCommit,
       identity: await identity(root),
-      remote,
-      remoteDefaultBranch: remote ? await remoteDefaultBranch(root) : null,
+      remote: origin,
+      remoteDefaultBranch: origin ? await remoteDefaultBranch(root) : null,
       headBranch: await tryOut(root, ['symbolic-ref', '-q', '--short', 'HEAD']),
       usesLfs: lfs,
       lfsAvailable: lfs ? (await tryOut(root, ['lfs', 'version'])) !== null : false,
@@ -140,6 +144,6 @@ export function createRepoInspector(o: RepoInspectorOptions) {
     }
   }
 
-  return { inspect, fetchBranch, identity };
+  return { inspect, fetchBranch, remote, identity };
 }
 export type RepoInspectorImpl = ReturnType<typeof createRepoInspector>;
