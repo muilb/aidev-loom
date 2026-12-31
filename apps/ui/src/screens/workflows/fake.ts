@@ -5,6 +5,7 @@
 // `failing` → lỗi đọc, như engine không đọc được commit cấu hình. Workflow của người dùng (T-05-28) sửa được: `fake-mine.ts`.
 import { ApiFailure, apiError, workflowDraftHashInput, workflowJsonSchemas, type ApiOutput, type ApiParsedInput, type WorkflowSkipped, type WorkflowSummary } from '@aidev/contracts';
 import { FAKE_CHAT_WORKFLOW, FAKE_FIX_TICKET_WORKFLOW, FAKE_IMPLEMENT_WORKFLOW, fakePreview, type FakeStep } from '../../dialogs/new-session/fake.ts';
+import { FAKE_REVIEW_PR_WORKFLOW } from '../../dialogs/new-session/from-pr/fake.ts';
 import { FAKE_PROJECT_IDS } from '../projects/fake.ts';
 import { fakeDryRun } from './dry-run/fake.ts';
 import { createFakeExport } from './fake-export.ts';
@@ -191,6 +192,7 @@ const DEV_MINE: FakeMine[] = [
 /** Dữ liệu cho `vite dev`: mọi project có `fix-ticket` và bản nhóm của `implement`; `web-shop` có thêm file bị bỏ qua. */
 export const devFakeWorkflows = () =>
   createFakeWorkflows({
+    builtIn: [FAKE_CHAT_WORKFLOW, FAKE_BUILT_IN_IMPLEMENT, FAKE_REVIEW_PR_WORKFLOW],
     mine: DEV_MINE,
     userSkipped: [{ source: 'user', file: 'workflows/thu.yaml', reason: 'invalid', message: 'YAML không đọc được (dòng 4)' }],
     project: () => [FAKE_FIX_TICKET_WORKFLOW, FAKE_TEAM_IMPLEMENT],

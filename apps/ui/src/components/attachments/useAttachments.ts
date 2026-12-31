@@ -21,6 +21,8 @@ export interface Attachments {
 }
 
 export interface UseAttachmentsOptions {
+  /** Phần app gửi kèm, không có ô để bỏ ra, nhưng tính vào trần (F10 R19). */
+  extra?: Parameters<typeof attachmentLimitProblem>[0];
   /** Số ảnh session đã gửi (trần mỗi session). */
   sessionImages?: number;
   /** Các ô có sẵn khi dựng ô nhập; ô đang đọc dở thì đọc lại từ đầu. */
@@ -29,7 +31,7 @@ export interface UseAttachmentsOptions {
   state?: readonly [readonly AttachmentItem[], Dispatch<SetStateAction<readonly AttachmentItem[]>>];
 }
 
-export function useAttachments(to: 'message' | 'request', { sessionImages = 0, initial = [], state }: UseAttachmentsOptions = {}): Attachments {
+export function useAttachments(to: 'message' | 'request', { sessionImages = 0, initial = [], extra = [], state }: UseAttachmentsOptions = {}): Attachments {
   const own = useState<readonly AttachmentItem[]>(initial);
   const [items, setItems] = state ?? own;
   const [tooMany, setTooMany] = useState(false);
@@ -49,7 +51,7 @@ export function useAttachments(to: 'message' | 'request', { sessionImages = 0, i
   const drop = (item: AttachmentItem | undefined) => {
     if (item?.status === 'ready') discard(item.attachment.id);
   };
-  const limit = attachmentLimitProblem(readyOnes(items), to, sessionImages);
+  const limit = attachmentLimitProblem([...readyOnes(items), ...extra], to, sessionImages);
   return {
     items,
     limit,

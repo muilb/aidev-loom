@@ -25,6 +25,8 @@ export interface OpenNewSessionOptions {
   attachments?: readonly AttachmentRef[];
   /** File của chat để chọn, mặc định chưa chọn ("Chạy workflow từ chat", F18 R20). */
   chatFiles?: readonly AttachmentRef[];
+  /** Mở sẵn với một PR đang mở (F02 R7b, F10 R17). */
+  prUrl?: string;
 }
 
 /**
@@ -36,7 +38,7 @@ export function rerunOptions(s: Pick<SessionDetail, 'projectId' | 'workflow' | '
   return { projectId: s.projectId, workflowId: s.workflow.id, request: s.request ?? '', params: s.params, ...files };
 }
 
-const isPrefilled = (o: OpenNewSessionOptions): boolean => o.workflowId !== undefined || o.request !== undefined || o.params !== undefined || o.chatFiles !== undefined;
+const isPrefilled = (o: OpenNewSessionOptions): boolean => o.workflowId !== undefined || o.request !== undefined || o.params !== undefined || o.chatFiles !== undefined || o.prUrl !== undefined;
 
 export interface NewSessionDialogApi {
   open(opts?: OpenNewSessionOptions): void;
@@ -152,6 +154,7 @@ export function NewSessionDialogProvider({ children, onCreated, onPending, onPen
         {...(state.opts.params === undefined ? {} : { params: state.opts.params })}
         {...(state.opts.attachments === undefined ? {} : { attachments: state.opts.attachments })}
         {...(state.opts.chatFiles === undefined ? {} : { chatFiles: state.opts.chatFiles })}
+        {...(state.opts.prUrl === undefined ? {} : { prUrl: state.opts.prUrl })}
         {...dialogProps(state.n, state)}
         {...(state.error === undefined ? {} : { initialError: state.error })}
         {...(onOpenSecurity ? { onOpenSecurity: () => (park(), onOpenSecurity()) } : {})}

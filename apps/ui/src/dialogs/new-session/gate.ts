@@ -6,6 +6,7 @@ import { baseError, showsBase, useBaseDraft } from './base.tsx';
 import { checkBudget, useBudgetDraft } from './budget.ts';
 import type { Draft } from './draft.ts';
 import { usePreview, useProjectState, useRefreshOnFocus, type useNewSessionData } from './hooks.ts';
+import type { FromPr } from './from-pr/useFromPr.ts';
 import { blockReason } from './model.ts';
 import { agentName } from './PreviewPanel.tsx';
 import { useRequestAttachments } from './request-attachments.ts';
@@ -19,23 +20,25 @@ export interface StartGateInput {
   creating: boolean;
   /** Lần tạo trước bị từ chối vì workflow đã đổi. */
   changed: boolean;
+  pr: FromPr;
   request: { accepts: boolean; isChat: boolean; copied: readonly AttachmentRef[] };
 }
 
-export function useStartGate({ data: d, draft, valid, params, creating, changed, request }: StartGateInput) {
+export function useStartGate({ data: d, draft, valid, params, creating, changed, pr, request }: StartGateInput) {
   const { t } = useTranslation('f02');
   const wf = d.workflow;
   useRefreshOnFocus();
   const state = useProjectState(d.project);
-  const baseProject = wf?.workspace === 'worktree' ? d.project : null;
+  // Từ PR thì commit và điểm so do PR quyết định: không có gì để chọn (F10 R18).
+  const baseProject = !pr.on && wf?.workspace === 'worktree' ? d.project : null;
   const choice = useBaseDraft(baseProject, draft);
-  const preview = usePreview(wf, d.projectId, params, choice.applied);
+  const preview = usePreview(wf, d.projectId, params, choice.applied, pr.on);
   const badBase = baseError(choice, preview.isError ? toApiError(preview.error) : null);
   // Lúc đổi base, Xem trước còn giữ dữ liệu của base cũ → chưa cho bắt đầu.
   const basePending = baseProject !== null && (choice.settling || (preview.isPlaceholderData && preview.data !== undefined && !showsBase(preview.data, baseProject, choice.applied)));
   const budgetDraft = useBudgetDraft(wf?.id, draft);
   const budget = preview.data ? checkBudget(budgetDraft.draft, preview.data) : { value: undefined, errors: {} };
-  const attachments = useRequestAttachments({ draft, preview: preview.data, ...request });
+  const attachments = useRequestAttachments({ draft, preview: preview.data, prChars: pr.text?.text.length ?? 0, ...request });
   const unresolved = preview.data?.agents.filter((a) => a.selected === null) ?? [];
   const blocked = blockReason({
     loading: d.loading,
@@ -48,6 +51,7 @@ export function useStartGate({ data: d, draft, valid, params, creating, changed,
     valid,
     budgetOk: Object.keys(budget.errors).length === 0,
     attachments: attachments.block,
+    pr: pr.block,
     // Sau `workflow_changed`: chờ Xem trước đọc xong bản mới (AC-05-18).
     previewPending: preview.isPending || basePending || (changed && preview.isFetching),
     unresolved,
