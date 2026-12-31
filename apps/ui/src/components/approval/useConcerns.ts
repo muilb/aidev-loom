@@ -28,6 +28,8 @@ export function useConcerns(sessionId: string, approvalId: string, headSha: stri
       } while (cursor !== null);
       return all;
     },
+    // Đổi được ở cửa sổ khác lúc thẻ không hiện; quyết theo số liệu cũ là sai → mở thẻ thì đọc lại.
+    refetchOnMount: 'always',
   });
   const failed = error ?? findings.error;
   if (failed !== null || results === undefined || findings.data === undefined) return { concerns: undefined, error: failed };

@@ -62,6 +62,8 @@ export function useChatList(rawQuery: string, onlyProject?: Id) {
     queryFn: ({ pageParam }) => readPage(engine, query, pageParam, onlyProject),
     initialPageParam: null as string | null,
     getNextPageParam: (last) => last.nextCursor,
+    // Event chỉ tới khi danh sách đang hiện: mở lại thì đọc lại.
+    refetchOnMount: 'always',
   });
   const items: ChatListItem[] = q.data?.pages.flatMap((p) => p.items) ?? [];
   return { items, query, query$: q };
