@@ -81,7 +81,7 @@ export * from './board/table-read.ts';
 export * from './board/table-columns.ts';
 export * from './board/table-cards.ts';
 export * from './board/draft-message.ts';
-export { type AttachedMessage, plainMessage, splitDraftMessage } from './board/attached.ts';
+export { attachDivider, type AttachedKind, type AttachedMessage, plainMessage, splitDraftMessage } from './board/attached.ts';
 export * from './board/suggest.ts';
 export * from './board/suggest-message.ts';
 export * from './board/station-view.ts';
@@ -91,9 +91,18 @@ export * from './board/repo-url.ts';
 export * from './board/events.ts';
 export * from './api/board.ts';
 // Góp ý trên PR (F10 R8b, R11–R16; T-10-34).
+export * from './flagged-files.ts';
 export * from './pr-feedback.ts';
 export * from './pr-feedback-request.ts';
 export * from './pr-source.ts';
 export * from './api/pr-feedback.ts';
+export * from './pr-review-post.ts';
+export * from './api/pr-review-post.ts';
 export * from './api/pr-source.ts';
 export * from './api/attachment.ts';
+// Soạn workflow bằng AI trong chat (F05 R12, F04 R12; T-05-43).
+export * from './workflow-draft/block.ts';
+export * from './workflow-draft/rules.ts';
+export * from './workflow-draft/dry-run.ts';
+export * from './workflow-draft/schema.ts';
+export * from './workflow-draft/message.ts';
