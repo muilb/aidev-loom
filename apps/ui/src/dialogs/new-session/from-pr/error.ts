@@ -6,6 +6,7 @@ const TEXT: ReadonlyMap<string, string> = new Map([
   ['pr_head_moved', tKey('f10:start.changed.pr_head_moved')],
   ['pr_content_changed', tKey('f10:start.changed.pr_content_changed')],
   ['pr_fork_checks', tKey('f10:start.lock.fork_checks')],
+  ['pr_files_incomplete', tKey('f02:blocked.prFiles')],
   ['pr_checks_not_allowed', tKey('f02:blocked.prChecks')],
   ['pr_source_too_long', tKey('f02:blocked.prTooLong')],
   ...PR_SOURCE_ERRORS.map((e) => [`pr_${e}`, `f10:reason.${e}`] as const),
