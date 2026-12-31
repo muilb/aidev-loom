@@ -1,7 +1,7 @@
 // File workflow của project hay của người dùng bị bỏ qua khi nạp (02 §3.9b, Owner chốt 2026-12-22; T-05-02, T-05-28): một dòng cảnh báo, mở ra từng file
 // kèm lý do theo mã. Dùng ở nhóm project của màn Workflows và tab Workflows của project (F12 R23). `message` của engine chỉ có
 // một ngôn ngữ nên chỉ hiện khi mã chưa nói đủ (`invalid`). Tên file, `message` là chữ của repo: hiện như dữ liệu.
-import { WORKFLOW_LIMITS, type WorkflowSkipped } from '@aidev/contracts';
+import { WORKFLOW_LIMITS, WORKFLOW_LIST_MAX, type WorkflowSkipped } from '@aidev/contracts';
 import { useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { visibleCode, visibleName } from '../sessions/common/visibleText.ts';
@@ -20,6 +20,10 @@ function Reason({ s }: { s: WorkflowSkipped }) {
       return t('skipped.unsupported_major', { major: s.major });
     case 'too_large':
       return t('skipped.too_large', { kb: WORKFLOW_LIMITS.maxFileBytes / 1024 });
+    case 'yml_extension':
+      return t('skipped.yml_extension');
+    case 'over_limit':
+      return t('skipped.over_limit', { max: WORKFLOW_LIST_MAX });
     case 'duplicate_id':
       return t(s.source === 'user' ? 'skipped.duplicate_id_user' : 'skipped.duplicate_id');
     case 'invalid':

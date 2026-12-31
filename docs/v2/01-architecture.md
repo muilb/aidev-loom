@@ -1,6 +1,6 @@
 # 01 — Kiến trúc hệ thống aidev v2
 
-> Trạng thái: **APPROVED** — Owner duyệt ngày 2026-12-09 (trong chat review); sửa §2, §5.1, §6.3 theo spike Phase 0 (ADR-002, 004, 006, 007) Owner duyệt cùng ngày; đợt 2 sửa §3.3, §6.4, §8, §8.1 (B10, B11, B13, F1, H1, H2; ADR-001, 005, 009) Owner duyệt cùng ngày; §3 thêm `adapters/store` theo kế hoạch Phase 1, Owner duyệt cùng ngày. §3, §5.1 và kiểm CI memory theo F15 mới (ADR-011) Owner duyệt cùng ngày khi duyệt F15; §4 thêm bridge desktop `window.aidev.audit` Owner duyệt 2026-12-10; §3.2 trần `kernel` Phase 1 theo ADR-012, §3.3 `auth.loginHintKey` + `loginCommand`, §4 một bộ tên trạng thái khoá audit, §11 lệnh `diagnostics.export` Owner duyệt cùng ngày. §5.1 thêm `logs/main-YYYYMMDD.log` (gói chẩn đoán gồm cả log này, B2 chạy thử Phase 1) Owner duyệt 2026-12-14 khi merge PR sửa B2. §3, §3.1, §3.2, §3.3 (nơi khai báo vai trò gốc) theo ADR-013 (tách `kernel` thành lõi + package dịch vụ, ngân sách LOC theo từng package) Owner duyệt ADR 2026-12-15; sửa đổi có hiệu lực khi Owner merge PR #146 cùng PR tách `kernel`. §3, §3.1, §3.2, §3.4 (sơ đồ Decider) theo ADR-014 (trần lõi 6 000 cố định, thêm 4 package dịch vụ `decisions`, `audit`, `review`, `config` và trần mới của package dịch vụ) Owner duyệt ADR 2026-12-15; sửa đổi có hiệu lực khi Owner merge PR #152. §3.2 theo ADR-015 (trần lõi 7 000, bundle renderer 1,5 MiB) Owner duyệt 2026-12-21 trong chat Claude Code; bảng cuối (dòng headless: CLI không duyệt / tin cậy) theo Q5-F06-5 sửa cùng ngày. §3.2 trần lõi 9 000 theo ADR-017, Owner chọn 2026-12-24, duyệt khi merge PR. §3, §3.1, §3.2 package `memory-retrieval` theo ADR-018, Owner đồng ý hướng 2026-12-24, duyệt khi merge PR. §6.1, §6.3 thêm tin cậy workflow theo nội dung (INV-21, F05 plan §11), Owner chốt hướng 2026-12-22, duyệt khi merge PR của T-05-09. §6.5 `verify` so với điểm tách nhánh, lỗi lint memory có sẵn chỉ cảnh báo khi PR không chạm kho memory, Owner chốt 2026-12-23 (T-15-21), duyệt khi merge PR. §2, §4 main tự mở lại engine khi engine thoát giữa chừng và báo mọi cửa sổ qua bridge `window.aidev.engine` (T-04-35, F16 R29), Owner chốt 2026-12-27, duyệt khi merge PR. §1, §2, §3, §3.1, §3.2, §5.1, §6.1, §6.5 theo ADR-019 và F17 (bảng việc nhóm), Owner chọn hướng 2026-12-27, duyệt 2026-12-29 (PR #746). §3.2 trần `board` và `apps/station` theo plan F17, chờ Owner duyệt khi merge PR. §3, §3.1, §3.2 package `station-link` theo ADR-023, chờ Owner duyệt khi merge PR. §3.2 bundle renderer 1,75 MiB theo ADR-021, Owner chọn 2026-12-29 (báo qua #748), duyệt khi merge PR. §3, §3.1, §3.2 package `project-cleanup` theo ADR-022, chờ Owner duyệt khi merge PR. §3, §3.1, §3.2 package `station-board` theo ADR-025, chờ Owner duyệt khi merge PR. §5.1 thêm `model-lists.json` (T-16-62), chờ Owner duyệt khi merge PR. Mọi lựa chọn công nghệ đánh dấu *(spike Sx)* chỉ được chốt sau khi spike tương ứng có kết luận và ADR.
+> Trạng thái: **APPROVED** — Owner duyệt ngày 2026-12-09 (trong chat review); sửa §2, §5.1, §6.3 theo spike Phase 0 (ADR-002, 004, 006, 007) Owner duyệt cùng ngày; đợt 2 sửa §3.3, §6.4, §8, §8.1 (B10, B11, B13, F1, H1, H2; ADR-001, 005, 009) Owner duyệt cùng ngày; §3 thêm `adapters/store` theo kế hoạch Phase 1, Owner duyệt cùng ngày. §3, §5.1 và kiểm CI memory theo F15 mới (ADR-011) Owner duyệt cùng ngày khi duyệt F15; §4 thêm bridge desktop `window.aidev.audit` Owner duyệt 2026-12-10; §3.2 trần `kernel` Phase 1 theo ADR-012, §3.3 `auth.loginHintKey` + `loginCommand`, §4 một bộ tên trạng thái khoá audit, §11 lệnh `diagnostics.export` Owner duyệt cùng ngày. §5.1 thêm `logs/main-YYYYMMDD.log` (gói chẩn đoán gồm cả log này, B2 chạy thử Phase 1) Owner duyệt 2026-12-14 khi merge PR sửa B2. §3, §3.1, §3.2, §3.3 (nơi khai báo vai trò gốc) theo ADR-013 (tách `kernel` thành lõi + package dịch vụ, ngân sách LOC theo từng package) Owner duyệt ADR 2026-12-15; sửa đổi có hiệu lực khi Owner merge PR #146 cùng PR tách `kernel`. §3, §3.1, §3.2, §3.4 (sơ đồ Decider) theo ADR-014 (trần lõi 6 000 cố định, thêm 4 package dịch vụ `decisions`, `audit`, `review`, `config` và trần mới của package dịch vụ) Owner duyệt ADR 2026-12-15; sửa đổi có hiệu lực khi Owner merge PR #152. §3.2 theo ADR-015 (trần lõi 7 000, bundle renderer 1,5 MiB) Owner duyệt 2026-12-21 trong chat Claude Code; bảng cuối (dòng headless: CLI không duyệt / tin cậy) theo Q5-F06-5 sửa cùng ngày. §3.2 trần lõi 9 000 theo ADR-017, Owner chọn 2026-12-24, duyệt khi merge PR. §3, §3.1, §3.2 package `memory-retrieval` theo ADR-018, Owner đồng ý hướng 2026-12-24, duyệt khi merge PR. §6.1, §6.3 thêm tin cậy workflow theo nội dung (INV-21, F05 plan §11), Owner chốt hướng 2026-12-22, duyệt khi merge PR của T-05-09. §6.5 `verify` so với điểm tách nhánh, lỗi lint memory có sẵn chỉ cảnh báo khi PR không chạm kho memory, Owner chốt 2026-12-23 (T-15-21), duyệt khi merge PR. §2, §4 main tự mở lại engine khi engine thoát giữa chừng và báo mọi cửa sổ qua bridge `window.aidev.engine` (T-04-35, F16 R29), Owner chốt 2026-12-27, duyệt khi merge PR. §1, §2, §3, §3.1, §3.2, §5.1, §6.1, §6.5 theo ADR-019 và F17 (bảng việc nhóm), Owner chọn hướng 2026-12-27, duyệt 2026-12-29 (PR #746). §3.2 trần `board` và `apps/station` theo plan F17, chờ Owner duyệt khi merge PR. §3, §3.1, §3.2 package `station-link` theo ADR-023, chờ Owner duyệt khi merge PR. §3.2 bundle renderer 1,75 MiB theo ADR-021, Owner chọn 2026-12-29 (báo qua #748), duyệt khi merge PR. §3, §3.1, §3.2 package `project-cleanup` theo ADR-022, chờ Owner duyệt khi merge PR. §3, §3.1, §3.2 package `station-board` theo ADR-025, chờ Owner duyệt khi merge PR. §5.1 thêm `model-lists.json` (T-16-62), chờ Owner duyệt khi merge PR. §3.3 `capabilities.prSource` (F10 R20), chờ Owner duyệt khi gộp PR. Mọi lựa chọn công nghệ đánh dấu *(spike Sx)* chỉ được chốt sau khi spike tương ứng có kết luận và ADR.
 
 ## 1. Bối cảnh (C4 mức 1)
 
@@ -181,6 +181,7 @@ interface ProviderManifest {
   capabilities: {                      // năng lực của tầng provider
     write: boolean;                    // làm implementer (ghi file) được không
     readScope: 'enforced' | 'none';    // chặn được từng lần gọi tool (hook) không — 02 §7.3
+    prSource?: boolean;                // chạy được trong session bắt đầu từ một PR (F10 R20); vắng = chưa
     resume: boolean;                   // tiếp tục phiên (cần cho chat)
     slashCommands: boolean;            // chạy được slash command / skill của repo qua plugin snapshot (claude true, codex false;
                                        // Codex tự nạp AGENTS.md, .agents/skills của worktree — engine không kiểm soát)
@@ -229,6 +230,7 @@ registry.register(codexProvider);
 | Model thiếu năng lực vai trò cần | Model không có `structuredOutput` cho `reviewer` |
 | Vi phạm `readScope` | Project `readScope: worktree`, provider `readScope: 'none'` (Codex) và chưa bật `allowUnscopedProviders` |
 | Bị ràng buộc nhóm loại (`team_restricted`) | `.aidev/project.yaml` có `restrict.providers: [claude]` → bỏ qua `codex/*` (02 §12.1) |
+| Session bắt đầu từ một PR, provider chưa khai `prSource` (`pr_source`) | Bản đầu: bỏ qua `codex/*`, dùng mục kế tiếp (F10 R20) |
 | Vi phạm `diversity` | Reviewer `diversity: model`, mục này cùng model với implementer đã resolve |
 
 - Không mục nào dùng được → **không tạo session**. Hộp thoại Session mới hiện lý do của từng mục và gợi ý sửa (đăng nhập, thêm model vào chuỗi, hạ `diversity`).
@@ -259,6 +261,7 @@ interface RoleDefinition {
   chain?: AgentRef[];                  // bỏ trống = dùng chuỗi của vai trò gốc
   diversity?: 'model' | 'provider' | 'none';   // chỉ khi base = reviewer; bỏ trống = của vai trò gốc
   onUnavailable?: 'fail' | 'next';
+  instructions?: string;               // chỉ ở .aidev/roles.yaml: file hướng dẫn của vai trò (F12 R6d)
 }
 ```
 
@@ -268,11 +271,11 @@ schema: aidev/roles@1
 roles:
   tester:            { base: implementer, label: Viết test,     chain: [claude/sonnet, claude/opus] }
   security-reviewer: { base: reviewer,    label: Review bảo mật, chain: [claude/opus, codex] }
-  db-reviewer:       { base: reviewer,    label: { vi: Review CSDL, ja: DBレビュー } }
+  db-reviewer:       { base: reviewer,    label: { vi: Review CSDL, ja: DBレビュー }, instructions: roles/db-reviewer.md }
 ```
 
 Quy tắc vai trò tuỳ chỉnh:
-- **Kiểm soát luôn theo vai trò gốc**: năng lực bắt buộc, tool profile được phép, `diversity`, `readScope`. Vai trò tuỳ chỉnh chỉ đổi *chuỗi model* và *nhãn*, không mở thêm quyền nào.
+- **Kiểm soát luôn theo vai trò gốc**: năng lực bắt buộc, tool profile được phép, `diversity`, `readScope`. Vai trò tuỳ chỉnh chỉ đổi *chuỗi model*, *nhãn* và *file hướng dẫn* (F12 R6d), không mở thêm quyền nào.
 - **`diversity` so với implementer thật của session.** Implementer có thể là `implementer` hoặc một vai trò có `base: implementer` mà bước ghi file đầu tiên dùng.
 - **Nguồn và ghi đè:** app (Settings) < project (`.aidev/roles.yaml` ở commit cấu hình). Cùng `id` thì project ghi đè chuỗi model, nhưng **không được đổi `base`**. Đổi `base` thì validate báo lỗi.
 - **Workflow tham chiếu vai trò chưa khai báo:** lỗi validate, kèm gợi ý dùng vai trò gốc.

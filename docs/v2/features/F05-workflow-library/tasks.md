@@ -67,11 +67,11 @@ Trạng thái: **chờ Owner duyệt khi gộp PR [#849](https://github.com/muil
 
 | Task | Mô tả | File chạm chính | AC / INV | Phụ thuộc | Đích | Mức | Trạng thái |
 |---|---|---|---|---|---|---|---|
-| T-05-42 | **Đo với AI thật trước khi viết giao diện**, trên 3 repo, dán phần kèm bằng tay: bao nhiêu bản đạt ngay, tốn bao nhiêu token, prompt có dùng được không, câu trả lời dài có bị ngắt giữa khối không. Kết quả xấu thì sửa đặc tả trước rồi mới làm tiếp. Tốn token của tài khoản thật: **cần Owner đồng ý trước khi chạy** | `docs/plans/phase3/` | — | — | main | 0 | todo |
+| T-05-42 | **Đo với AI thật trước khi viết giao diện**, trên 3 repo, dán phần kèm bằng tay: bao nhiêu bản đạt ngay, tốn bao nhiêu token, prompt có dùng được không, câu trả lời dài có bị ngắt giữa khối không. Kết quả xấu thì sửa đặc tả trước rồi mới làm tiếp. Tốn token của tài khoản thật: **cần Owner đồng ý trước khi chạy** | `docs/plans/phase3/` | — | — | main | 0 | xong, [kết quả](../../../plans/phase3/t-05-42-do-soan-workflow.md) |
 | T-05-43 | **Khai báo**: khuôn khối, phần kèm, đọc khối, luật riêng cho bản AI viết | `contracts/src/workflow-draft/` | AC-05-21, AC-05-22 (khai báo) | T-05-42 | main | 2 | todo |
 | T-05-44 | **Gom phần đọc khối và ghép phần kèm** của "Soạn thẻ" và gợi ý sprint vào một chỗ; không đổi hành vi | `contracts/src/board/`, `apps/ui` | F04 R11 (giữ nguyên) | T-05-42 | int | 1 | todo |
 | T-05-45 | **Nút "Soạn workflow"** trong chat, khối trong hội thoại, "Nhờ AI sửa lỗi" | `apps/ui/src/screens/sessions/` | AC-04-18 | T-05-43, T-05-44 | int | 1 | todo |
-| T-05-46 | **Màn xem nháp**: lỗi, kết quả chạy thử, khung "được phép", toàn văn prompt | `apps/ui` | AC-05-21, AC-05-22 | T-05-45 | int | 1 | todo |
+| T-05-46 | **Màn xem nháp**: lỗi, kết quả chạy thử, khung "được phép", toàn văn prompt | `apps/ui` | AC-05-21, AC-05-22, AC-05-35 | T-05-45 | int | 1 | todo |
 | T-05-47 | **Mở trong editor**: chọn tên không trùng, chuyển bản nháp sang cửa sổ chính, xác nhận ở lần lưu đầu | `apps/ui/src/screens/workflows/` | AC-05-23 | T-05-46 | int | 1 | todo |
 | T-05-48 | **Lối vào ở màn Workflows và E2E bản đóng gói** | `apps/ui`, `apps/desktop/e2e/` | AC-04-18, AC-05-23 | T-05-47 | int | 1 | todo |
 | T-05-49 | **Mục lục của repo**: lệnh, skill, tài liệu; quét script, file mẫu, agent con, hook mà lệnh dựa vào | gói mới (kèm ADR), `engine-host` | AC-05-24 (engine) | T-05-43 | int | 2 | todo |

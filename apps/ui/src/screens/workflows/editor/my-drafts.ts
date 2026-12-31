@@ -20,6 +20,11 @@ export interface MyDraft extends WorkflowText {
   copied?: readonly string[] | undefined;
   /** Phần của `copied` mà người dùng chưa mở xem. */
   unread?: readonly string[] | undefined;
+  /**
+   * Bản mà nháp này sửa hay chép từ đó đã được người dùng xác nhận chưa (INV-21). Nhớ ở đây vì file có thể đổi hay mất trong lúc sửa. Vắng =
+   * chưa biết, lúc Lưu hỏi engine.
+   */
+  base?: 'confirmed' | 'unconfirmed' | undefined;
 }
 
 const PREFIX = 'workflows/mine';
