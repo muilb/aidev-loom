@@ -55,9 +55,9 @@ on_fail: { goto: code, max_attempts: 3, feedback: findings }
 
 - R1e. **Không có thay đổi để review**: không file nào đổi giữa `base` và `checkedSha` → không mở lượt AI nào, bước `failed: no_changes` (cùng lý do với bước agent không đổi file, F06 R7). Không ghi "đạt", vì chưa ai xem gì.
   - Xét theo danh sách file đổi, không theo phần diff đưa vào prompt: chỉ đổi file nhạy cảm, file nhị phân hay file bị cắt thì vẫn là có thay đổi, review như thường.
-  - Bước không có output và không tạo finding; finding cũ giữ nguyên trạng thái.
-  - Đi tiếp theo `on_fail` như mọi bước trượt. Workflow muốn bỏ qua thì ghi `on_fail: continue`.
-  - `on_fail.goto`: được quay lại **một lần**, tính vào `max_attempts`. Lần review kế tiếp của bước đó vẫn không có thay đổi → dừng như `stop`, dù `max_attempts` còn lượt. Giữa chừng có một lần review ra kết quả thì tính lại từ đầu.
+  - Bước không có output và không tạo finding; finding cũ giữ nguyên trạng thái, không finding nào bị ghi là đã sửa chỉ vì lần này không có thay đổi.
+  - Đi tiếp theo `on_fail` như mọi bước trượt. Workflow muốn bỏ qua thì ghi `on_fail: continue`; khoá này áp dụng cho mọi lần trượt của bước, nên review có nêu lỗi vượt ngưỡng cũng đi tiếp, không riêng lúc không có thay đổi.
+  - `on_fail.goto`: được quay lại **một lần**, tính vào `max_attempts`. Lần review kế tiếp của bước đó vẫn không có thay đổi → dừng như `stop`, dù `max_attempts` còn lượt. Bước quay lại nhận câu "Lần trước không để lại thay đổi nào" và các vấn đề còn mở của bước review. Giữa chừng có một lần review ra kết quả thì tính lại từ đầu.
   - Màn hình ghi "Không có thay đổi nào để review", không hiện mã lý do.
   - Workflow có sẵn đổi hành vi: `implement-review` (quay lại bước `code` một lần rồi dừng) và `review-pr` (dừng, người dùng thấy câu trên). Workflow của nhóm có bước `review` cũng theo luật này. `implement` và `chat` không có bước `review` nên không đổi.
 
@@ -120,9 +120,9 @@ Tab Kiểm tra (F03): mỗi reviewer một thẻ: provider/model, verdict, bản
 - AC-07-18: Fixture Claude kết thúc `success` không có `structured_output` → thử lại 1 lần bằng resume, prompt thử lại có lỗi validate; lần 2 vẫn vậy → `failed: review_invalid`.
 - AC-07-19: Fixture Codex 400 `invalid_json_schema` → step `failed: config_error`, không có lượt thử lại.
 - AC-07-20: Reviewer báo `ref: F1` với message diễn đạt khác → thêm occurrence cho F1, không tạo finding mới; `ref` trỏ tới finding `dismissed` → bỏ `ref`, xử lý theo fingerprint.
-- AC-07-21: `base` và `checkedSha` không khác file nào → bước `failed: no_changes`, không có lượt AI nào, không finding mới, finding cũ giữ trạng thái; màn hình ghi "Không có thay đổi nào để review", không có chữ "đạt" và không có mã lý do. Chỉ đổi một file nhạy cảm hoặc một file nhị phân → vẫn gọi reviewer.
-- AC-07-22: Như trên với `on_fail: { goto: code, max_attempts: 3 }` → quay lại `code` đúng một lần; review lần hai vẫn không có thay đổi → session dừng, không quay lại nữa. Lần hai có thay đổi → review như thường.
-- AC-07-23: Như trên với `on_fail: continue` → bước sau chạy tiếp, bước review vẫn hiện là trượt, kèm câu ở AC-07-21.
+- AC-07-21: `base` và `checkedSha` không khác file nào → bước `failed: no_changes`, không có lượt AI nào, không finding mới, finding cũ giữ trạng thái (vấn đề còn mở vẫn còn mở, không thành đã sửa); màn hình ghi "Không có thay đổi nào để review", không có chữ "đạt" và không có mã lý do. Chỉ đổi một file nhạy cảm hoặc một file nhị phân → vẫn gọi reviewer.
+- AC-07-22: Như trên với `on_fail: { goto: code, max_attempts: 3 }` → quay lại `code` đúng một lần, prompt của `code` có câu "Lần trước không để lại thay đổi nào" và các vấn đề còn mở của bước review; review lần hai vẫn không có thay đổi → session dừng, không quay lại nữa. Lần hai có thay đổi → review như thường.
+- AC-07-23: Như trên với `on_fail: continue` → bước sau chạy tiếp, bước review vẫn hiện là trượt, kèm câu ở AC-07-21. Cùng workflow đó mà review có nêu lỗi vượt ngưỡng → bước sau cũng chạy tiếp.
 
 ## 8. Câu hỏi mở
 - (Đã chốt, 01 §3.3) Không có Codex → reviewer resolve sang model Claude khác `family` với implementer (ví dụ implementer `opus`, reviewer `sonnet`). Hai reviewer trong cùng bước cũng phải khác model nhau.
