@@ -108,6 +108,16 @@ describe('File hướng dẫn của vai trò trên màn tin cậy (T-12-66, F12 
     expect(showRoles([{ role: 'coder', instructions: 'roles/coder.md', status: 'unreadable', problem: 'missing' }])).toContain(vi.t('f12:workflowTrust.problem.missing'));
     expect(showRoles()).toBe('');
   });
+
+  it('T-12-68: file không đọc được hay quá dài vẫn hiện đường dẫn; trên 8 KB thì lưu ý, đúng 8 KB thì không', () => {
+    const vi = createI18n('vi');
+    const bad = { role: 'coder', instructions: 'roles/coder.md' };
+    expect(showRoles([{ ...bad, status: 'unreadable', problem: 'missing' }])).toContain('.aidev/roles/coder.md');
+    expect(showRoles([{ ...bad, status: 'truncated', text: 'x', bytes: 70_000 }])).toContain('.aidev/roles/coder.md');
+    const long = (bytes: number) => showRoles([{ ...bad, status: 'complete', path: '.aidev/roles/coder.md', sha256: '4'.repeat(64), text: 'x'.repeat(bytes), bytes, trust: 'new', lastCommit: { sha: 'e'.repeat(40), author: 'Lan' } }]);
+    expect(long(8192)).not.toContain(vi.t('f12:workflowTrust.roleLong'));
+    expect(long(8193)).toContain(vi.t('f12:workflowTrust.roleLong'));
+  });
 });
 
 describe('Màn tin cậy workflow hiện đủ mọi trường (F12 R2d, INV-21)', () => {
