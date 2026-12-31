@@ -176,6 +176,7 @@ function runInput(d: GatewayDeps, t: TurnRun, signal: AbortSignal): AgentRunInpu
     persistSession: req.continueSession || req.outputSchema !== undefined || req.persistSession === true,
     limits: { maxTurns: req.maxTurns, timeoutMin: req.timeoutMin },
     denyRules, signal, onPartialText: t.partial.onPartialText,
+    ...(req.compactNote ? { compactNote: req.compactNote } : {}),
     ...d.plugin?.input,
   };
 }
