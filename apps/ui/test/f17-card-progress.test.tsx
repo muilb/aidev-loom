@@ -49,6 +49,11 @@ describe('tiến độ trên thẻ', () => {
     expect(screen.queryByText('Mất liên lạc')).toBeNull();
   });
 
+  it.each([['prChanged', /^PR đang review đã đổi/], ['placeMissing', /^Cách tính nơi sửa đã đổi/]] as const)('R23: phải nhận lại vì %s → ghi đúng lý do', async (key, text) => {
+    await openCard({ state: 'ready' }, null, { accept: 'stale', [key]: true });
+    expect(await panel().findByText(text)).toBeTruthy();
+  });
+
   // Trạm giữ lại bước cuối (`pr`) sau khi có PR (T-17-74).
   it.each(['review', 'done'] as const)('thẻ ở "%s" → không ghi bước đang chạy, vẫn ghi máy và nhánh', async (state) => {
     await openCard({ state }, fakeClaim({ step: 'pr', branch: 'aidev/ws-30' }));

@@ -64,6 +64,8 @@ describe('risk-level — 03 §11.2', () => {
       // ADR-014 §2: bốn package mới (T-06-44).
       'packages/services/decisions/src/a.ts', 'packages/services/audit/src/a.ts', 'packages/services/review/package.json',
       'packages/services/config/src/a.ts',
+      // ADR-034: phần tin cậy lệnh tách từ `config` (T-10-53).
+      'packages/services/config-trust/src/a.ts',
       // ADR-018 §4: phần truy xuất memory (T-15-26).
       'packages/services/memory-retrieval/src/a.ts',
       // ADR-027: phần finding tách từ `review` (T-07-03).
@@ -77,6 +79,13 @@ describe('risk-level — 03 §11.2', () => {
     expect(classifyPath('packages/services/views/package.json', 'M').level).toBe(1);
     expect(classifyPath('packages/services/views/test/tree.test.ts', 'M').level).toBe(1);
     expect(classifyPath('packages/services/views/test/tree.test.ts', 'A').level).toBe(0);
+  });
+
+  it('ADR-035: services/session-views là mức 1 như services/views, quy tắc chung vẫn nâng lên mức 2', () => {
+    expect(classifyPath('packages/services/session-views/src/diff.ts', 'M')).toMatchObject({ level: 1, rule: expect.stringContaining('ADR-035') });
+    for (const p of ['packages/services/session-views/src/git-config-failure.ts', 'packages/services/session-views/src/guard.ts', 'packages/services/session-views/migrations/001.sql', 'packages/services/session-viewsx/src/a.ts']) {
+      expect(classifyPath(p, 'M').level, p).toBe(2);
+    }
   });
 
   it('ADR-019 §2: trạm tin và service-board là mức 2, kể cả khi chỉ thêm test', () => {

@@ -3,7 +3,7 @@
 // `proven-objects.ts`: thiếu, hỏng hay sai mã băm thì ném, không coi là không có file.
 import { checkBranch, commitOf, hasOrigin } from './fetch.ts';
 import { assertFullSha, isFullSha, type GitClient } from './git.ts';
-import { TREE_MODE, blobSizes, childrenOf, entryAt, filesUnder, proveSizes, readBlobs, type FileEntry } from './proven-objects.ts';
+import { TREE_MODE, blobSizes, childrenOf, entryAt, filesUnder, isRegular, proveSizes, readBlobs, type FileEntry } from './proven-objects.ts';
 import { decodeUtf8 } from './tree-hash.ts';
 import { pathOidAt } from './tree-read.ts';
 
@@ -84,7 +84,7 @@ export async function readFileAt(
 async function workflowEntries(git: GitClient, root: string, sha: string, max: number): Promise<FileEntry[]> {
   const dir = await entryAt(git, root, sha, WORKFLOWS_DIR);
   if (dir?.mode !== TREE_MODE) return [];
-  return (await childrenOf(git, root, WORKFLOWS_DIR, dir.oid)).filter((f) => f.mode.startsWith('100') && isWorkflowFile(f.path)).slice(0, max);
+  return (await childrenOf(git, root, WORKFLOWS_DIR, dir.oid)).filter((f) => isRegular(f) && isWorkflowFile(f.path)).slice(0, max);
 }
 
 /** Đường dẫn các workflow project ở commit `sha` (`workflowEntries`). */

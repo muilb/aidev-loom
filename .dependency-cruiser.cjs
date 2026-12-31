@@ -18,6 +18,8 @@ const SERVICE_DEPS = {
   'workflow-catalog': ['agents'],
   diagnostics: ['settings'],
   views: ['project'],
+  // ADR-035: phần của màn session tách từ `views`; hai phần không gọi nhau.
+  'session-views': [],
   decisions: [],
   audit: ['views', 'settings', 'diagnostics'],
   review: [],
@@ -27,18 +29,22 @@ const SERVICE_DEPS = {
   'workflow-dry-run': ['workflow-library'],
   // ADR-027: phần finding tách từ `review`; hai phần không gọi nhau.
   findings: [],
-  config: ['settings'],
+  config: ['settings', 'config-trust'],
+  // ADR-034: phần tin cậy lệnh (INV-21) tách từ `config`.
+  'config-trust': [],
   // Q1-F15-1 (plan F15 §7), ADR-018 §2: service-memory chỉ import phần truy xuất (project / cấu hình đọc qua cổng của lõi).
   memory: ['memory-retrieval'],
   'memory-retrieval': [],
   // ADR-019 §2: cổng tạo session, tin cậy, provider đi qua port do engine-host nối.
-  board: ['station-link', 'board-claims', 'board-take', 'board-plan'],
+  board: ['station-link', 'board-claims', 'board-take', 'board-plan', 'board-drafts'],
   // ADR-024: phần máy tự lấy thẻ tách từ `board`; chỉ đọc trạng thái nối và cách phân loại lỗi.
   'board-take': ['station-link'],
   // ADR-026: phần giữ thẻ và báo trạm tách từ `board`; bảng việc và lần nhận đi qua cổng.
   'board-claims': ['station-link'],
   // ADR-031: bản nháp kế hoạch sprint và lần đưa đi; bảng và cửa gửi đi qua cổng.
   'board-plan': ['station-link'],
+  // ADR-033: tạo nhiều thẻ từ danh sách nháp, dùng phần gửi theo loạt của `board-plan`; gói đó không import ngược lại.
+  'board-drafts': ['board-plan', 'station-link'],
   // ADR-030: đọc GitHub và hỏi git đi qua cổng do engine-host nối.
   'pr-feedback': [],
   // ADR-030: phần giao sửa tách từ `pr-feedback`; hai phần không gọi nhau.

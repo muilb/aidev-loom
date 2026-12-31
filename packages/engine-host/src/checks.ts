@@ -49,6 +49,8 @@ export interface ChecksWiring {
    * cây ghim `gitDir` của worktree tạm; không dùng cache kết quả pass. `release` bỏ ghim khi gỡ worktree.
    */
   selfTest(dir: string, pin: { path: string; gitDir: string }): { runner: ChecksRunner; release(): void };
+  /** Làm sạch cây của session như trước khi chạy check, chừa `cache_dirs` (F08 R1); không làm sạch được → ném lỗi. */
+  cleanSession(sessionId: string, signal: AbortSignal): Promise<void>;
 }
 
 interface CacheEntry {
@@ -87,6 +89,10 @@ async function prepareChecks(config: ChecksWiringDeps['config'], root: string, b
   return planChecks(read.file, names);
 }
 
+/** `cache_dirs` khai ở commit cấu hình; project không có `checks.yaml` đọc được → không chừa gì. */
+const cacheDirsAt = async (config: ChecksWiringDeps['config'], root: string, baseSha: string): Promise<readonly string[]> =>
+  parseChecks(await config.readDoc(root, baseSha, CHECKS_YAML)).file?.cache_dirs ?? [];
+
 /**
  * Log của lần dùng cache (R5) ghi vào thư mục của session hiện tại: không trỏ `outputPath` về log của lần chạy gốc (có
  * thể thuộc session khác cùng project), không chép log đó; chỉ ghi commit, hash lockfile, thời điểm và tóm tắt đã trả.
@@ -100,6 +106,20 @@ function cachedLog(dir: string, head: string, hit: CacheEntry): string {
   return writeCheckOutput(dir, hit.result.name, `${lines.join('\n')}\n`);
 }
 
+function treeCleaner(workspace: ChecksWiringDeps['workspace']) {
+  /** Worktree (pathKey) → thông tin đã lưu lúc tạo: hook làm sạch cây ghim `gitDir` / sparse theo đây. */
+  const pins = new Map<string, Pick<WorkspaceInfo, 'gitDir' | 'sparse'>>();
+  const cleanTree = (r: { worktree: string; keepDirs: readonly string[]; signal?: AbortSignal | undefined }): Promise<void> => {
+    const pin = pins.get(pathKey(r.worktree));
+    // Không có `gitDir` → adapters/git từ chối (không tin file `.git` trong cây).
+    return workspace.cleanTree({
+      worktree: r.worktree, keepDirs: r.keepDirs,
+      ...(pin?.gitDir ? { gitDir: pin.gitDir } : {}), ...(pin?.sparse ? { sparse: pin.sparse } : {}), ...(r.signal ? { signal: r.signal } : {}),
+    });
+  };
+  return { pins, cleanTree };
+}
+
 export function checksWiring(d: ChecksWiringDeps): ChecksWiring {
   const store = createProjectStore(d.services.db as Parameters<typeof createProjectStore>[0]);
   const projectPath = d.projectPath ?? ((id: string) => store.getActive(id)?.path);
@@ -107,16 +127,7 @@ export function checksWiring(d: ChecksWiringDeps): ChecksWiring {
     d.sessionRow ??
     ((id: string) =>
       d.services.db.prepare('SELECT project_id AS projectId, workspace_json AS ws FROM sessions WHERE id = ?').get<{ projectId: string | null; ws: string | null }>(id));
-  /** Worktree (pathKey) → thông tin đã lưu lúc tạo: hook làm sạch cây ghim `gitDir` / sparse theo đây. */
-  const pins = new Map<string, Pick<WorkspaceInfo, 'gitDir' | 'sparse'>>();
-  const cleanTree = (r: { worktree: string; keepDirs: readonly string[]; signal?: AbortSignal | undefined }): Promise<void> => {
-    const pin = pins.get(pathKey(r.worktree));
-    // Không có `gitDir` → adapters/git từ chối (không tin file `.git` trong cây).
-    return d.workspace.cleanTree({
-      worktree: r.worktree, keepDirs: r.keepDirs,
-      ...(pin?.gitDir ? { gitDir: pin.gitDir } : {}), ...(pin?.sparse ? { sparse: pin.sparse } : {}), ...(r.signal ? { signal: r.signal } : {}),
-    });
-  };
+  const { pins, cleanTree } = treeCleaner(d.workspace);
   const { locks, waits } = exclusiveWaits((seq) => d.services.db.prepare('SELECT id FROM sessions WHERE seq = ?').get<{ id: string }>(seq)?.id);
   const runners = createCheckRunners({ aidevHome: d.aidevHome, processRunner: d.processRunner ?? createProcessRunner(), cleanTree, locks });
   /** `project \0 HEAD \0 hash định nghĩa` → kết quả pass + hash lockfile lúc đó (R5). */
@@ -154,7 +165,16 @@ export function checksWiring(d: ChecksWiringDeps): ChecksWiring {
     return root === undefined ? { ok: false, message: 'Không có project của session' } : prepareChecks(d.config, root, s.info.baseSha, names);
   }
 
+  async function cleanSession(sessionId: string, signal: AbortSignal): Promise<void> {
+    const { info, projectId } = readSession(sessionId);
+    const root = projectId === null ? undefined : projectPath(projectId);
+    if (!info || root === undefined) throw new Error('Session không có worktree');
+    pins.set(pathKey(info.path), info);
+    await cleanTree({ worktree: info.path, keepDirs: await cacheDirsAt(d.config, root, info.baseSha), signal });
+  }
+
   return {
+    cleanSession,
     base(at) {
       const { info } = readSession(at.sessionId);
       if (info) pins.set(pathKey(info.path), info);

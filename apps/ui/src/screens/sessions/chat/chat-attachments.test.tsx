@@ -99,6 +99,20 @@ describe('gửi kèm tin (F18 R4)', () => {
     await waitFor(() => expect(env.sent()).toEqual([{ sessionId: env.id, text: 'chào' }]));
   });
 
+  it('chat có project: "Soạn thẻ" cũng gửi kèm file đang chờ, và chờ file đọc xong như nút Gửi', async () => {
+    const env = setup({ session: { projectId: '01J0000000000000000000PRJ1' } });
+    env.engine.handle('workflow.list', () => ({ items: [] }));
+    env.engine.handle('board.get', () => { throw new ApiFailure(apiError('not_found', 'x')); });
+    await env.user.upload(await env.picker(), text('b.txt'));
+    await env.user.type(await env.box(), 'việc');
+    const button = () => screen.getByRole<HTMLButtonElement>('button', { name: 'Soạn thẻ' });
+    await waitFor(() => expect(button().disabled).toBe(false));
+    await env.user.click(button());
+    await waitFor(() => expect(env.sent()).toEqual([expect.objectContaining({ attachments: [...env.drafts.keys()] })]));
+    expect(env.chips()).toEqual([]);
+    await waitFor(() => expect(you()).toEqual([['việc', 'b.txt']]));
+  });
+
   it('AC-18-08: model đang chọn không nhận ảnh → khoá Gửi, nêu model; file chữ thì gửi được', async () => {
     const env = setup({ images: false });
     await env.user.type(await env.box(), 'xem');

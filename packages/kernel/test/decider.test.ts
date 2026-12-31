@@ -258,7 +258,7 @@ describe('kernel/decider — usage.decision (T-14-07)', () => {
 });
 
 describe('kernel/decider — rollback (T-14-15)', () => {
-  const findings = (write: ReviewWrite): FindingsPort => ({ applyFindings: () => write, selectFeedback: () => () => 'ok', feedback: () => [] });
+  const findings = (write: ReviewWrite): FindingsPort => ({ applyFindings: () => write, selectFeedback: () => () => 'ok', stuck: () => false, feedback: () => [] });
 
   it('INV-16: transaction kết quả bước ném lỗi → không còn dòng decisions, event nào', async () => {
     let inside = -1;

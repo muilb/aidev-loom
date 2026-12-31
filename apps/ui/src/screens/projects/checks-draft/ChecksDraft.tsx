@@ -1,7 +1,7 @@
 // Thẻ "Đề xuất checks.yaml" ở tab Checks (F08 R12, R14, R15; T-08-31, T-08-32): nút đọc repo, rồi bản nháp sửa được. Chỉ ghi vào repo khi bấm lưu (R16).
 import { useRef } from 'react';
 import { useTranslation } from 'react-i18next';
-import { CopyJson } from '../../sessions/events/CopyJson.tsx';
+import { CopyText } from '../../../components/CopyText.tsx';
 import { Card } from '../Card.tsx';
 import './checks-draft.css';
 import { DraftEditor } from './DraftEditor.tsx';
@@ -20,7 +20,7 @@ export function ChecksDraft({ projectId, configSha, canPropose, onSaved }: { pro
   };
   const actions = value ? (
     <div className="pj-ck-actions">
-      <CopyJson key={value.yaml} text={value.yaml} />
+      <CopyText key={value.yaml} text={value.yaml} />
       <button type="button" className="sh-btn" disabled={!dirty} onClick={act(draft.undo)}>
         {t('common:saveBar.undo')}
       </button>

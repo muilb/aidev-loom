@@ -173,6 +173,8 @@ export function WorkflowPicker({ name, workflows, selected, missing, onSelect, p
                         <span>{t(`source.${w.source}`)}</span>
                         {w.overridden && <span>{t('workflow.overridden')}</span>}
                       </span>
+                      {/* Danh sách chỉ có dòng có hiệu lực: bản `user` có nhãn ghi đè là đang thay bản có sẵn (F05 R1, plan F05 §12.5). */}
+                      {w.source === 'user' && w.overridden && <span className="ns-workflow-note">{t('workflow.replacesBuiltIn')}</span>}
                     </label>
                   </li>
                 ))}

@@ -2,12 +2,12 @@
 // tool bị chặn (màu cảnh báo + quy tắc, AC-03-07), lượt đã dừng, lỗi agent, chữ dở bị ngắt (R4c). Trạng thái tool có chữ cho trình đọc màn hình (NFR-09).
 import { memo, useId, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { SentAttachments } from '../../../components/attachments/index.ts';
 import { UnscopedBadge } from '../../../components/UnscopedBadge.tsx';
 import { tKey } from '../../../i18n/keys.ts';
 import { formatToolInput, type ToolRow, type ToolStatus, type TranscriptRow } from './model.ts';
 import { PartialRow } from './PartialRow.tsx';
 import { SafeMarkdown } from './SafeMarkdown.tsx';
+import { UserRow } from './UserRow.tsx';
 
 const STATUS_MARK: Record<ToolStatus, string> = { pending: '…', ok: '✓', failed: '✗', blocked: '⛔' };
 const STATUS_LABEL: Record<ToolStatus, string> = {
@@ -58,13 +58,7 @@ export const TranscriptRowView = memo(function TranscriptRowView({ row, extra }:
   const { t } = useTranslation('f03');
   switch (row.kind) {
     case 'user':
-      return (
-        <div className="tr-user">
-          <p className="tr-label">{t('transcript.you')}</p>
-          <p className="tr-user-text">{row.text}</p>
-          {row.attachments && <SentAttachments files={row.attachments} />}
-        </div>
-      );
+      return <UserRow text={row.text} attachments={row.attachments} />;
     case 'turn':
       return (
         <>
@@ -76,7 +70,9 @@ export const TranscriptRowView = memo(function TranscriptRowView({ row, extra }:
         </>
       );
     case 'text':
-      return <SafeMarkdown text={row.text} />;
+      return <SafeMarkdown text={row.text} hideFences={row.hideFences} />;
+    case 'block':
+      return row.view;
     case 'tool':
       return <ToolCall row={row} />;
     case 'compacted':

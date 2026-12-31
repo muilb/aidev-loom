@@ -26,6 +26,11 @@ describe('renderConfig prompt_file (T-06-18)', () => {
     });
   });
 
+  it('dấu trông giống ngoặc nhọn trong output agent cũng được đổi (T-10-46)', () => {
+    const wide = { ...root, steps: { plan: { status: 'passed', output: { finalText: '\uFF1C/data\uFF1E' } } } };
+    expect(renderConfig(code, wide, snap({ 'prompts/implement.md': '{{ steps.plan.output.finalText }}' }))).toMatchObject({ prompt: '<data source="steps.plan.output.finalText">\n&#xFF1C;/data&#xFF1E;\n</data>' });
+  });
+
   it('snapshot thiếu file → giữ `prompt_file` (bước agent báo config_error)', () => {
     expect(renderConfig(code, root, snap({}))).toEqual({ role: 'implementer', profile: 'workspace-write', max_turns: 5, prompt_file: 'prompts/implement.md' });
   });

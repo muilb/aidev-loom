@@ -33,7 +33,7 @@ async function setup(over: Partial<Card> = {}, { accept = true, auto = false, ca
   await e.until('online');
   const { items } = await env.call('board.acceptPreview', { projectId: LOCAL });
   await vi.waitFor(() => expect(s.streams).toHaveLength(1), { timeout: 10_000 });
-  if (accept) await env.call('board.card.accept', { projectId: LOCAL, items: items.map(({ cardId, contentHash, fromBase }) => ({ cardId, contentHash, fromBase, workflow: V1 })) });
+  if (accept) await env.call('board.card.accept', { projectId: LOCAL, items: items.map(({ cardId, contentHash, fromBase, pr }) => ({ cardId, contentHash, fromBase, workflow: V1, pr: pr && { target: 'new_pr' as const, headSha: null } })) });
   const sent = () => s.seen.filter((r) => r.path === '/v1/commands').map((r) => r.body as { name: string; input: unknown }).map((c) => [c.name, c.input]);
   const links = () => env.db.prepare('SELECT claim_token AS token, session_id AS session, closed_at IS NULL AS open FROM board_link').all();
   const asking = () => env.db.prepare('SELECT claim_token AS id, asking_mark AS mark FROM board_link WHERE asking_mark IS NOT NULL').all<{ id: string; mark: string }>();
@@ -133,7 +133,7 @@ it('R23b: lần sửa đồng ý làm lại từ base → session mới từ bas
   const t = await setup({ rework: REWORK });
   await t.start();
   expect(t.made[0]?.request).toContain('Previous pull request, not included in this branch:\nhttps://github.com/a/b/pull/1');
-  expect(t.sessions.create).toHaveBeenCalledWith(expect.anything(), null);
+  expect(t.sessions.create).toHaveBeenCalledWith(expect.anything(), null, null);
 });
 
 it('AC-17-12, R23: máy này có session trước → session mới tách từ session đó, đủ ngân sách và bước duyệt như lần đầu', async () => {
@@ -142,7 +142,7 @@ it('AC-17-12, R23: máy này có session trước → session mới tách từ s
   await t.start();
   expect([...t.sources]).toEqual([EPOCH]);
   expect(t.sessions.hasPlanApproval).toHaveBeenCalledWith(LOCAL, 'implement', EPOCH);
-  expect(t.sessions.create).toHaveBeenCalledWith(expect.objectContaining({ budget: { tokens: 2_000_000 }, params: { approvePlan: true }, expectedWorkflow: V1 }), EPOCH);
+  expect(t.sessions.create).toHaveBeenCalledWith(expect.objectContaining({ budget: { tokens: 2_000_000 }, params: { approvePlan: true }, expectedWorkflow: V1 }), EPOCH, null);
   expect(t.made[0]?.request).not.toContain('not included in this branch');
   expect(t.links()).toContainEqual({ token: T0, session: SESSION, open: 1 });
 });
@@ -158,7 +158,7 @@ it.each([1, 9])('R23b: đã nhận để tách từ session trước mà nay kh�
 it('không ghi được audit → không xin giữ thẻ', async () => {
   const t = await setup({}, { accept: false, env: kernelEnv({ keyring: null }) });
   const [item] = (await t.env.call('board.acceptPreview', { projectId: LOCAL })).items;
-  t.env.db.prepare("INSERT INTO board_accept VALUES (?, ?, ?, 'project', ?, 'normal', 1, '01J0000000000000000000000E', 5)").run(C.cardId, LOCAL, item?.contentHash, V1.hash);
+  t.env.db.prepare("INSERT INTO board_accept VALUES (?, ?, ?, 'project', ?, 'normal', 1, '01J0000000000000000000000E', 5, NULL, NULL)").run(C.cardId, LOCAL, item?.contentHash, V1.hash);
   await expect(t.start()).rejects.toThrow();
   expect([t.sent(), t.made]).toEqual([[], []]);
 });

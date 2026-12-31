@@ -181,6 +181,15 @@ function applyFindings(services: KernelServices, emit: Emit, s: Settle, ran: 'fu
   runReviewWrite(services.db, emit, s.findings.applyFindings(s.sr, s.result.findings ?? [], scope));
 }
 
+/**
+ * Bước `review` sắp nhảy lùi mà kẹt (F07 R6) → `stuck`: dừng để người quyết, không sửa thêm vòng nữa. Lý do khác giữ nguyên.
+ * Bước `check` không xét: cùng một lỗi lặp lại vẫn dùng hết số lần sửa đã khai.
+ */
+function failReason(s: Settle, reason: StepRunReason): StepRunReason {
+  const loops = s.step.uses === 'review' && typeof s.step.on_fail === 'object';
+  return loops && reason === 'step_failed' && s.findings?.stuck(s.sr) ? 'stuck' : reason;
+}
+
 /** Kết quả bước thường (trong transaction của người gọi); trả `true` nếu runner chạy tiếp. */
 export function settleStep(services: KernelServices, emit: Emit, s: Settle): boolean {
   const { row, step, sr, result } = s;
@@ -194,20 +203,20 @@ export function settleStep(services: KernelServices, emit: Emit, s: Settle): boo
     transitionIn(services, emit, row.id, 'waiting', { waitingFor: result.waitFor, from: ['running'] });
     return false;
   }
-  const halting = HALTING.has(result.reason);
   applyFindings(services, emit, s, INCOMPLETE.has(result.reason) ? 'partial' : 'full');
+  const reason = failReason(s, result.reason);
   // Output của bước trượt vẫn lưu (vd. kết quả `check`): `steps.<id>.output` và `session.checks` đọc từ đó.
   emitStepResult(emit, step.uses, sr, 'failed', result.output);
-  finishStepRun(services, emit, sr, 'failed', { reason: result.reason, ...(result.output !== undefined ? { output: result.output } : {}) });
-  const onFail = halting ? 'stop' : (step.on_fail ?? 'stop');
+  finishStepRun(services, emit, sr, 'failed', { reason, ...(result.output !== undefined ? { output: result.output } : {}) });
+  const onFail = HALTING.has(reason) || reason === 'stuck' ? 'stop' : (step.on_fail ?? 'stop');
   if (onFail === 'continue') return advance(services, emit, row, s.snap, step.id);
   if (onFail !== 'stop' && gotoStep(services, emit, s.snap, { from: sr, to: onFail.goto, max: onFail.max_attempts, cause: 'goto' })) {
     const target = onFail.feedback === 'findings' && s.findings ? latestStepRun(services.db, sr.sessionId, onFail.goto) : undefined;
     if (target && s.findings) runReviewWrite(services.db, emit, s.findings.selectFeedback(sr, target.id));
     return true;
   }
-  const resumable = s.type.defaults.resumable || result.reason === 'budget_exceeded';
-  transitionIn(services, emit, row.id, 'failed', { reason: sessionReason(result.reason), resumable, from: ['running'], detail: { stepReason: result.reason } });
-  if (result.reason === 'budget_exceeded') emitBudgetExceeded(services, emit, row.id, 'fail');
+  const resumable = s.type.defaults.resumable || reason === 'budget_exceeded';
+  transitionIn(services, emit, row.id, 'failed', { reason: sessionReason(reason), resumable, from: ['running'], detail: { stepReason: reason } });
+  if (reason === 'budget_exceeded') emitBudgetExceeded(services, emit, row.id, 'fail');
   return false;
 }

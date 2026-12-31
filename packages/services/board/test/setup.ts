@@ -70,7 +70,7 @@ export async function station(cert?: TestCert, port?: number) {
   return s;
 }
 
-export function engine(saved: Partial<BoardSettings> = {}, key: string | null = null, env: KernelEnv = kernelEnv(), projects: Pick<BoardDeps['projects'], 'get'> & Partial<BoardDeps['projects']> = { get: () => undefined }, workflow: BoardDeps['workflow'] = () => Promise.resolve({ version: null, blocked: 'workflow_missing', agentReady: false }), queued: string[] = [], sessions: BoardDeps['sessions'] = { tokenCap: () => 2_000_000, hasPlanApproval: () => Promise.resolve(true), create: () => Promise.reject(new Error('chưa đặt')), cancel: () => Promise.reject(new Error('chưa đặt')), fixes: { ids: () => [], stopStarting: () => undefined } }) {
+export function engine(saved: Partial<BoardSettings> = {}, key: string | null = null, env: KernelEnv = kernelEnv(), projects: Pick<BoardDeps['projects'], 'get'> & Partial<BoardDeps['projects']> = { get: () => undefined }, workflow: BoardDeps['workflow'] = () => Promise.resolve({ version: null, blocked: 'workflow_missing', agentReady: false }), queued: string[] = [], sessions: BoardDeps['sessions'] = { tokenCap: () => 2_000_000, hasPlanApproval: () => Promise.resolve(true), create: () => Promise.reject(new Error('chưa đặt')), cancel: () => Promise.reject(new Error('chưa đặt')), fixes: { ids: () => [], stopStarting: () => undefined } }, pr?: BoardDeps['pr']) {
   let settings = { ...DEFAULT_BOARD_SETTINGS, ...saved };
   let reads = 0;
   let edited = (): void => undefined;
@@ -87,11 +87,11 @@ export function engine(saved: Partial<BoardSettings> = {}, key: string | null = 
     CREATE TABLE board_link (claim_token TEXT PRIMARY KEY, session_id TEXT, project_id TEXT, card_id TEXT, attempt INTEGER CHECK (attempt >= 1), created_at INTEGER, closed_at INTEGER, asking_mark TEXT);
     CREATE TABLE board_outbox (seq INTEGER PRIMARY KEY, command_id TEXT, card_id TEXT, body_json TEXT, created_at INTEGER, tries INTEGER NOT NULL DEFAULT 0, last_error TEXT);
     CREATE TABLE board_plan (project_id TEXT PRIMARY KEY, rev INTEGER NOT NULL, plan_json TEXT, send_json TEXT, updated_at INTEGER NOT NULL, member_id TEXT);
-    CREATE TABLE board_accept (card_id TEXT PRIMARY KEY, project_id TEXT, content_hash TEXT, workflow_source TEXT, workflow_hash TEXT, mode TEXT, accepted_at INTEGER, station_epoch TEXT, station_seq INTEGER);
-    ALTER TABLE sessions ADD COLUMN workspace_pin_json TEXT;`);
+    CREATE TABLE board_accept (card_id TEXT PRIMARY KEY, project_id TEXT, content_hash TEXT, workflow_source TEXT, workflow_hash TEXT, mode TEXT, accepted_at INTEGER, station_epoch TEXT, station_seq INTEGER, pr_target TEXT, pr_head TEXT);
+    ALTER TABLE sessions ADD COLUMN workspace_pin_json TEXT; ALTER TABLE sessions ADD COLUMN pause_reason TEXT;`);
   for (const body of queued) env.db.prepare('INSERT INTO board_outbox (command_id, card_id, body_json, created_at) VALUES (?, ?, ?, 1)').run(newId(), ID, body);
   const stop = registerBoardHandlers(env.router, {
-    key: keys, projects: { linked: () => [], link: () => false, ...projects }, workflow, sessions, settings: { get: () => (reads++, settings), write, onEdited: (f) => void (edited = f) },
+    key: keys, projects: { linked: () => [], link: () => false, ...projects }, workflow, sessions, pr, settings: { get: () => (reads++, settings), write, onEdited: (f) => void (edited = f) },
   });
   cleanups.push(() => env.close(), stop);
   const edit = (p: Partial<BoardSettings>): void => (write(p), edited());

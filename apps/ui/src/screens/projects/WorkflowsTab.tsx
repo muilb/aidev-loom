@@ -28,6 +28,8 @@ export function WorkflowsTab({ project }: { project: Project }) {
   const reading = useIsFetching({ queryKey: catalogKey(project.id), exact: true }) > 0;
   const panel = useRef<HTMLDivElement>(null);
   const own = catalog.items?.filter((w) => w.source === 'project') ?? [];
+  // File hỏng của người dùng (nguồn `user`) báo ở màn Workflows, không phải việc của project.
+  const skipped = catalog.skipped.filter((s) => s.source !== 'user');
   const trust = useWorkflowTrustEntry(() => panel.current?.focus());
 
   const open = (w: WorkflowSummary) => {
@@ -60,14 +62,14 @@ export function WorkflowsTab({ project }: { project: Project }) {
         </p>
       ) : catalog.projectError || !catalog.items ? (
         <p role="status">{t('common:status.loading')}</p>
-      ) : own.length === 0 && catalog.skipped.length === 0 ? (
+      ) : own.length === 0 && skipped.length === 0 ? (
         <>
           <p>{t('f05:list.projectEmpty')}</p>
           <p className="pj-hint">{t('projects.workflows.emptyHint', { dir: WORKFLOWS_DIR })}</p>
         </>
       ) : (
         <>
-          <SkippedFiles key={project.id} files={catalog.skipped} />
+          <SkippedFiles key={project.id} files={skipped} />
           {own.length > 0 && (
             <WorkflowRows
               items={own}

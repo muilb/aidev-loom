@@ -1,5 +1,5 @@
 // Cổng mà `service-board` nối vào (ADR-024).
-import type { BoardSettings, BoardSnapshot, Card } from '@aidev/contracts';
+import type { BoardSettings, BoardSnapshot, Card, ReworkPr } from '@aidev/contracts';
 import type { KernelRouter } from '@aidev/kernel';
 
 /**
@@ -14,6 +14,8 @@ export interface FoundCard {
   /** Vì sao workflow chưa chạy được trên máy này. */
   blocked: string | null;
   agentReady: boolean;
+  /** Lần sửa chưa bắt đầu được vì PR của nó (R23, R23c). */
+  pr: ReworkPr['block'];
 }
 /** Cổng 2: thẻ người dùng đã nhận (R10, R11). */
 export interface AcceptedCards {
