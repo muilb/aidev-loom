@@ -7,7 +7,7 @@ Thử với `gh` thật, PR thật và Claude thật. Phần tự động đã c
 | Máy | Một máy Windows đã cài `gh` và `git` |
 | Tài khoản | GitHub và Claude của **Owner** |
 | Repo | Phần A, B: một bản clone riêng của `aidev-loom`, chỉ để đọc. Phần C: repo thử riêng tư `aidev-thu` của [phần B, F17](thu-tay-f17.md#phần-b) |
-| Bản app | Gói có đủ T-10-56, 57, 58, 59, 61, 67, 69, 70. Ghi commit vào bảng kết quả |
+| Bản app | Gói có đủ T-10-56, 57, 58, 59, 61 (cả màn kết quả), 67, 69, 70. Ghi commit vào bảng kết quả |
 
 **Bước tốn lượt Claude** có dấu 💲. Tổng cộng **hai session ngắn**: bước 11 và bước 20. Mọi bước khác không gọi Claude.
 
@@ -80,7 +80,8 @@ Thử với `gh` thật, PR thật và Claude thật. Phần tự động đã c
 ## B. Chạy thật trên PR nhỏ
 
 11. 💲 Bấm **Chọn PR khác** để bỏ link sai. Chọn lại **PR nhỏ** và workflow **Thử xem PR**. Bỏ chọn một bình luận ở **Nội dung từ PR**. Ghi lại vài chữ của bình luận đó rồi bấm **Bắt đầu**.
-    → Session chạy tới khi xong, bằng Claude. Có nhận xét, hoặc không có nhận xét nào.
+    → Session chạy tới khi xong, bằng Claude. Dưới dải bước có dòng "PR #…, xem ở commit …" đúng mã commit cuối, và **PR chưa có commit mới.** Lúc chạy xong, app giữ nguyên tab đang mở. Bấm tab **Kiểm tra**: thẻ reviewer ghi số nhận xét theo mức, ví dụ "1 lớn · 2 nhỏ", hoặc **AI không thấy lỗi**; thẻ không ghi "đạt" hay "không đạt".
+    → Có nhận xét thì bấm **Sao chép Markdown**, dán vào Notepad: mỗi nhận xét có mức, file, dòng, chữ. Nhận xét chung cho cả PR thì không có file và dòng. Chỉ dán ở Notepad, đừng dán lên GitHub.
 12. Xem file đính kèm của session, tên `pull-request-SO.txt` (`SO` là số PR).
     → Chữ trong file trùng với phần đã xem ở hộp Session mới. Không có bình luận đã bỏ chọn.
 13. Chạy lại lệnh ở bước 4, rồi hai lệnh sau. Đường dẫn của thư mục session lấy ở lệnh đầu:
@@ -94,8 +95,8 @@ Thử với `gh` thật, PR thật và Claude thật. Phần tự động đã c
     ```
 
     → Kết quả bước 4 **không đổi một chữ nào** (trừ khi có người vừa làm việc trên PR đó). Mã commit của thư mục session đúng là commit cuối của PR. Lệnh `status` không in gì.
-14. Ở session vừa xong, bấm **Chạy lại**. Xem xong thì đóng hộp, **không bấm Bắt đầu**.
-    → Hộp Session mới mở ra với đúng PR đó và đọc lại nội dung. Không có thêm file đính kèm của lần trước.
+14. Bấm chọn một session hoặc chat khác ở danh sách bên trái (chưa có thì tắt hẳn app rồi mở lại), rồi mở lại session vừa xong. Xem xong kết quả thì bấm **Chạy lại**, xem rồi đóng hộp, **không bấm Bắt đầu**.
+    → Mở lại thì vào thẳng tab **Kiểm tra**. **Chạy lại** thì hộp Session mới mở ra với đúng PR đó và đọc lại nội dung, không có thêm file đính kèm của lần trước.
 
 ## C. Repo thử: chạy `check`, và PR đổi giữa chừng
 
@@ -138,6 +139,7 @@ Phần này cần quyền ghi vào `aidev-thu`. Không có thì ghi "chưa thử
     → **PR vừa có commit mới nên chưa tạo session.** Hộp hiện mã commit mới, và phải đồng ý lại.
 20. 💲 Xem lại, đánh dấu đồng ý, bấm **Bắt đầu**.
     → Bước kiểm tra chạy đúng lệnh của check đã chọn ở bước 15 và đạt, rồi tới bước review. Trên GitHub, PR không có thêm commit hay bình luận nào.
+    → Session xong thì sang GitHub sửa thêm một dòng chú thích nữa ở nhánh của PR và lưu, quay lại app bấm **Đọc lại** ở dòng "PR #…". Dòng đó đổi thành **PR đã có commit mới**, còn kết quả vẫn ghi mã commit cũ.
 21. Bấm **Session mới**, chọn lại PR đó. Tắt mạng rồi bấm **Đọc lại**.
     → Báo không kết nối được, không bấm **Bắt đầu** được. Bật mạng, bấm **Đọc lại** thì dùng được tiếp.
 
@@ -149,6 +151,7 @@ Phần này cần quyền ghi vào `aidev-thu`. Không có thì ghi "chưa thử
 ## Không thử ở đây
 
 - PR từ bản fork, PR có submodule hoặc file LFS, PR trên 1 000 file: đã có test tự động với `gh` giả, chưa có PR thật để thử.
+- Dòng "AI có thể chưa xem hết … file" khi phần thay đổi quá dài: đã có test tự động. Thử thật thì tốn nhiều token nên không làm ở đây.
 - Đăng nhận xét lên PR: thuộc phần sau (T-10-64).
 - Workflow có sẵn **Review một PR**: đang ẩn. Bỏ ẩn rồi thì làm lại bước 11 với workflow đó.
 
@@ -175,8 +178,9 @@ Phần này cần quyền ghi vào `aidev-thu`. Không có thì ghi "chưa thử
 |---|---|
 | 11, 13 | AC-10-45 (một phần), AC-10-53 |
 | 10 | AC-10-47 (một phần) |
-| 19 | AC-10-48 (một phần) |
+| 19, 20 | AC-10-48 (một phần) |
 | 7, 12, 18 | AC-10-49 |
 | 8, 18, 19 | AC-10-52 (một phần) |
 | 5, 11 | AC-10-54 (một phần) |
+| 11 | AC-10-55 (một phần) |
 | 8, 11 | AC-10-63 (một phần) |
