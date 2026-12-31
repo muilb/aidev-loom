@@ -148,6 +148,19 @@ describe('engine-host — vai trò tuỳ chỉnh ở catalog / session.create (T
     expect(errors).toEqual([]);
   });
 
+  it('AC-12-49: khai sai file hướng dẫn → Xem trước và session.create cùng báo role_instructions_invalid, kể cả khi app có vai trò cùng id; sửa đúng → tạo được', async () => {
+    const { call, register, preview, create, sessionsCount } = boot();
+    await call('command', 'settings.update', { agents: { roles: { reviewer: { chain: [FAKE] } } } });
+    expect((await call('command', 'role.save', { id: 'docs', base: 'reviewer', label: 'Docs của app' })).ok).toBe(true);
+    const roles = (file: string) => ({ '.aidev/roles.yaml': `schema: aidev/roles@1\nroles:\n  docs:\n    base: reviewer\n    label: Docs\n    instructions: ${file}\n` });
+    const bad = await register(repo(roles('../docs.md')));
+    const error = { code: 'validation_failed', reason: 'workflow_invalid', fieldErrors: { 'steps.0.with.role': 'role_instructions_invalid' } };
+    expect((await preview('docs', bad)).error).toMatchObject(error);
+    expect((await create('docs', bad)).error).toMatchObject(error);
+    expect(sessionsCount()).toBe(0);
+    expect((await create('docs', await register(repo(roles('roles/docs.md'))))).error).toBeUndefined();
+  });
+
   it('AC-02-06: project ghi đè chuỗi reviewer → Xem trước và session.create cùng agent; restrict.providers → cùng lỗi team_restricted', async () => {
     const { call, register, preview, create, snapshotAgents, errors } = boot();
     const other = FAKE;

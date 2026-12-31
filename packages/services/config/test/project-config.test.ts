@@ -1,6 +1,6 @@
 import type { KernelRouter } from '@aidev/kernel';
 import { describe, expect, it, vi } from 'vitest';
-import { type ConfigDoc, type ConfigGitPort, type TeamProjectRef, projectConfig, readProjectGuards, registerConfigHandlers } from '../src/index.ts';
+import { type ConfigDoc, type ConfigGitPort, ConfigIssues, parseRoles, type TeamProjectRef, projectConfig, readProjectGuards, registerConfigHandlers } from '../src/index.ts';
 
 const TEAM = 'a'.repeat(40);
 const LOCAL = 'b'.repeat(40);
@@ -139,6 +139,19 @@ describe('service-config — project.config (Q3 của plan F12, AC-12-13 engine;
       ['ja-only', { ja: 'レビュー' }],
     ]);
     expect(out.roles.errors).toEqual([expect.objectContaining({ file: '.aidev/roles.yaml', path: expect.stringMatching(/^\/roles\/empty\/label/) })]);
+  });
+
+  it('AC-12-49: instructions khai sai → lỗi chỉ đúng mục, vai trò khác vẫn đọc được; mục sai bất kỳ mà có khai instructions đều vào rejected', () => {
+    const issues = new ConfigIssues();
+    const role = { base: 'reviewer', label: 'x' };
+    const many = Object.fromEntries(Array.from({ length: 47 }, (_, i) => [`r${i}`, role]));
+    const { items, rejected } = parseRoles({ sha: TEAM, present: true, data: { schema: 'aidev/roles@1', roles: {
+      tot: { ...role, instructions: 'roles/tot.md' }, 'sai-file': { ...role, instructions: '../x.md' }, 'sai-chuoi': { ...role, chain: [], instructions: 'roles/a.md' }, 'khong-khai': { ...role, chain: [] },
+      ...many, 'thu-52': { ...role, instructions: 'roles/a.md' },
+    } } }, issues);
+    expect(items.slice(0, 2)).toEqual([{ id: 'tot', ...role, instructions: 'roles/tot.md' }, { id: 'r0', ...role }]);
+    expect(rejected).toEqual(['sai-file', 'sai-chuoi', 'thu-52']);
+    expect(issues.errors.map((e) => e.path)).toEqual(['/roles/sai-file/instructions', '/roles/sai-chuoi/chain', '/roles/khong-khai/chain', '/roles']);
   });
 
   it('registerConfigHandlers: không có cổng → không đăng ký; có cổng → project.config', () => {

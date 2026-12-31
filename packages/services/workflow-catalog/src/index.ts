@@ -33,6 +33,12 @@ export function workspaceOf(w: Workflow): 'worktree' | 'none' {
   return w.workspace ?? (agentSteps(w).some((s) => s.with.profile === 'workspace-write') ? 'worktree' : 'none');
 }
 
+/** Vì sao không có định nghĩa cho vai trò này. */
+function undeclaredReason(role: string, project: ProjectAgentLayer | undefined): string {
+  if (project?.badInstructions?.includes(role)) return 'role_instructions_invalid';
+  return project?.rejected?.includes(role) ? 'role_capability' : 'role_undeclared';
+}
+
 /**
  * Quy tắc 8 (02 §3.8) đủ ngữ cảnh: vai trò gốc hoặc vai trò tuỳ chỉnh đã khai báo (app, hoặc `.aidev/roles.yaml` của
  * project), `base` hợp với bước. Trả `fieldErrors` (`steps.<i>.with.role`, `.agent`, `.reviewers.<j>.role`); rỗng = hợp lệ.
@@ -41,7 +47,7 @@ export function workflowRoleIssues(w: Workflow, ctx: { settings: AppSettings; pr
   const out: Record<string, string> = {};
   for (const { step: s, role, at } of stepRoleUses(w)) {
     const base = isBaseRole(role) ? role : (roleDefinition(role, ctx.settings, ctx.project)?.base ?? null);
-    const bad = base === null ? (ctx.project?.rejected?.includes(role) ? 'role_capability' : 'role_undeclared') : roleMismatch(s, base);
+    const bad = base === null ? undeclaredReason(role, ctx.project) : roleMismatch(s, base);
     if (bad) out[at] = bad;
     if (!isAgentStep(s)) continue;
     // AC-06-11: chuỗi riêng của bước chỉ gồm provider không ghi được file (Codex) thì vai trò `implementer` không có ai làm.

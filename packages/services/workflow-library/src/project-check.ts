@@ -42,6 +42,7 @@ const pathOf = (key: string) => key.split('.').map((k) => (/^\d+$/.test(k) ? Num
 
 const ROLE_TEXT: Readonly<Record<string, string>> = {
   role_capability: 'chuỗi agent của vai trò này trong .aidev/roles.yaml có provider không ghi được file',
+  role_instructions_invalid: 'vai trò này trong .aidev/roles.yaml có khai file hướng dẫn nhưng khai sai',
   role_needs_implementer: 'bước ghi file cần vai trò có base implementer',
   role_needs_assistant: 'bước chat cần vai trò có base assistant',
   role_needs_reviewer: 'bước review cần vai trò có base reviewer',
@@ -50,7 +51,7 @@ const ROLE_TEXT: Readonly<Record<string, string>> = {
 
 function roleProblems(w: Workflow, scope: Scope): Found[] {
   const { settings, project } = scope;
-  const custom = [...(settings.agents.customRoles ?? []), ...(project?.roles ?? [])].map((r) => r.id).filter((id) => !project?.rejected?.includes(id));
+  const custom = [...(settings.agents.customRoles ?? []), ...(project?.roles ?? [])].map((r) => r.id).filter((id) => !project?.rejected?.includes(id) && !project?.badInstructions?.includes(id));
   const roleAt = new Map(stepRoleUses(w).map((u) => [u.at, u.role]));
   return Object.entries(workflowRoleIssues(w, scope)).map(([key, code]) => {
     const path = pathOf(key);

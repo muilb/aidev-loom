@@ -15,6 +15,8 @@ export interface ProjectAgentLayer {
   roles: readonly RoleDefinition[];
   /** Id vai trò bị bỏ vì chuỗi có provider không ghi được file (AC-06-11): không dùng được, kể cả khi app có vai trò cùng id. */
   rejected?: readonly string[];
+  /** Như `rejected`, vì mục của project khai file hướng dẫn mà sai (F12 R6d): chạy bằng vai trò cùng id của app thì thiếu hướng dẫn. */
+  badInstructions?: readonly string[];
   restrictProviders: readonly string[] | null;
   /** Phạm vi đọc hiệu lực (project ghi đè > app, siết theo ràng buộc nhóm). */
   readScope: AppSettings['security']['readScope'];
@@ -73,7 +75,7 @@ const isBase = (id: string): id is AgentRole => (AGENT_ROLES as readonly string[
 
 /** Định nghĩa vai trò tuỳ chỉnh: project ghi đè app (01 §3.3); không có, hoặc bản của project bị từ chối → null. */
 export function roleDefinition(id: string, settings: AppSettings, project?: ProjectAgentLayer): RoleDefinition | null {
-  if (project?.rejected?.includes(id)) return null;
+  if (project?.rejected?.includes(id) || project?.badInstructions?.includes(id)) return null;
   return project?.roles.find((r) => r.id === id) ?? settings.agents.customRoles?.find((r) => r.id === id) ?? null;
 }
 

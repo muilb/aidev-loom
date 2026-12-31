@@ -17,6 +17,8 @@ import { roleAssignment } from './resolve.ts';
 export interface ProjectRolesRead {
   items: readonly RoleDefinition[];
   errors: readonly ConfigFileError[];
+  /** Id mục sai có khai file hướng dẫn (F12 R6d); vắng = không có. */
+  rejected?: readonly string[];
   /** File ở working tree khác commit cấu hình (thay đổi chưa có hiệu lực). */
   uncommitted: boolean;
 }

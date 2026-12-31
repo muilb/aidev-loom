@@ -94,29 +94,39 @@ export function mergeGuards(team: readonly GuardDef[], local: readonly GuardDef[
   return out.slice(0, 64);
 }
 
+/** Mục có khai file hướng dẫn, dù đúng hay sai. */
+const hasInstructions = (entry: unknown): boolean => typeof entry === 'object' && entry !== null && 'instructions' in entry;
+
+export interface ParsedRoles {
+  items: RoleDefinition[];
+  /** Id mục sai mà có khai `instructions` (F12 R6d): không được thay bằng vai trò cùng id ở Settings, vì vai trò đó không có hướng dẫn. */
+  rejected: string[];
+}
+
 /** Vai trò của project (loại chức năng): major lạ → bỏ cả file; mục sai → bỏ mục đó. */
-export function parseRoles(doc: ConfigDoc | null, issues: ConfigIssues): RoleDefinition[] {
+export function parseRoles(doc: ConfigDoc | null, issues: ConfigIssues): ParsedRoles {
   const root = header(doc, ROLES_YAML, 'roles', issues, 'local');
-  if (!root) return [];
+  if (!root) return { items: [], rejected: [] };
   unknownKeys(root, ['schema', 'roles'], ROLES_YAML, issues, null);
   const roles = root['roles'];
   if (typeof roles !== 'object' || roles === null || Array.isArray(roles)) {
     issues.add(ROLES_YAML, ['roles'], 'roles phải là bảng id → vai trò');
-    return [];
+    return { items: [], rejected: [] };
   }
-  const out: RoleDefinition[] = [];
+  const out: ParsedRoles = { items: [], rejected: [] };
   for (const [id, entry] of Object.entries(roles).slice(0, 50)) {
     const r = RolesYamlSchema.safeParse({ schema: 'aidev/roles@1', roles: { [id]: entry } });
-    if (r.success) out.push(...rolesFromYaml(r.data));
+    if (r.success) out.items.push(...rolesFromYaml(r.data));
     else {
       const issue = r.error.issues[0];
       issues.add(ROLES_YAML, (issue?.path ?? ['roles', id]).map((p) => String(p)), issue?.message ?? 'sai schema');
+      if (hasInstructions(entry)) out.rejected.push(id);
     }
   }
   if (Object.keys(roles).length > 50) issues.add(ROLES_YAML, ['roles'], 'Quá 50 vai trò');
+  out.rejected.push(...Object.entries(roles).slice(50).flatMap(([id, entry]) => (hasInstructions(entry) ? [id] : [])));
   return out;
 }
-
 
 /** Guard của project đã hợp (cho chạy guard và cổng T-12-18). */
 export async function readProjectGuards(git: ConfigGitPort, project: TeamProjectRef): Promise<{ items: ProjectGuard[]; issues: ConfigIssues }> {
@@ -169,7 +179,7 @@ export async function projectConfig(deps: ProjectConfigDeps, projectId: string):
     teamConstraints: team.constraints,
     ...(team.pr ? { pr: prView(team.pr, p.remote) } : {}),
     guards: { items: guards.items, errors: guards.issues.errors.slice(0, MAX_ERRORS) },
-    roles: { items: roles, errors: roleIssues.errors.slice(0, MAX_ERRORS) },
+    roles: { items: roles.items, errors: roleIssues.errors.slice(0, MAX_ERRORS) },
     files,
   };
 }
