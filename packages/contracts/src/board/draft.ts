@@ -23,11 +23,15 @@ export const DRAFT_LIMITS = {
  */
 export const DRAFT_FENCE = 'aidev-cards';
 
+/** Phần kèm của nút nào: "Soạn thẻ" (R43) hay "Nhờ AI gợi ý" (R49). */
+export type AttachedKind = 'draft-cards' | 'sprint-suggestion';
+
 /**
  * Dòng ngăn câu người dùng với phần app gửi kèm. Hai số là độ dài của câu người dùng và của phần kèm, tính bằng đơn vị UTF-16: chữ người dùng
  * dán có sẵn dấu này thì số không khớp, nên cả tin vẫn chỉ là chữ (AC-04-17).
  */
-export const draftDivider = (userLength: number, attachmentLength: number): string => `<!-- aidev:draft-cards/1 ${userLength} ${attachmentLength} -->`;
+export const attachDivider = (kind: AttachedKind, userLength: number, attachmentLength: number): string => `<!-- aidev:${kind}/1 ${userLength} ${attachmentLength} -->`;
+export const draftDivider = (userLength: number, attachmentLength: number): string => attachDivider('draft-cards', userLength, attachmentLength);
 
 /** Cỡ L phải chia nhỏ nên agent không được trả về (R43). */
 export const DRAFT_SIZES = ['S', 'M'] as const;
@@ -50,9 +54,12 @@ export type DraftCard = z.infer<typeof DraftCardSchema>;
 export const DraftBlockSchema = z.strictObject({ cards: z.array(DraftCardSchema).min(1).max(DRAFT_LIMITS.chat) });
 export type DraftBlock = z.infer<typeof DraftBlockSchema>;
 
-/** Danh sách nháp đến từ đâu: lượt chat có khối thẻ, hoặc mã băm của chữ trong file hay bảng dán. Là một phần của mã gửi (plan F17 §12.2). */
+/**
+ * Danh sách nháp đến từ đâu: lượt chat có khối thẻ, hoặc mã băm của chữ trong file hay bảng dán. Là một phần của mã gửi (plan F17 §12.2).
+ * `turn` đếm lại từ 1 ở mỗi lần chạy bước (chat hỏng rồi "Tiếp tục chat", F04 R9b), nên phải kèm `stepRunId`.
+ */
 export const DraftSourceSchema = z.discriminatedUnion('kind', [
-  z.strictObject({ kind: z.literal('chat'), sessionId: IdSchema, turn: z.number().int().positive() }),
+  z.strictObject({ kind: z.literal('chat'), sessionId: IdSchema, stepRunId: IdSchema, turn: z.number().int().positive() }),
   z.strictObject({ kind: z.literal('file'), hash: Sha256Schema }),
 ]);
 export type DraftSource = z.infer<typeof DraftSourceSchema>;

@@ -111,7 +111,9 @@ describe('engine-host: lưu và xoá workflow của người dùng (T-05-22)', (
     expect(await e.failSave(flow('x1', 'X'), [])).toMatchObject({ reason: 'prompts_mismatch', details: { missing: 'prompts/a.md' } });
     expect(await e.failSave(flow('x1', 'X'), [...A, { path: 'prompts/b.md', text: '' }])).toMatchObject({ reason: 'prompts_mismatch', details: { extra: 'prompts/b.md' } });
     expect(await e.failSave(flow('con', 'X'))).toMatchObject({ reason: 'workflow_invalid', fieldErrors: { id: 'reserved_id' } });
-    expect(await e.failSave(flow('chat', 'X'))).toMatchObject({ reason: 'workflow_invalid' });
+    // `chat` là của app; `policy` cấp workflow thì app chưa làm theo, nên không nhận để người dùng khỏi tưởng nó có tác dụng.
+    expect(await e.failSave(flow('chat', 'X'))).toMatchObject({ code: 'validation_failed', reason: 'workflow_invalid', message: expect.stringContaining('dành riêng') as string });
+    expect(await e.failSave(flow('x1', 'X').replace('steps:', 'policy: nghiem\nsteps:'))).toMatchObject({ code: 'validation_failed', reason: 'workflow_invalid', message: expect.stringContaining('policy') as string });
     expect(e.files()).toEqual([]);
   });
 

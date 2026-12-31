@@ -6,6 +6,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useCallback, useId, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { UnscopedBadge } from '../../../components/UnscopedBadge.tsx';
+import { FixSummary } from '../../pr-feedback/FixSummary.tsx';
 import { PrFeedbackLine } from '../../pr-feedback/PrFeedbackLine.tsx';
 import { STATE_LABEL, STATE_SYMBOL, displayState, queueReasonText, useClockText } from '../common/status.ts';
 import { formatElapsed, useNow } from '../common/useNow.ts';
@@ -142,6 +143,7 @@ export function SessionHeader({ session, steps = null, extra, onOpenInNewWindow,
       </div>
       {git?.baseStatus && <BaseAhead status={git.baseStatus} />}
       {git?.prUrl && <PrFeedbackLine session={session} />}
+      {git && <FixSummary session={session} />}
       {open && !chat && <SessionDetails id={detailsId} session={session} steps={steps} />}
     </header>
   );

@@ -71,6 +71,20 @@ export function sensitiveName(basename: string): string | null {
   return NAME_MATCHERS.find((m) => m.re.test(basename))?.label ?? null;
 }
 
+/**
+ * Mục nhạy cảm mà một đường dẫn trong repo thuộc về, hay null. Chặt hơn guard: các mục ở home hay `%APPDATA%` (`.ssh`, `.npmrc`, …) tính ở
+ * mọi độ sâu, và thư mục mang tên nhạy cảm thì mọi file trong đó cũng tính. Dùng cho mọi chỗ đưa nội dung repo vào prompt và cho
+ * phần kiểm workflow lúc lưu.
+ */
+export function sensitiveRepoPath(path: string): string | null {
+  const segments = path.split(/[\\/]/).filter((s) => s !== '' && s !== '.');
+  const whole = `/${segments.join('/')}/`.toLowerCase();
+  const entry = SENSITIVE_ENTRIES.find((e) => e.root !== 'aidevHome' && whole.includes(`/${e.rel.toLowerCase()}/`));
+  if (entry) return entry.label;
+  const last = segments.pop() ?? '';
+  return sensitiveName(last) ?? NAME_MATCHERS.find((m) => segments.some((s) => m.re.test(s)))?.label ?? null;
+}
+
 /** Đường dẫn tuyệt đối của một mục trên máy hiện tại (chưa canonicalize). */
 export function entryPath(e: SensitiveEntry, roots: SensitiveRoots): string {
   return e.rel ? win.join(roots[e.root], e.rel) : roots[e.root];

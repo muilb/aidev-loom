@@ -1,7 +1,17 @@
-/* Khung của ô soạn. Bên trong là shadow root: kiểu của CodeMirror ở theme.ts. Nơi gọi đặt chiều cao. */
-.code-editor {
+/* Ô soạn và danh sách lỗi ở dưới (T-05-36). Nơi gọi đặt chiều cao của cả khung. */
+.code-editor-frame {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
   min-width: 0;
   height: 100%;
+}
+
+/* Bên trong là shadow root: kiểu của CodeMirror ở theme.ts. */
+.code-editor {
+  flex: 1;
+  min-width: 0;
   min-height: 0;
   overflow: hidden;
   border: 1px solid var(--border);
@@ -11,4 +21,68 @@
 .code-editor:focus-within {
   outline: 2px solid var(--focus);
   outline-offset: -1px;
+}
+
+.code-issues {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  max-height: 50%;
+  min-width: 0;
+}
+
+.code-issues-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-1) var(--space-2);
+}
+
+.code-issues ul {
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+
+.code-issue {
+  display: block;
+  width: 100%;
+  padding: var(--space-1) var(--space-2);
+  border: 0;
+  border-inline-start: 3px solid var(--warning);
+  background: transparent;
+  color: var(--fg);
+  font: inherit;
+  text-align: start;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+
+.code-issue[data-severity='error'] {
+  border-inline-start-color: var(--danger);
+}
+
+.code-issue:hover {
+  background: var(--surface);
+}
+
+.code-issue:focus-visible {
+  outline-offset: -2px;
+}
+
+.code-issue-where {
+  color: var(--warning);
+}
+
+.code-issue[data-severity='error'] .code-issue-where {
+  color: var(--danger);
+}
+
+.code-issue-suggest {
+  display: block;
+  color: var(--fg-muted);
 }

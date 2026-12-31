@@ -4,7 +4,7 @@ import {
   ApiFailure, apiError, type ApiInput, type ApiOutput, stepTextFiles, type Workflow, WORKFLOW_CHANGED, type WorkflowDraft, workflowPromptGaps, WorkflowPromptPathSchema, type WorkflowPromptDraft,
 } from '@aidev/contracts';
 import type { KernelServices } from '@aidev/kernel';
-import { type CatalogEntry, checkProject, checkWorkflow, type LayeredCatalog, userTrustFiles } from '@aidev/service-workflow-catalog';
+import { type CatalogEntry, checkProject, checkWorkflow, type LayeredCatalog, promptUsers, userTrustFiles } from '@aidev/service-workflow-catalog';
 import { acceptWorkflow, draftHash, forgetWorkflow } from './accepted.ts';
 import { readYaml } from './parse.ts';
 import { fileKey as key, validWorkflow } from './validate.ts';
@@ -41,6 +41,8 @@ export interface WorkflowStoreDeps {
   services: Pick<KernelServices, 'db' | 'events'>;
   catalog: LayeredCatalog;
   texts: WorkflowTextPort;
+  /** Các file trong `opened` được ghi đè khi lưu workflow `id` (T-05-38): `fileKey` → chữ đang có trên đĩa; không được thì ném. */
+  replaceable(id: string, input: Pick<ApiInput<'workflow.save'>, 'prompts' | 'opened'>): Promise<ReadonlyMap<string, string>>;
   onError: (err: unknown) => void;
 }
 
@@ -153,8 +155,9 @@ export function workflowStore(deps: WorkflowStoreDeps) {
       const file = old?.file ?? `${id}.yaml`;
       const files = await userTrustFiles(w, USER_DIR + file, (f) => prompts.find((p) => key(p.path) === key(f))?.text ?? '');
 
-      // Prompt trước, workflow sau: dừng giữa chừng không để lại workflow thiếu prompt. Prompt chưa thuộc bản đã mở thì không được đè.
-      const mine = new Map(old?.draft.prompts.map((p) => [key(p.path), p.text]));
+      // Prompt trước, workflow sau: dừng giữa chừng không để lại workflow thiếu prompt. Chỉ đè prompt của bản đã mở và file prompt đã mở riêng (T-05-38).
+      const own = new Map(old?.draft.prompts.map((p) => [key(p.path), p.text]));
+      const mine = new Map([...own, ...(await deps.replaceable(id, { prompts: [...prompts], opened: input.opened?.filter((o) => !own.has(key(o.path))) }))]);
       const clash = texts.write([...prompts.map((p) => ({ ...p, replace: mine.has(key(p.path)), opened: mine.get(key(p.path)) })), { path: file, text: yaml, replace: old !== null, opened: old?.draft.yaml }]);
       if (clash) throw 'exists' in clash ? exists(clash.exists) : changed();
       acceptWorkflow(services, { id, draft, cause: 'editor', files });
@@ -167,9 +170,7 @@ export function workflowStore(deps: WorkflowStoreDeps) {
       forgetWorkflow(services, { id, hash: expectedHash });
       const rest = await catalog.view();
       // Có file không đọc được thì không biết nó dùng prompt nào: giữ lại hết.
-      if (rest.skipped.some((s) => s.source === 'user')) return { ok: true };
-      const used = new Set(rest.entries.filter((e) => e.source === 'user').flatMap((e) => stepTextFiles(e.workflow).map((f) => key(f.path))));
-      for (const { path } of draft.prompts.filter((p) => !used.has(key(p.path)) && !/\.ya?ml$/i.test(p.path))) {
+      for (const { path } of draft.prompts.filter((p) => promptUsers(rest, p.path)?.length === 0 && !/\.ya?ml$/i.test(p.path))) {
         try {
           texts.remove(path);
         } catch (err) {

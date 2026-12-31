@@ -13,9 +13,13 @@ export interface SessionGitDeps {
   appVersion?: string | undefined;
 }
 
+/** `<common>/worktrees/<tên>` → `<common>` (gitdir của worktree liên kết do engine tạo). */
+const pinnedGit = (git: GitClient, r: PinnedWorktree): GitClient => pinGit(git, r.path, r.gitDir, path.dirname(path.dirname(r.gitDir)));
+
+export const originUrl = (git: GitClient, r: PinnedWorktree): Promise<string> => pinnedGit(git, r).out(r.path, ['remote', 'get-url', 'origin']);
+
 export function sessionGitPort(d: SessionGitDeps): SessionGitPort {
-  // `<common>/worktrees/<tên>` → `<common>` (gitdir của worktree liên kết do engine tạo).
-  const pinned = (r: PinnedWorktree): GitClient => pinGit(d.git, r.path, r.gitDir, path.dirname(path.dirname(r.gitDir)));
+  const pinned = (r: PinnedWorktree): GitClient => pinnedGit(d.git, r);
   const ws = (r: PinnedWorktree) => createGitWorkspace({ git: pinned(r), mutex: d.mutex, ...(d.gh ? { gh: d.gh } : {}) });
   const config = async (r: PinnedWorktree, key: string): Promise<string> => {
     const res = await pinned(r).run(r.path, ['config', '--get', key], { okCodes: [0, 1] });
@@ -39,7 +43,9 @@ export function sessionGitPort(d: SessionGitDeps): SessionGitPort {
     },
     pushContinued: ({ path: worktree, gitDir, continues, user, checkedSha, lfs, signal }) =>
       ws({ path: worktree, gitDir }).pushContinued({ worktree, continues, user, checkedSha, lfs, signal }),
-    createPr: ({ path: worktree, gitDir, branch, user, baseBranch, title, body, signal }) =>
-      ws({ path: worktree, gitDir }).createPr({ worktree, branch, user, baseBranch, title, body, signal }),
+    readPrBody: (r) => ws(r).prText.read(r.path, r.prUrl),
+    writePrBody: (r) => ws(r).prText.write(r.path, r.prUrl, r.body),
+    createPr: ({ path: worktree, gitDir, branch, user, baseBranch, title, body, pr, linkOnly, signal }) =>
+      ws({ path: worktree, gitDir }).createPr({ worktree, branch, user, baseBranch, title, body, pr, linkOnly, signal }),
   };
 }

@@ -6,12 +6,12 @@ import type { DomainEventView } from '@aidev/contracts';
 import type { UseInfiniteQueryResult } from '@tanstack/react-query';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { CopyText } from '../../../components/CopyText.tsx';
 import type { OpenTarget } from '../../../components/approval/blocks.tsx';
 import { toApiError } from '../../../engine/transport.ts';
 import { intlLocale, isLanguage } from '../../../i18n/i18n.ts';
 import { EventDecision } from '../decisions/DecisionPanels.tsx';
 import { decisionRef } from '../decisions/model.ts';
-import { CopyJson } from './CopyJson.tsx';
 import { DecidedCards, type ShowCard } from './DecidedCards.tsx';
 import { actorLabel, decidedApprovalId, decidedCards, payloadJson, payloadSummary } from './model.ts';
 import { useLoadUntilRevealed, useRevealRow, type EventReveal } from './reveal.ts';
@@ -66,7 +66,7 @@ function EventRow({ e, fmt, onShowCard, reveal }: EventRowProps) {
                     {t('events.showCard')}
                   </button>
                 )}
-                <CopyJson text={payloadJson(e.payload)} />
+                <CopyText text={payloadJson(e.payload)} />
               </div>
             )}
             <pre>{payloadJson(e.payload)}</pre>

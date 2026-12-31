@@ -2,6 +2,12 @@
   "transcript": {
     "label": "会話",
     "you": "あなた",
+    "draftTag": "タスクを下書き",
+    "draftExtra": "アプリが追加した内容",
+    "draftImplied": "ここまでの会話から",
+    "suggestTag": "AI に提案してもらう",
+    "suggestImplied": "次のスプリントの提案",
+    "draftWriting": "タスクの下書きを作成中…",
     "codeBlock": "コードブロック",
     "turn": "{{provider}} · {{model}} · ターン {{turn}}",
     "empty": "まだ内容がありません。",
@@ -130,6 +136,20 @@
       "pushedNoPr": "ブランチをリモートに push しました:",
       "pushedAt": "（コミット {{sha}}）。",
       "noPr": "PR はありません: リモートが GitHub ではないため、PR は作成しません。",
+      "openHostPage": "ブランチは push 済みです。ホストの PR 作成ページを開いてください。",
+      "copyTitle": "タイトルをコピー",
+      "copyBody": "本文をコピー",
+      "copiedTitle": "PR のタイトルをコピーしました。",
+      "copiedBody": "PR の本文をコピーしました。",
+      "copyContentFailed": "コピーできませんでした。",
+      "stderr": "コマンドのエラー出力を見る",
+      "fallback": {
+        "gh_failed": "gh で PR を作成しようとしましたが、できませんでした。",
+        "command_failed": "プロジェクトの PR 作成コマンドがエラーになりました。",
+        "command_no_url": "プロジェクトの PR 作成コマンドは実行されましたが、使える PR のリンクが返りませんでした。",
+        "command_timeout": "プロジェクトの PR 作成コマンドは時間切れのため停止しました。",
+        "untrusted_command": "プロジェクトの PR 作成コマンドは信頼されていないため、実行しませんでした。"
+      },
       "openFolder": "フォルダーを開く",
       "error": {
         "no_shell": "デスクトップアプリでのみ開けます。",
@@ -205,7 +225,8 @@
     "workspace_error": "ワークスペースエラー",
     "config_error": "設定エラー",
     "interrupted": "中断",
-    "internal_error": "内部エラー"
+    "internal_error": "内部エラー",
+    "stuck": "行き詰まり: レビュアーが前回と同じ指摘を繰り返しました"
   },
   "view": {
     "loadFailed": "セッションを読み込めませんでした（{{code}}）。"

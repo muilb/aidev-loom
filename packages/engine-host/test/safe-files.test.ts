@@ -65,6 +65,20 @@ describe('engine-host: safe-files (T-05-22)', () => {
     expect(writeFiles(root, [{ path: 'w.yaml', data: data('x'), replace: true }])).toEqual({ exists: 'w.yaml' });
   });
 
+  it.skipIf(process.platform !== 'win32')('F05 R8 (T-05-38): tên trỏ tới file có tên thật khác thì không ghi, không xoá; chỉ khác hoa thường thì được', () => {
+    const root = localDir(tempHome());
+    writeFiles(root, [{ path: 'prompts/Mot-file-dai.md', data: data('A'), replace: false }]);
+    const real = fs.realpathSync.native;
+    // Như tên ngắn 8.3: ổ không bật tên ngắn thì không dựng được file thật.
+    vi.spyOn(fs.realpathSync, 'native').mockImplementation(((p: string) => real(p).replace('Mot-file-dai.md', 'w.yaml')) as typeof fs.realpathSync.native);
+    expect(() => writeFiles(root, [{ path: 'prompts/Mot-file-dai.md', data: data('B'), replace: true }])).toThrow(UnsafePathError);
+    expect(() => removeFile(root, 'prompts/Mot-file-dai.md')).toThrow(UnsafePathError);
+    vi.restoreAllMocks();
+    expect(read(root, 'prompts/Mot-file-dai.md')).toBe('A');
+    expect(writeFiles(root, [{ path: 'Prompts/mot-FILE-dai.md', data: data('B'), replace: true }])).toBeNull();
+    expect(read(root, 'prompts/Mot-file-dai.md')).toBe('B');
+  });
+
   it('F05 R8: hỏng ở file sau → file trước trở lại như cũ, file vừa tạo bị gỡ', () => {
     const root = localDir(tempHome());
     writeFiles(root, [{ path: 'a.md', data: data('cũ'), replace: false }, { path: 'w.yaml', data: data('cũ'), replace: false }]);
