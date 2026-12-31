@@ -99,6 +99,7 @@ export * from './pr-feedback-request.ts';
 export * from './board/rework.ts';
 export * from './pr-source.ts';
 export * from './api/pr-feedback.ts';
+export * from './code-span.ts';
 export * from './pr-review-post.ts';
 export * from './api/pr-review-post.ts';
 export * from './api/pr-source.ts';

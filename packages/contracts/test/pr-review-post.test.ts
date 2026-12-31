@@ -63,33 +63,49 @@ describe('AC-10-62: không nhắc ai trên GitHub', () => {
   const T = '`';
   const F = '```';
 
+  /** `@tên` đã bọc trong dấu mã, có ký tự ẩn sau `@`. */
+  const quoted = (name: string, tick = T) => `${tick}@${B}${name}${tick}`;
+
   it('@tên ở chữ thường được đặt trong dấu mã; email và @ đứng riêng thì để nguyên', () => {
-    expect(quoteMentions('Hỏi @binh-le và @team/core nhé, (@an)')).toBe('Hỏi `@binh-le` và `@team/core` nhé, (`@an`)');
-    expect(quoteMentions('@an đầu dòng\n@binh dòng hai')).toBe('`@an` đầu dòng\n`@binh` dòng hai');
-    for (const same of ['gửi an@example.com', 'gửi an&#64;example.com', 'giá @ 5']) expect(quoteMentions(same)).toBe(same);
-    expect(quoteMentions('_@ten_, cc/@ten, xong.@ten')).toBe('_`@ten`_, cc/`@ten`, xong.`@ten`');
-    expect(quoteMentions('&#64;ten, &#x40;ten, &#064;ten, &commat;ten')).toBe('`@ten`, `@ten`, `@ten`, `@ten`');
-    expect(compose([item(1, { text: 'Nhờ @binh xem' })]).comments[0]?.body).toBe('**major**: Nhờ `@binh` xem');
-    expect(prReviewText('  @an  ')).toBe('`@an`');
+    expect(quoteMentions('Hỏi @binh-le và @team/core nhé, (@an)')).toBe(`Hỏi ${quoted('binh-le')} và ${quoted('team/core')} nhé, (${quoted('an')})`);
+    expect(quoteMentions('@an đầu dòng\n@binh dòng hai')).toBe(`${quoted('an')} đầu dòng\n${quoted('binh')} dòng hai`);
+    for (const same of ['gửi an@example.com', 'gửi an&#64;example.com', 'gửi an.le+pr@example.com', 'react@18 và actions/checkout@v4', 'giá @ 5']) expect(quoteMentions(same)).toBe(same);
+    expect(quoteMentions('_@ten_, cc/@ten, xong.@ten')).toBe(`_${quoted('ten')}_, cc/${quoted('ten')}, xong.${quoted('ten')}`);
+    expect(quoteMentions('&#64;ten, &#x40;ten, &#064;ten, &commat;ten')).toBe(Array(4).fill(quoted('ten')).join(', '));
+    expect(compose([item(1, { text: 'Nhờ @binh xem' })]).comments[0]?.body).toBe(`**major**: Nhờ ${quoted('binh')} xem`);
+    expect(prReviewText('  @an  ')).toBe(quoted('an'));
   });
 
-  it('tên viết liền nhau lấy cả chuỗi, vì bọc riêng tên đầu thì tên sau thành lời nhắc mới', () => {
-    expect(quoteMentions('@an@binh và @an&#64;binh')).toBe('`@an@binh` và `@an&#64;binh`');
+  it('chữ có dấu, chữ Nhật, dấu gạch chéo ngược đứng liền trước @ thì không phải email', () => {
+    expect(quoteMentions('担当は@tanaka さん')).toBe(`担当は${quoted('tanaka')} さん`);
+    expect(quoteMentions('hỗ trợ@tanaka')).toBe(`hỗ trợ${quoted('tanaka')}`);
+    expect(quoteMentions('\\@tanaka')).toBe(`\\${quoted('tanaka')}`);
+    expect(quoteMentions('a&nbsp;@tanaka &#32@tanaka')).toBe(`a&nbsp;${quoted('tanaka')} &#32${quoted('tanaka')}`);
+  });
+
+  it('mã ký tự không có dấu chấm phẩy, và tên bắt đầu bằng mã ký tự', () => {
+    expect(quoteMentions('&#64tanaka &#x40tanaka')).toBe(`${quoted('tanaka')} ${quoted('tanaka')}`);
+    expect(quoteMentions('@&#116;anaka')).toBe(`@${B}&#116;anaka`);
+    for (const same of ['&#640;a', '&#x40a;b']) expect(quoteMentions(same)).toBe(same);
+  });
+
+  it('tên viết liền nhau lấy cả chuỗi, bọc chung một cặp dấu mã', () => {
+    expect(quoteMentions('@an@binh và @an&#64;binh')).toBe(`${quoted('an@binh')} và ${quoted('an&#64;binh')}`);
   });
 
   it('dấu mã lẻ cùng đoạn: bọc bằng dãy dài hơn để dấu lẻ không ghép với dấu vừa thêm', () => {
-    expect(quoteMentions('mở ` lẻ rồi @ten')).toBe('mở ` lẻ rồi ``@ten``');
-    expect(quoteMentions('mở ` lẻ\n\n@ten ở giữa\n\nđóng ` lẻ')).toBe('mở ` lẻ\n\n`@ten` ở giữa\n\nđóng ` lẻ');
+    expect(quoteMentions('mở ` lẻ rồi @ten')).toBe(`mở ${T} lẻ rồi ${quoted('ten', '``')}`);
+    expect(quoteMentions('mở ` lẻ\n\n@ten ở giữa\n\nđóng ` lẻ')).toBe(`mở ${T} lẻ\n\n${quoted('ten')} ở giữa\n\nđóng ${T} lẻ`);
   });
 
   it('chỗ hàm coi là mã: không thêm dấu mã, chỉ tách @ khỏi tên bằng ký tự ẩn', () => {
-    expect(quoteMentions('đã có `@an` rồi, `@an` và @binh')).toBe(`đã có ${T}@${B}an${T} rồi, ${T}@${B}an${T} và ${T}@binh${T}`);
-    expect(quoteMentions(`${F}\n@decorator\n${F}\n@ngoai`)).toBe(`${F}\n@${B}decorator\n${F}\n${T}@ngoai${T}`);
+    expect(quoteMentions('đã có `@an` rồi, `@an` và @binh')).toBe(`đã có ${quoted('an')} rồi, ${quoted('an')} và ${quoted('binh')}`);
+    expect(quoteMentions(`${F}\n@decorator\n${F}\n@ngoai`)).toBe(`${F}\n@${B}decorator\n${F}\n${quoted('ngoai')}`);
     expect(quoteMentions('~~~ts\n\n@decorator\n')).toBe(`~~~ts\n\n@${B}decorator\n`);
     expect(quoteMentions('`&#64;an`')).toBe(`${T}&#64;${B}an${T}`);
   });
 
-  // Review T-10-63: GitHub ngắt khối mã ở những chỗ hàm này coi là còn trong mã. Mỗi dạng, mọi @tên phải được bọc hoặc được tách.
+  // Mỗi dạng Markdown, HTML: mọi @tên đều có ký tự ẩn, và bỏ ký tự ẩn với dấu mã vừa bọc thì ra lại đúng chữ gốc.
   it.each([
     ['khối mã trong danh sách', `- ${F}\n  a\n  ${F}\n- @ten`],
     ['dấu mã lẻ ở hai gạch đầu dòng liền nhau', `- mở ${T}\n- @ten\n- đóng ${T}`],
@@ -98,18 +114,47 @@ describe('AC-10-62: không nhắc ai trên GitHub', () => {
     ['dấu mã lẻ ở hai ô của bảng', `|a|b|\n|-|-|\n|${T} x|@ten ${T}|`],
     ['dấu mã lẻ trong chú thích HTML', `<!-- ${T} -->@ten ${T}`],
     ['dòng mở khối mã có dấu mã trong phần tên', `${F} a${T}b\n@ten`],
+    ['khối div', 'Lỗi\n\n<div>\n@ten\n</div>'],
+    ['khối p, tên nhóm', '<p>\n@ten/nhom\n</p>'],
+    ['khối details', '<details><summary>x\n@ten\n</details>'],
   ])('%s', (_name, text) => {
     const out = quoteMentions(text);
-    expect(out.replaceAll(`${T}@ten${T}`, '').replaceAll(`@${B}ten`, '')).not.toContain('@ten');
-    expect(out.replaceAll(B, '').replaceAll(`${T}@ten${T}`, '@ten')).toBe(text);
+    expect(out).not.toMatch(/@(?!\u2060)/);
+    expect(out.replaceAll(B, '').replaceAll(/`(@ten(?:\/nhom)?)`/g, '$1')).toBe(text);
   });
 
   it('bản xem trước là chữ đã đổi: soạn hai lần cho cùng một kết quả, và chữ đã đổi không đổi thêm khi soạn lại', () => {
-    const text = `Xem ${T}@an${T} và @binh\n${F}\n@c\n${F}`;
+    const text = `Xem ${T}@an${T} và @binh\n${F}\n@c\n${F}\n/xem`;
     const once = prReviewText(text);
-    expect(once).toBe(`Xem ${T}@${B}an${T} và ${T}@binh${T}\n${F}\n@${B}c\n${F}`);
-    expect(prReviewText(once)).toBe(`Xem ${T}@${B}an${T} và ${T}@${B}binh${T}\n${F}\n@${B}c\n${F}`);
-    expect(prReviewText(prReviewText(once))).toBe(prReviewText(once));
+    expect(once).toBe(`Xem ${quoted('an')} và ${quoted('binh')}\n${F}\n@${B}c\n${F}\n${B}/xem`);
+    expect(prReviewText(once)).toBe(once);
+  });
+});
+
+describe('chuẩn hoá chữ của bản đăng', () => {
+  const B = MENTION_BREAK;
+
+  it('/từ ở đầu dòng có ký tự ẩn đứng trước, ở nhận xét và ở phần chung; đường dẫn và /từ giữa dòng để nguyên', () => {
+    expect(prReviewText('Lỗi\n/viec')).toBe(`Lỗi\n${B}/viec`);
+    expect(prReviewText('\n\n/mot\n  /hai ngay')).toBe(`${B}/mot\n  ${B}/hai ngay`);
+    expect(prReviewText('```\n/viec\n```\n<!-- x --> /viec')).toBe(`\`\`\`\n${B}/viec\n\`\`\`\n<!-- x --> ${B}/viec`);
+    for (const same of ['Lỗi\n/src/a.ts sai', 'dùng /viec ở đây', 'và/hoặc', '// chú thích', '/ gốc']) expect(prReviewText(same)).toBe(same);
+    expect(compose([item(1)], '/viec').body).toContain(`\n\n${B}/viec\n\n`);
+  });
+
+  it('nhãn file ở phần chung luôn là một đoạn mã trên một dòng', () => {
+    const label = (file: string, line: number | null = null) => compose([item(1, { file, line })]).body.split('\n\n')[1];
+    expect(label('a` @tanaka `b')).toBe(`\`\` a\` @${B}tanaka \`b \`\` **major**: Nhận xét 1`);
+    expect(label('a.ts`\n\n/viec\n\n`', 3)).toBe('`` a.ts` /viec `:3 `` **major**: Nhận xét 1');
+    expect(label('a\u2028b\r\nc')).toBe('`a b c` **major**: Nhận xét 1');
+    expect(label('src/gio.ts', 30)).toBe('`src/gio.ts:30` **major**: Nhận xét 1');
+    expect(label(`token=${'k'.repeat(24)}`)).not.toContain('k'.repeat(24));
+  });
+
+  it('nhận xét gắn dòng giữ tên file gốc để GitHub khớp được', () => {
+    const file = 'src/@types/a.ts';
+    const post = composePrReview({ items: [item(1, { file, line: 1 })], summary: '', account: 'an', locale: 'vi', postId: POST, diff: { [file]: [[1, 1]] } });
+    expect(post.comments[0]?.path).toBe(file);
   });
 });
 
