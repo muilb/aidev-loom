@@ -111,6 +111,16 @@ describe('engine-host/review-source (T-07-06)', () => {
     await expect(t.source().files(head, ['docs/**'], 60, AbortSignal.abort())).rejects.toThrow();
   });
 
+  it('T-07-24: diff của file ở LFS chỉ có câu báo, không có chữ của file trỏ', async () => {
+    const from = git(t.wt, 'rev-parse', 'HEAD');
+    const to = commit(t.wt, { 'data/lon.bin': `version https://git-lfs.github.com/spec/v1\noid sha256:${'b'.repeat(64)}\nsize 52428800\n`, 'src/d.ts': 'export const d = 1;\n' }, 'lfs');
+    const { text, truncated } = await t.source().diff(from, to, 60_000);
+    expect(text).toMatch(/lon\.bin\n\[file stored in Git LFS, content not available; after: 52428800 bytes\]/);
+    expect(text).toContain('+export const d = 1;');
+    expect(text).not.toMatch(/oid sha256/);
+    expect(truncated).toBe(false);
+  });
+
   it('symlink trong repo không được đi theo', async () => {
     // Ghi thẳng vào commit (mode 120000): Windows không cần quyền tạo symlink trên đĩa.
     const target = execFileSync('git', ['hash-object', '-w', '--stdin'], { cwd: t.wt, encoding: 'utf8', input: '../config/key.pem' }).trim();

@@ -8,10 +8,10 @@ export function png(width: number, height: number, size = 40): Uint8Array<ArrayB
   return d;
 }
 
-/** JPEG: một khối APP0, một byte đệm, bảng Huffman (C4, không phải SOF), rồi SOF `sof`. */
+/** JPEG: khối JFIF, một byte đệm, bảng Huffman (C4, không phải SOF), rồi SOF `sof`. */
 export function jpeg(width: number, height: number, sof = 0xc2): Uint8Array<ArrayBuffer> {
   const be = (n: number) => [n >> 8, n & 0xff];
-  return new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0, 4, 1, 2, 0xff, 0xff, 0xc4, 0, 4, 9, 9, 0xff, sof, 0, 11, 8, ...be(height), ...be(width), 1, 1, 0x11, 0]);
+  return new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0, 16, ...bytes('JFIF\0'), 1, 1, 0, 0, 1, 0, 1, 0, 0, 0xff, 0xff, 0xc4, 0, 4, 9, 9, 0xff, sof, 0, 11, 8, ...be(height), ...be(width), 1, 1, 0x11, 0]);
 }
 
 export const bytes = (text: string) => new Uint8Array(new TextEncoder().encode(text));

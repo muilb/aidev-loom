@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { type ApiError, type ApiFailure, ATTACHMENT_LIMITS, AttachmentSchema } from '@aidev/contracts';
 import { createDrafts } from '../src/index.ts';
 import { bytes, jpeg, png } from './helpers.ts';
@@ -74,6 +74,19 @@ describe('R18: bản nháp', () => {
     expect([files(), drafts.get(a.id), drafts.get(b.id)?.attachment, errors]).toEqual([[b.id], undefined, b, []]);
   });
 
+  it('ghi hỏng giữa chừng → báo lỗi, không để lại file dở, không giữ bản nháp', () => {
+    const drafts = open();
+    const real = fs.writeFileSync;
+    const write = vi.spyOn(fs, 'writeFileSync').mockImplementationOnce((file, data, opts) => {
+      real(file, (data as Uint8Array).subarray(0, 5), opts);
+      throw new Error('ENOSPC');
+    });
+    expect(() => drafts.add({ name: 'a.png', data: png(1, 1) })).toThrow('ENOSPC');
+    write.mockRestore();
+    expect([files(), errors]).toEqual([[], []]);
+    expect(drafts.add({ name: 'a.png', data: png(1, 1) }).name).toBe('a.png');
+  });
+
   it('mở app → xoá mọi bản nháp sót lại, không đụng gì ngoài thư mục đó', () => {
     const id = open().add({ name: 'a.png', data: png(1, 1) }).id;
     fs.writeFileSync(path.join(root, 'tmp', 'khac'), 'x');
@@ -81,4 +94,10 @@ describe('R18: bản nháp', () => {
     expect([files(), drafts.get(id), fs.readdirSync(path.join(root, 'tmp'))]).toEqual([[], undefined, ['khac']]);
     expect(drafts.add({ name: 'b.png', data: png(1, 1) }).name).toBe('b.png');
   });
+});
+
+it('ảnh quá cỡ báo đúng là quá cỡ, trước khi đi qua các khối: ảnh hỏng cũng vậy (R6)', () => {
+  const big = new Uint8Array(ATTACHMENT_LIMITS.imageBytes + 1);
+  big.set([0xff, 0xd8, 0xff, 0xe1]);
+  expect(() => open().add({ name: 'a.jpg', data: big })).toThrow('image_too_large');
 });

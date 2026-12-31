@@ -141,8 +141,14 @@ export async function switchAgent(d: FallbackDeps, role: string, reason: Fallbac
         continue;
       }
       if (d.signal.aborted) return null;
-      const note = { ...(r.role === undefined ? {} : { reviewer: role }), ...(skipped.length > 0 ? { skipped } : {}) };
-      events.transact((emit) => emit({ type: 'agent_fallback', actor: 'system', sessionId: d.sessionId, payload: { role: name, from, to, reason, ...note } }));
+      events.transact((emit) =>
+        emit({
+          type: 'agent_fallback',
+          actor: 'system',
+          sessionId: d.sessionId,
+          payload: { role: name, from, to, reason, ...(skipped.length > 0 ? { skipped } : {}), ...(r.role === undefined ? {} : { reviewer: role }) },
+        }),
+      );
       return to;
     }
   } catch (err) {
