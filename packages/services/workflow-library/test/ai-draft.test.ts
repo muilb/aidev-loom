@@ -60,6 +60,17 @@ describe('bản nháp do AI viết (T-05-43)', () => {
     expect((await e.call('workflow.validate', { yaml: DRAFT, author: 'ai' })).issues.map((i) => i.code)).toContain('pr_without_approval');
   });
 
+  it('F05 R12: bản sửa bỏ một bước duyệt vốn luôn chạy, hay thêm `when` → cảnh báo nêu tên bước, kể cả khi không có gì bị chặn', async () => {
+    const [head = ''] = DRAFT.split('  - id: pr');
+    const duyet = '  - id: duyet\n    uses: approval\n';
+    const doc = readYaml(`${head}${duyet}`);
+    const e = setup(WorkflowSchema.parse('data' in doc && doc.data));
+    const of = async (yaml: string, author?: 'ai') => (await e.call('workflow.validate', { yaml, ...(author ? { author } : {}) })).issues.filter((i) => i.code.startsWith('guard_')).map((i) => [i.line, i.severity, i.code, i.message]);
+    expect(await of(head, 'ai')).toEqual([[5, 'warning', 'guard_removed', 'bản sửa bỏ một bước vốn luôn chạy: duyet']]);
+    expect(await of(`${head}${duyet}    when: steps.sua.status == passed\n`, 'ai')).toEqual([[15, 'warning', 'guard_sometimes', 'bản sửa làm bước vốn luôn chạy có lúc không chạy: duyet']]);
+    expect([await of(`${head}${duyet}`, 'ai'), await of(head), await of(head.replace('id: thu', 'id: khac'), 'ai')]).toEqual([[], [], []]);
+  });
+
   it('AC-05-22: author ai chỉ thêm lỗi, mọi lỗi và cảnh báo của bản thường vẫn còn', async () => {
     const e = setup();
     const yaml = DRAFT.replace('uses: git.pr', 'uses: git.prr');

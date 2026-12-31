@@ -1,12 +1,12 @@
 // Lỗi của `workflow.validate` thành câu cho ô soạn (F05 R4, R11; T-05-29). Mỗi mã một câu ở `check.issue`; mã chưa có câu thì hiện câu của
 // engine. Mã `schema` và `invalid_with` gộp nhiều lỗi khác nhau, nên chọn câu theo `fault` engine trả kèm.
-import { AI_DRAFT_PROBLEMS, STRICT_SCHEMA_ISSUE_CODES, WORKFLOW_LIMITS, type WorkflowDraftIssue } from '@aidev/contracts';
+import { AI_DRAFT_PROBLEMS, LOST_GUARDS, STRICT_SCHEMA_ISSUE_CODES, WORKFLOW_LIMITS, type WorkflowDraftIssue } from '@aidev/contracts';
 import type { i18n as I18n } from 'i18next';
 import type { EditorIssue } from '../../../components/editor/index.tsx';
 import { visibleCode, visibleName } from '../../sessions/common/visibleText.ts';
 
-/** Mã mà phần sau dấu `:` của câu engine nêu tên file hay lý do cụ thể. */
-const WITH_DETAIL = new Set(['requires_unmet', 'constraints_invalid', 'checks_invalid']);
+/** Mã mà phần sau dấu `:` của câu engine nêu tên file, tên bước hay lý do cụ thể. */
+const WITH_DETAIL = new Set<string>(['requires_unmet', 'constraints_invalid', 'checks_invalid', ...LOST_GUARDS]);
 const tail = (message: string) => message.slice(message.indexOf(': ') + 2);
 
 /** Câu cho một lỗi sai khuôn mẫu, theo kiểu sai do engine trả; không rõ kiểu, hay luật chưa có câu, thì kèm câu của engine. */

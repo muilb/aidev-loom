@@ -40,7 +40,7 @@ function Problems({ review, canSend, onFix }: { review: DraftReviewState } & Pic
       {checkError !== null && (
         <p className="sh-error-line" role="alert">
           {t('aiDraft.checkFailed', { code: toApiError(checkError).code })}{' '}
-          <button type="button" className="sh-btn" onClick={review.recheck}>
+          <button type="button" className="sh-btn" onClick={() => void review.recheck()}>
             {t('list.retry')}
           </button>
         </p>
@@ -107,7 +107,7 @@ export function DraftReview({ projectId, sessionId, draft, canSend, opened, onFi
         </h3>
         <WorkflowFullText text={draft} />
       </section>
-      <DraftBar sessionId={sessionId} draft={draft} canOpen={review.canOpen} closed={closed} opened={opened} onClose={onClose} />
+      <DraftBar sessionId={sessionId} draft={draft} review={review} closed={closed} opened={opened} onClose={onClose} />
     </section>
   );
 }

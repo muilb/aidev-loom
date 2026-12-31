@@ -1,7 +1,7 @@
 // T-05-43: khối bản nháp, luật riêng của bản AI viết, khung quyền và giá trị chạy thử (F05 R12; AC-05-21, AC-05-22, AC-05-35).
 import { describe, expect, it } from 'vitest';
 import {
-  aiDraftProblems, type BudgetCap, dryRunParams, dryRunScenarios, readWorkflowBlock, validateWorkflow, WORKFLOW_FENCE, type Workflow,
+  aiDraftProblems, lostGuards, type BudgetCap, dryRunParams, dryRunScenarios, readWorkflowBlock, validateWorkflow, WORKFLOW_FENCE, type Workflow,
   workflowGrants, WorkflowSchema, type WorkflowStep, workflowStepConfig,
 } from '../../src/index.ts';
 
@@ -136,6 +136,19 @@ describe('aiDraftProblems, bản sửa của workflow đang lưu (AC-05-22)', ()
       expect(blocked(go, go)).toEqual([]);
       expect(blocked({ ...go, ...hoi }, { ...go, ...hoi })).toEqual([]);
     });
+});
+
+it('lostGuards: bước kiểm tra hay duyệt vốn luôn chạy mà bị bỏ, đổi loại, hoặc có thêm `when` → nêu tên bước; bước khác thì không', () => {
+  const soat = { id: 'soat', uses: 'review', with: { reviewers: [{ role: 'reviewer' }] } };
+  const params = { hoi: { type: 'boolean', default: true } };
+  const lost = (was: object[], now: object[]) => lostGuards(flow(now, { params }), flow(was, { params })).map(({ code: c, stepId, path }) => [c, stepId, path.join('.')]);
+  const when = { when: 'params.hoi' };
+  expect(lost([code(), check, soat, approval], [code()])).toEqual([check, soat, approval].map((s) => ['guard_removed', s.id, 'steps']));
+  // Vẫn còn một bước chắn khác, hay trượt thì đi tiếp, cũng nhắc.
+  expect(lost([check, soat, { ...approval, on_fail: 'continue' }], [check, { ...soat, ...when }, { ...approval, on_fail: 'continue', ...when }])).toEqual([['guard_sometimes', 'soat', 'steps.1.when'], ['guard_sometimes', 'duyet', 'steps.2.when']]);
+  expect(lost([check], [{ ...code(), id: 'test' }])).toEqual([['guard_removed', 'test', 'steps']]);
+  expect(lost([code(), check, { ...approval, ...when }], [{ ...soat, id: 'test' }, approval])).toEqual([]);
+  expect(lost([code(), check], [check, { ...approval, ...when }])).toEqual([]);
 });
 
 it('workflowGrants: đọc từ YAML bước nào sửa code, tạo PR, dừng chờ người, và mỗi file prompt một lần', () => {

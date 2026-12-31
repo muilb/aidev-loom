@@ -80,6 +80,19 @@ test('AC-05-34: sửa workflow đã lưu bằng lời; đóng màn so sánh hay 
       }
       untouched();
     });
+    await test.step('bản đang lưu có bước duyệt mà bản AI sửa không có → màn so sánh nêu tên bước', async () => {
+      const lost = compareBox(win).getByText('Bản sửa bỏ bước “duyet”, bước này trước đây luôn chạy.');
+      for (const [yaml, count] of [[`${YAML}  - id: duyet\n    uses: approval\n    with: { title: Duyệt }\n`, 1], [YAML, 0]] as const) {
+        fs.writeFileSync(file, yaml);
+        await expect(async () => {
+          await button(win, 'So với bản đang lưu').click();
+          await expect(compareBox(win).locator('.cg-del')).toHaveCount(count * 3, { timeout: 2000 });
+          await expect(lost).toHaveCount(count);
+          await compareBox(win).getByRole('button', { name: 'Đóng' }).click();
+        }).toPass({ timeout: 20_000 });
+      }
+      untouched();
+    });
   } finally {
     await first.app.close();
   }

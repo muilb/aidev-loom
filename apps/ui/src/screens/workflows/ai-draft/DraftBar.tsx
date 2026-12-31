@@ -9,24 +9,23 @@ import { readField } from '../editor/yaml-text.ts';
 import { changedSinceAsk } from './edit-file.ts';
 import { editOf } from './edited.ts';
 import { openErrorText, type OpenDraft } from './useOpenDraft.ts';
-import type { AiDraft } from './useDraftReview.ts';
+import type { AiDraft, DraftReviewState } from './useDraftReview.ts';
 import { useSavedVersion, type SavedVersion } from './useSavedVersion.ts';
 
 export interface DraftBarProps {
   /** Chat có bản nháp này. */
   sessionId: string;
   draft: AiDraft;
-  /** Bản nháp đủ đúng để mở trong ô soạn. */
-  canOpen: boolean;
+  review: Pick<DraftReviewState, 'canOpen' | 'lost' | 'recheck'>;
   /** Đã kiểm xong và không mở được. */
   closed: boolean;
   opened: OpenDraft;
   onClose(): void;
 }
 
-function Compare({ sessionId, draft, version: { saved, readAt, refresh }, disabled, opened }: Pick<DraftBarProps, 'sessionId' | 'draft' | 'opened'> & { version: SavedVersion; disabled: boolean }) {
+function Compare({ sessionId, draft, review: { lost, recheck }, version: { saved, readAt, refresh }, disabled, opened }: Pick<DraftBarProps, 'sessionId' | 'draft' | 'review' | 'opened'> & { version: SavedVersion; disabled: boolean }) {
   const { t } = useTranslation('f05');
-  // Lần đọc mà hộp phải chờ: bản đó tới màn này rồi mới mở, để hộp hiện ngay bản mới nhất.
+  // Lần đọc mà hộp phải chờ: bản đó tới màn này rồi mới mở, để hộp hiện ngay bản mới nhất. Kiểm lại cùng lúc, vì luật so với bản đang lưu.
   const [from, setFrom] = useState<number | null>(null);
   const close = () => setFrom(null);
   const button = useRef<HTMLButtonElement>(null);
@@ -44,16 +43,16 @@ function Compare({ sessionId, draft, version: { saved, readAt, refresh }, disabl
         type="button"
         className="sh-btn sh-btn-primary"
         disabled={disabled}
-        onClick={() => void refresh().then(setFrom)}
+        onClick={() => void Promise.all([refresh(), recheck()]).then(([at]) => setFrom(at))}
       >
         {t('aiEdit.compare')}
       </button>
       <CompareDialog
-        open={from !== null && readAt >= from}
+        open={from !== null && readAt >= from && !disabled}
         versions={versions}
         words="aiEdit"
         name={readField(saved?.yaml ?? '', 'title') ?? readField(draft.yaml, 'id') ?? ''}
-        note={stale ? t('aiEdit.stale') : undefined}
+        notes={[...(stale ? [t('aiEdit.stale')] : []), ...lost]}
         onClose={close}
         onReturnFocus={() => button.current?.focus()}
         actions={(same) =>
@@ -68,11 +67,11 @@ function Compare({ sessionId, draft, version: { saved, readAt, refresh }, disabl
   );
 }
 
-export function DraftBar({ sessionId, draft, canOpen, closed, opened, onClose }: DraftBarProps) {
+export function DraftBar({ sessionId, draft, review, closed, opened, onClose }: DraftBarProps) {
   const { t } = useTranslation('f05');
   const version = useSavedVersion(readField(draft.yaml, 'id') ?? '');
   const edits = version.saved !== null;
-  const disabled = opened.opening || version.pending || !canOpen;
+  const disabled = opened.opening || version.pending || !review.canOpen;
   const why = closed ? 'wf-draft-closed' : undefined;
   return (
     <>
@@ -88,7 +87,7 @@ export function DraftBar({ sessionId, draft, canOpen, closed, opened, onClose }:
         <button type="button" className={edits ? 'sh-btn' : 'sh-btn sh-btn-primary'} disabled={disabled} aria-describedby={why} onClick={() => opened.open(draft)}>
           {t(edits ? 'aiEdit.openNew' : 'aiDraft.open')}
         </button>
-        {edits && <Compare sessionId={sessionId} draft={draft} version={version} disabled={disabled} opened={opened} />}
+        {edits && <Compare sessionId={sessionId} draft={draft} review={review} version={version} disabled={disabled} opened={opened} />}
         {closed ? (
           <p id="wf-draft-closed" className="sh-hint">
             {t('aiDraft.cannotOpen')}

@@ -104,6 +104,26 @@ function grantedSkills(w: Steps): 'all' | string[] {
   return uses.includes('all') ? 'all' : [...new Set(uses.flat())];
 }
 
+/** Bước chắn mà bản sửa bỏ đi, hoặc làm cho có lúc không chạy. Không chặn: màn so sánh nêu tên từng bước. */
+export const LOST_GUARDS = ['guard_removed', 'guard_sometimes'] as const;
+export interface LostGuard {
+  code: (typeof LOST_GUARDS)[number];
+  stepId: string;
+  /** Chỗ trong YAML mới; bước đã bỏ thì là danh sách bước. */
+  path: (string | number)[];
+}
+const guardKind = (s: WorkflowStep) => (CHECKING.has(s.uses) ? 'check' : s.uses === 'approval' ? 'approval' : null);
+
+/** Bước kiểm tra, bước duyệt vốn luôn chạy trong `saved` mà bản này không còn vậy. So theo `id`; đổi sang loại bước khác cũng là bỏ. */
+export function lostGuards(w: Steps, saved: Steps): LostGuard[] {
+  return saved.steps.flatMap((was): LostGuard[] => {
+    if (guardKind(was) === null || was.when !== undefined) return [];
+    const i = w.steps.findIndex((s) => s.id === was.id && guardKind(s) === guardKind(was));
+    if (i < 0) return [{ code: 'guard_removed', stepId: was.id, path: ['steps'] }];
+    return w.steps[i]?.when === undefined ? [] : [{ code: 'guard_sometimes', stepId: was.id, path: ['steps', i, 'when'] }];
+  });
+}
+
 /** `promptText`: nội dung file prompt theo đường dẫn nguyên văn trong YAML; `undefined` = chưa đọc được. */
 export function workflowGrants(w: Steps, promptText: (path: string) => string | undefined = () => undefined): WorkflowGrants {
   const ids = (has: (s: WorkflowStep) => boolean) => w.steps.filter(has).map((s) => s.id);
