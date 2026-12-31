@@ -129,6 +129,23 @@ describe('aiDraftProblems, bản sửa của workflow đang lưu (AC-05-22)', ()
     expect(blocked(was.steps.map(({ when: _, ...s }) => s))).toEqual(['ai_pr_without_approval']);
     expect(blocked(was.steps.filter((s) => s.id !== 'test'))).toEqual(['ai_pr_without_check']);
   });
+
+  it.each([['check', 'test', 'ai_pr_without_check'], ['review', 'soat', 'ai_pr_without_check'], ['approval', 'duyet', 'ai_pr_without_approval']] as const)(
+    'bước %s đang luôn chạy mà thành có lúc không chạy → chặn, dù `on_fail` là gì', (_, id, code) => {
+      const review = { id: 'soat', uses: 'review', with: { reviewers: [{ role: 'reviewer' }] } };
+      const params = { hoi: { type: 'boolean', default: true }, ky: { type: 'boolean', default: true } };
+      const others = [check, approval].filter((s) => s.id !== id && (id !== 'soat' || s.id !== 'test'));
+      const guard = [check, review, approval].find((s) => s.id === id) as object;
+      const build = (o: object) => flow([...others, { ...guard, ...o }, pr], { params });
+      const blocked = (was: object, now: object) => aiDraftProblems(build(now), CAP, build(was)).filter((p) => !p.existing).map((p) => p.code);
+      const [go, hoi] = [{ on_fail: 'continue' }, { when: 'params.hoi' }];
+      expect(blocked(go, { ...go, ...hoi })).toEqual([code]);
+      expect(blocked(go, hoi)).toEqual([code]);
+      expect(blocked({}, hoi)).toEqual([code]);
+      expect(blocked({ ...go, ...hoi }, { ...go, when: 'params.ky' })).toEqual([code]);
+      expect(blocked(go, go)).toEqual([]);
+      expect(blocked({ ...go, ...hoi }, { ...go, ...hoi })).toEqual([]);
+    });
 });
 
 it('workflowGrants: đọc từ YAML bước nào sửa code, tạo PR, dừng chờ người, và mỗi file prompt một lần', () => {
