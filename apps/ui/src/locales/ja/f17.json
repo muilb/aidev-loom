@@ -656,10 +656,54 @@
     "unknown": "担当中のタスクをすべては数えられませんでした。"
   },
   "table": {
+    "intro": "1 行が 1 件の下書きになります。作成ボタンを押すまでボードには入りません。",
+    "paste": "表",
+    "pasteHint": "Excel からコピーしたセル、Markdown の表やリスト、CSV の内容を貼り付けてください。",
+    "next": "次へ",
+    "openFile": "CSV または Markdown ファイルを開く",
     "backToMatch": "列の割り当てに戻る",
-    "use": {
-      "assignee": "担当者"
+    "file": {
+      "utf16": "このファイルは読み込めません。Excel で開き、「CSV UTF-8」形式で保存し直してください。",
+      "not_text": "テキストファイルではありません。Excel や Word のファイルは、表をコピーしてここに貼り付けてください。",
+      "too_big": "ファイルが大きすぎます。分割してから開いてください。",
+      "unreadable": "ファイルを読み込めませんでした。ファイルがあり、ロックされていないことを確認して、もう一度開いてください。"
     },
+    "encoding": "文字コード",
+    "encodings": {
+      "utf-8": "UTF-8",
+      "shift_jis": "Shift-JIS（日本語）"
+    },
+    "format": "読み取り方法",
+    "formats": {
+      "tab": "Excel からコピーしたセル（タブ）",
+      "comma": "CSV（カンマ区切り）",
+      "semicolon": "CSV（セミコロン区切り）",
+      "markdown_table": "Markdown の表",
+      "markdown_list": "Markdown のリスト"
+    },
+    "header": "列名の行",
+    "noHeader": "なし",
+    "headerRow": "{{at}} 行目: {{text}}",
+    "columns": "列の割り当て",
+    "columnsHint": "各列の下は {{at}} 行目の内容です（例）。",
+    "unnamed": "列 {{n}}",
+    "blank": "（空）",
+    "use": {
+      "none": "未使用",
+      "title": "タイトル",
+      "request": "依頼内容",
+      "criteria": "完了条件",
+      "size": "サイズ",
+      "assignee": "担当者",
+      "workflow": "ワークフロー",
+      "append": "依頼内容に追加"
+    },
+    "unused": "未使用の列",
+    "appendColumn": "依頼内容に追加: {{column}}",
+    "names": "担当者の確認",
+    "namesHint": "メンバー名と一致しない名前です。名前ごとに 1 回だけ選んでください。",
+    "nameIn": "{{name}}（{{count}} 件）",
+    "nobody": "担当者を空にする",
     "aside": "タスクにならない行",
     "asideRow": "{{at}} 行目、{{reason}}:",
     "asideMore": "ほか {{count}} 行。",
