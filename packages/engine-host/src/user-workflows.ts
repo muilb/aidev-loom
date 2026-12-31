@@ -11,6 +11,8 @@ import { WORKFLOWS_DIR } from './workflows.ts';
 /** Nhiều hơn số dòng `workflow.list` trả được. */
 const MAX_FILES = 500;
 
+const yamlNames = (dir: string): string[] => fs.readdirSync(dir).filter((n) => /\.ya?ml$/i.test(n)).sort();
+
 function readFile(dir: string, name: string): UserWorkflowText {
   const file = `${WORKFLOWS_DIR}/${name}`;
   const data = readInside(dir, name, WORKFLOW_LIMITS.maxFileBytes);
@@ -19,11 +21,19 @@ function readFile(dir: string, name: string): UserWorkflowText {
   return { file, text: data.toString('utf8') };
 }
 
+/** Tên mọi file workflow, kể cả phần quá số lượng app nạp; chưa có thư mục hay không đọc được → rỗng. */
+export function workflowFileNames(dir: string): string[] {
+  try {
+    return yamlNames(dir);
+  } catch {
+    return [];
+  }
+}
+
 /** Chưa có thư mục → rỗng; thư mục không đọc được → một dòng bị bỏ qua, danh mục vẫn có built-in và project. */
 export function readUserWorkflowTexts(dir: string): UserWorkflowText[] {
   try {
-    const names = fs.readdirSync(dir).filter((n) => /\.ya?ml$/i.test(n)).sort();
-    return names.slice(0, MAX_FILES).map((n) => readFile(dir, n));
+    return yamlNames(dir).slice(0, MAX_FILES).map((n) => readFile(dir, n));
   } catch (err) {
     return (err as NodeJS.ErrnoException).code === 'ENOENT' ? [] : [{ file: `${WORKFLOWS_DIR}/`, reason: 'invalid', message: 'Không đọc được thư mục workflows' }];
   }
