@@ -6,6 +6,7 @@ import { useCallback, useRef, useState, type Dispatch, type RefObject, type SetS
 import { tKey } from '../../../i18n/keys.ts';
 import { useEngine } from '../../../engine/EngineProvider.tsx';
 import { toApiError } from '../../../engine/transport.ts';
+import { archiveSession } from '../common/archive.ts';
 import { ConfirmDialog, RenameDialog } from '../tree/TreeDialogs.tsx';
 import { ChatMenu, type ChatMenuAction } from './ChatMenu.tsx';
 import { chatItemState } from './model.ts';
@@ -41,7 +42,7 @@ export function useChatCommands(): ChatCommands {
   return {
     error,
     rename: (chat, title) => run(() => engine.call('session.rename', { sessionId: chat.id, title })),
-    archive: (chat) => run(() => engine.call('session.archive', { sessionId: chat.id, archived: true })),
+    archive: (chat) => run(() => archiveSession(engine, chat.id)),
   };
 }
 

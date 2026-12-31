@@ -2,6 +2,7 @@
 // Không chứa giá trị bí mật (khoá API, khoá HMAC): `settings.get` trả nguyên object này.
 import { z } from 'zod';
 import { AGENT_ROLES, type AgentRole, type RoleAssignment, RoleAssignmentSchema } from './agent.ts';
+import { ATTACHMENT_LIMITS } from './attachment.ts';
 import { DecisionsAppSettingsPatchSchema, DecisionsAppSettingsSchema, ProjectDecisionsSettingsSchema } from './api/decisions.ts';
 import { CARD_COLUMNS } from './board/card.ts';
 import { BoardSettingsPatchSchema, BoardSettingsSchema } from './board/settings.ts';
@@ -120,14 +121,18 @@ export const AgentSettingsPatchSchema = z.strictObject({
 
 /** Xoá thân transcript theo tuổi (F13 R9, plan F13 §5): tắt mặc định; `days` ≥ 7 (ngưỡng nén cố định của R9). */
 export const PURGE_TRANSCRIPT_DAYS = { min: 7, max: 3650, default: 90 } as const;
+/** Dọn đính kèm khi session đã kết thúc quá số ngày này (F18 R19); luôn cần người dùng xem trước và xác nhận. */
+export const ATTACHMENT_KEEP_DAYS = { min: 1, max: 3650, default: ATTACHMENT_LIMITS.keepDays } as const;
 export const RetentionSettingsSchema = z.strictObject({
   purgeTranscripts: z.strictObject({
     enabled: z.boolean(),
     days: z.number().int().min(PURGE_TRANSCRIPT_DAYS.min).max(PURGE_TRANSCRIPT_DAYS.max),
   }),
+  /** Vắng = `ATTACHMENT_KEEP_DAYS.default`: cài đặt lưu trước F18. */
+  attachments: z.strictObject({ days: z.number().int().min(ATTACHMENT_KEEP_DAYS.min).max(ATTACHMENT_KEEP_DAYS.max) }).optional(),
 });
 export type RetentionSettings = z.infer<typeof RetentionSettingsSchema>;
-export const DEFAULT_RETENTION_SETTINGS: RetentionSettings = { purgeTranscripts: { enabled: false, days: PURGE_TRANSCRIPT_DAYS.default } };
+export const DEFAULT_RETENTION_SETTINGS: RetentionSettings = { purgeTranscripts: { enabled: false, days: PURGE_TRANSCRIPT_DAYS.default }, attachments: { days: ATTACHMENT_KEEP_DAYS.default } };
 
 const sidebar = z.strictObject({ width: z.number().int().min(200).max(480), hidden: z.boolean() });
 

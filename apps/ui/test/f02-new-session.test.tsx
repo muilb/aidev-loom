@@ -37,7 +37,7 @@ beforeEach(() => localStorage.clear());
 function setup(opts: FakeNewSessionOptions & { projects?: ReturnType<typeof defaultFakeProjects>; lng?: 'vi' | 'ja' } = {}) {
   const settings = createFakeSettings();
   const projects = createFakeProjects(opts.projects);
-  const ns = createFakeNewSession({ workflows: opts.workflows ?? [FAKE_CHAT_WORKFLOW, EXPLAIN, NO_REQUEST], ...(opts.unresolvedRoles ? { unresolvedRoles: opts.unresolvedRoles } : {}) });
+  const ns = createFakeNewSession({ workflows: opts.workflows ?? [FAKE_CHAT_WORKFLOW, EXPLAIN, NO_REQUEST], ...(opts.unresolvedRoles ? { unresolvedRoles: opts.unresolvedRoles } : {}), ...(opts.steps ? { steps: opts.steps } : {}) });
   const engine = createFakeEngine({ handlers: { ...settings.handlers, ...projects.handlers, ...ns.handlers } });
   const i18n = createI18n(opts.lng ?? 'vi');
   const queryClient = createQueryClient();
@@ -128,6 +128,8 @@ describe('NewSessionDialog (T-02-03)', () => {
     await env.user.keyboard('Giải thích module auth');
     // Tab tới ô lọc rồi danh sách workflow (radio group): mũi tên xuống chọn workflow kế tiếp.
     await env.user.tab();
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Đính kèm ảnh hoặc file chữ' }));
+    await env.user.tab();
     expect(document.activeElement).toBe(screen.getByRole('searchbox', { name: 'Lọc workflow' }));
     await env.user.tab();
     expect(document.activeElement).toBe(screen.getByRole('radio', { name: /Chat/ }));
@@ -217,6 +219,39 @@ describe('NewSessionDialog (T-02-03)', () => {
     expect(startButton().getAttribute('aria-disabled')).toBe('true');
     expect(screen.getByText(/bỏ qua claude \/ sonnet: chưa đăng nhập/)).toBeTruthy();
     expect(screen.getByText('Mức A — agent có quyền như tài khoản của bạn')).toBeTruthy();
+  });
+
+  it('AC-07-10, AC-07-11 (UI): mỗi reviewer một dòng kèm lý do bỏ qua; reviewer không chọn được → nút Bắt đầu nêu đúng reviewer', async () => {
+    const ref = (provider: string, model: string) => ({ provider, model });
+    const steps = [{ id: 'code' }, { id: 'soat', uses: 'review', reviewers: [
+      { role: 'reviewer', base: 'reviewer' as const, selected: ref('claude', 'claude-sonnet-x'), remaining: [], skipped: [{ ref: ref('codex', 'default'), reason: 'not_logged_in' as const }, { ref: ref('claude', 'opus'), reason: 'diversity' as const }] },
+      { role: 'security-reviewer', base: 'reviewer' as const, selected: null, remaining: [], skipped: [{ ref: ref('claude', 'sonnet'), reason: 'diversity' as const }] },
+    ] }];
+    const env = setup({ steps: { explain: steps } });
+    await openDialog(env, { workflowId: 'explain', request: 'x' });
+    const line = (await screen.findByText(/reviewer 1 của bước soat/)).textContent;
+    expect(line).toBe('reviewer 1 của bước soat (reviewer): claude / claude-sonnet-xbỏ qua codex / default: chưa đăng nhậpbỏ qua claude / opus: trùng với agent khác (đa dạng)');
+    expect(screen.getByText('Không có agent dùng được cho vai trò: reviewer 2 của bước soat (security-reviewer).')).toBeTruthy();
+    expect(startButton().getAttribute('aria-disabled')).toBe('true');
+  });
+
+  it.each([[true], [false]])('AC-07-11 (UI): session.create từ chối vì agent → nêu từng reviewer, từng vai trò, kèm lý do; chỉ thiếu reviewer (%s) thì gợi ý workflow không có bước review', async (onlyReviewer) => {
+    const env = setup();
+    env.engine.handle('session.create', () => {
+      throw { error: { code: 'validation_failed', message: 'x', reason: 'agent_unavailable', agentErrors: {
+        'soat#2': [{ ref: { provider: 'claude', model: 'opus' }, reason: 'diversity' }], ...(onlyReviewer ? {} : { planner: [{ ref: { provider: 'codex', model: 'default' }, reason: 'not_logged_in' }] }),
+      } } };
+    });
+    await openDialog(env);
+    await env.user.type(requestBox(), 'hỏi');
+    await waitFor(() => expect(startButton().getAttribute('aria-disabled')).toBe('false'));
+    await env.user.click(startButton());
+    const alert = await screen.findByRole('alert');
+    expect(alert.textContent).toContain('Không tạo được session vì không có agent dùng được cho:');
+    expect([...alert.querySelectorAll('li')].map((x) => x.textContent)).toEqual([
+      'reviewer 2 của bước soatbỏ qua claude / opus: trùng với agent khác (đa dạng)', ...(onlyReviewer ? [] : ['vai trò plannerbỏ qua codex / default: chưa đăng nhập']),
+    ]);
+    expect(alert.textContent?.includes('Muốn chạy ngay thì chọn workflow không có bước review.')).toBe(onlyReviewer);
   });
 
   it('F02 R7 (chặn): project cần tin cậy lại → nút Bắt đầu vô hiệu, có lý do', async () => {

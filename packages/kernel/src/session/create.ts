@@ -10,6 +10,7 @@ import {
 import { budgetInvalid, budgetSettings, overCap } from '../budget/index.ts';
 import type { Emit } from '../events/index.ts';
 import { usesWorktree } from '../scheduler/index.ts';
+import { withAttachments } from '../runner/attachments.ts';
 import { buildSnapshot, insertSnapshot } from '../runner/snapshot.ts';
 import { policyIssues } from '../runner/policy-gate.ts';
 import type { KernelServices } from '../services.ts';
@@ -119,7 +120,7 @@ export async function createSession(
   const id = newId(now);
   const title = input.title ?? defaultSessionTitle(workflow, request, params);
 
-  services.events.transact((emit) => {
+  withAttachments(rt, workflow, input.attachments, id, (insertAttachments) => services.events.transact((emit) => {
     assertTransition(null, 'queued');
     insertSnapshot(services.db, record, now);
     const seq = services.db.prepare('SELECT COALESCE(MAX(seq), 0) + 1 AS n FROM sessions').get<{ n: number }>()?.n ?? 1;
@@ -133,12 +134,13 @@ export async function createSession(
         id, seq, projectId, fork?.parentId ?? null, hash, title, request, JSON.stringify(params), JSON.stringify(budget), JSON.stringify(ZERO_SESSION_USAGE), now, now,
         pin === null ? null : JSON.stringify({ ...pin, ...(fork?.continues ? { continues: fork.continues } : {}) }),
       );
+    insertAttachments();
     emit({
       type: 'session_created', actor: 'user', sessionId: id,
       payload: { seq, workflowId: workflow.id, workflowHash: hash, projectId, state: 'queued', budget },
     });
     fork?.onCreated?.(id, emit);
-  });
+  }));
   const row = readSessionRow(services.db, id);
   if (!row) throw new Error('kernel: session vừa tạo không đọc lại được');
   return publishSession(publish, row, readSnapshotBrief(services.db, hash));

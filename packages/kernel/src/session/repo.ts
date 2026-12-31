@@ -106,6 +106,8 @@ export interface DetailExtras {
   pendingApprovalId?: string | null;
   /** `usage.memory` (F15 R47); vắng = engine không nối memory. */
   memory?: MemoryUsageTotals;
+  /** Đính kèm đã gửi (F18 §6); vắng = không có. */
+  attachments?: SessionDetail['attachments'];
   /** Manifest provider, để báo `agentUnscoped` (AC-06-18) theo phạm vi đọc lúc tạo (session chỉ bị siết); vắng = không báo. */
   manifest?: (provider: string) => Parameters<typeof runsUnscoped>[1] | undefined;
 }
@@ -163,6 +165,7 @@ export function toDetail(row: SessionRow, snap: SnapshotBrief, extras: DetailExt
     endedAt: row.endedAt,
     pauseReason: row.pauseReason,
     git: sessionGit(row),
+    ...(extras.attachments ? { attachments: extras.attachments } : {}),
     ...(extras.pausePending === undefined ? {} : { pausePending: extras.pausePending }),
     ...(extras.pendingApprovalId === undefined ? {} : { pendingApprovalId: extras.pendingApprovalId }),
   };

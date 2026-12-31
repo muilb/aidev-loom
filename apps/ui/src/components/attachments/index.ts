@@ -1,5 +1,10 @@
 export { AttachButton } from './AttachButton.tsx';
 export { AttachmentArea, type AttachmentAreaProps } from './AttachmentArea.tsx';
-export { attachmentReceivers } from './recipients.ts';
-export { useAttachments, type AttachmentItem, type Attachments, type AttachmentsState } from './useAttachments.ts';
+export { discardAttachments } from './discard.ts';
+export { copiedFrom, copiedItem, readyOnes, type AttachmentItem, type AttachmentsState } from './items.ts';
+export { isAttachmentError } from './problem.ts';
+export { attachmentReceivers, imagesEstimate, refusesImages, withoutImages } from './recipients.ts';
+export { SentAttachments } from './SentAttachments.tsx';
+export { UnseenAttachments } from './UnseenAttachments.tsx';
+export { useAttachments, type Attachments } from './useAttachments.ts';
 export { useFileInput, type FileInput } from './useFileInput.ts';

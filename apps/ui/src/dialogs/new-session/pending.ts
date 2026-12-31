@@ -1,7 +1,7 @@
 // Session đang tạo (F02 R8): bấm Bắt đầu là khung sang màn Sessions ngay với id tạm `new-<n>`; engine tạo xong thì khung thay id tạm
 // bằng id thật (`ShellApi.settlePending`), lỗi thì hộp thoại mở lại với nội dung đã nhập và lỗi đó.
 // `session.create` của session có project gọi git nhiều lần và có thể fetch, mất vài giây; việc kiểm vẫn xong trước khi session được ghi.
-import { defaultSessionTitle, type ApiError, type Params, type WorkflowSummary } from '@aidev/contracts';
+import { defaultSessionTitle, type ApiError, type Id, type Params, type WorkflowSummary } from '@aidev/contracts';
 import { createContext, useContext } from 'react';
 import { PENDING_OBJECT_PREFIX } from '../../shell/layout-state.ts';
 
@@ -12,6 +12,8 @@ export interface Submitted {
   request: string | null;
   params: Params;
   title: string;
+  /** Mã bản nháp đính kèm (F18 §4.3). */
+  attachments?: readonly Id[];
 }
 
 export interface PendingSession {

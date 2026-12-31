@@ -17,7 +17,9 @@ import { SessionHeader } from '../header/SessionHeader.tsx';
 import { useSessionDetail } from '../header/useSessionDetail.ts';
 import { ChangesTab } from '../changes/ChangesTab.tsx';
 import { ChecksTab } from '../checks/ChecksTab.tsx';
+import type { DiffTarget } from '../checks/ReviewCards.tsx';
 import { useSessionChecks } from '../checks/useSessionChecks.ts';
+import { useSessionReviews } from '../checks/useSessionReviews.ts';
 import { GitConfigFailure } from '../git-config/GitConfigFailure.tsx';
 import { PushBlocked } from '../../pr-feedback/PushBlocked.tsx';
 import { NeedYou } from '../need-you/NeedYou.tsx';
@@ -27,6 +29,7 @@ import { useSessionDiff } from '../changes/useSessionDiff.ts';
 import { EventsTab } from '../events/EventsTab.tsx';
 import { useSessionEvents } from '../events/useSessionEvents.ts';
 import { ChangesLimit } from '../steps/ChangesLimit.tsx';
+import { StuckReview } from '../steps/StuckReview.tsx';
 import { StepStrip, type StepFilter } from '../steps/StepStrip.tsx';
 import { ConversationTab } from '../transcript/ConversationTab.tsx';
 import { LiveStatus } from '../live/LiveStatus.tsx';
@@ -51,6 +54,7 @@ function useTabs(session: SessionDetail, filter: StepFilter | null) {
   const hasWorkspace = session.git !== null && session.git !== undefined;
   const diff = useSessionDiff(session.id, hasWorkspace);
   const checks = useSessionChecks(session.id, filter?.stepRunId);
+  const reviews = useSessionReviews(session.id, filter?.stepRunId);
   // Chỉ hiện khi đã biết engine có `session.checks` (tránh tab hiện rồi biến mất với engine chưa hỗ trợ). Đã biết thì nhớ
   // theo session: lúc tải lại `error` về null, không được gỡ tab (màn nhảy về Hội thoại).
   const [checksKnownFor, setChecksKnownFor] = useState<Id | null>(null);
@@ -63,7 +67,7 @@ function useTabs(session: SessionDetail, filter: StepFilter | null) {
   if (hasChanges) tabs.push({ key: 'changes', label: diff.data ? t('tabs.changesCount', { count: diffFileCount(diff.data) }) : t('tabs.changes') });
   if (showChecks) tabs.push({ key: 'checks', label: t('tabs.checks') });
   tabs.push({ key: 'events', label: t('tabs.events') });
-  return { tabs, diff, checks };
+  return { tabs, diff, checks, reviews };
 }
 
 type SessionLinks = {
@@ -81,8 +85,8 @@ function WorkflowSessionView({ session, onOpenInNewWindow, onOpenSession, eventT
   const [filter, setFilter] = useState<StepFilter | null>(null);
   const [tab, setTab] = useState<TabKey>('conversation');
   // File mở từ thẻ (dòng vi phạm policy, F08 R10); object mới cho mỗi lần bấm. Tự đổi tab thì bỏ.
-  const [openFile, setOpenFile] = useState<{ path: string } | null>(null);
-  const { tabs, diff, checks } = useTabs(session, filter);
+  const [openFile, setOpenFile] = useState<DiffTarget | null>(null);
+  const { tabs, diff, checks, reviews } = useTabs(session, filter);
   const { up } = useEngineConnection();
   const active = tabs.some((x) => x.key === tab) ? tab : 'conversation';
   const events = useSessionEvents(session.id, active === 'events');
@@ -99,7 +103,12 @@ function WorkflowSessionView({ session, onOpenInNewWindow, onOpenSession, eventT
     // Bỏ lọc theo bước: phần thẻ nhắc tới có thể thuộc bước khác.
     setFilter(null);
     openTab(CARD_TAB[target.kind]);
-    setOpenFile(target.kind === 'diff' && target.file !== undefined ? { path: target.file } : null);
+    setOpenFile(target.kind === 'diff' && target.file !== undefined ? { path: target.file, line: null } : null);
+  };
+  const diffFiles = new Set(diff.data?.files.map((f) => f.path));
+  const openDiff = (target: DiffTarget) => {
+    openTab('changes');
+    setOpenFile(target);
   };
   return (
     <div className="sv">
@@ -108,6 +117,7 @@ function WorkflowSessionView({ session, onOpenInNewWindow, onOpenSession, eventT
       <GitConfigFailure session={session} />
       <PushBlocked session={session} />
       <ChangesLimit session={session} steps={steps} />
+      <StuckReview session={session} steps={steps} />
       <div className="sv-main">
         <NeedYou session={session} onOpen={openFromCard} onOpenSession={onOpenSession} focusRef={focusApproval} />
         <div className="sv-content">
@@ -124,7 +134,7 @@ function WorkflowSessionView({ session, onOpenInNewWindow, onOpenSession, eventT
               {active === 'changes' ? (
                 <ChangesTab sessionId={session.id} diff={diff} openFile={openFile} />
               ) : active === 'checks' ? (
-                <ChecksTab q={checks} filtered={filter !== null} />
+                <ChecksTab q={checks} reviews={reviews} filtered={filter !== null} diff={{ has: (path) => diffFiles.has(path), open: openDiff }} />
               ) : active === 'events' ? (
                 <EventsTab q={events} onOpen={openFromCard} reveal={reveal} />
               ) : (
@@ -144,7 +154,7 @@ function SessionPane({ sessionId, ...links }: { sessionId: Id } & SessionLinks) 
   const { t } = useTranslation('f03');
   const q = useSessionDetail(sessionId);
   const s = q.data;
-  if (s && s.id === sessionId) return s.workflow.id === CHAT_WORKFLOW_ID ? <ChatView session={s} /> : <WorkflowSessionView session={s} {...links} />;
+  if (s && s.id === sessionId) return s.workflow.id === CHAT_WORKFLOW_ID ? <ChatView key={s.id} session={s} /> : <WorkflowSessionView session={s} {...links} />;
   if (q.error) return <p role="alert">{t('view.loadFailed', { code: toApiError(q.error).code })}</p>;
   return <p role="status">{t('common:status.loading')}</p>;
 }

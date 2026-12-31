@@ -10,6 +10,7 @@ import { type Publish, readSessionRow, requireSessionRow, type SessionRow } from
 import type { KernelRuntime } from '../session/runtime.ts';
 import { transition, transitionIn } from '../session/transition.ts';
 import { createAgentGateway, realCwd } from './agent-gateway.ts';
+import { stepAttachments } from './attachments.ts';
 import { createGitConfigGuard, settleGitConfigFailure, type GitConfigFailure, type GitConfigGuard } from './git-config-guard.ts';
 import { createGitGateway } from './git-gateway.ts';
 import { headRecorder } from './heads.ts';
@@ -112,8 +113,14 @@ function buildContext(
       host: rt.guardScripts, trust: rt.guardTrust, cwd: realCwd(agentProject.path), projectPath: project.path, onError: d.onError,
     });
   }
-  const agents = createAgentGateway({ services, rt, publish: d.publish, snapshot: snap, project: agentProject, sessionId: row.id, stepRun: sr, signal: a.ac.signal, guards: a.guards });
   const humanFeedback = humanFeedbackOf(services.db, sr);
+  const message = chat && chat.pendingInput !== null ? { no: chat.messageNo, text: chat.pendingInput } : null;
+  const attached = stepAttachments(rt, snap, step, { sessionId: row.id, message },
+    (block) => (renderConfig(step, templateRoot(services, rt, row), snap, block) as { prompt?: string }).prompt);
+  const agents = createAgentGateway({
+    services, rt, publish: d.publish, snapshot: snap, project: agentProject, sessionId: row.id, stepRun: sr, signal: a.ac.signal, guards: a.guards,
+    ...(attached ? { attachments: attached.sent } : {}),
+  });
   return {
     // Spread trước: khoá của lõi đứng sau nên không bị bản cài gateway đè.
     ...rt.stepGateways({ sessionId: row.id, stepRunId: sr.id, projectId: row.projectId }),
@@ -125,6 +132,7 @@ function buildContext(
     promptText: snap.prompts[(step.with as { prompt_file?: string } | undefined)?.prompt_file ?? ''],
     config, step, project, stepRunId: sr.id, attempt: sr.attempt, iteration: sr.iteration, cause: sr.cause ?? 'start',
     ...(feedback?.length ? { feedback } : {}),
+    ...(attached ? { attachments: attached.step } : {}),
     ...resumeNoteOf(services, row.id, step),
     ...(ws && rt.worktrees ? { workspace: workspaceHandle(rt.worktrees, ws, stepPendingFiles({ services, port: rt.worktrees, ws }, sr)) } : {}),
     // `ctx.git` thật cho session có worktree (T-10-09); đứng sau `stepGateways` nên thay bản `unsupported`.
