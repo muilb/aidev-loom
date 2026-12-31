@@ -23,12 +23,19 @@ export function createPostStore({ db, events, now }: Pick<KernelServices, 'db' |
   const list = (where: string, param: string): PostRow[] => db.prepare(`SELECT ${COLS} FROM pr_review_posts WHERE ${where} ORDER BY updated_at DESC, rowid DESC`).all<Parameters<typeof toRow>[0]>(param).map(toRow);
   const of = (sessionId: string): PostRow[] => list('session_id = ?', sessionId);
   const postedCount = (sessionId: string): number => of(sessionId).filter((p) => p.state === 'posted').length;
+  /** Lần đăng thành "chưa chắc" từ lúc nào, theo thời gian engine đã chạy chứ không theo giờ máy. Vắng = đã chưa chắc từ trước khi engine mở. */
+  const unsureAt = new Map<string, number>();
+  const started = performance.now();
   /** Màn chọn (theo `postId`) → số lần đăng của session mà màn đó đã thấy. */
   const opened = new Map<string, number>();
   return {
     get: (id: string): PostRow | undefined => list('id = ?', id)[0],
     /** Các lần bấm của một session, mới nhất trước. */
     of,
+    /** Lần chưa xong hoặc còn chưa chắc của session; {@link begin} giữ cho nhiều nhất một lần. */
+    pending: (sessionId: string): PostRow | undefined => of(sessionId).find((p) => p.state === 'sending' || p.state === 'unknown'),
+    /** Engine đang chạy đã thấy lần này "chưa chắc" được bao lâu (ms). */
+    unsureFor: (id: string): number => performance.now() - (unsureAt.get(id) ?? started),
     /** Nhớ số lần đăng mà màn chọn này sắp hiện. Gọi cùng lúc với {@link of}, không chờ gì ở giữa. */
     open(sessionId: string, postId: string): void {
       opened.set(postId, postedCount(sessionId));
@@ -50,8 +57,11 @@ export function createPostStore({ db, events, now }: Pick<KernelServices, 'db' |
         .run(row.id, row.sessionId, row.prUrl, row.account, JSON.stringify(row.findingIds), now(), now(), row.sessionId).changes === 1;
     },
     /** Chỉ đổi từ đúng trạng thái đã thấy; `false` = lần bấm khác vừa đổi dòng này. */
-    move: (id: string, from: 'sending' | 'unknown', to: 'unknown' | 'failed'): boolean =>
-      db.prepare('UPDATE pr_review_posts SET state = ?, updated_at = ? WHERE id = ? AND state = ?').run(to, now(), id, from).changes === 1,
+    move(id: string, from: 'sending' | 'unknown', to: 'unknown' | 'failed'): boolean {
+      if (to === 'unknown') unsureAt.set(id, performance.now());
+      else unsureAt.delete(id);
+      return db.prepare('UPDATE pr_review_posts SET state = ?, updated_at = ? WHERE id = ? AND state = ?').run(to, now(), id, from).changes === 1;
+    },
     /** Đã có trên PR; ghi một lần dù hai lần bấm cùng thấy. Trạng thái và event cùng một transaction (INV-03). */
     posted: ({ id, sessionId, prUrl, findingIds }: PostRow, reviewUrl: string): void =>
       events.transact((emit) => {
