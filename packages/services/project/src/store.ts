@@ -136,13 +136,6 @@ export function createProjectStore(db: Db) {
       db.prepare('INSERT INTO projects (id, name, path, created_at, settings_json) VALUES (?, ?, ?, ?, ?)')
         .run(row.id, row.name, row.path, row.createdAt, JSON.stringify(row.meta));
     },
-    /** Thay `id` sai khuôn; session và các bảng khác đang trỏ tới nó đi theo. Gọi trong transaction. */
-    replaceId(from: string, to: string): void {
-      db.exec('PRAGMA defer_foreign_keys = ON');
-      db.prepare('UPDATE projects SET id = ? WHERE id = ?').run(to, from);
-      const links = db.prepare(`SELECT m.name AS tbl, f."from" AS col FROM sqlite_master m, pragma_foreign_key_list(m.name) f WHERE m.type = 'table' AND f."table" = 'projects'`);
-      for (const { tbl, col } of links.all<{ tbl: string; col: string }>()) db.prepare(`UPDATE "${tbl}" SET "${col}" = ? WHERE "${col}" = ?`).run(to, from);
-    },
     save(row: ProjectRow): void {
       db.prepare('UPDATE projects SET name = ?, path = ?, settings_json = ? WHERE id = ?')
         .run(row.name, row.path, JSON.stringify(row.meta), row.id);

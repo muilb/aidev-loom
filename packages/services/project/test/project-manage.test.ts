@@ -97,20 +97,17 @@ describe('service-project — projects.list (F12 R22)', () => {
   /** Mọi giá trị đang lưu, để so trước và sau. */
   const saved = (id: string) => JSON.parse(env.db.prepare('SELECT settings_json AS s FROM projects WHERE id = ?').get<{ s: string }>(id)?.s ?? '{}') as Record<string, unknown>;
 
-  it('thêm lại thư mục của project bị ẩn vì `id` hỏng → dùng lại dòng cũ, sửa `id`; tên, cấu hình và session còn nguyên', async () => {
+  it.each(['hỏng', ''])('thêm lại thư mục của project bị ẩn vì `id` là "%s" → từ chối với lý do riêng, không báo đã có trong app; dữ liệu cũ giữ nguyên, kể cả khi project đã gỡ', async (bad) => {
     const a = await setup();
-    await env.call('project.update', { projectId: a.id, name: 'Tên của tôi', baseBranch: 'dev' });
-    addSession('01JF0000000000000000000001', 1, a.id, 'running');
-    env.db.exec('PRAGMA foreign_keys = OFF');
-    damage(a.id, 'id = ?', 'hỏng');
-    env.db.prepare('UPDATE sessions SET project_id = ?').run('hỏng');
-    env.db.exec('PRAGMA foreign_keys = ON');
-    expect((await env.call('projects.list', {})).items).toEqual([]);
-    const { project } = await env.call('project.register', { path: A });
-    expect(project).toMatchObject({ name: 'Tên của tôi', baseBranch: 'dev', path: A });
-    expect((await env.call('projects.list', {})).items).toEqual([{ project, running: 1, waiting: 0 }]);
-    expect(env.db.prepare('PRAGMA foreign_key_check').all()).toEqual([]);
-    await expect(env.call('project.register', { path: A })).rejects.toMatchObject({ error: { reason: 'duplicate' } });
+    const rows = () => env.db.prepare('SELECT * FROM projects').all();
+    const removed = JSON.stringify({ ...saved(a.id), removedAt: 1 });
+    damage(a.id, 'id = ?', bad);
+    const refused = { error: { code: 'conflict', reason: 'saved_project_invalid' } };
+    const before = rows();
+    await expect(env.call('project.register', { path: A })).rejects.toMatchObject(refused);
+    expect([rows(), (await env.call('projects.list', {})).items]).toEqual([before, []]);
+    env.db.prepare('UPDATE projects SET settings_json = ?').run(removed);
+    await expect(env.call('project.register', { path: A })).rejects.toMatchObject(refused);
   });
 
   it('đường dẫn đã lưu bị hỏng → không khớp thư mục nào: thêm thư mục khác vẫn được, thêm lại thư mục cũ thành project mới', async () => {
