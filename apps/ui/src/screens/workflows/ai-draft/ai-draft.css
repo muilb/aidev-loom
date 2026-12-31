@@ -22,7 +22,8 @@
   outline: none;
 }
 
-.wf-draft :is(.wf-allowed, .wf-draft-errors) ul,
+.wf-allowed ul,
+.wf-draft-errors ul,
 .wf-used {
   margin: 0;
   padding-inline-start: var(--space-4);
