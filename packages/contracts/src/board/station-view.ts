@@ -82,6 +82,9 @@ export const CardCommentSchema = z.strictObject({
   fromStaleClaim: z.boolean(),
 });
 
+/** Có trong `fields` của `card.update` khi điều kiện xong vừa thêm là do AI đề xuất (R49). Là một tên trong `fields` để app cũ vẫn đọc được lịch sử. */
+export const SUGGESTED_CRITERIA_FIELD = 'criteria.suggested';
+
 /** Một dòng lịch sử (R34): ai, máy nào, lúc nào, đổi gì. */
 export const HistoryEntrySchema = z.strictObject({
   seq: SeqSchema, at: TimestampSchema, memberId: IdSchema, deviceId: IdSchema,

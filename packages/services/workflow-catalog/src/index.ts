@@ -5,7 +5,7 @@ import {
   type AgentResolution, type AgentStep, type ApiParsedInput, type AppSettings, type Budget, type SessionBase, type Workflow, type WorkflowSummary,
 } from '@aidev/contracts';
 import type { KernelRouter, ProviderRegistry } from '@aidev/kernel';
-import { type ProjectAgentLayer, resolveRole, type ResolvedAgent, roleDefinition } from '@aidev/service-agents';
+import { type ProjectAgentLayer, readModelsAhead, resolveRole, type ResolvedAgent, roleDefinition } from '@aidev/service-agents';
 import { stepChain } from './agent-step.ts';
 import { type BuiltInCatalogDeps, type CatalogEntry, createWorkflowCatalog, isBaseRole, roleMismatch } from './catalog.ts';
 import { createLayeredCatalog, type LayeredCatalog, type LayeredCatalogDeps, noConfigCommit } from './project-source.ts';
@@ -105,6 +105,7 @@ export async function resolveWorkflowAgents(
   const order = [...steps.filter(isImpl), ...steps.filter((s) => !isImpl(s))];
   const { project, ...rest } = ctx;
   const implementers: ResolvedAgent[] = [];
+  readModelsAhead(steps.map((s) => ({ role: s.with.role, chain: stepChain(s.with.agent) })), { ...rest, ...(project ? { project } : {}) });
   const byStep = new Map<string, { resolution: AgentResolution; agent: ResolvedAgent | null }>();
   for (const s of order) {
     const chain = stepChain(s.with.agent);

@@ -164,6 +164,7 @@ function ac39Fixture() {
   );
   // Danh sách model đã nhớ có dấu tài khoản: không vào gói (F12 R6, T-16-62).
   fs.writeFileSync(path.join(root, 'model-lists.json'), JSON.stringify({ salt: 'x', items: { claude: { account: 'dau-tai-khoan' } } }));
+  fs.writeFileSync(path.join(root, 'gh-login.json'), JSON.stringify({ salt: 'x', account: 'dau-tai-khoan', login: 'ten-gh' }));
   const tdir = path.join(root, 'sessions', SID, 'transcript');
   fs.mkdirSync(tdir, { recursive: true });
   fs.writeFileSync(
@@ -195,7 +196,7 @@ describe('service-diagnostics — diagnostics.export dạng zip (01 §11, F12 R1
       expect(names).toContain('logs/engine-20261210.log');
       expect(names).toContain('logs/main-20261210.log');
       expect(names.some((n) => n.startsWith('transcripts/'))).toBe(includeTranscripts);
-      expect(names.some((n) => /(^|\/)\.env/.test(n) || n.endsWith('.ts') || n.endsWith('.db') || n.includes('model-lists'))).toBe(false);
+      expect(names.some((n) => /(^|\/)\.env/.test(n) || n.endsWith('.ts') || n.endsWith('.db') || n.includes('model-lists') || n.includes('gh-login'))).toBe(false);
       // Quét cả byte zip thô lẫn nội dung đã giải nén.
       const text = [...files.values()].map((b) => b.toString('utf8')).join('\n');
       expect(text).not.toContain('dau-tai-khoan');
