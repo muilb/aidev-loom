@@ -273,12 +273,13 @@ Phạm vi: F10 R8b, R11–R16 (AC-10-29 … 44); F03 R1e, R16 (AC-03-29 … 31);
 ## P5.3 Điểm thiết kế
 - **Một hàm soạn, hai nơi gọi.** Cửa sổ dùng để hiện, engine dùng để gửi. Cửa sổ chỉ gửi mã các mục bị bỏ, không gửi chữ của PR.
 - **Dòng nào GitHub nhận** tính từ chính diff "điểm rẽ → commit đã review" trên máy, trước khi xem trước, nên bản xem trước đã đúng chỗ.
+- **Provider nào dùng được** là một thuộc tính provider tự khai (`capabilities.prSource`, vắng = chưa). Engine và màn hình không xét tên provider; sau này mở thêm chỉ đổi một dòng khai báo.
 - **Luật chọn workflow** đọc từ khai báo bước (có ghi file hay không), không theo tên workflow.
 
 ## P5.4 Rủi ro
 - **Lấy nhầm cấu hình từ PR.** Mọi chỗ đọc `.aidev/` của session phải đi qua một hàm lấy commit cấu hình; AC-10-46 kiểm đủ từng loại file.
 - **Đăng trùng hoặc đăng nhầm chỗ.** AC-10-57, AC-10-58; thử thật một lần ở repo thử trước khi đóng phần B.
-- **Codex vẫn chạy được lệnh đọc** trong sandbox chỉ đọc: AC-10-53 chạy riêng cho Codex.
+- **Sót một đường vẫn chọn Codex.** Chọn agent, dự phòng lúc chạy và lúc mở lượt cùng hỏi một hàm; AC-10-63 kiểm từng đường.
 - **PR rất lớn:** diff bị cắt ở 200 000 ký tự (F07 R1). Bản đầu chỉ báo phần chưa xem, không tự chia PR.
 
 ## P5.5 Đã đo, chưa đo
