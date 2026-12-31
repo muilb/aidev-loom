@@ -72,7 +72,10 @@ const AI_TEXT: Record<AiDraftProblem['code'], string> = {
 };
 
 /** Tên bước đứng sau dấu `:` để giao diện lấy ra. */
-const LOST_TEXT: Record<LostGuard['code'], string> = { guard_removed: 'bản sửa bỏ một bước vốn luôn chạy', guard_sometimes: 'bản sửa làm bước vốn luôn chạy có lúc không chạy' };
+const LOST_TEXT: Record<LostGuard['code'], string> = {
+  guard_removed: 'bản sửa bỏ một bước vốn luôn chạy', guard_sometimes: 'bản sửa làm bước vốn luôn chạy có lúc không chạy',
+  guard_after_pr: 'bản sửa tạo PR trước khi chạy bước', guard_continues: 'bản sửa cho workflow chạy tiếp khi bước này không đạt',
+};
 
 /** Luật riêng của R12. Bản đang lưu đã có sẵn thì chỉ nhắc, bước chắn bị bỏ hay bớt chạy cũng nhắc; thiếu bước duyệt thì `pr_without_approval` đã nhắc rồi. */
 async function aiProblems(w: Workflow, { aiCap, saved }: DraftPorts): Promise<{ errors: WorkflowProblem[]; kept: WorkflowProblem[] }> {

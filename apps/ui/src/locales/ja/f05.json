@@ -246,6 +246,8 @@
       "ai_pr_without_approval": "承認されないまま PR が作成される可能性があります。",
       "guard_removed": "この変更案では「{{detail}}」ステップがなくなります。これまでは必ず実行されていました。",
       "guard_sometimes": "「{{detail}}」ステップはこれまで必ず実行されていましたが、この変更案では実行されない場合があります。",
+      "guard_after_pr": "この変更案では、「{{detail}}」ステップより先に PR が作成されます。",
+      "guard_continues": "この変更案では、「{{detail}}」ステップを通らなくてもワークフローは続行します。",
       "unknown_decide_label": "when で比べている選択肢は、decide ステップにありません。",
       "fail_when_unknown_key": "fail_when で使っている項目が output_schema にありません。",
       "fail_when_nullable": "この項目は null を許可しているため、fail_when では null とだけ比べられます。",

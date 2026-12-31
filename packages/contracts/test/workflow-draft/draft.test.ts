@@ -159,6 +159,15 @@ it('lostGuards: bước kiểm tra hay duyệt vốn luôn chạy mà bị bỏ,
   expect(lost([check], [{ ...code(), id: 'test' }])).toEqual([['guard_removed', 'test', 'steps']]);
   expect(lost([code(), check, { ...approval, ...when }], [{ ...soat, id: 'test' }, approval])).toEqual([]);
   expect(lost([code(), check], [check, { ...approval, ...when }])).toEqual([]);
+  // Bỏ hẳn bước vốn có `when`: trước đây nó cũng có lúc không chạy.
+  expect(lost([check, { ...approval, ...when }], [check])).toEqual([]);
+  // Dời ra sau lúc tạo PR, hay không đạt mà vẫn đi tiếp: cả với bước vốn có `when`.
+  const go = { on_fail: 'continue' };
+  expect(lost([check, approval, pr], [check, pr, approval])).toEqual([['guard_after_pr', 'duyet', 'steps.2.uses']]);
+  expect(lost([check, { ...approval, ...when }, pr], [{ ...check, ...go }, pr, { ...approval, ...when, ...go }])).toEqual([['guard_continues', 'test', 'steps.0.on_fail'], ['guard_after_pr', 'duyet', 'steps.2.uses'], ['guard_continues', 'duyet', 'steps.2.on_fail']]);
+  expect(lost([check, soat], [{ ...pr, id: 'pr-moi' }, check, soat]).map(([c]) => c)).toEqual(['guard_after_pr', 'guard_after_pr']);
+  // Vốn đã đứng sau, vốn đã đi tiếp, đổi chỗ mà vẫn trước lúc tạo PR, hay bớt bước tạo PR thì không nhắc.
+  expect([lost([pr, { ...check, ...go }], [pr, { ...check, ...go }]), lost([check, approval, pr], [approval, check, pr]), lost([check, pr], [check])]).toEqual([[], [], []]);
 });
 
 it('workflowGrants: đọc từ YAML bước nào sửa code, tạo PR, dừng chờ người, và mỗi file prompt một lần', () => {
