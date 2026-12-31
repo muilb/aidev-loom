@@ -30,7 +30,7 @@ export function createBoardView({ db }: Pick<BoardServices, 'db'>, deps: BoardDe
       const held = link !== undefined && link.closedAt === null && card.state === 'doing' && claim?.deviceId === deviceId;
       const needsPrLink = held && (link.sessionId === null ? card.mode === 'self' : track.needsPrLink(link.sessionId));
       const startRefused = link === undefined || link.closedAt !== null ? skipped({ cardId: card.id, rev: card.rev }) : undefined;
-      return { ...(startRefused && { startRefused }), cardId: card.id, accept: accepted.get(card.id) ?? 'none', sessionId: link?.sessionId ?? null, needsPrLink };
+      return { ...(startRefused && { startRefused }), cardId: card.id, accept: 'none' as const, ...accepted.get(card.id), sessionId: link?.sessionId ?? null, needsPrLink };
     });
   }
 

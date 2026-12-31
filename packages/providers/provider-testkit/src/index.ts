@@ -1,7 +1,9 @@
 /** @aidev/provider-testkit — Bộ test contract dùng chung cho mọi agent provider (01 §3.3, 02 §17). */
 export const PACKAGE_NAME = '@aidev/provider-testkit';
 export { ABORT_BUDGET_MS, providerContract } from './contract.ts';
-export type { ContractCase, ContractHarness, ErrorCase, ProfileEffect } from './contract.ts';
+export type { ContractCase } from './case.ts';
+export type { ContractHarness, ErrorCase, ProfileEffect } from './contract.ts';
+export type { ImageSupport } from './images.ts';
 export { assertTurnInvariants, runTurn, terminalOf, totalUsage } from './turn.ts';
 export type { RunTurnOptions, TurnResult } from './turn.ts';
 export { defaultSanitizeContext, hydrate, parseJsonl, replay, ReplayAbortError, sanitize, toJsonl } from './fixtures.ts';

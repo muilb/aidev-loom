@@ -4,7 +4,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import {
-  UsageAccountingError, budgetTokens, providerProfile, turnUsage, type AgentChoice, type AgentEvent, type AgentProvider,
+  TURN_NOTES, UsageAccountingError, budgetTokens, providerProfile, turnUsage, type AgentChoice, type AgentEvent, type AgentProvider,
   type AgentRunInput, type Budget, type SessionUsage, type TranscriptEntry, type TurnUsage, type UsageBaseline, type DomainEventPayloads,
 } from '@aidev/contracts';
 import { breachMessage, exhausted, overrun, rowBudget, rowUsage, type BudgetBreach } from '../budget/index.ts';
@@ -139,7 +139,8 @@ function openTurn(d: GatewayDeps, req: AgentTurnRequest, known: KnownSessions, s
   const topic = `session:${d.sessionId}` as const;
   const push = (entries: TranscriptEntry[], lead: PartialTextEvent[] = []) => d.publish(topic, [...lead, { type: 'transcript', entries }]);
   const partial = partialTextStream({ stepRunId: d.stepRun.id, turn, publish: (events) => d.publish(topic, events), onError: (err) => d.rt.onError?.(err) });
-  const opening = [writer.append({ type: 'turn', agent, ...(runsUnscoped(scope, provider.manifest) ? { unscoped: true as const } : {}) }, startedAt)];
+  const notes = (req.notes ?? []).slice(0, TURN_NOTES.count).map((n) => n.slice(0, TURN_NOTES.chars));
+  const opening = [writer.append({ type: 'turn', agent, ...(runsUnscoped(scope, provider.manifest) ? { unscoped: true as const } : {}), ...(notes.length ? { notes } : {}) }, startedAt)];
   if (req.userText !== undefined) opening.push(writer.append({ type: 'user', text: req.userText }, startedAt));
   push(opening);
   return { req, agent, provider, scope, chat, resume, prompt, turn, startedAt, budget, usage0, callTokens: 0, breach: null, writer, partial, push };
@@ -158,6 +159,7 @@ function runInput(d: GatewayDeps, t: TurnRun, signal: AbortSignal): AgentRunInpu
   return {
     cwd,
     prompt: t.prompt,
+    ...(req.attachments?.length ? { attachments: req.attachments } : {}),
     ...(req.systemAppend ? { systemAppend: req.systemAppend } : {}),
     model: t.agent.model,
     ...(req.effort ? { effort: req.effort } : {}),
@@ -363,7 +365,7 @@ export function createAgentGateway(d: GatewayDeps): AgentGateway {
     },
     plugin: (command) => sessionPlugin(d.rt, d.snapshot, command),
     model: (role) => stepModel(d.rt, turnAgent(d, role, false)),
-    fallback: (role, reason) => switchAgent(d, role, reason),
+    fallback: (role, reason, images) => switchAgent(d, role, reason, images),
     async previous(role) {
       const agent = turnAgent(d, role, false);
       if (!agent) return null;

@@ -165,12 +165,12 @@ function seat(app: App, projectId: string) {
     needsPrLink: async (cardId: string) => (await board()).local.find((l) => l.cardId === cardId)?.needsPrLink,
     accepted: async (cardId: string) => (await board()).local.find((l) => l.cardId === cardId)?.accept,
     sessions: () => app.engine().services.db.prepare('SELECT count(*) AS n FROM sessions').get<{ n: number }>()?.n,
-    /** Mở màn nhận rồi nhận đúng những gì đã hiện, hoặc chỉ các thẻ `only`; trả các mục đã nhận. */
+    /** Mở màn nhận rồi nhận đúng những gì đã hiện, hoặc chỉ các thẻ `only`; trả các mục đã nhận. Lần sửa thì chọn mở PR mới (F17 R23c). */
     async accept(only?: readonly string[]) {
       const shown = (await app.query<ApiOutput<'board.acceptPreview'>>('board.acceptPreview', { projectId })).items;
       const items = shown.filter((i) => only?.includes(i.cardId) ?? true);
       expect(items.map((i) => i.blocked)).toEqual(items.map(() => null));
-      const sent = items.map(({ cardId, contentHash, fromBase, workflow }) => ({ cardId, contentHash, fromBase, workflow }));
+      const sent = items.map(({ cardId, contentHash, fromBase, workflow, pr }) => ({ cardId, contentHash, fromBase, workflow, pr: pr && { target: 'new_pr', headSha: null } }));
       expect(await run('card.accept', { items: sent })).toEqual({ accepted: items.map((i) => i.cardId), changed: [] });
       return items;
     },

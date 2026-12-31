@@ -7,6 +7,7 @@ import { BoardColumn } from './BoardColumn.tsx';
 import type { CardLocal } from './card-model.ts';
 import { afterIdBefore, columnSteps, soleReviewer, toColumns, type Column, type Steps } from './model.ts';
 import { MoveDialogs } from './MoveDialogs.tsx';
+import { useCardFeedback } from './useCardFeedback.ts';
 import { useHiddenColumns } from './useHiddenColumns.ts';
 import { useMoves } from './useMoves.ts';
 
@@ -38,6 +39,7 @@ export interface BoardColumnsProps {
 
 export function BoardColumns({ projectId, board, local, shown, sprintId, me, readOnly, openId, onOpen }: BoardColumnsProps) {
   const { t } = useTranslation('f17');
+  const feedback = useCardFeedback(projectId);
   const moves = useMoves(projectId, board, me, sprintId);
   const { hidden, toggle } = useHiddenColumns(projectId);
   const [dragged, setDragged] = useState<BoardCard | null>(null);
@@ -79,6 +81,7 @@ export function BoardColumns({ projectId, board, local, shown, sprintId, me, rea
         assignee={assigneeId === null ? null : (names.get(assigneeId) ?? null)}
         reviewer={soleReviewer(row.card, board.members)}
         local={locals.get(id)}
+        feedback={feedback(row.card.prUrl)}
         opened={openId === id}
         hasOpenSprint={moves.hasOpenSprint}
         me={me}

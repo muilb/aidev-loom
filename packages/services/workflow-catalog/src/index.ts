@@ -5,7 +5,7 @@ import {
   type AgentResolution, type AgentStep, type ApiParsedInput, type AppSettings, type Budget, type SessionBase, type Workflow, type WorkflowSummary,
 } from '@aidev/contracts';
 import { type KernelRouter, type ProviderRegistry, reviewSteps } from '@aidev/kernel';
-import { type ProjectAgentLayer, type ResolveContext, resolveRole, type ResolvedAgent, roleDefinition } from '@aidev/service-agents';
+import { type ProjectAgentLayer, readModelsAhead, type ResolveContext, resolveRole, type ResolvedAgent, roleDefinition } from '@aidev/service-agents';
 import { stepChain } from './agent-step.ts';
 import { type BuiltInCatalogDeps, type CatalogEntry, createWorkflowCatalog, isBaseRole, roleMismatch } from './catalog.ts';
 import { createLayeredCatalog, type LayeredCatalog, type LayeredCatalogDeps, noConfigCommit } from './project-source.ts';
@@ -16,7 +16,7 @@ export {
   type CatalogEntry, type InvalidFile, type RejectedWorkflow, type SkipCause, type WorkflowCatalog, type WorkflowCheck, type WorkflowFile, type WorkflowProblem, type WorkflowSourcePort,
 } from './catalog.ts';
 export {
-  createLayeredCatalog, mergeLayers, type CatalogView, type LayeredCatalog, type LayeredCatalogDeps, type ProjectWorkflowSource, type SourceFiles, type UserWorkflowSource,
+  createLayeredCatalog, mergeLayers, promptUsers, type CatalogView, type LayeredCatalog, type LayeredCatalogDeps, type ProjectWorkflowSource, type SourceFiles, type UserWorkflowSource,
 } from './project-source.ts';
 export { WORKFLOW_STEP_TYPES } from '@aidev/contracts';
 export { type CommandBlob, type PromptBlob, userTrustFiles, workflowContent, type WorkflowContent, type WorkflowPromptPort } from './trust-content.ts';
@@ -106,6 +106,7 @@ export async function resolveWorkflowAgents(
   const order = [...steps.filter(isImpl), ...steps.filter((s) => !isImpl(s))];
   const { project, ...rest } = ctx;
   const implementers: ResolvedAgent[] = [];
+  readModelsAhead(steps.map((s) => ({ role: s.with.role, chain: stepChain(s.with.agent) })), { ...rest, ...(project ? { project } : {}) });
   const byStep = new Map<string, { resolution: AgentResolution; agent: ResolvedAgent | null }>();
   // Vai trò đã qua quy tắc 8 nên luôn có định nghĩa.
   const resolve = async (role: string, agent: AgentStep['with']['agent'], more: Pick<ResolveContext, 'peers' | 'diversity'> = {}) => {

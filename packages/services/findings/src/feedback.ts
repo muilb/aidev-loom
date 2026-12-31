@@ -14,7 +14,7 @@ export const severityRank = (column: string): string =>
   `CASE ${column} ${FINDING_SEVERITIES.map((s, i) => `WHEN '${s}' THEN ${i}`).join(' ')} ELSE ${FINDING_SEVERITIES.length} END`;
 const SEVERITY_ORDER = severityRank('f.severity');
 
-interface Row {
+export interface FindingRow {
   id: string;
   file: string | null;
   line: number | null;
@@ -37,15 +37,15 @@ export function feedbackWrite(from: StepRunRow, stepRunId: string): ReviewWrite 
   };
 }
 
+export const readFindings = (rows: readonly FindingRow[]): Finding[] =>
+  rows.map((r) => ({ ...r, file: r.file === null ? null : r.file.slice(0, FILE_MAX), message: r.message.slice(0, MSG_MAX) }));
+
 /** Feedback của step run: mục đã ghi còn `open` / `reopened` (không bao giờ `dismissed`, INV-18), nặng trước. */
 export function readFeedback(db: Db, stepRunId: string): Finding[] {
   const rows = db.prepare(
     `SELECT f.id AS id, f.file AS file, f.line AS line, f.severity AS severity, f.message AS message, f.source AS source, f.state AS state
        FROM step_run_feedback b JOIN findings f ON f.id = b.finding_id
       WHERE b.step_run_id = ? AND f.state IN ('open', 'reopened') ORDER BY ${SEVERITY_ORDER}, f.id LIMIT ${FEEDBACK_MAX}`,
-  ).all<Row>(stepRunId);
-  return rows.map((r) => ({
-    id: r.id, file: r.file === null ? null : r.file.slice(0, FILE_MAX), line: r.line, severity: r.severity,
-    message: r.message.slice(0, MSG_MAX), source: r.source, state: r.state,
-  }));
+  ).all<FindingRow>(stepRunId);
+  return readFindings(rows);
 }

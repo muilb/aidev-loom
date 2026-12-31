@@ -2,17 +2,17 @@
 // theo mẫu. Đọc ở đúng commit với `gitDir` đã ghim, không đọc thư mục làm việc (AC-07-14); file nhạy cảm chỉ còn tên, khoá đã che.
 import { filesAt, type GitClient, readTextsAt, type SizedFile } from '@aidev/adapter-git';
 import { type AbortSignalLike, type Db, redactSecrets, type ReviewGateway, WorkspaceInfoSchema } from '@aidev/contracts';
-import { policyGlob } from '@aidev/steps';
+import { sensitiveRepoPath } from '@aidev/kernel';
+import { mergeReviews, openReviewFindings } from '@aidev/service-findings';
+import { contextGlob } from '@aidev/steps';
 import { pinnedSession } from './policy.ts';
-import { diffText, dropKeys, isSensitivePath } from './scope-diff.ts';
+import { diffText, dropKeys } from './scope-diff.ts';
 
 export type ReviewSource = Pick<ReviewGateway, 'target' | 'diff' | 'files'>;
 
 /** Đọc mỗi lượt ngần này file: đủ ít để dừng sớm khi hết chỗ, đủ nhiều để không gọi git cho từng file. */
 const BATCH = 20;
 
-/** `.env.example` và bạn bè là file mẫu, không có khoá thật (02 §7.3): `isSensitivePath` chặt hơn vì diff không cần chúng. */
-const hidden = (path: string): boolean => isSensitivePath(path.replace(/\.env\.(?:example|sample|template)$/i, 'env.mau'));
 const redact = (text: string): string => redactSecrets(dropKeys(text));
 
 type Files = Awaited<ReturnType<ReviewGateway['files']>>;
@@ -22,12 +22,12 @@ type Files = Awaited<ReturnType<ReviewGateway['files']>>;
  * chỉ có tên (không cắt giữa file) và nhường chỗ cho file nhỏ hơn phía sau. `chars` của file không đọc = số byte.
  */
 export async function reviewFiles(git: GitClient, dir: string, sha: string, patterns: readonly string[], maxChars: number, signal?: AbortSignalLike): Promise<Files> {
-  const globs = patterns.map((p) => policyGlob([p.replace(/\\/g, '/').replace(/^(?:\.?\/)+/, '')]));
+  const globs = patterns.map(contextGlob);
   const rank = (path: string): number => globs.findIndex((g) => g(path));
   const read = signal ? { signal } : {};
   const found = (await filesAt(git, dir, sha, (p) => rank(p) >= 0, read)).map((f) => ({ f, at: rank(f.path) })).sort((a, b) => a.at - b.at).map((x) => x.f);
-  const dropped = found.filter((f) => hidden(f.path)).map((f) => f.path);
-  const open = found.filter((f) => !hidden(f.path));
+  const dropped = found.filter((f) => sensitiveRepoPath(f.path) !== null).map((f) => f.path);
+  const open = found.filter((f) => sensitiveRepoPath(f.path) === null);
   const texts = new Map<SizedFile, string | null>();
   let room = maxChars;
   // Một ký tự (đơn vị UTF-16) dài tối đa 3 byte: lớn hơn thế thì chắc chắn không vừa, khỏi đọc.
@@ -73,5 +73,14 @@ export function reviewSource(db: Db, git: GitClient, at: { sessionId: string; st
       const p = pinned();
       return reviewFiles(p.git, p.dir, sha, patterns, maxChars, signal);
     },
+  };
+}
+
+/** `ctx.review` của một step run (T-07-09): phần đọc git ở trên, finding còn mở và phép gộp của `service-findings`. */
+export function reviewGateway(db: Db, git: GitClient, at: { sessionId: string; stepRunId: string }): ReviewGateway {
+  return {
+    ...reviewSource(db, git, at),
+    open: () => openReviewFindings(db, at.sessionId, db.prepare('SELECT step_id AS id FROM step_runs WHERE id = ?').get<{ id: string }>(at.stepRunId)?.id ?? ''),
+    merge: (reports, threshold) => mergeReviews(db, at.sessionId, reports, threshold),
   };
 }

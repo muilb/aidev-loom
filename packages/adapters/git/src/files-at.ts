@@ -3,7 +3,7 @@
 import type { DiffReadOptions } from './diff.ts';
 import type { GitClient } from './git.ts';
 import { stopIfAborted } from './proven-diff.ts';
-import { TREE_MODE, blobSizes, filesUnder, provenCommit, proveSizes, readBlobs } from './proven-objects.ts';
+import { TREE_MODE, blobSizes, filesUnder, isRegular, provenCommit, proveSizes, readBlobs } from './proven-objects.ts';
 
 export interface SizedFile {
   /** Từ gốc repo, dấu `/`. */
@@ -16,7 +16,7 @@ export interface SizedFile {
 export async function filesAt(git: GitClient, root: string, sha: string, want: (path: string) => boolean, o: DiffReadOptions = {}): Promise<SizedFile[]> {
   const { tree } = await provenCommit(git, root, sha);
   const all = await filesUnder(git, root, { path: '', mode: TREE_MODE, oid: tree });
-  const files = all.filter((f) => f.mode.startsWith('100')).map((f) => ({ path: f.path.slice(1), oid: f.oid })).filter((f) => want(f.path));
+  const files = all.filter(isRegular).map((f) => ({ path: f.path.slice(1), oid: f.oid })).filter((f) => want(f.path));
   stopIfAborted(o.signal);
   const sizes = await blobSizes(git, root, files.map((f) => f.oid));
   const out = files.map((f, i) => ({ ...f, bytes: sizes[i] ?? 0 }));

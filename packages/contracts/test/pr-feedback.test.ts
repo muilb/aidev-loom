@@ -1,7 +1,8 @@
 // Khai báo góp ý trên PR (F10 R8b, R11–R14, 02 §11; T-10-34).
 import { describe, expect, it } from 'vitest';
 import {
-  apiKind, domainEventPayloadSchema, GitPrOutputSchema, isNewFeedback, PrFeedbackItemSchema, PrFeedbackStartInputSchema, prFeedbackHashInput, PrReadingSchema, SessionResumeInputSchema,
+  apiKind, domainEventPayloadSchema, GitPrBlockedOutputSchema, GitPrOutputSchema, isNewFeedback, PrFeedbackItemSchema, PrFeedbackStartInputSchema, prFeedbackHashInput,
+  PrPushBlockedSchema, PrReadingSchema, SessionResumeInputSchema,
   TopicSchema, topicEventSchema, WorkspacePinSchema, type PrFeedbackItem,
 } from '../src/index.ts';
 
@@ -62,7 +63,7 @@ describe('pr.feedback.start', () => {
 
 describe('phần thêm vào khai báo cũ', () => {
   it('lệnh, query, topic pr', () => {
-    expect(['pr.feedback.refresh', 'pr.feedback.start', 'pr.feedback', 'pr.feedbackSummary', 'pr.fixSummary'].map(apiKind)).toEqual(['command', 'command', 'query', 'query', 'query']);
+    expect(['pr.feedback.refresh', 'pr.feedback.start', 'pr.feedback', 'pr.feedbackSummary', 'pr.fixSummary', 'pr.pushBlocked'].map(apiKind)).toEqual(['command', 'command', 'query', 'query', 'query', 'query']);
     expect(TopicSchema.safeParse('pr').success).toBe(true);
     const event = { type: 'pr_feedback', prUrl, projectId: id, sessionId: id };
     expect([topicEventSchema('pr').safeParse(event).success, topicEventSchema('pr').safeParse({ ...event, body: 'x' }).success]).toEqual([true, false]);
@@ -73,6 +74,13 @@ describe('phần thêm vào khai báo cũ', () => {
     expect([ok({ kind: 'pr', url: prUrl }), ok({ kind: 'pr', url: prUrl, via: 'gh', bodyBlockHash: hash })]).toEqual([true, true]);
     expect(ok({ kind: 'pr', url: prUrl, continued: true, bodyUpdated: false, bodyBlockHash: hash })).toBe(true);
     expect([ok({ kind: 'compare', url: prUrl, continued: true }), ok({ kind: 'pr', url: prUrl, continued: true, via: 'gh' }), ok({ kind: 'pr', url: prUrl, bodyUpdated: true })]).toEqual([false, false, false]);
+  });
+
+  it('AC-10-30 (hình dạng): lý do không đẩy tiếp được chỉ gồm ba mã, không kèm chữ; không lẫn với output khi đẩy được', () => {
+    const ok = (o: object) => GitPrBlockedOutputSchema.safeParse(o).success;
+    expect(['pr_not_open', 'pr_head_moved', 'pr_branch_mismatch', 'pr_unreadable', 'lock_busy'].map((pushBlocked) => ok({ pushBlocked }))).toEqual([true, true, true, false, false]);
+    expect([ok({ pushBlocked: 'pr_not_open', message: 'x' }), GitPrOutputSchema.safeParse({ pushBlocked: 'pr_not_open' }).success, ok({ kind: 'pr', url: prUrl, pushedSha: sha })]).toEqual([false, false, false]);
+    expect([PrPushBlockedSchema.safeParse({ prUrl, reason: 'pr_head_moved' }).success, PrPushBlockedSchema.safeParse({ prUrl, reason: 'pr_unreadable' }).success]).toEqual([true, false]);
   });
 
   it('pin.continues, session.resume.newPr', () => {

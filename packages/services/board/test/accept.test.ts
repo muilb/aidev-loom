@@ -10,7 +10,7 @@ const OPEN: Sprint = { id: ID, projectId: ID, name: 'S1', goal: '', startsOn: '2
 const V1: WorkflowVersion = { version: { source: 'project', hash: '1'.repeat(64) }, blocked: null, agentReady: true };
 const V2: WorkflowVersion = { version: { source: 'project', hash: '2'.repeat(64) }, blocked: null, agentReady: true };
 type Item = ApiOutput<'board.acceptPreview'>['items'][number];
-const picked = ({ cardId, contentHash, workflow, fromBase }: Item) => ({ cardId, contentHash, fromBase, workflow: workflow ?? { source: 'project' as const, hash: '0'.repeat(64) } });
+const picked = ({ cardId, contentHash, workflow, fromBase, pr }: Item) => ({ pr: pr && { target: 'new_pr' as const, headSha: null }, cardId, contentHash, fromBase, workflow: workflow ?? { source: 'project' as const, hash: '0'.repeat(64) } });
 
 async function setup(cards = [card(1, READY)], sprints = [OPEN]) {
   const s = await station();

@@ -1,7 +1,7 @@
 // Nút chép kế hoạch ra Markdown để bàn với nhóm (F17 R37; T-17-79).
 import type { BoardSnapshot, SprintPlan } from '@aidev/contracts';
-import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { CopyMarkdown } from '../CopyMarkdown.tsx';
 import { planMarkdown } from './plan-markdown.ts';
 import type { PlanRowData } from './plan-model.ts';
 
@@ -36,26 +36,5 @@ function useMarkdown({ plan: { sprint }, rows, board }: CopyPlanProps): string {
 }
 
 export function CopyPlan(props: CopyPlanProps) {
-  const { t } = useTranslation('f17');
-  const text = useMarkdown(props);
-  /** Chữ đã chép; kế hoạch đổi thì câu "đã chép" không còn đúng. */
-  const [copied, setCopied] = useState<{ text: string; ok: boolean } | null>(null);
-  const copy = async () => {
-    try {
-      const clipboard = globalThis.navigator?.clipboard;
-      if (!clipboard) throw new Error('no clipboard');
-      await clipboard.writeText(text);
-      setCopied({ text, ok: true });
-    } catch {
-      setCopied({ text, ok: false });
-    }
-  };
-  return (
-    <>
-      <span role="status" className="sh-hint">{copied?.text === text && t(copied.ok ? 'plan.copied' : 'plan.copyFailed')}</span>
-      <button type="button" className="sh-btn" disabled={props.rows.length === 0} onClick={() => void copy()}>
-        {t('plan.copy')}
-      </button>
-    </>
-  );
+  return <CopyMarkdown text={useMarkdown(props)} disabled={props.rows.length === 0} />;
 }

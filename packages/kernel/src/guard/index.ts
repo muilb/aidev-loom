@@ -16,7 +16,7 @@ export { createSessionGuards, GUARD_GRACE_MS } from './scripts.ts';
 export type {
   GuardCall, GuardInput, GuardScriptHost, GuardSpec, GuardTrust, GuardVerdict, SessionGuards, SessionGuardsOptions, SnapshotGuard,
 } from './scripts.ts';
-export { sensitiveName } from './sensitive.ts';
+export { sensitiveName, sensitiveRepoPath } from './sensitive.ts';
 export { STRUCTURED_OUTPUT_TOOL } from './chain.ts';
 export type { ShellDialect, ShellInspection, ShellInspector } from './shell-port.ts';
 
