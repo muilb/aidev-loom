@@ -55,7 +55,7 @@ function Head({ draft, query }: { draft: PrReviewDraft; query: Post['draft'] }) 
 function Form({ draft, query, post, edits, onEdits }: { draft: PrReviewDraft; query: Post['draft']; post: Post['post'] } & Pick<PostDialogProps, 'edits' | 'onEdits'>) {
   const { t, i18n } = useTranslation('f10');
   const { items, post: shown, problems } = compose(draft, edits, isLanguage(i18n.language) ? i18n.language : 'vi');
-  const send = (allowNewCommits: boolean) => post.mutate({ items, summary: edits.summary, postId: draft.postId, shown, allowNewCommits });
+  const send = (allowPrHead: string | null) => post.mutate({ items, summary: edits.summary, postId: draft.postId, shown, allowPrHead });
   return (
     <>
       <div className="sh-dialog-body">

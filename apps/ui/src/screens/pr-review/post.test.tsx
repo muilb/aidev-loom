@@ -97,20 +97,24 @@ describe('Đăng lên PR (T-10-65)', () => {
   });
 
   it('AC-10-59: có commit mới → phải đánh dấu đồng ý mới đăng được; thêm commit nữa thì hỏi lại', async () => {
-    const { user, open, sent, set } = setup(fakeDraft({ newCommits: 2 }));
+    const { user, open, sent, set } = setup(fakeDraft({ newCommits: 2, prHead: 'd'.repeat(40) }));
     await open();
     expect(button('Đăng 2 nhận xét').disabled).toBe(true);
     await user.click(screen.getByRole('checkbox', { name: 'PR có 2 commit mới từ lúc AI xem. Vẫn đăng.' }));
     expect(button('Đăng 2 nhận xét').disabled).toBe(false);
-    set({ newCommits: 3 });
+    set({ newCommits: 3, prHead: 'e'.repeat(40) });
+    await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Đọc lại' }));
+    await user.click(await screen.findByRole('checkbox', { name: 'PR có 3 commit mới từ lúc AI xem. Vẫn đăng.', checked: false }));
+    // Đẩy đè: số commit mới vẫn là 3 nhưng PR đã khác.
+    set({ prHead: 'f'.repeat(40) });
     await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Đọc lại' }));
     await user.click(await screen.findByRole('checkbox', { name: 'PR có 3 commit mới từ lúc AI xem. Vẫn đăng.', checked: false }));
     await user.click(button('Đăng 2 nhận xét'));
     await screen.findByText('Đã đăng 2 nhận xét lên PR.');
-    expect(sent.map((s) => s.allowNewCommits)).toEqual([true]);
+    expect(sent.map((s) => s.allowPrHead)).toEqual(['f'.repeat(40)]);
   });
 
-  it.each([[{ state: 'merged' }, /^PR đã đóng hoặc đã gộp/], [{ account: null, state: null, newCommits: null }, /^Chưa đọc được PR hoặc tài khoản/], [{ last: { state: 'sending', reviewUrl: null } }, /^Đang có một lần gửi khác/]] as [Partial<PrReviewDraft>, RegExp][])('AC-10-59: %o → không đăng được, nói rõ vì sao', async (patch, text) => {
+  it.each([[{ state: 'merged' }, /^PR đã đóng hoặc đã gộp/], [{ account: null, state: null, newCommits: null, prHead: null }, /^Chưa đọc được PR hoặc tài khoản/], [{ last: { state: 'sending', reviewUrl: null } }, /^Đang có một lần gửi khác/]] as [Partial<PrReviewDraft>, RegExp][])('AC-10-59: %o → không đăng được, nói rõ vì sao', async (patch, text) => {
     const { open } = setup(fakeDraft(patch));
     await open();
     screen.getByText(text);
