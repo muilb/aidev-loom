@@ -11,6 +11,7 @@ import type { DraftComposer } from '../../board/drafts/useDraftMessage.ts';
 import { DraftButton } from './DraftButton.tsx';
 import { MENTION_LIST_ID, MentionList, mentionOptionId } from './MentionList.tsx';
 import { ComposerFiles } from './ComposerFiles.tsx';
+import { PickedProcess, ProcessButton } from './ProcessPicker.tsx';
 import { useChatDraft } from './useChatDraft.ts';
 import type { ChatAttachments } from './useChatAttachments.ts';
 import { useMention } from './useMention.ts';
@@ -49,6 +50,7 @@ export function Composer({ sessionId, send: submit, files, canSend, projectId = 
   const { value: text, set: setText } = useChatDraft(sessionId, 'text', '');
   const [sending, setSending] = useState(false);
   const { value: error, set: setError } = useChatDraft<ApiError | null>(sessionId, 'error', null);
+  const { value: picked, set: setPicked } = useChatDraft<readonly string[]>(sessionId, 'process', []);
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const mention = useMention(projectId, text, setText, inputRef);
   const idle = canSend && files.canSend && !sending;
@@ -63,7 +65,8 @@ export function Composer({ sessionId, send: submit, files, canSend, projectId = 
     const sent = files.attachments.take();
     try {
       setText('');
-      await submit(as ? () => as.build(text) : text, sent);
+      await submit(as ? () => as.build(text, as === workflow ? picked : []) : text, sent);
+      if (as && as === workflow) setPicked([]);
     } catch (err) {
       setText((cur) => (cur.trim() === '' ? text : `${text}\n${cur}`));
       files.attachments.putBack(sent);
@@ -110,10 +113,12 @@ export function Composer({ sessionId, send: submit, files, canSend, projectId = 
           onKeyDown={onKeyDown}
         />
         <ComposerFiles files={files} onRemoved={() => inputRef.current?.focus()} />
+        <PickedProcess picked={picked} onPick={setPicked} />
         <div className="ch-box-foot">
           <AttachButton onFiles={files.attachments.add} />
           {agent}
           {draft && <DraftButton kind="draft" left={leftOf(draft)} idle={idle} onClick={() => void send(draft)} />}
+          {workflow && projectId !== null && <ProcessButton projectId={projectId} disabled={!idle} picked={picked} onPick={setPicked} />}
           {workflow && <DraftButton kind="workflowDraft" left={leftOf(workflow)} showFrom={LEFT_SHOWN} idle={idle} onClick={() => void send(workflow)} />}
           <button type="submit" className="ch-send" disabled={!ready}>
             {t('composer.send')}

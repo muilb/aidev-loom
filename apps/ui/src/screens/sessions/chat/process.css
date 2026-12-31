@@ -1,0 +1,43 @@
+/* Quy trình có sẵn cho "Soạn workflow" (F05 R13). */
+.ch-process,
+.ch-process ul {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ch-process {
+  padding: 0 var(--space-2) var(--space-2);
+}
+
+.ch-process li {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  padding: 0 var(--space-1);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  overflow-wrap: anywhere;
+}
+
+.ch-process-list fieldset {
+  margin: var(--space-3) 0 0;
+  padding: 0;
+  border: 0;
+}
+
+.ch-process-list legend {
+  font-weight: 600;
+}
+
+.ch-process-list label {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+  padding: var(--space-1) 0;
+}

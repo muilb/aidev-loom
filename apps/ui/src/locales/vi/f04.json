@@ -91,5 +91,23 @@
     "end": "Kết thúc",
     "reopen": "Tăng budget…",
     "failed": "Không tăng được budget ({{code}})."
+  },
+  "process": {
+    "button": "Quy trình có sẵn…",
+    "hint": "Chọn lệnh, skill hay tài liệu trong repo để \"Soạn workflow\" chuyển thành workflow.",
+    "title": "Chọn quy trình có sẵn",
+    "about": "Agent đọc các file này rồi viết workflow làm cùng việc. File được đọc ở commit cấu hình của project.",
+    "filter": "Lọc theo tên hoặc đường dẫn",
+    "kind": {
+      "command": "Lệnh",
+      "skill": "Skill",
+      "doc": "Tài liệu"
+    },
+    "submit_other": "Dùng {{count}} file",
+    "cancel": "Huỷ",
+    "empty": "Không có file nào khớp.",
+    "failed": "Chưa đọc được danh sách file trong repo (mã {{code}}).",
+    "picked": "Soạn workflow từ:",
+    "remove": "Bỏ {{path}}"
   }
 }

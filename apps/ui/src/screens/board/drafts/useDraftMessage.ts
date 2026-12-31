@@ -17,7 +17,7 @@ export interface DraftComposer {
   /** Số ký tự còn gõ thêm được nếu gửi bằng "Soạn thẻ"; âm = quá trần. `null` = chưa đọc xong phần kèm nên chưa tính được. */
   left(text: string): number | null;
   /** Tin đầy đủ để gửi. Không đọc được bảng việc thì vẫn soạn, chỉ thiếu danh sách thẻ chưa xong (R44). */
-  build(text: string): Promise<string>;
+  build(text: string, sources?: readonly string[]): Promise<string>;
 }
 
 export function useDraftMessage(projectId: string): DraftComposer {

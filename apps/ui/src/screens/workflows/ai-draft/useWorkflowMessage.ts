@@ -22,15 +22,16 @@ export function useWorkflowMessage(projectId: string): DraftComposer {
   return {
     left: (text) => ROOM - redactSecrets(text.trim()).length,
     /** Thiếu danh sách nào thì agent sẽ đoán tên, nên đọc không được là không gửi. */
-    async build(text) {
+    async build(text, paths = []) {
       const fresh = { staleTime: 0 };
-      const [settings, workflows, roles, checks, config, schemas] = await Promise.all([
+      const [settings, workflows, roles, checks, config, schemas, outline] = await Promise.all([
         qc.fetchQuery({ ...engineQuery(engine, 'settings.get', {}), ...fresh }),
         qc.fetchQuery({ ...engineQuery(engine, 'workflow.list', { projectId }), ...fresh }),
         qc.fetchQuery({ ...engineQuery(engine, 'roles.list', { projectId }), ...fresh }),
         qc.fetchQuery({ ...engineQuery(engine, 'project.checks', { projectId }), ...fresh }),
         qc.fetchQuery({ ...engineQuery(engine, 'project.config', { projectId }), ...fresh }),
         qc.fetchQuery(engineQuery(engine, 'workflow.schema', {})),
+        paths.length === 0 ? null : qc.fetchQuery({ ...engineQuery(engine, 'workflow.repoOutline', { projectId, paths: [...paths] }), ...fresh }),
       ]);
       const { requires, restrict } = config.teamConstraints;
       // Vai trò của project đứng sau, nên thay vai trò cấp app cùng `id`.
@@ -43,6 +44,7 @@ export function useWorkflowMessage(projectId: string): DraftComposer {
         workflows: workflows.items.filter((w) => w.id !== CHAT_WORKFLOW_ID),
         budget: settings.budget.session,
         schemas,
+        sources: outline?.files ?? [],
       }).text;
     },
   };
