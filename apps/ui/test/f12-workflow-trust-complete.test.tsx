@@ -37,7 +37,13 @@ const FULL: Workflow = {
         continue_session: true, output_schema: { type: 'object-la' }, skills: ['skill-a'], project_instructions: true,
       },
     },
-    { id: 'code', uses: 'agent', with: { role: 'coder', profile: 'read-only', prompt_file: 'prompts/full.md', agent: [{ provider: 'codex', model: 'model-y', effort: 'medium' }] } },
+    {
+      id: 'code', uses: 'agent', fail_when: 'output.structured.ket_qua == hong',
+      with: {
+        role: 'coder', profile: 'read-only', prompt_file: 'prompts/full.md', agent: [{ provider: 'codex', model: 'model-y', effort: 'medium' }], changes: 'both',
+        output_schema: { type: 'object', properties: { ket_qua: { type: 'string', enum: ['tot', 'hong'] } }, required: ['ket_qua'], additionalProperties: false },
+      },
+    },
     { id: 'pr', uses: 'git.pr', with: { title: 'Tiêu đề PR' } },
   ],
 };
@@ -115,6 +121,11 @@ describe('Màn tin cậy workflow hiện đủ mọi trường (F12 R2d, INV-21)
     expect(params).toContain('"default": "mặc định chuỗi"');
     const steps = region(root, 'Các bước');
     for (const s of ['Thời gian chờ tối đa: 61 phút', 'sau mỗi lượt, bước chờ tin nhắn tiếp theo', 'agent nhận kèm các vấn đề mà bước này tìm ra']) expect(steps).toContain(s);
+  });
+
+  it('T-06-61: `fail_when` và `changes` hiện đúng tên và giá trị ở phần các bước', () => {
+    const steps = region(show(FULL), 'Các bước');
+    for (const s of ['"fail_when": "output.structured.ket_qua == hong"', '"changes": "both"']) expect(steps).toContain(s);
   });
 
   it('trường vắng: workspace và budget nói rõ mặc định; không có tham số, policy thì không có mục trống', () => {
