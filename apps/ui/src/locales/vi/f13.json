@@ -59,6 +59,7 @@
     "failed": "Không xác minh được chuỗi ({{code}}).",
     "noKey": "Không xác minh được vì app không dùng được khoá audit. Xem Settings › Bảo mật.",
     "ok": "Chuỗi nguyên vẹn: đã kiểm {{n}} event, tới #{{id}}.",
+    "okHash": "Chuỗi khớp, chưa kiểm được chữ ký: đã kiểm hash của {{n}} event, tới #{{id}}.",
     "empty": "Chưa có event nào để xác minh.",
     "macUnverified": "Số event chỉ kiểm được hash vì khoá cũ không còn giải mã được: {{n}}.",
     "broken": "Chuỗi bị gãy tại #{{id}}.",

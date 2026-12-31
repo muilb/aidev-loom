@@ -27,7 +27,9 @@ afterEach(() => {
   delete holder.aidev;
 });
 
-const OK: VerifyResult = { status: 'ok', count: 1203, lastId: 1210, macUnverified: 4 };
+const OK: VerifyResult = { status: 'ok', count: 1203, lastId: 1210, macUnverified: 0 };
+/** Khoá cũ không còn giải mã được: 4 event chỉ kiểm được hash. */
+const HASH_ONLY: VerifyResult = { ...OK, macUnverified: 4 };
 const exported = (over: Partial<ExportResult> = {}): ExportResult => ({ path: 'D:\\out\\a.jsonl', count: 1203, bytes: 9, auditRecorded: true, ...over });
 const fail = (...a: Parameters<typeof apiError>) => () => {
   throw new ApiFailure(apiError(...a));
@@ -91,15 +93,21 @@ describe('Xác minh chuỗi (T-13-16)', () => {
     expect(t.engine.subscriberCount('audit')).toBe(0);
   });
 
-  it('AC-13-12 (UI): kết quả ok kèm số event chỉ kiểm được hash và giờ xong; chuỗi rỗng báo riêng', async () => {
+  it('AC-13-11, AC-13-12 (UI): kiểm đủ chữ ký → ✓ nguyên vẹn; còn event chỉ kiểm được hash → ⚠ nói rõ, không có ✓, kèm số event và giờ xong; chuỗi rỗng báo riêng', async () => {
     const t = await setup();
     await startVerify(t);
-    await t.done('verify', OK);
+    await t.done('verify', HASH_ONLY);
     const panel = await verifyPanel();
-    expect(within(panel).getByRole('status').textContent).toBe('✓ Chuỗi nguyên vẹn: đã kiểm 1.203 event, tới #1210.Số event chỉ kiểm được hash vì khoá cũ không còn giải mã được: 4.');
+    const status = within(panel).getByRole('status');
+    expect(status.textContent).toBe('⚠ Chuỗi khớp, chưa kiểm được chữ ký: đã kiểm hash của 1.203 event, tới #1210.Số event chỉ kiểm được hash vì khoá cũ không còn giải mã được: 4.');
+    expect(status.querySelector('.au-warn')).not.toBeNull();
+    expect(status.querySelector('.au-ok')).toBeNull();
     const time = panel.querySelector('time') as HTMLTimeElement;
     expect(time.textContent).toMatch(/^Xong lúc .*\d/);
     expect(Math.abs(Date.parse(time.dateTime) - Date.now())).toBeLessThan(60_000);
+    await startVerify(t);
+    await t.done('verify', OK);
+    expect(within(panel).getByRole('status').textContent).toBe('✓ Chuỗi nguyên vẹn: đã kiểm 1.203 event, tới #1210.Số event chỉ kiểm được hash vì khoá cũ không còn giải mã được: 0.');
     await startVerify(t);
     await t.done('verify', { status: 'ok', count: 0, lastId: 0, macUnverified: 0 });
     expect(within(panel).getByRole('status').textContent).toBe('✓ Chưa có event nào để xác minh.');
@@ -373,7 +381,7 @@ describe('Xuất JSONL (T-13-16)', () => {
     const t = await setup({ lng: 'ja', pick: pickTo('D:\\out') });
     registerFakeAuditJobs(t.engine, { total: 4000, steps: 2, stepMs: 5, auditRecorded: false });
     await t.click('ハッシュ連鎖を検証');
-    expect(await screen.findByText(/^ハッシュ連鎖に問題はありません：#12400 まで 12,400 件/)).toBeTruthy();
+    expect(await screen.findByText(/^ハッシュ連鎖は一致していますが、署名は未検証です：#12400 まで 12,400 件/)).toBeTruthy();
     await t.click('JSONL をエクスポート');
     await t.click('フォルダーを選択してエクスポート');
     expect(await screen.findByText(/^4,000 件のイベントをエクスポートしました：/)).toBeTruthy();
