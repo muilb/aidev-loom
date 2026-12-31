@@ -47,7 +47,7 @@ export function createPrPost(services: KernelServices, port: PrPostPort, locale:
   async function send(at: PostTarget, row: PostRow, post: PrReviewPost): Promise<string> {
     // Không ghi được nhật ký thì không gửi: gửi rồi mà không ghi được thì mất dấu bản đã đăng.
     events.assertWritable();
-    if (store.postedSince(row.sessionId, row.id)) refuse('preview_changed', 'Cửa sổ khác vừa đăng sau lúc màn này đọc PR');
+    if (store.missedPost(row.sessionId, row.id)) refuse('preview_changed', 'Màn này đọc PR từ trước lần đăng gần nhất, cần đọc lại');
     if (!store.begin(row)) refuse('unconfirmed', 'Session này đang có lần đăng khác');
     try {
       const sent = await port.send({ ...at, post });
@@ -78,7 +78,7 @@ export function createPrPost(services: KernelServices, port: PrPostPort, locale:
     const pr = await port.state(at);
     if (!pr.ok) return refuse('pr_unreadable', 'Không đọc được PR');
     if (pr.state !== 'open') refuse('pr_not_open', 'PR đã đóng hoặc đã gộp');
-    if (pr.newCommits > 0 && input.allowNewCommits !== true) refuse('new_commits', 'PR có commit mới từ lúc review', { newCommits: pr.newCommits });
+    if (pr.newCommits > 0 && input.allowPrHead !== pr.prHead) refuse('new_commits', 'PR có commit mới từ lúc review', { newCommits: pr.newCommits });
     const text = await compose(at, input, pr.account);
     const findingIds = input.items.map((i) => i.id);
     const row: PostRow = { id: input.postId, sessionId: at.sessionId, prUrl: at.prUrl, account: pr.account, state: 'sending', reviewUrl: null, findingIds, updatedAt: now() };

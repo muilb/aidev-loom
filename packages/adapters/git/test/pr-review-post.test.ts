@@ -87,11 +87,14 @@ describe('tìm mã đã đăng (R23)', () => {
 
 describe('trạng thái PR trước khi đăng (R22, R23)', () => {
   const read = (pr: object | null, login = 'An') => readPrReviewState(fakeGh(data({ viewer: { login }, repository: { pullRequest: pr } })).gh, { ...AT, headSha: SHA });
-  const pr = (oids: string[], totalCount = oids.length, state = 'OPEN') => ({ state, headRefOid: oids.at(-1), commits: { totalCount, nodes: oids.map((oid) => ({ commit: { oid } })) } });
+  const pr = (names: string[], totalCount = names.length, state = 'OPEN') => {
+    const oids = names.map((n) => n.padEnd(40, n));
+    return { state, headRefOid: oids.at(-1), commits: { totalCount, nodes: oids.map((oid) => ({ commit: { oid } })) } };
+  };
 
   it('AC-10-59 (phần đọc): đếm commit mới; đẩy đè mất commit đã review → vẫn báo có commit mới', async () => {
-    expect(await read(pr(['0', SHA]))).toEqual({ ok: true, account: 'An', state: 'open', newCommits: 0 });
-    expect(await read(pr([SHA, '1', '2']))).toMatchObject({ newCommits: 2 });
+    expect(await read(pr(['0', SHA]))).toEqual({ ok: true, account: 'An', state: 'open', prHead: SHA, newCommits: 0 });
+    expect(await read(pr([SHA, '1', '2']))).toMatchObject({ prHead: '2'.repeat(40), newCommits: 2 });
     expect(await read(pr(['1', '2', '3']))).toMatchObject({ newCommits: 3 });
     expect(await read(pr([SHA, '1'], 2, 'MERGED'))).toMatchObject({ state: 'merged' });
   });

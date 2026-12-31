@@ -234,7 +234,7 @@ it('R21, R23: chọn sẵn critical, major, minor; không chọn sẵn info, fin
 
 describe('khai báo (INV-10)', () => {
   const draft = {
-    prUrl: 'https://github.com/team/app/pull/7', number: 7, headSha: 'a'.repeat(40), account: 'an', postId: POST, diff, state: 'open', newCommits: 2, last: null,
+    prUrl: 'https://github.com/team/app/pull/7', number: 7, headSha: 'a'.repeat(40), account: 'an', postId: POST, diff, state: 'open', newCommits: 2, prHead: 'd'.repeat(40), last: null,
     items: [{ id: id(1), severity: 'major', file: 'src/gio.ts', line: 12, message: 'Sai tổng', dismissed: false, posted: false }],
   };
   const input = { sessionId: id(5), items: [{ id: id(1), text: 'Sai tổng' }], summary: '', postId: POST, previewHash: 'b'.repeat(64) };
@@ -242,9 +242,9 @@ describe('khai báo (INV-10)', () => {
 
   it('pr.review.draft là query, pr.review.post là lệnh; không nhận loại duyệt hay yêu cầu sửa', () => {
     expect([apiKind('pr.review.draft'), apiKind('pr.review.post')]).toEqual(['query', 'command']);
-    expect([ok('pr.review.draft', 'input', { sessionId: id(5) }), ok('pr.review.draft', 'output', draft), ok('pr.review.draft', 'output', { ...draft, account: null, state: null, newCommits: null })]).toEqual([true, true, true]);
-    expect([ok('pr.review.post', 'input', input), ok('pr.review.post', 'input', { ...input, allowNewCommits: true })]).toEqual([true, true]);
-    const bad = [{ ...input, event: 'APPROVE' }, { ...input, items: [] }, { ...input, items: [input.items[0], input.items[0]] }, { ...input, previewHash: 'x' }, { ...input, allowNewCommits: false }, { ...input, postId: undefined }];
+    expect([ok('pr.review.draft', 'input', { sessionId: id(5) }), ok('pr.review.draft', 'output', draft), ok('pr.review.draft', 'output', { ...draft, account: null, state: null, newCommits: null, prHead: null })]).toEqual([true, true, true]);
+    expect([ok('pr.review.post', 'input', input), ok('pr.review.post', 'input', { ...input, allowPrHead: 'd'.repeat(40) })]).toEqual([true, true]);
+    const bad = [{ ...input, event: 'APPROVE' }, { ...input, items: [] }, { ...input, items: [input.items[0], input.items[0]] }, { ...input, previewHash: 'x' }, { ...input, allowPrHead: 'main' }, { ...input, postId: undefined }];
     expect(bad.map((v) => ok('pr.review.post', 'input', v))).toEqual(Array(bad.length).fill(false));
     expect(ok('pr.review.post', 'output', { result: 'posted', reviewUrl: 'https://github.com/team/app/pull/7#pullrequestreview-1', count: 3 })).toBe(true);
   });
