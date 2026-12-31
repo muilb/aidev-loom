@@ -10,7 +10,7 @@ import { assertCheckedCommands, type CheckedCommands } from './command-files.ts'
 import type { PluginSlotDeps } from './plugin-snapshot.ts';
 import type { EngineGit } from './runtime.ts';
 import type { UserWorkflows } from './user-workflows.ts';
-import { goneIsFalse, projectCommits, projectPromptPort, reviewedInfo, sameFiles, type TrustHandlers, workflowChanged } from './workflow-trust.ts';
+import { goneIsFalse, projectCommits, projectPromptPort, reviewedInfo, roleTexts, sameFiles, type TrustHandlers, workflowChanged } from './workflow-trust.ts';
 import { WORKFLOWS_DIR } from './workflows.ts';
 
 export interface UserTrustDeps {
@@ -27,6 +27,7 @@ export interface UserWorkflowTrust extends TrustHandlers<string | undefined> {
   trusted: NonNullable<PreviewPorts['trusted']>;
   /** Như `CheckedWorkflowFiles`: chữ và mã của đúng `entry` mà `gate` vừa kiểm; chưa kiểm → null / ném. */
   promptFile: NonNullable<SnapshotSources['promptFile']>;
+  roleInstructions: NonNullable<SnapshotSources['roleInstructions']>;
   assertCommands: NonNullable<PluginSlotDeps['assertCommands']>;
 }
 
@@ -79,12 +80,14 @@ export function userWorkflowTrust({ services, catalog, files, git, onError }: Us
   };
 
   const texts = new WeakMap<WorkflowEntry, ReadonlyMap<string, string>>();
+  const roles = new WeakMap<WorkflowEntry, ReadonlyMap<string, string>>();
   const commands = new WeakMap<WorkflowEntry, CheckedCommands>();
   const gate: UserWorkflowTrust['gate'] = async ({ projectId, entry, configAt }) => {
     const { id } = entry.workflow;
     const { file } = await catalog.find(id, { source: 'user' });
     const c = await content(entry.workflow, file, projectId === null || configAt === undefined ? null : { projectId, sha: configAt });
     texts.set(entry, new Map(c.prompts.flatMap((p) => (p.status === 'complete' ? [[p.promptFile, p.text] as const] : []))));
+    roles.set(entry, roleTexts(c));
     commands.set(entry, new Map(c.commands.flatMap((x) => (x.status === 'complete' ? [[x.path, x.sha256] as const] : []))));
     const trustOf = reviewer(id, projectId);
     const bad = c.files.flatMap((f) => {
@@ -100,6 +103,7 @@ export function userWorkflowTrust({ services, catalog, files, git, onError }: Us
   return {
     gate,
     promptFile: (scope, file) => Promise.resolve(texts.get(scope.entry)?.get(file) ?? null),
+    roleInstructions: (scope, role) => Promise.resolve(roles.get(scope.entry)?.get(role) ?? null),
     assertCommands: (entry, calls, plugin) => assertCheckedCommands(calls, plugin, commands.get(entry)),
     async trusted({ projectId, entry, sha }) {
       try {

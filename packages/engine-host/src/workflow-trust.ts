@@ -84,14 +84,20 @@ function reader(d: WorkflowTrustDeps) {
 export interface CheckedWorkflowFiles extends WorkflowFilesPort {
   /** Nguồn prompt của snapshot: nội dung `read` vừa băm cho đúng `scope.entry` này, không đọc lại git. Chưa qua `read` → null. */
   promptFile: NonNullable<SnapshotSources['promptFile']>;
+  /** Như `promptFile`, cho file hướng dẫn của vai trò (F12 R6d). */
+  roleInstructions: NonNullable<SnapshotSources['roleInstructions']>;
   /** So file lệnh sắp ghi vào snapshot với bản `read` vừa băm cho đúng `entry` này; chưa qua `read` → ném. */
   assertCommands: NonNullable<PluginSlotDeps['assertCommands']>;
 }
+
+/** Vai trò → chữ hướng dẫn vừa băm; file không đọc được đủ thì không có mặt. */
+export const roleTexts = (c: WorkflowContent): ReadonlyMap<string, string> => new Map(c.roles.flatMap((r) => (r.status === 'complete' ? [[r.role, r.text] as const] : [])));
 
 /** Cổng đọc file workflow của `createProjectGate`: mã nội dung tính trên đúng workflow sắp chạy, prompt đọc ở cùng commit. */
 export function checkedWorkflowFiles(d: WorkflowTrustDeps): CheckedWorkflowFiles {
   const { catalog, prompts } = reader(d);
   const texts = new WeakMap<WorkflowEntry, ReadonlyMap<string, string>>();
+  const roles = new WeakMap<WorkflowEntry, ReadonlyMap<string, string>>();
   const commands = new WeakMap<WorkflowEntry, CheckedCommands>();
   return {
     async read({ projectId, entry, sha }) {
@@ -99,6 +105,7 @@ export function checkedWorkflowFiles(d: WorkflowTrustDeps): CheckedWorkflowFiles
         const { file } = await catalog.find(entry.workflow.id, { projectId, source: 'project', at: sha });
         const c = await workflowContent(prompts, { projectId, sha, file }, entry.workflow);
         texts.set(entry, new Map(c.prompts.flatMap((p) => (p.status === 'complete' ? [[p.promptFile, p.text] as const] : []))));
+        roles.set(entry, roleTexts(c));
         commands.set(entry, new Map(c.commands.flatMap((x) => (x.status === 'complete' ? [[x.path, x.sha256] as const] : []))));
         return c.files;
       } catch (err) {
@@ -107,6 +114,7 @@ export function checkedWorkflowFiles(d: WorkflowTrustDeps): CheckedWorkflowFiles
       }
     },
     promptFile: (scope, file) => Promise.resolve(texts.get(scope.entry)?.get(file) ?? null),
+    roleInstructions: (scope, role) => Promise.resolve(roles.get(scope.entry)?.get(role) ?? null),
     assertCommands: (entry, calls, plugin) => assertCheckedCommands(calls, plugin, commands.get(entry)),
   };
 }
