@@ -124,7 +124,7 @@ export function FindingsBox({ sessionId, cardId, only }: FindingsBoxProps) {
     if (v.action === 'dismiss') setEditing(null);
   });
   const input = { sessionId, states: [...CARD_FINDING_STATES], limit: only ? MAX_PAGE_LIMIT : CARD_FINDINGS_LIMIT };
-  const q = useQuery({ queryKey: ['session.findings', input, cardId], queryFn: () => engine.call('session.findings', input) });
+  const q = useQuery({ queryKey: ['session.findings', input, cardId], queryFn: () => engine.call('session.findings', input), refetchOnMount: 'always' });
   if (q.isError) return <p role="alert">{t('card.loadFailed', { code: toApiError(q.error).code })}</p>;
   const items = (q.data?.items ?? []).filter((f) => only === undefined || only.includes(f.id));
   const more = q.data && q.data.nextCursor !== null && <p className="ap-hint">{t('findings.more')}</p>;
