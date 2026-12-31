@@ -32,6 +32,8 @@ export const RESOLVE_SKIP_REASONS = [
   'team_restricted',
   'diversity',
   'unknown_provider',
+  /** Session bắt đầu từ một PR, provider chưa khai `capabilities.prSource` (F10 R20). */
+  'pr_source',
 ] as const;
 export const ResolveSkipReasonSchema = z.enum(RESOLVE_SKIP_REASONS);
 export type ResolveSkipReason = z.infer<typeof ResolveSkipReasonSchema>;
