@@ -5,6 +5,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect } from 'react';
 import { useEngine } from '../../../engine/EngineProvider.tsx';
 import { reread } from '../../../engine/reread.ts';
+import { whileOpen } from '../../../engine/while-open.ts';
 import { DECISION_EVENTS, type DecisionRef } from './model.ts';
 
 /** Đủ cho mọi bản ghi của step run mới nhất (hỏi Jev, rồi người trả lời): danh sách mới nhất trước. */
@@ -23,10 +24,8 @@ export function useStepDecisions(sessionId: Id, stepId: string, stepRunId: Id) {
   );
   return useQuery({
     queryKey: ['decisions.list', { sessionId, stepId }],
-    queryFn: async () => (await engine.call('decisions.list', { sessionId, point: `step:${stepId}`, limit: STEP_LIMIT })).items,
+    ...whileOpen(async () => (await engine.call('decisions.list', { sessionId, point: `step:${stepId}`, limit: STEP_LIMIT })).items),
     select: (items): readonly DecisionListItem[] => items.filter((d) => d.stepRunId === stepRunId),
-    // Event chỉ đến khi thẻ đang mở: mở lại thì đọc lại.
-    refetchOnMount: 'always',
   });
 }
 

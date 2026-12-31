@@ -6,6 +6,7 @@ import { useId } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useEngine } from '../../engine/EngineProvider.tsx';
 import { toApiError } from '../../engine/transport.ts';
+import { whileOpen } from '../../engine/while-open.ts';
 import { intlLocale, isLanguage } from '../../i18n/i18n.ts';
 import { useProviderText } from './ProviderList.tsx';
 
@@ -57,11 +58,10 @@ export function TokenUsage() {
   const engine = useEngine();
   const q = useQuery({
     queryKey: ['usage.report', 'provider', '24h'],
-    queryFn: () => {
+    ...whileOpen(() => {
       const to = Date.now();
       return engine.call('usage.report', { groupBy: 'provider', range: { from: to - DAY_MS, to } });
-    },
-    refetchOnMount: 'always',
+    }),
   });
   const code = q.isError ? toApiError(q.error).code : null;
   return (
