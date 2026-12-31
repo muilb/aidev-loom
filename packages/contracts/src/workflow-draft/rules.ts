@@ -1,5 +1,6 @@
 // Luật riêng cho bản do AI viết, và khung "Workflow này được phép" (F05 R12, AC-05-21, AC-05-22). Hàm thuần trên workflow đã đọc; engine gọi
-// trong `workflow.validate` với `author: 'ai'` rồi gắn số dòng. Sau khi mở trong editor thì không áp nữa.
+// trong `workflow.validate` với `author: 'ai'` rồi gắn số dòng. Bản sửa của workflow đang lưu chỉ bị chặn ở chỗ AI thêm hay làm rộng hơn.
+// Sau khi mở trong editor thì không áp nữa.
 import type { WorkflowGrants } from '../api/workflow-edit.ts';
 import { workflowSlashCalls } from '../api/workflow-trust.ts';
 import { parseWhen } from '../workflow-expr.ts';
@@ -16,6 +17,8 @@ export interface AiDraftProblem {
   code: (typeof AI_DRAFT_PROBLEMS)[number];
   /** Chỗ sai trong YAML, cùng dạng với `WorkflowDraftIssue.path`. */
   path: (string | number)[];
+  /** Bản đang lưu đã có sẵn đúng chỗ này. */
+  existing?: true;
 }
 
 /**
@@ -29,30 +32,69 @@ export function surelyPassed(step: WorkflowStep, pr: WorkflowStep): boolean {
   return step.when === undefined || (parseWhen(step.when)?.path.startsWith('params.') === true && when(step.when) === when(pr.when));
 }
 
+/** Một chỗ trái luật riêng, đủ để so với bản đang lưu. */
+interface Found extends AiDraftProblem {
+  /** Chỗ nào, theo `id` của bước chứ không theo thứ tự, kèm giá trị nếu đổi giá trị cũng là thêm mới. */
+  at: string;
+  amount?: number;
+  /** Điều kiện đang đứng chắn; bớt một điều kiện là rộng hơn. */
+  guards?: readonly string[];
+}
+
+/** `now` không rộng hơn `was`: cùng chỗ, số không lớn hơn, không bớt điều kiện nào. */
+const within = (now: Found, was: Found): boolean =>
+  now.code === was.code && now.at === was.at && (now.amount ?? 0) <= (was.amount ?? 0) && (was.guards ?? []).every((g) => now.guards?.includes(g));
+
 /** Chỗ ghi model cụ thể: `agent` của bước agent và của từng reviewer. */
-function modelPaths(w: Steps): AiDraftProblem['path'][] {
-  return w.steps.flatMap((s, i) => {
+function models(w: Steps): Found[] {
+  return w.steps.flatMap((s, i): Found[] => {
     const at = ['steps', i, 'with'];
-    if (s.with?.['agent'] !== undefined) return [[...at, 'agent']];
+    const found = (path: Found['path'], ...value: unknown[]): Found => ({ code: 'ai_model', path: [...at, ...path], at: JSON.stringify([s.id, ...value]) });
+    if (s.with?.['agent'] !== undefined) return [found(['agent'], s.with['agent'])];
     const reviewers = s.with?.['reviewers'];
-    return Array.isArray(reviewers) ? reviewers.flatMap((r: unknown, j) => (r !== null && typeof r === 'object' && 'agent' in r ? [[...at, 'reviewers', j, 'agent']] : [])) : [];
+    if (!Array.isArray(reviewers)) return [];
+    return reviewers.flatMap((r: unknown, j) => (r !== null && typeof r === 'object' && 'agent' in r ? [found(['reviewers', j, 'agent'], 'role' in r ? r.role : null, r.agent)] : []));
   });
 }
 
 const CHECKING: ReadonlySet<string> = new Set(['check', 'review']);
+const whenOf = (s: WorkflowStep): string[] => (s.when === undefined ? [] : [JSON.stringify([s.id, parseWhen(s.when) ?? s.when])]);
+/** Điều kiện trước khi tạo PR: `when` của chính nó, và từng bước chắn đứng trước với `when` và cách xử lý khi trượt. */
+const guardsOf = (pr: WorkflowStep, before: readonly WorkflowStep[]): string[] => [...whenOf(pr), ...before.flatMap((s) => [s.id, ...whenOf(s), ...(s.on_fail === 'continue' ? [] : [`${s.id}!`])])];
 
-/** Vai trò chưa khai báo không có ở đây: `workflow.validate` theo project đã báo `role_undeclared`; bước `policy` khai tay: `policy_manual`. */
-export function aiDraftProblems(w: Pick<Workflow, 'steps' | 'budget' | 'policy'>, cap: BudgetCap): AiDraftProblem[] {
-  const out: AiDraftProblem[] = modelPaths(w).map((path) => ({ code: 'ai_model', path }));
-  if (w.policy !== undefined) out.push({ code: 'ai_policy', path: ['policy'] });
-  for (const k of BUDGET_KEYS) if ((w.budget?.[k] ?? 0) > (cap[k] ?? Infinity)) out.push({ code: 'ai_budget', path: ['budget', k] });
+function find(w: Checked, cap: BudgetCap): Found[] {
+  const out = models(w);
+  if (w.policy !== undefined) out.push({ code: 'ai_policy', path: ['policy'], at: w.policy });
+  for (const k of BUDGET_KEYS) {
+    const amount = w.budget?.[k] ?? 0;
+    if (amount > (cap[k] ?? Infinity)) out.push({ code: 'ai_budget', path: ['budget', k], at: k, amount });
+  }
   w.steps.forEach((pr, i) => {
     if (pr.uses !== 'git.pr') return;
-    const sure = w.steps.slice(0, i).filter((s) => surelyPassed(s, pr));
-    if (!sure.some((s) => CHECKING.has(s.uses))) out.push({ code: 'ai_pr_without_check', path: ['steps', i, 'uses'] });
-    if (!sure.some((s) => s.uses === 'approval')) out.push({ code: 'ai_pr_without_approval', path: ['steps', i, 'uses'] });
+    const need = (code: Found['code'], has: (s: WorkflowStep) => boolean) => {
+      const before = w.steps.slice(0, i).filter(has);
+      if (!before.some((s) => surelyPassed(s, pr))) out.push({ code, path: ['steps', i, 'uses'], at: pr.id, guards: guardsOf(pr, before) });
+    };
+    need('ai_pr_without_check', (s) => CHECKING.has(s.uses));
+    need('ai_pr_without_approval', (s) => s.uses === 'approval');
   });
   return out;
+}
+
+type Checked = Pick<Workflow, 'steps' | 'budget' | 'policy'>;
+
+/**
+ * Vai trò chưa khai báo không có ở đây: `workflow.validate` theo project đã báo `role_undeclared`; bước `policy` khai tay: `policy_manual`.
+ * `saved`: bản đang lưu mà bản này sửa. Chỗ bản đó đã có và AI không làm rộng hơn thì `existing`, chỉ để nhắc.
+ */
+export function aiDraftProblems(w: Checked, cap: BudgetCap, saved?: Checked | null): AiDraftProblem[] {
+  const old = saved ? find(saved, cap) : [];
+  return find(w, cap).map((now) => {
+    const i = old.findIndex((was) => within(now, was));
+    // Mỗi chỗ cũ chỉ tính cho một chỗ mới: thêm một reviewer giống hệt vẫn là thêm.
+    if (i >= 0) old.splice(i, 1);
+    return { code: now.code, path: now.path, ...(i >= 0 && { existing: true }) };
+  });
 }
 
 function grantedSkills(w: Steps): 'all' | string[] {

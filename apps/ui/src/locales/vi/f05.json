@@ -276,6 +276,12 @@
       "plugin_too_large": "Phần lệnh và skill của project quá lớn nên chưa kiểm được.",
       "plugin_failed": "Không đọc được lệnh và skill của project nên chưa kiểm được.",
       "reserved_file": "Windows không cho đặt tên file theo id này, hãy đặt id khác."
+    },
+    "kept": {
+      "ai_model": "Bước này chọn model cụ thể. Bản đang lưu cũng vậy.",
+      "ai_policy": "Workflow này đặt policy. Bản đang lưu cũng vậy.",
+      "ai_budget": "Ngân sách lớn hơn trần trong Cài đặt. Bản đang lưu cũng vậy.",
+      "ai_pr_without_check": "Có thể mở PR mà chưa chắc bước kiểm tra (check hoặc review) đã đạt. Bản đang lưu cũng vậy."
     }
   },
   "prompts": {
@@ -515,5 +521,23 @@
       "shape": "Bản nháp không đúng khuôn.",
       "field": "Mục \"{{field}}\" thiếu, sai hoặc không có trong khuôn."
     }
+  },
+  "aiEdit": {
+    "ask": "Nhờ AI sửa",
+    "askHint": "Mở chat mới của project, đính kèm sẵn workflow này. Nói điều cần đổi rồi bấm \"Soạn workflow\".",
+    "askDirty": "Lưu hoặc bỏ phần đang sửa rồi mới nhờ AI sửa được.",
+    "about": "Đây là bản sửa của workflow đang lưu. Bản đang lưu chưa đổi gì.",
+    "compare": "So với bản đang lưu",
+    "openNew": "Mở thành workflow mới",
+    "accept": "Nhận và mở trong ô soạn",
+    "compareTitle": "So bản AI sửa với bản đang lưu: {{name}}",
+    "legend": "Dòng có dấu − là của bản đang lưu, dòng có dấu + là của bản AI sửa. Nhận rồi vẫn chưa ghi gì cho tới khi bạn bấm Lưu.",
+    "stale": "File workflow đã đổi từ lúc bạn nhờ AI. Bản của AI có thể thiếu phần đã đổi, hãy xem kỹ các dòng có dấu −.",
+    "only": {
+      "disk": "File này chỉ có ở bản đang lưu, bản AI sửa không dùng nữa.",
+      "mine": "File này chỉ có ở bản AI sửa."
+    },
+    "busy": "Workflow này đang có phần sửa dở trong ô soạn. Lưu hoặc bỏ phần đó rồi nhận bản của AI.",
+    "changed": "Bản đang lưu vừa đổi, nên chưa nhận được. Hãy so sánh lại."
   }
 }

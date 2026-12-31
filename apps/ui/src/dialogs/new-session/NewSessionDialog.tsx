@@ -10,6 +10,7 @@ import { WORKFLOW_CHANGED, defaultSessionTitle, findShortcut, validateSessionInp
 import { Dialog } from 'radix-ui';
 import { useId, useState, type FormEvent, type KeyboardEvent } from 'react';
 import { useTranslation } from 'react-i18next';
+import type { Prefilled } from '../../components/attachments/index.ts';
 import { DialogShell } from '../../components/DialogFrame.tsx';
 import { toApiError } from '../../engine/transport.ts';
 import { useDraftState, useUnsentMark, type Draft } from './draft.ts';
@@ -43,8 +44,8 @@ export interface NewSessionDialogProps {
   request?: string;
   /** Điền sẵn tham số của `workflowId` ("Chạy lại", F01 R8). */
   params?: Params;
-  /** Đính kèm của session chạy lại: chép sẵn vào ô yêu cầu, bỏ ra được (F18 R20). */
-  attachments?: readonly AttachmentRef[];
+  /** Có sẵn trong ô yêu cầu, bỏ ra được: đính kèm của session chạy lại (F18 R20), hay file app soạn (F05 R12). */
+  attachments?: readonly Prefilled[];
   /** File của chat để người dùng chọn, mặc định chưa chọn ("Chạy workflow từ chat", F18 R20). */
   chatFiles?: readonly AttachmentRef[];
   /** Mở sẵn với một PR đang mở (F10 R17). */

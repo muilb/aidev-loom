@@ -1,7 +1,7 @@
 // Nội dung đang nhập của hộp thoại Session mới. Hộp thoại đóng là form bị gỡ; khi đóng để mở màn khác theo lời nhắc
 // của chính hộp thoại (màn tin cậy, Settings › Bảo mật) thì kho này được giữ lại, lần mở sau dựng form từ đó.
-import type { AttachmentRef } from '@aidev/contracts';
 import { useEffect, useState, type Dispatch, type SetStateAction } from 'react';
+import type { Prefilled } from '../../components/attachments/index.ts';
 import { useEngine } from '../../engine/EngineProvider.tsx';
 import type { EngineTransport } from '../../engine/transport.ts';
 import { chatDraftStore } from '../../shell/unsaved.ts';
@@ -26,7 +26,7 @@ function markOf(draft: Draft): string {
 }
 
 /** Phần người dùng tự nhập, không tính phần điền sẵn: phần đó mở lại từ chỗ cũ là có. */
-function hasTyped(draft: Draft, prefilled: { request: string; files: readonly AttachmentRef[] }): boolean {
+function hasTyped(draft: Draft, prefilled: { request: string; files: readonly Prefilled[] }): boolean {
   const text = (key: 'request' | 'title') => (draft.get(key) as string | undefined) ?? '';
   const files = draft.get('attachments') as readonly unknown[] | undefined;
   return (
@@ -41,7 +41,7 @@ function hasTyped(draft: Draft, prefilled: { request: string; files: readonly At
  * Tính nội dung đang nhập vào số thay đổi sẽ mất khi tải lại cửa sổ (T-12-76). Form bị gỡ vì lỗi lúc vẽ thì dấu vẫn còn; chỉ
  * `clearUnsent` bỏ, khi không còn ai giữ nội dung. Gọi sau mọi `useDraftState` của form, để đọc được giá trị vừa ghi.
  */
-export function useUnsentMark(draft: Draft, prefilled: { request: string; files: readonly AttachmentRef[] }): void {
+export function useUnsentMark(draft: Draft, prefilled: { request: string; files: readonly Prefilled[] }): void {
   const store = chatDraftStore(useEngine());
   useEffect(() => {
     const key = markOf(draft);

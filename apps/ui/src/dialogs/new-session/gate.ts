@@ -1,5 +1,5 @@
 // Dữ liệu quyết định nút Bắt đầu của hộp thoại Session mới: Xem trước, base, budget, đính kèm (F02 R5–R7, F18 R11).
-import type { AttachmentRef, Params } from '@aidev/contracts';
+import type { Params } from '@aidev/contracts';
 import { useTranslation } from 'react-i18next';
 import { toApiError } from '../../engine/transport.ts';
 import { baseError, showsBase, useBaseDraft } from './base.tsx';
@@ -9,6 +9,7 @@ import { usePreview, useProjectState, useRefreshOnFocus, type useNewSessionData 
 import type { FromPr } from './from-pr/useFromPr.ts';
 import { blockReason } from './model.ts';
 import { agentName } from './PreviewPanel.tsx';
+import type { Prefilled } from '../../components/attachments/index.ts';
 import { useRequestAttachments } from './request-attachments.ts';
 
 /** Xem trước theo tham số và base đang chọn, budget đã sửa (R6b) và lý do chặn nút Bắt đầu. */
@@ -21,7 +22,7 @@ export interface StartGateInput {
   /** Lần tạo trước bị từ chối vì workflow đã đổi. */
   changed: boolean;
   pr: FromPr;
-  request: { accepts: boolean; isChat: boolean; copied: readonly AttachmentRef[] };
+  request: { accepts: boolean; isChat: boolean; copied: readonly Prefilled[] };
 }
 
 export function useStartGate({ data: d, draft, valid, params, creating, changed, pr, request }: StartGateInput) {
