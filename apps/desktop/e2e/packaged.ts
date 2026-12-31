@@ -152,6 +152,16 @@ export async function launch(env: Record<string, string>, args: string[] = []): 
   return { app, win };
 }
 
+/**
+ * Mở lại trang để UI đọc cài đặt mới, chờ khung app hiện: chữ nạp sau khi trang tải xong (T-05-64), mà phím tắt chỉ có khi khung đã hiện.
+ * Chỉ chờ `lang` thì chưa đủ, vì `index.html` ghi sẵn `vi`.
+ */
+export async function reopen(win: Page, lang: string): Promise<void> {
+  await win.reload();
+  await expect(win.locator('.shell')).toBeVisible();
+  await expect(win.locator('html')).toHaveAttribute('lang', lang);
+}
+
 /** Tiếng Việt, vai trò → provider giả (`models`: vai trò cần model khác `small`), project đã thêm và tin cậy lệnh `.aidev/`; mở lại trang để UI đọc cài đặt mới. */
 export async function prepare(win: Page, repo: string, roles: readonly string[], settings: Record<string, unknown> = {}, models: Record<string, string> = {}): Promise<string> {
   const fake = (model: string) => ({ chain: [{ provider: 'fake', model }] });
@@ -159,8 +169,7 @@ export async function prepare(win: Page, repo: string, roles: readonly string[],
   const { project } = await call<{ project: { id: string } }>(win, 'project.register', { path: repo });
   const info = await call<{ configSha: string; commandsHash: string }>(win, 'project.trustInfo', { projectId: project.id });
   await call(win, 'project.trust', { projectId: project.id, configSha: info.configSha, commandsHash: info.commandsHash });
-  await win.reload();
-  await expect(win.locator('html')).toHaveAttribute('lang', 'vi');
+  await reopen(win, 'vi');
   return project.id;
 }
 

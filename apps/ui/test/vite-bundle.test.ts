@@ -4,17 +4,17 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { runInThisContext } from 'node:vm';
-import type { Resource } from 'i18next';
+import type { Resource, ResourceLanguage } from 'i18next';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import ts from 'typescript';
 import { build, type Plugin, type Rolldown } from 'vite';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { bundledResources } from '../src/i18n/bundled.ts';
-import { packResources, unpackResources } from '../src/i18n/resources.ts';
+import { joinStrings, splitResources } from '../src/i18n/resources.ts';
 import { SafeMarkdown } from '../src/screens/sessions/transcript/SafeMarkdown.tsx';
 import { bundledPackages } from '../../../scripts/lib/licenses.ts';
-import { directReact, dropUnusedParts, packLocales, pureContracts, pureModules, readOnlyGfm } from '../vite-bundle.ts';
+import { directReact, dropUnusedParts, splitLocales, pureContracts, pureModules, readOnlyGfm } from '../vite-bundle.ts';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const CONTRACTS = resolve(ROOT, '../../packages/contracts/src');
@@ -29,7 +29,7 @@ const ENTRY_CODE = `
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { SafeMarkdown } from ${JSON.stringify(join(ROOT, 'src/screens/sessions/transcript/SafeMarkdown.tsx'))};
-export { bundledResources } from ${JSON.stringify(join(ROOT, 'src/i18n/bundled.ts'))};
+export { bundledResources, loadStrings } from ${JSON.stringify(join(ROOT, 'src/i18n/bundled.ts'))};
 export { ContractSchema } from ${JSON.stringify(join(ROOT, '../../packages/contracts/src/aidev-test.ts'))};
 export const render = (text) => renderToStaticMarkup(createElement(SafeMarkdown, { text }));
 `;
@@ -48,6 +48,7 @@ const testEntry: Plugin = {
 
 interface Built {
   bundledResources: Resource;
+  loadStrings(lng: string): Promise<ResourceLanguage>;
   render(text: string): string;
   ContractSchema: { safeParse(v: unknown): { success: boolean }; toJSONSchema(): unknown };
 }
@@ -62,7 +63,7 @@ describe('T-16-36: gói giao diện bỏ phần thừa', () => {
       root: ROOT,
       configFile: false,
       logLevel: 'error',
-      plugins: [testEntry, directReact(), packLocales(), readOnlyGfm(), pureContracts(), dropUnusedParts()],
+      plugins: [testEntry, directReact(), splitLocales(), readOnlyGfm(), pureContracts(), dropUnusedParts()],
       define: { 'process.env.NODE_ENV': '"production"' },
       oxc: { jsx: { runtime: 'automatic', development: false } },
       // IIFE để chạy ngay trong jsdom, không ghi tệp tạm.
@@ -74,20 +75,28 @@ describe('T-16-36: gói giao diện bỏ phần thừa', () => {
     built = runInThisContext(`(() => { ${code}\nreturn aidevTestBundle; })()`) as Built;
   }, 60_000);
 
-  it('NFR-10: chuỗi VI / JA trong bản build bằng đúng các tệp JSON', () => {
-    expect(Object.keys(built.bundledResources).sort()).toEqual(['ja', 'vi']);
-    expect(built.bundledResources).toEqual(bundledResources);
+  it('NFR-10: chuỗi VI / JA trong bản build bằng đúng các tệp JSON', async () => {
+    for (const lng of ['vi', 'ja']) expect(await built.loadStrings(lng)).toEqual(bundledResources[lng]);
   });
 
-  it('cây khoá chỉ có một bản trong gói', () => {
-    expect(bundledResources['vi']?.['f16']).toHaveProperty('screen.needsYou');
-    expect(code.match(/\bneedsYou\b["']?:\s*[`"']要対応.Cần bạn[`"']/g)).toHaveLength(1);
+  it('T-05-64: gói chính không mang sẵn chuỗi; cây khoá chỉ có một bản', () => {
+    expect(built.bundledResources).toEqual({});
+    expect(bundledResources['vi']?.['f16']).toHaveProperty('projectWindow.invalid');
+    expect(code.match(/\bprojectWindow["']?:\s*\{/g)).toHaveLength(1);
   });
 
   it('AC-03-08: Markdown của agent (bảng, việc cần làm, gạch, link, ghi chú, HTML thô) hiện như mã nguồn', () => {
     const html = built.render(MARKDOWN);
     expect(html).toBe(renderToStaticMarkup(createElement(SafeMarkdown, { text: MARKDOWN })));
     for (const part of ['<table>', 'type="checkbox"', '<del>cũ</del>', 'href="https://example.com"', '&lt;script&gt;']) expect(html).toContain(part);
+  });
+
+  it('T-05-40: SVG và HTML thô trong Markdown chỉ hiện như chữ, ở dòng riêng lẫn giữa câu', () => {
+    const raw = ['<svg viewBox="0 0 9 9" onload="alert(1)"><path stroke-width="2" d="M0 0"/></svg>', '', 'giữa câu <svg><use href="#a"/></svg> và <b>đậm</b>'].join('\n');
+    const html = built.render(raw);
+    expect(html).toBe(renderToStaticMarkup(createElement(SafeMarkdown, { text: raw })));
+    expect(html).toContain('&lt;svg viewBox=&quot;0 0 9 9&quot; onload=&quot;alert(1)&quot;&gt;');
+    expect(html).not.toMatch(/<(?:svg|path|use|b)\b/);
   });
 
   it('không mang chiều cây → Markdown của remark-gfm', () => {
@@ -156,30 +165,36 @@ describe('T-16-36: gói giao diện bỏ phần thừa', () => {
 });
 
 describe('T-16-36: gộp chuỗi các ngôn ngữ', () => {
-  it('gộp rồi tách ra đúng như cũ, kể cả khác thứ tự khoá', () => {
-    const res = { vi: { f16: { a: '1', b: { c: '2' } } }, ja: { f16: { b: { c: 'に' }, a: 'い' } } };
-    expect(packResources(res)).toEqual({ langs: ['ja', 'vi'], sep: '|', tree: { f16: { a: 'い|1', b: { c: 'に|2' } } } });
-    expect(unpackResources(packResources(res))).toEqual(res);
+  /** Tách rồi dựng lại từng ngôn ngữ. */
+  function roundTrip(res: Resource): Resource {
+    const { keys, sep, texts } = splitResources(res);
+    return Object.fromEntries(Object.entries(texts).map(([lng, text]) => [lng, joinStrings(keys, sep, text)]));
+  }
+
+  it('tách rồi dựng lại đúng như cũ, kể cả khác thứ tự khoá', () => {
+    const res = { vi: { f16: { b: { c: '2' }, a: '1', 10: 'x', 9: 'y' } }, ja: { f16: { 9: 'ん', a: 'い', b: { c: 'に' }, 10: 'え' } } };
+    expect(splitResources({ vi: { f16: { b: { c: '2' }, a: '1' } }, ja: { f16: { a: 'い', b: { c: 'に' } } } })).toEqual({ keys: { f16: { b: { c: 0 }, a: 0 } }, sep: '|', texts: { vi: '2|1', ja: 'に|い' } });
+    expect(roundTrip(res)).toEqual(res);
   });
 
   it('T-05-62: chuỗi lặp ở mọi ngôn ngữ chỉ giữ một bản; khác một ngôn ngữ thì giữ riêng; khoá dạng số không làm lệch', () => {
     const res = { vi: { f16: { b: 'Lưu', 2: 'Hai', 1: 'Lưu' }, f17: { c: 'Lưu', d: 'Lưu' } }, ja: { f16: { b: '保存', 2: '二', 1: '保存' }, f17: { c: '保存', d: '保管' } } };
-    expect(packResources(res).tree).toEqual({ f16: { 1: '保存|Lưu', 2: '二|Hai', b: 0 }, f17: { c: 0, d: '保管|Lưu' } });
-    expect(unpackResources(JSON.parse(JSON.stringify(packResources(res))) as ReturnType<typeof packResources>)).toEqual(res);
+    expect(splitResources(res)).toEqual({ keys: { f16: { 1: 0, 2: 0, b: 1 }, f17: { c: 1, d: 0 } }, sep: '|', texts: { vi: 'Lưu|Hai|Lưu', ja: '保存|二|保管' } });
+    expect(roundTrip(res)).toEqual(res);
   });
 
   it('T-05-40: chuỗi có sẵn ký tự ngăn → chọn ký tự khác, tách ra vẫn đúng; hết ký tự → lỗi', () => {
     const res = (a: string) => ({ vi: { f16: { a } }, ja: { f16: { a: 'い' } } });
-    for (const a of ['một | hai', '|^', '']) expect(unpackResources(packResources(res(a)))).toEqual(res(a));
-    expect(packResources(res('a|b^c')).sep).toBe('~');
-    expect(() => packResources(res('|^~¦\u001f'))).toThrow(/ký tự ngăn/);
+    for (const a of ['một | hai', '|^', '']) expect(roundTrip(res(a))).toEqual(res(a));
+    expect(splitResources(res('a|b^c')).sep).toBe('~');
+    expect(() => splitResources(res('|^~¦\u001f'))).toThrow(/ký tự ngăn/);
   });
 
   it('thiếu khoá, thiếu namespace, giá trị không phải chuỗi → lỗi nêu chỗ, không mất chuỗi âm thầm', () => {
-    expect(() => packResources({ vi: { f16: { a: '1' } }, ja: { f16: {} } })).toThrow(/f16\.a/);
-    expect(() => packResources({ vi: { f16: { a: '1' } }, ja: {} })).toThrow(/"f16"/);
-    expect(() => packResources({ vi: { f16: { a: { b: '1' } } }, ja: { f16: { a: 'x' } } })).toThrow(/f16\.a/);
-    expect(() => packResources({ vi: { f16: { a: ['1'] as never } }, ja: { f16: { a: ['1'] as never } } })).toThrow(/f16\.a/);
+    expect(() => splitResources({ vi: { f16: { a: '1' } }, ja: { f16: {} } })).toThrow(/f16\.a/);
+    expect(() => splitResources({ vi: { f16: { a: '1' } }, ja: {} })).toThrow(/"f16"/);
+    expect(() => splitResources({ vi: { f16: { a: { b: '1' } } }, ja: { f16: { a: 'x' } } })).toThrow(/f16\.a/);
+    expect(() => splitResources({ vi: { f16: { a: ['1'] as never } }, ja: { f16: { a: ['1'] as never } } })).toThrow(/f16\.a/);
   });
 });
 

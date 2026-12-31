@@ -1,4 +1,6 @@
 /** @aidev/contracts — Schema zod + type + hàm thuần dùng chung (UI và engine). 01 §3. */
+// Module ở gói này chỉ khai báo, nạp vào không được có tác dụng phụ (ghi biến chung, đăng ký, gọi I/O): bản đóng gói giao diện bỏ mọi khai báo
+// không ai dùng (`pureModules`, `pureContracts` ở apps/ui/vite-bundle.ts), nên phần chạy lúc nạp sẽ mất mà không báo.
 export const PACKAGE_NAME = '@aidev/contracts';
 export * from './agent.ts';
 export * from './attachment.ts';
@@ -100,7 +102,10 @@ export * from './pr-feedback-request.ts';
 export * from './board/rework.ts';
 export * from './pr-source.ts';
 export * from './api/pr-feedback.ts';
+export * from './code-span.ts';
+export * from './local-path.ts';
 export * from './pr-review-post.ts';
+export * from './pr-review-text.ts';
 export * from './api/pr-review-post.ts';
 export * from './api/pr-source.ts';
 export * from './api/attachment.ts';

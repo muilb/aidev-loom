@@ -170,12 +170,14 @@ Mỗi session làm việc trong worktree riêng; commit có kiểm soát; push �
   - Người dùng thấy rõ ở ba chỗ: màn chọn PR (trước khi bấm Bắt đầu), Xem trước (mục Codex ghi "bỏ qua" kèm lý do, không lặng lẽ đổi model), và hướng dẫn của `review-pr`. Chữ ở màn chọn PR (chờ Owner duyệt khi gộp PR này):
     - VI: "Review PR đang mở hiện chỉ dùng Claude. Codex tạm chưa dùng được ở đây; các session khác không đổi."
     - JA: 「オープン中の PR のレビューでは、現在 Claude のみ使用できます。Codex はここではまだ使用できません。ほかのセッションには影響しません。」
-  - Kết quả là finding của session (F07, 02 §10.3), xem theo file và dòng, có nút "Sao chép Markdown". Không có finding thì ghi "AI không thấy lỗi", không ghi "đạt" hay "đã duyệt". Thẻ reviewer (F07 §5) của session này thay nhãn "đạt / không đạt" bằng số nhận xét theo mức. Diff bị cắt (F07 R1) → ghi phần nào AI chưa xem.
+  - Kết quả là finding của session (F07, 02 §10.3), xem theo file và dòng, có nút "Sao chép Markdown". Không có finding thì ghi "AI không thấy lỗi", không ghi "đạt" hay "đã duyệt". Thẻ reviewer (F07 §5) của session này thay nhãn "đạt / không đạt" bằng số nhận xét theo mức. Diff bị cắt (F07 R1) → ghi bao nhiêu trên tổng số file AI có thể chưa xem hết, kèm tên file.
+  - Mở một session loại này khi nó **đã kết thúc** và tab Kiểm tra **có kết quả** (có lần chạy của bước check, policy hay review) → vào thẳng tab đó. Workflow không có bước chấm nào thì tab đó trống, nên giữ tab mặc định. Session kết thúc trong lúc người dùng đang xem thì giữ nguyên tab đang mở.
+  - "Sao chép Markdown" lấy các finding của lần review đang xem, trừ finding đã bỏ qua hoặc đã gộp; `@tên` xử lý như R21 để dán lên GitHub không nhắc ai. Diff bị cắt thì bản chép có cả câu về phần chưa xem.
 
 ### 4.3 Đăng nhận xét lên PR (Phase 3, ADR-036)
 - R21. **Người dùng chọn, xem đúng chữ rồi tự đăng.** Session bắt đầu từ PR đã kết thúc và có finding → nút "Đăng lên PR".
   - Màn chọn hiện từng nhận xét: mức, file, dòng, chữ. Chọn sẵn `critical`, `major`, `minor`; không chọn sẵn `info` và finding đã bỏ qua. Sửa được chữ từng nhận xét và phần chung.
-  - Phần xem trước là **đúng từng ký tự sẽ gửi**, sau khi che khoá, kể cả dòng mã ở R23. Chữ dạng `@tên` trong nhận xét được đặt trong dấu mã, hoặc được tách bằng ký tự ẩn nếu đã nằm trong mã (AC-10-62), để không nhắc nhầm người trên GitHub.
+  - Phần xem trước là **đúng từng ký tự sẽ gửi**, sau khi che khoá, kể cả dòng mã ở R23. Mọi chữ dạng `@tên` có một ký tự ẩn sau `@`, ở chữ thường còn được đặt trong dấu mã (AC-10-62), để không nhắc nhầm người trên GitHub. Chữ dạng `/từ` ở đầu dòng cũng có ký tự ẩn sau `/`. Đường dẫn trên máy người bấm được rút gọn: thư mục làm việc của session bỏ đi, thư mục người dùng thành `~`.
   - Phần chung mở đầu bằng "AI review qua aidev, <tài khoản GitHub> đã xem trước khi đăng" theo ngôn ngữ app; câu này không bỏ được.
   - Trần: 50 nhận xét, mỗi nhận xét 4 000 ký tự, cả lần đăng 60 000. Vượt thì không đăng được và ghi rõ vượt ở đâu; app không tự cắt.
   - Không có đường nào để agent, bước workflow hay lịch tự đăng (INV-10).
@@ -282,14 +284,14 @@ Mỗi session làm việc trong worktree riêng; commit có kiểm soát; push �
 - AC-10-52: Workflow có bước ghi file, `git.pr` hoặc `fanout` → khoá kèm lý do; gọi thẳng `session.create` cũng bị từ chối. Workflow có `check` → phải đánh dấu đồng ý; với PR từ bản fork thì bị từ chối.
 - AC-10-53: Chạy trọn `review-pr`, với Claude giả → không có commit, push hay lệnh ghi nào lên GitHub; worktree không đổi.
 - AC-10-54: Người dùng chép `review-pr`, đổi tiêu chí và thêm một bước `agent` chỉ đọc → chạy được từ PR mà không sửa app.
-- AC-10-55: Không có finding → "AI không thấy lỗi", không có chữ "đạt" ở màn kết quả lẫn thẻ reviewer; có finding → thẻ ghi số nhận xét, không ghi "không đạt". Diff bị cắt → màn kết quả nêu phần chưa xem. "Sao chép Markdown" có đủ mức, file, dòng, chữ.
+- AC-10-55: Không có finding → "AI không thấy lỗi", không có chữ "đạt" ở màn kết quả lẫn thẻ reviewer; có finding → thẻ ghi số nhận xét, không ghi "không đạt". Diff bị cắt → màn kết quả nêu số file có thể chưa xem hết trên tổng số và tên file. Mở lại session đã xong, tab Kiểm tra có kết quả → vào thẳng tab đó; workflow không có bước chấm → tab mặc định; đang xem tab khác lúc session xong → không nhảy tab. "Sao chép Markdown" có đủ mức, file, dòng, chữ.
 - AC-10-56 (INV-10): Chữ GitHub nhận trùng từng ký tự với xem trước. Không bước nào, output nào của agent hay lịch nào gọi được lệnh đăng.
 - AC-10-57: Đăng 3 nhận xét, một nhận xét ở dòng ngoài phần thay đổi → đúng một bản review loại bình luận, 2 nhận xét gắn dòng, nhận xét thứ ba ở phần chung kèm `file:dòng`. Không lần gọi nào mang loại duyệt hay yêu cầu sửa.
 - AC-10-58: GitHub đã nhận nhưng app mất mạng trước khi biết → "chưa chắc đã đăng"; bấm lại → tìm thấy mã, ghi "đã đăng", PR chỉ có một bản review. Không đọc được PR → không gửi.
 - AC-10-59: PR có 2 commit mới từ lúc review → phải xác nhận mới đăng. PR đã gộp → không đăng được, vẫn chép được Markdown.
 - AC-10-60: 51 nhận xét, một nhận xét 4 001 ký tự, hoặc tổng quá 60 000 → không đăng được, nêu mục vượt, không cắt chữ nào. GitHub từ chối → lựa chọn và chữ đã sửa còn nguyên.
 - AC-10-61: Máy người viết đọc PR đó → các góp ý có nhãn "AI", không chọn sẵn; góp ý người khác tự viết trên cùng PR vẫn chọn sẵn. Chọn góp ý AI rồi giao → chạy như R14.
-- AC-10-62: Finding có `@ten-nguoi` → bản xem trước và bản đăng đặt chữ đó trong dấu mã. Chữ đã nằm trong đoạn mã hoặc khối mã thì không thêm dấu mã, mà chèn một ký tự ẩn (U+2060) giữa `@` và tên, để GitHub không nhắc ai dù app nhận sai đâu là mã. Bản xem trước hiện đúng chữ đã chèn: thứ người dùng xem là thứ được đăng.
+- AC-10-62: Finding có `@ten-nguoi` → bản xem trước và bản đăng chèn một ký tự ẩn (U+2060) giữa `@` và tên ở mọi chỗ, kể cả trong đoạn mã và khối mã, và ở chữ thường còn đặt trong dấu mã, để GitHub không nhắc ai dù app nhận sai đâu là mã. Email giữ nguyên; `@` trong địa chỉ web viết thành `%40` để link vẫn chạy. Khối `suggestion` có chữ bị đổi thì thành khối mã thường, để ký tự ẩn không vào code của người nhận đề xuất. Bản xem trước hiện đúng chữ đã đổi: thứ người dùng xem là thứ được đăng.
 - AC-10-63: Session bắt đầu từ PR, chuỗi `[codex, claude]` → chạy bằng Claude, Xem trước ghi đã bỏ qua Codex kèm lý do. Chuỗi `[codex]` → bị từ chối và nêu tên bước hay reviewer, gọi thẳng `session.create` cũng vậy. Claude hết hạn mức mà mục kế tiếp là Codex → không chuyển sang Codex. Session thường vẫn chạy Codex như cũ.
 
 **Theo phase** (trace-check strict theo phase, 03 §2): Phase 2: AC 01–19. Phase 3: AC 20–63.

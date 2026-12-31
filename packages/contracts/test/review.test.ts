@@ -47,6 +47,12 @@ describe('contracts/review — `with` của bước review (T-07-01)', () => {
     expect(ReviewStepWithSchema.safeParse(w).success).toBe(false);
   });
 
+  it('R1d: project_instructions là true hoặc false, vắng = không kèm quy tắc của nhóm', () => {
+    expect(ReviewStepWithSchema.parse({ project_instructions: true })).toMatchObject({ project_instructions: true });
+    expect(ReviewStepWithSchema.parse({})).not.toHaveProperty('project_instructions');
+    expect(ReviewStepWithSchema.safeParse({ project_instructions: 'CLAUDE.md' }).success).toBe(false);
+  });
+
   it('R5: parallel là true hoặc false, vắng = chạy lần lượt', () => {
     expect([{}, { parallel: false }, { parallel: true }].map((w) => ReviewStepWithSchema.parse(w).parallel)).toEqual([false, false, true]);
     expect(ReviewStepWithSchema.safeParse({ parallel: 'true' }).success).toBe(false);
@@ -105,5 +111,11 @@ describe('contracts/review — finding và output của bước (F07 R5, §6)', 
     };
     expect(ReviewStepOutputSchema.parse(out)).toEqual(out);
     expect(ReviewStepOutputSchema.safeParse({ ...out, checkedSha: 'HEAD' }).success).toBe(false);
+    // F10 R20: thay đổi không vừa prompt.
+    const unseen = { count: 2, total: 5, files: ['a.ts', 'b.ts'] };
+    expect(ReviewStepOutputSchema.parse({ ...out, unseen })).toEqual({ ...out, unseen });
+    for (const bad of [{ ...unseen, count: 0 }, { ...unseen, count: 1 }, { ...unseen, total: 1 }, { ...unseen, count: 200, total: 200, files: Array(101).fill('a') }]) {
+      expect(ReviewStepOutputSchema.safeParse({ ...out, unseen: bad }).success).toBe(false);
+    }
   });
 });

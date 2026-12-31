@@ -19,6 +19,7 @@ import { APP_SCHEME, serveRendererRequest } from './renderer-protocol.ts';
 import { createSessionWindows } from './session-window.ts';
 import { type SingleInstance, claimSingleInstance } from './single-instance.ts';
 import { createShellBridge } from './shell-open.ts';
+import { markGpu } from './startup-marks.ts';
 import { createSessionWindow } from './window.ts';
 import { setupWorkWindows } from './work-window-setup.ts';
 
@@ -81,7 +82,7 @@ async function onReady(instance: SingleInstance): Promise<void> {
         stationKey: stationKey.current(),
         saveStationKey: stationKey.save,
         // Gói chẩn đoán ghi đúng phiên bản app thay cho `unknown` (01 §11).
-        appVersion: app.getVersion(),
+        appVersion: app.getVersion(), systemLanguages: app.getPreferredSystemLanguages(),
         log,
       }),
     log,
@@ -145,6 +146,7 @@ function start(): void {
   const instance = claimSingleInstance(app, log);
   if (!instance.primary) return;
   ensureOsKey({ sessionData: app.getPath('sessionData'), platform: process.platform, runHelper: runKeyHelper, log });
+  markGpu(app, log);
   void app.whenReady().then(() => onReady(instance));
 }
 

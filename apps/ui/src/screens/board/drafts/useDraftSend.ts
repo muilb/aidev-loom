@@ -5,6 +5,7 @@ import { useRef } from 'react';
 import { useEngine } from '../../../engine/EngineProvider.tsx';
 import { reread } from '../../../engine/reread.ts';
 import { toApiError } from '../../../engine/transport.ts';
+import { whileOpen } from '../../../engine/while-open.ts';
 import { useBoardEvents } from '../useBoard.ts';
 import type { DraftCards } from './draft-send-model.ts';
 
@@ -25,7 +26,7 @@ export function useDraftSend(projectId: string, source: DraftSource): DraftSendS
   const qc = useQueryClient();
   useBoardEvents();
   const key = ['board.drafts.get', { projectId, source }] as const;
-  const q = useQuery({ queryKey: key, queryFn: () => engine.call('board.drafts.get', { projectId, source }), refetchOnMount: 'always' });
+  const q = useQuery({ queryKey: key, ...whileOpen(() => engine.call('board.drafts.get', { projectId, source })) });
   // Bấm nhanh hai lần thì lần hai tới trước khi màn vẽ lại.
   const sending = useRef(false);
   const command = useMutation<ApiOutput<'board.drafts.create'>, unknown, DraftCards>({

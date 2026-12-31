@@ -2,6 +2,7 @@
 import { SESSION_FINDINGS_PAGE_MAX, type FindingView } from '@aidev/contracts';
 import { useQuery } from '@tanstack/react-query';
 import { useEngine } from '../../engine/EngineProvider.tsx';
+import { whileOpen } from '../../engine/while-open.ts';
 import { approvalConcerns, CONCERN_FINDING_STATES, type ApprovalConcern } from './model.ts';
 import { useStepResults } from './useStepResults.ts';
 
@@ -18,7 +19,8 @@ export function useConcerns(sessionId: string, approvalId: string, headSha: stri
   const findings = useQuery({
     queryKey: ['session.findings', input, approvalId],
     // Đọc hết các trang: finding lớn có thể nằm sau nhiều finding nhỏ.
-    queryFn: async () => {
+    // Đổi được ở cửa sổ khác lúc thẻ không hiện; quyết theo số liệu cũ là sai.
+    ...whileOpen(async () => {
       const all: FindingView[] = [];
       let cursor: string | null = null;
       do {
@@ -27,9 +29,7 @@ export function useConcerns(sessionId: string, approvalId: string, headSha: stri
         cursor = page.nextCursor;
       } while (cursor !== null);
       return all;
-    },
-    // Đổi được ở cửa sổ khác lúc thẻ không hiện; quyết theo số liệu cũ là sai → mở thẻ thì đọc lại.
-    refetchOnMount: 'always',
+    }),
   });
   const failed = error ?? findings.error;
   if (failed !== null || results === undefined || findings.data === undefined) return { concerns: undefined, error: failed };

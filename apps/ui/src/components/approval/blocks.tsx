@@ -6,6 +6,7 @@ import { useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { useEngine } from '../../engine/EngineProvider.tsx';
 import { toApiError } from '../../engine/transport.ts';
+import { whileOpen } from '../../engine/while-open.ts';
 import { FindingsBox } from './FindingsBox.tsx';
 import { baseConflicts, checkLines, diffTotals, scopeVerdict, type ApprovalConcern, type CardTarget, type ReviewPayload } from './model.ts';
 import type { ConcernsState } from './useConcerns.ts';
@@ -23,7 +24,7 @@ function LoadError({ error }: { error: unknown }) {
 function DiffSummary({ sessionId, approvalId }: { sessionId: string; approvalId: string }) {
   const { t } = useTranslation('f09');
   const engine = useEngine();
-  const q = useQuery({ queryKey: ['session.diff', { sessionId }, approvalId], queryFn: () => engine.call('session.diff', { sessionId }), refetchOnMount: 'always' });
+  const q = useQuery({ queryKey: ['session.diff', { sessionId }, approvalId], ...whileOpen(() => engine.call('session.diff', { sessionId })) });
   if (q.isError) return <LoadError error={q.error} />;
   if (!q.data || !('files' in q.data)) return null;
   const s = diffTotals(q.data.files, q.data.moreFiles);
