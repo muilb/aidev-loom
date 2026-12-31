@@ -78,7 +78,7 @@ on_fail: { goto: code, max_attempts: 3, feedback: findings }
   - Không áp dụng khi: kết quả sai khuôn (R3), người dùng dừng, lỗi đăng nhập hay bị chặn quyền, hết hạn mức, hết budget, vượt số vòng, vendor từ chối schema. Các trường hợp này giữ như cũ.
   - `on_fail` là `stop` hay `continue`, hoặc không khai → không tự chạy lại. Với `continue`: hết giờ hay mất mạng thì session đi tiếp như cũ, lần review đó vẫn ghi là trượt và không có kết quả, không ghi đạt, và vấn đề cũ vẫn mở; tiến trình AI chết thì **dừng** như cũ, vì chưa ai review.
   - Bước `agent` tự soát bằng `fail_when` (F06 R18) mà lượt của nó đứt vì các lý do trên thì cũng theo luật này; riêng mất mạng thì thử lại trong bước như mọi bước `agent` (02 §5).
-  - Màn session nói rõ **chưa chấm được** và vì sao (hết giờ, mất kết nối tới AI, AI dừng đột ngột), không ghi là "không đạt": ở dải bước, ở khung báo khi session dừng vì bước đó, và ở tab Kiểm tra. Lần chạy lại ghi rõ là chạy lại vì lần trước chưa chấm được. Lý do lấy từ dữ liệu đã ghi, nên session cũ cũng hiện đúng.
+  - Màn session nói rõ **chưa chấm được** và vì sao (hết giờ, mất kết nối tới AI, AI dừng đột ngột), không ghi là "không đạt": ở dải bước, ở khung báo khi session dừng vì bước đó, ở tab Kiểm tra, ở hộp "Chạy tiếp…" và ở phần chi tiết session. Lần chạy lại ghi rõ là chạy lại vì lần trước chưa chấm được. Lý do lấy từ dữ liệu đã ghi, nên session cũ có lượt hết giờ hay mất mạng cũng hiện đúng. Session cũ mà tiến trình AI chết thì lúc đó app ghi là lỗi cấu hình, và vẫn hiện như vậy.
 - R4. `verdict: fail` không có finding → thêm finding `major` "reviewer fail không nêu lý do".
 
 ### 4.3 Nhiều reviewer và vòng đời finding
@@ -134,7 +134,7 @@ Tab Kiểm tra (F03): mỗi reviewer một thẻ: provider/model, verdict, bản
 - AC-07-28: Bước `review` với `on_fail: stop` hoặc `on_fail: continue`, reviewer hết giờ → không tự chạy lại; session dừng hoặc đi tiếp như cũ, lần review đó ghi là trượt chứ không ghi đạt. Tiến trình AI chết giữa lượt → dừng, kể cả với `on_fail: continue`.
 - AC-07-29: Tiến trình AI thoát sau tin đầu tiên của lượt mà chưa có kết quả → chạy lại `review`. Thoát trước tin đầu tiên, dù cùng câu báo lỗi và cùng mã thoát → `failed: config_error`, session dừng, kể cả khi `on_fail: continue`.
 - AC-07-30: Bước `agent` có `fail_when` và `on_fail.goto` hết giờ hoặc tiến trình AI chết → chạy lại chính bước đó, không chạy bước đích; finding cũ vẫn mở.
-- AC-07-31: Bước tự chấm hỏng mà không có kết quả vì hết giờ, mất mạng hay tiến trình AI chết → dải bước, khung báo và tab Kiểm tra cùng nói chưa chấm được và đúng lý do, kể cả với session cũ; lần chạy lại ghi rõ là chạy lại.
+- AC-07-31: Bước tự chấm hỏng mà không có kết quả vì hết giờ, mất mạng hay tiến trình AI chết → dải bước, khung báo và tab Kiểm tra cùng nói chưa chấm được và đúng lý do; hộp "Chạy tiếp…" và chi tiết session cũng ghi chưa chấm được. Session cũ cũng vậy, trừ lượt AI chết vẫn hiện lỗi cấu hình như đã ghi; lần chạy lại ghi rõ là chạy lại.
 
 ## 8. Câu hỏi mở
 - (Đã chốt, 01 §3.3) Không có Codex → reviewer resolve sang model Claude khác `family` với implementer (ví dụ implementer `opus`, reviewer `sonnet`). Hai reviewer trong cùng bước cũng phải khác model nhau.
