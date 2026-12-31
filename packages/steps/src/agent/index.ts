@@ -2,9 +2,12 @@
 // ghi transcript). Bước `loop: input` (chat): lượt 1 = prompt đã render, lượt sau = tin nhắn người dùng (F04 R3).
 import { AgentStepWithSchema, type AgentStep, type JSONSchema, type StepRunReason } from '@aidev/contracts';
 import type { AgentTurnRequest, AgentTurnResult, StepContext, StepResult, StepType } from '@aidev/kernel';
+import { type StepChanges, stepChanges } from './changes.ts';
 import { type LeftFiles, runTurnWithRetry } from './errors.ts';
+import { checkFailWhen } from './fail-when.ts';
 import { sessionRequest, unfinishedBlock } from './handoff.ts';
 import { memoryBlock } from './memory.ts';
+import { type OpenFindings, openFindings } from './open-findings.ts';
 import { checkOutput, clipIssues, outputValidator, retryRequest } from './output.ts';
 import { systemAppendFor } from './prompt.ts';
 
@@ -20,6 +23,10 @@ export interface AgentStepOutput {
   filesChanged: string[];
   /** Token context cuối phiên (provider báo): lần chạy sau của bước `continue_session` dùng để quyết định tiếp phiên (F06 R15). */
   contextTokens?: number;
+  /** Lõi ghi khi `fail_when` đúng nhưng người đã bỏ qua mọi lỗi (F06 R18). */
+  passedBy?: 'dismissed';
+  /** Khoảng commit đã đưa vào prompt (`changes`, F06 R19). Không đặt tên `checkedSha`: bước `agent` không phải bước kiểm (INV-06, INV-08). */
+  changes?: StepChanges['range'];
 }
 
 export const AGENT_DEFAULTS = { timeoutMin: 60, resumable: true, writes: false, maxTurns: 50 } as const;
@@ -57,13 +64,14 @@ export async function runAgentStep(ctx: StepContext<AgentStepConfig>): Promise<S
   const prompt = userTurn ? (ctx.turn.input ?? '') : (cfg.prompt ?? '');
   // Trạng thái worktree trước lượt (bước ghi): so với sau lượt ra `filesChanged` của chính lượt này.
   let before: Baseline | null = null;
-  if (writes(ctx)) {
-    try {
-      before = { files: await fileStates(ctx), unfinished: await unfinishedFiles(ctx) };
-    } catch (err) {
-      return workspaceFailed(err);
-    }
+  let changes: StepChanges | null = null;
+  try {
+    if (writes(ctx)) before = { files: await fileStates(ctx), unfinished: await unfinishedFiles(ctx) };
+    if (!userTurn) changes = await stepChanges(ctx);
+  } catch (err) {
+    return workspaceFailed(err);
   }
+  const open = openFindings(ctx);
   // Lượt người dùng của chat chỉ gửi tin nhắn (kèm file của đúng tin đó, F18 R13); khối memory / feedback / ghi chú chỉ ở message đầu của bước (AC-06-23).
   const message = await sessionRequest(ctx, userTurn ? null : {
     memoryBlock: await memoryBlock(ctx),
@@ -72,6 +80,8 @@ export async function runAgentStep(ctx: StepContext<AgentStepConfig>): Promise<S
     ...(ctx.humanFeedback ? { humanFeedback: ctx.humanFeedback } : {}),
     ...(ctx.resumeNote ? { resumeNote: ctx.resumeNote } : {}),
     ...(before?.unfinished.length ? { unfinished: unfinishedBlock(before.unfinished) } : {}),
+    ...(open ? { open } : {}),
+    ...(changes ? { changes: changes.block } : {}),
   }, userTurn ? (ctx.attachments?.prompt ?? prompt) : prompt);
   // Lõi chưa lưu `message` của bước fail: lý do vào output để còn xem lại được ở `step_runs.output_json`.
   if ('error' in message) return { status: 'failed', reason: 'config_error', findings: [], message: message.error, output: { pluginError: message.error } };
@@ -88,10 +98,17 @@ export async function runAgentStep(ctx: StepContext<AgentStepConfig>): Promise<S
     ...(ctx.attachments?.images.length ? { attachments: ctx.attachments.images } : {}),
     ...(cfg.output_schema ? { outputSchema: cfg.output_schema } : {}),
   };
-  if (cfg.output_schema) return runWithSchema(ctx, req, cfg.output_schema, before);
+  const result = cfg.output_schema ? await runWithSchema(ctx, req, cfg.output_schema, before, open) : await runPlain(ctx, req, before);
+  // Chỉ lượt đã xong mới có output, nên lần lỗi giữa chừng không dời mốc của `round`.
+  if (!changes) return result;
+  if (result.status === 'passed') return { ...result, output: { ...result.output, changes: changes.range } };
+  return result.status === 'failed' && result.output ? { ...result, output: { ...result.output, changes: changes.range } } : result;
+}
+
+async function runPlain(ctx: StepContext<AgentStepConfig>, req: AgentTurnRequest, before: Baseline | null): Promise<StepResult<AgentStepOutput>> {
   const res = await runTurnWithRetry(ctx, req, leftFiles(ctx, before));
   if (!res.ok) return { status: 'failed', reason: failReason(res.code), findings: [], message: res.message };
-  return passed(ctx, before, res, res.structured);
+  return passed(ctx, before, res, res.structured, null);
 }
 
 type FileStates = Readonly<Record<string, string | null>>;
@@ -149,7 +166,7 @@ const workspaceFailed = (err: unknown): StepResult<AgentStepOutput> => ({
  * Profile khác / không có worktree → `filesChanged` rỗng.
  */
 async function passed(
-  ctx: StepContext<AgentStepConfig>, before: Baseline | null, res: Extract<AgentTurnResult, { ok: true }>, structured: unknown,
+  ctx: StepContext<AgentStepConfig>, before: Baseline | null, res: Extract<AgentTurnResult, { ok: true }>, structured: unknown, open: OpenFindings | null,
 ): Promise<StepResult<AgentStepOutput>> {
   let filesChanged: string[] = [];
   if (before !== null) {
@@ -168,7 +185,11 @@ async function passed(
   if (before !== null && filesChanged.length === 0) {
     return { status: 'failed', reason: 'no_changes', findings: [], output, message: 'agent không đổi file nào trong worktree ở lượt này' };
   }
-  return { status: 'passed', output };
+  const { fail_when: failWhen } = ctx.step;
+  if (failWhen === undefined || !ctx.config.output_schema) return { status: 'passed', output };
+  const { failed, findings } = checkFailWhen(failWhen, ctx.step.id, ctx.config.output_schema, structured, open?.refs);
+  const said = { findings, output, ...(open?.unseen.length ? { unseenFindings: open.unseen } : {}) };
+  return failed ? { status: 'failed', reason: 'step_failed', ...said, message: 'bước tự báo chưa đạt (fail_when)' } : { status: 'passed', ...said };
 }
 
 /**
@@ -176,7 +197,7 @@ async function passed(
  * `structured` sai / thiếu → thử lại 1 lần (resume phiên vừa xong khi biết), vẫn lỗi → `output_invalid`.
  */
 async function runWithSchema(
-  ctx: StepContext<AgentStepConfig>, req: AgentTurnRequest, schema: JSONSchema, before: Baseline | null,
+  ctx: StepContext<AgentStepConfig>, req: AgentTurnRequest, schema: JSONSchema, before: Baseline | null, open: OpenFindings | null,
 ): Promise<StepResult<AgentStepOutput>> {
   const validator = outputValidator(schema);
   if (!validator) return { status: 'failed', reason: 'config_error', findings: [], message: 'output_schema ngoài tập con strict (ADR-003)' };
@@ -188,7 +209,7 @@ async function runWithSchema(
       return { status: 'failed', reason, findings: [], message: res.message };
     }
     const check = res.ok ? checkOutput(validator, res) : { ok: false as const, issues: [`(gốc): ${res.message}`] };
-    if (check.ok && res.ok) return passed(ctx, before, res, check.structured);
+    if (check.ok && res.ok) return passed(ctx, before, res, check.structured, open);
     const issues = check.ok ? [] : check.issues;
     if (i >= 1 || ctx.signal.aborted) {
       return { status: 'failed', reason: 'output_invalid', findings: [], message: `structured output không khớp output_schema: ${clipIssues(issues).join('; ')}` };

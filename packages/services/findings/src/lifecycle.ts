@@ -54,8 +54,10 @@ function keeperOf(db: Db, sessionId: string, sameAs: string | undefined): Row | 
  * nặng nhất đã thấy của từng finding trong step run này; dòng và mức của finding theo lần báo nặng nhất.
  */
 function record(db: Db, sr: StepRunRow, { sameAs, ...f }: ReportedFinding, top: Map<string, number>, now: number): void {
-  const fp = fingerprint(f.source, f.file, f.message);
-  const own = existing(db, sr.sessionId, f, fp);
+  let fp = fingerprint(f.source, f.file, f.message);
+  let own = existing(db, sr.sessionId, f, fp);
+  // Finding dự phòng trùng chữ với cái đã bỏ qua vẫn là lỗi mới (F06 R18): nếu không, bỏ qua một lần là không bao giờ thấy lại.
+  if (f.fallback && own?.state === 'dismissed') [fp, own] = [fingerprint(f.source, f.file, `${f.message}\n${sr.id}`), undefined];
   const keeper = keeperOf(db, sr.sessionId, sameAs);
   const apart = keeper === undefined || keeper.id === own?.id || keeper.state === 'dismissed' || own?.state === 'dismissed';
   const into = apart ? null : keeper.id;
@@ -94,9 +96,11 @@ function record(db: Db, sr: StepRunRow, { sameAs, ...f }: ReportedFinding, top: 
 
 /**
  * Finding `open` / `reopened` / `marked_resolved` cùng nguồn (đã từng được chính bước này báo) mà lần chạy này không
- * báo lại → `resolved`. Chỉ gọi khi bước chạy đủ phạm vi; `covered` có → chỉ finding thuộc các nguồn đã chạy hết.
+ * báo lại → `resolved`. Chỉ gọi khi bước chạy đủ phạm vi, với phần được xét của `scope`.
  */
-function resolveMissing(db: Db, sr: StepRunRow, seen: ReadonlyMap<string, number>, covered: ReadonlySet<string> | null, now: number): void {
+function resolveMissing(db: Db, sr: StepRunRow, seen: ReadonlyMap<string, number>, scope: Exclude<FindingScope, 'partial'>, now: number): void {
+  const covered = scope !== 'full' && 'covered' in scope ? new Set<string>(scope.covered) : null;
+  const except = new Set(scope !== 'full' && 'except' in scope ? scope.except : []);
   const rows = db.prepare(
     `SELECT DISTINCT f.id AS id, f.source AS source FROM findings f
        JOIN finding_occurrences o ON o.finding_id = f.id JOIN step_runs r ON r.id = o.step_run_id
@@ -104,7 +108,7 @@ function resolveMissing(db: Db, sr: StepRunRow, seen: ReadonlyMap<string, number
   ).all<{ id: string; source: string }>(sr.sessionId, sr.stepId, ...LIVE);
   const upd = db.prepare("UPDATE findings SET state = 'resolved', resolved_in_run = ?, resolved_by = ?, updated_at = ? WHERE id = ?");
   for (const r of rows) {
-    if (!seen.has(r.id) && (!covered || covered.has(r.source))) upd.run(sr.id, r.source === 'review' ? 'reviewer' : 'check', now, r.id);
+    if (!seen.has(r.id) && !except.has(r.id) && (!covered || covered.has(r.source))) upd.run(sr.id, r.source === 'review' || r.source.startsWith('agent:') ? 'reviewer' : 'check', now, r.id);
   }
 }
 
@@ -122,7 +126,7 @@ function markResolved(db: Db, sr: StepRunRow, now: number): void {
 
 /**
  * Phần ghi cho một step run vừa xong (02 §10.3). `partial` (huỷ, lỗi môi trường) → chỉ ghi finding báo ra, không
- * `resolved`; `{ covered }` → chỉ `resolved` finding thuộc nguồn đã chạy hết (F08 R2).
+ * `resolved`; `{ covered }` → chỉ `resolved` finding thuộc nguồn đã chạy hết (F08 R2); `{ except }` → trừ các finding đó (F06 R20).
  */
 export function findingsWrite(sr: StepRunRow, reported: readonly ReportedFinding[], scope: FindingScope, now: () => number): ReviewWrite {
   return (db) => {
@@ -130,8 +134,7 @@ export function findingsWrite(sr: StepRunRow, reported: readonly ReportedFinding
     const seen = new Map<string, number>();
     if (scope !== 'partial') markResolved(db, sr, t);
     for (const f of reported) record(db, sr, f, seen, t);
-    if (scope === 'full') resolveMissing(db, sr, seen, null, t);
-    else if (scope !== 'partial') resolveMissing(db, sr, seen, new Set(scope.covered), t);
+    if (scope !== 'partial') resolveMissing(db, sr, seen, scope, t);
     return 'ok';
   };
 }

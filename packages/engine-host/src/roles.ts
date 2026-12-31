@@ -30,9 +30,9 @@ export function projectRolesReader(services: Pick<KernelServices, 'db'>, { confi
     const doc = await git.readDoc(row.path, configRef({ remote, baseBranch, lastFetchAt, ...(at === undefined ? {} : { configAt: at }) }), ROLES_YAML);
     if (!doc) return null;
     const issues = new ConfigIssues();
-    const items = parseRoles(doc, issues);
+    const { items, rejected, unreadable } = parseRoles(doc, issues);
     const pending = flagUncommitted ? ((await git.uncommitted(row.path, doc.sha, '.aidev')) ?? []) : [];
-    return { items, errors: issues.errors, uncommitted: pending.includes(ROLES_YAML) };
+    return { items, rejected, ...(unreadable ? { unreadable } : {}), errors: issues.errors, uncommitted: pending.includes(ROLES_YAML) };
   };
 }
 

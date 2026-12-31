@@ -79,6 +79,8 @@ export interface EngineRuntimeOptions {
   userTrust?: { gate: NonNullable<KernelRuntime['userWorkflowGate']> } | undefined;
   /** `prompt_file` theo nguồn của workflow (`promptSource`); vắng → chỉ built-in. */
   promptFile?: SnapshotSources['promptFile'];
+  /** Chữ hướng dẫn của vai trò mà cổng vừa kiểm (F12 R6d); vắng → vai trò có khai thì không tạo được session. */
+  roleInstructions?: SnapshotSources['roleInstructions'];
   /** Ngôn ngữ ưu tiên của hệ thống (init `systemLanguages`) → ngôn ngữ mặc định của settings (F12 R13). */
   systemLocales?: readonly string[];
   /** Cổng tạo session theo project (T-12-18; `service-project` `createProjectGate`), engine.ts dựng khi có git. */
@@ -213,7 +215,7 @@ export function createEngineRuntime(o: EngineRuntimeOptions): EngineRuntime {
     providers: o.providers,
     steps: stepRegistry(BUILTIN_STEP_TYPES),
     stepGateways: o.sessionConfig?.stepGateways ?? unsupportedStepGateways,
-    snapshotSources: { ...o.sessionConfig?.snapshotSources, promptFile: o.promptFile ?? promptSource(o.workflows, undefined), customRoles: customRolesSource(o.providers, settings, o.projectAgents) },
+    snapshotSources: { ...o.sessionConfig?.snapshotSources, promptFile: o.promptFile ?? promptSource(o.workflows, undefined), customRoles: customRolesSource(o.providers, settings, o.projectAgents), ...(o.roleInstructions ? { roleInstructions: o.roleInstructions } : {}) },
     ...(o.userTrust ? { userWorkflowGate: o.userTrust.gate } : {}),
     ...(o.sessionConfig?.snapshotSlots ? { snapshotSlots: o.sessionConfig.snapshotSlots } : {}),
     ...(o.sessionConfig?.openPlugin ? { openPlugin: o.sessionConfig.openPlugin } : {}),

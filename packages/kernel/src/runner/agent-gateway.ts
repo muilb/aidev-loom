@@ -24,7 +24,7 @@ import { toolReporter } from './tool-report.ts';
 import { openTranscript, type TranscriptWriter } from './transcript.ts';
 import { partialTextStream, type PartialTextEvent, type PartialTextStream } from './partial.ts';
 import { liveTurn } from './live.ts';
-import { sessionPlugin, type TurnPlugin, turnPlugin } from './turn-plugin.ts';
+import { sessionPlugin, type TurnPlugin, turnPlugin, withRoleInstructions } from './turn-plugin.ts';
 import { type OpenTurn, type OpenTurns, openTurns } from './open-turns.ts';
 import { recordTurn } from './turn-record.ts';
 import { callUsage, sessionBaseline } from './turn-usage.ts';
@@ -357,7 +357,8 @@ export function createAgentGateway(d: GatewayDeps): AgentGateway {
     return ran ?? failed('aborted', `lượt bị huỷ khi đang chờ lượt ${agent?.provider ?? ''}`, agent);
   };
   return {
-    async run(req) {
+    async run(asked) {
+      const req = withRoleInstructions(d.snapshot, asked);
       const first = await once(req, null);
       if ('ok' in first) return first;
       if (!first.lost || d.signal.aborted || req.signal?.aborted) return notFoundAsInternal(first.result);

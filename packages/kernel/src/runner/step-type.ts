@@ -19,6 +19,8 @@ export interface SessionWorkspace extends WorkspaceHandle {
    * trước của bước này để lại. File của bước ghi khác không tính; bước không chạy tiếp lần nào → rỗng.
    */
   pendingFiles?(): Promise<readonly string[]>;
+  /** File đổi so với commit `sha`, gồm cả file mới chưa commit (`changes`, F06 R19). */
+  changedSince?(sha: string): Promise<readonly string[]>;
 }
 
 /** Type gateway và `StepResult` khai ở `contracts/step.ts` (Q2-F06-2); lõi chỉ re-export. */

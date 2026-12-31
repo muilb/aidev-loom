@@ -8,8 +8,11 @@ export const mentionOptionId = (i: number, id = MENTION_LIST_ID) => `${id}-${i}`
 
 export function MentionList({ mention, label, id = MENTION_LIST_ID }: { mention: MentionState; label: string; id?: string }) {
   const activeRef = useRef<HTMLLIElement>(null);
-  // Chọn bằng ↑ / ↓ tới mục ngoài khung nhìn → cuộn danh sách theo.
-  useEffect(() => activeRef.current?.scrollIntoView?.({ block: 'nearest' }), [mention.active, mention.open]);
+  // Chọn bằng ↑ / ↓ tới mục ngoài khung nhìn → cuộn danh sách theo. Không trả kết quả ra ngoài: Chromium trả Promise, React gọi nó như hàm dọn dẹp
+  // rồi ném lỗi, mất cả giao diện (T-12-73).
+  useEffect(() => {
+    void activeRef.current?.scrollIntoView?.({ block: 'nearest' });
+  }, [mention.active, mention.open]);
   if (!mention.open) return null;
   return (
     <ul id={id} role="listbox" aria-label={label} className="ch-mention">

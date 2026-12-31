@@ -16,7 +16,7 @@ import { createProjectStore } from '@aidev/service-project';
 import type { ScopeDiffPort } from '@aidev/steps';
 import { exclusiveWaits } from './check-waits.ts';
 import { policyPort } from './policy.ts';
-import { reviewGateway } from './review-source.ts';
+import { openFindings, reviewGateway } from './review-source.ts';
 import { scopeDiffPort } from './scope-diff.ts';
 import { unsupportedStepGateways } from './step-gateways.ts';
 
@@ -206,7 +206,7 @@ export function checksWiring(d: ChecksWiringDeps): ChecksWiring {
             run: (req, signal) => inner.run(req, signal), prepare: (names) => prepare(at.sessionId, names),
             ...(d.git ? { policy: policyPort(d.services.db, d.git, at.sessionId), scopeDiff: scopeDiffPort(d.services.db, d.git, at.sessionId) } : {}), // T-08-08, T-14-10
           };
-          return { ...g, checks, ...(d.git ? { review: reviewGateway(d.services.db, d.git, at) } : {}) }; // T-07-09
+          return { ...g, checks, review: d.git ? reviewGateway(d.services.db, d.git, at) : { ...g.review, open: openFindings(d.services.db, at) } }; // T-07-09
         },
       };
     },

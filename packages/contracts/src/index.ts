@@ -37,6 +37,7 @@ export * from './workflow.ts';
 export * from './review.ts';
 export * from './workflow-refs.ts';
 export * from './workflow-expr.ts';
+export * from './workflow-fail-when.ts';
 export * from './workflow-steps.ts';
 export * from './workflow-fault.ts';
 export * from './workflow-validate.ts';
