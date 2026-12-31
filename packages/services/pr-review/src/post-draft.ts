@@ -46,11 +46,13 @@ export const postableFindings = (db: Db, sessionId: string) =>
 export async function prReviewDraft({ db, now }: Pick<KernelServices, 'db' | 'now'>, port: Pick<PrPostPort, 'state' | 'diff'>, store: PostStore, sessionId: string): Promise<PrReviewDraft> {
   const at = postTarget(db, sessionId);
   const [pr, diff] = await Promise.all([port.state(at), port.diff(at)]);
+  const postId = newId(now());
   const posts = store.of(sessionId);
+  store.open(sessionId, postId);
   const last = posts[0];
   const posted = new Set(posts.flatMap((p) => (p.state === 'posted' ? p.findingIds : [])));
   return {
-    prUrl: at.prUrl, number: at.number, headSha: at.headSha, account: pr.ok ? pr.account : null, postId: newId(now()), diff,
+    prUrl: at.prUrl, number: at.number, headSha: at.headSha, account: pr.ok ? pr.account : null, postId, diff,
     items: postableFindings(db, sessionId).map(({ state, message, ...f }) => ({ ...f, message: redactSecrets(message).slice(0, 4000), dismissed: state === 'dismissed', posted: posted.has(f.id) })),
     state: pr.ok ? pr.state : null, newCommits: pr.ok ? pr.newCommits : null, prHead: pr.ok ? pr.prHead : null, last: last ? { state: last.state, reviewUrl: last.reviewUrl } : null,
   };
