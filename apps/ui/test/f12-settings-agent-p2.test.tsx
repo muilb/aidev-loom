@@ -111,6 +111,8 @@ describe('Settings › Agent Phase 2 (T-12-34)', () => {
       await env.queryClient.invalidateQueries({ queryKey: ['settings.get'] });
     });
     await waitFor(() => expect(reason()).toBeNull());
+    const lines = await Promise.all(['Reviewer (review)', 'Planner (lập kế hoạch)', 'Assistant (chat)'].map(async (r) => within(await roleRow(r)).getAllByRole('listitem').map((l) => l.textContent).filter((x) => x.includes('codex / default'))));
+    expect(lines).toEqual([['codex / default Đang dùng'], ['codex / default Dùng được'], ['codex / default Dùng được']]);
     expect(defaults(await reviewer())[0]).toBe('codex / default Dùng được');
     cleanup();
     await setup({ providers: [CLAUDE, codex('missing')] });
