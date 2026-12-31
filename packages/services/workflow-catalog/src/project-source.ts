@@ -12,9 +12,9 @@ export interface SourceFiles {
   skipped: readonly WorkflowSkipped[];
 }
 
-/** Dòng "bị bỏ qua" cho các file nằm ngoài `WORKFLOW_LIST_MAX` workflow đầu: chỗ nào cắt danh sách thì báo phần bị cắt bằng hàm này. */
+/** Dòng "bị bỏ qua" cho các file nằm ngoài `WORKFLOW_LIST_MAX` workflow đầu: chỗ nào cắt danh sách thì báo phần bị cắt bằng hàm này. Tên file đã cắt vừa khuôn của `workflow.list`. */
 export function overLimitSkips(files: readonly string[]): WorkflowSkipped[] {
-  return files.map((file) => ({ file, reason: 'over_limit', message: `Quá ${WORKFLOW_LIST_MAX} workflow` }));
+  return files.map((file) => ({ file: clean(file, SKIPPED_LIMITS.file), reason: 'over_limit', message: `Quá ${WORKFLOW_LIST_MAX} workflow` }));
 }
 
 /** Cổng do engine-host cài (git + parse YAML). Lỗi đọc git thì ném. */
@@ -105,14 +105,19 @@ function load(raw: SourceFiles, source: 'user' | 'project', deps: Pick<BuiltInCa
   const skipped: WorkflowSkipped[] = [];
   const skip = (file: string, cause: SkipCause, message: string) => {
     const s = { ...cause, ...(source === 'user' ? { source } : {}), file: clean(file, SKIPPED_LIMITS.file), message: clean(message, SKIPPED_LIMITS.message) };
-    if (skipped.length < SKIPPED_LIMITS.items) skipped.push(s);
+    // Quá trần thì thôi cả log: repo có hàng nghìn file `.yml` không được làm log dài theo.
+    if (skipped.length >= SKIPPED_LIMITS.items) return;
+    skipped.push(s);
     deps.onInvalid?.(s.file, s.message);
   };
-  for (const { file, message, ...cause } of raw.skipped) skip(file, cause, message);
+  // File không được đọc xếp sau cùng, để không đẩy file hỏng thật ra ngoài trần.
+  const unread = (s: WorkflowSkipped) => s.reason === 'yml_extension' || s.reason === 'over_limit';
+  for (const { file, message, ...cause } of raw.skipped.filter((s) => !unread(s))) skip(file, cause, message);
   const entries = loadCatalog(raw.files, (file, message, { cause, rejected: bad }) => {
     if (bad) rejected.set(bad.id, bad);
     skip(file, cause, message);
   }, deps.onWarning, source);
+  for (const { file, message, ...cause } of raw.skipped.filter(unread)) skip(file, cause, message);
   return { entries: [...entries.values()], rejected, skipped };
 }
 

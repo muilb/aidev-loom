@@ -127,7 +127,7 @@ describe('engine-host: workflow của project ở commit cấu hình (T-05-02)',
       { file: `${DIR}hong.yaml`, reason: 'invalid', message: expect.stringMatching(/^YAML không đọc được \(dòng \d+\)$/) },
     ]);
     const logged = e.errors.filter((m) => m.includes('bị bỏ qua'));
-    expect(logged.map((m) => /workflows\/(\w+)\.ya?ml bị bỏ qua: \S/.exec(m)?.[1])).toEqual(['lon', 'duoi', 'hong', 'b', 'moi', 'vong']);
+    expect(logged.map((m) => /workflows\/(\w+)\.ya?ml bị bỏ qua: \S/.exec(m)?.[1])).toEqual(['lon', 'hong', 'b', 'moi', 'vong', 'duoi']);
     expect(logged.join('\n')).not.toContain('bi-mat');
     expect(await source.configSha('01JF0000000000000000000000')).toBeNull();
   });
