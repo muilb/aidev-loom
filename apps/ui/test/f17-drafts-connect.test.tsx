@@ -82,3 +82,19 @@ it('AC-17-57: mất nối lúc đang xem thẻ nháp, về chat rồi trạm n�
   await open();
   await waitFor(async () => expect((await create()).disabled).toBe(false));
 });
+
+it('AC-17-57: mất nối, về chat, trạm nối lại rồi project bị gỡ ghép → mở lại thẻ nháp thì nút tắt và nói chưa ghép', async () => {
+  const { engine, fake, user, open, create } = mount();
+  fake.setStatus({ connection: 'online' });
+  await engine.call('board.linkProject', { projectId: PROJECT, target: { stationProjectId: boardId('P', 7) } });
+  await open();
+  await waitFor(async () => expect((await create()).disabled).toBe(false));
+  act(() => fake.setStatus({ connection: 'offline' }));
+  await screen.findByText(/Đang mất kết nối tới trạm\./);
+  await user.click(screen.getByRole('button', { name: 'Quay lại chat' }));
+  act(() => fake.setStatus({ connection: 'online' }));
+  await act(() => engine.call('board.linkProject', { projectId: PROJECT, target: null }));
+  await open();
+  await screen.findByText(/Project này chưa ghép với project nào trên trạm\./);
+  expect((await create()).disabled).toBe(true);
+});
