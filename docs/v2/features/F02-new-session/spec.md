@@ -39,6 +39,7 @@ Sau đó workflow **chạy tự động**, chỉ dừng ở các điểm cần n
   - danh sách bước sẽ chạy (bước có `when` sai bị gạch);
   - provider + model theo vai trò (kết quả `resolveAgent`, 02 §7.2), kèm lý do bỏ qua các mục đứng trước trong chuỗi ưu tiên; bước `review` có mỗi reviewer một dòng, ghi rõ bước và reviewer thứ mấy (F07 R5); mục được chọn chỉ nhờ `allowUnscopedProviders` (`unscoped`, F12 R16) → nhãn cảnh báo "provider này không bị giới hạn đọc" (AC-06-18); vai trò không resolve được → nút Bắt đầu vô hiệu, có lý do;
   - budget;
+  - (T-12-74, chờ Owner duyệt câu chữ khi gộp PR) danh sách model của hãng đọc lâu → mọi phần khác hiện trước, phần agent báo đang đọc rồi điền sau; chưa có agent thì nút Bắt đầu vẫn vô hiệu;
   - mức cô lập thực tế (v1: "Mức A — agent có quyền như tài khoản của bạn");
   - Jev bật/tắt cho project;
   - **base**: `origin/main @ 3f2a1c9 (fetch 2 phút trước)`, ràng buộc nhóm đang áp.

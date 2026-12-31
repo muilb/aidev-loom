@@ -90,6 +90,16 @@ describe('T-02-05 workflow.preview Phase 2', () => {
     expect(WorkflowPreviewSchema.safeParse({ ...preview, notices: [w] }).success).toBe(true);
   });
 
+  it('T-12-74: chưa chọn xong agent (`agentsPending`) thì danh sách agent rỗng; `partial` chỉ nhận true', () => {
+    const agents = [{ role: 'planner', base: 'planner', selected: null, skipped: [], remaining: [] }];
+    expect(WorkflowPreviewSchema.safeParse({ ...preview, agentsPending: true }).success).toBe(true);
+    expect(WorkflowPreviewSchema.safeParse({ ...preview, agents }).success).toBe(true);
+    expect(WorkflowPreviewSchema.safeParse({ ...preview, agents, agentsPending: true }).success).toBe(false);
+    const input = ENGINE_QUERIES['workflow.preview'].input;
+    expect(input.safeParse({ id: 'chat', partial: true }).success).toBe(true);
+    expect(input.safeParse({ id: 'chat', partial: false }).success).toBe(false);
+  });
+
   it('AC-02-12: workflow.preview nhận base (remote / local), base cần projectId', () => {
     const input = ENGINE_QUERIES['workflow.preview'].input;
     expect(input.safeParse({ id: 'implement', projectId: PID, base: { kind: 'local', branch: 'main' } }).success).toBe(true);
