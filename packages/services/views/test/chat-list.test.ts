@@ -1,5 +1,5 @@
 // T-04-19: `chat.list` (F04 R8) — tìm theo tiêu đề / tin nhắn đầu, phân trang cursor, chỉ session của workflow `chat`.
-import type { ChatListItem } from '@aidev/contracts';
+import { type ChatListItem, plainMessage } from '@aidev/contracts';
 import { afterEach, describe, expect, it } from 'vitest';
 import { chatHarness, type ChatHarness, PROJECT_ID } from '@aidev/kernel/testing';
 import { registerChatListHandlers } from '../src/index.ts';
@@ -9,6 +9,10 @@ afterEach(() => ch?.dispose());
 
 type Page = { items: ChatListItem[]; nextCursor: string | null };
 const list = (input: Record<string, unknown> = {}) => ch.call<Page>('chat.list', input);
+
+const KINDS = ['draft-cards', 'sprint-suggestion'];
+/** Tin có phần kèm, đúng dạng app gửi (F04 R11). */
+const attached = (kind: string, typed: string, extra: string) => `${typed}${typed === '' ? '' : '\n\n'}<!-- aidev:${kind}/1 ${typed.length} ${extra.length} -->\n${extra}`;
 
 /** Nhân bản một chat thật thành `n` chat (cùng snapshot), tin nhắn đầu `msg(i)`, updated_at = i. */
 function cloneChats(templateId: string, n: number, msg: (i: number) => string): string[] {
@@ -56,6 +60,22 @@ describe('service-views — chat.list (T-04-19)', () => {
     expect((await list({ query: 'xin' })).items).toHaveLength(1);
     expect((await list({ query: '%' })).items).toHaveLength(0);
     expect((await list({ query: '_' })).items).toHaveLength(0);
+  });
+
+  it('T-04-40, AC-04-16: chat do app mở (soạn thẻ, gợi ý sprint) → tóm tắt và tìm kiếm chỉ lấy câu người dùng, không lấy phần kèm', async () => {
+    harness();
+    const tpl = await ch.create('mẫu');
+    await ch.settle();
+    const extra = 'khuôn trả lời '.repeat(30).trim();
+    const typed = 'chia việc giỏ hàng '.repeat(15).trim();
+    const sent = KINDS.flatMap((kind) => [attached(kind, typed, extra), attached(kind, '', extra)]);
+    // Người dùng dán lại một tin cũ rồi gửi thường: là chữ của họ, giữ nguyên.
+    const pasted = plainMessage(attached('draft-cards', 'dán lại', extra));
+    const ids = cloneChats(tpl.id, sent.length + 1, (i) => sent[i] ?? pasted);
+    const first = new Map((await list()).items.map((c) => [c.id, c.firstMessage]));
+    expect(ids.map((id) => first.get(id))).toEqual([...KINDS.flatMap(() => [typed.slice(0, 200), '']), pasted.slice(0, 200)]);
+    expect((await list({ query: 'giỏ hàng' })).items).toHaveLength(KINDS.length);
+    expect((await list({ query: 'khuôn trả lời' })).items.map((c) => c.id)).toEqual([ids.at(-1)]);
   });
 
   it('INV-11: phân trang theo cursor, mới cập nhật trước, không trùng / sót; cursor hỏng → invalid_input', async () => {
