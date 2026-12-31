@@ -2,6 +2,7 @@ import { QueryClientProvider, type QueryClient } from '@tanstack/react-query';
 import type { i18n as I18n } from 'i18next';
 import { useState } from 'react';
 import { I18nextProvider, useTranslation } from 'react-i18next';
+import { RenderGuard } from '../components/RenderGuard.tsx';
 import { EngineProvider } from '../engine/EngineProvider.tsx';
 import type { EngineTransport } from '../engine/transport.ts';
 import type { ScreenId } from '../screens/ids.ts';
@@ -40,9 +41,11 @@ export function App({ engine, i18n, queryClient, initialScreen, windowMode }: Ap
       <QueryClientProvider client={queryClient}>
         <I18nextProvider i18n={i18n}>
           <DraftContext.Provider value={drafts}>
-            <CrossWindowSync />
-            <EngineRecovery />
-            <WindowContent mode={mode} initialScreen={initialScreen} />
+            <RenderGuard area="window">
+              <CrossWindowSync />
+              <EngineRecovery />
+              <WindowContent mode={mode} initialScreen={initialScreen} />
+            </RenderGuard>
           </DraftContext.Provider>
         </I18nextProvider>
       </QueryClientProvider>

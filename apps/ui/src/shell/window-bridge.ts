@@ -1,7 +1,7 @@
 // Điều hướng giữa các cửa sổ (F16 R7/R8/R12, T-16-11; cửa sổ project §4.9, T-16-41) qua bridge preload `window.aidev.window`
 // (#67: `focusMain(target?)`, `onNavigate(cb)`). Không có bridge (vite dev, engine giả) → `null`, khung giữ hành vi cũ.
 import { useEffect, useRef, useState } from 'react';
-import type { AidevBridge, NavigateTarget } from '../engine/transport.ts';
+import { type AidevBridge, type NavigateTarget, windowBridge } from '../engine/transport.ts';
 import { isScreenId, type ScreenId } from '../screens/ids.ts';
 import type { ScreenTarget, ShellApi } from './context.tsx';
 import type { DraftStore } from './drafts.ts';
@@ -12,21 +12,20 @@ export type WindowNavBridge = Pick<AidevBridge['window'], 'focusMain' | 'onNavig
 const LOCATION_RE = /^[A-Za-z0-9_-]{1,64}$/;
 
 export function windowNavBridge(): WindowNavBridge | null {
-  // Bridge thiếu phần `window` (bản preload cũ, stub test) → coi như không có.
-  const w = (globalThis as { aidev?: { window?: Partial<WindowNavBridge> } }).aidev?.window;
+  const w = windowBridge();
   return w && typeof w.focusMain === 'function' && typeof w.onNavigate === 'function' ? (w as WindowNavBridge) : null;
 }
 
 /** "Mở project trong cửa sổ mới" (R23): chỉ ở cửa sổ chính và khi desktop hỗ trợ; `undefined` → nơi gọi ẩn mục. */
 export function openProjectWindowFn({ windowKind }: Pick<ShellApi, 'windowKind'>): ((projectId: string) => void) | undefined {
-  const w = (globalThis as { aidev?: { window?: Partial<AidevBridge['window']> } }).aidev?.window;
+  const w = windowBridge();
   return windowKind === 'main' && typeof w?.openProject === 'function' ? (id) => w.openProject?.(id) : undefined;
 }
 
 /** Báo main số bản nháp của cửa sổ này, tổng và theo project, mỗi khi số đổi (F12 R25, F16 R18); không có bridge → không làm gì. */
 export function useReportDrafts(store: DraftStore): void {
   useEffect(() => {
-    const w = (globalThis as { aidev?: { window?: Partial<AidevBridge['window']> } }).aidev?.window;
+    const w = windowBridge();
     if (typeof w?.reportDrafts !== 'function') return undefined;
     let sent = -1;
     const send = (): void => {
@@ -45,7 +44,7 @@ export function useReportDrafts(store: DraftStore): void {
 export function useOtherWindowDrafts(projectId: string, enabled: boolean): boolean {
   const [found, setFound] = useState(false);
   useEffect(() => {
-    const w = (globalThis as { aidev?: { window?: Partial<AidevBridge['window']> } }).aidev?.window;
+    const w = windowBridge();
     if (!enabled || typeof w?.projectDrafts !== 'function') return undefined;
     let alive = true;
     const read = (): void => void w.projectDrafts?.(projectId).then((n) => alive && setFound(n > 0), () => undefined);

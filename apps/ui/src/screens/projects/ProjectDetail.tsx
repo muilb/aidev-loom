@@ -6,6 +6,7 @@ import { PROJECT_TABS, type Project } from '@aidev/contracts';
 import { Tabs } from 'radix-ui';
 import { useId } from 'react';
 import { useTranslation } from 'react-i18next';
+import { RenderGuard } from '../../components/RenderGuard.tsx';
 import { ScreenHead } from '../../components/ScreenHead.tsx';
 import { UnsavedMark } from '../../components/UnsavedMark.tsx';
 import { dateTimeFormat } from '../../i18n/day.ts';
@@ -148,25 +149,27 @@ export function ProjectDetail({ project: listed, tab, pickFolder, onTabChange, o
         )}
         {PROJECT_TABS.map((id) => (
           <Tabs.Content key={id} value={id} className="pj-tab-content" {...(wide ? {} : { role: 'region', 'aria-labelledby': undefined, 'aria-label': t(`projects.tab.${id}`) })}>
-            {!PHASE1_TABS.has(id) ? (
-              <p className="pj-hint">{t('common:placeholder.laterPhase')}</p>
-            ) : id === 'overview' ? (
-              <OverviewTab project={project} onRemoved={onRemoved} />
-            ) : id === 'large-repo' ? (
-              <LargeRepoTab project={project} />
-            ) : id === 'security' ? (
-              <SecurityTab key={project.id} project={project} pickFolder={pickFolder} />
-            ) : id === 'team' ? (
-              <TeamTab key={project.id} project={project} />
-            ) : id === 'checks' ? (
-              <ChecksTab key={project.id} project={project} onTabChange={onTabChange} />
-            ) : id === 'workflows' ? (
-              <WorkflowsTab project={project} />
-            ) : id === 'memory' ? (
-              <MemoryTab key={project.id} project={project} />
-            ) : (
-              <AgentTab key={project.id} project={project} />
-            )}
+            <RenderGuard area="main">
+              {!PHASE1_TABS.has(id) ? (
+                <p className="pj-hint">{t('common:placeholder.laterPhase')}</p>
+              ) : id === 'overview' ? (
+                <OverviewTab project={project} onRemoved={onRemoved} />
+              ) : id === 'large-repo' ? (
+                <LargeRepoTab project={project} />
+              ) : id === 'security' ? (
+                <SecurityTab key={project.id} project={project} pickFolder={pickFolder} />
+              ) : id === 'team' ? (
+                <TeamTab key={project.id} project={project} />
+              ) : id === 'checks' ? (
+                <ChecksTab key={project.id} project={project} onTabChange={onTabChange} />
+              ) : id === 'workflows' ? (
+                <WorkflowsTab project={project} />
+              ) : id === 'memory' ? (
+                <MemoryTab key={project.id} project={project} />
+              ) : (
+                <AgentTab key={project.id} project={project} />
+              )}
+            </RenderGuard>
           </Tabs.Content>
         ))}
       </Tabs.Root>
