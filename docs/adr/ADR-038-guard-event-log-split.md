@@ -10,7 +10,7 @@ Trạng thái: proposed (Owner duyệt khi gộp PR này)      Ngày: 2026-12-31
 |---|---|---|
 | A1 | Lõi được phép dựa vào hai gói mới, ngoài `contracts` | Đồng ý. Hai gói chỉ dựa vào `contracts`, không gọi ngược lên |
 | A2 | Mức rủi ro của hai gói | **Mức 2**, như khi còn trong `kernel`. Không hạ |
-| A3 | Trần số dòng | `guard` **1 200**, `event-log` **800**, `kernel` hạ từ 9 000 xuống **8 000** |
+| A3 | Trần số dòng | `guard` **1 200**, `event-log` **800**, `kernel` hạ từ 9 000 xuống **8 000**. Mức phải lên kế hoạch tách là 90 %, tức **7 200**: tách xong, cộng các PR đang chờ, chỉ dư **khoảng 40 dòng** trước mức đó, nên lần tách sau (phương án 2) phải lên kế hoạch ngay |
 | A4 | Lúc làm | Sau demo, khi các PR đang chờ đã vào `int` |
 
 Người dùng app không thấy gì khác: không đổi API, event, dữ liệu, màn hình; không có migration; không thêm thư viện.
@@ -61,12 +61,14 @@ contracts ◀── guard ─────┐
   xuất lại, nên test nơi khác không đổi.
 
 ### B2. Cổng nào đang nhận ra code qua đường dẫn cũ
-Dời file mà không sửa các chỗ này thì cổng **không báo lỗi, chỉ thôi canh**:
+Dời file mà không sửa các chỗ này thì phần lớn cổng **không báo lỗi, chỉ thôi canh**. Riêng mức rủi ro thì code vẫn ra mức 2, chỉ
+test bị hạ mức.
 
 | Cổng | Phải sửa |
 |---|---|
-| Mức rủi ro (`scripts/risk-level/rules.ts`) | Thêm hai gói vào mức 2. Luật tên file có chữ `guard` vẫn bắt `packages/guard`, nhưng **không luật nào bắt `packages/event-log`** |
+| Mức rủi ro (`scripts/risk-level/rules.ts`) | Thêm hai gói vào mức 2. Luật tên file có chữ `guard` vẫn bắt `packages/guard`, nhưng không luật nào bắt `packages/event-log`. Code của nó vẫn ra mức 2, vì đường dẫn chưa phân loại mặc định là 2; **test của nó thì tụt**: chỉ thêm test ra mức 0, chỉ sửa test ra mức 1, trong khi ở `kernel` cả hai là mức 2 |
 | `CODEOWNERS` | Thêm hai dòng |
+| Đồ test chỉ dùng trong test (`kernel-testing-only-in-tests`) | Đang chỉ canh `packages/kernel/test/`; thêm `packages/event-log/test/`, nếu không code thật của `kernel` import được `@aidev/event-log/testing` |
 | Coverage 85 % | `vitest.config.ts` và `scripts/merged-check.ts` |
 | Trần số dòng | `scripts/size-check.ts` |
 | Cấm gọi mạng | ESLint và luật `no-http-outside-decision-jev` |
@@ -79,13 +81,15 @@ Luật mới của dependency-cruiser:
 
 ### B3. Test chứng minh các cổng cũ vẫn chặn
 Mỗi PR dời có test chạy trong CI, làm với **từng gói được dời**:
-1. **Mức rủi ro:** một thay đổi chỉ gồm một file trong gói → mức **2**. Với `event-log`, bỏ luật mới đi thì test phải đỏ.
+1. **Mức rủi ro:** thay đổi chỉ gồm **một file test** của gói, cả thêm mới lẫn sửa → mức **2**. Dùng file test vì code thì không có
+   luật vẫn ra mức 2, nên không chứng minh được gì. Bỏ luật của `event-log` đi thì ca này phải đỏ.
 2. **CODEOWNERS:** có dòng trỏ đúng thư mục của gói, thư mục đó có thật, và không còn dòng nào trỏ tới thư mục không tồn tại.
 3. **INV-15:** thêm vào `kernel/decider` một import từ `guard`, theo cả hai đường (`@aidev/guard` và qua file khác của lõi) →
    cả kiểm tĩnh lẫn dependency-cruiser đều báo.
 4. **Hướng phụ thuộc:** gói mới import `kernel`, hoặc `services` import thẳng gói mới → dependency-cruiser báo.
 5. **Cấm mạng:** `fetch` hoặc `node:http` trong gói mới → báo.
-6. **API không đổi:** danh sách tên mà `@aidev/kernel` xuất giống trước khi dời, trừ `registerGuardHandlers`.
+6. **Đồ test:** code thật của `kernel` import `@aidev/event-log/testing` → dependency-cruiser báo; file test import thì không.
+7. **API không đổi:** danh sách tên mà `@aidev/kernel` xuất giống trước khi dời, trừ `registerGuardHandlers`.
 
 Ngoài ra số ca test trước và sau khi dời phải bằng nhau, cộng các ca mới ở trên; ghi hai số trong mô tả PR.
 
@@ -103,7 +107,8 @@ tài liệu không nói về gói chưa có.
 PR 2 chỉ dời file và sửa import, cổng, tài liệu. Thấy lỗi trong `guard` khi dời thì mở việc riêng, không sửa kèm.
 
 ## Hệ quả
-- `kernel` còn khoảng 940 dòng tới trần mới 8 000, tính trên số đo ở trên và chưa cộng các PR đang chờ.
+- `kernel` còn khoảng 7 160 dòng khi đã cộng các PR đang chờ: cách trần 8 000 khoảng 840 dòng, nhưng cách mức cảnh báo 7 200 chỉ
+  khoảng 40 dòng. Lần tách này chưa đủ để thôi nghĩ tới việc tách; phương án 2 (444 dòng) là bước kế tiếp.
 - Phần an toàn `guard` có gói, trần và test riêng, dễ đọc lại hơn khi có thay đổi.
 - Thêm hai gói phải cài và kiểm kiểu.
 - Nhánh nào đang sửa `packages/kernel/src/guard` hoặc `events` lúc PR dời vào thì phải ghép lại; git nhận ra đổi chỗ file nên
