@@ -99,6 +99,11 @@ export function aiDraftProblems(w: Checked, cap: BudgetCap, saved?: Checked | nu
   });
 }
 
+function grantedSkills(w: Steps): 'all' | string[] {
+  const uses = w.steps.flatMap((s) => (isAgentStep(s) && s.with.skills !== undefined && s.with.skills !== 'off' ? [s.with.skills] : []));
+  return uses.includes('all') ? 'all' : [...new Set(uses.flat())];
+}
+
 /** Bước chắn mà bản sửa bỏ đi, làm cho có lúc không chạy, dời ra sau lúc tạo PR, hay cho đi tiếp khi không đạt. Chỉ nhắc: màn so sánh nêu tên từng bước. */
 export const LOST_GUARDS = ['guard_removed', 'guard_sometimes', 'guard_after_pr', 'guard_continues'] as const;
 export interface LostGuard {
@@ -128,11 +133,6 @@ export function lostGuards(w: Steps, saved: Steps): LostGuard[] {
       ...(now.on_fail === 'continue' && was.on_fail !== 'continue' ? [lost('guard_continues', 'on_fail')] : []),
     ];
   });
-}
-
-function grantedSkills(w: Steps): 'all' | string[] {
-  const uses = w.steps.flatMap((s) => (isAgentStep(s) && s.with.skills !== undefined && s.with.skills !== 'off' ? [s.with.skills] : []));
-  return uses.includes('all') ? 'all' : [...new Set(uses.flat())];
 }
 
 /** `promptText`: nội dung file prompt theo đường dẫn nguyên văn trong YAML; `undefined` = chưa đọc được. */

@@ -11,6 +11,7 @@ import { ScreenProjectSwitcher } from '../../shell/screen-project/ScreenProjectS
 import { useProjectList, useScreenProject } from '../../shell/screen-project/useScreenProject.ts';
 import { AskAiButton } from './ai-draft/AskAiButton.tsx';
 import { useDraftArrival } from './ai-draft/useDraftArrival.ts';
+import { openErrorText } from './ai-draft/useOpenDraft.ts';
 import { useFreshWorkflows } from './editor/disk/useFreshWorkflows.ts';
 import { MyWorkflow, type Arrival } from './editor/MyWorkflow.tsx';
 import { useMyDraftRows } from './editor/my-drafts.ts';
@@ -108,7 +109,7 @@ export default function WorkflowsScreen() {
       <div ref={open.main} tabIndex={-1} className="wf-main">
         {arrivalError !== null && (
           <p className="wf-error" role="alert">
-            {t('aiDraft.openFailed', { code: toApiError(arrivalError).code })}
+            {openErrorText(t, arrivalError)}
           </p>
         )}
         <RenderGuard area="main" resetKey={key}>

@@ -13,6 +13,7 @@ import type { AiDraft } from './useDraftReview.ts';
 
 afterEach(cleanup);
 
+const SESSION = '01J00000000000000000000SES';
 const PROJECT = '01J00000000000000000000PRJ';
 const agent = (id: string, extra = '') => `  - id: ${id}\n    uses: agent\n${extra}    with: { role: implementer, profile: workspace-write, prompt_file: prompts/${id}.md }\n`;
 const step = (id: string, uses: string, extra = '') => `  - id: ${id}\n    uses: ${uses}\n${extra}`;
@@ -30,7 +31,7 @@ function setup({ over = {}, lng = 'vi', ...props }: Partial<DraftReviewProps> & 
   const on = { onFix: vi.fn<DraftReviewProps['onFix']>(() => Promise.resolve()), open: vi.fn<OpenDraft['open']>(), onClose: vi.fn<DraftReviewProps['onClose']>() };
   const draft = props.draft ?? draftOf();
   const { open, ...rest } = on;
-  renderWithEngine(<DraftReview projectId={PROJECT} draft={draft} opened={{ opening: false, error: null, open }} canSend {...rest} {...props} />, { engine, lng });
+  renderWithEngine(<DraftReview projectId={PROJECT} sessionId={SESSION} draft={draft} opened={{ opening: false, error: null, open, accept: vi.fn() }} canSend {...rest} {...props} />, { engine, lng });
   const runs = () => engine.calls.filter((c) => c.name === 'workflow.dryRun').map((c) => (c.input as ApiInput<'workflow.dryRun'>).scenario.params);
   return { engine, runs, draft, ...on };
 }
@@ -46,7 +47,7 @@ describe('màn xem bản nháp workflow (T-05-46)', () => {
     expect(screen.getByText('Sửa trước rồi mới hỏi người duyệt.')).toBeTruthy();
     fireEvent.click(button('Mở trong ô soạn'));
     expect(open).toHaveBeenCalledWith(draft);
-    expect([...new Set(engine.calls.map((c) => c.name))].sort()).toEqual(['workflow.dryRun', 'workflow.validate']);
+    expect([...new Set(engine.calls.map((c) => c.name))].sort()).toEqual(['workflow.dryRun', 'workflow.list', 'workflow.validate']);
     expect(engine.calls.find((c) => c.name === 'workflow.validate')?.input).toMatchObject({ projectId: PROJECT, yaml: draft.yaml, author: 'ai' });
   });
 
