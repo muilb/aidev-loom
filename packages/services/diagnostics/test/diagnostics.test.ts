@@ -3,6 +3,7 @@ import os from 'node:os';
 import path from 'node:path';
 import zlib from 'node:zlib';
 import { afterEach, describe, expect, it } from 'vitest';
+import { createSettingsStore } from '@aidev/service-settings';
 import { kernelEnv, type KernelEnv, unzip } from '@aidev/kernel/testing';
 import {
   buildDiagnosticsBundle, envFileValues, exportDiagnostics, registerDiagnosticsHandlers, scrubJson, scrubText, secretForms,
@@ -61,6 +62,16 @@ describe('service-diagnostics — gói chẩn đoán (F12 R12, 01 §11)', () => 
     expect(all).not.toContain('không được đưa vào gói');
     expect(JSON.parse(files[0]?.text ?? '{}')).toMatchObject({ versions: { app: '0.1.0' }, platform: { os: process.platform } });
     expect(JSON.parse(files[1]?.text ?? '{}')).toHaveProperty('security.readScope', 'worktree');
+  });
+
+  it('AC-12-39: token người dùng ghi trong cấu hình app (lệnh của guard) không nằm trong settings.json của gói', () => {
+    env = kernelEnv();
+    const guards = [{ name: 'goi-dich-vu', run: ['node', 'guard.mjs', `--header=Bearer ${FAKE_GH}`, FAKE_ENV_VALUE], mode: 'spawn' as const, timeout: 5, enabled: true }];
+    createSettingsStore(env.services).update({ security: { guards } });
+    const files = buildDiagnosticsBundle(env.services, { home: { root: home() }, env: { MY_SERVICE_TOKEN: FAKE_ENV_VALUE } });
+    const text = files.find((f) => f.name === 'settings.json')?.text ?? '';
+    expect(text).toContain('goi-dich-vu');
+    for (const secret of [FAKE_GH, FAKE_ENV_VALUE]) for (const f of forms(secret)) expect(text).not.toContain(f);
   });
 
   it('AC-12-39 (B2 chạy thử Phase 1): gói có cả main-YYYYMMDD.log (main + stdout / stderr engine) lẫn engine-YYYYMMDD.log, lấy theo 7 ngày gần nhất; secret trong log main bị che', () => {
