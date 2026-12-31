@@ -10,7 +10,7 @@ import { isInsidePath } from './workflow-refs.ts';
 /** Số reviewer tối đa trong một bước (Q-F07-5, Owner chốt 2026-12-30). */
 export const REVIEWERS_MAX = 3;
 /** Trần ký tự đưa vào prompt của một reviewer: diff cả session, diff vòng này, nội dung `context` (F07 R1, R1b). */
-export const REVIEW_LIMITS = { diff: 200_000, roundDiff: 60_000, context: 60_000, findings: 100 } as const;
+export const REVIEW_LIMITS = { diff: 200_000, roundDiff: 60_000, context: 60_000, findings: 100, unseenFiles: 100 } as const;
 
 const ROLE_BASE = 'reviewer' satisfies AgentRole;
 const agentRef = YamlAgentRefSchema.transform(agentRefFromYaml);
@@ -104,6 +104,17 @@ export const REVIEWER_REPLY_JSON_SCHEMA = {
 
 // ───────────────────────── Output của bước (§6) ─────────────────────────
 
+/**
+ * Thay đổi không vừa chỗ trong prompt: `count` trên `total` file đổi chưa đưa trọn cho reviewer, `files` là tên của các file đầu. Reviewer có
+ * thể tự mở đọc thêm, nên đây là phần **có thể** chưa xem. File nhạy cảm và file nhị phân vốn không đưa nội dung thì không tính vào `count`.
+ */
+export const ReviewUnseenSchema = z.strictObject({
+  count: z.number().int().positive(),
+  total: z.number().int().positive(),
+  files: z.array(z.string().min(1).max(1024)).max(REVIEW_LIMITS.unseenFiles),
+}).refine((u) => u.files.length <= u.count && u.count <= u.total, 'files ≤ count ≤ total');
+export type ReviewUnseen = z.infer<typeof ReviewUnseenSchema>;
+
 /** Finding của từng reviewer đọc từ `finding_occurrences` theo `reporter`, không lặp ở đây. */
 export const ReviewStepOutputSchema = z.strictObject({
   /** Commit đã review; lõi ghi vào `step_runs.checked_sha`. */
@@ -112,6 +123,8 @@ export const ReviewStepOutputSchema = z.strictObject({
   reviews: z.array(z.strictObject({ reporter: z.string().regex(REVIEWER_KEY), provider: z.string().min(1), model: z.string().min(1), verdict: ReviewVerdictSchema })).max(REVIEWERS_MAX),
   /** `inlined: false`: hết chỗ trong prompt, reviewer chỉ nhận đường dẫn. File nhạy cảm bị bỏ thì không có ở đây. */
   context: z.array(z.strictObject({ kind: z.enum(['text', 'file']), path: z.string().max(1024).optional(), chars: z.number().int().nonnegative(), inlined: z.boolean() })).max(1000),
+  /** Vắng = reviewer đã nhận đủ phần thay đổi (F10 R20). */
+  unseen: ReviewUnseenSchema.optional(),
 });
 export type ReviewStepOutput = z.infer<typeof ReviewStepOutputSchema>;
 
@@ -140,8 +153,8 @@ export interface ReviewGateway {
   target(): Promise<{ checkedSha: string; baseSha: string; round: { from: string; to: string } | null }>;
   /** Commit mà lần chạy trước gần nhất của bước `agent` này đã đưa vào prompt (`changes` trong output, F06 R19); chưa có → null. */
   seen(): string | null;
-  /** Diff cắt theo `maxChars`; file nhạy cảm chỉ có tên. */
-  diff(from: string, to: string, maxChars: number, signal?: AbortSignalLike): Promise<{ text: string; truncated: boolean }>;
+  /** Diff cắt theo `maxChars`; file nhạy cảm chỉ có tên. `unseen`: các file bị cắt, có khi `truncated`. */
+  diff(from: string, to: string, maxChars: number, signal?: AbortSignalLike): Promise<{ text: string; truncated: boolean; unseen?: ReviewUnseen }>;
   /** File khớp mẫu, trong phạm vi đọc của project. `text: null`: hết `maxChars` hoặc không phải chữ. `dropped`: file nhạy cảm bị bỏ. */
   files(sha: string, patterns: readonly string[], maxChars: number, signal?: AbortSignalLike): Promise<{
     files: readonly { path: string; text: string | null; chars: number }[];
