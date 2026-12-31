@@ -1,5 +1,5 @@
 # F07 — Step `review` (review chéo)
-Trạng thái: approved (Owner duyệt 2026-12-09; §2 (session bắt đầu từ một PR, F10 R17), chờ Owner duyệt khi gộp PR; R5, R9 hỏi Jev từng câu, tối đa 10 câu mỗi vòng: Owner chọn 2026-12-30, [plan Q-F07-3](plan.md); lúc hiện nhãn theo Q-F07-4; budget khi các reviewer chạy cùng lúc ở R5: Owner chấp nhận 2026-12-31 (T-07-21); câu chữ và câu về giới hạn thời gian ở R5 chờ Owner duyệt khi merge PR)   Phase: 3   Liên quan: F06, F08, F14, F15, 02 §3.5, §3.8, §5, §5b, §10.3, ADR-003, ADR-010, spike S3, S10
+Trạng thái: approved (Owner duyệt 2026-12-09; §2 (session bắt đầu từ một PR, F10 R17), chờ Owner duyệt khi gộp PR; R5, R9 hỏi Jev từng câu, tối đa 10 câu mỗi vòng: Owner chọn 2026-12-30, [plan Q-F07-3](plan.md); lúc hiện nhãn theo Q-F07-4; budget khi các reviewer chạy cùng lúc ở R5: Owner chấp nhận 2026-12-31 (T-07-21); câu chữ và câu về giới hạn thời gian ở R5 chờ Owner duyệt khi merge PR; R1e, AC-07-21 đến AC-07-23 (không có thay đổi để review, T-07-33), chờ Owner duyệt khi merge PR)   Phase: 3   Liên quan: F06, F08, F14, F15, 02 §3.5, §3.8, §5, §5b, §10.3, ADR-003, ADR-010, spike S3, S10
 
 ## 1. Mục tiêu
 Một agent khác (mặc định model/vendor khác implementer) đối chiếu thay đổi với **yêu cầu, plan và spec/AC** của session, đọc diff và trả verdict có cấu trúc; findings quay về implementer.
@@ -52,6 +52,14 @@ on_fail: { goto: code, max_attempts: 3, feedback: findings }
   - **đối chiếu với yêu cầu và `context`**: thiếu yêu cầu / AC, làm sai, sửa ngoài phạm vi → finding, mặc định `major`; `file`, `line` được để `null` khi không gắn với dòng code nào.
 
   `criteria_file` bổ sung cho chỉ dẫn này, không thay thế nó.
+
+- R1e. **Không có thay đổi để review**: không file nào đổi giữa `base` và `checkedSha` → không mở lượt AI nào, bước `failed: no_changes` (cùng lý do với bước agent không đổi file, F06 R7). Không ghi "đạt", vì chưa ai xem gì.
+  - Xét theo danh sách file đổi, không theo phần diff đưa vào prompt: chỉ đổi file nhạy cảm, file nhị phân hay file bị cắt thì vẫn là có thay đổi, review như thường.
+  - Bước không có output và không tạo finding; finding cũ giữ nguyên trạng thái.
+  - Đi tiếp theo `on_fail` như mọi bước trượt. Workflow muốn bỏ qua thì ghi `on_fail: continue`.
+  - `on_fail.goto`: được quay lại **một lần**, tính vào `max_attempts`. Lần review kế tiếp của bước đó vẫn không có thay đổi → dừng như `stop`, dù `max_attempts` còn lượt. Giữa chừng có một lần review ra kết quả thì tính lại từ đầu.
+  - Màn hình ghi "Không có thay đổi nào để review", không hiện mã lý do.
+  - Workflow có sẵn đổi hành vi: `implement-review` (quay lại bước `code` một lần rồi dừng) và `review-pr` (dừng, người dùng thấy câu trên). Workflow của nhóm có bước `review` cũng theo luật này. `implement` và `chat` không có bước `review` nên không đổi.
 
 ### 4.2 Output
 - R2. Output bắt buộc qua structured output (`outputFormat` của Claude / `outputSchema` của Codex). **Không** dò JSON trong text tự do (lỗi PoC: khối JSON đầu tiên thắng). Schema theo **tập con strict** (ADR-003): `{verdict, findings[{ref, file, line, severity, message}]}`:
@@ -112,6 +120,9 @@ Tab Kiểm tra (F03): mỗi reviewer một thẻ: provider/model, verdict, bản
 - AC-07-18: Fixture Claude kết thúc `success` không có `structured_output` → thử lại 1 lần bằng resume, prompt thử lại có lỗi validate; lần 2 vẫn vậy → `failed: review_invalid`.
 - AC-07-19: Fixture Codex 400 `invalid_json_schema` → step `failed: config_error`, không có lượt thử lại.
 - AC-07-20: Reviewer báo `ref: F1` với message diễn đạt khác → thêm occurrence cho F1, không tạo finding mới; `ref` trỏ tới finding `dismissed` → bỏ `ref`, xử lý theo fingerprint.
+- AC-07-21: `base` và `checkedSha` không khác file nào → bước `failed: no_changes`, không có lượt AI nào, không finding mới, finding cũ giữ trạng thái; màn hình ghi "Không có thay đổi nào để review", không có chữ "đạt" và không có mã lý do. Chỉ đổi một file nhạy cảm hoặc một file nhị phân → vẫn gọi reviewer.
+- AC-07-22: Như trên với `on_fail: { goto: code, max_attempts: 3 }` → quay lại `code` đúng một lần; review lần hai vẫn không có thay đổi → session dừng, không quay lại nữa. Lần hai có thay đổi → review như thường.
+- AC-07-23: Như trên với `on_fail: continue` → bước sau chạy tiếp, bước review vẫn hiện là trượt, kèm câu ở AC-07-21.
 
 ## 8. Câu hỏi mở
 - (Đã chốt, 01 §3.3) Không có Codex → reviewer resolve sang model Claude khác `family` với implementer (ví dụ implementer `opus`, reviewer `sonnet`). Hai reviewer trong cùng bước cũng phải khác model nhau.
