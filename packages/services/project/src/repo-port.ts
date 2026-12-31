@@ -1,6 +1,8 @@
 // Cổng kiểm repo (F12 R1, plan F12 §1): kernel chỉ khai kiểu, `adapters/git` cài đặt (kernel không import adapter — 01 §3.1).
 // Kiểu cấu trúc: adapter trả object cùng hình dạng, engine-host truyền vào `registerProjectHandlers(router, {repo})`.
 
+import type { FetchFailure } from '@aidev/contracts';
+
 export interface GitIdentity {
   name: string;
   email: string;
@@ -35,8 +37,8 @@ export type RepoInspection =
 
 export interface RepoInspector {
   inspect(dir: string): Promise<RepoInspection>;
-  /** Fetch một branch của `origin` (qua khoá repo); lỗi mạng / xác thực → `{ok: false}`, không ném. */
-  fetchBranch(root: string, branch: string): Promise<{ ok: boolean }>;
+  /** Fetch một branch của `origin` (qua khoá repo); lỗi mạng / xác thực → `{ok: false}` kèm lý do, không ném. */
+  fetchBranch(root: string, branch: string): Promise<{ ok: true } | { ok: false; why: FetchFailure; text: string }>;
   /** URL `origin` hiện tại đã bỏ thông tin đăng nhập; null = không có `origin`. */
   remote(root: string): Promise<string | null>;
   /** Danh tính git hiện tại (đọc lại khi kiểm sức khoẻ). */

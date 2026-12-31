@@ -117,8 +117,10 @@ describe('adapters/git — kiểm repo khi thêm project (F12 R1)', () => {
     const res = await repo.inspect(root);
     expect(res).toMatchObject({ kind: 'ok', remoteDefaultBranch: 'trunk', remoteReachable: true, usesLfs: true, hasSubmodules: true });
     expect(await repo.fetchBranch(root, 'trunk')).toEqual({ ok: true });
-    expect(await repo.fetchBranch(root, 'không-có')).toEqual({ ok: false });
-    expect(await repo.fetchBranch(root, '--upload-pack=x')).toEqual({ ok: false });
+    expect(await repo.fetchBranch(root, 'không-có')).toMatchObject({ ok: false, why: 'no_branch' });
+    expect(await repo.fetchBranch(root, '--upload-pack=x')).toMatchObject({ ok: false, why: 'other' });
+    await git.run(root, ['remote', 'set-url', 'origin', path.join(base, 'mất.git')]);
+    expect(await repo.fetchBranch(root, 'trunk')).toMatchObject({ ok: false, why: 'access' });
     expect(stripCredentials('https://user:tok3n@example.com/a.git')).toBe('https://example.com/a.git');
     expect(stripCredentials('git@example.com:a/b.git')).toBe('git@example.com:a/b.git');
   }, 120_000);

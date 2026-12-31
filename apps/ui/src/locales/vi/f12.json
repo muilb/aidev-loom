@@ -136,7 +136,15 @@
       },
       "fetching": "Đang fetch…",
       "fetched": "Đã fetch.",
-      "fetchFailed": "Fetch lỗi. Kiểm tra mạng và quyền truy cập remote."
+      "fetchFailed": {
+        "login": "Fetch lỗi: git trên máy chưa đăng nhập được vào remote. Mở terminal ở thư mục project, chạy lệnh dưới đây và đăng nhập khi được hỏi, rồi bấm Fetch lại.",
+        "access": "Fetch lỗi: không thấy repo, hoặc tài khoản đang dùng không có quyền đọc. Kiểm tra địa chỉ remote ở trên và xin quyền nếu cần.",
+        "no_branch": "Fetch lỗi: remote chưa có branch {{branch}}. Đẩy branch đó lên, hoặc đổi Branch base mặc định ở phần Cài đặt.",
+        "network": "Fetch lỗi: không kết nối được tới máy chủ. Kiểm tra mạng, VPN hoặc proxy, rồi bấm Fetch lại.",
+        "timeout": "Fetch lỗi: quá thời gian chờ. Mạng chậm hoặc repo lớn thì chạy lệnh dưới đây trong terminal ở thư mục project, xong thì bấm Fetch lại.",
+        "other": "Fetch lỗi. Chạy lệnh dưới đây trong terminal ở thư mục project để xem lỗi đầy đủ."
+      },
+      "gitSaid": "Git báo: {{text}}"
     },
     "namespace": {
       "label": "Namespace của branch",
