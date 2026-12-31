@@ -1,11 +1,10 @@
-// kernel/guard — `toolGuard` Phase 1 (F06 T-06-04, 02 §7.3, ADR-002): profile → danh sách nhạy cảm → readScope.
+// @aidev/guard — `toolGuard` Phase 1 (F06 T-06-04, 02 §7.3, ADR-002): profile → danh sách nhạy cảm → readScope.
 // Engine truyền hàm này qua `AgentRunInput.toolGuard`; provider chặn được từng tool (`readScope: 'enforced'`) gọi nó
 // trước mỗi lần gọi tool và phát `tool_blocked` khi bị deny. Guard script của người dùng (bước 4): `scripts.ts`.
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import type { ProviderToolProfile, ToolGuard, ToolGuardDecision } from '@aidev/contracts';
-import type { KernelRouter } from '../services.ts';
 import { evaluateStatic, type ReadScope } from './chain.ts';
 import { buildDenyRules } from './deny-rules.ts';
 import { canonicalize, type PathEnv } from './paths.ts';
@@ -19,9 +18,6 @@ export type {
 export { sensitiveName, sensitiveRepoPath } from './sensitive.ts';
 export { STRUCTURED_OUTPUT_TOOL } from './chain.ts';
 export type { ShellDialect, ShellInspection, ShellInspector } from './shell-port.ts';
-
-/** Đăng ký handler command / query của module (README §5). Guard Phase 1 không có handler (nút "Thử guard" là Phase 2). */
-export function registerGuardHandlers(_router: KernelRouter): void {}
 
 /** Môi trường máy cho guard; test tiêm `realpath` giả. */
 export interface GuardHost {

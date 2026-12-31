@@ -1,9 +1,23 @@
+import * as guard from '@aidev/guard';
 import { describe, expect, it } from 'vitest';
+import type {
+  GuardCall, GuardHost, GuardInput, GuardScriptHost, GuardSpec, GuardTrust, GuardVerdict, SessionGuards, SessionGuardsOptions, ShellDialect,
+  ShellInspection, ShellInspector, SnapshotGuard, ToolGuardOptions,
+} from '../src/index.ts';
 import * as kernel from '../src/index.ts';
+
+/** ADR-038 §B3 mục 7: kiểu của phần guard vẫn lấy được qua lõi (thiếu một tên thì typecheck đỏ). */
+export type GuardTypes = [
+  GuardCall, GuardHost, GuardInput, GuardScriptHost, GuardSpec, GuardTrust, GuardVerdict, SessionGuards, SessionGuardsOptions, ShellDialect,
+  ShellInspection, ShellInspector, SnapshotGuard, ToolGuardOptions,
+];
+const GUARD_VALUES = [
+  'createDenyRules', 'createSessionGuards', 'createToolGuard', 'GUARD_GRACE_MS', 'hostGuardEnv', 'sensitiveName', 'sensitiveRepoPath', 'STRUCTURED_OUTPUT_TOOL',
+] as const;
 
 const REGISTRARS = [
   'registerSessionHandlers', 'registerSchedulerHandlers', 'registerRunnerHandlers', 'registerBudgetHandlers',
-  'registerRecoverHandlers', 'registerGuardHandlers', 'registerChatHandlers',
+  'registerRecoverHandlers', 'registerChatHandlers',
 ] as const;
 
 /** ADR-013: module đã dời sang `packages/services/*` — lõi không còn export chúng. */
@@ -25,6 +39,11 @@ describe('@aidev/kernel', () => {
     }
     expect(typeof kernel.createEventLog).toBe('function');
     expect(typeof kernel.createEventBus).toBe('function');
+  });
+
+  it('ADR-038: phần guard vẫn lấy được qua lõi, đủ và đúng tên', () => {
+    expect(Object.keys(guard).sort()).toEqual([...GUARD_VALUES].sort());
+    for (const name of GUARD_VALUES) expect(kernel[name], name).toBe(guard[name]);
   });
 
   it('ADR-013 §1: export hàm thuần cho package dịch vụ, không export module dịch vụ', () => {

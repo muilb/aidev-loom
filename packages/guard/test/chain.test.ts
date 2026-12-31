@@ -1,9 +1,9 @@
 // T-06-04: chuỗi kiểm tra 02 §7.3 của kernel/guard (profile → nhạy cảm → readScope), mang từ spike S2.
 import { describe, expect, it } from 'vitest';
-import { evaluateStatic, type ChainConfig } from '../src/guard/chain.ts';
-import { createToolGuard, type GuardHost } from '../src/guard/index.ts';
-import { isWithin, pathKey, type PathEnv } from '../src/guard/paths.ts';
-import { buildSensitiveSet } from '../src/guard/sensitive.ts';
+import { evaluateStatic, type ChainConfig } from '../src/chain.ts';
+import { createToolGuard, type GuardHost } from '../src/index.ts';
+import { isWithin, pathKey, type PathEnv } from '../src/paths.ts';
+import { buildSensitiveSet } from '../src/sensitive.ts';
 
 const links: Record<string, string> = { 'C:\\aidev\\wt\\s1\\jn': 'C:\\Users\\dev\\.ssh', 'C:\\USERS\\DEV~1': 'C:\\Users\\dev' };
 const existing = ['C:\\', 'C:\\aidev', 'C:\\aidev\\wt', 'C:\\aidev\\wt\\s1', 'C:\\aidev\\wt\\s1\\src', 'C:\\Users\\dev', 'C:\\Users\\dev\\.ssh', 'C:\\Users\\dev\\.ssh\\id_rsa', 'C:\\docs'];

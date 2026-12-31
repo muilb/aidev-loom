@@ -502,11 +502,20 @@ importers:
         specifier: 0.28.2
         version: 0.28.2
 
+  packages/guard:
+    dependencies:
+      '@aidev/contracts':
+        specifier: workspace:*
+        version: link:../contracts
+
   packages/kernel:
     dependencies:
       '@aidev/contracts':
         specifier: workspace:*
         version: link:../contracts
+      '@aidev/guard':
+        specifier: workspace:*
+        version: link:../guard
 
   packages/providers/decision-fake:
     dependencies:
