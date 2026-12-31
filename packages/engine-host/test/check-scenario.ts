@@ -81,7 +81,7 @@ export interface ScenarioOptions {
   /** DB trong file, để `reopen` mở lại được. */
   dbOnDisk?: boolean;
   /** Trả lời của `gh` cho lệnh này; `undefined` = như mặc định. */
-  gh?: (args: readonly string[]) => string | undefined;
+  gh?: (args: readonly string[], stdin?: string) => string | undefined;
 }
 
 interface CheckRow { attempt: number; state: string; reason: string | null; out: CheckStepOutput | null }
@@ -141,10 +141,10 @@ export async function scenario(o: ScenarioOptions) {
   const real = defaultEngineGit(home, onError);
   if (!real) throw new Error(`không có git: ${errors.join('; ')}`);
   const prCreates: (readonly string[])[] = [];
-  const gh = { run(_cwd: string, args: readonly string[]) {
+  const gh = { run(_cwd: string, args: readonly string[], opts?: { stdin?: string }) {
     const create = args[0] === 'pr' && args[1] === 'create';
     if (create) prCreates.push(args);
-    return Promise.resolve(ok(o.gh?.(args) ?? (args[0] === 'api' ? 'dev-a\n' : create ? `${PR_URL}\n` : '')));
+    return Promise.resolve(ok(o.gh?.(args, opts?.stdin) ?? (args[0] === 'api' ? 'dev-a\n' : create ? `${PR_URL}\n` : '')));
   } };
   // Bộ đọc PR nằm trong `workspace`: dựng lại với `gh` giả, nếu không nó gọi `gh` thật của máy.
   const workspace = createGitWorkspace({ git: real.git, mutex: real.mutex, gh });

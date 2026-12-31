@@ -143,6 +143,29 @@ describe('màn chọn góp ý', () => {
     expect(give().disabled).toBe(true);
   });
 
+  it('AC-10-39: từng góp ý trong trần mà cả yêu cầu quá dài → khoá, nêu số ký tự vượt', async () => {
+    const { ui, give } = await open({ entries: [1, 2, 3, 4, 5].map((n) => fakeEntry(n, { body: 'x'.repeat(4000) })) });
+    expect(ui.getByText(/^Cả yêu cầu dài 2\d\.\d{3} ký tự, vượt [\d.]+ ký tự\.$/)).toBeTruthy();
+    expect(give().disabled).toBe(true);
+  });
+
+  it('AC-10-41: đã giao 3 vòng → vòng thứ 4 có dòng nhắc, vẫn giao được; 2 vòng thì chưa nhắc', async () => {
+    const { ui, give } = await open({ rounds: 3 });
+    expect(ui.getByText(/^Đã giao sửa 3 vòng trên PR này/)).toBeTruthy();
+    expect(give().disabled).toBe(false);
+    cleanup();
+    expect((await open({ rounds: 2 })).ui.queryByText(/^Đã giao sửa/)).toBeNull();
+  });
+
+  it('AC-10-33: góp ý của bot, của chủ PR, đã đánh dấu xong, review đã rút → đúng nhãn từng mục', async () => {
+    const { ui } = await open({ entries: [
+      fakeEntry(1, { bot: true }), fakeEntry(2, { prAuthor: true }), fakeEntry(3, { resolved: true }), fakeEntry(4, { kind: 'review', reviewState: 'dismissed' }), fakeEntry(5),
+    ] });
+    const own = new Set(['Bot', 'Chủ PR', 'Đã đánh dấu xong', 'Đã rút']);
+    const tags = within(ui.getByRole('list', { name: 'Các góp ý' })).getAllByRole('listitem').map((li) => [...li.querySelectorAll('.sh-badge')].map((b) => b.textContent ?? '').filter((x) => own.has(x)));
+    expect(tags).toEqual([['Bot'], ['Chủ PR'], ['Đã đánh dấu xong'], ['Đã rút'], []]);
+  });
+
   it('AC-03-30: thẻ đang "Chờ review" mà phải mở PR mới → khoá, nhờ thành viên khác', async () => {
     const { ui, user, give, navigate } = await open(target({ blockNewPr: { reason: 'card_in_review', cardId: OTHER } }));
     expect(give().disabled).toBe(false);
@@ -179,6 +202,13 @@ describe('màn chọn góp ý', () => {
     expect(ui.getByText(/Không kết nối được tới GitHub\. Đọc lần cuối/)).toBeTruthy();
     expect(ui.getByText('Cần đọc lại được PR trước khi giao.')).toBeTruthy();
     expect(ui.getByRole<HTMLInputElement>('radio', { name: 'Sửa tiếp trong PR này' }).checked).toBe(true);
+    expect(give().disabled).toBe(true);
+  });
+
+  it('AC-10-37: `gh` chưa đăng nhập → vẫn hiện bản đã đọc, đúng lý do', async () => {
+    const { ui, give } = await open({ error: 'not_logged_in', ...target({ blockContinue: { reason: 'pr_unreadable' } }) });
+    expect(ui.getAllByRole('checkbox')).toHaveLength(5);
+    expect(ui.getByText(/gh chưa đăng nhập GitHub\. Đọc lần cuối/)).toBeTruthy();
     expect(give().disabled).toBe(true);
   });
 

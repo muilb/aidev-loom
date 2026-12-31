@@ -298,3 +298,13 @@ it('AC-10-39: góp ý 4 001 ký tự → không giao được, không tạo sess
   expect(await t.refused({ items: pick(long) })).toEqual(['validation_failed', undefined]);
   expect(t.forks).toEqual([]);
 });
+
+it('AC-10-39: từng góp ý trong trần mà cả yêu cầu quá 20 000 ký tự → không giao được, không tạo session; bớt một góp ý thì giao được', async () => {
+  const t = setup();
+  const many = ['1', '2', '3', '4', '5'].map((n) => item(n, 'x'.repeat(4000)));
+  t.remote({ items: many });
+  await expect(t.start({ items: pick(...many) })).rejects.toMatchObject({ error: { code: 'validation_failed', fieldErrors: { request: 'request_too_long' } } });
+  expect(t.forks).toEqual([]);
+  await t.start({ items: pick(...many.slice(1)) });
+  expect(t.forks).toHaveLength(1);
+});
