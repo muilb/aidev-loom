@@ -54,16 +54,31 @@ test('AC-12-09, F12 R13: chỉ nạp ngôn ngữ đang dùng, khung chờ đúng
   }
 });
 
-test('F12 R13: tệp chữ của ngôn ngữ đã nhớ không đọc được → app vẫn mở bằng ngôn ngữ còn lại', async () => {
+test('F12 R13: tệp chữ không đọc được → báo và giữ ngôn ngữ đang dùng, đọc lại được thì chọn lại là đổi; ngôn ngữ đã nhớ mà không đọc được → app vẫn mở bằng ngôn ngữ còn lại', async () => {
   const { app, win } = await launch({ AIDEV_HOME: tmp('aidev e2e chu hong ') });
   try {
     await call(win, 'settings.update', { general: { language: 'vi' } });
     await expect(win.locator('html')).toHaveAttribute('lang', 'vi');
+    const ja = win.getByRole('radio', { name: '日本語' });
+    const failed = win.getByRole('alert').filter({ hasText: 'Không đọc được tệp chữ của ngôn ngữ này' });
+    // Lệnh chặn chỉ có tác dụng với trang nạp sau đó.
     await win.route(/aidev-strings-ja-/, (r) => r.abort());
-    // Lựa chọn 日本語 không nạp được: màn và ô chọn ở lại tiếng Việt.
+    await win.reload();
     await win.locator('.shell-iconbar button[data-screen="settings"]').click();
-    await win.getByRole('radio', { name: '日本語' }).click();
+    await ja.click();
+    await expect(failed).toBeVisible();
     await expect(win.getByRole('radio', { name: 'Tiếng Việt' })).toBeChecked();
+    await expect(win.locator('html')).toHaveAttribute('lang', 'vi');
+
+    await win.unroute(/aidev-strings-ja-/);
+    await ja.click();
+    await expect(win.locator('html')).toHaveAttribute('lang', 'ja');
+    await expect(ja).toBeChecked();
+    await expect(win.locator('.st-error')).toHaveCount(0);
+
+    await win.getByRole('radio', { name: 'Tiếng Việt' }).click();
+    await expect(win.locator('html')).toHaveAttribute('lang', 'vi');
+    await win.route(/aidev-strings-ja-/, (r) => r.abort());
     await win.evaluate(() => localStorage.setItem('aidev.language', 'ja'));
     await win.reload();
     await expect(win.locator('.shell-iconbar')).toBeVisible();
