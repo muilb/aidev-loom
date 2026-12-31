@@ -2,7 +2,16 @@
 // gợi ý". Màn chat gọi khi gửi và khi hiện lại.
 import { redactSecrets } from '../redact.ts';
 import { MAX_REQUEST_CHARS } from '../workflow.ts';
-import { attachDivider, type AttachedKind } from './draft.ts';
+
+/** Phần kèm của nút nào: "Soạn thẻ" (R43) hay "Nhờ AI gợi ý" (R49). Thêm loại mới thì thêm vào đây; màn chat thiếu nhãn cho loại nào thì kiểm kiểu báo. */
+export const ATTACHED_KINDS = ['draft-cards', 'sprint-suggestion'] as const;
+export type AttachedKind = (typeof ATTACHED_KINDS)[number];
+
+/**
+ * Dòng ngăn câu người dùng với phần app gửi kèm. Hai số là độ dài của câu người dùng và của phần kèm, tính bằng đơn vị UTF-16: chữ người dùng
+ * dán có sẵn dấu này thì số không khớp, nên cả tin vẫn chỉ là chữ (AC-04-17).
+ */
+export const attachDivider = (kind: AttachedKind, userLength: number, attachmentLength: number): string => `<!-- aidev:${kind}/1 ${userLength} ${attachmentLength} -->`;
 
 export interface AttachedMessage {
   text: string;
@@ -46,7 +55,7 @@ export function attachTo(kind: AttachedKind, typed: string, extra: string): Atta
   return { text, left: MAX_REQUEST_CHARS - around - own.length };
 }
 
-const DIVIDER = /<!-- aidev:(draft-cards|sprint-suggestion)\/1 (\d{1,5}) (\d{1,5}) -->\n/g;
+const DIVIDER = new RegExp(`<!-- aidev:(${ATTACHED_KINDS.join('|')})/1 (\\d{1,5}) (\\d{1,5}) -->\\n`, 'g');
 
 /** Tách tin của người dùng đọc từ lịch sử; `null` = tin thường, hiện nguyên chữ. `kind` cho biết câu trả lời phải đọc theo khuôn nào. */
 export function splitDraftMessage(message: string): { kind: AttachedKind; text: string; attachment: string } | null {

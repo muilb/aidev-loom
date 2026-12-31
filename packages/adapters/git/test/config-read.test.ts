@@ -24,6 +24,7 @@ describe('adapters/git — đọc .aidev/ ở commit cấu hình (F12 R2, 02 §3
       texts: [{ path: '.aidev/checks.yaml', text: 'checks:\n  unit:\n    run: pnpm test\n' }],
       workflows: [],
       tooLarge: [],
+      notLoaded: [],
     });
     const atHead = await readConfigTree(git, root, 'main');
     expect(atHead?.files).toEqual(['.aidev/checks.yaml', '.aidev/guards.yaml', '.aidev/policy.yaml', '.aidev/project.yaml']);
@@ -64,6 +65,8 @@ describe('adapters/git — đọc .aidev/ ở commit cấu hình (F12 R2, 02 §3
       { path: '.aidev/workflows/review.yaml', text: 'id: review\n' },
     ]);
     expect(tree?.tooLarge).toEqual(['.aidev/workflows/big.yaml']);
+    // T-05-59: `.yml` không nạp nhưng phải báo; thư mục con không phải workflow.
+    expect(tree?.notLoaded).toEqual([{ path: '.aidev/workflows/notes.yml', why: 'yml_extension' }]);
     expect(tree?.texts).toEqual([]);
   }, 60_000);
 
@@ -79,6 +82,16 @@ describe('adapters/git — đọc .aidev/ ở commit cấu hình (F12 R2, 02 §3
     expect(tree?.files.includes('.aidev/workflows/review.yaml')).toBe(false);
     expect(tree?.workflows).toEqual([{ path: '.aidev/workflows/review.yaml', text: 'id: review\n' }]);
     expect(tree?.texts).toEqual([{ path: '.aidev/guards.yaml', text: 'guards: []\n' }]);
+  }, 60_000);
+
+  it('T-05-59: quá 500 workflow → đọc 500 file đầu theo tên, phần còn lại báo over_limit', async () => {
+    const { git } = makeKit();
+    const root = path.join(tmp(), 'repo nhieu workflow');
+    const name = (i: number) => `.aidev/workflows/w${String(i).padStart(3, '0')}.yaml`;
+    await initRepo(git, root, Object.fromEntries(Array.from({ length: 502 }, (_, i) => [name(i), `id: w${i}\n`])));
+    const tree = await readConfigTree(git, root, 'HEAD');
+    expect(tree?.workflows).toHaveLength(500);
+    expect(tree?.notLoaded).toEqual([500, 501].map((i) => ({ path: name(i), why: 'over_limit' })));
   }, 60_000);
 
   it('F05 R3: symlink trong .aidev/workflows/ (mode 120000) không được đọc như workflow; file chạy được (100755) vẫn đọc', async () => {
