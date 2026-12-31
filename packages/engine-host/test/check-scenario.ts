@@ -4,7 +4,7 @@ import { execFileSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import type { AgentEvent, AgentRunInput, ApiError, AuditKeyring, CheckStepOutput, DecisionProvider, ProcessResult } from '@aidev/contracts';
+import type { AgentEvent, AgentRunInput, ApiError, AuditKeyring, CheckStepOutput, DecisionProvider, ModelInfo, ProcessResult } from '@aidev/contracts';
 import { createGitWorkspace } from '@aidev/adapter-git';
 import { createProviderRegistry } from '@aidev/kernel';
 import { createFakeProvider, type FakeStep } from '@aidev/provider-fake';
@@ -52,7 +52,7 @@ export const PR_STEP = { id: 'pr', uses: 'git.pr' };
 
 const workflow = (id: string, steps: readonly object[]) => JSON.stringify({ schema: 'aidev/workflow@1', id, title: id, workspace: 'worktree', input: { request: 'required' }, steps });
 
-export interface Turn { step: string; attempt: number; prompt: string; cwd: string; /** Số ảnh đính kèm lượt nhận. */ images: number }
+export interface Turn { step: string; attempt: number; prompt: string; cwd: string; model: string; /** Số ảnh đính kèm lượt nhận. */ images: number }
 /** Lượt agent: ghi file vào worktree. */
 export type Agent = (t: Turn) => Files | undefined;
 
@@ -68,6 +68,8 @@ export interface ScenarioOptions {
   say?: (t: Turn) => { text: string; tools?: AgentEvent[]; structured?: unknown } | undefined;
   remote?: boolean;
   decisionProvider?: DecisionProvider;
+  /** Thêm một provider giả tên `claude` với các model này, cùng kịch bản. */
+  claude?: ModelInfo[];
   /** Khoá trạm của bảng việc (F17). */
   stationKey?: StationKeyPort;
   /** Trả lời của `gh` cho lệnh này; `undefined` = như mặc định. */
@@ -116,13 +118,15 @@ export async function scenario(o: ScenarioOptions) {
   const turns: Turn[] = [];
   const ref: { engine?: Engine } = {};
   const providers = createProviderRegistry();
-  providers.register(createFakeProvider({ script(input) {
+  const script = (input: AgentRunInput): FakeStep[] => {
     const at = ref.engine ? runningAgentStep(ref.engine.services.db, input.cwd) : null;
-    const turn: Turn = { step: at?.stepId ?? '?', attempt: at?.attempt ?? 0, prompt: input.prompt, cwd: input.cwd, images: input.attachments?.length ?? 0 };
+    const turn: Turn = { step: at?.stepId ?? '?', attempt: at?.attempt ?? 0, prompt: input.prompt, cwd: input.cwd, model: input.model, images: input.attachments?.length ?? 0 };
     turns.push(turn);
     put(input.cwd, o.agent(turn) ?? {});
     return turnEvents(input, o.say?.(turn));
-  } }));
+  };
+  providers.register(createFakeProvider({ script }));
+  if (o.claude) providers.register(createFakeProvider({ id: 'claude', models: o.claude, script }));
   fs.mkdirSync(home);
   const real = defaultEngineGit(home, onError);
   if (!real) throw new Error(`không có git: ${errors.join('; ')}`);
