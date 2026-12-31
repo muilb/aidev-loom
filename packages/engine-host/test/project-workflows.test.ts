@@ -109,6 +109,7 @@ describe('engine-host: workflow của project ở commit cấu hình (T-05-02)',
     const e = await boot({
       [`${DIR}a.yaml`]: yaml('fix', 'Sửa'),
       [`${DIR}b.yaml`]: yaml('fix', 'Trùng'),
+      [`${DIR}duoi.yml`]: yaml('duoi', 'Đuôi yml'),
       [`${DIR}hong.yaml`]: 'schema: aidev/workflow@1\nid: x\ntitle: [bi-mat-trong-file\n',
       [`${DIR}lon.yaml`]: `${yaml('lon', 'Lớn')}# ${'x'.repeat(64 * 1024)}\n`,
       [`${DIR}moi.yaml`]: yaml('moi', 'Mới', { schema: 'aidev/workflow@2' }),
@@ -122,10 +123,11 @@ describe('engine-host: workflow của project ở commit cấu hình (T-05-02)',
     const raw = await source.read(e.projectId, sha);
     expect(raw?.skipped).toEqual([
       { file: `${DIR}lon.yaml`, reason: 'too_large', message: 'File lớn hơn 64 KB' },
+      { file: `${DIR}duoi.yml`, reason: 'yml_extension', message: 'Đuôi .yml không được nạp, đổi thành .yaml' },
       { file: `${DIR}hong.yaml`, reason: 'invalid', message: expect.stringMatching(/^YAML không đọc được \(dòng \d+\)$/) },
     ]);
     const logged = e.errors.filter((m) => m.includes('bị bỏ qua'));
-    expect(logged.map((m) => /workflows\/(\w+)\.yaml bị bỏ qua: \S/.exec(m)?.[1])).toEqual(['lon', 'hong', 'b', 'moi', 'vong']);
+    expect(logged.map((m) => /workflows\/(\w+)\.ya?ml bị bỏ qua: \S/.exec(m)?.[1])).toEqual(['lon', 'hong', 'b', 'moi', 'vong', 'duoi']);
     expect(logged.join('\n')).not.toContain('bi-mat');
     expect(await source.configSha('01JF0000000000000000000000')).toBeNull();
   });
