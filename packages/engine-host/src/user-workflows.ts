@@ -2,14 +2,11 @@
 // người dùng sửa được file ngoài app (F05 R10); `user-source.ts` giữ kết quả khi nội dung chưa đổi. Không tạo thư mục.
 import fs from 'node:fs';
 import path from 'node:path';
-import { UserWorkflowPathSchema, WORKFLOW_LIMITS, WORKFLOW_TRUST_LIMITS } from '@aidev/contracts';
-import type { PromptBlob, UserWorkflowSource } from '@aidev/service-workflow-catalog';
+import { UserWorkflowPathSchema, WORKFLOW_LIMITS, WORKFLOW_LIST_MAX, WORKFLOW_TRUST_LIMITS } from '@aidev/contracts';
+import { overLimitSkips, type PromptBlob, type UserWorkflowSource } from '@aidev/service-workflow-catalog';
 import { badSegment, dirPromptFile, type PromptFileSource, promptText, readInside } from './prompt-files.ts';
 import { type UserWorkflowText, userWorkflowSource } from './user-source.ts';
 import { WORKFLOWS_DIR } from './workflows.ts';
-
-/** Nhiều hơn số dòng `workflow.list` trả được. */
-const MAX_FILES = 500;
 
 const yamlNames = (dir: string): string[] => fs.readdirSync(dir).filter((n) => /\.ya?ml$/i.test(n)).sort();
 
@@ -33,7 +30,8 @@ export function workflowFileNames(dir: string): string[] {
 /** Chưa có thư mục → rỗng; thư mục không đọc được → một dòng bị bỏ qua, danh mục vẫn có built-in và project. */
 export function readUserWorkflowTexts(dir: string): UserWorkflowText[] {
   try {
-    return yamlNames(dir).slice(0, MAX_FILES).map((n) => readFile(dir, n));
+    const names = yamlNames(dir);
+    return [...names.slice(0, WORKFLOW_LIST_MAX).map((n) => readFile(dir, n)), ...overLimitSkips(names.slice(WORKFLOW_LIST_MAX).map((n) => `${WORKFLOWS_DIR}/${n}`))];
   } catch (err) {
     return (err as NodeJS.ErrnoException).code === 'ENOENT' ? [] : [{ file: `${WORKFLOWS_DIR}/`, reason: 'invalid', message: 'Không đọc được thư mục workflows' }];
   }

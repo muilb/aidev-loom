@@ -79,6 +79,18 @@ it('AC-18-06, R7: báo đúng trần bị vượt, kèm mức và số thật; �
   expect(attachmentLimitProblem(txt(30_001, 2), 'message')).toEqual({ reason: 'too_much_text', limit: 60_000, actual: 60_002 });
 });
 
+it('F10 R19: file của PR không tính vào 5 file chữ, chữ của nó vẫn tính vào tổng; chỉ file chữ mới mang dấu này', () => {
+  const txt = (chars: number, n = 1) => Array.from({ length: n }, () => ({ kind: 'text' as const, chars }));
+  const fromPr = (chars: number) => ({ kind: 'text' as const, chars, origin: 'pr' as const });
+  expect(attachmentLimitProblem([...txt(10, 5), fromPr(10)], 'request')).toBeNull();
+  expect(attachmentLimitProblem([...txt(10, 6), fromPr(10)], 'request')).toEqual({ reason: 'too_many_texts', limit: 5, actual: 6 });
+  expect(attachmentLimitProblem([...txt(20_000, 5), fromPr(20_001)], 'request')).toEqual({ reason: 'too_much_text', limit: 120_000, actual: 120_001 });
+  const good = (v: object) => AttachmentSchema.safeParse(v).success;
+  expect([good({ ...text, origin: 'pr' }), good({ ...text, origin: 'user' }), good({ ...image, origin: 'pr' })]).toEqual([true, false, false]);
+  // Dấu chỉ ở bản nháp engine giữ: đính kèm đã gửi và lệnh của cửa sổ không mang được.
+  expect(AttachmentRefSchema.safeParse({ id: id(2), kind: 'text', name: 'a.txt', bytes: 3, state: 'kept', origin: 'pr' }).success).toBe(false);
+});
+
 it('R10, R11: năng lực ảnh của model là tuỳ chọn; token ảnh theo ô 28 px, thu về cạnh dài rồi cắt ở trần', () => {
   const model = (cap: object) => ModelInfoSchema.safeParse({ id: 'm', family: 'f', costTier: 'low', capabilities: { structuredOutput: true, effort: [], ...cap } }).success;
   const rule = { patch: 28, maxEdge: 2576, maxTokens: 4784 };

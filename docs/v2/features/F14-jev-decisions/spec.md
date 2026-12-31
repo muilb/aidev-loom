@@ -92,7 +92,7 @@ Mọi chỗ workflow cần "rẽ nhánh theo phán đoán" (việc này thuộc 
 | ID | Phase | Ngưỡng · chế độ ban đầu (ADR-010) | Câu hỏi | Loại | Dùng để | Nếu không chắc |
 |---|---|---|---|---|---|---|
 | `approval.scope_drift` | 2 | 0.7 · `active` | Diff có làm việc ngoài phạm vi task không? | `noul` | **Chỉ hiển thị** trên thẻ duyệt (F09) | Không hiện gì |
-| `review.finding_resolved` | 3 | 0.9 · `shadow` | Diff mới đã xử lý finding X chưa? | `noul`, một request cho mọi finding đang mở | Đánh dấu finding, chỉ gửi finding chưa xử lý cho vòng review sau, phát hiện kẹt (F07) | Coi là **chưa** xử lý |
+| `review.finding_resolved` | 3 | 0.9 · `shadow` | Diff mới đã xử lý finding X chưa? | `noul`, mỗi finding đang mở một request, tối đa 10 câu mỗi vòng review tính chung với `review.same_finding` (F07 R5, R9) | Đánh dấu finding, chỉ gửi finding chưa xử lý cho vòng review sau, phát hiện kẹt (F07) | Coi là **chưa** xử lý |
 | `review.same_finding` | 3 | 0.85 · `shadow` | Hai finding này có cùng một vấn đề không? | `noul` | Gộp finding giữa các reviewer khi luật so chữ không chắc (F07 R5) | **Không** gộp |
 | `workflow.route` | 3 | 0.8 · `active` | Yêu cầu này hợp với workflow nào? | `choice` (các workflow của project, kèm mô tả, + `other`) | Chip gợi ý trong hộp thoại Session mới (F02 R10) | Không gợi ý |
 | `memory.relevant` | 3 | chưa đặt · `shadow` | Mục memory này có giúp ích cho task này không? | `noul`, một mục mỗi lần, ≤ 3 lần mỗi bước | Chọn mục ở vùng điểm không chắc (F15 R28) | Theo điểm engine |

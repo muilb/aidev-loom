@@ -25,7 +25,9 @@
     "unsupported_major": "Cần aidev hỗ trợ workflow@{{major}}.",
     "duplicate_id": "Trùng id với một file khác của project; file kia được dùng.",
     "duplicate_id_user": "Trùng id với một file khác của bạn; file kia được dùng.",
-    "too_large": "File lớn hơn {{kb}} KB."
+    "too_large": "File lớn hơn {{kb}} KB.",
+    "yml_extension": "Đuôi .yml không được nạp. Đổi đuôi thành .yaml.",
+    "over_limit": "Nằm ngoài {{max}} workflow đầu nên không có trong danh sách."
   },
   "main": {
     "pick": "Chọn một workflow để xem trước"
@@ -332,5 +334,11 @@
     },
     "truncated": "Chỉ hiện {{count}} dòng đầu.",
     "close": "Đóng"
+  },
+  "confirmSave": {
+    "title": "Xác nhận và lưu workflow này?",
+    "about": "Bản này chưa được bạn xác nhận. Lưu xong thì session chạy được ngay, nên hãy đọc hết nội dung bên dưới.",
+    "cancel": "Chưa lưu",
+    "submit": "Đã đọc, lưu"
   }
 }
