@@ -1,8 +1,9 @@
 // Gộp kết quả các reviewer của một lần chạy bước `review` và so ngưỡng (F07 R2, R4, R5; T-07-07). Chỉ đọc DB: phần ghi vẫn là
 // `findingsWrite` trong transaction kết quả bước, và dùng cùng cách nhận ra finding cũ (`existing`), nên hai nơi luôn khớp nhau.
 import { type Db, type Finding, FINDING_SEVERITIES, type FindingSeverity, IdSchema, type ReviewMerge, type ReviewReport, type ReviewThreshold } from '@aidev/contracts';
+import { normalizeFile } from '@aidev/kernel';
 import { type FindingRow, readFindings, severityRank } from './feedback.ts';
-import { fingerprint, normalizeFile } from './fingerprint.ts';
+import { fingerprint } from './fingerprint.ts';
 import { existing } from './lifecycle.ts';
 
 /** R4: reviewer kết luận trượt mà không nêu finding nào. */

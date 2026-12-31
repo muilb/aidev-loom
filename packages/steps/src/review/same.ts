@@ -2,7 +2,7 @@
 // `REVIEW_ASKS` trong vòng. Mọi trường hợp không chắc → giữ riêng.
 import { type Finding, FINDING_SEVERITIES, type Question, type ReviewMerge } from '@aidev/contracts';
 import type { StepContext } from '@aidev/kernel';
-import { askYes } from './resolved.ts';
+import { askYes } from './ask-yes.ts';
 
 /** Đúng câu đã đo ở spike S10: ngưỡng 0,85 của ADR-010 chỉ có nghĩa với câu này. */
 const SAME_QUESTION: Question = {
