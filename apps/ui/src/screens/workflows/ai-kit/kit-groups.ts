@@ -7,11 +7,14 @@ export interface KitGroup {
   files: readonly RepoSource[];
 }
 
+/** Skill nào cũng có thư mục riêng, nên gom ở `.claude/skills`; file khác theo thư mục chứa nó. */
+const folderOf = (path: string): string => /^\.claude\/[^/]+(?=\/)/.exec(path)?.[0] ?? path.slice(0, Math.max(0, path.lastIndexOf('/')));
+
 /** Theo thứ tự engine trả về: lệnh, skill, rồi tài liệu. */
 export function groupByFolder(files: readonly RepoSource[]): KitGroup[] {
   const groups = new Map<string, RepoSource[]>();
   for (const f of files) {
-    const dir = f.path.slice(0, Math.max(0, f.path.lastIndexOf('/')));
+    const dir = folderOf(f.path);
     groups.set(dir, [...(groups.get(dir) ?? []), f]);
   }
   return [...groups].map(([dir, list]) => ({ dir, files: list }));

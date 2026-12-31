@@ -61,8 +61,8 @@ async function openDialog(): Promise<HTMLElement> {
 const submit = () => screen.getByRole<HTMLButtonElement>('button', { name: 'Gửi cho AI' });
 
 describe('hộp "Nhờ AI đọc kit" (T-05-54)', () => {
-  it('nhóm theo thư mục, giữ thứ tự engine trả về; file ở gốc repo nằm nhóm riêng', () => {
-    expect(groupByFolder([...REPO, source('README.md')]).map((g) => [g.dir, g.files.length])).toEqual([['.claude/commands', 2], ['docs', 1], ['', 1]]);
+  it('nhóm theo thư mục, giữ thứ tự engine trả về; mọi skill chung một nhóm, file ở gốc repo nằm nhóm riêng', () => {
+    expect(groupByFolder([...REPO, source('.claude/skills/a/SKILL.md', 'skill'), source('.claude/skills/b/SKILL.md', 'skill'), source('README.md')]).map((g) => [g.dir, g.files.length])).toEqual([['.claude/commands', 2], ['docs', 1], ['.claude/skills', 2], ['', 1]]);
   });
 
   it('AC-05-30: chọn sẵn phần trong `.claude`; gửi thì hội thoại hiện câu ngắn kèm nhãn, phần kèm kể đúng các file đã chọn', async () => {
@@ -84,10 +84,10 @@ describe('hộp "Nhờ AI đọc kit" (T-05-54)', () => {
     const repo = [...Array.from({ length: 60 }, (_, i) => source(`.claude/commands/lenh-${i}.md`, 'command')), source('.claude/skills/mau/SKILL.md', 'skill')];
     const { engine } = setup({ repo });
     const dialog = await openDialog();
-    await within(dialog).findByText('Đã chọn 61 file, tối đa 60. Hãy bỏ bớt thư mục.');
+    await within(dialog).findByText('Đã chọn 61 file, tối đa 60. Hãy bỏ bớt thư mục hoặc file.');
     expect(within(dialog).getAllByRole('checkbox', { name: /^\.claude/ })).toHaveLength(2);
     expect(submit().disabled).toBe(true);
-    fireEvent.click(within(dialog).getByRole('checkbox', { name: '.claude/skills/mau' }));
+    fireEvent.click(within(dialog).getByRole('checkbox', { name: '.claude/skills' }));
     within(dialog).getByText('Đã chọn 60 file.');
     expect([submit().disabled, sent(engine).length]).toEqual([false, 0]);
     fireEvent.click(submit());
