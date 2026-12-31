@@ -26,7 +26,7 @@ async function refOfBase(c: FetchCtx, bases: BaseResolver, req: BaseStatusReques
   return `refs/remotes/origin/${branch}`;
 }
 
-/** Base vẫn là `baseSha` (hoặc không tiến) → null; đã tiến → `{aheadBy, conflicts}` qua `merge-tree` trong khoá repo. */
+/** Base vẫn là `baseSha` (hoặc không tiến) → null; đã tiến → `{aheadBy, conflicts, omitted?}` qua `merge-tree` trong khoá repo. */
 export async function baseStatus(c: FetchCtx, bases: BaseResolver, req: BaseStatusRequest): Promise<BaseStatus | null> {
   const sig = { signal: req.signal };
   for (const s of [req.baseSha, req.sha]) {
@@ -47,6 +47,7 @@ export async function baseStatus(c: FetchCtx, bases: BaseResolver, req: BaseStat
   );
   if (r.exitCode === 0) return { aheadBy, conflicts: [] };
   const [, ...files] = r.stdout.split('\0');
-  const conflicts = [...new Set(files.filter((f) => f.length > 0))].slice(0, BASE_CONFLICT_FILES_MAX);
-  return { aheadBy, conflicts };
+  const all = [...new Set(files.filter((f) => f.length > 0))];
+  const omitted = all.length - BASE_CONFLICT_FILES_MAX;
+  return { aheadBy, conflicts: all.slice(0, BASE_CONFLICT_FILES_MAX), ...(omitted > 0 ? { omitted } : {}) };
 }

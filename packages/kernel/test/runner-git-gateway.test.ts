@@ -294,8 +294,8 @@ describe('kernel — ctx.git (T-10-09)', () => {
 
   it('F13 R2, R5b: rất nhiều file xung đột → PR và output của bước vẫn đủ, event chỉ giữ phần đầu danh sách; phiên không hỏng', async () => {
     const files = Array.from({ length: 500 }, (_, i) => `src/thư mục dài/module-${i}/index.ts`);
-    const base: BaseStatus = { aheadBy: 3, conflicts: files };
-    const { h: c, seen } = setup([agent('code', 'builder'), { id: 'check', uses: 'check' }, { id: 'pr', uses: 'git.pr' }], { base });
+    const base: BaseStatus = { aheadBy: 3, conflicts: files, omitted: 120 };
+    const { h: c, git, seen } = setup([agent('code', 'builder'), { id: 'check', uses: 'check' }, { id: 'pr', uses: 'git.pr' }], { base });
     const s = await create(c);
     await c.settle();
     expect(seen.errors).toEqual([]);
@@ -304,7 +304,10 @@ describe('kernel — ctx.git (T-10-09)', () => {
     const evs = c.committed.filter((e) => e.sessionId === s.id && ['base_conflict', 'pushed', 'pr_created'].includes(e.type));
     expect(evs.map((e) => e.type)).toEqual(['base_conflict', 'pushed', 'pr_created']);
     const { files: logged, omitted } = evs[0]?.payload as { files: string[]; omitted?: number };
-    expect(omitted).toBe(files.length - logged.length);
+    // Tính cả 120 file adapter đã bỏ ngoài 500 file đầu (T-12-77).
+    expect(logged.length + (omitted ?? 0)).toBe(620);
+    // Mô tả PR ghi 50 file đầu rồi nói còn bao nhiêu.
+    expect(String(git.calls.find((x) => x.op === 'createPr')?.req['body'])).toContain('… và 570 mục khác');
     expect(logged.length).toBeGreaterThan(50);
     expect(logged.length).toBeLessThan(500);
     expect(logged).toEqual(files.slice(0, logged.length));

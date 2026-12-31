@@ -51,10 +51,14 @@ export function fitEventLists<K extends string, L extends Record<K, readonly unk
   return omitted > 0 ? { ...out, omitted } : out;
 }
 
-/** Tên file cho một event, đã che khoá: các tên đầu còn vừa. Một tên dài hơn cả trần thì cắt chính nó, để event vẫn có ít nhất một tên. */
-export function eventFiles(raw: readonly string[]): { files: string[]; omitted?: number } {
+/**
+ * Tên file cho một event, đã che khoá: các tên đầu còn vừa. Một tên dài hơn cả trần thì cắt chính nó, để event vẫn có ít nhất một tên.
+ * `before` = số file nơi gọi đã bỏ từ trước, tính vào `omitted`.
+ */
+export function eventFiles(raw: readonly string[], before = 0): { files: string[]; omitted?: number } {
   const files = raw.map((x) => redactSecrets(x));
-  const fit = fitEventLists({ files });
-  if (fit.files.length > 0 || files.length === 0) return fit;
-  return { files: [eventText(files[0] ?? '')], ...(files.length > 1 ? { omitted: files.length - 1 } : {}) };
+  const fit = fitEventLists({ files }).files;
+  const kept = fit.length > 0 || files.length === 0 ? fit : [eventText(files[0] ?? '')];
+  const omitted = files.length - kept.length + before;
+  return { files: kept, ...(omitted > 0 ? { omitted } : {}) };
 }

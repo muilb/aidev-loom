@@ -46,6 +46,12 @@ describe('eventFiles', () => {
     expect(cut[0]?.endsWith(EVENT_TEXT_CUT)).toBe(true);
   });
 
+  it('T-12-77: số file nơi gọi đã bỏ từ trước được cộng vào `omitted`', () => {
+    expect(eventFiles(['a.ts'], 3)).toEqual({ files: ['a.ts'], omitted: 3 });
+    expect(eventFiles(['x'.repeat(9000), 'b.ts'], 3).omitted).toBe(4);
+    expect(eventFiles(['a.ts'], 0)).toEqual({ files: ['a.ts'] });
+  });
+
   it('phần chừa lại đủ cho các trường còn lại của payload', () => {
     const payload = { approvalId: '0'.repeat(26), checkedSha: 'a'.repeat(40), reason: eventText('ữ'.repeat(8000)), violations: 1_000_000 };
     expect(encodeEvent({ type: 'policy_override', actor: 'user', payload }).payloadJson.length).toBeGreaterThan(0);

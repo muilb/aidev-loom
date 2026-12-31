@@ -57,7 +57,7 @@ export function sessionGit(r: { workspaceJson: string | null; prOutputJson: stri
     baseStatus: base
       ? {
           aheadBy: base.aheadBy, conflicts: base.conflicts.slice(0, SESSION_GIT_CONFLICTS_SHOWN).map((f) => f.slice(0, 1000)),
-          moreConflicts: Math.max(0, base.conflicts.length - SESSION_GIT_CONFLICTS_SHOWN),
+          moreConflicts: Math.max(0, base.conflicts.length - SESSION_GIT_CONFLICTS_SHOWN) + (base.omitted ?? 0),
         }
       : null,
     prUrl: httpsPr(out),
