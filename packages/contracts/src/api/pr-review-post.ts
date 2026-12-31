@@ -13,8 +13,8 @@ export const PR_REVIEW_POST_STATES = ['sending', 'posted', 'unknown', 'failed'] 
 
 /**
  * `reason` của `pr.review.post` (02 §13), đi với `conflict` trừ `over_limits` (`validation_failed`). `preview_changed`: chữ engine soạn
- * khác bản đã xem. `new_commits`: PR có commit mới mà chưa có `allowNewCommits`. `unconfirmed`: lần trước chưa chắc đã đăng mà giờ
- * không đọc được PR để tìm mã, nên chưa gửi. `rejected`: GitHub từ chối, không đăng gì.
+ * khác bản đã xem. `new_commits`: PR có commit mới mà chưa có `allowNewCommits`. `unconfirmed`: chưa chắc đã đăng, vì lần này gửi mà không
+ * biết GitHub nhận hay chưa, hoặc chưa xác minh được lần trước nên chưa gửi; bấm lại thì app tìm mã trên PR trước. `rejected`: GitHub từ chối, không đăng gì.
  */
 export const PR_REVIEW_POST_REASONS = ['not_from_pr', 'session_running', 'over_limits', 'preview_changed', 'new_commits', 'pr_not_open', 'pr_unreadable', 'unconfirmed', 'rejected'] as const;
 
@@ -28,7 +28,8 @@ export const PrReviewDraftSchema = z.strictObject({
   /** Mã của lần bấm sắp tới, đã có trong bản xem trước (R21, R23). */
   postId: IdSchema,
   items: z.array(PrReviewDraftItemSchema).max(1000),
-  diff: PrDiffLinesSchema,
+  /** null = máy này không còn commit của PR nên không biết dòng nào gắn được: mọi nhận xét vào phần chung, và màn hình ghi rõ lý do đó. */
+  diff: PrDiffLinesSchema.nullable(),
   /** null = chưa đọc được PR. */
   state: z.enum(PR_STATES).nullable(),
   /** Số commit mới từ lúc review; null = chưa đọc được. */

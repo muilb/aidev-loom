@@ -1,8 +1,9 @@
 // Bắt đầu session từ một PR qua `session.create` thật (F10 R19, R20; T-10-58): engine thật, git thật, `gh` giả trả đúng dạng GitHub.
 // Remote ghi trong cấu hình là link GitHub; `insteadOf` đưa mọi lệnh fetch về remote bare trên máy.
+import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import type { ProcessResult } from '@aidev/contracts';
+import { composePrReview, type PrReviewDraft, prReviewHashInput, type ProcessResult } from '@aidev/contracts';
 import { expect, it } from 'vitest';
 import { echoScript } from '../src/index.ts';
 import { boot, commit, FIX, git } from './project-engine.ts';
@@ -23,14 +24,21 @@ async function setup() {
   const prompts: string[] = [];
   const pr = { headRefOid: '', isCrossRepository: false, body: 'Tính lại tổng giỏ hàng.', changedFiles: 1 };
   // Như bộ đọc thật: lượt đầu hỏi PR, lượt hai hỏi `.gitmodules`, `.gitattributes` ở commit cuối (repo này không có cả hai).
+  const sent: { args: string; body: Record<string, unknown> }[] = [];
   const gh = {
-    run: (_cwd: string, _args: readonly string[], opts: { stdin?: string } = {}) => {
+    run: (_cwd: string, args: readonly string[], opts: { stdin?: string } = {}) => {
+      const reply = (out: object) => Promise.resolve<ProcessResult>({ outcome: 'exited', exitCode: 0, stderr: '', truncated: false, durationMs: 1, treeKill: 'job-object', stdout: JSON.stringify(out) });
+      if (args.includes('--method=POST')) {
+        sent.push({ args: args.join(' '), body: JSON.parse(opts.stdin ?? '') as Record<string, unknown> });
+        return reply({ html_url: `${PR_URL}#pullrequestreview-1` });
+      }
+      if ((opts.stdin ?? '').includes('viewer')) return reply({ data: { viewer: { login: 'an' }, repository: { pullRequest: { state: 'OPEN', headRefOid: pr.headRefOid, commits: { totalCount: 1, nodes: [{ commit: { oid: pr.headRefOid } }] } } } } });
       const pullRequest = {
         number: 7, title: 'Sửa giỏ hàng', isDraft: false, author: user('an'), state: 'OPEN', updatedAt: '2026-12-30T01:00:00Z', headRefName: 'nhanh', baseRefName: 'main',
         files: { pageInfo: { hasNextPage: false, endCursor: null }, nodes: [{ path: 'gio.js' }] }, commits: { totalCount: 1 }, latestOpinionatedReviews: { nodes: [] }, reviews: page([]), comments: page([]), reviewThreads: page([]), ...pr,
       };
       const repository = (opts.stdin ?? '').includes('object(expression:') ? { submodules: null, attributes: null } : { pullRequest };
-      return Promise.resolve<ProcessResult>({ outcome: 'exited', exitCode: 0, stderr: '', truncated: false, durationMs: 1, treeKill: 'job-object', stdout: JSON.stringify({ data: { repository } }) });
+      return reply({ data: { repository } });
     },
   };
   const t = await boot({ ...FIX, '.aidev/checks.yaml': 'schema: aidev/checks@1\nchecks:\n  unit: { run: "git --version", timeout: 60 }\n' }, {
@@ -61,7 +69,7 @@ async function setup() {
   const add = async (name: string, chars: number) => (await t.ok<{ attachment: { id: string } }>('command', 'attachment.add', { name, data: new TextEncoder().encode('a'.repeat(chars)) })).attachment.id;
   /** Số bản nháp engine đang giữ trên đĩa. */
   const held = () => { const dir = path.join(t.home, 'tmp', 'attachments'); return fs.existsSync(dir) ? fs.readdirSync(dir).length : 0; };
-  return { ...t, prompts, pr, from, drafts, done, add, held };
+  return { ...t, sent, prompts, pr, from, drafts, done, add, held };
 }
 
 it('AC-10-49: agent nhận đúng file chữ của PR, trong khung dữ liệu, sau yêu cầu của người dùng', T, async () => {
@@ -76,6 +84,27 @@ it('AC-10-49: agent nhận đúng file chữ của PR, trong khung dữ liệu, 
   expect(t.drafts()).toBe(1);
   const detail = await t.ok<{ attachments?: { name: string; kind: string }[] }>('query', 'session.get', { sessionId: id });
   expect(detail.attachments).toMatchObject([{ name: 'pull-request-7.txt', kind: 'text' }]);
+});
+
+it('AC-10-57, INV-10 (T-10-64): session từ PR xong → chỉ lệnh của màn hình mới đăng; đúng một lệnh, gắn vào dòng PR đổi, theo ngôn ngữ app', T, async () => {
+  const t = await setup();
+  const id = await t.create('doc', await t.from());
+  await t.done(id); // kết thúc cách nào cũng được: chỉ cần không còn chạy
+  const db = t.engine().services.db;
+  const run = db.prepare('SELECT id FROM step_runs WHERE session_id = ?').get<{ id: string }>(id)?.id ?? '';
+  const add = (fid: string, line: number) => db.prepare(`INSERT INTO findings (id, session_id, fingerprint, file, line, severity, message, source, state, first_seen_run, last_seen_run, created_at, updated_at)
+    VALUES (?, ?, ?, 'gio.js', ?, 'major', 'Thiếu test', 'review', 'open', ?, ?, 1, 1)`).run(fid, id, fid, line, run, run);
+  add(`01J${'1'.padStart(23, '0')}`, 1);
+  add(`01J${'2'.padStart(23, '0')}`, 9);
+  const d = await t.ok<PrReviewDraft>('query', 'pr.review.draft', { sessionId: id });
+  expect(d).toMatchObject({ account: 'an', state: 'open', newCommits: 0, diff: { 'gio.js': [[1, 1]] } });
+  expect(t.sent).toEqual([]);
+  const items = d.items.map((i) => ({ ...i, text: i.message }));
+  const locale = (await t.ok<{ general: { language: 'vi' | 'ja' } }>('query', 'settings.get', {})).general.language;
+  const shown = composePrReview({ items, summary: '', account: 'an', locale, postId: d.postId, diff: d.diff ?? {} });
+  const previewHash = createHash('sha256').update(prReviewHashInput(shown), 'utf8').digest('hex');
+  await t.ok('command', 'pr.review.post', { sessionId: id, items: items.map((i) => ({ id: i.id, text: i.text })), summary: '', postId: d.postId, previewHash });
+  expect(t.sent).toEqual([{ args: 'api repos/team/app/pulls/7/reviews --hostname=github.com --method=POST --input=-', body: { commit_id: t.pr.headRefOid, event: 'COMMENT', body: shown.body, comments: [{ path: 'gio.js', line: 1, side: 'RIGHT', body: '**major**: Thiếu test' }] } }]);
 });
 
 it('AC-10-52: workflow ghi file bị từ chối; workflow có check thiếu đồng ý bị từ chối, PR từ fork cũng vậy; không giữ file nào', T, async () => {
