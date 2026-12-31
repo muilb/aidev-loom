@@ -4,7 +4,7 @@
 // không làm trang sau trùng hay sót event. Event đến trong lúc đang tải được giữ tạm rồi gộp sau khi tải xong,
 // vì kết quả tải (đọc DB trước khi event đó ghi) sẽ đè lên cache.
 import type { ApiOutput, DomainEventView, Id } from '@aidev/contracts';
-import { useInfiniteQuery, useQueryClient, type InfiniteData } from '@tanstack/react-query';
+import { hashKey, useInfiniteQuery, useQueryClient, type InfiniteData } from '@tanstack/react-query';
 import { useEffect, useRef } from 'react';
 import { useEngine } from '../../../engine/EngineProvider.tsx';
 
@@ -47,7 +47,20 @@ export function useSessionEvents(sessionId: Id, enabled: boolean) {
     });
   }, [engine, qc, sessionId]);
 
-  const q = useInfiniteQuery({
+  // Theo trạng thái thật của cache, không theo `isFetching` của lần vẽ: effect của một lần vẽ có thể chạy sau khi lượt tải kế đã bắt đầu. Bỏ
+  // event khỏi hàng chờ lúc đó thì kết quả tải đè mất nó.
+  useEffect(() => {
+    const cache = qc.getQueryCache();
+    const hash = hashKey(eventsKey(sessionId));
+    return cache.subscribe(({ type, query }) => {
+      if (type !== 'updated' || query.queryHash !== hash || query.state.fetchStatus === 'fetching' || pending.current.size === 0) return;
+      const live = [...pending.current.values()];
+      pending.current.clear();
+      qc.setQueryData<EventsData>(eventsKey(sessionId), (d) => prependLive(d, live));
+    });
+  }, [qc, sessionId]);
+
+  return useInfiniteQuery({
     queryKey: eventsKey(sessionId),
     enabled,
     initialPageParam: null as string | null,
@@ -58,14 +71,4 @@ export function useSessionEvents(sessionId: Id, enabled: boolean) {
     // tab còn đóng (`enabled: false`), nên `refetchOnMount` không đủ; `staleTime: 0` để lúc mở tab luôn tải lại.
     staleTime: 0,
   });
-
-  const { isFetching, dataUpdatedAt } = q;
-  useEffect(() => {
-    if (isFetching || pending.current.size === 0) return;
-    const live = [...pending.current.values()];
-    pending.current.clear();
-    qc.setQueryData<EventsData>(eventsKey(sessionId), (d) => prependLive(d, live));
-  }, [isFetching, dataUpdatedAt, qc, sessionId]);
-
-  return q;
 }
