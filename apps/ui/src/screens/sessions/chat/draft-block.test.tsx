@@ -156,7 +156,7 @@ describe('dòng khối thẻ (T-17-87)', () => {
     );
     fireEvent.click(await screen.findByRole('button', { name: 'Xem và tạo' }));
     fireEvent.click(screen.getByRole('button', { name: 'Xem' }));
-    expect(open.mock.calls.map(([d]) => [d.latest, d.cards[0]?.title, d.source])).toEqual([
+    expect(open.mock.calls.map(([d]) => [d.latest, d.cards.map((c) => ('title' in c ? c.title : ''))[0], d.source])).toEqual([
       [true, 'B', { kind: 'chat', sessionId: session.id, stepRunId: fakeId(1, '01S'), turn: 2 }],
       [false, 'A', { kind: 'chat', sessionId: session.id, stepRunId: fakeId(1, '01S'), turn: 1 }],
     ]);

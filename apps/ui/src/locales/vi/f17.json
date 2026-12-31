@@ -655,6 +655,25 @@
     "unlink": "Máy này đang giữ {{count}} thẻ \"Đang làm\" của project này. Bỏ ghép rồi thì session vẫn chạy nhưng máy này không xem và không trả lại thẻ được nữa.",
     "unknown": "Chưa đếm được hết thẻ máy này giữ."
   },
+  "table": {
+    "backToMatch": "Quay lại ghép cột",
+    "use": {
+      "assignee": "Người phụ trách"
+    },
+    "aside": "Dòng không thành thẻ",
+    "asideRow": "Dòng {{at}}, {{reason}}:",
+    "asideMore": "và {{count}} dòng nữa.",
+    "keep": "Vẫn lấy dòng {{at}}",
+    "skip": {
+      "above_header": "nằm trên dòng tên cột",
+      "group": "giống tiêu đề nhóm",
+      "no_title": "không có tiêu đề",
+      "outside": "nằm ngoài bảng hoặc danh sách"
+    },
+    "fromRow": "Từ dòng {{at}} của bảng",
+    "sizeText": "Cỡ để trống vì trong bảng ghi:",
+    "reset": "Lấy lại chữ trong bảng"
+  },
   "drafts": {
     "intro": "Xem lại từng thẻ, sửa hoặc bỏ chọn. Chỉ khi bạn bấm tạo thì thẻ mới vào Backlog.",
     "oldIntro": "Đã có danh sách mới hơn trong chat nên danh sách này chỉ để xem.",
