@@ -148,7 +148,7 @@ it('R23b: lần sửa đồng ý làm lại từ base → session mới từ bas
   expect(t.sessions.create).toHaveBeenCalledWith(expect.anything(), null, null);
 });
 
-it('AC-17-12, R23: máy này có session trước → session mới tách từ session đó, đủ ngân sách và bước duyệt như lần đầu', async () => {
+it('AC-17-13, R23: máy này có session trước → session mới tách từ session đó, đủ ngân sách và bước duyệt như lần đầu', async () => {
   const env = kernelEnv();
   const t = await setup({ rework: REWORK, size: 'M' }, { env, before: () => madeSession(env.db, { id: EPOCH, projectId: LOCAL, cardId: C.cardId, pr: REWORK[0]?.prUrl ?? '' }) });
   await t.start();

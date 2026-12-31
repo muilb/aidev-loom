@@ -4,7 +4,7 @@ import { execFileSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import type { AgentEvent, AgentRunInput, ApiError, AuditKeyring, CheckStepOutput, DecisionProvider, ModelInfo, ProcessResult } from '@aidev/contracts';
+import type { AgentErrorCode, AgentEvent, AgentRunInput, ApiError, AuditKeyring, CheckStepOutput, DecisionProvider, ModelInfo, ProcessResult } from '@aidev/contracts';
 import { createGitWorkspace } from '@aidev/adapter-git';
 import { createProviderRegistry } from '@aidev/kernel';
 import { createFakeProvider, FAKE_MODELS, type FakeStep } from '@aidev/provider-fake';
@@ -55,12 +55,15 @@ export const PR_STEP = { id: 'pr', uses: 'git.pr' };
 
 const workflow = (id: string, steps: readonly object[]) => JSON.stringify({ schema: 'aidev/workflow@1', id, title: id, workspace: 'worktree', input: { request: 'required' }, steps });
 
-export interface Turn { step: string; attempt: number; prompt: string; cwd: string; model: string; /** Chỉ dẫn hệ thống app thêm cho lượt. */ system: string; /** Số ảnh đính kèm lượt nhận. */ images: number }
+export interface Turn { step: string; attempt: number; prompt: string; cwd: string; model: string; /** Chỉ dẫn hệ thống app thêm cho lượt. */ system: string; /** Số ảnh đính kèm lượt nhận. */ images: number; /** Phiên SDK mà lượt tiếp tục. */ resume?: string | undefined }
 /** Lượt agent: ghi file vào worktree. */
 export type Agent = (t: Turn) => Files | undefined;
 
-/** `hang`: lượt đứng yên sau các lần gọi tool, tới khi bị dừng. */
-export interface Reply { text: string; tools?: AgentEvent[]; structured?: unknown; hang?: boolean }
+/**
+ * `hang`: lượt đứng yên sau các lần gọi tool, tới khi bị dừng. `until`: lượt đứng chờ tới khi đúng rồi mới trả lời.
+ * `fail`: lượt lỗi với mã này, không có câu trả lời.
+ */
+export interface Reply { text: string; until?: () => boolean; tools?: AgentEvent[]; structured?: unknown; hang?: boolean; fail?: AgentErrorCode }
 
 export interface ScenarioOptions {
   /** `root` = thư mục ngoài repo, nơi test đặt script và log. */
@@ -81,22 +84,23 @@ export interface ScenarioOptions {
   /** DB trong file, để `reopen` mở lại được. */
   dbOnDisk?: boolean;
   /** Trả lời của `gh` cho lệnh này; `undefined` = như mặc định. */
-  gh?: (args: readonly string[]) => string | undefined;
+  gh?: (args: readonly string[], stdin?: string) => string | undefined;
 }
 
 interface CheckRow { attempt: number; state: string; reason: string | null; out: CheckStepOutput | null }
 
 const ok = (stdout: string): ProcessResult => ({ outcome: 'exited', exitCode: 0, stdout, stderr: '', truncated: false, durationMs: 1, treeKill: 'job-object' });
 
-function turnEvents(input: AgentRunInput, { text, tools = [], structured, hang }: Reply = { text: 'xong' }): FakeStep[] {
+function turnEvents(input: AgentRunInput, { text, until, tools = [], structured, hang, fail }: Reply = { text: 'xong' }): FakeStep[] {
   if (hang) return [...tools.map((event): FakeStep => ({ kind: 'event', event })), { kind: 'hang' }];
+  if (fail) return [{ kind: 'fail', code: fail, message: `giả: ${fail}` }];
   const events: AgentEvent[] = [
     ...tools,
     { type: 'text', text },
     { type: 'usage', scope: 'call', input: 10, output: 5, cacheRead: 0, cacheWrite: 0 },
     { type: 'done', sdkSessionId: input.resumeSessionId ?? 'fake-session', finalText: text, ...(structured === undefined ? {} : { structured }) },
   ];
-  return events.map((event) => ({ kind: 'event', event }));
+  return [...(until ? [{ kind: 'until' as const, ready: until }] : []), ...events.map((event): FakeStep => ({ kind: 'event', event }))];
 }
 
 function buildRepo(root: string, files: Files, remote: boolean): { repo: string; bare: string } {
@@ -129,7 +133,7 @@ export async function scenario(o: ScenarioOptions) {
   const providers = createProviderRegistry();
   const script = (input: AgentRunInput): FakeStep[] => {
     const at = ref.engine ? runningAgentStep(ref.engine.services.db, input.cwd) : null;
-    const turn: Turn = { step: at?.stepId ?? '?', attempt: at?.attempt ?? 0, prompt: input.prompt, cwd: input.cwd, model: input.model, system: input.systemAppend ?? '', images: input.attachments?.length ?? 0 };
+    const turn: Turn = { step: at?.stepId ?? '?', attempt: at?.attempt ?? 0, prompt: input.prompt, cwd: input.cwd, model: input.model, system: input.systemAppend ?? '', images: input.attachments?.length ?? 0, resume: input.resumeSessionId };
     turns.push(turn);
     put(input.cwd, o.agent(turn) ?? {});
     return turnEvents(input, o.say?.(turn));
@@ -141,10 +145,10 @@ export async function scenario(o: ScenarioOptions) {
   const real = defaultEngineGit(home, onError);
   if (!real) throw new Error(`không có git: ${errors.join('; ')}`);
   const prCreates: (readonly string[])[] = [];
-  const gh = { run(_cwd: string, args: readonly string[]) {
+  const gh = { run(_cwd: string, args: readonly string[], opts?: { stdin?: string }) {
     const create = args[0] === 'pr' && args[1] === 'create';
     if (create) prCreates.push(args);
-    return Promise.resolve(ok(o.gh?.(args) ?? (args[0] === 'api' ? 'dev-a\n' : create ? `${PR_URL}\n` : '')));
+    return Promise.resolve(ok(o.gh?.(args, opts?.stdin) ?? (args[0] === 'api' ? 'dev-a\n' : create ? `${PR_URL}\n` : '')));
   } };
   // Bộ đọc PR nằm trong `workspace`: dựng lại với `gh` giả, nếu không nó gọi `gh` thật của máy.
   const workspace = createGitWorkspace({ git: real.git, mutex: real.mutex, gh });

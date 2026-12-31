@@ -2,10 +2,10 @@
 // khi người dùng mở màn chọn. Chữ đọc về đi qua bộ che secret trước khi trả (INV-12).
 import {
   type AbortSignalLike, isFlaggedFile, PR_FEEDBACK_LIMITS, PR_SOURCE_LIMITS, PrOpenItemSchema, type PrOpenList, type PrSource, PrSourceSchema, type PrSourceError,
-  redactSecrets, resolvePrHost, webUrlOf,
+  PR_LINK, redactSecrets, resolvePrHost, webUrlOf,
 } from '@aidev/contracts';
 import type { GhClient } from './gh.ts';
-import { ghQuery, PR_LINK } from './gh-query.ts';
+import { ghQuery } from './gh-query.ts';
 import { AUTHOR, type Author, PR_FEEDBACK_FIELDS, type PullRequest, readingOf } from './pr-read.ts';
 
 const HEAD = `number title isDraft isCrossRepository ${AUTHOR}`;

@@ -6,7 +6,7 @@ import type {
   StepGatewayAt, StepGateways, TeamConstraints,
   BudgetSettings, QueueReason, TrustCommand, Workflow, WorkflowSource, WorkspacePin,
 } from '@aidev/contracts';
-import type { GuardHost, GuardScriptHost, GuardTrust, ShellInspector, SnapshotGuard } from '../guard/index.ts';
+import type { GuardHost, GuardScriptHost, GuardTrust, ShellInspector, SnapshotGuard } from '@aidev/guard';
 import type { ProviderRegistry } from '../provider-registry.ts';
 import type { AttachmentPort } from '../runner/attachment-port.ts';
 import type { FindingsPort } from '../runner/findings.ts';

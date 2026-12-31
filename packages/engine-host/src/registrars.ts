@@ -4,7 +4,7 @@ import path from 'node:path';
 import { createRepoInspector, type GhLoginReader } from '@aidev/adapter-git';
 import { API_VERSION } from '@aidev/contracts';
 import {
-  type HandlerRegistrar, type KernelRouter, registerBudgetHandlers, registerChatHandlers, registerGuardHandlers,
+  type HandlerRegistrar, type KernelRouter, registerBudgetHandlers, registerChatHandlers,
   registerRecoverHandlers, registerRunnerHandlers, registerSchedulerHandlers, registerSessionHandlers,
 } from '@aidev/kernel';
 import { type AgentServices, implementerChainCheck, type ProjectAgentConfig, registerAgentsHandlers, registerRolesHandlers } from '@aidev/service-agents';
@@ -227,7 +227,7 @@ export function handlerRegistrars(deps: RegistrarDeps): readonly HandlerRegistra
   return [
     registerAppHandlers,
     registerSessionHandlers, registerSchedulerHandlers, registerRunnerHandlers, registerBudgetHandlers,
-    registerRecoverHandlers, registerGuardHandlers, registerChatHandlers, registerChatListHandlers,
+    registerRecoverHandlers, registerChatHandlers, registerChatListHandlers,
     project, ...diskUsage, ...attachments, settings, agents, diag,
     tree, catalog, ...libraryRegistrars(deps, agentConfig, appVersion), ...trustRegistrars(deps), registerFindingsHandlers, registerReviewHandlers,
     // Hàng / thẻ "Cần bạn" (T-09-07, T-09-13): chỉ đọc DB. `session.steps` / `memoryUsage` / `audit.list` / `usage.report` /

@@ -113,6 +113,20 @@ module.exports = {
       to: { path: '^packages/services/' },
     },
     {
+      name: 'guard-event-log-only-contracts',
+      comment: 'ADR-038 §B1: gói tách từ lõi nằm dưới lõi, chỉ import contracts, không import nhau, kể cả test.',
+      severity: 'error',
+      from: { path: '^packages/(guard|event-log)/' },
+      to: { path: '^(packages|apps)/', pathNot: '^packages/($1|contracts)/' },
+    },
+    {
+      name: 'guard-event-log-via-kernel',
+      comment: 'ADR-038 §B1: chỉ lõi import thẳng gói tách từ nó; nơi khác lấy qua @aidev/kernel.',
+      severity: 'error',
+      from: { pathNot: '^packages/(kernel|guard|event-log)/' },
+      to: { path: '^packages/(guard|event-log)/' },
+    },
+    {
       name: 'services-no-upper',
       comment: 'ADR-013 §3: package dịch vụ không import steps / engine-host / adapter / provider / app.',
       severity: 'error',
@@ -138,10 +152,10 @@ module.exports = {
     },
     {
       name: 'kernel-testing-only-in-tests',
-      comment: 'ADR-013 bước 5: chỉ file test được import @aidev/kernel/testing (packages/kernel/test/).',
+      comment: 'ADR-013 bước 5: chỉ file test được import @aidev/kernel/testing (packages/kernel/test/); ADR-038 §B2: @aidev/event-log/testing cũng vậy.',
       severity: 'error',
       from: { pathNot: TEST },
-      to: { path: '^packages/kernel/test/' },
+      to: { path: '^packages/(kernel|event-log)/test/' },
     },
     {
       name: 'station-link-testing-only-in-tests',
@@ -284,9 +298,9 @@ module.exports = {
     },
     {
       name: 'no-http-outside-decision-jev',
-      comment: '01 §3.1, ADR-013 §3: không ai ngoài decision-jev gọi HTTP tới Jev; kernel/services/steps/contracts/station-board không dùng http(s).',
+      comment: '01 §3.1, ADR-013 §3: không ai ngoài decision-jev gọi HTTP tới Jev; kernel/guard/event-log/services/steps/contracts/station-board không dùng http(s).',
       severity: 'error',
-      from: { path: '^packages/(contracts|kernel|services|station-board|steps)/', pathNot: '^packages/services/station-link/' },
+      from: { path: '^packages/(contracts|event-log|guard|kernel|services|station-board|steps)/', pathNot: '^packages/services/station-link/' },
       to: { dependencyTypes: ['core'], path: '^(node:)?(http|https|http2|net|tls)$' },
     },
     {
@@ -300,10 +314,10 @@ module.exports = {
     // raiseBudget ở budget) do scripts/decision-static.ts kiểm; ca vi phạm ở scripts/test/decision-static.test.ts.
     {
       name: 'decider-only-ledger',
-      comment: 'INV-15, AC-14-10: kernel/decider chỉ dùng budget (đếm lượt), events, services, newId; không guard / human / runner / session.',
+      comment: 'INV-15, AC-14-10: kernel/decider chỉ dùng budget (đếm lượt), event-log, services, newId; không guard / human / runner / session.',
       severity: 'error',
       from: { path: '^packages/kernel/src/decider/' },
-      to: { path: '^packages/kernel/', pathNot: '^packages/kernel/src/(decider/|budget/index\\.ts$|events/|services\\.ts$|session/ids\\.ts$)' },
+      to: { path: '^packages/(kernel|guard)/', pathNot: '^packages/kernel/src/(decider/|budget/index\\.ts$|services\\.ts$|session/ids\\.ts$)' },
     },
     {
       name: 'steps-decide-isolated',

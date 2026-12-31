@@ -104,6 +104,17 @@ describe('service-project — cổng tạo session theo project (T-12-18)', () =
     expect(err).toMatchObject({ code: 'validation_failed', reason: 'constraints_invalid', problems: [{ file: '.aidev/guards.yaml', reason: 'invalid' }] });
   });
 
+  it.each<[string, object]>([
+    ['create.1', { create: ['node', '{title}'] }], ['create.2', { create: ['node', 'pr.mjs', '-{title}'] }], ['create.1', { create: ['node', '{base}:{branch}'] }],
+    ['create.1', { create: ['node', '--to={nhanh}'] }], ['create.0', { create: ['{title}', 'x'] }],
+    ['new_url', { host: 'other', new_url: 'http://git.example.test/new?from={branch}' }], ['new_url', { host: 'other', new_url: '{web}/new?from={nhanh}' }],
+  ])('AC-10-21, AC-10-28: pr.%s sai (%j) → không tạo được session, lỗi nêu đúng vị trí', async (at, pr) => {
+    const bad = await setup({ ...CHECKS, '.aidev/project.yaml': { schema: 'aidev/project@1', pr } });
+    expect(errorOf(await bad.gate.check({ projectId: bad.a.project.id, entry: entry(wf(AGENT)), writes: false, pin: null }))).toMatchObject({
+      code: 'validation_failed', reason: 'constraints_invalid', problems: [{ file: '.aidev/project.yaml', reason: 'invalid', message: expect.stringContaining(`pr.${at}: `) }],
+    });
+  });
+
   it('đổi base sang branch chưa có origin/<base> sau khi đã fetch base cũ → base mới chưa fetch, không chặn vì ref nhóm mất', async () => {
     const { gate, cfg, a, trust } = await setup();
     await trust(a);

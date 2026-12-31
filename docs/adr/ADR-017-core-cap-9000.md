@@ -1,5 +1,5 @@
 # ADR-017 — Trần lõi `kernel` 9 000 dòng
-Trạng thái: proposed (Owner chọn "nâng trần lên 9K" ngày 2026-12-24 trong chat Claude Code của phiên Cloud; accepted khi Owner duyệt và merge PR)      Ngày: 2026-12-24
+Trạng thái: superseded bởi [ADR-038](ADR-038-guard-event-log-split.md) (trần lõi 8 000); trước đó: proposed (Owner chọn "nâng trần lên 9K" ngày 2026-12-24 trong chat Claude Code của phiên Cloud; accepted khi Owner duyệt và merge PR)      Ngày: 2026-12-24
 
 Thay thế (supersedes): ADR-015 §1, §2 (trần lõi 7 000, mức cảnh báo 6 300). ADR-015 §3, §4 (bundle renderer 1,5 MiB, trần package
 dịch vụ) giữ nguyên. Nội dung ADR-015 không sửa, chỉ dòng trạng thái (03 §4.2).

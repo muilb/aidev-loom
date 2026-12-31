@@ -110,6 +110,14 @@ describe('service-workflow-library: workflow.validate (T-05-20)', () => {
     expect(await brief(`${HEAD}steps:\n${CHECK}  - id: pr\n    uses: git.pr\n`)).toEqual([[10, 'warning', 'pr_without_approval']]);
   });
 
+  it('AC-05-35: `pattern` sai cú pháp → lỗi ở đúng dòng của nó, vẫn trả khai báo tham số', async () => {
+    const yaml = `${HEAD}params:\n  phieu:\n    type: string\n    required: true\n    pattern: '^KH-([0-9]+$'\nsteps:\n${AGENT}`;
+    const r = await run(yaml);
+    const line = yaml.split('\n').findIndex((l) => l.includes('pattern:')) + 1;
+    expect(r.issues.map((i) => [i.line, i.severity, i.code])).toEqual([[line, 'error', 'bad_pattern']]);
+    expect(r.params).toHaveProperty('phieu.pattern', '^KH-([0-9]+$');
+  });
+
   it('AC-05-06: cùng một file, lúc nạp và lúc kiểm cho cùng tập lỗi', async () => {
     const files = [
       `${HEAD}steps:\n${AGENT}`, `${HEAD}steps:\n${AGENT}  - id: test\n    uses: chek\n`, `${HEAD}policy: x\nsteps:\n${AGENT}`,

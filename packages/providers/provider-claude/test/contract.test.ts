@@ -296,6 +296,20 @@ describe('provider-claude — riêng', () => {
     expect(spy.lastOptions()?.tools).toEqual([]);
   });
 
+  it('AC-06-23: cùng vai trò, khác thư mục và khác memory → systemPrompt và danh sách tool giống hệt; phần khác chỉ ở message đầu', async () => {
+    const { spy, provider } = claude(loadFixture('basic', CWD));
+    const sent = async (cwd: string, memory: string) => {
+      await runTurn(provider, harness.input({ cwd: path.resolve(cwd), prompt: `sửa lỗi\n${memory}`, systemAppend: 'vai trò', profile: 'workspace-write' }));
+      const { systemPrompt, tools, allowedTools, cwd: at } = spy.lastOptions() ?? {};
+      return { at, fixed: JSON.stringify({ systemPrompt, tools, allowedTools }) };
+    };
+    const [a, b] = [await sent('cay-mot', 'NHỚ MỘT'), await sent('cay-hai', 'NHỚ HAI')];
+    expect(a.at).not.toBe(b.at);
+    expect(a.fixed).toBe(b.fixed);
+    expect(a.fixed).toContain('"excludeDynamicSections":true,"append":"vai trò"');
+    for (const own of ['cay-mot', 'NHỚ']) expect(a.fixed).not.toContain(own);
+  });
+
   it('T-06-47 (F06 R17, H8): configDir → CLAUDE_CONFIG_DIR riêng, đăng nhập đọc ở thư mục của dev, tắt auto-memory', async () => {
     const root = fs.mkdtempSync(path.join(FIXTURE_DIR, '..', 'tmp-cfg-'));
     try {

@@ -105,6 +105,21 @@ describe('service-project — project.register (F12 R1)', () => {
     expect(repo.fetches).toEqual([]);
   });
 
+  it('T-12-69: tên branch quá 255 ký tự → coi như không có, không fetch; danh sách project vẫn đọc được. Đúng 255 thì dùng được', async () => {
+    setup();
+    const [long, most] = ['x'.repeat(256), 'y'.repeat(255)];
+    repo.add(ROOT, { remoteDefaultBranch: long, headBranch: 'dev' });
+    const out = await env.call('project.register', { path: ROOT });
+    expect([out.warnings, out.project.baseBranch, repo.fetches]).toEqual([['no_remote_default_branch'], 'dev', []]);
+    const other = path.resolve('D:/repos/khác');
+    repo.add(other, { remoteDefaultBranch: long, headBranch: long });
+    expect((await env.call('project.register', { path: other })).project.baseBranch).toBeNull();
+    const third = path.resolve('D:/repos/ba');
+    repo.add(third, { remoteDefaultBranch: most });
+    expect((await env.call('project.register', { path: third })).project.baseBranch).toBe(most);
+    expect((await env.call('projects.list', {})).items).toHaveLength(3);
+  });
+
   it('trùng đường dẫn (khác hoa thường, có \\ cuối) → conflict duplicate', async () => {
     setup();
     repo.add(ROOT);

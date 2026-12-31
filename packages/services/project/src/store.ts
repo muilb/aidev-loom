@@ -4,6 +4,7 @@ import { randomBytes } from 'node:crypto';
 import path from 'node:path';
 import { type Db, DEFAULT_PROJECT_SETTINGS, type Project, type ProjectHealth, type ProjectSettingsV2, type TrustCommand, type WorkflowTrustFile } from '@aidev/contracts';
 import type { ConfigHealth, TeamProjectRef } from '@aidev/service-config';
+import { fitProject } from './fit.ts';
 import type { GitIdentity } from './repo-port.ts';
 import { parseProjectSettings } from './settings.ts';
 import type { ProjectTrustReview, TeamUnreadable } from './trust-read.ts';
@@ -169,10 +170,10 @@ export function healthOf(row: ProjectRow): ProjectHealth {
   const m = row.meta;
   return {
     trustRequired: trustOf(row).state === 'needs_retrust',
-    requiresUpdate: m.configHealth?.requiresUpdate ?? false,
+    requiresUpdate: m.configHealth?.requiresUpdate === true,
     fetchStale: m.remote !== null && m.baseBranch !== null && (m.lastFetchAt === null || m.fetchedBase !== m.baseBranch || m.fetchFailedAt !== null || m.configHealth?.teamRefMissing === true),
     identityMissing: m.identity === null,
-    teamConfigDiffers: m.configHealth?.teamConfigDiffers ?? false,
+    teamConfigDiffers: m.configHealth?.teamConfigDiffers === true,
   };
 }
 
@@ -185,7 +186,7 @@ export function trustOf(row: ProjectRow): Project['trust'] {
 
 export function toProject(row: ProjectRow): Project {
   const m = row.meta;
-  return {
+  return fitProject({
     id: row.id,
     name: row.name,
     path: row.path,
@@ -197,7 +198,7 @@ export function toProject(row: ProjectRow): Project {
     trust: trustOf(row),
     health: healthOf(row),
     settings: structuredClone(m.settings),
-  };
+  });
 }
 
 /**

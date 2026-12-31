@@ -1,8 +1,8 @@
 // Đăng một bản review lên PR và tìm lại bản đã đăng, qua `gh` của người bấm (F10 R21–R23; ADR-036; T-10-64). Chỉ gửi loại bình luận thường: không
 // duyệt, không yêu cầu sửa. Mỗi lần gọi gửi đúng một lệnh và không tự gửi lại; việc chống đăng hai lần ở `service-pr-review`.
-import { PR_STATES, type PrReadError, type PrReviewPost, type ProcessResult, prReviewMarkerId, redactSecrets } from '@aidev/contracts';
+import { PR_LINK, PR_STATES, type PrReadError, type PrReviewPost, type ProcessResult, prReviewMarkerId, redactSecrets } from '@aidev/contracts';
 import { type GhClient, ghOk } from './gh.ts';
-import { ghQuery, PR_LINK } from './gh-query.ts';
+import { ghQuery } from './gh-query.ts';
 import { NETWORK_TIMEOUT_MS } from './git.ts';
 
 const COMMITS = 100;

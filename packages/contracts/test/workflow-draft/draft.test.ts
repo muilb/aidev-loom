@@ -71,6 +71,16 @@ describe('aiDraftProblems', () => {
     const w = flow([code(), { ...check, ...onCheck }, { ...approval, ...(sure ? onPr : {}) }, { ...pr, ...onPr }], { params: { kiem: { type: 'boolean', default: true } } });
     expect(codes(w).some(([c]) => c === 'ai_pr_without_check')).toBe(!sure);
   });
+
+  it.each<[string, object, object, boolean]>([
+    ['bước duyệt chỉ chạy khi có tham số', { when: 'params.kiem' }, {}, false],
+    ['bước duyệt chỉ chạy theo kết quả bước khác', { when: 'steps.test.status == failed' }, {}, false],
+    ['bước duyệt bị từ chối vẫn đi tiếp', { on_fail: 'continue' }, {}, false],
+    ['git.pr tự đòi bước duyệt đạt', { when: 'params.kiem', on_fail: 'continue' }, { when: 'steps.duyet.status == passed' }, true],
+  ])('AC-05-21: %s → chắc đã được duyệt: %4$s', (_, onApproval, onPr, sure) => {
+    const w = flow([code(), check, { ...approval, ...onApproval }, { ...pr, ...onPr }], { params: { kiem: { type: 'boolean', default: true } } });
+    expect(codes(w)).toEqual(sure ? [] : [['ai_pr_without_approval', 'steps.3.uses']]);
+  });
 });
 
 it('workflowGrants: đọc từ YAML bước nào sửa code, tạo PR, dừng chờ người, và mỗi file prompt một lần', () => {

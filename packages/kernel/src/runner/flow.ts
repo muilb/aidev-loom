@@ -5,7 +5,7 @@ import {
   SESSION_FAIL_REASONS, evalWhen, isAgentStep, parseWhen, type SessionFailReason, type StepRunReason, type WorkflowStep,
 } from '@aidev/contracts';
 import { emitBudgetExceeded } from '../budget/index.ts';
-import type { Emit } from '../events/index.ts';
+import type { Emit } from '@aidev/event-log';
 import type { KernelServices } from '../services.ts';
 import { requireSessionRow, type SessionRow } from '../session/repo.ts';
 import type { KernelRuntime } from '../session/runtime.ts';
@@ -217,7 +217,10 @@ function acceptDismissed(s: Settle): Settle {
   };
 }
 
-const ranFully = (s: Settle, r: FailedResult): boolean => !INCOMPLETE.has(r.reason) && (s.step.fail_when === undefined || selfFailed(s, r));
+/** Reviewer lỗi giữa chừng (quá giờ, mất mạng) cũng là `step_failed`, nhưng bước không có output: chưa xem xong nên chưa nói gì về finding cũ (F07 R3). */
+const cutReview = (s: Settle, r: FailedResult): boolean => s.step.uses === 'review' && r.output === undefined;
+
+const ranFully = (s: Settle, r: FailedResult): boolean => !INCOMPLETE.has(r.reason) && !cutReview(s, r) && (s.step.fail_when === undefined || selfFailed(s, r));
 
 /** Kết quả bước thường (trong transaction của người gọi); trả `true` nếu runner chạy tiếp. */
 export function settleStep(services: KernelServices, emit: Emit, settle: Settle): boolean {

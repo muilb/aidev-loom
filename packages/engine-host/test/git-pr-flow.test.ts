@@ -21,6 +21,7 @@ import { tempHome } from './helpers.ts';
 
 const RING: AuditKeyring = { activeKeyId: 'k1', keys: [{ id: 'k1', keyHex: randomBytes(32).toString('hex') }] };
 const PR_URL = 'https://github.example/o/r/pull/9';
+const FAKE_CHAIN = { chain: [{ provider: 'fake', model: 'fake-large' }] };
 const engines: Engine[] = [];
 afterEach(() => engines.splice(0).forEach((e) => e.close()));
 
@@ -62,11 +63,13 @@ interface ProjectOpts {
   originUrl?: string;
   /** File `pr.mjs` commit cùng project, làm công cụ tạo PR giả. */
   prScript?: string;
+  /** Workflow có bước `review` thay cho `check`, project chưa được tin cậy. */
+  untrusted?: boolean;
 }
 
 /** Project (clone của remote bare khi `remote`) có `checks.yaml` với check `unit` chạy `git --version`. */
 function project(remote: boolean, o: ProjectOpts = {}): { repo: string; bare: string | null; root: string } {
-  const { root: own, originUrl: _url, ...content } = o;
+  const { root: own, originUrl: _url, untrusted: _untrusted, ...content } = o;
   const build = (home: string): void => buildProject(home, remote, content);
   // Thư mục gốc do ca chọn (đường dẫn đặc biệt): dựng thẳng ở đó.
   const root = own ?? fixture('aidev pr ', [remote, content.lfs === true, content.checkScript ?? null, content.pr ?? null, content.prScript ?? null], build);
@@ -119,7 +122,7 @@ const done = (input: AgentRunInput, text: string): FakeStep[] => {
     { type: 'text', text },
     { type: 'usage', scope: 'call', input: 10, output: 5, cacheRead: 0, cacheWrite: 0 },
     { type: 'usage', scope: 'session_total', input: 10, output: 5, cacheRead: 0, cacheWrite: 0 },
-    { type: 'done', sdkSessionId: input.resumeSessionId ?? 'fake-session', finalText: text },
+    { type: 'done', sdkSessionId: input.resumeSessionId ?? 'fake-session', finalText: text, ...(input.outputSchema && { structured: { verdict: 'pass', findings: [] } }) },
   ];
   return events.map((event) => ({ kind: 'event', event }));
 };
@@ -151,7 +154,7 @@ async function bootEngine(o: BootOpts) {
   if (!real) throw new Error('không có git');
   const fake = fakeGh();
   const wfDir = tempHome('aidev wf ');
-  fs.writeFileSync(path.join(wfDir, 'e2e-pr.yaml'), WORKFLOW);
+  fs.writeFileSync(path.join(wfDir, 'e2e-pr.yaml'), o.untrusted ? WORKFLOW.replace('uses: check\n    with: { checks: [unit] }', 'uses: review\n    with: { diversity: none }') : WORKFLOW);
   const queue: AgentFn[] = [];
   const providers = createProviderRegistry();
   let engine: Engine | null = null;
@@ -168,15 +171,14 @@ async function bootEngine(o: BootOpts) {
   let seq = 0;
   const call = async (kind: 'query' | 'command', name: string, input: unknown) =>
     (await eng.dispatch({ apiVersion: 1, id: `c${seq++}`, kind, name, input } as never)) as { ok: boolean; output?: unknown; error?: unknown };
-  expect(await call('command', 'settings.update', { agents: { roles: { implementer: { chain: [{ provider: 'fake', model: 'fake-large' }] } } } })).toMatchObject({ ok: true });
+  expect(await call('command', 'settings.update', { agents: { roles: { implementer: FAKE_CHAIN, reviewer: FAKE_CHAIN } } })).toMatchObject({ ok: true });
   const reg = (await call('command', 'project.register', { path: o.registerPath ? o.registerPath(p.repo) : p.repo })) as {
     ok: boolean; output: { project: { id: string }; trust: { configSha: string; commandsHash: string } }; error?: unknown;
   };
   expect(reg.error).toBeUndefined();
   const projectId = reg.output.project.id;
   const { configSha, commandsHash } = reg.output.trust;
-  const trusted = await call('command', 'project.trust', { projectId, configSha, commandsHash });
-  expect(trusted.error).toBeUndefined();
+  if (!o.untrusted) expect((await call('command', 'project.trust', { projectId, configSha, commandsHash })).error).toBeUndefined();
   const remoteRef = (branch: string) => (p.bare ? git(p.root, 'ls-remote', p.bare, `refs/heads/${branch}`).split(/\s+/)[0] ?? '' : '');
   const start = async (agent: AgentFn, request = 'sửa a') => {
     queue.push(agent);
@@ -386,6 +388,28 @@ console.log('${MR_URL}');
     expect(log.body).toContain('Nguồn gốc (aidev)');
     expect(log.left).toBe(false);
     expect(fs.existsSync(log.file)).toBe(false);
+    expect(s.gh.some((c) => c.args[0] === 'pr')).toBe(false);
+  }, 60_000);
+
+  it.each<[string, Partial<BootOpts>, string]>([
+    ['lệnh exit 1', { prScript: 'process.exit(1);\n' }, 'command_failed'],
+    ['lệnh không in link', { prScript: "console.log('xong');\n" }, 'command_no_url'],
+    ['project chưa tin cậy, workflow không có `check`', { untrusted: true }, 'untrusted_command'],
+  ])('AC-10-25, AC-10-26, INV-21: %s → bước vẫn đạt, branch đã đẩy, link kèm lý do', async (_name, over, fallbackReason) => {
+    const s = await boot((cwd) => write(cwd, 'a.ts', 'export const a = 2;\n'), { ...COMMAND, ...over });
+    expect(await s.waitState(SUCCEEDED_OR_END)).toMatchObject({ state: 'succeeded' });
+    const pushedSha = git(s.ws().path, 'rev-parse', 'HEAD');
+    expect(JSON.parse(s.run('pr')?.out ?? '{}')).toMatchObject({ kind: 'compare', fallbackReason, pushedSha, url: expect.stringContaining('https://git.example.test/team/app/-/merge_requests/new?') });
+    expect(s.remoteRef(s.ws().branch)).toBe(pushedSha);
+    expect(fs.existsSync(path.join(s.ws().path, 'pr-log.json'))).toBe(false);
+    expect(s.gh.some((c) => c.args[0] === 'pr')).toBe(false);
+  }, 60_000);
+
+  it.each([['khai `pr.host: bitbucket`', '{ host: bitbucket }'], ['không khai `pr`', undefined]])('AC-10-27: remote Bitbucket, %s → link mở trang tạo PR của Bitbucket, không gọi gh', async (_name, pr) => {
+    const s = await boot((cwd) => write(cwd, 'a.ts', 'export const a = 2;\n'), { remote: true, originUrl: 'git@bitbucket.org:team/app.git', ...(pr && { pr }) });
+    expect(await s.waitState(SUCCEEDED_OR_END)).toMatchObject({ state: 'succeeded' });
+    const url = `https://bitbucket.org/team/app/pull-requests/new?source=${encodeURIComponent(s.ws().branch)}&dest=main`;
+    expect(JSON.parse(s.run('pr')?.out ?? '{}')).toMatchObject({ kind: 'compare', url });
     expect(s.gh.some((c) => c.args[0] === 'pr')).toBe(false);
   }, 60_000);
 

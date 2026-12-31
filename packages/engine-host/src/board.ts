@@ -1,6 +1,6 @@
 // Nối cổng của engine vào `service-board` (F17, plan §3): cài đặt trạm và khoá máy do main cất.
-import { samePr, withRefView } from '@aidev/adapter-git';
-import { API_VERSION, ApiFailure, type ApiName, apiError, type ApiOutput, type ApiParsedInput, type PrContinues, DEFAULT_BOARD_SETTINGS, type ExpectedWorkflow, type Workflow } from '@aidev/contracts';
+import { withRefView } from '@aidev/adapter-git';
+import { API_VERSION, ApiFailure, type ApiName, apiError, type ApiOutput, type ApiParsedInput, DEFAULT_BOARD_SETTINGS, type ExpectedWorkflow, type PrContinues, samePr, type Workflow } from '@aidev/contracts';
 import { forkSession, type HandlerRegistrar, runtimeOf } from '@aidev/kernel';
 import { type BoardDeps, registerBoardHandlers, type ReworkPort, type SessionPort } from '@aidev/service-board';
 import { createPrStore } from '@aidev/service-pr-feedback';
