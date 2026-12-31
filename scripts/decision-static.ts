@@ -84,9 +84,9 @@ const SURFACES: Readonly<Record<string, readonly string[]>> = {
 
 /** API duy nhất `service-decisions` được đăng ký. */
 const API_NAMES = ['decisions.list', 'decisions.get', 'decisions.status', 'decision.test'];
-/** Nơi duy nhất gọi `DecisionGateway.ask`: bước `decide` và chỗ gọi `approval.scope_drift` của thẻ duyệt (F14 R13). */
+/** Nơi duy nhất gọi `DecisionGateway.ask`: bước `decide`, chỗ gọi `approval.scope_drift` của thẻ duyệt (F14 R13), và hai điểm `review.*` của bước `review` (F07 R5, R9). */
 const ASK = `${C}/decide.ts#DecisionGateway.ask`;
-const ASK_CALLERS = ['packages/steps/src/decide/index.ts', 'packages/steps/src/approval/index.ts'];
+const ASK_CALLERS = ['packages/steps/src/decide/index.ts', 'packages/steps/src/approval/index.ts', 'packages/steps/src/review/ask-yes.ts'];
 
 const posix = (p: string): string => p.replaceAll('\\', '/');
 
@@ -247,6 +247,7 @@ export const DECISIONS_TABLE_FILES: Readonly<Record<string, string>> = {
   'packages/engine-host/src/decision-store.ts': 'memo của đúng câu hỏi đó, bản ghi leo thang theo id, dọn file state',
   'packages/engine-host/src/decide-outcome.ts': 'chỉ dòng `source: human` của thẻ `decision`',
   'packages/services/decisions/src/handlers.ts': 'API xem lịch sử / thống kê',
+  'packages/services/findings/src/lifecycle.ts': 'chỉ điểm `review.finding_resolved`, để đánh dấu tạm `marked_resolved` (F07 R9)',
   'packages/services/findings/src/query.ts': 'chỉ điểm `review.finding_resolved`, để hiển thị',
   'packages/services/session-views/src/steps.ts': 'chỉ bước `decide`, để hiển thị',
   'packages/services/views/src/usage-report.ts': 'đếm lượt và token, không đọc nhãn',

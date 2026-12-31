@@ -86,7 +86,7 @@ describe('INV-15 — AC-14-10: code quyết định Jev không tham chiếu API 
     found = checkAuthority(root, createStaticProgram(root, overlay, program));
   }, 120_000);
 
-  it('AC-14-10, INV-15: kernel/decider, service-decisions, steps/decide chỉ dùng API trong danh sách cho phép; chỉ hai bước được hỏi Jev', () => {
+  it('AC-14-10, INV-15: kernel/decider, service-decisions, steps/decide chỉ dùng API trong danh sách cho phép; chỉ bước decide, approval, review được hỏi Jev', () => {
     expect(checkAuthority(root, program).map(line)).toEqual([]);
   }, 60_000);
 
