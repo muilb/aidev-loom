@@ -108,7 +108,7 @@ Quy tắc ADR (bài học 188 quyết định cộng dồn của PoC):
 | Typecheck | `tsc --noEmit` (strict) | 0 lỗi |
 | Lint | ESLint | 0 lỗi; `max-lines` 400/file, 80/hàm |
 | Kiến trúc | dependency-cruiser | Quy tắc 01 §3.1 |
-| Unit + contract + kịch bản | Vitest | 100 % pass, coverage `kernel` ≥ 85 % dòng và các package `packages/services/*` (tính gộp) ≥ 85 % dòng |
+| Unit + contract + kịch bản | Vitest | 100 % pass, coverage `kernel` ≥ 85 % dòng, `guard` ≥ 85 % dòng (ADR-038) và các package `packages/services/*` (tính gộp) ≥ 85 % dòng |
 | E2E | Playwright `_electron` trên bản đóng gói `--dir` (fuse inspect bật) + smoke test bản phát hành (ADR-008) | Pass trên Windows (runner `windows-latest`) |
 | Truy vết | `trace-check` | AC `approved` đều có test, hoặc biên bản thử tay (§2) |
 | Kích thước | script | LOC từng package ≤ ngân sách (01 §3.2, ADR-013); bundle renderer ≤ 2,25 MiB (ADR-028) |
@@ -151,7 +151,7 @@ chạy trong `nightly.yml`, vì thời gian đo trên runner chung không ổn �
 - **`ideas.md`**: mọi ý tưởng mới ghi ở đây (1 dòng + lý do). Chỉ được đưa vào phase sau ở buổi review phase.
 - **Ngân sách thay đổi**: mỗi phase tối đa 3 change request với spec đã `approved`. Vượt → dời sang phase sau.
 - **WIP**: tối đa 2 feature đang `in_progress` cùng lúc. Ngoại lệ Phase 1: 7 feature của walking skeleton (F16, F01, F02, F03, F04, F06 phần Phase 1, F12) tính là **một** mục WIP, chạy song song theo kế hoạch Phase 1; ghi là change request 1/3 của Phase 1.
-- **Chỉ số sức khỏe** (CI in ra mỗi PR, review phase xem xu hướng): LOC lõi `kernel` và từng package dịch vụ, file lớn nhất, số ADR, số AC chưa có test, thời gian CI, số test bị cách ly.
+- **Chỉ số sức khỏe** (CI in ra mỗi PR, review phase xem xu hướng): LOC lõi `kernel`, `guard` và từng package dịch vụ, file lớn nhất, số ADR, số AC chưa có test, thời gian CI, số test bị cách ly.
 
 ## 7. Vai trò
 
@@ -201,9 +201,9 @@ Do `scripts/risk-level` tính **từ diff** (đường dẫn + chỉ số), khô
 |---|---|---|
 | 0 | `docs/` (trừ README, 01, 02, 03 và ADR), chuỗi i18n, chỉ thêm test, component UI không có logic | Task review (§11.4) → merge khi CI xanh |
 | 1 | Code feature ở `steps/`, `ui/`, `adapters/` không thuộc danh sách mức 2, `workflows/` built-in, `packages/services/views/` và `packages/services/session-views/` (read model, ADR-013, ADR-035) | Task review (§11.4) → merge khi CI xanh; Owner xem lại sau ≤ 48 giờ, revert được |
-| 2 | `contracts/`, `kernel/`, `packages/services/*` (trừ `views/` và `session-views/`; riêng `session-views/src/git-config-failure.ts` là mức 2, ADR-035), `apps/station`, `station-board` (F17), `adapters/isolation`, `adapters/process`, guard, policy, `providers/*`, migration DB, INV / NFR, README, 01, 02, 03, ADR, cấu hình CI, `scripts/risk-level`, CODEOWNERS, branch protection, cấu hình Approver | **Chỉ Owner** |
+| 2 | `contracts/`, `kernel/`, `packages/guard` (ADR-038), `packages/services/*` (trừ `views/` và `session-views/`; riêng `session-views/src/git-config-failure.ts` là mức 2, ADR-035), `apps/station`, `station-board` (F17), `adapters/isolation`, `adapters/process`, guard, policy, `providers/*`, migration DB, INV / NFR, README, 01, 02, 03, ADR, cấu hình CI, `scripts/risk-level`, CODEOWNERS, branch protection, cấu hình Approver | **Chỉ Owner** |
 
-Tự nâng lên mức 2 khi: diff > 400 dòng; xoá test hoặc thêm skip; coverage `kernel` hoặc một package dịch vụ giảm; thêm file thực thi; Approver hoặc reviewer báo finding mức major; PR không gắn được với một task `T-xx-yy`. Ngoại lệ của điều cuối: PR chỉ đổi file kế hoạch hoặc biên bản (file `.md`, kể cả đường dẫn cũ khi đổi tên) dưới `docs/plans/` và không nhắm `main` thì không cần mã task (Owner 2026-12-28). Script hay file khác dưới `docs/plans/` vẫn cần mã task. Đặc tả, `tasks.md` dưới `docs/v2/` và mọi PR vào `main` vẫn theo luật cũ.
+Tự nâng lên mức 2 khi: diff > 400 dòng; xoá test hoặc thêm skip; coverage `kernel`, `guard` hoặc một package dịch vụ giảm; thêm file thực thi; Approver hoặc reviewer báo finding mức major; PR không gắn được với một task `T-xx-yy`. Ngoại lệ của điều cuối: PR chỉ đổi file kế hoạch hoặc biên bản (file `.md`, kể cả đường dẫn cũ khi đổi tên) dưới `docs/plans/` và không nhắm `main` thì không cần mã task (Owner 2026-12-28). Script hay file khác dưới `docs/plans/` vẫn cần mã task. Đặc tả, `tasks.md` dưới `docs/v2/` và mọi PR vào `main` vẫn theo luật cũ.
 
 Job `risk-level` trong `ci.yml` tính mức trên mỗi PR (biết cả nhánh đích qua `--base`) và gắn nhãn `risk:0` / `risk:1` / `risk:2`. PR có tiêu đề không chứa mã `T-xx-yy`, như PR của việc ngoài `tasks.md` (ảnh chuẩn — kế hoạch Phase 2 §10.2), vì vậy là mức 2, trừ PR chỉ đổi file `.md` kế hoạch hoặc biên bản (kết quả demo, biên bản phase) dưới `docs/plans/` không vào `main`.
 

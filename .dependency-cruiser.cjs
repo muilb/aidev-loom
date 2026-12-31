@@ -111,6 +111,20 @@ module.exports = {
       to: { path: '^packages/services/' },
     },
     {
+      name: 'guard-event-log-only-contracts',
+      comment: 'ADR-038 §B1: gói tách từ lõi nằm dưới lõi, chỉ import contracts, kể cả test.',
+      severity: 'error',
+      from: { path: '^packages/guard/' },
+      to: { path: '^(packages|apps)/', pathNot: '^packages/(guard|contracts)/' },
+    },
+    {
+      name: 'guard-event-log-via-kernel',
+      comment: 'ADR-038 §B1: chỉ lõi import thẳng gói tách từ nó; nơi khác lấy qua @aidev/kernel.',
+      severity: 'error',
+      from: { pathNot: '^packages/(kernel|guard)/' },
+      to: { path: '^packages/guard/' },
+    },
+    {
       name: 'services-no-upper',
       comment: 'ADR-013 §3: package dịch vụ không import steps / engine-host / adapter / provider / app.',
       severity: 'error',
@@ -282,9 +296,9 @@ module.exports = {
     },
     {
       name: 'no-http-outside-decision-jev',
-      comment: '01 §3.1, ADR-013 §3: không ai ngoài decision-jev gọi HTTP tới Jev; kernel/services/steps/contracts/station-board không dùng http(s).',
+      comment: '01 §3.1, ADR-013 §3: không ai ngoài decision-jev gọi HTTP tới Jev; kernel/guard/services/steps/contracts/station-board không dùng http(s).',
       severity: 'error',
-      from: { path: '^packages/(contracts|kernel|services|station-board|steps)/', pathNot: '^packages/services/station-link/' },
+      from: { path: '^packages/(contracts|guard|kernel|services|station-board|steps)/', pathNot: '^packages/services/station-link/' },
       to: { dependencyTypes: ['core'], path: '^(node:)?(http|https|http2|net|tls)$' },
     },
     {
@@ -301,7 +315,7 @@ module.exports = {
       comment: 'INV-15, AC-14-10: kernel/decider chỉ dùng budget (đếm lượt), events, services, newId; không guard / human / runner / session.',
       severity: 'error',
       from: { path: '^packages/kernel/src/decider/' },
-      to: { path: '^packages/kernel/', pathNot: '^packages/kernel/src/(decider/|budget/index\\.ts$|events/|services\\.ts$|session/ids\\.ts$)' },
+      to: { path: '^packages/(kernel|guard)/', pathNot: '^packages/kernel/src/(decider/|budget/index\\.ts$|events/|services\\.ts$|session/ids\\.ts$)' },
     },
     {
       name: 'steps-decide-isolated',

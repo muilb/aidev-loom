@@ -192,7 +192,7 @@ function checkCast(s: Scan, g: Group, n: ts.AsExpression | ts.TypeAssertion): vo
   const t = s.checker.getTypeAtLocation(n.expression);
   for (const d of (t.aliasSymbol ?? t.getSymbol())?.declarations ?? []) {
     const key = s.keyOf(d, (t.aliasSymbol ?? t.getSymbol())?.name ?? '');
-    if (/^packages\/(kernel\/|contracts\/src\/(step|store)\.ts)/.test(key) && !g.files.test(key)) s.add(n, 'cast', key);
+    if (/^packages\/(kernel\/|guard\/|contracts\/src\/(step|store)\.ts)/.test(key) && !g.files.test(key)) s.add(n, 'cast', key);
   }
 }
 

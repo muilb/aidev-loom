@@ -1,9 +1,9 @@
 // T-06-28: rule deny của provider (02 §7.3 bước 2 lớp 1, ADR-002 lớp b) sinh từ cùng bảng nhạy cảm với hook.
 import { describe, expect, it } from 'vitest';
-import { createDenyRules, type GuardHost } from '../src/guard/index.ts';
-import { AIDEV_SIBLING_CAP, buildDenyRules, toRulePath, type DenyRuleHost } from '../src/guard/deny-rules.ts';
-import { pathKey } from '../src/guard/paths.ts';
-import { buildSensitiveSet, sensitiveName, sensitiveRepoPath, SENSITIVE_ENTRIES, SENSITIVE_NAME_GLOBS, type SensitiveRoots } from '../src/guard/sensitive.ts';
+import { createDenyRules, type GuardHost } from '../src/index.ts';
+import { AIDEV_SIBLING_CAP, buildDenyRules, toRulePath, type DenyRuleHost } from '../src/deny-rules.ts';
+import { pathKey } from '../src/paths.ts';
+import { buildSensitiveSet, sensitiveName, sensitiveRepoPath, SENSITIVE_ENTRIES, SENSITIVE_NAME_GLOBS, type SensitiveRoots } from '../src/sensitive.ts';
 
 const roots: SensitiveRoots = {
   home: 'C:\\Users\\dev',

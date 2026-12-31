@@ -1,6 +1,6 @@
 // T-06-04: chuẩn hoá đường dẫn của kernel/guard (mang từ spike S2) — nền của AC-06-13 / INV-13.
 import { describe, expect, it } from 'vitest';
-import { canonicalize, globBase, isWithin, lexicalWin, pathKey, type PathEnv } from '../src/guard/paths.ts';
+import { canonicalize, globBase, isWithin, lexicalWin, pathKey, type PathEnv } from '../src/paths.ts';
 
 /** realpath giả: bảng ánh xạ tiền tố (junction, 8.3, hoa thường) + tập đường dẫn tồn tại. */
 function fakeEnv(links: Record<string, string>, existing: string[], cwd = 'C:\\wt\\repo'): PathEnv {

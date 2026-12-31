@@ -12,6 +12,7 @@
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },
   "dependencies": {
-    "@aidev/contracts": "workspace:*"
+    "@aidev/contracts": "workspace:*",
+    "@aidev/guard": "workspace:*"
   }
 }

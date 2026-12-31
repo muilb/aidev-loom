@@ -7,7 +7,7 @@ const PERF = '*.perf.test.{ts,tsx}';
 /** CI chia bộ test cho hai job (`--shard`). Mỗi phần chỉ có một nửa số đo nên không xét ngưỡng; job `gates` gộp lại rồi mới xét. */
 const ONE_SHARD = process.argv.some((a) => a.startsWith('--shard'));
 
-// 03 §5: 100 % pass, coverage `kernel` và package dịch vụ ≥ 85 % dòng (ADR-013 §5).
+// 03 §5: 100 % pass, coverage `kernel`, `guard` và package dịch vụ ≥ 85 % dòng (ADR-013 §5).
 export default defineConfig({
   test: {
     // T-15-30: `perf` chạy sau khi `unit` xong hết, từng file một, để số đo không gồm lúc chờ CPU của test khác. Vitest tự chạy
@@ -30,6 +30,7 @@ export default defineConfig({
       ...(ONE_SHARD ? {} : {
         thresholds: {
           'packages/kernel/src/**': { lines: 85 },
+          'packages/guard/src/**': { lines: 85 },
           'packages/services/*/src/**': { lines: 85 },
         },
       }),
