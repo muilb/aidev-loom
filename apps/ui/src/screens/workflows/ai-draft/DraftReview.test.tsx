@@ -179,6 +179,20 @@ describe('tham số khi chạy thử (AC-05-35)', () => {
     expect(screen.getByText('(bạn nhập)').parentElement?.textContent).toContain('Mã phiếu: KH-101');
   });
 
+  it('AC-05-35: pattern sai cú pháp thì là lỗi ở đúng dòng, nhờ AI sửa được; không hỏi giá trị và không chạy thử', async () => {
+    // Engine giả không kiểm pattern; engine thật vẫn trả `params` kèm lỗi này (`workflow-library/test/validate.test.ts`).
+    const validate = createFakeWorkflows().handlers['workflow.validate'];
+    const bad = { severity: 'error', code: 'bad_pattern', path: ['params', 'ticket', 'pattern'], line: 5, column: 1, message: '' } as const;
+    const over = { 'workflow.validate': (input: Parameters<typeof validate>[0]) => ({ ...validate(input), issues: [bad] }) };
+    const { runs, onFix } = setup({ draft: draftOf(FLOW, TICKET.replace('[0-9]+', '([0-9]+')), over });
+    const line = within(await screen.findByRole('region', { name: 'Bản nháp có 1 lỗi' })).getByRole('listitem').textContent;
+    expect(line).toMatch(/^Dòng 5: .*biểu thức/);
+    expect(screen.queryByRole('textbox', { name: /Mã phiếu/ })).toBeNull();
+    expect(runs()).toEqual([]);
+    fireEvent.click(button('Nhờ AI sửa lỗi'));
+    await waitFor(() => expect(onFix).toHaveBeenCalledWith([line]));
+  });
+
   it('AC-05-35: enum, bật/tắt bắt buộc thì chạy ngay không hỏi, kết quả hiện giá trị đã tự điền', async () => {
     const { runs } = setup({ draft: draftOf(FLOW, 'params:\n  muc: {"type":"enum","values":["nhanh","ky"],"required":true}\n  gap: {"type":"boolean","required":true}\n  nhan: {"type":"string","default":"kho"}\n') });
     await ran();
