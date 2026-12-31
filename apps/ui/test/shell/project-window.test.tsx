@@ -168,6 +168,19 @@ describe('AC-16-19: cửa sổ project chỉ có project của nó', () => {
   });
 });
 
+describe('F01 R2: nút + của thư mục project ở cửa sổ chính', () => {
+  it('hộp thoại Session mới chọn đúng project của hàng vừa bấm, không phải project đang chọn trước đó', async () => {
+    const { user } = await open(makeEngine(), { kind: 'main' });
+    for (const [name, id] of [['web-shop', WEB], ['api', API], ['web-shop', WEB]] as const) {
+      await user.click(await screen.findByRole('button', { name: `Session mới trong ${name}` }));
+      const dialog = await screen.findByRole('dialog', { name: 'Session mới' });
+      await waitFor(() => expect(within(dialog).getByRole<HTMLSelectElement>('combobox', { name: 'Project' }).value).toBe(id));
+      await user.click(within(dialog).getByRole('button', { name: 'Huỷ' }));
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    }
+  });
+});
+
 describe('F16 R23: mở project trong cửa sổ mới từ cửa sổ chính', () => {
   it('menu chuột phải và Shift+F10 của thư mục project trong cây', async () => {
     const { user } = await open(makeEngine(), { kind: 'main' });
