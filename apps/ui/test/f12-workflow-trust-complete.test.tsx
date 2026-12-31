@@ -2,7 +2,7 @@
 // T-05-13 (F12 R2d, INV-21; review #542): màn tin cậy workflow hiện MỌI trường của workflow, vì mã nội dung được tin cậy tính trên cả
 // file. `FULL` khai đủ mọi trường; test đầu so nó với schema của contracts, nên thêm trường mới vào DSL mà chưa thêm vào `FULL` là đỏ;
 // test sau đòi mọi giá trị của `FULL` có trên màn, nên trường mới mà màn chưa hiện cũng đỏ.
-import { AgentStepWithSchema, WORKFLOW_SCHEMA, WorkflowSchema, type Workflow } from '@aidev/contracts';
+import { AgentStepWithSchema, ReviewStepWithSchema, WORKFLOW_SCHEMA, WorkflowSchema, type Workflow } from '@aidev/contracts';
 import { cleanup, render } from '@testing-library/react';
 import { I18nextProvider } from 'react-i18next';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -38,6 +38,14 @@ const FULL: Workflow = {
       },
     },
     { id: 'code', uses: 'agent', with: { role: 'coder', profile: 'read-only', prompt_file: 'prompts/full.md', agent: [{ provider: 'codex', model: 'model-y', effort: 'medium' }] } },
+    {
+      id: 'soat', uses: 'review',
+      with: {
+        reviewers: [{ role: 'security-reviewer', agent: [{ provider: 'codex', model: 'model-r' }] }], parallel: true, diversity: 'provider',
+        context: [{ text: 'chữ đối chiếu' }, { files: ['docs/doi-chieu.md'] }], criteria_file: 'prompts/tieu-chi.md', memory: { level: 'standard' },
+        project_instructions: true, threshold: { max_critical: 3, max_major: 17, max_minor: 19, max_info: 23 },
+      },
+    },
     { id: 'pr', uses: 'git.pr', with: { title: 'Tiêu đề PR' } },
   ],
 };
@@ -78,13 +86,15 @@ function show(workflow: Workflow, lang: 'vi' | 'ja' = 'vi') {
 const region = (root: HTMLElement, name: string) => root.querySelector(`section[aria-label="${name}"]`)?.textContent ?? '';
 
 describe('Màn tin cậy workflow hiện đủ mọi trường (F12 R2d, INV-21)', () => {
-  it('dữ liệu test khai đủ mọi trường của schema workflow và của `with` bước agent (thêm trường vào DSL → phải thêm vào đây)', () => {
+  it('dữ liệu test khai đủ mọi trường của schema workflow và của `with` bước agent, review (thêm trường vào DSL → phải thêm vào đây)', () => {
     expect(WorkflowSchema.safeParse(FULL).error).toBeUndefined();
     const steps = FULL.steps.flatMap((s) => (s.uses === 'agent' ? [s.with] : []));
     const have = new Set(valuePaths(FULL, ['params.']).filter((p) => !p.startsWith('steps.*.with.')));
     expect(pathsOf(WorkflowSchema).filter((p) => !have.has(p))).toEqual([]);
     const withHave = new Set(steps.flatMap((w) => valuePaths(w, [])));
     expect(pathsOf(AgentStepWithSchema).filter((p) => !withHave.has(p))).toEqual([]);
+    const reviewHave = new Set(FULL.steps.flatMap((s) => (s.uses === 'review' ? valuePaths(s.with, []) : [])));
+    expect(pathsOf(ReviewStepWithSchema).filter((p) => !reviewHave.has(p))).toEqual([]);
     // Bộ duyệt schema không rỗng: thấy cả trường lồng trong union, mảng và khoá tự đặt.
     expect(pathsOf(WorkflowSchema)).toEqual(expect.arrayContaining(['policy', 'params.*.pattern', 'steps.*.on_fail.feedback', 'steps.*.timeout']));
     expect(pathsOf(AgentStepWithSchema)).toEqual(expect.arrayContaining(['memory.level', 'agent.model']));

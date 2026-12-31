@@ -27,6 +27,7 @@ with:
     - files: [docs/specs/**/spec.md]                # spec / AC / tài liệu trong repo
   criteria_file: prompts/review-criteria.md        # render template như prompt_file (02 §3.5)
   memory: { level: lean }       # tuỳ chọn, cùng dạng với bước agent (F15 R46); `off` = không dùng
+  project_instructions: false   # true → kèm quy tắc của nhóm: CLAUDE.md ở commit cấu hình (R1d)
   threshold: { max_critical: 0, max_major: 0 }     # mặc định
 on_fail: { goto: code, max_attempts: 3, feedback: findings }
 ```
@@ -52,6 +53,9 @@ on_fail: { goto: code, max_attempts: 3, feedback: findings }
   - **đối chiếu với yêu cầu và `context`**: thiếu yêu cầu / AC, làm sai, sửa ngoài phạm vi → finding, mặc định `major`; `file`, `line` được để `null` khi không gắn với dòng code nào.
 
   `criteria_file` bổ sung cho chỉ dẫn này, không thay thế nó.
+- R1d. **`project_instructions: true`**: mọi reviewer nhận quy tắc của nhóm, tức `CLAUDE.md` ở **commit cấu hình** của session, cùng đường và cùng chỗ đặt với bước `agent` (F06 R2b).
+  - Không đọc `CLAUDE.md` trong worktree. Thay đổi đang được review có sửa file này thì quy tắc gửi cho reviewer vẫn là bản cũ; phần sửa chỉ hiện trong diff như mọi file khác.
+  - Repo không có file → không thêm gì, không báo lỗi. Vắng hoặc `false` → như trước.
 
 ### 4.2 Output
 - R2. Output bắt buộc qua structured output (`outputFormat` của Claude / `outputSchema` của Codex). **Không** dò JSON trong text tự do (lỗi PoC: khối JSON đầu tiên thắng). Schema theo **tập con strict** (ADR-003): `{verdict, findings[{ref, file, line, severity, message}]}`:

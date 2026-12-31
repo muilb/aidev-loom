@@ -55,6 +55,18 @@ function setup(o: Opts = {}) {
 }
 
 describe('bước review (T-07-09)', () => {
+  it('T-07-28: project_instructions → mọi reviewer được báo kèm quy tắc của nhóm, prompt không đổi; vắng hoặc false → không', async () => {
+    const run = async (config: object) => {
+      const t = setup({ config: { reviewers: [{}, { role: 'security-reviewer' }], ...config } });
+      await t.run();
+      return t.calls;
+    };
+    const [on, off, none] = [await run({ project_instructions: true }), await run({ project_instructions: false }), await run({})];
+    expect(on.map((c) => c.projectInstructions)).toEqual([true, true]);
+    for (const c of [...off, ...none]) expect(c).not.toHaveProperty('projectInstructions');
+    expect(on.map((c) => c.prompt)).toEqual(none.map((c) => c.prompt));
+  });
+
   it('AC-07-01: một reviewer đạt → passed, output đủ; lượt chỉ đọc có schema, phiên mới, prompt có yêu cầu và diff', async () => {
     const t = setup();
     const r = await t.run();
