@@ -12,7 +12,8 @@ import { renderShellApp } from './shell/helpers.tsx';
 
 export const WEB = FAKE_PROJECT_IDS.webShop;
 
-export async function openBoard({ board = defaultFakeBoard(), lng = 'vi', ui = {} }: { board?: BoardSnapshot; lng?: 'vi' | 'ja'; ui?: UiSettingsPatch } = {}) {
+/** `shown`: chữ của một thẻ ở cột đang mở, để biết bảng đã hiện. */
+export async function openBoard({ board = defaultFakeBoard(), lng = 'vi', ui = {}, shown = 'Xuất CSV' }: { board?: BoardSnapshot; lng?: 'vi' | 'ja'; ui?: UiSettingsPatch; shown?: string } = {}) {
   const engine = createDevEngine();
   let paused = false;
   const fake = createFakeBoard({ boards: { [WEB]: board }, emit: (e) => engine.emit('board', e), onPaused: (on) => (paused = on) });
@@ -24,7 +25,7 @@ export async function openBoard({ board = defaultFakeBoard(), lng = 'vi', ui = {
   // `delay: null`: không chờ một nhịp đồng hồ giữa hai phím, trên Windows mỗi nhịp có khi tới 15 ms.
   const user = userEvent.setup({ delay: null });
   await user.keyboard('{Control>}6{/Control}');
-  await screen.findByText('Xuất CSV', undefined, { timeout: 5000 });
+  await screen.findByText(shown, undefined, { timeout: 5000 });
   const sent = (name: ApiName) => engine.calls.filter((c) => c.name === name).map((c) => c.input);
   return { engine, fake, user, sent, i18n };
 }
