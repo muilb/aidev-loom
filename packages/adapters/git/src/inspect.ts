@@ -92,9 +92,9 @@ export function createRepoInspector(o: RepoInspectorOptions) {
   const mutex = o.mutex ?? new RepoMutex();
 
   /** stdout đã trim nếu exit 0, ngược lại null (không ném). */
-  const tryOut = async (cwd: string, args: readonly string[], timeoutMs?: number): Promise<string | null> => {
+  const tryOut = async (cwd: string, args: readonly string[], timeoutMs?: number, signal?: AbortSignal): Promise<string | null> => {
     try {
-      const res = await git.run(cwd, args, { okCodes: [0, 1, 2, 128, 129], ...(timeoutMs ? { timeoutMs } : {}) });
+      const res = await git.run(cwd, args, { okCodes: [0, 1, 2, 128, 129], ...(timeoutMs ? { timeoutMs } : {}), ...(signal ? { signal } : {}) });
       return res.exitCode === 0 ? res.stdout.trim() : null;
     } catch {
       return null;
@@ -105,9 +105,9 @@ export function createRepoInspector(o: RepoInspectorOptions) {
     return identityIn((await tryOut(root, ['config', '-z', '--get-regexp', '^user\\.(name|email)$'])) ?? '');
   }
 
-  /** Hỏi `origin` branch mặc định, với hạn ngắn; không đọc `origin/HEAD` trên máy vì nó có thể đã cũ (T-12-69). */
-  const remoteDefault = async (root: string): Promise<{ reachable: boolean; branch: string | null }> =>
-    readSymref(await tryOut(root, ['ls-remote', '--symref', 'origin', 'HEAD'], o.remoteHeadTimeoutMs ?? REMOTE_HEAD_TIMEOUT_MS));
+  /** Hỏi `origin` branch mặc định, với hạn ngắn, hoặc hạn mạng thường khi hỏi ngầm; không đọc `origin/HEAD` trên máy vì nó có thể đã cũ (T-12-69). */
+  const remoteDefault = async (root: string, background?: AbortSignal): Promise<{ reachable: boolean; branch: string | null }> =>
+    readSymref(await tryOut(root, ['ls-remote', '--symref', 'origin', 'HEAD'], background ? NETWORK_TIMEOUT_MS : (o.remoteHeadTimeoutMs ?? REMOTE_HEAD_TIMEOUT_MS), background));
 
   /** Branch mặc định: `origin/HEAD` trên máy trước, không có thì theo câu trả lời của remote. Luôn hỏi remote một lần, để biết có fetch được không. */
   async function remoteHead(root: string): Promise<{ remoteDefaultBranch: string | null; remoteReachable: boolean }> {

@@ -192,10 +192,9 @@ export function startEngine(opts: EngineOptions): Engine {
     const services: KernelServices & SnapshotServices & { providers: ProviderRegistry } = { db, events, bus, now, providers };
     const host = createRouter(services, { onError, ...(opts.timers ? { timers: opts.timers } : {}) });
     const git = opts.git ?? null;
-    const systemLocales = opts.systemLanguages;
     const workflow = workflowPorts(opts, host, git, onError);
     const ghLogin = git?.gh ? createGhLoginReader(git.gh, undefined, createGhLoginStore(opts.aidevHome, onError)) : undefined;
-    const ports = { git, ghLogin, ...workflow, ...(systemLocales ? { systemLocales } : {}) };
+    const ports = { git, ghLogin, ...workflow, ...(opts.systemLanguages ? { systemLocales: opts.systemLanguages } : {}) };
     const diagnostics = diagnosticsOptions(opts.aidevHome, opts.appVersion, providers);
     const decisions = createDecisions({ services, aidevHome: opts.aidevHome, diagnostics, provider: opts.decisionProvider, fetch: opts.jevFetch, onError });
     // Runtime gắn TRƯỚC vòng register: `registerRecoverHandlers` chạy `recover()` ngay lúc đăng ký (01 §7.2).
@@ -205,7 +204,8 @@ export function startEngine(opts: EngineOptions): Engine {
     // Tiền kiểm workspace (F10 R1, T-10-08): chốt base, namespace, `git lfs`; worktree tạo khi session chạy lần đầu.
     const workspace = git?.workspace ? workspacePrecheckPort({ git: git.git, workspace: git.workspace, ghLogin }) : undefined;
     const worktrees = git?.workspace ? sessionWorktreePort({ git: git.git, workspace: git.workspace, aidevHome: opts.aidevHome, pending: pendingConfigStore(services), onError }) : undefined;
-    const projectGate = config && git ? createProjectGate(services, { config, appVersion, workspace, workflows: workflow.workflowFiles, repo: createRepoInspector({ git: git.git, mutex: git.mutex }) }) : undefined;
+    const closing = new AbortController();
+    const projectGate = config && git ? createProjectGate(services, { config, appVersion, closing: closing.signal, workspace, workflows: workflow.workflowFiles, repo: createRepoInspector({ git: git.git, mutex: git.mutex }) }) : undefined;
     // Snapshot ràng buộc nhóm / policy / lệnh đã tin cậy và `ctx.checks` kiểm tin cậy lúc chạy (T-08-12, INV-21).
     // `ctx.checks` thật (T-08-05): runner check + làm sạch cây ghim gitDir của worktree, bọc kiểm tin cậy, `prepare` ngoài cùng.
     const checks = config && git?.workspace && worktrees ? checksWiring({ services, aidevHome: opts.aidevHome, config, workspace: git.workspace, worktrees, git: git.git }) : undefined;
@@ -221,7 +221,7 @@ export function startEngine(opts: EngineOptions): Engine {
     if (config) runtime.agents = withProjectRoleCheck(runtime.agents, services, projectRolesReader(services, { config }));
     attachRuntime(services, runtime);
     // Việc cần dừng khi tắt engine (job nền của service-audit, F13 R4: job dở bị bỏ).
-    const closers: (() => void)[] = [workflow.stopWatch];
+    const closers: (() => void)[] = [workflow.stopWatch, () => closing.abort()];
     for (const register of opts.registrars ?? handlerRegistrars({ ...ports, beforeGit: worktrees?.beforeGit, diagnostics, decisions: decisions.register, selfTest: checks && git?.workspace ? selfTestPort({ git: git.git, mutex: git.mutex, workspace: git.workspace, aidevHome: opts.aidevHome, checks }) : undefined, guardTest: (r) => registerGuardTestHandler(r, runtime, wired?.guardTest), stationKey: opts.stationKey, onError, dispatch: host.dispatch, onClose: (stop) => closers.push(stop) })) register(host.router);
     closers.push(decisions.start());
     // Push ban đầu `slots` lấy số liệu thật của scheduler (A) khi bộ máy session đã bật (02 §11).

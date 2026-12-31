@@ -37,8 +37,8 @@ export interface RepoInspector {
   inspect(dir: string): Promise<RepoInspection>;
   /** Fetch một branch của `origin` (qua khoá repo); lỗi mạng / xác thực → `{ok: false}`, không ném. */
   fetchBranch(root: string, branch: string): Promise<{ ok: boolean }>;
-  /** Hỏi `origin` branch mặc định ngay lúc này, không đọc dữ liệu cũ trên máy (T-12-69). `reachable: false` = không trả lời trong hạn chờ ngắn. */
-  remoteDefault(root: string): Promise<{ reachable: boolean; branch: string | null }>;
+  /** Hỏi `origin` branch mặc định ngay lúc này, không đọc dữ liệu cũ trên máy (T-12-69). `reachable: false` = không trả lời trong hạn chờ ngắn; hỏi ngầm (có `background`) thì chờ lâu hơn. */
+  remoteDefault(root: string, background?: AbortSignal): Promise<{ reachable: boolean; branch: string | null }>;
   /** Danh tính git hiện tại (đọc lại khi kiểm sức khoẻ). */
   identity(root: string): Promise<GitIdentity | null>;
 }
