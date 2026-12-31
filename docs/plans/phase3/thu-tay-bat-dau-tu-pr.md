@@ -71,17 +71,17 @@ Thử với `gh` thật, PR thật và Claude thật. Phần tự động đã c
 7. Gõ số của **PR nhỏ** vào ô tìm rồi chọn nó. So với trang PR trên trình duyệt.
    → Đúng tiêu đề, người viết, mã commit cuối, số commit, số file. Ô **Yêu cầu** có sẵn "Review PR #…". Khối **Nội dung từ PR** có mô tả và đủ các bình luận, mỗi mục ghi đúng người viết.
 8. Chọn workflow **Thử xem PR**, xem phần **Xem trước**.
-   → Mục Codex ghi bị bỏ qua, kèm "chưa dùng được với PR đang mở". Agent được chọn là Claude. Workflow có bước sửa file, như `implement`, bị khoá kèm lý do.
+   → Mục Codex ghi bị bỏ qua, kèm "chưa dùng được với PR đang mở". Agent được chọn là Claude. Workflow có bước sửa file, như **Thực hiện một thay đổi**, bị khoá kèm lý do.
 9. Bấm **Chọn PR khác**, chọn **PR lớn**.
    → Đọc được, số file khớp với trang PR. Ghi lại phải chờ bao lâu.
-10. Thử link sai: bấm **Chọn PR khác**, dán link một PR của repo khác, ví dụ `https://github.com/cli/cli/pull/1`.
-    → **Link không phải PR của repo này.** Không chọn được.
+10. Thử link sai: bấm **Chọn PR khác**, dán link một PR của repo khác, ví dụ `https://github.com/cli/cli/pull/1`, rồi bấm nút **Đọc https://…** hiện ra (hoặc Enter).
+    → **Link không phải PR của repo này.** Nút **Bắt đầu** khoá.
 
 ## B. Chạy thật trên PR nhỏ
 
-11. 💲 Chọn lại **PR nhỏ** và workflow **Thử xem PR**. Bỏ chọn một bình luận ở **Nội dung từ PR**. Ghi lại vài chữ của bình luận đó rồi bấm **Bắt đầu**.
+11. 💲 Bấm **Chọn PR khác** để bỏ link sai. Chọn lại **PR nhỏ** và workflow **Thử xem PR**. Bỏ chọn một bình luận ở **Nội dung từ PR**. Ghi lại vài chữ của bình luận đó rồi bấm **Bắt đầu**.
     → Session chạy tới khi xong, bằng Claude. Có nhận xét, hoặc không có nhận xét nào.
-12. Xem file đính kèm của session.
+12. Xem file đính kèm của session, tên `pull-request-SO.txt` (`SO` là số PR).
     → Chữ trong file trùng với phần đã xem ở hộp Session mới. Không có bình luận đã bỏ chọn.
 13. Chạy lại lệnh ở bước 4, rồi hai lệnh sau. Đường dẫn của thư mục session lấy ở lệnh đầu:
 
@@ -101,7 +101,7 @@ Thử với `gh` thật, PR thật và Claude thật. Phần tự động đã c
 
 Phần này cần quyền ghi vào `aidev-thu`. Không có thì ghi "chưa thử".
 
-15. Trên trang GitHub của `aidev-thu`, xem nhánh `main` đã có file `.aidev/checks.yaml` chưa. Có rồi thì bỏ qua bước này và ghi lại tên một check trong file. Chưa có thì bấm **Add file › Create new file**, đặt tên `.aidev/checks.yaml`, dán khối dưới và lưu vào `main`:
+15. Trên trang GitHub của `aidev-thu`, xem nhánh `main` đã có file `.aidev/checks.yaml` chưa. Có rồi thì bỏ qua bước này, ghi lại **tên và lệnh** của một check trong file (repo dựng theo phần B của F17 có check `unit`, lệnh `node test.js`). Chưa có thì bấm **Add file › Create new file**, đặt tên `.aidev/checks.yaml`, dán khối dưới và lưu vào `main`:
 
     ```yaml
     schema: aidev/checks@1
@@ -109,8 +109,11 @@ Phần này cần quyền ghi vào `aidev-thu`. Không có thì ghi "chưa thử
       phien-ban: { run: node --version, timeout: 60 }
     ```
 
-16. Vẫn trên GitHub, mở một PR: sửa một dòng trong `gia.js` và một dòng trong `package.json` (không có thì tạo file đó với nội dung `{ "private": true }`), chọn tạo nhánh mới và mở PR. Ở tab **Files changed**, viết một góp ý theo dòng ở `gia.js`. Bấm **Review changes**, chọn **Comment**, viết một câu rồi gửi.
-17. Trong app, ở project `aidev-thu`, tạo workflow như bước 5 với khối dưới. Tên check khác `phien-ban` thì sửa cho khớp.
+16. Vẫn trên GitHub, mở một PR: thêm một dòng **chú thích** vào `gia.js` (chỉ chú thích, vì sửa phần tính toán có thể làm check trượt và không tới bước review) và sửa một dòng trong `package.json` (không có thì tạo file đó với nội dung `{ "private": true }`), chọn tạo nhánh mới và mở PR. Ở tab **Files changed**, viết một góp ý theo dòng ở `gia.js`. Bấm **Review changes**, chọn **Comment**, viết một câu rồi gửi.
+17. Trong app, làm ba việc:
+    - **Thêm project:** chưa có `aidev-thu` thì thêm, chọn thư mục clone của repo đó trên máy.
+    - **Tin cậy lệnh:** mở project, bấm **Fetch lại**, rồi **Xem và tin cậy**. Đọc các lệnh, đánh dấu **Tôi đã đọc hết các lệnh trên**, bấm **Tin cậy project này**. Đã tin cậy trước khi làm bước 15 thì vẫn phải tin cậy lại, vì lệnh vừa đổi. Bỏ việc này thì nút **Bắt đầu** ở bước 19 vẫn khoá.
+    - **Tạo workflow** như bước 5 với khối dưới. Tên check khác `phien-ban` thì sửa cho khớp.
 
     ```yaml
     schema: aidev/workflow@1
@@ -131,10 +134,10 @@ Phần này cần quyền ghi vào `aidev-thu`. Không có thì ghi "chưa thử
 
 18. **Session mới**, chọn PR vừa mở và workflow **Thử xem PR có kiểm tra**.
     → **Nội dung từ PR** có góp ý theo dòng, đúng file và số dòng, và câu của review. App ghi **Workflow này sẽ chạy code của PR này trên máy bạn.** `package.json` đứng đầu danh sách và có nhãn **Cần xem kỹ**. Chưa đánh dấu đồng ý thì không bấm **Bắt đầu** được.
-19. Đánh dấu đồng ý. **Để hộp đang mở**, sang GitHub sửa thêm một dòng của `gia.js` ở nhánh của PR và lưu. Quay lại app, bấm **Bắt đầu**.
+19. Đánh dấu đồng ý. **Để hộp đang mở**, sang GitHub sửa thêm dòng chú thích của `gia.js` ở nhánh của PR và lưu. Quay lại app, bấm **Bắt đầu**.
     → **PR vừa có commit mới nên chưa tạo session.** Hộp hiện mã commit mới, và phải đồng ý lại.
-20. 💲 Xem lại, đánh dấu đồng ý, bấm **Bắt đầu**. App hỏi tin cậy lệnh thì đọc lệnh rồi mới đồng ý.
-    → Bước kiểm tra chạy `node --version` và đạt, rồi tới bước review. Trên GitHub, PR không có thêm commit hay bình luận nào.
+20. 💲 Xem lại, đánh dấu đồng ý, bấm **Bắt đầu**.
+    → Bước kiểm tra chạy đúng lệnh của check đã chọn ở bước 15 và đạt, rồi tới bước review. Trên GitHub, PR không có thêm commit hay bình luận nào.
 21. Bấm **Session mới**, chọn lại PR đó. Tắt mạng rồi bấm **Đọc lại**.
     → Báo không kết nối được, không bấm **Bắt đầu** được. Bật mạng, bấm **Đọc lại** thì dùng được tiếp.
 
