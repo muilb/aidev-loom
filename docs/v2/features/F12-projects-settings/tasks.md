@@ -100,11 +100,11 @@ Plan: [plan F16, phần Phase 3](../F16-app-shell/plan.md#phase-3--giao-diện-t
 
 ## Phase 3 — file hướng dẫn của vai trò (R6d, chờ Owner duyệt)
 
-Làm theo thứ tự. Không thêm loại bước, không thêm migration: nội dung nằm trong snapshot sẵn có. T-12-65, T-12-66 và T-12-67 phải vào cùng lúc: thiếu T-12-66 thì trái INV-21, thiếu T-12-67 thì khai `instructions` mà không có tác dụng.
+Làm theo thứ tự. Không thêm loại bước, không thêm migration: nội dung nằm trong snapshot sẵn có. T-12-65, T-12-66 và T-12-67 gom một PR, mỗi task một commit, vì phải vào cùng lúc: thiếu T-12-66 thì trái INV-21, thiếu T-12-67 thì khai `instructions` mà không có tác dụng.
 
 | Task | Mô tả | AC / INV | Phụ thuộc | Luồng | Môi trường | Mức | Trạng thái |
 |---|---|---|---|---|---|---|---|
-| T-12-65 | `contracts` + `service-config`: `instructions` trong `aidev/roles@1`, luật đường dẫn, đọc file ở commit cấu hình | AC-12-49 | — | Máy mạnh | — | 2 | todo |
-| T-12-66 | Tin cậy: loại `role` trong tập tin cậy của workflow, áp cho mọi nguồn workflow, `workflow.trustInfo` và cổng tạo session, Xem trước, fork | AC-12-48, INV-21 | T-12-65 | Máy mạnh | — | 2 | todo |
+| T-12-65 | `contracts` + `service-config`: `instructions` trong `aidev/roles@1`, luật đường dẫn, đọc file ở commit cấu hình; khai sai thì chặn tạo session, không rơi về vai trò cùng id ở Settings | AC-12-49 | — | Máy mạnh | — | 2 | todo |
+| T-12-66 | Tin cậy: loại `role` trong tập tin cậy của workflow, lưu theo từng project, áp cho mọi nguồn workflow, `workflow.trustInfo` và cổng tạo session, Xem trước, fork | AC-12-48, INV-21 | T-12-65 | Máy mạnh | — | 2 | todo |
 | T-12-67 | Snapshot giữ nội dung; bước `agent` và `review` đưa vào chỉ dẫn hệ thống; agent dự phòng nhận cùng nội dung | AC-12-46, 47, 50…53, INV-04 | T-12-66 | Máy mạnh | — | 2 | todo |
 | T-12-68 | Màn hình: file hướng dẫn ở màn tin cậy và ở danh sách vai trò của project, lưu ý trên 8 KB; hướng dẫn "viết vai trò riêng của nhóm" kèm file mẫu có test nạp được | — | T-12-67 | Máy mạnh | — | 1 | todo |
