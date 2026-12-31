@@ -3,6 +3,7 @@
 import type {
   AgentChoice, AgentImage, AgentErrorCode, AgentHandoffPayload, AgentSkills, Effort, Finding, JSONSchema, ModelInfo, Params, StepContextPorts, StepResult, ToolProfile, WorkflowStep, WorkspaceHandle,
 } from '@aidev/contracts';
+import type { StepAttachments } from './attachment-port.ts';
 
 /** `ctx.workspace` (F10, T-10-08): đường dẫn, branch, `baseSha`, HEAD, file đổi so với `baseSha` đã chốt. */
 export interface SessionWorkspace extends WorkspaceHandle {
@@ -62,7 +63,7 @@ export interface AgentTurnRequest {
   freshPrompt?: string;
   /** Giữ phiên SDK sau lượt để lần chạy sau của bước tiếp được (`continue_session`, F06 R17). Vắng = chỉ giữ khi lõi cần. */
   persistSession?: boolean;
-  /** Ảnh gửi kèm lượt (F18 R15). Chuyển dự phòng thì bỏ qua model không nhận ảnh (R11). */
+  /** Ảnh gửi kèm lượt (F18 R15). Bước không phải chat mà tiếp được phiên cũ thì lõi không gửi lại (R16). Chuyển dự phòng thì bỏ qua model không nhận ảnh (R11). */
   attachments?: readonly AgentImage[];
   /**
    * Bước chọn mở phiên mới thay vì tiếp phiên cũ (F06 R15): lõi ghi event `agent_handoff` khi lượt mở. Phiên tiếp dở mà provider
@@ -163,6 +164,8 @@ export interface StepContext<C = unknown> extends StepContextPorts {
   cause: StepRunCause;
   /** Ghi chú của `session.resume({note})` (02 §2.5) cho bước agent kế tiếp; message đầu đặt nó trước prompt (F06 R1). */
   resumeNote?: string;
+  /** Đính kèm của yêu cầu (F18 R12); vắng = bước không đọc yêu cầu, hoặc không có đính kèm. */
+  attachments?: StepAttachments;
   /** Bước `loop: input`: lượt thứ mấy của hội thoại và tin nhắn người dùng (lượt 1 = yêu cầu của session). */
   turn: { index: number; input: string | null };
   agents: AgentGateway;

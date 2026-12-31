@@ -83,7 +83,7 @@ describe('AC-18-05: bảng mã', () => {
   });
 
   it('AC-18-04: tên ảnh mà nội dung là chữ → không nhận như file chữ; ảnh thật mang tên .txt vẫn là ảnh', () => {
-    expect([reason('anh.png', bytes('<svg/>')), reason('anh.JPG', bytes('Not found')), reason('hinh.svg', bytes('<svg/>'))]).toEqual(['unsupported_type', 'unsupported_type', 'text']);
+    expect([reason('anh.png', bytes('<svg/>')), reason('anh.JPG', bytes('Not found')), reason('hinh.SVG', bytes('<svg/>')), reason('svg.txt', bytes('<svg/>'))]).toEqual(['unsupported_type', 'unsupported_type', 'unsupported_type', 'text']);
     expect(reason('a.txt', png(3, 3))).toBe('image');
   });
 });
