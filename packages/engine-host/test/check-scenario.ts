@@ -59,8 +59,8 @@ export interface Turn { step: string; attempt: number; prompt: string; cwd: stri
 /** Lượt agent: ghi file vào worktree. */
 export type Agent = (t: Turn) => Files | undefined;
 
-/** `hang`: lượt đứng yên sau các lần gọi tool, tới khi bị dừng. */
-export interface Reply { text: string; tools?: AgentEvent[]; structured?: unknown; hang?: boolean }
+/** `hang`: lượt đứng yên sau các lần gọi tool, tới khi bị dừng. `until`: lượt đứng chờ tới khi đúng rồi mới trả lời. */
+export interface Reply { text: string; until?: () => boolean; tools?: AgentEvent[]; structured?: unknown; hang?: boolean }
 
 export interface ScenarioOptions {
   /** `root` = thư mục ngoài repo, nơi test đặt script và log. */
@@ -88,7 +88,7 @@ interface CheckRow { attempt: number; state: string; reason: string | null; out:
 
 const ok = (stdout: string): ProcessResult => ({ outcome: 'exited', exitCode: 0, stdout, stderr: '', truncated: false, durationMs: 1, treeKill: 'job-object' });
 
-function turnEvents(input: AgentRunInput, { text, tools = [], structured, hang }: Reply = { text: 'xong' }): FakeStep[] {
+function turnEvents(input: AgentRunInput, { text, until, tools = [], structured, hang }: Reply = { text: 'xong' }): FakeStep[] {
   if (hang) return [...tools.map((event): FakeStep => ({ kind: 'event', event })), { kind: 'hang' }];
   const events: AgentEvent[] = [
     ...tools,
@@ -96,7 +96,7 @@ function turnEvents(input: AgentRunInput, { text, tools = [], structured, hang }
     { type: 'usage', scope: 'call', input: 10, output: 5, cacheRead: 0, cacheWrite: 0 },
     { type: 'done', sdkSessionId: input.resumeSessionId ?? 'fake-session', finalText: text, ...(structured === undefined ? {} : { structured }) },
   ];
-  return events.map((event) => ({ kind: 'event', event }));
+  return [...(until ? [{ kind: 'until' as const, ready: until }] : []), ...events.map((event): FakeStep => ({ kind: 'event', event }))];
 }
 
 function buildRepo(root: string, files: Files, remote: boolean): { repo: string; bare: string } {
