@@ -2,6 +2,7 @@
 // phần chỉ dẫn hệ thống, nguyên văn, một lần.
 import fs from 'node:fs';
 import type { AgentRunInput, RolesListOutput } from '@aidev/contracts';
+import type { FakeStep } from '@aidev/provider-fake';
 import { describe, expect, it, vi } from 'vitest';
 import { echoScript } from '../src/index.ts';
 import { boot, DIR } from './project-engine.ts';
@@ -84,7 +85,7 @@ describe('file hướng dẫn tới agent (T-12-67)', () => {
 
   it('AC-12-51, INV-04: sửa file hướng dẫn khi session dừng giữa chừng, mở lại app rồi chạy tiếp → lượt mới của session đó vẫn nhận nội dung cũ', async () => {
     const seen: AgentRunInput[] = [];
-    const script: typeof echoScript = (input) => (seen.push(input) === 1 ? [{ kind: 'fail', code: 'internal', message: 'lỗi giả' }] : echoScript(input));
+    const script = (input: AgentRunInput): FakeStep[] => (seen.push(input) === 1 ? [{ kind: 'fail', code: 'internal', message: 'lỗi giả' }] : echoScript(input));
     const e = await boot(FILES, { script, second: echoScript });
     await e.trust('mot');
     const old = await e.create('mot');
