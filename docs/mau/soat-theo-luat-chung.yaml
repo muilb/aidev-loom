@@ -1,0 +1,56 @@
+# Workflow mẫu: agent viết code, app commit, agent khác soát theo luật chung của nhóm. Chưa đạt thì quay lại sửa, tối đa 3 lần.
+# Chép vào `.aidev/workflows/` của repo rồi sửa mục 1, 2, 3 trong `prompt` thành luật của nhóm bạn.
+# Giải thích từng phần: docs/huong-dan-buoc-soat.md
+schema: aidev/workflow@1
+id: soat-theo-luat-chung
+title: Sửa code và soát theo luật chung
+input:
+  request: required
+workspace: worktree
+steps:
+  - id: code
+    uses: agent
+    with:
+      role: implementer
+      profile: workspace-write
+      prompt: |
+        {{session.request}}
+
+  - id: commit
+    uses: git.commit
+    with: { message: "{{session.title}}" }
+
+  - id: soat
+    uses: agent
+    with:
+      role: reviewer
+      profile: read-only
+      changes: both
+      prompt: |
+        Soát phần code vừa đổi theo luật chung của nhóm:
+        1. Hàm công khai mới phải có test.
+        2. Không in dữ liệu của người dùng ra log.
+        3. Câu báo lỗi phải nói người dùng làm gì tiếp.
+
+        Yêu cầu ban đầu: {{session.request}}
+
+        Chỉ báo lỗi do phần vừa đổi gây ra. Có lỗi thì trả verdict là fail và liệt kê từng lỗi, không thì trả pass và để findings rỗng.
+      output_schema:
+        type: object
+        additionalProperties: false
+        required: [verdict, findings]
+        properties:
+          verdict: { type: string, enum: [pass, fail] }
+          findings:
+            type: array
+            items:
+              type: object
+              additionalProperties: false
+              required: [message, file, line, severity]
+              properties:
+                message: { type: string }
+                file: { type: [string, "null"] }
+                line: { type: [integer, "null"] }
+                severity: { type: string, enum: [critical, major, minor, info] }
+    fail_when: output.structured.verdict == fail
+    on_fail: { goto: code, max_attempts: 3, feedback: findings }

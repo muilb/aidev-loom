@@ -1,4 +1,4 @@
-// Hộp Bỏ qua / Mở lại finding trên khối checks của thẻ duyệt (F09 R12, T-09-17). Danh sách từ `session.findings` (finding
+// Hộp Bỏ qua / Mở lại finding trên khối checks của thẻ duyệt (F09 R12, T-09-17) và trên thẻ bước tự báo chưa đạt (F06 §5). Danh sách từ `session.findings` (finding
 // đã lưu, có `id`); "Bỏ qua" bắt buộc lý do ≥ 10 ký tự; finding `dismissed` hiện gạch, kèm lý do và nút "Mở lại"
 // (F03 R13 / AC-03-12, 02 §10.3). Chỉ là command UI (INV-10); không đổi quyết định của thẻ (INV-15).
 import { COMMENT_MAX_CHARS, MIN_REASON_CHARS, type FindingView } from '@aidev/contracts';
@@ -107,11 +107,12 @@ function FindingRow({ f, editing, busy, onEdit, onReopen }: { f: FindingView; ed
 
 export interface FindingsBoxProps {
   sessionId: string;
-  approvalId: string;
+  /** Thẻ đang chứa hộp (id của approval hay của step run): thẻ khác nhau đọc lại danh sách riêng. */
+  cardId: string;
 }
 
-/** Khoá query có `approvalId` như `ChecksSummary`; command xong làm mới mọi trang `session.findings`. */
-export function FindingsBox({ sessionId, approvalId }: FindingsBoxProps) {
+/** Khoá query có `cardId` như `ChecksSummary`; command xong làm mới mọi trang `session.findings`. */
+export function FindingsBox({ sessionId, cardId }: FindingsBoxProps) {
   const { t } = useTranslation('f09');
   const engine = useEngine();
   const [editing, setEditing] = useState<string | null>(null);
@@ -119,7 +120,7 @@ export function FindingsBox({ sessionId, approvalId }: FindingsBoxProps) {
     if (v.action === 'dismiss') setEditing(null);
   });
   const input = { sessionId, states: [...CARD_FINDING_STATES], limit: CARD_FINDINGS_LIMIT };
-  const q = useQuery({ queryKey: ['session.findings', input, approvalId], queryFn: () => engine.call('session.findings', input) });
+  const q = useQuery({ queryKey: ['session.findings', input, cardId], queryFn: () => engine.call('session.findings', input) });
   if (q.isError) return <p role="alert">{t('card.loadFailed', { code: toApiError(q.error).code })}</p>;
   if (!q.data || q.data.items.length === 0) return <ActionStatus state={state} />;
   const busy = state.status === 'sending';

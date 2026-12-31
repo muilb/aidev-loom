@@ -1,4 +1,5 @@
 // T-06-63: `changes` lúc nạp, ở màn soạn và Xem trước (02 §3.8 quy tắc 11; F06 R19). Mọi workflow ở đây do người dùng tự viết.
+import fs from 'node:fs';
 import { WorkflowSchema, type WorkflowSource } from '@aidev/contracts';
 import { describe, expect, it } from 'vitest';
 import { loadCatalog, staticNotices } from '@aidev/service-workflow-catalog';
@@ -66,4 +67,10 @@ steps:
     const { issues } = await validateDraft({ yaml }, { promptText: () => Promise.resolve(null) });
     expect(issues.map((i) => [i.line, i.severity, i.code])).toEqual([[14, 'warning', 'changes_not_committed']]);
   });
+});
+
+it('file mẫu của tài liệu hướng dẫn nạp được ở repo, không có lỗi hay lưu ý nào', async () => {
+  const yaml = fs.readFileSync(new URL('../../../../docs/mau/soat-theo-luat-chung.yaml', import.meta.url), 'utf8');
+  const { issues } = await validateDraft({ yaml }, { promptText: () => Promise.resolve(null) });
+  expect(issues).toEqual([]);
 });
