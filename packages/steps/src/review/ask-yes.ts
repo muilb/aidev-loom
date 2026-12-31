@@ -2,7 +2,10 @@
 import type { DecisionAsk, DecisionOutcome } from '@aidev/contracts';
 import type { StepContext } from '@aidev/kernel';
 
-export type YesAsk = Omit<DecisionAsk, 'rule' | 'onUncertain'>;
+/** Chỉ hai điểm của bước `review`: hàm này đứng trong danh sách nơi được hỏi Jev (INV-15), không cho điểm khác đi nhờ. */
+export interface YesAsk extends Omit<DecisionAsk, 'rule' | 'onUncertain'> {
+  readonly point: 'review.finding_resolved' | 'review.same_finding';
+}
 
 /** Jev tắt, hết lượt của session, lỗi hay hết giờ: hỏi thêm câu nào trong vòng này cũng chỉ tốn thời gian chờ. */
 const CLOSED = new Set(['disabled', 'budget', 'error', 'timeout']);
