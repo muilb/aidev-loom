@@ -5,6 +5,7 @@ import {
 } from '../../src/index.ts';
 
 const base: WorkflowMessageInput = {
+  schemas: workflowJsonSchemas(),
   text: 'Viết quy trình sửa lỗi', roles: [{ id: 'implementer', base: 'implementer' }, { id: 'nha-may', base: 'reviewer', label: 'Soát' }], checks: ['unit', 'lint'],
   project: { providers: ['claude'], requires: '>=0.3' }, workflows: [{ id: 'implement', title: 'Làm việc' }], budget: { tokens: 2_000_000, turns: 200, minutes: null },
 };
@@ -54,15 +55,15 @@ describe('phần kèm của "Soạn workflow"', () => {
 });
 
 describe('khuôn gửi cho AI', () => {
-  const all = JSON.stringify(aiWorkflowSchemas());
-  const props = (uses: string) => Object.keys((aiWorkflowSchemas().steps[uses] as { properties?: object }).properties ?? {});
+  const all = JSON.stringify(aiWorkflowSchemas(workflowJsonSchemas()));
+  const props = (uses: string) => Object.keys((aiWorkflowSchemas(workflowJsonSchemas()).steps[uses] as { properties?: object }).properties ?? {});
 
   it('không có chỗ chọn model, `policy`, phần của chat; mọi loại bước và trường khác còn nguyên', () => {
-    expect(Object.keys((aiWorkflowSchemas().schema as { properties: object }).properties)).not.toContain('policy');
+    expect(Object.keys((aiWorkflowSchemas(workflowJsonSchemas()).schema as { properties: object }).properties)).not.toContain('policy');
     expect(props('agent')).toEqual(expect.arrayContaining(['role', 'profile', 'prompt_file']));
     expect(all).not.toContain('"chat"');
     const full = workflowJsonSchemas();
-    expect(Object.keys(aiWorkflowSchemas().steps)).toEqual(Object.keys(full.steps));
+    expect(Object.keys(aiWorkflowSchemas(workflowJsonSchemas()).steps)).toEqual(Object.keys(full.steps));
     for (const uses of Object.keys(full.steps)) {
       const before = Object.keys((full.steps[uses] as { properties?: object }).properties ?? {});
       expect(props(uses)).toEqual(before.filter((k) => !['agent', 'policy', 'loop'].includes(k)));

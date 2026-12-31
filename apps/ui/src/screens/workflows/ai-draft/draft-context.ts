@@ -1,0 +1,16 @@
+// Việc làm được với khối workflow nháp trong hội thoại (F04 R12, F05 R12); chỉ chat có project mới có. `null` = khối chỉ là chữ.
+import type { WorkflowDraftBlock } from '@aidev/contracts';
+import { createContext } from 'react';
+
+export interface WorkflowDraftActions {
+  /** Chat đang rảnh, nhận tin mới. */
+  canSend: boolean;
+  /** Agent đang trả lời: chưa mở được khối, vì câu trả lời đó có thể mang khối mới hơn. */
+  answering: boolean;
+  /** Gửi một tin "Soạn workflow"; ném lỗi engine khi không gửi được. */
+  ask(text: string): Promise<void>;
+  /** Mở màn xem nháp. */
+  open?(draft: WorkflowDraftBlock): void;
+}
+
+export const WorkflowDraftContext = createContext<WorkflowDraftActions | null>(null);
