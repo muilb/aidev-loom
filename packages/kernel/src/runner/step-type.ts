@@ -78,6 +78,8 @@ export interface AgentTurnRequest {
   skills?: AgentSkills;
   /** CLAUDE.md của snapshot vào `systemAppend`; repo không có CLAUDE.md → không thêm gì. */
   projectInstructions?: boolean;
+  /** Dừng riêng lượt này khi bước chạy nhiều lượt cùng lúc (T-07-21); huỷ session vẫn dừng mọi lượt. */
+  signal?: AbortSignal;
 }
 
 export type AgentTurnResult =

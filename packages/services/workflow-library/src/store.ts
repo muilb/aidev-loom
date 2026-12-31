@@ -55,23 +55,23 @@ const exists = (file: string) => new ApiFailure(apiError('conflict', `Đã có f
 const codeOf = (err: unknown) => (err instanceof ApiFailure ? err.error.code : undefined);
 
 /** Prompt theo cách viết trong YAML, mỗi file một mục: mở, lưu và xoá phải ra cùng một mã băm. */
-async function promptsOf(w: Workflow, read: (file: string) => Promise<string | null>): Promise<WorkflowPromptDraft[]> {
+export async function promptsOf(w: Workflow, read: (file: string) => Promise<string | null>): Promise<WorkflowPromptDraft[]> {
   const files = new Map(stepTextFiles(w).map((f) => [key(f.path), f.path] as const));
   const all = await Promise.all([...files.values()].map(async (file) => ({ path: slash(file), text: await read(file) })));
   return all.flatMap(({ path, text }) => (text !== null && WorkflowPromptPathSchema.safeParse(path).success ? [{ path, text }] : []));
 }
 
-function parsed(yaml: string): Workflow | null {
+export function parsedWorkflow(yaml: string): Workflow | null {
   const doc = readYaml(yaml);
   const r = 'data' in doc ? checkWorkflow(doc.data, 'user', Buffer.byteLength(yaml, 'utf8')) : null;
   return r && 'workflow' in r ? r.workflow : null;
 }
 
 /** Bản gửi lên đã qua mọi phép kiểm của `workflow.validate`; còn lỗi thì ném. */
-async function checkedDraft(input: Pick<ApiInput<'workflow.save'>, 'yaml' | 'prompts'>): Promise<{ workflow: Workflow; draft: WorkflowDraft }> {
+export async function checkedDraft(input: Pick<ApiInput<'workflow.save'>, 'yaml' | 'prompts'>): Promise<{ workflow: Workflow; draft: WorkflowDraft }> {
   const yaml = asStored(input.yaml);
   const sent = new Map(input.prompts.map((p) => [key(p.path), asStored(p.text)]));
-  const w = parsed(yaml);
+  const w = parsedWorkflow(yaml);
   if (w) {
     const gaps = Object.entries(workflowPromptGaps(w, input.prompts)).filter(([, files]) => files.length > 0);
     if (gaps.length > 0) {
@@ -92,7 +92,7 @@ function draftReader({ services, catalog, texts }: Pick<WorkflowStoreDeps, 'serv
     const yaml = await texts.yaml(entry, projectId);
     if (yaml === null) throw changed();
     // Chữ vừa đọc có thể mới hơn danh mục: prompt phải theo đúng chữ này.
-    const w = entry.source === 'user' ? parsed(yaml) : entry.workflow;
+    const w = entry.source === 'user' ? parsedWorkflow(yaml) : entry.workflow;
     if (w?.id !== entry.workflow.id) throw changed();
     return { workflow: w, yaml, prompts: await promptsOf(w, (file) => texts.prompt(entry, projectId, file)) };
   };

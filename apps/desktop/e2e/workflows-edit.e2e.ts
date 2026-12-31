@@ -57,6 +57,14 @@ steps:
 const REPO_PROMPT = 'Đọc README rồi tóm tắt.\n';
 
 const read = (...at: string[]) => fs.readFileSync(path.join(...at), 'utf8');
+/** Lưu một bản chưa được xác nhận: phải xem hết chữ sẽ lưu rồi mới ghi (F05 R2b, INV-21). */
+async function saveAfterReading(win: Page, shown: string): Promise<void> {
+  await button(win, 'Lưu').click();
+  const ask = win.getByRole('alertdialog', { name: 'Xác nhận và lưu workflow này?' });
+  await expect(ask).toContainText(shown);
+  await button(ask, 'Đã đọc, lưu').click();
+  await expect(ask).toHaveCount(0);
+}
 /** Mọi file dưới `dir`, đường dẫn tương đối với `/`. */
 const filesIn = (dir: string) =>
   fs.readdirSync(dir, { recursive: true, withFileTypes: true }).filter((e) => e.isFile()).map((e) => path.relative(dir, path.join(e.parentPath, e.name)).replaceAll('\\', '/')).sort();
@@ -237,7 +245,7 @@ test('AC-05-13: sửa file bằng chương trình khác → theo bản mới tro
     // Giữ bản đang sửa rồi Lưu: ghi đè đúng bản vừa thấy.
     await button(box, 'Giữ bản đang sửa').click();
     await expect(box).toBeHidden();
-    await button(win, 'Lưu').click();
+    await saveAfterReading(win, 'title: Sửa ngoài của tôi');
     await expect(win.getByText('Đã lưu.', { exact: true })).toBeVisible();
     expect(read(file)).toBe(v2.replace('title: Sửa ngoài', 'title: Sửa ngoài của tôi'));
 
@@ -295,10 +303,12 @@ test('T-05-38: trỏ tới file prompt đang có trên đĩa → mở, chỉ ghi
     await button(win, 'Lưu').click();
     const box = win.getByRole('region', { name: 'File prompt đã đổi trên đĩa' });
     await expect(box).toBeVisible();
+    // Báo file đã đổi trước, chưa hỏi xác nhận.
+    await expect(win.getByRole('alertdialog')).toHaveCount(0);
     expect([read(loose), read(file)]).toEqual(['Người khác sửa.\n', MINE]);
     await button(box, 'Giữ chữ của tôi').click();
     await expect(box).toHaveCount(0);
-    await button(win, 'Lưu').click();
+    await saveAfterReading(win, 'Có sẵn. Của tôi.');
     await expect(win.getByText('Đã lưu.', { exact: true })).toBeVisible();
     expect(read(loose)).toBe('Có sẵn. Của tôi.\n');
 

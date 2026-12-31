@@ -4,13 +4,15 @@
 import {
   type AgentRef, type AgentResolution, type AgentStep, ApiFailure, PREVIEW_NOTICE_LIMITS, type PreviewNotice, apiError, checkStrictJsonSchema, decideLabelWarnings, isAgentStep, parseWhen, slashCommandOf, type Workflow, type WorkflowStep, workflowSlashCalls,
 } from '@aidev/contracts';
-import { type ProviderRegistry, sensitiveRepoPath } from '@aidev/kernel';
+import { type ProviderRegistry, reviewSteps, sensitiveRepoPath } from '@aidev/kernel';
 
 /** Lệnh gọi được của repo ở commit cấu hình, và các chỗ bị làm sạch lúc tạo snapshot. */
 export interface WorkflowPlugin {
   /** Tên plugin: prompt được viết sẵn `/<name>:<lệnh>`. */
   name: string;
   commands: readonly string[];
+  /** Tên skill gọi được. */
+  skills: readonly string[];
   changes: readonly { file: string; line: number; kind: string; detail?: string }[];
 }
 
@@ -91,6 +93,23 @@ export function workflowCommandIssues(w: Pick<Workflow, 'steps'>, plugin: Pick<W
     if (call && !call.dynamic && !plugin.commands.includes(commandName(call.token, plugin.name))) out[`steps.${i}.with.${prompt === undefined ? 'prompt_file' : 'prompt'}`] = 'unknown_command';
   });
   return out;
+}
+
+/** `skills` khai tên skill mà repo không có: bước vẫn chạy nhưng thiếu skill đó, nên chỉ báo cho người dùng biết. */
+export function workflowSkillIssues(w: Pick<Workflow, 'steps'>, plugin: Pick<WorkflowPlugin, 'name' | 'skills'>): Record<string, string> {
+  return Object.fromEntries(w.steps.flatMap((s, i) => {
+    const names = isAgentStep(s) && Array.isArray(s.with.skills) ? s.with.skills : [];
+    return names.flatMap((n, j) => (plugin.skills.includes(commandName(n, plugin.name)) ? [] : [[`steps.${i}.with.skills.${j}`, 'unknown_skill']]));
+  }));
+}
+
+/** Bước hay reviewer khai `agent` mà app không có provider nào trong chuỗi đó. */
+export function workflowProviderIssues(w: Workflow, registry: ProviderRegistry): Record<string, string> {
+  const uses = w.steps.flatMap((s, i): [string, AgentStep['with']['agent']][] => {
+    if (isAgentStep(s)) return [[`steps.${i}.with.agent`, s.with.agent]];
+    return s.uses === 'review' ? reviewSteps({ ...w, steps: [s] }).flatMap((r) => r.reviewers.map((x, j) => [`steps.${i}.with.reviewers.${j}.agent`, x.agent] as [string, typeof x.agent])) : [];
+  });
+  return Object.fromEntries(uses.filter(([, agent]) => stepChain(agent)?.every((a) => !registry.get(a.provider))).map(([at]) => [at, 'unknown_provider']));
 }
 
 /** `workflowCommandIssues` có lỗi → `validation_failed` reason `workflow_invalid`; dùng chung cho Xem trước và `session.create`. */

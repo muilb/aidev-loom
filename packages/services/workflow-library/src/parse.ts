@@ -22,24 +22,24 @@ export interface YamlFailure {
 
 const startOf = (n: unknown): number | undefined => (n as Node | null | undefined)?.range?.[0];
 
-/** Vị trí ký tự của khoá sâu nhất tìm được theo `path`. */
-function offsetAt(doc: Document, path: readonly (string | number)[]): number {
+/** Vị trí ký tự của khoá sâu nhất tìm được theo `path`, và phần giá trị ở đúng `path` (không tìm hết `path` thì vắng). */
+export function placeOf(doc: Document, path: readonly (string | number)[]): { at: number; value?: unknown } {
   let node: unknown = doc.contents;
   let at = startOf(node) ?? 0;
   for (const key of path) {
     if (isAlias(node)) node = node.resolve(doc);
     if (isMap(node)) {
       const pair = node.items.find((p) => String(isScalar(p.key) ? p.key.value : p.key) === String(key));
-      if (!pair) return at;
+      if (!pair) return { at };
       at = startOf(pair.key) ?? at;
       node = pair.value;
     } else if (isSeq(node)) {
       node = node.items[Number(key)];
-      if (node === undefined) return at;
+      if (node === undefined) return { at };
       at = startOf(node) ?? at;
-    } else return at;
+    } else return { at };
   }
-  return at;
+  return { at, value: isAlias(node) ? node.resolve(doc) : node };
 }
 
 /** Câu của thư viện `yaml`, bỏ đoạn trích file ở dưới câu đầu. */
@@ -54,7 +54,7 @@ export function readYaml(text: string): YamlText | YamlFailure {
   const doc = parseDocument(text, { logLevel: 'error', lineCounter: lines });
   if (doc.errors.length > 0) return { errors: doc.errors.map((e) => ({ at: e.linePos && toPos(e.linePos[0]), message: firstLine(e) })) };
   try {
-    return { data: doc.toJS() as unknown, posAt: (path) => toPos(lines.linePos(offsetAt(doc, path))) };
+    return { data: doc.toJS() as unknown, posAt: (path) => toPos(lines.linePos(placeOf(doc, path).at)) };
   } catch {
     // Alias không có đích, hoặc quá nhiều alias.
     return { errors: [{ at: undefined, message: 'YAML dùng alias không hợp lệ' }] };

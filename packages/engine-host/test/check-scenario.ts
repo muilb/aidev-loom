@@ -204,6 +204,7 @@ function view(engine: Engine, errors: readonly string[], id: string) {
     .all<{ attempt: number; state: string; reason: string | null; out: string | null }>(id, step).map((r) => ({ ...r, out: r.out === null ? null : JSON.parse(r.out) as CheckStepOutput }));
   const states = (step: string) => runs(step).map((r) => `${r.attempt}:${r.state}${r.reason ? `:${r.reason}` : ''}`);
   const events = (type: string) => db.prepare('SELECT payload_json AS p FROM events WHERE session_id = ? AND type = ? ORDER BY id').all<{ p: string }>(id, type).map((e) => JSON.parse(e.p) as Record<string, unknown>);
+  const actors = (type: string) => db.prepare('SELECT actor FROM events WHERE session_id = ? AND type = ? ORDER BY id').all<{ actor: string }>(id, type).map((e) => e.actor);
   const findings = () => db.prepare('SELECT id, message, source, state, resolved_by AS by FROM findings WHERE session_id = ? ORDER BY message')
     .all<{ id: string; message: string; source: string; state: string; by: string | null }>(id);
   /** Finding đã đưa vào prompt của lần chạy `attempt` của bước `step` (`step_run_feedback`). */
@@ -212,7 +213,7 @@ function view(engine: Engine, errors: readonly string[], id: string) {
       WHERE r.session_id = ? AND r.step_id = ? AND r.attempt = ? ORDER BY f.message`,
   ).all<{ m: string }>(id, step, attempt).map((r) => r.m);
   const workspace = () => JSON.parse(db.prepare('SELECT workspace_json AS w FROM sessions WHERE id = ?').get<{ w: string | null }>(id)?.w ?? '{}') as { path: string; branch: string };
-  return { id, session, pending, settled, runs, states, events, findings, feedback, workspace };
+  return { id, session, pending, settled, runs, states, events, actors, findings, feedback, workspace };
 }
 export type SessionView = ReturnType<typeof view>;
 

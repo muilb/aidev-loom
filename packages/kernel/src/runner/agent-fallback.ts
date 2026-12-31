@@ -68,7 +68,7 @@ function baseOf(d: FallbackDeps, key: string): AgentRole | null {
 }
 
 /** Bước `review` của một khoá reviewer; khoá là tên vai trò → null. Chiều ngược của `reviewerKey`, nơi duy nhất tách khoá này. */
-const reviewStepOf = (key: string): string | null => (REVIEWER_KEY.test(key) ? key.slice(0, key.lastIndexOf('#')) : null);
+export const reviewStepOf = (key: string): string | null => (REVIEWER_KEY.test(key) ? key.slice(0, key.lastIndexOf('#')) : null);
 
 /** Hai khoá là hai reviewer của cùng một bước `review`. */
 const peers = (a: string, b: string): boolean => a !== b && reviewStepOf(a) !== null && reviewStepOf(a) === reviewStepOf(b);
@@ -157,4 +157,14 @@ export async function switchAgent(d: FallbackDeps, role: string, reason: Fallbac
     return null;
   }
   return skipped.length > 0 ? 'no_image' : null;
+}
+
+/** `switchAgent` lần lượt: hai reviewer chạy cùng lúc (T-07-21) cùng hết hạn mức thì lần sau thấy lựa chọn của lần trước. */
+export function oneSwitchAtATime(d: FallbackDeps): (role: string, reason: FallbackReason, images?: boolean) => ReturnType<typeof switchAgent> {
+  let last: Promise<unknown> = Promise.resolve();
+  return (role, reason, images) => {
+    const mine = last.then(() => switchAgent(d, role, reason, images));
+    last = mine.catch(() => undefined);
+    return mine;
+  };
 }
