@@ -496,6 +496,31 @@
       "not_json": "Bản nháp không đúng định dạng JSON.",
       "shape": "Bản nháp không đúng khuôn.",
       "field": "Mục \"{{field}}\" thiếu, sai hoặc không có trong khuôn."
+    },
+    "unfit": "AI cho rằng quy trình này không hợp để làm thành workflow:"
+  },
+  "aiMap": {
+    "title": "So với quy trình cũ",
+    "fit": {
+      "full": "Theo AI, app làm được mọi bước của quy trình cũ.",
+      "partial": "Còn bước app chưa làm được, bạn phải tự làm."
+    },
+    "from": "Bước cũ",
+    "to": "Bước mới",
+    "note": "Ghi chú",
+    "none": "Không có",
+    "manual": "Bạn tự làm",
+    "unused": "Chưa dùng tới",
+    "unusedHeading": "{{path}}, dòng {{line}}: {{heading}}",
+    "failed": "Chưa đọc được quy trình cũ trong repo nên chưa kiểm được bảng này (mã {{code}}).",
+    "problem": {
+      "no_map": "Thiếu bảng đối chiếu bước cũ với bước mới.",
+      "no_fit": "Thiếu kết luận app làm được hết hay chỉ một phần quy trình cũ.",
+      "step_missing": "Bước {{step}} không có trong bảng đối chiếu và không ghi là thêm mới.",
+      "step_unknown": "Bảng đối chiếu nhắc tới bước {{step}} không có trong workflow.",
+      "fit_overstated": "Dòng {{row}} của bảng đối chiếu là bước app chưa làm được, nên không thể kết luận app làm được hết.",
+      "file": "Dòng {{row}} của bảng đối chiếu ghi file {{path}} không có trong repo.",
+      "heading": "Dòng {{row}} của bảng đối chiếu ghi mục \"{{heading}}\" không có trong {{path}}."
     }
   }
 }

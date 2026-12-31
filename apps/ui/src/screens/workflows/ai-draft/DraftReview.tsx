@@ -9,6 +9,7 @@ import { readField } from '../editor/yaml-text.ts';
 import { StepsTable } from '../StepsPreview.tsx';
 import { AllowedBox } from './AllowedBox.tsx';
 import { DraftRun } from './DraftRun.tsx';
+import { MappingBox } from './MappingBox.tsx';
 import type { OpenDraft } from './useOpenDraft.ts';
 import { useDraftReview, type AiDraft, type DraftReviewState } from './useDraftReview.ts';
 import '../workflows.css';
@@ -118,6 +119,7 @@ export function DraftReview({ projectId, draft, canSend, opened, onFix, onClose 
       <p className="sh-hint">{t('aiDraft.about')}</p>
       <Problems review={review} fix={{ canSend, onFix }} />
       <Missing items={draft.missing} />
+      <MappingBox mapping={draft.mapping} state={review.mapping} />
       <AllowedBox grants={grants} steps={steps} promptFiles={draft.prompts.length} onShowText={() => full.current?.focus()} />
       {steps !== null && (
         <section className="wf-preview" aria-label={t('f02:preview.steps')}>

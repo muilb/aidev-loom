@@ -11,7 +11,7 @@ export interface DraftRef {
 }
 
 /** Khuôn khối cắt khoảng trắng hai đầu; file lưu ra vẫn phải hết dòng ở cuối. */
-export const draftOf = ({ yaml, prompts, why, missing }: WorkflowDraftBlock): AiDraft => ({ yaml: `${yaml.trimEnd()}\n`, prompts, missing, reasons: new Map(why.map((w) => [w.step, w.reason])) });
+export const draftOf = ({ yaml, prompts, why, missing, map, added, fit }: WorkflowDraftBlock): AiDraft => ({ yaml: `${yaml.trimEnd()}\n`, prompts, missing, mapping: { map, added, fit }, reasons: new Map(why.map((w) => [w.step, w.reason])) });
 
 /** Phần sau `sessionId` của đích `draft`; main chỉ cho chữ, số, `_`, `-`. */
 export const draftTargetId = ({ stepRunId, turn }: DraftRef): string => `${stepRunId}-${turn}`;

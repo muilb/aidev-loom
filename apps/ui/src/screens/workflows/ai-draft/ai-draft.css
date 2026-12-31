@@ -43,6 +43,27 @@
   color: var(--fg);
 }
 
+.wf-map > * + * {
+  margin-top: var(--space-2);
+}
+
+.wf-map table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.wf-map :is(th, td) {
+  padding: var(--space-1) var(--space-2);
+  border-top: 1px solid var(--border);
+  overflow-wrap: anywhere;
+  text-align: start;
+  vertical-align: top;
+}
+
+.wf-map td > .sh-hint {
+  display: block;
+}
+
 .wf-draft-warnings {
   margin: 0;
   padding: 0;

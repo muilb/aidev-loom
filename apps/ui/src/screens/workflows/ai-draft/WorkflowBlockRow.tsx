@@ -45,6 +45,14 @@ export function WorkflowBlockRow({ read, latest, at }: { read: Exclude<WorkflowB
       />
     );
   }
+  if (read.state === 'unfit') {
+    return (
+      <div className="dr-block wf-block-missing">
+        <p>{t('aiBlock.unfit')}</p>
+        <p>{visibleCode(read.reason)}</p>
+      </div>
+    );
+  }
   const { draft } = read;
   const { open, answering, returnFocus } = actions;
   return (
