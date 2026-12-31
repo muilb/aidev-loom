@@ -97,6 +97,8 @@ describe('contracts/review — finding và output của bước (F07 R5, §6)', 
     expect(FindingSchema.safeParse({ ...base, reporter }).success).toBe(true);
     expect(FindingSchema.safeParse(base).success).toBe(true);
     expect(FindingSchema.safeParse({ ...base, reporter: 'review' }).success).toBe(false);
+    // T-07-18: khoá của finding được giữ là id đã lưu hoặc fingerprint, không rỗng, không dài hơn.
+    expect(['01J0000000000000000000000Z', 'f'.repeat(64), '', 'f'.repeat(65)].map((sameAs) => FindingSchema.safeParse({ ...base, sameAs }).success)).toEqual([true, true, false, false]);
     const out = {
       checkedSha: SHA, verdict: 'fail', reviews: [{ reporter, provider: 'codex', model: 'default', verdict: 'fail' }],
       context: [{ kind: 'text', chars: 12, inlined: true }, { kind: 'file', path: 'docs/a.md', chars: 90_000, inlined: false }],
