@@ -37,10 +37,10 @@ export function builtInWorkflowsDir(o: { isPackaged: boolean; resourcesPath: str
 }
 
 /**
- * Workflow built-in tạm ẩn khỏi catalog (không có trong `workflow.list`, không tạo session được). `review-pr.yaml` (T-10-61) ẩn tới khi
- * hộp Session mới chọn được PR (T-10-59): chưa có PR thì workflow này không có gì để xem.
+ * Workflow built-in tạm ẩn khỏi catalog (không có trong `workflow.list`, không tạo session được): file đã có trong repo nhưng phần khác của app
+ * chưa đủ để dùng nó.
  */
-export const HIDDEN_BUILTIN_WORKFLOWS: readonly string[] = ['review-pr.yaml'];
+export const HIDDEN_BUILTIN_WORKFLOWS: readonly string[] = [];
 
 /** `yamlText`: chữ gốc của một file trong thư mục (`workflow.source`). */
 export interface BuiltInWorkflows extends WorkflowSourcePort, PromptFileSource {

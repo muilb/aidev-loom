@@ -12,13 +12,13 @@ const TEXT_MAX = 300;
 
 /**
  * Thứ tự có nghĩa. `Could not read from remote repository` của SSH đứng sau mọi nguyên nhân nên không dùng để phân loại. GitHub trả "not found" cả
- * khi tài khoản không có quyền, nên hai chuyện đó chung một loại.
+ * khi tài khoản không có quyền, nên hai chuyện đó chung một loại. "Permission denied" trống không có thể là không ghi được trong `.git` trên máy này, không phải quyền ở remote.
  */
 const SIGNS: readonly (readonly [FetchFailure, RegExp])[] = [
   ['no_branch', /couldn't find remote ref/i],
   ['login', /could not read (?:Username|Password)|Authentication failed|terminal prompts disabled|user interactivity has been disabled|Invalid username or (?:password|token)|Permission denied \([^)]*publickey|returned error: 401/i],
-  ['access', /Repository not found|repository '[^']*' not found|returned error: 40[34]|does not appear to be a git repository|(?:Permission|Access) (?:to \S+ )?denied/i],
-  ['network', /Could not resolve (?:host|proxy)|Failed to connect|Couldn't connect|Connection (?:refused|reset|timed out|closed)|Network is unreachable|No route to host|Operation timed out/i],
+  ['access', /Repository not found|repository '[^']*' not found|returned error: 40[34]|does not appear to be a git repository|Permission to \S+ denied|Access (?:to \S+ )?denied|^remote: .*Permission denied/i],
+  ['network', /Could not resolve (?:host|proxy)|Failed to connect|Couldn't connect|Connection (?:was )?(?:refused|reset|aborted|timed out|closed)|Network is unreachable|No route to host|Operation timed out/i],
 ];
 
 export function fetchError(e: unknown): FetchError {

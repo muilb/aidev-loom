@@ -146,7 +146,7 @@ describe('size-check', () => {
     const js = (name: string) => `assets/${name}.js`;
     const later = (name: string, more: object = {}) => ({ file: js(name), isDynamicEntry: true, ...more });
     const base = {
-      ...Object.fromEntries(SCREENS.map((s) => [s, later('empty')])),
+      ...Object.fromEntries([...SCREENS, ...DEFERRED].map((s) => [s, later('empty')])),
       'index.html': { file: js('shell'), css: ['assets/shell.css'], imports: ['_shared.js'], dynamicImports: [...SCREENS, 'aidev-strings-vi', 'aidev-strings-ja'] },
       [SESSIONS]: later('sessions', { imports: ['_shared.js', 'index.html'], dynamicImports: [BODY] }),
       [BODY]: later('body', { css: ['assets/body.css'], imports: ['_shared.js'], dynamicImports: [DRAFT] }),

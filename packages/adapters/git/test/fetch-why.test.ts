@@ -17,6 +17,10 @@ describe('F12 R23: đọc vì sao fetch lỗi (T-10-71)', () => {
     ['no_branch', "fatal: couldn't find remote ref refs/heads/main"],
     ['network', "fatal: unable to access 'https://github.com/a/b.git/': Could not resolve host: github.com"],
     ['network', 'ssh: connect to host github.com port 22: Connection timed out\nfatal: Could not read from remote repository.'],
+    ['network', "fatal: unable to access 'https://github.com/a/b.git/': Recv failure: Connection was reset"],
+    ['network', "fatal: unable to access 'https://github.com/a/b.git/': OpenSSL SSL_connect: Connection was aborted in connection to github.com:443"],
+    ['other', "error: cannot open '.git/FETCH_HEAD': Permission denied"],
+    ['other', "error: cannot lock ref 'refs/remotes/origin/main': Unable to create '/repo/.git/refs/remotes/origin/main.lock': Permission denied"],
     ['other', "fatal: unable to access 'https://x.test/a.git/': SSL certificate problem: self-signed certificate"],
     ['other', 'Host key verification failed.\nfatal: Could not read from remote repository.'],
   ])('%s ← %s', (why, stderr) => {

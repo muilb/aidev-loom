@@ -22,16 +22,21 @@ export function rememberPrWorkflow(id: string): void {
   }
 }
 
-/** Lý do khoá một workflow: luật của engine, cộng việc PR từ bản fork không được chạy bước `check` (R20). */
-export type PrWorkflowLock = PrWorkflowBlock | 'fork_checks';
-export function workflowLock(w: Pick<WorkflowSummary, 'fromPr'>, fork: boolean): PrWorkflowLock | null {
+/** Vì sao PR này không được chạy bước `check` (R20): từ bản fork, hoặc nhắm vào branch khác branch base của project. */
+export type PrChecksLock = 'fork_checks' | 'other_base_checks';
+export const checksLock = (source: Pick<PrSource, 'fork' | 'targetBranch'> | null, baseBranch: string | null): PrChecksLock | null =>
+  source === null ? null : source.fork ? 'fork_checks' : source.targetBranch !== baseBranch ? 'other_base_checks' : null;
+
+/** Lý do khoá một workflow: luật của engine, cộng {@link checksLock} của PR đang chọn. */
+export type PrWorkflowLock = PrWorkflowBlock | PrChecksLock;
+export function workflowLock(w: Pick<WorkflowSummary, 'fromPr'>, checks: PrChecksLock | null): PrWorkflowLock | null {
   if (w.fromPr === undefined) return null;
-  return w.fromPr.block ?? (fork && w.fromPr.checks ? 'fork_checks' : null);
+  return w.fromPr.block ?? (w.fromPr.checks ? checks : null);
 }
 
 /** Người dùng chọn → dùng gần nhất cho PR → `review-pr` → workflow đầu tiên dùng được. */
-export function pickPrWorkflow(workflows: readonly WorkflowSummary[], wanted: readonly (string | undefined)[], fork: boolean): WorkflowSummary | undefined {
-  const usable = workflows.filter((w) => workflowLock(w, fork) === null);
+export function pickPrWorkflow(workflows: readonly WorkflowSummary[], wanted: readonly (string | undefined)[], checks: PrChecksLock | null): WorkflowSummary | undefined {
+  const usable = workflows.filter((w) => workflowLock(w, checks) === null);
   return [...wanted, FIRST_PR_WORKFLOW].map((id) => usable.find((w) => w.id === id)).find((w) => w !== undefined) ?? usable[0];
 }
 

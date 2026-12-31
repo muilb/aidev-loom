@@ -16,7 +16,7 @@ const feedback = (id: string, body: string): PrSource['feedback'][number] => ({
 }) as PrSource['feedback'][number];
 const pr = (over: Partial<PrSource> = {}): PrSource => ({
   prUrl: URL, number: 7, title: 'Sửa giỏ hàng', author: 'an', bot: false, draft: false, fork: false, description: 'Tính lại tổng.', headSha: SHA, targetBranch: 'main',
-  commits: 2, changedFiles: 3, files: ['src/gio.ts', 'src/tong.ts', 'README.md'], submodules: false, lfs: false, feedback: [feedback('c1', 'Thiếu test giỏ trống')], hasOlder: false, skipped: 0, card: null, ...over,
+  commits: 2, changedFiles: 3, files: [{ path: 'src/gio.ts', flagged: false }, { path: 'src/tong.ts', flagged: false }, { path: 'README.md', flagged: false }], submodules: false, lfs: false, feedback: [feedback('c1', 'Thiếu test giỏ trống')], hasOlder: false, skipped: 0, card: null, ...over,
 });
 const card: PrCard = { title: 'Giỏ hàng', request: 'Tổng = giá × số lượng', criteria: ['Giỏ trống ra 0'], rework: [], comments: [{ id: CARD, author: 'binh', at: 1_700_000_000_000, text: 'Xem cả phần thuế' }] };
 
@@ -39,7 +39,7 @@ function setup(source: PrSource = pr(), cards: PrCard | null = card) {
     pr: { open: () => Promise.resolve({ ok: true, items: [], more: false }), read: () => Promise.resolve((state.reads++, { ok: true, source: state.source })) },
     card: ({ cardId }) => (cardId === CARD ? cards : null),
   });
-  const start = createPrStart({ sources, file });
+  const start = createPrStart({ sources, file, baseBranch: () => 'main' });
   /** Người dùng mở màn chọn, rồi bấm Bắt đầu với đúng bản đã xem. */
   const seen = async (over: Partial<FromPrInput> = {}, cardId?: string): Promise<{ input: FromPrInput; shown: string }> => {
     const view = await sources.view({ projectId: P, prUrl: URL, cardId });
@@ -138,18 +138,27 @@ it('AC-10-52, T-10-70: chưa đọc đủ danh sách file thì không chạy đ�
   expect(await reason(go(start, (await seen({ allowChecks: true })).input, withCheck))).toBe('created');
 });
 
+it('AC-10-52: PR nhắm vào branch khác branch base của project thì không chạy được workflow có check, dù đã đồng ý; workflow chỉ đọc thì vẫn được', async () => {
+  const withCheck = wf([agent('look', 'read-only'), { id: 'unit', uses: 'check', with: {} }]);
+  const { kept, start, seen } = setup(pr({ targetBranch: 'release/1' }));
+  const { input } = await seen({ allowChecks: true });
+  expect(await reason(go(start, input, withCheck))).toBe('validation_failed/pr_other_base_checks');
+  expect(kept.size).toBe(0);
+  expect(await reason(go(start, input))).toBe('created');
+});
+
 it('đọc PR lỗi thì trả đúng mã của bộ đọc', async () => {
   const sources = createPrSources({ pr: { open: () => Promise.resolve({ ok: false, error: 'gh_missing' }), read: () => Promise.resolve({ ok: false, error: 'other_repo' }) } });
   expect(await sources.open(P)).toEqual({ ok: false, error: 'gh_missing' });
   expect(await sources.view({ projectId: P, prUrl: URL })).toEqual({ ok: false, error: 'other_repo' });
-  const start = createPrStart({ sources, file: { keep: () => ({ id: P, kept: '' }), drop: () => undefined } });
+  const start = createPrStart({ sources, file: { keep: () => ({ id: P, kept: '' }), drop: () => undefined }, baseBranch: () => 'main' });
   expect(await reason(go(start, { prUrl: URL, headSha: SHA, contentHash: 'd'.repeat(64), excluded: [] }, READ_ONLY))).toBe('validation_failed/pr_other_repo');
 });
 
 it('bản giữ lại khác bản đã xem thì bỏ bản nháp và báo lý do riêng, không báo là PR đã đổi', async () => {
   const { sources, seen } = setup();
   const dropped: string[] = [];
-  const start = createPrStart({ sources, file: { keep: (_n, text) => ({ id: P, kept: `${text}!` }), drop: (id) => void dropped.push(id) } });
+  const start = createPrStart({ sources, file: { keep: (_n, text) => ({ id: P, kept: `${text}!` }), drop: (id) => void dropped.push(id) }, baseBranch: () => 'main' });
   expect(await reason(go(start, (await seen()).input))).toBe('validation_failed/pr_source_not_stable');
   expect(dropped).toEqual([P]);
 });

@@ -65,6 +65,15 @@ describe('Tải lại cửa sổ khi hộp Session mới lỗi (T-12-76)', () =>
     expect(count()).toBe('0');
   });
 
+  it('yêu cầu điền sẵn rồi người dùng sửa: tính là chưa gửi; sửa về đúng chữ cũ thì thôi', async () => {
+    const { user, count, open } = setup();
+    open({ workflowId: FAKE_CHAT_WORKFLOW.id, request: 'điền sẵn' });
+    await user.type(await box(), '!');
+    await waitFor(() => expect(count()).toBe('1'));
+    await user.type(await box(), '{Backspace}');
+    await waitFor(() => expect(count()).toBe('0'));
+  });
+
   it('xoá hết chữ, hoặc đóng hộp: không còn tính là chưa gửi', async () => {
     const { user, count, dialog, open } = setup();
     open();

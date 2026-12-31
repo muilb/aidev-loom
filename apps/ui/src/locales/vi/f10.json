@@ -178,7 +178,8 @@
       "loop_input": "Không dùng được với PR: có bước hỏi đáp nhiều lượt.",
       "no_worktree": "Không dùng được với PR: không chạy trong thư mục riêng.",
       "no_request": "Không dùng được với PR: không nhận yêu cầu.",
-      "fork_checks": "PR từ bản fork không dùng được workflow có bước kiểm tra."
+      "fork_checks": "PR từ bản fork không dùng được workflow có bước kiểm tra.",
+      "other_base_checks": "PR này nhắm vào branch khác branch base của project nên chưa dùng được workflow có bước kiểm tra. Hãy chọn workflow chỉ đọc."
     },
     "changed": {
       "pr_head_moved": "PR vừa có commit mới nên chưa tạo session. Bản mới đang hiện; xem lại rồi bấm Bắt đầu.",

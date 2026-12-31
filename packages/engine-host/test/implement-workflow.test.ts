@@ -165,13 +165,13 @@ describe('workflows/implement.yaml (T-06-35, 02 §3.1)', () => {
   });
 
   it('T-06-36: implement hiện lại (engine nối prompt_file built-in): có trong workflow.list với cấu hình mặc định', async () => {
-    expect(HIDDEN_BUILTIN_WORKFLOWS).toEqual(['review-pr.yaml']);
+    expect(HIDDEN_BUILTIN_WORKFLOWS).toEqual([]);
     expect(yamlWorkflowSource(DIR, () => {}).builtIns().map((f) => f.file)).toContain('implement.yaml');
     const errors: unknown[] = [];
     const engine = startEngine({ aidevHome: tempHome(), keyring: RING, dbFile: ':memory:', onError: (e) => errors.push(e) });
     engines.push(engine);
     const list = (await engine.dispatch({ apiVersion: 1, id: 'l', kind: 'query', name: 'workflow.list', input: {} } as never)) as { output: { items: { id: string }[] } };
-    expect(list.output.items.map((i) => i.id)).toEqual(expect.arrayContaining(['chat', 'implement']));
+    expect(list.output.items.map((i) => i.id)).toEqual(expect.arrayContaining(['chat', 'implement', 'review-pr']));
     expect(errors).toEqual([]);
   });
 });

@@ -74,7 +74,7 @@ export interface PrReviewWiring {
 export function prReviewRegistrar({ git, gh, drafts }: PrReviewWiring): HandlerRegistrar {
   return (r) => {
     const at = { git, gh, db: r.services.db };
-    const port = registerPrReviewHandlers(r, { pr: prReader(at), post: prPoster(at), file: prFilePort(drafts), locale: () => createSettingsStore(r.services).get().general.language });
+    const port = registerPrReviewHandlers(r, { pr: prReader(at), post: prPoster(at), file: prFilePort(drafts), baseBranch: (id) => createProjectStore(at.db).getActive(id)?.meta.baseBranch ?? null, locale: () => createSettingsStore(r.services).get().general.language });
     const rt = runtimeOf(r.services);
     if (rt) rt.prSource = port;
   };

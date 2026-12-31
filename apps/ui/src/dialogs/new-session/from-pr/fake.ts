@@ -23,7 +23,7 @@ export function fakePrSource(item: PrOpenItem, p: Partial<PrSource> = {}): PrSou
   const { updatedAt: _, ...rest } = item;
   return {
     ...rest, description: 'Báo lỗi ngay khi email sai dạng.', headSha: 'c'.repeat(40), targetBranch: 'main', commits: 2, changedFiles: 3,
-    files: ['src/form.ts', 'src/mail.ts', 'test/form.test.ts'], submodules: false, lfs: false, hasOlder: false, skipped: 0, card: null,
+    files: [{ path: 'src/form.ts', flagged: false }, { path: 'src/mail.ts', flagged: false }, { path: 'test/form.test.ts', flagged: false }], submodules: false, lfs: false, hasOlder: false, skipped: 0, card: null,
     feedback: [note(1, 'Nhớ thêm test cho email rỗng.'), note(2, 'Tên hàm chưa rõ.', { author: 'binh', kind: 'line', at: { path: 'src/mail.ts', line: 30, diffHunk: '', outdated: false, threadId: 'T_1' } })],
     ...p,
   };

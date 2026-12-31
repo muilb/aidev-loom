@@ -8,7 +8,7 @@ import { useEngine } from '../../../engine/EngineProvider.tsx';
 import { useDraftState, type Draft } from '../draft.ts';
 import { engineQuery, type useNewSessionData } from '../hooks.ts';
 import type { PrBlock } from '../model.ts';
-import { isChosen, lastPrWorkflow, pickPrWorkflow, prGroups, workflowLock, type PrChoices, type PrWorkflowLock } from './model.ts';
+import { checksLock, isChosen, lastPrWorkflow, pickPrWorkflow, prGroups, workflowLock, type PrChoices, type PrWorkflowLock } from './model.ts';
 
 interface PrState {
   /** PR thuộc một project: đổi project thì về branch base. */
@@ -59,7 +59,10 @@ function blockOf({ on, prUrl, reading, error, tooLong, incomplete, unconsented }
 export function useFromPr({ data, draft, request, setRequest, prUrl: initial, workflowId }: FromPrOptions) {
   const { t } = useTranslation('f10');
   const { projectId, workflows } = data;
-  const [saved, setSaved] = useDraftState<PrState>(draft, 'pr', { projectId, on: initial !== undefined, prUrl: initial, choices: {}, ...(initial !== undefined && { workflowId }) });
+  const autoRequest = (url: string) => t('start.request', { number: numberOf(url) });
+  // Mở sẵn với đúng câu app tự điền ("Chạy lại") thì vẫn là chữ app điền: đổi PR hay bỏ PR thì chữ đó đổi theo.
+  const prefilled = initial !== undefined && { workflowId, ...(request === autoRequest(initial) && { filled: request }) };
+  const [saved, setSaved] = useDraftState<PrState>(draft, 'pr', { projectId, on: initial !== undefined, prUrl: initial, choices: {}, ...prefilled });
   const state: PrState = saved.projectId === projectId ? saved : { projectId, on: false, choices: {} };
   // Đổi project thì cả yêu cầu app điền cho PR cũ cũng bỏ, không thì session thường chạy với yêu cầu sai. Chưa đọc xong cài đặt thì chưa biết project.
   const stale = saved.projectId !== projectId && saved.filled !== undefined && !data.settings.isPending;
@@ -75,7 +78,7 @@ export function useFromPr({ data, draft, request, setRequest, prUrl: initial, wo
   const untouched = request.trim() === '' || request === state.filled;
   const fill = (url: string | undefined): Partial<PrState> => {
     if (!untouched) return {};
-    const filled = url === undefined ? '' : t('start.request', { number: numberOf(url) });
+    const filled = url === undefined ? '' : autoRequest(url);
     setRequest(filled);
     return { filled };
   };
@@ -88,8 +91,8 @@ export function useFromPr({ data, draft, request, setRequest, prUrl: initial, wo
   const key = JSON.stringify(excluded);
   const text = useMemo(() => (source ? prSourceText(source, new Set(JSON.parse(key) as string[])) : null), [source, key]);
 
-  const fork = source?.fork === true;
-  const workflow = on ? pickPrWorkflow(workflows, [state.workflowId, last], fork) : data.workflow;
+  const lock = checksLock(source, data.project?.baseBranch ?? null);
+  const workflow = on ? pickPrWorkflow(workflows, [state.workflowId, last], lock) : data.workflow;
   const runsChecks = on && workflow?.fromPr?.checks === true;
   // Chưa thấy đủ file thì không đồng ý được (R20, R8b).
   const complete = source !== null && prFilesComplete(source);
@@ -117,7 +120,7 @@ export function useFromPr({ data, draft, request, setRequest, prUrl: initial, wo
     block: blockOf({ on, prUrl, reading: read.isFetching, error, tooLong: text?.tooLong === true, incomplete: runsChecks && !complete, unconsented: runsChecks && !allowed }),
     /** Dữ liệu của form với workflow đang có hiệu lực. */
     data: !on ? data : { ...data, workflow, missingWorkflow: undefined, setWorkflowId: (id: string | undefined) => patch({ workflowId: id }) },
-    lockOf: (w: WorkflowSummary): PrWorkflowLock | null => (on ? workflowLock(w, fork) : null),
+    lockOf: (w: WorkflowSummary): PrWorkflowLock | null => (on ? workflowLock(w, lock) : null),
     over: text?.tooLong ? text.text.length - PR_SOURCE_LIMITS.file : 0,
     setOn(next: boolean) {
       patch({ on: next, ...fill(next ? prUrl : undefined) });

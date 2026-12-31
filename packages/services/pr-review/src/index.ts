@@ -5,26 +5,27 @@ import { createPrPost } from './post.ts';
 import type { PrPostPort } from './post-draft.ts';
 import { createPrSources, type PrCardPort, type PrReadPort } from './source.ts';
 import type { KernelRouter as Router, PrSourcePort } from '@aidev/kernel';
-import { createPrStart, type PrFilePort } from './start.ts';
+import { createPrStart, type PrBaseBranch, type PrFilePort } from './start.ts';
 
 export const PACKAGE_NAME = '@aidev/service-pr-review';
 export { createPrSources, maskPrSource, prContentHash, type PrCard, type PrCardPort, type PrRead, type PrReadPort, type PrSourceRef, type PrSources } from './source.ts';
 export { createPrPost, UNSEEN_MS } from './post.ts';
 export type { PrPostPort } from './post-draft.ts';
-export { createPrStart, prFileName, type PrFilePort } from './start.ts';
+export { createPrStart, type PrBaseBranch, type PrFilePort } from './start.ts';
 
 export interface PrReviewDeps {
   pr: PrReadPort;
   /** Vắng = chưa nối bảng việc: `cardId` nào cũng báo không có thẻ. */
   card?: PrCardPort | undefined;
   file: PrFilePort;
+  baseBranch: PrBaseBranch;
   post: PrPostPort;
   /** Ngôn ngữ app, cho câu mở đầu của bản đăng (R21). */
   locale(): Locale;
 }
 
 /** Đăng ký `pr.open`, `pr.source`, `pr.review.draft`, `pr.review.post`; trả cổng `prSource` của lõi, cho `session.create` có `fromPr`. */
-export function registerPrReviewHandlers(router: Router, { pr, card, file, post, locale }: PrReviewDeps): PrSourcePort {
+export function registerPrReviewHandlers(router: Router, { pr, card, file, baseBranch, post, locale }: PrReviewDeps): PrSourcePort {
   const sources = createPrSources({ pr, card });
   router.handle('pr.open', ({ projectId }) => sources.open(projectId));
   router.handle('pr.source', (ref) => sources.view(ref));
@@ -32,5 +33,5 @@ export function registerPrReviewHandlers(router: Router, { pr, card, file, post,
   poster.recover();
   router.handle('pr.review.draft', ({ sessionId }) => poster.draft(sessionId));
   router.handle('pr.review.post', poster.post);
-  return createPrStart({ sources, file });
+  return createPrStart({ sources, file, baseBranch });
 }

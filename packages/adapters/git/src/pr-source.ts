@@ -1,7 +1,7 @@
 // Đọc PR để bắt đầu một session (F10 R17, R19; T-10-56): danh sách PR đang mở và nội dung một PR. Chỉ repo của `origin`, chỉ truy vấn, và chỉ
 // khi người dùng mở màn chọn. Chữ đọc về đi qua bộ che secret trước khi trả (INV-12).
 import {
-  type AbortSignalLike, PR_FEEDBACK_LIMITS, PR_SOURCE_LIMITS, PrOpenItemSchema, type PrOpenList, type PrSource, PrSourceSchema, type PrSourceError,
+  type AbortSignalLike, isFlaggedFile, PR_FEEDBACK_LIMITS, PR_SOURCE_LIMITS, PrOpenItemSchema, type PrOpenList, type PrSource, PrSourceSchema, type PrSourceError,
   redactSecrets, resolvePrHost, webUrlOf,
 } from '@aidev/contracts';
 import type { GhClient } from './gh.ts';
@@ -134,7 +134,7 @@ export async function readPrSource(gh: GhClient | undefined, { repo, prUrl, remo
     const source = PrSourceSchema.parse({
       ...headOf(at.web, pr), description: redactSecrets(pr.body).slice(0, PR_FEEDBACK_LIMITS.body), headSha: reading.headSha, targetBranch: pr.baseRefName,
       commits: pr.commits.totalCount, changedFiles: pr.changedFiles,
-      files: files.paths.map((path) => redactSecrets(path).slice(0, PR_SOURCE_LIMITS.path)),
+      files: files.paths.map((path) => ({ path: redactSecrets(path).slice(0, PR_SOURCE_LIMITS.path), flagged: isFlaggedFile(path) })),
       submodules: submodules?.__typename === 'Blob', lfs: LFS.test(attributes?.text ?? ''), feedback: reading.items, hasOlder: reading.hasOlder, skipped, card: null,
     });
     return { ok: true, source };

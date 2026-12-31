@@ -7,8 +7,8 @@ export function FlaggedFiles({ files }: { files: readonly { path: string; flagge
   const { t } = useTranslation('f10');
   return (
     <ul className="flagged-files" tabIndex={0} aria-label={t('foreign.files')}>
-      {files.toSorted((a, b) => Number(b.flagged) - Number(a.flagged)).map((f) => (
-        <li key={f.path}><code><HiddenText text={f.path} /></code>{f.flagged && <> <span className="sh-badge" data-tone="warn">{t('foreign.flagged')}</span></>}</li>
+      {files.toSorted((a, b) => Number(b.flagged) - Number(a.flagged)).map((f, i) => (
+        <li key={i}><code><HiddenText text={f.path} /></code>{f.flagged && <> <span className="sh-badge" data-tone="warn">{t('foreign.flagged')}</span></>}</li>
       ))}
     </ul>
   );

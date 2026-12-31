@@ -2,7 +2,7 @@
 
 Workflow built-in (YAML) + prompt mẫu (01 §3): `chat` (F04), `implement` (02 §3.1, workflow mẫu của Phase 2), `implement-review` (F07, Phase 3) và `review-pr` (F10 R17–R20, Phase 3). Prompt của bước `agent` và tiêu chí của bước `review` nằm trong `prompts/`, tính từ thư mục này (F05 R6). Bản cài đóng `*.yaml` và `prompts/**/*.md` (`apps/desktop/build/electron-builder.yml`).
 
-`HIDDEN_BUILTIN_WORKFLOWS` ở `packages/engine-host/src/workflows.ts` là danh sách file tạm ẩn khỏi catalog; hiện có `review-pr.yaml`, ẩn tới khi hộp Session mới chọn được PR (T-10-59).
+`HIDDEN_BUILTIN_WORKFLOWS` ở `packages/engine-host/src/workflows.ts` là danh sách file tạm ẩn khỏi catalog; hiện không có file nào.
 
 ## Dùng `implement-review`
 
@@ -29,8 +29,6 @@ Như `implement`, thêm một model khác đọc lại thay đổi sau khi check
 
 ## Dùng `review-pr`
 
-> **Chưa dùng được.** Workflow này còn ẩn, chờ hộp chọn PR ở Session mới (T-10-59). Phần dưới mô tả cách dùng khi đã mở.
-
 Một model đọc phần thay đổi của một PR đang mở rồi nêu nhận xét theo file và dòng. Workflow này chỉ đọc: không sửa code, không commit, không đẩy, không đăng gì lên PR.
 
 **Cách chạy:** ở hộp Session mới, chọn "Bắt đầu từ" một PR đang mở của repo, hoặc bấm "Nhờ AI review" trên thẻ đang chờ review. App soạn một file chữ từ PR (tiêu đề, mô tả, góp ý đã có, và nội dung thẻ nếu có) rồi gửi kèm yêu cầu; bạn xem đúng chữ sẽ gửi và bỏ chọn được từng mục trước khi bấm Bắt đầu.
@@ -55,4 +53,4 @@ PR có commit mới sau lúc bắt đầu thì session vẫn xem bản đã ch�
 - reviewer: đổi vai trò `reviewer` ở Settings hoặc ở project, hoặc khai `reviewers` ngay trong bước;
 - thêm bước: thêm một bước `agent` với `profile: read-only`, ví dụ để tóm tắt PR trước khi review.
 
-Workflow dùng được với một PR khi nó chạy trong worktree, có nhận yêu cầu, và không có bước ghi file, `git.commit`, `git.pr`, `fanout` hay `loop: input`. Workflow khác vẫn hiện nhưng bị khoá kèm lý do. Có bước `check` thì app hỏi bạn trước, vì bước đó chạy code của PR trên máy bạn; PR từ bản fork thì không chọn được workflow có `check`.
+Workflow dùng được với một PR khi nó chạy trong worktree, có nhận yêu cầu, và không có bước ghi file, `git.commit`, `git.pr`, `fanout` hay `loop: input`. Workflow khác vẫn hiện nhưng bị khoá kèm lý do. Có bước `check` thì app hỏi bạn trước, vì bước đó chạy code của PR trên máy bạn; PR từ bản fork, hoặc PR nhắm vào branch khác branch base của project, thì không chọn được workflow có `check`.

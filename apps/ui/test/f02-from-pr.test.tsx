@@ -213,7 +213,7 @@ describe('Bắt đầu từ một PR (T-10-59)', () => {
   });
 
   it('R20 (T-10-69, T-10-70): đánh dấu file cần xem kỹ, xếp trước; danh sách chưa đủ thì khoá ô đồng ý, workflow không chạy code vẫn dùng được', async () => {
-    const { user } = await choose({ prs: only({ files: ['src/a.ts', 'package.json', 'tools/chay.sh'], changedFiles: 1200 }) });
+    const { user } = await choose({ prs: only({ files: [{ path: 'src/a.ts', flagged: false }, { path: 'package.json', flagged: true }, { path: 'tools/chay.sh', flagged: true }], changedFiles: 1200 }) });
     await user.click(radio(/Xem và lint/));
     const consent = within(screen.getByRole('region', { name: /sẽ chạy code của PR này trên máy bạn/ }));
     expect(consent.getAllByRole('listitem').map((li) => li.textContent)).toEqual(['package.json Cần xem kỹ', 'tools/chay.sh Cần xem kỹ', 'src/a.ts']);
@@ -227,6 +227,13 @@ describe('Bắt đầu từ một PR (T-10-59)', () => {
   it('AC-10-52 (UI): PR từ bản fork → workflow có check bị khoá', async () => {
     await choose({}, /#7/);
     expect(radio(/Xem và lint.*bản fork/).disabled).toBe(true);
+  });
+
+  it('AC-10-52 (UI): PR nhắm vào branch khác branch base của project → workflow có check bị khoá, nói rõ cách khác; workflow chỉ đọc dùng được', async () => {
+    await choose({ prs: only({ targetBranch: 'release/1' }) });
+    expect(radio(/Xem và lint.*branch khác branch base của project.*Hãy chọn workflow chỉ đọc/).disabled).toBe(true);
+    expect(radio(/Review PR/).checked).toBe(true);
+    await enabled();
   });
 
   it('AC-10-48 (UI): PR có commit mới giữa lúc xem và lúc bấm → báo, hiện bản mới; bắt đầu lại được', async () => {
@@ -274,6 +281,20 @@ describe('Bắt đầu từ một PR (T-10-59)', () => {
     await blockedBy(/Cần đồng ý/);
   });
 
+  it.each([
+    ['chọn PR khác', async (user: ReturnType<typeof userEvent.setup>) => {
+      await user.click(screen.getByRole('button', { name: 'Chọn PR khác' }));
+      await user.click(await screen.findByRole('button', { name: /#11/ }));
+    }, 'Review PR #11'],
+    ['về branch base', (user: ReturnType<typeof userEvent.setup>) => user.click(radio('Branch base')), ''],
+    ['đổi project', (user: ReturnType<typeof userEvent.setup>) => user.selectOptions(screen.getByRole('combobox', { name: 'Project' }), 'api'), ''],
+  ])('"Chạy lại" với câu app tự điền, rồi %s → yêu cầu không còn ghi PR cũ', async (_, change, left) => {
+    const { user } = await open({ dialog: { prUrl: `${FAKE_PR_REPO}/12`, workflowId: 'review-pr', request: 'Review PR #12' } });
+    await screen.findByRole('region', { name: 'Nội dung từ PR' });
+    await change(user);
+    await waitFor(() => expect(request().value).toBe(left));
+  });
+
   it('workflow dùng cho PR được nhớ riêng, không đổi workflow mặc định của session thường', async () => {
     const { user, calls } = await choose();
     await enabled();
@@ -292,8 +313,8 @@ describe('from-pr/model', () => {
 
   it('chọn sẵn: người dùng → lần gần nhất → review-pr → workflow đầu tiên dùng được', () => {
     const all = [FAKE_IMPLEMENT_WORKFLOW, LINT, FAKE_REVIEW_PR_WORKFLOW];
-    const pick = (list: WorkflowSummary[], wanted: (string | undefined)[], fork = false) => pickPrWorkflow(list, wanted, fork)?.id;
-    expect([pick(all, []), pick(all, [undefined, LINT.id]), pick(all, ['implement', LINT.id]), pick(all, [LINT.id], true), pick([LINT], []), pick([LINT], [], true)]).toEqual(['review-pr', LINT.id, LINT.id, 'review-pr', LINT.id, undefined]);
+    const pick = (list: WorkflowSummary[], wanted: (string | undefined)[], checks: 'fork_checks' | null = null) => pickPrWorkflow(list, wanted, checks)?.id;
+    expect([pick(all, []), pick(all, [undefined, LINT.id]), pick(all, ['implement', LINT.id]), pick(all, [LINT.id], 'fork_checks'), pick([LINT], []), pick([LINT], [], 'fork_checks')]).toEqual(['review-pr', LINT.id, LINT.id, 'review-pr', LINT.id, undefined]);
   });
 
   it('nhóm có thẻ đứng đầu, nhóm trống thì bỏ; tắt cả nhóm gồm cả mục đã chọn riêng', () => {
@@ -307,7 +328,7 @@ describe('from-pr/model', () => {
   });
 
   it('mọi lý do từ chối vì PR đều có câu ở cả hai ngôn ngữ', () => {
-    const reasons = ['pr_head_moved', 'pr_content_changed', 'pr_fork_checks', 'pr_checks_not_allowed', 'pr_files_incomplete', 'pr_source_too_long', 'pr_source_not_stable', 'pr_pr_not_open', 'pr_other_repo', 'pr_offline', 'pr_workflow_writes_files', 'pr_workflow_no_worktree'];
+    const reasons = ['pr_head_moved', 'pr_content_changed', 'pr_fork_checks', 'pr_other_base_checks', 'pr_checks_not_allowed', 'pr_files_incomplete', 'pr_source_too_long', 'pr_source_not_stable', 'pr_pr_not_open', 'pr_other_repo', 'pr_offline', 'pr_workflow_writes_files', 'pr_workflow_no_worktree'];
     for (const lang of ['vi', 'ja'] as const) {
       const i18n = createI18n(lang);
       expect(reasons.filter((r) => !i18n.exists(prCreateError(r) ?? ''))).toEqual([]);

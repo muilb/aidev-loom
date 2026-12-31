@@ -15,7 +15,7 @@ import { buildSnapshot, insertSnapshot } from '../runner/snapshot.ts';
 import { policyIssues } from '../runner/policy-gate.ts';
 import type { KernelServices } from '../services.ts';
 import { newId } from './ids.ts';
-import { currentReadScope } from './read-scope.ts';
+import { currentReadScope, STRICT } from './read-scope.ts';
 import { type Publish, ZERO_SESSION_USAGE, publishSession, readSessionRow, readSnapshotBrief } from './repo.ts';
 import { resolveAgents } from './agents.ts';
 import { openPr, withPrFile } from './pr-start.ts';
@@ -107,7 +107,7 @@ async function prepareSession(rt: KernelRuntime, input: CreateInput, fork: Sessi
     // Snapshot đọc prompt, ràng buộc, policy ở đúng commit mà cổng đã kiểm (02 §3.9).
     scope: { projectId, entry, ...at },
     agents,
-    ...(rt.readScope ? { readScope: await currentReadScope(rt, projectId) } : {}),
+    ...(rt.readScope ? { readScope: input.fromPr ? STRICT : await currentReadScope(rt, projectId) } : {}),
     ...(rt.snapshotSources ? { sources: rt.snapshotSources } : {}),
     ...(rt.snapshotSlots ? { slots: rt.snapshotSlots } : {}),
   });

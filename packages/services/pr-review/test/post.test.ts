@@ -61,7 +61,7 @@ function setup() {
     },
   };
   const none = () => { throw new Error('không dùng'); };
-  registerPrReviewHandlers(env.router, { pr: { open: none, read: none }, file: { keep: none, drop: none }, post: port, locale: () => 'vi' });
+  registerPrReviewHandlers(env.router, { pr: { open: none, read: none }, file: { keep: none, drop: none }, baseBranch: none, post: port, locale: () => 'vi' });
   const draft = () => env.call<Draft>('pr.review.draft', { sessionId: S });
   /** Người dùng mở màn chọn, chọn các finding này rồi xem trước. */
   const seen = async (picked = ['1', '2', '3'], over: Partial<Post> = {}): Promise<{ input: Post; shown: PrReviewPost }> => {
