@@ -301,6 +301,20 @@ describe('Tổng quan Phase 2: badge, fetch, namespace (T-12-27)', () => {
     expect(await screen.findByText('Đã đọc lại.')).toBeTruthy();
   });
 
+  it('T-12-63: không có remote, lệnh đã đổi từ trước → mở Tổng quan là thấy ngay chỗ tin cậy lại, không cần bấm hay bắt đầu session', async () => {
+    const env = await setup([cmd('unit', 'v1')], [cmd('unit', 'v1')], (s) => {
+      let first = true;
+      return { 'project.trustInfo': (i) => {
+        if (first) s.changeCommands(API, [cmd('unit', 'v2')]);
+        first = false;
+        return s.handlers['project.trustInfo'](i);
+      } };
+    }, { remote: null, baseBranch: 'main' });
+    expect(cmds(await screen.findByRole('region', { name: 'Đổi (1)' }))).toEqual(['v1', 'v2']);
+    expect(screen.queryByText('Đã đọc lại.')).toBeNull();
+    expect(env.state()).toBe('needs_retrust');
+  });
+
   it('AC-12-32 (UI): "Lê Bá Mùi" → gợi ý le-ba-mui; > 20 ký tự, "/", khoảng trắng, tên thiết bị → lỗi tại trường, không lưu; để trống = tự xác định', async () => {
     const env = await setup(none, none);
     const input = screen.getByRole<HTMLInputElement>('textbox', { name: 'Namespace của branch' });

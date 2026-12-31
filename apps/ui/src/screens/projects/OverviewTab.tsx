@@ -9,7 +9,7 @@ import { toApiError } from '../../engine/transport.ts';
 import { intlLocale, isLanguage } from '../../i18n/i18n.ts';
 import { editField, useDraft } from '../../shell/drafts.ts';
 import { Card, Field } from './Card.tsx';
-import { useProjectCommand, useReadLocalConfig, useRefreshBadges } from './hooks.ts';
+import { useLocalConfig, useProjectCommand, useRefreshBadges } from './hooks.ts';
 import { NamespaceField, namespaceValid } from './NamespaceField.tsx';
 import { RemoveProject } from './RemoveProject.tsx';
 import { StationLink } from './StationLink.tsx';
@@ -148,15 +148,15 @@ function TrustRow({ project }: { project: Project }) {
   );
 }
 
-/** Project không có remote: "Đọc lại" lấy cấu hình ở branch base trên máy; lệnh đổi → "cần tin cậy lại", như sau một lần fetch (T-12-63). */
+/** Project không có remote: tự đọc lúc mở, "Đọc lại" lấy cấu hình ở branch base trên máy; lệnh đổi → "cần tin cậy lại", như sau một lần fetch (T-12-63). */
 function LocalConfigRow({ project }: { project: Project }) {
   const { t } = useTranslation('f12');
-  const read = useReadLocalConfig();
+  const read = useLocalConfig(project);
   const status = read.isPending ? t('projects.overview.reading') : read.isError ? t('projects.overview.readFailed', { code: toApiError(read.error).code }) : read.isSuccess ? t('projects.overview.read') : '';
   return (
     <>
       {project.baseBranch === null ? t('projects.overview.fromHead') : t('projects.overview.fromLocal', { branch: project.baseBranch })}{' '}
-      <button type="button" className="sh-btn" disabled={read.isPending} onClick={() => read.mutate(project.id)}>
+      <button type="button" className="sh-btn" disabled={read.isPending} onClick={() => read.mutate()}>
         {t('projects.overview.readAgain')}
       </button>{' '}
       <span role="status" className={read.isError ? 'pj-error' : 'pj-hint'}>

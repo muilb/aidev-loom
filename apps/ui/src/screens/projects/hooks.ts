@@ -4,6 +4,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useCallback, useEffect } from 'react';
 import { useEngine } from '../../engine/EngineProvider.tsx';
 import { toApiError } from '../../engine/transport.ts';
+import { useScreenReturn } from '../../shell/useScreenReturn.ts';
 import { type DiskUsageLoad, type DiskUsageView, diskUsagePollMs, diskUsageView } from './disk-usage-model.ts';
 
 export function useProjects() {
@@ -63,13 +64,26 @@ export function useProjectCommand<N extends Extract<CommandName, `project.${stri
 }
 
 /**
- * Đọc lại cấu hình của project không có remote (T-12-63): không fetch được, nên đọc branch base trên máy. `project.trustInfo` tính và ghi lại
- * trạng thái tin cậy (R2b); đọc xong thì làm mới mọi chỗ như sau một lần fetch.
+ * Cấu hình của project không có remote (T-12-63): không có lần fetch nào để đọc lại, nên đọc branch base trên máy, chỉ dùng git cục bộ.
+ * `project.trustInfo` tính và ghi lại trạng thái tin cậy (R2b). Mở Tổng quan hay quay lại màn này thì tự đọc, thấy lệnh đổi mới làm mới
+ * các chỗ khác; `mutate` = người dùng bấm "Đọc lại".
  */
-export function useReadLocalConfig() {
+export function useLocalConfig({ id: projectId, trust }: Project) {
   const engine = useEngine();
   const refresh = useRefreshConfig();
-  return useMutation({ mutationFn: (projectId: string) => engine.call('project.trustInfo', { projectId }), onSuccess: refresh });
+  const read = () => engine.call('project.trustInfo', { projectId });
+  const opened = useQuery({
+    queryKey: ['project.localConfig', { projectId }],
+    queryFn: async () => {
+      const { state } = await read();
+      if (state !== trust.state) await refresh();
+      return state;
+    },
+    staleTime: 0,
+    gcTime: 0,
+  });
+  useScreenReturn(() => void opened.refetch());
+  return useMutation({ mutationFn: read, onSuccess: refresh });
 }
 
 /** Đọc lại danh sách project và cây session khi biết bản đang có đã cũ (badge). */
