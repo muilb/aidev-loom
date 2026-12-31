@@ -16,8 +16,9 @@ export const PR_SOURCE_LIMITS = {
   file: 100_000,
   title: 1000,
   cardComments: 500,
-  /** Đường dẫn file PR đổi gửi cho màn chọn; tổng số ở `changedFiles`. */
-  files: 100,
+  /** Đường dẫn file PR đổi gửi cho màn chọn, đọc mỗi lượt `filesPage` file; tổng số ở `changedFiles`. */
+  files: 1000,
+  filesPage: 100,
   path: 1000,
   /** PR đang mở hiện ở màn chọn. */
   open: 50,
@@ -70,6 +71,9 @@ export const PrSourceSchema = PrOpenItemSchema.omit({ updatedAt: true }).extend(
   card: PrSourceCardSchema.nullable(),
 });
 export type PrSource = z.infer<typeof PrSourceSchema>;
+
+/** Danh sách file PR đổi đã đủ. Chưa đủ thì không được đồng ý chạy bước `check`: có thể còn file cần xem kỹ chưa hiện (R20, R8b). */
+export const prFilesComplete = (s: Pick<PrSource, 'files' | 'changedFiles'>): boolean => s.files.length >= s.changedFiles;
 
 /** Vì sao một workflow không dùng được với session bắt đầu từ PR (R20); đọc từ khai báo bước, không theo tên workflow. */
 export const PR_WORKFLOW_BLOCKS = ['writes_files', 'git_commit', 'git_pr', 'fanout', 'loop_input', 'no_worktree', 'no_request'] as const;

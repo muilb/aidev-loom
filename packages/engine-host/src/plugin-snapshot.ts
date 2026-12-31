@@ -1,5 +1,5 @@
 // Plugin snapshot của session (F06 R2b, ADR-004; T-06-26): khe `plugin` của snapshot lõi. Lúc tạo session đọc `.claude/commands`,
-// `.claude/skills`, `CLAUDE.md` ở commit cấu hình (adapter-git, không đọc working tree), `service-config` làm sạch và băm, rồi ghi ra
+// `.claude/skills` ở commit cấu hình và `CLAUDE.md` ở branch base (adapter-git, không đọc working tree), `service-config` làm sạch và băm, rồi ghi ra
 // `<AIDEV_HOME>/plugins/<hash>/`: `plugin/` là thư mục đưa cho provider, `CLAUDE.md` (đã làm sạch) nằm ngoài nó. Claude Code coi mọi file
 // trong `commands/` là skill, nên mỗi lệnh có gọi một thư mục (chỉ file lệnh đó và `skills/`), lượt không gọi lệnh dùng thư mục không có `commands/`.
 import { randomUUID } from 'node:crypto';
@@ -193,8 +193,8 @@ class TooLarge extends Error {}
 /** `raw`: byte ở commit theo đường dẫn trong repo, trước khi làm sạch. */
 export interface PluginRead { snapshot: PluginSnapshot; changes: PluginChange[]; raw: ReadonlyMap<string, Uint8Array> }
 
-/** Đọc `.claude/` và CLAUDE.md ở một commit, lọc và làm sạch, không ghi gì; null = repo không có gì để chép. */
-export async function readPlugin(git: GitClient, root: string, sha: string): Promise<PluginRead | null> {
+/** Đọc `.claude/` và CLAUDE.md (hoặc chỉ những phần `only` chọn) ở một commit, lọc và làm sạch, không ghi gì; null = không có gì để chép. */
+async function readAt(git: GitClient, root: string, sha: string, only: (prefix: string) => boolean = () => true): Promise<PluginRead | null> {
   const changes: PluginChange[] = [];
   const raw = new Map<string, Uint8Array>();
   let found = 0;
@@ -202,7 +202,7 @@ export async function readPlugin(git: GitClient, root: string, sha: string): Pro
     async readFiles(r, at, prefixes) {
       const { maxMarkdownBytes, ...limits } = PLUGIN_LIMITS;
       // Bỏ `/` cuối: `.claude/skills` là symlink hay submodule thì thấy chính nó để ghi vào manifest.
-      const t = await readTreeFiles(git, r, at, prefixes.map((p) => p.replace(/\/$/, '')), limits);
+      const t = await readTreeFiles(git, r, at, prefixes.filter(only).map((p) => p.replace(/\/$/, '')), limits);
       if ('tooLarge' in t) throw new TooLarge(`${t.tooLarge.files} file, ${t.tooLarge.bytes} byte (trần ${limits.maxFiles} file, ${limits.maxBytes} byte)`);
       const big = t.files.find((f) => f.path.toLowerCase().endsWith('.md') && f.data.length > maxMarkdownBytes);
       if (big) throw new TooLarge(`${big.path} ${big.data.length} byte (trần mỗi file .md ${maxMarkdownBytes} byte)`);
@@ -214,6 +214,21 @@ export async function readPlugin(git: GitClient, root: string, sha: string): Pro
   });
   const s = await reader.snapshot(root, sha);
   return !s || found === 0 ? null : { snapshot: s, changes: [...changes, ...s.changes], raw };
+}
+
+const RULES = 'CLAUDE.md';
+
+/**
+ * Plugin của một session có commit cấu hình `sha`. `.claude/` đọc ở `sha`; CLAUDE.md luôn đọc ở branch base của project (F06 R2b, F07 R1d):
+ * session tách ra hay sửa tiếp trong PR có commit cấu hình do agent hoặc người khác ghi, chưa ai duyệt, nên không được tự đổi quy tắc.
+ */
+export async function readPlugin(git: GitClient, project: TeamProjectRef, sha: string): Promise<PluginRead | null> {
+  const base = await configCommitOf(git, project.path, configRef(project));
+  if (base === sha) return readAt(git, project.path, sha);
+  const own = await readAt(git, project.path, sha, (p) => p !== RULES);
+  const rules = base === null ? null : await readAt(git, project.path, base, (p) => p === RULES);
+  if (!own || !rules) return own ?? rules;
+  return { ...own, snapshot: { ...own.snapshot, projectInstructions: rules.snapshot.projectInstructions }, changes: [...own.changes, ...rules.changes] };
 }
 
 /** Không đọc được phần plugin mà workflow cần → `validation_failed` `plugin_too_large` / `plugin_failed`. */
@@ -235,10 +250,10 @@ export function pluginPreview(d: Pick<PluginSlotDeps, 'git' | 'project'>): (req:
     try {
       const sha = await configCommitOf(d.git, p.path, configRef({ ...p, ...(at === undefined ? {} : { configAt: at }) }));
       if (sha === null) return null;
-      const key = `${p.path}\n${sha}`;
+      const key = `${p.path}\n${sha}\n${(await configCommitOf(d.git, p.path, configRef(p))) ?? ''}`;
       const hit = cache.get(key);
       if (hit) return hit;
-      const r = await readPlugin(d.git, p.path, sha);
+      const r = await readPlugin(d.git, p, sha);
       const plugin = { ...entriesOf(r?.snapshot), changes: r?.changes ?? [] };
       if (cache.size >= PREVIEW_CACHE_MAX) cache.clear();
       cache.set(key, plugin);
@@ -251,10 +266,10 @@ export function pluginPreview(d: Pick<PluginSlotDeps, 'git' | 'project'>): (req:
 
 /** Khe `plugin`: null = session không project, hoặc repo không có command, skill, CLAUDE.md. */
 export function pluginSnapshotSlot(d: PluginSlotDeps): SnapshotSlot {
-  const build = async ({ entry }: SnapshotScope, root: string, sha: string, textOf: PromptTextOf): Promise<PluginSlot | null> => {
+  const build = async ({ entry }: SnapshotScope, project: TeamProjectRef, sha: string, textOf: PromptTextOf): Promise<PluginSlot | null> => {
     const w = entry.workflow;
     const calls = workflowSlashCalls(w, textOf);
-    const r = await readPlugin(d.git, root, sha).catch((err: unknown) => {
+    const r = await readPlugin(d.git, project, sha).catch((err: unknown) => {
       throw calls.length > 0 ? pluginFailure(err) : err;
     });
     assertWorkflowCommands(w, entriesOf(r?.snapshot), textOf);
@@ -287,7 +302,7 @@ export function pluginSnapshotSlot(d: PluginSlotDeps): SnapshotSlot {
       let sha: string | null = null;
       try {
         sha = await configCommitOf(d.git, p.path, configRef({ ...p, ...(scope.configAt === undefined ? {} : { configAt: scope.configAt }) }));
-        return sha === null ? (assertWorkflowCommands(w, entriesOf(undefined), textOf), null) : await build(scope, p.path, sha, textOf);
+        return sha === null ? (assertWorkflowCommands(w, entriesOf(undefined), textOf), null) : await build(scope, p, sha, textOf);
       } catch (err) {
         if (err instanceof ApiFailure) throw err;
         // Kho git hỏng thì không biết repo có gì: dừng, không chạy thiếu CLAUDE.md và lệnh.

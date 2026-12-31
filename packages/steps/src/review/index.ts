@@ -86,6 +86,8 @@ export async function runReviewStep(ctx: Ctx): Promise<StepResult<ReviewStepOutp
   const requests = reviewers.map(({ role }, i): AgentTurnRequest => ({
     role: reviewerKey(ctx.step.id, i), profile: PROFILE, prompt, systemAppend: systemAppendFor(role, PROFILE), maxTurns: AGENT_DEFAULTS.maxTurns,
     timeoutMin: ctx.step.timeout ?? AGENT_DEFAULTS.timeoutMin, continueSession: false, outputSchema: REPLY_SCHEMA, ...(i === 0 && notes.length ? { notes: [...notes] } : {}),
+    // Lõi đọc quy tắc từ snapshot của session, không từ worktree: PR đang được review không đổi được quy tắc (R1d).
+    ...(ctx.config.project_instructions ? { projectInstructions: true } : {}),
     // Mọi reviewer đều nhận đính kèm của yêu cầu (F18 R12).
     ...(ctx.attachments?.images.length ? { attachments: ctx.attachments.images } : {}),
   }));
