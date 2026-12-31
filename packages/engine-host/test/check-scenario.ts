@@ -52,7 +52,7 @@ export const PR_STEP = { id: 'pr', uses: 'git.pr' };
 
 const workflow = (id: string, steps: readonly object[]) => JSON.stringify({ schema: 'aidev/workflow@1', id, title: id, workspace: 'worktree', input: { request: 'required' }, steps });
 
-export interface Turn { step: string; attempt: number; prompt: string; cwd: string }
+export interface Turn { step: string; attempt: number; prompt: string; cwd: string; /** Số ảnh đính kèm lượt nhận. */ images: number }
 /** Lượt agent: ghi file vào worktree. */
 export type Agent = (t: Turn) => Files | undefined;
 
@@ -61,9 +61,11 @@ export interface ScenarioOptions {
   files: (root: string) => Files;
   /** Vắng = workflow built-in của repo (`workflows/`). */
   workflows?: Record<string, readonly object[]>;
+  /** File prompt hay tiêu chí cạnh workflow. */
+  prompts?: Files;
   agent: Agent;
   /** Lời agent (mặc định `xong`) và các lần gọi tool phát trước lời đó. */
-  say?: (t: Turn) => { text: string; tools?: AgentEvent[] } | undefined;
+  say?: (t: Turn) => { text: string; tools?: AgentEvent[]; structured?: unknown } | undefined;
   remote?: boolean;
   decisionProvider?: DecisionProvider;
   /** Khoá trạm của bảng việc (F17). */
@@ -76,12 +78,12 @@ interface CheckRow { attempt: number; state: string; reason: string | null; out:
 
 const ok = (stdout: string): ProcessResult => ({ outcome: 'exited', exitCode: 0, stdout, stderr: '', truncated: false, durationMs: 1, treeKill: 'job-object' });
 
-function turnEvents(input: AgentRunInput, { text, tools = [] }: { text: string; tools?: AgentEvent[] } = { text: 'xong' }): FakeStep[] {
+function turnEvents(input: AgentRunInput, { text, tools = [], structured }: { text: string; tools?: AgentEvent[]; structured?: unknown } = { text: 'xong' }): FakeStep[] {
   const events: AgentEvent[] = [
     ...tools,
     { type: 'text', text },
     { type: 'usage', scope: 'call', input: 10, output: 5, cacheRead: 0, cacheWrite: 0 },
-    { type: 'done', sdkSessionId: input.resumeSessionId ?? 'fake-session', finalText: text },
+    { type: 'done', sdkSessionId: input.resumeSessionId ?? 'fake-session', finalText: text, ...(structured === undefined ? {} : { structured }) },
   ];
   return events.map((event) => ({ kind: 'event', event }));
 }
@@ -108,6 +110,7 @@ export async function scenario(o: ScenarioOptions) {
   const home = path.join(root, 'home');
   const wfDir = path.join(root, 'wf');
   put(wfDir, Object.fromEntries(Object.entries(o.workflows ?? {}).map(([id, steps]) => [`${id}.yaml`, workflow(id, steps)])));
+  put(wfDir, o.prompts ?? {});
   const errors: string[] = [];
   const onError = (e: unknown) => void errors.push(e instanceof Error ? e.message : String(e));
   const turns: Turn[] = [];
@@ -115,7 +118,7 @@ export async function scenario(o: ScenarioOptions) {
   const providers = createProviderRegistry();
   providers.register(createFakeProvider({ script(input) {
     const at = ref.engine ? runningAgentStep(ref.engine.services.db, input.cwd) : null;
-    const turn: Turn = { step: at?.stepId ?? '?', attempt: at?.attempt ?? 0, prompt: input.prompt, cwd: input.cwd };
+    const turn: Turn = { step: at?.stepId ?? '?', attempt: at?.attempt ?? 0, prompt: input.prompt, cwd: input.cwd, images: input.attachments?.length ?? 0 };
     turns.push(turn);
     put(input.cwd, o.agent(turn) ?? {});
     return turnEvents(input, o.say?.(turn));
@@ -147,7 +150,7 @@ export async function scenario(o: ScenarioOptions) {
     if (!r.ok) throw new Error(`${name}: ${JSON.stringify(r.error)}`);
     return r.output as R;
   };
-  await call('command', 'settings.update', { agents: { roles: { planner: CHAIN, implementer: CHAIN } } });
+  await call('command', 'settings.update', { agents: { roles: { planner: CHAIN, implementer: CHAIN, reviewer: CHAIN } } });
   const projectId = (await call<{ project: { id: string } }>('command', 'project.register', { path: repo })).project.id;
   /** Dev xem rồi tin cậy tập lệnh ở commit cấu hình hiện tại. */
   const trust = async () => {
