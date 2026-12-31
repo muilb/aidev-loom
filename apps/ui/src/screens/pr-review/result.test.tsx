@@ -21,13 +21,13 @@ const [PR] = FAKE_OPEN_PRS as [(typeof FAKE_OPEN_PRS)[number]];
 const HEAD = 'c'.repeat(40);
 const base = (): SessionDetail => ({ ...fakeSession({ n: 1, state: 'succeeded', endedAt: Date.now() - 1000, projectId: '01PR0000000000000000000000' }), git: fakeGit(), fromPr: { prUrl: PR.prUrl, number: PR.number, headSha: HEAD } });
 
-function setup(run: ReviewRunView, { session = base(), head = () => HEAD, lng }: { session?: SessionDetail; head?: () => string; lng?: 'vi' | 'ja' } = {}) {
+function setup(run: ReviewRunView | null, { session = base(), head = () => HEAD, lng }: { session?: SessionDetail; head?: () => string; lng?: 'vi' | 'ja' } = {}) {
   const engine = createFakeEngine();
   engine.handle('session.get', () => session);
   registerFakeTranscript(engine, new Map([[session.id, []]]));
   registerFakeDiff(engine, new Map([[session.id, fakeImplementDiff()]]));
   registerFakeChecks(engine, new Map([[session.id, []]]));
-  registerFakeReviews(engine, new Map([[session.id, [run]]]));
+  registerFakeReviews(engine, new Map([[session.id, run ? [run] : []]]));
   const read = vi.fn(createFakePrs({ source: (i) => fakePrSource(i, { headSha: head() }) })['pr.source']);
   engine.handle('pr.source', read);
   renderWithEngine(<SessionView sessionId={session.id} />, { engine, ...(lng ? { lng } : {}) });
@@ -70,6 +70,15 @@ describe('màn kết quả của session bắt đầu từ PR (T-10-61)', () => 
     push(two.engine, done);
     await screen.findAllByRole('button', { name: 'Chạy lại' });
     expect(selected()).toBe('Sự kiện');
+  });
+
+  it('workflow không có bước chấm: session đã xong nhưng tab Kiểm tra trống → giữ tab mặc định', async () => {
+    const { engine } = setup(null);
+    await screen.findByRole('tab', { name: 'Kiểm tra' });
+    await screen.findByText('PR chưa có commit mới.');
+    await waitFor(() => expect(engine.calls.some((c) => c.name === 'session.reviews')).toBe(true));
+    await act(() => new Promise((r) => setTimeout(r, 50)));
+    expect(selected()).toBe('Hội thoại');
   });
 
   it('session thường đã xong vẫn mở ở Hội thoại, thẻ vẫn ghi đạt, không đọc PR nào', async () => {

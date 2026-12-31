@@ -84,10 +84,10 @@ const CARD_TAB: Record<CardTarget['kind'], TabKey> = { plan: 'conversation', dif
 function WorkflowSessionView({ session, onOpenInNewWindow, onOpenSession, eventTarget = null }: { session: SessionDetail } & SessionLinks) {
   const { t } = useTranslation('f03');
   const [filter, setFilter] = useState<StepFilter | null>(null);
-  const [tab, setTab] = useTab(session);
   // File mở từ thẻ (dòng vi phạm policy, F08 R10); object mới cho mỗi lần bấm. Tự đổi tab thì bỏ.
   const [openFile, setOpenFile] = useState<DiffTarget | null>(null);
   const { tabs, diff, checks, reviews } = useTabs(session, filter);
+  const [tab, setTab] = useTab(session, Boolean(checks.data?.length || reviews.data?.length));
   const { up } = useEngineConnection();
   const active = tabs.some((x) => x.key === tab) ? tab : 'conversation';
   const events = useSessionEvents(session.id, active === 'events');
