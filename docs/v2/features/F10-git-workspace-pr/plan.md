@@ -249,3 +249,39 @@ Phạm vi: F10 R8b, R11–R16 (AC-10-29 … 44); F03 R1e, R16 (AC-03-29 … 31);
 | Hai lần sửa chồng lên một PR | Một PR chỉ có một session sửa chưa kết thúc (`fix_running`); thẻ chờ theo R23c |
 | Người dùng sửa mô tả PR trong lúc app cập nhật | Đọc ngay trước khi ghi, chỉ thay khối của app; khoảng hở vài giây còn lại chấp nhận |
 | `gh` không có quyền sửa mô tả | Bước vẫn đạt, màn session ghi "mô tả PR chưa cập nhật" |
+
+# Plan Phase 3: AI review một PR đang mở (R17–R24)
+
+> Trạng thái: chờ Owner duyệt khi gộp PR đặc tả. Quyết định ở [ADR-036](../../../adr/ADR-036-review-open-pr.md).
+
+## P5.1 Tóm tắt
+- **Phần A:** bắt đầu session từ một PR, workflow `review-pr`, kết quả nằm trong app. Dùng được ngay khi A xong.
+- **Phần B:** chọn nhận xét và đăng lên PR; máy người viết đọc lại có nhãn "AI".
+- Không thêm loại bước, không thêm cú pháp workflow. Code bắt đầu sau khi bước `review` (T-07-09), đính kèm theo yêu cầu (T-18-06) và phần nối đính kèm vào bước `review` có ở `int/p3-board`. Phần giao diện chờ thêm T-07-13, T-07-14 và T-18-10, vì sửa cùng màn.
+
+## P5.2 Module chạm tới
+
+| Module | Phần thêm |
+|---|---|
+| `contracts` | `pr-source.ts` (mục, trần, hàm soạn file), `pr-review-post.ts` (hàm soạn bản đăng, xếp dòng), `WorkspacePin.fromPr`, API, event |
+| `adapters/git` | Đọc PR để review, lấy commit của PR vào ref riêng, gửi bản review, tìm mã đã đăng |
+| `kernel` | Worktree từ `headSha`, commit cấu hình riêng, từ chối tách session; chỉ là vài nhánh ở chỗ đọc `workspace_pin_json` |
+| `services/pr-review` (mới, trần 600) | Soạn nguồn, luật chọn workflow, trạng thái đăng |
+| `services/pr-feedback` | Nhận ra dòng mã, cờ `ai` của góp ý |
+| `apps/ui` | Phần "Bắt đầu từ" và "Nội dung từ PR" ở hộp Session mới; màn chọn để đăng; nút trên thẻ |
+
+## P5.3 Điểm thiết kế
+- **Một hàm soạn, hai nơi gọi.** Cửa sổ dùng để hiện, engine dùng để gửi. Cửa sổ chỉ gửi mã các mục bị bỏ, không gửi chữ của PR.
+- **Dòng nào GitHub nhận** tính từ chính diff "điểm rẽ → commit đã review" trên máy, trước khi xem trước, nên bản xem trước đã đúng chỗ.
+- **Provider nào dùng được** là một thuộc tính provider tự khai (`capabilities.prSource`, vắng = chưa). Engine và màn hình không xét tên provider; sau này mở thêm chỉ đổi một dòng khai báo.
+- **Luật chọn workflow** đọc từ khai báo bước (có ghi file hay không), không theo tên workflow.
+
+## P5.4 Rủi ro
+- **Lấy nhầm cấu hình từ PR.** Mọi chỗ đọc `.aidev/` của session phải đi qua một hàm lấy commit cấu hình; AC-10-46 kiểm đủ từng loại file.
+- **Đăng trùng hoặc đăng nhầm chỗ.** AC-10-57, AC-10-58; thử thật một lần ở repo thử trước khi đóng phần B.
+- **Sót một đường vẫn chọn Codex.** Chọn agent, dự phòng lúc chạy và lúc mở lượt cùng hỏi một hàm; AC-10-63 kiểm từng đường.
+- **PR rất lớn:** diff bị cắt ở 200 000 ký tự (F07 R1). Bản đầu chỉ báo phần chưa xem, không tự chia PR.
+
+## P5.5 Đã đo, chưa đo
+- Đã thử: `git fetch origin refs/pull/<số>/head` ở repo này trả đúng commit cuối của PR.
+- Chưa thử: gửi bản review có nhận xét ở dòng ngoài phần thay đổi; thời gian với repo lớn; độ dài thật của góp ý trên PR nhiều vòng.
