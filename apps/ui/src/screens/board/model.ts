@@ -54,6 +54,16 @@ export function afterIdIn(all: readonly string[], cardId: string, targetId: stri
   return at < 0 ? undefined : (ids[at - 1] ?? null);
 }
 
+/** Các thẻ sẽ đứng trên `card` khi đặt sau `afterId`, gần nhất trước. */
+export function aboveIn(cards: readonly BoardCard[], { id: cardId, state }: Card, afterId: string | null): string[] {
+  const ids = toColumns(cards)[state as Column].map((c) => c.card.id).filter((id) => id !== cardId);
+  return afterId === null ? [] : ids.slice(0, ids.indexOf(afterId) + 1).reverse();
+}
+/** `afterId` ở cột lúc này: thẻ gần nhất trong `above` còn ở cột; `undefined` = chính thẻ đã rời cột. */
+export function afterIdNow(all: readonly string[], cardId: string, above: readonly string[]): string | null | undefined {
+  return all.includes(cardId) ? (above.find((id) => all.includes(id)) ?? null) : undefined;
+}
+
 /** Chỗ mới (`afterId`) khi chuyển lên / xuống một chỗ; `undefined` = đã ở đầu hoặc cuối phần đang thấy. */
 export interface Steps {
   up: string | null | undefined;

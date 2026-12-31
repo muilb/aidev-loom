@@ -59,6 +59,7 @@ export const BoardCardItem = memo(function BoardCardItem({ row, code, hasOpenSpr
           me={me}
           steps={{ up, down }}
           disabled={readOnly}
+          locked={shown.saving}
           onMove={(to) => actions.moveTo(row, to)}
           onReorder={(afterId) => actions.reorder(row, afterId)}
         />
