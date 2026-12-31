@@ -139,7 +139,7 @@ Phần này cần quyền ghi vào `aidev-thu`. Không có thì ghi "chưa thử
     → **PR vừa có commit mới nên chưa tạo session.** Hộp hiện mã commit mới, và phải đồng ý lại.
 20. 💲 Xem lại, đánh dấu đồng ý, bấm **Bắt đầu**.
     → Bước kiểm tra chạy đúng lệnh của check đã chọn ở bước 15 và đạt, rồi tới bước review. Trên GitHub, PR không có thêm commit hay bình luận nào.
-    → Session xong thì sang GitHub sửa thêm một dòng chú thích nữa ở nhánh của PR và lưu, quay lại app bấm **Đọc lại** ở dòng "PR #…". Dòng đó đổi thành **PR đã có commit mới**, còn kết quả vẫn ghi mã commit cũ.
+    → Session xong thì sang GitHub sửa thêm một dòng chú thích nữa ở nhánh của PR và lưu, quay lại app bấm **Đọc lại** ở dòng "PR #…". Dòng đó đổi thành **PR có commit mới mà AI chưa xem. Bấm Chạy lại để review.**, còn kết quả vẫn ghi mã commit cũ.
 21. Bấm **Session mới**, chọn lại PR đó. Tắt mạng rồi bấm **Đọc lại**.
     → Báo không kết nối được, không bấm **Bắt đầu** được. Bật mạng, bấm **Đọc lại** thì dùng được tiếp.
 

@@ -1,5 +1,5 @@
 # F07 — Step `review` (review chéo)
-Trạng thái: approved (Owner duyệt 2026-12-09; §2 (session bắt đầu từ một PR, F10 R17), chờ Owner duyệt khi gộp PR; R5, R9 hỏi Jev từng câu, tối đa 10 câu mỗi vòng: Owner chọn 2026-12-30, [plan Q-F07-3](plan.md); lúc hiện nhãn theo Q-F07-4; budget khi các reviewer chạy cùng lúc ở R5: Owner chấp nhận 2026-12-31 (T-07-21); câu chữ và câu về giới hạn thời gian ở R5 chờ Owner duyệt khi merge PR)   Phase: 3   Liên quan: F06, F08, F14, F15, 02 §3.5, §3.8, §5, §5b, §10.3, ADR-003, ADR-010, spike S3, S10
+Trạng thái: approved (Owner duyệt 2026-12-09; §2 (session bắt đầu từ một PR, F10 R17), chờ Owner duyệt khi gộp PR; R5, R9 hỏi Jev từng câu, tối đa 10 câu mỗi vòng: Owner chọn 2026-12-30, [plan Q-F07-3](plan.md); lúc hiện nhãn theo Q-F07-4; budget khi các reviewer chạy cùng lúc ở R5: Owner chấp nhận 2026-12-31 (T-07-21); câu chữ và câu về giới hạn thời gian ở R5 chờ Owner duyệt khi merge PR; R3, AC-07-18 (thử lại ở phiên mới khi không biết mã phiên), chờ Owner duyệt khi merge PR)   Phase: 3   Liên quan: F06, F08, F14, F15, 02 §3.5, §3.8, §5, §5b, §10.3, ADR-003, ADR-010, spike S3, S10
 
 ## 1. Mục tiêu
 Một agent khác (mặc định model/vendor khác implementer) đối chiếu thay đổi với **yêu cầu, plan và spec/AC** của session, đọc diff và trả verdict có cấu trúc; findings quay về implementer.
@@ -60,7 +60,7 @@ on_fail: { goto: code, max_attempts: 3, feedback: findings }
   - `ref`: id của finding đang mở mà reviewer báo lại, hoặc `null` (finding mới). `ref` trỏ tới finding không tồn tại, `dismissed` hoặc `merged_into` → bỏ `ref`, xử lý theo fingerprint;
   - `file`, `line`: được `null` (ví dụ thiếu AC); fingerprint dùng chuỗi rỗng thay cho `file`.
 - R3. **Không hợp lệ** (ADR-003) khi: zod báo lỗi; lượt kết thúc mà không có `structured` (Claude có thể kết thúc `success` mà không có); hoặc error `schema` (Claude `error_max_structured_output_retries`).
-  - Thử lại **1 lần** bằng resume phiên reviewer, kèm tối đa 5 lỗi validate; vẫn lỗi → step `failed: review_invalid` (không tính lượt sửa).
+  - Thử lại **1 lần**, kèm tối đa 5 lỗi validate: tiếp phiên reviewer cũ khi biết mã phiên, không thì mở phiên mới với nguyên đề bài; vẫn lỗi → step `failed: review_invalid` (không tính lượt sửa).
   - Vendor từ chối schema (Codex 400 `invalid_json_schema`) → `config_error`, không thử lại.
   - Codex `stream disconnected` trong lượt có schema → `transient`, thử lại tối đa 1 lần.
 - R4. `verdict: fail` không có finding → thêm finding `major` "reviewer fail không nêu lý do".
@@ -109,7 +109,7 @@ Tab Kiểm tra (F03): mỗi reviewer một thẻ: provider/model, verdict, bản
 - AC-07-15: Reviewer (provider-fake) trả finding `{ref: null, file: null, line: null, severity: major, message: "chưa có validate email theo yêu cầu"}` → finding được tạo, step fail theo ngưỡng, feedback cho implementer có finding đó; tab Kiểm tra hiện nó với nhãn "Yêu cầu".
 - AC-07-16: `context.files: [.env]` → lỗi validate; glob `config/**` khớp `config/key.pem` lúc chạy → file đó bị bỏ, transcript có cảnh báo, các file khác vẫn vào prompt.
 - AC-07-17: `context` tổng 150 000 ký tự → prompt chứa ≤ 60 000 ký tự nội dung, phần còn lại được liệt kê bằng đường dẫn; `output_json.context` ghi đúng `inlined`.
-- AC-07-18: Fixture Claude kết thúc `success` không có `structured_output` → thử lại 1 lần bằng resume, prompt thử lại có lỗi validate; lần 2 vẫn vậy → `failed: review_invalid`.
+- AC-07-18: Fixture Claude kết thúc `success` không có `structured_output` → thử lại đúng 1 lần, tiếp phiên cũ khi biết mã phiên, không thì mở phiên mới với nguyên đề bài; prompt thử lại có lỗi validate; lần 2 vẫn vậy → `failed: review_invalid`.
 - AC-07-19: Fixture Codex 400 `invalid_json_schema` → step `failed: config_error`, không có lượt thử lại.
 - AC-07-20: Reviewer báo `ref: F1` với message diễn đạt khác → thêm occurrence cho F1, không tạo finding mới; `ref` trỏ tới finding `dismissed` → bỏ `ref`, xử lý theo fingerprint.
 
