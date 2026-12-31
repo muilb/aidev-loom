@@ -87,7 +87,7 @@ on_fail: { goto: code, max_attempts: 3, feedback: findings }
 Tab Kiểm tra (F03): mỗi reviewer một thẻ: provider/model, verdict, bảng findings (lọc theo mức độ, bấm file:line mở diff tại dòng; finding không có file hiện ở đầu bảng với nhãn "Yêu cầu"). Thẻ có dòng "Ngữ cảnh: yêu cầu + 1 đoạn text + 3 file (2 đưa vào prompt, 1 chỉ đường dẫn)", bấm mở danh sách.
 
 ## 6. Dữ liệu và API
-- `step_runs.output_json = {checkedSha, reviews: [{reporter, provider, model, verdict}], verdict, context: [{kind, path?, chars, inlined}]}`. Nội dung finding nằm ở bảng `findings` + `finding_occurrences` (02 §10.1), không lặp trong JSON; finding của một reviewer là các dòng có cùng `reporter`.
+- `step_runs.output_json = {checkedSha, reviews: [{reporter, provider, model, verdict}], verdict, context: [{kind, path?, chars, inlined}], unseen?: {count, total, files}}`. `unseen` chỉ có khi diff bị cắt (R1): bao nhiêu trên tổng số file chưa đưa trọn phần đổi vào prompt, kèm tên tối đa 100 file. Reviewer có thể tự mở đọc thêm nên màn hình ghi "có thể chưa xem". File nhạy cảm và file nhị phân không tính. Nội dung finding nằm ở bảng `findings` + `finding_occurrences` (02 §10.1), không lặp trong JSON; finding của một reviewer là các dòng có cùng `reporter`.
 - `step_runs.checked_sha` = commit reviewer đã xem.
 - Query `session.reviews({sessionId, stepRunId?, cursor})`: các lần chạy bước `review`, mới nhất trước, 5 lần mỗi trang (tối đa 20). Mỗi lần có danh sách ngữ cảnh và từng reviewer theo thứ tự khai: provider/model, verdict, finding của reviewer đó. Mức, vị trí và lời của finding là của chính lần báo đó; trạng thái là trạng thái hiện tại.
 

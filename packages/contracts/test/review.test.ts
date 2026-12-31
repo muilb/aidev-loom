@@ -105,5 +105,11 @@ describe('contracts/review — finding và output của bước (F07 R5, §6)', 
     };
     expect(ReviewStepOutputSchema.parse(out)).toEqual(out);
     expect(ReviewStepOutputSchema.safeParse({ ...out, checkedSha: 'HEAD' }).success).toBe(false);
+    // F10 R20: thay đổi không vừa prompt.
+    const unseen = { count: 2, total: 5, files: ['a.ts', 'b.ts'] };
+    expect(ReviewStepOutputSchema.parse({ ...out, unseen })).toEqual({ ...out, unseen });
+    for (const bad of [{ ...unseen, count: 0 }, { ...unseen, count: 1 }, { ...unseen, total: 1 }, { ...unseen, count: 200, total: 200, files: Array(101).fill('a') }]) {
+      expect(ReviewStepOutputSchema.safeParse({ ...out, unseen: bad }).success).toBe(false);
+    }
   });
 });
