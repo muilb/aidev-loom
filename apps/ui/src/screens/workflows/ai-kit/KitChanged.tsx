@@ -7,8 +7,9 @@ import type { KitChat } from '../ai-draft/draft-context.ts';
 import { KitAskButton } from './KitAskButton.tsx';
 import type { KitProgress } from './useKitProgress.ts';
 
-export function KitChanged({ progress: { changed, keepGoing }, list, chat }: { progress: KitProgress; list: WorkflowKitList; chat: KitChat }) {
+export function KitChanged({ progress, list, chat }: { progress: KitProgress; list: WorkflowKitList; chat: KitChat }) {
   const { t } = useTranslation('f05');
+  const { changed, keepGoing } = progress;
   if (changed.length === 0) return null;
   return (
     <section className="wf-aikit-changed" aria-label={t('aiKit.changedTitle')}>
@@ -20,7 +21,7 @@ export function KitChanged({ progress: { changed, keepGoing }, list, chat }: { p
       </ul>
       <p className="sh-hint">{t('aiKit.changedHint')}</p>
       <div className="wf-aikit-place">
-        <KitAskButton chat={chat} again={list.workflows.flatMap((w) => w.files)} />
+        <KitAskButton chat={chat} again={list.workflows.filter((w) => progress.of(w.id).state !== 'skipped').flatMap((w) => w.files)} />
         <button type="button" className="sh-btn" disabled={keepGoing.pending} onClick={keepGoing.run}>
           {t('aiKit.keepGoing')}
         </button>

@@ -43,8 +43,11 @@ interface ItemProps {
   /** Đã làm tới đâu; null = chưa biết, hoặc mục không soạn được. */
   at: ItemState | null;
   /** null = chỉ để xem. */
-  draft: ((item: WorkflowKitEntry) => Promise<void>) | null;
+  acts: { draft(item: WorkflowKitEntry): Promise<void>; skip(item: WorkflowKitEntry, on: boolean): Promise<void> } | null;
+  /** Chưa soạn được. */
   disabled: boolean;
+  /** Chưa bỏ qua hay đưa lại được. */
+  locked: boolean;
   /** Tin của chính mục này đang gửi. */
   sending: boolean;
   errors: readonly string[];
@@ -55,23 +58,24 @@ function State({ at, id }: { at: ItemState; id: string }) {
   return <span className={`wf-aikit-state is-${at.state}`}>{at.state === 'saved' && at.savedAs !== id ? t('aiKit.state.savedAs', { id: at.savedAs }) : t(`aiKit.state.${at.state}`)}</span>;
 }
 
-function Item({ item, at, draft, disabled, sending, errors }: ItemProps) {
+function Item({ item, at, acts, disabled, locked, sending, errors }: ItemProps) {
   const { t } = useTranslation('f05');
   const wrong = useShown(errors);
   const [failed, setFailed] = useState<string | null>(null);
-  const start = async () => {
+  const run = async (work: Promise<void> | undefined, other: 'aiBlock.fixFailed' | 'aiKit.progressFailed') => {
     setFailed(null);
     try {
-      await draft?.(item);
+      await work;
     } catch (err) {
       const { code, reason } = toApiError(err);
-      setFailed(reason === TOO_LONG ? t('aiKit.itemTooLong') : reason === CHANGED ? t('aiKit.changed') : t('aiBlock.fixFailed', { code }));
+      setFailed(reason === TOO_LONG ? t('aiKit.itemTooLong') : reason === CHANGED ? t('aiKit.changed') : t(other, { code }));
     }
   };
   const title = visibleCode(item.title);
   const again = at?.state === 'draft';
+  const skipped = at?.state === 'skipped';
   return (
-    <li>
+    <li className={skipped ? 'is-skipped' : undefined}>
       <p>
         <strong>{title}</strong> <code>{item.id}</code> {at && <State at={at} id={item.id} />}
       </p>
@@ -86,10 +90,17 @@ function Item({ item, at, draft, disabled, sending, errors }: ItemProps) {
           {text}
         </p>
       ))}
-      {draft && item.fit !== 'none' && at?.state !== 'saved' && (
-        <button type="button" className="sh-btn" aria-label={t(again ? 'aiKit.draftAgainOne' : 'aiKit.draftOne', { title })} aria-busy={sending} disabled={disabled} onClick={() => void start()}>
-          {t(sending ? 'aiKit.sending' : again ? 'aiKit.draftAgain' : 'aiKit.draft')}
-        </button>
+      {acts && item.fit !== 'none' && at?.state !== 'saved' && (
+        <div className="wf-aikit-place">
+          {!skipped && (
+            <button type="button" className="sh-btn" aria-label={t(again ? 'aiKit.draftAgainOne' : 'aiKit.draftOne', { title })} aria-busy={sending} disabled={disabled} onClick={() => void run(acts.draft(item), 'aiBlock.fixFailed')}>
+              {t(sending ? 'aiKit.sending' : again ? 'aiKit.draftAgain' : 'aiKit.draft')}
+            </button>
+          )}
+          <button key="skip" type="button" className="sh-btn" aria-label={t(skipped ? 'aiKit.restoreOne' : 'aiKit.skipOne', { title })} disabled={locked} onClick={() => void run(acts.skip(item, !skipped), 'aiKit.progressFailed')}>
+            {t(skipped ? 'aiKit.restore' : 'aiKit.skip')}
+          </button>
+        </div>
       )}
       {failed !== null && (
         <p className="sh-error-line" role="alert">
@@ -119,8 +130,8 @@ function Ready({ list: written, latest, at, chat, ask }: { list: WorkflowKitList
   const state = useKitList(written, chat);
   const { list, inRepo } = state;
   const progress = useKitProgress({ sessionId: chat.sessionId, ...at });
-  // Mục đã lưu là xong việc: file của nó có mất sau đó cũng không phải lỗi cần sửa.
-  const errors = state.errors?.filter((e) => progress.of(list.workflows[e.item]?.id ?? '').state !== 'saved') ?? null;
+  // Mục đã lưu hay đã bỏ qua là xong việc: file của nó có mất sau đó cũng không phải lỗi cần sửa.
+  const errors = state.errors?.filter((e) => !['saved', 'skipped'].includes(progress.of(list.workflows[e.item]?.id ?? '').state)) ?? null;
   /** Mục đang gửi, hoặc `fix` khi đang nhờ sửa: mỗi lúc chỉ một tin, nên cả danh sách khoá lại. */
   const [busy, setBusy] = useState<number | 'fix' | null>(null);
   const alone = async (who: number | 'fix', work: () => Promise<void>) => {
@@ -132,6 +143,7 @@ function Ready({ list: written, latest, at, chat, ask }: { list: WorkflowKitList
     }
   };
   const free: KitChat = { ...chat, canSend: chat.canSend && busy === null };
+  const begin = () => progress.start([...inRepo], list.workflows.map((w) => w.id));
   const draft = async ({ id, title, does, files, after }: WorkflowKitEntry) => {
     const attached = files.filter((f) => !inRepo.has(f));
     const lines = [
@@ -139,14 +151,19 @@ function Ready({ list: written, latest, at, chat, ask }: { list: WorkflowKitList
       ...(attached.length > 0 ? [t('aiKit.message.attached', { files: attached.join(', ') })] : []),
       ...(after.length > 0 ? [t('aiKit.message.after', { ids: after.join(', ') })] : []),
     ];
-    await progress.start([...inRepo], list.workflows.map((w) => w.id));
+    await begin();
     await ask(lines.join('\n'), files.filter((f) => inRepo.has(f)));
     await progress.drafting(id);
+  };
+  const skip = async ({ id }: WorkflowKitEntry, on: boolean) => {
+    await begin();
+    await progress.skip(id, on);
   };
   return (
     <>
       <div className="dr-block wf-aikit" role="group" aria-label={t('aiKit.list')}>
         <p>{t('aiKit.list')}</p>
+        {latest && <KitChanged progress={progress} list={list} chat={free} />}
         <p className="sh-hint">{latest ? t('aiKit.pickOne') : t('aiKit.old')}</p>
         <ol>
           {list.workflows.map((item, i) => (
@@ -154,8 +171,9 @@ function Ready({ list: written, latest, at, chat, ask }: { list: WorkflowKitList
               key={i}
               item={item}
               at={progress.ready && item.fit !== 'none' ? progress.of(item.id) : null}
-              draft={latest ? (it) => alone(i, () => draft(it)) : null}
+              acts={latest ? { draft: (it) => alone(i, () => draft(it)), skip } : null}
               disabled={!free.canSend || !progress.ready || errors === null || errors.some((e) => e.item === i)}
+              locked={!progress.ready || errors === null || busy !== null}
               sending={busy === i}
               errors={(errors ?? []).flatMap((e) => (e.item === i ? [e.text] : []))}
             />
@@ -163,7 +181,6 @@ function Ready({ list: written, latest, at, chat, ask }: { list: WorkflowKitList
         </ol>
         {state.error !== null && <CheckFailed text="aiKit.checkFailed" state={state} />}
         {progress.error !== null && <CheckFailed text="aiKit.progressFailed" state={progress} />}
-        {latest && <KitChanged progress={progress} list={list} chat={free} />}
       </div>
       {errors !== null && errors.length > 0 && <Broken errors={errors.map((e) => e.text)} inItems latest={latest} chat={{ ...free, send: (...m) => alone('fix', () => chat.send(...m)) }} />}
     </>

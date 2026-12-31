@@ -2,7 +2,7 @@
 import type { QueryClient } from '@tanstack/react-query';
 import type { EngineTransport } from '../../../engine/transport.ts';
 
-/** Bản nháp này do AI soạn ở chat nào, với `id` nào trước khi app hay người dùng đổi. */
+/** Bản nháp này do AI soạn ở chat nào, cho mục `id` nào của danh sách (`kitItemAsked`), hoặc `id` AI ghi trong bản nháp. */
 export interface FromChat {
   sessionId: string;
   id: string;

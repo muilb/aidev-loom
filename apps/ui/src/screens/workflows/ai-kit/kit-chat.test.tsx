@@ -162,14 +162,14 @@ describe('danh sách workflow của kit trong hội thoại (T-05-54)', () => {
     const { engine } = setup({ entries: talk([ask, reply(LIST)]) });
     const list = await screen.findByRole('group', { name: 'Workflow nên có' });
     expect(within(list).getAllByRole('listitem')).toHaveLength(3);
-    expect(within(list).getAllByRole('button').map((b) => b.getAttribute('aria-label'))).toEqual(['Soạn Bản a1', 'Soạn Bản b1']);
+    expect(within(list).getAllByRole('button').map((b) => b.getAttribute('aria-label'))).toEqual(['Soạn Bản a1', 'Bỏ qua Bản a1', 'Soạn Bản b1', 'Bỏ qua Bản b1']);
     within(list).getByText('Không hợp để làm thành workflow. Checklist hằng tháng.');
     const second = await button('Soạn Bản b1');
     await waitFor(() => expect(second.disabled).toBe(false));
     fireEvent.click(second);
     await waitFor(() => expect(sent(engine)).toHaveLength(1));
     const got = splitDraftMessage(sent(engine)[0]?.text ?? '');
-    expect([got?.kind, got?.text]).toEqual(['workflow-draft', 'Soạn workflow "Bản b1" (id: b1) theo danh sách vừa rồi. Làm việc b1.\nGhi trong mô tả của workflow: chạy sau a1, và cần kết quả gì từ đó.']);
+    expect([got?.kind, got?.text]).toEqual(['workflow-draft', '(id: b1) Soạn workflow "Bản b1" theo danh sách vừa rồi. Làm việc b1.\nGhi trong mô tả của workflow: chạy sau a1, và cần kết quả gì từ đó.']);
     expect(got?.attachment).toContain('<data source="process">\n.claude/commands/ra-mat.md: command ra-mat, 2 KB\n</data>');
     expect(engine.calls.some((c) => c.name === 'workflow.save')).toBe(false);
   });
@@ -291,14 +291,14 @@ describe('kit soạn lần lượt (T-05-56)', () => {
     ref, changed, items: [{ id: 'm1', state: 'saved', savedAs: 'm1' }, { id: 'm2', state: 'todo' }, { id: 'm3', state: 'saved', savedAs: 'ten-khac' }, { id: 'm4', state: 'draft' }, { id: 'm5', state: 'todo' }],
   });
   const open = (kits: ReturnType<typeof createFakeKitStates>, over: Omit<Parameters<typeof setup>[0], 'kits'> = {}) => setup({ entries: talk([ask, reply(FIVE)]), kits, ...over });
-  const items = async () => within(await screen.findByRole('group', { name: 'Workflow nên có' })).getAllByRole('listitem').slice(0, 5);
+  const items = async () => within(await screen.findByRole('group', { name: 'Workflow nên có' })).getAllByRole('listitem').filter((li) => li.parentElement?.tagName === 'OL');
   const states = async () => (await items()).map((li) => li.querySelector('.wf-aikit-state')?.textContent);
   const called = (engine: Engine, name: string) => engine.calls.filter((c) => c.name === name).map((c) => c.input);
 
   it('AC-05-32: năm mục, đã lưu hai; mở lại app → hai mục "Đã lưu" không còn nút, các mục khác làm tiếp được', async () => {
     const { engine } = open(createFakeKitStates([half()]));
     await waitFor(async () => expect(await states()).toEqual(['Đã lưu', 'Chưa soạn', 'Đã lưu với id ten-khac', 'Đang soạn', 'Chưa soạn']));
-    expect((await items()).map((li) => within(li).queryByRole('button')?.getAttribute('aria-label'))).toEqual([undefined, 'Soạn Bản m2', undefined, 'Soạn lại Bản m4', 'Soạn Bản m5']);
+    expect((await items()).map((li) => within(li).queryAllByRole('button').map((b) => b.getAttribute('aria-label')))).toEqual([[], ['Soạn Bản m2', 'Bỏ qua Bản m2'], [], ['Soạn lại Bản m4', 'Bỏ qua Bản m4'], ['Soạn Bản m5', 'Bỏ qua Bản m5']]);
     const go = await button('Soạn Bản m5');
     await waitFor(() => expect(go.disabled).toBe(false));
     fireEvent.click(go);
@@ -344,6 +344,8 @@ describe('kit soạn lần lượt (T-05-56)', () => {
     const box = await screen.findByRole('region', { name: 'File của kit đã đổi sau khi AI đọc.' });
     expect(within(box).getAllByRole('listitem').map((li) => li.textContent)).toEqual(['.claude/commands/lap-plan.md: nội dung đã đổi', '.claude/commands/bia⟨U+202E⟩.md: không còn trong repo']);
     expect((await states())[0]).toBe('Đã lưu');
+    // Đứng trên danh sách, để người dùng thấy trước khi bấm "Soạn".
+    expect(box.compareDocumentPosition((await items())[0] as HTMLElement) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     fireEvent.click(within(box).getByRole('button', { name: 'Làm tiếp' }));
     await waitFor(() => expect(screen.queryByRole('region', { name: 'File của kit đã đổi sau khi AI đọc.' })).toBeNull());
     expect([called(engine, 'workflow.kitContinue'), sent(engine)]).toEqual([[ref], []]);
@@ -356,6 +358,39 @@ describe('kit soạn lần lượt (T-05-56)', () => {
     await within(dialog).findByText('Đã chọn 1 file.');
     expect(within(dialog).getByRole<HTMLInputElement>('checkbox', { name: 'ra-mat.md' }).checked).toBe(true);
     expect(sent(engine)).toEqual([]);
+  });
+
+  it('R14: "Bỏ qua" → mục mờ, hết nút soạn, mở lại vẫn vậy; "Đưa lại" → về "Chưa soạn"; không gửi gì cho AI', async () => {
+    const { engine } = open(createFakeKitStates());
+    const skip = await button('Bỏ qua Bản m2');
+    await waitFor(() => expect(skip.disabled).toBe(false));
+    fireEvent.click(skip);
+    await waitFor(async () => expect((await states())[1]).toBe('Đã bỏ qua'));
+    const li = (await items())[1] as HTMLElement;
+    expect([li.className, within(li).getAllByRole('button').map((b) => b.textContent)]).toEqual(['is-skipped', ['Đưa lại']]);
+    cleanup();
+    renderWithEngine(<ChatPane sessionId={session.id} />, { engine });
+    const back = await button('Đưa lại Bản m2');
+    await waitFor(() => expect(back.disabled).toBe(false));
+    fireEvent.click(back);
+    await waitFor(async () => expect((await states())[1]).toBe('Chưa soạn'));
+    expect([called(engine, 'workflow.kitStart').length, sent(engine)]).toEqual([1, []]);
+  });
+
+  it('không nhớ được việc bỏ qua → nói rõ ở mục đó, mục vẫn "Chưa soạn"; mục đã bỏ qua mà mất file thì không báo sai', async () => {
+    const { engine } = open(createFakeKitStates());
+    engine.handle('workflow.kitMark', () => {
+      throw new ApiFailure(apiError('internal', 'x'));
+    });
+    const skip = await button('Bỏ qua Bản m2');
+    await waitFor(() => expect(skip.disabled).toBe(false));
+    fireEvent.click(skip);
+    expect((await screen.findByRole('alert')).textContent).toMatch(/^Chưa đọc hay ghi được tiến độ/);
+    expect((await states())[1]).toBe('Chưa soạn');
+    cleanup();
+    open(createFakeKitStates([{ ref, changed: [], items: FIVE.map(({ id }) => ({ id, state: 'skipped' })) }]), { repo: [] });
+    await waitFor(async () => expect(await states()).toEqual(Array(5).fill('Đã bỏ qua')));
+    expect(screen.queryByText(/^Danh sách có mục sai/)).toBeNull();
   });
 
   it('file của mục đã lưu mất khỏi repo → mục đó không bị báo sai; mục khác dựa vào file đã mất thì báo', async () => {

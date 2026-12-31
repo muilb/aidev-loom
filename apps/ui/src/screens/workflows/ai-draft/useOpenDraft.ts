@@ -6,6 +6,7 @@ import { useTranslation } from 'react-i18next';
 import { useEngine } from '../../../engine/EngineProvider.tsx';
 import { ShellContext } from '../../../shell/context.tsx';
 import { useDraftStore } from '../../../shell/drafts.ts';
+import { kitItemAsked } from '../ai-kit/kit-asked.ts';
 import { copyOf } from '../editor/copy.ts';
 import { type MyDraft, myDraftKey } from '../editor/my-drafts.ts';
 import { copyTitle, occupied } from '../editor/useDuplicate.ts';
@@ -28,7 +29,10 @@ export function useOpenDraft(projectId: string, onOpened: () => void, from?: Dra
   const mutation = useMutation({
     mutationFn: async (source: AiDraft | (() => Promise<AiDraft>)): Promise<{ id: string; draft: MyDraft }> => {
       const draft = typeof source === 'function' ? await source() : source;
-      const fromChat = draft.sessionId === undefined ? {} : { fromChat: { sessionId: draft.sessionId, id: readField(draft.yaml, 'id') ?? '' } };
+      const at = draft.from;
+      // Không đọc lại được hội thoại thì còn `id` AI ghi, thường đúng là `id` của mục.
+      const asked = at && (await kitItemAsked(engine, at, t('aiBlock.fixMessage')).catch(() => null));
+      const fromChat = at && { fromChat: { sessionId: at.sessionId, id: asked ?? readField(draft.yaml, 'id') ?? '' } };
       const taken = await occupied(engine, store, projectId, null);
       const id = readField(draft.yaml, 'id') ?? '';
       // `id` chưa ai dùng thì giữ nguyên; đã có thì đổi như Nhân bản. File prompt luôn vào thư mục chưa có của ai.

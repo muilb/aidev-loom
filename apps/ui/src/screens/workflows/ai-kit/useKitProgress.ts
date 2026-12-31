@@ -7,7 +7,7 @@ import { useEngine } from '../../../engine/EngineProvider.tsx';
 import { reread } from '../../../engine/reread.ts';
 import { kitStatesKey } from './kit-saved.ts';
 
-export type ItemState = { state: 'todo' | 'draft' } | { state: 'saved'; savedAs: string };
+export type ItemState = { state: 'todo' | 'draft' | 'skipped' } | { state: 'saved'; savedAs: string };
 
 export interface KitProgress {
   /** Đã đọc xong lần đầu, nên biết chắc mục nào đã làm. */
@@ -21,6 +21,8 @@ export interface KitProgress {
   start(files: readonly string[], items: readonly string[]): Promise<void>;
   /** Tin soạn mục này đã gửi đi. */
   drafting(id: string): Promise<void>;
+  /** Bỏ qua một mục hay đưa lại; ném lỗi engine. */
+  skip(id: string, on: boolean): Promise<void>;
   keepGoing: { run(): void; pending: boolean; error: unknown };
 }
 
@@ -45,7 +47,8 @@ export function useKitProgress(ref: WorkflowKitRef): KitProgress {
       // Nhờ AI sửa hay đọc lại kit thì ra danh sách mới: mục đã lưu từ danh sách trước vẫn là đã lưu.
       const saved = kits.flatMap((k) => k.items).find((i) => i.id === id && i.savedAs !== undefined);
       if (saved?.savedAs !== undefined) return { state: 'saved', savedAs: saved.savedAs };
-      return { state: mine?.items.find((i) => i.id === id)?.state === 'draft' ? 'draft' : 'todo' };
+      const state = mine?.items.find((i) => i.id === id)?.state;
+      return { state: state === 'draft' || state === 'skipped' ? state : 'todo' };
     },
     changed: mine?.changed ?? [],
     async start(files, items) {
@@ -54,6 +57,10 @@ export function useKitProgress(ref: WorkflowKitRef): KitProgress {
     async drafting(id) {
       // Tin đã gửi rồi: không nhớ được thì mục vẫn hiện "Chưa soạn", không báo là gửi lỗi để người dùng khỏi gửi lại.
       await engine.call('workflow.kitMark', { ...ref, item: { id, state: 'draft' } }).catch(() => undefined);
+      await refresh();
+    },
+    async skip(id, on) {
+      await engine.call('workflow.kitMark', { ...ref, item: { id, state: on ? 'skipped' : 'todo' } });
       await refresh();
     },
     keepGoing: { run: () => go.mutate(), pending: go.isPending, error: go.error },

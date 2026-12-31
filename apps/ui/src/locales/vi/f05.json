@@ -580,9 +580,14 @@
     "draftOne": "Soạn {{title}}",
     "draftAgain": "Soạn lại",
     "draftAgainOne": "Soạn lại {{title}}",
+    "skip": "Bỏ qua",
+    "skipOne": "Bỏ qua {{title}}",
+    "restore": "Đưa lại",
+    "restoreOne": "Đưa lại {{title}}",
     "state": {
       "todo": "Chưa soạn",
       "draft": "Đang soạn",
+      "skipped": "Đã bỏ qua",
       "saved": "Đã lưu",
       "savedAs": "Đã lưu với id {{id}}"
     },
@@ -614,7 +619,7 @@
       "shape": "Danh sách không đúng khuôn."
     },
     "message": {
-      "draft": "Soạn workflow \"{{title}}\" (id: {{id}}) theo danh sách vừa rồi. {{does}}",
+      "draft": "(id: {{id}}) Soạn workflow \"{{title}}\" theo danh sách vừa rồi. {{does}}",
       "attached": "Dựa vào file đính kèm: {{files}}.",
       "after": "Ghi trong mô tả của workflow: chạy sau {{ids}}, và cần kết quả gì từ đó."
     }

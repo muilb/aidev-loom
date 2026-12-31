@@ -49,6 +49,11 @@
   color: var(--success);
 }
 
+.wf-aikit li.is-skipped,
+.wf-aikit li.is-skipped .sh-warn-line {
+  color: var(--fg-muted);
+}
+
 .wf-aikit-changed {
   display: grid;
   gap: var(--space-2);
