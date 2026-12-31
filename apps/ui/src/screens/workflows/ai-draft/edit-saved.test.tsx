@@ -68,7 +68,7 @@ describe('sửa workflow đã lưu bằng lời', () => {
     fireEvent.click((await compare()).getByRole('button', ACCEPT));
     await waitFor(() => expect(t.shell.navigate).toHaveBeenCalledWith('workflows'));
     // Dấu xuống dòng cuối file của bản đang lưu được giữ.
-    expect(myDrafts(t.store)).toEqual([{ id: 'sua-loi', draft: { yaml: yaml('Sửa lỗi kho'), prompts: [{ path: 'prompts/sua-loi/code.md', text: 'Sửa đúng một lỗi.\n' }], hash: t.hash(), base: 'unconfirmed' } }]);
+    expect(myDrafts(t.store)).toEqual([{ id: 'sua-loi', draft: { yaml: yaml('Sửa lỗi kho'), prompts: [{ path: 'prompts/sua-loi/code.md', text: 'Sửa đúng một lỗi.\n' }], hash: t.hash(), base: 'unconfirmed', fromChat: { sessionId: FROM.sessionId, id: 'sua-loi' } } }]);
     expect(t.shell.setExtra).toHaveBeenCalledWith({ workflows: { projectId: '01J00000000000000000000PRJ', workflow: { source: 'user', id: 'sua-loi' } } });
     expect(t.writes()).toEqual([]);
   });

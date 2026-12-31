@@ -19,9 +19,9 @@ export const kitListReader = blockReader({
   writing: <Writing />,
   kind: 'workflow-kit',
   find: kitLists,
-  view: ({ read, latest }) => (
+  view: ({ read, latest, stepRunId, turn }) => (
     <Suspense fallback={<Writing />}>
-      <KitListRow read={read} latest={latest} />
+      <KitListRow read={read} latest={latest} at={{ stepRunId, turn }} />
     </Suspense>
   ),
 });

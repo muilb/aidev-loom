@@ -1,6 +1,6 @@
 // Hộp "Nhờ AI đọc kit" (F05 R14, AC-05-30, AC-05-31, AC-05-33; T-05-54): kit trong repo chọn theo thư mục, kit ngoài repo đi bằng đính kèm (F18).
 // Quá giới hạn thì không gửi gì.
-import { type AgentChoice, ATTACHMENT_LIMITS, WORKFLOW_KIT_LIST_LIMITS } from '@aidev/contracts';
+import { ATTACHMENT_LIMITS, WORKFLOW_KIT_LIST_LIMITS } from '@aidev/contracts';
 import { useQuery } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -21,14 +21,15 @@ const PLACES = ['repo', 'attached'] as const;
 
 export interface KitAskDialogProps {
   chat: KitChat;
-  agent: AgentChoice | null;
+  /** Các file chọn sẵn; vắng = mọi thứ trong `.claude`. */
+  first?: readonly string[] | undefined;
   onSent(): void;
 }
 
-function useRepoKit(projectId: string) {
+function useRepoKit(projectId: string, first?: readonly string[]) {
   const engine = useEngine();
   const q = useQuery({ ...engineQuery(engine, 'workflow.repoSources', { projectId }), staleTime: 0 });
-  const [picked, setPicked] = useState<ReadonlySet<string> | null>(null);
+  const [picked, setPicked] = useState<ReadonlySet<string> | null>(first ? new Set(first) : null);
   const files = q.data?.files ?? [];
   // Đọc lại mà file không còn thì cũng không còn được chọn.
   const now = new Set([...(picked ?? startingPick(files))].filter((p) => files.some((f) => f.path === p)));
@@ -47,13 +48,13 @@ function useOutsideKit() {
   return files;
 }
 
-export default function KitAskDialog({ chat, agent, onSent }: KitAskDialogProps) {
+export default function KitAskDialog({ chat, first, onSent }: KitAskDialogProps) {
   const { t } = useTranslation('f05');
   const locale = useLocale();
   const [place, setPlace] = useState<(typeof PLACES)[number]>('repo');
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string>();
-  const repo = useRepoKit(chat.projectId);
+  const repo = useRepoKit(chat.projectId, first);
   const outside = useOutsideKit();
   const input = useFileInput(outside, place === 'attached');
   const providers = useProviders(place === 'attached').data?.items ?? [];
@@ -91,7 +92,7 @@ export default function KitAskDialog({ chat, agent, onSent }: KitAskDialogProps)
           <p>
             <AttachButton onFiles={outside.add} disabled={sending} /> {t('aiKit.outside', { files: ATTACHMENT_LIMITS.textsPerInput, chars: ATTACHMENT_LIMITS.messageChars.toLocaleString(locale) })}
           </p>
-          <AttachmentArea attachments={outside} input={input} receivers={agent ? [agent] : []} providers={providers} />
+          <AttachmentArea attachments={outside} input={input} receivers={chat.agent ? [chat.agent] : []} providers={providers} />
           {(outside.limit !== null || outside.tooMany) && <p>{t('aiKit.outsideOver')}</p>}
         </div>
       ) : repo.q.isError && !repo.q.isFetching ? (

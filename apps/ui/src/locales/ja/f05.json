@@ -606,6 +606,23 @@
     },
     "draft": "下書き",
     "draftOne": "{{title}} を下書き",
+    "draftAgain": "下書きし直す",
+    "draftAgainOne": "{{title}} を下書きし直す",
+    "state": {
+      "todo": "未作成",
+      "draft": "下書き中",
+      "saved": "保存済み",
+      "savedAs": "保存済み（id: {{id}}）"
+    },
+    "progressFailed": "一覧の進み具合を読み書きできませんでした（コード {{code}}）。",
+    "changedTitle": "AI が読んだ後に、キットのファイルが変わりました。",
+    "fileNow": {
+      "changed": "{{file}}：内容が変わりました",
+      "missing": "{{file}}：リポジトリにありません"
+    },
+    "changedHint": "保存済みのワークフローはそのままです。キットを読み直すと、AI が新しい一覧を作ります。続ける場合は、この一覧を今のファイルで使います。",
+    "readAgain": "キットを読み直す…",
+    "keepGoing": "続ける",
     "itemTooLong": "この項目は元のファイルが多すぎて、1 回のメッセージで送信できません。AI に項目の分割を依頼してください。",
     "checkFailed": "一覧の元のファイルを確認できません（{{code}}）。",
     "sending": "送信中…",

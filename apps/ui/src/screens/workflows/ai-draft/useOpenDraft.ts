@@ -50,20 +50,21 @@ export function useOpenDraft(projectId: string, onOpened: () => void, from?: Dra
   const mutation = useMutation({
     mutationFn: async ({ source, target }: { source: Source; target?: EditTarget }): Promise<{ id: string; draft: MyDraft }> => {
       const draft = typeof source === 'function' ? await source() : source;
+      const fromChat = draft.sessionId === undefined ? {} : { fromChat: { sessionId: draft.sessionId, id: readField(draft.yaml, 'id') ?? '' } };
       if (target) {
         const id = readField(draft.yaml, 'id') ?? '';
         const saved = await engine.call('workflow.source', sourceInput(id));
         if (!saved.hash.startsWith(target.hash)) throw new Error('edit_changed');
         // Phần người dùng đang sửa dở không bao giờ bị thay.
         if (store.get(myDraftKey(id)) !== undefined) throw new Error('edit_busy');
-        return { id, draft: editOf(draft, saved) };
+        return { id, draft: { ...editOf(draft, saved), ...fromChat } };
       }
       const taken = await occupied(engine, store, projectId, null);
       const id = readField(draft.yaml, 'id') ?? '';
       // `id` chưa ai dùng thì giữ nguyên; đã có thì đổi như Nhân bản. File prompt luôn vào thư mục chưa có của ai.
       const copy = copyOf({ text: draft, id: taken.ids.has(id) ? id : '', title: copyTitle(t, readField(draft.yaml, 'title') ?? id), ...taken });
       if (copy === null) throw new Error('no_id_line');
-      return { id: copy.id, draft: { yaml: copy.yaml, prompts: copy.prompts, hash: null, base: 'unconfirmed' } };
+      return { id: copy.id, draft: { yaml: copy.yaml, prompts: copy.prompts, hash: null, base: 'unconfirmed', ...fromChat } };
     },
   });
   // Sang màn khác thì khung chỉ ẩn màn này: coi như đóng, không để kết quả về muộn kéo người dùng khỏi màn đang xem.
