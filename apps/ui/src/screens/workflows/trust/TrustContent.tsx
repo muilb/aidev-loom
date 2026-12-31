@@ -1,7 +1,7 @@
 // Nội dung màn tin cậy workflow (F12 R2d; plan F05 §11.4 S3, §11.9): cấu hình chung và tham số (`WorkflowSettings`), các bước
 // (profile, prompt viết trong bước, logic bước, thời gian chờ, lặp), toàn văn từng `prompt_file` và file lệnh mà prompt gọi, commit, tác giả gần nhất, lưu ý `pr_without_approval`. Chữ của repo
 // không rút gọn; ký tự ẩn / đảo chiều hiện thành `⟨U+XXXX⟩` (`HiddenText`).
-import { MEMORY_CORE_WARN_BYTES, previewOnFail, StepChangesSchema, stepRoleUses, type WorkflowStep, type WorkflowTrustCommand, type WorkflowTrustInfo, type WorkflowTrustPrompt, type WorkflowTrustRole } from '@aidev/contracts';
+import { previewOnFail, StepChangesSchema, stepRoleUses, type WorkflowStep, type WorkflowTrustCommand, type WorkflowTrustInfo, type WorkflowTrustPrompt, type WorkflowTrustRole } from '@aidev/contracts';
 import { useTranslation } from 'react-i18next';
 import { NoticeLine } from '../../../dialogs/new-session/PreviewPanel.tsx';
 import { OnFail } from '../StepsPreview.tsx';
@@ -9,6 +9,8 @@ import { Body, HiddenText } from '../../../components/HiddenText.tsx';
 import { Rest, WorkflowSettings } from './WorkflowSettings.tsx';
 
 type Reviewed = WorkflowTrustInfo['file'];
+/** Hướng dẫn của vai trò dài hơn mức này thì nhắc, vì nó vào mọi lượt của bước. */
+const ROLE_TEXT_WARN_BYTES = 8 * 1024;
 
 /** Trạng thái tin cậy và commit gần nhất đổi file (null = file của người dùng); engine không đọc được `git log` thì tác giả rỗng. */
 function Review({ r }: { r: Pick<Reviewed, 'trust' | 'lastCommit'> }) {
@@ -42,7 +44,7 @@ function FileItem({ head, f, steps }: { head: string; f: WorkflowTrustPrompt | W
       {steps !== undefined && <p className="wt-hint">{t('workflowTrust.roleSteps')} <HiddenText text={steps} /></p>}
       {f.status === 'complete' && <Review r={f} />}
       {f.status === 'complete' && 'sanitized' in f && f.sanitized && <p className="wt-hint">{t('workflowTrust.sanitized')}</p>}
-      {f.status === 'complete' && 'instructions' in f && f.bytes > MEMORY_CORE_WARN_BYTES && <p className="wt-warn">{t('workflowTrust.roleLong')}</p>}
+      {f.status === 'complete' && 'instructions' in f && f.bytes > ROLE_TEXT_WARN_BYTES && <p className="wt-warn">{t('workflowTrust.roleLong')}</p>}
       {f.status === 'unreadable' && <p className="wt-warn">{t(`workflowTrust.problem.${f.problem}`)}</p>}
       {f.status === 'truncated' && <p className="wt-warn">{t('workflowTrust.truncated')}</p>}
       {f.status !== 'unreadable' && <Body text={f.text} />}

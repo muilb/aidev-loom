@@ -6,9 +6,9 @@ import { fileKey, movePrompts, readField, withField, type WorkflowText } from '.
 const ID_MAX = 40;
 const TITLE_MAX = 200;
 
-/** `implement` → `implement-2`; đã có thì số kế tiếp. */
+/** `implement` → `implement-2`; đã có thì số kế tiếp. Trống (không đọc được `id`) → `workflow-2`. */
 export function nextId(id: string, taken: ReadonlySet<string>): string {
-  const stem = id.replace(/-\d{1,3}$/, '') || id;
+  const stem = id.replace(/-\d{1,3}$/, '') || id || 'workflow';
   for (let n = 2; ; n++) {
     const tail = `-${n}`;
     const next = stem.slice(0, ID_MAX - tail.length) + tail;

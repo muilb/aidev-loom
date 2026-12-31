@@ -26,6 +26,16 @@ describe('Đọc và thay một trường ở cấp ngoài cùng', () => {
     expect(withField('id:\ntitle: a\n', 'id', 'b1')).toBe('id: b1\ntitle: a\n');
     expect(readField('title: |\n  a\n', 'title')).toBeNull();
   });
+
+  it('T-05-65: neo, thẻ kiểu và giá trị viết xuống dòng: đọc đúng như YAML, thay thì giữ neo', () => {
+    const cases = [
+      ['id: &wf implement # tên\n', 'id: &wf b1 # tên\n'], ['id: !!str &wf "implement"\n', 'id: !!str &wf b1\n'], ['id:\n  implement\ntitle: a\n', 'id: b1\ntitle: a\n'],
+      ['id: &wf\r\n  implement\r\ntitle: a\r\n', 'id: &wf b1\r\ntitle: a\r\n'], ['id: >-\n  implement\ntitle: a\n', 'id: b1\ntitle: a\n'],
+    ] as const;
+    for (const [yaml, out] of cases) expect([readField(yaml, 'id'), withField(yaml, 'id', 'b1')]).toEqual(['implement', out]);
+    expect(readField('title: Sửa lỗi\n  kho\nid: a1\n', 'title')).toBe('Sửa lỗi kho');
+    expect([readField('id: *wf\n', 'id'), readField('title: >-\n  a\n\n  b\n', 'title')]).toEqual([null, null]);
+  });
 });
 
 describe('File prompt', () => {
@@ -67,6 +77,10 @@ describe('Bản sao', () => {
     expect(copy()).toEqual({ id: 'implement-2', yaml: 'id: implement-2\ntitle: Mới\nprompt_file: prompts/implement-2/a.md\n', prompts: [{ path: 'prompts/implement-2/a.md', text: 'A' }] });
     expect(copy({ prompts: ['Prompts/Implement-2/x.md'] })?.prompts[0]?.path).toBe('prompts/implement-2-2/a.md');
     expect(copy({ text: { ...text, yaml: '{ "id": "implement" }' } })).toBeNull();
+  });
+
+  it('T-05-65: id viết theo cách không đọc được thì bản sao vẫn có id hợp lệ', () => {
+    expect(copy({ id: '', text: { ...text, yaml: text.yaml.replace('id: implement', 'id: *wf') } })).toMatchObject({ id: 'workflow-2', yaml: expect.stringContaining('id: workflow-2\n') });
   });
 
   it('F05 R4: đã tự đổi id sang tên chưa ai dùng thì giữ id và tiêu đề đó', () => {

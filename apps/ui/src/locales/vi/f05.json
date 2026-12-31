@@ -442,20 +442,37 @@
     "allowed": {
       "title": "Workflow này được phép",
       "write": {
-        "some": "Sửa file trong worktree, ở bước: {{steps}}",
+        "some": "Sửa file trong worktree, ở bước: {{names}}",
         "none": "Không sửa file",
         "unknown": "Chưa biết có sửa file hay không"
       },
       "pr": {
-        "some": "Tạo PR lên GitHub, ở bước: {{steps}}",
+        "some": "Tạo PR lên GitHub, ở bước: {{names}}",
         "none": "Không tạo PR",
         "unknown": "Chưa biết có tạo PR hay không"
       },
       "approval": {
-        "some": "Dừng chờ bạn duyệt, ở bước: {{steps}}",
-        "maybe": "Chỉ dừng chờ bạn duyệt khi đúng điều kiện \"when\" của bước, không thì bỏ qua: {{steps}}",
+        "some": "Dừng chờ bạn duyệt, ở bước: {{names}}",
+        "maybe": "Chỉ dừng chờ bạn duyệt khi đúng điều kiện \"when\" của bước, không thì bỏ qua: {{names}}",
         "none": "Không dừng chờ bạn duyệt lần nào",
         "unknown": "Chưa biết có dừng chờ bạn duyệt hay không"
+      },
+      "check": {
+        "some": "Kiểm tra, ở bước: {{names}}",
+        "maybe": "Chỉ kiểm tra khi đúng điều kiện \"when\" của bước, không thì bỏ qua: {{names}}",
+        "none": "Không có bước kiểm tra nào",
+        "unknown": "Chưa biết có bước kiểm tra hay không"
+      },
+      "command": {
+        "some": "Gọi lệnh ở đầu prompt: {{names}}",
+        "none": "Không gọi lệnh \"/…\" nào",
+        "unknown": "Chưa biết có gọi lệnh \"/…\" hay không"
+      },
+      "skill": {
+        "some": "Dùng skill: {{names}}",
+        "all": "Dùng được mọi skill của repo",
+        "none": "Không dùng skill nào",
+        "unknown": "Chưa biết có dùng skill hay không"
       },
       "prompts": "{{count}} file prompt",
       "showText": "Xem toàn văn"
