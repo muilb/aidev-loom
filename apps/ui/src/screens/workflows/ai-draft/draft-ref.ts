@@ -4,11 +4,7 @@ import { readWorkflowBlock, type TranscriptEntry, type WorkflowDraftBlock } from
 import type { EngineTransport } from '../../../engine/transport.ts';
 import type { AiDraft } from './useDraftReview.ts';
 
-export interface DraftRef {
-  sessionId: string;
-  stepRunId: string;
-  turn: number;
-}
+export type DraftRef = NonNullable<AiDraft['from']>;
 
 /** Khuôn khối cắt khoảng trắng hai đầu; file lưu ra vẫn phải hết dòng ở cuối. */
 export const draftOf = ({ yaml, prompts, why, missing, map, added, fit }: WorkflowDraftBlock, from: DraftRef): AiDraft => ({ from, yaml: `${yaml.trimEnd()}\n`, prompts, missing, mapping: { map, added, fit }, reasons: new Map(why.map((w) => [w.step, w.reason])) });
