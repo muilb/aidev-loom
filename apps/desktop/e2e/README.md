@@ -140,3 +140,9 @@ Test dùng `shot` phải khởi động app với `SHOT_ARGS` và gắn tag `SHO
 3. Tải artifact, chép các PNG vào `apps/desktop/e2e/__screenshots__/<file test>/` (ghi đè), **xem từng ảnh**
    (không chữ tràn / cắt, JA không ra ô vuông), rồi commit vào PR.
    Hoặc: `gh run download <run-id> -n e2e-screenshot-baselines -D apps/desktop/e2e/__screenshots__`.
+
+## Đính kèm — T-18-13 (`attachments.e2e.ts`)
+
+Dùng clipboard thật của máy và đường kéo thả của Chromium (CDP `Input.dispatchDragEvent`), nên đừng chép dán gì trong lúc test chạy.
+Khoá `record` của kịch bản `aidev/fake-script@1` (đường dẫn tuyệt đối) nhận mỗi lượt một dòng JSON `{stepId, attempt, prompt, images}`:
+đúng prompt và ảnh provider giả nhận được.
