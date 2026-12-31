@@ -149,7 +149,7 @@ Từ dùng trong spec này:
   - Phần app gửi kèm gồm khuôn trả lời, các workflow có thật của project, số và tiêu đề các thẻ chưa xong. Tiêu đề do người khác viết nên nằm trong khung dữ liệu.
   - Mỗi thẻ có ít nhất một điều kiện xong, cỡ S hoặc M kèm lý do, và dòng "Từ đâu". Agent **không** đề xuất người phụ trách hay sprint.
   - Khối sai khuôn hoặc viết dở → không tạo nửa danh sách; app nói sai ở đâu, có nút "Nhờ AI sửa lỗi". Chỉ khối mới nhất tạo được thẻ; khối cũ vẫn xem được.
-  - App chỉ đọc khối trong câu trả lời của đúng lượt "Soạn thẻ" (tin của "Nhờ AI sửa lỗi" cũng là một lượt như vậy). Một câu trả lời có từ hai khối trở lên là sai khuôn; app không tự lấy khối nào.
+  - App chỉ đọc khối trong câu trả lời của lượt "Soạn thẻ" (tin của "Nhờ AI sửa lỗi" cũng là một lượt như vậy) và của các tin người dùng nhắn tiếp sau đó bằng nút "Gửi", tới khi có tin kèm phần khác của app (như R49). Một câu trả lời có từ hai khối trở lên là sai khuôn; app không tự lấy khối nào.
 - R44. **Màn thẻ nháp.** Hiện trọn từng thẻ, sửa được, bỏ chọn được. Ký tự không nhìn thấy hiện thành dấu có mã và thẻ đó mặc định không chọn (như R10b). Chuỗi giống khoá bí mật hiện ở dạng đã che, đúng bản sẽ gửi.
   - Tiêu đề trùng với bất kỳ thẻ nào trên bảng, sau khi bỏ hoa thường, dấu câu và khoảng trắng (chữ rộng và chữ hẹp tiếng Nhật coi là một) → nhãn "Giống WS-12", mặc định không chọn. Người dùng tự chọn lại thẻ đang mang nhãn này là đã đồng ý trùng, nên lúc gửi app không hỏi lần nữa.
   - Thẻ còn lỗi mà vẫn được chọn → nút tạo tắt. Thiếu người, cỡ hay điều kiện xong không phải lỗi ở bước này: Backlog cho phép, thẻ chỉ mang nhãn "thiếu …".
