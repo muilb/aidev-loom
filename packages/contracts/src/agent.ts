@@ -1,8 +1,11 @@
-// Contract agent provider — 01 §3.3 (provider + model, hai tầng năng lực) và 02 §5 (AgentProvider, AgentEvent).
-// Schema zod là nguồn; type suy ra từ schema. `AgentProvider` / `AgentRunInput` là interface (có hàm, AbortSignal).
+// Contract agent provider: 01 §3.3 (hai tầng năng lực), 02 §5. Schema zod là nguồn; `AgentProvider`, `AgentRunInput` là interface (có hàm).
 import { z } from 'zod';
+import type { AgentImage } from './attachment.ts';
 import type { AbortSignalLike, AuthStatus } from './common.ts';
+import { EffortSchema, type Effort, type ModelInfo, type ProviderModelSource } from './model-info.ts';
 import { redactSecrets } from './redact.ts';
+
+export * from './model-info.ts';
 
 /** 4 vai trò gốc cố định trong kernel (01 §3.3). Vai trò tuỳ chỉnh luôn quy về một vai trò gốc qua `base`. */
 export const AGENT_ROLES = ['implementer', 'reviewer', 'planner', 'assistant'] as const;
@@ -12,9 +15,6 @@ export type AgentRole = z.infer<typeof AgentRoleSchema>;
 /** Mức cô lập (README §9, 02 §7.1b). v1 chỉ có `A`. */
 export const IsolationLevelSchema = z.enum(['A', 'B', 'C']);
 export type IsolationLevel = z.infer<typeof IsolationLevelSchema>;
-
-export const EffortSchema = z.enum(['low', 'medium', 'high']);
-export type Effort = z.infer<typeof EffortSchema>;
 
 /**
  * Tool profile cố định trong kernel (02 §7.1). `chat` chỉ có ở tầng workflow/vai trò: engine đổi thành `read-only`
@@ -63,24 +63,6 @@ export const ProviderManifestSchema = z.object({
   }),
 });
 export type ProviderManifest = z.infer<typeof ProviderManifestSchema>;
-
-/** Năng lực tầng model (01 §3.3). `listModels()` trả về; có danh sách tĩnh dự phòng. */
-export const ModelInfoSchema = z.object({
-  /** Id thật của vendor. */
-  id: z.string().min(1),
-  /** Tên ngắn ('opus', 'sonnet') — cho phép ghi ngắn trong workflow; đổi sang `id` lúc resolve. */
-  alias: z.string().min(1).optional(),
-  /** Nhóm để so "khác model" (diversity). */
-  family: z.string().min(1),
-  capabilities: z.object({
-    structuredOutput: z.boolean(),
-    effort: z.array(EffortSchema),
-    /** Có thể thiếu ở `listModels()` (Claude không trả); cập nhật sau lượt đầu (`modelUsage.contextWindow`). */
-    contextTokens: z.number().int().positive().optional(),
-  }),
-  costTier: z.enum(['low', 'mid', 'high']),
-});
-export type ModelInfo = z.infer<typeof ModelInfoSchema>;
 
 /** Đơn vị gán cho một vai trò: cặp provider + model (01 §3.3). Strict: dùng trong cấu hình (settings, workflow — 02 §3.9b). */
 export const AgentRefSchema = z.strictObject({
@@ -247,6 +229,7 @@ export interface AgentRunInput {
   /** Engine đã đổi `chat` thành `read-only` hoặc `none` (`providerProfile`). */
   profile: ProviderToolProfile;
   outputSchema?: JSONSchema;
+  attachments?: readonly AgentImage[];
   resumeSessionId?: string;
   /** false → không giữ lịch sử phiên trên đĩa nếu provider làm được (F06 R17). */
   persistSession?: boolean;
@@ -375,9 +358,10 @@ export function budgetTokens(u: Usage4): number {
 
 /**
  * Contract agent provider (02 §5). Mọi khác biệt giữa provider nằm trong `manifest` và package provider.
- * Provider giữ file phiên trên đĩa cài thêm `ProviderSessionFiles` (vắng = không có file phiên để dọn).
+ * Provider giữ file phiên trên đĩa cài thêm `ProviderSessionFiles` (vắng = không có file phiên để dọn); provider đọc danh sách
+ * model lâu cài thêm `ProviderModelSource`.
  */
-export interface AgentProvider extends Partial<ProviderSessionFiles> {
+export interface AgentProvider extends Partial<ProviderSessionFiles>, Partial<ProviderModelSource> {
   readonly manifest: ProviderManifest;
   /** Không tốn token, có cache. */
   listModels(): Promise<ModelInfo[]>;

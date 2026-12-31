@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import type { AbortSignalLike, BaseMode, ProcessResult, ResolvedBase } from '@aidev/contracts';
 import { WorkspaceError, isFullSha, type GitClient, type GitRunOptions } from './git.ts';
-import { RepoObjectError } from './proven-objects.ts';
+import { provenCommit, RepoObjectError } from './proven-objects.ts';
 import { readOnce } from './ref-view.ts';
 
 /** R1c: timeout của một lần fetch. */
@@ -56,16 +56,35 @@ async function brokenRef(git: GitClient, repo: string, ref: string, hops = 5): P
  * hay tag cùng tên, tức branch / tag local agent tạo được trỏ tới commit không có ràng buộc nhóm (review #261 follow-up).
  * Symref dưới `refs/remotes/<r>/` (vd `origin/HEAD`) phải trỏ vào cùng `refs/remotes/<r>/`, không sang branch local.
  * Ref có mà file ref hỏng, hay commit của nó thiếu hoặc hỏng → `RepoObjectError`, không trả null như khi không có ref.
- * Trong một lần tạo session, mỗi ref chỉ đọc một lần giữa hai lệnh đổi ref (`withRefView`).
+ * Trong một lần tạo session, mỗi ref chỉ đọc một lần giữa hai lệnh đổi ref (`withRefView`); các lệnh chỉ đọc chạy cùng lúc dùng chung một lần đọc (`withSharedReads`).
  */
 export async function commitOf(git: GitClient, repo: string, ref: string): Promise<string | null> {
   return ref.startsWith('-') ? null : readOnce(git, `commit\0${repo}\0${ref}`, () => readCommitOf(git, repo, ref));
+}
+
+const REF_FACTS = '--format=%(refname)%00%(symref)%00%(objecttype)%00%(objectname)%00%(tree)';
+
+/**
+ * `commitOf` cho ref đầy đủ, bằng một lần gọi git thay vì ba (T-16-61). `for-each-ref` khớp đúng tên, không DWIM; `%(tree)` buộc git đọc commit nên
+ * commit thiếu cũng lộ ra. Git không băm lại object ở đây, nên commit chưa kiểm lần nào thì `provenCommit` băm (thêm một lần gọi git, đã kiểm rồi thì
+ * nhớ): hỏng → ném. Mọi trường hợp khác thường (không có ref, ref hỏng, tag) → `undefined`, để `readCommitOf` xét kỹ.
+ */
+async function wholeRef(git: GitClient, repo: string, ref: string): Promise<string | null | undefined> {
+  const r = await git.run(repo, ['for-each-ref', REF_FACTS, ref], { okCodes: [0, 1, 128] });
+  const [, symref = '', type, sha = '', tree = ''] = r.exitCode === 0 ? (r.stdout.split('\n').map((l) => l.trimEnd().split('\0')).find(([name]) => name === ref) ?? []) : [];
+  if (type !== 'commit' || !isFullSha(sha) || !isFullSha(tree)) return undefined;
+  const remote = /^refs\/remotes\/[^/]+\//.exec(ref)?.[0];
+  if (remote !== undefined && symref !== '' && !symref.startsWith(remote)) return null;
+  await provenCommit(git, repo, sha);
+  return sha;
 }
 
 async function readCommitOf(git: GitClient, repo: string, ref: string, retried = false): Promise<string | null> {
   const broken = (): RepoObjectError => new RepoObjectError(repo, `không đọc được commit của ${ref}`);
   let spec = ref;
   if (ref.startsWith('refs/')) {
+    const whole = await wholeRef(git, repo, ref);
+    if (whole !== undefined) return whole;
     const remote = /^refs\/remotes\/[^/]+\//.exec(ref)?.[0];
     if (remote !== undefined) {
       const sym = await git.run(repo, ['symbolic-ref', '-q', ref], { okCodes: [0, 1, 128] });

@@ -460,10 +460,15 @@ test('T-06-31: AC-06-12 — vendor Codex đủ file (bỏ voice), codex.exe ch�
   expect(visible.length).toBeGreaterThan(0);
 
   const win = await firstWindow();
-  const out = (await win.evaluate(() => (window as unknown as BridgeWindow).aidev.call('providers.status', {}))) as {
-    items: { manifest: { id: string }; auth: { state: string }; models: { id: string }[]; modelsError: string | null }[];
+  const readCodex = async () => {
+    const out = (await win.evaluate(() => (window as unknown as BridgeWindow).aidev.call('providers.status', {}))) as {
+      items: { manifest: { id: string }; auth: { state: string }; models: { id: string }[]; modelsError: string | null; modelsPending?: true }[];
+    };
+    return out.items.find((i) => i.manifest.id === 'codex');
   };
-  const codex = out.items.find((i) => i.manifest.id === 'codex');
+  // Lần đầu engine trả lời ngay kèm `modelsPending`, danh sách đọc ở phía sau (F12 R6).
+  await expect.poll(async () => (await readCodex())?.modelsPending ?? false, { timeout: 60_000 }).toBe(false);
+  const codex = await readCodex();
   expect(codex?.auth.state).toBe('missing');
   expect(codex?.modelsError).toBeNull();
   // Đúng catalog của codex.exe đóng gói (danh sách tĩnh dự phòng chỉ có 3 model) → listModels đã spawn được file vendor.

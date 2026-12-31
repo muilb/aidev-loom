@@ -133,10 +133,14 @@ Nội dung file hiện như chữ thường, không bao giờ hiện như HTML. 
   - `kind` ∈ `image | text`; `masked` = số chỗ đã che; `state` ∈ `kept | cleaned`.
 - Command (chỉ từ UI, INV-10):
   - `attachment.add({name, data, encoding?})` → `{attachment}` gồm `id, kind, name, mediaType, bytes, chars?, width?, height?, masked, encoding?`. `data` là nội dung thô; đây là bản nháp ở thư mục tạm.
+  - `attachment.copy({ids})` → `{attachments, gone}`: chép đính kèm đã gửi thành bản nháp mới, cho R16 "đính kèm lại", R20, R21; `gone` là tên các file đã dọn.
   - `attachment.remove({id})`: chỉ xoá được bản nháp.
   - `session.create` và `input.submit` (dạng chat) thêm `attachments?: id[]`. Mã nháp lạ, đã dùng, hay vượt R7 → `validation_failed` kèm `reason`; không tạo session, không gửi tin.
 - Query: `attachment.get({id})` → nội dung để xem (ảnh hoặc chữ đã che); đã dọn → `not_found` với `reason: cleaned`.
-- `SessionDetail.attachments` và mục "Bạn" của `session.transcript` mang danh sách `{id, kind, name, bytes, state}`.
+- `SessionDetail.attachments`, mục "Bạn" của `session.transcript` và tin đang xếp hàng mang danh sách `{id, kind, name, bytes, state}`. Mục mở lượt của transcript có `unseen`: đính kèm cũ mà phiên mới chưa thấy (R16).
+- `workflow.preview` có `requestRoles`: vai trò của các bước nhận yêu cầu, để tính dòng nhắc "Gửi cho" (R3).
+- `ModelInfo.capabilities` có `image` (R11) và `imageTokens` (R10); vắng `imageTokens` thì không hiện số token.
+- Mọi giới hạn ở R7, R10, R19 nằm ở `ATTACHMENT_LIMITS` của `contracts/src/attachment.ts`; tạm tới khi có số đo của T-18-01.
 - Event `attachments_sent` `{stepRunId, provider, model, items: [{kind, bytes, hash}]}`; `data_cleanup` thêm `kind: attachments`.
 - Package mới `service-attachments` ([ADR-032](../../../adr/ADR-032-attachments-package.md)).
 

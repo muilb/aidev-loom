@@ -14,6 +14,7 @@ import { registerProjectHandlers, type SelfTestPort } from '@aidev/service-proje
 import { registerFindingsHandlers } from '@aidev/service-findings';
 import { createPrStore } from '@aidev/service-pr-feedback';
 import { registerReviewHandlers } from '@aidev/service-review';
+import { registerSessionViewHandlers } from '@aidev/service-session-views';
 import { registerSettingsHandlers } from '@aidev/service-settings';
 import { memoryTotals, registerChatListHandlers, registerTreeViewHandlers, registerApprovalViewHandlers } from '@aidev/service-views';
 import { type LayeredCatalog, registerWorkflowCatalogHandlers, type WorkflowSourcePort } from '@aidev/service-workflow-catalog';
@@ -90,14 +91,14 @@ export interface RegistrarDeps {
 }
 
 /**
- * Read model cây session + màn session (`registerTreeViewHandlers`): rename / pin / archive qua `dispatch`; tab Thay đổi
+ * Read model cây session + màn session (`registerTreeViewHandlers`, `registerSessionViewHandlers`): rename / pin / archive qua `dispatch`; tab Thay đổi
  * (T-03-12) đọc diff qua git ghim gitdir; tab Kiểm tra đọc đuôi output check trong `<AIDEV_HOME>/sessions/<id>/`.
  */
 function treeRegistrar(git: EngineGit | null, dispatch: RouterHost['dispatch'] | undefined, home: string | undefined): HandlerRegistrar {
   return (r) => {
     const sessions = dispatch ? createSessionPort(r, dispatch) : undefined;
-    registerTreeViewHandlers(r, {
-      ...(sessions ? { sessions } : {}),
+    registerTreeViewHandlers(r, sessions ? { sessions } : {});
+    registerSessionViewHandlers(r, {
       ...(git ? { diff: sessionDiffDeps({ git: git.git, db: r.services.db }) } : {}),
       ...(home ? { checkOutput: checkOutputPort(home) } : {}),
     });
