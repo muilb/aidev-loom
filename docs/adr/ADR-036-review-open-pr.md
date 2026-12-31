@@ -24,7 +24,7 @@ Hành vi chi tiết ở [F10](../v2/features/F10-git-workspace-pr/spec.md) R17�
 
 ## Quyết định
 1. `workspace_pin_json.fromPr` chốt commit cuối của PR, điểm rẽ và commit cấu hình. Cấu hình luôn lấy ở branch base **của project**, không theo PR và không theo branch mà PR nhắm tới.
-2. Bản đầu chỉ cho workflow chỉ đọc; không đẩy, không tách tiếp session từ session loại này.
+2. Bản đầu chỉ cho workflow chỉ đọc; không đẩy, không tách tiếp session từ session loại này. Bản đầu tạm không dùng Codex: provider phải tự khai dùng được (`capabilities.prSource`), chưa khai thì bị bỏ qua ở mọi bước, và người dùng thấy rõ điều đó (F10 R20).
 3. App đăng được đúng một thứ: bản review loại bình luận, do người dùng bấm, đúng chữ đã xem, đứng tên họ. Không bao giờ duyệt, yêu cầu sửa, hay đánh dấu xong thay người dùng.
 4. Mỗi lần đăng có một mã lưu trước khi gửi, nằm trong dòng ẩn của bản review. Mã dùng để không đăng hai lần và để máy người viết nhận ra nhận xét của AI.
 5. **Package mới** `packages/services/pr-review` (`@aidev/service-pr-review`), trần **600** dòng, chỉ import `contracts` và `kernel`: soạn nguồn, điều kiện bắt đầu, trạng thái đăng. Phần gọi `gh` ở `adapters/git`; phần đính kèm và bình luận trên thẻ hỏi qua cổng do `engine-host` nối. Không để ở `pr-feedback` (hơn 450 trên 600 dòng) vì hai việc đổi vì lý do khác nhau.

@@ -164,6 +164,11 @@ Mỗi session làm việc trong worktree riêng; commit có kiểm soát; push �
   - Chọn được workflow chạy trong worktree, có nhận yêu cầu, và không có bước ghi file, `git.commit`, `git.pr`, `fanout` hay `loop: input`. Workflow khác vẫn hiện trong danh sách nhưng khoá, kèm lý do.
   - Workflow có bước `check` → Xem trước ghi "sẽ chạy code của PR này trên máy bạn" kèm danh sách file như R8b, và người dùng phải đánh dấu đồng ý. PR từ bản fork thì không chọn được workflow có `check`.
   - Session loại này không đẩy gì, không tách được sang session khác (R8), và không vào bước sửa theo góp ý (R14). "Chạy lại" (F01 R8) mở lại màn chọn với PR đó và đọc lại từ đầu.
+  - **Bản đầu tạm không dùng Codex.** Mục của provider chưa khai `prSource: true` (01 §3.3; bản đầu chỉ Claude khai) bị bỏ qua ở mọi bước, với lý do `pr_source` (02 §7.2). Luật áp cả cho model dự phòng, "Tiếp tục" và "Chạy lại". Engine kiểm lúc tạo session và trước mỗi lượt, không chỉ khoá trên màn hình. Session khác không đổi.
+  - Chuỗi không còn mục nào dùng được → không tạo session, lỗi nêu bước hay reviewer nào và lý do của từng mục.
+  - Người dùng thấy rõ ở ba chỗ: màn chọn PR (trước khi bấm Bắt đầu), Xem trước (mục Codex ghi "bỏ qua" kèm lý do, không lặng lẽ đổi model), và hướng dẫn của `review-pr`. Chữ ở màn chọn PR (chờ Owner duyệt khi gộp PR này):
+    - VI: "Review PR đang mở hiện chỉ dùng Claude. Codex tạm chưa dùng được ở đây; các session khác không đổi."
+    - JA: 「オープン中の PR のレビューでは、現在 Claude のみ使用できます。Codex はここではまだ使用できません。ほかのセッションには影響しません。」
   - Kết quả là finding của session (F07, 02 §10.3), xem theo file và dòng, có nút "Sao chép Markdown". Không có finding thì ghi "AI không thấy lỗi", không ghi "đạt" hay "đã duyệt". Thẻ reviewer (F07 §5) của session này thay nhãn "đạt / không đạt" bằng số nhận xét theo mức. Diff bị cắt (F07 R1) → ghi phần nào AI chưa xem.
 
 ### 4.3 Đăng nhận xét lên PR (Phase 3, ADR-036)
@@ -215,7 +220,7 @@ Mỗi session làm việc trong worktree riêng; commit có kiểm soát; push �
 - **Bắt đầu từ PR và đăng nhận xét** (R17–R24):
   - `workspace_pin_json` thêm `fromPr? = {prUrl, number, headSha, targetBranch, fork, configSha}`. Có khoá này thì worktree tạo từ `headSha`, `baseSha` là điểm rẽ, và commit cấu hình là `configSha`; phép nhận lại worktree ở R1 so HEAD với `headSha`.
   - Query `pr.open({projectId})`: tối đa 50 PR đang mở, mới cập nhật trước. Query `pr.source({projectId, prUrl, cardId?})` → các mục của R19, `headSha`, số commit, danh sách file, cờ submodule / LFS, `contentHash`.
-  - `session.create` thêm `fromPr? = {prUrl, headSha, contentHash, excluded: [mã mục], cardId?, allowChecks?}`. Engine tự đọc lại và tự soạn; không nhận chữ của PR từ cửa sổ.
+  - `session.create` thêm `fromPr? = {prUrl, headSha, contentHash, excluded: [mã mục], cardId?, allowChecks?}`. Engine tự đọc lại và tự soạn; không nhận chữ của PR từ cửa sổ. `workflow.preview` thêm `fromPr?: true` để chọn agent theo R20 như lúc tạo.
   - Query `pr.review.draft({sessionId})`; command `pr.review.post({sessionId, items, summary, previewHash, allowNewCommits?})` (chỉ từ UI). Hàm soạn chữ (R19, R21) và hàm xếp dòng (R22) là hàm thuần trong `contracts`, màn hình và engine dùng chung.
   - Bảng `pr_review_posts` (mã, session, PR, trạng thái `sending | posted | unknown | failed`, link, mã các finding đã đăng). Không lưu chữ đã đăng.
   - Event `pr_review_posted {prUrl, sessionId, count, reviewUrl}`, `actor = user`; không có chữ của nhận xét.
@@ -274,7 +279,7 @@ Mỗi session làm việc trong worktree riêng; commit có kiểm soát; push �
 - AC-10-50 (INV-12): Khoá mẫu đặt trong mô tả PR, bình luận trên thẻ và góp ý → không có trong DB, file lưu, prompt, event hay log. Góp ý có dòng giống dấu đóng khung → vẫn nằm trọn trong khung.
 - AC-10-51: Mô tả 20 001 ký tự → còn 20 000 và ghi đã bỏ 1 ký tự. Tổng quá 100 000 → bỏ bình luận, góp ý cũ nhất và ghi số mục; yêu cầu và điều kiện xong của thẻ còn đủ. File của PR 100 000 ký tự và file đính kèm 20 001 ký tự → nút Bắt đầu khoá, ghi vượt 1 ký tự.
 - AC-10-52: Workflow có bước ghi file, `git.pr` hoặc `fanout` → khoá kèm lý do; gọi thẳng `session.create` cũng bị từ chối. Workflow có `check` → phải đánh dấu đồng ý; với PR từ bản fork thì bị từ chối.
-- AC-10-53: Chạy trọn `review-pr`, với Claude giả và với Codex giả → không có commit, push hay lệnh ghi nào lên GitHub; worktree không đổi.
+- AC-10-53: Chạy trọn `review-pr`, với Claude giả → không có commit, push hay lệnh ghi nào lên GitHub; worktree không đổi.
 - AC-10-54: Người dùng chép `review-pr`, đổi tiêu chí và thêm một bước `agent` chỉ đọc → chạy được từ PR mà không sửa app.
 - AC-10-55: Không có finding → "AI không thấy lỗi", không có chữ "đạt" ở màn kết quả lẫn thẻ reviewer; có finding → thẻ ghi số nhận xét, không ghi "không đạt". Diff bị cắt → màn kết quả nêu phần chưa xem. "Sao chép Markdown" có đủ mức, file, dòng, chữ.
 - AC-10-56 (INV-10): Chữ GitHub nhận trùng từng ký tự với xem trước. Không bước nào, output nào của agent hay lịch nào gọi được lệnh đăng.
@@ -284,8 +289,9 @@ Mỗi session làm việc trong worktree riêng; commit có kiểm soát; push �
 - AC-10-60: 51 nhận xét, một nhận xét 4 001 ký tự, hoặc tổng quá 60 000 → không đăng được, nêu mục vượt, không cắt chữ nào. GitHub từ chối → lựa chọn và chữ đã sửa còn nguyên.
 - AC-10-61: Máy người viết đọc PR đó → các góp ý có nhãn "AI", không chọn sẵn; góp ý người khác tự viết trên cùng PR vẫn chọn sẵn. Chọn góp ý AI rồi giao → chạy như R14.
 - AC-10-62: Finding có `@ten-nguoi` → bản xem trước và bản đăng đặt chữ đó trong dấu mã.
+- AC-10-63: Session bắt đầu từ PR, chuỗi `[codex, claude]` → chạy bằng Claude, Xem trước ghi đã bỏ qua Codex kèm lý do. Chuỗi `[codex]` → bị từ chối và nêu tên bước hay reviewer, gọi thẳng `session.create` cũng vậy. Claude hết hạn mức mà mục kế tiếp là Codex → không chuyển sang Codex. Session thường vẫn chạy Codex như cũ.
 
-**Theo phase** (trace-check strict theo phase, 03 §2): Phase 2: AC 01–19. Phase 3: AC 20–62.
+**Theo phase** (trace-check strict theo phase, 03 §2): Phase 2: AC 01–19. Phase 3: AC 20–63.
 
 ## 8. Câu hỏi mở
 - (Owner chốt 2026-12-25) **Phase:** R6b–R6e thuộc Phase 3 (Q-F10-PR-1).
@@ -296,6 +302,6 @@ Mỗi session làm việc trong worktree riêng; commit có kiểm soát; push �
 - (Để sau) Trạng thái PR ở host ngoài GitHub (Q-F10-PR-5): "Dọn branch trên remote" (R9) đọc trạng thái qua `gh`; host khác thì trạng thái là "không rõ PR" và app không cho xoá branch đó. Cần thì thêm lệnh `pr.state` cùng cách với `pr.create`.
 - (Đã chốt) Tên branch: `aidev/<user>/<seq>-<slug tiêu đề>` (R1).
 - (Owner chốt 2026-12-30) **Sửa theo góp ý trên PR** (R8b, R11–R16): sửa tiếp trong PR đang review khi đủ bốn điều kiện (điều kiện 3 nới cho commit nối tiếp, Owner chọn ngày 2026-12-30); người phụ trách chọn góp ý rồi giao; bản đầu làm ngay sau F17, trước F07.
-- (Chờ Owner duyệt khi gộp PR này) **AI review một PR đang mở** (R17–R24, theo phương án A rồi B của phân tích #1000). Owner đã đồng ý ngày 2026-12-31 bốn điểm: cấu hình lấy ở branch base của project (R18); mọi thành viên bấm được "Nhờ AI review" (F17 R21b); "Dừng hết" không huỷ session review; chạy `check` trên code của PR phải đánh dấu đồng ý, PR từ bản fork thì không cho chạy (R20). Phần giao việc review qua trạm (phương án C) để lại tới khi nhóm dùng thật.
+- (Chờ Owner duyệt khi gộp PR này) **AI review một PR đang mở** (R17–R24, theo phương án A rồi B của phân tích #1000). Owner đã đồng ý ngày 2026-12-31 bốn điểm: cấu hình lấy ở branch base của project (R18); mọi thành viên bấm được "Nhờ AI review" (F17 R21b); "Dừng hết" không huỷ session review; chạy `check` trên code của PR phải đánh dấu đồng ý, PR từ bản fork thì không cho chạy (R20). Cùng ngày Owner chốt: bản đầu tạm không dùng Codex cho session bắt đầu từ PR, và phải ghi rõ để người dùng biết (R20). Phần giao việc review qua trạm (phương án C) để lại tới khi nhóm dùng thật.
 - (Để sau) Bắt đầu từ PR với workflow có ghi file hay đẩy lên PR; đọc lại PR bằng host ngoài GitHub.
 - (Để sau) Đăng trả lời từng góp ý và mời review lại từ app; đọc góp ý ở host khác bằng lệnh do project khai báo; báo trạng thái PR cho cả nhóm qua trạm.

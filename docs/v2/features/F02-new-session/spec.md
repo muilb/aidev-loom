@@ -55,6 +55,7 @@ Sau đó workflow **chạy tự động**, chỉ dừng ở các điểm cần n
 - R7b. **Bắt đầu từ** (Phase 3, F10 R17–R20): ở cột phải, trên dòng base, chọn "Branch base" (mặc định) hoặc "Một PR đang mở". Chọn PR từ danh sách PR đang mở của project (lọc theo số, tiêu đề, người viết) hoặc dán link, số PR. Đã chọn PR thì:
   - dòng base ghi PR, người viết, commit cuối, số commit và số file; ô chọn base ẩn đi, vì commit và điểm so do PR quyết định (F10 R18);
   - dưới ô yêu cầu có phần "Nội dung từ PR" hiện đúng chữ sẽ gửi, bỏ chọn được từng mục (F10 R19);
+  - ghi rõ ngay dưới ô chọn PR rằng hiện chỉ dùng Claude; Xem trước ghi mục Codex "bỏ qua" kèm lý do (F10 R20);
   - workflow không hợp thì khoá kèm lý do (F10 R20). Chọn sẵn workflow dùng gần nhất cho PR, lần đầu là `review-pr`.
 - R8. **Bắt đầu**: nút hoặc `Ctrl+Enter` (với workflow `chat`: `Enter` gửi, `Shift+Enter` xuống dòng). Bấm là hộp thoại đóng và sang màn Sessions ngay, hiện tiêu đề, yêu cầu và "Đang tạo session"; tạo xong → màn đó thành session (F03), chọn trong sidebar. Người dùng rời đi trong lúc chờ thì không bị kéo lại, session vẫn được tạo. Không tạo được → về vị trí trước đó, hộp thoại mở lại với nội dung đã nhập, file đính kèm (F18 R4) và lỗi. Mọi lần kiểm khi tạo (R7, 02 §3.9) vẫn xong trước khi session được ghi. Cửa sổ phụ của một session (F16 R12): hộp thoại đóng khi tạo xong. Workflow chạy tự động theo snapshot.
 - R9. **Tiêu đề session** mặc định:
