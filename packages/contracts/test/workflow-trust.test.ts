@@ -235,6 +235,20 @@ describe('T-05-09 trust_required và trust_granted', () => {
     expect(ok(WorkflowTrustRequiredSchema, full(WORKFLOW_TRUST_LIMITS.files + 1))).toBe(false);
   });
 
+  it('T-12-77 (một phần: contract): event trust_required, base_conflict nhận `omitted` khi danh sách bị rút gọn, bản cũ không có vẫn đọc được; lỗi API thì không', () => {
+    const event = domainEventPayloadSchema('trust_required');
+    const omitted = 15;
+    expect(ok(event, diff)).toBe(true);
+    expect(ok(event, { ...diff, omitted })).toBe(true);
+    // Có `omitted` nghĩa là đã bỏ ít nhất một mục.
+    expect(ok(event, { ...diff, omitted: 0 })).toBe(false);
+    const conflict = domainEventPayloadSchema('base_conflict');
+    expect(ok(conflict, { aheadBy: 1, files: ['a.ts'] })).toBe(true);
+    expect(ok(conflict, { aheadBy: 1, files: ['a.ts'], omitted })).toBe(true);
+    expect(ok(ApiErrorSchema, { code: 'trust_required', message: 'x', trust: diff })).toBe(true);
+    expect(ok(ApiErrorSchema, { code: 'trust_required', message: 'x', trust: { ...diff, omitted } })).toBe(false);
+  });
+
   it('event trust_required và lỗi untrusted_command chỉ nói về lệnh', () => {
     expect(ok(TrustDiffSchema, diff)).toBe(true);
     expect(ok(domainEventPayloadSchema('trust_required'), diff)).toBe(true);
