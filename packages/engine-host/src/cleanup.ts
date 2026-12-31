@@ -8,14 +8,19 @@ export interface CleanupDeps {
   git: GitClient;
   /** `<AIDEV_HOME>/worktrees`; vắng → không liệt kê thư mục tạo dở. */
   worktreesDir?: string | undefined;
-  workspace: Pick<GitWorkspace, 'removeWorktree' | 'removeHalfWorktree' | 'listRemoteBranches' | 'deleteRemoteBranches'>;
+  workspace: Pick<GitWorkspace, 'removeWorktree' | 'removeHalfWorktree' | 'dropPrHeads' | 'listRemoteBranches' | 'deleteRemoteBranches'>;
   /** `gh` để lấy login làm namespace, hỏi lại mỗi lần vì kết quả quyết định branch nào xoá được; vắng → bỏ qua bước đó (R1). Trạng thái PR đọc bằng `gh` của workspace. */
   gh?: GhClient | null;
+  /** Commit của PR còn session cần (`prHeadsInUse`). */
+  prHeads: () => ReadonlySet<string>;
+  onError?: ((err: unknown) => void) | undefined;
   /** So ảnh chụp cấu hình git còn chờ của worktree trước khi chạy git trên đó (`EngineWorktreePort.beforeGit`). */
   beforeGit?: ((at: string) => Promise<void>) | undefined;
 }
 
 export function cleanupPort(d: CleanupDeps): CleanupPort {
+  /** Worktree đã gỡ xong; ref chưa bỏ được thì lần dọn sau bỏ. */
+  const sweep = (repo: string) => d.workspace.dropPrHeads({ repo, keep: d.prHeads() }).catch((err: unknown) => d.onError?.(err));
   const halves = (repo: string) => (d.worktreesDir === undefined ? [] : halfWorktreesIn(d.worktreesDir, repo));
   return {
     async namespace({ repo, configured }) {
@@ -33,6 +38,7 @@ export function cleanupPort(d: CleanupDeps): CleanupPort {
     async removeWorktree(req) {
       await d.beforeGit?.(req.path);
       await d.workspace.removeWorktree(req);
+      await sweep(req.repo);
     },
     // Lần gỡ trước xoá xong thư mục rồi lỗi ở bước git thì vẫn liệt kê, để còn gỡ nốt được.
     async listHalfWorktrees({ repo }) {

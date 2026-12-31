@@ -3,7 +3,7 @@
 // Workflow có worktree (F10 R1, T-10-08): cổng project chốt base lúc tạo, lõi lưu ở `workspace_pin_json` cùng transaction.
 import {
   ApiFailure, CHAT_WORKFLOW_ID, DEFAULT_DECISION_BUDGET, apiError, assertTransition, defaultSessionTitle, isOwnBranch,
-  validateSessionInput, type ApiError, type ApiParsedInput, type Budget, type BudgetInput, type BudgetSettings, type PrContinues,
+  validateSessionInput, type ApiError, type ApiParsedInput, type Budget, type BudgetInput, type BudgetSettings, type FromPrInput, type PrContinues,
   type SessionDetail,
   type Workflow,
 } from '@aidev/contracts';
@@ -18,7 +18,7 @@ import { newId } from './ids.ts';
 import { currentReadScope } from './read-scope.ts';
 import { type Publish, ZERO_SESSION_USAGE, publishSession, readSessionRow, readSnapshotBrief } from './repo.ts';
 import { resolveAgents } from './agents.ts';
-import type { KernelRuntime } from './runtime.ts';
+import type { KernelRuntime, PrTarget } from './runtime.ts';
 import { resolveWorkflow } from './workflow.ts';
 
 type CreateInput = ApiParsedInput<'session.create'>;
@@ -61,14 +61,18 @@ function assertContinues({ continues, forkSha }: SessionFork, user: string): voi
   if (continues.sha !== forkSha) throw new Error(`kernel: continues.sha ${continues.sha} khác commit tách ${forkSha}`);
 }
 
+async function openPr({ prSource }: KernelRuntime, projectId: string | null, fromPr: FromPrInput): Promise<PrTarget> {
+  if (!prSource || projectId === null) fail('unsupported', 'Chưa bắt đầu được session từ một PR', { reason: 'not_implemented' });
+  return prSource.open({ projectId, fromPr });
+}
+
 /** Phần đọc và kiểm của một lần tạo: chốt workflow, base, agent, dựng snapshot. Chưa ghi session. */
 async function prepareSession(rt: KernelRuntime, input: CreateInput, fork: SessionFork | undefined) {
   const projectId = input.projectId ?? null;
   const project = projectId === null ? null : rt.projects.get(projectId);
   if (projectId !== null && !project) fail('not_found', `Không có project ${projectId}`);
-  // T-10-57 nối phần tạo worktree từ PR. Tới lúc đó phải từ chối, nếu không session sẽ chạy trên branch base mà người dùng tưởng là PR.
-  if (input.fromPr) fail('unsupported', 'Chưa bắt đầu được session từ một PR', { reason: 'not_implemented' });
-  const { entry, base, pin, configAt } = await resolveWorkflow(rt, input, projectId, fork?.forkSha);
+  const pr = input.fromPr && (await openPr(rt, projectId, input.fromPr));
+  const { entry, base, pin, configAt } = await resolveWorkflow(rt, input, projectId, { forkSha: fork?.forkSha, fromPr: pr });
   const { workflow } = entry;
   const at = configAt === undefined ? {} : { configAt };
   // 02 §3.8 quy tắc 6 (INV-08): không khai `policy` tay, `git.pr` cần `check` / `review` đứng trước.
@@ -76,6 +80,8 @@ async function prepareSession(rt: KernelRuntime, input: CreateInput, fork: Sessi
   if (Object.keys(policyErrors).length > 0) fail('validation_failed', 'Workflow vi phạm quy tắc 6 (policy trước git.pr)', { reason: 'workflow_invalid', fieldErrors: policyErrors });
   // Kể cả worktree mặc định khi có bước ghi file (02 §3.2), như Xem trước và UI (F02 R5).
   if (usesWorktree(workflow) && project === null) fail('validation_failed', 'Workflow cần project', { reason: 'project_required' });
+  // Không có worktree thì agent đọc thư mục của dev mà người dùng tưởng là code của PR.
+  if (pr && pin?.fromPr?.headSha !== pr.headSha) fail('validation_failed', 'Bắt đầu từ PR cần workflow có worktree', { reason: 'from_pr_needs_worktree' });
   // Fork chỉ có nghĩa khi session mới có worktree trên đúng commit nguồn (F10 R8).
   if (fork && pin === null) fail('validation_failed', 'Fork cần workflow có worktree', { reason: 'fork_needs_worktree' });
   if (fork && pin?.baseSha !== fork.forkSha) throw new Error(`kernel: cổng project chốt base ${pin?.baseSha ?? '-'}, không phải commit fork ${fork.forkSha}`);

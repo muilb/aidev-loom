@@ -190,7 +190,7 @@ describe('engine-host dọn dẹp (T-10-13, git thật + remote bare + gh giả)
 
   it('review #250: cổng xoá theo sha mong đợi — branch đã tiến sau khi liệt kê không bị xoá (branch_moved)', async () => {
     const s = await setup();
-    const port = cleanupPort({ git: s.client, workspace: s.workspace, gh: null });
+    const port = cleanupPort({ git: s.client, workspace: s.workspace, gh: null, prHeads: () => new Set() });
     const [first] = await port.listRemoteBranches({ repo: s.repo, user: 'dev' });
     expect(first?.branch).toBe('aidev/dev/1-merged');
     fs.writeFileSync(path.join(s.repo, 'b.txt'), 'b\n');

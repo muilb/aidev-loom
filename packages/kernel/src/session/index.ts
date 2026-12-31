@@ -8,7 +8,7 @@ export { newId } from './ids.ts';
 export { reviewSteps } from './agents.ts';
 export { createSession, sessionBudget } from './create.ts';
 export type { SessionFork } from './create.ts';
-export { forkBase, forkSession, type ForkTarget } from './fork.ts';
+export { forkBase, forkSession, forkSource, type ForkTarget } from './fork.ts';
 export { prSessions, sessionsSince, sessionsWithPr } from './find.ts';
 export { countAwaitingApproval, failedStreak, sessionsInState, tokensUsedSince } from './work.ts';
 export { branchOf, nodeLinks, PR_OUTPUT_SQL, PR_RUN_DONE } from './git-view.ts';
@@ -25,7 +25,7 @@ export { conflict, transition, transitionIn } from './transition.ts';
 export type { TransitionOptions } from './transition.ts';
 export type {
   AgentResolution, AgentResolver, CreatedWorktree, ExecutedToolCall, KernelRuntime, ProjectGate, ProjectGateCheckRequest, ProjectGatePinned, ProjectGatePinRequest, ProjectInfo, ProjectLookup,
-  ReadScopeInfo, ResolveSkip, SessionBasePin, SessionWorktreePort, SnapshotScope, SnapshotSlot, SnapshotSlotKey,
+  PrSourcePort, PrTarget, ReadScopeInfo, ResolveSkip, SessionBasePin, SessionWorktreePort, SnapshotScope, SnapshotSlot, SnapshotSlotKey,
   SnapshotSources, StepWaits, TeamConstraintsPort, WorkflowEntry, WorkflowLookup,
 } from './runtime.ts';
 

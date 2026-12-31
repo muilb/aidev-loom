@@ -1,6 +1,6 @@
 // `ctx.checks` thật (T-08-05, F08 R1–R5): `createCheckRunners` của adapters/process (T-08-02) với hook làm sạch cây của
 // adapters/git (T-08-04) ghim vào `gitDir` / sparse của worktree đã lưu (`workspace_json`, T-10-08); cache kết quả pass
-// trong bộ nhớ engine (R5, plan F08 §3); `prepare` đọc `checks.yaml` ở commit cấu hình của session (`baseSha`, 02 §3.9).
+// trong bộ nhớ engine (R5, plan F08 §3); `prepare` đọc `checks.yaml` ở commit cấu hình của session (02 §3.9).
 // Thứ tự lớp: `prepare` (ngoài) → kiểm tin cậy (`session-config.ts`, T-08-12) → cache → runner (làm sạch cây, setup, chạy).
 import { createHash } from 'node:crypto';
 import path from 'node:path';
@@ -8,9 +8,9 @@ import type { GitClient, GitWorkspace } from '@aidev/adapter-git';
 import { createCheckRunners, createProcessRunner, lockfileHash, pathKey, writeCheckOutput } from '@aidev/adapter-process';
 import {
   type CheckGateway, type CheckPrepared, type CheckRunRequest, type CheckRunResult, type ChecksRunner, type ProcessRunner, type StepGatewayAt,
-  type StepGateways, type WorkspaceInfo, WorkspaceInfoSchema, planChecks,
+  type StepGateways, type WorkspaceInfo, WorkspaceInfoSchema, pinConfigSha, planChecks,
 } from '@aidev/contracts';
-import type { KernelServices, SessionWorktreePort, StepWaits } from '@aidev/kernel';
+import { type KernelServices, pinOf, type SessionWorktreePort, type StepWaits } from '@aidev/kernel';
 import { CHECKS_YAML, type ConfigGitPort, parseChecks } from '@aidev/service-config';
 import { createProjectStore } from '@aidev/service-project';
 import type { ScopeDiffPort } from '@aidev/steps';
@@ -34,8 +34,8 @@ export interface ChecksWiringDeps {
   /** Mặc định `createProcessRunner()` (cmd.exe theo ADR-006, Job Object). */
   processRunner?: ProcessRunner;
   cacheMax?: number;
-  /** Dòng session (`project_id`, `workspace_json`); mặc định đọc bảng `sessions`. Test thay. */
-  sessionRow?(sessionId: string): { projectId: string | null; ws: string | null } | undefined;
+  /** Dòng session (`project_id`, `workspace_json`, `workspace_pin_json`); mặc định đọc bảng `sessions`. Test thay. */
+  sessionRow?(sessionId: string): WsRow | undefined;
   /** Thư mục project đang hoạt động; mặc định `service-project`. Test thay. */
   projectPath?(projectId: string): string | undefined;
 }
@@ -61,9 +61,17 @@ interface CacheEntry {
   at: number;
 }
 
+interface WsRow {
+  projectId: string | null;
+  ws: string | null;
+  workspacePinJson: string | null;
+}
+
 interface SessionWs {
   projectId: string | null;
   info: WorkspaceInfo | null;
+  /** Commit cấu hình của session (02 §3.9). */
+  configSha: string;
 }
 
 /** Định nghĩa check + `cache_dirs` + `shared_cache` (R5: "cùng định nghĩa check"). */
@@ -74,25 +82,28 @@ function defHash(req: CheckRunRequest): string {
 }
 
 /** `workspace_json` đọc được → thông tin worktree; không có / hỏng → null (không chạy check). */
-function sessionWs(row: { projectId: string | null; ws: string | null } | undefined): SessionWs {
-  if (!row?.ws) return { projectId: row?.projectId ?? null, info: null };
+function sessionWs(row: WsRow | undefined): SessionWs {
+  const none = { projectId: row?.projectId ?? null, info: null, configSha: '' };
+  if (!row?.ws) return none;
   try {
-    return { projectId: row.projectId, info: WorkspaceInfoSchema.parse(JSON.parse(row.ws)) };
+    const info = WorkspaceInfoSchema.parse(JSON.parse(row.ws));
+    const pin = pinOf(row);
+    return { projectId: row.projectId, info, configSha: pin ? pinConfigSha(pin) : info.baseSha };
   } catch {
-    return { projectId: row.projectId, info: null };
+    return none;
   }
 }
 
-/** `checks.yaml` ở commit cấu hình `baseSha` (02 §3.9) → định nghĩa của các tên trong `with.checks`, đúng thứ tự. */
-async function prepareChecks(config: ChecksWiringDeps['config'], root: string, baseSha: string, names: readonly string[]): Promise<CheckPrepared> {
-  const read = parseChecks(await config.readDoc(root, baseSha, CHECKS_YAML));
-  if (!read.file) return { ok: false, message: `${CHECKS_YAML} ở commit cấu hình ${baseSha.slice(0, 12)}: ${read.message ?? read.problem ?? ''}` };
+/** `checks.yaml` ở commit cấu hình `configSha` (02 §3.9) → định nghĩa của các tên trong `with.checks`, đúng thứ tự. */
+async function prepareChecks(config: ChecksWiringDeps['config'], root: string, configSha: string, names: readonly string[]): Promise<CheckPrepared> {
+  const read = parseChecks(await config.readDoc(root, configSha, CHECKS_YAML));
+  if (!read.file) return { ok: false, message: `${CHECKS_YAML} ở commit cấu hình ${configSha.slice(0, 12)}: ${read.message ?? read.problem ?? ''}` };
   return planChecks(read.file, names);
 }
 
 /** `cache_dirs` khai ở commit cấu hình; project không có `checks.yaml` đọc được → không chừa gì. */
-const cacheDirsAt = async (config: ChecksWiringDeps['config'], root: string, baseSha: string): Promise<readonly string[]> =>
-  parseChecks(await config.readDoc(root, baseSha, CHECKS_YAML)).file?.cache_dirs ?? [];
+const cacheDirsAt = async (config: ChecksWiringDeps['config'], root: string, configSha: string): Promise<readonly string[]> =>
+  parseChecks(await config.readDoc(root, configSha, CHECKS_YAML)).file?.cache_dirs ?? [];
 
 /**
  * Log của lần dùng cache (R5) ghi vào thư mục của session hiện tại: không trỏ `outputPath` về log của lần chạy gốc (có
@@ -127,7 +138,7 @@ export function checksWiring(d: ChecksWiringDeps): ChecksWiring {
   const sessionRow =
     d.sessionRow ??
     ((id: string) =>
-      d.services.db.prepare('SELECT project_id AS projectId, workspace_json AS ws FROM sessions WHERE id = ?').get<{ projectId: string | null; ws: string | null }>(id));
+      d.services.db.prepare('SELECT project_id AS projectId, workspace_json AS ws, workspace_pin_json AS workspacePinJson FROM sessions WHERE id = ?').get<WsRow>(id));
   const { pins, cleanTree } = treeCleaner(d.workspace);
   const { locks, waits } = exclusiveWaits((seq) => d.services.db.prepare('SELECT id FROM sessions WHERE seq = ?').get<{ id: string }>(seq)?.id);
   const runners = createCheckRunners({ aidevHome: d.aidevHome, processRunner: d.processRunner ?? createProcessRunner(), cleanTree, locks });
@@ -163,15 +174,15 @@ export function checksWiring(d: ChecksWiringDeps): ChecksWiring {
     const s = readSession(sessionId);
     if (!s.info || s.projectId === null) return { ok: false, message: 'Session không có worktree' };
     const root = projectPath(s.projectId);
-    return root === undefined ? { ok: false, message: 'Không có project của session' } : prepareChecks(d.config, root, s.info.baseSha, names);
+    return root === undefined ? { ok: false, message: 'Không có project của session' } : prepareChecks(d.config, root, s.configSha, names);
   }
 
   async function cleanSession(sessionId: string, signal: AbortSignal): Promise<void> {
-    const { info, projectId } = readSession(sessionId);
+    const { info, projectId, configSha } = readSession(sessionId);
     const root = projectId === null ? undefined : projectPath(projectId);
     if (!info || root === undefined) throw new Error('Session không có worktree');
     pins.set(pathKey(info.path), info);
-    await cleanTree({ worktree: info.path, keepDirs: await cacheDirsAt(d.config, root, info.baseSha), signal });
+    await cleanTree({ worktree: info.path, keepDirs: await cacheDirsAt(d.config, root, configSha), signal });
   }
 
   return {

@@ -2,7 +2,7 @@
 // resolve agent (luồng B, F12 T-12-05), … Engine-host gắn một lần lúc khởi động bằng `attachRuntime(services, rt)`;
 // chưa gắn → module không đăng ký handler (engine chỉ có `ping`). Kernel chỉ biết interface (01 §3.1).
 import type {
-  AgentRef, AgentRole, AgentStep, ApiFailure, DecisionGateway, GitConfigEnforceResult, GitConfigSnapshot, GuardDef, Locale, MemoryUsageTotals, RoleAssignment, RoleDefinition, ResolveSkipReason, SessionBase,
+  AgentRef, AgentRole, AgentStep, ApiFailure, DecisionGateway, GitConfigEnforceResult, GitConfigSnapshot, FromPrInput, GuardDef, Locale, MemoryUsageTotals, PrStart, RoleAssignment, RoleDefinition, ResolveSkipReason, SessionBase,
   StepGatewayAt, StepGateways, TeamConstraints,
   BudgetSettings, QueueReason, TrustCommand, Workflow, WorkflowSource, WorkspacePin,
 } from '@aidev/contracts';
@@ -231,6 +231,8 @@ export interface KernelRuntime {
   memoryUsage?(sessionId: string): MemoryUsageTotals;
   /** Đính kèm của người dùng (F18, `service-attachments`); bỏ trống → tạo session kèm đính kèm bị từ chối. */
   attachments?: AttachmentPort;
+  /** Bỏ trống → tạo session từ PR bị từ chối. */
+  prSource?: PrSourcePort;
   /** Đăng ký việc dọn khi engine đóng (dừng lượt đang chạy). */
   onClose(fn: () => void): void;
   onError?(err: unknown): void;
@@ -286,14 +288,24 @@ export interface ProjectGate {
    * `sessions.workspace_pin_json`. Vắng → `pin` đã trả đủ `WorkspacePin`.
    */
   workspace?(req: { projectId: string; pin: SessionBasePin }): Promise<ProjectGatePinned<WorkspacePin>>;
-  /** Kiểm bản workflow sắp chạy, mọi file `.aidev/` đọc ở `pin.baseSha`, không có `pin` thì ở `entry.configAt`. */
+  /** Kiểm bản workflow sắp chạy, mọi file `.aidev/` đọc ở `pinConfigSha(pin)`, không có `pin` thì ở `entry.configAt`. */
   check(req: ProjectGateCheckRequest): Promise<ApiFailure | null>;
+}
+
+/** PR mà session bắt đầu từ đó, chưa có commit cấu hình. */
+export type PrTarget = Omit<PrStart, 'configSha'>;
+
+/** Kiểm PR người dùng đã xem trước khi tạo session (F10 R17–R20): đọc lại ở GitHub, khác bản đã xem → ném `ApiFailure`. */
+export interface PrSourcePort {
+  open(req: { projectId: string; fromPr: FromPrInput }): Promise<PrTarget>;
 }
 
 export interface ProjectGatePinRequest {
   projectId: string;
   /** Tham số `base` của `session.create` (F10 R1). */
   base?: SessionBase | undefined;
+  /** Bắt đầu từ một PR (F10 R18): base = điểm rẽ của PR, commit cấu hình = branch base của project. Commit cuối đã đổi → `conflict` / `pr_head_moved`. */
+  fromPr?: PrTarget | undefined;
   /** Fork (F10 R8, T-10-12): base = commit này của session nguồn, không fetch (`base.branch` = branch base của nguồn). */
   forkSha?: string | undefined;
 }
