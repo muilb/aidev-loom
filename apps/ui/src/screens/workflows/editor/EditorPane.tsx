@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { LazyCodeEditor, type Completions, type EditorIssue } from '../../../components/editor/index.tsx';
 import { SaveBar } from '../../../components/SaveBar.tsx';
 import { CopiedList, CopiedPrompts } from './CopiedPrompts.tsx';
+import { ConfirmSaveDialog } from './ConfirmSaveDialog.tsx';
 import { DiscardDialog } from './DiscardDialog.tsx';
 import { DiskChangeBox } from './disk/DiskChangeBox.tsx';
 import { blockedFiles, promptFiles } from './prompt-files.ts';
@@ -71,6 +72,7 @@ export function EditorPane({ state, save, justSaved, onDiscarded, issues = NO_IS
           )}
         </SaveBar>
       </div>
+      <ConfirmSaveDialog text={save.unconfirmed} onClose={save.clear} onConfirm={save.confirm} onReturnFocus={() => bar.current?.focus()} />
       <UnusedPromptsDialog paths={save.unused} onClose={save.clear} onConfirm={save.saveWithoutUnused} onReturnFocus={() => bar.current?.focus()} />
       <DiscardDialog
         open={asking}
