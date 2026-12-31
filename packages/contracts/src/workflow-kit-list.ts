@@ -27,6 +27,19 @@ export const WorkflowKitEntrySchema = z.object({
 });
 export type WorkflowKitEntry = z.infer<typeof WorkflowKitEntrySchema>;
 
+/**
+ * Tên để gọi các file đính kèm của cả chat: file trùng tên thêm số theo thứ tự đính kèm, vì hai kit hay cùng có `SKILL.md` mà app không biết file
+ * nằm ở thư mục nào. Lúc gửi và lúc kiểm đều phải đếm từ đầu chat, nếu không thì cùng một tên chỉ hai file khác nhau.
+ */
+export function attachedNames(names: readonly string[]): string[] {
+  const seen = new Map<string, number>();
+  return names.map((name) => {
+    const n = (seen.get(name) ?? 0) + 1;
+    seen.set(name, n);
+    return n === 1 ? name : `${name} (${n})`;
+  });
+}
+
 /** Khoá lạ được bỏ qua chứ không làm hỏng cả danh sách. Chữ giống khoá đã che, trừ `files`: phải giữ nguyên để so với mục lục. */
 export const WorkflowKitListSchema = z.object({ workflows: z.array(WorkflowKitEntrySchema).min(1).max(WORKFLOW_KIT_LIST_LIMITS.items) });
 export type WorkflowKitList = z.infer<typeof WorkflowKitListSchema>;
