@@ -90,6 +90,7 @@ interface PreviewRequest {
   params: Params;
   projectId?: string | undefined;
   base?: SessionBase | undefined;
+  fromPr?: true | undefined;
 }
 
 /**
@@ -131,7 +132,7 @@ async function preview(
   const project = projectId !== undefined && agentConfig ? await loadProjectLayer(agentConfig, { settings, registry }, projectId, at) : undefined;
   const workspace = workspaceOf(e.workflow) === 'worktree';
   const jev = projectId !== undefined && ports.decisions ? ports.decisions(projectId) : null;
-  const agents = await resolveWorkflowAgents(e.workflow, { registry, settings, project });
+  const agents = await resolveWorkflowAgents(e.workflow, { registry, settings, project, fromPr: req.fromPr === true });
   // Lưu ý không chặn (T-06-33): hiện ở Xem trước và ghi log; nhãn `decide` đã ghi log lúc nạp. Có worktree mà chưa biết base
   // (chưa fetch lần nào) → chưa biết lệnh; `session.create` kiểm sau khi fetch.
   const commit = at === undefined ? {} : { sha: at };
@@ -171,9 +172,9 @@ export function registerWorkflowPreviewHandler(router: KernelRouter, deps: Workf
   const { catalog } = deps;
   const services = router.services as AgentServices;
   const warnOnce = onceWarner(deps.onWarning);
-  router.handle('workflow.preview', async ({ id, projectId, source, params, base }) => {
+  router.handle('workflow.preview', async ({ id, projectId, source, params, base, fromPr }) => {
     checkProject(services, projectId);
-    const req: PreviewRequest = { params, projectId, base };
+    const req: PreviewRequest = { params, projectId, base, fromPr };
     const { e, info } = await lookup((at) => findEntry(catalog, { id, projectId, source }, at), source === undefined ? catalog.byCommit(id) : source === 'project', req, deps.preview);
     const { file } = e;
     return preview(services, e, info, req, deps, (message) => warnOnce(projectId ?? '', file, message));
