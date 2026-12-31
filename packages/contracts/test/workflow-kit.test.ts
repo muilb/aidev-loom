@@ -36,8 +36,8 @@ describe('workflow.kitCheck, workflow.kitImport', () => {
     expect(check([clashed])).toBe(true);
     expect(check([{ ...row, clashes: ['kit', 'kit'] }])).toBe(false);
     expect([kitItemImportable(clashed), kitItemPreselected(clashed), kitItemPreselected(row)]).toEqual([true, false, true]);
-    const skipped = ['kit', 'user', 'prompt', 'built_in', 'invalid', 'khac'].map((reason) => output('workflow.kitImport', { imported: [], skipped: [{ path: 'a.yaml', id: 'a1', reason }] }));
-    expect(skipped).toEqual([true, true, true, true, true, false]);
+    const skipped = ['kit', 'user', 'prompt', 'built_in', 'invalid', 'write_failed', 'khac'].map((reason) => output('workflow.kitImport', { imported: [], skipped: [{ path: 'a.yaml', id: 'a1', reason }] }));
+    expect(skipped).toEqual([true, true, true, true, true, true, false]);
   });
 
   it('chọn dòng để chép: có mã lúc kiểm, ít nhất một dòng, không trùng file hay id; đường dẫn theo luật của Lưu', () => {
@@ -86,6 +86,9 @@ describe('danh sách workflow của kit do AI trả về', () => {
     expect(w).toMatchObject({ id: 'a1', after: [] });
     expect(JSON.stringify(w)).not.toContain(secret);
     expect(w).not.toHaveProperty('la');
+    const [problem] = kitListProblems(read(entry('a1', { files: [`${secret}.md`] })), files);
+    expect(problem?.reason).toBe('unknown_file');
+    expect(problem?.name).not.toContain(secret);
     const ok = (workflows: unknown[]) => WorkflowKitListSchema.safeParse({ workflows }).success;
     expect([[], [entry('a1', { files: [] })], [entry('a1', { fit: 'tot' })], Array.from({ length: WORKFLOW_KIT_LIST_LIMITS.items + 1 }, (_, i) => entry(`w${i}`))].map(ok)).toEqual([false, false, false, false]);
   });

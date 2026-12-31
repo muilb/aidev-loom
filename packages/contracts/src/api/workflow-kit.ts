@@ -34,7 +34,10 @@ export const WorkflowKitItemSchema = z
     path: KitFileSchema,
     /** null = không đọc được `id`. */
     id: WorkflowIdSchema.nullable(),
-    /** Như `workflow.validate` khi chưa chọn project, tính cả file prompt không có hay không đọc được. Có lỗi thì không chép được dòng này. */
+    /**
+     * Như `workflow.validate` khi chưa chọn project, tính cả file prompt không có hay không đọc được. Có lỗi thì không chép được dòng
+     * này, nên engine phải xếp lỗi trước cảnh báo rồi mới cắt ở trần, như `workflow.validate`.
+     */
     issues,
     /**
      * Những thứ workflow cần mà project đang chọn chưa có: vai trò, check, provider, `/lệnh`, skill. Không chặn chép. Chưa chọn project thì
@@ -68,6 +71,8 @@ export const kitItemPreselected = (i: Pick<WorkflowKitItem, 'id' | 'issues' | 'c
 /** Số workflow sẽ không hiện ra nếu nhập thêm `adding` cái (F05 R1). */
 export const kitOverLimit = (o: Pick<WorkflowKitCheckOutput, 'existing'>, adding: number): number => Math.max(0, o.existing + adding - WORKFLOW_KIT_LIMITS.workflows);
 
+/** Lý do không chép, ngoài trùng tên. */
+export const WORKFLOW_KIT_SKIP_REASONS = ['invalid', 'write_failed'] as const;
 const PickSchema = z.strictObject({ path: KitFileSchema, id: WorkflowIdSchema });
 const picks = z.array(PickSchema).max(WORKFLOW_KIT_LIMITS.workflows);
 
@@ -83,8 +88,11 @@ export const WorkflowKitImportInputSchema = z.strictObject({
 
 export const WorkflowKitImportOutputSchema = z.strictObject({
   imported: picks,
-  /** Không chép: đã sai hoặc đã trùng tên lúc chép. File đang có không bao giờ bị ghi đè. */
-  skipped: z.array(PickSchema.extend({ reason: z.union([WorkflowKitClashSchema, z.literal('invalid')]) })).max(WORKFLOW_KIT_LIMITS.workflows),
+  /**
+   * Không chép. Lúc chép kiểm lại từ đầu, nên có thể `invalid` hoặc trùng tên dù lúc kiểm thì không; file đang có không bao giờ bị ghi đè.
+   * `write_failed`: không ghi được đĩa. Dòng chép xong trước đó vẫn nằm ở `imported`, các dòng sau vẫn được thử.
+   */
+  skipped: z.array(PickSchema.extend({ reason: z.union([WorkflowKitClashSchema, z.enum(WORKFLOW_KIT_SKIP_REASONS)]) })).max(WORKFLOW_KIT_LIMITS.workflows),
 });
 export type WorkflowKitImportOutput = z.infer<typeof WorkflowKitImportOutputSchema>;
 
