@@ -76,7 +76,7 @@ export function SessionSidebar(props: SessionSidebarProps) {
         onChange={(e) => setQuery(e.target.value)}
       />
       {data.error && (
-        <p className="st-error" role="alert">
+        <p className="st-list-error" role="alert">
           {t('loadFailed', { code: data.error.code })}
         </p>
       )}
