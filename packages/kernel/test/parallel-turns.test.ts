@@ -225,6 +225,22 @@ describe('kernel — cấu hình git khi nhiều lượt cùng lúc (T-07-21, T-
     expect([t.log.slice(4), t.stored(), t.guard.failure()]).toEqual([['xong a', 'so'], undefined, null]);
   });
 
+  it.each([0, 1, 2, 3, 4])('lượt mới chờ lượt đang đóng xong: gọi sau khi lượt cuối được thả %i nhịp → vào chung nhóm hoặc mở nhóm mới', async (beats) => {
+    const checking = gate();
+    const t = await guarded(async () => (await checking.wait, { changes: [] }));
+    const a = t.agents.run(req('a'));
+    await expect.poll(() => t.log.at(-1)).toBe('mở a');
+    t.gates['a']?.open();
+    for (let i = 0; i < beats; i++) await Promise.resolve();
+    const b = t.agents.run(req('b'));
+    t.gates['b']?.open();
+    checking.open();
+    expect([await a, await b]).toEqual([OK, OK]);
+    // Hai thứ tự đúng duy nhất: chung nhóm với lượt cuối, hoặc nhóm mới bắt đầu sau khi nhóm cũ đóng xong.
+    expect([['chụp', 'mở a', 'xong a', 'mở b', 'xong b', 'so'], ['chụp', 'mở a', 'xong a', 'so', 'chụp', 'mở b', 'xong b', 'so']]).toContainEqual(t.log);
+    expect([t.stored(), t.guard.failure()]).toEqual([undefined, null]);
+  });
+
   it('agent đổi cấu hình → bước vẫn lỗi dù lượt khác đã xong; lượt mở lúc đang so phải chờ và không chạy', async () => {
     const checking = gate();
     const t = await guarded(async () => (await checking.wait, HOOKS));

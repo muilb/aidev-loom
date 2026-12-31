@@ -60,7 +60,7 @@ export function storeSnapshot(services: KernelServices, sessionId: string, snap:
   services.db.prepare('UPDATE sessions SET workspace_json = ? WHERE id = ?').run(JSON.stringify(next), sessionId);
 }
 
-/** Một giá trị dùng chung cho các lượt cùng lúc: `open` trước lượt đầu, `close` sau lượt cuối. Lượt tới lúc đang `close` phải chờ (`ready`). */
+/** Một giá trị dùng chung cho các lượt cùng lúc: `open` trước lượt đầu, `close` sau lượt cuối. Lượt tới lúc đang `close` thì chờ xong rồi mới `open` lại. */
 function shared<T>(open: () => Promise<T>, close: (v: T) => Promise<void>) {
   let running = 0;
   let value: Promise<T> | null = null;
@@ -73,10 +73,9 @@ function shared<T>(open: () => Promise<T>, close: (v: T) => Promise<void>) {
     }
   };
   return {
-    async ready(): Promise<void> {
-      while (closing) await closing;
-    },
     async use<R>(fn: (v: T) => Promise<R>): Promise<R> {
+      // Từ lúc thấy không còn `closing` tới `running++` không được `await`.
+      while (closing) await closing;
       running++;
       const mine = (value ??= open());
       try {
@@ -110,7 +109,9 @@ export function createGitConfigGuard(d: { services: KernelServices; port: Sessio
     return result.changes.length === 0 ? null : { cause: 'git_config_changed', message: describe(result), result };
   };
 
+  /** null = lượt không được chạy: chụp lỗi, hoặc lần so trước đã có lỗi. */
   const capture = async (): Promise<GitConfigSnapshot | null> => {
+    if (failed) return null;
     let snapshot: GitConfigSnapshot;
     try {
       snapshot = await port.captureConfig(pinned());
@@ -139,8 +140,6 @@ export function createGitConfigGuard(d: { services: KernelServices; port: Sessio
         model: (role) => agents.model?.(role) ?? Promise.resolve(null),
         fallback: (role, reason, images) => agents.fallback?.(role, reason, images) ?? Promise.resolve(null),
         async run(req) {
-          await shot.ready();
-          if (failed) return stop(null);
           const res = await shot.use((snapshot) => (snapshot ? agents.run(req) : Promise.resolve(null)));
           return failed || !res ? stop(res?.agent ?? null) : res;
         },
