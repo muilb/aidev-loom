@@ -141,6 +141,16 @@ describe('aidev-cli run — luồng chạy (T-04-17)', () => {
     }
   });
 
+  it('INV-12: khoá nằm ở tên tham số bị che khi in lại, cả lúc kiểm ở CLI và lúc engine từ chối', async () => {
+    const key = `ghp_${'a1B2'.repeat(9)}`;
+    const engine = new ApiFailure(apiError('validation_failed', 'x', { fieldErrors: { [`params.${key}`]: 'too_long' } }));
+    for (const [args, api] of [[['--param', `${key}=1`], stubApi(chat).api], [[], stubApi(chat, { failCreate: engine }).api]] as const) {
+      const t = io();
+      expect(await runCli(['run', chat.id, '--request', 'x', ...args], api, t.io)).toBe(EXIT_INPUT);
+      expect(Object.keys((JSON.parse(t.err[0] ?? '{}') as { fieldErrors: object }).fieldErrors)).toEqual(['params.[REDACTED]']);
+    }
+  });
+
   it('INV-12: khoá trong câu lỗi lúc chưa chạy được lệnh (`main.ts`) cũng bị che', () => {
     const key = `ghp_${'a1B2'.repeat(9)}`;
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'aidev cli '));
