@@ -61,6 +61,8 @@ describe('agent contract — agentError', () => {
     expect(agentError('auth', `bad ${FAKE_KEY}`)).toEqual({ type: 'error', code: 'auth', message: `bad ${REDACTED}`, retryable: false });
     expect(agentError('rate_limited', 'slow', 1234.4)).toMatchObject({ retryable: true, retryAfterMs: 1234 });
     expect(agentError('quota', 'x', 50)).not.toHaveProperty('retryAfterMs');
+    expect(AgentEventSchema.parse(agentError('quota', 'x', undefined, 1_800_000_000_000.4))).toMatchObject({ retryable: false, availableAt: 1_800_000_000_000 });
+    expect(agentError('rate_limited', 'x', 50, 1_800_000_000_000)).not.toHaveProperty('availableAt');
   });
 });
 
