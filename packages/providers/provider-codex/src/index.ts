@@ -3,6 +3,7 @@ export const PACKAGE_NAME = '@aidev/provider-codex';
 export {
   buildCodexClientOptions,
   buildThreadOptions,
+  codexAccountMark,
   codexAuthStatus,
   codexBinary,
   codexCatalog,

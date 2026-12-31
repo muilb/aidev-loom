@@ -1,7 +1,7 @@
 // Chạy thử (F05 R7; AC-05-05, AC-05-11; T-05-26): bước giả theo kịch bản. Luồng điều khiển là của runner thật do engine-host chạy
 // trên DB trong bộ nhớ (`DryRunPort`); ở đây chỉ có kết quả từng bước và cách đọc kết quả ra.
 import {
-  apiError, ApiFailure, type ApiOutput, decideLabels, type DecideWith, type DryRunScenario, type HumanOutcome, parseWhen,
+  apiError, ApiFailure, type ApiOutput, decideLabels, type DecideWith, type DryRunScenario, type Finding, type HumanOutcome, parseWhen,
   type Params, RenderedDecideWithSchema, requestMode, type StepRunReason, stepTextFiles, type Workflow, type WorkflowStep,
 } from '@aidev/contracts';
 import { type HumanRequest, type ReviewPort, type StepContext, type StepRegistry, type StepResult, withPolicySteps } from '@aidev/kernel';
@@ -50,6 +50,9 @@ function humanOutcome(req: HumanRequest, failing: boolean): HumanOutcome {
 /** Lý do như bước thật khi trượt; loại khác là `step_failed`. Không lý do nào ở đây làm runner bỏ qua `on_fail`. */
 const FAIL_REASON: ReadonlyMap<string, StepRunReason> = new Map([['decide', 'decision_uncertain'], ['policy', 'policy_violation']]);
 
+/** Bước `review` giả trượt lần nào cũng báo đúng finding này, để luật dừng khi kẹt (F07 R6) của lõi thấy hai vòng giống nhau (T-05-35). */
+const REVIEW_FINDING: Finding = { file: null, line: null, severity: 'major', message: 'Finding giả của chạy thử', source: 'review' };
+
 /** Bước giả của một lần chạy; `labels` ghi nhãn đã trả theo step run để hiện ra. */
 function scriptedSteps(steps: readonly WorkflowStep[], scenario: DryRunScenario): Pick<DryRunJob, 'steps' | 'review'> & { labels: ReadonlyMap<string, string | null> } {
   // Map, không tra thẳng object: `constructor` cũng là tên bước hợp lệ.
@@ -91,7 +94,7 @@ function scriptedSteps(steps: readonly WorkflowStep[], scenario: DryRunScenario)
     stepOf.set(ctx.stepRunId, id);
     if (uses === 'approval') return ctx.human.requestApproval({ kind: 'changes', title: id, payload: {}, ...onChanges(ctx.config) });
     if (uses === 'input') return ctx.human.requestInput({ question: id, schema: {} });
-    if (failing(id)) return { status: 'failed', reason: FAIL_REASON.get(uses) ?? 'step_failed', findings: [], output: {} };
+    if (failing(id)) return { status: 'failed', reason: FAIL_REASON.get(uses) ?? 'step_failed', findings: uses === 'review' ? [REVIEW_FINDING] : [], output: {} };
     return uses === 'decide' ? decide(ctx) : { status: 'passed', output: {} };
   };
   const type = (id: string) => ({

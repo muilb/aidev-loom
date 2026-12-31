@@ -8,7 +8,7 @@ import { toApiError } from '../../engine/transport.ts';
 import { refreshBoard } from './useBoard.ts';
 
 type CommandName =
-  | 'board.sprint.open' | 'board.sprint.close'
+  | 'board.card.save' | 'board.sprint.open' | 'board.sprint.close'
   | 'board.card.start' | 'board.card.release' | 'board.card.setPrLink' | 'board.card.review' | 'board.card.comment' | 'board.card.accept'
   | 'board.pause' | 'board.resume' | 'board.stopAll';
 

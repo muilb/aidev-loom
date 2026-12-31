@@ -18,6 +18,7 @@ import { SidebarResizer } from './SidebarResizer.tsx';
 import { StatusBar } from './status/StatusBar.tsx';
 import { useGlobalShortcuts } from './useGlobalShortcuts.ts';
 import { openFromMain, useOpenOldest } from './useOpenOldest.ts';
+import { usePreloadScreens } from './usePreloadScreens.ts';
 import { MAIN_WINDOW, useShellApi } from './useShellApi.ts';
 import { useMainWindowNavigation } from './window-bridge.ts';
 import './shell.css';
@@ -45,6 +46,7 @@ export function Shell({ initialScreen, initialState, showIconLabels = false, onS
   const rootRef = useRef<HTMLDivElement>(null);
   useGlobalShortcuts(rootRef, api);
   useOpenOldest(api);
+  usePreloadScreens(state.active);
   // Nhận điều hướng từ cửa sổ khác (focusMain → onNavigate, R12, R26) và từ thông báo OS (R11).
   useMainWindowNavigation((nav) => openFromMain(api, nav));
   const onChange = useRef(onStateChange);

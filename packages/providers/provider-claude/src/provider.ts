@@ -15,6 +15,7 @@ import {
   type ModelInfo,
 } from '@aidev/contracts';
 import { withFixedEnv } from './fixed-env.ts';
+import { claudeAccountMark } from './account.ts';
 import { CLAUDE_AUTH_ENV, CLAUDE_MANIFEST, CLAUDE_STATIC_MODELS, claudeModel } from './manifest.ts';
 import { classified, finalUsageEvents, mapMessage, newTurnState } from './map.ts';
 import { buildClaudeOptions, pluginName, withClaudeDirs, type ClaudeDirs } from './options.ts';
@@ -122,6 +123,9 @@ export function createClaudeProvider(opts: ClaudeProviderOptions = {}): AgentPro
       models ??= fetchModels(query, env, opts).catch(() => CLAUDE_STATIC_MODELS);
       return models;
     },
+    readModels: () => fetchModels(query, env, opts),
+    fallbackModels: CLAUDE_STATIC_MODELS,
+    accountMark: claudeAccountMark(env, opts.homeDir ?? os.homedir()),
     authStatus: () => Promise.resolve(claudeAuthStatus(env, opts.homeDir ?? os.homedir(), opts.configDir)),
     run: (input) => runClaude(input, query, env, opts),
     // F06 R17, F13 R9 (T-06-43): chỉ có cổng dọn khi file phiên nằm trong thư mục riêng của aidev; vắng `configDir` thì
@@ -132,7 +136,7 @@ export function createClaudeProvider(opts: ClaudeProviderOptions = {}): AgentPro
 
 /**
  * Model của tài khoản qua `supportedModels()` — mở process Claude Code với prompt rỗng (không gửi lượt nào nên
- * không tốn token), rồi đóng. Không được → danh sách tĩnh.
+ * không tốn token), rồi đóng. Không đọc được, hoặc danh sách rỗng → ném lỗi.
  */
 async function fetchModels(query: ClaudeQueryFn, env: Readonly<Record<string, string | undefined>>, opts: ClaudeProviderOptions): Promise<ModelInfo[]> {
   // eslint-disable-next-line require-yield
@@ -145,10 +149,11 @@ async function fetchModels(query: ClaudeQueryFn, env: Readonly<Record<string, st
     options: { abortController: ac, settingSources: [], env: withClaudeDirs({ ...pickEnv(env, opts), CLAUDE_AGENT_SDK_CLIENT_APP: 'aidev' }, claudeDirs(env, opts)) },
   });
   try {
-    if (!q.supportedModels) return CLAUDE_STATIC_MODELS;
+    if (!q.supportedModels) throw new Error('CLI không có supportedModels');
     const list = await withTimeout(q.supportedModels(), opts.listModelsTimeoutMs ?? 30_000);
     const out = list.map(toModelInfo).filter((m): m is ModelInfo => m !== undefined);
-    return out.length ? out : CLAUDE_STATIC_MODELS;
+    if (!out.length) throw new Error('supportedModels trả danh sách rỗng');
+    return out;
   } finally {
     ac.abort();
     q.close();

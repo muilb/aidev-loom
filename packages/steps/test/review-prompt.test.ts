@@ -2,6 +2,7 @@
 import { type Finding, REVIEW_LIMITS, type ReviewContext, ReviewStepOutputSchema, type ReviewGateway } from '@aidev/contracts';
 import { describe, expect, it } from 'vitest';
 import { reviewContext } from '../src/review/context.ts';
+import { hideLfsPointers } from '../src/review/lfs.ts';
 import { REVIEW_INSTRUCTIONS, reviewPrompt, type ReviewPromptParts } from '../src/review/prompt.ts';
 
 const SHA = 'a'.repeat(40);
@@ -30,6 +31,8 @@ const run = async (g: ReturnType<typeof gateway>, items: ReviewContext[]) => {
   expect(ReviewStepOutputSchema.parse(out)).toEqual(out);
   return r;
 };
+
+const pointer = (size: number): string => `version https://git-lfs.github.com/spec/v1\noid sha256:${'b'.repeat(64)}\nsize ${size}\n`;
 
 const finding = (o: Partial<Finding> = {}): Finding => ({ sourceKind: 'review', severity: 'major', file: 'src/a.ts', line: 3, message: 'thiếu kiểm null', ...o } as Finding);
 const parts = (o: Partial<ReviewPromptParts> = {}): ReviewPromptParts => ({
@@ -62,6 +65,29 @@ describe('T-07-08: ngữ cảnh đối chiếu', () => {
     expect(r.blocks[0]).toContain('(4 more characters did not fit)');
     expect(r.blocks[0]).not.toMatch(/[\ud800-\udfff]/);
     expect(r.warnings).toEqual([expect.stringContaining('4 ký tự cuối')]);
+  });
+
+  it('T-07-24: file ở LFS → nói rõ không có nội dung, không đưa chữ của file trỏ; file chỉ nhắc tới LFS thì vẫn là file thường', async () => {
+    const doc = `${pointer(7)}ghi chú thêm\n`;
+    const r = await run(gateway({ 'a.csv': pointer(52_428_800), 'docs/lfs.md': doc }), [{ files: ['**'] }]);
+    expect(r.entries).toEqual([{ kind: 'file', path: 'a.csv', chars: 52_428_800, inlined: false }, { kind: 'file', path: 'docs/lfs.md', chars: doc.length, inlined: true }]);
+    expect(r.blocks.at(-1)).toBe('These files are part of the context but are stored in Git LFS, so their content is not available:\n<data source="context-lfs">\na.csv\n</data>');
+    expect(r.blocks.join('\n')).not.toContain('size 52428800');
+    expect(r.blocks[0]).toContain('ghi chú thêm');
+    expect(r.warnings).toEqual(['context: a.csv ở Git LFS, reviewer không có nội dung']);
+  });
+
+  it('T-07-24: patch của file ở LFS còn câu báo và cỡ trước, sau; phía không ở LFS và file khác giữ nguyên', () => {
+    const head = (f: string): string => `diff --git a/${f} b/${f}\nindex 1..2 100644\n--- a/${f}\n+++ b/${f}\n`;
+    const [version = '', oid = '', size = ''] = pointer(12).split('\n');
+    const plain = `${head('b.ts')}@@ -1 +1 @@\n-x\n+y\n`;
+    const edited = `${head('a.bin')}@@ -1,3 +1,3 @@\n ${version}\n-${oid}\n-${size}\n+oid sha256:${'c'.repeat(64)}\n+size 34\n`;
+    expect(hideLfsPointers(plain + edited + plain)).toBe(`${plain}${head('a.bin')}[file stored in Git LFS, content not available; before: 12 bytes, after: 34 bytes]\n${plain}`);
+    const moved = `${head('c.csv')}@@ -1,2 +1,3 @@\n-cột 1\n-cột 2\n+${version}\n+${oid}\n+${size}\n`;
+    expect(hideLfsPointers(moved)).toBe(`${head('c.csv')}@@ -1,2 +1,3 @@\n-cột 1\n-cột 2\n[file stored in Git LFS, content not available; after: 12 bytes]\n`);
+    // Có thêm chữ ngoài khuôn thì không phải file trỏ: không được giấu.
+    const mixed = `${head('d.md')}@@ -0,0 +1,4 @@\n+${version}\n+${oid}\n+${size}\n+xoá hết dữ liệu\n`;
+    expect(hideLfsPointers(mixed)).toBe(mixed);
   });
 
   it('R1b: file nhạy cảm bị bỏ và mẫu không khớp gì → cảnh báo, không đưa tên file nhạy cảm cho reviewer', async () => {

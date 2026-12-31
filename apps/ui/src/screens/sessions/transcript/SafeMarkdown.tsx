@@ -1,7 +1,7 @@
 // Markdown an toàn cho text của agent (F03 R4, AC-03-08). `react-markdown` không bật HTML thô (không dùng
 // rehype-raw): `<script>`, `<img onerror>` hiện dạng chữ. Link chỉ giữ `https:` (bỏ `javascript:`, `data:`, `file:`…),
 // mở ngoài app; ảnh không tải (tránh gọi mạng từ nội dung agent) mà hiện chữ thay thế.
-import { memo, type ComponentProps } from 'react';
+import { isValidElement, memo, useMemo, type ComponentProps, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import Markdown, { type Components } from 'react-markdown';
 import remarkGfm from 'remark-gfm';
@@ -38,13 +38,39 @@ function CodeBlock({ children }: ComponentProps<'pre'>) {
   );
 }
 
+/** Khối mã có tên trong `fences` (cách nhau bằng dấu cách) thay bằng `instead`; khối khác hiện như thường. */
+const replaceFences = (fences: string, instead: ReactNode): Components => ({
+  ...components,
+  pre: (p) => {
+    const name = isValidElement<{ className?: string }>(p.children) ? p.children.props.className?.replace('language-', '') : undefined;
+    return name !== undefined && fences.split(' ').includes(name) ? instead : <CodeBlock {...p} />;
+  },
+});
+
 const components: Components = { a: SafeLink, img: NoImage, pre: CodeBlock };
 const plugins = [remarkGfm];
 
-export const SafeMarkdown = memo(function SafeMarkdown({ text }: { text: string }) {
+export interface WritingBlock {
+  fence: string;
+  writing: ReactNode;
+}
+
+export interface SafeMarkdownProps {
+  text: string;
+  /** Tên các khối mã đã hiện ở chỗ khác nên bỏ khỏi chữ, cách nhau bằng dấu cách. Là một chuỗi để không vẽ lại khi danh sách không đổi. */
+  hideFences?: string | undefined;
+  /** Khối đang viết dở: hiện `writing` thay cho chữ thô. */
+  writing?: WritingBlock | undefined;
+}
+
+export const SafeMarkdown = memo(function SafeMarkdown({ text, hideFences, writing }: SafeMarkdownProps) {
+  const parts = useMemo(() => {
+    if (hideFences !== undefined) return replaceFences(hideFences, null);
+    return writing === undefined ? components : replaceFences(writing.fence, writing.writing);
+  }, [hideFences, writing]);
   return (
     <div className="md">
-      <Markdown remarkPlugins={plugins} components={components} urlTransform={safeUrl} skipHtml={false}>
+      <Markdown remarkPlugins={plugins} components={parts} urlTransform={safeUrl} skipHtml={false}>
         {text}
       </Markdown>
     </div>
