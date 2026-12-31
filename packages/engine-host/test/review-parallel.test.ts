@@ -76,6 +76,8 @@ it('NFR-06: app đóng khi cả hai đang chạy → mở lại chạy tiếp đ
   await expect.poll(() => reviewers(s).length, { timeout: 90_000 }).toBe(2);
   const x = s.reopen(id);
   expect([x.session()?.state, x.states('soat'), x.findings()]).toEqual(['failed', ['1:failed:interrupted'], []]);
+  expect(x.events('agent_turn').slice(1).map((e) => [e['turn'], e['model'], e['errorCode']])).toEqual([[1, 'fake-b', 'aborted'], [2, 'fake-c', 'aborted']]);
+  expect(x.actors('agent_turn')).toEqual(['agent:implementer', 'agent:reviewer', 'agent:reviewer']);
   expect(x.workspace()).toHaveProperty('gitConfig');
   o.free();
   await s.call('command', 'session.resume', { sessionId: id });

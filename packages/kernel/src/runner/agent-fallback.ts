@@ -68,7 +68,7 @@ function baseOf(d: FallbackDeps, key: string): AgentRole | null {
 }
 
 /** Bước `review` của một khoá reviewer; khoá là tên vai trò → null. Chiều ngược của `reviewerKey`, nơi duy nhất tách khoá này. */
-const reviewStepOf = (key: string): string | null => (REVIEWER_KEY.test(key) ? key.slice(0, key.lastIndexOf('#')) : null);
+export const reviewStepOf = (key: string): string | null => (REVIEWER_KEY.test(key) ? key.slice(0, key.lastIndexOf('#')) : null);
 
 /** Hai khoá là hai reviewer của cùng một bước `review`. */
 const peers = (a: string, b: string): boolean => a !== b && reviewStepOf(a) !== null && reviewStepOf(a) === reviewStepOf(b);
