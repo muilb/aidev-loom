@@ -8,6 +8,7 @@ import { FAKE_CHAT_WORKFLOW, FAKE_FIX_TICKET_WORKFLOW, FAKE_IMPLEMENT_WORKFLOW, 
 import { FAKE_PROJECT_IDS } from '../projects/fake.ts';
 import { fakeDryRun } from './dry-run/fake.ts';
 import { createFakeExport } from './fake-export.ts';
+import { createFakeKits, type FakeKit } from './fake-kit.ts';
 import { fakeHash } from './fake-hash.ts';
 import { createFakeMine, yamlOf, type FakeMine } from './fake-mine.ts';
 import { fakeValidate } from './fake-validate.ts';
@@ -20,6 +21,8 @@ export interface FakeWorkflowsOptions {
   mine?: FakeMine[];
   /** File prompt có trên đĩa mà chưa workflow nào dùng; null = không đọc được đủ. */
   files?: Record<string, string | null>;
+  /** Kit theo đường dẫn thư mục; thư mục khác = không đọc được. */
+  kits?: Record<string, FakeKit>;
   /** File hỏng của người dùng. */
   userSkipped?: WorkflowSkipped[];
   /** Workflow `.aidev/workflows/` theo project; vắng = project không có workflow riêng. */
@@ -112,6 +115,7 @@ export function createFakeWorkflows(opts: FakeWorkflowsOptions = {}) {
     mine,
     folders: exporting.folders,
     handlers: {
+      ...createFakeKits(opts.kits ?? {}, mine),
       'workflow.list': (input: ApiParsedInput<'workflow.list'>): ApiOutput<'workflow.list'> => {
         const items = rowsOf(input.projectId);
         if (!input.includeShadowed) return { items: items.filter((w) => w.effective) };
@@ -188,10 +192,22 @@ const DEV_MINE: FakeMine[] = [
   { yaml: DEV_DECIDE, prompts: [] },
 ];
 
+/** Gõ `D:/kit` ở hộp Nhập kit: dòng tốt, dòng thiếu vai trò, dòng lỗi, dòng trùng workflow có sẵn. */
+const DEV_KIT: FakeKit = {
+  items: [
+    { path: 'soat-api.yaml', id: 'soat-api', issues: [], needs: [], more: 0, clashes: [] },
+    { path: 'nhom/ra-ban.yaml', id: 'ra-ban', issues: [], needs: [{ severity: 'error', code: 'role_undeclared', path: ['steps', 0, 'with', 'role'], line: 7, column: 13, message: 'vai trò chưa khai báo' }], more: 0, clashes: [] },
+    { path: 'nhom/sua-loi.yaml', id: 'sua-loi', issues: [{ severity: 'error', code: 'goto_not_before', path: ['steps', 1, 'on_fail', 'goto'], line: 14, column: 9, message: 'goto sai' }], needs: [], more: 0, clashes: [] },
+    { path: 'implement.yaml', id: 'implement', issues: [], needs: [], more: 0, clashes: ['built_in'] },
+  ],
+  texts: Object.fromEntries(['soat-api', 'nhom/ra-ban', 'implement'].map((path) => [path, path.replace(/^.*\//, '')]).map(([path = '', id = '']) => [`${path}.yaml`, yamlOf({ ...FAKE_CHAT_WORKFLOW, id, title: `Workflow ${id}` }, [{ id: 'soat' }])])),
+};
+
 /** Dữ liệu cho `vite dev`: mọi project có `fix-ticket` và bản nhóm của `implement`; `web-shop` có thêm file bị bỏ qua. */
 export const devFakeWorkflows = () =>
   createFakeWorkflows({
     mine: DEV_MINE,
+    kits: { 'D:/kit': DEV_KIT },
     userSkipped: [{ source: 'user', file: 'workflows/thu.yaml', reason: 'invalid', message: 'YAML không đọc được (dòng 4)' }],
     project: () => [FAKE_FIX_TICKET_WORKFLOW, FAKE_TEAM_IMPLEMENT],
     skipped: (id) => (id === FAKE_PROJECT_IDS.webShop ? FAKE_SKIPPED : []),

@@ -1,6 +1,6 @@
 // Một lần chạy bước `review` ở tab Kiểm tra (F07 §5, T-07-13): dòng "Ngữ cảnh" và mỗi reviewer một thẻ: agent, kết luận, bảng finding lọc
 // theo mức. Bấm vị trí → mở diff tại dòng đó. Tên file, lời finding là chữ của repo hay agent: hiện như dữ liệu.
-import { SessionFailReasonSchema, type FindingSeverity, type ReviewerView, type ReviewFindingView, type ReviewRunView } from '@aidev/contracts';
+import { SessionFailReasonSchema, type FindingSeverity, type ReviewerView, type ReviewFindingView, type ReviewRunView, type SelfReportView } from '@aidev/contracts';
 import { useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { intlLocale, isLanguage } from '../../../i18n/i18n.ts';
@@ -130,8 +130,21 @@ function Context({ items }: { items: NonNullable<ReviewRunView['output']>['conte
   );
 }
 
+/** Bước `agent` có `fail_when` (F06 §5): nói rõ bước tự báo chưa đạt, hay đạt vì người dùng đã bỏ qua lỗi. */
+function SelfReport({ self, failed, diff }: { self: SelfReportView; failed: boolean; diff: OpenDiff }) {
+  const { t } = useTranslation('f03');
+  return (
+    <>
+      {failed && <p className="ck-note">{t('selfReport.failed')}</p>}
+      {self.dismissed && <p className="ck-note">{t('selfReport.dismissed')}</p>}
+      <Findings findings={self.findings} diff={diff} />
+    </>
+  );
+}
+
 export function ReviewBody({ run, diff }: { run: ReviewRunView; diff: OpenDiff }) {
   const { t } = useTranslation('f03');
+  if (run.self) return <SelfReport self={run.self} failed={run.state === 'failed'} diff={diff} />;
   if (run.output === null) {
     if (run.reason === null) return <p className="ck-note">{t('checks.noOutput')}</p>;
     // Lý do riêng của bước mà chưa có câu chữ thì hiện mã, để không lần dừng nào im lặng.

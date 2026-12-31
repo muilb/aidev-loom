@@ -5,7 +5,7 @@
 // tạo session (02 §3.9b: không âm thầm bỏ một ràng buộc mình không hiểu).
 import {
   ApiFailure, apiError, type ConfigFileError, GuardDefSchema, type GuardDef, type ProjectConfigOutput, type RoleDefinition,
-  type PrConfig, RolesYamlSchema, checkSchemaVersion, resolvePrHost, rolesFromYaml,
+  type PrConfig, ROLES_YAML_MAX, RolesYamlSchema, checkSchemaVersion, resolvePrHost, rolesFromYaml,
 } from '@aidev/contracts';
 import { type ConfigDoc, type ConfigGitPort, configRef, GUARDS_YAML } from '@aidev/service-config-trust';
 import { type TeamConfigProblem, type TeamProjectRef, readTeamConstraints, readTeamDoc } from './team.ts';
@@ -94,29 +94,41 @@ export function mergeGuards(team: readonly GuardDef[], local: readonly GuardDef[
   return out.slice(0, 64);
 }
 
-/** Vai trò của project (loại chức năng): major lạ → bỏ cả file; mục sai → bỏ mục đó. */
-export function parseRoles(doc: ConfigDoc | null, issues: ConfigIssues): RoleDefinition[] {
+/** Mục có khai file hướng dẫn, dù đúng hay sai. */
+const hasInstructions = (entry: unknown): boolean => typeof entry === 'object' && entry !== null && 'instructions' in entry;
+
+export interface ParsedRoles {
+  items: RoleDefinition[];
+  /** Id mục sai mà có khai `instructions` (F12 R6d): không được thay bằng vai trò cùng id ở Settings, vì vai trò đó không có hướng dẫn. */
+  rejected: string[];
+  /** File có mặt mà cả file không đọc được: không biết vai trò nào khai gì, nên không vai trò tuỳ chỉnh nào dùng được (F12 R6d). */
+  unreadable?: true;
+}
+
+/** Vai trò của project (loại chức năng): YAML hỏng, major lạ → bỏ cả file, `unreadable`; mục sai → bỏ mục đó. */
+export function parseRoles(doc: ConfigDoc | null, issues: ConfigIssues): ParsedRoles {
   const root = header(doc, ROLES_YAML, 'roles', issues, 'local');
-  if (!root) return [];
+  if (!root) return { items: [], rejected: [], ...(doc?.present ? { unreadable: true } : {}) };
   unknownKeys(root, ['schema', 'roles'], ROLES_YAML, issues, null);
   const roles = root['roles'];
   if (typeof roles !== 'object' || roles === null || Array.isArray(roles)) {
     issues.add(ROLES_YAML, ['roles'], 'roles phải là bảng id → vai trò');
-    return [];
+    return { items: [], rejected: [], unreadable: true };
   }
-  const out: RoleDefinition[] = [];
-  for (const [id, entry] of Object.entries(roles).slice(0, 50)) {
+  const out: ParsedRoles = { items: [], rejected: [] };
+  for (const [id, entry] of Object.entries(roles).slice(0, ROLES_YAML_MAX)) {
     const r = RolesYamlSchema.safeParse({ schema: 'aidev/roles@1', roles: { [id]: entry } });
-    if (r.success) out.push(...rolesFromYaml(r.data));
+    if (r.success) out.items.push(...rolesFromYaml(r.data));
     else {
       const issue = r.error.issues[0];
       issues.add(ROLES_YAML, (issue?.path ?? ['roles', id]).map((p) => String(p)), issue?.message ?? 'sai schema');
+      if (hasInstructions(entry)) out.rejected.push(id);
     }
   }
-  if (Object.keys(roles).length > 50) issues.add(ROLES_YAML, ['roles'], 'Quá 50 vai trò');
+  if (Object.keys(roles).length > ROLES_YAML_MAX) issues.add(ROLES_YAML, ['roles'], `Quá ${ROLES_YAML_MAX} vai trò`);
+  out.rejected.push(...Object.entries(roles).slice(ROLES_YAML_MAX).flatMap(([id, entry]) => (hasInstructions(entry) ? [id] : [])));
   return out;
 }
-
 
 /** Guard của project đã hợp (cho chạy guard và cổng T-12-18). */
 export async function readProjectGuards(git: ConfigGitPort, project: TeamProjectRef): Promise<{ items: ProjectGuard[]; issues: ConfigIssues }> {
@@ -169,7 +181,7 @@ export async function projectConfig(deps: ProjectConfigDeps, projectId: string):
     teamConstraints: team.constraints,
     ...(team.pr ? { pr: prView(team.pr, p.remote) } : {}),
     guards: { items: guards.items, errors: guards.issues.errors.slice(0, MAX_ERRORS) },
-    roles: { items: roles, errors: roleIssues.errors.slice(0, MAX_ERRORS) },
+    roles: { items: roles.items, errors: roleIssues.errors.slice(0, MAX_ERRORS) },
     files,
   };
 }

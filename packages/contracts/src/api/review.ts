@@ -1,4 +1,5 @@
-// Query `session.reviews` (F07 §5, §6; 02 §11): các lần chạy bước `review`, để tab Kiểm tra dựng mỗi reviewer một thẻ.
+// Query `session.reviews` (F07 §5, §6; 02 §11): các lần chạy bước `review`, để tab Kiểm tra dựng mỗi reviewer một thẻ; và bước `agent`
+// có `fail_when` (F06 §5).
 import { z } from 'zod';
 import { CursorSchema, IdSchema, limitSchema, pageSchema, TimestampSchema } from '../common.ts';
 import { FindingSeveritySchema, FindingStateSchema } from '../finding.ts';
@@ -30,7 +31,17 @@ const output = ReviewStepOutputSchema.shape;
 export const ReviewerViewSchema = output.reviews.element.extend({ findings: z.array(ReviewFindingViewSchema).max(REVIEW_LIMITS.findings) });
 export type ReviewerView = z.infer<typeof ReviewerViewSchema>;
 
-/** Một lần chạy bước `review`. `output` null: chưa xong, hoặc dừng trước khi có kết quả; vì sao thì xem `reason`. */
+/** Bước `agent` có `fail_when` tự chấm (F06 R18); có khi lần chạy đã xét xong điều kiện. */
+export const SelfReportViewSchema = z.strictObject({
+  findings: z.array(ReviewFindingViewSchema).max(REVIEW_LIMITS.findings),
+  /** Câu trả lời không tách được thành từng lỗi: `findings` là một mục chứa cả câu trả lời. */
+  fallback: z.boolean(),
+  /** Agent báo chưa đạt nhưng người dùng đã bỏ qua mọi lỗi nên bước đạt. */
+  dismissed: z.boolean(),
+});
+export type SelfReportView = z.infer<typeof SelfReportViewSchema>;
+
+/** Một lần chạy bước `review`, hoặc bước `agent` có `fail_when` (`output` luôn null, kết quả ở `self`). `output` null: chưa xong, hoặc dừng trước khi có kết quả; vì sao thì xem `reason`. */
 export const ReviewRunViewSchema = z.strictObject({
   stepRunId: IdSchema,
   stepId: StepIdSchema,
@@ -47,6 +58,7 @@ export const ReviewRunViewSchema = z.strictObject({
     reviewers: z.array(ReviewerViewSchema).max(REVIEWERS_MAX),
     context: output.context,
   }).nullable(),
+  self: SelfReportViewSchema.optional(),
 });
 export type ReviewRunView = z.infer<typeof ReviewRunViewSchema>;
 

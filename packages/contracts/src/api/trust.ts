@@ -2,6 +2,7 @@
 // lỗi API `trust_required` (02 §13) và lỗi lúc chạy `untrusted_command` (INV-21 phía engine, F08 R1c).
 import { z } from 'zod';
 import { IdSchema } from '../common.ts';
+import { ROLES_YAML_MAX } from '../roles.ts';
 import { WORKFLOW_LIMITS, WorkflowIdSchema } from '../workflow.ts';
 
 /** Một lệnh sẽ chạy trên máy (check `run` / `setup`, guard `run`, lệnh tạo PR `pr.create` của F10 R6e). */
@@ -29,14 +30,16 @@ export type TrustDiff = z.infer<typeof TrustDiffSchema>;
 
 /**
  * Trần của phần tin cậy workflow. `promptBytes` (một `prompt_file` hay một file lệnh), `promptTotalBytes` (tổng `prompt_file` và file
- * lệnh của một workflow): vượt thì không tin cậy được; riêng `prompt_file` còn là trần lúc dựng snapshot. `promptHead`: số ký tự đầu
- * của file quá lớn trả về để xem. `files`: file workflow + mỗi bước tối đa một `prompt_file` và một file lệnh nó gọi.
+ * lệnh, file hướng dẫn của một workflow): vượt thì không tin cậy được; riêng `prompt_file` còn là trần lúc dựng snapshot. `promptHead`: số ký tự đầu
+ * của file quá lớn trả về để xem. `files`: file workflow + mỗi bước tối đa một `prompt_file` và một file lệnh nó gọi, cộng file hướng
+ * dẫn của các vai trò nó dùng (F12 R6d).
  */
 export const WORKFLOW_TRUST_LIMITS = {
   promptBytes: WORKFLOW_LIMITS.maxFileBytes,
   promptTotalBytes: 4 * WORKFLOW_LIMITS.maxFileBytes,
   promptHead: 4096,
-  files: 2 * WORKFLOW_LIMITS.maxSteps + 1,
+  roles: ROLES_YAML_MAX,
+  files: 2 * WORKFLOW_LIMITS.maxSteps + 1 + ROLES_YAML_MAX,
   path: 1024,
 } as const;
 
@@ -66,17 +69,26 @@ export const CommandTrustPathSchema = z
   .max(WORKFLOW_TRUST_LIMITS.path)
   .regex(/^\.claude\/commands(?:\/(?!\.{1,2}(?:\/|$))[^/\\\p{Cc}\p{Cf}\u2028\u2029]+)+(?<=[^/]\.md)$/u);
 
+/** File hướng dẫn của vai trò (F12 R6d): `.md` dưới `.aidev/roles/`, cùng luật ký tự với `RoleInstructionsPathSchema`. */
+export const RoleTrustPathSchema = z
+  .string()
+  .max(WORKFLOW_TRUST_LIMITS.path)
+  .regex(/^\.aidev\/roles(?:\/(?!\.{1,2}(?:\/|$))[^/\\\p{Cc}\p{Cf}\u2028\u2029]+)+(?<=[^/]\.md)$/u);
+
+/** Loại file luôn nằm trong repo, kể cả khi workflow là của người dùng: tin cậy theo từng project, không theo workflow. */
+export const isRepoTrustKind = (kind: string): boolean => kind === 'command' || kind === 'role';
+
 /**
  * Một mục của tập đã tin cậy: file + mã nội dung. `sha256` của `workflow` = `hash` của workflow đã parse (như `workflow.get`),
- * của `prompt` = SHA-256 các byte của file ở commit (user: trên đĩa), của `command` = SHA-256 bản đã làm sạch (F06 R2b), đúng bản đưa cho provider.
+ * của `prompt` = SHA-256 các byte của file ở commit (user: trên đĩa), của `role` = SHA-256 các byte ở commit, của `command` = SHA-256 bản đã làm sạch (F06 R2b), đúng bản đưa cho provider.
  */
 export const WorkflowTrustFileSchema = z
   .strictObject({
-    kind: z.enum(['workflow', 'prompt', 'command']),
-    path: z.union([WorkflowTrustPathSchema, UserWorkflowPathSchema, CommandTrustPathSchema]),
+    kind: z.enum(['workflow', 'prompt', 'command', 'role']),
+    path: z.union([WorkflowTrustPathSchema, UserWorkflowPathSchema, CommandTrustPathSchema, RoleTrustPathSchema]),
     sha256: z.string().regex(/^[0-9a-f]{64}$/),
   })
-  .refine((f) => (f.kind === 'command') === CommandTrustPathSchema.safeParse(f.path).success, { message: 'path_not_for_kind', path: ['path'] });
+  .refine((f) => (f.kind === 'command') === CommandTrustPathSchema.safeParse(f.path).success && (f.kind === 'role') === RoleTrustPathSchema.safeParse(f.path).success, { message: 'path_not_for_kind', path: ['path'] });
 export type WorkflowTrustFile = z.infer<typeof WorkflowTrustFileSchema>;
 
 /**

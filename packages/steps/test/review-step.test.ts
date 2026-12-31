@@ -1,5 +1,5 @@
 // T-07-09: bước `review` (F07 R2, R3, R5, R8). Phép gộp thật: service-findings/test/merge; đọc git thật: engine-host/test/review-source.
-import { FindingSchema, REVIEW_LIMITS, REVIEWER_REPLY_JSON_SCHEMA, ReviewStepOutputSchema, type Finding, type ReviewGateway, type ReviewReport } from '@aidev/contracts';
+import { FindingSchema, REVIEW_LIMITS, REVIEWER_REPLY_JSON_SCHEMA, ReviewStepOutputSchema, type DecisionAsk, type DecisionOutcome, type EscalateCause, type Finding, type ReviewGateway, type ReviewReport } from '@aidev/contracts';
 import type { AgentTurnRequest, AgentTurnResult, StepContext } from '@aidev/kernel';
 import { describe, expect, it } from 'vitest';
 import { reviewStep } from '../src/index.ts';
@@ -31,6 +31,7 @@ function setup(o: Opts = {}) {
   const results = [...(o.results ?? [ok(PASS)])];
   const review: ReviewGateway = {
     target: () => Promise.resolve({ checkedSha: HEAD, baseSha: BASE, round: null }),
+    seen: () => null,
     diff: (from, to, max) => (diffs.push([from, to, max]), Promise.resolve({ text: `diff ${from[0]}..${to[0]}`, truncated: false })),
     files: () => Promise.resolve({ files: [], dropped: [] }),
     open: () => [],
@@ -176,6 +177,36 @@ describe('bước review (T-07-09)', () => {
     const broken = setup({ review: { target: () => Promise.reject(new Error('hỏng object')) } });
     expect(await broken.run()).toMatchObject({ reason: 'workspace_error', message: expect.stringContaining('hỏng object') as string });
     expect(none.calls.length + broken.calls.length).toBe(0);
+  });
+
+  describe('Q-F07-3: hai loại câu hỏi Jev dùng chung 10 câu mỗi vòng', () => {
+    /** `open` finding còn mở, reviewer báo `unsure + 1` finding cạnh nhau: `unsure` cặp chưa chắc. */
+    async function asked(open: number, unsure: number, reply: (i: number) => DecisionOutcome) {
+      const points: string[] = [];
+      const bug = (i: number) => ({ ...BUG, message: `lỗi ${i}` });
+      const said = Array.from({ length: unsure + 1 }, (_, i): Finding => ({ ...bug(i), source: 'review', reporter: 'soat#1' }));
+      const t = setup({
+        review: {
+          target: () => Promise.resolve({ checkedSha: HEAD, baseSha: BASE, round: { from: PREV, to: HEAD } }),
+          open: () => Array.from({ length: open }, (_, i): Finding => ({ id: `F${i}`, source: 'review', file: 'src/a.ts', line: i, severity: 'major', message: `cũ ${i}` })),
+          diff: () => Promise.resolve({ text: 'diff --git a/src/a.ts b/src/a.ts\n--- a/src/a.ts\n+++ b/src/a.ts\n@@ -1 +1 @@\n-x\n+y\n', truncated: false }),
+          merge: () => ({ findings: said, verdict: 'fail', unsure: Array.from({ length: unsure }, (_, i): [number, number] => [i, i + 1]) }),
+        },
+        ctx: { decide: { ask: (a: DecisionAsk) => Promise.resolve(reply(points.push(a.point) - 1)) } } as never,
+      });
+      expect(await t.run()).toMatchObject({ reason: 'step_failed' });
+      return [points.filter((p) => p === 'review.finding_resolved').length, points.filter((p) => p === 'review.same_finding').length];
+    }
+    const no = (cause: EscalateCause): DecisionOutcome => ({ kind: 'decided', label: 'no', source: 'default', decisionId: 'D', cause });
+
+    it.each([[7, 5, [7, 3]], [12, 5, [10, 0]], [0, 12, [0, 10]]] as const)('%i finding đang mở, %i cặp chưa chắc → hỏi %j', async (open, unsure, expected) => {
+      expect(await asked(open, unsure, () => no('shadow'))).toEqual(expected);
+    });
+
+    it.each(['disabled', 'budget', 'error', 'timeout'] as const)('Jev %s ngay câu đầu, hay giữa chừng ở phần hỏi finding → không hỏi cặp nào', async (cause) => {
+      expect(await asked(3, 5, () => no(cause))).toEqual([1, 0]);
+      expect(await asked(3, 5, (i) => no(i === 2 ? cause : 'shadow'))).toEqual([3, 0]);
+    });
   });
 
   it('F15 R14: memory của bước chọn một lần, theo vai trò và model của reviewer đầu', async () => {

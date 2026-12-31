@@ -19,6 +19,8 @@ export interface SessionWorkspace extends WorkspaceHandle {
    * trước của bước này để lại. File của bước ghi khác không tính; bước không chạy tiếp lần nào → rỗng.
    */
   pendingFiles?(): Promise<readonly string[]>;
+  /** File đổi so với commit `sha`, gồm cả file mới chưa commit (`changes`, F06 R19). */
+  changedSince?(sha: string): Promise<readonly string[]>;
 }
 
 /** Type gateway và `StepResult` khai ở `contracts/step.ts` (Q2-F06-2); lõi chỉ re-export. */
@@ -78,6 +80,8 @@ export interface AgentTurnRequest {
   skills?: AgentSkills;
   /** CLAUDE.md của snapshot vào `systemAppend`; repo không có CLAUDE.md → không thêm gì. */
   projectInstructions?: boolean;
+  /** Dừng riêng lượt này khi bước chạy nhiều lượt cùng lúc (T-07-21); huỷ session vẫn dừng mọi lượt. */
+  signal?: AbortSignal;
 }
 
 export type AgentTurnResult =

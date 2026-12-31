@@ -24,6 +24,10 @@ describe('service-workflow-library: workflow.validate (T-05-20)', () => {
     expect(out.steps?.map((s) => [s.id, s.auto])).toEqual([['xem', false], ['test', false], ['duyet', false], ['policy', true], ['pr', false]]);
   });
 
+  it('file chỉ có một chữ hay một danh sách → lỗi ở dòng 1, không hỏng cả lệnh', async () => {
+    for (const yaml of ['x', '- x', '3']) expect((await brief(yaml))[0]?.slice(0, 2), yaml).toEqual([1, 'error']);
+  });
+
   it('AC-05-02: `uses: chek` → lỗi đúng dòng kèm gợi ý `check`; các bước vẫn xem được', async () => {
     const out = await run(`${HEAD}steps:\n${AGENT}\n  # kiểm\n  - id: test\n    uses: chek\n`);
     expect(out.issues).toEqual([{ severity: 'error', code: 'unknown_step_type', path: ['steps', 1, 'uses'], line: 15, column: 5, message: expect.stringContaining('chek') as string, suggestion: 'check' }]);

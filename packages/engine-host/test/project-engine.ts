@@ -7,7 +7,7 @@ import { createDefaultGit, type GhClient, RepoMutex } from '@aidev/adapter-git';
 import { createProcessRunner } from '@aidev/adapter-process';
 import { type ApiError, type AuditKeyring, type SessionBase, type WorkflowPreview, type WorkflowTrustInfo, workflowTrustFiles, type WorkspacePin } from '@aidev/contracts';
 import { createProviderRegistry, readSnapshot } from '@aidev/kernel';
-import { createFakeProvider } from '@aidev/provider-fake';
+import { createFakeProvider, type FakeStep } from '@aidev/provider-fake';
 import { afterEach, expect } from 'vitest';
 import { echoScript, type Engine, startEngine } from '../src/index.ts';
 import { tempHome } from './helpers.ts';
@@ -72,18 +72,23 @@ export function engineGit(home: string, ctl: Ctl) {
   return { ...createDefaultGit({ runner, mutex, emptyHooksDir: path.join(home, 'hooks'), now: () => Date.now() + ctl.skew }), mutex };
 }
 
+type Script = (input: Parameters<typeof echoScript>[0]) => FakeStep[];
+
 /** Workflow built-in thêm vào, và việc agent giả làm ở mỗi lượt (mặc định chỉ trả lời). */
 interface AgentRun {
   workflows?: Files;
-  script?: typeof echoScript;
+  script?: Script;
+  /** Hãng giả thứ hai `du-phong`, cùng model. */
+  second?: Script;
 }
 
-function start(home: string, on: boolean | undefined, hook: Ctl, errors: string[], { workflows = {}, script = echoScript }: AgentRun) {
+function start(home: string, on: boolean | undefined, hook: Ctl, errors: string[], { workflows = {}, script = echoScript, second }: AgentRun) {
   const onError = (e: unknown) => void errors.push(e instanceof Error ? e.message : String(e));
   const workflowsDir = path.join(home, 'wf');
   put(workflowsDir, { 'demo.yaml': flow('demo', 'Gốc'), 'xem.yaml': flow('xem', 'Gốc xem', { none: true }), 'chat.yaml': 'schema: aidev/workflow@1\nid: chat\ntitle: Chat\nsteps:\n  - { id: chat, uses: agent, loop: input, with: { role: assistant, profile: chat, prompt: x } }\n', ...workflows });
   const providers = createProviderRegistry();
   providers.register(createFakeProvider({ script }));
+  if (second) providers.register(createFakeProvider({ id: 'du-phong', script: second }));
   const engine = startEngine({
     aidevHome: home, keyring: RING, providers, git: { ...engineGit(home, hook), gh: hook.gh ?? null }, workflowsDir, onError, ...(on === undefined ? {} : { projectInSessions: on }),
   });

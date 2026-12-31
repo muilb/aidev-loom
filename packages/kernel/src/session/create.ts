@@ -108,7 +108,7 @@ async function prepareSession(rt: KernelRuntime, input: CreateInput, fork: Sessi
     ...(rt.snapshotSources ? { sources: rt.snapshotSources } : {}),
     ...(rt.snapshotSlots ? { slots: rt.snapshotSlots } : {}),
   });
-  if (!built.ok) fail('validation_failed', 'Không đọc được prompt_file của workflow', { fieldErrors: built.fieldErrors });
+  if (!built.ok) fail('validation_failed', 'Không đọc được prompt_file của workflow hoặc file hướng dẫn của vai trò', { fieldErrors: built.fieldErrors });
   return { projectId, workflow, pin, budget, record: built.record, ...checked.value };
 }
 

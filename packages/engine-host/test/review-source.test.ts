@@ -104,6 +104,22 @@ describe('engine-host/review-source (T-07-06)', () => {
     expect(text).not.toContain('src/a.ts');
   });
 
+  it('T-06-63: `seen` = commit lần chạy trước của chính bước đã đưa vào prompt; lần không có output và bước khác không phải mốc', () => {
+    const out = (id: string, step: string, attempt: number, json: string | null): void => {
+      t.run(id, step, attempt, null);
+      t.db.prepare('UPDATE step_runs SET output_json = ? WHERE id = ?').run(json, id);
+    };
+    out('s1', 'soat', 1, '{"changes":{"from":"x","to":"c1"}}');
+    expect(t.source('s1').seen()).toBeNull();
+    out('s2', 'soat', 2, '{"changes":{"from":"c1","to":"c2"}}');
+    out('s3', 'soat', 3, null);
+    // Agent tự đặt khoá `changes` trong câu trả lời có khuôn thì không thành mốc.
+    out('s4', 'soat', 4, '{"structured":{"changes":{"to":"giả"}}}');
+    out('k1', 'khac', 1, '{"changes":{"from":"x","to":"c9"}}');
+    out('s5', 'soat', 5, null);
+    expect(t.source('s5').seen()).toBe('c2');
+  });
+
   it('T-07-09: `ctx.review` nối finding còn mở của đúng bước và phép gộp của service-findings', () => {
     const f = '01JF0000000000000000000F01';
     t.db.prepare(`INSERT INTO findings (id, session_id, fingerprint, source, severity, message, state, first_seen_run, last_seen_run, created_at, updated_at) VALUES (?, 'S1', 'fp', 'review', 'major', 'cũ', 'open', 'r1', 'r1', 0, 0)`).run(f);
