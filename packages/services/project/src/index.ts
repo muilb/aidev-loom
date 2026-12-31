@@ -8,7 +8,7 @@ import { confirmBase } from './confirm-base.ts';
 import { assertBaseBranch, listProjects, projectsHealth, removeProject, requireActive, updateProject } from './manage.ts';
 import { projectFail, registerProject } from './register.ts';
 import type { RepoInspector } from './repo-port.ts';
-import { createProjectStore, type ProjectRow, teamRefOf, toProject, withBaseBranch } from './store.ts';
+import { createProjectStore, isUsable, type ProjectRow, teamRefOf, toProject, withBaseBranch } from './store.ts';
 import type { ConfigGitPort } from './trust-config.ts';
 import { type TeamLock, readTeamLock } from './team-lock.ts';
 import { grantTrust, refreshTrust, trustInfo } from './trust-flow.ts';
@@ -41,6 +41,8 @@ export interface ProjectDeps {
   /** Kiểm ghi đè chuỗi agent trước khi ghi (AC-06-11, T-06-32; `implementerChainCheck`): ném → không ghi gì. Vắng = không kiểm. */
   /** Self-test check (F08 R7, T-08-09): worktree tạm + runner; vắng (hoặc vắng `config`) → `unsupported` reason `not_configured`. */
   selfTest?: SelfTestPort | undefined;
+  /** Ghi nhật ký app. */
+  onError?: ((err: unknown) => void) | undefined;
   /** Đọc file ở gốc repo để đề xuất `checks.yaml` (F08 R13, T-08-26); vắng → `unsupported` reason `not_configured`. */
   repoRoot?: RepoRootPort | undefined;
   /** Ghi `.aidev/checks.yaml` vào thư mục repo (F08 R16, T-08-30). */
@@ -126,6 +128,9 @@ export function registerProjectHandlers(router: KernelRouter, deps: ProjectDeps 
   router.handle('project.fetch', async ({ projectId }) => ({ project: await svc.fetch(projectId) }));
   router.handle('project.trust', async ({ projectId, configSha, commandsHash }) => ({ project: await svc.trust(projectId, configSha, commandsHash) }));
   const store = createProjectStore(router.services.db);
+  // Mỗi lần mở app một dòng; không ghi giá trị hỏng vì có thể là đường dẫn riêng.
+  const broken = store.active().filter((row) => !isUsable(row)).length;
+  if (broken > 0) deps.onError?.(new Error(`${broken} project không hiện vì id hoặc đường dẫn đã lưu không hợp lệ`));
   router.handle('project.update', async (input) => {
     // Đổi cấu hình → đọc ràng buộc nhóm trước (git, async); `updateProject` đọc lại dòng và ghi đồng bộ sau đó.
     const config = deps.config;
