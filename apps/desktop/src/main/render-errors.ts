@@ -9,7 +9,7 @@ import type { Log } from './log.ts';
 /** Độ dài tối đa từng trường trong log. */
 const FIELDS = { area: 20, name: 100, message: 1000, stack: 4000, componentStack: 4000 } as const;
 
-/** Mỗi cửa sổ ghi tối đa chừng này lỗi, để một lỗi lặp lại không làm đầy log. */
+/** Mỗi lần nạp trang ghi tối đa chừng này lỗi, để một lỗi lặp lại không làm đầy log. */
 export const MAX_RENDER_ERRORS = 50;
 
 /** Chặn chuỗi quá dài trước khi quét mẫu khoá. */
@@ -28,26 +28,24 @@ function clean(report: unknown): Record<string, string> | null {
 
 export interface RenderErrors {
   /**
-   * Cửa sổ thu được xuống khay: đóng rồi mở lại mà trang đã hỏng thì tải lại, vì ẩn cửa sổ không dựng lại trang. Ghi log khi
-   * tiến trình giao diện chết.
+   * Ghi log khi tiến trình giao diện chết. Cửa sổ ẩn xuống khay rồi mở lại mà trang đã trắng thì tải lại, vì ẩn cửa sổ không
+   * dựng lại trang. Còn khung báo lỗi thì không tự tải lại: bản nháp vẫn còn, người dùng tự chọn.
    */
-  watch(win: Pick<BrowserWindow, 'on' | 'webContents'>): void;
+  watch<W extends Pick<BrowserWindow, 'on' | 'webContents'>>(win: W): W;
 }
 
 export function installRenderErrors(ipcMain: Pick<IpcMain, 'on'>, log: Log): RenderErrors {
   const logged = new WeakMap<object, number>();
-  /** Trang đang hỏng cả cửa sổ. */
-  const broken = new WeakSet<object>();
+  /** Trang không còn gì để hiện: lỗi lọt qua mọi khung chặn, hoặc tiến trình giao diện đã chết. */
+  const blank = new WeakSet<object>();
   ipcMain.on(IPC.renderError, (e, report: unknown) => {
-    const data = isTrustedSender(e) ? clean(report) : null;
-    if (!data) return log('bridge:untrusted-sender', { channel: IPC.renderError });
-    if (data['area'] === 'window') broken.add(e.sender);
+    if (!isTrustedSender(e)) return log('bridge:untrusted-sender', { channel: IPC.renderError });
+    const data = clean(report);
+    if (!data) return log('ui:render-error-invalid', { window: e.sender.id });
+    if (data['area'] === 'blank') blank.add(e.sender);
     const n = (logged.get(e.sender) ?? 0) + 1;
     logged.set(e.sender, n);
     if (n <= MAX_RENDER_ERRORS) log('ui:render-error', { window: e.sender.id, ...data });
-  });
-  ipcMain.on(IPC.renderRecovered, (e) => {
-    if (isTrustedSender(e)) broken.delete(e.sender);
   });
   ipcMain.on(IPC.reload, (e) => {
     if (!isTrustedSender(e)) return log('bridge:untrusted-sender', { channel: IPC.reload });
@@ -59,20 +57,23 @@ export function installRenderErrors(ipcMain: Pick<IpcMain, 'on'>, log: Log): Ren
       const page = win.webContents;
       let hidden = false;
       page.on('render-process-gone', (_e, { reason, exitCode }: RenderProcessGoneDetails) => {
-        broken.add(page);
+        blank.add(page);
         log('ui:process-gone', { window: page.id, reason, exitCode });
       });
       page.on('did-start-navigation', (e) => {
-        if (e.isMainFrame && !e.isSameDocument) broken.delete(page);
+        if (!e.isMainFrame || e.isSameDocument) return;
+        blank.delete(page);
+        logged.delete(page);
       });
       win.on('hide', () => void (hidden = true));
       win.on('show', () => {
         const reopened = hidden;
         hidden = false;
-        if (!reopened || !broken.has(page) || page.isDestroyed()) return;
+        if (!reopened || !blank.has(page) || page.isDestroyed()) return;
         log('ui:reload', { window: page.id, reopened: true });
         page.reload();
       });
+      return win;
     },
   };
 }

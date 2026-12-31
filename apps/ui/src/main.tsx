@@ -35,7 +35,7 @@ async function connect(): Promise<EngineTransport> {
 // Vẽ khung chờ trước, rồi mới hỏi engine (T-12-72).
 const ready = connect();
 // Lỗi lọt qua mọi khung chặn thì trang trắng: vẫn ghi log, và main tải lại trang khi cửa sổ được mở lại.
-createRoot(rootEl, { onUncaughtError: (err, info) => reportRenderError('window', err, info.componentStack ?? '') }).render(
+createRoot(rootEl, { onUncaughtError: (err, info) => reportRenderError('blank', err, info.componentStack ?? '') }).render(
   <StrictMode>
     <I18nextProvider i18n={i18n}>
       <Boot ready={ready}>{(engine) => <App engine={engine} i18n={i18n} queryClient={queryClient} />}</Boot>

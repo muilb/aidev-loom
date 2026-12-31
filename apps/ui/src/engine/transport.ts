@@ -55,8 +55,6 @@ export interface AidevBridge extends EngineApi {
     projectDrafts?(projectId: string): Promise<number>;
     /** Một vùng giao diện ném lỗi lúc vẽ: main cắt ngắn, che khoá rồi ghi log (T-12-72). */
     reportRenderError?(report: { area: string; name: string; message: string; stack: string; componentStack: string }): void;
-    /** Cả cửa sổ đã hỏng nay vẽ lại được. Chưa báo thì main tải lại trang khi cửa sổ được mở lại từ khay. */
-    renderRecovered?(): void;
     /** Tải lại trang của cửa sổ này; bản nháp chưa lưu mất. */
     reload?(): void;
   };
@@ -129,6 +127,10 @@ declare global {
     aidev?: AidevBridge;
   }
 }
+
+/** Phần `window` của bridge; vite dev không có, bản preload cũ và stub test có thể thiếu vài hàm. */
+export const windowBridge = (): Partial<AidevBridge['window']> | undefined =>
+  (globalThis as { aidev?: { window?: Partial<AidevBridge['window']> } }).aidev?.window;
 
 /**
  * `ApiError` (02 §13) từ một lời gọi bị từ chối. UI hiển thị theo `code` / `reason` qua i18n, không hiển thị

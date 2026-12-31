@@ -74,9 +74,6 @@ function reportDrafts(total: number, byProject: Record<string, number>): void {
 /** Lỗi lúc vẽ của một vùng giao diện (T-12-72): main kiểm dạng, cắt ngắn, che khoá rồi ghi log. */
 const reportRenderError = (report: unknown): void => ipcRenderer.send(IPC.renderError, report);
 
-/** Cả cửa sổ đã hỏng nay vẽ lại được: main thôi coi trang này là hỏng. */
-const renderRecovered = (): void => ipcRenderer.send(IPC.renderRecovered);
-
 /** Tải lại trang của cửa sổ này. */
 const reload = (): void => ipcRenderer.send(IPC.reload);
 
@@ -143,7 +140,7 @@ contextBridge.exposeInMainWorld(
     subscribe,
     dialog: Object.freeze({ pickFolder }),
     audit,
-    window: Object.freeze({ openSession, openProject, focusMain, onNavigate, onChanged, reportDrafts, projectDrafts, reportRenderError, renderRecovered, reload }),
+    window: Object.freeze({ openSession, openProject, focusMain, onNavigate, onChanged, reportDrafts, projectDrafts, reportRenderError, reload }),
     shell,
     engine,
   }),

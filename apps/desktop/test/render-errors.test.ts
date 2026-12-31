@@ -53,7 +53,7 @@ describe('T-12-72 — lỗi lúc vẽ vào log của main', () => {
     send(IPC.renderError, w, report, 'https://evil.example/');
     for (const bad of [null, 'x', {}, { ...report, stack: 1 }]) send(IPC.renderError, w, bad);
     send(IPC.reload, w, undefined, 'https://evil.example/');
-    expect(new Set(log.mock.calls.map(([event]) => event as string))).toEqual(new Set(['bridge:untrusted-sender']));
+    expect(new Set(log.mock.calls.map(([event]) => event as string))).toEqual(new Set(['bridge:untrusted-sender', 'ui:render-error-invalid']));
     expect(w.reload).not.toHaveBeenCalled();
   });
 
@@ -65,7 +65,7 @@ describe('T-12-72 — lỗi lúc vẽ vào log của main', () => {
   });
 });
 
-describe('T-12-72 — trang đã hỏng, đóng xuống khay rồi mở lại', () => {
+describe('T-12-72 — trang trắng, đóng xuống khay rồi mở lại', () => {
   function tray() {
     const { errors, log, send } = setup();
     const page = Object.assign(new EventEmitter(), { id: 1, reload: vi.fn(), isDestroyed: () => false });
@@ -75,11 +75,11 @@ describe('T-12-72 — trang đã hỏng, đóng xuống khay rồi mở lại', 
     return { log, page, reopen, send, win };
   }
 
-  it('cả cửa sổ hỏng: mở lại thì tải lại đúng một lần; trang mới không bị tải lại nữa', () => {
+  it('trang trắng hẳn: mở lại thì tải lại đúng một lần; trang mới không bị tải lại nữa', () => {
     const { page, reopen, send, win } = tray();
     expect(reopen()).toBe(0);
-    send(IPC.renderError, page, { ...report, area: 'window' });
-    // Chỉ đưa lên trước, chưa từng ẩn: không tự tải lại, người dùng đang đọc khung báo lỗi.
+    send(IPC.renderError, page, { ...report, area: 'blank' });
+    // Chỉ đưa lên trước, chưa từng ẩn: không tự tải lại.
     win.emit('show');
     expect(page.reload).not.toHaveBeenCalled();
     expect(reopen()).toBe(1);
@@ -87,12 +87,9 @@ describe('T-12-72 — trang đã hỏng, đóng xuống khay rồi mở lại', 
     expect(reopen()).toBe(1);
   });
 
-  it('chỉ hỏng một vùng, hoặc đã vẽ lại được: mở lại không tải lại, giữ bản nháp', () => {
+  it.each(['main', 'window'])('còn khung báo lỗi (%s): mở lại không tải lại, bản nháp trong trang còn nguyên', (area) => {
     const { page, reopen, send } = tray();
-    send(IPC.renderError, page, report);
-    expect(reopen()).toBe(0);
-    send(IPC.renderError, page, { ...report, area: 'window' });
-    send(IPC.renderRecovered, page);
+    send(IPC.renderError, page, { ...report, area });
     expect(reopen()).toBe(0);
   });
 
@@ -101,5 +98,13 @@ describe('T-12-72 — trang đã hỏng, đóng xuống khay rồi mở lại', 
     page.emit('render-process-gone', {}, { reason: 'oom', exitCode: -5 });
     expect(log.mock.calls).toEqual([['ui:process-gone', { window: 1, reason: 'oom', exitCode: -5 }]]);
     expect(reopen()).toBe(1);
+  });
+
+  it('cửa sổ sống lâu: nạp lại trang thì được ghi lỗi tiếp', () => {
+    const { log, page, send } = tray();
+    for (let i = 0; i < MAX_RENDER_ERRORS + 5; i += 1) send(IPC.renderError, page, report);
+    page.emit('did-start-navigation', { isMainFrame: true, isSameDocument: false });
+    send(IPC.renderError, page, report);
+    expect(log).toHaveBeenCalledTimes(MAX_RENDER_ERRORS + 1);
   });
 });

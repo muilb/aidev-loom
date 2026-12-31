@@ -3,8 +3,8 @@
 // React chỉ đưa vào đây lỗi lúc vẽ và trong effect; lỗi trong hàm xử lý sự kiện không làm mất giao diện nên không tới đây.
 import { Component, type ErrorInfo, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { useDraftStore } from '../shell/drafts.ts';
-import { reloadWindow, reportRenderError, reportRenderRecovered, type RenderArea } from '../shell/render-errors.ts';
+import { useUnsaved } from '../shell/unsaved.ts';
+import { reloadWindow, reportRenderError, type RenderArea } from '../shell/render-errors.ts';
 import { AttemptContext, nextAttempt } from './retry-lazy.ts';
 import './render-guard.css';
 
@@ -40,10 +40,6 @@ export class RenderGuard extends Component<RenderGuardProps, State> {
     reportRenderError(this.props.area, error, info.componentStack ?? '');
   }
 
-  override componentDidUpdate(_: RenderGuardProps, before: State): void {
-    if (this.props.area === 'window' && before.failed && !this.state.failed) reportRenderRecovered();
-  }
-
   override render(): ReactNode {
     if (!this.state.failed) return <AttemptContext.Provider value={this.state.attempt}>{this.props.children}</AttemptContext.Provider>;
     return <RenderFailed area={this.props.area} actions={this.props.actions} onRetry={() => this.setState({ failed: false, attempt: nextAttempt() })} />;
@@ -52,7 +48,7 @@ export class RenderGuard extends Component<RenderGuardProps, State> {
 
 function RenderFailed({ area, actions, onRetry }: { area: RenderArea; actions: ReactNode; onRetry(): void }) {
   const { t } = useTranslation();
-  const unsaved = useDraftStore().count('');
+  const unsaved = useUnsaved();
   const whole = area === 'window';
   const retry = (
     <button type="button" className="sh-btn sh-btn-primary" onClick={onRetry}>

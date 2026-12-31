@@ -13,7 +13,9 @@ import { Boot, SLOW_MS } from '../src/app/Boot.tsx';
 import { preloadable } from '../src/screens/preloadable.tsx';
 import { createI18n } from '../src/i18n/i18n.ts';
 import { createFakeEngine } from '../src/dev/fake-engine.ts';
+import { EngineProvider } from '../src/engine/EngineProvider.tsx';
 import { createQueryClient } from '../src/engine/query-client.ts';
+import { useChatDraft } from '../src/screens/sessions/chat/useChatDraft.ts';
 import { SessionTabs } from '../src/screens/sessions/view/SessionTabs.tsx';
 import { createDraftStore, DraftContext } from '../src/shell/drafts.ts';
 import { renderInShell, seededSettings } from './f12-shell-harness.tsx';
@@ -36,12 +38,11 @@ vi.mock('../src/shell/IconBar.tsx', async (load) => {
 const PART = 'Phần này gặp lỗi nên không hiện được';
 const reportRenderError = vi.fn();
 const reload = vi.fn();
-const renderRecovered = vi.fn();
 // React và jsdom in lại lỗi đã bắt ra console.
 beforeEach(() => {
   installDomStubs();
   vi.spyOn(console, 'error').mockImplementation(() => undefined);
-  vi.stubGlobal('aidev', { window: { reportRenderError, renderRecovered, reload } });
+  vi.stubGlobal('aidev', { window: { reportRenderError, reload } });
 });
 afterEach(() => {
   cleanup();
@@ -90,16 +91,9 @@ describe('T-12-72 — từng vùng của khung', () => {
     expect(screen.getByRole('alert').textContent).toContain('Cửa sổ này gặp lỗi nên không hiện được');
     await userEvent.setup().click(screen.getByRole('button', { name: 'Tải lại cửa sổ' }));
     expect([reload.mock.calls.length, areas()]).toEqual([1, ['window']]);
-    // Vẽ lại mà vẫn hỏng thì tin cuối gửi main là "hỏng"; hết hỏng thì tin cuối là "đã vẽ lại được".
-    const lastIsRecovered = () => (renderRecovered.mock.invocationCallOrder.at(-1) ?? 0) > (reportRenderError.mock.invocationCallOrder.at(-1) ?? 0);
-    const user = userEvent.setup();
-    await user.click(screen.getByRole('button', { name: 'Hiện lại' }));
-    await screen.findByRole('alert');
-    expect([areas().length, lastIsRecovered()]).toEqual([2, false]);
     broken.clear();
-    await user.click(screen.getByRole('button', { name: 'Hiện lại' }));
-    await screen.findByRole('navigation');
-    expect(lastIsRecovered()).toBe(true);
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Hiện lại' }));
+    expect(await screen.findByRole('navigation')).toBeTruthy();
   });
 });
 
@@ -170,6 +164,33 @@ describe('T-12-72 — hộp thoại và lỗi khó', () => {
     drafts.set('settings/general/x', 1);
     render(<Alone drafts={drafts}><RenderGuard area="main"><Boom /></RenderGuard></Alone>);
     expect(screen.getByRole('alert').textContent).toContain('sẽ mất 1 thay đổi chưa lưu');
+    // Sửa tiếp ở màn khác trong lúc khung đang hiện.
+    act(() => drafts.set('settings/general/y', 2));
+    expect(screen.getByRole('alert').textContent).toContain('sẽ mất 2 thay đổi chưa lưu');
+    act(() => drafts.clear(''));
+    expect(screen.getByRole('alert').textContent).not.toContain('chưa lưu');
+  });
+
+  it('tin đang soạn trong chat cũng được đếm: mỗi chat một, lỗi gửi cũ thì không', () => {
+    const Boom = (): never => {
+      throw new Error('hỏng');
+    };
+    const engine = createFakeEngine();
+    const Chat = ({ id }: { id: string }) => {
+      const text = useChatDraft(id, 'text', '');
+      const files = useChatDraft<string[]>(id, 'attachments', []);
+      const error = useChatDraft<string | null>(id, 'error', null);
+      return <button type="button" onClick={() => (text.set('đang gõ'), files.set(['f']), error.set('lỗi'))} onDoubleClick={() => (text.set(''), files.set([]))}>{id}</button>;
+    };
+    render(<Alone><EngineProvider transport={engine}><Chat id="s1" /><Chat id="s2" /><RenderGuard area="sidebar"><Boom /></RenderGuard></EngineProvider></Alone>);
+    const said = () => /sẽ mất (\d+) thay đổi/.exec(screen.getByRole('alert').textContent ?? '')?.[1];
+    expect(said()).toBeUndefined();
+    fireEvent.click(screen.getByRole('button', { name: 's1' }));
+    expect(said()).toBe('1');
+    fireEvent.click(screen.getByRole('button', { name: 's2' }));
+    expect(said()).toBe('2');
+    for (const id of ['s1', 's2']) fireEvent.doubleClick(screen.getByRole('button', { name: id }));
+    expect(said()).toBeUndefined();
   });
 });
 
