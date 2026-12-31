@@ -8,7 +8,7 @@ export interface KitChat {
   projectId: string;
   /** Chat đang rảnh, nhận tin mới. */
   canSend: boolean;
-  /** Tên các file đã đính kèm trong chat, theo thứ tự gửi. */
+  /** Tên các file đã đính kèm trong chat: tin mới trước, tối đa 100 file. Chỉ dùng để đếm file trùng tên, nên thứ tự không quan trọng. */
   attached: readonly string[];
   /** Ghép tin rồi gửi; ném lỗi engine khi không ghép hay không gửi được. */
   send(text: () => Promise<string>, attachments?: readonly Attachment[]): Promise<void>;
