@@ -7,7 +7,7 @@ import {
   EngineStatusSchema, type MainControl, type Topic, type TopicEvent, ApiFailure, ENGINE_UNAVAILABLE, apiError,
   createEngineClient, redactSecrets,
 } from '@aidev/contracts';
-import type { Log } from './log.ts';
+import { errorText, type Log } from './log.ts';
 
 /** `UtilityProcess` (tối thiểu): trạng thái engine tới qua `message`, điều khiển gửi bằng `postMessage`. */
 export interface EngineChildLike {
@@ -128,7 +128,7 @@ class EngineLinkImpl implements EngineLink {
     this.ready.catch(() => undefined);
     this.closed = new Promise<EngineEnd>((resolve) => (this.markClosed = resolve));
     this.client = createEngineClient(portTransport(port), {
-      onError: (err) => log('engine:client-error', { message: redactSecrets(err instanceof Error ? err.message : String(err)) }),
+      onError: (err) => log('engine:client-error', { message: errorText(err) }),
     });
     child.on('message', (raw) => {
       const msg = EngineStatusSchema.safeParse(raw);

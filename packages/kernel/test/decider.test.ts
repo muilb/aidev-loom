@@ -177,6 +177,12 @@ describe('kernel/decider — ghi cùng transaction với kết quả bước (T-
     expect(batchOf(s)).toContain('step_finished');
   });
 
+  it('INV-12: nhãn có khoá → event decision_made che khoá', async () => {
+    // Khoá giả dựng lúc chạy để secret-scan không báo nhầm.
+    const s = await start((_ctx, stage) => (stage({ label: `ghp_${'a1B2'.repeat(9)}` }), passed));
+    expect(decisionEvents(s.h)).toMatchObject([{ type: 'decision_made', payload: { label: '[REDACTED]' } }]);
+  });
+
   it('INV-16: run() ném lỗi sau khi stage → vẫn ghi cùng kết quả failed của bước', async () => {
     const s = await start((_ctx, stage) => {
       stage();

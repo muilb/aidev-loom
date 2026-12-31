@@ -4,13 +4,12 @@
 import type { IpcMain, IpcMainEvent, IpcMainInvokeEvent, WebContents } from 'electron';
 import {
   type ApiError, type ApiName, type EngineApi, type Topic, ApiFailure, ApiErrorSchema, TopicSchema, apiError,
-  redactSecrets,
 } from '@aidev/contracts';
 import { type BridgeResult, type CallResult, IPC } from '../shared/ipc.ts';
 import type { AuditKeys } from './audit.ts';
 import type { EngineLink } from './engine-link.ts';
 import type { EngineSupervisor } from './engine-supervisor.ts';
-import type { Log } from './log.ts';
+import { errorText, type Log } from './log.ts';
 import { isAppUrl } from './renderer-protocol.ts';
 import type { ShellBridge } from './shell-open.ts';
 
@@ -98,7 +97,7 @@ export function toWireError(err: unknown): ApiError {
   if (err instanceof ApiFailure) return err.error;
   const parsed = ApiErrorSchema.safeParse((err as { error?: unknown } | null)?.error);
   if (parsed.success) return parsed.data;
-  const message = redactSecrets(err instanceof Error ? err.message : String(err)).slice(0, 4000);
+  const message = errorText(err).slice(0, 4000);
   return apiError('internal', message, { reason: 'bridge_error' });
 }
 
@@ -168,7 +167,7 @@ function handleTrusted(opts: BridgeOptions, channel: string, fn: (...args: unkno
 export function installBridge(opts: BridgeOptions): SubscriptionHub {
   const hub = createSubscriptionHub(
     opts.engine,
-    (err) => opts.log('bridge:push-error', { message: redactSecrets(err instanceof Error ? err.message : String(err)) }),
+    (err) => opts.log('bridge:push-error', { message: errorText(err) }),
     () => !['failed', 'stopped'].includes(opts.engine.state()),
   );
   const known = new Set<number>();
