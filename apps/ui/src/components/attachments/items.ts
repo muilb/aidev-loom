@@ -20,9 +20,13 @@ export function stateOf(items: readonly AttachmentItem[], limit: AttachmentLimit
   return readyOnes(items).length > 0 ? 'ready' : 'empty';
 }
 
+let lastKey = 0;
+/** Khoá không trùng trong cả cửa sổ: các ô được giữ lại qua nhiều lần dựng ô nhập. */
+export const newKey = (): number => ++lastKey;
+
 /** Ô cho đính kèm đã gửi ở session khác: chép thành bản nháp mới (R21); đã dọn thì khỏi hỏi engine. */
-export function copiedItem(key: number, ref: AttachmentRef): AttachmentItem {
-  return { key, name: ref.name, source: { from: ref }, status: ref.state === 'cleaned' ? 'gone' : 'working' };
+export function copiedItem(ref: AttachmentRef): AttachmentItem {
+  return { key: newKey(), name: ref.name, source: { from: ref }, status: ref.state === 'cleaned' ? 'gone' : 'working' };
 }
 
 export const copiedFrom = (item: AttachmentItem): string | undefined => (item.source && 'from' in item.source ? item.source.from.id : undefined);

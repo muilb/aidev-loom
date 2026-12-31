@@ -1,7 +1,7 @@
 // Các đính kèm của một ô nhập (F18 R1, R2, R4): file đang đọc, đã nhận, không nhận được. Ô nhập chat và hộp Session mới dùng chung.
 import { ATTACHMENTS_PER_INPUT, attachmentLimitProblem, type Attachment, type AttachmentLimitProblem, type AttachmentRef, type TextEncoding } from '@aidev/contracts';
-import { useEffect, useRef, useState } from 'react';
-import { copiedItem, readyOnes, stateOf, type AttachmentItem, type AttachmentsState } from './items.ts';
+import { type Dispatch, type SetStateAction, useEffect, useState } from 'react';
+import { copiedItem, newKey, readyOnes, stateOf, type AttachmentItem, type AttachmentsState } from './items.ts';
 import { useReadQueue } from './useReadQueue.ts';
 
 export interface Attachments {
@@ -25,12 +25,14 @@ export interface UseAttachmentsOptions {
   sessionImages?: number;
   /** Các ô có sẵn khi dựng ô nhập; ô đang đọc dở thì đọc lại từ đầu. */
   initial?: readonly AttachmentItem[];
+  /** Nơi giữ các ô, thay state của ô nhập (khi đó `initial` không dùng): `putBack` tới được đó cả khi ô nhập đã gỡ. */
+  state?: readonly [readonly AttachmentItem[], Dispatch<SetStateAction<readonly AttachmentItem[]>>];
 }
 
-export function useAttachments(to: 'message' | 'request', { sessionImages = 0, initial = [] }: UseAttachmentsOptions = {}): Attachments {
-  const [items, setItems] = useState<readonly AttachmentItem[]>(initial);
+export function useAttachments(to: 'message' | 'request', { sessionImages = 0, initial = [], state }: UseAttachmentsOptions = {}): Attachments {
+  const own = useState<readonly AttachmentItem[]>(initial);
+  const [items, setItems] = state ?? own;
   const [tooMany, setTooMany] = useState(false);
-  const nextKey = useRef(Math.max(0, ...initial.map((i) => i.key)));
   const put = (key: number, next: (i: AttachmentItem) => AttachmentItem) => setItems((all) => all.map((i) => (i.key === key ? next(i) : i)));
   const base = ({ key, name, source, encoding }: AttachmentItem) => ({ key, name, ...(source && { source }), ...(encoding && { encoding }) });
   const { read, discard, forget, forgetAll } = useReadQueue((key, result) => put(key, (i) => ({ ...base(i), ...result })));
@@ -42,7 +44,7 @@ export function useAttachments(to: 'message' | 'request', { sessionImages = 0, i
     start(added);
   };
   // Chỉ lúc dựng ô nhập: các ô thêm sau tự đọc khi thêm.
-  useEffect(() => start(initial), []);
+  useEffect(() => start(items), []);
 
   const drop = (item: AttachmentItem | undefined) => {
     if (item?.status === 'ready') discard(item.attachment.id);
@@ -56,9 +58,9 @@ export function useAttachments(to: 'message' | 'request', { sessionImages = 0, i
     add(files) {
       setTooMany(files.length > ATTACHMENTS_PER_INPUT);
       if (files.length > ATTACHMENTS_PER_INPUT) return;
-      append(files.map((f) => (f instanceof File ? { file: f } : f)).map((source): AttachmentItem => ({ key: ++nextKey.current, name: source.file.name, source, status: 'working' })));
+      append(files.map((f) => (f instanceof File ? { file: f } : f)).map((source): AttachmentItem => ({ key: newKey(), name: source.file.name, source, status: 'working' })));
     },
-    copy: (ref) => append([copiedItem(++nextKey.current, ref)]),
+    copy: (ref) => append([copiedItem(ref)]),
     remove(key) {
       forget(key);
       drop(items.find((i) => i.key === key));
@@ -77,7 +79,7 @@ export function useAttachments(to: 'message' | 'request', { sessionImages = 0, i
       return readyOnes(items);
     },
     putBack(attachments) {
-      const back = attachments.map((attachment): AttachmentItem => ({ key: ++nextKey.current, name: attachment.name, status: 'ready', attachment }));
+      const back = attachments.map((attachment): AttachmentItem => ({ key: newKey(), name: attachment.name, status: 'ready', attachment }));
       setItems((all) => [...back, ...all]);
     },
   };

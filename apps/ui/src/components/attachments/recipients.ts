@@ -14,9 +14,11 @@ export const receiverIds = (receivers: readonly AgentChoice[]): string[] => [...
 const modelOf = (choice: AgentChoice, providers: readonly ProviderStatus[]): ModelInfo | undefined =>
   providers.find((p) => p.manifest.id === choice.provider)?.models.find((m) => m.alias === choice.model || m.id === choice.model);
 
+export const refusesImages = (choice: AgentChoice, providers: readonly ProviderStatus[]): boolean => modelOf(choice, providers)?.capabilities.image === false;
+
 /** Vai trò có model **được chọn** không nhận ảnh (R11). Model dự phòng thì engine tự bỏ qua; chưa có thông tin thì cho gửi. */
 export function withoutImages(agents: readonly AgentResolution[], providers: readonly ProviderStatus[], roles?: readonly string[]): { role: string; model: string } | null {
-  const found = receiving(agents, roles).find((a) => a.selected && modelOf(a.selected, providers)?.capabilities.image === false);
+  const found = receiving(agents, roles).find((a) => a.selected && refusesImages(a.selected, providers));
   return found?.selected ? { role: found.role, model: found.selected.model } : null;
 }
 

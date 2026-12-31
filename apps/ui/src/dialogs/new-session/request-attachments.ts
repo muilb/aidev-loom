@@ -20,7 +20,7 @@ export interface RequestAttachmentsInput {
 
 export function useRequestAttachments({ draft, copied, accepts, isChat, preview }: RequestAttachmentsInput) {
   const kept = draft.get('attachments') as readonly AttachmentItem[] | undefined;
-  const attachments = useAttachments(isChat ? 'message' : 'request', { initial: kept ?? copied.map((ref, i) => copiedItem(i + 1, ref)) });
+  const attachments = useAttachments(isChat ? 'message' : 'request', { initial: kept ?? copied.map(copiedItem) });
   const { items, state } = attachments;
   useEffect(() => void draft.set('attachments', items), [draft, items]);
   const input = useFileInput(attachments, accepts);
