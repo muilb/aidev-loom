@@ -187,6 +187,12 @@ describe('chuẩn hoá chữ của bản đăng', () => {
     expect(Date.now() - started).toBeLessThan(5000);
   });
 
+  it('dãy dấu mã lẻ rất dài: không bọc @tên để bản đăng không phình ra, mà vẫn tách tên', () => {
+    const text = `x${'`'.repeat(30_000)}${' @a'.repeat(10_000)}`;
+    expect(prReviewText(text)).toBe(text.replaceAll('@', `@${B}`));
+    expect(prReviewText(`x${'`'.repeat(20)} @a`)).toBe(`x${'`'.repeat(20)} ${'`'.repeat(21)}@${B}a${'`'.repeat(21)}`);
+  });
+
   it('nhãn file ở phần chung luôn là một đoạn mã trên một dòng', () => {
     const label = (file: string, line: number | null = null) => compose([item(1, { file, line })]).body.split('\n\n')[1];
     expect(label('a` @tanaka `b')).toBe(`\`\` a\` @${B}tanaka \`b \`\` **major**: Nhận xét 1`);
