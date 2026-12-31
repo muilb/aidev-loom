@@ -4,7 +4,7 @@ import {
   redactSecrets, REVIEW_LIMITS, REVIEWER_REPLY_JSON_SCHEMA, ReviewerReplySchema, ReviewStepWithSchema, reviewerKey,
   type AgentChoice, type JSONSchema, type ReviewerReply, type ReviewStepOutput, type ReviewStepWith, type StepRunReason,
 } from '@aidev/contracts';
-import type { AgentTurnRequest, StepContext, StepResult, StepType } from '@aidev/kernel';
+import type { AgentTurnRequest, AgentTurnResult, StepContext, StepResult, StepType } from '@aidev/kernel';
 import { runTurnWithRetry } from '../agent/errors.ts';
 import { AGENT_DEFAULTS, failReason } from '../agent/index.ts';
 import { checkOutput, clipIssues, retryRequest } from '../agent/output.ts';
@@ -55,6 +55,16 @@ async function prepare(ctx: Ctx): Promise<{ checkedSha: string; prompt: string; 
   return { checkedSha, prompt, context: context.entries, notes: context.warnings, asksLeft: left };
 }
 
+/** Tiến trình AI chết giữa lượt: hai SDK chỉ báo bằng câu chữ, nên mã lỗi là `internal` như lúc vendor từ chối schema. */
+const DIED = /\b(?:process|Exec) (?:exited with|terminated by)\b/;
+
+/** Lượt không cho ra kết quả. Hết giờ, mất mạng (đã thử lại theo R3), tiến trình AI chết → `cutOff`: chạy lại chính bước review (R3b). */
+function noReply(role: string, { code, message }: Extract<AgentTurnResult, { ok: false }>): Failed {
+  const died = code === 'internal' && DIED.test(message) && !message.includes('invalid_json_schema');
+  const f = failed(died ? 'step_failed' : code === 'internal' ? 'config_error' : failReason(code), `${role}: ${message}`);
+  return died || code === 'timeout' || code === 'transient' ? { ...f, cutOff: true } : f;
+}
+
 /**
  * Lượt của một reviewer (R3): kết quả sai khuôn → thử lại một lần, tiếp phiên vừa xong khi biết; vẫn sai → `review_invalid`. `internal` ở
  * lượt có schema = vendor từ chối schema → `config_error`, không thử lại.
@@ -63,7 +73,7 @@ async function askReviewer(ctx: Ctx, req: AgentTurnRequest): Promise<Answer | Fa
   let attempt = req;
   for (let i = 0; ; i++) {
     const res = await runTurnWithRetry(ctx, attempt, undefined, true);
-    if (!res.ok && res.code !== 'schema') return failed(res.code === 'internal' ? 'config_error' : failReason(res.code), `${req.role}: ${res.message}`);
+    if (!res.ok && res.code !== 'schema') return noReply(req.role, res);
     const check = res.ok ? checkOutput(ReviewerReplySchema, res) : { ok: false as const, issues: [`(gốc): ${res.message}`] };
     if (res.ok && check.ok) return { reply: check.structured as ReviewerReply, agent: res.agent };
     const issues = check.ok ? [] : check.issues;
