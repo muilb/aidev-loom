@@ -22,6 +22,7 @@ import { useSessionChecks } from '../checks/useSessionChecks.ts';
 import { useSessionReviews } from '../checks/useSessionReviews.ts';
 import { GitConfigFailure } from '../git-config/GitConfigFailure.tsx';
 import { PushBlocked } from '../../pr-feedback/PushBlocked.tsx';
+import { PrHead } from '../../pr-review/PrHead.tsx';
 import { NeedYou } from '../need-you/NeedYou.tsx';
 import type { CardTarget } from '../../../components/approval/blocks.tsx';
 import { diffFileCount } from '../changes/model.ts';
@@ -37,9 +38,9 @@ import { liveOf } from '../live/model.ts';
 import { useSessionSteps } from '../steps/useSessionSteps.ts';
 import { SessionTabs, type SessionTab } from './SessionTabs.tsx';
 import { useEventReveal } from './useEventReveal.ts';
+import { useTab, type TabKey } from './useTab.ts';
 import './view.css';
 
-type TabKey = 'conversation' | 'changes' | 'checks' | 'events';
 /** Tab áp bộ lọc bước của dải bước (R2). */
 const FILTERED_TABS: ReadonlySet<TabKey> = new Set(['conversation', 'checks']);
 
@@ -83,10 +84,10 @@ const CARD_TAB: Record<CardTarget['kind'], TabKey> = { plan: 'conversation', dif
 function WorkflowSessionView({ session, onOpenInNewWindow, onOpenSession, eventTarget = null }: { session: SessionDetail } & SessionLinks) {
   const { t } = useTranslation('f03');
   const [filter, setFilter] = useState<StepFilter | null>(null);
-  const [tab, setTab] = useState<TabKey>('conversation');
   // File mở từ thẻ (dòng vi phạm policy, F08 R10); object mới cho mỗi lần bấm. Tự đổi tab thì bỏ.
   const [openFile, setOpenFile] = useState<DiffTarget | null>(null);
   const { tabs, diff, checks, reviews } = useTabs(session, filter);
+  const [tab, setTab] = useTab(session, Boolean(checks.data?.length || reviews.data?.length));
   const { up } = useEngineConnection();
   const active = tabs.some((x) => x.key === tab) ? tab : 'conversation';
   const events = useSessionEvents(session.id, active === 'events');
@@ -114,6 +115,7 @@ function WorkflowSessionView({ session, onOpenInNewWindow, onOpenSession, eventT
     <div className="sv">
       <SessionHeader session={session} steps={steps} onOpenInNewWindow={onOpenInNewWindow} onOpenApproval={() => focusApproval.current?.()} />
       <StepStrip sessionId={session.id} q={stepsQuery} waiting={session} selected={filter} onSelect={setFilter} />
+      <PrHead session={session} />
       <GitConfigFailure session={session} />
       <PushBlocked session={session} />
       <ChangesLimit session={session} steps={steps} />
@@ -134,7 +136,7 @@ function WorkflowSessionView({ session, onOpenInNewWindow, onOpenSession, eventT
               {active === 'changes' ? (
                 <ChangesTab sessionId={session.id} diff={diff} openFile={openFile} />
               ) : active === 'checks' ? (
-                <ChecksTab q={checks} reviews={reviews} filtered={filter !== null} diff={{ has: (path) => diffFiles.has(path), open: openDiff }} />
+                <ChecksTab q={checks} reviews={reviews} filtered={filter !== null} diff={{ has: (path) => diffFiles.has(path), open: openDiff }} fromPr={session.fromPr} />
               ) : active === 'events' ? (
                 <EventsTab q={events} onOpen={openFromCard} reveal={reveal} />
               ) : (

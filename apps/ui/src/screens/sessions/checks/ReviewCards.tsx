@@ -1,10 +1,13 @@
 // Một lần chạy bước `review` ở tab Kiểm tra (F07 §5, T-07-13): dòng "Ngữ cảnh" và mỗi reviewer một thẻ: agent, kết luận, bảng finding lọc
 // theo mức. Bấm vị trí → mở diff tại dòng đó. Tên file, lời finding là chữ của repo hay agent: hiện như dữ liệu.
-import { SessionFailReasonSchema, type FindingSeverity, type ReviewerView, type ReviewFindingView, type ReviewRunView, type SelfReportView } from '@aidev/contracts';
+import { SessionFailReasonSchema, type FindingSeverity, type ReviewerView, type ReviewFindingView, type ReviewRunView, type SelfReportView, type SessionDetail } from '@aidev/contracts';
 import { useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { intlLocale, isLanguage } from '../../../i18n/i18n.ts';
 import { visibleCode, visibleName } from '../common/visibleText.ts';
+import { CopyText } from '../../../components/CopyText.tsx';
+import { Counts, Unseen } from '../../pr-review/Summary.tsx';
+import { copyable, reviewMarkdown } from '../../pr-review/markdown.ts';
 import { requirementFirst, severitiesOf } from './model.ts';
 
 export interface DiffTarget {
@@ -90,15 +93,16 @@ function Findings({ findings, diff }: { findings: readonly ReviewFindingView[]; 
   );
 }
 
-function ReviewerCard({ r, n, diff }: { r: ReviewerView; n: number; diff: OpenDiff }) {
+function ReviewerCard({ r, n, diff, pr }: { r: ReviewerView; n: number; diff: OpenDiff; pr: boolean }) {
   const { t } = useTranslation('f03');
   const title = useId();
   return (
     <section className="ck-reviewer" aria-labelledby={title}>
       <h4 id={title}>
-        {t('checks.review.reviewer', { n, provider: r.provider, model: r.model })} <span className={`ck-verdict-${r.verdict}`}>{t(`checks.review.verdict.${r.verdict}`)}</span>
+        {t('checks.review.reviewer', { n, provider: r.provider, model: r.model })}{' '}
+        {pr ? <Counts findings={r.findings} /> : <span className={`ck-verdict-${r.verdict}`}>{t(`checks.review.verdict.${r.verdict}`)}</span>}
       </h4>
-      <Findings findings={r.findings} diff={diff} />
+      {(!pr || r.findings.length > 0) && <Findings findings={r.findings} diff={diff} />}
     </section>
   );
 }
@@ -142,7 +146,9 @@ function SelfReport({ self, failed, diff }: { self: SelfReportView; failed: bool
   );
 }
 
-export function ReviewBody({ run, diff }: { run: ReviewRunView; diff: OpenDiff }) {
+type FromPr = SessionDetail['fromPr'];
+
+export function ReviewBody({ run, diff, fromPr }: { run: ReviewRunView; diff: OpenDiff; fromPr?: FromPr }) {
   const { t } = useTranslation('f03');
   if (run.self) return <SelfReport self={run.self} failed={run.state === 'failed'} diff={diff} />;
   if (run.output === null) {
@@ -152,12 +158,18 @@ export function ReviewBody({ run, diff }: { run: ReviewRunView; diff: OpenDiff }
     const reason = known.success ? t(`failReason.${known.data}`) : run.reason === 'review_invalid' ? t('checks.review.invalid') : run.reason;
     return <p className="ck-note">{t('checks.review.stopped', { reason })}</p>;
   }
+  const { checkedSha, context, reviewers, unseen } = run.output;
+  const unseenText = unseen === undefined ? null : t('f10:result.unseen', { count: unseen.count, total: unseen.total });
+  const findings = fromPr ? copyable(reviewers) : [];
+  const markdown = fromPr && findings.length > 0 ? reviewMarkdown({ title: t('f10:result.copyTitle', { number: fromPr.number, sha: checkedSha.slice(0, 7) }), findings, unseen: unseenText }) : null;
   return (
     <>
-      <Context items={run.output.context} />
-      {run.output.reviewers.map((r, i) => (
-        <ReviewerCard key={r.reporter} r={r} n={i + 1} diff={diff} />
+      <Context items={context} />
+      {unseen !== undefined && unseenText !== null && <Unseen unseen={unseen} text={unseenText} />}
+      {reviewers.map((r, i) => (
+        <ReviewerCard key={r.reporter} r={r} n={i + 1} diff={diff} pr={fromPr !== undefined} />
       ))}
+      {markdown !== null && <div className="sh-line"><CopyText key={markdown} text={markdown} label={t('f10:result.copy')} /></div>}
     </>
   );
 }

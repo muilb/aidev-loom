@@ -1,6 +1,6 @@
 // Điều kiện để bắt đầu session từ một PR (F10 R18–R20; ADR-036; T-10-58). Engine tự đọc lại PR và tự soạn file chữ: cửa sổ chỉ gửi mã băm
 // của bản đã xem và mã các mục bỏ chọn. Khác bản đã xem, hoặc workflow không thuộc loại chỉ đọc, thì không tạo gì.
-import { ApiFailure, type ApiErrorCode, apiError, type Id, prSourceText } from '@aidev/contracts';
+import { ApiFailure, type ApiErrorCode, apiError, type Id, prFilesComplete, prSourceText } from '@aidev/contracts';
 import { type PrSourcePort, prWorkflowRule } from '@aidev/kernel';
 import type { PrSources } from './source.ts';
 
@@ -39,6 +39,8 @@ export function createPrStart({ sources, file }: { sources: Pick<PrSources, 'vie
           if (block) refuse('validation_failed', 'Workflow này không dùng được với session bắt đầu từ PR', `pr_workflow_${block}`);
           // Bước `check` chạy code của PR trên máy người dùng: phải được đồng ý, và không cho PR từ bản fork.
           if (!checks) return;
+          // Chưa thấy hết file PR đổi thì chưa ai đồng ý được cho đúng (R8b, T-10-70).
+          if (!prFilesComplete(source)) refuse('validation_failed', 'Chưa đọc đủ danh sách file của PR', 'pr_files_incomplete');
           if (fromPr.allowChecks !== true) refuse('validation_failed', 'Chưa đồng ý chạy bước check trên code của PR', 'pr_checks_not_allowed');
           if (source.fork) refuse('validation_failed', 'PR từ bản fork không chạy được bước check', 'pr_fork_checks');
         },

@@ -112,6 +112,22 @@
     "failed": "直近の PR の読み込みに失敗しました。",
     "other_repo": "このリポジトリの PR のリンクではありません。"
   },
+  "result": {
+    "head": "PR #{{number}}（コミット {{sha}} をレビュー）",
+    "state": {
+      "reading": "PR を読み込み中…",
+      "same": "PR に新しいコミットはありません。",
+      "moved": "PR に新しいコミットがあります。このセッションの対象は以前の版です。新しい版をレビューするには再実行してください。",
+      "closed": "PR はクローズまたはマージ済みです。",
+      "unknown": "PR を読み込めないため、新しいコミットの有無を確認できません。"
+    },
+    "none": "AI による指摘はありません",
+    "count": "{{severity}} {{count}} 件",
+    "unseen": "変更が長すぎるため、AI が {{total}} 件中 {{count}} 件のファイルをすべては確認していない可能性があります。",
+    "unseenMore": "ほか {{count}} 件",
+    "copy": "Markdown をコピー",
+    "copyTitle": "PR #{{number}}（コミット {{sha}}）への AI の指摘"
+  },
   "start": {
     "label": "開始元",
     "base": "ベースブランチ",
