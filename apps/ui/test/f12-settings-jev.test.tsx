@@ -69,7 +69,7 @@ describe('Settings › Jev: trạng thái khoá và lượng dùng (T-12-39)', (
     expect(within(env.connection).getByText(help)).toBeTruthy();
   });
 
-  it('F12 R18: "Kiểm tra lại" đọc lại decisions.status, trong lúc đọc không hiện trạng thái cũ; đọc lỗi → báo mã', async () => {
+  it('F12 R18: "Kiểm tra lại" đọc lại decisions.status, trong lúc đọc vẫn hiện kết quả trước kèm giờ kiểm; đọc lỗi → báo mã, bỏ kết quả cũ', async () => {
     let key: DecisionsStatus['key'] = 'missing';
     let release = () => {};
     let gate: Promise<void> | null = null;
@@ -86,14 +86,54 @@ describe('Settings › Jev: trạng thái khoá và lượng dùng (T-12-39)', (
     key = 'ok';
     gate = new Promise((r) => (release = r));
     await env.user.click(screen.getByRole('button', { name: 'Kiểm tra lại' }));
-    expect(within(env.connection).getByText('Đang kiểm tra khoá…')).toBeTruthy();
-    expect(within(env.connection).queryByText('Chưa có khoá')).toBeNull();
+    expect(within(env.connection).getByText('Chưa có khoá')).toBeTruthy();
+    expect(env.connection.textContent).toMatch(/Kiểm lúc \d\d\/\d\d\/\d{4} \d\d:\d\d\. Đang kiểm tra lại…/);
     release();
     expect(await within(env.connection).findByText('Khoá dùng được')).toBeTruthy();
+    expect(env.connection.textContent).not.toContain('Đang kiểm tra lại');
     key = 'unreachable';
     await env.user.click(screen.getByRole('button', { name: 'Kiểm tra lại' }));
     expect((await within(env.connection).findByRole('alert')).textContent).toContain('internal');
     expect(within(env.connection).queryByText('Khoá dùng được')).toBeNull();
+  });
+
+  it('T-16-65: mở lại màn → hiện ngay kết quả lần trước, đọc lại đúng một lần ở phía sau rồi thay', async () => {
+    let gate: Promise<void> | null = null;
+    let release = () => {};
+    let key: DecisionsStatus['key'] = 'ok';
+    const base = createFakeJev(() => ({ decisions: SAVED }) as never).handlers['decisions.status'];
+    const env = await open({ over: { 'decisions.status': async () => (await gate, { ...base(), key }) } });
+    expect(env.calls('decisions.status')).toHaveLength(1);
+    await env.user.click(screen.getByRole('button', { name: 'Giới hạn' }));
+    await waitFor(() => expect(screen.queryByRole('region', { name: 'Kết nối' })).toBeNull());
+    gate = new Promise((r) => (release = r));
+    key = 'invalid';
+    await env.user.click(screen.getByRole('button', { name: 'Jev' }));
+    const again = await screen.findByRole('region', { name: 'Kết nối' });
+    expect(within(again).getByText('Khoá dùng được')).toBeTruthy();
+    expect(again.textContent).toContain('Đang kiểm tra lại…');
+    expect(screen.getByRole('table', { name: 'Lượng dùng Jev' })).toBeTruthy();
+    release();
+    expect(await within(again).findByText('Khoá sai')).toBeTruthy();
+    expect(env.calls('decisions.status')).toHaveLength(2);
+  });
+
+  it('T-16-65: vừa lưu cài đặt → không hiện kết quả của cài đặt cũ, kể cả khi rời màn rồi quay lại lúc đang kiểm', async () => {
+    let gate: Promise<void> | null = null;
+    let release = () => {};
+    const base = createFakeJev(() => ({ decisions: SAVED }) as never).handlers['decisions.status'];
+    const env = await open({ over: { 'decisions.status': async () => (await gate, { ...base(), key: 'ok' as const }) } });
+    gate = new Promise((r) => (release = r));
+    env.type('Thời gian chờ (giây)', '20');
+    await env.user.click(env.save());
+    expect(await within(env.connection).findByText('Đang kiểm tra khoá…')).toBeTruthy();
+    expect(within(env.connection).queryByText('Khoá dùng được')).toBeNull();
+    await env.user.click(screen.getByRole('button', { name: 'Giới hạn' }));
+    await env.user.click(await screen.findByRole('button', { name: 'Jev' }));
+    const again = await screen.findByRole('region', { name: 'Kết nối' });
+    expect(within(again).queryByText('Khoá dùng được')).toBeNull();
+    release();
+    expect(await within(again).findByText('Khoá dùng được')).toBeTruthy(); // kết quả giống hệt lần trước vẫn hiện lại
   });
 
   it('F12 R18: bảng lượng dùng theo ngày / tháng (lần gọi, token vào); NFR-10 đổi JA ngay', async () => {
