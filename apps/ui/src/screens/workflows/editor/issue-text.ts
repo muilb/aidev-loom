@@ -21,6 +21,8 @@ function keyOf({ code, path, message, severity, fault }: WorkflowDraftIssue): { 
   if (code === 'schema' || code === 'invalid_with') return shapeKey(fault, message);
   if (path.includes('output_schema') && (STRICT_SCHEMA_ISSUE_CODES as readonly string[]).includes(code)) return { key: 'issue.output_schema', detail: code };
   if (code === 'role_undeclared' && severity === 'warning') return { key: 'issue.role_needs_project', detail: '' };
+  // Nhập kit (T-05-53): cả file bị từ chối vì tên Windows không nhận, khác với `chat` dành riêng.
+  if (code === 'reserved_id' && path.length === 0) return { key: 'issue.reserved_file', detail: '' };
   return { key: `issue.${code}`, detail: code === 'yaml_syntax' ? message : WITH_DETAIL.has(code) ? tail(message) : '' };
 }
 

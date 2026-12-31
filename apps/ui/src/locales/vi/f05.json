@@ -258,7 +258,17 @@
       "agent_needs_project": "Chọn project để biết agent này có được phép dùng không.",
       "requires_unmet": "Project cần bản aidev mới hơn. Chi tiết: {{detail}}",
       "constraints_invalid": "File ràng buộc trong .aidev/ của project đang có lỗi. Chi tiết: {{detail}}",
-      "project_unreadable": "Không đọc được cấu hình của project."
+      "project_unreadable": "Không đọc được cấu hình của project.",
+      "file_unreadable": "Không đọc được file này, hoặc file không phải chữ UTF-8.",
+      "prompt_is_workflow_file": "File prompt không được là file .yaml hay .yml.",
+      "duplicate_prompt": "Hai dòng trỏ tới cùng một file prompt nhưng viết tên khác nhau.",
+      "unknown_provider": "App chưa có agent mà bước này dùng.",
+      "unknown_command": "Project chưa có /lệnh mà prompt gọi.",
+      "unknown_skill": "Project chưa có skill này.",
+      "plugin_needs_project": "Chọn project để kiểm /lệnh và skill mà workflow dùng.",
+      "plugin_too_large": "Phần lệnh và skill của project quá lớn nên chưa kiểm được.",
+      "plugin_failed": "Không đọc được lệnh và skill của project nên chưa kiểm được.",
+      "reserved_file": "Windows không cho đặt tên file theo id này, hãy đặt id khác."
     }
   },
   "prompts": {
@@ -352,5 +362,59 @@
     "about": "Bản này chưa được bạn xác nhận. Lưu xong thì session chạy được ngay, nên hãy đọc hết nội dung bên dưới.",
     "cancel": "Chưa lưu",
     "submit": "Đã đọc, lưu"
+  },
+  "kit": {
+    "action": "Nhập kit",
+    "title": "Nhập kit workflow",
+    "about": "Kit là một thư mục có nhiều file workflow. App kiểm cả thư mục trước, chưa chép gì.",
+    "folder": "Thư mục kit",
+    "check": "Kiểm",
+    "close": "Đóng",
+    "checking": "Đang kiểm…",
+    "importing": "Đang chép…",
+    "found": "Có {{count}} file workflow. Chọn những file muốn chép vào thư mục workflows của bạn.",
+    "none": "Không thấy file workflow (.yaml, .yml) nào trong thư mục này.",
+    "submit": "Nhập {{count}} workflow",
+    "col": {
+      "pick": "Nhập",
+      "file": "File",
+      "id": "Id sau khi nhập"
+    },
+    "pick": "Nhập {{file}}",
+    "id": "Id của {{file}}",
+    "ok": "Hợp lệ.",
+    "more": "Còn {{count}} lỗi hoặc cảnh báo nữa.",
+    "left": "Có {{count}} file YAML không xét được, vì kit quá nhiều file hoặc tên file không dùng được.",
+    "over": "Thư mục của bạn sẽ vượt {{max}} workflow: {{count}} cái sẽ không hiện trong danh sách.",
+    "clash": {
+      "kit": "Trong kit có file khác cùng id. Đổi id nếu muốn nhập cả hai.",
+      "user": "Bạn đã có workflow cùng id. Đổi id để nhập; workflow đang có không bị thay.",
+      "prompt": "Bạn đã có file prompt cùng tên mà nội dung khác. Đổi id để nhập; app chép prompt sang thư mục riêng.",
+      "built_in": "Trùng workflow có sẵn của app, nhập nguyên id sẽ thay bản có sẵn. Đổi id để nhập."
+    },
+    "idProblem": {
+      "format": "Id chỉ gồm chữ thường, số và dấu gạch ngang.",
+      "clash": "Id này đang trùng, hãy đổi id khác.",
+      "taken": "Đã có workflow dùng id này.",
+      "twice": "Hai dòng đang chọn có cùng id."
+    },
+    "imported": "Đã nhập {{count}} workflow.",
+    "reviewEach": "Nhập chưa phải là tin cậy: hãy mở từng workflow, xem và xác nhận trước khi chạy.",
+    "open": "Mở",
+    "openOne": "Mở {{id}}",
+    "skipped": "{{count}} file không được chép:",
+    "skip": {
+      "kit": "trùng id với file khác trong kit.",
+      "user": "đã có workflow cùng id.",
+      "prompt": "đã có file prompt cùng tên mà nội dung khác.",
+      "built_in": "trùng workflow có sẵn của app.",
+      "invalid": "workflow có lỗi, hoặc không đổi id được.",
+      "write_failed": "không ghi được vào ổ đĩa."
+    },
+    "changed": "Chưa chép gì: thư mục kit vừa đổi. Hãy kiểm lại rồi chọn lại.",
+    "unreadable": "Không đọc được thư mục này.",
+    "failed": "Không làm được (mã {{code}}).",
+    "recheck": "Kiểm lại",
+    "needs": "Vẫn nhập được, nhưng chưa chạy được ở project đang chọn tới khi sửa xong:"
   }
 }
