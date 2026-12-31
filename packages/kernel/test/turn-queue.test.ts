@@ -3,6 +3,7 @@
 import { type AgentEvent, type QueueReason, type SessionDetail, type SlotsTopicEvent, WorkflowSchema } from '@aidev/contracts';
 import { afterEach, describe, expect, it } from 'vitest';
 import { createTurnQueue, providerTurns, type StepType } from '../src/runner/index.ts';
+import { turnQueueOf, turnWaitReason } from '../src/runner/turn-queue.ts';
 import { type ChatHarness, chatHarness } from './helpers/chat-harness.ts';
 import { reply, TEST_AGENT_STEP, type Turn } from './helpers/fake-agent.ts';
 import { PROJECT_ID } from './helpers/runtime-stub.ts';
@@ -187,6 +188,25 @@ describe('lý do "Chờ lượt" của session running (02 §11, F01 R6, Owner c
     log.open.shift()?.();
     await h.settle();
     expect(h.engine.detail(b).queueReason).toBeNull();
+  });
+
+  it('T-07-21: một lượt của session đang chạy, lượt khác của chính nó còn chờ → không phải "Chờ lượt"; lượt đang chạy xong mà chưa tới lượt kia → chờ', async () => {
+    h = chatHarness({ maxParallel: 4, maxConcurrent: 1 });
+    const log = { active: 0, peak: 0, started: [] as string[], open: [] as (() => void)[] };
+    h.fake.push(gated(log, '1'));
+    const a = (await h.create('a')).id;
+    for (let i = 0; i < 20 && log.started.length < 1; i++) await flush();
+    const q = turnQueueOf(h.rt);
+    const other = q.acquire('fake', 'khac', new AbortController().signal);
+    const second = q.acquire('fake', a, new AbortController().signal);
+    expect(q.waiting(a)).toMatchObject({ provider: 'fake' });
+    expect(turnWaitReason(h.services, h.rt, a)).toBeNull();
+    log.open.shift()?.();
+    const releaseOther = await other;
+    expect(turnWaitReason(h.services, h.rt, a)).toEqual({ kind: 'provider', provider: 'fake', running: 1, max: 1 });
+    releaseOther();
+    (await second)();
+    await h.settle();
   });
 
   it('đang chờ 429 → queueReason rate_limited {provider, retryAt}; lượt chạy lại → null', async () => {

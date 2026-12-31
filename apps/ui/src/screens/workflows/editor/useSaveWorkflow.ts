@@ -114,13 +114,29 @@ interface SaveDeps {
   onSaved(id: string): void;
 }
 
+const diskChanged = (details?: { file: string }) => new ApiFailure(apiError('conflict', 'File đã đổi trên đĩa', { reason: WORKFLOW_CHANGED, ...(details ? { details } : {}) }));
+
+/**
+ * Trước khi hỏi xác nhận: file workflow, hay file prompt đã mở, đổi trên đĩa thì xác nhận xong engine cũng từ chối. Người dùng phải biết file đã
+ * đổi trước khi đọc và xác nhận, nên báo luôn với đúng lỗi của engine. Đổi sau lúc này thì engine từ chối khi ghi.
+ */
+async function assertDiskUnchanged(engine: EngineTransport, id: string, { draft, disk, drop }: SaveInput, onDisk: boolean): Promise<void> {
+  const orNull = (err: unknown) => {
+    if (toApiError(err).code === 'not_found') return null;
+    throw err;
+  };
+  if (onDisk && draft.hash !== null && (await engine.call('workflow.source', sourceInput(id)).catch(orNull))?.hash !== draft.hash) throw diskChanged();
+  for (const { path, hash } of openedToSend(draft, disk, sentPrompts(draft, disk, new Set(drop.map(fileKey))))) {
+    const now = await engine.call('workflow.promptFile', { path }).catch(orNull);
+    // Đĩa đã có đúng chữ sẽ lưu thì engine cũng cho qua.
+    if (now?.hash !== hash && now?.text !== draft.prompts.find((p) => fileKey(p.path) === fileKey(path))?.text) throw diskChanged({ file: path });
+  }
+}
+
 async function saveDraft({ engine, qc, store, onSaved }: SaveDeps, id: string, input: SaveInput, onDisk: boolean): Promise<void> {
   const { draft, drop, confirmed } = input;
   if (confirmed !== draft && (draft.base === 'unconfirmed' || (draft.base === undefined && draft.hash !== null && !(await isConfirmed(engine, id))))) {
-    // File vừa đổi: xác nhận xong engine cũng từ chối, nên báo đổi luôn.
-    if (onDisk && draft.base === undefined && (await engine.call('workflow.source', sourceInput(id))).hash !== draft.hash) {
-      throw new ApiFailure(apiError('conflict', 'File đã đổi trên đĩa', { reason: WORKFLOW_CHANGED }));
-    }
+    await assertDiskUnchanged(engine, id, input, onDisk);
     // Mọi file đang giữ, không chỉ file `promptRefs` thấy: engine có thể đòi thêm file ở `prompts_mismatch`.
     throw new UnconfirmedError({ yaml: draft.yaml, prompts: draft.prompts.filter((p) => !drop.some((path) => fileKey(path) === fileKey(p.path))) });
   }

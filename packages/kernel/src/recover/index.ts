@@ -8,7 +8,7 @@ import { runtimeOf } from '../session/runtime.ts';
 import { transitionIn } from '../session/transition.ts';
 import { runReviewWrite } from '../runner/findings.ts';
 import { readSnapshot } from '../runner/snapshot.ts';
-import { readLostTurn } from '../runner/lost-turn.ts';
+import { lostTurnFiles, readLostTurn } from '../runner/lost-turn.ts';
 import { closeCancelledRuns, finishStepRun, latestStepRun, openCancelledRuns, type StepRunRow } from '../runner/step-runs.ts';
 import { recordTurn, type TurnRecord } from '../runner/turn-record.ts';
 
@@ -31,21 +31,24 @@ function openRun(db: Db, id: string, snapshot: string, stepId: string | null): O
   return step && sr?.state === 'running' ? { sr, loop: step.loop === 'input' } : null;
 }
 
-/** Lượt bị ngắt của step run. Không đọc được transcript → báo lỗi, bỏ qua: engine vẫn phải khởi động được. */
-function lostTurn(services: KernelServices, sr: StepRunRow): TurnRecord | null {
+/** Mọi lượt bị ngắt của step run. Không đọc được transcript nào → báo lỗi, bỏ qua riêng lượt đó: engine vẫn phải khởi động được. */
+function lostTurns(services: KernelServices, sr: StepRunRow): TurnRecord[] {
   const rt = runtimeOf(services);
-  if (!rt) return null;
-  try {
-    return readLostTurn(services.db, rt.home, sr);
-  } catch (err) {
-    rt.onError?.(err);
-    return null;
-  }
+  if (!rt) return [];
+  const orReport = <T>(read: () => T, otherwise: T): T => {
+    try {
+      return read();
+    } catch (err) {
+      rt.onError?.(err);
+      return otherwise;
+    }
+  };
+  return orReport(() => lostTurnFiles(services.db, rt.home, sr), []).flatMap((f) => orReport(() => readLostTurn(services.db, rt.home, sr, f), null) ?? []);
 }
 
 /** Session đã huỷ mà engine tắt trước khi bước dừng (T-03-07): ghi lượt bị ngắt rồi đóng step run. */
 function recoverCancelled(services: KernelServices): void {
-  const lost = openCancelledRuns(services.db).map((sr) => lostTurn(services, sr)).filter((t) => t !== null);
+  const lost = openCancelledRuns(services.db).flatMap((sr) => lostTurns(services, sr));
   if (lost.length > 0) services.events.transact((emit) => lost.forEach((t) => recordTurn(services, emit, t)));
   closeCancelledRuns(services);
 }
@@ -62,9 +65,9 @@ export function recover(services: KernelServices, executorId: string): RecoverRe
     const lease = db.prepare('SELECT executor_id AS e FROM leases WHERE session_id = ?').get<{ e: string }>(r.id);
     if (lease?.e === executorId) continue;
     const open = openRun(db, r.id, r.snapshot, r.stepId);
-    const lost = open ? lostTurn(services, open.sr) : null;
+    const lost = open ? lostTurns(services, open.sr) : [];
     services.events.transact((emit) => {
-      if (lost) recordTurn(services, emit, lost);
+      for (const t of lost) recordTurn(services, emit, t);
       if (open && !open.loop) finishStepRun(services, emit, open.sr, 'failed', { reason: 'interrupted' });
       transitionIn(services, emit, r.id, 'failed', { reason: 'interrupted', resumable: true, from: ['running'], detail: { cause: 'recover' } });
     });
