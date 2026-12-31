@@ -189,7 +189,7 @@ Mỗi session làm việc trong worktree riêng; commit có kiểm soát; push �
   - Mất mạng hay app tắt giữa chừng → trạng thái "chưa chắc đã đăng". Lần bấm sau app đọc các review của chính tài khoản đó trên PR để tìm mã: thấy thì ghi "đã đăng" kèm link, không thấy mới gửi, không đọc được thì chưa gửi.
   - Đã đăng rồi mà đăng tiếp từ cùng session → nhận xét đã đăng không chọn sẵn và có nhãn "đã đăng".
   - PR có commit mới từ lúc review → hỏi lại trước khi đăng, ghi số commit mới. Đồng ý gắn với đúng commit cuối của PR lúc đó: PR đổi tiếp trước lúc gửi thì chưa đăng, và hỏi lại lần nữa.
-- R24. **Ở máy người viết PR**, góp ý thuộc bản review có dòng mã của R23 mang nhãn "AI" cạnh tên người đăng, và **không chọn sẵn** (R13), không tính vào số góp ý mới, như góp ý của bot. Dòng mã không hiện và không vào yêu cầu cho agent. Người viết chọn rồi giao như R14.
+- R24. **Ở máy người viết PR**, góp ý thuộc bản review loại bình luận (R21) có dòng mã của R23 mang nhãn "AI" cạnh tên người đăng, và **không chọn sẵn** (R13), không tính vào số góp ý mới, như góp ý của bot. Dòng mã không hiện và không vào yêu cầu cho agent. Người viết chọn rồi giao như R14.
 
 ## 5. Giao diện
 - Header F03: tên branch (copy được), nút "Mở thư mục".
