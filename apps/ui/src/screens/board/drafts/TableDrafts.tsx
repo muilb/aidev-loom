@@ -27,7 +27,7 @@ export function TableDrafts({ projectId, members, onClose }: TableDraftsProps) {
   const title = useRef<HTMLHeadingElement>(null);
   const step = drafts ? 'drafts' : ready ? 'match' : 'paste';
   // Sang bước khác thì trình đọc màn hình đọc tên bước; màn thẻ nháp tự lo phần của nó.
-  useEffect(() => title.current?.focus({ preventScroll: true }), [step]);
+  useEffect(() => void title.current?.focus({ preventScroll: true }), [step]);
   if (drafts) return <CreateDraftsView projectId={projectId} drafts={drafts} onClose={() => setDrafts(null)} />;
   return (
     <section className="dr-view" aria-labelledby="dr-table-title">

@@ -5,6 +5,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect } from 'react';
 import { useEngine } from '../../../engine/EngineProvider.tsx';
 import { reread } from '../../../engine/reread.ts';
+import { whileOpen } from '../../../engine/while-open.ts';
 import { STEP_REFRESH_EVENTS } from './model.ts';
 
 export const stepsKey = (sessionId: Id) => ['session.steps', sessionId] as const;
@@ -23,8 +24,6 @@ export function useSessionSteps(sessionId: Id) {
 
   return useQuery<readonly StepView[]>({
     queryKey: stepsKey(sessionId),
-    queryFn: async () => (await engine.call('session.steps', { sessionId })).items,
-    // Event chỉ đến khi dải đang hiển thị; quay lại session đã xem thì cache có thể cũ (`staleTime: Infinity`) → tải lại.
-    refetchOnMount: 'always',
+    ...whileOpen(async () => (await engine.call('session.steps', { sessionId })).items),
   });
 }

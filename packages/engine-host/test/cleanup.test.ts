@@ -6,7 +6,7 @@ import { randomBytes } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import type { AuditKeyring, ProcessResult } from '@aidev/contracts';
-import { type GhClient, RepoMutex, createDefaultGit, markCreating } from '@aidev/adapter-git';
+import { type GhClient, type GitClient, type GitWorkspace, RepoMutex, createDefaultGit, markCreating } from '@aidev/adapter-git';
 import { afterEach, describe, expect, it } from 'vitest';
 import { cleanupPort, type Engine, type EngineGit, sessionWorktreePort, startEngine } from '../src/index.ts';
 import { tempHome } from './helpers.ts';
@@ -188,9 +188,19 @@ describe('engine-host dọn dẹp (T-10-13, git thật + remote bare + gh giả)
     expect([fs.existsSync(`${wt}.creating`), git(s.repo, 'branch', '--list', branch)]).toEqual([false, '']);
   }, 120_000);
 
+  it('F10 R9, R18: không xác định được commit PR nào còn cần → worktree vẫn gỡ xong, không bỏ ref nào, lỗi được báo', async () => {
+    const dropped: unknown[] = [];
+    const errors: unknown[] = [];
+    const workspace = { ...({} as GitWorkspace), removeWorktree: async () => undefined, dropPrHeads: async (r: unknown) => void dropped.push(r) };
+    const boom = new Error('dòng session hỏng');
+    const port = cleanupPort({ git: {} as GitClient, workspace, gh: null, prHeads: () => { throw boom; }, onError: (e) => errors.push(e) });
+    await port.removeWorktree({ repo: 'r', path: 'p' });
+    expect([dropped, errors]).toEqual([[], [boom]]);
+  });
+
   it('review #250: cổng xoá theo sha mong đợi — branch đã tiến sau khi liệt kê không bị xoá (branch_moved)', async () => {
     const s = await setup();
-    const port = cleanupPort({ git: s.client, workspace: s.workspace, gh: null });
+    const port = cleanupPort({ git: s.client, workspace: s.workspace, gh: null, prHeads: () => new Set() });
     const [first] = await port.listRemoteBranches({ repo: s.repo, user: 'dev' });
     expect(first?.branch).toBe('aidev/dev/1-merged');
     fs.writeFileSync(path.join(s.repo, 'b.txt'), 'b\n');

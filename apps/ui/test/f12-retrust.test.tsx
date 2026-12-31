@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 // T-12-27: tab Tổng quan Phase 2 — màn tin cậy lại (F12 R2b, INV-21), badge R22, Fetch lại, namespace (R3c).
 import { ApiFailure, apiError, type TrustCommand, type TrustInfo } from '@aidev/contracts';
+import { QueryObserver } from '@tanstack/react-query';
 import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -265,6 +266,24 @@ describe('Tổng quan Phase 2: badge, fetch, namespace (T-12-27)', () => {
     await env.user.click(screen.getByRole('button', { name: 'Fetch lại' }));
     expect(cmds(await screen.findByRole('region', { name: 'Đổi (1)' }))).toEqual(['v1', 'v2']);
     expect(await screen.findByText('Đã fetch.')).toBeTruthy();
+  });
+
+  it.each([
+    ['Fetch lại', 'Đã fetch.', undefined],
+    ['Đọc lại', 'Đã đọc lại.', { remote: null, baseBranch: 'main' }],
+  ] as const)('T-12-70, T-12-63: danh sách model của hãng trả lời chậm → bấm "%s" vẫn báo xong ngay, agent vẫn được đọc lại', async (button, done, patch) => {
+    const env = await setup(none, none, undefined, patch);
+    // Như một phiên chat đã mở ở màn Sessions: query còn gắn; lần đọc lại sau fetch không bao giờ xong.
+    let reads = 0;
+    const stop = new QueryObserver(env.queryClient, {
+      queryKey: ['agents.resolve', API], staleTime: Infinity, queryFn: () => (++reads === 1 ? { roles: [] } : new Promise<never>(() => {})),
+    }).subscribe(() => {});
+    await waitFor(() => expect(env.queryClient.getQueryData(['agents.resolve', API])).toEqual({ roles: [] }));
+    await env.user.click(screen.getByRole('button', { name: button }));
+    expect(await screen.findByText(done)).toBeTruthy();
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: button }).disabled).toBe(false);
+    expect(reads).toBe(2);
+    stop();
   });
 
   it('F12 R22, F10 R1c: fetch lỗi → báo lý do, badge "base có thể cũ" hiện ngay', async () => {

@@ -4,6 +4,7 @@
 // vào sidebar của màn (F16 R2). Mở từ chỗ khác: `navigate('settings', 'security')` (ví dụ lỗi `audit_unavailable`).
 import { SETTINGS_CATEGORIES, type AppSettings } from '@aidev/contracts';
 import { useTranslation } from 'react-i18next';
+import { RenderGuard } from '../../components/RenderGuard.tsx';
 import { ScreenHead } from '../../components/ScreenHead.tsx';
 import { UnsavedMark } from '../../components/UnsavedMark.tsx';
 import { toApiError } from '../../engine/transport.ts';
@@ -49,25 +50,27 @@ export default function SettingsScreen() {
           </section>
         </ScreenSidebar>
         <div className="st-content">
-          {settings.isPending ? (
-            <p role="status">{t('common:status.loading')}</p>
-          ) : settings.isError ? (
-            <p className="st-error" role="alert">
-              {t('settings.loadError', { code: toApiError(settings.error).code })}
-            </p>
-          ) : category === 'agent' ? (
-            <AgentSettings view={settings.data} />
-          ) : category === 'jev' ? (
-            <JevSettings view={settings.data} />
-          ) : category === 'limits' ? (
-            <LimitsSettings view={settings.data} />
-          ) : category === 'security' ? (
-            <SecuritySettings security={settings.data.security} />
-          ) : category === 'general' ? (
-            <GeneralSettings general={settings.data.general} retention={settings.data.retention} />
-          ) : (
-            <StationSettings view={settings.data} />
-          )}
+          <RenderGuard area="main" resetKey={category}>
+            {settings.isPending ? (
+              <p role="status">{t('common:status.loading')}</p>
+            ) : settings.isError ? (
+              <p className="st-error" role="alert">
+                {t('settings.loadError', { code: toApiError(settings.error).code })}
+              </p>
+            ) : category === 'agent' ? (
+              <AgentSettings view={settings.data} />
+            ) : category === 'jev' ? (
+              <JevSettings view={settings.data} />
+            ) : category === 'limits' ? (
+              <LimitsSettings view={settings.data} />
+            ) : category === 'security' ? (
+              <SecuritySettings security={settings.data.security} />
+            ) : category === 'general' ? (
+              <GeneralSettings general={settings.data.general} retention={settings.data.retention} />
+            ) : (
+              <StationSettings view={settings.data} />
+            )}
+          </RenderGuard>
         </div>
       </div>
     </section>

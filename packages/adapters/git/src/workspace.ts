@@ -16,6 +16,7 @@ import { discardHalfWorktree, removeHalfWorktree, type RemoveHalfResult } from '
 import { createPr, type CreatePrRequest, type CreatePrResult } from './pr.ts';
 import { type PrBodyPort, prBodyPort } from './pr-body.ts';
 import { pushContinued, type PushContinuedRequest } from './pr-continue.ts';
+import { type PrHeadRequest, type PrHeadResult, dropPrHeads, fetchPrHead } from './pr-head.ts';
 import { type PrWatchRequest, type PrWatchResult, watchPr } from './pr-watch.ts';
 import { readOnce } from './ref-view.ts';
 import { pushChecked, type PushCtx } from './push.ts';
@@ -59,6 +60,10 @@ export interface GitWorkspace
   createPr(req: CreatePrRequest): Promise<CreatePrResult>;
   /** Đọc góp ý và commit không do app đẩy của một PR (F10 R8b, R11); lỗi thì trả về, không ném. */
   watchPr(req: PrWatchRequest): Promise<PrWatchResult>;
+  /** Tải commit của một PR về và giữ lại (R18). */
+  fetchPrHead(req: PrHeadRequest): Promise<PrHeadResult>;
+  /** Bỏ ref của các PR ngoài `keep`. */
+  dropPrHeads(req: { repo: string; keep: ReadonlySet<string>; signal?: AbortSignalLike }): Promise<void>;
   /** Lấy khoá repo một lần, chỉ để gỡ bản ghi worktree tạo dở, để các lệnh `git worktree` sau đó chạy được. `own`: worktree không còn ai tạo. Trả bản ghi hỏng còn lại. */
   dropHalfRecords(repo: string, own?: string, signal?: AbortSignalLike): Promise<HalfRecord[]>;
   /** Gỡ worktree mà một lần tạo trước bỏ dở (`resumeSessionWorktree` đã kiểm). */
@@ -105,6 +110,7 @@ export function createGitWorkspace(o: GitWorkspaceOptions): GitWorkspace {
     async addWorktree(req: WorktreeAddRequest) {
       const started = Date.now();
       const sig = { signal: req.signal };
+      const checkout = req.skipLfs ? { ...sig, env: { GIT_LFS_SKIP_SMUDGE: '1' } } : sig;
       if (!SHA.test(req.startSha)) throw new WorkspaceError('git_failed', `startSha không phải sha đầy đủ: ${req.startSha}`);
       await git.run(req.repo, ['check-ref-format', `refs/heads/${req.branch}`]);
       const sparse = req.sparse !== undefined && req.sparse.length > 0;
@@ -116,11 +122,11 @@ export function createGitWorkspace(o: GitWorkspaceOptions): GitWorkspace {
         const pathExisted = fs.existsSync(req.path) && !isEmptyDir(req.path);
         try {
           const noCheckout = sparse ? ['--no-checkout'] : [];
-          await write(req.repo, ['worktree', 'add', ...noCheckout, '-b', req.branch, req.path, req.startSha], sig);
+          await write(req.repo, ['worktree', 'add', ...noCheckout, '-b', req.branch, req.path, req.startSha], checkout);
           if (sparse) {
             // Ghi config.worktree + bật extensions.worktreeConfig ở config chung → vẫn trong khoá.
-            await write(req.path, ['sparse-checkout', 'set', '--cone', '--', ...(req.sparse ?? [])], sig);
-            await write(req.path, ['checkout', '-q', req.branch], sig);
+            await write(req.path, ['sparse-checkout', 'set', '--cone', '--', ...(req.sparse ?? [])], checkout);
+            await write(req.path, ['checkout', '-q', req.branch], checkout);
           }
           if (req.submodules) {
             await write(req.path, ['submodule', 'update', '--init', '--recursive'], { ...sig, timeoutMs: NETWORK_TIMEOUT_MS });
@@ -135,6 +141,8 @@ export function createGitWorkspace(o: GitWorkspaceOptions): GitWorkspace {
       return { path: canonicalPath(req.path), headSha, durationMs: Date.now() - started, gitDir };
     },
 
+    fetchPrHead: (req) => fetchPrHead(fetchCtx, req),
+    dropPrHeads: (req) => dropPrHeads(fetchCtx, req),
     dropHalfRecords: (repo, own, signal) => locked(repo, signal, async () => dropHalfRecords(await commonDir(repo), own)),
     discardHalfWorktree: (half, signal) => discardHalfWorktree(fetchCtx, half, signal),
     removeHalfWorktree: (half, idle, signal) => removeHalfWorktree(fetchCtx, half, idle, signal),

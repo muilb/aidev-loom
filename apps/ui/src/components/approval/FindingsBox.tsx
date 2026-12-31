@@ -7,6 +7,7 @@ import { useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useEngine } from '../../engine/EngineProvider.tsx';
 import { toApiError } from '../../engine/transport.ts';
+import { whileOpen } from '../../engine/while-open.ts';
 import { visibleCode, visibleName } from '../visibleText.ts';
 import { CARD_FINDING_STATES, CARD_FINDINGS_LIMIT, dismissReasonOk, findingAction } from './findings.ts';
 import { useFindingAction, type FindingActionState } from './useFindingAction.ts';
@@ -124,7 +125,7 @@ export function FindingsBox({ sessionId, cardId, only }: FindingsBoxProps) {
     if (v.action === 'dismiss') setEditing(null);
   });
   const input = { sessionId, states: [...CARD_FINDING_STATES], limit: only ? MAX_PAGE_LIMIT : CARD_FINDINGS_LIMIT };
-  const q = useQuery({ queryKey: ['session.findings', input, cardId], queryFn: () => engine.call('session.findings', input) });
+  const q = useQuery({ queryKey: ['session.findings', input, cardId], ...whileOpen(() => engine.call('session.findings', input)) });
   if (q.isError) return <p role="alert">{t('card.loadFailed', { code: toApiError(q.error).code })}</p>;
   const items = (q.data?.items ?? []).filter((f) => only === undefined || only.includes(f.id));
   const more = q.data && q.data.nextCursor !== null && <p className="ap-hint">{t('findings.more')}</p>;

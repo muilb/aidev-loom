@@ -37,9 +37,18 @@ const PROJECT_KEYS = ['projects.list', 'projects.health', 'session.tree'] as con
 /** Đọc từ cấu hình project: màn tin cậy, ràng buộc nhóm, vai trò và agent được chọn (F12 R7), cấu hình memory (R3b). */
 const CONFIG_KEYS = ['project.trustInfo', 'project.config', 'roles.list', 'agents.resolve', 'memory.config'] as const;
 
-function useRefreshConfig(): () => Promise<unknown> {
+/**
+ * Đọc lại mọi chỗ dùng cấu hình project. Đọc lại `agents.resolve` có khi phải chờ danh sách model của hãng tới 15 giây; lần chỉ đọc cấu hình
+ * (`readOnly`: fetch, "Đọc lại") không đổi danh sách đó, nên vẫn đọc lại nhưng không bắt nút chờ (T-12-70). Màn đã mở vẫn gắn, nên một phiên
+ * chat mở trước đó cũng làm query này đang hoạt động.
+ */
+function useRefreshConfig(readOnly: boolean): () => Promise<unknown> {
   const qc = useQueryClient();
-  return () => Promise.all([...PROJECT_KEYS, ...CONFIG_KEYS].map((k) => qc.invalidateQueries({ queryKey: [k] })));
+  return () =>
+    Promise.all([...PROJECT_KEYS, ...CONFIG_KEYS].map((k) => {
+      const done = qc.invalidateQueries({ queryKey: [k] });
+      return readOnly && k === 'agents.resolve' ? undefined : done;
+    }));
 }
 
 /**
@@ -49,7 +58,7 @@ function useRefreshConfig(): () => Promise<unknown> {
 export function useProjectCommand<N extends Extract<CommandName, `project.${string}`>>(name: N) {
   const engine = useEngine();
   const qc = useQueryClient();
-  const refresh = useRefreshConfig();
+  const refresh = useRefreshConfig(name === 'project.fetch');
   return useMutation({
     mutationFn: (input: ApiInput<N>) => engine.call(name, input),
     onSuccess: async () => {
@@ -70,7 +79,7 @@ export function useProjectCommand<N extends Extract<CommandName, `project.${stri
  */
 export function useLocalConfig({ id: projectId, trust }: Project) {
   const engine = useEngine();
-  const refresh = useRefreshConfig();
+  const refresh = useRefreshConfig(true);
   const read = () => engine.call('project.trustInfo', { projectId });
   const opened = useQuery({
     queryKey: ['project.localConfig', { projectId }],

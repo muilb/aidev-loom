@@ -3,7 +3,7 @@
 import { z } from 'zod';
 import { AgentRefSchema, AgentRoleSchema } from '../agent.ts';
 import { IdSchema } from '../common.ts';
-import { AppRoleDefinitionSchema, CustomRoleIdSchema, RoleDefinitionSchema, RoleLabelSchema } from '../roles.ts';
+import { AppRoleDefinitionSchema, CustomRoleIdSchema, RoleDefinitionSchema, RoleInstructionsPathSchema, RoleLabelSchema } from '../roles.ts';
 import { ConfigFileErrorSchema } from './project-config.ts';
 import { endpoint, OkOutputSchema } from './endpoint.ts';
 
@@ -34,6 +34,8 @@ export const RoleListItemSchema = z.strictObject({
   /** Chuỗi hoặc `{vi?, ja?}` như định nghĩa (`roleLabelText` để hiện). */
   label: RoleLabelSchema.nullable(),
   description: z.string().max(500).optional(),
+  /** File hướng dẫn (F12 R6d), nguyên văn trong `.aidev/roles.yaml`; chỉ nguồn `project`. */
+  instructions: RoleInstructionsPathSchema.optional(),
   chain: z.array(AgentRefSchema).max(10).nullable(),
   diversity: z.enum(['model', 'provider', 'none']).optional(),
   onUnavailable: z.enum(['fail', 'next']).optional(),

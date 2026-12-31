@@ -1,0 +1,15 @@
+# Workflow mẫu dùng vai trò `soat-csdl`: chỉ đọc code, không sửa file. Chép vào `.aidev/workflows/`.
+schema: aidev/workflow@1
+id: soat-csdl
+title: Soát cơ sở dữ liệu
+input:
+  request: required
+workspace: worktree
+steps:
+  - id: soat
+    uses: agent
+    with:
+      role: soat-csdl
+      profile: read-only
+      prompt: |
+        {{session.request}}

@@ -90,6 +90,14 @@ describe('T-16-36: gói giao diện bỏ phần thừa', () => {
     for (const part of ['<table>', 'type="checkbox"', '<del>cũ</del>', 'href="https://example.com"', '&lt;script&gt;']) expect(html).toContain(part);
   });
 
+  it('T-05-40: SVG và HTML thô trong Markdown chỉ hiện như chữ, ở dòng riêng lẫn giữa câu', () => {
+    const raw = ['<svg viewBox="0 0 9 9" onload="alert(1)"><path stroke-width="2" d="M0 0"/></svg>', '', 'giữa câu <svg><use href="#a"/></svg> và <b>đậm</b>'].join('\n');
+    const html = built.render(raw);
+    expect(html).toBe(renderToStaticMarkup(createElement(SafeMarkdown, { text: raw })));
+    expect(html).toContain('&lt;svg viewBox=&quot;0 0 9 9&quot; onload=&quot;alert(1)&quot;&gt;');
+    expect(html).not.toMatch(/<(?:svg|path|use|b)\b/);
+  });
+
   it('không mang chiều cây → Markdown của remark-gfm', () => {
     expect(code.includes('Cannot serialize items with')).toBe(false); // không in cả gói ra khi đỏ
   });
@@ -160,6 +168,12 @@ describe('T-16-36: gộp chuỗi các ngôn ngữ', () => {
     const res = { vi: { f16: { a: '1', b: { c: '2' } } }, ja: { f16: { b: { c: 'に' }, a: 'い' } } };
     expect(packResources(res)).toEqual({ langs: ['ja', 'vi'], sep: '|', tree: { f16: { a: 'い|1', b: { c: 'に|2' } } } });
     expect(unpackResources(packResources(res))).toEqual(res);
+  });
+
+  it('T-05-62: chuỗi lặp ở mọi ngôn ngữ chỉ giữ một bản; khác một ngôn ngữ thì giữ riêng; khoá dạng số không làm lệch', () => {
+    const res = { vi: { f16: { b: 'Lưu', 2: 'Hai', 1: 'Lưu' }, f17: { c: 'Lưu', d: 'Lưu' } }, ja: { f16: { b: '保存', 2: '二', 1: '保存' }, f17: { c: '保存', d: '保管' } } };
+    expect(packResources(res).tree).toEqual({ f16: { 1: '保存|Lưu', 2: '二|Hai', b: 0 }, f17: { c: 0, d: '保管|Lưu' } });
+    expect(unpackResources(JSON.parse(JSON.stringify(packResources(res))) as ReturnType<typeof packResources>)).toEqual(res);
   });
 
   it('T-05-40: chuỗi có sẵn ký tự ngăn → chọn ký tự khác, tách ra vẫn đúng; hết ký tự → lỗi', () => {

@@ -60,7 +60,7 @@ async function setup() {
     worktrees,
     processRunner: proc.runner,
     // S3: session khác cùng project, cùng worktree / HEAD (thử cache R5 giữa hai session).
-    sessionRow: (id) => (id === 'S1' || id === 'S3' ? { projectId: 'P1', ws: JSON.stringify(info) } : id === 'S2' ? { projectId: 'P1', ws: null } : undefined),
+    sessionRow: (id) => (id === 'S1' || id === 'S3' ? { projectId: 'P1', ws: JSON.stringify(info), workspacePinJson: null } : id === 'S2' ? { projectId: 'P1', ws: null, workspacePinJson: null } : undefined),
     projectPath: (id) => (id === 'P1' ? r.dir : undefined),
   });
   // Lớp kiểm tin cậy của session-config.ts (T-08-12) nằm giữa; ở đây bọc thẳng để thử phần T-08-05.

@@ -61,8 +61,9 @@ jobs:
         run: pnpm exec vitest run apps/station packages/station-board
       - name: Bản cài trạm tin, đóng gói rồi chạy thử (F17, T-17-42)
         run: pnpm --filter @aidev/station run package
+      # Push chỉ chạy ở `main` và `int/**` (đầu file): lấy được bản trạm cùng commit với bản app.
       - name: Upload bản cài trạm tin
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        if: github.event_name == 'push'
         uses: actions/upload-artifact@v4
         with:
           name: aidev-station-linux-x64
@@ -162,7 +163,7 @@ jobs:
       - name: Bản cài trạm tin, đóng gói rồi chạy thử (F17, T-17-42)
         run: pnpm --filter @aidev/station run package
       - name: Upload bản cài trạm tin
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        if: github.event_name == 'push'
         uses: actions/upload-artifact@v4
         with:
           name: aidev-station-win32-x64

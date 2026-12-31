@@ -5,6 +5,7 @@ import { useQuery, useQueryClient, type QueryKey } from '@tanstack/react-query';
 import { useEffect } from 'react';
 import { useEngine } from '../../../engine/EngineProvider.tsx';
 import { reread } from '../../../engine/reread.ts';
+import { whileOpen } from '../../../engine/while-open.ts';
 
 export const DIFF_REFRESH_EVENTS: ReadonlySet<DomainEventType> = new Set(['agent_turn', 'step_finished', 'workspace_created']);
 
@@ -37,12 +38,10 @@ export function useSessionDiff(sessionId: Id, enabled: boolean) {
   return useQuery<DiffList>({
     queryKey: diffKey(sessionId),
     enabled,
-    queryFn: async () => {
+    ...whileOpen(async () => {
       const out = await engine.call('session.diff', { sessionId });
       return 'files' in out ? out : { files: [], moreFiles: 0 };
-    },
-    // Event chỉ đến khi màn session đang mở; quay lại session đã xem thì cache có thể cũ (`staleTime: Infinity`).
-    refetchOnMount: 'always',
+    }),
   });
 }
 
@@ -56,10 +55,9 @@ export function useFileHunks(sessionId: Id, file: string) {
   const engine = useEngine();
   return useQuery<FileHunks>({
     queryKey: fileKey(sessionId, file),
-    queryFn: async () => {
+    ...whileOpen(async () => {
       const out = await engine.call('session.diff', { sessionId, file });
       return 'file' in out ? out.file : { hunks: '', truncated: false, binary: false };
-    },
-    refetchOnMount: 'always',
+    }),
   });
 }

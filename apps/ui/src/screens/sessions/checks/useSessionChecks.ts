@@ -5,6 +5,7 @@ import { keepPreviousData, useInfiniteQuery, useQueryClient } from '@tanstack/re
 import { useEffect } from 'react';
 import { useEngine } from '../../../engine/EngineProvider.tsx';
 import { reread } from '../../../engine/reread.ts';
+import { whileOpenPages } from '../../../engine/while-open.ts';
 
 /** Event làm đổi kết quả tab Kiểm tra: lần chạy mới / xong, policy override, bỏ qua / mở lại finding (F09 R12). */
 export const CHECKS_REFRESH_EVENTS: ReadonlySet<DomainEventType> = new Set([
@@ -35,13 +36,11 @@ export function useSessionChecks(sessionId: Id, stepRunId?: Id) {
   return useInfiniteQuery({
     queryKey: checksKey(sessionId, stepRunId),
     initialPageParam: null as string | null,
-    queryFn: async ({ pageParam }) =>
-      engine.call('session.checks', { sessionId, ...(stepRunId === undefined ? {} : { stepRunId }), ...(pageParam === null ? {} : { cursor: pageParam }) }),
+    ...whileOpenPages((cursor) =>
+      engine.call('session.checks', { sessionId, ...(stepRunId === undefined ? {} : { stepRunId }), ...(cursor === null ? {} : { cursor }) })),
     getNextPageParam: (last) => last.nextCursor,
     select: (d): readonly CheckRunView[] => d.pages.flatMap((p) => p.items),
     // Đổi bước lọc: giữ dữ liệu cũ làm chỗ giữ (tab không biến mất trong lúc tải); `ChecksTab` hiện "đang tải".
     placeholderData: keepPreviousData,
-    // Event chỉ đến khi màn session đang mở; quay lại thì cache có thể cũ (`staleTime: Infinity`).
-    refetchOnMount: 'always',
   });
 }

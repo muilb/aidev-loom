@@ -28,7 +28,7 @@ export interface StepFilter {
 export interface StepStripProps {
   sessionId: Id;
   /** `session.steps`, đọc ở `SessionView` (dùng chung với dòng "đang làm gì", R4b). */
-  q: ReturnType<typeof useSessionSteps>;
+  stepsQuery: ReturnType<typeof useSessionSteps>;
   /** Bước hiện tại và lý do chờ của session: chờ lượt agent → nhãn "Chờ lượt <provider>" trên bước đó (AC-12-24); chờ duyệt → "chờ bạn duyệt". */
   waiting?: Pick<SessionDetail, 'state' | 'currentStepId' | 'queueReason' | 'waitingFor'>;
   /** `null` = không lọc. */
@@ -37,44 +37,45 @@ export interface StepStripProps {
 }
 
 /** Lý do chờ lượt của bước `stepId`; engine chỉ điền cho session `running` khi chờ hàng provider hoặc chờ hết 429 (02 §11). */
-function waitOf(w: StepStripProps['waiting'], stepId: string): QueueReason | null {
+function queueReasonOf(w: StepStripProps['waiting'], stepId: string): QueueReason | null {
   return w?.state === 'running' && w.currentStepId === stepId ? w.queueReason : null;
 }
 
-const needsApproval = (w: StepStripProps['waiting'], stepId: string): boolean =>
+const waitsForApproval = (w: StepStripProps['waiting'], stepId: string): boolean =>
   w?.state === 'waiting' && w.waitingFor === 'approval' && w.currentStepId === stepId;
 
-export function StepStrip({ sessionId, q, waiting, selected, onSelect }: StepStripProps) {
+export function StepStrip({ sessionId, stepsQuery, waiting, selected, onSelect }: StepStripProps) {
   const { t } = useTranslation('f03');
   const cardId = useId();
-  const latest = selected === null ? undefined : q.data?.find((s) => s.stepId === selected.stepId)?.lastStepRunId;
+  const { data: steps, error } = stepsQuery;
+  const latest = selected === null ? undefined : steps?.find((s) => s.stepId === selected.stepId)?.lastStepRunId;
   useEffect(() => {
     if (selected !== null && latest != null && latest !== selected.stepRunId) onSelect({ stepId: selected.stepId, stepRunId: latest });
   }, [selected, latest, onSelect]);
-  if (q.error) {
+  if (error) {
     // Engine chưa có `session.steps` (trước T-03-09) → không hiện dải bước thay vì báo lỗi.
-    const err = toApiError(q.error);
+    const err = toApiError(error);
     return err.code === 'unsupported' ? null : (
       <p className="ss-error" role="alert">
         {t('steps.loadFailed', { code: err.code })}
       </p>
     );
   }
-  if (!q.data || q.data.length === 0) return null;
-  const skipped = q.data.filter((s) => s.state === 'skipped');
-  const planned = q.data.filter((s) => s.state !== 'skipped');
+  if (!steps || steps.length === 0) return null;
+  const skipped = steps.filter((s) => s.state === 'skipped');
+  const planned = steps.filter((s) => s.state !== 'skipped');
   const item = (s: StepView) => (
     <li key={s.stepId}>
       {/* Nhãn đi cùng bước bỏ qua đầu tiên, để khi xuống dòng không bị rớt lại dòng trên. */}
       {s === skipped[0] && <span className="ss-meta">{t('steps.skippedGroup')} </span>}
       <StepButton
-        step={s} wait={waitOf(waiting, s.stepId)} approval={needsApproval(waiting, s.stepId)}
-        pressed={s.stepId === selected?.stepId} cardId={cardId} onSelect={onSelect}
+        step={s} queueReason={queueReasonOf(waiting, s.stepId)} approving={waitsForApproval(waiting, s.stepId)}
+        selected={s.stepId === selected?.stepId} cardId={cardId} onSelect={onSelect}
       />
       {planned.includes(s) && s !== planned.at(-1) && <span className="ss-arrow" aria-hidden="true">→</span>}
     </li>
   );
-  const decide = selected !== null && q.data.some((s) => s.stepId === selected.stepId && s.uses === 'decide') ? selected : null;
+  const decide = selected !== null && steps.some((s) => s.stepId === selected.stepId && s.uses === 'decide') ? selected : null;
   return (
     <>
       <nav className="ss-bar" aria-label={t('steps.label')}>
@@ -94,39 +95,40 @@ export function StepStrip({ sessionId, q, waiting, selected, onSelect }: StepStr
 
 interface StepButtonProps {
   step: StepView;
-  wait: QueueReason | null;
+  /** Lý do bước đang chờ lượt; null = không chờ. */
+  queueReason: QueueReason | null;
   /** Session đang chờ người duyệt ở bước này. */
-  approval: boolean;
-  pressed: boolean;
+  approving: boolean;
+  selected: boolean;
   /** Id vùng thẻ quyết định của bước `decide` đang chọn. */
   cardId: string;
   onSelect(f: StepFilter | null): void;
 }
 
-function StepButton({ step: s, wait, approval, pressed, cardId, onSelect }: StepButtonProps) {
+function StepButton({ step: s, queueReason, approving, selected, cardId, onSelect }: StepButtonProps) {
   const { t } = useTranslation('f03');
   const time = useClockText();
   const runId = s.lastStepRunId;
   const decide = s.uses === 'decide';
-  const hint = decide ? t(pressed ? 'decision.close' : 'decision.open', { step: s.stepId }) : t(pressed ? 'steps.unfilter' : 'steps.filter', { step: s.stepId });
+  const hint = decide ? t(selected ? 'decision.close' : 'decision.open', { step: s.stepId }) : t(selected ? 'steps.unfilter' : 'steps.filter', { step: s.stepId });
   const failed = s.state === 'failed';
-  const state = approval ? t('steps.needsApproval') : failed ? t('steps.failed') : t(STEP_STATE_LABEL[s.state]);
-  const running = s.state === 'running' && !approval;
+  const state = approving ? t('steps.needsApproval') : failed ? t('steps.failed') : t(STEP_STATE_LABEL[s.state]);
+  const running = s.state === 'running' && !approving;
   const type = s.auto ? `${s.uses} · ${t('steps.auto')}` : s.uses;
   return (
     <button
       type="button"
-      className={`ss-step step-${approval ? 'approval' : s.state}`}
+      className={`ss-step step-${approving ? 'approval' : s.state}`}
       data-step={s.stepId}
-      aria-pressed={pressed}
+      aria-pressed={selected}
       disabled={runId === null}
-      aria-expanded={decide ? pressed : undefined}
-      aria-controls={decide && pressed ? cardId : undefined}
+      aria-expanded={decide ? selected : undefined}
+      aria-controls={decide && selected ? cardId : undefined}
       title={runId === null ? type : `${type}\n${hint}`}
-      onClick={() => onSelect(pressed || runId === null ? null : { stepId: s.stepId, stepRunId: runId })}
+      onClick={() => onSelect(selected || runId === null ? null : { stepId: s.stepId, stepRunId: runId })}
     >
       <span className="ss-symbol" aria-hidden="true">
-        {approval ? APPROVAL_SYMBOL : STEP_SYMBOL[s.state]}
+        {approving ? APPROVAL_SYMBOL : STEP_SYMBOL[s.state]}
       </span>
       <span className="visually-hidden">{state}: </span>
       <span className="ss-name">{s.stepId}</span>
@@ -139,10 +141,10 @@ function StepButton({ step: s, wait, approval, pressed, cardId, onSelect }: Step
           {s.decision.probability !== null && ` ${shortProbability(s.decision.probability)}`}
         </span>
       )}
-      {wait && <span className="ss-wait">{queueReasonText(t, wait, time)}</span>}
+      {queueReason && <span className="ss-wait">{queueReasonText(t, queueReason, time)}</span>}
       {s.attempts > 1 && <span className="ss-meta">{t('steps.attempts', { count: s.attempts })}</span>}
-      {(approval || running || failed) && <span className="ss-now" aria-hidden="true">{state}</span>}
-      {running && runId !== null && !wait && <span className="ss-meta" data-volatile=""><ElapsedSince since={ulidTime(runId)} /></span>}
+      {(approving || running || failed) && <span className="ss-now" aria-hidden="true">{state}</span>}
+      {running && runId !== null && !queueReason && <span className="ss-meta" data-volatile=""><ElapsedSince since={ulidTime(runId)} /></span>}
       {s.durationMs !== null && <span className="ss-meta">{formatElapsed(s.durationMs)}</span>}
       {s.loop && (
         <span className="ss-meta">

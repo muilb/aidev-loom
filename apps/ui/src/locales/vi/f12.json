@@ -196,6 +196,7 @@
           "overrides": "ghi đè"
         },
         "baseChain": "Theo vai trò gốc",
+        "instructions": "File hướng dẫn:",
         "errors": "Mục sai trong file, đã bỏ qua:",
         "error": {
           "base_changed": "không đổi được vai trò gốc của vai trò đã có ở cài đặt app. Session dùng vai trò này sẽ không tạo được tới khi sửa file.",
@@ -1496,12 +1497,20 @@
       "findings": "Khi quay lại, agent nhận kèm các vấn đề mà bước này tìm ra",
       "none": "Khi quay lại, agent không nhận các vấn đề mà bước này tìm ra"
     },
+    "failWhen": "Bước này chưa đạt khi câu trả lời của agent thoả điều kiện:",
+    "changes": {
+      "off": "Không đưa phần code đã đổi vào prompt (changes: off)",
+      "session": "App đưa vào prompt toàn bộ code đã đổi từ đầu session (changes: session)",
+      "round": "App đưa vào prompt phần code đổi từ lần chạy trước của bước; lần đầu thì toàn bộ từ đầu session (changes: round)",
+      "both": "App đưa vào prompt cả code đã đổi từ đầu session và phần đổi từ lần chạy trước (changes: both)"
+    },
     "promptFile": "Prompt lấy từ file",
     "prompts": "File prompt",
     "commands": "File lệnh mà prompt gọi",
     "roles": "File hướng dẫn của vai trò",
     "rolesHint": "Mọi bước dùng vai trò này đều nhận nội dung dưới đây ở phần chỉ dẫn hệ thống. File không cấp thêm quyền cho agent.",
     "roleSteps": "Các bước dùng vai trò này:",
+    "roleLong": "File dài hơn 8 KB. Mọi lượt dùng vai trò này đều gửi kèm cả file nên tốn thêm token.",
     "sanitized": "Đây là bản đã làm sạch, đúng chữ sẽ chạy; khác file trong repo.",
     "truncated": "File quá lớn nên chỉ hiện phần đầu; chưa tin cậy được workflow này.",
     "fileTrust": {

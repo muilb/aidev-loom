@@ -3,6 +3,7 @@ import type { ApiOutput, BoardSnapshot, BoardStatus } from '@aidev/contracts';
 import { createContext, useContext, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
+import { RenderGuard } from '../../components/RenderGuard.tsx';
 import { ScreenHead } from '../../components/ScreenHead.tsx';
 import { toApiError } from '../../engine/transport.ts';
 import { useScreenTarget, useShell } from '../../shell/context.tsx';
@@ -85,18 +86,20 @@ function BoardView({ projectId, data: { board, local }, connected }: { projectId
         </div>,
         head,
       )}
-      {page === 'accept' && <AcceptView projectId={projectId} board={board} readOnly={!connected} onClose={closePage} />}
-      {page === 'plan' && <PlanView projectId={projectId} board={board} local={local} me={me} offline={!connected} onClose={closePage} />}
-      {page === 'table' && <TableDrafts projectId={projectId} members={board.members} onClose={closePage} />}
-      {page === null && (
-      <div className={isOpen ? 'bd-body bd-body-open' : 'bd-body'} onKeyDown={onKeyDown}>
-        <div className="bd-main">
-          <SprintLine sprint={board.sprints.find((s) => s.id === filter.sprintId)} />
-          <BoardColumns projectId={projectId} board={board} local={local} shown={visibleCards(board.cards, filter, me)} sprintId={filter.sprintId} me={me} readOnly={!connected} openId={openId} onOpen={open} />
+      <RenderGuard area="main" resetKey={`${page ?? ''}:${openId ?? ''}`}>
+        {page === 'accept' && <AcceptView projectId={projectId} board={board} readOnly={!connected} onClose={closePage} />}
+        {page === 'plan' && <PlanView projectId={projectId} board={board} local={local} me={me} offline={!connected} onClose={closePage} />}
+        {page === 'table' && <TableDrafts projectId={projectId} members={board.members} onClose={closePage} />}
+        {page === null && (
+        <div className={isOpen ? 'bd-body bd-body-open' : 'bd-body'} onKeyDown={onKeyDown}>
+          <div className="bd-main">
+            <SprintLine sprint={board.sprints.find((s) => s.id === filter.sprintId)} />
+            <BoardColumns projectId={projectId} board={board} local={local} shown={visibleCards(board.cards, filter, me)} sprintId={filter.sprintId} me={me} readOnly={!connected} openId={openId} onOpen={open} />
+          </div>
+          {openId !== null && <OpenCard key={openId} projectId={projectId} openId={openId} local={local} board={board} readOnly={!connected} onOpen={open} onClose={close} />}
         </div>
-        {openId !== null && <OpenCard key={openId} projectId={projectId} openId={openId} local={local} board={board} readOnly={!connected} onOpen={open} onClose={close} />}
-      </div>
-      )}
+        )}
+      </RenderGuard>
     </>
   );
 }

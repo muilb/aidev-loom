@@ -54,7 +54,7 @@ export function fakeManifest(id = 'fake', over: Partial<Omit<ProviderManifest, '
     id,
     displayName: `provider.${id}`,
     roles: ['implementer', 'reviewer', 'planner', 'assistant'],
-    capabilities: { write: true, readScope: 'enforced', resume: true, slashCommands: false, maxTurns: true, isolationLevels: ['A'] },
+    capabilities: { write: true, readScope: 'enforced', resume: true, slashCommands: false, maxTurns: true, isolationLevels: ['A'], prSource: true },
     auth: { methods: ['env-key'], envKeys: [], loginHintKey: 'provider.fake.loginHint' },
     ...over,
   };

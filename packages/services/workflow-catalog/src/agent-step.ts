@@ -2,7 +2,7 @@
 // `output_schema`, slash command theo plugin snapshot, `max_turns` với provider không áp được. Hàm thuần; danh sách lệnh do
 // engine-host đọc ở commit cấu hình rồi đưa vào.
 import {
-  type AgentRef, type AgentResolution, type AgentStep, agentSteps, ApiFailure, PREVIEW_NOTICE_LIMITS, type PreviewNotice, apiError, checkStrictJsonSchema, decideLabelWarnings, failWhenProblem, findingsShape, isAgentStep, parseWhen, slashCommandOf, type Workflow, type WorkflowStep, workflowSlashCalls,
+  type AgentRef, type AgentResolution, type AgentStep, agentSteps, ApiFailure, PREVIEW_NOTICE_LIMITS, type PreviewNotice, apiError, checkStrictJsonSchema, decideLabelWarnings, failWhenProblem, findingsShape, isAgentStep, parseWhen, slashCommandOf, surelyPassed, type Workflow, type WorkflowStep, workflowSlashCalls,
 } from '@aidev/contracts';
 import { type ProviderRegistry, reviewSteps, sensitiveRepoPath } from '@aidev/kernel';
 
@@ -88,7 +88,9 @@ const unread: PromptTextOf = () => undefined;
 /** Bước dùng nội dung `.claude/` hoặc CLAUDE.md của repo. */
 export function workflowNeedsPlugin(w: Pick<Workflow, 'steps'>, textOf = unread): boolean {
   return workflowSlashCalls(w, textOf).length > 0
-    || w.steps.some((s) => isAgentStep(s) && ((s.with.skills !== undefined && s.with.skills !== 'off') || s.with.project_instructions === true));
+    || w.steps.some((s) => (isAgentStep(s)
+      ? (s.with.skills !== undefined && s.with.skills !== 'off') || s.with.project_instructions === true
+      : s.uses === 'review' && s.with?.['project_instructions'] === true));
 }
 
 /** Tên lệnh trong plugin của chữ viết sau `/` (có thể kèm tiền tố plugin). */
@@ -157,16 +159,6 @@ export function labelNotices(w: Pick<Workflow, 'steps'>): PreviewNotice[] {
   return decideLabelWarnings(w.steps).map((x) => ({ code: 'unknown_decide_label', stepId: x.stepId, decideStepId: x.decideStepId, label: x.label.slice(0, 200) }));
 }
 
-/**
- * `approval` này chắc đã được duyệt mỗi khi `pr` chạy: luôn chạy, hoặc cùng `when` với `pr` (`when` của `approval` chỉ theo
- * `params`, cố định cả session), hoặc `pr` tự đòi nó `passed`. `on_fail: continue` thì bước trượt vẫn đi tiếp nên không chắc.
- */
-function surelyApproved(approval: WorkflowStep, pr: WorkflowStep): boolean {
-  const same = (a: string | undefined, b: string | undefined) => JSON.stringify(parseWhen(a ?? '')) === JSON.stringify(parseWhen(b ?? ''));
-  if (same(pr.when, `steps.${approval.id}.status == passed`)) return true;
-  return approval.on_fail !== 'continue' && (approval.when === undefined || same(approval.when, pr.when));
-}
-
 /** Bước có `fail_when` khai `findings` khác khuôn: vẫn chạy, nhưng lỗi vào prompt bước sửa thành một khối (F06 R18). */
 function unusedFindings(s: WorkflowStep): boolean {
   return isAgentStep(s) && s.fail_when !== undefined && s.with.output_schema !== undefined && findingsShape(s.with.output_schema) === 'other';
@@ -185,7 +177,7 @@ function uncommittedChanges(steps: readonly WorkflowStep[]): PreviewNotice[] {
 
 /** Lưu ý biết được ngay từ file, chỉ báo, không chặn: nhãn `decide` lạ, `git.pr` không chắc có `approval` đứng trước (F12 R2d), `findings` khác khuôn, `changes` thiếu `git.commit`. */
 export function staticNotices(w: Pick<Workflow, 'steps'>): PreviewNotice[] {
-  const unapproved = w.steps.filter((s, i) => s.uses === 'git.pr' && !w.steps.slice(0, i).some((a) => a.uses === 'approval' && surelyApproved(a, s)));
+  const unapproved = w.steps.filter((s, i) => s.uses === 'git.pr' && !w.steps.slice(0, i).some((a) => a.uses === 'approval' && surelyPassed(a, s)));
   return [
     ...labelNotices(w),
     ...unapproved.map((s): PreviewNotice => ({ code: 'pr_without_approval', stepId: s.id })),

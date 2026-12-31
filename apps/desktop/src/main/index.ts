@@ -19,6 +19,7 @@ import { APP_SCHEME, serveRendererRequest } from './renderer-protocol.ts';
 import { createSessionWindows } from './session-window.ts';
 import { type SingleInstance, claimSingleInstance } from './single-instance.ts';
 import { createShellBridge } from './shell-open.ts';
+import { markGpu } from './startup-marks.ts';
 import { createSessionWindow } from './window.ts';
 import { setupWorkWindows } from './work-window-setup.ts';
 
@@ -88,10 +89,10 @@ async function onReady(instance: SingleInstance): Promise<void> {
   });
   auditKeys.connect(engine);
   const preload = path.join(OUT_DIR, 'preload.cjs');
-  // Cửa sổ phụ của session (F16 R12, T-16-11): cùng hub → một kết nối subscribe (NFR-03).
-  const sessionWindows = createSessionWindows((url) => createSessionWindow(preload, app.isPackaged, url, log));
   // Cửa sổ chính và cửa sổ theo project (F16 §4.9, T-16-40).
   const work = setupWorkWindows({ preload, isPackaged: app.isPackaged, engine, controls: (): ShellControls => controls, log });
+  // Cửa sổ phụ của session (F16 R12, T-16-11): cùng hub → một kết nối subscribe (NFR-03).
+  const sessionWindows = createSessionWindows((url) => work.renderErrors.watch(createSessionWindow(preload, app.isPackaged, url, log)));
   const hub = installBridge({
     ipcMain,
     engine,
@@ -145,6 +146,7 @@ function start(): void {
   const instance = claimSingleInstance(app, log);
   if (!instance.primary) return;
   ensureOsKey({ sessionData: app.getPath('sessionData'), platform: process.platform, runHelper: runKeyHelper, log });
+  markGpu(app, log);
   void app.whenReady().then(() => onReady(instance));
 }
 

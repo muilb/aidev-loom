@@ -23,7 +23,7 @@ export interface DuplicateTarget {
 const NO_ID = 'no_id_line';
 
 /** Mọi `id` và file prompt đã có, đọc ngay lúc bấm: danh sách trên màn có thể cũ, và file hỏng cũng chiếm tên. `own`: bản nháp đang nhân bản. */
-async function occupied(engine: EngineTransport, store: DraftStore, projectId: string | null, own: string | null) {
+export async function occupied(engine: EngineTransport, store: DraftStore, projectId: string | null, own: string | null) {
   const { items, skipped = [] } = await engine.call('workflow.list', { includeShadowed: true, ...(projectId === null ? {} : { projectId }) });
   const mine = items.filter((w) => w.source === 'user');
   const sources = await Promise.all(mine.map((w) => engine.call('workflow.source', sourceInput(w.id)).catch(() => null)));

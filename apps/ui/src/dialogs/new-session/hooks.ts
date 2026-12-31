@@ -80,6 +80,9 @@ export function useRefreshOnFocus() {
  * Xem trước (R6) theo tham số đang nhập: bước có `when` sai bị gạch (R6). Tham số chưa hợp lệ → dùng bộ hợp lệ gần
  * nhất của workflow này. Đổi tham số giữ dữ liệu cũ trên màn hình tới khi có bản mới (không nháy "đang tải", không chặn
  * nút Bắt đầu); đổi workflow thì không giữ.
+ *
+ * Hỏi `quick` trước: danh sách model còn đang đọc (tới 15 giây) thì engine trả ngay bước, budget, ràng buộc, còn `agentsPending`;
+ * lúc đó mới hỏi bản đủ để điền phần Agent (T-12-74).
  */
 export function usePreview(workflow: WorkflowSummary | undefined, projectId: string | null, params: Params | undefined, base: SessionBase | undefined) {
   const engine = useEngine();
@@ -87,16 +90,37 @@ export function usePreview(workflow: WorkflowSummary | undefined, projectId: str
   if (workflow && params) lastValid.current = { id: workflow.id, params };
   const used = workflow && lastValid.current?.id === workflow.id ? lastValid.current.params : {};
   const id = workflow?.id ?? CHAT_WORKFLOW_ID;
-  return useQuery({
-    ...engineQuery(engine, 'workflow.preview', { id, ...projectInput(projectId), params: used, ...(base === undefined ? {} : { base }) }),
-    enabled: workflow !== undefined,
-    // Base, lần fetch và `.aidev/` chưa commit đổi ngoài app → mở lại hộp thoại là đọc lại.
+  const input = { id, ...projectInput(projectId), params: used, ...(base === undefined ? {} : { base }) };
+  // Base, lần fetch và `.aidev/` chưa commit đổi ngoài app → mở lại hộp thoại là đọc lại (`staleTime: 0`).
+  const keep = {
     staleTime: 0,
-    placeholderData: (prev: WorkflowPreview | undefined, prevQuery) => {
+    placeholderData: (prev: WorkflowPreview | undefined, prevQuery: { queryKey: readonly unknown[] } | undefined) => {
       const key = prevQuery?.queryKey[1] as { id?: string; projectId?: string } | undefined;
       return key?.id === id && (key.projectId ?? null) === projectId ? prev : undefined;
     },
-  });
+  };
+  const quick = useQuery({ ...engineQuery(engine, 'workflow.preview', { ...input, quick: true }), ...keep, enabled: workflow !== undefined });
+  const waiting = quick.data?.agentsPending === true;
+  const full = useQuery({ ...engineQuery(engine, 'workflow.preview', input), ...keep, enabled: workflow !== undefined && waiting });
+  return {
+    data: withAgents(quick.data, waiting ? full.data : undefined, !quick.isFetching && !full.isFetching && !full.isPlaceholderData),
+    isPending: quick.isPending,
+    isError: quick.isError || (waiting && full.isError),
+    error: quick.error ?? (waiting ? full.error : null),
+    isPlaceholderData: quick.isPlaceholderData,
+    isFetching: quick.isFetching || full.isFetching,
+  };
+}
+
+/**
+ * Bản nhanh cộng phần theo agent của bản đủ. Hai bản khác workflow hay khác commit thì không trộn: `settled` (cả hai đã đọc xong) nghĩa là
+ * workflow vừa đổi giữa hai lần hỏi, bản đủ đọc sau nên lấy cả bản đó; chưa xong thì chờ.
+ */
+function withAgents(quick: WorkflowPreview | undefined, full: WorkflowPreview | undefined, settled: boolean): WorkflowPreview | undefined {
+  if (!quick?.agentsPending || !full) return quick;
+  if (full.workflow?.hash !== quick.workflow?.hash || full.workflow?.configSha !== quick.workflow?.configSha) return settled ? full : quick;
+  const { agentsPending: _, ...rest } = quick;
+  return { ...rest, agents: full.agents, ...(full.requestRoles ? { requestRoles: full.requestRoles } : {}), ...(full.notices ? { notices: full.notices } : {}) };
 }
 
 export interface CreateArgs extends Submitted {
