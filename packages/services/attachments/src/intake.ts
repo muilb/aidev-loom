@@ -1,7 +1,7 @@
 // Nhận bản nháp đính kèm (F18 R6, R7, R18). Engine tự kiểm hết, không tin cửa sổ: loại theo nội dung, cỡ theo phần đầu file.
 import { ApiFailure, apiError, type Attachment, ATTACHMENT_LIMITS, type AttachmentErrorReason, type Id, type TextEncoding } from '@aidev/contracts';
 import { sensitiveRepoPath } from '@aidev/kernel';
-import { type ImageHead, readImageHead } from './image-head.ts';
+import { type ImageHead, looksLikeImage, readImageHead } from './image-head.ts';
 import { readText } from './text.ts';
 
 export interface DraftInput {
@@ -32,13 +32,15 @@ function isSensitive(name: string): boolean {
 export function accept(id: Id, { name, data, encoding }: DraftInput): Accepted {
   if (isSensitive(name)) refuse('sensitive_name');
   if (data.byteLength === 0) refuse('empty_file');
+  const { imageBytes } = ATTACHMENT_LIMITS;
+  // Trước khi đi qua từng khối của ảnh.
+  if (looksLikeImage(data) && data.byteLength > imageBytes) refuse('image_too_large', { limit: imageBytes, actual: data.byteLength });
   const head = readImageHead(data);
   return head ? acceptImage(id, name, data, head) : acceptText(id, name, data, encoding);
 }
 
 function acceptImage(id: Id, name: string, data: Uint8Array, head: ImageHead): Accepted {
-  const { imageBytes, imageEdge } = ATTACHMENT_LIMITS;
-  if (data.byteLength > imageBytes) refuse('image_too_large', { limit: imageBytes, actual: data.byteLength });
+  const { imageEdge } = ATTACHMENT_LIMITS;
   const edge = Math.max(head.width, head.height);
   if (edge > imageEdge) refuse('image_too_large', { limit: imageEdge, actual: edge });
   return { attachment: { id, kind: 'image', name, bytes: data.byteLength, ...head }, data };

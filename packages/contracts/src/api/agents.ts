@@ -21,9 +21,13 @@ export const ProviderStatusSchema = z.strictObject({
   manifest: ProviderManifestSchema,
   sdkVersion: z.string().max(64).nullable(),
   auth: AuthStatusSchema,
-  /** Từ `listModels()` (có cache); lỗi → mảng rỗng + `modelsError`. */
+  /** Từ `listModels()` (có cache); lỗi → `modelsError`, kèm mảng rỗng hoặc bản trước khi dấu tài khoản đổi. */
   models: z.array(ModelInfoSchema).max(500),
   modelsError: z.string().max(2000).nullable(),
+  /** Lúc đọc được `models` từ provider; null = đang dùng danh sách dự phòng. Vắng = engine không biết. */
+  modelsReadAt: TimestampSchema.nullable().optional(),
+  /** Đang đọc, giao diện hỏi lại sau. `models` rỗng = lần đầu; có mục = bản trước khi dấu tài khoản đổi. */
+  modelsPending: z.literal(true).optional(),
   turns: z.strictObject({ running: count, waiting: count, maxConcurrent: z.number().int().min(1).max(8) }),
   rateLimitedUntil: TimestampSchema.nullable(),
   rateLimited24h: count,
