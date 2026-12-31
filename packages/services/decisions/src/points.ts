@@ -1,5 +1,6 @@
 // Bảng điểm quyết định built-in (F14 §4.4, R15, R22; ADR-010): ngưỡng + chế độ là hằng số trong code, đổi bằng ADR
-// kèm báo cáo eval (R20). Phase 2 chỉ có nơi gọi `approval.scope_drift` (T-14-10); các điểm khác chưa có nơi gọi.
+// kèm báo cáo eval (R20). Nơi gọi: `approval.scope_drift` ở bước `approval` (T-14-10), `review.finding_resolved` ở bước
+// `review` (T-07-17); các điểm khác chưa có nơi gọi.
 import type { BuiltinDecisionPoint, Question, QuestionType } from '@aidev/contracts';
 
 export type PointMode = 'active' | 'shadow';
@@ -55,8 +56,8 @@ export interface EvalPointSpec {
 const noul = (instructions: string, yes: string, no: string): Question => ({ type: 'noul', instructions, criteria: { true: yes, false: no } });
 
 /**
- * Đúng câu đã đo ở spike S10: ngưỡng của ADR-010 chỉ có nghĩa với câu này. `approval.scope_drift` phải trùng câu bước `approval` gửi
- * (test ở `engine-host` giữ); ba điểm còn lại chưa có nơi gọi (Phase 3). Điểm `memory.*` chưa có câu hỏi lẫn dataset.
+ * Đúng câu đã đo ở spike S10: ngưỡng của ADR-010 chỉ có nghĩa với câu này. Câu của điểm đã có nơi gọi phải trùng câu
+ * bước đó gửi (test ở `engine-host` giữ). Điểm `memory.*` chưa có câu hỏi lẫn dataset.
  */
 export const EVAL_POINTS: Readonly<Partial<Record<BuiltinDecisionPoint, EvalPointSpec>>> = {
   'approval.scope_drift': {

@@ -2,7 +2,7 @@
 import { createFakeDecisionProvider } from '@aidev/decision-fake';
 import { BUILTIN_POINTS } from '@aidev/service-decisions';
 import { afterEach, expect, it, vi } from 'vitest';
-import { agentStep, commitStep, scenario } from './check-scenario.ts';
+import { agentStep, commitStep, scenario, type SessionView } from './check-scenario.ts';
 
 const T = { timeout: 180_000 };
 const POINT = BUILTIN_POINTS['review.finding_resolved'];
@@ -12,8 +12,10 @@ const BUG = { ref: null, file: 'a.ts', line: 1, severity: 'major', message: 'thi
 const FAIL = { text: '', structured: { verdict: 'fail', findings: [BUG] } };
 const PASS = { text: '', structured: { verdict: 'pass', findings: [] } };
 
-/** Review trượt ở vòng 1; `replies` là trả lời của reviewer từ vòng 2. */
-async function run(o: { jev: boolean; replies: (typeof FAIL | typeof PASS)[] }) {
+const BROKEN = { text: 'không phải JSON', structured: { verdict: 'chưa biết' } };
+
+/** Review trượt ở vòng 1; `replies` là trả lời của reviewer từ vòng 2. `resume`: session dừng lần đầu thì chạy tiếp. */
+async function run(o: { jev: boolean; replies: (typeof FAIL | typeof PASS | typeof BROKEN)[]; resume?: (x: SessionView) => void }) {
   const provider = createFakeDecisionProvider({ byQuestion: { finding_resolved: { p: 0.93 } } });
   const ask = vi.spyOn(provider, 'ask');
   const s = await scenario({
@@ -24,7 +26,12 @@ async function run(o: { jev: boolean; replies: (typeof FAIL | typeof PASS)[] }) 
   });
   if (o.jev) await s.call('command', 'project.update', { projectId: s.projectId, settings: { decisions: { mode: 'on', shadow: false } } });
   const x = await s.create('soat');
-  const end = await x.settled();
+  let end = await x.settled();
+  if (o.resume) {
+    o.resume(x);
+    await s.call('command', 'session.resume', { sessionId: x.id });
+    end = await x.settled();
+  }
   const decisions = s.db.prepare("SELECT d.label, d.cause, d.probability AS p, f.message AS about FROM decisions d JOIN findings f ON f.id = d.subject_id AND d.subject_type = 'finding' WHERE d.session_id = ? ORDER BY d.id")
     .all<{ label: string; cause: string | null; p: number | null; about: string }>(x.id);
   return { x, end, errors: s.errors, decisions, asks: ask.mock.calls, prompts: s.turns.filter((t) => t.step === 'soat').map((t) => t.prompt) };
@@ -49,6 +56,17 @@ it('AC-07-08: điểm được quyết → prompt vòng sau không còn finding 
   expect(r.prompts[1]).not.toContain('## Open findings');
   expect(r.x.states('soat')).toEqual(['1:failed:step_failed', '2:failed:step_failed', '3:passed']);
   expect(r.x.feedback('code', 3)).toEqual(['lỗi khác', BUG.message].sort());
+});
+
+it('R9: Jev thấy đã xử lý mà reviewer không cho ra kết quả → finding còn mở; chạy tiếp thì hỏi lại, reviewer mới là người chốt', T, async () => {
+  vi.spyOn(POINT, 'mode', 'get').mockReturnValue('active');
+  const r = await run({ jev: true, replies: [BROKEN, PASS], resume: (x) => {
+    expect(x.states('soat')).toEqual(['1:failed:step_failed', '2:failed:review_invalid']);
+    expect(x.findings()).toMatchObject([{ message: BUG.message, state: 'open', by: null }]);
+  } });
+  expect(r.end, r.errors.join('; ')).toBe('succeeded');
+  expect(r.decisions).toMatchObject([{ label: 'yes', cause: null }, { label: 'yes', cause: null }]);
+  expect(r.x.findings()).toMatchObject([{ state: 'resolved', by: 'reviewer' }]);
 });
 
 it('AC-07-09: Jev tắt → không gọi provider, review như không có Jev', T, async () => {

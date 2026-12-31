@@ -1,14 +1,15 @@
 // T-07-17: hỏi Jev finding đã xử lý chưa trước vòng review sau (F07 R9). Chế độ, ngưỡng, ngân sách thật: service-decisions; trên engine:
 // engine-host/test/review-scenario.
-import type { DecisionAsk, DecisionOutcome, Finding } from '@aidev/contracts';
+import type { DecisionAsk, DecisionOutcome, EscalateCause, Finding } from '@aidev/contracts';
 import { describe, expect, it } from 'vitest';
-import { askYes, filePatch, REVIEW_ASKS, stillOpen } from '../src/review/resolved.ts';
+import { askYes } from '../src/review/ask-yes.ts';
+import { filePatch, REVIEW_ASKS, stillOpen } from '../src/review/resolved.ts';
 
 const patch = (file: string, body = '-cũ\n+mới'): string => `diff --git a/${file} b/${file}\nindex 1..2 100644\n--- a/${file}\n+++ b/${file}\n@@ -1 +1 @@\n${body}\n`;
 const diff = (...files: string[]) => ({ text: `M x (+1 -1)\n\n${files.map((f) => patch(f)).join('')}`, truncated: false });
 const finding = (id: string, o: Partial<Finding> = {}): Finding => ({ id, source: 'review', file: 'a.ts', line: 1, severity: 'major', message: `lỗi ${id}`, ...o });
 const YES: DecisionOutcome = { kind: 'decided', label: 'yes', source: 'jev', decisionId: 'D' };
-const safe = (cause: 'shadow' | 'uncertain' | 'disabled' | 'budget'): DecisionOutcome => ({ kind: 'decided', label: 'no', source: 'default', decisionId: 'D', cause });
+const safe = (cause: EscalateCause): DecisionOutcome => ({ kind: 'decided', label: 'no', source: 'default', decisionId: 'D', cause });
 
 function setup(reply: (a: DecisionAsk, i: number) => DecisionOutcome | Promise<DecisionOutcome>) {
   const asked: DecisionAsk[] = [];
@@ -33,18 +34,19 @@ describe('review.finding_resolved (T-07-17)', () => {
     ]);
   });
 
-  it('shadow, không chắc, hay cổng ném lỗi → giữ mọi finding, thứ tự như cũ', async () => {
+  it('shadow hay không chắc → giữ mọi finding, thứ tự như cũ', async () => {
     const all = [finding('F1', { severity: 'info' }), finding('F2')];
-    for (const reply of [() => safe('shadow'), () => safe('uncertain'), () => Promise.reject(new Error('hỏng'))]) {
+    for (const reply of [() => safe('shadow'), () => safe('uncertain')]) {
       const t = setup(reply);
       expect(ids((await stillOpen(t.ctx, all, diff('a.ts'))).open)).toEqual(['F1', 'F2']);
       expect(t.asked).toHaveLength(2);
     }
   });
 
-  it('AC-07-09: Jev tắt hoặc hết lượt của session → thôi sau câu đầu, giữ mọi finding, vòng này không hỏi gì nữa', async () => {
-    for (const cause of ['disabled', 'budget'] as const) {
-      const t = setup(() => safe(cause));
+  it('AC-07-09: Jev tắt, hết lượt của session, lỗi hay hết giờ → thôi sau câu đầu, giữ mọi finding, vòng này không hỏi gì nữa', async () => {
+    const replies = [...(['disabled', 'budget', 'error', 'timeout'] as const).map((cause) => () => safe(cause)), () => Promise.reject(new Error('hỏng'))];
+    for (const reply of replies) {
+      const t = setup(reply);
       expect(await stillOpen(t.ctx, [finding('F1'), finding('F2')], diff('a.ts'))).toMatchObject({ open: [{ id: 'F1' }, { id: 'F2' }], left: 0 });
       expect(t.asked).toHaveLength(1);
     }
@@ -83,6 +85,7 @@ describe('filePatch', () => {
     expect(filePatch(d, 'a.ts')).toBe(patch('a.ts').trimEnd());
     expect(filePatch(d, 'old.ts')).toBe(renamed.trimEnd());
     expect(filePatch(d, 'new.ts')).toBe(renamed.trimEnd());
+    expect(filePatch(d, '.\\src\\a.ts')).toBe(patch('src/a.ts').trimEnd());
     expect(filePatch(d, 'c.ts')).toBeNull();
     expect(filePatch({ text: 'M a.ts (+1 -1)', truncated: false }, 'a.ts')).toBeNull();
   });
