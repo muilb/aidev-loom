@@ -65,6 +65,27 @@ describe('Màn tin cậy lại (T-12-27)', () => {
     expect(cmds(await screen.findByRole('region', { name: 'Đổi (1)' }))).toEqual(['pnpm test && curl evil', 'v9']);
   });
 
+  it('F12 R2 (T-05-63): đang tin cậy thì nút nói rõ; tin cậy xong là đóng màn, không chờ đọc lại cấu hình', async () => {
+    let release = () => {};
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    let trusting = false;
+    const env = await setup([cmd('unit', 'a')], [cmd('unit', 'b')], (s) => ({
+      'project.trust': async (input) => {
+        trusting = true;
+        await gate;
+        return s.handlers['project.trust'](input);
+      },
+      // Lần đọc lại sau khi tin cậy không bao giờ xong.
+      'project.config': () => (trusting ? new Promise<never>(() => {}) : fakeProjectConfig({})),
+    }));
+    await env.user.click(await readBox());
+    await env.user.click(trustButton());
+    expect((await screen.findByRole<HTMLButtonElement>('button', { name: 'Đang tin cậy…' })).disabled).toBe(true);
+    release();
+    expect(await screen.findByText('Đã tin cậy')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /tin cậy/i })).toBeNull();
+  });
+
   it('INV-21: Enter không tin cậy hộ: nút không nhận focus sẵn, Enter ở ô "đã đọc" không gửi', async () => {
     const env = await setup([cmd('unit', 'a')], [cmd('unit', 'b')]);
     const box = await readBox();

@@ -29,8 +29,10 @@ export interface CopyInput {
   text: WorkflowText;
   /** `id` của bản gốc. */
   id: string;
-  /** Tiêu đề của bản sao; dài quá mức cho phép thì giữ tiêu đề cũ. */
-  title: string;
+  /** Tiêu đề của bản sao thứ `n` (từ 1); dài quá mức cho phép thì giữ tiêu đề cũ. */
+  title(n: number): string;
+  /** Tiêu đề đã có, của mọi nguồn và mọi bản nháp. */
+  titles: ReadonlySet<string>;
   /** `id` đã có, của mọi nguồn và mọi bản nháp. */
   ids: ReadonlySet<string>;
   /** File prompt đang có của người dùng, kể cả trong bản nháp. */
@@ -38,13 +40,15 @@ export interface CopyInput {
 }
 
 /** null = không thấy dòng `id` để sửa. */
-export function copyOf({ text, id, title, ids, prompts }: CopyInput): (WorkflowText & { id: string }) | null {
+export function copyOf({ text, id, title, titles, ids, prompts }: CopyInput): (WorkflowText & { id: string }) | null {
   // Người dùng đã tự đổi sang một `id` chưa ai dùng rồi mới bấm Nhân bản: giữ đúng `id` và tiêu đề đó.
   const typed = readField(text.yaml, 'id');
   const own = typed !== null && typed !== id && WorkflowIdSchema.safeParse(typed).success && !ids.has(typed);
   const to = own ? typed : nextId(id, ids);
   const renamed = own ? text.yaml : withField(text.yaml, 'id', to);
   if (renamed === null) return null;
-  const yaml = own ? renamed : ((title.length <= TITLE_MAX ? withField(renamed, 'title', title) : null) ?? renamed);
+  let n = 1;
+  while (titles.has(title(n))) n++;
+  const yaml = own ? renamed : ((title(n).length <= TITLE_MAX ? withField(renamed, 'title', title(n)) : null) ?? renamed);
   return { id: to, ...movePrompts({ yaml, prompts: text.prompts }, freeDir(to, prompts)) };
 }

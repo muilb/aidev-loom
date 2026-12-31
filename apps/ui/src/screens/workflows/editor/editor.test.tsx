@@ -123,6 +123,17 @@ describe('Danh sách "của tôi" (F05 R1)', () => {
 });
 
 describe('Nhân bản (F05 R2)', () => {
+  it('F05 R2 (T-05-63): nhân bản hai lần → hai bản khác cả tên', async () => {
+    const t = await open({ workflows: {}, chosen: { source: 'built-in', id: 'implement' } });
+    await article('Thực hiện một thay đổi');
+    await t.user.click(button('Nhân bản'));
+    await article('Thực hiện một thay đổi (bản của tôi)');
+    await t.user.click(screen.getByRole('button', { name: /^Thực hiện một thay đổi(?! \(bản)/ }));
+    await article('Thực hiện một thay đổi');
+    await t.user.click(button('Nhân bản'));
+    expect((await article('Thực hiện một thay đổi (bản của tôi 2)')).textContent).toContain('implement-3');
+  });
+
   it('AC-05-01, F05 R2: nhân bản implement → bản nháp mới, chưa ghi gì; thêm bước lint, Lưu → có trong danh sách và trong hộp Session mới', async () => {
     const t = await open({ workflows: {}, chosen: { source: 'built-in', id: 'implement' } });
     await article('Thực hiện một thay đổi');

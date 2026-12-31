@@ -70,6 +70,7 @@
     "duplicateFailed": "複製できませんでした（コード {{code}}）。",
     "duplicateNoId": "複製できませんでした。このファイルに id の行が見つかりません。",
     "copyTitle": "{{title}}（マイ）",
+    "copyTitleN": "{{title}}（マイ {{n}}）",
     "yaml": "YAML の内容",
     "loadFailed": "ワークフローの内容を開けません（{{code}}）。",
     "newHint": "これは下書きで、ファイルはまだ作成されていません。編集して「保存」を押すと使えるようになります。",

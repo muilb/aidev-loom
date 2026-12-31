@@ -37,13 +37,22 @@ const PROJECT_KEYS = ['projects.list', 'projects.health', 'session.tree'] as con
 const CONFIG_KEYS = ['project.trustInfo', 'project.config', 'roles.list', 'agents.resolve', 'memory.config'] as const;
 
 /**
+ * Xong khi danh sách project đã mới, phần còn lại đọc lại sau: `agents.resolve` có thể phải mở tiến trình của agent để đọc danh sách model,
+ * mất hàng chục giây ở máy chậm (T-05-63).
+ */
+const LIST_ONLY: ReadonlySet<CommandName> = new Set(['project.register', 'project.trust']);
+
+/**
  * Command làm thay đổi project → làm mới dữ liệu badge và màn tin cậy đang mở (commit cấu hình có thể đã đổi).
  * `project.fetch` lỗi cũng làm mới: engine ghi lần fetch lỗi để hiện "base có thể cũ" (F10 R1c).
  */
 export function useProjectCommand<N extends Extract<CommandName, `project.${string}`>>(name: N) {
   const engine = useEngine();
   const qc = useQueryClient();
-  const refresh = () => Promise.all([...PROJECT_KEYS, ...CONFIG_KEYS].map((k) => qc.invalidateQueries({ queryKey: [k] })));
+  const refresh = async () => {
+    const [list, ...rest] = [...PROJECT_KEYS, ...CONFIG_KEYS].map((k) => qc.invalidateQueries({ queryKey: [k] }));
+    await (LIST_ONLY.has(name) ? list : Promise.all([list, ...rest]));
+  };
   return useMutation({
     mutationFn: (input: ApiInput<N>) => engine.call(name, input),
     onSuccess: async () => {

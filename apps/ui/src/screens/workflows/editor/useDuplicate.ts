@@ -22,7 +22,7 @@ export interface DuplicateTarget {
 
 const NO_ID = 'no_id_line';
 
-/** Mọi `id` và file prompt đã có, đọc ngay lúc bấm: danh sách trên màn có thể cũ, và file hỏng cũng chiếm tên. `own`: bản nháp đang nhân bản. */
+/** Mọi `id`, tiêu đề và file prompt đã có, đọc ngay lúc bấm: danh sách trên màn có thể cũ, và file hỏng cũng chiếm tên. `own`: bản nháp đang nhân bản. */
 async function occupied(engine: EngineTransport, store: DraftStore, projectId: string | null, own: string | null) {
   const { items, skipped = [] } = await engine.call('workflow.list', { includeShadowed: true, ...(projectId === null ? {} : { projectId }) });
   const mine = items.filter((w) => w.source === 'user');
@@ -31,6 +31,7 @@ async function occupied(engine: EngineTransport, store: DraftStore, projectId: s
   const broken = skipped.filter((s) => s.source === 'user').map((s) => s.file.replace(/^.*\//, '').replace(/\.ya?ml$/i, ''));
   return {
     ids: new Set([...items.map((w) => w.id), ...broken, ...drafts.flatMap((d) => [d.id, (d.id === own ? null : readField(d.draft.yaml, 'id')) ?? d.id])]),
+    titles: new Set([...items.map((w) => w.title), ...drafts.flatMap((d) => readField(d.draft.yaml, 'title') ?? [])]),
     prompts: [...sources.flatMap((s) => s?.prompts ?? []), ...drafts.flatMap((d) => d.draft.prompts)].map((p) => p.path),
   };
 }
@@ -48,7 +49,7 @@ export function useDuplicate(onCopied: (id: string) => void) {
   const mutation = useMutation({
     mutationFn: async ({ id, source, title, projectId, text }: DuplicateTarget) => {
       const from = text ?? (await engine.call('workflow.source', { id, source, ...(source === 'project' && projectId !== null ? { projectId } : {}) }));
-      const copy = copyOf({ text: from, id, title: t('mine.copyTitle', { title }), ...(await occupied(engine, store, projectId, source === 'user' ? id : null)) });
+      const copy = copyOf({ text: from, id, title: (n) => (n === 1 ? t('mine.copyTitle', { title }) : t('mine.copyTitleN', { title, n })), ...(await occupied(engine, store, projectId, source === 'user' ? id : null)) });
       if (copy === null) throw new Error(NO_ID);
       const unconfirmed = source === 'user' && (text?.base === 'unconfirmed' || (text?.base !== 'confirmed' && text?.hash !== null && !(await isConfirmed(engine, id))));
       // `copyOf` giữ thứ tự prompt, chỉ đổi đường dẫn.
