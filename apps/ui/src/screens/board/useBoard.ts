@@ -7,6 +7,7 @@ import { reread } from '../../engine/reread.ts';
 import { useReturn } from '../../shell/useScreenReturn.ts';
 
 const STATUS_KEY = ['board.status', {}] as const;
+const MISSED = new Set(['board.status', 'board.get', 'board.drafts.get']);
 
 /**
  * Đọc lại mọi thứ dựng từ bảng; vắng `projectId` = mọi project. Có `cardId` thì bình luận và lịch sử chỉ đọc lại của thẻ đó. Nút của lệnh
@@ -79,6 +80,8 @@ function listen(engine: EngineTransport, qc: QueryClient): () => void {
     }
     for (const e of events) if (e.type === 'changed') void refreshBoard(qc, e.projectId, e.cardId);
   });
+  // Lúc không màn nào nghe thì tin đã trôi qua: bản đọc trước đó có thể cũ mà không ai biết.
+  void reread(qc, { predicate: ({ queryKey, state }) => state.data !== undefined && MISSED.has(String(queryKey[0])) });
   return () => (offPr(), offBoard());
 }
 
