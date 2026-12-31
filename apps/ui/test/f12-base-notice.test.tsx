@@ -1,11 +1,13 @@
 // @vitest-environment jsdom
 // T-12-69 (F12 R3): project thêm lúc remote không trả lời, sau đó remote cho biết branch mặc định khác → tab Tổng quan nhắc, người dùng chọn.
-import { ApiFailure, apiError } from '@aidev/contracts';
-import { cleanup, screen, waitFor, within } from '@testing-library/react';
+import { ApiFailure, apiError, type ApiOutput } from '@aidev/contracts';
+import { act, cleanup, screen, waitFor, within } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
 import { afterEach, describe, expect, it } from 'vitest';
 import type { FakeHandlers } from '../src/dev/fake-engine.ts';
 import { FAKE_PROJECT_IDS, createFakeProjects, defaultFakeProjects } from '../src/screens/projects/fake.ts';
+import { LIST_REREAD_MS } from '../src/screens/projects/hooks.ts';
+import { fakeNode } from '../src/screens/sessions/fake/tree.ts';
 import { renderInShell, seededSettings } from './f12-shell-harness.tsx';
 
 afterEach(cleanup);
@@ -17,7 +19,7 @@ async function setup(lng: 'vi' | 'ja' = 'vi', over: FakeHandlers = {}, suggested
   const name = lng === 'vi' ? 'Branch base mặc định' : '既定のベースブランチ';
   await screen.findByRole('textbox', { name: lng === 'vi' ? 'Tên hiển thị' : '表示名' });
   const sent = () => engine.calls.filter((c) => c.name === 'project.update' || c.name === 'project.fetch').map((c) => [c.name, c.input]);
-  return { sent, name, notice: () => screen.queryByRole('region', { name }), user: userEvent.setup() };
+  return { engine, sent, name, notice: () => screen.queryByRole('region', { name }), user: userEvent.setup() };
 }
 
 describe('nhắc khi branch mặc định của remote khác branch đang dùng', () => {
@@ -60,6 +62,27 @@ describe('nhắc khi branch mặc định của remote khác branch đang dùng'
     expect(await within(notice() as HTMLElement).findByText(/internal/)).toBeTruthy();
     expect(sent()).toHaveLength(1);
   });
+
+  it('remote trả lời sau lúc đã mở Tổng quan → tin kế tiếp về session của project làm hiện lời nhắc; tin của project khác thì không đọc lại', async () => {
+    let answered = false;
+    const late = createFakeProjects(defaultFakeProjects());
+    const list = late.handlers['projects.list'] as () => ApiOutput<'projects.list'>;
+    const read = () => {
+      const out = list();
+      return answered ? { items: out.items.map((i) => (i.project.id === WEB ? { ...i, project: { ...i.project, suggestedBase: 'trunk' } } : i)) } : out;
+    };
+    const { engine, notice } = await setup('vi', { ...late.handlers, 'projects.list': read }, null);
+    const reads = () => engine.calls.filter((c) => c.name === 'projects.list').length;
+    const news = (projectId: string) => act(() => engine.emit('sessions', [{ type: 'session_upsert', projectId, parentId: null, node: fakeNode(1) }]));
+    await waitFor(() => expect(engine.calls.some((c) => c.name === 'projects.health')).toBe(true));
+    answered = true;
+    const before = reads();
+    news(FAKE_PROJECT_IDS.api);
+    await new Promise((r) => setTimeout(r, 50));
+    expect([reads(), notice()]).toEqual([before, null]);
+    news(WEB);
+    await waitFor(() => expect(notice()).not.toBeNull(), { timeout: LIST_REREAD_MS + 2_000 });
+  }, 15_000);
 
   it('không có gì để nhắc thì không hiện; tiếng Nhật', async () => {
     const none = await setup('vi', {}, null);

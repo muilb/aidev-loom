@@ -3,7 +3,9 @@ import type { ApiErrorCode, ApiInput, CommandName, Project } from '@aidev/contra
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useCallback, useEffect } from 'react';
 import { useEngine } from '../../engine/EngineProvider.tsx';
+import { reread } from '../../engine/reread.ts';
 import { toApiError } from '../../engine/transport.ts';
+import { useCoalescedTopic } from '../../shell/status/useCoalescedTopic.ts';
 import { type DiskUsageLoad, type DiskUsageView, diskUsagePollMs, diskUsageView } from './disk-usage-model.ts';
 
 export function useProjects() {
@@ -99,6 +101,21 @@ export function useFreshProject(project: Project): { project: Project; health: H
     project: item === undefined ? project : { ...project, health: item.health, trust: item.trust },
     health: { reading: q.isFetching, readAt: item === undefined ? null : q.dataUpdatedAt, errorCode: q.isError ? toApiError(q.error).code : null },
   };
+}
+
+/** Tin về session tới dồn dập khi session đang chạy: đọc lại danh sách project không quá một lần mỗi chừng này. */
+export const LIST_REREAD_MS = 3_000;
+
+/**
+ * Engine hỏi branch mặc định của remote ngầm phía sau, sau khi tạo session (F12 R3, T-12-69), và không báo riêng khi có câu trả lời. Nên khi
+ * chi tiết project đang mở thì đọc lại danh sách: lúc mở, và mỗi khi session của project này có tin mới. Đã có lời nhắc thì thôi.
+ */
+export function useLateBaseNotice({ id, suggestedBase }: Project): void {
+  const qc = useQueryClient();
+  const news = useCoalescedTopic('sessions', 0, (n: number, e) => (e.projectId === id ? n + 1 : n), LIST_REREAD_MS);
+  useEffect(() => {
+    if (suggestedBase === undefined) void reread(qc, ['projects.list']);
+  }, [qc, id, news, suggestedBase === undefined]);
 }
 
 /**

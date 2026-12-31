@@ -45,7 +45,7 @@ export function commit(root: string, files: Files): string {
 
 export type Reply = { ok: boolean; output?: never; error?: ApiError };
 /** Xen vào lệnh git của engine: chạy trước lệnh; ném = lệnh đó lỗi. */
-type Hook = (args: readonly string[]) => unknown;
+type Hook = (args: readonly string[], signal?: Parameters<ReturnType<typeof createProcessRunner>['run']>[0]['signal']) => unknown;
 
 interface Ctl {
   run?: Hook;
@@ -65,7 +65,7 @@ export function engineGit(home: string, ctl: Ctl) {
     async run(req) {
       const args = req.args.slice(req.args.indexOf('core.useReplaceRefs=false') + 1);
       ctl.ran?.push(args.join(' '));
-      await ctl.run?.(args);
+      await ctl.run?.(args, req.signal);
       return real.run(req);
     },
   };
