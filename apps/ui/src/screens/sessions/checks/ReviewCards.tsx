@@ -1,11 +1,12 @@
 // Một lần chạy bước `review` ở tab Kiểm tra (F07 §5, T-07-13): dòng "Ngữ cảnh" và mỗi reviewer một thẻ: agent, kết luận, bảng finding lọc
 // theo mức. Bấm vị trí → mở diff tại dòng đó. Tên file, lời finding là chữ của repo hay agent: hiện như dữ liệu.
-import { SessionFailReasonSchema, type FindingSeverity, type ReviewerView, type ReviewFindingView, type ReviewRunView, type ReviewUnseen, type SelfReportView, type SessionDetail } from '@aidev/contracts';
+import { SessionFailReasonSchema, type FindingSeverity, type ReviewerView, type ReviewFindingView, type ReviewRunView, type SelfReportView, type SessionDetail } from '@aidev/contracts';
 import { useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { intlLocale, isLanguage } from '../../../i18n/i18n.ts';
 import { visibleCode, visibleName } from '../common/visibleText.ts';
 import { CopyText } from '../../../components/CopyText.tsx';
+import { Counts, Unseen } from '../../pr-review/Summary.tsx';
 import { copyable, reviewMarkdown } from '../../pr-review/markdown.ts';
 import { requirementFirst, severitiesOf } from './model.ts';
 
@@ -92,14 +93,6 @@ function Findings({ findings, diff }: { findings: readonly ReviewFindingView[]; 
   );
 }
 
-/** Session bắt đầu từ PR: ghi số nhận xét theo mức, không kết luận thay người review (F10 R20). */
-function Counts({ findings }: { findings: readonly ReviewFindingView[] }) {
-  const { t } = useTranslation('f10');
-  if (findings.length === 0) return <span className="ck-meta">{t('result.none')}</span>;
-  const parts = severitiesOf(findings).map((s) => t('result.count', { count: findings.filter((f) => f.severity === s).length, severity: t(`f03:checks.severity.${s}`) }));
-  return <span className="ck-meta">{parts.join(' · ')}</span>;
-}
-
 function ReviewerCard({ r, n, diff, pr }: { r: ReviewerView; n: number; diff: OpenDiff; pr: boolean }) {
   const { t } = useTranslation('f03');
   const title = useId();
@@ -136,23 +129,6 @@ function Context({ items }: { items: NonNullable<ReviewRunView['output']>['conte
             <span className="ck-meta">{t(c.inlined ? 'checks.review.context.chars' : 'checks.review.context.pathOnly', { chars: nf.format(c.chars) })}</span>
           </li>
         ))}
-      </ul>
-    </details>
-  );
-}
-
-/** Diff không vừa prompt (F07 R1, F10 R20): nói rõ AI có thể chưa xem hết bao nhiêu file, và là file nào. */
-function Unseen({ unseen, text }: { unseen: ReviewUnseen; text: string }) {
-  const { t } = useTranslation('f10');
-  const rest = unseen.count - unseen.files.length;
-  return (
-    <details className="ck-context">
-      <summary>{text}</summary>
-      <ul>
-        {unseen.files.map((f, i) => (
-          <li key={i}><code><bdi>{visibleName(f)}</bdi></code></li>
-        ))}
-        {rest > 0 && <li>{t('result.unseenMore', { count: rest })}</li>}
       </ul>
     </details>
   );
