@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 // T-12-69 (F12 R3): project thêm lúc remote không trả lời, sau đó remote cho biết branch mặc định khác → tab Tổng quan nhắc, người dùng chọn.
-import { ApiFailure, apiError, type ApiOutput } from '@aidev/contracts';
-import { act, cleanup, screen, waitFor, within } from '@testing-library/react';
+import { ApiFailure, apiError, type ApiOutput, type Project } from '@aidev/contracts';
+import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
 import { afterEach, describe, expect, it } from 'vitest';
 import type { FakeHandlers } from '../src/dev/fake-engine.ts';
@@ -63,26 +63,64 @@ describe('nhắc khi branch mặc định của remote khác branch đang dùng'
     expect(sent()).toHaveLength(1);
   });
 
-  it('remote trả lời sau lúc đã mở Tổng quan → tin kế tiếp về session của project làm hiện lời nhắc; tin của project khác thì không đọc lại', async () => {
-    let answered = false;
-    const late = createFakeProjects(defaultFakeProjects());
-    const list = late.handlers['projects.list'] as () => ApiOutput<'projects.list'>;
-    const read = () => {
-      const out = list();
-      return answered ? { items: out.items.map((i) => (i.project.id === WEB ? { ...i, project: { ...i.project, suggestedBase: 'trunk' } } : i)) } : out;
-    };
-    const { engine, notice } = await setup('vi', { ...late.handlers, 'projects.list': read }, null);
-    const reads = () => engine.calls.filter((c) => c.name === 'projects.list').length;
-    const news = (projectId: string) => act(() => engine.emit('sessions', [{ type: 'session_upsert', projectId, parentId: null, node: fakeNode(1) }]));
+  /** Danh sách của engine mà test đổi được, và số lần app đọc nó. */
+  async function late(first: Partial<Project>) {
+    let web = first;
+    const store = createFakeProjects(defaultFakeProjects());
+    const list = store.handlers['projects.list'] as () => ApiOutput<'projects.list'>;
+    const read = () => ({ items: list().items.map((i) => (i.project.id === WEB ? { ...i, project: { ...i.project, ...web } } : i)) });
+    const view = await setup('vi', { ...store.handlers, 'projects.list': read }, null);
+    const { engine } = view;
     await waitFor(() => expect(engine.calls.some((c) => c.name === 'projects.health')).toBe(true));
-    answered = true;
-    const before = reads();
+    await pause();
+    const start = engine.calls.length;
+    return {
+      ...view,
+      reads: () => engine.calls.slice(start).filter((c) => c.name === 'projects.list').length,
+      answer: () => void (web = { suggestedBase: 'trunk' }),
+      news: (projectId: string = WEB) => act(() => engine.emit('sessions', [{ type: 'session_upsert', projectId, parentId: null, node: fakeNode(1) }])),
+    };
+  }
+  const pause = (ms = 100) => act(() => new Promise((r) => setTimeout(r, ms)));
+
+  it('remote trả lời sau lúc đã mở Tổng quan → tin kế tiếp về session của project làm hiện lời nhắc, rồi thôi đọc; tin của project khác thì không đọc', async () => {
+    const { notice, reads, answer, news } = await late({ baseUnconfirmed: true });
+    answer();
     news(FAKE_PROJECT_IDS.api);
-    await new Promise((r) => setTimeout(r, 50));
-    expect([reads(), notice()]).toEqual([before, null]);
-    news(WEB);
-    await waitFor(() => expect(notice()).not.toBeNull(), { timeout: LIST_REREAD_MS + 2_000 });
+    await pause();
+    expect([reads(), notice()]).toEqual([0, null]);
+    await pause(LIST_REREAD_MS);
+    news();
+    await waitFor(() => expect(notice()).not.toBeNull());
+    await pause(LIST_REREAD_MS);
+    news();
+    await pause();
+    expect(reads()).toBe(1);
   }, 15_000);
+
+  it('đang ở màn khác thì tin về session không làm đọc danh sách; quay lại thì đọc đúng một lần', async () => {
+    const { notice, reads, answer, news } = await late({ baseUnconfirmed: true });
+    fireEvent.keyDown(window, { key: '1', ctrlKey: true });
+    await waitFor(() => expect(screen.queryByRole('textbox', { name: 'Tên hiển thị' })).toBeNull());
+    const before = reads();
+    answer();
+    news();
+    await pause(LIST_REREAD_MS + 100);
+    news();
+    await pause();
+    expect(reads()).toBe(before);
+    fireEvent.keyDown(window, { key: '3', ctrlKey: true });
+    await waitFor(() => expect(notice()).not.toBeNull());
+    await pause(LIST_REREAD_MS);
+    expect(reads()).toBe(before + 1);
+  }, 15_000);
+
+  it('project không chờ hỏi lại thì tin về session không làm đọc danh sách', async () => {
+    const { reads, news } = await late({});
+    news();
+    await pause();
+    expect(reads()).toBe(0);
+  });
 
   it('không có gì để nhắc thì không hiện; tiếng Nhật', async () => {
     const none = await setup('vi', {}, null);

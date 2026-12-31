@@ -100,16 +100,18 @@ describe('service-project — project.register (F12 R1)', () => {
 
     it('origin trả lời branch khác → nhắc, không tự đổi, chỉ hỏi một lần; chọn đổi thì hết nhắc và ghi Audit', async () => {
       const p = await add();
-      expect(p.suggestedBase).toBeUndefined();
+      expect([p.suggestedBase, p.baseUnconfirmed]).toEqual([undefined, true]);
       repo.fetchOk = false;
       await expect(env.call('project.fetch', { projectId: p.id })).rejects.toMatchObject({ error: { reason: 'fetch_failed' } });
       expect([repo.asked, (await listed())?.suggestedBase]).toEqual([1, undefined]);
+      expect((await listed())?.baseUnconfirmed).toBe(true);
 
       repo.fetchOk = true;
       repo.fetches = [];
       repo.add(ROOT, { remoteDefaultBranch: 'trunk' });
       const fetched = (await env.call('project.fetch', { projectId: p.id })).project;
       expect(fetched).toMatchObject({ baseBranch: 'dev', suggestedBase: 'trunk' });
+      expect(fetched).not.toHaveProperty('baseUnconfirmed');
       await env.call('project.fetch', { projectId: p.id });
       expect([repo.asked, repo.fetches.map((f) => f.branch)]).toEqual([2, ['dev', 'dev']]);
       // Sửa tên hay cấu hình không phải là đã chọn branch.
