@@ -2,9 +2,9 @@
 // - LOC từng package (không tính test) ≤ trần trong `PACKAGE_LOC_BUDGETS` (quy tắc ADR-013 §4, bảng trần ADR-014 §4:
 //   lõi `kernel` 8 000, `guard` 1 200 và `event-log` 800 theo ADR-038, `service-memory` 3 000 theo ADR-016, `service-memory-retrieval` 2 400 theo ADR-018,
 //   `service-board` 1 600 và `service-board-claims` 600 theo ADR-026, `service-station-link` 1 000 theo ADR-023, `service-board-take` 500 theo ADR-024, `service-board-plan` 500 theo ADR-031, `service-board-drafts` 400 theo ADR-033, `service-pr-feedback` 600 và `service-pr-fix` 400 theo ADR-030, `service-review` 400 và `service-findings` 800 theo ADR-027, `service-views` 1 000 và `service-session-views` 800 theo ADR-035, `station-board` 1 200 và `apps/station` 1 600 theo ADR-025). Thư mục dưới `packages/services/` chưa có trần → fail; đạt 90 % trần → cảnh báo (không fail).
-// - Bundle renderer (JS + CSS trong `apps/ui/dist`) ≤ 2,25 MiB (01 §3.2, ADR-028). Khi `apps/ui` có `vite.config.ts`,
+// - Bundle renderer (JS + CSS trong `apps/ui/dist`) ≤ 2,5 MiB, trong đó phần nạp lúc mở app ≤ 1,5 MiB (01 §3.2, ADR-039). Khi `apps/ui` có `vite.config.ts`,
 //   cổng tự chạy `vite build` trước khi đo (T-16-03) để CI luôn đo bản mới; `--no-build` đo bản đã có.
-//   In thêm phần nạp lúc mở app (T-05-64); chưa có trần cho số này.
+//   Phần được phép nạp sau khai ở `lib/opening-size.ts` (T-05-64).
 // Giới hạn từng file / hàm / step / component do ESLint `max-lines` ép.
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
@@ -78,8 +78,10 @@ export const PACKAGE_LOC_BUDGETS: Readonly<Record<string, number>> = {
 export const SERVICES_DIR = 'packages/services';
 /** Đạt tỉ lệ này của trần → cảnh báo để phiên điều phối đưa vào plan kế tiếp (ADR-013 §4; lõi: 7 200, ADR-038). */
 export const LOC_WARN_PERCENT = 90;
-/** ADR-028. Không nâng khi chưa có ADR. */
-export const RENDERER_BUNDLE_BUDGET = 2.25 * 1024 * 1024;
+/** Tổng JS + CSS (ADR-039). Không nâng khi chưa có ADR. */
+export const RENDERER_BUNDLE_BUDGET = 2.5 * 1024 * 1024;
+/** Phần người dùng phải chờ lúc mở app (ADR-039). Không nâng khi chưa có ADR. */
+export const RENDERER_OPENING_BUDGET = 1.5 * 1024 * 1024;
 const CODE = /\.(ts|tsx)$/;
 
 export interface PackageLoc {
@@ -157,6 +159,9 @@ export function measure(root: string): SizeReport {
       rendererOpening = openingSize(dist);
     } catch (e) {
       errors.push((e as Error).message);
+    }
+    if (rendererOpening && rendererOpening.bytes > RENDERER_OPENING_BUDGET) {
+      errors.push(`Nạp lúc mở app ${rendererOpening.bytes} B > ${RENDERER_OPENING_BUDGET} B (nặng nhất: ${rendererOpening.screen}; ADR-039 — phần nào nạp sau được thì đưa vào import động)`);
     }
     if (rendererBundleBytes > RENDERER_BUNDLE_BUDGET) {
       errors.push(`Bundle renderer ${rendererBundleBytes} B > ${RENDERER_BUNDLE_BUDGET} B`);
