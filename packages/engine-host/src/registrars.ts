@@ -21,7 +21,7 @@ import { type LayeredCatalog, registerWorkflowCatalogHandlers, type WorkflowSour
 import { registerWorkflowDryRunHandlers } from '@aidev/service-workflow-dry-run';
 import { workflowKit } from '@aidev/service-workflow-kit';
 import { type PreviewPorts, registerWorkflowLibraryHandlers, registerWorkflowPreviewHandler, registerWorkflowStoreHandlers } from '@aidev/service-workflow-library';
-import { attachmentCleanup } from '@aidev/service-attachments';
+import { attachmentCleanup, type Drafts } from '@aidev/service-attachments';
 import { registerAttachments } from './attachments.ts';
 import { anchorFileReader } from './audit.ts';
 import type { ReworkPort } from '@aidev/service-board';
@@ -48,6 +48,7 @@ import { gitMemoryPorts } from './memory-tree.ts';
 import { registerMemoryWithEval } from './memory-eval.ts';
 import { engineCatalog } from './project-workflows.ts';
 import { prFeedbackRegistrar } from './pr-feedback.ts';
+import { prReader, prReviewRegistrar } from './pr-review.ts';
 import { prHeadsInUse } from './pr-heads.ts';
 import { sessionDiffDeps } from './session-diff.ts';
 import { openedPrompts } from './workflow-opened.ts';
@@ -185,7 +186,10 @@ export function handlerRegistrars(deps: RegistrarDeps): readonly HandlerRegistra
     })
     : (r) => registerProjectHandlers(r, { checkRoles: implementerChainCheck(r.services) });
   const tree = treeRegistrar(git, dispatch, homeRoot);
-  const attachments: HandlerRegistrar[] = homeRoot ? [(r) => registerAttachments(r, { home: homeRoot, onError: onError ?? (() => {}), onClose: deps.onClose })] : [];
+  let drafts: Drafts | null = null;
+  const attachments: HandlerRegistrar[] = homeRoot ? [(r) => registerAttachments(r, { home: homeRoot, onError: onError ?? (() => {}), onClose: deps.onClose, onDrafts: (d) => (drafts = d) })] : [];
+  // Bắt đầu session từ một PR (F10 R17–R20, T-10-58): cần git và kho bản nháp; đứng sau `attachments` trong danh sách.
+  const prReview: HandlerRegistrar[] = git ? [(r) => drafts && prReviewRegistrar({ pr: prReader({ git: git.git, gh: git.gh ?? undefined, db: r.services.db }), drafts })(r)] : [];
   // `project.diskUsage` (F12 R3d, T-12-32): đo nền dưới `<AIDEV_HOME>`; vắng → không đăng ký (`unsupported`).
   const diskUsage: HandlerRegistrar[] = homeRoot ? [(r) => registerDiskUsageHandler(r, { home: homeRoot, onError, onClose: deps.onClose })] : [];
   let boardEdited = (): void => undefined;
@@ -234,7 +238,7 @@ export function handlerRegistrars(deps: RegistrarDeps): readonly HandlerRegistra
     ...(deps.decisions ? [deps.decisions] : []),
     ...(deps.guardTest ? [deps.guardTest] : []),
     ...(deps.stationKey ? [boardRegistrar({ key: deps.stationKey, dispatch, onEdited: (f) => (boardEdited = f), onStopAll: () => void stops++, rework: () => rework, onClose: deps.onClose, onError })] : []),
-    ...prFeedback,
+    ...prFeedback, ...prReview,
     // audit đứng cuối (test audit-wiring lấy registrar cuối).
     auditRegistrar(deps),
   ];
