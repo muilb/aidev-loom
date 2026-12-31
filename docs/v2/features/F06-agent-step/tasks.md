@@ -85,3 +85,4 @@ Bốn task theo thứ tự. T-06-63 độc lập với T-06-61, T-06-62. Làm sa
 | T-06-65 | Lỗi còn mở của chính bước vào prompt (R20), `ref` trong khuôn `findings`: dùng lại câu truy vấn và cách nối `ref` của bước `review`, không viết bản thứ hai; sửa file mẫu và câu về `round` ở `huong-dan-buoc-soat.md`. Không migration. Chờ Owner duyệt đặc tả | AC-06-55…59, INV-18 | T-06-62, T-06-63 | 2 | done (#1079, #1117) |
 | T-06-66 | **Claude tự nén giữa bước thì không mất đề bài**: giữ lại yêu cầu, ý chấp nhận và vấn đề đang sửa; phần giữ lại đi qua bộ lọc chữ và có trần độ dài | R5 | — | 2 | doing (#1207) |
 | T-06-67 | Màn session với Claude: nút đăng nhập khi mất đăng nhập, phần trăm cache, số token trên vạch nén | AC-06-21, AC-06-24, AC-06-26 | — | 1 | doing (chờ trần dung lượng #1138) |
+| T-06-68 | Xoá session thì dọn cả file phiên của lượt lỗi hay bị dừng; chỉ xoá file do app tự tạo, không đụng file phiên người dùng tạo ngoài app | — | T-06-05 | 2 | doing |

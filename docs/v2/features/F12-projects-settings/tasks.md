@@ -113,4 +113,4 @@ Làm theo thứ tự. Không thêm loại bước, không thêm migration: nội
 | T-12-76 | Cửa sổ trắng thì tự tải lại, trắng tiếp ngay thì hỏi; hộp Session mới lỗi thì báo trước chữ nào sẽ mất | — | T-12-72 | — | cloud | 2 | doing (D2) |
 | T-12-63 | Project không có remote: Tổng quan đọc cấu hình ở branch trên máy, có nút "Đọc lại", thấy ngay chỗ cần tin cậy lại | F12 R3, R22 | — | — | cloud | 1 | doing (chờ trần dung lượng #1138) |
 | T-12-77 | File xung đột vượt 500 thì vẫn đếm đủ ở thẻ duyệt, mô tả PR và thông tin git của session | F10 R5b | — | — | cloud | 1 | doing (chờ trần dung lượng #1138) |
-| T-12-78 | **Tách gói `service-project`** khi có việc đụng tới: đã 1 521 / 1 600 dòng. Tách theo phần việc, không nén chữ, không nâng trần | ADR-014 §4 | — | — | cloud | 1 | todo |
+| T-12-78 | **Tách gói `service-project`** khi có việc đụng tới: đang 1 521 / 1 600 dòng, ghép đủ các phần đang chờ là 1 592. Tách phần chốt branch base và namespace (`workspace-precheck.ts`, `pr-pin.ts`) thành gói riêng; chỉ dời chỗ, không nén chữ, không nâng trần | ADR-014 §4 | — | — | cloud | 1 | todo |
