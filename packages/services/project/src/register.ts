@@ -90,6 +90,7 @@ export async function registerProject(
     trustedWorkflowFiles: [],
     removedAt: null,
     baseUnconfirmed: info.remote !== null && !info.remoteReachable,
+    baseAskSlow: false,
     suggestedBase: null,
     fetchFailedAt,
     configHealth: null,

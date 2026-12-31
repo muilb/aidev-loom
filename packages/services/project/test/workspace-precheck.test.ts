@@ -193,6 +193,15 @@ describe('service-project — tiền kiểm workspace khi tạo session (T-10-08
     expect(store.get(id)?.meta.baseBranch).toBe('main');
   });
 
+  it('T-12-69: fetch được mà hỏi branch mặc định luôn quá hạn → chỉ session đầu phải chờ, các session sau không hỏi; "Fetch lại" vẫn hỏi', async () => {
+    const { gate, repo, store, id } = await setup({ remoteReachable: false });
+    const create = async () => (await gate.prepare({ projectId: id, workflow: wf(AGENT), writes: false })).blocked;
+    expect([await create(), await create(), await create(), repo.asked]).toEqual([null, null, null, 1]);
+    repo.add(A, { remoteDefaultBranch: 'trunk' });
+    await env.call('project.fetch', { projectId: id });
+    expect([repo.asked, store.get(id)?.meta.suggestedBase]).toEqual([2, 'trunk']);
+  });
+
   it('AC-10-46 (F10 R18): bắt đầu từ PR → base là điểm rẽ của PR, mọi file .aidev/ đọc ở branch base của project; submodule, LFS của PR không tính', async () => {
     const { gate, cfg, ws, id, project } = await setup();
     ws.state.remote.set('main', NEW);

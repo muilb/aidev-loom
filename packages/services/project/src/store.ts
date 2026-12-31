@@ -39,6 +39,8 @@ export interface ProjectMeta {
   removedAt: number | null;
   /** Project thêm lúc `origin` không trả lời nên `baseBranch` là đoán; còn `true` thì lần nối được tới sẽ hỏi lại (T-12-69). */
   baseUnconfirmed: boolean;
+  /** Fetch được mà hỏi branch mặc định thì quá hạn: tạo session không hỏi nữa, chỉ "Fetch lại" mới hỏi (T-12-69). */
+  baseAskSlow: boolean;
   /** Branch mặc định `origin` trả lời lúc hỏi lại, khác `baseBranch`; người dùng chọn đổi hay giữ thì về null. */
   suggestedBase: string | null;
   /** Lần fetch base lỗi gần nhất, xoá khi fetch lại được (F10 R1c): khác null → badge "base có thể cũ" (R22). */
@@ -59,7 +61,7 @@ export interface ProjectRow {
 
 const EMPTY_META: ProjectMeta = {
   remote: null, baseBranch: null, lastFetchAt: null, fetchedBase: null, identity: null, trustedCommandsHash: null, currentCommandsHash: null,
-  trustedCommands: [], currentCommands: [], configSha: null, currentTeamGuards: [], trustedTeamGuards: [], teamUnreadable: null, trustedWorkflowFiles: [], removedAt: null, baseUnconfirmed: false, suggestedBase: null, fetchFailedAt: null, configHealth: null,
+  trustedCommands: [], currentCommands: [], configSha: null, currentTeamGuards: [], trustedTeamGuards: [], teamUnreadable: null, trustedWorkflowFiles: [], removedAt: null, baseUnconfirmed: false, baseAskSlow: false, suggestedBase: null, fetchFailedAt: null, configHealth: null,
   settings: DEFAULT_PROJECT_SETTINGS,
 };
 

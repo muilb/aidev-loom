@@ -5,8 +5,8 @@ const { remote, baseBranch, identity, lastFetchAt, name, createdAt } = ProjectSc
 const NAME_MAX = 200;
 
 /** Khoá của `meta` có mặt trong `Project`. `settings` đã được đọc từng khoá theo khuôn của nó. */
-export function fitMeta<T extends Partial<Pick<Project, 'remote' | 'baseBranch' | 'identity' | 'lastFetchAt'>>>(meta: T): T {
-  const keep = { remote, baseBranch, identity, lastFetchAt };
+export function fitMeta<T extends Partial<Pick<Project, 'remote' | 'baseBranch' | 'identity' | 'lastFetchAt'> & { suggestedBase: string | null }>>(meta: T): T {
+  const keep = { remote, baseBranch, identity, lastFetchAt, suggestedBase: baseBranch };
   const bad = Object.entries(keep).filter(([k, schema]) => k in meta && !schema.safeParse(meta[k as keyof typeof keep]).success);
   return bad.length === 0 ? meta : { ...meta, ...Object.fromEntries(bad.map(([k]) => [k, null])) };
 }
