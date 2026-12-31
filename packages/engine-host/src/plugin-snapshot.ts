@@ -5,7 +5,7 @@
 import { randomUUID } from 'node:crypto';
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import { type GitClient, RepoObjectError, configCommitOf, readTreeFiles } from '@aidev/adapter-git';
+import { type GitClient, RepoObjectError, configCommitOf, readLinkedFileAt, readTreeFiles } from '@aidev/adapter-git';
 import { agentSteps, ApiFailure, type SlashCall, apiError, workflowSlashCalls } from '@aidev/contracts';
 import { assertWorkflowCommands, commandName, type PromptTextOf, type TeamFile, workflowNeedsPlugin, type WorkflowPlugin, workflowTeamFiles } from '@aidev/service-workflow-catalog';
 import { type SessionPlugin, type SnapshotScope, type SnapshotSlot, type SnapshotSources, sensitiveName, type WorkflowEntry } from '@aidev/kernel';
@@ -189,11 +189,25 @@ export interface PluginSlotDeps {
 }
 
 class TooLarge extends Error {}
-/** Có bước cần `CLAUDE.md` hoặc skill của nhóm mà không đọc được (T-07-30); khác với repo không có file. */
-class TeamUnreadable extends Error {}
+/** Có bước cần `CLAUDE.md` hoặc skill của nhóm mà không đọc được (T-07-30); khác với repo không có file. `lostBase`: branch base không còn, project không có remote để fetch lại. */
+class TeamUnreadable extends Error {
+  readonly lostBase: string | null;
+  constructor(message: string, lostBase: string | null = null) {
+    super(message);
+    this.lostBase = lostBase;
+  }
+}
 
 /** `raw`: byte ở commit theo đường dẫn trong repo, trước khi làm sạch. */
 export interface PluginRead { snapshot: PluginSnapshot; changes: PluginChange[]; raw: ReadonlyMap<string, Uint8Array> }
+
+const RULES = 'CLAUDE.md';
+
+/** `CLAUDE.md` là symlink tới file khác trong repo, như `AGENTS.md`: nội dung file đó ở cùng commit (F07 R1d). Đích ra ngoài repo hay có tên nhạy cảm → null. */
+async function linkedRules(git: GitClient, root: string, sha: string): Promise<Uint8Array | null> {
+  const to = await readLinkedFileAt(git, root, sha, RULES, PLUGIN_LIMITS.maxMarkdownBytes);
+  return to === null || to.path.split('/').some((s) => sensitiveName(s) !== null) ? null : to.data;
+}
 
 /** Đọc `.claude/` và CLAUDE.md (hoặc chỉ những phần `only` chọn) ở một commit, lọc và làm sạch, không ghi gì; null = không có gì để chép. */
 async function readAt(git: GitClient, root: string, sha: string, only: (prefix: string) => boolean = () => true): Promise<PluginRead | null> {
@@ -209,9 +223,11 @@ async function readAt(git: GitClient, root: string, sha: string, only: (prefix: 
       const big = t.files.find((f) => f.path.toLowerCase().endsWith('.md') && f.data.length > maxMarkdownBytes);
       if (big) throw new TooLarge(`${big.path} ${big.data.length} byte (trần mỗi file .md ${maxMarkdownBytes} byte)`);
       found = t.files.length + t.skipped.length;
-      for (const s of t.skipped) changes.push({ file: s.path, line: 0, kind: 'file_dropped', detail: s.kind });
-      for (const f of t.files) raw.set(f.path, f.data);
-      return safeEntries(t.files, changes);
+      const linked = t.skipped.some((s) => s.path === RULES && s.kind === 'symlink') ? await linkedRules(git, r, at) : null;
+      const files = linked === null ? t.files : [...t.files, { path: RULES, data: linked }];
+      for (const s of t.skipped) if (linked === null || s.path !== RULES) changes.push({ file: s.path, line: 0, kind: 'file_dropped', detail: s.kind });
+      for (const f of files) raw.set(f.path, f.data);
+      return safeEntries(files, changes);
     },
   });
   const s = await reader.snapshot(root, sha);
@@ -222,7 +238,7 @@ const COMMANDS = '.claude/commands/';
 
 /** Không đọc được commit cấu hình: báo lỗi khi có bước cần phần của nhóm; repo chưa có commit nào thì chưa có gì để đọc. */
 async function teamMayBeAbsent(git: GitClient, project: TeamProjectRef, team: readonly TeamFile[]): Promise<null> {
-  if (team.length > 0 && (await configCommitOf(git, project.path, 'HEAD')) !== null) throw new TeamUnreadable(`không có ${configRef(project)} ở máy này`);
+  if (team.length > 0 && (await configCommitOf(git, project.path, 'HEAD')) !== null) throw new TeamUnreadable(`không có ${configRef(project)} ở máy này`, project.remote === null ? project.baseBranch : null);
   return null;
 }
 
@@ -260,7 +276,7 @@ const pluginMessage = (err: unknown): string =>
   `Không dựng được plugin snapshot từ .claude/ và CLAUDE.md của repo: ${err instanceof Error ? err.message : String(err)}`.slice(0, 2000);
 const pluginFailure = (err: unknown): ApiFailure =>
   err instanceof TeamUnreadable
-    ? new ApiFailure(apiError('validation_failed', `Không đọc được quy tắc hoặc skill của nhóm: ${err.message}`, { reason: 'team_rules_unreadable' }))
+    ? new ApiFailure(apiError('validation_failed', `Không đọc được quy tắc hoặc skill của nhóm: ${err.message}`, { reason: 'team_rules_unreadable', ...(err.lostBase !== null && { details: { lostBase: err.lostBase } }) }))
     : new ApiFailure(apiError('validation_failed', pluginMessage(err), { reason: err instanceof TooLarge ? 'plugin_too_large' : 'plugin_failed' }));
 
 const entriesOf = (s: PluginSnapshot | undefined): Pick<WorkflowPlugin, 'name' | 'commands' | 'skills'> => ({ name: PLUGIN_NAME, ...pluginEntries(s?.files.map((f) => f.path) ?? []) });
