@@ -3,7 +3,10 @@
 import { memo, useId, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { UnscopedBadge } from '../../../components/UnscopedBadge.tsx';
+import { groupDigits } from '../../../components/count-format.ts';
 import { tKey } from '../../../i18n/keys.ts';
+import { useShell } from '../../../shell/context.tsx';
+import { openFrom } from '../../../shell/open-from.ts';
 import { formatToolInput, type ToolRow, type ToolStatus, type TranscriptRow } from './model.ts';
 import { PartialRow } from './PartialRow.tsx';
 import { SafeMarkdown } from './SafeMarkdown.tsx';
@@ -16,6 +19,20 @@ const STATUS_LABEL: Record<ToolStatus, string> = {
   failed: tKey('f03:transcript.tool.status.failed'),
   blocked: tKey('f03:transcript.tool.status.blocked'),
 };
+
+/** Provider chưa đăng nhập (AC-06-21): Settings › Agent có cách đăng nhập; app không tự chạy lệnh đăng nhập. */
+function AuthError({ provider }: { provider: string }) {
+  const { t } = useTranslation('f03');
+  const shell = useShell();
+  return (
+    <p className="tr-error">
+      {t('transcript.auth.text', { provider })}{' '}
+      <button type="button" className="sh-btn" onClick={() => openFrom(shell, 'settings', 'agent', { kind: 'provider', id: provider })}>
+        {t('transcript.auth.open', { provider })}
+      </button>
+    </p>
+  );
+}
 
 function ToolCall({ row }: { row: ToolRow }) {
   const { t } = useTranslation('f03');
@@ -55,7 +72,8 @@ function ToolCall({ row }: { row: ToolRow }) {
 
 /** `extra`: phần gắn dưới dòng mở lượt (dòng Memory của tab Hội thoại, F03 R14); khung chat không dùng. */
 export const TranscriptRowView = memo(function TranscriptRowView({ row, extra }: { row: TranscriptRow; extra?: ReactNode }) {
-  const { t } = useTranslation('f03');
+  const { t, i18n } = useTranslation('f03');
+  const tokens = (n: number) => groupDigits(String(n), i18n.language);
   switch (row.kind) {
     case 'user':
       return <UserRow text={row.text} attachments={row.attachments} />;
@@ -64,6 +82,7 @@ export const TranscriptRowView = memo(function TranscriptRowView({ row, extra }:
         <>
           <p className="tr-turn">
             {t('transcript.turn', { provider: row.agent.provider, model: row.agent.model, turn: row.turn })}
+            {row.input && row.input.tokens > 0 && ` · ${t('transcript.cached', { percent: Math.floor((100 * row.input.cached) / row.input.tokens) })}`}
             {row.unscoped && <UnscopedBadge />}
           </p>
           {extra}
@@ -76,10 +95,11 @@ export const TranscriptRowView = memo(function TranscriptRowView({ row, extra }:
     case 'tool':
       return <ToolCall row={row} />;
     case 'compacted':
-      return <p className="tr-note">{t('transcript.compacted')}</p>;
+      return <p className="tr-note">{row.to === undefined ? t('transcript.compacted') : t('transcript.compactedTo', { from: tokens(row.from), to: tokens(row.to) })}</p>;
     case 'stopped':
       return <p className="tr-note">{t('transcript.stopped')}</p>;
     case 'error':
+      if (row.code === 'auth' && row.provider !== undefined) return <AuthError provider={row.provider} />;
       return (
         <p className="tr-error">
           {t('transcript.error', { code: row.code })}

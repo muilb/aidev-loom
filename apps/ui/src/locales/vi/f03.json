@@ -15,6 +15,12 @@
     "loadOlder": "Tải tin cũ hơn",
     "loadFailed": "Không tải được hội thoại ({{code}}).",
     "compacted": "Ngữ cảnh của agent đã được nén.",
+    "compactedTo": "Đã nén từ {{from}} xuống {{to}} token.",
+    "cached": "cache {{percent}}%",
+    "auth": {
+      "text": "{{provider}} chưa đăng nhập.",
+      "open": "Đăng nhập {{provider}}"
+    },
     "stopped": "Đã dừng lượt.",
     "error": "Lượt agent gặp lỗi ({{code}}).",
     "partial": {
