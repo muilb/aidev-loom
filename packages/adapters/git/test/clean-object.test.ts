@@ -345,7 +345,7 @@ describe('cleanTree: file mang cờ skip-worktree không xem được trên đĩ
         denied = true;
       }
       // Windows và root bỏ qua quyền thư mục: không dựng được ca này.
-      if (!denied) return ctx.skip();
+      if (!denied) return ctx.skip('máy này không chặn được bằng quyền thư mục');
       const err = await cleanTree(git, req).catch((e: unknown) => e);
       expect(err).toMatchObject({ reason: 'dirty_tree' });
       expect((err as Error).message).toContain('skip-worktree');

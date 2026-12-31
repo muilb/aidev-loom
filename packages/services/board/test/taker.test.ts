@@ -90,6 +90,15 @@ it('AC-17-02: ba thẻ đã nhận → chạy lần lượt theo thứ tự trê
   expect(t.errors).toEqual([]);
 });
 
+it('AC-17-45, R13: session sửa theo góp ý đang chạy không chiếm chỗ; máy vẫn lấy thẻ và chỉ đếm một việc', async () => {
+  const t = await setup({ [LOCAL]: [card(1, { ...READY, position: 1 }), card(2, { ...READY, position: 2 })] }, { level: 0 });
+  // Session sửa tách từ session của thẻ nhưng không giữ thẻ nào: không có dòng ở `board_link` (F17 R23c).
+  t.env.db.exec("INSERT INTO sessions (id, seq, parent_id, workflow_snapshot, title, params_json, state, created_at, updated_at) VALUES ('sửa', 100, NULL, 'h', '', '{}', 'running', 0, 0)");
+  t.set({ level: 1 });
+  expect(await t.again()).toEqual([{ reason: 'sessions_full', value: 1 }]);
+  expect(t.started()).toEqual([id(1)]);
+});
+
 it('cho chạy hai việc cùng lúc → lấy hai thẻ trong một lượt; project xếp theo mã trên trạm, không theo máy', async () => {
   const t = await setup({ [LOCAL]: [card(1, READY)], [OTHER]: [card(2, READY), card(3, READY)] }, { maxSessions: 2 });
   expect(t.started()).toEqual([id(2), id(3)]);
