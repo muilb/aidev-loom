@@ -42,7 +42,7 @@ describe('workflow built-in của repo lúc nạp (T-05-10, 02 §3.8)', () => {
     const files = yamlWorkflowSource(DIR, (e) => said.push(String(e)), []).builtIns();
     const cat = loadCatalog(files, (f, r) => said.push(`${f}: ${r}`), (f, m) => said.push(`${f}: ${m}`));
     expect(said).toEqual([]);
-    expect([...cat.keys()]).toEqual(['chat', 'implement', 'implement-review']);
+    expect([...cat.keys()]).toEqual(['chat', 'implement', 'implement-review', 'review-pr']);
     expect(files.map((f) => f.file).sort()).toEqual(fs.readdirSync(DIR).filter((n) => /\.ya?ml$/i.test(n)).sort());
     expect(files.map((f) => f.bytes)).toEqual(files.map((f) => fs.statSync(path.join(DIR, f.file)).size));
     expect([...cat.values()].filter((e) => e.workflow.policy !== undefined)).toEqual([]);
@@ -165,7 +165,7 @@ describe('workflows/implement.yaml (T-06-35, 02 §3.1)', () => {
   });
 
   it('T-06-36: implement hiện lại (engine nối prompt_file built-in): có trong workflow.list với cấu hình mặc định', async () => {
-    expect(HIDDEN_BUILTIN_WORKFLOWS).toEqual([]);
+    expect(HIDDEN_BUILTIN_WORKFLOWS).toEqual(['review-pr.yaml']);
     expect(yamlWorkflowSource(DIR, () => {}).builtIns().map((f) => f.file)).toContain('implement.yaml');
     const errors: unknown[] = [];
     const engine = startEngine({ aidevHome: tempHome(), keyring: RING, dbFile: ':memory:', onError: (e) => errors.push(e) });
