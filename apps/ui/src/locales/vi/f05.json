@@ -515,5 +515,22 @@
       "shape": "Bản nháp không đúng khuôn.",
       "field": "Mục \"{{field}}\" thiếu, sai hoặc không có trong khuôn."
     }
+  },
+  "aiEdit": {
+    "ask": "Nhờ AI sửa",
+    "askHint": "Mở chat mới của project, đính kèm sẵn workflow này. Nói điều cần đổi rồi bấm \"Soạn workflow\".",
+    "askDirty": "Lưu hoặc bỏ phần đang sửa rồi mới nhờ AI sửa được.",
+    "about": "Đây là bản sửa của workflow đang lưu. Bản đang lưu chưa đổi gì.",
+    "compare": "So với bản đang lưu",
+    "openNew": "Mở thành workflow mới",
+    "accept": "Nhận và mở trong ô soạn",
+    "compareTitle": "So bản AI sửa với bản đang lưu",
+    "legend": "Dòng có dấu − là của bản đang lưu, dòng có dấu + là của bản AI sửa. Nhận rồi vẫn chưa ghi gì cho tới khi bạn bấm Lưu.",
+    "only": {
+      "disk": "File này chỉ có ở bản đang lưu, bản AI sửa không dùng nữa.",
+      "mine": "File này chỉ có ở bản AI sửa."
+    },
+    "busy": "Workflow này đang có phần sửa dở trong ô soạn. Lưu hoặc bỏ phần đó rồi nhận bản của AI.",
+    "changed": "Bản đang lưu vừa đổi, nên chưa nhận được. Hãy so sánh lại."
   }
 }

@@ -6,6 +6,7 @@
 //   "Chạy lại" (F01 R8, F03 R1): open(rerunOptions(await engine.call('session.get', { sessionId })));
 import { prSourceFileName, type ApiError, type AttachmentRef, type Params, type SessionDetail } from '@aidev/contracts';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import type { Prefilled } from '../../components/attachments/index.ts';
 import type { Draft } from './draft.ts';
 import { useDraftCleanup } from './useDraftCleanup.ts';
 import { CHAT_WORKFLOW_ID } from './model.ts';
@@ -21,8 +22,8 @@ export interface OpenNewSessionOptions {
   request?: string;
   /** Điền sẵn form tham số của `workflowId` ("Chạy lại"); tham số workflow không còn khai báo thì bỏ. */
   params?: Params;
-  /** Đính kèm chép sẵn vào ô yêu cầu ("Chạy lại", F18 R20). */
-  attachments?: readonly AttachmentRef[];
+  /** Đính kèm có sẵn trong ô yêu cầu: chép từ session cũ ("Chạy lại", F18 R20), hay file app soạn ("Nhờ AI sửa", F05 R12). */
+  attachments?: readonly Prefilled[];
   /** File của chat để chọn, mặc định chưa chọn ("Chạy workflow từ chat", F18 R20). */
   chatFiles?: readonly AttachmentRef[];
   /** Mở sẵn với một PR đang mở (F02 R7b, F10 R17). */

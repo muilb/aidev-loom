@@ -9,6 +9,7 @@ import { WorkflowFullText } from '../editor/WorkflowFullText.tsx';
 import { readField } from '../editor/yaml-text.ts';
 import { StepsTable } from '../StepsPreview.tsx';
 import { AllowedBox } from './AllowedBox.tsx';
+import { DraftBar } from './DraftBar.tsx';
 import { DraftRun } from './DraftRun.tsx';
 import type { OpenDraft } from './useOpenDraft.ts';
 import { useDraftReview, type AiDraft, type DraftReviewState } from './useDraftReview.ts';
@@ -105,24 +106,7 @@ export function DraftReview({ projectId, draft, canSend, opened, onFix, onClose 
         </h3>
         <WorkflowFullText text={draft} />
       </section>
-      {opened.error !== null && (
-        <p className="sh-error-line" role="alert">
-          {t('aiDraft.openFailed', { code: toApiError(opened.error).code })}
-        </p>
-      )}
-      <div className="wf-draft-bar">
-        <button type="button" className="sh-btn" onClick={onClose}>
-          {t('aiDraft.back')}
-        </button>
-        <button type="button" className="sh-btn sh-btn-primary" disabled={opened.opening || !review.canOpen} aria-describedby={closed ? 'wf-draft-closed' : undefined} onClick={() => opened.open(draft)}>
-          {t('aiDraft.open')}
-        </button>
-        {closed && (
-          <p id="wf-draft-closed" className="sh-hint">
-            {t('aiDraft.cannotOpen')}
-          </p>
-        )}
-      </div>
+      <DraftBar draft={draft} canOpen={review.canOpen} closed={closed} opened={opened} onClose={onClose} />
     </section>
   );
 }
