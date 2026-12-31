@@ -16,6 +16,7 @@ import { BoardColumns } from './BoardColumns.tsx';
 import { BoardSidebar } from './BoardSidebar.tsx';
 import { ConnectGuide } from './ConnectGuide.tsx';
 import { ConnectionBand } from './ConnectionBand.tsx';
+import { TableDrafts } from './drafts/TableDrafts.tsx';
 import { PlanView } from './plan/PlanView.tsx';
 import { RunButtons, WaitLine } from './RunBar.tsx';
 import { SprintButton } from './SprintButton.tsx';
@@ -80,12 +81,13 @@ function BoardView({ projectId, data: { board, local }, connected }: { projectId
           <button type="button" className="sh-btn sh-btn-primary bd-add" disabled={!connected} onClick={() => open(NEW_CARD)}>
             {t('form.add')}
           </button>
-          <AddMenu projectId={projectId} />
+          <AddMenu projectId={projectId} button={buttons.table} onTable={() => openPage('table')} />
         </div>,
         head,
       )}
       {page === 'accept' && <AcceptView projectId={projectId} board={board} readOnly={!connected} onClose={closePage} />}
       {page === 'plan' && <PlanView projectId={projectId} board={board} local={local} me={me} offline={!connected} onClose={closePage} />}
+      {page === 'table' && <TableDrafts projectId={projectId} members={board.members} onClose={closePage} />}
       {page === null && (
       <div className={isOpen ? 'bd-body bd-body-open' : 'bd-body'} onKeyDown={onKeyDown}>
         <div className="bd-main">
