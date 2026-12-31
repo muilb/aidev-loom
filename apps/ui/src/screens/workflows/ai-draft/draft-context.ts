@@ -8,7 +8,7 @@ export interface KitChat {
   projectId: string;
   /** Chat đang rảnh, nhận tin mới. */
   canSend: boolean;
-  /** Tên các file đã đính kèm trong chat. */
+  /** Tên các file đã đính kèm trong chat, theo thứ tự gửi. */
   attached: readonly string[];
   /** Ghép tin rồi gửi; ném lỗi engine khi không ghép hay không gửi được. */
   send(text: () => Promise<string>, attachments?: readonly Attachment[]): Promise<void>;

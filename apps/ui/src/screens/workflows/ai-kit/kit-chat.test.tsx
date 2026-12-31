@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 // T-05-54: nhờ AI đọc kit trong chat (F05 R14; AC-05-30, AC-05-31, AC-05-33): hộp chọn kit, danh sách trong câu trả lời, soạn từng mục.
-import { type ApiInput, type ApiOutput, type Attachment, type Id, kitListMessage, type RepoSource, splitDraftMessage, type TranscriptEntry, WORKFLOW_KIT_FENCE, workflowJsonSchemas } from '@aidev/contracts';
+import { ApiFailure, apiError, type ApiInput, type ApiOutput, type Attachment, type Id, kitListMessage, type RepoSource, splitDraftMessage, type TranscriptEntry, WORKFLOW_KIT_FENCE, workflowJsonSchemas } from '@aidev/contracts';
 import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { createFakeEngine } from '../../../dev/fake-engine.ts';
@@ -60,6 +60,16 @@ async function openDialog(): Promise<HTMLElement> {
 }
 const submit = () => screen.getByRole<HTMLButtonElement>('button', { name: 'Gửi cho AI' });
 
+const files = (n: number, chars = 10) => Array.from({ length: n }, (_, i) => new File(['x'.repeat(chars)], `kit-${i}.md`, { type: 'text/markdown' }));
+async function attach(list: File[]): Promise<HTMLElement> {
+  const dialog = await openDialog();
+  fireEvent.click(within(dialog).getByRole('radio', { name: 'Ngoài repo' }));
+  const input = dialog.querySelector<HTMLInputElement>('input[type=file]');
+  if (!input) throw new Error('không có ô chọn file');
+  fireEvent.change(input, { target: { files: list } });
+  return dialog;
+}
+
 describe('hộp "Nhờ AI đọc kit" (T-05-54)', () => {
   it('nhóm theo thư mục, giữ thứ tự engine trả về; mọi skill chung một nhóm, file ở gốc repo nằm nhóm riêng', () => {
     expect(groupByFolder([...REPO, source('.claude/skills/a/SKILL.md', 'skill'), source('.claude/skills/b/SKILL.md', 'skill'), source('README.md')]).map((g) => [g.dir, g.files.length])).toEqual([['.claude/commands', 2], ['docs', 1], ['.claude/skills', 2], ['', 1]]);
@@ -106,16 +116,6 @@ describe('hộp "Nhờ AI đọc kit" (T-05-54)', () => {
     await within(dialog).findByText('Đã chọn 1 file.');
     expect(sent(engine)).toEqual([]);
   });
-
-  const files = (n: number, chars = 10) => Array.from({ length: n }, (_, i) => new File(['x'.repeat(chars)], `kit-${i}.md`, { type: 'text/markdown' }));
-  async function attach(list: File[]): Promise<HTMLElement> {
-    const dialog = await openDialog();
-    fireEvent.click(within(dialog).getByRole('radio', { name: 'Ngoài repo' }));
-    const input = dialog.querySelector<HTMLInputElement>('input[type=file]');
-    if (!input) throw new Error('không có ô chọn file');
-    fireEvent.change(input, { target: { files: list } });
-    return dialog;
-  }
 
   it.each([
     ['6 file', files(6), /6 file chữ/],
@@ -200,6 +200,38 @@ describe('danh sách workflow của kit trong hội thoại (T-05-54)', () => {
     await screen.findByText('Danh sách có mục sai. Lý do ghi ở từng mục.');
     const items = within(screen.getByRole('group', { name: 'Workflow nên có' })).getAllByRole('listitem');
     within(items[11] as HTMLElement).getByText('Mục 12 dựa vào file không có thật: bia-11.md.');
+  });
+
+  it('hai kit ngoài repo gửi ở hai tin: file trùng tên được đánh số tiếp, và số đó chỉ đúng file lúc kiểm', async () => {
+    const attachments = [9, 10].map((n) => ({ id: fakeId(n, '01T'), name: n === 9 ? 'SKILL.md' : 'khac.md', bytes: 10, kind: 'text' as const, state: 'kept' as const }));
+    const { engine } = setup({ over: { attachments } });
+    await attach([new File(['x'], 'SKILL.md', { type: 'text/markdown' })]);
+    await waitFor(() => expect(submit().disabled).toBe(false));
+    fireEvent.click(submit());
+    await waitFor(() => expect(sent(engine)).toHaveLength(1));
+    const second = sent(engine)[0]?.text ?? '';
+    expect(splitDraftMessage(second)?.attachment).toContain('<data source="kit">\nSKILL.md (2)\n</data>');
+    cleanup();
+    const after = [...attachments, { ...attachments[0], id: fakeId(11, '01T') }] as typeof attachments;
+    setup({ entries: talk([ask, reply([entry('a1', { files: ['SKILL.md'] })])], [second, reply([entry('b1', { files: ['SKILL.md (2)'] }), entry('c1', { files: ['SKILL.md (3)'] })])]), over: { attachments: after } });
+    await screen.findByText('Mục 2 dựa vào file không có thật: SKILL.md (3).');
+    expect((await button('Soạn Bản b1')).disabled).toBe(false);
+  });
+
+  it('gửi lỗi → báo lỗi ở đúng mục và mở khoá danh sách, bấm lại thì gửi được', async () => {
+    const { engine } = setup({ entries: talk([ask, reply(LIST)]) });
+    engine.handle('input.submit', () => {
+      throw new ApiFailure(apiError('internal', 'x'));
+    });
+    const [first, second] = [await button('Soạn Bản a1'), await button('Soạn Bản b1')];
+    await waitFor(() => expect(first.disabled).toBe(false));
+    fireEvent.click(first);
+    await screen.findByRole('alert');
+    expect([first.textContent, first.disabled, second.disabled]).toEqual(['Soạn', false, false]);
+    engine.handle('input.submit', () => ({ session }));
+    fireEvent.click(first);
+    await waitFor(() => expect(sent(engine)).toHaveLength(2));
+    await waitFor(() => expect(screen.queryByRole('alert')).toBeNull());
   });
 
   it('file có `&` trong tên, hai file đính kèm trùng tên: AI chép đúng tên app đưa thì soạn được', async () => {

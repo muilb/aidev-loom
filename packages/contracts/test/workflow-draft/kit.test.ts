@@ -1,6 +1,6 @@
 // T-05-54: tin nhờ AI đọc kit và danh sách workflow trong câu trả lời (F05 R14, AC-05-30, AC-05-31).
 import { describe, expect, it } from 'vitest';
-import { kitListMessage, type KitListMessageInput, MAX_REQUEST_CHARS, readKitList, splitDraftMessage, WORKFLOW_KIT_FENCE, WORKFLOW_KIT_LIST_LIMITS } from '../../src/index.ts';
+import { attachedNames, kitListMessage, type KitListMessageInput, MAX_REQUEST_CHARS, readKitList, splitDraftMessage, WORKFLOW_KIT_FENCE, WORKFLOW_KIT_LIST_LIMITS } from '../../src/index.ts';
 
 const file = (path: string): Extract<KitListMessageInput['kit'], { from: 'repo' }>['files'][number] => ({ path, kind: 'doc', bytes: 2_000, uses: [] });
 const message = (kit: KitListMessageInput['kit'], workflows: KitListMessageInput['workflows'] = []) => kitListMessage({ text: 'Đọc kit này', kit, workflows });
@@ -21,7 +21,7 @@ describe('tin nhờ AI đọc kit', () => {
   });
 
   it('file đính kèm trùng tên thì thêm số theo thứ tự, để AI chỉ đúng file', () => {
-    expect(parts(message({ from: 'attached', names: ['SKILL.md', 'a & b.md', 'SKILL.md'] }))?.attachment).toContain('<data source="kit">\nSKILL.md\na &amp; b.md\nSKILL.md (2)\n</data>');
+    expect(parts(message({ from: 'attached', names: attachedNames(['SKILL.md', 'a & b.md', 'SKILL.md']) }))?.attachment).toContain('<data source="kit">\nSKILL.md\na &amp; b.md\nSKILL.md (2)\n</data>');
   });
 
   it('AC-05-31: 60 file thì đủ cả 60, chỗ thiếu lấy từ danh sách workflow đang có; đường dẫn quá dài thì báo quá trần chứ không cắt', () => {
