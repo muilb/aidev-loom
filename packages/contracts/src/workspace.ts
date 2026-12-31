@@ -5,6 +5,7 @@ import { z } from 'zod';
 import { CommitShaSchema } from './api/trust.ts';
 import { PrUrlInputSchema } from './board/card.ts';
 import { type AbortSignalLike, IdSchema } from './common.ts';
+import { EventOmittedSchema } from './event-payloads.ts';
 import { utf8Bytes } from './memory.ts';
 import type { Workspace } from './process.ts';
 import { GitConfigSnapshotSchema, GitDirSchema } from './git-config-snapshot.ts';
@@ -158,12 +159,14 @@ export const pinStartSha = (pin: Pick<WorkspacePin, 'baseSha' | 'fromPr'>): stri
 
 /**
  * Base đã tiến so với `baseSha` (R5b): số commit mới và file xung đột theo `merge-tree`. Adapter cắt danh sách
- * file xung đột ở {@link BASE_CONFLICT_FILES_MAX} file đầu (cùng giới hạn cho payload `base_conflict.files`).
+ * file xung đột ở {@link BASE_CONFLICT_FILES_MAX} file đầu (cùng giới hạn cho payload `base_conflict.files`); `omitted` là số file
+ * ngoài phần đó (T-12-77, bản ghi cũ không có).
  */
 export const BASE_CONFLICT_FILES_MAX = 500;
 export const BaseStatusSchema = z.strictObject({
   aheadBy: z.number().int().positive(),
   conflicts: z.array(z.string().min(1)).max(BASE_CONFLICT_FILES_MAX),
+  omitted: EventOmittedSchema.optional(),
 });
 export type BaseStatus = z.infer<typeof BaseStatusSchema>;
 
@@ -269,10 +272,15 @@ export type PrCreatedPayload = z.infer<typeof PrCreatedPayloadSchema>;
 export const PrUpdatedPayloadSchema = z.strictObject({ url: PrUrlInputSchema, branch: AidevBranchSchema, sha: CommitShaSchema, bodyUpdated: z.boolean() });
 /** Người dùng giao góp ý (R14): không có chữ của góp ý hay tên người viết. */
 export const PrFeedbackGivenPayloadSchema = z.strictObject({ prUrl: PrUrlInputSchema, sessionId: IdSchema, count: z.number().int().nonnegative(), newPr: z.boolean() });
-/** `base_conflict {aheadBy, files}` (R5b, F13 R1); `files` là 500 file đầu do adapter cắt ({@link BASE_CONFLICT_FILES_MAX}). */
+/**
+ * `base_conflict {aheadBy, files, omitted?}` (R5b, F13 R1): `files` là các file đầu còn vừa event, `omitted` là số file xung đột không ghi,
+ * gồm cả phần adapter đã bỏ ngoài {@link BASE_CONFLICT_FILES_MAX} file đầu (T-12-77). Event ghi trước T-12-77 có thể đã bị cắt mà
+ * không có `omitted`. Danh sách adapter đưa nằm ở output của bước (`baseStatus`).
+ */
 export const BaseConflictPayloadSchema = z.strictObject({
   aheadBy: z.number().int().positive(),
   files: z.array(z.string().min(1)).min(1).max(BASE_CONFLICT_FILES_MAX),
+  omitted: EventOmittedSchema.optional(),
 });
 export type BaseConflictPayload = z.infer<typeof BaseConflictPayloadSchema>;
 
