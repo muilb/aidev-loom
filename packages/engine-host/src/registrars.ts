@@ -48,7 +48,7 @@ import { gitMemoryPorts } from './memory-tree.ts';
 import { registerMemoryWithEval } from './memory-eval.ts';
 import { engineCatalog } from './project-workflows.ts';
 import { prFeedbackRegistrar } from './pr-feedback.ts';
-import { prReader, prReviewRegistrar } from './pr-review.ts';
+import { prReviewRegistrar } from './pr-review.ts';
 import { prHeadsInUse } from './pr-heads.ts';
 import { sessionDiffDeps } from './session-diff.ts';
 import { openedPrompts } from './workflow-opened.ts';
@@ -188,8 +188,8 @@ export function handlerRegistrars(deps: RegistrarDeps): readonly HandlerRegistra
   const tree = treeRegistrar(git, dispatch, homeRoot);
   let drafts: Drafts | null = null;
   const attachments: HandlerRegistrar[] = homeRoot ? [(r) => registerAttachments(r, { home: homeRoot, onError: onError ?? (() => {}), onClose: deps.onClose, onDrafts: (d) => (drafts = d) })] : [];
-  // Bắt đầu session từ một PR (F10 R17–R20, T-10-58): cần git và kho bản nháp; đứng sau `attachments` trong danh sách.
-  const prReview: HandlerRegistrar[] = git ? [(r) => drafts && prReviewRegistrar({ pr: prReader({ git: git.git, gh: git.gh ?? undefined, db: r.services.db }), drafts })(r)] : [];
+  // Bắt đầu session từ một PR (F10 R17–R23, T-10-58, T-10-64): cần git và kho bản nháp; đứng sau `attachments` trong danh sách.
+  const prReview: HandlerRegistrar[] = git ? [(r) => drafts && prReviewRegistrar({ git: git.git, gh: git.gh ?? undefined, drafts })(r)] : [];
   // `project.diskUsage` (F12 R3d, T-12-32): đo nền dưới `<AIDEV_HOME>`; vắng → không đăng ký (`unsupported`).
   const diskUsage: HandlerRegistrar[] = homeRoot ? [(r) => registerDiskUsageHandler(r, { home: homeRoot, onError, onClose: deps.onClose })] : [];
   let boardEdited = (): void => undefined;
