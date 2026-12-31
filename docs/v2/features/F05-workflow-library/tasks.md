@@ -60,3 +60,32 @@ Trạng thái: **approved** (Owner duyệt khi gộp plan, 2026-12-30). Plan: [�
 
 **Thứ tự.** T-05-18 làm đầu tiên vì T-07-01 của F07 chờ; T-05-17 chạy song song được. T-05-27 chỉ chờ điểm 1 và 2 nên làm sớm để biết editor chạy được trên bản đóng gói. T-05-34 làm
 ngay sau T-05-19 để catalog có chỗ trống sớm. Sau T-05-20, các task T-05-21, 22, 23 và 26 làm song song. Phần giao diện từ T-05-28 trở đi xếp theo thứ tự, vì cùng sửa một màn.
+
+## 4. Task soạn workflow bằng AI và nhập kit
+
+Trạng thái: **chờ Owner duyệt khi gộp PR [#849](https://github.com/muilb/aidev-loom/pull/849)**. Lý do chọn: [bản phân tích](../../../plans/phase3/ai-tao-workflow.md). Mỗi task một PR dưới 400 dòng; T-05-60 gồm 1 đến 2 PR.
+
+| Task | Mô tả | File chạm chính | AC / INV | Phụ thuộc | Đích | Mức | Trạng thái |
+|---|---|---|---|---|---|---|---|
+| T-05-42 | **Đo với AI thật trước khi viết giao diện**, trên 3 repo, dán phần kèm bằng tay: bao nhiêu bản đạt ngay, tốn bao nhiêu token, prompt có dùng được không, câu trả lời dài có bị ngắt giữa khối không. Kết quả xấu thì sửa đặc tả trước rồi mới làm tiếp. Tốn token của tài khoản thật: **cần Owner đồng ý trước khi chạy** | `docs/plans/phase3/` | — | — | main | 0 | todo |
+| T-05-43 | **Khai báo**: khuôn khối, phần kèm, đọc khối, luật riêng cho bản AI viết | `contracts/src/workflow-draft/` | AC-05-21, AC-05-22 (khai báo) | T-05-42 | main | 2 | todo |
+| T-05-44 | **Gom phần đọc khối và ghép phần kèm** của "Soạn thẻ" và gợi ý sprint vào một chỗ; không đổi hành vi | `contracts/src/board/`, `apps/ui` | F04 R11 (giữ nguyên) | T-05-42 | int | 1 | todo |
+| T-05-45 | **Nút "Soạn workflow"** trong chat, khối trong hội thoại, "Nhờ AI sửa lỗi" | `apps/ui/src/screens/sessions/` | AC-04-18 | T-05-43, T-05-44 | int | 1 | todo |
+| T-05-46 | **Màn xem nháp**: lỗi, kết quả chạy thử, khung "được phép", toàn văn prompt | `apps/ui` | AC-05-21, AC-05-22 | T-05-45 | int | 1 | todo |
+| T-05-47 | **Mở trong editor**: chọn tên không trùng, chuyển bản nháp sang cửa sổ chính, xác nhận ở lần lưu đầu | `apps/ui/src/screens/workflows/` | AC-05-23 | T-05-46 | int | 1 | todo |
+| T-05-48 | **Lối vào ở màn Workflows và E2E bản đóng gói** | `apps/ui`, `apps/desktop/e2e/` | AC-04-18, AC-05-23 | T-05-47 | int | 1 | todo |
+| T-05-49 | **Mục lục của repo**: lệnh, skill, tài liệu; quét script, file mẫu, agent con, hook mà lệnh dựa vào | gói mới (kèm ADR), `engine-host` | AC-05-24 (engine) | T-05-43 | int | 2 | todo |
+| T-05-50 | **Bảng đối chiếu và kết luận**: khuôn, phần app kiểm bảng, màn hình, mục "Chưa dùng tới" | `contracts`, `apps/ui` | AC-05-24 | T-05-46, T-05-49 | int | 1 | todo |
+| T-05-51 | **Khai báo phần kit**: `workflow.kitCheck`, `workflow.kitImport`, khuôn danh sách workflow | `contracts/src/api/` | AC-05-25, AC-05-30 (khai báo) | — | main | 2 | todo |
+| T-05-52 | **Kit YAML, phần engine**: kiểm cả bộ, dùng lại phần dò của T-05-21; thêm dò prompt, `/lệnh`, skill; chép kèm đổi tên; dùng chung prompt giống hệt; báo khi vượt 500 workflow | `workflow-library/src/kit.ts`, `engine-host` | AC-05-25 đến AC-05-29 (engine), INV-21 | T-05-51 | int | 2 | todo |
+| T-05-53 | **Kit YAML, màn hình** "Nhập kit": bảng kiểm, chọn dòng, đổi tên; xác nhận khi Lưu một bản chưa xác nhận | `apps/ui/src/screens/workflows/` | AC-05-25, AC-05-26, AC-05-27 | T-05-52 | int | 1 | todo |
+| T-05-54 | **Kit qua AI, danh sách workflow**: phần kèm, đọc và kiểm danh sách, trần 60 file và ô chọn nhóm cho kit trong repo, trần F18 cho kit ngoài repo | `contracts`, `apps/ui` | AC-05-30, AC-05-31, AC-05-33 | T-05-50, T-05-51 | int | 1 | todo |
+| T-05-55 | **Kit qua AI, nhớ trạng thái**: bảng, mã băm nội dung kit, dọn cùng chat | gói của T-05-49, migration | AC-05-32 (engine) | T-05-54 | int | 3 | todo |
+| T-05-56 | **Kit qua AI, soạn lần lượt**: trạng thái từng mục, làm tiếp, báo kit đã đổi | `apps/ui` | AC-05-30, AC-05-32 | T-05-55 | int | 1 | todo |
+| T-05-57 | **E2E bản đóng gói cho kit** và kịch bản kit trong `.aidev/workflows/` | `apps/desktop/e2e/`, `engine-host/test/` | AC-05-26, AC-05-29 | T-05-53, T-05-56 | int | 1 | todo |
+| T-05-58 | **Thử với quy trình và kit thật** | `docs/plans/phase3/` | — | T-05-50, T-05-56 | main | 0 | todo |
+| T-05-59 | **Báo những file workflow đang bị bỏ mà không nói** (lỗi có sẵn, không chờ đặc tả này): `.yml` trong `.aidev/workflows/`; phần dư khi quá 500 workflow | `adapters/git/src/config-read.ts`, `workflow-catalog` | F05 R1 | — | int | 1 | todo |
+| T-05-60 | *(ngay sau bản đầu)* **Sửa workflow đã lưu bằng lời**, qua đính kèm file chữ và màn so sánh | `apps/ui` | AC-05-34 | T-05-48, T-18-11 | int | 1 | todo |
+
+**Thứ tự.** T-05-42 làm đầu tiên, vì câu trả lời bị ngắt giữa khối thì phải đổi khuôn. T-05-51 đến T-05-53 (kit YAML) không cần AI nên chạy song song được với T-05-43 đến T-05-48. T-05-49, 50 là phần nhập quy trình có sẵn; T-05-54 đến T-05-56 làm ngay sau đó.
+T-05-59 là việc riêng, làm sau buổi demo. Đọc Word và Excel để đợt 2, chia task sau.
