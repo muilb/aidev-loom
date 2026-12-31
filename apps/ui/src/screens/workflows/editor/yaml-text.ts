@@ -24,6 +24,8 @@ const MORE = { block: /^(?:(?:\r?\n[ \t]*)*\r?\n[ \t]+[^\s][^\r\n]*)*/, plain: /
 const sizeOf = (re: RegExp, text: string) => re.exec(text)?.[0].length ?? 0;
 /** Neo (`&ten`) và thẻ kiểu (`!!str`) đứng trước giá trị: không phải giá trị, thay giá trị thì giữ lại. */
 const PROPS = /^(?:[&!][^\s]*(?:[ \t]+|(?=\r?\n|$)))+/;
+/** Từ chỗ đang đứng xuống tới giá trị trong ngoặc viết ở dòng dưới (T-05-63). */
+const DOWN = /^(?:\r?\n[ \t]*)*\r?\n[ \t]+(?:[&!][^\s]*[ \t]+)*(?=["'])/;
 
 /** Các dòng của một đoạn nối bằng một dấu cách, như YAML; có dòng trống hay chú thích thì không đọc. */
 function folded(lines: string): string | null {
@@ -45,7 +47,8 @@ function find(yaml: string, key: TopField): Found | null {
   const m = new RegExp(`^(?:\\uFEFF)?(?:"${key}"|'${key}'|${key})[ \\t]*:(?:[ \\t]+|(?=\\r?$))`, 'm').exec(yaml);
   if (!m) return null;
   const start = m.index + m[0].length;
-  const from = start + sizeOf(PROPS, yaml.slice(start));
+  const after = start + sizeOf(PROPS, yaml.slice(start));
+  const from = after + sizeOf(DOWN, yaml.slice(after));
   const rest = yaml.slice(from);
   const quoted = QUOTED.exec(rest)?.[0];
   if (quoted !== undefined) return { from, to: from + quoted.length, value: unquote(quoted) };

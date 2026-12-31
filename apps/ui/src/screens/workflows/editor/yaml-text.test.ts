@@ -34,6 +34,16 @@ describe('Đọc và thay một trường ở cấp ngoài cùng', () => {
     ] as const;
     for (const [yaml, out] of cases) expect([readField(yaml, 'id'), withField(yaml, 'id', 'b1')]).toEqual(['implement', out]);
     expect(readField('title: Sửa lỗi\n  kho\nid: a1\n', 'title')).toBe('Sửa lỗi kho');
+  });
+
+  it('T-05-63: giá trị trong ngoặc viết ở dòng dưới: đọc không kèm ngoặc, thay đúng chỗ đó', () => {
+    const cases = [
+      ['id:\n  "implement"\ntitle: a\n', 'id:\n  b1\ntitle: a\n'], ["id:\r\n\r\n    'implement' # tên\r\ntitle: a\r\n", 'id:\r\n\r\n    b1 # tên\r\ntitle: a\r\n'],
+      ['id: &wf\n  "implement"\n', 'id: &wf\n  b1\n'], ['id:\n  !!str "implement"\n', 'id:\n  !!str b1\n'],
+    ] as const;
+    for (const [yaml, out] of cases) expect([readField(yaml, 'id'), withField(yaml, 'id', 'b1')]).toEqual(['implement', out]);
+    // Dòng dưới không thụt vào là việc khác, không phải giá trị.
+    expect(readField('id:\n"title": a\n', 'id')).toBeNull();
     expect([readField('id: *wf\n', 'id'), readField('title: >-\n  a\n\n  b\n', 'title')]).toEqual([null, null]);
   });
 });
