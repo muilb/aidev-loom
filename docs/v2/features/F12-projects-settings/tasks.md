@@ -97,3 +97,14 @@ Plan: [plan F16, phần Phase 3](../F16-app-shell/plan.md#phase-3--giao-diện-t
 | T-12-59 | Hộp thoại có form dùng một khung chung `DialogFrame` + `DialogField`: nhãn trên ô, ô rộng hết hộp, gợi ý sát dưới, hàng nút luôn thấy (Owner góp ý 2026-12-29, #748 điểm 4). Chỉ đổi cách bày. Phần 1: khung và "Thêm vai trò"; Owner duyệt mẫu 2026-12-29. Phần 2: `EditRoleLabelDialog`, `RemoveRoleDialog`, `DataCleanupDialog`, `SecurityConfirm`, `ResetKeyDialog`. Phần 3: hộp xác nhận nhỏ trong Settings. Cuối: `NewSessionDialog` (chờ #754) | — | T-16-56 | Máy mạnh | — | 1 | doing |
 | T-12-60 | Ô số lớn dùng chung `CountInput`: lúc không gõ hiện dấu ngăn hàng nghìn theo ngôn ngữ, lúc gõ hiện số liền, nhận số có dấu ngăn đúng chỗ, dạng khác vẫn báo lỗi (Owner góp ý 2026-12-29, #748 điểm 5). Dùng ở `NumberField` (Settings), `PreviewPanel`, `ResumeDialog`, `BudgetPrompt`; Owner duyệt mẫu 2026-12-29 | F12 R9 | T-12-55 | Máy mạnh | — | 1 | done |
 | T-12-61 | Góp ý sau review của `CountInput` và nhãn thanh icon: nhận số toàn cỡ từ bộ gõ tiếng Nhật; giá trị đổi từ ngoài lúc đang gõ thì giữ chữ đang gõ; số có 0 ở đầu hiện đúng thứ form giữ; nhãn một chữ dài hơn thanh icon thì ngắt được | F12 R9; F16 R1 | T-12-60, T-16-55 | Máy mạnh | — | 1 | done |
+
+## Phase 3 — file hướng dẫn của vai trò (R6d, chờ Owner duyệt)
+
+Làm theo thứ tự. Không thêm loại bước, không thêm migration: nội dung nằm trong snapshot sẵn có. T-12-65, T-12-66 và T-12-67 phải vào cùng lúc: thiếu T-12-66 thì trái INV-21, thiếu T-12-67 thì khai `instructions` mà không có tác dụng.
+
+| Task | Mô tả | AC / INV | Phụ thuộc | Luồng | Môi trường | Mức | Trạng thái |
+|---|---|---|---|---|---|---|---|
+| T-12-65 | `contracts` + `service-config`: `instructions` trong `aidev/roles@1`, luật đường dẫn, đọc file ở commit cấu hình | AC-12-49 | — | Máy mạnh | — | 2 | todo |
+| T-12-66 | Tin cậy: loại `role` trong tập tin cậy của workflow, áp cho mọi nguồn workflow, `workflow.trustInfo` và cổng tạo session, Xem trước, fork | AC-12-48, INV-21 | T-12-65 | Máy mạnh | — | 2 | todo |
+| T-12-67 | Snapshot giữ nội dung; bước `agent` và `review` đưa vào chỉ dẫn hệ thống; agent dự phòng nhận cùng nội dung | AC-12-46, 47, 50…53, INV-04 | T-12-66 | Máy mạnh | — | 2 | todo |
+| T-12-68 | Màn hình: file hướng dẫn ở màn tin cậy và ở danh sách vai trò của project, lưu ý trên 8 KB; hướng dẫn "viết vai trò riêng của nhóm" kèm file mẫu có test nạp được | — | T-12-67 | Máy mạnh | — | 1 | todo |
