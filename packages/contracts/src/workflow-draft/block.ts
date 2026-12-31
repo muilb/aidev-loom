@@ -66,7 +66,10 @@ export function readWorkflowBlock(reply: string): WorkflowBlockRead {
   return r.success ? { state: 'ready', draft: r.data } : broken(r.error);
 }
 
-function broken(error: z.ZodError): WorkflowBlockRead {
+/** Mỗi chỗ sai khuôn một lần. */
+export function blockFields(error: z.ZodError): WorkflowBlockProblem[] {
   const fields = error.issues.flatMap((i) => (i.code === 'unrecognized_keys' ? i.keys.map((k) => fieldOf([...i.path, k])) : [fieldOf(i.path)]));
-  return { state: 'broken', problems: [...new Set(fields)].map((field) => ({ reason: 'field', field })) };
+  return [...new Set(fields)].map((field) => ({ reason: 'field', field }));
 }
+
+const broken = (error: z.ZodError): WorkflowBlockRead => ({ state: 'broken', problems: blockFields(error) });

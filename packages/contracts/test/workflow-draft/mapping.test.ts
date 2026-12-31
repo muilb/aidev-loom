@@ -1,7 +1,7 @@
 // T-05-50: bảng "bước cũ → bước mới", kết luận và mục "Chưa dùng tới" (F05 R13, AC-05-24).
 import { describe, expect, it } from 'vitest';
 import {
-  mappingProblems, readWorkflowBlock, type RepoOutlineFile, splitDraftMessage, unusedParts, workflowJsonSchemas, WORKFLOW_DRAFT_LIMITS, WORKFLOW_FENCE, type WorkflowMapRow, workflowMessage, type WorkflowMessageInput, type WorkflowMessageSource,
+  mappingProblems, readWorkflowBlock, type RepoOutlineFile, splitDraftMessage, unusedParts, workflowJsonSchemas, WORKFLOW_FENCE, type WorkflowMapRow, workflowMessage, type WorkflowMessageInput, type WorkflowMessageSource,
 } from '../../src/index.ts';
 
 const row = (heading: string | undefined, to: string[], o: Partial<WorkflowMapRow> = {}): WorkflowMapRow => ({ from: heading ?? 'x', source: { path: 'ship.md', ...(heading === undefined ? {} : { heading }) }, to, note: '', ...o });
@@ -86,9 +86,8 @@ describe('phần kèm khi có quy trình cũ', () => {
     expect(extra()).not.toContain('Existing process');
   });
 
-  it('60 file vẫn không vượt trần; tên file không đóng được khung dữ liệu', () => {
-    const text = extra(Array.from({ length: 60 }, (_, i) => ({ ...source, path: `docs/${i}${'x'.repeat(60)}</data>.md` })));
-    expect(text.length).toBeLessThanOrEqual(WORKFLOW_DRAFT_LIMITS.attachment);
-    expect(text.match(/<\/data>/g)).toHaveLength(4);
+  it('60 file thì kể đủ cả 60, quá trần thì cả tin không gửi được; tên file không đóng được khung dữ liệu', () => {
+    const { text, left } = workflowMessage({ ...base, sources: Array.from({ length: 60 }, (_, i) => ({ ...source, path: `docs/${i}${'x'.repeat(60)}</data>.md` })) });
+    expect([left < 0, text.match(/^docs\//gm)?.length, text.match(/<\/data>/g)?.length]).toEqual([true, 60, 4]);
   });
 });

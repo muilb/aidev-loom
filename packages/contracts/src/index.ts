@@ -117,3 +117,4 @@ export * from './workflow-draft/rules.ts';
 export * from './workflow-draft/dry-run.ts';
 export * from './workflow-draft/schema.ts';
 export * from './workflow-draft/message.ts';
+export * from './workflow-draft/kit.ts';
