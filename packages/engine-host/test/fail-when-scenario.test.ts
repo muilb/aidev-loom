@@ -1,7 +1,7 @@
 // T-06-62: `fail_when` trên engine thật + git thật, provider giả. Workflow ở đây do người dùng tự viết, không có bước `review`.
 // Bước soát dùng vai trò `planner`: chỉ có một model giả, mà `reviewer` phải khác model với `implementer`.
 import { describe, expect, it } from 'vitest';
-import { agentStep, scenario, type SessionView, type Turn } from './check-scenario.ts';
+import { type Agent, agentStep, scenario, type SessionView, type Turn } from './check-scenario.ts';
 
 const object = (properties: Record<string, unknown>) => ({ type: 'object', properties, required: Object.keys(properties), additionalProperties: false });
 const VERDICT = object({ verdict: { type: 'string', enum: ['pass', 'fail'] }, findings: { type: 'array', items: object({ message: { type: 'string' } }) } });
@@ -12,10 +12,10 @@ const soat = (output_schema: object, fail_when: string, max_attempts = 2) => ({
 });
 const REASON = 'không phải lỗi thật';
 
-async function start(step: object, reply: (t: Turn) => unknown) {
+async function start(step: object, reply: (t: Turn) => unknown, files: Agent = () => undefined) {
   const s = await scenario({
     files: () => ({}), workflows: { rieng: [agentStep(), step] },
-    agent: (t) => (t.step === 'code' ? { 'a.ts': `export const a = ${t.attempt + 1};\n` } : undefined),
+    agent: (t) => (t.step === 'code' ? { 'a.ts': `export const a = ${t.attempt + 1};\n` } : files(t)),
     say: (t) => (t.step === 'soat' ? { text: '', structured: reply(t) } : undefined),
   });
   const x = await s.create('rieng');
@@ -71,5 +71,13 @@ describe('fail_when', { timeout: 120_000 }, () => {
     expect(await resume()).toBe('succeeded');
     expect(x.runs('soat').at(-1)?.out).toMatchObject({ passedBy: 'dismissed' });
     expect(x.findings()).toHaveLength(before);
+  });
+
+  it('lượt không ra kết quả (không đổi file) → giữ lý do của nó, finding cũ vẫn mở', async () => {
+    const write = { ...soat(VERDICT, 'output.structured.verdict == fail', 1), with: { role: 'implementer', profile: 'workspace-write', prompt: 'sửa rồi tự soát', output_schema: VERDICT } };
+    const { x, end } = await start(write, () => fail('lỗi cũ'), (t) => (t.step === 'soat' && t.attempt === 1 ? { 'b.ts': 'export {};\n' } : undefined));
+    expect(end).toBe('failed:step_failed');
+    expect(x.states('soat')).toEqual(['1:failed:step_failed', '2:failed:no_changes']);
+    expect(x.findings().map((f) => f.state)).toEqual(['open']);
   });
 });
