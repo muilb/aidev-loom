@@ -138,7 +138,7 @@ describe('service-agents — roles.list (F12 R6b, R6c, T-12-19)', () => {
     items: [
       { id: 'security-reviewer', base: 'reviewer', label: 'Bảo mật (web)', chain: [OPUS] },
       { id: 'tester', base: 'planner', label: 'Tester web' },
-      { id: 'docs', base: 'assistant', label: 'Docs' },
+      { id: 'docs', base: 'assistant', label: 'Docs', instructions: 'roles/docs.md' },
     ],
     errors: [{ file: '.aidev/roles.yaml', path: '/roles/Bad/base', message: 'sai' }],
     uncommitted: true,
@@ -198,6 +198,8 @@ describe('service-agents — roles.list (F12 R6b, R6c, T-12-19)', () => {
       ['security-reviewer', '01HWEB0000000000000000000A', true, true, 'Bảo mật (web)', 1],
       ['docs', '01HWEB0000000000000000000A', false, true, 'Docs', 0],
     ]);
+    // T-12-68 (F12 R6d): vai trò có khai file hướng dẫn thì mang đường dẫn, vai trò khác không có khoá này.
+    expect(web.items.flatMap((i) => ('instructions' in i ? [[i.id, i.instructions]] : []))).toEqual([['docs', 'roles/docs.md']]);
     expect(web.errors.map((e) => [e.roleId, e.reason, e.path])).toEqual([
       ['Bad', 'invalid', '/roles/Bad/base'],
       ['tester', 'base_changed', '/roles/tester/base'],
