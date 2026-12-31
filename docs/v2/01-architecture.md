@@ -256,6 +256,7 @@ interface RoleDefinition {
   chain?: AgentRef[];                  // bỏ trống = dùng chuỗi của vai trò gốc
   diversity?: 'model' | 'provider' | 'none';   // chỉ khi base = reviewer; bỏ trống = của vai trò gốc
   onUnavailable?: 'fail' | 'next';
+  instructions?: string;               // chỉ ở .aidev/roles.yaml: file hướng dẫn của vai trò (F12 R6d)
 }
 ```
 
@@ -265,11 +266,11 @@ schema: aidev/roles@1
 roles:
   tester:            { base: implementer, label: Viết test,     chain: [claude/sonnet, claude/opus] }
   security-reviewer: { base: reviewer,    label: Review bảo mật, chain: [claude/opus, codex] }
-  db-reviewer:       { base: reviewer,    label: { vi: Review CSDL, ja: DBレビュー } }
+  db-reviewer:       { base: reviewer,    label: { vi: Review CSDL, ja: DBレビュー }, instructions: roles/db-reviewer.md }
 ```
 
 Quy tắc vai trò tuỳ chỉnh:
-- **Kiểm soát luôn theo vai trò gốc**: năng lực bắt buộc, tool profile được phép, `diversity`, `readScope`. Vai trò tuỳ chỉnh chỉ đổi *chuỗi model* và *nhãn*, không mở thêm quyền nào.
+- **Kiểm soát luôn theo vai trò gốc**: năng lực bắt buộc, tool profile được phép, `diversity`, `readScope`. Vai trò tuỳ chỉnh chỉ đổi *chuỗi model*, *nhãn* và *file hướng dẫn* (F12 R6d), không mở thêm quyền nào.
 - **`diversity` so với implementer thật của session.** Implementer có thể là `implementer` hoặc một vai trò có `base: implementer` mà bước ghi file đầu tiên dùng.
 - **Nguồn và ghi đè:** app (Settings) < project (`.aidev/roles.yaml` ở commit cấu hình). Cùng `id` thì project ghi đè chuỗi model, nhưng **không được đổi `base`**. Đổi `base` thì validate báo lỗi.
 - **Workflow tham chiếu vai trò chưa khai báo:** lỗi validate, kèm gợi ý dùng vai trò gốc.
