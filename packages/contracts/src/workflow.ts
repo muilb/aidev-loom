@@ -75,6 +75,9 @@ export const SkillsSchema = z.union([
 ]);
 export type Skills = z.infer<typeof SkillsSchema>;
 
+/** Phần code đã commit mà app đưa vào prompt (F06 R19): cả session, từ lần chạy trước của chính bước này, hoặc cả hai. */
+export const StepChangesSchema = z.enum(['off', 'session', 'round', 'both']);
+
 /**
  * `with` của bước `agent` (F06 §4.1). Đúng một trong `prompt` / `prompt_file`. `output_schema` là JSON Schema; kiểm
  * tập con strict (02 §3.8 quy tắc 9) ở T-06-15. `task_budget` chưa có (Q7-F06-7, đề xuất chưa thêm).
@@ -93,6 +96,7 @@ export const AgentStepWithSchema = z
     output_schema: z.record(z.string(), z.unknown()).optional(),
     skills: SkillsSchema.optional(),
     project_instructions: z.boolean().optional(),
+    changes: StepChangesSchema.optional(),
   })
   .refine((w) => (w.prompt === undefined) !== (w.prompt_file === undefined), { message: 'prompt_xor_prompt_file' });
 
@@ -149,6 +153,8 @@ export const WorkflowStepSchema = z
     if (s.uses === 'agent') {
       const r = AgentStepWithSchema.safeParse(s.with);
       for (const i of r.success ? [] : r.error.issues) ctx.addIssue({ code: 'custom', message: i.message, path: ['with', ...i.path], params: { fault: workflowFault(i, s.with ?? {}) } });
+      // Quy tắc 11; phần `workspace` kiểm ở `workflowAgentIssues`.
+      if (s.loop !== undefined && r.success && (r.data.changes ?? 'off') !== 'off') ctx.addIssue({ code: 'custom', message: 'changes_no_loop', path: ['with', 'changes'] });
     } else if (s.loop !== undefined) ctx.addIssue({ code: 'custom', message: 'loop_agent_only', path: ['loop'] });
     if (s.fail_when === undefined) return;
     const rule = s.uses !== 'agent' || s.loop !== undefined ? 'fail_when_agent_only' : s.with?.['output_schema'] === undefined ? 'fail_when_needs_schema' : null;

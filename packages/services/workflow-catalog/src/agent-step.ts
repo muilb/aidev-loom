@@ -2,7 +2,7 @@
 // `output_schema`, slash command theo plugin snapshot, `max_turns` với provider không áp được. Hàm thuần; danh sách lệnh do
 // engine-host đọc ở commit cấu hình rồi đưa vào.
 import {
-  type AgentRef, type AgentResolution, type AgentStep, ApiFailure, PREVIEW_NOTICE_LIMITS, type PreviewNotice, apiError, checkStrictJsonSchema, decideLabelWarnings, failWhenProblem, findingsShape, isAgentStep, parseWhen, slashCommandOf, type Workflow, type WorkflowStep, workflowSlashCalls,
+  type AgentRef, type AgentResolution, type AgentStep, agentSteps, ApiFailure, PREVIEW_NOTICE_LIMITS, type PreviewNotice, apiError, checkStrictJsonSchema, decideLabelWarnings, failWhenProblem, findingsShape, isAgentStep, parseWhen, slashCommandOf, type Workflow, type WorkflowStep, workflowSlashCalls,
 } from '@aidev/contracts';
 import { type ProviderRegistry, sensitiveRepoPath } from '@aidev/kernel';
 
@@ -42,6 +42,13 @@ export function roleAgentConflicts(w: Pick<Workflow, 'steps'>): { at: string; co
   });
 }
 
+/** `workspace` thực tế (02 §3.2): vắng → `worktree` nếu có bước ghi file, không thì `none`. */
+export function workspaceOf(w: Pick<Workflow, 'steps' | 'workspace'>): 'worktree' | 'none' {
+  return w.workspace ?? (agentSteps(w).some((s) => s.with.profile === 'workspace-write') ? 'worktree' : 'none');
+}
+
+const usesChanges = (s: WorkflowStep): boolean => isAgentStep(s) && (s.with.changes ?? 'off') !== 'off';
+
 /** Mục tĩnh của `context.files` là file nhạy cảm (quy tắc 9). Mẫu `*` hay có `{{…}}` thì chỉ biết lúc chạy: bước tự bỏ file đó (F07 R1b). */
 function sensitiveContext(context: unknown): string[] {
   const list = (v: unknown): unknown[] => (Array.isArray(v) ? v : []);
@@ -59,6 +66,8 @@ export function workflowAgentIssues(w: Pick<Workflow, 'steps' | 'workspace'>): R
     if (!isAgentStep(s)) return;
     // Quy tắc 5. `workspace` vắng → `workspaceOf` tự chọn `worktree`.
     if (s.with.profile === 'workspace-write' && w.workspace === 'none') out['workspace'] = 'write_needs_worktree';
+    // Quy tắc 11: không có worktree thì không có commit nào để so.
+    if (usesChanges(s) && workspaceOf(w) === 'none') out[`steps.${i}.with.changes`] = 'changes_needs_worktree';
     if (s.with.output_schema === undefined) return;
     const bad = checkStrictJsonSchema(s.with.output_schema);
     for (const x of bad) out[`steps.${i}.with.output_schema${x.path.replaceAll('/', '.')}`] ??= x.code;
@@ -144,13 +153,25 @@ function unusedFindings(s: WorkflowStep): boolean {
   return isAgentStep(s) && s.fail_when !== undefined && s.with.output_schema !== undefined && findingsShape(s.with.output_schema) === 'other';
 }
 
-/** Lưu ý biết được ngay từ file, chỉ báo, không chặn: nhãn `decide` lạ, `git.pr` không chắc có `approval` đứng trước (F12 R2d), `findings` khác khuôn. */
+/** Bước có `changes` mà bước ghi file gần nhất trước nó chưa qua `git.commit` nào (F06 R19). */
+function uncommittedChanges(steps: readonly WorkflowStep[]): PreviewNotice[] {
+  let after: string | null = null;
+  return steps.flatMap((s): PreviewNotice[] => {
+    const notice: PreviewNotice[] = usesChanges(s) && after !== null ? [{ code: 'changes_not_committed', stepId: s.id, after }] : [];
+    if (s.uses === 'git.commit') after = null;
+    else if (isAgentStep(s) && s.with.profile === 'workspace-write') after = s.id;
+    return notice;
+  });
+}
+
+/** Lưu ý biết được ngay từ file, chỉ báo, không chặn: nhãn `decide` lạ, `git.pr` không chắc có `approval` đứng trước (F12 R2d), `findings` khác khuôn, `changes` thiếu `git.commit`. */
 export function staticNotices(w: Pick<Workflow, 'steps'>): PreviewNotice[] {
   const unapproved = w.steps.filter((s, i) => s.uses === 'git.pr' && !w.steps.slice(0, i).some((a) => a.uses === 'approval' && surelyApproved(a, s)));
   return [
     ...labelNotices(w),
     ...unapproved.map((s): PreviewNotice => ({ code: 'pr_without_approval', stepId: s.id })),
     ...w.steps.filter(unusedFindings).map((s): PreviewNotice => ({ code: 'findings_not_used', stepId: s.id })),
+    ...uncommittedChanges(w.steps),
   ];
 }
 
@@ -160,6 +181,7 @@ export function noticeText(n: PreviewNotice): string {
   if (n.code === 'plugin_files_sanitized') return `${n.total} file trong .claude/ bị làm sạch hoặc bỏ khi tạo snapshot: ${n.files.slice(0, 10).join(', ')}${n.total > 10 ? ', …' : ''}`;
   if (n.code === 'pr_without_approval') return `bước ${n.stepId}: mở PR mà có thể không có bước approval nào chạy trước`;
   if (n.code === 'findings_not_used') return `bước ${n.stepId}: findings trong output_schema khác khuôn của app nên không tách được từng lỗi`;
+  if (n.code === 'changes_not_committed') return `bước ${n.stepId}: changes chỉ gồm phần đã commit, mà sau bước ${n.after} không có git.commit`;
   return `bước ${n.stepId}: when so với nhãn "${n.label}" không có trong bước decide ${n.decideStepId}`;
 }
 

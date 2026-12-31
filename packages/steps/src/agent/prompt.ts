@@ -89,10 +89,12 @@ export interface FirstMessageParts {
   /** Việc dở của lần chạy trước (F06 R7, `unfinishedBlock`), đã đóng khung; chỉ khi chạy tiếp bước ghi mà worktree còn thay đổi. */
   unfinished?: string;
   prompt: string;
+  /** Phần code vừa đổi (F06 R19, `stepChanges`), đứng cuối. */
+  changes?: string;
 }
 
 /**
- * Message đầu (F06 R1): [memory] + [bàn giao, R15] + [feedback] + [yêu cầu sửa của người duyệt] + [ghi chú resume] + [việc dở, R7] + [prompt đã render].
+ * Message đầu (F06 R1): [memory] + [bàn giao, R15] + [feedback] + [yêu cầu sửa của người duyệt] + [ghi chú resume] + [việc dở, R7] + [prompt đã render] + [phần code vừa đổi, R19].
  * Nội dung không do workflow viết (finding, comment, ghi chú) nằm trong khung dữ liệu `<data>` đã thoát `<`, `>`, `&`
  * nên không đóng khung sớm được; lời dẫn đứng ngoài khung. Không có khối nào → đúng bằng `prompt`.
  */
@@ -110,5 +112,6 @@ export function firstMessage(p: FirstMessageParts): string {
   if (p.resumeNote) parts.push(`Ghi chú của người dùng khi tiếp tục session:\n${frameData('resume_note', p.resumeNote)}`);
   if (p.unfinished) parts.push(p.unfinished);
   parts.push(p.prompt);
+  if (p.changes) parts.push(p.changes);
   return parts.join('\n\n');
 }

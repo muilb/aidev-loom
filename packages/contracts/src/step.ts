@@ -98,7 +98,7 @@ export interface StepContextPorts {
   human: HumanGateway;
   decide: DecisionGateway;
   memory: MemoryGateway;
-  /** Chỉ bước `review` dùng (F07). */
+  /** Bước `review` (F07); bước `agent` có `changes` chỉ dùng `target`, `seen`, `diff` (F06 R19). */
   review: ReviewGateway;
   artifacts: ArtifactStore;
 }

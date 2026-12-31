@@ -132,12 +132,14 @@ export interface ReviewMerge {
 }
 
 /**
- * Phần đọc git và finding cho bước `review`; `engine-host` nối. Mọi nội dung đọc ở `checkedSha`, không đọc file chưa commit
+ * Phần đọc git và finding cho bước `review`, và phần đọc diff cho `changes` của bước `agent`; `engine-host` nối. Mọi nội dung đọc ở `checkedSha`, không đọc file chưa commit
  * (AC-07-14), và đã che khoá.
  */
 export interface ReviewGateway {
   /** `checkedSha`: HEAD lúc bước bắt đầu. `round`: commit trước và sau bước sửa gần nhất, `null` ở vòng đầu. */
   target(): Promise<{ checkedSha: string; baseSha: string; round: { from: string; to: string } | null }>;
+  /** Commit mà lần chạy trước gần nhất của bước `agent` này đã đưa vào prompt (`changes` trong output, F06 R19); chưa có → null. */
+  seen(): string | null;
   /** Diff cắt theo `maxChars`; file nhạy cảm chỉ có tên. */
   diff(from: string, to: string, maxChars: number, signal?: AbortSignalLike): Promise<{ text: string; truncated: boolean }>;
   /** File khớp mẫu, trong phạm vi đọc của project. `text: null`: hết `maxChars` hoặc không phải chữ. `dropped`: file nhạy cảm bị bỏ. */

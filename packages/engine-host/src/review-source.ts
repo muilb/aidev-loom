@@ -8,7 +8,7 @@ import { contextGlob } from '@aidev/steps';
 import { pinnedSession } from './policy.ts';
 import { diffText, dropKeys } from './scope-diff.ts';
 
-export type ReviewSource = Pick<ReviewGateway, 'target' | 'diff' | 'files'>;
+export type ReviewSource = Pick<ReviewGateway, 'target' | 'seen' | 'diff' | 'files'>;
 
 /** Đọc mỗi lượt ngần này file: đủ ít để dừng sớm khi hết chỗ, đủ nhiều để không gọi git cho từng file. */
 const BATCH = 20;
@@ -64,6 +64,11 @@ export function reviewSource(db: Db, git: GitClient, at: { sessionId: string; st
       ).get<{ sha: string }>(at.stepRunId);
       return { checkedSha, baseSha, round: prev === undefined || prev.sha === checkedSha ? null : { from: prev.sha, to: checkedSha } };
     },
+    // Chỉ lần chạy có lượt agent xong mới ghi `changes`; lần lỗi giữa chừng không làm mất phần chưa xem.
+    seen: () => db.prepare(
+      `SELECT json_extract(p.output_json, '$.changes.to') AS sha FROM step_runs p JOIN step_runs r ON r.session_id = p.session_id AND r.step_id = p.step_id
+        WHERE r.id = ? AND p.rowid < r.rowid AND json_extract(p.output_json, '$.changes.to') IS NOT NULL ORDER BY p.rowid DESC LIMIT 1`,
+    ).get<{ sha: string }>(at.stepRunId)?.sha ?? null,
     async diff(from, to, maxChars, signal) {
       const p = pinned();
       const { text, truncated } = await diffText(p.git, p.dir, from, to, { maxChars, ...(signal ? { signal } : {}) });
