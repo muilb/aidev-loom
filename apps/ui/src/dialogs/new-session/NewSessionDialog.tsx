@@ -112,7 +112,7 @@ function NewSessionForm({ projectId: projectProp, projectLocked, workflowId: wor
   const ids = useId();
   const history = useRequestHistory();
   const [request, setRequest] = useDraftState(draft, 'request', requestProp ?? '');
-  const pr = useFromPr({ data: useNewSessionData(projectProp, workflowProp, draft), draft, request, setRequest, prUrl });
+  const pr = useFromPr({ data: useNewSessionData(projectProp, workflowProp, draft), draft, request, setRequest, prUrl, workflowId: workflowProp });
   const d = pr.data;
   const params = useParamValues(d.workflow, draft, workflowProp !== undefined && paramsProp ? { [workflowProp]: rawParams(paramsProp) } : {});
   const [title, setTitle] = useDraftState(draft, 'title', '');

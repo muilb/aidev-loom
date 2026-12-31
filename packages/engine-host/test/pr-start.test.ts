@@ -62,6 +62,7 @@ it('AC-10-45, AC-10-46: code ở commit cuối của PR, so với điểm rẽ; 
   });
   const session = await t.ok<SessionDetail>('query', 'session.get', { sessionId: id });
   expect(session.attachments).toMatchObject([{ kind: 'text', name: 'pr.txt' }]);
+  expect(session.fromPr).toEqual({ prUrl: t.from().fromPr.prUrl, number: 7, headSha: t.first });
   const snap = t.snapshot(id);
   expect([snap.source, snap.title, JSON.stringify(snap.prompts)]).toEqual(['project', 'Bản 1', expect.stringContaining('nội dung 1')]);
   expect(await t.done(id)).toBe('succeeded');

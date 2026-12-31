@@ -39,8 +39,9 @@ export interface FromPrOptions {
   draft: Draft;
   request: string;
   setRequest(v: string): void;
-  /** Mở sẵn với PR này ("Chạy lại"). */
+  /** Mở sẵn với PR này và workflow này ("Chạy lại"). */
   prUrl?: string | undefined;
+  workflowId?: string | undefined;
 }
 
 const numberOf = (prUrl: string): number => Number(/(\d+)\/?$/.exec(prUrl)?.[1]);
@@ -54,10 +55,10 @@ function blockOf({ on, prUrl, reading, error, tooLong, unconsented }: { on: bool
   return unconsented ? 'prChecks' : null;
 }
 
-export function useFromPr({ data, draft, request, setRequest, prUrl: initial }: FromPrOptions) {
+export function useFromPr({ data, draft, request, setRequest, prUrl: initial, workflowId }: FromPrOptions) {
   const { t } = useTranslation('f10');
   const { projectId, workflows } = data;
-  const [saved, setSaved] = useDraftState<PrState>(draft, 'pr', { projectId, on: initial !== undefined, prUrl: initial, choices: {} });
+  const [saved, setSaved] = useDraftState<PrState>(draft, 'pr', { projectId, on: initial !== undefined, prUrl: initial, choices: {}, ...(initial !== undefined && { workflowId }) });
   const state: PrState = saved.projectId === projectId ? saved : { projectId, on: false, choices: {} };
   const patch = (p: Partial<PrState>) => setSaved({ ...state, ...p });
   const [last] = useState(lastPrWorkflow);

@@ -11,7 +11,7 @@ import { FAKE_CHAT_WORKFLOW, FAKE_IMPLEMENT_WORKFLOW, createFakeNewSession, type
 import { prCreateError } from '../src/dialogs/new-session/from-pr/error.ts';
 import { FAKE_PR_REPO, FAKE_REVIEW_PR_WORKFLOW, fakeOpenPr, fakePrSource, type FakePrs } from '../src/dialogs/new-session/from-pr/fake.ts';
 import { chooseGroup, isChosen, pickPrWorkflow, prGroups, prUrlOf } from '../src/dialogs/new-session/from-pr/model.ts';
-import { NewSessionDialog } from '../src/dialogs/new-session/index.ts';
+import { NewSessionDialog, rerunOptions, type NewSessionDialogProps } from '../src/dialogs/new-session/index.ts';
 import { EngineProvider } from '../src/engine/EngineProvider.tsx';
 import { createQueryClient } from '../src/engine/query-client.ts';
 import { createI18n } from '../src/i18n/i18n.ts';
@@ -24,7 +24,7 @@ beforeEach(() => localStorage.clear());
 
 const LINT: WorkflowSummary = { ...FAKE_REVIEW_PR_WORKFLOW, id: 'xem-va-lint', title: 'Xem và lint', source: 'project', fromPr: { block: null, checks: true } };
 
-async function open({ createError, ...opts }: FakeNewSessionOptions & { createError?: ApiError } = {}) {
+async function open({ createError, dialog, ...opts }: FakeNewSessionOptions & { createError?: ApiError; dialog?: Partial<NewSessionDialogProps> } = {}) {
   const ns = createFakeNewSession({ workflows: [FAKE_CHAT_WORKFLOW, FAKE_IMPLEMENT_WORKFLOW, FAKE_REVIEW_PR_WORKFLOW, LINT], ...opts });
   const handlers = { ...createFakeSettings().handlers, ...createFakeAgents().handlers, ...createFakeProjects(defaultFakeProjects()).handlers, ...ns.handlers };
   let fail = createError;
@@ -40,7 +40,7 @@ async function open({ createError, ...opts }: FakeNewSessionOptions & { createEr
     <EngineProvider transport={engine}>
       <QueryClientProvider client={createQueryClient()}>
         <I18nextProvider i18n={createI18n('vi')}>
-          <NewSessionDialog open onOpenChange={() => undefined} projectId={FAKE_PROJECT_IDS.webShop} workflowId="implement" />
+          <NewSessionDialog open onOpenChange={() => undefined} projectId={FAKE_PROJECT_IDS.webShop} workflowId="implement" {...dialog} />
         </I18nextProvider>
       </QueryClientProvider>
     </EngineProvider>,
@@ -195,6 +195,21 @@ describe('Bắt đầu từ một PR (T-10-59)', () => {
     await choose({ prs: only({ submodules: true, lfs: true }) });
     expect(screen.getByText(/PR này có submodule/)).toBeTruthy();
     expect(screen.getByText(/PR này có file Git LFS/)).toBeTruthy();
+  });
+
+  it('R20: "Chạy lại" mở lại màn chọn với PR đó và đọc lại; giữ yêu cầu, workflow, file của người dùng; không chép file chữ cũ của PR', async () => {
+    const file = (n: number, name: string) => ({ id: `01JS000000000000000000000${n}`, kind: 'text' as const, name, bytes: 9, state: 'cleaned' as const });
+    const options = rerunOptions({
+      projectId: FAKE_PROJECT_IDS.webShop, workflow: { id: LINT.id, title: LINT.title, source: 'project', hash: 'a'.repeat(64) }, request: 'Xem kỹ phần email', params: {},
+      attachments: [file(1, 'ghi-chu.txt'), file(2, 'pull-request-12.txt')], fromPr: { prUrl: `${FAKE_PR_REPO}/12`, number: 12, headSha: 'c'.repeat(40) },
+    });
+    expect(options.attachments?.map((a) => a.name)).toEqual(['ghi-chu.txt']);
+    const { calls } = await open({ dialog: { ...options, attachments: [] } });
+    await screen.findByRole('region', { name: 'Nội dung từ PR' });
+    expect(calls('pr.source')).toHaveLength(1);
+    expect(request().value).toBe('Xem kỹ phần email');
+    expect(radio(/Xem và lint/).checked).toBe(true);
+    await blockedBy(/Cần đồng ý/);
   });
 
   it('workflow dùng cho PR được nhớ riêng, không đổi workflow mặc định của session thường', async () => {
