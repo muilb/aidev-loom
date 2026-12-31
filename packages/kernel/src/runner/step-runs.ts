@@ -1,7 +1,7 @@
 // Bảng `step_runs` (02 §2.3, §10.1) + trạng thái của bước nhiều lượt (chat, F04 R2–R6) lưu trong `output_json`.
 // Bước `loop: input` dùng MỘT step run cho cả hội thoại: step run ở `running` trong khi session `waiting(input)`.
 import type { AgentChoice, Db, StepRunReason, StepRunState, UsageBaseline } from '@aidev/contracts';
-import type { Emit } from '../events/index.ts';
+import type { Emit } from '@aidev/event-log';
 import type { KernelServices } from '../services.ts';
 import { newId } from '../session/ids.ts';
 import type { StepRunCause } from './step-type.ts';

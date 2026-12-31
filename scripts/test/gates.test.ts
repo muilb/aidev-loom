@@ -48,9 +48,11 @@ describe('size-check', () => {
     expect(r.warnings).toEqual([]);
   });
 
-  it('bảng trần theo ADR-014 §4, lõi theo ADR-017, bundle renderer theo ADR-028, memory theo ADR-016, ADR-018, trạm theo ADR-025', () => {
+  it('bảng trần theo ADR-014 §4, lõi theo ADR-038, bundle renderer theo ADR-028, memory theo ADR-016, ADR-018, trạm theo ADR-025', () => {
     expect(PACKAGE_LOC_BUDGETS).toEqual({
-      'packages/kernel': 9000,
+      'packages/kernel': 8000,
+      'packages/guard': 1200,
+      'packages/event-log': 800,
       'packages/services/project': 1600,
       'packages/services/project-cleanup': 300,
       'packages/services/project-checks': 800,
@@ -90,13 +92,13 @@ describe('size-check', () => {
   it('vượt trần một package là lỗi, thông báo trỏ tới ADR-014', () => {
     const r0 = path.join(tmp, 'over-cap');
     write('over-cap/packages/services/settings/src/a.ts', 'x\n'.repeat(501));
-    write('over-cap/packages/kernel/src/a.ts', 'x\n'.repeat(9000));
+    write('over-cap/packages/kernel/src/a.ts', 'x\n'.repeat(8000));
     const r = measure(r0);
     expect(r.errors).toHaveLength(1);
     expect(r.errors[0]).toContain('packages/services/settings 501 > 500');
     expect(r.errors[0]).toContain('ADR-014');
     write('over-cap/packages/kernel/src/b.ts', 'x\n');
-    expect(measure(r0).errors.some((e) => e.includes('packages/kernel 9001 > 9000') && e.includes('ADR-014'))).toBe(true);
+    expect(measure(r0).errors.some((e) => e.includes('packages/kernel 8001 > 8000') && e.includes('ADR-014'))).toBe(true);
   });
 
   it('thư mục dưới packages/services/ không có trong bảng là lỗi', () => {

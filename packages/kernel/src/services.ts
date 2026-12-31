@@ -2,8 +2,7 @@
 // `register<Module>Handlers(router)`; engine-host tạo router (validate zod, envelope, gộp push) rồi gọi theo danh sách.
 // File do N-a giữ; luồng khác cần thêm dịch vụ dùng chung → báo N-a.
 import type { ApiName, ApiOutput, ApiParsedInput, Db, Topic, TopicEvent } from '@aidev/contracts';
-import type { EventBus } from './events/bus.ts';
-import type { EventLog } from './events/event-log.ts';
+import type { EventBus, EventLog } from '@aidev/event-log';
 
 /** Dịch vụ dùng chung engine-host dựng một lần lúc khởi động. */
 export interface KernelServices {
