@@ -61,6 +61,7 @@ export * from './api/agents.ts';
 export * from './api/workflow.ts';
 export * from './api/workflow-trust.ts';
 export * from './api/workflow-edit.ts';
+export * from './api/repo-outline.ts';
 export * from './api/workflow-kit.ts';
 export * from './slash-command.ts';
 export * from './api/app.ts';
@@ -111,6 +112,7 @@ export * from './api/pr-source.ts';
 export * from './api/attachment.ts';
 // Soạn workflow bằng AI trong chat (F05 R12, F04 R12; T-05-43).
 export * from './workflow-draft/block.ts';
+export * from './workflow-draft/mapping.ts';
 export * from './workflow-draft/rules.ts';
 export * from './workflow-draft/dry-run.ts';
 export * from './workflow-draft/schema.ts';
