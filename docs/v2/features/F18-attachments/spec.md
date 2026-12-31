@@ -83,7 +83,7 @@ Có **hai trường hợp**, và mỗi đính kèm chỉ thuộc đúng một tr
 
 ### 4.5 Giữ và dọn
 - R17. File nằm ở `<AIDEV_HOME>/sessions/<id>/inputs/`, tên file là mã băm; tên gốc chỉ có trong DB. Ngoài worktree nên không lọt vào commit của app. Ảnh chỉ giữ bản đã vẽ lại, file chữ chỉ giữ chữ đã che. App không sửa file gốc của người dùng.
-- R18. Chưa gửi thì ở thư mục tạm của app: bỏ ra là xoá, sót lại thì xoá khi mở app.
+- R18. Chưa gửi thì ở thư mục tạm của app: bỏ ra là xoá, sót lại thì xoá khi mở app. Cả app giữ tối đa 40 bản nháp cùng lúc; quá thì báo để người dùng bỏ bớt, không tự bỏ bản nào.
 - R19. Dọn theo F13 R9, là một loại riêng "file đính kèm":
   - session đã kết thúc quá **30 ngày** (đổi được ở Settings › Chung) → vào danh sách dọn; luôn xem trước và xác nhận;
   - session đã ghim, còn chạy tiếp được, hoặc chat chưa lưu trữ → giữ. Chat đã lưu trữ thì tính ngày từ lúc lưu trữ;
@@ -128,9 +128,9 @@ Có **hai trường hợp**, và mỗi đính kèm chỉ thuộc đúng một tr
 Nội dung file hiện như chữ thường, không bao giờ hiện như HTML. Chữ vi và ja.
 
 ## 6. Dữ liệu và API
-- Bảng `session_inputs(id PK, session_id FK, message_no, position, kind, name, media_type, bytes, chars, width, height, hash, masked, state, created_at)`; số migration lấy lúc gộp.
+- Bảng `session_inputs(id PK, session_id FK, message_no, position, kind, name, media_type, bytes, chars, width, height, encoding, masked, hash, state, created_at)`, migration 015.
   - `message_no` NULL = trường hợp A; từ 1 = tin thứ mấy của chat (trường hợp B, tin đầu là 1).
-  - `kind` ∈ `image | text`; `masked` = số chỗ đã che; `state` ∈ `kept | cleaned`.
+  - `kind` ∈ `image | text`; `masked` = số chỗ đã che; `encoding` = bảng mã đã dùng để đọc file gốc; `state` ∈ `kept | cleaned`.
 - Command (chỉ từ UI, INV-10):
   - `attachment.add({name, data, encoding?})` → `{attachment}` gồm `id, kind, name, mediaType, bytes, chars?, width?, height?, masked, encoding?`. `data` là nội dung thô; đây là bản nháp ở thư mục tạm.
   - `attachment.copy({ids})` → `{attachments, gone}`: chép đính kèm đã gửi thành bản nháp mới, cho R16 "đính kèm lại", R20, R21; `gone` là tên các file đã dọn.

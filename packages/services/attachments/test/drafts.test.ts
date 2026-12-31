@@ -95,3 +95,9 @@ describe('R18: bản nháp', () => {
     expect(drafts.add({ name: 'b.png', data: png(1, 1) }).name).toBe('b.png');
   });
 });
+
+it('ảnh quá cỡ báo đúng là quá cỡ, trước khi đi qua các khối: ảnh hỏng cũng vậy (R6)', () => {
+  const big = new Uint8Array(ATTACHMENT_LIMITS.imageBytes + 1);
+  big.set([0xff, 0xd8, 0xff, 0xe1]);
+  expect(() => open().add({ name: 'a.jpg', data: big })).toThrow('image_too_large');
+});
