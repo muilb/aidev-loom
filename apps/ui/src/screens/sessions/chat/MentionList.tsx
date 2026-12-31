@@ -1,5 +1,6 @@
 // Danh sách gợi ý `@` (F04 R4): listbox gắn với ô nhập qua `aria-controls` / `aria-activedescendant` (NFR-09).
 import { useEffect, useRef } from 'react';
+import { useTranslation } from 'react-i18next';
 import './mention.css';
 import type { MentionState } from './useMention.ts';
 
@@ -7,6 +8,7 @@ export const MENTION_LIST_ID = 'chat-mention-list';
 export const mentionOptionId = (i: number, id = MENTION_LIST_ID) => `${id}-${i}`;
 
 export function MentionList({ mention, label, id = MENTION_LIST_ID }: { mention: MentionState; label: string; id?: string }) {
+  const { t } = useTranslation('f04');
   const activeRef = useRef<HTMLLIElement>(null);
   // Chọn bằng ↑ / ↓ tới mục ngoài khung nhìn → cuộn danh sách theo. Không trả kết quả ra ngoài: Chromium trả Promise, React gọi nó như hàm dọn dẹp
   // rồi ném lỗi, mất cả giao diện (T-12-73).
@@ -28,6 +30,7 @@ export function MentionList({ mention, label, id = MENTION_LIST_ID }: { mention:
           onMouseDown={(e) => e.preventDefault()}
           onClick={() => mention.choose(i)}
         >
+          {it.process && it.process.kind !== 'doc' && <b>{`${t(`process.kind.${it.process.kind}`)} /${it.process.name ?? ''} `}</b>}
           {it.kind === 'dir' ? `${it.path.replace(/\/+$/, '')}/` : it.path}
         </li>
       ))}

@@ -91,5 +91,12 @@
     "end": "Kết thúc",
     "reopen": "Tăng budget…",
     "failed": "Không tăng được budget ({{code}})."
+  },
+  "process": {
+    "kind": {
+      "command": "Lệnh",
+      "skill": "Skill"
+    },
+    "will": "\"Soạn workflow\" sẽ dựa vào: {{files}}"
   }
 }

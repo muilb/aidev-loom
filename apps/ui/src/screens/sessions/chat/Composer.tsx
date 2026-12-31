@@ -11,6 +11,7 @@ import type { DraftComposer } from '../../board/drafts/useDraftMessage.ts';
 import { DraftButton } from './DraftButton.tsx';
 import { MENTION_LIST_ID, MentionList, mentionOptionId } from './MentionList.tsx';
 import { ComposerFiles } from './ComposerFiles.tsx';
+import { namedIn, useProcessSources } from './process.ts';
 import { useChatDraft } from './useChatDraft.ts';
 import type { ChatAttachments } from './useChatAttachments.ts';
 import { useMention } from './useMention.ts';
@@ -50,7 +51,9 @@ export function Composer({ sessionId, send: submit, files, canSend, projectId = 
   const [sending, setSending] = useState(false);
   const { value: error, set: setError } = useChatDraft<ApiError | null>(sessionId, 'error', null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
-  const mention = useMention(projectId, text, setText, inputRef);
+  const sources = useProcessSources(workflow ? projectId : null);
+  const named = namedIn(text, sources);
+  const mention = useMention(projectId, text, setText, inputRef, sources);
   const idle = canSend && files.canSend && !sending;
   const ready = idle && text.trim() !== '';
   const leftOf = (d: DraftComposer) => (text.trim() === '' ? null : d.left(text));
@@ -63,7 +66,7 @@ export function Composer({ sessionId, send: submit, files, canSend, projectId = 
     const sent = files.attachments.take();
     try {
       setText('');
-      await submit(as ? () => as.build(text) : text, sent);
+      await submit(as ? () => as.build(text, as === workflow ? named : []) : text, sent);
     } catch (err) {
       setText((cur) => (cur.trim() === '' ? text : `${text}\n${cur}`));
       files.attachments.putBack(sent);
@@ -110,6 +113,7 @@ export function Composer({ sessionId, send: submit, files, canSend, projectId = 
           onKeyDown={onKeyDown}
         />
         <ComposerFiles files={files} onRemoved={() => inputRef.current?.focus()} />
+        {named.length > 0 && <p className="ch-process sh-hint">{t('process.will', { files: named.join(', ') })}</p>}
         <div className="ch-box-foot">
           <AttachButton onFiles={files.attachments.add} />
           {agent}
