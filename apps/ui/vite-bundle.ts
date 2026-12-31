@@ -119,7 +119,8 @@ export function readOnlyGfm(): Plugin {
 }
 
 const REACT_MODULES = ['react', 'react/jsx-runtime'];
-const DIRECT = '\0aidev-direct-react:';
+/** Đuôi `?…` sau đường dẫn thật, như plugin CommonJS: bước gom giấy phép (`scripts/lib/licenses.ts`) đọc thư mục gói từ tên module. */
+const DIRECT = '?aidev-direct-react';
 
 /**
  * React là CommonJS, nên mỗi chỗ gọi trong bản build thành `(0,q.jsx)(…)`, gần sáu nghìn chỗ. Module trung gian này đưa từng hàm ra thành một
@@ -132,13 +133,13 @@ export function directReact(): Plugin {
     apply: 'build',
     enforce: 'pre',
     async resolveId(source, importer, { kind }) {
-      if (!REACT_MODULES.includes(source) || kind === 'require-call' || importer?.startsWith(DIRECT)) return null;
+      if (!REACT_MODULES.includes(source) || kind === 'require-call' || importer?.endsWith(DIRECT)) return null;
       const real = await this.resolve(source, importer, { skipSelf: true });
-      return real && { id: DIRECT + real.id, moduleSideEffects: false };
+      return real && { id: `\0${real.id}${DIRECT}`, moduleSideEffects: false };
     },
     async load(id) {
-      if (!id.startsWith(DIRECT)) return null;
-      const file = id.slice(DIRECT.length);
+      if (!id.endsWith(DIRECT)) return null;
+      const file = id.slice(1, -DIRECT.length);
       const inner = /require\(['"]\.\/(cjs\/[\w.-]+\.production\.js)['"]\)/.exec(await this.fs.readFile(file, { encoding: 'utf8' }))?.[1];
       const code = inner ? await this.fs.readFile(file.replace(/[^\\/]+$/, inner), { encoding: 'utf8' }) : '';
       const names = [...code.matchAll(/^exports\.(\w+) =/gm)].map((m) => m[1] ?? '');

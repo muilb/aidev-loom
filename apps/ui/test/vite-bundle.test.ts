@@ -13,6 +13,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { bundledResources } from '../src/i18n/bundled.ts';
 import { packResources, unpackResources } from '../src/i18n/resources.ts';
 import { SafeMarkdown } from '../src/screens/sessions/transcript/SafeMarkdown.tsx';
+import { bundledPackages } from '../../../scripts/lib/licenses.ts';
 import { directReact, dropUnusedParts, packLocales, pureContracts, pureModules, readOnlyGfm } from '../vite-bundle.ts';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -53,6 +54,7 @@ interface Built {
 
 describe('T-16-36: gói giao diện bỏ phần thừa', () => {
   let code = '';
+  let modules: string[] = [];
   let built: Built;
 
   beforeAll(async () => {
@@ -66,7 +68,9 @@ describe('T-16-36: gói giao diện bỏ phần thừa', () => {
       // IIFE để chạy ngay trong jsdom, không ghi tệp tạm.
       build: { write: false, target: 'esnext', lib: { entry: 'aidev-test-entry', formats: ['iife'], name: 'aidevTestBundle', fileName: () => 'out.js' } },
     });
-    code = (out as Rolldown.RolldownOutput[])[0]?.output[0].code ?? '';
+    const [chunk] = (out as Rolldown.RolldownOutput[])[0]?.output ?? [];
+    code = chunk?.code ?? '';
+    modules = chunk?.moduleIds ?? [];
     built = runInThisContext(`(() => { ${code}\nreturn aidevTestBundle; })()`) as Built;
   }, 60_000);
 
@@ -120,11 +124,16 @@ describe('T-16-36: gói giao diện bỏ phần thừa', () => {
     expect(code.match(/takes an object of state variables/g)).toHaveLength(1);
   });
 
+  it('T-05-41: bước gom giấy phép lúc đóng gói vẫn tìm ra thư mục thật của mọi thư viện, có cả React', () => {
+    const names = bundledPackages(modules, ROOT).map(({ dir }) => (JSON.parse(readFileSync(join(dir, 'package.json'), 'utf8')) as { name: string }).name);
+    expect(names).toEqual(expect.arrayContaining(['react', 'react-dom']));
+  });
+
   it('T-05-41: React đổi cách viết, hoặc import một tên React không có → build dừng', async () => {
     const plugin = directReact();
     const load = (index: string, cjs: string): unknown => {
       const self = { error: (m: string): never => { throw new Error(m); }, fs: { readFile: async (f: string) => (f.includes('cjs') ? cjs : index) } };
-      return (plugin.load as (this: unknown, id: string) => unknown).call(self, '\0aidev-direct-react:C:\\x\\react\\index.js');
+      return (plugin.load as (this: unknown, id: string) => unknown).call(self, '\0C:\\x\\react\\index.js?aidev-direct-react');
     };
     const index = "module.exports = require('./cjs/react.production.js');";
     expect(await load(index, 'exports.useState = 1;\nexports.lazy = 2;')).toContain('export const lazy =');
