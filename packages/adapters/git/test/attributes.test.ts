@@ -216,7 +216,7 @@ describe('cleanTree: ident từ mọi nguồn (02 §6.4)', { timeout: 60_000 }, 
         denied = true;
       }
       // Windows và root bỏ qua quyền đọc.
-      if (!denied) return ctx.skip();
+      if (!denied) return ctx.skip('máy này không chặn được bằng quyền đọc');
       await expectRefused(t, 'a.js');
     } finally {
       fs.chmodSync(file, 0o644);

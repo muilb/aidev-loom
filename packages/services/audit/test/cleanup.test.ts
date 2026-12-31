@@ -8,6 +8,7 @@ import { PassThrough } from 'node:stream';
 import zlib from 'node:zlib';
 import { type AuditJobEvent, AuditJobEventSchema, type CleanupPlan } from '@aidev/contracts';
 import { readTurnText } from '@aidev/kernel';
+import { symlinkOrSkip } from '@aidev/kernel/testing';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   type AuditJobs, type AuditPorts, IDLE_AFTER_MS, IDLE_CHECK_MS, IDLE_EVERY_MS, idleGzip, prepareExport, PROVIDER_FAILS_MAX, registerAuditHandlers, runExport, scanCleanup,
@@ -217,14 +218,14 @@ describe('service-audit — data.cleanup (T-13-11)', () => {
     expect(Object.values(tree(out))).toEqual(['x', 'x']);
   });
 
-  it.skipIf(process.platform === 'win32')('F13 R9: tệp phụ (.gz, .gz.part) là liên kết ra ngoài → không ghi, không xoá đích', async () => {
+  it('F13 R9: tệp phụ (.gz, .gz.part) là liên kết ra ngoài → không ghi, không xoá đích', async (ctx) => {
     const s = setup();
     s.retention(30);
     const target = path.join(tmp(), 'của dev.txt');
     fs.writeFileSync(target, 'giữ nguyên');
     const mid = s.add({ endedDaysAgo: 10, turns: [{ file: 'nén' }] });
     const old = s.add({ endedDaysAgo: 100, turns: [{ file: 'xoá' }] });
-    for (const sid of [mid, old]) for (const ext of ['.jsonl.gz', '.jsonl.gz.part']) fs.symlinkSync(target, turn(s, sid, 1, ext));
+    for (const sid of [mid, old]) for (const ext of ['.jsonl.gz', '.jsonl.gz.part']) symlinkOrSkip(ctx, target, turn(s, sid, 1, ext));
     const t = start(s);
     await t.clean();
     expect(fs.readFileSync(target, 'utf8')).toBe('giữ nguyên');

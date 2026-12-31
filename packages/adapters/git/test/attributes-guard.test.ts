@@ -118,12 +118,13 @@ describe('info/attributes của repo (F10 R2b)', { timeout: 60_000 }, () => {
     try {
       fs.symlinkSync(other, s.info, 'file');
     } catch {
-      return ctx.skip(); // Windows không có quyền tạo symlink.
+      return ctx.skip('không có quyền tạo symlink (Windows)');
     }
     expect(await enforce(s, snap)).toMatchObject([{ kind: 'changed', restored: true }]);
     expect([read(other), read(s.info), fs.lstatSync(s.info).isFile()]).toEqual(['* ident\n', '*.a text\n', true]);
   });
 
+  // So `ino` của hai file; trên Windows số này lớn hơn mức `number` giữ được chính xác.
   it.runIf(process.platform !== 'win32')('lúc chụp là link tới file dùng chung (hay hard link) → chỉ báo, giữ link và nội dung file dùng chung', async () => {
     const other = tmp('dùng chung ');
     for (const [how, make] of Object.entries({ link: fs.symlinkSync, 'hard link': fs.linkSync })) {
@@ -146,6 +147,7 @@ describe('info/attributes của repo (F10 R2b)', { timeout: 60_000 }, () => {
     }
   });
 
+  // Windows không có quyền kiểu 0o600 trên file.
   it.runIf(process.platform !== 'win32')('đặt lại giữ quyền cũ của file', async () => {
     for (const mode of [0o600, 0o644, 0o664]) {
       const s = await session((repo) => {
