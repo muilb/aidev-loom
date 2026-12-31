@@ -1,11 +1,12 @@
 // Bảng loại bước: schema `with` của từng step type, dùng chung cho lúc nạp workflow và màn soạn (02 §3.8 quy tắc 2; F05 R4; F14 R17).
-// Đúng schema mà bước dùng lúc chạy. Thêm loại bước thì thêm một dòng ở `RAW_WITH`.
+// Đúng schema mà bước dùng lúc chạy. Thêm loại bước thì thêm một dòng ở `RAW_WITH`, và khai ở `PR_USE` nếu dùng được với PR.
 import { z } from 'zod';
 import { CheckWithSchema, PolicyWithSchema } from './checks.ts';
 import { DecideWithSchema } from './decide.ts';
 import { ApprovalWithSchema, InputWithSchema } from './human.ts';
 import { templatePaths } from './workflow-expr.ts';
 import { AgentStepWithSchema, WorkflowSchema } from './workflow.ts';
+import type { PrWorkflowBlock } from './pr-source.ts';
 import type { ValidateWorkflowOptions } from './workflow-validate.ts';
 import { GitCommitWithSchema, GitPrWithSchema } from './workspace.ts';
 
@@ -39,6 +40,17 @@ const STEP_WITH: ReadonlyMap<string, StepSchema> = new Map([...RAW_WITH].map(([u
 
 /** Step type danh mục nhận; phải trùng với step type engine đăng ký (`BUILTIN_STEP_TYPES`). */
 export const WORKFLOW_STEP_TYPES: readonly string[] = [...STEP_WITH.keys()];
+
+/**
+ * Loại bước nào dùng được với session bắt đầu từ PR (F10 R20, T-10-72): `true`, hoặc lý do không dùng được. Session đó chạy trên code của
+ * người ngoài và không được ghi hay đẩy gì, nên chỉ khai `true` sau khi đã xét hai điều này. `agent` còn tuỳ `profile`, `check` còn phải
+ * được đồng ý: luật ở lõi.
+ */
+const PR_USE: ReadonlyMap<string, true | PrWorkflowBlock> = new Map(Object.entries<true | PrWorkflowBlock>({
+  agent: true, approval: true, check: true, decide: true, 'git.commit': 'git_commit', 'git.pr': 'git_pr', input: true, policy: true, review: true,
+}));
+/** Loại bước chưa khai → `step_type`: loại mới không tự nhiên dùng được với PR. */
+export const prStepUse = (uses: string): true | PrWorkflowBlock => PR_USE.get(uses) ?? 'step_type';
 
 type JsonSchema = Record<string, unknown>;
 const toJson = (s: z.ZodType) => z.toJSONSchema(s, { io: 'input', unrepresentable: 'any', reused: 'inline' }) as JsonSchema;
