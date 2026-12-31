@@ -5,6 +5,7 @@ import { PrUrlInputSchema } from './board/card.ts';
 import { codeSpan } from './code-span.ts';
 import { IdSchema } from './common.ts';
 import { type FindingSeverity, FindingSeveritySchema } from './finding.ts';
+import { shortenLocalPaths } from './local-path.ts';
 import { redactSecrets } from './redact.ts';
 import type { Locale } from './settings.ts';
 
@@ -94,8 +95,8 @@ export function quoteMentions(text: string): string {
   return breakMentions(out.join('\n'));
 }
 
-/** Bước chung của mọi chữ trong bản đăng: che khoá, rồi làm mất hiệu lực dòng mã. */
-const cleanText = (text: string): string => disarmMarkers(redactSecrets(text));
+/** Bước chung của mọi chữ trong bản đăng: che khoá, rút gọn đường dẫn trên máy, rồi làm mất hiệu lực dòng mã. */
+const cleanText = (text: string): string => disarmMarkers(shortenLocalPaths(redactSecrets(text)));
 
 /** Chữ người dùng gõ → chữ sẽ gửi: làm sạch trước, rồi mới bọc `@tên`. */
 export const prReviewText = (text: string): string => breakSlashWords(quoteMentions(cleanText(text))).trim();

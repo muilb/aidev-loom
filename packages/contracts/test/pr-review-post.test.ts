@@ -151,6 +151,14 @@ describe('chuẩn hoá chữ của bản đăng', () => {
     expect(label(`token=${'k'.repeat(24)}`)).not.toContain('k'.repeat(24));
   });
 
+  it('đường dẫn trên máy được rút gọn ở nhận xét, phần chung và nhãn file', () => {
+    const dir = 'C:\\Users\\mui\\du-an';
+    const post = compose([item(1, { text: `Sai ở ${dir}\\a.ts` }), item(2, { file: `${dir}\\b.ts`, line: null })], `Xem ${dir}`);
+    expect([post.body, post.comments[0]?.body].join('\n')).not.toContain('Users');
+    expect(post.comments[0]?.body).toBe('**major**: Sai ở ~\\du-an\\a.ts');
+    expect(post.body).toContain('`~\\du-an\\b.ts` **major**');
+  });
+
   it('nhận xét gắn dòng giữ tên file gốc để GitHub khớp được', () => {
     const file = 'src/@types/a.ts';
     const post = composePrReview({ items: [item(1, { file, line: 1 })], summary: '', account: 'an', locale: 'vi', postId: POST, diff: { [file]: [[1, 1]] } });
