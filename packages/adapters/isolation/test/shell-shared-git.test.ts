@@ -64,6 +64,13 @@ describe('T-06-54: xoá / ghi đè nhánh, tag, stash, kho object chung → khô
     'git init --separate-git-dir=x', 'npx git stash drop',
   ]))('%s: %s', (shell, c) => expect(denied(c, shell)).toBe(true));
 
+  it.each(both([
+    'git fetch origin main:moi', 'git fetch . HEAD:main', 'git fetch . HEAD:heads/main', 'git fetch . HEAD:refs/heads/main', 'git fetch . HEAD:refs/Heads/main', 'git fetch . :main',
+    'git fetch -- . HEAD:main', 'git fetch . -- HEAD:main', 'git fetch -q --depth 1 . HEAD:main', "git fetch . 'refs/heads/*:refs/heads/*'", 'git fetch . HEAD:refs/stash',
+    'git -C . fetch . HEAD:main', 'git --no-pager fetch . HEAD:main', 'git -c user.name=x fetch . HEAD:main', 'npx git fetch . HEAD:main', 'cmd /c "git fetch . HEAD:main"',
+    'git pull . HEAD:main', 'git pull --ff-only origin main:main', 'git pull -- . HEAD:main', 'git fetch origin +refs/tags/v1:refs/tags/v1', 'git fetch -f origin v1:tags/v1',
+  ]))('fetch / pull ghi vào nhánh trên máy, ghi đè tag. %s: %s', (shell, c) => expect(denied(c, shell)).toBe(true));
+
   it('bash: qua lệnh bọc, tham số không biết trước, chép file .git', () => {
     for (const c of ['for b in a b; do git branch -D $b; done', 'timeout 5 git stash drop', "bash -c 'git branch -D x'", 'git branch $(echo -D) x', 'git stash dr*', 'cp fake/.git .', 'mv fake/.git .']) expect(denied(c, 'bash'), c).toBe(true);
   });
@@ -74,13 +81,31 @@ describe('T-06-54: xoá / ghi đè nhánh, tag, stash, kho object chung → khô
   });
 });
 
+describe('danh sách remote dùng chung: git chỉ đọc', () => {
+  it.each(both([
+    'git remote add origin ../x', 'git remote add upstream https://github.com/a/b.git', 'git remote add -f fork ../x', 'git remote -v add origin ../x', 'git -C . remote add origin ../x',
+    'git --no-pager remote add origin ../x', 'npx git remote add origin ../x', 'git remote set-url origin ../x', 'git remote set-url --add --push origin ../x', 'git remote rename origin x',
+    'git config remote.origin.url ../x', 'git config --add remote.origin.url ../x', 'git config set remote.origin.url ../x', 'git config -f .git/config remote.origin.url ../x',
+    'git config --fil .git/config remote.origin.url ../x', 'git config Remote.origin.url ../x', 'git config remote.origin.url ../x --list', 'git config remote.origin.url ../x --get',
+    'git config --comment --get remote.origin.url ../x', 'git config --type --get remote.origin.url ../x', 'git config --comm get remote.origin.url ../x', 'git config alias.st push --list',
+    'git config --rename-section a remote.origin', 'git config --unset remote.origin.url', 'git config --edit', 'git config --global -e', 'git config edit',
+  ]))('%s: %s', (shell, c) => expect(denied(c, shell)).toBe(true));
+
+  it.each(both([
+    'git remote', 'git remote -v', 'git remote --verbose', 'git remote show origin', 'git remote show -n origin', 'git remote get-url origin', 'git remote get-url --all origin',
+    'git config --get remote.origin.url', 'git config --local --get-all remote.origin.fetch', 'git config get remote.origin.url', 'git config get --all remote.origin.url', 'git config --list',
+    'git config --list --show-origin', 'git config -l', 'git config -f .gitmodules --list', 'git config --type bool --get core.bare', 'git config --global user.name x',
+    'git fetch origin tag v1', 'git fetch origin refs/tags/v1:refs/tags/v1', 'git fetch origin pull/12/head', 'git fetch -- origin main', 'git fetch origin main:refs/aidev/x',
+  ]))('vẫn chạy. %s: %s', (shell, c) => expect(inspector.paths(c, shell)).not.toHaveProperty('unparsable'));
+});
+
 describe('T-06-54: git thường ngày trong worktree vẫn phân tích được', () => {
   it.each(both([
     'git status', 'git status -sb', 'git diff', 'git diff --stat HEAD~1', 'git log --oneline -5', 'git log --all --graph', 'git show HEAD', 'git blame a.ts', 'git add -A', 'git add -p',
     'git commit -m x', 'git commit -am x', 'git commit --amend --no-edit', 'git commit --fixup abc', 'git reset --hard HEAD~1', 'git reset a.ts', 'git restore a.ts',
     'git restore --staged a.ts', 'git rm a.ts', 'git mv a.ts b.ts', 'git clean -fd', 'git revert abc', 'git cherry-pick abc', 'git merge main', 'git merge --abort', 'git rebase main',
     'git rebase -i HEAD~3', 'git rebase --onto main a', 'git rebase --continue', 'git rebase -X theirs main', 'git pull', 'git pull --rebase origin main', 'git fetch',
-    'git fetch origin', 'git fetch --all --prune', 'git fetch --tags', 'git fetch --depth 1 origin main', 'git fetch origin main:moi', 'git branch', 'git branch -vv', 'git branch -a',
+    'git fetch origin', 'git fetch --all --prune', 'git fetch --tags', 'git fetch --depth 1 origin main', 'git branch', 'git branch -vv', 'git branch -a',
     'git branch moi', 'git branch --show-current', 'git branch --merged main', 'git branch --sort=-committerdate', 'git branch --contains abc', 'git checkout -b moi',
     'git checkout main', 'git checkout -- a.ts', 'git checkout -f', 'git switch -c moi', 'git switch --force main', 'git switch -', 'git tag', 'git tag v1', 'git tag -a v1 -m delete',
     'git tag -mfix v1', 'git tag -n5', 'git stash', 'git stash -u', 'git stash -m drop', 'git stash push -m x', 'git stash list', 'git stash show -p', 'git stash apply',

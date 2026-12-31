@@ -169,9 +169,9 @@ describe('review #264: lệnh git đổi bản nhóm bằng git thật → inspe
   it('đối chứng: dạng thường không đụng bản nhóm và vẫn phân tích được', () => {
     const { dir, team } = repo();
     for (const [cmd, args] of [
-      ['git fetch . free:feature', ['fetch', '-q', '.', 'free:feature']],
-      ['git remote add upstream .', ['remote', 'add', 'upstream', '.']],
-      ['git fetch upstream', ['fetch', '-q', 'upstream']],
+      ['git fetch . free', ['fetch', '-q', '.', 'free']],
+      ['git fetch . free:refs/aidev/x', ['fetch', '-q', '.', 'free:refs/aidev/x']],
+      ['git remote -v', ['remote', '-v']],
       ['git branch moi', ['branch', '-q', 'moi']],
     ] as const) {
       expect(ins.paths(cmd, 'bash')).not.toHaveProperty('unparsable');
@@ -179,5 +179,22 @@ describe('review #264: lệnh git đổi bản nhóm bằng git thật → inspe
     }
     expect(refOf(dir, 'refs/remotes/origin/main')).toBe(team);
     expect(refOf(dir, 'refs/remotes/origin/release/1.2')).toBe(team);
+  }, 60_000);
+});
+
+describe('nhánh và remote dùng chung với repo chính: lệnh đổi được bằng git thật → không phân tích được', () => {
+  it.each(['fetch . free:goc', 'fetch -- . free:goc', 'fetch . -- free:heads/goc', 'pull --ff-only . free:refs/heads/goc'])('git %s', (args) => {
+    const { dir, team, free } = repo();
+    git(dir, ['branch', 'goc', team]);
+    expect(ins.paths(`git ${args}`, 'bash')).toHaveProperty('unparsable');
+    git(dir, args.split(' '));
+    expect(refOf(dir, 'refs/heads/goc')).toBe(free);
+  }, 60_000);
+
+  it.each(['remote add moi .', 'config remote.moi.url .', 'config --file .git/config remote.moi.url .'])('git %s', (args) => {
+    const { dir } = repo();
+    expect(ins.paths(`git ${args}`, 'bash')).toHaveProperty('unparsable');
+    git(dir, args.split(' '));
+    expect(git(dir, ['remote'])).toBe('moi');
   }, 60_000);
 });
