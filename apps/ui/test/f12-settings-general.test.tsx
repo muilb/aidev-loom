@@ -4,6 +4,7 @@ import { cleanup, screen, waitFor, within } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { apiError } from '@aidev/contracts';
+import * as bundled from '../src/i18n/bundled.ts';
 import { renderInShell, seededSettings } from './f12-shell-harness.tsx';
 
 afterEach(() => (cleanup(), vi.unstubAllGlobals()));
@@ -37,6 +38,18 @@ describe('Settings › Chung (T-12-07)', () => {
     await env.user.click(await screen.findByRole('radio', { name: '日本語' }));
     await waitFor(() => expect(env.i18n.language).toBe('vi'));
     expect(await screen.findByText('Không lưu được (mã internal).')).toBeTruthy();
+  });
+
+  it('T-05-64: không nạp được chữ của ngôn ngữ vừa chọn → giữ ngôn ngữ đang hiện, không lưu lựa chọn đó', async () => {
+    const env = await setup('vi');
+    env.i18n.removeResourceBundle('ja', 'common');
+    const load = vi.spyOn(bundled, 'loadStrings').mockRejectedValue(new Error('đọc tệp lỗi'));
+    await env.user.click(await screen.findByRole('radio', { name: '日本語' }));
+    await waitFor(() => expect(load).toHaveBeenCalledWith('ja'));
+    await waitFor(() => expect(screen.getByRole<HTMLInputElement>('radio', { name: 'Tiếng Việt' }).checked).toBe(true));
+    expect(env.i18n.language).toBe('vi');
+    expect(env.engine.calls.filter((c) => c.name === 'settings.update')).toEqual([]);
+    load.mockRestore();
   });
 
   it('F12 R13: theme đổi ngay (data-theme), nhãn icon + hành vi đóng cửa sổ lưu qua settings.update', async () => {

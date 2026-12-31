@@ -153,12 +153,12 @@ describe('engine-host: memory.eval.run (T-15-15)', () => {
     expect((await e.run({ strategies: ['score@1'] })).rows).toBe(5);
   });
 
-  it.skipIf(process.platform === 'win32')('F15 R50: thư mục dataset trên máy là symlink ra ngoài repo → không đọc', async () => {
+  it('F15 R50: thư mục dataset trên máy là symlink ra ngoài repo → không đọc', async () => {
     const e = await boot(KHO);
     const outside = tempHome('aidev ngoai ');
     write(outside, { 'x.jsonl': jsonl(ROWS) });
     fs.mkdirSync(path.join(e.root, '.aidev/evals'), { recursive: true });
-    fs.symlinkSync(outside, path.join(e.root, EVALS.slice(0, -1)));
+    fs.symlinkSync(outside, path.join(e.root, EVALS.slice(0, -1)), 'junction');
     expect(await e.refused({ strategies: ['score@1'] })).toMatchObject({ code: 'not_found', reason: 'dataset_not_found' });
   });
 
