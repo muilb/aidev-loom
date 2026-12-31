@@ -36,11 +36,12 @@ vi.mock('../src/shell/IconBar.tsx', async (load) => {
 const PART = 'Phần này gặp lỗi nên không hiện được';
 const reportRenderError = vi.fn();
 const reload = vi.fn();
+const renderRecovered = vi.fn();
 // React và jsdom in lại lỗi đã bắt ra console.
 beforeEach(() => {
   installDomStubs();
   vi.spyOn(console, 'error').mockImplementation(() => undefined);
-  vi.stubGlobal('aidev', { window: { reportRenderError, reload } });
+  vi.stubGlobal('aidev', { window: { reportRenderError, renderRecovered, reload } });
 });
 afterEach(() => {
   cleanup();
@@ -89,6 +90,16 @@ describe('T-12-72 — từng vùng của khung', () => {
     expect(screen.getByRole('alert').textContent).toContain('Cửa sổ này gặp lỗi nên không hiện được');
     await userEvent.setup().click(screen.getByRole('button', { name: 'Tải lại cửa sổ' }));
     expect([reload.mock.calls.length, areas()]).toEqual([1, ['window']]);
+    // Vẽ lại mà vẫn hỏng thì tin cuối gửi main là "hỏng"; hết hỏng thì tin cuối là "đã vẽ lại được".
+    const lastIsRecovered = () => (renderRecovered.mock.invocationCallOrder.at(-1) ?? 0) > (reportRenderError.mock.invocationCallOrder.at(-1) ?? 0);
+    const user = userEvent.setup();
+    await user.click(screen.getByRole('button', { name: 'Hiện lại' }));
+    await screen.findByRole('alert');
+    expect([areas().length, lastIsRecovered()]).toEqual([2, false]);
+    broken.clear();
+    await user.click(screen.getByRole('button', { name: 'Hiện lại' }));
+    await screen.findByRole('navigation');
+    expect(lastIsRecovered()).toBe(true);
   });
 });
 

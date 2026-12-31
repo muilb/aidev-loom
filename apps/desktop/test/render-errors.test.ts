@@ -7,10 +7,10 @@ import { IPC } from '../src/shared/ipc.ts';
 function setup() {
   const ipc = new EventEmitter();
   const log = vi.fn();
-  installRenderErrors(ipc as never, log);
+  const errors = installRenderErrors(ipc as never, log);
   const page = (id: number) => ({ id, reload: vi.fn() });
   const send = (channel: string, sender: object, report?: unknown, url = 'aidev://app/index.html') => ipc.emit(channel, { sender, senderFrame: { url } }, report);
-  return { log, page, send };
+  return { errors, log, page, send };
 }
 
 const report = { area: 'main', name: 'TypeError', message: 'hỏng', stack: 'at Row', componentStack: 'at Row\nat Table' };
@@ -62,5 +62,44 @@ describe('T-12-72 — lỗi lúc vẽ vào log của main', () => {
     const [a, b] = [page(1), page(2)];
     send(IPC.reload, a);
     expect([a.reload.mock.calls.length, b.reload.mock.calls.length]).toEqual([1, 0]);
+  });
+});
+
+describe('T-12-72 — trang đã hỏng, đóng xuống khay rồi mở lại', () => {
+  function tray() {
+    const { errors, log, send } = setup();
+    const page = Object.assign(new EventEmitter(), { id: 1, reload: vi.fn(), isDestroyed: () => false });
+    const win = Object.assign(new EventEmitter(), { webContents: page });
+    errors.watch(win as never);
+    const reopen = () => (win.emit('hide'), win.emit('show'), page.reload.mock.calls.length);
+    return { log, page, reopen, send, win };
+  }
+
+  it('cả cửa sổ hỏng: mở lại thì tải lại đúng một lần; trang mới không bị tải lại nữa', () => {
+    const { page, reopen, send, win } = tray();
+    expect(reopen()).toBe(0);
+    send(IPC.renderError, page, { ...report, area: 'window' });
+    // Chỉ đưa lên trước, chưa từng ẩn: không tự tải lại, người dùng đang đọc khung báo lỗi.
+    win.emit('show');
+    expect(page.reload).not.toHaveBeenCalled();
+    expect(reopen()).toBe(1);
+    page.emit('did-start-navigation', { isMainFrame: true, isSameDocument: false });
+    expect(reopen()).toBe(1);
+  });
+
+  it('chỉ hỏng một vùng, hoặc đã vẽ lại được: mở lại không tải lại, giữ bản nháp', () => {
+    const { page, reopen, send } = tray();
+    send(IPC.renderError, page, report);
+    expect(reopen()).toBe(0);
+    send(IPC.renderError, page, { ...report, area: 'window' });
+    send(IPC.renderRecovered, page);
+    expect(reopen()).toBe(0);
+  });
+
+  it('tiến trình giao diện chết: ghi lý do vào log, mở lại thì tải lại', () => {
+    const { log, page, reopen } = tray();
+    page.emit('render-process-gone', {}, { reason: 'oom', exitCode: -5 });
+    expect(log.mock.calls).toEqual([['ui:process-gone', { window: 1, reason: 'oom', exitCode: -5 }]]);
+    expect(reopen()).toBe(1);
   });
 });

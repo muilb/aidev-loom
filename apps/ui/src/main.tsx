@@ -11,6 +11,7 @@ import { connectEngine } from './engine/connect.ts';
 import type { EngineTransport } from './engine/transport.ts';
 import { createQueryClient } from './engine/query-client.ts';
 import { createI18n, pickLanguage } from './i18n/i18n.ts';
+import { reportRenderError } from './shell/render-errors.ts';
 import { applyGeneralSettings, applyThemeMode } from './screens/settings/apply.ts';
 
 const rootEl = document.getElementById('root');
@@ -33,7 +34,8 @@ async function connect(): Promise<EngineTransport> {
 
 // Vẽ khung chờ trước, rồi mới hỏi engine (T-12-72).
 const ready = connect();
-createRoot(rootEl).render(
+// Lỗi lọt qua mọi khung chặn thì trang trắng: vẫn ghi log, và main tải lại trang khi cửa sổ được mở lại.
+createRoot(rootEl, { onUncaughtError: (err, info) => reportRenderError('window', err, info.componentStack ?? '') }).render(
   <StrictMode>
     <I18nextProvider i18n={i18n}>
       <Boot ready={ready}>{(engine) => <App engine={engine} i18n={i18n} queryClient={queryClient} />}</Boot>

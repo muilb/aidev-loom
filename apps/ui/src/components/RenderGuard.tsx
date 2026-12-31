@@ -4,7 +4,7 @@
 import { Component, type ErrorInfo, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useDraftStore } from '../shell/drafts.ts';
-import { reloadWindow, reportRenderError, type RenderArea } from '../shell/render-errors.ts';
+import { reloadWindow, reportRenderError, reportRenderRecovered, type RenderArea } from '../shell/render-errors.ts';
 import { AttemptContext, nextAttempt } from './retry-lazy.ts';
 import './render-guard.css';
 
@@ -38,6 +38,10 @@ export class RenderGuard extends Component<RenderGuardProps, State> {
 
   override componentDidCatch(error: unknown, info: ErrorInfo): void {
     reportRenderError(this.props.area, error, info.componentStack ?? '');
+  }
+
+  override componentDidUpdate(_: RenderGuardProps, before: State): void {
+    if (this.props.area === 'window' && before.failed && !this.state.failed) reportRenderRecovered();
   }
 
   override render(): ReactNode {

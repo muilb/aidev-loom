@@ -24,6 +24,8 @@ export const IPC = {
   projectDrafts: 'aidev:window.projectDrafts',
   /** send(report): một vùng giao diện ném lỗi lúc vẽ, main ghi log (T-12-72). */
   renderError: 'aidev:window.renderError',
+  /** send(): cả cửa sổ đã hỏng nay vẽ lại được. */
+  renderRecovered: 'aidev:window.renderRecovered',
   /** send(): tải lại trang của cửa sổ đang gửi. Trang không tự tải lại được vì main chặn `will-navigate`. */
   reload: 'aidev:window.reload',
   /** main → renderer cửa sổ chính hoặc cửa sổ project: (target `{screen, location?}`). */

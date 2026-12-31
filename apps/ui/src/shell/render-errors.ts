@@ -12,6 +12,9 @@ export function reportRenderError(area: RenderArea, error: unknown, componentSta
   bridge()?.reportRenderError?.({ area, name: e.name, message: e.message, stack: e.stack ?? '', componentStack });
 }
 
+/** Sau lỗi `window`: main thôi coi trang là hỏng. */
+export const reportRenderRecovered = (): void => bridge()?.renderRecovered?.();
+
 /** Main chặn mọi điều hướng do trang tự gọi, kể cả `location.reload()`, nên desktop phải nhờ main tải lại. */
 export function reloadWindow(): void {
   const w = bridge();
