@@ -126,6 +126,18 @@ describe('T-07-05: dự phòng lúc chạy theo từng reviewer', () => {
     expect(t.c.committed.filter((e) => e.type === 'agent_turn').map((e) => e.actor)).toEqual(['agent:implementer', 'agent:reviewer', 'agent:reviewer', 'agent:reviewer']);
   });
 
+  it('T-07-21: hai reviewer cùng hết hạn mức một lúc → chuyển lần lượt, không cùng nhận một model', async () => {
+    const both: StepType = { ...REVIEW, run: async (ctx) => {
+      await Promise.all(['soat#1', 'soat#2'].map((role) => ctx.agents.fallback?.(role, 'quota')));
+      return { status: 'passed', output: {} };
+    } };
+    const rest = [ref('bb', 'twin'), ref('aa', 'small')];
+    const t = setup([CODE, review('soat', { reviewers: [{}, {}] })], { reviewer: [{ ...NEXT, ref: ref('bb', 'other'), rest }, { ...NEXT, ref: ref('aa', 'mid'), rest }] }, {}, both);
+    await t.create();
+    await t.c.settle();
+    expect(t.payloads('agent_fallback')).toMatchObject([{ reviewer: 'soat#1', to: rest[0] }, { reviewer: 'soat#2', to: rest[1] }]);
+  });
+
   it('F07 R1b (T-07-09): lời báo của app nằm ở mục mở lượt, có trần', async () => {
     const said: StepType = { ...REVIEW, run: async (ctx) => {
       await ctx.agents.run({ role: 'soat#1', profile: 'read-only', prompt: 'p', maxTurns: 1, timeoutMin: 1, continueSession: false, notes: ['bỏ a.pem', ...Array.from({ length: 25 }, () => 'x'.repeat(2000))] });

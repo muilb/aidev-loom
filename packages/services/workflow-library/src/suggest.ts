@@ -59,7 +59,8 @@ function nearestRef(text: string, field: unknown, names: Record<string, readonly
 
 export function suggestionFor(p: WorkflowProblem, data: unknown): string | undefined {
   const value = at(data, p.path);
-  if (typeof value !== 'string') return undefined;
+  // Cả file chỉ là một chữ: `data` chưa phải workflow.
+  if (typeof value !== 'string' || p.path.length === 0) return undefined;
   if (p.code === 'unknown_step_type') return nearest(value, Object.keys(workflowJsonSchemas().steps));
   // Các mã dưới đây chỉ có khi workflow đã đúng schema.
   const { steps, params } = data as Workflow;

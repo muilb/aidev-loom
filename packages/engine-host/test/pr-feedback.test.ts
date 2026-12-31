@@ -33,7 +33,12 @@ async function boot(origin: string, reply: () => Partial<ProcessResult>) {
   const git = (...args: string[]) => execFileSync('git', ['-c', 'user.name=an', '-c', 'user.email=an@example.invalid', ...args], { cwd: repo });
   git('init', '-q', '-b', 'main');
   git('commit', '-q', '--allow-empty', '-m', 'một');
+  // `origin` mang địa chỉ thật để khớp PR, nhưng git của app đi tới repo bare trên máy: test không phụ thuộc mạng.
+  const bare = path.join(path.dirname(repo), 'remote.git').replaceAll('\\', '/');
+  git('init', '-q', '--bare', '-b', 'main', bare);
+  git('config', `url.${bare}.insteadOf`, origin);
   git('remote', 'add', 'origin', origin);
+  git('push', '-q', 'origin', 'main');
   const head = git('rev-parse', 'HEAD').toString().trim();
   const wfDir = tempHome('aidev wf ');
   fs.writeFileSync(path.join(wfDir, 'wf.yaml'), 'schema: aidev/workflow@1\nid: wf\ntitle: W\nworkspace: worktree\ninput: { request: required }\nsteps:\n  - { id: ok, uses: approval, with: { title: xem, show: [diff] } }\n');
@@ -67,10 +72,9 @@ async function boot(origin: string, reply: () => Partial<ProcessResult>) {
     }
     git('add', '-A');
     git('-c', 'user.name=Bình', 'commit', '-q', '-m', 'c');
-    if (branch === 'base') git('update-ref', 'refs/remotes/origin/main', 'HEAD');
+    if (branch === 'base') git('push', '-q', 'origin', 'HEAD:main');
     return git('rev-parse', 'HEAD').toString().trim();
   };
-  git('update-ref', 'refs/remotes/origin/main', head);
   /** "Update branch" trên GitHub: gộp base vào branch của PR. */
   const updateBranch = (): string => {
     git('checkout', '-q', 'pr');
