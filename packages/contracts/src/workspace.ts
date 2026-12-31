@@ -153,6 +153,9 @@ export type WorkspacePin = z.infer<typeof WorkspacePinSchema>;
 /** Commit cấu hình của session (02 §3.9): nơi duy nhất chọn giữa điểm rẽ của PR và branch base của project. */
 export const pinConfigSha = (pin: Pick<WorkspacePin, 'baseSha' | 'fromPr'>): string => pin.fromPr?.configSha ?? pin.baseSha;
 
+/** Commit mà worktree của session bắt đầu từ đó: commit cuối của PR, hoặc base. */
+export const pinStartSha = (pin: Pick<WorkspacePin, 'baseSha' | 'fromPr'>): string => pin.fromPr?.headSha ?? pin.baseSha;
+
 /**
  * Base đã tiến so với `baseSha` (R5b): số commit mới và file xung đột theo `merge-tree`. Adapter cắt danh sách
  * file xung đột ở {@link BASE_CONFLICT_FILES_MAX} file đầu (cùng giới hạn cho payload `base_conflict.files`).
