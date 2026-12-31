@@ -3,7 +3,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import zlib from 'node:zlib';
-import { redactSecrets, type TranscriptEntry } from '@aidev/contracts';
+import { AgentEventSchema, redactSecrets, type TranscriptEntry } from '@aidev/contracts';
 
 export type TranscriptItem = TranscriptEntry['item'];
 
@@ -102,6 +102,18 @@ export function listTurnFiles(home: string, sessionId: string): TurnFile[] {
   return [...byTurn.values()].sort((a, b) => (a.stepRunId === b.stepRunId ? a.turn - b.turn : a.stepRunId < b.stepRunId ? -1 : 1));
 }
 
+const KNOWN_TYPES: ReadonlySet<unknown> = new Set(['user', 'turn', ...AgentEventSchema.options.map((o) => o.shape.type.value)]);
+
+/** Loại do bản app mới hơn ghi. Mục không có loại, hay loại đã biết mà sai khuôn, không thuộc trường hợp này: vẫn báo lỗi khi trả về. */
+const isUnknown = (item: { type?: unknown } | null): boolean => typeof item?.type === 'string' && !KNOWN_TYPES.has(item.type);
+
+/** Các mục của một lượt và số mục bỏ qua vì loại chưa biết. `id` theo số dòng trong tệp nên không đổi khi có mục bị bỏ. */
+export function readTurnCounted(f: TurnFile): { entries: TranscriptEntry[]; skipped: number } {
+  const all = readLines(f.file).map((l, i) => ({ id: entryId(f.stepRunId, f.turn, i), stepRunId: f.stepRunId, turn: f.turn, ts: l.ts, item: l.item }));
+  const entries = all.filter((e) => !isUnknown(e.item));
+  return { entries, skipped: all.length - entries.length };
+}
+
 export function readTurn(f: TurnFile): TranscriptEntry[] {
-  return readLines(f.file).map((l, i) => ({ id: entryId(f.stepRunId, f.turn, i), stepRunId: f.stepRunId, turn: f.turn, ts: l.ts, item: l.item }));
+  return readTurnCounted(f).entries;
 }

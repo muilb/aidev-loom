@@ -7,7 +7,7 @@ import { requireSessionRow } from '../session/repo.ts';
 import type { KernelRuntime } from '../session/runtime.ts';
 import { withCurrentState } from './attachments.ts';
 import { sessionLive } from './live.ts';
-import { listTurnFiles, readTurn, type TurnFile } from './transcript.ts';
+import { listTurnFiles, readTurnCounted, type TurnFile } from './transcript.ts';
 
 type Page<T> = { items: T[]; nextCursor: string | null };
 
@@ -38,13 +38,16 @@ export function sessionTranscript(services: KernelServices, rt: KernelRuntime, i
   if (input.stepRunId) files = files.filter((f) => f.stepRunId === input.stepRunId);
   const picked: TranscriptEntry[] = [];
   let more = false;
+  let skipped = 0;
   for (let i = files.length - 1; i >= 0; i--) {
     const f = files[i];
     if (!f) continue;
     const pos = c ? before(f, c) : -1;
     if (pos === 1) continue;
-    let entries = readTurn(f);
-    if (pos === 0 && c) entries = entries.slice(0, c.line);
+    const turn = readTurnCounted(f);
+    skipped += turn.skipped;
+    let entries = turn.entries;
+    if (pos === 0 && c) entries = entries.filter((e) => parseEntryCursor(e.id).line < c.line);
     const room = input.limit - picked.length;
     if (entries.length > room) {
       picked.unshift(...entries.slice(entries.length - room));
@@ -57,6 +60,7 @@ export function sessionTranscript(services: KernelServices, rt: KernelRuntime, i
       break;
     }
   }
+  if (skipped > 0) rt.onError?.(new Error(`session.transcript: bỏ qua ${skipped} mục có loại chưa biết (do bản app mới hơn ghi)`));
   const first = picked[0];
   const page = { items: withCurrentState(rt, row.id, picked), nextCursor: more && first ? first.id : null };
   return c ? page : { ...page, live: sessionLive(services, rt, row, input.stepRunId) };

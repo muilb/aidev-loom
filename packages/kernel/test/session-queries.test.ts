@@ -1,6 +1,8 @@
 // T-03-04: `session.get`, `session.transcript` (trang ≤ 200, mới nhất trước, cursor đi lùi), `session.events` (INV-11).
-import type { DomainEventView, SessionDetail, TranscriptEntry } from '@aidev/contracts';
+import fs from 'node:fs';
+import { type DomainEventView, type SessionDetail, SessionTranscriptOutputSchema, type TranscriptEntry } from '@aidev/contracts';
 import { afterEach, describe, expect, it } from 'vitest';
+import { listTurnFiles } from '../src/runner/index.ts';
 import { chatHarness, type ChatHarness } from './helpers/chat-harness.ts';
 import { bulkEvents, chatWithTranscript } from './helpers/session-data.ts';
 
@@ -44,6 +46,40 @@ describe('kernel — query xem session (T-03-04)', () => {
     expect(latest.items.map((e) => (e.item as { text: string }).text)).toEqual(['t31-12', 't31-13', 't31-14', 't31-15', 't31-16']);
     await expect(transcript({ sessionId: id, limit: 201 })).rejects.toThrow(); // schema contracts: limit ≤ 200
     await expect(transcript({ sessionId: id, cursor: 'rác' })).rejects.toMatchObject({ error: { code: 'invalid_input' } });
+  });
+
+  it('T-03-41: loại mục chưa biết (bản app mới hơn ghi) → bỏ qua, lật đủ các trang, mỗi lần đọc một dòng nhật ký không kèm nội dung', async () => {
+    ch = chatHarness();
+    const { id, stepRunId } = await chatWithTranscript(ch, 1, 12);
+    const file = listTurnFiles(ch.rt.home, id).find((f) => f.stepRunId === stepRunId && f.turn > 1)?.file ?? '';
+    const before = (await transcript({ sessionId: id, limit: 200 })).items.map((e) => e.item);
+    const lines = fs.readFileSync(file, 'utf8').trimEnd().split('\n');
+    const later = JSON.stringify({ ts: 1, item: { type: 'loai_moi', text: 'nội dung riêng' } });
+    fs.writeFileSync(file, `${lines.flatMap((l) => [later, l]).join('\n')}\n`);
+    const logged: string[] = [];
+    ch.rt.onError = (e) => void logged.push(String(e));
+
+    const whole = SessionTranscriptOutputSchema.parse(await transcript({ sessionId: id, limit: 200 }));
+    expect(whole.items.map((e) => e.item)).toEqual(before);
+    expect(logged).toEqual([expect.stringContaining(`bỏ qua ${lines.length} mục`)]);
+    expect(logged.join()).not.toContain('nội dung riêng');
+
+    const all: TranscriptEntry[] = [];
+    let cursor: string | null = null;
+    do {
+      const page: Page<TranscriptEntry> = await transcript({ sessionId: id, limit: 5, ...(cursor ? { cursor } : {}) });
+      all.unshift(...page.items);
+      cursor = page.nextCursor;
+    } while (cursor && all.length <= whole.items.length);
+    expect(all).toEqual(whole.items);
+  });
+
+  it.each([{ type: 'text' }, { text: 'không có loại' }, null])('T-03-41: mục sai khuôn (%j) → vẫn báo lỗi như trước, không bỏ qua', async (item) => {
+    ch = chatHarness();
+    const { id } = await chatWithTranscript(ch, 1, 2);
+    fs.appendFileSync(listTurnFiles(ch.rt.home, id).at(-1)?.file ?? '', `${JSON.stringify({ ts: 1, item })}\n`);
+    const read = async () => SessionTranscriptOutputSchema.parse(await transcript({ sessionId: id }));
+    await expect(read()).rejects.toThrow();
   });
 
   it('session.transcript lọc theo stepRunId', async () => {
