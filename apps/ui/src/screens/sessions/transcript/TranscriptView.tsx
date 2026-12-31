@@ -75,15 +75,18 @@ export function TranscriptView({ rows, hasOlder, loadingOlder, onLoadOlder, labe
     const el = scrollRef.current;
     const first = rows[0]?.key;
     const end = rows[rows.length - 1];
-    const last = end?.key;
     const p = prev.current;
-    if (last !== p.last) toggled.current = false;
+    const rowAdded = end?.key !== p.last;
+    if (rowAdded) toggled.current = false;
+    const justSent = rowAdded && end?.kind === 'user' && end.unsent;
+    /** Hết ở cuối dù người dùng không cuộn: có dòng hay chữ dở mới, khung đổi chiều cao, hoặc dòng tự cao lên. */
+    const pushedOff = rowAdded || height !== p.height || tail !== p.tail || (size !== p.size && !toggled.current);
     if (el && p.first !== undefined && first !== p.first && rows.some((r) => r.key === p.first)) {
       el.scrollTop = p.scrollTop + (el.scrollHeight - p.scrollHeight);
-    } else if (last !== p.last ? atBottom.current || (end?.kind === 'user' && end.unsent) : (height !== p.height || tail !== p.tail || (size !== p.size && !toggled.current)) && atBottom.current) {
+    } else if (justSent || (atBottom.current && pushedOff)) {
       virtualizer.scrollToIndex(rows.length - 1, { align: 'end' });
     }
-    prev.current = { first, last, scrollHeight: el?.scrollHeight ?? 0, scrollTop: el?.scrollTop ?? 0, height, tail, size };
+    prev.current = { first, last: end?.key, scrollHeight: el?.scrollHeight ?? 0, scrollTop: el?.scrollTop ?? 0, height, tail, size };
   }, [rows, virtualizer, height, tail, size]);
   // Enter và Space trên nút cũng thành `click`. Bấm để chọn chữ, để chép hay để gửi thì không tính.
   const onClick = (e: MouseEvent) => {
