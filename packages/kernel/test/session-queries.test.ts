@@ -52,7 +52,7 @@ describe('kernel — query xem session (T-03-04)', () => {
     ch = chatHarness();
     const { id, stepRunId } = await chatWithTranscript(ch, 1, 12);
     const file = listTurnFiles(ch.rt.home, id).find((f) => f.stepRunId === stepRunId && f.turn > 1)?.file ?? '';
-    const before = (await transcript({ sessionId: id, limit: 200 })).items.map((e) => e.item);
+    const before = (await transcript({ sessionId: id, limit: 200 })).items;
     const lines = fs.readFileSync(file, 'utf8').trimEnd().split('\n');
     const later = JSON.stringify({ ts: 1, item: { type: 'loai_moi', text: 'nội dung riêng' } });
     fs.writeFileSync(file, `${lines.flatMap((l) => [later, l]).join('\n')}\n`);
@@ -60,7 +60,10 @@ describe('kernel — query xem session (T-03-04)', () => {
     ch.rt.onError = (e) => void logged.push(String(e));
 
     const whole = SessionTranscriptOutputSchema.parse(await transcript({ sessionId: id, limit: 200 }));
-    expect(whole.items.map((e) => e.item)).toEqual(before);
+    expect(whole.items.map((e) => e.item)).toEqual(before.map((e) => e.item));
+    // `id` đánh theo số dòng trước khi lọc: mỗi mục đã biết đứng sau một mục lạ nên dòng n thành 2n + 1.
+    const turnOf = (items: readonly TranscriptEntry[]) => items.map((e) => e.id.split('-').map(Number)).filter(([, turn = 0]) => turn > 1).map(([, , line = 0]) => line);
+    expect(turnOf(whole.items)).toEqual(turnOf(before).map((n) => 2 * n + 1));
     expect(logged).toEqual([expect.stringContaining(`bỏ qua ${lines.length} mục`)]);
     expect(logged.join()).not.toContain('nội dung riêng');
 

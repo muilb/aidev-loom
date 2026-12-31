@@ -107,11 +107,11 @@ const KNOWN_TYPES: ReadonlySet<unknown> = new Set(['user', 'turn', ...AgentEvent
 /** Loại do bản app mới hơn ghi. Mục không có loại, hay loại đã biết mà sai khuôn, không thuộc trường hợp này: vẫn báo lỗi khi trả về. */
 const isUnknown = (item: { type?: unknown } | null): boolean => typeof item?.type === 'string' && !KNOWN_TYPES.has(item.type);
 
-/** Các mục của một lượt và số mục bỏ qua vì loại chưa biết. `id` theo số dòng trong tệp nên không đổi khi có mục bị bỏ. */
-export function readTurnCounted(f: TurnFile): { entries: TranscriptEntry[]; skipped: number } {
+/** Các mục của một lượt, số mục bỏ qua vì loại chưa biết, và giờ của dòng cuối tệp, kể cả dòng bị bỏ. `id` theo số dòng trong tệp nên không đổi khi có mục bị bỏ. */
+export function readTurnCounted(f: TurnFile): { entries: TranscriptEntry[]; skipped: number; lastTs: number } {
   const all = readLines(f.file).map((l, i) => ({ id: entryId(f.stepRunId, f.turn, i), stepRunId: f.stepRunId, turn: f.turn, ts: l.ts, item: l.item }));
   const entries = all.filter((e) => !isUnknown(e.item));
-  return { entries, skipped: all.length - entries.length };
+  return { entries, skipped: all.length - entries.length, lastTs: all.at(-1)?.ts ?? 0 };
 }
 
 export function readTurn(f: TurnFile): TranscriptEntry[] {

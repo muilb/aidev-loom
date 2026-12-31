@@ -232,6 +232,13 @@ describe('kernel/recover — lượt bị cắt khi engine chết (T-06-60)', ()
     expect(brief()[1]).toEqual({ i: 100, o: 7, error: 'quota' });
   });
 
+  it('T-03-42: lượt dở kết thúc bằng mục có loại chưa biết → giờ kết thúc là giờ của chính mục đó', async () => {
+    const { file } = await chatKilledAt('b', [OPEN, call(100, 7)]);
+    fs.appendFileSync(file, `${JSON.stringify({ ts: 9_000, item: { type: 'loai_moi' } })}\n`);
+    recover(ch.services, 'exec-moi');
+    expect(rows()[1]).toMatchObject({ i: 100, o: 7, started: 1_000, ended: 9_000 });
+  });
+
   it('tệp có hai lần mở lượt (bản app cũ chạy lại vào cùng tệp) → chỉ tính lần cuối', async () => {
     await chatKilledAt('b', [OPEN, call(900, 90), OPEN, call(100, 7)]);
     recover(ch.services, 'exec-moi');
