@@ -147,6 +147,33 @@ describe('T-12-76 — trang trắng khi cửa sổ đang mở', () => {
     expect([page.reload.mock.calls.length, askReload.mock.calls.length]).toEqual([2, 2]);
   });
 
+  it('người dùng để hộp hỏi mở lâu rồi mới chọn tải lại, trang lại trắng ngay: hỏi nữa, không tự lặp', async () => {
+    const { askReload, crash, loaded, page, settle } = watched();
+    await crash();
+    loaded();
+    let answer: (yes: boolean) => void = () => undefined;
+    askReload.mockImplementationOnce(() => new Promise((r) => (answer = r)));
+    await crash();
+    await vi.advanceTimersByTimeAsync(2 * RELOAD_AGAIN_MS);
+    answer(true);
+    await settle();
+    expect(page.reload).toHaveBeenCalledTimes(2);
+    loaded();
+    await crash();
+    expect([page.reload.mock.calls.length, askReload.mock.calls.length]).toEqual([2, 2]);
+  });
+
+  it('người dùng bấm "Tải lại cửa sổ" ở khung báo lỗi mà trang trắng ngay: app tự cứu một lần, trắng nữa thì hỏi', async () => {
+    const { askReload, crash, loaded, page, send } = watched();
+    send(IPC.reload, page);
+    loaded();
+    await crash();
+    expect([page.reload.mock.calls.length, askReload.mock.calls.length]).toEqual([2, 0]);
+    loaded();
+    await crash();
+    expect([page.reload.mock.calls.length, askReload.mock.calls.length]).toEqual([2, 1]);
+  });
+
   it('chạy yên đủ lâu rồi mới trắng: tự tải lại như lần đầu', async () => {
     const { askReload, crash, loaded, page } = watched();
     await crash();
