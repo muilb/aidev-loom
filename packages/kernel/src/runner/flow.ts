@@ -193,16 +193,31 @@ function applyFindings(services: KernelServices, emit: Emit, s: Settle, ran: 'fu
 }
 
 /**
- * Bước `review` sắp nhảy lùi mà kẹt (F07 R6) → `stuck`: dừng để người quyết, không sửa thêm vòng nữa. Lý do khác giữ nguyên.
+ * Bước `review`, hoặc bước có `fail_when` (F06 R18), sắp nhảy lùi mà kẹt (F07 R6) → `stuck`: dừng để người quyết, không sửa thêm vòng nữa. Lý do khác giữ nguyên.
  * Bước `check` không xét: cùng một lỗi lặp lại vẫn dùng hết số lần sửa đã khai.
  */
 function failReason(s: Settle, reason: StepRunReason): StepRunReason {
-  const loops = s.step.uses === 'review' && typeof s.step.on_fail === 'object';
+  const loops = (s.step.uses === 'review' || s.step.fail_when !== undefined) && typeof s.step.on_fail === 'object';
   return loops && reason === 'step_failed' && s.findings?.stuck(s.sr) ? 'stuck' : reason;
 }
 
+type FailedResult = Extract<StepResult, { status: 'failed' }>;
+
+/** Bước có `fail_when` tự báo chưa đạt luôn kèm finding; lượt lỗi thì không kèm, nên chưa nói gì về finding cũ (F06 R18). */
+const selfFailed = (s: Settle, r: FailedResult): boolean => s.step.fail_when !== undefined && r.reason === 'step_failed' && r.findings.length > 0;
+
+/** Người đã bỏ qua hết lỗi mà bước tự báo → đạt, và output ghi rõ vì sao. Finding dự phòng của lần này không lưu. */
+function acceptDismissed(s: Settle): Settle {
+  const r = s.result;
+  if (r.status !== 'failed' || !selfFailed(s, r) || !s.findings?.accepted(s.sr, r.findings)) return s;
+  return { ...s, result: { status: 'passed', output: { ...r.output, passedBy: 'dismissed' }, findings: r.findings.filter((f) => !f.fallback) } };
+}
+
+const ranFully = (s: Settle, r: FailedResult): boolean => !INCOMPLETE.has(r.reason) && (s.step.fail_when === undefined || selfFailed(s, r));
+
 /** Kết quả bước thường (trong transaction của người gọi); trả `true` nếu runner chạy tiếp. */
-export function settleStep(services: KernelServices, emit: Emit, s: Settle): boolean {
+export function settleStep(services: KernelServices, emit: Emit, settle: Settle): boolean {
+  const s = acceptDismissed(settle);
   const { row, step, sr, result } = s;
   if (result.status === 'passed') {
     applyFindings(services, emit, s, 'full');
@@ -214,7 +229,7 @@ export function settleStep(services: KernelServices, emit: Emit, s: Settle): boo
     transitionIn(services, emit, row.id, 'waiting', { waitingFor: result.waitFor, from: ['running'] });
     return false;
   }
-  applyFindings(services, emit, s, INCOMPLETE.has(result.reason) ? 'partial' : 'full');
+  applyFindings(services, emit, s, ranFully(s, result) ? 'full' : 'partial');
   const reason = failReason(s, result.reason);
   // Output của bước trượt vẫn lưu (vd. kết quả `check`): `steps.<id>.output` và `session.checks` đọc từ đó.
   emitStepResult(emit, step.uses, sr, 'failed', result.output);

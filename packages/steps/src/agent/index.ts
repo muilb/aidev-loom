@@ -3,6 +3,7 @@
 import { AgentStepWithSchema, type AgentStep, type JSONSchema, type StepRunReason } from '@aidev/contracts';
 import type { AgentTurnRequest, AgentTurnResult, StepContext, StepResult, StepType } from '@aidev/kernel';
 import { type LeftFiles, runTurnWithRetry } from './errors.ts';
+import { checkFailWhen } from './fail-when.ts';
 import { sessionRequest, unfinishedBlock } from './handoff.ts';
 import { memoryBlock } from './memory.ts';
 import { checkOutput, clipIssues, outputValidator, retryRequest } from './output.ts';
@@ -20,6 +21,8 @@ export interface AgentStepOutput {
   filesChanged: string[];
   /** Token context cuối phiên (provider báo): lần chạy sau của bước `continue_session` dùng để quyết định tiếp phiên (F06 R15). */
   contextTokens?: number;
+  /** Lõi ghi khi `fail_when` đúng nhưng người đã bỏ qua mọi lỗi (F06 R18). */
+  passedBy?: 'dismissed';
 }
 
 export const AGENT_DEFAULTS = { timeoutMin: 60, resumable: true, writes: false, maxTurns: 50 } as const;
@@ -168,7 +171,10 @@ async function passed(
   if (before !== null && filesChanged.length === 0) {
     return { status: 'failed', reason: 'no_changes', findings: [], output, message: 'agent không đổi file nào trong worktree ở lượt này' };
   }
-  return { status: 'passed', output };
+  const { fail_when: failWhen } = ctx.step;
+  if (failWhen === undefined || !ctx.config.output_schema) return { status: 'passed', output };
+  const { failed, findings } = checkFailWhen(failWhen, ctx.step.id, ctx.config.output_schema, structured);
+  return failed ? { status: 'failed', reason: 'step_failed', findings, output, message: 'bước tự báo chưa đạt (fail_when)' } : { status: 'passed', output, findings };
 }
 
 /**

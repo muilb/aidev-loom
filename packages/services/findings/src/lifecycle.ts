@@ -41,8 +41,10 @@ export function existing(db: Db, sessionId: string, f: Finding, fp: string): Row
 
 /** Ghi một lần báo. `top`: mức nặng nhất đã thấy của từng finding trong step run này; dòng và mức của finding theo lần báo nặng nhất. */
 function record(db: Db, sr: StepRunRow, f: ReportedFinding, top: Map<string, number>, now: number): void {
-  const fp = fingerprint(f.source, f.file, f.message);
-  const cur = existing(db, sr.sessionId, f, fp);
+  let fp = fingerprint(f.source, f.file, f.message);
+  let cur = existing(db, sr.sessionId, f, fp);
+  // Finding dự phòng trùng chữ với cái đã bỏ qua vẫn là lỗi mới (F06 R18): nếu không, bỏ qua một lần là không bao giờ thấy lại.
+  if (f.fallback && cur?.state === 'dismissed') [fp, cur] = [fingerprint(f.source, f.file, `${f.message}\n${sr.id}`), undefined];
   const rank = FINDING_SEVERITIES.indexOf(f.severity);
   let id: string;
   if (!cur) {
@@ -79,7 +81,7 @@ function resolveMissing(db: Db, sr: StepRunRow, seen: ReadonlyMap<string, number
   ).all<{ id: string; source: string }>(sr.sessionId, sr.stepId, ...LIVE);
   const upd = db.prepare("UPDATE findings SET state = 'resolved', resolved_in_run = ?, resolved_by = ?, updated_at = ? WHERE id = ?");
   for (const r of rows) {
-    if (!seen.has(r.id) && (!covered || covered.has(r.source))) upd.run(sr.id, r.source === 'review' ? 'reviewer' : 'check', now, r.id);
+    if (!seen.has(r.id) && (!covered || covered.has(r.source))) upd.run(sr.id, r.source === 'review' || r.source.startsWith('agent:') ? 'reviewer' : 'check', now, r.id);
   }
 }
 

@@ -18,7 +18,12 @@ export type FindingScope = 'full' | 'partial' | { readonly covered: readonly Fin
 export interface FindingsPort {
   /** Chuyển trạng thái finding sau step run (02 §10.3). */
   applyFindings(stepRun: StepRunRow, reported: readonly Finding[], scope: FindingScope): ReviewWrite;
-  /** Bước `review` trượt lần này với đúng các finding còn mở của lần trước (F07 R6). Gọi sau `applyFindings`, cùng transaction. */
+  /**
+   * Bước có `fail_when` vừa báo chưa đạt, nhưng người đã bỏ qua hết những gì nó báo → tính là đạt (F06 R18). Gọi trước `applyFindings`,
+   * cùng transaction.
+   */
+  accepted(stepRun: StepRunRow, reported: readonly Finding[]): boolean;
+  /** Bước `review`, hoặc bước có `fail_when`, trượt lần này với đúng các finding còn mở của lần trước (F07 R6). Gọi sau `applyFindings`, cùng transaction. */
   stuck(stepRun: StepRunRow): boolean;
   /** `on_fail.feedback: findings`: ghi `step_run_feedback` cho step run đích từ finding còn mở của step run fail (02 §3.7). */
   selectFeedback(from: StepRunRow, stepRunId: string): ReviewWrite;

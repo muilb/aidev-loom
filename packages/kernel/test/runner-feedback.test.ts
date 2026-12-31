@@ -46,7 +46,7 @@ function fakePort(log: string[]): FindingsPort {
       selected.add(stepRunId);
       return 'ok';
     },
-    stuck: () => false,
+    accepted: () => false, stuck: () => false,
     feedback: (stepRunId) => (selected.has(stepRunId) ? [stored] : []),
   };
 }
