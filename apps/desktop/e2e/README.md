@@ -60,7 +60,7 @@ chính 1 200 và 1 199 px, VI và JA. Thêm màn mới vào bảng R31 thì thê
 Lệnh tạo PR của project (`.aidev/project.yaml`) chạy lỗi: branch vẫn lên remote, "Chi tiết" có link, hai nút sao chép, lý do và phần cuối stderr
 (AC-10-21). Ảnh sáng và tối, VI / JA chỉ để xem ở artifact `e2e-screens`.
 
-## Đính kèm ảnh và file chữ — T-18-11 (`attachments.e2e.ts`)
+## Đính kèm ảnh và file chữ — T-18-11 (`attachments-jpeg.e2e.ts`)
 
 Ảnh JPEG tạo ngay trong trang, lớn hơn trần cạnh nên cửa sổ phải vẽ lại, rồi đi qua engine thật từ hộp Session mới và từ ô chat. Kiểm bản engine
 giữ (loại, cỡ, phần đầu file) và ảnh nhỏ sau khi mở lại trang. Ảnh sáng và tối, VI / JA chỉ để xem ở artifact `e2e-screens`.

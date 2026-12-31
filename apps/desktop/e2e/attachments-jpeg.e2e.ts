@@ -10,7 +10,7 @@ import { call, cleanupTmp, launch, tmp } from './packaged.ts';
 import { type Lang, setLanguage, settle, SHOT_ARGS } from './shots.ts';
 
 const REQUEST = 'Nút Gửi bị lệch';
-const SCREENS = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', 'test-results', 'screens', 'attachments.e2e.ts');
+const SCREENS = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', 'test-results', 'screens', 'attachments-jpeg.e2e.ts');
 const LARGE = { chain: [{ provider: 'fake', model: 'large' }] };
 
 /** Ảnh JPEG 3 000 × 1 500, lớn hơn trần cạnh nên chắc chắn phải vẽ lại nhỏ đi. */
