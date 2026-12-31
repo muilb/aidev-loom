@@ -13,11 +13,13 @@ const rank = (f: Finding): number => FINDING_SEVERITIES.indexOf(f.severity);
 /** Che khoá trước khi cắt: khoá nằm vắt qua chỗ cắt thì vẫn che được. */
 const clean = (text: string, max: number): string => redactSecrets(text).slice(0, max);
 
+/** Một `ref` chỉ nối cho mục đầu tiên dùng nó: hai mục cùng `ref` mà cùng nối thì mục sau đè mục trước, mất một lỗi (F06 R20). */
 function toFindings(items: readonly Item[], source: FindingSource, refs: ReadonlySet<string>): Finding[] {
+  const free = new Set(refs);
   return items.filter((i) => i.message.trim() !== '').map((i): Finding => ({
     file: i.file ? clean(i.file, LIMITS.file) : null, line: i.line && i.line > 0 ? i.line : null,
     severity: i.severity ?? 'major', message: clean(i.message, LIMITS.message), source,
-    ...(i.ref && refs.has(i.ref) ? { id: i.ref } : {}),
+    ...(i.ref && free.delete(i.ref) ? { id: i.ref } : {}),
   })).sort((a, b) => rank(a) - rank(b)).slice(0, LIMITS.findings);
 }
 

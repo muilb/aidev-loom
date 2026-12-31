@@ -66,6 +66,13 @@ describe('steps/agent — lỗi còn mở của bước', () => {
     expect(result.findings.map((f) => [f.message, f.id])).toEqual([['nói khác đi', id(1)], ['b', undefined], ['c', undefined], ['d', undefined], ['e', undefined]]);
   });
 
+  it('AC-06-57: hai mục cùng ref → chỉ mục đầu tiên nối lại lỗi cũ, mục sau là lỗi mới', async () => {
+    const items = [{ ref: id(1), message: 'vẫn còn' }, { ref: id(1), message: 'lỗi khác' }, { ref: id(2), message: 'b' }];
+    const { result } = await run({ open: [finding(1), finding(2)], schema: REF, structured: [{ verdict: 'fail', findings: items }] });
+    if (result.status !== 'failed') throw new Error(result.status);
+    expect(result.findings.map((f) => [f.message, f.id])).toEqual([['vẫn còn', id(1)], ['lỗi khác', undefined], ['b', id(2)]]);
+  });
+
   it('AC-06-59: quá 20 KB → bỏ mục nhẹ nhất, ghi số mục, báo cho lõi những mục agent chưa xem', async () => {
     const open = [...Array.from({ length: 30 }, (_, i) => finding(i + 1, { message: 'x'.repeat(1000) })), finding(99, { severity: 'info', message: 'nhẹ nhất' })];
     for (const verdict of ['pass', 'fail']) {
