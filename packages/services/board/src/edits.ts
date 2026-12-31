@@ -14,8 +14,9 @@ const RESEND_MS = 600_000;
 /**
  * Kiểm và che nội dung trước, rồi mới mở kết nối. Lệnh đã gửi mà mất câu trả lời thì trạm có thể đã làm rồi: gửi lại một lần bằng
  * cùng mã, trạm trả kết quả cũ (R25). Vẫn không rõ thì nhớ mã, để người dùng bấm lại không tạo thẻ hay bình luận trùng.
+ * `accepted`: trạm đã nhận, kèm số thay đổi của lệnh.
  */
-export function createSend(connection: Connection, now: () => number): Send {
+export function createSend(connection: Connection, now: () => number, accepted: (input: object, seq: number) => void): Send {
   const unsure = new Map<string, { id: string; at: number }>();
   return async (name, input, commandId) => {
     const command = outgoing(name, input);
@@ -26,12 +27,12 @@ export function createSend(connection: Connection, now: () => number): Send {
     let sent = false;
     const attempt = (): Promise<Accepted> => connection.use((c) => ((sent = true), c.command(id, command)));
     const lost = (err: unknown): boolean => sent && err instanceof ApiFailure && err.error.reason === 'station_offline';
-    try {
-      return await attempt().catch((err: unknown) => (lost(err) ? attempt() : Promise.reject(err as Error)));
-    } catch (err) {
+    const reply = await attempt().catch((err: unknown) => (lost(err) ? attempt() : Promise.reject(err as Error))).catch((err: unknown) => {
       if (lost(err) && commandId === undefined) unsure.set(key, { id, at: now() });
       throw err;
-    }
+    });
+    accepted(input, reply.seq);
+    return reply;
   };
 }
 
