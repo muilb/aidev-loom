@@ -1,20 +1,14 @@
 // `criteria_file` của bước `review` (T-07-02) đi cùng `prompt_file` khi mở, lưu, xoá, theo dõi workflow của người dùng (F05 R8–R10; T-05-22,
 // T-05-23).
-// Loại bước `review` chưa đăng ký tới T-07-09 nên ở đây khai schema của nó cho danh mục.
 import { randomBytes } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import type * as Contracts from '@aidev/contracts';
-import { afterEach, expect, it, vi } from 'vitest';
+import { afterEach, expect, it } from 'vitest';
 import { type Engine, startEngine } from '../src/index.ts';
 import { userWorkflows } from '../src/user-workflows.ts';
 import { WATCH_DELAY_MS, watchUserWorkflows } from '../src/user-workflows-watch.ts';
 import { manualTimers, tempHome } from './helpers.ts';
-
-vi.mock('@aidev/contracts', async (original) => {
-  const real = await original<typeof Contracts>();
-  return { ...real, workflowStepConfig: (uses: string) => (uses === 'review' ? real.ReviewStepWithSchema : real.workflowStepConfig(uses)) };
-});
 
 const RING: Contracts.AuditKeyring = { activeKeyId: 'k1', keys: [{ id: 'k1', keyHex: randomBytes(32).toString('hex') }] };
 const flow = (id: string, step: string) => `schema: aidev/workflow@1\nid: ${id}\ntitle: ${id}\nworkspace: none\nsteps:\n  - ${step}\n`;
