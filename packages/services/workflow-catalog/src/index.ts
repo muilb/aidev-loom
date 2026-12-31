@@ -92,7 +92,7 @@ export function workflowBudget(w: Workflow, settings: AppSettings): Budget {
  */
 export async function resolveWorkflowAgents(
   w: Workflow,
-  ctx: { registry: ProviderRegistry; settings: AppSettings; project?: ProjectAgentLayer | undefined },
+  ctx: { registry: ProviderRegistry; settings: AppSettings; project?: ProjectAgentLayer | undefined; fromPr?: boolean },
 ): Promise<{ step: string; resolution: AgentResolution; agent: ResolvedAgent | null }[]> {
   assertWorkflowRoles(w, ctx);
   const steps = agentSteps(w);

@@ -27,7 +27,7 @@ export function fakeProvider(id: string, over: Partial<ProviderManifest> = {}, m
       id,
       displayName: `provider.${id}`,
       roles: ['implementer', 'reviewer', 'planner', 'assistant'],
-      capabilities: { write: true, readScope: 'enforced', resume: true, slashCommands: true, maxTurns: true, isolationLevels: ['A'] },
+      capabilities: { write: true, readScope: 'enforced', resume: true, slashCommands: true, maxTurns: true, isolationLevels: ['A'], prSource: true },
       auth: { methods: ['cli-login', 'env-key'], envKeys: [], loginHintKey: `provider.${id}.loginHint`, loginCommand: `${id} login` },
       ...over,
     },
