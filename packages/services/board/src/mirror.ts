@@ -3,6 +3,7 @@
 import { ApiFailure, type BoardSnapshot, type StationChange } from '@aidev/contracts';
 import { boardFail, type Connection, listenChanges, type StationClient, StationFailure } from '@aidev/service-station-link';
 import type { BoardCache } from './cache.ts';
+import { createCatchUp } from './catch-up.ts';
 import type { BoardDeps } from './ports.ts';
 import { createWatches, unlisten, type Watch, type Watches } from './watches.ts';
 
@@ -59,7 +60,7 @@ function isOpening(w: Watch, opened: boolean | undefined, cached: boolean, at: n
 }
 
 /** Việc theo trạng thái nối, không do ai hỏi bảng. */
-function upkeep(watches: Watches, cache: BoardCache, openQuietly: (projectId: string, w: Watch) => void, now: () => number, online: () => boolean) {
+function upkeep(watches: Watches, cache: BoardCache, openQuietly: (projectId: string, w: Watch) => void, now: () => number, online: () => boolean, onStop: () => void) {
   const timer = setInterval(() => {
     if (!online()) return;
     for (const [projectId, w] of watches.all) {
@@ -68,7 +69,7 @@ function upkeep(watches: Watches, cache: BoardCache, openQuietly: (projectId: st
     }
   }, CHECK_MS).unref();
   return {
-    stop: () => clearInterval(timer),
+    stop: () => (clearInterval(timer), onStop()),
     /** Vừa hỏi trạm được: mở lại các bảng được nghe mà đã ngừng. */
     resume(): void {
       for (const [projectId, w] of watches.all) {
@@ -120,28 +121,12 @@ function forClaim(watches: Watches, cache: BoardCache, board: (projectId: string
   };
 }
 
-export function createMirror(cache: BoardCache, deps: BoardDeps, connection: Connection, { now, changed }: { now(): number; /** `cardId`: chỉ thẻ đó đổi; `null` = cả bảng. */ changed(projectId: string, cardId: string | null): void }) {
-  const watches = createWatches();
+/** `cardId`: chỉ thẻ đó đổi; `null` = cả bảng. */
+type Changed = (projectId: string, cardId: string | null) => void;
 
-  async function load(projectId: string, w: Watch): Promise<void> {
-    w.askedAt = now();
-    const { client, board } = await connection.use((c) => fetchBoard(c, w.stationId));
-    if (watches.all.get(projectId) !== w || !connection.isOpen(client)) return;
-    const known = cache.read(projectId, w.stationId) !== null;
-    // Đang đợi trạm cho nghe thì nghe lại từ bản mới, không từ số cũ.
-    unlisten(w);
-    Object.assign(w, { viewed: false, gone: board === null, loads: w.loads + 1 });
-    if (board === null) cache.forget(projectId);
-    else {
-      cache.save(projectId, board);
-      if (watches.listenable(w)) w.stop = listen(projectId, w, client, board);
-      else w.answeredUntil = now() + ANSWER_MS;
-    }
-    // Trạm vẫn không có project này: báo nữa thì màn hình hỏi lại, app lại tải, cứ thế mãi.
-    if (known || board !== null) changed(projectId, null);
-  }
-
-  function listen(projectId: string, w: Watch, client: StationClient, from: BoardSnapshot): () => void {
+/** Nghe một bảng từ số `from.seq`, áp từng thay đổi vào bản sao. */
+function listener(cache: BoardCache, connection: Connection, changed: Changed, online: () => boolean) {
+  return function listen(projectId: string, w: Watch, client: StationClient, from: BoardSnapshot): () => void {
     return listenChanges(client, { projectId: w.stationId, epoch: from.epoch, after: from.seq }, {
       onOnline() {
         w.stream = 'live';
@@ -149,6 +134,7 @@ export function createMirror(cache: BoardCache, deps: BoardDeps, connection: Con
       },
       onChange(change) {
         cache.apply(projectId, w.stationId, change);
+        w.moved();
         changed(projectId, changedCard(change.change));
       },
       onOffline(problem) {
@@ -161,11 +147,36 @@ export function createMirror(cache: BoardCache, deps: BoardDeps, connection: Con
         connection.check();
       },
     });
+  };
+}
+
+export function createMirror(cache: BoardCache, deps: BoardDeps, connection: Connection, { now, changed }: { now(): number; changed: Changed }) {
+  const watches = createWatches();
+  const online = (): boolean => connection.view().connection === 'online';
+  const listen = listener(cache, connection, changed, online);
+
+  async function load(projectId: string, w: Watch): Promise<void> {
+    w.askedAt = now();
+    const { client, board } = await connection.use((c) => fetchBoard(c, w.stationId));
+    if (watches.all.get(projectId) !== w || !connection.isOpen(client)) return;
+    const known = cache.read(projectId, w.stationId) !== null;
+    // Đang đợi trạm cho nghe thì nghe lại từ bản mới, không từ số cũ.
+    unlisten(w);
+    Object.assign(w, { viewed: false, gone: board === null, loads: w.loads + 1 });
+    if (board === null) cache.forget(projectId);
+    else {
+      cache.save(projectId, board);
+      w.moved();
+      if (watches.listenable(w)) w.stop = listen(projectId, w, client, board);
+      else w.answeredUntil = now() + ANSWER_MS;
+    }
+    // Trạm vẫn không có project này: báo nữa thì màn hình hỏi lại, app lại tải, cứ thế mãi.
+    if (known || board !== null) changed(projectId, null);
   }
 
   const { open, openQuietly } = opener(load, now);
 
-  const online = (): boolean => connection.view().connection === 'online';
+  const catchUp = createCatchUp(watches, cache, open);
   const { old, stale } = freshness(cache, now, online);
 
   /**
@@ -196,7 +207,8 @@ export function createMirror(cache: BoardCache, deps: BoardDeps, connection: Con
   return {
     close: watches.close, board, current: forClaim(watches, cache, board, open), last: lastCopy(cache, deps),
     syncedAt: cache.fetchedAt,
-    ...upkeep(watches, cache, openQuietly, now, online),
+    expect: catchUp.expect, settled: catchUp.settled,
+    ...upkeep(watches, cache, openQuietly, now, online, catchUp.stop),
   };
 }
 export type Mirror = ReturnType<typeof createMirror>;
