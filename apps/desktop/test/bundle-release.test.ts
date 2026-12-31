@@ -19,7 +19,7 @@ describe('Q6 — hằng số build __AIDEV_E2E__', () => {
 
   it('Q6: bundle E2E của main có móc Playwright (test trên không rỗng nghĩa)', async () => {
     const text = await bundleText('main', { e2e: true });
-    expect(text).toContain('__aidevE2E');
+    for (const marker of ['__aidevE2E', 'AIDEV_E2E_RECORD_REPLIES']) expect(text).toContain(marker);
     expect(text).not.toContain('__AIDEV_E2E__');
   });
 
