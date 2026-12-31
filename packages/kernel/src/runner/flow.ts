@@ -2,7 +2,7 @@
 // `on_fail` `stop` / `continue` / `goto` lùi; `loop_counters` tăng CÙNG transaction với quyết định goto (INV-18),
 // `iteration` tăng khi lùi, step run đích mang `cause` + `cause_step_run_id` (02 §2.3).
 import {
-  SESSION_FAIL_REASONS, evalWhen, isAgentStep, parseWhen, type SessionFailReason, type StepRunReason, type WorkflowStep,
+  SESSION_FAIL_REASONS, evalWhen, isAgentStep, parseWhen, type Db, type SessionFailReason, type StepRunReason, type WorkflowStep,
 } from '@aidev/contracts';
 import { emitBudgetExceeded } from '../budget/index.ts';
 import type { Emit } from '@aidev/event-log';
@@ -13,7 +13,7 @@ import { transitionIn } from '../session/transition.ts';
 import { runReviewWrite, type FindingScope, type FindingsPort } from './findings.ts';
 import { emitStepResult } from './result-events.ts';
 import type { Snapshot } from './snapshot.ts';
-import { chatState, finishStepRun, latestStepRun, startStepRun, type StepRunRow } from './step-runs.ts';
+import { chatState, finishStepRun, isEmptyReview, latestStepRun, startStepRun, type StepRunRow } from './step-runs.ts';
 import type { StepResult, StepRunCause, StepType } from './step-type.ts';
 import { renderDeep, renderTemplate } from './template.ts';
 
@@ -161,10 +161,11 @@ const HALTING: ReadonlySet<StepRunReason> = new Set<StepRunReason>([
 
 /**
  * Bước không chạy đủ phạm vi → finding không xét `resolved` (02 §10.3: "chỉ xét khi check đã chạy hết, review không
- * lỗi"): mọi lý do dừng ở trên + lượt agent / review không cho ra kết quả dùng được, worktree bẩn trước `check`.
+ * lỗi"): mọi lý do dừng ở trên + lượt agent / review không cho ra kết quả dùng được, worktree bẩn trước `check`, không có
+ * thay đổi nào để xem (F07 R1e).
  */
 const INCOMPLETE: ReadonlySet<StepRunReason> = new Set<StepRunReason>([
-  ...HALTING, 'output_invalid', 'output_limit', 'max_turns', 'dirty_tree',
+  ...HALTING, 'output_invalid', 'output_limit', 'max_turns', 'dirty_tree', 'no_changes',
 ]);
 
 const SESSION_REASONS: ReadonlySet<string> = new Set(SESSION_FAIL_REASONS);
@@ -217,6 +218,15 @@ function acceptDismissed(s: Settle): Settle {
   };
 }
 
+/** Không có gì để review thì chỉ quay lại một lần (F07 R1e): lần ra kết quả gần nhất trước đó của bước cũng vậy → dừng. Lần bị ngắt hay lỗi môi trường không tính. */
+function emptyAgain(db: Db, sr: StepRunRow): boolean {
+  const prev = db.prepare(
+    `SELECT reason FROM step_runs WHERE session_id = ? AND step_id = ? AND id < ?
+        AND (state = 'passed' OR (state = 'failed' AND reason IN ('step_failed', 'stuck', 'no_changes'))) ORDER BY id DESC LIMIT 1`,
+  ).get<{ reason: string | null }>(sr.sessionId, sr.stepId, sr.id);
+  return prev?.reason === 'no_changes';
+}
+
 const ranFully = (s: Settle, r: FailedResult): boolean => !INCOMPLETE.has(r.reason) && (s.step.fail_when === undefined || selfFailed(s, r));
 
 /** Kết quả bước thường (trong transaction của người gọi); trả `true` nếu runner chạy tiếp. */
@@ -240,9 +250,10 @@ export function settleStep(services: KernelServices, emit: Emit, settle: Settle)
   finishStepRun(services, emit, sr, 'failed', { reason, ...(result.output !== undefined ? { output: result.output } : {}) });
   const onFail = HALTING.has(reason) || reason === 'stuck' ? 'stop' : (step.on_fail ?? 'stop');
   if (onFail === 'continue') return advance(services, emit, row, s.snap, step.id);
-  if (onFail !== 'stop' && gotoStep(services, emit, s.snap, { from: sr, to: onFail.goto, max: onFail.max_attempts, cause: 'goto' })) {
+  const empty = isEmptyReview(step, reason);
+  if (onFail !== 'stop' && !(empty && emptyAgain(services.db, sr)) && gotoStep(services, emit, s.snap, { from: sr, to: onFail.goto, max: onFail.max_attempts, cause: 'goto' })) {
     const target = onFail.feedback === 'findings' && s.findings ? latestStepRun(services.db, sr.sessionId, onFail.goto) : undefined;
-    if (target && s.findings) runReviewWrite(services.db, emit, s.findings.selectFeedback(sr, target.id));
+    if (target && s.findings) runReviewWrite(services.db, emit, s.findings.selectFeedback(sr, target.id, empty));
     return true;
   }
   const resumable = s.type.defaults.resumable || reason === 'budget_exceeded';

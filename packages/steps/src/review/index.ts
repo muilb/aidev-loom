@@ -40,9 +40,10 @@ async function memoryBlock(ctx: Ctx): Promise<string | null> {
 const clean = (findings: ReviewerReply['findings']): ReviewerReply['findings'] =>
   findings.map((f) => ({ ...f, file: f.file === null ? null : redactSecrets(f.file).slice(0, FILE_MAX), message: redactSecrets(f.message).slice(0, MESSAGE_MAX) }));
 
-/** Prompt dùng chung cho mọi reviewer của lần chạy, kèm lời báo cho người xem. */
-async function prepare(ctx: Ctx): Promise<{ checkedSha: string; prompt: string; context: ReviewStepOutput['context']; notes: readonly string[]; asksLeft: number }> {
-  const { checkedSha, baseSha, round } = await ctx.review.target();
+/** Prompt dùng chung cho mọi reviewer của lần chạy, kèm lời báo cho người xem. Không có thay đổi nào để review (R1e) → null. */
+async function prepare(ctx: Ctx): Promise<{ checkedSha: string; prompt: string; context: ReviewStepOutput['context']; notes: readonly string[]; asksLeft: number } | null> {
+  const { checkedSha, baseSha, changed, round } = await ctx.review.target();
+  if (!changed) return null;
   const context = await reviewContext(ctx.review, checkedSha, ctx.config.context, ctx.signal);
   const diff = await ctx.review.diff(baseSha, checkedSha, REVIEW_LIMITS.diff, ctx.signal);
   const roundDiff = round && (await ctx.review.diff(round.from, round.to, REVIEW_LIMITS.roundDiff, ctx.signal));
@@ -82,6 +83,7 @@ export async function runReviewStep(ctx: Ctx): Promise<StepResult<ReviewStepOutp
   } catch (err) {
     return failed('workspace_error', `không đọc được thay đổi cần review: ${errMessage(err)}`);
   }
+  if (input === null) return failed('no_changes', 'không có thay đổi nào để review');
   const { checkedSha, prompt, context, notes, asksLeft } = input;
   const requests = reviewers.map(({ role }, i): AgentTurnRequest => ({
     role: reviewerKey(ctx.step.id, i), profile: PROFILE, prompt, systemAppend: systemAppendFor(role, PROFILE), maxTurns: AGENT_DEFAULTS.maxTurns,

@@ -170,6 +170,8 @@ export interface StepContext<C = unknown> extends StepContextPorts {
   attempt: number;
   iteration: number;
   cause: StepRunCause;
+  /** Bước `review` cho chạy lại bước này vì không có thay đổi nào để review (F07 R1e): message đầu nói rõ điều đó. */
+  nothingToReview?: true;
   /** Ghi chú của `session.resume({note})` (02 §2.5) cho bước agent kế tiếp; message đầu đặt nó trước prompt (F06 R1). */
   resumeNote?: string;
   /** Đính kèm của yêu cầu (F18 R12); vắng = bước không đọc yêu cầu, hoặc không có đính kèm. */

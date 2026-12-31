@@ -76,6 +76,7 @@ export async function runAgentStep(ctx: StepContext<AgentStepConfig>): Promise<S
   const message = await sessionRequest(ctx, userTurn ? null : {
     memoryBlock: await memoryBlock(ctx),
     prompt: ctx.attachments?.prompt ?? prompt,
+    ...(ctx.nothingToReview ? { nothingToReview: true } : {}),
     ...(ctx.feedback ? { feedback: ctx.feedback } : {}),
     ...(ctx.humanFeedback ? { humanFeedback: ctx.humanFeedback } : {}),
     ...(ctx.resumeNote ? { resumeNote: ctx.resumeNote } : {}),
