@@ -111,6 +111,7 @@
     "agents": "Không tạo được session vì không có agent dùng được cho:",
     "reviewer": "reviewer {{n}} của bước {{step}}",
     "role": "vai trò {{role}}",
+    "withoutReview": "Muốn chạy ngay thì chọn workflow không có bước review.",
     "checksMissing": "Workflow này có bước kiểm tra, nhưng commit cấu hình của repo chưa có .aidev/checks.yaml.",
     "openChecks": "Mở tab Checks",
     "openSecurity": "Mở Settings › Bảo mật",
