@@ -2,6 +2,7 @@
 import { workflowJsonSchemas } from '@aidev/contracts';
 import type { KernelRouter } from '@aidev/kernel';
 import type { AgentServices } from '@aidev/service-agents';
+import { createSettingsStore } from '@aidev/service-settings';
 import { type ProjectCheckPorts, projectReferences } from './project-check.ts';
 import { workflowStore, type WorkflowStoreDeps } from './store.ts';
 import { type DraftPorts, validateDraft } from './validate.ts';
@@ -15,8 +16,12 @@ export { checkParts, type Draft, type DraftPorts, fileKey, inOrder, labelsByStep
 
 export function registerWorkflowLibraryHandlers(router: KernelRouter, ports: DraftPorts, project: ProjectCheckPorts = {}): void {
   router.handle('workflow.schema', () => workflowJsonSchemas());
-  router.handle('workflow.validate', ({ projectId, ...draft }) =>
-    validateDraft(draft, { ...ports, references: (w) => projectReferences(router.services as AgentServices, project, w, projectId) }));
+  router.handle('workflow.validate', ({ projectId, author, ...draft }) =>
+    validateDraft(draft, {
+      ...ports,
+      references: (w) => projectReferences(router.services as AgentServices, project, w, projectId),
+      ...(author === 'ai' ? { aiCap: createSettingsStore(router.services).get().budget.session } : {}),
+    }));
 }
 
 /** Mở, lưu, xoá (T-05-22), xuất (T-05-24). */

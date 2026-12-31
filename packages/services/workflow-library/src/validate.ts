@@ -1,8 +1,8 @@
 // Kiểm bản đang soạn, lỗi có số dòng và cột (F05 R4, R6; AC-05-02, 03, 06, 10). Luật nằm ở `checkWorkflow` của danh mục, cùng hàm với lúc nạp;
 // ở đây chỉ đổi đường dẫn thành chỗ trong file, thêm gợi ý và kiểm file prompt. Tham chiếu theo project (R11): `project-check.ts`.
 import {
-  apiError, ApiFailure, type ApiOutput, decideLabels, DecideWithSchema, stepTextFiles, WORKFLOW_EDIT_LIMITS, WORKFLOW_LIMITS, WorkflowSchema, type Workflow, type WorkflowDraftIssue,
-  type WorkflowPromptDraft, type WorkflowSource, type WorkflowStep,
+  type AiDraftProblem, aiDraftProblems, apiError, ApiFailure, type ApiOutput, type BudgetCap, decideLabels, DecideWithSchema, stepTextFiles, WORKFLOW_EDIT_LIMITS, WORKFLOW_LIMITS,
+  workflowGrants, WorkflowSchema, type Workflow, type WorkflowDraftIssue, type WorkflowPromptDraft, type WorkflowSource, type WorkflowStep,
 } from '@aidev/contracts';
 import { PROMPT_FILE_MAX_BYTES, PROMPT_FILES_TOTAL_MAX_BYTES } from '@aidev/kernel';
 import { checkWorkflow, clean, noticeText, staticNotices, type WorkflowProblem } from '@aidev/service-workflow-catalog';
@@ -16,6 +16,8 @@ export interface DraftPorts {
   promptText(file: string): Promise<string | null>;
   /** Tham chiếu theo project (R11); vắng → không kiểm. */
   references?(w: Workflow): Promise<readonly ReferenceProblem[]>;
+  /** Có = bản do AI viết: thêm luật riêng của R12, ngân sách so với trần này (Settings `budget.session`). */
+  aiCap?: BudgetCap | undefined;
 }
 
 export interface Draft {
@@ -60,6 +62,14 @@ async function promptProblems(w: Workflow, d: Draft, ports: DraftPorts): Promise
   return out;
 }
 
+const AI_TEXT: Record<AiDraftProblem['code'], string> = {
+  ai_model: 'bản do AI viết không được chọn model; app chọn theo vai trò',
+  ai_policy: 'bản do AI viết không được đặt policy riêng',
+  ai_budget: 'ngân sách vượt trần của app trong Cài đặt',
+  ai_pr_without_check: 'mở PR mà không chắc có bước check hoặc review nào đã đạt trước đó',
+  ai_pr_without_approval: 'mở PR mà không chắc có bước approval nào đã được duyệt trước đó',
+};
+
 /** Lưu ý không chặn, cùng nội dung với Xem trước: nhãn `decide` lạ, mở PR mà không chắc có người duyệt, `findings` khác khuôn, `changes` thiếu `git.commit`. */
 function warnings(w: Workflow): WorkflowProblem[] {
   return staticNotices(w).flatMap((n) => {
@@ -101,7 +111,8 @@ export async function checkParts(d: Draft, ports: DraftPorts): Promise<{ own: Wo
   const known = 'problems' in r ? r.problems : [];
   // Vai trò gốc sai profile đã bị bắt ở `checkWorkflow`: không báo hai lần.
   const refs = w && ports.references ? (await ports.references(w)).filter((p) => !known.some((k) => k.code === p.code && k.path.join('.') === p.path.join('.'))) : [];
-  const errors = [...known.flatMap((p) => splitKeys(p, doc.data)), ...(w ? await promptProblems(w, d, ports) : [])];
+  const ai = w && ports.aiCap ? aiDraftProblems(w, ports.aiCap).map((p) => ({ ...p, text: AI_TEXT[p.code] })) : [];
+  const errors = [...known.flatMap((p) => splitKeys(p, doc.data)), ...ai, ...(w ? await promptProblems(w, d, ports) : [])];
   return { own: [...errors.map(issue('error')), ...(w ? warnings(w) : []).map(issue('warning'))], refs: refs.map((p) => issue(p.severity)(p)), workflow: w, data: doc.data };
 }
 
@@ -112,7 +123,7 @@ async function check(d: Draft, ports: DraftPorts): Promise<ApiOutput<'workflow.v
 
 export async function validateDraft(d: Draft, ports: DraftPorts): Promise<ApiOutput<'workflow.validate'>> {
   const { issues, steps, workflow: w } = await check(d, ports);
-  return { issues, steps, ...(w ? { params: w.params ?? {}, labels: Object.fromEntries(labelsByStep(w.steps)) } : {}) };
+  return { issues, steps, ...(w ? { params: w.params ?? {}, labels: Object.fromEntries(labelsByStep(w.steps)), grants: workflowGrants(w) } : {}) };
 }
 
 /** Workflow của bản không còn lỗi; còn thì `validation_failed` / `workflow_invalid`. Lưu và chạy thử qua cùng cửa này. */
