@@ -1,6 +1,6 @@
 // Tin nhờ AI đọc cả kit lệnh, skill, tài liệu (F05 R14, AC-05-30; T-05-54).
 import { attachTo, type AttachedMessage, dataLine, dataList } from '../board/attached.ts';
-import { WORKFLOW_FITS, WORKFLOW_KIT_FENCE, WORKFLOW_KIT_LIST_LIMITS } from '../workflow-kit-list.ts';
+import { attachedNames, WORKFLOW_FITS, WORKFLOW_KIT_FENCE, WORKFLOW_KIT_LIST_LIMITS } from '../workflow-kit-list.ts';
 import { WORKFLOW_DRAFT_LIMITS } from './block.ts';
 import { DATA_NOT_INSTRUCTIONS, sourceLine, type WorkflowMessageSource } from './message.ts';
 
@@ -38,7 +38,7 @@ export function kitListMessage({ text, kit, workflows }: KitListMessageInput): A
     kit.from === 'repo'
       ? `Files of the kit, in this repository (what a file relies on was found by pattern and may be incomplete; the agent cannot use it):\n${dataList('kit', kit.files.map(sourceLine), Infinity)}`
       : kit.from === 'attached'
-        ? `The kit is the files attached to this message:\n${dataList('kit', kit.names.map(dataLine), Infinity)}`
+        ? `The kit is the files attached to this message. A number after a name, such as "SKILL.md (2)", means the second attached file with that name:\n${dataList('kit', attachedNames(kit.names).map(dataLine), Infinity)}`
         : 'The kit is the one listed earlier in this conversation.';
   const fixed = [REPLY, DATA_NOT_INSTRUCTIONS, files, 'Existing workflows (id: title). Do not reuse an id:'].join('\n\n');
   const room = Math.max(0, WORKFLOW_DRAFT_LIMITS.attachment - fixed.length - 1);

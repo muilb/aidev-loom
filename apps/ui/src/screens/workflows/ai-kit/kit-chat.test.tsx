@@ -179,6 +179,40 @@ describe('danh sách workflow của kit trong hội thoại (T-05-54)', () => {
     expect([got?.kind, got?.text.includes('- Mục 2 trùng id "a1" với mục khác.')]).toEqual(['workflow-kit', true]);
   });
 
+  it('đang gửi một mục → khoá cả danh sách và báo đang gửi, bấm liền mục khác không ra tin thứ hai', async () => {
+    const { engine } = setup({ entries: talk([ask, reply(LIST)]) });
+    let done = (): void => undefined;
+    engine.handle('input.submit', () => new Promise<{ session: typeof session }>((ok) => (done = () => ok({ session }))));
+    const [first, second] = [await button('Soạn Bản a1'), await button('Soạn Bản b1')];
+    await waitFor(() => expect(first.disabled).toBe(false));
+    fireEvent.click(first);
+    fireEvent.click(first);
+    fireEvent.click(second);
+    expect([first.textContent, first.getAttribute('aria-busy'), first.disabled, second.textContent, second.disabled]).toEqual(['Đang gửi…', 'true', true, 'Soạn', true]);
+    await waitFor(() => expect(sent(engine)).toHaveLength(1));
+    done();
+    await waitFor(() => expect(first.textContent).toBe('Soạn'));
+    expect([sent(engine).length, screen.queryByRole('alert')]).toEqual([1, null]);
+  });
+
+  it('nhiều lỗi: mục sai ở cuối danh sách vẫn thấy lý do ngay tại mục đó', async () => {
+    setup({ entries: talk([ask, reply(Array.from({ length: 12 }, (_, i) => entry(`m${i}`, { files: [`bia-${i}.md`] })))]) });
+    await screen.findByText('Danh sách có mục sai. Lý do ghi ở từng mục.');
+    const items = within(screen.getByRole('group', { name: 'Workflow nên có' })).getAllByRole('listitem');
+    within(items[11] as HTMLElement).getByText('Mục 12 dựa vào file không có thật: bia-11.md.');
+  });
+
+  it('file có `&` trong tên, hai file đính kèm trùng tên: AI chép đúng tên app đưa thì soạn được', async () => {
+    const attachments = [9, 10].map((n) => ({ id: fakeId(n, '01T'), name: 'SKILL.md', bytes: 10, kind: 'text' as const, state: 'kept' as const }));
+    const { engine } = setup({ repo: [source('docs/a & b.md')], entries: talk([ask, reply([entry('a1', { files: ['docs/a &amp; b.md', 'SKILL.md (2)'] })])]), over: { attachments } });
+    const go = await button('Soạn Bản a1');
+    await waitFor(() => expect(go.disabled).toBe(false));
+    fireEvent.click(go);
+    await waitFor(() => expect(sent(engine)).toHaveLength(1));
+    expect(sent(engine)[0]?.text).toContain('Dựa vào file đính kèm: SKILL.md (2).');
+    expect(sent(engine)[0]?.text).toContain('docs/a &amp; b.md: doc');
+  });
+
   it('AC-05-30: file đính kèm trong chat là file có thật; soạn mục đó thì kể tên file trong câu gửi', async () => {
     const attachments = [{ id: fakeId(9, '01T'), name: 'kit.md', bytes: 10, kind: 'text' as const, state: 'kept' as const }];
     const { engine } = setup({ entries: talk([ask, reply([entry('a1', { files: ['kit.md'] })])]), over: { attachments } });

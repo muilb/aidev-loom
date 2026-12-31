@@ -6,6 +6,7 @@ import './reply-block.css';
 export interface BrokenReplyProps {
   /** Chữ đã dịch của từng loại khối. */
   text: { title: string; fix: string; failed(code: string): string };
+  /** Rỗng = lỗi đã ghi ở chỗ khác trên màn. */
   lines: readonly string[];
   /** Khối mới nhất mới có nút sửa. */
   latest: boolean;
@@ -31,11 +32,13 @@ export function BrokenReply({ text, lines, latest, canSend, onFix }: BrokenReply
   return (
     <div className="dr-block dr-block-broken" role="group" aria-label={text.title}>
       <p>{text.title}</p>
-      <ul>
-        {lines.map((l, i) => (
-          <li key={i}>{l}</li>
-        ))}
-      </ul>
+      {lines.length > 0 && (
+        <ul>
+          {lines.map((l, i) => (
+            <li key={i}>{l}</li>
+          ))}
+        </ul>
+      )}
       {latest && (
         <button type="button" className="sh-btn" disabled={busy || !canSend} onClick={() => void fix()}>
           {text.fix}

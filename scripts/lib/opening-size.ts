@@ -14,6 +14,8 @@ export const WITH_SCREEN = ['src/screens/sessions/SessionsBody.tsx', 'src/compon
 /** Được phép nạp sau, không tính vào lúc mở app. Thêm mục mới thì ghi vì sao người dùng không phải chờ nó khi mở app. */
 export const DEFERRED = [
   'src/screens/workflows/ai-draft/WorkflowDraftView.tsx', // chỉ hiện khi bấm xem bản nháp workflow trong hội thoại
+  'src/screens/workflows/ai-kit/KitAskDialog.tsx', // hộp "Nhờ AI đọc kit", chỉ khi bấm nút ở đầu chat
+  'src/screens/workflows/ai-kit/KitListRow.tsx', // danh sách workflow của kit, chỉ ở chat đã nhờ AI đọc kit
 ];
 const TEXTS = /^aidev-strings-/;
 

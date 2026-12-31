@@ -1,6 +1,7 @@
 // Danh sách workflow nên có mà AI trả về sau khi đọc một kit lệnh, skill, tài liệu (F05 R14, AC-05-30; T-05-51). Là chữ trong câu trả lời, chưa
 // phải bản nháp: người dùng chọn từng mục rồi app mới nhờ soạn, mỗi lượt một bản.
 import { z } from 'zod';
+import { fromDataLine } from './board/attached.ts';
 import { redactSecrets } from './redact.ts';
 import { WorkflowIdSchema } from './workflow.ts';
 
@@ -19,13 +20,26 @@ export const WorkflowKitEntrySchema = z.object({
   /** Việc workflow này làm. */
   does: text(WORKFLOW_KIT_LIST_LIMITS.note),
   /** File của kit mà workflow này dựa vào, viết đúng như trong mục lục đã gửi. */
-  files: z.array(z.string().min(1).max(1000)).min(1).max(WORKFLOW_KIT_LIST_LIMITS.files),
+  files: z.array(z.string().min(1).max(1000).transform(fromDataLine)).min(1).max(WORKFLOW_KIT_LIST_LIMITS.files),
   /** `id` của các workflow phải chạy trước. App không tự chạy nối: người dùng tự mở session kế. */
   after: z.array(WorkflowIdSchema).max(WORKFLOW_KIT_LIST_LIMITS.items).default([]),
   fit: z.enum(WORKFLOW_FITS),
   reason: text(WORKFLOW_KIT_LIST_LIMITS.note),
 });
 export type WorkflowKitEntry = z.infer<typeof WorkflowKitEntrySchema>;
+
+/**
+ * Tên để gọi các file đính kèm: file trùng tên thêm số theo thứ tự đính kèm, vì hai kit hay cùng có `SKILL.md` mà app không biết file nằm ở thư
+ * mục nào.
+ */
+export function attachedNames(names: readonly string[]): string[] {
+  const seen = new Map<string, number>();
+  return names.map((name) => {
+    const n = (seen.get(name) ?? 0) + 1;
+    seen.set(name, n);
+    return n === 1 ? name : `${name} (${n})`;
+  });
+}
 
 /** Khoá lạ được bỏ qua chứ không làm hỏng cả danh sách. Chữ giống khoá đã che, trừ `files`: phải giữ nguyên để so với mục lục. */
 export const WorkflowKitListSchema = z.object({ workflows: z.array(WorkflowKitEntrySchema).min(1).max(WORKFLOW_KIT_LIST_LIMITS.items) });

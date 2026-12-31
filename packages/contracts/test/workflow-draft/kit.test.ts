@@ -20,6 +20,10 @@ describe('tin nhờ AI đọc kit', () => {
     expect(parts(message({ from: 'earlier' }))?.attachment).not.toContain('source="kit"');
   });
 
+  it('file đính kèm trùng tên thì thêm số theo thứ tự, để AI chỉ đúng file', () => {
+    expect(parts(message({ from: 'attached', names: ['SKILL.md', 'a & b.md', 'SKILL.md'] }))?.attachment).toContain('<data source="kit">\nSKILL.md\na &amp; b.md\nSKILL.md (2)\n</data>');
+  });
+
   it('AC-05-31: 60 file thì đủ cả 60, chỗ thiếu lấy từ danh sách workflow đang có; đường dẫn quá dài thì báo quá trần chứ không cắt', () => {
     const files = Array.from({ length: WORKFLOW_KIT_LIST_LIMITS.files }, (_, i) => file(`docs/quy-trinh/nhom-${i}/${'x'.repeat(60)}.md`));
     const workflows = Array.from({ length: 500 }, (_, i) => ({ id: `flow-${i}`, title: 'y'.repeat(200) }));

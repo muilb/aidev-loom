@@ -562,7 +562,9 @@
     "draftOne": "Soạn {{title}}",
     "itemTooLong": "Mục này dựa vào quá nhiều file nên không gửi được trong một tin. Hãy nhờ AI tách mục này ra.",
     "checkFailed": "Chưa kiểm được file nguồn của danh sách (mã {{code}}).",
+    "sending": "Đang gửi…",
     "broken": "Danh sách workflow này có chỗ sai:",
+    "brokenItems": "Danh sách có mục sai. Lý do ghi ở từng mục.",
     "fixMessage": "Danh sách workflow vừa rồi có chỗ sai. Sửa các lỗi sau rồi gửi lại cả danh sách:",
     "problem": {
       "duplicate_id": "Mục {{row}} trùng id \"{{name}}\" với mục khác.",
