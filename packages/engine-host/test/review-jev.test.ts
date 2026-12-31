@@ -79,22 +79,28 @@ it('AC-07-09: Jev tắt → không gọi provider, review như không có Jev', 
 });
 
 /** Một vòng review báo hai finding gần nhau, lời khác nhau. */
-async function twoNear(p: number) {
+async function twoNear(p: number, jev = true) {
   const provider = createFakeDecisionProvider({ byQuestion: { same_finding: { p } } });
+  const ask = vi.spyOn(provider, 'ask');
   const s = await scenario({
     files: () => ({}), decisionProvider: provider,
     workflows: { soat: [agentStep(), commitStep(), { id: 'soat', uses: 'review', with: { threshold: { max_major: 1 } } }] },
     agent: (t) => (t.step === 'code' ? { 'a.ts': 'export const a = 2;\n' } : undefined),
     say: (t) => (t.step === 'soat' ? { text: '', structured: { verdict: 'fail', findings: [{ ...BUG, message: 'null check' }, { ...BUG, line: 5, message: 'missing null guard' }] } } : undefined),
   });
-  await s.call('command', 'project.update', { projectId: s.projectId, settings: { decisions: { mode: 'on', shadow: false } } });
+  if (jev) await s.call('command', 'project.update', { projectId: s.projectId, settings: { decisions: { mode: 'on', shadow: false } } });
   const x = await s.create('soat');
   const end = await x.settled();
   return {
-    end, errors: s.errors, states: x.findings().map((f) => f.state).sort(),
+    end, errors: s.errors, asked: ask.mock.calls.length, states: x.findings().map((f) => f.state).sort(),
     causes: s.db.prepare("SELECT cause FROM decisions WHERE session_id = ? AND point = 'review.same_finding'").all<{ cause: string | null }>(x.id).map((d) => d.cause),
   };
 }
+
+it('AC-07-09 (R5): Jev tắt, hai finding gần nhau → giữ cả hai, không hỏi provider dù điểm đang được quyết', T, async () => {
+  vi.spyOn(SAME, 'mode', 'get').mockReturnValue('active');
+  expect(await twoNear(0.9, false)).toMatchObject({ end: 'failed:step_failed', asked: 0, states: ['open', 'open'], causes: ['disabled'] });
+});
 
 it('AC-07-07: hai finding gần nhau, chỉ ghi lại → vẫn hai finding, có bản ghi; được quyết và p = 0,9 → gộp một; p = 0,7 → giữ hai', T, async () => {
   expect(SAME.mode).toBe('shadow');

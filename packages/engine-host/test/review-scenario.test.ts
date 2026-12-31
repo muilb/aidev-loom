@@ -129,6 +129,30 @@ it('AC-07-05, AC-07-13: hai vòng liền còn đúng một tập finding → stu
   expect(s.turns.at(-1)?.prompt).not.toContain('## Open findings');
 });
 
+it('AC-07-14, AC-07-17: file ngữ cảnh vừa đổi trong commit vừa sửa tiếp mà chưa commit → reviewer nhận đúng bản đã commit; tổng 150 000 ký tự → đưa thẳng không quá 60 000, phần còn lại ghi đường dẫn', T, async () => {
+  const [big, small] = ['b'.repeat(100_000), 's'.repeat(49_950)];
+  const s = await scenario({
+    files: () => ({ 'docs/plan.md': 'Kế hoạch bản gốc\n', 'docs/lon.md': big, 'docs/nho.md': small }),
+    workflows: { soat: [agentStep(), commitStep(), agentStep('sua-tiep'), { id: 'soat', uses: 'review', with: { context: [{ files: ['docs/**'] }] } }] },
+    agent: (t) => (t.step === 'code' ? { 'docs/plan.md': 'Kế hoạch đã commit\n' } : t.step === 'sua-tiep' ? { 'docs/plan.md': 'Kế hoạch chưa commit\n' } : undefined),
+    say: (t) => (t.step === 'soat' ? PASS : undefined),
+  });
+  const x = await s.create('soat');
+  expect(await x.settled(), s.errors.join('; ')).toBe('succeeded');
+  expect(git(x.workspace().path, 'status', '--porcelain')).toContain('docs/plan.md');
+  const prompt = s.turns.find((t) => t.step === 'soat')?.prompt ?? '';
+  // Bản gốc còn trong diff, nên xem đúng khối của file.
+  expect(prompt).toContain('<data source="file docs/plan.md">\nKế hoạch đã commit\n');
+  expect(prompt).not.toContain('Kế hoạch chưa commit');
+  expect(prompt).toContain(small);
+  expect(prompt).not.toContain('b'.repeat(100));
+  expect(prompt).toContain('<data source="context-files">\ndocs/lon.md\n</data>');
+  const out = s.db.prepare("SELECT output_json AS out FROM step_runs WHERE session_id = ? AND step_id = 'soat'").get<{ out: string }>(x.id)?.out ?? '{}';
+  expect((JSON.parse(out) as { context: object[] }).context).toMatchObject([
+    { path: 'docs/lon.md', chars: 100_000, inlined: false }, { path: 'docs/nho.md', chars: 49_950, inlined: true }, { path: 'docs/plan.md', inlined: true },
+  ]);
+});
+
 it('AC-07-18: reviewer xong mà không có kết quả đúng khuôn → thử lại một lần kèm lỗi; vẫn vậy → review_invalid, không quay về sửa, không tạo finding', T, async () => {
   const s = await scenario({ files: () => ({}), workflows: flow({}), agent: code, say: (t) => (t.step === 'soat' ? { text: 'đạt' } : undefined) });
   const x = await s.create('soat');
