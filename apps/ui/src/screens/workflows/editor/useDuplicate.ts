@@ -8,7 +8,7 @@ import { toApiError, type EngineTransport } from '../../../engine/transport.ts';
 import { useDraftStore, type DraftStore } from '../../../shell/drafts.ts';
 import { copyOf } from './copy.ts';
 import { myDraftKey, myDrafts, type MyDraft } from './my-drafts.ts';
-import { sourceInput } from './queries.ts';
+import { isConfirmed, sourceInput } from './queries.ts';
 import { fileKey, readField, type WorkflowText } from './yaml-text.ts';
 
 export interface DuplicateTarget {
@@ -17,7 +17,7 @@ export interface DuplicateTarget {
   title: string;
   projectId: string | null;
   /** Bản đang soạn, có thể chưa lưu; vắng = đọc bản đã lưu. */
-  text?: (WorkflowText & Pick<MyDraft, 'copied' | 'unread'>) | undefined;
+  text?: (WorkflowText & Pick<MyDraft, 'copied' | 'unread' | 'hash' | 'base'>) | undefined;
 }
 
 const NO_ID = 'no_id_line';
@@ -50,10 +50,11 @@ export function useDuplicate(onCopied: (id: string) => void) {
       const from = text ?? (await engine.call('workflow.source', { id, source, ...(source === 'project' && projectId !== null ? { projectId } : {}) }));
       const copy = copyOf({ text: from, id, title: t('mine.copyTitle', { title }), ...(await occupied(engine, store, projectId, source === 'user' ? id : null)) });
       if (copy === null) throw new Error(NO_ID);
+      const unconfirmed = source === 'user' && (text?.base === 'unconfirmed' || (text?.base !== 'confirmed' && text?.hash !== null && !(await isConfirmed(engine, id))));
       // `copyOf` giữ thứ tự prompt, chỉ đổi đường dẫn.
       const carried = (keys: readonly string[] | undefined) =>
         copy.prompts.filter((_, i) => source === 'project' || keys?.includes(fileKey(from.prompts[i]?.path ?? ''))).map((p) => fileKey(p.path));
-      store.set(myDraftKey(copy.id), { yaml: copy.yaml, prompts: copy.prompts, hash: null, copied: carried(text?.copied), unread: carried(text?.unread) });
+      store.set(myDraftKey(copy.id), { yaml: copy.yaml, prompts: copy.prompts, hash: null, copied: carried(text?.copied), unread: carried(text?.unread), ...(unconfirmed ? { base: 'unconfirmed' } : {}) });
       return copy.id;
     },
   });

@@ -7,7 +7,7 @@ import { useEngine } from '../../../engine/EngineProvider.tsx';
 import { useDraftStore } from '../../../shell/drafts.ts';
 import { myDraftKey, type MyDraft } from './my-drafts.ts';
 import { pruned } from './opened-prompts.ts';
-import { sourceInput, sourceKey } from './queries.ts';
+import { isConfirmed, sourceInput, sourceKey } from './queries.ts';
 import { readField, type WorkflowText } from './yaml-text.ts';
 
 /** Không kể thứ tự prompt: tạo file mới thì nó đứng cuối, còn engine trả theo thứ tự trong YAML. */
@@ -51,6 +51,12 @@ export function useWorkflowDraft(id: string, onDisk: boolean): WorkflowDraftStat
     if (stale) store.clear(key);
   }, [store, key, stale]);
   const dirty = draft !== undefined && !stale;
+  // Hỏi từ lúc mở: sau đó file có đổi hay mất thì vẫn biết bản đang sửa bắt đầu từ bản đã xác nhận.
+  const base = (dirty ? draft : disk)?.hash ?? null;
+  const confirmed = useQuery({ queryKey: ['workflow.trustInfo', 'base', id, base], queryFn: () => isConfirmed(engine, id, base ?? undefined), enabled: base !== null, gcTime: 0 }).data;
+  useEffect(() => {
+    if (dirty && confirmed === true && draft.base === undefined) store.set(key, { ...draft, base: 'confirmed' });
+  }, [store, key, confirmed, dirty, draft]);
   const text = dirty ? draft : disk;
   const typed = text === null ? null : readField(text.yaml, 'id');
   return {
