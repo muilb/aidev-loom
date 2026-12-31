@@ -126,7 +126,7 @@ describe('AC-10-62: không nhắc ai trên GitHub', () => {
   it('bản xem trước là chữ đã đổi: soạn hai lần cho cùng một kết quả, và chữ đã đổi không đổi thêm khi soạn lại', () => {
     const text = `Xem ${T}@an${T} và @binh\n${F}\n@c\n${F}\n/xem`;
     const once = prReviewText(text);
-    expect(once).toBe(`Xem ${quoted('an')} và ${quoted('binh')}\n${F}\n@${B}c\n${F}\n${B}/xem`);
+    expect(once).toBe(`Xem ${quoted('an')} và ${quoted('binh')}\n${F}\n@${B}c\n${F}\n/${B}xem`);
     expect(prReviewText(once)).toBe(once);
   });
 });
@@ -134,12 +134,57 @@ describe('AC-10-62: không nhắc ai trên GitHub', () => {
 describe('chuẩn hoá chữ của bản đăng', () => {
   const B = MENTION_BREAK;
 
-  it('/từ ở đầu dòng có ký tự ẩn đứng trước, ở nhận xét và ở phần chung; đường dẫn và /từ giữa dòng để nguyên', () => {
-    expect(prReviewText('Lỗi\n/viec')).toBe(`Lỗi\n${B}/viec`);
-    expect(prReviewText('\n\n/mot\n  /hai ngay')).toBe(`${B}/mot\n  ${B}/hai ngay`);
-    expect(prReviewText('```\n/viec\n```\n<!-- x --> /viec')).toBe(`\`\`\`\n${B}/viec\n\`\`\`\n<!-- x --> ${B}/viec`);
-    for (const same of ['Lỗi\n/src/a.ts sai', 'dùng /viec ở đây', 'và/hoặc', '// chú thích', '/ gốc']) expect(prReviewText(same)).toBe(same);
-    expect(compose([item(1)], '/viec').body).toContain(`\n\n${B}/viec\n\n`);
+  it.each([
+    ['đầu dòng', 'Lỗi\n/viec', `Lỗi\n/${B}viec`],
+    ['hai dòng, có thụt và chữ theo sau', '\n\n/mot\n  /hai ngay', `/${B}mot\n  /${B}hai ngay`],
+    ['danh sách', '- /viec\n* /viec\n1. /viec\n- [ ] /viec', `- /${B}viec\n* /${B}viec\n1. /${B}viec\n- [ ] /${B}viec`],
+    ['trích dẫn, tiêu đề, chữ đậm', '> /viec\n> > /viec\n# /viec\n**/viec**', `> /${B}viec\n> > /${B}viec\n# /${B}viec\n**/${B}viec**`],
+    ['sau xuống dòng HTML', 'x<br>/viec<br/> /viec<BR />\n/viec', `x<br>/${B}viec<br/> /${B}viec<BR />\n/${B}viec`],
+    ['thẻ và chú thích HTML', '<p>/viec</p>\n<!-- x --> /viec', `<p>/${B}viec</p>\n<!-- x --> /${B}viec`],
+    ['ô bảng', '|a|\n|-|\n| /viec |', `|a|\n|-|\n| /${B}viec |`],
+    ['xuống dòng kiểu Windows, khối mã', 'x\r\n/viec\r\n```\r\n/viec\r\n```', `x\r\n/${B}viec\r\n\`\`\`\r\n/${B}viec\r\n\`\`\``],
+  ])('/từ ở đầu dòng có ký tự ẩn sau dấu gạch: %s', (_name, text, expected) => {
+    expect(prReviewText(text)).toBe(expected);
+    expect(prReviewText(expected)).toBe(expected);
+    expect(compose([item(1)], text).body).toContain(expected);
+  });
+
+  it.each(['/src/a.ts sai', '- /src/a.ts', '- /a.ts', '> /etc/hosts', 'gọi /viec ở đây', 'và/hoặc', '// chú thích', '/ gốc', '- `/viec` trả 500', '- https://a.example/viec', '</b>', 'src/a.ts<br/>', '~/a/b'])(
+    'đường dẫn, địa chỉ web và chữ thường để nguyên: %s', (same) => expect(prReviewText(same)).toBe(same),
+  );
+
+  it.each([
+    ['https://www.npmjs.com/package/@types/node', 'https://www.npmjs.com/package/%40types/node'],
+    ['[gói](https://a.example/@an/x?b=@c) rồi @binh', `[gói](https://a.example/%40an/x?b=%40c) rồi \`@${B}binh\``],
+    ['`www.a.example/&#64;an`', '`www.a.example/%40an`'],
+    ['https://a.example/goi@1.2/x', 'https://a.example/goi@1.2/x'],
+  ])('@ trong địa chỉ web được viết thành mã phần trăm: %s', (text, expected) => {
+    expect(prReviewText(text)).toBe(expected);
+    expect(prReviewText(expected)).toBe(expected);
+  });
+
+  it.each([
+    ['@ trong khối', '```suggestion\n@Input() ten\n```\nHết', `\`\`\`\n@${B}Input() ten\n\`\`\`\nHết`],
+    ['trong danh sách', '- ```suggestion\n  `@a`\n  ```', `- \`\`\`\n  \`@${B}a\`\n  \`\`\``],
+    ['trong trích dẫn, dấu ngã', '> ~~~ Suggestion\n> `@a`\n> ~~~', `> ~~~\n> \`@${B}a\`\n> ~~~`],
+    ['hàng rào dài hơn', '````suggestion\n```\n@a\n````', `\`\`\`\`\n\`\`\`\n@${B}a\n\`\`\`\``],
+    ['không có dòng đóng', '```suggestion\n@a', `\`\`\`\n@${B}a`],
+    ['xuống dòng kiểu Windows', '```suggestion\r\n@a\r\n```', `\`\`\`\n@${B}a\r\n\`\`\``],
+    ['đường dẫn trên máy', '```suggestion\nC:\\Users\\mui\\a\n```', '```\n~\\a\n```'],
+    ['chỉ khối bị đổi', '```suggestion\na\n```\n```suggestion\n@b\n```', `\`\`\`suggestion\na\n\`\`\`\n\`\`\`\n@${B}b\n\`\`\``],
+  ])('khối suggestion có chữ bị đổi thành khối mã thường: %s', (_name, text, expected) => {
+    expect(prReviewText(text)).toBe(expected);
+    expect(prReviewText(expected)).toBe(expected);
+  });
+
+  it('khối suggestion không bị đổi chữ thì giữ nguyên, dù ngoài khối có @tên', () => {
+    expect(prReviewText('```suggestion\nconst a = 1;\n```\nNhờ @binh')).toBe(`\`\`\`suggestion\nconst a = 1;\n\`\`\`\nNhờ \`@${B}binh\``);
+  });
+
+  it('chữ rất dài và lặp không làm chậm', () => {
+    const started = Date.now();
+    for (const part of ['|', '-->', '<br>', '> ', '<a>', '<', '1.', 'www.', 'https://', '```suggestion\n', '@a', '&#0', '`', '- ']) prReviewText(part.repeat(20_000));
+    expect(Date.now() - started).toBeLessThan(5000);
   });
 
   it('nhãn file ở phần chung luôn là một đoạn mã trên một dòng', () => {
