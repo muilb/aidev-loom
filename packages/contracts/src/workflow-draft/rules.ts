@@ -58,8 +58,10 @@ function models(w: Steps): Found[] {
 
 const CHECKING: ReadonlySet<string> = new Set(['check', 'review']);
 const whenOf = (s: WorkflowStep): string[] => (s.when === undefined ? [] : [JSON.stringify([s.id, parseWhen(s.when) ?? s.when])]);
-/** Điều kiện trước khi tạo PR: `when` của chính nó, và từng bước chắn đứng trước với `when` và cách xử lý khi trượt. */
-const guardsOf = (pr: WorkflowStep, before: readonly WorkflowStep[]): string[] => [...whenOf(pr), ...before.flatMap((s) => [s.id, ...whenOf(s), ...(s.on_fail === 'continue' ? [] : [`${s.id}!`])])];
+/** Bước chắn không có `when` thì luôn chạy. Thêm `when` là mất điều này, nên là rộng hơn dù bước trượt có dừng hay không. */
+const runsOf = (s: WorkflowStep): string[] => (s.when === undefined ? [`${s.id}: luôn chạy`] : whenOf(s));
+/** Điều kiện trước khi tạo PR: `when` của chính nó, và từng bước chắn đứng trước với lúc nó chạy và cách xử lý khi trượt. */
+const guardsOf = (pr: WorkflowStep, before: readonly WorkflowStep[]): string[] => [...whenOf(pr), ...before.flatMap((s) => [s.id, ...runsOf(s), ...(s.on_fail === 'continue' ? [] : [`${s.id}!`])])];
 
 function find(w: Checked, cap: BudgetCap): Found[] {
   const out = models(w);
