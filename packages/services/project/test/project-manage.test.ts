@@ -51,6 +51,58 @@ describe('service-project — projects.list (F12 R22)', () => {
     expect(items.map((i) => [i.project.name, i.running, i.waiting])).toEqual([['web-shop', 2, 1], ['api server', 0, 0]]);
     expect(items[1]?.project.health.identityMissing).toBe(true);
   });
+
+  /** Sửa thẳng dữ liệu đã lưu của project A, như bản app cũ hoặc tay người để lại. */
+  const damage = (id: string, sql: string, value: string | number) => env.db.prepare(`UPDATE projects SET ${sql} WHERE id = ?`).run(value, id);
+  const meta = (id: string, over: object) => {
+    const { s } = env.db.prepare('SELECT settings_json AS s FROM projects WHERE id = ?').get<{ s: string }>(id) as { s: string };
+    damage(id, 'settings_json = ?', JSON.stringify({ ...(JSON.parse(s) as object), ...over }));
+  };
+
+  it.each([
+    ['tên branch quá 255 ký tự', { baseBranch: 'x'.repeat(256) }, { baseBranch: null }],
+    ['tên người dùng git quá 200 ký tự', { identity: { name: 'x'.repeat(201), email: 'a@example.invalid' } }, { identity: null }],
+    ['địa chỉ remote quá 2 048 ký tự', { remote: `https://example.com/${'x'.repeat(2_048)}` }, { remote: null }],
+    ['sai kiểu', { baseBranch: 7, remote: {}, identity: 'x', lastFetchAt: 'hôm qua', configHealth: { requiresUpdate: 'có' } }, { baseBranch: null, remote: null, identity: null, lastFetchAt: null }],
+  ])('dữ liệu đã lưu có %s → chỉ bỏ giá trị đó, cả hai project vẫn hiện, vẫn sửa được', async (_n, bad, shown) => {
+    const a = await setup();
+    await env.call('project.register', { path: B });
+    meta(a.id, bad);
+    const { items } = await env.call('projects.list', {});
+    expect(items.map((i) => i.project.name)).toEqual(['web-shop', 'api server']);
+    const { health, trust: _trust, ...rest } = a;
+    expect(items[0]?.project).toMatchObject({ ...rest, ...shown });
+    expect(health.requiresUpdate).toBe(false);
+    expect((await env.call('projects.health', {})).items).toHaveLength(2);
+    expect((await env.call('project.update', { projectId: a.id, baseBranch: 'dev' })).project.baseBranch).toBe('dev');
+  });
+
+  it.each([
+    ['tên quá 200 ký tự', 'name = ?', 'x'.repeat(300), ['x'.repeat(200), 'api server']],
+    ['tên trống', 'name = ?', ' ', ['ID', 'api server']],
+    ['lúc thêm sai kiểu', 'created_at = ?', 'hôm qua', ['api server', 'web-shop']],
+    ['phần còn lại không phải JSON', 'settings_json = ?', '{', ['web-shop', 'api server']],
+    ['id sai khuôn', 'id = ?', 'x', ['api server']],
+    ['đường dẫn trống', 'path = ?', '', ['api server']],
+  ])('một project hỏng (%s) không làm mất cả danh sách', async (_n, sql, value, names) => {
+    const a = await setup();
+    await env.call('project.register', { path: B });
+    damage(a.id, sql, value);
+    expect((await env.call('projects.list', {})).items.map((i) => i.project.name)).toEqual(names.map((n) => (n === 'ID' ? a.id : n)));
+    expect((await env.call('projects.health', {})).items).toHaveLength(names.length);
+  });
+
+  it('chặn lúc ghi: thêm project có remote, danh tính hay tên thư mục quá dài → thêm được, bỏ hoặc cắt giá trị đó', async () => {
+    init(true);
+    const dir = path.resolve(`D:/repos/${'t'.repeat(230)}`);
+    repo.add(dir, { remote: `https://example.com/${'x'.repeat(2_048)}`, identity: { name: 'x'.repeat(201), email: 'a@example.invalid' } });
+    const out = await env.call('project.register', { path: dir });
+    expect(out.warnings).toEqual(['identity_missing', 'no_remote']);
+    expect(out.project).toMatchObject({ name: 't'.repeat(200), remote: null, identity: null });
+    const { s } = env.db.prepare('SELECT settings_json AS s FROM projects').get<{ s: string }>() as { s: string };
+    expect(JSON.parse(s)).toMatchObject({ remote: null, identity: null });
+    expect(repo.fetches).toEqual([]);
+  });
 });
 
 describe('service-project — project.update / project.remove (F12 R3, R4)', () => {

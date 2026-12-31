@@ -1,6 +1,7 @@
 // `project.update / remove`, `projects.list`, `projects.health` (F12 R3, R4, R22; F01 R3b).
-import type { ApiOutput, Project, ProjectSettingsPatch } from '@aidev/contracts';
+import { type ApiOutput, type Project, ProjectSchema, type ProjectSettingsPatch } from '@aidev/contracts';
 import type { KernelServices } from '@aidev/kernel';
+import { fitMeta } from './fit.ts';
 import { projectFail } from './register.ts';
 import { type ConfigGitPort, type ConfigHealth, configHealthOf, isBranchName, readTeamConstraints } from '@aidev/service-config';
 import type { RepoInspector } from './repo-port.ts';
@@ -20,13 +21,16 @@ export function requireActive(store: ProjectStore, projectId: string): ProjectRo
   return row;
 }
 
+/** Project trả ra được. Dòng vẫn sai khuôn sau khi đã bỏ các giá trị hỏng (ví dụ `id` bị sửa tay) thì để riêng nó ra ngoài. */
+const listable = (store: ProjectStore): ProjectRow[] => store.active().filter((row) => ProjectSchema.safeParse(toProject(row)).success).slice(0, 500);
+
 export function listProjects(services: Pick<KernelServices, 'db'>, store: ProjectStore): ApiOutput<'projects.list'> {
   const counts = new Map<string, { running: number; waiting: number }>();
   for (const c of services.db.prepare(COUNTS_SQL).all<{ projectId: string; running: number; waiting: number }>()) {
     counts.set(c.projectId, { running: Number(c.running), waiting: Number(c.waiting) });
   }
   return {
-    items: store.active().slice(0, 500).map((row) => ({ project: toProject(row), ...(counts.get(row.id) ?? { running: 0, waiting: 0 }) })),
+    items: listable(store).map((row) => ({ project: toProject(row), ...(counts.get(row.id) ?? { running: 0, waiting: 0 }) })),
   };
 }
 
@@ -125,9 +129,10 @@ export async function projectsHealth(
   deps: HealthDeps,
   projectId: string | undefined,
 ): Promise<ApiOutput<'projects.health'>> {
-  const rows = projectId === undefined ? store.active().slice(0, 500) : [requireActive(store, projectId)];
+  const rows = projectId === undefined ? listable(store) : [requireActive(store, projectId)];
   const one = async (row: ProjectRow): Promise<ApiOutput<'projects.health'>['items'][number]> => {
-    const [identity, configHealth] = await Promise.all([freshIdentity(deps.repo, row), freshConfigHealth(deps, row)]);
+    const [read, configHealth] = await Promise.all([freshIdentity(deps.repo, row), freshConfigHealth(deps, row)]);
+    const { identity } = fitMeta({ identity: read });
     let current = row;
     if (JSON.stringify([identity, configHealth]) !== JSON.stringify([row.meta.identity, row.meta.configHealth])) {
       // Chỉ ghi hai khoá này lên dòng đọc lại: không ghi đè thay đổi xen giữa lúc chờ git.

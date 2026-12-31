@@ -4,6 +4,7 @@ import { randomBytes } from 'node:crypto';
 import path from 'node:path';
 import { type Db, DEFAULT_PROJECT_SETTINGS, type Project, type ProjectHealth, type ProjectSettingsV2, type TrustCommand, type WorkflowTrustFile } from '@aidev/contracts';
 import type { ConfigHealth, TeamProjectRef } from '@aidev/service-config';
+import { fitMeta, fitName, fitTime } from './fit.ts';
 import type { GitIdentity } from './repo-port.ts';
 import { parseProjectSettings } from './settings.ts';
 import type { ProjectTrustReview, TeamUnreadable } from './trust-read.ts';
@@ -82,7 +83,8 @@ function parseMeta(json: string | null): ProjectMeta {
   return { ...EMPTY_META, ...v, fetchedBase, trustedWorkflowFiles, settings: parseProjectSettings(v.settings) };
 }
 
-const toRow = (r: RawRow): ProjectRow => ({ id: r.id, name: r.name, path: r.path, createdAt: r.createdAt, meta: parseMeta(r.settingsJson) });
+const fitRow = (r: ProjectRow): ProjectRow => ({ ...r, name: fitName(r.name, r.id), createdAt: fitTime(r.createdAt), meta: fitMeta(r.meta) });
+const toRow = ({ settingsJson, ...r }: RawRow): ProjectRow => fitRow({ ...r, meta: parseMeta(settingsJson) });
 
 /** Khoá so trùng đường dẫn: tuyệt đối, bỏ `\` cuối; Windows không phân biệt hoa thường. */
 export function pathKey(p: string, platform: NodeJS.Platform = process.platform): string {
@@ -134,13 +136,18 @@ export function createProjectStore(db: Db) {
       const key = pathKey(p);
       return this.all().find((r) => pathKey(r.path) === key);
     },
-    insert(row: ProjectRow): void {
+    /** Ghi rồi trả về đúng dòng đã ghi. */
+    insert(given: ProjectRow): ProjectRow {
+      const row = fitRow(given);
       db.prepare('INSERT INTO projects (id, name, path, created_at, settings_json) VALUES (?, ?, ?, ?, ?)')
         .run(row.id, row.name, row.path, row.createdAt, JSON.stringify(row.meta));
+      return row;
     },
-    save(row: ProjectRow): void {
+    save(given: ProjectRow): ProjectRow {
+      const row = fitRow(given);
       db.prepare('UPDATE projects SET name = ?, path = ?, settings_json = ? WHERE id = ?')
         .run(row.name, row.path, JSON.stringify(row.meta), row.id);
+      return row;
     },
     /**
      * Đọc lại dòng rồi chỉ ghi các khoá meta `fn` trả về. Bên gọi chạy trong transaction của mình, sau bước async
@@ -150,9 +157,7 @@ export function createProjectStore(db: Db) {
     patch(id: string, fn: (current: ProjectRow) => Partial<ProjectMeta>): ProjectRow | undefined {
       const current = this.get(id);
       if (!current) return undefined;
-      const next: ProjectRow = { ...current, meta: { ...current.meta, ...fn(current) } };
-      this.save(next);
-      return next;
+      return this.save({ ...current, meta: { ...current.meta, ...fn(current) } });
     },
     /** Ghi project tương ứng trên trạm, `null` = bỏ ghép (F17 R3). `false` = project không còn trong app, không ghi gì. */
     linkStation(id: string, stationProjectId: string | null): boolean {
@@ -173,10 +178,10 @@ export function healthOf(row: ProjectRow): ProjectHealth {
   const m = row.meta;
   return {
     trustRequired: trustOf(row).state === 'needs_retrust',
-    requiresUpdate: m.configHealth?.requiresUpdate ?? false,
+    requiresUpdate: m.configHealth?.requiresUpdate === true,
     fetchStale: m.remote !== null && m.baseBranch !== null && (m.lastFetchAt === null || m.fetchedBase !== m.baseBranch || m.fetchFailedAt !== null || m.configHealth?.teamRefMissing === true),
     identityMissing: m.identity === null,
-    teamConfigDiffers: m.configHealth?.teamConfigDiffers ?? false,
+    teamConfigDiffers: m.configHealth?.teamConfigDiffers === true,
   };
 }
 
