@@ -12,7 +12,7 @@ export type Notice =
   | { kind: 'changed' }
   | { kind: 'failed'; code: string }
   | { kind: 'refused'; card: string; column: Column; gaps: readonly ReadyGap[] | null; own: boolean };
-const isDone = (n: Notice) => n.kind === 'moved' || n.kind === 'cancelledDone' || n.kind === 'reordered';
+export const isDone = (n: Notice) => n.kind === 'moved' || n.kind === 'cancelledDone' || n.kind === 'reordered';
 /** Câu báo đã làm xong tự mất sau chừng này; câu báo lỗi thì ở lại tới thao tác sau. */
 const DONE_MS = 10_000;
 

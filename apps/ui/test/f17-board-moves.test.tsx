@@ -109,6 +109,62 @@ describe('chuyển thẻ', () => {
     expect(moves()).toEqual([{ ...card, afterId: null }, { ...card, expectedRev: 1, to: 'ready' }]);
   });
 
+  describe('chuyển thêm lúc lệnh trước chưa xong (T-17-97)', () => {
+    /** Mỗi lệnh chuyển chỉ chạy khi test cho phép. */
+    async function held() {
+      const env = await open([fakeCard(16, { title: 'Thẻ bên cạnh', assigneeId: FAKE_MEMBERS.an, position: 16 })]);
+      const waits: ((failed?: boolean) => void)[] = [];
+      const move = env.fake.handlers['board.card.move'];
+      env.engine.handle('board.card.move', async (input) => {
+        if (await new Promise<boolean>((go) => waits.push((failed = false) => go(failed)))) throw new Error('trạm từ chối');
+        return move(input) as never;
+      });
+      const next = async (n: number, failed?: boolean) => {
+        await waitFor(() => expect(waits).toHaveLength(n));
+        await act(async () => waits[n - 1]?.(failed));
+      };
+      const tile = (code: string) => menuButton(code).closest('li') as HTMLElement;
+      return { ...env, waits, next, tile };
+    }
+
+    it('kéo thẻ khác → xếp hàng, cả hai đều sang cột mới; mỗi thẻ ghi "Đang lưu…" tới khi xong', async () => {
+      const { column, codes, moves, waits, next, tile } = await held();
+      drag('WS-15', column('Sẵn sàng'));
+      drag('WS-16', column('Sẵn sàng'));
+      await waitFor(() => expect(tile('WS-16').textContent).toContain('WS-16 · Đang lưu…'));
+      expect(tile('WS-15').textContent).toContain('WS-15 · Đang lưu…');
+      // Lệnh sau chờ lệnh trước, không gửi chồng nhau.
+      await waitFor(() => expect(waits).toHaveLength(1));
+      await next(1);
+      await next(2);
+      await waitFor(() => expect(codes('Sẵn sàng')).toEqual(expect.arrayContaining(['WS-15', 'WS-16'])));
+      await waitFor(() => expect(column('Sẵn sàng').textContent).not.toContain('Đang lưu…'));
+      expect(moves()).toMatchObject([{ cardId: fakeId('C', 15), to: 'ready' }, { cardId: fakeId('C', 16), to: 'ready' }]);
+    });
+
+    it('chính thẻ đang lưu thì chưa kéo được nữa, và không gửi thêm lệnh', async () => {
+      const { column, moves, next, tile } = await held();
+      drag('WS-15', column('Sẵn sàng'));
+      await waitFor(() => expect(tile('WS-15').getAttribute('draggable')).toBe('false'));
+      expect(tile('WS-16').getAttribute('draggable')).toBe('true');
+      drag('WS-15', tile('WS-14'));
+      await next(1);
+      await waitFor(() => expect(tile('WS-15').getAttribute('draggable')).toBe('true'));
+      expect(moves()).toHaveLength(1);
+    });
+
+    it('thẻ trước bị từ chối, thẻ sau xong → câu báo lỗi vẫn còn', async () => {
+      const { column, codes, next } = await held();
+      drag('WS-15', column('Sẵn sàng'));
+      drag('WS-16', column('Sẵn sàng'));
+      await next(1, true);
+      await next(2);
+      await waitFor(() => expect(codes('Sẵn sàng')).toContain('WS-16'));
+      expect(codes('Backlog')).toContain('WS-15');
+      expect(screen.getByRole('alert').textContent).toContain('Không chuyển được thẻ');
+    });
+  });
+
   it('"Lên một chỗ" đổi thứ tự trong cột; thẻ ở đầu cột không có mục đó', async () => {
     const { user, codes, moves } = await open();
     await user.click(menuButton('WS-15'));

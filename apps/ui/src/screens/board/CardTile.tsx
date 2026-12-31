@@ -21,12 +21,14 @@ export interface CardTileProps {
   menu: ReactNode;
   /** Đang mở ở khung bên phải. */
   opened: boolean;
+  /** Lệnh chuyển thẻ này chưa xong. */
+  saving: boolean;
   onOpen(): void;
   /** Vắng = không kéo được (đang mất kết nối). */
   drag?: { onDragStart(e: DragEvent): void; onDragEnd(): void; onDrop(e: DragEvent): void };
 }
 
-export function CardTile({ row, code, assignee, reviewer, local, feedback, menu, opened, onOpen, drag }: CardTileProps) {
+export function CardTile({ row, code, assignee, reviewer, local, feedback, menu, opened, saving, onOpen, drag }: CardTileProps) {
   const { t } = useTranslation('f17');
   const { card, claim } = row;
   const step = runningStep(row);
@@ -44,9 +46,9 @@ export function CardTile({ row, code, assignee, reviewer, local, feedback, menu,
     reviewer !== null && t('card.waitingReviewer', { name: visibleName(reviewer) }),
   ].filter(Boolean);
   return (
-    <li className="sh-card bd-card" data-card={card.id} draggable={drag !== undefined} {...drag}>
+    <li className="sh-card bd-card" data-card={card.id} draggable={drag !== undefined && !saving} {...drag}>
       <div className="bd-card-head">
-        <span className="sh-hint">{code}</span>
+        <span className="sh-hint">{saving ? `${code} · ${t('plan.saving')}` : code}</span>
         {menu}
       </div>
       <button type="button" className="bd-card-title" aria-expanded={opened} onClick={onOpen}>
