@@ -51,7 +51,7 @@ async function boot(work: string) {
   const git = defaultEngineGit(tempHome(), (e) => errors.push(e));
   if (!git) throw new Error('không có git');
   const engine = startEngine({
-    aidevHome: tempHome(), keyring: RING, dbFile: ':memory:', providers: createProviderRegistry(), git, hiddenWorkflows: [], onError: (e) => errors.push(e),
+    aidevHome: tempHome(), keyring: RING, dbFile: ':memory:', providers: createProviderRegistry(), git, onError: (e) => errors.push(e),
   });
   engines.push(engine);
   let seq = 0;

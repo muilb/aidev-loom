@@ -114,6 +114,8 @@ export const PrStartSchema = z.strictObject({
   targetBranch: BaseBranchSchema,
   fork: z.boolean(),
   configSha: CommitShaSchema,
+  /** Thẻ mà session mở từ đó (F17 R21b): chỉ mã thẻ, để "Chạy lại" đọc lại thẻ từ trạm. */
+  cardId: IdSchema.optional(),
 });
 export type PrStart = z.infer<typeof PrStartSchema>;
 

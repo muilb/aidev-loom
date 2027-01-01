@@ -94,7 +94,7 @@ async function boot(o: { remote: boolean } = { remote: true }) {
     },
   }));
   const engine = startEngine({
-    aidevHome: home, keyring: RING, dbFile: ':memory:', providers, git: { ...real, gh: null }, workflowsDir: wfDir, hiddenWorkflows: [],
+    aidevHome: home, keyring: RING, dbFile: ':memory:', providers, git: { ...real, gh: null }, workflowsDir: wfDir,
     onError: (e) => errors.push(e),
   });
   engines.push(engine);

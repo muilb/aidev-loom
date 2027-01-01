@@ -4,6 +4,7 @@ import path from 'node:path';
 import type { DecisionProvider } from '@aidev/contracts';
 import { describe, expect, it } from 'vitest';
 import { fakeDecisionProvider } from '../src/index.ts';
+import { worktreeStatus } from './helpers.ts';
 import { agentStep, commitStep, git, scenario } from './check-scenario.ts';
 
 const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13, 0x49, 0x48, 0x44, 0x52, 0, 0, 0, 3, 0, 0, 0, 2]);
@@ -43,7 +44,7 @@ describe('engine-host: đính kèm chỉ tới đúng nơi được nhận', () 
     expect(x.events('tool_blocked').map((e) => [e['tool'], e['rule']])).toEqual([['Read', 'sensitive'], ['Read', 'sensitive']]);
     const { path: cwd } = x.workspace();
     expect(git(cwd, 'show', '--name-only', '--format=', 'HEAD')).toBe('a.ts');
-    expect(git(cwd, 'status', '--porcelain')).toBe('');
+    expect(worktreeStatus(cwd)).toBe('');
   });
 
   it('AC-18-10: Jev bật, workflow có bước `decide` dùng yêu cầu → Jev nhận chữ của yêu cầu, không request nào có tên hay nội dung đính kèm', { timeout: 120_000 }, async () => {

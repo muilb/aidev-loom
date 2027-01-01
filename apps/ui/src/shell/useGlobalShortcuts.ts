@@ -89,6 +89,11 @@ export function useGlobalShortcuts(rootRef: RefObject<HTMLElement | null>, shell
       if (!root || e.defaultPrevented || e.isComposing) return;
       const hit = findShortcut(e, scopesOf(document.activeElement));
       if (!hit || hit.scope !== 'global') return;
+      // Hộp thoại đang mở thì chỉ hộp đó nhận việc: không mở hộp khác, không đổi màn phía sau.
+      if (document.querySelector('.dlg-overlay[data-state="open"]')) {
+        e.preventDefault();
+        return;
+      }
       if (runGlobalAction(hit.id, root, shellRef.current)) e.preventDefault();
     };
     window.addEventListener('keydown', onKeyDown);

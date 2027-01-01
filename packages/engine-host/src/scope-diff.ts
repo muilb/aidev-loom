@@ -2,9 +2,10 @@
 // `adapters/git` với `gitDir` đã ghim. File nhạy cảm (02 §7.3) chỉ có tên, không có nội dung. Che secret theo mẫu, khung dữ liệu
 // và trần `maxStateChars` do `service-decisions` làm sau; ở đây chỉ chặn trước những gì bộ che đó không nhận ra (khoá PEM).
 import { type GitClient, rangePatch, type RawDiffEntry, readDiff } from '@aidev/adapter-git';
-import { type AbortSignalLike, type Db, DECISION_STATE_CHARS, REDACTED } from '@aidev/contracts';
+import { type AbortSignalLike, type Db, DECISION_STATE_CHARS, REDACTED, type ReviewUnseen } from '@aidev/contracts';
 import { sensitiveRepoPath } from '@aidev/kernel';
 import { hideLfsPointers, type ScopeDiffPort } from '@aidev/steps';
+import { unseenFiles } from './diff-unseen.ts';
 import { pinnedSession } from './policy.ts';
 
 /** Đọc diff quá lâu → bỏ gợi ý, thẻ duyệt không chờ thêm; ghi một dòng nhật ký. */
@@ -41,9 +42,9 @@ const cap = (s: string, max: number): string => (s.length <= max ? s : s.slice(0
 
 /**
  * Văn bản diff `from..to`: danh sách file rồi patch; rỗng = không có gì đổi. `truncated`: có nội dung đáng lẽ hiện mà không vừa (file bị
- * giấu và file nhị phân thì không tính). File ở LFS chỉ có câu báo (T-07-24). Chưa che khoá theo mẫu (`redactSecrets`).
+ * giấu và file nhị phân thì không tính); `unseen`: các file đó. File ở LFS chỉ có câu báo (T-07-24). Chưa che khoá theo mẫu (`redactSecrets`).
  */
-export async function diffText(git: GitClient, dir: string, from: string, to: string, o: { maxChars: number; signal?: AbortSignalLike }): Promise<{ text: string; truncated: boolean }> {
+export async function diffText(git: GitClient, dir: string, from: string, to: string, o: { maxChars: number; signal?: AbortSignalLike }): Promise<{ text: string; truncated: boolean; unseen?: ReviewUnseen }> {
   const read = o.signal ? { signal: o.signal } : {};
   const entries = await readDiff(git, dir, from, to, read);
   if (entries.length === 0) return { text: '', truncated: false };
@@ -65,7 +66,11 @@ export async function diffText(git: GitClient, dir: string, from: string, to: st
   }
   const patch = show.length > 0 ? await rangePatch(git, dir, { from, to }, { show, hide }, read) : '';
   const text = dropKeys(patch ? `${list}\n\n${hideLfsPointers(patch)}` : list);
-  return { text: cap(text, o.maxChars), truncated: truncated || patch === null || text.length > o.maxChars };
+  const kept = cap(text, o.maxChars);
+  if (!truncated && patch !== null && kept.length === text.length) return { text, truncated: false };
+  const wanted = entries.filter((e) => !hidden(e) && e.added !== null && e.deleted !== null);
+  const unseen = unseenFiles({ total: entries.length, wanted, shown: new Set(patch === null ? [] : show), text, kept: kept.length });
+  return { text: kept, truncated: true, ...(unseen && { unseen }) };
 }
 
 export const scopeDiffText = async (git: GitClient, dir: string, from: string, to: string, signal: AbortSignal): Promise<string> =>

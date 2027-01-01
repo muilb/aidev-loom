@@ -3,6 +3,7 @@ import type { ApiOutput } from '@aidev/contracts';
 import fs from 'node:fs';
 import path from 'node:path';
 import { expect, it } from 'vitest';
+import { worktreeStatus } from './helpers.ts';
 import { agentStep, checksYaml, checkStep, commitStep, git, PR_STEP, put, scenario } from './check-scenario.ts';
 
 const T = { timeout: 180_000 };
@@ -108,7 +109,7 @@ it('AC-10-30, INV-06: có người đẩy commit trong lúc đang sửa → khô
   expect(await s.call('query', 'pr.pushBlocked', { sessionId: fix.id })).toMatchObject({ reason: 'pr_head_moved' });
   const at = fix.workspace();
   const fixed = git(at.path, 'rev-parse', 'HEAD');
-  expect([git(at.path, 'show', 'HEAD:b.ts'), git(at.path, 'status', '--porcelain')]).toEqual(['export const b = 1;', '']);
+  expect([git(at.path, 'show', 'HEAD:b.ts'), worktreeStatus(at.path)]).toEqual(['export const b = 1;', '']);
   expect([s.remoteRef(s.branch), s.remoteRef(at.branch), s.prCreates.length]).toEqual([theirs, '', 1]);
 
   await s.call('command', 'session.resume', { sessionId: fix.id, newPr: true });

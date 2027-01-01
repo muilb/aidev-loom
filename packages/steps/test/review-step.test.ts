@@ -90,6 +90,12 @@ describe('bước review (T-07-09)', () => {
     expect(r).toMatchObject({ status: 'failed', reason: 'step_failed', findings: [{ reporter: 'soat#2', message: BUG.message }], output: { verdict: 'fail', reviews: [{ verdict: 'pass' }, { model: 'n', verdict: 'fail' }] } });
   });
 
+  it('F10 R20: diff bị cắt → output ghi file chưa đưa trọn; đủ thì không có khoá đó', async () => {
+    const unseen = { count: 1, total: 3, files: ['src/lon.ts'] };
+    const r = await setup({ review: { diff: () => Promise.resolve({ text: 'diff', truncated: true, unseen }) } }).run();
+    expect(ReviewStepOutputSchema.parse((r as { output: unknown }).output).unseen).toEqual(unseen);
+  });
+
   it('F18 R12: mọi reviewer nhận khối đính kèm ngay sau yêu cầu, trước diff, và đủ ảnh; không có ảnh hay đính kèm thì không có trường ảnh', async () => {
     const images = [{ kind: 'image' as const, mediaType: 'image/png' as const, path: '/x' }];
     const t = setup({ config: { reviewers: [{}, { role: 'sec' }] }, results: [ok(PASS), ok(PASS)], ctx: { attachments: { block: 'KHỐI ĐÍNH KÈM', images } } });

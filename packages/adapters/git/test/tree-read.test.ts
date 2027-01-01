@@ -2,7 +2,7 @@ import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { createGitClient, listPathsAt, pathOidAt, readPathsAt, readTreeFiles, treeChanges, type TreeFiles } from '../src/index.ts';
+import { createGitClient, listPathsAt, pathOidAt, readLinkedFileAt, readPathsAt, readTreeFiles, treeChanges, type TreeFiles } from '../src/index.ts';
 import { initRepo, makeKit, tmp, write } from './helpers.ts';
 
 const LIMITS = { maxFiles: 100, maxBytes: 1024 * 1024 };
@@ -46,6 +46,24 @@ describe('adapters/git — readTreeFiles (T-06-26, F06 R2b)', () => {
     expect('skipped' in t && t.skipped).toEqual([
       { path: '.claude/commands/link.md', kind: 'symlink' }, { path: '.claude/commands/sub', kind: 'submodule' }, { path: '.claude/skills', kind: 'symlink' },
     ]);
+  }, 60_000);
+
+  it('T-07-32: readLinkedFileAt chỉ theo một bước tới file thường trong repo, đọc ở commit; đích khác → null', async () => {
+    const { git } = makeKit();
+    const repo = path.join(tmp(), 'repo');
+    await initRepo(git, repo, { 'AGENTS.md': 'chung', 'docs/a.md': 'trong docs' });
+    const links = { 'ok.md': 'AGENTS.md', 'docs/len.md': '../AGENTS.md', 'canh.md': './docs/a.md', 'ngoai.md': '../AGENTS.md', 'goc.md': '/etc/hosts', 'win.md': 'docs\\a.md', 'o-dia.md': 'C:/a.md', 'noi.md': 'ok.md', 'thu-muc.md': 'docs', 'vang.md': 'khong-co.md', 'dai.md': 'a/'.repeat(3000) };
+    for (const [name, to] of Object.entries(links)) raw(repo, ['update-index', '--add', '--cacheinfo', `120000,${raw(repo, ['hash-object', '-w', '--stdin'], to)},${name}`]);
+    await git.run(repo, ['commit', '-q', '-m', 'link']);
+    const sha = raw(repo, ['rev-parse', 'HEAD']);
+    write(repo, { 'AGENTS.md': 'đang sửa' });
+    const read = async (name: string, max = 100) => {
+      const f = await readLinkedFileAt(git, repo, sha, name, max);
+      return f && [f.path, Buffer.from(f.data).toString('utf8')];
+    };
+    expect([await read('ok.md'), await read('docs/len.md'), await read('canh.md')]).toEqual([['AGENTS.md', 'chung'], ['AGENTS.md', 'chung'], ['docs/a.md', 'trong docs']]);
+    for (const name of ['ngoai.md', 'goc.md', 'win.md', 'o-dia.md', 'noi.md', 'thu-muc.md', 'vang.md', 'dai.md', 'AGENTS.md']) expect(await read(name), name).toBeNull();
+    expect(await read('ok.md', 4)).toBeNull();
   }, 60_000);
 
   it('vượt trần số file hoặc tổng byte → tooLarge kèm số đo, không trả một phần; đúng bằng trần → đọc được', async () => {

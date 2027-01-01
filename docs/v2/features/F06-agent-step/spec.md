@@ -52,7 +52,7 @@ with:
 
   Không dùng `sandbox` của SDK trên Windows (README §9). Adapter Codex: `sandboxMode: read-only` cả thread lẫn config, `approvalPolicy: never`, không mạng, `outputSchema` khi có `output_schema`.
 - R2b. **Plugin snapshot** (chỉ Claude, `manifest.capabilities.slashCommands`):
-  - Lúc tạo session, engine chép `.claude/commands/**` và `.claude/skills/**` từ commit cấu hình (02 §3.9) vào snapshot (INV-04). Không chép `settings*.json`, `hooks/`, `.mcp.json`, `agents/`.
+  - Lúc tạo session, engine chép `.claude/commands/**` từ commit cấu hình (02 §3.9), `.claude/skills/**` và `CLAUDE.md` từ `origin/<branch base>` vào snapshot (INV-04). Session tách từ session khác hay sửa tiếp trong PR vì vậy không dùng skill chưa ai duyệt; muốn đổi skill thì đưa vào branch base. Có bước dùng skill mà không đọc được ở branch base → không tạo session (`team_rules_unreadable`, F07 R1d); skill không có trong repo thì chỉ báo. Không chép `settings*.json`, `hooks/`, `.mcp.json`, `agents/`.
   - Plugin đưa cho mỗi lượt chỉ gồm `skills/**` và **đúng file lệnh mà lượt đó gọi** (Claude Code coi file trong `commands/` cũng là skill); lượt không gọi lệnh nhận plugin không có `commands/`. File khác trong `commands/` (kể cả file đi kèm `SKILL.md` của một lệnh dạng thư mục) không vào plugin. Áp cho mọi nguồn workflow, kể cả built-in.
   - **Làm sạch** mọi file `.md` được chép (luôn bật, không có cờ tắt; ADR-004):
     - mọi đoạn shell nhúng `` !`…` `` (kể cả trong code fence) bị thay bằng `[aidev: shell nhúng đã bị tắt]` (02 §7.3);

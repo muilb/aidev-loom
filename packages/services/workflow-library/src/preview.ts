@@ -9,7 +9,7 @@ import { type AgentServices, loadProjectLayer, type ProjectAgentConfig, requireP
 import { createSettingsStore } from '@aidev/service-settings';
 import {
   type CatalogEntry, checkPreviewPlugin, checkProject, findEntry, type LayeredCatalog, maxTurnsNotices, noticeText, onceWarner,
-  resolveWorkflowAgents, staticNotices, workflowBudget, workflowNeedsPlugin, type WorkflowPlugin, workspaceOf,
+  resolveWorkflowAgents, staticNotices, type TeamFile, workflowBudget, workflowNeedsPlugin, type WorkflowPlugin, workflowTeamFiles, workspaceOf,
 } from '@aidev/service-workflow-catalog';
 
 /** Phần của Xem trước đọc từ project (git cục bộ, không fetch — Q2-F02-4). */
@@ -33,9 +33,9 @@ export interface PreviewPorts {
   trusted?(req: { projectId: string | undefined; entry: CatalogEntry; sha: string | undefined }): Promise<boolean>;
   /**
    * Lệnh của repo ở commit cấu hình (T-06-33): `sha` = base đã chọn, vắng = commit cấu hình mặc định; null = không đọc được commit.
-   * Chỉ gọi khi workflow dùng `.claude/` hoặc CLAUDE.md.
+   * Chỉ gọi khi workflow dùng `.claude/` hoặc CLAUDE.md. `team`: phần của nhóm mà có bước dùng, không đọc được thì ném như `session.create`.
    */
-  plugin?(req: { projectId: string; sha?: string }): Promise<WorkflowPlugin | null>;
+  plugin?(req: { projectId: string; sha?: string; team?: readonly TeamFile[] }): Promise<WorkflowPlugin | null>;
   /** Nội dung `prompt_file` của `entry`, để biết prompt gọi lệnh nào; null = không đọc được. `sha` như `plugin`. */
   promptText?(req: { projectId: string; sha?: string; entry: CatalogEntry; file: string }): Promise<string | null>;
   /** Cài đặt Jev của project (F14); vắng = chưa có Jev → `off` (T-14-11 nối cài đặt thật). */
@@ -154,7 +154,8 @@ async function preview(
   for (const file of files) texts.set(file, await ports.promptText?.({ projectId: projectId ?? '', ...commit, entry: e, file }));
   const textOf = (file: string) => texts.get(file) ?? undefined;
   const ask = projectId !== undefined && workflowNeedsPlugin(e.workflow, textOf) && (!workspace || info.base) ? ports.plugin : undefined;
-  const cleaned = ask && projectId !== undefined ? checkPreviewPlugin(e.workflow, await ask({ projectId, ...commit }), textOf) : null;
+  const team = workflowTeamFiles(e.workflow);
+  const cleaned = ask && projectId !== undefined ? checkPreviewPlugin(e.workflow, await ask({ projectId, ...commit, ...(team.length > 0 ? { team } : {}) }), textOf) : null;
   const logged = [...maxTurnsNotices(e.workflow, agents, registry), ...(cleaned ? [cleaned] : [])];
   logged.forEach((n) => warn(noticeText(n)));
   // Một vai trò dùng ở nhiều bước có cùng kết quả khi không ghi đè `agent` — gộp để hiện một dòng.

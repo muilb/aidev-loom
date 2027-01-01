@@ -65,7 +65,7 @@ export { AIDEV_DIR, MAX_CONFIG_BYTES, TRUST_FILES, aidevDiffers, compareTeamConf
 export type { ConfigTree, FileAt, TeamConfigCompare } from './config-read.ts';
 export { RepoObjectError } from './proven-objects.ts';
 export { sweepDiffStores } from './proven-diff.ts';
-export { listPathsAt, pathOidAt, type PathRead, readPathsAt, readTreeFiles, rootFilesAt, type TreeChange, treeChanges, type TreeFile, type TreeFiles, type TreeLimits, type TreeSkipped } from './tree-read.ts';
+export { listPathsAt, pathOidAt, type PathRead, readLinkedFileAt, readPathsAt, readTreeFiles, rootFilesAt, type TreeChange, treeChanges, type TreeFile, type TreeFiles, type TreeLimits, type TreeSkipped } from './tree-read.ts';
 export { type LastCommit, lastCommitOf } from './last-commit.ts';
 export { type MergeBases, mergeBasesOf } from './merge-base.ts';
 export { changedRatios, type RatioQuery } from './changed-ratio.ts';
@@ -84,6 +84,8 @@ export { AIDEV_LABEL } from './pr-gh.ts';
 export { type GhRate, type PrReadRequest, type PrReadResult, readPr } from './pr-read.ts';
 export { type PrHeadRequest, type PrHeadResult, dropPrHeads, fetchPrHead } from './pr-head.ts';
 export { type PrOpenRequest, type PrSourceRequest, type PrSourceResult, readOpenPrs, readPrSource } from './pr-source.ts';
+export { type PrReviewSent, type PrReviewState, type PrReviewTarget, findPrReview, readPrReviewState, sendPrReview } from './pr-review-post.ts';
+export { prDiffLines } from './pr-diff-lines.ts';
 export type { PrWatchRequest, PrWatchResult } from './pr-watch.ts';
 export { type PrForeignRequest, type PrForeignResult, readForeignCommits } from './pr-foreign.ts';
 export { assertOwnBranch, pushChecked, type PushCtx } from './push.ts';

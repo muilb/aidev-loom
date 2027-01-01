@@ -1,6 +1,7 @@
 // Đọc nguyên byte các file dưới vài đường dẫn ở một commit (plugin snapshot, F06 R2b, T-06-26; `prompt_file` của project, F12
 // R2d, T-05-11; kho memory, T-15-03). Chỉ đọc object đã kiểm mã băm từ commit (`proven-objects.ts`): không đọc working tree,
 // không qua bộ lọc / thuộc tính (`git archive`, `checkout-index` chạy smudge filter).
+import { posix } from 'node:path';
 import { WorkspaceError, assertFullSha, type GitClient } from './git.ts';
 import {
   MAX_DEPTH, MAX_ENTRIES, RepoObjectError, TREE_MODE, blobSizes, entryAt, filesUnder, isRegular, provenCommit, proveSizes, readBlobs, treeEntries, type FileEntry,
@@ -232,4 +233,30 @@ export async function readPathsAt(git: GitClient, root: string, sha: string, pat
     }
   }
   return out;
+}
+
+const LINK_MODE = '120000';
+/** Đích của symlink dài hơn thì coi như không theo được (trần đường dẫn của Linux). */
+const MAX_LINK_BYTES = 4096;
+
+/**
+ * File thường mà symlink `path` trỏ tới, trong cùng repo và cùng commit `sha`; `path` trả về là đường dẫn của đích. Chỉ theo một
+ * bước. Không phải symlink, đích ra ngoài repo (tuyệt đối, `..` quá gốc), không có, là symlink khác hay thư mục, hoặc lớn hơn
+ * `maxBytes` → null.
+ */
+export async function readLinkedFileAt(git: GitClient, root: string, sha: string, path: string, maxBytes: number): Promise<TreeFile | null> {
+  assertFullSha(sha);
+  const link = await entryAt(git, root, sha, path);
+  if (link?.mode !== LINK_MODE) return null;
+  const [bytes = 0] = await blobSizes(git, root, [link.oid]);
+  if (bytes > MAX_LINK_BYTES) return null;
+  const [text = ''] = await readBlobs(git, root, [link.oid], bytes);
+  const to = decodeUtf8(text);
+  // `\` và `:` là đường dẫn tuyệt đối hay dấu phân cách trên Windows.
+  if (to === '' || to.startsWith('/') || /[\\:\0]/.test(to)) return null;
+  const target = posix.join(posix.dirname(path), to);
+  if (target === '..' || target.startsWith('../')) return null;
+  const read = (await readPathsAt(git, root, sha, [target], maxBytes)).get(target);
+  if (read && 'problem' in read && read.problem === 'missing_blob') throw read.error;
+  return read && 'data' in read && read.data !== null ? { path: target, data: read.data } : null;
 }

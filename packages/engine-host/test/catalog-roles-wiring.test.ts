@@ -74,7 +74,7 @@ function boot(more: Record<string, string> = {}) {
   // Giả Codex: không ghi file, không áp được max_turns.
   const { manifest } = fake;
   providers.register({ ...fake, manifest: { ...manifest, id: 'codex', roles: ['planner', 'reviewer', 'assistant'], capabilities: { ...manifest.capabilities, write: false, maxTurns: false } } });
-  const engine = startEngine({ aidevHome: tempHome(), keyring: RING, dbFile: ':memory:', providers, git: g, workflowsDir: wfDir, hiddenWorkflows: [], onError: (e) => errors.push(e) });
+  const engine = startEngine({ aidevHome: tempHome(), keyring: RING, dbFile: ':memory:', providers, git: g, workflowsDir: wfDir, onError: (e) => errors.push(e) });
   engines.push(engine);
   let seq = 0;
   const call = async (kind: 'query' | 'command', name: string, input: unknown) =>
