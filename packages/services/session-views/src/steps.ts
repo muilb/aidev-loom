@@ -5,7 +5,7 @@ import {
   DecisionLabelSchema, SESSION_STEPS_MAX,
   type ApiOutput, type Db, type StepRunState, type StepView, type WorkflowStep,
 } from '@aidev/contracts';
-import { readSnapshot, requireSessionRow, type KernelRouter, type KernelServices } from '@aidev/kernel';
+import { judgeNote, readSnapshot, requireSessionRow, type KernelRouter, type KernelServices } from '@aidev/kernel';
 
 interface RunRow {
   id: string;
@@ -61,6 +61,7 @@ function viewOf(db: Db, step: WorkflowStep, run: RunRow | undefined, loop: Loop 
     lastStepRunId: run?.id ?? null,
     loop: loop ?? null,
     decision: step.uses === 'decide' && run ? decisionOf(db, run.id) : null,
+    ...(run ? judgeNote(db, step, run.id) : {}),
   };
 }
 

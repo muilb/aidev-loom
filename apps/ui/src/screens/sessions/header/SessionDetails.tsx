@@ -3,7 +3,7 @@ import { CHAT_WORKFLOW_ID, type SessionDetail, type StepView } from '@aidev/cont
 import { useTranslation } from 'react-i18next';
 import { SentAttachments } from '../../../components/attachments/index.ts';
 import { visibleCode } from '../common/visibleText.ts';
-import { STEP_STATE_LABEL } from '../steps/model.ts';
+import { stepStateLabel } from '../steps/model.ts';
 import { GitLine } from './GitLine.tsx';
 
 export function SessionDetails({ id, session, steps }: { id: string; session: SessionDetail; steps: readonly StepView[] | null }) {
@@ -46,7 +46,7 @@ export function SessionDetails({ id, session, steps }: { id: string; session: Se
                 {steps.map((s) => (
                   <li key={s.stepId}>
                     {s.stepId} <code>{s.uses}</code>
-                    {s.auto && ` · ${t('steps.auto')}`} · {t(STEP_STATE_LABEL[s.state])}
+                    {s.auto && ` · ${t('steps.auto')}`} · {t(stepStateLabel(s))}
                   </li>
                 ))}
               </ol>
