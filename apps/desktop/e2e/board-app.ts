@@ -79,7 +79,7 @@ export async function openSprint(win: Page, name: string, days?: { from: string;
 
 /** Thêm một thẻ cỡ S giao cho `assignee`, rồi chuyển sang "Sẵn sàng". `code` là số việc trạm sẽ cấp, ví dụ `WEB-1`. */
 export async function addReadyCard(win: Page, card: { code: string; title: string; request: string; assignee: string }): Promise<void> {
-  await win.getByRole('button', { name: '+ Thêm việc' }).click();
+  await win.getByRole('button', { name: 'Thêm việc', exact: true }).click();
   const form = win.getByRole('complementary', { name: 'Thêm việc' });
   await form.getByRole('textbox', { name: 'Tiêu đề' }).fill(card.title);
   await form.getByRole('textbox', { name: 'Yêu cầu' }).fill(card.request);
